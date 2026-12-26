@@ -163,6 +163,45 @@ fn a_spider_rider_saves_the_web_for_a_dangerous_man() {
     b.actors[2].flags |= FL_IS_2H;
     turn(&mut b, 1);
     assert!(webbed(&b, 2) && !webbed(&b, 0));
+    let mut b = scene(vec![footman(1, 6, 4), rider(), footman(3, 7, 4)]);
+    b.actors[2].flags |= FL_IS_2H;
+    b.actors[2].base_reach = 9;
+    turn(&mut b, 1);
+    assert!(!webbed(&b, 2), "an unhold is too big for it");
+}
+
+/// Durability an undead mount loses to one sure blow at its rider's body.
+fn wound(foe: Value, undead_rider: bool, undead_mount: bool) -> i32 {
+    let mut rider = on_mount(knight(2, 6, 3), "horse", json!({"dur":500,"durM":500,"sh":50,"und":i64::from(undead_mount)}));
+    (rider["hp"], rider["hpMax"], rider["isCrusUd"]) = (json!(900), json!(900), json!(undead_rider));
+    let mut b = scene(vec![foe, rider]);
+    b.actors[0].r1_msk_unbaked = 300.0;
+    on_actor_turn_start(&mut b, 0);
+    let prof = AttackProfile::primary_of(&b.actors[0]);
+    (1..60).map(|seed| {
+        let mut b = b.clone();
+        b.rng = FastRng::new(seed);
+        execute_attack_report_hit(&mut b, 0, 1, &prof);
+        i32::from(500 - b.actors[1].mount.dur)
+    }).sum()
+}
+
+#[test]
+fn holy_weapons_hurt_an_undead_mount_whoever_rides_it() {
+    let with = |key: &str| { let mut u = footman(1, 6, 4); if !key.is_empty() { u[key] = json!(true); } u };
+    let gain = |key: &str, rider: bool, mount: bool| {
+        f64::from(wound(with(key), rider, mount)) / f64::from(wound(with(""), rider, mount))
+    };
+    for key in ["crusBane", "consW"] {
+        for rider in [false, true] {
+            let more = gain(key, rider, true);
+            assert!((1.18..1.32).contains(&more), "{key}, undead rider {rider}: {more}");
+        }
+        assert_eq!(gain(key, false, false), 1.0, "{key}: neither is undead");
+    }
+    let mut both = with("crusBane");
+    both["consW"] = json!(true);
+    assert_eq!(wound(both, true, true), wound(with("crusBane"), true, true), "the two do not add up");
 }
 
 #[test]

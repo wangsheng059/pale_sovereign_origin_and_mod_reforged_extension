@@ -1,16 +1,32 @@
-// 亡灵坐骑的养护：每匹每 2 天消耗 1 点防腐尸骸，绑定、闲置、待领取和棺椁里的都算，残骸不算。
-// 防腐尸骸是亡灵主宰的资源，其他起源不消耗。尸骸不够时有多少扣多少，坐骑没有额外惩罚。
+// 亡灵坐骑的分阶养护（仅亡灵主宰起源，残骸不扣）：
+//   T1–T2：每天 0.5 点防腐尸骸（1 半点，每 2 天 1 点）
+//   T3：每天 1.0 点防腐尸骸（2 半点）
+//   T4：每天 1.5 点防腐尸骸（3 半点，每 2 天 3 点）
+// 绑定、闲置、待领取与棺椁里的亡灵坐骑统一折算为半点累积池（MountCorpseOwed），杜绝舍入损耗。
 local S = ::PaleSovereign, M = S.Mounts;
 
 M.UndeadCorpseDays <- 2;
+M.UndeadCorpseHalfUnitsByTier <- [0, 1, 1, 2, 3];
 
-M.countMountsBy <- function( _undead )
+M.undeadMountHalfUnits <- function( _mountDef )
+{
+    if (_mountDef == null)
+        return 1;
+    local t = "Tier" in _mountDef ? _mountDef.Tier : 1;
+    if (t >= 4)
+        return this.UndeadCorpseHalfUnitsByTier[4];
+    if (t == 3)
+        return this.UndeadCorpseHalfUnitsByTier[3];
+    return this.UndeadCorpseHalfUnitsByTier[1];
+};
+
+M.collectMountsBy <- function( _undead )
 {
     local seen = {};
     local note = function( _record )
     {
         if (_record != null && M.isKnown(_record) && !_record.Wreck && M.Mounts[_record.Mount].Undead == _undead)
-            seen[_record.UID] <- true;
+            seen[_record.UID] <- _record;
     };
     foreach (bro in ::World.getPlayerRoster().getAll())
         note(this.getBoundRecord(bro));
@@ -27,13 +43,26 @@ M.countMountsBy <- function( _undead )
                 if (data[slot] != "")
                     note(this.unpack(data[slot]));
         }
-    return seen.len();
+    return seen;
 };
 
-// 不足 1 点的部分记到第二天，几匹坐骑一起算不会多扣
+M.countMountsBy <- function( _undead )
+{
+    return this.collectMountsBy(_undead).len();
+};
+
+M.getUndeadDailyHalfUnits <- function()
+{
+    local halves = 0;
+    foreach (uid, rec in this.collectMountsBy(true))
+        halves += this.undeadMountHalfUnits(this.Mounts[rec.Mount]);
+    return halves;
+};
+
+// 半点累积池：每 2 半点结算 1 点防腐尸骸，余 1 半点留次日累加
 M.payUndeadMounts <- function()
 {
-    local owed = S.get("MountCorpseOwed") + this.countMountsBy(true), pay = owed / this.UndeadCorpseDays;
+    local owed = S.get("MountCorpseOwed") + this.getUndeadDailyHalfUnits(), pay = owed / this.UndeadCorpseDays;
     S.set("MountCorpseOwed", owed % this.UndeadCorpseDays);
     pay = ::Math.min(pay, S.get("Reserve"));
     if (pay > 0)
@@ -46,4 +75,12 @@ if ("DailyHooks" in S)
 
 foreach (id, def in M.Mounts)
     if (def.Undead)
-        def.TraitText.push("养护：每 " + M.UndeadCorpseDays + " 天消耗 1 点防腐尸骸（仅亡灵主宰起源）");
+    {
+        local halves = M.undeadMountHalfUnits(def);
+        if (halves == 1)
+            def.TraitText.push("养护：每天消耗 0.5 点防腐尸骸（每 2 天 1 点，仅亡灵主宰起源）");
+        else if (halves == 2)
+            def.TraitText.push("养护：每天消耗 1 点防腐尸骸（仅亡灵主宰起源）");
+        else
+            def.TraitText.push("养护：每天消耗 " + (halves / 2) + ".5 点防腐尸骸（每 2 天 " + halves + " 点，仅亡灵主宰起源）");
+    }

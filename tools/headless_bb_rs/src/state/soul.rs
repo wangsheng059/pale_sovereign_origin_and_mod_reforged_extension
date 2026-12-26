@@ -47,6 +47,8 @@ pub struct SoulState {
     pub headless: bool,
     /// Main hand is a desecrated weapon: +20% damage against the Crusade.
     pub desecrated_weapon: bool,
+    /// Main hand is a consecrated weapon: +25% damage to undead mounts.
+    pub consecrated_weapon: bool,
 }
 
 impl SoulState {
@@ -68,6 +70,7 @@ impl SoulState {
             siphon_round: n("siphonR").clamp(0, i64::from(u16::MAX)) as u16,
             headless: on("headless"),
             desecrated_weapon: on("desecW"),
+            consecrated_weapon: on("consW"),
         }
     }
 

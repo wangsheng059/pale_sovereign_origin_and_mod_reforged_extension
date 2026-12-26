@@ -135,6 +135,7 @@ F.captureMount <- function( _m, _actor, _state, _out )
     _out.fatR <- _state.MountFatRec;
     _out.sh <- _m.shareOf(family.ID, _state.Rider);
     _out.rL <- mount.RangedLossMult;
+    _out.skP <- mount.SkeletalPiercingResist;
     _out.fL <- mount.FireLossMult;
     _out.rch <- family.Reach;
     _out.jolt <- family.Jolt;

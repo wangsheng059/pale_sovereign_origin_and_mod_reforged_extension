@@ -10,6 +10,7 @@ local U = {
     Version = 1,
     TxEpoch = 1,
     PageSize = 9,
+    HoverItemContext = null,
     ChargeHover = {
         Active = false,
         ActorID = 0,
@@ -3868,3 +3869,116 @@ U.registerCampPage <- function()
 
 U.registerCampPage();
 U.installMaxiTooltipPatch();
+
+// ---------------------------------------------------------------------------
+// 10. CharacterScreen Selected-Brother Sync for Stash Mount Tooltip Warnings
+// ---------------------------------------------------------------------------
+
+// Return the currently selected roster brother only when World CharacterScreen is actively visible
+// and the hovered item belongs to the CharacterScreen Stash (never Shop, Loot, Anvil, or Tactical).
+U.getSelectedCharacterScreenBro <- function()
+{
+    try
+    {
+        if (this.isInCombat())
+            return null;
+        if (!("World" in ::getroottable()) || ::World == null || !("State" in ::World) || ::World.State == null || ::MSU.isNull(::World.State))
+            return null;
+        local cs = null;
+        try { cs = ::World.State.m.CharacterScreen; } catch (eCS) { cs = null; }
+        if (cs == null || ::MSU.isNull(cs) || !cs.isVisible())
+            return null;
+
+        local ctx = this.HoverItemContext;
+        if (ctx != null)
+        {
+            local owner = ("Owner" in ctx) ? ctx.Owner : null;
+            if (owner != null && owner != "character-screen-inventory-list-module.stash" && owner != "stash")
+                return null;
+            if (("EntityID" in ctx) && ctx.EntityID != null)
+            {
+                local hoveredBro = this.findBroByID(ctx.EntityID);
+                if (hoveredBro != null && !::MSU.isNull(hoveredBro) && hoveredBro.isAlive())
+                    return hoveredBro;
+            }
+        }
+
+        local selID = null;
+        try { selID = cs.m.PaleSelectedBrotherID; } catch (eSel) { selID = null; }
+        if (selID != null)
+        {
+            local selBro = this.findBroByID(selID);
+            if (selBro != null && !::MSU.isNull(selBro) && selBro.isAlive())
+                return selBro;
+        }
+    }
+    catch (e) {}
+    return null;
+};
+
+M.getSelectedCharacterScreenBro <- @() U.getSelectedCharacterScreenBro();
+
+mod.hook("scripts/ui/screens/character/character_screen", function(q)
+{
+    q.m.PaleSelectedBrotherID <- null;
+
+    q.onPaleSelectedBrotherChanged <- function( _broID )
+    {
+        this.m.PaleSelectedBrotherID = _broID;
+    };
+
+    q.onScreenHidden = @(__original) function()
+    {
+        this.m.PaleSelectedBrotherID = null;
+        __original();
+    };
+
+    q.queryData = @(__original) function()
+    {
+        local ret = __original();
+        try
+        {
+            if (typeof ret == "table" && ("brothers" in ret) && typeof ret.brothers == "array")
+            {
+                local pickedID = null;
+                local firstID = null;
+                foreach (entry in ret.brothers)
+                {
+                    if (entry == null || typeof entry != "table" || !("id" in entry))
+                        continue;
+                    if (firstID == null)
+                        firstID = entry.id;
+                    if (("flags" in entry) && typeof entry.flags == "table" && ("isSelected" in entry.flags) && entry.flags.isSelected == true)
+                    {
+                        pickedID = entry.id;
+                        break;
+                    }
+                }
+                this.m.PaleSelectedBrotherID = pickedID != null ? pickedID : firstID;
+            }
+        }
+        catch (e) {}
+        return ret;
+    };
+});
+
+mod.hook("scripts/ui/screens/tooltip/tooltip_events", function(q)
+{
+    q.strategic_queryUIItemTooltipData = @(__original) function( _entityId, _itemId, _itemOwner )
+    {
+        local prev = U.HoverItemContext;
+        U.HoverItemContext = { Owner = _itemOwner, EntityID = _entityId };
+        local ret = null;
+        try
+        {
+            ret = __original(_entityId, _itemId, _itemOwner);
+        }
+        catch (e)
+        {
+            U.HoverItemContext = prev;
+            throw e;
+        }
+        U.HoverItemContext = prev;
+        return ret;
+    };
+});

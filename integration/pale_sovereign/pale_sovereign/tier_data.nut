@@ -6,9 +6,10 @@ S.TierPerkCollections <- ["pgc.rf_weapon", "pgc.rf_fighting_style", "pgc.rf_armo
 S.TierCommonExclusions <- ["bow", "crossbow", "throwing", "dagger", "ranged"];
 S.TierCost <- { Level = 7, LevelsSpent = 6, Jade = 1, Reserve = 12, Money = 500 };
 // Stat fluctuation rules for mid/high-tier permanent undead and Soulbound:
-// Zombies, Ghosts, and Soulbound roll 100-125 Stamina; permanent Skeletons (melee & ranged) roll 90-115 Stamina (-10).
-S.TierStaminaRange <- [100, 125];
-S.SkeletonTierStaminaRange <- [90, 115];
+// Zombies, Ghosts, and Soulbound roll 95-120 Stamina; permanent Skeletons (melee & ranged) roll 85-110 Stamina;
+// T3 physical undead knights (barrow_knight / necropolis_knight / headless_rider) unify at 100-125 Stamina via branch.StaminaRange.
+S.TierStaminaRange <- [95, 120];
+S.SkeletonTierStaminaRange <- [85, 110];
 S.TierStatSpread <- {
     Hitpoints = 14,
     Bravery = 10,
@@ -42,6 +43,8 @@ S.rollBranchStat <- function( _branch, _key, _idx, _span, _floor = 1 )
 };
 S.tierStaminaRangeFor <- function( _branch = null )
 {
+    if (_branch != null && ("StaminaRange" in _branch) && _branch.StaminaRange != null)
+        return _branch.StaminaRange;
     if (_branch != null && ("Skeleton" in _branch) && _branch.Skeleton)
         return this.SkeletonTierStaminaRange;
     return this.TierStaminaRange;
@@ -113,28 +116,28 @@ S.TierBrushStems <- {
 };
 S.TierBranches <- {
     grave_guard = {
-        Name = "墓穴卫士", Tier = 2, Skeleton = true, Stats = [85, 59, 6, 0, 75, 9], Scale = 1.10,
+        Name = "墓穴卫士", Tier = 2, Skeleton = true, Stats = [78, 56, 5, 0, 75, 9], Scale = 1.10,
         Description = "幽绿的魂火在锈蚀的鳞甲下跳动。它生前大概守过某位帝王的陵墓，死后依旧举盾站在阵线最前方，用剑刃替同袍撕开破绽。",
         Skills = ["grave_blade"],
         Groups = [["sword", "mace"], ["shield", "power"], ["heavy_armor", "medium_armor"], ["tough", "unstoppable"], ["soldier"]],
         Excluded = ["polearm", "swift", "light_armor"], Weighted = ["spear"]
     },
     tomb_halberdier = {
-        Name = "古墓戟卫", Tier = 2, Skeleton = true, Stats = [65, 54, 5, 0, 80, 9], StatRanges = { MeleeDefense = [2, 8] }, Scale = 1.10,
+        Name = "古墓戟卫", Tier = 2, Skeleton = true, Stats = [58, 52, 4, 0, 80, 9], StatRanges = { MeleeDefense = [1, 7] }, Scale = 1.10,
         Description = "高冠之下，枯骨披着褪色的长袍。它习惯站在第二排，越过同伴的肩头递出长戟，一击便能砸散敌人的架势。",
         Skills = ["bone_break"],
         Groups = [["polearm", "axe"], ["power", "swift"], ["medium_armor", "heavy_armor"], ["trained", "vicious"], ["soldier"]],
         Excluded = ["shield"], Weighted = ["spear", "hammer"]
     },
     bone_blade = {
-        Name = "骨刃斗士", Tier = 2, Skeleton = true, Stats = [60, 59, 5, 10, 110, 9], StatRanges = { MeleeDefense = [2, 8] }, Scale = 1.09,
+        Name = "骨刃斗士", Tier = 2, Skeleton = true, Stats = [53, 56, 4, 10, 125, 9], StatRanges = { MeleeDefense = [1, 7] }, Scale = 1.09,
         Description = "一条褪色的红布束在脊骨上，像是某场早已被人遗忘的角斗留下的彩头。它总抢在号角声落下前出刀，敌人一倒便踏前一步，去找下一个。",
         Skills = ["chain_slash"],
         Groups = [["sword", "cleaver"], ["swift", "power"], ["light_armor", "medium_armor"], ["fast", "vicious"], ["raider"]],
         Excluded = ["shield", "heavy_armor", "polearm"], Weighted = ["axe", "agile"]
     },
     skeleton_king = {
-        Name = "骷髅王", Tier = 3, Skeleton = true, Stats = [80, 64, 12, 20, 85, 9], Scale = 1.16,
+        Name = "骷髅王", Tier = 3, Skeleton = true, Stats = [63, 58, 9, 20, 85, 9], Scale = 1.16,
         Description = "王冠下的魂火已变成冷蓝色。它还记得自己统领过军团，号令一出，周围的枯骨与行尸会一同举起武器。",
         Skills = ["dead_command"],
         Groups = [["sword", "mace"], ["shield", "power"], ["heavy_armor", "medium_armor"], ["tactician", "tough"], ["noble"]],
@@ -144,14 +147,14 @@ S.TierBranches <- {
         Name = "死亡骑士", Tier = 3, Skeleton = true, Cavalry = true,
         MountGift = "bone_warhorse",
         Cost = { Jade = 2, Reserve = 20, Money = 1200 },
-        Stats = [105, 69, 12, 15, 80, 9], Scale = 1.18,
+        Stats = [88, 63, 9, 15, 110, 9], StaminaRange = [100, 125], Scale = 1.18,
         Description = "黑铁板甲落地时震开了肩上的墓土。它在冲锋中死去，也在冲锋中醒来，盔缝里的魂火一亮，第一个要撞倒的敌人便已选好。",
         Skills = ["death_charge"],
         Groups = [["flail", "hammer"], ["power", "shield"], ["heavy_armor", "medium_armor"], ["unstoppable", "vigorous"], ["noble"]],
         Excluded = ["light_armor", "swift"], Weighted = ["sword", "spear"]
     },
     tomb_blademaster = {
-        Name = "墓影剑圣", Tier = 3, Skeleton = true, Stats = [70, 69, 7, 15, 130, 9], StatRanges = { MeleeSkill = [64, 74] }, Scale = 1.15,
+        Name = "墓影剑圣", Tier = 3, Skeleton = true, Stats = [62, 63, 7, 15, 148, 9], StatRanges = { MeleeSkill = [58, 68] }, Scale = 1.15,
         Description = "长刀出鞘时，暗红色的火沿着刃口掠过。它生前是一代剑术名家，如今从黑斗篷下踏出一步，敌人往往还来不及举刀。",
         Skills = ["first_strike"],
         Groups = [["sword", "axe"], ["swift", "power"], ["light_armor", "medium_armor"], ["agile", "vicious"], ["swordmaster"]],
@@ -161,8 +164,8 @@ S.TierBranches <- {
         Name = "墓地骑士", Tier = 3, Skeleton = true, Cavalry = true,
         MountGift = "necroserpent",
         Cost = { Jade = 2, Reserve = 22, Money = 1500 },
-        Stats = [90, 68, 12, 12, 92, 9],
-        StatRanges = { Hitpoints = [83, 97], MeleeSkill = [62, 74], MeleeDefense = [7, 17], RangedDefense = [7, 17], Initiative = [85, 99], Bravery = [95, 105] },
+        Stats = [82, 62, 9, 12, 110, 9], StaminaRange = [100, 125],
+        StatRanges = { Hitpoints = [75, 89], MeleeSkill = [56, 68], MeleeDefense = [4, 14], RangedDefense = [7, 17], Initiative = [103, 117], Bravery = [95, 105] },
         Scale = 1.17,
         Description = "鎏金古骨端坐于黑曜亡灵大蛇之上，手持沙冢长戟专破重骑与巨兽。凡沾染剧毒的猎物，在它冷酷精准的追锋下更无半分喘息余地。",
         Skills = ["necropolis_ride"],
@@ -170,42 +173,42 @@ S.TierBranches <- {
         Excluded = ["light_armor", "swift"], Weighted = ["sword", "axe", "vigorous"]
     },
     bloated_corpse = {
-        Name = "浮肿行尸", Tier = 2, Skeleton = false, Stats = [150, 54, 4, 0, 60, 8], Scale = 1.12,
+        Name = "浮肿行尸", Tier = 2, Skeleton = false, Stats = [135, 51, 3, 0, 60, 8], Scale = 1.12,
         Description = "发青的腹部把缝线撑得紧绷，被砍开的腐肉还会蠕动着合拢。围住它的人要当心，它倒下的那一刻，满腹的腐液会泼向四周。",
         Skills = ["rot_regen", "death_burst"],
         Groups = [["cleaver", "mace"], ["power", "shield"], ["medium_armor", "heavy_armor"], ["tough", "vigorous"], ["laborer"]],
         Excluded = ["swift", "agile", "fast", "light_armor"], Weighted = ["flail"]
     },
     fallen_hero = {
-        Name = "堕落英雄", Tier = 2, Skeleton = false, Stats = [170, 55, 4, 0, 60, 8], StatRanges = { MeleeSkill = [52, 58], MeleeDefense = [2, 6] }, Scale = 1.11,
+        Name = "堕落英雄", Tier = 2, Skeleton = false, Stats = [155, 52, 3, 0, 60, 8], StatRanges = { MeleeSkill = [49, 55], MeleeDefense = [1, 5] }, Scale = 1.11,
         Description = "一张半腐的脸藏在旧骑士盔下。支撑它作战的黑线随着伤口一道道绷紧，伤得越重，它越难被彻底打倒。",
         Skills = ["unyielding"],
         Groups = [["sword", "axe"], ["shield", "power"], ["heavy_armor", "medium_armor"], ["tough", "trained"], ["soldier"]],
         Excluded = ["light_armor"], Weighted = ["hammer"]
     },
     frenzied_corpse = {
-        Name = "狂怒行尸", Tier = 2, Skeleton = false, Stats = [120, 59, 1, 0, 100, 8], StatRanges = { MeleeDefense = [-2, 4] }, Scale = 1.09,
+        Name = "狂怒行尸", Tier = 2, Skeleton = false, Stats = [105, 56, 0, 0, 115, 8], StatRanges = { MeleeDefense = [-3, 3] }, Scale = 1.09,
         Description = "额前的缝线还在渗血，来不及打结。它一闻到活人的气味就扑上去，身上越是血肉模糊，挥砍越是凶狠。",
         Skills = ["flesh_frenzy"],
         Groups = [["axe", "cleaver"], ["swift", "power"], ["light_armor", "medium_armor"], ["fast", "vicious"], ["wildling"]],
         Excluded = ["shield", "heavy_armor"], Weighted = ["flail", "unstoppable"]
     },
     dread_corpse_lord = {
-        Name = "冥尸霸主", Tier = 3, Skeleton = false, Stats = [155, 59, 2, 0, 70, 9], Scale = 1.19,
+        Name = "冥尸霸主", Tier = 3, Skeleton = false, Stats = [130, 53, 2, 0, 70, 9], Scale = 1.19,
         Description = "骨刺牢牢钉穿了肩甲，这具高大的缝合尸每踏一步，地面都跟着震动。挡路的人会被它连盾带骨一起踩进泥里。",
         Skills = ["heavy_stomp"],
         Groups = [["hammer", "mace"], ["power", "shield"], ["heavy_armor", "medium_armor"], ["unstoppable", "vicious"], ["raider"]],
         Excluded = ["swift", "light_armor"], Weighted = ["axe", "flail"]
     },
     corpse_colossus = {
-        Name = "尸山巨像", Tier = 3, Skeleton = false, Stats = [315, 49, 12, 0, 45, 9], Scale = 1.24,
+        Name = "尸山巨像", Tier = 3, Skeleton = false, Stats = [290, 43, 9, 0, 45, 9], Scale = 1.24,
         Description = "由数具尸体缝合而成，背上的几只手仍在无意识地抓握。它散发的腐臭让贴近的敌人头晕目眩，先耗尽力气的往往是对手。",
         Skills = ["stench_aura"],
         Groups = [["cleaver", "flail"], ["shield", "power"], ["heavy_armor", "medium_armor"], ["tough", "vigorous"], ["laborer"]],
         Excluded = ["swift", "agile", "fast", "light_armor"], Weighted = ["hammer"]
     },
     carnage_fiend = {
-        Name = "屠戮尸魔", Tier = 3, Skeleton = false, Stats = [165, 69, 2, 5, 120, 9], Scale = 1.14,
+        Name = "屠戮尸魔", Tier = 3, Skeleton = false, Stats = [140, 63, 2, 5, 138, 9], Scale = 1.14,
         Description = "指骨被拉长成钩爪，瘦长的身躯总是伏在地上。它会突然越过挡路的人，扑到真正的猎物身旁，把对方撕得鲜血淋漓。",
         Skills = ["rending_pounce"],
         Groups = [["cleaver", "axe"], ["swift", "power"], ["light_armor", "medium_armor"], ["fast", "agile"], ["wildling"]],
@@ -215,8 +218,8 @@ S.TierBranches <- {
         Name = "无头骑士", Tier = 3, Skeleton = false, Cavalry = true, Headless = true,
         MountGift = "rotten_warhorse",
         Cost = { Jade = 2, Reserve = 20, Money = 1200 },
-        Stats = [125, 64, 5, 5, 95, 9],
-        StatRanges = { Hitpoints = [118, 132], MeleeSkill = [58, 70], MeleeDefense = [0, 10], RangedDefense = [0, 10], Initiative = [88, 102], Bravery = [95, 105] },
+        Stats = [100, 58, 5, 5, 110, 9], StaminaRange = [100, 125],
+        StatRanges = { Hitpoints = [93, 107], MeleeSkill = [52, 64], MeleeDefense = [0, 10], RangedDefense = [0, 10], Initiative = [103, 117], Bravery = [95, 105] },
         Scale = 1.16,
         Description = "断颈处没有头颅，只有一簇在铁领间翻腾的幽绿魂火。它无法佩戴头盔，所有瞄向头部的攻击都只会徒劳掠过那团空洞火焰。",
         Skills = ["headless_ride"],
@@ -225,42 +228,42 @@ S.TierBranches <- {
     },
     // Unrooted Ghost Tier-2 & Tier-3 promotion branches (Champion route exclusive; RDef stays 999, AP stays 9, no armor/offhand).
     wailing_wraith = {
-        Name = "嚎哭怨灵", Tier = 2, Skeleton = false, Ghost = true, Bravery = 90, Stats = [55, 53, 8, 999, 105, 9], Scale = 1.0,
+        Name = "嚎哭怨灵", Tier = 2, Skeleton = false, Ghost = true, Bravery = 90, Stats = [55, 54, 7, 999, 105, 9], Scale = 1.0,
         Description = "撕裂夜空的怨嚎在它的轮廓间层层回荡。它最擅长将敌人的胆气拆成碎片，让战栗本身成为最致命的伤口。",
         Skills = ["grief_echo"],
         Groups = [["sword", "polearm"], ["swift", "power"], ["light_armor"], ["vicious", "tactician"], []],
         Excluded = ["heavy_armor", "medium_armor", "shield", "bow", "crossbow", "throwing", "ranged"], Weighted = ["fast", "agile"]
     },
     soul_reaver = {
-        Name = "斩魂幽刃", Tier = 2, Skeleton = false, Ghost = true, Bravery = 90, Stats = [50, 61, 13, 999, 120, 9], Scale = 1.0,
+        Name = "斩魂幽刃", Tier = 2, Skeleton = false, Ghost = true, Bravery = 90, Stats = [50, 58, 12, 999, 135, 9], Scale = 1.0,
         Description = "白霜沿着兵刃悄然凝结，它总能绕过沉重的板甲，把一缕冰冷的魂火直接送进尚未回神的敌手胸腔。",
         Skills = ["cold_pierce"],
         Groups = [["dagger", "sword"], ["swift", "power"], ["light_armor"], ["fast", "agile"], []],
         Excluded = ["heavy_armor", "medium_armor", "shield", "bow", "crossbow", "throwing", "ranged"], Weighted = ["vicious", "cleaver"]
     },
     frost_shade = {
-        Name = "霜雾幽影", Tier = 2, Skeleton = false, Ghost = true, Bravery = 90, Stats = [70, 51, 18, 999, 115, 9], Scale = 1.0,
+        Name = "霜雾幽影", Tier = 2, Skeleton = false, Ghost = true, Bravery = 90, Stats = [70, 52, 15, 999, 115, 9], Scale = 1.0,
         Description = "稀薄的灵体重新聚成了浓稠的寒雾。刀锋一次次劈空，徒劳挥砍的活人很快就会被彻骨的寒意抽干体力。",
         Skills = ["mist_ward"],
         Groups = [["sword", "cleaver"], ["swift", "power"], ["light_armor"], ["agile", "vigorous"], []],
         Excluded = ["heavy_armor", "medium_armor", "shield", "bow", "crossbow", "throwing", "ranged"], Weighted = ["fast", "tough"]
     },
     mourning_banshee = {
-        Name = "哀伤圣母", Tier = 3, Skeleton = false, Ghost = true, Bravery = 100, Stats = [75, 65, 13, 999, 120, 9], Scale = 1.0,
+        Name = "哀伤圣母", Tier = 3, Skeleton = false, Ghost = true, Bravery = 100, Stats = [75, 59, 14, 999, 120, 9], Scale = 1.0,
         Description = "披着苍白雾纱的绝望咏者。她的悲泣能让一整排阵线在瞬间溃散，胆气动摇的近战者甚至举不起手中的刀剑。",
         Skills = ["banshee_wail"],
         Groups = [["sword", "polearm"], ["swift", "power"], ["light_armor"], ["vicious", "tactician"], []],
         Excluded = ["heavy_armor", "medium_armor", "shield", "bow", "crossbow", "throwing", "ranged"], Weighted = ["fast", "agile"]
     },
     nether_reaper = {
-        Name = "冥镰收割者", Tier = 3, Skeleton = false, Ghost = true, Bravery = 100, Stats = [70, 73, 18, 999, 135, 9], Scale = 1.0,
+        Name = "冥镰收割者", Tier = 3, Skeleton = false, Ghost = true, Bravery = 100, Stats = [70, 67, 17, 999, 153, 9], Scale = 1.0,
         Description = "它是雾中的断魂影，总在敌人以为阵线尚稳时无声滑到身旁，一击破甲取命，旋即再度隐入凝实的灵雾。",
         Skills = ["nether_step"],
         Groups = [["cleaver", "polearm"], ["swift", "power"], ["light_armor"], ["agile", "fast"], ["swordmaster"]],
         Excluded = ["heavy_armor", "medium_armor", "shield", "bow", "crossbow", "throwing", "ranged"], Weighted = ["vicious", "sword"]
     },
     void_walker = {
-        Name = "虚空行者", Tier = 3, Skeleton = false, Ghost = true, Bravery = 100, Stats = [95, 68, 23, 999, 130, 9], Scale = 1.0,
+        Name = "虚空行者", Tier = 3, Skeleton = false, Ghost = true, Bravery = 100, Stats = [95, 62, 20, 999, 130, 9], Scale = 1.0,
         Description = "它半身留在死界、半身踏在沙场。凡试图贴身挥刃的生者，无论劈空还是命中，都将被刺骨的墓寒冻僵筋骨。",
         Skills = ["void_duality"],
         Groups = [["sword", "axe"], ["swift", "power"], ["light_armor"], ["agile", "tough"], []],
@@ -270,8 +273,8 @@ S.TierBranches <- {
         Name = "缚灵骑士", Tier = 3, Skeleton = false, Ghost = true, Cavalry = true,
         MountGift = "bone_warhorse",
         Cost = { Jade = 2, GeistTear = 1, Reserve = 8, Money = 1200 },
-        Bravery = 100, Stats = [75, 69, 13, 999, 125, 9],
-        StatRanges = { Hitpoints = [70, 80], MeleeSkill = [64, 74], MeleeDefense = [8, 18], Initiative = [120, 130], Bravery = [95, 105] },
+        Bravery = 100, Stats = [75, 63, 14, 999, 143, 9],
+        StatRanges = { Hitpoints = [70, 80], MeleeSkill = [58, 68], MeleeDefense = [9, 19], Initiative = [138, 148], Bravery = [95, 105] },
         Scale = 1.0,
         Description = "它生前战死在冲锋的半途，魂魄和坐骑至今没有分开。战马凝实时踏碎盾墙，化雾时穿过军阵。",
         Skills = ["spectral_ride"],

@@ -232,47 +232,47 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
 
         // Exact 34 mount catalog per 35th draft §4.2-§4.3 (18 Undead + 16 Living).
         local expectedMounts = {
-            bone_nag = { Family = "horse", Tier = 1, Undead = true, Dur = 35, Factory = null },
-            bone_warhorse = { Family = "horse", Tier = 2, Undead = true, Dur = 50, Factory = null },
-            rotten_warhorse = { Family = "horse", Tier = 2, Undead = true, Dur = 50, Factory = null },
-            hellfire_destrier = { Family = "horse", Tier = 3, Undead = true, Dur = 81, Factory = "bone_barding" },
-            nightmare = { Family = "horse", Tier = 4, Undead = true, Dur = 127, Factory = "nether_iron_barding" },
-            rotten_wolf = { Family = "wolf", Tier = 1, Undead = true, Dur = 30, Factory = null },
-            undead_direwolf = { Family = "wolf", Tier = 2, Undead = true, Dur = 40, Factory = null },
-            frenzied_hellwolf = { Family = "wolf", Tier = 3, Undead = true, Dur = 68, Factory = "bone_plate_beast_armor" },
-            hellwolf_king = { Family = "wolf", Tier = 4, Undead = true, Dur = 105, Factory = "bone_plate_beast_armor" },
-            rotten_hyena = { Family = "hyena", Tier = 1, Undead = true, Dur = 30, Factory = null },
-            frenzied_rotten_hyena = { Family = "hyena", Tier = 2, Undead = true, Dur = 45, Factory = null },
-            rotten_boar = { Family = "boar", Tier = 2, Undead = true, Dur = 60, Factory = null },
-            ironmane_rotten_boar = { Family = "boar", Tier = 3, Undead = true, Dur = 100, Factory = null },
-            bone_camel = { Family = "camel", Tier = 1, Undead = true, Dur = 40, Factory = null },
-            bone_war_camel = { Family = "camel", Tier = 2, Undead = true, Dur = 55, Factory = null },
-            rotten_spider = { Family = "spider", Tier = 1, Undead = true, Dur = 30, Factory = null },
-            undead_spider = { Family = "spider", Tier = 2, Undead = true, Dur = 40, Factory = null },
-            hellhound = { Family = "hellhound", Tier = 3, Undead = true, Dur = 50, Factory = null },
-            nag = { Family = "horse", Tier = 1, Undead = false, Dur = 35, Factory = null },
-            warhorse = { Family = "horse", Tier = 2, Undead = false, Dur = 50, Factory = null },
-            knight_warhorse = { Family = "horse", Tier = 3, Undead = false, Dur = 81, Factory = null },
-            sanctum_warhorse = { Family = "horse", Tier = 3, Undead = false, Dur = 81, Factory = null },
-            unicorn = { Family = "horse", Tier = 4, Undead = false, Dur = 127, Factory = "blessed_barding" },
-            war_boar = { Family = "boar", Tier = 2, Undead = false, Dur = 60, Factory = null },
-            ironmane_boar = { Family = "boar", Tier = 3, Undead = false, Dur = 100, Factory = null },
-            camel = { Family = "camel", Tier = 1, Undead = false, Dur = 40, Factory = null },
-            war_camel = { Family = "camel", Tier = 2, Undead = false, Dur = 55, Factory = null },
-            dire_mount_wolf = { Family = "wolf", Tier = 1, Undead = false, Dur = 30, Factory = null },
-            tamed_direwolf = { Family = "wolf", Tier = 2, Undead = false, Dur = 40, Factory = null },
-            frenzied_direwolf = { Family = "wolf", Tier = 3, Undead = false, Dur = 68, Factory = null },
-            tamed_hyena = { Family = "hyena", Tier = 1, Undead = false, Dur = 30, Factory = null },
-            frenzied_hyena = { Family = "hyena", Tier = 2, Undead = false, Dur = 45, Factory = null },
-            spider = { Family = "spider", Tier = 1, Undead = false, Dur = 30, Factory = null },
-            venomfang_spider = { Family = "spider", Tier = 2, Undead = false, Dur = 40, Factory = null },
-            serpent_mount = { Family = "serpent", Tier = 2, Undead = false, Dur = 65, Factory = null },
-            necroserpent = { Family = "serpent", Tier = 2, Undead = true, Dur = 65, Factory = null },
-            gilded_necroserpent = { Family = "serpent", Tier = 3, Undead = true, Dur = 100, Factory = "bone_scale_serpent_armor" }
+            bone_nag = { Family = "horse", Tier = 1, Undead = true, Dur = 35, Factory = null, SkelP = true },
+            bone_warhorse = { Family = "horse", Tier = 2, Undead = true, Dur = 50, Factory = null, SkelP = true },
+            rotten_warhorse = { Family = "horse", Tier = 2, Undead = true, Dur = 54, Factory = null, SkelP = false },
+            hellfire_destrier = { Family = "horse", Tier = 3, Undead = true, Dur = 81, Factory = "bone_barding", SkelP = true },
+            nightmare = { Family = "horse", Tier = 4, Undead = true, Dur = 127, Factory = "nether_iron_barding", SkelP = true },
+            rotten_wolf = { Family = "wolf", Tier = 1, Undead = true, Dur = 33, Factory = null, SkelP = false },
+            undead_direwolf = { Family = "wolf", Tier = 2, Undead = true, Dur = 40, Factory = null, SkelP = true },
+            frenzied_hellwolf = { Family = "wolf", Tier = 3, Undead = true, Dur = 68, Factory = "bone_plate_beast_armor", SkelP = true },
+            hellwolf_king = { Family = "wolf", Tier = 4, Undead = true, Dur = 105, Factory = "bone_plate_beast_armor", SkelP = true },
+            rotten_hyena = { Family = "hyena", Tier = 1, Undead = true, Dur = 33, Factory = null, SkelP = false },
+            frenzied_rotten_hyena = { Family = "hyena", Tier = 2, Undead = true, Dur = 49, Factory = null, SkelP = false },
+            rotten_boar = { Family = "boar", Tier = 2, Undead = true, Dur = 65, Factory = null, SkelP = false },
+            ironmane_rotten_boar = { Family = "boar", Tier = 3, Undead = true, Dur = 108, Factory = null, SkelP = false },
+            bone_camel = { Family = "camel", Tier = 1, Undead = true, Dur = 40, Factory = null, SkelP = true },
+            bone_war_camel = { Family = "camel", Tier = 2, Undead = true, Dur = 55, Factory = null, SkelP = true },
+            rotten_spider = { Family = "spider", Tier = 1, Undead = true, Dur = 33, Factory = null, SkelP = false },
+            undead_spider = { Family = "spider", Tier = 2, Undead = true, Dur = 40, Factory = null, SkelP = true },
+            hellhound = { Family = "hellhound", Tier = 3, Undead = true, Dur = 50, Factory = null, SkelP = true },
+            nag = { Family = "horse", Tier = 1, Undead = false, Dur = 41, Factory = null, SkelP = false },
+            warhorse = { Family = "horse", Tier = 2, Undead = false, Dur = 59, Factory = null, SkelP = false },
+            knight_warhorse = { Family = "horse", Tier = 3, Undead = false, Dur = 95, Factory = null, SkelP = false },
+            sanctum_warhorse = { Family = "horse", Tier = 3, Undead = false, Dur = 95, Factory = null, SkelP = false },
+            unicorn = { Family = "horse", Tier = 4, Undead = false, Dur = 150, Factory = "blessed_barding", SkelP = false },
+            war_boar = { Family = "boar", Tier = 2, Undead = false, Dur = 70, Factory = null, SkelP = false },
+            ironmane_boar = { Family = "boar", Tier = 3, Undead = false, Dur = 118, Factory = null, SkelP = false },
+            camel = { Family = "camel", Tier = 1, Undead = false, Dur = 47, Factory = null, SkelP = false },
+            war_camel = { Family = "camel", Tier = 2, Undead = false, Dur = 65, Factory = null, SkelP = false },
+            dire_mount_wolf = { Family = "wolf", Tier = 1, Undead = false, Dur = 35, Factory = null, SkelP = false },
+            tamed_direwolf = { Family = "wolf", Tier = 2, Undead = false, Dur = 47, Factory = null, SkelP = false },
+            frenzied_direwolf = { Family = "wolf", Tier = 3, Undead = false, Dur = 80, Factory = null, SkelP = false },
+            tamed_hyena = { Family = "hyena", Tier = 1, Undead = false, Dur = 35, Factory = null, SkelP = false },
+            frenzied_hyena = { Family = "hyena", Tier = 2, Undead = false, Dur = 53, Factory = null, SkelP = false },
+            spider = { Family = "spider", Tier = 1, Undead = false, Dur = 35, Factory = null, SkelP = false },
+            venomfang_spider = { Family = "spider", Tier = 2, Undead = false, Dur = 47, Factory = null, SkelP = false },
+            serpent_mount = { Family = "serpent", Tier = 2, Undead = false, Dur = 76, Factory = null, SkelP = false },
+            necroserpent = { Family = "serpent", Tier = 2, Undead = true, Dur = 65, Factory = null, SkelP = true },
+            gilded_necroserpent = { Family = "serpent", Tier = 3, Undead = true, Dur = 100, Factory = "bone_scale_serpent_armor", SkelP = true }
         };
 
         c.eq(M.Mounts.len(), 37, "total registered mounts == 37");
-        local undeadCnt = 0, livingCnt = 0;
+        local undeadCnt = 0, livingCnt = 0, skelCnt = 0;
         foreach (id, spec in expectedMounts)
         {
             c.ok(id in M.Mounts, "mount exists: " + id);
@@ -284,7 +284,9 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             c.eq(def.Undead, spec.Undead, id + " undead flag");
             c.eq(def.Durability, spec.Dur, id + " default durability");
             c.eq(def.FactoryArmor, spec.Factory, id + " factory armor");
+            c.eq(def.SkeletalPiercingResist, spec.SkelP, id + " SkeletalPiercingResist");
             if (def.Undead) ++undeadCnt; else ++livingCnt;
+            if (def.SkeletalPiercingResist) ++skelCnt;
 
             local expHooves = M.floor(spec.Dur * 1.15).tointeger();
             c.eq(M.maxDurabilityOf(id, true), expHooves, id + " Hooves dur");
@@ -300,6 +302,78 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         }
         c.eq(undeadCnt, 20, "20 undead mounts");
         c.eq(livingCnt, 17, "17 living mounts");
+        c.eq(skelCnt, 13, "13 skeletal ground undead mounts with piercing resist");
+        // Tiered upkeep sanity: food (2/2/4/6) & corpse half-units (1/1/2/3).
+        c.eq(M.livingMountDailyFood(M.Mounts.nag), 2, "T1 living food == 2");
+        c.eq(M.livingMountDailyFood(M.Mounts.warhorse), 2, "T2 living food == 2");
+        c.eq(M.livingMountDailyFood(M.Mounts.knight_warhorse), 4, "T3 living food == 4");
+        c.eq(M.livingMountDailyFood(M.Mounts.unicorn), 6, "T4 living food == 6");
+        c.eq(M.undeadMountHalfUnits(M.Mounts.bone_nag), 1, "T1 undead corpse half-units == 1");
+        c.eq(M.undeadMountHalfUnits(M.Mounts.bone_warhorse), 1, "T2 undead corpse half-units == 1");
+        c.eq(M.undeadMountHalfUnits(M.Mounts.hellfire_destrier), 2, "T3 undead corpse half-units == 2");
+        c.eq(M.undeadMountHalfUnits(M.Mounts.nightmare), 3, "T4 undead corpse half-units == 3");
+        // Event filter & sacrifice pit passive constants + live execution sanity.
+        c.eq(S.BlockedVanillaEvents.len(), 16, "16 Group A blocked vanilla events registered");
+        c.eq(S.LivingOnlyVanillaEvents.len(), 13, "13 Group B1 living-only vanilla events registered");
+        c.eq(S.FoodMoraleVanillaEvents.len(), 3, "3 Group B2 food-morale vanilla events registered");
+        if ("SacrificePitDailyCorpse" in S)
+            c.eq(S.SacrificePitDailyCorpse, 2, "SacrificePitDailyCorpse == 2");
+        {
+            local rosterBefore = ::World.getPlayerRoster().getAll().len();
+            local udProbe = createRosterBro("scripts/skills/backgrounds/pale_skeleton_background", 1, true, "EF_Skel");
+            local livCnt = S.countLivingBrothers();
+            local seenDuringFilter = S.withLivingRoster(@() ::World.getPlayerRoster().getAll());
+            c.eq(seenDuringFilter.len(), livCnt, "S.withLivingRoster filters out permanent undead from getPlayerRoster().getAll()");
+            c.eq(seenDuringFilter.find(udProbe), null, "permanent undead absent inside withLivingRoster");
+            c.eq(::World.getPlayerRoster().getAll().len(), rosterBefore + 1, "getPlayerRoster().getAll() fully restored after withLivingRoster");
+
+            // Group A live check: blocked event forces Score = 0 in Pale Sovereign.
+            local evA = ::new("scripts/events/events/dlc2/brawl_event");
+            evA.m.Score = 500;
+            evA.onUpdateScore();
+            c.eq(evA.m.Score, 0, "Group A brawl_event onUpdateScore forced to 0 in Pale Sovereign");
+
+            // Group B1 screen.start + dynamic option.getResult wrapper live check.
+            local mockEv = {
+                m = {
+                    Screens = [
+                        {
+                            ID = "A",
+                            Options = [
+                                {
+                                    Text = "StaticOpt",
+                                    function getResult( _ev ) { return ::World.getPlayerRoster().getAll().len(); }
+                                }
+                            ],
+                            function start( _ev )
+                            {
+                                _ev.StartCount <- ::World.getPlayerRoster().getAll().len();
+                                this.Options.push({
+                                    Text = "DynamicOpt",
+                                    function getResult( _ev2 ) { return ::World.getPlayerRoster().getAll().len(); }
+                                });
+                            }
+                        }
+                    ]
+                }
+            };
+            S.wrapScreenStartsWithLivingRoster(mockEv);
+            mockEv.m.Screens[0].start(mockEv);
+            c.eq(mockEv.StartCount, livCnt, "wrapped Screen.start sees only living brothers");
+            c.eq(mockEv.m.Screens[0].Options[0].getResult(mockEv), livCnt, "wrapped static Option.getResult sees only living brothers");
+            c.eq(mockEv.m.Screens[0].Options[1].getResult(mockEv), livCnt, "wrapped dynamic Option.getResult pushed in start() sees only living brothers");
+
+            // Group B2 food-morale gate: < 3 living brothers forces Score = 0 (default opening company has Mentor + 2 Graverobbers = 3 living).
+            local evB2 = ::new("scripts/events/events/no_food_variety_event");
+            local origCountLiving = S.countLivingBrothers;
+            S.countLivingBrothers = @() 2;
+            evB2.m.Score = 250;
+            evB2.onUpdateScore();
+            S.countLivingBrothers = origCountLiving;
+            c.eq(evB2.m.Score, 0, "Group B2 food-morale event blocked when living brothers < 3");
+
+            removeRosterBro(udProbe);
+        }
 
         // Exact 16 saddle armors (14 base + 2 serpent armors).
         local expectedArmors = {
@@ -343,12 +417,12 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         c.eq(MC.isArmorBoneRepair("nether_gold_serpent_armor", "gilded_necroserpent"), true, "nether_gold_serpent_armor always bone-repairs");
         c.eq(M.Armors.nether_gold_serpent_armor.BlocksSpears, true, "nether_gold_serpent_armor BlocksSpears == true");
         c.eq(M.Armors.nether_gold_serpent_armor.ChargeRange, 0, "nether_gold_serpent_armor ChargeRange == 0");
-        c.approx(M.Mounts.necroserpent.RangedLossMult, 0.75, 0.001, "necroserpent RangedLossMult == 0.75");
+        c.eq(M.Mounts.necroserpent.SkeletalPiercingResist, true, "necroserpent SkeletalPiercingResist == true");
         c.approx(M.Mounts.necroserpent.FireLossMult, 1.5, 0.001, "necroserpent FireLossMult == 1.5");
-        c.approx(M.Mounts.gilded_necroserpent.RangedLossMult, 0.75, 0.001, "gilded_necroserpent RangedLossMult == 0.75");
+        c.eq(M.Mounts.gilded_necroserpent.SkeletalPiercingResist, true, "gilded_necroserpent SkeletalPiercingResist == true");
         c.approx(M.Mounts.gilded_necroserpent.FireLossMult, 1.5, 0.001, "gilded_necroserpent FireLossMult == 1.5");
         c.eq(M.Families.serpent.MountFatMax, 83, "serpent family MountFatMax == 83");
-        c.eq(M.Families.serpent.MountFatRec, 11, "serpent family MountFatRec == 11");
+        c.eq(M.Families.serpent.MountFatRec, 13, "serpent family MountFatRec == 13 (+2 recovery buff)");
         c.eq(M.Families.boar.MountFatMax, 93, "boar family MountFatMax == 93 (an orc warlord must be able to walk and still charge)");
         c.eq(M.Families.serpent.ImpactCap, null, "serpent family ImpactCap == null");
         c.approx(M.Families.serpent.Charge.ArmorDamageMult, 1.15, 0.001, "serpent family Charge.ArmorDamageMult == 1.15");
@@ -451,9 +525,12 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         local capLiving = 0;
         local durMinSeen = 999, durMaxSeen = 0;
         local capRangeOk = true;
+        local whMax = M.Mounts.warhorse.Durability;
+        local whLo = M.floor(whMax * 0.30).tointeger();
+        local whHi = M.floor(whMax * 0.70).tointeger();
         for (local i = 0; i < N; ++i)
         {
-            local rec = M.newRecord("warhorse", { Dur = 50, DurMax = 50 });
+            local rec = M.newRecord("warhorse", { Dur = whMax, DurMax = whMax });
             local entry = {
                 UID = rec.UID, Side = "enemy", Record = rec, State = null, OwnerID = 100 + i,
                 Champion = false, RiderDead = true, MountedAtDeath = true, InBattle = true
@@ -470,7 +547,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                     local d = r.Dur;
                     if (d < durMinSeen) durMinSeen = d;
                     if (d > durMaxSeen) durMaxSeen = d;
-                    if (d < 15 || d > 35 || r.Wreck || r.Source != "loot")
+                    if (d < whLo || d > whHi || r.Wreck || r.Source != "loot")
                         capRangeOk = false;
                 }
                 else
@@ -481,8 +558,8 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         }
         local livingPct = capLiving * 100.0 / N;
         c.inRange(livingPct, 44.0, 56.0, "enemy living mount capture rate ~50% (observed " + livingPct + "%)");
-        c.ok(capRangeOk, "captured living mount durability strictly in 30%-70% (15..35) with Source=loot");
-        c.ok(durMinSeen <= 17 && durMaxSeen >= 33, "captured durability spans 30%-70% range (" + durMinSeen + ".." + durMaxSeen + ")");
+        c.ok(capRangeOk, "captured living mount durability strictly in 30%-70% (" + whLo + ".." + whHi + ") with Source=loot");
+        c.ok(durMinSeen <= whLo + 3 && durMaxSeen >= whHi - 3, "captured durability spans 30%-70% range (" + durMinSeen + ".." + durMaxSeen + ")");
 
         local champCap = 0;
         for (local k = 0; k < N; ++k)
@@ -587,6 +664,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         c.eq(M.PerkChances.Backgrounds["background.beast_hunter"], 15, "beast_hunter alias 15%");
         c.eq(M.PerkChances.Backgrounds["background.farmhand"], 8, "farmhand 8%");
         c.eq(M.PerkChances.Backgrounds["background.cripple"], 0, "cripple 0%");
+        c.eq(M.PerkChances.Backgrounds[S.Chief], 100, "Mentor (pale_necromancer) 100%");
         c.eq(M.PerkChances.Default, 3, "default background 3%");
 
         c.eq(MC.BranchPerkChances.grave_guard, 20, "grave_guard 20%");
@@ -609,7 +687,9 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         local pg = ::DynamicPerks.PerkGroups.findById(M.PerkGroupID);
         c.ok(pg != null, "pg.special.pale_horsemanship registered in DynamicPerks");
 
-        local bKnight = null, bSpec = null, bFarm = null, bOldSave = null;
+        local bKnight = null, bSpec = null, bFarm = null, bOldSave = null, bMentor = null;
+        local bUndeadSingle = null, bTombSingle = null, bSBSingle = null;
+        local cs = null, savedCSVisible = false, savedCSSelID = null;
         local err = null;
         try
         {
@@ -617,6 +697,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             bSpec = createRosterBro("scripts/skills/backgrounds/pale_spectral_knight_background", 7, true, "SpecCheck");
             bFarm = createRosterBro("scripts/skills/backgrounds/farmhand_background", 7, false, "FarmCheck");
             bOldSave = createRosterBro("scripts/skills/backgrounds/cripple_background", 7, false, "LegacyCheck");
+            bMentor = createRosterBro(S.ChiefScript, 7, false, "MentorCheck");
 
             if (pg != null)
             {
@@ -624,6 +705,13 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 bSpec.getFlags().remove("PaleHorsemanshipOwned");
                 c.eq(pg.calculateChance(bKnight.getPerkTree()), 100.0, "barrow_knight calculateChance == 100%");
                 c.eq(pg.calculateChance(bSpec.getPerkTree()), 100.0, "spectral_knight calculateChance == 100%");
+
+                c.eq(M.isMentor(bMentor), true, "M.isMentor(bMentor) == true");
+                c.eq(M.getPerkChance(bMentor), 100, "M.getPerkChance(bMentor) == 100%");
+                c.ok(bMentor.getPerkTree().hasPerkGroup(M.PerkGroupID), "new Mentor spawns with pg.special.pale_horsemanship");
+                bMentor.getFlags().remove("PaleHorsemanshipOwned");
+                c.eq(pg.calculateChance(bMentor.getPerkTree()), 100.0, "Mentor calculateChance == 100%");
+                bMentor.getFlags().set("PaleHorsemanshipOwned", true);
 
                 bOldSave.getFlags().remove("PaleHorsemanshipOwned");
                 bOldSave.getFlags().remove("PaleHorsemanshipTaught");
@@ -645,6 +733,176 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             c.ok(bOldSave.getFlags().has("PaleHorsemanshipBackfilled") && bOldSave.getFlags().has("PaleHorsemanshipRolled"), "backfill sets both rolled flags");
             bOldSave.getFlags().set("PaleHorsemanshipForced", true);
             c.eq(MC.backfillHorsemanshipBro(bOldSave), false, "second backfill call does not re-roll already-backfilled bro");
+            bOldSave.getFlags().remove("PaleHorsemanshipForced");
+
+            // Simulate an existing V4.0-V4.4 save where Mentor previously lost the old 50% roll
+            // (PaleHorsemanshipRolled & Backfilled set, no Owned flag, and no Horsemanship group in PerkTree).
+            bMentor.getFlags().remove("PaleHorsemanshipOwned");
+            bMentor.getFlags().remove("PaleHorsemanshipTaught");
+            bMentor.getFlags().set("PaleHorsemanshipSuppressRoll", true);
+            local strippedTree = bMentor.getBackground().createPerkTreeBlueprint();
+            strippedTree.setActor(bMentor);
+            bMentor.m.PerkTree = strippedTree;
+            strippedTree.build();
+            bMentor.getFlags().remove("PaleHorsemanshipSuppressRoll");
+            bMentor.getFlags().set("PaleHorsemanshipRolled", true);
+            bMentor.getFlags().set("PaleHorsemanshipBackfilled", true);
+            c.eq(bMentor.getPerkTree().hasPerkGroup(M.PerkGroupID), false, "simulated V4.0-V4.4 Mentor starts without Horsemanship");
+            c.eq(MC.backfillHorsemanshipBro(bMentor), true, "old-save Mentor upgrade backfill adds Horsemanship");
+            c.eq(bMentor.getFlags().has("PaleHorsemanshipOwned"), true, "upgraded Mentor flagged PaleHorsemanshipOwned");
+            c.eq(bMentor.getPerkTree().hasPerkGroup(M.PerkGroupID), true, "upgraded Mentor PerkTree has Horsemanship");
+            c.eq(MC.backfillHorsemanshipBro(bMentor), false, "upgraded Mentor backfill is idempotent on repeat load");
+
+            // Verify createUndead, createGhost, createNineStarTombUndead, and recruitSoulbound roll pg.roll strictly ONCE
+            // (no premature 3% double-roll during S.spawnBrother setStartValuesEx).
+            if (pg != null && "createUndead" in S)
+            {
+                local origRoll = pg.roll;
+                local rollChances = [];
+                local suppressedCalls = 0;
+                pg.roll = function( _tree )
+                {
+                    local act = this.unwrapActor(_tree != null ? _tree.getActor() : null);
+                    local ch = this.calculateChance(_tree);
+                    if (act != null && act.getFlags().has("PaleHorsemanshipSuppressRoll"))
+                        ++suppressedCalls;
+                    else if (act != null)
+                        rollChances.push(ch);
+                    return origRoll.call(this, _tree);
+                };
+                local bGhostSingle = null;
+                try
+                {
+                    rollChances = [];
+                    suppressedCalls = 0;
+                    bUndeadSingle = S.createUndead("zombie", null, true);
+                    c.eq(suppressedCalls, 1, "createUndead suppresses throwaway spawnBrother horsemanship roll");
+                    c.eq(rollChances.len(), 1, "createUndead rolls pg_special_pale_horsemanship strictly once");
+                    if (rollChances.len() == 1)
+                        c.eq(rollChances[0], 15.0, "createUndead zombie single roll uses exact 15% table rate (no 3% pre-roll)");
+
+                    if ("createGhost" in S)
+                    {
+                        rollChances = [];
+                        suppressedCalls = 0;
+                        bGhostSingle = S.createGhost(true);
+                        c.eq(suppressedCalls, 1, "createGhost suppresses throwaway spawnBrother horsemanship roll");
+                        c.eq(rollChances.len(), 1, "createGhost rolls pg_special_pale_horsemanship strictly once");
+                        if (rollChances.len() == 1)
+                            c.eq(rollChances[0], 15.0, "createGhost single roll uses exact 15% table rate");
+                        removeRosterBro(bGhostSingle);
+                        bGhostSingle = null;
+                    }
+
+                    if ("createNineStarTombUndead" in S)
+                    {
+                        rollChances = [];
+                        suppressedCalls = 0;
+                        bTombSingle = S.createNineStarTombUndead(::World.getPlayerRoster());
+                        c.eq(suppressedCalls, 2, "createNineStarTombUndead suppresses both spawnBrother and post-graft rebuild rolls");
+                        c.eq(rollChances.len(), 1, "createNineStarTombUndead rolls pg_special_pale_horsemanship strictly once");
+                        c.eq(bTombSingle.getPerkTree().hasPerkGroup(M.PerkGroupID), bTombSingle.getFlags().has("PaleHorsemanshipOwned"), "createNineStarTombUndead PerkTree matches single-roll outcome");
+                    }
+
+                    if ("recruitSoulbound" in S && "soulboundPending" in S && "saveSoulboundPending" in S)
+                    {
+                        local savedSB = S.soulboundPending();
+                        local savedMaxBros = ::World.Assets.m.BrothersMax;
+                        if (::World.getPlayerRoster().getSize() >= ::World.Assets.getBrothersMax())
+                            ::World.Assets.m.BrothersMax = ::World.getPlayerRoster().getSize() + 2;
+                        local testSB = clone savedSB;
+                        testSB.push({ Class = "hex", Name = "SBRollProbe", Stats = [70, 80, 110, 60, 65, 10, 5, 36], Legacy = "", LegacyName = "", Items = [] });
+                        S.saveSoulboundPending(testSB);
+                        local beforeIDs = {};
+                        foreach (rb in ::World.getPlayerRoster().getAll())
+                            beforeIDs[rb.getID()] <- true;
+                        rollChances = [];
+                        suppressedCalls = 0;
+                        try
+                        {
+                            S.recruitSoulbound(testSB.len() - 1);
+                            foreach (rb in ::World.getPlayerRoster().getAll())
+                                if (!(rb.getID() in beforeIDs))
+                                    bSBSingle = rb;
+                            c.ok(bSBSingle != null, "recruitSoulbound created probe Soulbound brother");
+                            c.eq(suppressedCalls, 1, "recruitSoulbound suppresses throwaway spawnBrother horsemanship roll");
+                            c.eq(rollChances.len(), 1, "recruitSoulbound rolls pg_special_pale_horsemanship strictly once");
+                            if (rollChances.len() == 1)
+                                c.eq(rollChances[0], 10.0, "recruitSoulbound hex single roll uses exact 10% table rate (no 3% pre-roll)");
+                        }
+                        catch (eSB)
+                        {
+                            S.saveSoulboundPending(savedSB);
+                            ::World.Assets.m.BrothersMax = savedMaxBros;
+                            throw eSB;
+                        }
+                        S.saveSoulboundPending(savedSB);
+                        ::World.Assets.m.BrothersMax = savedMaxBros;
+                    }
+                }
+                catch (eRoll)
+                {
+                    pg.roll = origRoll;
+                    removeRosterBro(bGhostSingle);
+                    throw eRoll;
+                }
+                pg.roll = origRoll;
+            }
+
+            // Verify M.bind + M.unbind never mutate PerkTree on a brother without Horsemanship.
+            c.eq(bOldSave.getPerkTree().hasPerkGroup(M.PerkGroupID), false, "probe cripple starts without Horsemanship group");
+            c.eq(M.bind(bOldSave, M.newRecord("warhorse")), true, "M.bind succeeds on living cripple without Horsemanship");
+            c.eq(bOldSave.getPerkTree().hasPerkGroup(M.PerkGroupID), false, "M.bind does not add Horsemanship to PerkTree");
+            c.eq(bOldSave.getFlags().has("PaleHorsemanshipOwned"), false, "M.bind does not set PaleHorsemanshipOwned");
+            c.ok(M.unbind(bOldSave) != null, "M.unbind detaches bound warhorse");
+            c.eq(bOldSave.getPerkTree().hasPerkGroup(M.PerkGroupID), false, "M.unbind leaves PerkTree without Horsemanship");
+
+            // Verify pale_mount_item.getTooltip() perk-tree independence rule line & CharacterScreen ride-rejection warning.
+            local hasTipSubstr = function( _tips, _needle )
+            {
+                if (typeof _tips != "array")
+                    return false;
+                foreach (entry in _tips)
+                    if (typeof entry == "table" && ("text" in entry) && typeof entry.text == "string" && entry.text.find(_needle) != null)
+                        return true;
+                return false;
+            };
+            local livingItem = M.makeMountItem(M.newRecord("warhorse"));
+            local undeadItem = M.makeMountItem(M.newRecord("bone_warhorse"));
+            local wreckItem = M.makeMountItem(M.newRecord("warhorse", { Wreck = true, Dur = 0 }));
+            cs = ("State" in ::World && ::World.State != null) ? ::World.State.m.CharacterScreen : null;
+            if (cs != null)
+            {
+                savedCSVisible = cs.m.Visible;
+                savedCSSelID = ("PaleSelectedBrotherID" in cs.m) ? cs.m.PaleSelectedBrotherID : null;
+                cs.m.Visible = false;
+                cs.m.PaleSelectedBrotherID = bKnight.getID();
+            }
+            local hiddenTips = livingItem.getTooltip();
+            c.eq(hasTipSubstr(hiddenTips, "与装备坐骑无关"), true, "mount tooltip includes perk-tree independence hint");
+            c.eq(hasTipSubstr(hiddenTips, "当前选中角色无法骑乘："), false, "hidden CharacterScreen (Shop/World) suppresses selected-bro ride warning");
+            if (cs != null)
+            {
+                cs.m.Visible = true;
+                cs.m.PaleSelectedBrotherID = bKnight.getID();
+                c.eq(hasTipSubstr(livingItem.getTooltip(), "当前选中角色无法骑乘："), true, "undead selected in CharacterScreen shows red warning on living mount");
+                c.eq(hasTipSubstr(undeadItem.getTooltip(), "当前选中角色无法骑乘："), false, "undead selected in CharacterScreen shows no warning on compatible undead mount");
+                c.eq(hasTipSubstr(wreckItem.getTooltip(), "当前选中角色无法骑乘："), false, "wrecked mount suppresses selected-bro ride warning in favor of wreck line");
+
+                if ("UI" in M && M.UI != null)
+                {
+                    M.UI.HoverItemContext = { Owner = "world-town-screen-shop-dialog-module.stash", EntityID = bKnight.getID() };
+                    c.eq(hasTipSubstr(livingItem.getTooltip(), "当前选中角色无法骑乘："), false, "non-CharacterScreen itemOwner suppresses selected-bro ride warning");
+                    M.UI.HoverItemContext = null;
+                }
+
+                cs.m.PaleSelectedBrotherID = bMentor.getID();
+                c.eq(hasTipSubstr(livingItem.getTooltip(), "当前选中角色无法骑乘："), false, "Mentor selected shows no warning on living mount");
+                c.eq(hasTipSubstr(undeadItem.getTooltip(), "当前选中角色无法骑乘："), false, "Mentor selected shows no warning on undead mount");
+
+                cs.m.Visible = savedCSVisible;
+                cs.m.PaleSelectedBrotherID = savedCSSelID;
+            }
 
             // Cumulative rate check: T1(15%) + T2 half(10%) + T3 half(20%) -> 38.8%.
             local trials = 4000, hits = 0;
@@ -662,10 +920,23 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             c.inRange(cumPct, 35.0, 42.6, "cumulative T1->T2->T3 horsemanship rate ~38.8% (observed " + cumPct + "%)");
         }
         catch (e) { err = e; }
+        if ("UI" in M && M.UI != null)
+            M.UI.HoverItemContext = null;
+        if (cs != null)
+        {
+            cs.m.Visible = savedCSVisible;
+            if ("PaleSelectedBrotherID" in cs.m)
+                cs.m.PaleSelectedBrotherID = savedCSSelID;
+        }
+        removeRosterBro(bSBSingle);
+        removeRosterBro(bTombSingle);
+        removeRosterBro(bUndeadSingle);
+        removeRosterBro(bMentor);
         removeRosterBro(bKnight);
         removeRosterBro(bSpec);
         removeRosterBro(bFarm);
         removeRosterBro(bOldSave);
+        ::World.Assets.updateFormation(true);
         if (err != null) throw err;
     };
 
@@ -696,12 +967,12 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             c.eq(br.Stats[5], 9, "spectral_knight AP == 9");
             c.eq(br.StatRanges.Hitpoints[0], 70, "HP lo 70 (75-5)");
             c.eq(br.StatRanges.Hitpoints[1], 80, "HP hi 80 (75+5)");
-            c.eq(br.StatRanges.MeleeSkill[0], 64, "MAtk lo 64 (69-5)");
-            c.eq(br.StatRanges.MeleeSkill[1], 74, "MAtk hi 74 (69+5)");
-            c.eq(br.StatRanges.MeleeDefense[0], 8, "MDef lo 8 (13-5)");
-            c.eq(br.StatRanges.MeleeDefense[1], 18, "MDef hi 18 (13+5)");
-            c.eq(br.StatRanges.Initiative[0], 120, "Init lo 120 (125-5)");
-            c.eq(br.StatRanges.Initiative[1], 130, "Init hi 130 (125+5)");
+            c.eq(br.StatRanges.MeleeSkill[0], 58, "MAtk lo 58 (63-5)");
+            c.eq(br.StatRanges.MeleeSkill[1], 68, "MAtk hi 68 (63+5)");
+            c.eq(br.StatRanges.MeleeDefense[0], 9, "MDef lo 9 (14-5)");
+            c.eq(br.StatRanges.MeleeDefense[1], 19, "MDef hi 19 (14+5)");
+            c.eq(br.StatRanges.Initiative[0], 138, "Init lo 138 (143-5)");
+            c.eq(br.StatRanges.Initiative[1], 148, "Init hi 148 (143+5)");
             c.eq(br.StatRanges.Bravery[0], 95, "Bravery lo 95 (100-5)");
             c.eq(br.StatRanges.Bravery[1], 105, "Bravery hi 105 (100+5)");
 
@@ -730,9 +1001,10 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
 
             local bp = gUnmounted.getBaseProperties();
             c.inRange(bp.Hitpoints, 70, 80, "promoted spectral_knight HP in [70,80]");
-            c.inRange(bp.MeleeSkill, 64, 74, "promoted spectral_knight MAtk in [64,74]");
-            c.inRange(bp.MeleeDefense, 8, 18, "promoted spectral_knight MDef in [8,18]");
-            c.inRange(bp.Initiative, 120, 130, "promoted spectral_knight Init in [120,130]");
+            c.inRange(bp.MeleeSkill, 58, 68, "promoted spectral_knight MAtk in [58,68]");
+            c.inRange(bp.MeleeDefense, 9, 19, "promoted spectral_knight MDef in [9,19]");
+            c.inRange(bp.Initiative, 138, 148, "promoted spectral_knight Init in [138,148]");
+            c.inRange(bp.Stamina, 95, 120, "promoted spectral_knight Stamina in [95,120]");
             c.inRange(bp.Bravery, 95, 105, "promoted spectral_knight Bravery in [95,105]");
             c.eq(bp.RangedDefense, 999, "promoted spectral_knight RDef == 999");
             c.eq(bp.ActionPoints, 9, "promoted spectral_knight AP == 9");
@@ -764,7 +1036,9 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             zPre.getItems().equip(testHelm);
             S.tierPromote(zPre, "headless_rider");
             c.eq(zPre.getBackground().getID(), "background.pale_headless_rider", "promoted to pale_headless_rider");
-            c.inRange(zPre.getBaseProperties().Hitpoints, 118, 132, "headless_rider HP in [118,132]");
+            c.inRange(zPre.getBaseProperties().Hitpoints, 93, 107, "headless_rider HP in [93,107]");
+            c.inRange(zPre.getBaseProperties().Initiative, 103, 117, "headless_rider Init in [103,117]");
+            c.inRange(zPre.getBaseProperties().Stamina, 100, 125, "headless_rider Stamina unified in [100,125]");
             c.eq(zPre.getItems().getItemAtSlot(::Const.ItemSlot.Head), null, "headless_rider promotion auto-unequipped helmet");
             c.ok(::World.Assets.getStash().getItems().find(testHelm) != null, "unequipped helmet placed into stash");
             c.eq(zPre.getItems().equip(testHelm), false, "headless_rider blocks re-equipping helmet");
@@ -780,7 +1054,9 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             local sPre = createRosterBro("scripts/skills/backgrounds/pale_grave_guard_background", 7, true, "NecroPre");
             S.tierPromote(sPre, "necropolis_knight");
             c.eq(sPre.getBackground().getID(), "background.pale_necropolis_knight", "promoted to pale_necropolis_knight");
-            c.inRange(sPre.getBaseProperties().Hitpoints, 83, 97, "necropolis_knight HP in [83,97]");
+            c.inRange(sPre.getBaseProperties().Hitpoints, 75, 89, "necropolis_knight HP in [75,89]");
+            c.inRange(sPre.getBaseProperties().Initiative, 103, 117, "necropolis_knight Init in [103,117]");
+            c.inRange(sPre.getBaseProperties().Stamina, 100, 125, "necropolis_knight Stamina unified in [100,125]");
             c.ok(sPre.getSkills().hasSkill("effects.pale_necropolis_ride"), "necropolis_knight has pale_necropolis_ride talent");
             c.ok(sPre.getPerkTree().hasPerkGroup(M.PerkGroupID), "necropolis_knight guaranteed Horsemanship group");
             local nkGift = M.getBoundRecord(sPre);
@@ -791,6 +1067,9 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             S.set("Reserve", 30);
             local dPre = createRosterBro("scripts/skills/backgrounds/pale_grave_guard_background", 7, true, "DeathPre");
             S.tierPromote(dPre, "barrow_knight");
+            c.inRange(dPre.getBaseProperties().Hitpoints, 81, 95, "barrow_knight HP in [81,95]");
+            c.inRange(dPre.getBaseProperties().Initiative, 103, 117, "barrow_knight Init in [103,117]");
+            c.inRange(dPre.getBaseProperties().Stamina, 100, 125, "barrow_knight Stamina unified in [100,125]");
             local dkGift = M.getBoundRecord(dPre);
             c.ok(dkGift != null && dkGift.Mount == "bone_warhorse" && dkGift.Armor == "" && dkGift.FactoryGiven == true, "barrow_knight (死亡骑士) auto-gifted bound bare bone_warhorse");
             removeRosterBro(dPre);
@@ -1270,9 +1549,9 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             }
             prevChiefMount = M.unbind(chiefBro);
 
-            // Path A: Soul-Burn on living rider with damaged warhorse (40% -> clamped 50%) wearing mail_barding.
+            // Path A: Soul-Burn on living rider with damaged warhorse (20/59 -> clamped 50%) wearing mail_barding.
             livingBro = createRosterBro("scripts/skills/backgrounds/sellsword_background", 5, false, "LivingRider");
-            local whRec = M.newRecord("warhorse", { Dur = 20, DurMax = 50 });
+            local whRec = M.newRecord("warhorse", { Dur = 20, DurMax = 59 });
             local mbRec = M.newArmorRecord("mail_barding", { Val = 60 });
             M.putArmor(whRec, mbRec);
             M.bind(livingBro, whRec);
@@ -1301,15 +1580,16 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
 
             // Path B: Salt-Seal works even while Mentor is weak.
             addedItems.extend(giveStashItems("scripts/items/trade/salt_item", 2));
-            local whSalt = M.newRecord("warhorse", { Dur = 40, DurMax = 50 });
+            local whSalt = M.newRecord("warhorse", { Dur = 48, DurMax = 59 });
             M.storeRecord(whSalt, false);
             cleanupUIDs.push(whSalt.UID);
             local saltBefore = MC.countKeyItems("salt");
             MC.executeCampBoneBind("stash", whSalt.UID, "saltseal");
             c.eq(MC.countKeyItems("salt"), saltBefore - 1, "Salt-Seal consumes 1 salt");
             c.eq(MC.findStashMountByUID(whSalt.UID), null, "Salt-Seal consumed input warhorse");
-            local bwSalt = MC.stashMountItems(@(it, r) r.Mount == "bone_warhorse" && r.Dur == 40);
-            c.ok(bwSalt.len() >= 1, "Salt-Seal produced 80% dur (40/50) bone_warhorse while Mentor weak");
+            local expSaltDur = M.floor(50 * 48.0 / 59.0).tointeger();
+            local bwSalt = MC.stashMountItems(@(it, r) r.Mount == "bone_warhorse" && r.Dur == expSaltDur);
+            c.ok(bwSalt.len() >= 1, "Salt-Seal produced ~80% dur (" + expSaltDur + "/50) bone_warhorse while Mentor weak");
             if (bwSalt.len() >= 1)
                 cleanupUIDs.push(bwSalt[bwSalt.len() - 1].Record.UID);
 
@@ -1337,7 +1617,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             local bindJob = findCastleJobIdx("mount_bind");
             c.ok(bindJob >= 0, "CastleJobs contains mount_bind");
 
-            local fHorse = M.newRecord("warhorse", { Dur = 18, DurMax = 50 });
+            local fHorse = M.newRecord("warhorse", { Dur = 18, DurMax = 59 });
             local fArmor = M.newArmorRecord("linen_caparison", { Val = 22 });
             M.putArmor(fHorse, fArmor);
             M.storeRecord(fHorse, false);

@@ -28,6 +28,7 @@ const RAM_INIT_PCT: i32 = 15;
 const RAM_TIERS: [i32; 5] = [0, 5, 10, 18, 28];
 const ARMOR_SHARE_CAP: f32 = 35.0;
 const BRACE_MULT: f32 = 1.35;
+const SPEARWALL_MULT: f32 = 1.70;
 const SLAY_MULT: f32 = 2.0;
 const SLAY_DIRECT_MIN: f32 = 0.5;
 pub const TRAMPLE_DAMAGE: [(i32, i32); 5] = [(0, 0), (15, 22), (18, 28), (22, 34), (28, 40)];
@@ -176,6 +177,7 @@ pub struct MountState {
     /// Percent of a body hit carried by the mount (`M.shareOf`).
     pub share: f32,
     pub ranged_loss: f32,
+    pub skeletal_piercing: bool,
     pub fire_loss: f32,
     pub reach: i8,
     pub jolt: i8,
@@ -339,6 +341,7 @@ impl MountState {
             fat_rec: i16_of("fatR"),
             share: v["sh"].as_f64().unwrap_or(0.0) as f32,
             ranged_loss: mult("rL"),
+            skeletal_piercing: on("skP"),
             fire_loss: mult("fL"),
             reach: n("rch").clamp(0, 20) as i8,
             jolt: n("jolt").clamp(-100, 0) as i8,
@@ -544,6 +547,7 @@ pub enum HitKind {
     #[default]
     Normal,
     Brace,
+    Spearwall,
     Slay,
 }
 
@@ -593,6 +597,7 @@ pub fn split(hit: &SplitInput) -> SplitOutput {
     }
     let mult = match hit.kind {
         HitKind::Slay => SLAY_MULT,
+        HitKind::Spearwall => SPEARWALL_MULT,
         HitKind::Brace => BRACE_MULT,
         HitKind::Normal => 1.0,
     };
@@ -700,6 +705,8 @@ mod tests {
         // Slay: rider half, mount double, at least half of it through the saddle.
         assert_eq!((out.rider_hp, out.mount_damage, out.pierce), (13, 28, 14));
         assert_eq!((out.saddle_share, out.rider_wear, out.saddle_block, out.durability_loss), (7, 13, 14, 14));
+        let sw = split(&SplitInput { kind: HitKind::Spearwall, ..hit(40, 0, 35.0) });
+        assert_eq!(sw.mount_damage, 23); // floor(14 * 1.70) = 23
     }
 
     #[test]

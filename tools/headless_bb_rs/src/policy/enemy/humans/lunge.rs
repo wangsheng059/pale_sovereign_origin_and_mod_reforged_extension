@@ -24,6 +24,9 @@ pub(super) fn from_saddle(b: &mut FlatBattleState, uid: usize, own: f32) -> bool
 }
 
 fn profile(a: &FlatActor) -> Option<AttackProfile> {
+    if a.mount.riding {
+        return None;
+    }
     let slots = &a.skill_slots[..usize::from(a.n_skill_slots).min(MAX_SKILL_SLOTS)];
     let slot = slots.iter().position(is_lunge).filter(|&i| !a.is_live_slot_idx_root_unusable(i));
     let p = slot.and_then(|i| AttackProfile::secondary_slot_of(a, i as i16))?;

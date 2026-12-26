@@ -221,7 +221,8 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             local a1SwordPen = a1Sword != null && a1Sword.getStaminaModifier() < 0 ? -a1Sword.getStaminaModifier() : 0;
             c.eq(a1LoadW, 10 + a1SwordPen, "getLoadWeight includes armor (10) + mainhand sword (" + a1SwordPen + ")");
             c.eq(st1.MountFatMax, M.calcMountFatigueMax("dire_mount_wolf", "", a1LoadW, false), "T1 wolf MountFatMax uses total load weight (" + a1LoadW + ")");
-            c.eq(st1.MountFatRec, 12, "T1 wolf MountFatRec=12");
+            c.eq(st1.MountFatRec, 14, "T1 wolf MountFatRec=14 (+2 recovery buff)");
+            c.eq(M.SkillRules["actives.lunge"].Mounted, true, "actives.lunge forbidden while mounted");
             c.eq(a1.getInitiative(), footInit + 40, "wolf mount adds +40 Initiative");
 
             // Mount fatigue movement isolation: exhausted rider (0 rider fat avail) can still step using mount fat!
@@ -338,7 +339,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             local a1bLoadW = M.getLoadWeight(a1b);
             local a1bExpectedMax = M.calcMountFatigueMax("hellfire_destrier", "bone_barding", a1bLoadW, false);
             c.eq(st3.MountFatMax, a1bExpectedMax, "T3 undead hellfire_destrier MountFatMax=" + a1bExpectedMax + " (loadW=" + a1bLoadW + ")");
-            c.eq(st3.MountFatRec, 14, "T3 undead hellfire_destrier MountFatRec=14");
+            c.eq(st3.MountFatRec, 16, "T3 undead hellfire_destrier MountFatRec=16 (horse 13 + T3 2 + undead 1)");
             // Steep tier curve check under unified 50% weight coeff & balanced MountFatMax (horse=78):
             c.eq(M.calcMountFatigueMax("nag", "knight_barding", 90, false), 25, "T1 nag + heavy armor (w90) clamps at floor 25 (unsuited for heavy cav)");
             c.eq(M.calcMountFatigueMax("knight_warhorse", "knight_barding", 55, false), 66, "T3 knight_warhorse + heavy armor (w55) => 66");
@@ -373,20 +374,20 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
 
             // C: Pull at >=50% resists (-10 Dur, stays mounted); pull at <50% dismounts & preserves Dur.
             local a4 = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Player, _arena.X + 4, _arena.Y + 1);
-            local rec4 = M.newRecord("warhorse", { Dur = 25 }); // 25/50 == 50%
+            local rec4 = M.newRecord("warhorse", { Dur = 30 }); // 30/59 >= 50%
             M.attach(a4, rec4);
             local tileBefore = a4.getTile().ID;
             local r1 = M.resolvePull(a4);
-            c.eq(r1, "resist", "50% Dur resists pull");
+            c.eq(r1, "resist", ">=50% Dur resists pull");
             c.eq(M.isMounted(a4), true, "still mounted after resist");
-            c.eq(rec4.Dur, 15, "resist deducts 10 Dur (25->15)");
+            c.eq(rec4.Dur, 20, "resist deducts 10 Dur (30->20)");
             c.eq(a4.getTile().ID, tileBefore, "rider stays on original tile");
 
-            local r2 = M.resolvePull(a4); // 15/50 == 30% < 50%
+            local r2 = M.resolvePull(a4); // 20/59 < 50%
             c.eq(r2, "dismount", "<50% Dur dismounts on pull");
             c.eq(M.isMounted(a4), false, "dismounted after <50% pull");
             c.eq(M.getState(a4).Destroyed, false, "pulled dismount is NOT destroyed");
-            c.eq(rec4.Dur, 15, "pulled dismount preserves remaining 15 Dur");
+            c.eq(rec4.Dur, 20, "pulled dismount preserves remaining 20 Dur");
             T.despawnUnit(a4);
         });
         _next();
@@ -645,7 +646,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             c.eq(unpacked.UID, rec.UID, "UID roundtrip exact");
             c.eq(unpacked.Mount, "knight_warhorse", "Mount ID roundtrip exact");
             c.eq(unpacked.Dur, 41, "damaged Dur=41 NOT healed on unpack");
-            c.eq(unpacked.DurMax, 81, "DurMax stays 81");
+            c.eq(unpacked.DurMax, 95, "DurMax stays 95");
             c.eq(unpacked.Rides, false, "Rides=false roundtrip exact");
             c.eq(unpacked.Armor, "knight_barding", "Armor ID roundtrip exact");
             c.eq(unpacked.ArmorVal, 73, "ArmorVal=73 NOT healed on unpack");
@@ -1312,6 +1313,12 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             c.eq(br30.DurabilityLoss, 5, "30% brace DurLoss=5");
             local br30NoA = M.split({ HP = 40, Wear = 80, Share = 35.0, Durability = 65, Saddle = 0, Direct = 0.3, Kind = "brace" });
             c.eq(br30NoA.DurabilityLoss, 18, "30% brace no saddle DurLoss=18");
+            local sw30NoA = M.split({ HP = 40, Wear = 80, Share = 35.0, Durability = 65, Saddle = 0, Direct = 0.3, Kind = "spearwall" });
+            c.eq(sw30NoA.DurabilityLoss, 23, "30% spearwall no saddle DurLoss=23 (floor(14 * 1.70))");
+            c.approx(M.getSkeletalPiercingMult(M.Mounts.bone_warhorse, null, { DamageType = ::Const.Damage.DamageType.Piercing }), 0.50, 0.001, "skeletal mount melee piercing mult == 0.50");
+            c.approx(M.getSkeletalPiercingMult(M.Mounts.bone_warhorse, { isRanged = @() true }, { DamageType = ::Const.Damage.DamageType.Piercing }), 0.33, 0.001, "skeletal mount ranged piercing mult == 0.33");
+            c.approx(M.getSkeletalPiercingMult(M.Mounts.bone_warhorse, null, { DamageType = ::Const.Damage.DamageType.Blunt }), 1.0, 0.001, "skeletal mount blunt mult == 1.0");
+            c.approx(M.getSkeletalPiercingMult(M.Mounts.rotten_warhorse, null, { DamageType = ::Const.Damage.DamageType.Piercing }), 1.0, 0.001, "rotten mount has no skeletal piercing resist");
 
             local sl30 = M.split({ HP = 40, Wear = 80, Share = 35.0, Durability = 65, Saddle = 120, Direct = 0.3, Kind = "slay" });
             c.eq(sl30.RiderHP, 13, "30% slay RiderHP=floor(26*0.5)=13");
@@ -1361,6 +1368,83 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             c.eq(losses[2], 20, "slay strike 3 DurLoss=20");
             c.eq(dRem, 17, "after 3 slay strikes Dur remaining=17");
             c.eq(aRem, 0, "after 3 slay strikes Saddle remaining=0");
+        });
+        _next();
+    };
+
+    // #72: a consecrated weapon or a crusader hurts an undead mount 25% more, whoever rides it; never twice.
+    local function test_72_holy_weapons_vs_undead_mounts( _arena, _next )
+    {
+        T.caseRun(72, "test_72_holy_weapons_vs_undead_mounts", function(c)
+        {
+            local S = ::PaleSovereign, bane = "racial.pale_crusader_bane_undead";
+            local foe = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Enemy, _arena.X + 3, _arena.Y + 2);
+            local wound = function( _mount, _undeadRider, _weapon, _crusader )
+            {
+                local rider = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Player, _arena.X + 2, _arena.Y + 2);
+                T.equipLoadout(rider, "scripts/items/weapons/arming_sword", null, "scripts/items/armor/linen_tunic", null);
+                foreach (id in ["perk.battle_forged", "perk.nimble", "perk.rf_poise", "perk.rf_man_of_steel"])
+                    rider.getSkills().removeByID(id);
+                if (_undeadRider)
+                    rider.getFlags().add("undead");
+                rider.getBaseProperties().Hitpoints = 500;
+                local record = M.newRecord(_mount);
+                record.ArmorVal = 0;
+                M.attach(rider, record);
+                rider.getSkills().update();
+                rider.setHitpoints(rider.getHitpointsMax());
+                rider.getItems().getItemAtSlot(::Const.ItemSlot.Body).m.Condition = 0;
+                T.equipLoadout(foe, "scripts/items/weapons/" + _weapon, null, "scripts/items/armor/linen_tunic", null);
+                foe.getSkills().removeByID(bane);
+                if (_crusader)
+                    foe.getSkills().add(::new("scripts/skills/racial/pale_crusader_bane_undead_racial"));
+                foe.getSkills().update();
+                local slash = foe.getSkills().getSkillByID("actives.slash"), props = foe.getSkills().buildPropertiesForUse(slash, rider);
+                local hit = T.makePhysicalHit(::Math.round(60 * props.DamageTotalMult), 0, 1.0, ::Const.BodyPart.Body);
+                delete hit.PaleMountFixed;
+                delete hit.PaleMountPhysical;
+                hit.MV_PropertiesForUse <- props;
+                local out = { Mult = M.getHolyMountMult(rider, M.getState(rider), slash, hit) };
+                rider.onDamageReceived(foe, slash, hit);
+                out.Dur <- record.DurMax - record.Dur;
+                out.HP <- rider.getHitpointsMax() - rider.getHitpoints();
+                T.despawnUnit(rider);
+                return out;
+            };
+            local plain = "arming_sword", holy = "pale_crusader_sword";
+            foreach (undead in [false, true])
+            {
+                local who = undead ? "undead rider" : "living rider", norm = wound("rotten_warhorse", undead, plain, false);
+                c.ok(norm.Dur >= 12, who + ": a plain sword costs the mount " + norm.Dur);
+                c.approx(norm.Mult, 1.0, 0.001, who + ": no bonus for a plain sword");
+                foreach (setup in [[holy, false], [plain, true], [holy, true]])
+                {
+                    local res = wound("rotten_warhorse", undead, setup[0], setup[1]), what = who + ", " + setup[0] + ", crusader " + setup[1];
+                    c.approx(res.Dur * 1.0 / norm.Dur, 1.25, 0.09, what + ": mount loses " + norm.Dur + " -> " + res.Dur);
+                    c.approx(res.HP * 1.0 / norm.HP, undead && setup[1] ? 1.25 : 1.0, 0.05, what + ": rider loses " + norm.HP + " -> " + res.HP);
+                }
+            }
+            c.approx(wound("knight_warhorse", false, holy, true).Mult, 1.0, 0.001, "a living mount fears no holy weapon");
+            local fallen = ::new("scripts/items/weapons/named/named_pale_crusader_sword");
+            S.desecrateCrusaderItem(fallen);
+            c.eq(S.isConsecratedItem(fallen), false, "a desecrated weapon has lost the bonus");
+
+            // Every undead mount obeys the rule and says so; no living one does.
+            local count = 0;
+            foreach (id, def in M.Mounts)
+            {
+                local told = false;
+                foreach (line in def.TraitText)
+                    if (line.find("畏圣") == 0) told = true;
+                c.eq(told, def.Undead, id + " tooltip names the weakness");
+                if (def.Undead) ++count;
+            }
+            c.ok(count >= 17, count + " undead mounts");
+            local shown = 0;
+            foreach (line in ::new("scripts/items/weapons/pale_crusader_mace").getTooltip())
+                if ("text" in line && line.text.find("对亡灵坐骑造成的伤害") != null) ++shown;
+            c.eq(shown, 1, "the weapon tooltip shows the bonus once");
+            T.despawnUnit(foe);
         });
         _next();
     };
@@ -1493,6 +1577,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 function(next) { test_45_light_mount_weight_limit(_arena, next); },
                 function(next) { test_55_saddle_armor_thresholds(_arena, next); },
                 function(next) { test_56_split_exact_ledger(_arena, next); },
+                function(next) { test_72_holy_weapons_vs_undead_mounts(_arena, next); },
                 function(next) { test_69_extra_kick_waits_for_landing(_arena, next); }
             ], _done);
         }

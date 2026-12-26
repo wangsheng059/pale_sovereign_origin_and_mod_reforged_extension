@@ -413,7 +413,7 @@ S.savePendingList <- function( _prefix, _list )
 S.rebuildUndead <- function( _rec )
 {
     local background = typeof _rec.Background == "string" && _rec.Background != "" ? _rec.Background : this.UndeadKinds[this.undeadKindOf(_rec.Kind)].Background;
-    local bro = this.spawnBrother(background, null, -1, false);
+    local bro = this.spawnBrother(background, null, -1, false, null, true);
     local flags = bro.getFlags();
     flags.set("PalePermanentUndead", true);
     flags.set("undead", true);
@@ -535,10 +535,24 @@ S.rebuildUndead <- function( _rec )
     }
     if (!restoredTree)
     {
-        local tree = bg.createPerkTreeBlueprint();
-        tree.setActor(bro);
-        bro.m.PerkTree = tree;
-        tree.build();
+        local alreadyRolled = flags.has("PaleHorsemanshipRolled");
+        if (alreadyRolled)
+            flags.set("PaleHorsemanshipSuppressRoll", true);
+        try
+        {
+            local tree = bg.createPerkTreeBlueprint();
+            tree.setActor(bro);
+            bro.m.PerkTree = tree;
+            tree.build();
+        }
+        catch (eFallbackTree)
+        {
+            if (alreadyRolled)
+                flags.remove("PaleHorsemanshipSuppressRoll");
+            throw eFallbackTree;
+        }
+        if (alreadyRolled)
+            flags.remove("PaleHorsemanshipSuppressRoll");
     }
     bro.resetPerkTier();
     local hasSavedPerkMeta = ("LearnedPerks" in _rec && typeof _rec.LearnedPerks == "string" && _rec.LearnedPerks != "")

@@ -32,9 +32,11 @@ S.ledgerResources <- function()
     local M = this.mountKeeper(), corpse = "防腐尸骸";
     if (M != null)
     {
-        local undead = M.countMountsBy(true);
-        if (undead > 0)
-            corpse = "坐骑每 " + M.UndeadCorpseDays + " 天 −" + undead;
+        local halves = ("getUndeadDailyHalfUnits" in M) ? M.getUndeadDailyHalfUnits() : M.countMountsBy(true);
+        if (halves > 0)
+            corpse = (halves % 2 == 0)
+                ? ("坐骑每日 −" + (halves / 2))
+                : ("坐骑每日 −" + (halves / 2) + ".5");
     }
     local list = [
         { icon = "skills/pale_corpse_shot.png", value = this.get("Reserve"), cap = " / " + this.reserveLimit(), note = corpse, low = this.get("Reserve") < 5 },

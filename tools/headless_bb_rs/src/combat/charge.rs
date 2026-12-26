@@ -656,7 +656,7 @@ pub fn execute_charge(b: &mut FlatBattleState, uid: usize, plan: &ChargePlan) ->
 fn couch(b: &FlatBattleState, uid: usize, plan: &ChargePlan, strike: &mut AttackProfile) {
     let lance = &b.actors[uid].lance;
     if lance.held && !plan.spectral {
-        strike.couch(&b.lance_rules, plan.len, lance.holy && b.actors[plan.target].is_undead());
+        strike.couch(&b.lance_rules, plan.len, lance.holy && b.actors[plan.target].is_crusader_undead_target());
     }
 }
 
@@ -941,7 +941,7 @@ pub fn can_web(b: &FlatBattleState, uid: usize, target: usize) -> bool {
     let (a, t) = (&b.actors[uid], &b.actors[target]);
     a.mount.riding && a.mount.family == MountFamily::Spider && a.mount.webs_left > 0 && a.mount.web_cooldown == 0
         && a.ap >= 4 && a.mount.fat_left() >= FAT_WEB && t.alive_on_map() && t.side != a.side && !t.is_rooted()
-        && t.flags & FL_IMM_ROOT == 0 && t.effects & EFF_GHOST_RACIAL == 0
+        && t.flags & FL_IMM_ROOT == 0 && t.base_reach < 9 && t.effects & EFF_GHOST_RACIAL == 0
         && b.map.tile_dist(a.tile, t.tile) <= 3 && level_gap(b, a.tile, t.tile).abs() <= 4
 }
 

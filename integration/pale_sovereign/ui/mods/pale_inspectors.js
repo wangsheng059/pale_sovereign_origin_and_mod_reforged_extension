@@ -1233,7 +1233,7 @@
                                 (ct.siegeDelayDays > 0 ? pill("缓围免扰剩 " + ct.siegeDelayDays + " 天", "is-cyan") : "") +
                             "</div>" +
                             '<div class="pale-card-text">' +
-                                "附属墓园：<b>" + ct.cemeteries + "</b> 处（每处每日 +2 尸骸" + (isScourge ? "、10% 产 1 魂玉" : "") + "）" +
+                                "附属墓园：<b>" + ct.cemeteries + "</b> 处（每处每日 +4 尸骸" + (isScourge ? "、10% 产 1 魂玉" : "") + "）" +
                                 (ct.mode === 2 ? ("\n待选死卒名单：" + (ct.recruitRefreshDays > 0 ? ("剩 " + ct.recruitRefreshDays + " 天刷新（第 " + ct.recruitRefreshDay + " 天）") : "可随时刷新")) : "") +
                             "</div>" +
                         "</div>"

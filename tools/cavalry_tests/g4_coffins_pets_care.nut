@@ -155,12 +155,13 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             c.eq(itemBoth.getRecord().Dur, durAfter1, "same-day second embalm does NOT double-heal mount");
             c.eq(itemBoth.getRecord().ArmorVal, armAfter1, "same-day second embalm does NOT double-heal armor");
 
-            // 3. Living mount daily +35% natural recovery (warhorse 50 max -> +17 Dur from 10 -> 27), same day idempotent!
+            // 3. Living mount daily +35% natural recovery (warhorse 59 max -> +20 Dur from 10 -> 30), same day idempotent!
             local livItem = M.makeMountItem(M.newRecord("warhorse", { Dur = 10, CareDay = -1 }));
             stash.add(livItem);
             P.dailyLivingMaintenance(testDay);
             local livAfter = livItem.getRecord().Dur;
-            c.eq(livAfter, 10 + M.floor(50 * 0.35).tointeger(), "living warhorse recovers +35% daily (10 -> 27)");
+            local expLivAfter = 10 + M.floor(M.Mounts.warhorse.Durability * 0.35).tointeger();
+            c.eq(livAfter, expLivAfter, "living warhorse recovers +35% daily (10 -> " + expLivAfter + ")");
             P.dailyLivingMaintenance(testDay);
             c.eq(livItem.getRecord().Dur, livAfter, "living daily recovery idempotent on same day");
 

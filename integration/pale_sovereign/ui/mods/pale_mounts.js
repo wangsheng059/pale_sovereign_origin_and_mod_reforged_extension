@@ -681,3 +681,57 @@
         if (!a.locked) this.drawPalePicks(ui, "能披它的坐骑", list, "没有坐骑能披它。");
     };
 }());
+
+/* Sync currently selected CharacterScreen brother for Stash mount ride-eligibility tooltip warnings. */
+(function () {
+    "use strict";
+
+    function selectedBroId(ds) {
+        if (!ds || typeof ds.getSelectedBrother !== "function") return null;
+        var bro = ds.getSelectedBrother();
+        if (!bro || typeof bro !== "object") return null;
+        var idKey = (typeof CharacterScreenIdentifier !== "undefined" && CharacterScreenIdentifier.Entity && CharacterScreenIdentifier.Entity.Id)
+            ? CharacterScreenIdentifier.Entity.Id : "id";
+        return (idKey in bro) ? bro[idKey] : null;
+    }
+
+    function notifySelectedBro(ds) {
+        if (!ds || !ds.mSQHandle) return;
+        SQ.call(ds.mSQHandle, "onPaleSelectedBrotherChanged", selectedBroId(ds));
+    }
+
+    if (typeof CharacterScreenDatasource !== "undefined") {
+        var origLoadBros = CharacterScreenDatasource.prototype.loadBrothersList;
+        CharacterScreenDatasource.prototype.loadBrothersList = function (_data, _withoutNotify) {
+            var res = origLoadBros.call(this, _data, _withoutNotify);
+            if (!this.mIsTacticalMode) notifySelectedBro(this);
+            return res;
+        };
+
+        var origSetSelIdx = CharacterScreenDatasource.prototype.setSelectedBrotherIndex;
+        CharacterScreenDatasource.prototype.setSelectedBrotherIndex = function (_rosterPosition, _withoutNotify) {
+            origSetSelIdx.call(this, _rosterPosition, _withoutNotify);
+            if (!this.mIsTacticalMode) notifySelectedBro(this);
+        };
+    }
+
+    if (typeof TooltipModule !== "undefined" && TooltipModule.prototype && typeof TooltipModule.prototype.notifyBackendQueryTooltipData === "function") {
+        var origQueryTooltip = TooltipModule.prototype.notifyBackendQueryTooltipData;
+        TooltipModule.prototype.notifyBackendQueryTooltipData = function (_data, _callback) {
+            if (_data && _data.contentType === "ui-item" && _data.itemOwner === "character-screen-inventory-list-module.stash"
+                && (_data.entityId === undefined || _data.entityId === null)
+                && typeof Screens !== "undefined" && Screens.WorldCharacterScreen && Screens.WorldCharacterScreen.mDataSource) {
+                var broId = selectedBroId(Screens.WorldCharacterScreen.mDataSource);
+                if (broId !== null) {
+                    return origQueryTooltip.call(this, {
+                        contentType: _data.contentType,
+                        itemId: _data.itemId,
+                        itemOwner: _data.itemOwner,
+                        entityId: broId
+                    }, _callback);
+                }
+            }
+            return origQueryTooltip.call(this, _data, _callback);
+        };
+    }
+}());

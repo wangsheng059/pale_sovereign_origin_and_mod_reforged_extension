@@ -1050,7 +1050,7 @@ S.createUndead <- function( _kind, _roster = null, _purify = true, _tier2 = fals
                 gear = this.Tier2RecruitGear[branchKey];
         }
     }
-    local bro = this.spawnBrother(background, gear, -1, false, _roster);
+    local bro = this.spawnBrother(background, gear, -1, false, _roster, true);
     local props = bro.getBaseProperties();
     if (branch != null)
     {
@@ -1124,7 +1124,7 @@ S.hasUndeadSlot <- function()
 S.createGhost <- function( _purify = true )
 {
     local kind = this.UndeadKinds.ghost;
-    local bro = this.spawnBrother(kind.Background, kind.Gear, -1, false, null);
+    local bro = this.spawnBrother(kind.Background, kind.Gear, -1, false, null, true);
     local props = bro.getBaseProperties();
     props.Hitpoints = ::Math.rand(35, 45);
     props.Stamina = ::Math.rand(90, 100);
@@ -1371,6 +1371,9 @@ S.createNineStarTombUndead <- function( _roster )
     this.assignUndeadTitle(bro);
     if ("rebuildUndeadDescription" in this)
         this.rebuildUndeadDescription(bro.getBackground());
+    // createUndead already rolled pg_special_pale_horsemanship once; suppress a second roll while retaining any win.
+    local tombFlags = bro.getFlags();
+    tombFlags.set("PaleHorsemanshipSuppressRoll", true);
     try
     {
         local tree = bro.getBackground().createPerkTreeBlueprint();
@@ -1382,6 +1385,7 @@ S.createNineStarTombUndead <- function( _roster )
     {
         ::logError("[PaleSovereign] 古冢九星亡灵技能树: " + e);
     }
+    tombFlags.remove("PaleHorsemanshipSuppressRoll");
     bro.getSkills().update();
     bro.setHitpointsPct(1.0);
     return bro;

@@ -181,10 +181,24 @@ S.repairUndead <- function( _free = false )
     }
 };
 
-S.spawnBrother <- function( _background, _gear, _position = -1, _traits = true, _roster = null )
+S.spawnBrother <- function( _background, _gear, _position = -1, _traits = true, _roster = null, _suppressHorsemanshipRoll = false )
 {
     local bro = (_roster != null ? _roster : ::World.getPlayerRoster()).create("scripts/entity/tactical/player");
-    bro.setStartValuesEx([_background], _traits);
+    // Suppress pg_special_pale_horsemanship rolling during throwaway setStartValuesEx trees when caller rebuilds PerkTree after setting undead/soulbound flags.
+    if (_suppressHorsemanshipRoll)
+        bro.getFlags().set("PaleHorsemanshipSuppressRoll", true);
+    try
+    {
+        bro.setStartValuesEx([_background], _traits);
+    }
+    catch (e)
+    {
+        if (_suppressHorsemanshipRoll)
+            bro.getFlags().remove("PaleHorsemanshipSuppressRoll");
+        throw e;
+    }
+    if (_suppressHorsemanshipRoll)
+        bro.getFlags().remove("PaleHorsemanshipSuppressRoll");
     if (bro.getTalents().len() == 0)
         bro.getTalents().resize(::Const.Attributes.COUNT, 0);
     bro.m.HireTime = ::Time.getVirtualTimeF();

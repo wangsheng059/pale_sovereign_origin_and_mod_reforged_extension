@@ -772,6 +772,35 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 M.Battle.Reaction = { Type = "brace", Defender = def, Target = rider };
                 local pBr = def.getSkills().buildPropertiesForUse(thrust, rider);
                 c.approx(pBr.DamageTotalMult / pNorm.DamageTotalMult, 0.75, 0.02, "knight_barding BlocksSpears multiplies brace reaction by 0.75");
+                // Active spearwall against cavalry cancels out-of-turn x0.5 halving (net x2.0 vs old spearwall, x0.75 with BlocksSpears).
+                local wolfRider = T.spawnUnit("scripts/entity/tactical/enemies/goblin_wolfrider", ::Const.Faction.Enemy, _arena.X + 4, _arena.Y + 3);
+                M.Battle.Reaction = null;
+                local pWolfBase = def.getSkills().buildPropertiesForUse(thrust, wolfRider);
+
+                local swEff = ::new("scripts/skills/effects/spearwall_effect");
+                def.getSkills().add(swEff);
+                M.Battle.Reaction = { Type = "spearwall", Defender = def, Target = rider };
+                local pSwActive = def.getSkills().buildPropertiesForUse(thrust, rider);
+                c.approx(pSwActive.DamageTotalMult / pNorm.DamageTotalMult, 0.75, 0.02, "active spearwall vs cavalry cancels out-of-turn halving while keeping BlocksSpears x0.75");
+                c.eq(M.getHitKind(thrust, rider), "spearwall", "getHitKind returns spearwall during spearwall reaction");
+                // Vanilla Goblin Wolfrider (isCavalry=true, PaleMountState=null) also cancels spearwall out-of-turn x0.5 halving (parity with Rust mount_attack_mult).
+                M.Battle.Reaction = null;
+                local pWolfHalved = def.getSkills().buildPropertiesForUse(thrust, wolfRider);
+                c.approx(pWolfHalved.DamageTotalMult / pWolfBase.DamageTotalMult, 0.50, 0.02, "spearwall halves out-of-turn damage without cavalry reaction");
+                M.Battle.Reaction = { Type = "spearwall", Defender = def, Target = wolfRider };
+                local pWolfSw = def.getSkills().buildPropertiesForUse(thrust, wolfRider);
+                c.approx(pWolfSw.DamageTotalMult / pWolfBase.DamageTotalMult, 1.0, 0.02, "active spearwall vs vanilla goblin_wolfrider also cancels out-of-turn halving");
+                T.despawnUnit(wolfRider);
+                local swSkill = def.getSkills().getSkillByID("actives.spearwall");
+                if (swSkill != null)
+                {
+                    local hasSwAntiCavTip = false;
+                    foreach (entry in swSkill.getTooltip())
+                        if (("text" in entry) && typeof entry.text == "string" && entry.text.find("对骑兵") != null && entry.text.find("+70%") != null)
+                            hasSwAntiCavTip = true;
+                    c.ok(hasSwAntiCavTip, "actives.spearwall tooltip displays anti-cavalry +70% rule when riders on field");
+                }
+                def.getSkills().remove(swEff);
                 M.Battle.Reaction = null;
             }
 
@@ -1022,6 +1051,29 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             local bf = netter.getSkills().getSkillByID("actives.break_free");
             if (bf != null)
                 c.eq(bf.getActionPointCost(), bf.getBaseValue("ActionPointCost"), "break_free pays NO mount AP tax");
+
+            // A spider's web obeys the size limit of the thrown net: wolves yes, unholds (base Reach 9) no.
+            local spinner = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Player, _arena.X + 2, _arena.Y + 5);
+            local wolf = T.spawnUnit("scripts/entity/tactical/enemies/direwolf", ::Const.Faction.Enemy, _arena.X + 3, _arena.Y + 5);
+            local unhold = T.spawnUnit("scripts/entity/tactical/enemies/unhold", ::Const.Faction.Enemy, _arena.X + 2, _arena.Y + 6);
+            M.attach(spinner, M.newRecord("spider"));
+            spinner.getSkills().update();
+            local web = spinner.getSkills().getSkillByID("actives.pale_mount_web");
+            c.ok(web != null, "spider rider has the web skill");
+            if (web != null)
+            {
+                T.ensureVisible(spinner, wolf.getTile());
+                T.ensureVisible(spinner, unhold.getTile());
+                c.eq(unhold.getBaseProperties().Reach >= ::Reforged.Reach.Default.NetImmune, true, "unhold is net-immune by size");
+                c.eq(web.getTargetBlock(wolf), null, "web takes a direwolf");
+                c.eq(web.onVerifyTarget(spinner.getTile(), wolf.getTile()), true, "web can be aimed at a direwolf");
+                c.eq(web.getTargetBlock(unhold), "体型过大，不会被网住", "web refuses an unhold by size");
+                c.eq(web.onVerifyTarget(spinner.getTile(), unhold.getTile()), false, "web cannot be aimed at an unhold");
+                c.eq(web.getUsesUsed(), 0, "checking targets costs no web");
+            }
+            T.despawnUnit(spinner);
+            T.despawnUnit(wolf);
+            T.despawnUnit(unhold);
 
             T.despawnUnit(physRider);
             T.despawnUnit(specRider);
