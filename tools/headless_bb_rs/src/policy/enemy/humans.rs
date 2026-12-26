@@ -88,7 +88,22 @@ pub(super) fn step(b: &mut FlatBattleState, uid: usize) -> Option<u8> {
     if a.n_bag_weapons > 0 && weapons::change(b, uid) {
         return Some(1);
     }
-    if places::change(b, uid) || blows::throw(b, uid) || (shields::split(b, uid) || shields::hook(b, uid)) || b.actors[uid].disarm_turns > 0 && blows::punch(b, uid) {
+    // Read the current loadout after the equipment branch. The flags do not
+    // survive a step and do not suppress actions lent by effects in special().
+    let a = &b.actors[uid];
+    let mut options = 0;
+    for slot in &a.skill_slots[..usize::from(a.n_skill_slots).min(MAX_SKILL_SLOTS)] {
+        options |= match slot.ssid {
+            SSID_ROTATION => PLACES,
+            SSID_SPLIT_SHIELD | SSID_HOOK_SHIELD => SHIELDS,
+            _ => 0,
+        };
+    }
+    if options & PLACES != 0 && places::change(b, uid)
+        || blows::throw(b, uid)
+        || options & SHIELDS != 0 && (shields::split(b, uid) || shields::hook(b, uid))
+        || b.actors[uid].disarm_turns > 0 && blows::punch(b, uid)
+    {
         return Some(1);
     }
     if let Some(result) = stances::act(b, uid).or_else(|| adrenaline::act(b, uid)) {

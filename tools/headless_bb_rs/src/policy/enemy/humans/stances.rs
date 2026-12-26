@@ -24,6 +24,14 @@ pub(crate) fn rules_stances(b: &FlatBattleState, uid: usize) -> bool {
 }
 
 pub(super) fn act(b: &mut FlatBattleState, uid: usize) -> Option<u8> {
+    // Check capabilities before scanning the board. A guard may still walk
+    // under an existing shieldwall without being able to raise another one.
+    let a = &b.actors[uid];
+    if !a.has_shield() && a.effects & EFF_SHIELDWALL == 0
+        && a.skills & SK_RECOVER == 0 && !a.has_skill_slot(SSID_STUN)
+    {
+        return None;
+    }
     if !rules_stances(b, uid) {
         if shields_after_walk(b, uid) || shields_first(b, uid) {
             return Some(raise_shield(b, uid));
@@ -77,8 +85,8 @@ fn shields_first(b: &mut FlatBattleState, uid: usize) -> bool {
 fn shields_after_walk(b: &FlatBattleState, uid: usize) -> bool {
     let a = &b.actors[uid];
     let standing = |mine: bool| b.actors[..b.n_actors].iter().filter(|o| (o.side == a.side) == mine && o.alive_on_map()).count();
-    let close = b.actors[..b.n_actors].iter().any(|o| o.side != a.side && o.alive_on_map() && b.map.tile_dist(a.tile, o.tile) <= 2);
-    b.has_own_ai(uid) && !b.is_mirror && !a.mount.riding && a.tiles_moved > 0 && can_shield(b, uid) && a.taste.wall > 0 && !close && 2 * standing(false) >= standing(true)
+    let close = || b.actors[..b.n_actors].iter().any(|o| o.side != a.side && o.alive_on_map() && b.map.tile_dist(a.tile, o.tile) <= 2);
+    b.has_own_ai(uid) && !b.is_mirror && !a.mount.riding && a.tiles_moved > 0 && can_shield(b, uid) && a.taste.wall > 0 && !close() && 2 * standing(false) >= standing(true)
 }
 
 pub(super) fn raise_shield(b: &mut FlatBattleState, uid: usize) -> u8 {
