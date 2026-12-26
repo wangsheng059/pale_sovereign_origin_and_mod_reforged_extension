@@ -664,6 +664,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         c.eq(M.PerkChances.Backgrounds["background.beast_hunter"], 15, "beast_hunter alias 15%");
         c.eq(M.PerkChances.Backgrounds["background.farmhand"], 8, "farmhand 8%");
         c.eq(M.PerkChances.Backgrounds["background.cripple"], 0, "cripple 0%");
+        c.eq(M.PerkChances.Backgrounds[S.Chief], 100, "Mentor (pale_necromancer) 100%");
         c.eq(M.PerkChances.Default, 3, "default background 3%");
 
         c.eq(MC.BranchPerkChances.grave_guard, 20, "grave_guard 20%");
@@ -686,7 +687,9 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         local pg = ::DynamicPerks.PerkGroups.findById(M.PerkGroupID);
         c.ok(pg != null, "pg.special.pale_horsemanship registered in DynamicPerks");
 
-        local bKnight = null, bSpec = null, bFarm = null, bOldSave = null;
+        local bKnight = null, bSpec = null, bFarm = null, bOldSave = null, bMentor = null;
+        local bUndeadSingle = null, bTombSingle = null, bSBSingle = null;
+        local cs = null, savedCSVisible = false, savedCSSelID = null;
         local err = null;
         try
         {
@@ -694,6 +697,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             bSpec = createRosterBro("scripts/skills/backgrounds/pale_spectral_knight_background", 7, true, "SpecCheck");
             bFarm = createRosterBro("scripts/skills/backgrounds/farmhand_background", 7, false, "FarmCheck");
             bOldSave = createRosterBro("scripts/skills/backgrounds/cripple_background", 7, false, "LegacyCheck");
+            bMentor = createRosterBro(S.ChiefScript, 7, false, "MentorCheck");
 
             if (pg != null)
             {
@@ -701,6 +705,13 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 bSpec.getFlags().remove("PaleHorsemanshipOwned");
                 c.eq(pg.calculateChance(bKnight.getPerkTree()), 100.0, "barrow_knight calculateChance == 100%");
                 c.eq(pg.calculateChance(bSpec.getPerkTree()), 100.0, "spectral_knight calculateChance == 100%");
+
+                c.eq(M.isMentor(bMentor), true, "M.isMentor(bMentor) == true");
+                c.eq(M.getPerkChance(bMentor), 100, "M.getPerkChance(bMentor) == 100%");
+                c.ok(bMentor.getPerkTree().hasPerkGroup(M.PerkGroupID), "new Mentor spawns with pg.special.pale_horsemanship");
+                bMentor.getFlags().remove("PaleHorsemanshipOwned");
+                c.eq(pg.calculateChance(bMentor.getPerkTree()), 100.0, "Mentor calculateChance == 100%");
+                bMentor.getFlags().set("PaleHorsemanshipOwned", true);
 
                 bOldSave.getFlags().remove("PaleHorsemanshipOwned");
                 bOldSave.getFlags().remove("PaleHorsemanshipTaught");
@@ -722,6 +733,176 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             c.ok(bOldSave.getFlags().has("PaleHorsemanshipBackfilled") && bOldSave.getFlags().has("PaleHorsemanshipRolled"), "backfill sets both rolled flags");
             bOldSave.getFlags().set("PaleHorsemanshipForced", true);
             c.eq(MC.backfillHorsemanshipBro(bOldSave), false, "second backfill call does not re-roll already-backfilled bro");
+            bOldSave.getFlags().remove("PaleHorsemanshipForced");
+
+            // Simulate an existing V4.0-V4.4 save where Mentor previously lost the old 50% roll
+            // (PaleHorsemanshipRolled & Backfilled set, no Owned flag, and no Horsemanship group in PerkTree).
+            bMentor.getFlags().remove("PaleHorsemanshipOwned");
+            bMentor.getFlags().remove("PaleHorsemanshipTaught");
+            bMentor.getFlags().set("PaleHorsemanshipSuppressRoll", true);
+            local strippedTree = bMentor.getBackground().createPerkTreeBlueprint();
+            strippedTree.setActor(bMentor);
+            bMentor.m.PerkTree = strippedTree;
+            strippedTree.build();
+            bMentor.getFlags().remove("PaleHorsemanshipSuppressRoll");
+            bMentor.getFlags().set("PaleHorsemanshipRolled", true);
+            bMentor.getFlags().set("PaleHorsemanshipBackfilled", true);
+            c.eq(bMentor.getPerkTree().hasPerkGroup(M.PerkGroupID), false, "simulated V4.0-V4.4 Mentor starts without Horsemanship");
+            c.eq(MC.backfillHorsemanshipBro(bMentor), true, "old-save Mentor upgrade backfill adds Horsemanship");
+            c.eq(bMentor.getFlags().has("PaleHorsemanshipOwned"), true, "upgraded Mentor flagged PaleHorsemanshipOwned");
+            c.eq(bMentor.getPerkTree().hasPerkGroup(M.PerkGroupID), true, "upgraded Mentor PerkTree has Horsemanship");
+            c.eq(MC.backfillHorsemanshipBro(bMentor), false, "upgraded Mentor backfill is idempotent on repeat load");
+
+            // Verify createUndead, createGhost, createNineStarTombUndead, and recruitSoulbound roll pg.roll strictly ONCE
+            // (no premature 3% double-roll during S.spawnBrother setStartValuesEx).
+            if (pg != null && "createUndead" in S)
+            {
+                local origRoll = pg.roll;
+                local rollChances = [];
+                local suppressedCalls = 0;
+                pg.roll = function( _tree )
+                {
+                    local act = this.unwrapActor(_tree != null ? _tree.getActor() : null);
+                    local ch = this.calculateChance(_tree);
+                    if (act != null && act.getFlags().has("PaleHorsemanshipSuppressRoll"))
+                        ++suppressedCalls;
+                    else if (act != null)
+                        rollChances.push(ch);
+                    return origRoll.call(this, _tree);
+                };
+                local bGhostSingle = null;
+                try
+                {
+                    rollChances = [];
+                    suppressedCalls = 0;
+                    bUndeadSingle = S.createUndead("zombie", null, true);
+                    c.eq(suppressedCalls, 1, "createUndead suppresses throwaway spawnBrother horsemanship roll");
+                    c.eq(rollChances.len(), 1, "createUndead rolls pg_special_pale_horsemanship strictly once");
+                    if (rollChances.len() == 1)
+                        c.eq(rollChances[0], 15.0, "createUndead zombie single roll uses exact 15% table rate (no 3% pre-roll)");
+
+                    if ("createGhost" in S)
+                    {
+                        rollChances = [];
+                        suppressedCalls = 0;
+                        bGhostSingle = S.createGhost(true);
+                        c.eq(suppressedCalls, 1, "createGhost suppresses throwaway spawnBrother horsemanship roll");
+                        c.eq(rollChances.len(), 1, "createGhost rolls pg_special_pale_horsemanship strictly once");
+                        if (rollChances.len() == 1)
+                            c.eq(rollChances[0], 15.0, "createGhost single roll uses exact 15% table rate");
+                        removeRosterBro(bGhostSingle);
+                        bGhostSingle = null;
+                    }
+
+                    if ("createNineStarTombUndead" in S)
+                    {
+                        rollChances = [];
+                        suppressedCalls = 0;
+                        bTombSingle = S.createNineStarTombUndead(::World.getPlayerRoster());
+                        c.eq(suppressedCalls, 2, "createNineStarTombUndead suppresses both spawnBrother and post-graft rebuild rolls");
+                        c.eq(rollChances.len(), 1, "createNineStarTombUndead rolls pg_special_pale_horsemanship strictly once");
+                        c.eq(bTombSingle.getPerkTree().hasPerkGroup(M.PerkGroupID), bTombSingle.getFlags().has("PaleHorsemanshipOwned"), "createNineStarTombUndead PerkTree matches single-roll outcome");
+                    }
+
+                    if ("recruitSoulbound" in S && "soulboundPending" in S && "saveSoulboundPending" in S)
+                    {
+                        local savedSB = S.soulboundPending();
+                        local savedMaxBros = ::World.Assets.m.BrothersMax;
+                        if (::World.getPlayerRoster().getSize() >= ::World.Assets.getBrothersMax())
+                            ::World.Assets.m.BrothersMax = ::World.getPlayerRoster().getSize() + 2;
+                        local testSB = clone savedSB;
+                        testSB.push({ Class = "hex", Name = "SBRollProbe", Stats = [70, 80, 110, 60, 65, 10, 5, 36], Legacy = "", LegacyName = "", Items = [] });
+                        S.saveSoulboundPending(testSB);
+                        local beforeIDs = {};
+                        foreach (rb in ::World.getPlayerRoster().getAll())
+                            beforeIDs[rb.getID()] <- true;
+                        rollChances = [];
+                        suppressedCalls = 0;
+                        try
+                        {
+                            S.recruitSoulbound(testSB.len() - 1);
+                            foreach (rb in ::World.getPlayerRoster().getAll())
+                                if (!(rb.getID() in beforeIDs))
+                                    bSBSingle = rb;
+                            c.ok(bSBSingle != null, "recruitSoulbound created probe Soulbound brother");
+                            c.eq(suppressedCalls, 1, "recruitSoulbound suppresses throwaway spawnBrother horsemanship roll");
+                            c.eq(rollChances.len(), 1, "recruitSoulbound rolls pg_special_pale_horsemanship strictly once");
+                            if (rollChances.len() == 1)
+                                c.eq(rollChances[0], 10.0, "recruitSoulbound hex single roll uses exact 10% table rate (no 3% pre-roll)");
+                        }
+                        catch (eSB)
+                        {
+                            S.saveSoulboundPending(savedSB);
+                            ::World.Assets.m.BrothersMax = savedMaxBros;
+                            throw eSB;
+                        }
+                        S.saveSoulboundPending(savedSB);
+                        ::World.Assets.m.BrothersMax = savedMaxBros;
+                    }
+                }
+                catch (eRoll)
+                {
+                    pg.roll = origRoll;
+                    removeRosterBro(bGhostSingle);
+                    throw eRoll;
+                }
+                pg.roll = origRoll;
+            }
+
+            // Verify M.bind + M.unbind never mutate PerkTree on a brother without Horsemanship.
+            c.eq(bOldSave.getPerkTree().hasPerkGroup(M.PerkGroupID), false, "probe cripple starts without Horsemanship group");
+            c.eq(M.bind(bOldSave, M.newRecord("warhorse")), true, "M.bind succeeds on living cripple without Horsemanship");
+            c.eq(bOldSave.getPerkTree().hasPerkGroup(M.PerkGroupID), false, "M.bind does not add Horsemanship to PerkTree");
+            c.eq(bOldSave.getFlags().has("PaleHorsemanshipOwned"), false, "M.bind does not set PaleHorsemanshipOwned");
+            c.ok(M.unbind(bOldSave) != null, "M.unbind detaches bound warhorse");
+            c.eq(bOldSave.getPerkTree().hasPerkGroup(M.PerkGroupID), false, "M.unbind leaves PerkTree without Horsemanship");
+
+            // Verify pale_mount_item.getTooltip() perk-tree independence rule line & CharacterScreen ride-rejection warning.
+            local hasTipSubstr = function( _tips, _needle )
+            {
+                if (typeof _tips != "array")
+                    return false;
+                foreach (entry in _tips)
+                    if (typeof entry == "table" && ("text" in entry) && typeof entry.text == "string" && entry.text.find(_needle) != null)
+                        return true;
+                return false;
+            };
+            local livingItem = M.makeItem(M.newRecord("warhorse"));
+            local undeadItem = M.makeItem(M.newRecord("bone_warhorse"));
+            local wreckItem = M.makeItem(M.newRecord("warhorse", { Wreck = true, Dur = 0 }));
+            cs = ("State" in ::World && ::World.State != null) ? ::World.State.m.CharacterScreen : null;
+            if (cs != null)
+            {
+                savedCSVisible = cs.m.Visible;
+                savedCSSelID = ("PaleSelectedBrotherID" in cs.m) ? cs.m.PaleSelectedBrotherID : null;
+                cs.m.Visible = false;
+                cs.m.PaleSelectedBrotherID = bKnight.getID();
+            }
+            local hiddenTips = livingItem.getTooltip();
+            c.eq(hasTipSubstr(hiddenTips, "与装备坐骑无关"), true, "mount tooltip includes perk-tree independence hint");
+            c.eq(hasTipSubstr(hiddenTips, "当前选中角色无法骑乘："), false, "hidden CharacterScreen (Shop/World) suppresses selected-bro ride warning");
+            if (cs != null)
+            {
+                cs.m.Visible = true;
+                cs.m.PaleSelectedBrotherID = bKnight.getID();
+                c.eq(hasTipSubstr(livingItem.getTooltip(), "当前选中角色无法骑乘："), true, "undead selected in CharacterScreen shows red warning on living mount");
+                c.eq(hasTipSubstr(undeadItem.getTooltip(), "当前选中角色无法骑乘："), false, "undead selected in CharacterScreen shows no warning on compatible undead mount");
+                c.eq(hasTipSubstr(wreckItem.getTooltip(), "当前选中角色无法骑乘："), false, "wrecked mount suppresses selected-bro ride warning in favor of wreck line");
+
+                if ("UI" in M && M.UI != null)
+                {
+                    M.UI.HoverItemContext = { Owner = "world-town-screen-shop-dialog-module.stash", EntityID = bKnight.getID() };
+                    c.eq(hasTipSubstr(livingItem.getTooltip(), "当前选中角色无法骑乘："), false, "non-CharacterScreen itemOwner suppresses selected-bro ride warning");
+                    M.UI.HoverItemContext = null;
+                }
+
+                cs.m.PaleSelectedBrotherID = bMentor.getID();
+                c.eq(hasTipSubstr(livingItem.getTooltip(), "当前选中角色无法骑乘："), false, "Mentor selected shows no warning on living mount");
+                c.eq(hasTipSubstr(undeadItem.getTooltip(), "当前选中角色无法骑乘："), false, "Mentor selected shows no warning on undead mount");
+
+                cs.m.Visible = savedCSVisible;
+                cs.m.PaleSelectedBrotherID = savedCSSelID;
+            }
 
             // Cumulative rate check: T1(15%) + T2 half(10%) + T3 half(20%) -> 38.8%.
             local trials = 4000, hits = 0;
@@ -739,10 +920,23 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             c.inRange(cumPct, 35.0, 42.6, "cumulative T1->T2->T3 horsemanship rate ~38.8% (observed " + cumPct + "%)");
         }
         catch (e) { err = e; }
+        if ("UI" in M && M.UI != null)
+            M.UI.HoverItemContext = null;
+        if (cs != null)
+        {
+            cs.m.Visible = savedCSVisible;
+            if ("PaleSelectedBrotherID" in cs.m)
+                cs.m.PaleSelectedBrotherID = savedCSSelID;
+        }
+        removeRosterBro(bSBSingle);
+        removeRosterBro(bTombSingle);
+        removeRosterBro(bUndeadSingle);
+        removeRosterBro(bMentor);
         removeRosterBro(bKnight);
         removeRosterBro(bSpec);
         removeRosterBro(bFarm);
         removeRosterBro(bOldSave);
+        ::World.Assets.updateFormation(true);
         if (err != null) throw err;
     };
 

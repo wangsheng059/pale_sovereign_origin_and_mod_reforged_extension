@@ -1918,7 +1918,7 @@ foreach (entry in [
 ])
     foreach (id in entry[1])
         M.PerkChances.Backgrounds["background." + id] <- entry[0];
-M.PerkChances.Backgrounds[S.Chief] <- 50;
+M.PerkChances.Backgrounds[S.Chief] <- 100;
 
 M.getPerkChance <- function( _actor )
 {

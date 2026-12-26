@@ -2250,7 +2250,7 @@ M.on("perk.chance", function( _context )
     }
     if (M.isMentor(actor))
     {
-        _context.Chance = 50;
+        _context.Chance = 100;
         return;
     }
     if ("isSoulbound" in S && S.isSoulbound(actor))
@@ -2274,28 +2274,33 @@ M.on("perk.chance", function( _context )
     }
 });
 
-// One-time old-save backfill (universal across all origins; never re-rolls once flagged).
+// One-time old-save backfill (universal across all origins; never re-rolls once flagged,
+// except upgrading existing V4.0-V4.4 Mentors who previously lost the old 50% roll to 100%).
 MC.backfillHorsemanshipBro <- function( _bro )
 {
     _bro = this.unwrap(_bro);
     if (_bro == null || !_bro.isAlive())
         return false;
     local flags = _bro.getFlags();
-    if (flags.has("PaleHorsemanshipRolled") || flags.has("PaleHorsemanshipBackfilled"))
+    local isMentor = M.isMentor(_bro);
+    if (!isMentor && (flags.has("PaleHorsemanshipRolled") || flags.has("PaleHorsemanshipBackfilled")))
         return false;
     local tree = null;
     try { tree = _bro.getPerkTree(); } catch (e) { tree = null; }
     if (tree == null)
         return false;
-    if (tree.hasPerkGroup(M.PerkGroupID) || flags.has("PaleHorsemanshipOwned") || flags.has("PaleHorsemanshipTaught"))
+    if (tree.hasPerkGroup(M.PerkGroupID) || (!isMentor && (flags.has("PaleHorsemanshipOwned") || flags.has("PaleHorsemanshipTaught"))))
     {
         flags.set("PaleHorsemanshipOwned", true);
         flags.set("PaleHorsemanshipRolled", true);
         flags.set("PaleHorsemanshipBackfilled", true);
         return false;
     }
-    flags.set("PaleHorsemanshipRolled", true);
-    flags.set("PaleHorsemanshipBackfilled", true);
+    if (!isMentor)
+    {
+        flags.set("PaleHorsemanshipRolled", true);
+        flags.set("PaleHorsemanshipBackfilled", true);
+    }
     if (!M.NaturalPerkRolls || !this.arePerkRollsEnabled())
         return false;
     local chance = M.getPerkChance(_bro) * 1.0;
@@ -2304,6 +2309,8 @@ MC.backfillHorsemanshipBro <- function( _bro )
     if (!won)
         return false;
     flags.set("PaleHorsemanshipOwned", true);
+    flags.set("PaleHorsemanshipRolled", true);
+    flags.set("PaleHorsemanshipBackfilled", true);
     try
     {
         tree.addPerkGroup(M.PerkGroupID);
@@ -2341,7 +2348,7 @@ mod.hook("scripts/states/world_state", function(q)
 // Preserve Horsemanship when a living brother is snapshotted & converted to permanent undead (§7.2).
 if ("RecallFlagKeys" in S)
 {
-    foreach (fk in ["PaleHorsemanshipOwned", "PaleHorsemanshipTaught"])
+    foreach (fk in ["PaleHorsemanshipOwned", "PaleHorsemanshipTaught", "PaleHorsemanshipRolled"])
         if (S.RecallFlagKeys.find(fk) == null)
             S.RecallFlagKeys.push(fk);
 }

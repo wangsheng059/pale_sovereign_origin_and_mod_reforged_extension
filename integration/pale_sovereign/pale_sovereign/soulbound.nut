@@ -408,7 +408,7 @@ S.recruitSoulbound <- function( _index )
     if (!(rec.Class in this.SoulboundClasses))
         return "这份记录已损坏。";
     local def = this.SoulboundClasses[rec.Class];
-    local bro = this.spawnBrother("pale_sb_" + rec.Class + "_background", null, -1, false);
+    local bro = this.spawnBrother("pale_sb_" + rec.Class + "_background", null, -1, false, null, true);
     local flags = bro.getFlags();
     flags.set("PalePermanentUndead", true);
     flags.set("undead", true);
@@ -572,11 +572,25 @@ S.repairSoulboundBro <- function( _bro )
             if (bg != null && ::MSU.isKindOf(bg, "pale_soulbound_background"))
             {
                 _bro.getSkills().update();
-                local nextTree = bg.createPerkTreeBlueprint();
-                nextTree.setActor(_bro);
-                _bro.m.PerkTree = nextTree;
-                nextTree.build();
-                changed = true;
+                local alreadyRolled = _bro.getFlags().has("PaleHorsemanshipRolled");
+                if (alreadyRolled)
+                    _bro.getFlags().set("PaleHorsemanshipSuppressRoll", true);
+                try
+                {
+                    local nextTree = bg.createPerkTreeBlueprint();
+                    nextTree.setActor(_bro);
+                    _bro.m.PerkTree = nextTree;
+                    nextTree.build();
+                    changed = true;
+                }
+                catch (eTree)
+                {
+                    if (alreadyRolled)
+                        _bro.getFlags().remove("PaleHorsemanshipSuppressRoll");
+                    throw eTree;
+                }
+                if (alreadyRolled)
+                    _bro.getFlags().remove("PaleHorsemanshipSuppressRoll");
             }
         }
         catch (e)
