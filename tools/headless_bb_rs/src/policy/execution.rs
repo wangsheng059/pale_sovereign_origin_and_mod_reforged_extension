@@ -10,7 +10,7 @@ use super::necromancy::{
 };
 use super::geometry::{
     aoe_reap_or_thresh_tiles, aoe_split_tiles, aoe_swing_tiles, eval_aoe_tiles,
-    handgonne_cone_tiles,
+    eval_aoe_tiles_layer, handgonne_cone_tiles,
 };
 use super::equipment::{execute_juggernaut_charge, execute_qh_swap};
 use super::ghost::execute_ghost_skill;
@@ -44,7 +44,7 @@ use super::monsters::{
 use super::crusader::execute_crusader_skill_rs;
 use super::regime::step_actor_regime;
 use crate::combat::*;
-use crate::hex::{compute_reachable, has_los, zoc_count_at};
+use crate::hex::{compute_reachable, has_los, has_los_actors, zoc_count_at, zoc_count_at_layer};
 use crate::state::*;
 
 /// Helper: resolve `(ap, fat)` and `(min_r, max_r)` from an explicit `cand.slot_idx` when valid,
@@ -150,7 +150,16 @@ pub(crate) fn try_execute_aoe_kind(
         }
         _ => 0,
     };
-    let (nf_hit, nal_hit, _, _) = eval_aoe_tiles(b, side, &hit_tiles[..n_ht]);
+    let is_flames = aoe_slot_idx_opt.is_some_and(|si| a.slot_wep_meta[si] & SWEP_FLAMES != 0);
+    let target_air = if is_flames {
+        aim >= 0
+            && (aim as usize) < b.map.n_tiles
+            && b.occ_actor[aim as usize] >= 0
+            && b.actors[b.occ_actor[aim as usize] as usize].is_airborne()
+    } else {
+        a.is_airborne()
+    };
+    let (nf_hit, nal_hit, _, _) = eval_aoe_tiles_layer(b, side, &hit_tiles[..n_ht], Some(target_air));
     if nal_hit != 0 || nf_hit == 0 {
         return false;
     }
@@ -159,7 +168,11 @@ pub(crate) fn try_execute_aoe_kind(
     for &t in &hit_tiles[..n_ht] {
         if t >= 0 && b.occ_actor[t as usize] >= 0 {
             let u = b.occ_actor[t as usize] as usize;
-            if b.actors[u].alive() && !b.actors[u].non_combatant() && b.actors[u].side != side {
+            if b.actors[u].alive()
+                && b.actors[u].is_airborne() == target_air
+                && !b.actors[u].non_combatant()
+                && b.actors[u].side != side
+            {
                 tgts[nt] = u;
                 nt += 1;
             }
@@ -169,7 +182,7 @@ pub(crate) fn try_execute_aoe_kind(
         return false;
     }
     let mut p = AttackProfile::primary_of(&a);
-    p.is_ranged = false;
+    p.is_ranged = is_flames;
     p.is_aoe = true;
     // Clear single-target weapon flags so AoE never inherits Split Man / Cleave / Bite / Cascade.
     p.is_split_man = false;
@@ -246,11 +259,11 @@ pub(crate) fn rotation_pair_ok(b: &FlatBattleState, uid: usize, other: usize) ->
         return false;
     }
     let (a, o) = (&b.actors[uid], &b.actors[other]);
-    a.side == o.side && a.alive_on_map() && o.alive_on_map()
+    a.side == o.side && a.alive_on_map() && o.alive_on_map() && a.same_layer(o)
         && !a.mount.wheeled && !a.is_rooted() && !o.is_rooted() && !o.is_stunned()
         && !o.is_immobile_mortar() && o.effects & EFF_UNHOLD_RACIAL == 0
         && b.map.tile_dist(a.tile, o.tile) == 1
-        && (b.map.levels[a.tile as usize] - b.map.levels[o.tile as usize]).abs() <= 1
+        && (a.is_airborne() || (b.map.levels[a.tile as usize] - b.map.levels[o.tile as usize]).abs() <= 1)
 }
 
 /// A scripted action must decline locally on failure. Re-entering the regime here
@@ -265,8 +278,8 @@ pub(super) fn try_rotate(b: &mut FlatBattleState, uid: usize, au: usize, slot: i
         return false;
     }
     let (side, t_me, t_al) = (a.side, a.tile, b.actors[au].tile);
-    let u_pre_zoc = crate::hex::zoc_count_at(b, t_me, side);
-    let al_pre_zoc = crate::hex::zoc_count_at(b, t_al, side);
+    let u_pre_zoc = zoc_count_at_layer(b, t_me, side, a.is_airborne());
+    let al_pre_zoc = zoc_count_at_layer(b, t_al, side, a.is_airborne());
     b.actors[uid].ap -= rot_ap;
     b.actors[uid].spend_skill_fat(rot_fat);
     b.actors[uid].used_skill = 1;
@@ -295,7 +308,7 @@ pub(super) fn try_rotate(b: &mut FlatBattleState, uid: usize, au: usize, slot: i
 
 /// Apply one atomic `CandidateAction` on `b` (`0=END`, `1=ACTED`, `2=WAIT`).
 pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &CandidateAction, fallback_regime: u8) -> u8 {
-    if uid >= b.n_actors || !b.actors[uid].alive_on_map() {
+    if uid >= b.n_actors || !b.actors[uid].alive_on_map() || b.actors[uid].is_rider_stunned_aloft() {
         return 0;
     }
     let side = b.actors[uid].side;
@@ -337,7 +350,7 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
         }
         5 => {
             let (sw_ap, fc) = shieldwall_costs(b, uid);
-            if b.actors[uid].ap >= sw_ap && b.actors[uid].has_shield() && b.actors[uid].can_afford_skill_fat(fc) {
+            if !b.actors[uid].is_airborne() && b.actors[uid].ap >= sw_ap && b.actors[uid].has_shield() && b.actors[uid].can_afford_skill_fat(fc) {
                 b.actors[uid].ap -= sw_ap;
                 b.actors[uid].spend_skill_fat(fc);
                 b.actors[uid].used_skill = 1;
@@ -362,9 +375,12 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
                 let (nr0, nr1) = b.actors[uid].slot_range(SSID_THROW_NET, 1, def_net_rmax);
                 (sw, na, nf, nr0, nr1)
             };
-            if ti < b.n_actors && b.actors[ti].alive_on_map() && !b.actors[ti].is_rooted() && b.actors[ti].base_reach < 9 && (b.actors[ti].flags & FL_IMM_ROOT) == 0
+            let max_net_lvl = if ti < b.n_actors && b.actors[ti].is_airborne() { 2 } else { 1 };
+            if ti < b.n_actors
+                && !b.actors[uid].is_airborne()
+                && can_net_target(&b.actors[ti])
                 && { let d = b.map.tile_dist(b.actors[uid].tile, b.actors[ti].tile); d >= net_rmin && d <= net_rmax }
-                && (b.map.levels[b.actors[uid].tile as usize] - b.map.levels[b.actors[ti].tile as usize]).abs() <= 1
+                && (b.map.levels[b.actors[uid].tile as usize] - b.map.levels[b.actors[ti].tile as usize]).abs() <= max_net_lvl
                 && b.actors[uid].ap >= sw_ap + net_ap && b.actors[uid].can_afford_skill_fat(fc)
             {
                 let d_net = b.map.tile_dist(b.actors[uid].tile, b.actors[ti].tile);
@@ -386,8 +402,9 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
                 if had_eq_net {
                     b.actors[uid].lose_offhand();
                 }
-                b.actors[ti].effects |= EFF_NET;
-                apply_angler_net_6ap_if_eligible(b, uid, ti, d_net);
+                if resolve_net_or_web_hit(b, uid, ti, false) && b.actors[ti].alive() {
+                    apply_angler_net_6ap_if_eligible(b, uid, ti, d_net);
+                }
                 consume_offhand_training_if_active(b, uid);
                 on_non_free_skill_executed(b, uid, net_ap, false, false, false, false, false);
                 return 1;
@@ -407,10 +424,9 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
                 let (dr0, dr1) = b.actors[uid].slot_range(SSID_DISARM, 1, 3);
                 (sw, da, df, dr0, dr1)
             };
-            if ti < b.n_actors && b.actors[ti].alive_on_map() && b.actors[uid].disarm_turns == 0
+            if ti < b.n_actors && b.actors[ti].alive_on_map() && b.actors[uid].same_layer(&b.actors[ti]) && b.actors[uid].disarm_turns == 0
                 && { let d = b.map.tile_dist(b.actors[uid].tile, b.actors[ti].tile); d >= dis_rmin && d <= dis_rmax }
-                && (b.map.levels[b.actors[uid].tile as usize] - b.map.levels[b.actors[ti].tile as usize]).abs() <= 1
-                && has_los(&b.map, b.actors[uid].tile, b.actors[ti].tile)
+                && (b.actors[uid].is_airborne() || ((b.map.levels[b.actors[uid].tile as usize] - b.map.levels[b.actors[ti].tile as usize]).abs() <= 1 && has_los(&b.map, b.actors[uid].tile, b.actors[ti].tile)))
                 && (had_eq_dis || b.bag_disarm_target_ok(uid, ti))
                 && b.actors[uid].ap >= sw_ap + dis_ap
                 && b.actors[uid].can_afford_skill_fat(dis_fat)
@@ -439,7 +455,7 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
         }
         8 => {
             let ti = cand.target_uid as usize;
-            if ti < b.n_actors && b.actors[ti].alive_on_map() {
+            if ti < b.n_actors && b.actors[ti].alive_on_map() && b.actors[uid].same_layer(&b.actors[ti]) {
                 let n_sl = (b.actors[uid].n_skill_slots as usize).min(MAX_SKILL_SLOTS);
                 let is_heavy_stomp = if cand.slot_idx >= 0 && (cand.slot_idx as usize) < n_sl {
                     b.actors[uid].skill_slots[cand.slot_idx as usize].ssid == SSID_PALE_HEAVY_STOMP
@@ -449,7 +465,8 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
                 if is_heavy_stomp {
                     let p = AttackProfile::pale_heavy_stomp_of(&b.actors[uid], cand.slot_idx);
                     let d = b.map.tile_dist(b.actors[uid].tile, b.actors[ti].tile);
-                    if d >= p.min_r
+                    if !b.actors[uid].is_airborne()
+                        && d >= p.min_r
                         && d <= p.max_r
                         && (b.map.levels[b.actors[uid].tile as usize] - b.map.levels[b.actors[ti].tile as usize]).abs() <= 1
                         && execute_attack(b, uid, ti, &p)
@@ -467,7 +484,7 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
                         1,
                     );
                     let d = b.map.tile_dist(b.actors[uid].tile, b.actors[ti].tile);
-                    if d >= st_rmin && d <= st_rmax && (b.map.levels[b.actors[uid].tile as usize] - b.map.levels[b.actors[ti].tile as usize]).abs() <= 1 {
+                    if d >= st_rmin && d <= st_rmax && (b.actors[uid].is_airborne() || (b.map.levels[b.actors[uid].tile as usize] - b.map.levels[b.actors[ti].tile as usize]).abs() <= 1) {
                         let mut p = AttackProfile::primary_of(&b.actors[uid]);
                         p.is_stun = true;
                         p.ap_cost = st_ap;
@@ -491,7 +508,7 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
         }
         9 => {
             let ti = cand.target_uid as usize;
-            if ti < b.n_actors && b.actors[ti].alive_on_map() {
+            if ti < b.n_actors && b.actors[ti].alive_on_map() && b.actors[uid].same_layer(&b.actors[ti]) {
                 let mut p = AttackProfile::primary_of(&b.actors[uid]);
                 let n_sl = (b.actors[uid].n_skill_slots as usize).min(MAX_SKILL_SLOTS);
                 let bound_sl = if cand.slot_idx >= 0 && (cand.slot_idx as usize) < n_sl {
@@ -537,10 +554,13 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
                 let d = b.map.tile_dist(b.actors[uid].tile, b.actors[ti].tile);
                 let kb_wep_ok = kb_ssid == SSID_KNOCK_BACK || b.actors[uid].disarm_turns == 0;
                 let has_sm_kick = is_kick_slot || (bound_sl.is_none() && (b.actors[uid].tac_abil_mask & TAC_SM_KICK) != 0);
-                // Gen 88 (#41 & align): Pummel requires !is_rooted(); both Pummel and Repel still apply Staggered even if knockback is blocked.
+                let air = b.actors[uid].is_airborne();
+                // Gen 88 (#41 & align): Pummel requires grounded & !is_rooted(); both Pummel and Repel still apply Staggered even if knockback is blocked.
                 let kb_dest_ok = if kb_ssid == SSID_PUMMEL {
-                    !b.actors[uid].is_rooted()
+                    !air && !b.actors[uid].is_rooted()
                 } else if kb_ssid == SSID_REPEL {
+                    true
+                } else if air {
                     true
                 } else {
                     has_valid_knockback_dest(b, b.actors[uid].tile, b.actors[ti].tile)
@@ -548,7 +568,7 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
                 if kb_wep_ok
                     && (kb_ssid != SSID_KNOCK_BACK || b.actors[uid].has_shield() || has_sm_kick)
                     && d >= kb_rmin && d <= kb_rmax
-                    && (b.map.levels[b.actors[uid].tile as usize] - b.map.levels[b.actors[ti].tile as usize]).abs() <= 1
+                    && (air || (b.map.levels[b.actors[uid].tile as usize] - b.map.levels[b.actors[ti].tile as usize]).abs() <= 1)
                     && kb_dest_ok
                 {
                     p.ap_cost = kb_ap;
@@ -578,15 +598,20 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
                     let pounce_cd_ok = !p.is_rending_pounce || b.round != b.actors[uid].pounce_used_round;
                     let d = b.map.tile_dist(b.actors[uid].tile, b.actors[ti].tile);
                     let dl = (b.map.levels[b.actors[uid].tile as usize] - b.map.levels[b.actors[ti].tile as usize]).abs();
+                    let air = b.actors[uid].is_airborne();
                     let geom_ok = if p.is_rending_pounce {
-                        !b.actors[uid].is_rooted() && d >= 1 && d <= 2 && find_pounce_dest(b, b.actors[uid].tile, b.actors[ti].tile) >= 0
+                        !air && !b.actors[ti].is_airborne() && !b.actors[uid].is_rooted() && d >= 1 && d <= 2 && find_pounce_dest(b, b.actors[uid].tile, b.actors[ti].tile) >= 0
                     } else if p.is_lunge {
-                        !b.actors[uid].is_rooted() && d >= p.min_r && d <= p.max_r && find_lunge_dest(b, b.actors[uid].tile, b.actors[ti].tile, p.max_r) >= 0
+                        !air && !b.actors[ti].is_airborne() && !b.actors[uid].is_rooted() && !b.actors[uid].mount.is_cavalry() && d >= p.min_r && d <= p.max_r && find_lunge_dest(b, b.actors[uid].tile, b.actors[ti].tile, p.max_r) >= 0
                     } else if p.is_ranged {
-                        let elev = (b.map.levels[b.actors[uid].tile as usize] - b.map.levels[b.actors[ti].tile as usize]).max(0) as i32;
-                        d >= p.min_r && d <= p.max_r + elev && has_los(&b.map, b.actors[uid].tile, b.actors[ti].tile)
+                        let elev = if air && b.actors[ti].is_airborne() {
+                            0
+                        } else {
+                            (b.map.levels[b.actors[uid].tile as usize] - b.map.levels[b.actors[ti].tile as usize]).max(0) as i32
+                        };
+                        d >= p.min_r && d <= p.max_r + elev && has_los_actors(b, uid, b.actors[uid].tile, ti, b.actors[ti].tile)
                     } else {
-                        d >= p.min_r && d <= p.max_r && dl <= 1
+                        b.actors[uid].same_layer(&b.actors[ti]) && d >= p.min_r && d <= p.max_r && (air || dl <= 1)
                     };
                     if dev_cd_ok && pounce_cd_ok && geom_ok && execute_attack(b, uid, ti, &p) { return 1; }
                 }
@@ -599,9 +624,14 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
                 let p = AttackProfile::primary_slot_of(&b.actors[uid], cand.slot_idx);
                 if b.actors[uid].disarm_turns == 0 || p.is_zombie_orc_bite {
                     let d = b.map.tile_dist(b.actors[uid].tile, b.actors[ti].tile);
-                    let dl = (b.map.levels[b.actors[uid].tile as usize] - b.map.levels[b.actors[ti].tile as usize]) as i32;
+                    let air = b.actors[uid].is_airborne();
+                    let both_air = air && b.actors[ti].is_airborne();
+                    let dl = if both_air { 0 } else { (b.map.levels[b.actors[uid].tile as usize] - b.map.levels[b.actors[ti].tile as usize]) as i32 };
                     let max_r_eff = p.max_r + if p.is_ranged { dl.max(0) } else { 0 };
-                    let geom_ok = d >= p.min_r && d <= max_r_eff && (p.is_ranged || dl.abs() <= 1) && (!p.is_ranged || has_los(&b.map, b.actors[uid].tile, b.actors[ti].tile));
+                    let geom_ok = d >= p.min_r
+                        && d <= max_r_eff
+                        && (p.is_ranged || (b.actors[uid].same_layer(&b.actors[ti]) && (air || dl.abs() <= 1)))
+                        && (!p.is_ranged || has_los_actors(b, uid, b.actors[uid].tile, ti, b.actors[ti].tile));
                     if geom_ok && execute_attack(b, uid, ti, &p) { return 1; }
                 }
             }
@@ -620,7 +650,10 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
                     1,
                 );
                 let d = b.map.tile_dist(b.actors[uid].tile, b.actors[ti].tile);
-                if d >= dec_rmin && d <= dec_rmax && (b.map.levels[b.actors[uid].tile as usize] - b.map.levels[b.actors[ti].tile as usize]).abs() <= 1 {
+                if b.actors[uid].same_layer(&b.actors[ti])
+                    && d >= dec_rmin && d <= dec_rmax
+                    && (b.actors[uid].is_airborne() || (b.map.levels[b.actors[uid].tile as usize] - b.map.levels[b.actors[ti].tile as usize]).abs() <= 1)
+                {
                     let mut p = AttackProfile::primary_of(&b.actors[uid]);
                     p.is_decap = true;
                     p.ap_cost = dec_ap;
@@ -726,12 +759,14 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
                     (false, 99, 0, 0)
                 };
                 let d_dest = b.map.tile_dist(dest, b.actors[ti].tile);
-                let dl_dest = (b.map.levels[du] - b.map.levels[b.actors[ti].tile as usize]) as i32;
+                let air = b.actors[uid].is_airborne();
+                let both_air = air && b.actors[ti].is_airborne();
+                let dl_dest = if both_air { 0 } else { (b.map.levels[du] - b.map.levels[b.actors[ti].tile as usize]) as i32 };
                 let max_r_eff = p.max_r + if p.is_ranged { dl_dest.max(0) } else { 0 };
                 let geom_ok = d_dest >= p.min_r
                     && d_dest <= max_r_eff
-                    && (p.is_ranged || dl_dest.abs() <= 1)
-                    && (!p.is_ranged || (zoc_count_at(b, dest, b.actors[uid].side) == 0 && has_los(&b.map, dest, b.actors[ti].tile)));
+                    && (p.is_ranged || (b.actors[uid].same_layer(&b.actors[ti]) && (air || dl_dest.abs() <= 1)))
+                    && (!p.is_ranged || (zoc_count_at_layer(b, dest, b.actors[uid].side, air) == 0 && has_los_actors(b, uid, dest, ti, b.actors[ti].tile)));
                 let (post_ap_c, post_fat_c) = p.cost_after_move(&b.actors[uid], mv_steps);
                 let res_ok = b.actors[uid].ap >= mv_ap + post_ap_c
                     && b.actors[uid].can_afford_skill_fat(mv_fat + post_fat_c);
@@ -786,6 +821,7 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
             let (fw_ap, fw_fat) = b.actors[uid].slot_ap_fat(SSID_FOOTWORK, 3, 20);
             let cur_t = b.actors[uid].tile;
             if dest >= 0 && (dest as usize) < b.map.n_tiles && b.occ_actor[dest as usize] < 0
+                && !b.actors[uid].is_airborne()
                 && !b.actors[uid].is_rooted()
                 && !b.actors[uid].mount.wheeled
                 && zoc_count_at(b, cur_t, side) >= 1
@@ -897,7 +933,7 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
         }
         32 => {
             let ti = cand.target_uid as usize;
-            if ti < b.n_actors && b.actors[ti].alive_on_map() && b.actors[uid].has_shield() && (b.actors[ti].flags2 & FL2_IMM_DAZE) == 0 {
+            if ti < b.n_actors && b.actors[ti].alive_on_map() && b.actors[uid].same_layer(&b.actors[ti]) && b.actors[uid].has_shield() && (b.actors[ti].flags2 & FL2_IMM_DAZE) == 0 {
                 let (sb_ap, sb_fat, sb_rmin, sb_rmax) = resolve_cand_slot_cost_range(
                     &b.actors[uid],
                     cand.slot_idx,
@@ -908,7 +944,7 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
                     1,
                 );
                 let d = b.map.tile_dist(b.actors[uid].tile, b.actors[ti].tile);
-                if d >= sb_rmin && d <= sb_rmax && (b.map.levels[b.actors[uid].tile as usize] - b.map.levels[b.actors[ti].tile as usize]).abs() <= 1 {
+                if d >= sb_rmin && d <= sb_rmax && (b.actors[uid].is_airborne() || (b.map.levels[b.actors[uid].tile as usize] - b.map.levels[b.actors[ti].tile as usize]).abs() <= 1) {
                     let mut p = AttackProfile::primary_of(&b.actors[uid]);
                     p.is_shield_bash = true;
                     p.ap_cost = sb_ap;
@@ -934,9 +970,9 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
                 1,
                 1,
             );
-            if ti < b.n_actors && b.actors[ti].alive_on_map() && b.actors[uid].disarm_turns == 0 && b.actors[ti].has_shield()
+            if ti < b.n_actors && b.actors[ti].alive_on_map() && b.actors[uid].same_layer(&b.actors[ti]) && b.actors[uid].disarm_turns == 0 && b.actors[ti].has_shield()
                 && { let d = b.map.tile_dist(b.actors[uid].tile, b.actors[ti].tile); d >= ss_rmin && d <= ss_rmax }
-                && (b.map.levels[b.actors[uid].tile as usize] - b.map.levels[b.actors[ti].tile as usize]).abs() <= 1
+                && (b.actors[uid].is_airborne() || (b.map.levels[b.actors[uid].tile as usize] - b.map.levels[b.actors[ti].tile as usize]).abs() <= 1)
                 && b.actors[uid].ap >= ss_ap
                 && b.actors[uid].can_afford_skill_fat(fc)
             {
@@ -977,6 +1013,7 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
             let (td_ap, fc, td_rmin, td_rmax) =
                 resolve_cand_slot_cost_range(&b.actors[uid], cand.slot_idx, sand_ssid, 3, 5, 1, 1);
             if (use_ps || use_td) && ti < b.n_actors && b.actors[ti].alive_on_map()
+                && !b.actors[uid].is_airborne() && !b.actors[ti].is_airborne()
                 && { let d = b.map.tile_dist(b.actors[uid].tile, b.actors[ti].tile); d >= td_rmin && d <= td_rmax }
                 && (b.map.levels[b.actors[uid].tile as usize] - b.map.levels[b.actors[ti].tile as usize]).abs() <= 1
                 && b.actors[uid].ap >= td_ap
@@ -1000,7 +1037,7 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
         35 => {
             // Spearwall: exact `slot_ap_fat(SSID_SPEARWALL, 4, 30)`, blocks rushing beasts/melee with AoO!
             let (spw_ap, fc) = b.actors[uid].slot_ap_fat(SSID_SPEARWALL, 4, 30);
-            if (b.actors[uid].skills & SK_SPEARWALL) != 0 && (b.actors[uid].effects & EFF_SPEARWALL) == 0
+            if !b.actors[uid].is_airborne() && (b.actors[uid].skills & SK_SPEARWALL) != 0 && (b.actors[uid].effects & EFF_SPEARWALL) == 0
                 && b.actors[uid].ap >= spw_ap && b.actors[uid].can_afford_skill_fat(fc)
             {
                 b.actors[uid].ap -= spw_ap;
@@ -1023,7 +1060,7 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
         37 => {
             // Billhook / Polearm `actives.hook`: pulls target from dist 2 to adjacent tile & staggers (zero double-discount!)
             let ti = cand.target_uid as usize;
-            if ti < b.n_actors && b.actors[ti].alive_on_map() && b.actors[uid].disarm_turns == 0 {
+            if ti < b.n_actors && b.actors[ti].alive_on_map() && b.actors[uid].same_layer(&b.actors[ti]) && b.actors[uid].disarm_turns == 0 {
                 let (hk_ap, hk_fat, hk_rmin, hk_rmax) = resolve_cand_slot_cost_range(
                     &b.actors[uid],
                     cand.slot_idx,
@@ -1035,7 +1072,7 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
                 );
                 let d = b.map.tile_dist(b.actors[uid].tile, b.actors[ti].tile);
                 if d >= hk_rmin && d <= hk_rmax
-                    && (b.map.levels[b.actors[uid].tile as usize] - b.map.levels[b.actors[ti].tile as usize]).abs() <= 1
+                    && (b.actors[uid].is_airborne() || (b.map.levels[b.actors[uid].tile as usize] - b.map.levels[b.actors[ti].tile as usize]).abs() <= 1)
                 {
                     let mut p = AttackProfile::primary_of(&b.actors[uid]);
                     p.is_ranged = false;
@@ -1061,18 +1098,26 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
             let aim = cand.dest_tile;
             let (hg_ap, fc) = a.slot_ap_fat(SSID_FIRE_HANDGONNE, 3, 4);
             if (a.skills & SK_FIRE_HANDGONNE) != 0 && (a.flags & FL_IS_LOADED) != 0
-                && zoc_count_at(b, a.tile, side) == 0 && a.ap >= hg_ap
+                && zoc_count_at_layer(b, a.tile, side, a.is_airborne()) == 0 && a.ap >= hg_ap
                 && a.can_afford_skill_fat(fc)
             {
+                let aimed_air = aim >= 0
+                    && (aim as usize) < b.map.n_tiles
+                    && b.occ_actor[aim as usize] >= 0
+                    && b.actors[b.occ_actor[aim as usize] as usize].is_airborne();
                 let (cone, nc) = handgonne_cone_tiles(&b.map, a.tile, aim, (a.effects & EFF_TAKE_AIM) != 0);
-                let (nf_hit, nal_hit, _, _) = eval_aoe_tiles(b, side, &cone[..nc]);
+                let (nf_hit, nal_hit, _, _) = eval_aoe_tiles_layer(b, side, &cone[..nc], Some(aimed_air));
                 if nal_hit == 0 && nf_hit >= 1 {
                     let mut tgts = [0usize; 9];
                     let mut nt = 0usize;
                     for &t in &cone[..nc] {
                         if t >= 0 && b.occ_actor[t as usize] >= 0 {
                             let u = b.occ_actor[t as usize] as usize;
-                            if b.actors[u].alive() && !b.actors[u].non_combatant() && b.actors[u].side != side {
+                            if b.actors[u].alive()
+                                && b.actors[u].is_airborne() == aimed_air
+                                && !b.actors[u].non_combatant()
+                                && b.actors[u].side != side
+                            {
                                 tgts[nt] = u;
                                 nt += 1;
                             }
@@ -1120,10 +1165,10 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
         }
         PUNCTURE_KIND => {
             let ti = cand.target_uid as usize;
-            if ti < b.n_actors && b.actors[ti].alive_on_map() && b.actors[uid].disarm_turns == 0
+            if ti < b.n_actors && b.actors[ti].alive_on_map() && b.actors[uid].same_layer(&b.actors[ti]) && b.actors[uid].disarm_turns == 0
                 && (b.actors[uid].skills & SK_PUNCTURE) != 0
                 && b.map.tile_dist(b.actors[uid].tile, b.actors[ti].tile) == 1
-                && (b.map.levels[b.actors[uid].tile as usize] - b.map.levels[b.actors[ti].tile as usize]).abs() <= 1
+                && (b.actors[uid].is_airborne() || (b.map.levels[b.actors[uid].tile as usize] - b.map.levels[b.actors[ti].tile as usize]).abs() <= 1)
             {
                 let p = puncture_profile(&b.actors[uid]);
                 if execute_attack(b, uid, ti, &p) {
@@ -1134,7 +1179,7 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
         }
         RIPOSTE_KIND => {
             let (rip_ap, fc) = b.actors[uid].slot_ap_fat(SSID_RIPOSTE, 4, 25);
-            if (b.actors[uid].skills & SK_RIPOSTE) != 0 && (b.actors[uid].effects & EFF_RIPOSTE) == 0
+            if !b.actors[uid].is_airborne() && (b.actors[uid].skills & SK_RIPOSTE) != 0 && (b.actors[uid].effects & EFF_RIPOSTE) == 0
                 && b.actors[uid].disarm_turns == 0 && b.actors[uid].ap >= rip_ap
                 && b.actors[uid].can_afford_skill_fat(fc)
             {
@@ -1172,7 +1217,7 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
                 && (a.flags & FL_IS_LOADED) == 0
                 && !a.cannot_reload_in_saddle()
                 && !is_ranged_ammo_depleted(&a)
-                && zoc_count_at(b, a.tile, side) == 0
+                && zoc_count_at_layer(b, a.tile, side, a.is_airborne()) == 0
             {
                 let is_fa_rl = (a.flags2 & FL2_HAS_FIREARM) != 0;
                 let (rl_ap, rl_fat) = if is_fa_rl {
@@ -1417,14 +1462,14 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
             if a.has_skill_slot(SSID_PALE_ARROW_RAIN)
                 && center >= 0
                 && (center as usize) < b.map.n_tiles
-                && zoc_count_at(b, a.tile, side) == 0
+                && zoc_count_at_layer(b, a.tile, side, a.is_airborne()) == 0
                 && (a.ammo > 0 || (a.flags & FL_IS_RANGED) == 0)
                 && a.ap >= ar_ap
                 && a.can_afford_skill_fat(fc)
             {
                 let d = b.map.tile_dist(a.tile, center);
                 let dl = ((b.map.levels[a.tile as usize] - b.map.levels[center as usize]) as i32).max(0);
-                if d >= ar_rmin && d <= ar_rmax + dl && has_los(&b.map, a.tile, center) {
+                if d >= ar_rmin && d <= ar_rmax + dl && (a.is_airborne() || has_los(&b.map, a.tile, center)) {
                     let mut cluster = [-1i16; 7];
                     cluster[0] = center;
                     let mut nc = 1usize;
@@ -1569,6 +1614,12 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
             }
             0
         }
+        PASS_UNDER_KIND => {
+            if execute_pass_under(b, uid, cand.dest_tile) {
+                return 1;
+            }
+            step_actor_regime(b, uid, fallback_regime)
+        }
         _ => step_actor_regime(b, uid, fallback_regime),
     }
 }
@@ -1576,8 +1627,11 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
 
 /// `actives.rf_gain_ground`, `rf_passing_step` or `rf_move_under_cover`, whichever comes first and is ready.
 pub(crate) fn take_passing_step(b: &mut FlatBattleState, uid: usize, dest: i16) -> bool {
-    // The price is that of the tile he leaves.
+    // The price is that of the tile he leaves. Reforged movement skills are grounded-only (§2.9.4 #4).
     let a = b.actors[uid];
+    if a.is_airborne() {
+        return false;
+    }
     let ok_gg = (a.tac_abil_mask & TAC_RF_GAIN_GROUND) != 0
         && !a.is_live_slot_root_unusable(SSID_GAIN_GROUND)
         && a.has_gain_ground_tile(dest);

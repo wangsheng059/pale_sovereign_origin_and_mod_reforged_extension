@@ -1,0 +1,752 @@
+//! Rollout and scripted policy for flying riders and solo flying beasts (§7.4 / §7.6).
+//!
+//! Fast-exits immediately with `None` for non-flyers so non-flight boards incur zero overhead
+//! and zero RNG perturbation.
+
+use crate::combat::*;
+use crate::hex::{can_aim, compute_reachable, zoc_count_at_layer};
+use crate::policy::threat::enemy_threat_score;
+use crate::state::*;
+
+const SOLO_MIN_CHARGE_VALUE: f32 = 12.0;
+
+/// Execute one scripted step for a flying rider or solo flyer (`0=END`, `1=ACTED`, `2=WAIT`).
+/// Returns `None` for non-flyers, or when a flying rider delegates its step to `cavalry::step_rider`.
+pub fn step_flyer(b: &mut FlatBattleState, uid: usize) -> Option<u8> {
+    if uid >= b.n_actors || !b.actors[uid].is_flyer() {
+        return None;
+    }
+    let a = b.actors[uid];
+    if !a.alive_on_map() || a.is_swallowed() {
+        return Some(0);
+    }
+
+    // 1. Rider head-stunned while airborne (`rsa = true`): rider weapons/skills are locked;
+    //    only mount innate skills (`eagle_mark`, `spit`, `mount_strike`) and `pale_land` are usable!
+    if a.is_airborne() && a.flight.is_rider_stunned_aloft() {
+        return Some(step_rider_stunned_aloft(b, uid));
+    }
+
+    if a.is_solo_flyer() {
+        return Some(step_solo_flyer(b, uid));
+    }
+
+    // Flying rider (`a.is_flying_rider()`):
+    if a.morale == MORALE_FLEEING || a.is_stunned() || a.is_sleeping() {
+        return None;
+    }
+
+    if a.is_airborne() {
+        // (a) Eagle Mark (`2 AP`, `0` fat) on highest-threat unmarked foe before attacking/diving.
+        if try_eagle_mark(b, uid) {
+            return Some(1);
+        }
+
+        // (b) Pre-exhaustion voluntary landing: if mount fatigue cannot afford next turn's hover upkeep,
+        //     land voluntarily (`2 AP`) unless an immediate Dive Charge onto a ground target will land for free!
+        let next_hov = a.flight.effective_hover_fat();
+        if a.mount.fat + next_hov > a.mount.fat_max && can_land(b, uid) && !has_immediate_dive_charge(b, uid) {
+            if execute_land(b, uid) {
+                return Some(1);
+            }
+        }
+
+        // (c) Wyvern / Vulture ranged spit (`4 AP`, `14` mount fat, r=2..4) when mount fatigue has headroom.
+        if a.flight.has_spit_venom()
+            && a.mount.fat_left() >= 14 + next_hov
+            && try_flyer_spit(b, uid)
+        {
+            return Some(1);
+        }
+
+        // (d) Delegate to `step_rider` for Dive Charge, Air-to-Air Charge, Airborne Archer Kiting, or Air Melee.
+        if let Some(code) = super::step_rider(b, uid) {
+            if code != 0 {
+                return Some(code);
+            }
+        }
+
+        // If still airborne after `step_rider` had no action:
+        // - Ranged player/mirror flying rider: shoot best target in range (`+5` high-angle, unobstructed LOS) or kite.
+        // - Melee flying rider (e.g. on takeoff lock `tko == round` or charge cooldown): stage at dive distance `2..=range`
+        //   instead of falling through to ground `step_ordinary`!
+        if b.actors[uid].is_airborne() {
+            if b.actors[uid].is_ranged() && try_airborne_ranged_step(b, uid) {
+                return Some(1);
+            }
+            if try_stage_for_dive(b, uid) {
+                return Some(1);
+            }
+            return Some(0);
+        }
+        return None;
+    }
+
+    // Grounded flying rider:
+    // (a) Vulture Scavenge (`3 AP`, `10` fat) on standing/adjacent unguarded corpse when mount durability <= 70%.
+    if a.flight.can_vulture_scavenge()
+        && i32::from(a.mount.dur) * 100 <= i32::from(a.mount.dur_max.max(1)) * 70
+        && try_vulture_scavenge(b, uid)
+    {
+        return Some(1);
+    }
+
+    // (b) Take off when unengaged on ground and mount has enough fatigue for takeoff + 2 turns of hover!
+    let hov = a.flight.effective_hover_fat();
+    let min_fat_room = i16::from(a.flight.takeoff_fat) + hov * 2;
+    if can_take_off(b, uid)
+        && a.mount.fat_left() >= min_fat_room
+        && zoc_count_at_layer(b, a.tile, a.side, false) == 0
+        && has_living_foe(b, a.side)
+        && execute_take_off(b, uid)
+    {
+        return Some(1);
+    }
+
+    // Otherwise let `step_rider` handle grounded cavalry play (`0.50-0.75x` grounded charge, strike, wheel).
+    None
+}
+
+fn step_rider_stunned_aloft(b: &mut FlatBattleState, uid: usize) -> u8 {
+    if try_eagle_mark(b, uid) {
+        return 1;
+    }
+    let a = b.actors[uid];
+    if a.flight.has_spit_venom() && a.mount.fat_left() >= 14 && try_flyer_spit(b, uid) {
+        return 1;
+    }
+    if let Some(p) = mount_strike(&a) {
+        if a.ap >= p.ap_cost && a.mount.fat_left() >= p.fat_cost {
+            if let Some(foe) = nearest_same_layer_foe_in_range(b, uid, p.max_r) {
+                if execute_strike(b, uid, foe) {
+                    return 1;
+                }
+            }
+        }
+    }
+    let a = b.actors[uid];
+    let hov = a.flight.effective_hover_fat();
+    let dur_crit = i32::from(a.mount.dur) * 100 <= i32::from(a.mount.dur_max.max(1)) * 35;
+    if (a.mount.fat + hov > a.mount.fat_max || dur_crit) && can_land(b, uid) && execute_land(b, uid) {
+        return 1;
+    }
+    0
+}
+
+fn step_solo_flyer(b: &mut FlatBattleState, uid: usize) -> u8 {
+    let a = b.actors[uid];
+    if a.is_stunned() || a.is_sleeping() {
+        return 0;
+    }
+    if a.morale == MORALE_FLEEING {
+        if try_flee_step(b, uid) {
+            return 1;
+        }
+        return 0;
+    }
+    if a.is_rooted() {
+        if super::execute_break_free_rs(b, uid) {
+            return 1;
+        }
+    }
+    if !has_living_foe(b, a.side) {
+        return 0;
+    }
+
+    // 1. 3rd-Turn Anti-Kite Rule (§2.4 / §7.4 / §7.6):
+    //    After 2 consecutive airborne turns without a melee attack (`no_melee_turns >= 2`),
+    //    the solo flyer MUST engage via Dive/Air Charge, air-to-air melee, or land-and-bite!
+    if b.actors[uid].is_airborne() && b.actors[uid].flight.no_melee_turns >= 2 {
+        if try_best_solo_charge(b, uid, 0.0) {
+            return 1;
+        }
+        if try_same_layer_melee(b, uid) {
+            return 1;
+        }
+        if try_fly_and_land_engage(b, uid) {
+            return 1;
+        }
+    }
+
+    // 2. Eagle Mark (`2 AP`, `0` fat).
+    if try_eagle_mark(b, uid) {
+        return 1;
+    }
+
+    // 3. Dive / Air / Ground Beast Charge (`pale_beast_charge`).
+    if try_best_solo_charge(b, uid, SOLO_MIN_CHARGE_VALUE) {
+        return 1;
+    }
+
+    // 4. Same-layer primary melee attack (air-to-air while aloft, ground-to-ground while grounded).
+    if try_same_layer_melee(b, uid) {
+        return 1;
+    }
+
+    // 5. Wyvern / Vulture Spit (`4 AP`, `14` fat) when not forced into anti-kite melee.
+    if b.actors[uid].flight.has_spit_venom() && try_flyer_spit(b, uid) {
+        return 1;
+    }
+
+    // 6. Grounded Vulture Scavenge (`+15% hp_max` + wing injury refresh) when <= 75% HP.
+    let a = b.actors[uid];
+    if !a.is_airborne()
+        && a.flight.can_vulture_scavenge()
+        && i32::from(a.hp) * 100 <= i32::from(a.hp_max.max(1)) * 75
+        && try_vulture_scavenge(b, uid)
+    {
+        return 1;
+    }
+
+    // 7. Grounded Takeoff when unengaged (`0` ground ZoC) and wing is uninjured.
+    if !a.is_airborne()
+        && can_take_off(b, uid)
+        && zoc_count_at_layer(b, a.tile, a.side, false) == 0
+        && execute_take_off(b, uid)
+    {
+        return 1;
+    }
+
+    // 8. Reposition / advance toward best backliner or nearest enemy (solo flyers NEVER Wait!).
+    if b.actors[uid].is_airborne() {
+        if try_stage_for_dive(b, uid) {
+            return 1;
+        }
+    } else if try_ground_advance_and_strike(b, uid) {
+        return 1;
+    }
+
+    0
+}
+
+fn has_living_foe(b: &FlatBattleState, side: u8) -> bool {
+    (0..b.n_actors).any(|i| {
+        let e = &b.actors[i];
+        e.alive_on_map() && !e.non_combatant() && e.side != side
+    })
+}
+
+fn nearest_same_layer_foe_in_range(b: &FlatBattleState, uid: usize, max_r: i32) -> Option<usize> {
+    let a = &b.actors[uid];
+    (0..b.n_actors)
+        .filter(|&i| {
+            let e = &b.actors[i];
+            e.alive_on_map()
+                && !e.non_combatant()
+                && e.side != a.side
+                && a.same_layer(e)
+                && b.map.tile_dist(a.tile, e.tile) <= max_r
+                && (a.is_airborne()
+                    || (b.map.levels[a.tile as usize] - b.map.levels[e.tile as usize]).abs() <= 1)
+        })
+        .min_by_key(|&i| b.actors[i].hp)
+}
+
+fn has_immediate_dive_charge(b: &FlatBattleState, uid: usize) -> bool {
+    let a = &b.actors[uid];
+    if !a.is_airborne() || (!can_charge(b, uid, false) && !can_charge(b, uid, true)) {
+        return false;
+    }
+    for i in 0..b.n_actors {
+        let e = &b.actors[i];
+        if !e.alive_on_map() || e.non_combatant() || e.side == a.side || e.is_airborne() {
+            continue;
+        }
+        for spear in [false, true] {
+            if can_charge(b, uid, spear) {
+                if let Some(plan) = best_charge(b, uid, i, spear) {
+                    if plan.mode == ChargeMode::Dive && charge_value(b, uid, &plan) >= 12.0 {
+                        return true;
+                    }
+                }
+            }
+        }
+    }
+    false
+}
+
+/// Eagle Mark (`actives.pale_eagle_mark`, `2 AP`, `0` fat, range `1..=8`): marks highest-threat enemy (`+10` ranged/net hit vs target).
+fn try_eagle_mark(b: &mut FlatBattleState, uid: usize) -> bool {
+    let a = b.actors[uid];
+    if !a.flight.can_eagle_mark() || a.ap < 2 {
+        return false;
+    }
+    if a.flight.marked_target_uid >= 0 {
+        let mu = a.flight.marked_target_uid as usize;
+        if mu < b.n_actors && b.actors[mu].alive_on_map() && b.actors[mu].flight.is_eagle_marked() {
+            return false;
+        }
+    }
+    let mut best: Option<(f32, usize)> = None;
+    for i in 0..b.n_actors {
+        let e = &b.actors[i];
+        if !e.alive_on_map() || e.non_combatant() || e.side == a.side || e.flight.is_eagle_marked() {
+            continue;
+        }
+        let d = b.map.tile_dist(a.tile, e.tile);
+        if (1..=8).contains(&d) && can_aim(b, uid, a.tile, e.tile) {
+            let sc = enemy_threat_score(e) + if e.is_airborne() { 25.0 } else { 0.0 };
+            if best.is_none_or(|(bs, _)| sc > bs) {
+                best = Some((sc, i));
+            }
+        }
+    }
+    let Some((_, ti)) = best else { return false };
+    b.actors[uid].ap -= 2;
+    b.actors[uid].used_skill = 1;
+    b.actors[uid].flight.marked_target_uid = (ti as i8).max(-1);
+    b.actors[ti].flight.flags |= FL_FLIGHT_EAGLE_MARKED;
+    true
+}
+
+/// Wyvern / Vulture ranged spit (`4 AP`, `14` mount/actor fat, range `2..=4`).
+fn try_flyer_spit(b: &mut FlatBattleState, uid: usize) -> bool {
+    let a = b.actors[uid];
+    if !a.flight.has_spit_venom() || a.ap < 4 {
+        return false;
+    }
+    let variant: u8 = if a.mount.family == MountFamily::Wyvern || (a.is_solo_flyer() && a.flight.size_value >= 7) {
+        2
+    } else {
+        1
+    };
+    if a.is_flying_rider() {
+        if a.mount.fat_left() < 14 {
+            return false;
+        }
+    } else if !a.can_afford_skill_fat(14) {
+        return false;
+    }
+    let mut best: Option<(f32, usize)> = None;
+    for i in 0..b.n_actors {
+        let e = &b.actors[i];
+        if !e.alive_on_map() || e.non_combatant() || e.side == a.side {
+            continue;
+        }
+        let d = b.map.tile_dist(a.tile, e.tile);
+        if (2..=4).contains(&d) && can_aim(b, uid, a.tile, e.tile) {
+            let sc = enemy_threat_score(e) + f32::from(e.body_arm + e.head_arm) * 0.12;
+            if best.is_none_or(|(bs, _)| sc > bs) {
+                best = Some((sc, i));
+            }
+        }
+    }
+    let Some((_, ti)) = best else { return false };
+    b.actors[uid].ap -= 4;
+    b.actors[uid].used_skill = 1;
+    if b.actors[uid].is_flying_rider() {
+        b.actors[uid].mount.fat = (b.actors[uid].mount.fat + 14).min(b.actors[uid].mount.fat_max);
+    } else {
+        b.actors[uid].spend_skill_fat(14);
+    }
+    // Variant 1: Vulture corrosive bile (armor strip + Distracted); Variant 2: Bone Wyvern breath (25..40 direct/armor dmg).
+    let mut p = AttackProfile::primary_of(&b.actors[uid]);
+    p.is_ranged = true;
+    p.ap_cost = 0;
+    p.fat_cost = 0;
+    p.fat_is_final = true;
+    p.min_r = 2;
+    p.max_r = 4;
+    p.dmg_mult = if variant == 2 { 0.85 } else { 0.55 };
+    p.arm_mult = if variant == 1 { 1.45 } else { 1.10 };
+    p.dir_mult = 0.40;
+    let prev_ap = b.actors[uid].ap;
+    execute_attack(b, uid, ti, &p);
+    b.actors[uid].ap = prev_ap;
+    if variant == 1 && b.actors[ti].alive() {
+        b.distract(ti);
+    }
+    true
+}
+
+/// Vulture Scavenge (`actives.pale_vulture_scavenge`, grounded only, `3 AP`, `10` fat, max 2/battle):
+/// consumes standing or adjacent unguarded corpse to restore `15%` mount durability (or `15%` solo HP)
+/// and re-evaluates wing injury (`> 35%` / `> 30%` clears `FL_FLIGHT_WING_INJ`).
+fn try_vulture_scavenge(b: &mut FlatBattleState, uid: usize) -> bool {
+    let a = b.actors[uid];
+    if a.is_airborne() || !a.flight.can_vulture_scavenge() || a.ap < 3 || !a.can_afford_skill_fat(10) {
+        return false;
+    }
+    let own_t = a.tile;
+    if own_t < 0 || (own_t as usize) >= b.map.n_tiles {
+        return false;
+    }
+    let own_lvl = b.map.levels[own_t as usize];
+    let is_edible = |tu: usize| -> bool {
+        let cf = b.corpse_tile[tu];
+        (cf & CORPSE_PRESENT) != 0 && (cf & CORPSE_GUARD) == 0 && (b.occ_actor[tu] < 0 || b.occ_actor[tu] == uid as i16)
+    };
+    let mut target_tile: Option<usize> = is_edible(own_t as usize).then_some(own_t as usize);
+    if target_tile.is_none() {
+        for dir in 0..6 {
+            let nb = b.map.neighbors[own_t as usize][dir];
+            if nb >= 0
+                && (nb as usize) < b.map.n_tiles
+                && (b.map.levels[nb as usize] - own_lvl).abs() <= 1
+                && is_edible(nb as usize)
+            {
+                target_tile = Some(nb as usize);
+                break;
+            }
+        }
+    }
+    let Some(ct) = target_tile else { return false };
+    b.corpse_tile[ct] = 0;
+    b.corpse_armor[ct] = 0;
+    b.corpse_max_hp[ct] = 0;
+    b.actors[uid].ap -= 3;
+    b.actors[uid].spend_skill_fat(10);
+    b.actors[uid].used_skill = 1;
+    b.actors[uid].flight.scavenge_left = b.actors[uid].flight.scavenge_left.saturating_sub(1);
+    if b.actors[uid].is_flying_rider() {
+        let heal = ((i32::from(b.actors[uid].mount.dur_max) * 15) / 100).max(1) as i16;
+        b.actors[uid].mount.dur = (b.actors[uid].mount.dur + heal).min(b.actors[uid].mount.dur_max);
+    } else {
+        let heal = ((i32::from(b.actors[uid].hp_max) * 15) / 100).max(1) as i16;
+        b.actors[uid].hp = (b.actors[uid].hp + heal).min(b.actors[uid].hp_max);
+    }
+    refresh_wing_injury_after_heal(&mut b.actors[uid]);
+    true
+}
+
+fn try_best_solo_charge(b: &mut FlatBattleState, uid: usize, min_val: f32) -> bool {
+    if !can_charge(b, uid, false) {
+        return false;
+    }
+    let a = b.actors[uid];
+    let mut best: Option<(ChargePlan, f32)> = None;
+    for i in 0..b.n_actors {
+        let e = &b.actors[i];
+        if !e.alive_on_map() || e.non_combatant() || e.side == a.side {
+            continue;
+        }
+        if let Some(plan) = best_charge(b, uid, i, false) {
+            let val = charge_value(b, uid, &plan) + if e.is_ranged() || (e.flags & FL_HVT_CASTER) != 0 { 12.0 } else { 0.0 };
+            if val >= min_val && best.as_ref().is_none_or(|(_, bv)| val > *bv) {
+                best = Some((plan, val));
+            }
+        }
+    }
+    best.is_some_and(|(plan, _)| execute_charge(b, uid, &plan))
+}
+
+fn try_same_layer_melee(b: &mut FlatBattleState, uid: usize) -> bool {
+    let a = b.actors[uid];
+    if a.is_ranged() || a.disarm_turns > 0 && a.pri_is_wep != 0 {
+        return false;
+    }
+    let pri = AttackProfile::primary_of(&a);
+    if a.ap < pri.ap_cost || !a.can_afford_skill_fat(pri.fat_cost) {
+        return false;
+    }
+    let mut best: Option<(f32, usize)> = None;
+    for i in 0..b.n_actors {
+        let e = &b.actors[i];
+        if !e.alive_on_map() || e.non_combatant() || e.side == a.side || !a.same_layer(e) {
+            continue;
+        }
+        let d = b.map.tile_dist(a.tile, e.tile);
+        if d < pri.min_r.max(1) || d > pri.max_r {
+            continue;
+        }
+        if !a.is_airborne() && (b.map.levels[a.tile as usize] - b.map.levels[e.tile as usize]).abs() > 1 {
+            continue;
+        }
+        let (ehp, earm) = expected_damage_against(b, uid, i, &pri);
+        let hc = calc_hitchance(b, uid, i, &pri) as f32 * 0.01;
+        let sc = hc * (ehp + earm * 0.35) + enemy_threat_score(e) * 0.35 + if ehp >= f32::from(e.hp) { 45.0 } else { 0.0 };
+        if best.is_none_or(|(bs, _)| sc > bs) {
+            best = Some((sc, i));
+        }
+    }
+    if let Some((_, ti)) = best {
+        if execute_attack(b, uid, ti, &pri) {
+            b.actors[uid].flight.no_melee_turns = 0;
+            return true;
+        }
+    }
+    false
+}
+
+/// 3rd-turn anti-kite fallback when dive is blocked/unavailable: land adjacent to a ground foe (flying adjacent first if needed)
+/// so the solo flyer immediately engages in ground melee!
+fn try_fly_and_land_engage(b: &mut FlatBattleState, uid: usize) -> bool {
+    let a = b.actors[uid];
+    if !a.is_airborne() {
+        return false;
+    }
+    let adj_ground_foe = |tile: i16| -> bool {
+        let tl = b.map.levels[tile as usize];
+        (0..6).any(|dir| {
+            let nb = b.map.neighbors[tile as usize][dir];
+            if nb >= 0 && (b.map.levels[nb as usize] - tl).abs() <= 1 && b.occ_actor[nb as usize] >= 0 {
+                let ou = b.occ_actor[nb as usize] as usize;
+                let o = &b.actors[ou];
+                o.alive_on_map() && !o.non_combatant() && o.side != a.side && !o.is_airborne()
+            } else {
+                false
+            }
+        })
+    };
+    if adj_ground_foe(a.tile) && can_land(b, uid) {
+        return execute_land(b, uid);
+    }
+    let land_locked = !a.flight.stance_unlocked(b.round)
+        || (a.flight.takeoff_round >= 0 && (b.round as i32) < i32::from(a.flight.takeoff_round) + 2);
+    if a.ap < 4 || land_locked {
+        return false;
+    }
+    let rg = compute_reachable(b, uid, a.ap - 2);
+    let mut best_t: Option<(f32, i16)> = None;
+    for ri in 0..rg.n_reach {
+        let t = rg.reachable[ri];
+        if t == a.tile || !can_hover_at(b, t) || !adj_ground_foe(t) {
+            continue;
+        }
+        let sc = -f32::from(rg.best_ap[t as usize]);
+        if best_t.is_none_or(|(bs, _)| sc > bs) {
+            best_t = Some((sc, t));
+        }
+    }
+    if let Some((_, t)) = best_t {
+        let tu = t as usize;
+        if move_actor(b, uid, t, rg.best_ap[tu], rg.best_fat[tu], rg.best_steps[tu]) {
+            let _ = execute_land(b, uid);
+            return true;
+        }
+    }
+    false
+}
+
+fn try_airborne_ranged_step(b: &mut FlatBattleState, uid: usize) -> bool {
+    let a = b.actors[uid];
+    if zoc_count_at_layer(b, a.tile, a.side, true) > 0 {
+        return false;
+    }
+    let pri = AttackProfile::primary_of(&a);
+    if pri.is_ranged && a.disarm_turns == 0 && super::has_usable_ammo(&a) && a.ap >= pri.ap_cost && a.can_afford_skill_fat(pri.fat_cost) {
+        let mut best: Option<(f32, usize)> = None;
+        for i in 0..b.n_actors {
+            let e = &b.actors[i];
+            if !e.alive_on_map() || e.non_combatant() || e.side == a.side {
+                continue;
+            }
+            let d = b.map.tile_dist(a.tile, e.tile);
+            let dl = (i32::from(b.map.levels[a.tile as usize]) - i32::from(b.map.levels[e.tile as usize])).max(0);
+            if d >= pri.min_r.max(1) && d <= pri.max_r + dl && can_aim(b, uid, a.tile, e.tile) {
+                let hc = calc_hitchance(b, uid, i, &pri) as f32 * 0.01;
+                let (ehp, earm) = expected_damage_against(b, uid, i, &pri);
+                let sc = hc * (ehp + earm * 0.35) + enemy_threat_score(e) * 0.45;
+                if best.is_none_or(|(bs, _)| sc > bs) {
+                    best = Some((sc, i));
+                }
+            }
+        }
+        if let Some((_, ti)) = best {
+            return execute_attack(b, uid, ti, &pri);
+        }
+    }
+    if (a.skills & SK_RELOAD) != 0 && (a.flags & FL_IS_LOADED) == 0 && !super::is_ranged_ammo_depleted(&a) {
+        let (rl_ap, rl_fat) = a.slot_ap_fat(SSID_RELOAD, 4, 15);
+        if a.ap >= rl_ap && a.can_afford_skill_fat(rl_fat) {
+            let cand = super::CandidateAction::new(super::RELOAD_KIND, a.tile, -1, 0);
+            return super::execute_candidate_rs(b, uid, &cand, super::REGIME_NO_FALLBACK) != 0;
+        }
+    }
+    // Kite into/at optimal shooting band (`3..=max_r`), staying >= 3 hexes away from enemy netters when possible.
+    if a.ap < 2 || a.is_rooted() {
+        return false;
+    }
+    let rg = compute_reachable(b, uid, a.ap);
+    let max_r = pri.max_r.max(5);
+    let mut best_t: Option<(f32, i16)> = None;
+    for ri in 0..rg.n_reach {
+        let t = rg.reachable[ri];
+        if t == a.tile || zoc_count_at_layer(b, t, a.side, true) > 0 {
+            continue;
+        }
+        let mut nearest = 99i32;
+        let mut netter_near = false;
+        for i in 0..b.n_actors {
+            let e = &b.actors[i];
+            if !e.alive_on_map() || e.non_combatant() || e.side == a.side {
+                continue;
+            }
+            let d = b.map.tile_dist(t, e.tile);
+            nearest = nearest.min(d);
+            if d <= 2 && ((e.skills & SK_THROW_NET) != 0 || (e.flags & FL_BAG_NET) != 0) {
+                netter_near = true;
+            }
+        }
+        if nearest == 99 {
+            continue;
+        }
+        let band_b = if (3..=max_r).contains(&nearest) { 30.0 } else { -((nearest - max_r).abs() as f32) * 8.0 };
+        let sc = band_b - if netter_near { 35.0 } else { 0.0 } - f32::from(rg.best_ap[t as usize]) * 0.5;
+        if best_t.is_none_or(|(bs, _)| sc > bs) {
+            best_t = Some((sc, t));
+        }
+    }
+    if let Some((sc, t)) = best_t {
+        let cur_d = (0..b.n_actors)
+            .filter(|&i| b.actors[i].alive_on_map() && !b.actors[i].non_combatant() && b.actors[i].side != a.side)
+            .map(|i| b.map.tile_dist(a.tile, b.actors[i].tile))
+            .min()
+            .unwrap_or(99);
+        let cur_in_band = (3..=max_r).contains(&cur_d);
+        if !cur_in_band || sc > 26.0 {
+            let tu = t as usize;
+            return move_actor(b, uid, t, rg.best_ap[tu], rg.best_fat[tu], rg.best_steps[tu]);
+        }
+    }
+    false
+}
+
+/// Stage an airborne melee flyer at optimal dive launch distance (`2..=dive_range`) from high-value targets,
+/// avoiding enemy netters (`d <= 2`) and airborne enemy ZoC when possible.
+fn try_stage_for_dive(b: &mut FlatBattleState, uid: usize) -> bool {
+    let a = b.actors[uid];
+    if a.ap < 2 || a.is_rooted() {
+        return false;
+    }
+    let mut dive_r = if a.is_solo_flyer() {
+        4i32
+    } else {
+        i32::from(a.mount.charge.range).max(3)
+    };
+    if a.flight.has_heavy_barding() {
+        dive_r -= 1;
+    }
+    if a.flight.has_wing_injury() {
+        dive_r -= 1;
+    }
+    let dive_r = dive_r.max(2);
+
+    // Pick highest-value enemy target (preferring backliners/archers/casters).
+    let mut best_foe: Option<(f32, usize)> = None;
+    for i in 0..b.n_actors {
+        let e = &b.actors[i];
+        if !e.alive_on_map() || e.non_combatant() || e.side == a.side {
+            continue;
+        }
+        let sc = enemy_threat_score(e)
+            + if e.is_ranged() || (e.flags & FL_HVT_CASTER) != 0 { 25.0 } else { 0.0 }
+            - b.map.tile_dist(a.tile, e.tile) as f32 * 2.5;
+        if best_foe.is_none_or(|(bs, _)| sc > bs) {
+            best_foe = Some((sc, i));
+        }
+    }
+    let Some((_, foe_uid)) = best_foe else { return false };
+    let foe_tile = b.actors[foe_uid].tile;
+    let cur_d = b.map.tile_dist(a.tile, foe_tile);
+    if (2..=dive_r).contains(&cur_d) && zoc_count_at_layer(b, a.tile, a.side, true) == 0 {
+        return false;
+    }
+
+    // Reserve hover headroom for flying riders so staging does not exhaust the mount!
+    let max_ap = if a.is_flying_rider() {
+        let room = (a.mount.fat_left() - a.flight.effective_hover_fat()).max(0);
+        a.ap.min((room / 3) * 2)
+    } else {
+        a.ap
+    };
+    if max_ap < 2 {
+        return false;
+    }
+    let rg = compute_reachable(b, uid, max_ap);
+    let mut best_t: Option<(f32, i16)> = None;
+    for ri in 0..rg.n_reach {
+        let t = rg.reachable[ri];
+        if t == a.tile || zoc_count_at_layer(b, t, a.side, true) > 0 {
+            continue;
+        }
+        let d = b.map.tile_dist(t, foe_tile);
+        let in_band = (2..=dive_r).contains(&d);
+        let netter_near = (0..b.n_actors).any(|i| {
+            let e = &b.actors[i];
+            e.alive_on_map()
+                && e.side != a.side
+                && b.map.tile_dist(t, e.tile) <= 2
+                && ((e.skills & SK_THROW_NET) != 0 || (e.flags & FL_BAG_NET) != 0)
+        });
+        let sc = if in_band { 50.0 - d as f32 * 2.0 } else { -((d - dive_r).abs() as f32) * 8.0 }
+            - if netter_near { 28.0 } else { 0.0 }
+            - f32::from(rg.best_ap[t as usize]) * 0.6;
+        if best_t.is_none_or(|(bs, _)| sc > bs) {
+            best_t = Some((sc, t));
+        }
+    }
+    let Some((_, t)) = best_t else { return false };
+    let dst_d = b.map.tile_dist(t, foe_tile);
+    if (2..=dive_r).contains(&dst_d) || dst_d < cur_d {
+        let tu = t as usize;
+        return move_actor(b, uid, t, rg.best_ap[tu], rg.best_fat[tu], rg.best_steps[tu]);
+    }
+    false
+}
+
+fn try_ground_advance_and_strike(b: &mut FlatBattleState, uid: usize) -> bool {
+    let a = b.actors[uid];
+    if a.ap < 2 || a.is_rooted() {
+        return false;
+    }
+    let rg = compute_reachable(b, uid, a.ap);
+    let mut best: Option<(i32, i16)> = None;
+    for ri in 0..rg.n_reach {
+        let t = rg.reachable[ri];
+        if t == a.tile {
+            continue;
+        }
+        let min_d = (0..b.n_actors)
+            .filter(|&i| {
+                let e = &b.actors[i];
+                e.alive_on_map() && !e.non_combatant() && e.side != a.side && !e.is_airborne()
+            })
+            .map(|i| b.map.tile_dist(t, b.actors[i].tile))
+            .min()
+            .unwrap_or(99);
+        if best.is_none_or(|(bd, _)| min_d < bd) {
+            best = Some((min_d, t));
+        }
+    }
+    let Some((dst_d, t)) = best else { return false };
+    let cur_d = (0..b.n_actors)
+        .filter(|&i| {
+            let e = &b.actors[i];
+            e.alive_on_map() && !e.non_combatant() && e.side != a.side && !e.is_airborne()
+        })
+        .map(|i| b.map.tile_dist(a.tile, b.actors[i].tile))
+        .min()
+        .unwrap_or(99);
+    if dst_d < cur_d {
+        let tu = t as usize;
+        return move_actor(b, uid, t, rg.best_ap[tu], rg.best_fat[tu], rg.best_steps[tu]);
+    }
+    false
+}
+
+fn try_flee_step(b: &mut FlatBattleState, uid: usize) -> bool {
+    let a = b.actors[uid];
+    if a.ap < 2 || a.is_rooted() {
+        return false;
+    }
+    let rg = compute_reachable(b, uid, a.ap);
+    let mut best: Option<(i32, i16)> = None;
+    for ri in 0..rg.n_reach {
+        let t = rg.reachable[ri];
+        if t == a.tile {
+            continue;
+        }
+        let min_d = (0..b.n_actors)
+            .filter(|&i| b.actors[i].alive_on_map() && b.actors[i].side != a.side)
+            .map(|i| b.map.tile_dist(t, b.actors[i].tile))
+            .min()
+            .unwrap_or(0);
+        if best.is_none_or(|(bd, _)| min_d > bd) {
+            best = Some((min_d, t));
+        }
+    }
+    let Some((_, t)) = best else { return false };
+    let tu = t as usize;
+    move_actor(b, uid, t, rg.best_ap[tu], rg.best_fat[tu], rg.best_steps[tu])
+}

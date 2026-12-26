@@ -329,7 +329,10 @@
         for (k in m.armors) ++count.armor;
         var urgent = s.pending.length + s.carrion.length;
         var html = tab("rider", "骑手 " + count.rider) + tab("mount", "坐骑 " + count.mount + (urgent ? "<i>" + urgent + "</i>" : "")) + tab("armor", "鞍甲 " + count.armor) + "<em>";
-        for (i = 0; i < FILTERS[ui.tab].length; ++i) html += '<div class="pm-chip' + (ui.filter === FILTERS[ui.tab][i][0] ? " is-on" : "") + '" data-f="' + FILTERS[ui.tab][i][0] + '">' + FILTERS[ui.tab][i][1] + "</div>";
+        for (i = 0; i < FILTERS[ui.tab].length; ++i) {
+            if (FILTERS[ui.tab][i][2] && !FILTERS[ui.tab][i][2](s, m)) continue;
+            html += '<div class="pm-chip' + (ui.filter === FILTERS[ui.tab][i][0] ? " is-on" : "") + '" data-f="' + FILTERS[ui.tab][i][0] + '">' + FILTERS[ui.tab][i][1] + "</div>";
+        }
         function tab(key, text) { return '<div class="pl-tab' + (ui.tab === key ? " is-on" : "") + '" data-t="' + key + '">' + text + "</div>"; }
         ui.tabs.html(html + "</em>");
         ui.tabs.find(".pl-tab").on("click", function () { ui.tab = $(this).attr("data-t"); ui.filter = ""; ui.page = -1; ui.blocked = false; self.drawPaleMounts(ui, true); });
@@ -383,28 +386,34 @@
         armor: [["free", "没人披"]]
     };
 
+    function customFilterFn(tab, filterKey) {
+        var list = FILTERS[tab] || [];
+        for (var i = 0; i < list.length; ++i) if (list[i][0] === filterKey && typeof list[i][3] === "function") return list[i][3];
+        return null;
+    }
+
     // 窄格子里只写名字，称号留给悬停提示
     function short(name) { return String(name || "").split(" ")[0]; }
 
     function rows(ui, m) {
-        var out = [], s = ui.snapshot, i, k;
+        var out = [], s = ui.snapshot, extFilter = ui.filter ? customFilterFn(ui.tab, ui.filter) : null, i, k;
         function go(n, text) { return '<div class="pl-go" data-a="' + n + '">' + text + "</div>"; }
         function owner(uid) { var r = m.riderOf[uid]; return r ? short(m.byKey[r].who.name) : "仓库"; }
         if (ui.tab === "rider") for (i = 0; i < m.riders.length; ++i) {
             var r = m.riders[i], w = r.who, f = m.fit[r.key], rec = f.uid ? m.mounts[f.uid].rec : null, p = changedFit(ui, r.key) ? ui.cache[rideKey(r.key, f)] : w.preview;
             var mode = !rec ? (r.bro || w.canRide ? "步战" : "不能骑") : state(rec, p ? p.mode : f.rides ? "骑乘" : "步战");
-            if (ui.filter === "riding" && !rec || ui.filter === "todo" && !(rec && (hurt(rec) || f.rides && p && !p.riding))) continue;
+            if (ui.filter === "riding" && !rec || ui.filter === "todo" && !(rec && (hurt(rec) || f.rides && p && !p.riding)) || extFilter && !extFilter(r, rec, s, m)) continue;
             out.push({ key: r.key, html: '<div class="pm-row' + (changedFit(ui, r.key) ? " is-new" : "") + '"><div class="pm-face">' + face(w) + "</div><b>" + esc(w.name) + "</b><s>" + esc(r.bro ? w.bgName : w.speciesName) + " · " + w.level + "级</s>" +
                 (rec ? pic(rec.icon, "pm-mount" + (rec.wreck ? " is-dead" : "")) + bar(rec.dur, rec.durMax) : '<div class="pm-none">＋</div>') + '<em class="' + (rec && (hurt(rec) || f.rides && p && !p.riding) ? "is-bad" : "") + '">' + mode + "</em></div>" });
         }
         if (ui.tab === "mount") {
-            if (s.pending.length) out.push({ html: '<div class="pm-row is-todo"><div class="pm-face">' + pic("ui/icons/bag.png") + "</div><b>仓库满，有 " + s.pending.length + " 件没放下</b><s>" + esc(s.pending.map(function (x) { return x.name; }).join("、")) + "</s>" + go(0, "领出来") + "</div>",
+            if (s.pending.length && !extFilter) out.push({ html: '<div class="pm-row is-todo"><div class="pm-face">' + pic("ui/icons/bag.png") + "</div><b>仓库满，有 " + s.pending.length + " 件没放下</b><s>" + esc(s.pending.map(function (x) { return x.name; }).join("、")) + "</s>" + go(0, "领出来") + "</div>",
                 act: [function (self) { self.runPaleMounts(ui, "onPaleMountsClaimPending", null); }] });
-            for (i = 0; i < s.carrion.length; ++i) out.push(carrion(s.carrion[i]));
-            for (i = 0; i < s.coffins.length; ++i) if (s.coffins[i].saddleTargetName && !s.coffins[i].boundMount) out.push(pet(s.coffins[i]));
+            if (!extFilter) for (i = 0; i < s.carrion.length; ++i) out.push(carrion(s.carrion[i]));
+            for (i = 0; i < s.coffins.length; ++i) if (s.coffins[i].saddleTargetName && !s.coffins[i].boundMount && (!extFilter || extFilter(s.coffins[i], s, m))) out.push(pet(s.coffins[i]));
             for (k in m.mounts) {
                 var x = m.mounts[k].rec, a = m.armors[m.armorOf[k]];
-                if (ui.filter === "free" && m.riderOf[k] || ui.filter === "todo" && !hurt(x)) continue;
+                if (ui.filter === "free" && m.riderOf[k] || ui.filter === "todo" && !hurt(x) || extFilter && !extFilter(x, s, m)) continue;
                 out.push({ key: k, html: '<div class="pm-row' + (ui.now.riderOf[k] !== m.riderOf[k] || ui.now.armorOf[k] !== m.armorOf[k] ? " is-new" : "") + '"><div class="pm-face">' + pic(x.icon, x.wreck ? "is-dead" : "") + "</div><b>" + esc(x.name) + "</b><s>" + (x.undead ? "亡灵" : "活物") + " · " + esc(x.familyName) + " " + RANK[x.tier] +
                     (x.variantName ? " · " + esc(x.variantName) : "") + " · " + (a ? esc(a.name) : "没披甲") + "</s>" + bar(x.dur, x.durMax) + '<em class="' + (hurt(x) ? "is-bad" : "") + '">' + esc(state(x, owner(k))) + "</em></div>", rec: x, free: !m.riderOf[k] });
             }
@@ -412,7 +421,7 @@
         }
         if (ui.tab === "armor") for (k in m.armors) {
             var y = m.armors[k], host = m.hostOf[k];
-            if (ui.filter === "free" && host) continue;
+            if (ui.filter === "free" && host || extFilter && !extFilter(y, s, m)) continue;
             out.push({ key: k, html: '<div class="pm-row' + (ui.now.hostOf[k] !== host ? " is-new" : "") + '"><div class="pm-face">' + pic(y.icon) + "</div><b>" + esc(y.name) + "</b><s>" + esc(y.className) + "甲 · 给" + s.armorCatalog[y.armorID].families.map(function (f) { return family(ui, f).name; }).join("、") + "</s>" +
                 bar(y.val, y.maxVal, true) + "<em>" + esc(host ? m.mounts[host].rec.name : "仓库") + "</em></div>" });
         }
@@ -489,12 +498,15 @@
     ];
 
     function compare(now, next) {
-        var html = '<div class="pm-cmp' + (next ? " is-two" : "") + '">';
+        var rowsHtml = "", shown = 0;
         for (var i = 0; i < ROWS.length; ++i) {
-            var r = ROWS[i], a = r[1](now), b = next ? r[1](next) : null, d = next && a !== null && b !== null ? b - a : null;
-            html += "<div><span>" + r[0] + "</span><b>" + (a === null ? "—" : r[3](a, now)) + "</b>" + (next ? "<u>" + (b === null ? "—" : r[3](b, next)) + '</u><i class="' + (d * r[2] > 0 ? "is-good" : d * r[2] < 0 ? "is-bad" : "") + '">' + (d === null ? "" : d === 0 ? "不变" : signed(d)) + "</i>" : "") + "</div>";
+            var r = ROWS[i];
+            if (r[4] && !r[4](now, next)) continue;
+            ++shown;
+            var a = r[1](now), b = next ? r[1](next) : null, d = next && a !== null && b !== null ? b - a : null;
+            rowsHtml += "<div><span>" + r[0] + "</span><b>" + (a === null ? "—" : r[3](a, now)) + "</b>" + (next ? "<u>" + (b === null ? "—" : r[3](b, next)) + '</u><i class="' + (d * r[2] > 0 ? "is-good" : d * r[2] < 0 ? "is-bad" : "") + '">' + (d === null ? "" : d === 0 ? "不变" : signed(d)) + "</i>" : "") + "</div>";
         }
-        return html + "<p>" + (next ? "左边是现在，右边是换后" : "") + "</p></div>";
+        return '<div class="pm-cmp' + (next ? " is-two" : "") + (shown > 9 ? " is-flight-cmp" : "") + '">' + rowsHtml + "<p>" + (next ? "左边是现在，右边是换后" : "") + "</p></div>";
     }
 
     function slot(key, on, icon, name, sub, off) {
@@ -524,7 +536,7 @@
     P.fillPaleMountsCard = function (ui, d) {
         var self = this, html = '<div class="pm-show"><div class="pale-m-card"><div class="pale-m-head"><div class="pale-m-portrait">' + d.face + '</div></div></div></div><div class="pm-who"><b>' + esc(d.name) + "</b><s>" + d.sub + "</s>" + (d.slots || "") + "</div>" + d.table + '<div class="pm-about">' + d.about + '</div><div class="pm-pickbar"></div><div class="pm-picks"></div><div class="pm-acts"></div>';
         ui.card.html(html);
-        if (d.rec || d.portrait) this.mpShowcase(ui.card.find(".pale-m-card"), ui.snapshot, d.rec, d.armor, d.rides, d.portrait, !!d.spectral, d.hand, d.lift, d.pose);
+        if (d.rec || d.portrait) this.mpShowcase(ui.card.find(".pale-m-card"), ui.snapshot, d.rec, d.armor, d.rides, d.portrait, !!d.spectral, d.hand, d.lift, d.pose, ui);
         ui.card.find(".pm-slot").on("click", function () {
             if ($(this).hasClass("is-off")) return;
             ui.strip[ui.tab] = $(this).attr("data-s");
@@ -602,9 +614,12 @@
         var can = r.bro || w.canRide, strip = f.uid || ui.strip.rider !== "armor" ? ui.strip.rider : "mount";
         var mine = o.uid ? m.mounts[o.uid].rec : null, oldArmor = o.armor && mine && !mine.armorLocked ? m.armors[o.armor] : null;
         var move = oldArmor && f.uid && f.uid !== o.uid && f.armor !== o.armor && !armorBlock(ui, rec, oldArmor);
+        var limNames = [], fi;
+        for (fi = 0; fi < (ui.snapshot.families || []).length; ++fi) if (ui.snapshot.families[fi].limitWeight) limNames.push(ui.snapshot.families[fi].name);
+        var limTip = limNames.length ? limNames.join("、") : "狼、鬣狗、蛛魔、地狱犬";
         this.fillPaleMountsCard(ui, {
             face: face(w), portrait: w.figure ? Path.PROCEDURAL + w.figure : "", pose: w.pose, rec: rec, armor: a, rides: f.rides && p.riding, spectral: w.isSpectral || w.isGhost, hand: w.reinHand, lift: [w.liftX || 0, w.liftY || 0],
-            name: w.name, sub: esc(r.bro ? w.bgName : w.speciesName + " · " + w.role) + " · " + w.level + "级<br/>甲重 " + w.weight + (w.weight > 30 ? '<i class="is-bad" data-tip="甲重超过 30：骑不了狼、鬣狗、蛛魔、地狱犬，骑马也算重骑">（偏重）</i>' : "") + (w.loadWeight != null && w.loadWeight !== w.weight ? ' · <span data-tip="全身装备与背包总负重（含饰品栏的宠物），用于坐骑疲劳值上限与铁蹄冲撞">负重 ' + w.loadWeight + "</span>" : ""),
+            name: w.name, sub: esc(r.bro ? w.bgName : w.speciesName + " · " + w.role) + " · " + w.level + "级<br/>甲重 " + w.weight + (w.weight > 30 ? '<i class="is-bad" data-tip="甲重超过 30：骑不了' + esc(limTip) + '，骑马也算重骑">（偏重）</i>' : "") + (w.loadWeight != null && w.loadWeight !== w.weight ? ' · <span data-tip="全身装备与背包总负重（含饰品栏的宠物），用于坐骑疲劳值上限与铁蹄冲撞">负重 ' + w.loadWeight + "</span>" : ""),
             slots: slot("mount", strip === "mount", rec && pic(rec.icon), rec ? rec.name : "没有坐骑", rec ? (rec.variantName ? rec.variantName + " · " : "") + RANK[rec.tier] + "阶 · 耐久 " + p.dur + "/" + p.durMax : can ? "点下面挑一匹" : w.rideBlockReason || "骑不了马") +
                 slot("armor", strip === "armor", a && pic(a.icon), a ? a.name : "没披鞍甲", a ? a.className + "甲 " + a.val + "/" + a.maxVal : rec ? "点这里挑一件" : "先要有坐骑", !rec),
             table: compare(now, next), about: about(p, perks),
@@ -680,6 +695,8 @@
         });
         if (!a.locked) this.drawPalePicks(ui, "能披它的坐骑", list, "没有坐骑能披它。");
     };
+
+    P.PaleMountsExt = { ROWS: ROWS, FILTERS: FILTERS };
 }());
 
 /* Sync currently selected CharacterScreen brother for Stash mount ride-eligibility tooltip warnings. */

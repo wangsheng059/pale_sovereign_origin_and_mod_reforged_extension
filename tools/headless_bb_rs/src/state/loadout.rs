@@ -623,6 +623,7 @@ impl LiveActorSkillMap {
             104 => self
                 .slot_sid_for_ssids(a, &[SSID_UC_WAVE_OF_TERROR])
                 .unwrap_or_else(|| "actives.uc_wave_of_terror".to_string()),
+            105 => "actives.pale_pass_under".to_string(),
             80 => "actives.pale_soul_strike".to_string(),
             81 => "actives.pale_soul_chain".to_string(),
             82 => "actives.pale_soul_bind".to_string(),

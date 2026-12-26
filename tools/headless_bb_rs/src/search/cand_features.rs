@@ -411,6 +411,7 @@ fn is_relocating_cand_kind(kind: u8) -> bool {
             | 55
             | MOVE_OCCUPY_CORPSE_KIND
             | PASSING_STEP_KIND
+            | PASS_UNDER_KIND
             | LINE_BREAKER_KIND
             | SM_TACKLE_KIND
             | UC_BLOOD_FLIGHT_KIND
@@ -813,7 +814,7 @@ pub(super) fn fill_cand_feats_rs(
             | UC_CONSUME_LIFE_KIND | UC_FUNERAL_SHROUDS_KIND => 3,
             TACTICAL_BUFF_KIND => if c.dest_tile == BUFF_SUB_TAUNT { 6 } else { 3 },
             5 | 14 | 15 | 16 | 18 | 19 | 35 | 43 | 46 | 47 | 48 | 55 | 56
-            | PASSING_STEP_KIND | BGP_FEINT_KIND | DYNAMIC_DUO_SHUFFLE_KIND | DYNAMIC_DUO_SELECT_KIND
+            | PASSING_STEP_KIND | PASS_UNDER_KIND | BGP_FEINT_KIND | DYNAMIC_DUO_SHUFFLE_KIND | DYNAMIC_DUO_SELECT_KIND
             | UC_BLOOD_FLIGHT_KIND => 4,
             6 | 17 | 34 | 45 | BREAK_FREE_KIND | OFFICER_CMD_KIND | ALLY_RESCUE_KIND
             | THROW_BOMB_KIND | UNLEASH_PET_KIND | RF_NET_PULL_KIND | RALLY_KIND
@@ -876,7 +877,11 @@ pub(super) fn fill_cand_feats_rs(
                         6 | 33 | 34 | RF_NET_PULL_KIND | RF_SANGUINE_CURSE_KIND | RF_WAIL_KIND | MON_SCHRAT_SMALL_ROOT_KIND
                     ) || (c.kind == TACTICAL_BUFF_KIND && c.dest_tile == BUFF_SUB_TAUNT)
                     {
-                        cand_feats[base + 18] = 1.0;
+                        cand_feats[base + 18] = if c.kind == 6 && ta.is_airborne() {
+                            (net_hitchance_vs_airborne(pub_s, eff_root, tu) as f32 * 0.01).clamp(0.0, 1.0)
+                        } else {
+                            1.0
+                        };
                         cand_feats[base + 19] = 0.0;
                     }
                 }
@@ -1311,7 +1316,7 @@ pub(super) fn fill_cand_feats_view(
             | UC_CONSUME_LIFE_KIND | UC_FUNERAL_SHROUDS_KIND => 3,
             TACTICAL_BUFF_KIND => if c.dest_tile == BUFF_SUB_TAUNT { 6 } else { 3 },
             5 | 14 | 15 | 16 | 18 | 19 | 35 | 43 | 46 | 47 | 48 | 55 | 56
-            | PASSING_STEP_KIND | BGP_FEINT_KIND | DYNAMIC_DUO_SHUFFLE_KIND | DYNAMIC_DUO_SELECT_KIND
+            | PASSING_STEP_KIND | PASS_UNDER_KIND | BGP_FEINT_KIND | DYNAMIC_DUO_SHUFFLE_KIND | DYNAMIC_DUO_SELECT_KIND
             | UC_BLOOD_FLIGHT_KIND => 4,
             6 | 17 | 34 | 45 | BREAK_FREE_KIND | OFFICER_CMD_KIND | ALLY_RESCUE_KIND
             | THROW_BOMB_KIND | UNLEASH_PET_KIND | RF_NET_PULL_KIND | RALLY_KIND
@@ -1375,7 +1380,12 @@ pub(super) fn fill_cand_feats_view(
                         6 | 33 | 34 | RF_NET_PULL_KIND | RF_SANGUINE_CURSE_KIND | RF_WAIL_KIND | MON_SCHRAT_SMALL_ROOT_KIND
                     ) || (c.kind == TACTICAL_BUFF_KIND && c.dest_tile == BUFF_SUB_TAUNT)
                     {
-                        cand_feats[base + 18] = 1.0;
+                        cand_feats[base + 18] = if c.kind == 6 && ta.is_airborne() {
+                            let cs = combat_state.get_or_insert_with(|| view.as_public_state_for_combat());
+                            (net_hitchance_vs_airborne(cs.as_ref(), eff_root, tu) as f32 * 0.01).clamp(0.0, 1.0)
+                        } else {
+                            1.0
+                        };
                         cand_feats[base + 19] = 0.0;
                     }
                 }

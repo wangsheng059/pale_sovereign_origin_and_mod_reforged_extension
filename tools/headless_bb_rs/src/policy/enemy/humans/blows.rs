@@ -7,7 +7,7 @@ use super::CUTOFF;
 use crate::combat::{
     ai_hitchance, calc_hitchance, deathblow_applies, execute_attack, forecast_damage, AttackProfile,
 };
-use crate::hex::{can_aim, has_los, zoc_count_at};
+use crate::hex::{can_aim, has_los_actors, zoc_count_at_layer};
 use crate::policy::enemy::{moves::is_shooter, strike::main_hand_skill};
 use crate::policy::has_usable_ammo;
 use crate::state::*;
@@ -135,8 +135,8 @@ pub(super) fn stun(b: &FlatBattleState, uid: usize) -> Option<(f32, usize, Attac
     (p.is_stun, p.dmg_mult) = (true, 0.5);
     let worth = |i: usize| {
         let o = &b.actors[i];
-        let near = o.side != a.side && o.alive_on_map() && (p.min_r..=p.max_r).contains(&b.map.tile_dist(a.tile, o.tile))
-            && (b.map.levels[a.tile as usize] - b.map.levels[o.tile as usize]).abs() <= 1;
+        let near = o.side != a.side && o.alive_on_map() && a.same_layer(o) && (p.min_r..=p.max_r).contains(&b.map.tile_dist(a.tile, o.tile))
+            && (a.is_airborne() || (b.map.levels[a.tile as usize] - b.map.levels[o.tile as usize]).abs() <= 1);
         let harmless = o.is_turn_done != 0 || o.is_stunned() || o.flags & FL_IMM_STUN != 0 || o.effects & EFF_INDOMITABLE != 0
             || o.morale == MORALE_FLEEING || f32::from(o.fat) >= EXHAUSTED * f32::from(o.fat_max);
         if !near || harmless || forecast_damage(b, uid, i, &plain).0 * 1.25 >= f32::from(o.hp) {
@@ -162,7 +162,7 @@ pub(crate) fn has_blow_at_hand(b: &FlatBattleState, uid: usize) -> bool {
 /// With something to throw in hand and somebody in range, nobody walks.
 pub(super) fn throw(b: &mut FlatBattleState, uid: usize) -> bool {
     let a = &b.actors[uid];
-    a.is_ranged() && !is_shooter(a) && zoc_count_at(b, a.tile, a.side) == 0 && has_usable_ammo(a) && strike_from_here(b, uid)
+    a.is_ranged() && !is_shooter(a) && zoc_count_at_layer(b, a.tile, a.side, a.is_airborne()) == 0 && has_usable_ammo(a) && strike_from_here(b, uid)
 }
 
 /// Strikes the best enemy in reach without a step.
@@ -179,11 +179,23 @@ pub(super) fn strike_from_here(b: &mut FlatBattleState, uid: usize) -> bool {
 /// The enemies he can strike or shoot from where he stands.
 fn in_reach<'a>(b: &'a FlatBattleState, uid: usize, p: &AttackProfile) -> impl Iterator<Item = usize> + 'a {
     let a = &b.actors[uid];
-    let (range, ranged) = (p.min_r..=p.max_r, p.is_ranged);
+    let (min_r, max_r, ranged) = (p.min_r, p.max_r, p.is_ranged);
     (0..b.n_actors).filter(move |&i| {
+        if !a.alive_on_map() {
+            return false;
+        }
         let o = &b.actors[i];
-        o.side != a.side && o.alive_on_map() && range.contains(&b.map.tile_dist(a.tile, o.tile))
-            && (ranged || (b.map.levels[a.tile as usize] - b.map.levels[o.tile as usize]).abs() <= 1)
+        if o.side == a.side || !o.alive_on_map() || (!ranged && !a.same_layer(o)) {
+            return false;
+        }
+        let rise = if a.is_airborne() && o.is_airborne() {
+            0
+        } else {
+            i32::from(b.map.levels[a.tile as usize] - b.map.levels[o.tile as usize])
+        };
+        let eff_max = max_r + if ranged { rise.max(0) } else { 0 };
+        (min_r..=eff_max).contains(&b.map.tile_dist(a.tile, o.tile))
+            && (ranged || a.is_airborne() || rise.abs() <= 1)
             && can_aim(b, uid, a.tile, o.tile)
     })
 }
@@ -237,8 +249,8 @@ fn strike_beside(b: &mut FlatBattleState, uid: usize, mut p: AttackProfile) -> b
         return false;
     }
     let near = |o: &FlatActor| {
-        o.side != a.side && o.alive_on_map() && b.map.tile_dist(a.tile, o.tile) == 1
-            && (b.map.levels[a.tile as usize] - b.map.levels[o.tile as usize]).abs() <= 1
+        o.side != a.side && o.alive_on_map() && a.same_layer(o) && b.map.tile_dist(a.tile, o.tile) == 1
+            && (a.is_airborne() || (b.map.levels[a.tile as usize] - b.map.levels[o.tile as usize]).abs() <= 1)
     };
     let reached = (0..b.n_actors).filter(|&i| near(&b.actors[i]));
     let Some(target) = reached.max_by(|&i, &j| value(b, uid, i, &p).total_cmp(&value(b, uid, j, &p))) else { return false };
@@ -257,6 +269,9 @@ fn shot(b: &FlatBattleState, uid: usize, target: usize, p: &AttackProfile) -> f3
     if b.map.tile_dist(a.tile, tile) > 2 {
         for t in b.map.neighbors[tile as usize].into_iter().filter(|&t| t >= 0 && b.occ_actor[t as usize] >= 0) {
             let i = b.occ_actor[t as usize] as usize;
+            if !b.actors[i].same_layer(&b.actors[target]) {
+                continue;
+            }
             score += if b.actors[i].side == a.side { -FRIEND } else { BESIDE * value(b, uid, i, p) };
         }
     }
@@ -296,12 +311,18 @@ fn ready(b: &FlatBattleState, uid: usize, target: usize, slot: usize, ranged: bo
         return None;
     }
     let p = blow_of(a, slot);
-    let rise = i32::from(b.map.levels[a.tile as usize] - b.map.levels[o.tile as usize]);
+    let rise = if a.is_airborne() && o.is_airborne() {
+        0
+    } else {
+        i32::from(b.map.levels[a.tile as usize] - b.map.levels[o.tile as usize])
+    };
     let reach = p.min_r..=p.max_r + if ranged { rise.max(0) } else { 0 };
     let fits = p.is_ranged == ranged && !p.is_lunge && !p.is_devastating
         && a.ap >= p.ap_cost && a.can_afford_skill_fat(p.fat_cost)
-        && reach.contains(&b.map.tile_dist(a.tile, o.tile)) && (ranged || rise.abs() <= 1)
-        && has_los(&b.map, a.tile, o.tile) && b.is_root_skill_target_ok(uid, Some(slot), ssid, target);
+        && reach.contains(&b.map.tile_dist(a.tile, o.tile))
+        && (ranged || (a.same_layer(o) && (a.is_airborne() || rise.abs() <= 1)))
+        && (!ranged || has_los_actors(b, uid, a.tile, target, o.tile))
+        && b.is_root_skill_target_ok(uid, Some(slot), ssid, target);
     fits.then_some(p)
 }
 

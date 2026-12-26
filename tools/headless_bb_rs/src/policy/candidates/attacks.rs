@@ -34,10 +34,13 @@ pub(super) fn add_special_attacks(
                         continue;
                     }
                     let e = &b.actors[fi];
+                    if !a.same_layer(e) {
+                        continue;
+                    }
                     let d = b.map.tile_dist(a.tile, e.tile);
                     let self_res_z = (e.flags & FL_IS_ZOMBIE) != 0 && (e.flags2 & FL2_HAS_SELF_RES) == 0 && e.hp_pct() <= 0.85;
                     if d >= dec_rmin_c && d <= dec_rmax_c
-                        && (b.map.levels[a.tile as usize] - b.map.levels[e.tile as usize]).abs() <= 1
+                        && (a.is_airborne() || (b.map.levels[a.tile as usize] - b.map.levels[e.tile as usize]).abs() <= 1)
                     {
                         let mut dec_p = AttackProfile::primary_of(&a);
                         dec_p.ap_cost = dec_ap_c;
@@ -111,7 +114,7 @@ pub(super) fn add_special_attacks(
                 let elev_b = if is_fa_ta { 0 } else { ((cur_lvl_ta - b.map.levels[fe.tile as usize]) as i32).max(0) };
                 if d >= f_min_r
                     && d <= f_max_r + elev_b
-                    && has_los(&b.map, a.tile, fe.tile)
+                    && has_los_actors(b, uid, a.tile, fi, fe.tile)
                     && (is_fa_ta || find_ranged_cover_blocker(b, uid, fi).is_some())
                 {
                     has_ta_target = true;
@@ -154,8 +157,8 @@ pub(super) fn add_special_attacks(
                     let e = &b.actors[fi];
                     let d = b.map.tile_dist(a.tile, e.tile);
                     let elev_b = (b.map.levels[a.tile as usize] - b.map.levels[e.tile as usize]).max(0) as i32;
-                    let worthy_aim = e.hp_max >= 80 || (e.flags & (FL_HVT_CASTER | FL_HVT_ELITE)) != 0 || d >= 6;
-                    if d >= as_rmin_c && d <= as_rmax_c + elev_b && has_los(&b.map, a.tile, e.tile) {
+                    let worthy_aim = e.hp_max >= 80 || (e.flags & (FL_HVT_CASTER | FL_HVT_ELITE)) != 0 || e.is_airborne() || d >= 6;
+                    if d >= as_rmin_c && d <= as_rmax_c + elev_b && has_los_actors(b, uid, a.tile, fi, e.tile) {
                         let sc = enemy_threat_score(e) + (1.0 - e.hp_pct()) * 30.0;
                         if worthy_aim {
                             items.push((sc, fi as i16));
@@ -197,7 +200,7 @@ pub(super) fn add_special_attacks(
                     let e = &b.actors[fi];
                     let d = b.map.tile_dist(a.tile, e.tile);
                     let elev_b = (b.map.levels[a.tile as usize] - b.map.levels[e.tile as usize]).max(0) as i32;
-                    if e.uses_fatigue() && (e.perks2 & PERK2_IMM_LEG) == 0 && !e.is_ranged() && e.knee_arrow_turns == 0 && d >= ak_rmin_c && d <= ak_rmax_c + elev_b && has_los(&b.map, a.tile, e.tile) {
+                    if e.uses_fatigue() && (e.perks2 & PERK2_IMM_LEG) == 0 && !e.is_ranged() && e.knee_arrow_turns == 0 && d >= ak_rmin_c && d <= ak_rmax_c + elev_b && has_los_actors(b, uid, a.tile, fi, e.tile) {
                         items.push((enemy_threat_score(e) + if e.is_2h() { 30.0 } else { 0.0 }, fi as i16));
                     }
                 }
@@ -258,7 +261,7 @@ pub(super) fn add_weapon_attacks(
                 let max_r_eff = pri.max_r + dl.max(0);
                 d >= pri.min_r
                     && d <= max_r_eff
-                    && has_los(&b.map, a.tile, e.tile)
+                    && has_los_actors(b, uid, a.tile, fi, e.tile)
                     && (!e.has_shield() || e.is_ranged() || (e.flags & FL_HVT_CASTER) != 0)
             });
         let used_ta_rng = pri.is_ranged && (a.effects & EFF_TAKE_AIM) != 0 && (a.flags & FL_IS_XBOW) != 0;
@@ -272,7 +275,7 @@ pub(super) fn add_weapon_attacks(
                 let d = b.map.tile_dist(a.tile, e.tile);
                 let dl = (b.map.levels[a.tile as usize] - b.map.levels[e.tile as usize]) as i32;
                 let max_r_eff = pri.max_r + dl.max(0);
-                if d < pri.min_r || d > max_r_eff || !has_los(&b.map, a.tile, e.tile) {
+                if d < pri.min_r || d > max_r_eff || !has_los_actors(b, uid, a.tile, fi, e.tile) {
                     return false;
                 }
                 match find_ranged_cover_blocker(b, uid, fi) {
@@ -288,10 +291,18 @@ pub(super) fn add_weapon_attacks(
                 continue;
             }
             let e = &b.actors[fi];
+            if !pri.is_ranged && !a.same_layer(e) {
+                continue;
+            }
             let d = b.map.tile_dist(a.tile, e.tile);
             let dl = (b.map.levels[a.tile as usize] - b.map.levels[e.tile as usize]) as i32;
             let max_r_eff = pri.max_r + if pri.is_ranged { dl.max(0) } else { 0 };
-            if d >= pri.min_r && d <= max_r_eff && (if pri.is_ranged { dl.abs() <= 4 } else { dl.abs() <= 1 }) && has_los(&b.map, a.tile, e.tile) {
+            let lvl_ok = if pri.is_ranged {
+                a.is_airborne() || e.is_airborne() || dl.abs() <= 4
+            } else {
+                a.is_airborne() || dl.abs() <= 1
+            };
+            if d >= pri.min_r && d <= max_r_eff && lvl_ok && has_los_actors(b, uid, a.tile, fi, e.tile) {
                 if pri.is_ranged { has_ranged_shot_now = true; }
                 let (rip_veto_p, rip_pen_p) = riposte_counter_risk_rs(b, uid, fi, a.tile, &pri);
                 if rip_veto_p {
@@ -512,7 +523,10 @@ pub(super) fn add_weapon_attacks(
                         continue;
                     }
                     let e = &b.actors[fi];
-                    if (alt_p.slot_wep_meta & SWEP_SLAY_MOUNT) != 0 && !e.mount.is_solid() {
+                    if !alt_p.is_ranged && !a.same_layer(e) {
+                        continue;
+                    }
+                    if (alt_p.slot_wep_meta & SWEP_SLAY_MOUNT) != 0 && (!e.mount.is_solid() || e.is_airborne()) {
                         continue;
                     }
                     let d = b.map.tile_dist(a.tile, e.tile);
@@ -522,13 +536,16 @@ pub(super) fn add_weapon_attacks(
                         continue;
                     }
                     let alt_atk_tile = if alt_p.is_rending_pounce {
+                        if a.is_airborne() {
+                            continue;
+                        }
                         let pdest = find_pounce_dest(b, a.tile, e.tile);
                         if pdest < 0 || zoc_count_at(b, pdest, side) >= 3 {
                             continue;
                         }
                         pdest
                     } else if alt_p.is_lunge {
-                        if a.mount.riding {
+                        if a.mount.riding || a.is_airborne() {
                             continue;
                         }
                         let ldest = find_lunge_dest(b, a.tile, e.tile, alt_p.max_r);
@@ -538,10 +555,10 @@ pub(super) fn add_weapon_attacks(
                         ldest
                     } else {
                         if alt_p.is_ranged {
-                            if dl_s.abs() > 4 || !has_los(&b.map, a.tile, e.tile) {
+                            if !(a.is_airborne() || e.is_airborne() || dl_s.abs() <= 4) || !has_los_actors(b, uid, a.tile, fi, e.tile) {
                                 continue;
                             }
-                        } else if dl_s.abs() > 1 || !has_los(&b.map, a.tile, e.tile) {
+                        } else if (!a.is_airborne() && dl_s.abs() > 1) || !has_los_actors(b, uid, a.tile, fi, e.tile) {
                             continue;
                         }
                         a.tile
@@ -665,8 +682,11 @@ pub(super) fn add_weapon_attacks(
                     continue;
                 }
                 let e = &b.actors[fi];
+                if !a.same_layer(e) {
+                    continue;
+                }
                 let d = b.map.tile_dist(a.tile, e.tile);
-                if d == 1 && (b.map.levels[a.tile as usize] - b.map.levels[e.tile as usize]).abs() <= 1 {
+                if d == 1 && (a.is_airborne() || (b.map.levels[a.tile as usize] - b.map.levels[e.tile as usize]).abs() <= 1) {
                     let hc = calc_hitchance(b, uid, fi, &vb_p) as f32 * 0.01;
                     let (ehp, earm) = expected_damage_against(b, uid, fi, &vb_p);
                     let sc = hc * (ehp + 0.25 * earm) + enemy_threat_score(e) * 0.40;
@@ -695,8 +715,11 @@ pub(super) fn add_weapon_attacks(
                         continue;
                     }
                     let e = &b.actors[fi];
+                    if !a.same_layer(e) {
+                        continue;
+                    }
                     let d = b.map.tile_dist(a.tile, e.tile);
-                    if d >= ss_rmin && d <= ss_rmax && (b.map.levels[a.tile as usize] - b.map.levels[e.tile as usize]).abs() <= 1 {
+                    if d >= ss_rmin && d <= ss_rmax && (a.is_airborne() || (b.map.levels[a.tile as usize] - b.map.levels[e.tile as usize]).abs() <= 1) {
                         ss_items.push((enemy_threat_score(e) + if e.prey_turns == 0 { 28.0 } else { 0.0 }, fi as i16));
                     }
                 }

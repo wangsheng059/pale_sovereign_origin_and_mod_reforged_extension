@@ -825,7 +825,7 @@ M.installNavigatorHooks <- function()
     }
 };
 
-// Recover (大喘气): when mounted, halve both rider fatigue and mount fatigue.
+// Recover (深呼吸): when mounted, halve both rider fatigue and mount fatigue.
 mod.hook("scripts/skills/actives/recover_skill", function(q)
 {
     q.getTooltip = @(__original) function()

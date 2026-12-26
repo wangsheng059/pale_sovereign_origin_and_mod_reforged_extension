@@ -62,13 +62,13 @@ impl<'a> PublicBoardView<'a> {
         let n_tiles = raw.map.n_tiles.min(MAX_TILES);
 
         // 1. Collect Side-0 living observers once on the stack for O(n_obs) visibility checks.
-        let mut s0_obs = [(0i16, 0i8, 0i32); MAX_ACTORS];
+        let mut s0_obs = [(0i16, 0i8, 0i32, false); MAX_ACTORS];
         let mut n_obs = 0usize;
         for ai in 0..n_act {
             let a = &raw.actors[ai];
             if a.alive() && a.side == 0 && a.tile >= 0 {
                 let tu = a.tile as usize;
-                s0_obs[n_obs] = (a.tile, raw.map.levels[tu], a.effective_vision());
+                s0_obs[n_obs] = (a.tile, raw.map.levels[tu], a.effective_vision(), a.is_airborne());
                 n_obs += 1;
             }
         }
@@ -107,13 +107,15 @@ impl<'a> PublicBoardView<'a> {
             } else {
                 let et = e.tile;
                 let e_lvl = raw.map.levels[et as usize];
-                let e_hides = raw.map.hides_entity[et as usize] != 0;
+                let e_air = e.is_airborne();
+                let e_hides = !e_air && raw.map.hides_entity[et as usize] != 0;
                 let mut found = false;
                 for oi in 0..n_obs {
-                    let (at, alvl, aev) = s0_obs[oi];
+                    let (at, alvl, aev, a_air) = s0_obs[oi];
                     let d = raw.map.tile_dist(at, et);
                     let lvl_b = (alvl - e_lvl).max(0) as i32;
-                    if d <= aev + lvl_b && crate::hex::has_los(&raw.map, at, et) {
+                    let los_ok = a_air || e_air || crate::hex::has_los(&raw.map, at, et);
+                    if d <= aev + lvl_b && los_ok {
                         if !e_hides || d <= 1 {
                             found = true;
                             break;
@@ -146,10 +148,10 @@ impl<'a> PublicBoardView<'a> {
             let ti = t as i16;
             let mut tile_vis = false;
             for oi in 0..n_obs {
-                let (at, alvl, aev) = s0_obs[oi];
+                let (at, alvl, aev, a_air) = s0_obs[oi];
                 let d = raw.map.tile_dist(at, ti);
                 let lvl_b = (alvl - t_lvl).max(0) as i32;
-                if d <= aev + lvl_b && crate::hex::has_los(&raw.map, at, ti) {
+                if d <= aev + lvl_b && (a_air || crate::hex::has_los(&raw.map, at, ti)) {
                     tile_vis = true;
                     break;
                 }
@@ -270,6 +272,11 @@ impl<'a> PublicBoardView<'a> {
     /// Exact mirror of `hex::zoc_count_at(&pub_s, tile, side)` without cloning `FlatBattleState`.
     #[inline]
     pub fn zoc_count_at(&self, tile: i16, side: u8) -> i32 {
+        self.zoc_count_at_layer(tile, side, false)
+    }
+
+    #[inline]
+    pub fn zoc_count_at_layer(&self, tile: i16, side: u8, airborne: bool) -> i32 {
         if tile < 0 || (tile as usize) >= self.raw.map.n_tiles {
             return 0;
         }
@@ -282,13 +289,13 @@ impl<'a> PublicBoardView<'a> {
                 continue;
             }
             let nu = nb as usize;
-            if (self.raw.map.levels[nu] - t_lvl).abs() > 1 {
+            if !airborne && (self.raw.map.levels[nu] - t_lvl).abs() > 1 {
                 continue;
             }
             let oid = self.occ_actor_at(nu);
             if oid >= 0 {
                 let oa = &self.raw.actors[oid as usize];
-                if oa.side != side && oa.has_zoc() {
+                if oa.side != side && oa.has_zoc_on_layer(airborne) {
                     cnt += 1;
                 }
             }
@@ -311,7 +318,7 @@ impl<'a> PublicBoardView<'a> {
                 continue;
             }
             let al = &self.raw.actors[j];
-            if al.tile < 0 || al.side != a.side || al.faction != a.faction {
+            if al.tile < 0 || al.side != a.side || al.faction != a.faction || !a.same_layer(al) {
                 continue;
             }
             match self.raw.map.tile_dist(a.tile, al.tile) {

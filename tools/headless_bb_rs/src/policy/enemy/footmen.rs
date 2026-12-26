@@ -6,9 +6,9 @@ use super::riders::{is_lethal, standing_score};
 use super::strike::{best_blow, can_couch_a_charge, main_hand_skill, DAMAGE_VALUE};
 use super::survey::{acts_before, is_bad_tile, is_held};
 use crate::combat::{anti_cavalry, calc_hitchance, execute_attack, move_actor, AttackProfile};
-use crate::hex::{compute_reachable, zoc_count_at};
+use crate::hex::{compute_reachable, zoc_count_at, zoc_count_at_layer};
 use crate::policy::cavalry::dismount_worth;
-use crate::policy::{execute_candidate_rs, execute_rf_net_pull_rs, CandidateAction, MON_SERPENT_HOOK_KIND, REGIME_ENEMY_AGGRO};
+use crate::policy::{execute_candidate_rs, execute_rf_net_pull_rs, CandidateAction, MON_SERPENT_HOOK_KIND, REGIME_NO_FALLBACK};
 use crate::state::*;
 
 /// `AI.findBestUnhorseOption`.
@@ -30,13 +30,13 @@ const WALL_BAR: f32 = 0.50;
 /// One of ours on foot, while the other side has riders.
 fn faces_riders(b: &FlatBattleState, uid: usize) -> bool {
     let a = &b.actors[uid];
-    b.has_own_ai(uid) && !b.is_mirror && !a.mount.is_cavalry()
-        && b.actors[..b.n_actors].iter().any(|t| t.side != a.side && t.mount.riding && t.alive_on_map())
+    b.has_own_ai(uid) && !b.is_mirror && !a.mount.is_cavalry() && !a.is_airborne()
+        && b.actors[..b.n_actors].iter().any(|t| t.side != a.side && (t.mount.riding || (t.is_solo_flyer() && t.is_airborne())) && t.alive_on_map())
 }
 
 /// One of ours on foot where anybody has ridden to battle (`M.Battle.HasRiders`): he compares his blows himself.
 fn beside_riders(b: &FlatBattleState, uid: usize) -> bool {
-    b.has_own_ai(uid) && !b.is_mirror && !b.actors[uid].mount.is_cavalry() && !b.actors[uid].is_ranged()
+    b.has_own_ai(uid) && !b.is_mirror && !b.actors[uid].mount.is_cavalry() && !b.actors[uid].is_airborne() && !b.actors[uid].is_ranged()
         && b.actors[..b.n_actors].iter().any(|t| t.mount.riding)
 }
 
@@ -98,7 +98,7 @@ fn unhorse(b: &mut FlatBattleState, uid: usize) -> Option<u8> {
     let a = &b.actors[uid];
     let shaky = |o: usize| {
         let (t, m) = (&b.actors[o], &b.actors[o].mount);
-        t.side != a.side && t.alive_on_map() && m.is_solid()
+        t.side != a.side && t.alive_on_map() && a.same_layer(t) && m.is_solid()
             && (i32::from(m.dur) * 100 < i32::from(m.pull_threshold) * i32::from(m.dur_max) || m.dur <= m.pull_loss)
     };
     let weak: Vec<usize> = (0..b.n_actors).filter(|&o| shaky(o)).collect();
@@ -149,17 +149,25 @@ fn unhorse(b: &mut FlatBattleState, uid: usize) -> Option<u8> {
         _ => PUSH_KIND,
     };
     let tile = b.actors[uid].tile;
-    Some(execute_candidate_rs(b, uid, &CandidateAction::with_slot(kind, i as i8, tile, foe as i16, 0), REGIME_ENEMY_AGGRO))
+    Some(execute_candidate_rs(b, uid, &CandidateAction::with_slot(kind, i as i8, tile, foe as i16, 0), REGIME_NO_FALLBACK))
 }
 
-/// `AI.collectWallThreats`: riders who can charge to about here before his next turn and mind a spearwall.
+/// `AI.collectWallThreats`: riders (or airborne solo divers) who can charge to about here before his next turn and mind a spearwall.
 fn chargers(b: &FlatBattleState, uid: usize) -> Vec<usize> {
     let a = &b.actors[uid];
     (0..b.n_actors).filter(|&o| {
         let (t, m) = (&b.actors[o], &b.actors[o].mount);
-        t.side != a.side && t.alive_on_map() && can_couch_a_charge(t) && m.charge.flags & CHARGE_IGNORE_SPEARWALL == 0
-            && t.morale != MORALE_FLEEING && m.cooldown <= 1 && !t.is_rooted() && zoc_count_at(b, t.tile, t.side) == 0
-            && b.map.tile_dist(a.tile, t.tile) <= i32::from(m.charge.range) + 3 && acts_before(b, o, uid)
+        let can_ch = (can_couch_a_charge(t) && m.charge.flags & CHARGE_IGNORE_SPEARWALL == 0 && m.cooldown <= 1)
+            || (t.is_solo_flyer() && t.is_airborne() && !t.is_ranged());
+        let range = if t.is_solo_flyer() {
+            if t.flight.has_wing_injury() { 3 } else { 4 }
+        } else {
+            i32::from(m.charge.range)
+        };
+        t.side != a.side && t.alive_on_map() && can_ch
+            && t.morale != MORALE_FLEEING && !t.is_rooted()
+            && zoc_count_at_layer(b, t.tile, t.side, t.is_airborne()) == 0
+            && b.map.tile_dist(a.tile, t.tile) <= range + 3 && acts_before(b, o, uid)
     }).collect()
 }
 
@@ -304,7 +312,7 @@ fn brace(b: &mut FlatBattleState, uid: usize) -> Option<u8> {
         return None;
     }
     m.note_idle(round);
-    Some(execute_candidate_rs(b, uid, &CandidateAction::new(SPEARWALL_KIND, tile, -1, 0), REGIME_ENEMY_AGGRO))
+    Some(execute_candidate_rs(b, uid, &CandidateAction::new(SPEARWALL_KIND, tile, -1, 0), REGIME_NO_FALLBACK))
 }
 
 /// `AI.planWall`: the best tile for the wall within reach, or a tile beside a polearm who stands uncovered.

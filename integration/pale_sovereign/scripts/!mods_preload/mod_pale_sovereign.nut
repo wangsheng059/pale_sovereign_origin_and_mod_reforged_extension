@@ -36,6 +36,8 @@
 ::Hooks.registerCSS("ui/mods/pale_mounts.css");
 ::Hooks.registerJS("ui/mods/pale_mount_bar.js");
 ::Hooks.registerCSS("ui/mods/pale_mount_bar.css");
+::Hooks.registerJS("ui/mods/pale_flight.js");
+::Hooks.registerCSS("ui/mods/pale_flight.css");
 
 ::PaleSovereign.Mod.queue(">mod_msu", function()
 {
@@ -82,6 +84,7 @@
 {
     ::include("pale_sovereign/mounts");
     ::PaleSovereign.Mounts.registerPerks();
+    ::include("pale_sovereign/flight");
 });
 
 ::PaleSovereign.Mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_dynamic_perks", ">mod_reforged", ">mod_local_necromancy_companions", ">mod_AC", ">mod_stronghold", ">mod_EIMO"], function()
@@ -110,6 +113,23 @@
     if (modules != null)
         foreach (file in modules)
             ::include(file);
+    local psFiles = ::IO.enumerateFiles("pale_sovereign");
+    local psSet = {};
+    if (psFiles != null)
+        foreach (f in psFiles)
+            psSet[f] <- true;
+    foreach (file in [
+        "flight_hooks",
+        "flight_charge",
+        "flight_ai",
+        "flight_visuals",
+        "flight_ui"
+    ])
+    {
+        local path = "pale_sovereign/" + file;
+        if (psFiles == null || (path in psSet))
+            ::include(path);
+    }
 }, ::Hooks.QueueBucket.Late);
 
 ::PaleSovereign.Mod.queue([">mod_dynamic_perks", ">mod_reforged"], function()

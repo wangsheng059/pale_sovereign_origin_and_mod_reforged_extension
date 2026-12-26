@@ -7,6 +7,9 @@ use super::map::{FastRng, FlatMap};
 use super::actor::{AllyRole, FlatActor, PetSpawnProfile, PetTemplateKind};
 use super::battle::{CavalryRound, FlatBattleState};
 use super::loadout::LiveActorSkillMap;
+use super::flight::{
+    FlightState, FL_FLIGHT_CAN_FLY, FL_FLIGHT_SOLO, FL_FLIGHT_WING_INJ,
+};
 use super::hide::Hide;
 use super::mount::MountState;
 use super::names::{perk2_str_to_bit, perk_str_to_bit};
@@ -1740,6 +1743,46 @@ fn parse_live_public_value_inner(
                 a.mount.start_tile = tile("st");
                 a.mount.own_tile = tile("ot");
             }
+            if av["fl"].is_object() {
+                let fl = &av["fl"];
+                a.flight = FlightState::from_json(fl);
+                if a.mount.riding && a.flight.can_fly() && !a.flight.is_solo() {
+                    if let Some(ff) = fl.get("ffat").and_then(Value::as_i64) {
+                        a.mount.fat = ff.clamp(0, 999) as i16;
+                    }
+                    if let Some(ffm) = fl.get("ffmax").and_then(Value::as_i64) {
+                        a.mount.fat_max = ffm.clamp(1, 999) as i16;
+                        a.mount.fat = a.mount.fat.min(a.mount.fat_max);
+                    }
+                    if fl.get("dvm").is_none() && a.mount.family.is_flying_family() {
+                        a.flight.dive_mult_pct = a.mount.family.default_dive_ram_pct();
+                    }
+                    if fl.get("grm").is_none() && a.mount.family.is_flying_family() {
+                        a.flight.ground_ram_pct = a.mount.family.default_ground_ram_pct();
+                    }
+                } else if a.flight.is_solo() {
+                    if let Some(ff) = fl.get("ffat").and_then(Value::as_i64) {
+                        a.fat = ff.clamp(0, 999) as i16;
+                    }
+                    if let Some(ffm) = fl.get("ffmax").and_then(Value::as_i64) {
+                        a.fat_max = ffm.clamp(1, 999) as i16;
+                        a.fat = a.fat.min(a.fat_max);
+                    }
+                }
+            } else if a.mount.riding && a.mount.family.is_flying_family() {
+                a.flight.flags |= FL_FLIGHT_CAN_FLY;
+                a.flight.dive_mult_pct = a.mount.family.default_dive_ram_pct();
+                a.flight.ground_ram_pct = a.mount.family.default_ground_ram_pct();
+            }
+            if a.mount.riding && a.flight.can_fly() && !a.flight.is_solo() && a.effects & EFF_GHOST_RACIAL == 0 {
+                if i32::from(a.mount.dur) * 100 <= i32::from(a.mount.dur_max.max(1)) * 35 {
+                    a.flight.flags |= FL_FLIGHT_WING_INJ;
+                }
+            } else if a.flight.is_solo() && a.effects & EFF_GHOST_RACIAL == 0 {
+                if i32::from(a.hp) * 100 <= i32::from(a.hp_max.max(1)) * 30 {
+                    a.flight.flags |= FL_FLIGHT_WING_INJ;
+                }
+            }
             a.hide = Hide::from_code(av["rcR"].as_u64().unwrap_or(0));
             if let Some(fire) = av["fireM"].as_f64() {
                 a.recv_fire = fire as f32;
@@ -2273,12 +2316,39 @@ fn parse_live_public_value_inner(
                 };
                 if uses { a.undead_fatigue_rule = 1; }
             }
-            if a.is_uc_deathless() {
+            if a.is_uc_deathless() || (a.flight.flags & FL_FLIGHT_SOLO) != 0 {
                 a.undead_fatigue_rule = 1;
             }
+            // If solo flyer sent unbaked grounded baseFatRec via `fl.frec`, restore `a.fat_rec` directly after unbaking.
+            let solo_base_frec = av["fl"].get("frec").and_then(Value::as_i64).map(|v| v.clamp(0, 80) as i16);
             // Gen 88 (#20 & U1-U3): centralized unbaking AFTER all perks, effects, turn counters, and skill slots are parsed.
             a.restore_skill_prices();
             a.unbake_live_actor_stats(!has_base_ap_max, has_live_mvc, has_live_vis, !has_base_fat_rec, has_base_fat_rec, has_live_reach);
+            if let Some(frec) = solo_base_frec {
+                a.fat_rec = frec;
+            }
+            // Cave bat mount grants natural night vision (immune to night vision & ranged defense penalties).
+            if a.mount.riding && a.mount.breed == crate::state::MountBreed::CaveBat && (a.effects & EFF_SPECIAL_NIGHT) != 0 {
+                a.effects &= !EFF_SPECIAL_NIGHT;
+                if a.night_rdef_restore != 0 {
+                    a.add_flat_defense(0, a.night_rdef_restore);
+                    a.night_rdef_restore = 0;
+                }
+            }
+            // T3 Raptor (`GoldenEagle` / `BoneEagle`) grants `+1` max range on ranged weapons when not already in live `skSlots`.
+            if a.mount.riding
+                && a.mount.family == crate::state::MountFamily::Raptor
+                && (a.mount.tier >= 3
+                    || matches!(
+                        a.mount.breed,
+                        crate::state::MountBreed::GoldenEagle | crate::state::MountBreed::BoneEagle
+                    ))
+                && a.is_ranged()
+                && (a.flags2 & FL2_LIVE_SKILLS) == 0
+            {
+                a.pri_max_r = (a.pri_max_r + 1).min(12);
+                a.wep_max_r = (a.wep_max_r + 1).min(12);
+            }
             // What lasts of the turn order bonus: the first round's own rewards are over when the next one starts.
             a.init_order -= a.order_points();
             if a.exact_init && state.round <= 2 && a.flags & FL_IS_ARMORED_UNHOLD != 0 {
@@ -2596,6 +2666,13 @@ fn parse_live_public_value_inner(
             }
             if let Some(j) = av.get("dCutTgt").and_then(|x| x.as_i64()).and_then(resolve_ext) {
                 state.actors[uid].deep_cuts_target_uid = j as i16;
+            }
+            if let Some(j) = av["fl"].get("mTgt").and_then(|x| x.as_i64()).and_then(resolve_ext) {
+                state.actors[uid].flight.marked_target_uid = j as i8;
+                if (state.actors[j].flight.flags & crate::state::FL_FLIGHT_EAGLE_MARKED) == 0 {
+                    state.actors[j].flight.flags |= crate::state::FL_FLIGHT_EAGLE_MARKED;
+                    state.actors[j].r1_rdef_unbaked += 10.0;
+                }
             }
             // Gen 88 (#16/#26): Per-actor / per-player-roster / per-faction `IsSpent` propagation AFTER `skSlots`!
             if av.get("holdUsed").and_then(|x| x.as_bool().or_else(|| x.as_i64().map(|n| n != 0))).unwrap_or(false) {

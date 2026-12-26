@@ -100,21 +100,37 @@ GROUPS = {
         "file": "g10_difficulty_scaling.nut",
         "title": "Difficulty scaling, champion multiplier and beast champion cap",
     },
+    "g11": {
+        "file": "g11_flight_p1.nut",
+        "title": "P1 Flight Engine: Stances, V4.0 Hover Fatigue, Layering, Crash Falls, 4-Quadrant Charge, Anti-Air, FlyOver/PassUnder, Raise/Holy & UI",
+    },
+    "g12": {
+        "file": "g12_flight_p2_ai.nut",
+        "title": "P2 Flight AI & Anti-Air: No-Wait, 2T Anti-Kite, Hover Safety, Pets/Coffins, Pass-Under, Mirror Battles & Non-flight1 Fallback",
+    },
+    "g13": {
+        "file": "g13_flight_planb_live.nut",
+        "title": "P2 Plan B Flight Live: 1:1 Client-Rust Legal Parity, 18-Pair (36-Battle) Same-Seed Benchmark & Non-Flight Regression",
+        "timeout": 2400,
+        "needs_plan_b_server": True,
+    },
 }
 
 GROUP_ALIASES = {
     "g1": ["g1a", "g1b"],
-    # All but the two long ones, run in a single game launch (Strategy A). g8 compares AI strength; g9 checks all units.
+    # All but the long standalone benchmarks, run in a single game launch (Strategy A). g8/g13 compare AI strength; g9 checks all units.
     "standard": ["g1a", "g1b", "g2", "g3", "g4", "g5", "g6", "g7", "g10"],
+    "p1": ["g1a", "g1b", "g2", "g3", "g4", "g5", "g6", "g7", "g10", "g11"],
+    "p2": ["g1a", "g1b", "g2", "g3", "g4", "g5", "g6", "g7", "g10", "g11", "g12", "g13"],
 }
 
 # Strategy A single-launch plan ordering:
 # - TACTICAL_BATCH_ORDER groups share one campaign and one flat tactical arena (with full inter-group arena reset).
 # - WORLD_GROUP_ORDER groups each get a fresh campaign in the same process via world_state.exitGame() -> main_menu_state.
-# - STANDALONE_GROUPS (g8) install custom global combat-speed hooks and stay in an isolated process.
+# - STANDALONE_GROUPS (g8, g13) install custom global combat-speed / sidecar hooks and stay in an isolated process.
 TACTICAL_BATCH_ORDER = ["g1b", "g1a", "g3", "g6", "g9"]
-WORLD_GROUP_ORDER = ["g2", "g4", "g5", "g7", "g10"]
-STANDALONE_GROUPS = {"g8"}
+WORLD_GROUP_ORDER = ["g2", "g4", "g5", "g7", "g10", "g11", "g12"]
+STANDALONE_GROUPS = {"g8", "g13"}
 GROUP_SEEDS = {
     "g1a": "CAVTESTG1A",
     "g1b": "CAVTESTG1B",
@@ -126,6 +142,8 @@ GROUP_SEEDS = {
     "g7": "CAVTESTG7",
     "g9": "CAVTESTG9",
     "g10": "CAVTESTG10",
+    "g11": "CAVTESTG11",
+    "g12": "CAVTESTG12",
 }
 
 # Exact 1..63 coverage matrix mapping every Section 12 verification item to its group, file, and test function.
@@ -209,7 +227,7 @@ PAIR_SCENARIOS: list[tuple[str, str]] = [
 
 
 def build_fast_ui_js() -> str:
-    """Zero-animation UI helper packaged into temporary test ZIPs for clean tactical automation."""
+    """Zero-animation UI helper + multi-resolution Flight HUD geometry probe for automated verification."""
     return r'''"use strict";
 (function () {
     if (typeof Constants !== "undefined") Constants.SCREEN_FADE_IN_OUT_DELAY = 0;
@@ -229,6 +247,367 @@ def build_fast_ui_js() -> str:
             setTimeout(function () { self.notifyBackendScreenAnimating(); self.notifyBackendScreenHidden(); }, 0);
         };
     }
+    function installCavTestProbes() {
+        if (typeof TacticalScreen === "undefined" || !TacticalScreen.prototype) {
+            setTimeout(installCavTestProbes, 50);
+            return;
+        }
+        if (typeof $ !== "undefined" && $.fn && $.fn.data && !$.fn.data._cavPlaceholderSafe) {
+            var origJqData = $.fn.data;
+            var safeJqData = function (key) {
+                var res = origJqData.apply(this, arguments);
+                if (arguments.length === 1 && key === "placeholder" && (res === undefined || res === null)
+                    && this && this.length && this.hasClass && this.hasClass("entity-image")) {
+                    return $("<img/>");
+                }
+                return res;
+            };
+            safeJqData._cavPlaceholderSafe = true;
+            $.fn.data = safeJqData;
+        }
+        if (typeof TacticalScreenTurnSequenceBarModule !== "undefined"
+            && TacticalScreenTurnSequenceBarModule.prototype
+            && !TacticalScreenTurnSequenceBarModule.prototype._cavTestClearPatched) {
+            TacticalScreenTurnSequenceBarModule.prototype._cavTestClearPatched = true;
+            var origTsbClear = TacticalScreenTurnSequenceBarModule.prototype.clear;
+            TacticalScreenTurnSequenceBarModule.prototype.clear = function () {
+                if (this.mEntitySliderContainer) {
+                    try {
+                        this.mEntitySliderContainer.find("*").velocity("stop", true);
+                        this.mEntitySliderContainer.velocity("stop", true);
+                    } catch (eV) {}
+                }
+                return origTsbClear.apply(this, arguments);
+            };
+        }
+        TacticalScreen.prototype.cavTestProbeFlightHud = function (_payload) {
+            var report = { ok: false, resolutions: [], badImages: 0, checkedImages: 0, error: "" };
+            var htmlEl = document.documentElement;
+            var bodyEl = document.body;
+            var rootEl = this.mContainer ? this.mContainer[0] : null;
+            var origHtmlFs = htmlEl ? htmlEl.style.fontSize : "";
+            var origBodyW = bodyEl ? bodyEl.style.width : "";
+            var origBodyH = bodyEl ? bodyEl.style.height : "";
+            var origRootW = rootEl ? rootEl.style.width : "";
+            var origRootH = rootEl ? rootEl.style.height : "";
+            var tsb = this.mTurnSequenceBarModule || null;
+            var restoredHidden = [];
+            var ensureAncestorsShown = function (startEl) {
+                var cur = startEl;
+                while (cur && cur !== document.body && cur !== document.documentElement) {
+                    var cs = window.getComputedStyle ? window.getComputedStyle(cur) : null;
+                    if (cs && cs.display === "none") {
+                        var hadCls = $(cur).hasClass("display-none");
+                        restoredHidden.push({ el: cur, prevInline: cur.style.display, hadClass: hadCls });
+                        if (hadCls) $(cur).removeClass("display-none");
+                        cur.style.display = "block";
+                    }
+                    cur = cur.parentNode;
+                }
+            };
+            try {
+                if (!tsb || typeof tsb.paleQueryFlightHudGeometry !== "function") {
+                    report.error = "missing TurnSequenceBarModule.paleQueryFlightHudGeometry";
+                } else {
+                    if (_payload && _payload.statsData && typeof tsb.updateStatsPanel === "function") {
+                        tsb.updateStatsPanel(_payload.statsData);
+                    }
+                    if (typeof tsb.showStatsPanel === "function") {
+                        tsb.showStatsPanel(true, true);
+                    }
+                    if (tsb.mStatsContainer && tsb.mStatsContainer[0]) {
+                        ensureAncestorsShown(tsb.mStatsContainer[0]);
+                    }
+                    if (_payload && _payload.chargePreview && typeof this.paleChargePreview === "function") {
+                        this.paleChargePreview(_payload.chargePreview);
+                    }
+                    var specs = [
+                        { label: "1280x720", w: 1280, h: 720, fs: "11px" },
+                        { label: "1920x1080", w: 1920, h: 1080, fs: "16px" },
+                        { label: "2560x1440", w: 2560, h: 1440, fs: "21px" }
+                    ];
+                    var allResOk = true;
+                    for (var i = 0; i < specs.length; ++i) {
+                        var sp = specs[i];
+                        if (htmlEl) htmlEl.style.fontSize = sp.fs;
+                        if (bodyEl) { bodyEl.style.width = sp.w + "px"; bodyEl.style.height = sp.h + "px"; }
+                        if (rootEl) { rootEl.style.width = sp.w + "px"; rootEl.style.height = sp.h + "px"; }
+                        if (rootEl) void rootEl.offsetWidth;
+                        var g = tsb.paleQueryFlightHudGeometry();
+                        var hudOverlapSkills = false;
+                        if (this.mPaleChargeHud && this.mPaleChargeHud[0] && g.skillsRect) {
+                            var cRect = this.mPaleChargeHud[0].getBoundingClientRect();
+                            if (cRect.width > 0 && cRect.height > 0 && g.skillsRect.right > 0) {
+                                var hh = cRect.right > g.skillsRect.left + 1.5 && cRect.left < g.skillsRect.right - 1.5;
+                                var vh = cRect.bottom > g.skillsRect.top + 1.5 && cRect.top < g.skillsRect.bottom - 1.5;
+                                hudOverlapSkills = hh && vh;
+                            }
+                        }
+                        var item = {
+                            label: sp.label,
+                            visible: !!g.visible,
+                            overlapStatus: !!g.overlapStatus,
+                            overlapMountBar: !!g.overlapMountBar,
+                            overlapSkills: !!g.overlapSkills,
+                            hudOverlapSkills: hudOverlapSkills,
+                            flightH: g.flightRect ? Math.round(g.flightRect.height) : 0,
+                            mountH: g.mountRect ? Math.round(g.mountRect.height) : 0
+                        };
+                        if (!item.visible || item.overlapStatus || item.overlapMountBar || item.overlapSkills || item.hudOverlapSkills) {
+                            allResOk = false;
+                        }
+                        report.resolutions.push(item);
+                    }
+                    var imgs = $(".pale-flight-bar img, .pale-mount-bar img, .pale-charge-hud img");
+                    report.checkedImages = imgs.length;
+                    for (var k = 0; k < imgs.length; ++k) {
+                        var src = imgs[k].getAttribute("src") || "";
+                        if (!src || src === "coui://gfx/" || src.slice(-1) === "/") {
+                            report.badImages += 1;
+                        }
+                    }
+                    if (typeof this.paleChargePreviewHide === "function") {
+                        this.paleChargePreviewHide();
+                    }
+                    if (!allResOk && !report.error && tsb.mPaleFlightBar && tsb.mPaleFlightBar.row[0]) {
+                        var fNode = tsb.mPaleFlightBar.row[0];
+                        var lNode = tsb.mStatsContainer ? tsb.mStatsContainer.parent()[0] : null;
+                        report.error = "fDisp=" + (window.getComputedStyle ? window.getComputedStyle(fNode).display : "?")
+                            + " leftCls=" + (lNode ? lNode.className : "none");
+                    }
+                    report.ok = allResOk && report.badImages === 0 && report.resolutions.length === 3;
+                }
+            } catch (err) {
+                report.error = String(err);
+                report.ok = false;
+            } finally {
+                for (var hIdx = restoredHidden.length - 1; hIdx >= 0; --hIdx) {
+                    var itemRest = restoredHidden[hIdx];
+                    itemRest.el.style.display = itemRest.prevInline;
+                    if (itemRest.hadClass) $(itemRest.el).addClass("display-none");
+                }
+                if (htmlEl) htmlEl.style.fontSize = origHtmlFs;
+                if (bodyEl) { bodyEl.style.width = origBodyW; bodyEl.style.height = origBodyH; }
+                if (rootEl) { rootEl.style.width = origRootW; rootEl.style.height = origRootH; }
+            }
+            if (this.mSQHandle !== null && typeof SQ !== "undefined") {
+                SQ.call(this.mSQHandle, "onCavTestFlightHudResult", report);
+            }
+        };
+        TacticalScreen.prototype.cavTestProbePlanBHud = function (_payload) {
+            var el = document.getElementById("bgp-noble-hud");
+            var html = el ? String(el.innerHTML || "") : "";
+            var vis = !!(el && el.style.display !== "none");
+            var report = {
+                visible: vis,
+                hasFallbackText: html.indexOf("有单位在空中，暂用基础自动战斗") >= 0
+            };
+            if (this.mSQHandle !== null && typeof SQ !== "undefined") {
+                SQ.call(this.mSQHandle, "onCavTestPlanBHudResult", report);
+            }
+        };
+        TacticalScreen.prototype.cavTestProbePlanBParity = function (_rawPayload) {
+            var self = this;
+            var deliver = function (rep) {
+                try { console.log("[CAV_TEST_JS] parity_deliver ok=" + String(rep && rep.ok) + " err=" + String((rep && rep.error) || "")); } catch (eL) {}
+                var h = (self && self.mSQHandle !== null && self.mSQHandle !== undefined)
+                    ? self.mSQHandle
+                    : ((typeof Screens !== "undefined" && Screens.TacticalScreen) ? Screens.TacticalScreen.mSQHandle : null);
+                if (h !== null && h !== undefined && typeof SQ !== "undefined") {
+                    SQ.call(h, "onCavTestPlanBParityResult", rep);
+                }
+            };
+            try {
+                var _payload = (typeof _rawPayload === "string") ? JSON.parse(_rawPayload) : (_rawPayload || {});
+                var actorId = Number(_payload && _payload.actorId !== undefined ? _payload.actorId : -1);
+                var liveLegal = (_payload && _payload.liveLegal && typeof _payload.liveLegal.length === "number") ? _payload.liveLegal : [];
+                var parsed = (_payload && _payload.req && typeof _payload.req === "object")
+                    ? _payload.req
+                    : JSON.parse(String((_payload && _payload.jsonStr) || "{}"));
+                parsed.debug_4table = true;
+                if (_payload && _payload.fixedSimCheck) {
+                    parsed.budget_ms = 300;
+                    parsed.critical_budget_ms = 300;
+                    parsed.rng_seed = 777121;
+                }
+                var hXhr = new XMLHttpRequest();
+                hXhr.open("GET", "http://127.0.0.1:18765/health", true);
+                hXhr.timeout = 1200;
+                hXhr.onload = function () {
+                    var hasFl1 = false;
+                    var wideB = true;
+                    try {
+                        var hd = JSON.parse(hXhr.responseText || "{}");
+                        wideB = !!hd.wide_budget;
+                        if (hd.caps && hd.caps.length) {
+                            for (var ci = 0; ci < hd.caps.length; ++ci) {
+                                if (hd.caps[ci] === "flight1") hasFl1 = true;
+                            }
+                        }
+                    } catch (eH) {}
+                    var dXhr = new XMLHttpRequest();
+                    dXhr.open("POST", "http://127.0.0.1:18765/plan_b_decide", true);
+                    dXhr.setRequestHeader("Content-Type", "text/plain;charset=UTF-8");
+                    dXhr.timeout = 4000;
+                    dXhr.onload = function () {
+                        try {
+                            var resp = JSON.parse(dXhr.responseText || "{}");
+                            if (!resp || !resp.ok) {
+                                deliver({ ok: false, error: String((resp && resp.error) || ("http_" + dXhr.status)) });
+                                return;
+                            }
+                            var rustPre = resp.rust_pre_prune || [];
+                            var skipPureMove = {
+                                "base": true, "hold_pass": true, "qh_swap": true, "step_and_attack": true,
+                                "move_cover": true, "move_flank": true, "move_engage": true, "move_retreat": true,
+                                "move_screen": true, "move_anti_charge": true, "move_occupy_corpse": true
+                            };
+                            var isTileKeyed = function (sid) {
+                                return sid === "actives.pale_pass_under"
+                                    || sid === "actives.rotation"
+                                    || sid === "actives.footwork"
+                                    || sid === "actives.rf_passing_step"
+                                    || sid === "actives.rf_gain_ground"
+                                    || sid === "actives.rf_move_under_cover"
+                                    || sid.indexOf("bomb") >= 0
+                                    || sid.indexOf("flask") >= 0
+                                    || sid.indexOf("holy_water") >= 0;
+                            };
+                            var makeParityKey = function (sid, tid, tx, ty) {
+                                if (sid === "__wait__") return "__wait__|self";
+                                if (isTileKeyed(sid)) return sid + "|@" + tx + "," + ty;
+                                if (tid < 0 || tid === actorId) return sid + "|self";
+                                return sid + "|t" + tid;
+                            };
+                            var isFlightGoverned = function (sid) {
+                                return sid === "actives.pale_pass_under"
+                                    || sid === "actives.throw_net"
+                                    || sid === "bag:throw_net"
+                                    || sid === "actives.disarm"
+                                    || sid === "bag:disarm"
+                                    || sid === "actives.slash"
+                                    || sid === "actives.thrust"
+                                    || sid === "actives.impale"
+                                    || sid === "actives.quick_shot"
+                                    || sid === "actives.aimed_shot"
+                                    || sid === "actives.shoot_bolt";
+                            };
+                            var liveSet = {};
+                            var liveFlightSet = {};
+                            for (var li = 0; li < liveLegal.length; ++li) {
+                                var la = liveLegal[li];
+                                if (!la || !la.skill_id || la.skill_id === "__end_turn__") continue;
+                                var lsid = String(la.skill_id);
+                                var ltid = Number(la.target_id);
+                                var lkey = makeParityKey(lsid, ltid, Number(la.tile_x), Number(la.tile_y));
+                                liveSet[lkey] = true;
+                                if (isFlightGoverned(lsid)) liveFlightSet[lkey] = true;
+                            }
+                            var rustSet = {};
+                            var extraInRust = [];
+                            var rustPassUnderCount = 0;
+                            var hasExpectedPassTile = false;
+                            var rustNetTargetsNormal = false;
+                            var rustNetTargetsGiant = false;
+                            var rustBagNetTargetsNormal = false;
+                            var rustBagNetTargetsGiant = false;
+                            var rustBagDisarmTargetsAir = false;
+                            var rustMeleeTargetsAir = 0;
+                            var rustRangedTargetsAir = false;
+                            var rustRangedTargetsGround = false;
+                            var normAirId = Number(_payload.normalAirId !== undefined ? _payload.normalAirId : -99);
+                            var giantAirId = Number(_payload.giantAirId !== undefined ? _payload.giantAirId : -99);
+                            var groundId = Number(_payload.groundId !== undefined ? _payload.groundId : -99);
+                            var normAirX = Number(_payload.normalAirX !== undefined ? _payload.normalAirX : -99);
+                            var normAirY = Number(_payload.normalAirY !== undefined ? _payload.normalAirY : -99);
+                            var giantAirX = Number(_payload.giantAirX !== undefined ? _payload.giantAirX : -99);
+                            var giantAirY = Number(_payload.giantAirY !== undefined ? _payload.giantAirY : -99);
+                            var expPX = Number(_payload.expectedPassX !== undefined ? _payload.expectedPassX : -99);
+                            var expPY = Number(_payload.expectedPassY !== undefined ? _payload.expectedPassY : -99);
+
+                            for (var ri = 0; ri < rustPre.length; ++ri) {
+                                var rc = rustPre[ri];
+                                if (!rc) continue;
+                                var ract = String(rc.action || "");
+                                if (skipPureMove[ract]) continue;
+                                var rsid = (ract === "wait") ? "__wait__" : String(rc.skill_id || "");
+                                if (!rsid) continue;
+                                var rtid = Number(rc.target_id !== undefined ? rc.target_id : -1);
+                                var rx = Number(rc.tile_x !== undefined ? rc.tile_x : -1);
+                                var ry = Number(rc.tile_y !== undefined ? rc.tile_y : -1);
+                                var rkey = makeParityKey(rsid, rtid, rx, ry);
+                                rustSet[rkey] = true;
+                                if (!liveSet[rkey]) extraInRust.push(rkey);
+
+                                if (rsid === "actives.pale_pass_under") {
+                                    rustPassUnderCount += 1;
+                                    if (rx === expPX && ry === expPY) hasExpectedPassTile = true;
+                                }
+                                if (rsid === "actives.throw_net") {
+                                    if (rtid === normAirId || (rx === normAirX && ry === normAirY)) rustNetTargetsNormal = true;
+                                    if (rtid === giantAirId || (rx === giantAirX && ry === giantAirY)) rustNetTargetsGiant = true;
+                                }
+                                if (rsid === "bag:throw_net") {
+                                    if (rtid === normAirId) rustBagNetTargetsNormal = true;
+                                    if (rtid === giantAirId) rustBagNetTargetsGiant = true;
+                                }
+                                if ((rsid === "bag:disarm" || rsid === "actives.disarm") && (rtid === normAirId || rtid === giantAirId)) {
+                                    rustBagDisarmTargetsAir = true;
+                                }
+                                if ((rsid === "actives.slash" || rsid === "actives.gash" || rsid === "actives.thrust" || rsid === "actives.impale")
+                                    && (rtid === normAirId || rtid === giantAirId)) {
+                                    rustMeleeTargetsAir += 1;
+                                }
+                                if (rsid === "actives.quick_shot" || rsid === "actives.aimed_shot" || rsid === "actives.shoot_bolt") {
+                                    if (rtid === normAirId) rustRangedTargetsAir = true;
+                                    if (rtid === groundId) rustRangedTargetsGround = true;
+                                }
+                            }
+                            var missingFlight = [];
+                            for (var fk in liveFlightSet) {
+                                if (Object.prototype.hasOwnProperty.call(liveFlightSet, fk) && !rustSet[fk]) {
+                                    missingFlight.push(fk);
+                                }
+                            }
+                            deliver({
+                                ok: true,
+                                error: "",
+                                hasFlight1Cap: hasFl1,
+                                wideBudget: wideB,
+                                extraInRustCount: extraInRust.length,
+                                extraInRustSample: extraInRust.slice(0, 4).join(";"),
+                                missingFlightInRustCount: missingFlight.length,
+                                missingFlightSample: missingFlight.slice(0, 4).join(";"),
+                                rustPassUnderCount: rustPassUnderCount,
+                                hasExpectedPassTile: hasExpectedPassTile,
+                                rustNetTargetsNormal: rustNetTargetsNormal,
+                                rustNetTargetsGiant: rustNetTargetsGiant,
+                                rustBagNetTargetsNormal: rustBagNetTargetsNormal,
+                                rustBagNetTargetsGiant: rustBagNetTargetsGiant,
+                                rustBagDisarmTargetsAir: rustBagDisarmTargetsAir,
+                                rustMeleeTargetsAir: rustMeleeTargetsAir,
+                                rustRangedTargetsAir: rustRangedTargetsAir,
+                                rustRangedTargetsGround: rustRangedTargetsGround,
+                                chosenSignature: String(resp.action_kind || "") + ":" + String(resp.skill_id || "") + ":" + Number(resp.target_ext_id || -1) + ":" + Number(resp.dest_x || -1) + "," + Number(resp.dest_y || -1),
+                                elapsedMs: Number(resp.elapsed_ms || 0.0)
+                            });
+                        } catch (eParse) {
+                            deliver({ ok: false, error: "parse:" + String(eParse) });
+                        }
+                    };
+                    dXhr.onerror = function () { deliver({ ok: false, error: "decide_xhr_error" }); };
+                    dXhr.ontimeout = function () { deliver({ ok: false, error: "decide_xhr_timeout" }); };
+                    dXhr.send(JSON.stringify(parsed));
+                };
+                hXhr.onerror = function () { deliver({ ok: false, error: "health_xhr_error" }); };
+                hXhr.ontimeout = function () { deliver({ ok: false, error: "health_xhr_timeout" }); };
+                hXhr.send(null);
+            } catch (eTop) {
+                deliver({ ok: false, error: String(eTop) });
+            }
+        };
+    }
+    installCavTestProbes();
 })();
 '''
 
@@ -486,6 +865,7 @@ def build_suite_plan_nut(plans: list[dict]) -> str:
         "    ]\n"
         "};\n\n"
         'local runnerMod = ::Hooks.register("z_tmp_cavalry_runner", "1.0.0", "Cavalry Test Suite Runner");\n'
+        'if (!("CavTestFastUIRegistered" in ::getroottable())) { ::CavTestFastUIRegistered <- true; ::Hooks.registerJS("ui/mods/z_tmp_cavalry_fast_ui.js"); }\n'
         'runnerMod.hook("scripts/states/world_state", function(q)\n'
         "{\n"
         "    q.autosave = @(__original) function() {};\n"
@@ -703,6 +1083,10 @@ def parse_log_results(raw_html: str) -> tuple[list[dict], list[dict], list[str],
             or "critical exception" in plain.lower()
             or "Failed to load script file" in plain
             or "Unable to open file" in plain
+            or "Unknown mime type" in plain
+            or "SyntaxError:" in plain
+            or "ReferenceError:" in plain
+            or "TypeError:" in plain
             or ("Brush " in plain and "does not exist" in plain)
         ):
             errors.append(plain[:320])
@@ -769,6 +1153,10 @@ def parse_suite_log(raw_html: str, expected_groups: list[str]) -> tuple[dict[str
             or "critical exception" in plain.lower()
             or "Failed to load script file" in plain
             or "Unable to open file" in plain
+            or "Unknown mime type" in plain
+            or "SyntaxError:" in plain
+            or "ReferenceError:" in plain
+            or "TypeError:" in plain
             or ("Brush " in plain and "does not exist" in plain)
         ):
             msg = plain[:320]
@@ -1017,6 +1405,119 @@ def run_suite_once(plans: list[dict], timeout_sec: int, stall_sec: int) -> dict:
     }
 
 
+class PlanBSidecar:
+    """Managed lifecycle for standalone plan_b_server.exe (--standard-budget + 4-table audit) during live Plan B tests."""
+
+    def __init__(self, enabled: bool) -> None:
+        self.enabled = enabled
+        self.server_exe = ROOT / "plan_b_ai" / "plan_b_server.exe"
+        self.proc: subprocess.Popen | None = None
+        self.temp_files: list[pathlib.Path] = []
+
+    def __enter__(self) -> "PlanBSidecar":
+        if not self.enabled:
+            return self
+        if not self.server_exe.exists():
+            raise FileNotFoundError(f"Missing Plan B coprocessor executable: {self.server_exe}")
+        import urllib.request
+
+        # If an external server is already bound on 127.0.0.1:18765, shut it down cleanly only if we own none, or check /health.
+        for suffix in ("audit.jsonl", "out.log", "err.log"):
+            fd, name = tempfile.mkstemp(prefix="cav_planb_", suffix=f"_{suffix}")
+            os.close(fd)
+            self.temp_files.append(pathlib.Path(name))
+        audit_path, out_path, err_path = self.temp_files
+        out_fh = out_path.open("wb")
+        err_fh = err_path.open("wb")
+        self._out_fh = out_fh
+        self._err_fh = err_fh
+
+        self.proc = subprocess.Popen(
+            [
+                str(self.server_exe),
+                "--standard-budget",
+                "--host",
+                "127.0.0.1",
+                "--port",
+                "18765",
+                "--audit-4table",
+                str(audit_path),
+            ],
+            cwd=str(self.server_exe.parent),
+            stdout=out_fh,
+            stderr=err_fh,
+            creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0,
+        )
+        ready = False
+        for _ in range(50):
+            if self.proc.poll() is not None:
+                err_txt = err_path.read_text(encoding="utf-8", errors="replace")[:400]
+                raise RuntimeError(f"plan_b_server.exe exited early (code={self.proc.returncode}): {err_txt}")
+            try:
+                with urllib.request.urlopen("http://127.0.0.1:18765/health", timeout=1.0) as resp:
+                    h = json.loads(resp.read().decode("utf-8"))
+                    caps = h.get("caps") or []
+                    if (
+                        int(h.get("pid", -1)) == self.proc.pid
+                        and h.get("ok")
+                        and h.get("ranker_ready")
+                        and "flight1" in caps
+                        and not h.get("wide_budget", True)
+                        and h.get("audit_4table")
+                    ):
+                        ready = True
+                        print(f"  [PlanB] Sidecar ready: pid={self.proc.pid} ep={h.get('ep')} caps={caps} wide_budget={h.get('wide_budget')}")
+                        try:
+                            warm_req = urllib.request.Request(
+                                "http://127.0.0.1:18765/plan_b_decide",
+                                data=b'{"modeMacro":true,"round":1,"actors":[]}',
+                                headers={"Content-Type": "text/plain;charset=UTF-8"},
+                                method="POST",
+                            )
+                            urllib.request.urlopen(warm_req, timeout=5.0).read()
+                        except Exception:
+                            pass
+                        break
+            except Exception:
+                pass
+            time.sleep(0.3)
+        if not ready:
+            self.__exit__(None, None, None)
+            raise RuntimeError("plan_b_server.exe did not become ready with flight1 + --standard-budget within 15s")
+        return self
+
+    def __exit__(self, exc_type, exc_val, exc_tb) -> None:
+        if self.proc is not None:
+            import urllib.request
+
+            if self.proc.poll() is None:
+                try:
+                    req = urllib.request.Request("http://127.0.0.1:18765/shutdown", data=b"{}", method="POST")
+                    urllib.request.urlopen(req, timeout=2.0).read()
+                except Exception:
+                    pass
+                try:
+                    self.proc.wait(timeout=4.0)
+                except subprocess.TimeoutExpired:
+                    self.proc.kill()
+                    self.proc.wait(timeout=2.0)
+            self.proc = None
+        for fh_attr in ("_out_fh", "_err_fh"):
+            fh = getattr(self, fh_attr, None)
+            if fh is not None:
+                try:
+                    fh.close()
+                except Exception:
+                    pass
+        for tf in self.temp_files:
+            if tf.exists():
+                try:
+                    move_to_recycle_bin(tf)
+                except Exception:
+                    tf.unlink(missing_ok=True)
+        self.temp_files.clear()
+
+
 def run_live_once(group_id: str, timeout_sec: int, stall_sec: int) -> dict:
     """Execute one test group in the real game via bb-launcher-gog.exe with full save/ZIP protection."""
     def refused(rc: int) -> dict:
@@ -1041,6 +1542,7 @@ def run_live_once(group_id: str, timeout_sec: int, stall_sec: int) -> dict:
         print(f"ERROR: stale temp package exists: {tmp_zip}", file=sys.stderr)
         return refused(2)
 
+    needs_plan_b = bool(GROUPS[group_id].get("needs_plan_b_server"))
     zips_before = sorted(p.name for p in DATA_DIR.glob("*.zip"))
     saves_before = snapshot_protected_files()
     settings_before = read_settings_files()
@@ -1055,67 +1557,68 @@ def run_live_once(group_id: str, timeout_sec: int, stall_sec: int) -> dict:
     print(f"  Protected snapshot: {len(saves_before)} files hashed; data\\ zips before={len(zips_before)}")
 
     try:
-        tmp_zip.write_bytes(zip_bytes)
-        if LOG_PATH.exists():
-            LOG_PATH.unlink()
-
-        proc = subprocess.Popen(
-            [str(LAUNCHER_EXE), "-kaesetoast", "-nosound"],
-            cwd=str(DATA_DIR.parent),  # the game loads data\\ from its working directory
-            creationflags=subprocess.CREATE_NO_WINDOW,
-        )
-        known_pids.add(proc.pid)
-
-        start = time.monotonic()
-        last_progress = start
-        last_size = 0
-        seen_window = False
-        lowered_window = False
-        miss_window = 0
-        prev_err_count = 0
-        err_burst: deque[float] = deque(maxlen=8)
-
-        while time.monotonic() - start < timeout_sec:
-            time.sleep(0.5)
-            now = time.monotonic()
-            live = get_game_pids()
-            known_pids |= live
-
+        with PlanBSidecar(needs_plan_b):
+            tmp_zip.write_bytes(zip_bytes)
             if LOG_PATH.exists():
-                sz = LOG_PATH.stat().st_size
-                if sz > last_size:
-                    last_size = sz
-                    last_progress = now
-                    txt = LOG_PATH.read_text(encoding="utf-8", errors="replace")
-                    if "[CAV_TEST][GROUP_DONE]" in txt:
-                        group_done = True
-                        break
-                    err_cnt = txt.count("Script Error")
-                    if err_cnt > prev_err_count:
-                        for _ in range(min(8, err_cnt - prev_err_count)):
-                            err_burst.append(now)
-                        prev_err_count = err_cnt
-                        if len(err_burst) == 8 and (err_burst[-1] - err_burst[0]) <= 6.0:
-                            watch_fail = "Repeated Script Error burst in log.html"
-                            break
+                LOG_PATH.unlink()
 
-            if has_sfml_window(live):
-                seen_window = True
-                miss_window = 0
-                if not lowered_window:
-                    lowered_window = lower_sfml_window(live)
-            elif seen_window:
-                miss_window += 1
-                if miss_window >= 6:  # 3s grace for minimize/fullscreen transitions
-                    watch_fail = "SFML_Window closed before [CAV_TEST][GROUP_DONE]"
+            proc = subprocess.Popen(
+                [str(LAUNCHER_EXE), "-kaesetoast", "-nosound"],
+                cwd=str(DATA_DIR.parent),  # the game loads data\\ from its working directory
+                creationflags=subprocess.CREATE_NO_WINDOW,
+            )
+            known_pids.add(proc.pid)
+
+            start = time.monotonic()
+            last_progress = start
+            last_size = 0
+            seen_window = False
+            lowered_window = False
+            miss_window = 0
+            prev_err_count = 0
+            err_burst: deque[float] = deque(maxlen=8)
+
+            while time.monotonic() - start < timeout_sec:
+                time.sleep(0.5)
+                now = time.monotonic()
+                live = get_game_pids()
+                known_pids |= live
+
+                if LOG_PATH.exists():
+                    sz = LOG_PATH.stat().st_size
+                    if sz > last_size:
+                        last_size = sz
+                        last_progress = now
+                        txt = LOG_PATH.read_text(encoding="utf-8", errors="replace")
+                        if "[CAV_TEST][GROUP_DONE]" in txt:
+                            group_done = True
+                            break
+                        err_cnt = txt.count("Script Error")
+                        if err_cnt > prev_err_count:
+                            for _ in range(min(8, err_cnt - prev_err_count)):
+                                err_burst.append(now)
+                            prev_err_count = err_cnt
+                            if len(err_burst) == 8 and (err_burst[-1] - err_burst[0]) <= 6.0:
+                                watch_fail = "Repeated Script Error burst in log.html"
+                                break
+
+                if has_sfml_window(live):
+                    seen_window = True
+                    miss_window = 0
+                    if not lowered_window:
+                        lowered_window = lower_sfml_window(live)
+                elif seen_window:
+                    miss_window += 1
+                    if miss_window >= 6:  # 3s grace for minimize/fullscreen transitions
+                        watch_fail = "SFML_Window closed before [CAV_TEST][GROUP_DONE]"
+                        break
+
+                if now - last_progress > stall_sec:
+                    watch_fail = f"Log stalled with no growth for {stall_sec}s"
                     break
 
-            if now - last_progress > stall_sec:
-                watch_fail = f"Log stalled with no growth for {stall_sec}s"
-                break
-
-        if not group_done and not watch_fail:
-            watch_fail = f"Timed out after {timeout_sec}s"
+            if not group_done and not watch_fail:
+                watch_fail = f"Timed out after {timeout_sec}s"
     finally:
         kill_launcher_tree(known_pids)
         if LOG_PATH.exists():

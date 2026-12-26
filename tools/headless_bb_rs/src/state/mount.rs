@@ -27,8 +27,10 @@ const RAM_LIGHT_PCT: [i32; 2] = [25, 50];
 const RAM_INIT_PCT: i32 = 15;
 const RAM_TIERS: [i32; 5] = [0, 5, 10, 18, 28];
 const ARMOR_SHARE_CAP: f32 = 35.0;
-const BRACE_MULT: f32 = 1.35;
-const SPEARWALL_MULT: f32 = 1.70;
+pub const BRACE_MULT: f32 = 1.35;
+pub const SPEARWALL_MULT: f32 = 1.70;
+pub const DIVE_BRACE_MULT: f32 = 1.60;
+pub const DIVE_SPEARWALL_MULT: f32 = 2.00;
 const SLAY_MULT: f32 = 2.0;
 const SLAY_DIRECT_MIN: f32 = 0.5;
 pub const TRAMPLE_DAMAGE: [(i32, i32); 5] = [(0, 0), (15, 22), (18, 28), (22, 34), (28, 40)];
@@ -62,6 +64,47 @@ pub enum MountFamily {
     Spider,
     Hellhound,
     Serpent,
+    Wyvern,
+    Pegasus,
+    Gryphon,
+    Raptor,
+    Vulture,
+    GiantBat,
+}
+
+impl MountFamily {
+    #[inline]
+    pub const fn is_flying_family(self) -> bool {
+        matches!(
+            self,
+            Self::Wyvern | Self::Pegasus | Self::Gryphon | Self::Raptor | Self::Vulture | Self::GiantBat
+        )
+    }
+
+    #[inline]
+    pub const fn default_dive_ram_pct(self) -> u8 {
+        match self {
+            Self::GiantBat => 100,
+            Self::Vulture => 105,
+            Self::Raptor => 112,
+            Self::Pegasus => 120,
+            Self::Wyvern => 128,
+            Self::Gryphon => 130,
+            _ => 100,
+        }
+    }
+
+    #[inline]
+    pub const fn default_ground_ram_pct(self) -> u8 {
+        match self {
+            Self::GiantBat => 50,
+            Self::Vulture => 55,
+            Self::Raptor => 60,
+            Self::Pegasus => 68,
+            Self::Wyvern | Self::Gryphon => 75,
+            _ => 100,
+        }
+    }
 }
 
 /// Mounts whose own traits change a battle rule by ID.
@@ -81,6 +124,12 @@ pub enum MountBreed {
     VenomfangSpider,
     SanctumWarhorse,
     Unicorn,
+    CaveBat,
+    RoyalPegasus,
+    SanctumPegasus,
+    SanctumGryphon,
+    GoldenEagle,
+    BoneEagle,
 }
 
 #[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
@@ -301,6 +350,12 @@ impl MountState {
                 "spider" => MountFamily::Spider,
                 "hellhound" => MountFamily::Hellhound,
                 "serpent" => MountFamily::Serpent,
+                "wyvern" => MountFamily::Wyvern,
+                "pegasus" => MountFamily::Pegasus,
+                "gryphon" => MountFamily::Gryphon,
+                "raptor" | "eagle" => MountFamily::Raptor,
+                "vulture" => MountFamily::Vulture,
+                "bat" | "giant_bat" => MountFamily::GiantBat,
                 _ => MountFamily::Other,
             },
             breed: match v["id"].as_str().unwrap_or("") {
@@ -316,6 +371,12 @@ impl MountState {
                 "venomfang_spider" => MountBreed::VenomfangSpider,
                 "sanctum_warhorse" => MountBreed::SanctumWarhorse,
                 "unicorn" => MountBreed::Unicorn,
+                "cave_bat" => MountBreed::CaveBat,
+                "royal_pegasus" | "bone_pegasus" => MountBreed::RoyalPegasus,
+                "sanctum_pegasus" => MountBreed::SanctumPegasus,
+                "sanctum_gryphon" => MountBreed::SanctumGryphon,
+                "golden_eagle" => MountBreed::GoldenEagle,
+                "bone_eagle" => MountBreed::BoneEagle,
                 _ => MountBreed::Plain,
             },
             tier: n("tier").clamp(1, 4) as u8,
@@ -451,13 +512,32 @@ impl MountState {
 
     /// Hit modifier of a shot from the saddle, `onAnySkillUsed` included.
     pub fn shot_modifiers(&self) -> [f32; 2] {
+        self.shot_modifiers_for_layer(false)
+    }
+
+    /// Hit modifier of a shot from the saddle, accounting for Raptor's airborne-only `-15` moving jolt (`-20` grounded).
+    pub fn shot_modifiers_for_layer(&self, airborne: bool) -> [f32; 2] {
+        let move_jolt = if self.family == MountFamily::Raptor {
+            if airborne {
+                f32::from(self.jolt.max(-15))
+            } else {
+                // Grounded Raptor loses airborne `-15` stabilization and reverts to standard `-20` (unless `HORSE_ARCHERY` / better).
+                if self.jolt == -15 || self.jolt == 0 { -20.0 } else { f32::from(self.jolt) }
+            }
+        } else {
+            f32::from(self.jolt)
+        };
         [
-            if self.moved { f32::from(self.jolt) } else { STILL_JOLT },
+            if self.moved { move_jolt } else { STILL_JOLT },
             if self.has_perk(HORSE_ARCHERY) { ARCHERY_HIT } else { 0.0 },
         ]
     }
 
     pub fn start_turn(&mut self, tile: i16) {
+        self.start_turn_for_layer(tile, false);
+    }
+
+    pub fn start_turn_for_layer(&mut self, tile: i16, airborne: bool) {
         self.moved = false;
         self.refunded = 0;
         self.disengaged = false;
@@ -474,7 +554,7 @@ impl MountState {
             MountFamily::Wolf | MountFamily::Serpent => 1,
             _ => 0,
         };
-        if self.riding {
+        if self.riding && !airborne {
             self.fat = (self.fat - self.fat_rec).max(0);
         }
     }
@@ -548,10 +628,12 @@ pub enum HitKind {
     Normal,
     Brace,
     Spearwall,
+    DiveBrace,
+    DiveSpearwall,
     Slay,
 }
 
-#[derive(Copy, Clone, Debug)]
+#[derive(Copy, Clone, Debug, Default)]
 pub struct SplitInput {
     /// Rider's hitpoint loss and armor wear of this hit.
     pub hp: i32,
@@ -565,6 +647,8 @@ pub struct SplitInput {
     pub direct: f32,
     pub kind: HitKind,
     pub loss_mult: f32,
+    /// Airborne Wingspan Exposure pre-loss mount damage floor (`0` when grounded or non-ranged).
+    pub wing_floor: i32,
 }
 
 #[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
@@ -582,7 +666,7 @@ pub struct SplitOutput {
 /// `M.split`: divides a body hit between rider, saddle and mount.
 pub fn split(hit: &SplitInput) -> SplitOutput {
     let mut out = SplitOutput { rider_hp: hit.hp, rider_wear: hit.wear, ..SplitOutput::default() };
-    if hit.raw_hp <= 0 && hit.raw_wear <= 0 {
+    if hit.raw_hp <= 0 && hit.raw_wear <= 0 && hit.wing_floor <= 0 {
         return out;
     }
     out.share = hit.durability.min(mount_floor(hit.hp as f32 * hit.share * 0.01));
@@ -597,12 +681,19 @@ pub fn split(hit: &SplitInput) -> SplitOutput {
     }
     let mult = match hit.kind {
         HitKind::Slay => SLAY_MULT,
+        HitKind::DiveSpearwall => DIVE_SPEARWALL_MULT,
         HitKind::Spearwall => SPEARWALL_MULT,
+        HitKind::DiveBrace => DIVE_BRACE_MULT,
         HitKind::Brace => BRACE_MULT,
         HitKind::Normal => 1.0,
     };
-    let carried = hit.durability.min(mount_floor(hit.raw_hp as f32 * hit.share * 0.01));
-    out.mount_damage = mount_floor(carried as f32 * mult * hit.loss_mult);
+    if hit.wing_floor > 0 {
+        let carried = hit.durability.min(hit.wing_floor);
+        out.mount_damage = mount_floor(carried as f32 * mult * hit.loss_mult);
+    } else {
+        let carried = hit.durability.min(mount_floor(hit.raw_hp as f32 * hit.share * 0.01));
+        out.mount_damage = mount_floor(carried as f32 * mult * hit.loss_mult);
+    }
     let mut direct = hit.direct.clamp(0.0, 1.0);
     if hit.kind == HitKind::Slay {
         direct = direct.max(SLAY_DIRECT_MIN);
@@ -656,7 +747,7 @@ pub fn ram(m: &MountState, charge: &RamInput) -> RamOutput {
     if step >= 2 {
         out.distance = i32::from(if step < len { rules.ram[step as usize] } else { rules.extra_ram });
     }
-    if charge.startled && m.family == MountFamily::Horse {
+    if charge.startled && matches!(m.family, MountFamily::Horse | MountFamily::Pegasus) {
         out.distance /= 2;
     }
     out.tier = RAM_TIERS[usize::from(m.tier).min(4)];
@@ -693,7 +784,7 @@ mod tests {
     fn hit(hp: i32, wear: i32, share: f32) -> SplitInput {
         SplitInput {
             hp, wear, raw_hp: hp, raw_wear: wear, share, durability: 50, saddle: 0, direct: 0.3,
-            kind: HitKind::Normal, loss_mult: 1.0,
+            kind: HitKind::Normal, loss_mult: 1.0, wing_floor: 0,
         }
     }
 

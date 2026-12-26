@@ -67,7 +67,7 @@ fn is_ready(a: &FlatActor, ssid: u8) -> bool {
 
 fn can_be_shoved(b: &FlatBattleState, uid: usize, target: usize) -> bool {
     let (a, o) = (&b.actors[uid], &b.actors[target]);
-    o.side != a.side && o.alive_on_map() && can_be_moved(o)
+    !a.is_airborne() && !o.is_airborne() && o.side != a.side && o.alive_on_map() && can_be_moved(o)
         && (b.map.levels[a.tile as usize] - b.map.levels[o.tile as usize]).abs() <= 1
 }
 

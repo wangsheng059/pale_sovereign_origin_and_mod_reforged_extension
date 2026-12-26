@@ -314,7 +314,7 @@ S.TierTalents <- {
     void_duality = { Flavor = "半身归虚、半身临阵，凡近身挥刃者皆为墓寒所蚀。", Name = "虚实相生", Description = "战斗开始时获得 2 层「物理抗性」（随从女妖 6 级时为 4 层）；被近战攻击时（含闪避），对攻击者施加 2 回合「墓森骨寒」。", Script = "effects/pale_ghost_tier_effect" },
     spectral_ride = { Flavor = "它生前战死在冲锋的半途，魂魄和坐骑至今没有分开。战马凝实时踏碎盾墙，化雾时穿过军阵。", Name = "魂骑贯阵", Description = "骑乘亡灵坐骑时保留幽魂穿行、位移与定身免疫，坐骑承伤上限 30%；耐久归零化雾散去（不茫然），3 回合后以 30% 临时耐久重凝一次，并解锁「灵体贯阵」。", Script = "effects/pale_spectral_ride_effect" },
     headless_ride = { Flavor = "没有头颅的骑手，无从被斩首，也无惧任何瞄向面门的冷箭与重锤。", Name = "断颈无首", Description = "无法佩戴头盔；敌人所有命中头部的攻击完全失效（不造成生命、护甲、疲劳、伤势、武器耐久消耗，且不触发击晕、晕眩、流血、中毒等附带效果）。", Script = "effects/pale_headless_ride_effect" },
-    necropolis_ride = { Flavor = "沙冢古戟专为劈开骑阵与巨兽而生，毒发迟缓的猎物更难躲过它的追锋。", Name = "沙冢戟锋", Description = "装备长柄或长矛武器时，对骑兵与大型怪物（巨魔、林德虫、成年树人、巨蛇、三阶食尸鬼、大型血肉魔像、海怪；不含恐狼）伤害 +15%。对中毒目标近战命中 +5%、近战伤害 +10%。", Script = "effects/pale_necropolis_ride_effect" }
+    necropolis_ride = { Flavor = "沙冢古戟专为劈开骑阵与巨兽而生，毒发迟缓的猎物更难躲过它的追锋。", Name = "沙冢戟锋", Description = "装备长柄或长矛武器时，对骑兵与大型怪物（巨魔、林德蠕龙、成年树人、大蛇、三阶食尸鬼、大型血肉魔像、克拉肯；不含恐狼）伤害 +15%。对中毒目标近战命中 +5%、近战伤害 +10%。", Script = "effects/pale_necropolis_ride_effect" }
 };
 
 S.tierTalentID <- function( _key )

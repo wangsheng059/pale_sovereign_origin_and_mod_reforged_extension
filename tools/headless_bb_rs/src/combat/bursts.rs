@@ -22,7 +22,7 @@ const CORPSE: Blast = Blast { low: 25, high: 50, armor: 0.75, direct: 0.2 };
 const HURLED_CORPSE: Blast = Blast { low: 20, high: 40, armor: 0.5, direct: 0.25 };
 
 /// Hit whoever stands on `center` or next to it; `ally_mult` is what the source's own side suffers.
-fn explode(b: &mut FlatBattleState, source: usize, center: i16, blow: &Blast, ally_mult: f32) {
+fn explode(b: &mut FlatBattleState, source: usize, center: i16, blow: &Blast, ally_mult: f32, ground_only: bool) {
     let side = b.actors[source].side;
     for tile in std::iter::once(center).chain(b.map.neighbors[center as usize]) {
         let hit = if tile >= 0 { b.occ_actor[tile as usize] } else { -1 };
@@ -30,6 +30,9 @@ fn explode(b: &mut FlatBattleState, source: usize, center: i16, blow: &Blast, al
             continue;
         }
         let hit = hit as usize;
+        if ground_only && b.actors[hit].is_airborne() {
+            continue;
+        }
         let roll = if b.expected_afterstate_mode { (blow.low + blow.high) as f32 * 0.5 } else { b.rng.randint(blow.low, blow.high) as f32 };
         let raw = roll * if b.actors[hit].side == side { ally_mult } else { 1.0 };
         blast(b, source, hit, [raw, raw * blow.armor], blow.direct);
@@ -44,8 +47,9 @@ pub(crate) fn strike_by_storm(b: &mut FlatBattleState, lich: usize, man: usize) 
 
 /// `onDeath` of a flying skull. Its own side suffers half.
 pub(super) fn skull_bursts(b: &mut FlatBattleState, skull: usize, tile: i16) {
+    let skull_air = b.actors[skull].is_airborne();
     if tile >= 0 && b.actors[skull].has_skill_slot(SSID_EXPLODE) {
-        explode(b, skull, tile, &SKULL, 0.5);
+        explode(b, skull, tile, &SKULL, 0.5, !skull_air);
     }
 }
 
@@ -58,7 +62,7 @@ pub(crate) fn blow_up(b: &mut FlatBattleState, uid: usize) {
 /// `actives.corpse_explosion`: friend and foe suffer alike, and miasma stays.
 pub(crate) fn burst_corpse(b: &mut FlatBattleState, uid: usize, tile: i16) {
     b.consume_corpse(tile as usize);
-    explode(b, uid, tile, &CORPSE, 1.0);
+    explode(b, uid, tile, &CORPSE, 1.0, true);
     uc_cloud::spawn(b, tile, CORPSE_CLOUD_ROUNDS, -1);
 }
 
@@ -71,5 +75,5 @@ pub(super) fn swing_censer(b: &mut FlatBattleState, tile: i16) {
 
 /// `onRelease` of `actives.corpse_hurl_skill`.
 pub(crate) fn corpse_lands(b: &mut FlatBattleState, uid: usize, tile: i16) {
-    explode(b, uid, tile, &HURLED_CORPSE, 1.0);
+    explode(b, uid, tile, &HURLED_CORPSE, 1.0, true);
 }

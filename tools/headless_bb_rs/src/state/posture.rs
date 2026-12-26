@@ -56,10 +56,11 @@ impl Posture {
 impl FlatBattleState {
     fn neighbors_of(&self, uid: usize) -> impl Iterator<Item = &FlatActor> {
         let tile = self.actors[uid].tile;
+        let air = self.actors[uid].is_airborne();
         let around = if tile >= 0 { self.map.neighbors[tile as usize] } else { [-1; 6] };
         around.into_iter().filter(|&t| t >= 0 && self.occ_actor[t as usize] >= 0)
             .map(|t| &self.actors[self.occ_actor[t as usize] as usize])
-            .filter(move |a| a.alive() && usize::from(a.uid) != uid)
+            .filter(move |a| a.alive() && usize::from(a.uid) != uid && a.is_airborne() == air)
     }
 
     /// `arePillarsAlive`: the Grandmaster or the Cardinal still stands.
@@ -70,7 +71,7 @@ impl FlatBattleState {
     fn side_by_side(&self, a: &FlatActor, other: Option<u16>) -> bool {
         other.is_some_and(|i| {
             let o = &self.actors[usize::from(i)];
-            o.alive_on_map() && self.map.tile_dist(a.tile, o.tile) == 1
+            o.alive_on_map() && a.same_layer(o) && self.map.tile_dist(a.tile, o.tile) == 1
         })
     }
 

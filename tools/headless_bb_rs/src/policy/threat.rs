@@ -18,6 +18,8 @@ pub fn enemy_threat_score(e: &FlatActor) -> f32 {
         sc += 24.0 + (e.berserk_rage_stacks as f32) * 2.0;
     }
     if (e.flags2 & FL2_HAS_WARCRY) != 0 { sc += 18.0; }
+    if e.is_airborne() { sc += 18.0; }
+    if e.flight.is_eagle_marked() { sc += 15.0; }
     if (e.effects & EFF_SHIELDWALL) != 0 && (e.flags & (FL_HVT_CASTER | FL_HVT_ELITE)) == 0 && (e.effects & EFF_CHAMPION) == 0 {
         sc -= 12.0;
     }
@@ -156,7 +158,7 @@ pub fn enemy_aoe_reach2_exposure_penalty(b: &FlatBattleState, uid: usize, tile: 
     let mut pen = 0.0f32;
     for &fi in foes {
         let fe = &b.actors[fi];
-        if !fe.alive() || fe.tile < 0 || fe.morale == MORALE_FLEEING || fe.is_stunned() || fe.disarm_turns > 0 {
+        if !fe.alive() || fe.tile < 0 || !a.same_layer(fe) || fe.morale == MORALE_FLEEING || fe.is_stunned() || fe.disarm_turns > 0 {
             continue;
         }
         let d = b.map.tile_dist(fe.tile, tile);

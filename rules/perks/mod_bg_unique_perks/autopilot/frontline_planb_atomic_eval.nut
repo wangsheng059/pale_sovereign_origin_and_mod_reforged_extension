@@ -1012,7 +1012,7 @@ F.frontlineEvalPlanBTargetAndMove <- function( _entity, F, info, myTile, inZoC, 
             }
         }
     }
-    else if (cmd.DestX >= 0 && cmd.DestY >= 0 && (ck == "footwork" || ck == "passing_step" || ck == "move_cover" || ck == "move_flank"
+    else if (cmd.DestX >= 0 && cmd.DestY >= 0 && (ck == "footwork" || ck == "passing_step" || ck == "pass_under" || ck == "move_cover" || ck == "move_flank"
         || ck == "move_engage" || ck == "move_retreat" || ck == "move_screen" || ck == "move_anti_charge" || ck == "move_occupy_corpse" || ck == "juggernaut_charge"
         || ck == "aoe_swing" || ck == "aoe_split" || ck == "aoe_reap_thresh" || ck == "aoe_thresh" || ck == "pale_arrow_rain" || ck == "fire_handgonne" || ck == "bgp_devastating_sweep"
         || ck == "throw_bomb" || ck == "unleash_pet"
@@ -1498,6 +1498,10 @@ F.frontlineEvalPlanBTileSkillAndRegime <- function( _entity, F, agent, info, myT
                     break;
                 }
             }
+        }
+        else if (ck == "pass_under")
+        {
+            tileSk = sks.getSkillByID("actives.pale_pass_under");
         }
         else if (ck == "unleash_pet")
         {

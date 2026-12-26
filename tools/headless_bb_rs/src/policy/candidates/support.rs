@@ -46,13 +46,16 @@ pub(super) fn add_support_and_items(
                         continue;
                     }
                     let e = &b.actors[fi];
+                    if !a.same_layer(e) {
+                        continue;
+                    }
                     let d = b.map.tile_dist(a.tile, e.tile);
                     if e.has_shield()
                         && (e.effects & EFF_HOOKED_SHIELD) == 0
                         && !has_linked_shieldwall(b, fi)
                         && d >= hs_rmin
                         && d <= hs_rmax
-                        && (b.map.levels[a.tile as usize] - b.map.levels[e.tile as usize]).abs() <= 1
+                        && (a.is_airborne() || (b.map.levels[a.tile as usize] - b.map.levels[e.tile as usize]).abs() <= 1)
                     {
                         let s = (e.sh_mdef as f32) * 2.5 + if (e.effects & EFF_SHIELDWALL) != 0 { 45.0 } else { 15.0 } + enemy_threat_score(e) * 0.35;
                         items.push((s, fi as i16));
@@ -64,7 +67,7 @@ pub(super) fn add_support_and_items(
     }
     // (63) Player `line_breaker` / `rf_line_breaker` / `rf_line_breaker_onslaught` (per-slot concrete binding!)
     let (lb_slots, n_lb_slots) = a.matching_skill_slot_indices(&[SSID_LINE_BREAKER]);
-    if !a.is_rooted() && (n_lb_slots > 0 || (((a.flags2 & FL2_HAS_LINE_BREAKER) != 0 || (a.perks2 & PERK2_ONSLAUGHT_TEMP_LB) != 0) && (a.flags2 & FL2_LIVE_SKILLS) == 0)) {
+    if !a.is_airborne() && !a.is_rooted() && (n_lb_slots > 0 || (((a.flags2 & FL2_HAS_LINE_BREAKER) != 0 || (a.perks2 & PERK2_ONSLAUGHT_TEMP_LB) != 0) && (a.flags2 & FL2_LIVE_SKILLS) == 0)) {
         let iter_n = if n_lb_slots > 0 { n_lb_slots } else { 1 };
         for k in 0..iter_n {
             let slot_opt = if n_lb_slots > 0 { Some(lb_slots[k]) } else { None };
@@ -83,7 +86,8 @@ pub(super) fn add_support_and_items(
                         continue;
                     }
                     let e = &b.actors[fi];
-                    if b.map.tile_dist(a.tile, e.tile) == 1
+                    if !e.is_airborne()
+                        && b.map.tile_dist(a.tile, e.tile) == 1
                         && (b.map.levels[a.tile as usize] - b.map.levels[e.tile as usize]).abs() <= 1
                         && (e.flags & FL_IMM_KB) == 0 && !e.is_rooted()
                         && (e.effects & (EFF_INDOMITABLE | EFF_HOLD_STEADY)) == 0
@@ -107,7 +111,7 @@ pub(super) fn add_support_and_items(
         }
     }
     // (64) `rf_swordmaster_tackle`
-    if (a.tac_abil_mask & TAC_SM_TACKLE) != 0 && !a.is_rooted() && !a.is_live_slot_root_unusable(SSID_SM_TACKLE) {
+    if !a.is_airborne() && (a.tac_abil_mask & TAC_SM_TACKLE) != 0 && !a.is_rooted() && !a.is_live_slot_root_unusable(SSID_SM_TACKLE) {
         let tc_slot_opt = a.find_skill_slot_idx(SSID_SM_TACKLE);
         let (tc_ap, tc_fat) = a.slot_ap_fat(SSID_SM_TACKLE, 6, 15);
         if a.ap >= tc_ap && a.can_afford_skill_fat(tc_fat) {
@@ -512,7 +516,7 @@ pub(super) fn add_support_and_items(
             if (b.map.levels[nb as usize] - b.map.levels[a.tile as usize]).abs() > 1 { continue; }
             let au = b.occ_actor[nb as usize] as usize;
             let al = &b.actors[au];
-            if !al.alive() || al.side != side || al.non_combatant() { continue; }
+            if !al.alive() || al.side != side || al.non_combatant() || !a.same_layer(al) { continue; }
             let (wk_ap, wk_fat) = a.slot_ap_fat(SSID_WAKE_ALLY, 4, 10);
             let (bf_ap, bf_fat) = a.slot_ap_fat(SSID_BREAK_ALLY_FREE, 4, 15);
             let (bd_ap, bd_fat) = a.slot_ap_fat(SSID_BANDAGE_ALLY, 4, 10);
@@ -595,15 +599,20 @@ pub(super) fn add_support_and_items(
                 let mut best_b: Option<(f32, i16)> = None;
                 for &fi in foes {
                     let fe = &b.actors[fi];
+                    if bsub == BOMB_SUB_FIRE && fe.is_airborne() { continue; }
                     let ft = fe.tile;
                     if !action.can_target(b, uid, ft) { continue; }
                     if bsub == BOMB_SUB_HOLY && !fe.is_undead() { continue; }
                     let mut n_foe = 0i32;
                     let mut n_ally = 0i32;
                     let mut arm_sum = 0i32;
+                    let single_air = fe.is_airborne() && matches!(bsub, BOMB_SUB_ACID | BOMB_SUB_HOLY);
                     for j in 0..b.n_actors {
                         let o = &b.actors[j];
                         if !o.alive() || o.tile < 0 || b.map.tile_dist(ft, o.tile) > 1 { continue; }
+                        if single_air && j != fi { continue; }
+                        if bsub == BOMB_SUB_FIRE && o.is_airborne() { continue; }
+                        if !single_air && matches!(bsub, BOMB_SUB_ACID | BOMB_SUB_HOLY) && o.is_airborne() { continue; }
                         if o.side == side {
                             n_ally += 1;
                         } else if bsub != BOMB_SUB_HOLY || o.is_undead() {
@@ -629,7 +638,7 @@ pub(super) fn add_support_and_items(
                 let mut best_sm: Option<(f32, i16)> = None;
                 for j in 0..b.n_actors {
                     let al = &b.actors[j];
-                    if al.alive() && al.side == side && !al.is_summon() && al.tile >= 0
+                    if al.alive() && !al.is_airborne() && al.side == side && !al.is_summon() && al.tile >= 0
                         && zoc_count_at(b, al.tile, side) >= 1 && al.hp_pct() < 0.50
                     {
                         if action.can_target(b, uid, al.tile) && (al.effects & EFF_COVERED_BY_ALLY) == 0 {
@@ -656,16 +665,18 @@ pub(super) fn add_support_and_items(
                     let ft_lvl = b.map.levels[ft as usize];
                     let mut n_foe_v = 1.0f32;
                     let mut n_ally_v = 0.0f32;
-                    for dir in 0..6 {
-                        let nb = b.map.neighbors[ft as usize][dir];
-                        if nb >= 0 && b.map.levels[nb as usize] <= ft_lvl && b.occ_actor[nb as usize] >= 0 {
-                            let ou = b.occ_actor[nb as usize] as usize;
-                            let o = &b.actors[ou];
-                            if is_grave_chill_valid(o) {
-                                if o.side == side {
-                                    n_ally_v += 1.0;
-                                } else {
-                                    n_foe_v += 0.33;
+                    if !fe.is_airborne() {
+                        for dir in 0..6 {
+                            let nb = b.map.neighbors[ft as usize][dir];
+                            if nb >= 0 && b.map.levels[nb as usize] <= ft_lvl && b.occ_actor[nb as usize] >= 0 {
+                                let ou = b.occ_actor[nb as usize] as usize;
+                                let o = &b.actors[ou];
+                                if !o.is_airborne() && is_grave_chill_valid(o) {
+                                    if o.side == side {
+                                        n_ally_v += 1.0;
+                                    } else {
+                                        n_foe_v += 0.33;
+                                    }
                                 }
                             }
                         }
@@ -743,7 +754,7 @@ pub(super) fn add_support_and_items(
         }
     }
     // Gen 88 (#68): Reforged Schrat Sapling Root (`actives.rf_schrat_small_root`, 6 AP / 25 Fat, d=1, self-sacrifice root)
-    if (a.tac_abil_mask & TAC_SCHRAT_SMALL_ROOT) != 0 && !a.is_live_slot_root_unusable(SSID_SCHRAT_SMALL_ROOT) {
+    if !a.is_airborne() && (a.tac_abil_mask & TAC_SCHRAT_SMALL_ROOT) != 0 && !a.is_live_slot_root_unusable(SSID_SCHRAT_SMALL_ROOT) {
         let r_slot_opt = a.find_skill_slot_idx(SSID_SCHRAT_SMALL_ROOT);
         let (r_ap, r_fat) = a.slot_ap_fat(SSID_SCHRAT_SMALL_ROOT, 6, 25);
         if a.ap >= r_ap && a.can_afford_skill_fat(r_fat) {
@@ -1093,7 +1104,8 @@ pub(super) fn add_unleash_pet_candidates(
         Some(si) => a.slot_ap_fat_by_idx(si),
         None => a.slot_ap_fat(SSID_UNLEASH_PET, 3, 0),
     };
-    if !can_pet_flag
+    if a.is_airborne()
+        || !can_pet_flag
         || !has_usable_pet_slot
         || b.n_actors >= MAX_ACTORS
         || a.ap < pet_ap_c

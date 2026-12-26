@@ -188,6 +188,7 @@ pub const SSID_BOSS_SPIT: u8 = 175;
 pub const SSID_BOSS_SWALLOW: u8 = 176;
 pub const SSID_BOSS_DEVOUR_ALLY: u8 = 177;
 pub const SSID_KRAKEN_BITE: u8 = 178;
+pub const SSID_PALE_PASS_UNDER: u8 = 179;
 
 // Reserved for the enemy scripts of `policy::enemy`: beasts 159-179, undead 180-199, humans 200-209, crusaders 210-219.
 pub const SSID_DRUMS_OF_WAR: u8 = 180;
@@ -518,14 +519,16 @@ pub fn is_barred_in_saddle(sid: &str) -> bool {
     )
 }
 
-/// Skills only a rider has. `policy::cavalry` plays them from the mount state, never from a slot.
+/// Skills only a rider or flyer has. `policy::cavalry` / `policy::flight` plays them from mount/flight state, never from a slot.
 #[inline]
 pub fn is_rider_skill(sid: &str) -> bool {
     matches!(
         sid,
         "actives.pale_mounted_charge" | "actives.pale_spectral_charge" | "actives.pale_wheel_about"
             | "actives.pale_mount_bite" | "actives.pale_mount_serpent_bite" | "actives.pale_mount_web"
-            | "actives.pale_mount_devour"
+            | "actives.pale_mount_devour" | "actives.pale_take_off" | "actives.pale_land"
+            | "actives.pale_wing_buffet_takeoff" | "actives.pale_fly_over" | "actives.pale_eagle_mark"
+            | "actives.pale_vulture_scavenge" | "actives.pale_beast_charge"
     )
 }
 
@@ -758,6 +761,7 @@ pub fn ssid_from_name(sid: &str) -> u8 {
         "actives.rf_zombie_orc_bite" => SSID_ZOMBIE_ORC_BITE,
         "actives.rf_heavy_cleave" => SSID_RF_HEAVY_CLEAVE,
         "actives.rf_great_cleave" => SSID_RF_GREAT_CLEAVE,
+        "actives.pale_pass_under" => SSID_PALE_PASS_UNDER,
         s if s.starts_with("actives.uc_summon_minion_") => SSID_UC_SUMMON_MINION,
         s if s.starts_with("actives.pale_") || s.starts_with("actives.bgp_") => SSID_PALE_SPECIAL,
         _ => SSID_NONE,

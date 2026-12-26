@@ -10,7 +10,7 @@ use crate::combat::{
     on_actor_used_active_skill, on_non_free_skill_executed,
     try_apply_grave_chill,
 };
-use crate::hex::{has_los, zoc_count_at};
+use crate::hex::{has_los, zoc_count_at, zoc_count_at_layer};
 use crate::state::*;
 
 /// Ally rescue / first-aid / heals (`1=break_ally_free`, `2=wake_ally`, `3=bandage_ally`, `4=rf_adjust_dented_armor_ally`, `5=sb_heal_skill`, `6=pale_marrow_paste`).
@@ -20,6 +20,10 @@ pub fn execute_ally_rescue_rs(b: &mut FlatBattleState, uid: usize, au: usize, su
     }
     let a = b.actors[uid];
     if b.actors[au].side != a.side {
+        return false;
+    }
+    // Airborne units cannot bandage, feed potions, or perform physical first-aid on grounded allies; self-bandage is allowed (§2.9.4 #5).
+    if uid != au && sub != RESC_SUB_SB_HEAL && !a.same_layer(&b.actors[au]) {
         return false;
     }
     let d = b.map.tile_dist(a.tile, b.actors[au].tile);
@@ -225,7 +229,7 @@ impl BombAction {
             let sling = sub != BOMB_SUB_GRAVE_CHILL
                 && ((sl.sec_flags & BOMB_SLOT_FL_SLING) != 0
                     || ((sl.flags & SSLOT_FL_LIVE_CHECKED) == 0 && (sl.min_r >= 2 || sl.max_r >= 5)));
-            if sling && zoc_count_at(b, a.tile, a.side) > 0 {
+            if sling && zoc_count_at_layer(b, a.tile, a.side, a.is_airborne()) > 0 {
                 return None;
             }
             let (ap_c, fat_c) = a.slot_ap_fat_by_idx(si);
@@ -265,7 +269,7 @@ impl BombAction {
             && equipped == bit && a.bomb_mask & BOMB_SLING_RANGE != 0;
         let sling = sub != BOMB_SUB_GRAVE_CHILL
             && (a.sling_bomb_mask & bit != 0 || legacy_sling);
-        if sling && zoc_count_at(b, a.tile, a.side) > 0 {
+        if sling && zoc_count_at_layer(b, a.tile, a.side, a.is_airborne()) > 0 {
             return None;
         }
         let def_fat = if sling { 25 } else if sub == BOMB_SUB_GRAVE_CHILL && a.perks & PERK_MAST_THROWING != 0 {
@@ -347,6 +351,10 @@ impl BombAction {
         if tile < 0 || tile as usize >= b.map.n_tiles {
             return false;
         }
+        let user_air = b.actors[uid].is_airborne();
+        if user_air && matches!(self.sub, BOMB_SUB_FIRE | BOMB_SUB_SMOKE) {
+            return false;
+        }
         let origin = b.actors[uid].tile;
         if tile == origin {
             return self.sub == BOMB_SUB_SMOKE && !self.sling;
@@ -354,12 +362,17 @@ impl BombAction {
         let delta = b.map.levels[origin as usize] - b.map.levels[tile as usize];
         let extra = if self.sling { delta.max(0) as i32 } else { 0 };
         let d = b.map.tile_dist(origin, tile);
-        if d < self.min_r || d > self.max_r + extra || !has_los(&b.map, origin, tile) {
+        let occ = b.occ_actor[tile as usize];
+        let occ_air = occ >= 0 && b.actors[occ as usize].alive() && b.actors[occ as usize].is_airborne();
+        if d < self.min_r || d > self.max_r + extra || (!user_air && !occ_air && !has_los(&b.map, origin, tile)) {
             return false;
         }
-        let occ = b.occ_actor[tile as usize];
         match self.sub {
-            BOMB_SUB_GRAVE_CHILL => (0..=3).contains(&delta) && occ >= 0 && is_grave_chill_valid(&b.actors[occ as usize]),
+            BOMB_SUB_FIRE | BOMB_SUB_SMOKE => !occ_air,
+            BOMB_SUB_GRAVE_CHILL => {
+                let lvl_ok = if occ_air { delta.abs() <= 3 } else { (0..=3).contains(&delta) };
+                lvl_ok && occ >= 0 && is_grave_chill_valid(&b.actors[occ as usize])
+            }
             BOMB_SUB_ACID | BOMB_SUB_HOLY => occ >= 0,
             _ => true,
         }
@@ -515,19 +528,26 @@ fn execute_throw_bomb_action_rs(
     if !in_bag && !sling && !a.is_2h() && !a.has_shield() && (b.actors[uid].flags2 & FL2_GAINED_DOUBLE_GRIP) == 0 {
         b.actors[uid].lose_offhand();
     }
+    let aimed_air = b.occ_actor[dest_tile as usize] >= 0
+        && b.actors[b.occ_actor[dest_tile as usize] as usize].alive()
+        && b.actors[b.occ_actor[dest_tile as usize] as usize].is_airborne();
     if bomb_sub == BOMB_SUB_GRAVE_CHILL {
         let center_u = b.occ_actor[dest_tile as usize] as usize;
         try_apply_grave_chill(b, center_u);
-        let dest_lvl = b.map.levels[dest_tile as usize];
-        for dir in 0..6 {
-            let nb = b.map.neighbors[dest_tile as usize][dir];
-            if nb < 0 || (nb as usize) >= b.map.n_tiles {
-                continue;
-            }
-            if b.rng.randint(1, 100) <= 33 && b.map.levels[nb as usize] <= dest_lvl {
-                let nb_occ = b.occ_actor[nb as usize];
-                if nb_occ >= 0 {
-                    try_apply_grave_chill(b, nb_occ as usize);
+        // Aiming at an airborne target deals a single-tile direct hit with zero ground splash;
+        // aiming at a ground target splashes only grounded neighbors (§2.2 / §2.8).
+        if !aimed_air {
+            let dest_lvl = b.map.levels[dest_tile as usize];
+            for dir in 0..6 {
+                let nb = b.map.neighbors[dest_tile as usize][dir];
+                if nb < 0 || (nb as usize) >= b.map.n_tiles {
+                    continue;
+                }
+                if b.rng.randint(1, 100) <= 33 && b.map.levels[nb as usize] <= dest_lvl {
+                    let nb_occ = b.occ_actor[nb as usize];
+                    if nb_occ >= 0 && !b.actors[nb_occ as usize].is_airborne() {
+                        try_apply_grave_chill(b, nb_occ as usize);
+                    }
                 }
             }
         }
@@ -537,11 +557,14 @@ fn execute_throw_bomb_action_rs(
     let mut ring = [-1i16; 7];
     ring[0] = dest_tile;
     let mut nr = 1usize;
-    for dir in 0..6 {
-        let nb = b.map.neighbors[dest_tile as usize][dir];
-        if nb >= 0 && (nb as usize) < b.map.n_tiles {
-            ring[nr] = nb;
-            nr += 1;
+    let single_air_flask = aimed_air && matches!(bomb_sub, BOMB_SUB_ACID | BOMB_SUB_HOLY);
+    if !single_air_flask {
+        for dir in 0..6 {
+            let nb = b.map.neighbors[dest_tile as usize][dir];
+            if nb >= 0 && (nb as usize) < b.map.n_tiles {
+                ring[nr] = nb;
+                nr += 1;
+            }
         }
     }
     if bomb_sub == BOMB_SUB_FIRE {
@@ -559,9 +582,12 @@ fn execute_throw_bomb_action_rs(
         if !b.actors[tu].alive() || b.actors[tu].is_immobile_mortar() {
             continue;
         }
+        let tu_air = b.actors[tu].is_airborne();
         match bomb_sub {
             BOMB_SUB_FIRE => {
-                apply_fire_tile_damage(b, tu);
+                if !tu_air {
+                    apply_fire_tile_damage(b, tu);
+                }
             }
             BOMB_SUB_DAZE => {
                 if (b.actors[tu].flags2 & FL2_IMM_DAZE) == 0 {
@@ -572,11 +598,14 @@ fn execute_throw_bomb_action_rs(
                 }
             }
             BOMB_SUB_SMOKE => {
-                if b.actors[tu].side == side {
+                if !tu_air && b.actors[tu].side == side {
                     b.actors[tu].effects |= EFF_COVERED_BY_ALLY;
                 }
             }
             BOMB_SUB_ACID => {
+                if tu_air != aimed_air {
+                    continue;
+                }
                 let frac = if idx == 0 { 0.22f32 } else { 0.12f32 };
                 let min_d = if idx == 0 { 25i16 } else { 12i16 };
                 let bd = ((b.actors[tu].body_arm_max as f32) * frac).round().max(min_d as f32) as i16;
@@ -590,6 +619,9 @@ fn execute_throw_bomb_action_rs(
                 }
             }
             BOMB_SUB_HOLY => {
+                if tu_air != aimed_air {
+                    continue;
+                }
                 if b.actors[tu].is_undead() {
                     let hp_d = if idx == 0 { b.rng.randint(45, 60) } else { b.rng.randint(20, 30) };
                     b.actors[tu].hp -= hp_d as i16;
@@ -954,6 +986,9 @@ pub fn execute_unleash_pet_slot_rs(
         return false;
     }
     let a = b.actors[uid];
+    if a.is_airborne() {
+        return false;
+    }
     let can_pet = (a.flags2 & FL2_HAS_UNLEASH_PET) != 0
         || (a.is_chief() && (a.skills & SK_UNLEASH_LICH) != 0 && b.lich_deployed == 0);
     if !can_pet || dest_tile < 0 || (dest_tile as usize) >= b.map.n_tiles {
@@ -1003,6 +1038,8 @@ pub fn execute_cover_ally_rs(b: &mut FlatBattleState, uid: usize, au: usize) -> 
     let a = b.actors[uid];
     let al = b.actors[au];
     if (a.skills & SK_COVER_ALLY) == 0
+        || a.is_airborne()
+        || al.is_airborne()
         || al.side != a.side
         || !a.has_shield()
         || a.is_rooted()

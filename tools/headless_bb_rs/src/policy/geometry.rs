@@ -188,6 +188,16 @@ pub fn handgonne_cone_tiles(map: &FlatMap, origin: i16, aim_tile: i16, has_take_
 
 /// Count `(foes_hit, non_summon_allies_hit, primary_foe_uid, total_foe_score)` on an AoE tile set.
 pub fn eval_aoe_tiles(b: &FlatBattleState, side: u8, tiles: &[i16]) -> (usize, usize, i16, f32) {
+    eval_aoe_tiles_layer(b, side, tiles, None)
+}
+
+/// Layer-filtered `eval_aoe_tiles` (`None` = both layers, e.g. Arrow Rain; `Some(air)` = single height layer).
+pub fn eval_aoe_tiles_layer(
+    b: &FlatBattleState,
+    side: u8,
+    tiles: &[i16],
+    air_layer: Option<bool>,
+) -> (usize, usize, i16, f32) {
     let mut n_foes = 0usize;
     let mut n_allies = 0usize;
     let mut best_foe: i16 = -1;
@@ -205,6 +215,11 @@ pub fn eval_aoe_tiles(b: &FlatBattleState, side: u8, tiles: &[i16]) -> (usize, u
         let act = &b.actors[u];
         if !act.alive() || act.non_combatant() {
             continue;
+        }
+        if let Some(air) = air_layer {
+            if act.is_airborne() != air {
+                continue;
+            }
         }
         if act.side == side {
             n_allies += 1;

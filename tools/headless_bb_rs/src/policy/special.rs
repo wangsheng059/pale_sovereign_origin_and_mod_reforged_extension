@@ -19,6 +19,7 @@ pub fn execute_pale_soul_strike_rs(b: &mut FlatBattleState, uid: usize, ti: usiz
     let a = b.actors[uid];
     let t = b.actors[ti];
     if (a.skills & SK_PALE_SOUL_STRIKE) == 0
+        || !a.same_layer(&t)
         || a.disarm_turns != 0
         || t.side == a.side
         || a.is_live_slot_root_unusable(SSID_PALE_SOUL_STRIKE)
@@ -207,9 +208,10 @@ pub fn execute_devastating_sweep_rs(b: &mut FlatBattleState, uid: usize, aim_til
     let mut tgts = [0usize; 6];
     let mut nt = 0usize;
     let primary_occ = b.occ_actor[aim_tile as usize];
+    let a_air = a.is_airborne();
     if primary_occ >= 0 {
         let pu = primary_occ as usize;
-        if b.actors[pu].alive() && !b.actors[pu].non_combatant() && b.actors[pu].side != a.side {
+        if b.actors[pu].alive() && b.actors[pu].is_airborne() == a_air && !b.actors[pu].non_combatant() && b.actors[pu].side != a.side {
             tgts[nt] = pu;
             nt += 1;
         }
@@ -221,7 +223,7 @@ pub fn execute_devastating_sweep_rs(b: &mut FlatBattleState, uid: usize, aim_til
         let occ = b.occ_actor[t as usize];
         if occ >= 0 {
             let u = occ as usize;
-            if b.actors[u].alive() && !b.actors[u].non_combatant() && b.actors[u].side != a.side {
+            if b.actors[u].alive() && b.actors[u].is_airborne() == a_air && !b.actors[u].non_combatant() && b.actors[u].side != a.side {
                 tgts[nt] = u;
                 nt += 1;
             }
@@ -283,6 +285,7 @@ pub fn execute_bgp_feint_rs(b: &mut FlatBattleState, uid: usize, au: usize) -> b
     let al = b.actors[au];
     let is_friendly_beast = al.side == a.side && (al.perks2 & PERK2_FRIENDLY_BEAST) != 0;
     if (a.tac_abil_mask & TAC_BGP_FEINT) == 0
+        || !a.same_layer(&al)
         || !is_friendly_beast
         || a.is_rooted()
         || al.is_rooted()
@@ -336,6 +339,8 @@ pub fn execute_rf_net_pull_rs(b: &mut FlatBattleState, uid: usize, ti: usize) ->
     let a = b.actors[uid];
     let t = b.actors[ti];
     if (a.tac_abil_mask & TAC_RF_NET_PULL) == 0
+        || a.is_airborne()
+        || t.is_airborne()
         || t.side == a.side
         || t.is_rooted()
         || (t.flags & FL_IMM_ROOT) != 0
@@ -543,6 +548,8 @@ pub fn execute_schrat_small_root_rs(b: &mut FlatBattleState, uid: usize, ti: usi
     let a = b.actors[uid];
     let t = b.actors[ti];
     if (a.tac_abil_mask & TAC_SCHRAT_SMALL_ROOT) == 0
+        || a.is_airborne()
+        || t.is_airborne()
         || t.side == a.side
         || t.non_combatant()
         || t.is_rooted()
@@ -582,6 +589,7 @@ pub fn execute_vampire_bite_rs(b: &mut FlatBattleState, uid: usize, ti: usize) -
     let a = b.actors[uid];
     let t = b.actors[ti];
     if (a.tac_abil_mask & TAC_VAMPIRE_BITE) == 0
+        || !a.same_layer(&t)
         || (a.pri_is_wep != 0 && a.disarm_turns == 0)
         || t.side == a.side
         || t.non_combatant()
@@ -605,6 +613,8 @@ pub fn execute_dynamic_duo_shuffle_rs(b: &mut FlatBattleState, uid: usize, au: u
     let a = b.actors[uid];
     let al = b.actors[au];
     if (a.tac_abil_mask & TAC_DYNAMIC_DUO_SHUFFLE) == 0
+        || a.is_airborne()
+        || al.is_airborne()
         || a.duo_shuffle_spent != 0
         || a.duo_partner_uid != au as i16
         || al.side != a.side
@@ -945,7 +955,7 @@ pub fn execute_uc_necrosavant_bite_rs(b: &mut FlatBattleState, uid: usize, ti: u
     }
     let a = b.actors[uid];
     let t = b.actors[ti];
-    if t.side == a.side || t.non_combatant() || t.is_undead() || (t.effects & EFF_CHARMED) != 0 || t.morale == MORALE_IGNORE {
+    if !a.same_layer(&t) || t.side == a.side || t.non_combatant() || t.is_undead() || (t.effects & EFF_CHARMED) != 0 || t.morale == MORALE_IGNORE {
         return false;
     }
     let Some(si) = resolve_uc_slot(&a, SSID_UC_NECROSAVANT_BITE, slot_opt) else {

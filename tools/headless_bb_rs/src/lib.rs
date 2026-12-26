@@ -60,3 +60,5 @@ mod tests_round14_crusader;
 mod tests_enemy;
 #[cfg(test)]
 mod tests_talents;
+#[cfg(test)]
+mod tests_flight;

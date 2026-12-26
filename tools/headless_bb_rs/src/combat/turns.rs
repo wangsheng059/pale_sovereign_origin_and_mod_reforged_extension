@@ -8,7 +8,7 @@ use super::effects::{
 };
 use super::death::on_actor_killed;
 use super::movement::move_actor;
-use crate::hex::zoc_count_at;
+use crate::hex::zoc_count_at_layer;
 use crate::state::*;
 
 /// Exact Reforged `on_actor_turn_start` (Unhold 15% regen + bleed halving, Shield Sergeant free SW, AP/Fatigue recovery, bleed/poison ticks).
@@ -44,7 +44,7 @@ pub fn on_actor_turn_start(b: &mut FlatBattleState, uid: usize) -> bool {
     }
     // Clear expired stances unless Shield Sergeant adjacent (same faction, SK_SHIELDWALL, |Δlevel| <= 1, #53)
     let mut keep_sw = false;
-    if (b.actors[uid].effects & EFF_SHIELDWALL) != 0 && b.actors[uid].has_shield() && b.actors[uid].tile >= 0 {
+    if (b.actors[uid].effects & EFF_SHIELDWALL) != 0 && !b.actors[uid].is_airborne() && b.actors[uid].has_shield() && b.actors[uid].tile >= 0 {
         let self_sgt = (b.actors[uid].perks & PERK_SHIELD_SERGEANT) != 0;
         let tu = b.actors[uid].tile as usize;
         let my_lvl = b.map.levels[tu];
@@ -53,6 +53,7 @@ pub fn on_actor_turn_start(b: &mut FlatBattleState, uid: usize) -> bool {
             if nb >= 0 && b.occ_actor[nb as usize] >= 0 && (b.map.levels[nb as usize] - my_lvl).abs() <= 1 {
                 let ou = b.occ_actor[nb as usize] as usize;
                 if b.actors[ou].alive()
+                    && !b.actors[ou].is_airborne()
                     && b.actors[ou].side == b.actors[uid].side
                     && b.actors[ou].faction == b.actors[uid].faction
                     && b.actors[ou].has_shield()
@@ -115,7 +116,7 @@ pub fn on_actor_turn_start(b: &mut FlatBattleState, uid: usize) -> bool {
     b.actors[uid].follow_up_procs = 0;
     b.actors[uid].tiles_moved = 0;
     b.actors[uid].live_tiles_moved_at_root = 0;
-    b.actors[uid].max_foes = zoc_count_at(b, b.actors[uid].tile, b.actors[uid].side).max(1) as i8;
+    b.actors[uid].max_foes = zoc_count_at_layer(b, b.actors[uid].tile, b.actors[uid].side, b.actors[uid].is_airborne()).max(1) as i8;
     b.actors[uid].live_step_tile = -1;
     b.actors[uid].live_spear_zero_baked = 0;
     b.actors[uid].used_skill = 0;
@@ -214,12 +215,14 @@ pub fn on_actor_turn_start(b: &mut FlatBattleState, uid: usize) -> bool {
     {
         let holder_m = b.actors[uid].morale;
         let h_side = b.actors[uid].side;
+        let h_air = b.actors[uid].is_airborne();
         let tu = b.actors[uid].tile as usize;
         for d in 0..6 {
             let nb = b.map.neighbors[tu][d];
             if nb >= 0 && b.occ_actor[nb as usize] >= 0 {
                 let au = b.occ_actor[nb as usize] as usize;
                 if b.actors[au].alive()
+                    && b.actors[au].is_airborne() == h_air
                     && b.actors[au].side == h_side
                     && !b.actors[au].is_undead()
                     && b.actors[au].morale != MORALE_IGNORE
@@ -231,15 +234,17 @@ pub fn on_actor_turn_start(b: &mut FlatBattleState, uid: usize) -> bool {
         }
     }
 
-    // Local `perk.pale_ud_rot_stench`: +5 Fatigue to adjacent living enemies at turn start
+    // Local `perk.pale_ud_rot_stench`: +5 Fatigue to adjacent same-layer living enemies at turn start
     if (b.actors[uid].perks & PERK_PALE_ROT_STENCH) != 0 && b.actors[uid].tile >= 0 {
         let h_side = b.actors[uid].side;
+        let h_air = b.actors[uid].is_airborne();
         let tu = b.actors[uid].tile as usize;
         for d in 0..6 {
             let nb = b.map.neighbors[tu][d];
             if nb >= 0 && b.occ_actor[nb as usize] >= 0 {
                 let eu = b.occ_actor[nb as usize] as usize;
                 if b.actors[eu].alive()
+                    && b.actors[eu].is_airborne() == h_air
                     && b.actors[eu].side != h_side
                 {
                     b.actors[eu].add_fatigue(5);
@@ -267,7 +272,8 @@ pub fn on_actor_turn_start(b: &mut FlatBattleState, uid: usize) -> bool {
     }
 
     // Auto-grant free Shieldwall next to Shield Sergeant (same faction, SK_SHIELDWALL, |Δlevel| <= 1, not already in Shieldwall, #53)
-    if b.actors[uid].has_shield()
+    if !b.actors[uid].is_airborne()
+        && b.actors[uid].has_shield()
         && (b.actors[uid].skills & SK_SHIELDWALL) != 0
         && (b.actors[uid].effects & EFF_SHIELDWALL) == 0
         && !b.actors[uid].is_stunned()
@@ -282,6 +288,7 @@ pub fn on_actor_turn_start(b: &mut FlatBattleState, uid: usize) -> bool {
             if nb >= 0 && b.occ_actor[nb as usize] >= 0 && (b.map.levels[nb as usize] - my_lvl).abs() <= 1 {
                 let ou = b.occ_actor[nb as usize] as usize;
                 if b.actors[ou].alive()
+                    && !b.actors[ou].is_airborne()
                     && b.actors[ou].side == b.actors[uid].side
                     && b.actors[ou].faction == b.actors[uid].faction
                     && b.actors[ou].has_shield()
@@ -386,13 +393,14 @@ pub fn on_actor_turn_start(b: &mut FlatBattleState, uid: usize) -> bool {
         let u_tile = b.actors[uid].tile;
         let u_side = b.actors[uid].side;
         let u_fac = b.actors[uid].faction;
-        let has_adj_hostile = |tile: i16| -> bool {
+        let u_air = b.actors[uid].is_airborne();
+        let has_adj_hostile = |tile: i16, air: bool| -> bool {
             for d0 in 0..6 {
                 let nb = b.map.neighbors[tile as usize][d0];
                 if nb >= 0 && b.occ_actor[nb as usize] >= 0 {
                     let hu = b.occ_actor[nb as usize] as usize;
                     let h = &b.actors[hu];
-                    if h.alive() && !h.non_combatant() && h.side != u_side {
+                    if h.alive() && h.is_airborne() == air && !h.non_combatant() && h.side != u_side {
                         return true;
                     }
                 }
@@ -400,7 +408,7 @@ pub fn on_actor_turn_start(b: &mut FlatBattleState, uid: usize) -> bool {
             false
         };
         let mut has_inspirer = false;
-        let mut has_adj_enemy = has_adj_hostile(u_tile);
+        let mut has_adj_enemy = has_adj_hostile(u_tile, u_air);
         for d0 in 0..6 {
             let nb = b.map.neighbors[u_tile as usize][d0];
             if nb >= 0 && b.occ_actor[nb as usize] >= 0 {
@@ -410,6 +418,7 @@ pub fn on_actor_turn_start(b: &mut FlatBattleState, uid: usize) -> bool {
                 }
                 let al = &b.actors[au];
                 if al.alive()
+                    && al.is_airborne() == u_air
                     && !al.non_combatant()
                     && al.side == u_side
                     && al.faction == u_fac
@@ -418,7 +427,7 @@ pub fn on_actor_turn_start(b: &mut FlatBattleState, uid: usize) -> bool {
                     if !has_inspirer && al.has_inspiring_presence_active() {
                         has_inspirer = true;
                     }
-                    if !has_adj_enemy && has_adj_hostile(al.tile) {
+                    if !has_adj_enemy && has_adj_hostile(al.tile, u_air) {
                         has_adj_enemy = true;
                     }
                 }
@@ -440,6 +449,10 @@ pub fn on_actor_turn_start(b: &mut FlatBattleState, uid: usize) -> bool {
         }
         if b.actors[uid].sanguine_turns > 0 || (b.actors[uid].effects2 & EFF2_SANGUINE_CURSE) != 0 {
             eff_rec = (eff_rec - 3.0).max(0.0);
+        }
+        // Solo flyer aloft deducts hover fatigue from natural FatigueRecoveryRate (min 0, never exhausts, §2.4).
+        if b.actors[uid].is_solo_flyer() && b.actors[uid].is_airborne() {
+            eff_rec = (eff_rec - f32::from(b.actors[uid].flight.effective_hover_fat())).max(0.0);
         }
         if (b.actors[uid].perks2 & PERK2_BLOODLUST) != 0 && b.actors[uid].bloodlust_stacks > 0 {
             eff_rec *= 1.0 + 0.15 * (b.actors[uid].bloodlust_stacks as f32);
@@ -527,6 +540,10 @@ pub fn on_actor_turn_start(b: &mut FlatBattleState, uid: usize) -> bool {
     }
 
     super::mount::on_turn_start(b, uid);
+    super::flight::on_turn_start_flight(b, uid);
+    if !b.actors[uid].alive() {
+        return false;
+    }
     super::morale::try_rally(b, uid);
     if b.actors[uid].talents.has(Talent::WolfResolve) && b.actors[uid].alive() {
         let top = b.top_morale(b.actors[uid].side);
@@ -547,7 +564,7 @@ pub fn on_actor_turn_start(b: &mut FlatBattleState, uid: usize) -> bool {
         b.actors[uid].insects_turns -= 1;
         if b.actors[uid].insects_turns <= 0 { b.actors[uid].effects &= !EFF_INSECTS; }
     }
-    if b.actors[uid].stun_turns > 0 {
+    if b.actors[uid].stun_turns > 0 && !b.actors[uid].is_rider_stunned_aloft() {
         b.actors[uid].stun_turns -= 1;
         if b.actors[uid].stun_turns <= 0 { b.actors[uid].effects &= !EFF_STUNNED; }
         b.actors[uid].is_turn_done = 1;
@@ -588,13 +605,21 @@ pub fn run_away(b: &mut FlatBattleState, uid: usize) {
     };
     while b.actors[uid].alive_on_map() && !b.actors[uid].is_rooted() && !b.actors[uid].is_stunned() {
         let from = b.actors[uid].tile;
+        let air = b.actors[uid].is_airborne();
         let mut best = None;
         for next in b.map.neighbors[from as usize] {
-            if next < 0 || b.occ_actor[next as usize] >= 0 || b.map.static_blocked[next as usize] != 0 {
+            if next < 0 {
+                continue;
+            }
+            if air {
+                if !super::flight::can_hover_at(b, next) {
+                    continue;
+                }
+            } else if b.occ_actor[next as usize] >= 0 || b.map.static_blocked[next as usize] != 0 {
                 continue;
             }
             let climb = b.map.levels[next as usize] - b.map.levels[from as usize];
-            if climb.abs() > 1 {
+            if climb.abs() > if air { 3 } else { 1 } {
                 continue;
             }
             let away = nearest(b, next);
@@ -603,7 +628,11 @@ pub fn run_away(b: &mut FlatBattleState, uid: usize) {
             }
         }
         let Some((_, next, climb)) = best else { return };
-        let (ap, fat) = b.actors[uid].step_ap_fat(b.map.movement_key(next as usize), climb);
+        let (ap, fat) = if air {
+            (2, 3)
+        } else {
+            b.actors[uid].step_ap_fat(b.map.movement_key(next as usize), climb)
+        };
         if b.actors[uid].ap < ap || b.actors[uid].move_fatigue_left() < fat {
             return;
         }
@@ -854,6 +883,8 @@ pub fn on_actor_turn_end(b: &mut FlatBattleState, uid: usize) {
     }
     a.tempo_ap_bonus = 0;
     a.tempo_fat_stacks = 0;
+    super::flight::on_turn_end_flight(b, uid);
+    let a = &mut b.actors[uid];
     a.hit_enemies_mask = 0;
     a.exploit_mask = 0;
     a.clear_gain_ground_tiles();
@@ -874,6 +905,7 @@ pub fn on_actor_turn_end(b: &mut FlatBattleState, uid: usize) {
     }
     // Gen 88 (#53): Shield Sergeant also auto-grants Shieldwall on turn end if adjacent & |Δlevel| <= 1!
     if b.actors[uid].alive()
+        && !b.actors[uid].is_airborne()
         && b.actors[uid].has_shield()
         && (b.actors[uid].skills & SK_SHIELDWALL) != 0
         && (b.actors[uid].effects & EFF_SHIELDWALL) == 0
@@ -889,6 +921,7 @@ pub fn on_actor_turn_end(b: &mut FlatBattleState, uid: usize) {
             if nb >= 0 && b.occ_actor[nb as usize] >= 0 && (b.map.levels[nb as usize] - my_lvl).abs() <= 1 {
                 let ou = b.occ_actor[nb as usize] as usize;
                 if b.actors[ou].alive()
+                    && !b.actors[ou].is_airborne()
                     && b.actors[ou].side == b.actors[uid].side
                     && b.actors[ou].faction == b.actors[uid].faction
                     && b.actors[ou].has_shield()
@@ -994,6 +1027,7 @@ pub fn on_actor_turn_end(b: &mut FlatBattleState, uid: usize) {
         let tu = b.actors[uid].tile as usize;
         if tu < b.map.n_tiles {
             let my_side = b.actors[uid].side;
+            let my_air = b.actors[uid].is_airborne();
             let mut src_u: Option<usize> = None;
             for d in 0..6 {
                 let nb = b.map.neighbors[tu][d];
@@ -1001,7 +1035,8 @@ pub fn on_actor_turn_end(b: &mut FlatBattleState, uid: usize) {
                     let ou = b.occ_actor[nb as usize] as usize;
                     if ou < b.n_actors && b.actors[ou].alive() {
                         let oa = &b.actors[ou];
-                        if (oa.uc_perks & UCPERK_GRAVE_COLD) != 0
+                        if oa.is_airborne() == my_air
+                            && (oa.uc_perks & UCPERK_GRAVE_COLD) != 0
                             && (oa.effects2 & EFF2_UC_BONE_PILE) == 0
                             && (oa.side != my_side || (oa.uc_perks & UCPERK_ROT_RESTRAINT) == 0)
                         {

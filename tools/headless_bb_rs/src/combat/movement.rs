@@ -9,7 +9,7 @@ use super::effects::{
 };
 use super::death::{on_actor_killed, try_command_link_share_death};
 use super::attack::{execute_attack, execute_attack_report_hit};
-use crate::hex::{slips_away, zoc_count_at, ReachGrid};
+use crate::hex::{slips_away, zoc_count_at_layer, ReachGrid};
 use crate::state::*;
 
 /// Find legal Unhold `actives.fling_back` destination BEHIND THE UNHOLD (`u_tile`), NOT behind the target!
@@ -67,7 +67,7 @@ pub fn execute_fling_back(b: &mut FlatBattleState, atk_uid: usize, tgt_uid: usiz
     if atk_uid >= b.n_actors || tgt_uid >= b.n_actors || atk_uid == tgt_uid {
         return false;
     }
-    if !b.actors[atk_uid].alive() || !b.actors[tgt_uid].alive() {
+    if !b.actors[atk_uid].alive() || !b.actors[tgt_uid].alive() || !b.actors[atk_uid].same_layer(&b.actors[tgt_uid]) {
         return false;
     }
     if (b.actors[atk_uid].skills & SK_FLING_BACK) == 0 || b.actors[atk_uid].is_rooted() || b.actors[atk_uid].ap < 4 {
@@ -238,7 +238,7 @@ fn zoc_strike_direct(ssid: u8) -> f32 {
 /// spent as soon as another enemy stands in contact.
 pub(super) fn spearwall_ready(b: &FlatBattleState, eu: usize, mover: usize) -> bool {
     let e = &b.actors[eu];
-    if e.effects & EFF_SPEARWALL == 0 || !e.has_zoc() || e.tile < 0 {
+    if e.is_airborne() || b.actors[mover].is_airborne() || e.effects & EFF_SPEARWALL == 0 || !e.has_ground_zoc() || e.tile < 0 {
         return false;
     }
     if e.perks & PERK_MAST_SPEAR != 0 {
@@ -247,33 +247,33 @@ pub(super) fn spearwall_ready(b: &FlatBattleState, eu: usize, mover: usize) -> b
     let others = b.map.neighbors[e.tile as usize].iter().filter(|&&t| {
         t >= 0 && (b.map.levels[t as usize] - b.map.levels[e.tile as usize]).abs() <= 1
             && usize::try_from(b.occ_actor[t as usize])
-                .is_ok_and(|o| o != mover && b.actors[o].side != e.side && b.actors[o].has_zoc())
+                .is_ok_and(|o| o != mover && b.actors[o].side != e.side && b.actors[o].has_ground_zoc())
     }).count();
-    others + usize::from(b.actors[mover].has_zoc()) <= 1
+    others + usize::from(b.actors[mover].has_ground_zoc()) <= 1
 }
 
 /// `actor.onMovementFinish` after a move, leap or charge of its own: whoever faces more enemies than before
 /// this turn may lose heart, and burning ground burns.
 pub(super) fn settle_arrival(b: &mut FlatBattleState, uid: usize) {
     let a = &b.actors[uid];
-    let (tile, side) = (a.tile, a.side);
+    let (tile, side, air) = (a.tile, a.side, a.is_airborne());
     if a.morale != MORALE_FLEEING {
         let difficulty = (50 - i32::from(a.xp_val) / 10).max(10);
         for next in b.map.neighbors[tile as usize] {
             let Some(other) = (next >= 0).then(|| b.occ_actor[next as usize]).filter(|&o| o >= 0) else { continue };
             let other = other as usize;
-            if b.actors[other].side == side || !b.actors[other].alive() {
+            if b.actors[other].side == side || !b.actors[other].alive() || b.actors[other].is_airborne() != air {
                 continue;
             }
-            let foes = zoc_count_at(b, next, b.actors[other].side) as i8;
+            let foes = zoc_count_at_layer(b, next, b.actors[other].side, air) as i8;
             if b.actors[other].max_foes < foes {
                 check_morale_dir(b, other, -1, difficulty);
                 b.actors[other].max_foes = foes;
             }
         }
     }
-    b.actors[uid].max_foes = zoc_count_at(b, tile, side).max(1) as i8;
-    if b.fire_tile_turns[tile as usize] > 0 {
+    b.actors[uid].max_foes = zoc_count_at_layer(b, tile, side, air).max(1) as i8;
+    if !air && b.fire_tile_turns[tile as usize] > 0 {
         apply_fire_tile_damage(b, uid);
     }
 }
@@ -281,12 +281,13 @@ pub(super) fn settle_arrival(b: &mut FlatBattleState, uid: usize) {
 /// The same after a push or pull: the victim itself may lose heart among more enemies.
 pub fn settle_push(b: &mut FlatBattleState, uid: usize) {
     let a = &b.actors[uid];
-    let (tile, foes) = (a.tile, zoc_count_at(b, a.tile, a.side) as i8);
+    let air = a.is_airborne();
+    let (tile, foes) = (a.tile, zoc_count_at_layer(b, a.tile, a.side, air) as i8);
     if a.max_foes < foes {
         check_morale_dir(b, uid, -1, 40);
     }
     b.actors[uid].max_foes = foes.max(1);
-    if b.fire_tile_turns[tile as usize] > 0 {
+    if !air && b.fire_tile_turns[tile as usize] > 0 {
         apply_fire_tile_damage(b, uid);
     }
 }
@@ -315,15 +316,16 @@ pub fn move_actor_opts(b: &mut FlatBattleState, uid: usize, dest: i16, ap_cost: 
     let conquered = b.actors[uid].talents.has(Talent::Vanquisher) && b.actors[uid].has_gain_ground_tile(dest);
     // Gen 88 (#39): Moving clears Gain Ground tiles
     b.actors[uid].clear_gain_ground_tiles();
-    // Check ZoC AoO if leaving hostile ZoC (bypassed by Footwork or `rf_cover_ally`)
-    if !ignore_zoc && !covered && !slips_away(b, uid, old_t) && zoc_count_at(b, old_t, b.actors[uid].side) > 0 {
+    let mover_air = b.actors[uid].is_airborne();
+    // Check ZoC AoO if leaving hostile same-layer ZoC (bypassed by Footwork or `rf_cover_ally`)
+    if !ignore_zoc && !covered && !slips_away(b, uid, old_t) && zoc_count_at_layer(b, old_t, b.actors[uid].side, mover_air) > 0 {
         let side = b.actors[uid].side;
         for d in 0..6 {
             let nb = b.map.neighbors[old_t as usize][d];
             if nb >= 0 && b.occ_actor[nb as usize] >= 0 {
                 let eu = b.occ_actor[nb as usize] as usize;
-                if b.actors[eu].side != side && b.actors[eu].has_zoc()
-                    && (b.map.levels[nb as usize] - b.map.levels[old_t as usize]).abs() <= 1
+                let lvl_ok = mover_air || (b.map.levels[nb as usize] - b.map.levels[old_t as usize]).abs() <= 1;
+                if b.actors[eu].side != side && b.actors[eu].has_zoc_on_layer(mover_air) && lvl_ok
                 {
                     let rode = b.actors[uid].mount.riding;
                     let hit = opportunity_attack(b, eu, uid);
@@ -345,35 +347,37 @@ pub fn move_actor_opts(b: &mut FlatBattleState, uid: usize, dest: i16, ap_cost: 
             }
         }
     }
-    // Check hostile Spearwall trigger upon stepping adjacent to a Spearwall unit
+    // Check hostile Spearwall trigger upon stepping adjacent to a Spearwall unit (grounded movers only)
     let side = b.actors[uid].side;
-    for d in 0..6 {
-        let nb = b.map.neighbors[dest as usize][d];
-        if nb >= 0 && b.occ_actor[nb as usize] >= 0 {
-            let eu = b.occ_actor[nb as usize] as usize;
-            if b.actors[eu].side != side && spearwall_ready(b, eu, uid)
-                && (b.map.levels[nb as usize] - b.map.levels[dest as usize]).abs() <= 1
-            {
-                let mut p = AttackProfile::primary_of(&b.actors[eu]);
-                p.ap_cost = 0;
-                p.fat_cost = 0;
-                p.spearwall_reaction = true;
-                let hp_before = b.actors[uid].hp;
-                let arm_before = b.actors[uid].body_arm + b.actors[uid].head_arm;
-                let sh_before = b.actors[uid].uc_mummy_shell[0] + b.actors[uid].uc_mummy_shell[1];
-                execute_attack(b, eu, uid, &p);
-                if !b.actors[uid].alive() {
-                    return false;
-                }
-                // Spearwall hit repels the stepping actor back to `old_t` (still spends AP/fat)!
-                if b.actors[uid].hp < hp_before
-                    || (b.actors[uid].body_arm + b.actors[uid].head_arm) < arm_before
-                    || (b.actors[uid].uc_mummy_shell[0] + b.actors[uid].uc_mummy_shell[1]) < sh_before
+    if !b.actors[uid].is_airborne() {
+        for d in 0..6 {
+            let nb = b.map.neighbors[dest as usize][d];
+            if nb >= 0 && b.occ_actor[nb as usize] >= 0 {
+                let eu = b.occ_actor[nb as usize] as usize;
+                if b.actors[eu].side != side && spearwall_ready(b, eu, uid)
+                    && (b.map.levels[nb as usize] - b.map.levels[dest as usize]).abs() <= 1
                 {
-                    b.actors[uid].ap = (b.actors[uid].ap - ap_cost).max(0);
-                    b.actors[uid].spend_move_fatigue(fat_cost);
-                    b.actors[uid].effects &= !EFF_COVERED_BY_ALLY;
-                    return false;
+                    let mut p = AttackProfile::primary_of(&b.actors[eu]);
+                    p.ap_cost = 0;
+                    p.fat_cost = 0;
+                    p.spearwall_reaction = true;
+                    let hp_before = b.actors[uid].hp;
+                    let arm_before = b.actors[uid].body_arm + b.actors[uid].head_arm;
+                    let sh_before = b.actors[uid].uc_mummy_shell[0] + b.actors[uid].uc_mummy_shell[1];
+                    execute_attack(b, eu, uid, &p);
+                    if !b.actors[uid].alive() {
+                        return false;
+                    }
+                    // Spearwall hit repels the stepping actor back to `old_t` (still spends AP/fat)!
+                    if b.actors[uid].hp < hp_before
+                        || (b.actors[uid].body_arm + b.actors[uid].head_arm) < arm_before
+                        || (b.actors[uid].uc_mummy_shell[0] + b.actors[uid].uc_mummy_shell[1]) < sh_before
+                    {
+                        b.actors[uid].ap = (b.actors[uid].ap - ap_cost).max(0);
+                        b.actors[uid].spend_move_fatigue(fat_cost);
+                        b.actors[uid].effects &= !EFF_COVERED_BY_ALLY;
+                        return false;
+                    }
                 }
             }
         }

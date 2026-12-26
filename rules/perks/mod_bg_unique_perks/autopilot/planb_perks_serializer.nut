@@ -1705,12 +1705,20 @@ F.serializeActorSkillsJson <- function( _ctx )
                     local rMaxR = rPri.getMaxRange();
                     local rMaxLvl = 4;
                     try { rMaxLvl = rPri.m.MaxLevelDifference; } catch (eRML) {}
+                    local pfStep = null;
+                    try {
+                        local rtStep = ::getroottable();
+                        if ("PaleSovereign" in rtStep && ::PaleSovereign != null && "Flight" in ::PaleSovereign && ::PaleSovereign.Flight.isEnabled())
+                            pfStep = ::PaleSovereign.Flight;
+                    } catch (ePFSt) {}
+                    local userAirStep = pfStep != null && pfStep.isAirborne(_actor);
                     local rFoes = [];
                     foreach (vf in visActors)
                     {
                         if (vf == null || vf.isAlliedWith(_actor)) continue;
                         local vft = vf.getTile();
-                        if (vft != null) rFoes.push([vf.getID(), vft]);
+                        local vfAir = pfStep != null && pfStep.isAirborne(vf);
+                        if (vft != null) rFoes.push([vf.getID(), vft, vfAir]);
                     }
                     if (rFoes.len() > 0)
                     {
@@ -1730,20 +1738,22 @@ F.serializeActorSkillsJson <- function( _ctx )
                                 if (!curR.hasNextTile(rd)) continue;
                                 local nxtR = curR.getNextTile(rd);
                                 if (nxtR == null || (nxtR.ID in rSeen)) continue;
-                                if (!nxtR.IsEmpty || ::Math.abs(nxtR.Level - curR.Level) > 1) continue;
+                                if (!nxtR.IsEmpty || ::Math.abs(nxtR.Level - curR.Level) > (userAirStep ? 3 : 1)) continue;
                                 rSeen[nxtR.ID] <- curD + 1;
                                 rQ.push(nxtR);
-                                if (nxtR.getZoneOfControlCountOtherThan(rFactions) > 0) continue;
+                                if (!userAirStep && nxtR.getZoneOfControlCountOtherThan(rFactions) > 0) continue;
                                 local okBuf = "";
                                 local okCnt = 0;
                                 foreach (rfPair in rFoes)
                                 {
                                     local rft = rfPair[1];
+                                    local rfAir = rfPair[2];
                                     local dRF = nxtR.getDistanceTo(rft);
                                     local dlRF = nxtR.Level - rft.Level;
-                                    if (dRF >= rMinR && dRF <= rMaxR + ::Math.max(0, dlRF) && ::Math.abs(dlRF) <= rMaxLvl)
+                                    local effMaxLvl = (userAirStep || rfAir) ? ::Math.max(4, rMaxLvl) : rMaxLvl;
+                                    if (dRF >= rMinR && dRF <= rMaxR + ::Math.max(0, dlRF) && ::Math.abs(dlRF) <= effMaxLvl)
                                     {
-                                        if (nxtR.hasLineOfSightTo(rft, rVis))
+                                        if (userAirStep || rfAir || nxtR.hasLineOfSightTo(rft, rVis))
                                         {
                                             okBuf += (okCnt > 0 ? "," : "") + rfPair[0];
                                             ++okCnt;

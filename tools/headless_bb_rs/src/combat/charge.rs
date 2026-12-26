@@ -6,14 +6,23 @@ use super::effects::{clear_cover_ally_link, try_apply_grave_chill};
 use super::morale::check_morale_dir;
 use super::effects::{on_actor_used_active_skill, on_non_free_skill_executed};
 use super::mount::{
-    fixed_hit, has_mainhand_melee, hostiles_around, is_startled_at, neighbors, pierce, resolve_pull,
+    fixed_hit, has_mainhand_melee, hostiles_around, hostiles_around_layer,
+    is_startled_at_layer, neighbors, pierce, resolve_pull,
 };
 use super::movement::{opportunity_attack, settle_arrival, settle_push, spearwall_ready};
 use super::profile::{AttackProfile, MountStrike};
-use crate::hex::zoc_count_at;
+use crate::hex::{zoc_count_at, zoc_count_at_layer};
 use crate::state::*;
 
 const MAX_PATH: usize = 6;
+
+#[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
+pub enum ChargeMode {
+    #[default]
+    Ground,
+    Dive,
+    Air,
+}
 
 #[derive(Copy, Clone, Debug)]
 pub struct ChargePlan {
@@ -33,6 +42,7 @@ pub struct ChargePlan {
     pub spectral: bool,
     /// Enemies a spectral charge phases through.
     pub passed: i32,
+    pub mode: ChargeMode,
 }
 
 impl ChargePlan {
@@ -58,9 +68,19 @@ fn is_empty(b: &FlatBattleState, tile: i16) -> bool {
     b.occ_actor[tile as usize] < 0 && b.map.static_blocked[tile as usize] == 0
 }
 
+/// Ground charge midpoint occupancy check: allows passing underneath an airborne actor on an unblocked tile (§2.1.2).
+fn is_ground_charge_passable(b: &FlatBattleState, tile: i16, allow_airborne_occ: bool) -> bool {
+    let tu = tile as usize;
+    if b.map.static_blocked[tu] != 0 {
+        return false;
+    }
+    let occ = b.occ_actor[tu];
+    occ < 0 || (allow_airborne_occ && b.actors[occ as usize].alive() && b.actors[occ as usize].is_airborne())
+}
+
 /// `M.canChargeInto`.
-fn can_enter(b: &FlatBattleState, rules: &ChargeRules, from: i16, to: i16) -> bool {
-    if !is_empty(b, to) || level_gap(b, from, to).abs() > 1 {
+fn can_enter_step(b: &FlatBattleState, rules: &ChargeRules, from: i16, to: i16, allow_airborne_occ: bool) -> bool {
+    if !is_ground_charge_passable(b, to, allow_airborne_occ) || level_gap(b, from, to).abs() > 1 {
         return false;
     }
     match terrain(b, to) {
@@ -72,15 +92,137 @@ fn can_enter(b: &FlatBattleState, rules: &ChargeRules, from: i16, to: i16) -> bo
     }
 }
 
+fn can_enter(b: &FlatBattleState, rules: &ChargeRules, from: i16, to: i16) -> bool {
+    can_enter_step(b, rules, from, to, false)
+}
+
 /// `MC.canSpectralTraverse`, without the target check.
 fn can_phase(b: &FlatBattleState, from: i16, to: i16) -> bool {
     level_gap(b, from, to).abs() <= 3 && !matches!(terrain(b, to), Some(0 | 9))
         && (b.map.static_blocked[to as usize] == 0 || b.occ_actor[to as usize] >= 0)
 }
 
-/// The free weapon attack of a charge (`M.getChargeAttack`).
+/// Effective `ChargeRules` for `a` in its current stance (`Grounded` vs `Airborne`, §2.5).
+fn effective_charge_rules(a: &FlatActor, airborne: bool) -> ChargeRules {
+    if !a.is_flyer() {
+        return a.mount.charge;
+    }
+    let mut r = a.mount.charge;
+    if r.armor_mult <= 0.0 {
+        r.armor_mult = 1.0;
+    }
+    if r.cooldown == 0 {
+        r.cooldown = if a.mount.has_perk(HORSE_COMBAT) { 2 } else { 3 };
+    }
+    if r.turn == ChargeTurn::None && !a.is_solo_flyer() {
+        r.turn = ChargeTurn::Last;
+    } else if a.is_solo_flyer() && r.turn == ChargeTurn::None {
+        r.turn = ChargeTurn::Last;
+    }
+    if a.mount.family == MountFamily::Pegasus && airborne {
+        r.flags |= CHARGE_STAGGER;
+        if r.push == 0 {
+            r.push = 1;
+        }
+    }
+    let saddle_fat = if a.mount.saddle <= 0 {
+        0
+    } else if a.mount.saddle_weight >= 12 {
+        6
+    } else if a.mount.saddle_weight >= 6 {
+        3
+    } else {
+        2
+    };
+    if airborne {
+        r.ram = [0, 0, 6, 11, 16];
+        r.ram_len = 5;
+        r.extra_ram = 20;
+        let mut rng: i32 = if a.mount.riding
+            && matches!(a.mount.breed, MountBreed::RoyalPegasus | MountBreed::SanctumPegasus)
+        {
+            5
+        } else {
+            4
+        };
+        if a.flight.has_heavy_barding() {
+            rng -= 1;
+        }
+        if a.flight.has_wing_injury() {
+            rng -= 1;
+        }
+        r.range = rng.clamp(2, 5) as u8;
+        r.min_ap = if a.is_solo_flyer() { 7 } else { 6 };
+        r.mount_fat = if a.is_solo_flyer() { 0 } else { 20 + saddle_fat };
+    } else {
+        r.ram = [0, 0, 2, 5, 0];
+        r.ram_len = 4;
+        r.extra_ram = 0;
+        let mut rng: i32 = 3;
+        if a.flight.has_heavy_barding() {
+            rng -= 1;
+        }
+        r.range = rng.clamp(2, 3) as u8;
+        r.min_ap = if a.is_solo_flyer() { 6 } else { 5 };
+        r.mount_fat = if a.is_solo_flyer() {
+            0
+        } else {
+            let base = if a.mount.tier >= 4 && !a.mount.light { 29 } else { 25 };
+            base + saddle_fat
+        };
+    }
+    r
+}
+
+/// Solo flyer `RamOutput` for `actives.pale_beast_charge` (§2.5).
+fn solo_flyer_ram(a: &FlatActor, rules: &ChargeRules, input: &RamInput) -> RamOutput {
+    let mut synth = a.mount;
+    synth.charge = *rules;
+    synth.tier = match a.flight.size_value {
+        0..=3 => 1,
+        4..=5 => 2,
+        6..=7 => 3,
+        _ => 4,
+    };
+    synth.light = a.flight.size_value <= 5;
+    synth.load = i16::from(a.flight.body_weight) * 2;
+    synth.saddle_weight = 0;
+    ram(&synth, input)
+}
+
+/// Apply stance ram-only multiplier (`0.50–0.75x` grounded flyer, `1.00–1.30x` dive, `1.00x` air-to-air / ground cav, §2.5).
+/// Matches `M.ram` in `flight_charge.nut:247-256`: rounds `raw_base * ram_mult`, then applies pincer `floor(* 1.25 / 1.50)`.
+fn scale_ram_for_flight(a: &FlatActor, mode: ChargeMode, input: &RamInput, mut hit: RamOutput) -> RamOutput {
+    if !a.is_flyer() {
+        return hit;
+    }
+    let mult = match mode {
+        ChargeMode::Ground => a.flight.ground_ram_mult(),
+        ChargeMode::Dive => a.flight.dive_ram_mult(),
+        ChargeMode::Air => 1.0,
+    };
+    let raw_base = hit.distance + hit.tier + hit.weight + hit.speed;
+    let base_total = ((raw_base as f32 * mult).round() as i32).max(0);
+    hit.total = match input.pincer {
+        _ if input.braced => base_total,
+        0 => base_total,
+        1 => mount_floor(base_total as f32 * 1.25),
+        _ => mount_floor(base_total as f32 * 1.50),
+    };
+    hit
+}
+
+/// The free weapon attack of a charge (`M.getChargeAttack`, or primary melee attack for solo flyers).
 fn charge_attack(b: &FlatBattleState, uid: usize) -> Option<AttackProfile> {
     let a = &b.actors[uid];
+    if a.is_solo_flyer() {
+        if a.is_ranged() || a.disarm_turns > 0 {
+            return None;
+        }
+        let mut p = AttackProfile::primary_of(a);
+        p.is_free_counter = false;
+        return (!p.is_ranged && p.min_r <= 1).then_some(p);
+    }
     if !has_mainhand_melee(a) || a.lance.is_broken() {
         return None;
     }
@@ -91,7 +233,8 @@ fn charge_attack(b: &FlatBattleState, uid: usize) -> Option<AttackProfile> {
 
 /// What the next charge costs: `(rider AP, rider fatigue, mount fatigue)`; `None` without a weapon to charge with.
 pub(crate) fn charge_price(b: &FlatBattleState, uid: usize, spectral: bool) -> Option<(i16, i16, i16)> {
-    if b.actors[uid].mount.charge.ram_len == 0 {
+    let a = &b.actors[uid];
+    if !a.is_flyer() && a.mount.charge.ram_len == 0 {
         return None;
     }
     let (ap, fatigue, _, mount_fat) = charge_cost(b, uid, &charge_attack(b, uid)?, spectral);
@@ -101,6 +244,17 @@ pub(crate) fn charge_price(b: &FlatBattleState, uid: usize, spectral: bool) -> O
 /// `(rider AP, rider fatigue, weapon part of it, mount fatigue)`.
 fn charge_cost(b: &FlatBattleState, uid: usize, attack: &AttackProfile, spectral: bool) -> (i16, i16, i16, i16) {
     let a = &b.actors[uid];
+    let air = a.is_airborne();
+    if a.is_solo_flyer() {
+        let ap = if air { 7 } else { 6 };
+        let fat = if a.uses_fatigue() || a.is_uc_deathless() {
+            (20.0 * a.fatigue_effect_mult()).round() as i16
+        } else {
+            0
+        };
+        return (ap, fat, 0, 0);
+    }
+    let rules = effective_charge_rules(a, air);
     // `M.getSwingAP`: a free swing still counts at its full price.
     let untaxed = if attack.ap_cost <= 0 {
         a.mount.swing_ap.into()
@@ -109,9 +263,10 @@ fn charge_cost(b: &FlatBattleState, uid: usize, attack: &AttackProfile, spectral
     } else {
         attack.ap_cost - 1
     };
-    let ap = (untaxed + 1).clamp(a.mount.charge.min_ap.max(5), 7);
+    let ground_ap = (untaxed + 1).clamp(a.mount.charge.min_ap.max(5), 7);
+    let ap = if air { (ground_ap + 1).clamp(6, 8) } else { ground_ap };
     let weapon = if attack.fat_is_final { attack.fat_cost } else { a.active_skill_fat_cost(attack.fat_cost) };
-    let mount = if spectral { FAT_SPECTRAL_CHARGE } else { a.mount.charge.mount_fat };
+    let mount = if spectral { FAT_SPECTRAL_CHARGE } else { rules.mount_fat };
     let own = if a.uses_fatigue() || a.is_uc_deathless() { (10.0 * a.fatigue_effect_mult()).round() as i16 } else { 0 };
     (ap, own + weapon, weapon, mount)
 }
@@ -133,24 +288,59 @@ pub(crate) struct Launch {
 pub(crate) fn can_charge_from(b: &FlatBattleState, uid: usize, start: &Launch, spectral: bool) -> bool {
     let a = &b.actors[uid];
     let m = &a.mount;
-    if !m.riding || m.charge.ram_len == 0 || m.cooldown > 0 || m.charged || m.wheeled || m.disengaged
-        || a.is_rooted() || a.is_stunned() || spectral && m.rider != RiderKind::Spectral
+    let air = a.is_airborne();
+    if a.is_solo_flyer() {
+        if spectral || m.cooldown > 0 || m.charged || m.wheeled || m.disengaged || a.is_rooted() || a.is_stunned() {
+            return false;
+        }
+        let Some(attack) = charge_attack(b, uid) else { return false };
+        let (ap, fat, _, _) = charge_cost(b, uid, &attack, false);
+        return a.ap - start.ap >= ap
+            && a.can_afford_skill_fat(fat + start.fat)
+            && zoc_count_at_layer(b, start.tile, a.side, air) == 0;
+    }
+    if !m.riding
+        || (!a.is_flyer() && m.charge.ram_len == 0)
+        || m.cooldown > 0
+        || m.charged
+        || m.wheeled
+        || m.disengaged
+        || a.is_rooted()
+        || a.is_stunned()
+        || spectral && m.rider != RiderKind::Spectral
     {
         return false;
     }
     let Some(attack) = charge_attack(b, uid) else { return false };
     let (ap, fat, _, mount_fat) = charge_cost(b, uid, &attack, spectral);
-    a.ap - start.ap >= ap && a.can_afford_skill_fat(fat) && m.fat_left() - start.fat >= mount_fat
-        && (spectral || zoc_count_at(b, start.tile, a.side) == 0 && !is_startled_at(b, uid, start.tile))
+    a.ap - start.ap >= ap
+        && a.can_afford_skill_fat(fat)
+        && m.fat_left() - start.fat >= mount_fat
+        && (spectral || (zoc_count_at_layer(b, start.tile, a.side, air) == 0 && !is_startled_at_layer(b, uid, start.tile, air)))
 }
 
 /// Whether a mount can run the first two tiles from `tile` in this direction.
 pub(crate) fn lane_open(b: &FlatBattleState, uid: usize, tile: i16, dir: usize) -> bool {
-    let rules = &b.actors[uid].mount.charge;
+    let a = &b.actors[uid];
+    if a.is_airborne() {
+        let mut from = tile;
+        for i in 0..2 {
+            let next = b.map.neighbors[from as usize][dir];
+            if next < 0 || !super::flight::can_fly_through(b, uid, next) {
+                return false;
+            }
+            if i == 1 && !super::flight::can_hover_at(b, next) {
+                return false;
+            }
+            from = next;
+        }
+        return true;
+    }
+    let rules = effective_charge_rules(a, false);
     let mut from = tile;
-    for _ in 0..2 {
+    for i in 0..2 {
         let next = b.map.neighbors[from as usize][dir];
-        if next < 0 || !can_enter(b, rules, from, next) {
+        if next < 0 || !can_enter_step(b, &rules, from, next, i == 0) {
             return false;
         }
         from = next;
@@ -158,10 +348,14 @@ pub(crate) fn lane_open(b: &FlatBattleState, uid: usize, tile: i16, dir: usize) 
     true
 }
 
-/// `M.canPin`.
+/// `M.canPin`: same-layer ground allies pin ground targets (including for air-to-ground dive pincers, §2.8).
 fn can_pin(b: &FlatBattleState, ally: usize, target: usize) -> bool {
     let (a, t) = (&b.actors[ally], &b.actors[target]);
-    a.alive_on_map() && a.has_zoc() && b.map.tile_dist(a.tile, t.tile) == 1 && level_gap(b, a.tile, t.tile).abs() <= 1
+    a.alive_on_map()
+        && a.same_layer(t)
+        && a.has_zoc_on_layer(t.is_airborne())
+        && b.map.tile_dist(a.tile, t.tile) == 1
+        && (t.is_airborne() || level_gap(b, a.tile, t.tile).abs() <= 1)
 }
 
 fn pincer_walkers(b: &FlatBattleState, rider: usize, target: usize) -> u64 {
@@ -191,13 +385,18 @@ fn pincer_tier(b: &FlatBattleState, walkers: u64, target: usize, landing: i16) -
 /// The braced thrust of a defender on foot (`M.canBrace`, `M.getBraceSkill`).
 fn brace_attack(b: &FlatBattleState, defender: usize, charger: usize) -> Option<AttackProfile> {
     let d = &b.actors[defender];
-    if d.mount.is_cavalry() || !has_mainhand_melee(d) || d.flags2 & FL2_HAS_SPEAR_WEP == 0 || d.lance.held || !d.has_zoc()
+    if d.is_airborne()
+        || d.mount.is_cavalry()
+        || !has_mainhand_melee(d)
+        || d.flags2 & FL2_HAS_SPEAR_WEP == 0
+        || d.lance.held
+        || !d.has_ground_zoc()
         || b.cavalry_round.braced >> defender.min(63) & 1 != 0
     {
         return None;
     }
     let crowded = neighbors(b, d.tile)
-        .any(|o| o != charger && b.actors[o].side != d.side && level_gap(b, d.tile, b.actors[o].tile).abs() <= 1);
+        .any(|o| o != charger && !b.actors[o].is_airborne() && b.actors[o].side != d.side && level_gap(b, d.tile, b.actors[o].tile).abs() <= 1);
     let mut p = AttackProfile::primary_of(d);
     let piercing = if p.dmg_meta & SDMG_KNOWN != 0 { p.dmg_meta & SDMG_PIERCING != 0 } else { d.pri_is_pierce != 0 };
     if crowded || !piercing || p.is_ranged || p.is_aoe || p.min_r > 1 {
@@ -216,7 +415,9 @@ fn free(p: &mut AttackProfile) {
 }
 
 fn spearwalls_around(b: &FlatBattleState, side: u8, tile: i16) -> i32 {
-    neighbors(b, tile).filter(|&o| b.actors[o].side != side && b.actors[o].effects & EFF_SPEARWALL != 0).count() as i32
+    neighbors(b, tile)
+        .filter(|&o| !b.actors[o].is_airborne() && b.actors[o].side != side && b.actors[o].effects & EFF_SPEARWALL != 0)
+        .count() as i32
 }
 
 /// Rider initiative once the charge's own fatigue is paid.
@@ -243,28 +444,54 @@ pub(crate) fn each_charge(
     b: &FlatBattleState, uid: usize, start: &Launch, target: usize, spectral: bool, mut visit: impl FnMut(ChargePlan),
 ) {
     let (a, t) = (&b.actors[uid], &b.actors[target]);
+    let a_air = a.is_airborne();
+    let t_air = t.is_airborne();
+    // Quadrant 3 (§2.5): Ground -> Air is strictly forbidden for all ground & grounded-flyer chargers!
+    if !a_air && t_air {
+        return;
+    }
+    let mode = match (a_air, t_air) {
+        (false, false) => ChargeMode::Ground,
+        (true, false) => {
+            // Quadrant 4 (§2.3 / §2.5): Air -> Ground dive requires having spent >= 1 turn start airborne!
+            if !a.flight.can_dive_on_round(b.round) {
+                return;
+            }
+            ChargeMode::Dive
+        }
+        (true, true) => ChargeMode::Air,
+        (false, true) => unreachable!(),
+    };
     let m = &a.mount;
-    let rules = &m.charge;
+    let rules = effective_charge_rules(a, a_air);
     let range = usize::from(rules.range).min(MAX_PATH);
     let distance = b.map.tile_dist(start.tile, t.tile) as usize;
-    if distance > range + 1 || !t.alive_on_map() || t.side == a.side {
+    if range < 2 || distance > range + 1 || !t.alive_on_map() || t.side == a.side {
         return;
     }
     let Some(attack) = charge_attack(b, uid) else { return };
     let (_, fatigue, _, _) = charge_cost(b, uid, &attack, spectral);
-    let ignores_zones = spectral || rules.flags & CHARGE_IGNORE_ZOC != 0;
+    let ignores_zones = spectral || mode == ChargeMode::Dive || rules.flags & CHARGE_IGNORE_ZOC != 0;
     let walkers = pincer_walkers(b, uid, target);
     let mut input = RamInput {
         wheel_bonus: m.wheel_rounds > 0,
         initiative: charge_initiative(a, fatigue),
-        mount_fat: (m.fat + start.fat).into(),
+        mount_fat: if a.is_solo_flyer() { 0 } else { (m.fat + start.fat).into() },
         spectral,
         ..RamInput::default()
     };
-    let started_calm = !is_startled_at(b, uid, start.tile);
-    let brace = brace_attack(b, target, uid).is_some();
+    let started_calm = !is_startled_at_layer(b, uid, start.tile, a_air);
+    let brace = mode != ChargeMode::Air && brace_attack(b, target, uid).is_some();
     let soul = spectral_damage(b, uid);
-    let lengths = if spectral { 2..=range } else { distance.saturating_sub(1).max(2)..=range.min(distance) };
+    let lengths = if spectral || a_air {
+        2..=range
+    } else {
+        distance.saturating_sub(1).max(2)..=range.min(distance)
+    };
+    let max_landing_gap = if mode == ChargeMode::Air { 3 } else { 1 };
+    let end_air = mode == ChargeMode::Air;
+    let mut synth_mount = *m;
+    synth_mount.charge = rules;
     for dir in 0..6 {
         for len in lengths.clone() {
             let first_turn = match rules.turn {
@@ -276,35 +503,47 @@ pub(crate) fn each_charge(
             let turns = std::iter::once((None, dir))
                 .chain((first_turn..len).flat_map(|at| [(Some(at), (dir + 1) % 6), (Some(at), (dir + 5) % 6)]));
             for (turn_at, turned_dir) in turns {
-                let Some((path, passed)) = trace(b, uid, start.tile, target, dir, len, turn_at, turned_dir, spectral) else { continue };
+                let Some((path, passed)) = trace(b, uid, start.tile, target, dir, len, turn_at, turned_dir, spectral, mode, &rules) else { continue };
                 let landing = path[len - 1];
                 let last_dir = if turn_at.is_some() { turned_dir } else { dir };
                 let facing = match direction(b, landing, t.tile) {
-                    Some(d) if level_gap(b, landing, t.tile).abs() <= 1 => (d + 6 - last_dir) % 6,
+                    Some(d) if level_gap(b, landing, t.tile).abs() <= max_landing_gap => (d + 6 - last_dir) % 6,
                     _ => continue,
                 };
                 if !matches!(facing, 0 | 1 | 5) {
                     continue;
                 }
-                let zones = if ignores_zones { 0 } else {
-                    path[..len - 1].iter().filter(|&&p| zoc_count_at(b, p, a.side) > 0).count() as i32
+                let zones = if ignores_zones {
+                    0
+                } else {
+                    path[..len - 1].iter().filter(|&&p| zoc_count_at_layer(b, p, a.side, a_air) > 0).count() as i32
                 };
                 if zones > i32::from(rules.zones) {
                     continue;
                 }
-                let startled = started_calm && is_startled_at(b, uid, landing);
+                let startled = !end_air && started_calm && is_startled_at_layer(b, uid, landing, false);
                 let pincer = pincer_tier(b, walkers, target, landing);
-                let hazard = if rules.flags & CHARGE_IGNORE_SPEARWALL != 0 { 0 } else { spearwalls_around(b, a.side, landing) };
+                let hazard = if end_air || rules.flags & CHARGE_IGNORE_SPEARWALL != 0 {
+                    0
+                } else {
+                    spearwalls_around(b, a.side, landing)
+                };
                 input.distance = len as i32;
                 input.turned = turn_at.is_some() && !spectral;
                 input.startled = startled;
                 input.pincer = if spectral { 0 } else { pincer };
-                let hit = ram(m, &input);
+                let raw_hit = if a.is_solo_flyer() {
+                    solo_flyer_ram(a, &rules, &input)
+                } else {
+                    ram(&synth_mount, &input)
+                };
+                let hit = scale_ram_for_flight(a, mode, &input, raw_hit);
                 let damage = if spectral { hit.distance + hit.tier + soul.1 + passed * soul.0 } else { hit.total };
-                let score = damage * 10 + [0, 30, 60][usize::from(pincer)] - hazard * 150 - zones * 80
-                    - hostiles_around(b, uid, landing) * 15 - len as i32;
+                let sw_pen = if mode == ChargeMode::Dive { 180 } else { 150 };
+                let score = damage * 10 + [0, 30, 60][usize::from(pincer)] - hazard * sw_pen - zones * 80
+                    - hostiles_around_layer(b, a.side, landing, end_air) * 15 - len as i32;
                 visit(ChargePlan {
-                    target, path, len, turn_at, startled, zones, hazard, brace, pincer, ram: hit, score, spectral, passed,
+                    target, path, len, turn_at, startled, zones, hazard, brace, pincer, ram: hit, score, spectral, passed, mode,
                 });
             }
         }
@@ -315,7 +554,7 @@ pub(crate) fn each_charge(
 #[allow(clippy::too_many_arguments)]
 fn trace(
     b: &FlatBattleState, uid: usize, from: i16, target: usize, dir: usize, len: usize, turn_at: Option<usize>, turned: usize,
-    spectral: bool,
+    spectral: bool, mode: ChargeMode, rules: &ChargeRules,
 ) -> Option<([i16; MAX_PATH], i32)> {
     let a = &b.actors[uid];
     let mut path = [-1i16; MAX_PATH];
@@ -328,19 +567,60 @@ fn trace(
         if next < 0 {
             return None;
         }
-        if spectral {
-            if !can_phase(b, tile, next) || next == b.actors[target].tile || i + 1 == len && !is_empty(b, next) {
-                return None;
-            }
-            let occupant = b.occ_actor[next as usize];
-            if occupant >= 0 && b.actors[occupant as usize].alive() && b.actors[occupant as usize].side != a.side {
-                passed += 1;
-                if passed > 2 {
+        let is_landing = i + 1 == len;
+        match mode {
+            ChargeMode::Ground => {
+                if spectral {
+                    if !can_phase(b, tile, next) || next == b.actors[target].tile || is_landing && !is_empty(b, next) {
+                        return None;
+                    }
+                    let occupant = b.occ_actor[next as usize];
+                    if occupant >= 0 {
+                        let oa = &b.actors[occupant as usize];
+                        if oa.alive() && !oa.is_airborne() && oa.side != a.side {
+                            passed += 1;
+                            if passed > 2 {
+                                return None;
+                            }
+                        }
+                    }
+                } else if !can_enter_step(b, rules, tile, next, !is_landing) {
                     return None;
                 }
             }
-        } else if !can_enter(b, &a.mount.charge, tile, next) {
-            return None;
+            ChargeMode::Dive => {
+                if is_landing {
+                    if !super::flight::can_hover_at(b, next) {
+                        return None;
+                    }
+                } else if next == b.actors[target].tile || !super::flight::can_fly_through(b, uid, next) {
+                    return None;
+                }
+                // Spectral dive (`Air -> Ground`) strictly has `passed == 0` (§2.5).
+            }
+            ChargeMode::Air => {
+                if is_landing {
+                    if !super::flight::can_hover_at(b, next) {
+                        return None;
+                    }
+                } else if spectral {
+                    if matches!(terrain(b, next), Some(0)) || next == b.actors[target].tile {
+                        return None;
+                    }
+                    let occupant = b.occ_actor[next as usize];
+                    if occupant >= 0 {
+                        let oa = &b.actors[occupant as usize];
+                        if oa.alive() && oa.is_airborne() && oa.side != a.side {
+                            passed += 1;
+                            if passed > 2 {
+                                return None;
+                            }
+                        }
+                    }
+                } else if next == b.actors[target].tile || !super::flight::can_fly_through(b, uid, next) {
+                    return None;
+                }
+            }
         }
         *slot = next;
         tile = next;
@@ -380,13 +660,22 @@ struct Charge {
     walkers: u64,
     weapon_rolled: bool,
     ram_done: bool,
+    mode: ChargeMode,
+    rules: ChargeRules,
 }
 
 impl Charge {
     /// `M.isChargerFit`.
     fn rider_fit(&self, b: &FlatBattleState) -> bool {
         let a = &b.actors[self.rider];
-        a.alive_on_map() && a.mount.riding && !a.is_stunned() && !a.is_rooted() && has_mainhand_melee(a)
+        if !a.alive_on_map() || a.is_stunned() || a.is_rooted() {
+            return false;
+        }
+        if a.is_solo_flyer() {
+            !a.is_ranged() && a.disarm_turns == 0
+        } else {
+            a.mount.riding && has_mainhand_melee(a)
+        }
     }
 
     /// `M.isTargetFit`.
@@ -398,25 +687,55 @@ impl Charge {
 
     /// Reactions at a stop. `Err(true)` = thrown back, `Err(false)` = out of action.
     fn react(&mut self, b: &mut FlatBattleState, is_last: bool) -> Result<(), bool> {
-        let rules = b.actors[self.rider].mount.charge;
+        let rules = self.rules;
         let side = b.actors[self.rider].side;
-        let around = |b: &FlatBattleState, tile| -> Vec<usize> {
-            neighbors(b, tile).filter(|&o| b.actors[o].side != side).collect()
+        let is_dive = self.mode == ChargeMode::Dive;
+        let is_air = self.mode == ChargeMode::Air;
+        let around = |b: &FlatBattleState, tile, air_layer: bool| -> Vec<usize> {
+            neighbors(b, tile)
+                .filter(|&o| b.actors[o].side != side && b.actors[o].is_airborne() == air_layer)
+                .collect()
         };
         let tile = b.actors[self.rider].tile;
-        if rules.flags & CHARGE_IGNORE_SPEARWALL == 0 {
-            for enemy in around(b, tile) {
+        if !is_air && rules.flags & CHARGE_IGNORE_SPEARWALL == 0 {
+            for enemy in around(b, tile, false) {
                 let e = &b.actors[enemy];
-                if self.reacted >> enemy.min(63) & 1 != 0 || !spearwall_ready(b, enemy, self.rider)
+                if self.reacted >> enemy.min(63) & 1 != 0
                     || level_gap(b, tile, e.tile).abs() > 1
                 {
                     continue;
                 }
+                // For dive landings, charger is still airborne at reaction check so check ground spearwall readiness directly!
+                let sw_ok = if is_dive {
+                    e.effects & EFF_SPEARWALL != 0
+                        && e.has_ground_zoc()
+                        && (e.perks & PERK_MAST_SPEAR != 0
+                            || b.map.neighbors[e.tile as usize].iter().filter(|&&t| {
+                                t >= 0
+                                    && (b.map.levels[t as usize] - b.map.levels[e.tile as usize]).abs() <= 1
+                                    && usize::try_from(b.occ_actor[t as usize]).is_ok_and(|o| {
+                                        o != self.rider && b.actors[o].side != e.side && b.actors[o].has_ground_zoc()
+                                    })
+                            }).count() == 0)
+                } else {
+                    spearwall_ready(b, enemy, self.rider)
+                };
+                if !sw_ok {
+                    continue;
+                }
                 self.reacted |= 1 << enemy.min(63);
-                let mut p = AttackProfile::primary_of(e);
+                // Temporarily align layer if diving so melee spearwall attack resolves on the landing rider!
+                if is_dive {
+                    b.actors[self.rider].flight.flags &= !FL_FLIGHT_AIRBORNE;
+                }
+                let mut p = AttackProfile::primary_of(&b.actors[enemy]);
                 free(&mut p);
                 p.spearwall_reaction = true;
+                p.dive_reaction = is_dive;
                 let (_, hit) = execute_attack_report_hit(b, enemy, self.rider, &p);
+                if is_dive && b.actors[self.rider].alive() && b.actors[self.rider].mount.riding {
+                    b.actors[self.rider].flight.flags |= FL_FLIGHT_AIRBORNE;
+                }
                 if !self.rider_fit(b) {
                     return Err(false);
                 }
@@ -425,10 +744,11 @@ impl Charge {
                 }
             }
         }
-        if !is_last && rules.flags & CHARGE_IGNORE_ZOC == 0 {
-            for enemy in around(b, tile) {
+        if !is_last && !is_dive && rules.flags & CHARGE_IGNORE_ZOC == 0 {
+            for enemy in around(b, tile, is_air) {
                 let e = &b.actors[enemy];
-                if self.reacted >> enemy.min(63) & 1 != 0 || !e.has_zoc() || level_gap(b, tile, e.tile).abs() > 1 {
+                let lvl_ok = is_air || level_gap(b, tile, e.tile).abs() <= 1;
+                if self.reacted >> enemy.min(63) & 1 != 0 || !e.has_zoc_on_layer(is_air) || !lvl_ok {
                     continue;
                 }
                 self.reacted |= 1 << enemy.min(63);
@@ -443,12 +763,21 @@ impl Charge {
 
     /// `M.braceCharge`: `true` when the thrust landed.
     fn brace(&self, b: &mut FlatBattleState) -> bool {
-        if self.reacted >> self.target.min(63) & 1 != 0 {
+        if self.mode == ChargeMode::Air || self.reacted >> self.target.min(63) & 1 != 0 {
             return false;
         }
-        let Some(p) = brace_attack(b, self.target, self.rider) else { return false };
+        let Some(mut p) = brace_attack(b, self.target, self.rider) else { return false };
+        let is_dive = self.mode == ChargeMode::Dive;
+        p.dive_reaction = is_dive;
         b.cavalry_round.braced |= 1 << self.target.min(63);
-        execute_attack_report_hit(b, self.target, self.rider, &p).1
+        if is_dive {
+            b.actors[self.rider].flight.flags &= !FL_FLIGHT_AIRBORNE;
+        }
+        let hit = execute_attack_report_hit(b, self.target, self.rider, &p).1;
+        if is_dive && b.actors[self.rider].alive() && (b.actors[self.rider].mount.riding || b.actors[self.rider].is_solo_flyer()) {
+            b.actors[self.rider].flight.flags |= FL_FLIGHT_AIRBORNE;
+        }
+        hit
     }
 
     /// Hits, hooves and rear charges against morale (`M.checkChargeMorale`).
@@ -491,6 +820,13 @@ impl Charge {
     fn finish(&self, b: &mut FlatBattleState) {
         let killed = !b.actors[self.target].alive();
         let fit = self.rider_fit(b);
+        if self.mode == ChargeMode::Dive && b.actors[self.rider].alive() {
+            // Mandatory dive landing + 2-turn takeoff cooldown regardless of hit, miss, kill, or spearwall repel (§2.5)!
+            b.actors[self.rider].flight.stance_lock_until = b.round.saturating_add(2);
+            if b.actors[self.rider].is_airborne() {
+                super::flight::set_airborne(b, self.rider, false);
+            }
+        }
         let a = &mut b.actors[self.rider];
         if !a.alive() {
             return;
@@ -515,12 +851,19 @@ pub fn execute_charge(b: &mut FlatBattleState, uid: usize, plan: &ChargePlan) ->
     if !can_charge(b, uid, plan.spectral) {
         return false;
     }
+    if plan.mode == ChargeMode::Dive && !b.actors[uid].flight.can_dive_on_round(b.round) {
+        return false;
+    }
+    if plan.mode == ChargeMode::Ground && !b.actors[uid].is_airborne() && b.actors[plan.target].is_airborne() {
+        return false;
+    }
+    let rules = effective_charge_rules(&b.actors[uid], b.actors[uid].is_airborne());
     let mut input = RamInput {
         distance: plan.len as i32,
         turned: plan.turn_at.is_some() && !plan.spectral,
         startled: plan.startled,
         wheel_bonus: b.actors[uid].mount.wheel_rounds > 0,
-        mount_fat: b.actors[uid].mount.fat.into(),
+        mount_fat: if b.actors[uid].is_solo_flyer() { 0 } else { b.actors[uid].mount.fat.into() },
         spectral: plan.spectral,
         ..RamInput::default()
     };
@@ -534,13 +877,14 @@ pub fn execute_charge(b: &mut FlatBattleState, uid: usize, plan: &ChargePlan) ->
     a.effects &= !EFF_IJUG_CHARGED;
     a.effects2 |= EFF2_STEADY_BRACE_BROKEN;
     let m = &mut a.mount;
-    m.add_fat(mount_fat);
-    m.cooldown = m.charge.cooldown;
+    if mount_fat > 0 {
+        m.add_fat(mount_fat);
+    }
+    m.cooldown = rules.cooldown;
     m.wheel_rounds = 0;
     m.charged = true;
     m.exposed = true;
     m.moved = true;
-    let rules = m.charge;
     on_actor_used_active_skill(b, uid, false);
     on_non_free_skill_executed(b, uid, ap, true, false, false, false, false);
     let mut charge = Charge {
@@ -552,21 +896,36 @@ pub fn execute_charge(b: &mut FlatBattleState, uid: usize, plan: &ChargePlan) ->
         walkers: pincer_walkers(b, uid, plan.target),
         weapon_rolled: false,
         ram_done: false,
+        mode: plan.mode,
+        rules,
     };
     let last = plan.len - 1;
+    let is_dive = plan.mode == ChargeMode::Dive;
+    let is_air = plan.mode == ChargeMode::Air;
     for i in 0..plan.len {
         let tile = plan.path[i];
-        let stops = if plan.spectral {
-            pass_through(b, uid, tile);
+        let stops = if is_dive {
+            // Air-to-ground dive teleports straight over obstacles/ground units to `landing` (`i == last`),
+            // and spectral dive deals 0 transit hits (§2.5)!
+            i == last
+        } else if plan.spectral {
+            pass_through_layer(b, uid, tile, is_air);
             i == last
         } else {
-            i == last || plan.turn_at == Some(i + 1)
-                || rules.flags & CHARGE_IGNORE_ZOC == 0 && zoc_count_at(b, tile, b.actors[uid].side) > 0
+            let zoc_here = rules.flags & CHARGE_IGNORE_ZOC == 0
+                && zoc_count_at_layer(b, tile, b.actors[uid].side, is_air) > 0;
+            // Cannot stop on an occupied fly-through / airborne-occupied midpoint tile; only stop if `is_empty(b, tile)`.
+            i == last || ((plan.turn_at == Some(i + 1) || zoc_here) && is_empty(b, tile))
         };
         if !stops {
             continue;
         }
-        if !is_empty(b, tile) {
+        let tile_ok = if is_dive || is_air {
+            super::flight::can_hover_at(b, tile)
+        } else {
+            is_empty(b, tile)
+        };
+        if !tile_ok {
             charge.finish(b);
             return true;
         }
@@ -578,10 +937,21 @@ pub fn execute_charge(b: &mut FlatBattleState, uid: usize, plan: &ChargePlan) ->
         }
         if let Err(thrown_back) = charge.react(b, i == last) {
             if thrown_back {
-                let back = plan.path[..i].iter().rev().copied().find(|&t| is_empty(b, t)).unwrap_or(start);
-                if is_empty(b, back) {
-                    place(b, uid, back);
-                    settle_arrival(b, uid);
+                let back = if is_dive || is_air {
+                    plan.path[..i]
+                        .iter()
+                        .rev()
+                        .copied()
+                        .find(|&t| super::flight::can_hover_at(b, t))
+                        .unwrap_or(start)
+                } else {
+                    plan.path[..i].iter().rev().copied().find(|&t| is_empty(b, t)).unwrap_or(start)
+                };
+                if back == start || (if is_dive || is_air { super::flight::can_hover_at(b, back) } else { is_empty(b, back) }) {
+                    if back == start || is_empty(b, back) {
+                        place(b, uid, back);
+                        settle_arrival(b, uid);
+                    }
                 }
             }
             charge.finish(b);
@@ -593,6 +963,11 @@ pub fn execute_charge(b: &mut FlatBattleState, uid: usize, plan: &ChargePlan) ->
         return true;
     }
     input.braced = charge.brace(b);
+    // Once dive reaches the impact/weapon stage at `landing`, land immediately so melee strike & target layers match!
+    if is_dive && b.actors[uid].alive() && b.actors[uid].is_airborne() {
+        b.actors[uid].flight.stance_lock_until = b.round.saturating_add(2);
+        super::flight::set_airborne(b, uid, false);
+    }
     if !charge.rider_fit(b) || !charge.target_fit(b) {
         charge.finish(b);
         return true;
@@ -605,8 +980,11 @@ pub fn execute_charge(b: &mut FlatBattleState, uid: usize, plan: &ChargePlan) ->
     free(&mut strike);
     strike.is_free_counter = false;
     strike.pincer = pincer;
+    let mut synth_mount = b.actors[uid].mount;
+    synth_mount.charge = rules;
     if plan.spectral {
-        let hit = ram(&b.actors[uid].mount, &input);
+        let raw_hit = ram(&synth_mount, &input);
+        let hit = scale_ram_for_flight(&b.actors[uid], plan.mode, &input, raw_hit);
         strike.charge_bonus = if input.braced { 0 } else { (hit.distance + hit.tier).clamp(0, 255) as u8 };
         charge.weapon_rolled = true;
         if pincer > 0 {
@@ -627,12 +1005,30 @@ pub fn execute_charge(b: &mut FlatBattleState, uid: usize, plan: &ChargePlan) ->
         b.cavalry_round.pincered |= 1 << plan.target.min(63);
     }
     input.pincer = pincer;
-    let impact = ram(&b.actors[uid].mount, &input);
+    let raw_impact = if b.actors[uid].is_solo_flyer() {
+        solo_flyer_ram(&b.actors[uid], &rules, &input)
+    } else {
+        ram(&synth_mount, &input)
+    };
+    let impact = scale_ram_for_flight(&b.actors[uid], plan.mode, &input, raw_impact);
     let was_staggered = b.actors[plan.target].stagger_turns > 0;
     charge.ram_done = true;
     fixed_hit(b, uid, plan.target, impact.total, 0.2, true);
     if charge.rider_fit(b) && charge.target_fit(b) {
         strike.arm_mult *= rules.armor_mult;
+        if is_dive {
+            let a_ref = &b.actors[uid];
+            if a_ref.mount.family == MountFamily::Gryphon
+                || (a_ref.mount.family == MountFamily::Wyvern && a_ref.mount.tier >= 4)
+            {
+                strike.arm_mult *= 1.15;
+            }
+            if a_ref.mount.breed == MountBreed::SanctumPegasus
+                && b.actors[plan.target].is_crusader_undead_target()
+            {
+                strike.dmg_mult *= 1.10;
+            }
+        }
         couch(b, uid, plan, &mut strike);
         let death_ride = b.actors[uid].mount.death_ride_ready;
         let death_charge = b.actors[uid].mount.death_charge_ready;
@@ -644,7 +1040,7 @@ pub fn execute_charge(b: &mut FlatBattleState, uid: usize, plan: &ChargePlan) ->
             apply_effects(b, &charge, plan, &rules, pincer, was_staggered, death_ride, death_charge);
         }
     }
-    unicorn_landing(b, uid);
+    unicorn_landing(b, uid, is_dive);
     if !b.actors[plan.target].alive() {
         super::mount::grant_free_bite(&mut b.actors[uid]);
     }
@@ -652,11 +1048,12 @@ pub fn execute_charge(b: &mut FlatBattleState, uid: usize, plan: &ChargePlan) ->
     true
 }
 
-/// The weapon stage of a charge with the lance.
+/// The weapon stage of a charge with the lance (airborne & dive cap couched run at 4 tiles, §2.5 / §3.5).
 fn couch(b: &FlatBattleState, uid: usize, plan: &ChargePlan, strike: &mut AttackProfile) {
     let lance = &b.actors[uid].lance;
     if lance.held && !plan.spectral {
-        strike.couch(&b.lance_rules, plan.len, lance.holy && b.actors[plan.target].is_crusader_undead_target());
+        let run = if plan.mode == ChargeMode::Ground { plan.len } else { plan.len.min(4) };
+        strike.couch(&b.lance_rules, run, lance.holy && b.actors[plan.target].is_crusader_undead_target());
     }
 }
 
@@ -669,10 +1066,13 @@ fn wear_couched(b: &mut FlatBattleState, uid: usize, strike: &AttackProfile, lan
     b.actors[uid].wear_lance(wear * landed);
 }
 
-/// A spectral charge drains the enemies it crosses before it lands.
-fn pass_through(b: &mut FlatBattleState, uid: usize, tile: i16) {
+/// A spectral charge drains same-layer enemies it crosses before it lands (§2.5).
+fn pass_through_layer(b: &mut FlatBattleState, uid: usize, tile: i16, air_layer: bool) {
     let occupant = b.occ_actor[tile as usize];
-    if occupant < 0 || b.actors[occupant as usize].side == b.actors[uid].side {
+    if occupant < 0
+        || b.actors[occupant as usize].side == b.actors[uid].side
+        || b.actors[occupant as usize].is_airborne() != air_layer
+    {
         return;
     }
     let enemy = occupant as usize;
@@ -736,10 +1136,37 @@ fn apply_effects(
             fixed_hit(b, uid, target, damage, 0.2, true);
         }
     }
-    charge.shake(b, pincer, death_ride, true);
+    let spread_terror = charge.mode == ChargeMode::Ground;
+    if charge.mode != ChargeMode::Ground {
+        // T3+ Wyvern dive/airborne impact poison & Vampiric Bat dive +10 HP heal (§3.2).
+        let a_mount = b.actors[uid].mount;
+        if a_mount.family == MountFamily::Wyvern && a_mount.tier >= 3 && b.actors[target].alive() {
+            let t = &mut b.actors[target];
+            if t.perks2 & PERK2_IMM_POISON == 0 && !t.is_undead() {
+                if t.mount.venom_turns == 0 {
+                    t.add_init_base(-15);
+                }
+                t.mount.venom_turns = 2;
+            }
+        }
+        if charge.mode == ChargeMode::Dive
+            && a_mount.family == MountFamily::GiantBat
+            && a_mount.undead
+            && b.actors[uid].alive()
+        {
+            b.actors[uid].heal_hp_uc_aware(10);
+        }
+    }
+    charge.shake(b, pincer, death_ride, spread_terror);
     if let Some(tile) = push {
-        if b.actors[target].alive() && is_empty(b, tile) {
-            let fall = (level_gap(b, b.actors[target].tile, tile).abs() - 1).max(0) * 10;
+        let tgt_air = b.actors[target].is_airborne();
+        let tile_ok = if tgt_air { super::flight::can_hover_at(b, tile) } else { is_empty(b, tile) };
+        if b.actors[target].alive() && tile_ok {
+            let fall = if tgt_air {
+                0
+            } else {
+                (level_gap(b, b.actors[target].tile, tile).abs() - 1).max(0) * 10
+            };
             b.actors[target].effects &= !(EFF_SHIELDWALL | EFF_SPEARWALL | EFF_RIPOSTE);
             place(b, target, tile);
             settle_push(b, target);
@@ -780,7 +1207,8 @@ fn plan_push(b: &mut FlatBattleState, uid: usize, target: usize, tiles: u8) -> (
         t.add_fatigue(10);
         return (None, false);
     }
-    if resolve_pull(b, target) {
+    let tgt_air = b.actors[target].is_airborne();
+    if !tgt_air && resolve_pull(b, target) {
         return (None, false);
     }
     let t = &mut b.actors[target];
@@ -792,7 +1220,12 @@ fn plan_push(b: &mut FlatBattleState, uid: usize, target: usize, tiles: u8) -> (
     let Some(dir) = direction(b, b.actors[uid].tile, start) else { return (None, false) };
     let open = |b: &FlatBattleState, from: i16, way: usize| {
         let next = b.map.neighbors[from as usize][way];
-        (next >= 0 && is_empty(b, next) && level_gap(b, from, next) <= 1).then_some(next)
+        let ok = if tgt_air {
+            next >= 0 && super::flight::can_hover_at(b, next)
+        } else {
+            next >= 0 && is_empty(b, next) && level_gap(b, from, next) <= 1
+        };
+        ok.then_some(next)
     };
     if tiles == 1 {
         let free = [0, 5, 1].into_iter().find_map(|turn| open(b, start, (dir + turn) % 6));
@@ -811,14 +1244,19 @@ fn plan_push(b: &mut FlatBattleState, uid: usize, target: usize, tiles: u8) -> (
     (Some(tile), false)
 }
 
-/// Unicorn light: adjacent enemy undead lose 10 melee skill until the end of their turn.
-fn unicorn_landing(b: &mut FlatBattleState, uid: usize) {
+/// Unicorn / Sanctum Gryphon dive light: adjacent same-layer enemy undead lose 10 melee skill until the end of their turn.
+fn unicorn_landing(b: &mut FlatBattleState, uid: usize, is_dive: bool) {
     let a = &b.actors[uid];
-    if !a.alive_on_map() || !a.mount.riding || a.mount.breed != MountBreed::Unicorn {
+    let triggers = a.mount.breed == MountBreed::Unicorn
+        || (is_dive && a.mount.breed == MountBreed::SanctumGryphon);
+    if !a.alive_on_map() || !a.mount.riding || !triggers {
         return;
     }
     let side = a.side;
-    let undead: Vec<usize> = neighbors(b, a.tile).filter(|&o| b.actors[o].side != side && b.actors[o].is_undead()).collect();
+    let air = a.is_airborne();
+    let undead: Vec<usize> = neighbors(b, a.tile)
+        .filter(|&o| b.actors[o].is_airborne() == air && b.actors[o].side != side && b.actors[o].is_undead())
+        .collect();
     for o in undead {
         let t = &mut b.actors[o];
         if t.mount.unicorn_turns == 0 {
@@ -831,7 +1269,7 @@ fn unicorn_landing(b: &mut FlatBattleState, uid: usize) {
 
 // ───────────────────────── wheel about and mount skills ─────────────────────────
 
-/// Tiles `actives.pale_wheel_about` can reach.
+/// Tiles `actives.pale_wheel_about` can reach (including airborne obstacle-bypass wheeling, §2.5).
 pub fn wheel_tiles(b: &FlatBattleState, uid: usize) -> Vec<i16> {
     let a = &b.actors[uid];
     let (ap, _) = a.mount.wheel_cost();
@@ -839,6 +1277,38 @@ pub fn wheel_tiles(b: &FlatBattleState, uid: usize) -> Vec<i16> {
         return Vec::new();
     }
     let range = if a.stagger_turns > 0 { 1 } else { a.mount.wheel_range };
+    if a.is_airborne() {
+        let mut out = Vec::new();
+        for mid in b.map.neighbors[a.tile as usize] {
+            if mid < 0 || !super::flight::can_fly_through(b, uid, mid) {
+                continue;
+            }
+            if super::flight::can_hover_at(b, mid)
+                && level_gap(b, a.tile, mid).abs() <= 3
+                && zoc_count_at_layer(b, mid, a.side, true) == 0
+                && !out.contains(&mid)
+            {
+                out.push(mid);
+            }
+            if range >= 2 {
+                for dst in b.map.neighbors[mid as usize] {
+                    if dst < 0
+                        || dst == a.tile
+                        || b.map.tile_dist(a.tile, dst) < 2
+                        || !super::flight::can_hover_at(b, dst)
+                        || level_gap(b, a.tile, dst).abs() > 3
+                        || zoc_count_at_layer(b, dst, a.side, true) != 0
+                    {
+                        continue;
+                    }
+                    if !out.contains(&dst) {
+                        out.push(dst);
+                    }
+                }
+            }
+        }
+        return out;
+    }
     // The leap itself: at the first step any empty tile, farther out only what the mount's own step reaches.
     let climb = i32::from(a.climb());
     let open = |from: i16, to: i16| {
@@ -922,8 +1392,12 @@ pub fn mount_strike(a: &FlatActor) -> Option<AttackProfile> {
 
 pub fn execute_strike(b: &mut FlatBattleState, uid: usize, target: usize) -> bool {
     let Some(p) = mount_strike(&b.actors[uid]) else { return false };
+    if !b.actors[uid].same_layer(&b.actors[target]) {
+        return false;
+    }
     let (from, to) = (b.actors[uid].tile, b.actors[target].tile);
-    if to < 0 || b.map.tile_dist(from, to) > p.max_r || level_gap(b, from, to).abs() > 1 {
+    let max_lvl = if b.actors[uid].is_airborne() { 99 } else { 1 };
+    if to < 0 || b.map.tile_dist(from, to) > p.max_r || level_gap(b, from, to).abs() > max_lvl {
         return false;
     }
     let m = &mut b.actors[uid].mount;
@@ -936,33 +1410,44 @@ pub fn execute_strike(b: &mut FlatBattleState, uid: usize, target: usize) -> boo
     execute_attack_report_hit(b, uid, target, &p).0
 }
 
-/// `actives.pale_mount_web` against a target it would accept.
+/// `actives.pale_mount_web` against a target it would accept (§2.2, §2.8).
 pub fn can_web(b: &FlatBattleState, uid: usize, target: usize) -> bool {
     let (a, t) = (&b.actors[uid], &b.actors[target]);
-    a.mount.riding && a.mount.family == MountFamily::Spider && a.mount.webs_left > 0 && a.mount.web_cooldown == 0
-        && a.ap >= 4 && a.mount.fat_left() >= FAT_WEB && t.alive_on_map() && t.side != a.side && !t.is_rooted()
-        && t.flags & FL_IMM_ROOT == 0 && t.base_reach < 9 && t.effects & EFF_GHOST_RACIAL == 0
-        && b.map.tile_dist(a.tile, t.tile) <= 3 && level_gap(b, a.tile, t.tile).abs() <= 4
+    let max_lvl = if t.is_airborne() { 2 } else { 4 };
+    a.mount.riding
+        && a.mount.family == MountFamily::Spider
+        && a.mount.webs_left > 0
+        && a.mount.web_cooldown == 0
+        && !a.is_rider_stunned_aloft()
+        && a.ap >= 4
+        && a.mount.fat_left() >= FAT_WEB
+        && super::flight::can_net_target(t)
+        && t.side != a.side
+        && b.map.tile_dist(a.tile, t.tile) <= 3
+        && level_gap(b, a.tile, t.tile).abs() <= max_lvl
 }
 
 pub fn execute_web(b: &mut FlatBattleState, uid: usize, target: usize) -> bool {
     if !can_web(b, uid, target) {
         return false;
     }
-    let a = &mut b.actors[uid];
-    a.ap -= 4;
-    a.used_skill = 1;
-    a.mount.add_fat(FAT_WEB);
-    a.mount.webs_left -= 1;
-    a.mount.web_cooldown = 2;
-    let venom = a.mount.breed == MountBreed::VenomfangSpider;
-    let t = &mut b.actors[target];
-    t.effects |= EFF_WEB;
-    t.effects &= !(EFF_SHIELDWALL | EFF_SPEARWALL | EFF_RIPOSTE);
-    if venom && t.perks2 & PERK2_IMM_POISON == 0 && !t.is_undead() {
-        t.effects2 |= EFF2_SPIDER_POISON;
-        t.spider_poison_turns = t.spider_poison_turns.max(3);
-        t.spider_poison_stacks = t.spider_poison_stacks.saturating_add(1);
+    let venom = {
+        let a = &mut b.actors[uid];
+        a.ap -= 4;
+        a.used_skill = 1;
+        a.mount.add_fat(FAT_WEB);
+        a.mount.webs_left -= 1;
+        a.mount.web_cooldown = 2;
+        a.mount.breed == MountBreed::VenomfangSpider
+    };
+    let hit = super::flight::resolve_net_or_web_hit(b, uid, target, true);
+    if hit && venom && b.actors[target].alive() {
+        let t = &mut b.actors[target];
+        if t.perks2 & PERK2_IMM_POISON == 0 && !t.is_undead() {
+            t.effects2 |= EFF2_SPIDER_POISON;
+            t.spider_poison_turns = t.spider_poison_turns.max(3);
+            t.spider_poison_stacks = t.spider_poison_stacks.saturating_add(1);
+        }
     }
     after_mount_skill(b, uid, 4, true);
     true
@@ -971,7 +1456,7 @@ pub fn execute_web(b: &mut FlatBattleState, uid: usize, target: usize) -> bool {
 /// The corpse `actives.pale_mount_devour` would eat: at the hyena's feet or next to it.
 pub(crate) fn corpse_to_devour(b: &FlatBattleState, uid: usize) -> Option<i16> {
     let a = &b.actors[uid];
-    if !a.mount.riding || a.mount.family != MountFamily::Hyena || a.ap < 3 || a.is_stunned() {
+    if !a.mount.riding || a.is_airborne() || a.mount.family != MountFamily::Hyena || a.ap < 3 || a.is_stunned() {
         return None;
     }
     let tile = a.tile;
@@ -1012,13 +1497,28 @@ pub(crate) fn charge_strike(b: &FlatBattleState, uid: usize, plan: &ChargePlan) 
 pub fn charge_value(b: &FlatBattleState, uid: usize, plan: &ChargePlan) -> f32 {
     let Some(mut p) = charge_attack(b, uid) else { return 0.0 };
     p.pincer = plan.pincer;
+    if plan.mode == ChargeMode::Dive {
+        let a_ref = &b.actors[uid];
+        if a_ref.mount.family == MountFamily::Gryphon
+            || (a_ref.mount.family == MountFamily::Wyvern && a_ref.mount.tier >= 4)
+        {
+            p.arm_mult *= 1.15;
+        }
+        if a_ref.mount.breed == MountBreed::SanctumPegasus
+            && b.actors[plan.target].is_crusader_undead_target()
+        {
+            p.dmg_mult *= 1.10;
+        }
+    }
     couch(b, uid, plan, &mut p);
     let hit = calc_hitchance(b, uid, plan.target, &p) as f32 * 0.01;
     let weapon = super::damage::expected_damage_against(b, uid, plan.target, &p);
     let impact = if plan.brace { plan.ram.total as f32 * 0.6 } else { plan.ram.total as f32 };
-    let crowd = (hostiles_around(b, uid, plan.landing()) - 1).max(0) as f32;
+    let end_air = plan.mode == ChargeMode::Air;
+    let crowd = (hostiles_around_layer(b, b.actors[uid].side, plan.landing(), end_air) - 1).max(0) as f32;
+    let sw_pen = if plan.mode == ChargeMode::Dive { 24.0 } else { 18.0 };
     impact + hit * (weapon.0 + weapon.1 * 0.5) + smashed_shield(b, uid, plan.target, &p, hit) + f32::from(plan.pincer) * 6.0
-        - plan.hazard as f32 * 18.0 - plan.zones as f32 * 8.0 - crowd * 6.0
+        - plan.hazard as f32 * sw_pen - plan.zones as f32 * 8.0 - crowd * 6.0
 }
 
 /// What the lance is worth when the shield stops it (`AI.estimateChargeOutcome`).

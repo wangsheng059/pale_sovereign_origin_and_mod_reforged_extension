@@ -105,7 +105,7 @@ this.pale_sb_perk <- ::inherit("scripts/skills/skill", {
                 ret.push({ id = 10, type = "text", icon = "ui/icons/health.png", text = "攻击造成生命伤害时恢复 " + ::MSU.Text.colorPositive("35%") + " 生命" });
                 break;
             case "necro_attune":
-                ret.push({ id = 10, type = "text", icon = "ui/icons/health.png", text = "在场光环：「复活死者」唤起的亡灵生命上限 " + ::MSU.Text.colorPositive("+10") });
+                ret.push({ id = 10, type = "text", icon = "ui/icons/health.png", text = "在场光环：「复活死者」复活的亡灵生命上限 " + ::MSU.Text.colorPositive("+10") });
                 break;
         }
         return ret;

@@ -37,6 +37,9 @@ pub fn step_by_script(b: &mut FlatBattleState, uid: usize) -> Option<u8> {
     if b.actors[uid].is_captive() {
         return Some(u8::from(super::execute_break_free_rs(b, uid)));
     }
+    if let Some(code) = super::flight::step_flyer(b, uid) {
+        return Some(code);
+    }
     let ridden = super::step_rider(b, uid);
     if ridden.is_some_and(|code| code != 0) {
         return ridden;

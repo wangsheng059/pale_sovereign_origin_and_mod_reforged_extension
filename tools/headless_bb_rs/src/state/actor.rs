@@ -3,6 +3,9 @@
 use super::lance::{Lance, SpareWeapon};
 use super::beast::BeastState;
 use super::flags::*;
+use super::flight::{
+    FlightState, FL_FLIGHT_AIRBORNE, FL_FLIGHT_CAN_FLY, FL_FLIGHT_RSA, FL_FLIGHT_SOLO,
+};
 use super::hide::Hide;
 use super::mount::MountState;
 use super::skills::*;
@@ -682,6 +685,8 @@ pub struct FlatActor {
     pub dav_res_src: [i16; 3],
     /// Currently applied `effects.pale_davkul_resonance_aura` `[bonus_brav, bonus_mdef]`.
     pub dav_res_applied: [i16; 2],
+    /// Compact flight state (`actor.m.PaleFlightState`, 18 bytes `Copy`).
+    pub flight: FlightState,
 }
 
 /// What moves a unit on the company's side that the player does not steer; pets and guests of other kinds have none of these.
@@ -1179,6 +1184,7 @@ impl Default for FlatActor {
             druid_aura_baked: false,
             dav_res_src: [0; 3],
             dav_res_applied: [0; 2],
+            flight: FlightState::default(),
         }
     }
 }
@@ -2525,5 +2531,36 @@ impl FlatActor {
         let had_bapt = self.crus_baptism_burn_turns > 0;
         self.crus_baptism_burn_turns = 0;
         a || b || had_cp || had_up || had_mp || had_sanc || had_bapt
+    }
+
+    #[inline]
+    pub const fn is_flyer(&self) -> bool {
+        (self.flight.flags & FL_FLIGHT_CAN_FLY) != 0
+    }
+
+    #[inline]
+    pub const fn is_airborne(&self) -> bool {
+        (self.flight.flags & FL_FLIGHT_AIRBORNE) != 0
+    }
+
+    #[inline]
+    pub const fn is_solo_flyer(&self) -> bool {
+        (self.flight.flags & (FL_FLIGHT_CAN_FLY | FL_FLIGHT_SOLO))
+            == (FL_FLIGHT_CAN_FLY | FL_FLIGHT_SOLO)
+    }
+
+    #[inline]
+    pub const fn is_flying_rider(&self) -> bool {
+        self.mount.riding && (self.flight.flags & FL_FLIGHT_CAN_FLY) != 0 && (self.flight.flags & FL_FLIGHT_SOLO) == 0
+    }
+
+    #[inline]
+    pub const fn is_rider_stunned_aloft(&self) -> bool {
+        (self.flight.flags & FL_FLIGHT_RSA) != 0
+    }
+
+    #[inline]
+    pub const fn same_layer(&self, other: &Self) -> bool {
+        self.is_airborne() == other.is_airborne()
     }
 }

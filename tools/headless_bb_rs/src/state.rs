@@ -7,6 +7,7 @@ mod bag_weapon;
 mod battle;
 mod beast;
 mod flags;
+mod flight;
 mod graves;
 mod hide;
 mod lance;
@@ -40,6 +41,7 @@ pub use lance::*;
 pub use battle::{CavalryRound, CorpseGearInfo, FlatBattleState};
 pub use beast::{BeastKind, BeastState, Brood};
 pub use flags::*;
+pub use flight::*;
 pub use live::{
     parse_live_public_json, parse_live_public_json_with_skill_maps,
     parse_live_public_value_with_skill_maps,

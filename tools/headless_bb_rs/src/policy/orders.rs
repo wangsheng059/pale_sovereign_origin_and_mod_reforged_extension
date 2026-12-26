@@ -3,7 +3,7 @@
 use super::actions::*;
 use super::control::clear_angler_net_6ap;
 use crate::combat::{check_morale_dir, on_actor_used_active_skill};
-use crate::hex::zoc_count_at;
+use crate::hex::zoc_count_at_layer;
 use crate::state::*;
 
 /// Targeted officer/BGP ally command (`1=rf_command`, `2=rf_encourage`, `3=bgp_discerning`, `4=seal_vanguard`, `5=seal_center`, `6=seal_shadow`).
@@ -375,30 +375,43 @@ pub fn execute_tactical_buff_targeted_rs(b: &mut FlatBattleState, uid: usize, su
     match sub {
         BUFF_SUB_BETWEEN_EYES if (a.effects & EFF_BETWEEN_THE_EYES) != 0 => return false,
         BUFF_SUB_CHEAP_TRICK if (a.effects & EFF_CHEAP_TRICK) != 0 || a.cheap_trick_spent != 0 => return false,
-        BUFF_SUB_SPRINT if (a.effects & EFF_SPRINT) != 0 => return false,
+        BUFF_SUB_SPRINT if (a.effects & EFF_SPRINT) != 0 || a.is_airborne() => return false,
         BUFF_SUB_TAUNT => {
             let (t_rmin, t_rmax) = a.slot_range(SSID_TAUNT, 1, 3);
             if target_uid >= 0 {
                 let ti = target_uid as usize;
-                if ti >= b.n_actors || !b.actors[ti].alive_on_map() || b.actors[ti].side == a.side || (b.actors[ti].effects2 & EFF2_TAUNTED) != 0 {
+                if ti >= b.n_actors
+                    || !b.actors[ti].alive_on_map()
+                    || !b.actors[ti].same_layer(&a)
+                    || b.actors[ti].side == a.side
+                    || (b.actors[ti].effects2 & EFF2_TAUNTED) != 0
+                {
                     return false;
                 }
                 let d = b.map.tile_dist(a.tile, b.actors[ti].tile);
-                if d < t_rmin || d > t_rmax || (b.map.levels[a.tile as usize] - b.map.levels[b.actors[ti].tile as usize]).abs() > 4 {
+                if d < t_rmin || d > t_rmax || (!a.is_airborne() && (b.map.levels[a.tile as usize] - b.map.levels[b.actors[ti].tile as usize]).abs() > 4) {
                     return false;
                 }
                 taunt_ti = Some((ti, d));
             } else {
-                // Legacy untargeted fallback: bind closest eligible enemy within range if present
+                // Legacy untargeted fallback: bind closest eligible same-layer enemy within range if present
                 for j in 0..b.n_actors {
-                    if b.actors[j].alive() && b.actors[j].side != a.side && (b.actors[j].effects2 & EFF2_TAUNTED) == 0 && b.actors[j].tile >= 0 {
+                    if b.actors[j].alive()
+                        && b.actors[j].same_layer(&a)
+                        && b.actors[j].side != a.side
+                        && (b.actors[j].effects2 & EFF2_TAUNTED) == 0
+                        && b.actors[j].tile >= 0
+                    {
                         let d = b.map.tile_dist(a.tile, b.actors[j].tile);
-                        if d >= t_rmin && d <= t_rmax && (b.map.levels[a.tile as usize] - b.map.levels[b.actors[j].tile as usize]).abs() <= 4 {
+                        if d >= t_rmin && d <= t_rmax && (a.is_airborne() || (b.map.levels[a.tile as usize] - b.map.levels[b.actors[j].tile as usize]).abs() <= 4) {
                             if taunt_ti.map_or(true, |(_, bd)| d < bd) {
                                 taunt_ti = Some((j, d));
                             }
                         }
                     }
+                }
+                if taunt_ti.is_none() {
+                    return false;
                 }
             }
         }
@@ -413,7 +426,7 @@ pub fn execute_tactical_buff_targeted_rs(b: &mut FlatBattleState, uid: usize, su
         {
             return false;
         }
-        BUFF_SUB_ADJUST_ARMOR if (a.effects & EFF_DENTED_ARMOR) == 0 || zoc_count_at(b, a.tile, a.side) > 0 => return false,
+        BUFF_SUB_ADJUST_ARMOR if (a.effects & EFF_DENTED_ARMOR) == 0 || zoc_count_at_layer(b, a.tile, a.side, a.is_airborne()) > 0 => return false,
         BUFF_SUB_BEARDED_BLADE if (a.effects2 & EFF2_BEARDED_BLADE) != 0 || a.disarm_turns > 0 => return false,
         BUFF_SUB_FOLLOW_UP
             if (a.effects2 & EFF2_FOLLOW_UP) != 0
@@ -421,7 +434,7 @@ pub fn execute_tactical_buff_targeted_rs(b: &mut FlatBattleState, uid: usize, su
                 || !a.is_2h()
                 || a.is_ranged()
                 || a.pri_is_wep == 0
-                || zoc_count_at(b, a.tile, a.side) > 0 =>
+                || zoc_count_at_layer(b, a.tile, a.side, a.is_airborne()) > 0 =>
         {
             return false;
         }

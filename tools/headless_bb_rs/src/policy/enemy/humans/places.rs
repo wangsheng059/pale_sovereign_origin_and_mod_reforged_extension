@@ -4,7 +4,7 @@
 //! clear enough to copy.
 
 use super::{blows, payable, wins_draw};
-use crate::hex::zoc_count_at;
+use crate::hex::zoc_count_at_layer;
 use crate::policy::execution::{rotation_pair_ok, try_rotate};
 use crate::state::*;
 
@@ -26,10 +26,11 @@ pub(super) fn change(b: &mut FlatBattleState, uid: usize) -> bool {
 
 fn friend(b: &FlatBattleState, uid: usize) -> Option<usize> {
     let a = &b.actors[uid];
-    let (_, fatigue) = payable(a, SSID_ROTATION).filter(|_| a.skills & SK_ROTATION != 0 && !a.is_ranged() && a.last_rot_partner_uid < 0)?;
-    let mine = zoc_count_at(b, a.tile, a.side);
+    let air = a.is_airborne();
+    let (_, fatigue) = payable(a, SSID_ROTATION).filter(|_| a.skills & SK_ROTATION != 0 && !a.is_rooted() && !a.is_ranged() && a.last_rot_partner_uid < 0)?;
+    let mine = zoc_count_at_layer(b, a.tile, a.side, air);
     let helps = |o: &FlatActor| {
-        let his = zoc_count_at(b, o.tile, o.side);
+        let his = zoc_count_at_layer(b, o.tile, o.side, air);
         // Barbarians from the second rank go to the front.
         fatigue <= FURY_FATIGUE && mine == 0 && his >= PRESSED
             || his >= mine + PRESSED && left(o) < SPENT && left(a) >= FRESH

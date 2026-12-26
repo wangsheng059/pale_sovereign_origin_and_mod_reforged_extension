@@ -2,7 +2,7 @@
 
 use super::strike::{can_couch_a_charge, hurt, is_backliner, target_value};
 use crate::combat::{charge_price, AttackProfile};
-use crate::hex::zoc_count_at;
+use crate::hex::zoc_count_at_layer;
 use crate::state::*;
 
 /// Chance that a free fighter walks up to the rider; with another target closer to him; after standing still.
@@ -56,10 +56,15 @@ pub(super) fn acts_before(b: &FlatBattleState, foe: usize, uid: usize) -> bool {
 /// `AI.isHeldByOthers`.
 pub(super) fn is_held(b: &FlatBattleState, foe: usize, uid: usize) -> bool {
     let t = &b.actors[foe];
+    let air = t.is_airborne();
     b.map.neighbors[t.tile as usize].iter().filter(|&&n| n >= 0).any(|&n| {
         let o = b.occ_actor[n as usize];
-        o >= 0 && o as usize != uid && b.actors[o as usize].side != t.side && b.actors[o as usize].has_zoc()
-            && (b.map.levels[n as usize] - b.map.levels[t.tile as usize]).abs() <= 1
+        o >= 0
+            && o as usize != uid
+            && b.actors[o as usize].side != t.side
+            && b.actors[o as usize].is_airborne() == air
+            && b.actors[o as usize].has_zoc()
+            && (air || (b.map.levels[n as usize] - b.map.levels[t.tile as usize]).abs() <= 1)
     })
 }
 
@@ -143,7 +148,8 @@ impl Survey {
 pub(super) fn can_follow(b: &FlatBattleState, rider: usize, tile: i16) -> bool {
     let a = &b.actors[rider];
     can_couch_a_charge(a) && a.is_turn_done == 0 && a.mount.cooldown == 0
-        && b.map.tile_dist(a.tile, tile) <= i32::from(a.mount.charge.range) + 2 && zoc_count_at(b, a.tile, a.side) == 0
+        && b.map.tile_dist(a.tile, tile) <= i32::from(a.mount.charge.range) + 2
+        && zoc_count_at_layer(b, a.tile, a.side, a.is_airborne()) == 0
 }
 
 /// `M.isBracing` for the weight of a target.

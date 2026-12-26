@@ -578,7 +578,7 @@ pub(super) fn add_movement_actions(
                 let fe = &b.actors[fi];
                 let d = b.map.tile_dist(tile, fe.tile);
                 let dl = ((tl - b.map.levels[fe.tile as usize]) as i32).max(0);
-                if d >= pri.min_r && d <= pri.max_r + dl && has_los(&b.map, tile, fe.tile) {
+                if d >= pri.min_r && d <= pri.max_r + dl && has_los_actors(b, uid, tile, fi, fe.tile) {
                     return true;
                 }
             }
@@ -597,7 +597,7 @@ pub(super) fn add_movement_actions(
                 }
                 let d = b.map.tile_dist(tile, fe.tile);
                 let dl = ((tl - b.map.levels[fe.tile as usize]) as i32).max(0);
-                if d >= pri.min_r && d <= pri.max_r + dl && has_los(&b.map, tile, fe.tile) {
+                if d >= pri.min_r && d <= pri.max_r + dl && has_los_actors(b, uid, tile, fi, fe.tile) {
                     best_any_d = best_any_d.min(d);
                     match find_ranged_cover_blocker_from(b, uid, tile, fi) {
                         None => {
@@ -2168,11 +2168,18 @@ pub(super) fn add_movement_actions(
                     let df = b.map.tile_dist(t, fe.tile);
                     let dl = (t_lvl - b.map.levels[fe.tile as usize]) as i32;
                     let max_r_eff = pri.max_r + if pri.is_ranged { dl.max(0) } else { 0 };
-                    if df >= pri.min_r
+                    let layer_ok = pri.is_ranged || a.same_layer(fe);
+                    let lvl_ok = if pri.is_ranged {
+                        a.is_airborne() || fe.is_airborne() || dl.abs() <= 4
+                    } else {
+                        a.is_airborne() || dl.abs() <= 1
+                    };
+                    if layer_ok
+                        && df >= pri.min_r
                         && df <= max_r_eff
-                        && (if pri.is_ranged { dl.abs() <= 4 } else { dl.abs() <= 1 })
-                        && has_los(&b.map, t, fe.tile)
-                        && (!pri.is_ranged || b.is_root_step_ranged_los_ok(uid, t, fi))
+                        && lvl_ok
+                        && has_los_actors(b, uid, t, fi, fe.tile)
+                        && (!pri.is_ranged || a.is_airborne() || fe.is_airborne() || b.is_root_step_ranged_los_ok(uid, t, fi))
                     {
                         // Safe Row-2 anchor lock: once a ranged shooter is already in safe Row-2 (`cur_adj_eng_ally`, 0 pin threat)
                         // with an unobstructed shot on `fi`, never step backward off Row-2 or to longer range on flat/lower ground
@@ -3966,6 +3973,67 @@ pub(super) fn add_movement_actions(
                     target_uid: tgt_u,
                     prio_q: 92,
                 },
+            );
+        }
+    }
+
+    // Pass-under airborne units (`PASS_UNDER_KIND = 105`, up to 2 consecutive airborne tiles, normal step AP/Fat + ground OA).
+    // Fast-exits with zero allocations and zero candidates when no adjacent tile holds an airborne unit!
+    if !a.is_airborne() && !a.is_rooted() {
+        let pu_plans = find_pass_under_plans(b, uid);
+        if !pu_plans.is_empty() {
+            let mut pu_items: Vec<(f32, i16)> = Vec::with_capacity(pu_plans.len());
+            let cur_lvl_pu = b.map.levels[a.tile as usize];
+            for &(dt, total_ap, _total_fat, _steps) in &pu_plans {
+                let dtu = dt as usize;
+                let dz = zoc_count_at(b, dt, side);
+                if !ctx.is_wide_enum {
+                    if (a.effects2 & EFF2_IMM_FIRE) == 0 && b.fire_tile_turns[dtu] > 0 {
+                        continue;
+                    }
+                    if !a.has_shield() && dz >= 3 {
+                        continue;
+                    }
+                }
+                let mut best_foe_gain = -99.0f32;
+                for &fi in foes {
+                    let fe = &b.actors[fi];
+                    if !fe.alive() || fe.tile < 0 || fe.is_airborne() {
+                        continue;
+                    }
+                    let d_before = b.map.tile_dist(a.tile, fe.tile);
+                    let d_after = b.map.tile_dist(dt, fe.tile);
+                    let gain = (d_before - d_after) as f32 * 16.0
+                        + if d_after <= pri.max_r && (a.ap - total_ap) >= pri.ap_cost {
+                            28.0 + enemy_threat_score(fe) * 0.25
+                        } else {
+                            0.0
+                        };
+                    if gain > best_foe_gain {
+                        best_foe_gain = gain;
+                    }
+                }
+                let esc_bonus = if my_zoc >= 2 && dz < my_zoc {
+                    ((my_zoc - dz) as f32) * 26.0
+                } else {
+                    0.0
+                };
+                let sc = best_foe_gain.max(0.0)
+                    + esc_bonus
+                    + ((b.map.levels[dtu] - cur_lvl_pu) as f32) * 8.0
+                    - (total_ap as f32) * 1.2
+                    - (dz as f32) * if a.has_shield() { 3.0 } else { 9.0 };
+                pu_items.push((sc, dt));
+            }
+            let pu_slot = a.find_skill_slot_idx(SSID_PALE_PASS_UNDER).map_or(-1, |i| i as i8);
+            push_top_tiles_slot(
+                alts,
+                &mut pu_items,
+                if ctx.is_wide_enum { usize::MAX } else { 2 },
+                PASS_UNDER_KIND,
+                pu_slot,
+                86,
+                6,
             );
         }
     }

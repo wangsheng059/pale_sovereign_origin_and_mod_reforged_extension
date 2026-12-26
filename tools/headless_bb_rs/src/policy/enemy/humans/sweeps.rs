@@ -29,10 +29,16 @@ fn best(b: &FlatBattleState, uid: usize) -> Option<(usize, u8, i8, i16)> {
     let has_censer = a.slot_wep_meta.iter().any(|m| m & SWEP_CENSER != 0);
     let mut best: Option<(usize, u8, i8, i16)> = None;
     let mut keep = |slot: usize, kind: u8, aim: i16, tiles: &[i16]| {
-        // Whoever runs away counts like the others.
+        let is_flames = a.slot_wep_meta[slot] & SWEP_FLAMES != 0;
+        let target_air = if is_flames && aim >= 0 && (aim as usize) < b.map.n_tiles && b.occ_actor[aim as usize] >= 0 {
+            b.actors[b.occ_actor[aim as usize] as usize].is_airborne()
+        } else {
+            a.is_airborne()
+        };
+        // Whoever runs away counts like the others, on the same altitude layer.
         let struck = |foe: bool| tiles.iter().filter(|&&t| t >= 0 && b.occ_actor[t as usize] >= 0).filter(|&&t| {
             let o = &b.actors[b.occ_actor[t as usize] as usize];
-            o.alive() && !o.non_combatant() && (o.side != a.side) == foe
+            o.alive() && o.is_airborne() == target_air && !o.non_combatant() && (o.side != a.side) == foe
         }).count();
         let (foes, allies) = (struck(true), struck(false));
         let enough = if has_censer { 1 } else { MIN_TARGETS };
@@ -56,15 +62,16 @@ fn best(b: &FlatBattleState, uid: usize) -> Option<(usize, u8, i8, i16)> {
                 keep(slot, AOE_THRESH_KIND, a.tile, &tiles[..n]);
             }
             SSID_AOE_REAP => {
-                for aim in b.actors[..b.n_actors].iter().filter(|o| is_foe(a, o) && b.map.tile_dist(a.tile, o.tile) == 2).map(|o| o.tile) {
+                for aim in b.actors[..b.n_actors].iter().filter(|o| is_foe(a, o, false) && b.map.tile_dist(a.tile, o.tile) == 2).map(|o| o.tile) {
                     let (tiles, n) = aoe_reap_or_thresh_tiles(&b.map, a.tile, aim, true);
                     keep(slot, AOE_REAP_THRESH_KIND, aim, &tiles[..n]);
                 }
             }
             _ => {
+                let is_flames = a.slot_wep_meta[slot] & SWEP_FLAMES != 0;
                 for aim in near.into_iter().filter(|&t| t >= 0 && b.occ_actor[t as usize] >= 0) {
                     let level = b.map.levels[aim as usize] - b.map.levels[a.tile as usize];
-                    if level.abs() > 1 || !is_foe(a, &b.actors[b.occ_actor[aim as usize] as usize]) {
+                    if (!is_flames && !a.is_airborne() && level.abs() > 1) || !is_foe(a, &b.actors[b.occ_actor[aim as usize] as usize], is_flames) {
                         continue;
                     }
                     if ssid == SSID_AOE_SPLIT {
@@ -85,6 +92,6 @@ pub(super) fn is_area_attack(ssid: u8) -> bool {
     matches!(ssid, SSID_AOE_SWEEP | SSID_AOE_SPLIT | SSID_AOE_REAP | SSID_AOE_THRESH)
 }
 
-fn is_foe(a: &FlatActor, o: &FlatActor) -> bool {
-    o.side != a.side && o.alive_on_map() && !o.non_combatant()
+fn is_foe(a: &FlatActor, o: &FlatActor, allow_cross_layer: bool) -> bool {
+    o.side != a.side && o.alive_on_map() && !o.non_combatant() && (allow_cross_layer || a.same_layer(o))
 }

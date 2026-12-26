@@ -473,6 +473,17 @@ F.requestPlanBDecide <- function( _actor, _agent, _modeMacro, _stepKey )
     q.think = @(__original) function( _evaluateOnly = false ) {
         if (F.Rollout.ServerOnline && ::Autopilot.conf("bgpSmartFrontline"))
         {
+            if (F.isAirborneFallbackActive())
+            {
+                local stFb = F.battleState();
+                if (stFb != null)
+                {
+                    stFb.PlanBAtomicCmd = null;
+                    stFb.PlanBFollowUp = null;
+                }
+                F.PlanB.InFlightKey = "";
+                return __original(_evaluateOnly);
+            }
             local actor = this.getActor();
             if (actor != null && !::MSU.isNull(actor) && actor.isAlive() && actor.isPlacedOnMap()
                 && ::Autopilot.isUnderAIControl(actor)
@@ -643,17 +654,32 @@ F.requestPlanBDecide <- function( _actor, _agent, _modeMacro, _stepKey )
     };
     q.bgpRolloutSetStatus <- function( _data ) {
         try {
-            F.Rollout.ServerOnline = (_data != null && ("online" in _data) && _data.online == true);
-            F.PlanB.Audit4Table = (_data != null && ("audit_4table" in _data) && _data.audit_4table == true);
-            F.PlanB.WideBudget = (_data != null && ("wide_budget" in _data) && _data.wide_budget == true);
+            local isOn = (_data != null && ("online" in _data) && _data.online == true);
+            F.Rollout.ServerOnline = isOn;
+            F.PlanB.Audit4Table = (isOn && _data != null && ("audit_4table" in _data) && _data.audit_4table == true);
+            F.PlanB.WideBudget = (isOn && _data != null && ("wide_budget" in _data) && _data.wide_budget == true);
+            local hasFl1 = false;
+            if (isOn && _data != null)
+            {
+                if (("cap_flight1" in _data) && _data.cap_flight1 == true)
+                    hasFl1 = true;
+                else if (("caps" in _data) && typeof _data.caps == "array" && _data.caps.find("flight1") != null)
+                    hasFl1 = true;
+                else if (("caps_csv" in _data) && typeof _data.caps_csv == "string" && ("," + _data.caps_csv + ",").find(",flight1,") != null)
+                    hasFl1 = true;
+            }
+            F.Rollout.HasFlight1 = hasFl1;
+            F.PlanB.HasFlight1 = hasFl1;
             if (_data != null && ("client_timeout_ms" in _data) && _data.client_timeout_ms != null && _data.client_timeout_ms.tofloat() >= 1500.0)
                 F.PlanB.ClientTimeoutMs = _data.client_timeout_ms.tofloat();
             else
                 F.PlanB.ClientTimeoutMs = F.PlanB.WideBudget ? 5000.0 : 1500.0;
         } catch (e) {
             F.Rollout.ServerOnline = false;
+            F.Rollout.HasFlight1 = false;
             F.PlanB.Audit4Table = false;
             F.PlanB.WideBudget = false;
+            F.PlanB.HasFlight1 = false;
             F.PlanB.ClientTimeoutMs = 1500.0;
         }
     };
@@ -1027,8 +1053,10 @@ local function bgpHudTotalsJson()
                     local mt0 = active.getTile();
                     if (mt0 != null) zoc = mt0.getZoneOfControlCountOtherThan(active.getAlliedFactions());
                 }
+                local fbInit = F.isAirborneFallbackActive();
                 bgpHudPushRaw("{\"hudMethod\":\"bgpHudAutopilotState\",\"visible\":true,\"reset\":" + (newBattle ? "true" : "false")
                     + ",\"online\":" + (F.Rollout.ServerOnline ? "true" : "false")
+                    + ",\"flightFallback\":" + (fbInit ? "true" : "false")
                     + ",\"speed\":" + bgpHudSpeed()
                     + ",\"round\":" + ::Math.max(1, ::Time.getRound())
                     + ",\"activeId\":" + aid + ",\"aname\":\"" + aname + "\",\"side\":" + side
@@ -1057,7 +1085,8 @@ local function bgpHudTotalsJson()
         local mt = active.getTile();
         local tx = mt != null ? mt.SquareCoords.X : -1;
         local ty = mt != null ? mt.SquareCoords.Y : -1;
-        local tKey = rNow + ":" + active.getID() + ":" + apNow + ":" + tx + ":" + ty + ":" + (F.Rollout.ServerOnline ? 1 : 0);
+        local fbNow = F.isAirborneFallbackActive();
+        local tKey = rNow + ":" + active.getID() + ":" + apNow + ":" + tx + ":" + ty + ":" + (F.Rollout.ServerOnline ? 1 : 0) + ":" + (fbNow ? 1 : 0);
         if (tKey != F.Hud.LastTurnKey)
         {
             F.Hud.LastTurnKey = tKey;
@@ -1065,6 +1094,7 @@ local function bgpHudTotalsJson()
             local zoc = mt != null ? mt.getZoneOfControlCountOtherThan(active.getAlliedFactions()) : 0;
             bgpHudPushRaw("{\"hudMethod\":\"bgpHudTurn\",\"round\":" + rNow
                 + ",\"online\":" + (F.Rollout.ServerOnline ? "true" : "false")
+                + ",\"flightFallback\":" + (fbNow ? "true" : "false")
                 + ",\"speed\":" + bgpHudSpeed()
                 + ",\"activeId\":" + active.getID()
                 + ",\"aname\":\"" + bgpHudEscJson(active.getName()) + "\""

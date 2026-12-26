@@ -21,6 +21,7 @@ if (!("CavTest" in ::getroottable()))
         ExitHealAttempts = 0,
         OrigWorldGetTime = null,
         OrigMSUValues = null,
+        CleanupHooks = [],
         AffixesHooked = false,
         AffixesOrigApply = null,
         AffixesDisabled = false,
@@ -30,6 +31,7 @@ if (!("CavTest" in ::getroottable()))
         WorldStarted = false,
         CombatActive = false,
         CombatReadyFired = false,
+        CombatLeaveSent = false,
         CombatOnReady = null,
         CombatOnFinished = null,
         CombatLockEnd = false,
@@ -348,14 +350,31 @@ T.captureGlobalBaseline <- function()
     try
     {
         if ("PaleSovereign" in ::getroottable() && ::PaleSovereign != null && "MSU" in ::PaleSovereign && ::PaleSovereign.MSU != null)
-            capture(::PaleSovereign.MSU.ModSettings, ["PaleDiff_Preset", "PaleMounts_Enabled", "PaleMounts_EnemyEnabled", "PaleMounts_EnemyRateMult"]);
+            capture(::PaleSovereign.MSU.ModSettings, ["PaleDiff_Preset", "PaleMounts_Enabled", "PaleMounts_EnemyEnabled", "PaleMounts_EnemyRateMult", "PaleFlight_Enabled", "PaleFlight_Bob", "PaleFlight_FX"]);
     }
     catch (e2) {}
+};
+
+T.addCleanupHook <- function( _fn )
+{
+    if (_fn != null)
+        this.CleanupHooks.push(_fn);
+};
+
+T.runCleanupHooks <- function()
+{
+    local hooks = this.CleanupHooks;
+    this.CleanupHooks = [];
+    foreach (fn in hooks)
+    {
+        try { fn(); } catch (e) { ::logWarning("[CAV_TEST] cleanup hook error: " + e); }
+    }
 };
 
 // Restore volatile global runtime state between campaigns in the same game process.
 T.resetBetweenCampaigns <- function()
 {
+    this.runCleanupHooks();
     if (this.OrigWorldGetTime != null && ("World" in ::getroottable()) && ::World != null)
     {
         try { ::World.getTime = this.OrigWorldGetTime; } catch (e0) {}
@@ -398,6 +417,12 @@ T.resetBetweenCampaigns <- function()
                     S.Mounts.Raise.resetBattle();
                 if ("AI" in S.Mounts && S.Mounts.AI != null && "LanceSwitchRound" in S.Mounts.AI)
                     S.Mounts.AI.LanceSwitchRound = {};
+            }
+            if ("Flight" in S && S.Flight != null)
+            {
+                S.Flight.ForceEnabled = null;
+                if ("resetBattleState" in S.Flight)
+                    S.Flight.resetBattleState();
             }
         }
     }
@@ -503,8 +528,13 @@ T.resetTacticalBetweenGroups <- function( _arena, _onDone )
                 if ("AI" in M && M.AI != null && "LanceSwitchRound" in M.AI)
                     M.AI.LanceSwitchRound = {};
             }
-            if ("PaleSovereign" in ::getroottable() && ::PaleSovereign != null && "beginBattle" in ::PaleSovereign)
-                ::PaleSovereign.beginBattle(false);
+            if ("PaleSovereign" in ::getroottable() && ::PaleSovereign != null)
+            {
+                if ("Flight" in ::PaleSovereign && ::PaleSovereign.Flight != null && "resetBattleState" in ::PaleSovereign.Flight)
+                    ::PaleSovereign.Flight.resetBattleState();
+                if ("beginBattle" in ::PaleSovereign)
+                    ::PaleSovereign.beginBattle(false);
+            }
         }
         catch (eB) {}
 
@@ -890,6 +920,7 @@ T.installSuiteRunner <- function( _mod, _suiteCfg )
                 T.BootReadyAt = 0.0;
                 T.CombatActive = false;
                 T.CombatReadyFired = false;
+                T.CombatLeaveSent = false;
                 T.CombatLockEnd = false;
                 ::logInfo("[CAV_TEST][CAMPAIGN_EXITED] next_plan=" + T.PlanIndex + "/" + T.Plans.len());
             }
@@ -947,8 +978,9 @@ T.installSuiteRunner <- function( _mod, _suiteCfg )
                     }, null);
                 }
             }
-            if (this.isBattleEnded() && this.m.TacticalCombatResultScreen != null && this.m.TacticalCombatResultScreen.isVisible())
+            if (!T.CombatLeaveSent && this.isBattleEnded() && this.m.TacticalCombatResultScreen != null && this.m.TacticalCombatResultScreen.isVisible())
             {
+                T.CombatLeaveSent = true;
                 try { this.tactical_combat_result_screen_onLeavePressed(); } catch (eLeave) {}
             }
         };
@@ -960,6 +992,7 @@ T.installSuiteRunner <- function( _mod, _suiteCfg )
             {
                 T.CombatActive = false;
                 T.CombatReadyFired = false;
+                T.CombatLeaveSent = false;
                 T.CombatLockEnd = false;
                 local cb = T.CombatOnFinished;
                 T.CombatOnReady = null;
@@ -1143,8 +1176,9 @@ T.installBootstrap <- function( _mod, _cfg )
                     }, null);
                 }
             }
-            if (this.isBattleEnded() && this.m.TacticalCombatResultScreen != null && this.m.TacticalCombatResultScreen.isVisible())
+            if (!T.CombatLeaveSent && this.isBattleEnded() && this.m.TacticalCombatResultScreen != null && this.m.TacticalCombatResultScreen.isVisible())
             {
+                T.CombatLeaveSent = true;
                 try { this.tactical_combat_result_screen_onLeavePressed(); } catch (eLeave) {}
             }
         };
@@ -1156,6 +1190,7 @@ T.installBootstrap <- function( _mod, _cfg )
             {
                 T.CombatActive = false;
                 T.CombatReadyFired = false;
+                T.CombatLeaveSent = false;
                 T.CombatLockEnd = false;
                 local cb = T.CombatOnFinished;
                 T.CombatOnReady = null;
@@ -1178,6 +1213,7 @@ T.startFlatCombat <- function( _worldState, _combatID, _enemySpecs, _onReady, _o
 {
     this.CombatActive = true;
     this.CombatReadyFired = false;
+    this.CombatLeaveSent = false;
     this.CombatLockEnd = true;
     this.CombatOnReady = _onReady;
     this.CombatOnFinished = _onFinished;
@@ -1217,8 +1253,13 @@ T.finishCombatAndContinue <- function( _tacticalState )
                 local ts = _tacticalState;
                 ::Time.scheduleEvent(::TimeUnit.Real, 150, function( _tag )
                 {
+                    if (!self.CombatActive || self.CombatLeaveSent)
+                        return;
                     try
                     {
+                        if (ts.isInLoadingScreen())
+                            return;
+                        self.CombatLeaveSent = true;
                         if (ts.m.TacticalCombatResultScreen != null && ts.m.TacticalCombatResultScreen.isVisible())
                             ts.tactical_combat_result_screen_onLeavePressed();
                         else
@@ -1386,6 +1427,8 @@ T.clearTile <- function( _tile )
 
 T.placeAt <- function( _actor, _x, _y )
 {
+    if (_actor == null || ::MSU.isNull(_actor) || !_actor.isAlive() || _actor.isDying())
+        return null;
     local tile = ::Tactical.getTileSquare(_x, _y);
     if (tile == null)
         return null;

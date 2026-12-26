@@ -151,10 +151,13 @@ pub(super) fn try_coordination(
                 let (_, net_rmax_r) = a.slot_range(SSID_THROW_NET, 1, def_net_rmax);
                 for &fi in foes {
                     let e = &b.actors[fi];
-                    if !e.is_rooted() && (e.flags & FL_IMM_ROOT) == 0 && e.base_reach < 9 && (e.flags & FL_HVT_ELITE) != 0 && !e.is_ranged() {
+                    let eligible_foe = e.is_airborne() || ((e.flags & FL_HVT_ELITE) != 0 && !e.is_ranged());
+                    if can_net_target(e) && eligible_foe {
                         let d = b.map.tile_dist(a.tile, e.tile);
-                        if d >= 1 && d <= net_rmax_r {
-                            let s = enemy_threat_score(e);
+                        let lvl_ok = !e.is_airborne() || (b.map.levels[a.tile as usize] - b.map.levels[e.tile as usize]).abs() <= 2;
+                        let los_ok = !e.is_airborne() || crate::hex::has_los_actors(b, uid, a.tile, fi, e.tile);
+                        if d >= 1 && d <= net_rmax_r && lvl_ok && los_ok {
+                            let s = enemy_threat_score(e) + if e.is_airborne() { 55.0 } else { 0.0 };
                             if s > best_ns { best_ns = s; best_nt = Some(fi); }
                         }
                     }
@@ -173,8 +176,9 @@ pub(super) fn try_coordination(
                     b.actors[uid].effects2 |= EFF2_STEADY_BRACE_BROKEN;
                     b.actors[uid].skills &= !SK_THROW_NET;
                     b.actors[uid].flags &= !FL_BAG_NET;
-                    b.actors[ti].effects |= EFF_NET;
-                    apply_angler_net_6ap_if_eligible(b, uid, ti, d_net);
+                    if resolve_net_or_web_hit(b, uid, ti, false) {
+                        apply_angler_net_6ap_if_eligible(b, uid, ti, d_net);
+                    }
                     return Some(1);
                 }
             }
@@ -225,11 +229,13 @@ pub(super) fn try_coordination(
                 for &fi in foes {
                     let e = &b.actors[fi];
                     if (e.flags & FL_HVT_ELITE) != 0
+                        && a.same_layer(e)
+                        && (!p.is_heavy_stomp || !e.is_airborne())
                         && !e.is_stunned()
                         && (e.flags & FL_IMM_STUN) == 0
                         && (e.effects & EFF_INDOMITABLE) == 0
                         && b.map.tile_dist(a.tile, e.tile) == 1
-                        && (b.map.levels[e.tile as usize] - a_lvl_st).abs() <= 1
+                        && (a.is_airborne() || (b.map.levels[e.tile as usize] - a_lvl_st).abs() <= 1)
                     {
                         if execute_attack(b, uid, fi, &p) {
                             return Some(1);
@@ -243,7 +249,7 @@ pub(super) fn try_coordination(
             for &fi in foes {
                 let e = &b.actors[fi];
                 let d = b.map.tile_dist(a.tile, e.tile);
-                if (e.flags & FL_HVT_ELITE) != 0 && !e.is_ranged() && e.disarm_turns == 0 && (e.flags & FL_IMM_DISARM) == 0 && d >= 1 && d <= 3 {
+                if (e.flags & FL_HVT_ELITE) != 0 && a.same_layer(e) && !e.is_ranged() && e.disarm_turns == 0 && (e.flags & FL_IMM_DISARM) == 0 && d >= 1 && d <= 3 {
                     let mut p = AttackProfile::primary_of(&a);
                     p.is_disarm = true;
                     p.ap_cost = da_ap;
@@ -292,7 +298,7 @@ pub(super) fn try_coordination(
                 (b.actors[fi].flags & (FL_HVT_CASTER | FL_HVT_ELITE)) != 0
                     && d >= pri_r.min_r
                     && d <= pri_r.max_r
-                    && has_los(&b.map, a.tile, b.actors[fi].tile)
+                    && crate::hex::has_los_actors(b, uid, a.tile, fi, b.actors[fi].tile)
                     && find_ranged_cover_blocker(b, uid, fi).is_some()
             }) {
                 b.actors[uid].ap -= ta_ap_r;
@@ -306,7 +312,7 @@ pub(super) fn try_coordination(
         if has_necro && (a.skills & SK_DECAPITATE) != 0 && a.ap >= a.pri_ap as i16 && a.can_afford_skill_fat(18) {
             for &fi in foes {
                 let e = &b.actors[fi];
-                if e.is_undead() && (e.flags & FL_SKELETON) == 0 && e.hp_pct() <= 0.72 && b.map.tile_dist(a.tile, e.tile) == 1 {
+                if a.same_layer(e) && e.is_undead() && (e.flags & FL_SKELETON) == 0 && e.hp_pct() <= 0.72 && b.map.tile_dist(a.tile, e.tile) == 1 {
                     let mut p = AttackProfile::primary_of(&a);
                     p.is_decap = true;
                     p.fat_cost = 18;
@@ -336,10 +342,15 @@ pub(super) fn try_coordination(
                 let (_, net_rmax_r2) = a.slot_range(SSID_THROW_NET, 1, def_net_rmax2);
                 for &fi in foes {
                     let e = &b.actors[fi];
-                    if !e.is_rooted() && (e.flags & FL_IMM_ROOT) == 0 && e.base_reach < 9 && e.morale != MORALE_FLEEING {
+                    if can_net_target(e) && e.morale != MORALE_FLEEING {
                         let d = b.map.tile_dist(a.tile, e.tile);
-                        if d >= 1 && d <= net_rmax_r2 {
-                            let s = enemy_threat_score(e) + (e.effective_mdef(0) as f32) * 1.2 + if !e.has_shield() { 18.0 } else { 0.0 };
+                        let lvl_ok = !e.is_airborne() || (b.map.levels[a.tile as usize] - b.map.levels[e.tile as usize]).abs() <= 2;
+                        let los_ok = !e.is_airborne() || crate::hex::has_los_actors(b, uid, a.tile, fi, e.tile);
+                        if d >= 1 && d <= net_rmax_r2 && lvl_ok && los_ok {
+                            let s = enemy_threat_score(e)
+                                + (e.effective_mdef(0) as f32) * 1.2
+                                + if !e.has_shield() { 18.0 } else { 0.0 }
+                                + if e.is_airborne() { 55.0 } else { 0.0 };
                             if s > best_ns { best_ns = s; best_nt = Some(fi); }
                         }
                     }
@@ -356,18 +367,19 @@ pub(super) fn try_coordination(
                     b.actors[uid].effects2 |= EFF2_STEADY_BRACE_BROKEN;
                     b.actors[uid].skills &= !SK_THROW_NET;
                     b.actors[uid].flags &= !FL_BAG_NET;
-                    b.actors[ti].effects |= EFF_NET;
-                    apply_angler_net_6ap_if_eligible(b, uid, ti, d_net);
+                    if resolve_net_or_web_hit(b, uid, ti, false) {
+                        apply_angler_net_6ap_if_eligible(b, uid, ti, d_net);
+                    }
                     return Some(1);
                 }
             }
         }
-        let use_sand_now = (a.skills & SK_POCKET_SAND) != 0 && a.pocket_sand_uses > 0 && !a.is_live_slot_root_unusable(SSID_POCKET_SAND);
-        let use_dirt_now = !use_sand_now && (a.skills & SK_THROW_DIRT) != 0 && !a.is_live_slot_root_unusable(SSID_THROW_DIRT);
+        let use_sand_now = !a.is_airborne() && (a.skills & SK_POCKET_SAND) != 0 && a.pocket_sand_uses > 0 && !a.is_live_slot_root_unusable(SSID_POCKET_SAND);
+        let use_dirt_now = !a.is_airborne() && !use_sand_now && (a.skills & SK_THROW_DIRT) != 0 && !a.is_live_slot_root_unusable(SSID_THROW_DIRT);
         if (use_sand_now || use_dirt_now) && my_zoc >= 1 && a.ap >= 3 && a.can_afford_skill_fat(5) {
             for &fi in foes {
                 let e = &b.actors[fi];
-                if b.map.tile_dist(a.tile, e.tile) == 1 && !e.is_stunned() && (e.effects & EFF_DISTRACTED) == 0 && !e.is_ranged()
+                if !e.is_airborne() && b.map.tile_dist(a.tile, e.tile) == 1 && !e.is_stunned() && (e.effects & EFF_DISTRACTED) == 0 && !e.is_ranged()
                     && (e.is_2h() || (e.flags & FL_HVT_ELITE) != 0 || (e.dmg_min + e.dmg_max) >= 95)
                 {
                     b.actors[uid].ap -= 3;
@@ -393,7 +405,7 @@ pub(super) fn try_coordination(
                 let g83_eg_ss = (b.g83_tac_mask & 4) != 0 && regime != REGIME_ENEMY_AGGRO && a.faction == 1
                     && (foes.len() <= 3 || (b.round >= 15 && foes.len() <= 4)) && (e.effects & EFF_SHIELDWALL) != 0;
                 let max_ss_hc = if g83_eg_ss { 48 } else { 34 };
-                if b.map.tile_dist(a.tile, e.tile) == 1 && e.has_shield() && e.sh_cond > 0
+                if a.same_layer(e) && b.map.tile_dist(a.tile, e.tile) == 1 && e.has_shield() && e.sh_cond > 0
                     && ((e.effects & EFF_SHIELDWALL) != 0 || e.sh_cond <= sh_dmg)
                     && calc_hitchance(b, uid, fi, &pri_chk) <= max_ss_hc
                 {
@@ -414,7 +426,7 @@ pub(super) fn try_coordination(
             if a.ap >= ap_st && a.can_afford_skill_fat(fat_st) {
                 for &fi in foes {
                     let e = &b.actors[fi];
-                    if b.map.tile_dist(a.tile, e.tile) == 1 && !e.is_stunned() && (e.flags & FL_IMM_STUN) == 0
+                    if a.same_layer(e) && b.map.tile_dist(a.tile, e.tile) == 1 && !e.is_stunned() && (e.flags & FL_IMM_STUN) == 0
                         && (e.effects & EFF_INDOMITABLE) == 0 && (e.is_2h() || e.has_shield() && (e.effects & EFF_SHIELDWALL) != 0 || (e.flags & FL_HVT_ELITE) != 0)
                     {
                         let mut p = AttackProfile::primary_of(&a);

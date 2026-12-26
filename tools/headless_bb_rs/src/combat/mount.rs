@@ -71,10 +71,16 @@ fn is_bracing(a: &FlatActor) -> bool {
         && (a.flags2 & FL2_HAS_SPEAR_WEP != 0 || a.flags & FL_HAS_POLEARM_WEP != 0)
 }
 
-/// Living enemies around a tile; height and control zones do not matter.
+/// Living same-layer enemies around a tile; height and control zones do not matter.
 pub(crate) fn hostiles_around(b: &FlatBattleState, uid: usize, tile: i16) -> i32 {
-    let side = b.actors[uid].side;
-    neighbors(b, tile).filter(|&o| b.actors[o].side != side).count() as i32
+    hostiles_around_layer(b, b.actors[uid].side, tile, b.actors[uid].is_airborne())
+}
+
+/// Living enemies on `airborne` layer around `tile`.
+pub(crate) fn hostiles_around_layer(b: &FlatBattleState, side: u8, tile: i16, airborne: bool) -> i32 {
+    neighbors(b, tile)
+        .filter(|&o| b.actors[o].side != side && b.actors[o].is_airborne() == airborne)
+        .count() as i32
 }
 
 /// Living actors next to `tile`, in direction order.
@@ -84,12 +90,21 @@ pub(super) fn neighbors(b: &FlatBattleState, tile: i16) -> impl Iterator<Item = 
         .map(|o| o as usize).filter(|&o| b.actors[o].alive())
 }
 
-/// `M.isStartledAt`: a horse within two tiles of an enemy camel.
+/// `M.isStartledAt`: a grounded horse or Pegasus within two tiles of an enemy grounded camel (§2.8).
 pub(crate) fn is_startled_at(b: &FlatBattleState, uid: usize, tile: i16) -> bool {
+    is_startled_at_layer(b, uid, tile, b.actors[uid].is_airborne())
+}
+
+pub(crate) fn is_startled_at_layer(b: &FlatBattleState, uid: usize, tile: i16, airborne: bool) -> bool {
     let a = &b.actors[uid];
-    a.mount.family == MountFamily::Horse
+    !airborne
+        && matches!(a.mount.family, MountFamily::Horse | MountFamily::Pegasus)
         && b.actors[..b.n_actors].iter().any(|o| {
-            o.mount.riding && o.mount.family == MountFamily::Camel && o.side != a.side && o.alive_on_map()
+            o.mount.riding
+                && !o.is_airborne()
+                && o.mount.family == MountFamily::Camel
+                && o.side != a.side
+                && o.alive_on_map()
                 && b.map.tile_dist(o.tile, tile) <= 2
         })
 }
@@ -194,7 +209,7 @@ pub(super) fn shot_hit(b: &FlatBattleState, atk: usize, tgt: usize) -> [f32; 3] 
     if !a.mount.riding {
         return [0.0; 3];
     }
-    let [jolt, archery] = a.mount.shot_modifiers();
+    let [jolt, archery] = a.mount.shot_modifiers_for_layer(a.is_airborne());
     [jolt, archery, hunt_bonus(a, &b.actors[tgt])]
 }
 
@@ -246,6 +261,13 @@ pub(super) fn mount_attack_mult(b: &FlatBattleState, atk: usize, tgt: usize, pro
         if !prof.is_ranged {
             if let Some(w) = weapon {
                 mult *= anti_cavalry_mult(w.spear || w.polearm, w.piercing, w.long);
+                if prof.dive_reaction && is_bracing(a) {
+                    if prof.spearwall_reaction {
+                        mult *= DIVE_SPEARWALL_MULT / SPEARWALL_MULT;
+                    } else if prof.brace {
+                        mult *= DIVE_BRACE_MULT / BRACE_MULT;
+                    }
+                }
                 if (prof.brace || prof.spearwall_reaction) && t.mount.riding && t.mount.blocks_spears && t.mount.saddle > 0 {
                     mult *= 0.75;
                 }
@@ -268,8 +290,13 @@ pub(super) fn mount_attack_mult(b: &FlatBattleState, atk: usize, tgt: usize, pro
         if pokes_too_close(b, atk, tgt, prof) {
             mult *= b.lance_rules.close_damage;
         }
-        if prof.is_ranged && weapon.is_some() && is_running_shot(b, a) {
-            mult *= RUNNING_SHOT_MULT;
+        if prof.is_ranged && weapon.is_some() {
+            if is_running_shot(b, a) {
+                mult *= RUNNING_SHOT_MULT;
+            }
+            if a.mount.family == MountFamily::Raptor && (a.flags & (FL_IS_BOW | FL_IS_THROW)) != 0 {
+                mult *= 1.05;
+            }
         }
         if prof.mount_strike != MountStrike::None {
             if a.mount.breed == MountBreed::TamedDirewolf && is_bleeding(t) { mult *= 1.25; }
@@ -409,7 +436,13 @@ pub(super) fn share_hit(
     let kind = if prof.is_slay_mount() {
         HitKind::Slay
     } else if !prof.is_ranged && weapon.is_some_and(|w| w.main && (w.spear || w.polearm)) && is_bracing(a) {
-        if prof.spearwall_reaction { HitKind::Spearwall } else { HitKind::Brace }
+        if prof.spearwall_reaction {
+            if prof.dive_reaction { HitKind::DiveSpearwall } else { HitKind::Spearwall }
+        } else if prof.dive_reaction {
+            HitKind::DiveBrace
+        } else {
+            HitKind::Brace
+        }
     } else {
         HitKind::Normal
     };
@@ -435,6 +468,19 @@ pub(super) fn share_hit(
     };
     let holy = if fixed { 1.0 } else { holy_loss(a, &b.actors[target], prof, weapon.is_some_and(|w| w.main)) };
     let (raw_hp, raw_wear) = hit.unperked(hp, wear, fixed);
+    let wing_exposed = b.actors[target].is_airborne() && prof.is_ranged && !fixed;
+    let wing_floor = if wing_exposed {
+        mount_floor(raw_hp as f32 * m.share * 0.01 * 1.25)
+            .max(mount_floor(hit.raw * m.share * 0.01 * 0.75))
+            .max(0)
+    } else {
+        0
+    };
+    let loss_mult = if wing_exposed {
+        type_mult * holy
+    } else {
+        (if prof.is_ranged && !fixed { m.ranged_loss } else { 1.0 }) * type_mult * holy
+    };
     Some(split(&SplitInput {
         hp, wear, raw_hp, raw_wear,
         share: m.share,
@@ -442,7 +488,8 @@ pub(super) fn share_hit(
         saddle: m.saddle.into(),
         direct: hit.direct,
         kind,
-        loss_mult: (if prof.is_ranged && !fixed { m.ranged_loss } else { 1.0 }) * type_mult * holy,
+        loss_mult,
+        wing_floor,
     }))
 }
 
@@ -462,6 +509,7 @@ pub(super) fn absorb(
     };
     let Some(out) = share_hit(b, attacker, target, prof, hit, hp, wear, fixed, burning) else { return (hp, wear) };
     wear_mount(&mut b.actors[target].mount, out.durability_loss, out.saddle_share + out.saddle_block, scale);
+    super::flight::check_wing_injury(b, target);
     (out.rider_hp, out.rider_wear)
 }
 
@@ -487,7 +535,7 @@ fn wear_mount(m: &mut MountState, durability: i32, saddle: i32, scale: f32) {
     }
 }
 
-/// After the rider's own damage settled: a dead mount throws its rider off.
+/// After the rider's own damage settled: a dead mount throws its rider off (with 100% Full fall damage if airborne, §2.6).
 pub(super) fn settle(b: &mut FlatBattleState, uid: usize) {
     let a = &mut b.actors[uid];
     if a.mount.baked_brav > 0 && a.mount.saddle <= 0 {
@@ -496,7 +544,12 @@ pub(super) fn settle(b: &mut FlatBattleState, uid: usize) {
     }
     let a = &b.actors[uid];
     if a.mount.riding && a.mount.dur <= 0 && a.alive() && a.hp > 0 {
-        dismount(b, uid);
+        if a.is_airborne() {
+            super::flight::apply_aerial_mount_death_fall(b, uid);
+        }
+        if b.actors[uid].alive() && b.actors[uid].hp > 0 && b.actors[uid].mount.riding {
+            dismount(b, uid);
+        }
     }
 }
 
@@ -591,9 +644,10 @@ pub(super) fn scorch(b: &mut FlatBattleState, target: usize, regular: f32, direc
         let raw = regular.round() as i32;
         let out = split(&SplitInput {
             hp: 0, wear: 0, raw_hp: raw, raw_wear: 0, share: m.share, durability: m.dur.into(),
-            saddle: m.saddle.into(), direct, kind: HitKind::Normal, loss_mult: m.fire_loss,
+            saddle: m.saddle.into(), direct, kind: HitKind::Normal, loss_mult: m.fire_loss, wing_floor: 0,
         });
         wear_mount(&mut b.actors[target].mount, out.durability_loss, out.saddle_share + out.saddle_block, 1.0);
+        super::flight::check_wing_injury(b, target);
     }
     if lost > 0 {
         singe_spider(b, target);
@@ -817,7 +871,8 @@ pub(super) fn on_turn_start(b: &mut FlatBattleState, uid: usize) {
             reform(a, &rules);
         }
     }
-    a.mount.start_turn(a.tile);
+    let air = a.is_airborne();
+    a.mount.start_turn_for_layer(a.tile, air);
     if a.mount.nightmare_turns > 0 && a.crus_blessed_turns <= 0 {
         check_morale_dir(b, uid, -1, 0);
     }
@@ -878,7 +933,8 @@ fn unicorn_cleanse(b: &mut FlatBattleState, uid: usize) {
     cleanse(&mut b.actors[uid]);
     let side = b.actors[uid].side;
     let tile = b.actors[uid].tile;
-    let best = neighbors(b, tile).filter(|&o| b.actors[o].side == side).filter_map(|o| {
+    let air = b.actors[uid].is_airborne();
+    let best = neighbors(b, tile).filter(|&o| b.actors[o].side == side && b.actors[o].is_airborne() == air).filter_map(|o| {
         let a = &b.actors[o];
         affliction(a).map(|rank| (rank, (a.hp_pct() * 1000.0) as i32, o))
     }).min();

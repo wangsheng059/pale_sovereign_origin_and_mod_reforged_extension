@@ -56,8 +56,11 @@ fn direct_damage(b: &mut FlatBattleState, attacker: Option<usize>, target: usize
     }
     if b.actors[target].hp <= 0 {
         on_actor_killed(b, attacker, target, false);
-    } else if lost_hp > 0 && !saved_by_share {
-        check_command_link_pain_trigger(b, target, false);
+    } else {
+        super::flight::check_wing_injury(b, target);
+        if lost_hp > 0 && !saved_by_share {
+            check_command_link_pain_trigger(b, target, false);
+        }
     }
 }
 
@@ -713,7 +716,7 @@ pub fn tick_spider_poison_once(b: &mut FlatBattleState, uid: usize) -> bool {
 /// Gen 88 (#36): Vanilla `tactical_entity_common.nut::onApplyFire` ground fire damage
 /// (`15..=30` reg, `15..=30` arm, `0.10` direct to Body, FatalityChanceMult = 0.0).
 pub fn apply_fire_tile_damage(b: &mut FlatBattleState, uid: usize) {
-    if uid >= b.n_actors || !b.actors[uid].alive() || b.actors[uid].non_combatant() {
+    if uid >= b.n_actors || !b.actors[uid].alive() || b.actors[uid].non_combatant() || b.actors[uid].is_airborne() {
         return;
     }
     if (b.actors[uid].effects2 & EFF2_IMM_FIRE) != 0 {
@@ -836,7 +839,7 @@ pub(super) fn land_shell(b: &mut FlatBattleState, mortar: usize) {
     b.death_burst_defer_depth = b.death_burst_defer_depth.saturating_add(1);
     for i in 0..b.n_actors {
         let o = &b.actors[i];
-        if !o.alive_on_map() || o.is_immobile_mortar() || b.map.tile_dist(mark, o.tile) > 1 {
+        if !o.alive_on_map() || o.is_airborne() || o.is_immobile_mortar() || b.map.tile_dist(mark, o.tile) > 1 {
             continue;
         }
         try_apply_shellshocked(b, i);

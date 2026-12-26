@@ -249,7 +249,7 @@ impl FlatActor {
     }
     #[inline]
     pub fn is_stunned(&self) -> bool {
-        self.stun_turns > 0 || (self.effects & EFF_STUNNED) != 0
+        self.stun_turns > 0 || (self.effects & EFF_STUNNED) != 0 || self.is_rider_stunned_aloft()
     }
     #[inline]
     pub fn is_sleeping(&self) -> bool {
@@ -340,6 +340,21 @@ impl FlatActor {
     /// In the grip of a tentacle or a serpent (`IsAbleToUseSkills`): he can only try to break free.
     pub fn is_captive(&self) -> bool {
         self.ensnared && self.effects & EFF_ROOTED != 0
+    }
+
+    #[inline]
+    pub fn has_ground_zoc(&self) -> bool {
+        !self.is_airborne() && self.has_zoc()
+    }
+
+    #[inline]
+    pub fn has_air_zoc(&self) -> bool {
+        self.is_airborne() && self.has_zoc()
+    }
+
+    #[inline]
+    pub fn has_zoc_on_layer(&self, airborne: bool) -> bool {
+        self.is_airborne() == airborne && self.has_zoc()
     }
 
     #[inline]
@@ -1372,6 +1387,9 @@ impl FlatActor {
         if (self.effects & EFF_MUSHROOMS) != 0 {
             v -= 15.0;
         }
+        if self.flight.is_eagle_marked() {
+            v -= 10.0;
+        }
         if self.crus_indicted_turns > 0 || (self.effects & EFF_CRUS_INDICTED) != 0 {
             v -= 22.0;
         }
@@ -1441,6 +1459,9 @@ impl FlatActor {
         }
         if (self.effects & EFF_MUSHROOMS) != 0 {
             v -= 15.0;
+        }
+        if self.flight.is_eagle_marked() {
+            v -= 10.0;
         }
         if self.crus_indicted_turns > 0 || (self.effects & EFF_CRUS_INDICTED) != 0 {
             v -= 22.0;
@@ -1920,6 +1941,7 @@ impl FlatActor {
         if (self.effects2 & EFF2_COVERING_ALLY) != 0 { rd_u += 15.0; }
         if self.crus_indicted_turns > 0 || (self.effects & EFF_CRUS_INDICTED) != 0 { rd_u += 22.0; }
         if (self.effects & EFF_MUSHROOMS) != 0 { rd_u += 15.0; }
+        if self.flight.is_eagle_marked() { rd_u += 10.0; }
         if self.hold_steady_turns > 0 || (self.effects & EFF_HOLD_STEADY) != 0 { rd_u -= 10.0; }
         if self.from_all_sides_stacks > 0 { rd_u += 5.0 * (self.from_all_sides_stacks as f32); }
         self.r1_rdef_unbaked = rd_u;

@@ -86,7 +86,7 @@ pub fn evaluate_spearwall_potential_rs(b: &FlatBattleState, uid: usize) -> Spear
         return res;
     }
     let a = &b.actors[uid];
-    if !a.alive() || a.tile < 0 || (a.tile as usize) >= b.map.n_tiles {
+    if !a.alive() || a.tile < 0 || (a.tile as usize) >= b.map.n_tiles || a.is_airborne() {
         return res;
     }
     let side = a.side;
@@ -144,9 +144,10 @@ pub fn evaluate_spearwall_potential_rs(b: &FlatBattleState, uid: usize) -> Spear
             continue;
         }
         let df = b.map.tile_dist(a.tile, e.tile);
-        let is_rusher = is_spearwall_rusher_rs(e);
-        let is_charger = (e.flags2 & (FL2_HAS_CHARGE | FL2_HAS_LINE_BREAKER)) != 0 || (e.flags & FL_BEAST) != 0;
-        let max_df = if is_charger { 5 } else { 4 };
+        let is_air_diver = e.is_airborne() && !e.is_ranged() && e.flight.can_dive_on_round(b.round);
+        let is_rusher = is_air_diver || is_spearwall_rusher_rs(e);
+        let is_charger = is_air_diver || (e.flags2 & (FL2_HAS_CHARGE | FL2_HAS_LINE_BREAKER)) != 0 || (e.flags & FL_BEAST) != 0;
+        let max_df = if is_air_diver { 6 } else if is_charger { 5 } else { 4 };
         if df < 2 || df > max_df {
             continue;
         }
@@ -155,25 +156,29 @@ pub fn evaluate_spearwall_potential_rs(b: &FlatBattleState, uid: usize) -> Spear
         if e_zoc > 0 || !e_pending {
             continue;
         }
-        // Rule 1: Ally screening exclusion (any living melee ally within <= 4 hexes strictly closer to `e`).
+        // Rule 1: Ally screening exclusion (any living melee ally within <= 4 hexes strictly closer to `e`;
+        // airborne divers bypass ground frontline screens!).
         let mut screened = false;
-        for j in 0..b.n_actors {
-            if j == uid {
-                continue;
-            }
-            let al = &b.actors[j];
-            if al.alive() && !al.non_combatant() && al.side == side && !al.is_ranged() && al.tile >= 0
-                && b.map.tile_dist(a.tile, al.tile) <= 4
-                && b.map.tile_dist(al.tile, e.tile) < df
-            {
-                screened = true;
-                break;
+        if !is_air_diver {
+            for j in 0..b.n_actors {
+                if j == uid {
+                    continue;
+                }
+                let al = &b.actors[j];
+                if al.alive() && !al.non_combatant() && al.side == side && !al.is_ranged() && al.tile >= 0
+                    && b.map.tile_dist(a.tile, al.tile) <= 4
+                    && b.map.tile_dist(al.tile, e.tile) < df
+                {
+                    screened = true;
+                    break;
+                }
             }
         }
         if screened {
             continue;
         }
-        // Rule 2: Must have at least 1 open passable adjacent facing hex strictly closer to `e`.
+        // Rule 2: Must have at least 1 open passable adjacent facing hex strictly closer to `e`
+        // (or a valid hover/dive-landing hex adjacent to `a` for an airborne diver).
         let mut open_for_e = 0i32;
         for d in 0..6 {
             let nb = b.map.neighbors[au][d];
@@ -184,11 +189,14 @@ pub fn evaluate_spearwall_potential_rs(b: &FlatBattleState, uid: usize) -> Spear
             if b.occ_actor[nbu] >= 0 || b.map.static_blocked[nbu] != 0 {
                 continue;
             }
-            if (b.map.levels[nbu] - a_lvl).abs() > 1 {
+            if !is_air_diver && (b.map.levels[nbu] - a_lvl).abs() > 1 {
+                continue;
+            }
+            if is_air_diver && !crate::combat::can_hover_at(b, nb) {
                 continue;
             }
             let dn = b.map.tile_dist(nb, e.tile);
-            if dn < df && (dn > 1 || (b.map.levels[nbu] - b.map.levels[e.tile as usize]).abs() <= 1) {
+            if dn < df && (is_air_diver || dn > 1 || (b.map.levels[nbu] - b.map.levels[e.tile as usize]).abs() <= 1) {
                 open_for_e += 1;
             }
         }

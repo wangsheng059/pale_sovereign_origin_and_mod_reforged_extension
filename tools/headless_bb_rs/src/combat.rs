@@ -10,6 +10,7 @@ mod death;
 mod doubles;
 mod dread;
 mod effects;
+pub mod flight;
 pub(crate) mod uc_cloud;
 mod ghost;
 mod morale;
@@ -35,13 +36,13 @@ pub(crate) use bursts::{blow_up, burst_corpse, corpse_lands, strike_by_storm};
 pub(crate) use dread::{can_be_scared, horrify, horror_spot, miasma_spot, pay, raise_miasma, scream, scream_target};
 pub use charge::{
     best_charge, can_charge, can_web, charge_value, execute_charge, execute_devour, execute_strike, execute_web,
-    execute_wheel, mount_strike, wheel_tiles, ChargePlan,
+    execute_wheel, mount_strike, wheel_tiles, ChargeMode, ChargePlan,
 };
 pub(crate) use charge::{
     can_charge_from, charge_price, charge_strike, corpse_to_devour, each_charge, lane_open, smashed_shield, spectral_damage, Launch,
 };
 pub use mount::held_in_saddle;
-pub(crate) use mount::{anti_cavalry, hostiles_around, is_startled_at};
+pub(crate) use mount::{anti_cavalry, hostiles_around, hostiles_around_layer, is_startled_at};
 pub use veterans::{ai_hitchance, blocked_share, take_ground};
 pub use damage::{calc_hit_damage_received, expected_damage_against, forecast_damage, expected_hit_against, leverage_applies};
 pub use death::{
@@ -55,6 +56,14 @@ pub use effects::{
     on_non_free_skill_executed, tick_rf_bleeding_once, tick_spider_poison_once,
     trigger_nine_lives_if_eligible, try_apply_grave_chill, try_apply_shellshocked,
     try_pale_death_prevention, validate_cover_ally_links,
+};
+pub use flight::{
+    apply_aerial_mount_death_fall, apply_shared_crash_fall, can_fly_through, can_hover_at, can_land,
+    can_net_target, can_take_off, check_wing_injury, clear_eagle_mark_owned_by, execute_land,
+    execute_pass_under, execute_take_off, find_pass_under_plans, find_pass_under_plans_view,
+    full_crash_fall_base, net_hitchance_vs_airborne, on_kraken_ensnare_flyer, on_sleep_applied_to_flyer,
+    on_turn_end_flight, on_turn_start_flight, refresh_wing_injury_after_heal, resolve_net_or_web_hit,
+    set_airborne, terrain_type,
 };
 pub use morale::{
     banner_resolve_aura_bonus, check_mental, check_morale_dir, check_morale_drop_did_drop, low_morale,
