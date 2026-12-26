@@ -322,26 +322,36 @@ pub fn compute_reachable(b: &FlatBattleState, uid: usize, max_ap: i16) -> ReachG
     }
     let avail_fat = a.move_fatigue_left();
     let start = a.tile as usize;
+    let climb = a.climb();
+    // Step cost depends only on the actor, terrain key and whether the step changes height.
+    // Keep the full key in each slot so collisions only cause recomputation.
+    let mut costs = [(u16::MAX, 0i16, 0i16); 32];
     let weighted = a.side == 0 && a.uses_fatigue() && a.perks & crate::state::PERK_PATHFINDER != 0;
     out.best_ap[start] = 0;
     out.best_fat[start] = 0;
 
     // Record visited occupied-ally pass-through tiles so we reset their `best_ap`/`best_fat` back to `999`
     // before returning, preserving the invariant that `best_ap[t] < 999` iff `t` is empty & reachable.
-    let mut pass_ally_tiles = [0usize; 64];
+    let mut pass_ally_tiles = [0u16; 64];
     let mut n_pass_ally = 0usize;
 
     // Small queue (512 entries accommodates re-relaxations through allied pass-through tiles).
-    let mut q = [0usize; 512];
+    const { assert!(MAX_TILES <= u16::MAX as usize) };
+    let mut q = [0u16; 512];
     let mut qh = 0usize;
     let mut qt = 0usize;
-    q[qt] = start;
+    q[qt] = start as u16;
     qt += 1;
 
     while qh < qt {
-        let u = q[qh];
+        let u = q[qh] as usize;
         qh += 1;
         let u_ap = out.best_ap[u];
+        // Every step costs at least one AP. Weighted paths must still relax
+        // previously reached tiles beyond this frontier (see drop_partial_paths).
+        if !weighted && u_ap >= max_ap {
+            continue;
+        }
         let u_fat = out.best_fat[u];
         let u_st = out.best_steps[u];
         // Cannot keep walking through hostile ZoC (standard move stops on entering enemy ZoC).
@@ -355,7 +365,7 @@ pub fn compute_reachable(b: &FlatBattleState, uid: usize, max_ap: i16) -> ReachG
                 continue;
             }
             let nu = nb as usize;
-            if b.map.static_blocked[nu] != 0 {
+            if b.map.static_blocked[nu] != 0 || (!weighted && out.best_ap[nu] <= u_ap) {
                 continue;
             }
             let occ_id = b.occ_actor[nu];
@@ -370,10 +380,17 @@ pub fn compute_reachable(b: &FlatBattleState, uid: usize, max_ap: i16) -> ReachG
                 false
             };
             let dl = b.map.levels[nu] - u_lvl;
-            if dl.abs() > a.climb() {
+            if dl.abs() > climb {
                 continue;
             }
-            let (step_ap, step_fat) = a.step_ap_fat(b.map.movement_key(nu), dl);
+            let terrain = b.map.movement_key(nu);
+            let key = (u16::from(terrain) << 1) | u16::from(dl != 0);
+            let entry = &mut costs[key as usize & 31];
+            if entry.0 != key {
+                let (ap, fat) = a.step_ap_fat(terrain, dl);
+                *entry = (key, ap, fat);
+            }
+            let (_, step_ap, step_fat) = *entry;
             let nap = u_ap + step_ap;
             let nfat = u_fat + step_fat;
             // A later, less tiring route can invalidate a previously reached
@@ -401,7 +418,7 @@ pub fn compute_reachable(b: &FlatBattleState, uid: usize, max_ap: i16) -> ReachG
                 out.best_steps[nu] = u_st + 1;
                 if is_ally_pass {
                     if first_visit && n_pass_ally < 64 {
-                        pass_ally_tiles[n_pass_ally] = nu;
+                        pass_ally_tiles[n_pass_ally] = nu as u16;
                         n_pass_ally += 1;
                     }
                 } else if first_visit && out.n_reach < 128 {
@@ -409,7 +426,7 @@ pub fn compute_reachable(b: &FlatBattleState, uid: usize, max_ap: i16) -> ReachG
                     out.n_reach += 1;
                 }
                 if qt < 512 {
-                    q[qt] = nu;
+                    q[qt] = nu as u16;
                     qt += 1;
                 }
             }
@@ -417,7 +434,7 @@ pub fn compute_reachable(b: &FlatBattleState, uid: usize, max_ap: i16) -> ReachG
     }
     if weighted { out.drop_partial_paths(max_ap, avail_fat); }
     for i in 0..n_pass_ally {
-        let t = pass_ally_tiles[i];
+        let t = pass_ally_tiles[i] as usize;
         out.best_ap[t] = 999;
         out.best_fat[t] = 999;
         out.best_steps[t] = 0;
