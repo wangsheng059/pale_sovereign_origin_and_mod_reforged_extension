@@ -3396,6 +3396,9 @@ mod.hook("scripts/ai/tactical/behavior", function(q)
         if (score <= 0.0)
             return score;
 
+        if (_skill != null && _skill.isAttack())
+            score *= AI.counterCavalryFactor(actor, target, _skill);
+
         // Spider web target weighting (mirrors pale_mounted_racial net logic for pale_mount_web).
         if (_skill != null && _skill.getID() == AI.SkillIDs.Web)
         {

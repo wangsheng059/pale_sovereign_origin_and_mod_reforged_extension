@@ -116,7 +116,7 @@ AI.getStrikeWorth <- function( _actor, _skill, _foe )
     // 还有队友等着打同一个人
     local tile = _foe.getTile(), helpers = 0;
     foreach (ally in this.cacheFor(_actor).Allies)
-        if (!ally.Ranged && !ally.Actor.isTurnDone() && ally.Tile.getDistanceTo(tile) == 1)
+        if (!ally.Ranged && !ally.Actor.isTurnDone() && ally.Tile.getDistanceTo(tile) == 1 && S.Flight.sameLayer(ally.Actor, _foe))
             ++helpers;
     if (stun > 0 && !isOut && !properties.IsImmuneToStun)
     {
@@ -135,6 +135,7 @@ AI.getStrikeWorth <- function( _actor, _skill, _foe )
         worth -= (1.0 - blow.Hit) * this.memo(_actor, "hurt:" + id, @() AI.getExpectedHurt(_foe, _actor));
     // 合力更快打死
     worth *= 1.0 + 0.05 * ::Math.min(3, helpers);
+    worth *= this.counterCavalryFactor(_actor, _foe, _skill);
     if (_foe.getMoraleState() == ::Const.MoraleState.Fleeing)
         worth *= 0.5;
     return worth - this.getFatiguePrice(_actor, _skill.getFatigueCost()) / this.Tactics.DamageValue;

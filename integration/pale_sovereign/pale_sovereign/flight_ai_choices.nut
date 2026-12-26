@@ -236,3 +236,42 @@ A.shamanStep <- function( behavior, actor, enemies, failed, reserve )
     }
     return best;
 };
+
+// An equipped net can interrupt a charge or force a crash. Never spend it on an immune or pinned rider.
+A.counterNet <- function( actor, enemies, failed )
+{
+    local skill = actor.getSkills().getSkillByID("actives.throw_net");
+    if (skill == null || skill.isHidden() || !skill.isUsable() || !skill.isAffordable()
+        || M.getSkillBlock(skill) != null || F.getSkillBlock(skill) != null)
+        return null;
+    if (AI.isUnderAutopilot(actor) && !::Autopilot.conf("nets") && !::Autopilot.conf("bgpAutoEquippedNet"))
+        return null;
+    local origin = actor.getTile(), best = null;
+    foreach (foe in enemies)
+    {
+        local tile = foe.getTile(), dist = origin.getDistanceTo(tile), key = "counter_net:" + tile.ID;
+        if (dist < skill.getMinRange() || dist > skill.getMaxRange() || (failed != null && key in failed)
+            || !AI.isTileVisibleForAI(actor, tile) || M.getNetBlock(foe) != null || F.isGiantNetImmune(foe)
+            || foe.getCurrentProperties().IsRooted || foe.getSkills().hasSkill("effects.net")
+            || foe.getMoraleState() == ::Const.MoraleState.Fleeing || !skill.isUsableOn(tile)) continue;
+        local air = F.isAirborne(foe);
+        local ready = !foe.isTurnDone() && !foe.getCurrentProperties().IsStunned;
+        if (!air && (!ready || !AI.isChargeCapable(foe) || M.getChargeBlock(foe) != null
+            || foe.getActionPoints() < M.chargeCost(M.getState(foe), foe).AP)) continue;
+        local hit = F.getNetHitchance(actor, foe, skill);
+        if (hit < 20) continue;
+        local value = air ? 1.95 : 1.28;
+        if (ready) value += 0.37;
+        if (air && F.getState(foe).MarkedTargetID != null) value += 0.35;
+        if (air && this.isGoblinBatRider(actor)) value += 0.38;
+        if (foe.getHitpoints() <= 16 && !air) continue;
+        local score = ::Const.AI.Behavior.Score.Attack * value * hit * 0.01;
+        if (best == null || score > best.Score)
+            best = {
+                Mode = "counter_net", Key = key, Skill = skill, SkillID = skill.getID(), Target = foe,
+                TargetID = foe.getID(), TargetTile = tile, StepTile = null, LandingTile = null,
+                Plan = null, Score = score, Priority = "normal", PaidAP = skill.getActionPointCost()
+            };
+    }
+    return best;
+};

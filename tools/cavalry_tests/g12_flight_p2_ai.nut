@@ -1681,6 +1681,48 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             c.ok(danger.Count <= 1, "one rider counted at most once");
         });
         sweepArenaUnits();
+        T.caseRun(154, "counter_cavalry_four_layers", function(c)
+        {
+            local line = T.findStraightLine(arena, 4), start = line.Tiles[0], goal = line.Tiles[4];
+            local rider = spawnMountedFlyer("pegasus", "", enemy, start.SquareCoords.X, start.SquareCoords.Y, true);
+            local defender = spawnMountedFlyer("pegasus", "", player, goal.SquareCoords.X, goal.SquareCoords.Y, true);
+            rider.isWaitActionSpent <- @() true;
+            defender.isWaitActionSpent <- @() true;
+            T.ensureVisible(rider, goal);
+            T.ensureVisible(defender, start);
+            local ai = prepareAIAgent(rider);
+            local sk = M.getChargeAttack(rider);
+            local fstate = F.getState(rider);
+            fstate.TakeOffRound = F.getRound();
+            c.ok(F.AI.canFlyerThreatenTile(rider, goal), "air vs air intercept legal on takeoff turn");
+            c.ok(AI.counterCavalryFactor(rider, defender, sk) > 1.0, "air vs air active rider priority");
+            local intercept = AI.evaluateActor(ai, rider, {});
+            c.ok(intercept != null && intercept.Plan != null && intercept.Plan.ChargeMode == "air", "intercept in air");
+            F.landActor(defender, "reset", null, 0);
+            c.ok(!F.AI.canFlyerThreatenTile(rider, goal), "air vs ground dive locked on takeoff");
+            c.ok(!AI.canRiderChargeTile(defender, start), "ground vs air cannot charge");
+            fstate.TakeOffRound = -10;
+            local dive = AI.evaluateActor(ai, rider, {});
+            c.ok(dive != null && dive.Plan != null && dive.Plan.ChargeMode == "dive", "air vs ground dive against cavalry");
+            F.landActor(rider, "reset", null, 0);
+            c.ok(AI.canRiderChargeTile(rider, goal), "ground vs ground live charge threat");
+            local high = AI.counterCavalryFactor(rider, defender, sk);
+            M.getState(defender).ChargeRound = F.getRound();
+            c.ok(high > AI.counterCavalryFactor(rider, defender, sk), "ready horse ranks above one on cooldown");
+            sweepArenaUnits();
+            local netter = dummy(0, 0, enemy);
+            T.equipLoadout(netter, "scripts/items/weapons/arming_sword", "scripts/items/tools/reinforced_throwing_net", "scripts/items/armor/mail_shirt", null);
+            netter.getBaseProperties().RangedSkill = 110;
+            local target = spawnMountedFlyer("pegasus", "", player, x + 2, y, true);
+            T.ensureVisible(netter, target.getTile());
+            local net = check(c, netter, "actives.throw_net");
+            c.eq(net.m.Mode, "counter_net", "ground vs air net selection");
+            c.ok(F.AI.counterNet(netter, [target], { [net.m.Key] = true }) == null, "failed net action is not retried");
+            local giant = spawnMountedFlyer("royal_gryphon", "", player, x, y + 2, true);
+            T.ensureVisible(netter, giant.getTile());
+            c.ok(F.AI.counterNet(netter, [giant], {}) == null, "do not net a giant rider");
+        });
+        sweepArenaUnits();
         next();
     }
 

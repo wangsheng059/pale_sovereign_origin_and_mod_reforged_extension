@@ -30,13 +30,15 @@ AI.canRiderChargeTile <- function( _foe, _tile, _soon = false )
 {
     if (S.Flight.isAirborne(_foe))
         return S.Flight.AI.canFlyerThreatenTile(_foe, _tile, _soon);
+    if (_tile.IsOccupiedByActor && S.Flight.isAirborne(_tile.getEntity())) return false;
     if (!_soon && M.isArenaChargeLocked())
         return false;
     local state = M.getState(_foe);
     if (state == null || !state.Riding || state.Family.Charge == null || !_foe.isAlive() || !_foe.isPlacedOnMap() || _foe.getMoraleState() == ::Const.MoraleState.Fleeing)
         return false;
+    if (!_soon && M.getChargeBlock(_foe) != null) return false;
     local weapon = M.getMainhandMelee(_foe), tile = _foe.getTile(), properties = _foe.getCurrentProperties();
-    if (weapon == null || properties.IsRooted || properties.IsStunned || M.chargeCooldownLeft(state) > (_soon ? 1 : 0) || tile.hasZoneOfControlOtherThan(_foe.getAlliedFactions()))
+    if (weapon == null || properties.IsRooted || properties.IsStunned || M.chargeCooldownLeft(state, _foe) > (_soon ? 1 : 0) || tile.hasZoneOfControlOtherThan(_foe.getAlliedFactions()))
         return false;
     local cost = M.chargeCost(state, _foe), ap = _soon ? _foe.getActionPointsMax() : _foe.getActionPoints();
     local riderSpare = _foe.getFatigueMax() - _foe.getFatigue() + (_soon ? this.getRecovery(_foe) : 0) - cost.RiderFatigue;

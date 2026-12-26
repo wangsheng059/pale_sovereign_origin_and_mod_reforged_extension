@@ -919,6 +919,56 @@ AI.scoreMeleeWheel <- function( _behavior, _actor, _role, _baseline, _skill, _de
 
 // ───────────────────────── 步兵：拽下马 ─────────────────────────
 // 把这名骑手打下马折合多少点伤害：失去冲锋、触及与机动，眩晕一回合，还没行动的连本回合一起丢掉
+// Compare disabling a rider now with ordinary damage. Wild animals do not read enemy cooldowns.
+AI.counterCavalryFactor <- function( actor, target, skill )
+{
+    if (!M.isCavalry(target) || target.getMoraleState() == ::Const.MoraleState.Fleeing
+        || S.Flight.isSoloFlyer(actor) || !actor.isPlacedOnMap() || !target.isPlacedOnMap())
+        return 1.0;
+
+    local state = M.getState(target), air = S.Flight.isAirborne(target);
+    local props = target.getCurrentProperties(), value = 1.0;
+    local imminent = !target.isTurnDone() && !props.IsStunned && !props.IsRooted;
+    local ranged = skill != null && skill.isRanged();
+    if (M.isAntiCavalryThrowing(skill))
+        value += 0.22;
+    if (state == null || !state.Riding)
+        return value + (imminent && !target.isEngagedInMelee() ? 0.10 : 0.0);
+
+    if (imminent)
+    {
+        if (target.isArmedWithRangedWeapon())
+            value += air ? 0.24 : 0.14;
+        else if (this.isChargeCapable(target) && M.chargeCooldownLeft(state, target) == 0 && !state.Turn.Charged
+            && !state.Turn.Wheeled && !state.Turn.Disengaged && !target.getTile().hasZoneOfControlOtherThan(target.getAlliedFactions()))
+        {
+            local ready = this.memo(actor, "ready_rider:" + target.getID(), function()
+            {
+                local cost = M.chargeCost(state, target);
+                return cost != null && target.getActionPoints() >= cost.AP && M.getMountFatigueAvailable(target) >= cost.MountFatigue
+                    && target.getFatigueMax() - target.getFatigue() >= cost.RiderFatigue && !M.isLanceBroken(M.getMainhandMelee(target));
+            });
+            if (ready)
+            {
+                value += 0.18;
+                if (S.Flight.isAirborne(actor))
+                    value += air ? 0.20 : 0.10;
+                else if (!air || S.Flight.canDiveChargeThisTurn(target))
+                    value += 0.12;
+            }
+        }
+    }
+    // Falling and losing an unspent turn are valuable even against a rider with full body armor.
+    if (M.hasPhysicalMount(target))
+    {
+        local frac = state.Record.Dur * 1.0 / ::Math.max(1, state.Record.DurMax);
+        if (frac <= 0.35) value += (air ? 0.38 : 0.20) + (imminent && !state.Mount.KeepAP ? 0.10 : 0.0);
+        else if (frac <= 0.55 && air && !ranged) value += 0.16;
+        if (!air && state.Exposed && M.isBracing(actor)) value += 0.12;
+    }
+    return ::Math.minf(1.70, value);
+};
+
 AI.getDismountWorth <- function( _foe )
 {
     local state = M.getState(_foe), worth = 45 + state.Mount.Tier * 8;
@@ -942,11 +992,16 @@ AI.hasPullerNear <- function( _actor, _foe )
     local tile = _foe.getTile();
     foreach (ally in this.collectAllies(_actor))
     {
-        if (ally.isTurnDone() || ally.getTile().getDistanceTo(tile) > 3 || !M.isWalker(ally))
+        if (ally.isTurnDone() || ally.getTile().getDistanceTo(tile) > 3 || !M.isWalker(ally)
+            || !S.Flight.sameLayer(ally, _foe) || ally.getCurrentProperties().IsStunned
+            || ally.getMoraleState() == ::Const.MoraleState.Fleeing)
             continue;
         foreach (id, yes in this.PullSkillIDs)
-            if (ally.getSkills().hasSkill(id))
-                return true;
+        {
+            local skill = ally.getSkills().getSkillByID(id);
+            if (skill != null && !skill.isHidden() && skill.isUsable() && skill.isAffordable()
+                && this.isTileVisibleForAI(ally, tile) && skill.isUsableOn(tile)) return true;
+        }
     }
     return false;
 };
@@ -1044,9 +1099,14 @@ AI.collectWallThreats <- function( _actor, _enemies )
         local state = M.getState(foe);
         if (!this.isChargeCapable(foe) || state.Family.Charge.IgnoreSpearwall || foe.getMoraleState() == ::Const.MoraleState.Fleeing)
             continue;
-        if (M.chargeCooldownLeft(state) > 1 || foe.getCurrentProperties().IsRooted || foe.getTile().hasZoneOfControlOtherThan(foe.getAlliedFactions()))
+        if (!this.actsBeforeNextTurn(foe, _actor) || foe.getCurrentProperties().IsStunned
+            || foe.getCurrentProperties().IsRooted || foe.getTile().hasZoneOfControlOtherThan(foe.getAlliedFactions()))
             continue;
-        if (tile.getDistanceTo(foe.getTile()) <= M.chargeRange(state) + 3 && this.actsBeforeNextTurn(foe, _actor))
+        local soon = foe.isTurnDone();
+        if (M.chargeCooldownLeft(state, foe) > (soon ? 1 : 0) || (!soon && M.getChargeBlock(foe) != null)
+            || (S.Flight.isAirborne(foe) && !soon && !S.Flight.canDiveChargeThisTurn(foe)))
+            continue;
+        if (tile.getDistanceTo(foe.getTile()) <= M.chargeRange(state, foe) + 3)
             out.push(foe);
     }
     return out;
@@ -1055,6 +1115,8 @@ AI.collectWallThreats <- function( _actor, _enemies )
 AI.isWallUseful <- function( _actor, _tile, _foe, _allies )
 {
     local distance = _tile.getDistanceTo(_foe.getTile());
+    if (S.Flight.isAirborne(_foe))
+        return distance >= 2 && S.Flight.AI.canFlyerThreatenTile(_foe, _tile, _foe.isTurnDone());
     return distance >= 2 && distance > this.getStandingReach(_foe) && !this.isBehindAlly(_actor, _tile, _foe, _allies);
 };
 
@@ -1071,7 +1133,7 @@ AI.getWallSkill <- function( _actor, _role, _baseline )
     local swing = M.getChargeAttack(_actor);
     local stride = swing == null ? 0 : ::Math.max(0, _actor.getActionPoints() - swing.getActionPointCost()) / 2 + swing.getMaxRange();
     foreach (foe in this.cacheFor(_actor).Enemies)
-        if (foe.getMoraleState() != ::Const.MoraleState.Fleeing && tile.getDistanceTo(foe.getTile()) <= stride)
+        if (foe.getMoraleState() != ::Const.MoraleState.Fleeing && S.Flight.sameLayer(_actor, foe) && tile.getDistanceTo(foe.getTile()) <= stride)
             return null;
     return skill;
 };
@@ -1096,7 +1158,17 @@ AI.collectWards <- function( _actor, _threats )
         if (!exposed)
             continue;
         local ranged = ally.isArmedWithRangedWeapon(), pole = !ranged && this.getStandingReach(ally) >= 2;
-        out.push({ Tile = tile, Pole = pole, Weight = pole ? this.WallGuard.Polearm : ranged ? this.WallGuard.Ranged : this.WallGuard.Other });
+        if (S.Flight.isAirborne(ally)) continue;
+        local weight = M.isMentor(ally) ? 0.65 : pole ? this.WallGuard.Polearm : ranged ? this.WallGuard.Ranged : this.WallGuard.Other;
+        local landings = {};
+        // A dive bypasses intervening infantry. Count the actual landing hexes a wall would intercept.
+        foreach (foe in _threats)
+        {
+            if (!S.Flight.isAirborne(foe) || !this.canRiderChargeTile(foe, tile, foe.isTurnDone())) continue;
+            foreach (p in M.planCharge(foe, tile, foe.getTile()))
+                if (p.ChargeMode == "dive" && p.Hazard == 0) landings[p.Landing.ID] <- p.Landing;
+        }
+        out.push({ Tile = tile, Pole = pole, Weight = weight, Landings = landings });
     }
     return out;
 };
@@ -1120,6 +1192,13 @@ AI.rateWallSpot <- function( _actor, _tile, _threats, _allies, _wards )
             // lead > 0：比他更靠近这名骑兵
             local lead = ward.Tile.getDistanceTo(foe.getTile()) - _tile.getDistanceTo(foe.getTile());
             share = ::Math.maxf(share, gap == 1 ? (lead >= 0 ? 1.0 : 0.4) : (lead >= 1 ? 0.6 : 0.0));
+        }
+        if ("Landings" in ward && ward.Landings.len() > 0)
+        {
+            local covered = 0;
+            foreach (landing in ward.Landings)
+                if (_tile.getDistanceTo(landing) <= 1 && ::Math.abs(landing.Level - _tile.Level) <= 1) ++covered;
+            share = 1.5 * covered / ward.Landings.len();
         }
         guard += ward.Weight * share;
         if (ward.Pole && share >= 0.6)
@@ -1387,7 +1466,7 @@ AI.mayOverrideFormation <- function( _actor, _saved )
     // Ranged actions and an urgent descent do not break the coffin pet's leash.
     if (_saved.Priority == "anti_forced_landing" || _saved.Mode == "land" || _saved.Mode == "archer_shot"
         || _saved.Mode == "eagle_mark" || _saved.Mode == "flyer_skill" || _saved.Mode == "mount_web"
-        || _saved.Mode == "mount_bite" || _saved.Mode == "mount_devour")
+        || _saved.Mode == "mount_bite" || _saved.Mode == "mount_devour" || _saved.Mode == "counter_net")
         return true;
     // 接战前的阵型亡灵骑手：放行等待，以及落点贴着本阵的蓄势和冲锋，免得队友的骑兵已经就位、宠物骑兵还落在后面。
     // 尸妖王仍护着导师与本阵，但放行等待及导师 4 格内的贴阵冲锋，避免开战前被锁死在原地丢掉冲锋。

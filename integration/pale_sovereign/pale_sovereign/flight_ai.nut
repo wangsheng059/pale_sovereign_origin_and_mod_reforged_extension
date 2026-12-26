@@ -173,6 +173,7 @@ local FAI = {
         beast_charge = true,
         eagle_mark = true,
         vulture_scavenge = true,
+        counter_net = true,
         flyer_skill = true
     }
 };
@@ -238,15 +239,18 @@ FAI.canFlyerThreatenTile <- function( _foe, _tile, _soon = false )
     if (dist < 2)
         return false;
 
+    local airTarget = _tile.IsOccupiedByActor && F.isAirborne(_tile.getEntity());
+    if (airTarget && !F.isAirborne(_foe)) return false;
     if (F.isFlyingRider(_foe))
     {
+        if (!_soon && M.getChargeBlock(_foe) != null) return false;
         local state = M.getState(_foe);
         if (state == null || !state.Riding || state.Family.Charge == null || M.getMainhandMelee(_foe) == null)
             return false;
         if (M.chargeCooldownLeft(state, _foe) > (_soon ? 1 : 0))
             return false;
         local aloft = F.isAirborne(_foe);
-        if (aloft && !_soon && !F.canDiveChargeThisTurn(_foe))
+        if (aloft && !airTarget && !_soon && !F.canDiveChargeThisTurn(_foe))
             return false;
         if (!aloft && foeTile.hasZoneOfControlOtherThan(_foe.getAlliedFactions()))
             return false;
@@ -274,7 +278,7 @@ FAI.canFlyerThreatenTile <- function( _foe, _tile, _soon = false )
         if (F.getBeastChargeCooldownLeft(_foe) > (_soon ? 1 : 0))
             return false;
         local aloft = F.isAirborne(_foe);
-        if (aloft && !_soon && !F.canDiveChargeThisTurn(_foe))
+        if (aloft && !airTarget && !_soon && !F.canDiveChargeThisTurn(_foe))
             return false;
         if (foeTile.hasZoneOfControlOtherThan(_foe.getAlliedFactions()))
             return false;
@@ -349,7 +353,8 @@ FAI.findBagAntiAirItem <- function( _actor, _airborneFoes )
         {
             if (!AI.isEntityValid(foe))
                 continue;
-            if (!F.isGiantNetImmune(foe) && M.getNetBlock(foe) == null && !foe.getCurrentProperties().IsRooted)
+            if (!F.isGiantNetImmune(foe) && M.getNetBlock(foe) == null && !foe.getCurrentProperties().IsRooted
+                && myTile != null && myTile.getDistanceTo(foe.getTile()) <= 2 && F.getNetHitchance(_actor, foe) >= 20)
                 anyNettable = true;
             if (myTile != null)
                 minAirDist = ::Math.min(minAirDist, myTile.getDistanceTo(foe.getTile()));
@@ -360,6 +365,7 @@ FAI.findBagAntiAirItem <- function( _actor, _airborneFoes )
     local curMain = items.getItemAtSlot(::Const.ItemSlot.Mainhand);
     local curOff = items.getItemAtSlot(::Const.ItemSlot.Offhand);
     local hasExtraBagSlot = items.hasEmptySlot(::Const.ItemSlot.Bag);
+    local rangedChoice = null;
     foreach (it in bag)
     {
         if (it == null || it == -1)
@@ -379,9 +385,14 @@ FAI.findBagAntiAirItem <- function( _actor, _airborneFoes )
             local blocksOff = it.getBlockedSlotType() == ::Const.ItemSlot.Offhand;
             if (blocksOff && curMain != null && curMain != -1 && curOff != null && curOff != -1 && !hasExtraBagSlot)
                 continue;
-            return { Item = it, Slot = ::Const.ItemSlot.Mainhand };
+            local id = it.getID();
+            if (id.find("javelin") != null || id.find("throwing_spear") != null)
+                return { Item = it, Slot = ::Const.ItemSlot.Mainhand };
+            if (rangedChoice == null) rangedChoice = { Item = it, Slot = ::Const.ItemSlot.Mainhand };
         }
     }
+
+    if (rangedChoice != null) return rangedChoice;
 
     // 2. Offhand net / flashpot / flask if nettable/in-range airborne foe is nearby and offhand can equip it.
     local mainBlocksOff = curMain != null && curMain != -1 && curMain.getBlockedSlotType() == ::Const.ItemSlot.Offhand;
@@ -470,6 +481,11 @@ if ("BGP" in ::getroottable() && ::BGP != null && "Autopilot" in ::BGP && ::BGP.
         if (F.isEnabled() && F.isFlyer(_foe))
             return FAI.canFlyerThreatenTile(_foe, _actor.getTile(), _foe.isTurnDone());
         return M.isMounted(_foe) && AI.canRiderChargeTile(_foe, _actor.getTile(), _foe.isTurnDone());
+    });
+
+    wrapFront("sameMeleeLayer", @(_original) function( actor, foe )
+    {
+        return F.sameLayer(actor, foe);
     });
 
     wrapFront("netValueFactor", @(_original) function( _actor, _foe )
@@ -1483,7 +1499,10 @@ FAI.evaluateFlyingRiderFlightLayer <- function( _behavior, _actor, _role, _curre
     consider(this.findBestVultureScavengeOption(_behavior, _actor, _failedKeys));
 
     if (best == null || (best.Priority != "mentor_emergency" && best.Priority != "mentor_intercept"))
+    {
         consider(this.bestMountAttack(_actor, _enemies, _failedKeys, F.isAirborne(_actor) ? hoverCost : 0));
+        consider(this.counterNet(_actor, _enemies, _failedKeys));
+    }
 
     if (F.isAirborne(_actor))
     {
@@ -2472,12 +2491,14 @@ AI.evaluateActor = function( _behavior, _entity, _failedKeys = null )
         this.openCache(_behavior, actor, enemies);
         try
         {
+            local net = FAI.counterNet(actor, enemies, _failedKeys);
             local shamanOpt = FAI.evaluateOrcShaman(_behavior, actor, enemies, _failedKeys);
             local groundAirOpt = FAI.evaluateGroundPassUnderAndAntiAir(_behavior, actor, enemies, _failedKeys);
             if (shamanOpt != null && (groundAirOpt == null || shamanOpt.Score >= groundAirOpt.Score))
                 extraOpt = shamanOpt;
             else
                 extraOpt = groundAirOpt;
+            if (net != null && (extraOpt == null || net.Score > extraOpt.Score)) extraOpt = net;
         }
         catch (eG)
         {
@@ -2634,6 +2655,16 @@ mod.hook("scripts/ai/tactical/behaviors/ai_pale_mounted_charge", function(q)
             return true;
         }
 
+        if (mode == "counter_net")
+        {
+            if (!tile.IsOccupiedByActor || !skill.isUsableOn(tile)) return false;
+            local foe = AI.unwrap(tile.getEntity());
+            if (!AI.isEntityValid(foe) || foe.getID() != this.m.TargetID || foe.isAlliedWith(_entity)
+                || foe.getCurrentProperties().IsRooted || M.getNetBlock(foe) != null || F.getNetHitchance(_entity, foe, skill) < 20)
+                return false;
+            this.m.Skill = skill;
+            return true;
+        }
         if (mode == "eagle_mark" || mode == "flyer_skill")
         {
             if (skill.isTargeted())
@@ -2864,11 +2895,11 @@ mod.hook("scripts/ai/tactical/behavior", function(q)
                 local netHit = F.getNetHitchance(actor, target, _skill);
                 if (netHit < 20)
                     return score * 0.25;
-                score *= 1.65;
+                score *= 1.65 * ::Math.minf(1.20, netHit / 60.0);
                 local tfState = F.getState(target);
                 if (tfState != null && tfState.MarkedTargetID != null)
                     score *= 1.25;
-                else if (F.canDiveChargeThisTurn(target))
+                else if (FAI.canFlyerThreatenTile(target, actor.getTile(), target.isTurnDone()))
                     score *= 1.15;
                 return score;
             }
@@ -3109,7 +3140,7 @@ mod.hook("scripts/ai/tactical/behaviors/ai_defend_spearwall", function(q)
             local foe = unwrap(op.Actor);
             if (!AI.isEntityValid(foe) || foe.isAlliedWith(actor) || !F.isAirborne(foe) || foe.isArmedWithRangedWeapon())
                 continue;
-            if (FAI.canFlyerThreatenTile(foe, myTile, true))
+            if (AI.actsBeforeNextTurn(foe, actor) && FAI.canFlyerThreatenTile(foe, myTile, foe.isTurnDone()))
                 ++diveThreats;
         }
         if (diveThreats > 0)

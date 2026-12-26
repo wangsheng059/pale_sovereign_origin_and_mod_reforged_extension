@@ -672,6 +672,7 @@ foreach (_k, _v in {
     // Check how many dangerous melee/reach enemies can actually attack _actor BEFORE _actor's next turn starts
     // (either still able to act this round, OR faster Initiative next round with non-trivial hit chance).
     // Optional integration points supplied by the cavalry and flight modules.
+    function sameMeleeLayer( _actor, _foe ) { return true; },
     function riderThreatBeforeTurn( _actor, _foe ) { return false; },
     function netValueFactor( _actor, _foe ) { return 1.0; },
 
@@ -693,7 +694,7 @@ foreach (_k, _v in {
                 maxHit = ::Math.max(maxHit, this.enemyEffectiveHitOn(foe, _actor));
                 continue;
             }
-            if (!this.isDangerousMeleeEnemy(foe)) continue;
+            if (!this.isDangerousMeleeEnemy(foe) || !this.sameMeleeLayer(_actor, foe)) continue;
             local ft = foe.getTile();
             local d = myTile.getDistanceTo(ft);
             local canReach = (d == 1 && ::Math.abs(myTile.Level - ft.Level) <= 1)
