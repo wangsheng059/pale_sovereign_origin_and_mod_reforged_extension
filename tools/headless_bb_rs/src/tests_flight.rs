@@ -546,6 +546,25 @@ fn air_transit_and_hover_respect_terrain_fatigue_and_alternate_approaches() {
 }
 
 #[test]
+fn fleeing_solo_flyer_avoids_both_layers_and_keeps_first_tied_destination() {
+    let mut b = build_board(3, false, vec![
+        solo_flyer_json(1, 0, 8, 8, true, 5, 5, 5),
+        base_unit(2, 1, 8, 11),
+        solo_flyer_json(3, 1, 8, 5, true, 5, 5, 5),
+        base_unit(4, 0, 6, 9),
+    ], vec![]);
+    b.actors[0].morale = MORALE_FLEEING;
+    let grid = crate::hex::compute_reachable(&b, 0, b.actors[0].ap);
+    let distance = |t| b.map.tile_dist(t, b.actors[1].tile).min(b.map.tile_dist(t, b.actors[2].tile));
+    let destinations = &grid.reachable[..grid.n_reach];
+    let safest = destinations.iter().copied().map(distance).max().unwrap();
+    let tied: Vec<_> = destinations.iter().copied().filter(|&t| distance(t) == safest).collect();
+    assert!(tied.len() > 1);
+    assert_eq!(step_flyer(&mut b, 0), Some(1));
+    assert_eq!(b.actors[0].tile, tied[0]);
+}
+
+#[test]
 fn flight_positioning_zoc_surround_and_pass_under_with_ground_oa() {
     let g_walker = base_unit(1, 0, 5, 5);
     let air_foe = solo_flyer_json(2, 1, 5, 6, true, 5, 5, 5);

@@ -276,17 +276,19 @@ fn nearest_same_layer_foe_in_range(b: &FlatBattleState, uid: usize, max_r: i32) 
 
 fn has_immediate_dive_charge(b: &FlatBattleState, uid: usize) -> bool {
     let a = &b.actors[uid];
-    if !a.is_airborne() || (!can_charge(b, uid, false) && !can_charge(b, uid, true)) {
-        return false;
-    }
+    if !a.is_airborne() { return false; }
+    // Eligibility depends on the launch state, not on the target.
+    let ordinary = can_charge(b, uid, false);
+    let spectral = can_charge(b, uid, true);
+    if !ordinary && !spectral { return false; }
     for i in 0..b.n_actors {
         let e = &b.actors[i];
         if !e.alive_on_map() || e.non_combatant() || e.side == a.side || e.is_airborne() {
             continue;
         }
-        for spear in [false, true] {
-            if can_charge(b, uid, spear) {
-                if let Some(plan) = best_charge(b, uid, i, spear) {
+        for (is_spectral, allowed) in [(false, ordinary), (true, spectral)] {
+            if allowed {
+                if let Some(plan) = best_charge(b, uid, i, is_spectral) {
                     if plan.mode == ChargeMode::Dive && charge_value(b, uid, &plan) >= 12.0 {
                         return true;
                     }
@@ -605,6 +607,37 @@ fn try_fly_and_land_engage(b: &mut FlatBattleState, uid: usize) -> bool {
     false
 }
 
+// Keep only positions for one immutable movement decision. Each policy retains
+// its own filters (notably noncombatants, altitude, and giant net immunity).
+struct ThreatTiles {
+    positions: [i16; MAX_ACTORS],
+    len: usize,
+}
+
+impl ThreatTiles {
+    fn new() -> Self {
+        Self { positions: [0; MAX_ACTORS], len: 0 }
+    }
+
+    fn push(&mut self, tile: i16) {
+        self.positions[self.len] = tile;
+        self.len += 1;
+    }
+
+    fn nearest(&self, map: &FlatMap, from: i16) -> Option<i32> {
+        self.positions[..self.len].iter().map(|&tile| map.tile_dist(from, tile)).min()
+    }
+
+    fn near(&self, map: &FlatMap, from: i16) -> bool {
+        self.positions[..self.len].iter().any(|&tile| map.tile_dist(from, tile) <= 2)
+    }
+}
+
+#[inline]
+fn carries_net(a: &FlatActor) -> bool {
+    a.skills & SK_THROW_NET != 0 || a.flags & FL_BAG_NET != 0
+}
+
 fn try_airborne_ranged_step(b: &mut FlatBattleState, uid: usize) -> bool {
     let a = b.actors[uid];
     if zoc_count_at_layer(b, a.tile, a.side, true) > 0 {
@@ -646,25 +679,23 @@ fn try_airborne_ranged_step(b: &mut FlatBattleState, uid: usize) -> bool {
     }
     let rg = compute_reachable(b, uid, a.ap);
     let max_r = pri.max_r.max(5);
+    let mut foes = ThreatTiles::new();
+    let mut netters = ThreatTiles::new();
+    let vulnerable = !a.is_giant_net_immune();
+    for e in &b.actors[..b.n_actors] {
+        if e.alive_on_map() && !e.non_combatant() && e.side != a.side {
+            foes.push(e.tile);
+            if vulnerable && carries_net(e) { netters.push(e.tile); }
+        }
+    }
     let mut best_t: Option<(f32, i16)> = None;
     for ri in 0..rg.n_reach {
         let t = rg.reachable[ri];
         if t == a.tile || zoc_count_at_layer(b, t, a.side, true) > 0 {
             continue;
         }
-        let mut nearest = 99i32;
-        let mut netter_near = false;
-        for i in 0..b.n_actors {
-            let e = &b.actors[i];
-            if !e.alive_on_map() || e.non_combatant() || e.side == a.side {
-                continue;
-            }
-            let d = b.map.tile_dist(t, e.tile);
-            nearest = nearest.min(d);
-            if !a.is_giant_net_immune() && d <= 2 && ((e.skills & SK_THROW_NET) != 0 || (e.flags & FL_BAG_NET) != 0) {
-                netter_near = true;
-            }
-        }
+        let nearest = foes.nearest(&b.map, t).unwrap_or(99).min(99);
+        let netter_near = netters.near(&b.map, t);
         if nearest == 99 {
             continue;
         }
@@ -675,11 +706,7 @@ fn try_airborne_ranged_step(b: &mut FlatBattleState, uid: usize) -> bool {
         }
     }
     if let Some((sc, t)) = best_t {
-        let cur_d = (0..b.n_actors)
-            .filter(|&i| b.actors[i].alive_on_map() && !b.actors[i].non_combatant() && b.actors[i].side != a.side)
-            .map(|i| b.map.tile_dist(a.tile, b.actors[i].tile))
-            .min()
-            .unwrap_or(99);
+        let cur_d = foes.nearest(&b.map, a.tile).unwrap_or(99);
         let cur_in_band = (3..=max_r).contains(&cur_d);
         if !cur_in_band || sc > 26.0 {
             let tu = t as usize;
@@ -711,11 +738,14 @@ fn try_stage_for_dive(b: &mut FlatBattleState, uid: usize) -> bool {
 
     // Pick highest-value enemy target (preferring backliners/archers/casters).
     let mut best_foe: Option<(f32, usize)> = None;
+    let mut netters = ThreatTiles::new();
+    let vulnerable = !a.is_giant_net_immune();
     for i in 0..b.n_actors {
         let e = &b.actors[i];
-        if !e.alive_on_map() || e.non_combatant() || e.side == a.side {
-            continue;
-        }
+        if !e.alive_on_map() || e.side == a.side { continue; }
+        // Dive staging considers every opposing net carrier, even noncombatants.
+        if vulnerable && carries_net(e) { netters.push(e.tile); }
+        if e.non_combatant() { continue; }
         let sc = enemy_threat_score(e)
             + if e.is_ranged() || (e.flags & FL_HVT_CASTER) != 0 { 25.0 } else { 0.0 }
             - b.map.tile_dist(a.tile, e.tile) as f32 * 2.5;
@@ -749,14 +779,7 @@ fn try_stage_for_dive(b: &mut FlatBattleState, uid: usize) -> bool {
         }
         let d = b.map.tile_dist(t, foe_tile);
         let in_band = (2..=dive_r).contains(&d);
-        let netter_near = !a.is_giant_net_immune()
-            && (0..b.n_actors).any(|i| {
-                let e = &b.actors[i];
-                e.alive_on_map()
-                    && e.side != a.side
-                    && b.map.tile_dist(t, e.tile) <= 2
-                    && ((e.skills & SK_THROW_NET) != 0 || (e.flags & FL_BAG_NET) != 0)
-            });
+        let netter_near = netters.near(&b.map, t);
         let sc = if in_band { 50.0 - d as f32 * 2.0 } else { -((d - dive_r).abs() as f32) * 8.0 }
             - if netter_near { 28.0 } else { 0.0 }
             - f32::from(rg.best_ap[t as usize]) * 0.6;
@@ -779,33 +802,25 @@ fn try_ground_advance_and_strike(b: &mut FlatBattleState, uid: usize) -> bool {
         return false;
     }
     let rg = compute_reachable(b, uid, a.ap);
+    let mut foes = ThreatTiles::new();
+    for e in &b.actors[..b.n_actors] {
+        if e.alive_on_map() && e.side != a.side && !e.non_combatant() && !e.is_airborne() {
+            foes.push(e.tile);
+        }
+    }
     let mut best: Option<(i32, i16)> = None;
     for ri in 0..rg.n_reach {
         let t = rg.reachable[ri];
         if t == a.tile {
             continue;
         }
-        let min_d = (0..b.n_actors)
-            .filter(|&i| {
-                let e = &b.actors[i];
-                e.alive_on_map() && !e.non_combatant() && e.side != a.side && !e.is_airborne()
-            })
-            .map(|i| b.map.tile_dist(t, b.actors[i].tile))
-            .min()
-            .unwrap_or(99);
+        let min_d = foes.nearest(&b.map, t).unwrap_or(99);
         if best.is_none_or(|(bd, _)| min_d < bd) {
             best = Some((min_d, t));
         }
     }
     let Some((dst_d, t)) = best else { return false };
-    let cur_d = (0..b.n_actors)
-        .filter(|&i| {
-            let e = &b.actors[i];
-            e.alive_on_map() && !e.non_combatant() && e.side != a.side && !e.is_airborne()
-        })
-        .map(|i| b.map.tile_dist(a.tile, b.actors[i].tile))
-        .min()
-        .unwrap_or(99);
+    let cur_d = foes.nearest(&b.map, a.tile).unwrap_or(99);
     if dst_d < cur_d {
         let tu = t as usize;
         return move_actor(b, uid, t, rg.best_ap[tu], rg.best_fat[tu], rg.best_steps[tu]);
@@ -819,17 +834,19 @@ fn try_flee_step(b: &mut FlatBattleState, uid: usize) -> bool {
         return false;
     }
     let rg = compute_reachable(b, uid, a.ap);
+    let mut foes = ThreatTiles::new();
+    for e in &b.actors[..b.n_actors] {
+        if e.alive_on_map() && e.side != a.side {
+            foes.push(e.tile);
+        }
+    }
     let mut best: Option<(i32, i16)> = None;
     for ri in 0..rg.n_reach {
         let t = rg.reachable[ri];
         if t == a.tile {
             continue;
         }
-        let min_d = (0..b.n_actors)
-            .filter(|&i| b.actors[i].alive_on_map() && b.actors[i].side != a.side)
-            .map(|i| b.map.tile_dist(t, b.actors[i].tile))
-            .min()
-            .unwrap_or(0);
+        let min_d = foes.nearest(&b.map, t).unwrap_or(0);
         if best.is_none_or(|(bd, _)| min_d > bd) {
             best = Some((min_d, t));
         }
