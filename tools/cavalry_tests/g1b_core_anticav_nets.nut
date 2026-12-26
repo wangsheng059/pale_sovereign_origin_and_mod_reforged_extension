@@ -773,6 +773,10 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 local pBr = def.getSkills().buildPropertiesForUse(thrust, rider);
                 c.approx(pBr.DamageTotalMult / pNorm.DamageTotalMult, 0.75, 0.02, "knight_barding BlocksSpears multiplies brace reaction by 0.75");
                 // Active spearwall against cavalry cancels out-of-turn x0.5 halving (net x2.0 vs old spearwall, x0.75 with BlocksSpears).
+                local wolfRider = T.spawnUnit("scripts/entity/tactical/enemies/goblin_wolfrider", ::Const.Faction.Enemy, _arena.X + 4, _arena.Y + 3);
+                M.Battle.Reaction = null;
+                local pWolfBase = def.getSkills().buildPropertiesForUse(thrust, wolfRider);
+
                 local swEff = ::new("scripts/skills/effects/spearwall_effect");
                 def.getSkills().add(swEff);
                 M.Battle.Reaction = { Type = "spearwall", Defender = def, Target = rider };
@@ -780,12 +784,12 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 c.approx(pSwActive.DamageTotalMult / pNorm.DamageTotalMult, 0.75, 0.02, "active spearwall vs cavalry cancels out-of-turn halving while keeping BlocksSpears x0.75");
                 c.eq(M.getHitKind(thrust, rider), "spearwall", "getHitKind returns spearwall during spearwall reaction");
                 // Vanilla Goblin Wolfrider (isCavalry=true, PaleMountState=null) also cancels spearwall out-of-turn x0.5 halving (parity with Rust mount_attack_mult).
-                local wolfRider = T.spawnUnit("scripts/entity/tactical/enemies/goblin_wolfrider", ::Const.Faction.Enemy, _arena.X + 4, _arena.Y + 3);
                 M.Battle.Reaction = null;
-                local pWolfNorm = def.getSkills().buildPropertiesForUse(thrust, wolfRider);
+                local pWolfHalved = def.getSkills().buildPropertiesForUse(thrust, wolfRider);
+                c.approx(pWolfHalved.DamageTotalMult / pWolfBase.DamageTotalMult, 0.50, 0.02, "spearwall halves out-of-turn damage without cavalry reaction");
                 M.Battle.Reaction = { Type = "spearwall", Defender = def, Target = wolfRider };
                 local pWolfSw = def.getSkills().buildPropertiesForUse(thrust, wolfRider);
-                c.approx(pWolfSw.DamageTotalMult / pWolfNorm.DamageTotalMult, 1.0, 0.02, "active spearwall vs vanilla goblin_wolfrider also cancels out-of-turn halving");
+                c.approx(pWolfSw.DamageTotalMult / pWolfBase.DamageTotalMult, 1.0, 0.02, "active spearwall vs vanilla goblin_wolfrider also cancels out-of-turn halving");
                 T.despawnUnit(wolfRider);
                 local swSkill = def.getSkills().getSkillByID("actives.spearwall");
                 if (swSkill != null)
