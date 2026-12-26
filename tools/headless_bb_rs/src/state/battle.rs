@@ -318,23 +318,47 @@ impl FlatBattleState {
     /// Two-pass delta update guarantees order-independence and exact idempotency (zero double-baking).
     pub fn refresh_dynamic_auras(&mut self) {
         self.refresh_holy_presence();
+        self.refresh_formation_and_leaders();
+        self.refresh_davkul_resonance();
+        self.refresh_received_auras();
+        self.refresh_dead_command();
+        self.refresh_postures();
+    }
+
+    fn refresh_formation_and_leaders(&mut self) {
+        // Rebuild these masks on every refresh, including after a death, summon or side change.
+        // A unit that left the board can still need a previously applied bonus removed.
+        const { assert!(MAX_ACTORS <= u64::BITS as usize) };
         let n = self.n_actors.min(MAX_ACTORS);
+        let (mut undead, mut leaders, mut scepters) = (0u64, 0u64, 0u64);
+        let mut side_has_chief = [false; 2];
+        let mut has_formation = false;
+        let mut applied = false;
+        for (i, a) in self.actors[..n].iter().enumerate() {
+            applied |= a.sf_applied_n != 0 || a.jade_aura_applied || a.rad_scep_aura_applied
+                || a.effects2 & EFF2_PALE_DOOM_MARK != 0;
+            if a.is_pale_chief() {
+                side_has_chief[a.side.min(1) as usize] = true;
+            }
+            if !a.alive_on_map() {
+                continue;
+            }
+            has_formation |= a.effects2 & EFF2_SCOURGE_FORM_ELIG != 0;
+            let bit = 1u64 << i;
+            if a.is_pale_undead_actor() { undead |= bit; }
+            if a.jade_leader_type > 0 { leaders |= bit; }
+            if a.effects2 & EFF2_CRUS_RADIANT_SCEPTER != 0 { scepters |= bit; }
+        }
+        if !applied && leaders == 0 && scepters == 0 && (!has_formation || undead == 0) {
+            return;
+        }
+        if side_has_chief == [false, false] {
+            side_has_chief = [true, true];
+        }
         let mut new_sf_n = [0u8; MAX_ACTORS];
         let mut new_jade = [false; MAX_ACTORS];
         let mut new_rad = [false; MAX_ACTORS];
         let mut new_doom = [false; MAX_ACTORS];
-
-        let any_chief = (0..n).any(|k| self.actors[k].is_pale_chief());
-        let mut side_has_chief = [false; 2];
-        if any_chief {
-            for k in 0..n {
-                if self.actors[k].is_pale_chief() {
-                    side_has_chief[(self.actors[k].side as usize).min(1)] = true;
-                }
-            }
-        } else {
-            side_has_chief = [true, true];
-        }
 
         for uid in 0..n {
             let a = &self.actors[uid];
@@ -358,11 +382,13 @@ impl FlatBattleState {
             let mut has_j = false;
             let mut has_r = false;
             let mut has_d = false;
-            for j in 0..n {
+            let mut sources = scepters;
+            if sf_elig { sources |= undead; }
+            if perm_ud || check_doom { sources |= leaders; }
+            while sources != 0 {
+                let j = sources.trailing_zeros() as usize;
+                sources &= sources - 1;
                 let oa = &self.actors[j];
-                if !oa.alive_on_map() {
-                    continue;
-                }
                 let d = self.map.tile_dist(a.tile, oa.tile);
                 if oa.side == a.side {
                     if !has_r && (oa.effects2 & EFF2_CRUS_RADIANT_SCEPTER) != 0 && d <= 4 {
@@ -421,10 +447,6 @@ impl FlatBattleState {
                 a.effects2 &= !EFF2_PALE_DOOM_MARK;
             }
         }
-        self.refresh_davkul_resonance();
-        self.refresh_received_auras();
-        self.refresh_dead_command();
-        self.refresh_postures();
     }
 
     /// `perk.pale_davkul_abyssal_resonance`: Prophet / High Priest raises non-player living allies within `radius`

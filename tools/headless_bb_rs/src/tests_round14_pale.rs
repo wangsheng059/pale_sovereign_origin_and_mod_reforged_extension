@@ -722,3 +722,36 @@ fn test_r14_crusader_effects_ticks_morale_and_holy_wrath() {
     assert_eq!(b.actors[1].crus_sanctified_turns, 1);
     assert_eq!(b.actors[1].crus_baptism_burn_turns, 1);
 }
+
+#[test]
+fn formation_and_leader_masks_clear_the_last_source_and_cover_slot_63() {
+    let mut b = crate::tests_enemy::scene(vec![
+        r14_actor(1, 0, 6, 6), r14_actor(2, 0, 6, 7), r14_actor(3, 1, 7, 7),
+    ]);
+    b.actors[0].effects2 |= EFF2_PALE_PERM_UD | EFF2_SCOURGE_FORM_ELIG;
+    b.actors[2].weaken_turns = 1;
+    let last = MAX_ACTORS - 1;
+    b.n_actors = MAX_ACTORS;
+    b.actors[last] = b.actors[1];
+    b.actors[last].uid = last as u16;
+    b.actors[1] = FlatActor::default();
+    b.occ_actor[b.actors[last].tile as usize] = last as i16;
+    b.actors[last].effects2 |= EFF2_PALE_UD | EFF2_CRUS_RADIANT_SCEPTER;
+    b.actors[last].jade_leader_type = 3;
+    let stats = |a: &FlatActor| (a.msk, a.rsk, a.mdef, a.brav);
+    let before = stats(&b.actors[0]);
+    for _ in 0..2 {
+        b.refresh_dynamic_auras();
+        assert_eq!(stats(&b.actors[0]), (before.0 + 6, before.1 + 4, before.2 + 5, before.3 + 6));
+        assert!(b.actors[last].rad_scep_aura_applied);
+        assert_ne!(b.actors[2].effects2 & EFF2_PALE_DOOM_MARK, 0);
+    }
+    b.occ_actor[b.actors[last].tile as usize] = -1;
+    b.actors[last].tile = -1;
+    for _ in 0..2 {
+        b.refresh_dynamic_auras();
+        assert_eq!(stats(&b.actors[0]), before);
+        assert!(!b.actors[last].rad_scep_aura_applied);
+        assert_eq!(b.actors[2].effects2 & EFF2_PALE_DOOM_MARK, 0);
+    }
+}
