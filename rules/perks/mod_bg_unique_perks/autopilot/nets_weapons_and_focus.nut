@@ -30,6 +30,8 @@ foreach (_k, _v in {
             local ft = foe.getTile();
             if (myTile.getDistanceTo(ft) > maxRng || !skill.isUsableOn(ft, myTile)) continue;
 
+            local factor = this.netValueFactor(_actor, foe);
+            if (factor <= 0.0) continue;
             local elite = this.enemyEliteScore(foe, _info);
             // Never waste a net on a nearly dead non-elite trash mob.
             if (foe.getHitpoints() <= 22 && elite < 1.0)
@@ -115,6 +117,7 @@ foreach (_k, _v in {
                     break;
                 }
             }
+            sc *= factor;
             if (sc > bestScore)
             {
                 bestScore = sc;
@@ -262,6 +265,8 @@ foreach (_k, _v in {
                 try { ok = probe.isUsableOn(ft, myTile); } catch (e) { ok = false; }
                 if (!ok) continue;
             }
+            local factor = this.netValueFactor(_actor, foe);
+            if (factor <= 0.0) continue;
             local elite = this.enemyEliteScore(foe, _info);
             if (foe.getHitpoints() <= 28 && elite < 1.2) continue;
             local unengaged = (ft.getZoneOfControlCountOtherThan(foe.getAlliedFactions()) == 0);
@@ -306,6 +311,7 @@ foreach (_k, _v in {
             local sc = 20.0 + elite * 24.0 + (nearChief ? 28.0 : 0.0) + (inMyFace ? 22.0 : 0.0)
                 + (isApexThreat ? 18.0 : 0.0) + (unengaged ? 10.0 : 0.0) + (foe.getHitpointsPct() >= 0.50 ? 8.0 : 0.0)
                 + (_actor.getSkills().hasSkill("effects.distracted") ? 16.0 : 0.0);
+            sc *= factor;
             if (sc > bestTargetScore)
                 bestTargetScore = sc;
         }

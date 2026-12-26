@@ -377,6 +377,39 @@ AI.collectReachable <- function( _behavior, _actor, _maxDepth, _from = null, _ap
 };
 
 // 落点周围的敌我对比：两格内能打到我的自由近战，减去能接应的友军（已在附近的，和本回合还能跟着冲的骑手）
+// Price retaliation before the rider can act again. Reuse the result for every route to this hex.
+AI.landingPressure <- function( actor, landing, air, fragile )
+{
+    local cache = this.cacheFor(actor);
+    if (cache == null) return 0.0;
+    local pressure = 0.0;
+    foreach (foe in cache.Enemies)
+    {
+        if (foe.getMoraleState() == ::Const.MoraleState.Fleeing || foe.getCurrentProperties().IsStunned
+            || !this.actsBeforeNextTurn(foe, actor) || !this.isTileVisibleForAI(actor, foe.getTile())) continue;
+        local dist = landing.getDistanceTo(foe.getTile());
+        if (dist > 3) continue;
+        local skills = foe.getSkills();
+        if (!foe.isTurnDone() && dist <= 2 && (skills.hasSkill("actives.throw_net") || skills.hasSkill(this.SkillIDs.Web))
+            && M.getNetBlock(actor) == null)
+            pressure += air ? 0.60 : 0.26;
+        if (air != S.Flight.isAirborne(foe) || (!air && ::Math.abs(landing.Level - foe.getTile().Level) > 1)) continue;
+        local weapon = M.getMainhandMelee(foe);
+        if (weapon == null || dist > weapon.getRangeMax()) continue;
+        local mult = 1.0;
+        if (!air && M.isWalker(foe))
+        {
+            if (weapon.isWeaponType(::Const.Items.WeaponType.Spear) || weapon.isWeaponType(::Const.Items.WeaponType.Polearm))
+                mult += 0.85;
+            if (fragile && (skills.hasSkill(M.SlayID) || skills.hasSkill("actives.hook") || skills.hasSkill("actives.repel")))
+                mult += 1.25;
+        }
+        if (dist == 1 && weapon.getRangeMax() == 1 && mult == 1.0) continue;
+        pressure += 0.19 * mult * (foe.isTurnDone() ? 0.65 : 1.0);
+    }
+    return ::Math.minf(1.45, pressure);
+};
+
 AI.countUnsupported <- function( _behavior, _actor, _role, _landing )
 {
     local cache = this.cacheFor(_actor);
@@ -433,6 +466,9 @@ AI.getArcherHarm <- function( _actor, _foes, _tile )
         {
             if (!foe.Free || foe.Pursue <= 0.0)
                 continue;
+            local cross = !S.Flight.sameLayer(_actor, foe.Actor);
+            if (cross && (S.Flight.isAirborne(_actor) || !S.Flight.AI.canFlyerThreatenTile(foe.Actor, _tile, true)))
+                continue;
             local target = foe.Actor, distance = _tile.getDistanceTo(foe.Tile), steps = ::Math.max(0, distance - foe.Reach);
             local swings = steps <= foe.Walk ? ::Math.min(2, ::Math.max(0, target.getActionPointsMax() - steps * 2) / ::Math.max(1, foe.SwingAP)) * 1.0 : 0.0;
             if (AI.canRiderChargeTile(target, _tile, true))
@@ -474,6 +510,7 @@ AI.getArcherPlan <- function( _behavior, _actor, _role, _baseline, _enemies )
             return null;
         local foes = AI.profileFoes(_behavior, _actor, _role), ap = _actor.getActionPoints(), room = _actor.getFatigueMax() - _actor.getFatigue();
         local mountRoom = M.isMounted(_actor) ? M.getMountFatigueAvailable(_actor) : room;
+        if (S.Flight.isAirborne(_actor)) mountRoom = ::Math.max(0, mountRoom - S.Flight.getHoverFatigue(_actor));
         out.Here = AI.getArcherHarm(_actor, foes, origin);
         out.Leave = out.Here;
         if (out.Here > 0.0 && ap >= 2 && !_actor.getCurrentProperties().IsRooted)
@@ -500,8 +537,11 @@ AI.getArcherPlan <- function( _behavior, _actor, _role, _baseline, _enemies )
                 local tile = foe.getTile(), distance = origin.getDistanceTo(tile);
                 if (distance < skill.getMinRange() || distance > skill.getMaxRange() + origin.Level || !skill.isUsableOn(tile))
                     continue;
-                local blow = AI.getSkillHurt(skill, foe), worth = AI.memo(_actor, "target:" + foe.getID(), @() AI.querySafeTargetValue(_behavior, _actor, foe, skill));
+                local blow = AI.getSkillHurt(skill, foe), worth = AI.memo(_actor, "shot:" + skill.getID() + ":" + foe.getID(), @() AI.querySafeTargetValue(_behavior, _actor, foe, skill));
                 local dealt = blow.Damage * blow.Hit * ::Math.maxf(0.6, ::Math.minf(1.6, worth / 0.8)) * (blow.Raw >= foe.getHitpoints() && blow.Hit >= 0.45 ? 1.35 : 1.0);
+                if (S.Flight.isAirborne(foe) && S.Flight.AI.isGoblinBatRider(_actor, _role)) dealt *= 1.35;
+                if (foe.getSkills().hasSkill("actives.orc_shaman_skull_crack")) dealt *= 1.28;
+                if (!foe.isTurnDone() && blow.Raw >= foe.getHitpoints()) dealt *= 1.18;
                 if (pick == null || dealt > pick.Dealt)
                     pick = { Foe = foe, Tile = tile, Dealt = dealt };
             }
@@ -522,7 +562,7 @@ AI.getArcherPlan <- function( _behavior, _actor, _role, _baseline, _enemies )
 AI.findArcherShot <- function( _behavior, _actor, _role, _baseline, _enemies, _failedKeys, _diag )
 {
     local plan = this.getArcherPlan(_behavior, _actor, _role, _baseline, _enemies);
-    if (plan == null || plan.Shot == null || plan.Styles < 2)
+    if (plan == null || plan.Shot == null || plan.Styles < 1)
         return null;
     local shot = plan.Shot, key = "archer_shot:" + shot.Skill.getID() + ":" + shot.Tile.ID;
     ++_diag.CandidatesCount;
@@ -1243,6 +1283,13 @@ AI.resolvePick <- function( _agent, _behavior, _saved )
     }
     if (own <= 0.0)
         return changed;
+    if (_behavior.m.Priority == "anti_forced_landing" || _behavior.m.Priority == "mentor_emergency")
+    {
+        foreach (other in _agent.m.Behaviors)
+            if (other != _behavior && other.ClassName != "ai_idle" && other.m.Score > 0)
+                other.m.Score = 0;
+        return true;
+    }
     if (!isRiding && this.isUnderAutopilot(actor))
         foreach (b in _agent.m.Behaviors)
             if (b.m.Score > 0.0 && b.ClassName == "bgp_autopilot_frontline" && b.m.Mode != null && b.m.Mode in this.YieldModes)
@@ -1330,6 +1377,11 @@ AI.mayOverrideFormation <- function( _actor, _saved )
     if (!M.isMounted(_actor))
         return false;
     if (!("isFormationUndead" in S) || !S.isFormationUndead(_actor))
+        return true;
+    // Stationary actions and an urgent descent do not break the coffin pet's leash.
+    if (_saved.Priority == "anti_forced_landing" || _saved.Mode == "land" || _saved.Mode == "archer_shot"
+        || _saved.Mode == "eagle_mark" || _saved.Mode == "flyer_skill" || _saved.Mode == "mount_web"
+        || _saved.Mode == "strike" || _saved.Mode == "mount_bite" || _saved.Mode == "serpent_bite")
         return true;
     // 接战前的阵型亡灵骑手：放行等待，以及落点贴着本阵的蓄势和冲锋，免得队友的骑兵已经就位、宠物骑兵还落在后面。
     // 尸妖王仍护着导师与本阵，但放行等待及导师 4 格内的贴阵冲锋，避免开战前被锁死在原地丢掉冲锋。

@@ -587,6 +587,15 @@ AI.getMasterContext <- function( _actor, _role, _enemies )
         if (foe.getMoraleState() == ::Const.MoraleState.Fleeing)
             continue;
         local d = foe.getTile().getDistanceTo(mTile);
+        if (!S.Flight.sameLayer(foe, mentor))
+        {
+            if (S.Flight.AI.canFlyerThreatenTile(foe, mTile, foe.isTurnDone()) && this.actsBeforeNextTurn(foe, mentor))
+            {
+                ctx.ThreatLevel = ::Math.max(ctx.ThreatLevel, mHurt ? 3 : 2);
+                ctx.DirectThreatIDs[foe.getID()] <- mHurt ? 3 : 2;
+            }
+            continue;
+        }
         if (d == 1 && ::Math.abs(foe.getTile().Level - mTile.Level) <= 1)
         {
             ctx.ThreatLevel = 3;
@@ -671,7 +680,7 @@ AI.isHighValueBackliner <- function( _target )
     foreach (sid in ["actives.raise_undead", "actives.bgp_necro_raise", "actives.horror", "actives.miasma",
         "actives.root", "actives.insect_swarm", "actives.hex", "actives.sleep", "actives.rally_the_troops",
         "actives.pale_crusader_redemption", "actives.pale_crusader_sanctify", "actives.pale_crusader_indictment",
-        "actives.pale_weaken"])
+        "actives.pale_weaken", "actives.orc_shaman_skull_crack"])
     {
         if (skills.hasSkill(sid))
             return true;
@@ -1058,7 +1067,9 @@ AI.scoreChargePlan <- function( _behavior, _actor, _plan, _stepAP, _stepFat, _ro
         return res;
     }
 
-    local adjEnemies = this.memo(_actor, "adjacent:" + landing.ID, @() M.countHostilesAround(_actor, landing));
+    local air = "ChargeMode" in _plan && _plan.ChargeMode == "air";
+    local adjEnemies = this.memo(_actor, "landing_count:" + landing.ID + ":" + air,
+        @() S.Flight.countSameLayerHostilesAtTile(_actor, landing, air));
     // Core offensive value: target value + expected 2-stage damage + pincer + lethal + utility effects.
     local value = tv * this.Tactics.ChargeTarget + outcome.TotalExpectedDmg * this.Tactics.DamageValue;
     value += this.Tactics.ChargeFocus * this.getFocusWorth(_actor, target, outcome.TotalExpectedDmg) * this.Tactics.DamageValue;
@@ -1104,6 +1115,17 @@ AI.scoreChargePlan <- function( _behavior, _actor, _plan, _stepAP, _stepFat, _ro
     local pullRule = M.pullRule(state);
     local lowMountDur = state.Record.Dur * 100 < pullRule.Threshold * state.Record.DurMax;
 
+    local pressure = this.memo(_actor, "landing_pressure:" + landing.ID + ":" + air,
+        @() AI.landingPressure(_actor, landing, air, lowMountDur));
+    risk += pressure * (1.0 - 0.55 * outcome.LethalChance) * (durPct < 0.50 ? 1.35 : 1.0);
+    if (!target.isTurnDone() && !target.getCurrentProperties().IsStunned)
+    {
+        value += 0.40 * outcome.LethalChance;
+        if (this.isHighValueBackliner(target)) value += 0.24;
+    }
+    if (air && M.getMountFatigueAvailable(_actor) - _stepFat - M.chargeCost(state, _actor).MountFatigue < S.Flight.getHoverFatigue(_actor))
+        risk += 1.40;
+
     if (bogInfo.Level == 1)
         risk += 0.30;
     else if (bogInfo.Level == 2)
@@ -1123,7 +1145,7 @@ AI.scoreChargePlan <- function( _behavior, _actor, _plan, _stepAP, _stepFat, _ro
     if (escapes == 0 && adjEnemies >= 2)
         risk += 0.55;
     local allyDist = this.memo(_actor, "ally:" + landing.ID, @() AI.minAllyDist(_actor, landing, false));
-    if (allyDist >= 5 && adjEnemies >= 2)
+    if (allyDist >= 5 && allyDist < 99 && adjEnemies >= 2)
         risk += 0.45 + (allyDist - 4) * 0.15;
 
     // Lone dives: free enemies around the landing minus allies there or riders able to follow up this round.
@@ -1304,6 +1326,16 @@ AI.scoreChargePlan <- function( _behavior, _actor, _plan, _stepAP, _stepFat, _ro
         if (adjEnemies >= 3)
             famBonus -= 0.30;
     }
+
+    if (fid == "gryphon" || fid == "pegasus" || fid == "wyvern")
+    {
+        if (air && fid == "gryphon") famBonus += 0.45;
+        if (fid == "pegasus" && _plan.Pincer) famBonus += 0.35;
+        if (fid == "wyvern" && target.getSkills().hasSkill("effects.pale_wyvern_poison")) famBonus += 0.30;
+        if (adjEnemies <= 1 && this.isHighValueBackliner(target)) famBonus += 0.30;
+    }
+    if (fid == "bat" && S.Flight.isFlyer(target) && S.Flight.getSizeValue(target) >= 9)
+        famBonus -= 1.40;
 
     // ---------------- Lich King & Mentor Escort Priority (Section 10.3) ----------------
     local escortBonus = 0.0;
@@ -2383,6 +2415,8 @@ AI.findBestMountWebOption <- function( _behavior, _actor, _role, _masterCtx, _ba
         if (foe.getMoraleState() == ::Const.MoraleState.Fleeing)
             val *= 0.30;
 
+        if (S.Flight.isAirborne(foe))
+            val *= S.Flight.getNetHitchance(_actor, foe, skill) * 0.014;
         // Slight conservation bonus: don't waste limited web uses on low-value already-pinned foes.
         if (val < 1.05)
             continue;
@@ -3395,6 +3429,13 @@ mod.hook("scripts/ai/tactical/behavior", function(q)
                         score *= (AI.isLichKing(actor) ? 1.35 : 1.15);
                 }
             }
+        }
+
+        // Native wolfriders retain their own behavior tree and have no separate mount record.
+        if (M.isVanillaWolfrider(actor))
+        {
+            if (AI.isHighValueBackliner(target) || target.getHitpointsPct() <= 0.45) score *= 1.25;
+            if (M.isBracing(target) && target.getHitpointsPct() > 0.45) score *= 0.72;
         }
 
         // Family target preferences for ordinary mounted attacks.

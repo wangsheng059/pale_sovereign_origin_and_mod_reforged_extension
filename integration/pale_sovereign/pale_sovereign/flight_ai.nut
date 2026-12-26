@@ -178,6 +178,7 @@ local FAI = {
 };
 S.FlightAI <- FAI;
 F.AI <- FAI;
+::include("pale_sovereign/flight_ai_choices");
 
 // ───────────────────────── 1. Threat, Capability & Equipment Query Helpers ─────────────────────────
 
@@ -455,34 +456,29 @@ if ("BGP" in ::getroottable() && ::BGP != null && "Autopilot" in ::BGP && ::BGP.
 
     wrapFront("canEnemyMeleeThreatenTile", @(_original) function( _foe, _tile )
     {
+        if (F.isEnabled() && _foe != null && !::MSU.isNull(_foe) && F.isAirborne(_foe))
+            return FAI.canFlyerThreatenTile(_foe, _tile, false);
         if (_original.call(this, _foe, _tile))
             return true;
         return F.isEnabled() && _foe != null && _tile != null && FAI.canFlyerThreatenTile(_foe, _tile, false);
     });
 
-    wrapFront("hasThreatBeforeNextTurn", @(_original) function( _actor, _enemies )
+    // The Plan A estimator counts each foe once, including overlap with ordinary reach.
+    wrapFront("riderThreatBeforeTurn", @(_original) function( _actor, _foe )
     {
-        local ret = _original.call(this, _actor, _enemies);
-        if (F.isEnabled() && _actor != null && _actor.isPlacedOnMap() && _enemies != null)
-        {
-            local myTile = _actor.getTile();
-            foreach (foe in _enemies)
-            {
-                if (foe == null || ::MSU.isNull(foe) || !F.isFlyer(foe) || !foe.isPlacedOnMap())
-                    continue;
-                // Ground mounted chargers were already counted by mounts_ai_autopilot; add solo flyers & airborne riders.
-                if (M.isMounted(foe) && !F.isAirborne(foe))
-                    continue;
-                if (myTile.getDistanceTo(foe.getTile()) >= 2 && AI.actsBeforeNextTurn(foe, _actor) && FAI.canFlyerThreatenTile(foe, myTile, foe.isTurnDone()))
-                {
-                    ++ret.Count;
-                    if (!foe.isTurnDone())
-                        ++ret.UrgentThisRound;
-                    ret.MaxHit = ::Math.max(ret.MaxHit, this.enemyEffectiveHitOn(foe, _actor));
-                }
-            }
-        }
-        return ret;
+        if (!AI.actsBeforeNextTurn(_foe, _actor)) return false;
+        if (F.isEnabled() && F.isFlyer(_foe))
+            return FAI.canFlyerThreatenTile(_foe, _actor.getTile(), _foe.isTurnDone());
+        return M.isMounted(_foe) && AI.canRiderChargeTile(_foe, _actor.getTile(), _foe.isTurnDone());
+    });
+
+    wrapFront("netValueFactor", @(_original) function( _actor, _foe )
+    {
+        if (M.getNetBlock(_foe) != null) return 0.0;
+        if (!F.isEnabled() || !F.isAirborne(_foe)) return 1.0;
+        local hit = F.getNetHitchance(_actor, _foe);
+        if (hit < 20) return 0.0;
+        return hit * (FAI.canFlyerThreatenTile(_foe, _actor.getTile(), false) ? 0.018 : 0.014);
     });
 
     wrapFront("enemyEliteScore", @(_original) function( _foe, _info = null )
@@ -1094,7 +1090,9 @@ FAI.findBestVultureScavengeOption <- function( _behavior, _actor, _failedKeys )
     local isRider = F.isFlyingRider(_actor);
     local mState = isRider ? M.getState(_actor) : null;
     local wingInj = F.hasWingInjury(_actor);
-    local hpPct = _actor.getHitpointsPct();
+    local scavenge = _actor.getSkills().getSkillByID(F.ScavengeID);
+    if (scavenge == null) return null;
+    local hpPct = isRider ? 1.0 : _actor.getHitpointsPct();
     local durPct = (isRider && mState != null && mState.Record.DurMax > 0) ? (mState.Record.Dur * 1.0 / mState.Record.DurMax) : 1.0;
 
     if (!wingInj && hpPct > 0.65 && durPct > 0.65)
@@ -1136,8 +1134,8 @@ FAI.findBestVultureScavengeOption <- function( _behavior, _actor, _failedKeys )
         return best;
     }
 
-    // Case 2: Airborne and badly hurt / wing-injured -> land on safe tile adjacent to a consumable corpse when AP >= 6 (2 land + 4 scavenge).
-    if ((wingInj || hpPct <= 0.50 || durPct <= 0.50) && F.canActiveLand(_actor) && _actor.getActionPoints() >= 6)
+    // Case 2: Airborne and badly hurt / wing-injured -> land on safe tile adjacent to a consumable corpse when AP covers both landing and scavenging.
+    if ((wingInj || hpPct <= 0.50 || durPct <= 0.50) && F.canActiveLand(_actor) && _actor.getActionPoints() >= 2 + scavenge.getActionPointCost())
     {
         local st = F.getState(_actor);
         if (st != null && st.ScavengeUses >= 2)
@@ -1208,9 +1206,9 @@ FAI.findBestAirborneApproach <- function( _behavior, _actor, _enemies, _failedKe
         local w = -d * 1.0;
         if (!mustClose)
         {
-            if (AI.isHighValueBackliner(foe))
+            if (isRider && AI.isHighValueBackliner(foe))
                 w += 2.5;
-            if (F.isAirborne(foe) && !_actor.isArmedWithRangedWeapon())
+            if (F.isAirborne(foe) && !_actor.isArmedWithRangedWeapon() && (isRider || _actor.getSkills().hasSkill("actives.pale_gryphon_claw")))
                 w += 2.0;
         }
         if (focalFoe == null || w > bestFocalWeight)
@@ -1295,7 +1293,7 @@ FAI.findBestAirborneApproach <- function( _behavior, _actor, _enemies, _failedKe
                     continue;
 
                 local newDist = cur.getDistanceTo(focalTile);
-                if (mustClose && newDist >= curFocalDist)
+                if ((mustClose || !isRider) && newDist >= curFocalDist)
                     continue;
 
                 local obs = F.scanFlyOverObstacles(path);
@@ -1337,7 +1335,7 @@ FAI.findBestAirborneApproach <- function( _behavior, _actor, _enemies, _failedKe
         if (_failedKeys != null && (key in _failedKeys))
             continue;
         local newDist = dest.getDistanceTo(focalTile);
-        if (mustClose && newDist >= curFocalDist)
+        if ((mustClose || !isRider) && newDist >= curFocalDist)
             continue;
         local distGain = curFocalDist - newDist;
         local unlocksCorridor = !originHasCorridor && hasChargeCorridorFrom(dest);
@@ -1423,7 +1421,8 @@ FAI.evaluateHeadStunnedRider <- function( _behavior, _actor, _enemies, _failedKe
             local key = "flyer_skill:" + sid + ":" + ft.ID;
             if (_failedKeys != null && (key in _failedKeys))
                 continue;
-            local sc = scoreBase * (1.25 + (AI.isHighValueBackliner(foe) ? 0.25 : 0.0));
+            local sc = scoreBase * this.innateValue(_actor, sk, foe, false);
+            if (sc <= 0.0) continue;
             if (bestSkillOpt == null || sc > bestSkillOpt.Score)
             {
                 bestSkillOpt = {
@@ -1483,49 +1482,8 @@ FAI.evaluateFlyingRiderFlightLayer <- function( _behavior, _actor, _role, _curre
     // Vulture scavenge (grounded heal or hurt land-to-scavenge).
     consider(this.findBestVultureScavengeOption(_behavior, _actor, _failedKeys));
 
-    // T5 bone_dragon cone breath evaluation (Airborne range 1-3 / Grounded range 1-2; spares friendly undead, guards mount fatigue).
-    local bdBreathSk = _actor.getSkills().getSkillByID("actives.pale_mount_bone_dragon_breath");
-    if (bdBreathSk != null && !bdBreathSk.isHidden() && bdBreathSk.isUsable() && bdBreathSk.isAffordable())
-    {
-        local bdCost = 20;
-        try { bdCost = bdBreathSk.getMountFatigueCost(); } catch (eBDC) { bdCost = 20; }
-        local reserveForHover = F.isAirborne(_actor) ? hoverCost : 0;
-        if (mountAvail - bdCost >= reserveForHover)
-        {
-            foreach (foe in _enemies)
-            {
-                if (!AI.isEntityValid(foe))
-                    continue;
-                local ft = foe.getTile();
-                local d = origin.getDistanceTo(ft);
-                if (d < bdBreathSk.getMinRange() || d > bdBreathSk.getMaxRange() || !AI.isTileVisibleForAI(_actor, ft) || !bdBreathSk.isUsableOn(ft))
-                    continue;
-                local bKey = "flyer_skill:actives.pale_mount_bone_dragon_breath:" + ft.ID;
-                if (_failedKeys != null && (bKey in _failedKeys))
-                    continue;
-                local splash = 0;
-                local cDir = origin.getDirectionTo(ft);
-                foreach (nd in [(cDir + 5) % 6, (cDir + 1) % 6])
-                {
-                    if (!ft.hasNextTile(nd))
-                        continue;
-                    local nt = ft.getNextTile(nd);
-                    if (nt.IsOccupiedByActor)
-                    {
-                        local ne = unwrap(nt.getEntity());
-                        if (AI.isEntityValid(ne) && !ne.isAlliedWith(_actor) && F.sameLayer(foe, ne))
-                            ++splash;
-                    }
-                }
-                local val = 1.40 + splash * 0.35 + (!foe.getFlags().has("undead") ? 0.15 : 0.0);
-                consider({
-                    Mode = "flyer_skill", Key = bKey, Skill = bdBreathSk, SkillID = "actives.pale_mount_bone_dragon_breath",
-                    Target = foe, TargetID = foe.getID(), TargetTile = ft, StepTile = null, LandingTile = null,
-                    Plan = null, Score = scoreBase * val, Priority = "normal", PaidAP = bdBreathSk.getActionPointCost()
-                });
-            }
-        }
-    }
+    if (best == null || (best.Priority != "mentor_emergency" && best.Priority != "mentor_intercept"))
+        consider(this.bestMountAttack(_actor, _enemies, _failedKeys, F.isAirborne(_actor) ? hoverCost : 0));
 
     if (F.isAirborne(_actor))
     {
@@ -1536,6 +1494,9 @@ FAI.evaluateFlyingRiderFlightLayer <- function( _behavior, _actor, _role, _curre
         // Urgent anti-forced-landing & Wing Injury descent (§7.4 #3):
         // Next turn's HoverFatigue cannot be paid (`turnsLeft == 0`), OR Wing Injury makes hover tight (`wingInj && turnsLeft <= 1`).
         local mustDescend = (turnsLeft <= 0) || (wingInj && turnsLeft <= 1);
+        if (!mustDescend && best != null && best.Mode == "move_only" && best.StepTile != null
+            && mountAvail - origin.getDistanceTo(best.StepTile) * 3 < hoverCost)
+            best = null;
         if (mustDescend)
         {
             local isDiveCand = function( _c )
@@ -1574,7 +1535,9 @@ FAI.evaluateFlyingRiderFlightLayer <- function( _behavior, _actor, _role, _curre
                             local pls = M.planCharge(_actor, foe.getTile(), origin);
                             foreach (pl in pls)
                             {
-                                if (("ChargeMode" in pl) && pl.ChargeMode == "dive" && pl.Hazard == 0)
+                                if (("ChargeMode" in pl) && pl.ChargeMode == "dive" && pl.Hazard == 0 && !pl.Brace
+                                    && !AI.hasNegativeTile(_behavior, pl.Landing, _actor)
+                                    && F.countSameLayerHostilesAtTile(_actor, pl.Landing, false) <= 2)
                                 {
                                     local cKey = "charge:" + M.ChargeID + ":" + foe.getTile().ID + ":" + pl.Landing.ID;
                                     if (_failedKeys != null && (cKey in _failedKeys))
@@ -1617,8 +1580,8 @@ FAI.evaluateFlyingRiderFlightLayer <- function( _behavior, _actor, _role, _curre
             }
 
             // Priority 2: If ranged rider has AP >= 6 (shoot + 2 AP land), shoot first before landing (never Eagle Mark before landing!).
-            if (_actor.getActionPoints() >= 6 && F.canActiveLand(_actor) && best != null
-                && best.Mode == "archer_shot" && _actor.getActionPoints() - best.PaidAP >= 2)
+            if (F.canActiveLand(_actor) && best != null && (best.Mode == "archer_shot" || best.Mode == "strike")
+                && !AI.hasNegativeTile(_behavior, origin, _actor) && _actor.getActionPoints() - best.PaidAP >= 2)
             {
                 return best;
             }
@@ -1676,10 +1639,10 @@ FAI.evaluateFlyingRiderFlightLayer <- function( _behavior, _actor, _role, _curre
             {
                 try { actMountFat = best.Skill.getMountFatigueCost(); } catch (eMF) { actMountFat = 0; }
             }
-            if (actMountFat > 0 && mountAvail >= hoverCost && (mountAvail - actMountFat) < hoverCost && F.canActiveLand(_actor))
+            if (actMountFat > 0 && mountAvail >= hoverCost && (mountAvail - actMountFat) < hoverCost)
             {
                 // Spending this mount fatigue leaves < hoverCost; only allow if AP remains to land right after, else reconsider!
-                if (_actor.getActionPoints() - best.PaidAP < 2 && best.Score < scoreBase * 1.6)
+                if (!F.canActiveLand(_actor) || _actor.getActionPoints() - best.PaidAP < 2 || AI.hasNegativeTile(_behavior, origin, _actor))
                     best = null;
             }
         }
@@ -1814,10 +1777,26 @@ FAI.scoreBeastChargePlan <- function( _behavior, _actor, _foe, _plan, _mustMelee
     local expectedDealt = ramDmg + clawDmg * hitPct;
     local lethal = (ramDmg + clawDmg) >= _foe.getHitpoints() && hitPct >= 0.45;
     local val = 0.85 + expectedDealt * 0.022 + (lethal ? 0.95 : 0.0);
-    if (AI.isHighValueBackliner(_foe))
-        val += 0.35;
-    if (F.isAirborne(_foe))
-        val += 0.30; // Air-to-air intercept priority
+    local skills = _actor.getSkills();
+    local gryphon = skills.hasSkill("actives.pale_gryphon_claw");
+    local wyvern = skills.hasSkill("actives.pale_wyvern_spit");
+    local crowd = F.countSameLayerHostilesAtTile(_actor, _plan.Landing, mode == "air");
+    if (gryphon)
+    {
+        if (crowd <= 1) val += 0.38;
+        if (F.isAirborne(_foe)) val += 0.60;
+        if (_foe.getHitpointsPct() < 0.65) val += 0.32;
+    }
+    if (wyvern)
+    {
+        if (_foe.getSkills().hasSkill("effects.pale_wyvern_poison")) val += 0.48;
+        if (mode == "dive" && F.getState(_actor).NoMeleeTurns == 0 && this.canPoison(_foe)
+            && _actor.getSkills().getSkillByID("actives.pale_wyvern_spit").isUsableOn(_foe.getTile()))
+            val -= 0.55;
+    }
+    if (skills.hasSkill("actives.pale_flamewing_breath") && mode == "dive" && _actor.getHitpointsPct() > 0.40)
+        val -= 1.15;
+    if (F.isAirborne(_foe)) val += 0.15;
     if (_plan.PincerTier == 2)
         val += 0.25;
     else if (_plan.PincerTier == 1)
@@ -1825,7 +1804,8 @@ FAI.scoreBeastChargePlan <- function( _behavior, _actor, _foe, _plan, _mustMelee
 
     // Penalize diving directly into spearwalls (2.00x counter) or braces (1.60x counter), unless MustMelee forces engagement and no safer target exists!
     local hazardPen = _plan.Hazard * (mode == "dive" ? 1.35 : 0.95) + (_plan.Brace ? (mode == "dive" ? 0.65 : 0.40) : 0.0);
-    local crowdPen = ::Math.max(0, F.countSameLayerHostilesAtTile(_actor, _plan.Landing, mode == "air") - 1) * 0.16;
+    local crowdPen = ::Math.max(0, crowd - 1) * (F.getSizeValue(_actor) <= 5 ? 0.46 : 0.20);
+    if (mode != "air" && AI.getTileFireHazard(_plan.Landing)) hazardPen += 1.25;
     if (_mustMelee)
     {
         hazardPen *= 0.45;
@@ -1901,34 +1881,29 @@ FAI.evaluateSoloFlyer <- function( _behavior, _actor, _enemies, _failedKeys )
 
     // 3. Same-Layer Direct Melee Attack (air-to-air OR ground-to-ground).
     local primaryAtk = F.getBeastPrimaryAttack(_actor);
-    if (primaryAtk != null && !primaryAtk.isHidden() && primaryAtk.isUsable() && primaryAtk.isAffordable())
+    foreach (attack in _actor.getSkills().getAllSkillsOfType(::Const.SkillType.Active))
     {
+        if (attack == null || attack.isGarbage() || !attack.isTargeted() || attack.getID() == F.BeastChargeID
+            || !this.isCloseQuartersMeleeSkill(attack) || attack.isHidden() || !attack.isUsable() || !attack.isAffordable())
+            continue;
         foreach (foe in _enemies)
         {
             if (!AI.isEntityValid(foe) || !F.sameLayer(_actor, foe))
                 continue;
             local ft = foe.getTile();
             local d = origin.getDistanceTo(ft);
-            if (d < primaryAtk.getMinRange() || d > primaryAtk.getMaxRange() || !AI.isTileVisibleForAI(_actor, ft) || !primaryAtk.isUsableOn(ft))
+            if (d < attack.getMinRange() || d > attack.getMaxRange() || !AI.isTileVisibleForAI(_actor, ft) || !attack.isUsableOn(ft))
                 continue;
-            local sKey = "strike:" + primaryAtk.getID() + ":" + ft.ID;
+            local sKey = "strike:" + attack.getID() + ":" + ft.ID;
             if (_failedKeys != null && (sKey in _failedKeys))
                 continue;
-            local hit = 65;
-            try { hit = primaryAtk.getHitchance(foe); } catch (eH) { hit = 65; }
-            local dmg = 25.0;
-            try
-            {
-                local exp = primaryAtk.getExpectedDamage(foe);
-                dmg = exp.HitpointDamage + exp.DirectDamage + exp.ArmorDamage * 0.35;
-            }
-            catch (eD) {}
-            local lethal = dmg >= foe.getHitpoints() && hit >= 45;
-            local val = 0.95 + (dmg * hit * 0.00025) + (lethal ? 0.90 : 0.0) + (mustMelee ? 0.95 : 0.0);
+            local val = this.beastStrike(_actor, attack, foe);
+            if (val <= 0.0) continue;
+            if (mustMelee) val += 0.95;
             consider({
-                Mode = "strike", Key = sKey, Skill = primaryAtk, SkillID = primaryAtk.getID(),
+                Mode = "strike", Key = sKey, Skill = attack, SkillID = attack.getID(),
                 Target = foe, TargetID = foe.getID(), TargetTile = ft, StepTile = null, LandingTile = null,
-                Plan = null, Score = scoreBase * val, Priority = mustMelee ? "anti_kite" : "normal", PaidAP = primaryAtk.getActionPointCost()
+                Plan = null, Score = scoreBase * val, Priority = mustMelee ? "anti_kite" : "normal", PaidAP = attack.getActionPointCost()
             });
         }
     }
@@ -2016,7 +1991,7 @@ FAI.evaluateSoloFlyer <- function( _behavior, _actor, _enemies, _failedKeys )
     if (aloft && F.canActiveLand(_actor) && primaryAtk != null && (!AI.isSquadHolding(_actor) || mustMelee))
     {
         local landSk = _actor.getSkills().getSkillByID(F.LandID);
-        local minAPNeed = mustMelee ? 2 : (2 + primaryAtk.getActionPointCost());
+        local minAPNeed = 2 + primaryAtk.getActionPointCost();
         if (landSk != null && !landSk.isHidden() && landSk.isUsable() && landSk.isAffordable() && curAP >= minAPNeed && !AI.getTileFireHazard(origin))
         {
             local adjGroundFoe = null;
@@ -2035,11 +2010,25 @@ FAI.evaluateSoloFlyer <- function( _behavior, _actor, _enemies, _failedKeys )
                     consider({
                         Mode = "land", Key = lKey, Skill = landSk, SkillID = F.LandID,
                         Target = null, TargetID = -1, TargetTile = origin, StepTile = null, LandingTile = origin,
-                        Plan = null, Score = scoreBase * (mustMelee ? 1.75 : 1.18),
+                        Plan = null, Score = scoreBase * (mustMelee ? 1.75 : 1.42),
                         Priority = mustMelee ? "anti_kite" : "normal", PaidAP = landSk.getActionPointCost()
                     });
             }
         }
+    }
+
+    // Petrify only under pressure. Spend spare AP after the smash when possible.
+    local stone = _actor.getSkills().getSkillByID("actives.pale_gargoyle_petrify");
+    if (!mustMelee && !aloft && stone != null && !stone.isHidden() && stone.isUsable() && stone.isAffordable())
+    {
+        local crowd = F.countSameLayerHostilesAtTile(_actor, origin, false);
+        local key = "flyer_skill:" + stone.getID() + ":" + origin.ID;
+        if ((crowd >= 2 || (crowd == 1 && _actor.getHitpointsPct() < 0.55)) && (_failedKeys == null || !(key in _failedKeys)))
+            consider({
+                Mode = "flyer_skill", Key = key, Skill = stone, SkillID = stone.getID(),
+                Target = null, TargetID = -1, TargetTile = origin, StepTile = null, LandingTile = null,
+                Plan = null, Score = scoreBase * 0.90, Priority = "normal", PaidAP = stone.getActionPointCost()
+            });
     }
 
     // 6. Ranged / Harassment / Eagle Mark skills (STRICTLY suppressed when `mustMelee` is active per §7.4 #2!).
@@ -2070,7 +2059,8 @@ FAI.evaluateSoloFlyer <- function( _behavior, _actor, _enemies, _failedKeys )
                 local fKey = "flyer_skill:" + sid + ":" + ft.ID;
                 if (_failedKeys != null && (fKey in _failedKeys))
                     continue;
-                local val = 1.12 + (AI.isHighValueBackliner(foe) ? 0.25 : 0.0);
+                local val = this.innateValue(_actor, sk, foe, true);
+                if (val <= 0.0) continue;
                 consider({
                     Mode = "flyer_skill", Key = fKey, Skill = sk, SkillID = sid,
                     Target = foe, TargetID = foe.getID(), TargetTile = ft, StepTile = null, LandingTile = null,
@@ -2080,9 +2070,8 @@ FAI.evaluateSoloFlyer <- function( _behavior, _actor, _enemies, _failedKeys )
         }
     }
 
-    // 7. Flamewing Wyvern Boss custom hook & external P3/P4 solo flyer evaluators.
-    consider(this.evaluateFlamewingBoss(_behavior, _actor, _enemies, _failedKeys));
-    foreach (fn in this.CustomEvaluators)
+    // External harassment must not bypass the forced melee turn either.
+    if (!mustMelee) foreach (fn in this.CustomEvaluators)
     {
         local cOpt = fn(_behavior, _actor, _enemies, _failedKeys);
         consider(cOpt);
@@ -2201,21 +2190,24 @@ FAI.evaluateOrcShaman <- function( _behavior, _actor, _enemies, _failedKeys )
         }
         else
         {
+            local weights = {};
+            foreach (al in allies) weights[al.getID()] <- this.cryWeight(_actor, al, _enemies);
+            allies.push(_actor);
             foreach (al in allies)
             {
                 local at = al.getTile();
                 if (origin.getDistanceTo(at) > followSk.getMaxRange() || !AI.isTileVisibleForAI(_actor, at) || !followSk.isUsableOn(at))
                     continue;
-                local cluster = 1 + (F.isFlyer(al) ? 1 : 0);
+                local cluster = 0.0;
                 foreach (al2 in allies)
-                    if (al2.getID() != al.getID() && at.getDistanceTo(al2.getTile()) <= 2)
-                        cluster += F.isFlyer(al2) ? 2 : 1;
+                    if (al2.getID() in weights && at.getDistanceTo(al2.getTile()) <= 1)
+                        cluster += weights[al2.getID()];
                 local fKey = "flyer_skill:" + followSk.getID() + ":" + at.ID;
-                if (cluster >= 2 && (_failedKeys == null || !(fKey in _failedKeys)))
+                if (cluster >= 1.40 && (_failedKeys == null || !(fKey in _failedKeys)))
                     consider({
                         Mode = "flyer_skill", Key = fKey, Skill = followSk, SkillID = followSk.getID(),
                         Target = al, TargetID = al.getID(), TargetTile = at, StepTile = null, LandingTile = null,
-                        Plan = null, Score = scoreBase * (1.35 + cluster * 0.15), Priority = "normal", PaidAP = followSk.getActionPointCost()
+                        Plan = null, Score = scoreBase * (0.85 + ::Math.minf(5.0, cluster) * 0.41), Priority = "normal", PaidAP = followSk.getActionPointCost()
                     });
             }
         }
@@ -2238,7 +2230,8 @@ FAI.evaluateOrcShaman <- function( _behavior, _actor, _enemies, _failedKeys )
             local sKey = "flyer_skill:" + sid + ":" + ft.ID;
             if (_failedKeys != null && (sKey in _failedKeys))
                 continue;
-            local val = 1.30 + (foe.isArmedWithRangedWeapon() ? 0.35 : 0.0) + (foe.getHitpointsPct() <= 0.45 ? 0.35 : 0.0);
+            local val = this.shamanOffense(_actor, spSk, foe, spSk == crushSk);
+            if (val <= 0.0) continue;
             consider({
                 Mode = "flyer_skill", Key = sKey, Skill = spSk, SkillID = sid,
                 Target = foe, TargetID = foe.getID(), TargetTile = ft, StepTile = null, LandingTile = null,
@@ -2246,53 +2239,10 @@ FAI.evaluateOrcShaman <- function( _behavior, _actor, _enemies, _failedKeys )
             });
         }
     }
-    return best;
-};
-
-FAI.evaluateFlamewingBoss <- function( _behavior, _actor, _enemies, _failedKeys )
-{
-    local breathSk = _actor.getSkills().getSkillByID("actives.pale_flamewing_breath");
-    if (breathSk == null || breathSk.isHidden() || !breathSk.isUsable() || !breathSk.isAffordable())
-        return null;
-
-    local origin = _actor.getTile();
-    local scoreBase = ::Const.AI.Behavior.Score.Attack;
-    local phase2 = _actor.getHitpointsPct() <= 0.40 || !F.isAirborne(_actor);
-    local best = null;
-    foreach (foe in _enemies)
+    if (best == null && gazeSk != null && gazeSk.getID() == "actives.orc_shaman_totem_gaze")
     {
-        if (!AI.isEntityValid(foe))
-            continue;
-        local ft = foe.getTile();
-        local d = origin.getDistanceTo(ft);
-        if (d < breathSk.getMinRange() || d > breathSk.getMaxRange() || !AI.isTileVisibleForAI(_actor, ft) || !breathSk.isUsableOn(ft))
-            continue;
-        local bKey = "flyer_skill:actives.pale_flamewing_breath:" + ft.ID;
-        if (_failedKeys != null && (bKey in _failedKeys))
-            continue;
-        local splashNeighbors = 0;
-        for (local dir = 0; dir < 6; ++dir)
-        {
-            if (!ft.hasNextTile(dir))
-                continue;
-            local nt = ft.getNextTile(dir);
-            if (nt.IsOccupiedByActor)
-            {
-                local ne = unwrap(nt.getEntity());
-                if (AI.isEntityValid(ne) && !ne.isAlliedWith(_actor) && F.sameLayer(foe, ne))
-                    ++splashNeighbors;
-            }
-        }
-        local val = (phase2 ? 1.55 : 1.65) + splashNeighbors * 0.35;
-        local sc = scoreBase * val;
-        if (best == null || sc > best.Score)
-        {
-            best = {
-                Mode = "flyer_skill", Key = bKey, Skill = breathSk, SkillID = "actives.pale_flamewing_breath",
-                Target = foe, TargetID = foe.getID(), TargetTile = ft, StepTile = null, LandingTile = null,
-                Plan = null, Score = sc, Priority = "normal", PaidAP = breathSk.getActionPointCost()
-            };
-        }
+        local reserve = gazeSk.isUsable() && gazeSk.isAffordable() ? gazeSk.getActionPointCost() : 0;
+        best = this.shamanStep(_behavior, _actor, _enemies, _failedKeys, reserve);
     }
     return best;
 };
@@ -2599,6 +2549,8 @@ mod.hook("scripts/ai/tactical/behaviors/ai_pale_mounted_charge", function(q)
             local tgt = AI.unwrap(tile.getEntity());
             if (!AI.isEntityValid(tgt) || tgt.getID() != this.m.TargetID || tgt.isAlliedWith(_entity))
                 return false;
+            if (skill.getID() == "actives.pale_flamewing_tail" && FAI.areaValue(_entity, skill, tgt) < 2)
+                return false;
             this.m.Skill = skill;
             return true;
         }
@@ -2692,6 +2644,9 @@ mod.hook("scripts/ai/tactical/behaviors/ai_pale_mounted_charge", function(q)
                         return false;
                     local tgt = AI.unwrap(tile.getEntity());
                     if (!AI.isEntityValid(tgt) || tgt.getID() != this.m.TargetID)
+                        return false;
+                    if ((skill.getID() == "actives.pale_mount_bone_dragon_breath" || skill.getID() == "actives.pale_flamewing_breath")
+                        && FAI.areaValue(_entity, skill, tgt) == 0)
                         return false;
                 }
                 if (!skill.isUsableOn(tile))

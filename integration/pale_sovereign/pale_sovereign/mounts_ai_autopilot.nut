@@ -28,6 +28,8 @@ AI.isFrontlineBlocked <- function( _behavior, _hold, _own )
 // 敌方骑手本回合或下次行动能否冲到 _tile。_soon 为真时把“冷却只剩一回合”也算进来
 AI.canRiderChargeTile <- function( _foe, _tile, _soon = false )
 {
+    if (S.Flight.isAirborne(_foe))
+        return S.Flight.AI.canFlyerThreatenTile(_foe, _tile, _soon);
     if (!_soon && M.isArenaChargeLocked())
         return false;
     local state = M.getState(_foe);
@@ -94,22 +96,6 @@ if (AI.HasPlanA)
                 ++count;
         }
         return count;
-    });
-
-    // 下回合之前会不会挨打：还没贴身、但冲得到自己的骑兵也算
-    wrap("hasThreatBeforeNextTurn", @(_original) function( _actor, _enemies )
-    {
-        local ret = _original.call(this, _actor, _enemies);
-        if (active())
-            foreach (foe in _enemies)
-                if (_actor.getTile().getDistanceTo(foe.getTile()) >= 2 && AI.actsBeforeNextTurn(foe, _actor) && AI.canRiderChargeTile(foe, _actor.getTile(), foe.isTurnDone()))
-                {
-                    ++ret.Count;
-                    if (!foe.isTurnDone())
-                        ++ret.UrgentThisRound;
-                    ret.MaxHit = ::Math.max(ret.MaxHit, this.enemyEffectiveHitOn(foe, _actor));
-                }
-        return ret;
     });
 
     // 会把人撞退、撞晕的骑兵即将冲来：提前开不屈

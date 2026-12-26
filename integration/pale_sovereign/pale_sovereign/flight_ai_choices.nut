@@ -1,0 +1,237 @@
+// Local decisions only. Riders use the shared threat model, beasts react to nearby prey.
+local S = ::PaleSovereign, F = S.Flight, M = S.Mounts, AI = M.AI, A = F.AI;
+
+A.canPoison <- function( foe )
+{
+    return !foe.getCurrentProperties().IsImmuneToPoison && !foe.getSkills().hasSkill("effects.pale_wyvern_poison");
+};
+
+// Use exactly the same footprint, layer and immunity rules as the damage loop.
+A.areaValue <- function( actor, skill, foe )
+{
+    local origin = actor.getTile(), id = skill.getID();
+    local bone = id == "actives.pale_mount_bone_dragon_breath";
+    local sweep = id == "actives.pale_flamewing_tail";
+    local air = bone ? F.isAirborne(actor) : (!sweep && F.isAirborne(foe));
+    local tiles = [];
+    if (sweep)
+    {
+        for (local d = 0; d < 6; ++d)
+            if (origin.hasNextTile(d))
+                tiles.push(origin.getNextTile(d));
+    }
+    else
+        tiles = skill.getAffectedTiles(origin, foe.getTile());
+
+    local hits = 0;
+    foreach (tile in tiles)
+    {
+        if (!tile.IsOccupiedByActor)
+            continue;
+        local unit = AI.unwrap(tile.getEntity());
+        if (!AI.isEntityValid(unit) || unit.getID() == actor.getID() || F.isAirborne(unit) != air)
+            continue;
+        if (unit.isAlliedWith(actor))
+        {
+            if (bone && skill.isUndeadEntity(unit))
+                continue;
+            return 0;
+        }
+        if (AI.isTileVisibleForAI(actor, tile))
+            ++hits;
+    }
+    return hits;
+};
+
+A.innateValue <- function( actor, skill, foe, wild )
+{
+    local sid = skill.getID(), skills = foe.getSkills(), val = 1.12;
+    local ranged = foe.isArmedWithRangedWeapon();
+    if (sid == "actives.pale_mount_bone_dragon_breath" || sid == "actives.pale_flamewing_breath")
+    {
+        local hits = this.areaValue(actor, skill, foe);
+        if (hits == 0) return 0.0;
+        val = (wild ? 2.45 : 1.60) + 0.85 * (hits - 1);
+        if (!wild && !skill.isUndeadEntity(foe)) val += 0.22;
+    }
+    else if (sid == "actives.pale_bat_blood_shriek" || sid == "actives.pale_mount_bat_shriek")
+    {
+        if (skills.hasSkill("effects.pale_bat_shrieked") || foe.getCurrentProperties().MoraleEffectMult <= 0
+            || foe.getMoraleState() == ::Const.MoraleState.Fleeing) return 0.0;
+        val = 1.20 + (foe.getCurrentProperties().getBravery() < 55 ? 0.35 : 0.0);
+    }
+    else if (sid == "actives.pale_barrow_crows_blind")
+    {
+        if (skills.hasSkill("effects.pale_crow_blinded")) return 0.0;
+        val = ranged ? 1.95 : 1.05;
+    }
+    else if (sid == "actives.pale_frost_raven_cry")
+    {
+        if (skills.hasSkill("effects.pale_frost_raven_chill")) return 0.0;
+        val = foe.isTurnDone() ? 1.05 : 1.58;
+    }
+    else if (sid == "actives.pale_wyvern_spit" || sid == "actives.pale_mount_wyvern_spit"
+        || sid == "actives.pale_vulture_ember" || sid == "actives.pale_mount_vulture_ember")
+    {
+        local spit = sid == "actives.pale_wyvern_spit" || sid == "actives.pale_mount_wyvern_spit";
+        local blow = AI.getBlow(actor, skill, foe);
+        val = 0.55 + 0.85 * blow.Hit;
+        if (blow.Raw >= foe.getHitpoints()) val += blow.Hit * 1.15;
+        if (spit && this.canPoison(foe))
+        {
+            val += 0.60 * blow.Hit;
+            if (wild && F.isAirborne(actor) && F.getState(actor).NoMeleeTurns == 0 && blow.Hit >= 0.35)
+                val += 1.25;
+        }
+        if (!spit && !F.isAirborne(foe) && !AI.getTileFireHazard(foe.getTile()))
+            val += foe.getCurrentProperties().IsRooted ? 0.65 : 0.32;
+    }
+    if (!wild)
+    {
+        if (AI.isHighValueBackliner(foe)) val += 0.25;
+        if (!foe.isTurnDone() && !foe.getCurrentProperties().IsStunned) val += 0.14;
+        if (foe.getMoraleState() == ::Const.MoraleState.Fleeing) val *= 0.4;
+    }
+    return val;
+};
+
+// One local attack comparison. No equipment search or turn simulation for wild flyers.
+A.beastStrike <- function( actor, skill, foe )
+{
+    local sid = skill.getID(), prop = foe.getCurrentProperties();
+    if (sid == "actives.pale_flamewing_tail")
+    {
+        local hits = this.areaValue(actor, skill, foe);
+        return hits >= 2 ? 3.60 + 0.40 * (hits - 2) : 0.0;
+    }
+    local blow = AI.getBlow(actor, skill, foe);
+    local val = 0.95 + blow.Damage * blow.Hit * 0.025;
+    if (blow.Raw >= foe.getHitpoints() && blow.Hit >= 0.45) val += 0.90;
+    if (sid == "actives.pale_gryphon_beak")
+    {
+        local body = foe.getArmor(::Const.BodyPart.Body), head = foe.getArmor(::Const.BodyPart.Head);
+        val += body >= 80 || head >= 70 || head + 25 < body ? 0.58 : -0.18;
+    }
+    else if (sid == "actives.pale_wyvern_tail_sting")
+        val += this.canPoison(foe) ? 0.66 : -0.45;
+    else if (sid == "actives.pale_eagle_scratch")
+        val += !prop.IsImmuneToBleeding && foe.getArmor(::Const.BodyPart.Body) < 60 ? 0.35 : -0.25;
+    else if (sid == "actives.pale_bat_bite" && !prop.IsImmuneToBleeding && actor.getHitpointsPct() < 0.80)
+        val += 0.65;
+    return val;
+};
+
+// Include rider-independent attacks even when the rider can still use a weapon.
+A.bestMountAttack <- function( actor, enemies, failed, reserve )
+{
+    local best = null, origin = actor.getTile();
+    foreach (sid in ["actives.pale_mount_wyvern_spit", "actives.pale_mount_vulture_ember",
+        "actives.pale_mount_bat_shriek", "actives.pale_mount_bone_dragon_breath"])
+    {
+        local skill = actor.getSkills().getSkillByID(sid);
+        if (skill == null || skill.isHidden() || !skill.isUsable() || !skill.isAffordable()
+            || M.getMountFatigueAvailable(actor) < reserve + skill.getMountFatigueCost() || F.getSkillBlock(skill) != null)
+            continue;
+        foreach (foe in enemies)
+        {
+            local tile = foe.getTile(), d = origin.getDistanceTo(tile), key = "flyer_skill:" + sid + ":" + tile.ID;
+            if (d < skill.getMinRange() || d > skill.getMaxRange() || (failed != null && key in failed)
+                || !AI.isTileVisibleForAI(actor, tile) || !skill.isUsableOn(tile))
+                continue;
+            local score = ::Const.AI.Behavior.Score.Attack * this.innateValue(actor, skill, foe, false);
+            if (score <= 0 || (best != null && score <= best.Score)) continue;
+            best = {
+                Mode = "flyer_skill", Key = key, Skill = skill, SkillID = sid,
+                Target = foe, TargetID = foe.getID(), TargetTile = tile, StepTile = null, LandingTile = null,
+                Plan = null, Score = score, Priority = "normal", PaidAP = skill.getActionPointCost()
+            };
+        }
+    }
+    return best;
+};
+
+// The war cry affects the center and six neighbors, including airborne allies.
+A.cryWeight <- function( actor, ally, enemies )
+{
+    if (ally.getID() == actor.getID() || ally.getSkills().hasSkill("effects.orc_shaman_ere_we_go")
+        || ally.getMoraleState() == ::Const.MoraleState.Fleeing || ally.getCurrentProperties().IsStunned)
+        return 0.0;
+    local distance = 99;
+    foreach (foe in enemies)
+        distance = ::Math.min(distance, ally.getTile().getDistanceTo(foe.getTile()));
+    local value = ally.isArmedWithRangedWeapon() ? 0.30 : 1.0;
+    if (F.isFlyer(ally) || M.isMounted(ally)) value += 0.45;
+    if (!ally.isTurnDone()) value += 0.30;
+    if (distance <= 4) value += 0.25;
+    if (distance > 8) value *= 0.45;
+    return value;
+};
+
+A.shamanOffense <- function( actor, skill, foe, skull )
+{
+    local skills = foe.getSkills(), hp = foe.getHitpoints(), active = !foe.isTurnDone() && !foe.getCurrentProperties().IsStunned;
+    local value = AI.isHighValueBackliner(foe) ? 0.30 : 0.0;
+    if (active) value += 0.15;
+    if (skull)
+    {
+        local scale = skill.getID() == "actives.orc_shaman_skull_crack" ? skill.computeResolveScale(foe) : 0.75;
+        local helmet = foe.getArmor(::Const.BodyPart.Head);
+        local damage = ::Math.maxf(1.0, 35.0 * scale * (helmet == 0 ? 1.0 : 0.85) - helmet * 0.10);
+        value += 0.60 + damage * 0.030;
+        if (hp <= damage) value += 1.95;
+        if (!foe.getCurrentProperties().IsImmuneToDaze && !skills.hasSkill("effects.dazed"))
+            value += active ? 0.50 : 0.19;
+        if (foe.getTile().getDistanceTo(actor.getTile()) == 1) value += 0.45;
+    }
+    else
+    {
+        local shot = AI.getBlow(actor, skill, foe);
+        value += 0.50 + 1.55 * shot.Hit;
+        if (active && !skills.hasSkill("effects.staggered")) value += 0.26 * shot.Hit;
+        if (hp <= shot.Raw * 2) value += 0.70 * shot.Hit * shot.Hit;
+        if (hp <= shot.Raw && skill.getID() == "actives.orc_shaman_totem_gaze")
+        {
+            local next = skill.findRayContinuationTarget(actor.getTile(), foe.getTile(), actor);
+            if (AI.isEntityValid(next) && next.isAlliedWith(actor)) return 0.0;
+            if (AI.isEntityValid(next) && AI.isTileVisibleForAI(actor, next.getTile())) value += 0.45 * shot.Hit;
+        }
+    }
+    return foe.getMoraleState() == ::Const.MoraleState.Fleeing ? value * 0.35 : value;
+};
+
+// Stay in casting range behind the line. Never leave contact or spend the AP reserved for a spell.
+A.shamanStep <- function( behavior, actor, enemies, failed, reserve )
+{
+    local origin = actor.getTile(), ap = actor.getActionPoints() - reserve;
+    if (ap < 2 || actor.getCurrentProperties().IsRooted || actor.isEngagedInMelee() || enemies.len() == 0)
+        return null;
+    local quality = function( tile )
+    {
+        local closest = 99, guards = 0, pressure = 0;
+        foreach (foe in enemies)
+        {
+            local d = tile.getDistanceTo(foe.getTile());
+            closest = ::Math.min(closest, d);
+            if (d <= 3 && !foe.isTurnDone()) ++pressure;
+        }
+        foreach (ally in AI.collectAllies(actor))
+            if (!F.isAirborne(ally) && tile.getDistanceTo(ally.getTile()) <= 2 && !ally.isArmedWithRangedWeapon()) ++guards;
+        return -1.4 * ::Math.max(0, 5 - closest) - ::Math.max(0, closest - 6)
+            - 0.5 * pressure + 0.36 * ::Math.min(2, guards) + 0.12 * (tile.Level - origin.Level);
+    };
+    local here = quality(origin), best = null, gain = 0.50;
+    foreach (entry in AI.collectReachable(behavior, actor, 2, origin, ap, actor.getFatigueMax() - actor.getFatigue() - (reserve > 0 ? 20 : 0)))
+    {
+        local key = "move_only:shaman:" + entry.Tile.ID;
+        if ((failed != null && key in failed) || !AI.isTileVisibleForAI(actor, entry.Tile)) continue;
+        local improvement = quality(entry.Tile) - here - entry.AP * 0.08;
+        if (improvement <= gain) continue;
+        gain = improvement;
+        best = {
+            Mode = "move_only", Key = key, Skill = null, SkillID = "move_shaman_screen", Target = null,
+            TargetID = -1, TargetTile = entry.Tile, StepTile = entry.Tile, LandingTile = entry.Tile, Plan = null,
+            Score = ::Const.AI.Behavior.Score.Attack * 1.10, Priority = "normal", PaidAP = entry.AP
+        };
+    }
+    return best;
+};

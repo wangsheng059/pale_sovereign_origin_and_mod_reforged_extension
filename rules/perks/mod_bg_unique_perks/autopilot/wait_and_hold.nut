@@ -671,6 +671,10 @@ foreach (_k, _v in {
 
     // Check how many dangerous melee/reach enemies can actually attack _actor BEFORE _actor's next turn starts
     // (either still able to act this round, OR faster Initiative next round with non-trivial hit chance).
+    // Optional integration points supplied by the cavalry and flight modules.
+    function riderThreatBeforeTurn( _actor, _foe ) { return false; },
+    function netValueFactor( _actor, _foe ) { return 1.0; },
+
     function hasThreatBeforeNextTurn( _actor, _enemies )
     {
         local myTile = _actor.getTile();
@@ -682,6 +686,13 @@ foreach (_k, _v in {
         local urgentThisRound = 0;
         foreach (foe in _enemies)
         {
+            if (this.riderThreatBeforeTurn(_actor, foe))
+            {
+                ++count;
+                if (!foe.isTurnDone()) ++urgentThisRound;
+                maxHit = ::Math.max(maxHit, this.enemyEffectiveHitOn(foe, _actor));
+                continue;
+            }
             if (!this.isDangerousMeleeEnemy(foe)) continue;
             local ft = foe.getTile();
             local d = myTile.getDistanceTo(ft);

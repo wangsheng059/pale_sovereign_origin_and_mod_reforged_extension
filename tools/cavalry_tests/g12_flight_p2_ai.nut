@@ -1583,6 +1583,102 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         });
     }
 
+    local function testFlightChoices( arena, next )
+    {
+        local x = arena.X + 3, y = arena.Y + 3;
+        local enemy = ::Const.Faction.Enemy, player = ::Const.Faction.Player;
+        local spawn = function( name, dx, dy, fac )
+        {
+            local u = T.spawnUnit("scripts/entity/tactical/enemies/" + name, fac, x + dx, y + dy, false);
+            disableAsyncVSE(u);
+            u.getSkills().update();
+            return u;
+        };
+        local dummy = function( dx, dy, fac )
+        {
+            local u = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", fac, x + dx, y + dy, false);
+            T.equipLoadout(u, "scripts/items/weapons/arming_sword", null, "scripts/items/armor/mail_hauberk", null);
+            u.getBaseProperties().Hitpoints = 300;
+            u.getSkills().update();
+            u.setHitpoints(300);
+            return u;
+        };
+        local check = function( c, u, id )
+        {
+            local beh = prepareAIAgent(u);
+            local score = beh.onEvaluate(u);
+            c.ok(score > 0 && beh.m.SkillID == id, "expected " + id + ", got " + beh.m.Mode + "/" + beh.m.SkillID);
+            if (score > 0) c.ok(beh.revalidateBeforeUse(u), "live revalidation: " + beh.m.SkillID);
+            return beh;
+        };
+        sweepArenaUnits();
+        T.caseRun(151, "flight_real_species_choices", function(c)
+        {
+            local victim = dummy(1, 0, player);
+            foreach (name in ["wild_gryphon", "wild_wyvern", "wild_wyvern_young", "wild_eagle", "frost_eagle",
+                "bp_gargoyle", "bp_ash_vulture", "vampiric_bat", "rf_draugr_frost_raven", "pale_barrow_crows", "bp_flamewing_wyvern_boss"])
+            {
+                local u = spawn(name, 0, 0, enemy);
+                F.landActor(u, "reset", null, 0);
+                local beh = prepareAIAgent(u);
+                local state = F.ensureState(u);
+                state.NoMeleeTurns = 2;
+                state.MustMeleeThisTurn <- true;
+                T.ensureVisible(u, victim.getTile());
+                local score = beh.onEvaluate(u);
+                c.ok(score > 0 && beh.m.Mode == "strike" && beh.revalidateBeforeUse(u), name + " forced melee " + beh.m.SkillID);
+                if (name == "wild_gryphon") c.eq(beh.m.SkillID, "actives.pale_gryphon_beak", "gryphon cracks armor");
+                if (name == "wild_wyvern")
+                {
+                    T.placeAt(victim, x + 2, y);
+                    state.BeastChargeRound = F.getRound();
+                    check(c, u, "actives.pale_wyvern_tail_sting");
+                    T.placeAt(victim, x + 1, y);
+                }
+                T.despawnUnit(u);
+            }
+        });
+        sweepArenaUnits();
+        T.caseRun(152, "flight_shaman_and_boss_choices", function(c)
+        {
+            local shaman = spawn("orc_shaman", 0, 0, enemy);
+            local victim = dummy(4, 0, player);
+            local helper = dummy(2, 0, enemy), wing = dummy(2, 1, enemy);
+            T.ensureVisible(shaman, victim.getTile());
+            local buff = check(c, shaman, "actives.orc_shaman_ere_we_go");
+            c.ok(buff.m.TargetTile != null && buff.m.TargetTile.getDistanceTo(helper.getTile()) <= 1
+                && buff.m.TargetTile.getDistanceTo(wing.getTile()) <= 1, "cry covers both fighters");
+            victim.setHitpoints(1);
+            check(c, shaman, "actives.orc_shaman_skull_crack");
+            sweepArenaUnits();
+            local boss = spawn("bp_flamewing_wyvern_boss", 0, 0, enemy);
+            boss.setHitpoints(400);
+            boss.triggerEnragedPhase2();
+            local a = dummy(1, 0, player), b = dummy(0, 1, player);
+            check(c, boss, "actives.pale_flamewing_tail");
+            local friend = dummy(0, -1, enemy);
+            c.eq(F.AI.areaValue(boss, boss.getSkills().getSkillByID("actives.pale_flamewing_tail"), a), 0, "no friendly sweep");
+        });
+        sweepArenaUnits();
+        T.caseRun(153, "flight_coffin_and_plan_a", function(c)
+        {
+            local rider = spawnMountedFlyer("undead_wyvern", "", ::Const.Faction.PlayerAnimals, x, y);
+            local foe = dummy(3, 0, enemy);
+            T.ensureVisible(rider, foe.getTile());
+            M.getState(rider).ChargeRound = F.getRound();
+            rider.getFlags().add("PaleFormationSummon");
+            check(c, rider, "actives.pale_mount_wyvern_spit");
+            local front = ::BGP.Autopilot.Frontline;
+            c.eq(front.netValueFactor(foe, rider), 0.0, "giant immune, even for a backpack net");
+            c.eq(AI.mayOverrideFormation(rider, { Priority = "anti_forced_landing", Mode = "land" }), true, "coffin rider may land");
+            M.getState(rider).ChargeRound = -10;
+            local danger = front.hasThreatBeforeNextTurn(foe, [rider]);
+            c.ok(danger.Count <= 1, "one rider counted at most once");
+        });
+        sweepArenaUnits();
+        next();
+    }
+
     T.registerGroup(mod, "g12", {
         Title = "P2 Flight AI & Anti-Air: No-Wait, 2T Anti-Kite, Hover Safety, Pets/Coffins, Pass-Under, Mirror Battles & Non-flight1 Fallback",
         Kind = "world",
@@ -1630,6 +1726,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                     function(next) { test_114_flying_rider_hover_safety_land_lock_wing_injury_stun_and_flyover(arena, next); },
                     function(next) { test_115_tamed_flying_pets_and_undead_flying_coffin_pets_ai(arena, next); },
                     function(next) { test_116_ground_antiair_pass_under_no_stall_and_net_fire_priority(arena, next); },
+                    function(next) { testFlightChoices(arena, next); },
                     function(next) { test_118_planb_non_flight1_fallback_and_hud_banner(_ts, arena, next); },
                     function(next) { restoreAILight(); test_117_placeholder_squad_mirror_battles_zero_deadlock(arena, next); }
                 ], function()
