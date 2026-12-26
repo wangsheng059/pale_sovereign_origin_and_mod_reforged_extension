@@ -279,7 +279,6 @@ A.counterNet <- function( actor, enemies, failed )
 // Hunt visible flyers before considering a ground dive. Use the actual hand and bag contents.
 A.skyHunt <- function( behavior, actor, role, enemies, failed, current )
 {
-    if (!this.isGoblinBatRider(actor, role)) return null;
     local specialist = actor.getFlags().has("pale_sky_hunter_loadout") || role.ClassName == "goblin_sky_hunter";
     if (!specialist && !role.IsRanged && !actor.getSkills().hasSkill("actives.throw_net")) return null;
     local origin = actor.getTile(), items = actor.getItems(), ap = actor.getActionPoints();
@@ -338,10 +337,13 @@ A.skyHunt <- function( behavior, actor, role, enemies, failed, current )
             active = ::new("scripts/skills/actives/throw_net");
             active.setContainer(actor.getSkills());
             active.onAfterUpdate(actor.getCurrentProperties());
+            // Angler modifies the equipped skill in its own onAfterUpdate. A detached probe misses it.
+            if (actor.getSkills().hasSkill("perk.rf_angler") && active.getMaxRange() < 3) active.m.MaxRange = 3;
         }
     }
     local goal = null, range = 0, throwAP = 0;
-    if (active != null && (held == null || (!held.isHidden() && held.isUsable())))
+    if (active != null && (held == null || (!held.isHidden() && held.isUsable()))
+        && (!AI.isUnderAutopilot(actor) || ::Autopilot.conf("nets") || ::Autopilot.conf("bgpAutoEquippedNet")))
     {
         range = active.getMaxRange();
         throwAP = active.getActionPointCost() + swapAP;
@@ -368,13 +370,15 @@ A.skyHunt <- function( behavior, actor, role, enemies, failed, current )
             local tile = entry.Tile, d = tile.getDistanceTo(goal), key = "move_only:sky_net:" + tile.ID;
             if (d > range || d < active.getMinRange() || (failed != null && key in failed) || !F.canHoverAt(tile)
                 || !AI.isTileVisibleForAI(actor, tile) || !active.isUsableOn(goal, tile)) continue;
-            local v = -entry.AP - 0.25 * d - 3.0 * F.countSameLayerHostilesAtTile(actor, tile, true);
+            local cost = F.getFlyOverCost(actor, entry.Depth);
+            if (ap < cost.AP + throwAP || room < cost.MountFatigue) continue;
+            local v = -cost.AP - 0.25 * d - 3.0 * F.countSameLayerHostilesAtTile(actor, tile, true);
             if (v <= value) continue;
             value = v;
             step = {
                 Mode = "move_only", Key = key, Skill = null, SkillID = "move_sky_net", Target = null,
                 TargetID = -1, TargetTile = tile, StepTile = tile, LandingTile = tile, Plan = null,
-                Score = ::Const.AI.Behavior.Score.Attack, Priority = "sky_hunt", PaidAP = entry.AP
+                Score = ::Const.AI.Behavior.Score.Attack, Priority = "sky_hunt", PaidAP = cost.AP
             };
         }
         if (step != null) return step;

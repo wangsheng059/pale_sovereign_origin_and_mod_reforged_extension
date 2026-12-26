@@ -1752,7 +1752,8 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             local before = u.getActionPoints();
             net.use(target.getTile());
             c.ok(u.getActionPoints() < before && u.getItems().hasEmptySlot(::Const.ItemSlot.Offhand), "first net spent on hit or miss");
-            local second = spawnMountedFlyer("pegasus", "", player, x, y - 2, true);
+            T.placeAt(target, x + 6, y);
+            local second = spawnMountedFlyer("pegasus", "", player, x, y - 3, true);
             T.ensureVisible(u, second.getTile());
             beh = prepareAIAgent(u);
             beh.onEvaluate(u);
@@ -1761,7 +1762,8 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             {
                 beh.onExecute(u);
                 c.ok(u.getSkills().hasSkill("actives.throw_net"), "spare equipped");
-                c.ok(beh.onEvaluate(u) > 0 && beh.m.Mode == "counter_net" && beh.revalidateBeforeUse(u), "can cast after paid swap");
+                c.ok(beh.onEvaluate(u) > 0 && beh.m.Mode == "counter_net" && beh.m.TargetID == second.getID()
+                    && beh.revalidateBeforeUse(u), "Angler can cast at three tiles after paid swap");
             }
         });
         sweepArenaUnits();

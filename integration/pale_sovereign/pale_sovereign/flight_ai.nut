@@ -1515,7 +1515,16 @@ FAI.evaluateFlyingRiderFlightLayer <- function( _behavior, _actor, _role, _curre
     if (best == null || (best.Priority != "mentor_emergency" && best.Priority != "mentor_intercept"))
     {
         consider(this.bestMountAttack(_actor, _enemies, _failedKeys, F.isAirborne(_actor) ? hoverCost : 0));
-        consider(this.counterNet(_actor, _enemies, _failedKeys));
+        local keepNet = false;
+        if (this.isGoblinBatRider(_actor, _role))
+            foreach (foe in _enemies)
+                if (F.isAirborne(foe) && AI.isTileVisibleForAI(_actor, foe.getTile()) && M.getNetBlock(foe) == null
+                    && !foe.getCurrentProperties().IsRooted && foe.getMoraleState() != ::Const.MoraleState.Fleeing)
+                {
+                    keepNet = true;
+                    break;
+                }
+        if (!keepNet) consider(this.counterNet(_actor, _enemies, _failedKeys));
     }
 
     if (F.isAirborne(_actor))

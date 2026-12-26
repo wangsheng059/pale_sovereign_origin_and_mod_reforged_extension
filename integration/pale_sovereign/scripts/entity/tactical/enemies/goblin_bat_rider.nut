@@ -78,6 +78,12 @@ this.goblin_bat_rider <- ::inherit("scripts/entity/tactical/goblin", {
                 : "scripts/items/weapons/greenskins/goblin_bow";
             this.m.Items.equip(::new(bow));
         }
+        if (this.m.Items.hasEmptySlot(::Const.ItemSlot.Ammo))
+        {
+            local quiver = ::new("scripts/items/ammo/quiver_of_arrows");
+            quiver.m.IsDroppedAsLoot = false;
+            this.m.Items.equip(quiver);
+        }
         if (this.m.Items.hasEmptySlot(::Const.ItemSlot.Bag))
         {
             local sidearm = ::Math.rand(1, 100) <= 60
