@@ -275,3 +275,162 @@ A.counterNet <- function( actor, enemies, failed )
     }
     return best;
 };
+
+// Hunt visible flyers before considering a ground dive. Use the actual hand and bag contents.
+A.skyHunt <- function( behavior, actor, role, enemies, failed, current )
+{
+    if (!this.isGoblinBatRider(actor, role)) return null;
+    local specialist = actor.getFlags().has("pale_sky_hunter_loadout") || role.ClassName == "goblin_sky_hunter";
+    if (!specialist && !role.IsRanged && !actor.getSkills().hasSkill("actives.throw_net")) return null;
+    local origin = actor.getTile(), items = actor.getItems(), ap = actor.getActionPoints();
+    local main = items.getItemAtSlot(::Const.ItemSlot.Mainhand), off = items.getItemAtSlot(::Const.ItemSlot.Offhand);
+    local flying = F.isAirborne(actor), reserve = flying ? F.getHoverFatigue(actor) : 0;
+    local room = M.getMountFatigueAvailable(actor) - reserve;
+    local air = [], prey = [];
+    foreach (foe in enemies)
+    {
+        if (!AI.isEntityValid(foe) || !F.isAirborne(foe) || !AI.isTileVisibleForAI(actor, foe.getTile())
+            || foe.getMoraleState() == ::Const.MoraleState.Fleeing) continue;
+        air.push(foe);
+        if (M.getNetBlock(foe) == null && !F.isGiantNetImmune(foe) && !foe.getCurrentProperties().IsRooted
+            && !foe.getSkills().hasSkill("effects.net")) prey.push(foe);
+    }
+    local net = this.counterNet(actor, prey, failed);
+    if (net != null) return net;
+
+    local held = actor.getSkills().getSkillByID("actives.throw_net");
+    local bagNet = null, pike = null;
+    if (specialist && off == null && held == null)
+        foreach (it in items.getAllItemsAtSlot(::Const.ItemSlot.Bag))
+        {
+            if (it == null || it == -1) continue;
+            local id = it.getID();
+            if (id == "tool.throwing_net" || id == "tool.reinforced_throwing_net") bagNet = it;
+            if (id == "weapon.goblin_pike") pike = it;
+        }
+    local swap = function( item, cost )
+    {
+        local key = "swap_antiair:" + item.getInstanceID();
+        if (failed != null && key in failed) return null;
+        return {
+            Mode = "swap_antiair", Key = key, Skill = null, SkillID = "swap_antiair", Target = null,
+            TargetID = -1, TargetTile = origin, StepTile = null, LandingTile = null, SwapItem = item,
+            Plan = null, Score = ::Const.AI.Behavior.Score.Attack, Priority = "sky_hunt", PaidAP = cost
+        };
+    };
+    // After throwing from a two-handed loadout, recover the original pike even if the sky is clear.
+    if (main == null && pike != null && items.isActionAffordable([pike]))
+        return swap(pike, items.getActionCost([pike]));
+    if (air.len() == 0) return null;
+
+    local active = held, swapAP = 0;
+    if (bagNet != null && prey.len() > 0 && !AI.isUnderAutopilot(actor))
+    {
+        local pay = [bagNet];
+        if (main != null && main.getBlockedSlotType() == ::Const.ItemSlot.Offhand)
+        {
+            if (main.getID() != "weapon.goblin_pike") return null;
+            pay.push(main);
+        }
+        if (items.isActionAffordable(pay))
+        {
+            swapAP = items.getActionCost(pay);
+            active = ::new("scripts/skills/actives/throw_net");
+            active.setContainer(actor.getSkills());
+            active.onAfterUpdate(actor.getCurrentProperties());
+        }
+    }
+    local goal = null, range = 0, throwAP = 0;
+    if (active != null && (held == null || (!held.isHidden() && held.isUsable())))
+    {
+        range = active.getMaxRange();
+        throwAP = active.getActionPointCost() + swapAP;
+        if (ap >= throwAP && actor.getFatigueMax() - actor.getFatigue() >= active.getFatigueCost() + (held == null ? 4 : 0))
+        {
+            foreach (foe in prey)
+            {
+                local tile = foe.getTile(), dist = origin.getDistanceTo(tile);
+                if (failed != null && ("counter_net:" + tile.ID) in failed) continue;
+                if (dist <= range && F.getNetHitchance(actor, foe) >= 20 && held == null && active.isUsableOn(tile))
+                    return swap(bagNet, swapAP);
+                if (dist > range && (goal == null || dist < origin.getDistanceTo(goal))) goal = tile;
+            }
+        }
+    }
+    local canMove = flying && room >= 3 && !actor.getCurrentProperties().IsRooted
+        && !origin.hasZoneOfControlOtherThan(actor.getAlliedFactions()) && !AI.isSquadHolding(actor);
+    // Do not dive on the frontline when a short step makes a throw possible this turn.
+    if (goal != null && canMove && ap >= throwAP + 2)
+    {
+        local step = null, value = -999.0;
+        foreach (entry in AI.collectReachable(behavior, actor, 3, origin, AI.getStrideAP(actor, ap - throwAP), room))
+        {
+            local tile = entry.Tile, d = tile.getDistanceTo(goal), key = "move_only:sky_net:" + tile.ID;
+            if (d > range || d < active.getMinRange() || (failed != null && key in failed) || !F.canHoverAt(tile)
+                || !AI.isTileVisibleForAI(actor, tile) || !active.isUsableOn(goal, tile)) continue;
+            local v = -entry.AP - 0.25 * d - 3.0 * F.countSameLayerHostilesAtTile(actor, tile, true);
+            if (v <= value) continue;
+            value = v;
+            step = {
+                Mode = "move_only", Key = key, Skill = null, SkillID = "move_sky_net", Target = null,
+                TargetID = -1, TargetTile = tile, StepTile = tile, LandingTile = tile, Plan = null,
+                Score = ::Const.AI.Behavior.Score.Attack, Priority = "sky_hunt", PaidAP = entry.AP
+            };
+        }
+        if (step != null) return step;
+    }
+
+    // Bow and two-hex pike attacks still work against giant, net-immune flyers.
+    local best = null;
+    if (main != null)
+        foreach (sk in actor.getSkills().getAllSkillsOfType(::Const.SkillType.Active))
+        {
+            if (sk == null || sk.isGarbage() || !sk.isTargeted() || !sk.isAttack() || sk.isHidden()
+                || !sk.isUsable() || !sk.isAffordable() || sk.getItem() == null || !::MSU.isEqual(sk.getItem(), main)
+                || sk.getID() == M.ChargeID || (!flying && !sk.isRanged())) continue;
+            foreach (foe in air)
+            {
+                local tile = foe.getTile(), key = "sky_attack:" + sk.getID() + ":" + tile.ID;
+                if ((failed != null && key in failed) || !sk.isUsableOn(tile)) continue;
+                local blow = AI.getBlow(actor, sk, foe);
+                local value = blow.Hit * (blow.Damage + (blow.Raw >= foe.getHitpoints() ? 24.0 : 0.0));
+                if (ap >= 2 * sk.getActionPointCost() && actor.getFatigueMax() - actor.getFatigue() >= 2 * sk.getFatigueCost()) value *= 1.55;
+                if (best == null || value > best.Score)
+                    best = {
+                        Mode = sk.isRanged() ? "archer_shot" : "strike", Key = key, Skill = sk, SkillID = sk.getID(),
+                        Target = foe, TargetID = foe.getID(), TargetTile = tile, StepTile = null, LandingTile = null,
+                        Plan = null, Score = value, Priority = "sky_hunt", PaidAP = sk.getActionPointCost()
+                    };
+            }
+        }
+    if (best != null) return best;
+    if (!flying)
+    {
+        local take = actor.getSkills().getSkillByID(F.TakeOffID);
+        if (take != null && !F.hasWingInjury(actor) && !take.isHidden() && take.isUsable() && take.isAffordable()
+            && room >= F.getTakeOffFatigue(actor) + 2 * F.getHoverFatigue(actor) && take.isUsableOn(origin)
+            && (failed == null || !(("take_off:" + F.TakeOffID + ":" + origin.ID) in failed)))
+            return {
+                Mode = "take_off", Key = "take_off:" + F.TakeOffID + ":" + origin.ID, Skill = take, SkillID = F.TakeOffID,
+                Target = null, TargetID = -1, TargetTile = origin, StepTile = null, LandingTile = origin,
+                Plan = null, Score = ::Const.AI.Behavior.Score.Attack, Priority = "sky_hunt", PaidAP = take.getActionPointCost()
+            };
+        return null;
+    }
+    if (current != null && current.Target != null && F.isAirborne(current.Target) && !F.isGiantNetImmune(current.Target)
+        && current.Mode != "wait" && current.Mode != "move_only") return current;
+    if (!canMove) return null;
+    local hunt = prey.len() > 0 && range > 0 ? prey : air;
+    local reach = role.IsRanged && main != null ? main.getRangeMax() : ::Math.max(2, range);
+    local far = [];
+    foreach (foe in hunt)
+        if (origin.getDistanceTo(foe.getTile()) > reach) far.push(foe);
+    if (far.len() == 0) return null;
+    local approach = this.findBestAirborneApproach(behavior, actor, far, failed,
+        { MustClose = false, IdealMin = 2, IdealMax = reach, ReserveMountFat = reserve });
+    if (approach != null)
+        foreach (foe in far)
+            if (approach.TargetTile.getDistanceTo(foe.getTile()) >= 2
+                && approach.TargetTile.getDistanceTo(foe.getTile()) < origin.getDistanceTo(foe.getTile())) return approach;
+    return null;
+};

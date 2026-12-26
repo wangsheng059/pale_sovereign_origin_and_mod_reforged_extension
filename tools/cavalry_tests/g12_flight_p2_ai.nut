@@ -1722,6 +1722,84 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             T.ensureVisible(netter, giant.getTile());
             c.ok(F.AI.counterNet(netter, [giant], {}) == null, "do not net a giant rider");
         });
+        local bat = function( roll )
+        {
+            local u = spawn("goblin_sky_hunter", 0, 0, enemy);
+            u.m.LoadoutRollOverride = roll;
+            u.assignRandomEquipment();
+            u.attachFlightMountIfNeeded();
+            F.grantFlightSkills(u);
+            F.enterAirborne(u, { Instant = true, IsTakeOff = false, CooldownTurns = 0, Reason = "battle_start" });
+            local bait = dummy(0, 2, player);
+            bait.setHitpoints(1);
+            T.ensureVisible(u, bait.getTile());
+            return u;
+        };
+        local skyTarget = function( u, id, dist )
+        {
+            local target = spawnMountedFlyer(id, "", player, x + dist, y, true);
+            T.ensureVisible(u, target.getTile());
+            return target;
+        };
+        sweepArenaUnits();
+        T.caseRun(155, "sky_hunter_net_and_spare", function(c)
+        {
+            local u = bat(10), target = skyTarget(u, "pegasus", 2);
+            local beh = check(c, u, "actives.throw_net");
+            c.eq(beh.m.TargetID, target.getID(), "net an airborne rider before attacking the one-HP ground bait");
+            c.eq(beh.m.Priority, "sky_hunt", "interception wins arbitration");
+            local net = u.getSkills().getSkillByID("actives.throw_net");
+            local before = u.getActionPoints();
+            net.use(target.getTile());
+            c.ok(u.getActionPoints() < before && u.getItems().hasEmptySlot(::Const.ItemSlot.Offhand), "first net spent on hit or miss");
+            local second = spawnMountedFlyer("pegasus", "", player, x, y - 2, true);
+            T.ensureVisible(u, second.getTile());
+            beh = prepareAIAgent(u);
+            beh.onEvaluate(u);
+            c.eq(beh.m.Mode, "swap_antiair", "reload spare net, got " + beh.m.SkillID);
+            if (beh.m.Mode == "swap_antiair")
+            {
+                beh.onExecute(u);
+                c.ok(u.getSkills().hasSkill("actives.throw_net"), "spare equipped");
+                c.ok(beh.onEvaluate(u) > 0 && beh.m.Mode == "counter_net" && beh.revalidateBeforeUse(u), "can cast after paid swap");
+            }
+        });
+        sweepArenaUnits();
+        T.caseRun(156, "sky_hunter_pike_net", function(c)
+        {
+            local u = bat(95), target = skyTarget(u, "pegasus", 2), pike = u.getMainhandItem();
+            local beh = prepareAIAgent(u);
+            beh.onEvaluate(u);
+            c.eq(beh.m.Mode, "swap_antiair", "pike loadout selects bag net, got " + beh.m.SkillID + " main=" + pike.getID());
+            if (beh.m.Mode != "swap_antiair") return;
+            beh.onExecute(u);
+            c.ok(u.getSkills().hasSkill("actives.throw_net"), "net equipped with pike stowed");
+            c.ok(beh.onEvaluate(u) > 0 && beh.m.Mode == "counter_net" && beh.revalidateBeforeUse(u), "can net now");
+            u.getSkills().getSkillByID("actives.throw_net").use(target.getTile());
+            beh = prepareAIAgent(u);
+            beh.onEvaluate(u);
+            if (beh.m.Mode == "swap_antiair") beh.onExecute(u);
+            c.ok(::MSU.isEqual(u.getMainhandItem(), pike), "original pike recovered");
+        });
+        sweepArenaUnits();
+        T.caseRun(157, "sky_hunter_bow_pike_and_approach", function(c)
+        {
+            foreach (roll in [50, 95])
+            {
+                local u = bat(roll), target = skyTarget(u, "royal_gryphon", 2);
+                local beh = prepareAIAgent(u);
+                beh.onEvaluate(u);
+                c.ok(beh.m.Priority == "sky_hunt" && beh.m.TargetID == target.getID()
+                    && beh.m.Mode == (roll == 50 ? "archer_shot" : "strike") && beh.revalidateBeforeUse(u),
+                    "use bow or pike vs immune flyer " + roll + " got " + beh.m.Mode + "/" + beh.m.SkillID);
+                sweepArenaUnits();
+            }
+            local u = bat(10), target = skyTarget(u, "pegasus", 4);
+            local beh = prepareAIAgent(u);
+            beh.onEvaluate(u);
+            c.ok(beh.m.SkillID == "move_sky_net" && beh.m.StepTile.getDistanceTo(target.getTile()) <= u.getSkills().getSkillByID("actives.throw_net").getMaxRange(),
+                "close into net range, got " + beh.m.Mode + "/" + beh.m.SkillID);
+        });
         sweepArenaUnits();
         next();
     }

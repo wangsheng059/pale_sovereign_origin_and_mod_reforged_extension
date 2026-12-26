@@ -1360,7 +1360,7 @@ AI.resolvePick <- function( _agent, _behavior, _saved )
     }
     if (isRiding && actor.isArmedWithRangedWeapon() && this.muteArcherMoves(_agent, actor, _behavior))
         changed = true;
-    if (own > 0.0 && (_behavior.m.Mode == "strike" || _behavior.m.Priority == "turn"))
+    if (own > 0.0 && _behavior.m.Priority != "sky_hunt" && (_behavior.m.Mode == "strike" || _behavior.m.Priority == "turn"))
     {
         this.settleStrike(_agent, _behavior);
         own = _behavior.m.Score;
@@ -1368,7 +1368,7 @@ AI.resolvePick <- function( _agent, _behavior, _saved )
     }
     if (own <= 0.0)
         return changed;
-    if (_behavior.m.Priority == "anti_forced_landing" || _behavior.m.Priority == "mentor_emergency")
+    if (_behavior.m.Priority == "anti_forced_landing" || _behavior.m.Priority == "mentor_emergency" || _behavior.m.Priority == "sky_hunt")
     {
         foreach (other in _agent.m.Behaviors)
             if (other != _behavior && other.ClassName != "ai_idle" && other.m.Score > 0)

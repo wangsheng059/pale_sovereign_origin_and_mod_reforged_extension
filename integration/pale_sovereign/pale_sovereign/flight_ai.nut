@@ -1486,6 +1486,20 @@ FAI.evaluateFlyingRiderFlightLayer <- function( _behavior, _actor, _role, _curre
             best = _cand;
     };
 
+    // Interception is a separate priority, not a multiplier on the previously selected ground target.
+    if (this.isGoblinBatRider(_actor, _role) && (best == null || (best.Priority != "mentor_emergency" && best.Priority != "mentor_intercept"))
+        && (!F.isAirborne(_actor) || F.getHoverTurnsLeft(_actor) > (wingInj ? 1 : 0)))
+    {
+        local hunt = this.skyHunt(_behavior, _actor, _role, _enemies, _failedKeys, best);
+        if (hunt != null)
+        {
+            hunt.Priority = "sky_hunt";
+            hunt.Score = ::Math.maxf(hunt.Score, scoreBase * 2.0);
+            if (_actor.getID() in AI.LastDecisions) AI.LastDecisions[_actor.getID()].Hold = false;
+            return hunt;
+        }
+    }
+
     // Goblin Sky-Hunter Bat Rider preference: target enemy flyers, avoid diving/charging Size >= 9 gryphons/wyverns!
     if (best != null && this.isGoblinBatRider(_actor, _role) && best.Target != null)
     {
@@ -2529,7 +2543,7 @@ mod.hook("scripts/ai/tactical/behaviors/ai_pale_mounted_charge", function(q)
         else if (this.m.Mode == "swap_antiair")
         {
             this.m.Phase = "swap_antiair";
-            if (this.m.SwapItem != null && !this.m.SwapItem.isItemType(::Const.Items.ItemType.RangedWeapon))
+            if (this.m.SwapItem != null && this.m.SwapItem.getSlotType() == ::Const.ItemSlot.Offhand)
                 this.m.SwapSlot = ::Const.ItemSlot.Offhand;
         }
         return score;
@@ -2725,6 +2739,18 @@ mod.hook("scripts/ai/tactical/behaviors/ai_pale_mounted_charge", function(q)
             if (bag == null || bag.find(swap) == null)
                 return this.abortAndFinish();
             local curEquipped = items.getItemAtSlot(slot);
+            // For the net loadout the freed bag slot holds the pike until the throw is resolved.
+            if (this.m.Priority == "sky_hunt")
+            {
+                if (curEquipped != null || !FAI.isGoblinBatRider(_entity) || swap.getSlotType() != slot)
+                    return this.abortAndFinish();
+                local main = items.getItemAtSlot(::Const.ItemSlot.Mainhand);
+                if (slot == ::Const.ItemSlot.Offhand && main != null && main.getBlockedSlotType() == ::Const.ItemSlot.Offhand)
+                {
+                    if (main.getID() != "weapon.goblin_pike") return this.abortAndFinish();
+                    curEquipped = main;
+                }
+            }
             local curOffEquipped = (slot == ::Const.ItemSlot.Mainhand && swap.getBlockedSlotType() == ::Const.ItemSlot.Offhand)
                 ? items.getItemAtSlot(::Const.ItemSlot.Offhand) : null;
             if (curEquipped != null && curEquipped != -1 && curOffEquipped != null && curOffEquipped != -1 && !items.hasEmptySlot(::Const.ItemSlot.Bag))
@@ -2748,6 +2774,13 @@ mod.hook("scripts/ai/tactical/behaviors/ai_pale_mounted_charge", function(q)
             if (cond > 0 && !_entity.isPlayerControlled())
             {
                 try { swap.setCondition(cond); } catch (eC) {}
+            }
+            if (this.m.Priority == "sky_hunt" && !::MSU.isEqual(items.getItemAtSlot(slot), swap))
+            {
+                if (curEquipped != null) items.equip(curEquipped);
+                items.addToBag(swap);
+                _entity.getSkills().update();
+                return this.abortAndFinish();
             }
             if (curEquipped != null && curEquipped != -1 && items.hasEmptySlot(::Const.ItemSlot.Bag))
                 items.addToBag(curEquipped);
