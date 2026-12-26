@@ -2165,9 +2165,13 @@ fn run_wave_batched_puct_gen79(
         let s2_allow_probe = !s2_sym_crn && enable_enemy_min_nodes && wave < s2_warm_waves;
         let slowest = std::sync::atomic::AtomicU64::new(0);
         let t_td2 = if prof_on { Some(Instant::now()) } else { None };
-        let mut descended: Vec<(DescendResult, DescendResult)> = slots[..2 * n_pairs]
-            .par_chunks_mut(2).enumerate()
-            .map(|(pi, pair)| {
+        // Independent work items, deterministic indexed collection: 2*i is always
+        // the base, 2*i+1 its alternative. Both draw from the same belief and seed.
+        let mut descended: Vec<DescendResult> = slots[..2 * n_pairs]
+            .par_iter_mut().enumerate()
+            .map(|(index, slot)| {
+                let pi = index / 2;
+                let is_alt = index % 2 != 0;
                 let _timer = prof_on.then(|| TaskClock { start: Instant::now(), longest_ns: &slowest });
                 let pair_idx = (wave as usize) * n_pairs + pi;
                 let sync_seed = rng_seed
@@ -2175,33 +2179,27 @@ fn run_wave_batched_puct_gen79(
                 let bel = &beliefs[pair_idx % bel_len];
                 let e_rg = resolve_enemy_regime(enemy_aggro_mode, pair_idx % nb);
                 let alt = chosen_alts[pi];
+                let arm = if is_alt { alt } else { 0 };
                 if s2_sym_crn {
-                    let d0 = descend_stage2_symmetric(pair[0].take(), bel, root_uid, 0, &cands[0], fallback_regime, sync_seed);
-                    let da = descend_stage2_symmetric(pair[1].take(), bel, root_uid, alt, &cands[alt], fallback_regime, sync_seed);
-                    return (d0, da);
+                    return descend_stage2_symmetric(slot.take(), bel, root_uid, arm, &cands[arm], fallback_regime, sync_seed);
                 }
                 // Symmetry Guard: if arm 0 and alt both lead to the SAME Enemy HVT Min node, hold arm 0's Min-node
                 // deviation until alt's matching Min node is also matured (`total_visits >= 6`).
-                let mut d0_allow_min = enable_enemy_min_nodes;
-                if enable_enemy_min_nodes {
+                let mut allow_min = enable_enemy_min_nodes;
+                if !is_alt && enable_enemy_min_nodes {
                     if let (Some(c0), Some(ca)) = (arena[0].children[0], arena[0].children[alt]) {
                         if arena[c0].is_min_node && arena[ca].is_min_node
                             && arena[c0].actor_uid == arena[ca].actor_uid
                             && arena[ca].total_visits < 6
                         {
-                            d0_allow_min = false;
+                            allow_min = false;
                         }
                     }
                 }
-                let d0 = descend_puct_to_frontier(
-                    pair[0].take(), &arena, bel, 0, fallback_regime, e_rg, sync_seed, 0.0, max_depth, true,
-                    enable_enemy_min_nodes, d0_allow_min, s2_allow_probe, t0, eff_wall_cap_ms,
-                );
-                let da = descend_puct_to_frontier(
-                    pair[1].take(), &arena, bel, alt, fallback_regime, e_rg, sync_seed, 0.0, max_depth, true,
-                    enable_enemy_min_nodes, enable_enemy_min_nodes, s2_allow_probe, t0, eff_wall_cap_ms,
-                );
-                (d0, da)
+                descend_puct_to_frontier(
+                    slot.take(), &arena, bel, arm, fallback_regime, e_rg, sync_seed, 0.0, max_depth, true,
+                    enable_enemy_min_nodes, allow_min, s2_allow_probe, t0, eff_wall_cap_ms,
+                )
             })
             .collect();
         if let Some(ts) = t_td2 {
@@ -2218,7 +2216,7 @@ fn run_wave_batched_puct_gen79(
         // Install any newly discovered Enemy HVT Min nodes during Stage-2 warmup (using perspective-flipped 4090 Top-2!)
         if s2_allow_probe {
             let mut uniq_min: Vec<(usize, usize, usize, usize, bool)> = Vec::new(); // (pn, pa, nu, pi, is_alt)
-            for (pi, (d0, da)) in descended.iter().enumerate() {
+            for (pi, [d0, da]) in descended.as_chunks::<2>().0.iter().enumerate() {
                 for (is_alt, d) in [(false, d0), (true, da)] {
                     if !d.is_terminal {
                         if let Some((pn, pa, nu, true, _)) = d.pending_expand {
@@ -2240,7 +2238,7 @@ fn run_wave_batched_puct_gen79(
                         if nn_midxs.len() >= max_wave_nn_nodes {
                             break;
                         }
-                        let d_ref = if is_alt { &descended[pi].1 } else { &descended[pi].0 };
+                        let d_ref = &descended[2 * pi + usize::from(is_alt)];
                         if d_ref.depth.saturating_add(1) <= eff_int_nn_depth {
                             let cc = d_ref.pending_expand.as_ref().unwrap().4.as_slice();
                             let need_b = 1 + cc.len().min(MAX_NN_CANDS);
@@ -2262,7 +2260,7 @@ fn run_wave_batched_puct_gen79(
                 }
                 for (ei, &(pn, pa, nu, pi, is_alt)) in uniq_min.iter().enumerate() {
                     if arena.len() < 448 && arena[pn].children[pa].is_none() {
-                        let d_ref = if is_alt { &descended[pi].1 } else { &descended[pi].0 };
+                        let d_ref = &descended[2 * pi + usize::from(is_alt)];
                         let raw_cc = d_ref.pending_expand.as_ref().unwrap().4.clone();
                         let (cc_use, pr_use) = if raw_cc.len() > 3 {
                             let mut scored: Vec<(f32, usize)> = (1..raw_cc.len())
@@ -2295,7 +2293,7 @@ fn run_wave_batched_puct_gen79(
         }
 
         let mut jobs: Vec<LeafJob> = Vec::with_capacity(n_pairs * 2);
-        for (pi, (d0, da)) in descended.iter_mut().enumerate() {
+        for (pi, [d0, da]) in descended.as_chunks_mut::<2>().0.iter_mut().enumerate() {
             let pair_idx = (wave as usize) * n_pairs + pi;
             let sync_seed = rng_seed
                 ^ ((pair_idx as u64 + 10001).wrapping_mul(104_729));
@@ -2380,9 +2378,8 @@ fn run_wave_batched_puct_gen79(
             total_sims += 2;
             max_d = max_d.max(j0.depth).max(ja.depth);
         }
-        for (pair, (base, alt)) in slots.chunks_mut(2).zip(descended) {
-            pair[0] = Some(base);
-            pair[1] = Some(alt);
+        for (slot, result) in slots.iter_mut().zip(descended) {
+            *slot = Some(result);
         }
     }
 
