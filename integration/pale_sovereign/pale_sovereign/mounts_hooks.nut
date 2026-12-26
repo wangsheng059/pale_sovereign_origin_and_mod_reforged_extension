@@ -165,6 +165,8 @@ mod.hook("scripts/skills/actives/spearwall", function(q)
         local ret = __original();
         if (M.isMounted(this.getContainer().getActor()))
             ret.push({ id = 90, type = "text", icon = "ui/icons/warning.png", text = ::MSU.Text.colorNegative("骑乘时不能架矛墙") });
+        else if (M.hasMountedOnField())
+            ret.push({ id = 91, type = "text", icon = "ui/icons/special.png", text = "对骑兵：拦击免除矛墙的伤害减半，且对坐骑分流伤害提高至 " + ::MSU.Text.colorPositive("+70%") + "（挡矛鞍甲 ×0.75）" });
         return ret;
     };
     // 记下连续架了几回合都没挡到人，AI 据此决定还等不等
@@ -190,6 +192,16 @@ foreach (name in ["spearwall_effect", "ai_spearwall_effect"])
                 this.removeSelf();
         };
     });
+mod.hook("scripts/skills/effects/spearwall_effect", function(q)
+{
+    q.getTooltip = @(__original) function()
+    {
+        local ret = __original();
+        if (M.hasMountedOnField())
+            ret.push({ id = 91, type = "text", icon = "ui/icons/special.png", text = "对骑兵：拦击免除矛墙的伤害减半，且对坐骑分流伤害提高至 " + ::MSU.Text.colorPositive("+70%") + "（挡矛鞍甲 ×0.75）" });
+        return ret;
+    };
+});
 
 foreach (name in M.SwapSkillScripts)
     mod.hook("scripts/skills/actives/" + name, function(q)
@@ -308,22 +320,18 @@ M.applyAttackModifiers <- function( _attacker, _skill, _target, _properties )
             if (attack.Spear && attack.Piercing)
                 this.addHitChance(_properties, 5);
             local targetState = this.getState(_target);
-            if (targetState != null)
+            // 截杀
+            if (targetState != null && targetState.Exposed && attack.Polearm && !riding && !this.isVanillaWolfrider(_attacker))
+                this.addHitChance(_properties, 10);
+            // 挡矛只作用于矛墙与迎刺的直接武器伤害；迎刺与矛墙拦击全部骑兵（含原版狼骑兵）均取消矛墙回合外减半
+            local reaction = this.Battle != null ? this.Battle.Reaction : null;
+            if (reaction != null && ::MSU.isEqual(reaction.Defender, _attacker) && ::MSU.isEqual(reaction.Target, _target))
             {
-                // 截杀
-                if (targetState.Exposed && attack.Polearm && !riding && !this.isVanillaWolfrider(_attacker))
-                    this.addHitChance(_properties, 10);
-                // 挡矛只作用于矛墙与迎刺的直接武器伤害
-                local reaction = this.Battle.Reaction;
-                if (reaction != null && ::MSU.isEqual(reaction.Defender, _attacker) && ::MSU.isEqual(reaction.Target, _target))
-                {
-                    local armor = this.getActiveArmor(targetState);
-                    if (armor != null && armor.BlocksSpears)
-                        _properties.DamageTotalMult *= 0.75;
-                    // 迎刺与矛墙拦击骑兵均取消矛墙回合外减半（矛墙对骑兵增伤翻倍）
-                    if ((reaction.Type == "brace" || reaction.Type == "spearwall") && _attacker.getSkills().hasSkill("effects.spearwall"))
-                        _properties.DamageTotalMult *= 2.0;
-                }
+                local armor = targetState != null ? this.getActiveArmor(targetState) : null;
+                if (armor != null && armor.BlocksSpears)
+                    _properties.DamageTotalMult *= 0.75;
+                if ((reaction.Type == "brace" || reaction.Type == "spearwall") && _attacker.getSkills().hasSkill("effects.spearwall"))
+                    _properties.DamageTotalMult *= 2.0;
             }
         }
     }
@@ -1192,7 +1200,7 @@ mod.hook("scripts/entity/tactical/actor", function(q)
 
     q.onAttackOfOpportunity = @(__original) function( _entity, _isOnEnter )
     {
-        if (!_isOnEnter || !M.isMounted(_entity) || !this.m.Skills.hasSkill("effects.spearwall"))
+        if (!_isOnEnter || M.Battle == null || !M.isCavalry(_entity) || !this.m.Skills.hasSkill("effects.spearwall"))
             return __original(_entity, _isOnEnter);
         local previous = M.Battle.Reaction;
         M.Battle.Reaction = { Type = "spearwall", Defender = this, Target = _entity };

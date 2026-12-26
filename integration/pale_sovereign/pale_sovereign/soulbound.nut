@@ -640,7 +640,7 @@ S.soulboundPanel <- function( _screen )
         this.option(_screen, "翻阅亡者账簿", @() "@camp");
         return;
     }
-    _screen.Text = "战场上被锁链拴住的亡魂没有散去，它们跟在马车后面，等待导师的裁决。收编后以生前属性的 80% 为基准随机浮动（疲劳值至少 100），并保留 1 个生前特技。"
+    _screen.Text = "战场上被锁链拴住的亡魂没有散去，它们跟在马车后面，等待导师的裁决。收编后以生前属性的 80% 为基准随机浮动（疲劳值至少 95），并保留 1 个生前特技。"
         + "\n战团编制　" + ::World.getPlayerRoster().getSize() + " / " + ::World.Assets.getBrothersMax();
     foreach (i, rec in list)
     {

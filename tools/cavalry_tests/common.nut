@@ -792,6 +792,7 @@ T.installSuiteRunner <- function( _mod, _suiteCfg )
             if (now < T.BootReadyAt)
                 return;
             T.BootSent = true;
+            T.Arena = null;
             T.captureGlobalBaseline();
             local plan = T.Plans[T.PlanIndex];
             local affixes = ("Affixes" in plan) && plan.Affixes;
@@ -1319,10 +1320,12 @@ T.Arena <- null;
 T.countHidden <- function()
 {
     local hidden = 0;
-    if (this.Arena != null)
+    if (this.Arena != null && ("Tactical" in ::getroottable()) && ::Tactical != null && ::Tactical.isActive())
         for (local x = this.Arena.X; x < this.Arena.X + this.Arena.W; ++x)
             for (local y = this.Arena.Y; y < this.Arena.Y + this.Arena.H; ++y)
             {
+                if (!::Tactical.isValidTileSquare(x, y))
+                    continue;
                 local tile = ::Tactical.getTileSquare(x, y);
                 if (tile != null && !tile.IsVisibleForEntity)
                     hidden += 1;
@@ -1331,11 +1334,13 @@ T.countHidden <- function()
 };
 T.lightArena <- function()
 {
-    if (this.Arena == null)
+    if (this.Arena == null || !("Tactical" in ::getroottable()) || ::Tactical == null || !::Tactical.isActive())
         return;
     for (local x = this.Arena.X - this.Margin; x < this.Arena.X + this.Arena.W + this.Margin; ++x)
         for (local y = this.Arena.Y - this.Margin; y < this.Arena.Y + this.Arena.H + this.Margin; ++y)
         {
+            if (!::Tactical.isValidTileSquare(x, y))
+                continue;
             local tile = ::Tactical.getTileSquare(x, y);
             if (tile != null)
                 try { tile.addVisibilityForCurrentEntity(); } catch (e) {}

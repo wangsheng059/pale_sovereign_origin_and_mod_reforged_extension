@@ -779,6 +779,23 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 local pSwActive = def.getSkills().buildPropertiesForUse(thrust, rider);
                 c.approx(pSwActive.DamageTotalMult / pNorm.DamageTotalMult, 0.75, 0.02, "active spearwall vs cavalry cancels out-of-turn halving while keeping BlocksSpears x0.75");
                 c.eq(M.getHitKind(thrust, rider), "spearwall", "getHitKind returns spearwall during spearwall reaction");
+                // Vanilla Goblin Wolfrider (isCavalry=true, PaleMountState=null) also cancels spearwall out-of-turn x0.5 halving (parity with Rust mount_attack_mult).
+                local wolfRider = T.spawnUnit("scripts/entity/tactical/enemies/goblin_wolfrider", ::Const.Faction.Enemy, _arena.X + 4, _arena.Y + 3);
+                M.Battle.Reaction = null;
+                local pWolfNorm = def.getSkills().buildPropertiesForUse(thrust, wolfRider);
+                M.Battle.Reaction = { Type = "spearwall", Defender = def, Target = wolfRider };
+                local pWolfSw = def.getSkills().buildPropertiesForUse(thrust, wolfRider);
+                c.approx(pWolfSw.DamageTotalMult / pWolfNorm.DamageTotalMult, 1.0, 0.02, "active spearwall vs vanilla goblin_wolfrider also cancels out-of-turn halving");
+                T.despawnUnit(wolfRider);
+                local swSkill = def.getSkills().getSkillByID("actives.spearwall");
+                if (swSkill != null)
+                {
+                    local hasSwAntiCavTip = false;
+                    foreach (entry in swSkill.getTooltip())
+                        if (("text" in entry) && typeof entry.text == "string" && entry.text.find("对骑兵") != null && entry.text.find("+70%") != null)
+                            hasSwAntiCavTip = true;
+                    c.ok(hasSwAntiCavTip, "actives.spearwall tooltip displays anti-cavalry +70% rule when riders on field");
+                }
                 def.getSkills().remove(swEff);
                 M.Battle.Reaction = null;
             }

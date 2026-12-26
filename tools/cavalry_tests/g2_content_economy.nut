@@ -312,12 +312,68 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         c.eq(M.undeadMountHalfUnits(M.Mounts.bone_warhorse), 1, "T2 undead corpse half-units == 1");
         c.eq(M.undeadMountHalfUnits(M.Mounts.hellfire_destrier), 2, "T3 undead corpse half-units == 2");
         c.eq(M.undeadMountHalfUnits(M.Mounts.nightmare), 3, "T4 undead corpse half-units == 3");
-        // Event filter & sacrifice pit passive constants sanity.
+        // Event filter & sacrifice pit passive constants + live execution sanity.
         c.eq(S.BlockedVanillaEvents.len(), 16, "16 Group A blocked vanilla events registered");
         c.eq(S.LivingOnlyVanillaEvents.len(), 13, "13 Group B1 living-only vanilla events registered");
         c.eq(S.FoodMoraleVanillaEvents.len(), 3, "3 Group B2 food-morale vanilla events registered");
         if ("SacrificePitDailyCorpse" in S)
             c.eq(S.SacrificePitDailyCorpse, 2, "SacrificePitDailyCorpse == 2");
+        {
+            local rosterBefore = ::World.getPlayerRoster().getAll().len();
+            local udProbe = createRosterBro("scripts/skills/backgrounds/pale_skeleton_background", 1, true, "EF_Skel");
+            local livCnt = S.countLivingBrothers();
+            local seenDuringFilter = S.withLivingRoster(@() ::World.getPlayerRoster().getAll());
+            c.eq(seenDuringFilter.len(), livCnt, "S.withLivingRoster filters out permanent undead from getPlayerRoster().getAll()");
+            c.eq(seenDuringFilter.find(udProbe), null, "permanent undead absent inside withLivingRoster");
+            c.eq(::World.getPlayerRoster().getAll().len(), rosterBefore + 1, "getPlayerRoster().getAll() fully restored after withLivingRoster");
+
+            // Group A live check: blocked event forces Score = 0 in Pale Sovereign.
+            local evA = ::new("scripts/events/events/dlc2/brawl_event");
+            evA.m.Score = 500;
+            evA.onUpdateScore();
+            c.eq(evA.m.Score, 0, "Group A brawl_event onUpdateScore forced to 0 in Pale Sovereign");
+
+            // Group B1 screen.start + dynamic option.getResult wrapper live check.
+            local mockEv = {
+                m = {
+                    Screens = [
+                        {
+                            ID = "A",
+                            Options = [
+                                {
+                                    Text = "StaticOpt",
+                                    function getResult( _ev ) { return ::World.getPlayerRoster().getAll().len(); }
+                                }
+                            ],
+                            function start( _ev )
+                            {
+                                _ev.StartCount <- ::World.getPlayerRoster().getAll().len();
+                                this.Options.push({
+                                    Text = "DynamicOpt",
+                                    function getResult( _ev2 ) { return ::World.getPlayerRoster().getAll().len(); }
+                                });
+                            }
+                        }
+                    ]
+                }
+            };
+            S.wrapScreenStartsWithLivingRoster(mockEv);
+            mockEv.m.Screens[0].start(mockEv);
+            c.eq(mockEv.StartCount, livCnt, "wrapped Screen.start sees only living brothers");
+            c.eq(mockEv.m.Screens[0].Options[0].getResult(mockEv), livCnt, "wrapped static Option.getResult sees only living brothers");
+            c.eq(mockEv.m.Screens[0].Options[1].getResult(mockEv), livCnt, "wrapped dynamic Option.getResult pushed in start() sees only living brothers");
+
+            // Group B2 food-morale gate: < 3 living brothers forces Score = 0 (default opening company has Mentor + 2 Graverobbers = 3 living).
+            local evB2 = ::new("scripts/events/events/no_food_variety_event");
+            local origCountLiving = S.countLivingBrothers;
+            S.countLivingBrothers = @() 2;
+            evB2.m.Score = 250;
+            evB2.onUpdateScore();
+            S.countLivingBrothers = origCountLiving;
+            c.eq(evB2.m.Score, 0, "Group B2 food-morale event blocked when living brothers < 3");
+
+            removeRosterBro(udProbe);
+        }
 
         // Exact 16 saddle armors (14 base + 2 serpent armors).
         local expectedArmors = {

@@ -110,22 +110,48 @@ S.countLivingBrothers <- function()
     return count;
 };
 
+S.wrapScreenOptionsWithLivingRoster <- function( _scr )
+{
+    if (_scr == null || typeof _scr != "table" || !("Options" in _scr) || typeof _scr.Options != "array")
+        return;
+    foreach (opt in _scr.Options)
+    {
+        if (opt == null || typeof opt != "table" || ("PaleLivingOptWrapped" in opt) || !("getResult" in opt) || typeof opt.getResult != "function")
+            continue;
+        local origGetResult = opt.getResult;
+        opt.PaleLivingOptWrapped <- true;
+        opt.getResult = function( _ev )
+        {
+            if (!S.isActive())
+                return origGetResult.call(this, _ev);
+            local self = this;
+            return S.withLivingRoster(@() origGetResult.call(self, _ev));
+        };
+    }
+};
+
 S.wrapScreenStartsWithLivingRoster <- function( _event )
 {
     if (_event == null || !("m" in _event) || !("Screens" in _event.m) || typeof _event.m.Screens != "array")
         return;
     foreach (scr in _event.m.Screens)
     {
-        if (scr == null || typeof scr != "table" || !("start" in scr) || typeof scr.start != "function")
+        if (scr == null || typeof scr != "table")
             continue;
-        local origStart = scr.start;
-        scr.start = function( _ev )
+        S.wrapScreenOptionsWithLivingRoster(scr);
+        if (("start" in scr) && typeof scr.start == "function")
         {
-            if (!S.isActive())
-                return origStart.call(this, _ev);
-            local self = this;
-            return S.withLivingRoster(@() origStart.call(self, _ev));
-        };
+            local origStart = scr.start;
+            scr.start = function( _ev )
+            {
+                if (!S.isActive())
+                    return origStart.call(this, _ev);
+                local self = this;
+                local res = S.withLivingRoster(@() origStart.call(self, _ev));
+                S.wrapScreenOptionsWithLivingRoster(self);
+                return res;
+            };
+        }
     }
 };
 

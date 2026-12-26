@@ -455,7 +455,7 @@ S.buildTierAtlasData <- function()
             t1Icon = "ui/backgrounds/pale_skeleton.png",
             costText = "常规：" + costJade + " 魂玉 + " + costReserve + " 尸骸 + " + costMoney + " 克朗 ｜ 死亡骑士：2 魂玉 + 20 尸骸 + 1200 克朗 ｜ 墓地骑士：2 魂玉 + 22 尸骸 + 1500 克朗",
             ruleText = "T1 达 7 级可任选 3 个 T2 分支；T2 达 7 级可任选 4 个 T3 分支（含死亡骑士、墓地骑士两个骑兵分支，必得骑术并赠裸骑）。T3 保留原 T2 专属技能并免费获【恐惧之容】；【枯骨本能】已学特技升阶永久保留。",
-            t1Stats = { hp = "38–52", sta = "75–90", matk = "46–60", ratk = "30–40", mdef = "0–5", rdef = "0–8", init = "95–110", brv = "75–85", ap = 9 },
+            t1Stats = { hp = "38–52", sta = "75–90", matk = "46–56", ratk = "30–40", mdef = "0–5", rdef = "0–8", init = "95–110", brv = "75–85", ap = 9 },
             t2Keys = this.TierChoices[1][0],
             t3Keys = this.TierChoices[1][1],
             isRanged = false,
@@ -725,6 +725,17 @@ S.buildDashboardData <- function()
                         label = "盐窖矿盐产出（每 " + saltPeriod + " 天）",
                         value = saltDay <= 0 ? "待首日结算初始化" : (remS <= 0 ? "今日产出" : ("剩余 " + remS + " 天（第 " + saltDay + " 天）")),
                         tone = remS <= 1 ? "green" : "cyan"
+                    });
+                }
+
+                // Sacrifice Pit passive daily corpse output (+2/day)
+                if (this.castleHas(town, "pale_sacrifice_pit"))
+                {
+                    local pitDaily = ("SacrificePitDailyCorpse" in this) ? this.SacrificePitDailyCorpse : 2;
+                    timers.push({
+                        label = "献祭坑自动封存",
+                        value = "每日 +" + pitDaily + " 点防腐尸骸",
+                        tone = "green"
                     });
                 }
 
@@ -1448,8 +1459,12 @@ S.buildSoulboundArchiveData <- function()
             desc = cDef.Description,
             rosterCount = classRosterCounts[ck],
             statRule = isBlood
-                ? "生前属性 80% 浮动，近战技能 −2、近战防御 −5，疲劳 ≥ 100（常规 100–125），决心 85–105；天生自带主动技【暗夜飞行】。"
-                : "生前属性 80% 浮动，额外生命 +10、近战技能 +6，疲劳 ≥ 100（常规 100–125），决心 85–105。",
+                ? "生前属性 80% 浮动，生命 −15、近战技能 −2、近战防御 −5、主动值 +18，疲劳 ≥ 95（常规 95–120），决心 85–105；天生自带主动技【暗夜飞行】。"
+                : (ck == "hex"
+                    ? "生前属性 80% 浮动，额外生命 +10、近战技能 +6，疲劳 ≥ 95（常规 95–120），决心 85–105。"
+                    : ((ck == "knight" || ck == "barrow")
+                        ? "生前属性 80% 浮动，生命 −5、近战技能 +6、主动值 +12，疲劳 ≥ 95（常规 95–120），决心 85–105。"
+                        : "生前属性 80% 浮动，生命 −5、近战技能 +6，疲劳 ≥ 95（常规 95–120），决心 85–105。")),
             innateSkill = isBlood ? "暗夜飞行（Darkflight）" : "",
             enemies = this.enemyLabelsForScripts(cDef.Scripts),
             tree = treeOut
