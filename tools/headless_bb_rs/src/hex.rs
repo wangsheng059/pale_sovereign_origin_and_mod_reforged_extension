@@ -305,10 +305,27 @@ impl ReachGrid {
     }
 }
 
-/// Fast zero-allocation BFS/Dijkstra reachability: allows passing through unengaged allied units
+// One queue per worker, shared by the movement and distance searches. It
+// contains no costs or board state. Each traversal starts with an empty queue.
+// The closure ends before the chosen move can trigger another actor's action.
+pub(crate) fn with_path_queue<T>(search: impl FnOnce(&mut Vec<u16>) -> T) -> T {
+    thread_local! {
+        static QUEUE: std::cell::RefCell<Vec<u16>> = std::cell::RefCell::new(Vec::with_capacity(MAX_TILES));
+    }
+    QUEUE.with_borrow_mut(|queue| {
+        queue.clear();
+        search(queue)
+    })
+}
+
+/// BFS/Dijkstra reachability with reusable worker storage: allows passing through unengaged allied units
 /// (matching live Battle Brothers `tactical_navigator`), while never allowing stopping on occupied tiles
 /// and always stopping expansion on entering hostile ZoC; respects elevation, Pathfinder & `level_fat_cost`.
 pub fn compute_reachable(b: &FlatBattleState, uid: usize, max_ap: i16) -> ReachGrid {
+    with_path_queue(|queue| reachable_with_queue(b, uid, max_ap, queue))
+}
+
+fn reachable_with_queue(b: &FlatBattleState, uid: usize, max_ap: i16, q: &mut Vec<u16>) -> ReachGrid {
     let mut out = ReachGrid {
         best_ap: [999; MAX_TILES],
         best_fat: [999; MAX_TILES],
@@ -337,13 +354,9 @@ pub fn compute_reachable(b: &FlatBattleState, uid: usize, max_ap: i16) -> ReachG
 
     // Small queue (512 entries accommodates re-relaxations through allied pass-through tiles).
     const { assert!(MAX_TILES <= u16::MAX as usize) };
-    let mut q = [0u16; 512];
     let mut qh = 0usize;
-    let mut qt = 0usize;
-    q[qt] = start as u16;
-    qt += 1;
-
-    while qh < qt {
+    q.push(start as u16);
+    while qh < q.len() {
         let u = q[qh] as usize;
         qh += 1;
         let u_ap = out.best_ap[u];
@@ -425,9 +438,8 @@ pub fn compute_reachable(b: &FlatBattleState, uid: usize, max_ap: i16) -> ReachG
                     out.reachable[out.n_reach] = nu as i16;
                     out.n_reach += 1;
                 }
-                if qt < 512 {
-                    q[qt] = nu as u16;
-                    qt += 1;
+                if q.len() < 512 {
+                    q.push(nu as u16);
                 }
             }
         }

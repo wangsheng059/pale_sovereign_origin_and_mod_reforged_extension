@@ -49,11 +49,14 @@ pub fn survey(b: &FlatBattleState, uid: usize, reach: &ReachGrid) -> Option<Walk
     let shooter = a.is_ranged();
     let mut foes = Vec::with_capacity(16);
     let mut friends = Vec::with_capacity(24);
+    let (mut near, mut distance_sum) = (i32::MAX, 0.0f32);
+    let (mut engaged, mut shooters, mut own_shooters) = (0usize, 0usize, 0usize);
     for (i, o) in b.actors[..b.n_actors].iter().enumerate() {
         if i == uid || !o.alive_on_map() || o.tile < 0 {
             continue;
         }
         if o.side == a.side {
+            own_shooters += usize::from(o.is_ranged());
             friends.push((o.tile, o.is_ranged(), o.has_shield()));
             continue;
         }
@@ -66,6 +69,11 @@ pub fn survey(b: &FlatBattleState, uid: usize, reach: &ReachGrid) -> Option<Walk
         let (skill, defence) = if shooter { (a.rsk, o.rdef) } else { (a.msk, o.mdef) };
         let hit = ((skill - defence) as f32 * 0.01).clamp(0.05, 0.95);
         let bulk = o.hp.max(1) as f32 + 0.5 * (o.body_arm.max(0) + o.head_arm.max(0)) as f32;
+        let distance = b.map.tile_dist(a.tile, o.tile);
+        near = near.min(distance);
+        distance_sum += distance as f32;
+        engaged += usize::from(fought_by > 0);
+        shooters += usize::from(o.is_ranged());
         foes.push(Foe {
             tile: o.tile,
             level: b.map.levels[o.tile as usize],
@@ -81,13 +89,8 @@ pub fn survey(b: &FlatBattleState, uid: usize, reach: &ReachGrid) -> Option<Walk
     if foes.is_empty() {
         return None;
     }
-    let dist = |t: i16| foes.iter().map(|f| b.map.tile_dist(t, f.tile)).min().unwrap_or(99);
-    let near = dist(a.tile);
-    let mean = foes.iter().map(|f| b.map.tile_dist(a.tile, f.tile) as f32).sum::<f32>() / foes.len() as f32;
-    let engaged = foes.iter().filter(|f| f.fought_by > 0).count();
+    let mean = distance_sum / foes.len() as f32;
     let pinned = zoc_count_at(b, a.tile, a.side);
-    let shooters = foes.iter().filter(|f| f.shoots > 0).count();
-    let own_shooters = friends.iter().filter(|f| f.1).count();
     let scene = [
         (near.min(12) as f32) / 6.0,
         f32::from(near <= 1),
@@ -106,38 +109,38 @@ pub fn survey(b: &FlatBattleState, uid: usize, reach: &ReachGrid) -> Option<Walk
         shooters as f32 / 4.0,
         own_shooters as f32 / 4.0,
     ];
-    let steps_to_foe = steps_to_foe(b, uid, &foes, reach);
+    let steps_to_foe = with_path_queue(|queue| steps_to_foe(b, uid, &foes, reach, queue));
     Some(Walk { foes, friends, steps_to_foe, near, mean, here: a.tile, scene })
 }
 
 /// Breadth first from the foes until every tile the walker can reach is found.
-fn steps_to_foe(b: &FlatBattleState, uid: usize, foes: &[Foe], reach: &ReachGrid) -> [u8; MAX_TILES] {
+fn steps_to_foe(b: &FlatBattleState, uid: usize, foes: &[Foe], reach: &ReachGrid, queue: &mut Vec<u16>) -> [u8; MAX_TILES] {
     let a = &b.actors[uid];
     let wanted = |t: usize| t as i16 == a.tile || reach.best_ap[t] != 999;
     let mut missing = 1 + reach.n_reach;
     let mut steps = [u8::MAX; MAX_TILES];
-    let mut queue = Vec::with_capacity(MAX_TILES);
+    let climb = a.climb();
     let free = |t: usize| b.map.static_blocked[t] == 0 && (b.occ_actor[t] < 0 || b.occ_actor[t] as usize == uid);
     for f in foes {
         for &t in &b.map.neighbors[f.tile as usize] {
             if t >= 0 && free(t as usize) && (b.map.levels[t as usize] - f.level).abs() <= 1 && steps[t as usize] != 0 {
                 steps[t as usize] = 0;
                 missing -= usize::from(wanted(t as usize));
-                queue.push(t as usize);
+                queue.push(t as u16);
             }
         }
     }
     let mut head = 0;
     while head < queue.len() && missing > 0 {
-        let u = queue[head];
+        let u = queue[head] as usize;
         head += 1;
         for &t in &b.map.neighbors[u] {
-            if t < 0 || steps[t as usize] != u8::MAX || !free(t as usize) || (b.map.levels[t as usize] - b.map.levels[u]).abs() > a.climb() {
+            if t < 0 || steps[t as usize] != u8::MAX || !free(t as usize) || (b.map.levels[t as usize] - b.map.levels[u]).abs() > climb {
                 continue;
             }
             steps[t as usize] = steps[u] + 1;
             missing -= usize::from(wanted(t as usize));
-            queue.push(t as usize);
+            queue.push(t as u16);
         }
     }
     steps
@@ -309,12 +312,15 @@ pub fn pick_tile(b: &mut FlatBattleState, uid: usize, reach: &ReachGrid) -> Opti
         top = top.max(score);
     }
     // Tiles a good way behind the best one are left out: live enemies do not blunder that far.
-    let weight = |score: f32| if top - score > 3.0 { 0.0 } else { (score - top).exp() };
-    let total: f32 = rated[..n].iter().map(|r| weight(r.0)).sum();
+    // Replace each score with its weight. Preserve accumulation order and
+    // the single draw even when the reachable list is empty.
+    let total: f32 = rated[..n].iter_mut().map(|(score, _)| {
+        *score = if top - *score > 3.0 { 0.0 } else { (*score - top).exp() };
+        *score
+    }).sum();
     let mut left = b.rng.next_f32() * total;
     let mut last = None;
-    for &(score, t) in &rated[..n] {
-        let w = weight(score);
+    for &(w, t) in &rated[..n] {
         if w > 0.0 {
             last = Some(t);
             left -= w;
