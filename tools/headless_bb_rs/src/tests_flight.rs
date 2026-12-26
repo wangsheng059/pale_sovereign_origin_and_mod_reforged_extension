@@ -486,6 +486,33 @@ fn flight_wingspan_exposure_bypasses_rider_armor_and_respects_skeletal_fire_holy
 }
 
 #[test]
+fn flight_reachability_matches_public_search_when_all_units_are_visible() {
+    // Alternate posture and budgets on the same worker to catch stale reachability.
+    for airborne in [true, false, true] {
+        let b = build_board(2, false, vec![
+            base_unit(1, 0, 5, 5),
+            flying_rider_json(2, 0, 5, 6, "golden_eagle", "raptor", 3, airborne, 1, 1.12, 0.60, 5),
+            solo_flyer_json(3, 0, 6, 5, !airborne, 5, 5, 5),
+            solo_flyer_json(4, 1, 5, 7, true, 5, 5, 5),
+            base_unit(5, 1, 7, 5),
+        ], vec![json!([6, 6, 2, 0, 0, 0, 0])]);
+        assert_eq!(b.actors[1].is_airborne(), airborne);
+        let view = PublicBoardView::from_state(&b);
+        for uid in 0..3 {
+            for ap in [9, 1, 6, 2, 9] {
+                let fast = crate::hex::compute_reachable(&b, uid, ap);
+                let reference = crate::hex::compute_reachable_view(&view, uid, ap);
+                assert_eq!(fast.n_reach, reference.n_reach);
+                assert_eq!(fast.reachable, reference.reachable);
+                assert_eq!(fast.best_ap, reference.best_ap);
+                assert_eq!(fast.best_fat, reference.best_fat);
+                assert_eq!(fast.best_steps, reference.best_steps);
+            }
+        }
+    }
+}
+
+#[test]
 fn flight_positioning_zoc_surround_and_pass_under_with_ground_oa() {
     let g_walker = base_unit(1, 0, 5, 5);
     let air_foe = solo_flyer_json(2, 1, 5, 6, true, 5, 5, 5);
