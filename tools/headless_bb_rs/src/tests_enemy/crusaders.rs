@@ -163,6 +163,11 @@ fn a_spider_rider_saves_the_web_for_a_dangerous_man() {
     b.actors[2].flags |= FL_IS_2H;
     turn(&mut b, 1);
     assert!(webbed(&b, 2) && !webbed(&b, 0));
+    let mut b = scene(vec![footman(1, 6, 4), rider(), footman(3, 7, 4)]);
+    b.actors[2].flags |= FL_IS_2H;
+    b.actors[2].base_reach = 9;
+    turn(&mut b, 1);
+    assert!(!webbed(&b, 2), "an unhold is too big for it");
 }
 
 #[test]

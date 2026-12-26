@@ -1,6 +1,7 @@
 // Spider family active skill: Web (吐网).
 // 4 AP, 20 Fatigue, range 1-3, 1 use/battle (T1) or 2 uses/battle (T2), cooldown >= 2 rounds.
-// Validates M.getNetBlock(target) (rejects ethereal/ghost/spectral riders and root-immune targets).
+// Validates M.getNetBlock(target) (rejects ethereal/ghost/spectral riders and root-immune targets)
+// and the size limit Reforged gives every net: base Reach >= NetImmune is too big.
 // Applies vanilla web_effect + break_free_skill; venomfang_spider also applies spider_poison_effect.
 this.pale_mount_web <- ::inherit("scripts/skills/skill", {
     m = {},
@@ -137,7 +138,7 @@ this.pale_mount_web <- ::inherit("scripts/skills/skill", {
             id = 10,
             type = "text",
             icon = "ui/icons/special.png",
-            text = "射程 1–3 格，定身目标并削减其防御与主动值（对灵体及免疫定身者无效）"
+            text = "射程 1–3 格，定身目标并削减其防御与主动值（对灵体、免疫定身者及巨型怪物无效）"
         });
         ret.push({
             id = 11,
@@ -162,13 +163,8 @@ this.pale_mount_web <- ::inherit("scripts/skills/skill", {
         local netBlock = ::PaleSovereign.Mounts.getNetBlock(_target);
         if (netBlock != null)
             return netBlock;
-        try
-        {
-            if ("Reach" in ::Const && "Default" in ::Const.Reach && "NetImmune" in ::Const.Reach.Default
-                && _target.getBaseProperties().Reach >= ::Const.Reach.Default.NetImmune)
-                return "体型过大，不会被网住";
-        }
-        catch (e) {}
+        if (_target.getBaseProperties().Reach >= ::Reforged.Reach.Default.NetImmune)
+            return "体型过大，不会被网住";
         return null;
     }
 

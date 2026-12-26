@@ -1052,6 +1052,29 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             if (bf != null)
                 c.eq(bf.getActionPointCost(), bf.getBaseValue("ActionPointCost"), "break_free pays NO mount AP tax");
 
+            // A spider's web obeys the size limit of the thrown net: wolves yes, unholds (base Reach 9) no.
+            local spinner = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Player, _arena.X + 2, _arena.Y + 5);
+            local wolf = T.spawnUnit("scripts/entity/tactical/enemies/direwolf", ::Const.Faction.Enemy, _arena.X + 3, _arena.Y + 5);
+            local unhold = T.spawnUnit("scripts/entity/tactical/enemies/unhold", ::Const.Faction.Enemy, _arena.X + 2, _arena.Y + 6);
+            M.attach(spinner, M.newRecord("spider"));
+            spinner.getSkills().update();
+            local web = spinner.getSkills().getSkillByID("actives.pale_mount_web");
+            c.ok(web != null, "spider rider has the web skill");
+            if (web != null)
+            {
+                T.ensureVisible(spinner, wolf.getTile());
+                T.ensureVisible(spinner, unhold.getTile());
+                c.eq(unhold.getBaseProperties().Reach >= ::Reforged.Reach.Default.NetImmune, true, "unhold is net-immune by size");
+                c.eq(web.getTargetBlock(wolf), null, "web takes a direwolf");
+                c.eq(web.onVerifyTarget(spinner.getTile(), wolf.getTile()), true, "web can be aimed at a direwolf");
+                c.eq(web.getTargetBlock(unhold), "体型过大，不会被网住", "web refuses an unhold by size");
+                c.eq(web.onVerifyTarget(spinner.getTile(), unhold.getTile()), false, "web cannot be aimed at an unhold");
+                c.eq(web.getUsesUsed(), 0, "checking targets costs no web");
+            }
+            T.despawnUnit(spinner);
+            T.despawnUnit(wolf);
+            T.despawnUnit(unhold);
+
             T.despawnUnit(physRider);
             T.despawnUnit(specRider);
             T.despawnUnit(ghostRider);
