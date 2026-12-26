@@ -513,6 +513,39 @@ fn flight_reachability_matches_public_search_when_all_units_are_visible() {
 }
 
 #[test]
+fn air_transit_and_hover_respect_terrain_fatigue_and_alternate_approaches() {
+    let mut b = build_board(3, false, vec![
+        flying_rider_json(1, 0, 8, 8, "golden_eagle", "raptor", 3, true, 1, 1.12, 0.60, 7),
+        base_unit(2, 1, 8, 10),
+        solo_flyer_json(3, 1, 10, 8, true, 5, 5, 5),
+        solo_flyer_json(4, 0, 6, 8, true, 5, 5, 5),
+    ], vec![]);
+    let start = b.actors[0].tile as usize;
+    let map = std::sync::Arc::make_mut(&mut b.map);
+    let neighbors = map.neighbors[start].map(|n| n as usize);
+    map.tile_types[neighbors[0]] = 10; // Deep water.
+    map.tile_types[neighbors[1]] = 1; // Impassable.
+    map.static_blocked[neighbors[2]] = 1;
+    map.levels[neighbors[3]] = 4;
+    map.levels[neighbors[4]] = 2;
+    for left in [2, 3, 6, 9, 18] {
+        b.actors[0].mount.fat = b.actors[0].mount.fat_max - left;
+        let view = PublicBoardView::from_state(&b);
+        for ap in [1, 2, 3, 4, 7, 10] {
+            let got = crate::hex::compute_reachable(&b, 0, ap);
+            let expected = crate::hex::compute_reachable_view(&view, 0, ap);
+            assert_eq!(got.n_reach, expected.n_reach);
+            assert_eq!(got.reachable, expected.reachable);
+            assert_eq!(got.best_ap, expected.best_ap);
+            assert_eq!(got.best_fat, expected.best_fat);
+            assert_eq!(got.best_steps, expected.best_steps);
+            for &nb in &neighbors[..3] { assert_eq!(got.best_ap[nb], 999); }
+            if ap >= 4 && left >= 6 { assert_eq!(got.best_steps[neighbors[3]], 2); }
+        }
+    }
+}
+
+#[test]
 fn flight_positioning_zoc_surround_and_pass_under_with_ground_oa() {
     let g_walker = base_unit(1, 0, 5, 5);
     let air_foe = solo_flyer_json(2, 1, 5, 6, true, 5, 5, 5);

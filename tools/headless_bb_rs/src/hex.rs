@@ -399,6 +399,10 @@ fn reachable_with_queue(b: &FlatBattleState, uid: usize, max_ap: i16, q: &mut Ve
         }
         let u_fat = out.best_fat[u];
         let u_st = out.best_steps[u];
+        // Every air edge has the same up-front cost. Rider refunds happen after moving.
+        if a_air && (u_ap + 2 > max_ap || u_fat + 3 > avail_fat) {
+            continue;
+        }
         // Cannot keep walking through hostile same-layer ZoC (standard move stops on entering enemy ZoC).
         if u != start && zoc_count_at_layer(b, u as i16, a.side, a_air) > 0 && !slips_from(b, uid, u, |t| b.occ_actor[t]) {
             continue;
@@ -410,26 +414,25 @@ fn reachable_with_queue(b: &FlatBattleState, uid: usize, max_ap: i16, q: &mut Ve
                 continue;
             }
             let nu = nb as usize;
-            if !weighted && out.best_ap[nu] <= u_ap { continue; }
-            if a_air {
-                if !crate::combat::can_fly_through(b, uid, nb) {
-                    continue;
-                }
-            } else if b.map.static_blocked[nu] != 0 {
-                continue;
-            }
-            let occ_id = b.occ_actor[nu];
             let is_pass_only = if a_air {
-                !crate::combat::can_hover_at(b, nb)
-            } else if occ_id >= 0 {
-                let oa = &b.actors[occ_id as usize];
-                if oa.alive() && oa.side == a.side && !oa.is_airborne() {
-                    true
-                } else {
-                    continue;
+                // FIFO + uniform air costs: the first accepted route is already optimal.
+                // Failed height checks do not mark a tile, so a different approach can succeed.
+                if out.best_ap[nu] != 999 { continue; }
+                use crate::combat::flight::{air_access, AirAccess};
+                match air_access(b, uid, nb) {
+                    AirAccess::Blocked => continue,
+                    AirAccess::Transit => true,
+                    AirAccess::Hover => false,
                 }
             } else {
-                false
+                if !weighted && out.best_ap[nu] <= u_ap { continue; }
+                if b.map.static_blocked[nu] != 0 { continue; }
+                let occ_id = b.occ_actor[nu];
+                if occ_id >= 0 {
+                    let oa = &b.actors[occ_id as usize];
+                    if !oa.alive() || oa.side != a.side || oa.is_airborne() { continue; }
+                }
+                occ_id >= 0
             };
             let dl = b.map.levels[nu] - u_lvl;
             if dl.abs() > climb {

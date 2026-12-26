@@ -586,7 +586,8 @@ fn try_fly_and_land_engage(b: &mut FlatBattleState, uid: usize) -> bool {
     let mut best_t: Option<(f32, i16)> = None;
     for ri in 0..rg.n_reach {
         let t = rg.reachable[ri];
-        if t == a.tile || !can_hover_at(b, t) || !adj_ground_foe(t) {
+        // Air reachability exposes only hoverable destinations.
+        if t == a.tile || !adj_ground_foe(t) {
             continue;
         }
         let sc = -f32::from(rg.best_ap[t as usize]);
