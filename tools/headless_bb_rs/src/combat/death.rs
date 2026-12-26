@@ -87,7 +87,7 @@ pub fn apply_corpse_blast_stage_ex(
     apply_curse_decay: bool,
     is_corpse_explosion: bool,
 ) {
-    if raw_dmg <= 0 || tgt_uid >= b.n_actors || !b.actors[tgt_uid].alive() {
+    if raw_dmg <= 0 || tgt_uid >= b.n_actors || !b.actors[tgt_uid].alive() || b.actors[tgt_uid].is_airborne() {
         return;
     }
     let doom_m = b.doom_guidance_mult(tgt_uid, Some(caster_uid), is_corpse_explosion);
@@ -440,9 +440,10 @@ pub fn on_actor_killed_ext(
     let v_had_death_burst = (b.actors[victim_uid].effects2 & EFF2_PALE_DEATH_BURST) != 0 && b.actors[victim_uid].death_burst_used == 0;
     let v_swallowed = b.actors[victim_uid].swallowed_uid;
 
-    // Gen 88 (#37 & #66 & A5): Unlink Cover Ally, Sanguine Curse, and Taunt source before clearing alive flag
+    // Gen 88 (#37 & #66 & A5): Unlink Cover Ally, Sanguine Curse, Eagle Mark, and Taunt source before clearing alive flag
     clear_cover_ally_link(b, victim_uid);
     clear_sanguine_curse_link(b, victim_uid);
+    super::flight::clear_eagle_mark_owned_by(b, victim_uid);
     for i in 0..b.n_actors {
         if b.actors[i].taunted_by_uid == victim_uid as i16 {
             b.actors[i].taunted_by_uid = -1;

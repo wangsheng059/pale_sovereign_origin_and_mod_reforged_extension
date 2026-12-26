@@ -34,11 +34,12 @@ pub(super) fn in_reach(b: &FlatBattleState, uid: usize, target: usize, slot: usi
 /// Everybody a blow at these tiles would hit, up to one level away from the striker.
 fn standing_on(b: &FlatBattleState, uid: usize, tiles: &[i16], spared: impl Fn(&FlatActor) -> bool) -> ([usize; 6], usize) {
     let own = b.map.levels[b.actors[uid].tile as usize];
+    let uid_air = b.actors[uid].is_airborne();
     let (mut found, mut n) = ([0; 6], 0);
-    for &tile in tiles.iter().filter(|&&t| t >= 0 && (b.map.levels[t as usize] - own).abs() <= 1) {
+    for &tile in tiles.iter().filter(|&&t| t >= 0 && (uid_air || (b.map.levels[t as usize] - own).abs() <= 1)) {
         if let Ok(other) = usize::try_from(b.occ_actor[tile as usize]) {
             let t = &b.actors[other];
-            if other != uid && t.alive() && !t.non_combatant() && !spared(t) {
+            if other != uid && t.alive() && t.is_airborne() == uid_air && !t.non_combatant() && !spared(t) {
                 found[n] = other;
                 n += 1;
             }
@@ -177,6 +178,7 @@ pub(super) fn sleep(b: &mut FlatBattleState, uid: usize, slot: usize, target: us
     t.beast.sleep_turns = (3 + t.neg_status_dur).max(1);
     b.push_back_tq(target);
     validate_cover_ally_links(b, target);
+    crate::combat::on_sleep_applied_to_flyer(b, Some(uid), target);
 }
 
 /// Least damage of `actives.nightmare`; it may do up to five more.
@@ -196,7 +198,8 @@ pub(super) fn nightmare(b: &mut FlatBattleState, uid: usize, slot: usize, target
 pub fn can_spin_web(b: &FlatBattleState, uid: usize, target: usize) -> bool {
     let (a, t) = (&b.actors[uid], &b.actors[target]);
     let (ap, fat) = a.slot_ap_fat(SSID_WEB, 6, 25);
-    a.skills & SK_WEB != 0 && a.is_ready(b.round) && a.ap >= ap && a.can_afford_skill_fat(fat)
+    !a.is_airborne() && !t.is_airborne()
+        && a.skills & SK_WEB != 0 && a.is_ready(b.round) && a.ap >= ap && a.can_afford_skill_fat(fat)
         && t.alive_on_map() && !t.is_rooted() && t.flags & FL_IMM_ROOT == 0
         && b.map.tile_dist(a.tile, t.tile) == 1
         && (b.map.levels[a.tile as usize] - b.map.levels[t.tile as usize]).abs() <= 1
@@ -360,7 +363,7 @@ pub(super) fn kraken_devour(b: &mut FlatBattleState, uid: usize, slot: usize) {
     let (from, side) = (b.actors[uid].tile, b.actors[uid].side);
     for tile in b.map.neighbors[from as usize] {
         let Some(man) = usize::try_from(tile).ok().and_then(|t| usize::try_from(b.occ_actor[t]).ok()) else { continue };
-        if b.actors[man].side == side || !b.actors[man].alive() {
+        if b.actors[man].side == side || !b.actors[man].alive() || b.actors[man].is_airborne() {
             continue;
         }
         let corpse = b.corpse_tile[tile as usize];
@@ -388,6 +391,7 @@ pub(super) fn ensnare(b: &mut FlatBattleState, uid: usize, slot: usize, target: 
     }
     validate_cover_ally_links(b, target);
     b.refresh_dynamic_auras();
+    crate::combat::on_kraken_ensnare_flyer(b, uid, target);
 }
 
 /// `actives.kraken_bite` of a tentacle, or the bite of its like: one blow with whatever the slot says.

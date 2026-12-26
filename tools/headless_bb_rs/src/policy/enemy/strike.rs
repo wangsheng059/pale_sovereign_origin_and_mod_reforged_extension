@@ -251,7 +251,12 @@ pub(super) fn blows(b: &FlatBattleState, uid: usize) -> Vec<Blow> {
         }
         for foe in 0..b.n_actors {
             let t = &b.actors[foe];
-            if t.side != a.side && t.alive_on_map() && !t.non_combatant() && in_reach(b, a.tile, t.tile, &p) {
+            let reach_ok = if a.is_airborne() {
+                (p.min_r.max(1)..=p.max_r).contains(&b.map.tile_dist(a.tile, t.tile))
+            } else {
+                in_reach(b, a.tile, t.tile, &p)
+            };
+            if t.side != a.side && t.alive_on_map() && !t.non_combatant() && a.same_layer(t) && reach_ok {
                 out.push(weigh(b, uid, foe, p, is_swing));
             }
         }

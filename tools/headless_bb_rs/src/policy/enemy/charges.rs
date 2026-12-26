@@ -8,10 +8,10 @@ use super::strike::{
 };
 use super::survey::{can_follow, is_bad_tile, is_bracing, Survey};
 use crate::combat::{
-    can_charge_from, charge_price, charge_strike, each_charge, hostiles_around, is_startled_at, smashed_shield, spectral_damage, AttackProfile,
-    ChargePlan, Launch,
+    can_charge_from, charge_price, charge_strike, each_charge, hostiles_around_layer, is_startled_at, smashed_shield, spectral_damage, AttackProfile,
+    ChargeMode, ChargePlan, Launch,
 };
-use crate::hex::{compute_reachable, zoc_count_at, ReachGrid};
+use crate::hex::{compute_reachable, zoc_count_at_layer, ReachGrid};
 use crate::state::*;
 
 /// A charge worth no more than this is not made for its own sake.
@@ -74,6 +74,7 @@ fn ram_damage(b: &FlatBattleState, target: usize, ram: f32) -> (f32, f32, Option
     let out = split(&SplitInput {
         hp: hp as i32, wear: wear as i32, raw_hp: hp as i32, raw_wear: wear as i32, share: m.share,
         durability: m.dur.into(), saddle: m.saddle.into(), direct: 0.2, kind: HitKind::Normal, loss_mult: 1.0,
+        wing_floor: 0,
     });
     let dur = i32::from(m.dur) - out.durability_loss;
     (out.rider_hp as f32, wear, Some(Seat { dur, thrown: dur <= 0 }))
@@ -146,15 +147,15 @@ fn push(b: &FlatBattleState, plan: &ChargePlan, tiles: u8) -> (bool, bool, i32) 
 }
 
 /// `AI.countEscapeTiles` is zero: no way out of the landing tile.
-fn is_trapped(b: &FlatBattleState, uid: usize, landing: i16) -> bool {
+fn is_trapped(b: &FlatBattleState, uid: usize, landing: i16, end_air: bool) -> bool {
     let a = &b.actors[uid];
     let free = |from: i16| {
         b.map.neighbors[from as usize].into_iter().filter(move |&n| {
             n >= 0 && b.occ_actor[n as usize] < 0 && b.map.static_blocked[n as usize] == 0
-                && (b.map.levels[n as usize] - b.map.levels[from as usize]).abs() <= 1
+                && (end_air || (b.map.levels[n as usize] - b.map.levels[from as usize]).abs() <= 1)
         })
     };
-    let calm = |tile: i16| zoc_count_at(b, tile, a.side) == 0;
+    let calm = |tile: i16| zoc_count_at_layer(b, tile, a.side, end_air) == 0;
     !free(landing).any(|n| calm(n) || a.mount.wheel_range >= 2 && free(n).any(calm))
 }
 
@@ -231,6 +232,19 @@ fn family_bonus(b: &FlatBattleState, uid: usize, field: &Survey, plan: &ChargePl
         }
         MountFamily::Serpent => {
             when(on(landing, swamp), 0.20) + when(t.body_arm >= 100, 0.20) + when(backliner, 0.40) + crowded(0.30)
+        }
+        MountFamily::Pegasus => {
+            let straight = plan.turn_at.is_none() && plan.len >= 3;
+            when(straight, 0.40) + when(backliner, 0.65) + when(pushed.0, 0.25) - when(is_bracing(t) && plan.pincer == 0, 0.45) + crowded(0.45)
+        }
+        MountFamily::Gryphon => {
+            when(t.body_arm >= 120, 0.35) + when(backliner, 0.55) + when(wounded, 0.30) - when(is_bracing(t) && plan.pincer == 0, 0.35) + crowded(0.25)
+        }
+        MountFamily::Wyvern => {
+            when(!t.is_undead(), 0.25) + when(backliner, 0.55) + when(t.body_arm >= 100, 0.20) + crowded(0.30)
+        }
+        MountFamily::Raptor | MountFamily::Vulture | MountFamily::GiantBat => {
+            when(backliner, 0.70) + when(wounded, 0.55) + when(fleeing, 0.35) - when(t.body_arm >= 160 && t.hp_pct() > 0.65, 0.50) + crowded(0.60)
         }
         MountFamily::Spider | MountFamily::Other => 0.0,
     }
@@ -317,7 +331,8 @@ fn net_of(b: &FlatBattleState, uid: usize, field: &Survey, plan: &ChargePlan, st
     let m = &a.mount;
     let out = outcome(b, uid, plan);
     let landing = plan.landing();
-    let crowd = hostiles_around(b, uid, landing);
+    let end_air = plan.mode == ChargeMode::Air;
+    let crowd = hostiles_around_layer(b, a.side, landing, end_air);
     let focus = (out.total / toughness(t)).min(1.0) * turn_threat(b, plan.target, uid);
     let mut value = target_value(b, plan.target, &out.weapon) * TARGET + (out.total + FOCUS * focus) * DAMAGE_VALUE
         + (if out.ram_kills { KILL + 0.10 } else { KILL }) * out.lethal
@@ -352,7 +367,7 @@ fn net_of(b: &FlatBattleState, uid: usize, field: &Survey, plan: &ChargePlan, st
         risk += 0.50 + crowd as f32 * 0.25 + if is_bracing(t) { 0.45 } else { 0.0 };
     }
     if crowd >= 2 {
-        if is_trapped(b, uid, landing) {
+        if is_trapped(b, uid, landing, end_air) {
             risk += 0.55;
         }
         let gap = field.ally_distance(b, landing);
@@ -382,8 +397,9 @@ fn spectral_net(b: &FlatBattleState, uid: usize, field: &Survey, plan: &ChargePl
         + follow_up(b, uid, plan, &start, lethal) * FOLLOW_UP
         + match plan.pincer { 0 => 0.0, 1 => 0.40, _ => 0.70 }
         + if t.body_arm >= 150 { 0.45 } else { 0.15 } + if is_backliner(t) { 0.35 } else { 0.0 };
+    let end_air = plan.mode == ChargeMode::Air;
     let mut risk = plan.hazard as f32 * 2.0 + if plan.brace { 0.55 } else { 0.0 } + if plan.startled { 0.60 } else { 0.0 }
-        + hostiles_around(b, uid, plan.landing()) as f32 * 0.28 + landing_risk(b, uid, field, plan, &start);
+        + hostiles_around_layer(b, a.side, plan.landing(), end_air) as f32 * 0.28 + landing_risk(b, uid, field, plan, &start);
     if super::strike::is_all_in(a) {
         risk *= 0.2;
     }
@@ -415,7 +431,7 @@ pub(super) fn choose(b: &FlatBattleState, uid: usize, field: &Survey, standing: 
     if can_charge_from(b, uid, &here, false) {
         search(b, uid, field, &here, 0, bar, &mut out);
     }
-    let engaged = zoc_count_at(b, a.tile, a.side) > 0;
+    let engaged = zoc_count_at_layer(b, a.tile, a.side, a.is_airborne()) > 0;
     let Some((ap, _, mount_fat)) = charge_price(b, uid, false).filter(|_| !engaged && !a.is_rooted()) else { return out };
     // Light horse gets the first two steps back.
     let refund = if a.mount.light { 2 - i16::from(a.mount.refunded.min(2)) } else { 0 };
@@ -441,7 +457,7 @@ fn launch_tiles(b: &FlatBattleState, uid: usize, field: &Survey, grid: &ReachGri
     let a = &b.actors[uid];
     let range = i32::from(a.mount.charge.range);
     let mut tiles: Vec<(f32, i16)> = grid.reachable[..grid.n_reach].iter().filter_map(|&tile| {
-        if grid.best_fat[tile as usize] > spare_fat || zoc_count_at(b, tile, a.side) > 0 || is_bad_tile(b, uid, tile)
+        if grid.best_fat[tile as usize] > spare_fat || zoc_count_at_layer(b, tile, a.side, a.is_airborne()) > 0 || is_bad_tile(b, uid, tile)
             || is_startled_at(b, uid, tile)
         {
             return None;
@@ -481,7 +497,8 @@ fn search(b: &FlatBattleState, uid: usize, field: &Survey, start: &Launch, steps
                     out.best = Some(found);
                 }
             } else if net >= MIN_SPARE && net <= MIN_NET && plan.hazard == 0 && plan.zones == 0 && !plan.brace
-                && hostiles_around(b, uid, plan.landing()) <= 2 && out.spare.is_none_or(|o| net > o.net)
+                && hostiles_around_layer(b, b.actors[uid].side, plan.landing(), plan.mode == ChargeMode::Air) <= 2
+                && out.spare.is_none_or(|o| net > o.net)
             {
                 out.spare = Some(found);
             }

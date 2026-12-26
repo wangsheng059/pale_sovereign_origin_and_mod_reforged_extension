@@ -10,7 +10,7 @@ pub(super) fn add_rescues(
 
     // 6. Rotation / Barbarian Fury (per-slot concrete binding!), BGP Feint (kind=84), Cover Ally, Footwork
     let (rot_slots, n_rot_slots) = a.matching_skill_slot_indices(&[SSID_ROTATION]);
-    if !a.is_rooted() && (n_rot_slots > 0 || ((a.skills & SK_ROTATION) != 0 && (a.flags2 & FL2_LIVE_SKILLS) == 0)) {
+    if !a.is_airborne() && !a.is_rooted() && (n_rot_slots > 0 || ((a.skills & SK_ROTATION) != 0 && (a.flags2 & FL2_LIVE_SKILLS) == 0)) {
         let iter_n = if n_rot_slots > 0 { n_rot_slots } else { 1 };
         for k in 0..iter_n {
             let slot_opt = if n_rot_slots > 0 { Some(rot_slots[k]) } else { None };
@@ -33,7 +33,7 @@ pub(super) fn add_rescues(
                 for au in 0..b.n_actors {
                     if au == uid || !b.is_root_skill_target_ok(uid, slot_opt, SSID_ROTATION, au) { continue; }
                     let al = &b.actors[au];
-                    if !al.alive() || al.side != side || al.tile < 0 || al.is_rooted() || al.is_stunned()
+                    if !al.alive() || al.side != side || al.tile < 0 || al.is_airborne() || al.is_rooted() || al.is_stunned()
                         || al.is_immobile_mortar() || (al.effects & EFF_UNHOLD_RACIAL) != 0
                     {
                         continue;
@@ -184,7 +184,7 @@ pub(super) fn add_rescues(
         }
     }
     // 6b. Gen 88 (#42): Standalone BGP Feint (`kind=84`, 3/15, r=1..2, strictly friendly beast at BOTH d=1 & d=2!)
-    if (a.tac_abil_mask & TAC_BGP_FEINT) != 0 && !a.is_rooted() && !a.is_live_slot_root_unusable(SSID_BGP_FEINT) {
+    if !a.is_airborne() && (a.tac_abil_mask & TAC_BGP_FEINT) != 0 && !a.is_rooted() && !a.is_live_slot_root_unusable(SSID_BGP_FEINT) {
         let f_slot_opt = a.find_skill_slot_idx(SSID_BGP_FEINT);
         let (f_ap_c, f_fat_c) = a.slot_ap_fat(SSID_BGP_FEINT, 3, 15);
         let (f_rmin_c, f_rmax_c) = a.slot_range(SSID_BGP_FEINT, 1, 2);
@@ -194,7 +194,7 @@ pub(super) fn add_rescues(
                 if au == uid || !b.is_root_skill_target_ok(uid, f_slot_opt, SSID_BGP_FEINT, au) { continue; }
                 let al = &b.actors[au];
                 let is_beast = al.side == side && (al.perks2 & PERK2_FRIENDLY_BEAST) != 0;
-                if !al.alive() || !is_beast || al.tile < 0 || al.is_rooted() || al.is_stunned()
+                if !al.alive() || !is_beast || al.tile < 0 || al.is_airborne() || al.is_rooted() || al.is_stunned()
                     || al.is_immobile_mortar() || (al.effects & EFF_UNHOLD_RACIAL) != 0
                 {
                     continue;
@@ -287,7 +287,7 @@ pub(super) fn add_rescues(
     }
     let cov_slot_opt = a.find_skill_slot_idx(SSID_COVER_ALLY);
     let (cov_ap_c, cov_fat_c) = a.slot_ap_fat(SSID_COVER_ALLY, 4, 20);
-    if (a.skills & SK_COVER_ALLY) != 0 && a.has_shield() && !a.is_rooted() && !a.is_live_slot_root_unusable(SSID_COVER_ALLY)
+    if !a.is_airborne() && (a.skills & SK_COVER_ALLY) != 0 && a.has_shield() && !a.is_rooted() && !a.is_live_slot_root_unusable(SSID_COVER_ALLY)
         && a.hp_pct() >= 0.55 && a.ap >= cov_ap_c
         && a.can_afford_skill_fat(cov_fat_c)
     {
@@ -298,7 +298,7 @@ pub(super) fn add_rescues(
                 let au = b.occ_actor[nb as usize] as usize;
                 if !b.is_root_skill_target_ok(uid, cov_slot_opt, SSID_COVER_ALLY, au) { continue; }
                 let al = &b.actors[au];
-                if al.alive_on_map() && al.side == side && !al.is_rooted() && !al.is_stunned()
+                if al.alive_on_map() && !al.is_airborne() && al.side == side && !al.is_rooted() && !al.is_stunned()
                     && (b.map.levels[a.tile as usize] - b.map.levels[al.tile as usize]).abs() <= 1
                     && (al.effects & EFF_COVERED_BY_ALLY) == 0 && can_ally_escape_under_cover(b, au)
                 {
@@ -326,7 +326,7 @@ pub(super) fn add_rescues(
     }
     let fw_slot = a.find_skill_slot_idx(SSID_FOOTWORK).map_or(-1, |i| i as i8);
     let (fw_ap_c, fw_fat_c) = a.slot_ap_fat(SSID_FOOTWORK, 3, 20);
-    if (a.skills & SK_FOOTWORK) != 0 && my_zoc >= 1 && !a.is_rooted() && !a.is_live_slot_root_unusable(SSID_FOOTWORK)
+    if !a.is_airborne() && (a.skills & SK_FOOTWORK) != 0 && my_zoc >= 1 && !a.is_rooted() && !a.is_live_slot_root_unusable(SSID_FOOTWORK)
         && melee_1tile_needs_footwork_escape(&a, my_zoc)
         && a.ap >= fw_ap_c && a.can_afford_skill_fat(fw_fat_c)
     {
@@ -355,9 +355,10 @@ pub(super) fn add_wait_and_stances(
 ) {
     let CandidateContext { b, uid, a, side, my_zoc, foes, has_unacted_melee_2_4, engaged_allies_pre, is_wide_enum, .. } = *ctx;
 
-    if a.can_second_wind_wait() {
+    if !a.is_solo_flyer() && a.can_second_wind_wait() {
         push_cand_dedup(alts, CandidateAction::new(1, a.tile, -1, 94));
-    } else if a.ap >= 2
+    } else if !a.is_solo_flyer()
+        && a.ap >= 2
         && a.wait_spent == 0
         && (a.perks & PERK_DECISIVE == 0 || b.round == 1)
         && b.tq_head < b.tq_tail
@@ -765,11 +766,11 @@ pub(super) fn add_wait_and_stances(
                             continue;
                         }
                         let aim_occ = b.occ_actor[aim as usize] as usize;
-                        if !b.is_root_skill_target_ok(uid, slot_opt, SSID_AOE_SWEEP, aim_occ) {
+                        if !a.same_layer(&b.actors[aim_occ]) || !b.is_root_skill_target_ok(uid, slot_opt, SSID_AOE_SWEEP, aim_occ) {
                             continue;
                         }
                         let (arc, na) = aoe_swing_tiles(&b.map, a.tile, aim);
-                        let (nf_hit, nal_hit, p_foe, tsc) = eval_aoe_tiles(b, side, &arc[..na]);
+                        let (nf_hit, nal_hit, p_foe, tsc) = eval_aoe_tiles_layer(b, side, &arc[..na], Some(a.is_airborne()));
                         if nal_hit == 0 && nf_hit >= min_hits && !aoe_has_unsafe_riposte_rs(b, uid, &arc[..na], aoe_sw_ap, aoe_sw_fat) {
                             sw_items.push((tsc + (nf_hit as f32) * 35.0, aim, p_foe, nf_hit));
                         }
@@ -803,11 +804,11 @@ pub(super) fn add_wait_and_stances(
                         continue;
                     }
                     let aim_occ = b.occ_actor[aim as usize] as usize;
-                    if !b.is_root_skill_target_ok(uid, ds_slot_opt, SSID_DEVASTATING_SWEEP, aim_occ) {
+                    if !a.same_layer(&b.actors[aim_occ]) || !b.is_root_skill_target_ok(uid, ds_slot_opt, SSID_DEVASTATING_SWEEP, aim_occ) {
                         continue;
                     }
                     let (arc, na) = aoe_swing_tiles(&b.map, a.tile, aim);
-                    let (nf_hit, _nal_hit, p_foe, tsc) = eval_aoe_tiles(b, side, &arc[..na]);
+                    let (nf_hit, _nal_hit, p_foe, tsc) = eval_aoe_tiles_layer(b, side, &arc[..na], Some(a.is_airborne()));
                     if nf_hit >= 1 && p_foe >= 0 {
                         ds_items.push((tsc + (nf_hit as f32) * 42.0 + 30.0, aim, p_foe));
                     }
@@ -838,9 +839,9 @@ pub(super) fn add_wait_and_stances(
                         let aim = b.map.neighbors[a.tile as usize][d0];
                         if aim < 0 || b.occ_actor[aim as usize] < 0 || (b.map.levels[a.tile as usize] - b.map.levels[aim as usize]).abs() > 1 { continue; }
                         let aim_occ = b.occ_actor[aim as usize] as usize;
-                        if !b.is_root_skill_target_ok(uid, slot_opt, SSID_AOE_SPLIT, aim_occ) { continue; }
+                        if !a.same_layer(&b.actors[aim_occ]) || !b.is_root_skill_target_ok(uid, slot_opt, SSID_AOE_SPLIT, aim_occ) { continue; }
                         let (line, nl) = aoe_split_tiles(&b.map, a.tile, aim);
-                        let (nf_hit, nal_hit, p_foe, tsc) = eval_aoe_tiles(b, side, &line[..nl]);
+                        let (nf_hit, nal_hit, p_foe, tsc) = eval_aoe_tiles_layer(b, side, &line[..nl], Some(a.is_airborne()));
                         if nal_hit == 0 && nf_hit >= min_hits && !aoe_has_unsafe_riposte_rs(b, uid, &line[..nl], aoe_sp_ap, aoe_sp_fat) {
                             sp_items.push((tsc + 55.0, aim, p_foe, nf_hit));
                         }
@@ -872,11 +873,12 @@ pub(super) fn add_wait_and_stances(
                 if a.ap >= aoe_rp_ap && a.can_afford_skill_fat(aoe_rp_fat) {
                     let mut rp_items: Vec<(f32, i16, i16, usize)> = Vec::new();
                     for &fi in foes {
+                        if !a.same_layer(&b.actors[fi]) { continue; }
                         let aim = b.actors[fi].tile;
                         let d = b.map.tile_dist(a.tile, aim);
-                        if (1..=2).contains(&d) && (b.map.levels[a.tile as usize] - b.map.levels[aim as usize]).abs() <= 1 {
+                        if (1..=2).contains(&d) && (a.is_airborne() || (b.map.levels[a.tile as usize] - b.map.levels[aim as usize]).abs() <= 1) {
                             let (arc, na) = aoe_reap_or_thresh_tiles(&b.map, a.tile, aim, true);
-                            let (nf_hit, nal_hit, p_foe, tsc) = eval_aoe_tiles(b, side, &arc[..na]);
+                            let (nf_hit, nal_hit, p_foe, tsc) = eval_aoe_tiles_layer(b, side, &arc[..na], Some(a.is_airborne()));
                             if nal_hit == 0 && nf_hit >= min_hits {
                                 rp_items.push((tsc + (nf_hit as f32) * 36.0, aim, p_foe, nf_hit));
                             }
@@ -908,7 +910,7 @@ pub(super) fn add_wait_and_stances(
                 };
                 if a.ap >= aoe_th_ap && a.can_afford_skill_fat(aoe_th_fat) {
                     let (ring, nr) = aoe_reap_or_thresh_tiles(&b.map, a.tile, a.tile, false);
-                    let (nf_hit, nal_hit, p_foe, _) = eval_aoe_tiles(b, side, &ring[..nr]);
+                    let (nf_hit, nal_hit, p_foe, _) = eval_aoe_tiles_layer(b, side, &ring[..nr], Some(a.is_airborne()));
                     if nal_hit == 0
                         && nf_hit >= min_hits
                         && p_foe >= 0
@@ -937,7 +939,7 @@ pub(super) fn add_wait_and_stances(
                     let center = b.actors[fi].tile;
                     let d = b.map.tile_dist(a.tile, center);
                     let dl = ((b.map.levels[a.tile as usize] - b.map.levels[center as usize]) as i32).max(0);
-                    if d < ar_rmin || d > ar_rmax + dl || !has_los(&b.map, a.tile, center) {
+                    if d < ar_rmin || d > ar_rmax + dl || !has_los_actors(b, uid, a.tile, fi, center) {
                         continue;
                     }
                     let mut cluster = [-1i16; 7];
@@ -979,7 +981,8 @@ pub(super) fn add_wait_and_stances(
                 for &aim in &[b.map.neighbors[mid as usize][d], b.map.neighbors[mid as usize][(d + 1) % 6]] {
                     if aim < 0 || b.map.tile_dist(a.tile, aim) != 2 { continue; }
                     let (cone, nc) = handgonne_cone_tiles(&b.map, a.tile, aim, has_ta);
-                    let (nf_hit, nal_hit, p_foe, tsc) = eval_aoe_tiles(b, side, &cone[..nc]);
+                    let aim_air = b.occ_actor[aim as usize] >= 0 && b.actors[b.occ_actor[aim as usize] as usize].is_airborne();
+                    let (nf_hit, nal_hit, p_foe, tsc) = eval_aoe_tiles_layer(b, side, &cone[..nc], Some(aim_air));
                     if nal_hit == 0 && nf_hit >= min_hits {
                         hg_items.push((tsc + (nf_hit as f32) * 42.0, aim, p_foe, nf_hit));
                     }
@@ -1005,8 +1008,11 @@ pub(super) fn add_wait_and_stances(
                     continue;
                 }
                 let e = &b.actors[fi];
+                if !a.same_layer(e) {
+                    continue;
+                }
                 if b.map.tile_dist(a.tile, e.tile) == 1
-                    && (b.map.levels[a.tile as usize] - b.map.levels[e.tile as usize]).abs() <= 1
+                    && (a.is_airborne() || (b.map.levels[a.tile as usize] - b.map.levels[e.tile as usize]).abs() <= 1)
                 {
                     let (rv_pu, rp_pu) = riposte_counter_risk_rs(b, uid, fi, a.tile, &p_prof);
                     if rv_pu {
@@ -1050,7 +1056,7 @@ pub(super) fn add_wait_and_stances(
         // 44. `juggernaut_charge` (`actives.rf_swordmaster_charge`)
         let jc_slot = a.find_skill_slot_idx(SSID_SWORDMASTER_CHARGE).map_or(-1, |i| i as i8);
         let (jc_ap_c, jc_fat_c) = a.slot_ap_fat(SSID_SWORDMASTER_CHARGE, 5, 25);
-        if (a.skills & SK_JUGGERNAUT_CHARGE) != 0 && my_zoc == 0 && !a.is_rooted()
+        if !a.is_airborne() && (a.skills & SK_JUGGERNAUT_CHARGE) != 0 && my_zoc == 0 && !a.is_rooted()
             && a.ap >= jc_ap_c && a.can_afford_skill_fat(jc_fat_c)
         {
             let mut jc_items: Vec<(f32, i16, i16)> = Vec::new();

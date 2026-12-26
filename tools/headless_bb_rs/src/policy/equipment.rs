@@ -18,6 +18,8 @@ pub fn juggernaut_charge_info(b: &FlatBattleState, uid: usize, dest_tile: i16) -
     let (jc_ap, jc_fat) = a.slot_ap_fat(SSID_SWORDMASTER_CHARGE, 5, 25);
     let (jc_rmin, jc_rmax) = a.slot_range(SSID_SWORDMASTER_CHARGE, 1, 2);
     if !a.alive()
+        || a.is_airborne()
+        || a.mount.is_cavalry()
         || a.tile < 0
         || (a.skills & SK_JUGGERNAUT_CHARGE) == 0
         || !a.is_2h()

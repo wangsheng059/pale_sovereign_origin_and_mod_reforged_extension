@@ -54,6 +54,7 @@
         "hold_pass": "原地驻守 (A类刹车)",
         "reload": "装填",
         "passing_step": "跨步",
+        "pass_under": "穿行",
         "hold_steady": "稳住阵线",
         "break_free": "挣脱束缚",
         "hook_shield": "钩开盾牌",
@@ -134,7 +135,8 @@
         "actives.puncture": "穿刺",
         "actives.rf_take_aim": "仔细瞄准",
         "actives.rf_hook_shield": "钩开盾牌",
-        "actives.split_shield": "砸击盾牌"
+        "actives.split_shield": "砸击盾牌",
+        "actives.pale_pass_under": "穿行"
     };
 
     var REGIME_ZH = {
@@ -153,6 +155,8 @@
         autopilotOn: false,
         recordingMode: false,
         online: false,
+        capFlight1: false,
+        flightFallback: false,
         speed: 1.0,
         seed: 0,
         parityDelta: 0,
@@ -268,6 +272,7 @@
 
     function resetBattleHudState() {
         S.inFlight = false;
+        S.flightFallback = false;
         S.lastReq = null;
         S.lastResp = null;
         S.macroRegime = "hold";
@@ -433,6 +438,8 @@
             verdictHtml = '<div class="bh-verdict bh-v-end">'
                 + (be.won ? '★ 战斗胜利 · AI 胜 (' + be.pAlive + ':' + be.eAlive + ')' : '▶ 战斗结束 · 敌方胜 (' + be.pAlive + ':' + be.eAlive + ')')
                 + '</div>';
+        } else if (S.flightFallback) {
+            verdictHtml = '<div class="bh-verdict bh-v-keep">● 有单位在空中，暂用基础自动战斗</div>';
         } else if (S.inFlight) {
             verdictHtml = '<div class="bh-verdict bh-v-think">◆ IS-MCTS 实时搜索推演中...</div>';
         } else if (S.activeSide === 1) {
@@ -456,7 +463,9 @@
         }
 
         var candHtml = "";
-        if (resp && resp.cand_visits && resp.cand_visits.length > 0) {
+        if (S.flightFallback) {
+            candHtml = '<div class="bh-sub">有单位在空中，暂用基础自动战斗</div>';
+        } else if (resp && resp.cand_visits && resp.cand_visits.length > 0) {
             var visits = resp.cand_visits;
             var cq = resp.cand_q || [];
             var sumV = 0;
@@ -513,9 +522,11 @@
             feedHtml = '<div class="bh-sub">' + (isLive ? 'Gen 90 联机推演已连接，等待指令...' : '自动战斗已接管，实时记录战术行动...') + '</div>';
         }
 
-        var badgeHtml = isLive
-            ? ('<span class="bh-badge bh-b-live">' + S.speed.toFixed(1) + '× 胜率 ' + winPct.toFixed(0) + '%</span>')
-            : ('<span class="bh-badge bh-b-off">' + S.speed.toFixed(1) + '× 离线 Plan A</span>');
+        var badgeHtml = S.flightFallback
+            ? ('<span class="bh-badge bh-b-off">' + S.speed.toFixed(1) + '× 基础自动战斗</span>')
+            : (isLive
+                ? ('<span class="bh-badge bh-b-live">' + S.speed.toFixed(1) + '× 胜率 ' + winPct.toFixed(0) + '%</span>')
+                : ('<span class="bh-badge bh-b-off">' + S.speed.toFixed(1) + '× 离线 Plan A</span>'));
         var rightMetricHtml = isLive
             ? ('<span>推演<span class="bh-mono" style="display:inline-block;margin:0 5px;color:#dbe7f5;">' + totalSims + '</span>次</span>')
             : ('<span style="color:#fde68a;">离线态势估算</span>');
@@ -654,11 +665,23 @@
                     var audit4 = false;
                     var wideB = false;
                     var cTout = 1500;
+                    var hasFlight1 = false;
+                    var capsCsv = "";
                     try {
                         if (xhr.responseText) {
                             var hData = JSON.parse(xhr.responseText);
                             audit4 = !!(hData && hData.audit_4table);
                             wideB = !!(hData && hData.wide_budget);
+                            if (hData && hData.caps && typeof hData.caps.length === "number") {
+                                var capIdx;
+                                var capParts = [];
+                                for (capIdx = 0; capIdx < hData.caps.length; ++capIdx) {
+                                    var capStr = String(hData.caps[capIdx] || "");
+                                    if (capStr.length > 0) capParts.push(capStr);
+                                    if (capStr === "flight1") hasFlight1 = true;
+                                }
+                                capsCsv = capParts.join(",");
+                            }
                             if (hData && typeof hData.client_timeout_ms === "number" && hData.client_timeout_ms >= 1500) {
                                 cTout = Math.min(10000, Math.round(hData.client_timeout_ms));
                             } else if (wideB) {
@@ -670,19 +693,25 @@
                     planBWideBudget = wideB;
                     planBTimeoutMs = cTout;
                     S.online = true;
+                    S.capFlight1 = hasFlight1;
+                    if (hasFlight1) S.flightFallback = false;
                     clearReconnectProbe();
                     notifyBackend("bgpRolloutSetStatus", {
                         online: true,
                         audit_4table: audit4,
                         wide_budget: wideB,
-                        client_timeout_ms: cTout
+                        client_timeout_ms: cTout,
+                        cap_flight1: hasFlight1,
+                        caps_csv: capsCsv
                     });
                 } else {
                     sidecarOnline = false;
                     planBWideBudget = false;
                     planBTimeoutMs = 1500;
                     S.online = false;
-                    notifyBackend("bgpRolloutSetStatus", { online: false, audit_4table: false, wide_budget: false, client_timeout_ms: 1500 });
+                    S.capFlight1 = false;
+                    S.flightFallback = false;
+                    notifyBackend("bgpRolloutSetStatus", { online: false, audit_4table: false, wide_budget: false, client_timeout_ms: 1500, cap_flight1: false, caps_csv: "" });
                     scheduleReconnectProbe();
                 }
                 if (S.visible) renderHud();
@@ -734,6 +763,9 @@
                 if (typeof _data.online === "boolean") {
                     S.online = _data.online;
                     if (_data.online) sidecarOnline = true;
+                }
+                if (typeof _data.flightFallback === "boolean") {
+                    S.flightFallback = _data.flightFallback;
                 }
                 if (typeof _data.speed === "number" && _data.speed > 0) S.speed = Number(_data.speed);
                 if (_data.round) S.round = Number(_data.round);
@@ -793,6 +825,9 @@
                 if (typeof _data.online === "boolean") {
                     S.online = _data.online;
                     if (_data.online) sidecarOnline = true;
+                }
+                if (typeof _data.flightFallback === "boolean") {
+                    S.flightFallback = _data.flightFallback;
                 }
                 if (typeof _data.speed === "number" && _data.speed > 0) S.speed = Number(_data.speed);
                 if (_data.round) S.round = Number(_data.round);

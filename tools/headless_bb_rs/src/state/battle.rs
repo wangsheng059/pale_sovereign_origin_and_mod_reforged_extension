@@ -862,7 +862,7 @@ impl FlatBattleState {
     #[inline]
     pub fn actor_has_active_swamp_penalty(&self, uid: usize) -> bool {
         let a = &self.actors[uid];
-        (a.pos_buff_state & POS_SWAMP_IMMUNE) == 0 && self.tile_is_swamp(a.tile)
+        !a.is_airborne() && (a.pos_buff_state & POS_SWAMP_IMMUNE) == 0 && self.tile_is_swamp(a.tile)
     }
 
     /// Dynamic `terrain.swamp` (`bad_terrain == 2`) delta multiplier relative to root-serialized stats:
@@ -874,7 +874,7 @@ impl FlatBattleState {
             return 1.0;
         }
         let root_baked = (a.pos_buff_state & POS_SWAMP_ROOT_BAKED) != 0;
-        let now_swamp = self.tile_is_swamp(a.tile);
+        let now_swamp = !a.is_airborne() && self.tile_is_swamp(a.tile);
         match (root_baked, now_swamp) {
             (false, true) => 0.75,
             (true, false) => 1.0 / 0.75,
@@ -896,7 +896,7 @@ impl FlatBattleState {
                 continue;
             }
             let al = &self.actors[j];
-            if !al.alive() || al.tile < 0 || al.side != a.side || al.faction != a.faction {
+            if !al.alive() || al.tile < 0 || al.side != a.side || al.faction != a.faction || !a.same_layer(al) {
                 continue;
             }
             match self.map.tile_dist(cand_tile, al.tile) {
@@ -955,7 +955,7 @@ impl FlatBattleState {
             if nb >= 0 && self.occ_actor[nb as usize] >= 0 {
                 let ou = self.occ_actor[nb as usize] as usize;
                 let oa = &self.actors[ou];
-                if oa.alive() && oa.side != a.side && (oa.perks2 & PERK2_FLY_SWARM_MINION) != 0 {
+                if oa.alive() && oa.side != a.side && a.same_layer(oa) && (oa.perks2 & PERK2_FLY_SWARM_MINION) != 0 {
                     let master_ok = if oa.master_uid < 0 {
                         true
                     } else {
@@ -988,7 +988,7 @@ impl FlatBattleState {
                 let ou = self.occ_actor[nb as usize] as usize;
                 if ou != uid {
                     let oa = &self.actors[ou];
-                    if oa.alive() && !oa.non_combatant() && oa.side == a.side {
+                    if oa.alive() && !oa.non_combatant() && oa.side == a.side && a.same_layer(oa) {
                         cnt += 1;
                     }
                 }
@@ -1018,7 +1018,8 @@ impl FlatBattleState {
             let source = self.occ_actor[tile as usize];
             if source < 0 { return false; }
             let other = &self.actors[source as usize];
-            other.uc_perks & (UCPERK_HORRIFYING_PRESENCE | UCPERK_ROT_RESTRAINT) == UCPERK_HORRIFYING_PRESENCE
+            a.same_layer(other)
+                && other.uc_perks & (UCPERK_HORRIFYING_PRESENCE | UCPERK_ROT_RESTRAINT) == UCPERK_HORRIFYING_PRESENCE
                 && other.is_uc_deathless() && other.side == a.side && other.alive()
                 && other.effects2 & EFF2_UC_BONE_PILE == 0
         })
@@ -1095,7 +1096,7 @@ impl FlatBattleState {
                 continue;
             }
             let lw = &self.actors[j];
-            if !lw.alive() || (lw.perks & PERK_LONE_WOLF) == 0 || lw.tile < 0 || lw.side != m.side || lw.faction != m.faction {
+            if !lw.alive() || (lw.perks & PERK_LONE_WOLF) == 0 || lw.tile < 0 || lw.side != m.side || lw.faction != m.faction || !m.same_layer(lw) {
                 continue;
             }
             if !self.tile_satisfies_own_lone_wolf(j, lw.tile) {
@@ -1345,7 +1346,36 @@ impl FlatBattleState {
 
     /// `effects.stunned`: every stance ends.
     pub fn stun(&mut self, uid: usize, turns: i8) {
+        self.stun_part(uid, turns, false);
+    }
+
+    /// Body-part-aware stun (§2.6): head stun on an airborne flying rider sets `FL_FLIGHT_RSA` without crashing or
+    /// clearing AP; body stun on an airborne rider or any stun on an airborne solo flyer forces crash landing + `50% Full`.
+    pub fn stun_part(&mut self, uid: usize, turns: i8, is_head: bool) {
         if !self.actors[uid].is_stunned() && self.resists_status(uid, true) {
+            return;
+        }
+        if self.actors[uid].is_airborne() {
+            if is_head && self.actors[uid].is_flying_rider() {
+                let a = &mut self.actors[uid];
+                a.talents.drive.at_bay = 0;
+                a.stun_turns = a.stun_turns.max(turns.max(1));
+                a.flight.flags |= super::FL_FLIGHT_RSA;
+                a.effects &= !(EFF_STUNNED | EFF_SHIELDWALL | EFF_SPEARWALL | EFF_RIPOSTE);
+                a.effects2 &= !EFF2_BEARDED_BLADE;
+                crate::combat::validate_cover_ally_links(self, uid);
+                return;
+            }
+            {
+                let a = &mut self.actors[uid];
+                a.talents.drive.at_bay = 0;
+                a.stun_turns = a.stun_turns.max(turns);
+                a.effects |= EFF_STUNNED;
+                a.effects &= !(EFF_SHIELDWALL | EFF_SPEARWALL | EFF_RIPOSTE);
+                a.effects2 &= !EFF2_BEARDED_BLADE;
+            }
+            crate::combat::validate_cover_ally_links(self, uid);
+            crate::combat::apply_shared_crash_fall(self, None, uid, false, false);
             return;
         }
         let a = &mut self.actors[uid];
@@ -1432,7 +1462,7 @@ impl FlatBattleState {
             let nb = self.map.neighbors[tu][d];
             if nb >= 0 && self.occ_actor[nb as usize] >= 0 {
                 let ou = self.occ_actor[nb as usize] as usize;
-                if ou != uid && self.actors[ou].alive() && self.actors[ou].side == a.side && self.actors[ou].faction == a.faction {
+                if ou != uid && self.actors[ou].alive() && self.actors[ou].side == a.side && self.actors[ou].faction == a.faction && a.same_layer(&self.actors[ou]) {
                     cnt += 1;
                 }
             }
@@ -1625,8 +1655,9 @@ impl FlatBattleState {
                     let d = c.map.tile_dist(a.tile, e.tile);
                     let lvl_b = (c.map.levels[a.tile as usize] - c.map.levels[e.tile as usize]).max(0) as i32;
                     let ev = a.effective_vision() + lvl_b;
-                    if d <= ev && crate::hex::has_los(&c.map, a.tile, e.tile) {
-                        if c.map.hides_entity[e.tile as usize] == 0 || d <= 1 {
+                    let los_ok = a.is_airborne() || e.is_airborne() || crate::hex::has_los(&c.map, a.tile, e.tile);
+                    if d <= ev && los_ok {
+                        if e.is_airborne() || c.map.hides_entity[e.tile as usize] == 0 || d <= 1 {
                             seen = true;
                             break;
                         }

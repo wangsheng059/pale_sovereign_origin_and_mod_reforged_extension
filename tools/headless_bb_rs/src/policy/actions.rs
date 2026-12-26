@@ -12,6 +12,7 @@ pub const REGIME_COUNTER_CONTROL: u8 = 3;
 pub const REGIME_ENEMY_AGGRO: u8 = 4; // Reforged Native Enemy AI alignment: high-aggression focus fire, flanking & 2-tile polearm sniping
 pub const REGIME_ENEMY_BC: u8 = 5;    // Gen 85: 80% Enemy BC (pure-CPU MLP) + 20% REGIME_ENEMY_AGGRO
 pub const REGIME_ENEMY_AGGRO_PURE: u8 = 6; // Explicit pure handwritten Aggro (bypassing Enemy BC for A/B benchmarks)
+pub const REGIME_NO_FALLBACK: u8 = 255; // Sentinel for scripted policy atomic calls: never recurse back into `step_actor_regime`
 
 pub const AOE_SWING_KIND: u8 = 38;
 pub const AOE_SPLIT_KIND: u8 = 39;
@@ -86,6 +87,8 @@ pub const UC_NECROSAVANT_BITE_KIND: u8 = 101;
 pub const UC_RAISE_DEAD_KIND: u8 = 102;
 pub const UC_SUMMON_MINION_KIND: u8 = 103;
 pub const UC_WAVE_OF_TERROR_KIND: u8 = 104;
+// Flight V4.0 (§7.6): Ground unit passing under 1–2 consecutive airborne tiles (`actives.pale_pass_under`)
+pub const PASS_UNDER_KIND: u8 = 105;
 
 // Subtype constants for compact subtype-bearing kinds
 pub const SM_STANCE_HALF_SWORD: i16 = 1;
@@ -318,6 +321,7 @@ pub fn atomic_kind_name(kind: u8) -> &'static str {
         102 => "uc_raise_dead",
         103 => "uc_summon_minion",
         104 => "uc_wave_of_terror",
+        105 => "pass_under",
         _ => "base",
     }
 }

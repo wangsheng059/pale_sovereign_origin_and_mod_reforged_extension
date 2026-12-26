@@ -3,9 +3,9 @@
 
 use super::{blows, steps, wins_draw, CUTOFF};
 use crate::combat::{can_use_recover, execute_attack, execute_recover};
-use crate::hex::zoc_count_at;
+use crate::hex::zoc_count_at_layer;
 use crate::policy::enemy::moves;
-use crate::policy::{execute_candidate_rs, shieldwall_costs, CandidateAction, REGIME_ENEMY_AGGRO, SHIELDWALL_KIND};
+use crate::policy::{execute_candidate_rs, shieldwall_costs, CandidateAction, REGIME_NO_FALLBACK, SHIELDWALL_KIND};
 use crate::state::*;
 
 /// `Const.AI.Behavior.Score.Recover` by the share of fatigue, dearer the later in the round.
@@ -18,8 +18,8 @@ const GUARDS: u16 = 300;
 /// Whether somebody is in reach of a man on foot, so that the draw here decides over recovering and the shield and the model must not.
 pub(crate) fn rules_stances(b: &FlatBattleState, uid: usize) -> bool {
     let a = &b.actors[uid];
-    b.has_own_ai(uid) && !b.is_mirror && a.uses_fatigue() && !a.is_ranged() && !a.mount.riding && b.actors[..b.n_actors].iter().any(|o| {
-        o.side != a.side && o.alive_on_map() && b.map.tile_dist(a.tile, o.tile) <= i32::from(a.pri_max_r).max(1)
+    b.has_own_ai(uid) && !b.is_mirror && !a.is_airborne() && a.uses_fatigue() && !a.is_ranged() && !a.mount.riding && b.actors[..b.n_actors].iter().any(|o| {
+        o.side != a.side && o.alive_on_map() && a.same_layer(o) && b.map.tile_dist(a.tile, o.tile) <= i32::from(a.pri_max_r).max(1)
     })
 }
 
@@ -83,21 +83,21 @@ fn shields_after_walk(b: &FlatBattleState, uid: usize) -> bool {
 
 pub(super) fn raise_shield(b: &mut FlatBattleState, uid: usize) -> u8 {
     let up = CandidateAction::new(SHIELDWALL_KIND, b.actors[uid].tile, -1, 0);
-    execute_candidate_rs(b, uid, &up, REGIME_ENEMY_AGGRO)
+    execute_candidate_rs(b, uid, &up, REGIME_NO_FALLBACK)
 }
 
 pub(super) fn can_shield(b: &FlatBattleState, uid: usize) -> bool {
     let a = &b.actors[uid];
     let (ap, fat) = shieldwall_costs(b, uid);
     let knows = a.has_skill_slot(SSID_SHIELDWALL) || a.flags2 & FL2_LIVE_SKILLS == 0 && a.skills & SK_SHIELDWALL != 0;
-    a.has_shield() && knows && a.effects & (EFF_SHIELDWALL | EFF_ADRENALINE) == 0 && a.ap >= ap
+    !a.is_airborne() && a.has_shield() && knows && a.effects & (EFF_SHIELDWALL | EFF_ADRENALINE) == 0 && a.ap >= ap
         && a.can_afford_skill_fat(fat) && !a.is_live_slot_root_unusable(SSID_SHIELDWALL)
 }
 
 fn recover_score(b: &FlatBattleState, uid: usize) -> f32 {
     let a = &b.actors[uid];
     let tired = f32::from(a.fat) / f32::from(a.fat_max.max(1));
-    if tired < 0.5 || !can_use_recover(a) || zoc_count_at(b, a.tile, a.side) > 0 {
+    if tired < 0.5 || !can_use_recover(a) || zoc_count_at_layer(b, a.tile, a.side, a.is_airborne()) > 0 {
         return 0.0;
     }
     let standing = || b.actors[..b.n_actors].iter().filter(|o| o.alive_on_map());

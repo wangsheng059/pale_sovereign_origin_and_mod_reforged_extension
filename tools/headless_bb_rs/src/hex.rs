@@ -9,9 +9,25 @@ use crate::state::{
 
 /// Whether `uid` could aim from `from` at somebody on `to`. Hills and trees never keep an enemy from shooting: over 1,700
 /// recorded shots he picked men behind them as often as others, even men whom none of his side had in sight.
+/// Airborne shooters and airborne targets ignore all terrain/obstacle LOS blocks (§2.1 / §2.8).
 #[inline]
 pub fn can_aim(b: &FlatBattleState, uid: usize, from: i16, to: i16) -> bool {
-    b.has_own_ai(uid) && !b.is_mirror || has_los(&b.map, from, to)
+    let tgt_air = to >= 0
+        && (to as usize) < b.map.n_tiles
+        && b.occ_actor[to as usize] >= 0
+        && b.actors[b.occ_actor[to as usize] as usize].is_airborne();
+    b.actors[uid].is_airborne()
+        || tgt_air
+        || (b.has_own_ai(uid) && !b.is_mirror)
+        || has_los(&b.map, from, to)
+}
+
+/// Layer-aware Line-of-Sight check: returns `true` whenever either endpoint is airborne (§2.1 / §2.8).
+#[inline]
+pub fn has_los_actors(b: &FlatBattleState, atk_uid: usize, atk_tile: i16, tgt_uid: usize, tgt_tile: i16) -> bool {
+    b.actors[atk_uid].is_airborne()
+        || b.actors[tgt_uid].is_airborne()
+        || has_los(&b.map, atk_tile, tgt_tile)
 }
 
 /// Exact Battle Brothers odd-q cube-coordinate hex Line-of-Sight check (symmetric, with 3D cliff overhang slope occlusion).
@@ -98,9 +114,17 @@ fn find_tile_approx(map: &FlatMap, x: i16, y: i16, t1: i16, t2: i16) -> i16 {
     -1
 }
 
-/// Count hostile Zone-of-Control enemies adjacent to `tile` (elevation diff <= 1).
+/// Count hostile ground Zone-of-Control enemies adjacent to `tile` (elevation diff <= 1).
+/// Airborne units do not write ground ZoC (§2.1 / §2.9.5 ①).
 #[inline]
 pub fn zoc_count_at(b: &FlatBattleState, tile: i16, side: u8) -> i32 {
+    zoc_count_at_layer(b, tile, side, false)
+}
+
+/// Count hostile Zone-of-Control enemies on `airborne` layer adjacent to `tile`
+/// (ground requires `|Δlevel| <= 1`; air-to-air ignores tile elevation diff per §2.1.2).
+#[inline]
+pub fn zoc_count_at_layer(b: &FlatBattleState, tile: i16, side: u8, airborne: bool) -> i32 {
     if tile < 0 || (tile as usize) >= b.map.n_tiles {
         return 0;
     }
@@ -113,18 +137,24 @@ pub fn zoc_count_at(b: &FlatBattleState, tile: i16, side: u8) -> i32 {
             continue;
         }
         let nu = nb as usize;
-        if (b.map.levels[nu] - t_lvl).abs() > 1 {
+        if !airborne && (b.map.levels[nu] - t_lvl).abs() > 1 {
             continue;
         }
         let oid = b.occ_actor[nu];
         if oid >= 0 {
             let oa = &b.actors[oid as usize];
-            if oa.side != side && oa.has_zoc() {
+            if oa.side != side && oa.has_zoc_on_layer(airborne) {
                 cnt += 1;
             }
         }
     }
     cnt
+}
+
+#[inline]
+pub fn actor_zoc_count_at(b: &FlatBattleState, uid: usize, tile: i16) -> i32 {
+    let a = &b.actors[uid];
+    zoc_count_at_layer(b, tile, a.side, a.is_airborne())
 }
 
 /// Whether `uid` leaves `tile` without being struck: immune to zones of control, out of sight, or `perk.rf_ghostlike` with at
@@ -162,7 +192,7 @@ pub fn adj_shieldwall_allies(b: &FlatBattleState, uid: usize) -> i32 {
         let oid = b.occ_actor[nb as usize];
         if oid >= 0 && (oid as usize) != uid {
             let oa = &b.actors[oid as usize];
-            if oa.alive() && oa.side == a.side && (oa.effects & EFF_SHIELDWALL) != 0 && oa.has_shield() {
+            if oa.alive() && oa.side == a.side && a.same_layer(oa) && (oa.effects & EFF_SHIELDWALL) != 0 && oa.has_shield() {
                 cnt += 1;
             }
         }
@@ -200,7 +230,7 @@ pub fn adj_phalanx_allies(b: &FlatBattleState, uid: usize) -> i32 {
         let oid = b.occ_actor[nb as usize];
         if oid >= 0 && (oid as usize) != uid {
             let oa = &b.actors[oid as usize];
-            if oa.side == a.side && is_phalanx_valid(oa) {
+            if oa.side == a.side && a.same_layer(oa) && is_phalanx_valid(oa) {
                 cnt += 1;
             }
         }
@@ -232,24 +262,25 @@ pub fn surrounded_count(b: &FlatBattleState, tgt_uid: usize) -> i32 {
     }
     let tu = t.tile as usize;
     let t_lvl = b.map.levels[tu];
+    let t_air = t.is_airborne();
     let mut cnt = 0i32;
     for d in 0..6 {
         let nb = b.map.neighbors[tu][d];
-        if nb < 0 || (b.map.levels[nb as usize] - t_lvl).abs() > 1 {
+        if nb < 0 || (!t_air && (b.map.levels[nb as usize] - t_lvl).abs() > 1) {
             continue;
         }
         let oid = b.occ_actor[nb as usize];
         if oid >= 0 {
             let oa = &b.actors[oid as usize];
-            if oa.side != t.side && oa.surrounds() {
+            if oa.side != t.side && oa.is_airborne() == t_air && oa.surrounds() {
                 cnt += 1;
             }
         }
     }
-    // Reforged `perk.rf_long_reach`: 2-tile hostile polearm melee with ZoC and LoS counts toward surround
+    // Reforged `perk.rf_long_reach`: 2-tile hostile polearm melee with ZoC and LoS counts toward surround (ground-only / same-layer, §2.8)
     for i in 0..b.n_actors {
         let oa = &b.actors[i];
-        if oa.alive() && oa.side != t.side && (oa.perks2 & PERK2_LONG_REACH) != 0 && oa.has_zoc() && oa.pri_max_r >= 2 && oa.tile >= 0 {
+        if oa.alive() && oa.side != t.side && oa.is_airborne() == t_air && (oa.perks2 & PERK2_LONG_REACH) != 0 && oa.has_zoc() && oa.pri_max_r >= 2 && oa.tile >= 0 {
             let any_wep_t = (oa.flags & (FL_HAS_POLEARM_WEP | FL_HAS_CLEAVER_WEP)) != 0
                 || (oa.flags2 & (FL2_HAS_MACE_WEP | FL2_HAS_HAMMER_WEP | FL2_HAS_SWORD_WEP | FL2_HAS_SPEAR_WEP | FL2_HAS_FLAIL_WEP | FL2_HAS_FIREARM | FL2_HAS_DAGGER_WEP)) != 0;
             let valid_lr_wep = if any_wep_t {
@@ -257,7 +288,7 @@ pub fn surrounded_count(b: &FlatBattleState, tgt_uid: usize) -> i32 {
             } else {
                 !oa.is_ranged()
             };
-            if valid_lr_wep && b.map.tile_dist(t.tile, oa.tile) == 2 && (b.map.levels[oa.tile as usize] - t_lvl).abs() <= 1 && has_los(&b.map, oa.tile, t.tile) {
+            if valid_lr_wep && b.map.tile_dist(t.tile, oa.tile) == 2 && (t_air || ((b.map.levels[oa.tile as usize] - t_lvl).abs() <= 1 && has_los(&b.map, oa.tile, t.tile))) {
                 cnt += 1;
             }
         }
@@ -317,18 +348,19 @@ pub fn compute_reachable(b: &FlatBattleState, uid: usize, max_ap: i16) -> ReachG
         n_reach: 0,
     };
     let a = &b.actors[uid];
-    if a.tile < 0 || max_ap < 1 || a.is_rooted() {
+    if a.tile < 0 || max_ap < 1 || a.is_rooted() || a.is_rider_stunned_aloft() {
         return out;
     }
+    let a_air = a.is_airborne();
     let avail_fat = a.move_fatigue_left();
     let start = a.tile as usize;
-    let weighted = a.side == 0 && a.uses_fatigue() && a.perks & crate::state::PERK_PATHFINDER != 0;
+    let weighted = !a_air && a.side == 0 && a.uses_fatigue() && a.perks & crate::state::PERK_PATHFINDER != 0;
     out.best_ap[start] = 0;
     out.best_fat[start] = 0;
 
-    // Record visited occupied-ally pass-through tiles so we reset their `best_ap`/`best_fat` back to `999`
+    // Record visited occupied-ally / fly-through tiles so we reset their `best_ap`/`best_fat` back to `999`
     // before returning, preserving the invariant that `best_ap[t] < 999` iff `t` is empty & reachable.
-    let mut pass_ally_tiles = [0usize; 64];
+    let mut pass_ally_tiles = [0usize; 128];
     let mut n_pass_ally = 0usize;
 
     // Small queue (512 entries accommodates re-relaxations through allied pass-through tiles).
@@ -344,8 +376,8 @@ pub fn compute_reachable(b: &FlatBattleState, uid: usize, max_ap: i16) -> ReachG
         let u_ap = out.best_ap[u];
         let u_fat = out.best_fat[u];
         let u_st = out.best_steps[u];
-        // Cannot keep walking through hostile ZoC (standard move stops on entering enemy ZoC).
-        if u != start && zoc_count_at(b, u as i16, a.side) > 0 && !slips_from(b, uid, u, |t| b.occ_actor[t]) {
+        // Cannot keep walking through hostile same-layer ZoC (standard move stops on entering enemy ZoC).
+        if u != start && zoc_count_at_layer(b, u as i16, a.side, a_air) > 0 && !slips_from(b, uid, u, |t| b.occ_actor[t]) {
             continue;
         }
         let u_lvl = b.map.levels[u];
@@ -355,13 +387,19 @@ pub fn compute_reachable(b: &FlatBattleState, uid: usize, max_ap: i16) -> ReachG
                 continue;
             }
             let nu = nb as usize;
-            if b.map.static_blocked[nu] != 0 {
+            if a_air {
+                if !crate::combat::can_fly_through(b, uid, nb) {
+                    continue;
+                }
+            } else if b.map.static_blocked[nu] != 0 {
                 continue;
             }
             let occ_id = b.occ_actor[nu];
-            let is_ally_pass = if occ_id >= 0 {
+            let is_pass_only = if a_air {
+                !crate::combat::can_hover_at(b, nb)
+            } else if occ_id >= 0 {
                 let oa = &b.actors[occ_id as usize];
-                if oa.alive() && oa.side == a.side {
+                if oa.alive() && oa.side == a.side && !oa.is_airborne() {
                     true
                 } else {
                     continue;
@@ -370,10 +408,16 @@ pub fn compute_reachable(b: &FlatBattleState, uid: usize, max_ap: i16) -> ReachG
                 false
             };
             let dl = b.map.levels[nu] - u_lvl;
-            if dl.abs() > a.climb() {
+            let max_climb = if a_air { 3 } else { a.climb() };
+            if dl.abs() > max_climb {
                 continue;
             }
-            let (step_ap, step_fat) = a.step_ap_fat(b.map.movement_key(nu), dl);
+            let (step_ap, step_fat) = if a_air {
+                // Airborne movement: 2 AP/step upfront (`mount::after_move` refunds +1 AP on first 2 steps for light riders) & fixed 3 fat/step (§2.1).
+                (2, 3)
+            } else {
+                a.step_ap_fat(b.map.movement_key(nu), dl)
+            };
             let nap = u_ap + step_ap;
             let nfat = u_fat + step_fat;
             // A later, less tiring route can invalidate a previously reached
@@ -381,17 +425,17 @@ pub fn compute_reachable(b: &FlatBattleState, uid: usize, max_ap: i16) -> ReachG
             if (nap > max_ap || nfat > avail_fat) && !(weighted && out.best_ap[nu] != 999) {
                 continue;
             }
-            // Disallow passing through an ally pinned in hostile ZoC (unless Banshee pass).
-            // Do not enforce a fixed 2-AP remainder here because reduced-AP movement states allow 1-AP steps:
-            // let each outgoing neighbor's actual `step_ap` / `step_fat` decide passability while
-            // `pass_ally_tiles` still resets every visited ally tile back to `999` (cannot stop on allies).
-            // Live BB tactical_navigator forbids stepping directly from one occupied allied tile onto another.
-            if is_ally_pass && u != start && b.occ_actor[u] >= 0 {
-                continue;
-            }
-            if is_ally_pass
-                && zoc_count_at(b, nu as i16, a.side) > 0 && !slips_from(b, uid, nu, |t| b.occ_actor[t])
-            {
+            if !a_air {
+                // Live BB tactical_navigator forbids stepping directly from one occupied allied tile onto another.
+                if is_pass_only && u != start && b.occ_actor[u] >= 0 {
+                    continue;
+                }
+                if is_pass_only
+                    && zoc_count_at(b, nu as i16, a.side) > 0 && !slips_from(b, uid, nu, |t| b.occ_actor[t])
+                {
+                    continue;
+                }
+            } else if is_pass_only && zoc_count_at_layer(b, nu as i16, a.side, true) > 0 {
                 continue;
             }
             if prefer_route(weighted, nap, nfat, out.best_ap[nu], out.best_fat[nu]) {
@@ -399,8 +443,8 @@ pub fn compute_reachable(b: &FlatBattleState, uid: usize, max_ap: i16) -> ReachG
                 out.best_ap[nu] = nap;
                 out.best_fat[nu] = nfat;
                 out.best_steps[nu] = u_st + 1;
-                if is_ally_pass {
-                    if first_visit && n_pass_ally < 64 {
+                if is_pass_only {
+                    if first_visit && n_pass_ally < pass_ally_tiles.len() {
                         pass_ally_tiles[n_pass_ally] = nu;
                         n_pass_ally += 1;
                     }
@@ -439,16 +483,17 @@ pub fn compute_reachable_view(view: &crate::state::PublicBoardView<'_>, uid: usi
         return out;
     }
     let a = &b.actors[uid];
-    if a.tile < 0 || max_ap < 1 || a.is_rooted() {
+    if a.tile < 0 || max_ap < 1 || a.is_rooted() || a.is_rider_stunned_aloft() {
         return out;
     }
+    let a_air = a.is_airborne();
     let avail_fat = a.move_fatigue_left();
     let start = a.tile as usize;
-    let weighted = a.side == 0 && a.uses_fatigue() && a.perks & crate::state::PERK_PATHFINDER != 0;
+    let weighted = !a_air && a.side == 0 && a.uses_fatigue() && a.perks & crate::state::PERK_PATHFINDER != 0;
     out.best_ap[start] = 0;
     out.best_fat[start] = 0;
 
-    let mut pass_ally_tiles = [0usize; 64];
+    let mut pass_ally_tiles = [0usize; 128];
     let mut n_pass_ally = 0usize;
     let mut q = [0usize; 512];
     let mut qh = 0usize;
@@ -462,7 +507,7 @@ pub fn compute_reachable_view(view: &crate::state::PublicBoardView<'_>, uid: usi
         let u_ap = out.best_ap[u];
         let u_fat = out.best_fat[u];
         let u_st = out.best_steps[u];
-        if u != start && view.zoc_count_at(u as i16, a.side) > 0 && !slips_from(b, uid, u, |t| view.occ_actor_at(t)) {
+        if u != start && view.zoc_count_at_layer(u as i16, a.side, a_air) > 0 && !slips_from(b, uid, u, |t| view.occ_actor_at(t)) {
             continue;
         }
         let u_lvl = b.map.levels[u];
@@ -472,25 +517,44 @@ pub fn compute_reachable_view(view: &crate::state::PublicBoardView<'_>, uid: usi
                 continue;
             }
             let nu = nb as usize;
-            if b.map.static_blocked[nu] != 0 {
+            let occ_id = view.occ_actor_at(nu);
+            if a_air {
+                if matches!(crate::combat::terrain_type(b, nb), Some(0)) {
+                    continue;
+                }
+                if occ_id >= 0 && (occ_id as usize) != uid {
+                    let ou = occ_id as usize;
+                    if view.is_alive_public(ou) && b.actors[ou].is_airborne() && b.actors[ou].side != a.side {
+                        continue;
+                    }
+                }
+            } else if b.map.static_blocked[nu] != 0 {
                 continue;
             }
-            let occ_id = view.occ_actor_at(nu);
-            let is_ally_pass = if occ_id >= 0 {
+            let is_ally_pass = if a_air {
+                occ_id >= 0
+                    || b.map.static_blocked[nu] != 0
+                    || matches!(crate::combat::terrain_type(b, nb), Some(0 | 9))
+            } else if occ_id >= 0 {
                 let ou = occ_id as usize;
-                if view.is_alive_public(ou) && b.actors[ou].side == a.side {
+                if view.is_alive_public(ou) && b.actors[ou].side == a.side && !b.actors[ou].is_airborne() {
                     true
                 } else {
-                    continue;
+                    continue
                 }
             } else {
                 false
             };
             let dl = b.map.levels[nu] - u_lvl;
-            if dl.abs() > a.climb() {
+            let max_climb = if a_air { 3 } else { a.climb() };
+            if dl.abs() > max_climb {
                 continue;
             }
-            let (step_ap, step_fat) = a.step_ap_fat(b.map.movement_key(nu), dl);
+            let (step_ap, step_fat) = if a_air {
+                (2, 3)
+            } else {
+                a.step_ap_fat(b.map.movement_key(nu), dl)
+            };
             let nap = u_ap + step_ap;
             let nfat = u_fat + step_fat;
             // A later, less tiring route can invalidate a previously reached
@@ -498,13 +562,17 @@ pub fn compute_reachable_view(view: &crate::state::PublicBoardView<'_>, uid: usi
             if (nap > max_ap || nfat > avail_fat) && !(weighted && out.best_ap[nu] != 999) {
                 continue;
             }
-            // Live BB tactical_navigator forbids stepping directly from one occupied allied tile onto another.
-            if is_ally_pass && u != start && view.occ_actor_at(u) >= 0 {
-                continue;
-            }
-            if is_ally_pass
-                && view.zoc_count_at(nu as i16, a.side) > 0 && !slips_from(b, uid, nu, |t| view.occ_actor_at(t))
-            {
+            if !a_air {
+                // Live BB tactical_navigator forbids stepping directly from one occupied allied tile onto another.
+                if is_ally_pass && u != start && view.occ_actor_at(u) >= 0 {
+                    continue;
+                }
+                if is_ally_pass
+                    && view.zoc_count_at(nu as i16, a.side) > 0 && !slips_from(b, uid, nu, |t| view.occ_actor_at(t))
+                {
+                    continue;
+                }
+            } else if is_ally_pass && view.zoc_count_at_layer(nu as i16, a.side, true) > 0 {
                 continue;
             }
             if prefer_route(weighted, nap, nfat, out.best_ap[nu], out.best_fat[nu]) {
@@ -513,7 +581,7 @@ pub fn compute_reachable_view(view: &crate::state::PublicBoardView<'_>, uid: usi
                 out.best_fat[nu] = nfat;
                 out.best_steps[nu] = u_st + 1;
                 if is_ally_pass {
-                    if first_visit && n_pass_ally < 64 {
+                    if first_visit && n_pass_ally < pass_ally_tiles.len() {
                         pass_ally_tiles[n_pass_ally] = nu;
                         n_pass_ally += 1;
                     }

@@ -131,7 +131,10 @@ fn jab(b: &mut FlatBattleState, uid: usize) -> bool {
             if b.map.tile_dist(a.tile, t.tile) > p.max_r {
                 break;
             }
-            if (b.map.levels[a.tile as usize] - b.map.levels[t.tile as usize]).abs() > 1 {
+            if !a.same_layer(t) {
+                continue;
+            }
+            if !a.is_airborne() && (b.map.levels[a.tile as usize] - b.map.levels[t.tile as usize]).abs() > 1 {
                 continue;
             }
             let (hp, wear) = expected_damage_against(b, uid, o, &p);
@@ -206,6 +209,9 @@ fn slay_value(b: &FlatBattleState, uid: usize, foe: usize, p: &AttackProfile) ->
 /// Cut the mount down when that beats a plain swing.
 fn step_slayer(b: &mut FlatBattleState, uid: usize) -> bool {
     let a = &b.actors[uid];
+    if a.is_airborne() {
+        return false;
+    }
     let Some(slot) = a.slay_mount_slot_idx().filter(|_| a.disarm_turns == 0) else { return false };
     let Some(p) = AttackProfile::secondary_slot_of(a, slot as i16) else { return false };
     if a.ap < p.ap_cost || !a.can_afford_skill_fat(p.fat_cost) {
@@ -214,7 +220,7 @@ fn step_slayer(b: &mut FlatBattleState, uid: usize) -> bool {
     let (from, side) = (a.tile, a.side);
     let target = (0..b.n_actors).filter(|&o| {
         let t = &b.actors[o];
-        t.side != side && t.alive_on_map() && t.mount.is_solid()
+        t.side != side && t.alive_on_map() && !t.is_airborne() && t.mount.is_solid()
             && (p.min_r..=p.max_r).contains(&b.map.tile_dist(from, t.tile))
             && (b.map.levels[from as usize] - b.map.levels[t.tile as usize]).abs() <= 1
     }).filter_map(|o| slay_value(b, uid, o, &p).map(|v| (o, v))).max_by(|x, y| x.1.total_cmp(&y.1));
@@ -270,9 +276,11 @@ fn ride_to_launch(b: &mut FlatBattleState, uid: usize) -> bool {
 }
 
 fn strike(b: &mut FlatBattleState, uid: usize) -> bool {
-    let Some(p) = mount_strike(&b.actors[uid]) else { return false };
+    let a = &b.actors[uid];
+    let Some(p) = mount_strike(a) else { return false };
     let target = enemies(b, uid).into_iter()
-        .take_while(|&o| b.map.tile_dist(b.actors[uid].tile, b.actors[o].tile) <= p.max_r)
+        .take_while(|&o| b.map.tile_dist(a.tile, b.actors[o].tile) <= p.max_r)
+        .filter(|&o| a.same_layer(&b.actors[o]))
         .min_by_key(|&o| b.actors[o].hp);
     target.is_some_and(|o| execute_strike(b, uid, o))
 }

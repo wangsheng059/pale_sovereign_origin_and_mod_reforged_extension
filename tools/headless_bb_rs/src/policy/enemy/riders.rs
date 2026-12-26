@@ -12,9 +12,9 @@ use crate::combat::{
     can_web, corpse_to_devour, execute_attack, execute_charge, execute_devour, execute_strike, execute_web, execute_wheel, hostiles_around, lane_open,
     move_actor, mount_strike, wheel_tiles, AttackProfile, MountStrike,
 };
-use crate::hex::{compute_reachable, zoc_count_at, ReachGrid};
+use crate::hex::{compute_reachable, zoc_count_at_layer, ReachGrid};
 use crate::policy::cavalry::change_weapon;
-use crate::policy::{execute_candidate_rs, shieldwall_costs, CandidateAction, REGIME_ENEMY_AGGRO, SHIELDWALL_KIND};
+use crate::policy::{execute_candidate_rs, shieldwall_costs, CandidateAction, REGIME_NO_FALLBACK, SHIELDWALL_KIND};
 use crate::state::*;
 
 /// `AI.Tactics`.
@@ -230,7 +230,7 @@ fn plan_ahead(b: &mut FlatBattleState, uid: usize, field: &Survey, picks: &Picks
     if a.mount.wheeled {
         return Ahead::Hold(None, 0.0);
     }
-    if a.is_rooted() || is_all_in(a) || zoc_count_at(b, a.tile, a.side) > 0 {
+    if a.is_rooted() || is_all_in(a) || zoc_count_at_layer(b, a.tile, a.side, a.is_airborne()) > 0 {
         return Ahead::Nothing;
     }
     let outlook = Outlook::of(b, uid, 0, 0);
@@ -292,7 +292,7 @@ fn best_stage(b: &FlatBattleState, uid: usize, field: &Survey, outlook: &Outlook
     let mut hopes: Vec<(f32, f32, i16)> = Vec::new();
     for &tile in &grid.reachable[..grid.n_reach] {
         let t = tile as usize;
-        if grid.best_steps[t] > STAGE_STEPS || grid.best_fat[t] > room || zoc_count_at(b, tile, a.side) > 0 || is_bad_tile(b, uid, tile) {
+        if grid.best_steps[t] > STAGE_STEPS || grid.best_fat[t] > room || zoc_count_at_layer(b, tile, a.side, a.is_airborne()) > 0 || is_bad_tile(b, uid, tile) {
             continue;
         }
         let gap = field.ally_distance(b, tile);
@@ -459,7 +459,12 @@ fn best_bite(b: &FlatBattleState, uid: usize) -> Option<Bite> {
     let fatigue = if venom { FAT_SERPENT_BITE } else { FAT_BITE };
     (0..b.n_actors).filter(|&o| {
         let t = &b.actors[o];
-        t.side != a.side && t.alive_on_map() && !t.non_combatant() && in_reach(b, a.tile, t.tile, &p)
+        let reach_ok = if a.is_airborne() {
+            (p.min_r.max(1)..=p.max_r).contains(&b.map.tile_dist(a.tile, t.tile))
+        } else {
+            in_reach(b, a.tile, t.tile, &p)
+        };
+        t.side != a.side && t.alive_on_map() && !t.non_combatant() && a.same_layer(t) && reach_ok
     }).map(|o| {
         let t = &b.actors[o];
         let blow = weigh(b, uid, o, p, false);
@@ -665,12 +670,17 @@ fn camel_screen(b: &FlatBattleState, uid: usize, field: &Survey) -> Option<(i16,
 /// only with enough points left for a blow, or to someone who does not hit back.
 fn approach(b: &mut FlatBattleState, uid: usize, field: &Survey) -> Option<u8> {
     let a = &b.actors[uid];
-    let engaged = zoc_count_at(b, a.tile, a.side) > 0;
+    let air = a.is_airborne();
+    let engaged = zoc_count_at_layer(b, a.tile, a.side, air) > 0;
     if engaged || a.is_rooted() {
         return stand(b, uid, field);
     }
     let swing = AttackProfile::reaction_of(a);
-    let nearest = field.foes.iter().map(|f| b.map.tile_dist(a.tile, f.tile)).min().unwrap_or(99);
+    let nearest = field.foes.iter()
+        .filter(|f| b.actors[f.uid].is_airborne() == air)
+        .map(|f| b.map.tile_dist(a.tile, f.tile))
+        .min()
+        .unwrap_or(99);
     // Out of everyone's way the ordinary march is as good.
     if nearest > i32::from(a.ap / 2) + swing.max_r.max(1) {
         return None;
@@ -687,7 +697,15 @@ fn approach(b: &mut FlatBattleState, uid: usize, field: &Survey) -> Option<u8> {
         let back = refund.min(i16::from(grid.best_steps[t])).min((grid.best_ap[t] - i16::from(grid.best_steps[t])).max(0));
         let can_strike = a.ap - grid.best_ap[t] + back >= swing.ap_cost && a.can_afford_skill_fat(swing.fat_cost);
         for f in &field.foes {
-            if !in_reach(b, tile, f.tile, &swing) {
+            if b.actors[f.uid].is_airborne() != air {
+                continue;
+            }
+            let reach_ok = if air {
+                (swing.min_r.max(1)..=swing.max_r).contains(&b.map.tile_dist(tile, f.tile))
+            } else {
+                in_reach(b, tile, f.tile, &swing)
+            };
+            if !reach_ok {
                 continue;
             }
             if !can_strike && !(f.backliner || f.fleeing || f.held || b.actors[f.uid].stood_still) {
@@ -716,10 +734,10 @@ fn stand(b: &mut FlatBattleState, uid: usize, field: &Survey) -> Option<u8> {
         !f.fleeing && acts_before(b, f.uid, uid) && (f.ranged || b.map.tile_dist(a.tile, f.tile) <= f.walk + f.reach)
     });
     let costs_a_charge = Outlook::of(b, uid, 0, 0).ready && !Outlook::of(b, uid, fatigue, 0).ready;
-    let can = a.skills & SK_SHIELDWALL != 0 && a.has_shield() && a.effects & EFF_SHIELDWALL == 0 && a.ap >= ap
+    let can = !a.is_airborne() && a.skills & SK_SHIELDWALL != 0 && a.has_shield() && a.effects & EFF_SHIELDWALL == 0 && a.ap >= ap
         && a.can_afford_skill_fat(fatigue) && !a.is_live_slot_root_unusable(SSID_SHIELDWALL);
     if !can || !threatened || costs_a_charge {
         return Some(idle(b, uid));
     }
-    Some(execute_candidate_rs(b, uid, &CandidateAction::new(SHIELDWALL_KIND, a.tile, -1, 0), REGIME_ENEMY_AGGRO))
+    Some(execute_candidate_rs(b, uid, &CandidateAction::new(SHIELDWALL_KIND, a.tile, -1, 0), REGIME_NO_FALLBACK))
 }

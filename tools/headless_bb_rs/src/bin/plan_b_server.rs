@@ -863,13 +863,13 @@ fn evaluate_plan_b_gen81(payload: &Value, req_body_bytes: usize, default_budget_
     let scores_r: Vec<f64> = combined.iter().map(|&x| round_dec(x, 3)).collect();
     let cand_q_r: Vec<f64> = cand_q.iter().map(|&x| round_dec(x, 3)).collect();
     let focus_target_id = if target_ext_id >= 0
-        && !matches!(best_kind, 14 | 18 | 24 | 66 | 69 | 70 | 79 | 84 | 90 | 91)
+        && !matches!(best_kind, 14 | 18 | 24 | 66 | 69 | 70 | 79 | 84 | 90 | 91 | 105)
     {
         target_ext_id
     } else {
         val_i64(payload, "squadFocusId", -1)
     };
-    let line_anchor = if dest_x >= 0 && matches!(best_kind, 15 | 16 | 46 | 47 | 48 | 55 | 56) {
+    let line_anchor = if dest_x >= 0 && matches!(best_kind, 15 | 16 | 46 | 47 | 48 | 55 | 56 | 105) {
         dest_x
     } else {
         val_i64(payload, "squadLine", 0)
@@ -1194,6 +1194,7 @@ fn handle_client(stream: TcpStream, st: Arc<ServerState>) {
             "GET" if path.starts_with("/health") => {
                 let health = json!({
                     "ok": true,
+                    "caps": ["flight1"],
                     "engine": st.engine_tag,
                     "model": st.engine_tag,
                     "protocol_version": GEN88_PROTOCOL_VERSION,
@@ -1405,6 +1406,7 @@ fn run_self_test(st: &ServerState) -> Result<(), String> {
 
 fn main() {
     let _ = rayon::ThreadPoolBuilder::new()
+        .thread_name(|i| format!("plan_b_worker_{i}"))
         .stack_size(SERVER_THREAD_STACK_BYTES)
         .build_global();
 

@@ -3,7 +3,7 @@
 
 use super::slips::freshness;
 use super::{blows, payable, wins_draw};
-use crate::policy::{execute_candidate_rs, execute_tactical_buff_targeted_rs, CandidateAction, BUFF_SUB_BEARDED_BLADE, RALLY_KIND, REGIME_ENEMY_AGGRO, RIPOSTE_KIND};
+use crate::policy::{execute_candidate_rs, execute_tactical_buff_targeted_rs, CandidateAction, BUFF_SUB_BEARDED_BLADE, RALLY_KIND, REGIME_NO_FALLBACK, RIPOSTE_KIND};
 use crate::state::*;
 
 /// Two who would strike at him, and who can fight.
@@ -26,6 +26,9 @@ pub(super) fn act(b: &mut FlatBattleState, uid: usize) -> bool {
 
 fn parry(b: &mut FlatBattleState, uid: usize) -> bool {
     let a = &b.actors[uid];
+    if a.is_airborne() {
+        return false;
+    }
     let blade = payable(a, SSID_RF_BEARDED_BLADE).is_some() && a.effects2 & EFF2_BEARDED_BLADE == 0;
     let riposte = payable(a, SSID_RIPOSTE).is_some() && a.effects & EFF_RIPOSTE == 0 && a.perks2 & PERK2_EN_GARDE == 0;
     if !(blade || riposte) || a.disarm_turns > 0 || a.effects & EFF_ADRENALINE != 0 {
@@ -33,7 +36,7 @@ fn parry(b: &mut FlatBattleState, uid: usize) -> bool {
     }
     let around = b.map.neighbors[a.tile as usize].into_iter().filter(|&t| t >= 0 && b.occ_actor[t as usize] >= 0);
     let opponents = around.map(|t| &b.actors[b.occ_actor[t as usize] as usize])
-        .filter(|o| o.side != a.side && !o.is_ranged() && !o.is_stunned() && o.morale != MORALE_FLEEING && o.msk >= SKILLED).count();
+        .filter(|o| o.side != a.side && a.same_layer(o) && !o.is_ranged() && !o.is_stunned() && o.morale != MORALE_FLEEING && o.msk >= SKILLED).count();
     if opponents < OPPONENTS || a.struck_at == 0 {
         return false;
     }
@@ -46,7 +49,7 @@ fn parry(b: &mut FlatBattleState, uid: usize) -> bool {
         return execute_tactical_buff_targeted_rs(b, uid, BUFF_SUB_BEARDED_BLADE, -1);
     }
     let up = CandidateAction::new(RIPOSTE_KIND, b.actors[uid].tile, -1, 0);
-    execute_candidate_rs(b, uid, &up, REGIME_ENEMY_AGGRO) == 1
+    execute_candidate_rs(b, uid, &up, REGIME_NO_FALLBACK) == 1
 }
 
 fn rally(b: &mut FlatBattleState, uid: usize) -> bool {
@@ -72,5 +75,5 @@ fn rally(b: &mut FlatBattleState, uid: usize) -> bool {
     }
     b.actors[uid].rallied_round = b.round;
     let call = CandidateAction::new(RALLY_KIND, b.actors[uid].tile, -1, 0);
-    execute_candidate_rs(b, uid, &call, REGIME_ENEMY_AGGRO) == 1
+    execute_candidate_rs(b, uid, &call, REGIME_NO_FALLBACK) == 1
 }

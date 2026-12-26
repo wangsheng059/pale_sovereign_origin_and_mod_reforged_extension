@@ -45,7 +45,7 @@ pub fn apply_devastating_shockwave(b: &mut FlatBattleState, atk_uid: usize, cent
             continue;
         }
         let vu = occ as usize;
-        if vu >= b.n_actors || !b.actors[vu].alive() || b.actors[vu].side == atk_side {
+        if vu >= b.n_actors || !b.actors[vu].alive() || b.actors[vu].side == atk_side || !b.actors[vu].same_layer(&b.actors[atk_uid]) {
             continue;
         }
         // Knockback if not immune/rooted/indomitable/hold_steady

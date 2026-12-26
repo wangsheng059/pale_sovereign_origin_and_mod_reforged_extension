@@ -381,6 +381,9 @@ struct StepContext<'a> {
 /// Execute one step of an actor under `regime` (`0=default`, `1=cover_screen`, `2=aggressive_hvt`, `3=counter_control`).
 /// Returns `0=END`, `1=ACTED_CONTINUE`, `2=WAIT`.
 pub fn step_actor_regime(b: &mut FlatBattleState, uid: usize, regime: u8) -> u8 {
+    if regime == REGIME_NO_FALLBACK {
+        return 0;
+    }
     match super::step_by_script(b, uid) {
         Some(result) => result,
         None => match super::tactics::maw_to_shun(b, uid) {

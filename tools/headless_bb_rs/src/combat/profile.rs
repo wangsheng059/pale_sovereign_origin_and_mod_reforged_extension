@@ -78,6 +78,7 @@ pub struct AttackProfile {
     /// `M.Battle.Reaction`: the free thrust of a braced spear, or of a spearwall.
     pub brace: bool,
     pub spearwall_reaction: bool,
+    pub dive_reaction: bool,
     /// Rear-charge tier (0..=2) of a charge's weapon stage.
     pub pincer: u8,
     /// Tiles run up by the charge behind a lance, at least 2; 0 = no charge.
@@ -365,6 +366,7 @@ impl AttackProfile {
             mount_strike: MountStrike::None,
             brace: false,
             spearwall_reaction: false,
+            dive_reaction: false,
             pincer: 0,
             couched: 0,
             charge_bonus: 0,
@@ -762,8 +764,9 @@ pub(super) fn ranged_cover_blockers(
     at: i16,
     tgt_uid: usize,
 ) -> impl Iterator<Item = usize> + '_ {
+    let tgt_air = b.actors[tgt_uid].is_airborne();
     let tt = b.actors[tgt_uid].tile;
-    let d = if at < 0 || tt < 0 { 0 } else { b.map.tile_dist(at, tt) };
+    let d = if at < 0 || tt < 0 || tgt_air { 0 } else { b.map.tile_dist(at, tt) };
     let side = b.actors[atk_uid].side;
     let around = if d < 2 { [-1; 6] } else { b.map.neighbors[tt as usize] };
     around.into_iter().filter_map(move |nb| {
@@ -773,7 +776,7 @@ pub(super) fn ranged_cover_blockers(
         let near = b.map.tile_dist(at, nb);
         let uid = b.occ_actor[nb as usize] as usize;
         let shoulder = near <= 1 && b.actors[uid].side == side;
-        (near < d && uid != atk_uid && b.actors[uid].alive() && !shoulder).then_some(uid)
+        (near < d && uid != atk_uid && b.actors[uid].alive() && !b.actors[uid].is_airborne() && !shoulder).then_some(uid)
     })
 }
 
@@ -792,7 +795,7 @@ pub fn find_ranged_cover_blocker_from_view(
     tgt_uid: usize,
 ) -> Option<usize> {
     let b = view.raw;
-    if atk_uid >= b.n_actors || tgt_uid >= b.n_actors || !view.is_alive_public(tgt_uid) {
+    if atk_uid >= b.n_actors || tgt_uid >= b.n_actors || !view.is_alive_public(tgt_uid) || b.actors[tgt_uid].is_airborne() {
         return None;
     }
     let tt = b.actors[tgt_uid].tile;
@@ -812,7 +815,7 @@ pub fn find_ranged_cover_blocker_from_view(
                 let d_nb = b.map.tile_dist(at, nb);
                 if d_nb < d {
                     let bu = occ as usize;
-                    if bu != atk_uid && view.is_alive_public(bu) {
+                    if bu != atk_uid && view.is_alive_public(bu) && !b.actors[bu].is_airborne() {
                         if d_nb <= 1 && b.actors[bu].side == atk_side {
                             continue;
                         }
@@ -832,6 +835,9 @@ pub fn find_ranged_cover_blocker_from_view(
 #[inline]
 pub fn can_use_recover(a: &FlatActor) -> bool {
     if (a.skills & SK_RECOVER) == 0 || !a.uses_fatigue() || a.is_uc_deathless() {
+        return false;
+    }
+    if a.is_rider_stunned_aloft() || (a.is_solo_flyer() && a.is_airborne()) {
         return false;
     }
     if a.is_live_slot_root_unusable(SSID_RECOVER) {
@@ -854,7 +860,7 @@ pub fn execute_recover(a: &mut FlatActor) -> bool {
     }
     a.va_tiles = 0;
     a.fat /= 2;
-    if a.mount.riding {
+    if a.mount.riding && !a.is_airborne() {
         a.mount.fat /= 2;
     }
     a.ap = 0;

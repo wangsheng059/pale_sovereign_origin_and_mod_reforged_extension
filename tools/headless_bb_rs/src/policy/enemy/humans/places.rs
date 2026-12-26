@@ -4,8 +4,8 @@
 //! clear enough to copy.
 
 use super::{blows, payable, wins_draw};
-use crate::hex::zoc_count_at;
-use crate::policy::{execute_candidate_rs, CandidateAction, REGIME_ENEMY_AGGRO};
+use crate::hex::zoc_count_at_layer;
+use crate::policy::{execute_candidate_rs, CandidateAction, REGIME_NO_FALLBACK};
 use crate::state::*;
 
 const ROTATION_KIND: u8 = 14;
@@ -23,15 +23,16 @@ pub(super) fn change(b: &mut FlatBattleState, uid: usize) -> bool {
     let Some(friend) = friend(b, uid) else { return false };
     let other = blows::attack_scores(b, uid).map_or(1.0, |(all, _)| all);
     let swap = CandidateAction::new(ROTATION_KIND, b.actors[friend].tile, friend as i16, 0);
-    wins_draw(b, SCORE, other) && execute_candidate_rs(b, uid, &swap, REGIME_ENEMY_AGGRO) == 1
+    wins_draw(b, SCORE, other) && execute_candidate_rs(b, uid, &swap, REGIME_NO_FALLBACK) == 1
 }
 
 fn friend(b: &FlatBattleState, uid: usize) -> Option<usize> {
     let a = &b.actors[uid];
+    let air = a.is_airborne();
     let (_, fatigue) = payable(a, SSID_ROTATION).filter(|_| !a.is_rooted() && !a.is_ranged() && a.last_rot_partner_uid < 0)?;
-    let mine = zoc_count_at(b, a.tile, a.side);
+    let mine = zoc_count_at_layer(b, a.tile, a.side, air);
     let helps = |o: &FlatActor| {
-        let his = zoc_count_at(b, o.tile, o.side);
+        let his = zoc_count_at_layer(b, o.tile, o.side, air);
         // Barbarians from the second rank go to the front.
         fatigue <= FURY_FATIGUE && mine == 0 && his >= PRESSED
             || his >= mine + PRESSED && left(o) < SPENT && left(a) >= FRESH
@@ -42,7 +43,9 @@ fn friend(b: &FlatBattleState, uid: usize) -> Option<usize> {
         .map(|t| b.occ_actor[t as usize] as usize)
         .filter(|&i| {
             let o = &b.actors[i];
-            o.side == a.side && o.alive_on_map() && !o.is_ranged() && !o.is_rooted() && !o.is_stunned() && helps(o)
+            o.side == a.side && o.alive_on_map() && a.same_layer(o)
+                && (air || (b.map.levels[a.tile as usize] - b.map.levels[o.tile as usize]).abs() <= 1)
+                && !o.is_ranged() && !o.is_rooted() && !o.is_stunned() && helps(o)
         })
         .min_by(|&x, &y| left(&b.actors[x]).total_cmp(&left(&b.actors[y])))
 }

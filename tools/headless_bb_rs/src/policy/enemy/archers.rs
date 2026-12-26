@@ -5,8 +5,8 @@ use super::riders::could_charge;
 use super::strike::{fatigue_price, hurt, mount_fatigue_price, swing_hurt, target_value, DAMAGE_VALUE};
 use super::survey::{is_bad_tile, Survey, PURSUE_OTHER};
 use crate::combat::{ai_hitchance, execute_attack, execute_wheel, hostiles_around, move_actor, wheel_tiles, AttackProfile};
-use crate::hex::{can_aim, compute_reachable, zoc_count_at, ReachGrid};
-use crate::policy::{execute_candidate_rs, has_usable_ammo, is_ranged_ammo_depleted, CandidateAction, REGIME_ENEMY_AGGRO, RELOAD_KIND};
+use crate::hex::{can_aim, compute_reachable, zoc_count_at_layer, ReachGrid};
+use crate::policy::{execute_candidate_rs, has_usable_ammo, is_ranged_ammo_depleted, CandidateAction, REGIME_NO_FALLBACK, RELOAD_KIND};
 use crate::state::*;
 
 /// `PaleSovereign.FireAI`.
@@ -81,12 +81,12 @@ fn targets(b: &FlatBattleState, uid: usize) -> Vec<usize> {
 /// `FireAI.estimate`: what the fire adds to an arrow that hits.
 fn fire_damage(b: &FlatBattleState, foe: usize) -> f32 {
     let t = &b.actors[foe];
-    if t.effects2 & EFF2_IMM_FIRE != 0 {
+    if t.is_airborne() || t.effects2 & EFF2_IMM_FIRE != 0 {
         return 0.0;
     }
     let mut burns = 1.0;
     if b.fire_tile_turns[t.tile as usize] == 0 {
-        burns += if t.is_rooted() || zoc_count_at(b, t.tile, t.side) > 0 { STAY_ENGAGED } else { STAY_FREE };
+        burns += if t.is_rooted() || zoc_count_at_layer(b, t.tile, t.side, false) > 0 { STAY_ENGAGED } else { STAY_FREE };
     }
     let raw = BURN * t.hide().factor(DamageKind::Burning, false) * t.recv_fire;
     let worn = f32::from(t.body_arm.max(0)).min(BURN);
@@ -129,7 +129,7 @@ const SHIFT: f32 = 0.75;
 /// better. Plain shots stay with the ordinary policy.
 pub(super) fn burn(b: &mut FlatBattleState, uid: usize) -> Option<u8> {
     let a = &b.actors[uid];
-    if !a.is_ranged() || a.mount.riding || !a.may_shoot(zoc_count_at(b, a.tile, a.side) as i32) {
+    if !a.is_ranged() || a.mount.riding || !a.may_shoot(zoc_count_at_layer(b, a.tile, a.side, a.is_airborne()) as i32) {
         return None;
     }
     let (shots, origin, fresh) = (shots(a), a.tile, a.tiles_moved == 0 && a.used_skill == 0);
@@ -186,7 +186,7 @@ fn ways(b: &FlatBattleState, uid: usize, field: &Survey, hurts: &[f32], grid: &R
     let a = &b.actors[uid];
     let refund = if a.mount.light { 2 - i16::from(a.mount.refunded.min(2)) } else { 0 };
     grid.reachable[..grid.n_reach].iter().filter(|&&t| {
-        grid.best_steps[t as usize] <= 4 && zoc_count_at(b, t, a.side) == 0 && !is_bad_tile(b, uid, t)
+        grid.best_steps[t as usize] <= 4 && zoc_count_at_layer(b, t, a.side, a.is_airborne()) == 0 && !is_bad_tile(b, uid, t)
     }).map(|&tile| {
         let t = tile as usize;
         let steps = i16::from(grid.best_steps[t]);
@@ -218,14 +218,14 @@ fn reload_cost(b: &FlatBattleState, uid: usize) -> Option<i16> {
 
 fn reload(b: &mut FlatBattleState, uid: usize) -> Option<u8> {
     let tile = b.actors[uid].tile;
-    Some(execute_candidate_rs(b, uid, &CandidateAction::new(RELOAD_KIND, tile, -1, 0), REGIME_ENEMY_AGGRO))
+    Some(execute_candidate_rs(b, uid, &CandidateAction::new(RELOAD_KIND, tile, -1, 0), REGIME_NO_FALLBACK))
 }
 
 /// The turn of a rider who shoots; `None` leaves the step to the ordinary policy, which brings him into range.
 pub(super) fn step(b: &mut FlatBattleState, uid: usize, field: &Survey) -> Option<u8> {
     let hurts: Vec<f32> = field.foes.iter().map(|f| swing_hurt(b, f.uid, uid)).collect();
     let a = &b.actors[uid];
-    if zoc_count_at(b, a.tile, a.side) > 0 {
+    if zoc_count_at_layer(b, a.tile, a.side, a.is_airborne()) > 0 {
         return wheel_out(b, uid, field, &hurts);
     }
     let grid = compute_reachable(b, uid, a.ap);

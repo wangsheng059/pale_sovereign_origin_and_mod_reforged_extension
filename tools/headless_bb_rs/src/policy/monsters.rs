@@ -109,7 +109,7 @@ pub fn execute_mon_swallow_rs(b: &mut FlatBattleState, uid: usize, ti: usize) ->
         return false;
     }
     let a = b.actors[uid];
-    if (a.tac_abil_mask & TAC_MON_SWALLOW) == 0 || a.nach_tier < 3 || a.swallowed_uid >= 0 {
+    if (a.tac_abil_mask & TAC_MON_SWALLOW) == 0 || a.is_airborne() || b.actors[ti].is_airborne() || a.nach_tier < 3 || a.swallowed_uid >= 0 {
         return false;
     }
     // Gen 88 (#61): Hostile target, and enemy Nachzehrer can only swallow player-controlled units!
@@ -161,7 +161,7 @@ pub fn execute_mon_serpent_hook_rs(b: &mut FlatBattleState, uid: usize, ti: usiz
         return false;
     }
     let a = b.actors[uid];
-    if (a.tac_abil_mask & TAC_MON_SERPENT_HOOK) == 0 || a.is_rooted() {
+    if (a.tac_abil_mask & TAC_MON_SERPENT_HOOK) == 0 || a.is_airborne() || b.actors[ti].is_airborne() || a.is_rooted() {
         return false;
     }
     let (ap_c, fat_c) = a.slot_ap_fat(SSID_SERPENT_HOOK, 6, 20);
@@ -265,7 +265,11 @@ pub fn execute_mon_tail_slam_sub_rs(b: &mut FlatBattleState, uid: usize, aim_t: 
     }
     let a = b.actors[uid];
     let own_t = a.tile;
-    if own_t < 0 || (own_t as usize) >= b.map.n_tiles {
+    if own_t < 0
+        || (own_t as usize) >= b.map.n_tiles
+        || (a.tac_abil_mask & TAC_MON_TAIL_SLAM_ANY) == 0
+        || a.is_airborne()
+    {
         return false;
     }
     let own_lvl = b.map.levels[own_t as usize];
@@ -330,7 +334,7 @@ pub fn execute_mon_tail_slam_sub_rs(b: &mut FlatBattleState, uid: usize, aim_t: 
                 } else {
                     b.actors[u].side != side && (b.actors[u].effects2 & EFF2_LINDWURM_FLAG) == 0
                 };
-                if u != uid && b.actors[u].alive() && !b.actors[u].non_combatant() && hit_ok {
+                if u != uid && b.actors[u].alive() && !b.actors[u].non_combatant() && !b.actors[u].is_airborne() && hit_ok {
                     tgts[nt] = u;
                     nt += 1;
                     if b.actors[u].side != side {

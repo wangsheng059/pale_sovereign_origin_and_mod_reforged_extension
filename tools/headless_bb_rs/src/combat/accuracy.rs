@@ -49,7 +49,12 @@ pub fn calc_hitchance(b: &FlatBattleState, atk_uid: usize, tgt_uid: usize, prof:
         return 100;
     }
     let d = b.map.tile_dist(atk.tile, tgt.tile);
-    let lvl_diff = (b.map.levels[tgt.tile as usize] - b.map.levels[atk.tile as usize]) as i32;
+    let both_air = atk.is_airborne() && tgt.is_airborne();
+    let lvl_diff = if both_air {
+        0
+    } else {
+        (b.map.levels[tgt.tile as usize] - b.map.levels[atk.tile as usize]) as i32
+    };
     let adj_sw = adj_shieldwall_allies(b, tgt_uid);
     let wight_delta = 2.0 * (f32::from(b.wight_adjacent_allies(tgt_uid)) - f32::from(tgt.pale.wight_adjacency_at_capture));
 
@@ -114,6 +119,13 @@ pub fn calc_hitchance(b: &FlatBattleState, atk_uid: usize, tgt_uid: usize, prof:
             def_val = 50.0 + (def_val - 50.0) * 0.5;
         }
         to_hit = atk_val - def_val + ((d - prof.min_r).max(0) * dyn_hpt) as f32;
+        if atk.is_airborne()
+            && !tgt.is_airborne()
+            && !prof.is_corpse_shot
+            && prof.mount_strike == super::profile::MountStrike::None
+        {
+            to_hit += 5.0;
+        }
     } else {
         let mut dyn_hb = prof.hit_bonus;
         // Gen 88 (#59): Non-player-controlled `rf_sword_thrust` & `lunge` incur -20 MSk (avoid double-penalty if live slot already baked it)
@@ -171,7 +183,12 @@ pub fn calc_hitchance(b: &FlatBattleState, atk_uid: usize, tgt_uid: usize, prof:
                 if nb_lb >= 0 && b.occ_actor[nb_lb as usize] >= 0 {
                     let ou_lb = b.occ_actor[nb_lb as usize] as usize;
                     let oa_lb = &b.actors[ou_lb];
-                    if oa_lb.alive() && oa_lb.side == atk.side && !oa_lb.is_undead() && oa_lb.morale == MORALE_CONFIDENT {
+                    if oa_lb.alive()
+                        && oa_lb.same_layer(atk)
+                        && oa_lb.side == atk.side
+                        && !oa_lb.is_undead()
+                        && oa_lb.morale == MORALE_CONFIDENT
+                    {
                         msk_add += 5.0;
                         break;
                     }
@@ -214,10 +231,15 @@ pub fn calc_hitchance(b: &FlatBattleState, atk_uid: usize, tgt_uid: usize, prof:
         // Exact Reforged `rf_reach` triangle sum `5, 4, 3, 2, 1` using dynamic `effective_reach` (halved on root!) & `hit_enemies_mask`
         if !prof.ghost_touch && atk.aff_reach != 0 && tgt.aff_reach != 0 && d <= 2 && !((atk.effects & EFF_GHOST_RACIAL) != 0 && atk_eff_reach <= 0) {
             let mut reach_los = true;
-            if d == 2 {
+            if d == 2 && !both_air {
                 for dir in 0..6 {
                     let nb = b.map.neighbors[atk.tile as usize][dir];
-                    if nb >= 0 && b.map.tile_dist(nb, tgt.tile) == 1 && (b.occ_actor[nb as usize] >= 0 || b.map.static_blocked[nb as usize] != 0) {
+                    if nb >= 0
+                        && b.map.tile_dist(nb, tgt.tile) == 1
+                        && (b.map.static_blocked[nb as usize] != 0
+                            || (b.occ_actor[nb as usize] >= 0
+                                && !b.actors[b.occ_actor[nb as usize] as usize].is_airborne()))
+                    {
                         reach_los = false;
                         break;
                     }

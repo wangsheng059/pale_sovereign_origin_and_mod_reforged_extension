@@ -76,6 +76,7 @@ pub(crate) fn end_turn(b: &mut FlatBattleState, uid: usize) {
     }
     let a = &b.actors[uid];
     if !a.alive_on_map()
+        || a.is_airborne()
         || a.is_undead()
         || a.perks2 & PERK2_IMM_POISON != 0
         || a.miasma_mult <= 0.0

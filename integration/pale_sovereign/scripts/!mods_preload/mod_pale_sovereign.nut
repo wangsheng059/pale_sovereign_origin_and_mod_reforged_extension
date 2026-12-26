@@ -121,6 +121,7 @@
     foreach (file in [
         "flight_hooks",
         "flight_charge",
+        "flight_ai",
         "flight_visuals",
         "flight_ui"
     ])

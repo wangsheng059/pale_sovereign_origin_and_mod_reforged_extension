@@ -370,6 +370,7 @@ pub fn execute_hook_shield_rs(b: &mut FlatBattleState, uid: usize, ti: usize) ->
     let a = b.actors[uid];
     let t = b.actors[ti];
     if (a.tac_abil_mask & TAC_HOOK_SHIELD) == 0
+        || !a.same_layer(&t)
         || a.disarm_turns != 0
         || t.side == a.side
         || !t.has_shield()
@@ -436,7 +437,7 @@ pub fn execute_line_breaker_rs(b: &mut FlatBattleState, uid: usize, ti: usize) -
     if !has_native_lb && !has_temp_lb {
         return false;
     }
-    if a.is_rooted() || a.is_live_slot_root_unusable(SSID_LINE_BREAKER) {
+    if a.is_airborne() || b.actors[ti].is_airborne() || a.is_rooted() || a.is_live_slot_root_unusable(SSID_LINE_BREAKER) {
         return false;
     }
     let (ap_c, fat_c) = line_breaker_price(&a);
@@ -524,7 +525,7 @@ pub fn execute_sm_tackle_rs(b: &mut FlatBattleState, uid: usize, ti: usize) -> b
         return false;
     }
     let a = b.actors[uid];
-    if (a.tac_abil_mask & TAC_SM_TACKLE) == 0 || a.is_rooted() || b.actors[ti].is_rooted() {
+    if (a.tac_abil_mask & TAC_SM_TACKLE) == 0 || a.is_airborne() || b.actors[ti].is_airborne() || a.is_rooted() || b.actors[ti].is_rooted() {
         return false;
     }
     let (ap_c, fat_c) = a.slot_ap_fat(SSID_SM_TACKLE, 6, 15);

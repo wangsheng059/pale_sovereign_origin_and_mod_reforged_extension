@@ -11,7 +11,7 @@ use super::necromancy::{can_cast_weaken, find_adj_or_self_corpse, weaken_target_
 use super::focus::is_side_focus_target;
 use super::geometry::{
     aoe_reap_or_thresh_tiles, aoe_split_tiles, aoe_swing_tiles, eval_aoe_tiles,
-    handgonne_cone_tiles,
+    eval_aoe_tiles_layer, handgonne_cone_tiles,
 };
 use super::equipment::juggernaut_charge_info;
 use super::ghost::{ghost_can_act, ghost_wail_targets, is_morale_target, nether_landing};
@@ -26,7 +26,7 @@ use super::control::{
     has_usable_ammo, has_valid_knockback_dest, is_ranged_ammo_depleted,
 };
 use crate::combat::*;
-use crate::hex::{compute_reachable, has_los, zoc_count_at};
+use crate::hex::{compute_reachable, has_los, has_los_actors, zoc_count_at};
 use crate::state::*;
 
 mod attacks;
@@ -279,7 +279,7 @@ fn generate_candidates_inner(b: &FlatBattleState, uid: usize, max_k: usize, is_w
                 let fe = &b.actors[fi];
                 let d = b.map.tile_dist(a.tile, fe.tile);
                 let dl = ((b.map.levels[a.tile as usize] - b.map.levels[fe.tile as usize]) as i32).max(0);
-                d >= pri_chk.min_r && d <= pri_chk.max_r + dl && has_los(&b.map, a.tile, fe.tile)
+                d >= pri_chk.min_r && d <= pri_chk.max_r + dl && has_los_actors(b, uid, a.tile, fi, fe.tile)
             });
         if !has_shot_now {
             push_cand_dedup(&mut alts, CandidateAction::new(HOLD_PASS_KIND, a.tile, -1, 96));
@@ -453,6 +453,9 @@ fn generate_candidates_inner(b: &FlatBattleState, uid: usize, max_k: usize, is_w
             has_unacted_melee_2_4 = true;
         }
         if (e.flags2 & FL2_HAS_CHARGE) != 0 && df <= 8 {
+            has_orc_charger_threat = true;
+            if e_zoc == 0 && df < min_charger_d { min_charger_d = df; }
+        } else if e.is_airborne() && !e.is_ranged() && e.flight.can_dive_on_round(b.round) && df <= 6 {
             has_orc_charger_threat = true;
             if e_zoc == 0 && df < min_charger_d { min_charger_d = df; }
         } else if (e.flags2 & FL2_HAS_LINE_BREAKER) != 0 && df <= 3 {

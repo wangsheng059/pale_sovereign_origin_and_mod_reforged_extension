@@ -45,6 +45,7 @@ pub mod enemy;
 mod equipment;
 mod execution;
 mod field_skills;
+mod flight;
 mod focus;
 mod geometry;
 mod ghost;
@@ -94,12 +95,14 @@ pub(crate) use enemy::{
 pub use equipment::{execute_juggernaut_charge, execute_qh_swap, juggernaut_charge_info};
 pub use execution::execute_candidate_rs;
 pub(crate) use execution::take_passing_step;
+pub use flight::step_flyer;
 pub use beast_skills::{can_spin_web, execute_spider_web, is_charmable, nightmare_damage};
 pub use focus::{
     compute_public_focus_targets_for_side, is_side_focus_target, refresh_public_focus_blackboard,
 };
 pub use geometry::{
-    aoe_reap_or_thresh_tiles, aoe_split_tiles, aoe_swing_tiles, eval_aoe_tiles, handgonne_cone_tiles,
+    aoe_reap_or_thresh_tiles, aoe_split_tiles, aoe_swing_tiles, eval_aoe_tiles,
+    eval_aoe_tiles_layer, handgonne_cone_tiles,
 };
 pub use ghost::{execute_ghost_skill, spread_ghost_grief};
 pub use monsters::{

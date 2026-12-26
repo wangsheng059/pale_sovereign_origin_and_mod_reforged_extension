@@ -421,12 +421,19 @@ pub(super) fn add_control_actions(
                         continue;
                     }
                     let e = &b.actors[fi];
-                    let is_swarm_fodder = e.hp_max <= 70 && (e.flags & (FL_HVT_ELITE | FL_HVT_CASTER)) == 0 && (e.effects & EFF_CHAMPION) == 0;
-                    if !e.is_rooted() && (e.flags & FL_IMM_ROOT) == 0 && e.base_reach < 9 {
+                    let is_swarm_fodder = !e.is_airborne() && e.hp_max <= 70 && (e.flags & (FL_HVT_ELITE | FL_HVT_CASTER)) == 0 && (e.effects & EFF_CHAMPION) == 0;
+                    if can_net_target(e) {
                         let d = b.map.tile_dist(a.tile, e.tile);
-                        if d >= net_rmin && d <= net_rmax && (b.map.levels[a.tile as usize] - b.map.levels[e.tile as usize]).abs() <= 1 {
+                        let max_dl = if e.is_airborne() { 2 } else { 1 };
+                        let los_ok = !e.is_airborne() || has_los_actors(b, uid, a.tile, fi, e.tile);
+                        if d >= net_rmin && d <= net_rmax && (b.map.levels[a.tile as usize] - b.map.levels[e.tile as usize]).abs() <= max_dl && los_ok {
                             let bsk_b = if (e.flags2 & FL2_IS_ORC_BERSERKER) != 0 { 45.0 } else { 0.0 };
-                            let sc = enemy_threat_score(e) + bsk_b;
+                            let sc = if e.is_airborne() {
+                                let hc = net_hitchance_vs_airborne(b, uid, fi) as f32 * 0.01;
+                                hc * (enemy_threat_score(e) + 75.0)
+                            } else {
+                                enemy_threat_score(e) + bsk_b
+                            };
                             if !is_swarm_fodder {
                                 items.push((sc, fi as i16));
                             } else if is_wide_enum {
@@ -459,12 +466,19 @@ pub(super) fn add_control_actions(
                     continue;
                 }
                 let e = &b.actors[fi];
-                let is_swarm_fodder = e.hp_max <= 70 && (e.flags & (FL_HVT_ELITE | FL_HVT_CASTER)) == 0 && (e.effects & EFF_CHAMPION) == 0;
-                if !e.is_rooted() && (e.flags & FL_IMM_ROOT) == 0 && e.base_reach < 9 {
+                let is_swarm_fodder = !e.is_airborne() && e.hp_max <= 70 && (e.flags & (FL_HVT_ELITE | FL_HVT_CASTER)) == 0 && (e.effects & EFF_CHAMPION) == 0;
+                if can_net_target(e) {
                     let d = b.map.tile_dist(a.tile, e.tile);
-                    if d >= net_rmin && d <= net_rmax && (b.map.levels[a.tile as usize] - b.map.levels[e.tile as usize]).abs() <= 1 {
+                    let max_dl = if e.is_airborne() { 2 } else { 1 };
+                    let los_ok = !e.is_airborne() || has_los_actors(b, uid, a.tile, fi, e.tile);
+                    if d >= net_rmin && d <= net_rmax && (b.map.levels[a.tile as usize] - b.map.levels[e.tile as usize]).abs() <= max_dl && los_ok {
                         let bsk_b = if (e.flags2 & FL2_IS_ORC_BERSERKER) != 0 { 45.0 } else { 0.0 };
-                        let sc = enemy_threat_score(e) + bsk_b;
+                        let sc = if e.is_airborne() {
+                            let hc = net_hitchance_vs_airborne(b, uid, fi) as f32 * 0.01;
+                            hc * (enemy_threat_score(e) + 75.0)
+                        } else {
+                            enemy_threat_score(e) + bsk_b
+                        };
                         if !is_swarm_fodder {
                             items.push((sc, fi as i16));
                         } else if is_wide_enum {
@@ -506,6 +520,9 @@ pub(super) fn add_control_actions(
                         continue;
                     }
                     let e = &b.actors[fi];
+                    if a.is_airborne() || e.is_airborne() {
+                        continue;
+                    }
                     let d = b.map.tile_dist(a.tile, e.tile);
                     if !e.is_rooted()
                         && (e.flags & FL_IMM_ROOT) == 0 && !e.resists_pull()
@@ -558,6 +575,9 @@ pub(super) fn add_control_actions(
                             continue;
                         }
                         let e = &b.actors[fi];
+                        if !a.same_layer(e) || (is_stomp && e.is_airborne()) {
+                            continue;
+                        }
                         let d = b.map.tile_dist(a.tile, e.tile);
                         let can_stun_tgt = !e.is_stunned()
                             && (e.flags & FL_IMM_STUN) == 0
@@ -565,7 +585,7 @@ pub(super) fn add_control_actions(
                         if (can_stun_tgt || is_stomp)
                             && d >= rmin_st
                             && d <= rmax_st
-                            && (b.map.levels[a.tile as usize] - b.map.levels[e.tile as usize]).abs() <= 1
+                            && (a.is_airborne() || (b.map.levels[a.tile as usize] - b.map.levels[e.tile as usize]).abs() <= 1)
                         {
                             let st_p = if is_stomp {
                                 AttackProfile::pale_heavy_stomp_of(&a, si as i8)
@@ -608,13 +628,16 @@ pub(super) fn add_control_actions(
                         continue;
                     }
                     let e = &b.actors[fi];
+                    if !a.same_layer(e) {
+                        continue;
+                    }
                     let d = b.map.tile_dist(a.tile, e.tile);
                     if !e.is_stunned()
                         && (e.flags & FL_IMM_STUN) == 0
                         && (e.effects & (EFF_INDOMITABLE | EFF_HOLD_STEADY)) == 0
                         && d >= rmin_st
                         && d <= rmax_st
-                        && (b.map.levels[a.tile as usize] - b.map.levels[e.tile as usize]).abs() <= 1
+                        && (a.is_airborne() || (b.map.levels[a.tile as usize] - b.map.levels[e.tile as usize]).abs() <= 1)
                     {
                         let mut st_p = AttackProfile::primary_of(&a);
                         st_p.ap_cost = ap_st;
@@ -631,7 +654,8 @@ pub(super) fn add_control_actions(
             }
         }
     }
-    let can_bag_whip = (a.flags & FL_BAG_WHIP) != 0 && !a.is_2h() && !a.has_shield();
+    let can_bag_whip = (a.flags & FL_BAG_WHIP) != 0
+        && ((!a.is_2h() && !a.has_shield()) || a.bag_dis_cost[0] >= 0);
     if a.disarm_turns == 0 {
         let (dis_slots, n_dis_slots) = a.matching_skill_slot_indices(&[SSID_DISARM]);
         if n_dis_slots > 0 {
@@ -648,12 +672,12 @@ pub(super) fn add_control_actions(
                             continue;
                         }
                         let e = &b.actors[fi];
-                        if e.disarm_turns == 0 && (e.flags & FL_IMM_DISARM) == 0 && !e.is_ranged() && e.pri_is_wep != 0 {
+                        if a.same_layer(e) && e.disarm_turns == 0 && (e.flags & FL_IMM_DISARM) == 0 && !e.is_ranged() && e.pri_is_wep != 0 {
                             let d = b.map.tile_dist(a.tile, e.tile);
                             if d >= dis_rmin
                                 && d <= dis_rmax
-                                && (b.map.levels[a.tile as usize] - b.map.levels[e.tile as usize]).abs() <= 1
-                                && has_los(&b.map, a.tile, e.tile)
+                                && (a.is_airborne() || (b.map.levels[a.tile as usize] - b.map.levels[e.tile as usize]).abs() <= 1)
+                                && has_los_actors(b, uid, a.tile, fi, e.tile)
                             {
                                 items.push((enemy_threat_score(e), fi as i16));
                             }
@@ -680,12 +704,12 @@ pub(super) fn add_control_actions(
                         continue;
                     }
                     let e = &b.actors[fi];
-                    if e.disarm_turns == 0 && (e.flags & FL_IMM_DISARM) == 0 && !e.is_ranged() && e.pri_is_wep != 0 {
+                    if a.same_layer(e) && e.disarm_turns == 0 && (e.flags & FL_IMM_DISARM) == 0 && !e.is_ranged() && e.pri_is_wep != 0 {
                         let d = b.map.tile_dist(a.tile, e.tile);
                         if d >= dis_rmin
                             && d <= dis_rmax
-                            && (b.map.levels[a.tile as usize] - b.map.levels[e.tile as usize]).abs() <= 1
-                            && has_los(&b.map, a.tile, e.tile)
+                            && (a.is_airborne() || (b.map.levels[a.tile as usize] - b.map.levels[e.tile as usize]).abs() <= 1)
+                            && has_los_actors(b, uid, a.tile, fi, e.tile)
                         {
                             items.push((enemy_threat_score(e), fi as i16));
                         }
@@ -725,10 +749,13 @@ pub(super) fn add_control_actions(
                         continue;
                     }
                     let e = &b.actors[fi];
+                    if !a.same_layer(e) {
+                        continue;
+                    }
                     let d = b.map.tile_dist(a.tile, e.tile);
                     // Exact Reforged `rf_shield_bash_skill.nut`: filters strictly by `!imm_daze` & `|ΔLevel| <= 1`
                     if d >= sb_rmin_c && d <= sb_rmax_c
-                        && (b.map.levels[a.tile as usize] - b.map.levels[e.tile as usize]).abs() <= 1
+                        && (a.is_airborne() || (b.map.levels[a.tile as usize] - b.map.levels[e.tile as usize]).abs() <= 1)
                         && !e.is_stunned() && (e.flags2 & FL2_IMM_DAZE) == 0 && e.daze_turns == 0 && (e.effects & EFF_DAZED) == 0
                     {
                         let is_high_output = e.is_2h()
@@ -788,9 +815,12 @@ pub(super) fn add_control_actions(
                         continue;
                     }
                     let e = &b.actors[fi];
+                    if !a.same_layer(e) {
+                        continue;
+                    }
                     let d = b.map.tile_dist(a.tile, e.tile);
                     if d >= ss_rmin_c && d <= ss_rmax_c
-                        && (b.map.levels[a.tile as usize] - b.map.levels[e.tile as usize]).abs() <= 1
+                        && (a.is_airborne() || (b.map.levels[a.tile as usize] - b.map.levels[e.tile as usize]).abs() <= 1)
                         && e.has_shield() && e.sh_cond > 0
                     {
                         let high_sh = e.sh_mdef >= 15 || (e.effects & EFF_SHIELDWALL) != 0 || (e.flags & FL_HVT_ELITE) != 0 || (e.effects & EFF_CHAMPION) != 0;
@@ -830,6 +860,9 @@ pub(super) fn add_control_actions(
                         continue;
                     }
                     let e = &b.actors[fi];
+                    if a.is_airborne() || e.is_airborne() {
+                        continue;
+                    }
                     let d = b.map.tile_dist(a.tile, e.tile);
                     if d >= td_rmin_c && d <= td_rmax_c
                         && (b.map.levels[a.tile as usize] - b.map.levels[e.tile as usize]).abs() <= 1
@@ -857,6 +890,9 @@ pub(super) fn add_control_actions(
                     continue;
                 }
                 let e = &b.actors[fi];
+                if a.is_airborne() || e.is_airborne() {
+                    continue;
+                }
                 let d = b.map.tile_dist(a.tile, e.tile);
                 if d >= td_rmin_c && d <= td_rmax_c
                     && (b.map.levels[a.tile as usize] - b.map.levels[e.tile as usize]).abs() <= 1
@@ -894,6 +930,9 @@ pub(super) fn add_control_actions(
                         continue;
                     }
                     let e = &b.actors[fi];
+                    if !a.same_layer(e) || a.is_airborne() {
+                        continue;
+                    }
                     let d = b.map.tile_dist(a.tile, e.tile);
                     if d >= hk_rmin_c && d <= hk_rmax_c
                         && (b.map.levels[a.tile as usize] - b.map.levels[e.tile as usize]).abs() <= 1
@@ -1046,8 +1085,11 @@ pub(super) fn add_control_actions(
                         continue;
                     }
                     let e = &b.actors[fi];
+                    if !a.same_layer(e) {
+                        continue;
+                    }
                     let d = b.map.tile_dist(a.tile, e.tile);
-                    if d < kb_rmin_c || d > kb_rmax_c || (b.map.levels[a.tile as usize] - b.map.levels[e.tile as usize]).abs() > 1 {
+                    if d < kb_rmin_c || d > kb_rmax_c || (!a.is_airborne() && (b.map.levels[a.tile as usize] - b.map.levels[e.tile as usize]).abs() > 1) {
                         continue;
                     }
                     if kb_ssid == SSID_PUMMEL {
@@ -1160,8 +1202,11 @@ pub(super) fn add_control_actions(
                     continue;
                 }
                 let e = &b.actors[fi];
+                if !a.same_layer(e) {
+                    continue;
+                }
                 let d = b.map.tile_dist(a.tile, e.tile);
-                if d < kb_rmin_c || d > kb_rmax_c || (b.map.levels[a.tile as usize] - b.map.levels[e.tile as usize]).abs() > 1 {
+                if d < kb_rmin_c || d > kb_rmax_c || (!a.is_airborne() && (b.map.levels[a.tile as usize] - b.map.levels[e.tile as usize]).abs() > 1) {
                     continue;
                 }
                 if kb_ssid == SSID_PUMMEL {

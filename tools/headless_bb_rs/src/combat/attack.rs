@@ -26,7 +26,7 @@ use super::death::{
     flush_pending_death_bursts, on_actor_killed, on_actor_killed_ext,
     try_command_link_share_death,
 };
-use crate::hex::{adj_phalanx_allies, zoc_count_at};
+use crate::hex::{adj_phalanx_allies, zoc_count_at_layer};
 use crate::state::*;
 
 /// Gen 89 (#126): `perk.uc_decrepitude` 15% chance on melee hit received by deathless actor
@@ -424,6 +424,7 @@ pub fn execute_attack_report_hit(
             let my_tile = b.actors[atk_uid].tile;
             let tgt_tile = b.actors[tgt_uid].tile;
             let my_side = b.actors[atk_uid].side;
+            let atk_air = b.actors[atk_uid].is_airborne();
             let my_reach = b.actors[atk_uid].effective_reach(adj_phalanx_allies(b, atk_uid));
             if my_tile >= 0 && (my_tile as usize) < b.map.n_tiles {
                 let my_lvl = b.map.levels[my_tile as usize];
@@ -434,11 +435,12 @@ pub fn execute_attack_report_hit(
                     if nb >= 0
                         && nb != tgt_tile
                         && b.occ_actor[nb as usize] >= 0
-                        && (b.map.levels[nb as usize] - my_lvl).abs() <= 1
+                        && (atk_air || (b.map.levels[nb as usize] - my_lvl).abs() <= 1)
                     {
                         let eu = b.occ_actor[nb as usize] as usize;
                         if eu != tgt_uid
                             && b.actors[eu].alive()
+                            && b.actors[eu].is_airborne() == atk_air
                             && !b.actors[eu].non_combatant()
                             && b.actors[eu].side != my_side
                         {
@@ -540,7 +542,12 @@ fn apply_pale_heavy_stomp_splash(
             continue;
         }
         let vu = occ as usize;
-        if vu < b.n_actors && vu != primary_tgt && b.actors[vu].alive() && b.actors[vu].side != atk_side {
+        if vu < b.n_actors
+            && vu != primary_tgt
+            && b.actors[vu].alive()
+            && b.actors[vu].side != atk_side
+            && b.actors[vu].same_layer(&b.actors[atk_uid])
+        {
             victims[n_vic] = vu;
             n_vic += 1;
         }
@@ -758,6 +765,9 @@ fn resolve_expected_hit(
     if prob_scale <= 1e-4 || !b.actors[atk_uid].alive() || !b.actors[tgt_uid].alive() {
         return false;
     }
+    if !prof.is_ranged && !b.actors[atk_uid].same_layer(&b.actors[tgt_uid]) {
+        return false;
+    }
     if !skip_costs {
         if b.actors[atk_uid].ap < prof.ap_cost {
             return false;
@@ -959,17 +969,19 @@ fn resolve_expected_hit(
         && (b.actors[atk_uid].perks2 & PERK2_BOLSTER) != 0
         && b.actors[atk_uid].bolster_last_seq != b.skill_exec_seq
         && b.actors[atk_uid].reach >= 6
-        && zoc_count_at(b, b.actors[atk_uid].tile, b.actors[atk_uid].side) == 0
+        && zoc_count_at_layer(b, b.actors[atk_uid].tile, b.actors[atk_uid].side, b.actors[atk_uid].is_airborne()) == 0
     {
         b.actors[atk_uid].bolster_last_seq = b.skill_exec_seq;
         let at = b.actors[atk_uid].tile as usize;
         let asd = b.actors[atk_uid].side;
         let afac = b.actors[atk_uid].faction;
+        let atk_air = b.actors[atk_uid].is_airborne();
         for d_bol in 0..6 {
             let nb = b.map.neighbors[at][d_bol];
             if nb >= 0 && b.occ_actor[nb as usize] >= 0 {
                 let au = b.occ_actor[nb as usize] as usize;
                 if b.actors[au].alive()
+                    && b.actors[au].is_airborne() == atk_air
                     && b.actors[au].side == asd
                     && b.actors[au].faction == afac
                     && !b.actors[au].is_undead()
@@ -1117,22 +1129,29 @@ fn resolve_expected_hit(
             {
                 let at = b.actors[atk_uid].tile;
                 let tt = b.actors[actual_tgt].tile;
+                let tgt_air = b.actors[actual_tgt].is_airborne();
                 let mut push_t: i16 = -1;
                 let mut best_d = b.map.tile_dist(at, tt);
                 for dir in 0..6 {
                     let nb = b.map.neighbors[tt as usize][dir];
-                    if nb >= 0 && b.occ_actor[nb as usize] < 0 && b.map.static_blocked[nb as usize] == 0 {
-                        if (b.map.levels[nb as usize] - b.map.levels[tt as usize]).abs() <= 1 {
-                            let nd = b.map.tile_dist(at, nb);
-                            if nd > best_d {
-                                best_d = nd;
-                                push_t = nb;
-                            }
+                    let ok = if tgt_air {
+                        super::flight::can_hover_at(b, nb)
+                    } else {
+                        nb >= 0
+                            && b.occ_actor[nb as usize] < 0
+                            && b.map.static_blocked[nb as usize] == 0
+                            && (b.map.levels[nb as usize] - b.map.levels[tt as usize]).abs() <= 1
+                    };
+                    if ok {
+                        let nd = b.map.tile_dist(at, nb);
+                        if nd > best_d {
+                            best_d = nd;
+                            push_t = nb;
                         }
                     }
                 }
                 if push_t >= 0 {
-                    if !mount::held_in_saddle(b, actual_tgt) {
+                    if tgt_air || !mount::held_in_saddle(b, actual_tgt) {
                         b.occ_actor[tt as usize] = -1;
                         b.occ_actor[push_t as usize] = actual_tgt as i16;
                         b.actors[actual_tgt].tile = push_t;
@@ -1330,12 +1349,13 @@ fn resolve_expected_hit(
     {
         let tt_seal = b.actors[actual_tgt].tile as usize;
         let ts_seal = b.actors[actual_tgt].side;
+        let tgt_air_seal = b.actors[actual_tgt].is_airborne();
         for dir in 0..6 {
             let nb = b.map.neighbors[tt_seal][dir];
             if nb >= 0 && b.occ_actor[nb as usize] >= 0 {
                 let ou = b.occ_actor[nb as usize] as usize;
                 let oa = &b.actors[ou];
-                if oa.alive() && oa.side == ts_seal && !oa.is_stunned() && oa.morale != MORALE_FLEEING && (oa.effects & EFF_BGP_SEAL_CENTER) != 0 {
+                if oa.alive() && oa.is_airborne() == tgt_air_seal && oa.side == ts_seal && !oa.is_stunned() && oa.morale != MORALE_FLEEING && (oa.effects & EFF_BGP_SEAL_CENTER) != 0 {
                     mult *= 0.80;
                     break;
                 }
@@ -1679,6 +1699,7 @@ fn resolve_expected_hit(
         mount::after_hit(b, atk_uid, actual_tgt, prof, p_head > 0.5, first_blows);
     }
     mount::settle(b, actual_tgt);
+    super::flight::check_wing_injury(b, actual_tgt);
     if b.actors[actual_tgt].hp <= 0 {
         on_actor_killed_ext(b, Some(atk_uid), actual_tgt, prof.is_decap, is_cleaver_melee, prof.is_decap);
         apply_uc_necrosavant_on_hit(b, atk_uid, actual_tgt, hp_dmg, was_bleeding, is_cleaver_melee);
@@ -1746,22 +1767,29 @@ fn resolve_expected_hit(
             {
                 let at = b.actors[atk_uid].tile;
                 let tt = b.actors[actual_tgt].tile;
+                let tgt_air = b.actors[actual_tgt].is_airborne();
                 let mut push_t: i16 = -1;
                 let mut best_d = b.map.tile_dist(at, tt);
                 for dir in 0..6 {
                     let nb = b.map.neighbors[tt as usize][dir];
-                    if nb >= 0 && b.occ_actor[nb as usize] < 0 && b.map.static_blocked[nb as usize] == 0 {
-                        if (b.map.levels[nb as usize] - b.map.levels[tt as usize]).abs() <= 1 {
-                            let nd = b.map.tile_dist(at, nb);
-                            if nd > best_d {
-                                best_d = nd;
-                                push_t = nb;
-                            }
+                    let ok = if tgt_air {
+                        super::flight::can_hover_at(b, nb)
+                    } else {
+                        nb >= 0
+                            && b.occ_actor[nb as usize] < 0
+                            && b.map.static_blocked[nb as usize] == 0
+                            && (b.map.levels[nb as usize] - b.map.levels[tt as usize]).abs() <= 1
+                    };
+                    if ok {
+                        let nd = b.map.tile_dist(at, nb);
+                        if nd > best_d {
+                            best_d = nd;
+                            push_t = nb;
                         }
                     }
                 }
                 if push_t >= 0 {
-                    if !mount::held_in_saddle(b, actual_tgt) {
+                    if tgt_air || !mount::held_in_saddle(b, actual_tgt) {
                         b.occ_actor[tt as usize] = -1;
                         b.occ_actor[push_t as usize] = actual_tgt as i16;
                         b.actors[actual_tgt].tile = push_t;
@@ -1793,14 +1821,14 @@ fn resolve_expected_hit(
             && (b.actors[actual_tgt].effects & (EFF_INDOMITABLE | EFF_HOLD_STEADY)) == 0
         {
             let st_t = if prof.is_heavy_stomp { 1 } else if b.actors[atk_uid].is_2h() { 2 } else { 1 };
-            b.stun(actual_tgt, st_t);
+            b.stun_part(actual_tgt, st_t, p_head >= 0.50 && !prof.is_heavy_stomp);
         }
         if b.actors[actual_tgt].hp > 0 && b.actors[atk_uid].gods_gaze_stun_charges > 0 {
             b.actors[atk_uid].gods_gaze_stun_charges -= 1;
             if (b.actors[actual_tgt].flags & FL_IMM_STUN) == 0
                 && (b.actors[actual_tgt].effects & (EFF_INDOMITABLE | EFF_HOLD_STEADY)) == 0
             {
-                b.stun(actual_tgt, 1);
+                b.stun_part(actual_tgt, 1, p_head >= 0.50);
             }
         }
         if !prof.is_ranged && (b.actors[atk_uid].perks2 & PERK2_RATTLE) != 0 && b.actors[actual_tgt].alive() {
@@ -1926,14 +1954,16 @@ fn resolve_expected_hit(
             if au == atk_uid || !b.actors[actual_tgt].alive() {
                 continue;
             }
+            let au_air = b.actors[au].is_airborne();
             if !b.actors[au].alive()
                 || b.actors[au].side != atk_side
+                || b.actors[actual_tgt].is_airborne() != au_air
                 || (b.actors[au].effects2 & EFF2_FOLLOW_UP) == 0
                 || b.actors[au].disarm_turns > 0
                 || !b.actors[au].has_zoc()
                 || b.actors[au].tile < 0
                 || b.actors[actual_tgt].tile < 0
-                || zoc_count_at(b, b.actors[au].tile, atk_side) != 0
+                || zoc_count_at_layer(b, b.actors[au].tile, atk_side, au_air) != 0
             {
                 continue;
             }
@@ -1942,7 +1972,13 @@ fn resolve_expected_hit(
             let d = b.map.tile_dist(au_t, tgt_t);
             let p_rmin = b.actors[au].pri_min_r as i32;
             let p_rmax = b.actors[au].pri_max_r as i32;
-            if d > 2 || d < p_rmin || d > p_rmax || (b.map.levels[au_t as usize] - b.map.levels[tgt_t as usize]).abs() > 1 || !crate::hex::has_los(&b.map, au_t, tgt_t) {
+            if d > 2
+                || d < p_rmin
+                || d > p_rmax
+                || (!au_air
+                    && ((b.map.levels[au_t as usize] - b.map.levels[tgt_t as usize]).abs() > 1
+                        || !crate::hex::has_los(&b.map, au_t, tgt_t)))
+            {
                 continue;
             }
             let malus = (30 + 10 * (b.actors[au].follow_up_procs as i32)).min(90);
@@ -2023,7 +2059,13 @@ fn stray_paths(b: &FlatBattleState, atk: usize, tgt: usize) -> Option<(&[i16], f
     let distance = b.map.tile_dist(from, tile);
     let around = &b.map.neighbors[tile as usize];
     let side = b.actors[atk].side;
-    let is_ally = |t: &i16| *t >= 0 && b.occ_actor[*t as usize] >= 0 && b.actors[b.occ_actor[*t as usize] as usize].side == side;
+    let tgt_air = b.actors[tgt].is_airborne();
+    let is_ally = |t: &i16| {
+        *t >= 0 && b.occ_actor[*t as usize] >= 0 && {
+            let u = b.occ_actor[*t as usize] as usize;
+            b.actors[u].side == side && b.actors[u].is_airborne() == tgt_air
+        }
+    };
     let held = if !b.actor_is_player_controlled(atk) && around.iter().any(is_ally) { 0.25 } else { 0.0 };
     match distance {
         ..=2 => None,
@@ -2035,10 +2077,20 @@ fn stray_paths(b: &FlatBattleState, atk: usize, tgt: usize) -> Option<(&[i16], f
     }
 }
 
-/// Who stands where a stray shot from `tile` ends, unless a cliff stops it.
-fn stray_victim(b: &FlatBattleState, tile: i16, next: i16) -> Option<usize> {
-    let hit = next >= 0 && b.occ_actor[next as usize] >= 0 && b.map.levels[next as usize] - b.map.levels[tile as usize] <= 1;
-    hit.then(|| b.occ_actor[next as usize] as usize)
+/// Who stands where a stray shot from `tile` ends on the target's height layer, unless a cliff stops a ground shot (§2.1.2).
+fn stray_victim(b: &FlatBattleState, tgt: usize, tile: i16, next: i16) -> Option<usize> {
+    if next < 0 || b.occ_actor[next as usize] < 0 {
+        return None;
+    }
+    let victim = b.occ_actor[next as usize] as usize;
+    let tgt_air = b.actors[tgt].is_airborne();
+    if !b.actors[victim].alive() || b.actors[victim].is_airborne() != tgt_air {
+        return None;
+    }
+    if !tgt_air && b.map.levels[next as usize] - b.map.levels[tile as usize] > 1 {
+        return None;
+    }
+    Some(victim)
 }
 
 fn stray_shot(prof: &AttackProfile) -> AttackProfile {
@@ -2051,7 +2103,7 @@ fn divert_miss_expected(b: &mut FlatBattleState, atk: usize, tgt: usize, prof: &
     let tile = b.actors[tgt].tile;
     let Some((paths, held)) = stray_paths(b, atk, tgt) else { return };
     let chance = (missed - caught).max(0.0) * (1.0 - held) / paths.len() as f32;
-    let victims: Vec<usize> = paths.iter().filter_map(|&next| stray_victim(b, tile, next)).collect();
+    let victims: Vec<usize> = paths.iter().filter_map(|&next| stray_victim(b, tgt, tile, next)).collect();
     for victim in victims {
         execute_attack_hit_expected(b, atk, victim, &stray_shot(prof), chance, true, &mut None, &mut false);
     }
@@ -2066,7 +2118,7 @@ fn divert_miss(b: &mut FlatBattleState, atk: usize, tgt: usize, prof: &AttackPro
         return;
     }
     let next = paths[if paths.len() > 1 { b.rng.randint(0, 5) as usize } else { 0 }];
-    let Some(victim) = stray_victim(b, tile, next) else { return };
+    let Some(victim) = stray_victim(b, tgt, tile, next) else { return };
     let stray = stray_shot(prof);
     let mut tile_hit = next;
     let mut hit = false;
@@ -2106,6 +2158,9 @@ fn resolve_hit_roll(
     blow: &mut Option<talents::Blow>,
 ) -> bool {
     if !b.actors[atk_uid].alive() || !b.actors[tgt_uid].alive() {
+        return false;
+    }
+    if !prof.is_ranged && !b.actors[atk_uid].same_layer(&b.actors[tgt_uid]) {
         return false;
     }
     if b.actors[atk_uid].ap < prof.ap_cost {
@@ -2314,17 +2369,19 @@ fn resolve_hit_roll(
         && (b.actors[atk_uid].perks2 & PERK2_BOLSTER) != 0
         && b.actors[atk_uid].bolster_last_seq != b.skill_exec_seq
         && b.actors[atk_uid].reach >= 6
-        && zoc_count_at(b, b.actors[atk_uid].tile, b.actors[atk_uid].side) == 0
+        && zoc_count_at_layer(b, b.actors[atk_uid].tile, b.actors[atk_uid].side, b.actors[atk_uid].is_airborne()) == 0
     {
         b.actors[atk_uid].bolster_last_seq = b.skill_exec_seq;
         let at = b.actors[atk_uid].tile as usize;
         let asd = b.actors[atk_uid].side;
         let afac = b.actors[atk_uid].faction;
+        let atk_air = b.actors[atk_uid].is_airborne();
         for d_bol in 0..6 {
             let nb = b.map.neighbors[at][d_bol];
             if nb >= 0 && b.occ_actor[nb as usize] >= 0 {
                 let au = b.occ_actor[nb as usize] as usize;
                 if b.actors[au].alive()
+                    && b.actors[au].is_airborne() == atk_air
                     && b.actors[au].side == asd
                     && b.actors[au].faction == afac
                     && !b.actors[au].is_undead()
@@ -2639,22 +2696,29 @@ fn resolve_hit_roll(
         {
             let at = b.actors[atk_uid].tile;
             let tt = b.actors[actual_tgt].tile;
+            let tgt_air = b.actors[actual_tgt].is_airborne();
             let mut push_t: i16 = -1;
             let mut best_d = b.map.tile_dist(at, tt);
             for dir in 0..6 {
                 let nb = b.map.neighbors[tt as usize][dir];
-                if nb >= 0 && b.occ_actor[nb as usize] < 0 && b.map.static_blocked[nb as usize] == 0 {
-                    if (b.map.levels[nb as usize] - b.map.levels[tt as usize]).abs() <= 1 {
-                        let nd = b.map.tile_dist(at, nb);
-                        if nd > best_d {
-                            best_d = nd;
-                            push_t = nb;
-                        }
+                let ok = if tgt_air {
+                    super::flight::can_hover_at(b, nb)
+                } else {
+                    nb >= 0
+                        && b.occ_actor[nb as usize] < 0
+                        && b.map.static_blocked[nb as usize] == 0
+                        && (b.map.levels[nb as usize] - b.map.levels[tt as usize]).abs() <= 1
+                };
+                if ok {
+                    let nd = b.map.tile_dist(at, nb);
+                    if nd > best_d {
+                        best_d = nd;
+                        push_t = nb;
                     }
                 }
             }
             if push_t >= 0 {
-                if !mount::held_in_saddle(b, actual_tgt) {
+                if tgt_air || !mount::held_in_saddle(b, actual_tgt) {
                     b.occ_actor[tt as usize] = -1;
                     b.occ_actor[push_t as usize] = actual_tgt as i16;
                     b.actors[actual_tgt].tile = push_t;
@@ -2838,12 +2902,13 @@ fn resolve_hit_roll(
     {
         let tt_seal = b.actors[actual_tgt].tile as usize;
         let ts_seal = b.actors[actual_tgt].side;
+        let tgt_air_seal = b.actors[actual_tgt].is_airborne();
         for dir in 0..6 {
             let nb = b.map.neighbors[tt_seal][dir];
             if nb >= 0 && b.occ_actor[nb as usize] >= 0 {
                 let ou = b.occ_actor[nb as usize] as usize;
                 let oa = &b.actors[ou];
-                if oa.alive() && oa.side == ts_seal && !oa.is_stunned() && oa.morale != MORALE_FLEEING && (oa.effects & EFF_BGP_SEAL_CENTER) != 0 {
+                if oa.alive() && oa.is_airborne() == tgt_air_seal && oa.side == ts_seal && !oa.is_stunned() && oa.morale != MORALE_FLEEING && (oa.effects & EFF_BGP_SEAL_CENTER) != 0 {
                     mult *= 0.80;
                     break;
                 }
@@ -3225,13 +3290,19 @@ fn resolve_hit_roll(
     if !prof.is_ranged && !prof.is_aoe {
         b.actors[atk_uid].exploit_mask = 0;
     }
-    // Gen 88 (#36): `actives.rf_flaming_arrows` ignites tile & checks morale on main target + 6 neighbors EVEN if hp_dmg == 0!
+    // Gen 88 (#36) & Flight §2.8: `actives.rf_flaming_arrows` deals immediate arrow burn to airborne targets,
+    // ignites the tile underneath for 2 rounds, and restricts 6-neighbor morale splash to same-layer foes!
     if (prof.sec_flags & SEC_FL_FLAMING_ARROWS) != 0 {
+        if b.actors[actual_tgt].alive() && b.actors[actual_tgt].is_airborne() && (b.actors[actual_tgt].effects2 & EFF2_IMM_FIRE) == 0 {
+            let fire_dmg = b.rng.randint(15, 30);
+            mount::burn(b, atk_uid, actual_tgt, fire_dmg, 0.10);
+        }
         let ft = b.actors[actual_tgt].tile;
+        let tgt_air_fa = b.actors[actual_tgt].is_airborne();
         if ft >= 0 && (ft as usize) < b.map.n_tiles {
             b.fire_tile_turns[ft as usize] = 2;
             let atk_side_fa = b.actors[atk_uid].side;
-            if b.actors[actual_tgt].hp > 0 && b.actors[actual_tgt].side != atk_side_fa {
+            if b.actors[actual_tgt].alive() && b.actors[actual_tgt].hp > 0 && b.actors[actual_tgt].side != atk_side_fa {
                 let diff = (-40.0 * (1.0 - b.actors[actual_tgt].hp_pct())).floor() as i32;
                 check_morale_dir(b, actual_tgt, -1, diff);
             }
@@ -3239,7 +3310,10 @@ fn resolve_hit_roll(
                 let nb_fa = b.map.neighbors[ft as usize][d_fa];
                 if nb_fa >= 0 && b.occ_actor[nb_fa as usize] >= 0 {
                     let eu_fa = b.occ_actor[nb_fa as usize] as usize;
-                    if b.actors[eu_fa].alive() && b.actors[eu_fa].side != atk_side_fa {
+                    if b.actors[eu_fa].alive()
+                        && b.actors[eu_fa].is_airborne() == tgt_air_fa
+                        && b.actors[eu_fa].side != atk_side_fa
+                    {
                         let diff = (-40.0 * (1.0 - b.actors[eu_fa].hp_pct())).floor() as i32;
                         check_morale_dir(b, eu_fa, -1, diff);
                     }
@@ -3267,6 +3341,7 @@ fn resolve_hit_roll(
     after_soul_hit(b, atk_uid, actual_tgt, prof, is_head, hp_dmg);
     mount::after_hit(b, atk_uid, actual_tgt, prof, is_head, first_blows);
     mount::settle(b, actual_tgt);
+    super::flight::check_wing_injury(b, actual_tgt);
     if b.actors[actual_tgt].hp <= 0 {
         let is_fatality = prof.is_decap
             || ((b.actors[actual_tgt].flags & FL_SKELETON) == 0
@@ -3366,22 +3441,29 @@ fn resolve_hit_roll(
         {
             let at = b.actors[atk_uid].tile;
             let tt = b.actors[actual_tgt].tile;
+            let tgt_air = b.actors[actual_tgt].is_airborne();
             let mut push_t: i16 = -1;
             let mut best_d = b.map.tile_dist(at, tt);
             for dir in 0..6 {
                 let nb = b.map.neighbors[tt as usize][dir];
-                if nb >= 0 && b.occ_actor[nb as usize] < 0 && b.map.static_blocked[nb as usize] == 0 {
-                    if (b.map.levels[nb as usize] - b.map.levels[tt as usize]).abs() <= 1 {
-                        let nd = b.map.tile_dist(at, nb);
-                        if nd > best_d {
-                            best_d = nd;
-                            push_t = nb;
-                        }
+                let ok = if tgt_air {
+                    super::flight::can_hover_at(b, nb)
+                } else {
+                    nb >= 0
+                        && b.occ_actor[nb as usize] < 0
+                        && b.map.static_blocked[nb as usize] == 0
+                        && (b.map.levels[nb as usize] - b.map.levels[tt as usize]).abs() <= 1
+                };
+                if ok {
+                    let nd = b.map.tile_dist(at, nb);
+                    if nd > best_d {
+                        best_d = nd;
+                        push_t = nb;
                     }
                 }
             }
             if push_t >= 0 {
-                if !mount::held_in_saddle(b, actual_tgt) {
+                if tgt_air || !mount::held_in_saddle(b, actual_tgt) {
                     b.occ_actor[tt as usize] = -1;
                     b.occ_actor[push_t as usize] = actual_tgt as i16;
                     b.actors[actual_tgt].tile = push_t;
@@ -3422,13 +3504,13 @@ fn resolve_hit_roll(
                 && (b.actors[actual_tgt].flags & FL_IMM_STUN) == 0
                 && (b.actors[actual_tgt].effects & (EFF_INDOMITABLE | EFF_HOLD_STEADY)) == 0
             {
-                b.stun(actual_tgt, 1);
+                b.stun_part(actual_tgt, 1, true);
             }
         }
     }
     if prof.is_stun && (b.actors[actual_tgt].flags & FL_IMM_STUN) == 0 && (b.actors[actual_tgt].effects & (EFF_INDOMITABLE | EFF_HOLD_STEADY)) == 0 {
         let st_t = if prof.is_heavy_stomp { 1 } else if b.actors[atk_uid].is_2h() { 2 } else { 1 };
-        b.stun(actual_tgt, st_t);
+        b.stun_part(actual_tgt, st_t, is_head && !prof.is_heavy_stomp);
     }
     if prof.is_heavy_stomp {
         apply_pale_heavy_stomp_splash(b, atk_uid, actual_tgt, tgt_tile_orig, prof, stomp_splash_reg, stomp_splash_arm, dir_m, None);
@@ -3439,7 +3521,7 @@ fn resolve_hit_roll(
         if (b.actors[actual_tgt].flags & FL_IMM_STUN) == 0
             && (b.actors[actual_tgt].effects & (EFF_INDOMITABLE | EFF_HOLD_STEADY)) == 0
         {
-            b.stun(actual_tgt, 1);
+            b.stun_part(actual_tgt, 1, is_head);
         }
     }
     // Gen 88 (#48): `perk.rf_rattle` on Blunt + Hammer melee hit (or any-weapon Blunt on Unhold `PERK2_RATTLE_ANY_WEP`),
@@ -3500,7 +3582,7 @@ fn resolve_hit_roll(
     if !prof.is_ranged && is_head && (b.actors[atk_uid].flags2 & FL2_HAS_MACE_WEP) != 0 && (b.actors[atk_uid].perks & PERK_CONCUSSIVE_STRIKES) != 0 {
         if b.actors[atk_uid].is_2h() || b.actors[actual_tgt].daze_turns > 0 {
             if (b.actors[actual_tgt].flags & FL_IMM_STUN) == 0 && (b.actors[actual_tgt].effects & (EFF_INDOMITABLE | EFF_HOLD_STEADY)) == 0 {
-                b.stun(actual_tgt, 1);
+                b.stun_part(actual_tgt, 1, true);
             }
         } else if (b.actors[actual_tgt].flags2 & FL2_IMM_DAZE) == 0 {
             b.daze(actual_tgt, 2);
@@ -3806,8 +3888,10 @@ fn resolve_hit_roll(
             if au == atk_uid || !b.actors[actual_tgt].alive() {
                 continue;
             }
+            let au_air = b.actors[au].is_airborne();
             if !b.actors[au].alive()
                 || b.actors[au].side != atk_side
+                || b.actors[actual_tgt].is_airborne() != au_air
                 || (b.actors[au].effects2 & EFF2_FOLLOW_UP) == 0
                 || b.actors[au].disarm_turns > 0
                 || !b.actors[au].has_zoc()
@@ -3816,7 +3900,7 @@ fn resolve_hit_roll(
             {
                 continue;
             }
-            if zoc_count_at(b, b.actors[au].tile, atk_side) != 0 {
+            if zoc_count_at_layer(b, b.actors[au].tile, atk_side, au_air) != 0 {
                 continue;
             }
             let au_t = b.actors[au].tile;
@@ -3827,8 +3911,9 @@ fn resolve_hit_roll(
             if d > 2
                 || d < p_rmin
                 || d > p_rmax
-                || (b.map.levels[au_t as usize] - b.map.levels[tgt_t as usize]).abs() > 1
-                || !crate::hex::has_los(&b.map, au_t, tgt_t)
+                || (!au_air
+                    && ((b.map.levels[au_t as usize] - b.map.levels[tgt_t as usize]).abs() > 1
+                        || !crate::hex::has_los(&b.map, au_t, tgt_t)))
             {
                 continue;
             }

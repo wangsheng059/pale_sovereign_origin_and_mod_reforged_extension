@@ -5,6 +5,7 @@ local F = A.Frontline;
 F.Rollout <- {
     Gamma = 0.52,
     ServerOnline = false,
+    HasFlight1 = false,
     CachedDeliver = null,
     SNHCands = []
 };
@@ -23,6 +24,7 @@ F.PlanB <- {
     InFlightStateSig = "",
     Audit4Table = false,
     WideBudget = false,
+    HasFlight1 = false,
     ClientTimeoutMs = 1500.0,
     DoneKeys = {},
     DoneRound = -1

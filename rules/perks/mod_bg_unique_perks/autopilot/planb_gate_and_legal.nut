@@ -125,18 +125,38 @@ F.getPlanBTurnPrevTiles <- function( _actor )
 // Gen 88 Round 5.2 (Table 1): Enumerate all live legal active actions on the current tactical state
 // for 4-Table synchronization auditing (`Table 1 Live Legal -> Table 2 Rust Pre-Prune -> Table 3 Rust Post-Prune -> Table 4 Actual Exec`).
 // Use the same visible-target predicate with and without audit logging.
+F.getPaleFlightSafe <- function()
+{
+    local rt = ::getroottable();
+    if (!("PaleSovereign" in rt) || ::PaleSovereign == null || !("Flight" in ::PaleSovereign))
+        return null;
+    local pf = ::PaleSovereign.Flight;
+    try {
+        if (!pf.isEnabled()) return null;
+    } catch (ePF) {
+        return null;
+    }
+    return pf;
+};
+
 F.planBDisarmTargets <- function(myTile, cpBag, visActors)
 {
     local targets = [];
+    local pf = this.getPaleFlightSafe();
+    local myEnt = (myTile != null && myTile.IsOccupiedByActor) ? myTile.getEntity() : null;
+    local myAir = (pf != null && myEnt != null) ? pf.isAirborne(myEnt) : false;
     foreach (vu in visActors) {
         if (vu.isAlliedWith(::Const.Faction.Player) || !vu.isAlive() || !vu.isPlacedOnMap()) continue;
+        if (pf != null && pf.isAirborne(vu) != myAir) continue;
         local vt = vu.getTile();
         if (vt == null) continue;
         local d = myTile.getDistanceTo(vt);
-        if (d >= 1 && d <= 3 && ::Math.abs(myTile.Level - vt.Level) <= 1
+        local lvlOk = myAir || ::Math.abs(myTile.Level - vt.Level) <= 1;
+        local losOk = myAir || myTile.hasLineOfSightTo(vt, cpBag.getVision());
+        if (d >= 1 && d <= 3 && lvlOk
             && !vu.isDisarmed() && !vu.getCurrentProperties().IsImmuneToDisarm
             && !vu.getSkills().hasSkill("effects.disarmed") && vu.getMainhandItem() != null
-            && myTile.hasLineOfSightTo(vt, cpBag.getVision()))
+            && losOk)
             targets.push(vu);
     }
     return targets;
@@ -218,17 +238,21 @@ F.enumerateLiveLegalActions <- function( _entity )
                 continue;
             }
             local emittedActorTiles = {};
-            foreach (vu in visActors)
+            if (sid != "actives.pale_pass_under")
             {
-                local vt = vu.getTile();
-                if (vt != null && ask.isUsableOn(vt, myTile))
+                foreach (vu in visActors)
                 {
-                    out.push({ skill_id = sid, target_id = vu.getID(), tile_x = vt.SquareCoords.X, tile_y = vt.SquareCoords.Y });
-                    emittedActorTiles[vt.ID] <- true;
+                    local vt = vu.getTile();
+                    if (vt != null && ask.isUsableOn(vt, myTile))
+                    {
+                        out.push({ skill_id = sid, target_id = vu.getID(), tile_x = vt.SquareCoords.X, tile_y = vt.SquareCoords.Y });
+                        emittedActorTiles[vt.ID] <- true;
+                    }
                 }
             }
             local isTileOnly = false;
             try { isTileOnly = (ask.m.IsTargetingActor == false); } catch (eTA) {}
+            if (sid == "actives.pale_pass_under") isTileOnly = false;
             local scanR = 2;
             try { scanR = ::Math.min(10, ::Math.max(2, ask.getMaxRange() + 1)); } catch (eELAR) {}
             local x0 = ::Math.max(0, myPos.X - scanR);
@@ -300,15 +324,19 @@ F.enumerateLiveLegalActions <- function( _entity )
                 if (itemsBag.isActionAffordable(swL) && curApB >= itemsBag.getActionCost(swL) + effOffApB && (!usesFatB || curFatB + netFatB <= fatMaxB))
                 {
                     seenBagKind["net"] <- true;
+                    local pfBagN = this.getPaleFlightSafe();
                     local maxNetR = sksBag.hasSkill("perk.rf_angler") ? 3 : 2;
                     foreach (vu in visActors)
                     {
                         if (vu.isAlliedWith(::Const.Faction.Player)) continue;
+                        if (pfBagN != null && pfBagN.isGiantNetImmune(vu)) continue;
                         local vt = vu.getTile();
                         if (vt == null) continue;
                         local d = myTile.getDistanceTo(vt);
+                        local vuAirN = pfBagN != null && pfBagN.isAirborne(vu);
+                        local maxNetLvl = vuAirN ? 2 : 1;
                         local vp = vu.getCurrentProperties();
-                        if (d >= 1 && d <= maxNetR && ::Math.abs(myTile.Level - vt.Level) <= 1 && !vp.IsRooted && !vp.IsImmuneToRoot)
+                        if (d >= 1 && d <= maxNetR && ::Math.abs(myTile.Level - vt.Level) <= maxNetLvl && !vp.IsRooted && !vp.IsImmuneToRoot)
                             out.push({ skill_id = "bag:throw_net", target_id = vu.getID(), tile_x = vt.SquareCoords.X, tile_y = vt.SquareCoords.Y });
                     }
                 }
@@ -350,6 +378,9 @@ F.enumerateLiveLegalActions <- function( _entity )
                 local bFat = calcBagLegFat(20, (bSpec[0] == 5 && specThrB) ? 0.75 : 1.0);
                 if (itemsBag.isActionAffordable(swB) && curApB >= itemsBag.getActionCost(swB) + effOffApB && (!usesFatB || curFatB + bFat <= fatMaxB))
                 {
+                    local pfBagB = this.getPaleFlightSafe();
+                    local myAirB = pfBagB != null && pfBagB.isAirborne(_entity);
+                    if (myAirB && (bSpec[0] == 0 || bSpec[0] == 2)) continue;
                     seenBagKind[bk] <- true;
                     local bx0 = ::Math.max(0, myPos.X - 3);
                     local bx1 = ::Math.min(mapW - 1, myPos.X + 3);
@@ -361,14 +392,17 @@ F.enumerateLiveLegalActions <- function( _entity )
                         {
                             local dt = ::Tactical.getTileSquare(px, py);
                             if (dt == null || !dt.IsVisibleForPlayer) continue;
+                            local dtEnt = dt.IsOccupiedByActor ? dt.getEntity() : null;
+                            local occAirB = pfBagB != null && dtEnt != null && pfBagB.isAirborne(dtEnt);
+                            if (occAirB && (bSpec[0] == 0 || bSpec[0] == 2)) continue;
                             local d = myTile.getDistanceTo(dt);
                             if (bSpec[0] == 2 && d == 0)
                             {
                                 out.push({ skill_id = "bag:" + bk, target_id = bSpec[0], tile_x = px, tile_y = py });
                                 continue;
                             }
-                            if (d < 1 || d > 3 || !myTile.hasLineOfSightTo(dt, cpBag.getVision())) continue;
-                            if (bSpec[0] == 5 && (dt.Level > myTile.Level || ::Math.abs(myTile.Level - dt.Level) > 3 || !dt.IsOccupiedByActor)) continue;
+                            if (d < 1 || d > 3 || (!myAirB && !occAirB && !myTile.hasLineOfSightTo(dt, cpBag.getVision()))) continue;
+                            if (bSpec[0] == 5 && ((!occAirB && dt.Level > myTile.Level) || ::Math.abs(myTile.Level - dt.Level) > 3 || !dt.IsOccupiedByActor)) continue;
                             if ((bSpec[0] == 3 || bSpec[0] == 4) && !dt.IsOccupiedByActor) continue;
                             out.push({ skill_id = "bag:" + bk, target_id = bSpec[0], tile_x = px, tile_y = py });
                         }
@@ -476,7 +510,24 @@ F.planBStateSig <- function( _actor )
                 ggSig = "|" + skGG.m.APStacks + "," + skGG.m.MoveStacks + "," + skGG.m.ShellStacks + "," + skGG.m.StunCharges;
         } catch (eS11) {}
         local fatSig = _actor.getFatigue().tointeger();
-        sig = (mIt != null ? mIt.getID() : "") + "|" + (oIt != null ? oIt.getID() : "") + "|" + qBit + "|" + ldBit + "|" + effBits + "|" + pRdy + "|" + sealC + "|" + dynBits + "|" + dcTgtSig + "|" + retrSig + "|" + duoPidSig + "|" + fatSig + ggSig;
+        local flSig = "";
+        try {
+            local rtSig = ::getroottable();
+            if ("PaleSovereign" in rtSig && "Flight" in ::PaleSovereign && ::PaleSovereign.Flight.isFlyer(_actor))
+            {
+                local pfSig = ::PaleSovereign.Flight;
+                local airBit = pfSig.isAirborne(_actor) ? 1 : 0;
+                local wngBit = pfSig.hasWingInjury(_actor) ? 1 : 0;
+                local mFatSig = 0;
+                if ("Mounts" in ::PaleSovereign && pfSig.isFlyingRider(_actor))
+                {
+                    local msSig = ::PaleSovereign.Mounts.getState(_actor);
+                    if (msSig != null) mFatSig = msSig.MountFat.tointeger();
+                }
+                flSig = "|fl" + airBit + "," + wngBit + "," + mFatSig;
+            }
+        } catch (eS12) {}
+        sig = (mIt != null ? mIt.getID() : "") + "|" + (oIt != null ? oIt.getID() : "") + "|" + qBit + "|" + ldBit + "|" + effBits + "|" + pRdy + "|" + sealC + "|" + dynBits + "|" + dcTgtSig + "|" + retrSig + "|" + duoPidSig + "|" + fatSig + ggSig + flSig;
     } catch (eES) {}
     return sig;
 };
@@ -578,6 +629,7 @@ F.planBFireExit <- function( actor, origin, target = null )
 F.shouldQueryPlanB <- function( _actor, _agent )
 {
     if (!this.Rollout.ServerOnline) return null;
+    if (this.isAirborneFallbackActive()) return null;
     if (_actor == null || ::MSU.isNull(_actor) || !_actor.isAlive() || _actor.isDying() || !_actor.isPlacedOnMap()) return null;
     if (_actor.getFaction() != ::Const.Faction.Player) return null;
     if (_actor.getMoraleState() == ::Const.MoraleState.Fleeing || ::Tactical.State.isAutoRetreat()) return null;
@@ -671,8 +723,10 @@ F.shouldQueryPlanB <- function( _actor, _agent )
                 if (da0 < minAllyD0) minAllyD0 = da0;
             }
         }
+        local pfSole = this.getPaleFlightSafe();
         local fSk0 = soleFoe.getSkills();
         local soleThreat = soleFoe.isArmedWithRangedWeapon()
+            || (pfSole != null && pfSole.isFlyer(soleFoe))
             || this.isPlanBHighThreat(soleFoe)
             || this.isPlanBHvtCasterOrSniper(soleFoe)
             || fSk0.hasSkill("racial.champion")
@@ -966,7 +1020,8 @@ F.shouldQueryPlanB <- function( _actor, _agent )
                         "actives.coat_poison", "actives.coat_spider_poison",
                         "actives.sb_heal_skill", "actives.sb_miracle_skill", "actives.sb_puri_skill",
                         "actives.pale_marrow_paste", "actives.rf_ancestral_summons",
-                        "actives.rf_adjust_dented_armor", "actives.rf_adjust_dented_armor_ally"
+                        "actives.rf_adjust_dented_armor", "actives.rf_adjust_dented_armor_ally",
+                        "actives.pale_pass_under"
                     ])
                     {
                         local tSk = sks.getSkillByID(tacId);
