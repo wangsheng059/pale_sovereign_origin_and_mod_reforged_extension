@@ -205,6 +205,7 @@ A.shamanStep <- function( behavior, actor, enemies, failed, reserve )
     local origin = actor.getTile(), ap = actor.getActionPoints() - reserve;
     if (ap < 2 || actor.getCurrentProperties().IsRooted || actor.isEngagedInMelee() || enemies.len() == 0)
         return null;
+    local allies = AI.collectAllies(actor);
     local quality = function( tile )
     {
         local closest = 99, guards = 0, pressure = 0;
@@ -214,7 +215,7 @@ A.shamanStep <- function( behavior, actor, enemies, failed, reserve )
             closest = ::Math.min(closest, d);
             if (d <= 3 && !foe.isTurnDone()) ++pressure;
         }
-        foreach (ally in AI.collectAllies(actor))
+        foreach (ally in allies)
             if (!F.isAirborne(ally) && tile.getDistanceTo(ally.getTile()) <= 2 && !ally.isArmedWithRangedWeapon()) ++guards;
         return -1.4 * ::Math.max(0, 5 - closest) - ::Math.max(0, closest - 6)
             - 0.5 * pressure + 0.36 * ::Math.min(2, guards) + 0.12 * (tile.Level - origin.Level);

@@ -1662,7 +1662,12 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         sweepArenaUnits();
         T.caseRun(153, "flight_coffin_and_plan_a", function(c)
         {
-            local rider = spawnMountedFlyer("undead_wyvern", "", ::Const.Faction.PlayerAnimals, x, y);
+            local rider = spawn("skeleton_medium", 0, 0, ::Const.Faction.PlayerAnimals);
+            T.equipLoadout(rider, "scripts/items/weapons/winged_mace", null, "scripts/items/armor/linen_tunic", null);
+            T.givePerk(rider, "scripts/skills/perks/perk_pale_mounted_combat");
+            M.attach(rider, M.newRecord("undead_wyvern", { Source = "test" }));
+            F.grantFlightSkills(rider);
+            F.enterAirborne(rider, { Instant = true, IsTakeOff = false, CooldownTurns = 0, Reason = "battle_start" });
             local foe = dummy(3, 0, enemy);
             T.ensureVisible(rider, foe.getTile());
             M.getState(rider).ChargeRound = F.getRound();

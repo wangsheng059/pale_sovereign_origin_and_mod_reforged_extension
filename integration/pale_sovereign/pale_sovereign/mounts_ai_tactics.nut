@@ -399,7 +399,7 @@ AI.landingPressure <- function( actor, landing, air, fragile )
         local mult = 1.0;
         if (!air && M.isWalker(foe))
         {
-            if (weapon.isWeaponType(::Const.Items.WeaponType.Spear) || weapon.isWeaponType(::Const.Items.WeaponType.Polearm))
+            if (M.isBracing(foe))
                 mult += 0.85;
             if (fragile && (skills.hasSkill(M.SlayID) || skills.hasSkill("actives.hook") || skills.hasSkill("actives.repel")))
                 mult += 1.25;
@@ -537,7 +537,9 @@ AI.getArcherPlan <- function( _behavior, _actor, _role, _baseline, _enemies )
                 local tile = foe.getTile(), distance = origin.getDistanceTo(tile);
                 if (distance < skill.getMinRange() || distance > skill.getMaxRange() + origin.Level || !skill.isUsableOn(tile))
                     continue;
-                local blow = AI.getSkillHurt(skill, foe), worth = AI.memo(_actor, "shot:" + skill.getID() + ":" + foe.getID(), @() AI.querySafeTargetValue(_behavior, _actor, foe, skill));
+                // Keep target value independent of the order of quick and aimed shot in the skill list.
+                local blow = AI.getSkillHurt(skill, foe), worth = AI.memo(_actor, "shot:" + foe.getID(),
+                    @() AI.querySafeTargetValue(_behavior, _actor, foe, _baseline.BestSkill != null && _baseline.BestSkill.isRanged() ? _baseline.BestSkill : skill));
                 local dealt = blow.Damage * blow.Hit * ::Math.maxf(0.6, ::Math.minf(1.6, worth / 0.8)) * (blow.Raw >= foe.getHitpoints() && blow.Hit >= 0.45 ? 1.35 : 1.0);
                 if (S.Flight.isAirborne(foe) && S.Flight.AI.isGoblinBatRider(_actor, _role)) dealt *= 1.35;
                 if (foe.getSkills().hasSkill("actives.orc_shaman_skull_crack")) dealt *= 1.28;
@@ -549,7 +551,11 @@ AI.getArcherPlan <- function( _behavior, _actor, _role, _baseline, _enemies )
                 continue;
             for (local count = 1; count <= ::Math.max(1, most); ++count)
             {
-                local value = pick.Dealt * count - AI.getFatiguePrice(_actor, fatigue * count) / AI.Tactics.DamageValue - exit(ap - cost * count, M.isMounted(_actor) ? mountRoom : room - fatigue * count);
+                local after = exit(ap - cost * count, M.isMounted(_actor) ? mountRoom : room - fatigue * count);
+                // Keep an escape when a cheaper shot can leave the pursuer outside melee range.
+                local exposed = ::Math.maxf(0.0, after - out.Leave);
+                local value = pick.Dealt * count - AI.getFatiguePrice(_actor, fatigue * count) / AI.Tactics.DamageValue
+                    - after - ::Math.minf(18.0, exposed * 0.85);
                 if (out.Shot == null || value > out.Shot.Value)
                     out.Shot = { Skill = skill, Foe = pick.Foe, Tile = pick.Tile, Count = count, Value = value };
             }
@@ -1378,10 +1384,10 @@ AI.mayOverrideFormation <- function( _actor, _saved )
         return false;
     if (!("isFormationUndead" in S) || !S.isFormationUndead(_actor))
         return true;
-    // Stationary actions and an urgent descent do not break the coffin pet's leash.
+    // Ranged actions and an urgent descent do not break the coffin pet's leash.
     if (_saved.Priority == "anti_forced_landing" || _saved.Mode == "land" || _saved.Mode == "archer_shot"
         || _saved.Mode == "eagle_mark" || _saved.Mode == "flyer_skill" || _saved.Mode == "mount_web"
-        || _saved.Mode == "strike" || _saved.Mode == "mount_bite" || _saved.Mode == "serpent_bite")
+        || _saved.Mode == "mount_bite" || _saved.Mode == "mount_devour")
         return true;
     // 接战前的阵型亡灵骑手：放行等待，以及落点贴着本阵的蓄势和冲锋，免得队友的骑兵已经就位、宠物骑兵还落在后面。
     // 尸妖王仍护着导师与本阵，但放行等待及导师 4 格内的贴阵冲锋，避免开战前被锁死在原地丢掉冲锋。

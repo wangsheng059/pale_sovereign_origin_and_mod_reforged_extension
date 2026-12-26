@@ -925,6 +925,12 @@ MC.canRideNightmare <- function( _actor )
             return true;
     }
     catch (e) {}
+    // Registered Legatus variants have an explicit mount and no roster background.
+    local candidate = null;
+    try { candidate = _actor.m.PaleMountCandidate; } catch (e) {}
+    if (!_actor.isPlayerControlled() && candidate != null && candidate.Unit == "rf_skeleton_legatus"
+        && candidate.Mount == "nightmare")
+        return true;
     // Scourge Lv >= 11 Soulbound.
     if ("isSoulbound" in S && S.isSoulbound(_actor))
         return _actor.getLevel() >= 11;

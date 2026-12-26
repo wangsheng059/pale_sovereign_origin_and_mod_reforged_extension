@@ -1334,7 +1334,7 @@ AI.scoreChargePlan <- function( _behavior, _actor, _plan, _stepAP, _stepFat, _ro
         if (fid == "wyvern" && target.getSkills().hasSkill("effects.pale_wyvern_poison")) famBonus += 0.30;
         if (adjEnemies <= 1 && this.isHighValueBackliner(target)) famBonus += 0.30;
     }
-    if (fid == "bat" && S.Flight.isFlyer(target) && S.Flight.getSizeValue(target) >= 9)
+    if (fid == "giant_bat" && S.Flight.isFlyer(target) && S.Flight.getSizeValue(target) >= 9)
         famBonus -= 1.40;
 
     // ---------------- Lich King & Mentor Escort Priority (Section 10.3) ----------------
@@ -1843,7 +1843,12 @@ AI.findBestSpectralChargeOption <- function( _behavior, _actor, _role, _masterCt
                 + this.getChargeFollowUp(_behavior, _actor, _role, { Landing = landing, Target = foe }, { LethalChance = lethal }, apLeft, fatigueLeft, mountLeft) * 0.012
                 + (pTier == 2 ? 0.70 : (pTier == 1 ? 0.40 : 0.0))
                 + armFactor + backlinerBonus;
-            local risk = hazard * 2.0 + (brace ? 0.55 : 0.0) + (startled ? 0.60 : 0.0) + M.countHostilesAround(_actor, landing) * 0.28;
+            local air = "ChargeMode" in plan && plan.ChargeMode == "air";
+            local risk = hazard * 2.0 + (brace ? 0.55 : 0.0) + (startled ? 0.60 : 0.0)
+                + S.Flight.countSameLayerHostilesAtTile(_actor, landing, air) * 0.28;
+            risk += this.memo(_actor, "spectral_pressure:" + landing.ID + ":" + air,
+                @() AI.landingPressure(_actor, landing, air, false)) * (1.0 - 0.55 * lethal);
+            if (!foe.isTurnDone()) val += 0.40 * lethal;
             // 落点有没有人接应、脱没脱离本阵、体力与残血：与普通冲锋同一套风险
             risk += T.LoneRisk * this.memo(_actor, "alone:" + landing.ID, @() AI.countUnsupported(_behavior, _actor, _role, landing));
             risk += T.LineGap * this.memo(_actor, "line:" + landing.ID, @() AI.getLineGap(_actor, landing));
