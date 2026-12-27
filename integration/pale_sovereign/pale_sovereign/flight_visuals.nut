@@ -878,17 +878,6 @@ FV.isBobAllowed <- function()
     return true;
 };
 
-FV.isFXAllowed <- function()
-{
-    try
-    {
-        if ("isFXEnabled" in F)
-            return F.isFXEnabled() == true;
-    }
-    catch (e) {}
-    return true;
-};
-
 // ───────────────────────── Shadow & Canvas Layer Insertion ─────────────────────────
 FV.ensureShadowAndCanvas <- function( _actor, _isSolo )
 {
@@ -1638,85 +1627,6 @@ FV.resetOnDeathOrEnd <- function( _actor, _setDirty = false )
         MV.restoreUnmounted(_actor, _setDirty);
 };
 
-// ───────────────────────── Dust / Takeoff FX (Gated by PaleFlight_FX) ─────────────────────────
-FV.spawnStanceFX <- function( _actor, _heavy = false )
-{
-    if (!this.isFXAllowed())
-        return;
-    _actor = unwrapActor(_actor);
-    if (_actor == null)
-        return;
-    local alive = false;
-    try { alive = _actor.isAlive() && !_actor.isDying(); } catch (e) { alive = false; }
-    if (!alive)
-        return;
-    local placed = false;
-    try { placed = _actor.isPlacedOnMap(); } catch (e) { placed = false; }
-    if (!placed)
-        return;
-    local tile = null;
-    try { tile = _actor.getTile(); } catch (e) { tile = null; }
-    if (tile == null || !tile.IsVisibleForPlayer)
-        return;
-    local dustBrushes = [];
-    try
-    {
-        local TT = ::Const.Tactical.TerrainType;
-        local isSnow = ("Snow" in TT && tile.Type == TT.Snow) || ("Tundra" in TT && tile.Type == TT.Tundra);
-        local isSand = ("Sand" in TT && tile.Type == TT.Sand) || ("Desert" in TT && tile.Type == TT.Desert);
-        if (isSnow)
-        {
-            if (::doesBrushExist("pale_fx_takeoff_dust_snow")) dustBrushes.push("pale_fx_takeoff_dust_snow");
-            if (::doesBrushExist("pale_fx_flight_dust_snow_01")) dustBrushes.push("pale_fx_flight_dust_snow_01");
-            if (::doesBrushExist("pale_fx_flight_dust_snow_02")) dustBrushes.push("pale_fx_flight_dust_snow_02");
-        }
-        else if (isSand)
-        {
-            if (::doesBrushExist("pale_fx_takeoff_dust_sand")) dustBrushes.push("pale_fx_takeoff_dust_sand");
-            if (::doesBrushExist("pale_fx_flight_dust_sand_01")) dustBrushes.push("pale_fx_flight_dust_sand_01");
-            if (::doesBrushExist("pale_fx_flight_dust_sand_02")) dustBrushes.push("pale_fx_flight_dust_sand_02");
-        }
-        else
-        {
-            if (::doesBrushExist("pale_fx_takeoff_dust_grass")) dustBrushes.push("pale_fx_takeoff_dust_grass");
-            if (::doesBrushExist("pale_fx_flight_dust_grass_01")) dustBrushes.push("pale_fx_flight_dust_grass_01");
-            if (::doesBrushExist("pale_fx_flight_dust_grass_02")) dustBrushes.push("pale_fx_flight_dust_grass_02");
-        }
-    }
-    catch (e) {}
-    if (dustBrushes.len() == 0 && ::doesBrushExist("effect_dust_01"))
-        dustBrushes.push("effect_dust_01");
-    if (dustBrushes.len() == 0)
-        return;
-    try
-    {
-        local qty = _heavy ? 6 : 3;
-        local stages = [
-            {
-                LifeTimeMin = 0.25, LifeTimeMax = 0.40,
-                ColorMin = ::createColor("ffffff70"), ColorMax = ::createColor("ffffffa5"),
-                ScaleMin = 0.45, ScaleMax = _heavy ? 0.85 : 0.65,
-                RotationMin = 0, RotationMax = 359,
-                VelocityMin = 25, VelocityMax = 55,
-                DirectionMin = ::createVec(-1.0, -0.3), DirectionMax = ::createVec(1.0, 0.3),
-                SpawnOffsetMin = ::createVec(-14, -8), SpawnOffsetMax = ::createVec(14, 4),
-                ForceMin = ::createVec(0, 0), ForceMax = ::createVec(0, 0)
-            },
-            {
-                LifeTimeMin = 0.15, LifeTimeMax = 0.25,
-                ColorMin = ::createColor("ffffff00"), ColorMax = ::createColor("ffffff00"),
-                ScaleMin = 0.70, ScaleMax = 1.00,
-                RotationMin = 0, RotationMax = 359,
-                VelocityMin = 10, VelocityMax = 25,
-                DirectionMin = ::createVec(-1.0, -0.2), DirectionMax = ::createVec(1.0, 0.2),
-                ForceMin = ::createVec(0, 0), ForceMax = ::createVec(0, 0)
-            }
-        ];
-        ::Tactical.spawnParticleEffect(false, dustBrushes, tile, 0, qty, qty, 100, stages, ::createVec(0, 0));
-    }
-    catch (e) {}
-};
-
 // ───────────────────────── §8.1.3 Event-Driven Flight Sound Dispatcher ─────────────────────────
 FV.getSizePitchScale <- function( _actor )
 {
@@ -2001,7 +1911,7 @@ if ("on" in F && typeof F.on == "function")
             {
                 local isBuffet = reason == "wing_buffet";
                 FV.playSound(actor, isBuffet ? "wing_buffet" : "takeoff");
-                FV.spawnStanceFX(actor, isBuffet);
+                if (!isBuffet) FV.spawnStanceFX(actor);
             }
             else if (newSt == "grounded")
             {
@@ -2010,7 +1920,7 @@ if ("on" in F && typeof F.on == "function")
                     FV.playSound(actor, "forced_landing");
                     FV.spawnStanceFX(actor, true);
                 }
-                else if (reason != "crash" && reason != "net" && reason != "stun" && reason != "sleep")
+                else if (reason != "crash" && reason != "destroyed" && reason != "net" && reason != "stun" && reason != "sleep")
                 {
                     FV.playSound(actor, "land");
                     FV.spawnStanceFX(actor, reason == "dive");
@@ -2034,7 +1944,7 @@ if ("on" in F && typeof F.on == "function")
             return;
         FV.applyActor(_ctx.Actor, false);
         FV.playSound(_ctx.Actor, "crash_fall");
-        FV.spawnStanceFX(_ctx.Actor, true);
+        FV.spawnStanceFX(_ctx.Actor, true, true);
     });
 
     F.on("fly_over", function( _ctx )
@@ -2043,6 +1953,8 @@ if ("on" in F && typeof F.on == "function")
             return;
         local dist = ("Path" in _ctx && typeof _ctx.Path == "array") ? _ctx.Path.len() : 2;
         local flaps = ::Math.max(1, ::Math.min(2, (dist + 1) / 2));
+        if ("FromTile" in _ctx && "Path" in _ctx)
+            FV.playFlightPath(_ctx.Actor, _ctx.FromTile, _ctx.Path, "fly_over");
         for (local i = 0; i < flaps; ++i)
             FV.playSound(_ctx.Actor, "move");
     });
@@ -2052,6 +1964,8 @@ if ("on" in F && typeof F.on == "function")
         if (_ctx == null || !("Actor" in _ctx))
             return;
         FV.playSound(_ctx.Actor, FV.resolveDiveSoundCategory(_ctx.Actor));
+        if ("Plan" in _ctx && _ctx.Plan != null && "Path" in _ctx.Plan && _ctx.Actor.isPlacedOnMap())
+            FV.playFlightPath(_ctx.Actor, _ctx.Actor.getTile(), _ctx.Plan.Path, "ChargeMode" in _ctx.Plan ? _ctx.Plan.ChargeMode : "dive");
     });
 
     F.on("eagle_mark", function( _ctx )

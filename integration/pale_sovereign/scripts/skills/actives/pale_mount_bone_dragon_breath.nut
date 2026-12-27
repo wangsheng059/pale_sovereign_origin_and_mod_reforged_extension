@@ -306,22 +306,12 @@ this.pale_mount_bone_dragon_breath <- ::inherit("scripts/skills/skill", {
 
         if ("PaleSovereign" in ::getroottable() && "playFlightSkillFX" in ::PaleSovereign)
         {
-            ::PaleSovereign.playFlightSkillFX("bone_dragon_breath", originTile, _targetTile, { Tiles = tiles });
+            ::PaleSovereign.playFlightSkillFX("bone_dragon_breath", originTile, _targetTile, { Tiles = tiles, TargetLayerAir = userAir });
         }
 
         local anyHit = false;
         foreach (t in tiles)
         {
-            if (!_user.isHiddenToPlayer() || t.IsVisibleForPlayer)
-            {
-                try
-                {
-                    if ("playBattleArt" in ::PaleSovereign)
-                        ::PaleSovereign.playBattleArt("curse", t, 36, 0.85);
-                }
-                catch (_e) {}
-            }
-
             if (t.IsOccupiedByActor)
             {
                 local ent = t.getEntity();

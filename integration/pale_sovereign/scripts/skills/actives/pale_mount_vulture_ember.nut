@@ -194,11 +194,6 @@ this.pale_mount_vulture_ember <- ::inherit("scripts/skills/skill", {
         this.m.CooldownLeft = 1;
         ::PaleSovereign.Mounts.addMountFatigue(_user, this.getMountFatigueCost());
 
-        if (!_user.isHiddenToPlayer() || _targetTile.IsVisibleForPlayer)
-        {
-            local brush = ::doesBrushExist("pale_proj_vulture_ember") ? "pale_proj_vulture_ember" : ::Const.ProjectileSprite[::Const.ProjectileType.FlamingArrow][0];
-            try { ::Tactical.spawnProjectileEffect(brush, _user.getTile(), _targetTile, 1.0, 1.25, true, false); } catch (_e) {}
-        }
         if ("PaleSovereign" in ::getroottable() && "playFlightSkillFX" in ::PaleSovereign)
             ::PaleSovereign.playFlightSkillFX("vulture_ember", _user.isPlacedOnMap() ? _user.getTile() : null, _targetTile);
 

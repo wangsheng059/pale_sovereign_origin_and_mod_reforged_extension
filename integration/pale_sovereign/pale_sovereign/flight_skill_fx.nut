@@ -25,22 +25,30 @@ local function spawnSprite( _brush, _colorHex, _tile, _x, _y, _s0, _s1, _inMs, _
         ::Tactical.spawnSpriteEffect(_brush, ::createColor(_colorHex), _tile, _x, _y,
             _s0, _s1, _inMs, _holdMs, _outMs);
     }
-    catch (e) {}
+    catch (e) { ::logError("[PaleSovereign.FX] sprite " + _brush + " " + e); }
 }
 
 local function spawnProj( _brush, _fromTile, _toTile, _timeMult = 1.0, _scale = 1.0, _rotate = true, _flip = false )
 {
-    if (_fromTile == null || _toTile == null || !::Tactical.isActive())
-        return;
-    if (!_fromTile.IsVisibleForPlayer && !_toTile.IsVisibleForPlayer)
-        return;
-    if (!::doesBrushExist(_brush))
-        return;
+    if (!canPlayTile(_fromTile) || !canPlayTile(_toTile) || _fromTile.ID == _toTile.ID)
+        return 0;
+    if (typeof _brush != "string" || !::doesBrushExist(_brush))
+        return 0;
     try
     {
-        ::Tactical.spawnProjectileEffect(_brush, _fromTile, _toTile, _timeMult, _scale, _rotate, _flip);
+        local ms = ::Tactical.spawnProjectileEffect(_brush, _fromTile, _toTile, _timeMult, _scale, _rotate, _flip);
+        return ms == null ? 0 : ::Math.max(0, ms.tointeger());
     }
-    catch (e) {}
+    catch (e) { ::logError("[PaleSovereign.FX] projectile " + _brush + " " + e); }
+    return 0;
+}
+
+local function projectileBrush( _type, _fallback )
+{
+    if (!(_type in ::Const.ProjectileType)) return _fallback;
+    local sprite = ::Const.ProjectileSprite[::Const.ProjectileType[_type]];
+    if (typeof sprite == "array" && sprite.len() > 0) sprite = sprite[0];
+    return typeof sprite == "string" && ::doesBrushExist(sprite) ? sprite : _fallback;
 }
 
 local function spawnParticles( _brushes, _tile, _delay, _qty, _lifeQty, _rate, _stages )
@@ -59,7 +67,7 @@ local function spawnParticles( _brushes, _tile, _delay, _qty, _lifeQty, _rate, _
     {
         ::Tactical.spawnParticleEffect(false, valid, _tile, _delay, _qty, _lifeQty, _rate, _stages);
     }
-    catch (e) {}
+    catch (e) { ::logError("[PaleSovereign.FX] particles " + valid[0] + " " + e); }
 }
 
 local function risingMotes( _tile, _brushes, _qty, _c0, _c1, _sMin, _sMax, _vMin, _vMax, _delay = 0 )
@@ -87,7 +95,7 @@ local function risingMotes( _tile, _brushes, _qty, _c0, _c1, _sMin, _sMax, _vMin
     ]);
 }
 
-local function radialBurst( _tile, _brushes, _qty, _c0, _c1, _sMin, _sMax, _vMin, _vMax, _forceY = 35, _delay = 0 )
+local function radialBurst( _tile, _brushes, _qty, _c0, _c1, _sMin, _sMax, _vMin, _vMax, _forceY = 35, _delay = 0, _height = 0 )
 {
     spawnParticles(_brushes, _tile, _delay, _qty, _qty, 250, [
         {
@@ -97,8 +105,8 @@ local function radialBurst( _tile, _brushes, _qty, _c0, _c1, _sMin, _sMax, _vMin
             RotationMin = 0, RotationMax = 359,
             VelocityMin = _vMin, VelocityMax = _vMax,
             DirectionMin = ::createVec(-1.0, -0.45), DirectionMax = ::createVec(1.0, 1.0),
-            SpawnOffsetMin = ::createVec(-18, 2), SpawnOffsetMax = ::createVec(18, 40),
-            ForceMin = ::createVec(-12, _forceY * 0.4), ForceMax = ::createVec(12, _forceY)
+            SpawnOffsetMin = ::createVec(-18, _height + 2), SpawnOffsetMax = ::createVec(18, _height + 40),
+            ForceMin = ::createVec(-12, ::Math.min(_forceY, _forceY * 0.4)), ForceMax = ::createVec(12, ::Math.max(_forceY, _forceY * 0.4))
         },
         {
             LifeTimeMin = 0.24, LifeTimeMax = 0.44,
@@ -107,12 +115,12 @@ local function radialBurst( _tile, _brushes, _qty, _c0, _c1, _sMin, _sMax, _vMin
             RotationMin = 0, RotationMax = 359,
             VelocityMin = _vMin * 0.30, VelocityMax = _vMax * 0.50,
             DirectionMin = ::createVec(-0.85, 0.05), DirectionMax = ::createVec(0.85, 1.0),
-            ForceMin = ::createVec(0, _forceY * 0.25), ForceMax = ::createVec(0, _forceY * 0.65)
+            ForceMin = ::createVec(0, ::Math.min(_forceY * 0.25, _forceY * 0.65)), ForceMax = ::createVec(0, ::Math.max(_forceY * 0.25, _forceY * 0.65))
         }
     ]);
 }
 
-local function swirlVortex( _tile, _brushes, _qty, _c0, _c1, _sMin, _sMax, _vMin, _vMax, _delay = 0 )
+local function swirlVortex( _tile, _brushes, _qty, _c0, _c1, _sMin, _sMax, _vMin, _vMax, _delay = 0, _height = 0 )
 {
     spawnParticles(_brushes, _tile, _delay, _qty, _qty, 200, [
         {
@@ -122,7 +130,7 @@ local function swirlVortex( _tile, _brushes, _qty, _c0, _c1, _sMin, _sMax, _vMin
             RotationMin = 0, RotationMax = 359,
             VelocityMin = _vMin, VelocityMax = _vMax,
             DirectionMin = ::createVec(-1.0, -0.30), DirectionMax = ::createVec(1.0, 0.85),
-            SpawnOffsetMin = ::createVec(-26, -6), SpawnOffsetMax = ::createVec(26, 36),
+            SpawnOffsetMin = ::createVec(-26, _height - 6), SpawnOffsetMax = ::createVec(26, _height + 36),
             ForceMin = ::createVec(-28, 12), ForceMax = ::createVec(28, 42)
         },
         {
@@ -137,37 +145,141 @@ local function swirlVortex( _tile, _brushes, _qty, _c0, _c1, _sMin, _sMax, _vMin
     ]);
 }
 
+local F = S.Flight;
+local dustSets = {
+    snow = ["pale_fx_takeoff_dust_snow", "dust_light_01", "dust_light_02"],
+    sand = ["pale_fx_takeoff_dust_sand", "dust_01", "dust_02"],
+    grass = ["pale_fx_takeoff_dust_grass", "dust_01", "dust_02"]
+};
+
+// Snow, tundra and desert are subtypes, unlike the base Sand terrain.
 local function terrainDustBrushes( _tile )
 {
-    local out = [];
-    if (_tile != null)
-    {
-        try
-        {
-            local TT = ::Const.Tactical.TerrainType;
-            local isSnow = ("Snow" in TT && _tile.Type == TT.Snow) || ("Tundra" in TT && _tile.Type == TT.Tundra);
-            local isSand = ("Sand" in TT && _tile.Type == TT.Sand) || ("Desert" in TT && _tile.Type == TT.Desert);
-            if (isSnow)
-            {
-                out.push("pale_fx_takeoff_dust_snow");
-                out.push("pale_fx_flight_dust_snow_01");
-            }
-            else if (isSand)
-            {
-                out.push("pale_fx_takeoff_dust_sand");
-                out.push("pale_fx_flight_dust_sand_01");
-            }
-            else
-            {
-                out.push("pale_fx_takeoff_dust_grass");
-                out.push("pale_fx_flight_dust_grass_01");
-            }
-        }
-        catch (e) {}
-    }
-    out.push("pale_cfx_mote");
-    return out;
+    if (_tile == null) return dustSets.grass;
+    local ts = ::Const.Tactical.TerrainSubtype, sub = _tile.Subtype;
+    if (sub == ts.Snow || sub == ts.LightSnow || sub == ts.Tundra) return dustSets.snow;
+    if (_tile.Type == ::Const.Tactical.TerrainType.Sand || sub == ts.Desert || sub == ts.DrySteppe) return dustSets.sand;
+    return dustSets.grass;
 }
+
+local function wingStyle( _actor )
+{
+    local mounted = S.Mounts.getState(_actor), st = F.getState(_actor);
+    local id = mounted != null && mounted.Riding && mounted.Mount != null ? mounted.Mount.ID : (st != null ? st.SoloKey : "");
+    local family = F.getFlyerFamilyID(_actor);
+    if (id == "bp_flamewing_wyvern_boss" || id == "bp_ash_vulture" || id == "ash_vulture")
+        return ["pale_cfx_ember", "ff8028bc", "ffdf82dc"];
+    if (id == "frost_eagle_mount" || id == "frost_eagle" || id == "rf_draugr_frost_raven")
+        return ["pale_fx_frost_eagle_rime", "87cdff90", "defaffc0"];
+    if (F.Visuals.isSkeletalFlyer(_actor))
+        return ["pale_fx_undead_wing_wisp", "65dfff90", "c5c7ffbb"];
+    if (family == "giant_bat")
+        return ["pale_fx_shed_membrane", "c5798a90", "ffe2c9c0"];
+    if (family == "wyvern")
+        return ["pale_fx_shed_membrane", "8dce81a0", "dcf7b0c0"];
+    if (family == "gargoyle")
+        return ["pale_fx_obsidian_shards", "aaa6bb90", "ead6a9c8"];
+    if (family == "gryphon" || id == "sanctum_pegasus")
+        return ["pale_fx_shed_feather", "f3cf8494", "fffae5d0"];
+    return ["pale_fx_shed_feather", "ebe7dc80", "faffffbf"];
+}
+
+// A low, spreading dust skirt stays below the rider. Keep both edges
+// independently directed so that no random cloud obscures the unit's face.
+local function downwash( _tile, _heavy, _delay = 0 )
+{
+    local brushes = terrainDustBrushes(_tile);
+    local tint = brushes == dustSets.snow ? "e4f5ff" : (brushes == dustSets.sand ? "ffdfa6" : "eee6d4");
+    local count = _heavy ? 4 : 2;
+    foreach (side in [-1, 1])
+    {
+        local x = side * 16;
+        spawnParticles(brushes, _tile, _delay, count, count, 110, [
+            {
+                LifeTimeMin = 0.16, LifeTimeMax = 0.28,
+                ColorMin = ::createColor(tint + "58"), ColorMax = ::createColor("ffffff91"),
+                ScaleMin = 0.23, ScaleMax = _heavy ? 0.53 : 0.39,
+                RotationMin = 0, RotationMax = 15,
+                VelocityMin = 69, VelocityMax = _heavy ? 135 : 97,
+                DirectionMin = ::createVec(side, -0.14), DirectionMax = ::createVec(side, 0.14),
+                SpawnOffsetMin = ::createVec(x - 10, -7), SpawnOffsetMax = ::createVec(x + 10, 3),
+                ForceMin = ::createVec(0, 7), ForceMax = ::createVec(0, 26)
+            },
+            {
+                LifeTimeMin = 0.21, LifeTimeMax = 0.37,
+                ColorMin = ::createColor(tint + "00"), ColorMax = ::createColor("ffffff00"),
+                ScaleMin = 0.48, ScaleMax = _heavy ? 0.82 : 0.68,
+                RotationMin = 0, RotationMax = 18,
+                VelocityMin = 19, VelocityMax = 40,
+                DirectionMin = ::createVec(side, 0.04), DirectionMax = ::createVec(side, 0.24),
+                ForceMin = ::createVec(0, 4), ForceMax = ::createVec(0, 12)
+            }
+        ]);
+    }
+}
+
+F.Visuals.spawnStanceFX <- function( _actor, _heavy = false, _crash = false )
+{
+    if (!F.isFXEnabled() || _actor == null || ::MSU.isNull(_actor) || !_actor.isAlive()
+        || _actor.isDying() || !_actor.isPlacedOnMap() || !canPlayTile(_actor.getTile()))
+        return;
+    local tile = _actor.getTile();
+    downwash(tile, _heavy, _crash ? 45 : 0);
+    local style = wingStyle(_actor);
+    if (_crash)
+    {
+        spawnSprite("pale_fx_crash_crack", "e6d4b9", tile, 0, 3, 0.37, 0.76, 25, 180, 260);
+        spawnSprite("pale_fx_crash_ring", "f6eada", tile, 0, 6, 0.28, 1.03, 30, 50, 190);
+        radialBurst(tile, [style[0], "pale_cfx_mote"], 7, style[1], style[2], 0.26, 0.56, 41, 107, -48, 35);
+    }
+    else if (F.isAirborne(_actor))
+        risingMotes(tile, [style[0]], 3, style[1], style[2], 0.24, 0.56, 21, 46, 55);
+};
+
+// Anchor highlights to visited hexes instead of scheduling callbacks on an
+// actor that may already be dead or in another battle by the time they run.
+F.Visuals.playFlightPath <- function( _actor, _origin, _path, _mode )
+{
+    if (!F.isFXEnabled() || _origin == null || _actor == null || ::MSU.isNull(_actor)
+        || _actor.isHiddenToPlayer() || _path == null || _path.len() == 0 || !canPlayTile(_origin))
+        return;
+    local style = wingStyle(_actor), last = _origin, flyOver = _mode == "fly_over";
+    foreach (idx, tile in _path)
+    {
+        if (tile == null || !canPlayTile(tile)) break;
+        local dx = tile.Pos.X - last.Pos.X, dy = tile.Pos.Y - last.Pos.Y;
+        local angle = dx == 0 ? 0 : (dy == 0 ? 90 : (dx * dy < 0 ? 61 : 299));
+        local height = _mode == "dive" ? 80 - 56 * (idx + 1) / _path.len() : 68;
+        local delay = (idx + 1) * (flyOver ? 42 : 56);
+        if (!flyOver)
+        {
+            spawnParticles(["pale_fx_dive_trail"], tile, delay, 1, 1, 100, [
+                {
+                    LifeTimeMin = 0.09, LifeTimeMax = 0.12,
+                    ColorMin = ::createColor(style[1]), ColorMax = ::createColor(style[2]),
+                    ScaleMin = 0.54, ScaleMax = 0.72,
+                    RotationMin = angle, RotationMax = angle,
+                    VelocityMin = 0, VelocityMax = 0,
+                    DirectionMin = ::createVec(0, 1), DirectionMax = ::createVec(0, 1),
+                    SpawnOffsetMin = ::createVec(-3, height), SpawnOffsetMax = ::createVec(3, height + 4),
+                    ForceMin = ::createVec(0, 0), ForceMax = ::createVec(0, 0)
+                },
+                {
+                    LifeTimeMin = 0.14, LifeTimeMax = 0.20,
+                    ColorMin = ::createColor("f0ffff00"), ColorMax = ::createColor("ffffff00"),
+                    ScaleMin = 0.22, ScaleMax = 0.33,
+                    RotationMin = angle, RotationMax = angle,
+                    VelocityMin = 2, VelocityMax = 5,
+                    DirectionMin = ::createVec(0, -1), DirectionMax = ::createVec(0, -1),
+                    ForceMin = ::createVec(0, -18), ForceMax = ::createVec(0, -9)
+                }
+            ]);
+        }
+        if (idx % 2 == 0 || idx + 1 == _path.len())
+            radialBurst(tile, [style[0]], flyOver ? 1 : 2, style[1], style[2], 0.21, 0.43, 16, 37, -35, delay + 33, height - 14);
+        last = tile;
+    }
+};
 
 local function cameraQuake( _tile, _intensity = 2.2, _d1 = 0.12, _d2 = 0.22 )
 {
@@ -177,7 +289,7 @@ local function cameraQuake( _tile, _intensity = 2.2, _d1 = 0.12, _d2 = 0.22 )
     {
         ::Tactical.getCamera().quake(::createVec(0, -1.0), _intensity, _d1, _d2);
     }
-    catch (e) {}
+    catch (e) { ::logError("[PaleSovereign.FX] camera " + e); }
 }
 
 // Note: tactical_state.initMap -> FV.preloadResources() already preloads all 4 FX PNG sheets unconditionally
@@ -194,13 +306,23 @@ S.addFlightSkillFXResources <- function( _fromInitMap = false )
         "gfx/pale_crusader_fx.png"
     ])
     {
-        try { ::Tactical.addResource(res); } catch (e) {}
+        try { ::Tactical.addResource(res); } catch (e) { ::logError("[PaleSovereign.FX] preload " + res + " " + e); }
     }
+};
+
+// Ground cavalry and the shaman have separate effects that do not depend on flight.
+local flightEffects = {
+    bone_dragon_breath = true, flamewing_breath = true, wyvern_spit = true,
+    vulture_ember = true, vulture_scavenge = true, bat_shriek = true, frost_raven_cry = true,
+    crows_blind = true, eagle_mark = true, gargoyle_petrify = true, wing_buffet_takeoff = true
 };
 
 S.playFlightSkillFX <- function( _key, _userTile, _targetTile = null, _extra = null )
 {
     if (!::Tactical.isActive())
+        return;
+
+    if ((_key in flightEffects || (_extra != null && "Airborne" in _extra && _extra.Airborne)) && !F.isFXEnabled())
         return;
 
     switch (_key)
@@ -243,81 +365,71 @@ S.playFlightSkillFX <- function( _key, _userTile, _targetTile = null, _extra = n
         }
         case "orc_totem_gaze_shot":
         {
+            local projectile = ::doesBrushExist("pale_proj_totem_gaze") ? "pale_proj_totem_gaze" : projectileBrush("Rock", "pale_cfx_mote");
+            local delay = spawnProj(projectile, _userTile, _targetTile, 1.0, 1.4);
             if (_userTile != null)
                 radialBurst(_userTile, ["pale_cfx_ember", "pale_cfx_mote"], 8, "48ec72e0", "b4ff90f0", 0.20, 0.40, 28, 72, 30);
             if (_targetTile != null)
             {
-                spawnSprite("pale_proj_totem_gaze_splash", "7aff96", _targetTile, 0, 28, 0.42, 0.84, 25, 110, 190);
-                radialBurst(_targetTile, ["pale_cfx_ember", "pale_cfx_mote"], 14, "48ec72e8", "c0ffa0f5", 0.24, 0.50, 38, 106, 42, 80);
+                spawnSprite("pale_proj_totem_gaze_splash", "7aff96", _targetTile, 0, 28, 0.42, 0.84, delay + 10, 80, 180);
+                radialBurst(_targetTile, ["pale_cfx_ember", "pale_cfx_mote"], 14, "48ec72e8", "c0ffa0f5", 0.24, 0.50, 38, 106, 42, delay);
             }
             break;
         }
         case "bone_dragon_breath":
-        {
-            if (_userTile != null)
-            {
-                spawnSprite("pale_cfx_holy_ring", "66e8ff", _userTile, 0, 26, 0.36, 0.92, 35, 130, 240);
-                radialBurst(_userTile, ["pale_fx_undead_wing_wisp", "pale_cfx_ember", "pale_cfx_mote"], 18, "48dcffe8", "b468fff5", 0.30, 0.62, 42, 115, 48);
-            }
-            local tiles = (_extra != null && "Tiles" in _extra && _extra.Tiles != null) ? _extra.Tiles : (_targetTile != null ? [_targetTile] : []);
-            foreach (t in tiles)
-            {
-                if (t == null)
-                    continue;
-                spawnProj("pale_fx_undead_wing_wisp", _userTile, t, 1.0, 1.20, false, false);
-                spawnSprite("pale_fx_flamewing_breath_cone", "66e8ff", t, 0, 20, 0.48, 0.92, 35, 160, 260);
-                spawnSprite("pale_cfx_holy_ring", "b468ff", t, 0, 12, 0.32, 0.78, 40, 140, 250);
-                swirlVortex(t, ["pale_fx_undead_wing_wisp", "pale_fx_undead_wing_cold_glow", "pale_cfx_purify_wisp"], 14, "48dcffe0", "b468fff0", 0.36, 0.72, 28, 78, 40);
-                radialBurst(t, ["pale_cfx_ember", "pale_cfx_mote"], 16, "48dcffe8", "9c58fff5", 0.26, 0.54, 38, 108, 55, 60);
-            }
-            if (_targetTile != null)
-                cameraQuake(_targetTile, 2.6, 0.14, 0.26);
-            break;
-        }
         case "flamewing_breath":
         {
-            local targetLayerAir = _extra != null && "TargetLayerAir" in _extra && _extra.TargetLayerAir;
-            if (_userTile != null)
-            {
-                spawnSprite("pale_cfx_holy_ring", "ff7828", _userTile, 0, 28, 0.38, 0.94, 30, 130, 230);
-                radialBurst(_userTile, ["pale_cfx_ember", "pale_cfx_crimson_spark"], 20, "ff4814ec", "ffd460f8", 0.32, 0.64, 46, 128, 56);
-            }
+            local spectral = _key == "bone_dragon_breath";
+            local air = _extra != null && "TargetLayerAir" in _extra && _extra.TargetLayerAir;
             local tiles = (_extra != null && "Tiles" in _extra && _extra.Tiles != null) ? _extra.Tiles : (_targetTile != null ? [_targetTile] : []);
+            local start = spectral ? "59e8ffd8" : "ff6a22e4", end = spectral ? "c4acfff0" : "ffe895f5";
+            local sparks = spectral ? ["pale_fx_undead_wing_wisp", "pale_cfx_mote"] : ["pale_cfx_ember", "pale_cfx_crimson_spark"];
+            if (canPlayTile(_userTile))
+                radialBurst(_userTile, sparks, 7, start, end, 0.22, 0.40, 25, 59, 20, 0, 24);
             foreach (t in tiles)
             {
-                if (t == null)
-                    continue;
-                spawnSprite("pale_fx_flamewing_breath_cone", "ffaa48", t, 0, 22, 0.50, 0.96, 30, 180, 280);
-                if (!targetLayerAir)
-                    spawnSprite("pale_fx_flamewing_ground_scorch", "ff8830", t, 0, 4, 0.56, 0.86, 45, 260, 360);
-                radialBurst(t, ["pale_cfx_ember", "pale_cfx_crimson_spark"], 20, "ff5218ec", "ffe068f8", 0.30, 0.62, 44, 124, 62, 50);
+                if (!canPlayTile(t)) continue;
+                local center = _targetTile != null && t.ID == _targetTile.ID;
+                local jet = spectral ? "pale_fx_undead_wing_wisp" : (center ? "pale_fx_flamewing_breath_cone" : "pale_fx_flamewing_breath_jet");
+                local delay = spawnProj(jet, _userTile, t, 0.78, center ? 0.93 : 0.68, !spectral);
+                if (spectral)
+                {
+                    swirlVortex(t, ["pale_fx_undead_wing_cold_glow", "pale_cfx_purify_wisp"], center ? 5 : 3,
+                        "58deffc0", "ad85ffc8", 0.24, 0.52, 18, 56, delay + 36, air ? 32 : 0);
+                }
+                else if (!air)
+                    spawnSprite("pale_fx_flamewing_ground_scorch", "ffa66a", t, 0, 4, 0.29, 0.71, delay + 20, 140, 250);
+                radialBurst(t, sparks, center ? 12 : 8, start, end, 0.23, center ? 0.52 : 0.42, 35, 95, 46, delay, air ? 30 : 0);
             }
-            if (_targetTile != null)
-                cameraQuake(_targetTile, 2.8, 0.14, 0.26);
+            if (_targetTile != null) cameraQuake(_targetTile, spectral ? 1.8 : 2.1, 0.11, 0.20);
             break;
         }
         case "wyvern_spit":
         {
+            local projectile = ::doesBrushExist("pale_proj_wyvern_venom") ? "pale_proj_wyvern_venom" : projectileBrush("Rock", "pale_cfx_mote");
+            local delay = spawnProj(projectile, _userTile, _targetTile, 1.0, 1.2);
             if (_userTile != null)
                 radialBurst(_userTile, ["pale_cfx_mote", "pale_cfx_ember"], 7, "68e838dc", "c8ff5cf0", 0.20, 0.38, 24, 64, 24);
             if (_targetTile != null)
             {
-                spawnSprite("pale_proj_wyvern_venom_splash", "98ff4c", _targetTile, 0, 20, 0.42, 0.86, 25, 130, 220);
-                radialBurst(_targetTile, ["pale_proj_wyvern_venom_splash", "pale_cfx_mote"], 12, "5cd82ce8", "c4ff64f2", 0.24, 0.48, 32, 88, 28, 80);
-                risingMotes(_targetTile, ["pale_cfx_purify_wisp", "pale_cfx_mote"], 10, "64e034c8", "b8ff68dc", 0.30, 0.58, 18, 46, 110);
+                spawnSprite("pale_proj_wyvern_venom_splash", "98ff4c", _targetTile, 0, 20, 0.42, 0.86, delay + 10, 85, 205);
+                radialBurst(_targetTile, ["pale_proj_wyvern_venom_splash", "pale_cfx_mote"], 8, "5cd82ce8", "c4ff64f2", 0.24, 0.48, 32, 88, 28, delay);
+                risingMotes(_targetTile, ["pale_cfx_purify_wisp", "pale_cfx_mote"], 6, "64e034c8", "b8ff68dc", 0.30, 0.58, 18, 46, delay + 36);
             }
             break;
         }
         case "vulture_ember":
         {
+            local projectile = ::doesBrushExist("pale_proj_vulture_ember") ? "pale_proj_vulture_ember" : projectileBrush("FlamingArrow", "pale_cfx_mote");
+            local delay = spawnProj(projectile, _userTile, _targetTile, 1.0, 1.12);
             if (_userTile != null)
                 radialBurst(_userTile, ["pale_cfx_ember"], 7, "ff581ee0", "ffc054f0", 0.20, 0.38, 26, 66, 28);
             if (_targetTile != null)
             {
-                spawnSprite("pale_proj_vulture_ember_splash", "ff9440", _targetTile, 0, 18, 0.44, 0.88, 25, 140, 230);
-                spawnSprite("pale_fx_ash_vulture_ember_aura", "ffb060", _targetTile, 0, 12, 0.48, 0.84, 35, 180, 280);
-                risingMotes(_targetTile, ["pale_cfx_purify_wisp", "pale_fx_ash_vulture_ember_aura"], 10, "382c26d8", "6e5246e0", 0.36, 0.68, 20, 52, 80);
-                radialBurst(_targetTile, ["pale_cfx_ember", "pale_cfx_crimson_spark"], 15, "ff4a18ec", "ffd264f5", 0.26, 0.52, 36, 98, 48, 70);
+                spawnSprite("pale_proj_vulture_ember_splash", "ff9440", _targetTile, 0, 18, 0.44, 0.88, delay + 10, 85, 220);
+                spawnSprite("pale_fx_ash_vulture_ember_aura", "ffb060", _targetTile, 0, 12, 0.48, 0.84, delay + 30, 100, 250);
+                risingMotes(_targetTile, ["pale_cfx_purify_wisp", "pale_fx_ash_vulture_ember_aura"], 5, "382c26d8", "6e5246e0", 0.36, 0.68, 20, 52, delay);
+                radialBurst(_targetTile, ["pale_cfx_ember", "pale_cfx_crimson_spark"], 9, "ff4a18ec", "ffd264f5", 0.26, 0.52, 36, 98, 48, delay);
             }
             break;
         }
@@ -396,12 +508,12 @@ S.playFlightSkillFX <- function( _key, _userTile, _targetTile = null, _extra = n
             if (_userTile != null)
             {
                 spawnSprite("pale_fx_crash_ring", isUndead ? "8ce8ff" : "f4efe4", _userTile, 0, 10, 0.36, onBoneDragon ? 1.08 : 0.90, 25, 130, 240);
-                radialBurst(_userTile, terrainDustBrushes(_userTile), onBoneDragon ? 22 : 16, "e8dfc8c8", "ffffffe8", 0.44, onBoneDragon ? 0.92 : 0.76, 46, 128, 32);
+                downwash(_userTile, true);
                 if (isUndead)
                 {
                     radialBurst(_userTile, ["pale_fx_shed_bone", "pale_fx_undead_wing_wisp", "pale_cfx_ember"], onBoneDragon ? 20 : 14, "54dcffe8", "c8a0fff5", 0.30, 0.62, 42, 118, 48);
                 }
-                else if (familyID == "giant_bat")
+                else if (familyID == "giant_bat" || familyID == "wyvern")
                 {
                     radialBurst(_userTile, ["pale_fx_shed_membrane", "pale_cfx_mote"], 12, "684858d8", "b88ca0e8", 0.28, 0.54, 38, 102, 40);
                 }
@@ -418,7 +530,7 @@ S.playFlightSkillFX <- function( _key, _userTile, _targetTile = null, _extra = n
                 {
                     if (pt == null)
                         continue;
-                    radialBurst(pt, terrainDustBrushes(pt), 8, "dcd4c0c0", "f8f4ece0", 0.32, 0.62, 28, 74, 22, 40);
+                    if (canPlayTile(pt)) downwash(pt, false, 65);
                 }
             }
             break;
@@ -435,9 +547,7 @@ S.playFlightSkillFX <- function( _key, _userTile, _targetTile = null, _extra = n
         case "mount_web":
         {
             local poisoned = _extra != null && "Poisoned" in _extra && _extra.Poisoned;
-            local projBrush = ("Web" in ::Const.ProjectileType) ? ::Const.ProjectileSprite[::Const.ProjectileType.Web][0] : "pale_cfx_mote";
-            if (!::doesBrushExist(projBrush))
-                projBrush = "pale_cfx_mote";
+            local projBrush = projectileBrush("Web", "pale_cfx_mote");
             spawnProj(projBrush, _userTile, _targetTile, 1.0, 1.15, true, false);
             if (_targetTile != null)
             {
@@ -496,7 +606,7 @@ S.playFlightSkillFX <- function( _key, _userTile, _targetTile = null, _extra = n
             {
                 if (isUndead)
                     swirlVortex(_userTile, ["pale_fx_undead_wing_wisp", "pale_fx_shed_bone"], 10, "5cd8ffd8", "dcf6ffec", 0.28, 0.54, 24, 64);
-                else if (familyID == "giant_bat")
+                else if (familyID == "giant_bat" || familyID == "wyvern")
                     swirlVortex(_userTile, ["pale_fx_shed_membrane", "pale_cfx_mote"], 9, "684858d8", "b88ca0e8", 0.26, 0.50, 24, 62);
                 else
                     swirlVortex(_userTile, ["pale_fx_shed_feather", "pale_cfx_mote"], 10, "ece4d4d8", "fffffff0", 0.28, 0.54, 24, 64);
@@ -557,6 +667,8 @@ if ("Mounts" in S && "on" in S.Mounts && typeof S.Mounts.on == "function")
         if ("Target" in charge && charge.Target != null && !::MSU.isNull(charge.Target) && charge.Target.isPlacedOnMap())
             charge.FXTargetTile <- charge.Target.getTile();
 
+        if ("ChargeMode" in charge && charge.ChargeMode != "ground")
+            return; // The flight dispatcher owns airborne trails.
         local tiles = ("Tiles" in charge && charge.Tiles != null) ? charge.Tiles : [];
         if (("Spectral" in charge) && charge.Spectral)
         {
@@ -611,6 +723,8 @@ if ("Mounts" in S && "on" in S.Mounts && typeof S.Mounts.on == "function")
         if (_ctx == null || !("Charge" in _ctx) || _ctx.Charge == null || !::Tactical.isActive())
             return;
         local charge = _ctx.Charge;
+        if ("ChargeMode" in charge && charge.ChargeMode != "ground" && !F.isFXEnabled())
+            return;
         if (!("Ram" in charge) || charge.Ram == null || charge.Ram.Total <= 0)
             return;
         local targetTile = null;
@@ -626,9 +740,14 @@ if ("Mounts" in S && "on" in S.Mounts && typeof S.Mounts.on == "function")
         if (targetTile == null)
             return;
 
+        if ("ChargeMode" in charge && charge.ChargeMode == "air")
+        {
+            radialBurst(targetTile, ["pale_cfx_mote", "pale_cfx_ember"], 9, "b2e4ffdc", "fffae4f0", 0.21, 0.44, 36, 83, 24, 0, 40);
+            return;
+        }
         local pincer = ("PincerTier" in charge) ? charge.PincerTier : 0;
         spawnSprite("pale_fx_crash_ring", pincer >= 1 ? "ffe0a8" : "ece4d4", targetTile, 0, 12, 0.24, pincer >= 1 ? 0.76 : 0.56, 20, 100, 190);
-        radialBurst(targetTile, ["pale_cfx_ember", "pale_cfx_mote", "pale_fx_takeoff_dust_grass"], pincer >= 1 ? 18 : 11, "e8c894d8", "fff4dcf2", 0.26, pincer >= 1 ? 0.58 : 0.46, 36, pincer >= 1 ? 112 : 84, 38);
+        radialBurst(targetTile, ["pale_cfx_ember", "pale_cfx_mote", terrainDustBrushes(targetTile)[0]], pincer >= 1 ? 18 : 11, "e8c894d8", "fff4dcf2", 0.26, pincer >= 1 ? 0.58 : 0.46, 36, pincer >= 1 ? 112 : 84, 38);
         if (pincer >= 1)
             cameraQuake(targetTile, 1.8, 0.09, 0.16);
     });
@@ -638,6 +757,8 @@ if ("Mounts" in S && "on" in S.Mounts && typeof S.Mounts.on == "function")
         if (_ctx == null || !("Charge" in _ctx) || _ctx.Charge == null || !::Tactical.isActive())
             return;
         local charge = _ctx.Charge;
+        if ("ChargeMode" in charge && (charge.ChargeMode == "air" || (charge.ChargeMode == "dive" && !F.isFXEnabled())))
+            return;
         if (!("Trample" in charge) || charge.Trample <= 0)
             return;
         local targetTile = null;

@@ -1849,6 +1849,8 @@ MC.startSpectralCharge <- function( _skill, _rider, _plan )
     M.spendFirstSkill(_rider);
     M.Battle.Charge = charge;
     charge.Container.setBusy(true);
+    if (charge.ChargeMode == "dive" || charge.ChargeMode == "air")
+        ::PaleSovereign.Flight.fire("dive_start", { Actor = _rider, Target = _plan.Target, Plan = _plan });
     M.emit("charge.start", { Charge = charge });
     M.log(_rider, "化雾贯阵冲向" + ::Const.UI.getColorizedEntityName(_plan.Target));
     M.spawnChargeDust(charge);
@@ -2000,7 +2002,7 @@ MC.resolveSpectralCharge <- function( _charge )
             local impactTile = target.isPlacedOnMap() ? target.getTile() : null;
             this.dealSoulDamage(rider, _charge.Skill, target, impact);
             if ("playFlightSkillFX" in ::PaleSovereign)
-                ::PaleSovereign.playFlightSkillFX("spectral_soul_impact", rider.isPlacedOnMap() ? rider.getTile() : null, impactTile);
+                ::PaleSovereign.playFlightSkillFX("spectral_soul_impact", rider.isPlacedOnMap() ? rider.getTile() : null, impactTile, { Airborne = _charge.ChargeMode != "ground" });
             M.log(rider, "的灵体贯阵触发冲魂，对" + ::Const.UI.getColorizedEntityName(target) + "额外造成 [b]" + impact + "[/b] 点魂伤");
         }
         // Spectral Phase Charge receives Rear-Charge morale (120° -10 / -18, 180° -15 / -22) without ram multiplier.

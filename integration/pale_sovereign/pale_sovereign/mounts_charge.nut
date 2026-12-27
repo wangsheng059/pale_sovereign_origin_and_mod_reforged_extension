@@ -506,6 +506,8 @@ M.startCharge <- function( _skill, _rider, _plan )
 
 M.spawnChargeDust <- function( _charge )
 {
+    if ("ChargeMode" in _charge && _charge.ChargeMode != "ground")
+        return;
     foreach (tile in _charge.Tiles)
         if (tile.IsVisibleForPlayer)
             foreach (dust in ::Const.Tactical.DustParticles)

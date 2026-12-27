@@ -1285,6 +1285,7 @@ def is_runtime_error(plain: str) -> bool:
         or "Failed to load entity overlay brush" in plain
         or ("[亡灵主宰·骑兵]" in plain and "监听者出错" in plain)
         or ("[PaleSovereign.Flight] register" in plain and " failed (" in plain)
+        or "[PaleSovereign.FX]" in plain
         or "[CAV_TEST] combat cleanup failure:" in plain
     )
 

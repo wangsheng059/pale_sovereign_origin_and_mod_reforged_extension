@@ -164,12 +164,6 @@ this.orc_shaman_totem_gaze <- ::inherit("scripts/skills/skill", {
             return;
         if (_user.isHiddenToPlayer() && !_toTile.IsVisibleForPlayer)
             return;
-        local brush = ::doesBrushExist("pale_proj_totem_gaze") ? "pale_proj_totem_gaze" : ::Const.ProjectileSprite[::Const.ProjectileType.Rock][0];
-        try
-        {
-            ::Tactical.spawnProjectileEffect(brush, _fromTile, _toTile, 1.0, 1.4, true, false);
-        }
-        catch (_e) {}
         if ("PaleSovereign" in ::getroottable() && "playFlightSkillFX" in ::PaleSovereign)
         {
             ::PaleSovereign.playFlightSkillFX("orc_totem_gaze_shot", _fromTile, _toTile);
