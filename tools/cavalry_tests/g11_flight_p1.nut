@@ -1488,9 +1488,11 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             local origRand = ::Math.rand;
             local beforeArmor = liveFlyer.getArmor(::Const.BodyPart.Body) + liveFlyer.getArmor(::Const.BodyPart.Head);
             // Pin only combat d100 rolls. Cosmetic choices may reroll until they change.
-            ::Math.rand = function(lo,hi) {
-                if (lo == 1 && hi == 100) return 35;
-                return origRand.call(::Math,lo,hi);
+            ::Math.rand = function(...) {
+                if (vargv.len() == 2 && vargv[0] == 1 && vargv[1] == 100) return 35;
+                local args = [::Math];
+                args.extend(vargv);
+                return origRand.acall(args);
             };
             local launched = false;
             try { launched = chargeSk.use(line.Tiles[3]); }
