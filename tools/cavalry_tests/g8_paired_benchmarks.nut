@@ -4,7 +4,13 @@
 
 local mod = ::Hooks.register("z_tmp_cavalry_test_g8", "1.0.0", "Cavalry Test Group G8 Paired Benchmarks");
 
-// Hard Redline: explicitly nullify autosave & saveCampaign in every test script.
+if (!("CavTestFastUIRegistered" in ::getroottable()))
+{
+    ::CavTestFastUIRegistered <- true;
+    ::Hooks.registerJS("ui/mods/z_tmp_cavalry_fast_ui.js");
+}
+
+// Suppress campaign saves in the diagnostic process only.
 mod.hook("scripts/states/world_state", function(q)
 {
     q.autosave = @(__original) function() {};
@@ -94,6 +100,30 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             }
             return ret;
         };
+    });
+
+    // An elimination ends the leg, not the tactical scene. Keep the result screen
+    // out of the next leg until the last pair has produced both receipts.
+    mod.hook("scripts/entity/tactical/tactical_entity_manager", function(q)
+    {
+        q.checkCombatFinished = @(__original) function( _forceFinish = false )
+        {
+            if (T.CombatActive && T.CombatLockEnd)
+            {
+                this.m.IsCombatFinished = false;
+                return false;
+            }
+            return __original(_forceFinish);
+        };
+        if ("isCombatFinished" in q)
+        {
+            q.isCombatFinished = @(__original) function()
+            {
+                if (T.CombatActive && T.CombatLockEnd)
+                    return false;
+                return __original();
+            };
+        }
     });
 
     mod.hook("scripts/states/tactical_state", function(q)
@@ -350,8 +380,11 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         }
 
         T.revealArena(_arena.X + 7, _arena.Y + 5, 12);
-        try { tsb.initNextRound(); }
-        catch (eNR) { try { tsb.initNextTurn(true); } catch (eNT) {} }
+        ::Tactical.Entities.m.IsCombatFinished = false;
+        tsb.m.IsLocked = false;
+        tsb.m.IsSkippingRound = false;
+        tsb.m.IsWaitingRound = false;
+        tsb.initNextRound();
 
         PairRunner.StartRound = ::Time.getRound();
         PairRunner.Round1DmgA = 0;
@@ -375,6 +408,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         allLegUnits.extend(sideB);
 
         local watchFn = null;
+        local lastTurn = "", idle = 0;
         watchFn = function( _tag )
         {
             local aliveA = 0, aliveB = 0;
@@ -388,6 +422,18 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 PairRunner.R3Captured = true;
                 PairRunner.Round3LossA = PairRunner.StartA - aliveA;
                 PairRunner.Round3LossB = PairRunner.StartB - aliveB;
+            }
+            local current = tsb.getActiveEntity();
+            local turn = r + "/" + (T.isOnField(current) ? current.getID() + "/" + current.getActionPoints() : "-");
+            idle = turn == lastTurn ? idle + 1 : 0;
+            lastTurn = turn;
+            if (idle >= 150 && aliveA > 0 && aliveB > 0 && r < PairRunner.MaxRounds)
+            {
+                PairRunner.Active = false;
+                _checks.ok(false, "no new actor, AP or round in " + _scenarioName + "/" + _legTag + " at " + turn);
+                T.finishCase(0, "section_12_2_paired_suite", _checks);
+                T.logGroupDone("g8");
+                return;
             }
             if (aliveA == 0 || aliveB == 0 || r >= PairRunner.MaxRounds || !T.CombatActive)
             {
