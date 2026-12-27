@@ -442,14 +442,28 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             foreach (u in them)
                 c.ok(!AI.isPlayerAlliedFaction(u), "enemy controller unchanged");
 
+            // A shaman may take another unit with it during onRemovedFromMap.
+            // Collect IDs up front, then remove only actors still registered.
             local retired = {};
             foreach (u in old)
+                if (u != null && !::MSU.isNull(u)) retired[u.getID()] <- true;
+            foreach (u in old)
             {
-                retired[u.getID()] <- true;
+                if (!T.isOnField(u)) continue;
                 if ("_autopilot" in u.m) u.cancelAIControl();
                 M.detach(u);
-                tsb.removeEntity(u);
-                if (u.isPlacedOnMap()) u.removeFromMap();
+                if (tsb.findEntityByID(tsb.m.AllEntities, u.getID()) != null)
+                {
+                    try { tsb.removeEntity(u); }
+                    catch (error)
+                    {
+                        // The native bar can lose its active index after a linked death.
+                        // The explicit queue scrub below must still remove every old ID.
+                        if (error != "idx out of range") throw error;
+                        ::logInfo("[CAV_TEST][INFO] retired a linked turn slot for " + u.getID());
+                    }
+                }
+                if (T.isOnField(u)) u.removeFromMap();
             }
             foreach (slot in ["AllEntities", "CurrentEntities", "NextRound"])
             {
