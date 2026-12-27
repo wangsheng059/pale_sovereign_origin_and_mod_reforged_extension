@@ -2348,6 +2348,78 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         _next();
     }
 
+    local function test_179_visible_flight_effects( _arena, _next )
+    {
+        T.caseRun(179, "test_179_visible_flight_effects", function(c)
+        {
+            local x = _arena.X + 3, y = _arena.Y + 3;
+            local actor = spawnMountedFlyer("royal_gryphon", null, ::Const.Faction.Player, x, y);
+            local a = actor.getTile(), path = [];
+            T.revealArena(x, y, 7);
+            T.lightArena();
+            foreach (dx in [1, 2, 3]) path.push(::Tactical.getTileSquare(x + dx, y));
+            foreach (tile in [a, path[0], path[1], path[2]]) T.ensureVisible(actor, tile);
+            local z = path[2], saved = [], original = F.isFXEnabled, error = null;
+            local calls = 0, flights = [], marks = [], dust = 0, sparks = 0, scorch = 0;
+            local watch = function( key )
+            {
+                local old = ::Tactical[key];
+                saved.push([key, old]);
+                ::Tactical[key] = function(...)
+                {
+                    ++calls;
+                    if (key == "spawnParticleEffect")
+                    {
+                        if (vargv[1].find("pale_fx_dive_trail") != null) marks.push(vargv[3]);
+                        if (vargv[1].find("pale_cfx_ember") != null && vargv[3] > 0) ++sparks;
+                        if (vargv[1].find("dust_01") != null || vargv[1].find("dust_light_01") != null) ++dust;
+                    }
+                    if (key == "spawnSpriteEffect" && vargv[0] == "pale_fx_flamewing_ground_scorch") ++scorch;
+                    vargv.insert(0, this);
+                    local ret = old.acall(vargv);
+                    if (key == "spawnProjectileEffect") flights.push(ret);
+                    return ret;
+                };
+            };
+            try
+            {
+                foreach (key in ["spawnParticleEffect", "spawnSpriteEffect", "spawnProjectileEffect"]) watch(key);
+                F.isFXEnabled = function() { return false; };
+                local plan = { ChargeMode = "dive", Path = path, Landing = z, Distance = path.len() };
+                foreach (key in ["flamewing_breath", "bone_dragon_breath", "wyvern_spit", "vulture_ember",
+                    "bat_shriek", "frost_raven_cry", "crows_blind", "eagle_mark", "gargoyle_petrify", "wing_buffet_takeoff"])
+                    S.playFlightSkillFX(key, a, z, { Tiles = path, TargetLayerAir = false });
+                F.Visuals.spawnStanceFX(actor, true);
+                F.fire("dive_start", { Actor = actor, Plan = plan });
+                M.spawnChargeDust({ Tiles = path, ChargeMode = "air" });
+                c.eq(calls, 0, "FX setting also suppresses airborne projectiles, stance and charge trails");
+                F.isFXEnabled = function() { return true; };
+                S.playFlightSkillFX("flamewing_breath", a, z, { Tiles = path, TargetLayerAir = true });
+                c.eq(scorch, 0, "no air-to-air ground decals");
+                c.eq(flights.len(), 3, "one real jet per visible cone tile");
+                c.ok(flights[0] > 0 && flights[2] > flights[0], "engine reports a longer flight to a distant target");
+                c.eq(sparks, 3, "delayed bursts on all three tiles");
+                F.fire("dive_start", { Actor = actor, Plan = plan });
+                c.eq(marks.len(), 3, "dive crosses three hexes");
+                c.ok(marks[0] < marks[1] && marks[1] < marks[2], "light trails advance along the path");
+                c.eq(dust, 0, "no ground dust at altitude");
+                F.Visuals.spawnStanceFX(actor, true, true);
+                c.ok(dust > 0, "ground impact kicks up dust");
+                local hidden = { IsVisibleForPlayer = false };
+                local n = flights.len();
+                S.playFlightSkillFX("wyvern_spit", hidden, z);
+                S.playFlightSkillFX("vulture_ember", a, hidden);
+                c.eq(flights.len(), n, "projectiles do not reveal hidden endpoints");
+            }
+            catch (e) { error = e; }
+            F.isFXEnabled = original;
+            foreach (pair in saved) ::Tactical[pair[0]] = pair[1];
+            T.despawnUnit(actor);
+            if (error != null) throw error;
+        });
+        _next();
+    }
+
     local function test_180_fire_skills( _arena, _next )
     {
         T.caseRun(180, "test_180_terrain_fire_and_air_targets", function(c)
@@ -2594,6 +2666,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                     function(next) { test_173_aloft_knock_out(arena, next); },
                     function(next) { test_174_delayed_bombs(arena, next); },
                     function(next) { test_180_fire_skills(arena, next); },
+                    function(next) { test_179_visible_flight_effects(arena, next); },
                     function(next) { test_107_unified_4quadrant_charge_spectral_and_wheel(arena, next); },
                     function(next) { test_167_mounted_dive_effects(arena, next); },
                     function(next) { test_108_antiair_wingspan_nets_eagle_vulture_and_fire(arena, next); },
