@@ -185,8 +185,37 @@ P.routePenalty <- function( actor, dest, moveFat, moveAP, canThrow = false )
         local current = AI.memo(actor, "pa.currentExposure", @() P.airChargeRisk(actor, actor.getTile()));
         if (exposure > current)
         {
-            local stranded = !canThrow && actor.getActionPoints() - moveAP < 4;
-            penalty += (exposure - current) * (canThrow ? 0.28 : (stranded ? 3.65 : 1.55));
+            // Price the loss of the reply. A bow that still has a shot
+            // after moving can approach outside the direct net radius.
+            local left = actor.getActionPoints() - moveAP;
+            local factor = canThrow ? 0.28 : (left < 4 ? 3.65 : 1.55);
+            if (!canThrow && left >= 2 && actor.isArmedWithRangedWeapon())
+            {
+                local shots = AI.memo(actor, "pa.replyShots", function()
+                {
+                    local result = [];
+                    foreach (sk in actor.getSkills().m.Skills)
+                        if (sk != null && !sk.isGarbage() && sk.isActive() && sk.isRanged() && sk.isAttack()
+                            && sk.isTargeted() && !sk.isHidden() && sk.isUsable() && sk.isAffordable()
+                            && M.getSkillBlock(sk) == null && F.getSkillBlock(sk) == null) result.push(sk);
+                    return result;
+                });
+                local cache = AI.cacheFor(actor);
+                foreach (sk in shots)
+                {
+                    if (sk.getActionPointCost() > left) continue;
+                    local possible = false;
+                    foreach (target in cache.Enemies)
+                    {
+                        local tile = target.getTile();
+                        if (!AI.isTileVisibleForAI(actor, tile) || !sk.isUsableOn(tile, dest)) continue;
+                        possible = true;
+                        break;
+                    }
+                    if (possible) { factor = 1.12; break; }
+                }
+            }
+            penalty += (exposure - current) * factor;
         }
         else if (exposure < current) penalty -= (current - exposure) * 0.35;
     }
