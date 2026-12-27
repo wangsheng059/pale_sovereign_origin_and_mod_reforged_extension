@@ -10,11 +10,13 @@ from pathlib import Path
 import shutil
 import subprocess
 import sys
+from zipfile import BadZipFile, ZipFile
 from tempfile import TemporaryDirectory
 from datetime import datetime
 
 from build import ROOT, MANIFEST, file_sha, run_build, save_json
 import candidate
+from deploy_checks import auto_groups
 
 sys.path.insert(0, str(ROOT / candidate.TESTS))
 import run_suite
@@ -92,10 +94,9 @@ def test_candidate(desired, groups, origin, tests_dir, retest):
     if game_running():
         raise ValueError("Exit Battle Brothers and its launcher first")
     packages = {name: checksum for name, (_, checksum) in desired.items()}
-    game = candidate.make_game(desired, run_suite.move_to_recycle_bin)
-    run_suite.use_game(game, tests_dir)
-    if run_suite.package_hashes() != packages:
-        raise ValueError("The candidate folder does not hold the packages that were built")
+    # Use the tested commit's scripts for cache identity, but avoid rebuilding
+    # or re-hashing a full game mirror when every requested group already passed.
+    run_suite.use_game(candidate.GAME, tests_dir)
     to_run = []
     for group in groups:
         if not retest and run_suite.already_passed(group, packages):
@@ -104,16 +105,40 @@ def test_candidate(desired, groups, origin, tests_dir, retest):
         to_run.append(group)
     if not to_run:
         return []
+    game = candidate.make_game(desired, run_suite.move_to_recycle_bin)
+    run_suite.use_game(game, tests_dir)
+    if run_suite.package_hashes() != packages:
+        raise ValueError("The candidate folder does not hold the packages that were built")
     code, failed = run_suite.run_live_groups(to_run, packages=packages, origin=describe(origin))
     if code not in (0, 1):
         raise ValueError(f"Live test suite could not complete (code {code}); nothing was deployed")
+    if code and not failed:
+        raise ValueError("Suite failed without a group verdict. Nothing was deployed.")
+    if not failed and run_suite.package_hashes() != packages:
+        raise ValueError("The candidate packages changed during testing")
     return failed
 
 
-def deploy(data, snapshot, desired, profile, origin):
+def verify_archive(path):
+    """Check staged contents before touching the installed bundles."""
+    try:
+        with ZipFile(path) as archive:
+            names = archive.namelist()
+            if not names or len(names) != len(set(names)):
+                raise ValueError(f"Empty or duplicate ZIP entries in {path.name}")
+            bad = archive.testzip()
+            if bad is not None:
+                raise ValueError(f"Corrupt ZIP entry: {path.name} / {bad}")
+    except (BadZipFile, OSError) as exc:
+        raise ValueError(f"Unreadable ZIP {path.name}: {exc}") from exc
+
+
+def deploy(data, snapshot, desired, profile, origin, expected_active=None):
     ledger = snapshot / "active.json"
     pre_stats = stat_zip_dir(data)
     current = live_packages(data, snapshot)
+    if expected_active is not None and expected_active != current:
+        raise ValueError("Active deployment changed during testing. Build again against the new baseline.")
     target = {name: checksum for name, (_, checksum) in desired.items()}
     changed = {name for name in current.keys() | target.keys() if current.get(name) != target.get(name)}
     provenance = {"origin": describe(origin) if origin else profile, "packages": target}
@@ -136,8 +161,18 @@ def deploy(data, snapshot, desired, profile, origin):
             shutil.copy2(source, staged)
             if file_sha(staged) != checksum:
                 raise ValueError(f"Deploy source changed: {source}")
+            if profile == "modular" and name.startswith("zz_local_"):
+                verify_archive(staged)
         if game_running():
             raise ValueError("The game started during staging")
+        if stat_zip_dir(data) != pre_stats:
+            raise ValueError("Active files changed while staging. Nothing was replaced.")
+        source_ledger = snapshot / "active_source.json"
+        if source_ledger.is_file():
+            shutil.copy2(source_ledger, retained / "previous_source.json")
+        save_json(staging / "active.json", target)
+        save_json(staging / "active_source.json", provenance)
+        source_updated = False
         try:
             for name in sorted(changed & current.keys()):
                 (data / name).rename(retained / name)
@@ -159,15 +194,21 @@ def deploy(data, snapshot, desired, profile, origin):
             post_hashes.update(hash_paths(data / name for name in sorted(verify_names)))
             if post_hashes != target:
                 raise ValueError("Final deployment did not match target")
-            save_json(staging / "active.json", target)
+            (staging / "active_source.json").replace(source_ledger)
+            source_updated = True
             (staging / "active.json").replace(ledger)
         except Exception:
             for name in reversed(added):
                 (data / name).rename(staging / name)
             for name in reversed(removed):
                 (retained / name).rename(data / name)
+            if source_updated:
+                backup = retained / "previous_source.json"
+                if backup.is_file():
+                    backup.replace(source_ledger)
+                else:
+                    source_ledger.replace(staging / "active_source.json")
             raise
-    save_json(snapshot / "active_source.json", provenance)
     replaced_summary = ", ".join(sorted(added)) if added else "none"
     print(f"Deployed {profile}: {len(current)} -> {len(target)} ZIPs "
           f"(replaced {len(added)}: {replaced_summary})")
@@ -189,9 +230,11 @@ def main():
     version.add_argument("--commit", metavar="REF", help="With --build, the commit to build (default: HEAD)")
     version.add_argument("--working-tree", action="store_true",
                          help="Use the files on disk instead, uncommitted changes of every session included")
-    parser.add_argument("--tests", metavar="IDS", default="standard",
-                        help="Live test groups the packages must pass, e.g. g4,g7; 'standard' (default) is all but "
-                             "g8 (13 minutes) and g9 (8 minutes, every unit), 'none' skips testing")
+    parser.add_argument("--tests", metavar="IDS", default="auto",
+                        help="auto (default) selects by changed ZIP members, standard includes flight and events, "
+                             "release adds flight AI and content battles. Explicit groups, e.g. g3,g7, or none also work.")
+    parser.add_argument("--test-plan", action="store_true",
+                        help="Show selected tests without launching the game or deploying the candidate")
     parser.add_argument("--retest", action="store_true", help="Also run groups these exact packages already passed")
     parser.add_argument("--test-only", action="store_true", help="Build and test, but leave data\\ as it is")
     args = parser.parse_args()
@@ -201,15 +244,16 @@ def main():
     if args.build and profile == "original":
         parser.error("--build cannot be used with profile 'original'")
     modular = profile == "modular"
-    if not modular and (args.commit or args.working_tree or args.test_only):
-        parser.error("--commit, --working-tree and --test-only are for the modular profile")
+    if not modular and (args.commit or args.working_tree or args.test_only or args.test_plan):
+        parser.error("--commit, --working-tree, --test-only and --test-plan are for the modular profile")
     groups = []
-    if modular and args.tests != "none":
+    automatic = modular and args.tests == "auto"
+    if modular and args.tests not in ("none", "auto"):
         try:
-            groups = [g for part in args.tests.split(",") for g in run_suite.resolve_groups(part)]
+            groups = run_suite.resolve_groups(args.tests)
         except ValueError as exc:
             parser.error(str(exc))
-    if args.test_only and not groups:
+    if (args.test_only or args.test_plan) and not (groups or automatic):
         parser.error("--test-only needs test groups")
 
     tree, origin = ROOT, None
@@ -236,15 +280,31 @@ def main():
     snapshot = ROOT.parent / manifest["snapshot"]
     data = ROOT.parent / "data"
     desired = desired_files(manifest, snapshot, profile, args.group)
-    changed = live_packages(data, snapshot) != {name: checksum for name, (_, checksum) in desired.items()}
-    if groups and (changed or args.test_only):
+    current = live_packages(data, snapshot)
+    target = {name: checksum for name, (_, checksum) in desired.items()}
+    changed = current != target
+    if modular:
+        changed_sources = [path for name, (path, checksum) in desired.items() if current.get(name) != checksum]
+        if any(target[name] != value for name, value in hash_paths(changed_sources).items()):
+            raise ValueError("Candidate files differ from their build manifest")
+    if automatic and (changed or args.test_only or args.test_plan or args.retest):
+        groups, reason = auto_groups(data, current, desired, set(manifest["outputs"]),
+                                     run_suite.resolve_groups("release"), full=args.full)
+        print(f"Selected tests ({reason}): {', '.join(groups)}")
+    if args.test_plan:
+        run_suite.use_game(candidate.GAME, tree / candidate.TESTS)
+        for gid in groups:
+            cached = not args.retest and run_suite.already_passed(gid, target)
+            print(f"  {gid}: {'already passed' if cached else 'run'}")
+        return
+    if groups and (changed or args.test_only or args.retest):
         print(f"Testing {describe(origin)}: {', '.join(groups)}")
         failed = test_candidate(desired, groups, origin, tree / candidate.TESTS, args.retest)
         if failed:
             raise ValueError(f"Not deployed: {', '.join(failed)} failed. data\\ is unchanged.")
         print("All test groups passed")
     if not args.test_only:
-        deploy(data, snapshot, desired, profile, origin)
+        deploy(data, snapshot, desired, profile, origin, current)
 
 
 if __name__ == "__main__":
