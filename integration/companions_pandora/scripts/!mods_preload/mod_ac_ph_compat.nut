@@ -31,6 +31,8 @@
 	]
 };
 
+::include("mod_ac_ph_compat/flight_pet_entities");
+
 ::AC_PH_Compat.HooksMod <- ::Hooks.register(::AC_PH_Compat.ID, ::AC_PH_Compat.Version, ::AC_PH_Compat.Name);
 ::AC_PH_Compat.HooksMod.require("mod_AC", "mod_pandoras_hobby");
 
