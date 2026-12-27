@@ -285,9 +285,45 @@
     bust_rf_hollenhund_03 = "hollenhund",
 };
 
+// Preserve a Black Pyramid ghoul skin independently of champion perks,
+// enemy-only flags, loot and the wolf and mummy variant namespaces.
+::BGP.Necro.ghoulSkin <- function( _actor )
+{
+    local flags = _actor.getFlags();
+    if (flags.has("bgp_ghoul_skin")) return flags.get("bgp_ghoul_skin");
+    if (flags.has("isChampionGhoul"))
+    {
+        local v = null;
+        try { v = _actor.m.BossVariant; } catch (e) {}
+        if (v == 5 || v == 6) return v;
+    }
+    if (!_actor.hasSprite("body")) return null;
+    local sp = _actor.getSprite("body");
+    if (!sp.HasBrush) return null;
+    local body = sp.getBrush().Name;
+    return body == "bust_ghoul_body_05" ? 5 : (body == "bust_ghoul_body_06" ? 6 : null);
+};
+
+::BGP.Necro.applyGhoulSkin <- function( _actor, _variant )
+{
+    if ((_variant != 5 && _variant != 6) || !::MSU.isKindOf(_actor, "ghoul")) return false;
+    local key = "bust_ghoul_0" + _variant;
+    local looks = { body = "bust_ghoul_body_0" + _variant, head = key + "_head_01", injury = key + "_injured" };
+    foreach (layer, name in looks)
+        if (!_actor.hasSprite(layer) || !::doesBrushExist(name)) return false;
+    _actor.getFlags().set("bgp_ghoul_skin", _variant);
+    foreach (layer, name in looks)
+    {
+        local sp = _actor.getSprite(layer);
+        if (!sp.HasBrush || sp.getBrush().Name != name) sp.setBrush(name);
+    }
+    return true;
+};
+
 ::BGP.Necro.applyBoundArt <- function( _actor, _rollVariant = false )
 {
     local flags = _actor.getFlags();
+    if (flags.has("bgp_ghoul_skin") && this.applyGhoulSkin(_actor, flags.get("bgp_ghoul_skin"))) return;
     local variant = flags.has("bgp_bound_variant") ? flags.get("bgp_bound_variant") : 0;
     foreach (layer in ["body", "head", "injury", "body_detail", "head_frenzy", "wolf", "wolf_head", "legs_front", "legs_back", "rf_draugr_body", "rf_draugr_head", "body_injury", "tattoo_body", "tattoo_head", "blur_1"])
     {

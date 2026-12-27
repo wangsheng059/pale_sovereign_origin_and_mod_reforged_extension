@@ -172,7 +172,7 @@
 	try { _item.m.BGP_Gear = ::BGP.NecroPet.captureGear(_e); } catch (e) { ::logError("mod_bg_unique_perks: 死灵宠物装备记录失败: " + e); }
 
 	// Preserve Black Pyramid champion visual variant (04/05 wolf pelt or 08..13 mummy skull) across unleash & save/load.
-	local bpVar = null;
+	local bpVar = ::MSU.isKindOf(_e, "ghoul") ? ::BGP.Necro.ghoulSkin(_e) : null;
 	try
 	{
 		local bv = _e.m.BPChampionVariant;
@@ -1150,6 +1150,15 @@
 		try { item.m.BGP_Gear = ::BGP.NecroPet.captureGear(_e); } catch (e) {}
 	}
 	::BGP.NecroPet.restoreGear(_e);
+
+	// A coffin's existing variant field survives the ordinary save/load
+	// path. Keep established ghoul stats and the native growth rules.
+	if (::MSU.isKindOf(_e, "ghoul"))
+	{
+		local skin = item.m.Variant;
+		if (skin != 5 && skin != 6) skin = ::BGP.Necro.ghoulSkin(_e);
+		if (!::BGP.Necro.applyGhoulSkin(_e, skin)) ::BGP.Necro.applyBoundArt(_e);
+	}
 
 	// 1.6.0 死灵宠物也挂“死灵仆从”效果（不死再生、钢铁之躯、嗜血者、心灵交融按主人的特技生效）；
 	// 主人有“不灭冠军”时晋升为永恒禁卫（全属性 +10%）

@@ -299,6 +299,7 @@
 		DogVariant = null,
 		BodyArmorScript = "",
 		GhoulSize = 1,
+		GhoulSkin = null,
 		UnholdWrapper = null,
 		GearRecorded = false,
 		HasAnyGearItem = false,
@@ -364,6 +365,10 @@
 	{
 		rawBody = "";
 	}
+
+	if (rawBody == "bust_ghoul_body_05" || rawBody == "bust_ghoul_body_06"
+		|| _actor.getFlags().has("isChampionGhoul") || _actor.getFlags().has("bgp_ghoul_skin"))
+		info.GhoulSkin = ::BGP.Necro.ghoulSkin(_actor);
 
 	if (rawBody.find("bust_dog_01_body_0") == 0)
 	{
@@ -1190,7 +1195,8 @@
 		{
 			try { e.assignRandomEquipment(); } catch (err) {}
 		}
-		::BGP.Necro.applyBoundArt(e, true);
+		if (bpInfo == null || !("GhoulSkin" in bpInfo) || !::BGP.Necro.applyGhoulSkin(e, bpInfo.GhoulSkin))
+			::BGP.Necro.applyBoundArt(e, true);
 		try { e.onFactionChanged(); } catch (err) {}
 		// 新生成的装备不掉落（死亡时不进战利品，战斗结束时复活类的 onBeforeCombatResult 也不放出来）
 		::BGP.Necro.markGearNoLoot(e);

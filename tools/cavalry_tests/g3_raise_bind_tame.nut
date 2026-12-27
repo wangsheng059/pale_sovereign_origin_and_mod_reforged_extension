@@ -1,5 +1,5 @@
 // Cavalry Test Group G3: Single-Entry Raise, Dual-Death Rollback, Temp Mount Guard, Soul Bind, Tame & Command.
-// Covers Section 12 items: #22, #35, #43 (3 items).
+// Covers Section 12 items: #22, #35, #43 and #201 (4 items).
 // Aligned directly to ::PaleSovereign.Mounts.Raise in mounts_raise.nut.
 
 local mod = ::Hooks.register("z_tmp_cavalry_test_g3", "1.0.0", "Cavalry Test Group G3");
@@ -322,6 +322,115 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         _next();
     };
 
+    // An entity can have real brushes, full opacity and live HP while its
+    // interrupted rise still leaves it 200 units below its own tile.
+    local function test_201_ghoul_rise_and_coffins( arena, next )
+    {
+        local c = T.newChecker(), group = [], owners = [], pets = [];
+        local N = ::BGP.Necro, C = ::BGP.Champion;
+        local function inspect( u, name, skin )
+        {
+            local tile = u.getTile();
+            c.ok(!u.m.IsRaising && u.isAttackable(), name + " completed the native rise");
+            c.ok(::Math.abs(u.getPos().X - tile.Pos.X) < 1 && ::Math.abs(u.getPos().Y - tile.Pos.Y) < 1,
+                name + " rendered at its own hex: dy=" + (u.getPos().Y - tile.Pos.Y));
+            foreach (id in ["body", "head", "injury"])
+            {
+                local sp = u.getSprite(id);
+                c.ok(sp.HasBrush && ::doesBrushExist(sp.getBrush().Name), name + " registered " + id);
+                if (id != "injury")
+                    c.ok(sp.Visible && sp.Alpha > 0 && sp.Scale > 0, name + " visible " + id);
+                if (skin != null)
+                {
+                    local expected = id == "body" ? "bust_ghoul_body_0" + skin
+                        : "bust_ghoul_0" + skin + (id == "head" ? "_head_01" : "_injured");
+                    c.ok(sp.HasBrush && sp.getBrush().Name == expected, name + " keeps " + expected);
+                }
+            }
+        }
+        try
+        {
+            foreach (i, key in ["ghoul", "ghoul_medium", "ghoul_high", "ghoul_medium", "ghoul_high", "ghoul_high"])
+            {
+                local x = arena.X + 1 + i, y = arena.Y + 1;
+                local skin = i >= 4 ? i + 1 : null;
+                local owner = T.spawnUnit("scripts/entity/tactical/player", ::Const.Faction.Player, x, y + 2);
+                owners.push(owner);
+                owner.setStartValuesEx(["bgp_necromancer_background"], false);
+                if (!N.canRaiseAll(owner)) owner.getSkills().add(::new("scripts/skills/backgrounds/bgp_necromancer_background"));
+                local old = owner.getItems().getItemAtSlot(::Const.ItemSlot.Accessory);
+                if (old != null) owner.getItems().unequip(old);
+                local foe = T.spawnUnit("scripts/entity/tactical/enemies/" + key, ::Const.Faction.Enemy, x, y);
+                if (i >= 3) foe.makeMiniboss();
+                if (skin != null)
+                {
+                    foe.getFlags().add("isChampionGhoul");
+                    foe.m.BossVariant <- skin;
+                    foe.getSprite("body").setBrush("bust_ghoul_body_0" + skin);
+                    foe.getSprite("head").setBrush("bust_ghoul_0" + skin + "_head_01");
+                    foe.getSprite("injury").setBrush("bust_ghoul_0" + skin + "_injured");
+                }
+                local tile = foe.getTile();
+                foe.kill(owner, null, ::Const.FatalityType.None, true);
+                local raised = N.raise(owner, tile);
+                c.ok(raised != null && raised.m.IsRaising, "real corpse starts rising " + i);
+                if (raised == null) continue;
+                group.push({ Unit = raised, Name = "raised " + i, Skin = skin });
+                local it = ::new("scripts/items/accessory/wardog_item");
+                it.setType(::BGP.NecroPet.getTypeForEntity(raised, false));
+                ::BGP.NecroPet.fillFromEntity(it, raised);
+                if (skin != null) c.eq(it.getVariant(), skin, "coffin carries the original ghoul skin");
+                owner.getItems().equip(it);
+                owner.getSkills().update();
+                local target = ::Tactical.getTileSquare(x, y + 4), pet = null;
+                if (!target.IsEmpty) T.clearTile(target);
+                if (i == 2 || i == 3 || i == 5)
+                {
+                    it.m.BGP_GuardDown = true;
+                    pet = C.reviveFromData(owner, null, target, { IsPet = true, Item = it }, false);
+                    c.ok(pet != null && pet.m.IsRaising, "coffin guard starts rising " + i);
+                }
+                else
+                {
+                    it.m.Wounds = 51;
+                    local sk = owner.getSkills().getSkillByID("actives.unleash_companion");
+                    c.ok(sk != null && sk.onUse(owner, target) && target.IsOccupiedByActor, "real coffin release " + i);
+                    if (target.IsOccupiedByActor) pet = target.getEntity();
+                }
+                if (pet == null) continue;
+                pets.push(it);
+                group.push({ Unit = pet, Name = "coffin " + i, Skin = skin });
+            }
+        }
+        catch (e) { c.ok(false, "ghoul setup: " + e); }
+        ::Time.scheduleEvent(::TimeUnit.Virtual, 2100, function(_)
+        {
+            try
+            {
+                c.eq(group.len(), 12, "six corpses and six companion paths");
+                foreach (r in group)
+                {
+                    inspect(r.Unit, r.Name, r.Skin);
+                    if (r.Unit.getSize() < 3)
+                    {
+                        local size = r.Unit.getSize();
+                        r.Unit.grow(true);
+                        c.eq(r.Unit.getSize(), size + 1, "growth remains active " + r.Name);
+                        local body = r.Unit.getSprite("body");
+                        c.ok(body.HasBrush && body.getBrush().Name.find("bgpu_bust_ghoul_body_") == 0,
+                            "growth retains bound appearance " + r.Name);
+                    }
+                }
+            }
+            catch (e) { c.ok(false, "ghoul validation: " + e); }
+            foreach (it in pets) it.setEntity(null);
+            foreach (r in group) T.despawnUnit(r.Unit);
+            foreach (o in owners) T.despawnUnit(o);
+            T.finishCase(201, "ghoul_rise_and_coffins", c);
+            next();
+        }, null);
+    }
+
     T.registerGroup(mod, "g3", {
         Title = "Single-Entry Raise, Dual-Death Rollback, Soul Bind, Tame & Command",
         Kind = "tactical",
@@ -334,7 +443,8 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             T.runSeq([
                 function(next) { test_22_capture_undead_cavalry(_arena, next); },
                 function(next) { test_35_single_entry_raise_and_rollback(_arena, next); },
-                function(next) { test_43_soul_bind_command_tame_dedup(_arena, next); }
+                function(next) { test_43_soul_bind_command_tame_dedup(_arena, next); },
+                function(next) { test_201_ghoul_rise_and_coffins(_arena, next); }
             ], _done);
         }
     });

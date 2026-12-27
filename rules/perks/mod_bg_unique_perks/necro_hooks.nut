@@ -278,10 +278,21 @@ foreach (beastClass in ["ghoul", "direwolf", "hyena", "wolf", "alp", "schrat", "
 // Native growth replaces the head and body brushes. Restore the raised ghoul's selected look and facing immediately.
 ::BGP.HooksMod.hook("scripts/entity/tactical/enemies/ghoul", function(q)
 {
+	// Size 2+ ghouls finish their short growth animation by disabling the
+	// render callback. Keep the native raise running until actor.onRender
+	// restores the position and attackability. This also covers guard pets.
+	q.onRender = @(__original) function()
+	{
+		__original();
+		if (this.m.IsRaising && this.m.Size >= 2)
+			this.setRenderCallbackEnabled(true);
+	};
+
 	q.grow = @(__original) function( _instant = false )
 	{
 		__original(_instant);
-		if (this.getFlags().has("bgp_bound_variant"))
+		local flags = this.getFlags();
+		if (flags.has("bgp_bound_variant") || flags.has("bgp_necro_minion"))
 			::BGP.Necro.applyBoundArt(this);
 		::BGP.Necro.syncLeftBeastFacing(this);
 	};
