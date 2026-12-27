@@ -554,6 +554,44 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         _next();
     };
 
+    local function test_187_mount_serialization( next )
+    {
+        T.caseRun(187, "test_187_legacy_nested_mount_fields", function(c)
+        {
+            local P = M.Pets, C = M.Coffins;
+            local legacy = "Mount=sbone_warhorse|UID=spet%7Cx|Dur=i27|Label=s50%25%3D%7C%0A%0D%257C%qq%";
+            local rec = M.unpack(legacy);
+            c.eq(rec.UID, "pet|x", "old escaped identity");
+            c.eq(rec.Label, "50%=|\n%0D%7C%qq%", "mount strings decode exactly once");
+            local name = "苍翼 50% | = ; :";
+            rec.Label = name + "\r\n%7C";
+            local packed = M.pack(rec);
+            c.eq(M.unpack(packed).Label, rec.Label, "nested field loses no bytes");
+            local saved = makeMockPetByShort("skeleton_medium", 3, false);
+            saved.m.Name = name;
+            P.setPetMetaField(saved, "proof", rec.Label);
+            local uid = P.ensurePetUID(saved);
+            local data = C.readData(saved);
+            data.SelfRec = packed;
+            data.Mode = "self";
+            data.Rides = false;
+            C.writeData(saved, data);
+            local rawName = saved.serializeCompanionName();
+            c.eq(saved.m.Name, name, "serialization did not alter the item");
+            local copy = makeMockPetByShort("skeleton_medium", 3, false);
+            copy.deserializeCompanionName(rawName);
+            c.eq(copy.m.Name, name, "companion display name");
+            c.eq(P.getPetMetaField(copy, "proof", ""), rec.Label, "pet metadata");
+            c.eq(P.ensurePetUID(copy), uid, "companion UID");
+            local back = C.readData(copy);
+            c.eq(back.SelfRec, packed, "nested coffin record");
+            c.eq(back.Rides, false, "walk toggle");
+            c.eq(back.Mode, "self", "active mount selection");
+            c.eq(M.unpack(back.SelfRec).Dur, 27, "actual current durability");
+        });
+        next();
+    }
+
     T.registerGroup(mod, "g4", {
         Title = "Coffins, Lich King Steed 5-Group Goods, 72 Prototypes, Pets Saddling & Daily Care",
         Kind = "world",
@@ -562,6 +600,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         OnWorld = function( _ws, _done )
         {
             T.runSeq([
+                function(next) { test_187_mount_serialization(next); },
                 function(next) { test_25_pet_saddle_roundtrip(_ws, next); },
                 function(next) { test_31_daily_embalm_and_bone_repair(_ws, next); },
                 function(next) { test_36_lich_king_mount_event(_ws, next); },

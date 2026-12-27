@@ -183,43 +183,8 @@ local getPaleID = function( _item )
     catch (e) { return 0; }
 };
 
-local esc = function( _text )
-{
-    local out = "";
-    for (local i = 0; i < _text.len(); ++i)
-    {
-        local ch = _text.slice(i, i + 1);
-        if (ch == "%") out += "%25";
-        else if (ch == ";") out += "%3B";
-        else if (ch == ":") out += "%3A";
-        else if (ch == "\n") out += "%0A";
-        else if (ch == "\r") out += "%0D";
-        else out += ch;
-    }
-    return out;
-};
-
-local unesc = function( _text )
-{
-    local out = "";
-    for (local i = 0; i < _text.len(); ++i)
-    {
-        local ch = _text.slice(i, i + 1);
-        if (ch == "%" && i + 3 <= _text.len())
-        {
-            local code = _text.slice(i + 1, i + 3);
-            if (code == "25") out += "%";
-            else if (code == "3B") out += ";";
-            else if (code == "3A") out += ":";
-            else if (code == "0A") out += "\n";
-            else if (code == "0D") out += "\r";
-            else out += "%" + code;
-            i += 2;
-        }
-        else out += ch;
-    }
-    return out;
-};
+local coffinCodec = M.makeFieldCodec({ ["%"] = "25", [";"] = "3B", [":"] = "3A", ["\n"] = "0A", ["\r"] = "0D" });
+local esc = coffinCodec.Encode, unesc = coffinCodec.Decode;
 
 local packData = function( _data )
 {

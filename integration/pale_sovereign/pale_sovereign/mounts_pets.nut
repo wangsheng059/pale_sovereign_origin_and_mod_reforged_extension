@@ -91,43 +91,8 @@ local isPaleActive = function()
     return "isActive" in S && S.isActive();
 };
 
-local metaEscape = function( _text )
-{
-    local out = "";
-    for (local i = 0; i < _text.len(); ++i)
-    {
-        local c = _text.slice(i, i + 1);
-        if (c == "%") out += "%25";
-        else if (c == "|") out += "%7C";
-        else if (c == "=") out += "%3D";
-        else if (c == "\n") out += "%0A";
-        else if (c == "\r") out += "%0D";
-        else out += c;
-    }
-    return out;
-};
-
-local metaUnescape = function( _text )
-{
-    local out = "";
-    for (local i = 0; i < _text.len(); ++i)
-    {
-        local c = _text.slice(i, i + 1);
-        if (c == "%" && i + 3 <= _text.len())
-        {
-            local code = _text.slice(i + 1, i + 3);
-            if (code == "25") out += "%";
-            else if (code == "7C") out += "|";
-            else if (code == "3D") out += "=";
-            else if (code == "0A") out += "\n";
-            else if (code == "0D") out += "\r";
-            else out += "%" + code;
-            i += 2;
-        }
-        else out += c;
-    }
-    return out;
-};
+local petCodec = M.makeFieldCodec({ ["%"] = "25", ["|"] = "7C", ["="] = "3D", ["\n"] = "0A", ["\r"] = "0D" });
+local metaEscape = petCodec.Encode, metaUnescape = petCodec.Decode;
 
 // ───────────────────────── AC / NecroPet Guards ─────────────────────────
 P.hasAC <- function()

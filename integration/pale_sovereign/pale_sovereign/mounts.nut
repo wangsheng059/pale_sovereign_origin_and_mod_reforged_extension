@@ -716,37 +716,62 @@ M.newUID <- function( _prefix )
     return format("%s%d-%04x%04x", _prefix, number, ::Math.rand(0, 65535), ::Math.rand(0, 65535));
 };
 
-local escape = function( _text )
+// Serialized fields use three historical alphabets. Build their lookup tables
+// once, copy unescaped spans at full length and never decode a token twice.
+M.makeFieldCodec <- function( _codes )
 {
-    local out = "";
-    for (local i = 0; i < _text.len(); ++i)
+    local byByte = {}, byCode = {};
+    foreach (ch, code in _codes)
     {
-        local c = _text.slice(i, i + 1);
-        if (c == "%") out += "%25";
-        else if (c == "|") out += "%7C";
-        else if (c == "=") out += "%3D";
-        else if (c == "\n") out += "%0A";
-        else out += c;
+        byByte[ch[0]] <- "%" + code;
+        byCode[code] <- ch;
     }
-    return out;
+
+    local encode = function( text )
+    {
+        if (text == "") return text;
+        local first = null;
+        foreach (ch, _ in _codes)
+        {
+            local at = text.find(ch);
+            if (at != null && (first == null || at < first)) first = at;
+        }
+        if (first == null) return text;
+
+        local start = 0, out = "";
+        for (local i = first; i < text.len(); ++i)
+        {
+            local b = text[i];
+            if (!(b in byByte)) continue;
+            out += text.slice(start, i) + byByte[b];
+            start = i + 1;
+        }
+        return out + text.slice(start);
+    };
+
+    local decode = function( text )
+    {
+        local end = text.len(), at = text.find("%");
+        if (at == null || at + 3 > end) return text;
+        local result = "", start = 0;
+        while (at != null && at + 3 <= end)
+        {
+            local code = text.slice(at + 1, at + 3);
+            if (code in byCode)
+            {
+                result += text.slice(start, at) + byCode[code];
+                start = at + 3;
+            }
+            // Even unknown codes occupy three bytes in the original readers.
+            at = at + 3 < end ? text.find("%", at + 3) : null;
+        }
+        return result + text.slice(start);
+    };
+    return { Encode = encode, Decode = decode };
 };
 
-local unescape = function( _text )
-{
-    local out = "";
-    for (local i = 0; i < _text.len(); ++i)
-    {
-        local c = _text.slice(i, i + 1);
-        if (c == "%" && i + 3 <= _text.len())
-        {
-            local code = _text.slice(i + 1, i + 3);
-            out += code == "25" ? "%" : (code == "7C" ? "|" : (code == "3D" ? "=" : (code == "0A" ? "\n" : "%" + code)));
-            i += 2;
-        }
-        else out += c;
-    }
-    return out;
-};
+local recordCodec = M.makeFieldCodec({ ["%"] = "25", ["|"] = "7C", ["="] = "3D", ["\n"] = "0A" });
+local escape = recordCodec.Encode, unescape = recordCodec.Decode;
 
 M.pack <- function( _record )
 {
