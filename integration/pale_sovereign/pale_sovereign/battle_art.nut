@@ -271,7 +271,7 @@ S.Mod.hook("scripts/skills/special/morale_check", function(q) {
 // The actor builds the overhead overlay via getIconMini(). Resolve at read
 // time so dynamic icons work without touching every skill on every stat update.
 local liftedMini = {};
-S.Mod.hookTree("scripts/skills/skill", function(q)
+local hookMiniGetter = function(q)
 {
     if (!q.contains("getIconMini") || q.getIconMini.getinfos().parameters.len() != 1)
         return;
@@ -291,4 +291,8 @@ S.Mod.hookTree("scripts/skills/skill", function(q)
         if (::Tactical != null && ::Tactical.isActive()) liftedMini[icon] <- icon;
         return icon;
     };
-});
+};
+// Modern Hooks applies a tree hook to descendants only. The base getter
+// handles most icons, and a few status effects override it dynamically.
+S.Mod.hook("scripts/skills/skill", hookMiniGetter);
+S.Mod.hookTree("scripts/skills/skill", hookMiniGetter);
