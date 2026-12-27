@@ -527,6 +527,7 @@ fn best_wheel(b: &FlatBattleState, uid: usize, field: &Survey, strike: Option<&B
 /// The ram of a middling charge next turn.
 fn coming_ram(a: &FlatActor, outlook: &Outlook) -> f32 {
     let run = RamInput {
+        mass: a.mass,
         distance: outlook.range.min(3),
         initiative: a.stat_initiative() as i32,
         mount_fat: (a.mount.fat - a.mount.fat_rec).max(0).into(),

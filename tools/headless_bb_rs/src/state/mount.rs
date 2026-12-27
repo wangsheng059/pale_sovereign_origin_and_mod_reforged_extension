@@ -22,8 +22,7 @@ pub const HORSE_TRAMPLE: u8 = 1 << 2;
 pub const HORSE_WHEEL: u8 = 1 << 3;
 pub const HORSE_HOOVES: u8 = 1 << 4;
 
-const RAM_HEAVY_PCT: [i32; 2] = [50, 75];
-const RAM_LIGHT_PCT: [i32; 2] = [25, 50];
+const RAM_MASS_PCT: [i32; 2] = [23, 33];
 const RAM_INIT_PCT: i32 = 15;
 pub const RAM_TIERS: [i32; 6] = [0, 5, 10, 18, 28, 38];
 const ARMOR_SHARE_CAP: f32 = 35.0;
@@ -83,26 +82,12 @@ impl MountFamily {
 
     #[inline]
     pub const fn default_dive_ram_pct(self) -> u8 {
-        match self {
-            Self::GiantBat => 100,
-            Self::Vulture => 105,
-            Self::Raptor | Self::Pegasus => 120,
-            Self::Wyvern => 128,
-            Self::Gryphon => 130,
-            _ => 100,
-        }
+        if self.is_flying_family() && !matches!(self, Self::GiantBat) { 120 } else { 100 }
     }
 
     #[inline]
     pub const fn default_ground_ram_pct(self) -> u8 {
-        match self {
-            Self::GiantBat => 50,
-            Self::Vulture => 55,
-            Self::Raptor => 66,
-            Self::Pegasus => 68,
-            Self::Wyvern | Self::Gryphon => 75,
-            _ => 100,
-        }
+        if self.is_flying_family() { 65 } else { 100 }
     }
 }
 
@@ -530,19 +515,6 @@ impl MountState {
         }
     }
 
-    /// Scheme 2 ground cavalry ram size multiplier (`1.00 + (SizeValue - 7) * 0.05`):
-    /// applies ONLY to non-flying ground mounts (`Size 3 -> 0.80`, `Size 5 -> 0.90`, `Size 7 -> 1.00`, `Size 9 -> 1.10`).
-    #[inline]
-    pub fn ground_size_ram_mult(&self) -> f32 {
-        if self.family.is_flying_family() {
-            return 1.0;
-        }
-        if self.ground_ram_pct > 0 {
-            return f32::from(self.ground_ram_pct) * 0.01;
-        }
-        1.0 + (i32::from(self.effective_size_value()) - 7) as f32 * 0.05
-    }
-
     /// Moved by something other than its own steps (`M.onMoved`). `escaped`: the rider left contact on purpose.
     pub fn displaced(&mut self, tile: i16, escaped: bool) {
         if self.own_tile < 0 {
@@ -791,6 +763,12 @@ pub fn split(hit: &SplitInput) -> SplitOutput {
 
 #[derive(Copy, Clone, Debug, Default)]
 pub struct RamInput {
+    pub mass: i16,
+    pub target_mass: i16,
+    pub forged: bool,
+    pub stance: bool,
+    pub stance_pct: i32,
+    pub beast_size: u8,
     /// A spectral charge: no body behind the impact.
     pub spectral: bool,
     pub distance: i32,
@@ -807,11 +785,26 @@ pub struct RamInput {
 
 #[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
 pub struct RamOutput {
+    pub base_impact: i32,
+    pub mass_mod_pct: i32,
+    pub after_mass: i32,
     pub distance: i32,
     pub tier: i32,
     pub weight: i32,
     pub speed: i32,
     pub total: i32,
+}
+
+pub fn mass_collision_mod(atk: i16, def: i16, forged: bool, stance: bool, pincer: u8) -> i32 {
+    if def <= 0 { return 0; }
+    let effective = i32::from(def) * (100 + 20 * i32::from(forged) + 35 * i32::from(stance)) / 100;
+    let atk = i32::from(atk.max(0));
+    let pct = 140 * atk / (atk + effective) - 100;
+    match (pct < 0, pincer) {
+        (true, 1) => pct / 2,
+        (true, 2) => 0,
+        _ => pct,
+    }
 }
 
 /// `M.ram`: impact damage of a charge.
@@ -836,12 +829,12 @@ pub fn ram(m: &MountState, charge: &RamInput) -> RamOutput {
     out.tier = RAM_TIERS[usize::from(m.tier).min(5)];
     let range = i32::from(rules.range).max(1);
     let run = charge.distance.min(range);
-    // A spectral charge has no body behind it.
-    let mass = if charge.spectral { 0 } else { i32::from(m.saddle_weight) + i32::from(m.load) };
-    if mass > 0 {
-        let hooves = usize::from(m.has_perk(HORSE_HOOVES));
-        let pct = if m.light { RAM_LIGHT_PCT } else { RAM_HEAVY_PCT }[hooves];
-        out.weight = mass * pct * run / (100 * range);
+    if charge.beast_size > 0 {
+        out.tier = (i32::from(charge.beast_size) * 2).max(4);
+    }
+    if !charge.spectral {
+        let pct = RAM_MASS_PCT[usize::from(m.has_perk(HORSE_HOOVES))];
+        out.weight = i32::from(charge.mass) * pct * run / (100 * range);
     }
     out.speed = (charge.initiative - charge.mount_fat).max(0) * RAM_INIT_PCT * run / (100 * range);
     if charge.braced {
@@ -850,25 +843,78 @@ pub fn ram(m: &MountState, charge: &RamInput) -> RamOutput {
         out.speed = 0;
         out.weight /= 2;
     }
-    let base = out.distance + out.tier + out.weight + out.speed;
-    out.total = match charge.pincer {
-        _ if charge.braced => base,
-        0 => base,
-        1 => mount_floor(base as f32 * 1.25),
-        _ => mount_floor(base as f32 * 1.5),
-    };
-    if !m.family.is_flying_family() {
-        let g_mult = m.ground_size_ram_mult();
-        if (g_mult - 1.0).abs() > 1e-4 {
-            out.total = mount_floor(out.total as f32 * g_mult);
-        }
+    let pincer = if charge.braced || charge.spectral { 0 } else { charge.pincer.min(2) };
+    let stance = if charge.stance_pct <= 0 || charge.spectral { 100 } else { charge.stance_pct };
+    out.base_impact = (out.distance + out.tier + out.weight + out.speed) * stance / 100;
+    if !charge.spectral {
+        out.mass_mod_pct = mass_collision_mod(charge.mass, charge.target_mass, charge.forged, charge.stance, pincer);
     }
+    if out.base_impact > 0 {
+        out.after_mass = (out.base_impact * (100 + out.mass_mod_pct) / 100).max(1);
+    }
+    out.total = out.after_mass * (4 + i32::from(pincer)) / 4;
     out
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn published_mass_matrix() {
+        let defenders = [26,40,60,88,88,88,105,120,125,152,180,280];
+        for (atk, base, expected) in [
+            (43, 38, [33, 27, 22, 17, 15, 12, 15, 13, 13, 9, 9, 6]),
+            (97, 58, [63, 57, 49, 42, 38, 33, 38, 35, 35, 27, 28, 20]),
+            (74, 53, [54, 47, 40, 33, 30, 25, 30, 28, 27, 21, 21, 15]),
+            (101, 75, [83, 75, 65, 55, 51, 44, 51, 47, 46, 36, 37, 27]),
+            (126, 64, [74, 67, 60, 52, 48, 42, 48, 45, 44, 36, 36, 27]),
+            (152, 76, [90, 83, 76, 66, 62, 55, 62, 59, 57, 47, 48, 37]),
+            (152, 92, [109, 101, 92, 80, 75, 67, 75, 71, 69, 57, 58, 45]),
+            (222, 130, [162, 153, 143, 130, 123, 111, 123, 117, 115, 98, 100, 79]),
+            (280, 158, [202, 192, 181, 167, 159, 148, 159, 154, 151, 132, 134, 110]),
+            (72, 56, [57, 50, 42, 35, 31, 26, 31, 29, 28, 21, 22, 15]),
+            (125, 106, [121, 112, 99, 86, 80, 71, 80, 75, 74, 60, 60, 45])
+        ] {
+            for (j, def) in defenders.into_iter().enumerate() {
+                let pct = mass_collision_mod(atk,def,matches!(j,4|5|9),j==5,0);
+                assert_eq!(base * (100 + pct) / 100, expected[j], "mass={atk}, defender={j}");
+            }
+        }
+    }
+
+    #[test]
+    fn collision_integer_order_and_exemptions() {
+        let mut m = MountState { tier: 3, ..Default::default() };
+        m.charge.ram = [0, 0, 6, 12, 18];
+        m.charge.ram_len = 5;
+        m.charge.range = 4;
+        let mut input = RamInput {
+            mass: 152, target_mass: 88, forged: true, stance: true, distance: 4, initiative: 40, ..Default::default()
+        };
+        let hit = ram(&m, &input);
+        assert_eq!((hit.weight, hit.base_impact, hit.mass_mod_pct, hit.total), (34,76,-27,55));
+        input.pincer = 1;
+        assert_eq!(ram(&m, &input).total, 82);
+        input.pincer = 2;
+        assert_eq!(ram(&m, &input).total, 114);
+        input.braced = true;
+        assert_eq!(ram(&m, &input).total, 12);
+        input.braced = false;
+        input.pincer = 0;
+        m.perks |= HORSE_HOOVES;
+        assert_eq!(ram(&m, &input).total, 67);
+        input.spectral = true;
+        let ghost = ram(&m, &input);
+        assert_eq!((ghost.weight,ghost.mass_mod_pct,ghost.distance + ghost.tier),(0,0,36));
+        for (atk,def,bf,wall,pincer,pct) in [
+            (43,280,false,false,0,-82),(152,40,false,false,2,10),(152,88,true,false,0,-18),
+            (152,88,false,true,0,-22),(152,88,true,true,1,-13),(152,88,true,true,2,0),
+            (100,100,false,false,0,-30),(100,0,true,true,0,0),(100,40,false,false,0,0),
+        ] {
+            assert_eq!(mass_collision_mod(atk,def,bf,wall,pincer),pct);
+        }
+    }
 
     fn hit(hp: i32, wear: i32, share: f32) -> SplitInput {
         SplitInput {

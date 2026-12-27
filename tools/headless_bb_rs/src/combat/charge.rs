@@ -174,42 +174,25 @@ fn effective_charge_rules(a: &FlatActor, airborne: bool) -> ChargeRules {
     r
 }
 
-/// Solo flyer `RamOutput` for `actives.pale_beast_charge` (§2.5).
-fn solo_flyer_ram(a: &FlatActor, rules: &ChargeRules, input: &RamInput) -> RamOutput {
-    let mut synth = a.mount;
-    synth.charge = *rules;
-    synth.tier = match a.flight.size_value {
-        0..=3 => 1,
-        4..=5 => 2,
-        6..=7 => 3,
-        _ => 4,
-    };
-    synth.light = a.flight.size_value <= 5;
-    synth.load = i16::from(a.flight.body_weight) * 2;
-    synth.saddle_weight = 0;
-    ram(&synth, input)
-}
-
-/// Apply stance ram-only multiplier (`0.50–0.75x` grounded flyer, `1.00–1.30x` dive, `1.00x` air-to-air / ground cav, §2.5).
-/// Matches `M.ram` in `flight_charge.nut:247-256`: rounds `raw_base * ram_mult`, then applies pincer `floor(* 1.25 / 1.50)`.
-fn scale_ram_for_flight(a: &FlatActor, mode: ChargeMode, input: &RamInput, mut hit: RamOutput) -> RamOutput {
-    if !a.is_flyer() {
-        return hit;
+/// Bind the live target at prediction and again after reactions.
+fn collision(a: &FlatActor, target: &FlatActor, m: &MountState, mode: ChargeMode, mut input: RamInput) -> RamOutput {
+    if !input.spectral {
+        input.mass = a.mass;
+        input.target_mass = target.mass;
+        input.forged = target.perks & PERK_BATTLE_FORGED != 0;
+        input.stance = target.effects & (EFF_SHIELDWALL | EFF_HOLD_STEADY) != 0;
+        input.stance_pct = match mode {
+            ChargeMode::Ground if a.is_flyer() => 65,
+            ChargeMode::Dive if a.flight.size_value > 3 => 120,
+            _ => 100,
+        };
+        if a.is_solo_flyer() {
+            input.beast_size = a.flight.size_value;
+            input.distance = (input.distance - i32::from(input.turned)).max(2);
+            input.turned = false;
+        }
     }
-    let mult = match mode {
-        ChargeMode::Ground => a.flight.ground_ram_mult(),
-        ChargeMode::Dive => a.flight.dive_ram_mult(),
-        ChargeMode::Air => 1.0,
-    };
-    let raw_base = hit.distance + hit.tier + hit.weight + hit.speed;
-    let base_total = ((raw_base as f32 * mult).round() as i32).max(0);
-    hit.total = match input.pincer {
-        _ if input.braced => base_total,
-        0 => base_total,
-        1 => mount_floor(base_total as f32 * 1.25),
-        _ => mount_floor(base_total as f32 * 1.50),
-    };
-    hit
+    ram(m, &input)
 }
 
 /// The free weapon attack of a charge (`M.getChargeAttack`, or primary melee attack for solo flyers).
@@ -600,12 +583,7 @@ pub(crate) fn each_charge(
         input.turned = turn_at.is_some() && !spectral;
         input.startled = startled;
         input.pincer = if spectral { 0 } else { pincer };
-        let raw_hit = if a.is_solo_flyer() {
-            solo_flyer_ram(a, &rules, &input)
-        } else {
-            ram(&synth_mount, &input)
-        };
-        let hit = scale_ram_for_flight(a, mode, &input, raw_hit);
+        let hit = collision(a, &b.actors[target], &synth_mount, mode, input);
         let damage = if spectral { hit.distance + hit.tier + soul.1 + passed * soul.0 } else { hit.total };
         let sw_pen = if mode == ChargeMode::Dive { 180 } else { 150 };
         let score = damage * 10 + [0, 30, 60][usize::from(pincer)] - hazard * sw_pen - zones * 80
@@ -1049,8 +1027,7 @@ pub fn execute_charge(b: &mut FlatBattleState, uid: usize, plan: &ChargePlan) ->
     let mut synth_mount = b.actors[uid].mount;
     synth_mount.charge = rules;
     if plan.spectral {
-        let raw_hit = ram(&synth_mount, &input);
-        let hit = scale_ram_for_flight(&b.actors[uid], plan.mode, &input, raw_hit);
+        let hit = ram(&synth_mount, &input);
         strike.charge_bonus = if input.braced { 0 } else { (hit.distance + hit.tier).clamp(0, 255) as u8 };
         charge.weapon_rolled = true;
         if pincer > 0 {
@@ -1071,12 +1048,7 @@ pub fn execute_charge(b: &mut FlatBattleState, uid: usize, plan: &ChargePlan) ->
         b.cavalry_round.pincered |= 1 << plan.target.min(63);
     }
     input.pincer = pincer;
-    let raw_impact = if b.actors[uid].is_solo_flyer() {
-        solo_flyer_ram(&b.actors[uid], &rules, &input)
-    } else {
-        ram(&synth_mount, &input)
-    };
-    let impact = scale_ram_for_flight(&b.actors[uid], plan.mode, &input, raw_impact);
+    let impact = collision(&b.actors[uid], &b.actors[plan.target], &synth_mount, plan.mode, input);
     let was_staggered = b.actors[plan.target].stagger_turns > 0;
     charge.ram_done = true;
     fixed_hit(b, uid, plan.target, impact.total, 0.2, true);
@@ -1629,4 +1601,39 @@ pub(crate) fn smashed_shield(b: &FlatBattleState, uid: usize, target: usize, p: 
     let damage = (low + high) * 0.5;
     let caught = (raw_shield_defense(t, false) * 0.02).min(1.0 - hit).max(0.0);
     caught * damage * 0.45 * if f32::from(t.sh_cond) <= damage { 1.35 } else { 0.85 }
+}
+
+
+#[cfg(test)]
+mod mass_tests {
+    use super::*;
+
+    #[test]
+    fn flight_stances_and_effects_use_the_same_collision() {
+        let mut rider = FlatActor { mass: 152, ..Default::default() };
+        let mut target = FlatActor { mass: 88, ..Default::default() };
+        let mut m = MountState { tier: 3, ..Default::default() };
+        m.charge.ram = [0,0,6,12,18];
+        m.charge.ram_len = 5;
+        m.charge.range = 4;
+        let input = RamInput { distance: 4, initiative: 40, ..Default::default() };
+        target.perks |= PERK_BATTLE_FORGED;
+        for stance in [EFF_SHIELDWALL, EFF_HOLD_STEADY, EFF_SHIELDWALL | EFF_HOLD_STEADY] {
+            target.effects = stance;
+            assert_eq!(collision(&rider,&target,&m,ChargeMode::Ground,input).total,55);
+        }
+        rider.flight.flags |= FL_FLIGHT_CAN_FLY;
+        rider.flight.size_value = 7;
+        assert_eq!(collision(&rider,&target,&m,ChargeMode::Air,input).base_impact,76);
+        assert_eq!(collision(&rider,&target,&m,ChargeMode::Dive,input).base_impact,91);
+        assert_eq!(collision(&rider,&target,&m,ChargeMode::Ground,input).base_impact,49);
+        rider.flight.size_value = 3;
+        assert_eq!(collision(&rider,&target,&m,ChargeMode::Dive,input).base_impact,76);
+        rider.flight.size_value = 5;
+        rider.flight.flags |= FL_FLIGHT_SOLO;
+        rider.mass = 72;
+        m.charge.ram[4] = 16;
+        target.mass = 0;
+        assert_eq!(collision(&rider,&target,&m,ChargeMode::Dive,RamInput { initiative: 100, ..input }).total,68);
+    }
 }

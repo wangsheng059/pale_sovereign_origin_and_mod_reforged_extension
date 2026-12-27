@@ -654,6 +654,9 @@ pub struct FlatActor {
     pub root_turn_started_guard: bool,
     pub soul: SoulState,
     pub talents: TalentState,
+    /// Current physical collision mass and the value after changing riding state.
+    pub mass: i16,
+    pub alternate_mass: i16,
     pub mount: MountState,
     pub lance: Lance,
     pub spare: SpareWeapon,
@@ -1167,6 +1170,8 @@ impl Default for FlatActor {
             root_turn_started_guard: false,
             soul: SoulState::default(),
             talents: TalentState::default(),
+            mass: 40,
+            alternate_mass: 95,
             mount: MountState::default(),
             lance: Lance::default(),
             spare: SpareWeapon::default(),

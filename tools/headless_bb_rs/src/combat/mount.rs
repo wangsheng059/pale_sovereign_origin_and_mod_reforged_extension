@@ -795,6 +795,7 @@ pub(super) fn dismount(b: &mut FlatBattleState, uid: usize) {
     a.add_init_base(-m.foot.initiative);
     tax_weapons(a, false);
     swap_movement(a);
+    std::mem::swap(&mut a.mass, &mut a.alternate_mass);
     a.mount.riding = false;
     a.grip_lance(&rules, false);
     a.mount.dur = 0;
@@ -828,6 +829,7 @@ fn reform(a: &mut FlatActor, rules: &LanceRules) {
     swap_movement(a);
     a.add_flat_defense(0, -10);
     a.add_init_base(a.mount.foot.initiative);
+    std::mem::swap(&mut a.mass, &mut a.alternate_mass);
     a.mount.riding = true;
     a.grip_lance(rules, true);
     let m = &mut a.mount;

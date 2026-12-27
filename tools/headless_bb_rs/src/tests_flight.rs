@@ -1386,13 +1386,13 @@ fn v41_rule3_all_origin_ghost_physical_ward_blocks_physical_only_and_passes_spel
 }
 
 #[test]
-fn v41_spec_addendum2_raptor_size7_and_ground_mount_sizeclass_scheme2_ram_mult() {
+fn raptor_size_and_ground_mount_mass_parity() {
     // 1. Raptor (`golden_eagle`, `wild_eagle`, `frost_eagle`) upgraded to Large (Size 7):
-    //    default dive 1.20x, grounded 0.66x, air-to-air 1.00x; Vulture stays Medium (Size 5: 1.05x / 0.55x).
+    // Large and medium divers share the same stance.
     assert_eq!(MountFamily::Raptor.default_dive_ram_pct(), 120);
-    assert_eq!(MountFamily::Raptor.default_ground_ram_pct(), 66);
-    assert_eq!(MountFamily::Vulture.default_dive_ram_pct(), 105);
-    assert_eq!(MountFamily::Vulture.default_ground_ram_pct(), 55);
+    assert_eq!(MountFamily::Raptor.default_ground_ram_pct(), 65);
+    assert_eq!(MountFamily::Vulture.default_dive_ram_pct(), 120);
+    assert_eq!(MountFamily::Vulture.default_ground_ram_pct(), 65);
 
     let wild_eagle = solo_flyer_json(11, 1, 5, 6, true, 7, 7, 7);
     let ash_vulture = solo_flyer_json(12, 1, 6, 6, true, 5, 5, 5);
@@ -1400,10 +1400,13 @@ fn v41_spec_addendum2_raptor_size7_and_ground_mount_sizeclass_scheme2_ram_mult()
     raptor_rider_no_fl["bReach"] = json!(2);
     raptor_rider_no_fl["fl"] = json!(null); // Verify `mt`-only fallback infers Size 7 + 120% dive / 66% ground!
     raptor_rider_no_fl["mt"]["load"] = json!(35);
-    let b_rv = build_board(1, false, vec![raptor_rider_no_fl, wild_eagle, ash_vulture], vec![]);
+    let mut explicit = wild_eagle;
+    explicit["mass"] = json!(0);
+    let b_rv = build_board(1, false, vec![raptor_rider_no_fl, explicit, ash_vulture], vec![]);
+    assert_eq!((b_rv.actors[0].mass,b_rv.actors[1].mass,b_rv.actors[2].mass),(95,0,40));
     assert_eq!(b_rv.actors[0].flight.size_value, 7);
     assert_eq!(b_rv.actors[0].flight.dive_mult_pct, 120);
-    assert_eq!(b_rv.actors[0].flight.ground_ram_pct, 66);
+    assert_eq!(b_rv.actors[0].flight.ground_ram_pct, 65);
     assert_eq!(base_hover_weight(&b_rv.actors[0]), 7 + 4 + 5, "raptor W = 7 + 4 + floor(35 * 0.15) = 16");
     assert_eq!(full_crash_fall_base(&b_rv.actors[0]), 56, "Full = 24 + 16 * 2 = 56");
     assert!(can_net_target(&b_rv.actors[0]), "Size 7 raptor rider remains nettable");
@@ -1411,13 +1414,9 @@ fn v41_spec_addendum2_raptor_size7_and_ground_mount_sizeclass_scheme2_ram_mult()
     assert!(can_net_target(&b_rv.actors[1]), "solo wild_eagle Reach=7 remains nettable");
     assert_eq!(full_crash_fall_base(&b_rv.actors[2]), 34, "solo ash_vulture W=5 -> Full=34");
 
-    // 2. All 8 ground mount families SizeClass + Scheme 2 Ground Cavalry Ram Multiplier (`1.00 + (SizeValue - 7) * 0.05`):
-    //    - Raw synthetic `MountState::default()` (no id/fam) -> Size 7 (`x1.00`)
-    //    - `spider` -> Size 3 (`x0.80`)
-    //    - `wolf` (except `hellwolf_king`), `hyena`, `hellhound` -> Size 5 (`x0.90`, `mount_floor(total * 0.90)`)
-    //    - `hellwolf_king`, `horse`, `camel`, `boar`, `serpent` -> Size 7 (`x1.00`)
-    //    - None of the 37 existing ground mounts is net-immune (`max Size = 7 < 9`).
+    // Size affects body mass upstream, never scale the same mass twice.
     let charge_in = RamInput {
+        mass: 95,
         spectral: false,
         distance: 3,
         turned: false,
@@ -1427,6 +1426,7 @@ fn v41_spec_addendum2_raptor_size7_and_ground_mount_sizeclass_scheme2_ram_mult()
         initiative: 120,
         mount_fat: 20,
         pincer: 0,
+        ..Default::default()
     };
     let make_ground_mount = |id: &str, fam: &str, tier: i64| -> MountState {
         MountState::from_json(&json!({
@@ -1469,7 +1469,6 @@ fn v41_spec_addendum2_raptor_size7_and_ground_mount_sizeclass_scheme2_ram_mult()
     ] {
         let m7 = make_ground_mount(id, fam, 3);
         assert_eq!(m7.effective_size_value(), 7, "{id} ({fam}) must be Size 7");
-        assert!((m7.ground_size_ram_mult() - 1.0).abs() < 1e-6);
         assert_eq!(ram(&m7, &charge_in).total, exp_unscaled, "{id} must deal 1.00x ground ram");
     }
 
@@ -1483,26 +1482,24 @@ fn v41_spec_addendum2_raptor_size7_and_ground_mount_sizeclass_scheme2_ram_mult()
     ] {
         let m5 = make_ground_mount(id, fam, 3);
         assert_eq!(m5.effective_size_value(), 5, "{id} ({fam}) must be Size 5");
-        assert!((m5.ground_size_ram_mult() - 0.90).abs() < 1e-6);
         assert_eq!(
             ram(&m5, &charge_in).total,
-            mount_floor(exp_unscaled as f32 * 0.90),
-            "{id} must scale M.ram Total via M.floor(total * 0.90)"
+            exp_unscaled,
+            "{id} must not multiply mass by body size twice"
         );
     }
 
-    // Also verify pincer ordering: `mount_floor(mount_floor(base * 1.25) * 0.90)` on Size 5 wolf!
+    // Only the pincer applies after mass.
     let mut pincer_in = charge_in;
     pincer_in.pincer = 1;
     let m_wolf = make_ground_mount("tamed_direwolf", "wolf", 3);
-    let exp_pincer_wolf = mount_floor(mount_floor(exp_unscaled as f32 * 1.25) as f32 * 0.90);
+    let exp_pincer_wolf = exp_unscaled * 5 / 4;
     assert_eq!(ram(&m_wolf, &pincer_in).total, exp_pincer_wolf);
 
-    // Size 3 ground mount (`venomfang_spider`) -> Size 3 (`x0.80`), and flying mounts (`raptor`) never double-multiply in `ram()`.
+    // Small ground mounts and flyers also use the same raw mass.
     let m_spider = make_ground_mount("venomfang_spider", "spider", 3);
     assert_eq!(m_spider.effective_size_value(), 3);
-    assert!((m_spider.ground_size_ram_mult() - 0.80).abs() < 1e-6);
-    assert_eq!(ram(&m_spider, &charge_in).total, mount_floor(exp_unscaled as f32 * 0.80));
+    assert_eq!(ram(&m_spider, &charge_in).total, exp_unscaled);
 
     let m_raptor = make_ground_mount("golden_eagle", "raptor", 3);
     assert_eq!(m_raptor.effective_size_value(), 7);
@@ -1614,8 +1611,8 @@ fn v41_spec_addendum4_t5_bone_dragon_breath_wing_buffet_and_tier5_tables() {
     assert_eq!(b.actors[0].mount.effective_size_value(), 11);
     assert!((b.actors[0].mount.share - 40.0).abs() < 1e-4, "bone_dragon Share defaults to 40%");
     assert_eq!(b.actors[0].flight.size_value, 11);
-    assert_eq!(b.actors[0].flight.dive_mult_pct, 140);
-    assert_eq!(b.actors[0].flight.ground_ram_pct, 80);
+    assert_eq!(b.actors[0].flight.dive_mult_pct, 120);
+    assert_eq!(b.actors[0].flight.ground_ram_pct, 65);
     assert!(b.actors[0].flight.has_bone_dragon_breath());
     assert!(b.actors[0].flight.can_wing_buffet());
     // W = 11 + 3 (Ascended Lich Mentor) + floor((68 + 12) * 0.15) = 14 + 12 = 26 -> Full = 76
@@ -1641,6 +1638,7 @@ fn v41_spec_addendum4_t5_bone_dragon_breath_wing_buffet_and_tier5_tables() {
             initiative: 110,
             mount_fat: 0,
             pincer: 0,
+            ..Default::default()
         },
     );
     assert_eq!(ram_t5.tier, 38, "Tier-5 bone_dragon ram tier component must be 38");

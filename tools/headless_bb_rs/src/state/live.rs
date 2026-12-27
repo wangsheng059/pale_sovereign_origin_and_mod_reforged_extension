@@ -1830,10 +1830,10 @@ fn parse_live_public_value_inner(
                             a.flight.size_value = 11;
                         }
                         if fl.get("dvm").is_none() {
-                            a.flight.dive_mult_pct = 140;
+                            a.flight.dive_mult_pct = 120;
                         }
                         if fl.get("grm").is_none() {
-                            a.flight.ground_ram_pct = 80;
+                            a.flight.ground_ram_pct = 65;
                         }
                     } else {
                         if fl.get("dvm").is_none() && a.mount.family.is_flying_family() {
@@ -1866,8 +1866,8 @@ fn parse_live_public_value_inner(
                     a.mount.skeletal_piercing = true;
                     a.mount.no_daze = true;
                     a.mount.keep_ap = true;
-                    a.flight.dive_mult_pct = 140;
-                    a.flight.ground_ram_pct = 80;
+                    a.flight.dive_mult_pct = 120;
+                    a.flight.ground_ram_pct = 65;
                     a.flight.flags |= FL_FLIGHT_GIANT_NET_IMM
                         | FL_FLIGHT_BONE_DRAGON_BREATH
                         | FL_FLIGHT_CAN_WING_BUFFET;
@@ -1888,6 +1888,15 @@ fn parse_live_public_value_inner(
                         a.flight.flags |= FL_FLIGHT_GIANT_NET_IMM;
                     }
                 }
+            }
+            // Preserve an explicit zero (pure spirit) in live snapshots.
+            a.mass = av.get("mass").and_then(Value::as_i64)
+                .unwrap_or(if a.mount.riding { 95 } else { 40 }).clamp(0, i16::MAX.into()) as i16;
+            a.alternate_mass = av.get("footMass").and_then(Value::as_i64)
+                .unwrap_or(if a.mount.riding { 40 } else { 95 }).clamp(0, i16::MAX.into()) as i16;
+            if a.flight.can_fly() {
+                a.flight.dive_mult_pct = if a.flight.size_value <= 3 { 100 } else { 120 };
+                a.flight.ground_ram_pct = 65;
             }
             if a.mount.riding && a.flight.can_fly() && !a.flight.is_solo() && a.effects & EFF_GHOST_RACIAL == 0 {
                 if i32::from(a.mount.dur) * 100 <= i32::from(a.mount.dur_max.max(1)) * 35 {
