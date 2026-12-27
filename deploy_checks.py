@@ -4,7 +4,7 @@ from pathlib import Path
 from zipfile import BadZipFile, ZipFile
 
 
-def package_changes(active: Path, candidate: Path) -> set[str] | None:
+def package_changes(active: Path, candidate: Path) -> tuple[set[str], bool]:
     """Return changed members. Deletions or changed load order require broad testing."""
     try:
         with ZipFile(active) as old, ZipFile(candidate) as new:
@@ -12,16 +12,17 @@ def package_changes(active: Path, candidate: Path) -> set[str] | None:
             after = new.namelist()
             if len(set(after)) != len(after):
                 raise ValueError(f"Duplicate ZIP member: {candidate.name}")
-            if before != after:
-                return None
-            changed = set()
+            old_names, new_names = set(before), set(after)
+            changed = old_names ^ new_names
             for entry in new.infolist():
+                if entry.filename in changed:
+                    continue
                 prev = old.getinfo(entry.filename)
                 # A metadata mismatch is sufficient. With matching metadata,
                 # compare decompressed contents instead of trusting CRC alone.
                 if (prev.file_size, prev.CRC) != (entry.file_size, entry.CRC) or old.read(prev) != new.read(entry):
                     changed.add(entry.filename)
-            return changed
+            return changed, before != after
     except (BadZipFile, KeyError, OSError) as error:
         raise ValueError(f"Cannot compare {candidate.name}: {error}") from error
 
@@ -29,6 +30,8 @@ def package_changes(active: Path, candidate: Path) -> set[str] | None:
 def impact(path: str) -> tuple[str, set[str]] | None:
     """Only narrow a run for well-understood, isolated changes."""
     p = path.replace("\\", "/").lower()
+    if p.startswith("scripts/entity/tactical/") and p.endswith((".nut", ".cnut")):
+        return "unit scripts", {"g9"}
     if p.startswith(("pale_sovereign/mounts_ai", "pale_sovereign/flight_ai", "mod_bg_unique_perks/autopilot/",
                      "autopilot/", "scripts/ai/tactical/")):
         if "planb" in p or "plan_b" in p:
@@ -43,7 +46,7 @@ def impact(path: str) -> tuple[str, set[str]] | None:
         return "mount UI", {"g1a", "g1b", "g2", "g4", "g7", "g11", "g15"}
     if p.startswith(("gfx/ui/", "gfx/skills/", "ui/mods/")) and p.endswith((".png", ".jpg", ".css")):
         return "interface art", {"g7", "g11", "g15"}
-    if p.startswith(("brushes/pale_flight", "gfx/pale_flight", "sounds/pale_flight")):
+    if p.startswith(("brushes/pale_flight", "gfx/pale_flight", "sounds/pale_flight", "sounds/pale/flight/")):
         return "flight art", {"g7", "g11", "g14", "g15"}
     if p.startswith(("pale_sovereign/mounts_pets", "pale_sovereign/mounts_coffins")):
         return "pets", {"g1a", "g2", "g3", "g4", "g6", "g7", "g11", "g12", "g15"}
@@ -66,11 +69,10 @@ def auto_groups(data: Path, current: dict, desired: dict, bundles: set[str], rel
     counts = Counter()
     broad = full
     for name in sorted(changed):
-        paths = package_changes(data / name, desired[name][0])
-        if paths is None:
+        paths, structure_changed = package_changes(data / name, desired[name][0])
+        if structure_changed:
             broad = True
             counts["member list or order"] += 1
-            continue
         for path in sorted(paths):
             rule = impact(path)
             if rule is None:
@@ -78,6 +80,8 @@ def auto_groups(data: Path, current: dict, desired: dict, bundles: set[str], rel
                 counts["shared or unknown"] += 1
             else:
                 label, groups = rule
+                if "g9" in groups:
+                    broad = True
                 counts[label] += 1
                 selected.update(groups)
     if broad or not selected:

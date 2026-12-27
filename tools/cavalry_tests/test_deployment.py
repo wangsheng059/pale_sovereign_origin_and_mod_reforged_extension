@@ -53,13 +53,24 @@ class DeploymentTests(unittest.TestCase):
     def test_narrow_changes_combine_and_shared_code_falls_back(self):
         fx, ai, common = self.items
         self.assertEqual(set(self.select(fx)), {"g7", "g11", "g15"})
-        self.assertEqual(set(package_changes(self.a, self.b)), {fx})
+        self.assertEqual(package_changes(self.a, self.b), ({fx}, False))
         groups = self.select(fx, ai)
         self.assertTrue({"g11", "g12", "g6", "g4", "g15"} <= set(groups))
         self.assertEqual(len(groups), len(set(groups)))
         self.assertEqual(self.select(common), self.release)
         self.assertEqual(self.select("scripts/new.nut"), self.release)
         self.assertEqual(self.select(fx, full=True), self.release)
+
+    def test_changed_layout_keeps_unit_and_plan_b_checks(self):
+        unit = "scripts/entity/tactical/enemies/new_rider.nut"
+        solver = "mod_bg_unique_perks/autopilot/planb_flight_serializer.nut"
+        expected = set(self.release) | {"g9", "g13"}
+        self.assertEqual(set(self.select(unit, solver)), expected)
+        self.items[unit] = self.items[solver] = "v1"
+        self.current[self.name] = make_bundle(self.a, self.items)
+        self.assertEqual(set(self.select(unit)), set(self.release) | {"g9"})
+        del self.items[unit]
+        self.assertEqual(set(self.select(solver)), expected)
 
     def test_inconsistent_suite_result_is_not_a_pass(self):
         with patch.object(deploy, "game_running", return_value=False), \
