@@ -1,0 +1,8 @@
+{
+  "source": "mod_剑宗首徒起源2.0 (重铸专用).zip",
+  "member": "scripts/skills/actives/sb_beartrap_skill.nut",
+  "before": "62b7c25bf4370e1420d8a8133073bfc17f13dbd37c46748f8e62a90f67397487",
+  "after": "5addb229e0dc1f836f3f4514e34a22fe388cc2534ffeff1d6bd2df698409ffed",
+  "old": "this.m.Overlay = \"active_rand\";",
+  "new": "this.m.Overlay = \"pale_sb_beartrap\";"
+}

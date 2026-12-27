@@ -1,0 +1,8 @@
+{
+  "source": "mod_剑宗首徒起源2.0 (重铸专用).zip",
+  "member": "scripts/skills/actives/sb2_chokentoss_skill.nut",
+  "before": "1b232fc0a282673be0ed9d78f3323696ed9aef492ed99e337bf736cf2bca41d5",
+  "after": "40bb4b32654d26119ace0173717293812f479d5a7e556d83eb9b10ce66c4afd4",
+  "old": "this.m.Overlay = \"active_rand\";",
+  "new": "this.m.Overlay = \"pale_sb2_chokentoss\";"
+}

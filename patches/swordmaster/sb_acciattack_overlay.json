@@ -1,0 +1,8 @@
+{
+  "source": "mod_剑宗首徒起源2.0 (重铸专用).zip",
+  "member": "scripts/skills/actives/sb_acciattack_skill.nut",
+  "before": "783e5c348d8bedf04b74f89535aa51ff8209c90db364ecd4ccbd894d50f4ccb9",
+  "after": "91022b8a82b3bc9e9d3b8744a977dcfb8467f735c2afacb170cdf7dad746514e",
+  "old": "this.m.Overlay = \"active_rand\";",
+  "new": "this.m.Overlay = \"pale_sb_acciattack\";"
+}

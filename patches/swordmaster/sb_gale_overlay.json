@@ -1,0 +1,8 @@
+{
+  "source": "mod_剑宗首徒起源2.0 (重铸专用).zip",
+  "member": "scripts/skills/actives/sb_gale_skill.nut",
+  "before": "3a76bd9f0d32737918d0edc18f17e6f7aa9b00757ab5222850079846008fd9c0",
+  "after": "8477eded47d3b86090d81eb058865220819e84e17f45494f07f9371001f02717",
+  "old": "this.m.Overlay = \"active_rand\";",
+  "new": "this.m.Overlay = \"pale_sb_gale\";"
+}

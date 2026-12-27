@@ -1715,7 +1715,18 @@
     "patches/black_pyramid/heal_target_overlay.json",
     "patches/black_pyramid/spider_champion_socket.json",
     "patches/black_pyramid/ghoul_champion_socket.json",
-    "patches/north_expansion/use_registered_father_slash.json"
+    "patches/north_expansion/use_registered_father_slash.json",
+    "patches/swordmaster/sb2_chokentoss_overlay.json",
+    "patches/swordmaster/sb_acciattack_overlay.json",
+    "patches/swordmaster/sb_backstab_overlay.json",
+    "patches/swordmaster/sb_beartrap_overlay.json",
+    "patches/swordmaster/sb_devablow_overlay.json",
+    "patches/swordmaster/sb_gale_overlay.json",
+    "patches/swordmaster/sb_judo_overlay.json",
+    "patches/swordmaster/sb_multishot_overlay.json",
+    "patches/swordmaster/sb_pull_overlay.json",
+    "patches/swordmaster/sb_stormfury_overlay.json",
+    "patches/swordmaster/registered_spell_projectiles.json"
   ],
   "omissions": [
     {

@@ -1,0 +1,8 @@
+{
+  "source": "mod_剑宗首徒起源2.0 (重铸专用).zip",
+  "member": "scripts/skills/actives/sb_multishot_skill.nut",
+  "before": "030a2327f35dedce0cf01acd68e272c48959f8d11f07dbc99f11be93a7a0075e",
+  "after": "1c7ccc0bfc2be2c34b44b32f1f0adf3e2b5a176193d37454de93960218c9684f",
+  "old": "this.m.Overlay = \"active_rand\";",
+  "new": "this.m.Overlay = \"pale_sb_multishot\";"
+}

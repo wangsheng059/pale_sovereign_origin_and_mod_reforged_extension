@@ -1,0 +1,8 @@
+{
+  "source": "mod_剑宗首徒起源2.0 (重铸专用).zip",
+  "member": "scripts/skills/actives/sb_devablow_skill.nut",
+  "before": "910acaa9ffc03634b9358891beab5653b68970537f41eedfc836a571369aef8d",
+  "after": "ec5f44d6e3922d6ec5949cf9d18ce55bdd668363b8146e277504ccdb5f3ec733",
+  "old": "this.m.Overlay = \"active_rand\";",
+  "new": "this.m.Overlay = \"pale_sb_devablow\";"
+}

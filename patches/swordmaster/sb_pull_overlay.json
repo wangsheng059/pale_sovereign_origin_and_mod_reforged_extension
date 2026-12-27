@@ -1,0 +1,8 @@
+{
+  "source": "mod_剑宗首徒起源2.0 (重铸专用).zip",
+  "member": "scripts/skills/actives/sb_pull_skill.nut",
+  "before": "5ef150ae335afafcdc1a918eaf074d9cf3648303811a7f5447dd0435ca8e7ad4",
+  "after": "bf6c2f7ab012d48fce8619d2a383f6844b6f455ea0755d41d5bb89a0987909f0",
+  "old": "this.m.Overlay = \"active_rand\";",
+  "new": "this.m.Overlay = \"pale_sb_pull\";"
+}

@@ -1,0 +1,8 @@
+{
+  "source": "mod_剑宗首徒起源2.0 (重铸专用).zip",
+  "member": "scripts/skills/actives/sb_backstab_skill.nut",
+  "before": "110c8ea4770bb363f433fb2a17d5db35afa1d4344c430dd224b5e5604857698d",
+  "after": "ee2a9dab38a7e5516c24585ba4c8646f9c6ea89508c79c7641cae8874ab16351",
+  "old": "this.m.Overlay = \"active_rand\";",
+  "new": "this.m.Overlay = \"pale_sb_backstab\";"
+}

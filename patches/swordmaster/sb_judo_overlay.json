@@ -1,0 +1,8 @@
+{
+  "source": "mod_剑宗首徒起源2.0 (重铸专用).zip",
+  "member": "scripts/skills/actives/sb_judo_skill.nut",
+  "before": "affbf4bb315dd37f5277183a6c38131fff4884eeb46773963f09146af9b977bc",
+  "after": "db41e2c1801996134f46d8fa344642d8e3194da2820fb8858ad8bb948b2d172b",
+  "old": "this.m.Overlay = \"active_rand\";",
+  "new": "this.m.Overlay = \"pale_sb_judo\";"
+}

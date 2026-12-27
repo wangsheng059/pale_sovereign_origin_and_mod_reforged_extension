@@ -1,0 +1,8 @@
+{
+  "source": "mod_剑宗首徒起源2.0 (重铸专用).zip",
+  "member": "scripts/skills/actives/sb_stormfury_skill.nut",
+  "before": "808b693b2bc8c0cc187f7973b3f68613d464d63f7aa2632cf81b1c38b6d3e6a6",
+  "after": "a79a209f980f76e4f4e9852d5f64f7210a2abc19def76a918b4c1e3131025e8d",
+  "old": "this.m.Overlay = \"active_rand\";",
+  "new": "this.m.Overlay = \"pale_sb_stormfury\";"
+}

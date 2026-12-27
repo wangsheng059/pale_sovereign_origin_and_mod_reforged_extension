@@ -499,6 +499,29 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 c.eq(missingText, "", "every own armor has its corpse, arrow and javelin brushes, every own skill its pop-up icon");
 
                 local visActor = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Player, _arena.X + 4, _arena.Y + 4);
+                // Exercise the actual integrated classes, including their resolved projectile slots.
+                local spellArt = ["sb2_chokentoss", "sb_acciattack", "sb_backstab", "sb_beartrap",
+                    "sb_devablow", "sb_gale", "sb_judo", "sb_multishot", "sb_pull", "sb_stormfury"];
+                foreach (key in spellArt)
+                {
+                    local spell = ::new("scripts/skills/actives/" + key + "_skill");
+                    c.ok(spell.m.Overlay == "pale_" + key && ::doesBrushExist(spell.m.Overlay),
+                        "live spell icon " + key);
+                }
+                local usedSlots = {};
+                foreach (key in ["xxgreenspear", "xxmagicspear", "xxprojectile_01", "xxprojectile_02",
+                    "xxprojectile_03", "xxprojectile_04", "xxprojectile_05", "xxprojectile_06"])
+                {
+                    local idx = ::Const.ProjectileType[key];
+                    c.ok(!(idx in usedSlots) && idx >= 0 && idx < ::Const.ProjectileSprite.len()
+                        && idx < ::Const.ProjectileDecals.len() && ::doesBrushExist(::Const.ProjectileSprite[idx]),
+                        "registered projectile " + key);
+                    usedSlots[idx] <- true;
+                }
+                c.eq(::Const.Tactical.AttackEffectThresh2.len(), 6, "six whirlwind directions");
+                foreach (sweep in ::Const.Tactical.AttackEffectThresh2)
+                    c.ok(::doesBrushExist(sweep.Brush), "whirlwind brush");
+                c.ok(::doesBrushExist("xxhorn_1"), "demon horns");
                 c.ok(::doesBrushExist("bust_miniboss_beast_x"), "registered beast champion pedestal");
                 T.equipLoadout(visActor, "scripts/items/weapons/named/fathers_sword", null, null, null);
                 local slash = visActor.getSkills().getSkillByID("actives.slash"), stock = ::new("scripts/skills/actives/slash");
