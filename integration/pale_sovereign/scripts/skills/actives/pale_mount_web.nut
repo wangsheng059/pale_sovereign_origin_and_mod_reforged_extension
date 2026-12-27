@@ -219,6 +219,14 @@ this.pale_mount_web <- ::inherit("scripts/skills/skill", {
         catch (e) {}
     }
 
+    // 每次出手都记次数、冷却并扣坐骑疲劳；对空未命中同样照扣（flight_hooks.nut 调用）。
+    function payUse( _user, _state )
+    {
+        _state.WebUses <- this.getUsesUsed() + 1;
+        _state.LastWebRound <- ::Time.getRound();
+        ::PaleSovereign.Mounts.addMountFatigue(_user, this.getMountFatigueCost());
+    }
+
     function onUse( _user, _targetTile )
     {
         local state = this.getState();
@@ -229,9 +237,7 @@ this.pale_mount_web <- ::inherit("scripts/skills/skill", {
         if (this.getTargetBlock(target) != null)
             return false;
 
-        state.WebUses <- this.getUsesUsed() + 1;
-        state.LastWebRound <- ::Time.getRound();
-        ::PaleSovereign.Mounts.addMountFatigue(_user, this.getMountFatigueCost());
+        this.payUse(_user, state);
 
         if (this.m.SoundOnHit.len() > 0)
             ::Sound.play(this.m.SoundOnHit[::Math.rand(0, this.m.SoundOnHit.len() - 1)], ::Const.Sound.Volume.Skill, target.getPos());

@@ -628,7 +628,8 @@ M.on("settle.before", function( _context )
     _context.Outcome.Result = "none";
     _context.Outcome.DropArmor = false;
 
-    if (_context.Victory && E.isLootAllowedInCurrentBattle())
+    // 首通坐骑只在攻破圣廷时发，见 E.isCrusaderHQBattle。
+    if (_context.Victory && E.isCrusaderHQBattle() && E.isLootAllowedInCurrentBattle())
     {
         if (!E.isHQSancGryphonAwarded())
             E.awardHQSancGryphon(null);

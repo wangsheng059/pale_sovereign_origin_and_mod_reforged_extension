@@ -1763,9 +1763,9 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             c.eq(F.isGiantNetImmune(tankFlyer), true, "rider on Size-9 gryphon stays giant-net-immune when Grounded");
             c.eq(netSk.onVerifyTarget(archerFoe.getTile(), tankFlyer.getTile()), false, "throw_net CANNOT target Grounded rider on Size-9 gryphon");
             c.eq(tooltipHasText(netSk.getHitFactors(tankFlyer.getTile()), "体型过大，网不住"), true, "throw_net hit factors on Grounded Size-9 gryphon rider show 体型过大，网不住");
-            if (scriptExists("scripts/skills/actives/pale_mount_web_skill"))
+            if (scriptExists("scripts/skills/actives/pale_mount_web"))
             {
-                local webTestSk = ::new("scripts/skills/actives/pale_mount_web_skill");
+                local webTestSk = ::new("scripts/skills/actives/pale_mount_web");
                 archerFoe.getSkills().add(webTestSk);
                 c.eq(webTestSk.onVerifyTarget(archerFoe.getTile(), tankFlyer.getTile()), false, "pale_mount_web CANNOT target Grounded rider on Size-9 gryphon");
                 F.enterAirborne(tankFlyer, { Instant = true, IsTakeOff = false, CooldownTurns = 0, Reason = "test" });
@@ -1775,6 +1775,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             else
             {
                 F.enterAirborne(tankFlyer, { Instant = true, IsTakeOff = false, CooldownTurns = 0, Reason = "test" });
+                c.ok(false, "pale_mount_web script missing");
             }
 
             // Size <= 7 flying mount rider (test_fly_medium, SizeClass = 7 pegasus) remains nettable in BOTH Airborne & Grounded stances!
@@ -1782,6 +1783,26 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             T.ensureVisible(archerFoe, medNetRider.getTile());
             c.eq(F.isGiantNetImmune(medNetRider), false, "rider on Size-7 pegasus is NOT giant-net-immune");
             c.eq(netSk.onVerifyTarget(archerFoe.getTile(), medNetRider.getTile()), true, "throw_net CAN target Airborne rider on Size-7 pegasus");
+
+            // A web that misses an airborne target is still spent: one use, the 2-round cooldown and the spider's fatigue.
+            local webber = spawnMountedFlyer("venomfang_spider", null, ::Const.Faction.Enemy, ox + 6, oy + 3, false);
+            local webSk = webber.getSkills().getSkillByID("actives.pale_mount_web");
+            c.ok(webSk != null, "venomfang spider rider has pale_mount_web");
+            if (webSk != null)
+            {
+                local realHitchance = F.getNetHitchance, webState = M.getState(webber), webFat = webState.MountFat;
+                F.getNetHitchance = @( _attacker, _target, _skill = null ) 0;
+                local webErr = null;
+                try { webSk.onUse(webber, medNetRider.getTile()); }
+                catch (e) { webErr = e; }
+                F.getNetHitchance = realHitchance;
+                c.eq(webErr, null, "missed web raises no script error");
+                c.eq(F.isAirborne(medNetRider), true, "missed web leaves the flyer in the air");
+                c.eq(webSk.getUsesUsed(), 1, "missed web spends one use");
+                c.eq(webSk.getCooldownLeft(), 2, "missed web starts the 2-round cooldown");
+                c.eq(webState.MountFat - webFat, webSk.getMountFatigueCost(), "missed web costs the spider its fatigue");
+            }
+            T.despawnUnit(webber);
             F.landActor(medNetRider, "reset", null, 0);
             c.eq(netSk.onVerifyTarget(archerFoe.getTile(), medNetRider.getTile()), true, "throw_net CAN target Grounded rider on Size-7 pegasus");
             T.despawnUnit(medNetRider);

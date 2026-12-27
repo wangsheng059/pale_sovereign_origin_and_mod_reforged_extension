@@ -2175,10 +2175,20 @@ E.isLootAllowedInCurrentBattle <- function()
     return true;
 };
 
+// 当前战斗是否在攻打净世圣廷（按战场模板判断，与祭坛结界的判定一致）。
+E.isCrusaderHQBattle <- function()
+{
+    try
+    {
+        return ::Tactical.State.m.StrategicProperties.LocationTemplate.Template[0] == "tactical.pale_crusader_hq";
+    }
+    catch (e) {}
+    return false;
+};
+
 // Deduplicate Grandmaster Unicorn via P1's single post-battle ledger (§5.4, §6.5).
-// Never allow generic enemy loot to drop a second Unicorn or separate Unicorn barding;
-// if an isolated Grandmaster battle won (with looting allowed) without HQ onDropLootForPlayer running,
-// trigger the exact same once-per-campaign awardHQUnicorn(null) guarantee (even if Unicorn was destroyed).
+// Never allow generic enemy loot to drop a second Unicorn or separate Unicorn barding.
+// 首通坐骑只在攻破圣廷时发（独角兽被打垮也照发）；在别处打赢大团长不发、不核销标记，留到攻破圣廷。
 M.on("settle.before", function( _context )
 {
     if (_context == null || !("Entry" in _context) || _context.Entry == null)
@@ -2191,7 +2201,7 @@ M.on("settle.before", function( _context )
     _context.Outcome.Result = "none";
     _context.Outcome.DropArmor = false;
 
-    if (_context.Victory && !E.isHQUnicornAwarded() && E.isLootAllowedInCurrentBattle())
+    if (_context.Victory && E.isCrusaderHQBattle() && !E.isHQUnicornAwarded() && E.isLootAllowedInCurrentBattle())
         E.awardHQUnicorn(null);
 });
 

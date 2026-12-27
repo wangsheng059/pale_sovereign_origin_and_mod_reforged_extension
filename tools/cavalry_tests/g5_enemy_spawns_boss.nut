@@ -187,21 +187,37 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 c.eq(("NoCorpseDecal" in st) && st.NoCorpseDecal, true, expMountID + " leaves NoCorpseDecal on destroy");
 
                 // First-clear HQ guarantee: strictly 1 Unicorn total, even if destroyed; second call returns null!
-                local prevFlag = ::World.Flags.get(E.HQUnicornFlag);
+                local prevFlag = ::World.Flags.get(E.HQUnicornFlag), prevGryphon = ::World.Flags.get(E.HQSancGryphonFlag);
                 ::World.Flags.set(E.HQUnicornFlag, 0);
+                ::World.Flags.set(E.HQSancGryphonFlag, 0);
                 c.eq(E.isHQUnicornAwarded(), false, "HQ Unicorn not yet awarded");
+
+                // Beating the Grandmaster anywhere but the HQ: no generic drop, no first-clear mount, flags stay open.
+                local sp = ::Tactical.State.getStrategicProperties(), prevLoc = sp.LocationTemplate;
+                sp.LocationTemplate = null;
+                local out0 = { Result = "returned", DropArmor = true };
+                M.emit("settle.before", { Entry = M.Battle.Ledger[st.Record.UID], Victory = true, Owner = null, Outcome = out0 });
+                c.eq(out0.Result, "none", "field battle still suppresses the Grandmaster's generic mount drop");
+                c.eq(out0.DropArmor, false, "field battle still suppresses his generic barding drop");
+                c.eq(E.isHQUnicornAwarded(), false, "field battle does NOT award the HQ Unicorn");
+                c.eq(E.isHQSancGryphonAwarded(), false, "field battle does NOT award the HQ Sanctum Gryphon");
+                sp.LocationTemplate = { Template = ["tactical.pale_crusader_hq"] };
+                c.eq(E.isCrusaderHQBattle(), true, "HQ battlefield template is recognised");
 
                 // Simulate settle.before on destroyed Unicorn during victory -> suppresses generic drop AND triggers 1x guarantee!
                 local out1 = { Result = "returned", DropArmor = true };
                 M.emit("settle.before", { Entry = M.Battle.Ledger[st.Record.UID], Victory = true, Owner = null, Outcome = out1 });
                 c.eq(out1.Result, "none", "generic enemy loot suppressed for Unicorn (prevents double-drop)");
                 c.eq(out1.DropArmor, false, "generic armor drop suppressed for Unicorn");
+                sp.LocationTemplate = prevLoc;
                 c.eq(E.isHQUnicornAwarded(), true, "Victory awards HQ Unicorn guarantee once");
+                c.eq(E.isHQSancGryphonAwarded(), flightOn, "HQ victory awards the Sanctum Gryphon when flight is on");
                 local secondTry = E.awardHQUnicorn([]);
                 c.eq(secondTry, null, "second HQ clear does NOT grant a second Unicorn");
 
                 // Restore world flag.
                 ::World.Flags.set(E.HQUnicornFlag, typeof prevFlag == "bool" ? 0 : prevFlag);
+                ::World.Flags.set(E.HQSancGryphonFlag, typeof prevGryphon == "bool" ? 0 : prevGryphon);
             }
             else
             {

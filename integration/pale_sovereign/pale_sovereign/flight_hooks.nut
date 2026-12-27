@@ -1651,13 +1651,15 @@ hookIfExists("scripts/skills/actives/pale_mount_web", function(q)
             return false;
         if (!F.isAirborne(target))
             return __original(_user, _targetTile);
+        local state = this.getState();
+        if (state == null || !state.Riding)
+            return false;
 
         local chance = F.getNetHitchance(_user, target, this);
         local roll = ::Math.rand(1, 100);
         if (roll > chance)
         {
-            this.m.CooldownUntil = ::Time.getRound() + 2;
-            M.addMountFatigue(_user, this.getMountFatigueCost());
+            this.payUse(_user, state);
             if (!_user.isHiddenToPlayer() && !target.isHiddenToPlayer())
                 ::Tactical.EventLog.log(::Const.UI.getColorizedEntityName(_user) + " 的蛛网未命中空中的 " + ::Const.UI.getColorizedEntityName(target) + "（命中率 " + chance + "%，掷出 " + roll + "）");
             return false;
