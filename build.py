@@ -183,8 +183,37 @@ def exclusion_plan(manifest, sources):
     return exclusions, conflict_report
 
 
+def check_managed_sources(manifest, sources, tree=ROOT):
+    """Require one editable owner for every script of fully migrated sources."""
+    for source_name, (source, archive) in sources.items():
+        extensions = tuple(source.get("managed_extensions", ()))
+        if not extensions:
+            continue
+        expected = {e.filename for e in archive.infolist()
+                    if not e.is_dir() and e.filename.lower().endswith(extensions)}
+        seen = set()
+        for module in manifest["modules"]:
+            if module["source"] != source_name:
+                continue
+            for member in module["members"]:
+                if not member.lower().endswith(extensions):
+                    continue
+                validate_path(member)
+                if member in seen or member not in expected:
+                    raise ValueError(f"Invalid or duplicate owner: {source_name}:{member}")
+                if not (tree / module["directory"] / member).is_file():
+                    raise ValueError(f"Missing managed file: {module['directory']}/{member}")
+                seen.add(member)
+        if seen != expected:
+            raise ValueError(f"Unmanaged scripts in {source_name}: {sorted(expected - seen)}")
+        stale = set(source.get("migrated_patches", ())).intersection(manifest["patches"])
+        if stale:
+            raise ValueError(f"Migrated patches still active: {sorted(stale)}")
+
+
 def module_collisions(manifest, sources, tree=ROOT):
     """Reject module files whose virtual path another ZIP or module also provides."""
+    check_managed_sources(manifest, sources, tree)
     replaced = {(m["source"], member_key(name)) for m in manifest["modules"] for name in m["members"]}
     providers = defaultdict(list)
     for name, (_, z) in sources.items():

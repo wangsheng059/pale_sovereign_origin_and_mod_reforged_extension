@@ -51,6 +51,34 @@ class DeploymentTests(unittest.TestCase):
         desired = {self.name: (self.b, make_bundle(self.b, content))}
         return auto_groups(self.data, self.current, desired, {self.name}, self.release, full=full)[0]
 
+    def test_managed_campaign_rejects_missing_duplicate_or_unclaimed_script(self):
+        import build
+        make_bundle(self.a, {"scripts/a.nut": "source", "gfx/icon.png": "opaque"})
+        module = {"directory": "campaign/part", "source": "frozen.zip", "members": ["scripts/a.nut"]}
+        manifest = {"modules": [module], "patches": [], "outputs": [self.name]}
+        script = self.root / module["directory"] / "scripts/a.nut"
+        source = {"managed_extensions": [".nut"], "migrated_patches": ["old.json"], "output": self.name}
+        with ZipFile(self.a) as zf:
+            sources = {"frozen.zip": (source, zf)}
+            with self.assertRaisesRegex(ValueError, "Missing managed file"):
+                build.module_collisions(manifest, sources, self.root)
+            script.parent.mkdir(parents=True)
+            script.write_bytes(b"local")
+            self.assertEqual(build.module_collisions(manifest, sources, self.root), 1)
+            out, _ = build.collect(manifest, sources, set(), "modular", None, set(), self.root)
+            self.assertEqual(out[self.name]["scripts/a.nut"][2], b"local")
+            self.assertEqual(out[self.name]["gfx/icon.png"][2], b"opaque")
+            manifest["patches"].append("old.json")
+            with self.assertRaisesRegex(ValueError, "Migrated patches"):
+                build.module_collisions(manifest, sources, self.root)
+            manifest["patches"].clear()
+            module["members"].append("scripts/a.nut")
+            with self.assertRaisesRegex(ValueError, "duplicate owner"):
+                build.module_collisions(manifest, sources, self.root)
+            module["members"].clear()
+            with self.assertRaisesRegex(ValueError, "Unmanaged scripts"):
+                build.module_collisions(manifest, sources, self.root)
+
     def test_narrow_changes_combine_and_shared_code_falls_back(self):
         fx, ai, common = self.items
         self.assertEqual(set(self.select(fx)), {"g7", "g11", "g15"})

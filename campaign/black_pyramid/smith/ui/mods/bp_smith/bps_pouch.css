@@ -1,0 +1,120 @@
+/* Black Pyramid: Smith — Apprentice's Pouch (character screen + anvil). */
+
+/* ── Character screen: button in the stash's filter row, after the mood filter (30rem) ── */
+.character-screen-container .inventory-list-module .filter-panel .l-button.bps-pouch-button
+{
+	left: 35.0rem;
+}
+
+/* While the pouch is open the whole equipment module goes above the skills and
+   stats modules below it (otherwise their icons and frames show through the panel). */
+.character-screen-container .paperdoll-module.bps-pouch-open
+{
+	z-index: 100;
+}
+
+/* ── Character screen: panel under the bag (over the stats while open) ── */
+.character-screen-container .paperdoll-module .bps-pouch-panel
+{
+	position: absolute;
+	top: 33.3rem;          /* a small gap under the bag row; covers the skill icons below it */
+	left: 50%;
+	margin-left: -16.8rem; /* centred in the left panel, covering the stats on both sides */
+	width: 33.8rem;
+	height: 27.6rem;
+	z-index: 50;
+	background-color: rgb(24, 18, 13);   /* fallback under the picture */
+	background-image: url("coui://gfx/ui/skin/background_inventory.png");
+	background-size: 142.1rem 90.6rem;   /* as on .character-screen-statuetes; position set from JS */
+	background-repeat: no-repeat;
+	border: 0.1rem solid rgba(48, 38, 28, 1.0);
+	box-shadow: 0 0 1.0rem rgba(0, 0, 0, 0.9);
+}
+
+.character-screen-container .paperdoll-module .bps-pouch-panel .bps-pouch-title
+{
+	position: absolute;
+	top: 0.4rem;
+	left: 0;
+	right: 0;
+	height: 2.6rem;
+	line-height: 2.6rem;
+	text-align: center;
+}
+
+.character-screen-container .paperdoll-module .bps-pouch-panel .bps-pouch-grid
+{
+	position: absolute;
+	top: 3.4rem;
+	left: 0;
+	right: 0;
+	margin-left: auto;
+	margin-right: auto;
+	width: 30.8rem;
+	height: 23.0rem;
+}
+
+.character-screen-container .paperdoll-module .bps-pouch-slot.is-character
+{
+	float: left;
+	width: 7.4rem;
+	height: 7.4rem;
+	margin-left: 0.4rem;
+	margin-bottom: 0.4rem;
+	position: relative;
+}
+
+.character-screen-container .paperdoll-module .bps-pouch-slot.is-character:nth-child(4n+1)
+{
+	margin-left: 0;
+}
+
+/* ── Anvil: the forging smith's pouch, 2 rows of 6 small slots ── */
+.world-town-screen > .l-bps-anvil-dialog-container .bps-anvil-pouch
+{
+	position: absolute;
+	top: 39.6rem;
+	left: 3.0rem;
+	width: 33.0rem;
+	height: 11.0rem;
+}
+
+.world-town-screen > .l-bps-anvil-dialog-container .bps-pouch-slot.is-anvil
+{
+	float: left;
+	width: 5.2rem;
+	height: 5.2rem;
+	margin-left: 0.3rem;
+	margin-bottom: 0.3rem;
+}
+
+.world-town-screen > .l-bps-anvil-dialog-container .bps-pouch-slot.is-anvil:nth-child(6n+1)
+{
+	margin-left: 0;
+}
+
+.world-town-screen > .l-bps-anvil-dialog-container .bps-pouch-slot.is-anvil .ui-control.item.is-list-item
+{
+	width: 5.2rem;
+	height: 5.2rem;
+	background-size: 5.2rem 5.2rem;
+}
+
+.world-town-screen > .l-bps-anvil-dialog-container .bps-pouch-slot.is-anvil .ui-control.item > .image-layer
+{
+	width: 4.9rem;
+	height: 4.9rem;
+	left: 0.15rem;
+	top: 0.1rem;
+}
+
+.world-town-screen > .l-bps-anvil-dialog-container .bps-anvil-pouch-label
+{
+	position: absolute;
+	top: 39.6rem;
+	left: 36.8rem;
+	width: 9.0rem;
+	height: 8.4rem;
+	padding-top: 2.4rem;   /* text block centred against the two rows of slots */
+	text-align: center;
+}

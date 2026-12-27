@@ -1,0 +1,17 @@
+/* Над кнопкой «DP» из Dynamic Perks (она стоит на bottom: 5rem). */
+.bp-pruner-button-container
+{
+	width: 4.5rem;
+	height: 4.1rem;
+	position: absolute;
+	right: -4px;
+}
+
+.bp-pruner-button-container.is-ranged { bottom: 9.6rem; }
+.bp-pruner-button-container.is-melee  { bottom: 14.2rem; }
+
+/* Взведённая кнопка — ждёт второго нажатия. */
+.bp-pruner-armed
+{
+	-webkit-filter: sepia(1) saturate(6) hue-rotate(-40deg);
+}

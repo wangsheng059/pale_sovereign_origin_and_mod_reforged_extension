@@ -1,0 +1,356 @@
+/* Black Pyramid: Smith — Anvil window. Layout copied from the vanilla shop window. */
+
+/* ── Anvil button in the shop window (below EIMO's "sell all" at 26rem) ── */
+.world-town-screen > .l-shop-dialog-container .content .row.is-content .l-button.bps-anvil-shop-button
+{
+	position: absolute;
+	width: 5.2rem;
+	height: 4.1rem;
+	top: 30.0rem;   /* EIMO "sell all" is at 26rem: same 4rem step as the filter buttons */
+}
+
+/* lift the icon a little inside the button, as EIMO does for its icons */
+.world-town-screen > .l-shop-dialog-container .content .row.is-content .l-button.bps-anvil-shop-button img
+{
+	top: -0.3rem;
+}
+
+/* ── Dialog frame ── */
+.world-town-screen > .l-bps-anvil-dialog-container
+{
+	top: 0;
+	left: 0;
+	right: 0;
+	bottom: 0;
+	width: 102.4rem;
+	height: 76.8rem;
+	position: absolute;
+	margin: auto;
+	z-index: 2;
+}
+
+.world-town-screen > .l-bps-anvil-dialog-container .l-tab-container
+{
+	top: -1.0rem;
+	left: 0;
+	right: 0;
+	bottom: 0;
+	width: 88.0rem;
+	height: 3.0rem;
+	position: absolute;
+	margin: auto;
+}
+
+.world-town-screen > .l-bps-anvil-dialog-container .l-tab-asset
+{
+	top: 0;
+	bottom: 0;
+	width: 13.0rem;
+	height: 4.3rem;
+	position: absolute;
+}
+
+.world-town-screen > .l-bps-anvil-dialog-container .l-tab-asset.is-money { left: 0; }
+.world-town-screen > .l-bps-anvil-dialog-container .l-tab-asset.is-food { left: 15.0rem; }
+.world-town-screen > .l-bps-anvil-dialog-container .l-tab-asset.is-supplies { left: 30.0rem; }
+.world-town-screen > .l-bps-anvil-dialog-container .l-tab-asset.is-ammo { left: 45.0rem; }
+.world-town-screen > .l-bps-anvil-dialog-container .l-tab-asset.is-medicine { left: 60.0rem; }
+.world-town-screen > .l-bps-anvil-dialog-container .l-tab-asset.is-brothers { width: 9.8rem; left: 75.0rem; }
+
+.world-town-screen > .l-bps-anvil-dialog-container .l-tab-asset img
+{
+	top: 0;
+	bottom: 0;
+	left: 0;
+	width: 2.8rem;
+	height: 2.8rem;
+	margin: auto;
+	margin-left: 1.0rem;
+	position: absolute;
+}
+
+.world-town-screen > .l-bps-anvil-dialog-container .l-tab-asset .label
+{
+	top: 0;
+	bottom: 0;
+	left: 3.3rem;
+	width: 11.2rem;
+	height: 3.0rem;
+	margin: auto;
+	margin-left: 1.0rem;
+	position: absolute;
+	text-align: left;
+	line-height: 3.0rem;
+}
+
+/* ── Columns ── */
+.world-town-screen > .l-bps-anvil-dialog-container .content .column
+{
+	height: 100%;
+	position: relative;
+	float: left;
+}
+
+.world-town-screen > .l-bps-anvil-dialog-container .content .column.is-left,
+.world-town-screen > .l-bps-anvil-dialog-container .content .column.is-right
+{
+	width: 48.0rem;
+	background-image: url("coui://gfx/ui/skin/dialog_panel_02.png");
+	background-size: 48.0rem 56.8rem;
+	background-repeat: no-repeat;
+}
+
+.world-town-screen > .l-bps-anvil-dialog-container .content .column.is-middle
+{
+	width: 6.4rem;
+}
+
+.world-town-screen > .l-bps-anvil-dialog-container .content .row
+{
+	left: 0;
+	right: 0;
+	position: absolute;
+}
+
+.world-town-screen > .l-bps-anvil-dialog-container .content .row.is-header
+{
+	top: -0.1rem;
+	height: 3.0rem;
+	line-height: 4.6rem;
+	text-align: center;
+}
+
+.world-town-screen > .l-bps-anvil-dialog-container .content .row.is-content
+{
+	top: 3.4rem;
+	bottom: 3.0rem;
+}
+
+/* ── Middle buttons ── */
+.world-town-screen > .l-bps-anvil-dialog-container .content .row.is-content .button-container
+{
+	position: absolute;
+	left: 0.8rem;
+	width: 6.4rem;
+	height: 55.0rem;
+}
+
+.world-town-screen > .l-bps-anvil-dialog-container .content .row.is-content .l-button
+{
+	position: absolute;
+	width: 5.2rem;
+	height: 4.1rem;
+}
+
+.world-town-screen > .l-bps-anvil-dialog-container .content .row.is-content .l-button.is-sort { top: 0; }
+.world-town-screen > .l-bps-anvil-dialog-container .content .row.is-content .l-button.is-all-filter { top: 4.0rem; }
+.world-town-screen > .l-bps-anvil-dialog-container .content .row.is-content .l-button.is-weapons-filter { top: 8.0rem; }
+.world-town-screen > .l-bps-anvil-dialog-container .content .row.is-content .l-button.is-misc-filter { top: 12.0rem; }
+
+.world-town-screen > .l-bps-anvil-dialog-container .content .row.is-content .slot-count-container
+{
+	position: absolute;
+	width: 12.6rem;
+	height: 2.4rem;
+	top: 50.0rem;
+	left: -1.0rem;
+}
+
+.world-town-screen > .l-bps-anvil-dialog-container .content .row.is-content .slot-count-container img
+{
+	top: -4.0rem;
+	left: 2.3rem;
+	bottom: 0;
+	width: 2.4rem;
+	height: 2.4rem;
+	position: absolute;
+	margin: auto;
+}
+
+.world-town-screen > .l-bps-anvil-dialog-container .content .row.is-content .slot-count-container .label
+{
+	top: 0;
+	left: 0.0rem;
+	bottom: 0;
+	width: 7.2rem;
+	height: 2.0rem;
+	position: absolute;
+	margin: auto;
+	line-height: 2.0rem;
+	text-align: center;
+}
+
+/* ── Stash list ── */
+.world-town-screen > .l-bps-anvil-dialog-container .content .l-list-container
+{
+	top: -0.1rem;
+	bottom: 0;
+	position: absolute;
+	height: 51.8rem;
+	left: 5.0rem;
+	right: 1.6rem;
+}
+
+.world-town-screen > .l-bps-anvil-dialog-container .content .l-list-container .scroll-container
+{
+	margin-bottom: 0.0rem;
+}
+
+/* ── Anvil panel ── */
+.world-town-screen > .l-bps-anvil-dialog-container .bps-anvil-panel
+{
+	position: absolute;
+	top: 0;
+	left: 0;
+	right: 0;
+	bottom: 0;
+}
+
+.world-town-screen > .l-bps-anvil-dialog-container .bps-anvil-slot
+{
+	position: absolute;
+	width: 7.4rem;
+	height: 7.4rem;
+}
+
+/* top slot: centered */
+.world-town-screen > .l-bps-anvil-dialog-container .bps-anvil-slot.is-top       { top: 0.2rem;  left: 20.3rem; }
+
+/* 4 ingot slots + a separate schematic slot */
+.world-town-screen > .l-bps-anvil-dialog-container .bps-anvil-slot.is-ingot-1   { top: 21.2rem; left: 3.0rem; }
+.world-town-screen > .l-bps-anvil-dialog-container .bps-anvil-slot.is-ingot-2   { top: 21.2rem; left: 11.0rem; }
+.world-town-screen > .l-bps-anvil-dialog-container .bps-anvil-slot.is-ingot-3   { top: 21.2rem; left: 19.0rem; }
+.world-town-screen > .l-bps-anvil-dialog-container .bps-anvil-slot.is-ingot-4   { top: 21.2rem; left: 27.0rem; }
+.world-town-screen > .l-bps-anvil-dialog-container .bps-anvil-slot.is-schematic { top: 21.2rem; left: 37.6rem; }
+
+.world-town-screen > .l-bps-anvil-dialog-container .bps-anvil-button
+{
+	position: absolute;
+	top: 9.4rem;
+	width: 17.5rem;
+	height: 4.3rem;
+	line-height: 3.0rem;
+}
+
+.world-town-screen > .l-bps-anvil-dialog-container .bps-anvil-button.is-smelt { left: 5.5rem; }
+.world-town-screen > .l-bps-anvil-dialog-container .bps-anvil-button.is-forge { left: 25.0rem; }
+
+.world-town-screen > .l-bps-anvil-dialog-container .bps-anvil-name-label
+{
+	position: absolute;
+	top: 15.2rem;
+	left: 4.0rem;
+	width: 8.0rem;
+	height: 4.0rem;
+	line-height: 4.0rem;
+}
+
+.world-town-screen > .l-bps-anvil-dialog-container .bps-anvil-name-input
+{
+	position: absolute;
+	top: 15.2rem;
+	left: 11.0rem;
+	width: 30.0rem;
+	height: 4.0rem;
+}
+
+.world-town-screen > .l-bps-anvil-dialog-container .bps-anvil-hint
+{
+	position: absolute;
+	top: 29.6rem;
+	left: 3.0rem;
+	right: 3.0rem;
+	height: 4.8rem;
+	overflow: hidden;
+	text-align: center;
+}
+
+.world-town-screen > .l-bps-anvil-dialog-container .bps-anvil-hint.is-error
+{
+	color: #c84a3a;
+}
+
+.world-town-screen > .l-bps-anvil-dialog-container .bps-anvil-smith
+{
+	position: absolute;
+	top: 36.0rem;
+	left: 3.0rem;
+	right: 3.0rem;
+	height: 2.4rem;
+	overflow: hidden;
+	text-align: center;
+}
+
+/* ── Footer ── */
+.world-town-screen > .l-bps-anvil-dialog-container .footer .l-button-bar
+{
+	top: 0;
+	left: 0;
+	right: 0;
+	bottom: 0;
+	width: 17.5rem;
+	height: 4.3rem;
+	position: absolute;
+	margin: auto;
+}
+
+.world-town-screen > .l-bps-anvil-dialog-container .footer .l-leave-button
+{
+	top: 0;
+	right: 0;
+	bottom: 0;
+	width: 17.5rem;
+	position: absolute;
+	line-height: 3.0rem;
+}
+
+/* ── Smelt confirmation popup ── */
+.world-town-screen > .l-bps-anvil-dialog-container .ui-control.popup-dialog.bps-anvil-confirm-popup
+{
+	width: 60.0rem;
+	height: 30.0rem;
+	background-image: url("coui://gfx/ui/skin/popup_background_600x300.png");
+	background-size: 60.0rem 30.0rem;
+	background-repeat: no-repeat;
+}
+
+.world-town-screen > .l-bps-anvil-dialog-container .ui-control.popup-dialog .bps-anvil-confirm-content
+{
+	width: 100%;
+	height: 17.7rem;
+	padding-top: 0;
+	padding-left: 1.6rem;
+	padding-right: 1.6rem;
+	position: relative;
+	float: left;
+	display: flex;
+}
+
+.world-town-screen > .l-bps-anvil-dialog-container .ui-control.popup-dialog .bps-anvil-confirm-content .left-column
+{
+	margin-top: 2.0rem;
+	margin-right: 1.0rem;
+	margin-left: 4.0rem;
+	width: 8.0rem;
+	height: 4.0rem;
+}
+
+.world-town-screen > .l-bps-anvil-dialog-container .ui-control.popup-dialog .bps-anvil-confirm-content .right-column
+{
+	padding-right: 1.0rem;
+	margin-top: 2.0rem;
+	overflow: hidden;
+}
+
+.world-town-screen > .l-bps-anvil-dialog-container .ui-control.popup-dialog .bps-anvil-confirm-content .right-column .name
+{
+	width: 100%;
+	height: 3.6rem;
+	line-height: 5.5rem;
+}
+
+.world-town-screen > .l-bps-anvil-dialog-container .ui-control.popup-dialog .bps-anvil-confirm-content .right-column .description
+{
+	width: 100%;
+	margin-top: 0.75rem;
+}
