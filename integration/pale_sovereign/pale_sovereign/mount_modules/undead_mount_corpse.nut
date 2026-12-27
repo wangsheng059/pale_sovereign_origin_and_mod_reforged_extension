@@ -2,22 +2,19 @@
 //   T1–T2：每天 0.5 点防腐尸骸（1 半点，每 2 天 1 点）
 //   T3：每天 1.0 点防腐尸骸（2 半点）
 //   T4：每天 1.5 点防腐尸骸（3 半点，每 2 天 3 点）
+//   T5（冥渊骨龙）：每天 2 点防腐尸骸（4 半点）
 // 绑定、闲置、待领取与棺椁里的亡灵坐骑统一折算为半点累积池（MountCorpseOwed），杜绝舍入损耗。
 local S = ::PaleSovereign, M = S.Mounts;
 
 M.UndeadCorpseDays <- 2;
-M.UndeadCorpseHalfUnitsByTier <- [0, 1, 1, 2, 3, 3];
+M.UndeadCorpseHalfUnitsByTier <- [0, 1, 1, 2, 3, 4];
 
 M.undeadMountHalfUnits <- function( _mountDef )
 {
     if (_mountDef == null)
         return 1;
     local t = "Tier" in _mountDef ? _mountDef.Tier : 1;
-    if (t >= 4)
-        return this.UndeadCorpseHalfUnitsByTier[4];
-    if (t == 3)
-        return this.UndeadCorpseHalfUnitsByTier[3];
-    return this.UndeadCorpseHalfUnitsByTier[1];
+    return this.UndeadCorpseHalfUnitsByTier[::Math.max(1, ::Math.min(5, t))];
 };
 
 M.collectMountsBy <- function( _undead )

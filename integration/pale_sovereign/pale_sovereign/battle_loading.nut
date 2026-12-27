@@ -531,6 +531,9 @@ S.battleLoadingData <- function( _entering, _scene )
     local tip = (tipIdx != null && tipIdx < slot.Tips.len())
         ? slot.Tips[tipIdx]
         : slot.Tips[::Math.rand(0, slot.Tips.len() - 1)];
+    // Only the Pale Sovereign origin finds Soul Jade in the Crusader HQ.
+    if (_scene == "CrusaderHQ" && !_entering && !S.isActive())
+        tip = ::MSU.String.replace(tip, "古代魂玉与", "");
     local imgPath = cover.find("pale_flight_battle_") == 0
         ? ("ui/screens/" + cover + ".jpg")
         : ("ui/screens/pale_sovereign_battle_" + cover + ".jpg");

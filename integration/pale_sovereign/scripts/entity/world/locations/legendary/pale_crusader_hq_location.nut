@@ -1,6 +1,6 @@
 // Legendary Pale Crusader Headquarters: 净世圣廷 (location.pale_crusader_hq)
 // Exact 33-defender garrison (3 Unique Bosses + 30 elites including 6 guaranteed Champions),
-// Sanctuary barrier mechanic, 2 guaranteed Soul Jades, 9 guaranteed Legendary Consecrated Items (all 3 Boss 3-piece sets), and Reliquary Chest loot.
+// Sanctuary barrier mechanic, 2 guaranteed Soul Jades (Pale Sovereign origin only), 9 guaranteed Legendary Consecrated Items (all 3 Boss 3-piece sets), and Reliquary Chest loot.
 this.pale_crusader_hq_location <- ::inherit("scripts/entity/world/location", {
     m = {},
 
@@ -104,8 +104,8 @@ this.pale_crusader_hq_location <- ::inherit("scripts/entity/world/location", {
     {
         this.location.onDropLootForPlayer(_lootTable);
 
-        // 1. Guaranteed 2 Ancient Soul Jades on first HQ fall
-        if (::PaleSovereign.get("CrusaderHQJadeDropped") == 0)
+        // 1. Guaranteed 2 Ancient Soul Jades on first HQ fall (Pale Sovereign origin only)
+        if (::PaleSovereign.isActive() && ::PaleSovereign.get("CrusaderHQJadeDropped") == 0)
         {
             ::PaleSovereign.set("CrusaderHQJadeDropped", 1);
             _lootTable.push(::new("scripts/items/misc/pale_jade_item"));

@@ -308,7 +308,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         c.eq(undeadCnt, 20, "20 undead mounts");
         c.eq(livingCnt, 17, "17 living mounts");
         c.eq(skelCnt, 13, "13 skeletal ground undead mounts with piercing resist");
-        // Tiered upkeep sanity: food (2/2/4/6) & corpse half-units (1/1/2/3).
+        // Tiered upkeep sanity: food (2/2/4/6) & corpse half-units (1/1/2/3/4).
         c.eq(M.livingMountDailyFood(M.Mounts.nag), 2, "T1 living food == 2");
         c.eq(M.livingMountDailyFood(M.Mounts.warhorse), 2, "T2 living food == 2");
         c.eq(M.livingMountDailyFood(M.Mounts.knight_warhorse), 4, "T3 living food == 4");
@@ -317,6 +317,8 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         c.eq(M.undeadMountHalfUnits(M.Mounts.bone_warhorse), 1, "T2 undead corpse half-units == 1");
         c.eq(M.undeadMountHalfUnits(M.Mounts.hellfire_destrier), 2, "T3 undead corpse half-units == 2");
         c.eq(M.undeadMountHalfUnits(M.Mounts.nightmare), 3, "T4 undead corpse half-units == 3");
+        c.eq(M.undeadMountHalfUnits(M.Mounts.bone_dragon), 4, "T5 bone dragon corpse half-units == 4");
+        c.eq(M.Mounts.bone_dragon.TraitText.filter(@(_, line) line.find("每天消耗 2 点防腐尸骸") != null).len(), 1, "bone dragon trait text shows 2 corpses a day once");
         // Event filter & sacrifice pit passive constants + live execution sanity.
         c.eq(S.BlockedVanillaEvents.len(), 16, "16 Group A blocked vanilla events registered");
         c.eq(S.LivingOnlyVanillaEvents.len(), 13, "13 Group B1 living-only vanilla events registered");
