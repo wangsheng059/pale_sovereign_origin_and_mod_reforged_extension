@@ -353,6 +353,11 @@ F.launchPlan <- function( plan )
     if (plan==null || plan.State!="reserved" || plan.Day>this.D.Day) return null;
     local h=this.getHub(plan.Source), dest=this.entity(plan.Target), ok=h!=null && dest!=null && this.D.Day<=plan.Deadline;
     if (ok && dest.getFlags().getAsInt("FH_Epoch")!=plan.TargetEpoch) ok=false;
+    if (ok && "Treaty" in plan)
+    {
+        local target=this.getHub(dest.getFlags().get("FH_Parent")), slot=this.findChild(target,plan.RaidSlot);
+        if (!this.signed() || this.D.Court.Epoch!=plan.Treaty || slot==null || !slot.Active || !this.enemyHub(h,target)) ok=false;
+    }
     foreach (uid,part in plan.Holds)
     {
         local other=this.getHub(uid);
@@ -371,6 +376,12 @@ F.launchPlan <- function( plan )
         this.commit(other,part.Hold,null,g.UID);
         if (plan.Tier>0) other.LastMobilized=this.D.Day;
         if (plan.Tier==3) other.LastTotal=this.D.Day;
+    }
+    if ("RaidSlot" in plan)
+    {
+        g.Treaty <- plan.Treaty;
+        g.Facility=plan.RaidSlot;
+        g.Objective=plan.Kind;
     }
     g.Contributors=plan.Contributors;
     this.markCompany(g,this.entity(g.ID));

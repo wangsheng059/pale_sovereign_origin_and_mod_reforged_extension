@@ -22,6 +22,7 @@ S.clearStaleBattle <- function()
 // LastEnteredTown, or a paused background selectEvent coroutine.
 S.canOpenManualEvent <- function()
 {
+    if ("FH" in this && "Window" in this.FH && this.FH.Window!=null) return false;
     local st = ("State" in ::World) ? ::World.State : null;
     if (st == null || st.getPlayer() == null || ::MSU.isNull(st.getPlayer()))
         return false;

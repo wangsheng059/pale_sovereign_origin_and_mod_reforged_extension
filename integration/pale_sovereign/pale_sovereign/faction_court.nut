@@ -345,7 +345,7 @@ S.Mod.hook("scripts/entity/world/locations/legendary/unique_goblin_city_location
     q.onEnter = @(__original) function()
     {
         local h=F.of(this);
-        if (h!=null && h.Route=="hostile" && F.on("GoblinPaleDiplomacy") && (F.D.Court.Invited || !F.on("CrisisLink") && F.inviteReady(false)))
+        if (!F.PassCourt && h!=null && h.Route=="hostile" && F.on("GoblinPaleDiplomacy") && (F.D.Court.Invited || !F.on("CrisisLink") && F.inviteReady(false)))
         {
             F.openPanel(this,"audience");
             return false;

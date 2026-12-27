@@ -768,7 +768,7 @@ S.Mod.hook("scripts/ui/screens/world/world_event_screen", function(q)
 {
     q.onPaleLedgerData <- function( _arg = null )
     {
-        try { return S.buildLedgerData(); }
+        try { local d=S.buildLedgerData(); if (d!=null) d.fhVisible <- "FH" in S && "windowReady" in S.FH && S.FH.windowReady(); return d; }
         catch (e) { ::logError("[PaleSovereign] 账簿数据: " + e); }
         return null;
     };
@@ -804,6 +804,7 @@ S.Mod.hook("scripts/ui/global/data_helper", function(q)
 if ("MSU" in S && S.MSU != null)
     S.MSU.Keybinds.addSQKeybind("open_ledger", "b", ::MSU.Key.State.World, function()
     {
+        if ("FH" in S && "Window" in S.FH && S.FH.Window!=null) return true;
         if (S.inLedger())
             return S.closeLedger();
         if (!S.isActive())

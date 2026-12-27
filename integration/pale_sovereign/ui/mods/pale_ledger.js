@@ -211,6 +211,11 @@
             html += "</div>";
         }
         ui.main.html(html + "</div>");
+        if (d.fhVisible) {
+            $('<div class="fh-from-book">战区军情</div>').appendTo(ui.main.find(".pl-pic")).on("click", function () {
+                if (!self.mPaleCampClosing && self.mSQHandle !== null) SQ.call(self.mSQHandle, "onFactionFromBook", null);
+            });
+        }
 
         function run(a) {
             if (!a || a.off) return;

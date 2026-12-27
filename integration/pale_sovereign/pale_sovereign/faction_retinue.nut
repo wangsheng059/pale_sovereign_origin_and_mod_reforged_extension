@@ -83,12 +83,13 @@ F.withdrawSupport <- function( source )
 F.retinueQuote <- function( key, free )
 {
     if (!this.signed() || !(key in this.Detachment)) return "暗夜密约未生效。";
+    if (key=="vanguard" && (free || !this.canCourt("monopoly","wolf"))) return "仅限当权的狼骑派雇佣。";
     if (free && !this.canCourt("tribute")) return "军事贡赋需要信用度达到 70。";
     if (!free && !this.canCourt("market")) return "王庭暂不接受雇佣。";
     if (this.RetinueRegistry.full()) return "全团随军名额已满。";
     if (!free && (S.get("Reserve")<1 || ::World.Assets.getMoney()<300)) return "首日需 1 点防腐尸骸和 300 克朗。";
     if (key=="bat" && !S.Flight.isEnabled()) return "飞行未启用。";
-    local h=this.getHub("court"), index=key=="bat"?0:key=="wolf"?1:2;
+    local h=this.getHub("court"), index=key=="bat"?0:key=="wolf" || key=="vanguard"?1:2;
     if (!this.operating(h,index)) return "对应分巢尚未运作。";
     local cost={};
     foreach (i,row in this.Detachment[key])
@@ -229,7 +230,7 @@ F.tribute <- function( kind, key="", force=false )
     {
         if (!this.debit(h,id,{ Stockpile=8,SpiderBrood=4 })) return false;
         S.pendingItem("tools/reinforced_throwing_net");
-        S.pendingItem("accessory/poison_item");
+        S.pendingItem("misc/wyvern_venom_paste_item");
     }
     else
     {

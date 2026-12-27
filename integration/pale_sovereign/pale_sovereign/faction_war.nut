@@ -147,6 +147,8 @@ F.updateMilitary <- function( h, g, p, dest, near )
     if (g.Kind=="auction" && "updateAuction" in this) return this.updateAuction(h,g,p,dest,near);
     if (g.Kind=="escort" && "updateEscort" in this) return this.updateEscort(h,g,p,dest,near);
     if (g.State=="returning") { if (near) this.settleParty(h,g,p); return; }
+    if ("Rescue" in g) return this.reliefTick(g,p,dest,near);
+    if ("Treaty" in g && (!this.signed() || g.Treaty!=this.D.Court.Epoch)) return this.goHome(g,p);
     if (g.State=="holding" && "holdParty" in this) return this.holdParty(h,g,p,dest,near);
     if (g.State=="retinue") return;
     if (g.Recall || this.retreatThreshold(g) || g.Ends<=this.D.Day+1 || g.Kind=="wing_raid" && ::World.getTime().IsDaytime)

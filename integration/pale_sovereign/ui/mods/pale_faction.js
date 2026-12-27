@@ -1,0 +1,279 @@
+// Coherent UI uses Chromium 45. All prices, permissions and destinations come from Squirrel.
+(function () {
+    "use strict";
+    var P = WorldEventScreen.prototype, T = WorldScreenTopbarOptionsModule.prototype;
+    var active = null, timer = 0, options = T.createDIV, assets = T.onAssetsInformation, destroy = T.destroyDIV;
+    function text(v) {
+        return $("<span/>").text(v === null || typeof v === "undefined" ? "" : String(v)).html().replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+    }
+    function src(p) { return text(Path.GFX + p); }
+    function icon(p) {
+        return '<img class="fh-icon" src="' + src(p.indexOf("/") >= 0 ? p : "ui/fh/" + p + ".png") + '"/>';
+    }
+    function fieldOpen() {
+        var e = document.activeElement;
+        return !!(e && (/^(INPUT|TEXTAREA|SELECT)$/.test(e.tagName) || e.isContentEditable));
+    }
+    function fixImages(ui) {
+        ui.find("img").off("error.fh").on("error.fh", function () {
+            $(this).off("error.fh").attr("src", Path.GFX + "ui/fh/unknown.png");
+        });
+    }
+    T.createDIV = function (parent) {
+        options.call(this, parent);
+        var bar = this;
+        this.mFHButton = this.mContainer.createTextButton("战区军情", function () {
+            if (!active && !fieldOpen() && bar.mSQHandle !== null) SQ.call(bar.mSQHandle, "onFactionMapButton", null);
+        }, "fh-toggle display-none", 1);
+    };
+    T.onAssetsInformation = function (source, d) {
+        assets.apply(this, arguments);
+        if (this.mFHButton && d && d.current) {
+            this.mFHButton.toggleClass("display-none", !d.current.FHVisible);
+            this.mFHButton.toggleClass("fh-alone", !d.current.PaleMountsVisible && !d.current.PaleCampVisible);
+        }
+    };
+    T.destroyDIV = function () {
+        this.mFHButton = null;
+        return destroy.apply(this, arguments);
+    };
+    P.factionCheckFocus = function (data) {
+        if (!fieldOpen() && !active && this.mSQHandle !== null) SQ.call(this.mSQHandle, "onFactionMapKey", data);
+    };
+    P.factionToast = function (message) {
+        $(".fh-toast").remove();
+        if (active) return;
+        var tip = $('<div class="fh-toast"/>').append(icon("intel")).append($("<span/>").text(message));
+        tip.appendTo(this.mContainer.parent());
+        setTimeout(function () { tip.remove(); }, 3900);
+    };
+    function make(screen, data) {
+        var root = $('<div class="fh-world-mode"><div class="fh-frame">' +
+            '<div class="fh-head"><span class="fh-day"></span><span class="fh-title"></span><span class="fh-total"></span>' +
+            '<div data-do="help" class="fh-helper">？ 操作帮助</div><div data-do="close" class="fh-close"></div></div>' +
+            '<div class="fh-area"><div class="fh-nav"></div><div class="fh-mid"><div class="fh-filter"></div><div class="fh-list fh-scroll"></div></div>' +
+            '<div class="fh-right"><div class="fh-details fh-scroll"></div><div class="fh-controls fh-scroll"></div></div></div>' +
+            '<div class="fh-foot"><div data-do="back" class="fh-back"></div><div class="fh-line"></div>' +
+            '<div data-do="refresh" class="fh-refresh">刷新</div></div></div><div class="fh-prompt"></div></div>');
+        var u = { root: root, screen: screen, token: data.token, model: null, seq: 0, busy: false,
+            history: {}, view: "", selected: null, list: [], narrow: false, detail: false, closeKey: false };
+        $(".fh-toast,.fh-world-mode").remove();
+        root.appendTo(screen.mContainer.parent());
+        root.on("click", "[data-do]", function (ev) {
+            ev.preventDefault();
+            ev.stopPropagation();
+            if (u !== active || u.busy || !u.model) return;
+            var el = $(this), key = el.attr("data-do"), param = el.attr("data-arg") || "";
+            if (u.model.ask && key !== "yes" && key !== "cancel") return;
+            if (el.hasClass("fh-disabled")) { status(u, el.attr("data-why")); return; }
+            if (key === "pick") choose(u, +param);
+            else if (key === "act") {
+                var cmd = u.selected.cmds[+param];
+                call(u, "act", cmd.id, [u.selected.id, cmd.epoch, cmd.rate]);
+            } else if (key === "yes") {
+                var a = u.model.ask;
+                call(u, "yes", a.id, [a.row, a.epoch, a.rate]);
+            } else if (key === "back") goBack(u);
+            else if (key === "sort" || key === "group") {
+                var s = u.history[u.view];
+                if (key === "sort") s.order = (s.order + 1) % 3;
+                else s.group = (s.group + 1) % (s.groups.length + 1);
+                s.scroll = 0;
+                s.id = "";
+                s.scrollText = 0;
+                renderList(u);
+            } else if (key === "tab" && param === u.model.page) {
+                u.detail = false;
+                resize(u);
+            } else if (key === "help" && u.model.page === "help") goBack(u);
+            else call(u, key, param);
+        }).on("mouseenter", ".fh-disabled", function () {
+            status(u, $(this).attr("data-why"));
+        }).on("mouseleave", ".fh-disabled", function () {
+            status(u);
+        });
+        return u;
+    }
+    function status(u, custom) {
+        var row = u.selected, m = u.model;
+        var msg = custom || m.status || (row && row.note) || m.hint || "地图定位只移动视角。按 Esc 返回。";
+        u.root.find(".fh-line").text(msg).toggleClass("fh-alert", !!custom);
+    }
+    function save(u) {
+        if (!u.view || !u.history[u.view]) return;
+        var s = u.history[u.view];
+        s.scroll = u.root.find(".fh-list").scrollTop();
+        s.scrollText = u.root.find(".fh-details").scrollTop();
+        s.scrollCmd = u.root.find(".fh-controls").scrollTop();
+        s.detail = u.detail;
+    }
+    function call(u, key, val, params) {
+        if (u !== active || u.busy || u.screen.mSQHandle === null) return;
+        save(u);
+        var data = [u.token, u.model.version, key, val || ""].concat(params || []), seq = ++u.seq;
+        u.busy = true;
+        u.root.addClass("fh-waiting");
+        SQ.call(u.screen.mSQHandle, "onFactionMapInput", data, function (m) {
+            if (u !== active || seq !== u.seq) return;
+            u.busy = false;
+            u.root.removeClass("fh-waiting");
+            if (m && m.token === u.token && m.version >= u.model.version) render(u, m);
+        });
+    }
+    function goBack(u) {
+        if (u.model.ask) call(u, "cancel");
+        else if (u.narrow && u.detail) { save(u); u.detail = false; resize(u); }
+        else call(u, "back");
+    }
+    function keydown(ev) {
+        var u = active, code = ev.keyCode || ev.which;
+        if (!u || !u.model || fieldOpen()) return;
+        ev.stopImmediatePropagation();
+        if (code !== 27 && code !== 13) return;
+        ev.preventDefault();
+        if (u.busy || ev.repeat || u.closeKey) return;
+        u.closeKey = true;
+        if (code === 27) goBack(u);
+        else if (u.model.ask) call(u, "cancel");
+    }
+    function keyup() { if (active) active.closeKey = false; }
+    function resize(u) {
+        if (!u) return;
+        var rem = parseFloat(window.getComputedStyle(document.documentElement).fontSize) || 10;
+        var width = window.innerWidth, height = window.innerHeight, small = width < 1420 || height < 780;
+        var scale = Math.min(1, (width - 32) / ((small ? 110 : 126) * rem), (height - 24) / (82.8 * rem));
+        u.narrow = small;
+        u.root.toggleClass("fh-narrow", small).toggleClass("fh-single", small && u.detail);
+        u.root.find(".fh-frame").css({ transform: "translate(-50%, -50%) scale(" + scale + ")" });
+        u.root.find(".fh-dialog").css({ transform: "translate(-50%, -50%) scale(" + scale + ")" });
+        u.root.find(".fh-back").text(small && u.detail || u.model.level ? "返回" : u.model.source === "book" ? "返回账簿" : "关闭");
+    }
+    function choose(u, n) {
+        if (!u.list[n]) return;
+        var item = u.list[n], state = u.history[u.view];
+        state.id = item.id;
+        state.scrollCmd = state.scrollText = 0;
+        u.detail = true;
+        u.selected = item;
+        u.root.find(".fh-row").removeClass("fh-on").eq(n).addClass("fh-on");
+        drawDetails(u);
+        resize(u);
+        if (u.screen.mSQHandle !== null) SQ.call(u.screen.mSQHandle, "onFactionMapInput",
+            [u.token, u.model.version, "focus", item.id]);
+    }
+    function drawDetails(u) {
+        var row = u.selected, html = "", i, b, buttons = "", s = u.history[u.view];
+        if (row) {
+            var banner = row.art || u.model.banner;
+            if (banner) html = '<div class="fh-art"><img src="' + src(banner) + '"/></div>';
+            html += '<div class="fh-subject">' + (row.face ? icon(row.face) : "") + text(row.label) + '</div>';
+            for (i = 0; i < row.bars.length; ++i) {
+                b = row.bars[i];
+                html += '<div class="fh-caption">' + text(b[0]) + '</div><div class="fh-meter">' +
+                    '<div class="' + (b[2] ? "fh-red" : "") + '" style="width:' + b[1] + '%"></div></div>';
+            }
+            html += '<div class="fh-copy">' + text(row.body || row.sub) + "</div>";
+            for (i = 0; i < row.cmds.length; ++i) {
+                b = row.cmds[i];
+                buttons += '<div data-do="act" data-arg="' + i + '" data-why="' + text(b.disabled) +
+                    '" class="fh-command' + (b.disabled ? " fh-disabled" : b.ask ? " fh-asks" : "") + '">' + text(b.label) + "</div>";
+            }
+        }
+        u.root.find(".fh-details").html(html).scrollTop(s.scrollText || 0);
+        u.root.find(".fh-controls").html(buttons).scrollTop(s.scrollCmd || 0);
+        u.root.find(".fh-right").toggleClass("fh-no-buttons", buttons === "");
+        fixImages(u.root.find(".fh-right"));
+        status(u);
+    }
+    function renderList(u) {
+        var m = u.model, s = u.history[u.view], i, r, groups = [], html = "", index = -1, kept = [];
+        for (i = 0; i < m.rows.length; ++i) {
+            r = m.rows[i];
+            if (r.group && groups.indexOf(r.group) === -1) groups.push(r.group);
+            r.pos = i;
+        }
+        s.groups = groups;
+        if (!groups[s.group - 1]) s.group = 0;
+        for (i = 0; i < m.rows.length; ++i) if (!s.group || m.rows[i].group === groups[s.group - 1]) kept.push(m.rows[i]);
+        kept.sort(function (a, b) {
+            if (a.tagged !== b.tagged) return a.tagged ? -1 : 1;
+            if (s.order === 1 && a.away !== b.away) return a.away - b.away;
+            if (s.order === 2 && a.due !== b.due) return a.due - b.due;
+            return a.pos - b.pos;
+        });
+        u.list = kept;
+        u.root.find(".fh-filter").html('<div data-do="group">' + text(s.group ? groups[s.group - 1] : "全部阵营") +
+            '</div><div data-do="sort">' + ["默认顺序", "距离最近", "即将到期"][s.order] + '</div><span>' + kept.length + " 项</span>");
+        for (i = 0; i < kept.length; ++i) if (kept[i].id === s.id) index = i;
+        if (index < 0 && kept.length) index = 0;
+        u.selected = index < 0 ? null : kept[index];
+        if (!u.selected) u.detail = false;
+        for (i = 0; i < kept.length; ++i) {
+            r = kept[i];
+            html += '<div data-do="pick" data-arg="' + i + '" class="fh-row' + (i === index ? " fh-on" : "") +
+                (r.highlight ? " fh-hot" : "") + '">' + icon(r.icon) + '<div class="fh-summary"><b>' + (r.tagged ? "◆ " : "") +
+                text(r.label) + "</b><span>" + text(r.sub) + "</span></div></div>";
+        }
+        u.root.find(".fh-list").html(html || '<div class="fh-blank">' + text(m.empty) + "</div>").scrollTop(s.scroll || 0);
+        drawDetails(u);
+        resize(u);
+    }
+    function prompt(u) {
+        var a = u.model.ask, p = u.root.find(".fh-prompt").empty().toggle(!!a);
+        if (!a) return;
+        p.html('<div class="fh-dialog"><div class="fh-subject">' + text(a.action) + '</div><div class="fh-caption">' +
+            text(a.name) + '</div><div class="fh-copy fh-scroll">' + text(a.text) + '</div>' +
+            '<div data-do="cancel" class="fh-cancel" tabindex="0">取消</div><div data-do="yes" class="fh-accept">确定</div></div>');
+        p.find(".fh-cancel").focus();
+    }
+    function render(u, m) {
+        var prev = u.model, old = u.view, i, tab, menu = "";
+        u.model = m;
+        if (prev && prev.version === m.version && (m.ask || prev.ask)) { prompt(u); resize(u); return; }
+        u.view = m.page + "/" + m.level + "/" + (m.context || "");
+        if (!u.history[u.view]) u.history[u.view] = { id: m.focus, order: 0, group: 0, groups: [], detail: false };
+        if (old !== u.view) u.detail = u.history[u.view].detail;
+        if (m.focus) u.history[u.view].id = m.focus;
+        u.root.find(".fh-day").text("第 " + m.day + " 天");
+        u.root.find(".fh-title").text("战区军情  ·  " + m.title);
+        u.root.find(".fh-total").text("待办 " + m.todo + "   /   " + m.cash + " 克朗");
+        for (i = 0; i < m.tabs.length; ++i) {
+            tab = m.tabs[i];
+            menu += '<div data-do="tab" data-arg="' + text(tab[0]) + '" class="fh-tab' + (tab[0] === m.page ? " fh-on" : "") +
+                '">' + icon(tab[2]) + "<span>" + text(tab[1]) + "</span></div>";
+        }
+        u.root.find(".fh-nav").html(menu + '<div class="fh-key">' + text(m.keyHelp) + "</div>");
+        renderList(u);
+        prompt(u);
+        resize(u);
+        fixImages(u.root);
+    }
+    P.openFactionMap = function (m) {
+        if (!m || this.mSQHandle === null || active && active.token > m.token) return;
+        if (active) active.screen.closeFactionMap(active.token);
+        active = make(this, m);
+        render(active, m);
+        window.addEventListener("keydown", keydown, true);
+        window.addEventListener("keyup", keyup, true);
+        $(window).off(".fhmap").on("blur.fhmap", keyup).on("resize.fhmap", function () {
+            clearTimeout(timer);
+            timer = setTimeout(function () { resize(active); }, 40);
+        });
+    };
+    P.closeFactionMap = function (id) {
+        if (!active || active.screen !== this || active.token !== id) return;
+        ++active.seq;
+        active.root.remove();
+        active = null;
+        $(window).off(".fhmap");
+        window.removeEventListener("keydown", keydown, true);
+        window.removeEventListener("keyup", keyup, true);
+        clearTimeout(timer);
+    };
+    var release = P.destroyDIV;
+    P.destroyDIV = function () {
+        if (active && active.screen === this) this.closeFactionMap(active.token);
+        $(".fh-toast").remove();
+        return release.apply(this, arguments);
+    };
+}());

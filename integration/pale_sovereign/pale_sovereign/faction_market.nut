@@ -149,6 +149,16 @@ F.buyBazaar <- function( key, day )
     this.tradeIncome(h,price,id);
     return true;
 };
+F.southernBarter <- function()
+{
+    local w=::World.Assets;
+    foreach (it in w.getStash().getItems())
+    {
+        if (it==null || !it.isItemType(::Const.Items.ItemType.Loot) || ["misc.ancient_amber","misc.ancient_gold_coins","misc.ornate_tome","misc.silver_bowl","misc.golden_chalice","misc.jeweled_crown"].find(it.getID())==null) continue;
+        return it;
+    }
+    return null;
+};
 F.tradeSouthern <- function( h, coin )
 {
     if (!S.isActive() || !this.tolerates(h) || h.Kind!="south" || this.travelDist(this.site(h))>1 || !("NightTrade" in h) || h.NightTrade!=h.Epoch ||
@@ -157,12 +167,13 @@ F.tradeSouthern <- function( h, coin )
     if (!this.reserve(h,id,{AlchemyPowder=20})) return false;
     local ok=coin?w.getMoney()>=900:false;
     if (!coin)
-    foreach (it in w.getStash().getItems())
     {
-        if (it==null || !it.isItemType(::Const.Items.ItemType.Loot) || ["misc.ancient_amber","misc.ancient_gold_coins","misc.ornate_tome","misc.silver_bowl","misc.golden_chalice","misc.jeweled_crown"].find(it.getID())==null) continue;
-        w.getStash().remove(it);
-        ok=w.getStash().getItems().find(it)==null;
-        break;
+        local it=this.southernBarter();
+        if (it!=null)
+        {
+            w.getStash().remove(it);
+            ok=w.getStash().getItems().find(it)==null;
+        }
     }
     if (!ok) {this.cancel(h,id);return false;}
     this.commit(h,id,null,id,"Loaded");
