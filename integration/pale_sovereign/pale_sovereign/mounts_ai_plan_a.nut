@@ -79,7 +79,68 @@ P.netRisk <- function( actor, tile, aloft )
     return ::Math.minf(1.65, danger);
 };
 
-P.routePenalty <- function( actor, dest, moveFat, moveAP )
+// A light hunter should not spend the AP for its net flying into a
+// lance. Wait once for an advancing fighter if the current hex is safe.
+P.waitForAirPrey <- function( actor, air, prey, failed )
+{
+    if (!F.isAirborne(actor) || prey.len() == 0 || !F.AI.isSkyHunter(actor)
+        || actor.getCurrentProperties().IsRooted || actor.isWaitActionSpent()
+        || !::Tactical.TurnSequenceBar.canEntityWait(actor)) return null;
+    local sk = actor.getSkills().getSkillByID("actives.throw_net");
+    if (sk == null || sk.isHidden() || !sk.isUsable() || !sk.isAffordable()
+        || M.getSkillBlock(sk) != null || F.getSkillBlock(sk) != null) return null;
+    if (AI.isUnderAutopilot(actor) && !::Autopilot.conf("nets") && !::Autopilot.conf("bgpAutoEquippedNet")) return null;
+    local here = actor.getTile(), key = "wait:" + ::Time.getRound();
+    if ((failed != null && key in failed) || this.netRisk(actor, here, true) >= 0.25
+        || F.countSameLayerHostilesAtTile(actor, here, true) > 0) return null;
+    foreach (other in air)
+        if (!other.isTurnDone() && F.AI.canFlyerThreatenTile(other, here)) return null;
+    foreach (foe in prey)
+    {
+        if (foe.isTurnDone() || foe.getCurrentProperties().IsStunned || foe.isArmedWithRangedWeapon()
+            || foe.getActionPoints() < 2 || this.airNetAim(actor, foe) < 28) continue;
+        local dist = here.getDistanceTo(foe.getTile());
+        if (dist <= sk.getMaxRange() || dist > sk.getMaxRange() + 6) continue;
+        return {
+            Mode = "wait", Key = key, Skill = null, SkillID = "wait_for_net", Target = null, TargetID = -1,
+            TargetTile = here, StepTile = null, LandingTile = null, Plan = null, PaidAP = 0,
+            Score = 1.22 * ::Const.AI.Behavior.Score.Attack, Priority = "sky_hunt"
+        };
+    }
+    return null;
+};
+
+// Reading a future hex as an empty ground target would miss a takeoff-locked
+// opponent that may still charge in the air. With the layer fixed, this
+// reach estimate depends only on distance during the current evaluation.
+P.airChargeRisk <- function( actor, dest )
+{
+    local cache = AI.cacheFor(actor);
+    if (cache == null) return 0.0;
+    local fighters = AI.memo(actor, "pa.fighters", function()
+    {
+        local list = [];
+        foreach (foe in cache.Enemies)
+        {
+            if (foe.isTurnDone() || !F.isAirborne(foe) || !AI.isTileVisibleForAI(actor, foe.getTile())
+                || foe.getActionPoints() < 4 || foe.getCurrentProperties().IsStunned || foe.getCurrentProperties().IsRooted
+                || foe.getMoraleState() == ::Const.MoraleState.Fleeing) continue;
+            list.push({ Actor = foe, Tile = foe.getTile(), Reach = {}, Heavy = F.getSizeValue(foe) >= 9 });
+        }
+        return list;
+    });
+    local danger = 0.0;
+    foreach (f in fighters)
+    {
+        local d = f.Tile.getDistanceTo(dest);
+        if (d < 2 || d > 10) continue;
+        if (!(d in f.Reach)) f.Reach[d] <- F.AI.canFlyerThreatenTile(f.Actor, dest, false, true);
+        if (f.Reach[d]) danger += f.Heavy ? 1.30 : 1.0;
+    }
+    return ::Math.minf(1.85, danger);
+};
+
+P.routePenalty <- function( actor, dest, moveFat, moveAP, canThrow = false )
 {
     local risk = this.netRisk(actor, dest, true);
     local flight = AI.memo(actor, "pa.flight", function()
@@ -87,10 +148,19 @@ P.routePenalty <- function( actor, dest, moveFat, moveAP )
         local loss = F.calcFullFallDamage(actor) * 0.5;
         local fragile = actor.getHitpoints() <= loss || M.getState(actor).Record.Dur <= loss;
         return { Reserve = M.getMountFatigueAvailable(actor), Hover = F.getHoverFatigue(actor),
-            Price = fragile ? 1.58 : 1.02 };
+            Price = fragile ? 1.58 : 1.02, Fragile = fragile || actor.getHitpoints() <= 70
+                || actor.getHitpointsPct() < 0.50 || actor.isArmedWithRangedWeapon() };
     });
     local spare = flight.Reserve - moveFat, hover = flight.Hover;
     local penalty = risk * flight.Price;
+    if (flight.Fragile)
+    {
+        local exposure = this.airChargeRisk(actor, dest);
+        local current = AI.memo(actor, "pa.currentExposure", @() P.airChargeRisk(actor, actor.getTile()));
+        if (exposure > current)
+            penalty += (exposure - current) * (canThrow ? 0.28 : 1.55);
+        else if (exposure < current) penalty -= (current - exposure) * 0.35;
+    }
     if (this.isFire(dest))
         penalty += spare < hover || risk > 0.15 ? 2.5 : (spare < 2 * hover ? 0.65 : 0.08);
     if (spare < hover && actor.getActionPoints() - moveAP < 2) penalty += 1.55;
@@ -246,7 +316,7 @@ P.netStep <- function( behavior, actor, foes, failed )
         local cost = air ? F.getFlyOverCost(actor, entry.Depth) : null;
         local stepAP = air ? cost.AP : entry.AP;
         if (stepAP > ap || (air && cost.MountFatigue > room)) continue;
-        local danger = air ? this.routePenalty(actor, dest, cost.MountFatigue, stepAP) : 0.0;
+        local danger = air ? this.routePenalty(actor, dest, cost.MountFatigue, stepAP, true) : 0.0;
         if (danger >= 0.70) continue;
         foreach (prey in targets)
         {
@@ -381,6 +451,14 @@ P.boneBreath <- function( actor, skill, enemies, failed )
     return best;
 };
 
+// Estimate the next initiative cycle only when the opponent acts before
+// this unit can reposition. Spent riders do not count twice.
+P.beforeReposition <- function( foe, dest, actor )
+{
+    if (!foe.isTurnDone()) return this.readyCharge(foe, dest);
+    return AI.actsBeforeNextTurn(foe, actor) && AI.canRiderChargeTile(foe, dest, true);
+};
+
 // A ground screen is not a wall against a dive. Conversely, an adjacent
 // airborne unit needs both the stance change and a legal attack to matter.
 P.crossLayerMelee <- function( foe, dest, actor )
@@ -407,7 +485,7 @@ if (AI.HasPlanA)
         {
             if (!AI.isTileVisibleForAI(actor, foe.getTile())) return false;
             if (!F.sameLayer(actor, foe)) return P.crossLayerMelee(foe, dest, actor);
-            if (P.readyCharge(foe, dest)) return true;
+            if (P.beforeReposition(foe, dest, actor)) return true;
         }
         return reach.call(this, foe, dest, actor);
     };
@@ -420,7 +498,7 @@ if (AI.HasPlanA)
         foreach (foe in info.Enemies)
         {
             if (!AI.isEntityValid(foe) || (!M.isMounted(foe) && !F.isAirborne(foe))
-                || !AI.isTileVisibleForAI(actor, foe.getTile()) || !P.readyCharge(foe, actor.getTile())) continue;
+                || !AI.isTileVisibleForAI(actor, foe.getTile()) || !P.beforeReposition(foe, actor.getTile(), actor)) continue;
             if (!F.isAirborne(foe) && this.countScreenBlockersBetween(actor.getTile(), actor, foe.getTile()).Blockers > 0)
                 continue;
             out.UrgentHigh = true;

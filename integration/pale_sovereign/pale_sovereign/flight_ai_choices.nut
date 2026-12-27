@@ -596,6 +596,11 @@ A.skyHunt <- function( behavior, actor, role, enemies, failed, current )
     foreach (foe in hunt)
         if (origin.getDistanceTo(foe.getTile()) > reach) far.push(foe);
     if (far.len() == 0) return null;
+    if (planA && held != null && specialist)
+    {
+        local waitOpt = AI.PlanA.waitForAirPrey(actor, air, prey, failed);
+        if (waitOpt != null) return waitOpt;
+    }
     local approach = this.findBestAirborneApproach(behavior, actor, far, failed,
         { MustClose = false, IdealMin = 2, IdealMax = reach, ReserveMountFat = reserve });
     if (approach != null)

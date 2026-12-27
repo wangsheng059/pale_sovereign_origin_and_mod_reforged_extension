@@ -221,7 +221,7 @@ FAI.anyHostileAliveOnMap <- function( _actor )
 };
 
 // True if `_foe` (either a flying rider or a solo flyer) can dive/charge `_tile` this turn or next turn (`_soon == true`).
-FAI.canFlyerThreatenTile <- function( _foe, _tile, _soon = false )
+FAI.canFlyerThreatenTile <- function( _foe, _tile, _soon = false, _airTarget = null )
 {
     _foe = unwrap(_foe);
     if (!F.isEnabled() || !AI.isEntityValid(_foe) || _tile == null || !F.isFlyer(_foe))
@@ -239,7 +239,7 @@ FAI.canFlyerThreatenTile <- function( _foe, _tile, _soon = false )
     if (dist < 2)
         return false;
 
-    local airTarget = _tile.IsOccupiedByActor && F.isAirborne(_tile.getEntity());
+    local airTarget = _airTarget != null ? _airTarget : (_tile.IsOccupiedByActor && F.isAirborne(_tile.getEntity()));
     if (airTarget && !F.isAirborne(_foe)) return false;
     if (F.isFlyingRider(_foe))
     {

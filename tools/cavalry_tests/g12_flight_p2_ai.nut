@@ -2495,6 +2495,57 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             c.ok(AI.cacheFor(guard) == null, "the combined evaluation releases its cache");
         });
         sweepArenaUnits();
+
+        T.caseRun(198, "plan_a_sky_net_wait_and_initiative", function(c)
+        {
+            local line = T.findStraightLine(arena, 8).Tiles;
+            local u = riderAt("vampiric_bat_mount", line[0]);
+            u.getFlags().set("pale_sky_hunter_loadout", "spear_net");
+            T.equipLoadout(u, "scripts/items/weapons/greenskins/goblin_spear",
+                "scripts/items/tools/reinforced_throwing_net", "scripts/items/armor/linen_tunic", null);
+            u.getBaseProperties().RangedSkill = 120;
+            u.getBaseProperties().Hitpoints = 55;
+            u.setHitpoints(55);
+            local foe = riderAt("pegasus", line[7], enemy);
+            local beh = prepareAIAgent(u);
+            u.isWaitActionSpent <- @() false;
+            F.getState(foe).TakeOffRound = -10;
+            M.getState(foe).ChargeRound = -10;
+            T.ensureVisible(u, foe.getTile());
+            local decide = function()
+            {
+                AI.openCache(beh, u, [foe]);
+                local wait = AI.PlanA.waitForAirPrey(u, [foe], [foe], {});
+                local act = F.AI.skyHunt(beh, u, AI.getRoleProfile(u), [foe], {}, null);
+                local risk = AI.PlanA.airChargeRisk(u, line[4]);
+                local safe = AI.PlanA.airChargeRisk(u, line[0]);
+                AI.closeCache();
+                return { Hold = wait, Act = act, Risk = risk, Safe = safe };
+            };
+            local before = decide();
+            c.ok(before.Risk > 0.0 && before.Safe == 0.0, "an exposed hex is unsafe before an aerial charge");
+            c.ok(before.Hold != null && before.Act != null && before.Act.SkillID == "wait_for_net",
+                "keep AP for the net instead of drifting into charge range");
+            u.isWaitActionSpent <- @() true;
+            c.ok(decide().Hold == null, "never wait twice");
+            u.isWaitActionSpent <- @() false;
+            T.placeAt(foe, line[2].SquareCoords.X, line[2].SquareCoords.Y);
+            T.ensureVisible(u, foe.getTile());
+            local close = decide();
+            c.ok(close.Hold == null && close.Act != null && close.Act.Mode == "counter_net", "throw once the prey closes");
+            local back = dummy(line[6].SquareCoords.X - x, line[6].SquareCoords.Y - y, pets);
+            foe.setActionPoints(0);
+            foe.isTurnDone <- @() true;
+            foe.getTurnOrderInitiative <- @() 180;
+            back.getTurnOrderInitiative <- @() 90;
+            local pf = ::BGP.Autopilot.Frontline;
+            T.ensureVisible(back, foe.getTile());
+            local info = { Brothers = [back], Enemies = [foe] };
+            c.ok(pf.assessBacklineThreat(back, info).UrgentHigh, "a faster rider may dive before the next reposition");
+            back.getTurnOrderInitiative <- @() 210;
+            c.ok(!pf.assessBacklineThreat(back, info).UrgentHigh, "a slower, spent rider is not an emergency");
+        });
+        sweepArenaUnits();
         next();
     }
 
