@@ -206,6 +206,7 @@ F.onGroupLost <- function( g, intercepted )
         this.endPatrol(g,intercepted,intercepted,player?"player":"Opponent" in g?g.Opponent:"一支来路不明的人马");
     }
     if ("loseFollowers" in this) this.loseFollowers(g,intercepted);
+    if (g.Kind=="auction") this.auctionLotLost(g,false);
 };
 F.checkOffscreen <- function( g, p )
 {

@@ -2,6 +2,7 @@
 local S = ::PaleSovereign;
 S.soulSpeciesOfActor <- function( a )
 {
+    if ("FH" in this && "inContest" in this.FH && this.FH.inContest()) return 0;
     if (a == null || ::MSU.isNull(a) || a.isPlayerControlled() || a.getFaction() == ::Const.Faction.Player || a.getFaction() == ::Const.Faction.PlayerAnimals) return 0;
     local f = a.getFlags();
     if (f.get("FH_NoSoul") == true || f.has("FH_PatrolBoss") || f.get("FH_Summoned") == true) return 0;

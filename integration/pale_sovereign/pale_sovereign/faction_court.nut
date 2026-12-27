@@ -108,6 +108,7 @@ F.signPact <- function()
     c.NextAuction=::Math.max(c.NextAuction,this.D.Day+18);
     c.Notice="";
     h.Route="pact";
+    if ("shelfDay" in this) this.shelfDay(h,this.D.Day);
     S.markLegend("Goblin",true);
     this.bindCourt(h);
     this.refreshCourtFlags();

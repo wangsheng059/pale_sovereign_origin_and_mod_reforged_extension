@@ -89,7 +89,7 @@ F.stockBatch <- function( h, shop )
                     if (uid in this.StockAssets) delete this.StockAssets[uid];
                     if (uid in this.Physical && lot.Buyer=="") delete this.Physical[uid];
                 }
-        this.D.Shops[k] <- { ShopBatchID=this.next("batch"), HubUID=h.UID, Shop=shop, Epoch=h.Epoch, Day=today, Due=today+3,
+        this.D.Shops[k] <- { ShopBatchID=this.next("batch"), HubUID=h.UID, Shop=shop, Epoch=h.Epoch, Day=today, Due=today+(h.Kind=="court"?(this.submission()?10:7):3),
             Revoked=false, Opened=false, Lots={}, Offered={}, Rolled={} };
     }
     return this.D.Shops[k];
@@ -329,6 +329,7 @@ F.purchase <- function( h, key, quoteUID, marks=false )
     else
     {
         w.addMoney(-cost);
+        if (h.Kind=="court") this.tradeIncome(h,cost,lot.UID);
         if (key=="raptor_scale_barding" && "EagleCoupon" in h && h.EagleCoupon>0) --h.EagleCoupon;
     }
     return true;

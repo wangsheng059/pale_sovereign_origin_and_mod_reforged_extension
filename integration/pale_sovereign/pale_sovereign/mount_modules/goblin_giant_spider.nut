@@ -10,7 +10,7 @@ foreach (dead in [false,true])
     M.registerMount(id, {
         Family = "spider", Tier = 3, Undead = dead, Durability = dead ? 72 : 86, Value = dead ? 2250 : 1750,
         Name = dead ? "骸骨巨蛛" : "暗洞巨蛛", SizeClass = 7, Icon = "mounts/pale_mount_" + id + "_70x70.png",
-        Description = dead ? "枯骨在蛛丝的牵引下伸缩，能够驮着重甲骑手从泥沼中悄然逼近。" : "王庭的驯兽手从毒沼深处带回的巨蛛。厚实的背甲足以支撑全副武装的骑手。",
+        Description = dead ? "防腐师用浸过骨油的蛛丝穿起八条节肢，把鞍座缝在苍白的背壳上。它驮着披甲的骑手踏进泥塘，岸边的猎犬却只听得见枯骨偶尔相撞的轻响。" : "王庭的驯兽手要在毒沼里守上好几个夜晚，才敢趁巨蛛蜕壳时把缰绳套上去。等背壳重新硬透，它能驮着全副武装的骑手越过连猎犬都不敢落脚的浮泥。",
         TraitText = ["骑手甲重不限，按装备和鞍甲判定轻重骑", "带毒吐网每场 3 次，冷却 2 回合", "林沼无阻，畏火，坠马不茫然"],
         SkeletalPiercingResist = dead, Share = 30, LimitWeightOverride = false, LightOverride = "armor", NoDaze = true,
         WebMaxUses = 3, WebPoison = true, BaseMountFatigue = 93, BaseMountRecovery = dead ? 16 : 15,
@@ -23,7 +23,7 @@ M.MountVariantNames.undead_giant_spider <- ["苍骨幽蛛","磷绿冥蛛","霜�
 M.registerArmor("giant_spider_chitin_armor", {
     Name = "巨蛛黑曜壳甲", Families = ["spider"], Class = "heavy", Armor = 95, MinTier = 3,
     BoneRepairIfUndead = true, Value = 1400, Icon = "mounts/armor/pale_marmor_giant_spider_chitin_armor.png",
-    Description = "层层黑曜甲片护住巨蛛的头胸部。甲值归零时，隔热层随之脱落。",
+    Description = "地精甲匠将黑曜石磨成薄片，用细密的铜丝编在浸透明矾的皮衬上。甲片顺着巨蛛的背壳层层叠合，能挡开飞溅的火星，碎尽后便只剩焦黑的衬里。",
     TraitText = ["完好时免除畏火额外损失，坐骑火伤耐久损耗 −25%", "只能装在暗洞巨蛛或骸骨巨蛛上"]
 });
 MC.BoneBindMap.giant_spider <- "undead_giant_spider";

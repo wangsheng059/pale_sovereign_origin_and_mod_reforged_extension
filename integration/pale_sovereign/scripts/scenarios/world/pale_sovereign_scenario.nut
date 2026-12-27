@@ -93,6 +93,7 @@ this.pale_sovereign_scenario <- ::inherit("scripts/scenarios/world/starting_scen
 
     function onBattleWon( _combatLoot )
     {
+        if ("FH" in ::PaleSovereign && "inContest" in ::PaleSovereign.FH && ::PaleSovereign.FH.inContest()) return;
         ::PaleSovereign.onVictory(_combatLoot);
     }
 

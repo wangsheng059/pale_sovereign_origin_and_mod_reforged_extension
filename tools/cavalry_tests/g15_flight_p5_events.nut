@@ -438,7 +438,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                     continue;
 
                 scrA.start(ev);
-                local imgTag = "[img]gfx/ui/events/pale/" + spec.Banner + "[/img]";
+                local imgTag = "[img]gfx/ui/events/pale/" + ev.encounterBanner() + "[/img]";
                 c.ok(scrA.Text.find(imgTag) == 0, spec.ID + " Screen A prepends exact banner tag " + imgTag);
 
                 local mainText = ev.getMainText();
@@ -730,7 +730,12 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         local tscr = _ts.m.TacticalScreen;
         local urls = [];
         foreach (spec in ALL_43_P5_EVENTS)
+        {
             urls.push("coui://gfx/ui/events/pale/" + spec.Banner);
+            local picked=::World.Events.getEvent(spec.ID).encounterBanner();
+            if (picked!=spec.Banner) urls.push("coui://gfx/ui/events/pale/"+picked);
+        }
+        c.eq(urls.len(),55,"all shared event variants and base banners");
 
         T.LastP34UIReport <- null;
         tscr.m.JSHandle.asyncCall("cavTestProbeP34UI", { urls = urls });
@@ -746,8 +751,8 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 c.ok(rep != null && rep.ok == true, "CoherentUI P5 banner probe returned ok == true");
                 if (rep != null && rep.ok)
                 {
-                    c.eq(rep.totalUrls, 43, "probed all 43 P5 event banner URLs");
-                    c.eq(rep.loadedUrls, 43, "all 43 P5 event banner JPGs loaded in CoherentUI (failedSample=" + rep.failedSample + ")");
+                    c.eq(rep.totalUrls, urls.len(), "probed all 43 P5 event banner URLs");
+                    c.eq(rep.loadedUrls, urls.len(), "all 43 P5 event banner JPGs loaded in CoherentUI (failedSample=" + rep.failedSample + ")");
                     c.eq(rep.failedCount, 0, "0 failed P5 event banner JPGs");
                     c.eq(rep.minWidth, 640, "all 43 P5 event banners have minWidth == 640");
                 }
@@ -1068,8 +1073,8 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         T.caseRun(138, "test_138_skill_particle_vfx_and_92_mount_barding_lore_descriptions", function(c)
         {
             // 1. Audit all 64 mounts + 28 bardings (92 definitions) for rich 2-3 sentence Chinese lore descriptions (#196):
-            c.eq(M.Mounts.len(), 64, "M.Mounts contains all 64 mounts (37 ground + 27 flying)");
-            c.eq(M.Armors.len(), 28, "M.Armors contains all 28 bardings (16 ground + 12 flying)");
+            c.eq(M.Mounts.len(), 66, "M.Mounts contains all 66 mounts (39 ground + 27 flying)");
+            c.eq(M.Armors.len(), 29, "M.Armors contains all 29 bardings (17 ground + 12 flying)");
             foreach (mid, mdef in M.Mounts)
             {
                 local desc = ("Description" in mdef && typeof mdef.Description == "string") ? mdef.Description : "";

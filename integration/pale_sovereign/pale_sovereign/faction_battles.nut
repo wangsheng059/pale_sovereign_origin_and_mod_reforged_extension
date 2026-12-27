@@ -369,6 +369,9 @@ F.settleRoster <- function( b, result )
     if (b.Group!=null && b.Group in this.D.Parties)
     {
         local g=this.D.Parties[b.Group], party=this.entity(g.ID);
+        if (result.Valid && result.Outcome=="victory" || b.Disengaged || result.Outcome=="defeat")
+            this.fieldOutcome(g,result.Valid && result.Outcome=="victory",b.UID);
+        if (!(g.UID in this.D.Parties)) party=null;
         if (this.retreatThreshold(g)) g.Recall=true;
         if (party!=null && g.Power>0) this.writeTroops(g,party);
     }

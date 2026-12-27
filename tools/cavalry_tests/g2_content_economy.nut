@@ -265,6 +265,8 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             tamed_hyena = { Family = "hyena", Tier = 1, Undead = false, Dur = 35, Factory = null, SkelP = false },
             frenzied_hyena = { Family = "hyena", Tier = 2, Undead = false, Dur = 53, Factory = null, SkelP = false },
             spider = { Family = "spider", Tier = 1, Undead = false, Dur = 35, Factory = null, SkelP = false },
+            giant_spider = { Family = "spider", Tier = 3, Undead = false, Dur = 86, Factory = null, SkelP = false },
+            undead_giant_spider = { Family = "spider", Tier = 3, Undead = true, Dur = 72, Factory = null, SkelP = true },
             venomfang_spider = { Family = "spider", Tier = 2, Undead = false, Dur = 47, Factory = null, SkelP = false },
             serpent_mount = { Family = "serpent", Tier = 2, Undead = false, Dur = 76, Factory = null, SkelP = false },
             necroserpent = { Family = "serpent", Tier = 2, Undead = true, Dur = 65, Factory = null, SkelP = true },
@@ -275,8 +277,8 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         foreach (mid, mdef in M.Mounts)
             if (!("IsFlying" in mdef) || !mdef.IsFlying)
                 ++groundMountCnt;
-        c.eq(groundMountCnt, 37, "total registered ground mounts == 37");
-        c.eq(M.Mounts.len(), 64, "total registered mounts == 64 (37 ground + 27 flying)");
+        c.eq(groundMountCnt, 39, "total registered ground mounts == 39");
+        c.eq(M.Mounts.len(), 66, "total registered mounts == 66 (39 ground + 27 flying)");
         local undeadCnt = 0, livingCnt = 0, skelCnt = 0;
         foreach (id, spec in expectedMounts)
         {
@@ -305,9 +307,9 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             local expRecon = ::Math.max(1, M.floor(spec.Dur * 0.30).tointeger());
             c.ok(expRaise >= 13 && expRecon >= 9, id + " raise/recondense derived sanity");
         }
-        c.eq(undeadCnt, 20, "20 undead mounts");
-        c.eq(livingCnt, 17, "17 living mounts");
-        c.eq(skelCnt, 13, "13 skeletal ground undead mounts with piercing resist");
+        c.eq(undeadCnt, 21, "21 undead mounts");
+        c.eq(livingCnt, 18, "18 living mounts");
+        c.eq(skelCnt, 14, "14 skeletal ground undead mounts with piercing resist");
         // Tiered upkeep sanity: food (2/2/4/6) & corpse half-units (1/1/2/3/4).
         c.eq(M.livingMountDailyFood(M.Mounts.nag), 2, "T1 living food == 2");
         c.eq(M.livingMountDailyFood(M.Mounts.warhorse), 2, "T2 living food == 2");
@@ -397,6 +399,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             ironmane_boar_armor = { Armor = 170, Class = "heavy", MinTier = 3, BoneRepair = false },
             carpet_saddle = { Armor = 40, Class = "light", MinTier = 1, BoneRepair = false },
             scale_camel_barding = { Armor = 75, Class = "medium", MinTier = 2, BoneRepair = false },
+            giant_spider_chitin_armor = { Armor = 95, Class = "heavy", MinTier = 3, BoneRepair = false },
             spider_carapace = { Armor = 50, Class = "medium", MinTier = 2, BoneRepair = false },
             bone_scale_serpent_armor = { Armor = 75, Class = "medium", MinTier = 2, BoneRepair = false },
             nether_gold_serpent_armor = { Armor = 155, Class = "heavy", MinTier = 3, BoneRepair = true }
@@ -405,8 +408,8 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         foreach (gaid, gadef in M.Armors)
             if (!("IsWingArmor" in gadef) || !gadef.IsWingArmor)
                 ++groundArmorCnt;
-        c.eq(groundArmorCnt, 16, "total registered ground mount armors == 16");
-        c.eq(M.Armors.len(), 28, "total registered mount armors == 28 (16 ground + 12 wing)");
+        c.eq(groundArmorCnt, 17, "total registered ground mount armors == 17");
+        c.eq(M.Armors.len(), 29, "total registered mount armors == 29 (17 ground + 12 wing)");
         foreach (aid, aspec in expectedArmors)
         {
             c.ok(aid in M.Armors, "armor exists: " + aid);
@@ -1496,7 +1499,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             unicorn = "nightmare",
             serpent_mount = "necroserpent"
         };
-        c.eq(MC.BoneBindMap.len(), 32, "BoneBindMap has all 32 living mounts (17 ground + 15 flying)");
+        c.eq(MC.BoneBindMap.len(), 33, "BoneBindMap has all 33 living mounts (18 ground + 15 flying)");
         foreach (liv, und in expMap)
             c.eq(MC.BoneBindMap[liv], und, "BoneBindMap " + liv + " -> " + und);
 
@@ -1619,7 +1622,9 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             local saltBefore = MC.countKeyItems("salt");
             MC.executeCampBoneBind("stash", whSalt.UID, "saltseal");
             c.eq(MC.countKeyItems("salt"), saltBefore - 1, "Salt-Seal consumes 1 salt");
-            c.eq(MC.findStashMountByUID(whSalt.UID), null, "Salt-Seal consumed input warhorse");
+            local transformed=MC.findStashMountByUID(whSalt.UID);
+            c.ok(transformed!=null && transformed.getRecord().Mount=="bone_warhorse","Salt-Seal retains one identity as a bone warhorse");
+            c.eq(MC.stashMountItems(@(it,r) r.UID==whSalt.UID).len(),1,"one record after conversion");
             local expSaltDur = M.floor(50 * 48.0 / 59.0).tointeger();
             local bwSalt = MC.stashMountItems(@(it, r) r.Mount == "bone_warhorse" && r.Dur == expSaltDur);
             c.ok(bwSalt.len() >= 1, "Salt-Seal produced ~80% dur (" + expSaltDur + "/50) bone_warhorse while Mentor weak");
@@ -2267,7 +2272,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             c.eq(loaded.m.Value, adef.Value, aid + " fixed value after save/load");
             ++armorsChecked;
         }
-        c.eq(armorsChecked, 28, "all 28 mount armors (16 ground + 12 wing) verified against BBFusion");
+        c.eq(armorsChecked, 29, "all 29 mount armors (17 ground + 12 wing) verified against BBFusion");
 
         local mountsChecked = 0;
         foreach (mid, mdef in M.Mounts)
@@ -2279,7 +2284,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 c.eq(::BBFusion.IsEligible(mItem), false, mid + " BBFusion.IsEligible == false");
             ++mountsChecked;
         }
-        c.eq(mountsChecked, 64, "all 64 mounts (37 ground + 27 flying) verified against BBFusion");
+        c.eq(mountsChecked, 66, "all 66 mounts (39 ground + 27 flying) verified against BBFusion");
 
         local ctrlScripts = [
             "scripts/items/weapons/arming_sword",
@@ -2488,6 +2493,12 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             }
         }
 
+        local savedDay=S.FH.D.Day;
+        local advanceBatch=function(town)
+        {
+            if (S.FH.of(town)!=null) S.FH.D.Day+=3;
+            town.updateShop(true);
+        };
         local origPop = MC.populateShopBuilding;
         local popCalls = {};
         MC.populateShopBuilding = function( _b, _st )
@@ -2513,7 +2524,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 local sawBarding = false;
                 for (local i = 0; i < 20 && !sawBarding; ++i)
                 {
-                    if (i > 0) nArmTown.updateShop(true);
+                    if (i > 0) advanceBatch(nArmTown);
                     if (MC.shopHasArmor(st, "linen_caparison") || MC.shopHasArmor(st, "mail_barding") || MC.shopHasArmor(st, "knight_barding"))
                         sawBarding = true;
                 }
@@ -2532,7 +2543,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 local sawSouth = false;
                 for (local j = 0; j < 20 && !sawSouth; ++j)
                 {
-                    if (j > 0) sArmTown.updateShop(true);
+                    if (j > 0) advanceBatch(sArmTown);
                     if (MC.shopHasArmor(stS, "carpet_saddle") || MC.shopHasArmor(stS, "scale_camel_barding") || MC.shopHasArmor(stS, "bone_scale_serpent_armor"))
                         sawSouth = true;
                 }
@@ -2549,7 +2560,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 local sawLance = false;
                 for (local k = 0; k < 20 && !sawLance; ++k)
                 {
-                    if (k > 0) nWepTown.updateShop(true);
+                    if (k > 0) advanceBatch(nWepTown);
                     if (MC.shopHasWeaponID(stW, "weapon.pale_war_lance") || MC.shopHasWeaponID(stW, "weapon.pale_heavy_lance"))
                         sawLance = true;
                 }
@@ -2565,7 +2576,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 local sawSLance = false;
                 for (local m = 0; m < 25 && !sawSLance; ++m)
                 {
-                    if (m > 0) sWepTown.updateShop(true);
+                    if (m > 0) advanceBatch(sWepTown);
                     if (MC.shopHasWeaponID(stSW, "weapon.pale_war_lance"))
                         sawSLance = true;
                 }
@@ -2574,6 +2585,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         }
         catch (e) { err = e; }
         MC.populateShopBuilding = origPop;
+        S.FH.D.Day=savedDay;
         if (err != null) throw err;
     };
 

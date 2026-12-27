@@ -537,7 +537,7 @@ F.commitCasualties <- function( b )
         if (p==null) continue;
         g.Power=this.formationPower(g.Members);
         this.writeTroops(g,p);
-        if (g.Power<=0 && g.Cargo=="" && b.Key!="C4") this.partyLost(g);
+        if (g.Power<=0 && g.Cargo=="" && b.Key!="C4" && !("SideAction" in b)) this.partyLost(g);
     }
 };
 F.finishEncounter <- function( b, result )

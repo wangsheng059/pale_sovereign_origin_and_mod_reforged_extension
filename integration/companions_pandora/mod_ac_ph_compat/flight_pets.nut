@@ -214,14 +214,14 @@
         }
     ];
 
-    livingSpecs.push({
+    local spiderSpec={
         TypeKey = "WildGiantSpider", EntityKey = "WildGiantSpider", Species = "wild_giant_spider", ID = "accessory.pale_pet_wild_giant_spider",
         Name = "驯服的暗洞巨蛛", LeashName = "巨蛛束索", Desc = "可放出作战，也可上鞍，成为一头三阶暗洞巨蛛。",
         Value = 1750, Strength = 58, SkillIcon = "skills/pale_giant_spider_bite.png", SkillIconSW = "skills/pale_giant_spider_bite_sw.png",
         Sounds = ["sounds/enemies/dlc2/giant_spider_hurt_01.wav"], Fallback = [310,140,85,128,76,0,16,14],
         Level11Quirks = ["scripts/skills/perks/perk_nine_lives","scripts/skills/perks/perk_crippling_strikes"]
-    });
-    foreach (sp in livingSpecs)
+    };
+    local appendLiving=function(sp)
     {
         if (!(sp.TypeKey in C.TypeList))
         {
@@ -270,7 +270,8 @@
             if ("BeastQuirks" in this && sp.Level11Quirks.len() > 0)
                 this.BeastQuirks[tIdx] <- sp.Level11Quirks;
         }
-    }
+    };
+    foreach (sp in livingSpecs) appendLiving.call(this,sp);
 
     foreach (sp in undeadDirectSpecs)
     {
@@ -324,7 +325,7 @@
     // so necromancers can bind undead flying beasts into coffins and 1:1 saddle them at §3.4 undead flight fees!
     if ("BGP" in ::getroottable() && ::BGP != null && "NecroPet" in ::BGP && ::BGP.NecroPet != null)
     {
-        foreach (sp in livingSpecs)
+        local appendBound=function(sp)
         {
             local bgpKey = "BGP_" + sp.Species;
             if (!(bgpKey in C.TypeList))
@@ -393,7 +394,8 @@
                     };
                 }
             }
-        }
+        };
+        foreach (sp in livingSpecs) appendBound.call(this,sp);
 
         // Strictly AFTER index 109 (indices 110..114): append the 5 new greenskin flight/shaman undead coffin entries
         // following necro_ac_library.nut's exact coffin pattern, leaving indices 0..109 100% untouched.
@@ -480,6 +482,10 @@
                 };
             }
         }
+
+        // The flight roster is contiguous. Ground creatures follow the registered tail.
+        appendLiving.call(this,spiderSpec);
+        appendBound.call(this,spiderSpec);
 
         // Preserve exact 0..3 PaleFlyerVariant and Champion lineage ("ch" = "1" + ac_ph_champion_* quirk)
         // when binding a raised bgp_undead_<species> flyer (or taming an undead beast) via fillFromEntity!
@@ -575,10 +581,11 @@
 
     // Wrap C.resolveTameType so living Beastmasters/brothers can tame the 6 wild living flying beasts,
     // and necromancers with perk.bgp_necro_grandmaster can tame VampiricBat, RFDraugrFrostRaven, and PaleBarrowCrows!
+    if (!(spiderSpec.TypeKey in C.TypeList)) appendLiving.call(this,spiderSpec);
     local prevResolve = C.resolveTameType;
     C.resolveTameType = function( _entity )
     {
-        if (_entity == null || ::MSU.isNull(_entity) || _entity.getFlags().get("FH_Summoned") == true) return null;
+        if (_entity == null || ::MSU.isNull(_entity) || _entity.getFlags().has("FH_NoCapture") || _entity.getFlags().get("FH_Summoned") == true) return null;
         local ret = prevResolve.call(this, _entity);
         if (ret != null || _entity == null)
             return ret;

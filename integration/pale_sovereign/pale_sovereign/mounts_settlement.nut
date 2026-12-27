@@ -129,7 +129,7 @@ M.makeWreck <- function( _record )
 // _loot：战利品收集函数，只接收敌方来源；我方坐骑直接回仓库（满仓进待领取）
 M.settleBattle <- function( _victory, _loot )
 {
-    if (this.Battle.IsSettled)
+    if (this.Battle.IsSettled || "FH" in S && "inContest" in S.FH && S.FH.inContest())
         return;
     this.Battle.IsSettled = true;
     this.trackReserves();

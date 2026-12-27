@@ -105,6 +105,7 @@ S.reserveLimit <- function()
 
 S.changeReserve <- function( _delta )
 {
+    if ("FH" in this && "inContest" in this.FH && this.FH.inContest()) return false;
     local before = this.get("Reserve");
     if (before + _delta < 0)
         return false;

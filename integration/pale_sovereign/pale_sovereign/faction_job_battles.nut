@@ -451,14 +451,7 @@ F.claimPrisoner <- function( id, choice )
     if (!S.isActive() || !(key in this.D.Filed) || !(id in this.D.Contracts) || this.D.Contracts[id].State!="success") return false;
     if (choice==2)
     {
-        local dest=null, distance=100000;
-        foreach (s in ::World.EntityManager.getLocations())
-        {
-            if (s==null || ::MSU.isNull(s) || !s.isAlive() || s.isAlliedWithPlayer() || !s.m.IsAttackable || s.getLoot()==null) continue;
-            local named=false;
-            foreach (it in s.getLoot().getItems()) if (it!=null && it.isItemType(::Const.Items.ItemType.Named)) { named=true;break; }
-            if (named && this.travelDist(s)<distance) {distance=this.travelDist(s);dest=s;}
-        }
+        local dest=this.nearestTreasure();
         if (dest==null) return false;
         dest.setDiscovered(true);
         this.trackParty(dest,id,"线人提供的藏宝营地");

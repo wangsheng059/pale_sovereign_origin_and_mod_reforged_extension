@@ -1,5 +1,5 @@
 // Cavalry Test Group G11: V4.0 Flight Engine Phase P1 Full Acceptance Suite (§8.2 P1 & §7.7.5).
-// Covers #101..#111: default-off baseline, 37 ground mounts UI isolation & camp hover preview,
+// Covers #101..#111: default-off baseline, 39 ground mounts UI isolation & camp hover preview,
 // stance transitions & 2T land lock, V4.0 HoverFatigue & 4-place Recover & forced landing,
 // §2.2 layering matrix & tile-level ZoC & perks, §2.6 6-row crash falls & head-stun aloft & Alp sleep,
 // 4-quadrant unified charge & safe repel & spectral dive & airborne wheel-about,
@@ -364,7 +364,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
     }
 
     // -------------------------------------------------------------------------
-    // #102: Camp UI 37 ground mounts untouched, live hover preview (bag & pet +10), strict-light >30 & item tooltips
+    // #102: Camp UI 39 ground mounts untouched, live hover preview (bag & pet +10), strict-light >30 & item tooltips
     // -------------------------------------------------------------------------
     local function test_102_camp_ui_37_mounts_and_live_hover_preview( _ws )
     {
@@ -373,7 +373,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             local snap = U.buildSnapshot();
             c.ok(snap != null && "mountCatalog" in snap, "U.buildSnapshot returns mountCatalog");
 
-            // 1. Verify all 37 existing ground mounts retain exact sorted groundAtlasIndex 0..36 with flying == false.
+            // 1. Verify all 39 existing ground mounts retain exact sorted groundAtlasIndex 0..38 with flying == false.
             local groundIDs = [];
             local flyCount = 0;
             foreach (mid, entry in snap.mountCatalog)
@@ -384,7 +384,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                     groundIDs.push(mid);
             }
             groundIDs.sort();
-            c.eq(groundIDs.len(), 37, "exactly 37 ground mounts remain isolated from flying mounts");
+            c.eq(groundIDs.len(), 39, "exactly 39 ground mounts remain isolated from flying mounts");
             c.ok(flyCount >= 3, "test flying mounts marked flying == true in catalog");
             foreach (idx, gid in groundIDs)
             {
