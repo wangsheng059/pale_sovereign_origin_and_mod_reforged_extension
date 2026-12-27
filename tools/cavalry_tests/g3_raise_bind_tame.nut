@@ -444,7 +444,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 c.ok(!owner.getSkills().hasSkill("effects.uc_form") && !owner.m.UC_IsDeathless, "no second origin conversion: " + flag);
                 f.remove(flag);
             }
-            local u = T.spawnUnit("scripts/entity/tactical/humans/bandit_thug", ::Const.Faction.Enemy, arena.X + 8, arena.Y + 3);
+            local u = T.spawnUnit(::Const.World.Spawn.Troops.BanditThug.Script, ::Const.Faction.Enemy, arena.X + 8, arena.Y + 3);
             local tile = u.getTile();
             u.kill(owner, null, ::Const.FatalityType.None, true);
             local corpse = N.getCorpse(tile);

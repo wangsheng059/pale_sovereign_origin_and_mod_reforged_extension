@@ -1,5 +1,7 @@
 """Select live tests from the actual ZIP member differences, even across branches."""
 from collections import Counter
+from functools import cache
+import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from concurrent.futures import ThreadPoolExecutor
@@ -83,9 +85,39 @@ def check_changed_scripts(delta, desired, compile_nut):
     return len(scripts)
 
 
+@cache
+def managed_campaign_members() -> dict[str, str]:
+    """Map pre-existing game paths to the module which now owns them."""
+    path = Path(__file__).with_name("manifest.json")
+    manifest = json.loads(path.read_text(encoding="utf-8"))
+    return {name.lower(): row["directory"] for row in manifest["modules"]
+            if row["directory"].startswith(("campaign/davkul/", "campaign/black_pyramid/"))
+            for name in row["members"]}
+
+
 def impact(path: str) -> tuple[str, set[str]] | None:
     """Only narrow a run for well-understood, isolated changes."""
     p = path.replace("\\", "/").lower()
+    owner = managed_campaign_members().get(p, "")
+    if owner.startswith("campaign/davkul/") or p.startswith("davkul_local/"):
+        if p.startswith("scripts/entity/tactical/"):
+            return "unit scripts", {"g9", "g18"}
+        if owner.endswith(("/world", "/contracts", "/events")) or p in {
+            "davkul_local/aftermath.nut", "davkul_local/barbarian.nut", "davkul_local/faction.nut",
+            "davkul_local/music.nut", "davkul_local/legendary.nut",
+        }:
+            return "Davkul world", {"g7", "g15", "g18"}
+        return "Davkul shared", {"g18"}
+    if owner.startswith("campaign/black_pyramid/") or p.startswith("black_pyramid_local/"):
+        if p.startswith("scripts/entity/tactical/") or p == "black_pyramid_local/deaths.nut":
+            return "unit scripts", {"g3", "g10", "g9"}
+        if owner.endswith("/beasts") or p in {"black_pyramid_local/beasts.nut", "black_pyramid_local/champions.nut"}:
+            return "Black Pyramid champions", {"g3", "g4", "g5", "g10", "g14"}
+        if p.startswith("ui/mods/"):
+            return "Black Pyramid interface", {"g2", "g7", "g15"}
+        return "Black Pyramid shared", {"g3", "g10"}
+    if p in {"pale_sovereign/events.nut", "pale_sovereign/ledger_ui.nut"}:
+        return "camp events", {"g2", "g7", "g15", "g18"}
     if p.startswith("scripts/entity/tactical/") and p.endswith((".nut", ".cnut")):
         return "unit scripts", {"g9"}
     if p.startswith(("pale_sovereign/mounts_ai", "pale_sovereign/flight_ai", "mod_bg_unique_perks/autopilot/",
@@ -147,7 +179,7 @@ def auto_groups(data: Path, current: dict, desired: dict, bundles: set[str], rel
                 counts["shared or unknown"] += 1
             else:
                 label, groups = rule
-                if label in {"unit scripts", "campaign"}:
+                if label in {"unit scripts", "campaign", "Davkul shared", "Black Pyramid shared"}:
                     broad = True
                 counts[label] += 1
                 selected.update(groups)

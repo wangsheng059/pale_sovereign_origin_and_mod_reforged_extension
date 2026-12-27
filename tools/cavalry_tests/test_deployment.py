@@ -102,6 +102,24 @@ class DeploymentTests(unittest.TestCase):
         del self.items[unit]
         self.assertEqual(set(self.select(solver)), expected)
 
+    def test_campaign_modules_select_real_post_battle_scenarios(self):
+        for member in ("scripts/contracts/contracts/drive_away_cultists_contract.nut",
+                       "davkul_local/aftermath.nut", "scripts/entity/tactical/cultist/mod_cultist_sacrifice.nut",
+                       "scripts/!mods_preload/black_pyramid_beasts.nut", "black_pyramid_local/deaths.nut",
+                       "davkul_local/core.nut", "black_pyramid_local/compat.nut"):
+            self.items[member] = "v1"
+        self.current = {self.name: make_bundle(self.a, self.items)}
+        self.assertEqual(set(self.select("scripts/contracts/contracts/drive_away_cultists_contract.nut")),
+                         {"g7", "g15", "g18"})
+        self.assertEqual(set(self.select("davkul_local/aftermath.nut")), {"g7", "g15", "g18"})
+        self.assertEqual(set(self.select("scripts/entity/tactical/cultist/mod_cultist_sacrifice.nut")),
+                         set(self.release) | {"g9", "g18"})
+        self.assertEqual(set(self.select("scripts/!mods_preload/black_pyramid_beasts.nut")),
+                         {"g3", "g4", "g5", "g10", "g14"})
+        self.assertEqual(set(self.select("black_pyramid_local/deaths.nut", "davkul_local/core.nut")),
+                         set(self.release) | {"g9", "g18"})
+        self.assertEqual(set(self.select("black_pyramid_local/compat.nut")), set(self.release))
+
     def test_world_clock_is_conditional(self):
         self.assertNotIn("g16", self.select("pale_sovereign/flight_skill_fx.nut"))
         daily = "pale_sovereign/mount_modules/living_mount_care.nut"
