@@ -60,10 +60,16 @@ Prebuilt packages and the Art Archive PDF are published in [GitHub Releases](htt
 | --- | --- |
 | `integration/` → `zz_local_integration.zip` | Pale Sovereign origin and cross-mod integrations |
 | `rules/` → `zz_local_rules.zip` | Gameplay rules, background perks, necromancy, and Autopilot client |
-| `campaign/` → `zz_local_campaign.zip` | Campaign extensions, siege content, Legacy, and Black Pyramid patches |
+| `campaign/` → `zz_local_campaign.zip` | Campaign extensions, sieges, Legacy, Black Pyramid and Davkul Rising modules |
 | `interface/` → `zz_local_interface.zip` | UI helpers, tooltips, and quality-of-life utilities |
 | `tools/headless_bb/` & `tools/headless_bb_rs/` | Headless tactical simulator, training pipeline, and standalone Rust Plan B server |
 | `patches/`, `art/`, `manifest.json`, `build.py`, `candidate.py`, `deploy.py` | Build patches, artwork sources, and modular build/deploy tooling; `deploy.py modular --build` builds a commit and installs it only after the live tests pass in a mirrored game folder |
+
+### Maintaining the integrated campaigns
+
+- Eight modules under `campaign/black_pyramid/` own 355 upstream scripts and interface files. Boss promotion preserves engine setup callbacks. Player garrisons, raised units and companions retain their own controllers and equipment rules. Camouflage reads the actual mount state, and follow-up attacks check the target again after travel.
+- `campaign/davkul/` and `campaign/davkul_pace/` own all 107 Davkul Rising scripts. Rescues wait for the map and menu to be ready. Expired offers cannot start on entering town, and accepted contracts retain their return and payment steps.
+- Edit these modules at their existing virtual paths. The pinned archives supply the remaining assets. The 26 entries under `migrated_patches` record provenance and are excluded from patch application. The builder checks for missing, unclaimed and duplicate upstream scripts.
 
 ## Building from Source
 
@@ -74,7 +80,7 @@ Prebuilt packages and the Art Archive PDF are published in [GitHub Releases](htt
   python build.py verify --profile modular
   ```
 - **Local deployment** builds the committed sources. From `mod_src`, run `python deploy.py modular --build --test-plan` to preview the checks, use `--test-only` to test the candidate, or run `python deploy.py modular --build` to install. Before launching the mirror, the gate compiles the changed Squirrel and JavaScript files directly from the candidate ZIPs. Failed assertions, script errors, and missing cases or mirror battles block installation. Only interrupted or stalled runs retry automatically.
-- The default `--tests auto` selects checks from actual member changes. Shared changes and full rebuilds include the 13 `release` groups. The 11 `standard` groups include flight and events. Tactical units, Plan B, campaign upkeep and heuristic AI changes can add `g9`, `g13`, `g16` and `g17` respectively. The nine `g17` battles use mounted undead, walking guards and two coffin companions. They verify combat and companion activity with no solver calls. Use `--tests release,g16,g9,g8,g17,g13` for all 18 groups. This includes 12 side-swapped ground battles in `g8` and the local Plan B server in `g13`.
+- The default `--tests auto` selects checks from actual member changes. Shared changes and full rebuilds include the 13 `release` groups. The 11 `standard` groups include flight and events. Tactical units, Plan B, campaign upkeep and heuristic AI changes can add `g9`, `g13`, `g16` and `g17` respectively. The nine `g17` battles use mounted undead, walking guards and two coffin companions. They verify combat and companion activity with no solver calls. Davkul and camp changes select `g18` for prisoner rescues, pursuit, payment and post-battle town access. Use `--tests release,g16,g18,g9,g8,g17,g13` for all 19 groups. This includes 12 side-swapped ground battles in `g8` and the local Plan B server in `g13`.
 - For a verified install, run `python deploy.py modular --build --verify-install`. The installer checks the live ZIPs and the clean GOG main menu. With `--full`, it also checks every ZIP entry. A failed check rolls back the bundles and both ledgers if the game is closed and no files have changed since installation.
 - To inspect an existing installation, run `python tools/cavalry_tests/check_install.py` to verify the ZIPs, both deployment ledgers and the unchanged dependencies. Add `--launch` for a clean GOG main menu and module registration check that restores the previous log. Add `--deep` to decompress and verify every archive.
 - **Standalone Plan B server**: Run inside `tools/headless_bb_rs/`:

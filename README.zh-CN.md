@@ -60,10 +60,16 @@
 | --- | --- |
 | `integration/` → `zz_local_integration.zip` | 亡灵主宰起源及跨模组联动 |
 | `rules/` → `zz_local_rules.zip` | 玩法规则、背景专属特技、死灵体系与自动战斗客户端 |
-| `campaign/` → `zz_local_campaign.zip` | 战役扩展、攻城内容、遗产重构与黑色金字塔补丁 |
+| `campaign/` → `zz_local_campaign.zip` | 战役扩展、攻城、遗产、黑色金字塔与达库尔崛起的本地模块 |
 | `interface/` → `zz_local_interface.zip` | 界面辅助、工具提示与体验优化 |
 | `tools/headless_bb/` 与 `tools/headless_bb_rs/` | 无头战术模拟器、训练评测框架与独立 Rust Plan B 后端 |
 | `patches/`、`art/`、`manifest.json`、`build.py`、`candidate.py`、`deploy.py` | 构建补丁、美术资源与模块化构建/部署脚本；`deploy.py modular --build` 从提交构建，在镜像游戏目录通过实机测试后才安装 |
+
+### 两个战役模组的维护入口
+
+- 黑色金字塔的 355 个原始脚本和界面文件分属 `campaign/black_pyramid/` 下的 8 个模块。敌方首领通过原有单位生成流程添加，驻军、死灵复活体和宠物沿用各自的控制、装备及掉落规则。伪装检查当前骑乘状态，双持与徒手追击会在位移后复核目标。
+- 达库尔崛起的 107 个原始脚本由 `campaign/davkul/` 和 `campaign/davkul_pace/` 管理。战后救援等待大地图和菜单就绪，失效的未接委托不再随进村启动。已接委托保留交差路径。
+- 两者继续使用原来的存档标识和游戏路径。修改脚本请编辑所属模块。资源来自清单固定的原始包。`migrated_patches` 保留 26 条历史补丁的出处，构建不再重复套用。模块缺件、重复归属或遗漏原脚本会停止构建。
 
 ## 从源码构建
 
@@ -74,7 +80,7 @@
   python build.py verify --profile modular
   ```
 - **本地部署**默认从已提交的源码构建。在 `mod_src` 运行 `python deploy.py modular --build --test-plan` 预览受影响的测试，使用 `--test-only` 可只测不装，执行 `python deploy.py modular --build` 安装。测试先编译候选 ZIP 内实际变化的 Squirrel 和 JavaScript 脚本，再在镜像目录启动游戏。断言失败、脚本错误、缺少用例或换边战斗记录均阻止安装。只有进程中断、停滞或超时才会自动隔离重试。
-- 默认的 `--tests auto` 按实际文件选择测试。共用逻辑或全量重建包含 `release` 的 13 组，`standard` 的 11 组包含飞行和事件。战术单位、Plan B 接口、战役维护、启发式 AI 的改动分别按需增加 `g9`、`g13`、`g16`、`g17`。`g17` 的 9 场亡灵混编实战检查骑兵、步战护卫和两名棺椁宠物的实际出手及推演隔离。完整 18 组可指定 `--tests release,g16,g9,g8,g17,g13`。其中 `g8` 含 6 个地面阵容的 12 场换边战斗，`g13` 需要本地 Plan B 服务端。
+- 默认的 `--tests auto` 按实际文件选择测试。共用逻辑或全量重建包含 `release` 的 13 组，`standard` 的 11 组包含飞行和事件。战术单位、Plan B 接口、战役维护、启发式 AI 的改动分别按需增加 `g9`、`g13`、`g16`、`g17`。`g17` 的 9 场亡灵混编实战检查骑兵、步战护卫和两名棺椁宠物的实际出手及推演隔离。达库尔和亡者营地的相关改动会选中 `g18`，在真实战后界面核对救援、两类合同、追击、交差和进出村镇。完整 19 组可指定 `--tests release,g16,g18,g9,g8,g17,g13`。其中 `g8` 含 6 个地面阵容的 12 场换边战斗，`g13` 需要本地 Plan B 服务端。
 - 推荐用 `python deploy.py modular --build --verify-install` 安装并验证正式目录及无诊断包的 GOG 主菜单。搭配 `--full` 还会逐项检查全部 ZIP。验收失败时，确认游戏已退出且安装期间没有外部改动后，恢复旧包和两份记录。
 - 单独检查现役安装可执行 `python tools/cavalry_tests/check_install.py` 核对正式包、来源记录与依赖。加 `--launch` 会用 GOG 启动器验证主菜单和关键模组注册，保留原日志。加 `--deep` 会逐个解压检查所有 ZIP。
 - **编译零依赖 Plan B 服务端**：在 `tools/headless_bb_rs/` 目录下执行：
