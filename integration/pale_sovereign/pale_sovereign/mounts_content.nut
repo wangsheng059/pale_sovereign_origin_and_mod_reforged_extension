@@ -2432,7 +2432,9 @@ MC.tryAddShopArmor <- function( _stash, _armorID, _chancePct )
     if (_chancePct < 100 && ::Math.rand(1, 100) > _chancePct)
         return false;
     local rec = M.newArmorRecord(_armorID, { Source = "shop" });
-    _stash.add(M.makeArmorItem(rec));
+    local item=M.makeArmorItem(rec);
+    if ("FH" in S && S.FH.Enabled && S.FH.ShopCtx!=null) return S.FH.acceptShelf(_stash,_armorID,item);
+    _stash.add(item);
     return true;
 };
 
@@ -2470,7 +2472,10 @@ MC.tryAddShopWeapon <- function( _stash, _script, _weaponID, _chancePct )
         return false;
     if (_chancePct < 100 && ::Math.rand(1, 100) > _chancePct)
         return false;
-    _stash.add(::new(_script));
+    local item=::new(_script);
+    if ("FH" in S && S.FH.Enabled && S.FH.ShopCtx!=null)
+        return S.FH.acceptShelf(_stash,_weaponID=="weapon.pale_heavy_lance"?"heavy_lance":"war_lance",item);
+    _stash.add(item);
     return true;
 };
 
@@ -2534,11 +2539,19 @@ mod.hook("scripts/entity/world/settlements/buildings/building", function(q)
 {
     q.fillStash = @(__original) function( _list, _stash, _priceMult, _allowDamagedEquipment = false )
     {
-        local ret = __original(_list, _stash, _priceMult, _allowDamagedEquipment);
-        local ownStash = null;
-        try { ownStash = this.m.Stash; } catch (e) { ownStash = null; }
-        if (_stash != null && _stash == ownStash)
-            MC.populateShopBuilding(this, _stash);
+        local fh="FH" in S && S.FH.Enabled ? S.FH : null;
+        local previous=fh!=null?fh.ShopCtx:null, ret=null;
+        try
+        {
+            if (fh!=null) fh.shopBegin(this,_stash);
+            ret=__original(_list,_stash,_priceMult,_allowDamagedEquipment);
+            local ownStash=null;
+            try { ownStash=this.m.Stash; } catch (e) {}
+            if (_stash!=null && _stash==ownStash && (fh==null || !fh.fillStrategic(this,_stash)))
+                MC.populateShopBuilding(this,_stash);
+        }
+        catch (e) { if (fh!=null) fh.ShopCtx=previous; throw e; }
+        if (fh!=null) fh.ShopCtx=previous;
         return ret;
     };
 });

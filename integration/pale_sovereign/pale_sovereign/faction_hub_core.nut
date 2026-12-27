@@ -22,6 +22,7 @@ F.reset <- function()
     this.D = null;
     this.HubChildren.clear();
     if ("Physical" in this) this.Physical.clear();
+    if ("StockAssets" in this) { this.StockAssets.clear(); this.ShopCtx=null; }
     if ("clearUI" in this) this.clearUI();
 };
 F.blank <- function( locked, day )
@@ -291,6 +292,7 @@ F.tick <- function()
 F.save <- function( flags )
 {
     if (this.D == null || !this.Enabled) return;
+    this.syncGoods();
     flags.set("FH.Schema", this.Version);
     S.MSU.Serialization.flagSerialize("FH.World.1", this.D, flags);
 };
