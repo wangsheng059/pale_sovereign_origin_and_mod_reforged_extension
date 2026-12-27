@@ -368,16 +368,16 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             local defenders = [26, 40, 60, 88, 106, 106, 105, 120, 125, 170, 180, 280];
             foreach (sampleRow in [
                 [43, 38, [33, 27, 22, 17, 15, 12, 15, 13, 13, 10, 9, 6]],
-                [97, 58, [63, 57, 49, 42, 38, 32, 38, 35, 35, 29, 28, 20]],
-                [74, 53, [54, 47, 40, 33, 30, 24, 30, 28, 27, 22, 21, 15]],
-                [101, 75, [83, 75, 65, 55, 51, 42, 51, 47, 46, 39, 37, 27]],
-                [126, 64, [74, 67, 60, 52, 48, 41, 48, 45, 44, 37, 36, 27]],
-                [152, 76, [90, 83, 76, 66, 62, 54, 62, 59, 57, 50, 48, 37]],
-                [152, 92, [109, 101, 92, 80, 75, 66, 75, 71, 69, 60, 58, 45]],
-                [222, 130, [162, 153, 143, 130, 122, 110, 123, 117, 115, 102, 100, 79]],
-                [280, 158, [202, 192, 181, 167, 159, 145, 159, 154, 151, 137, 134, 110]],
-                [72, 56, [57, 50, 42, 35, 31, 25, 31, 29, 28, 22, 22, 15]],
-                [125, 106, [121, 112, 99, 86, 79, 68, 80, 75, 74, 62, 60, 45]]
+                [97, 58, [58, 57, 49, 42, 38, 32, 38, 35, 35, 29, 28, 20]],
+                [74, 53, [53, 47, 40, 33, 30, 24, 30, 28, 27, 22, 21, 15]],
+                [101, 75, [75, 75, 65, 55, 51, 42, 51, 47, 46, 39, 37, 27]],
+                [126, 64, [64, 64, 60, 52, 48, 41, 48, 45, 44, 37, 36, 27]],
+                [152, 76, [76, 76, 76, 66, 62, 54, 62, 59, 57, 50, 48, 37]],
+                [152, 92, [92, 92, 92, 80, 75, 66, 75, 71, 69, 60, 58, 45]],
+                [222, 130, [130, 130, 130, 130, 122, 110, 123, 117, 115, 102, 100, 79]],
+                [280, 158, [158, 158, 158, 158, 158, 145, 158, 154, 151, 137, 134, 110]],
+                [72, 56, [56, 50, 42, 35, 31, 25, 31, 29, 28, 22, 22, 15]],
+                [125, 106, [106, 106, 99, 86, 79, 68, 80, 75, 74, 62, 60, 45]]
             ])
             {
                 foreach (j,def in defenders)
@@ -394,13 +394,22 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             }
             foreach (pair in [[3,15],[4,30],[5,30],[6,55],[7,55],[8,125],[9,125],[10,180],[11,180]])
                 c.eq(M.sizeMass(pair[0]),pair[1],"body size " + pair[0]);
-            foreach (row in [[152,40,false,0,10],[152,106,false,0,-18],[152,88,true,0,-22],
+            foreach (row in [[152,40,false,0,0],[152,106,false,0,-18],[152,88,true,0,-22],
                 [152,106,true,0,-28],[152,106,true,1,-14],[152,106,true,2,0],[43,280,false,0,-82],
-                [152,40,false,2,10],[100,0,true,0,0],[170,170,false,0,-30]])
+                [152,40,false,2,0],[100,40,false,0,0],[100,41,false,0,-1],[100,41,false,1,0],[100,0,true,0,0],[170,170,false,0,-30]])
                 c.eq(M.calcMassCollisionMod(row[0],row[1],row[2],row[3]),row[4],"mass ratio " + row[0] + "/" + row[1]);
             local sample = { Family = "horse", Tier = 3, Distance = 4, Turned = false, WheelBonus = false, Startled = false,
                 AttackerMass = 152, TargetMass = 106, TargetBracedStance = true, Initiative = 40,
                 Hooves = false, Braced = false, PincerTier = 0 };
+            c.eq(M.collisionText(10),"","positive mass modifiers have no label");
+            c.eq(M.collisionText(0),"","unresisted impact has no label");
+            c.eq(M.collisionText(-30),"冲锋抗性−30%","resistance label");
+            local lightTarget = clone sample;
+            lightTarget.TargetMass = 40;
+            lightTarget.TargetBracedStance = false;
+            c.eq(M.ram(lightTarget).Total,76,"light target takes full base impact");
+            lightTarget.PincerTier = 2;
+            c.eq(M.ram(lightTarget).Total,114,"rear attack preserves only its own bonus");
             c.eq(M.ram(sample).BaseImpact,76,"full base before target");
             c.eq(M.ram(sample).Total,54,"armored defender in shieldwall");
             sample.PincerTier = 1;

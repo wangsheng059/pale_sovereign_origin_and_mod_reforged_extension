@@ -1625,6 +1625,11 @@ mod mass_tests {
         m.charge.range = 4;
         let input = RamInput { distance: 4, initiative: 40, ..Default::default() };
         // The client already included the armor bonus in mass on both sides.
+        let light = FlatActor { mass: 40, ..Default::default() };
+        let direct = collision(&rider, &light, &m, ChargeMode::Ground, input);
+        assert_eq!((direct.mass_mod_pct, direct.base_impact, direct.total, direct.braced_total), (0, 76, 76, 17));
+        let back = collision(&rider, &light, &m, ChargeMode::Ground, RamInput { pincer: 2, ..input });
+        assert_eq!((back.mass_mod_pct, back.total), (0, 114));
         let plain = collision(&rider, &target, &m, ChargeMode::Ground, input);
         target.perks |= PERK_BATTLE_FORGED;
         assert_eq!(collision(&rider, &target, &m, ChargeMode::Ground, input), plain);

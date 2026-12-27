@@ -676,7 +676,7 @@ M.ramCharge <- function( _charge )
     {
         ::Tactical.getShaker().shake(target, rider.getTile(), 3);
         local pDesc = _charge.Ram.PincerTier > 0 ? ("，" + this.PincerRules[_charge.Ram.PincerTier].Label + " +" + (_charge.Ram.PincerTier == 2 ? "50%" : "25%")) : "";
-        this.log(rider, "冲撞" + ::Const.UI.getColorizedEntityName(target) + "，造成 [b]" + _charge.Ram.Total + "[/b] 点冲击（距离 " + _charge.Ram.Distance + "、坐骑 " + _charge.Ram.Tier + "、质量 " + _charge.Ram.Weight + "、冲速 " + _charge.Ram.Speed + (_charge.Ram.MassModPct == 0 ? "" : "，" + this.collisionText(_charge.Ram.MassModPct)) + pDesc + "）");
+        this.log(rider, "冲撞" + ::Const.UI.getColorizedEntityName(target) + "，造成 [b]" + _charge.Ram.Total + "[/b] 点冲击（距离 " + _charge.Ram.Distance + "、坐骑 " + _charge.Ram.Tier + "、质量 " + _charge.Ram.Weight + "、冲速 " + _charge.Ram.Speed + (_charge.Ram.MassModPct >= 0 ? "" : "，" + this.collisionText(_charge.Ram.MassModPct)) + pDesc + "）");
         local hit = this.makeHit(_charge.Ram.Total, 0.2);
         hit.Injuries = ::Const.Injury.BluntBody;
         hit.InjuryThresholdMult = 1.0;

@@ -149,11 +149,8 @@ this.pale_beast_charge <- ::inherit("scripts/skills/skill", {
         local p = _targetTile == null ? null : this.getPlan(_targetTile);
         if (p == null) return [];
         local pct = p.Ram.MassModPct, text = "猛扑冲撞 " + p.Ram.Total;
-        if (pct != 0)
-        {
-            local label = ::PaleSovereign.Mounts.collisionText(pct);
-            text += " · " + (pct > 0 ? ::MSU.Text.colorPositive(label) : ::MSU.Text.colorNegative(label));
-        }
+        if (pct < 0)
+            text += " · " + ::MSU.Text.colorNegative(::PaleSovereign.Mounts.collisionText(pct));
         if (p.Hazard && p.IgnorePushback) text += p.ChargeMode == "dive" ? " · 矛墙 2.00 倍伤害，不会被逼退" : " · 受矛墙伤害，不会被逼退";
         if (p.Brace) text += " · 迎刺命中后 " + p.Braced.Total;
         return [{ icon = "ui/icons/regular_damage.png", text = text }];

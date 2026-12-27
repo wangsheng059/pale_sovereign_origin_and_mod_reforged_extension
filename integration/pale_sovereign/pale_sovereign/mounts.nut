@@ -581,6 +581,7 @@ M.calcMassCollisionMod <- function(atk, def, stance = false, tier = 0)
     if (def <= 0) return 0;
     local effective = stance ? def.tointeger() * 135 / 100 : def.tointeger();
     local pct = 140 * atk.tointeger() / (atk.tointeger() + effective) - 100;
+    if (pct > 0) return 0;
     if (pct < 0 && tier > 0) return tier == 2 ? 0 : -((-pct) / 2);
     return pct;
 };
@@ -601,7 +602,7 @@ M.calcActorCollisionMod <- function(a,t,tier = 0)
     local input = this.collisionTarget({},t);
     return this.calcMassCollisionMod(this.getEntityMass(a),input.TargetMass,input.TargetBracedStance,tier);
 };
-M.collisionText <- @(pct) pct > 0 ? "冲锋压制+" + pct + "%" : (pct < 0 ? "冲锋抗性−" + (-pct) + "%" : "");
+M.collisionText <- @(pct) pct < 0 ? "冲锋抗性−" + (-pct) + "%" : "";
 M.finishImpact <- function(out, input, mass, stance)
 {
     local p = input.Braced || !("PincerTier" in input) || input.PincerTier == null ? 0 : ::Math.max(0,::Math.min(2,input.PincerTier));

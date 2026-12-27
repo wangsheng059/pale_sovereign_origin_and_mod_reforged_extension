@@ -686,7 +686,7 @@ Q.show <- function(d)
         if (plan.Brace)
         {
             dto.detail += " · 迎刺命中后 " + plan.Braced.Total;
-            if (plan.Braced.MassModPct != dto.massModPct && plan.Braced.MassModPct != 0)
+            if (plan.Braced.MassModPct != dto.massModPct && plan.Braced.MassModPct < 0)
                 dto.detail += "（" + M.collisionText(plan.Braced.MassModPct) + "）";
         }
         if (plan.Hazard)

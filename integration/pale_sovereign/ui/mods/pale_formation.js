@@ -127,7 +127,7 @@
             }
             if (d.detail) {
                 var detail = group(box,"pf-detail",d.detail);
-                if (d.massLabel) group(detail,d.massModPct > 0 ? "pf-positive" : "pf-error",d.massLabel);
+                if (d.massModPct < 0 && d.massLabel) group(detail,"pf-error",d.massLabel);
             }
             if (draft && focus.id !== d.lead) {
                 button(box,d.backup ? "返回首选" : "指定备选","backup",0,d.backup ? "pf-on" : "");

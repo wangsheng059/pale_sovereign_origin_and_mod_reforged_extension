@@ -1317,7 +1317,7 @@ F.resolveBeastChargeLanding <- function( _skill, _beast, _plan, _tiles, _mode )
 
     // 3. Ram impact stage (100% hit to body).
     local ram = this.calcBeastRamDamage(_beast,_plan.RamRun,_plan.RamRange,_mode,braced,_plan.PincerTier,target,_beast.getInitiative());
-    if (ram.MassModPct != 0) M.log(_beast,"猛扑 · " + M.collisionText(ram.MassModPct));
+    if (ram.MassModPct < 0) M.log(_beast,"猛扑 · " + M.collisionText(ram.MassModPct));
     if (ram != null && ram.Total > 0 && target.isAlive())
     {
         ::Tactical.getShaker().shake(target, _beast.getTile(), 3);

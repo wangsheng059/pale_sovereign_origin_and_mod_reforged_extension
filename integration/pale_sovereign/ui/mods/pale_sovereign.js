@@ -1843,8 +1843,8 @@
             }
 
             var pct = act.massModPct || 0;
-            var massTag = !pct || _data.isSpectralPhase ? "" : '<div style="color:' + (pct > 0 ? '#a4d786' : '#ff9081') + '">' +
-                (pct > 0 ? "冲锋压制+" : "冲锋抗性−") + Math.abs(pct) + '%</div>';
+            var massTag = pct < 0 && !_data.isSpectralPhase
+                ? '<div style="color:#ff9081">冲锋抗性−' + (-pct) + '%</div>' : '';
             var wMin = (typeof act.estWeaponDmgMin === "number") ? act.estWeaponDmgMin : ((typeof _data.estWeaponDmgMin === "number") ? _data.estWeaponDmgMin : 0);
             var wMax = (typeof act.estWeaponDmgMax === "number") ? act.estWeaponDmgMax : ((typeof _data.estWeaponDmgMax === "number") ? _data.estWeaponDmgMax : 0);
             var m2Title = "武器伤害" + (_data.weaponName ? (" · " + _data.weaponName) : "");
