@@ -1727,86 +1727,72 @@ hookIfExists("scripts/skills/actives/kraken_ensnare_skill", function(q)
 });
 
 // ───────────────────────── Flasks Single-Tile Air Hit & Ground Delayed AoEs (§2.8 & §2.9.4 #2) ─────────────────────────
-foreach (flaskPath in [
-    "scripts/skills/actives/throw_holy_water",
-    "scripts/skills/actives/throw_acid_flask",
-    "scripts/skills/actives/rf_throw_grave_chill_bomb_skill"
-])
+// Projectiles schedule their splash after onUse returns. Apply the filter to
+// the actual impact callback so it also handles a target changing altitude.
+local impactExclusions = function( _center, _flask )
 {
-    hookIfExists(flaskPath, function(q)
+    local hidden = [];
+    if (_center == null) return hidden;
+    local air = _center.IsOccupiedByActor && F.isAirborne(_center.getEntity());
+    if (!_flask && air) hidden.push(_center);
+    for (local d = 0; d < 6; ++d)
     {
-        q.onUse = @(__original) function( _user, _targetTile )
-        {
-            if (!F.anyAirborne() || _targetTile == null)
-                return __original(_user, _targetTile);
+        if (!_center.hasNextTile(d)) continue;
+        local tile = _center.getNextTile(d);
+        if (tile.IsOccupiedByActor && ((_flask && air) || F.isAirborne(tile.getEntity())))
+            hidden.push(tile);
+    }
+    return hidden;
+};
 
-            local targetAir = _targetTile.IsOccupiedByActor && F.isAirborne(_targetTile.getEntity());
-            // Temporarily hide cross-layer neighbors on the 6 surrounding tiles during flask splash resolution.
-            local hidden = [];
-            for (local d = 0; d < 6; ++d)
-            {
-                if (!_targetTile.hasNextTile(d))
-                    continue;
-                local nt = _targetTile.getNextTile(d);
-                if (!nt.IsOccupiedByActor)
-                    continue;
-                local ne = nt.getEntity();
-                // Air hit -> zero neighbor splash at all; Ground hit -> do not splash overhead airborne neighbors.
-                if (targetAir || F.isAirborne(ne))
-                    hidden.push(nt);
-            }
-            local selfObj = this;
-            return withHiddenOccupiedTiles(hidden, function() { return __original.call(selfObj, _user, _targetTile); });
+local hookImpact = function( _name, _method, _flask )
+{
+    hookIfExists("scripts/skills/actives/" + _name, function(q)
+    {
+        q[_method] = @(__original) function( _data )
+        {
+            local tile = _data != null && "TargetTile" in _data ? _data.TargetTile : null;
+            // The base flask resolves its center unconditionally, including
+            // when the intended recipient has moved or died in flight.
+            if (_flask && (tile == null || !tile.IsOccupiedByActor)) return;
+            if (!F.anyAirborne() || tile == null)
+                return __original(_data);
+            local skill = this;
+            return withHiddenOccupiedTiles(impactExclusions(tile, _flask), @() __original.call(skill, _data));
         };
     });
-}
+};
+hookImpact("throw_holy_water", "onApplyEffect", true);
+hookImpact("throw_acid_flask", "onApplyAcid", true);
+hookImpact("rf_throw_grave_chill_bomb_skill", "onApply", true);
+hookImpact("throw_fire_bomb_skill", "onApply", false);
+hookImpact("throw_smoke_bomb_skill", "onApply", false);
+hookImpact("corpse_explosion_skill", "onApply", false);
 
-// Corpse Explosion & Mortar & Fire Bomb strictly skip Airborne actors (including direct tile.IsOccupiedByActor loops in bgp_corpse_explosion_skill, §2.9.4 #2).
-foreach (groundBlastPath in [
-    "scripts/skills/actives/corpse_explosion_skill",
-    "scripts/skills/actives/bgp_corpse_explosion_skill",
-    "scripts/skills/actives/fire_mortar_skill",
-    "scripts/skills/actives/throw_fire_bomb"
-])
+hookIfExists("scripts/skills/actives/bgp_corpse_explosion_skill", function(q)
 {
-    hookIfExists(groundBlastPath, function(q)
+    q.onUse = @(__original) function( _user, _targetTile )
     {
-        q.onUse = @(__original) function( _user, _targetTile )
-        {
-            if (!F.anyAirborne())
-                return __original(_user, _targetTile);
-            local prevGate = F.ActiveLayerGate;
-            F.ActiveLayerGate = false;
-            local hidden = [];
-            if (_targetTile != null)
-            {
-                if (_targetTile.IsOccupiedByActor && F.isAirborne(_targetTile.getEntity()))
-                    hidden.push(_targetTile);
-                for (local d = 0; d < 6; ++d)
-                {
-                    if (!_targetTile.hasNextTile(d))
-                        continue;
-                    local nt = _targetTile.getNextTile(d);
-                    if (nt.IsOccupiedByActor && F.isAirborne(nt.getEntity()))
-                        hidden.push(nt);
-                }
-            }
-            local selfObj = this;
-            local ret = false;
-            try
-            {
-                ret = withHiddenOccupiedTiles(hidden, function() { return __original.call(selfObj, _user, _targetTile); });
-            }
-            catch (e)
-            {
-                F.ActiveLayerGate = prevGate;
-                throw e;
-            }
-            F.ActiveLayerGate = prevGate;
-            return ret;
-        };
-    });
-}
+        if (!F.anyAirborne()) return __original(_user, _targetTile);
+        local skill = this;
+        return withHiddenOccupiedTiles(impactExclusions(_targetTile, false), @() __original.call(skill, _user, _targetTile));
+    };
+});
+
+// Mortars apply morale and shell shock before damage. Keep impact decals
+// and terrain cleanup on all affected tiles, even underneath an airborne unit.
+hookIfExists("scripts/skills/actives/fire_mortar_skill", function(q)
+{
+    q.onImpact = @(__original) function( _tag )
+    {
+        if (!F.anyAirborne()) return __original(_tag);
+        local hidden = [];
+        foreach (tile in _tag.m.AffectedTiles)
+            if (tile.IsOccupiedByActor && F.isAirborne(tile.getEntity())) hidden.push(tile);
+        local skill = this;
+        return withHiddenOccupiedTiles(hidden, @() __original.call(skill, _tag));
+    };
+});
 
 // Flaming Arrows 2-stage burn: immediate arrow burn aloft + ground fire below; fire morale check only affects same-layer neighbors (§2.8).
 hookIfExists("scripts/skills/actives/rf_flaming_arrows_skill", function(q)

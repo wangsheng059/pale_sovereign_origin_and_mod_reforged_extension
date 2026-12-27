@@ -2252,6 +2252,82 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         ::Time.scheduleEvent(::TimeUnit.Real, 60, waitHud, null);
     }
 
+    local function test_174_delayed_bombs( _arena, _next )
+    {
+        T.caseRun(174, "test_174_delayed_bomb_layers", function(c)
+        {
+            local ox = _arena.X + 4, oy = _arena.Y + 3;
+            local air = spawnMountedFlyer("royal_gryphon", null, ::Const.Faction.Enemy, ox, oy, true);
+            local ground = T.spawnUnit("scripts/entity/tactical/enemies/bandit_thug", ::Const.Faction.Enemy, ox + 1, oy, false);
+            local user = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Player, ox + 4, oy, false);
+            T.ensureVisible(user, ground.getTile());
+            T.ensureVisible(user, air.getTile());
+            T.lightArena();
+            foreach (u in [air, ground]) setExactHP(u, 300);
+            local tile = air.getTile();
+            foreach (row in [
+                ["throw_acid_flask", "onApplyAcid", "applyAcid"],
+                ["throw_holy_water", "onApplyEffect", "applyEffect"],
+                ["rf_throw_grave_chill_bomb_skill", "onApply", "isActorValid"]
+            ])
+            {
+                local sk = ::new("scripts/skills/actives/" + row[0]);
+                user.getSkills().add(sk);
+                local nAir = 0, nGround = 0;
+                // Count actual recipients without applying a dozen persistent effects.
+                sk[row[2]] <- function( u )
+                {
+                    if (F.isAirborne(u)) ++nAir;
+                    else ++nGround;
+                    return false;
+                };
+                ::Math.seedRandom(3652);
+                foreach (target in [air, ground])
+                {
+                    nAir = 0;
+                    nGround = 0;
+                    for (local i = 0; i < 12; ++i)
+                        sk[row[1]].call(sk, { Skill = sk, User = user, TargetTile = target.getTile() });
+                    c.eq(nAir, target == air ? 12 : 0, row[0] + " intended air hits only");
+                    c.eq(nGround, target == ground ? 12 : 0, row[0] + " intended ground hits only");
+                }
+            }
+            foreach (row in [["acid_flask", "flask_single_air"], ["holy_water", "flask_single_air"], ["daze_bomb", "cross_layer_daze"], ["fire_bomb", "ground_only"], ["smoke_bomb", "ground_only"]])
+            {
+                local sling = ::new("scripts/skills/actives/rf_sling_" + row[0] + "_skill");
+                c.eq(F.classifySkill(sling), row[1], "sling variant obeys " + row[1]);
+            }
+
+            local mortar = ::new("scripts/skills/actives/fire_mortar_skill");
+            user.getSkills().add(mortar);
+            mortar.m.AffectedTiles = [tile, ground.getTile()];
+            local airHP = air.getHitpoints(), groundHP = ground.getHitpoints();
+            mortar.onImpact(mortar);
+            c.eq(air.getHitpoints(), airHP, "mortar misses airborne target");
+            c.eq(air.getSkills().hasSkill("effects.shellshocked"), false, "mortar skipped airborne morale and shell shock");
+            c.ok(ground.getHitpoints() < groundHP, "ground target damaged by mortar");
+            c.eq(mortar.m.AffectedTiles.len(), 0, "impact cleanup complete");
+
+            local fire = ::new("scripts/skills/actives/throw_fire_bomb_skill");
+            user.getSkills().add(fire);
+            local ah = air.getHitpoints(), gh = ground.getHitpoints();
+            fire.onApply({ Skill = fire, User = user, TargetTile = ground.getTile() });
+            c.eq(air.getHitpoints(), ah, "no direct ground flame damage to hovering rider");
+            c.ok(ground.getHitpoints() < gh, "ground target still burns");
+            c.ok(tile.Properties.Effect != null && tile.Properties.Effect.Type == "fire", "ground beneath flyer caught fire");
+            F.landActor(air, "active", null, 2);
+            c.ok(air.getHitpoints() < ah, "landing on the burning tile triggers the fire");
+            c.eq(F.HiddenOccupiedTiles.len(), 0, "no hidden tile after callbacks");
+            local center = ground.getTile();
+            ::Tactical.Entities.removeTileEffect(center);
+            for (local d = 0; d < 6; ++d)
+                if (center.hasNextTile(d) && center.getNextTile(d).Properties.Effect != null)
+                    ::Tactical.Entities.removeTileEffect(center.getNextTile(d));
+            foreach (u in [air, ground, user]) T.despawnUnit(u);
+        });
+        _next();
+    }
+
     local function test_171_same_layer_neighbors( _arena, _next )
     {
         T.caseRun(171, "test_171_same_layer_neighbors", function(c)
@@ -2433,6 +2509,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                     function(next) { test_171_same_layer_neighbors(arena, next); },
                     function(next) { test_106_crash_falls_6_scenarios_and_stun_sleep(arena, next); },
                     function(next) { test_173_aloft_knock_out(arena, next); },
+                    function(next) { test_174_delayed_bombs(arena, next); },
                     function(next) { test_107_unified_4quadrant_charge_spectral_and_wheel(arena, next); },
                     function(next) { test_167_mounted_dive_effects(arena, next); },
                     function(next) { test_108_antiair_wingspan_nets_eagle_vulture_and_fire(arena, next); },
