@@ -2398,8 +2398,10 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 if (kind != skel)
                 {
                     c.eq(pet.getHitpoints(), ::Math.floor(pet.getHitpointsMax() / 2.0).tointeger(), tag + "wounds applied once");
-                    c.eq(pet.getSkills().hasSkill("effects.bgp_bound_restraint"), kind >= 104, tag + "bound restraint");
-                    c.eq(pet.getSkills().hasSkill("effects.ac_tamed_restraint"), kind < 104, tag + "tamed restraint");
+                    // Crows, vampiric bats and frost ravens are already undead before binding.
+                    local undead = kind >= ::Const.Companions.TypeList.PaleBarrowCrows;
+                    c.eq(pet.getSkills().hasSkill("effects.bgp_bound_restraint"), undead, tag + "bound restraint");
+                    c.eq(pet.getSkills().hasSkill("effects.ac_tamed_restraint"), !undead, tag + "tamed restraint");
                 }
                 if (kind == 98 || kind == 107 || kind == skel)
                 {
