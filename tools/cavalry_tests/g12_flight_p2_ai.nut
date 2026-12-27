@@ -2328,6 +2328,34 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                         c.ok(restore != null && restore.onEvaluate(u) > 0, "stowed shield can be recovered");
                         if (restore != null && restore.m.ShieldToEquip != null) restore.onExecute(u);
                         c.ok(::MSU.isEqual(items.getItemAtSlot(::Const.ItemSlot.Offhand), shield), "original shield recovered");
+                        local far = riderAt("pegasus", ::Tactical.getTileSquare(x, y - 3), enemy);
+                        F.getState(far).TakeOffRound = -10;
+                        M.getState(far).ChargeRound = -10;
+                        info.Enemies = [far];
+                        T.ensureVisible(u, far.getTile());
+                        items.addToBag(extra);
+                        T.givePerk(u, "scripts/skills/perks/perk_rf_angler");
+                        local training = T.givePerk(u, "scripts/skills/perks/perk_rf_offhand_training");
+                        local switchCost = items.getActionCost([shield, extra]);
+                        u.setActionPoints(switchCost);
+                        u.setFatigue(0);
+                        training.m.IsSpent = true;
+                        u.getSkills().update();
+                        c.ok(pf.findBagNetPlan(u, info) == null, "spent offhand training cannot finance a cast");
+                        training.onTurnStart();
+                        u.getSkills().update();
+                        local trained = pf.findBagNetPlan(u, info);
+                        c.ok(trained != null && far.getTile().getDistanceTo(u.getTile()) == 3, "reserve a free three-hex cast");
+                        if (trained != null)
+                        {
+                            fl.m.Mode = "unbag_net";
+                            fl.m.WeaponToEquip = trained.Net;
+                            fl.onExecute(u);
+                            local actual = u.getSkills().getSkillByID("actives.throw_net");
+                            c.ok(actual != null && actual.getMaxRange() == 3 && actual.getActionPointCost() == 0
+                                && actual.isAffordable() && actual.isUsableOn(far.getTile()), "detached estimate matches equipped skill");
+                            c.eq(u.getActionPoints(), 0, "all AP went to shield removal");
+                        }
                     }
                 }
             }
@@ -2373,6 +2401,98 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             c.ok(ok && seen && threat < 6 && threat > r, "advance outside a visible net's range");
             c.ok(safe > 0 && safe <= r && safe < threat, "close once the net is gone");
             c.eq(r, 3, "real net range for approach");
+        });
+        sweepArenaUnits();
+
+        T.caseRun(196, "plan_a_step_and_throw_against_flight", function(c)
+        {
+            local line = T.findStraightLine(arena, 4).Tiles;
+            local u = dummy(line[0].SquareCoords.X - x, line[0].SquareCoords.Y - y, pets);
+            T.equipLoadout(u, "scripts/items/weapons/fighting_spear", "scripts/items/tools/throwing_net",
+                "scripts/items/armor/mail_shirt", null);
+            u.getBaseProperties().RangedSkill = 135;
+            u.getBaseProperties().ActionPoints = 9;
+            local foe = riderAt("pegasus", line[3], enemy);
+            F.getState(foe).TakeOffRound = -10;
+            M.getState(foe).ChargeRound = -10;
+            local beh = prepareAIAgent(u);
+            local skill = u.getSkills().getSkillByID("actives.throw_net");
+            T.ensureVisible(u, foe.getTile());
+            c.eq(skill.getMaxRange(), 2, "test begins one hex beyond net range");
+            local step = function()
+            {
+                AI.openCache(beh, u, [foe]);
+                local pick = AI.PlanA.netStep(beh, u, [foe], {});
+                AI.closeCache();
+                return pick;
+            };
+            u.setActionPoints(skill.getActionPointCost());
+            c.ok(step() == null, "moving without throw AP is not a counter");
+            u.setActionPoints(9);
+            u.getBaseProperties().RangedSkill = 1;
+            u.getSkills().update();
+            c.ok(step() == null, "do not chase a five percent shot");
+            u.getBaseProperties().RangedSkill = 135;
+            u.getSkills().update();
+            local first = step();
+            c.ok(first != null && first.StepTile.getDistanceTo(foe.getTile()) <= 2, "advance into throw range");
+            if (first == null) return;
+            c.ok(first.PaidAP + skill.getActionPointCost() <= u.getActionPoints()
+                && skill.isUsableOn(foe.getTile(), first.StepTile), "move and legal throw fit in one turn");
+            local full = u.getActionPoints();
+            T.placeAt(u, first.StepTile.SquareCoords.X, first.StepTile.SquareCoords.Y);
+            u.setActionPoints(full - first.PaidAP);
+            T.ensureVisible(u, foe.getTile());
+            local action = F.AI.counterNet(u, [foe], {});
+            c.ok(action != null && action.TargetID == foe.getID() && action.Skill.isAffordable(), "reacquire target after moving");
+            c.ok(beh.onEvaluate(u) > 0 && beh.m.Mode == "counter_net" && beh.revalidateBeforeUse(u),
+                "actual behavior now throws at the visible rider");
+        });
+        sweepArenaUnits();
+
+        T.caseRun(197, "plan_a_protect_vulnerable_flank", function(c)
+        {
+            local line = T.findStraightLine(arena, 6).Tiles;
+            local guard = riderAt("undead_gryphon", line[0]);
+            local foe = riderAt("pegasus", line[3], enemy);
+            local ward = dummy(line[6].SquareCoords.X - x, line[6].SquareCoords.Y - y, pets);
+            ward.setHitpoints(50);
+            local beh = prepareAIAgent(guard);
+            T.ensureVisible(guard, foe.getTile());
+            F.getState(foe).TakeOffRound = -10;
+            M.getState(foe).ChargeRound = -10;
+            local sample = function()
+            {
+                AI.openCache(beh, guard, [foe]);
+                local cover = AI.PlanA.coverThreat(guard, foe);
+                local bias = AI.PlanA.intercept(guard, foe, true, { LethalChance = 0.0, RamKills = false });
+                AI.closeCache();
+                return { Cover = cover, Bias = bias };
+            };
+            local ready = sample();
+            c.ok(F.AI.canFlyerThreatenTile(foe, ward.getTile()) && ready.Cover > 0 && ready.Bias > 0,
+                "a legal dive at a wounded ally attracts aerial interception");
+            c.ok(!AI.PlanA.controls(foe) && AI.PlanA.intercept(foe, guard, true, {}) == 0.0, "no enemy tactics changed");
+            F.getState(foe).TakeOffRound = F.getRound();
+            local locked = sample();
+            c.ok(locked.Cover == 0 && locked.Bias == 0, "no fictitious dive on takeoff");
+            F.getState(foe).TakeOffRound = -10;
+            foe.setActionPoints(0);
+            c.ok(sample().Cover == 0, "one decision cannot reuse a stale threat");
+            foe.setActionPoints(foe.getActionPointsMax());
+            local surveys = 0, old = AI.collectVisibleEnemies;
+            local error = null;
+            AI.collectVisibleEnemies = function(b, a)
+            {
+                if (a.getID() == guard.getID()) ++surveys;
+                return old.call(this, b, a);
+            };
+            try { beh.onEvaluate(guard); }
+            catch (e) { error = e; }
+            AI.collectVisibleEnemies = old;
+            if (error != null) throw error;
+            c.eq(surveys, 1, "one live survey for the ground and air layers");
+            c.ok(AI.cacheFor(guard) == null, "the combined evaluation releases its cache");
         });
         sweepArenaUnits();
         next();
