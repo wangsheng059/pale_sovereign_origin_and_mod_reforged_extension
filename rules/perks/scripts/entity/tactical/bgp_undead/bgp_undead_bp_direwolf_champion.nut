@@ -2,7 +2,7 @@
 this.bgp_undead_bp_direwolf_champion <- this.inherit("scripts/entity/tactical/enemies/direwolf_high", {
 	m = {
 		BGP_MinionName = "亡灵恐狼冠军",
-		BPChampionVariant = 4
+		BPChampionVariant = 0
 	},
 	function getName()
 	{
@@ -85,6 +85,11 @@ this.bgp_undead_bp_direwolf_champion <- this.inherit("scripts/entity/tactical/en
 
 	function onUpdateInjuryLayer()
 	{
+		// During direwolf_high.onInit the native head must still accept its _frenzy suffix.
+		// The champion's complete head is installed only after the inherited setup returns.
+		if (this.m.BPChampionVariant == 0)
+			return this.actor.onUpdateInjuryLayer();
+
 		if (this.getFlags().has("BGP_BPVariant"))
 		{
 			local saved = this.getFlags().getAsInt("BGP_BPVariant");

@@ -549,6 +549,37 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         next();
     }
 
+    local function test_214_champion_direwolf_art( arena, next )
+    {
+        T.caseRun(214, "champion_direwolf_raised_and_pet_art", function(c)
+        {
+            foreach (pet in [false, true])
+            {
+                local key = pet ? "bgp_pet/bgp_pet_bp_direwolf_champion" : "bgp_undead/bgp_undead_bp_direwolf_champion";
+                local u = T.spawnUnit("scripts/entity/tactical/" + key, ::Const.Faction.Player, arena.X + 7, arena.Y + 2, false);
+                foreach (variant in [4, 5])
+                {
+                    if (pet) u.setVariant(variant);
+                    else u.applyBPChampionLook(variant);
+                    local prefix = "bgpu_bp_direwolf_0" + variant;
+                    foreach (pct in [0.5, 1.0])
+                    {
+                        u.setHitpoints(::Math.max(1, ::Math.floor(u.getHitpointsMax() * pct)));
+                        u.onUpdateInjuryLayer();
+                        local head = u.getSprite("head"), body = u.getSprite("body"), mane = u.getSprite("head_frenzy");
+                        c.ok(body.HasBrush && body.getBrush().Name == prefix, key + " body " + variant);
+                        c.ok(head.HasBrush && head.getBrush().Name == prefix + "_head", key + " head " + variant);
+                        c.ok(!mane.Visible && !mane.HasBrush, key + " champion has its own mane");
+                        c.eq(u.getSprite("injury").Visible, pct < 0.66, key + " injury layer " + pct);
+                    }
+                    c.ok(::doesBrushExist(prefix + "_body_dead") && ::doesBrushExist(prefix + "_head_dead"), key + " corpse " + variant);
+                }
+                T.despawnUnit(u);
+            }
+        });
+        next();
+    }
+
     T.registerGroup(mod, "g3", {
         Title = "Single-Entry Raise, Dual-Death Rollback, Soul Bind, Tame & Command",
         Kind = "tactical",
@@ -564,7 +595,8 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 function(next) { test_43_soul_bind_command_tame_dedup(_arena, next); },
                 function(next) { test_201_ghoul_rise_and_coffins(_arena, next); },
                 function(next) { test_206_pyramid_corpses(_arena, next); },
-                function(next) { test_207_pyramid_equipment(_arena, next); }
+                function(next) { test_207_pyramid_equipment(_arena, next); },
+                function(next) { test_214_champion_direwolf_art(_arena, next); }
             ], _done);
         }
     });
