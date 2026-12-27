@@ -41,6 +41,16 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                     }, [this]);
                     c.ok(nested == count && em.getSettlements == saved, "nested unwind");
                     c.eq(em.getSettlements().len(), count, "enumeration");
+                    local caught = false;
+                    try
+                    {
+                        H.withoutBases(em, function()
+                        {
+                            H.withoutBases(em, function() { throw "nested stop"; }, [this]);
+                        }, [this]);
+                    }
+                    catch (e) { caught = e == "nested stop"; }
+                    c.ok(caught && em.getSettlements == saved, "exception restore");
                     local flags = town.getFlags();
                     flags.set("IsPlayerBase", true);
                     flags.set("IsMainBase", false);

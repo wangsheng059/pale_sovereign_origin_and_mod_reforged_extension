@@ -17,7 +17,7 @@ H.withoutBases <- function( _manager, _fn, _args )
         return previous.call(_manager).filter(@(_i, _s) _s.getFlags().get("IsPlayerBase") != true);
     };
     local ret;
-    try { ret = _fn.acall(_args); }
+    try { ret = _fn.pacall(_args); }
     catch (e)
     {
         _manager.getSettlements = previous;

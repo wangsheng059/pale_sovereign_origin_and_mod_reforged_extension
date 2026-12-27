@@ -13,4 +13,4 @@ try
 }
 catch (e) { caught = e == "nested stop"; }
 assert(caught && manager.getSettlements == original);
-print("nested exception restored original enumeration\\n");
+print("nested exception restored original enumeration\n");
