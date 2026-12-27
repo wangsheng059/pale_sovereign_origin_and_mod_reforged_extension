@@ -230,6 +230,10 @@ pub fn generate_candidates_unpruned_rs(b: &FlatBattleState, uid: usize) -> Vec<C
 
 fn generate_candidates_inner(b: &FlatBattleState, uid: usize, max_k: usize, is_wide_enum: bool) -> Vec<CandidateAction> {
     let mut out = Vec::with_capacity(max_k.min(64).max(4));
+    if uid >= b.actors.len() || uid >= b.n_actors {
+        out.push(CandidateAction::new(0, -1, -1, 1000));
+        return out;
+    }
     let a = b.actors[uid];
     out.push(CandidateAction::new(0, a.tile, -1, 1000));
     if !a.alive() || a.tile < 0 {

@@ -433,7 +433,7 @@ struct StepContext<'a> {
 /// Execute one step of an actor under `regime` (`0=default`, `1=cover_screen`, `2=aggressive_hvt`, `3=counter_control`).
 /// Returns `0=END`, `1=ACTED_CONTINUE`, `2=WAIT`.
 pub fn step_actor_regime(b: &mut FlatBattleState, uid: usize, regime: u8) -> u8 {
-    if regime == REGIME_NO_FALLBACK {
+    if regime == REGIME_NO_FALLBACK || uid >= b.n_actors || uid >= b.actors.len() {
         return 0;
     }
     match super::step_by_script(b, uid) {
@@ -462,6 +462,9 @@ fn step_away_from_maw(b: &mut FlatBattleState, uid: usize, regime: u8, maw: usiz
 
 /// The part of `step_actor_regime` after the scripts, for callers that have already asked them.
 pub fn step_ordinary(b: &mut FlatBattleState, uid: usize, regime: u8) -> u8 {
+    if uid >= b.n_actors || uid >= b.actors.len() {
+        return 0;
+    }
     let regime = if regime == REGIME_ENEMY_BC || regime == REGIME_ENEMY_AGGRO_PURE {
         REGIME_ENEMY_AGGRO
     } else {

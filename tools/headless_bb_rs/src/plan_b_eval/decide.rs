@@ -15,6 +15,50 @@ pub fn decide_plan_b_on_state(
 ) -> PlanBDecisionOutput {
     let t0 = Instant::now();
     let fallback_regime = cfg.fallback_regime.min(3);
+    if state.n_actors == 0
+        || state.actors.is_empty()
+        || (!cfg.mode_macro && (root_uid >= state.n_actors || root_uid >= state.actors.len()))
+    {
+        let n_slots = if cfg.mode_macro { 4 } else { 1 };
+        let best_idx = if cfg.mode_macro { fallback_regime } else { 0 };
+        return PlanBDecisionOutput {
+            mode_macro: cfg.mode_macro,
+            regime_idx: fallback_regime,
+            active_regime: ALL_REGIMES[fallback_regime],
+            switched: false,
+            override_active: false,
+            consensus_top1: false,
+            fast_screened: false,
+            best_idx,
+            best_cand: CandidateAction {
+                kind: 0,
+                slot_idx: -1,
+                dest_tile: -1,
+                target_uid: -1,
+                prio_q: 0,
+            },
+            gap: 0.0,
+            combined: vec![0.0; n_slots],
+            cand_q: vec![0.0; n_slots],
+            cand_visits: vec![0; n_slots],
+            nn_probs: None,
+            nn_val: 0.0,
+            nn_ms: 0.0,
+            total_sims: 0,
+            max_depth_reached: 0,
+            min_nodes_expanded: 0,
+            critical_ext: false,
+            elapsed_ms: t0.elapsed().as_secs_f64() * 1000.0,
+            eff_budget_ms: 0,
+            pre_prune_cands: Vec::new(),
+            search_cands: Vec::new(),
+            base_materialized: false,
+            materialized_cand: None,
+            park_after_move: false,
+            follow_up: None,
+            follow_up_meta: FollowUpPlanMeta::default(),
+        };
+    }
     let cur_round = state.round as i64;
 
     // Zero-copy strictly public observation view for ALL decision statistics (zero FoW leakage!)
