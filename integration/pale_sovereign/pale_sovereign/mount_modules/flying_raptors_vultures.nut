@@ -332,7 +332,7 @@ FC.registerEntity("WildEagle", "荒野巨鹰", "荒野巨鹰", "direwolf_orienta
     Row = 0,
     Script = "scripts/entity/tactical/enemies/wild_eagle",
     Variant = 1,
-    NameList = ("DirewolfNames" in ::Const.Strings) ? ::Const.Strings.DirewolfNames : null,
+    NameList = FC.resolveNameList(["DirewolfNames", "PH_DirewolfNames"], ["金眸裂风", "苍穹铁喙", "断脊利爪", "砂暴猎皇", "穿云凶翎", "赤崖霸主", "疾风碎颅", "追日巨翼"]),
     TitleList = null
 }, {
     XP = 290,
@@ -362,7 +362,7 @@ FC.registerEntity("FrostEagle", "荒野寒岭巨鹰", "荒野寒岭巨鹰", "dir
     Row = 0,
     Script = "scripts/entity/tactical/enemies/frost_eagle",
     Variant = 1,
-    NameList = ("DirewolfNames" in ::Const.Strings) ? ::Const.Strings.DirewolfNames : null,
+    NameList = FC.resolveNameList(["DirewolfNames", "PH_DirewolfNames"], ["霜冠白皇", "冰渊裂爪", "寒岭暴风", "凛冬铁喙", "雪暴苍翎", "冻原猎主", "碎冰银翼", "极寒凶眸"]),
     TitleList = null
 }, {
     XP = 340,
@@ -392,7 +392,7 @@ FC.registerEntity("BPAshVulture", "荒野腐鹫", "荒野腐鹫", "hyena_orienta
     Row = 0,
     Script = "scripts/entity/tactical/enemies/bp_ash_vulture",
     Variant = 1,
-    NameList = ("HyenaNames" in ::Const.Strings) ? ::Const.Strings.HyenaNames : null,
+    NameList = FC.resolveNameList(["HyenaNames", "PH_GhoulNames"], ["焦骨食尸王", "灰烬秃皇", "沙冢裂喉", "腐风黑喙", "枯骨阴影", "噬魂死翼", "荒漠丧钟", "血喙老鹫"]),
     TitleList = null
 }, {
     XP = 250,
@@ -422,7 +422,7 @@ FC.registerEntity("BPGargoyle", "石像鬼", "石像鬼", "golem_orientation", :
     Row = 0,
     Script = "scripts/entity/tactical/enemies/bp_gargoyle",
     Variant = 1,
-    NameList = null,
+    NameList = FC.resolveNameList(["AncientDeadNames"], ["阿卡德", "萨尔贡", "纳拉姆", "乌尔南", "黑曜守望", "断塔残翼", "玄石卫戍", "古殿铁翼"]),
     TitleList = null
 }, {
     XP = 350,
@@ -462,21 +462,21 @@ FC.queueDynamicBlock({
 FC.queueDynamicParty({
     ID = "WildEagles",
     HardMin = 2,
-    HardMax = 5,
+    HardMax = 20,
     DefaultFigure = "figure_eagle",
     DynamicDefs = { UnitBlocks = [{ BaseID = "UnitBlock.Pale.WildEagles" }] }
 });
 FC.queueDynamicParty({
     ID = "FrostEagles",
     HardMin = 2,
-    HardMax = 4,
+    HardMax = 20,
     DefaultFigure = "figure_frost_eagle",
     DynamicDefs = { UnitBlocks = [{ BaseID = "UnitBlock.Pale.FrostEagles" }] }
 });
 FC.queueDynamicParty({
     ID = "AshVultures",
     HardMin = 2,
-    HardMax = 5,
+    HardMax = 20,
     DefaultFigure = "figure_vulture",
     DynamicDefs = { UnitBlocks = [{ BaseID = "UnitBlock.Pale.AshVultures" }] }
 });
@@ -524,6 +524,10 @@ FC.makeArenaTroopEntry <- function( _troopKey, _factionID )
     };
 };
 
+FC.ArenaDailyTwistChance <- 38;
+FC.ArenaNomadHawkChance <- 40;
+FC.ArenaTourneyTwistChance <- 45;
+
 FC.planDailyArenaFlightTwist <- function( _contract )
 {
     if (_contract == null || !F.isEnabled())
@@ -537,7 +541,7 @@ FC.planDailyArenaFlightTwist <- function( _contract )
     if (wins < 3)
         return;
 
-    // ~24% chance to roll a special §5.2 aerial arena bout (items ①–⑥); item ⑦ rolls when a nomad bout appears at >=5 wins.
+    // 38% chance to roll a special §5.2 aerial arena bout (items ①–⑥); item ⑦ rolls at 40% when a nomad bout appears at >=5 wins.
     local pool = [];
     pool.push({ ID = "wild_eagle", Weight = 6, Bonus = 50, Desc = "荒野巨鹰" });
     pool.push({ ID = "bp_ash_vulture", Weight = 5, Bonus = 25, Desc = "荒野腐鹫" });
@@ -551,7 +555,7 @@ FC.planDailyArenaFlightTwist <- function( _contract )
         pool.push({ ID = "wild_gryphon", Weight = 5, Bonus = 150, Desc = "荒野狮鹫" });
     }
 
-    if (::Math.rand(1, 100) > 24)
+    if (::Math.rand(1, 100) > this.ArenaDailyTwistChance)
         return;
 
     local totalW = 0;
@@ -599,7 +603,7 @@ FC.planTournamentRoundFlightTwist <- function( _contract )
     flags.set("PaleArenaFlightKind", "");
     flags.set("PaleArenaTwist", "");
 
-    if (::Math.rand(1, 100) > 30)
+    if (::Math.rand(1, 100) > this.ArenaTourneyTwistChance)
         return;
 
     local pool = [];
@@ -676,8 +680,8 @@ FC.applyArenaFlightEntities <- function( _entities )
     if (enemyIndices.len() == 0)
         return;
 
-    // Daily Arena ⑦ fallback: if no beast twist was pre-rolled, >=5 wins nomad/blade-dancer bouts have 25% chance to include 1 eagle-mounted Desert Hawk!
-    if (!isTourney && kind == "" && this.getArenaFightsWon() >= 5 && hasNomadOrDancer && ::Math.rand(1, 100) <= 25)
+    // Daily Arena ⑦ fallback: if no beast twist was pre-rolled, >=5 wins nomad/blade-dancer bouts have 40% chance to include 1 eagle-mounted Desert Hawk!
+    if (!isTourney && kind == "" && this.getArenaFightsWon() >= 5 && hasNomadOrDancer && ::Math.rand(1, 100) <= this.ArenaNomadHawkChance)
     {
         kind = "desert_hawk";
         if (flags != null)

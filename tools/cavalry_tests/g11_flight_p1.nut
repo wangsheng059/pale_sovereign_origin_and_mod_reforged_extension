@@ -2044,8 +2044,8 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         c.eq(visRider.getSprite("pale_mount_armor_front").getBrush().Name, "pale_marmor_front_test_wing_barding_heavy_air", "airborne wing barding front brush");
         c.eq(visRider.getSprite(FV.ShadowSpriteID).Visible, true, "airborne rider ground shadow sprite visible");
         c.eq(visRider.getSpriteOffset(FV.ShadowSpriteID).Y, -8, "airborne ground shadow Y offset == -8");
-        c.eq(visRider.getSpriteOffset("pale_mount_back").Y, 12, "airborne mount Y hover lift == +12");
-        c.ok(visRider.getSpriteOffset("body").Y <= 32 && visRider.getSpriteOffset("body").Y >= 22, "airborne rider body Y capped <= 32 (got " + visRider.getSpriteOffset("body").Y + ")");
+        c.eq(visRider.getSpriteOffset("pale_mount_back").Y, FV.MountHoverLiftY, "airborne mount Y hover lift == +" + FV.MountHoverLiftY);
+        c.ok(visRider.getSpriteOffset("body").Y <= FV.RiderHoverCapY && visRider.getSpriteOffset("body").Y >= FV.RiderHoverLiftY, "airborne rider body Y coupled lift <= " + FV.RiderHoverCapY + " (got " + visRider.getSpriteOffset("body").Y + ")");
 
         // Airborne + Wing Injury -> _air_wingdmg
         M.getState(visRider).Record.Dur = 30;
@@ -2066,11 +2066,11 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         FV.refreshActor(visRider, true);
         c.eq(visRider.getSprite("pale_mount_back").getBrush().Name, "pale_mount_back_test_fly_heavy", "grounded healthy mount brush");
 
-        // Solo flyer 4 states + +18 Y lift
+        // Solo flyer 4 states + +SoloHoverLiftY Y lift
         local visSolo = spawnSoloPlaceholder("pale_test_flyer_medium", ::Const.Faction.Enemy, ox + 4, oy);
         FV.refreshActor(visSolo, true);
         c.eq(visSolo.getSprite("body").getBrush().Name, "pale_test_flyer_medium_air", "solo flyer airborne brush");
-        c.eq(visSolo.getSpriteOffset("body").Y, 18, "solo flyer airborne body Y lift == +18");
+        c.eq(visSolo.getSpriteOffset("body").Y, FV.SoloHoverLiftY, "solo flyer airborne body Y lift == +" + FV.SoloHoverLiftY);
         visSolo.setHitpoints(::Math.max(1, (visSolo.getHitpointsMax() * 0.20).tointeger()));
         F.refreshWingInjury(visSolo, true);
         FV.refreshActor(visSolo, true);

@@ -87,6 +87,7 @@ this.wyvern_scales_upgrade <- ::inherit("scripts/items/armor_upgrades/armor_upgr
         skills.removeByID("effects.spider_poison");
         skills.removeByID("effects.goblin_poison");
         skills.removeByID("effects.pale_wyvern_poison");
+        skills.removeByID("effects.pale_wyvern_bone_poison");
         skills.removeByID("effects.pale_wyvern_thorns_poison");
     }
 

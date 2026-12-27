@@ -2121,6 +2121,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
 
             T.startFlatCombat(_ws, "CavFlightP2_G12", [dummySpec], function( _ts )
             {
+                T.enableTurbo50(_ts);
                 local arena = T.prepareFlatArena(12, 8);
                 // Keep arena lit on every controlled AI evaluation (same pattern as g6_heuristic_ai.nut) so parked activeEntity sight never hides arena tiles.
                 local savedAI = {};
@@ -2156,6 +2157,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                     function(next) { restoreAILight(); test_117_placeholder_squad_mirror_battles_zero_deadlock(arena, next); }
                 ], function()
                 {
+                    T.disableTurbo50(_ts);
                     restoreAILight();
                     cleanupFlightTestPlaceholders();
                     _done(_ts);

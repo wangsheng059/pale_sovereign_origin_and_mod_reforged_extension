@@ -1,0 +1,102 @@
+{
+  "pegasus": {
+    "sc": 1.25,
+    "seat": [
+      -4,
+      23
+    ],
+    "folded_wh": [
+      174,
+      119
+    ],
+    "tilt_deg": 0.0,
+    "dy_ends": 0.0,
+    "rim_std": 0.492,
+    "face_overlap_pct": 0.0,
+    "saddle_gap": 0.0,
+    "wreck_wh": [
+      152,
+      64
+    ]
+  },
+  "royal_pegasus": {
+    "sc": 1.26,
+    "seat": [
+      -4,
+      23
+    ],
+    "folded_wh": [
+      158,
+      119
+    ],
+    "tilt_deg": -0.222,
+    "dy_ends": 0.333,
+    "rim_std": 0.487,
+    "face_overlap_pct": 0.0,
+    "saddle_gap": 0.0,
+    "wreck_wh": [
+      152,
+      64
+    ]
+  },
+  "sanctum_pegasus": {
+    "sc": 1.26,
+    "seat": [
+      -4,
+      23
+    ],
+    "folded_wh": [
+      173,
+      119
+    ],
+    "tilt_deg": -0.222,
+    "dy_ends": 0.333,
+    "rim_std": 0.491,
+    "face_overlap_pct": 0.0,
+    "saddle_gap": 0.0,
+    "wreck_wh": [
+      152,
+      64
+    ]
+  },
+  "undead_pegasus": {
+    "sc": 1.25,
+    "seat": [
+      -4,
+      26
+    ],
+    "folded_wh": [
+      155,
+      118
+    ],
+    "tilt_deg": -0.227,
+    "dy_ends": 0.333,
+    "rim_std": 0.586,
+    "face_overlap_pct": 0.0,
+    "saddle_gap": 0.0,
+    "wreck_wh": [
+      154,
+      65
+    ]
+  },
+  "bone_pegasus": {
+    "sc": 1.26,
+    "seat": [
+      -4,
+      26
+    ],
+    "folded_wh": [
+      156,
+      113
+    ],
+    "tilt_deg": -0.222,
+    "dy_ends": 0.333,
+    "rim_std": 0.524,
+    "face_overlap_pct": 0.0,
+    "saddle_gap": 0.0,
+    "wreck_wh": [
+      154,
+      65
+    ]
+  }
+}

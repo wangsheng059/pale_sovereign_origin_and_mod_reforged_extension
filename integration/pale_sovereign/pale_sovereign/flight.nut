@@ -943,9 +943,9 @@ F.registerSkillLayerRule <- function( _skillID, _rule )
 
 // Wrap M.calcMountFatigueMax & M.calcMountFatigueRec externally to apply FlightFatTierGrowth, MountFatBonus & 12-16 base ground recovery (§2.4 & #152).
 local origCalcMountFatigueMax = M.calcMountFatigueMax;
-M.calcMountFatigueMax = function( _mountID, _armorID = "", _riderWeight = 0, _isSpectral = false )
+M.calcMountFatigueMax = function( _mountID, _armorID = "", _riderWeight = 0, _isSpectral = false, _isChamp = false )
 {
-    local baseVal = origCalcMountFatigueMax.call(this, _mountID, _armorID, _riderWeight, _isSpectral);
+    local baseVal = origCalcMountFatigueMax.call(this, _mountID, _armorID, _riderWeight, _isSpectral, _isChamp);
     if (!(_mountID in this.Mounts) || !F.isFlyingMount(_mountID))
         return baseVal;
 
@@ -956,7 +956,8 @@ M.calcMountFatigueMax = function( _mountID, _armorID = "", _riderWeight = 0, _is
     local bonus = ("MountFatBonus" in def && def.MountFatBonus != null)
         ? def.MountFatBonus
         : (_mountID == "bone_dragon" ? 14 : (_mountID == "sanctum_gryphon" ? 10 : ((_mountID == "nether_bone_wyvern" || _mountID == "nether_iron_wyvern") ? 12 : 0)));
-    local baseMax = fam.MountFatMax + F.FlightFatTierGrowth[tierIdx] + (isUndead ? this.MountFatUndeadMaxBonus : 0) + bonus;
+    local champBonus = _isChamp ? this.ChampFatMaxBonus : 0;
+    local baseMax = fam.MountFatMax + F.FlightFatTierGrowth[tierIdx] + (isUndead ? this.MountFatUndeadMaxBonus : 0) + bonus + champBonus;
     local armorPen = (_armorID != null && _armorID in this.Armors) ? this.ArmorClasses[this.Armors[_armorID].Class].MountFatPenalty : 0;
     local coeff = isUndead ? this.MountFatWeightCoeffUndead : this.MountFatWeightCoeffLiving;
     local weightPen = this.floor(::Math.max(0, _riderWeight) * coeff).tointeger();
@@ -964,15 +965,15 @@ M.calcMountFatigueMax = function( _mountID, _armorID = "", _riderWeight = 0, _is
 };
 
 local origCalcMountFatigueRec = M.calcMountFatigueRec;
-M.calcMountFatigueRec = function( _mountID, _isSpectral = false )
+M.calcMountFatigueRec = function( _mountID, _isSpectral = false, _isChamp = false )
 {
-    local baseRec = origCalcMountFatigueRec.call(this, _mountID, _isSpectral);
+    local baseRec = origCalcMountFatigueRec.call(this, _mountID, _isSpectral, _isChamp);
     if (!(_mountID in this.Mounts) || !F.isFlyingMount(_mountID))
         return baseRec;
     local def = this.Mounts[_mountID];
     local fam = this.Families[def.Family];
     local isUndead = def.Undead || _isSpectral;
-    return fam.MountFatRec + (isUndead ? this.MountFatUndeadRecBonus : 0);
+    return fam.MountFatRec + (isUndead ? this.MountFatUndeadRecBonus : 0) + (_isChamp ? this.ChampFatRecBonus : 0);
 };
 
 // ───────────────────────── Identity & Actor Flight State ─────────────────────────
@@ -1263,6 +1264,7 @@ F.isAirborne <- function( _actor )
     local st = this.getState(_actor);
     return st != null && st.Stance == "airborne" && this.isFlyer(_actor);
 };
+F.isFlying <- F.isAirborne;
 
 F.sameLayer <- function( _a, _b )
 {
@@ -1887,7 +1889,7 @@ F.getPostTakeOffHoverTurns <- function( _actor )
 };
 
 // Camp preparation & item tooltip preview: battle-start airborne hover turns from 0 mount fatigue (§7.7.3 ④).
-F.getOpenBattleHoverTurns <- function( _actor, _mountID = null, _armorID = null, _isSpectral = false )
+F.getOpenBattleHoverTurns <- function( _actor, _mountID = null, _armorID = null, _isSpectral = false, _isChamp = null )
 {
     local info = this.parseActorOrPreviewArg(_actor);
     local actor = info.Actor;
@@ -1897,7 +1899,8 @@ F.getOpenBattleHoverTurns <- function( _actor, _mountID = null, _armorID = null,
         return 0;
     local aid = _armorID != null ? _armorID : (record != null && record.ArmorVal > 0 ? record.Armor : "");
     local load = info.LoadWeight;
-    local fatMax = M.calcMountFatigueMax(mid, aid, load, _isSpectral || info.IsSpectral);
+    local isChamp = _isChamp != null ? (_isChamp == true) : (record != null ? M.isChampRecord(record) : false);
+    local fatMax = M.calcMountFatigueMax(mid, aid, load, _isSpectral || info.IsSpectral, isChamp);
     local wingInj = record != null ? this.isRecordWingInjured(record) : false;
     local hoverArg = (_isSpectral && actor == null && typeof _actor != "table")
         ? { loadWeight = load, isSpectral = true, riderSelfWeight = 0 }

@@ -16,16 +16,9 @@ local FC = ("FlightContent" in S && S.FlightContent != null) ? S.FlightContent :
     PendingDSParties = [],
     AfterHooksCallbacks = [],
     WorldAfterHooksInstalled = false,
-    PerBattleMountCaps = {
-        sanctum_pegasus = 2,
-        royal_gryphon = 1,
-        dread_gryphon = 1
-    },
-    PerBattleUnitFlyingCaps = {
-        desert_stalker = 2,
-        nomad_archer = 2,
-        rr_skeleton_archer = 2
-    }
+    WildRoamerTriggerChance = 55,
+    PerBattleMountCaps = {},
+    PerBattleUnitFlyingCaps = {}
 };
 S.FlightContent <- FC;
 
@@ -74,10 +67,28 @@ FC.registerWingArmor <- function( _id, _def )
 
 // Idempotent Reforged.Entities.addEntity wrapper populating Const.EntityType, Const.World.Spawn.Troops,
 // Const.Tactical.Actor, RF_ScriptToTroopMap, and AC_PH_Compat beast champion cap registries.
+FC.resolveNameList <- function( _keys, _fallback )
+{
+    if ("Strings" in ::Const && ::Const.Strings != null && _keys != null)
+    {
+        foreach (k in _keys)
+        {
+            if ((k in ::Const.Strings) && ::Const.Strings[k] != null && typeof ::Const.Strings[k] == "array" && ::Const.Strings[k].len() > 0)
+                return ::Const.Strings[k];
+        }
+    }
+    return _fallback;
+};
+
 FC.registerEntity <- function( _key, _name, _namePlural, _orientationIcon, _defaultFaction, _troopDef, _actorDef, _isBeast = false )
 {
     if (!("EntityType" in ::Const))
         return null;
+    if (_troopDef != null && ("Variant" in _troopDef) && _troopDef.Variant > 0
+        && (!("NameList" in _troopDef) || _troopDef.NameList == null || typeof _troopDef.NameList != "array" || _troopDef.NameList.len() == 0))
+    {
+        _troopDef.NameList <- [_name];
+    }
     if (!(_key in ::Const.EntityType))
     {
         if ("Reforged" in ::getroottable() && ::Reforged != null && "Entities" in ::Reforged)
@@ -586,6 +597,13 @@ mod.hook("scripts/skills/skill_container", function(q)
     };
 });
 
+// Register Named Wyvern Bone Javelin in vanilla/Reforged NamedWeapons pool (universal across all origins).
+if ("Items" in ::Const && "NamedWeapons" in ::Const.Items && ::Const.Items.NamedWeapons != null)
+{
+    if (::Const.Items.NamedWeapons.find("weapons/named/named_wyvern_bone_javelin") == null)
+        ::Const.Items.NamedWeapons.push("weapons/named/named_wyvern_bone_javelin");
+}
+
 // ───────────────────────── 5. P3 Tactical Entity Registration (§5.1, §6.1, §6.3) ─────────────────────────
 FC.registerEntity("OrcShaman", "兽人萨满", "兽人萨满", "orc_01_orientation", ::Const.FactionType.Orcs, {
     Unit = {
@@ -593,12 +611,12 @@ FC.registerEntity("OrcShaman", "兽人萨满", "兽人萨满", "orc_01_orientati
         Troop = "OrcShaman",
         Figure = "figure_orc_05"
     },
-    Strength = 30,
-    Cost = 28,
+    Strength = 55,
+    Cost = 55,
     Row = 2,
     Script = "scripts/entity/tactical/enemies/orc_shaman",
     Variant = 1,
-    NameList = ("OrcWarlordNames" in ::Const.Strings) ? ::Const.Strings.OrcWarlordNames : null,
+    NameList = FC.resolveNameList(["OrcWarlordNames", "OrcNames"], ["古尔丹姆", "莫格什", "扎格纳克", "乌尔戈什", "碎颅图腾", "黑骨巫喉", "血眼萨满", "铁颚咒师"]),
     TitleList = null
 }, {
     XP = 320,
@@ -623,28 +641,28 @@ FC.registerEntity("OrcSkyRaider", "兽人翼袭手", "兽人翼袭手", "orc_01_
         Troop = "OrcSkyRaider",
         Figure = "figure_wyvern"
     },
-    Strength = 38,
-    Cost = 36,
+    Strength = 54,
+    Cost = 54,
     Row = 1,
     Script = "scripts/entity/tactical/enemies/orc_sky_raider",
     Variant = 1,
-    NameList = ("OrcWarlordNames" in ::Const.Strings) ? ::Const.Strings.OrcWarlordNames : null,
+    NameList = FC.resolveNameList(["OrcWarlordNames", "OrcNames"], ["格罗姆什", "斯卡格", "德拉戈", "克鲁格", "裂风黑爪", "碎盾飞屠", "断翼狂牙", "雷吼掠手"]),
     TitleList = null
 }, {
-    XP = 340,
+    XP = 380,
     ActionPoints = 9,
-    Hitpoints = 135,
-    Bravery = 60,
-    Stamina = 125,
-    MeleeSkill = 64,
-    RangedSkill = 60,
-    MeleeDefense = 6,
-    RangedDefense = 4,
+    Hitpoints = 170,
+    Bravery = 78,
+    Stamina = 130,
+    MeleeSkill = 72,
+    RangedSkill = 70,
+    MeleeDefense = 8,
+    RangedDefense = 5,
     Initiative = 95,
     FatigueEffectMult = 1.0,
     MoraleEffectMult = 1.0,
     Armor = [0, 0],
-    FatigueRecoveryRate = 15
+    FatigueRecoveryRate = 26
 }, false);
 
 FC.registerEntity("OrcWyvernRider", "兽人飞龙骑手", "兽人飞龙骑手", "orc_03_orientation", ::Const.FactionType.Orcs, {
@@ -653,28 +671,28 @@ FC.registerEntity("OrcWyvernRider", "兽人飞龙骑手", "兽人飞龙骑手", 
         Troop = "OrcWyvernRider",
         Figure = "figure_wyvern"
     },
-    Strength = 54,
-    Cost = 52,
+    Strength = 84,
+    Cost = 84,
     Row = 1,
     Script = "scripts/entity/tactical/enemies/orc_wyvern_rider",
     Variant = 1,
-    NameList = ("OrcWarlordNames" in ::Const.Strings) ? ::Const.Strings.OrcWarlordNames : null,
+    NameList = FC.resolveNameList(["OrcWarlordNames", "OrcNames"], ["博格尔", "卡格什", "乌格鲁克", "戈尔巴什", "龙脊霸主", "铁翼暴君", "黑鳞屠夫", "裂穹督军"]),
     TitleList = null
 }, {
-    XP = 460,
+    XP = 580,
     ActionPoints = 9,
-    Hitpoints = 170,
-    Bravery = 72,
-    Stamina = 140,
-    MeleeSkill = 72,
-    RangedSkill = 64,
-    MeleeDefense = 10,
+    Hitpoints = 230,
+    Bravery = 95,
+    Stamina = 150,
+    MeleeSkill = 80,
+    RangedSkill = 72,
+    MeleeDefense = 12,
     RangedDefense = 5,
     Initiative = 90,
     FatigueEffectMult = 1.0,
     MoraleEffectMult = 1.0,
     Armor = [0, 0],
-    FatigueRecoveryRate = 15
+    FatigueRecoveryRate = 30
 }, false);
 
 FC.registerEntity("WildWyvernYoung", "荒野双足飞龙幼龙", "荒野双足飞龙幼龙", "lindwurm_orientation", ::Const.FactionType.Beasts, {
@@ -687,8 +705,8 @@ FC.registerEntity("WildWyvernYoung", "荒野双足飞龙幼龙", "荒野双足�
     Cost = 46,
     Row = 0,
     Script = "scripts/entity/tactical/enemies/wild_wyvern_young",
-    Variant = 1,
-    NameList = ("LindwurmNames" in ::Const.Strings) ? ::Const.Strings.LindwurmNames : null,
+    Variant = 0,
+    NameList = null,
     TitleList = null
 }, {
     XP = 380,
@@ -718,7 +736,7 @@ FC.registerEntity("WildWyvern", "荒野双足飞龙", "荒野双足飞龙", "lin
     Row = 0,
     Script = "scripts/entity/tactical/enemies/wild_wyvern",
     Variant = 1,
-    NameList = ("LindwurmNames" in ::Const.Strings) ? ::Const.Strings.LindwurmNames : null,
+    NameList = FC.resolveNameList(["LindwurmNames", "PH_LindwurmNames"], ["裂崖毒翼", "黑鳞灾厄", "腐沼霸主", "噬铁龙母", "冥风棘尾", "断峰苍翼", "腥雾巨颚", "焦岩凶龙"]),
     TitleList = null
 }, {
     XP = 580,
@@ -768,12 +786,12 @@ FC.registerEntity("BPFlamewingWyvernBoss", "炎翼双足飞龙", "炎翼双足�
 }, true);
 
 // ───────────────────────── 6. P3 DynamicSpawns & World Party Post-Processing (§4 & §5.1) ─────────────────────────
-FC.queueDynamicUnit({ ID = "Unit.Pale.OrcShaman", Troop = "OrcShaman", Figure = "figure_orc_05", StartingResourceMin = 220, HardMax = 2 });
+FC.queueDynamicUnit({ ID = "Unit.Pale.OrcShaman", Troop = "OrcShaman", Figure = "figure_orc_05", StartingResourceMin = 220 });
 FC.queueDynamicUnit({ ID = "Unit.Pale.OrcSkyRaider", Troop = "OrcSkyRaider", Figure = "figure_wyvern", StartingResourceMin = 210 });
 FC.queueDynamicUnit({ ID = "Unit.Pale.OrcWyvernRider", Troop = "OrcWyvernRider", Figure = "figure_wyvern", StartingResourceMin = 300 });
 FC.queueDynamicUnit({ ID = "Unit.Pale.WildWyvernYoung", Troop = "WildWyvernYoung", Figure = "figure_wyvern" });
 FC.queueDynamicUnit({ ID = "Unit.Pale.WildWyvern", Troop = "WildWyvern", Figure = "figure_wyvern", StartingResourceMin = 150 });
-FC.queueDynamicUnit({ ID = "Unit.Pale.BPFlamewingWyvernBoss", Troop = "BPFlamewingWyvernBoss", Figure = "figure_flamewing_wyvern", StartingResourceMin = 380, HardMax = 1 });
+FC.queueDynamicUnit({ ID = "Unit.Pale.BPFlamewingWyvernBoss", Troop = "BPFlamewingWyvernBoss", Figure = "figure_flamewing_wyvern", StartingResourceMin = 380 });
 
 FC.queueDynamicBlock({
     ID = "UnitBlock.Pale.WildWyverns",
@@ -788,7 +806,7 @@ FC.queueDynamicBlock({
 FC.queueDynamicParty({
     ID = "WildWyverns",
     HardMin = 1,
-    HardMax = 5,
+    HardMax = 20,
     DefaultFigure = "figure_wyvern",
     DynamicDefs = {
         UnitBlocks = [
@@ -797,8 +815,101 @@ FC.queueDynamicParty({
     }
 });
 
-// Post-spawn ecological & faction party injection (runs cleanly inside E.BatchDepth before E.finalizeWorldEntity,
-// gated by F.isEnabled(), respecting exact Day thresholds, HardMax caps, <=25% Orc rider cap, and BP 2-Boss / <90d contract ban).
+// Budget-equivalent regular foot-unit replacement eligibility check:
+// strictly excludes leaders, warlords, shamans, knights, necromancers/vampire lords, liches/savants,
+// champions (Variant > 0), mounted riders, and newly injected flight/shaman units.
+FC.ForbiddenReplacementTokens <- [
+    "warlord", "leader", "shaman", "knight", "necromancer", "vampire", "lich", "savant",
+    "priest", "boss", "champion", "marshal", "herald", "sergeant", "standard_bearer",
+    "legatus", "centurion", "bodyguard", "praetorian", "honor_guard", "hero", "huskarl",
+    "chosen", "beastmaster", "drummer", "madman", "king", "overseer", "wolfrider",
+    "_rider", "pegasus", "gryphon", "wyvern", "gargoyle", "vulture", "eagle",
+    "frost_raven", "barrow_crows", "vampiric_bat", "chief", "executioner"
+];
+
+FC.ReplaceableFootScripts <- {
+    // Orcs
+    orc_young = true,
+    orc_berserker = true,
+    orc_warrior = true,
+    // Goblins
+    goblin_fighter = true,
+    goblin_skirmisher = true,
+    goblin_ambusher = true,
+    goblin_ambusher_low = true,
+    // Barbarians
+    barbarian_thrall = true,
+    barbarian_marauder = true,
+    rr_barbarian_axe_hurler = true,
+    rr_barbarian_ironbreaker = true,
+    // Nobles
+    noble_footman = true,
+    noble_billman = true,
+    noble_arbalester = true,
+    footman = true,
+    billman = true,
+    arbalester = true,
+    rf_footman = true,
+    rf_billman = true,
+    rf_man_at_arms = true,
+    rf_squire = true,
+    // Undead (Ancient / Zombie / Draugr)
+    zombie = true,
+    zombie_yeoman = true,
+    zombie_nomad = true,
+    zombie_betrayer = true,
+    zombie_treasure_hunter = true,
+    rf_zombie_orc = true,
+    rf_zombie_orc_young = true,
+    rf_zombie_orc_berserker = true,
+    rf_zombie_orc_warrior = true,
+    skeleton_light = true,
+    skeleton_medium = true,
+    skeleton_medium_polearm = true,
+    skeleton_heavy = true,
+    skeleton_heavy_polearm = true,
+    rf_skeleton_decanus = true,
+    rf_skeleton_medium_elite = true,
+    rf_skeleton_medium_elite_polearm = true,
+    rf_skeleton_heavy_elite = true,
+    rr_skeleton_warrior = true,
+    rr_skeleton_archer = true,
+    rr_skeleton_ash = true,
+    rr_skeleton_berserker = true,
+    rr_skeleton_skullwarrior = true,
+    rr_skeleton_ancient = true,
+    black_pyramid_mummy = true,
+    rf_draugr_thrall = true,
+    rf_draugr_warrior = true
+};
+
+FC.isReplaceableFootTroop <- function( _tr )
+{
+    if (_tr == null || typeof _tr != "table" || !("Script" in _tr) || typeof _tr.Script != "string")
+        return false;
+    if (("PaleFlightInjectedTroop" in _tr) && _tr.PaleFlightInjectedTroop)
+        return false;
+    if (("Variant" in _tr) && _tr.Variant > 0)
+        return false;
+    local sc = _tr.Script;
+    if ((sc in E.MountedToMeta) || sc.find("/mounted/") != null)
+        return false;
+    local slash = -1;
+    for (local i = sc.len() - 1; i >= 0; --i)
+        if (sc.slice(i, i + 1) == "/") { slash = i; break; }
+    local baseName = slash >= 0 ? sc.slice(slash + 1) : sc;
+    foreach (tok in this.ForbiddenReplacementTokens)
+        if (baseName.find(tok) != null)
+            return false;
+    if (baseName in this.ReplaceableFootScripts)
+        return true;
+    if (baseName.find("rf_goblin_") == 0 || baseName.find("rr_goblin_") == 0 || baseName.find("rf_barbarian_") == 0)
+        return true;
+    return false;
+};
+
+// Post-spawn ecological & faction party injection with Budget-Equivalent Strength Replacement:
+// removes regular low/mid-tier foot units matching added Strength while keeping >= max(4, ceil(origFootCount * 0.50)) original foot units.
 FC.injectFactionAirSupport <- function( _party, _spawnListID = "" )
 {
     if (_party == null || ::MSU.isNull(_party) || !F.isEnabled())
@@ -824,10 +935,10 @@ FC.injectFactionAirSupport <- function( _party, _spawnListID = "" )
     try { activeContract = ::World.Contracts.getActiveContract(); } catch (eC) { activeContract = null; }
     local isContractSpawn = activeContract != null;
 
-    // Scan existing composition & total strength budget
+    // Scan existing composition, total strength budget, and initial replaceable regular foot-unit headcount
     local totalStr = 0;
+    local origFootCount = 0;
     local hasOrc = 0, hasGoblin = 0, hasNoble = 0, hasBarbarian = 0, hasDraugr = 0, hasVampire = 0, hasAncient = 0, hasZombie = 0;
-    local bpBossCount = 0;
     foreach (tr in troops)
     {
         if (tr == null || !("Script" in tr) || typeof tr.Script != "string")
@@ -835,145 +946,236 @@ FC.injectFactionAirSupport <- function( _party, _spawnListID = "" )
         local sc = tr.Script;
         if ("Strength" in tr)
             totalStr += tr.Strength;
+        if (FC.isReplaceableFootTroop(tr))
+            ++origFootCount;
         if (sc.find("/orc_") != null) ++hasOrc;
         if (sc.find("/goblin_") != null) ++hasGoblin;
-        if (sc.find("/noble_") != null || sc.find("/footman") != null || sc.find("/billman") != null || sc.find("/knight") != null) ++hasNoble;
+        if (sc.find("/noble_") != null || sc.find("/footman") != null || sc.find("/billman") != null || sc.find("/arbalester") != null || sc.find("/knight") != null) ++hasNoble;
         if (sc.find("/barbarian_") != null) ++hasBarbarian;
         if (sc.find("/rf_draugr_") != null) ++hasDraugr;
         if (sc.find("/vampire") != null || sc.find("/rf_vampire") != null) ++hasVampire;
         if (sc.find("/skeleton_") != null || sc.find("/rf_skeleton_") != null || sc.find("/rr_skeleton_") != null || sc.find("/black_pyramid_") != null) ++hasAncient;
         if (sc.find("/zombie") != null || sc.find("/rf_zombie") != null) ++hasZombie;
-        if (sc.find("black_pyramid_") != null || (("Variant" in tr) && tr.Variant > 0 && ::AC_PH_Compat.isBeastScript(sc)))
-            ++bpBossCount;
     }
 
+    local minFootFloor = ::Math.max(4, ::Math.ceil(origFootCount * 0.50).tointeger());
+    local repState = {
+        RemovedStr = 0,
+        AddedStr = 0,
+        ReplacedCount = 0
+    };
+
     local rng = E.makeRng(E.getOrCreateSeed(_party) + 7919);
-    local addByTroopKey = function( _troopKey, _allowChamp = false )
+    local replaceFootWithTroop = function( _troopKey, _allowChamp = false )
     {
         if (!(_troopKey in ::Const.World.Spawn.Troops))
             return false;
+        local curTroops = _party.getTroops();
+        if (curTroops == null)
+            return false;
         local tdef = ::Const.World.Spawn.Troops[_troopKey];
+        local uStr = ("Strength" in tdef && tdef.Strength > 0) ? tdef.Strength : tdef.Cost;
+
+        local candidates = [];
+        foreach (idx, tr in curTroops)
+        {
+            if (FC.isReplaceableFootTroop(tr))
+            {
+                local trStr = ("Strength" in tr && tr.Strength > 0) ? tr.Strength : 15;
+                candidates.push({ Idx = idx, Strength = trStr });
+            }
+        }
+        candidates.sort(function( _a, _b ) {
+            if (_a.Strength != _b.Strength)
+                return _a.Strength < _b.Strength ? -1 : 1;
+            return _a.Idx < _b.Idx ? -1 : (_a.Idx > _b.Idx ? 1 : 0);
+        });
+
+        local maxRemovable = candidates.len() - minFootFloor;
+        local pickedIdx = [];
+        local batchStr = 0;
+        if (maxRemovable > 0)
+        {
+            for (local k = 0; k < maxRemovable; ++k)
+            {
+                if (repState.RemovedStr + batchStr >= repState.AddedStr + uStr)
+                    break;
+                local cStr = candidates[k].Strength;
+                if (pickedIdx.len() > 0 && (repState.RemovedStr + batchStr) >= (repState.AddedStr + uStr - (cStr / 2)))
+                    break;
+                pickedIdx.push(candidates[k].Idx);
+                batchStr += cStr;
+            }
+        }
+
+        local minRequiredBudget = ::Math.floor(uStr * 0.75).tointeger();
+        if ((repState.RemovedStr + batchStr) < (repState.AddedStr + minRequiredBudget))
+            return false;
+
+        pickedIdx.sort(@(a, b) b <=> a);
+        foreach (rmIdx in pickedIdx)
+            curTroops.remove(rmIdx);
+
         local added = ::Const.World.Common.addTroop(_party, { Type = tdef }, false, _allowChamp ? 5 : 0);
-        return added != null;
+        if (added == null)
+            return false;
+        added.PaleFlightInjectedTroop <- true;
+        repState.RemovedStr += batchStr;
+        repState.AddedStr += ("Strength" in added && added.Strength > 0) ? added.Strength : uStr;
+        repState.ReplacedCount += 1;
+        return true;
     };
 
-    // 1. Orc parties (§4 & §5.1):
-    // - WildWyvernYoung Day 30+ (HardMax 2)
-    // - OrcShaman Day 35+ & res >= 220 (HardMax 2)
-    // - WildWyvern Day 45+ (HardMax 2)
-    // - OrcSkyRaider Day 50+ (half rate <100, full 100+) & OrcWyvernRider Day 75+ (half rate <110, full 110+), total flying riders <= 25% of party!
+    // 1. Orc parties (§4 & §5.1, zero fixed caps, scaled by totalStr until replaceable foot budget / 50% floor is reached):
+    // - OrcShaman Day 35+ & totalStr >= 220: 70% per roll, max(1, floor(totalStr / 200)) attempts
+    // - WildWyvernYoung / WildWyvern Day 30+: 60% (75% Day 45+ & totalStr >= 300), count = max(2, floor(totalStr / 180))
+    // - OrcSkyRaider Day 50+ / OrcWyvernRider Day 75+: 45% Day 50-99, 75% Day 100+, large camps >= 300 guaranteed min 2, count = max(2, floor(totalStr / 160))
     if (hasOrc >= 3 && hasZombie == 0)
     {
         if (days >= 35 && totalStr >= 220)
         {
-            local shamanCap = totalStr >= 380 ? 2 : 1;
-            for (local si = 0; si < shamanCap; ++si)
-                if (rng.nextInt(1, 100) <= 35)
-                    addByTroopKey("OrcShaman", days >= 90);
-        }
-        if (days >= 30 && totalStr >= 160 && rng.nextInt(1, 100) <= 28)
-        {
-            local wyvCnt = (days >= 45 && totalStr >= 300 && rng.nextInt(1, 100) <= 45) ? 2 : 1;
-            for (local wi = 0; wi < wyvCnt; ++wi)
+            local shamanRolls = ::Math.max(1, ::Math.floor(totalStr / 200.0).tointeger());
+            for (local si = 0; si < shamanRolls; ++si)
             {
-                if (days >= 45 && totalStr >= 280 && rng.nextInt(1, 100) <= 45)
-                    addByTroopKey("WildWyvern", false);
-                else
-                    addByTroopKey("WildWyvernYoung", false);
+                if (rng.nextInt(1, 100) <= 70)
+                    replaceFootWithTroop("OrcShaman", days >= 90);
+            }
+        }
+        if (days >= 30 && totalStr >= 160)
+        {
+            local wyvTrig = (days >= 45 && totalStr >= 300) ? 75 : 60;
+            if (rng.nextInt(1, 100) <= wyvTrig)
+            {
+                local wyvCnt = ::Math.max(2, ::Math.floor(totalStr / 180.0).tointeger());
+                for (local wi = 0; wi < wyvCnt; ++wi)
+                {
+                    if (days >= 45 && rng.nextInt(1, 100) <= 50)
+                        replaceFootWithTroop("WildWyvern", false);
+                    else
+                        replaceFootWithTroop("WildWyvernYoung", false);
+                }
             }
         }
         if (days >= 50 && totalStr >= 210)
         {
-            local maxRiders = ::Math.max(1, (troops.len() / 4).tointeger());
-            local addedRiders = 0;
-            local raiderChance = days >= 100 ? 32 : 16;
-            local wyvRiderChance = days >= 110 ? 28 : (days >= 75 ? 14 : 0);
-            if (wyvRiderChance > 0 && totalStr >= 300 && addedRiders < maxRiders && rng.nextInt(1, 100) <= wyvRiderChance)
+            local riderTrig = days >= 100 ? 75 : 45;
+            if (rng.nextInt(1, 100) <= riderTrig)
             {
-                if (addByTroopKey("OrcWyvernRider", true))
-                    ++addedRiders;
-            }
-            while (addedRiders < maxRiders && addedRiders < 2 && rng.nextInt(1, 100) <= raiderChance)
-            {
-                if (addByTroopKey("OrcSkyRaider", days >= 90))
-                    ++addedRiders;
-                else
-                    break;
-            }
-        }
-    }
-
-    // 2. Goblin parties (§5.1): GoblinBatRider Day 45+, GoblinSkyHunter Day 60+, HardMax = 3
-    if (hasGoblin >= 4)
-    {
-        if (days >= 45 && totalStr >= 150)
-        {
-            local gobAdded = 0;
-            if (days >= 60 && totalStr >= 220 && rng.nextInt(1, 100) <= 35)
-            {
-                if (addByTroopKey("GoblinSkyHunter", true))
-                    ++gobAdded;
-            }
-            local batAttempts = totalStr >= 280 ? 2 : 1;
-            for (local bi = 0; bi < batAttempts && gobAdded < 3; ++bi)
-            {
-                if (rng.nextInt(1, 100) <= (days >= 60 ? 35 : 22))
+                local riderCnt = totalStr >= 300
+                    ? ::Math.max(2, ::Math.floor(totalStr / 160.0).tointeger())
+                    : ::Math.max(1, ::Math.floor(totalStr / 160.0).tointeger());
+                for (local ri = 0; ri < riderCnt; ++ri)
                 {
-                    if (days >= 60 && totalStr >= 240 && rng.nextInt(1, 100) <= 40)
+                    if (days >= 75)
                     {
-                        if (addByTroopKey("GoblinSkyHunter", true)) ++gobAdded;
+                        local forceAdultRider = (ri == 0);
+                        local adultShare = days >= 110 ? 50 : 40;
+                        if (forceAdultRider || rng.nextInt(1, 100) <= adultShare)
+                            replaceFootWithTroop("OrcWyvernRider", true);
+                        else
+                            replaceFootWithTroop("OrcSkyRaider", days >= 90);
                     }
-                    else if (addByTroopKey("GoblinBatRider", false))
+                    else
                     {
-                        ++gobAdded;
+                        replaceFootWithTroop("OrcSkyRaider", false);
                     }
                 }
             }
         }
     }
 
-    // 3. Noble armies (§5.1): NoblePegasusScout Day 50+, NoblePegasusKnight Day 65+, NobleGryphonKnight Day 85+ (HardMax = 1)
-    if (hasNoble >= 5)
+    // 2. Goblin parties (§5.1): GoblinSkyHunter 65%, GoblinBatRider 45%/65%, zero cap, roll count = max(1, floor(totalStr / 100))
+    if (hasGoblin >= 4 && days >= 45 && totalStr >= 150)
     {
-        if (days >= 85 && totalStr >= 380 && rng.nextInt(1, 100) <= 22)
-            addByTroopKey("NobleGryphonKnight", true);
-        if (days >= 65 && totalStr >= 280 && rng.nextInt(1, 100) <= 28)
-            addByTroopKey("NoblePegasusKnight", true);
-        if (days >= 50 && totalStr >= 200 && rng.nextInt(1, 100) <= 32)
-            addByTroopKey("NoblePegasusScout", false);
+        local gobRolls = ::Math.max(1, ::Math.floor(totalStr / 100.0).tointeger());
+        local gobSpawned = 0;
+        if (days >= 60 && totalStr >= 220 && rng.nextInt(1, 100) <= 65)
+        {
+            if (replaceFootWithTroop("GoblinSkyHunter", true))
+                ++gobSpawned;
+        }
+        local batChance = days >= 60 ? 65 : 45;
+        for (local bi = 0; bi < gobRolls; ++bi)
+        {
+            if (rng.nextInt(1, 100) <= batChance)
+            {
+                local pickSky = (days >= 60 && totalStr >= 220 && rng.nextInt(1, 100) <= 50);
+                if (replaceFootWithTroop(pickSky ? "GoblinSkyHunter" : "GoblinBatRider", pickSky))
+                    ++gobSpawned;
+            }
+        }
+        if (gobSpawned == 1 && days >= 60 && totalStr >= 260)
+        {
+            local pickSkyMin = (rng.nextInt(1, 100) <= 50);
+            if (replaceFootWithTroop(pickSkyMin ? "GoblinSkyHunter" : "GoblinBatRider", pickSkyMin))
+                ++gobSpawned;
+        }
     }
 
-    // 4. Barbarian parties (§5.1): Wild Frost Eagle Day 50+, HardMax = 2 (Barbarians themselves stay on foot!)
+    // 3. Noble armies (§5.1): Scout 55% (max(1, floor(totalStr/220))), Knight 50% (max(1, floor(totalStr/260))), Gryphon 45% (max(1, floor(totalStr/350)))
+    if (hasNoble >= 5)
+    {
+        if (days >= 85 && totalStr >= 350)
+        {
+            local gryphRolls = ::Math.max(1, ::Math.floor(totalStr / 350.0).tointeger());
+            for (local ng = 0; ng < gryphRolls; ++ng)
+                if (rng.nextInt(1, 100) <= 45)
+                    replaceFootWithTroop("NobleGryphonKnight", true);
+        }
+        if (days >= 65 && totalStr >= 260)
+        {
+            local pkRolls = ::Math.max(1, ::Math.floor(totalStr / 260.0).tointeger());
+            for (local np = 0; np < pkRolls; ++np)
+                if (rng.nextInt(1, 100) <= 50)
+                    replaceFootWithTroop("NoblePegasusKnight", true);
+        }
+        if (days >= 50 && totalStr >= 200)
+        {
+            local psRolls = ::Math.max(1, ::Math.floor(totalStr / 220.0).tointeger());
+            for (local ns = 0; ns < psRolls; ++ns)
+                if (rng.nextInt(1, 100) <= 55)
+                    replaceFootWithTroop("NoblePegasusScout", false);
+        }
+    }
+
+    // 4. Barbarian parties (§5.1): Wild Frost Eagle 60%, count = max(2, floor(totalStr / 160)) (Barbarians themselves never ride!)
     if (hasBarbarian >= 5 && days >= 50 && totalStr >= 200)
     {
-        local feCap = (totalStr >= 340 && rng.nextInt(1, 100) <= 35) ? 2 : 1;
-        for (local fi = 0; fi < feCap; ++fi)
-            if (rng.nextInt(1, 100) <= 25)
-                addByTroopKey("FrostEagle", false);
+        if (rng.nextInt(1, 100) <= 60)
+        {
+            local feCnt = ::Math.max(2, ::Math.floor(totalStr / 160.0).tointeger());
+            for (local fi = 0; fi < feCnt; ++fi)
+                replaceFootWithTroop("FrostEagle", false);
+        }
     }
 
     // 5. Draugr / Vampire / Graveyard / Ancient Ruins companions (§5.1):
-    // - RF_Draugr: Frost Raven Day 50+ (HardMax 3)
-    // - Vampire / Night Undead: Vampiric Bat Day 50+ (HardMax 3)
-    // - Zombie Graveyard: Pale Barrow Crows Day 35+ (HardMax 2)
-    // - Ancient / Black Pyramid Ruins: Gargoyle Day 70+ (HardMax 2), Flamewing Wyvern Boss Day 100+ (0 in contracts <90d, 2-Boss cap!)
-    if (hasDraugr >= 4 && days >= 50 && totalStr >= 180)
+    if (hasDraugr >= 4 && days >= 50 && totalStr >= 160)
     {
-        local frCnt = rng.nextInt(1, 2);
-        if (rng.nextInt(1, 100) <= 40)
+        if (rng.nextInt(1, 100) <= 65)
+        {
+            local frCnt = ::Math.max(2, ::Math.floor(totalStr / 120.0).tointeger());
             for (local ri = 0; ri < frCnt; ++ri)
-                addByTroopKey("RFDraugrFrostRaven", false);
+                replaceFootWithTroop("RFDraugrFrostRaven", false);
+        }
     }
     if (hasVampire >= 1 && days >= 50 && totalStr >= 160)
     {
-        local vbCnt = rng.nextInt(1, 2);
-        if (rng.nextInt(1, 100) <= 45)
+        if (rng.nextInt(1, 100) <= 70)
+        {
+            local vbCnt = ::Math.max(2, ::Math.floor(totalStr / 110.0).tointeger());
             for (local vi = 0; vi < vbCnt; ++vi)
-                addByTroopKey("VampiricBat", false);
+                replaceFootWithTroop("VampiricBat", false);
+        }
     }
-    if (hasZombie >= 5 && hasOrc == 0 && days >= 35 && totalStr >= 140 && rng.nextInt(1, 100) <= 25)
+    if (hasZombie >= 5 && hasOrc == 0 && days >= 35 && totalStr >= 140)
     {
-        addByTroopKey("PaleBarrowCrows", false);
+        if (rng.nextInt(1, 100) <= 55)
+        {
+            local bcCnt = ::Math.max(1, ::Math.floor(totalStr / 140.0).tointeger());
+            for (local ci = 0; ci < bcCnt; ++ci)
+                replaceFootWithTroop("PaleBarrowCrows", false);
+        }
     }
     if (hasAncient >= 5)
     {
@@ -982,21 +1184,28 @@ FC.injectFactionAirSupport <- function( _party, _spawnListID = "" )
         {
             local pt = _party.getTile();
             if (pt != null)
-                isSouthernTile = (pt.Type == ::Const.World.TerrainType.Desert || pt.Type == ::Const.World.TerrainType.Oasis || pt.Type == ::Const.World.TerrainType.Steppe);
+                isSouthernTile = (pt.Type == ::Const.World.TerrainType.Desert || pt.Type == ::Const.World.TerrainType.Oasis || pt.Type == ::Const.World.TerrainType.Steppe || (("Badlands" in ::Const.World.TerrainType) && pt.Type == ::Const.World.TerrainType.Badlands));
         }
         catch (eT) {}
 
-        if (days >= 70 && totalStr >= 240 && rng.nextInt(1, 100) <= 30)
+        if (days >= 70 && totalStr >= 200 && rng.nextInt(1, 100) <= 60)
         {
-            local gCnt = (totalStr >= 380 && rng.nextInt(1, 100) <= 40) ? 2 : 1;
+            local gCnt = ::Math.max(2, ::Math.floor(totalStr / 180.0).tointeger());
             for (local gi = 0; gi < gCnt; ++gi)
-                addByTroopKey("BPGargoyle", false);
+                replaceFootWithTroop("BPGargoyle", false);
         }
-        // Flamewing Wyvern Boss: strictly Day 100+, strictly banned in contracts < Day 90, and strictly respects 2-Boss cap!
-        if (isSouthernTile && days >= 100 && (!isContractSpawn || days >= 90) && totalStr >= 420 && bpBossCount < 2 && rng.nextInt(1, 100) <= 18)
+        // Flamewing Wyvern Boss: strictly Day 100+, strictly banned in contracts < Day 90, 35% trigger, count = max(1, floor(totalStr / 420))!
+        if (isSouthernTile && days >= 100 && (!isContractSpawn || days >= 90) && totalStr >= 420 && rng.nextInt(1, 100) <= 35)
         {
-            addByTroopKey("BPFlamewingWyvernBoss", false);
+            local fwCnt = ::Math.max(1, ::Math.floor(totalStr / 420.0).tointeger());
+            for (local fwi = 0; fwi < fwCnt; ++fwi)
+                replaceFootWithTroop("BPFlamewingWyvernBoss", false);
         }
+    }
+
+    if (repState.ReplacedCount > 0)
+    {
+        try { _party.updateStrength(); } catch (eUS) {}
     }
 };
 
@@ -1057,11 +1266,9 @@ FC.countActiveFlamewingRoamers <- function()
 FC.getFlamewingRoamerCap <- function( _days = null )
 {
     local d = _days != null ? _days : this.getWorldDays();
-    if (d >= 150)
-        return 2;
-    if (d >= 100)
-        return 1;
-    return 0;
+    if (d < 100)
+        return 0;
+    return -1;
 };
 
 FC.getFlamewingRoamerChance <- function( _days = null )
@@ -1086,7 +1293,7 @@ FC.buildFlamewingRoamerSpec <- function( _days = null )
         for (local yi = 0; yi < youngCnt; ++yi)
             troops.push("WildWyvernYoung");
         return {
-            Cap = 2,
+            Cap = -1,
             Chance = 30,
             Name = "炎翼双足飞龙群",
             Figure = "figure_flamewing_wyvern",
@@ -1105,7 +1312,7 @@ FC.buildFlamewingRoamerSpec <- function( _days = null )
             troops100.push("WildWyvernYoung");
     }
     return {
-        Cap = 1,
+        Cap = -1,
         Chance = 15,
         Name = "炎翼双足飞龙",
         Figure = "figure_flamewing_wyvern",
@@ -1120,7 +1327,7 @@ FC.trySpawnFlamewingRoamer <- function( _faction, _tile, _days = null, _forceRol
     local spec = this.buildFlamewingRoamerSpec(_days);
     if (spec == null)
         return null;
-    if (this.countActiveFlamewingRoamers() >= spec.Cap)
+    if (spec.Cap >= 0 && this.countActiveFlamewingRoamers() >= spec.Cap)
         return null;
     if (!_forceRoll && ::Math.rand(1, 100) > spec.Chance)
         return null;
@@ -1147,7 +1354,57 @@ FC.trySpawnFlamewingRoamer <- function( _faction, _tile, _days = null, _forceRol
     return party;
 };
 
-// Wild flying beast world roamers (§4, §5.1, #152 Part IV & #156: Wyverns Day 25+/45+, Wild Eagles Day 40+, Frost Eagles Day 50+, Ash Vultures Day 50+, Wild Gryphons Day 65+, Roaming Flamewing Wyvern Boss Day 100-149 cap 1 / Day 150+ doubled cap 2).
+// Collect ALL day-eligible wild flying roamer candidates matching _terrainType into a weighted pool (zero terrain shadowing!).
+FC.buildFlyingRoamerCandidates <- function( _terrainType, _days = null )
+{
+    local d = _days != null ? _days : this.getWorldDays();
+    local t = _terrainType;
+    local TT = ::Const.World.TerrainType;
+    local hasBadlands = ("Badlands" in TT);
+    local pool = [];
+
+    if (d >= 25 && (t == TT.Swamp || t == TT.Forest || t == TT.LeaveForest || t == TT.AutumnForest || t == TT.Mountains))
+        pool.push({ ID = "wild_wyvern", Weight = 35 });
+
+    if (d >= 65 && (t == TT.Mountains || t == TT.Hills || t == TT.Tundra))
+        pool.push({ ID = "wild_gryphon", Weight = 30 });
+
+    if (d >= 50 && (t == TT.Snow || t == TT.SnowyForest || t == TT.Tundra))
+        pool.push({ ID = "frost_eagle", Weight = 35 });
+
+    if (d >= 50 && (t == TT.Desert || t == TT.Oasis || (hasBadlands && t == TT.Badlands)))
+        pool.push({ ID = "bp_ash_vulture", Weight = 35 });
+
+    if (d >= 40 && (t == TT.Hills || t == TT.Mountains || t == TT.Plains || t == TT.Steppe || t == TT.Desert || t == TT.Oasis || (hasBadlands && t == TT.Badlands)))
+        pool.push({ ID = "wild_eagle", Weight = 35 });
+
+    if (d >= 100 && (t == TT.Desert || t == TT.Oasis || (hasBadlands && t == TT.Badlands) || t == TT.Steppe || t == TT.Plains || t == TT.Mountains))
+        pool.push({ ID = "flamewing_roamer", Weight = this.getFlamewingRoamerChance(d) });
+
+    return pool;
+};
+
+FC.pickWeightedRoamerCandidate <- function( _pool, _roll = null )
+{
+    if (_pool == null || _pool.len() == 0)
+        return null;
+    local totalW = 0;
+    foreach (c in _pool)
+        totalW += c.Weight;
+    if (totalW <= 0)
+        return _pool[0];
+    local r = _roll != null ? _roll : ::Math.rand(1, totalW);
+    local acc = 0;
+    foreach (c in _pool)
+    {
+        acc += c.Weight;
+        if (r <= acc)
+            return c;
+    }
+    return _pool[_pool.len() - 1];
+};
+
+// Wild flying beast world roamers (55% trigger rate, zero extra-party cap, zero Flamewing active cap, weighted multi-candidate terrain pool).
 mod.hook("scripts/factions/actions/send_beast_roamers_action", function(q)
 {
     q.onExecute = @(__original) function( _faction )
@@ -1158,10 +1415,7 @@ mod.hook("scripts/factions/actions/send_beast_roamers_action", function(q)
         try
         {
             local days = FC.getWorldDays();
-            if (days < 25 || ::Math.rand(1, 100) > 28)
-                return;
-            local units = _faction.getUnits();
-            if (units != null && units.len() >= 18)
+            if (days < 25 || ::Math.rand(1, 100) > FC.WildRoamerTriggerChance)
                 return;
 
             local TT = ::Const.World.TerrainType;
@@ -1169,21 +1423,22 @@ mod.hook("scripts/factions/actions/send_beast_roamers_action", function(q)
             if (tile == null)
                 return;
 
-            local t = tile.Type;
-            local canFlamewingTerrain = (t == TT.Desert || t == TT.Oasis || (("Badlands" in TT) && t == TT.Badlands)
-                || t == TT.Steppe || t == TT.Plains || t == TT.Mountains);
-            if (days >= 100 && canFlamewingTerrain)
+            local pool = FC.buildFlyingRoamerCandidates(tile.Type, days);
+            local picked = FC.pickWeightedRoamerCandidate(pool);
+            if (picked == null)
+                return;
+
+            if (picked.ID == "flamewing_roamer")
             {
-                local fwParty = FC.trySpawnFlamewingRoamer(_faction, tile, days, false);
-                if (fwParty != null)
-                    return;
+                FC.trySpawnFlamewingRoamer(_faction, tile, days, true);
+                return;
             }
 
             local pickTroops = [];
             local fig = "figure_wyvern";
             local pName = "荒野飞兽";
 
-            if ((t == TT.Swamp || t == TT.Forest || t == TT.LeaveForest || t == TT.AutumnForest || t == TT.Mountains) && days >= 25)
+            if (picked.ID == "wild_wyvern")
             {
                 fig = "figure_wyvern";
                 if (days >= 45 && ::Math.rand(1, 100) <= 55)
@@ -1201,28 +1456,28 @@ mod.hook("scripts/factions/actions/send_beast_roamers_action", function(q)
                     for (local j = 0; j < cnt; ++j) pickTroops.push("WildWyvernYoung");
                 }
             }
-            else if ((t == TT.Mountains || t == TT.Hills || t == TT.Tundra) && days >= 65 && ::Math.rand(1, 100) <= 45)
+            else if (picked.ID == "wild_gryphon")
             {
                 fig = "figure_gryphon";
                 pName = "荒野狮鹫";
                 local cnt = ::Math.rand(1, 2);
                 for (local i = 0; i < cnt; ++i) pickTroops.push("WildGryphon");
             }
-            else if ((t == TT.Snow || t == TT.SnowyForest || t == TT.Tundra) && days >= 50)
+            else if (picked.ID == "frost_eagle")
             {
                 fig = "figure_frost_eagle";
                 pName = "荒野寒岭巨鹰";
                 local cnt = ::Math.rand(2, 3);
                 for (local i = 0; i < cnt; ++i) pickTroops.push("FrostEagle");
             }
-            else if ((t == TT.Desert || t == TT.Oasis || t == TT.Badlands) && days >= 50 && ::Math.rand(1, 100) <= 55)
+            else if (picked.ID == "bp_ash_vulture")
             {
                 fig = "figure_vulture";
                 pName = "荒野腐鹫群";
                 local cnt = ::Math.rand(2, 4);
                 for (local i = 0; i < cnt; ++i) pickTroops.push("BPAshVulture");
             }
-            else if ((t == TT.Hills || t == TT.Mountains || t == TT.Plains || t == TT.Steppe || t == TT.Desert || t == TT.Oasis) && days >= 40)
+            else if (picked.ID == "wild_eagle")
             {
                 fig = "figure_eagle";
                 pName = "荒野巨鹰群";

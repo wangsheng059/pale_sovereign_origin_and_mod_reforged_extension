@@ -178,12 +178,12 @@ FC.registerEntity("GoblinBatRider", "地精暗洞蝠骑手", "地精暗洞蝠骑
         Troop = "GoblinBatRider",
         Figure = "figure_goblin_05"
     },
-    Strength = 24,
-    Cost = 23,
+    Strength = 36,
+    Cost = 36,
     Row = 2,
     Script = "scripts/entity/tactical/enemies/goblin_bat_rider",
     Variant = 1,
-    NameList = ("GoblinNames" in ::Const.Strings) ? ::Const.Strings.GoblinNames : null,
+    NameList = FC.resolveNameList(["GoblinNames"], ["斯克里奇", "兹尼克", "格里兹", "斯纳格", "尼克斯", "克里克", "扎克斯", "瑞兹"]),
     TitleList = null
 }, {
     XP = 230,
@@ -193,7 +193,7 @@ FC.registerEntity("GoblinBatRider", "地精暗洞蝠骑手", "地精暗洞蝠骑
     Stamina = 105,
     MeleeSkill = 60,
     RangedSkill = 70,
-    MeleeDefense = 10,
+    MeleeDefense = 12,
     RangedDefense = 12,
     Initiative = 125,
     FatigueEffectMult = 1.0,
@@ -208,12 +208,12 @@ FC.registerEntity("GoblinSkyHunter", "地精猎空蝠骑", "地精猎空蝠骑",
         Troop = "GoblinSkyHunter",
         Figure = "figure_goblin_05"
     },
-    Strength = 33,
-    Cost = 32,
+    Strength = 48,
+    Cost = 48,
     Row = 1,
     Script = "scripts/entity/tactical/enemies/goblin_sky_hunter",
     Variant = 1,
-    NameList = ("GoblinNames" in ::Const.Strings) ? ::Const.Strings.GoblinNames : null,
+    NameList = FC.resolveNameList(["GoblinNames"], ["斯卡尔", "维兹克", "格纳什", "斯利克", "克鲁克斯", "兹拉特", "尼兹", "拉克斯"]),
     TitleList = null
 }, {
     XP = 310,
@@ -223,8 +223,8 @@ FC.registerEntity("GoblinSkyHunter", "地精猎空蝠骑", "地精猎空蝠骑",
     Stamina = 115,
     MeleeSkill = 72,
     RangedSkill = 74,
-    MeleeDefense = 14,
-    RangedDefense = 14,
+    MeleeDefense = 16,
+    RangedDefense = 16,
     Initiative = 132,
     FatigueEffectMult = 1.0,
     MoraleEffectMult = 1.0,
@@ -243,7 +243,7 @@ FC.registerEntity("VampiricBat", "吸血巨蝠", "吸血巨蝠", "vampire_orient
     Row = 0,
     Script = "scripts/entity/tactical/enemies/vampiric_bat",
     Variant = 1,
-    NameList = null,
+    NameList = FC.resolveNameList(["VampireNames", "RF_VampireLordNames"], ["弗拉德", "沃尔克", "马库斯", "德拉甘", "卡斯帕", "莫洛克", "夜翼伯爵", "猩红之渴"]),
     TitleList = null
 }, {
     XP = 180,
@@ -272,7 +272,7 @@ FC.registerEntity("RFDraugrFrostRaven", "霜翼渡鸦", "霜翼渡鸦", "direwol
     Cost = 22,
     Row = 0,
     Script = "scripts/entity/tactical/enemies/rf_draugr_frost_raven",
-    Variant = 1,
+    Variant = 0,
     NameList = null,
     TitleList = null
 }, {
@@ -794,6 +794,22 @@ if ("Coffins" in M && M.Coffins != null)
     if ("goblin" in FR)      { FR.goblin.giant_bat <- [2, 2]; FR.goblin.raptor <- [2, 2]; }
     if ("lich" in FR)        { FR.lich.pegasus <- [2, 3]; FR.lich.wyvern <- [2, 4]; FR.lich.gryphon <- [3, 4]; }
     // orc_boar intentionally stays strictly { boar = [2, 3] } — never wyvern!
+    // Dedicated Orc Wyvern Rider coffins (indices 111..112) use their own orc_wyvern_light / orc_wyvern groups.
+    FR.orc_wyvern_light <- { wyvern = [2, 2] };
+    FR.orc_wyvern <- { wyvern = [2, 4], boar = [2, 3] };
+
+    local PR = M.Coffins.PrototypeRules;
+    PR.orc_shaman        <- { Role = "none",  Group = "",                 Category = "orc",    Reason = "兽人萨满死灵保留步战施法，不开放配骑" };
+    PR.orc_sky_raider    <- { Role = "rider", Group = "orc_wyvern_light", Category = "orc" };
+    PR.orc_wyvern_rider  <- { Role = "rider", Group = "orc_wyvern",       Category = "orc" };
+    PR.goblin_bat_rider  <- { Role = "rider", Group = "goblin",           Category = "goblin" };
+    PR.goblin_sky_hunter <- { Role = "rider", Group = "goblin",           Category = "goblin" };
+    PR.wild_wyvern_young <- { Role = "mount", Group = "", Category = "beast", Reason = "亡灵双足飞龙幼龙本身可上鞍作为亡灵飞行坐骑，不可再配骑" };
+    PR.wild_wyvern       <- { Role = "mount", Group = "", Category = "beast", Reason = "亡灵双足飞龙本身可上鞍作为亡灵飞行坐骑，不可再配骑" };
+    PR.wild_gryphon      <- { Role = "mount", Group = "", Category = "beast", Reason = "亡灵狮鹫本身可上鞍作为亡灵飞行坐骑，不可再配骑" };
+    PR.wild_eagle        <- { Role = "mount", Group = "", Category = "beast", Reason = "亡灵巨鹰本身可上鞍作为亡灵飞行坐骑，不可再配骑" };
+    PR.frost_eagle       <- { Role = "mount", Group = "", Category = "beast", Reason = "亡灵寒岭巨鹰本身可上鞍作为亡灵飞行坐骑，不可再配骑" };
+    PR.bp_ash_vulture    <- { Role = "mount", Group = "", Category = "beast", Reason = "亡灵腐鹫本身可上鞍作为亡灵飞行坐骑，不可再配骑" };
 }
 
 // ───────────────────────── 5. Pet 95+ 1:1 Saddling Rules, §3.4 Flight Saddling Fees & Variant 0..3 Roundtrip ─────────────────────────
@@ -806,7 +822,7 @@ local flightSaddleRules = {
     FrostEagle            = { Base = "frost_eagle_mount",   Upgraded = "golden_eagle",       Undead = false, Label = "荒野寒岭巨鹰" },
     BPAshVulture          = { Base = "carrion_vulture",     Upgraded = "carrion_vulture",    Undead = false, Label = "荒野腐鹫" },
     BGP_wild_wyvern_young = { Base = "undead_wyvern_young", Upgraded = "undead_wyvern",      Undead = true,  Label = "亡灵双足飞龙幼龙" },
-    BGP_wild_wyvern       = { Base = "undead_wyvern",       Upgraded = "undead_wyvern",      Undead = true,  Label = "亡灵双足飞龙" },
+    BGP_wild_wyvern       = { Base = "undead_wyvern",       Upgraded = "nether_bone_wyvern", Undead = true,  Label = "亡灵双足飞龙" },
     BGP_wild_gryphon      = { Base = "undead_gryphon",      Upgraded = "dread_gryphon",      Undead = true,  Label = "亡灵狮鹫" },
     BGP_wild_eagle        = { Base = "undead_eagle",        Upgraded = "bone_eagle",         Undead = true,  Label = "亡灵巨鹰" },
     BGP_frost_eagle       = { Base = "undead_eagle",        Upgraded = "bone_eagle",         Undead = true,  Label = "亡灵寒岭巨鹰" },
@@ -840,6 +856,10 @@ P.getSaddleMapping = function( _item )
         || out.Key == "BGP_pale_barrow_crows" || out.Key == "BGP_rf_draugr_frost_raven"))
     {
         out.Reason = "荒坟鸦群与霜翼渡鸦体型过小，严禁上鞍当坐骑";
+    }
+    else if (!out.Eligible && (out.Key == "BPGargoyle" || out.Key == "BGP_bp_gargoyle"))
+    {
+        out.Reason = "石像鬼为黑曜石活化构造体，不可上鞍当坐骑";
     }
     return out;
 };
@@ -1209,73 +1229,20 @@ E.rollTroopArray = function( _troops, _options = null )
         }
     }
 
-    // 2. Enforce per-battle flying caps (sanctum_pegasus <= 2, royal_gryphon <= 1, dread_gryphon <= 1, desert_stalker/nomad_archer/rr_skeleton_archer <= 2).
-    local mountCounts = {};
-    local unitFlyCounts = {};
-    foreach (tr in _troops)
+    // Sync mounted rf_squire to pegasus escort whenever any Knight in this troop array mounted a flying mount (§5.3); no fixed per-battle flying caps!
+    if (hasFlyingKnight)
     {
-        if (tr == null || !("Script" in tr) || !(tr.Script in this.MountedToMeta))
-            continue;
-        local meta = this.MountedToMeta[tr.Script];
-        if (meta.Unit == "rf_squire" && hasFlyingKnight && !isCatalogFlyingMountID(meta.Mount))
+        foreach (tr in _troops)
         {
-            local pegScript = this.mountedScriptOf("rf_squire", "pegasus");
-            if (pegScript in this.MountedToMeta)
+            if (tr == null || !("Script" in tr) || !(tr.Script in this.MountedToMeta))
+                continue;
+            local meta = this.MountedToMeta[tr.Script];
+            if (meta.Unit == "rf_squire" && !isCatalogFlyingMountID(meta.Mount))
             {
-                tr.Script = pegScript;
-                meta = this.MountedToMeta[pegScript];
+                local pegScript = this.mountedScriptOf("rf_squire", "pegasus");
+                if (pegScript in this.MountedToMeta)
+                    tr.Script = pegScript;
             }
-        }
-        if (!isCatalogFlyingMountID(meta.Mount))
-            continue;
-
-        local mid = meta.Mount;
-        local uk = meta.Unit;
-        local mCnt = (mid in mountCounts) ? mountCounts[mid] : 0;
-        local uCnt = (uk in unitFlyCounts) ? unitFlyCounts[uk] : 0;
-        local overMountCap = (mid in FC.PerBattleMountCaps) && mCnt >= FC.PerBattleMountCaps[mid];
-        local overUnitCap = (uk in FC.PerBattleUnitFlyingCaps) && uCnt >= FC.PerBattleUnitFlyingCaps[uk];
-
-        if (overMountCap || overUnitCap)
-        {
-            // Downgrade T4 royal_gryphon -> T3 tamed_gryphon or T4 dread_gryphon -> T3 bone_pegasus, or fall back to unit's first ground mount / foot!
-            local fallbackMount = null;
-            if (mid == "royal_gryphon" && (this.mountedScriptOf(uk, "tamed_gryphon") in this.MountedToMeta))
-                fallbackMount = "tamed_gryphon";
-            else if (mid == "dread_gryphon" && (this.mountedScriptOf(uk, "bone_pegasus") in this.MountedToMeta))
-                fallbackMount = "bone_pegasus";
-            else if (uk in this.Units)
-            {
-                foreach (bm in this.Units[uk].BaseMounts)
-                    if (!isCatalogFlyingMountID(bm) && (this.mountedScriptOf(uk, bm) in this.MountedToMeta))
-                    {
-                        fallbackMount = bm;
-                        break;
-                    }
-            }
-            if (fallbackMount != null && !overUnitCap)
-            {
-                tr.Script = this.mountedScriptOf(uk, fallbackMount);
-                if (isCatalogFlyingMountID(fallbackMount))
-                {
-                    mountCounts[fallbackMount] <- ((fallbackMount in mountCounts) ? mountCounts[fallbackMount] : 0) + 1;
-                    unitFlyCounts[uk] <- uCnt + 1;
-                }
-            }
-            else
-            {
-                tr.Script = meta.BaseScript;
-                if ("PaleMountStrengthApplied" in tr && tr.PaleMountStrengthApplied && "PaleMountBaseStrength" in tr)
-                {
-                    tr.Strength = tr.PaleMountBaseStrength;
-                    tr.PaleMountStrengthApplied = false;
-                }
-            }
-        }
-        else
-        {
-            mountCounts[mid] <- mCnt + 1;
-            unitFlyCounts[uk] <- uCnt + 1;
         }
     }
     return summary;

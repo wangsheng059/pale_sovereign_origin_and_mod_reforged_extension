@@ -1,4 +1,4 @@
-// Orc T2 Light Flying Rider #2: (135 HP, 120/25 Fat, 64 MSk, 60 RSk, 340 XP, T2 wyvern_young + wyvern_hide_saddle)
+// Orc T2 Light Flying Rider #2: (170 HP, 130/26 Fat, 72 MSk, 70 RSk, 8 MDef, 5 RDef, 380 XP, T2 wyvern_young + crude_wyvern_barding)
 this.orc_sky_raider <- ::inherit("scripts/entity/tactical/actor", {
     m = {
         PaleRiderVariant = 0
@@ -16,7 +16,7 @@ this.orc_sky_raider <- ::inherit("scripts/entity/tactical/actor", {
     {
         this.m.Type = "OrcSkyRaider" in ::Const.EntityType ? ::Const.EntityType.OrcSkyRaider : ::Const.EntityType.OrcYoung;
         this.m.BloodType = ::Const.BloodType.Red;
-        this.m.XP = 340;
+        this.m.XP = 380;
         this.m.BloodSplatterOffset = ::createVec(0, 0);
         this.m.DecapitateSplatterOffset = ::createVec(20, -20);
         this.m.ConfidentMoraleBrush = "icon_confident_orcs";
@@ -52,18 +52,18 @@ this.orc_sky_raider <- ::inherit("scripts/entity/tactical/actor", {
     {
         this.actor.onInit();
         local b = this.m.BaseProperties;
-        b.Hitpoints = 135;
-        b.Bravery = 70;
-        b.Stamina = 120;
-        b.MeleeSkill = 64;
-        b.RangedSkill = 60;
-        b.MeleeDefense = 0;
-        b.RangedDefense = 0;
+        b.Hitpoints = 170;
+        b.Bravery = 78;
+        b.Stamina = 130;
+        b.MeleeSkill = 72;
+        b.RangedSkill = 70;
+        b.MeleeDefense = 8;
+        b.RangedDefense = 5;
         b.Initiative = 122;
         b.FatigueEffectMult = 1.0;
         b.MoraleEffectMult = 1.0;
         b.ActionPoints = 9;
-        b.FatigueRecoveryRate = 25;
+        b.FatigueRecoveryRate = 26;
         b.Vision = 7;
         b.Reach = ::Reforged.Reach.Default.Orc;
 
@@ -119,10 +119,15 @@ this.orc_sky_raider <- ::inherit("scripts/entity/tactical/actor", {
         this.m.Skills.add(::new("scripts/skills/perks/perk_rf_vigorous_assault"));
         this.m.Skills.add(::new("scripts/skills/perks/perk_rf_dismantle"));
         this.m.Skills.add(::new("scripts/skills/perks/perk_rf_menacing"));
+        this.m.Skills.add(::new("scripts/skills/perks/perk_berserk"));
+        this.m.Skills.add(::new("scripts/skills/perks/perk_steel_brow"));
     }
 
     function assignRandomEquipment()
     {
+        local mainItem = this.m.Items.getItemAtSlot(::Const.ItemSlot.Mainhand);
+        local hasNamedMain = mainItem != null && mainItem.isItemType(::Const.Items.ItemType.Named);
+
         if (this.m.Items.hasEmptySlot(::Const.ItemSlot.Mainhand))
         {
             this.m.Items.equip(::new("scripts/items/weapons/greenskins/orc_javelin"));
@@ -133,10 +138,17 @@ this.orc_sky_raider <- ::inherit("scripts/entity/tactical/actor", {
         }
         if (this.m.Items.hasEmptySlot(::Const.ItemSlot.Bag))
         {
-            local backup = ::Math.rand(1, 100) <= 60
-                ? "scripts/items/weapons/greenskins/orc_axe"
-                : "scripts/items/weapons/greenskins/orc_cleaver";
-            this.m.Items.addToBag(::new(backup));
+            if (hasNamedMain)
+            {
+                this.m.Items.addToBag(::new("scripts/items/weapons/greenskins/orc_javelin"));
+            }
+            else
+            {
+                local backup = ::Math.rand(1, 100) <= 60
+                    ? "scripts/items/weapons/greenskins/orc_axe"
+                    : "scripts/items/weapons/greenskins/orc_cleaver";
+                this.m.Items.addToBag(::new(backup));
+            }
         }
 
         // Strict light armor weight 15..20
@@ -182,9 +194,9 @@ this.orc_sky_raider <- ::inherit("scripts/entity/tactical/actor", {
         }
 
         local rec = M.newRecord("wyvern_young", { Source = "enemy", FactoryGiven = true, Variant = this.m.PaleRiderVariant });
-        if ("wyvern_hide_saddle" in M.Armors)
+        if ("crude_wyvern_barding" in M.Armors)
         {
-            M.putArmor(rec, M.newArmorRecord("wyvern_hide_saddle", { Source = "enemy", Variant = this.m.PaleRiderVariant }));
+            M.putArmor(rec, M.newArmorRecord("crude_wyvern_barding", { Source = "enemy", Variant = this.m.PaleRiderVariant }));
         }
         local st = M.attach(this, rec, { Unit = "orc_sky_raider", IsEnemyMount = true });
         if (st != null)
@@ -196,12 +208,37 @@ this.orc_sky_raider <- ::inherit("scripts/entity/tactical/actor", {
         if (!this.actor.makeMiniboss())
             return false;
         this.getSprite("miniboss").setBrush("bust_miniboss_greenskins");
+
+        local curMain = this.m.Items.getItemAtSlot(::Const.ItemSlot.Mainhand);
+        if (curMain == null || !curMain.isItemType(::Const.Items.ItemType.Named))
+        {
+            if (curMain != null)
+            {
+                this.m.Items.unequip(curMain);
+                foreach (bagItem in clone this.m.Items.getAllItemsAtSlot(::Const.ItemSlot.Bag))
+                {
+                    if (bagItem != null && !bagItem.isItemType(::Const.Items.ItemType.RangedWeapon))
+                    {
+                        this.m.Items.removeFromBag(bagItem);
+                        break;
+                    }
+                }
+                if (curMain.isItemType(::Const.Items.ItemType.RangedWeapon) && this.m.Items.hasEmptySlot(::Const.ItemSlot.Bag))
+                    this.m.Items.addToBag(curMain);
+            }
+            local namedScript = ::Math.rand(1, 100) <= 50
+                ? "scripts/items/weapons/named/named_orc_axe"
+                : "scripts/items/weapons/named/named_orc_cleaver";
+            this.m.Items.equip(::new(namedScript));
+        }
+
         if ("PaleSovereign" in ::getroottable() && "Mounts" in ::PaleSovereign && ::PaleSovereign.Mounts.isMounted(this))
         {
             if (!this.m.Skills.hasSkill("perk.pale_trample"))
                 this.m.Skills.add(::new("scripts/skills/perks/perk_pale_trample"));
         }
-        this.m.Skills.add(::new("scripts/skills/perks/perk_crippling_strikes"));
+        if (!this.m.Skills.hasSkill("perk.crippling_strikes"))
+            this.m.Skills.add(::new("scripts/skills/perks/perk_crippling_strikes"));
         this.m.Skills.update();
         return true;
     }
@@ -227,25 +264,41 @@ this.orc_sky_raider <- ::inherit("scripts/entity/tactical/actor", {
                 _tile.spawnDetail(this.m.Items.getAppearance().CorpseArmor, ::Const.Tactical.DetailFlag.Corpse, flip).Scale = 0.9;
             if (_fatalityType != ::Const.FatalityType.Decapitated)
             {
-                local hd = _tile.spawnDetail(this.getSprite("head").getBrush().Name + "_dead", ::Const.Tactical.DetailFlag.Corpse, flip);
-                hd.Color = this.getSprite("head").Color;
-                hd.Saturation = this.getSprite("head").Saturation;
-                hd.Scale = 0.9;
+                local headName = this.getSprite("head").HasBrush ? this.getSprite("head").getBrush().Name : "bust_orc_01_head_01";
+                local headDead = headName + "_dead";
+                if (!::doesBrushExist(headDead))
+                {
+                    local rawHead = headName.find("bgpu_") == 0 ? headName.slice(5) : headName;
+                    headDead = ::doesBrushExist(rawHead + "_dead") ? (rawHead + "_dead") : "bust_orc_01_head_01_dead";
+                }
+                local hd = _tile.spawnDetail(headDead, ::Const.Tactical.DetailFlag.Corpse, flip);
+                if (hd != null)
+                {
+                    hd.Color = this.getSprite("head").Color;
+                    hd.Saturation = this.getSprite("head").Saturation;
+                    hd.Scale = 0.9;
+                }
                 if (this.m.Items.getAppearance().HelmetCorpse != "")
                     _tile.spawnDetail(this.m.Items.getAppearance().HelmetCorpse, ::Const.Tactical.DetailFlag.Corpse, flip).Scale = 0.9;
             }
             this.spawnTerrainDropdownEffect(_tile);
-            local corpse = clone ::Const.Corpse;
-            corpse.CorpseName = "兽人翼袭手";
-            corpse.Tile = _tile;
-            corpse.IsResurrectable = false;
-            corpse.IsConsumable = true;
-            corpse.Items = this.getItems();
-            corpse.IsHeadAttached = _fatalityType != ::Const.FatalityType.Decapitated;
+            local corpse = this.generateCorpse(_tile, _fatalityType, _killer);
             _tile.Properties.set("Corpse", corpse);
             ::Tactical.Entities.addCorpse(_tile);
         }
         this.getItems().dropAll(_tile, _killer, flip);
         this.actor.onDeath(_killer, _skill, _tile, _fatalityType);
+    }
+
+    function generateCorpse( _tile, _fatalityType, _killer )
+    {
+        local corpse = clone ::Const.Corpse;
+        corpse.CorpseName = "兽人翼袭手";
+        corpse.Tile = _tile;
+        corpse.IsResurrectable = false;
+        corpse.IsConsumable = true;
+        corpse.Items = this.getItems();
+        corpse.IsHeadAttached = _fatalityType != ::Const.FatalityType.Decapitated;
+        return corpse;
     }
 });

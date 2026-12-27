@@ -1,0 +1,81 @@
+{
+  "elapsed_sec": 20.6,
+  "mounts_brush_count": 54,
+  "wrecks_brush_count": 5,
+  "icon_brush_count": 1,
+  "sw_luma_ratio": 1.0,
+  "wyvern_camp_sheets_wh": [
+    1548,
+    1036
+  ],
+  "audit": {
+    "bone_dragon": {
+      "vname": "Abyssal Obsidian",
+      "pedestal": {
+        "tilt_deg": 0.0,
+        "mean_dy": 0.611,
+        "miss": 0
+      },
+      "face_overlap_pct": 0.0,
+      "qc": {
+        "opaque_px": 7889,
+        "neon_spill": 0,
+        "white_edge_px": 0
+      }
+    },
+    "bone_dragon_v1": {
+      "vname": "Frost-Hell Pale",
+      "pedestal": {
+        "tilt_deg": 0.0,
+        "mean_dy": 0.611,
+        "miss": 0
+      },
+      "face_overlap_pct": 0.0,
+      "qc": {
+        "opaque_px": 7889,
+        "neon_spill": 0,
+        "white_edge_px": 0
+      }
+    },
+    "bone_dragon_v2": {
+      "vname": "Charred Nether",
+      "pedestal": {
+        "tilt_deg": 0.0,
+        "mean_dy": 0.611,
+        "miss": 0
+      },
+      "face_overlap_pct": 0.0,
+      "qc": {
+        "opaque_px": 7889,
+        "neon_spill": 0,
+        "white_edge_px": 0
+      }
+    },
+    "bone_dragon_v3": {
+      "vname": "Dark-Abyss Flame",
+      "pedestal": {
+        "tilt_deg": 0.0,
+        "mean_dy": 0.611,
+        "miss": 0
+      },
+      "face_overlap_pct": 0.0,
+      "qc": {
+        "opaque_px": 7889,
+        "neon_spill": 0,
+        "white_edge_px": 0
+      }
+    },
+    "bone_dragon_ious": [
+      1.0,
+      1.0,
+      1.0
+    ]
+  },
+  "integration_verify": {
+    "installed_files": 16,
+    "total_brush_files": 78,
+    "total_unique_brush_ids": 6364,
+    "cross_atlas_duplicates": 0
+  },
+  "preview_sheet": "D:\\Battle Brothers V1.5.2.3\\mod_src\\art\\flight_t5_dragon\\flight_t5_bone_dragon_sheet.png"
+}

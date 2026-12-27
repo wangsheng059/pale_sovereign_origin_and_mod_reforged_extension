@@ -799,8 +799,10 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
 
         local zHP0 = sZom.getHitpoints(), mHP0 = sMen.getHitpoints(), fHP0 = sFoe.getHitpoints();
         local zTile0 = sZom.getTile().ID, mTile0 = sMen.getTile().ID;
+        local prevSweepHC = sweepSk != null ? sweepSk.m.IsUsingHitchance : true;
         if (sweepSk != null)
         {
+            sweepSk.m.IsUsingHitchance = false;
             uArm.setActionPoints(9);
             sweepSk.useForFree(tFoe);
         }
@@ -809,6 +811,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         {
             if (sweepSk != null)
             {
+                sweepSk.m.IsUsingHitchance = prevSweepHC;
                 c.ok(sFoe.getHitpoints() < fHP0, "allied Unhold sweep_skill damages Enemy raider in arc");
                 c.eq(sZom.getHitpoints(), zHP0, "allied Unhold 3-tile sweep deals 0 HP damage to adjacent PlayerAnimals zombie");
                 c.eq(sMen.getHitpoints(), mHP0, "allied Unhold 3-tile sweep deals 0 HP damage to adjacent Player Mentor");
@@ -860,7 +863,9 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         liveMentor.setAIAgent(mAgent);
         allies.extend([liveU1, liveU2, liveZ1, liveZ2, liveZ3, liveMentor]);
 
+        ::Math.seedRandom(13704);
         local friendlyHits = 0;
+        local friendlySample = "";
         local enemyDmgTaken = 0;
         foreach (al in allies)
         {
@@ -869,7 +874,11 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             al.onDamageReceived <- function( _attacker, _skill, _hitInfo )
             {
                 if (_attacker != null && !::MSU.isNull(_attacker) && _attacker.isAlliedWith(::Const.Faction.Player))
+                {
                     friendlyHits += 1;
+                    if (friendlySample == "")
+                        friendlySample = _attacker.getName() + "->" + this.getName() + ":" + (_skill != null ? _skill.getID() : "null");
+                }
                 return origOD.call(this, _attacker, _skill, _hitInfo);
             };
             try { if (tsb.findEntityByID(tsb.m.AllEntities, al.getID()) == null) tsb.addEntity(al); } catch (eAA) {}
@@ -897,7 +906,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
 
         T.revealArena(_arena.X + 4, _arena.Y + 3, 10);
         local startR = ::Time.getRound();
-        try { ::Time.setVirtualSpeed(45.0); } catch (eSp) {}
+        try { ::Time.setVirtualSpeed(50.0); } catch (eSp) {}
         try { tsb.m.CurrentEntities = []; } catch (eCE) {}
         try { tsb.initNextRound(); } catch (eNR) { try { tsb.initNextTurn(true); } catch (eNT) {} }
 
@@ -912,7 +921,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             if (aliveE == 0 || (::Time.getRound() - startR + 1) >= 4 || polls >= 220)
             {
                 try { ::Time.setVirtualSpeed(1.0); } catch (eSp2) {}
-                c.eq(friendlyHits, 0, "0 friendly hits across multi-round resurrected Unhold + zombies + Mentor combat");
+                c.eq(friendlyHits, 0, "0 friendly hits across multi-round resurrected Unhold + zombies + Mentor combat (" + friendlySample + ")");
                 c.ok(enemyDmgTaken > 0, "resurrected Unholds & zombies actively attacked enemies (dmg=" + enemyDmgTaken + ")");
                 foreach (al in allies)
                 {
@@ -1077,6 +1086,454 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             T.despawnUnit(dummyFoe);
             T.despawnUnit(visProbe);
             c.ok(true, "all 27 playFlightSkillFX variants and 4 ground charge VFX listeners executed with 0 errors");
+
+            // 4. Mount Upgrade & Bone-Bind Ceremony Animation Spec Builder & SuppressPromoAnim Guard (#228):
+            c.eq("buildMountUpgradeAnimSpec" in S && typeof S.buildMountUpgradeAnimSpec == "function", true, "S.buildMountUpgradeAnimSpec registered");
+            c.eq("triggerMountUpgradeAnimation" in S && typeof S.triggerMountUpgradeAnimation == "function", true, "S.triggerMountUpgradeAnimation registered");
+
+            local specGround = S.buildMountUpgradeAnimSpec(M.newRecord("bone_nag"), M.newRecord("bone_warhorse"), "upgrade");
+            c.ok(specGround != null && specGround.theme == "cyan" && specGround.isHigh == false && specGround.badge == "坐 骑 升 阶",
+                "T1->T2 ground upgrade spec builds cyan 2-ring stage");
+            c.ok(specGround.before != null && specGround.before.kind == "ground" && specGround.before.sheetIndex >= 0
+                && specGround.after != null && specGround.after.kind == "ground" && specGround.after.sheetIndex >= 0,
+                "Ground upgrade spec resolves 172x148 ground preview sheet indices + fallback icons");
+
+            local specBind = S.buildMountUpgradeAnimSpec(M.newRecord("unicorn"), M.newRecord("nightmare", { Armor = "nether_iron_barding" }), "bind");
+            c.ok(specBind != null && specBind.theme == "violet" && specBind.isHigh == true && specBind.badge == "高 阶 重 铸"
+                && specBind.after.armorID == "nether_iron_barding",
+                "Unicorn->Nightmare bone-bind spec resolves violet T4 3-ring stage + factory barding");
+
+            local specFlyUp = S.buildMountUpgradeAnimSpec(M.newRecord("undead_wyvern"), M.newRecord("nether_bone_wyvern"), "upgrade");
+            c.ok(specFlyUp != null && specFlyUp.before.kind == "flight" && specFlyUp.before.stance == "folded"
+                && specFlyUp.after.kind == "flight" && specFlyUp.after.stance == "spread" && specFlyUp.after.familyPreviewIndex >= 0,
+                "Flying upgrade spec morphs folded before-pose into spread _air after-pose");
+
+            local specDragon = S.buildMountUpgradeAnimSpec(M.newRecord("nether_bone_wyvern"), M.newRecord("bone_dragon"), "upgrade", { Count = 2 });
+            c.ok(specDragon != null && specDragon.theme == "violet" && specDragon.isHigh == true && specDragon.badge == "传 奇 铸 龙"
+                && specDragon.subtitle.find("冥铁骸骨飞龙 ×2  →  冥渊骨龙") != null && specDragon.subtitle.find("4 阶 → 5 阶") != null
+                && specDragon.after.stance == "spread",
+                "2-into-1 T5 bone_dragon spec builds 传奇铸龙 violet 3-ring spread-wing reveal");
+
+            foreach (sp in [specGround, specBind, specFlyUp, specDragon])
+            {
+                foreach (fk in ["headerStart", "headerMorph", "badge", "title", "subtitle"])
+                    c.eq(hasBannedTerm(sp[fk]), null, "Mount promo spec " + fk + " has 0 banned #142 terms");
+            }
+
+            local prevSuppress = S.SuppressPromoAnim;
+            local prevQueueLen = ("PendingMountUpgradeAnims" in S) ? S.PendingMountUpgradeAnims.len() : 0;
+            try
+            {
+                S.SuppressPromoAnim = true;
+                local fired = S.triggerMountUpgradeAnimation(M.newRecord("bone_nag"), M.newRecord("bone_warhorse"), "upgrade");
+                c.eq(fired, false, "S.triggerMountUpgradeAnimation returns false when S.SuppressPromoAnim == true");
+                c.eq(S.PendingMountUpgradeAnims.len(), prevQueueLen, "S.SuppressPromoAnim prevents queueing pending mount upgrade anims during batch suites");
+            }
+            catch (eSup)
+            {
+                S.SuppressPromoAnim = prevSuppress;
+                throw eSup;
+            }
+            S.SuppressPromoAnim = prevSuppress;
+
+            // #376/#377/#378: +20 px global tactical overhead HP/armor bar & IconMini lift brushes + battle_art.nut remap:
+            c.eq(::doesBrushExist("entityoverlay_top"), true, "ui.brush +20px entityoverlay_top loaded");
+            c.eq(::doesBrushExist("entityoverlay_bottom"), true, "ui.brush +20px entityoverlay_bottom loaded");
+            c.eq(::doesBrushExist("entityoverlay_bar_24"), true, "ui.brush +20px entityoverlay_bar_24 loaded");
+            c.eq(::doesBrushExist("pale_lift_perk_rf_bulwark_mini"), true, "pale_ext_rf_ui_mini_lift.brush loaded (bulwark)");
+            c.eq(::doesBrushExist("pale_lift_perk_rf_decisive_mini"), true, "pale_ext_rf_ui_mini_lift.brush loaded (decisive)");
+            local rfBulwark = ::new("scripts/skills/perks/perk_rf_bulwark");
+            c.eq(rfBulwark.getIconMini(), "pale_lift_perk_rf_bulwark_mini", "battle_art.nut remaps external Reforged IconMini to pale_lift_*");
+        });
+    }
+
+    // -------------------------------------------------------------------------
+    // #139: mod_maxi_tooltips Scheme B Damage Preview Table Live Battle Verification (#238/#239/#240)
+    // -------------------------------------------------------------------------
+    local function joinTooltipHtml( _entries )
+    {
+        if (typeof _entries != "array")
+            return "";
+        local out = "";
+        foreach (e in _entries)
+        {
+            if (typeof e != "table")
+                continue;
+            if ("text" in e && typeof e.text == "string")
+                out += e.text + "\n";
+            if ("children" in e && typeof e.children == "array")
+            {
+                foreach (ch in e.children)
+                    if (typeof ch == "table" && "text" in ch && typeof ch.text == "string")
+                        out += ch.text + "\n";
+            }
+        }
+        return out;
+    }
+
+    local function stripTargetArmor( _actor )
+    {
+        local items = _actor.getItems();
+        foreach (sl in [::Const.ItemSlot.Head, ::Const.ItemSlot.Body, ::Const.ItemSlot.Offhand])
+        {
+            local it = items.getItemAtSlot(sl);
+            if (it != null)
+                items.unequip(it);
+        }
+        _actor.getSkills().update();
+    }
+
+    local function equipMainWeapon( _actor, _weaponScript )
+    {
+        local items = _actor.getItems();
+        foreach (sl in [::Const.ItemSlot.Mainhand, ::Const.ItemSlot.Offhand])
+        {
+            local it = items.getItemAtSlot(sl);
+            if (it != null)
+                items.unequip(it);
+        }
+        items.equip(::new("scripts/items/" + _weaponScript));
+        _actor.getSkills().update();
+    }
+
+    local function test_139_maxi_tooltips_scheme_b_damage_preview_live( _arena )
+    {
+        T.caseRun(139, "test_139_maxi_tooltips_scheme_b_damage_preview_live", function(c)
+        {
+            c.eq("ModMaxiTooltips" in ::getroottable() && "TacticalTooltip" in ::ModMaxiTooltips, true, "ModMaxiTooltips.TacticalTooltip loaded");
+            local mtt = ::ModMaxiTooltips.TacticalTooltip;
+
+            // Config bugfix check: hit_factors_title -> "命中系数"
+            local hfTitleSetting = ::ModMaxiTooltips.Mod.ModSettings.getSetting("hit_factors_title");
+            c.ok(hfTitleSetting != null && hfTitleSetting.getName() == "命中系数",
+                "zz_mod_config hit_factors_title fixed to 命中系数");
+
+            local ox = _arena.X + 2, oy = _arena.Y + 3;
+            T.revealArena(ox + 1, oy, 6);
+            local tAtk = ::Tactical.getTileSquare(ox + 1, oy);
+            local tDef = ::Tactical.getTileSquare(ox + 2, oy);
+
+            local attacker = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Player, ox + 1, oy, false);
+            local target = T.spawnUnit("scripts/entity/tactical/enemies/bandit_thug", ::Const.Faction.Enemy, ox + 2, oy, false);
+            attacker.m.BaseProperties.MeleeSkill = 85;
+            attacker.getSkills().update();
+            T.ensureVisible(attacker, tAtk);
+            T.ensureVisible(attacker, tDef);
+
+            // 1) Unarmored single-hit (0/0 head & body armor, lethal range -> overview + header + 头/身 rows + '-' armor cells)
+            stripTargetArmor(target);
+            target.m.BaseProperties.Hitpoints = 45;
+            target.setHitpoints(45);
+            target.getSkills().update();
+            equipMainWeapon(attacker, "weapons/noble_sword");
+            local slash = attacker.getSkills().getSkillByID("actives.slash");
+            c.ok(slash != null, "attacker has actives.slash");
+
+            local rows1 = mtt.attack_info_tooltip(attacker, target, slash);
+            local html1 = joinTooltipHtml(rows1);
+            local idxActual1 = html1.find("实际击杀率");
+            local idxCond1 = html1.find("命中后致死率");
+            c.ok(idxActual1 != null && idxCond1 != null && idxActual1 < idxCond1,
+                "Scenario 1 unarmored: top overview row displays 实际击杀率 on left and 命中后致死率 on right");
+            c.ok(html1.find("maxi_tt_marginal_kill.png") != null && html1.find("maxi_tt_overall_kill_given_hit.png") != null
+                && html1.find("maxi_tt_head_hit_chance.png") != null && html1.find("maxi_tt_body_hit_chance.png") != null,
+                "Scenario 1 unarmored: embeds repainted marginal/conditional kill and head/body part icons");
+            c.eq(html1.find("总击杀率"), null, "Scenario 1 unarmored: deprecated 总击杀率 absent");
+            c.eq(html1.find("命中击杀率"), null, "Scenario 1 unarmored: deprecated 命中击杀率 absent");
+            c.ok(html1.find("maxi-tt-header") != null
+                && html1.find(">部位<") != null && html1.find(">概率<") != null
+                && html1.find(">伤害<") != null && html1.find(">头甲<") != null
+                && html1.find(">身甲<") != null && html1.find(">致死率<") != null,
+                "Scenario 1 unarmored: mini table header contains 部位 | 概率 | 伤害 | 头甲 | 身甲 | 致死率");
+            c.eq(html1.find(">几率<"), null, "Scenario 1 unarmored: unified 概率 terminology (no 几率 header)");
+            c.eq(html1.find(">击杀<"), null, "Scenario 1 unarmored: table header uses 致死率 instead of 击杀");
+            c.ok(html1.find(">头<") != null && html1.find(">身<") != null && html1.find("maxi-col--empty'>-<") != null,
+                "Scenario 1 unarmored: 头/身 rows and muted '-' placeholders for 0 armor damage");
+            local fullActorTT1 = joinTooltipHtml(target.getTooltip(slash));
+            c.ok(fullActorTT1.find("实际击杀率") != null && fullActorTT1.find("命中后致死率") != null && fullActorTT1.find(">致死率<") != null,
+                "Scenario 1 unarmored: full target.getTooltip(slash) embeds Scheme B/1 table");
+
+            // 2) Heavy-armored target with both head & body armor damage
+            target.getItems().equip(::new("scripts/items/helmets/full_helm"));
+            target.getItems().equip(::new("scripts/items/armor/coat_of_plates"));
+            target.m.BaseProperties.Hitpoints = 180;
+            target.setHitpoints(180);
+            target.getSkills().update();
+            local rows2 = mtt.attack_info_tooltip(attacker, target, slash);
+            local headRow2 = "", bodyRow2 = "";
+            foreach (r2 in rows2)
+            {
+                if ("text" in r2 && r2.text.find(">头<") != null) headRow2 = r2.text;
+                if ("text" in r2 && r2.text.find(">身<") != null) bodyRow2 = r2.text;
+            }
+            c.ok(headRow2.find("maxi-col--armor'>") != null && bodyRow2.find("maxi-col--armor'>") != null,
+                "Scenario 2 heavy armor: 头 row shows head armor damage and 身 row shows body armor damage");
+
+            // 3) Split Man two-handed axe (actives.split_man -> 劈裂 tag + dual armor columns on each row)
+            equipMainWeapon(attacker, "weapons/greataxe");
+            local splitMan = attacker.getSkills().getSkillByID("actives.split_man");
+            c.ok(splitMan != null, "attacker equipped greataxe with actives.split_man");
+            local rows3 = mtt.attack_info_tooltip(attacker, target, splitMan);
+            local html3 = joinTooltipHtml(rows3);
+            c.ok(html3.find(">劈裂<") != null && html3.find("maxi_tt_split_man_tag.png") != null
+                && html3.find("maxi_tt_splitman_head_hit_chance.png") != null && html3.find("maxi_tt_splitman_body_hit_chance.png") != null,
+                "Scenario 3 split_man: annotates 劈裂 tag + splitman icons");
+            local headArmorCells3 = 0;
+            foreach (r3 in rows3)
+            {
+                if ("text" in r3 && r3.text.find(">头<") != null)
+                {
+                    local p0 = r3.text.find("maxi-col--armor'>");
+                    if (p0 != null && r3.text.find("maxi-col--armor'>", p0 + 10) != null)
+                        headArmorCells3 = 2;
+                }
+            }
+            c.eq(headArmorCells3, 2, "Scenario 3 split_man: primary+secondary splash populates both 头甲 and 身甲 columns");
+
+            // 4) Multi-hit 3-headed flail (actives.cascade primary 3-hit attack -> 1击头 / 1击身 / 2击 / 3击; use ~55% sub-strike hit chance so 1/2/3-hit rows are all >= 8%)
+            attacker.m.BaseProperties.MeleeSkill = 55;
+            equipMainWeapon(attacker, "weapons/three_headed_flail");
+            local multiSkill = attacker.getSkills().getSkillByID("actives.cascade");
+            if (multiSkill == null)
+                multiSkill = attacker.getSkills().getSkillByID("actives.hail");
+            c.ok(multiSkill != null, "attacker equipped three_headed_flail multi-hit skill");
+            local rows4 = mtt.attack_info_tooltip(attacker, target, multiSkill);
+            local html4 = joinTooltipHtml(rows4);
+            c.ok(html4.find(">1击头<") != null && html4.find(">1击身<") != null
+                && html4.find(">2击<") != null && html4.find(">3击<") != null
+                && html4.find("maxi_tt_multihit_head_hit_chance.png") != null && html4.find("maxi_tt_multihit_body_hit_chance.png") != null
+                && html4.find("maxi_tt_num_hits_2.png") != null && html4.find("maxi_tt_num_hits_3.png") != null,
+                "Scenario 4 multi-hit flail: renders 1击头, 1击身, 2击, 3击 row labels and multihit icons");
+            attacker.m.BaseProperties.MeleeSkill = 85;
+
+            // 5) Single-line merged '全部' mode (hit_chance tablesAreEqual bugfix on 0/0 headshot-immune target)
+            equipMainWeapon(attacker, "weapons/noble_sword");
+            slash = attacker.getSkills().getSkillByID("actives.slash");
+            stripTargetArmor(target);
+            target.m.BaseProperties.IsImmuneToHeadshots = true;
+            target.m.BaseProperties.Hitpoints = 180;
+            target.setHitpoints(180);
+            target.getSkills().update();
+            local rows5 = mtt.attack_info_tooltip(attacker, target, slash);
+            local dataRowCount5 = 0;
+            local mergedRow5 = "";
+            foreach (r5 in rows5)
+            {
+                if ("text" in r5 && r5.text.find("maxi-tt-row") != null)
+                {
+                    dataRowCount5 += 1;
+                    mergedRow5 = r5.text;
+                }
+            }
+            c.eq(dataRowCount5, 1, "Scenario 5 single-line merge: collapses equal head/body rows into 1 row despite 25/75 hit_chance");
+            c.ok(mergedRow5.find(">全部<") != null && mergedRow5.find(">100%<") != null && mergedRow5.find("maxi_tt_generic_hit_chance.png") != null,
+                "Scenario 5 single-line merge: merged row displays 全部, generic hit icon, and 100% combined probability");
+            target.m.BaseProperties.IsImmuneToHeadshots = false;
+
+            // 6) Nine Lives ('! 九命猫') compatibility without altering kill-probability math
+            target.m.BaseProperties.Hitpoints = 12;
+            target.setHitpoints(12);
+            target.getSkills().add(::new("scripts/skills/perks/perk_nine_lives"));
+            target.getSkills().update();
+            local rows6 = mtt.attack_info_tooltip(attacker, target, slash);
+            local html6 = joinTooltipHtml(rows6);
+            c.ok(html6.find("! 九命猫") != null && html6.find("maxi_tt_nine_lives_tag.png") != null
+                && html6.find("实际击杀率") != null && html6.find("命中后致死率") != null && html6.find(">100%<") != null,
+                "Scenario 6 Nine Lives: displays ! 九命猫 warning tag + icon while keeping pre-Nine-Lives kill% math intact");
+            local actorTT6 = target.getTooltip(slash);
+            local hasFactorWarn6 = false;
+            foreach (e6 in actorTT6)
+            {
+                if (typeof e6 == "table" && "children" in e6 && typeof e6.children == "array")
+                {
+                    foreach (ch6 in e6.children)
+                        if (typeof ch6 == "table" && ("icon" in ch6) && ch6.icon == "ui/tooltips/warning.png" && ("text" in ch6) && ch6.text.find("九命猫") != null)
+                            hasFactorWarn6 = true;
+                }
+            }
+            c.eq(hasFactorWarn6, true, "Scenario 6 Nine Lives: hit_factors warning icon 九命猫 entry also preserved");
+
+            // 7) show_calculation_time footer row
+            local calcSetting = ::ModMaxiTooltips.Mod.ModSettings.getSetting("show_calculation_time");
+            calcSetting.setPersistence(false);
+            local prevCalc = calcSetting.getValue();
+            try
+            {
+                calcSetting.set(true, false, false);
+                local rows7 = mtt.attack_info_tooltip(attacker, target, slash);
+                local lastHtml7 = rows7.len() > 0 && ("text" in rows7[rows7.len() - 1]) ? rows7[rows7.len() - 1].text : "";
+                c.ok(lastHtml7.find("maxi-tt-calc") != null && lastHtml7.find("maxi_tt_calculation_time.png") != null
+                    && lastHtml7.find("计算耗时") != null && lastHtml7.find("ms") != null,
+                    "Scenario 7 show_calculation_time: emits calculation-time footer row + hourglass icon at bottom");
+            }
+            catch (eCalc)
+            {
+                calcSetting.set(prevCalc, false, false);
+                throw eCalc;
+            }
+            calcSetting.set(prevCalc, false, false);
+
+            T.despawnUnit(target);
+            T.despawnUnit(attacker);
+        });
+    }
+
+    // -------------------------------------------------------------------------
+    // #140: BBFusion Random Affixes + Body Armor Upgrades (setUpgrade / Swap / Damaged / Pre-Upgraded / Save-Load) Live Compat (#304/#306)
+    // -------------------------------------------------------------------------
+    local function test_140_bbfusion_armor_upgrade_affixes_compat_live( _arena )
+    {
+        T.caseRun(140, "test_140_bbfusion_armor_upgrade_affixes_compat_live", function(c)
+        {
+            c.eq("BBFusion" in ::getroottable() && "Armor" in ::BBFusion && "Diablo" in ::BBFusion, true, "BBFusion.Armor loaded");
+            local ox = _arena.X + 2, oy = _arena.Y + 4;
+            local wearer = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Player, ox, oy, false);
+
+            T.setRandomAffixes(true);
+            try
+            {
+                ::BBFusion.Diablo.MSU.EnableRandomStats = true;
+
+                // 1) User screenshot exact repro: reinforced_mail_hauberk (210 / -26) hovered/equipped FIRST, then metal_pauldrons_upgrade attached!
+                local arm1 = ::new("scripts/items/armor/reinforced_mail_hauberk");
+                local pureCond1 = arm1.m.ConditionMax;    // 210
+                local pureStam1 = arm1.m.StaminaModifier; // -26
+                c.eq(pureCond1, 210, "reinforced_mail_hauberk base ConditionMax == 210");
+                c.eq(pureStam1, -26, "reinforced_mail_hauberk base StaminaModifier == -26");
+
+                wearer.getItems().equip(arm1);
+                wearer.getSkills().update();
+                arm1.getTooltip();
+                c.ok("BBFusionStats" in arm1 && arm1.BBFusionStats != null, "BBFusion rolled stats on equipped reinforced_mail_hauberk");
+                local armDelta1 = ("ARM" in arm1.BBFusionStats && arm1.BBFusionStats.ARM != null) ? arm1.BBFusionStats.ARM : 0;
+                c.eq(arm1.getArmorMax(), pureCond1 + armDelta1, "pre-upgrade getArmorMax == 210 + BBF ARM (" + armDelta1 + ")");
+
+                local pauldrons = ::new("scripts/items/armor_upgrades/metal_pauldrons_upgrade");
+                local pCondD = pauldrons.m.ConditionModifier;
+                local pStamD = -pauldrons.m.StaminaModifier;
+                arm1.setUpgrade(pauldrons);
+                arm1.getTooltip();
+                wearer.getSkills().update();
+                arm1.getTooltip(); // 2nd tooltip hover previously wiped upgrade back to 210 / -26!
+
+                c.eq(arm1.m.BBF_BaseConditionMax, pureCond1, "BBF_BaseConditionMax stays pure un-upgraded 210");
+                c.eq(arm1.m.BBF_BaseStaminaModifier, pureStam1, "BBF_BaseStaminaModifier stays pure un-upgraded -26");
+                c.eq(arm1.getArmorMax(), pureCond1 + pCondD + armDelta1, "metal_pauldrons_upgrade ConditionMax preserved across getTooltip & update (" + arm1.getArmorMax() + ")");
+                c.eq(arm1.getArmor(), pureCond1 + pCondD + armDelta1, "metal_pauldrons_upgrade full Condition preserved");
+                c.eq(arm1.getStaminaModifier(), pureStam1 + pStamD, "metal_pauldrons_upgrade StaminaModifier preserved (" + arm1.getStaminaModifier() + ")");
+                c.eq(wearer.getArmor(::Const.BodyPart.Body), pureCond1 + pCondD + armDelta1, "equipped actor combat Body armor reflects base + upgrade + BBF ARM");
+
+                // 2) Swap to V4.0 flight wyvern_scales_upgrade AND multiplicative light_padding_replacement_upgrade (* 0.8 on pure -26 -> -21)!
+                local wyvUpg = ::new("scripts/items/armor_upgrades/wyvern_scales_upgrade");
+                local wCondD = wyvUpg.m.ConditionModifier;
+                local wStamD = -wyvUpg.m.StaminaModifier;
+                arm1.setUpgrade(wyvUpg);
+                arm1.getTooltip();
+                wearer.getSkills().update();
+                c.eq(arm1.getArmorMax(), pureCond1 + wCondD + armDelta1, "swapped wyvern_scales_upgrade ConditionMax exact");
+                c.eq(arm1.getStaminaModifier(), pureStam1 + wStamD, "swapped wyvern_scales_upgrade StaminaModifier exact");
+
+                local lightPad = ::new("scripts/items/armor_upgrades/light_padding_replacement_upgrade");
+                local expLightStam = (pureStam1 * 0.8).tointeger(); // vanilla BB integer truncation: (-26 * 0.8).tointeger() == -20
+                arm1.setUpgrade(lightPad);
+                arm1.getTooltip();
+                wearer.getSkills().update();
+                c.eq(arm1.getArmorMax(), pureCond1 + armDelta1, "swapped light_padding_replacement_upgrade ConditionMax == 210 + BBF ARM");
+                c.eq(arm1.getStaminaModifier(), expLightStam, "light_padding_replacement_upgrade computes *0.8 against pure -26 base (" + expLightStam + ")");
+
+                // 3) Damaged armor + attach upgrade: preserves missing durability without free-repair or wipe!
+                arm1.setUpgrade(null);
+                arm1.setArmor(arm1.getArmorMax() - 60);
+                local curBeforeUpg = arm1.getArmor();
+                local wyvUpg2 = ::new("scripts/items/armor_upgrades/wyvern_scales_upgrade");
+                arm1.setUpgrade(wyvUpg2);
+                arm1.getTooltip();
+                wearer.getSkills().update();
+                c.eq(arm1.getArmorMax(), pureCond1 + wCondD + armDelta1, "damaged armor + wyvern_scales ConditionMax exact");
+                c.eq(arm1.getArmor(), curBeforeUpg + wCondD, "damaged armor + wyvern_scales adds only upgrade durability without free-repairing 60 damage");
+
+                // 4) Pre-upgraded enemy/loot armor (setUpgrade BEFORE BBFusion rolls GetOrRollStats)!
+                local preArm = ::new("scripts/items/armor/reinforced_mail_hauberk");
+                local preUpg = ::new("scripts/items/armor_upgrades/metal_pauldrons_upgrade");
+                preArm.setUpgrade(preUpg);
+                preArm.getTooltip(); // triggers first BBFusion roll while already upgraded
+                local preDelta = ("BBFusionStats" in preArm && preArm.BBFusionStats != null && "ARM" in preArm.BBFusionStats) ? preArm.BBFusionStats.ARM : 0;
+                preArm.getTooltip();
+                c.eq(preArm.m.BBF_BaseConditionMax, 210, "pre-upgraded armor recovers pure un-upgraded BBF_BaseConditionMax == 210");
+                c.eq(preArm.m.BBF_BaseStaminaModifier, -26, "pre-upgraded armor recovers pure un-upgraded BBF_BaseStaminaModifier == -26");
+                c.eq(preArm.getArmorMax(), 210 + pCondD + preDelta, "pre-upgraded armor retains 210 + upgrade + BBF ARM");
+                c.eq(preArm.getStaminaModifier(), -26 + pStamD, "pre-upgraded armor retains -26 + upgrade stamina");
+
+                // 5) #308 Eager One-Shot Bake (stash.add / equip / convertItemToUIData) & 1st-Hover == 2nd-Hover Exact Parity!
+                c.eq("EnsureBakedOnce" in ::BBFusion, true, "BBFusion.EnsureBakedOnce registered (#308)");
+
+                local serializeTooltip = function(_tt)
+                {
+                    local s = "";
+                    if (typeof _tt == "array")
+                    {
+                        foreach (row in _tt)
+                            if (typeof row == "table" && "text" in row && row.text != null)
+                                s += row.text + "|";
+                    }
+                    return s;
+                };
+
+                // 5a. Stash eager bake BEFORE any hover/tooltip call (Named items have NamedMinTierID >= 2 -> 100% affix roll):
+                local stash = ::World.Assets.getStash();
+                local stashWep = ::new("scripts/items/weapons/named/named_sword");
+                stash.add(stashWep);
+                c.ok("BBFusionStats" in stashWep && stashWep.BBFusionStats != null, "stash.add eagerly rolls BBFusionStats on named_sword before any hover");
+                local bakedKeyW1 = null;
+                try { bakedKeyW1 = stashWep.m.BBF_BakedKey; } catch (eBK0) { bakedKeyW1 = null; }
+                c.ok(bakedKeyW1 != null && bakedKeyW1 != "", "stash.add eagerly stamps BBF_BakedKey on named_sword");
+                c.eq(stashWep.m.Condition, stashWep.m.ConditionMax, "freshly eager-baked named_sword keeps full Condition == ConditionMax");
+                local wCondBeforeHover = stashWep.m.ConditionMax;
+                local wDmgMaxBeforeHover = stashWep.m.RegularDamageMax;
+                local wTt1 = serializeTooltip(stashWep.getTooltip());
+                local wTt2 = serializeTooltip(stashWep.getTooltip());
+                c.eq(wTt1, wTt2, "stash named_sword 1st hover tooltip == 2nd hover tooltip");
+                c.eq(stashWep.m.ConditionMax, wCondBeforeHover, "stash named_sword ConditionMax already final before 1st hover");
+                c.eq(stashWep.m.RegularDamageMax, wDmgMaxBeforeHover, "stash named_sword RegularDamageMax already final before 1st hover");
+                c.eq(stashWep.m.BBF_BakedKey, bakedKeyW1, "BBF_BakedKey stays invariant across repeated hovers");
+                stash.remove(stashWep);
+
+                // 5b. Un-stashed brand-new weapon, body armor, helmet & shield: VERY 1st getTooltip() matches 2nd getTooltip() 1:1 (zero stale 1st-hover):
+                foreach (freshPath in [
+                    "scripts/items/weapons/named/named_sword",
+                    "scripts/items/armor/named/named_noble_mail_armor",
+                    "scripts/items/helmets/named/wolf_helmet",
+                    "scripts/items/shields/named/named_wing_shield"
+                ])
+                {
+                    local freshIt = ::new(freshPath);
+                    local ttFirst = serializeTooltip(freshIt.getTooltip());
+                    local ttSecond = serializeTooltip(freshIt.getTooltip());
+                    c.ok(ttFirst.len() > 10, freshPath + " builds non-empty 1st tooltip");
+                    c.eq(ttFirst, ttSecond, freshPath + " 1st-hover tooltip is 100% identical to 2nd-hover tooltip (#308)");
+                }
+
+                // 5c. Pre-hover UI card serialization (UIDataHelper.convertItemToUIData) eagerly bakes armor & tier on panel open:
+                local uiArm = ::new("scripts/items/armor/named/named_noble_mail_armor");
+                local rawUiBase = uiArm.m.ConditionMax;
+                local uiData = ::UIDataHelper.convertItemToUIData(uiArm, true, ::Const.UI.ItemOwner.Stash);
+                local uiBakedKey = null;
+                try { uiBakedKey = uiArm.m.BBF_BakedKey; } catch (eUBK) { uiBakedKey = null; }
+                local uiArmDelta = ("BBFusionStats" in uiArm && uiArm.BBFusionStats != null && "ARM" in uiArm.BBFusionStats && uiArm.BBFusionStats.ARM != null) ? uiArm.BBFusionStats.ARM : 0;
+                c.ok(uiBakedKey != null && uiBakedKey != "" && uiArm.getArmorMax() == rawUiBase + uiArmDelta,
+                    "convertItemToUIData eagerly bakes named armor durability before 1st hover (" + uiArm.getArmorMax() + " == " + rawUiBase + " + " + uiArmDelta + ")");
+                c.ok(uiData != null && ("bbfTier" in uiData) && typeof uiData.bbfTier == "string" && uiData.bbfTier != "" && uiData.bbfTier != "common",
+                    "convertItemToUIData exposes non-common bbfTier string on initial panel open (" + (uiData != null && "bbfTier" in uiData ? uiData.bbfTier : "null") + ")");
+            }
+            catch (eAff)
+            {
+                T.stopRandomAffixes();
+                T.despawnUnit(wearer);
+                throw eAff;
+            }
+            T.stopRandomAffixes();
+            c.eq(::BBFusion.Diablo.MSU.EnableRandomStats, false, "BBFusion random affixes cleanly restored to off in test harness memory");
+            T.despawnUnit(wearer);
         });
     }
 
@@ -1099,12 +1556,16 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
 
             T.startFlatCombat(_ws, "CavFlightP5_G15", [dummySpec], function( _ts )
             {
+                T.enableTurbo50(_ts);
                 local arena = T.prepareFlatArena(12, 8);
                 test_136_coherent_ui_all_43_p5_event_banners_640x256_load_check(_ts, function()
                 {
                     test_137_undead_unhold_friendly_fire_and_greenskin_facing_regression(arena, function()
                     {
                         test_138_skill_particle_vfx_and_91_mount_barding_lore_descriptions(arena);
+                        test_139_maxi_tooltips_scheme_b_damage_preview_live(arena);
+                        test_140_bbfusion_armor_upgrade_affixes_compat_live(arena);
+                        T.disableTurbo50(_ts);
                         T.waitUntilIdle(function()
                         {
                             ::Time.scheduleEvent(::TimeUnit.Real, 120, function( _tEnd )

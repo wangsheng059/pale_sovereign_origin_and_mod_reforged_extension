@@ -1,0 +1,116 @@
+{
+  "bardings": {
+    "feathered_caparison_raptor": {
+      "folded": {
+        "intact_px": 197415,
+        "damaged_px": 172135,
+        "armored_body_px": 481964
+      },
+      "spread": {
+        "intact_px": 144113,
+        "damaged_px": 121852,
+        "armored_body_px": 708966
+      }
+    },
+    "raptor_scale_barding_raptor": {
+      "folded": {
+        "intact_px": 221820,
+        "damaged_px": 191155,
+        "armored_body_px": 478567
+      },
+      "spread": {
+        "intact_px": 271618,
+        "damaged_px": 242037,
+        "armored_body_px": 721493
+      }
+    },
+    "wyvern_hide_saddle_raptor": {
+      "folded": {
+        "intact_px": 168231,
+        "damaged_px": 148028,
+        "armored_body_px": 479530
+      },
+      "spread": {
+        "intact_px": 157650,
+        "damaged_px": 139353,
+        "armored_body_px": 710041
+      }
+    },
+    "bone_wyvern_barding_raptor": {
+      "folded": {
+        "intact_px": 222861,
+        "damaged_px": 193658,
+        "armored_body_px": 480601
+      },
+      "spread": {
+        "intact_px": 279720,
+        "damaged_px": 247234,
+        "armored_body_px": 723518
+      }
+    },
+    "raptor_scale_barding_vulture": {
+      "folded": {
+        "intact_px": 189888,
+        "damaged_px": 131562,
+        "armored_body_px": 458036
+      },
+      "spread": {
+        "intact_px": 123148,
+        "damaged_px": 103779,
+        "armored_body_px": 691191
+      }
+    },
+    "bone_wyvern_barding_vulture": {
+      "folded": {
+        "intact_px": 177874,
+        "damaged_px": 157012,
+        "armored_body_px": 459001
+      },
+      "spread": {
+        "intact_px": 160423,
+        "damaged_px": 141186,
+        "armored_body_px": 690126
+      }
+    },
+    "feathered_caparison_vulture": {
+      "folded": {
+        "intact_px": 202074,
+        "damaged_px": 176030,
+        "armored_body_px": 489798
+      },
+      "spread": {
+        "intact_px": 148786,
+        "damaged_px": 125774,
+        "armored_body_px": 717517
+      }
+    },
+    "wyvern_hide_saddle_vulture": {
+      "folded": {
+        "intact_px": 173625,
+        "damaged_px": 152871,
+        "armored_body_px": 487574
+      },
+      "spread": {
+        "intact_px": 161396,
+        "damaged_px": 143322,
+        "armored_body_px": 718592
+      }
+    }
+  },
+  "brushes": {
+    "pale_marmor_raptor_vulture.brush": {
+      "brush": "pale_marmor_raptor_vulture.brush",
+      "sheet": "gfx/pale_marmor_raptor_vulture.png",
+      "atlas_wh": [
+        2048,
+        2048
+      ],
+      "sprite_count": 320,
+      "legacy_carried": 0
+    }
+  },
+  "armor_icons_count": 16,
+  "camp_layer_pngs_count": 320,
+  "shard": "flight_p4_1",
+  "total_marmor_brushes": 320
+}

@@ -1,0 +1,151 @@
+{
+  "status": "PALE_SOULS_26_30_ICONS_ALL_14_PASS",
+  "archived_masters": [
+    "master_pale_souls_26_28_sheet.png",
+    "master_pale_souls_29_30_sheet.png"
+  ],
+  "icons_written": 14,
+  "manifest_skill_icons_total": 102,
+  "metrics": {
+    "pale_soul_wyvern_rider": {
+      "circle_src": [
+        177.11,
+        377.63,
+        151.65
+      ],
+      "bbox10": [
+        2,
+        53,
+        2,
+        53
+      ],
+      "diameter_px": [
+        52,
+        52
+      ],
+      "outer_rim_spill": 0.0,
+      "edge_spill": 0.0,
+      "white_edge_px": 0
+    },
+    "pale_soul_gryphon": {
+      "circle_src": [
+        506.85,
+        377.65,
+        151.54
+      ],
+      "bbox10": [
+        2,
+        53,
+        2,
+        53
+      ],
+      "diameter_px": [
+        52,
+        52
+      ],
+      "outer_rim_spill": 0.0,
+      "edge_spill": 0.0,
+      "white_edge_px": 0
+    },
+    "pale_soul_orc_shaman": {
+      "circle_src": [
+        836.28,
+        377.56,
+        151.44
+      ],
+      "bbox10": [
+        2,
+        53,
+        2,
+        53
+      ],
+      "diameter_px": [
+        52,
+        52
+      ],
+      "outer_rim_spill": 0.0,
+      "edge_spill": 0.0,
+      "white_edge_px": 0
+    },
+    "pale_soul_totem_curse": {
+      "circle_src": [
+        1165.98,
+        377.6,
+        151.51
+      ],
+      "bbox10": [
+        2,
+        53,
+        2,
+        53
+      ],
+      "diameter_px": [
+        52,
+        52
+      ],
+      "outer_rim_spill": 0.0,
+      "edge_spill": 0.0,
+      "white_edge_px": 0
+    },
+    "pale_soul_sky_hunter": {
+      "circle_src": [
+        245.67,
+        377.61,
+        194.18
+      ],
+      "bbox10": [
+        2,
+        53,
+        2,
+        53
+      ],
+      "diameter_px": [
+        52,
+        52
+      ],
+      "outer_rim_spill": 0.0,
+      "edge_spill": 0.0,
+      "white_edge_px": 0
+    },
+    "pale_soul_eagle": {
+      "circle_src": [
+        671.45,
+        377.65,
+        194.12
+      ],
+      "bbox10": [
+        2,
+        53,
+        2,
+        53
+      ],
+      "diameter_px": [
+        52,
+        52
+      ],
+      "outer_rim_spill": 0.0,
+      "edge_spill": 0.0,
+      "white_edge_px": 0
+    },
+    "pale_soul_eagle_offbalance": {
+      "circle_src": [
+        1097.07,
+        377.67,
+        194.31
+      ],
+      "bbox10": [
+        2,
+        53,
+        2,
+        53
+      ],
+      "diameter_px": [
+        52,
+        52
+      ],
+      "outer_rim_spill": 0.0,
+      "edge_spill": 0.0,
+      "white_edge_px": 0
+    }
+  }
+}

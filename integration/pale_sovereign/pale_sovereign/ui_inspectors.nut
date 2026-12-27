@@ -2191,7 +2191,7 @@ S.campPanel = function( _event, _screen )
     if (o == this.Oath.Champion)
     {
         this.option(_screen, "检阅亡灵勇士 · 吞魂与装备", @() "@x_pet_inspect",
-            "只读查看战团所有亡灵宠物的基础属性、已吞噬魂质、装备详情以及 25 项可缚之魂图鉴（不可替换装备）。");
+            "只读查看战团所有亡灵宠物的基础属性、已吞噬魂质、装备详情以及 30 项可缚之魂图鉴（不可替换装备）。");
     }
     if (o == this.Oath.Scourge)
     {

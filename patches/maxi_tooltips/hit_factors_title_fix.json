@@ -1,0 +1,8 @@
+{
+  "source": "mod_tooltips-敌人属性显示-1.2.zip",
+  "member": "mod_maxi_tooltips/zz_mod_config.nut",
+  "before": "575102f881f497119de3954e293818dd6f0d634a05045a2af7cf428b98d7bdab",
+  "after": "1e9651db8ff712355a6b67854cc7d478805210cad797d9a00513e0deb9bb5694",
+  "old": "// New settings: hit factors\ntacticalTooltipPage.addDivider( \"hit_factors_divider\" );\ntacticalTooltipPage.addTitle( \"hit_factors_title\", \"伤害预览\" );",
+  "new": "// New settings: hit factors\ntacticalTooltipPage.addDivider( \"hit_factors_divider\" );\ntacticalTooltipPage.addTitle( \"hit_factors_title\", \"命中系数\" );"
+}

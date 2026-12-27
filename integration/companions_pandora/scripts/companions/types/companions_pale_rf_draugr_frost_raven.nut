@@ -4,7 +4,8 @@
 this.companions_pale_rf_draugr_frost_raven <- ::inherit("scripts/entity/tactical/enemies/rf_draugr_frost_raven", {
     m = {
         Item = null,
-        Name = "霜翼渡鸦"
+        Name = "霜翼渡鸦",
+        Variant = 1
     },
 
     function create()

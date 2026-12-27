@@ -1,0 +1,248 @@
+{
+  "pale_cavalry_icons.brush": {
+    "pale_mounted_bleed_mini": [
+      [
+        -10.0,
+        10.0
+      ]
+    ]
+  },
+  "pale_crusader_mini.brush": {
+    "pale_crusader_indicted_mini": [
+      [
+        -10.0,
+        10.0
+      ]
+    ]
+  },
+  "pale_field_art.brush": {
+    "pale_mark_age": [
+      [
+        -9.0,
+        8.0
+      ]
+    ],
+    "pale_mark_blind": [
+      [
+        -9.0,
+        8.0
+      ]
+    ],
+    "pale_mark_bound": [
+      [
+        -9.0,
+        8.0
+      ]
+    ],
+    "pale_mark_dirge": [
+      [
+        -9.0,
+        8.0
+      ]
+    ],
+    "pale_mark_domain": [
+      [
+        -9.0,
+        8.0
+      ]
+    ],
+    "pale_mark_flies": [
+      [
+        -9.0,
+        8.0
+      ]
+    ],
+    "pale_mark_fracture": [
+      [
+        -9.0,
+        8.0
+      ]
+    ],
+    "pale_mark_prey": [
+      [
+        -9.0,
+        8.0
+      ]
+    ],
+    "pale_mark_stench": [
+      [
+        -9.0,
+        8.0
+      ]
+    ],
+    "pale_mark_venom": [
+      [
+        -9.0,
+        8.0
+      ]
+    ],
+    "pale_mark_wail": [
+      [
+        -9.0,
+        8.0
+      ]
+    ],
+    "pale_mark_weak": [
+      [
+        -9.0,
+        8.0
+      ]
+    ],
+    "pale_mark_wound": [
+      [
+        -9.0,
+        8.0
+      ]
+    ]
+  },
+  "pale_flight_p3_icons.brush": {
+    "pale_airborne_mini": [
+      [
+        -10.0,
+        10.0
+      ]
+    ],
+    "pale_eagle_marked_mini": [
+      [
+        -10.0,
+        10.0
+      ]
+    ],
+    "pale_forced_landing_mini": [
+      [
+        -10.0,
+        10.0
+      ]
+    ],
+    "pale_orc_ere_we_go_effect_mini": [
+      [
+        -10.0,
+        10.0
+      ]
+    ],
+    "pale_rider_stunned_aloft_mini": [
+      [
+        -10.0,
+        10.0
+      ]
+    ],
+    "pale_stance_lock_mini": [
+      [
+        -10.0,
+        10.0
+      ]
+    ],
+    "pale_wing_injury_mini": [
+      [
+        -10.0,
+        10.0
+      ]
+    ],
+    "pale_wyvern_poison_mini": [
+      [
+        -10.0,
+        10.0
+      ]
+    ]
+  },
+  "pale_flight_p4_1_icons.brush": {
+    "pale_frost_unbalance_mini": [
+      [
+        -10.0,
+        10.0
+      ]
+    ]
+  },
+  "pale_flight_p4_34_icons.brush": {
+    "pale_bat_shrieked_mini": [
+      [
+        -10.0,
+        10.0
+      ]
+    ],
+    "pale_crow_blinded_mini": [
+      [
+        -10.0,
+        10.0
+      ]
+    ],
+    "pale_gargoyle_petrified_mini": [
+      [
+        -10.0,
+        10.0
+      ]
+    ]
+  },
+  "pale_ghost_ward.brush": {
+    "pale_ghost_ward_mini": [
+      [
+        -10.0,
+        10.0
+      ]
+    ]
+  },
+  "pale_status_art.brush": {
+    "pale_mark_barrow_dread": [
+      [
+        -11.0,
+        10.0
+      ]
+    ],
+    "pale_mark_bone_ward": [
+      [
+        -11.0,
+        10.0
+      ]
+    ],
+    "pale_mark_chain_hold": [
+      [
+        -11.0,
+        10.0
+      ]
+    ],
+    "pale_mark_corpse_poison": [
+      [
+        -11.0,
+        10.0
+      ]
+    ],
+    "pale_mark_daunted": [
+      [
+        -11.0,
+        10.0
+      ]
+    ],
+    "pale_mark_doom_mark": [
+      [
+        -11.0,
+        10.0
+      ]
+    ],
+    "pale_mark_jade_guard": [
+      [
+        -11.0,
+        10.0
+      ]
+    ],
+    "pale_mark_jade_miasma": [
+      [
+        -11.0,
+        10.0
+      ]
+    ],
+    "pale_mark_shot_mark": [
+      [
+        -11.0,
+        10.0
+      ]
+    ]
+  },
+  "pale_unbreakable.brush": {
+    "pale_unbreakable_mini": [
+      [
+        -10.0,
+        10.0
+      ]
+    ]
+  }
+}

@@ -1405,6 +1405,24 @@ if ("Necro" in ::BGP)
 
         if (mounted)
             R.commitPairConsumed(pair, entity, entry);
+        else if ("Flight" in S && S.Flight.isSoloFlyer(entity))
+        {
+            if (corpse != null && ("PaleFlyerVariant" in corpse) && ("applyFlyerVariant" in entity))
+            {
+                try { entity.applyFlyerVariant(corpse.PaleFlyerVariant); } catch (eFV) {}
+            }
+            local fSt = S.Flight.ensureState(entity);
+            fSt.StanceCooldownUntil = 0;
+            fSt.TakeOffRound = null;
+            fSt.WingInjured = false;
+            S.Flight.landActor(entity, "resurrect", null, 0);
+            try
+            {
+                entity.getBaseProperties().FatigueEffectMult = 1.0;
+                entity.getCurrentProperties().FatigueEffectMult = 1.0;
+            }
+            catch (eFM) {}
+        }
         R.tagRaisedEntity(entity, _user, protoScript, entry, mounted ? pair : null);
         return entity;
     };

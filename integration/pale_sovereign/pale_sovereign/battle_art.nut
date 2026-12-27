@@ -267,3 +267,64 @@ S.Mod.hook("scripts/skills/special/morale_check", function(q) {
         return ret;
     };
 });
+
+// Remap external mod IconMini brushes to their +20 px lifted counterparts ("pale_lift_<name>")
+// across all campaign origins so overhead status icons align with the lifted HP/armor bars.
+local function remapLiftedIconMini( _skill )
+{
+    if (_skill == null || typeof _skill.m.IconMini != "string" || _skill.m.IconMini == "")
+        return;
+    if (_skill.m.IconMini.find("pale_lift_") != 0 && ::doesBrushExist("pale_lift_" + _skill.m.IconMini))
+        _skill.m.IconMini = "pale_lift_" + _skill.m.IconMini;
+}
+
+S.Mod.hookTree("scripts/skills/skill", function(q)
+{
+    if (q.contains("create") && q.create.getinfos().parameters.len() == 1)
+    {
+        q.create = @(__original) function()
+        {
+            local ret = __original();
+            remapLiftedIconMini(this);
+            return ret;
+        };
+    }
+    if (q.contains("onAdded") && q.onAdded.getinfos().parameters.len() == 1)
+    {
+        q.onAdded = @(__original) function()
+        {
+            local ret = __original();
+            remapLiftedIconMini(this);
+            return ret;
+        };
+    }
+    if (q.contains("onUpdate") && q.onUpdate.getinfos().parameters.len() == 2)
+    {
+        q.onUpdate = @(__original) function( _properties )
+        {
+            local ret = __original(_properties);
+            remapLiftedIconMini(this);
+            return ret;
+        };
+    }
+    if (q.contains("onCombatStarted") && q.onCombatStarted.getinfos().parameters.len() == 1)
+    {
+        q.onCombatStarted = @(__original) function()
+        {
+            local ret = __original();
+            remapLiftedIconMini(this);
+            return ret;
+        };
+    }
+    if (q.contains("getIconMini") && q.getIconMini.getinfos().parameters.len() == 1)
+    {
+        q.getIconMini = @(__original) function()
+        {
+            remapLiftedIconMini(this);
+            local icon = __original();
+            if (typeof icon == "string" && icon != "" && icon.find("pale_lift_") != 0 && ::doesBrushExist("pale_lift_" + icon))
+                return "pale_lift_" + icon;
+            return icon;
+        };
+    }
+});

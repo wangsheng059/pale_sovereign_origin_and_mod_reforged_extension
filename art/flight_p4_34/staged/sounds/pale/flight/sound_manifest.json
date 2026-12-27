@@ -1,0 +1,1121 @@
+{
+  "format": "16-bit PCM WAV, 44100 Hz, Mono",
+  "total_wav_count": 91,
+  "action_wav_count": 35,
+  "species_voice_wav_count": 56,
+  "peak_dbfs_range": [
+    -5.2,
+    -3.6
+  ],
+  "max_dc_offset": 6e-06,
+  "action_groups": {
+    "takeoff_light": [
+      "sounds/pale/flight/takeoff_light_01.wav",
+      "sounds/pale/flight/takeoff_light_02.wav",
+      "sounds/pale/flight/takeoff_light_03.wav"
+    ],
+    "takeoff_heavy": [
+      "sounds/pale/flight/takeoff_heavy_01.wav",
+      "sounds/pale/flight/takeoff_heavy_02.wav",
+      "sounds/pale/flight/takeoff_heavy_03.wav"
+    ],
+    "wing_buffet": [
+      "sounds/pale/flight/wing_buffet_01.wav",
+      "sounds/pale/flight/wing_buffet_02.wav"
+    ],
+    "land_light": [
+      "sounds/pale/flight/land_light_01.wav",
+      "sounds/pale/flight/land_light_02.wav",
+      "sounds/pale/flight/land_light_03.wav"
+    ],
+    "land_heavy": [
+      "sounds/pale/flight/land_heavy_01.wav",
+      "sounds/pale/flight/land_heavy_02.wav",
+      "sounds/pale/flight/land_heavy_03.wav"
+    ],
+    "wingflap_light": [
+      "sounds/pale/flight/wingflap_light_01.wav",
+      "sounds/pale/flight/wingflap_light_02.wav",
+      "sounds/pale/flight/wingflap_light_03.wav",
+      "sounds/pale/flight/wingflap_light_04.wav"
+    ],
+    "wingflap_heavy": [
+      "sounds/pale/flight/wingflap_heavy_01.wav",
+      "sounds/pale/flight/wingflap_heavy_02.wav",
+      "sounds/pale/flight/wingflap_heavy_03.wav",
+      "sounds/pale/flight/wingflap_heavy_04.wav"
+    ],
+    "dive_wind": [
+      "sounds/pale/flight/dive_wind_01.wav",
+      "sounds/pale/flight/dive_wind_02.wav",
+      "sounds/pale/flight/dive_wind_03.wav"
+    ],
+    "forced_land": [
+      "sounds/pale/flight/forced_land_01.wav",
+      "sounds/pale/flight/forced_land_02.wav",
+      "sounds/pale/flight/forced_land_03.wav"
+    ],
+    "crash_fall": [
+      "sounds/pale/flight/crash_fall_01.wav",
+      "sounds/pale/flight/crash_fall_02.wav",
+      "sounds/pale/flight/crash_fall_03.wav"
+    ],
+    "wing_injury_tear": [
+      "sounds/pale/flight/wing_injury_tear_01.wav",
+      "sounds/pale/flight/wing_injury_tear_02.wav"
+    ],
+    "wing_injury_bone": [
+      "sounds/pale/flight/wing_injury_bone_01.wav",
+      "sounds/pale/flight/wing_injury_bone_02.wav"
+    ]
+  },
+  "flight_visuals_SoundTable": {
+    "takeoff": {
+      "Files": [
+        "sounds/pale/flight/takeoff_light_01.wav",
+        "sounds/pale/flight/takeoff_light_02.wav",
+        "sounds/pale/flight/takeoff_light_03.wav",
+        "sounds/pale/flight/takeoff_heavy_01.wav",
+        "sounds/pale/flight/takeoff_heavy_02.wav",
+        "sounds/pale/flight/takeoff_heavy_03.wav"
+      ],
+      "LightFiles": [
+        "sounds/pale/flight/takeoff_light_01.wav",
+        "sounds/pale/flight/takeoff_light_02.wav",
+        "sounds/pale/flight/takeoff_light_03.wav"
+      ],
+      "HeavyFiles": [
+        "sounds/pale/flight/takeoff_heavy_01.wav",
+        "sounds/pale/flight/takeoff_heavy_02.wav",
+        "sounds/pale/flight/takeoff_heavy_03.wav"
+      ],
+      "Volume": 1.0,
+      "Pitch": 1.0
+    },
+    "takeoff_light": {
+      "Files": [
+        "sounds/pale/flight/takeoff_light_01.wav",
+        "sounds/pale/flight/takeoff_light_02.wav",
+        "sounds/pale/flight/takeoff_light_03.wav"
+      ],
+      "Volume": 0.95,
+      "Pitch": 1.0
+    },
+    "takeoff_heavy": {
+      "Files": [
+        "sounds/pale/flight/takeoff_heavy_01.wav",
+        "sounds/pale/flight/takeoff_heavy_02.wav",
+        "sounds/pale/flight/takeoff_heavy_03.wav"
+      ],
+      "Volume": 1.05,
+      "Pitch": 1.0
+    },
+    "wing_buffet": {
+      "Files": [
+        "sounds/pale/flight/wing_buffet_01.wav",
+        "sounds/pale/flight/wing_buffet_02.wav",
+        "sounds/pale/flight/takeoff_heavy_01.wav"
+      ],
+      "Volume": 1.15,
+      "Pitch": 0.92
+    },
+    "land": {
+      "Files": [
+        "sounds/pale/flight/land_light_01.wav",
+        "sounds/pale/flight/land_light_02.wav",
+        "sounds/pale/flight/land_light_03.wav",
+        "sounds/pale/flight/land_heavy_01.wav",
+        "sounds/pale/flight/land_heavy_02.wav",
+        "sounds/pale/flight/land_heavy_03.wav"
+      ],
+      "LightFiles": [
+        "sounds/pale/flight/land_light_01.wav",
+        "sounds/pale/flight/land_light_02.wav",
+        "sounds/pale/flight/land_light_03.wav"
+      ],
+      "HeavyFiles": [
+        "sounds/pale/flight/land_heavy_01.wav",
+        "sounds/pale/flight/land_heavy_02.wav",
+        "sounds/pale/flight/land_heavy_03.wav"
+      ],
+      "Volume": 1.0,
+      "Pitch": 1.0
+    },
+    "land_light": {
+      "Files": [
+        "sounds/pale/flight/land_light_01.wav",
+        "sounds/pale/flight/land_light_02.wav",
+        "sounds/pale/flight/land_light_03.wav"
+      ],
+      "Volume": 0.95,
+      "Pitch": 1.0
+    },
+    "land_heavy": {
+      "Files": [
+        "sounds/pale/flight/land_heavy_01.wav",
+        "sounds/pale/flight/land_heavy_02.wav",
+        "sounds/pale/flight/land_heavy_03.wav"
+      ],
+      "Volume": 1.05,
+      "Pitch": 1.0
+    },
+    "move": {
+      "Files": [
+        "sounds/pale/flight/wingflap_light_01.wav",
+        "sounds/pale/flight/wingflap_light_02.wav",
+        "sounds/pale/flight/wingflap_light_03.wav",
+        "sounds/pale/flight/wingflap_light_04.wav",
+        "sounds/pale/flight/wingflap_heavy_01.wav",
+        "sounds/pale/flight/wingflap_heavy_02.wav",
+        "sounds/pale/flight/wingflap_heavy_03.wav",
+        "sounds/pale/flight/wingflap_heavy_04.wav"
+      ],
+      "LightFiles": [
+        "sounds/pale/flight/wingflap_light_01.wav",
+        "sounds/pale/flight/wingflap_light_02.wav",
+        "sounds/pale/flight/wingflap_light_03.wav",
+        "sounds/pale/flight/wingflap_light_04.wav"
+      ],
+      "HeavyFiles": [
+        "sounds/pale/flight/wingflap_heavy_01.wav",
+        "sounds/pale/flight/wingflap_heavy_02.wav",
+        "sounds/pale/flight/wingflap_heavy_03.wav",
+        "sounds/pale/flight/wingflap_heavy_04.wav"
+      ],
+      "Volume": 0.6,
+      "Pitch": 1.0
+    },
+    "move_light": {
+      "Files": [
+        "sounds/pale/flight/wingflap_light_01.wav",
+        "sounds/pale/flight/wingflap_light_02.wav",
+        "sounds/pale/flight/wingflap_light_03.wav",
+        "sounds/pale/flight/wingflap_light_04.wav"
+      ],
+      "Volume": 0.58,
+      "Pitch": 1.0
+    },
+    "move_heavy": {
+      "Files": [
+        "sounds/pale/flight/wingflap_heavy_01.wav",
+        "sounds/pale/flight/wingflap_heavy_02.wav",
+        "sounds/pale/flight/wingflap_heavy_03.wav",
+        "sounds/pale/flight/wingflap_heavy_04.wav"
+      ],
+      "Volume": 0.64,
+      "Pitch": 1.0
+    },
+    "dive_bird": {
+      "Files": [
+        "sounds/pale/flight/eagle_idle_01.wav",
+        "sounds/pale/flight/eagle_idle_02.wav",
+        "sounds/pale/flight/dive_wind_01.wav"
+      ],
+      "Volume": 0.95,
+      "Pitch": 1.0
+    },
+    "dive_gryphon": {
+      "Files": [
+        "sounds/pale/flight/gryphon_idle_01.wav",
+        "sounds/pale/flight/gryphon_idle_02.wav",
+        "sounds/pale/flight/dive_wind_01.wav"
+      ],
+      "Volume": 0.98,
+      "Pitch": 1.0
+    },
+    "dive_other": {
+      "Files": [
+        "sounds/pale/flight/dive_wind_01.wav",
+        "sounds/pale/flight/dive_wind_02.wav",
+        "sounds/pale/flight/dive_wind_03.wav"
+      ],
+      "Volume": 0.92,
+      "Pitch": 1.0
+    },
+    "forced_landing": {
+      "Files": [
+        "sounds/pale/flight/forced_land_01.wav",
+        "sounds/pale/flight/forced_land_02.wav",
+        "sounds/pale/flight/forced_land_03.wav"
+      ],
+      "Volume": 1.02,
+      "Pitch": 0.95
+    },
+    "crash_fall": {
+      "Files": [
+        "sounds/pale/flight/crash_fall_01.wav",
+        "sounds/pale/flight/crash_fall_02.wav",
+        "sounds/pale/flight/crash_fall_03.wav"
+      ],
+      "Volume": 1.05,
+      "Pitch": 1.0
+    },
+    "wing_injury_living": {
+      "Files": [
+        "sounds/pale/flight/wing_injury_tear_01.wav",
+        "sounds/pale/flight/wing_injury_tear_02.wav"
+      ],
+      "Volume": 0.95,
+      "Pitch": 1.0
+    },
+    "wing_injury_bone": {
+      "Files": [
+        "sounds/pale/flight/wing_injury_bone_01.wav",
+        "sounds/pale/flight/wing_injury_bone_02.wav"
+      ],
+      "Volume": 0.95,
+      "Pitch": 0.96
+    },
+    "eagle_mark": {
+      "Files": [
+        "sounds/pale/flight/eagle_idle_01.wav",
+        "sounds/pale/flight/eagle_idle_02.wav"
+      ],
+      "Volume": 0.9,
+      "Pitch": 0.98
+    }
+  },
+  "flight_visuals_SpeciesVoices": {
+    "eagle": {
+      "Pitch": 0.98,
+      "Idle": [
+        "sounds/pale/flight/eagle_idle_01.wav",
+        "sounds/pale/flight/eagle_idle_02.wav",
+        "sounds/pale/flight/eagle_idle_03.wav",
+        "sounds/pale/flight/eagle_idle_04.wav"
+      ],
+      "Hurt": [
+        "sounds/pale/flight/eagle_hurt_01.wav",
+        "sounds/pale/flight/eagle_hurt_02.wav",
+        "sounds/pale/flight/eagle_hurt_03.wav"
+      ],
+      "Death": [
+        "sounds/pale/flight/eagle_death_01.wav",
+        "sounds/pale/flight/eagle_death_02.wav",
+        "sounds/pale/flight/eagle_death_03.wav"
+      ],
+      "Flee": [
+        "sounds/pale/flight/eagle_flee_01.wav",
+        "sounds/pale/flight/eagle_flee_02.wav"
+      ]
+    },
+    "frost_eagle": {
+      "Pitch": 0.91,
+      "Idle": [
+        "sounds/pale/flight/eagle_idle_01.wav",
+        "sounds/pale/flight/eagle_idle_02.wav",
+        "sounds/pale/flight/eagle_idle_03.wav",
+        "sounds/pale/flight/eagle_idle_04.wav"
+      ],
+      "Hurt": [
+        "sounds/pale/flight/eagle_hurt_01.wav",
+        "sounds/pale/flight/eagle_hurt_02.wav",
+        "sounds/pale/flight/eagle_hurt_03.wav"
+      ],
+      "Death": [
+        "sounds/pale/flight/eagle_death_01.wav",
+        "sounds/pale/flight/eagle_death_02.wav",
+        "sounds/pale/flight/eagle_death_03.wav"
+      ],
+      "Flee": [
+        "sounds/pale/flight/eagle_flee_01.wav",
+        "sounds/pale/flight/eagle_flee_02.wav"
+      ]
+    },
+    "gryphon": {
+      "Pitch": 0.96,
+      "Idle": [
+        "sounds/pale/flight/gryphon_idle_01.wav",
+        "sounds/pale/flight/gryphon_idle_02.wav",
+        "sounds/pale/flight/gryphon_idle_03.wav",
+        "sounds/pale/flight/gryphon_idle_04.wav"
+      ],
+      "Hurt": [
+        "sounds/pale/flight/gryphon_hurt_01.wav",
+        "sounds/pale/flight/gryphon_hurt_02.wav",
+        "sounds/pale/flight/gryphon_hurt_03.wav"
+      ],
+      "Death": [
+        "sounds/pale/flight/gryphon_death_01.wav",
+        "sounds/pale/flight/gryphon_death_02.wav",
+        "sounds/pale/flight/gryphon_death_03.wav"
+      ],
+      "Flee": [
+        "sounds/pale/flight/gryphon_flee_01.wav",
+        "sounds/pale/flight/gryphon_flee_02.wav"
+      ]
+    },
+    "vulture": {
+      "Pitch": 1.0,
+      "Idle": [
+        "sounds/pale/flight/vulture_idle_01.wav",
+        "sounds/pale/flight/vulture_idle_02.wav",
+        "sounds/pale/flight/vulture_idle_03.wav"
+      ],
+      "Hurt": [
+        "sounds/pale/flight/vulture_hurt_01.wav",
+        "sounds/pale/flight/vulture_hurt_02.wav"
+      ],
+      "Death": [
+        "sounds/pale/flight/vulture_death_01.wav",
+        "sounds/pale/flight/vulture_death_02.wav"
+      ],
+      "Flee": [
+        "sounds/pale/flight/vulture_flee_01.wav"
+      ]
+    },
+    "raven": {
+      "Pitch": 1.0,
+      "Idle": [
+        "sounds/pale/flight/raven_idle_01.wav",
+        "sounds/pale/flight/raven_idle_02.wav",
+        "sounds/pale/flight/raven_idle_03.wav"
+      ],
+      "Hurt": [
+        "sounds/pale/flight/raven_hurt_01.wav",
+        "sounds/pale/flight/raven_hurt_02.wav"
+      ],
+      "Death": [
+        "sounds/pale/flight/raven_death_01.wav",
+        "sounds/pale/flight/raven_death_02.wav"
+      ],
+      "Flee": [
+        "sounds/pale/flight/raven_flee_01.wav"
+      ]
+    },
+    "frost_raven": {
+      "Pitch": 0.94,
+      "Idle": [
+        "sounds/pale/flight/raven_idle_01.wav",
+        "sounds/pale/flight/raven_idle_02.wav",
+        "sounds/pale/flight/raven_idle_03.wav"
+      ],
+      "Hurt": [
+        "sounds/pale/flight/raven_hurt_01.wav",
+        "sounds/pale/flight/raven_hurt_02.wav"
+      ],
+      "Death": [
+        "sounds/pale/flight/raven_death_01.wav",
+        "sounds/pale/flight/raven_death_02.wav"
+      ],
+      "Flee": [
+        "sounds/pale/flight/raven_flee_01.wav"
+      ]
+    },
+    "barrow_crows": {
+      "Pitch": 1.0,
+      "Idle": [
+        "sounds/pale/flight/crow_swarm_idle_01.wav",
+        "sounds/pale/flight/crow_swarm_idle_02.wav",
+        "sounds/pale/flight/crow_swarm_idle_03.wav"
+      ],
+      "Hurt": [
+        "sounds/pale/flight/crow_swarm_hurt_01.wav",
+        "sounds/pale/flight/crow_swarm_hurt_02.wav"
+      ],
+      "Death": [
+        "sounds/pale/flight/crow_swarm_death_01.wav",
+        "sounds/pale/flight/crow_swarm_death_02.wav"
+      ],
+      "Flee": [
+        "sounds/pale/flight/crow_swarm_flee_01.wav"
+      ]
+    },
+    "crow_swarm": {
+      "Pitch": 1.0,
+      "Idle": [
+        "sounds/pale/flight/crow_swarm_idle_01.wav",
+        "sounds/pale/flight/crow_swarm_idle_02.wav",
+        "sounds/pale/flight/crow_swarm_idle_03.wav"
+      ],
+      "Hurt": [
+        "sounds/pale/flight/crow_swarm_hurt_01.wav",
+        "sounds/pale/flight/crow_swarm_hurt_02.wav"
+      ],
+      "Death": [
+        "sounds/pale/flight/crow_swarm_death_01.wav",
+        "sounds/pale/flight/crow_swarm_death_02.wav"
+      ],
+      "Flee": [
+        "sounds/pale/flight/crow_swarm_flee_01.wav"
+      ]
+    },
+    "bat": {
+      "Pitch": 1.02,
+      "Idle": [
+        "sounds/pale/flight/bat_idle_01.wav",
+        "sounds/pale/flight/bat_idle_02.wav",
+        "sounds/pale/flight/bat_idle_03.wav"
+      ],
+      "Hurt": [
+        "sounds/pale/flight/bat_hurt_01.wav",
+        "sounds/pale/flight/bat_hurt_02.wav"
+      ],
+      "Death": [
+        "sounds/pale/flight/bat_death_01.wav",
+        "sounds/pale/flight/bat_death_02.wav"
+      ],
+      "Flee": [
+        "sounds/pale/flight/bat_flee_01.wav"
+      ]
+    },
+    "vampiric_bat": {
+      "Pitch": 0.96,
+      "Idle": [
+        "sounds/pale/flight/bat_idle_01.wav",
+        "sounds/pale/flight/bat_idle_02.wav",
+        "sounds/pale/flight/bat_idle_03.wav"
+      ],
+      "Hurt": [
+        "sounds/pale/flight/bat_hurt_01.wav",
+        "sounds/pale/flight/bat_hurt_02.wav"
+      ],
+      "Death": [
+        "sounds/pale/flight/bat_death_01.wav",
+        "sounds/pale/flight/bat_death_02.wav"
+      ],
+      "Flee": [
+        "sounds/pale/flight/bat_flee_01.wav"
+      ]
+    }
+  },
+  "files": [
+    {
+      "file": "takeoff_light_01.wav",
+      "duration_s": 0.79,
+      "peak_dbfs": -4.05,
+      "rms_dbfs": -20.68,
+      "dc_offset": 0.0
+    },
+    {
+      "file": "takeoff_light_02.wav",
+      "duration_s": 0.84,
+      "peak_dbfs": -4.3,
+      "rms_dbfs": -21.72,
+      "dc_offset": 1e-06
+    },
+    {
+      "file": "takeoff_light_03.wav",
+      "duration_s": 0.89,
+      "peak_dbfs": -4.55,
+      "rms_dbfs": -22.23,
+      "dc_offset": 1e-06
+    },
+    {
+      "file": "takeoff_heavy_01.wav",
+      "duration_s": 1.07,
+      "peak_dbfs": -4.05,
+      "rms_dbfs": -19.39,
+      "dc_offset": 0.0
+    },
+    {
+      "file": "takeoff_heavy_02.wav",
+      "duration_s": 1.12,
+      "peak_dbfs": -4.3,
+      "rms_dbfs": -19.92,
+      "dc_offset": 0.0
+    },
+    {
+      "file": "takeoff_heavy_03.wav",
+      "duration_s": 1.17,
+      "peak_dbfs": -4.55,
+      "rms_dbfs": -20.19,
+      "dc_offset": 1e-06
+    },
+    {
+      "file": "wing_buffet_01.wav",
+      "duration_s": 1.3,
+      "peak_dbfs": -3.7,
+      "rms_dbfs": -20.88,
+      "dc_offset": 0.0
+    },
+    {
+      "file": "wing_buffet_02.wav",
+      "duration_s": 1.36,
+      "peak_dbfs": -3.9,
+      "rms_dbfs": -21.18,
+      "dc_offset": 0.0
+    },
+    {
+      "file": "land_light_01.wav",
+      "duration_s": 0.64,
+      "peak_dbfs": -4.3,
+      "rms_dbfs": -20.6,
+      "dc_offset": 3e-06
+    },
+    {
+      "file": "land_light_02.wav",
+      "duration_s": 0.68,
+      "peak_dbfs": -4.5,
+      "rms_dbfs": -21.27,
+      "dc_offset": 3e-06
+    },
+    {
+      "file": "land_light_03.wav",
+      "duration_s": 0.72,
+      "peak_dbfs": -4.7,
+      "rms_dbfs": -22.5,
+      "dc_offset": 2e-06
+    },
+    {
+      "file": "land_heavy_01.wav",
+      "duration_s": 0.88,
+      "peak_dbfs": -4.3,
+      "rms_dbfs": -19.51,
+      "dc_offset": 1e-06
+    },
+    {
+      "file": "land_heavy_02.wav",
+      "duration_s": 0.92,
+      "peak_dbfs": -4.5,
+      "rms_dbfs": -20.33,
+      "dc_offset": 3e-06
+    },
+    {
+      "file": "land_heavy_03.wav",
+      "duration_s": 0.96,
+      "peak_dbfs": -4.7,
+      "rms_dbfs": -20.45,
+      "dc_offset": 2e-06
+    },
+    {
+      "file": "wingflap_light_01.wav",
+      "duration_s": 0.355,
+      "peak_dbfs": -4.6,
+      "rms_dbfs": -23.94,
+      "dc_offset": 0.0
+    },
+    {
+      "file": "wingflap_light_02.wav",
+      "duration_s": 0.38,
+      "peak_dbfs": -4.8,
+      "rms_dbfs": -23.89,
+      "dc_offset": 0.0
+    },
+    {
+      "file": "wingflap_light_03.wav",
+      "duration_s": 0.405,
+      "peak_dbfs": -5.0,
+      "rms_dbfs": -20.49,
+      "dc_offset": 0.0
+    },
+    {
+      "file": "wingflap_light_04.wav",
+      "duration_s": 0.43,
+      "peak_dbfs": -5.2,
+      "rms_dbfs": -21.81,
+      "dc_offset": 0.0
+    },
+    {
+      "file": "wingflap_heavy_01.wav",
+      "duration_s": 0.515,
+      "peak_dbfs": -4.6,
+      "rms_dbfs": -20.12,
+      "dc_offset": 0.0
+    },
+    {
+      "file": "wingflap_heavy_02.wav",
+      "duration_s": 0.54,
+      "peak_dbfs": -4.8,
+      "rms_dbfs": -19.08,
+      "dc_offset": 0.0
+    },
+    {
+      "file": "wingflap_heavy_03.wav",
+      "duration_s": 0.565,
+      "peak_dbfs": -5.0,
+      "rms_dbfs": -20.5,
+      "dc_offset": 0.0
+    },
+    {
+      "file": "wingflap_heavy_04.wav",
+      "duration_s": 0.59,
+      "peak_dbfs": -5.2,
+      "rms_dbfs": -21.78,
+      "dc_offset": 0.0
+    },
+    {
+      "file": "dive_wind_01.wav",
+      "duration_s": 0.6,
+      "peak_dbfs": -4.1,
+      "rms_dbfs": -15.4,
+      "dc_offset": 0.0
+    },
+    {
+      "file": "dive_wind_02.wav",
+      "duration_s": 0.64,
+      "peak_dbfs": -4.3,
+      "rms_dbfs": -16.6,
+      "dc_offset": 0.0
+    },
+    {
+      "file": "dive_wind_03.wav",
+      "duration_s": 0.68,
+      "peak_dbfs": -4.5,
+      "rms_dbfs": -16.54,
+      "dc_offset": 0.0
+    },
+    {
+      "file": "forced_land_01.wav",
+      "duration_s": 1.02,
+      "peak_dbfs": -4.0,
+      "rms_dbfs": -19.39,
+      "dc_offset": 0.0
+    },
+    {
+      "file": "forced_land_02.wav",
+      "duration_s": 1.06,
+      "peak_dbfs": -4.2,
+      "rms_dbfs": -19.18,
+      "dc_offset": 1e-06
+    },
+    {
+      "file": "forced_land_03.wav",
+      "duration_s": 1.1,
+      "peak_dbfs": -4.4,
+      "rms_dbfs": -19.5,
+      "dc_offset": 2e-06
+    },
+    {
+      "file": "crash_fall_01.wav",
+      "duration_s": 1.13,
+      "peak_dbfs": -3.6,
+      "rms_dbfs": -19.79,
+      "dc_offset": 5e-06
+    },
+    {
+      "file": "crash_fall_02.wav",
+      "duration_s": 1.18,
+      "peak_dbfs": -3.8,
+      "rms_dbfs": -19.89,
+      "dc_offset": 5e-06
+    },
+    {
+      "file": "crash_fall_03.wav",
+      "duration_s": 1.23,
+      "peak_dbfs": -4.0,
+      "rms_dbfs": -21.34,
+      "dc_offset": 3e-06
+    },
+    {
+      "file": "wing_injury_tear_01.wav",
+      "duration_s": 0.6,
+      "peak_dbfs": -4.1,
+      "rms_dbfs": -19.22,
+      "dc_offset": 0.0
+    },
+    {
+      "file": "wing_injury_tear_02.wav",
+      "duration_s": 0.64,
+      "peak_dbfs": -4.3,
+      "rms_dbfs": -21.42,
+      "dc_offset": 0.0
+    },
+    {
+      "file": "wing_injury_bone_01.wav",
+      "duration_s": 0.56,
+      "peak_dbfs": -3.9,
+      "rms_dbfs": -27.91,
+      "dc_offset": 4e-06
+    },
+    {
+      "file": "wing_injury_bone_02.wav",
+      "duration_s": 0.6,
+      "peak_dbfs": -4.1,
+      "rms_dbfs": -24.45,
+      "dc_offset": 6e-06
+    },
+    {
+      "file": "eagle_idle_01.wav",
+      "duration_s": 1.06,
+      "peak_dbfs": -4.5,
+      "rms_dbfs": -12.27,
+      "dc_offset": 0.0
+    },
+    {
+      "file": "eagle_idle_02.wav",
+      "duration_s": 0.92,
+      "peak_dbfs": -4.68,
+      "rms_dbfs": -12.37,
+      "dc_offset": 0.0
+    },
+    {
+      "file": "eagle_idle_03.wav",
+      "duration_s": 1.06,
+      "peak_dbfs": -4.86,
+      "rms_dbfs": -12.42,
+      "dc_offset": 0.0
+    },
+    {
+      "file": "eagle_idle_04.wav",
+      "duration_s": 0.92,
+      "peak_dbfs": -5.04,
+      "rms_dbfs": -12.84,
+      "dc_offset": 0.0
+    },
+    {
+      "file": "eagle_hurt_01.wav",
+      "duration_s": 0.52,
+      "peak_dbfs": -3.7,
+      "rms_dbfs": -14.18,
+      "dc_offset": 0.0
+    },
+    {
+      "file": "eagle_hurt_02.wav",
+      "duration_s": 0.56,
+      "peak_dbfs": -3.88,
+      "rms_dbfs": -14.39,
+      "dc_offset": 0.0
+    },
+    {
+      "file": "eagle_hurt_03.wav",
+      "duration_s": 0.6,
+      "peak_dbfs": -4.06,
+      "rms_dbfs": -15.54,
+      "dc_offset": 0.0
+    },
+    {
+      "file": "eagle_death_01.wav",
+      "duration_s": 1.12,
+      "peak_dbfs": -3.7,
+      "rms_dbfs": -15.35,
+      "dc_offset": 0.0
+    },
+    {
+      "file": "eagle_death_02.wav",
+      "duration_s": 1.18,
+      "peak_dbfs": -3.88,
+      "rms_dbfs": -15.31,
+      "dc_offset": 0.0
+    },
+    {
+      "file": "eagle_death_03.wav",
+      "duration_s": 1.24,
+      "peak_dbfs": -4.06,
+      "rms_dbfs": -16.08,
+      "dc_offset": 0.0
+    },
+    {
+      "file": "eagle_flee_01.wav",
+      "duration_s": 0.78,
+      "peak_dbfs": -4.2,
+      "rms_dbfs": -15.0,
+      "dc_offset": 0.0
+    },
+    {
+      "file": "eagle_flee_02.wav",
+      "duration_s": 0.82,
+      "peak_dbfs": -4.38,
+      "rms_dbfs": -15.37,
+      "dc_offset": 0.0
+    },
+    {
+      "file": "gryphon_idle_01.wav",
+      "duration_s": 1.27,
+      "peak_dbfs": -4.5,
+      "rms_dbfs": -16.65,
+      "dc_offset": 0.0
+    },
+    {
+      "file": "gryphon_idle_02.wav",
+      "duration_s": 1.15,
+      "peak_dbfs": -4.68,
+      "rms_dbfs": -16.81,
+      "dc_offset": 0.0
+    },
+    {
+      "file": "gryphon_idle_03.wav",
+      "duration_s": 1.27,
+      "peak_dbfs": -4.86,
+      "rms_dbfs": -17.39,
+      "dc_offset": 0.0
+    },
+    {
+      "file": "gryphon_idle_04.wav",
+      "duration_s": 1.15,
+      "peak_dbfs": -5.04,
+      "rms_dbfs": -17.67,
+      "dc_offset": 0.0
+    },
+    {
+      "file": "gryphon_hurt_01.wav",
+      "duration_s": 0.68,
+      "peak_dbfs": -3.7,
+      "rms_dbfs": -15.43,
+      "dc_offset": 0.0
+    },
+    {
+      "file": "gryphon_hurt_02.wav",
+      "duration_s": 0.72,
+      "peak_dbfs": -3.88,
+      "rms_dbfs": -15.42,
+      "dc_offset": 0.0
+    },
+    {
+      "file": "gryphon_hurt_03.wav",
+      "duration_s": 0.76,
+      "peak_dbfs": -4.06,
+      "rms_dbfs": -15.58,
+      "dc_offset": 0.0
+    },
+    {
+      "file": "gryphon_death_01.wav",
+      "duration_s": 1.39,
+      "peak_dbfs": -3.7,
+      "rms_dbfs": -18.3,
+      "dc_offset": 0.0
+    },
+    {
+      "file": "gryphon_death_02.wav",
+      "duration_s": 1.46,
+      "peak_dbfs": -3.88,
+      "rms_dbfs": -18.17,
+      "dc_offset": 0.0
+    },
+    {
+      "file": "gryphon_death_03.wav",
+      "duration_s": 1.53,
+      "peak_dbfs": -4.06,
+      "rms_dbfs": -18.73,
+      "dc_offset": 0.0
+    },
+    {
+      "file": "gryphon_flee_01.wav",
+      "duration_s": 0.93,
+      "peak_dbfs": -4.2,
+      "rms_dbfs": -16.19,
+      "dc_offset": 0.0
+    },
+    {
+      "file": "gryphon_flee_02.wav",
+      "duration_s": 0.98,
+      "peak_dbfs": -4.38,
+      "rms_dbfs": -16.66,
+      "dc_offset": 0.0
+    },
+    {
+      "file": "vulture_idle_01.wav",
+      "duration_s": 0.8,
+      "peak_dbfs": -4.5,
+      "rms_dbfs": -18.51,
+      "dc_offset": 0.0
+    },
+    {
+      "file": "vulture_idle_02.wav",
+      "duration_s": 0.84,
+      "peak_dbfs": -4.68,
+      "rms_dbfs": -18.24,
+      "dc_offset": 0.0
+    },
+    {
+      "file": "vulture_idle_03.wav",
+      "duration_s": 0.88,
+      "peak_dbfs": -4.86,
+      "rms_dbfs": -18.25,
+      "dc_offset": 0.0
+    },
+    {
+      "file": "vulture_hurt_01.wav",
+      "duration_s": 0.5,
+      "peak_dbfs": -3.7,
+      "rms_dbfs": -16.72,
+      "dc_offset": 0.0
+    },
+    {
+      "file": "vulture_hurt_02.wav",
+      "duration_s": 0.54,
+      "peak_dbfs": -3.88,
+      "rms_dbfs": -16.98,
+      "dc_offset": 0.0
+    },
+    {
+      "file": "vulture_death_01.wav",
+      "duration_s": 0.98,
+      "peak_dbfs": -3.7,
+      "rms_dbfs": -17.87,
+      "dc_offset": 0.0
+    },
+    {
+      "file": "vulture_death_02.wav",
+      "duration_s": 1.02,
+      "peak_dbfs": -3.88,
+      "rms_dbfs": -17.51,
+      "dc_offset": 0.0
+    },
+    {
+      "file": "vulture_flee_01.wav",
+      "duration_s": 0.7,
+      "peak_dbfs": -4.2,
+      "rms_dbfs": -17.56,
+      "dc_offset": 0.0
+    },
+    {
+      "file": "raven_idle_01.wav",
+      "duration_s": 0.84,
+      "peak_dbfs": -4.5,
+      "rms_dbfs": -19.86,
+      "dc_offset": 3e-06
+    },
+    {
+      "file": "raven_idle_02.wav",
+      "duration_s": 0.9,
+      "peak_dbfs": -4.68,
+      "rms_dbfs": -19.58,
+      "dc_offset": 2e-06
+    },
+    {
+      "file": "raven_idle_03.wav",
+      "duration_s": 0.96,
+      "peak_dbfs": -4.86,
+      "rms_dbfs": -19.71,
+      "dc_offset": 1e-06
+    },
+    {
+      "file": "raven_hurt_01.wav",
+      "duration_s": 0.45,
+      "peak_dbfs": -3.7,
+      "rms_dbfs": -16.57,
+      "dc_offset": 0.0
+    },
+    {
+      "file": "raven_hurt_02.wav",
+      "duration_s": 0.48,
+      "peak_dbfs": -3.88,
+      "rms_dbfs": -16.5,
+      "dc_offset": 0.0
+    },
+    {
+      "file": "raven_death_01.wav",
+      "duration_s": 0.97,
+      "peak_dbfs": -3.7,
+      "rms_dbfs": -16.48,
+      "dc_offset": 0.0
+    },
+    {
+      "file": "raven_death_02.wav",
+      "duration_s": 1.02,
+      "peak_dbfs": -3.88,
+      "rms_dbfs": -16.88,
+      "dc_offset": 0.0
+    },
+    {
+      "file": "raven_flee_01.wav",
+      "duration_s": 0.5,
+      "peak_dbfs": -4.2,
+      "rms_dbfs": -16.99,
+      "dc_offset": 0.0
+    },
+    {
+      "file": "crow_swarm_idle_01.wav",
+      "duration_s": 1.27,
+      "peak_dbfs": -4.5,
+      "rms_dbfs": -19.65,
+      "dc_offset": 3e-06
+    },
+    {
+      "file": "crow_swarm_idle_02.wav",
+      "duration_s": 1.32,
+      "peak_dbfs": -4.68,
+      "rms_dbfs": -20.59,
+      "dc_offset": 2e-06
+    },
+    {
+      "file": "crow_swarm_idle_03.wav",
+      "duration_s": 1.37,
+      "peak_dbfs": -4.86,
+      "rms_dbfs": -19.3,
+      "dc_offset": 1e-06
+    },
+    {
+      "file": "crow_swarm_hurt_01.wav",
+      "duration_s": 0.79,
+      "peak_dbfs": -3.7,
+      "rms_dbfs": -17.43,
+      "dc_offset": 3e-06
+    },
+    {
+      "file": "crow_swarm_hurt_02.wav",
+      "duration_s": 0.84,
+      "peak_dbfs": -3.88,
+      "rms_dbfs": -19.9,
+      "dc_offset": 2e-06
+    },
+    {
+      "file": "crow_swarm_death_01.wav",
+      "duration_s": 1.33,
+      "peak_dbfs": -3.7,
+      "rms_dbfs": -18.82,
+      "dc_offset": 1e-06
+    },
+    {
+      "file": "crow_swarm_death_02.wav",
+      "duration_s": 1.38,
+      "peak_dbfs": -3.88,
+      "rms_dbfs": -20.67,
+      "dc_offset": 0.0
+    },
+    {
+      "file": "crow_swarm_flee_01.wav",
+      "duration_s": 1.01,
+      "peak_dbfs": -4.2,
+      "rms_dbfs": -17.75,
+      "dc_offset": 0.0
+    },
+    {
+      "file": "bat_idle_01.wav",
+      "duration_s": 0.73,
+      "peak_dbfs": -4.5,
+      "rms_dbfs": -16.02,
+      "dc_offset": 2e-06
+    },
+    {
+      "file": "bat_idle_02.wav",
+      "duration_s": 0.78,
+      "peak_dbfs": -4.68,
+      "rms_dbfs": -17.5,
+      "dc_offset": 1e-06
+    },
+    {
+      "file": "bat_idle_03.wav",
+      "duration_s": 0.83,
+      "peak_dbfs": -4.86,
+      "rms_dbfs": -17.16,
+      "dc_offset": 1e-06
+    },
+    {
+      "file": "bat_hurt_01.wav",
+      "duration_s": 0.48,
+      "peak_dbfs": -3.7,
+      "rms_dbfs": -14.75,
+      "dc_offset": 0.0
+    },
+    {
+      "file": "bat_hurt_02.wav",
+      "duration_s": 0.52,
+      "peak_dbfs": -3.88,
+      "rms_dbfs": -15.81,
+      "dc_offset": 0.0
+    },
+    {
+      "file": "bat_death_01.wav",
+      "duration_s": 0.89,
+      "peak_dbfs": -3.7,
+      "rms_dbfs": -14.02,
+      "dc_offset": 0.0
+    },
+    {
+      "file": "bat_death_02.wav",
+      "duration_s": 0.94,
+      "peak_dbfs": -3.88,
+      "rms_dbfs": -13.94,
+      "dc_offset": 0.0
+    },
+    {
+      "file": "bat_flee_01.wav",
+      "duration_s": 0.62,
+      "peak_dbfs": -4.2,
+      "rms_dbfs": -15.89,
+      "dc_offset": 2e-06
+    }
+  ]
+}

@@ -331,7 +331,7 @@ S.buildLedgerHome <- function()
     else
     {
         group("勇士", pet == null ? "空棺" : "吞魂 " + this.petGet(pet, "Devours") + " / " + this.devourCap(pet));
-        entry("检阅亡灵勇士", "检阅勇士", "属性、魂质、装备", "skills/pale_soul_guard.png", "先立誓", "查看全部亡灵宠物的属性、已吞魂质与装备，以及 25 项可缚之魂图鉴。只读，不会改动任何东西。");
+        entry("检阅亡灵勇士", "检阅勇士", "属性、魂质、装备", "skills/pale_soul_guard.png", "先立誓", "查看全部亡灵宠物的属性、已吞魂质与装备，以及 30 项可缚之魂图鉴。只读，不会改动任何东西。");
         entry("魂玉铭刻", "魂玉铭刻", "铭刻与灵阶突破", "skills/pale_inscription_status.png", oath == this.Oath.None ? "先立誓" : "导师身旁没有勇士", "把古代魂玉磨成铭文刻进勇士的骨头，或突破灵阶。");
         entry("剥离吞魂", "剥离吞魂", "取下一条已吞的魂", "skills/pale_chain.png", pet == null ? "导师身旁没有勇士" : "勇士还没有吞过魂", "取下勇士身上一条已吞的魂，返还 1 次吞魂次数。",
             { cost = "" + this.StripSoulCost, costIcon = "ui/icons/asset_money.png", short = ::World.Assets.getMoney() < this.StripSoulCost });

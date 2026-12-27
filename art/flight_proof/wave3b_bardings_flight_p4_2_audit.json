@@ -1,0 +1,92 @@
+{
+  "bardings": {
+    "feathered_caparison_gryphon": {
+      "folded": {
+        "intact_px": 116323,
+        "damaged_px": 102790,
+        "armored_body_px": 461708
+      },
+      "spread": {
+        "intact_px": 149673,
+        "damaged_px": 127961,
+        "armored_body_px": 691702
+      }
+    },
+    "gryphon_mail_barding_gryphon": {
+      "folded": {
+        "intact_px": 254551,
+        "damaged_px": 226154,
+        "armored_body_px": 459924
+      },
+      "spread": {
+        "intact_px": 222367,
+        "damaged_px": 194536,
+        "armored_body_px": 688645
+      }
+    },
+    "gryphon_plate_barding_gryphon": {
+      "folded": {
+        "intact_px": 264997,
+        "damaged_px": 232156,
+        "armored_body_px": 463488
+      },
+      "spread": {
+        "intact_px": 228059,
+        "damaged_px": 199927,
+        "armored_body_px": 688222
+      }
+    },
+    "blessed_gryphon_barding_gryphon": {
+      "folded": {
+        "intact_px": 256603,
+        "damaged_px": 228506,
+        "armored_body_px": 461145
+      },
+      "spread": {
+        "intact_px": 253547,
+        "damaged_px": 227369,
+        "armored_body_px": 687201
+      }
+    },
+    "bone_wyvern_barding_gryphon": {
+      "folded": {
+        "intact_px": 189965,
+        "damaged_px": 170622,
+        "armored_body_px": 458616
+      },
+      "spread": {
+        "intact_px": 120966,
+        "damaged_px": 103404,
+        "armored_body_px": 681849
+      }
+    },
+    "nether_gryphon_barding_gryphon": {
+      "folded": {
+        "intact_px": 175524,
+        "damaged_px": 153589,
+        "armored_body_px": 463489
+      },
+      "spread": {
+        "intact_px": 150143,
+        "damaged_px": 128964,
+        "armored_body_px": 695614
+      }
+    }
+  },
+  "brushes": {
+    "pale_marmor_pegasus_gryphon.brush": {
+      "brush": "pale_marmor_pegasus_gryphon.brush",
+      "sheet": "gfx/pale_marmor_pegasus_gryphon.png",
+      "atlas_wh": [
+        2048,
+        2048
+      ],
+      "sprite_count": 344,
+      "legacy_carried": 0
+    }
+  },
+  "armor_icons_count": 32,
+  "camp_layer_pngs_count": 264,
+  "shard": "flight_p4_2",
+  "total_marmor_brushes": 344
+}

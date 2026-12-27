@@ -439,12 +439,12 @@ FC.registerEntity("NoblePegasusScout", "贵族飞马斥候", "贵族飞马斥候
         Troop = "NoblePegasusScout",
         Figure = "figure_noble_01"
     },
-    Strength = 34,
-    Cost = 32,
+    Strength = 48,
+    Cost = 48,
     Row = 1,
     Script = "scripts/entity/tactical/enemies/noble_pegasus_scout",
     Variant = 1,
-    NameList = ("CharacterNames" in ::Const.Strings) ? ::Const.Strings.CharacterNames : null,
+    NameList = FC.resolveNameList(["CharacterNames"], ["罗兰", "康拉德", "齐格弗里德", "贝尔特兰", "洛萨", "亨利希", "阿尔伯特", "雷诺"]),
     TitleList = null
 }, {
     XP = 320,
@@ -469,17 +469,17 @@ FC.registerEntity("NoblePegasusKnight", "贵族飞马骑士", "贵族飞马骑�
         Troop = "NoblePegasusKnight",
         Figure = "figure_noble_02"
     },
-    Strength = 48,
-    Cost = 46,
+    Strength = 76,
+    Cost = 76,
     Row = 1,
     Script = "scripts/entity/tactical/enemies/noble_pegasus_knight",
     Variant = 1,
-    NameList = ("KnightNames" in ::Const.Strings) ? ::Const.Strings.KnightNames : null,
+    NameList = FC.resolveNameList(["KnightNames"], ["兰斯洛", "高文", "加拉哈德", "特里斯坦", "鲍斯", "珀西瓦尔", "戈弗雷", "坦格雷德"]),
     TitleList = ("KnightTitles" in ::Const.Strings) ? ::Const.Strings.KnightTitles : null
 }, {
     XP = 440,
     ActionPoints = 9,
-    Hitpoints = 90,
+    Hitpoints = 100,
     Bravery = 80,
     Stamina = 130,
     MeleeSkill = 82,
@@ -499,17 +499,17 @@ FC.registerEntity("NobleGryphonKnight", "皇家狮鹫骑士", "皇家狮鹫骑�
         Troop = "NobleGryphonKnight",
         Figure = "figure_gryphon"
     },
-    Strength = 72,
-    Cost = 70,
+    Strength = 96,
+    Cost = 96,
     Row = 1,
     Script = "scripts/entity/tactical/enemies/noble_gryphon_knight",
     Variant = 1,
-    NameList = ("KnightNames" in ::Const.Strings) ? ::Const.Strings.KnightNames : null,
+    NameList = FC.resolveNameList(["KnightNames", "RF_KnightAnointedNames"], ["瓦尔德玛", "莱因哈特", "西吉斯蒙德", "奥托", "弗里德里希", "卡尔", "博希蒙德", "雷蒙德"]),
     TitleList = ("KnightTitles" in ::Const.Strings) ? ::Const.Strings.KnightTitles : null
 }, {
     XP = 600,
     ActionPoints = 9,
-    Hitpoints = 120,
+    Hitpoints = 135,
     Bravery = 92,
     Stamina = 145,
     MeleeSkill = 90,
@@ -520,7 +520,7 @@ FC.registerEntity("NobleGryphonKnight", "皇家狮鹫骑士", "皇家狮鹫骑�
     FatigueEffectMult = 1.0,
     MoraleEffectMult = 1.0,
     Armor = [0, 0],
-    FatigueRecoveryRate = 15
+    FatigueRecoveryRate = 18
 }, false);
 
 FC.registerEntity("WildGryphon", "荒野狮鹫", "荒野狮鹫", "unhold_orientation", ::Const.FactionType.Beasts, {
@@ -534,7 +534,7 @@ FC.registerEntity("WildGryphon", "荒野狮鹫", "荒野狮鹫", "unhold_orienta
     Row = 0,
     Script = "scripts/entity/tactical/enemies/wild_gryphon",
     Variant = 1,
-    NameList = ("UnholdNames" in ::Const.Strings) ? ::Const.Strings.UnholdNames : null,
+    NameList = FC.resolveNameList(["UnholdNames", "PH_GiantNames"], ["金鬃风暴王", "裂岳铁爪", "雪峰霸主", "雷翼狮皇", "碎甲银喙", "天穹撕裂者", "苍山古兽", "怒风王狮"]),
     TitleList = null
 }, {
     XP = 600,
@@ -554,8 +554,8 @@ FC.registerEntity("WildGryphon", "荒野狮鹫", "荒野狮鹫", "unhold_orienta
 }, true);
 
 FC.queueDynamicUnit({ ID = "Unit.Pale.NoblePegasusScout", Troop = "NoblePegasusScout", Figure = "figure_noble_01", StartingResourceMin = 200 });
-FC.queueDynamicUnit({ ID = "Unit.Pale.NoblePegasusKnight", Troop = "NoblePegasusKnight", Figure = "figure_noble_02", StartingResourceMin = 280 });
-FC.queueDynamicUnit({ ID = "Unit.Pale.NobleGryphonKnight", Troop = "NobleGryphonKnight", Figure = "figure_gryphon", StartingResourceMin = 380, HardMax = 1 });
+FC.queueDynamicUnit({ ID = "Unit.Pale.NoblePegasusKnight", Troop = "NoblePegasusKnight", Figure = "figure_noble_02", StartingResourceMin = 260 });
+FC.queueDynamicUnit({ ID = "Unit.Pale.NobleGryphonKnight", Troop = "NobleGryphonKnight", Figure = "figure_gryphon", StartingResourceMin = 350 });
 FC.queueDynamicUnit({ ID = "Unit.Pale.WildGryphon", Troop = "WildGryphon", Figure = "figure_gryphon" });
 
 FC.queueDynamicBlock({
@@ -565,7 +565,7 @@ FC.queueDynamicBlock({
 FC.queueDynamicParty({
     ID = "WildGryphons",
     HardMin = 1,
-    HardMax = 3,
+    HardMax = 20,
     DefaultFigure = "figure_gryphon",
     DynamicDefs = { UnitBlocks = [{ BaseID = "UnitBlock.Pale.WildGryphons" }] }
 });

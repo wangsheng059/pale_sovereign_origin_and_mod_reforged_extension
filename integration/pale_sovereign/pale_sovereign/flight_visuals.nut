@@ -26,15 +26,15 @@ local FV = {
     DayShadowAlpha = 180,
     NightShadowAlpha = 108,
 
-    MountHoverLiftY = 12,
-    SoloHoverLiftY = 18,
-    RiderHoverLiftY = 5,
-    RiderHoverCapY = 32,
+    MountHoverLiftY = 22,
+    SoloHoverLiftY = 26,
+    RiderHoverLiftY = 22,
+    RiderHoverCapY = 80,
 
     TransitionDuration = 0.25,
-    RiderBobAmp = 2.0,
-    SoloBobAmp = 3.0,
-    BobAngularSpeed = 2.6,
+    RiderBobAmp = 2.8,
+    SoloBobAmp = 3.4,
+    BobAngularSpeed = 2.2,
 
     // Sprite layers lifted together on solo flyers (excluding ground socket/shadow/rooted/arrow).
     SoloLiftLayers = [
@@ -73,19 +73,26 @@ local FV = {
         "socket"
     ],
 
-    // Flying mount family grounded seat profiles (Rider.Y <= 27 per §7.3.1, SocketScale <= 1.32).
+    // Flying mount family grounded seat profiles (exact 0-gap saddle seats synced with repacked brushes, SocketScale <= 1.32).
     FlyingSeatDrops = {
         pegasus = 0,
-        gryphon = 1,
-        wyvern = 2,
-        raptor = 5,
-        vulture = 5,
-        giant_bat = 6
+        gryphon = 0,
+        wyvern = 0,
+        raptor = 0,
+        vulture = 1,
+        giant_bat = 1
+    },
+    FlyingMountSeatDeltas = {
+        wyvern_young = [4, -1],
+        undead_wyvern_young = [3, -2],
+        bone_dragon = [1, -1],
+        undead_pegasus = [-9, -2],
+        bone_pegasus = [-11, -1]
     },
     // Per-mount tier scale multipliers (including T5 bone_dragon guarded strictly under SocketScale <= 1.32).
     FlyingMountTierScales = {
-        wyvern_young = 0.968,
-        undead_wyvern_young = 0.968,
+        wyvern_young = 1.000,
+        undead_wyvern_young = 1.000,
         wyvern_tamed = 1.000,
         undead_wyvern = 1.000,
         nether_bone_wyvern = 1.024,
@@ -100,17 +107,17 @@ local FV = {
         royal_gryphon = 1.024,
         sanctum_gryphon = 1.024,
         dread_gryphon = 1.024,
-        desert_eagle = 0.988,
+        desert_eagle = 1.000,
         tamed_eagle = 1.000,
         undead_eagle = 1.000,
         frost_eagle_mount = 1.016,
         golden_eagle = 1.024,
         bone_eagle = 1.012,
-        carrion_vulture = 0.992,
+        carrion_vulture = 1.000,
         ash_vulture = 1.012,
-        cave_bat = 0.976,
-        sky_hunter_bat = 1.000,
-        vampiric_bat_mount = 1.008
+        cave_bat = 1.000,
+        sky_hunter_bat = 1.020,
+        vampiric_bat_mount = 1.024
     },
     FlyingProfiles = {
         pegasus = {
@@ -122,44 +129,44 @@ local FV = {
             ghost = { Rider = [-3, 23], Shield = [-2, 19], Arms = [-2, 21], Status = [-1, 23], Rooted = [0, 4], RootedScale = 0.72, Mount = [0, 0], MountScale = 1.00, SocketScale = 1.26, SocketOffset = [0, 4], ScaleLiftY = 18.0, StatusLiftY = 28.0, MountScaleGain = 0.15, MountScaleMax = 1.10 }
         },
         gryphon = {
-            human = { Rider = [-2, 24], Shield = [-1, 20], Arms = [-1, 22], Status = [-1, 24], Rooted = [0, 4], RootedScale = 0.74, Mount = [0, 0], MountScale = 1.00, SocketScale = 1.28, SocketOffset = [0, 4], ScaleLiftY = 24.0, StatusLiftY = 34.0, MountScaleGain = 0.16, MountScaleMax = 1.12 },
-            undead_scaled = { Rider = [-2, 24], Shield = [-1, 20], Arms = [-1, 22], Status = [-1, 24], Rooted = [0, 5], RootedScale = 0.76, Mount = [0, 0], MountScale = 1.00, SocketScale = 1.28, SocketOffset = [0, 4], ScaleLiftY = 24.0, StatusLiftY = 34.0, MountScaleGain = 0.16, MountScaleMax = 1.12 },
-            lich = { Rider = [-2, 27], Shield = [-1, 22], Arms = [-1, 24], Status = [-1, 27], Rooted = [0, 5], RootedScale = 0.76, Mount = [0, 0], MountScale = 1.02, SocketScale = 1.30, SocketOffset = [0, 4], ScaleLiftY = 20.0, StatusLiftY = 30.0, MountScaleGain = 0.15, MountScaleMax = 1.14 },
-            goblin = { Rider = [-2, 22], Shield = [-1, 18], Arms = [-1, 20], Status = [-1, 21], Rooted = [0, 4], RootedScale = 0.70, Mount = [0, 0], MountScale = 0.98, SocketScale = 1.25, SocketOffset = [0, 4], ScaleLiftY = 18.0, StatusLiftY = 28.0, MountScaleGain = 0.15, MountScaleMax = 1.08 },
-            orc = { Rider = [-3, 27], Shield = [-1, 22], Arms = [-2, 24], Status = [-1, 27], Rooted = [0, 6], RootedScale = 0.80, Mount = [0, -1], MountScale = 1.04, SocketScale = 1.31, SocketOffset = [0, 5], ScaleLiftY = 18.0, StatusLiftY = 28.0, MountScaleGain = 0.14, MountScaleMax = 1.16 },
-            ghost = { Rider = [-3, 23], Shield = [-2, 19], Arms = [-2, 21], Status = [-1, 23], Rooted = [0, 4], RootedScale = 0.74, Mount = [0, 0], MountScale = 1.00, SocketScale = 1.28, SocketOffset = [0, 4], ScaleLiftY = 18.0, StatusLiftY = 28.0, MountScaleGain = 0.15, MountScaleMax = 1.10 }
+            human = { Rider = [-7, 23], Shield = [-6, 19], Arms = [-6, 21], Status = [-6, 23], Rooted = [0, 4], RootedScale = 0.74, Mount = [0, 0], MountScale = 1.00, SocketScale = 1.20, SocketOffset = [0, 4], ScaleLiftY = 24.0, StatusLiftY = 34.0, MountScaleGain = 0.16, MountScaleMax = 1.12 },
+            undead_scaled = { Rider = [-7, 23], Shield = [-6, 19], Arms = [-6, 21], Status = [-6, 23], Rooted = [0, 5], RootedScale = 0.76, Mount = [0, 0], MountScale = 1.00, SocketScale = 1.20, SocketOffset = [0, 4], ScaleLiftY = 24.0, StatusLiftY = 34.0, MountScaleGain = 0.16, MountScaleMax = 1.12 },
+            lich = { Rider = [-7, 26], Shield = [-6, 21], Arms = [-6, 23], Status = [-6, 26], Rooted = [0, 5], RootedScale = 0.76, Mount = [0, 0], MountScale = 1.02, SocketScale = 1.21, SocketOffset = [0, 4], ScaleLiftY = 20.0, StatusLiftY = 30.0, MountScaleGain = 0.15, MountScaleMax = 1.14 },
+            goblin = { Rider = [-6, 21], Shield = [-5, 17], Arms = [-5, 19], Status = [-5, 20], Rooted = [0, 4], RootedScale = 0.70, Mount = [0, 0], MountScale = 0.98, SocketScale = 1.19, SocketOffset = [0, 4], ScaleLiftY = 18.0, StatusLiftY = 28.0, MountScaleGain = 0.15, MountScaleMax = 1.08 },
+            orc = { Rider = [-7, 26], Shield = [-5, 21], Arms = [-6, 23], Status = [-6, 26], Rooted = [0, 6], RootedScale = 0.80, Mount = [0, -1], MountScale = 1.04, SocketScale = 1.22, SocketOffset = [0, 5], ScaleLiftY = 18.0, StatusLiftY = 28.0, MountScaleGain = 0.14, MountScaleMax = 1.16 },
+            ghost = { Rider = [-7, 22], Shield = [-6, 18], Arms = [-6, 20], Status = [-6, 22], Rooted = [0, 4], RootedScale = 0.74, Mount = [0, 0], MountScale = 1.00, SocketScale = 1.20, SocketOffset = [0, 4], ScaleLiftY = 18.0, StatusLiftY = 28.0, MountScaleGain = 0.15, MountScaleMax = 1.10 }
         },
         wyvern = {
-            human = { Rider = [-3, 23], Shield = [-2, 19], Arms = [-2, 21], Status = [-2, 23], Rooted = [0, 4], RootedScale = 0.74, Mount = [0, 0], MountScale = 1.00, SocketScale = 1.28, SocketOffset = [0, 4], ScaleLiftY = 24.0, StatusLiftY = 34.0, MountScaleGain = 0.16, MountScaleMax = 1.12 },
-            undead_scaled = { Rider = [-3, 23], Shield = [-2, 19], Arms = [-2, 21], Status = [-2, 23], Rooted = [0, 5], RootedScale = 0.76, Mount = [0, 0], MountScale = 1.00, SocketScale = 1.28, SocketOffset = [0, 4], ScaleLiftY = 24.0, StatusLiftY = 34.0, MountScaleGain = 0.16, MountScaleMax = 1.12 },
-            lich = { Rider = [-3, 27], Shield = [-2, 22], Arms = [-2, 24], Status = [-2, 27], Rooted = [0, 5], RootedScale = 0.76, Mount = [0, 0], MountScale = 1.02, SocketScale = 1.30, SocketOffset = [0, 4], ScaleLiftY = 20.0, StatusLiftY = 30.0, MountScaleGain = 0.15, MountScaleMax = 1.14 },
-            goblin = { Rider = [-3, 21], Shield = [-2, 17], Arms = [-2, 19], Status = [-2, 20], Rooted = [0, 4], RootedScale = 0.70, Mount = [0, 0], MountScale = 0.98, SocketScale = 1.25, SocketOffset = [0, 4], ScaleLiftY = 18.0, StatusLiftY = 28.0, MountScaleGain = 0.15, MountScaleMax = 1.08 },
-            orc = { Rider = [-4, 27], Shield = [-2, 22], Arms = [-3, 24], Status = [-2, 27], Rooted = [0, 6], RootedScale = 0.80, Mount = [0, -1], MountScale = 1.04, SocketScale = 1.31, SocketOffset = [0, 5], ScaleLiftY = 18.0, StatusLiftY = 28.0, MountScaleGain = 0.14, MountScaleMax = 1.16 },
-            ghost = { Rider = [-3, 22], Shield = [-2, 18], Arms = [-2, 20], Status = [-2, 22], Rooted = [0, 4], RootedScale = 0.74, Mount = [0, 0], MountScale = 1.00, SocketScale = 1.28, SocketOffset = [0, 4], ScaleLiftY = 18.0, StatusLiftY = 28.0, MountScaleGain = 0.15, MountScaleMax = 1.10 }
+            human = { Rider = [-10, 24], Shield = [-9, 20], Arms = [-9, 22], Status = [-9, 24], Rooted = [0, 4], RootedScale = 0.74, Mount = [0, 0], MountScale = 1.00, SocketScale = 1.24, SocketOffset = [0, 4], ScaleLiftY = 24.0, StatusLiftY = 34.0, MountScaleGain = 0.16, MountScaleMax = 1.12 },
+            undead_scaled = { Rider = [-10, 24], Shield = [-9, 20], Arms = [-9, 22], Status = [-9, 24], Rooted = [0, 5], RootedScale = 0.76, Mount = [0, 0], MountScale = 1.00, SocketScale = 1.24, SocketOffset = [0, 4], ScaleLiftY = 24.0, StatusLiftY = 34.0, MountScaleGain = 0.16, MountScaleMax = 1.12 },
+            lich = { Rider = [-10, 27], Shield = [-9, 22], Arms = [-9, 24], Status = [-9, 27], Rooted = [0, 5], RootedScale = 0.76, Mount = [0, 0], MountScale = 1.02, SocketScale = 1.26, SocketOffset = [0, 4], ScaleLiftY = 20.0, StatusLiftY = 30.0, MountScaleGain = 0.15, MountScaleMax = 1.14 },
+            goblin = { Rider = [-9, 22], Shield = [-8, 18], Arms = [-8, 20], Status = [-8, 21], Rooted = [0, 4], RootedScale = 0.70, Mount = [0, 0], MountScale = 0.98, SocketScale = 1.22, SocketOffset = [0, 4], ScaleLiftY = 18.0, StatusLiftY = 28.0, MountScaleGain = 0.15, MountScaleMax = 1.08 },
+            orc = { Rider = [-10, 27], Shield = [-8, 22], Arms = [-9, 24], Status = [-9, 27], Rooted = [0, 6], RootedScale = 0.80, Mount = [0, -1], MountScale = 1.04, SocketScale = 1.26, SocketOffset = [0, 5], ScaleLiftY = 18.0, StatusLiftY = 28.0, MountScaleGain = 0.14, MountScaleMax = 1.16 },
+            ghost = { Rider = [-10, 23], Shield = [-9, 19], Arms = [-9, 21], Status = [-9, 23], Rooted = [0, 4], RootedScale = 0.74, Mount = [0, 0], MountScale = 1.00, SocketScale = 1.24, SocketOffset = [0, 4], ScaleLiftY = 18.0, StatusLiftY = 28.0, MountScaleGain = 0.15, MountScaleMax = 1.10 }
         },
         raptor = {
-            human = { Rider = [-2, 19], Shield = [-1, 15], Arms = [-1, 17], Status = [-1, 19], Rooted = [0, 2], RootedScale = 0.68, Mount = [0, 0], MountScale = 1.00, SocketScale = 1.22, SocketOffset = [0, 4], ScaleLiftY = 22.0, StatusLiftY = 32.0, MountScaleGain = 0.16, MountScaleMax = 1.10 },
-            undead_scaled = { Rider = [-2, 19], Shield = [-1, 15], Arms = [-1, 17], Status = [-1, 19], Rooted = [0, 3], RootedScale = 0.70, Mount = [0, 0], MountScale = 1.00, SocketScale = 1.22, SocketOffset = [0, 4], ScaleLiftY = 22.0, StatusLiftY = 32.0, MountScaleGain = 0.16, MountScaleMax = 1.10 },
-            lich = { Rider = [-2, 24], Shield = [-1, 19], Arms = [-1, 21], Status = [-1, 24], Rooted = [0, 3], RootedScale = 0.70, Mount = [0, 0], MountScale = 1.02, SocketScale = 1.24, SocketOffset = [0, 4], ScaleLiftY = 20.0, StatusLiftY = 30.0, MountScaleGain = 0.15, MountScaleMax = 1.12 },
-            goblin = { Rider = [-2, 18], Shield = [-1, 14], Arms = [-1, 16], Status = [-1, 18], Rooted = [0, 1], RootedScale = 0.64, Mount = [0, 0], MountScale = 0.98, SocketScale = 1.20, SocketOffset = [0, 4], ScaleLiftY = 18.0, StatusLiftY = 28.0, MountScaleGain = 0.15, MountScaleMax = 1.06 },
-            orc = { Rider = [-3, 24], Shield = [-1, 19], Arms = [-2, 21], Status = [-1, 24], Rooted = [0, 4], RootedScale = 0.74, Mount = [0, -1], MountScale = 1.04, SocketScale = 1.26, SocketOffset = [0, 5], ScaleLiftY = 18.0, StatusLiftY = 28.0, MountScaleGain = 0.14, MountScaleMax = 1.14 },
-            ghost = { Rider = [-2, 19], Shield = [-1, 15], Arms = [-1, 17], Status = [-1, 19], Rooted = [0, 2], RootedScale = 0.68, Mount = [0, 0], MountScale = 1.00, SocketScale = 1.22, SocketOffset = [0, 4], ScaleLiftY = 18.0, StatusLiftY = 28.0, MountScaleGain = 0.15, MountScaleMax = 1.08 }
+            human = { Rider = [-6, 19], Shield = [-5, 15], Arms = [-5, 17], Status = [-5, 19], Rooted = [0, 2], RootedScale = 0.68, Mount = [0, 0], MountScale = 1.00, SocketScale = 1.14, SocketOffset = [0, 4], ScaleLiftY = 22.0, StatusLiftY = 32.0, MountScaleGain = 0.16, MountScaleMax = 1.10 },
+            undead_scaled = { Rider = [-6, 19], Shield = [-5, 15], Arms = [-5, 17], Status = [-5, 19], Rooted = [0, 3], RootedScale = 0.70, Mount = [0, 0], MountScale = 1.00, SocketScale = 1.14, SocketOffset = [0, 4], ScaleLiftY = 22.0, StatusLiftY = 32.0, MountScaleGain = 0.16, MountScaleMax = 1.10 },
+            lich = { Rider = [-6, 23], Shield = [-5, 18], Arms = [-5, 20], Status = [-5, 23], Rooted = [0, 3], RootedScale = 0.70, Mount = [0, 0], MountScale = 1.02, SocketScale = 1.15, SocketOffset = [0, 4], ScaleLiftY = 20.0, StatusLiftY = 30.0, MountScaleGain = 0.15, MountScaleMax = 1.12 },
+            goblin = { Rider = [-6, 17], Shield = [-5, 13], Arms = [-5, 15], Status = [-5, 17], Rooted = [0, 1], RootedScale = 0.64, Mount = [0, 0], MountScale = 0.98, SocketScale = 1.13, SocketOffset = [0, 4], ScaleLiftY = 18.0, StatusLiftY = 28.0, MountScaleGain = 0.15, MountScaleMax = 1.06 },
+            orc = { Rider = [-6, 23], Shield = [-5, 18], Arms = [-5, 20], Status = [-5, 23], Rooted = [0, 4], RootedScale = 0.74, Mount = [0, -1], MountScale = 1.04, SocketScale = 1.16, SocketOffset = [0, 5], ScaleLiftY = 18.0, StatusLiftY = 28.0, MountScaleGain = 0.14, MountScaleMax = 1.14 },
+            ghost = { Rider = [-6, 19], Shield = [-5, 15], Arms = [-5, 17], Status = [-5, 19], Rooted = [0, 2], RootedScale = 0.68, Mount = [0, 0], MountScale = 1.00, SocketScale = 1.14, SocketOffset = [0, 4], ScaleLiftY = 18.0, StatusLiftY = 28.0, MountScaleGain = 0.15, MountScaleMax = 1.08 }
         },
         vulture = {
-            human = { Rider = [-2, 19], Shield = [-1, 15], Arms = [-1, 17], Status = [-1, 19], Rooted = [0, 2], RootedScale = 0.68, Mount = [0, 0], MountScale = 1.00, SocketScale = 1.22, SocketOffset = [0, 4], ScaleLiftY = 22.0, StatusLiftY = 32.0, MountScaleGain = 0.16, MountScaleMax = 1.10 },
-            undead_scaled = { Rider = [-2, 19], Shield = [-1, 15], Arms = [-1, 17], Status = [-1, 19], Rooted = [0, 3], RootedScale = 0.70, Mount = [0, 0], MountScale = 1.00, SocketScale = 1.22, SocketOffset = [0, 4], ScaleLiftY = 22.0, StatusLiftY = 32.0, MountScaleGain = 0.16, MountScaleMax = 1.10 },
-            lich = { Rider = [-2, 24], Shield = [-1, 19], Arms = [-1, 21], Status = [-1, 24], Rooted = [0, 3], RootedScale = 0.70, Mount = [0, 0], MountScale = 1.02, SocketScale = 1.24, SocketOffset = [0, 4], ScaleLiftY = 20.0, StatusLiftY = 30.0, MountScaleGain = 0.15, MountScaleMax = 1.12 },
-            goblin = { Rider = [-2, 18], Shield = [-1, 14], Arms = [-1, 16], Status = [-1, 18], Rooted = [0, 1], RootedScale = 0.64, Mount = [0, 0], MountScale = 0.98, SocketScale = 1.20, SocketOffset = [0, 4], ScaleLiftY = 18.0, StatusLiftY = 28.0, MountScaleGain = 0.15, MountScaleMax = 1.06 },
-            orc = { Rider = [-3, 24], Shield = [-1, 19], Arms = [-2, 21], Status = [-1, 24], Rooted = [0, 4], RootedScale = 0.74, Mount = [0, -1], MountScale = 1.04, SocketScale = 1.26, SocketOffset = [0, 5], ScaleLiftY = 18.0, StatusLiftY = 28.0, MountScaleGain = 0.14, MountScaleMax = 1.14 },
-            ghost = { Rider = [-2, 19], Shield = [-1, 15], Arms = [-1, 17], Status = [-1, 19], Rooted = [0, 2], RootedScale = 0.68, Mount = [0, 0], MountScale = 1.00, SocketScale = 1.22, SocketOffset = [0, 4], ScaleLiftY = 18.0, StatusLiftY = 28.0, MountScaleGain = 0.15, MountScaleMax = 1.08 }
+            human = { Rider = [-5, 18], Shield = [-4, 14], Arms = [-4, 16], Status = [-4, 18], Rooted = [0, 2], RootedScale = 0.68, Mount = [0, 0], MountScale = 1.00, SocketScale = 1.10, SocketOffset = [0, 4], ScaleLiftY = 22.0, StatusLiftY = 32.0, MountScaleGain = 0.16, MountScaleMax = 1.10 },
+            undead_scaled = { Rider = [-5, 18], Shield = [-4, 14], Arms = [-4, 16], Status = [-4, 18], Rooted = [0, 3], RootedScale = 0.70, Mount = [0, 0], MountScale = 1.00, SocketScale = 1.10, SocketOffset = [0, 4], ScaleLiftY = 22.0, StatusLiftY = 32.0, MountScaleGain = 0.16, MountScaleMax = 1.10 },
+            lich = { Rider = [-5, 22], Shield = [-4, 17], Arms = [-4, 19], Status = [-4, 22], Rooted = [0, 3], RootedScale = 0.70, Mount = [0, 0], MountScale = 1.02, SocketScale = 1.11, SocketOffset = [0, 4], ScaleLiftY = 20.0, StatusLiftY = 30.0, MountScaleGain = 0.15, MountScaleMax = 1.12 },
+            goblin = { Rider = [-5, 16], Shield = [-4, 12], Arms = [-4, 14], Status = [-4, 16], Rooted = [0, 1], RootedScale = 0.64, Mount = [0, 0], MountScale = 0.98, SocketScale = 1.10, SocketOffset = [0, 4], ScaleLiftY = 18.0, StatusLiftY = 28.0, MountScaleGain = 0.15, MountScaleMax = 1.06 },
+            orc = { Rider = [-5, 22], Shield = [-4, 17], Arms = [-4, 19], Status = [-4, 22], Rooted = [0, 4], RootedScale = 0.74, Mount = [0, -1], MountScale = 1.04, SocketScale = 1.12, SocketOffset = [0, 5], ScaleLiftY = 18.0, StatusLiftY = 28.0, MountScaleGain = 0.14, MountScaleMax = 1.14 },
+            ghost = { Rider = [-5, 18], Shield = [-4, 14], Arms = [-4, 16], Status = [-4, 18], Rooted = [0, 2], RootedScale = 0.68, Mount = [0, 0], MountScale = 1.00, SocketScale = 1.10, SocketOffset = [0, 4], ScaleLiftY = 18.0, StatusLiftY = 28.0, MountScaleGain = 0.15, MountScaleMax = 1.08 }
         },
         giant_bat = {
-            human = { Rider = [-2, 17], Shield = [-1, 13], Arms = [-1, 15], Status = [-1, 17], Rooted = [0, 1], RootedScale = 0.66, Mount = [0, 0], MountScale = 1.00, SocketScale = 1.18, SocketOffset = [0, 4], ScaleLiftY = 20.0, StatusLiftY = 30.0, MountScaleGain = 0.16, MountScaleMax = 1.08 },
-            undead_scaled = { Rider = [-2, 17], Shield = [-1, 13], Arms = [-1, 15], Status = [-1, 17], Rooted = [0, 2], RootedScale = 0.68, Mount = [0, 0], MountScale = 1.00, SocketScale = 1.18, SocketOffset = [0, 4], ScaleLiftY = 20.0, StatusLiftY = 30.0, MountScaleGain = 0.16, MountScaleMax = 1.08 },
-            lich = { Rider = [-2, 22], Shield = [-1, 17], Arms = [-1, 19], Status = [-1, 22], Rooted = [0, 2], RootedScale = 0.68, Mount = [0, 0], MountScale = 1.02, SocketScale = 1.20, SocketOffset = [0, 4], ScaleLiftY = 18.0, StatusLiftY = 28.0, MountScaleGain = 0.15, MountScaleMax = 1.10 },
-            goblin = { Rider = [-2, 16], Shield = [-1, 13], Arms = [-1, 15], Status = [-1, 16], Rooted = [0, 0], RootedScale = 0.62, Mount = [0, 0], MountScale = 0.98, SocketScale = 1.16, SocketOffset = [0, 4], ScaleLiftY = 16.0, StatusLiftY = 26.0, MountScaleGain = 0.15, MountScaleMax = 1.05 },
-            orc = { Rider = [-3, 22], Shield = [-1, 17], Arms = [-2, 19], Status = [-1, 22], Rooted = [0, 3], RootedScale = 0.72, Mount = [0, -1], MountScale = 1.04, SocketScale = 1.24, SocketOffset = [0, 5], ScaleLiftY = 16.0, StatusLiftY = 26.0, MountScaleGain = 0.14, MountScaleMax = 1.12 },
-            ghost = { Rider = [-2, 17], Shield = [-1, 13], Arms = [-1, 15], Status = [-1, 17], Rooted = [0, 1], RootedScale = 0.66, Mount = [0, 0], MountScale = 1.00, SocketScale = 1.18, SocketOffset = [0, 4], ScaleLiftY = 16.0, StatusLiftY = 26.0, MountScaleGain = 0.15, MountScaleMax = 1.08 }
+            human = { Rider = [-8, 21], Shield = [-7, 17], Arms = [-7, 19], Status = [-8, 21], Rooted = [0, 1], RootedScale = 0.66, Mount = [0, 0], MountScale = 1.00, SocketScale = 1.15, SocketOffset = [0, 4], ScaleLiftY = 20.0, StatusLiftY = 30.0, MountScaleGain = 0.16, MountScaleMax = 1.08 },
+            undead_scaled = { Rider = [-8, 21], Shield = [-7, 17], Arms = [-7, 19], Status = [-8, 21], Rooted = [0, 2], RootedScale = 0.68, Mount = [0, 0], MountScale = 1.00, SocketScale = 1.15, SocketOffset = [0, 4], ScaleLiftY = 20.0, StatusLiftY = 30.0, MountScaleGain = 0.16, MountScaleMax = 1.08 },
+            lich = { Rider = [-8, 24], Shield = [-7, 19], Arms = [-7, 21], Status = [-8, 24], Rooted = [0, 2], RootedScale = 0.68, Mount = [0, 0], MountScale = 1.02, SocketScale = 1.16, SocketOffset = [0, 4], ScaleLiftY = 18.0, StatusLiftY = 28.0, MountScaleGain = 0.15, MountScaleMax = 1.10 },
+            goblin = { Rider = [-8, 20], Shield = [-7, 17], Arms = [-7, 19], Status = [-7, 20], Rooted = [0, 0], RootedScale = 0.62, Mount = [0, 0], MountScale = 0.98, SocketScale = 1.14, SocketOffset = [0, 4], ScaleLiftY = 16.0, StatusLiftY = 26.0, MountScaleGain = 0.15, MountScaleMax = 1.05 },
+            orc = { Rider = [-8, 24], Shield = [-7, 19], Arms = [-7, 21], Status = [-8, 24], Rooted = [0, 3], RootedScale = 0.72, Mount = [0, -1], MountScale = 1.04, SocketScale = 1.17, SocketOffset = [0, 5], ScaleLiftY = 16.0, StatusLiftY = 26.0, MountScaleGain = 0.14, MountScaleMax = 1.12 },
+            ghost = { Rider = [-8, 21], Shield = [-7, 17], Arms = [-7, 19], Status = [-8, 21], Rooted = [0, 1], RootedScale = 0.66, Mount = [0, 0], MountScale = 1.00, SocketScale = 1.15, SocketOffset = [0, 4], ScaleLiftY = 16.0, StatusLiftY = 26.0, MountScaleGain = 0.15, MountScaleMax = 1.08 }
         }
     },
 
@@ -774,6 +781,10 @@ FV.registerFlyingFamilyProfiles <- function()
                 MV.MountTierScale[mid] <- tsc;
         }
     }
+    if (!("MountSeatDelta" in MV) || typeof MV.MountSeatDelta != "table")
+        MV.MountSeatDelta <- {};
+    foreach (mid, sd in this.FlyingMountSeatDeltas)
+        MV.MountSeatDelta[mid] <- sd;
     if (!("FlightRestoreWrapped" in MV))
     {
         MV.FlightRestoreWrapped <- true;
@@ -789,7 +800,7 @@ FV.registerFlyingFamilyProfiles <- function()
                 fvis.Airborne = false;
                 fvis.VisualState = "walker";
                 fvis.TargetOffsets = {};
-                fvis.LastBobY = 0;
+                fvis.LastBobY = 0.0;
                 fvis.Anim = null;
             }
             return origRestore.call(this, _actor, _setDirty);
@@ -827,7 +838,7 @@ FV.ensureVis <- function( _actor )
         RootSoloBrush = "",
         SavedSoloOffsets = {},
         TargetOffsets = {},
-        LastBobY = 0,
+        LastBobY = 0.0,
         BobPhase = phaseSeed,
         Anim = null,
         MoveSoundSteps = 0
@@ -835,6 +846,12 @@ FV.ensureVis <- function( _actor )
     try { _actor.m.PaleFlightVis = fvis; }
     catch (e) { return null; }
     return fvis;
+};
+
+FV.nowRealF <- function()
+{
+    try { return ::Time.getRealTimeF(); }
+    catch (e) { return ::Time.getVirtualTimeF(); }
 };
 
 // Always verify brush inequality before setBrush to eliminate atlas re-decode hitches (§7.3 #5).
@@ -1186,7 +1203,7 @@ FV.resetSoloVisuals <- function( _actor, _setDirty = true )
     fvis.Airborne = false;
     fvis.VisualState = "walker";
     fvis.TargetOffsets = {};
-    fvis.LastBobY = 0;
+    fvis.LastBobY = 0.0;
     fvis.Anim = null;
     if (_setDirty)
     {
@@ -1248,6 +1265,7 @@ FV.applyActor <- function( _actor, _animate = false, _setDirty = true )
 
         local fvis = this.ensureVis(_actor);
         local prevOffsets = clone fvis.TargetOffsets;
+        local prevBobY = fvis.LastBobY * 1.0;
         local wasActive = fvis.Active;
 
         // First let M.Visuals establish exact grounded saddle baselines & snapshot offsets.
@@ -1360,9 +1378,9 @@ FV.applyActor <- function( _actor, _animate = false, _setDirty = true )
             }
         }
 
-        // Layered Y offsets (§7.3.1):
-        // - Mount / armor / front-wing / tack: Y +12 aloft (0 grounded)
-        // - Rider body / head / helmet / shield / weapon / status: seat + 5 capped at 32 aloft
+        // Layered Y offsets (§7.3.1, 1:1 coupled hover lift above ground socket pedestal):
+        // - Mount / armor / front-wing / tack: Y +22 aloft (0 grounded)
+        // - Rider body / head / helmet / shield / weapon / status: seat + 22 capped at 80 aloft
         local mountLift = airborne ? this.MountHoverLiftY : 0;
         local airRiderY = airborne ? ::Math.min(this.RiderHoverCapY, layout.Rider.Y + this.RiderHoverLiftY) : layout.Rider.Y;
         local riderExtraLift = airborne ? ::Math.max(0, airRiderY - layout.Rider.Y) : 0;
@@ -1425,10 +1443,26 @@ FV.applyActor <- function( _actor, _animate = false, _setDirty = true )
         fvis.WingInjured = wingInjured;
         fvis.VisualState = wingInjured ? (airborne ? "airborne_wing_injured" : "wing_injured") : (airborne ? "airborne" : "grounded");
         fvis.TargetOffsets = targets;
-        fvis.LastBobY = 0;
-        fvis.Anim = (_animate && wasActive && prevOffsets.len() > 0)
-            ? { Start = ::Time.getVirtualTimeF(), Duration = this.TransitionDuration, From = prevOffsets }
-            : null;
+        fvis.LastBobY = 0.0;
+        if (_animate && wasActive && prevOffsets.len() > 0)
+        {
+            local animFrom = {};
+            foreach (pid, po in prevOffsets)
+            {
+                local fx = po.X;
+                local fy = po.Y + prevBobY;
+                animFrom[pid] <- { X = fx, Y = fy };
+                if (_actor.hasSprite(pid))
+                {
+                    try { _actor.setSpriteOffset(pid, ::createVec(fx, fy)); } catch (eF0) {}
+                }
+            }
+            fvis.Anim = { Start = this.nowRealF(), Duration = this.TransitionDuration, From = animFrom };
+        }
+        else
+        {
+            fvis.Anim = null;
+        }
 
         if (_setDirty)
         {
@@ -1442,6 +1476,7 @@ FV.applyActor <- function( _actor, _animate = false, _setDirty = true )
     {
         local fvis = this.ensureVis(_actor);
         local prevOffsets = clone fvis.TargetOffsets;
+        local prevBobY = fvis.LastBobY * 1.0;
         local wasActive = fvis.Active;
 
         if (!fvis.IsSolo || fvis.SavedSoloOffsets.len() == 0)
@@ -1537,10 +1572,26 @@ FV.applyActor <- function( _actor, _animate = false, _setDirty = true )
         fvis.WingInjured = wingInjured;
         fvis.VisualState = wingInjured ? (airborne ? "airborne_wing_injured" : "wing_injured") : (airborne ? "airborne" : "grounded");
         fvis.TargetOffsets = targets;
-        fvis.LastBobY = 0;
-        fvis.Anim = (_animate && wasActive && prevOffsets.len() > 0)
-            ? { Start = ::Time.getVirtualTimeF(), Duration = this.TransitionDuration, From = prevOffsets }
-            : null;
+        fvis.LastBobY = 0.0;
+        if (_animate && wasActive && prevOffsets.len() > 0)
+        {
+            local animFromSolo = {};
+            foreach (pid, po in prevOffsets)
+            {
+                local fx = po.X;
+                local fy = po.Y + prevBobY;
+                animFromSolo[pid] <- { X = fx, Y = fy };
+                if (_actor.hasSprite(pid))
+                {
+                    try { _actor.setSpriteOffset(pid, ::createVec(fx, fy)); } catch (eFS0) {}
+                }
+            }
+            fvis.Anim = { Start = this.nowRealF(), Duration = this.TransitionDuration, From = animFromSolo };
+        }
+        else
+        {
+            fvis.Anim = null;
+        }
 
         if (_setDirty)
         {
@@ -1562,7 +1613,7 @@ FV.applyActor <- function( _actor, _animate = false, _setDirty = true )
             fvisOld.Airborne = false;
             fvisOld.VisualState = "walker";
             fvisOld.TargetOffsets = {};
-            fvisOld.LastBobY = 0;
+            fvisOld.LastBobY = 0.0;
             fvisOld.Anim = null;
         }
     }
@@ -1592,7 +1643,7 @@ FV.resetOnDeathOrEnd <- function( _actor, _setDirty = false )
     fvis.Airborne = false;
     fvis.VisualState = "walker";
     fvis.TargetOffsets = {};
-    fvis.LastBobY = 0;
+    fvis.LastBobY = 0.0;
     fvis.Anim = null;
     local MV = ("Visuals" in M) ? M.Visuals : null;
     local mState = M.getState(_actor);
@@ -2208,7 +2259,7 @@ mod.hook("scripts/entity/tactical/actor", function(q)
         return __original(_killer, _skill, _tile, _fatalityType);
     };
 
-    // Per-frame 0.25s takeoff/landing moveSpriteOffset interpolation & PaleFlight_Bob sine hover bobbing.
+    // Per-frame real-time 0.25s smoothstep takeoff/landing interpolation & sub-pixel 60-144 FPS sine hover bobbing.
     q.onRender = @(__original) function()
     {
         __original();
@@ -2218,22 +2269,32 @@ mod.hook("scripts/entity/tactical/actor", function(q)
 
         if (fvis.Anim != null)
         {
-            local now = ::Time.getVirtualTimeF();
+            local now = FV.nowRealF();
             local dt = now - fvis.Anim.Start;
-            if (dt >= 0.0 && dt < fvis.Anim.Duration)
+            if (dt < 0.0)
+                dt = 0.0;
+            if (dt < fvis.Anim.Duration && fvis.Anim.Duration > 0.001)
             {
+                local u = dt / fvis.Anim.Duration;
+                u = u * u * (3.0 - 2.0 * u);
+                local raisingAnim = false;
+                try { raisingAnim = this.m.IsRaisingShield || this.m.IsLoweringShield; } catch (eRA) { raisingAnim = false; }
                 foreach (id, tgt in fvis.TargetOffsets)
                 {
+                    if (raisingAnim && id == "shield_icon")
+                        continue;
                     if (!this.hasSprite(id))
                         continue;
-                    local fr = (id in fvis.Anim.From) ? fvis.Anim.From[id] : { X = tgt.X, Y = 0 };
-                    try { this.moveSpriteOffset(id, ::createVec(fr.X, fr.Y), ::createVec(tgt.X, tgt.Y), fvis.Anim.Duration, fvis.Anim.Start); }
+                    local fr = (id in fvis.Anim.From) ? fvis.Anim.From[id] : { X = tgt.X, Y = 0.0 };
+                    try { this.setSpriteOffset(id, ::createVec(fr.X + (tgt.X - fr.X) * u, fr.Y + (tgt.Y - fr.Y) * u)); }
                     catch (e) {}
                 }
                 return;
             }
             fvis.Anim = null;
-            fvis.LastBobY = 0;
+            fvis.LastBobY = 0.0;
+            if (fvis.Airborne)
+                fvis.BobPhase = -now * FV.BobAngularSpeed;
             foreach (id, tgt in fvis.TargetOffsets)
             {
                 if (this.hasSprite(id))
@@ -2246,11 +2307,12 @@ mod.hook("scripts/entity/tactical/actor", function(q)
         if (!fvis.Airborne)
             return;
 
+        local baseShadowScale = fvis.IsSolo ? FV.SoloShadowScale : FV.RiderShadowScale;
         if (!FV.isBobAllowed())
         {
-            if (fvis.LastBobY != 0)
+            if (::fabs(fvis.LastBobY) > 0.001)
             {
-                fvis.LastBobY = 0;
+                fvis.LastBobY = 0.0;
                 foreach (id, tgt in fvis.TargetOffsets)
                 {
                     if (this.hasSprite(id))
@@ -2258,13 +2320,23 @@ mod.hook("scripts/entity/tactical/actor", function(q)
                         try { this.setSpriteOffset(id, ::createVec(tgt.X, tgt.Y)); } catch (e) {}
                     }
                 }
+                if (this.hasSprite(FV.ShadowSpriteID))
+                {
+                    try
+                    {
+                        local sh0 = this.getSprite(FV.ShadowSpriteID);
+                        if (sh0.Visible)
+                            sh0.Scale = baseShadowScale;
+                    }
+                    catch (eSh0) {}
+                }
             }
             return;
         }
 
         local amp = fvis.IsSolo ? FV.SoloBobAmp : FV.RiderBobAmp;
-        local bobY = ::Math.round(::sin(::Time.getVirtualTimeF() * FV.BobAngularSpeed + fvis.BobPhase) * amp).tointeger();
-        if (bobY == fvis.LastBobY)
+        local bobY = ::sin(FV.nowRealF() * FV.BobAngularSpeed + fvis.BobPhase) * amp;
+        if (::fabs(bobY - fvis.LastBobY) < 0.01)
             return;
         fvis.LastBobY = bobY;
         local raising = false;
@@ -2277,6 +2349,16 @@ mod.hook("scripts/entity/tactical/actor", function(q)
             {
                 try { this.setSpriteOffset(id, ::createVec(tgt.X, tgt.Y + bobY)); } catch (e) {}
             }
+        }
+        if (this.hasSprite(FV.ShadowSpriteID) && amp > 0.001)
+        {
+            try
+            {
+                local sh = this.getSprite(FV.ShadowSpriteID);
+                if (sh.Visible)
+                    sh.Scale = baseShadowScale * (1.0 - 0.025 * (bobY / amp));
+            }
+            catch (eSh) {}
         }
     };
 });
@@ -2398,7 +2480,7 @@ FV.probeActorFlightVisuals <- function( _actor )
         IsSolo = fvis != null ? fvis.IsSolo : false,
         Airborne = fvis != null ? fvis.Airborne : false,
         WingInjured = fvis != null ? fvis.WingInjured : false,
-        LastBobY = fvis != null ? fvis.LastBobY : 0,
+        LastBobY = fvis != null ? fvis.LastBobY : 0.0,
         BodyBrush = bodyBrush,
         MountBackBrush = mBackBrush,
         MountFrontBrush = mFrontBrush,

@@ -4,7 +4,8 @@
 this.companions_pale_pale_barrow_crows <- ::inherit("scripts/entity/tactical/enemies/pale_barrow_crows", {
     m = {
         Item = null,
-        Name = "荒坟鸦群"
+        Name = "荒坟鸦群",
+        Variant = 1
     },
 
     function create()

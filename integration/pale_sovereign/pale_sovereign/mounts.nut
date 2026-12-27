@@ -37,6 +37,14 @@ local M = {
     SlayMult = 2.0,          // 斩马
     SlayDirectMin = 0.5,     // 斩马对鞍甲的穿甲下限
     HoovesDurability = 15,   // 铁蹄冲阵耐久 +15%
+    ChampDurMult = 1.20,     // ★ 冠军血统：坐骑最大耐久 +20%
+    ChampFatMaxBonus = 20,   // ★ 冠军血统：坐骑疲劳值上限 +20
+    ChampFatRecBonus = 2,    // ★ 冠军血统：地面每回合坐骑疲劳恢复 +2
+    ChampRiderMeleeSkill = 5,// ★ 冠军血统：骑手近战技能 +5
+    ChampRiderDefense = 3,   // ★ 冠军血统：骑手近战与远程防御 +3
+    ChampRiderBravery = 5,   // ★ 冠军血统：骑手决心 +5
+    ChampBloodlinePlain = "★ 冠军血统：坐骑耐久 +20%、坐骑疲劳值上限 +20（地面恢复 +2）、骑手近战技能 +5 / 近战与远程防御 +3 / 决心 +5",
+    ChampBloodlineLine = "[color=#d8a848]★ 冠军血统：坐骑耐久 +20%、坐骑疲劳值上限 +20（地面恢复 +2）、骑手近战技能 +5 / 近战与远程防御 +3 / 决心 +5[/color]",
     ChargeCooldown = 3,      // 当前回合 − 使用回合 ≥ 3
     ShotFatigue = 25,        // 骑乘时主手远程攻击的疲劳消耗 +25%
     StillJolt = -10,         // 骑乘时本回合未移动的远程命中修正（移动后改用种类的 Jolt）
@@ -478,11 +486,41 @@ M.lightRefund <- function( _paid )
     return ::Math.min(1, ::Math.max(0, _paid - 1));
 };
 
-M.maxDurabilityOf <- function( _mountID, _hooves )
+M.isChampRecord <- function( _record )
+{
+    return _record != null && typeof _record == "table" && ("Champ" in _record) && _record.Champ == true;
+};
+
+M.champBloodlineText <- function( _mountID = null, _colorized = false )
+{
+    local isFly = false;
+    if (typeof _mountID == "string" && _mountID != "")
+    {
+        if (_mountID in this.Mounts && ("IsFlying" in this.Mounts[_mountID]) && this.Mounts[_mountID].IsFlying)
+            isFly = true;
+        else if ("Flight" in S && S.Flight != null && ("isFlyingMount" in S.Flight) && S.Flight.isFlyingMount(_mountID))
+            isFly = true;
+    }
+    local recPart = isFly ? "地面恢复 +2" : "每回合恢复 +2";
+    local txt = "★ 冠军血统：坐骑耐久 +20%、坐骑疲劳值上限 +20（" + recPart + "）、骑手近战技能 +5 / 近战与远程防御 +3 / 决心 +5";
+    return _colorized ? ("[color=#d8a848]" + txt + "[/color]") : txt;
+};
+
+M.maxDurabilityOf <- function( _mountID, _hooves, _isChamp = false )
 {
     local durability = this.Mounts[_mountID].Durability;
+    if (_isChamp)
+        durability = ::Math.max(1, ::Math.floor(durability * this.ChampDurMult).tointeger());
     return _hooves ? durability * (100 + this.HoovesDurability) / 100 : durability;
 };
+
+M.getMaxDurability <- function( _record, _hooves = false )
+{
+    if (!this.isKnown(_record))
+        return 0;
+    return this.maxDurabilityOf(_record.Mount, _hooves, this.isChampRecord(_record));
+};
+M.getMountMaxDur <- M.getMaxDurability;
 
 // 上限变化按原比例换算，活着的坐骑至少留 1 点，不因换骑手回血。
 // 唯一就近取整的地方：来回换骑手会反复换算，向下取整每轮都要白掉 1 点。
@@ -598,6 +636,8 @@ M.newRecord <- function( _mountID, _options = null )
     local def = this.Mounts[_mountID];
     local hasExplicitVar = _options != null && ("Variant" in _options);
     local hasExplicitSpecVar = _options != null && ("SpectralVariant" in _options);
+    local hasExplicitDur = _options != null && ("Dur" in _options);
+    local hasExplicitDurMax = _options != null && ("DurMax" in _options);
     local record = {
         V = this.SchemaVersion,
         UID = "",
@@ -615,11 +655,20 @@ M.newRecord <- function( _mountID, _options = null )
         FactoryGiven = false,  // 出厂甲已发放，之后任何途径都不补发
         Source = "",           // 来源：craft / loot / pet / gift …
         CareDay = -1,          // 坐骑当日防腐标记
-        ArmorCareDay = -1      // 鞍甲当日骨修标记
+        ArmorCareDay = -1,     // 鞍甲当日骨修标记
+        Champ = false          // ★ 冠军血统（冠军野兽/亡灵飞兽宠物转化坐骑）
     };
     if (_options != null)
         foreach (key, value in _options)
             record[key] <- value;
+    if (this.isChampRecord(record))
+    {
+        local champFull = this.maxDurabilityOf(_mountID, false, true);
+        if (!hasExplicitDurMax)
+            record.DurMax = champFull;
+        if (!hasExplicitDur)
+            record.Dur = record.DurMax;
+    }
     record.Variant = this.clampVariant(_mountID, record.Variant);
     record.SpectralVariant = this.clampVariant("spectral_warhorse", record.SpectralVariant);
     if (record.UID == "")
@@ -730,7 +779,7 @@ M.normalize <- function( _record )
 {
     local defaults = {
         V = 1, UID = "", Mount = "", Dur = 0, DurMax = 0, Variant = 0, SpectralVariant = 0, Rides = true, Armor = "", ArmorUID = "",
-        ArmorVal = 0, ArmorVariant = 0, Wreck = false, FactoryGiven = false, Source = "", CareDay = -1, ArmorCareDay = -1
+        ArmorVal = 0, ArmorVariant = 0, Wreck = false, FactoryGiven = false, Source = "", CareDay = -1, ArmorCareDay = -1, Champ = false
     };
     foreach (key, value in defaults)
         if (!(key in _record) || typeof _record[key] != typeof value)
@@ -738,8 +787,9 @@ M.normalize <- function( _record )
     // 定义缺失（模块未装）时整条记录原样保留，只是不能骑
     if (_record.Mount in this.Mounts)
     {
-        local full = this.Mounts[_record.Mount].Durability;
-        local boosted = this.maxDurabilityOf(_record.Mount, true);
+        local isChamp = this.isChampRecord(_record);
+        local full = this.maxDurabilityOf(_record.Mount, false, isChamp);
+        local boosted = this.maxDurabilityOf(_record.Mount, true, isChamp);
         if (_record.DurMax != full && _record.DurMax != boosted)
         {
             _record.Dur = this.rescale(_record.Dur, _record.DurMax, full);
@@ -772,7 +822,10 @@ M.isKnown <- function( _record )
 
 M.nameOf <- function( _record )
 {
-    return this.isKnown(_record) ? this.Mounts[_record.Mount].Name + (_record.Wreck ? "残骸" : "") : "未知坐骑";
+    if (!this.isKnown(_record))
+        return "未知坐骑";
+    local prefix = this.isChampRecord(_record) ? "★ 冠军·" : "";
+    return prefix + this.Mounts[_record.Mount].Name + (_record.Wreck ? "残骸" : "");
 };
 
 // 鞍甲独立入库时的记录
@@ -1053,28 +1106,28 @@ M.getMountDurability <- @(_actor) this.isMounted(_actor) ? this.getState(_actor)
 M.getMountDurabilityMax <- @(_actor) this.isMounted(_actor) ? this.getState(_actor).Record.DurMax : 0;
 
 // ───────────────────────── 坐骑独立疲劳池 ─────────────────────────
-M.calcMountFatigueMax <- function( _mountID, _armorID = "", _riderWeight = 0, _isSpectral = false )
+M.calcMountFatigueMax <- function( _mountID, _armorID = "", _riderWeight = 0, _isSpectral = false, _isChamp = false )
 {
     if (!(_mountID in this.Mounts))
         return this.MountFatMinMax;
     local def = this.Mounts[_mountID], fam = this.Families[def.Family];
     local tierIdx = ::Math.max(1, ::Math.min(5, def.Tier));
     local isUndead = def.Undead || _isSpectral;
-    local baseMax = fam.MountFatMax + this.MountFatTierGrowth[tierIdx] + (isUndead ? this.MountFatUndeadMaxBonus : 0);
+    local baseMax = fam.MountFatMax + this.MountFatTierGrowth[tierIdx] + (isUndead ? this.MountFatUndeadMaxBonus : 0) + (_isChamp ? this.ChampFatMaxBonus : 0);
     local armorPen = (_armorID != null && _armorID in this.Armors) ? this.ArmorClasses[this.Armors[_armorID].Class].MountFatPenalty : 0;
     local coeff = isUndead ? this.MountFatWeightCoeffUndead : this.MountFatWeightCoeffLiving;
     local weightPen = this.floor(::Math.max(0, _riderWeight) * coeff).tointeger();
     return ::Math.max(this.MountFatMinMax, baseMax - armorPen - weightPen);
 };
 
-M.calcMountFatigueRec <- function( _mountID, _isSpectral = false )
+M.calcMountFatigueRec <- function( _mountID, _isSpectral = false, _isChamp = false )
 {
     if (!(_mountID in this.Mounts))
         return 10;
     local def = this.Mounts[_mountID], fam = this.Families[def.Family];
     local tierIdx = ::Math.max(1, ::Math.min(5, def.Tier));
     local isUndead = def.Undead || _isSpectral;
-    return fam.MountFatRec + this.MountFatRecTierGrowth[tierIdx] + (isUndead ? this.MountFatUndeadRecBonus : 0);
+    return fam.MountFatRec + this.MountFatRecTierGrowth[tierIdx] + (isUndead ? this.MountFatUndeadRecBonus : 0) + (_isChamp ? this.ChampFatRecBonus : 0);
 };
 
 M.refreshMountFatigue <- function( _actor )
@@ -1083,9 +1136,10 @@ M.refreshMountFatigue <- function( _actor )
     if (state == null || state.Record == null || !this.isKnown(state.Record))
         return;
     local isSpectral = state.Rider == "spectral";
+    local isChamp = this.isChampRecord(state.Record);
     state.HasCombat = this.hasPerk(_actor, "Combat");
-    state.MountFatMax = this.calcMountFatigueMax(state.Record.Mount, state.Record.Armor, this.getLoadWeight(_actor), isSpectral);
-    state.MountFatRec = this.calcMountFatigueRec(state.Record.Mount, isSpectral);
+    state.MountFatMax = this.calcMountFatigueMax(state.Record.Mount, state.Record.Armor, this.getLoadWeight(_actor), isSpectral, isChamp);
+    state.MountFatRec = this.calcMountFatigueRec(state.Record.Mount, isSpectral, isChamp);
     if (state.MountFat < 0)
         state.MountFat = 0;
     else if (state.MountFat > state.MountFatMax)
@@ -1660,7 +1714,7 @@ M.refreshDurabilityMax <- function( _actor, _hooves = null )
     local state = this.getState(_actor);
     if (state == null)
         return;
-    local maximum = this.maxDurabilityOf(state.Record.Mount, _hooves == null ? this.hasPerk(_actor, "Hooves") : _hooves);
+    local maximum = this.maxDurabilityOf(state.Record.Mount, _hooves == null ? this.hasPerk(_actor, "Hooves") : _hooves, this.isChampRecord(state.Record));
     if (state.Record.DurMax == maximum)
         return;
     state.Record.Dur = this.rescale(state.Record.Dur, state.Record.DurMax, maximum);
@@ -1872,15 +1926,18 @@ M.armorTooltip <- function( _armorID, _value )
 M.recordTooltip <- function( _record )
 {
     local def = this.Mounts[_record.Mount], family = this.Families[def.Family];
+    local isChamp = this.isChampRecord(_record);
     local varLabel = this.variantLabel(_record.Mount, _record.Variant, false);
     local ret = [
         { id = 4, type = "progressbar", icon = "ui/icons/health.png", value = _record.Dur, valueMax = _record.DurMax, text = "" + _record.Dur + " / " + _record.DurMax, style = "hitpoints-slim" },
-        { id = 5, type = "text", icon = "ui/icons/special.png", text = (def.Undead ? "亡灵" : "活物") + "坐骑　" + family.Name + "　" + def.Tier + " 阶" + (varLabel != "" ? ("　外观：" + varLabel) : "") },
+        { id = 5, type = "text", icon = "ui/icons/special.png", text = (isChamp ? "[color=#d8a848]★ 冠军[/color] · " : "") + (def.Undead ? "亡灵" : "活物") + "坐骑　" + family.Name + "　" + def.Tier + " 阶" + (varLabel != "" ? ("　外观：" + varLabel) : "") },
         { id = 5, type = "text", icon = "ui/icons/rf_reach.png", text = "骑乘触及 +" + family.Reach + "，坐骑分担身体伤害 " + family.Share + "%" }
     ];
+    if (isChamp)
+        ret.push({ id = 5, type = "text", icon = "ui/icons/special.png", text = this.champBloodlineText(_record.Mount, true) });
     if (family.Charge != null)
         ret.push({ id = 5, type = "text", icon = "ui/icons/action_points.png", text = "冲锋：主手 1 技能行动点 +1（" + family.Charge.AP + "–" + this.ChargeAPMax + "），坐骑疲劳 " + family.Charge.Fatigue + "，最远 " + family.Charge.Max + " 格" });
-    ret.push({ id = 5, type = "text", icon = "ui/icons/fatigue.png", text = "坐骑疲劳值上限 " + this.calcMountFatigueMax(_record.Mount) + "，每回合恢复 " + this.calcMountFatigueRec(_record.Mount) + "；骑手总负重（装备、背包与饰品栏宠物）和鞍甲会压低上限" });
+    ret.push({ id = 5, type = "text", icon = "ui/icons/fatigue.png", text = "坐骑疲劳值上限 " + this.calcMountFatigueMax(_record.Mount, "", 0, false, isChamp) + "，每回合恢复 " + this.calcMountFatigueRec(_record.Mount, false, isChamp) + "；骑手总负重（装备、背包与饰品栏宠物）和鞍甲会压低上限" });
     if (family.LimitWeight)
         ret.push({ id = 5, type = "text", icon = "ui/icons/bag.png", text = "骑手头盔与身甲的疲劳消耗合计不得超过 " + this.WeightLimit });
     foreach (text in def.TraitText)
@@ -1984,3 +2041,48 @@ M.registerPerkGroup <- function()
 {
     ::DynamicPerks.PerkGroups.add(::new("scripts/mods/mod_pale_sovereign/perk_groups/pg_special_pale_horsemanship"));
 };
+
+// ★ Champion Bloodline (`rec.Champ == true`) rider stat bonus & tactical status tooltip hook.
+S.Mod.hook("scripts/skills/racial/pale_mounted_racial", function(q)
+{
+    q.getName = @(__original) function()
+    {
+        local state = this.getRide();
+        if (state != null && state.Record != null && M.isChampRecord(state.Record))
+            return "骑乘：★ 冠军·" + state.Mount.Name + (M.isLight(this.getRider()) ? "（轻骑兵）" : "（重骑兵）");
+        return __original();
+    };
+
+    q.onUpdate = @(__original) function( _properties )
+    {
+        __original(_properties);
+        local state = this.getRide();
+        if (state != null && state.Record != null && M.isChampRecord(state.Record))
+        {
+            _properties.MeleeSkill += M.ChampRiderMeleeSkill;
+            _properties.MeleeDefense += M.ChampRiderDefense;
+            _properties.RangedDefense += M.ChampRiderDefense;
+            _properties.Bravery += M.ChampRiderBravery;
+        }
+    };
+
+    q.getTooltip = @(__original) function()
+    {
+        local ret = __original();
+        local state = this.getRide();
+        if (state != null && state.Record != null && M.isChampRecord(state.Record) && typeof ret == "array")
+        {
+            local insertIdx = ret.len();
+            for (local i = 0; i < ret.len(); ++i)
+            {
+                if (typeof ret[i] == "table" && ("id" in ret[i]) && ret[i].id >= 11)
+                {
+                    insertIdx = i;
+                    break;
+                }
+            }
+            ret.insert(insertIdx, { id = 11, type = "text", icon = "ui/icons/special.png", text = M.champBloodlineText(state.Record.Mount, true) });
+        }
+        return ret;
+    };
+});

@@ -121,3 +121,51 @@
 ::BGP.Necro.addRaise("enemies/rr_skeleton_archer", "bgp_undead_rr_skeleton_archer", "undead");
 ::BGP.Necro.addRaise("enemies/rr_skeleton_berserker", "bgp_undead_rr_skeleton_berserker", "undead");
 ::BGP.Necro.addRaise("enemies/rr_skeleton_ash", "bgp_undead_rr_skeleton_ash", "undead");
+
+// Flight P3 + P4: 5 new greenskin flyers/shaman, 6 wild living flying beasts (+ living/undead pet wrappers), and Flamewing Wyvern Boss
+::BGP.Necro.addRaise("enemies/orc_shaman", "bgp_undead_orc_shaman", "orc");
+::BGP.Necro.addRaise("enemies/orc_sky_raider", "bgp_undead_orc_sky_raider", "orc");
+::BGP.Necro.addRaise("enemies/orc_wyvern_rider", "bgp_undead_orc_wyvern_rider", "orc");
+::BGP.Necro.addRaise("enemies/goblin_bat_rider", "bgp_undead_goblin_bat_rider", "goblin");
+::BGP.Necro.addRaise("enemies/goblin_sky_hunter", "bgp_undead_goblin_sky_hunter", "goblin");
+
+::BGP.Necro.addRaise("enemies/wild_wyvern_young", "bgp_undead_wild_wyvern_young", "beast");
+::BGP.Necro.addRaise("enemies/wild_wyvern", "bgp_undead_wild_wyvern", "beast");
+::BGP.Necro.addRaise("enemies/wild_gryphon", "bgp_undead_wild_gryphon", "beast");
+::BGP.Necro.addRaise("enemies/wild_eagle", "bgp_undead_wild_eagle", "beast");
+::BGP.Necro.addRaise("enemies/frost_eagle", "bgp_undead_frost_eagle", "beast");
+::BGP.Necro.addRaise("enemies/bp_ash_vulture", "bgp_undead_bp_ash_vulture", "beast");
+::BGP.Necro.addRaise("enemies/bp_flamewing_wyvern_boss", "bgp_undead_bp_flamewing_wyvern_boss", "beast");
+
+::BGP.Necro.addRaise("scripts/companions/types/companions_pale_wild_wyvern_young", "bgp_undead_wild_wyvern_young", "beast");
+::BGP.Necro.addRaise("scripts/companions/types/companions_pale_wild_wyvern", "bgp_undead_wild_wyvern", "beast");
+::BGP.Necro.addRaise("scripts/companions/types/companions_pale_wild_gryphon", "bgp_undead_wild_gryphon", "beast");
+::BGP.Necro.addRaise("scripts/companions/types/companions_pale_wild_eagle", "bgp_undead_wild_eagle", "beast");
+::BGP.Necro.addRaise("scripts/companions/types/companions_pale_frost_eagle", "bgp_undead_frost_eagle", "beast");
+::BGP.Necro.addRaise("scripts/companions/types/companions_pale_bp_ash_vulture", "bgp_undead_bp_ash_vulture", "beast");
+
+::BGP.Necro.addRaise("scripts/companions/types/companions_bgp_pale_wild_wyvern_young", "bgp_undead_wild_wyvern_young", "beast");
+::BGP.Necro.addRaise("scripts/companions/types/companions_bgp_pale_wild_wyvern", "bgp_undead_wild_wyvern", "beast");
+::BGP.Necro.addRaise("scripts/companions/types/companions_bgp_pale_wild_gryphon", "bgp_undead_wild_gryphon", "beast");
+::BGP.Necro.addRaise("scripts/companions/types/companions_bgp_pale_wild_eagle", "bgp_undead_wild_eagle", "beast");
+::BGP.Necro.addRaise("scripts/companions/types/companions_bgp_pale_frost_eagle", "bgp_undead_frost_eagle", "beast");
+::BGP.Necro.addRaise("scripts/companions/types/companions_bgp_pale_bp_ash_vulture", "bgp_undead_bp_ash_vulture", "beast");
+
+::BGP.Necro.addRaise("bgp_pet/bgp_pet_orc_shaman", "bgp_undead_orc_shaman", "orc");
+::BGP.Necro.addRaise("bgp_pet/bgp_pet_orc_sky_raider", "bgp_undead_orc_sky_raider", "orc");
+::BGP.Necro.addRaise("bgp_pet/bgp_pet_orc_wyvern_rider", "bgp_undead_orc_wyvern_rider", "orc");
+::BGP.Necro.addRaise("bgp_pet/bgp_pet_goblin_bat_rider", "bgp_undead_goblin_bat_rider", "goblin");
+::BGP.Necro.addRaise("bgp_pet/bgp_pet_goblin_sky_hunter", "bgp_undead_goblin_sky_hunter", "goblin");
+
+::BGP.Necro.addRaise("bgp_undead/bgp_undead_orc_shaman", "bgp_undead_orc_shaman", "orc");
+::BGP.Necro.addRaise("bgp_undead/bgp_undead_orc_sky_raider", "bgp_undead_orc_sky_raider", "orc");
+::BGP.Necro.addRaise("bgp_undead/bgp_undead_orc_wyvern_rider", "bgp_undead_orc_wyvern_rider", "orc");
+::BGP.Necro.addRaise("bgp_undead/bgp_undead_goblin_bat_rider", "bgp_undead_goblin_bat_rider", "goblin");
+::BGP.Necro.addRaise("bgp_undead/bgp_undead_goblin_sky_hunter", "bgp_undead_goblin_sky_hunter", "goblin");
+::BGP.Necro.addRaise("bgp_undead/bgp_undead_wild_wyvern_young", "bgp_undead_wild_wyvern_young", "beast");
+::BGP.Necro.addRaise("bgp_undead/bgp_undead_wild_wyvern", "bgp_undead_wild_wyvern", "beast");
+::BGP.Necro.addRaise("bgp_undead/bgp_undead_wild_gryphon", "bgp_undead_wild_gryphon", "beast");
+::BGP.Necro.addRaise("bgp_undead/bgp_undead_wild_eagle", "bgp_undead_wild_eagle", "beast");
+::BGP.Necro.addRaise("bgp_undead/bgp_undead_frost_eagle", "bgp_undead_frost_eagle", "beast");
+::BGP.Necro.addRaise("bgp_undead/bgp_undead_bp_ash_vulture", "bgp_undead_bp_ash_vulture", "beast");
+::BGP.Necro.addRaise("bgp_undead/bgp_undead_bp_flamewing_wyvern_boss", "bgp_undead_bp_flamewing_wyvern_boss", "beast");

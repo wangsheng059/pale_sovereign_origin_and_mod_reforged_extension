@@ -694,8 +694,13 @@ U.queryCoffinMountInfo <- function( _item, _fallbackIdx, _holderBroID = 0, _role
             local mapping = ("getSaddleMapping" in M.Pets) ? M.Pets.getSaddleMapping(_item) : null;
             if (mapping != null && typeof mapping == "table" && "Eligible" in mapping && mapping.Eligible)
             {
+                local isChampPet = ("IsChampion" in mapping) && mapping.IsChampion == true;
                 local targetDef = ("MountID" in mapping && mapping.MountID in M.Mounts) ? M.Mounts[mapping.MountID] : null;
-                info.saddleTargetName = targetDef != null ? targetDef.Name : (("MountID" in mapping) ? mapping.MountID : "");
+                local rawTargetName = targetDef != null ? targetDef.Name : (("MountID" in mapping) ? mapping.MountID : "");
+                info.saddleIsChampion <- isChampPet;
+                info.saddleTargetName = (isChampPet ? "★ 冠军·" : "") + rawTargetName;
+                if (isChampPet)
+                    info.saddleChampText <- M.champBloodlineText(("MountID" in mapping) ? mapping.MountID : null, false);
                 local cost = ("getSaddleCost" in M.Pets) ? M.Pets.getSaddleCost(_item) : null;
                 if (cost != null && typeof cost == "table")
                 {
@@ -717,6 +722,7 @@ U.queryCoffinMountInfo <- function( _item, _fallbackIdx, _holderBroID = 0, _role
                         reason = info.saddleBlockReason,
                         mountID = ("MountID" in sr) ? sr.MountID : "",
                         tier = ("Tier" in sr) ? sr.Tier : 0,
+                        isChampion = isChampPet,
                         fromStash = fromStash
                     };
                 }
@@ -752,10 +758,14 @@ U.formatRecordSummary <- function( _rec )
     local armorDef = (_rec.Armor != "" && _rec.Armor in M.Armors) ? M.Armors[_rec.Armor] : null;
     local varIdx = M.clampVariant(_rec.Mount, _rec.Variant);
     local specVarIdx = M.spectralVariantOf(_rec);
+    local isChamp = M.isChampRecord(_rec);
+    local trList = isChamp ? [M.champBloodlineText(_rec.Mount, false)] : [];
+    trList.extend(def.TraitText);
     return {
         uid = _rec.UID,
         shortUid = this.shortUID(_rec.UID),
         mountID = _rec.Mount,
+        isChamp = isChamp,
         variant = varIdx,
         spectralVariant = specVarIdx,
         variantName = M.variantLabel(_rec.Mount, varIdx, false),
@@ -769,7 +779,7 @@ U.formatRecordSummary <- function( _rec )
         consecrated = def.Consecrated,
         dur = _rec.Dur,
         durMax = _rec.DurMax,
-        baseDurMax = def.Durability,
+        baseDurMax = M.maxDurabilityOf(_rec.Mount, false, isChamp),
         rides = _rec.Rides,
         wreck = _rec.Wreck,
         source = _rec.Source,
@@ -777,7 +787,7 @@ U.formatRecordSummary <- function( _rec )
         icon = this.itemIconPath(M.mountIconOf(_rec)),
         description = def.Description + (_rec.Wreck ? "\n这具亡灵坐骑的骨架已在恶战中散裂损毁，需送回营地或古堡耗材修复后方可再度披挂出战。" : ""),
         value = def.Value + (armorDef != null ? armorDef.Value : 0),
-        traits = clone def.TraitText,
+        traits = trList,
         armorID = _rec.Armor,
         armorUID = _rec.ArmorUID,
         armorShortUid = this.shortUID(_rec.ArmorUID),
@@ -856,10 +866,13 @@ U.computeRidePreview <- function( _riderInfo, _mountRec, _armorRec, _rides )
     local armorID = _armorRec != null ? _armorRec.Armor : _mountRec.Armor;
     local armorVal = _armorRec != null ? _armorRec.Val : _mountRec.ArmorVal;
     local armorDef = armorID in M.Armors ? M.Armors[armorID] : null;
+    local isChamp = M.isChampRecord(_mountRec);
+    local rawBaseDur = M.maxDurabilityOf(_mountRec.Mount, false, isChamp);
 
     out.hasMount = true;
-    out.durMax = isCoffin ? ::Math.max(1, M.floor(def.Durability * 0.6).tointeger()) : M.maxDurabilityOf(_mountRec.Mount, _riderInfo.hasHooves);
-    out.dur = M.rescale(_mountRec.Dur, _mountRec.DurMax > 0 ? _mountRec.DurMax : def.Durability, out.durMax);
+    out.isChamp <- isChamp;
+    out.durMax = isCoffin ? ::Math.max(1, M.floor(rawBaseDur * 0.6).tointeger()) : M.maxDurabilityOf(_mountRec.Mount, _riderInfo.hasHooves, isChamp);
+    out.dur = M.rescale(_mountRec.Dur, _mountRec.DurMax > 0 ? _mountRec.DurMax : rawBaseDur, out.durMax);
     if (armorDef != null)
     {
         out.armor = armorVal;
@@ -892,10 +905,14 @@ U.computeRidePreview <- function( _riderInfo, _mountRec, _armorRec, _rides )
     out.share = M.shareOf(def.Family, _riderInfo.isSpectral ? "spectral" : (_riderInfo.isGhost ? "ghost" : "normal"));
     out.reachBonus = fam.Reach;
     out.initDelta = fam.Initiative + (armorDef != null ? armorDef.Initiative : 0);
-    out.mountFatMax = M.calcMountFatigueMax(_mountRec.Mount, armorID, loadWeight, _riderInfo.isSpectral);
-    out.mountFatRec = M.calcMountFatigueRec(_mountRec.Mount, _riderInfo.isSpectral);
+    out.mountFatMax = M.calcMountFatigueMax(_mountRec.Mount, armorID, loadWeight, _riderInfo.isSpectral, isChamp);
+    out.mountFatRec = M.calcMountFatigueRec(_mountRec.Mount, _riderInfo.isSpectral, isChamp);
     out.staminaDelta = 0;
     out.fatRecDelta = 0;
+    out.meleeSkillDelta <- isChamp ? M.ChampRiderMeleeSkill : 0;
+    out.meleeDefDelta <- isChamp ? M.ChampRiderDefense : 0;
+    out.rangedDefDelta <- -10 + (isChamp ? M.ChampRiderDefense : 0);
+    out.braveryDelta <- isChamp ? M.ChampRiderBravery : 0;
     if (cost != null)
     {
         out.chargeRange = M.chargeRange(state);
@@ -919,6 +936,8 @@ U.computeRidePreview <- function( _riderInfo, _mountRec, _armorRec, _rides )
 
     local heavyWhy = fam.Light == "never" ? fam.Name + "一律算重骑" : (weight > M.WeightLimit ? "甲重 " + weight + "，超过 " + M.WeightLimit : "披了" + (armorDef == null ? "" : M.ArmorClasses[armorDef.Class].Name) + "鞍甲");
     local loadHint = loadWeight > 0 ? "（已按总负重 " + loadWeight + " 折算上限）" : "";
+    if (isChamp)
+        note(M.champBloodlineText(_mountRec.Mount, false), "good");
     note((out.light ? "轻骑：每回合前 2 格各返还 1 行动点；" : "重骑（" + heavyWhy + "）；") + "走路只累坐骑，它每回合恢复 " + out.mountFatRec + loadHint);
     if (_riderInfo.weapon == "melee")
         note(_riderInfo.hasCombat ? "「骑战」：" + _riderInfo.weaponName + "不多花行动点" : _riderInfo.weaponName + "每次出手多花 1 行动点", _riderInfo.hasCombat ? "good" : "bad");
@@ -3717,7 +3736,12 @@ mod.hook("scripts/ui/screens/world/world_event_screen", function(q)
 {
     q.onPaleMountsGetState <- function( _arg = null )
     {
-        try { return U.buildSnapshot(); }
+        try
+        {
+            if ("flushPendingMountUpgradeAnim" in S)
+                S.flushPendingMountUpgradeAnim();
+            return U.buildSnapshot();
+        }
         catch (e)
         {
             ::logError("[PaleSovereign][MountsUI] onPaleMountsGetState: " + e);

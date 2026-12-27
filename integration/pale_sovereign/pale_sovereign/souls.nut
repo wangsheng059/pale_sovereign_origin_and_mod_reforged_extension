@@ -25,7 +25,7 @@ S.Souls <- [
     { Name = "天选者之魂", Icon = "skills/pale_soul_chosen", Desc = "北地天选战士越是重伤越是凶狠，枯骨开裂之时反而杀性大炽。生命低于 50% 时，近战伤害 +25%。",
       Scripts = ["barbarian_chosen", "barbarian_champion"] },
     { Name = "古龙之魂", Icon = "skills/pale_soul_lindwurm", Desc = "林德蠕龙沉重如山的庞然筋骨烙进了这具躯壳，任凭冲撞也难以撼动分毫。生命 +30，免疫击退与抓取。",
-      Scripts = ["lindwurm"] },
+      Scripts = ["lindwurm", "wild_wyvern", "bp_flamewing_wyvern_boss"] },
     { Name = "巨魔之魂", Icon = "skills/pale_soul_unhold", Desc = "巨魔狂野不绝的再生本能附着于骨肉之间，崩裂的残躯总在悄然愈合。每回合开始时恢复 10% 最大生命值。",
       Scripts = ["unhold", "unhold_frost", "unhold_bog", "unhold_armored", "unhold_frost_armored"] },
     { Name = "古树之魂", Icon = "skills/pale_soul_schrat", Desc = "古树人盘根错节的木质铁皮覆上骨铠，寻常矢石难伤其根本。受到的远程伤害 −25%，生命 +15。",
@@ -37,7 +37,7 @@ S.Souls <- [
     { Name = "剑圣之魂", Icon = "skills/pale_soul_swordmaster", Desc = "一代剑术宗师千锤百炼的步法与出剑节奏刻进了骨节，举刃便抢占先机。近战技能 +7，主动值 +10。",
       Scripts = ["swordmaster", "rf_fencer", "gladiator", "executioner", "desert_devil", "assassin", "desert_stalker", "rr_bandit_blademaster", "rr_bandit_blade_dancer", "rr_bandit_duelist", "rr_nomad_dervish", "rr_nomad_desert_hawk", "rr_nomad_sand_stalker"] },
     { Name = "骑士之魂", Icon = "skills/pale_soul_knight", Desc = "重甲骑士顶着刀林箭雨冲阵的沉稳定力犹存，面对近身搏杀从容不迫。近战防御 +5，受到的近战伤害 −10%。",
-      Scripts = ["knight", "hedge_knight", "rf_knight_anointed", "rf_marshal", "rf_bandit_baron"] },
+      Scripts = ["knight", "hedge_knight", "rf_knight_anointed", "rf_marshal", "rf_bandit_baron", "noble_pegasus_knight", "noble_gryphon_knight"] },
     { Name = "狼王之魂", Icon = "skills/pale_soul_wolf", Desc = "狂暴兽王扑杀猎物时的凌厉迅捷融入了肢节，动若奔雷。主动值 +20，近战技能 +3。",
       Scripts = ["direwolf_high", "black_pyramid_direwolf_champion", "rf_hollenhund", "hyena_high"] },
     { Name = "上古神兽之魂", Icon = "skills/pale_soul_ancient", Desc = "上古巨兽的筋骨残意护住这具身躯，刀剑术法都难伤其根本。受到的所有伤害 −15%。",
@@ -57,7 +57,17 @@ S.Souls <- [
     { Name = "北境破铁者之魂", Icon = "skills/pale_soul_ironbreaker", Desc = "极北破铁者迎着刀锋硬扛重甲、专劈铁皮的蛮横气魄刻入骸骨。生命 +20，疲劳 +10；战斗前 2 回合受到的总伤害 −15%；近战命中时额外摧毁目标命中部位 10% 当前护甲耐久（上限 30 点）。",
       Scripts = ["rr_barbarian_ironbreaker", "barbarian_firstborn"] },
     { Name = "古墓处决者之魂", Icon = "skills/pale_soul_tomb_executioner", Desc = "焦黑古墓中执掌斩首与焦骨重刃的死灵杀意寄宿其间。爆头概率 +15%，爆头伤害 +20%；攻击生命低于 50% 的敌人时，穿甲 +10%、造成的伤害 +15%。",
-      Scripts = ["rr_skeleton_chief", "rr_skeleton_executioner", "rr_skeleton_ancient"] }
+      Scripts = ["rr_skeleton_chief", "rr_skeleton_executioner", "rr_skeleton_ancient"] },
+    { Name = "飞龙骑手之魂", Icon = "skills/pale_soul_wyvern_rider", Desc = "绿皮飞龙骑手挟毒俯冲、重刃破甲的凶戾本能烙进白骨。最大生命值 +15，对护甲伤害 +15%，穿甲伤害比例 +8%；近战攻击造成生命伤害时，使目标染上 2 回合【双足飞龙剧毒】（每回合 10 点毒素伤害，主动值 −10）。",
+      Scripts = ["orc_wyvern_rider", "orc_sky_raider"] },
+    { Name = "狮鹫之魂", Icon = "skills/pale_soul_gryphon", Desc = "荒野狮鹫自云端扑击残血猎物时的王者威压融入骸骨。近战技能 +5，主动值 +12，决心 +10；攻击生命值低于 50% 的敌人时，造成的伤害 +15%；近战攻击造成生命伤害时，使目标进行一次 −10 的士气检定。",
+      Scripts = ["wild_gryphon"] },
+    { Name = "兽人萨满之魂", Icon = "skills/pale_soul_orc_shaman", Desc = "兽人部落萨满擂骨狂嗥的图腾巫火被锁入胸腔，化作催动亡者的阴寒战吼。决心 +15，每回合疲劳值恢复 +3；周围 3 格内的友方亡灵造成的伤害 +8%；攻击命中后，目标陷入【图腾咒蚀】（近战防御、远程防御 −8，造成的伤害 −10%，持续到它的下一回合结束）。",
+      Scripts = ["orc_shaman"] },
+    { Name = "猎空蝠骑之魂", Icon = "skills/pale_soul_sky_hunter", Desc = "暗洞猎空蝠骑在幽夜高空追网猎杀的狡诈凶性刻入枯骨。不受夜间视野与命中惩罚影响，视野 +1，远程防御 +6，造成临时伤所需的伤害阈值 −25%；攻击处于腾空、被网住或定身、或已带有临时伤的敌人时，命中率 +10、造成的伤害 +15%。",
+      Scripts = ["goblin_sky_hunter"] },
+    { Name = "巨鹰之魂", Icon = "skills/pale_soul_eagle", Desc = "荒野巨鹰盘旋高天、俯冲撕扯猎物防线的锐利本能凝入躯壳。视野 +2，主动值 +15，近战防御 +5；处于更高地势或攻击腾空目标时，造成的伤害 +10%；攻击命中后，目标陷入【鹰爪失衡】（近战技能 −10，远程防御 −10，主动值 −15，持续到它的下一回合结束）。",
+      Scripts = ["wild_eagle", "frost_eagle"] }
 ];
 
 S.scriptBase <- function( _script )

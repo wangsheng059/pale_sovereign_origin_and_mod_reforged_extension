@@ -1,0 +1,507 @@
+{
+  "elapsed_sec": 217.11,
+  "installed_to_mod": false,
+  "total_staged_files": 450,
+  "total_brushes": 972,
+  "brushes": {
+    "pale_flight_p4_1_fx.brush": {
+      "atlas_wh": [
+        256,
+        128
+      ],
+      "brush_count": 4,
+      "eof_ok": true,
+      "uv_overlap": 0
+    },
+    "pale_flight_p4_1_icons.brush": {
+      "atlas_wh": [
+        512,
+        256
+      ],
+      "brush_count": 20,
+      "eof_ok": true,
+      "uv_overlap": 0
+    },
+    "pale_marmor_raptor_vulture.brush": {
+      "atlas_wh": [
+        2048,
+        1024
+      ],
+      "brush_count": 320,
+      "eof_ok": true,
+      "uv_overlap": 0
+    },
+    "pale_mounts_raptor_vulture.brush": {
+      "atlas_wh": [
+        2048,
+        2048
+      ],
+      "brush_count": 432,
+      "eof_ok": true,
+      "uv_overlap": 0
+    },
+    "pale_mounts_raptor_vulture_wrecks.brush": {
+      "atlas_wh": [
+        1024,
+        512
+      ],
+      "brush_count": 40,
+      "eof_ok": true,
+      "uv_overlap": 0
+    },
+    "pale_raptor_vulture_beasts.brush": {
+      "atlas_wh": [
+        1024,
+        1024
+      ],
+      "brush_count": 105,
+      "eof_ok": true,
+      "uv_overlap": 0
+    },
+    "pale_raptor_vulture_world.brush": {
+      "atlas_wh": [
+        256,
+        128
+      ],
+      "brush_count": 3,
+      "eof_ok": true,
+      "uv_overlap": 0
+    },
+    "pale_taxidermy_p4_1.brush": {
+      "atlas_wh": [
+        1024,
+        512
+      ],
+      "brush_count": 48,
+      "eof_ok": true,
+      "uv_overlap": 0
+    }
+  },
+  "solo_audit": {
+    "bust_wild_eagle": {
+      "pedestal": {
+        "tilt_deg": 0.0,
+        "mean_dy": 0.58,
+        "miss": 0
+      },
+      "grounded_top_y": 14.0,
+      "air_top_y": 27.0
+    },
+    "bust_wild_eagle_v1": {
+      "pedestal": {
+        "tilt_deg": 0.0,
+        "mean_dy": 0.58,
+        "miss": 0
+      },
+      "grounded_top_y": 14.0,
+      "air_top_y": 27.0
+    },
+    "bust_wild_eagle_v2": {
+      "pedestal": {
+        "tilt_deg": 0.0,
+        "mean_dy": 0.58,
+        "miss": 0
+      },
+      "grounded_top_y": 14.0,
+      "air_top_y": 27.0
+    },
+    "bust_wild_eagle_v3": {
+      "pedestal": {
+        "tilt_deg": 0.0,
+        "mean_dy": 0.58,
+        "miss": 0
+      },
+      "grounded_top_y": 14.0,
+      "air_top_y": 27.0
+    },
+    "wild_eagle_ious": [
+      1.0,
+      1.0,
+      1.0
+    ],
+    "bust_frost_eagle": {
+      "pedestal": {
+        "tilt_deg": 0.0,
+        "mean_dy": 0.573,
+        "miss": 0
+      },
+      "grounded_top_y": 15.0,
+      "air_top_y": 30.0
+    },
+    "bust_frost_eagle_v1": {
+      "pedestal": {
+        "tilt_deg": 0.0,
+        "mean_dy": 0.573,
+        "miss": 0
+      },
+      "grounded_top_y": 15.0,
+      "air_top_y": 30.0
+    },
+    "bust_frost_eagle_v2": {
+      "pedestal": {
+        "tilt_deg": 0.0,
+        "mean_dy": 0.573,
+        "miss": 0
+      },
+      "grounded_top_y": 15.0,
+      "air_top_y": 30.0
+    },
+    "bust_frost_eagle_v3": {
+      "pedestal": {
+        "tilt_deg": 0.0,
+        "mean_dy": 0.573,
+        "miss": 0
+      },
+      "grounded_top_y": 15.0,
+      "air_top_y": 30.0
+    },
+    "frost_eagle_ious": [
+      1.0,
+      1.0,
+      1.0
+    ],
+    "bust_bp_ash_vulture": {
+      "pedestal": {
+        "tilt_deg": 0.0,
+        "mean_dy": 0.58,
+        "miss": 0
+      },
+      "grounded_top_y": 10.0,
+      "air_top_y": 27.0
+    },
+    "bust_bp_ash_vulture_v1": {
+      "pedestal": {
+        "tilt_deg": 0.0,
+        "mean_dy": 0.58,
+        "miss": 0
+      },
+      "grounded_top_y": 10.0,
+      "air_top_y": 27.0
+    },
+    "bust_bp_ash_vulture_v2": {
+      "pedestal": {
+        "tilt_deg": 0.0,
+        "mean_dy": 0.58,
+        "miss": 0
+      },
+      "grounded_top_y": 10.0,
+      "air_top_y": 27.0
+    },
+    "bust_bp_ash_vulture_v3": {
+      "pedestal": {
+        "tilt_deg": 0.0,
+        "mean_dy": 0.58,
+        "miss": 0
+      },
+      "grounded_top_y": 10.0,
+      "air_top_y": 27.0
+    },
+    "bp_ash_vulture_ious": [
+      1.0,
+      1.0,
+      1.0
+    ]
+  },
+  "mounts_audit": {
+    "bone_eagle": {
+      "pedestal": {
+        "tilt_deg": 0.0,
+        "mean_dy": 0.598,
+        "miss": 0
+      },
+      "face_overlap_pct": 0.0
+    },
+    "bone_eagle_v1": {
+      "pedestal": {
+        "tilt_deg": 0.0,
+        "mean_dy": 0.598,
+        "miss": 0
+      },
+      "face_overlap_pct": 0.0
+    },
+    "bone_eagle_v2": {
+      "pedestal": {
+        "tilt_deg": 0.0,
+        "mean_dy": 0.598,
+        "miss": 0
+      },
+      "face_overlap_pct": 0.0
+    },
+    "bone_eagle_v3": {
+      "pedestal": {
+        "tilt_deg": 0.0,
+        "mean_dy": 0.598,
+        "miss": 0
+      },
+      "face_overlap_pct": 0.0
+    },
+    "bone_eagle_ious": [
+      1.0,
+      1.0,
+      1.0
+    ],
+    "desert_eagle": {
+      "pedestal": {
+        "tilt_deg": 0.0,
+        "mean_dy": 0.598,
+        "miss": 0
+      },
+      "face_overlap_pct": 0.0
+    },
+    "desert_eagle_v1": {
+      "pedestal": {
+        "tilt_deg": 0.0,
+        "mean_dy": 0.598,
+        "miss": 0
+      },
+      "face_overlap_pct": 0.0
+    },
+    "desert_eagle_v2": {
+      "pedestal": {
+        "tilt_deg": 0.0,
+        "mean_dy": 0.598,
+        "miss": 0
+      },
+      "face_overlap_pct": 0.0
+    },
+    "desert_eagle_v3": {
+      "pedestal": {
+        "tilt_deg": 0.0,
+        "mean_dy": 0.598,
+        "miss": 0
+      },
+      "face_overlap_pct": 0.0
+    },
+    "desert_eagle_ious": [
+      1.0,
+      1.0,
+      1.0
+    ],
+    "frost_eagle_mount": {
+      "pedestal": {
+        "tilt_deg": 0.0,
+        "mean_dy": 0.59,
+        "miss": 0
+      },
+      "face_overlap_pct": 0.0
+    },
+    "frost_eagle_mount_v1": {
+      "pedestal": {
+        "tilt_deg": 0.0,
+        "mean_dy": 0.59,
+        "miss": 0
+      },
+      "face_overlap_pct": 0.0
+    },
+    "frost_eagle_mount_v2": {
+      "pedestal": {
+        "tilt_deg": 0.0,
+        "mean_dy": 0.59,
+        "miss": 0
+      },
+      "face_overlap_pct": 0.0
+    },
+    "frost_eagle_mount_v3": {
+      "pedestal": {
+        "tilt_deg": 0.0,
+        "mean_dy": 0.59,
+        "miss": 0
+      },
+      "face_overlap_pct": 0.0
+    },
+    "frost_eagle_mount_ious": [
+      1.0,
+      1.0,
+      1.0
+    ],
+    "golden_eagle": {
+      "pedestal": {
+        "tilt_deg": 0.0,
+        "mean_dy": 0.59,
+        "miss": 0
+      },
+      "face_overlap_pct": 0.0
+    },
+    "golden_eagle_v1": {
+      "pedestal": {
+        "tilt_deg": 0.0,
+        "mean_dy": 0.59,
+        "miss": 0
+      },
+      "face_overlap_pct": 0.0
+    },
+    "golden_eagle_v2": {
+      "pedestal": {
+        "tilt_deg": 0.0,
+        "mean_dy": 0.59,
+        "miss": 0
+      },
+      "face_overlap_pct": 0.0
+    },
+    "golden_eagle_v3": {
+      "pedestal": {
+        "tilt_deg": 0.0,
+        "mean_dy": 0.59,
+        "miss": 0
+      },
+      "face_overlap_pct": 0.0
+    },
+    "golden_eagle_ious": [
+      1.0,
+      1.0,
+      1.0
+    ],
+    "tamed_eagle": {
+      "pedestal": {
+        "tilt_deg": 0.0,
+        "mean_dy": 0.598,
+        "miss": 0
+      },
+      "face_overlap_pct": 0.0
+    },
+    "tamed_eagle_v1": {
+      "pedestal": {
+        "tilt_deg": 0.0,
+        "mean_dy": 0.598,
+        "miss": 0
+      },
+      "face_overlap_pct": 0.0
+    },
+    "tamed_eagle_v2": {
+      "pedestal": {
+        "tilt_deg": 0.0,
+        "mean_dy": 0.598,
+        "miss": 0
+      },
+      "face_overlap_pct": 0.0
+    },
+    "tamed_eagle_v3": {
+      "pedestal": {
+        "tilt_deg": 0.0,
+        "mean_dy": 0.598,
+        "miss": 0
+      },
+      "face_overlap_pct": 0.0
+    },
+    "tamed_eagle_ious": [
+      1.0,
+      1.0,
+      1.0
+    ],
+    "undead_eagle": {
+      "pedestal": {
+        "tilt_deg": 0.0,
+        "mean_dy": 0.598,
+        "miss": 0
+      },
+      "face_overlap_pct": 0.0
+    },
+    "undead_eagle_v1": {
+      "pedestal": {
+        "tilt_deg": 0.0,
+        "mean_dy": 0.598,
+        "miss": 0
+      },
+      "face_overlap_pct": 0.0
+    },
+    "undead_eagle_v2": {
+      "pedestal": {
+        "tilt_deg": 0.0,
+        "mean_dy": 0.598,
+        "miss": 0
+      },
+      "face_overlap_pct": 0.0
+    },
+    "undead_eagle_v3": {
+      "pedestal": {
+        "tilt_deg": 0.0,
+        "mean_dy": 0.598,
+        "miss": 0
+      },
+      "face_overlap_pct": 0.0
+    },
+    "undead_eagle_ious": [
+      1.0,
+      1.0,
+      1.0
+    ],
+    "ash_vulture": {
+      "pedestal": {
+        "tilt_deg": 0.0,
+        "mean_dy": 0.598,
+        "miss": 0
+      },
+      "face_overlap_pct": 0.0
+    },
+    "ash_vulture_v1": {
+      "pedestal": {
+        "tilt_deg": 0.0,
+        "mean_dy": 0.598,
+        "miss": 0
+      },
+      "face_overlap_pct": 0.0
+    },
+    "ash_vulture_v2": {
+      "pedestal": {
+        "tilt_deg": 0.0,
+        "mean_dy": 0.598,
+        "miss": 0
+      },
+      "face_overlap_pct": 0.0
+    },
+    "ash_vulture_v3": {
+      "pedestal": {
+        "tilt_deg": 0.0,
+        "mean_dy": 0.598,
+        "miss": 0
+      },
+      "face_overlap_pct": 0.0
+    },
+    "ash_vulture_ious": [
+      1.0,
+      1.0,
+      1.0
+    ],
+    "carrion_vulture": {
+      "pedestal": {
+        "tilt_deg": 0.0,
+        "mean_dy": 0.598,
+        "miss": 0
+      },
+      "face_overlap_pct": 0.0
+    },
+    "carrion_vulture_v1": {
+      "pedestal": {
+        "tilt_deg": 0.0,
+        "mean_dy": 0.598,
+        "miss": 0
+      },
+      "face_overlap_pct": 0.0
+    },
+    "carrion_vulture_v2": {
+      "pedestal": {
+        "tilt_deg": 0.0,
+        "mean_dy": 0.598,
+        "miss": 0
+      },
+      "face_overlap_pct": 0.0
+    },
+    "carrion_vulture_v3": {
+      "pedestal": {
+        "tilt_deg": 0.0,
+        "mean_dy": 0.598,
+        "miss": 0
+      },
+      "face_overlap_pct": 0.0
+    },
+    "carrion_vulture_ious": [
+      1.0,
+      1.0,
+      1.0
+    ]
+  },
+  "preview_sheets": [
+    "D:\\Battle Brothers V1.5.2.3\\mod_src\\art\\flight_p4_1\\flight_p4_1_raptors_vultures_sheet.png",
+    "D:\\Battle Brothers V1.5.2.3\\mod_src\\art\\flight_p4_1\\flight_p4_1_gear_icons_camp_sheet.png"
+  ]
+}

@@ -26,15 +26,26 @@
         return 5.5 * u + 11.5 * u * u * u;
     }
 
+    var THEME_PALETTES = {
+        gold:   { theme: "gold",   rgb: "255,212,120", dark: "40,28,10", text: "#f6dda0" },
+        green:  { theme: "green",  rgb: "122,232,138", dark: "10,34,18", text: "#b4f0ac" },
+        cyan:   { theme: "cyan",   rgb: "110,228,245", dark: "8,30,40",  text: "#b4f3fb" },
+        violet: { theme: "violet", rgb: "190,122,255", dark: "26,14,44", text: "#dcbcff" }
+    };
+
+    function paletteByTheme(theme) {
+        return THEME_PALETTES[theme] || THEME_PALETTES.cyan;
+    }
+
     function palette(family, branch, tier) {
         if (family === "ghost") {
             return branch === "soul_reaver" || branch === "nether_reaper"
-                ? { theme: "violet", rgb: "190,122,255", dark: "26,14,44", text: "#dcbcff" }
-                : { theme: "cyan", rgb: "110,228,245", dark: "8,30,40", text: "#b4f3fb" };
+                ? THEME_PALETTES.violet
+                : THEME_PALETTES.cyan;
         }
-        if (family === "zombie") return { theme: "green", rgb: "122,232,138", dark: "10,34,18", text: "#b4f0ac" };
-        if (family === "ranged") return { theme: "cyan", rgb: "98,226,232", dark: "8,30,38", text: "#aef0ea" };
-        return { theme: "gold", rgb: tier >= 3 ? "255,212,120" : "240,204,134", dark: "40,28,10", text: "#f6dda0" };
+        if (family === "zombie") return THEME_PALETTES.green;
+        if (family === "ranged") return THEME_PALETTES.cyan;
+        return tier >= 3 ? THEME_PALETTES.gold : { theme: "gold", rgb: "240,204,134", dark: "40,28,10", text: "#f6dda0" };
     }
 
     function layerUrls(theme) {
@@ -162,6 +173,142 @@
         });
     };
 
+    // Composite a 172x148 full mount sprite (color + white-filter canvas pair) from Path.GFX preview sheets,
+    // with automatic 70x70 item icon fallback if any preview sheet fails to load.
+    function loadImageWithFallback(primaryUrl, fallbackUrl, timeout, cb) {
+        loadImage(primaryUrl, timeout, function (im) {
+            if (im || !fallbackUrl || fallbackUrl === primaryUrl) { cb(im); return; }
+            loadImage(fallbackUrl, timeout, cb);
+        });
+    }
+
+    function makeCanvasPairFrom(srcCanvas) {
+        var c2 = document.createElement("canvas");
+        c2.width = srcCanvas.width;
+        c2.height = srcCanvas.height;
+        var ctx2 = c2.getContext("2d");
+        ctx2.drawImage(srcCanvas, 0, 0);
+        return [srcCanvas, c2];
+    }
+
+    function loadMountVisualPair(vis, cb) {
+        if (!vis || typeof vis !== "object") { cb(null); return; }
+        var root = Path.GFX + "ui/mounts/preview/";
+        var fbUrl = vis.fallbackIcon ? (Path.GFX + vis.fallbackIcon) : "";
+        function fallback() {
+            if (!fbUrl) { cb(null); return; }
+            loadPair(fbUrl, null, cb);
+        }
+
+        var cw = 172, ch = 148;
+        if (vis.kind === "ground" && typeof vis.sheetIndex === "number" && vis.sheetIndex >= 0) {
+            var vIdx = vis.variant || 0;
+            var sheetUrl = root + (vIdx > 0 ? ("riding_layers_v" + vIdx + ".png") : "riding_layers.png");
+            var tackUrl = root + "riding_tack.png";
+            var bId = (typeof vis.armorID === "string" && /^[a-z0-9_]+$/.test(vis.armorID)) ? vis.armorID : "";
+            if (bId && /beast_armor$/.test(bId) && /^(wolf|hyena|hellhound)$/.test(vis.family || "")) {
+                bId += "_" + vis.family;
+            }
+            var sheetImg = null, tackImg = null, bBack = null, bFront = null, left = 2 + (bId ? 2 : 0);
+            var finishGround = function () {
+                if (--left > 0) return;
+                if (!sheetImg) { fallback(); return; }
+                var cv = document.createElement("canvas");
+                cv.width = cw;
+                cv.height = ch;
+                var ctx = cv.getContext("2d");
+                var idx = vis.sheetIndex, row = Math.floor(idx / 3), col0 = 3 * (idx % 3);
+                ctx.drawImage(sheetImg, col0 * cw, row * ch, cw, ch, 0, 0, cw, ch);
+                if (bBack) ctx.drawImage(bBack, 0, 0, cw, ch);
+                ctx.drawImage(sheetImg, (col0 + 1) * cw, row * ch, cw, ch, 0, 0, cw, ch);
+                if (bFront) ctx.drawImage(bFront, 0, 0, cw, ch);
+                if (tackImg) ctx.drawImage(tackImg, (idx % 9) * cw, Math.floor(idx / 9) * ch, cw, ch, 0, 0, cw, ch);
+                cb(makeCanvasPairFrom(cv));
+            };
+            loadImage(sheetUrl, 1600, function (im) { sheetImg = im; finishGround(); });
+            loadImage(tackUrl, 1600, function (im) { tackImg = im; finishGround(); });
+            if (bId) {
+                loadImage(root + bId + "_back.png", 1400, function (im) { bBack = im; finishGround(); });
+                loadImage(root + bId + "_front.png", 1400, function (im) { bFront = im; finishGround(); });
+            }
+            return;
+        }
+
+        if (vis.kind === "flight" && typeof vis.familyPreviewIndex === "number" && vis.familyPreviewIndex >= 0) {
+            var fvIdx = vis.variant || 0;
+            var isAir = vis.stance !== "folded";
+            var fSheetUrl = root + "flight_" + vis.family + "_v" + fvIdx + ".png";
+            var fbId = (typeof vis.armorID === "string" && /^[a-z0-9_]+$/.test(vis.armorID)) ? vis.armorID : "";
+            var sharedH = fbId === "linen_caparison" || fbId === "mail_barding" || fbId === "bone_barding";
+            var aSuf = isAir ? "_air" : "", aVar = vis.armorVariant || 0;
+            var fSheetImg = null, fbBack = null, fbFront = null, fLeft = 1 + (fbId ? 2 : 0);
+            var finishFlight = function () {
+                if (--fLeft > 0) return;
+                if (!fSheetImg) { fallback(); return; }
+                var cv = document.createElement("canvas");
+                cv.width = cw;
+                cv.height = ch;
+                var ctx = cv.getContext("2d");
+                var baseCell = (vis.familyPreviewIndex * 10) + (isAir ? 4 : 0);
+                var drawFlightCell = function (off) {
+                    var cell = baseCell + off;
+                    ctx.drawImage(fSheetImg, (cell % 9) * cw, Math.floor(cell / 9) * ch, cw, ch, 0, 0, cw, ch);
+                };
+                drawFlightCell(0);
+                if (isAir) drawFlightCell(1);
+                if (fbBack) ctx.drawImage(fbBack, 0, 0, cw, ch);
+                drawFlightCell(isAir ? 2 : 1);
+                if (fbFront) ctx.drawImage(fbFront, 0, 0, cw, ch);
+                cb(makeCanvasPairFrom(cv));
+            };
+            loadImage(fSheetUrl, 1600, function (im) { fSheetImg = im; finishFlight(); });
+            if (fbId) {
+                var baseB = root + fbId + "_" + vis.family + "_back" + aSuf + ".png";
+                var baseF = root + fbId + "_" + vis.family + "_front" + aSuf + ".png";
+                var varB = sharedH ? baseB : (root + fbId + "_" + vis.family + "_back" + aSuf + "_v" + aVar + ".png");
+                var varF = sharedH ? baseF : (root + fbId + "_" + vis.family + "_front" + aSuf + "_v" + aVar + ".png");
+                loadImageWithFallback(varB, baseB, 1400, function (im) { fbBack = im; finishFlight(); });
+                loadImageWithFallback(varF, baseF, 1400, function (im) { fbFront = im; finishFlight(); });
+            }
+            return;
+        }
+
+        fallback();
+    }
+
+    WorldEventScreen.prototype.palePlayMountUpgradeAnim = function (_spec) {
+        if (!_spec || typeof _spec !== "object") return;
+        var self = this;
+        var cfg = {
+            unit: _spec.oldName || "坐骑",
+            oldBg: _spec.oldName || "",
+            newBg: _spec.newName || "",
+            family: (_spec.after && _spec.after.family) || "mount",
+            branch: _spec.kind || "upgrade",
+            tier: _spec.tier || 2,
+            isHigh: !!_spec.isHigh,
+            headerStart: _spec.headerStart || "",
+            headerMorph: _spec.headerMorph || "",
+            badge: _spec.badge || "",
+            title: _spec.title || "",
+            subtitle: _spec.subtitle || "",
+            token: 0
+        };
+        this.stopPalePromotionAnim(true, false);
+        var run = this.mPalePromoToken = (this.mPalePromoToken || 0) + 1;
+        var pal = paletteByTheme(_spec.theme || "cyan");
+        var oldPair = null, newPair = null, urls = null, art = null, pending = 3;
+        function ready() {
+            if (--pending > 0 || self.mPalePromoToken !== run) return;
+            if (oldPair || newPair) {
+                self._startPalePromotionStage(cfg, pal, urls, art, oldPair || newPair, newPair || oldPair);
+            }
+        }
+        this._promoLayers(pal.theme, function (u, bucket) { urls = u; art = bucket; ready(); });
+        loadMountVisualPair(_spec.before, function (pair) { oldPair = pair; ready(); });
+        loadMountVisualPair(_spec.after, function (pair) { newPair = pair; ready(); });
+    };
+
     WorldEventScreen.prototype.palePlayPromotionAnim = function (_payload) {
         var p = (_payload || "").split("|"), self = this;
         if (p.length < 8) return;
@@ -190,9 +337,13 @@
         else ready();
     };
 
+    WorldEventScreen.prototype.paleSetPromoTestSpeedMult = function (_mult) {
+        window.PalePromoTestSpeedMult = (typeof _mult === "number" && _mult > 1) ? _mult : 1;
+    };
+
     // ───────────── 舞台 ─────────────
     WorldEventScreen.prototype._startPalePromotionStage = function (cfg, pal, urls, art, oldPair, newPair) {
-        var self = this, isT3 = cfg.tier >= 3;
+        var self = this, isT3 = cfg.isHigh !== undefined ? !!cfg.isHigh : (cfg.tier >= 3);
 
         function box(cls, parent) {
             var el = document.createElement("div");
@@ -228,10 +379,13 @@
         var pillar = layer(urls.pillar, CX, GROUND - 330, 330, 700, stage, "is-foot");
 
         var cast = box("pale-promo-cast", stage), halo = "0 0 9px rgba(" + pal.rgb + ",1)", tallest = isT3 ? 290 : 272;
+        function dimW(el) { return el.naturalWidth || el.width || 120; }
+        function dimH(el) { return el.naturalHeight || el.height || 120; }
         function actorPair(pair) {
-            var mag = Math.min(2.3, tallest / Math.max(pair[0].naturalHeight, 90));
+            var baseW = dimW(pair[0]), baseH = dimH(pair[0]);
+            var mag = Math.min(2.3, tallest / Math.max(baseH, 90));
             for (var i = 0; i < 2; ++i) {
-                var el = pair[i], w = Math.round(el.naturalWidth * mag), h = Math.round(el.naturalHeight * mag);
+                var el = pair[i], w = Math.round(baseW * mag), h = Math.round(baseH * mag);
                 el.style.cssText = "";
                 el.className = "pale-promo-portrait";
                 place(el, CX, GROUND + 14 - h * 0.5, w, h);
@@ -254,15 +408,15 @@
 
         var header = box("pale-promo-header title-font-big", stage);
         header.style.color = pal.text;
-        header.textContent = cfg.unit + " 的魂火骤然炽亮……";
+        header.textContent = cfg.headerStart || (cfg.unit + " 的魂火骤然炽亮……");
         var reveal = box("pale-promo-reveal", stage);
         var badge = box("pale-promo-badge title-font-small", reveal);
         badge.style.color = badge.style.borderColor = pal.text;
-        badge.textContent = isT3 ? "高 阶 觉 醒" : "中 阶 重 铸";
+        badge.textContent = cfg.badge || (isT3 ? "高 阶 觉 醒" : "中 阶 重 铸");
         var title = box("pale-promo-newtitle title-font-very-big", reveal);
-        title.textContent = cfg.unit + " 晋升为【" + cfg.newBg + "】！";
+        title.textContent = cfg.title || (cfg.unit + " 晋升为【" + cfg.newBg + "】！");
         title.style.textShadow = "0 2px 12px rgba(0,0,0,0.95), 0 0 22px rgba(" + pal.rgb + ",0.75)";
-        box("pale-promo-sub description-font-normal", reveal).textContent = cfg.oldBg + "  →  " + cfg.newBg + "　|　等级 " + cfg.oldLv + " → " + cfg.newLv;
+        box("pale-promo-sub description-font-normal", reveal).textContent = cfg.subtitle || (cfg.oldBg + "  →  " + cfg.newBg + "　|　等级 " + cfg.oldLv + " → " + cfg.newLv);
         var hint = box("pale-promo-skip description-font-small", overlay);
         hint.textContent = "点击画面 / 空格 直接揭晓　·　Esc 关闭";
         var flash = box("pale-promo-flash", overlay);
@@ -283,7 +437,7 @@
         var stats = {
             started: true, finished: false, skipped: false, frames: 0, elapsedMs: 0, swaps: 0, worstFrameMs: 0,
             newReadyAtMs: newPair ? 0 : -1, theme: pal.theme, tier: cfg.tier, family: cfg.family, branchKey: cfg.branch,
-            oldW: oldPair[0].naturalWidth, oldH: oldPair[0].naturalHeight
+            oldW: dimW(oldPair[0]), oldH: dimH(oldPair[0])
         };
         var state = {
             overlay: overlay, rafId: null, keyHandler: null, wallStart: Date.now(), last: Date.now(), stats: stats, token: cfg.token,
@@ -299,8 +453,9 @@
         }
         // 第一次点击直接跳到揭晓；揭晓之后再点就关闭
         function advance() {
+            var spdAdv = (typeof window.PalePromoTestSpeedMult === "number" && window.PalePromoTestSpeedMult > 1) ? window.PalePromoTestSpeedMult : 1;
             if (state.burst) {
-                if (Date.now() - state.wallStart > TL.title + 300) self.stopPalePromotionAnim(false, true);
+                if ((Date.now() - state.wallStart) * spdAdv > TL.title + 300) self.stopPalePromotionAnim(false, true);
                 return;
             }
             self._promoCommitLook(state);
@@ -335,11 +490,12 @@
         function tick() {
             if (self.mPalePromoState !== state) return;
             var now = Date.now();
-            if (state.wantReveal && !state.burst && after && now - state.wallStart < TL.burst - 120) {
-                state.wallStart = now - (TL.burst - 120);
+            var spd = (typeof window.PalePromoTestSpeedMult === "number" && window.PalePromoTestSpeedMult > 1) ? window.PalePromoTestSpeedMult : 1;
+            if (state.wantReveal && !state.burst && after && (now - state.wallStart) * spd < TL.burst - 120) {
+                state.wallStart = now - Math.floor((TL.burst - 120) / spd);
                 state.cue = CUES.length;
             }
-            var t = now - state.wallStart, dt = clamp((now - state.last) / 1000, 0.001, 0.05);
+            var t = (now - state.wallStart) * spd, dt = clamp((now - state.last) / 1000, 0.001, 0.05) * spd;
             if (stats.frames > 5) stats.worstFrameMs = Math.max(stats.worstFrameMs, now - state.last);
             state.last = now;
             ++stats.frames;
@@ -351,7 +507,7 @@
             var squeeze = smooth(ramp(t, TL.morph1, TL.burst - 40)), after0 = t - TL.burst, calm = ramp(after0, 0, 1500), live = t >= TL.burst;
             if (!state.calling && t >= TL.morph0) {
                 state.calling = true;
-                header.textContent = "法阵正在重铸形骸——" + cfg.unit + " 要蜕变了！";
+                header.textContent = cfg.headerMorph || ("法阵正在重铸形骸——" + cfg.unit + " 要蜕变了！");
             }
             if (live && !state.burst) {
                 state.burst = true;

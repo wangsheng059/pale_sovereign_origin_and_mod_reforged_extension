@@ -35,11 +35,79 @@ if (!("CavTest" in ::getroottable()))
         CombatOnReady = null,
         CombatOnFinished = null,
         CombatLockEnd = false,
-        SaveGuardInstalled = false
+        SaveGuardInstalled = false,
+        PrevQuickerSpeed = null,
+        SavedAIDelays = null
     };
 }
+if (!("CavTestTurbo50" in ::getroottable()))
+    ::CavTestTurbo50 <- false;
 
 local T = ::CavTest;
+
+T.enableTurbo50 <- function( _ts = null )
+{
+    ::CavTestTurbo50 <- true;
+    try { ::Time.setVirtualSpeed(50.0); } catch (eV0) {}
+    if ("Quicker" in ::getroottable() && ::Quicker != null)
+    {
+        try
+        {
+            if (this.PrevQuickerSpeed == null)
+                this.PrevQuickerSpeed = ::Quicker.TacticalSpeed;
+            ::Quicker.TacticalSpeed = 50.0;
+            ::Quicker.AppliedTacticalSpeed = 50.0;
+            if ("BaseAIDelays" in ::Quicker && ::Quicker.BaseAIDelays != null)
+            {
+                if (this.SavedAIDelays == null)
+                {
+                    this.SavedAIDelays = {};
+                    foreach (k, v in ::Quicker.BaseAIDelays)
+                        if (k in ::Const.AI.Agent)
+                            this.SavedAIDelays[k] <- ::Const.AI.Agent[k];
+                }
+                foreach (k, v in ::Quicker.BaseAIDelays)
+                    if (k in ::Const.AI.Agent)
+                        ::Const.AI.Agent[k] = ::Math.max(1, ::Math.round(v / 50.0).tointeger());
+            }
+            if (_ts != null && _ts.m.TacticalScreen != null)
+            {
+                local tbm = _ts.m.TacticalScreen.getTurnSequenceBarModule();
+                if (tbm != null && "quicker_updateSpeeds" in tbm)
+                    tbm.quicker_updateSpeeds(8.0);
+            }
+        }
+        catch (eQOn) {}
+    }
+};
+
+T.disableTurbo50 <- function( _ts = null )
+{
+    ::CavTestTurbo50 <- false;
+    try { ::Time.setVirtualSpeed(1.0); } catch (eV1) {}
+    if ("Quicker" in ::getroottable() && ::Quicker != null)
+    {
+        try
+        {
+            if (this.PrevQuickerSpeed != null)
+            {
+                ::Quicker.TacticalSpeed = this.PrevQuickerSpeed;
+                this.PrevQuickerSpeed = null;
+            }
+            if (this.SavedAIDelays != null)
+            {
+                foreach (k, v in this.SavedAIDelays)
+                    if (k in ::Const.AI.Agent)
+                        ::Const.AI.Agent[k] = v;
+                this.SavedAIDelays = null;
+            }
+            ::Quicker.AppliedTacticalSpeed = null;
+            if ("syncTacticalSpeed" in ::Quicker)
+                ::Quicker.syncTacticalSpeed(true, _ts);
+        }
+        catch (eQOff) {}
+    }
+};
 
 T.pad2 <- function( _num )
 {
@@ -939,6 +1007,10 @@ T.installSuiteRunner <- function( _mod, _suiteCfg )
         q.onUpdate = @(__original) function()
         {
             __original();
+            if (("CavTestTurbo50" in ::getroottable()) && ::CavTestTurbo50)
+            {
+                try { ::Time.setVirtualSpeed(50.0); } catch (eTurbo1) {}
+            }
             if (!T.CombatActive || this.isInLoadingScreen())
                 return;
             if (!T.CombatReadyFired)
@@ -988,6 +1060,10 @@ T.installSuiteRunner <- function( _mod, _suiteCfg )
         q.onFinish = @(__original) function()
         {
             __original();
+            if (("CavTestTurbo50" in ::getroottable()) && ::CavTestTurbo50)
+            {
+                try { T.disableTurbo50(this); } catch (eTD) {}
+            }
             if (T.CombatActive)
             {
                 T.CombatActive = false;
@@ -1139,6 +1215,10 @@ T.installBootstrap <- function( _mod, _cfg )
         q.onUpdate = @(__original) function()
         {
             __original();
+            if (("CavTestTurbo50" in ::getroottable()) && ::CavTestTurbo50)
+            {
+                try { ::Time.setVirtualSpeed(50.0); } catch (eTurbo1) {}
+            }
             if (!T.CombatActive || this.isInLoadingScreen())
                 return;
             if (!T.CombatReadyFired)
@@ -1186,6 +1266,10 @@ T.installBootstrap <- function( _mod, _cfg )
         q.onFinish = @(__original) function()
         {
             __original();
+            if (("CavTestTurbo50" in ::getroottable()) && ::CavTestTurbo50)
+            {
+                try { T.disableTurbo50(this); } catch (eTD) {}
+            }
             if (T.CombatActive)
             {
                 T.CombatActive = false;
@@ -1351,6 +1435,16 @@ T.ensureVisible <- function( _actor, _tile )
         try { _tile.addVisibilityForFaction(_actor.getFaction()); } catch (e3) {}
         try { _actor.updateVisibilityForFaction(); } catch (e4) {}
     }
+    try
+    {
+        local active = ::Tactical.TurnSequenceBar.getActiveEntity();
+        if (active != null && !::MSU.isNull(active) && active.isAlive() && active.isPlacedOnMap()
+            && active.getTile().SquareCoords.X > 2 && (_actor == null || ::MSU.isNull(_actor) || active.getID() != _actor.getID()))
+        {
+            active.updateVisibilityForFaction();
+        }
+    }
+    catch (eActVis) {}
     try { _tile.addVisibilityForCurrentEntity(); } catch (e5) {}
     this.lightArena();
 };

@@ -1,0 +1,28 @@
+{
+  "status": "PROMOTION_AND_AUDIT_100_PCT_PASS",
+  "masters_counts_by_shard": {
+    "flight_p3": 26,
+    "flight_p4_1": 35,
+    "flight_p4_2": 45,
+    "flight_p4_34": 27,
+    "flight_p4_4": 2,
+    "flight_p5_banners": 43,
+    "flight_proof": 21,
+    "flight_t5_dragon": 2
+  },
+  "promoted_brush_files": 41,
+  "promoted_gfx_files": 1647,
+  "all_pale_sovereign_brush_files_verified": 78,
+  "all_pale_sovereign_brush_sprites_verified": 6368,
+  "cross_atlas_duplicate_brush_ids": 0,
+  "repainted_flight_sprites_verified": 3803,
+  "camp_family_sheets": 24,
+  "barding_camp_layer_pngs": 864,
+  "mount_70x70_icons": 204,
+  "item_and_upgrade_icons": 312,
+  "orientation_icons": 50,
+  "world_intel_icons": 2,
+  "skill_and_status_icons": 102,
+  "loading_screens_2k": 5,
+  "p5_event_banners_640x256": 43
+}

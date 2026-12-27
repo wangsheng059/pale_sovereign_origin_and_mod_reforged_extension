@@ -3,8 +3,24 @@ this.goblin_sky_hunter <- ::inherit("scripts/entity/tactical/goblin", {
     m = {
         PaleRiderVariant = 0,
         LoadoutRollOverride = null,
+        LockedLoadoutRoll = null,
         SelectedLoadout = ""
     },
+
+    function resolveLoadoutRoll()
+    {
+        if (this.m.LoadoutRollOverride != null)
+            return this.m.LoadoutRollOverride;
+        if (this.m.SelectedLoadout == "spear_net")
+            return 15;
+        if (this.m.SelectedLoadout == "poison_bow")
+            return 55;
+        if (this.m.SelectedLoadout == "pike")
+            return 90;
+        if (this.m.LockedLoadoutRoll == null)
+            this.m.LockedLoadoutRoll = ::Math.rand(1, 100);
+        return this.m.LockedLoadoutRoll;
+    }
 
     function setAppearance()
     {
@@ -35,7 +51,7 @@ this.goblin_sky_hunter <- ::inherit("scripts/entity/tactical/goblin", {
         b.MeleeSkill = 72;
         b.RangedSkill = 74;
         b.MeleeDefense = 16;
-        b.RangedDefense = 30;
+        b.RangedDefense = 16;
         b.Initiative = 148;
         b.ActionPoints = 9;
         b.FatigueRecoveryRate = 18;
@@ -79,6 +95,7 @@ this.goblin_sky_hunter <- ::inherit("scripts/entity/tactical/goblin", {
 
             this.m.Skills.add(::new("scripts/skills/perks/perk_rf_angler"));
             this.m.Skills.add(::new("scripts/skills/perks/perk_rf_kingfisher"));
+            this.m.Skills.add(::new("scripts/skills/perks/perk_rf_offhand_training"));
             this.m.AIAgent = ::new("scripts/ai/tactical/agents/goblin_melee_agent");
             this.m.AIAgent.setActor(this);
         }
@@ -124,6 +141,9 @@ this.goblin_sky_hunter <- ::inherit("scripts/entity/tactical/goblin", {
             this.m.Skills.add(::new("scripts/skills/perks/perk_mastery_polearm"));
             this.m.Skills.add(::new("scripts/skills/perks/perk_rf_long_reach"));
             this.m.Skills.add(::new("scripts/skills/perks/perk_rf_leverage"));
+            this.m.Skills.add(::new("scripts/skills/perks/perk_rf_angler"));
+            this.m.Skills.add(::new("scripts/skills/perks/perk_rf_kingfisher"));
+            this.m.Skills.add(::new("scripts/skills/perks/perk_rf_offhand_training"));
             this.m.AIAgent = ::new("scripts/ai/tactical/agents/goblin_melee_agent");
             this.m.AIAgent.setActor(this);
         }
@@ -145,7 +165,7 @@ this.goblin_sky_hunter <- ::inherit("scripts/entity/tactical/goblin", {
             this.m.Items.equip(::new("scripts/items/helmets/greenskins/goblin_heavy_helmet"));
         }
 
-        local roll = this.m.LoadoutRollOverride != null ? this.m.LoadoutRollOverride : ::Math.rand(1, 100);
+        local roll = this.resolveLoadoutRoll();
         this.applyLoadout(roll);
     }
 
@@ -184,8 +204,44 @@ this.goblin_sky_hunter <- ::inherit("scripts/entity/tactical/goblin", {
         if (!this.goblin.makeMiniboss())
             return false;
         this.getSprite("miniboss").setBrush("bust_miniboss_greenskins");
-        this.m.Skills.add(::new("scripts/skills/perks/perk_relentless"));
-        this.m.Skills.add(::new("scripts/skills/perks/perk_overwhelm"));
+
+        local roll = this.resolveLoadoutRoll();
+        local curMain = this.m.Items.getItemAtSlot(::Const.ItemSlot.Mainhand);
+        if (curMain == null || !curMain.isItemType(::Const.Items.ItemType.Named))
+        {
+            local namedScript = "";
+            if (roll <= 30)
+            {
+                namedScript = ::MSU.Class.WeightedContainer([
+                    [4, "scripts/items/weapons/named/named_goblin_spear"],
+                    [1, "scripts/items/weapons/named/named_goblin_falchion"]
+                ]).roll();
+            }
+            else if (roll <= 80)
+            {
+                namedScript = "scripts/items/weapons/named/named_goblin_heavy_bow";
+            }
+            else
+            {
+                namedScript = "scripts/items/weapons/named/named_goblin_pike";
+            }
+
+            if (curMain != null)
+                this.m.Items.unequip(curMain);
+            local namedWeapon = ::new(namedScript);
+            if (namedWeapon.getBlockedSlotType() == ::Const.ItemSlot.Offhand)
+            {
+                local curOff = this.m.Items.getItemAtSlot(::Const.ItemSlot.Offhand);
+                if (curOff != null)
+                    this.m.Items.unequip(curOff);
+            }
+            this.m.Items.equip(namedWeapon);
+        }
+
+        if (!this.m.Skills.hasSkill("perk.relentless"))
+            this.m.Skills.add(::new("scripts/skills/perks/perk_relentless"));
+        if (!this.m.Skills.hasSkill("perk.overwhelm"))
+            this.m.Skills.add(::new("scripts/skills/perks/perk_overwhelm"));
         this.m.Skills.update();
         return true;
     }

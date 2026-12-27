@@ -258,6 +258,7 @@ local V = {
         gilded_necroserpent = 1.024,
         bone_dragon = 1.060
     },
+    MountSeatDelta = {},
 
     // Universal 8 families x 6 rider archetypes (48 profiles) anchor table (+X right, +Y up).
     // When horizontally flipped (enemy facing left), all X deltas are automatically negated.
@@ -1023,6 +1024,9 @@ V.layoutFor <- function( _archetype, _scale, _familyID, _flip, _mountID = "" )
         socketScale = 1.32;
     }
 
+    local seatDelta = (typeof _mountID == "string" && "MountSeatDelta" in this && _mountID in this.MountSeatDelta) ? this.MountSeatDelta[_mountID] : null;
+    local dx = seatDelta != null ? seatDelta[0] : 0;
+    local dy = seatDelta != null ? seatDelta[1] : 0;
     local sign = _flip ? -1 : 1;
     return {
         Archetype = arch,
@@ -1030,10 +1034,10 @@ V.layoutFor <- function( _archetype, _scale, _familyID, _flip, _mountID = "" )
         MountScale = mountScale,
         SocketScale = socketScale,
         Socket = { X = p.SocketOffset[0] * sign, Y = p.SocketOffset[1] },
-        Rider = { X = p.Rider[0] * sign, Y = p.Rider[1] + liftY },
-        Shield = { X = p.Shield[0] * sign, Y = p.Shield[1] + liftY },
-        Arms = { X = p.Arms[0] * sign, Y = p.Arms[1] + liftY },
-        Status = { X = p.Status[0] * sign, Y = p.Status[1] + statusLiftY },
+        Rider = { X = (p.Rider[0] + dx) * sign, Y = p.Rider[1] + dy + liftY },
+        Shield = { X = (p.Shield[0] + dx) * sign, Y = p.Shield[1] + dy + liftY },
+        Arms = { X = (p.Arms[0] + dx) * sign, Y = p.Arms[1] + dy + liftY },
+        Status = { X = (p.Status[0] + dx) * sign, Y = p.Status[1] + dy + statusLiftY },
         Rooted = { X = p.Rooted[0] * sign, Y = p.Rooted[1] },
         RootedScale = p.RootedScale,
         Mount = { X = p.Mount[0] * sign, Y = p.Mount[1] }
@@ -1498,7 +1502,7 @@ V.applyMounted <- function( _actor, _state, _setDirty = true )
     local shieldExtra = this.getShieldPose(_actor);
 
     this.applyOffsetGroup(_actor, vis, this.RiderBodyLayers, layout.Rider);
-    local torsoFactor = layout.Archetype == "human" ? 0.94 : 1.0;
+    local torsoFactor = layout.Archetype == "orc" ? 0.90 : (layout.Archetype == "human" ? 0.94 : 1.0);
     if (torsoFactor != 1.0 || vis.TorsoFactor != 1.0)
     {
         foreach (id in this.SeatedTorsoLayers)

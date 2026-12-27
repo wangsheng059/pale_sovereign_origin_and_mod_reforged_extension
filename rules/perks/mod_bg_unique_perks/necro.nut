@@ -293,6 +293,7 @@
 		Armor = 0,
 		HeadArmor = 0,
 		BodyArmor = 0,
+		WasChampion = false,
 		BPChampion = false,
 		BPVariant = null,
 		DogVariant = null,
@@ -474,6 +475,20 @@
 			info.BPVariant = 5;
 		}
 	}
+	local isChamp = info.BPChampion;
+	if (!isChamp)
+	{
+		try { if (_actor.m.IsMiniboss == true) isChamp = true; } catch (eCh0) {}
+	}
+	if (!isChamp)
+	{
+		try { if ("isMiniboss" in _actor && _actor.isMiniboss()) isChamp = true; } catch (eCh1) {}
+	}
+	if (!isChamp && flags != null && flags.has("PaleWasChampion") && flags.get("PaleWasChampion"))
+		isChamp = true;
+	if (!isChamp && info.Script != "" && info.Script.find("_champion") != null)
+		isChamp = true;
+	info.WasChampion = isChamp;
 	return info;
 }
 
@@ -579,7 +594,15 @@
 	try
 	{
 		if (_tile.IsCorpseSpawned)
-			::BGP.Necro.annotate(_tile.Properties.get("Corpse"), _info);
+		{
+			local c = _tile.Properties.get("Corpse");
+			::BGP.Necro.annotate(c, _info);
+			if (c != null && (("WasChampion" in _info && _info.WasChampion) || ("BPChampion" in _info && _info.BPChampion)))
+			{
+				if ("PaleWasChampion" in c) c.PaleWasChampion = true;
+				else c.PaleWasChampion <- true;
+			}
+		}
 	}
 	catch (e)
 	{
@@ -594,6 +617,15 @@
 		return;
 	if (_fatalityType == ::Const.FatalityType.Unconscious)
 		_corpse.BGP_Unconscious <- true;
+	local actorChamp = false;
+	try { if (_actor != null && _actor.m.IsMiniboss == true) actorChamp = true; } catch (eAC0) {}
+	if (!actorChamp) { try { if (_actor != null && "isMiniboss" in _actor && _actor.isMiniboss()) actorChamp = true; } catch (eAC1) {} }
+	if (!actorChamp) { try { if (_actor != null && _actor.getFlags() != null && _actor.getFlags().has("PaleWasChampion") && _actor.getFlags().get("PaleWasChampion")) actorChamp = true; } catch (eAC2) {} }
+	if (actorChamp)
+	{
+		if ("PaleWasChampion" in _corpse) _corpse.PaleWasChampion = true;
+		else _corpse.PaleWasChampion <- true;
+	}
 	if ("BGP_Necro" in _corpse)
 		return;
 	local info = null;
@@ -608,6 +640,11 @@
 	}
 	if (info == null)
 		info = ::BGP.Necro.makeDeathInfo(_actor);
+	if (info != null && (("WasChampion" in info && info.WasChampion) || ("BPChampion" in info && info.BPChampion)))
+	{
+		if ("PaleWasChampion" in _corpse) _corpse.PaleWasChampion = true;
+		else _corpse.PaleWasChampion <- true;
+	}
 	::BGP.Necro.annotate(_corpse, info);
 	// 1.6.0 永恒禁卫倒下时在残骸上记下主人和复活需要的东西（necro_champion.nut）
 	try { ::BGP.Champion.tagGuardCorpse(_actor, _corpse, _tile); } catch (e) { ::logError("mod_bg_unique_perks: 永恒禁卫残骸记录失败: " + e); }
@@ -1110,6 +1147,10 @@
 		return null;
 
 	local isPaleShot = ("PaleShot" in corpse) && corpse.PaleShot;
+	local wasChampCorpse = ("PaleWasChampion" in corpse) && corpse.PaleWasChampion;
+	local preRaiseInfo = ::BGP.Necro.getInfo(corpse);
+	if (!wasChampCorpse && preRaiseInfo != null && (("WasChampion" in preRaiseInfo && preRaiseInfo.WasChampion) || ("BPChampion" in preRaiseInfo && preRaiseInfo.BPChampion)))
+		wasChampCorpse = true;
 	local e = null;
 	local isSpawn = plan.Mode != "vanilla";
 	if (!isSpawn)
@@ -1162,6 +1203,10 @@
 		::BGP.Necro.applyRaisedArmorPct(e, isSpawn, corpse);
 	::BGP.Necro.copySocket(_user, e);
 	::BGP.Necro.markMinion(_user, e);
+	if (wasChampCorpse)
+	{
+		try { e.getFlags().set("PaleWasChampion", true); } catch (errCh) {}
+	}
 	try { e.getSkills().update(); } catch (err) {}
 	if (isPaleShot)
 	{

@@ -1,0 +1,68 @@
+{
+  "bardings": {
+    "nether_wyvern_barding_wyvern": {
+      "folded": {
+        "intact_px": 230753,
+        "damaged_px": 205359,
+        "armored_body_px": 733842
+      },
+      "spread": {
+        "intact_px": 238124,
+        "damaged_px": 211736,
+        "armored_body_px": 862476
+      }
+    },
+    "bat_leather_harness_giant_bat": {
+      "folded": {
+        "intact_px": 432506,
+        "damaged_px": 339305,
+        "armored_body_px": 591048
+      },
+      "spread": {
+        "intact_px": 554513,
+        "damaged_px": 455028,
+        "armored_body_px": 767612
+      }
+    },
+    "wyvern_hide_saddle_giant_bat": {
+      "folded": {
+        "intact_px": 428526,
+        "damaged_px": 349836,
+        "armored_body_px": 589599
+      },
+      "spread": {
+        "intact_px": 560157,
+        "damaged_px": 465167,
+        "armored_body_px": 766815
+      }
+    },
+    "bone_bat_harness_giant_bat": {
+      "folded": {
+        "intact_px": 205460,
+        "damaged_px": 177395,
+        "armored_body_px": 590857
+      },
+      "spread": {
+        "intact_px": 235682,
+        "damaged_px": 202811,
+        "armored_body_px": 810177
+      }
+    }
+  },
+  "brushes": {
+    "pale_marmor_bats_endgame.brush": {
+      "brush": "pale_marmor_bats_endgame.brush",
+      "sheet": "gfx/pale_marmor_bats_endgame.png",
+      "atlas_wh": [
+        4096,
+        2048
+      ],
+      "sprite_count": 224,
+      "legacy_carried": 0
+    }
+  },
+  "armor_icons_count": 24,
+  "camp_layer_pngs_count": 160,
+  "shard": "flight_p4_34",
+  "total_marmor_brushes": 224
+}

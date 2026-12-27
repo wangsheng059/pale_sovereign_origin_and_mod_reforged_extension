@@ -1,0 +1,250 @@
+{
+  "shard": "flight_p3",
+  "processed_mounts": [
+    "wyvern_young",
+    "wyvern_tamed",
+    "undead_wyvern_young",
+    "undead_wyvern"
+  ],
+  "processed_solos": [
+    "wild_wyvern_young",
+    "wild_wyvern"
+  ],
+  "atlases_written": {
+    "mounts": {
+      "brush": "pale_mounts_wyvern.brush",
+      "sheet": "gfx/pale_mounts_wyvern.png",
+      "atlas_wh": [
+        2048,
+        2048
+      ],
+      "sprite_count": 216
+    },
+    "wrecks": {
+      "brush": "pale_mounts_wyvern_wrecks.brush",
+      "sheet": "gfx/pale_mounts_wyvern_wrecks.png",
+      "atlas_wh": [
+        1024,
+        512
+      ],
+      "sprite_count": 20
+    },
+    "beasts": {
+      "brush": "pale_wyvern_beasts.brush",
+      "sheet": "gfx/pale_wyvern_beasts.png",
+      "atlas_wh": [
+        2048,
+        1024
+      ],
+      "sprite_count": 70
+    }
+  },
+  "camp_sheets_6_mount": [
+    "gfx/ui/mounts/preview/flight_wyvern_v0.png",
+    "gfx/ui/mounts/preview/flight_wyvern_v1.png",
+    "gfx/ui/mounts/preview/flight_wyvern_v2.png",
+    "gfx/ui/mounts/preview/flight_wyvern_v3.png"
+  ],
+  "loading_swamp_wyverns_1080p": {
+    "median_y": 72.44,
+    "p10": 30.03,
+    "p90": 135.61,
+    "p90_p10": 105.58,
+    "lap_rms": 12.59,
+    "local_rms": 12.32
+  },
+  "audit_mounts": {
+    "wyvern_young": {
+      "variant_ious": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "v0_folded": {
+        "size_back": [
+          135,
+          107
+        ],
+        "size_front": [
+          104,
+          109
+        ],
+        "tilt_deg": -0.239,
+        "dy_ends": 0.333,
+        "rim_std": 0.929,
+        "all_spill": 0.0,
+        "white_edge_px": 0,
+        "face_overlap_pct": 0.0
+      },
+      "v0_spread": {
+        "size_back": [
+          229,
+          112
+        ],
+        "size_front": [
+          143,
+          114
+        ],
+        "tilt_deg": -0.239,
+        "dy_ends": 0.333,
+        "rim_std": 0.786,
+        "all_spill": 0.0,
+        "white_edge_px": 0,
+        "face_overlap_pct": 0.0
+      }
+    },
+    "wyvern_tamed": {
+      "variant_ious": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "v0_folded": {
+        "size_back": [
+          233,
+          133
+        ],
+        "size_front": [
+          136,
+          135
+        ],
+        "tilt_deg": -0.227,
+        "dy_ends": 0.333,
+        "rim_std": 0.336,
+        "all_spill": 0.0,
+        "white_edge_px": 0,
+        "face_overlap_pct": 0.0
+      },
+      "v0_spread": {
+        "size_back": [
+          259,
+          134
+        ],
+        "size_front": [
+          154,
+          135
+        ],
+        "tilt_deg": -0.227,
+        "dy_ends": 0.333,
+        "rim_std": 0.35,
+        "all_spill": 0.0,
+        "white_edge_px": 0,
+        "face_overlap_pct": 0.0
+      }
+    },
+    "undead_wyvern_young": {
+      "variant_ious": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "v0_folded": {
+        "size_back": [
+          140,
+          113
+        ],
+        "size_front": [
+          109,
+          116
+        ],
+        "tilt_deg": -0.239,
+        "dy_ends": 0.333,
+        "rim_std": 0.846,
+        "all_spill": 0.0,
+        "white_edge_px": 0,
+        "face_overlap_pct": 0.0
+      },
+      "v0_spread": {
+        "size_back": [
+          228,
+          113
+        ],
+        "size_front": [
+          156,
+          115
+        ],
+        "tilt_deg": -0.239,
+        "dy_ends": 0.333,
+        "rim_std": 0.823,
+        "all_spill": 0.0,
+        "white_edge_px": 0,
+        "face_overlap_pct": 0.0
+      }
+    },
+    "undead_wyvern": {
+      "variant_ious": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "v0_folded": {
+        "size_back": [
+          232,
+          133
+        ],
+        "size_front": [
+          135,
+          135
+        ],
+        "tilt_deg": -0.227,
+        "dy_ends": 0.333,
+        "rim_std": 0.33,
+        "all_spill": 0.0,
+        "white_edge_px": 0,
+        "face_overlap_pct": 0.0
+      },
+      "v0_spread": {
+        "size_back": [
+          258,
+          135
+        ],
+        "size_front": [
+          153,
+          137
+        ],
+        "tilt_deg": -0.227,
+        "dy_ends": 0.333,
+        "rim_std": 0.33,
+        "all_spill": 0.0,
+        "white_edge_px": 0,
+        "face_overlap_pct": 0.0
+      }
+    }
+  },
+  "audit_solos": {
+    "wild_wyvern_young": {
+      "variant_ious": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "audit": {
+        "pedestal_folded": {
+          "tilt_deg": -0.239,
+          "dy_ends": 0.333
+        },
+        "pedestal_spread": {
+          "tilt_deg": -0.239,
+          "dy_ends": 0.333
+        }
+      }
+    },
+    "wild_wyvern": {
+      "variant_ious": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "audit": {
+        "pedestal_folded": {
+          "tilt_deg": -0.227,
+          "dy_ends": 0.333
+        },
+        "pedestal_spread": {
+          "tilt_deg": -0.227,
+          "dy_ends": 0.333
+        }
+      }
+    }
+  }
+}

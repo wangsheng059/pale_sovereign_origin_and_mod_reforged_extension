@@ -136,6 +136,12 @@ this.orc_shaman <- ::inherit("scripts/entity/tactical/actor", {
             staff.setVariant(v);
             this.m.Items.equip(staff);
         }
+        else if (this.m.Items.hasEmptySlot(::Const.ItemSlot.Bag))
+        {
+            local staff = ::new("scripts/items/weapons/orc_shaman_staff");
+            staff.setVariant(v);
+            this.m.Items.addToBag(staff);
+        }
         if (this.m.Items.hasEmptySlot(::Const.ItemSlot.Body))
         {
             local robe = ::new("scripts/items/armor/orc_shaman_robe");
@@ -157,7 +163,24 @@ this.orc_shaman <- ::inherit("scripts/entity/tactical/actor", {
         this.getSprite("miniboss").setBrush("bust_miniboss_greenskins");
         this.m.BaseProperties.RangedSkill = 75;
         this.m.BaseProperties.Bravery += 10;
-        this.m.Skills.add(::new("scripts/skills/perks/perk_nine_lives"));
+
+        local curMain = this.m.Items.getItemAtSlot(::Const.ItemSlot.Mainhand);
+        if (curMain == null || !curMain.isItemType(::Const.Items.ItemType.Named))
+        {
+            if (curMain != null)
+            {
+                this.m.Items.unequip(curMain);
+                if (this.m.Items.hasEmptySlot(::Const.ItemSlot.Bag))
+                    this.m.Items.addToBag(curMain);
+            }
+            local namedScript = ::Math.rand(1, 100) <= 50
+                ? "scripts/items/weapons/named/named_orc_axe"
+                : "scripts/items/weapons/named/named_orc_cleaver";
+            this.m.Items.equip(::new(namedScript));
+        }
+
+        if (!this.m.Skills.hasSkill("perk.nine_lives"))
+            this.m.Skills.add(::new("scripts/skills/perks/perk_nine_lives"));
         this.m.Skills.update();
         return true;
     }
@@ -216,18 +239,24 @@ this.orc_shaman <- ::inherit("scripts/entity/tactical/actor", {
             }
 
             this.spawnTerrainDropdownEffect(_tile);
-            local corpse = clone ::Const.Corpse;
-            corpse.CorpseName = "兽人萨满";
-            corpse.Tile = _tile;
-            corpse.IsResurrectable = false;
-            corpse.IsConsumable = true;
-            corpse.Items = this.getItems();
-            corpse.IsHeadAttached = _fatalityType != ::Const.FatalityType.Decapitated;
+            local corpse = this.generateCorpse(_tile, _fatalityType, _killer);
             _tile.Properties.set("Corpse", corpse);
             ::Tactical.Entities.addCorpse(_tile);
         }
 
         this.getItems().dropAll(_tile, _killer, flip);
         this.actor.onDeath(_killer, _skill, _tile, _fatalityType);
+    }
+
+    function generateCorpse( _tile, _fatalityType, _killer )
+    {
+        local corpse = clone ::Const.Corpse;
+        corpse.CorpseName = "兽人萨满";
+        corpse.Tile = _tile;
+        corpse.IsResurrectable = false;
+        corpse.IsConsumable = true;
+        corpse.Items = this.getItems();
+        corpse.IsHeadAttached = _fatalityType != ::Const.FatalityType.Decapitated;
+        return corpse;
     }
 });

@@ -117,6 +117,19 @@ this.wild_eagle <- ::inherit("scripts/entity/tactical/actor", {
         this.m.CurrentProperties.Reach = 7;
     }
 
+    function makeMiniboss()
+    {
+        if (!this.actor.makeMiniboss())
+            return false;
+        this.getSprite("miniboss").setBrush("bust_miniboss");
+        if (!this.m.Skills.hasSkill("perk.crippling_strikes"))
+            this.m.Skills.add(::new("scripts/skills/perks/perk_crippling_strikes"));
+        if (!this.m.Skills.hasSkill("perk.nine_lives"))
+            this.m.Skills.add(::new("scripts/skills/perks/perk_nine_lives"));
+        this.m.Skills.update();
+        return true;
+    }
+
     function onDeath( _killer, _skill, _tile, _fatalityType )
     {
         if (_tile != null)
@@ -144,20 +157,26 @@ this.wild_eagle <- ::inherit("scripts/entity/tactical/actor", {
                 _tile.spawnDetail(root + "_dead_javelin", ::Const.Tactical.DetailFlag.Corpse, flip);
             }
 
-            local corpse = clone ::Const.Corpse;
-            corpse.CorpseName = this.getName();
-            corpse.IsHeadAttached = _fatalityType != ::Const.FatalityType.Decapitated;
-            corpse.IsResurrectable = false;
-            corpse.Tile = _tile;
-            corpse.Items = this.getItems();
-            corpse.PaleFlyerVariant <- this.m.PaleFlyerVariant;
-            corpse.PaleSoloFlyerKey <- "wild_eagle";
+            local corpse = this.generateCorpse(_tile, _fatalityType, _killer);
             _tile.Properties.set("Corpse", corpse);
             ::Tactical.Entities.addCorpse(_tile);
         }
 
         this.getItems().dropAll(_tile, _killer, false);
         this.actor.onDeath(_killer, _skill, _tile, _fatalityType);
+    }
+
+    function generateCorpse( _tile, _fatalityType, _killer )
+    {
+        local corpse = clone ::Const.Corpse;
+        corpse.CorpseName = this.getName();
+        corpse.IsHeadAttached = _fatalityType != ::Const.FatalityType.Decapitated;
+        corpse.IsResurrectable = false;
+        corpse.Tile = _tile;
+        corpse.Items = this.getItems();
+        corpse.PaleFlyerVariant <- this.m.PaleFlyerVariant;
+        corpse.PaleSoloFlyerKey <- "wild_eagle";
+        return corpse;
     }
 
     function getLootForTile( _killer, _loot )

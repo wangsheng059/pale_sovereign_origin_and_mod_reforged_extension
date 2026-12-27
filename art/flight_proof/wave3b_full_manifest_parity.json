@@ -1,0 +1,15 @@
+{
+  "status": "ALL_PASS_100_PCT",
+  "brushes_verified": 41,
+  "total_brush_sprites_verified": 3803,
+  "cross_atlas_duplicate_ids": 0,
+  "camp_family_sheets": 24,
+  "barding_camp_layer_pngs": 864,
+  "mount_and_armor_70x70_icons": 204,
+  "item_and_upgrade_icons": 312,
+  "orientation_icons": 50,
+  "world_intel_icons": 2,
+  "skill_and_status_icons": 102,
+  "rec601_sw_pairs_verified": 45,
+  "loading_screens_2k": 5
+}

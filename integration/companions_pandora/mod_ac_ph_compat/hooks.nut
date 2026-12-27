@@ -297,6 +297,7 @@
 		local actor = this.getContainer().getActor();
 		local target = _targetTile.getEntity();
 		local key = null;
+		local wasChamp = false;
 		local targetName = "";
 		local beforeAcc = null;
 		local stashBefore = [];
@@ -317,6 +318,25 @@
 			if (target != null)
 			{
 				key = ::AC_PH_Compat.getChampionKey(target);
+				wasChamp = (key != null);
+				if (!wasChamp)
+				{
+					try { if (target.m.IsMiniboss == true) wasChamp = true; } catch (eC0) {}
+				}
+				if (!wasChamp)
+				{
+					try { if ("isMiniboss" in target && target.isMiniboss()) wasChamp = true; } catch (eC1) {}
+				}
+				if (!wasChamp)
+				{
+					try
+					{
+						local fl = target.getFlags();
+						if (fl != null && fl.has("PaleWasChampion") && fl.get("PaleWasChampion"))
+							wasChamp = true;
+					}
+					catch (eC2) {}
+				}
 				targetName = target.getName();
 			}
 		}
@@ -359,6 +379,10 @@
 		if (newPet != null)
 		{
 			::AC_PH_Compat.stripTamedStartingQuirks(newPet);
+			if (wasChamp && "PaleSovereign" in ::getroottable() && "Mounts" in ::PaleSovereign && "Pets" in ::PaleSovereign.Mounts)
+			{
+				try { ::PaleSovereign.Mounts.Pets.setPetMetaField(newPet, "ch", "1"); } catch (eCh) {}
+			}
 			try
 			{
 				local inj = ::AC_PH_Compat.grantRandomPermanentInjury(newPet);

@@ -1,0 +1,514 @@
+{
+  "elapsed_sec": 205.02,
+  "installed_to_mod": false,
+  "total_staged_files": 463,
+  "total_brushes": 948,
+  "brushes": {
+    "pale_dark_endgame_beasts.brush": {
+      "atlas_wh": [
+        2048,
+        1024
+      ],
+      "brush_count": 212,
+      "eof_ok": true,
+      "uv_overlap": 0
+    },
+    "pale_dark_endgame_world.brush": {
+      "atlas_wh": [
+        256,
+        128
+      ],
+      "brush_count": 5,
+      "eof_ok": true,
+      "uv_overlap": 0
+    },
+    "pale_flight_p4_34_fx.brush": {
+      "atlas_wh": [
+        512,
+        256
+      ],
+      "brush_count": 8,
+      "eof_ok": true,
+      "uv_overlap": 0
+    },
+    "pale_flight_p4_34_icons.brush": {
+      "atlas_wh": [
+        512,
+        512
+      ],
+      "brush_count": 41,
+      "eof_ok": true,
+      "uv_overlap": 0
+    },
+    "pale_goblin_flight.brush": {
+      "atlas_wh": [
+        256,
+        128
+      ],
+      "brush_count": 12,
+      "eof_ok": true,
+      "uv_overlap": 0
+    },
+    "pale_marmor_bats_endgame.brush": {
+      "atlas_wh": [
+        1024,
+        1024
+      ],
+      "brush_count": 224,
+      "eof_ok": true,
+      "uv_overlap": 0
+    },
+    "pale_mounts_bats_endgame.brush": {
+      "atlas_wh": [
+        2048,
+        1024
+      ],
+      "brush_count": 216,
+      "eof_ok": true,
+      "uv_overlap": 0
+    },
+    "pale_mounts_bats_endgame_wrecks.brush": {
+      "atlas_wh": [
+        512,
+        512
+      ],
+      "brush_count": 20,
+      "eof_ok": true,
+      "uv_overlap": 0
+    },
+    "pale_taxidermy_p4_34.brush": {
+      "atlas_wh": [
+        2048,
+        512
+      ],
+      "brush_count": 210,
+      "eof_ok": true,
+      "uv_overlap": 0
+    }
+  },
+  "loading_screens_1080p": {
+    "night_swarms": {
+      "median_y": 72.18,
+      "p90_p10": 82.52,
+      "lap_rms": 13.76,
+      "local_rms": 10.65
+    },
+    "flamewing_boss": {
+      "median_y": 73.22,
+      "p90_p10": 100.57,
+      "lap_rms": 12.26,
+      "local_rms": 10.76
+    }
+  },
+  "solo_flyers_audit": {
+    "bust_vampiric_bat": {
+      "pedestal": {
+        "tilt_deg": 0.0,
+        "mean_dy": 0.545,
+        "miss": 0
+      },
+      "top_y": 23.0,
+      "folded_px": 4523,
+      "wingdmg_px": 4057
+    },
+    "bust_vampiric_bat_v1": {
+      "pedestal": {
+        "tilt_deg": 0.0,
+        "mean_dy": 0.545,
+        "miss": 0
+      },
+      "top_y": 23.0,
+      "folded_px": 4523,
+      "wingdmg_px": 4057
+    },
+    "bust_vampiric_bat_v2": {
+      "pedestal": {
+        "tilt_deg": 0.0,
+        "mean_dy": 0.545,
+        "miss": 0
+      },
+      "top_y": 23.0,
+      "folded_px": 4523,
+      "wingdmg_px": 4057
+    },
+    "bust_vampiric_bat_v3": {
+      "pedestal": {
+        "tilt_deg": 0.0,
+        "mean_dy": 0.545,
+        "miss": 0
+      },
+      "top_y": 23.0,
+      "folded_px": 4523,
+      "wingdmg_px": 4057
+    },
+    "vampiric_bat_ious": [
+      1.0,
+      1.0,
+      1.0
+    ],
+    "bust_rf_draugr_frost_raven": {
+      "pedestal": {
+        "tilt_deg": 0.0,
+        "mean_dy": 0.545,
+        "miss": 0
+      },
+      "top_y": 17.0,
+      "folded_px": 4175,
+      "wingdmg_px": 3746
+    },
+    "bust_rf_draugr_frost_raven_v1": {
+      "pedestal": {
+        "tilt_deg": 0.0,
+        "mean_dy": 0.545,
+        "miss": 0
+      },
+      "top_y": 17.0,
+      "folded_px": 4175,
+      "wingdmg_px": 3746
+    },
+    "bust_rf_draugr_frost_raven_v2": {
+      "pedestal": {
+        "tilt_deg": 0.0,
+        "mean_dy": 0.545,
+        "miss": 0
+      },
+      "top_y": 17.0,
+      "folded_px": 4175,
+      "wingdmg_px": 3746
+    },
+    "bust_rf_draugr_frost_raven_v3": {
+      "pedestal": {
+        "tilt_deg": 0.0,
+        "mean_dy": 0.545,
+        "miss": 0
+      },
+      "top_y": 17.0,
+      "folded_px": 4166,
+      "wingdmg_px": 3737
+    },
+    "rf_draugr_frost_raven_ious": [
+      1.0,
+      1.0,
+      0.9983
+    ],
+    "bust_pale_barrow_crows": {
+      "pedestal": {
+        "tilt_deg": 0.0,
+        "mean_dy": 0.545,
+        "miss": 0
+      },
+      "crow_count": 4,
+      "wingdmg_crow_count": 3,
+      "folded_px": 2913,
+      "wingdmg_px": 2721
+    },
+    "bust_pale_barrow_crows_v1": {
+      "pedestal": {
+        "tilt_deg": 0.0,
+        "mean_dy": 0.545,
+        "miss": 0
+      },
+      "crow_count": 5,
+      "wingdmg_crow_count": 4,
+      "folded_px": 3181,
+      "wingdmg_px": 2942
+    },
+    "bust_pale_barrow_crows_v2": {
+      "pedestal": {
+        "tilt_deg": 0.0,
+        "mean_dy": 0.545,
+        "miss": 0
+      },
+      "crow_count": 4,
+      "wingdmg_crow_count": 3,
+      "folded_px": 2890,
+      "wingdmg_px": 2617
+    },
+    "bust_pale_barrow_crows_v3": {
+      "pedestal": {
+        "tilt_deg": 0.0,
+        "mean_dy": 0.545,
+        "miss": 0
+      },
+      "crow_count": 5,
+      "wingdmg_crow_count": 4,
+      "folded_px": 3266,
+      "wingdmg_px": 3013
+    },
+    "bust_bp_gargoyle": {
+      "pedestal": {
+        "tilt_deg": 0.0,
+        "mean_dy": 0.598,
+        "miss": 0
+      },
+      "face": "lion",
+      "top_y": 20.0,
+      "folded_px": 4903,
+      "wingdmg_px": 4458
+    },
+    "bust_bp_gargoyle_v1": {
+      "pedestal": {
+        "tilt_deg": 0.0,
+        "mean_dy": 0.598,
+        "miss": 0
+      },
+      "face": "eagle",
+      "top_y": 17.0,
+      "folded_px": 4795,
+      "wingdmg_px": 4296
+    },
+    "bust_bp_gargoyle_v2": {
+      "pedestal": {
+        "tilt_deg": 0.0,
+        "mean_dy": 0.598,
+        "miss": 0
+      },
+      "face": "hound",
+      "top_y": 25.0,
+      "folded_px": 4841,
+      "wingdmg_px": 4352
+    },
+    "bust_bp_gargoyle_v3": {
+      "pedestal": {
+        "tilt_deg": 0.0,
+        "mean_dy": 0.598,
+        "miss": 0
+      },
+      "face": "broken_horn",
+      "top_y": 24.0,
+      "folded_px": 4806,
+      "wingdmg_px": 4353
+    },
+    "bust_bp_flamewing_wyvern_boss": {
+      "p1_pedestal": {
+        "tilt_deg": 0.0,
+        "mean_dy": 0.589,
+        "miss": 0
+      },
+      "p2_pedestal": {
+        "tilt_deg": 0.0,
+        "mean_dy": 0.589,
+        "miss": 0
+      },
+      "p1_top_y": 28.0,
+      "p2_top_y": 28.0
+    },
+    "bust_bp_flamewing_wyvern_boss_v1": {
+      "p1_pedestal": {
+        "tilt_deg": 0.0,
+        "mean_dy": 0.589,
+        "miss": 0
+      },
+      "p2_pedestal": {
+        "tilt_deg": 0.0,
+        "mean_dy": 0.589,
+        "miss": 0
+      },
+      "p1_top_y": 28.0,
+      "p2_top_y": 28.0
+    },
+    "bust_bp_flamewing_wyvern_boss_v2": {
+      "p1_pedestal": {
+        "tilt_deg": 0.0,
+        "mean_dy": 0.589,
+        "miss": 0
+      },
+      "p2_pedestal": {
+        "tilt_deg": 0.0,
+        "mean_dy": 0.589,
+        "miss": 0
+      },
+      "p1_top_y": 28.0,
+      "p2_top_y": 28.0
+    },
+    "bust_bp_flamewing_wyvern_boss_v3": {
+      "p1_pedestal": {
+        "tilt_deg": 0.0,
+        "mean_dy": 0.589,
+        "miss": 0
+      },
+      "p2_pedestal": {
+        "tilt_deg": 0.0,
+        "mean_dy": 0.589,
+        "miss": 0
+      },
+      "p1_top_y": 28.0,
+      "p2_top_y": 28.0
+    },
+    "bp_flamewing_wyvern_boss_p1_ious": [
+      1.0,
+      1.0,
+      1.0
+    ],
+    "bp_flamewing_wyvern_boss_p2_ious": [
+      1.0,
+      1.0,
+      1.0
+    ]
+  },
+  "mounts_audit": {
+    "cave_bat": {
+      "pedestal": {
+        "tilt_deg": 0.0,
+        "mean_dy": 0.59,
+        "miss": 0
+      },
+      "face_overlap_pct": 0.0
+    },
+    "cave_bat_v1": {
+      "pedestal": {
+        "tilt_deg": 0.0,
+        "mean_dy": 0.59,
+        "miss": 0
+      },
+      "face_overlap_pct": 0.0
+    },
+    "cave_bat_v2": {
+      "pedestal": {
+        "tilt_deg": 0.0,
+        "mean_dy": 0.59,
+        "miss": 0
+      },
+      "face_overlap_pct": 0.0
+    },
+    "cave_bat_v3": {
+      "pedestal": {
+        "tilt_deg": 0.0,
+        "mean_dy": 0.59,
+        "miss": 0
+      },
+      "face_overlap_pct": 0.0
+    },
+    "cave_bat_ious": [
+      1.0,
+      1.0,
+      1.0
+    ],
+    "sky_hunter_bat": {
+      "pedestal": {
+        "tilt_deg": 0.0,
+        "mean_dy": 0.59,
+        "miss": 0
+      },
+      "face_overlap_pct": 0.0
+    },
+    "sky_hunter_bat_v1": {
+      "pedestal": {
+        "tilt_deg": 0.0,
+        "mean_dy": 0.59,
+        "miss": 0
+      },
+      "face_overlap_pct": 0.0
+    },
+    "sky_hunter_bat_v2": {
+      "pedestal": {
+        "tilt_deg": 0.0,
+        "mean_dy": 0.59,
+        "miss": 0
+      },
+      "face_overlap_pct": 0.0
+    },
+    "sky_hunter_bat_v3": {
+      "pedestal": {
+        "tilt_deg": 0.0,
+        "mean_dy": 0.59,
+        "miss": 0
+      },
+      "face_overlap_pct": 0.0
+    },
+    "sky_hunter_bat_ious": [
+      1.0,
+      1.0,
+      1.0
+    ],
+    "vampiric_bat_mount": {
+      "pedestal": {
+        "tilt_deg": 0.0,
+        "mean_dy": 0.59,
+        "miss": 0
+      },
+      "face_overlap_pct": 0.0
+    },
+    "vampiric_bat_mount_v1": {
+      "pedestal": {
+        "tilt_deg": 0.0,
+        "mean_dy": 0.59,
+        "miss": 0
+      },
+      "face_overlap_pct": 0.0
+    },
+    "vampiric_bat_mount_v2": {
+      "pedestal": {
+        "tilt_deg": 0.0,
+        "mean_dy": 0.59,
+        "miss": 0
+      },
+      "face_overlap_pct": 0.0
+    },
+    "vampiric_bat_mount_v3": {
+      "pedestal": {
+        "tilt_deg": 0.0,
+        "mean_dy": 0.59,
+        "miss": 0
+      },
+      "face_overlap_pct": 0.0
+    },
+    "vampiric_bat_mount_ious": [
+      1.0,
+      1.0,
+      1.0
+    ],
+    "nether_bone_wyvern": {
+      "pedestal": {
+        "tilt_deg": 0.0,
+        "mean_dy": 0.589,
+        "miss": 0
+      },
+      "face_overlap_pct": 0.0
+    },
+    "nether_bone_wyvern_v1": {
+      "pedestal": {
+        "tilt_deg": 0.0,
+        "mean_dy": 0.589,
+        "miss": 0
+      },
+      "face_overlap_pct": 0.0
+    },
+    "nether_bone_wyvern_v2": {
+      "pedestal": {
+        "tilt_deg": 0.0,
+        "mean_dy": 0.589,
+        "miss": 0
+      },
+      "face_overlap_pct": 0.0
+    },
+    "nether_bone_wyvern_v3": {
+      "pedestal": {
+        "tilt_deg": 0.0,
+        "mean_dy": 0.589,
+        "miss": 0
+      },
+      "face_overlap_pct": 0.0
+    },
+    "nether_bone_wyvern_ious": [
+      1.0,
+      1.0,
+      1.0
+    ]
+  },
+  "active_skill_sw_count": 11,
+  "audio_summary": {
+    "total_wav_count": 91,
+    "action_wav_count": 35,
+    "species_voice_wav_count": 56,
+    "peak_dbfs_range": [
+      -5.2,
+      -3.6
+    ],
+    "max_dc_offset": 6e-06
+  },
+  "preview_sheets": [
+    "D:\\Battle Brothers V1.5.2.3\\mod_src\\art\\flight_p4_34\\flight_p4_34_beasts_mounts_sheet.png",
+    "D:\\Battle Brothers V1.5.2.3\\mod_src\\art\\flight_p4_34\\flight_p4_34_gear_icons_loadings_audio_sheet.png"
+  ]
+}

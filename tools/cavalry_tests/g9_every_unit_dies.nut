@@ -135,10 +135,15 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         ArenaH = 7,
         OnTactical = function( _ts, _arena, _done )
         {
+            T.enableTurbo50(_ts);
             T.runSeq([
                 function(next) { test_65_every_unit_can_die(_arena, next); },
                 function(next) { test_66_every_champion_can_die(_arena, next); }
-            ], _done);
+            ], function()
+            {
+                T.disableTurbo50(_ts);
+                _done();
+            });
         }
     });
 }, ::Hooks.QueueBucket.VeryLate);

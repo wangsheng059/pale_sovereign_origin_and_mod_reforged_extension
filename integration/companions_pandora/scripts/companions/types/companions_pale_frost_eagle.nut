@@ -4,7 +4,8 @@
 this.companions_pale_frost_eagle <- ::inherit("scripts/entity/tactical/enemies/frost_eagle", {
     m = {
         Item = null,
-        Name = "寒岭巨鹰"
+        Name = "寒岭巨鹰",
+        Variant = 1
     },
 
     function create()

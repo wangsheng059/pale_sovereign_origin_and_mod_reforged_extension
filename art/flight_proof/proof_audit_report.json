@@ -1,0 +1,297 @@
+{
+  "masters_ready_count": 8,
+  "masters_present": [
+    "master_wyvern_tamed_folded.png",
+    "master_tamed_gryphon_folded.png",
+    "master_bone_dragon_v0_folded.png",
+    "master_wyvern_tamed_spread.png",
+    "master_tamed_gryphon_spread.png",
+    "master_bone_dragon_v0_spread.png",
+    "master_loading_sanctum_gryphon.png",
+    "master_evt_flight_bone_watch.png"
+  ],
+  "masters_missing": [],
+  "mounts_processed": {
+    "wyvern_tamed": {
+      "folded": {
+        "master_size": [
+          1024,
+          1024
+        ],
+        "chroma_mode": "magenta",
+        "edge_back": {
+          "name": "pale_mount_back_wyvern_tamed",
+          "mode": "magenta",
+          "size": [
+            139,
+            116
+          ],
+          "allSpill": 0.0,
+          "edgeSpill": 0.0,
+          "whiteEdgePx": 0,
+          "coreAlpha": 255.0,
+          "meanY": 67.6
+        },
+        "edge_front": {
+          "name": "pale_mount_front_wyvern_tamed",
+          "mode": "magenta",
+          "size": [
+            108,
+            118
+          ],
+          "allSpill": 0.0,
+          "edgeSpill": 0.0,
+          "whiteEdgePx": 0,
+          "coreAlpha": 255.0,
+          "meanY": 72.8
+        },
+        "pedestal": {
+          "label": "wyvern_tamed",
+          "dy_ends": 0.3333333333333357,
+          "tilt_deg": -0.22207555269346296,
+          "rim_mean": 11.517241379310345,
+          "rim_std": 1.1433171035225937,
+          "x_torso_max": 47.0,
+          "right_cup_lim": 52.11
+        },
+        "rider_face_overlap_pct": 0.0
+      },
+      "spread": {
+        "master_size": [
+          1820,
+          1024
+        ],
+        "chroma_mode": "magenta",
+        "edge_back": {
+          "name": "pale_mount_back_wyvern_tamed_air",
+          "mode": "magenta",
+          "size": [
+            248,
+            123
+          ],
+          "allSpill": 0.0,
+          "edgeSpill": 0.0,
+          "whiteEdgePx": 0,
+          "coreAlpha": 255.0,
+          "meanY": 88.8
+        },
+        "edge_front": {
+          "name": "pale_mount_front_wyvern_tamed_air",
+          "mode": "magenta",
+          "size": [
+            150,
+            125
+          ],
+          "allSpill": 0.0,
+          "edgeSpill": 0.0,
+          "whiteEdgePx": 0,
+          "coreAlpha": 255.0,
+          "meanY": 75.9
+        },
+        "pedestal": {
+          "label": "wyvern_tamed_air",
+          "dy_ends": 0.3333333333333357,
+          "tilt_deg": -0.22207555269346296,
+          "rim_mean": 11.471264367816092,
+          "rim_std": 1.0152750656079808,
+          "x_torso_max": 47.0,
+          "right_cup_lim": 52.11
+        },
+        "rider_face_overlap_pct": 0.0
+      }
+    },
+    "tamed_gryphon": {
+      "folded": {
+        "master_size": [
+          1820,
+          1024
+        ],
+        "chroma_mode": "green",
+        "edge_back": {
+          "name": "pale_mount_back_tamed_gryphon",
+          "mode": "green",
+          "size": [
+            148,
+            119
+          ],
+          "allSpill": 0.0,
+          "edgeSpill": 0.0,
+          "whiteEdgePx": 0,
+          "coreAlpha": 255.0,
+          "meanY": 66.9
+        },
+        "edge_front": {
+          "name": "pale_mount_front_tamed_gryphon",
+          "mode": "green",
+          "size": [
+            99,
+            120
+          ],
+          "allSpill": 0.0,
+          "edgeSpill": 0.0,
+          "whiteEdgePx": 0,
+          "coreAlpha": 255.0,
+          "meanY": 80.7
+        },
+        "pedestal": {
+          "label": "tamed_gryphon",
+          "dy_ends": 0.0,
+          "tilt_deg": 0.0,
+          "rim_mean": 11.379310344827585,
+          "rim_std": 0.48521542343000995,
+          "x_torso_max": 47.0,
+          "right_cup_lim": 52.11
+        },
+        "rider_face_overlap_pct": 0.0
+      },
+      "spread": {
+        "master_size": [
+          1820,
+          1024
+        ],
+        "chroma_mode": "green",
+        "edge_back": {
+          "name": "pale_mount_back_tamed_gryphon_air",
+          "mode": "green",
+          "size": [
+            243,
+            121
+          ],
+          "allSpill": 0.0,
+          "edgeSpill": 0.0,
+          "whiteEdgePx": 0,
+          "coreAlpha": 255.0,
+          "meanY": 70.0
+        },
+        "edge_front": {
+          "name": "pale_mount_front_tamed_gryphon_air",
+          "mode": "green",
+          "size": [
+            152,
+            122
+          ],
+          "allSpill": 0.0,
+          "edgeSpill": 0.0,
+          "whiteEdgePx": 0,
+          "coreAlpha": 255.0,
+          "meanY": 79.1
+        },
+        "pedestal": {
+          "label": "tamed_gryphon_air",
+          "dy_ends": 0.6666666666666643,
+          "tilt_deg": -0.4441444331119267,
+          "rim_mean": 11.379310344827585,
+          "rim_std": 0.4852154234300099,
+          "x_torso_max": 44.0,
+          "right_cup_lim": 52.11
+        },
+        "rider_face_overlap_pct": 0.0
+      }
+    },
+    "bone_dragon": {
+      "folded": {
+        "master_size": [
+          1820,
+          1024
+        ],
+        "chroma_mode": "green",
+        "edge_back": {
+          "name": "pale_mount_back_bone_dragon",
+          "mode": "green",
+          "size": [
+            238,
+            147
+          ],
+          "allSpill": 0.0,
+          "edgeSpill": 0.0,
+          "whiteEdgePx": 0,
+          "coreAlpha": 255.0,
+          "meanY": 67.2
+        },
+        "edge_front": {
+          "name": "pale_mount_front_bone_dragon",
+          "mode": "green",
+          "size": [
+            124,
+            149
+          ],
+          "allSpill": 0.0,
+          "edgeSpill": 0.0,
+          "whiteEdgePx": 0,
+          "coreAlpha": 255.0,
+          "meanY": 77.1
+        },
+        "pedestal": {
+          "label": "bone_dragon",
+          "dy_ends": 0.3333333333333286,
+          "tilt_deg": -0.21702842988005552,
+          "rim_mean": 12.280898876404494,
+          "rim_std": 0.4494382022471911,
+          "x_torso_max": 48.0,
+          "right_cup_lim": 53.395
+        },
+        "rider_face_overlap_pct": 0.0
+      },
+      "spread": {
+        "master_size": [
+          1820,
+          1024
+        ],
+        "chroma_mode": "green",
+        "edge_back": {
+          "name": "pale_mount_back_bone_dragon_air",
+          "mode": "green",
+          "size": [
+            305,
+            151
+          ],
+          "allSpill": 0.0,
+          "edgeSpill": 0.0,
+          "whiteEdgePx": 0,
+          "coreAlpha": 255.0,
+          "meanY": 64.3
+        },
+        "edge_front": {
+          "name": "pale_mount_front_bone_dragon_air",
+          "mode": "green",
+          "size": [
+            165,
+            153
+          ],
+          "allSpill": 0.0,
+          "edgeSpill": 0.0,
+          "whiteEdgePx": 0,
+          "coreAlpha": 255.0,
+          "meanY": 76.4
+        },
+        "pedestal": {
+          "label": "bone_dragon_air",
+          "dy_ends": 0.3333333333333286,
+          "tilt_deg": -0.21702842988005552,
+          "rim_mean": 12.303370786516854,
+          "rim_std": 0.45971398978604006,
+          "x_torso_max": 48.0,
+          "right_cup_lim": 53.395
+        },
+        "rider_face_overlap_pct": 0.0
+      }
+    }
+  },
+  "loading_1080p_metrics": {
+    "median_y": 72.67,
+    "p10": 26.33,
+    "p90": 131.19,
+    "p90_p10": 104.86,
+    "lap_rms": 14.41,
+    "local_rms": 12.45
+  },
+  "banner_640x256_metrics": {
+    "median_y": 61.92,
+    "p10": 24.92,
+    "p90": 117.18,
+    "p90_p10": 92.26,
+    "lap_rms": 39.48,
+    "local_rms": 19.08
+  },
+  "proof_sheet": "D:\\Battle Brothers V1.5.2.3\\mod_src\\art\\flight_proof\\nano_banana_style_proof_sheet.png"
+}

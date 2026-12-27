@@ -1,0 +1,352 @@
+{
+  "shard": "flight_p5_banners",
+  "calibrated_count": 43,
+  "pending_count": 0,
+  "calibrated_metrics": {
+    "evt_pet_bone_chewer.jpg": {
+      "median_y": 61.76,
+      "p10": 28.17,
+      "p90": 117.7,
+      "p90_p10": 89.53,
+      "lap_rms": 39.51,
+      "local_rms": 20.34
+    },
+    "evt_flight_bone_watch.jpg": {
+      "median_y": 61.89,
+      "p10": 26.19,
+      "p90": 118.9,
+      "p90_p10": 92.72,
+      "lap_rms": 39.6,
+      "local_rms": 19.44
+    },
+    "evt_mount_camel_horse.jpg": {
+      "median_y": 64.85,
+      "p10": 25.16,
+      "p90": 120.19,
+      "p90_p10": 95.03,
+      "lap_rms": 39.37,
+      "local_rms": 18.49
+    },
+    "evt_mount_consecrated_refusal.jpg": {
+      "median_y": 61.94,
+      "p10": 27.41,
+      "p90": 126.08,
+      "p90_p10": 98.67,
+      "lap_rms": 39.72,
+      "local_rms": 18.98
+    },
+    "evt_flight_eagle_eyrie.jpg": {
+      "median_y": 62.02,
+      "p10": 22.1,
+      "p90": 127.65,
+      "p90_p10": 105.55,
+      "lap_rms": 39.64,
+      "local_rms": 17.48
+    },
+    "evt_mount_grooming_bones.jpg": {
+      "median_y": 61.62,
+      "p10": 25.95,
+      "p90": 116.19,
+      "p90_p10": 90.24,
+      "lap_rms": 39.45,
+      "local_rms": 21.13
+    },
+    "evt_mount_hellhound_howl.jpg": {
+      "median_y": 61.98,
+      "p10": 24.92,
+      "p90": 119.94,
+      "p90_p10": 95.02,
+      "lap_rms": 40.83,
+      "local_rms": 19.57
+    },
+    "evt_mentor_afterlife_pact.jpg": {
+      "median_y": 62.0,
+      "p10": 23.89,
+      "p90": 118.66,
+      "p90_p10": 94.77,
+      "lap_rms": 39.59,
+      "local_rms": 18.72
+    },
+    "evt_mentor_boar_cellar.jpg": {
+      "median_y": 59.0,
+      "p10": 24.73,
+      "p90": 116.76,
+      "p90_p10": 92.04,
+      "lap_rms": 39.52,
+      "local_rms": 20.05
+    },
+    "evt_mentor_bone_cracks.jpg": {
+      "median_y": 55.73,
+      "p10": 25.13,
+      "p90": 115.0,
+      "p90_p10": 89.87,
+      "lap_rms": 39.46,
+      "local_rms": 21.41
+    },
+    "evt_mentor_crow_seal.jpg": {
+      "median_y": 62.0,
+      "p10": 19.85,
+      "p90": 122.18,
+      "p90_p10": 102.33,
+      "lap_rms": 35.8,
+      "local_rms": 15.92
+    },
+    "evt_mentor_desk_pet.jpg": {
+      "median_y": 62.02,
+      "p10": 24.83,
+      "p90": 119.26,
+      "p90_p10": 94.43,
+      "lap_rms": 41.9,
+      "local_rms": 20.45
+    },
+    "evt_mentor_empty_mug.jpg": {
+      "median_y": 61.86,
+      "p10": 26.15,
+      "p90": 117.99,
+      "p90_p10": 91.84,
+      "lap_rms": 39.44,
+      "local_rms": 20.15
+    },
+    "evt_mentor_executioner.jpg": {
+      "median_y": 62.85,
+      "p10": 25.17,
+      "p90": 122.85,
+      "p90_p10": 97.68,
+      "lap_rms": 41.06,
+      "local_rms": 19.01
+    },
+    "evt_mentor_groom_saddles.jpg": {
+      "median_y": 62.06,
+      "p10": 26.87,
+      "p90": 111.22,
+      "p90_p10": 84.35,
+      "lap_rms": 39.52,
+      "local_rms": 20.94
+    },
+    "evt_mentor_headless_oath.jpg": {
+      "median_y": 60.05,
+      "p10": 24.18,
+      "p90": 119.25,
+      "p90_p10": 95.07,
+      "lap_rms": 40.98,
+      "local_rms": 19.58
+    },
+    "evt_mentor_heavy_zombie.jpg": {
+      "median_y": 66.7,
+      "p10": 29.17,
+      "p90": 121.72,
+      "p90_p10": 92.55,
+      "lap_rms": 41.63,
+      "local_rms": 18.85
+    },
+    "evt_mentor_historian_noble.jpg": {
+      "median_y": 61.98,
+      "p10": 27.33,
+      "p90": 123.91,
+      "p90_p10": 96.58,
+      "lap_rms": 38.97,
+      "local_rms": 17.89
+    },
+    "evt_mentor_holy_stare.jpg": {
+      "median_y": 57.22,
+      "p10": 25.18,
+      "p90": 116.96,
+      "p90_p10": 91.78,
+      "lap_rms": 38.61,
+      "local_rms": 17.72
+    },
+    "evt_mentor_lich_cloak.jpg": {
+      "median_y": 61.99,
+      "p10": 25.82,
+      "p90": 127.78,
+      "p90_p10": 101.96,
+      "lap_rms": 39.49,
+      "local_rms": 19.12
+    },
+    "evt_mentor_nightmare_hooves.jpg": {
+      "median_y": 57.85,
+      "p10": 21.93,
+      "p90": 115.95,
+      "p90_p10": 94.02,
+      "lap_rms": 40.34,
+      "local_rms": 18.43
+    },
+    "evt_mentor_ranged_skeleton.jpg": {
+      "median_y": 62.2,
+      "p10": 17.41,
+      "p90": 123.86,
+      "p90_p10": 106.45,
+      "lap_rms": 39.42,
+      "local_rms": 16.86
+    },
+    "evt_mentor_serpent_obelisk.jpg": {
+      "median_y": 62.03,
+      "p10": 13.85,
+      "p90": 111.62,
+      "p90_p10": 97.77,
+      "lap_rms": 39.41,
+      "local_rms": 15.65
+    },
+    "evt_mentor_skeleton_lord.jpg": {
+      "median_y": 61.99,
+      "p10": 22.73,
+      "p90": 117.08,
+      "p90_p10": 94.35,
+      "lap_rms": 43.35,
+      "local_rms": 21.04
+    },
+    "evt_mentor_sky_gaze.jpg": {
+      "median_y": 63.92,
+      "p10": 14.16,
+      "p90": 119.83,
+      "p90_p10": 105.67,
+      "lap_rms": 39.47,
+      "local_rms": 15.41
+    },
+    "evt_mentor_smith_miner.jpg": {
+      "median_y": 58.05,
+      "p10": 24.1,
+      "p90": 119.01,
+      "p90_p10": 94.91,
+      "lap_rms": 42.91,
+      "local_rms": 20.24
+    },
+    "evt_mentor_snow_wall.jpg": {
+      "median_y": 61.99,
+      "p10": 26.05,
+      "p90": 129.21,
+      "p90_p10": 103.16,
+      "lap_rms": 41.81,
+      "local_rms": 21.08
+    },
+    "evt_mentor_soulbound_ink.jpg": {
+      "median_y": 61.77,
+      "p10": 25.13,
+      "p90": 116.29,
+      "p90_p10": 91.16,
+      "lap_rms": 39.43,
+      "local_rms": 20.5
+    },
+    "evt_mentor_swift_spar.jpg": {
+      "median_y": 57.21,
+      "p10": 22.29,
+      "p90": 116.12,
+      "p90_p10": 93.83,
+      "lap_rms": 41.26,
+      "local_rms": 19.17
+    },
+    "evt_mentor_t2_ghost.jpg": {
+      "median_y": 59.72,
+      "p10": 24.1,
+      "p90": 118.93,
+      "p90_p10": 94.83,
+      "lap_rms": 38.56,
+      "local_rms": 18.49
+    },
+    "evt_mentor_t3_ghost.jpg": {
+      "median_y": 64.31,
+      "p10": 32.83,
+      "p90": 125.07,
+      "p90_p10": 92.24,
+      "lap_rms": 39.47,
+      "local_rms": 17.68
+    },
+    "evt_mentor_tailor_anatomist.jpg": {
+      "median_y": 61.91,
+      "p10": 26.66,
+      "p90": 118.68,
+      "p90_p10": 92.01,
+      "lap_rms": 39.45,
+      "local_rms": 19.99
+    },
+    "evt_mentor_wolfking_howl.jpg": {
+      "median_y": 67.27,
+      "p10": 34.17,
+      "p90": 134.05,
+      "p90_p10": 99.88,
+      "lap_rms": 39.54,
+      "local_rms": 18.19
+    },
+    "evt_flight_night_scavengers.jpg": {
+      "median_y": 62.05,
+      "p10": 23.15,
+      "p90": 118.17,
+      "p90_p10": 95.02,
+      "lap_rms": 42.51,
+      "local_rms": 18.83
+    },
+    "evt_flight_rain_rotted.jpg": {
+      "median_y": 61.97,
+      "p10": 24.11,
+      "p90": 119.03,
+      "p90_p10": 94.92,
+      "lap_rms": 42.91,
+      "local_rms": 19.09
+    },
+    "evt_flight_raptor_vulture.jpg": {
+      "median_y": 62.19,
+      "p10": 25.18,
+      "p90": 126.94,
+      "p90_p10": 101.76,
+      "lap_rms": 39.25,
+      "local_rms": 17.04
+    },
+    "evt_flight_sand_vulture.jpg": {
+      "median_y": 65.26,
+      "p10": 23.17,
+      "p90": 125.93,
+      "p90_p10": 102.76,
+      "lap_rms": 39.4,
+      "local_rms": 16.77
+    },
+    "evt_mount_serpent_shed.jpg": {
+      "median_y": 65.89,
+      "p10": 25.09,
+      "p90": 120.72,
+      "p90_p10": 95.63,
+      "lap_rms": 43.3,
+      "local_rms": 19.48
+    },
+    "evt_mount_spider_silk.jpg": {
+      "median_y": 62.23,
+      "p10": 29.13,
+      "p90": 125.24,
+      "p90_p10": 96.11,
+      "lap_rms": 42.45,
+      "local_rms": 19.45
+    },
+    "evt_mount_stubborn_boar.jpg": {
+      "median_y": 64.19,
+      "p10": 27.14,
+      "p90": 124.98,
+      "p90_p10": 97.84,
+      "lap_rms": 38.34,
+      "local_rms": 17.16
+    },
+    "evt_flight_wings_fright.jpg": {
+      "median_y": 57.12,
+      "p10": 20.04,
+      "p90": 112.1,
+      "p90_p10": 92.06,
+      "lap_rms": 36.62,
+      "local_rms": 17.75
+    },
+    "evt_flight_wounded_pegasus.jpg": {
+      "median_y": 62.04,
+      "p10": 25.18,
+      "p90": 126.09,
+      "p90_p10": 100.91,
+      "lap_rms": 35.82,
+      "local_rms": 17.53
+    },
+    "evt_flight_wyvern_molt.jpg": {
+      "median_y": 61.35,
+      "p10": 27.18,
+      "p90": 131.12,
+      "p90_p10": 103.94,
+      "lap_rms": 36.93,
+      "local_rms": 17.3
+    }
+  },
+  "pending_banners": []
+}

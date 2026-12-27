@@ -72,7 +72,7 @@
             ID = "accessory.pale_pet_wild_wyvern_young",
             Name = "驯服的双足飞龙幼龙",
             LeashName = "双足飞龙幼龙脚链",
-            Desc = "一头自荒野岩巢收服的双足飞龙幼龙，可在战斗中放出腾空助战，也可在坐骑面板 1 对 1 上鞍转为 2 阶「驯化双足飞龙幼龙」（冠军或 5 级以上升为 3 阶）。",
+            Desc = "一头自荒野岩巢收服的双足飞龙幼龙，可在战斗中放出腾空助战，也可在坐骑面板 1 对 1 上鞍转为 2 阶「驯化双足飞龙幼龙」（7 级以上升为 3 阶）。",
             Value = 1600,
             Strength = 35,
             SkillIcon = "skills/pale_wyvern_bite.png",
@@ -104,7 +104,7 @@
             ID = "accessory.pale_pet_wild_gryphon",
             Name = "驯服的荒野狮鹫",
             LeashName = "狮鹫皮套缰链",
-            Desc = "一头自雪山高崖驯服的荒野狮鹫，鹰喙与狮爪威力惊人，可在战斗中放出腾空猎杀，也可上鞍转为「驯化狮鹫」（冠军或 5 级以上升为 4 阶皇家狮鹫）。",
+            Desc = "一头自雪山高崖驯服的荒野狮鹫，鹰喙与狮爪威力惊人，可在战斗中放出腾空猎杀，也可上鞍转为「驯化狮鹫」（冠军或 7 级以上升为 4 阶皇家狮鹫）。",
             Value = 3100,
             Strength = 58,
             SkillIcon = "skills/pale_gryphon_claw.png",
@@ -120,7 +120,7 @@
             ID = "accessory.pale_pet_wild_eagle",
             Name = "驯服的荒野巨鹰",
             LeashName = "巨鹰厚皮护臂",
-            Desc = "一头目光如炬的荒野巨鹰，可在战斗中放出施加「巨鹰标记」指引远程集火，也可上鞍转为「驯化巨鹰」（冠军或 5 级以上升为 3 阶黄金巨鹰）。",
+            Desc = "一头目光如炬的荒野巨鹰，可在战斗中放出施加「巨鹰标记」指引远程集火，也可上鞍转为「驯化巨鹰」（冠军或 7 级以上升为 3 阶黄金巨鹰）。",
             Value = 1250,
             Strength = 26,
             SkillIcon = "skills/pale_eagle_peck.png",
@@ -136,7 +136,7 @@
             ID = "accessory.pale_pet_frost_eagle",
             Name = "驯服的寒岭巨鹰",
             LeashName = "寒岭巨鹰护臂",
-            Desc = "一头来自极北冻土的寒岭白羽巨鹰，可在战斗中放出掠袭敌阵，也可上鞍转为免雪地惩罚的「驯化寒岭巨鹰」（冠军或 5 级以上升为 3 阶黄金巨鹰）。",
+            Desc = "一头来自极北冻土的寒岭白羽巨鹰，可在战斗中放出掠袭敌阵，也可上鞍转为免雪地惩罚的「驯化寒岭巨鹰」（冠军或 7 级以上升为 3 阶黄金巨鹰）。",
             Value = 1450,
             Strength = 30,
             SkillIcon = "skills/pale_eagle_peck.png",
@@ -327,6 +327,8 @@
                 this.FlightBoundPetTypes[tIdx] <- true;
                 local fb = sp.Fallback;
                 local dName = "亡灵" + sp.Name.slice("驯服的".len());
+                local wrapperScript = "scripts/entity/tactical/bgp_undead/bgp_undead_" + sp.Species;
+                local petScript = "scripts/companions/types/companions_bgp_pale_" + sp.Species;
                 C.Library.push({
                     ID = "accessory.bgp_pet_" + sp.Species,
                     Type = tIdx,
@@ -343,7 +345,7 @@
                     BasicQuirks = [],
                     BasicAttributes = actorStatsOf(sp.EntityKey, fb[0], fb[1], 999, fb[3], fb[4], fb[5], fb[6], fb[7]),
                     PreferredAttribute = ::Const.Attributes.MeleeSkill,
-                    Script = "scripts/companions/types/companions_pale_" + sp.Species,
+                    Script = petScript,
                     ArmorScript = null,
                     UnleashSounds = sp.Sounds,
                     InventorySounds = ["sounds/combat/armor_leather_impact_03.wav"],
@@ -361,6 +363,7 @@
                         Overlay = ""
                     }
                 });
+                ::BGP.NecroPet.Types[wrapperScript] <- tIdx;
                 ::BGP.NecroPet.OwnTypes[tIdx] <- true;
                 ::BGP.NecroPet.TypeDefs[tIdx] <- {
                     Short = sp.Species,
@@ -368,9 +371,11 @@
                     Name = dName,
                     Category = "beast",
                     Preferred = ::Const.Attributes.MeleeSkill,
-                    Wrapper = "scripts/companions/types/companions_pale_" + sp.Species,
-                    Pet = "scripts/companions/types/companions_pale_" + sp.Species
+                    Wrapper = wrapperScript,
+                    Pet = petScript
                 };
+                if ("Necro" in ::BGP && "RaiseMap" in ::BGP.Necro)
+                    ::BGP.Necro.RaiseMap[petScript] <- wrapperScript;
                 if ("PaleSovereign" in ::getroottable() && "Mounts" in ::PaleSovereign && "Coffins" in ::PaleSovereign.Mounts)
                 {
                     ::PaleSovereign.Mounts.Coffins.PrototypeRules[sp.Species] <- {
@@ -381,6 +386,183 @@
                     };
                 }
             }
+        }
+
+        // Strictly AFTER index 109 (indices 110..114): append the 5 new greenskin flight/shaman undead coffin entries
+        // following necro_ac_library.nut's exact coffin pattern, leaving indices 0..109 100% untouched.
+        local greenskinFlightCoffins = [
+            { Short = "orc_shaman",        Display = "兽人萨满死灵",       Category = "orc",    Preferred = ::Const.Attributes.RangedSkill, Role = "none",  Group = "",                 Reason = "兽人萨满死灵保留步战施法，不开放配骑" },
+            { Short = "orc_sky_raider",    Display = "兽人翼袭手死灵",     Category = "orc",    Preferred = ::Const.Attributes.MeleeSkill,  Role = "rider", Group = "orc_wyvern_light", Reason = "" },
+            { Short = "orc_wyvern_rider",  Display = "兽人飞龙骑手死灵",   Category = "orc",    Preferred = ::Const.Attributes.MeleeSkill,  Role = "rider", Group = "orc_wyvern",       Reason = "" },
+            { Short = "goblin_bat_rider",  Display = "地精暗洞蝠骑手死灵", Category = "goblin", Preferred = ::Const.Attributes.RangedSkill, Role = "rider", Group = "goblin",           Reason = "" },
+            { Short = "goblin_sky_hunter", Display = "地精猎空蝠骑死灵",   Category = "goblin", Preferred = ::Const.Attributes.MeleeSkill,  Role = "rider", Group = "goblin",           Reason = "" }
+        ];
+        foreach (gd in greenskinFlightCoffins)
+        {
+            local gKey = "BGP_" + gd.Short;
+            local gWrapper = "scripts/entity/tactical/bgp_undead/bgp_undead_" + gd.Short;
+            local gPet = "scripts/entity/tactical/bgp_pet/bgp_pet_" + gd.Short;
+            if (!(gKey in C.TypeList))
+            {
+                local gIdx = C.Library.len();
+                C.TypeList[gKey] <- gIdx;
+                local gDisp = gd.Display;
+                local catLabel = ("Necro" in ::BGP && "CategoryNames" in ::BGP.Necro && gd.Category in ::BGP.Necro.CategoryNames) ? ::BGP.Necro.CategoryNames[gd.Category] : "亡灵";
+                local gVal = ("Values" in ::BGP.NecroPet && gd.Category in ::BGP.NecroPet.Values) ? ::BGP.NecroPet.Values[gd.Category] : 1200;
+                local gCap = ("MaxPerCompany" in ::BGP.NecroPet) ? ::BGP.NecroPet.MaxPerCompany : 6;
+                C.Library.push({
+                    ID = "accessory.bgp_pet_" + gd.Short,
+                    Type = gIdx,
+                    Name = function() { return gDisp; },
+                    NameUnleashed = "棺椁",
+                    Description = "一具以铜箍封紧的木棺，里面封着一个被死灵法术束缚的" + catLabel + "（" + gDisp + "）。可在战斗中放出，让它为你而战；它会像宠物一样积累经验、成长，并学会新的特质。战团所有成员皆可装备（含常驻亡灵与锁魂者）。",
+                    DescriptionUnleashed = "棺盖已启，棺中空空。原本受缚于此的亡灵正在战场上为你而战。",
+                    IconLeashed = function( _v ) { return "tools/bgp_necro_vessel_70x70.png"; },
+                    IconUnleashed = "tools/bgp_necro_vessel_empty_70x70.png",
+                    Value = gVal,
+                    PartyStrength = 20,
+                    MaxPerCompany = gCap,
+                    Variant = function() { return 1; },
+                    BasicQuirks = [],
+                    BasicAttributes = { Hitpoints = 60, Stamina = 100, Bravery = 50, Initiative = 80, MeleeSkill = 55, RangedSkill = 0, MeleeDefense = 5, RangedDefense = 5 },
+                    PreferredAttribute = gd.Preferred,
+                    Script = gPet,
+                    ArmorScript = null,
+                    UnleashSounds = ["sounds/enemies/necromancer_01.wav", "sounds/enemies/necromancer_02.wav", "sounds/enemies/necromancer_03.wav"],
+                    InventorySounds = ["sounds/combat/armor_leather_impact_03.wav"],
+                    Unleash = {
+                        Script = "scripts/companions/onequip/companions_unleash",
+                        Icon = function( _v ) { return "skills/bgp_necro_unleash.png"; },
+                        IconDisabled = function( _v ) { return "skills/bgp_necro_unleash_sw.png"; },
+                        Overlay = "",
+                        onActorDied = true
+                    },
+                    Leash = {
+                        Script = "scripts/companions/onequip/companions_leash",
+                        Icon = function( _v ) { return "skills/bgp_necro_unleash.png"; },
+                        IconDisabled = function( _v ) { return "skills/bgp_necro_unleash_sw.png"; },
+                        Overlay = ""
+                    }
+                });
+            }
+            local gTypeIdx = C.TypeList[gKey];
+            local defObj = {
+                Short = gd.Short,
+                Display = gd.Display,
+                Name = gd.Display,
+                Category = gd.Category,
+                Preferred = gd.Preferred,
+                Wrapper = gWrapper,
+                Pet = gPet
+            };
+            ::BGP.NecroPet.Types[gWrapper] <- gTypeIdx;
+            ::BGP.NecroPet.OwnTypes[gTypeIdx] <- true;
+            ::BGP.NecroPet.TypeDefs[gTypeIdx] <- defObj;
+            if ("Necro" in ::BGP && "RaiseMap" in ::BGP.Necro)
+                ::BGP.Necro.RaiseMap[gPet] <- gWrapper;
+            if ("PaleSovereign" in ::getroottable() && "Mounts" in ::PaleSovereign && "Coffins" in ::PaleSovereign.Mounts)
+            {
+                local FR = ::PaleSovereign.Mounts.Coffins.FamilyRules;
+                if (!("orc_wyvern_light" in FR)) FR.orc_wyvern_light <- { wyvern = [2, 2] };
+                if (!("orc_wyvern" in FR)) FR.orc_wyvern <- { wyvern = [2, 4], boar = [2, 3] };
+                ::PaleSovereign.Mounts.Coffins.PrototypeRules[gd.Short] <- {
+                    Role = gd.Role,
+                    Group = gd.Group,
+                    Category = gd.Category,
+                    Reason = gd.Reason
+                };
+            }
+        }
+
+        // Preserve exact 0..3 PaleFlyerVariant and Champion lineage ("ch" = "1" + ac_ph_champion_* quirk)
+        // when binding a raised bgp_undead_<species> flyer (or taming an undead beast) via fillFromEntity!
+        if ("FlightChampionOrder" in ::AC_PH_Compat && "SerializeQuirksByID" in C)
+        {
+            foreach (ck in ::AC_PH_Compat.FlightChampionOrder)
+            {
+                local cid = ::AC_PH_Compat.getChampionQuirkID(ck);
+                if (cid in C.SerializeQuirksByID)
+                    continue;
+                C.SerializeQuirks.push(cid);
+                C.DeserializeQuirks.push(::AC_PH_Compat.getChampionQuirkScript(ck));
+                C.SerializeQuirksByID[cid] <- C.SerializeQuirks.len() - 1;
+            }
+        }
+
+        if ("fillFromEntity" in ::BGP.NecroPet && !("PaleFlightFillWrapped" in ::BGP.NecroPet))
+        {
+            ::BGP.NecroPet.PaleFlightFillWrapped <- true;
+            local origFillFlight = ::BGP.NecroPet.fillFromEntity;
+            ::BGP.NecroPet.fillFromEntity = function( _item, _e )
+            {
+                origFillFlight.call(this, _item, _e);
+                if (_item == null || _e == null)
+                    return;
+                local fv = null;
+                try
+                {
+                    if ("getFlyerVariant" in _e)
+                        fv = _e.getFlyerVariant();
+                    else if (_e.getFlags() != null && _e.getFlags().has("pale_flyer_variant"))
+                        fv = _e.getFlags().getAsInt("pale_flyer_variant");
+                }
+                catch (eFV) { fv = null; }
+                if (fv != null)
+                {
+                    local v0 = ::Math.max(0, ::Math.min(3, fv.tointeger()));
+                    try { _item.m.Variant = v0 + 1; } catch (eV1) {}
+                    try { _item.updateCompanion(); } catch (eV2) {}
+                    if ("PaleSovereign" in ::getroottable() && "Mounts" in ::PaleSovereign && "Pets" in ::PaleSovereign.Mounts)
+                    {
+                        ::PaleSovereign.Mounts.Pets.setPetMetaField(_item, "fv", "" + v0);
+                        ::PaleSovereign.Mounts.Pets.setPetMetaField(_item, "mv", "" + v0);
+                    }
+                }
+
+                local isChamp = false;
+                try { if (_e.m.IsMiniboss == true) isChamp = true; } catch (eC0) {}
+                if (!isChamp) { try { if ("isMiniboss" in _e && _e.isMiniboss()) isChamp = true; } catch (eC1) {} }
+                if (!isChamp)
+                {
+                    try
+                    {
+                        local fl = _e.getFlags();
+                        if (fl != null && ((fl.has("PaleWasChampion") && fl.get("PaleWasChampion"))
+                            || fl.has("isChampionDirewolf") || fl.has("isChampionSpider")
+                            || fl.has("isChampionSerpent") || fl.has("isChampionGhoul")
+                            || fl.has("isChampionLindwurm") || fl.has("isChampionMummy_confirmed")))
+                        {
+                            isChamp = true;
+                        }
+                    }
+                    catch (eC2) {}
+                }
+                if (!isChamp)
+                {
+                    try
+                    {
+                        local es = ::IO.scriptFilenameByHash(_e.ClassNameHash);
+                        if (es != null && es.find("_champion") != null)
+                            isChamp = true;
+                    }
+                    catch (eC3) {}
+                }
+                if (isChamp)
+                {
+                    local cKey = null;
+                    try { cKey = ::AC_PH_Compat.getChampionKey(_e); } catch (eCK) { cKey = null; }
+                    if (cKey != null && ("m" in _item) && ("Quirks" in _item.m) && _item.m.Quirks != null)
+                    {
+                        local cScript = ::AC_PH_Compat.getChampionQuirkScript(cKey);
+                        if (_item.m.Quirks.find(cScript) == null)
+                            _item.m.Quirks.push(cScript);
+                    }
+                    if ("PaleSovereign" in ::getroottable() && "Mounts" in ::PaleSovereign && "Pets" in ::PaleSovereign.Mounts)
+                    {
+                        try { ::PaleSovereign.Mounts.Pets.setPetMetaField(_item, "ch", "1"); } catch (eChM) {}
+                    }
+                }
+            };
         }
     }
 
@@ -452,6 +634,8 @@
     {
         local target = _targetTile != null ? _targetTile.getEntity() : null;
         local flyerVar = null;
+        local wasTargetChamp = false;
+        local champKey = null;
         if (target != null)
         {
             try
@@ -462,6 +646,26 @@
                     flyerVar = target.getFlags().getAsInt("pale_flyer_variant");
             }
             catch (eV) { flyerVar = null; }
+            try { champKey = ::AC_PH_Compat.getChampionKey(target); } catch (eCK0) { champKey = null; }
+            wasTargetChamp = (champKey != null);
+            if (!wasTargetChamp)
+            {
+                try { if (target.m.IsMiniboss == true) wasTargetChamp = true; } catch (eC0) {}
+            }
+            if (!wasTargetChamp)
+            {
+                try { if ("isMiniboss" in target && target.isMiniboss()) wasTargetChamp = true; } catch (eC1) {}
+            }
+            if (!wasTargetChamp)
+            {
+                try
+                {
+                    local tfl = target.getFlags();
+                    if (tfl != null && tfl.has("PaleWasChampion") && tfl.get("PaleWasChampion"))
+                        wasTargetChamp = true;
+                }
+                catch (eC2) {}
+            }
         }
 
         local actor = this.getContainer().getActor();
@@ -515,6 +719,14 @@
             {
                 ::PaleSovereign.Mounts.Pets.setPetMetaField(newPet, "fv", "" + v0);
                 ::PaleSovereign.Mounts.Pets.setPetMetaField(newPet, "mv", "" + v0);
+                if (wasTargetChamp)
+                    ::PaleSovereign.Mounts.Pets.setPetMetaField(newPet, "ch", "1");
+            }
+            if (champKey != null && ("m" in newPet) && ("Quirks" in newPet.m) && newPet.m.Quirks != null)
+            {
+                local cScript = ::AC_PH_Compat.getChampionQuirkScript(champKey);
+                if (newPet.m.Quirks.find(cScript) == null)
+                    newPet.m.Quirks.push(cScript);
             }
             local pt = null;
             try { pt = newPet.getType(); } catch (e7) { pt = null; }

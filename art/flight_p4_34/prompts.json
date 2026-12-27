@@ -1,0 +1,31 @@
+{
+  "pipeline": "Deterministic Single-Process Supersampled Gouache Painter + 1.7.12 Oil Compositor + Procedural Formant/Aerodynamic DSP Audio Synthesizer",
+  "solo_flyers_5x4": [
+    "vampiric_bat",
+    "rf_draugr_frost_raven",
+    "pale_barrow_crows",
+    "bp_gargoyle",
+    "bp_flamewing_wyvern_boss (Phase 1 + Phase 2)"
+  ],
+  "mounts_4x4": [
+    "cave_bat",
+    "sky_hunter_bat",
+    "vampiric_bat_mount",
+    "nether_bone_wyvern (merged 5-row flight_wyvern_v0..v3.png)"
+  ],
+  "bardings_4x4": [
+    "bat_leather_harness",
+    "bone_bat_harness",
+    "nether_wyvern_barding",
+    "wyvern_hide_saddle_giant_bat"
+  ],
+  "goblin_riders_2x4": [
+    "goblin_bat_rider (4 wind-masks)",
+    "goblin_sky_hunter (4 shoulder/net trims)"
+  ],
+  "loading_screens_2k": [
+    "pale_flight_battle_night_swarms.jpg",
+    "pale_flight_battle_flamewing_boss.jpg"
+  ],
+  "audio_wavs": "91 16-bit 44.1kHz Mono PCM WAVs (35 action + 56 species voices)"
+}

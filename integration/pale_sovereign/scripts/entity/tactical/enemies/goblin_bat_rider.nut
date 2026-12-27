@@ -33,7 +33,7 @@ this.goblin_bat_rider <- ::inherit("scripts/entity/tactical/goblin", {
         b.MeleeSkill = 60;
         b.RangedSkill = 70;
         b.MeleeDefense = 12;
-        b.RangedDefense = 30;
+        b.RangedDefense = 12;
         b.Initiative = 140;
         b.ActionPoints = 9;
         b.FatigueRecoveryRate = 15;
@@ -149,7 +149,20 @@ this.goblin_bat_rider <- ::inherit("scripts/entity/tactical/goblin", {
         if (!this.goblin.makeMiniboss())
             return false;
         this.getSprite("miniboss").setBrush("bust_miniboss_greenskins");
-        this.m.Skills.add(::new("scripts/skills/perks/perk_rf_target_practice"));
+
+        local curMain = this.m.Items.getItemAtSlot(::Const.ItemSlot.Mainhand);
+        if (curMain == null || !curMain.isItemType(::Const.Items.ItemType.Named))
+        {
+            if (curMain != null)
+                this.m.Items.unequip(curMain);
+            local curOff = this.m.Items.getItemAtSlot(::Const.ItemSlot.Offhand);
+            if (curOff != null)
+                this.m.Items.unequip(curOff);
+            this.m.Items.equip(::new("scripts/items/weapons/named/named_goblin_heavy_bow"));
+        }
+
+        if (!this.m.Skills.hasSkill("perk.rf_target_practice"))
+            this.m.Skills.add(::new("scripts/skills/perks/perk_rf_target_practice"));
         if ("PaleSovereign" in ::getroottable() && "Mounts" in ::PaleSovereign && ::PaleSovereign.Mounts.isMounted(this))
         {
             if (!this.m.Skills.hasSkill("perk.pale_mounted_combat"))

@@ -223,8 +223,7 @@
 	}
 });
 
-// 配件兄弟的狼宠物是自定义实体，吃不到重铸和潘多拉对 warwolf 的改动，这里补回：
-// 重铸：胆识 +10，近战技能、近战防御、远程防御各 +5，伤害 ×1.15；潘多拉：护甲 30/30。
+// Restore Reforged (+10 Bravery, +5 MSk/MDef/RDef, x1.15 damage) and Pandora (30/30 armor) warwolf bonuses on AC's custom warwolf entity.
 ::AC_PH_Compat.HooksMod.hook("scripts/companions/types/companions_warwolf", function(q)
 {
 	q.applyCompanionScaling = @(__original) function()

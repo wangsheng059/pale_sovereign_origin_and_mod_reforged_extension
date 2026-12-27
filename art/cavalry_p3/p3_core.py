@@ -873,11 +873,20 @@ def parse_brush_verify(brush_bytes, check_uv_overlap=True):
         pos += 8  # h2
         sw, sh = struct.unpack_from("<ii", brush_bytes, pos); pos += 8
         mid = brush_bytes[pos:pos + 39]; pos += 39
-        fnl = struct.unpack_from("<H", brush_bytes, pos)[0]; pos += 2
-        fname = brush_bytes[pos:pos + fnl].decode("ascii"); pos += fnl
-        uv_xy = struct.unpack_from("<ffffffff", brush_bytes, pos); pos += 32
+        num_frames = struct.unpack_from("<H", mid, 37)[0]
+        assert num_frames >= 1, f"Invalid num_frames={num_frames} for {name}"
+        uv_xy = None
+        fname = ""
+        for fi in range(num_frames):
+            fnl = struct.unpack_from("<H", brush_bytes, pos)[0]; pos += 2
+            fn_cur = brush_bytes[pos:pos + fnl].decode("ascii"); pos += fnl
+            uv_xy_cur = struct.unpack_from("<ffffffff", brush_bytes, pos); pos += 32
+            if fi == 0:
+                fname = fn_cur
+                uv_xy = uv_xy_cur
         tail = brush_bytes[pos:pos + 3]; pos += 3
-        assert tail == b"\x00\x00\x00", f"Bad tail for {name}"
+        if num_frames == 1:
+            assert tail == b"\x00\x00\x00", f"Bad tail for {name}"
         u0, u1_v, v0, v1_v = uv_xy[:4]
         assert 0.0 <= u0 < u1_v <= 1.0 and 0.0 <= v0 < v1_v <= 1.0, f"UV out of bounds for {name}: {uv_xy[:4]}"
         rects.append((name, u0 * aw, u1_v * aw, v0 * ah, v1_v * ah))

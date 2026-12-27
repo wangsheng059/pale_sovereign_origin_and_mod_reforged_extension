@@ -1,0 +1,163 @@
+{
+  "shard": "flight_t5_dragon",
+  "out_root": "D:\\Battle Brothers V1.5.2.3\\mod_src\\art\\flight_t5_dragon\\staged_nb",
+  "mount_atlas": {
+    "brush": "pale_mounts_t5_dragon.brush",
+    "sheet": "gfx/pale_mounts_t5_dragon.png",
+    "atlas_wh": [
+      2048,
+      1024
+    ],
+    "sprite_count": 54
+  },
+  "wreck_atlas": {
+    "brush": "pale_mounts_t5_dragon_wrecks.brush",
+    "sheet": "gfx/pale_mounts_t5_dragon_wrecks.png",
+    "atlas_wh": [
+      512,
+      512
+    ],
+    "sprite_count": 5
+  },
+  "icons_70_written": [
+    "pale_mount_bone_dragon_70x70.png",
+    "pale_mount_bone_dragon_v1_70x70.png",
+    "pale_mount_bone_dragon_v2_70x70.png",
+    "pale_mount_bone_dragon_v3_70x70.png"
+  ],
+  "variant_ious": [
+    1.0,
+    1.0,
+    1.0
+  ],
+  "audit": {
+    "v0_folded": {
+      "size_back": [
+        235,
+        143
+      ],
+      "size_front": [
+        125,
+        145
+      ],
+      "tilt_deg": -0.222,
+      "dy_ends": 0.333,
+      "rim_std": 0.493,
+      "all_spill": 0.0,
+      "white_edge_px": 0,
+      "face_overlap_pct": 0.0
+    },
+    "v0_spread": {
+      "size_back": [
+        301,
+        147
+      ],
+      "size_front": [
+        164,
+        149
+      ],
+      "tilt_deg": -0.222,
+      "dy_ends": 0.333,
+      "rim_std": 0.494,
+      "all_spill": 0.0,
+      "white_edge_px": 0,
+      "face_overlap_pct": 0.0
+    },
+    "v1_folded": {
+      "size_back": [
+        235,
+        143
+      ],
+      "size_front": [
+        125,
+        145
+      ],
+      "tilt_deg": -0.222,
+      "dy_ends": 0.333,
+      "rim_std": 0.493,
+      "all_spill": 0.0,
+      "white_edge_px": 0,
+      "face_overlap_pct": 0.0
+    },
+    "v1_spread": {
+      "size_back": [
+        301,
+        147
+      ],
+      "size_front": [
+        164,
+        149
+      ],
+      "tilt_deg": -0.222,
+      "dy_ends": 0.333,
+      "rim_std": 0.494,
+      "all_spill": 0.0,
+      "white_edge_px": 0,
+      "face_overlap_pct": 0.0
+    },
+    "v2_folded": {
+      "size_back": [
+        235,
+        143
+      ],
+      "size_front": [
+        125,
+        145
+      ],
+      "tilt_deg": -0.222,
+      "dy_ends": 0.333,
+      "rim_std": 0.493,
+      "all_spill": 0.0,
+      "white_edge_px": 0,
+      "face_overlap_pct": 0.0
+    },
+    "v2_spread": {
+      "size_back": [
+        301,
+        147
+      ],
+      "size_front": [
+        164,
+        149
+      ],
+      "tilt_deg": -0.222,
+      "dy_ends": 0.333,
+      "rim_std": 0.494,
+      "all_spill": 0.0,
+      "white_edge_px": 0,
+      "face_overlap_pct": 0.0
+    },
+    "v3_folded": {
+      "size_back": [
+        235,
+        143
+      ],
+      "size_front": [
+        125,
+        145
+      ],
+      "tilt_deg": -0.222,
+      "dy_ends": 0.333,
+      "rim_std": 0.493,
+      "all_spill": 0.0,
+      "white_edge_px": 0,
+      "face_overlap_pct": 0.0
+    },
+    "v3_spread": {
+      "size_back": [
+        301,
+        147
+      ],
+      "size_front": [
+        164,
+        149
+      ],
+      "tilt_deg": -0.222,
+      "dy_ends": 0.333,
+      "rim_std": 0.494,
+      "all_spill": 0.0,
+      "white_edge_px": 0,
+      "face_overlap_pct": 0.0
+    }
+  }
+}

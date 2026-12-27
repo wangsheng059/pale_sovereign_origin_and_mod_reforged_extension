@@ -1,0 +1,56 @@
+{
+  "bardings": {
+    "wyvern_hide_saddle_wyvern": {
+      "folded": {
+        "intact_px": 223212,
+        "damaged_px": 190676,
+        "armored_body_px": 761997
+      },
+      "spread": {
+        "intact_px": 261157,
+        "damaged_px": 226816,
+        "armored_body_px": 928845
+      }
+    },
+    "crude_wyvern_barding_wyvern": {
+      "folded": {
+        "intact_px": 293562,
+        "damaged_px": 241884,
+        "armored_body_px": 767131
+      },
+      "spread": {
+        "intact_px": 304275,
+        "damaged_px": 267476,
+        "armored_body_px": 931439
+      }
+    },
+    "bone_wyvern_barding_wyvern": {
+      "folded": {
+        "intact_px": 365360,
+        "damaged_px": 326123,
+        "armored_body_px": 767298
+      },
+      "spread": {
+        "intact_px": 309541,
+        "damaged_px": 277495,
+        "armored_body_px": 925674
+      }
+    }
+  },
+  "brushes": {
+    "pale_marmor_wyvern.brush": {
+      "brush": "pale_marmor_wyvern.brush",
+      "sheet": "gfx/pale_marmor_wyvern.png",
+      "atlas_wh": [
+        4096,
+        2048
+      ],
+      "sprite_count": 192,
+      "legacy_carried": 0
+    }
+  },
+  "armor_icons_count": 24,
+  "camp_layer_pngs_count": 120,
+  "shard": "flight_p3",
+  "total_marmor_brushes": 192
+}

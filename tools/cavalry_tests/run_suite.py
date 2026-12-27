@@ -119,6 +119,11 @@ GROUPS = {
         "title": "P3+P4 Consolidated Flight Content: 26 Mounts, 12 Wing Bardings, 19 Entities, Skills, Materials/Taxidermy, Taming 95+, Arena 1-8, UI, 91 WAVs & 3600+ Brushes",
         "timeout": 540,
     },
+    "g15": {
+        "file": "g15_flight_p5_events.nut",
+        "title": "P5 All 43 World-Map Events, 43x 640x256 Banners, Banshee Orthogonality, VFX, 92 Lore, Mount Promo & Maxi Tooltips Scheme B",
+        "timeout": 300,
+    },
 }
 
 GROUP_ALIASES = {
@@ -129,6 +134,7 @@ GROUP_ALIASES = {
     "p2": ["g1a", "g1b", "g2", "g3", "g4", "g5", "g6", "g7", "g10", "g11", "g12", "g13"],
     "p34": ["g1a", "g1b", "g2", "g3", "g4", "g5", "g6", "g7", "g10", "g11", "g12", "g14"],
     "mega1": ["g1a", "g1b", "g2", "g3", "g4", "g5", "g6", "g7", "g9", "g10", "g11", "g12", "g14", "g13"],
+    "mega2": ["g5", "g7", "g9", "g14", "g15"],
 }
 
 # Strategy A single-launch plan ordering:
@@ -136,7 +142,7 @@ GROUP_ALIASES = {
 # - WORLD_GROUP_ORDER groups each get a fresh campaign in the same process via world_state.exitGame() -> main_menu_state.
 # - STANDALONE_GROUPS (g8, g13) install custom global combat-speed / sidecar hooks and stay in an isolated process.
 TACTICAL_BATCH_ORDER = ["g1b", "g1a", "g3", "g6", "g9"]
-WORLD_GROUP_ORDER = ["g2", "g4", "g5", "g7", "g10", "g11", "g12", "g14"]
+WORLD_GROUP_ORDER = ["g2", "g4", "g5", "g7", "g10", "g11", "g12", "g14", "g15"]
 STANDALONE_GROUPS = {"g8", "g13"}
 GROUP_SEEDS = {
     "g1a": "CAVTESTG1A",
@@ -152,6 +158,7 @@ GROUP_SEEDS = {
     "g11": "CAVTESTG11",
     "g12": "CAVTESTG12",
     "g14": "CAVTESTG14",
+    "g15": "CAVTESTG15",
 }
 
 # Exact 1..63 coverage matrix mapping every Section 12 verification item to its group, file, and test function.

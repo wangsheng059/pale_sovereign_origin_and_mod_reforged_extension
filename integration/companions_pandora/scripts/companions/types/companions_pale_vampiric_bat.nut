@@ -4,7 +4,8 @@
 this.companions_pale_vampiric_bat <- ::inherit("scripts/entity/tactical/enemies/vampiric_bat", {
     m = {
         Item = null,
-        Name = "吸血巨蝠"
+        Name = "吸血巨蝠",
+        Variant = 1
     },
 
     function create()

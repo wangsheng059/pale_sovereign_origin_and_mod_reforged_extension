@@ -1316,11 +1316,21 @@ FAI.findBestAirborneApproach <- function( _behavior, _actor, _enemies, _failedKe
                     continue;
 
                 local obs = F.scanFlyOverObstacles(path);
-                local navBlocked = obs.ObstacleCount > 0 || !nav.findPath(origin, cur, navSettings, 0);
+                local terrainObs = ::Math.max(0, obs.ObstacleCount - obs.Units);
+                local navBlocked = terrainObs > 0 || !nav.findPath(origin, cur, navSettings, 0);
                 local distGain = curFocalDist - newDist;
                 local unlocksCorridor = !originHasCorridor && hasChargeCorridorFrom(cur);
-                local bandBonus = (!mustClose && newDist >= idealMin && newDist <= idealMax && (isRangedFlyer || unlocksCorridor || distGain > 0 || obs.ObstacleCount > 0)) ? 0.55 : 0.0;
-                if (!mustClose && distGain <= 0 && bandBonus <= 0.0 && !unlocksCorridor && obs.ObstacleCount == 0)
+                // When origin already has a valid dive/charge corridor inside `[idealMin..idealMax]`, never hop over engaged units
+                // (`obs.Units`) or shuffle laterally (`distGain <= 0`); only vault genuine terrain barriers while closing distance.
+                if (!mustClose && !isRangedFlyer && originHasCorridor && curFocalDist >= idealMin && curFocalDist <= idealMax)
+                {
+                    if (distGain <= 0 || !navBlocked)
+                        continue;
+                }
+                local bandBonus = (!mustClose && newDist >= idealMin && newDist <= idealMax && (isRangedFlyer || unlocksCorridor || distGain > 0)) ? 0.55 : 0.0;
+                if (!mustClose && distGain <= 0 && bandBonus <= 0.0 && !unlocksCorridor)
+                    continue;
+                if (!mustClose && !isRangedFlyer && distGain < 0 && !unlocksCorridor && curFocalDist >= 2)
                     continue;
                 if (!mustClose && distGain < 0 && !unlocksCorridor && !(curFocalDist < idealMin && newDist >= idealMin && newDist <= idealMax))
                     continue;
@@ -1358,8 +1368,12 @@ FAI.findBestAirborneApproach <- function( _behavior, _actor, _enemies, _failedKe
             continue;
         local distGain = curFocalDist - newDist;
         local unlocksCorridor = !originHasCorridor && hasChargeCorridorFrom(dest);
+        if (!mustClose && !isRangedFlyer && originHasCorridor && curFocalDist >= idealMin && curFocalDist <= idealMax)
+            continue;
         local bandBonus = (!mustClose && newDist >= idealMin && newDist <= idealMax && (isRangedFlyer || unlocksCorridor || distGain > 0)) ? 0.55 : 0.0;
         if (!mustClose && distGain <= 0 && bandBonus <= 0.0 && !unlocksCorridor)
+            continue;
+        if (!mustClose && !isRangedFlyer && distGain < 0 && !unlocksCorridor && curFocalDist >= 2)
             continue;
         if (!mustClose && distGain < 0 && !unlocksCorridor && !(curFocalDist < idealMin && newDist >= idealMin && newDist <= idealMax))
             continue;
@@ -1699,23 +1713,182 @@ FAI.evaluateFlyingRiderFlightLayer <- function( _behavior, _actor, _role, _curre
         if (best != null && best.Target != null && F.isAirborne(best.Target) && !_role.IsRanged)
             best.Score *= 1.22;
 
-        // Round-1 / Out-of-range airborne opening & obstacle vaulting (`F.executeFlyOver`): never idle-burn HoverFatigue!
+        // Round-1 / Out-of-range airborne opening, squadmate dive commit & obstacle vaulting (`F.executeFlyOver`): never idle-burn HoverFatigue!
         local curRound = F.getRound();
-        local fState = F.getState(_actor);
         local isOpeningRound = curRound <= 1
-            || (this.CombatStartRound != null && curRound <= this.CombatStartRound)
-            || (fState != null && fState.TakeOffRound == null && mState.ChargeRound == null && !mState.Turn.Moved && !mState.Turn.Charged);
+            || (this.CombatStartRound != null && curRound <= this.CombatStartRound);
         local minFoeDist = 99;
+        local alliesEngaged = AI.hasAlliedInfantryContact(_actor);
         foreach (foe in _enemies)
-            if (AI.isEntityValid(foe))
-                minFoeDist = ::Math.min(minFoeDist, origin.getDistanceTo(foe.getTile()));
+        {
+            if (!AI.isEntityValid(foe))
+                continue;
+            local ft = foe.getTile();
+            minFoeDist = ::Math.min(minFoeDist, origin.getDistanceTo(ft));
+            if (!alliesEngaged && !F.isAirborne(foe))
+            {
+                for (local d = 0; d < 6; ++d)
+                {
+                    if (!ft.hasNextTile(d))
+                        continue;
+                    local nt = ft.getNextTile(d);
+                    if (!nt.IsOccupiedByActor)
+                        continue;
+                    local occ = nt.getEntity();
+                    if (AI.isEntityValid(occ) && occ.getID() != _actor.getID() && occ.isAlliedWith(_actor) && !F.isAirborne(occ))
+                    {
+                        alliesEngaged = true;
+                        break;
+                    }
+                }
+            }
+        }
         local chargeR = M.chargeRange(mState, _actor);
+
+        // When an airborne melee rider has `best == null` or `"wait"` while enemies are already within dive reach
+        // (especially once allies are engaged or wait is spent), commit to the best non-hazard dive instead of hovering overhead!
+        if (!_role.IsRanged && !AI.isSquadHolding(_actor)
+            && (best == null || (best.Mode == "wait" && (alliesEngaged || _actor.isWaitActionSpent()))))
+        {
+            local isDiveCand2 = function( _c )
+            {
+                return _c != null && (_c.Mode == "charge" || _c.Mode == "spectral_charge" || _c.Mode == "move_charge")
+                    && _c.Plan != null && ("ChargeMode" in _c.Plan) && _c.Plan.ChargeMode == "dive";
+            };
+
+            if (F.canDiveChargeThisTurn(_actor) && minFoeDist <= (chargeR + 1) && _enemies.len() > 0)
+            {
+                local masterCtx2 = AI.getMasterContext(_actor, _role, _enemies);
+                local baseline2 = AI.estimateNormalBaseline(_behavior, _actor, _role, _enemies);
+                local dDiag2 = { CandidatesCount = 0, RejectedReasons = [], Spare = null };
+                local diveOpt2 = AI.findBestChargeOption(_behavior, _actor, _role, masterCtx2, baseline2, _enemies, _failedKeys, dDiag2);
+                if (!isDiveCand2(diveOpt2) && isDiveCand2(dDiag2.Spare))
+                    diveOpt2 = dDiag2.Spare;
+                if (!isDiveCand2(diveOpt2))
+                {
+                    local specOpt2 = AI.findBestSpectralChargeOption(_behavior, _actor, _role, masterCtx2, baseline2, _enemies, _failedKeys, dDiag2);
+                    if (isDiveCand2(specOpt2))
+                        diveOpt2 = specOpt2;
+                }
+                if (!isDiveCand2(diveOpt2) && M.getChargeBlock(_actor) == null && M.getMainhandMelee(_actor) != null)
+                {
+                    local cSk2 = _actor.getSkills().getSkillByID(M.ChargeID);
+                    local cCost2 = M.chargeCost(mState, _actor);
+                    local curAP2 = _actor.getActionPoints();
+                    local riderFatAvail2 = _actor.getFatigueMax() - _actor.getFatigue();
+                    if (cSk2 != null && cCost2 != null && !cSk2.isHidden() && cSk2.isUsable()
+                        && curAP2 >= cCost2.AP && riderFatAvail2 >= cCost2.RiderFatigue && mountAvail >= cCost2.MountFatigue)
+                    {
+                        local startCands = [{ Tile = origin, StepTile = null, ExtraAP = 0 }];
+                        local stepNetAP = (M.isLight(_actor) && mState != null && mState.Turn != null && mState.Turn.Refunded < F.LightRefundStepCap) ? 1 : 2;
+                        if ((minFoeDist < 2 || minFoeDist > chargeR) && curAP2 - stepNetAP >= cCost2.AP && mountAvail - 3 >= cCost2.MountFatigue)
+                        {
+                            local allies2 = _actor.getAlliedFactions();
+                            for (local sd = 0; sd < 6; ++sd)
+                            {
+                                if (!origin.hasNextTile(sd))
+                                    continue;
+                                local st = origin.getNextTile(sd);
+                                if (F.canHoverAt(st) && ::Math.abs(st.Level - origin.Level) <= 3 && !st.hasZoneOfControlOtherThan(allies2))
+                                    startCands.push({ Tile = st, StepTile = st, ExtraAP = stepNetAP });
+                            }
+                        }
+
+                        local bestDirectPlan2 = null, bestDirectFoe2 = null, bestDirectStep2 = null, bestDirectRank2 = -999.0, bestExtraAP2 = 0;
+                        foreach (sc in startCands)
+                        {
+                            foreach (foe in _enemies)
+                            {
+                                if (!AI.isEntityValid(foe) || F.isAirborne(foe) || !AI.isTileVisibleForAI(_actor, foe.getTile()))
+                                    continue;
+                                local dFoe = sc.Tile.getDistanceTo(foe.getTile());
+                                if (dFoe < 2 || dFoe > chargeR + 1)
+                                    continue;
+                                local pls = M.planCharge(_actor, foe.getTile(), sc.Tile);
+                                foreach (pl in pls)
+                                {
+                                    if (!("ChargeMode" in pl) || pl.ChargeMode != "dive" || pl.Hazard > 0
+                                        || AI.hasNegativeTile(_behavior, pl.Landing, _actor))
+                                        continue;
+                                    local cKey = (sc.StepTile == null)
+                                        ? ("charge:" + M.ChargeID + ":" + foe.getTile().ID + ":" + pl.Landing.ID + ":" + origin.ID)
+                                        : ("move_charge:" + M.ChargeID + ":" + foe.getTile().ID + ":" + pl.Landing.ID + ":" + sc.StepTile.ID);
+                                    if (_failedKeys != null && (cKey in _failedKeys))
+                                        continue;
+                                    local crowd = F.countSameLayerHostilesAtTile(_actor, pl.Landing, false);
+                                    if (crowd > 3 && !alliesEngaged)
+                                        continue;
+                                    local ramDmg = pl.Brace ? pl.Braced.Total : pl.Ram.Total;
+                                    local pTier = ("PincerTier" in pl) ? pl.PincerTier : (pl.Pincer ? 1 : 0);
+                                    local allyNear = AI.countAlliesNear(_actor, pl.Landing, 2) >= 1;
+                                    local rank = ramDmg * 0.03 + pTier * 0.55 + (1.0 - foe.getHitpointsPct()) * 0.80
+                                        + (allyNear ? 0.35 : 0.0) - ::Math.max(0, crowd - 1) * 0.45
+                                        - (pl.Brace ? 0.65 : 0.0) - (sc.StepTile != null ? 0.20 : 0.0);
+                                    if (rank > bestDirectRank2)
+                                    {
+                                        bestDirectRank2 = rank;
+                                        bestDirectPlan2 = pl;
+                                        bestDirectFoe2 = foe;
+                                        bestDirectStep2 = sc.StepTile;
+                                        bestExtraAP2 = sc.ExtraAP;
+                                    }
+                                }
+                            }
+                            if (sc.StepTile == null && bestDirectPlan2 != null)
+                                break; // Prefer direct in-place dive whenever available!
+                        }
+
+                        if (bestDirectPlan2 != null)
+                        {
+                            local ft2 = bestDirectFoe2.getTile();
+                            local isMoveCharge2 = bestDirectStep2 != null;
+                            diveOpt2 = {
+                                Mode = isMoveCharge2 ? "move_charge" : "charge",
+                                Key = isMoveCharge2
+                                    ? ("move_charge:" + M.ChargeID + ":" + ft2.ID + ":" + bestDirectPlan2.Landing.ID + ":" + bestDirectStep2.ID)
+                                    : ("charge:" + M.ChargeID + ":" + ft2.ID + ":" + bestDirectPlan2.Landing.ID + ":" + origin.ID),
+                                Skill = cSk2, SkillID = M.ChargeID, Target = bestDirectFoe2, TargetID = bestDirectFoe2.getID(),
+                                TargetTile = ft2, StepTile = bestDirectStep2, LandingTile = bestDirectPlan2.Landing,
+                                Plan = bestDirectPlan2, Score = scoreBase * 1.45, Priority = "normal",
+                                PaidAP = cCost2.AP + bestExtraAP2
+                            };
+                        }
+                    }
+                }
+                if (isDiveCand2(diveOpt2))
+                {
+                    if (_actor.getID() in AI.LastDecisions)
+                        AI.LastDecisions[_actor.getID()].Hold = false;
+                    diveOpt2.Score = ::Math.maxf(diveOpt2.Score, scoreBase * 1.45);
+                    return diveOpt2;
+                }
+            }
+            else if (!F.canDiveChargeThisTurn(_actor) && minFoeDist <= 1 && F.canActiveLand(_actor)
+                && _actor.getActionPoints() >= 6 && !AI.hasNegativeTile(_behavior, origin, _actor)
+                && F.countSameLayerHostilesAtTile(_actor, origin, false) >= 1)
+            {
+                local landSk2 = _actor.getSkills().getSkillByID(F.LandID);
+                local landKey2 = "land:engage_melee:" + origin.ID;
+                if (landSk2 != null && !landSk2.isHidden() && landSk2.isUsable() && landSk2.isAffordable()
+                    && landSk2.isUsableOn(origin) && (_failedKeys == null || !(landKey2 in _failedKeys)))
+                {
+                    if (_actor.getID() in AI.LastDecisions)
+                        AI.LastDecisions[_actor.getID()].Hold = false;
+                    return {
+                        Mode = "land", Key = landKey2, Skill = landSk2, SkillID = F.LandID,
+                        Target = null, TargetID = -1, TargetTile = origin, StepTile = null, LandingTile = origin,
+                        Plan = null, Score = scoreBase * 1.35, Priority = "normal", PaidAP = landSk2.getActionPointCost()
+                    };
+                }
+            }
+        }
+
         local allowReplaceWait = isOpeningRound || minFoeDist > (chargeR + 2) || _actor.isWaitActionSpent();
 
         if (best == null || (best.Mode == "wait" && allowReplaceWait))
         {
             local maxR = _role.IsRanged && _actor.getMainhandItem() != null ? ::Math.max(4, _actor.getMainhandItem().getRangeMax()) : (chargeR + 1);
-            local minR = _role.IsRanged ? ::Math.max(3, maxR - 2) : 3;
+            local minR = _role.IsRanged ? ::Math.max(3, maxR - 2) : 2;
             local approachOpt = this.findBestAirborneApproach(_behavior, _actor, _enemies, _failedKeys, {
                 MustClose = false,
                 IdealMin = minR,
@@ -3088,10 +3261,10 @@ mod.hook("scripts/ai/tactical/behaviors/ai_engage_melee", function(q)
                     return true;
                 }
             }
-            else if (userAir && F.isSoloFlyer(actor))
+            else if (userAir && (F.isSoloFlyer(actor) || (F.isFlyingRider(actor) && !actor.isArmedWithRangedWeapon())))
             {
-                // Solo flyers while airborne navigate via `PaleMountedCharge` (`fly_over` / `beast_charge` / `land` / `move_flight_approach`),
-                // preventing vanilla `ai_engage_melee` from hovering adjacent to a grounded enemy without landing or pouncing!
+                // Airborne melee flyers/riders navigate via `PaleMountedCharge` (`fly_over` / `charge` / `beast_charge` / `land` / `move_flight_approach`),
+                // preventing vanilla `ai_engage_melee` from walking to distance 1 in mid-air above a grounded enemy (where cross-layer melee & MinRange 2 dive are both blocked)!
                 local anyAirFoe = false;
                 foreach (op in ag.getKnownOpponents())
                 {

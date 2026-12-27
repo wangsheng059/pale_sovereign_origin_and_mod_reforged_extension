@@ -4,7 +4,8 @@
 this.companions_pale_bp_ash_vulture <- ::inherit("scripts/entity/tactical/enemies/bp_ash_vulture", {
     m = {
         Item = null,
-        Name = "荒野腐鹫"
+        Name = "荒野腐鹫",
+        Variant = 1
     },
 
     function create()

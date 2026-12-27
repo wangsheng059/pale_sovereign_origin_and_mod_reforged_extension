@@ -197,6 +197,319 @@ S.triggerPromotionAnimation <- function( _oldPath, _newPath, _unitName, _oldBgNa
     }
 };
 
+// Mount Upgrade & Bone-Binding Ceremony Animation (§5.1–§5.3 & #228)
+S.PendingMountUpgradeAnims <- [];
+S.MountPromoFlushScheduled <- false;
+
+S.isMountFlyingForPromo <- function( _mountID )
+{
+    if (!("Mounts" in this) || this.Mounts == null || !(_mountID in this.Mounts.Mounts))
+        return false;
+    local def = this.Mounts.Mounts[_mountID];
+    if (("IsFlying" in def) && def.IsFlying == true)
+        return true;
+    if ("Flight" in this && this.Flight != null && "isFlyingMount" in this.Flight)
+    {
+        try { return this.Flight.isFlyingMount(_mountID) == true; } catch (e) {}
+    }
+    return false;
+};
+
+S.buildMountPreviewVisual <- function( _rec, _preferAir = false )
+{
+    if (_rec == null || !("Mounts" in this) || this.Mounts == null)
+        return null;
+    local M = this.Mounts;
+    if (!("Mount" in _rec) || !(_rec.Mount in M.Mounts))
+        return null;
+    local mid = _rec.Mount;
+    local def = M.Mounts[mid];
+    local varIdx = M.clampVariant(mid, ("Variant" in _rec && typeof _rec.Variant == "integer") ? _rec.Variant : 0);
+    local armorID = ("Armor" in _rec && typeof _rec.Armor == "string" && (_rec.Armor in M.Armors)) ? _rec.Armor : "";
+    local armorVar = ("ArmorVariant" in _rec && typeof _rec.ArmorVariant == "integer" && _rec.ArmorVariant >= 0) ? _rec.ArmorVariant : 0;
+    local fallbackIcon = "ui/items/" + M.mountIconOf(_rec);
+    local isFly = this.isMountFlyingForPromo(mid);
+
+    if (!isFly)
+    {
+        local groundIds = [];
+        foreach (k, _d in M.Mounts)
+        {
+            if (k.find("test_") == 0)
+                continue;
+            if (!this.isMountFlyingForPromo(k))
+                groundIds.push(k);
+        }
+        groundIds.sort();
+        local sIdx = groundIds.find(mid);
+        return {
+            kind = "ground",
+            mountID = mid,
+            family = def.Family,
+            variant = varIdx,
+            sheetIndex = (sIdx != null && groundIds.len() == 37) ? sIdx : -1,
+            armorID = armorID,
+            armorVariant = armorVar,
+            fallbackIcon = fallbackIcon
+        };
+    }
+
+    local famIds = [];
+    foreach (k, d in M.Mounts)
+    {
+        if (k.find("test_") == 0)
+            continue;
+        if (d.Family == def.Family && this.isMountFlyingForPromo(k))
+            famIds.push(k);
+    }
+    famIds.sort();
+    local fIdx = famIds.find(mid);
+    return {
+        kind = "flight",
+        mountID = mid,
+        family = def.Family,
+        variant = varIdx,
+        familyPreviewIndex = fIdx != null ? fIdx : -1,
+        familyPreviewCount = famIds.len(),
+        stance = _preferAir ? "spread" : "folded",
+        armorID = armorID,
+        armorVariant = armorVar,
+        fallbackIcon = fallbackIcon
+    };
+};
+
+S.resolveMountPromoTheme <- function( _newID, _kind )
+{
+    if (_newID == "bone_dragon" || _newID == "nightmare" || _newID == "nether_bone_wyvern" || _newID == "dread_gryphon" || _newID == "hellwolf_king")
+        return "violet";
+    if (_newID == "gilded_necroserpent" || _newID == "golden_eagle" || _newID == "royal_gryphon" || _newID == "royal_pegasus")
+        return "gold";
+    if (_kind == "bind_salt" || _newID.find("rotten_") != null || _newID == "vampiric_bat_mount" || _newID == "undead_wyvern_young" || _newID == "undead_wyvern")
+        return "green";
+    return "cyan";
+};
+
+S.buildMountUpgradeAnimSpec <- function( _oldRec, _newRec, _kind = "upgrade", _opts = null )
+{
+    if (!("Mounts" in this) || this.Mounts == null || _newRec == null || !("Mount" in _newRec))
+        return null;
+    local M = this.Mounts;
+    if (!(_newRec.Mount in M.Mounts))
+        return null;
+
+    local oldRec = _oldRec;
+    if ((oldRec == null || !("Mount" in oldRec) || !(oldRec.Mount in M.Mounts)) && _opts != null && ("ReqMount" in _opts) && (_opts.ReqMount in M.Mounts))
+        oldRec = M.newRecord(_opts.ReqMount);
+    if (oldRec == null || !("Mount" in oldRec) || !(oldRec.Mount in M.Mounts))
+        oldRec = _newRec;
+
+    local oldDef = M.Mounts[oldRec.Mount];
+    local newDef = M.Mounts[_newRec.Mount];
+    local reqCount = (_opts != null && ("Count" in _opts) && typeof _opts.Count == "integer" && _opts.Count >= 2)
+        ? _opts.Count
+        : (_newRec.Mount == "bone_dragon" && oldRec.Mount == "nether_bone_wyvern" ? 2 : 1);
+    local isBind = (_kind == "bind" || _kind == "bind_salt");
+    local oldTier = oldDef.Tier;
+    local newTier = newDef.Tier;
+    local isHigh = (newTier >= 4) || (reqCount >= 2) || (_kind == "legend");
+    local theme = this.resolveMountPromoTheme(_newRec.Mount, _kind);
+
+    local oldName = oldDef.Name + (("Wreck" in oldRec && oldRec.Wreck) ? "残骸" : "");
+    local newName = newDef.Name;
+    local newVarIdx = M.clampVariant(_newRec.Mount, ("Variant" in _newRec && typeof _newRec.Variant == "integer") ? _newRec.Variant : 0);
+    local newVarLbl = M.variantLabel(_newRec.Mount, newVarIdx, false);
+    local newTitleName = (_newRec.Mount == "bone_dragon" && typeof newVarLbl == "string" && newVarLbl != "")
+        ? (newName + " · " + newVarLbl)
+        : newName;
+
+    local headerStart = "";
+    local headerMorph = "";
+    if (reqCount >= 2)
+    {
+        headerStart = "两具【" + oldDef.Name + "】在魂炉深处轰然合流……";
+        headerMorph = "冥渊龙魂吞噬双骸——终阶真龙即将降世！";
+    }
+    else if (isBind)
+    {
+        headerStart = "缚骨法阵锁死生魂——【" + oldName + "】正在化作亡灵……";
+        headerMorph = "血肉褪尽、死气灌骨——【" + newName + "】即将重塑！";
+    }
+    else
+    {
+        headerStart = "魂火重铸兽骸——【" + oldName + "】即将蜕变……";
+        headerMorph = "炉火焚尽旧骨——高阶坐骑【" + newName + "】正在成形！";
+    }
+
+    local badge = (newTier >= 5 || reqCount >= 2)
+        ? "传 奇 铸 龙"
+        : (newTier >= 4 ? "高 阶 重 铸" : (isBind ? "缚 骨 重 塑" : "坐 骑 升 阶"));
+    local title = (newTier >= 4 || reqCount >= 2)
+        ? ("【" + newTitleName + "】重铸降临！")
+        : (isBind ? ("缚骨成器，化为【" + newName + "】！") : ("坐骑晋升为【" + newName + "】！"));
+    local oldLabel = reqCount >= 2 ? (oldDef.Name + " ×" + reqCount) : oldName;
+    local newDurMax = ("DurMax" in _newRec && _newRec.DurMax > 0) ? _newRec.DurMax : newDef.Durability;
+    local subtitle = oldLabel + "  →  " + newName + "　|　" + oldTier + " 阶 → " + newTier + " 阶　耐久 " + newDurMax;
+
+    return {
+        kind = _kind,
+        reqCount = reqCount,
+        theme = theme,
+        tier = newTier,
+        oldTier = oldTier,
+        isHigh = isHigh,
+        oldName = oldName,
+        newName = newName,
+        headerStart = headerStart,
+        headerMorph = headerMorph,
+        badge = badge,
+        title = title,
+        subtitle = subtitle,
+        before = this.buildMountPreviewVisual(oldRec, false),
+        after = this.buildMountPreviewVisual(_newRec, true)
+    };
+};
+
+S.playMountUpgradeSpecNow <- function( _spec )
+{
+    if (this.SuppressPromoAnim || _spec == null)
+        return false;
+    try
+    {
+        if ("Tactical" in ::getroottable() && ::Tactical != null && ::Tactical.isActive())
+            return false;
+        local st = ("World" in ::getroottable() && ::World != null && "State" in ::World) ? ::World.State : null;
+        if (st == null || st.m.EventScreen == null || st.m.EventScreen.m.JSHandle == null)
+            return false;
+        if (!st.m.EventScreen.isVisible() && !st.m.EventScreen.isAnimating())
+            return false;
+        st.m.EventScreen.m.JSHandle.asyncCall("palePlayMountUpgradeAnim", _spec);
+        this.playPromotionSound("start");
+        return true;
+    }
+    catch (e)
+    {
+        ::logWarning("[PaleSovereign] playMountUpgradeSpecNow failed: " + e);
+        return false;
+    }
+};
+
+S.savePendingMountPromoFlag <- function( _oldRec, _newRec, _kind, _reqCount )
+{
+    try
+    {
+        if (!("World" in ::getroottable()) || ::World == null || !("Flags" in ::World) || ::World.Flags == null || !("Mounts" in this))
+            return;
+        local M = this.Mounts;
+        local token = M.pack(_oldRec) + "~" + M.pack(_newRec) + "~" + _kind + "~" + _reqCount;
+        ::World.Flags.set("PalePendingMountPromo", token);
+    }
+    catch (e) {}
+};
+
+S.clearPendingMountPromoFlag <- function()
+{
+    try
+    {
+        if ("World" in ::getroottable() && ::World != null && "Flags" in ::World && ::World.Flags != null)
+            ::World.Flags.set("PalePendingMountPromo", "");
+    }
+    catch (e) {}
+};
+
+S.restorePendingMountPromoFromFlag <- function()
+{
+    if (this.PendingMountUpgradeAnims.len() > 0)
+        return;
+    try
+    {
+        if (!("World" in ::getroottable()) || ::World == null || !("Flags" in ::World) || ::World.Flags == null || !("Mounts" in this))
+            return;
+        local raw = ::World.Flags.get("PalePendingMountPromo");
+        if (typeof raw != "string" || raw == "")
+            return;
+        local parts = split(raw, "~");
+        if (parts.len() < 4)
+        {
+            this.clearPendingMountPromoFlag();
+            return;
+        }
+        local M = this.Mounts;
+        local oldRec = M.unpack(parts[0]);
+        local newRec = M.unpack(parts[1]);
+        local kind = parts[2];
+        local cnt = parts[3].tointeger();
+        local spec = this.buildMountUpgradeAnimSpec(oldRec, newRec, kind, { Count = cnt });
+        if (spec != null)
+            this.PendingMountUpgradeAnims.push(spec);
+        else
+            this.clearPendingMountPromoFlag();
+    }
+    catch (e)
+    {
+        this.clearPendingMountPromoFlag();
+    }
+};
+
+S.flushPendingMountUpgradeAnim <- function( _allowSchedule = true )
+{
+    if (this.SuppressPromoAnim)
+        return false;
+    try
+    {
+        if ("Tactical" in ::getroottable() && ::Tactical != null && ::Tactical.isActive())
+            return false;
+    }
+    catch (eT) { return false; }
+
+    this.restorePendingMountPromoFromFlag();
+    if (this.PendingMountUpgradeAnims.len() == 0)
+        return false;
+
+    local nextSpec = this.PendingMountUpgradeAnims[0];
+    if (this.playMountUpgradeSpecNow(nextSpec))
+    {
+        this.PendingMountUpgradeAnims.remove(0);
+        if (this.PendingMountUpgradeAnims.len() == 0)
+            this.clearPendingMountPromoFlag();
+        return true;
+    }
+
+    if (_allowSchedule && !this.MountPromoFlushScheduled && "Time" in ::getroottable() && ::Time != null)
+    {
+        this.MountPromoFlushScheduled = true;
+        ::Time.scheduleEvent(::TimeUnit.Real, 120, function( _t )
+        {
+            ::PaleSovereign.MountPromoFlushScheduled = false;
+            ::PaleSovereign.flushPendingMountUpgradeAnim(false);
+        }, null);
+    }
+    return false;
+};
+
+S.triggerMountUpgradeAnimation <- function( _oldRec, _newRec, _kind = "upgrade", _opts = null )
+{
+    if (this.SuppressPromoAnim)
+        return false;
+    try
+    {
+        if ("Tactical" in ::getroottable() && ::Tactical != null && ::Tactical.isActive())
+            return false;
+    }
+    catch (eT) { return false; }
+
+    local spec = this.buildMountUpgradeAnimSpec(_oldRec, _newRec, _kind, _opts);
+    if (spec == null)
+        return false;
+    if (this.playMountUpgradeSpecNow(spec))
+        return true;
+
+    while (this.PendingMountUpgradeAnims.len() >= 4)
+        this.PendingMountUpgradeAnims.remove(0);
+    this.PendingMountUpgradeAnims.push(spec);
+    this.savePendingMountPromoFlag(_oldRec != null ? _oldRec : _newRec, _newRec, _kind, spec.reqCount);
+    return false;
+};
+
 // Permanent undead tier ascension is exclusive to the Champion oath route.
 S.canUseTierSystem <- function()
 {

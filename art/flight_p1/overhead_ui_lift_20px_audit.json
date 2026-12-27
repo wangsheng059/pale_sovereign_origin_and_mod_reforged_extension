@@ -1,0 +1,144 @@
+{
+  "status": "OVERHEAD_UI_LIFT_20PX_ALL_PASS",
+  "lift_px": 20.0,
+  "target_a_vanilla_ui": {
+    "brush": "brushes/ui.brush",
+    "sheet": "gfx/ui.png",
+    "atlas_wh": [
+      2048,
+      1024
+    ],
+    "total_sprites": 625,
+    "entityoverlay_lifted": 26,
+    "mini_lifted": 150,
+    "bytes": 90585,
+    "sha256_16": "f0224edb9c05db0a"
+  },
+  "target_b_external_mods": [
+    {
+      "source_zip": "mod_reforged_assets-0.1.4.zip",
+      "source_brush": "brushes/rf_ui.brush",
+      "output_brush": "brushes/pale_ext_rf_ui_mini_lift.brush",
+      "sheet": "gfx/rf_ui.png",
+      "atlas_wh": [
+        1024,
+        512
+      ],
+      "lifted_sprites": 60,
+      "sample_ids": [
+        "pale_lift_perk_rf_bloodlust_mini",
+        "pale_lift_perk_rf_bulwark_mini",
+        "pale_lift_perk_rf_decisive_mini",
+        "pale_lift_perk_rf_dynamic_duo_mini"
+      ],
+      "sha256_16": "bb9ad32d4c2df34a"
+    }
+  ],
+  "target_c_mod_src_own": {
+    "brushes_modified": 9,
+    "total_sprites_lifted": 38,
+    "details": {
+      "pale_cavalry_icons.brush": {
+        "sheet": "gfx/pale_cavalry_icons.png",
+        "lifted_count": 1,
+        "sprites": [
+          "pale_mounted_bleed_mini"
+        ],
+        "sha256_16": "4e175341ea91edab"
+      },
+      "pale_crusader_mini.brush": {
+        "sheet": "gfx/pale_crusader_mini.png",
+        "lifted_count": 1,
+        "sprites": [
+          "pale_crusader_indicted_mini"
+        ],
+        "sha256_16": "67eea83e34abd3d3"
+      },
+      "pale_field_art.brush": {
+        "sheet": "gfx/pale_field_art.png",
+        "lifted_count": 13,
+        "sprites": [
+          "pale_mark_weak",
+          "pale_mark_blind",
+          "pale_mark_fracture",
+          "pale_mark_wound",
+          "pale_mark_stench",
+          "pale_mark_domain",
+          "pale_mark_dirge",
+          "pale_mark_prey",
+          "pale_mark_bound",
+          "pale_mark_wail",
+          "pale_mark_age",
+          "pale_mark_flies",
+          "pale_mark_venom"
+        ],
+        "sha256_16": "f848e14229118a63"
+      },
+      "pale_flight_p3_icons.brush": {
+        "sheet": "gfx/ui/pale_flight_p3_icons.png",
+        "lifted_count": 8,
+        "sprites": [
+          "pale_airborne_mini",
+          "pale_eagle_marked_mini",
+          "pale_forced_landing_mini",
+          "pale_orc_ere_we_go_effect_mini",
+          "pale_rider_stunned_aloft_mini",
+          "pale_stance_lock_mini",
+          "pale_wing_injury_mini",
+          "pale_wyvern_poison_mini"
+        ],
+        "sha256_16": "d90e28822b9525b3"
+      },
+      "pale_flight_p4_1_icons.brush": {
+        "sheet": "gfx/ui/pale_flight_p4_1_icons.png",
+        "lifted_count": 1,
+        "sprites": [
+          "pale_frost_unbalance_mini"
+        ],
+        "sha256_16": "89ae56fca5a30330"
+      },
+      "pale_flight_p4_34_icons.brush": {
+        "sheet": "gfx/ui/pale_flight_p4_34_icons.png",
+        "lifted_count": 3,
+        "sprites": [
+          "pale_bat_shrieked_mini",
+          "pale_crow_blinded_mini",
+          "pale_gargoyle_petrified_mini"
+        ],
+        "sha256_16": "5379b250bf34bcdc"
+      },
+      "pale_ghost_ward.brush": {
+        "sheet": "gfx/pale_ghost_ward_mini.png",
+        "lifted_count": 1,
+        "sprites": [
+          "pale_ghost_ward_mini"
+        ],
+        "sha256_16": "f519d9a929a19537"
+      },
+      "pale_status_art.brush": {
+        "sheet": "gfx/pale_status_art.png",
+        "lifted_count": 9,
+        "sprites": [
+          "pale_mark_corpse_poison",
+          "pale_mark_chain_hold",
+          "pale_mark_doom_mark",
+          "pale_mark_daunted",
+          "pale_mark_barrow_dread",
+          "pale_mark_jade_miasma",
+          "pale_mark_jade_guard",
+          "pale_mark_bone_ward",
+          "pale_mark_shot_mark"
+        ],
+        "sha256_16": "0b1724572bcbb595"
+      },
+      "pale_unbreakable.brush": {
+        "sheet": "gfx/pale_unbreakable_mini.png",
+        "lifted_count": 1,
+        "sprites": [
+          "pale_unbreakable_mini"
+        ],
+        "sha256_16": "2d8f50fd905ec137"
+      }
+    }
+  }
+}

@@ -1,0 +1,59 @@
+{
+  "status": "WYVERN_BONE_JAVELIN_ALL_PASS",
+  "archived_masters": [
+    "master_wyvern_bone_javelin_sheet.png",
+    "master_named_wyvern_bone_javelin_sheet.png"
+  ],
+  "inventory_pngs_written": 8,
+  "brush_packed": {
+    "brush": "pale_orc_flight.brush",
+    "sheet": "gfx/pale_orc_flight.png",
+    "atlas_wh": [
+      1024,
+      512
+    ],
+    "sprite_count": 52
+  },
+  "manifest_sync": {
+    "item_and_upgrade_icons": 312,
+    "pale_orc_flight_count": 52
+  },
+  "details": {
+    "wyvern_bone_javelin": {
+      "held_sprite_wh": [
+        42,
+        76
+      ],
+      "held_xy": [
+        7.0,
+        49.0,
+        -59.0,
+        17.0
+      ],
+      "icons": [
+        "wyvern_bone_javelin_140.png",
+        "wyvern_bone_javelin_70.png",
+        "wyvern_bone_javelin_empty_140.png",
+        "wyvern_bone_javelin_empty_70.png"
+      ]
+    },
+    "named_wyvern_bone_javelin": {
+      "held_sprite_wh": [
+        44,
+        72
+      ],
+      "held_xy": [
+        6.0,
+        50.0,
+        -57.0,
+        15.0
+      ],
+      "icons": [
+        "named_wyvern_bone_javelin_140.png",
+        "named_wyvern_bone_javelin_70.png",
+        "named_wyvern_bone_javelin_empty_140.png",
+        "named_wyvern_bone_javelin_empty_70.png"
+      ]
+    }
+  }
+}

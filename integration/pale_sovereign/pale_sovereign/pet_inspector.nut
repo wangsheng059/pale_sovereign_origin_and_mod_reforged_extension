@@ -201,8 +201,11 @@ S.inspectSoloFlyerPetItem <- function( _item )
                 continue;
             // Match exact leaf name or companions_pale_<key> / companions_<key> wrapper (avoid wild_wyvern matching wild_wyvern_young)
             if (cs == "scripts/entity/tactical/enemies/" + k
+                || cs == "scripts/entity/tactical/bgp_undead/bgp_undead_" + k
                 || cs == "scripts/companions/types/companions_pale_" + k
                 || cs == "companions_pale_" + k
+                || cs == "scripts/companions/types/companions_bgp_pale_" + k
+                || cs == "companions_bgp_pale_" + k
                 || cs == "scripts/companions/types/companions_" + k
                 || cs == "companions_" + k
                 || cs == "accessory.pale_pet_" + k
@@ -1059,7 +1062,41 @@ S.EnemyScriptLabels <- {
     barbarian_firstborn = "北境长子",
     rr_skeleton_chief = "骷髅首领",
     rr_skeleton_executioner = "骷髅刽子手",
-    rr_skeleton_ancient = "衰朽骷髅"
+    rr_skeleton_ancient = "衰朽骷髅",
+    // #9, #15 & #26-#30 V4.0 flight enemies (plus defensive flight & raised counterparts)
+    wild_wyvern = "荒野双足飞龙",
+    bp_flamewing_wyvern_boss = "炎翼双足飞龙",
+    noble_pegasus_knight = "贵族飞马骑士",
+    noble_gryphon_knight = "贵族皇家狮鹫骑士",
+    orc_wyvern_rider = "兽人飞龙骑手",
+    orc_sky_raider = "兽人翼袭手",
+    wild_gryphon = "荒野狮鹫",
+    orc_shaman = "兽人萨满",
+    goblin_sky_hunter = "地精猎空蝠骑",
+    wild_eagle = "荒野巨鹰",
+    frost_eagle = "荒野寒岭巨鹰",
+    goblin_bat_rider = "地精暗洞蝠骑手",
+    noble_pegasus_scout = "贵族飞马斥候",
+    wild_wyvern_young = "荒野双足飞龙幼龙",
+    bp_ash_vulture = "荒野腐鹫",
+    bp_gargoyle = "石像鬼",
+    vampiric_bat = "吸血巨蝠",
+    rf_draugr_frost_raven = "霜翼渡鸦",
+    pale_barrow_crows = "荒坟鸦群",
+    bp_mummy_champion = "黑金字塔木乃伊冠军",
+    bp_direwolf_champion = "黑金字塔狼王",
+    bgp_undead_orc_shaman = "兽人萨满死灵",
+    bgp_undead_orc_sky_raider = "兽人翼袭手死灵",
+    bgp_undead_orc_wyvern_rider = "兽人飞龙骑手死灵",
+    bgp_undead_goblin_bat_rider = "地精暗洞蝠骑手死灵",
+    bgp_undead_goblin_sky_hunter = "地精猎空蝠骑死灵",
+    bgp_undead_wild_wyvern_young = "亡灵双足飞龙幼龙",
+    bgp_undead_wild_wyvern = "亡灵双足飞龙",
+    bgp_undead_wild_gryphon = "亡灵狮鹫",
+    bgp_undead_wild_eagle = "亡灵巨鹰",
+    bgp_undead_frost_eagle = "亡灵寒岭巨鹰",
+    bgp_undead_bp_ash_vulture = "亡灵腐鹫",
+    bgp_undead_bp_flamewing_wyvern_boss = "亡灵炎翼双足飞龙"
 };
 
 S.enemyLabelsForScripts <- function( _scripts )

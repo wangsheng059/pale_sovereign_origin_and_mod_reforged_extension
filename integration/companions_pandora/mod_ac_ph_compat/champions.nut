@@ -130,6 +130,42 @@
 		Perks = ["scripts/skills/perks/perk_battle_forged", "scripts/skills/perks/perk_sundering_strikes", "scripts/skills/perks/perk_devastating_strikes", "scripts/skills/perks/perk_fearsome", "scripts/skills/perks/perk_reach_advantage"],
 		Brushes = { body = "bust_lindwurm_body_02", head = "bust_lindwurm_head_02" },
 		TailBrush = "bust_lindwurm_tail_02"
+	},
+	wild_wyvern = {
+		Label = "荒野双足飞龙",
+		Stats = { Hitpoints = 90, Bravery = 20, MeleeSkill = 10, RangedSkill = 8, MeleeDefense = 6, RangedDefense = 5 },
+		Armor = 30,
+		Perks = []
+	},
+	wild_gryphon = {
+		Label = "荒野狮鹫",
+		Stats = { Hitpoints = 90, Bravery = 20, MeleeSkill = 10, MeleeDefense = 7, RangedDefense = 5, Initiative = 15 },
+		Armor = 30,
+		Perks = []
+	},
+	wild_eagle = {
+		Label = "荒野巨鹰",
+		Stats = { Hitpoints = 40, Bravery = 20, MeleeSkill = 10, MeleeDefense = 8, RangedDefense = 6, Initiative = 20 },
+		Armor = 15,
+		Perks = []
+	},
+	frost_eagle = {
+		Label = "荒野寒岭巨鹰",
+		Stats = { Hitpoints = 45, Bravery = 20, MeleeSkill = 10, MeleeDefense = 8, RangedDefense = 6, Initiative = 20 },
+		Armor = 20,
+		Perks = []
+	},
+	bp_ash_vulture = {
+		Label = "荒野腐鹫",
+		Stats = { Hitpoints = 40, Bravery = 20, MeleeSkill = 10, RangedSkill = 8, MeleeDefense = 7, RangedDefense = 5 },
+		Armor = 15,
+		Perks = []
+	},
+	vampiric_bat = {
+		Label = "吸血巨蝠",
+		Stats = { Hitpoints = 30, Bravery = 20, MeleeSkill = 10, RangedSkill = 8, MeleeDefense = 8, RangedDefense = 8, Initiative = 20 },
+		Armor = 10,
+		Perks = []
 	}
 };
 
@@ -140,6 +176,16 @@
 	"bp_direwolf",
 	"bp_serpent",
 	"bp_lindwurm"
+];
+
+// Appended strictly after PermanentInjuries in library.nut so all existing SerializeQuirks indices 0..106 stay invariant.
+::AC_PH_Compat.FlightChampionOrder <- [
+	"wild_wyvern",
+	"wild_gryphon",
+	"wild_eagle",
+	"frost_eagle",
+	"bp_ash_vulture",
+	"vampiric_bat"
 ];
 
 ::AC_PH_Compat.getChampionQuirkID <- function( _key )
@@ -155,8 +201,25 @@
 // 被驯服的目标是冠军时，返回对应的冠军键；不是冠军或不支持的种类返回 null。
 ::AC_PH_Compat.getChampionKey <- function( _target )
 {
+	if (_target == null)
+		return null;
+
 	local isChampion = false;
 	try { isChampion = _target.m.IsMiniboss == true; } catch (e) { isChampion = false; }
+	if (!isChampion)
+	{
+		try { if ("isMiniboss" in _target && _target.isMiniboss()) isChampion = true; } catch (e0) {}
+	}
+	if (!isChampion)
+	{
+		try
+		{
+			local fl = _target.getFlags();
+			if (fl != null && fl.has("PaleWasChampion") && fl.get("PaleWasChampion"))
+				isChampion = true;
+		}
+		catch (e1) {}
+	}
 
 	if (!isChampion)
 		return null;
@@ -178,6 +241,13 @@
 
 	local et = _target.getType();
 	local ETC = ::Const.EntityType;
+
+	if (("WildWyvern" in ETC) && et == ETC.WildWyvern) return "wild_wyvern";
+	if (("WildGryphon" in ETC) && et == ETC.WildGryphon) return "wild_gryphon";
+	if (("WildEagle" in ETC) && et == ETC.WildEagle) return "wild_eagle";
+	if (("FrostEagle" in ETC) && et == ETC.FrostEagle) return "frost_eagle";
+	if (("BPAshVulture" in ETC) && et == ETC.BPAshVulture) return "bp_ash_vulture";
+	if (("VampiricBat" in ETC) && et == ETC.VampiricBat) return "vampiric_bat";
 
 	if (et == ETC.Direwolf) return "direwolf";
 	if (et == ETC.Hyena) return "hyena";

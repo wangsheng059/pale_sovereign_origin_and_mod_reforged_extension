@@ -3052,6 +3052,7 @@ MC.upgradeWorkshopMount <- function( _recipe, _mountUID )
     if (!this.payCost(_recipe.Reserve, _recipe.Money, _recipe.Items))
         return "材料或克朗不足。";
 
+    local oldRecSnap = M.cloneRecord(oldRec);
     local oldArmor = M.takeArmor(oldRec);
     local stash = ::World.Assets.getStash();
     stash.remove(item);
@@ -3079,6 +3080,8 @@ MC.upgradeWorkshopMount <- function( _recipe, _mountUID )
     M.storeRecord(newRec, false);
     S.followerAwardXP("embalmer", 2);
     ::World.State.updateTopbarAssets();
+    if ("triggerMountUpgradeAnimation" in S)
+        S.triggerMountUpgradeAnimation(oldRecSnap, newRec, "upgrade");
     return "旧骨架被拆开重锻，【" + M.Mounts[_recipe.From].Name + "】已升级为【" + outDef.Name + "】！";
 };
 
@@ -3181,6 +3184,7 @@ MC.executeCampBoneBind <- function( _sourceKind, _ref, _mode )
     local outDef = M.Mounts[outID];
     local durPct = rec.DurMax > 0 ? ::Math.maxf(0.50, rec.Dur.tofloat() / rec.DurMax.tofloat()) : 0.50;
 
+    local oldRecSnap = M.cloneRecord(rec);
     local oldArmor = M.takeArmor(rec);
     if (stashItem != null)
         ::World.Assets.getStash().remove(stashItem);
@@ -3226,6 +3230,8 @@ MC.executeCampBoneBind <- function( _sourceKind, _ref, _mode )
 
     S.followerAwardXP("embalmer", 2);
     ::World.State.updateTopbarAssets();
+    if ("triggerMountUpgradeAnimation" in S)
+        S.triggerMountUpgradeAnimation(oldRecSnap, newRec, _mode == "saltseal" ? "bind_salt" : "bind");
     local weakMsg = (_mode == "soulburn" && cost.WeakDays > 0 && !S.isAscended())
         ? ("；导师陷入" + (cost.WeakKind == "heavy" ? "重度" : "轻度") + "虚弱 " + cost.WeakDays + " 天")
         : "";
@@ -3292,6 +3298,8 @@ M.on("carrion.resolved", function( _context )
 // ───────────────────────── 13. Workshop Camp UI Pages ─────────────────────────
 MC.workshopHubPanel <- function( _event, _screen )
 {
+    if ("flushPendingMountUpgradeAnim" in S)
+        S.flushPendingMountUpgradeAnim();
     local carrion = M.getCarrion();
     local wrecks = this.stashMountItems(@(it, r) r.Wreck && M.Mounts[r.Mount].Undead);
     _screen.Text = "营地外缘搭起了简陋的骨架棚，防腐师与盗墓贼正在整理鞍具、残骨与粗盐。\n\n"
@@ -3447,6 +3455,8 @@ if ("reserveWorkshopPanel" in S)
     local origWorkshopPanel = S.reserveWorkshopPanel;
     S.reserveWorkshopPanel = function( _event, _screen )
     {
+        if ("flushPendingMountUpgradeAnim" in this)
+            this.flushPendingMountUpgradeAnim();
         origWorkshopPanel.call(this, _event, _screen);
         local carrionCnt = M.getCarrion().len();
         local label = "坐骑工坊（造骑、制甲、残骸修复与缚骨）" + (carrionCnt > 0 ? " [待收殓 " + carrionCnt + "]" : "");
@@ -3801,6 +3811,7 @@ MC.completeMountForgeSlot <- function( _town, _slot, _job )
         local packedMount = flags.get(S.forgeSlotFlag(_slot, "PaidMountRec"));
         if (typeof packedMount == "string" && packedMount != "")
             oldMountRec = M.unpack(packedMount);
+        local oldRecSnap = oldMountRec != null ? M.cloneRecord(oldMountRec) : null;
         local packedMount2 = flags.get(S.forgeSlotFlag(_slot, "PaidMountRec2"));
         if (typeof packedMount2 == "string" && packedMount2 != "")
         {
@@ -3832,6 +3843,12 @@ MC.completeMountForgeSlot <- function( _town, _slot, _job )
         }
         M.storeRecord(newRec, false);
         S.followerAwardXP("embalmer", 2);
+        local isUpgradeRecipe = (("IsUpgrade" in recipe) && recipe.IsUpgrade) || recipe.ReqMount != null;
+        if (isUpgradeRecipe && ("triggerMountUpgradeAnimation" in S))
+        {
+            local reqCnt = ("ReqMountCount" in recipe && recipe.ReqMountCount != null) ? recipe.ReqMountCount.tointeger() : 1;
+            S.triggerMountUpgradeAnimation(oldRecSnap, newRec, "upgrade", { Count = reqCnt, ReqMount = recipe.ReqMount, RecipeKey = recipe.Key });
+        }
         return "魂炉幽火熄灭，【" + outDef.Name + "】踏出炉膛，已归入仓库！";
     }
 
@@ -3861,6 +3878,7 @@ MC.completeMountForgeSlot <- function( _town, _slot, _job )
         }
         local outID = this.BoneBindMap[origMount.Mount];
         local outDef = M.Mounts[outID];
+        local oldRecSnap = M.cloneRecord(origMount);
         local oldArmor = M.takeArmor(origMount);
         local reused = this.claimMatchingOwnedFactoryArmor(origMount, oldArmor, outDef.FactoryArmor);
         local newRec = M.newRecord(outID, { FactoryGiven = true, Source = "forge_bind" });
@@ -3887,6 +3905,8 @@ MC.completeMountForgeSlot <- function( _town, _slot, _job )
         }
         M.storeRecord(newRec, false);
         S.followerAwardXP("embalmer", 2);
+        if ("triggerMountUpgradeAnimation" in S)
+            S.triggerMountUpgradeAnimation(oldRecSnap, newRec, "bind");
         return "魂炉缚骨成器，【" + M.Mounts[origMount.Mount].Name + "】已化为满耐久的【" + outDef.Name + "】！";
     }
 
@@ -4000,6 +4020,8 @@ if ("CastleJobs" in S)
     local origForgeMenuPanel = S.forgeMenuPanel;
     S.forgeMenuPanel = function( _screen, _town )
     {
+        if ("flushPendingMountUpgradeAnim" in this)
+            this.flushPendingMountUpgradeAnim();
         origForgeMenuPanel.call(this, _screen, _town);
         if (this.firstFreeCastleForgeSlot(_town) < 0)
             return;

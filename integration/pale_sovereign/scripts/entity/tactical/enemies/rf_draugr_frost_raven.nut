@@ -155,20 +155,26 @@ this.rf_draugr_frost_raven <- ::inherit("scripts/entity/tactical/actor", {
             else if (_skill != null && _skill.getProjectileType() == ::Const.ProjectileType.Javelin && ::doesBrushExist(root + "_dead_javelin"))
                 _tile.spawnDetail(root + "_dead_javelin", ::Const.Tactical.DetailFlag.Corpse, flip);
 
-            local corpse = clone ::Const.Corpse;
-            corpse.CorpseName = this.getName();
-            corpse.IsHeadAttached = true;
-            corpse.IsResurrectable = false;
-            corpse.Tile = _tile;
-            corpse.Items = this.getItems();
-            corpse.PaleFlyerVariant <- this.m.PaleFlyerVariant;
-            corpse.PaleSoloFlyerKey <- "rf_draugr_frost_raven";
+            local corpse = this.generateCorpse(_tile, _fatalityType, _killer);
             _tile.Properties.set("Corpse", corpse);
             ::Tactical.Entities.addCorpse(_tile);
         }
 
         this.getItems().dropAll(_tile, _killer, false);
         this.actor.onDeath(_killer, _skill, _tile, _fatalityType);
+    }
+
+    function generateCorpse( _tile, _fatalityType, _killer )
+    {
+        local corpse = clone ::Const.Corpse;
+        corpse.CorpseName = this.getName();
+        corpse.IsHeadAttached = true;
+        corpse.IsResurrectable = false;
+        corpse.Tile = _tile;
+        corpse.Items = this.getItems();
+        corpse.PaleFlyerVariant <- this.m.PaleFlyerVariant;
+        corpse.PaleSoloFlyerKey <- "rf_draugr_frost_raven";
+        return corpse;
     }
 
     function getLootForTile( _killer, _loot )

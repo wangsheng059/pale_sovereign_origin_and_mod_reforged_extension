@@ -1,8 +1,20 @@
-// Orc T3 Medium-Armor Flying Rider #3: (170 HP, 135/28 Fat, 72 MSk, 64 RSk, 460 XP, exact 35 armor weight for Poise, T3 wyvern_tamed + crude_wyvern_barding)
+// Orc T3 Medium-Armor Flying Rider #3: (230 HP, 150/30 Fat, 80 MSk, 72 RSk, 12 MDef, 5 RDef, 580 XP, exact 35 armor weight for Poise, T3 wyvern_tamed + crude_wyvern_barding)
 this.orc_wyvern_rider <- ::inherit("scripts/entity/tactical/actor", {
     m = {
-        PaleRiderVariant = 0
+        PaleRiderVariant = 0,
+        UseAxe = null
     },
+
+    function grantOrcMeleeMastery( _useAxe )
+    {
+        local removeID = _useAxe ? "perk.mastery.cleaver" : "perk.mastery.axe";
+        if (this.m.Skills.hasSkill(removeID))
+            this.m.Skills.removeByID(removeID);
+        local perkID = _useAxe ? "perk.mastery.axe" : "perk.mastery.cleaver";
+        local perkScript = _useAxe ? "scripts/skills/perks/perk_mastery_axe" : "scripts/skills/perks/perk_mastery_cleaver";
+        if (!this.m.Skills.hasSkill(perkID))
+            this.m.Skills.add(::new(perkScript));
+    }
 
     function setAppearance()
     {
@@ -16,7 +28,7 @@ this.orc_wyvern_rider <- ::inherit("scripts/entity/tactical/actor", {
     {
         this.m.Type = "OrcWyvernRider" in ::Const.EntityType ? ::Const.EntityType.OrcWyvernRider : ::Const.EntityType.OrcWarrior;
         this.m.BloodType = ::Const.BloodType.Red;
-        this.m.XP = 460;
+        this.m.XP = 580;
         this.m.BloodSplatterOffset = ::createVec(0, 0);
         this.m.DecapitateSplatterOffset = ::createVec(20, -20);
         this.m.ConfidentMoraleBrush = "icon_confident_orcs";
@@ -54,18 +66,18 @@ this.orc_wyvern_rider <- ::inherit("scripts/entity/tactical/actor", {
     {
         this.actor.onInit();
         local b = this.m.BaseProperties;
-        b.Hitpoints = 170;
-        b.Bravery = 80;
-        b.Stamina = 135;
-        b.MeleeSkill = 72;
-        b.RangedSkill = 64;
-        b.MeleeDefense = 0;
-        b.RangedDefense = -5;
+        b.Hitpoints = 230;
+        b.Bravery = 95;
+        b.Stamina = 150;
+        b.MeleeSkill = 80;
+        b.RangedSkill = 72;
+        b.MeleeDefense = 12;
+        b.RangedDefense = 5;
         b.Initiative = 122;
         b.FatigueEffectMult = 1.0;
         b.MoraleEffectMult = 1.0;
         b.ActionPoints = 9;
-        b.FatigueRecoveryRate = 28;
+        b.FatigueRecoveryRate = 30;
         b.Vision = 7;
         b.Reach = ::Reforged.Reach.Default.Orc;
 
@@ -122,24 +134,52 @@ this.orc_wyvern_rider <- ::inherit("scripts/entity/tactical/actor", {
         this.m.Skills.add(::new("scripts/skills/perks/perk_crippling_strikes"));
         this.m.Skills.add(::new("scripts/skills/perks/perk_battering_ram"));
         this.m.Skills.add(::new("scripts/skills/perks/perk_rf_menacing"));
+        this.m.Skills.add(::new("scripts/skills/perks/perk_berserk"));
+        this.m.Skills.add(::new("scripts/skills/perks/perk_steel_brow"));
+        this.m.Skills.add(::new("scripts/skills/perks/perk_fearsome"));
     }
 
     function assignRandomEquipment()
     {
-        local useAxe = ::Math.rand(1, 100) <= 50;
-        if (this.m.Items.hasEmptySlot(::Const.ItemSlot.Mainhand))
+        if (this.m.UseAxe == null)
+            this.m.UseAxe = ::Math.rand(1, 100) <= 50;
+        local useAxe = this.m.UseAxe;
+        local mainItem = this.m.Items.getItemAtSlot(::Const.ItemSlot.Mainhand);
+        if (mainItem == null)
         {
-            this.m.Items.equip(::new("scripts/items/weapons/greenskins/orc_javelin"));
+            mainItem = ::new("scripts/items/weapons/wyvern_bone_javelin");
+            this.m.Items.equip(mainItem);
         }
-        if (this.m.Items.hasEmptySlot(::Const.ItemSlot.Bag))
+
+        local hasNamedMain = mainItem != null && mainItem.isItemType(::Const.Items.ItemType.Named);
+        local hasNamedMeleeMain = hasNamedMain && !mainItem.isItemType(::Const.Items.ItemType.RangedWeapon);
+        local targetMeleeInBag = hasNamedMeleeMain ? 0 : 1;
+        local targetJavInBag = hasNamedMeleeMain ? 2 : 1;
+
+        local meleeInBag = 0;
+        local javInBag = 0;
+        foreach (bagItem in this.m.Items.getAllItemsAtSlot(::Const.ItemSlot.Bag))
         {
-            this.m.Items.addToBag(::new(useAxe ? "scripts/items/weapons/greenskins/orc_axe" : "scripts/items/weapons/greenskins/orc_cleaver"));
+            if (bagItem == null)
+                continue;
+            if (bagItem.isItemType(::Const.Items.ItemType.RangedWeapon))
+                javInBag += 1;
+            else
+                meleeInBag += 1;
         }
-        if (this.m.Items.hasEmptySlot(::Const.ItemSlot.Bag))
+
+        local meleeScript = useAxe ? "scripts/items/weapons/greenskins/orc_axe" : "scripts/items/weapons/greenskins/orc_cleaver";
+        while (meleeInBag < targetMeleeInBag && this.m.Items.hasEmptySlot(::Const.ItemSlot.Bag))
         {
-            this.m.Items.addToBag(::new("scripts/items/weapons/greenskins/orc_javelin"));
+            this.m.Items.addToBag(::new(meleeScript));
+            meleeInBag += 1;
         }
-        this.m.Skills.add(::new(useAxe ? "scripts/skills/perks/perk_mastery_axe" : "scripts/skills/perks/perk_mastery_cleaver"));
+        while (javInBag < targetJavInBag && this.m.Items.hasEmptySlot(::Const.ItemSlot.Bag))
+        {
+            this.m.Items.addToBag(::new("scripts/items/weapons/wyvern_bone_javelin"));
+            javInBag += 1;
+        }
+        this.grantOrcMeleeMastery(useAxe);
 
         // Exact 35 total armor weight (-22 + -13) for full Reforged Poise bonus
         if (this.m.Items.hasEmptySlot(::Const.ItemSlot.Body))
@@ -188,8 +228,72 @@ this.orc_wyvern_rider <- ::inherit("scripts/entity/tactical/actor", {
         if (!this.actor.makeMiniboss())
             return false;
         this.getSprite("miniboss").setBrush("bust_miniboss_greenskins");
-        this.m.Skills.add(::new("scripts/skills/perks/perk_killing_frenzy"));
-        this.m.Skills.add(::new("scripts/skills/perks/perk_stalwart"));
+
+        local curMain = this.m.Items.getItemAtSlot(::Const.ItemSlot.Mainhand);
+        if (curMain == null || !curMain.isItemType(::Const.Items.ItemType.Named))
+        {
+            if (curMain != null)
+            {
+                this.m.Items.unequip(curMain);
+            }
+            foreach (bagItem in clone this.m.Items.getAllItemsAtSlot(::Const.ItemSlot.Bag))
+            {
+                if (bagItem != null && !bagItem.isItemType(::Const.Items.ItemType.Named))
+                {
+                    this.m.Items.removeFromBag(bagItem);
+                }
+            }
+
+            // 1/3 named_orc_axe, 1/3 named_orc_cleaver, 1/3 named_wyvern_bone_javelin
+            local roll = ::Math.rand(1, 3);
+            local namedScript = "";
+            if (roll == 1)
+            {
+                this.m.UseAxe = true;
+                namedScript = "scripts/items/weapons/named/named_orc_axe";
+            }
+            else if (roll == 2)
+            {
+                this.m.UseAxe = false;
+                namedScript = "scripts/items/weapons/named/named_orc_cleaver";
+            }
+            else
+            {
+                if (this.m.UseAxe == null)
+                    this.m.UseAxe = ::Math.rand(1, 100) <= 50;
+                namedScript = "scripts/items/weapons/named/named_wyvern_bone_javelin";
+            }
+
+            this.m.Items.equip(::new(namedScript));
+
+            if (roll == 3)
+            {
+                local meleeBackup = this.m.UseAxe
+                    ? "scripts/items/weapons/greenskins/orc_axe"
+                    : "scripts/items/weapons/greenskins/orc_cleaver";
+                if (this.m.Items.hasEmptySlot(::Const.ItemSlot.Bag))
+                    this.m.Items.addToBag(::new(meleeBackup));
+                if (this.m.Items.hasEmptySlot(::Const.ItemSlot.Bag))
+                    this.m.Items.addToBag(::new("scripts/items/weapons/wyvern_bone_javelin"));
+            }
+            else
+            {
+                if (this.m.Items.hasEmptySlot(::Const.ItemSlot.Bag))
+                    this.m.Items.addToBag(::new("scripts/items/weapons/wyvern_bone_javelin"));
+                if (this.m.Items.hasEmptySlot(::Const.ItemSlot.Bag))
+                    this.m.Items.addToBag(::new("scripts/items/weapons/wyvern_bone_javelin"));
+            }
+        }
+        else if (this.m.UseAxe == null)
+        {
+            this.m.UseAxe = ::Math.rand(1, 100) <= 50;
+        }
+        this.grantOrcMeleeMastery(this.m.UseAxe);
+
+        if (!this.m.Skills.hasSkill("perk.killing_frenzy"))
+            this.m.Skills.add(::new("scripts/skills/perks/perk_killing_frenzy"));
+        if (!this.m.Skills.hasSkill("perk.stalwart"))
+            this.m.Skills.add(::new("scripts/skills/perks/perk_stalwart"));
         this.m.Skills.update();
         return true;
     }
@@ -215,25 +319,41 @@ this.orc_wyvern_rider <- ::inherit("scripts/entity/tactical/actor", {
                 _tile.spawnDetail(this.m.Items.getAppearance().CorpseArmor, ::Const.Tactical.DetailFlag.Corpse, flip).Scale = 0.9;
             if (_fatalityType != ::Const.FatalityType.Decapitated)
             {
-                local hd = _tile.spawnDetail(this.getSprite("head").getBrush().Name + "_dead", ::Const.Tactical.DetailFlag.Corpse, flip);
-                hd.Color = this.getSprite("head").Color;
-                hd.Saturation = this.getSprite("head").Saturation;
-                hd.Scale = 0.9;
+                local headName = this.getSprite("head").HasBrush ? this.getSprite("head").getBrush().Name : "bust_orc_03_head_01";
+                local headDead = headName + "_dead";
+                if (!::doesBrushExist(headDead))
+                {
+                    local rawHead = headName.find("bgpu_") == 0 ? headName.slice(5) : headName;
+                    headDead = ::doesBrushExist(rawHead + "_dead") ? (rawHead + "_dead") : "bust_orc_03_head_01_dead";
+                }
+                local hd = _tile.spawnDetail(headDead, ::Const.Tactical.DetailFlag.Corpse, flip);
+                if (hd != null)
+                {
+                    hd.Color = this.getSprite("head").Color;
+                    hd.Saturation = this.getSprite("head").Saturation;
+                    hd.Scale = 0.9;
+                }
                 if (this.m.Items.getAppearance().HelmetCorpse != "")
                     _tile.spawnDetail(this.m.Items.getAppearance().HelmetCorpse, ::Const.Tactical.DetailFlag.Corpse, flip).Scale = 0.9;
             }
             this.spawnTerrainDropdownEffect(_tile);
-            local corpse = clone ::Const.Corpse;
-            corpse.CorpseName = "兽人飞龙骑手";
-            corpse.Tile = _tile;
-            corpse.IsResurrectable = false;
-            corpse.IsConsumable = true;
-            corpse.Items = this.getItems();
-            corpse.IsHeadAttached = _fatalityType != ::Const.FatalityType.Decapitated;
+            local corpse = this.generateCorpse(_tile, _fatalityType, _killer);
             _tile.Properties.set("Corpse", corpse);
             ::Tactical.Entities.addCorpse(_tile);
         }
         this.getItems().dropAll(_tile, _killer, flip);
         this.actor.onDeath(_killer, _skill, _tile, _fatalityType);
+    }
+
+    function generateCorpse( _tile, _fatalityType, _killer )
+    {
+        local corpse = clone ::Const.Corpse;
+        corpse.CorpseName = "兽人飞龙骑手";
+        corpse.Tile = _tile;
+        corpse.IsResurrectable = false;
+        corpse.IsConsumable = true;
+        corpse.Items = this.getItems();
+        corpse.IsHeadAttached = _fatalityType != ::Const.FatalityType.Decapitated;
+        return corpse;
     }
 });

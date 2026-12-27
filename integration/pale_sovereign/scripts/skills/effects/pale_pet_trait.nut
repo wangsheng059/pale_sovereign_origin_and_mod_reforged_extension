@@ -19,6 +19,57 @@ this.pale_pet_trait <- ::inherit("scripts/skills/skill", {
         this.m.IconDisabled = soul.Icon + "_sw.png";
     }
 
+    function getTooltip()
+    {
+        local ret = this.skill.getTooltip();
+        switch (this.m.Species)
+        {
+            case 26:
+                ret.push({ id = 10, type = "text", icon = "ui/icons/health.png", text = ::MSU.Text.colorPositive("+15") + " 最大生命值" });
+                ret.push({ id = 11, type = "text", icon = "ui/icons/armor_damage.png", text = ::MSU.Text.colorPositive("+15%") + " 对护甲伤害" });
+                ret.push({ id = 12, type = "text", icon = "ui/icons/direct_damage.png", text = ::MSU.Text.colorPositive("+8%") + " 穿甲伤害比例" });
+                ret.push({ id = 13, type = "text", icon = "ui/icons/special.png", text = "近战攻击造成生命伤害时施加 2 回合【双足飞龙剧毒】" });
+                break;
+            case 27:
+                ret.push({ id = 10, type = "text", icon = "ui/icons/melee_skill.png", text = ::MSU.Text.colorPositive("+5") + " 近战技能" });
+                ret.push({ id = 11, type = "text", icon = "ui/icons/initiative.png", text = ::MSU.Text.colorPositive("+12") + " 主动值" });
+                ret.push({ id = 12, type = "text", icon = "ui/icons/bravery.png", text = ::MSU.Text.colorPositive("+10") + " 决心" });
+                ret.push({ id = 13, type = "text", icon = "ui/icons/regular_damage.png", text = "攻击生命值低于 50% 的敌人时造成的伤害 " + ::MSU.Text.colorPositive("+15%") });
+                ret.push({ id = 14, type = "text", icon = "ui/icons/morale.png", text = "近战攻击造成生命伤害时使目标进行 " + ::MSU.Text.colorNegative("−10") + " 士气检定" });
+                break;
+            case 28:
+                ret.push({ id = 10, type = "text", icon = "ui/icons/bravery.png", text = ::MSU.Text.colorPositive("+15") + " 决心" });
+                ret.push({ id = 11, type = "text", icon = "ui/icons/fatigue.png", text = ::MSU.Text.colorPositive("+3") + " 每回合疲劳值恢复" });
+                ret.push({ id = 12, type = "text", icon = "ui/icons/regular_damage.png", text = "周围 3 格内友方亡灵造成的伤害 " + ::MSU.Text.colorPositive("+8%") });
+                ret.push({ id = 13, type = "text", icon = "ui/icons/special.png", text = "攻击命中施加 1 回合【图腾咒蚀】（近战防御、远程防御 −8，造成的伤害 −10%）" });
+                break;
+            case 29:
+                ret.push({ id = 10, type = "text", icon = "ui/icons/vision.png", text = "不受夜间视野与命中惩罚影响，视野 " + ::MSU.Text.colorPositive("+1") });
+                ret.push({ id = 11, type = "text", icon = "ui/icons/ranged_defense.png", text = ::MSU.Text.colorPositive("+6") + " 远程防御" });
+                ret.push({ id = 12, type = "text", icon = "ui/icons/special.png", text = "造成临时伤所需的伤害阈值 " + ::MSU.Text.colorPositive("−25%") });
+                ret.push({ id = 13, type = "text", icon = "ui/icons/regular_damage.png", text = "攻击腾空、被网住或定身、或已带有临时伤的敌人时：命中率 " + ::MSU.Text.colorPositive("+10") + "、造成的伤害 " + ::MSU.Text.colorPositive("+15%") });
+                break;
+            case 30:
+                ret.push({ id = 10, type = "text", icon = "ui/icons/vision.png", text = ::MSU.Text.colorPositive("+2") + " 视野" });
+                ret.push({ id = 11, type = "text", icon = "ui/icons/initiative.png", text = ::MSU.Text.colorPositive("+15") + " 主动值" });
+                ret.push({ id = 12, type = "text", icon = "ui/icons/melee_defense.png", text = ::MSU.Text.colorPositive("+5") + " 近战防御" });
+                ret.push({ id = 13, type = "text", icon = "ui/icons/regular_damage.png", text = "处于更高地势或攻击腾空目标时造成的伤害 " + ::MSU.Text.colorPositive("+10%") });
+                ret.push({ id = 14, type = "text", icon = "ui/icons/special.png", text = "攻击命中施加 1 回合【鹰爪失衡】（近战技能 −10，远程防御 −10，主动值 −15）" });
+                break;
+        }
+        return ret;
+    }
+
+    function onAdded()
+    {
+        if (this.m.Species == 19)
+            this.syncClericSoulAura();
+        else if (this.m.Species == 22)
+            this.syncBansheeSoulAura();
+        else if (this.m.Species == 28)
+            this.syncShamanSoulAura();
+    }
+
     function heal( _pct )
     {
         local actor = this.getContainer().getActor();
@@ -110,6 +161,31 @@ this.pale_pet_trait <- ::inherit("scripts/skills/skill", {
                 _properties.HitChance[::Const.BodyPart.Head] += 15;
                 _properties.DamageAgainstMult[::Const.BodyPart.Head] += 0.20;
                 break;
+            case 26:
+                _properties.Hitpoints += 15;
+                _properties.DamageArmorMult *= 1.15;
+                _properties.DamageDirectAdd += 0.08;
+                break;
+            case 27:
+                _properties.MeleeSkill += 5;
+                _properties.Initiative += 12;
+                _properties.Bravery += 10;
+                break;
+            case 28:
+                _properties.Bravery += 15;
+                _properties.FatigueRecoveryRate += 3;
+                break;
+            case 29:
+                _properties.IsAffectedByNight = false;
+                _properties.Vision += 1;
+                _properties.RangedDefense += 6;
+                _properties.ThresholdToInflictInjuryMult *= 0.75;
+                break;
+            case 30:
+                _properties.Vision += 2;
+                _properties.Initiative += 15;
+                _properties.MeleeDefense += 5;
+                break;
         }
     }
 
@@ -124,6 +200,8 @@ this.pale_pet_trait <- ::inherit("scripts/skills/skill", {
             this.syncClericSoulAura();
         else if (this.m.Species == 22)
             this.syncBansheeSoulAura();
+        else if (this.m.Species == 28)
+            this.syncShamanSoulAura();
     }
 
     function syncClericSoulAura()
@@ -169,18 +247,45 @@ this.pale_pet_trait <- ::inherit("scripts/skills/skill", {
         }
     }
 
+    function syncShamanSoulAura( _refreshOnly = false )
+    {
+        if (this.m.Species != 28 || !("State" in ::Tactical) || ::Tactical.State == null || !("Entities" in ::Tactical) || ::Tactical.Entities == null)
+            return;
+        local container = this.getContainer();
+        local actor = container != null ? container.getActor() : null;
+        if (actor == null || ::MSU.isNull(actor))
+            return;
+        if (!_refreshOnly && (!actor.isAlive() || !actor.isPlacedOnMap()))
+            return;
+        foreach (a in ::Tactical.Entities.getAllInstancesAsArray())
+        {
+            if (a == null || ::MSU.isNull(a) || !a.isAlive() || a.isDying() || !a.isPlacedOnMap())
+                continue;
+            if (!a.isAlliedWith(actor) || !::PaleSovereign.isUndeadTarget(a))
+                continue;
+            if (!_refreshOnly && !a.getSkills().hasSkill("effects.pale_soul_shaman_aura"))
+                a.getSkills().add(::new("scripts/skills/effects/pale_soul_shaman_aura_effect"));
+            else if (a.getSkills().hasSkill("effects.pale_soul_shaman_aura"))
+                a.setDirty(true);
+        }
+    }
+
     function onMovementFinished( _tile )
     {
         if (this.m.Species == 19)
             this.syncClericSoulAura();
         else if (this.m.Species == 22)
             this.syncBansheeSoulAura();
+        else if (this.m.Species == 28)
+            this.syncShamanSoulAura();
     }
 
     function onDeath( _fatalityType )
     {
         if (this.m.Species == 22)
             this.syncBansheeSoulAura(true);
+        else if (this.m.Species == 28)
+            this.syncShamanSoulAura(true);
     }
 
     function hasNegativeEffectOnTarget( _target )
@@ -192,7 +297,8 @@ this.pale_pet_trait <- ::inherit("scripts/skills/skill", {
             return false;
         foreach (id in [
             "effects.pale_crusader_indicted", "effects.bgp_curse_of_ages", "effects.bgp_fly_swarm",
-            "effects.pale_blind", "effects.bleeding", "effects.poison", "effects.spider_poison",
+            "effects.pale_blind", "effects.pale_wyvern_poison", "effects.pale_soul_totem_curse",
+            "effects.pale_soul_eagle_offbalance", "effects.bleeding", "effects.poison", "effects.spider_poison",
             "effects.goblin_poison", "effects.dazed", "effects.rf_dazed", "effects.staggered",
             "effects.stunned", "effects.rooted", "effects.net", "effects.web", "effects.overwhelmed"
         ])
@@ -223,6 +329,47 @@ this.pale_pet_trait <- ::inherit("scripts/skills/skill", {
                 _properties.DamageTotalMult *= 1.15;
             }
         }
+        else if (this.m.Species == 27)
+        {
+            if (_targetEntity.getHitpoints() * 2 < _targetEntity.getHitpointsMax())
+                _properties.DamageTotalMult *= 1.15;
+        }
+        else if (this.m.Species == 29)
+        {
+            local F = ("Flight" in ::PaleSovereign) ? ::PaleSovereign.Flight : null;
+            local isAir = F != null && ("isAirborne" in F) && F.isAirborne(_targetEntity);
+            local isNetOrRoot = _targetEntity.getCurrentProperties().IsRooted;
+            local tSk = _targetEntity.getSkills();
+            if (!isNetOrRoot && tSk != null)
+            {
+                foreach (rid in ["effects.net", "effects.web", "effects.rooted", "effects.kraken_ensnare", "effects.serpent_ensnare"])
+                {
+                    if (tSk.hasSkill(rid))
+                    {
+                        isNetOrRoot = true;
+                        break;
+                    }
+                }
+            }
+            local isInjured = tSk != null && tSk.hasSkillOfType(::Const.SkillType.TemporaryInjury);
+            if (isAir || isNetOrRoot || isInjured)
+            {
+                _properties.MeleeSkill += 10;
+                _properties.RangedSkill += 10;
+                _properties.DamageTotalMult *= 1.15;
+            }
+        }
+        else if (this.m.Species == 30)
+        {
+            local F = ("Flight" in ::PaleSovereign) ? ::PaleSovereign.Flight : null;
+            local isAir = F != null && ("isAirborne" in F) && F.isAirborne(_targetEntity);
+            local container = this.getContainer();
+            local actor = container != null ? container.getActor() : null;
+            local highGround = actor != null && !::MSU.isNull(actor) && actor.isPlacedOnMap() && _targetEntity.isPlacedOnMap()
+                && actor.getTile().Level > _targetEntity.getTile().Level;
+            if (isAir || highGround)
+                _properties.DamageTotalMult *= 1.10;
+        }
     }
 
     function onTurnStart()
@@ -235,6 +382,8 @@ this.pale_pet_trait <- ::inherit("scripts/skills/skill", {
             this.syncBansheeSoulAura();
         else if (this.m.Species == 23)
             this.heal(0.05);
+        else if (this.m.Species == 28)
+            this.syncShamanSoulAura();
     }
 
     function onTargetHit( _skill, _target, _part, _hp, _armor )
@@ -273,6 +422,44 @@ this.pale_pet_trait <- ::inherit("scripts/skills/skill", {
                     _target.setDirty(true);
                 }
             }
+        }
+        else if (this.m.Species == 26 && _hp >= 1 && !_skill.isRanged() && _target != null && !::MSU.isNull(_target) && _target.isAlive() && !_target.isDying())
+        {
+            if (!_target.getCurrentProperties().IsImmuneToPoison && !_target.getFlags().has("undead"))
+            {
+                local poison = _target.getSkills().getSkillByID("effects.pale_wyvern_poison");
+                if (poison == null)
+                {
+                    local pEff = ::new("scripts/skills/effects/pale_wyvern_poison_effect");
+                    pEff.m.TurnsLeft = 2;
+                    _target.getSkills().add(pEff);
+                }
+                else
+                {
+                    poison.m.TurnsLeft = ::Math.max(poison.m.TurnsLeft, 2);
+                }
+            }
+        }
+        else if (this.m.Species == 27 && _hp >= 1 && !_skill.isRanged() && _target != null && !::MSU.isNull(_target) && _target.isAlive() && !_target.isDying())
+        {
+            if (_target.getMoraleState() != ::Const.MoraleState.Ignore)
+                _target.checkMorale(-1, -10, ::Const.MoraleCheckType.MentalAttack);
+        }
+        else if (this.m.Species == 28 && _target != null && !::MSU.isNull(_target) && _target.isAlive() && !_target.isDying())
+        {
+            local curse = _target.getSkills().getSkillByID("effects.pale_soul_totem_curse");
+            if (curse == null)
+                _target.getSkills().add(::new("scripts/skills/effects/pale_soul_totem_curse_effect"));
+            else
+                curse.m.Turns = 1;
+        }
+        else if (this.m.Species == 30 && _target != null && !::MSU.isNull(_target) && _target.isAlive() && !_target.isDying())
+        {
+            local offbal = _target.getSkills().getSkillByID("effects.pale_soul_eagle_offbalance");
+            if (offbal == null)
+                _target.getSkills().add(::new("scripts/skills/effects/pale_soul_eagle_offbalance_effect"));
+            else
+                offbal.m.Turns = 1;
         }
     }
 

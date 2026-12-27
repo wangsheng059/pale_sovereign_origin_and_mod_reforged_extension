@@ -245,6 +245,20 @@ foreach (pair in ::AC_PH_Compat.PermanentInjuries)
 	C.SerializeQuirksByID[pair[0]] <- C.SerializeQuirks.len() - 1;
 }
 
+// Append flying beast champion quirks strictly after PermanentInjuries so existing indices 0..106 never shift.
+if ("FlightChampionOrder" in ::AC_PH_Compat)
+{
+	foreach (key in ::AC_PH_Compat.FlightChampionOrder)
+	{
+		local id = ::AC_PH_Compat.getChampionQuirkID(key);
+		if (id in C.SerializeQuirksByID)
+			continue;
+		C.SerializeQuirks.push(id);
+		C.DeserializeQuirks.push(::AC_PH_Compat.getChampionQuirkScript(key));
+		C.SerializeQuirksByID[id] <- C.SerializeQuirks.len() - 1;
+	}
+}
+
 // 1.2.7: Wild tamed beasts start with 0 extra BasicQuirks (only species racial/innate abilities) and 100% template HP
 // (non-HP 7-stat restraint is applied dynamically in combat via effects.ac_tamed_restraint);
 // store dogs, crafted Warwolf/Dreadwolf, and unique NE_Ghost stay unchanged.

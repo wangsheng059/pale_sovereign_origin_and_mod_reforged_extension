@@ -290,6 +290,8 @@
     P.runPaleMounts = function (ui, call, arg) {
         var self = this;
         if (ui.applying) return;
+        ui.armed = "";
+        ui.leaving = false;
         if (dirty(ui)) { this.sayPaleMounts(ui, "先点「确定」或「撤销」，再办这件事。", true); return; }
         ui.applying = true;
         SQ.call(this.mSQHandle, call, arg, function (r) { self.donePaleMounts(ui, r); });
@@ -310,6 +312,7 @@
 
     // 要付出代价的按钮点两次才生效
     P.armPaleMounts = function (ui, key, text, go) {
+        if (ui.applying) return;
         if (ui.armed === key) { ui.armed = ""; go(); return; }
         ui.armed = key;
         this.sayPaleMounts(ui, text, true);
@@ -336,8 +339,8 @@
         }
         function tab(key, text) { return '<div class="pl-tab' + (ui.tab === key ? " is-on" : "") + '" data-t="' + key + '">' + text + "</div>"; }
         ui.tabs.html(html + "</em>");
-        ui.tabs.find(".pl-tab").on("click", function () { ui.tab = $(this).attr("data-t"); ui.filter = ""; ui.page = -1; ui.blocked = false; self.drawPaleMounts(ui, true); });
-        ui.tabs.find(".pm-chip").on("click", function () { var f = $(this).attr("data-f"); ui.filter = ui.filter === f ? "" : f; self.drawPaleMounts(ui, true); });
+        ui.tabs.find(".pl-tab").on("click", function () { ui.tab = $(this).attr("data-t"); ui.filter = ""; ui.page = -1; ui.blocked = false; ui.armed = ""; ui.say1 = ""; ui.leaving = false; self.drawPaleMounts(ui, true); });
+        ui.tabs.find(".pm-chip").on("click", function () { var f = $(this).attr("data-f"); ui.filter = ui.filter === f ? "" : f; ui.armed = ""; ui.say1 = ""; ui.leaving = false; self.drawPaleMounts(ui, true); });
 
         var top = first ? 0 : ui.list.scrollTop();
         html = "";
@@ -349,6 +352,8 @@
         });
         ui.list.find(".pl-go").on("click", function (ev) {
             ev.stopPropagation();
+            if (ui.applying) return;
+            ui.leaving = false;
             ui.rows[+$(this).closest(".pm-row").attr("data-i")].act[+$(this).attr("data-a")](self);
         });
         if (first && ui.sel[ui.tab]) this.showPaleMountsRow(ui);
@@ -361,6 +366,8 @@
         ui.sel[ui.tab] = key;
         ui.page = -1;
         ui.armed = "";
+        ui.say1 = "";
+        ui.leaving = false;
         this.drawPaleMounts(ui);
     };
 
@@ -551,6 +558,9 @@
             ui.strip[ui.tab] = $(this).attr("data-s");
             ui.page = -1;
             ui.blocked = false;
+            ui.armed = "";
+            ui.say1 = "";
+            ui.leaving = false;
             self.drawPaleMounts(ui);
         });
         var acts = ui.card.find(".pm-acts");
@@ -568,8 +578,8 @@
         ui.page = Math.min(ui.page, pages - 1);
         barEl.html("<b>" + title + "</b><span>点一下先看对比，不会马上生效</span>" + (off ? '<div class="pm-chip' + (ui.blocked ? " is-on" : "") + '">' + (ui.blocked ? "收起不能用的" : "显示不能用的 " + off) + "</div>" : "") +
             (pages > 1 ? '<em><i class="pm-turn is-back"></i>' + (ui.page + 1) + " / " + pages + '<i class="pm-turn"></i></em>' : ""));
-        ui.turnPage = function (n) { var to = Math.max(0, Math.min(pages - 1, ui.page + n)); if (to !== ui.page) { ui.page = to; self.drawPaleMountsCard(ui); } };
-        barEl.find(".pm-chip").on("click", function () { ui.blocked = !ui.blocked; ui.page = 0; self.drawPaleMountsCard(ui); });
+        ui.turnPage = function (n) { var to = Math.max(0, Math.min(pages - 1, ui.page + n)); if (to !== ui.page) { ui.page = to; ui.armed = ""; ui.say1 = ""; ui.leaving = false; self.drawPaleMountsCard(ui); self.drawPaleMountsFoot(ui); } };
+        barEl.find(".pm-chip").on("click", function () { ui.blocked = !ui.blocked; ui.page = 0; ui.armed = ""; ui.say1 = ""; ui.leaving = false; self.drawPaleMountsCard(ui); self.drawPaleMountsFoot(ui); });
         barEl.find(".pm-turn").on("click", function () { ui.turnPage($(this).hasClass("is-back") ? -1 : 1); });
         var html = "";
         for (i = ui.page * PER; i < Math.min(list.length, (ui.page + 1) * PER); ++i) {
@@ -578,7 +588,12 @@
         }
         box.html(html || '<div class="pl-none">' + none + "</div>").children(".pm-pick").on("click", function () {
             var x = list[+$(this).attr("data-i")];
-            if (x.block || x.on) return;
+            if (ui.applying || x.block || x.on) return;
+            if (x.immediate) {
+                ui.leaving = false;
+                x.go();
+                return;
+            }
             ui.say1 = "";
             ui.armed = "";
             ui.leaving = false;
@@ -650,9 +665,10 @@
     // 尸妖王可以拿随葬品召回生前的战马
     function lichPicks(self, ui, w) {
         return w.lichRecallOptions.map(function (o) {
-            return { id: o.key, icon: pic("skills/pale_mounted_status.png"), name: "召回旧骑", sub: o.name.replace(/（.*$/, "") + " ×" + o.need, rank: 0, foot: "现有 " + o.held + (o.needsFavConfirm ? "，含收藏" : ""), block: o.canPay ? "" : "随葬品不够：" + o.name + " ×" + o.need + "，现有 " + o.held,
+            var favWarn = o.needsFavConfirm ? "（含已收藏物品，召回将一并消耗）" : "";
+            return { id: o.key, immediate: true, icon: pic("skills/pale_mounted_status.png"), name: "召回旧骑", sub: o.name.replace(/（.*$/, "") + " ×" + o.need, rank: 0, foot: "现有 " + o.held + (o.needsFavConfirm ? "，含收藏" : ""), block: o.canPay ? "" : "随葬品不够：" + o.name + " ×" + o.need + "，现有 " + o.held,
                 go: function () {
-                    self.armPaleMounts(ui, "lich" + o.key, "献上 " + o.need + " 件" + o.name + "，召回" + w.name + "生前的战马并配发重骑士枪（原单手武器留于背包备用）。再点一次就办。", function () {
+                    self.armPaleMounts(ui, "lich" + o.key, "献上 " + o.need + " 件" + o.name + favWarn + "，召回" + w.name + "生前的战马并配发重骑士枪（原单手武器留于背包备用）。再点一次就办。", function () {
                         self.runPaleMounts(ui, "onPaleMountsLichRecall", { coffinKey: w.coffinKey, groupKey: o.key, includeFavorites: !!o.needsFavConfirm });
                     });
                 } };

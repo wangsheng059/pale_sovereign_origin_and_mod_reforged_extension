@@ -2984,7 +2984,7 @@ U.computeRidePreview = function( _riderInfo, _mountRec, _armorRec, _rides )
     if ("getHoverFatigue" in F)
         out.hoverFatigue = F.getHoverFatigue(riderArg, _mountRec.Mount, armorID, wingInj, false);
     if ("getOpenBattleHoverTurns" in F)
-        out.openHoverTurns = F.getOpenBattleHoverTurns(riderArg, _mountRec.Mount, armorID, isSpec);
+        out.openHoverTurns = F.getOpenBattleHoverTurns(riderArg, _mountRec.Mount, armorID, isSpec, M.isChampRecord(_mountRec));
     if (bro == null && out.hoverFatigue != null)
     {
         // Guard coffin/table preview turns in case F.getOpenBattleHoverTurns passes scalar load internally
@@ -3099,7 +3099,7 @@ M.recordTooltip = function( _record, _selectedBro = null )
         {
             local isSpecBro = this.isGhostRider(bro) || (FU.resolveActorSelfWeight(bro) == 0);
             local broHover = ("getHoverFatigue" in F) ? F.getHoverFatigue(bro, _record.Mount, _record.Armor, false, false) : emptyHover;
-            local broTurns = ("getOpenBattleHoverTurns" in F) ? F.getOpenBattleHoverTurns(bro, _record.Mount, _record.Armor, isSpecBro) : 0;
+            local broTurns = ("getOpenBattleHoverTurns" in F) ? F.getOpenBattleHoverTurns(bro, _record.Mount, _record.Armor, isSpecBro, this.isChampRecord(_record)) : 0;
             ret.push({
                 id = 63,
                 type = "text",
@@ -3496,18 +3496,47 @@ mod.hookTree("scripts/items/accessory/accessory", function(q)
     q.getTooltip = @(__original) function()
     {
         local ret = __original();
-        if (typeof ret != "array" || !("inspectSoloFlyerPetItem" in S))
+        if (typeof ret != "array")
             return ret;
-        local info = null;
-        try { info = S.inspectSoloFlyerPetItem(this); } catch (e) { info = null; }
-        if (info == null)
-            return ret;
-        if (!FU.tooltipContains(ret, "每回合净回复疲劳"))
-            ret.push({ id = 61, type = "text", icon = "ui/icons/vision.png", text = info.summaryLine });
-        if (!FU.tooltipContains(ret, "不会力竭"))
-            ret.push({ id = 62, type = "text", icon = "ui/icons/special.png", text = info.ruleLine });
-        if (info.cannotSaddle && !FU.tooltipContains(ret, "不能上鞍"))
-            ret.push({ id = 63, type = "text", icon = "ui/tooltips/warning.png", text = ::MSU.Text.colorNegative("不能上鞍") });
+        if ("inspectSoloFlyerPetItem" in S)
+        {
+            local info = null;
+            try { info = S.inspectSoloFlyerPetItem(this); } catch (e) { info = null; }
+            if (info != null)
+            {
+                if (!FU.tooltipContains(ret, "每回合净回复疲劳"))
+                    ret.push({ id = 61, type = "text", icon = "ui/icons/vision.png", text = info.summaryLine });
+                if (!FU.tooltipContains(ret, "不会力竭"))
+                    ret.push({ id = 62, type = "text", icon = "ui/icons/special.png", text = info.ruleLine });
+                if (info.cannotSaddle && !FU.tooltipContains(ret, "不能上鞍"))
+                    ret.push({ id = 63, type = "text", icon = "ui/tooltips/warning.png", text = ::MSU.Text.colorNegative("不能上鞍") });
+            }
+        }
+        if ("Pets" in M && M.Pets != null && ("isCompanionItem" in M.Pets) && M.Pets.isCompanionItem(this))
+        {
+            local smap = null;
+            try { smap = M.Pets.getSaddleMapping(this); } catch (eSM) { smap = null; }
+            if (smap != null && ("Eligible" in smap) && smap.Eligible && (smap.MountID in M.Mounts))
+            {
+                local mName = M.Mounts[smap.MountID].Name;
+                if (smap.IsChampion)
+                {
+                    if (!FU.tooltipContains(ret, "可上鞍转化为"))
+                        ret.push({ id = 64, type = "text", icon = "ui/icons/special.png", text = "[color=#d8a848]可上鞍转化为【★ 冠军·" + mName + "】（" + smap.Tier + " 阶）[/color]" });
+                    if (!FU.tooltipContains(ret, "冠军血统"))
+                        ret.push({ id = 65, type = "text", icon = "ui/icons/special.png", text = M.champBloodlineText(smap.MountID, true) });
+                }
+                else if (!FU.tooltipContains(ret, "可上鞍转化为"))
+                {
+                    local stepLv = ("SaddleStepUpLevel" in M.Pets) ? M.Pets.SaddleStepUpLevel : 7;
+                    local noChampJuvenile = (smap.Key == "WildWyvernYoung" || smap.Key == "BGP_wild_wyvern_young");
+                    local upHint = (smap.BaseMount != smap.UpgradedMount && smap.Level < stepLv && (smap.UpgradedMount in M.Mounts))
+                        ? ("；" + stepLv + (noChampJuvenile ? " 级升为【" : " 级或冠军升为【") + M.Mounts[smap.UpgradedMount].Name + "】")
+                        : "";
+                    ret.push({ id = 64, type = "text", icon = "ui/icons/special.png", text = "可上鞍转化为【" + mName + "】（" + smap.Tier + " 阶" + upHint + "）" });
+                }
+            }
+        }
         return ret;
     };
 });

@@ -1,0 +1,376 @@
+{
+  "elapsed_sec": 139.89,
+  "installed_to_mod": false,
+  "total_staged_files": 271,
+  "total_brushes": 639,
+  "brushes": {
+    "pale_charge_marks.brush": {
+      "atlas_wh": [
+        512,
+        256
+      ],
+      "brush_count": 14,
+      "eof_ok": true,
+      "uv_overlap": 0
+    },
+    "pale_flight_p3_fx.brush": {
+      "atlas_wh": [
+        1024,
+        512
+      ],
+      "brush_count": 30,
+      "eof_ok": true,
+      "uv_overlap": 0
+    },
+    "pale_flight_p3_icons.brush": {
+      "atlas_wh": [
+        512,
+        256
+      ],
+      "brush_count": 40,
+      "eof_ok": true,
+      "uv_overlap": 0
+    },
+    "pale_marmor_wyvern.brush": {
+      "atlas_wh": [
+        2048,
+        512
+      ],
+      "brush_count": 192,
+      "eof_ok": true,
+      "uv_overlap": 0
+    },
+    "pale_mounts_wyvern.brush": {
+      "atlas_wh": [
+        2048,
+        1024
+      ],
+      "brush_count": 216,
+      "eof_ok": true,
+      "uv_overlap": 0
+    },
+    "pale_mounts_wyvern_wrecks.brush": {
+      "atlas_wh": [
+        512,
+        512
+      ],
+      "brush_count": 20,
+      "eof_ok": true,
+      "uv_overlap": 0
+    },
+    "pale_orc_flight.brush": {
+      "atlas_wh": [
+        1024,
+        512
+      ],
+      "brush_count": 48,
+      "eof_ok": true,
+      "uv_overlap": 0
+    },
+    "pale_orc_flight_corpse_marks.brush": {
+      "atlas_wh": [
+        256,
+        256
+      ],
+      "brush_count": 8,
+      "eof_ok": true,
+      "uv_overlap": 0
+    },
+    "pale_wyvern_beasts.brush": {
+      "atlas_wh": [
+        1024,
+        1024
+      ],
+      "brush_count": 70,
+      "eof_ok": true,
+      "uv_overlap": 0
+    },
+    "pale_wyvern_world.brush": {
+      "atlas_wh": [
+        256,
+        128
+      ],
+      "brush_count": 1,
+      "eof_ok": true,
+      "uv_overlap": 0
+    }
+  },
+  "loading_screen_1080p": {
+    "median_y": 72.76,
+    "p90_p10": 69.83,
+    "lap_rms": 14.39,
+    "local_rms": 11.17
+  },
+  "solo_wyverns_audit": {
+    "bust_wild_wyvern_young": {
+      "pedestal": {
+        "tilt_deg": 0.0,
+        "mean_dy": 0.549,
+        "miss": 0
+      },
+      "grounded_top_y": 18.0,
+      "air_top_y": 28.0,
+      "folded_px": 4524,
+      "wingdmg_px": 4041,
+      "spill": 0,
+      "white_edge": 0
+    },
+    "bust_wild_wyvern_young_v1": {
+      "pedestal": {
+        "tilt_deg": 0.0,
+        "mean_dy": 0.549,
+        "miss": 0
+      },
+      "grounded_top_y": 18.0,
+      "air_top_y": 28.0,
+      "folded_px": 4524,
+      "wingdmg_px": 4041,
+      "spill": 0,
+      "white_edge": 0
+    },
+    "bust_wild_wyvern_young_v2": {
+      "pedestal": {
+        "tilt_deg": 0.0,
+        "mean_dy": 0.549,
+        "miss": 0
+      },
+      "grounded_top_y": 18.0,
+      "air_top_y": 28.0,
+      "folded_px": 4524,
+      "wingdmg_px": 4041,
+      "spill": 0,
+      "white_edge": 0
+    },
+    "bust_wild_wyvern_young_v3": {
+      "pedestal": {
+        "tilt_deg": 0.0,
+        "mean_dy": 0.549,
+        "miss": 0
+      },
+      "grounded_top_y": 18.0,
+      "air_top_y": 28.0,
+      "folded_px": 4524,
+      "wingdmg_px": 4041,
+      "spill": 0,
+      "white_edge": 0
+    },
+    "wild_wyvern_young_variant_ious": [
+      1.0,
+      1.0,
+      1.0
+    ],
+    "bust_wild_wyvern": {
+      "pedestal": {
+        "tilt_deg": 0.0,
+        "mean_dy": 0.595,
+        "miss": 0
+      },
+      "grounded_top_y": 29.0,
+      "air_top_y": 35.0,
+      "folded_px": 5938,
+      "wingdmg_px": 5441,
+      "spill": 2,
+      "white_edge": 0
+    },
+    "bust_wild_wyvern_v1": {
+      "pedestal": {
+        "tilt_deg": 0.0,
+        "mean_dy": 0.595,
+        "miss": 0
+      },
+      "grounded_top_y": 29.0,
+      "air_top_y": 35.0,
+      "folded_px": 5927,
+      "wingdmg_px": 5431,
+      "spill": 0,
+      "white_edge": 0
+    },
+    "bust_wild_wyvern_v2": {
+      "pedestal": {
+        "tilt_deg": 0.0,
+        "mean_dy": 0.595,
+        "miss": 0
+      },
+      "grounded_top_y": 29.0,
+      "air_top_y": 35.0,
+      "folded_px": 5938,
+      "wingdmg_px": 5441,
+      "spill": 0,
+      "white_edge": 0
+    },
+    "bust_wild_wyvern_v3": {
+      "pedestal": {
+        "tilt_deg": 0.0,
+        "mean_dy": 0.595,
+        "miss": 0
+      },
+      "grounded_top_y": 29.0,
+      "air_top_y": 35.0,
+      "folded_px": 5938,
+      "wingdmg_px": 5441,
+      "spill": 0,
+      "white_edge": 0
+    },
+    "wild_wyvern_variant_ious": [
+      0.9983,
+      1.0,
+      1.0
+    ]
+  },
+  "wyvern_mounts_audit": {
+    "undead_wyvern": {
+      "pedestal": {
+        "tilt_deg": 0.0,
+        "mean_dy": 0.605,
+        "miss": 0
+      },
+      "face_overlap_pct": 0.0
+    },
+    "undead_wyvern_v1": {
+      "pedestal": {
+        "tilt_deg": 0.0,
+        "mean_dy": 0.605,
+        "miss": 0
+      },
+      "face_overlap_pct": 0.0
+    },
+    "undead_wyvern_v2": {
+      "pedestal": {
+        "tilt_deg": 0.0,
+        "mean_dy": 0.605,
+        "miss": 0
+      },
+      "face_overlap_pct": 0.0
+    },
+    "undead_wyvern_v3": {
+      "pedestal": {
+        "tilt_deg": 0.0,
+        "mean_dy": 0.605,
+        "miss": 0
+      },
+      "face_overlap_pct": 0.0
+    },
+    "undead_wyvern_variant_ious": [
+      1.0,
+      1.0,
+      1.0
+    ],
+    "undead_wyvern_young": {
+      "pedestal": {
+        "tilt_deg": 0.0,
+        "mean_dy": 0.573,
+        "miss": 0
+      },
+      "face_overlap_pct": 0.0
+    },
+    "undead_wyvern_young_v1": {
+      "pedestal": {
+        "tilt_deg": 0.0,
+        "mean_dy": 0.573,
+        "miss": 0
+      },
+      "face_overlap_pct": 0.0
+    },
+    "undead_wyvern_young_v2": {
+      "pedestal": {
+        "tilt_deg": 0.0,
+        "mean_dy": 0.573,
+        "miss": 0
+      },
+      "face_overlap_pct": 0.0
+    },
+    "undead_wyvern_young_v3": {
+      "pedestal": {
+        "tilt_deg": 0.0,
+        "mean_dy": 0.573,
+        "miss": 0
+      },
+      "face_overlap_pct": 0.0
+    },
+    "undead_wyvern_young_variant_ious": [
+      1.0,
+      1.0,
+      1.0
+    ],
+    "wyvern_tamed": {
+      "pedestal": {
+        "tilt_deg": 0.0,
+        "mean_dy": 0.605,
+        "miss": 0
+      },
+      "face_overlap_pct": 0.0
+    },
+    "wyvern_tamed_v1": {
+      "pedestal": {
+        "tilt_deg": 0.0,
+        "mean_dy": 0.605,
+        "miss": 0
+      },
+      "face_overlap_pct": 0.0
+    },
+    "wyvern_tamed_v2": {
+      "pedestal": {
+        "tilt_deg": 0.0,
+        "mean_dy": 0.605,
+        "miss": 0
+      },
+      "face_overlap_pct": 0.0
+    },
+    "wyvern_tamed_v3": {
+      "pedestal": {
+        "tilt_deg": 0.0,
+        "mean_dy": 0.605,
+        "miss": 0
+      },
+      "face_overlap_pct": 0.0
+    },
+    "wyvern_tamed_variant_ious": [
+      0.9985,
+      1.0,
+      1.0
+    ],
+    "wyvern_young": {
+      "pedestal": {
+        "tilt_deg": 0.0,
+        "mean_dy": 0.573,
+        "miss": 0
+      },
+      "face_overlap_pct": 0.0
+    },
+    "wyvern_young_v1": {
+      "pedestal": {
+        "tilt_deg": 0.0,
+        "mean_dy": 0.573,
+        "miss": 0
+      },
+      "face_overlap_pct": 0.0
+    },
+    "wyvern_young_v2": {
+      "pedestal": {
+        "tilt_deg": 0.0,
+        "mean_dy": 0.573,
+        "miss": 0
+      },
+      "face_overlap_pct": 0.0
+    },
+    "wyvern_young_v3": {
+      "pedestal": {
+        "tilt_deg": 0.0,
+        "mean_dy": 0.573,
+        "miss": 0
+      },
+      "face_overlap_pct": 0.0
+    },
+    "wyvern_young_variant_ious": [
+      1.0,
+      1.0,
+      1.0
+    ]
+  },
+  "active_skill_sw_count": 16,
+  "preview_sheets": [
+    "D:\\Battle Brothers V1.5.2.3\\mod_src\\art\\flight_p3\\flight_p3_wyverns_mounts_sheet.png",
+    "D:\\Battle Brothers V1.5.2.3\\mod_src\\art\\flight_p3\\flight_p3_orcs_icons_fx_sheet.png",
+    "D:\\Battle Brothers V1.5.2.3\\mod_src\\art\\flight_p3\\flight_p3_loading_preview.png"
+  ]
+}

@@ -4,7 +4,8 @@
 this.companions_pale_wild_eagle <- ::inherit("scripts/entity/tactical/enemies/wild_eagle", {
     m = {
         Item = null,
-        Name = "荒野巨鹰"
+        Name = "荒野巨鹰",
+        Variant = 1
     },
 
     function create()

@@ -1,0 +1,117 @@
+{
+  "shard": "flight_p4_34",
+  "processed_mounts": [
+    "nether_bone_wyvern",
+    "cave_bat",
+    "sky_hunter_bat",
+    "vampiric_bat_mount"
+  ],
+  "processed_beasts": [
+    "bp_flamewing_wyvern_boss (P1+P2 72 brushes)",
+    "rf_draugr_frost_raven",
+    "pale_barrow_crows",
+    "bp_gargoyle",
+    "vampiric_bat"
+  ],
+  "pending_mounts": [],
+  "atlases": {
+    "mounts": {
+      "brush": "pale_mounts_bats_endgame.brush",
+      "sheet": "gfx/pale_mounts_bats_endgame.png",
+      "atlas_wh": [
+        2048,
+        2048
+      ],
+      "sprite_count": 216
+    },
+    "wrecks": {
+      "brush": "pale_mounts_bats_endgame_wrecks.brush",
+      "sheet": "gfx/pale_mounts_bats_endgame_wrecks.png",
+      "atlas_wh": [
+        1024,
+        512
+      ],
+      "sprite_count": 20
+    },
+    "beasts": {
+      "brush": "pale_dark_endgame_beasts.brush",
+      "sheet": "gfx/pale_dark_endgame_beasts.png",
+      "atlas_wh": [
+        4096,
+        2048
+      ],
+      "sprite_count": 212
+    }
+  },
+  "camp_sheets": [
+    "gfx/ui/mounts/preview/flight_giant_bat_v0.png",
+    "gfx/ui/mounts/preview/flight_giant_bat_v1.png",
+    "gfx/ui/mounts/preview/flight_giant_bat_v2.png",
+    "gfx/ui/mounts/preview/flight_giant_bat_v3.png"
+  ],
+  "loading_1080p_metrics": {
+    "pale_flight_battle_night_swarms.jpg": {
+      "median_y": 72.6,
+      "p10": 35.4,
+      "p90": 120.06,
+      "p90_p10": 84.66,
+      "lap_rms": 12.58,
+      "local_rms": 11.53
+    },
+    "pale_flight_battle_flamewing_boss.jpg": {
+      "median_y": 72.66,
+      "p10": 32.64,
+      "p90": 134.46,
+      "p90_p10": 101.82,
+      "lap_rms": 14.24,
+      "local_rms": 12.52
+    }
+  },
+  "solo_audit": {
+    "rf_draugr_frost_raven": {
+      "pedestal_folded": {
+        "tilt_deg": 0.308,
+        "dy_ends": 0.333
+      },
+      "pedestal_spread": {
+        "tilt_deg": 0.308,
+        "dy_ends": 0.333
+      }
+    },
+    "pale_barrow_crows": {},
+    "bp_gargoyle": {
+      "pedestal_folded": {
+        "tilt_deg": 0.0,
+        "dy_ends": 0.0
+      },
+      "pedestal_spread": {
+        "tilt_deg": 0.265,
+        "dy_ends": 0.333
+      }
+    },
+    "vampiric_bat": {
+      "pedestal_folded": {
+        "tilt_deg": 0.281,
+        "dy_ends": 0.333
+      },
+      "pedestal_spread": {
+        "tilt_deg": 0.0,
+        "dy_ends": 0.0
+      }
+    }
+  },
+  "schema_parity": {
+    "pale_mounts_bats_endgame.brush": {
+      "staged": 216,
+      "integrated": 216,
+      "missing": [],
+      "extra": []
+    },
+    "pale_dark_endgame_beasts.brush": {
+      "staged": 212,
+      "integrated": 212,
+      "missing": [],
+      "extra": []
+    }
+  }
+}

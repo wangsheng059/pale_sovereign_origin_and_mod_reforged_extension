@@ -1,0 +1,232 @@
+{
+  "bardings": {
+    "wyvern_hide_saddle": {
+      "folded": {
+        "intact_px": 239580,
+        "damaged_px": 167328,
+        "armored_body_px": 788666
+      },
+      "spread": {
+        "intact_px": 277394,
+        "damaged_px": 198283,
+        "armored_body_px": 955404
+      }
+    },
+    "crude_wyvern_barding": {
+      "folded": {
+        "intact_px": 314541,
+        "damaged_px": 235517,
+        "armored_body_px": 793828
+      },
+      "spread": {
+        "intact_px": 317808,
+        "damaged_px": 243293,
+        "armored_body_px": 957946
+      }
+    },
+    "bone_wyvern_barding": {
+      "folded": {
+        "intact_px": 376774,
+        "damaged_px": 320407,
+        "armored_body_px": 794341
+      },
+      "spread": {
+        "intact_px": 318039,
+        "damaged_px": 274642,
+        "armored_body_px": 952543
+      }
+    },
+    "nether_wyvern_barding": {
+      "folded": {
+        "intact_px": 236199,
+        "damaged_px": 204752,
+        "armored_body_px": 754787
+      },
+      "spread": {
+        "intact_px": 243416,
+        "damaged_px": 210981,
+        "armored_body_px": 879949
+      }
+    }
+  },
+  "brushes": {
+    "pale_marmor_wyvern.brush": {
+      "brush": "pale_marmor_wyvern.brush",
+      "sheet": "gfx/pale_marmor_wyvern.png",
+      "atlas_wh": [
+        4096,
+        2048
+      ],
+      "sprite_count": 192,
+      "legacy_carried": 0
+    },
+    "pale_marmor_bats_endgame.brush": {
+      "brush": "pale_marmor_bats_endgame.brush",
+      "sheet": "gfx/pale_marmor_bats_endgame.png",
+      "atlas_wh": [
+        2048,
+        1024
+      ],
+      "sprite_count": 224,
+      "legacy_carried": 160
+    },
+    "pale_wyvern_world.brush": {
+      "brush": "pale_wyvern_world.brush",
+      "sheet": "gfx/pale_wyvern_world.png",
+      "atlas_wh": [
+        256,
+        256
+      ],
+      "sprite_count": 1
+    },
+    "pale_raptor_vulture_world.brush": {
+      "brush": "pale_raptor_vulture_world.brush",
+      "sheet": "gfx/pale_raptor_vulture_world.png",
+      "atlas_wh": [
+        256,
+        256
+      ],
+      "sprite_count": 3
+    },
+    "pale_gryphon_world.brush": {
+      "brush": "pale_gryphon_world.brush",
+      "sheet": "gfx/pale_gryphon_world.png",
+      "atlas_wh": [
+        256,
+        256
+      ],
+      "sprite_count": 1
+    },
+    "pale_dark_endgame_world.brush": {
+      "brush": "pale_dark_endgame_world.brush",
+      "sheet": "gfx/pale_dark_endgame_world.png",
+      "atlas_wh": [
+        256,
+        256
+      ],
+      "sprite_count": 5
+    }
+  },
+  "world_figures": {
+    "figure_wyvern": {
+      "box": [
+        -32.0,
+        32.0,
+        -29.0,
+        25.0
+      ],
+      "size": [
+        64,
+        58
+      ]
+    },
+    "figure_eagle": {
+      "box": [
+        -31.0,
+        31.0,
+        -19.0,
+        24.0
+      ],
+      "size": [
+        38,
+        54
+      ]
+    },
+    "figure_frost_eagle": {
+      "box": [
+        -31.0,
+        31.0,
+        -19.0,
+        24.0
+      ],
+      "size": [
+        38,
+        54
+      ]
+    },
+    "figure_vulture": {
+      "box": [
+        -22.0,
+        20.0,
+        -24.0,
+        19.0
+      ],
+      "size": [
+        42,
+        41
+      ]
+    },
+    "figure_gryphon": {
+      "box": [
+        -28.0,
+        26.0,
+        -43.0,
+        23.0
+      ],
+      "size": [
+        54,
+        53
+      ]
+    },
+    "figure_barrow_crows": {
+      "box": [
+        -25.0,
+        26.0,
+        -15.0,
+        24.0
+      ],
+      "size": [
+        38,
+        49
+      ]
+    },
+    "figure_flamewing_wyvern": {
+      "box": [
+        -33.0,
+        33.0,
+        -31.0,
+        30.0
+      ],
+      "size": [
+        66,
+        76
+      ]
+    },
+    "figure_frost_raven": {
+      "box": [
+        -33.0,
+        33.0,
+        -31.0,
+        30.0
+      ],
+      "size": [
+        66,
+        67
+      ]
+    },
+    "figure_gargoyle": {
+      "box": [
+        -24.0,
+        24.0,
+        -28.0,
+        26.0
+      ],
+      "size": [
+        48,
+        56
+      ]
+    },
+    "figure_vampiric_bat": {
+      "box": [
+        -25.0,
+        26.0,
+        -15.0,
+        24.0
+      ],
+      "size": [
+        46,
+        49
+      ]
+    }
+  }
+}

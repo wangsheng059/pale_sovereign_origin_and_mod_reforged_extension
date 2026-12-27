@@ -4,7 +4,8 @@
 this.companions_pale_wild_wyvern <- ::inherit("scripts/entity/tactical/enemies/wild_wyvern", {
     m = {
         Item = null,
-        Name = "双足飞龙"
+        Name = "双足飞龙",
+        Variant = 1
     },
 
     function create()

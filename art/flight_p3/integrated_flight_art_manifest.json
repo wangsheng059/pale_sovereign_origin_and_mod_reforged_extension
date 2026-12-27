@@ -1,0 +1,652 @@
+{
+  "installed_files_by_shard": {
+    "flight_p3": 271,
+    "flight_p4_1": 450,
+    "flight_p4_2": 424,
+    "flight_p4_34": 461,
+    "flight_t5_dragon": 16
+  },
+  "deduplicated_repacked_brushes": [],
+  "audit": {
+    "total_brush_files": 78,
+    "total_unique_brush_ids": 6364,
+    "cross_atlas_duplicates": 0,
+    "required_p1_brushes_ok": "84/84",
+    "camp_sheets_verified": 24,
+    "loading_screens_verified": [
+      "gfx/ui/screens/pale_flight_battle_swamp_wyverns.jpg",
+      "gfx/ui/screens/pale_flight_battle_mountain_gryphons.jpg",
+      "gfx/ui/screens/pale_flight_battle_sanctum_gryphon.jpg",
+      "gfx/ui/screens/pale_flight_battle_night_swarms.jpg",
+      "gfx/ui/screens/pale_flight_battle_flamewing_boss.jpg"
+    ],
+    "custom_wavs_verified": 91,
+    "flight_skill_icons_with_brush": 81,
+    "brushes": {
+      "pale_banner.brush": {
+        "sheet": "gfx/pale_banner_atlas.png",
+        "atlas_wh": [
+          256,
+          256
+        ],
+        "count": 3
+      },
+      "pale_castle_world.brush": {
+        "sheet": "gfx/pale_castle_world.png",
+        "atlas_wh": [
+          1024,
+          1024
+        ],
+        "count": 8
+      },
+      "pale_cavalry_icons.brush": {
+        "sheet": "gfx/pale_cavalry_icons.png",
+        "atlas_wh": [
+          256,
+          256
+        ],
+        "count": 10
+      },
+      "pale_charge_marks.brush": {
+        "sheet": "gfx/pale_charge_marks.png",
+        "atlas_wh": [
+          512,
+          256
+        ],
+        "count": 14
+      },
+      "pale_corpse_marks.brush": {
+        "sheet": "gfx/pale_corpse_marks.png",
+        "atlas_wh": [
+          512,
+          128
+        ],
+        "count": 26
+      },
+      "pale_crusader_boss_gear.brush": {
+        "sheet": "gfx/pale_crusader_boss_gear.png",
+        "atlas_wh": [
+          1024,
+          512
+        ],
+        "count": 17
+      },
+      "pale_crusader_fx.brush": {
+        "sheet": "gfx/pale_crusader_fx.png",
+        "atlas_wh": [
+          512,
+          256
+        ],
+        "count": 10
+      },
+      "pale_crusader_gear.brush": {
+        "sheet": "gfx/pale_crusader_gear.png",
+        "atlas_wh": [
+          1024,
+          1024
+        ],
+        "count": 87
+      },
+      "pale_crusader_mini.brush": {
+        "sheet": "gfx/pale_crusader_mini.png",
+        "atlas_wh": [
+          32,
+          32
+        ],
+        "count": 1
+      },
+      "pale_crusader_world.brush": {
+        "sheet": "gfx/pale_crusader_world.png",
+        "atlas_wh": [
+          1024,
+          512
+        ],
+        "count": 25
+      },
+      "pale_dark_endgame_beasts.brush": {
+        "sheet": "gfx/pale_dark_endgame_beasts.png",
+        "atlas_wh": [
+          2048,
+          1024
+        ],
+        "count": 212
+      },
+      "pale_dark_endgame_world.brush": {
+        "sheet": "gfx/pale_dark_endgame_world.png",
+        "atlas_wh": [
+          256,
+          128
+        ],
+        "count": 5
+      },
+      "pale_field_art.brush": {
+        "sheet": "gfx/pale_field_art.png",
+        "atlas_wh": [
+          1024,
+          512
+        ],
+        "count": 70
+      },
+      "pale_flight_fx.brush": {
+        "sheet": "gfx/pale_flight_fx.png",
+        "atlas_wh": [
+          128,
+          128
+        ],
+        "count": 1
+      },
+      "pale_flight_icons.brush": {
+        "sheet": "gfx/pale_flight_icons.png",
+        "atlas_wh": [
+          128,
+          128
+        ],
+        "count": 2
+      },
+      "pale_flight_p1_test.brush": {
+        "sheet": "gfx/pale_flight_p1_test.png",
+        "atlas_wh": [
+          2048,
+          2048
+        ],
+        "count": 87
+      },
+      "pale_flight_p3_fx.brush": {
+        "sheet": "gfx/pale_flight_p3_fx.png",
+        "atlas_wh": [
+          1024,
+          512
+        ],
+        "count": 30
+      },
+      "pale_flight_p3_icons.brush": {
+        "sheet": "gfx/ui/pale_flight_p3_icons.png",
+        "atlas_wh": [
+          512,
+          256
+        ],
+        "count": 40
+      },
+      "pale_flight_p4_1_fx.brush": {
+        "sheet": "gfx/pale_flight_p4_1_fx.png",
+        "atlas_wh": [
+          256,
+          128
+        ],
+        "count": 4
+      },
+      "pale_flight_p4_1_icons.brush": {
+        "sheet": "gfx/ui/pale_flight_p4_1_icons.png",
+        "atlas_wh": [
+          512,
+          256
+        ],
+        "count": 20
+      },
+      "pale_flight_p4_2_icons.brush": {
+        "sheet": "gfx/ui/pale_flight_p4_2_icons.png",
+        "atlas_wh": [
+          256,
+          128
+        ],
+        "count": 6
+      },
+      "pale_flight_p4_34_fx.brush": {
+        "sheet": "gfx/pale_flight_p4_34_fx.png",
+        "atlas_wh": [
+          512,
+          256
+        ],
+        "count": 8
+      },
+      "pale_flight_p4_34_icons.brush": {
+        "sheet": "gfx/ui/pale_flight_p4_34_icons.png",
+        "atlas_wh": [
+          512,
+          512
+        ],
+        "count": 41
+      },
+      "pale_flight_t5_dragon_icons.brush": {
+        "sheet": "gfx/ui/pale_flight_t5_dragon_icons.png",
+        "atlas_wh": [
+          256,
+          128
+        ],
+        "count": 1
+      },
+      "pale_ghost_bodies.brush": {
+        "sheet": "gfx/pale_ghost_bodies.png",
+        "atlas_wh": [
+          1024,
+          1024
+        ],
+        "count": 37
+      },
+      "pale_ghost_heads.brush": {
+        "sheet": "gfx/pale_ghost_heads.png",
+        "atlas_wh": [
+          1024,
+          1024
+        ],
+        "count": 70
+      },
+      "pale_ghost_ward.brush": {
+        "sheet": "gfx/pale_ghost_ward_mini.png",
+        "atlas_wh": [
+          32,
+          32
+        ],
+        "count": 1
+      },
+      "pale_goblin_flight.brush": {
+        "sheet": "gfx/pale_goblin_flight.png",
+        "atlas_wh": [
+          256,
+          128
+        ],
+        "count": 12
+      },
+      "pale_gryphon_beasts.brush": {
+        "sheet": "gfx/pale_gryphon_beasts.png",
+        "atlas_wh": [
+          1024,
+          512
+        ],
+        "count": 35
+      },
+      "pale_gryphon_world.brush": {
+        "sheet": "gfx/pale_gryphon_world.png",
+        "atlas_wh": [
+          256,
+          128
+        ],
+        "count": 1
+      },
+      "pale_knights_ext.brush": {
+        "sheet": "gfx/pale_knights_ext_atlas.png",
+        "atlas_wh": [
+          512,
+          512
+        ],
+        "count": 7
+      },
+      "pale_lance_icons.brush": {
+        "sheet": "gfx/pale_lance_icons.png",
+        "atlas_wh": [
+          128,
+          128
+        ],
+        "count": 2
+      },
+      "pale_lances.brush": {
+        "sheet": "gfx/pale_lances_atlas.png",
+        "atlas_wh": [
+          512,
+          512
+        ],
+        "count": 12
+      },
+      "pale_lich.brush": {
+        "sheet": "gfx/pale_lich_atlas.png",
+        "atlas_wh": [
+          512,
+          512
+        ],
+        "count": 9
+      },
+      "pale_marmor_bats_endgame.brush": {
+        "sheet": "gfx/pale_marmor_bats_endgame.png",
+        "atlas_wh": [
+          1024,
+          1024
+        ],
+        "count": 224
+      },
+      "pale_marmor_pegasus_gryphon.brush": {
+        "sheet": "gfx/pale_marmor_pegasus_gryphon.png",
+        "atlas_wh": [
+          2048,
+          1024
+        ],
+        "count": 344
+      },
+      "pale_marmor_raptor_vulture.brush": {
+        "sheet": "gfx/pale_marmor_raptor_vulture.png",
+        "atlas_wh": [
+          2048,
+          1024
+        ],
+        "count": 320
+      },
+      "pale_marmor_wyvern.brush": {
+        "sheet": "gfx/pale_marmor_wyvern.png",
+        "atlas_wh": [
+          2048,
+          512
+        ],
+        "count": 192
+      },
+      "pale_mount_canvas.brush": {
+        "sheet": "gfx/pale_mount_canvas.png",
+        "atlas_wh": [
+          512,
+          512
+        ],
+        "count": 1
+      },
+      "pale_mounts.brush": {
+        "sheet": "gfx/pale_mounts_atlas.png",
+        "atlas_wh": [
+          2048,
+          1024
+        ],
+        "count": 166
+      },
+      "pale_mounts_armors.brush": {
+        "sheet": "gfx/pale_mounts_armors_atlas.png",
+        "atlas_wh": [
+          1024,
+          512
+        ],
+        "count": 100
+      },
+      "pale_mounts_bats_endgame.brush": {
+        "sheet": "gfx/pale_mounts_bats_endgame.png",
+        "atlas_wh": [
+          2048,
+          1024
+        ],
+        "count": 216
+      },
+      "pale_mounts_bats_endgame_wrecks.brush": {
+        "sheet": "gfx/pale_mounts_bats_endgame_wrecks.png",
+        "atlas_wh": [
+          512,
+          512
+        ],
+        "count": 20
+      },
+      "pale_mounts_pegasus_gryphon.brush": {
+        "sheet": "gfx/pale_mounts_pegasus_gryphon.png",
+        "atlas_wh": [
+          4096,
+          2048
+        ],
+        "count": 540
+      },
+      "pale_mounts_pegasus_gryphon_wrecks.brush": {
+        "sheet": "gfx/pale_mounts_pegasus_gryphon_wrecks.png",
+        "atlas_wh": [
+          1024,
+          1024
+        ],
+        "count": 50
+      },
+      "pale_mounts_raptor_vulture.brush": {
+        "sheet": "gfx/pale_mounts_raptor_vulture.png",
+        "atlas_wh": [
+          2048,
+          2048
+        ],
+        "count": 432
+      },
+      "pale_mounts_raptor_vulture_wrecks.brush": {
+        "sheet": "gfx/pale_mounts_raptor_vulture_wrecks.png",
+        "atlas_wh": [
+          1024,
+          512
+        ],
+        "count": 40
+      },
+      "pale_mounts_spectral.brush": {
+        "sheet": "gfx/pale_mounts_spectral_atlas.png",
+        "atlas_wh": [
+          512,
+          512
+        ],
+        "count": 15
+      },
+      "pale_mounts_t5_dragon.brush": {
+        "sheet": "gfx/pale_mounts_t5_dragon.png",
+        "atlas_wh": [
+          1024,
+          1024
+        ],
+        "count": 54
+      },
+      "pale_mounts_t5_dragon_wrecks.brush": {
+        "sheet": "gfx/pale_mounts_t5_dragon_wrecks.png",
+        "atlas_wh": [
+          512,
+          256
+        ],
+        "count": 5
+      },
+      "pale_mounts_tack.brush": {
+        "sheet": "gfx/pale_mounts_tack_atlas.png",
+        "atlas_wh": [
+          512,
+          512
+        ],
+        "count": 46
+      },
+      "pale_mounts_var1.brush": {
+        "sheet": "gfx/pale_mounts_var1_atlas.png",
+        "atlas_wh": [
+          1024,
+          1024
+        ],
+        "count": 151
+      },
+      "pale_mounts_var2.brush": {
+        "sheet": "gfx/pale_mounts_var2_atlas.png",
+        "atlas_wh": [
+          1024,
+          1024
+        ],
+        "count": 151
+      },
+      "pale_mounts_var3.brush": {
+        "sheet": "gfx/pale_mounts_var3_atlas.png",
+        "atlas_wh": [
+          1024,
+          1024
+        ],
+        "count": 148
+      },
+      "pale_mounts_wrecks.brush": {
+        "sheet": "gfx/pale_mounts_wrecks_atlas.png",
+        "atlas_wh": [
+          2048,
+          1024
+        ],
+        "count": 144
+      },
+      "pale_mounts_wyvern.brush": {
+        "sheet": "gfx/pale_mounts_wyvern.png",
+        "atlas_wh": [
+          2048,
+          1024
+        ],
+        "count": 216
+      },
+      "pale_mounts_wyvern_wrecks.brush": {
+        "sheet": "gfx/pale_mounts_wyvern_wrecks.png",
+        "atlas_wh": [
+          512,
+          512
+        ],
+        "count": 20
+      },
+      "pale_noble_flight.brush": {
+        "sheet": "gfx/pale_noble_flight.png",
+        "atlas_wh": [
+          512,
+          512
+        ],
+        "count": 36
+      },
+      "pale_orc_flight.brush": {
+        "sheet": "gfx/pale_orc_flight.png",
+        "atlas_wh": [
+          1024,
+          512
+        ],
+        "count": 48
+      },
+      "pale_orc_flight_corpse_marks.brush": {
+        "sheet": "gfx/pale_orc_flight_corpse_marks.png",
+        "atlas_wh": [
+          256,
+          256
+        ],
+        "count": 8
+      },
+      "pale_ranged_art.brush": {
+        "sheet": "gfx/pale_ranged_art.png",
+        "atlas_wh": [
+          512,
+          512
+        ],
+        "count": 29
+      },
+      "pale_raptor_vulture_beasts.brush": {
+        "sheet": "gfx/pale_raptor_vulture_beasts.png",
+        "atlas_wh": [
+          1024,
+          1024
+        ],
+        "count": 105
+      },
+      "pale_raptor_vulture_world.brush": {
+        "sheet": "gfx/pale_raptor_vulture_world.png",
+        "atlas_wh": [
+          256,
+          128
+        ],
+        "count": 3
+      },
+      "pale_staff.brush": {
+        "sheet": "gfx/pale_staff_atlas.png",
+        "atlas_wh": [
+          256,
+          128
+        ],
+        "count": 3
+      },
+      "pale_status_art.brush": {
+        "sheet": "gfx/pale_status_art.png",
+        "atlas_wh": [
+          256,
+          256
+        ],
+        "count": 27
+      },
+      "pale_status_hd.brush": {
+        "sheet": "gfx/pale_status_hd.png",
+        "atlas_wh": [
+          1024,
+          1024
+        ],
+        "count": 77
+      },
+      "pale_summon_fx.brush": {
+        "sheet": "gfx/pale_summon_fx.png",
+        "atlas_wh": [
+          256,
+          256
+        ],
+        "count": 6
+      },
+      "pale_taxidermy_p4_1.brush": {
+        "sheet": "gfx/pale_taxidermy_p4_1.png",
+        "atlas_wh": [
+          1024,
+          512
+        ],
+        "count": 48
+      },
+      "pale_taxidermy_p4_2.brush": {
+        "sheet": "gfx/pale_taxidermy_p4_2.png",
+        "atlas_wh": [
+          1024,
+          512
+        ],
+        "count": 78
+      },
+      "pale_taxidermy_p4_34.brush": {
+        "sheet": "gfx/pale_taxidermy_p4_34.png",
+        "atlas_wh": [
+          2048,
+          512
+        ],
+        "count": 210
+      },
+      "pale_tier.brush": {
+        "sheet": "gfx/pale_tier_atlas.png",
+        "atlas_wh": [
+          512,
+          512
+        ],
+        "count": 31
+      },
+      "pale_unbreakable.brush": {
+        "sheet": "gfx/pale_unbreakable_mini.png",
+        "atlas_wh": [
+          32,
+          32
+        ],
+        "count": 1
+      },
+      "pale_undead_bodies.brush": {
+        "sheet": "gfx/pale_undead_bodies.png",
+        "atlas_wh": [
+          1024,
+          1024
+        ],
+        "count": 84
+      },
+      "pale_undead_details.brush": {
+        "sheet": "gfx/pale_undead_details.png",
+        "atlas_wh": [
+          2048,
+          2048
+        ],
+        "count": 504
+      },
+      "pale_undead_heads.brush": {
+        "sheet": "gfx/pale_undead_heads.png",
+        "atlas_wh": [
+          1024,
+          1024
+        ],
+        "count": 168
+      },
+      "pale_undead_injured.brush": {
+        "sheet": "gfx/pale_undead_injured.png",
+        "atlas_wh": [
+          512,
+          512
+        ],
+        "count": 318
+      },
+      "pale_wyvern_beasts.brush": {
+        "sheet": "gfx/pale_wyvern_beasts.png",
+        "atlas_wh": [
+          1024,
+          1024
+        ],
+        "count": 70
+      },
+      "pale_wyvern_world.brush": {
+        "sheet": "gfx/pale_wyvern_world.png",
+        "atlas_wh": [
+          256,
+          128
+        ],
+        "count": 1
+      }
+    }
+  }
+}

@@ -603,7 +603,7 @@ foreach (safeArcSkill in [
 				if (bgpIsPlayerAlliedActor(actor))
 				{
 					local tgt = _targetTile.getEntity();
-					if (tgt != null && !::MSU.isNull(tgt) && tgt.isAlliedWith(actor))
+					if (tgt != null && !::MSU.isNull(tgt) && (tgt.isAlliedWith(actor) || bgpIsPlayerAlliedActor(tgt)))
 						return false;
 				}
 			}
@@ -613,12 +613,29 @@ foreach (safeArcSkill in [
 		q.attackEntity = @(__original) function( _user, _targetEntity, _allowDiversion = true )
 		{
 			if (_user != null && _targetEntity != null && !::MSU.isNull(_user) && !::MSU.isNull(_targetEntity)
-				&& bgpIsPlayerAlliedActor(_user) && _targetEntity.isAlliedWith(_user))
+				&& bgpIsPlayerAlliedActor(_user) && (_targetEntity.isAlliedWith(_user) || bgpIsPlayerAlliedActor(_targetEntity)))
 				return false;
 			return __original(_user, _targetEntity, _allowDiversion);
 		};
 	});
 }
+
+::BGP.HooksMod.hook("scripts/skills/skill", function(q)
+{
+	q.attackEntity = @(__original) function( _user, _targetEntity, _allowDiversion = true )
+	{
+		if (_user != null && _targetEntity != null && !::MSU.isNull(_user) && !::MSU.isNull(_targetEntity))
+		{
+			local sid = this.m.ID;
+			if ((sid == "actives.sweep" || sid == "actives.sweep_zoc" || sid == "actives.uproot" || sid == "actives.uproot_zoc")
+				&& bgpIsPlayerAlliedActor(_user) && (_targetEntity.isAlliedWith(_user) || bgpIsPlayerAlliedActor(_targetEntity)))
+			{
+				return false;
+			}
+		}
+		return __original(_user, _targetEntity, _allowDiversion);
+	};
+});
 
 ::BGP.HooksMod.hook("scripts/skills/actives/fling_back_skill", function(q)
 {
@@ -633,7 +650,7 @@ foreach (safeArcSkill in [
 		if (bgpIsPlayerAlliedActor(actor))
 		{
 			local tgt = _targetTile.getEntity();
-			if (tgt == null || ::MSU.isNull(tgt) || tgt.isAlliedWith(actor))
+			if (tgt == null || ::MSU.isNull(tgt) || tgt.isAlliedWith(actor) || bgpIsPlayerAlliedActor(tgt))
 				return false;
 		}
 		return true;
@@ -646,7 +663,7 @@ foreach (safeArcSkill in [
 			if (_targetTile == null || !_targetTile.IsOccupiedByActor)
 				return false;
 			local tgt = _targetTile.getEntity();
-			if (tgt == null || ::MSU.isNull(tgt) || tgt.isAlliedWith(_user))
+			if (tgt == null || ::MSU.isNull(tgt) || tgt.isAlliedWith(_user) || bgpIsPlayerAlliedActor(tgt))
 				return false;
 		}
 		return __original(_user, _targetTile);

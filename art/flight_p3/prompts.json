@@ -1,0 +1,13 @@
+[
+  {
+    "key": "pale_flight_battle_swamp_wyverns",
+    "output": "gfx/ui/screens/loading/pale_flight_battle_swamp_wyverns.jpg",
+    "references": [
+      "../pale_sovereign_1_7_16/masters/pale_sovereign_battle_orc_in_2.png",
+      "../pale_sovereign_1_7_16/masters/pale_sovereign_battle_beast_in_2.png",
+      "flight_p3_wyverns_mounts_sheet.png",
+      "flight_p3_orcs_icons_fx_sheet.png"
+    ],
+    "prompt": "Produce one full-bleed widescreen 16:9 (2560x1440) narrative oil loading-screen painting for Battle Brothers, matching the approved 1.7.12/1.7.16 dark medieval oil series. Genuine layered opaque oils, alternating warm ochre and cool bog-slate broken colour, directional bristle marks, controlled misty distant edges, selectively crisp focal accents, rich readable shadows (1080p median Y 70-75, Laplacian RMS 10-15). Scene: Murky reed-choked swamp at cold twilight. Two true two-legged wyverns (bat-like forelimb wings with wrist claws, NO separate front legs, jagged dorsal spines, venomous barbed tail stingers; lead wyvern in dark forest-emerald thick scales banking low, second iron-slate wyvern wheeling higher in the swamp fog) swoop over an advancing orc warband splashing through shallow bog water: a gaunt hunched orc shaman in a one-bare-shoulder bone-rib vestment and beast-skull crown raising a gnarled skull totem staff with twin restrained emerald flames in its eye sockets, alongside charging orcs with compact lower tusks and heavy cleavers/axes. Allow breathing space near edges for the game's loading overlay. No text, borders, or oversaturated neon glow."
+  }
+]

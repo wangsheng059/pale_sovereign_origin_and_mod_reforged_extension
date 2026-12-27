@@ -1,0 +1,205 @@
+{
+  "elapsed_sec": 21.35,
+  "installed_to_mod": false,
+  "banner_count": 14,
+  "staged_rel_dir": "gfx/ui/events/pale",
+  "banners": {
+    "evt_mentor_t2_ghost.jpg": {
+      "event_id": "pale_evt_mentor_t2_ghost",
+      "size": [
+        640,
+        256
+      ],
+      "p10": 20.09,
+      "median_y": 46.79,
+      "p90": 116.07,
+      "p90_p10": 95.98,
+      "lap_rms": 38.02,
+      "bytes": 66815,
+      "sha256": "312b8bd5de83da0a2de15beb2768fa8ddbc727f18a2e937c2aedfd3dedb30cfc"
+    },
+    "evt_mentor_headless_oath.jpg": {
+      "event_id": "pale_evt_mentor_headless_oath",
+      "size": [
+        640,
+        256
+      ],
+      "p10": 19.07,
+      "median_y": 56.13,
+      "p90": 117.12,
+      "p90_p10": 98.05,
+      "lap_rms": 38.14,
+      "bytes": 65720,
+      "sha256": "8bf3c6c8cedfb76c813d5b4d7c03491b0ea53dd833739f7dfbc2e21b8e22d3b6"
+    },
+    "evt_mentor_skeleton_lord.jpg": {
+      "event_id": "pale_evt_mentor_skeleton_lord",
+      "size": [
+        640,
+        256
+      ],
+      "p10": 19.15,
+      "median_y": 47.06,
+      "p90": 116.18,
+      "p90_p10": 97.03,
+      "lap_rms": 37.89,
+      "bytes": 60264,
+      "sha256": "22da139228e27360195090949f9d83bf3d6bc404aa0e0d1855a6a35c4eeb8e4c"
+    },
+    "evt_mentor_t3_ghost.jpg": {
+      "event_id": "pale_evt_mentor_t3_ghost",
+      "size": [
+        640,
+        256
+      ],
+      "p10": 19.84,
+      "median_y": 46.61,
+      "p90": 116.78,
+      "p90_p10": 96.94,
+      "lap_rms": 37.47,
+      "bytes": 74172,
+      "sha256": "2ddd83af051a3402419973c8fcbf8ba43c275f2051c7a44c3abb4fa1be7c88f6"
+    },
+    "evt_mentor_heavy_zombie.jpg": {
+      "event_id": "pale_evt_mentor_heavy_zombie",
+      "size": [
+        640,
+        256
+      ],
+      "p10": 21.04,
+      "median_y": 44.96,
+      "p90": 116.76,
+      "p90_p10": 95.72,
+      "lap_rms": 38.1,
+      "bytes": 68285,
+      "sha256": "73ed79208ab131ec8007c58e504ca623469f1e8b03e812622d84b36ecc5c5a82"
+    },
+    "evt_mentor_swift_spar.jpg": {
+      "event_id": "pale_evt_mentor_swift_spar",
+      "size": [
+        640,
+        256
+      ],
+      "p10": 19.73,
+      "median_y": 41.16,
+      "p90": 117.06,
+      "p90_p10": 97.33,
+      "lap_rms": 38.33,
+      "bytes": 59943,
+      "sha256": "4bb4dc05b30422d94794b729076d00efd785dbf8dbcfe751e3fcb22f02382e56"
+    },
+    "evt_mentor_ranged_skeleton.jpg": {
+      "event_id": "pale_evt_mentor_ranged_skeleton",
+      "size": [
+        640,
+        256
+      ],
+      "p10": 25.69,
+      "median_y": 61.69,
+      "p90": 118.8,
+      "p90_p10": 93.11,
+      "lap_rms": 37.75,
+      "bytes": 63348,
+      "sha256": "24e6db5d081dda92b7b5624dc13999dfb25de04304cdfef638796d1945d2b7af"
+    },
+    "evt_mentor_afterlife_pact.jpg": {
+      "event_id": "pale_evt_mentor_afterlife_pact",
+      "size": [
+        640,
+        256
+      ],
+      "p10": 19.01,
+      "median_y": 43.98,
+      "p90": 116.13,
+      "p90_p10": 97.11,
+      "lap_rms": 37.68,
+      "bytes": 67370,
+      "sha256": "303342a1dd8b8c2c119a32636dfc5196415262ce321dbe20c96414320ce8ad0c"
+    },
+    "evt_mentor_lich_cloak.jpg": {
+      "event_id": "pale_evt_mentor_lich_cloak",
+      "size": [
+        640,
+        256
+      ],
+      "p10": 19.67,
+      "median_y": 61.14,
+      "p90": 118.23,
+      "p90_p10": 98.56,
+      "lap_rms": 37.89,
+      "bytes": 58839,
+      "sha256": "ea4df0cf7d821a089e6a2fbac751a3ddbbc959364444ff07e126daafc7c6c1c2"
+    },
+    "evt_mentor_tailor_anatomist.jpg": {
+      "event_id": "pale_evt_mentor_tailor_anatomist",
+      "size": [
+        640,
+        256
+      ],
+      "p10": 20.05,
+      "median_y": 44.6,
+      "p90": 115.15,
+      "p90_p10": 95.1,
+      "lap_rms": 38.41,
+      "bytes": 64111,
+      "sha256": "6860939c0a1c7ff22fec6ff0b73c3d2d7947c607ed4c8b9572fb862ecc1a99d0"
+    },
+    "evt_mentor_smith_miner_mason.jpg": {
+      "event_id": "pale_evt_mentor_smith_miner_mason",
+      "size": [
+        640,
+        256
+      ],
+      "p10": 19.87,
+      "median_y": 51.87,
+      "p90": 118.02,
+      "p90_p10": 98.15,
+      "lap_rms": 37.45,
+      "bytes": 69146,
+      "sha256": "ec69fa9756d5c69a28fcc747705069161fa729f2d0113cf8ff808c9403b5ad03"
+    },
+    "evt_mentor_historian_peddler_noble.jpg": {
+      "event_id": "pale_evt_mentor_historian_peddler_noble",
+      "size": [
+        640,
+        256
+      ],
+      "p10": 19.96,
+      "median_y": 48.62,
+      "p90": 116.03,
+      "p90_p10": 96.07,
+      "lap_rms": 38.06,
+      "bytes": 67912,
+      "sha256": "c82e7fb0080b3a03ab9ce33605f5486ad309069c9bb705a5a45460bf4f8026b0"
+    },
+    "evt_mentor_executioner_manhunter.jpg": {
+      "event_id": "pale_evt_mentor_executioner_manhunter",
+      "size": [
+        640,
+        256
+      ],
+      "p10": 18.85,
+      "median_y": 54.92,
+      "p90": 116.98,
+      "p90_p10": 98.13,
+      "lap_rms": 41.65,
+      "bytes": 65229,
+      "sha256": "23d62678776e3160e468bddcb519b3e66eae499db6b480dd8680d46f38abb64a"
+    },
+    "evt_mentor_groom_saddles.jpg": {
+      "event_id": "pale_evt_mentor_groom_saddles",
+      "size": [
+        640,
+        256
+      ],
+      "p10": 19.92,
+      "median_y": 53.14,
+      "p90": 117.36,
+      "p90_p10": 97.43,
+      "lap_rms": 37.26,
+      "bytes": 67063,
+      "sha256": "52b63a56dd227d3e398ff2c23b495b2d189ee279519a552e5a4699f190a4cfee"
+    }
+  },
+  "preview_sheet": "D:\\Battle Brothers V1.5.2.3\\mod_src\\art\\flight_p5_banners\\shard3\\flight_p5_banners_shard3_sheet.png"
+}

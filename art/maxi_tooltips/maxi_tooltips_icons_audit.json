@@ -1,0 +1,282 @@
+{
+  "maxi_tt_marginal_kill.png": {
+    "size": [
+      30,
+      30
+    ],
+    "crop_master_wh": [
+      151,
+      152
+    ],
+    "opaque_px_30x30": 554,
+    "allSpill": 0.0,
+    "edgeSpill": 0.0,
+    "whiteEdgePx": 0
+  },
+  "maxi_tt_overall_kill_given_hit.png": {
+    "size": [
+      30,
+      30
+    ],
+    "crop_master_wh": [
+      131,
+      150
+    ],
+    "opaque_px_30x30": 358,
+    "allSpill": 0.0,
+    "edgeSpill": 0.0,
+    "whiteEdgePx": 0
+  },
+  "maxi_tt_kill_given_hit.png": {
+    "size": [
+      30,
+      30
+    ],
+    "crop_master_wh": [
+      136,
+      141
+    ],
+    "opaque_px_30x30": 398,
+    "allSpill": 0.0,
+    "edgeSpill": 0.0,
+    "whiteEdgePx": 0
+  },
+  "maxi_tt_health_damage.png": {
+    "size": [
+      30,
+      30
+    ],
+    "crop_master_wh": [
+      139,
+      139
+    ],
+    "opaque_px_30x30": 518,
+    "allSpill": 0.0,
+    "edgeSpill": 0.0,
+    "whiteEdgePx": 0
+  },
+  "maxi_tt_calculation_time.png": {
+    "size": [
+      30,
+      30
+    ],
+    "crop_master_wh": [
+      94,
+      149
+    ],
+    "opaque_px_30x30": 401,
+    "allSpill": 0.0,
+    "edgeSpill": 0.0,
+    "whiteEdgePx": 0
+  },
+  "maxi_tt_head_armor_damage.png": {
+    "size": [
+      30,
+      30
+    ],
+    "crop_master_wh": [
+      138,
+      140
+    ],
+    "opaque_px_30x30": 484,
+    "allSpill": 0.0,
+    "edgeSpill": 0.0,
+    "whiteEdgePx": 0
+  },
+  "maxi_tt_body_armor_damage.png": {
+    "size": [
+      30,
+      30
+    ],
+    "crop_master_wh": [
+      148,
+      142
+    ],
+    "opaque_px_30x30": 557,
+    "allSpill": 0.0,
+    "edgeSpill": 0.0,
+    "whiteEdgePx": 0
+  },
+  "maxi_tt_generic_hit_chance.png": {
+    "size": [
+      30,
+      30
+    ],
+    "crop_master_wh": [
+      146,
+      146
+    ],
+    "opaque_px_30x30": 643,
+    "allSpill": 0.0,
+    "edgeSpill": 0.0,
+    "whiteEdgePx": 0
+  },
+  "maxi_tt_head_hit_chance.png": {
+    "size": [
+      30,
+      30
+    ],
+    "crop_master_wh": [
+      138,
+      137
+    ],
+    "opaque_px_30x30": 521,
+    "allSpill": 0.0,
+    "edgeSpill": 0.0,
+    "whiteEdgePx": 0
+  },
+  "maxi_tt_body_hit_chance.png": {
+    "size": [
+      30,
+      30
+    ],
+    "crop_master_wh": [
+      148,
+      143
+    ],
+    "opaque_px_30x30": 581,
+    "allSpill": 0.0,
+    "edgeSpill": 0.0,
+    "whiteEdgePx": 0
+  },
+  "maxi_tt_splitman_head_hit_chance.png": {
+    "size": [
+      30,
+      30
+    ],
+    "crop_master_wh": [
+      148,
+      143
+    ],
+    "opaque_px_30x30": 373,
+    "allSpill": 0.0,
+    "edgeSpill": 0.0,
+    "whiteEdgePx": 0
+  },
+  "maxi_tt_splitman_body_hit_chance.png": {
+    "size": [
+      30,
+      30
+    ],
+    "crop_master_wh": [
+      150,
+      145
+    ],
+    "opaque_px_30x30": 413,
+    "allSpill": 0.0,
+    "edgeSpill": 0.0,
+    "whiteEdgePx": 0
+  },
+  "maxi_tt_multihit_head_hit_chance.png": {
+    "size": [
+      30,
+      30
+    ],
+    "crop_master_wh": [
+      127,
+      121
+    ],
+    "opaque_px_30x30": 526,
+    "allSpill": 0.0,
+    "edgeSpill": 0.0,
+    "whiteEdgePx": 0
+  },
+  "maxi_tt_multihit_body_hit_chance.png": {
+    "size": [
+      30,
+      30
+    ],
+    "crop_master_wh": [
+      147,
+      142
+    ],
+    "opaque_px_30x30": 527,
+    "allSpill": 0.0,
+    "edgeSpill": 0.0,
+    "whiteEdgePx": 0
+  },
+  "maxi_tt_split_man_tag.png": {
+    "size": [
+      30,
+      30
+    ],
+    "crop_master_wh": [
+      149,
+      146
+    ],
+    "opaque_px_30x30": 337,
+    "allSpill": 0.0,
+    "edgeSpill": 0.0,
+    "whiteEdgePx": 0
+  },
+  "maxi_tt_num_hits_0.png": {
+    "size": [
+      30,
+      30
+    ],
+    "crop_master_wh": [
+      143,
+      140
+    ],
+    "opaque_px_30x30": 298,
+    "allSpill": 0.0,
+    "edgeSpill": 0.0,
+    "whiteEdgePx": 0
+  },
+  "maxi_tt_num_hits_1.png": {
+    "size": [
+      30,
+      30
+    ],
+    "crop_master_wh": [
+      130,
+      146
+    ],
+    "opaque_px_30x30": 232,
+    "allSpill": 0.0,
+    "edgeSpill": 0.0,
+    "whiteEdgePx": 0
+  },
+  "maxi_tt_num_hits_2.png": {
+    "size": [
+      30,
+      30
+    ],
+    "crop_master_wh": [
+      148,
+      144
+    ],
+    "opaque_px_30x30": 298,
+    "allSpill": 0.0,
+    "edgeSpill": 0.0,
+    "whiteEdgePx": 0
+  },
+  "maxi_tt_num_hits_3.png": {
+    "size": [
+      30,
+      30
+    ],
+    "crop_master_wh": [
+      150,
+      146
+    ],
+    "opaque_px_30x30": 353,
+    "allSpill": 0.0,
+    "edgeSpill": 0.0,
+    "whiteEdgePx": 0
+  },
+  "maxi_tt_nine_lives_tag.png": {
+    "size": [
+      30,
+      30
+    ],
+    "crop_master_wh": [
+      131,
+      149
+    ],
+    "opaque_px_30x30": 532,
+    "allSpill": 0.0,
+    "edgeSpill": 0.0,
+    "whiteEdgePx": 0
+  }
+}

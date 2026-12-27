@@ -1,10 +1,109 @@
-// Noble T3 Medium-Armor Poise Flying Rider #7: (90 HP, 125/15 Fat, 82 MSk, 50 RSk, 18 MDef, 460 XP,
-// armor weight 33..35 for full Poise, 40% Heavy/War Lance + Tier A pg.rf_spear, T3 royal_pegasus + mail_barding/linen_caparison)
+// Noble T3 Medium-Armor Poise Flying Rider #7: (100 HP, 130/15 Fat, 82 MSk, 50 RSk, 18 MDef, 460 XP,
+// armor weight 33..35 for full Poise, 55% Heavy/War Lance + Tier A pg.rf_spear, T3 royal_pegasus + mail_barding/linen_caparison)
 this.noble_pegasus_knight <- ::inherit("scripts/entity/tactical/human", {
     m = {
         PaleRiderVariant = 0,
+        LockedLoadoutRoll = null,
+        LockedMeleeKind = null,
         HasLanceLoadout = false
     },
+
+    function getLoadoutRoll()
+    {
+        if (this.m.LockedLoadoutRoll == null)
+            this.m.LockedLoadoutRoll = ::Math.rand(1, 100);
+        return this.m.LockedLoadoutRoll;
+    }
+
+    function getMeleeKind()
+    {
+        if (this.m.LockedMeleeKind == null)
+        {
+            this.m.LockedMeleeKind = ::MSU.Class.WeightedContainer([
+                [2, "sword"],
+                [2, "mace"],
+                [1, "hammer"]
+            ]).roll();
+        }
+        return this.m.LockedMeleeKind;
+    }
+
+    function equipSlotReplacing( _slot, _item )
+    {
+        local cur = this.m.Items.getItemAtSlot(_slot);
+        if (cur != null)
+            this.m.Items.unequip(cur);
+        this.m.Items.equip(_item);
+    }
+
+    function rollPoiseNamedArmor()
+    {
+        local script = null;
+        if ("Reforged" in ::getroottable() && "ItemTable" in ::Reforged && "NamedArmorNorthern" in ::Reforged.ItemTable)
+        {
+            script = ::Reforged.ItemTable.NamedArmorNorthern.roll({
+                Apply = function( _script, _weight )
+                {
+                    local conditionMax = ::ItemTables.ItemInfoByScript[_script].ConditionMax;
+                    if (conditionMax < 160 || conditionMax > 245)
+                        return 0.0;
+                    return _weight;
+                }
+            });
+        }
+        if (script == null)
+            script = "scripts/items/armor/named/heraldic_mail_armor";
+        local item = ::new(script);
+        if (-item.getStaminaModifier() > 24)
+            item = ::new("scripts/items/armor/named/named_noble_mail_armor");
+        return item;
+    }
+
+    function rollPoiseNamedHelmet()
+    {
+        local script = null;
+        if ("Reforged" in ::getroottable() && "ItemTable" in ::Reforged && "NamedHelmetNorthern" in ::Reforged.ItemTable)
+        {
+            script = ::Reforged.ItemTable.NamedHelmetNorthern.roll({
+                Apply = function( _script, _weight )
+                {
+                    local conditionMax = ::ItemTables.ItemInfoByScript[_script].ConditionMax;
+                    if (conditionMax < 140 || conditionMax > 230)
+                        return 0.0;
+                    return _weight;
+                }
+            });
+        }
+        if (script == null)
+            script = "scripts/items/helmets/named/golden_feathers_helmet";
+        local item = ::new(script);
+        if (-item.getStaminaModifier() > 15)
+            item = ::new("scripts/items/helmets/named/wolf_helmet");
+        return item;
+    }
+
+    function ensurePoiseArmorBudget()
+    {
+        local body = this.m.Items.getItemAtSlot(::Const.ItemSlot.Body);
+        local head = this.m.Items.getItemAtSlot(::Const.ItemSlot.Head);
+        if (body == null || head == null)
+            return;
+        local totalFat = (-body.getStaminaModifier()) + (-head.getStaminaModifier());
+        if (totalFat <= 35)
+            return;
+        if (!head.isItemType(::Const.Items.ItemType.Named))
+        {
+            local bFat = -body.getStaminaModifier();
+            local hScript = (bFat + 10 <= 35) ? "scripts/items/helmets/rf_half_closed_sallet" : "scripts/items/helmets/sallet_helmet";
+            this.equipSlotReplacing(::Const.ItemSlot.Head, ::new(hScript));
+        }
+        else if (!body.isItemType(::Const.Items.ItemType.Named))
+        {
+            local hFat = -head.getStaminaModifier();
+            local aScript = (hFat + 21 <= 35) ? "scripts/items/armor/rf_brigandine_shirt" : "scripts/items/armor/noble_mail_armor";
+            this.equipSlotReplacing(::Const.ItemSlot.Body, ::new(aScript));
+        }
+    }
 
     function create()
     {
@@ -26,9 +125,9 @@ this.noble_pegasus_knight <- ::inherit("scripts/entity/tactical/human", {
     {
         this.human.onInit();
         local b = this.m.BaseProperties;
-        b.Hitpoints = 90;
+        b.Hitpoints = 100;
         b.Bravery = 85;
-        b.Stamina = 125;
+        b.Stamina = 130;
         b.MeleeSkill = 82;
         b.RangedSkill = 50;
         b.MeleeDefense = 18;
@@ -115,23 +214,21 @@ this.noble_pegasus_knight <- ::inherit("scripts/entity/tactical/human", {
             sh.setFaction(banner);
             this.m.Items.equip(sh);
         }
+        this.ensurePoiseArmorBudget();
 
-        if (::Math.rand(1, 100) <= 40)
+        local lRoll = this.getLoadoutRoll();
+        if (lRoll <= 55)
         {
             this.m.HasLanceLoadout = true;
-            local lanceScript = ::Math.rand(1, 100) <= 60
-                ? "scripts/items/weapons/pale_heavy_lance"
-                : "scripts/items/weapons/pale_war_lance";
-            if (this.m.IsMiniboss)
+            if (this.m.Items.hasEmptySlot(::Const.ItemSlot.Mainhand))
             {
-                lanceScript = ::Math.rand(1, 100) <= 25
-                    ? "scripts/items/weapons/named/named_pale_heavy_lance"
-                    : "scripts/items/weapons/pale_heavy_lance";
+                local lanceScript = this.m.IsMiniboss
+                    ? "scripts/items/weapons/pale_heavy_lance"
+                    : (::Math.rand(1, 100) <= 60 ? "scripts/items/weapons/pale_heavy_lance" : "scripts/items/weapons/pale_war_lance");
+                local lance = ::new(lanceScript);
+                this.m.Items.equip(lance);
+                lance.setCondition(lance.getConditionMax());
             }
-            local lance = ::new(lanceScript);
-            this.m.Items.equip(lance);
-            lance.setCondition(lance.getConditionMax());
-
             if (this.m.Items.hasEmptySlot(::Const.ItemSlot.Bag))
             {
                 local backup = ::Math.rand(1, 100) <= 60
@@ -143,14 +240,17 @@ this.noble_pegasus_knight <- ::inherit("scripts/entity/tactical/human", {
         }
         else
         {
-            local wScript = ::MSU.Class.WeightedContainer([
-                [2, "scripts/items/weapons/noble_sword"],
-                [2, "scripts/items/weapons/winged_mace"],
-                [1, "scripts/items/weapons/warhammer"]
-            ]).roll();
-            this.m.Items.equip(::new(wScript));
+            local mKind = this.getMeleeKind();
+            if (this.m.Items.hasEmptySlot(::Const.ItemSlot.Mainhand))
+            {
+                local wScript = mKind == "sword"
+                    ? "scripts/items/weapons/noble_sword"
+                    : (mKind == "mace" ? "scripts/items/weapons/winged_mace" : "scripts/items/weapons/warhammer");
+                this.m.Items.equip(::new(wScript));
+            }
             ::Reforged.Skills.addPerkGroupOfEquippedWeapon(this, 4);
-            this.m.Skills.add(::new("scripts/skills/perks/perk_shield_expert"));
+            if (!this.m.Skills.hasSkill("perk.shield_expert"))
+                this.m.Skills.add(::new("scripts/skills/perks/perk_shield_expert"));
         }
     }
 
@@ -191,21 +291,59 @@ this.noble_pegasus_knight <- ::inherit("scripts/entity/tactical/human", {
         if (!this.actor.makeMiniboss())
             return false;
         this.getSprite("miniboss").setBrush("bust_miniboss");
-        if (this.m.HasLanceLoadout)
+
+        local lRoll = this.getLoadoutRoll();
+        if (lRoll <= 55)
+            this.m.HasLanceLoadout = true;
+
+        local r = ::Math.rand(1, 100);
+        if (r <= 30)
+        {
+            if (lRoll <= 55)
+            {
+                local nl = ::new("scripts/items/weapons/named/named_pale_heavy_lance");
+                this.equipSlotReplacing(::Const.ItemSlot.Mainhand, nl);
+                nl.setCondition(nl.getConditionMax());
+            }
+            else
+            {
+                local mKind = this.getMeleeKind();
+                local nwScript = mKind == "sword"
+                    ? "scripts/items/weapons/named/named_sword"
+                    : (mKind == "mace" ? "scripts/items/weapons/named/named_mace" : "scripts/items/weapons/named/named_warhammer");
+                this.equipSlotReplacing(::Const.ItemSlot.Mainhand, ::new(nwScript));
+            }
+        }
+        else if (r <= 55)
+        {
+            local sh = ::new("scripts/items/" + ::Const.Items.NamedShields[::Math.rand(0, ::Const.Items.NamedShields.len() - 1)]);
+            this.equipSlotReplacing(::Const.ItemSlot.Offhand, sh);
+        }
+        else if (r <= 78)
+        {
+            this.equipSlotReplacing(::Const.ItemSlot.Body, this.rollPoiseNamedArmor());
+            this.ensurePoiseArmorBudget();
+        }
+        else
+        {
+            this.equipSlotReplacing(::Const.ItemSlot.Head, this.rollPoiseNamedHelmet());
+            this.ensurePoiseArmorBudget();
+        }
+
+        if (lRoll <= 55)
         {
             local main = this.m.Items.getItemAtSlot(::Const.ItemSlot.Mainhand);
-            if (main != null && !main.isItemType(::Const.Items.ItemType.Named))
+            if (main != null && !main.isItemType(::Const.Items.ItemType.Named) && main.getID() != "weapon.pale_heavy_lance")
             {
-                this.m.Items.unequip(main);
-                local champLance = ::new(::Math.rand(1, 100) <= 25
-                    ? "scripts/items/weapons/named/named_pale_heavy_lance"
-                    : "scripts/items/weapons/pale_heavy_lance");
-                this.m.Items.equip(champLance);
-                champLance.setCondition(champLance.getConditionMax());
+                local hl = ::new("scripts/items/weapons/pale_heavy_lance");
+                this.equipSlotReplacing(::Const.ItemSlot.Mainhand, hl);
+                hl.setCondition(hl.getConditionMax());
             }
             this.grantFullSpearTierA();
         }
-        this.m.Skills.add(::new("scripts/skills/perks/perk_killing_frenzy"));
+
+        if (!this.m.Skills.hasSkill("perk.killing_frenzy"))
+            this.m.Skills.add(::new("scripts/skills/perks/perk_killing_frenzy"));
         this.m.Skills.update();
         return true;
     }

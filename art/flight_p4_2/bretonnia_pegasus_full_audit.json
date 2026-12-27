@@ -1,0 +1,280 @@
+{
+  "status": "BRETONNIA_PEGASUS_FULL_REPACK_PASS",
+  "mounts_atlas": {
+    "brush": "pale_mounts_pegasus_gryphon.brush",
+    "sheet": "gfx/pale_mounts_pegasus_gryphon.png",
+    "atlas_wh": [
+      4096,
+      2048
+    ],
+    "sprite_count": 540
+  },
+  "wrecks_atlas": {
+    "brush": "pale_mounts_pegasus_gryphon_wrecks.brush",
+    "sheet": "gfx/pale_mounts_pegasus_gryphon_wrecks.png",
+    "atlas_wh": [
+      1024,
+      1024
+    ],
+    "sprite_count": 50
+  },
+  "marmor_atlas": {
+    "brush": "pale_marmor_pegasus_gryphon.brush",
+    "sheet": "gfx/pale_marmor_pegasus_gryphon.png",
+    "atlas_wh": [
+      4096,
+      2048
+    ],
+    "sprite_count": 344
+  },
+  "camp_sheets": [
+    "gfx/ui/mounts/preview/flight_pegasus_v0.png",
+    "gfx/ui/mounts/preview/flight_pegasus_v1.png",
+    "gfx/ui/mounts/preview/flight_pegasus_v2.png",
+    "gfx/ui/mounts/preview/flight_pegasus_v3.png"
+  ],
+  "audit_mounts": {
+    "bone_pegasus": {
+      "sc": 1.26,
+      "seat": [
+        -13,
+        26
+      ],
+      "v0_folded": {
+        "size_back": [
+          167,
+          124
+        ],
+        "size_front": [
+          111,
+          125
+        ],
+        "tilt_deg": -0.222,
+        "dy_ends": 0.333,
+        "rim_std": 0.477,
+        "all_spill": 0.0,
+        "white_edge_px": 0,
+        "face_overlap_pct": 0.0
+      },
+      "v0_spread": {
+        "size_back": [
+          260,
+          133
+        ],
+        "size_front": [
+          162,
+          134
+        ],
+        "tilt_deg": -0.222,
+        "dy_ends": 0.333,
+        "rim_std": 0.467,
+        "all_spill": 0.0,
+        "white_edge_px": 0,
+        "face_overlap_pct": 0.0
+      }
+    },
+    "pegasus": {
+      "sc": 1.25,
+      "seat": [
+        -4,
+        23
+      ],
+      "v0_folded": {
+        "size_back": [
+          174,
+          119
+        ],
+        "size_front": [
+          112,
+          122
+        ],
+        "tilt_deg": 0.0,
+        "dy_ends": 0.0,
+        "rim_std": 0.492,
+        "all_spill": 0.0,
+        "white_edge_px": 0,
+        "face_overlap_pct": 0.0
+      },
+      "v0_spread": {
+        "size_back": [
+          248,
+          121
+        ],
+        "size_front": [
+          160,
+          123
+        ],
+        "tilt_deg": 0.0,
+        "dy_ends": 0.0,
+        "rim_std": 0.5,
+        "all_spill": 0.0,
+        "white_edge_px": 0,
+        "face_overlap_pct": 0.0
+      }
+    },
+    "royal_pegasus": {
+      "sc": 1.26,
+      "seat": [
+        -4,
+        23
+      ],
+      "v0_folded": {
+        "size_back": [
+          158,
+          119
+        ],
+        "size_front": [
+          111,
+          121
+        ],
+        "tilt_deg": -0.222,
+        "dy_ends": 0.333,
+        "rim_std": 0.487,
+        "all_spill": 0.0,
+        "white_edge_px": 0,
+        "face_overlap_pct": 0.0
+      },
+      "v0_spread": {
+        "size_back": [
+          235,
+          124
+        ],
+        "size_front": [
+          157,
+          125
+        ],
+        "tilt_deg": -0.222,
+        "dy_ends": 0.333,
+        "rim_std": 0.477,
+        "all_spill": 0.0,
+        "white_edge_px": 0,
+        "face_overlap_pct": 0.0
+      }
+    },
+    "sanctum_pegasus": {
+      "sc": 1.26,
+      "seat": [
+        -4,
+        23
+      ],
+      "v0_folded": {
+        "size_back": [
+          173,
+          119
+        ],
+        "size_front": [
+          111,
+          122
+        ],
+        "tilt_deg": -0.222,
+        "dy_ends": 0.333,
+        "rim_std": 0.491,
+        "all_spill": 0.0,
+        "white_edge_px": 0,
+        "face_overlap_pct": 0.0
+      },
+      "v0_spread": {
+        "size_back": [
+          235,
+          122
+        ],
+        "size_front": [
+          155,
+          122
+        ],
+        "tilt_deg": -0.222,
+        "dy_ends": 0.333,
+        "rim_std": 0.505,
+        "all_spill": 0.0,
+        "white_edge_px": 0,
+        "face_overlap_pct": 0.0
+      }
+    },
+    "undead_pegasus": {
+      "sc": 1.25,
+      "seat": [
+        -11,
+        25
+      ],
+      "v0_folded": {
+        "size_back": [
+          174,
+          132
+        ],
+        "size_front": [
+          113,
+          131
+        ],
+        "tilt_deg": -0.227,
+        "dy_ends": 0.333,
+        "rim_std": 0.496,
+        "all_spill": 0.0,
+        "white_edge_px": 0,
+        "face_overlap_pct": 0.0
+      },
+      "v0_spread": {
+        "size_back": [
+          264,
+          133
+        ],
+        "size_front": [
+          166,
+          131
+        ],
+        "tilt_deg": 0.0,
+        "dy_ends": 0.0,
+        "rim_std": 0.492,
+        "all_spill": 0.0,
+        "white_edge_px": 0,
+        "face_overlap_pct": 0.0
+      }
+    }
+  },
+  "audit_bardings": {
+    "linen_caparison_pegasus": {
+      "host_mount": "pegasus",
+      "stats": {
+        "folded": {
+          "intact_px": 204729,
+          "damaged_px": 177456,
+          "armored_body_px": 509319
+        },
+        "spread": {
+          "intact_px": 294882,
+          "damaged_px": 236274,
+          "armored_body_px": 730010
+        }
+      }
+    },
+    "mail_barding_pegasus": {
+      "host_mount": "royal_pegasus",
+      "stats": {
+        "folded": {
+          "intact_px": 260941,
+          "damaged_px": 230091,
+          "armored_body_px": 500035
+        },
+        "spread": {
+          "intact_px": 258178,
+          "damaged_px": 230862,
+          "armored_body_px": 675894
+        }
+      }
+    },
+    "bone_barding_pegasus": {
+      "host_mount": "bone_pegasus",
+      "stats": {
+        "folded": {
+          "intact_px": 213186,
+          "damaged_px": 191724,
+          "armored_body_px": 435377
+        },
+        "spread": {
+          "intact_px": 209080,
+          "damaged_px": 179894,
+          "armored_body_px": 575272
+        }
+      }
+    }
+  }
+}

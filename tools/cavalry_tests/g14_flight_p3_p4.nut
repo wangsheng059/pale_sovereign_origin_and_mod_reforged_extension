@@ -581,6 +581,59 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             c.eq(hasEagleRule, true, "wild_eagle -> tamed_eagle/desert_eagle saddle rule present");
             c.eq(hasFrostEagleRule, true, "frost_eagle -> frost_eagle_mount saddle rule present");
             c.eq(bannedSaddleLeak, 0, "pale_barrow_crows & rf_draugr_frost_raven strictly excluded from SaddleRules (§3.4)");
+
+            // Verify exact 95..109 unshifted indices + 104..109 BGP_<species> NecroPet bindings + 110..114 greenskin flight coffins (#229)!
+            local expectedIndices = [
+                ["WildWyvernYoung",       95],
+                ["WildWyvern",            96],
+                ["WildGryphon",           97],
+                ["WildEagle",             98],
+                ["FrostEagle",            99],
+                ["BPAshVulture",          100],
+                ["PaleBarrowCrows",       101],
+                ["VampiricBat",           102],
+                ["RFDraugrFrostRaven",    103],
+                ["BGP_wild_wyvern_young", 104],
+                ["BGP_wild_wyvern",       105],
+                ["BGP_wild_gryphon",      106],
+                ["BGP_wild_eagle",        107],
+                ["BGP_frost_eagle",       108],
+                ["BGP_bp_ash_vulture",    109],
+                ["BGP_orc_shaman",        110],
+                ["BGP_orc_sky_raider",    111],
+                ["BGP_orc_wyvern_rider",  112],
+                ["BGP_goblin_bat_rider",  113],
+                ["BGP_goblin_sky_hunter", 114]
+            ];
+            foreach (pair in expectedIndices)
+                c.eq((pair[0] in TL) ? TL[pair[0]] : -1, pair[1], "Companions.TypeList." + pair[0] + " locked at index " + pair[1]);
+
+            local undeadFlySaddleExpect = [
+                ["wild_wyvern_young", 104, "undead_wyvern_young"],
+                ["wild_wyvern",       105, "undead_wyvern"],
+                ["wild_gryphon",      106, "undead_gryphon"],
+                ["wild_eagle",        107, "undead_eagle"],
+                ["frost_eagle",       108, "undead_eagle"],
+                ["bp_ash_vulture",    109, "ash_vulture"]
+            ];
+            foreach ( row in undeadFlySaddleExpect )
+            {
+                local sp = row[0], expIdx = row[1], expMount = row[2];
+                local wrapPath = "scripts/entity/tactical/bgp_undead/bgp_undead_" + sp;
+                local petPath = "scripts/companions/types/companions_bgp_pale_" + sp;
+                c.eq((wrapPath in ::BGP.NecroPet.Types) ? ::BGP.NecroPet.Types[wrapPath] : -1, expIdx, "NecroPet.Types maps " + wrapPath + " -> " + expIdx);
+                local td = (expIdx in ::BGP.NecroPet.TypeDefs) ? ::BGP.NecroPet.TypeDefs[expIdx] : null;
+                c.ok(td != null && td.Wrapper == wrapPath && td.Pet == petPath, "TypeDefs[" + expIdx + "] binds Wrapper & companions_bgp_pale_" + sp);
+                local cofIt = ::new("scripts/items/accessory/wardog_item");
+                cofIt.setType(expIdx);
+                local smap = P.getSaddleMapping(cofIt);
+                c.ok(smap != null && smap.Eligible && smap.IsUndead && smap.MountID == expMount, "BGP_" + sp + " coffin 1:1 saddles into " + expMount);
+            }
+            foreach ( gShort in ["orc_shaman", "orc_sky_raider", "orc_wyvern_rider", "goblin_bat_rider", "goblin_sky_hunter"] )
+            {
+                local gw = "scripts/entity/tactical/bgp_undead/bgp_undead_" + gShort;
+                c.eq((gw in ::BGP.NecroPet.Types) ? ::BGP.NecroPet.Types[gw] : -1, TL["BGP_" + gShort], "NecroPet.Types maps " + gw + " -> BGP_" + gShort);
+            }
         });
     }
 
@@ -654,14 +707,135 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             c.ok(gmRoll != null && gmRoll.Mount == "sanctum_gryphon", "Grandmaster Valerian rolls sanctum_gryphon by default (" + (gmRoll != null ? gmRoll.Mount : "null") + ")");
             c.ok("HQUnicornFlag" in E && typeof E.HQUnicornFlag == "string" && E.HQUnicornFlag != "", "HQUnicornFlag 1-per-campaign Unicorn reward preserved");
 
-            // 5. Spec Addendum 4 (#152 Part IV + #156): Roaming Flamewing Wyvern Boss (Day 100-149 cap 1 / 15% "炎翼双足飞龙"; Day 150+ cap 2 / 30% "炎翼双足飞龙群" doubled pack, PaleFlamewingRoamer flag counting!).
-            c.ok("BPFlamewingWyvernBoss" in ::Const.World.Spawn.Troops, "BPFlamewingWyvernBoss registered in Const.World.Spawn.Troops");
+            // 5. #224 Camp/Party Budget-Equivalent Replacement, §6.1 Cost/Strength Alignment, Zero HardMax/PerBattle Caps,
+            //    55% Multi-Candidate Weighted Wild Roamer Pool (Zero Terrain Shadowing), Uncapped Flamewing Roamers & Boosted Arena Rates!
             local FC = S.FlightContent;
-            c.eq(FC.getFlamewingRoamerCap(99), 0, "Day < 100 Flamewing roamer cap == 0");
-            c.eq(FC.getFlamewingRoamerCap(120), 1, "Day 100-149 Flamewing roamer cap == 1");
-            c.eq(FC.getFlamewingRoamerChance(120), 15, "Day 100-149 Flamewing roamer chance == 15%");
-            c.eq(FC.getFlamewingRoamerCap(160), 2, "Day 150+ Flamewing roamer cap == 2");
-            c.eq(FC.getFlamewingRoamerChance(160), 30, "Day 150+ Flamewing roamer chance == 30%");
+            local expectedUnitCosts = {
+                OrcShaman = 55,
+                OrcSkyRaider = 54,
+                OrcWyvernRider = 84,
+                GoblinBatRider = 36,
+                GoblinSkyHunter = 48,
+                NoblePegasusScout = 48,
+                NoblePegasusKnight = 76,
+                NobleGryphonKnight = 96
+            };
+            foreach (uk, expCost in expectedUnitCosts)
+            {
+                c.ok(uk in ::Const.World.Spawn.Troops, uk + " in Const.World.Spawn.Troops");
+                if (uk in ::Const.World.Spawn.Troops)
+                {
+                    local td = ::Const.World.Spawn.Troops[uk];
+                    c.eq(td.Cost, expCost, uk + " §6.1 Cost == " + expCost);
+                    c.eq(td.Strength, expCost, uk + " §6.1 Strength == " + expCost);
+                }
+            }
+
+            // Verify 0 HardMax on FC.PendingDSUnits and 0 single-battle flying caps!
+            local hardMaxLeaks = 0;
+            foreach (dsu in FC.PendingDSUnits)
+                if ("HardMax" in dsu)
+                    ++hardMaxLeaks;
+            c.eq(hardMaxLeaks, 0, "0 FC.queueDynamicUnit registrations retain HardMax");
+            c.eq(FC.PerBattleMountCaps.len(), 0, "FC.PerBattleMountCaps emptied (0 single-battle flying mount caps)");
+            c.eq(FC.PerBattleUnitFlyingCaps.len(), 0, "FC.PerBattleUnitFlyingCaps emptied (0 single-battle flying unit caps)");
+
+            // Verify 3+ sanctum_pegasus and 2+ royal_gryphon in a single battle are NEVER downgraded by E.rollTroopArray!
+            local pegScript3 = E.mountedScriptOf("pale_crusader_paladin", "sanctum_pegasus");
+            local rgScript2 = E.mountedScriptOf("knight", "royal_gryphon");
+            local multiFlyTroops = [
+                { Script = pegScript3, Strength = 52, Variant = 0, PaleMountDecided = true },
+                { Script = pegScript3, Strength = 52, Variant = 0, PaleMountDecided = true },
+                { Script = pegScript3, Strength = 52, Variant = 0, PaleMountDecided = true },
+                { Script = rgScript2,  Strength = 78, Variant = 1, PaleMountDecided = true },
+                { Script = rgScript2,  Strength = 78, Variant = 1, PaleMountDecided = true }
+            ];
+            E.rollTroopArray(multiFlyTroops, { Days = 140 });
+            local keptPeg = 0, keptRG = 0;
+            foreach (mt in multiFlyTroops)
+            {
+                if (mt.Script == pegScript3) ++keptPeg;
+                if (mt.Script == rgScript2) ++keptRG;
+            }
+            c.eq(keptPeg, 3, "3 sanctum_pegasus Crusaders in one battle all preserved (no 2-cap downgrade)");
+            c.eq(keptRG, 2, "2 royal_gryphon Knights in one battle all preserved (no 1-cap downgrade)");
+
+            // Verify live Budget-Equivalent Strength Replacement in FC.injectFactionAirSupport on a real world party:
+            // 20 regular foot orcs + 1 orc_warlord + 1 champion orc_warrior (Variant = 1) at Day 120 ->
+            // injects air support/shamans, removes equivalent Strength of regular foot orcs, keeps >= 10 (50% floor >= 4) regular foot orcs,
+            // and NEVER removes orc_warlord or champion (Variant > 0)!
+            local beastFac = ::World.FactionManager.getFactionOfType(::Const.FactionType.Beasts);
+            local pTile = ::World.State.getPlayer().getTile();
+            local origGetWorldDays = FC.getWorldDays;
+            local testOrcParty = null;
+            if (beastFac != null && pTile != null)
+            {
+                try
+                {
+                    FC.getWorldDays = @() 120;
+                    testOrcParty = beastFac.spawnEntity(pTile, "测试兽人营地", false, null, 0);
+                    testOrcParty.getFlags().set("PaleMountSeed", 424242);
+                    local mockTroops = testOrcParty.getTroops();
+                    mockTroops.clear();
+                    mockTroops.push({ ID = ::Const.EntityType.OrcWarlord, Script = "scripts/entity/tactical/enemies/orc_warlord", Strength = 55, Cost = 50, Row = 1, Variant = 0, Name = "" });
+                    mockTroops.push({ ID = ::Const.EntityType.OrcWarrior, Script = "scripts/entity/tactical/enemies/orc_warrior", Strength = 45, Cost = 40, Row = 0, Variant = 1, Name = "冠军兽人" });
+                    for (local oi = 0; oi < 14; ++oi)
+                        mockTroops.push({ ID = ::Const.EntityType.OrcYoung, Script = "scripts/entity/tactical/enemies/orc_young", Strength = 16, Cost = 15, Row = 0, Variant = 0, Name = "" });
+                    for (local wi = 0; wi < 6; ++wi)
+                        mockTroops.push({ ID = ::Const.EntityType.OrcWarrior, Script = "scripts/entity/tactical/enemies/orc_warrior", Strength = 40, Cost = 38, Row = 0, Variant = 0, Name = "" });
+                    local strBefore = 0;
+                    foreach (mtr in mockTroops) strBefore += mtr.Strength;
+
+                    FC.injectFactionAirSupport(testOrcParty);
+                    local keptWarlord = 0, keptChamp = 0, remFoot = 0, injNew = 0, strAfter = 0;
+                    foreach (mtr in mockTroops)
+                    {
+                        strAfter += ("Strength" in mtr) ? mtr.Strength : 0;
+                        if (mtr.Script.find("orc_warlord") != null) ++keptWarlord;
+                        else if (("Variant" in mtr) && mtr.Variant > 0 && mtr.Script.find("orc_warrior") != null) ++keptChamp;
+                        else if (("PaleFlightInjectedTroop" in mtr) && mtr.PaleFlightInjectedTroop) ++injNew;
+                        else if (FC.isReplaceableFootTroop(mtr)) ++remFoot;
+                    }
+                    c.eq(keptWarlord, 1, "Budget-Equivalent Replacement strictly preserves orc_warlord");
+                    c.eq(keptChamp, 1, "Budget-Equivalent Replacement strictly preserves champion orc_warrior (Variant > 0)");
+                    c.ok(injNew >= 2, "Day 120 large Orc camp injects flying units/shamans (injNew=" + injNew + ")");
+                    c.ok(remFoot < 20, "Budget-Equivalent Replacement removes regular foot orcs (remFoot=" + remFoot + " < 20)");
+                    c.ok(remFoot >= 10, "Budget-Equivalent Replacement respects max(4, ceil(20 * 0.50)) == 10 foot floor (remFoot=" + remFoot + ")");
+                    c.inRange(strAfter * 1.0 / strBefore, 0.85, 1.15, "Post-replacement total party Strength stays budget-equivalent (" + strBefore + " -> " + strAfter + ")");
+                }
+                catch (eRep)
+                {
+                    FC.getWorldDays = origGetWorldDays;
+                    if (testOrcParty != null) { try { testOrcParty.die(); } catch (eDO0) {} }
+                    throw eRep;
+                }
+                FC.getWorldDays = origGetWorldDays;
+                if (testOrcParty != null) { try { testOrcParty.die(); } catch (eDO1) {} }
+            }
+
+            // Southern Arena boosted probabilities (38% daily / 40% nomad hawk / 45% tournament)!
+            c.eq(FC.ArenaDailyTwistChance, 38, "Southern Arena daily flying-beast bout chance == 38%");
+            c.eq(FC.ArenaNomadHawkChance, 40, "Southern Arena nomad Desert Eagle rider bout chance == 40%");
+            c.eq(FC.ArenaTourneyTwistChance, 45, "Southern Arena tournament flying/Pegasus round chance == 45%");
+
+            // Wild Roamers: 55% trigger rate, multi-candidate weighted terrain pool (0 shadowing on Mountains & Desert), uncapped Flamewing roamers!
+            c.eq(FC.WildRoamerTriggerChance, 55, "Wild flying roamer trigger rate == 55%");
+            local TT = ::Const.World.TerrainType;
+            local mtnPool = FC.buildFlyingRoamerCandidates(TT.Mountains, 120);
+            local mtnIDs = {};
+            foreach (mc in mtnPool) mtnIDs[mc.ID] <- mc.Weight;
+            c.eq("wild_wyvern" in mtnIDs && "wild_gryphon" in mtnIDs && "wild_eagle" in mtnIDs && "flamewing_roamer" in mtnIDs, true,
+                "Mountains @ Day 120 collects ALL 4 eligible roamers (wyvern + gryphon + eagle + flamewing) with 0 terrain shadowing");
+            local desPool = FC.buildFlyingRoamerCandidates(TT.Desert, 120);
+            local desIDs = {};
+            foreach (dc in desPool) desIDs[dc.ID] <- dc.Weight;
+            c.eq("bp_ash_vulture" in desIDs && "wild_eagle" in desIDs && "flamewing_roamer" in desIDs, true,
+                "Desert @ Day 120 collects ALL 3 eligible roamers (vulture + eagle + flamewing) with 0 terrain shadowing");
+
+            c.ok("BPFlamewingWyvernBoss" in ::Const.World.Spawn.Troops, "BPFlamewingWyvernBoss registered in Const.World.Spawn.Troops");
+            c.eq(FC.getFlamewingRoamerChance(99), 0, "Day < 100 Flamewing roamer weight == 0");
+            c.eq(FC.getFlamewingRoamerChance(120), 15, "Day 100-149 Flamewing roamer weight == 15%");
+            c.eq(FC.getFlamewingRoamerChance(160), 30, "Day 150+ Flamewing roamer weight == 30%");
 
             local spec120 = FC.buildFlamewingRoamerSpec(120);
             c.ok(spec120 != null && spec120.Name == "炎翼双足飞龙" && spec120.Figure == "figure_flamewing_wyvern", "Day 120 roamer spec Name == 炎翼双足飞龙");
@@ -688,28 +862,23 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 c.inRange(young160, 2, 4, "Day 150+ roamer spec has 2-4 WildWyvernYoung");
             }
 
-            // Live world-map spawn & PaleFlamewingRoamer cap enforcement at Day 120 (cap 1) -> Day 160 (cap 2)!
+            // Live world-map spawn check: uncapped Flamewing roamers (3 consecutive spawns succeed with 0 artificial Cap = 1 / 2 block)!
             local beastFac = ::World.FactionManager.getFactionOfType(::Const.FactionType.Beasts);
             local pTile = ::World.State.getPlayer().getTile();
             if (beastFac != null && pTile != null)
             {
                 local baseActive = FC.countActiveFlamewingRoamers();
-                if (baseActive == 0)
-                {
-                    local p1 = FC.trySpawnFlamewingRoamer(beastFac, pTile, 120, true);
-                    c.ok(p1 != null && p1.getFlags().has("PaleFlamewingRoamer"), "Day 120 spawns roaming party stamped with PaleFlamewingRoamer");
-                    c.eq(FC.countActiveFlamewingRoamers(), 1, "active Flamewing roamer count == 1");
-                    local p1Blocked = FC.trySpawnFlamewingRoamer(beastFac, pTile, 120, true);
-                    c.eq(p1Blocked, null, "Day 120 hard cap 1 blocks 2nd Flamewing roamer");
-                    local p2 = FC.trySpawnFlamewingRoamer(beastFac, pTile, 160, true);
-                    c.ok(p2 != null && p2.getName() == "炎翼双足飞龙群", "Day 160 cap 2 allows 2nd Flamewing roamer pack (炎翼双足飞龙群)");
-                    c.eq(FC.countActiveFlamewingRoamers(), 2, "active Flamewing roamer count == 2 at Day 160");
-                    local p3Blocked = FC.trySpawnFlamewingRoamer(beastFac, pTile, 160, true);
-                    c.eq(p3Blocked, null, "Day 160 hard cap 2 blocks 3rd Flamewing roamer");
-                    if (p1 != null) { try { p1.die(); } catch (eD1) {} }
-                    if (p2 != null) { try { p2.die(); } catch (eD2) {} }
-                    c.eq(FC.countActiveFlamewingRoamers(), 0, "Flamewing roamer count returns to 0 after cleanup");
-                }
+                local p1 = FC.trySpawnFlamewingRoamer(beastFac, pTile, 120, true);
+                local p2 = FC.trySpawnFlamewingRoamer(beastFac, pTile, 120, true);
+                local p3 = FC.trySpawnFlamewingRoamer(beastFac, pTile, 160, true);
+                c.ok(p1 != null && p1.getFlags().has("PaleFlamewingRoamer"), "Day 120 spawns 1st roaming Flamewing party");
+                c.ok(p2 != null && p2.getFlags().has("PaleFlamewingRoamer"), "Day 120 spawns 2nd roaming Flamewing party (old cap=1 removed)");
+                c.ok(p3 != null && p3.getName() == "炎翼双足飞龙群", "Day 160 spawns 3rd roaming Flamewing pack 炎翼双足飞龙群 (old cap=2 removed)");
+                c.eq(FC.countActiveFlamewingRoamers(), baseActive + 3, "active Flamewing roamer count tracks +3 uncapped spawns");
+                if (p1 != null) { try { p1.die(); } catch (eD1) {} }
+                if (p2 != null) { try { p2.die(); } catch (eD2) {} }
+                if (p3 != null) { try { p3.die(); } catch (eD3) {} }
+                c.eq(FC.countActiveFlamewingRoamers(), baseActive, "Flamewing roamer count returns to baseline after cleanup");
             }
 
             E.setSettingsOverride(null, null);
@@ -788,7 +957,8 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 ["scripts/items/accessory/gryphon_talon_trophy_item",           "accessory.gryphon_talon_trophy"],
                 ["scripts/items/ammo/eagle_quiver_of_arrows",                   "ammo.eagle_quiver_of_arrows"],
                 ["scripts/items/misc/wyvern_venom_paste_item",                  "misc.wyvern_venom_paste"],
-                ["scripts/items/misc/night_bat_hawk_elixir_item",               "misc.night_bat_hawk_elixir"]
+                ["scripts/items/misc/night_bat_hawk_elixir_item",               "misc.night_bat_hawk_elixir"],
+                ["scripts/items/weapons/wyvern_bone_javelin",                   "weapon.wyvern_bone_javelin"]
             ];
             foreach (tp in taxiSpecs)
             {
@@ -812,7 +982,40 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 {
                     c.eq(tit.m.AmmoMax, 16, "eagle_quiver_of_arrows AmmoMax == 16");
                 }
+                else if (tp[1] == "weapon.wyvern_bone_javelin")
+                {
+                    c.eq(tit.m.RegularDamage, 40, "wyvern_bone_javelin RegularDamage == 40");
+                    c.eq(tit.m.RegularDamageMax, 52, "wyvern_bone_javelin RegularDamageMax == 52");
+                    c.approx(tit.m.DirectDamageMult, 0.45, 0.005, "wyvern_bone_javelin DirectDamageMult == 0.45");
+                    c.approx(tit.m.ArmorDamageMult, 0.90, 0.005, "wyvern_bone_javelin ArmorDamageMult == 0.90");
+                    c.eq(tit.m.AmmoMax, 5, "wyvern_bone_javelin AmmoMax == 5");
+                    c.eq(tit.m.Ammo, 5, "wyvern_bone_javelin starts with Ammo == 5");
+                    c.eq(tit.m.StaminaModifier, -5, "wyvern_bone_javelin StaminaModifier == -5");
+                    c.eq(tit.getValue(), 750, "wyvern_bone_javelin Value == 750");
+                    c.eq(tit.m.Icon, "weapons/ranged/wyvern_bone_javelin_70.png", "wyvern_bone_javelin full icon");
+                    tit.setAmmo(0);
+                    c.eq(tit.m.Icon, "weapons/ranged/wyvern_bone_javelin_empty_70.png", "wyvern_bone_javelin empty icon on Ammo == 0");
+                    c.eq(tit.m.ShowArmamentIcon, false, "wyvern_bone_javelin hides armament icon on Ammo == 0");
+                    tit.setAmmo(5);
+                    c.eq(::doesBrushExist("icon_wyvern_bone_javelin"), true, "icon_wyvern_bone_javelin brush exists");
+                    c.eq(::doesBrushExist("icon_wyvern_bone_javelin_bloodied"), true, "icon_wyvern_bone_javelin_bloodied brush exists");
+                }
             }
+
+            // Named Famed wyvern_bone_javelin & NamedWeapons registry (#347/#348/#349):
+            c.ok(::Const.Items.NamedWeapons.find("weapons/named/named_wyvern_bone_javelin") != null,
+                "weapons/named/named_wyvern_bone_javelin registered in Const.Items.NamedWeapons");
+            local namedWbj = ::new("scripts/items/weapons/named/named_wyvern_bone_javelin");
+            c.eq(namedWbj.getID(), "weapon.named_wyvern_bone_javelin", "named_wyvern_bone_javelin ID");
+            c.eq(namedWbj.m.Ammo, namedWbj.m.AmmoMax, "named_wyvern_bone_javelin refreshes full Ammo == AmmoMax after randomizeValues()");
+            c.eq(namedWbj.m.Icon, "weapons/ranged/named_wyvern_bone_javelin_70.png", "named_wyvern_bone_javelin full icon");
+            namedWbj.setAmmo(0);
+            c.eq(namedWbj.m.Icon, "weapons/ranged/named_wyvern_bone_javelin_empty_70.png", "named_wyvern_bone_javelin empty icon");
+            c.eq(::doesBrushExist("icon_named_wyvern_bone_javelin"), true, "icon_named_wyvern_bone_javelin brush exists");
+            c.eq(::doesBrushExist("icon_named_wyvern_bone_javelin_bloodied"), true, "icon_named_wyvern_bone_javelin_bloodied brush exists");
+            local wbjBp = ::new("scripts/crafting/blueprints/wyvern_bone_javelin_blueprint");
+            c.eq(wbjBp.getID(), "blueprint.wyvern_bone_javelin", "wyvern_bone_javelin_blueprint ID");
+            c.eq(wbjBp.getCost(), 350, "wyvern_bone_javelin_blueprint Cost == 350");
 
             // Verify all blueprints in Crafting manager or scripts/crafting/blueprints/ instantiate cleanly & cover all 11+2 recipes!
             local bpFiles = ::IO.enumerateFiles("scripts/crafting/blueprints/");
@@ -851,7 +1054,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
     local function test_126_all_19_new_entities_stats_perks_loadouts_and_variants( _arena, _next )
     {
         sweepArenaUnits();
-        T.caseRun(126, "test_126_all_19_new_entities_stats_perks_loadouts_and_variants", function(c)
+        local c = T.newChecker();
         {
             local ox = _arena.X + 1, oy = _arena.Y + 1;
 
@@ -864,13 +1067,13 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
 
             local riderSpecs = [
                 ["orc_shaman",           105, 9, 55, 70, false, null,            false],
-                ["orc_sky_raider",       135, 9, 64, 60, true,  "wyvern_young",  false],
-                ["orc_wyvern_rider",     170, 9, 72, 64, true,  "wyvern_tamed",  true ],
+                ["orc_sky_raider",       170, 9, 72, 70, true,  "wyvern_young",  false],
+                ["orc_wyvern_rider",     230, 9, 80, 72, true,  "wyvern_tamed",  true ],
                 ["goblin_bat_rider",     40,  9, 60, 70, true,  "cave_bat",      false],
                 ["goblin_sky_hunter",    45,  9, 72, 74, true,  "sky_hunter_bat",false],
                 ["noble_pegasus_scout",  80,  9, 76, 68, true,  "pegasus",       false],
-                ["noble_pegasus_knight", 90,  9, 82, 50, true,  "royal_pegasus", false],
-                ["noble_gryphon_knight", 120, 9, 90, 55, true,  "royal_gryphon", true ]
+                ["noble_pegasus_knight", 100, 9, 82, 50, true,  "royal_pegasus", false],
+                ["noble_gryphon_knight", 135, 9, 90, 55, true,  "royal_gryphon", true ]
             ];
             foreach (idx, rs in riderSpecs)
             {
@@ -882,6 +1085,53 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 c.eq(bp.ActionPoints, rs[2], rs[0] + " base AP == " + rs[2]);
                 c.eq(bp.MeleeSkill, rs[3], rs[0] + " base MSk == " + rs[3]);
                 c.eq(bp.RangedSkill, rs[4], rs[0] + " base RSk == " + rs[4]);
+                local hasItemWithID = function(_act, _itemID)
+                {
+                    local mIt = _act.getItems().getItemAtSlot(::Const.ItemSlot.Mainhand);
+                    if (mIt != null && mIt.getID() == _itemID) return true;
+                    foreach (bIt in _act.getItems().getAllItemsAtSlot(::Const.ItemSlot.Bag))
+                        if (bIt != null && bIt.getID() == _itemID) return true;
+                    return false;
+                };
+                if (rs[0] == "orc_sky_raider")
+                {
+                    c.eq(bp.Bravery, 78, "orc_sky_raider Bravery == 78 (#340)");
+                    c.eq(bp.Stamina, 130, "orc_sky_raider Stamina == 130 (#340)");
+                    c.eq(bp.FatigueRecoveryRate, 26, "orc_sky_raider FatigueRecoveryRate == 26 (#340)");
+                    c.eq(bp.MeleeDefense, 8, "orc_sky_raider MDef == 8 (#340)");
+                    c.eq(bp.RangedDefense, 5, "orc_sky_raider RDef == 5 (#340)");
+                    c.eq(u.getSkills().hasSkill("perk.berserk"), true, "orc_sky_raider has perk.berserk (#340)");
+                    c.eq(u.getSkills().hasSkill("perk.steel_brow"), true, "orc_sky_raider has perk.steel_brow (#340)");
+                    c.eq(hasItemWithID(u, "weapon.orc_javelin"), true, "orc_sky_raider keeps weapon.orc_javelin (#345)");
+                    local stOSR = M.getState(u);
+                    c.eq(stOSR != null && stOSR.Record != null ? stOSR.Record.Armor : "", "crude_wyvern_barding", "orc_sky_raider wyvern_young wears crude_wyvern_barding (#340)");
+                }
+                else if (rs[0] == "orc_wyvern_rider")
+                {
+                    c.eq(bp.Bravery, 95, "orc_wyvern_rider Bravery == 95 (#340)");
+                    c.eq(bp.Stamina, 150, "orc_wyvern_rider Stamina == 150 (#340)");
+                    c.eq(bp.FatigueRecoveryRate, 30, "orc_wyvern_rider FatigueRecoveryRate == 30 (#340)");
+                    c.eq(bp.MeleeDefense, 12, "orc_wyvern_rider MDef == 12 (#340)");
+                    c.eq(bp.RangedDefense, 5, "orc_wyvern_rider RDef == 5 (#340)");
+                    c.eq(u.getSkills().hasSkill("perk.berserk"), true, "orc_wyvern_rider has perk.berserk (#340)");
+                    c.eq(u.getSkills().hasSkill("perk.steel_brow"), true, "orc_wyvern_rider has perk.steel_brow (#340)");
+                    c.eq(u.getSkills().hasSkill("perk.fearsome"), true, "orc_wyvern_rider has perk.fearsome (#340)");
+                    c.eq(hasItemWithID(u, "weapon.wyvern_bone_javelin"), true, "orc_wyvern_rider carries weapon.wyvern_bone_javelin (#345)");
+                }
+                else if (rs[0] == "noble_pegasus_knight")
+                {
+                    c.eq(bp.Stamina, 130, "noble_pegasus_knight Stamina == 130 (#356)");
+                }
+                else if (rs[0] == "noble_gryphon_knight")
+                {
+                    c.eq(bp.Stamina, 145, "noble_gryphon_knight Stamina == 145 (#356)");
+                    c.eq(bp.FatigueRecoveryRate, 18, "noble_gryphon_knight FatigueRecoveryRate == 18 (#356)");
+                    c.eq(u.getSkills().hasSkill("perk.brawny"), true, "noble_gryphon_knight has perk.brawny (#356)");
+                }
+                else if (rs[0] == "goblin_bat_rider")
+                    c.eq(bp.RangedDefense, 12, "goblin_bat_rider base RDef == 12 (#282)");
+                else if (rs[0] == "goblin_sky_hunter")
+                    c.eq(bp.RangedDefense, 16, "goblin_sky_hunter base RDef == 16 (#282)");
                 if (rs[5])
                 {
                     c.eq(M.isMounted(u), true, rs[0] + " mounted on spawn");
@@ -907,6 +1157,66 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 T.despawnUnit(u);
             }
             T.despawnUnit(riderNetter);
+
+            // 1b. #345/#347/#349: Live tactical wyvern_bone_javelin & named_wyvern_bone_javelin throw_javelin (-12%/tile decay + 2-turn 飞龙骨毒)
+            //     and orc_wyvern_rider champion 1/3 named_wyvern_bone_javelin rollout check!
+            local javThrower = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Player, ox, oy + 2, false);
+            local javTarget = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Enemy, ox + 2, oy + 2, false);
+            disableAsyncVSE(javThrower);
+            disableAsyncVSE(javTarget);
+            foreach (jPath in ["scripts/items/weapons/wyvern_bone_javelin", "scripts/items/weapons/named/named_wyvern_bone_javelin"])
+            {
+                T.equipLoadout(javThrower, jPath, null, null, null);
+                javThrower.getSkills().update();
+                javTarget.getSkills().removeByID("effects.pale_wyvern_bone_poison");
+                javTarget.getSkills().update();
+                local initBeforeBP = javTarget.getCurrentProperties().Initiative;
+                local tjSk = javThrower.getSkills().getSkillByID("actives.throw_javelin");
+                c.ok(tjSk != null, jPath + " grants actives.throw_javelin");
+                if (tjSk != null)
+                {
+                    c.eq(tjSk.m.AdditionalHitChance, -12, jPath + " throw_javelin AdditionalHitChance == -12");
+                    javThrower.getSkills().onTargetHit(tjSk, javTarget, ::Const.BodyPart.Body, 14, 0);
+                    javTarget.getSkills().update();
+                    local bpEff = javTarget.getSkills().getSkillByID("effects.pale_wyvern_bone_poison");
+                    c.ok(bpEff != null, jPath + " HP hit applies effects.pale_wyvern_bone_poison");
+                    if (bpEff != null)
+                    {
+                        c.eq(bpEff.m.TurnsLeft, 2, jPath + " 飞龙骨毒 lasts 2 turns");
+                        c.eq(bpEff.m.Damage, 6, jPath + " 飞龙骨毒 deals 6 poison dmg/turn");
+                        c.eq(initBeforeBP - javTarget.getCurrentProperties().Initiative, 5, jPath + " 飞龙骨毒 reduces Initiative by 5");
+                        bpEff.removeSelf();
+                    }
+                }
+            }
+            T.despawnUnit(javTarget);
+            T.despawnUnit(javThrower);
+
+            local sawNamedJavChamp = false;
+            for (local ci = 0; ci < 24 && !sawNamedJavChamp; ++ci)
+            {
+                local owc = T.spawnUnit("scripts/entity/tactical/enemies/orc_wyvern_rider", ::Const.Faction.Enemy, ox + 1, oy + 2, false);
+                disableAsyncVSE(owc);
+                owc.makeMiniboss();
+                owc.assignRandomEquipment();
+                local mhC = owc.getItems().getItemAtSlot(::Const.ItemSlot.Mainhand);
+                if (mhC != null && mhC.getID() == "weapon.named_wyvern_bone_javelin")
+                {
+                    sawNamedJavChamp = true;
+                    local bagJav = 0, bagMelee = 0;
+                    foreach (bIt in owc.getItems().getAllItemsAtSlot(::Const.ItemSlot.Bag))
+                    {
+                        if (bIt == null) continue;
+                        if (bIt.getID() == "weapon.wyvern_bone_javelin") ++bagJav;
+                        else if (bIt.getID() == "weapon.orc_axe" || bIt.getID() == "weapon.orc_cleaver") ++bagMelee;
+                    }
+                    c.eq(bagJav, 1, "orc_wyvern_rider champion with named_wyvern_bone_javelin carries 1x wyvern_bone_javelin in Bag");
+                    c.eq(bagMelee, 1, "orc_wyvern_rider champion with named_wyvern_bone_javelin carries 1x orc_axe/orc_cleaver in Bag");
+                }
+                try { M.detach(owc); } catch (eOWD) {}
+                T.despawnUnit(owc);
+            }
+            c.eq(sawNamedJavChamp, true, "orc_wyvern_rider champion 1/3 pool rolls weapon.named_wyvern_bone_javelin");
 
             // 2. 11 Solo Flyers (§6.3, §2.4 SizeClass & HoverFatigue, §2.9.1 #2 FatigueEffectMult == 1.0, §2.9.3 net immunity)
             local soloSpecs = [
@@ -965,9 +1275,691 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             }
             if ("Battle" in S && S.Battle != null) S.Battle.Night = prevNight;
             T.despawnUnit(netter);
-        });
-        sweepArenaUnits();
-        _next();
+
+            // 3. #229/#230: Goblin Sky-Hunter Trapper perks (spear_net & pike on living + bgp_undead),
+            //    12 new living units Necromancer Raise (riders w/ undead mount grounded 0 CD + solo beasts grounded 0 CD FatigueEffectMult==1.0),
+            //    and 6 BGP_<species> (104..109) bgp_necro_bind -> coffin -> undead flying pet unleash -> 1:1 saddle closed loop!
+            foreach (gshPath in ["scripts/entity/tactical/enemies/goblin_sky_hunter", "scripts/entity/tactical/bgp_undead/bgp_undead_goblin_sky_hunter"])
+            {
+                foreach (rollCase in [[15, "spear_net"], [90, "pike"]])
+                {
+                    local gsh = T.spawnUnit(gshPath, ::Const.Faction.Enemy, ox + 1, oy + 1, false);
+                    disableAsyncVSE(gsh);
+                    gsh.m.LoadoutRollOverride = rollCase[0];
+                    gsh.assignRandomEquipment();
+                    gsh.getSkills().update();
+                    c.eq(gsh.m.SelectedLoadout, rollCase[1], gshPath + " roll=" + rollCase[0] + " selects " + rollCase[1]);
+                    c.eq(gsh.getSkills().hasSkill("perk.rf_angler"), true, gshPath + " (" + rollCase[1] + ") has perk.rf_angler");
+                    c.eq(gsh.getSkills().hasSkill("perk.rf_kingfisher"), true, gshPath + " (" + rollCase[1] + ") has perk.rf_kingfisher");
+                    c.eq(gsh.getSkills().hasSkill("perk.rf_offhand_training"), true, gshPath + " (" + rollCase[1] + ") has perk.rf_offhand_training");
+                    try { M.detach(gsh); } catch (eGD) {}
+                    T.despawnUnit(gsh);
+                }
+            }
+
+            // 2b. #309/#311/#312: 15 Flight Champions (Variant=1 + non-empty NameList + dual-order makeMiniboss + guaranteed Named item)
+            local champTroopKeys = [
+                "OrcShaman", "OrcSkyRaider", "OrcWyvernRider", "GoblinBatRider", "GoblinSkyHunter",
+                "NoblePegasusScout", "NoblePegasusKnight", "NobleGryphonKnight",
+                "WildWyvern", "WildGryphon", "WildEagle", "FrostEagle", "BPAshVulture", "VampiricBat", "BPGargoyle"
+            ];
+            foreach (ctk in champTroopKeys)
+            {
+                c.ok(ctk in ::Const.World.Spawn.Troops, "Const.World.Spawn.Troops has " + ctk);
+                if (ctk in ::Const.World.Spawn.Troops)
+                {
+                    local td = ::Const.World.Spawn.Troops[ctk];
+                    c.ok(("Variant" in td) && td.Variant >= 1, ctk + " Variant >= 1");
+                    c.ok(("NameList" in td) && typeof td.NameList == "array" && td.NameList.len() > 0, ctk + " has non-empty NameList array");
+                }
+            }
+            foreach (nonChampKey in ["WildWyvernYoung", "RFDraugrFrostRaven", "PaleBarrowCrows", "BPFlamewingWyvernBoss"])
+            {
+                if (nonChampKey in ::Const.World.Spawn.Troops)
+                {
+                    local ntd = ::Const.World.Spawn.Troops[nonChampKey];
+                    c.eq(("Variant" in ntd) ? ntd.Variant : 0, 0, nonChampKey + " Variant == 0 (#311)");
+                }
+            }
+
+            local countNamedItemsOn = function(_actor)
+            {
+                local nNamed = 0;
+                local items = _actor.getItems();
+                foreach (sl in [::Const.ItemSlot.Mainhand, ::Const.ItemSlot.Offhand, ::Const.ItemSlot.Body, ::Const.ItemSlot.Head, ::Const.ItemSlot.Ammo, ::Const.ItemSlot.Accessory])
+                {
+                    local it = items.getItemAtSlot(sl);
+                    if (it != null && it.isItemType(::Const.Items.ItemType.Named))
+                        ++nNamed;
+                }
+                foreach (bit in items.getAllItemsAtSlot(::Const.ItemSlot.Bag))
+                {
+                    if (bit != null && bit.isItemType(::Const.Items.ItemType.Named))
+                        ++nNamed;
+                }
+                return nNamed;
+            };
+
+            foreach (rs in riderSpecs)
+            {
+                foreach (orderFirst in ["miniboss_first", "equip_first"])
+                {
+                    local cu = T.spawnUnit("scripts/entity/tactical/enemies/" + rs[0], ::Const.Faction.Enemy, ox + 3, oy + 1, false);
+                    disableAsyncVSE(cu);
+                    if (orderFirst == "miniboss_first")
+                    {
+                        cu.makeMiniboss();
+                        cu.assignRandomEquipment();
+                    }
+                    else
+                    {
+                        cu.assignRandomEquipment();
+                        cu.makeMiniboss();
+                    }
+                    cu.getSkills().update();
+                    c.eq(cu.m.IsMiniboss, true, rs[0] + " (" + orderFirst + ") sets IsMiniboss == true");
+                    c.ok(countNamedItemsOn(cu) >= 1, rs[0] + " (" + orderFirst + ") guarantees >= 1 Named item");
+                    local armorFat = -cu.getItems().getStaminaModifier([::Const.ItemSlot.Body, ::Const.ItemSlot.Head]);
+                    if (rs[0] == "noble_pegasus_knight")
+                        c.ok(armorFat <= 35, "noble_pegasus_knight (" + orderFirst + ") Poise armorFat <= 35 (got " + armorFat + ")");
+                    else if (rs[0] == "goblin_bat_rider" || rs[0] == "goblin_sky_hunter" || rs[0] == "noble_pegasus_scout")
+                        c.ok(armorFat <= 30, rs[0] + " (" + orderFirst + ") Nimble armorFat <= 30 (got " + armorFat + ")");
+                    try { M.detach(cu); } catch (eCD) {}
+                    T.despawnUnit(cu);
+                }
+            }
+
+            foreach (champSolo in ["wild_wyvern", "wild_gryphon", "wild_eagle", "frost_eagle", "bp_ash_vulture", "vampiric_bat", "bp_gargoyle"])
+            {
+                local csf = T.spawnUnit("scripts/entity/tactical/enemies/" + champSolo, ::Const.Faction.Enemy, ox + 3, oy + 2, false);
+                disableAsyncVSE(csf);
+                local mbRet = csf.makeMiniboss();
+                csf.getSkills().update();
+                c.eq(mbRet, true, champSolo + ".makeMiniboss() returns true");
+                c.eq(csf.m.IsMiniboss, true, champSolo + " IsMiniboss == true");
+                T.despawnUnit(csf);
+            }
+
+            // Prepare Necromancer caster with bgp_necro_raise & bgp_necro_bind
+            local necro = null;
+            local spawnedNecro = false;
+            foreach (u in ::Tactical.Entities.getInstancesOfFaction(::Const.Faction.Player))
+            {
+                if (u != null && !::MSU.isNull(u) && u.isAlive() && (("isChief" in S && S.isChief(u)) || u.getSkills().hasSkill("background.bgp_necromancer")))
+                {
+                    necro = u;
+                    break;
+                }
+            }
+            if (necro == null)
+            {
+                necro = T.spawnUnit("scripts/entity/tactical/player", ::Const.Faction.Player, ox, oy + 1, false);
+                disableAsyncVSE(necro);
+                spawnedNecro = true;
+                try { necro.setStartValuesEx(["bgp_necromancer_background"], false); } catch (eNB) {}
+            }
+            T.placeAt(necro, ox, oy + 1);
+            try { M.detach(necro); } catch (eND) {}
+            if (!::BGP.Necro.canRaiseAll(necro))
+            {
+                try { necro.getSkills().add(::new("scripts/skills/backgrounds/bgp_necromancer_background")); } catch (eBG) {}
+            }
+            if (!necro.getSkills().hasSkill("actives.bgp_necro_raise"))
+            {
+                try { necro.getSkills().add(::new("scripts/skills/actives/bgp_necro_raise_skill")); } catch (eRS) {}
+            }
+            if (!necro.getSkills().hasSkill("actives.bgp_necro_bind"))
+            {
+                try { necro.getSkills().add(::new("scripts/skills/actives/bgp_necro_bind_skill")); } catch (eBS) {}
+            }
+            necro.getSkills().update();
+
+            // 3a. Foot caster: orc_shaman -> bgp_undead_orc_shaman (retaining all 3 shaman spells)
+            local shamTile = ::Tactical.getTileSquare(ox + 2, oy + 1);
+            T.clearTile(shamTile);
+            try { shamTile.Properties.remove("Corpse"); } catch (eSC0) {}
+            local deadSham = spawnFullEnemy("scripts/entity/tactical/enemies/orc_shaman", ox + 2, oy + 1, ::Const.Faction.Enemy);
+            deadSham.kill(necro, null, ::Const.FatalityType.None, true);
+            local risenSham = ::BGP.Necro.raise(necro, shamTile);
+            c.ok(risenSham != null, "BGP.Necro.raise resurrects orc_shaman -> bgp_undead_orc_shaman");
+            if (risenSham != null)
+            {
+                c.eq(risenSham.getFlags().has("undead"), true, "bgp_undead_orc_shaman has undead flag");
+                c.eq(M.isMounted(risenSham), false, "bgp_undead_orc_shaman stays on foot");
+                c.eq(risenSham.getSkills().hasSkill("actives.orc_shaman_ere_we_go"), true, "bgp_undead_orc_shaman retains orc_shaman_ere_we_go");
+                c.eq(risenSham.getSkills().hasSkill("actives.orc_shaman_skull_crack"), true, "bgp_undead_orc_shaman retains orc_shaman_skull_crack");
+                c.eq(risenSham.getSkills().hasSkill("actives.orc_shaman_totem_gaze"), true, "bgp_undead_orc_shaman retains orc_shaman_totem_gaze");
+                T.despawnUnit(risenSham);
+            }
+            T.clearTile(shamTile);
+
+            // 3b. 4 Mounted Greenskin Flyers: same-hit double-death -> resurrects rider TOGETHER with converted undead flying mount (grounded, 0 takeoff CD, no double-attach!)
+            local mountedRaiseCases = [
+                ["orc_sky_raider",    "undead_wyvern_young"],
+                ["orc_wyvern_rider",  "undead_wyvern"],
+                ["goblin_bat_rider",  "vampiric_bat_mount"],
+                ["goblin_sky_hunter", "vampiric_bat_mount"]
+            ];
+            foreach (mc in mountedRaiseCases)
+            {
+                local rTile = ::Tactical.getTileSquare(ox + 2, oy + 1);
+                T.clearTile(rTile);
+                try { rTile.Properties.remove("Corpse"); } catch (eRC0) {}
+                local foeR = spawnFullEnemy("scripts/entity/tactical/enemies/" + mc[0], ox + 2, oy + 1, ::Const.Faction.Enemy);
+                local mStR = M.getState(foeR);
+                c.ok(mStR != null && mStR.Riding, mc[0] + " enemy mounted before kill");
+                if (mStR != null) mStR.Record.Dur = 5;
+                foeR.setHitpoints(10);
+                foeR.onDamageReceived(necro, null, T.makePhysicalHit(1200, 0, 1.0, ::Const.BodyPart.Body));
+                c.eq(foeR.isAlive(), false, mc[0] + " killed via same-hit double-death");
+                local risenR = ::BGP.Necro.raise(necro, rTile);
+                c.ok(risenR != null, "BGP.Necro.raise resurrects " + mc[0]);
+                if (risenR != null)
+                {
+                    local rSt = M.getState(risenR);
+                    c.ok(rSt != null && rSt.Riding && rSt.Temporary, "raised " + mc[0] + " rides temporary resurrected mount");
+                    c.eq(rSt != null ? rSt.Mount.ID : "", mc[1], "raised " + mc[0] + " mount converted to " + mc[1]);
+                    c.eq(F.isAirborne(risenR), false, "raised " + mc[0] + " starts Grounded");
+                    c.eq(F.getStanceCooldownLeft(risenR), 0, "raised " + mc[0] + " has 0 takeoff cooldown");
+                    try { M.detach(risenR); } catch (eRD) {}
+                    T.despawnUnit(risenR);
+                }
+                T.clearTile(rTile);
+            }
+
+            // 3c. 7 Solo Flying Beasts (6 wild + Flamewing Boss): raise grounded, 0 takeoff CD, FatigueEffectMult == 1.0, undead immunities, variant preserved;
+            //     plus full bgp_necro_bind -> BGP_<species> (104..109) coffin -> undead flying pet unleash -> 1:1 saddle loop on the 6 wild species!
+            local soloRaiseCases = [
+                ["wild_wyvern_young",        true,  104, "undead_wyvern_young"],
+                ["wild_wyvern",              true,  105, "undead_wyvern"],
+                ["wild_gryphon",             true,  106, "undead_gryphon"],
+                ["wild_eagle",               true,  107, "undead_eagle"],
+                ["frost_eagle",              true,  108, "undead_eagle"],
+                ["bp_ash_vulture",           true,  109, "ash_vulture"],
+                ["bp_flamewing_wyvern_boss", false, -1,  ""]
+            ];
+            local bindSk = necro.getSkills().getSkillByID("actives.bgp_necro_bind");
+            local savedAcc = necro.getItems().getItemAtSlot(::Const.ItemSlot.Accessory);
+            if (savedAcc != null) necro.getItems().unequip(savedAcc);
+            local curActive = ::Tactical.TurnSequenceBar.getActiveEntity();
+            if (curActive != null && !::MSU.isNull(curActive) && curActive.isAlive() && curActive.isPlacedOnMap() && curActive.getID() != necro.getID())
+            {
+                T.placeAt(curActive, ox, oy);
+                try { curActive.updateVisibilityForFaction(); } catch (eVisA) {}
+            }
+
+            local soloSteps = [];
+            foreach (scItem in soloRaiseCases)
+            {
+                local sc = scItem;
+                soloSteps.push(function( _doneSolo )
+                {
+                    local spKey = sc[0], canBind = sc[1], expType = sc[2], expSaddleMount = sc[3];
+                    local bTile = ::Tactical.getTileSquare(ox + 1, oy + 1);
+                    T.clearTile(bTile);
+                    try { bTile.Properties.remove("Corpse"); } catch (eBC0) {}
+
+                    local wildB = spawnFullEnemy("scripts/entity/tactical/enemies/" + spKey, ox + 1, oy + 1, ::Const.Faction.Enemy);
+                    if ("applyFlyerVariant" in wildB) wildB.applyFlyerVariant(2);
+                    wildB.kill(necro, null, ::Const.FatalityType.None, true);
+
+                    local risenB = ::BGP.Necro.raise(necro, bTile);
+                    c.ok(risenB != null, "BGP.Necro.raise resurrects " + spKey + " -> bgp_undead_" + spKey);
+                    if (risenB == null)
+                    {
+                        T.clearTile(bTile);
+                        _doneSolo();
+                        return;
+                    }
+
+                    // Let C++ riseFromGround() tween finish (900ms virtual == ~18ms real at 50x turbo) so risenB is targetable like real gameplay!
+                    ::Time.scheduleEvent(::TimeUnit.Virtual, 950, function( _tRise )
+                    {
+                        T.waitUntilIdle(function()
+                        {
+                            c.eq(F.isSoloFlyer(risenB), true, "bgp_undead_" + spKey + " preserves solo flyer state");
+                            c.eq(F.isAirborne(risenB), false, "bgp_undead_" + spKey + " resurrects in Grounded pose");
+                            c.eq(F.getStanceCooldownLeft(risenB), 0, "bgp_undead_" + spKey + " has 0 takeoff cooldown");
+                            c.approx(risenB.getCurrentProperties().FatigueEffectMult, 1.0, 0.01, "bgp_undead_" + spKey + " preserves FatigueEffectMult == 1.0");
+                            c.eq(risenB.getFlags().has("undead"), true, "bgp_undead_" + spKey + " has undead flag");
+                            c.eq(risenB.getCurrentProperties().IsImmuneToBleeding, true, "bgp_undead_" + spKey + " is bleeding-immune");
+                            c.eq(risenB.getCurrentProperties().IsImmuneToPoison, true, "bgp_undead_" + spKey + " is poison-immune");
+                            if ("getFlyerVariant" in risenB)
+                                c.eq(risenB.getFlyerVariant(), 2, "bgp_undead_" + spKey + " preserves corpse PaleFlyerVariant == 2");
+                            c.eq(risenB.getLootForTile(necro, []).len(), 0, "bgp_undead_" + spKey + " drops 0 duplicate loot");
+
+                            if (canBind && bindSk != null)
+                            {
+                                c.eq(::BGP.NecroPet.getTypeForEntity(risenB, false), expType, "getTypeForEntity(bgp_undead_" + spKey + ") == " + expType);
+                                local prevAcc = necro.getItems().getItemAtSlot(::Const.ItemSlot.Accessory);
+                                if (prevAcc != null) necro.getItems().unequip(prevAcc);
+                                necro.setActionPoints(9);
+                                necro.setFatigue(0);
+                                T.ensureVisible(necro, bTile);
+                                local actNow = ::Tactical.TurnSequenceBar.getActiveEntity();
+                                if (actNow != null && !::MSU.isNull(actNow) && actNow.isAlive() && actNow.isPlacedOnMap())
+                                {
+                                    if (actNow.getTile().SquareCoords.X <= 2)
+                                        T.placeAt(actNow, ox, oy);
+                                    try { actNow.updateVisibilityForFaction(); } catch (eAV) {}
+                                }
+                                if (!bindSk.onVerifyTarget(necro.getTile(), bTile))
+                                {
+                                    local mRef = null;
+                                    try { mRef = ::BGP.Necro.getMaster(risenB); } catch (eMR) {}
+                                    local isAtk = false;
+                                    try { isAtk = risenB.isAttackable(); } catch (eIA) {}
+                                    local vis = -1;
+                                    try { vis = necro.getCurrentProperties().getVision(); } catch (eVisP) {}
+                                    local los = false;
+                                    try { los = necro.getTile().hasLineOfSightTo(bTile, vis); } catch (eLos) {}
+                                    ::logInfo("[CAV_TEST][BIND_DIAG] sp=" + spKey
+                                        + " visEnt=" + bTile.IsVisibleForEntity
+                                        + " visPl=" + bTile.IsVisibleForPlayer
+                                        + " dist=" + necro.getTile().getDistanceTo(bTile)
+                                        + " isAtk=" + isAtk
+                                        + " vis=" + vis
+                                        + " hasLOS=" + los
+                                        + " canCmd=" + bindSk.canCommand(necro, risenB)
+                                        + " hasDest=" + bindSk.hasDestination(necro)
+                                        + " masterID=" + (mRef != null ? mRef.getID() : -1)
+                                        + " necroID=" + necro.getID());
+                                }
+                                c.eq(bindSk.onVerifyTarget(necro.getTile(), bTile), true, "bgp_necro_bind verifies raised bgp_undead_" + spKey);
+                                c.eq(bindSk.onUse(necro, bTile), true, "bgp_necro_bind captures raised bgp_undead_" + spKey + " into coffin");
+                                local capturedCoffin = necro.getItems().getItemAtSlot(::Const.ItemSlot.Accessory);
+                                c.ok(capturedCoffin != null && capturedCoffin.getType() == expType, "captured coffin has exact BGP_" + spKey + " type " + expType);
+                                if (capturedCoffin != null)
+                                {
+                                    c.eq(capturedCoffin.m.Variant, 3, "captured BGP_" + spKey + " coffin preserves Variant == 3 (from v0=2)");
+                                    local smap = M.Pets.getSaddleMapping(capturedCoffin);
+                                    c.ok(smap != null && smap.Eligible && smap.IsUndead && smap.MountID == expSaddleMount, "captured BGP_" + spKey + " coffin 1:1 saddles into " + expSaddleMount);
+                                    if (spKey == "wild_gryphon")
+                                    {
+                                        capturedCoffin.m.Level = 6;
+                                        c.eq(M.Pets.getSaddleMapping(capturedCoffin).MountID, "undead_gryphon", "Lv6 BGP_wild_gryphon stays T3 undead_gryphon (threshold == 7)");
+                                        capturedCoffin.m.Level = 7;
+                                        c.eq(M.Pets.getSaddleMapping(capturedCoffin).MountID, "dread_gryphon", "Lv7 BGP_wild_gryphon upgrades +1 tier to T4 dread_gryphon");
+                                        capturedCoffin.m.Level = 1;
+                                    }
+                                    else if (spKey == "wild_wyvern_young")
+                                    {
+                                        capturedCoffin.m.Level = 6;
+                                        c.eq(M.Pets.getSaddleMapping(capturedCoffin).MountID, "undead_wyvern_young", "Lv6 BGP_wild_wyvern_young stays T2 undead_wyvern_young");
+                                        capturedCoffin.m.Level = 7;
+                                        c.eq(M.Pets.getSaddleMapping(capturedCoffin).MountID, "undead_wyvern", "Lv7 BGP_wild_wyvern_young upgrades +1 tier to T3 undead_wyvern");
+                                        capturedCoffin.m.Level = 1;
+                                    }
+
+                                    // Spawn & scale the unleashed undead flying pet entity directly to verify undead pet runtime properties!
+                                    local petEnt = T.spawnUnit("scripts/companions/types/companions_bgp_pale_" + spKey, ::Const.Faction.PlayerAnimals, ox + 3, oy + 1, false);
+                                    disableAsyncVSE(petEnt);
+                                    petEnt.setItem(capturedCoffin);
+                                    petEnt.setVariant(capturedCoffin.m.Variant);
+                                    petEnt.applyCompanionScaling();
+                                    c.eq(petEnt.getFlags().has("undead"), true, "unleashed companions_bgp_pale_" + spKey + " has undead flag");
+                                    c.eq(petEnt.getCurrentProperties().IsImmuneToBleeding, true, "unleashed companions_bgp_pale_" + spKey + " is bleeding-immune");
+                                    c.eq(petEnt.getCurrentProperties().IsImmuneToPoison, true, "unleashed companions_bgp_pale_" + spKey + " is poison-immune");
+                                    c.eq(petEnt.getSkills().hasSkill("effects.bgp_bound_restraint"), true, "unleashed companions_bgp_pale_" + spKey + " has effects.bgp_bound_restraint");
+                                    c.eq(petEnt.getSkills().hasSkill("effects.ac_tamed_restraint"), false, "unleashed companions_bgp_pale_" + spKey + " does NOT carry living ac_tamed_restraint");
+                                    c.approx(petEnt.getCurrentProperties().FatigueEffectMult, 1.0, 0.01, "unleashed companions_bgp_pale_" + spKey + " preserves FatigueEffectMult == 1.0");
+                                    petEnt.setItem(null);
+                                    T.despawnUnit(petEnt);
+                                    necro.getItems().unequip(capturedCoffin);
+                                }
+                            }
+                            else
+                            {
+                                T.despawnUnit(risenB);
+                            }
+                            T.clearTile(bTile);
+                            _doneSolo();
+                        });
+                    }, null);
+                });
+            }
+
+            // 3d. #315/#316/#318/#319: Live Champion WildWyvern -> 复活死者 -> 驱役亡灵 -> BGP_wild_wyvern (ch="1" + ac_ph_champion_wild_wyvern)
+            //     -> T4 nether_bone_wyvern ★ 冠军坐骑 (rec.Champ==true, +20% DurMax, +20 MountFatMax, +5 MSk / +3 MDef & RDef / +5 Bravery)
+            //     -> lossless unsaddle round-trip, plus living Champion WildGryphon -> T4 royal_gryphon ★ 冠军坐骑!
+            soloSteps.push(function( _doneChampSaddle )
+            {
+                local bTile = ::Tactical.getTileSquare(ox + 1, oy + 1);
+                T.clearTile(bTile);
+                try { bTile.Properties.remove("Corpse"); } catch (eCC0) {}
+
+                local champWyv = spawnFullEnemy("scripts/entity/tactical/enemies/wild_wyvern", ox + 1, oy + 1, ::Const.Faction.Enemy);
+                champWyv.makeMiniboss();
+                champWyv.kill(necro, null, ::Const.FatalityType.None, true);
+
+                local risenChWyv = ::BGP.Necro.raise(necro, bTile);
+                c.ok(risenChWyv != null, "BGP.Necro.raise resurrects Champion wild_wyvern");
+                if (risenChWyv == null)
+                {
+                    T.clearTile(bTile);
+                    _doneChampSaddle();
+                    return;
+                }
+                c.eq(risenChWyv.getFlags().has("PaleWasChampion") && risenChWyv.getFlags().get("PaleWasChampion") == true, true,
+                    "raised Champion wild_wyvern carries PaleWasChampion flag");
+
+                ::Time.scheduleEvent(::TimeUnit.Virtual, 950, function( _tChRise )
+                {
+                    T.waitUntilIdle(function()
+                    {
+                        if (bindSk != null)
+                        {
+                            local prevA = necro.getItems().getItemAtSlot(::Const.ItemSlot.Accessory);
+                            if (prevA != null) necro.getItems().unequip(prevA);
+                            necro.setActionPoints(9);
+                            necro.setFatigue(0);
+                            T.ensureVisible(necro, bTile);
+                            c.eq(bindSk.onUse(necro, bTile), true, "bgp_necro_bind captures raised Champion wild_wyvern");
+                            local chCof = necro.getItems().getItemAtSlot(::Const.ItemSlot.Accessory);
+                            c.ok(chCof != null, "Champion BGP_wild_wyvern coffin equipped");
+                            if (chCof != null)
+                            {
+                                c.eq(M.Pets.isChampionPet(chCof), true, "Champion BGP_wild_wyvern coffin recognized by M.Pets.isChampionPet (ch=1)");
+                                local hasChQuirk = false;
+                                if ("Quirks" in chCof.m && typeof chCof.m.Quirks == "array")
+                                {
+                                    foreach (qk in chCof.m.Quirks)
+                                        if (typeof qk == "string" && qk.find("ac_ph_champion_wild_wyvern") != null)
+                                            hasChQuirk = true;
+                                }
+                                c.eq(hasChQuirk, true, "Champion BGP_wild_wyvern coffin carries ac_ph_champion_wild_wyvern quirk");
+
+                                local chMap = M.Pets.getSaddleMapping(chCof);
+                                c.ok(chMap != null && chMap.Eligible && chMap.MountID == "nether_bone_wyvern" && chMap.Tier == 4,
+                                    "Champion BGP_wild_wyvern upgrades +1 tier to T4 nether_bone_wyvern");
+
+                                local packedWyv = M.Pets.packPetItem(chCof, chMap.MountID, chMap.Tier);
+                                c.ok(packedWyv != null && ("Champ" in packedWyv) && packedWyv.Champ == true,
+                                    "saddled Champion BGP_wild_wyvern stamps rec.Champ == true");
+                                if (packedWyv != null)
+                                {
+                                    local baseNBWDur = M.Mounts.nether_bone_wyvern.Durability;
+                                    c.eq(M.getMaxDurability(packedWyv), ::Math.max(1, ::Math.floor(baseNBWDur * 1.20).tointeger()),
+                                        "★ 冠军 nether_bone_wyvern gets +20% getMaxDurability");
+                                    c.ok(M.nameOf(packedWyv).find("冠军") != null, "M.nameOf(packedWyv) displays ★ 冠军 prefix (" + M.nameOf(packedWyv) + ")");
+
+                                    // Verify +20 MountFatMax and +5 MSk / +3 MDef & RDef / +5 Bravery on mounted rider!
+                                    local riderCmp = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Player, ox + 3, oy + 2, false);
+                                    disableAsyncVSE(riderCmp);
+                                    local plainWyv = M.newRecord("nether_bone_wyvern");
+                                    M.attach(riderCmp, plainWyv);
+                                    riderCmp.getSkills().update();
+                                    local plainFatMax = M.getMountFatigueMax(riderCmp);
+                                    local plainP = clone riderCmp.getCurrentProperties();
+                                    local plainMSk = plainP.getMeleeSkill(), plainMD = plainP.getMeleeDefense(), plainRD = plainP.getRangedDefense(), plainBrv = plainP.getBravery();
+                                    M.detach(riderCmp);
+
+                                    M.attach(riderCmp, packedWyv);
+                                    riderCmp.getSkills().update();
+                                    local champFatMax = M.getMountFatigueMax(riderCmp);
+                                    local chP = riderCmp.getCurrentProperties();
+                                    c.eq(champFatMax - plainFatMax, 20, "★ 冠军 flying mount grants +20 MountFatMax");
+                                    c.eq(chP.getMeleeSkill() - plainMSk, 5, "★ 冠军 mount grants rider +5 MeleeSkill");
+                                    c.eq(chP.getMeleeDefense() - plainMD, 3, "★ 冠军 mount grants rider +3 MeleeDefense");
+                                    c.eq(chP.getRangedDefense() - plainRD, 3, "★ 冠军 mount grants rider +3 RangedDefense");
+                                    c.eq(chP.getBravery() - plainBrv, 5, "★ 冠军 mount grants rider +5 Bravery");
+                                    M.detach(riderCmp);
+                                    T.despawnUnit(riderCmp);
+
+                                    local restoredCof = M.Pets.unpackPetItem(packedWyv);
+                                    c.ok(restoredCof != null && M.Pets.isChampionPet(restoredCof),
+                                        "unsaddling ★ 冠军 nether_bone_wyvern losslessly preserves isChampionPet (ch=1)");
+                                }
+                                necro.getItems().unequip(chCof);
+                            }
+                        }
+                        else
+                        {
+                            T.despawnUnit(risenChWyv);
+                        }
+
+                        // Also check living Champion WildGryphon pet -> T4 royal_gryphon ★ 冠军坐骑!
+                        if ("Companions" in ::Const && "TypeList" in ::Const.Companions && ("WildGryphon" in ::Const.Companions.TypeList))
+                        {
+                            local livGryPet = ::new("scripts/items/accessory/wardog_item");
+                            livGryPet.setType(::Const.Companions.TypeList.WildGryphon);
+                            M.Pets.setPetMetaField(livGryPet, "ch", "1");
+                            local gMap = M.Pets.getSaddleMapping(livGryPet);
+                            c.ok(gMap != null && gMap.Eligible && gMap.MountID == "royal_gryphon" && gMap.Tier == 4,
+                                "living Champion WildGryphon pet upgrades +1 tier to T4 royal_gryphon");
+                            local gRec = M.Pets.packPetItem(livGryPet, gMap.MountID, gMap.Tier);
+                            c.ok(gRec != null && gRec.Champ == true, "living Champion WildGryphon packs into rec.Champ == true royal_gryphon");
+                        }
+
+                        T.clearTile(bTile);
+                        _doneChampSaddle();
+                    });
+                }, null);
+            });
+
+            T.runSeq(soloSteps, function()
+            {
+                // 3e. #328/#332/#333/#334: S.Souls[1..30] Save-Compat Invariance, 11-Script Mapping, Soul Traits #26..#30 Combat Mechanics,
+                //     and #331 Bespoke Bretonnian Pegasus Live Brush & Saddle-Bowl Seat-Delta Check!
+                c.eq(S.Souls.len(), 31, "S.Souls has 30 entries (indices 1..30)");
+                c.eq(S.Souls[1].Name, "荣誉卫队之魂", "S.Souls[1] invariant");
+                c.eq(S.Souls[7].Name, "督军之魂", "S.Souls[7] invariant");
+                c.eq(S.Souls[9].Name, "古龙之魂", "S.Souls[9] invariant");
+                c.eq(S.Souls[14].Name, "剑圣之魂", "S.Souls[14] invariant");
+                c.eq(S.Souls[15].Name, "骑士之魂", "S.Souls[15] invariant");
+                c.eq(S.Souls[16].Name, "狼王之魂", "S.Souls[16] invariant");
+                c.eq(S.Souls[25].Name, "古墓处决者之魂", "S.Souls[25] invariant");
+                c.eq(S.Souls[26].Name, "飞龙骑手之魂", "S.Souls[26] == 飞龙骑手之魂");
+                c.eq(S.Souls[27].Name, "狮鹫之魂", "S.Souls[27] == 狮鹫之魂");
+                c.eq(S.Souls[28].Name, "兽人萨满之魂", "S.Souls[28] == 兽人萨满之魂");
+                c.eq(S.Souls[29].Name, "猎空蝠骑之魂", "S.Souls[29] == 猎空蝠骑之魂");
+                c.eq(S.Souls[30].Name, "巨鹰之魂", "S.Souls[30] == 巨鹰之魂");
+
+                local soulMapChecks = [
+                    ["wild_wyvern",              9],
+                    ["bp_flamewing_wyvern_boss", 9],
+                    ["noble_pegasus_knight",     15],
+                    ["noble_gryphon_knight",     15],
+                    ["orc_wyvern_rider",         26],
+                    ["orc_sky_raider",           26],
+                    ["wild_gryphon",             27],
+                    ["orc_shaman",               28],
+                    ["goblin_sky_hunter",        29],
+                    ["wild_eagle",               30],
+                    ["frost_eagle",              30]
+                ];
+                foreach (smc in soulMapChecks)
+                {
+                    c.eq(S.soulSpecies("scripts/entity/tactical/enemies/" + smc[0]), smc[1],
+                        "S.soulSpecies(" + smc[0] + ") == " + smc[1]);
+                    if ("EnemyScriptLabels" in S)
+                        c.ok((smc[0] in S.EnemyScriptLabels) && S.EnemyScriptLabels[smc[0]].len() > 0,
+                            "S.EnemyScriptLabels[" + smc[0] + "] has Chinese name");
+                }
+
+                // Live combat behavior check for Soul Traits #26..#30:
+                local sHolder = T.spawnUnit("scripts/entity/tactical/bgp_undead/bgp_undead_skeleton_medium", ::Const.Faction.Player, ox + 1, oy + 2, false);
+                local sAlly = T.spawnUnit("scripts/entity/tactical/bgp_undead/bgp_undead_skeleton_medium", ::Const.Faction.Player, ox + 3, oy + 2, false);
+                local sFoe = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Enemy, ox + 2, oy + 2, false);
+                disableAsyncVSE(sHolder);
+                disableAsyncVSE(sAlly);
+                disableAsyncVSE(sFoe);
+                T.equipLoadout(sHolder, "scripts/items/weapons/arming_sword", null, null, null);
+                sHolder.getSkills().update();
+                sAlly.getSkills().update();
+                sFoe.getSkills().update();
+                local slashS = sHolder.getSkills().getSkillByID("actives.slash");
+                local bHP0 = sHolder.getHitpointsMax();
+                local bMSk0 = sHolder.getCurrentProperties().getMeleeSkill();
+                local bInit0 = sHolder.getCurrentProperties().getInitiative();
+                local bBrv0 = sHolder.getCurrentProperties().getBravery();
+                local bMDef0 = sHolder.getCurrentProperties().getMeleeDefense();
+                local bRDef0 = sHolder.getCurrentProperties().getRangedDefense();
+                local bVis0 = sHolder.getCurrentProperties().getVision();
+                local bRec0 = sHolder.getCurrentProperties().FatigueRecoveryRate;
+                local bArmM0 = sHolder.getCurrentProperties().DamageArmorMult;
+                local bDirA0 = sHolder.getCurrentProperties().DamageDirectAdd;
+
+                // #26 飞龙骑手之魂: +15 HP, *1.15 ArmorDmg, +0.08 DirectDmg, melee HP hit -> 2-turn pale_wyvern_poison
+                local tr26 = ::new("scripts/skills/effects/pale_pet_trait");
+                tr26.configure(26);
+                c.eq(tr26.m.Icon, "skills/pale_soul_wyvern_rider.png", "Soul #26 icon path");
+                sHolder.getSkills().add(tr26);
+                sHolder.getSkills().update();
+                c.eq(sHolder.getHitpointsMax() - bHP0, 15, "Soul #26 grants +15 Hitpoints");
+                c.approx(sHolder.getCurrentProperties().DamageArmorMult / bArmM0, 1.15, 0.01, "Soul #26 grants *1.15 DamageArmorMult");
+                c.approx(sHolder.getCurrentProperties().DamageDirectAdd - bDirA0, 0.08, 0.005, "Soul #26 grants +0.08 DamageDirectAdd");
+                if (slashS != null)
+                {
+                    tr26.onTargetHit(slashS, sFoe, ::Const.BodyPart.Body, 12, 0);
+                    local wp = sFoe.getSkills().getSkillByID("effects.pale_wyvern_poison");
+                    c.ok(wp != null, "Soul #26 melee HP hit applies effects.pale_wyvern_poison");
+                    if (wp != null) wp.removeSelf();
+                }
+                sHolder.getSkills().removeByID("trait.pale_soul_26");
+                sHolder.getSkills().update();
+
+                // #27 狮鹫之魂: +5 MSk, +12 Init, +10 Bravery, <50% HP +15% DamageTotalMult, melee HP hit -> -10 morale check
+                local tr27 = ::new("scripts/skills/effects/pale_pet_trait");
+                tr27.configure(27);
+                sHolder.getSkills().add(tr27);
+                sHolder.getSkills().update();
+                c.eq(sHolder.getCurrentProperties().getMeleeSkill() - bMSk0, 5, "Soul #27 grants +5 MeleeSkill");
+                c.eq(sHolder.getCurrentProperties().getInitiative() - bInit0, 12, "Soul #27 grants +12 Initiative");
+                c.eq(sHolder.getCurrentProperties().getBravery() - bBrv0, 10, "Soul #27 grants +10 Bravery");
+                if (slashS != null)
+                {
+                    sFoe.setHitpoints(sFoe.getHitpointsMax());
+                    local pFull = sHolder.getSkills().buildPropertiesForUse(slashS, sFoe);
+                    sFoe.setHitpoints(::Math.max(1, sFoe.getHitpointsMax() / 3));
+                    local pLow = sHolder.getSkills().buildPropertiesForUse(slashS, sFoe);
+                    c.approx(pLow.DamageTotalMult / pFull.DamageTotalMult, 1.15, 0.01, "Soul #27 grants *1.15 DamageTotalMult vs <50% HP target");
+                    tr27.onTargetHit(slashS, sFoe, ::Const.BodyPart.Body, 10, 0);
+                    sFoe.setHitpoints(sFoe.getHitpointsMax());
+                    try { sFoe.setMoraleState(::Const.MoraleState.Steady); } catch (eMS0) {}
+                }
+                sHolder.getSkills().removeByID("trait.pale_soul_27");
+                sHolder.getSkills().update();
+
+                // #28 兽人萨满之魂: +15 Bravery, +3 FatRec, 3-tile allied undead *1.08 warcry aura, attack hit -> 1-turn 图腾咒蚀 (-8 MDef/RDef, *0.90 dmg)
+                local allyBaseDmgM = sAlly.getCurrentProperties().DamageTotalMult;
+                local foeMDef0 = sFoe.getCurrentProperties().getMeleeDefense();
+                local foeRDef0 = sFoe.getCurrentProperties().getRangedDefense();
+                local foeDmgM0 = sFoe.getCurrentProperties().DamageTotalMult;
+                local tr28 = ::new("scripts/skills/effects/pale_pet_trait");
+                tr28.configure(28);
+                sHolder.getSkills().add(tr28);
+                tr28.onCombatStarted();
+                sHolder.getSkills().update();
+                sAlly.getSkills().update();
+                c.eq(sHolder.getCurrentProperties().getBravery() - bBrv0, 15, "Soul #28 grants +15 Bravery");
+                c.eq(sHolder.getCurrentProperties().FatigueRecoveryRate - bRec0, 3, "Soul #28 grants +3 FatigueRecoveryRate");
+                c.eq(sAlly.getSkills().hasSkill("effects.pale_soul_shaman_aura"), true, "Soul #28 grants 3-tile allied undead effects.pale_soul_shaman_aura");
+                c.approx(sAlly.getCurrentProperties().DamageTotalMult / allyBaseDmgM, 1.08, 0.01, "Soul #28 warcry aura grants *1.08 DamageTotalMult");
+                if (slashS != null)
+                {
+                    tr28.onTargetHit(slashS, sFoe, ::Const.BodyPart.Body, 8, 4);
+                    sFoe.getSkills().update();
+                    c.eq(sFoe.getSkills().hasSkill("effects.pale_soul_totem_curse"), true, "Soul #28 hit applies 1-turn 图腾咒蚀");
+                    c.eq(foeMDef0 - sFoe.getCurrentProperties().getMeleeDefense(), 8, "图腾咒蚀 reduces MeleeDefense by 8");
+                    c.eq(foeRDef0 - sFoe.getCurrentProperties().getRangedDefense(), 8, "图腾咒蚀 reduces RangedDefense by 8");
+                    c.approx(sFoe.getCurrentProperties().DamageTotalMult / foeDmgM0, 0.90, 0.01, "图腾咒蚀 reduces DamageTotalMult by 10%");
+                    sFoe.getSkills().removeByID("effects.pale_soul_totem_curse");
+                    sFoe.getSkills().update();
+                }
+                sHolder.getSkills().removeByID("trait.pale_soul_28");
+                sHolder.getSkills().update();
+
+                // #29 猎空蝠骑之魂: IsAffectedByNight=false, +1 Vision, +6 RDef, *0.75 InjuryThreshold, +10 hit & *1.15 dmg vs airborne/netted/injured
+                local p29NoSoulNet = null;
+                if (slashS != null)
+                {
+                    sFoe.getSkills().add(::new("scripts/skills/effects/net_effect"));
+                    sFoe.getSkills().update();
+                    p29NoSoulNet = sHolder.getSkills().buildPropertiesForUse(slashS, sFoe);
+                }
+                local tr29 = ::new("scripts/skills/effects/pale_pet_trait");
+                tr29.configure(29);
+                sHolder.getSkills().add(tr29);
+                sHolder.getSkills().update();
+                c.eq(sHolder.getCurrentProperties().IsAffectedByNight, false, "Soul #29 grants IsAffectedByNight == false");
+                c.eq(sHolder.getCurrentProperties().getVision() - bVis0, 1, "Soul #29 grants +1 Vision");
+                c.eq(sHolder.getCurrentProperties().getRangedDefense() - bRDef0, 6, "Soul #29 grants +6 RangedDefense");
+                c.approx(sHolder.getCurrentProperties().ThresholdToInflictInjuryMult, 0.75, 0.01, "Soul #29 grants *0.75 ThresholdToInflictInjuryMult");
+                if (slashS != null && p29NoSoulNet != null)
+                {
+                    local p29WithSoulNet = sHolder.getSkills().buildPropertiesForUse(slashS, sFoe);
+                    c.eq(p29WithSoulNet.MeleeSkill - p29NoSoulNet.MeleeSkill, 10, "Soul #29 grants +10 MeleeSkill vs netted target");
+                    c.approx(p29WithSoulNet.DamageTotalMult / p29NoSoulNet.DamageTotalMult, 1.15, 0.01, "Soul #29 grants *1.15 DamageTotalMult vs netted target");
+                    sFoe.getSkills().removeByID("effects.net");
+                    sFoe.getSkills().update();
+                }
+                sHolder.getSkills().removeByID("trait.pale_soul_29");
+                sHolder.getSkills().update();
+
+                // #30 巨鹰之魂: +2 Vision, +15 Init, +5 MDef, +10% dmg vs airborne or from higher tile, attack hit -> 1-turn 鹰爪失衡 (-10 MSk, -10 RDef, -15 Init)
+                local tr30 = ::new("scripts/skills/effects/pale_pet_trait");
+                tr30.configure(30);
+                sHolder.getSkills().add(tr30);
+                sHolder.getSkills().update();
+                c.eq(sHolder.getCurrentProperties().getVision() - bVis0, 2, "Soul #30 grants +2 Vision");
+                c.eq(sHolder.getCurrentProperties().getInitiative() - bInit0, 15, "Soul #30 grants +15 Initiative");
+                c.eq(sHolder.getCurrentProperties().getMeleeDefense() - bMDef0, 5, "Soul #30 grants +5 MeleeDefense");
+                if (slashS != null)
+                {
+                    local p30Flat = sHolder.getSkills().buildPropertiesForUse(slashS, sFoe);
+                    local prevLvl = sHolder.getTile().Level;
+                    sHolder.getTile().Level = sFoe.getTile().Level + 1;
+                    local p30High = sHolder.getSkills().buildPropertiesForUse(slashS, sFoe);
+                    sHolder.getTile().Level = prevLvl;
+                    c.approx(p30High.DamageTotalMult / p30Flat.DamageTotalMult, 1.10, 0.01, "Soul #30 grants *1.10 DamageTotalMult from higher elevation");
+
+                    local fMSk0 = sFoe.getCurrentProperties().MeleeSkill;
+                    local fRD0 = sFoe.getCurrentProperties().RangedDefense;
+                    local fIn0 = sFoe.getCurrentProperties().Initiative;
+                    tr30.onTargetHit(slashS, sFoe, ::Const.BodyPart.Body, 9, 0);
+                    sFoe.getSkills().update();
+                    c.eq(sFoe.getSkills().hasSkill("effects.pale_soul_eagle_offbalance"), true, "Soul #30 hit applies 1-turn 鹰爪失衡");
+                    c.eq(fMSk0 - sFoe.getCurrentProperties().MeleeSkill, 10, "鹰爪失衡 reduces MeleeSkill by 10");
+                    c.eq(fRD0 - sFoe.getCurrentProperties().RangedDefense, 10, "鹰爪失衡 reduces RangedDefense by 10");
+                    c.eq(fIn0 - sFoe.getCurrentProperties().Initiative, 15, "鹰爪失衡 reduces Initiative by 15");
+                    sFoe.getSkills().removeByID("effects.pale_soul_eagle_offbalance");
+                }
+                T.despawnUnit(sFoe);
+                T.despawnUnit(sAlly);
+                T.despawnUnit(sHolder);
+
+                // #331 Bespoke Bretonnian Pegasus brushes & Undead/Bone Pegasus saddle-bowl seat deltas:
+                local FV = F.Visuals;
+                c.ok("FlyingMountSeatDeltas" in FV && "undead_pegasus" in FV.FlyingMountSeatDeltas && "bone_pegasus" in FV.FlyingMountSeatDeltas,
+                    "FlyingMountSeatDeltas defines undead_pegasus & bone_pegasus saddle-bowl centering");
+                if ("FlyingMountSeatDeltas" in FV && "undead_pegasus" in FV.FlyingMountSeatDeltas && "bone_pegasus" in FV.FlyingMountSeatDeltas)
+                {
+                    c.eq(FV.FlyingMountSeatDeltas.undead_pegasus[0], -9, "undead_pegasus seat delta X == -9");
+                    c.eq(FV.FlyingMountSeatDeltas.bone_pegasus[0], -11, "bone_pegasus seat delta X == -11");
+                }
+                foreach (pegId in ["pegasus", "royal_pegasus", "sanctum_pegasus", "undead_pegasus", "bone_pegasus"])
+                {
+                    c.eq(::doesBrushExist("pale_mount_front_" + pegId), true, "bespoke Bretonnian brush exists: pale_mount_front_" + pegId);
+                    c.eq(::doesBrushExist("pale_mount_front_" + pegId + "_air"), true, "bespoke Bretonnian brush exists: pale_mount_front_" + pegId + "_air");
+                    c.eq(::doesBrushExist("pale_mount_wreck_" + pegId), true, "bespoke Bretonnian wreck brush exists: pale_mount_wreck_" + pegId);
+                }
+                foreach (pegArm in ["linen_caparison", "mail_barding", "bone_barding"])
+                {
+                    local abGrd = FV.resolveFlyingArmorBrushes(pegArm, 0, false, "pegasus", false);
+                    local abAir = FV.resolveFlyingArmorBrushes(pegArm, 0, false, "pegasus", true);
+                    c.ok(abGrd.Front != null && ::doesBrushExist(abGrd.Front), "bespoke 3D Pegasus barding brush exists: " + pegArm);
+                    c.ok(abAir.Front != null && ::doesBrushExist(abAir.Front), "bespoke 3D Pegasus airborne barding brush exists: " + pegArm);
+                }
+
+                try { necro.getSkills().removeByID("effects.bgp_taming_undead"); } catch (eRemTame) {}
+                if (savedAcc != null) necro.getItems().equip(savedAcc);
+                if (spawnedNecro) T.despawnUnit(necro);
+                T.finishCase(126, "test_126_all_19_new_entities_stats_perks_loadouts_and_variants", c);
+                sweepArenaUnits();
+                _next();
+            });
+        }
     }
 
     // -------------------------------------------------------------------------
@@ -1064,10 +2056,13 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             local backHP0 = backVic.getHitpoints();
             T.ensureVisible(shaman, frontVic.getTile());
             T.ensureVisible(shaman, backVic.getTile());
+            local prevUseHC = totemSk.m.IsUsingHitchance;
+            totemSk.m.IsUsingHitchance = false;
             totemSk.use(frontVic.getTile());
 
             ::Time.scheduleEvent(::TimeUnit.Real, 420, function( _t )
             {
+                totemSk.m.IsUsingHitchance = prevUseHC;
                 c.ok(!frontVic.isAlive() || frontVic.isDying(), "totem_gaze shot 1 killed 1-HP front target");
                 c.ok(backVic.getHitpoints() < backHP0, "totem_gaze shot 2 continued along ray to damage rear target (" + backHP0 + " -> " + backVic.getHitpoints() + ")");
                 safeDespawn(frontVic);
@@ -1313,7 +2308,10 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 F.grantFlightSkills(liveConeFoe);
                 F.enterAirborne(liveConeFoe, { Instant = true, IsTakeOff = false, CooldownTurns = 0, Reason = "battle_start" });
                 T.equipLoadout(liveConeFoe, null, null, null, null);
-                liveConeFoe.setHitpoints(120);
+                liveConeFoe.getBaseProperties().Hitpoints = 250;
+                liveConeFoe.getBaseProperties().RangedDefense = -200;
+                liveConeFoe.getSkills().update();
+                liveConeFoe.setHitpoints(250);
 
                 // Find 2 cone neighbor tiles of aimTile that are also adjacent to aimTile at distance 2 from dragonRider (or place directly on aimTile's cone side tiles)!
                 local dDir = dragonRider.getTile().getDirectionTo(aimTile);
@@ -1323,15 +2321,19 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 if (coneTileL != null && coneTileL.IsEmpty)
                 {
                     allyUndead = spawnFullEnemy("scripts/entity/tactical/enemies/rf_draugr_frost_raven", coneTileL.SquareCoords.X, coneTileL.SquareCoords.Y, ::Const.Faction.Player);
-                    allyUndead.setHitpoints(100);
+                    allyUndead.getBaseProperties().Hitpoints = 200;
+                    allyUndead.getSkills().update();
+                    allyUndead.setHitpoints(200);
                 }
                 if (coneTileR != null && coneTileR.IsEmpty)
                 {
                     immEnemy = spawnFullEnemy("scripts/entity/tactical/enemies/bp_ash_vulture", coneTileR.SquareCoords.X, coneTileR.SquareCoords.Y, ::Const.Faction.Enemy);
+                    immEnemy.getBaseProperties().Hitpoints = 200;
+                    immEnemy.getBaseProperties().RangedDefense = -200;
                     immEnemy.getBaseProperties().IsImmuneToPoison = true;
                     immEnemy.getBaseProperties().IsImmuneToFire = true;
                     immEnemy.getSkills().update();
-                    immEnemy.setHitpoints(100);
+                    immEnemy.setHitpoints(200);
                 }
                 T.ensureVisible(dragonRider, aimTile);
                 c.eq(breathSk.isUsable(), true, "pale_mount_bone_dragon_breath remains USABLE while rider is head-stunned aloft");
@@ -1339,16 +2341,16 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 M.getState(dragonRider).MountFat = 0;
                 c.eq(breathSk.use(aimTile), true, "pale_mount_bone_dragon_breath casts successfully");
                 c.eq(M.getState(dragonRider).MountFat, 20, "pale_mount_bone_dragon_breath charges 20 mount fatigue");
-                c.ok(liveConeFoe.getHitpoints() < 120, "pale_mount_bone_dragon_breath damages airborne living target");
+                c.ok(liveConeFoe.getHitpoints() < 250, "pale_mount_bone_dragon_breath damages airborne living target");
                 c.eq(liveConeFoe.getSkills().hasSkill("effects.pale_weaken"), true, "pale_mount_bone_dragon_breath applies effects.pale_weaken (衰弱) to non-undead target");
                 if (allyUndead != null)
                 {
-                    c.eq(allyUndead.getHitpoints(), 100, "pale_mount_bone_dragon_breath spares friendly undead in cone (0 friendly fire)");
+                    c.eq(allyUndead.getHitpoints(), 200, "pale_mount_bone_dragon_breath spares friendly undead in cone (0 friendly fire)");
                     T.despawnUnit(allyUndead);
                 }
                 if (immEnemy != null)
                 {
-                    c.ok(immEnemy.getHitpoints() < 100, "pale_mount_bone_dragon_breath bypasses BOTH poison immunity AND fire immunity");
+                    c.ok(immEnemy.getHitpoints() < 200, "pale_mount_bone_dragon_breath bypasses BOTH poison immunity AND fire immunity");
                     T.despawnUnit(immEnemy);
                 }
                 dragonRider.getSkills().removeByID(F.RiderStunnedAloftID);
@@ -1917,18 +2919,67 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             _unit.m.IsControlledByPlayer = false;
         }
 
-        local function spawnRoleUnit( _kind, _faction, _x, _y )
+        local function applyDeterministicT3RiderLoadout( _u, _slotIdx )
+        {
+            local items = _u.getItems();
+            foreach (sl in [::Const.ItemSlot.Mainhand, ::Const.ItemSlot.Offhand, ::Const.ItemSlot.Body, ::Const.ItemSlot.Head])
+            {
+                local old = items.getItemAtSlot(sl);
+                if (old != null && old != -1) items.unequip(old);
+            }
+            try { items.clearBag(); } catch (eCB) {}
+            items.equip(::new("scripts/items/armor/rf_breastplate"));
+            items.equip(::new("scripts/items/helmets/rf_half_closed_sallet"));
+            local sh = ::new("scripts/items/shields/faction_heater_shield");
+            try { sh.setFaction(3); } catch (eSh) {}
+            items.equip(sh);
+            foreach (rmPk in ["perk.mastery.sword", "perk.mastery.mace", "perk.mastery.hammer", "perk.mastery.spear",
+                "perk.rf_through_the_gaps", "perk.rf_king_of_all_weapons", "perk.shield_expert"])
+                try { _u.getSkills().removeByID(rmPk); } catch (eRPk) {}
+            if (_slotIdx == 0)
+            {
+                _u.m.HasLanceLoadout = true;
+                local lance = ::new("scripts/items/weapons/pale_heavy_lance");
+                items.equip(lance);
+                try { lance.setCondition(lance.getConditionMax()); } catch (eLC) {}
+                try { items.addToBag(::new("scripts/items/weapons/noble_sword")); } catch (eLB) {}
+                if ("grantFullSpearTierA" in _u)
+                    _u.grantFullSpearTierA();
+                else
+                    try { ::Reforged.Skills.addPerkGroupOfEquippedWeapon(_u, 4); } catch (ePGS) {}
+            }
+            else
+            {
+                _u.m.HasLanceLoadout = false;
+                items.equip(::new("scripts/items/weapons/noble_sword"));
+                try { ::Reforged.Skills.addPerkGroupOfEquippedWeapon(_u, 4); } catch (ePG) {}
+            }
+            try { T.givePerk(_u, "scripts/skills/perks/perk_shield_expert"); } catch (eSE) {}
+        }
+
+        local function spawnRoleUnit( _kind, _faction, _x, _y, _slotIdx = 0 )
         {
             local u = null;
             local isRng = (_kind == "fly_ranged_t2" || _kind == "grd_ranged_t2");
             if (_kind == "fly_melee_t3")
             {
                 u = spawnFullEnemy("scripts/entity/tactical/enemies/noble_pegasus_knight", _x, _y, _faction);
+                applyDeterministicT3RiderLoadout(u, _slotIdx);
+                try { F.landActor(u, "voluntary", null, 0); } catch (eLF) {}
+                try { M.detach(u); } catch (eDF) {}
+                local recF = M.newRecord("royal_pegasus");
+                M.putArmor(recF, M.newArmorRecord("mail_barding"));
+                M.attach(u, recF);
+                foreach (pk in ["perk_pale_mounted_combat", "perk_pale_iron_hooves", "perk_pale_trample", "perk_pale_wheel_about"])
+                    try { T.givePerk(u, "scripts/skills/perks/" + pk); } catch (ePF) {}
+                F.grantFlightSkills(u);
+                F.enterAirborne(u, { Instant = true, IsTakeOff = false, CooldownTurns = 0, Reason = "battle_start" });
             }
             else if (_kind == "grd_melee_t3")
             {
-                // Identical rider stats, equipment & Reforged perks as fly_melee_t3, swapping ONLY royal_pegasus -> T3 knight_warhorse + mail_barding!
+                // Identical rider stats, equipment, barding & Reforged perks as fly_melee_t3, swapping ONLY royal_pegasus -> T3 knight_warhorse!
                 u = spawnFullEnemy("scripts/entity/tactical/enemies/noble_pegasus_knight", _x, _y, _faction);
+                applyDeterministicT3RiderLoadout(u, _slotIdx);
                 try { F.landActor(u, "voluntary", null, 0); } catch (eL0) {}
                 try { M.detach(u); } catch (eDet0) {}
                 foreach (fsk in [F.TakeOffID, F.LandID, F.FlyOverID, "actives.pale_wing_buffet_takeoff"])
@@ -1942,9 +2993,18 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             else if (_kind == "fly_grounded_t3")
             {
                 u = spawnFullEnemy("scripts/entity/tactical/enemies/noble_pegasus_knight", _x, _y, _faction);
+                applyDeterministicT3RiderLoadout(u, _slotIdx);
+                try { F.landActor(u, "voluntary", null, 0); } catch (eLG0) {}
+                try { M.detach(u); } catch (eDG0) {}
+                local recG = M.newRecord("royal_pegasus");
+                M.putArmor(recG, M.newArmorRecord("mail_barding"));
+                M.attach(u, recG);
+                foreach (pk in ["perk_pale_mounted_combat", "perk_pale_iron_hooves", "perk_pale_trample", "perk_pale_wheel_about"])
+                    try { T.givePerk(u, "scripts/skills/perks/" + pk); } catch (ePG2) {}
+                F.grantFlightSkills(u);
                 // Force wing-injured permanent grounded state for the §3.1 grounded 0.5-1.1x benchmark!
                 local st = M.getState(u);
-                if (st != null)
+                if (st != null && st.Record != null)
                     st.Record.Dur = ::Math.max(1, (st.Record.DurMax * 0.30).tointeger());
                 F.landActor(u, "voluntary", null, 99);
                 F.syncWingInjury(u);
@@ -1968,7 +3028,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 F.enterAirborne(u, { Instant = true, IsTakeOff = false, CooldownTurns = 0, Reason = "battle_start" });
                 T.givePerk(u, "scripts/skills/perks/perk_pale_mounted_archery");
             }
-            else // grd_ranged_t2
+            else if (_kind == "grd_ranged_t2")
             {
                 u = T.spawnUnit("scripts/entity/tactical/humans/nomad_archer", _faction, _x, _y, false);
                 disableAsyncVSE(u);
@@ -1982,27 +3042,58 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 M.attach(u, rec);
                 T.givePerk(u, "scripts/skills/perks/perk_pale_mounted_archery");
             }
+            else if (_kind == "bench_footman")
+            {
+                u = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", _faction, _x, _y, false);
+                disableAsyncVSE(u);
+                T.equipLoadout(u, "scripts/items/weapons/arming_sword", "scripts/items/shields/heater_shield", "scripts/items/armor/mail_hauberk", "scripts/items/helmets/flat_top_helmet");
+            }
+            else if (_kind == "bench_billman")
+            {
+                u = T.spawnUnit("scripts/entity/tactical/humans/noble_billman", _faction, _x, _y, false);
+                disableAsyncVSE(u);
+                T.equipLoadout(u, "scripts/items/weapons/billhook", null, "scripts/items/armor/padded_surcoat", "scripts/items/helmets/kettle_hat");
+            }
+            else // bench_arbalester
+            {
+                isRng = true;
+                u = T.spawnUnit("scripts/entity/tactical/humans/noble_arbalester", _faction, _x, _y, false);
+                disableAsyncVSE(u);
+                T.equipLoadout(u, "scripts/items/weapons/crossbow", "scripts/items/ammo/quiver_of_bolts", "scripts/items/armor/padded_leather", "scripts/items/helmets/aketon_cap");
+                try { u.getItems().addToBag(::new("scripts/items/weapons/shortsword")); } catch (eBA) {}
+            }
             prepareMirrorAI(u, isRng);
             u.getSkills().update();
             return u;
         }
 
-        local matchups = [
-            { ID = "p34_bal_melee_fly_vs_ground",    Fly = ["fly_melee_t3", "fly_melee_t3", "fly_melee_t3"],          Grd = ["grd_melee_t3", "grd_melee_t3", "grd_melee_t3"],    Seeds = [34101, 34102], Lo = 0.80, Hi = 1.50 },
-            { ID = "p34_bal_ranged_fly_vs_ground",   Fly = ["fly_ranged_t2", "fly_ranged_t2", "fly_ranged_t2"],       Grd = ["grd_ranged_t2", "grd_ranged_t2", "grd_ranged_t2"], Seeds = [34201, 34202], Lo = 0.60, Hi = 2.00 },
-            { ID = "p34_bal_grounded_fly_vs_ground", Fly = ["fly_grounded_t3", "fly_grounded_t3", "fly_grounded_t3"], Grd = ["grd_melee_t3", "grd_melee_t3", "grd_melee_t3"],    Seeds = [34301, 34302], Lo = 0.50, Hi = 1.10 }
+        // Common-opponent AB/BA mirror benchmark (§3.1 & §8.2, matching context.md §3.12.4 cavalry vs infantry methodology):
+        // compares 3x T3 Flying Melee / 3x Wing-Injured Grounded Flying Melee vs 3x T3 Ground Cavalry against the identical
+        // 4-man Combined-Arms Infantry Squad (2 Footmen + 1 Billman + 1 Arbalester) across AB/BA mirror seeds,
+        // plus 3x T2 Flying Ranged vs 3x T2 Ground Ranged mirror benchmark.
+        local benchInf = ["bench_footman", "bench_footman", "bench_billman", "bench_arbalester"];
+        local squadRuns = [
+            { Key = "fly_melee",    Squad = ["fly_melee_t3", "fly_melee_t3", "fly_melee_t3"],          Foe = benchInf, Seeds = [34101, 34102] },
+            { Key = "grd_melee",    Squad = ["grd_melee_t3", "grd_melee_t3", "grd_melee_t3"],          Foe = benchInf, Seeds = [34101, 34102] },
+            { Key = "fly_grounded", Squad = ["fly_grounded_t3", "fly_grounded_t3", "fly_grounded_t3"], Foe = benchInf, Seeds = [34101, 34102] }
         ];
+        local squadScores = { fly_melee = 0.0, grd_melee = 0.0, fly_grounded = 0.0, fly_ranged = 0.0, grd_ranged = 0.0 };
 
         local jobs = [];
-        local tally = {};
-        foreach (m in matchups)
+        foreach (sr in squadRuns)
         {
-            tally[m.ID] <- { FlyScore = 0.0, GrdScore = 0.0, Lo = m.Lo, Hi = m.Hi };
-            foreach (sd in m.Seeds)
+            foreach (sd in sr.Seeds)
             {
-                jobs.push({ ID = m.ID, Seed = sd, Leg = "AB", Left = m.Fly, Right = m.Grd, FlyOnLeft = true });
-                jobs.push({ ID = m.ID, Seed = sd, Leg = "BA", Left = m.Grd, Right = m.Fly, FlyOnLeft = false });
+                jobs.push({ ID = "p34_bal_" + sr.Key, ScoreKeyL = sr.Key, ScoreKeyR = null, Seed = sd, Leg = "AB", Left = sr.Squad, Right = sr.Foe, SpanX = 6, MaxRounds = 4 });
+                jobs.push({ ID = "p34_bal_" + sr.Key, ScoreKeyL = null, ScoreKeyR = sr.Key, Seed = sd, Leg = "BA", Left = sr.Foe, Right = sr.Squad, SpanX = 6, MaxRounds = 4 });
             }
+        }
+        foreach (sdR in [34201, 34202])
+        {
+            local flyRng = ["fly_ranged_t2", "fly_ranged_t2", "fly_ranged_t2"];
+            local grdRng = ["grd_ranged_t2", "grd_ranged_t2", "grd_ranged_t2"];
+            jobs.push({ ID = "p34_bal_ranged_fly_vs_ground", ScoreKeyL = "fly_ranged", ScoreKeyR = "grd_ranged", Seed = sdR, Leg = "AB", Left = flyRng, Right = grdRng, SpanX = 6, MaxRounds = 4 });
+            jobs.push({ ID = "p34_bal_ranged_fly_vs_ground", ScoreKeyL = "grd_ranged", ScoreKeyR = "fly_ranged", Seed = sdR, Leg = "BA", Left = grdRng, Right = flyRng, SpanX = 6, MaxRounds = 4 });
         }
 
         local prevUnits = [];
@@ -2036,16 +3127,22 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             ::Math.seedRandom(_job.Seed);
             F.resetBattleState();
 
+            local leftX = _arena.X + 2;
+            local rightX = leftX + _job.SpanX;
             local sideL = [], sideR = [];
             for (local i = 0; i < _job.Left.len(); ++i)
             {
-                local u = spawnRoleUnit(_job.Left[i], ::Const.Faction.Player, _arena.X + 2, _arena.Y + 2 + i);
+                local lx = (i >= 3) ? (leftX - 1) : leftX;
+                local ly = _arena.Y + 2 + (i % 3);
+                local u = spawnRoleUnit(_job.Left[i], ::Const.Faction.Player, lx, ly, i);
                 try { if (tsb.findEntityByID(tsb.m.AllEntities, u.getID()) == null) tsb.addEntity(u); } catch (eAL) {}
                 sideL.push(u);
             }
             for (local j = 0; j < _job.Right.len(); ++j)
             {
-                local u = spawnRoleUnit(_job.Right[j], ::Const.Faction.Enemy, _arena.X + 9, _arena.Y + 2 + j);
+                local rx = (j >= 3) ? (rightX + 1) : rightX;
+                local ry = _arena.Y + 2 + (j % 3);
+                local u = spawnRoleUnit(_job.Right[j], ::Const.Faction.Enemy, rx, ry, j);
                 try { if (tsb.findEntityByID(tsb.m.AllEntities, u.getID()) == null) tsb.addEntity(u); } catch (eAR) {}
                 sideR.push(u);
             }
@@ -2060,9 +3157,9 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             prevUnits.extend(sideR);
 
             T.revealArena(_arena.X + 5, _arena.Y + 3, 10);
-            local startR = ::Time.getRound();
-            try { ::Time.setVirtualSpeed(45.0); } catch (eSp) {}
+            try { ::Time.setVirtualSpeed(50.0); } catch (eSp) {}
             try { tsb.initNextRound(); } catch (eNR) { try { tsb.initNextTurn(true); } catch (eNT) {} }
+            local startR = ::Time.getRound();
 
             local polls = 0;
             local watch = null;
@@ -2081,14 +3178,13 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                     hpMaxR += u.getHitpointsMax();
                     if (u != null && !::MSU.isNull(u) && u.isAlive() && !u.isDying()) { aliveR += 1; hpR += u.getHitpoints(); }
                 }
-                if (aliveL == 0 || aliveR == 0 || (::Time.getRound() - startR + 1) >= 5 || polls >= 250)
+                if (aliveL == 0 || aliveR == 0 || (::Time.getRound() - startR) >= _job.MaxRounds || polls >= 360)
                 {
-                    try { ::Time.setVirtualSpeed(1.0); } catch (eSp2) {}
                     // Effective combat power score: remaining HP fraction + damage-dealt fraction (bounded [0.25..2.0], low variance!)
                     local scoreL = 0.5 + (hpL / hpMaxL) + (1.0 - (hpR / hpMaxR));
                     local scoreR = 0.5 + (hpR / hpMaxR) + (1.0 - (hpL / hpMaxL));
-                    if (_job.FlyOnLeft) { tally[_job.ID].FlyScore += scoreL; tally[_job.ID].GrdScore += scoreR; }
-                    else { tally[_job.ID].FlyScore += scoreR; tally[_job.ID].GrdScore += scoreL; }
+                    if (_job.ScoreKeyL != null) squadScores[_job.ScoreKeyL] += scoreL;
+                    if (_job.ScoreKeyR != null) squadScores[_job.ScoreKeyR] += scoreR;
                     T.logPair(_job.ID, { seed = _job.Seed, leg = _job.Leg, aliveL = aliveL, aliveR = aliveR });
                     T.waitUntilIdle(function()
                     {
@@ -2117,11 +3213,16 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                     try { if (tsb.findEntityByID(tsb.m.AllEntities, entry.Unit.getID()) == null) tsb.addEntity(entry.Unit); } catch (eRA) {}
                 }
             }
-            foreach (mid, t in tally)
+            local checks = [
+                { ID = "p34_bal_melee_fly_vs_ground",    Fly = squadScores.fly_melee,    Grd = squadScores.grd_melee,  Lo = 0.80, Hi = 1.50 },
+                { ID = "p34_bal_ranged_fly_vs_ground",   Fly = squadScores.fly_ranged,   Grd = squadScores.grd_ranged, Lo = 0.60, Hi = 2.00 },
+                { ID = "p34_bal_grounded_fly_vs_ground", Fly = squadScores.fly_grounded, Grd = squadScores.grd_melee,  Lo = 0.50, Hi = 1.10 }
+            ];
+            foreach (chk in checks)
             {
-                local ratio = t.FlyScore / (t.GrdScore > 0.01 ? t.GrdScore : 0.01);
-                T.logPair(mid + "_ratio", { ratio = format("%.3f", ratio), lo = t.Lo, hi = t.Hi });
-                c.inRange(ratio, t.Lo, t.Hi, mid + " combat power ratio within [" + t.Lo + ", " + t.Hi + "] (got " + format("%.3f", ratio) + ")");
+                local ratio = chk.Fly / (chk.Grd > 0.01 ? chk.Grd : 0.01);
+                T.logPair(chk.ID + "_ratio", { ratio = format("%.3f", ratio), lo = chk.Lo, hi = chk.Hi });
+                c.inRange(ratio, chk.Lo, chk.Hi, chk.ID + " combat power ratio within [" + chk.Lo + ", " + chk.Hi + "] (got " + format("%.3f", ratio) + ")");
             }
             T.finishCase(131, "test_131_core_faction_balance_mirror_benchmarks", c);
             _next();
@@ -2147,6 +3248,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
 
             T.startFlatCombat(_ws, "CavFlightP34_G14", [dummySpec], function( _ts )
             {
+                T.enableTurbo50(_ts);
                 local arena = T.prepareFlatArena(13, 8);
                 T.runSeq([
                     function(next) { test_126_all_19_new_entities_stats_perks_loadouts_and_variants(arena, next); },
@@ -2157,6 +3259,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                     function(next) { test_131_core_faction_balance_mirror_benchmarks(arena, next); }
                 ], function()
                 {
+                    T.disableTurbo50(_ts);
                     T.waitUntilIdle(function()
                     {
                         ::Time.scheduleEvent(::TimeUnit.Real, 150, function( _tEnd )

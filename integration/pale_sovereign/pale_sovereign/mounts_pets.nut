@@ -21,8 +21,9 @@ local P = {
             [4] = { Money = 2000, Reserve = 12, Jade = 1 }
         }
     },
+    SaddleStepUpLevel = 7,
     // §4.8 complete 14-row mapping (16 TypeList keys including Dreadwolf & both Hollenhund variants).
-    // Champion or Level >= 5 upgrades by at most +1 tier (non-stacking).
+    // Champion or Level >= 7 upgrades by at most +1 tier (non-stacking).
     SaddleRules = {
         Warwolf                  = { Base = "dire_mount_wolf",       Upgraded = "tamed_direwolf",        Undead = false, Label = "战狼" },
         Direwolf                 = { Base = "tamed_direwolf",        Upgraded = "frenzied_direwolf",     Undead = false, Label = "恐狼" },
@@ -215,6 +216,10 @@ P.isChampionPet <- function( _item )
     _item = unwrap(_item);
     if (_item == null)
         return false;
+    if (this.getPetMetaField(_item, "ch", "0") == "1")
+        return true;
+    if (this.getPetMetaField(_item, "orig", "") == "bp_mummy_champion")
+        return true;
     try
     {
         local quirks = _item.m.Quirks;
@@ -477,8 +482,9 @@ P.getSaddleMapping <- function( _item )
     local level = 1;
     try { level = _item.m.Level; } catch (e) { level = 1; }
     local isChamp = this.isChampionPet(_item);
-    // Level 5 and Champion do not stack (+1 tier max).
-    local mountID = (isChamp || level >= 5) ? rule.Upgraded : rule.Base;
+    // Level 7 and Champion do not stack (+1 tier max).
+    local stepLv = ("SaddleStepUpLevel" in this) ? this.SaddleStepUpLevel : 7;
+    local mountID = (isChamp || level >= stepLv) ? rule.Upgraded : rule.Base;
     out.Key = key;
     out.BaseMount = rule.Base;
     out.UpgradedMount = rule.Upgraded;
@@ -683,7 +689,8 @@ P.packPetItem <- function( _petItem, _mountID, _paidTier )
     try { rawWounds = _petItem.m.Wounds; } catch (e) { rawWounds = 0; }
     local woundsBp = ::Math.max(0, ::Math.min(9900, ::Math.floor(rawWounds * 100.0 + 0.5001).tointeger()));
     local hpBp = 10000 - woundsBp;
-    local durMax = def.Durability.tointeger();
+    local isChamp = this.isChampionPet(_petItem);
+    local durMax = M.maxDurabilityOf(_mountID, false, isChamp).tointeger();
     local dur = M.rescale(hpBp, 10000, durMax).tointeger();
 
     local attrParts = [];
@@ -749,6 +756,7 @@ P.packPetItem <- function( _petItem, _mountID, _paidTier )
     local opts = {
         Dur = dur,
         DurMax = durMax,
+        Champ = isChamp,
         FactoryGiven = true,
         Source = "pet",
         CareDay = prevCareDay,
@@ -854,6 +862,7 @@ P.unpackPetItem <- function( _record )
     meta.mv <- "" + M.clampVariant(_record.Mount, _record.Variant);
     meta.sv <- "" + M.spectralVariantOf(_record);
     this.setPetMeta(item, meta);
+    this.setPetMetaField(item, "ch", M.isChampRecord(_record) ? "1" : "");
 
     try { item.updateCompanion(); } catch (e) {}
     return item;
@@ -1102,6 +1111,7 @@ P.saddle <- function( _actor, _petItem, _options = null )
         Paid = { Money = paidMoney, Reserve = paidReserve, Jade = takenJades.len() }
     };
 };
+P.saddlePet <- P.saddle;
 
 P.canUnsaddleRecord <- function( _record, _actor = null, _fromStash = false )
 {
@@ -1855,11 +1865,12 @@ mod.hook("scripts/items/misc/pale_mount_item", function(q)
         if (P.isPetMountRecord(rec))
         {
             local sum = P.getPetSummary(rec);
+            local champTag = M.isChampRecord(rec) ? "[color=#d8a848]★ 冠军[/color]·" : "";
             ret.push({
                 id = 64,
                 type = "text",
                 icon = "ui/icons/special.png",
-                text = "宠物来源：" + sum.Name + "（" + sum.Level + " 级，可解鞍还原；缚骨将永久失去等级与特质）"
+                text = "宠物来源：" + champTag + sum.Name + "（" + sum.Level + " 级，可解鞍还原；缚骨将永久失去等级与特质）"
             });
         }
         return ret;

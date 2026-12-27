@@ -1,0 +1,161 @@
+{
+  "brushes": {
+    "pale_orc_flight.brush": {
+      "brush": "pale_orc_flight.brush",
+      "sheet": "gfx/pale_orc_flight.png",
+      "atlas_wh": [
+        1024,
+        512
+      ],
+      "sprite_count": 48
+    },
+    "pale_orc_flight_corpse_marks.brush": {
+      "brush": "pale_orc_flight_corpse_marks.brush",
+      "sheet": "gfx/pale_orc_flight_corpse_marks.png",
+      "atlas_wh": [
+        256,
+        256
+      ],
+      "sprite_count": 8
+    },
+    "pale_noble_flight.brush": {
+      "brush": "pale_noble_flight.brush",
+      "sheet": "gfx/pale_noble_flight.png",
+      "atlas_wh": [
+        512,
+        512
+      ],
+      "sprite_count": 36
+    },
+    "pale_goblin_flight.brush": {
+      "brush": "pale_goblin_flight.brush",
+      "sheet": "gfx/pale_goblin_flight.png",
+      "atlas_wh": [
+        256,
+        256
+      ],
+      "sprite_count": 12
+    },
+    "pale_taxidermy_p4_1.brush": {
+      "brush": "pale_taxidermy_p4_1.brush",
+      "sheet": "gfx/pale_taxidermy_p4_1.png",
+      "atlas_wh": [
+        1024,
+        512
+      ],
+      "sprite_count": 48
+    },
+    "pale_taxidermy_p4_2.brush": {
+      "brush": "pale_taxidermy_p4_2.brush",
+      "sheet": "gfx/pale_taxidermy_p4_2.png",
+      "atlas_wh": [
+        1024,
+        512
+      ],
+      "sprite_count": 78
+    },
+    "pale_taxidermy_p4_34.brush": {
+      "brush": "pale_taxidermy_p4_34.brush",
+      "sheet": "gfx/pale_taxidermy_p4_34.png",
+      "atlas_wh": [
+        1024,
+        1024
+      ],
+      "sprite_count": 210
+    },
+    "pale_flight_icons.brush": {
+      "brush": "pale_flight_icons.brush",
+      "sheet": "gfx/pale_flight_icons.png",
+      "atlas_wh": [
+        256,
+        256
+      ],
+      "sprite_count": 2
+    },
+    "pale_flight_p3_icons.brush": {
+      "brush": "pale_flight_p3_icons.brush",
+      "sheet": "gfx/ui/pale_flight_p3_icons.png",
+      "atlas_wh": [
+        512,
+        512
+      ],
+      "sprite_count": 40
+    },
+    "pale_flight_p4_1_icons.brush": {
+      "brush": "pale_flight_p4_1_icons.brush",
+      "sheet": "gfx/ui/pale_flight_p4_1_icons.png",
+      "atlas_wh": [
+        512,
+        256
+      ],
+      "sprite_count": 20
+    },
+    "pale_flight_p4_2_icons.brush": {
+      "brush": "pale_flight_p4_2_icons.brush",
+      "sheet": "gfx/ui/pale_flight_p4_2_icons.png",
+      "atlas_wh": [
+        256,
+        256
+      ],
+      "sprite_count": 6
+    },
+    "pale_flight_p4_34_icons.brush": {
+      "brush": "pale_flight_p4_34_icons.brush",
+      "sheet": "gfx/ui/pale_flight_p4_34_icons.png",
+      "atlas_wh": [
+        512,
+        512
+      ],
+      "sprite_count": 41
+    },
+    "pale_flight_t5_dragon_icons.brush": {
+      "brush": "pale_flight_t5_dragon_icons.brush",
+      "sheet": "gfx/ui/pale_flight_t5_dragon_icons.png",
+      "atlas_wh": [
+        256,
+        256
+      ],
+      "sprite_count": 1
+    },
+    "pale_flight_p3_fx.brush": {
+      "brush": "pale_flight_p3_fx.brush",
+      "sheet": "gfx/pale_flight_p3_fx.png",
+      "atlas_wh": [
+        1024,
+        512
+      ],
+      "sprite_count": 30
+    },
+    "pale_flight_p4_1_fx.brush": {
+      "brush": "pale_flight_p4_1_fx.brush",
+      "sheet": "gfx/pale_flight_p4_1_fx.png",
+      "atlas_wh": [
+        256,
+        256
+      ],
+      "sprite_count": 4
+    },
+    "pale_flight_p4_34_fx.brush": {
+      "brush": "pale_flight_p4_34_fx.brush",
+      "sheet": "gfx/pale_flight_p4_34_fx.png",
+      "atlas_wh": [
+        512,
+        256
+      ],
+      "sprite_count": 8
+    },
+    "pale_flight_fx.brush": {
+      "brush": "pale_flight_fx.brush",
+      "sheet": "gfx/pale_flight_fx.png",
+      "atlas_wh": [
+        256,
+        256
+      ],
+      "sprite_count": 1
+    }
+  },
+  "item_icons": 304,
+  "skill_icons": 88,
+  "intel_icons": 2,
+  "orientation_icons": 50
+}

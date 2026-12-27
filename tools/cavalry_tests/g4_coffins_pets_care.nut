@@ -58,21 +58,39 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 return;
             local P = M.Pets;
 
-            // Check undead wolf pet mapping at Lv1 vs Lv5 vs Champion (no double +2 stack!).
+            // Check undead wolf pet mapping at Lv1 vs Lv6 vs Lv7 vs Champion (no double +2 stack!).
             local petWolf1 = makeMockPetByShort("wolf", 1, false);
-            local petWolf5 = makeMockPetByShort("wolf", 5, false);
-            local petWolf5Ch = makeMockPetByShort("wolf", 5, true);
-            local petDog = makeMockPetByShort("wardog", 5, false);
-            if (petWolf1 != null && petWolf5 != null && petWolf5Ch != null)
+            local petWolf6 = makeMockPetByShort("wolf", 6, false);
+            local petWolf7 = makeMockPetByShort("wolf", 7, false);
+            local petWolf7Ch = makeMockPetByShort("wolf", 7, true);
+            local petWolf1Ch = makeMockPetByShort("wolf", 1, false);
+            if (petWolf1Ch != null) P.setPetMetaField(petWolf1Ch, "ch", "1");
+            local petDog = makeMockPetByShort("wardog", 7, false);
+            if (petWolf1 != null && petWolf6 != null && petWolf7 != null && petWolf7Ch != null && petWolf1Ch != null)
             {
                 local map1 = P.getSaddleMapping(petWolf1);
-                local map5 = P.getSaddleMapping(petWolf5);
-                local map5Ch = P.getSaddleMapping(petWolf5Ch);
+                local map6 = P.getSaddleMapping(petWolf6);
+                local map7 = P.getSaddleMapping(petWolf7);
+                local map7Ch = P.getSaddleMapping(petWolf7Ch);
+                local map1Ch = P.getSaddleMapping(petWolf1Ch);
                 local mapDog = P.getSaddleMapping(petDog);
                 c.ok(map1 != null && map1.Eligible == true && map1.MountID == "rotten_wolf" && map1.Tier == 1, "Lv1 undead wolf maps to T1 rotten_wolf");
-                c.ok(map5 != null && map5.Eligible == true && map5.MountID == "undead_direwolf" && map5.Tier == 2, "Lv5 undead wolf upgrades +1 tier to T2 undead_direwolf");
-                c.ok(map5Ch != null && map5Ch.Eligible == true && map5Ch.Tier == 2, "Lv5 + Champion does NOT double-stack beyond +1 tier");
+                c.ok(map6 != null && map6.Eligible == true && map6.MountID == "rotten_wolf" && map6.Tier == 1, "Lv6 undead wolf stays T1 rotten_wolf (step-up threshold == 7)");
+                c.ok(map7 != null && map7.Eligible == true && map7.MountID == "undead_direwolf" && map7.Tier == 2, "Lv7 undead wolf upgrades +1 tier to T2 undead_direwolf");
+                c.ok(map1Ch != null && map1Ch.Eligible == true && map1Ch.MountID == "undead_direwolf" && map1Ch.Tier == 2, "Lv1 Champion (ch=1) undead wolf upgrades +1 tier to T2 undead_direwolf");
+                c.ok(map7Ch != null && map7Ch.Eligible == true && map7Ch.Tier == 2, "Lv7 + Champion does NOT double-stack beyond +1 tier");
                 c.ok(mapDog != null && mapDog.Eligible == false, "wardog is NOT saddleable");
+
+                // Ground Champion pet -> ★ 冠军 ground mount (rec.Champ == true, +20% max dur, lossless ch=1 roundtrip on unsaddle)
+                local packedCh = P.packPetItem(petWolf1Ch, map1Ch.MountID, map1Ch.Tier);
+                c.ok(packedCh != null && ("Champ" in packedCh) && packedCh.Champ == true, "ground Champion pet packs into rec.Champ == true mount");
+                if (packedCh != null)
+                {
+                    local baseWolfDur = M.Mounts[map1Ch.MountID].Durability;
+                    c.eq(M.getMaxDurability(packedCh), ::Math.max(1, ::Math.floor(baseWolfDur * 1.20).tointeger()), "ground ★ 冠军 mount gets +20% getMaxDurability");
+                    local unpackedCh = P.unpackPetItem(packedCh);
+                    c.ok(unpackedCh != null && P.isChampionPet(unpackedCh), "unsaddling ground ★ 冠军 mount losslessly preserves P.isChampionPet (ch=1)");
+                }
 
                 // Pack -> Unpack preserves level, exact wound ratio, no factory armor, paid tier; stripPetOrigin removes pet origin!
                 local targetID = (map1.MountID in M.Mounts) ? map1.MountID : "dire_mount_wolf";
