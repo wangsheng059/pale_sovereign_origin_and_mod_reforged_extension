@@ -459,25 +459,29 @@ C.hasNativeMount <- function( _item )
 };
 
 // ───────────────────────── Collect All Company Coffins (Includes Goblin / Orc) ─────────────────────────
-C.collectAllCoffins <- function( _includeTombs = false )
+// Maintenance only needs the item references. Both consumers must use the
+// same traversal and priority when a companion appears under several roles.
+local collectCoffins = function( _includeTombs, _itemsOnly )
 {
-    local out = [];
-    local seen = [];
+    local out = [], seen = {};
     if (!M.Pets.hasNecroPet())
         return out;
 
     local pushUnique = function( _item, _role, _roleKey, _owner )
     {
         _item = unwrap(_item);
-        if (_item == null || !C.isMountableCoffinItem(_item))
+        if (_item == null || _item in seen || !C.isMountableCoffinItem(_item)) return;
+        // MSU.isEqual compares the unwrapped tables by identity.
+        seen[_item] <- true;
+        if (_itemsOnly)
+        {
+            out.push(_item);
             return;
-        foreach (prev in seen)
-            if (::MSU.isEqual(prev, _item))
-                return;
-        seen.push(_item);
-        local shortName = M.Pets.getPetShort(_item);
-        local cat = "undead";
-        try { cat = ::BGP.NecroPet.TypeDefs[_item.getType()].Category; } catch (e) {}
+        }
+        local defs = ::BGP.NecroPet.TypeDefs, kind = _item.getType();
+        local def = kind in defs && defs[kind] != null ? defs[kind] : {};
+        local shortName = "Short" in def ? def.Short : "";
+        local cat = "Category" in def ? def.Category : "undead";
         local pid = getPaleID(_item);
         out.push({
             Item = _item,
@@ -488,7 +492,7 @@ C.collectAllCoffins <- function( _includeTombs = false )
             Owner = _owner,
             Short = shortName == null ? "" : shortName,
             Category = cat,
-            Origin = C.getCoffinOrigin(_item),
+            Origin = shortName == "bp_mummy_champion" ? shortName : M.Pets.getPetMetaField(_item, "orig", ""),
             IsLich = C.isLichCoffin(_item),
             IsStarterUnpromoted = C.isUnpromotedStarter(_item)
         });
@@ -533,11 +537,11 @@ C.collectAllCoffins <- function( _includeTombs = false )
                 if (items == null)
                     continue;
                 local acc = items.getItemAtSlot(::Const.ItemSlot.Accessory);
-                if (acc != null && this.isMountableCoffinItem(acc))
-                    pushUnique(acc, bro.getName() + " 佩戴", "bro", bro);
+                if (acc != null)
+                    pushUnique(acc, _itemsOnly ? "" : bro.getName() + " 佩戴", "bro", bro);
                 foreach (bi in items.getAllItemsAtSlot(::Const.ItemSlot.Bag))
-                    if (bi != null && this.isMountableCoffinItem(bi))
-                        pushUnique(bi, bro.getName() + " 背包", "bro_bag", bro);
+                    if (bi != null)
+                        pushUnique(bi, _itemsOnly ? "" : bro.getName() + " 背包", "bro_bag", bro);
             }
         }
     }
@@ -546,7 +550,7 @@ C.collectAllCoffins <- function( _includeTombs = false )
     try
     {
         foreach (it in ::World.Assets.getStash().getItems())
-            if (it != null && this.isMountableCoffinItem(it))
+            if (it != null)
                 pushUnique(it, "战团仓库", "stash", null);
     }
     catch (e) {}
@@ -560,14 +564,24 @@ C.collectAllCoffins <- function( _includeTombs = false )
                 if (!S.castleHas(town, "pale_mausoleum"))
                     continue;
                 foreach (it in S.castleTombs(town))
-                    if (it != null && this.isMountableCoffinItem(it))
-                        pushUnique(it, town.getName() + " 陵寝", "tomb", null);
+                    if (it != null)
+                        pushUnique(it, _itemsOnly ? "" : town.getName() + " 陵寝", "tomb", null);
             }
         }
         catch (e) {}
     }
 
     return out;
+};
+
+C.collectAllCoffins <- function( _includeTombs = false )
+{
+    return collectCoffins(_includeTombs, false);
+};
+
+C.collectCoffinItems <- function( _includeTombs = false )
+{
+    return collectCoffins(_includeTombs, true);
 };
 
 // ───────────────────────── Prototype Rules & Armor Weight (§4.9) ─────────────────────────
@@ -728,10 +742,10 @@ C.findLichCoffin <- function()
 {
     if (!isPaleActive())
         return null;
-    foreach (entry in this.collectAllCoffins(true))
+    foreach (it in this.collectCoffinItems(true))
     {
-        if (entry.IsLich)
-            return entry.Item;
+        if (this.isLichCoffin(it))
+            return it;
     }
     return null;
 };
@@ -2140,7 +2154,6 @@ C.getUndeadRepairRatio <- function()
     return baseRatio + embBonus;
 };
 
-C.CareKind <- "";
 C.repairAllUndead <- function( _free = false, _today = null )
 {
     local summary = { BrothersHealed = 0, MountsHealed = 0, ArmorsHealed = 0, CorpsesSpent = 0, QueueLen = 0 };
@@ -2149,7 +2162,8 @@ C.repairAllUndead <- function( _free = false, _today = null )
 
     local day = _today == null ? currentDay() : _today;
     local ratio = this.getUndeadRepairRatio();
-    local queue = [];
+    local queue = [], discounts = M.careDiscounts(_free);
+    local cared = M.Pets.getCareTodaySet(day);
     local seenUID = {};
 
     // 1. Injured permanent undead brothers (Priority = 0, TieOrder = 0 — beats mounts on equal ratio).
@@ -2187,15 +2201,15 @@ C.repairAllUndead <- function( _free = false, _today = null )
             return;
         seenUID[_rec.UID] <- true;
 
-        local petCared = ("PetUID" in _rec && _rec.PetUID != "" && M.Pets.wasCaredToday(_rec.PetUID, day));
-        local mountNeeds = _rec.Dur < _rec.DurMax && _rec.CareDay != day && !M.Pets.wasCaredToday(_rec.UID, day) && !petCared;
+        local petCared = ("PetUID" in _rec && _rec.PetUID != "" && (_rec.PetUID in cared));
+        local mountNeeds = _rec.Dur < _rec.DurMax && _rec.CareDay != day && !(_rec.UID in cared) && !petCared;
         local armorMax = 0;
         local armorNeeds = false;
         if (M.Pets.isBoneRepairActive(_rec))
         {
             armorMax = M.Armors[_rec.Armor].Armor.tointeger();
             local aUID = _rec.ArmorUID != "" ? _rec.ArmorUID : (_rec.UID + ":armor");
-            armorNeeds = _rec.ArmorVal < armorMax && _rec.ArmorCareDay != day && !M.Pets.wasCaredToday(aUID, day);
+            armorNeeds = _rec.ArmorVal < armorMax && _rec.ArmorCareDay != day && !(aUID in cared);
         }
         if (!mountNeeds && !armorNeeds)
             return;
@@ -2260,9 +2274,9 @@ C.repairAllUndead <- function( _free = false, _today = null )
     // 4. All coffin undead mounts (active AND parked SelfRec / NativeRec / LichRec; may repair from 0 per §4.5/§4.7).
     try
     {
-        foreach (entry in this.collectAllCoffins(true))
+        foreach (item in this.collectCoffinItems(true))
         {
-            local coffinItem = entry.Item;
+            local coffinItem = item;
             local data = this.readData(coffinItem);
             foreach (slotKey in ["SelfRec", "NativeRec", "LichRec"])
             {
@@ -2295,11 +2309,8 @@ C.repairAllUndead <- function( _free = false, _today = null )
 
     foreach (cand in queue)
     {
-        this.CareKind = cand.Kind;   // 活人专长按正在修补的是人还是坐骑减免，见 mount_modules/living_mount_care.nut
-        if (!_free && !S.changeReserve(-1))
+        if (!_free && !M.payForDailyCare(summary, discounts[cand.Kind]))
             break;
-        if (!_free)
-            ++summary.CorpsesSpent;
 
         if (cand.Kind == "bro")
         {

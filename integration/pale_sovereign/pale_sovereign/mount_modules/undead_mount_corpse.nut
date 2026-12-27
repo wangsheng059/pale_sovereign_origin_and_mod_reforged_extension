@@ -36,9 +36,9 @@ M.collectMountsBy <- function( _undead )
         if (!entry.IsArmor)
             note(entry.Record);
     if (_undead && "Coffins" in this && this.Coffins != null)
-        foreach (entry in this.Coffins.collectAllCoffins(true))
+        foreach (it in this.Coffins.collectCoffinItems(true))
         {
-            local data = this.Coffins.readData(entry.Item);
+            local data = this.Coffins.readData(it);
             foreach (slot in ["SelfRec", "NativeRec", "LichRec"])
                 if (data[slot] != "")
                     note(this.unpack(data[slot]));

@@ -1585,7 +1585,7 @@ P.hourlyPetAndArmorTick <- function( _hours = 1 )
     };
 
     local campMult = assets.isCamping() ? assets.m.CampingMult : 1.0;
-    local perHour = ::Const.World.Assets.ArmorPerHour * campMult * assets.m.RepairSpeedMult * _hours;
+    local perHour = ::Const.World.Assets.ArmorPerHour * campMult * M.tackRepairSpeed(assets) * _hours;
     local costPerPt = assets.m.ArmorPartsPerArmor;
 
     local repairAttachedArmor = function( _rec )
@@ -1653,13 +1653,13 @@ P.hourlyPetAndArmorTick <- function( _hours = 1 )
     catch (e) {}
 
     // 3. Coffin mounts (non-bone saddle armor repair only)
-    if ("Coffins" in M && M.Coffins != null && "collectAllCoffins" in M.Coffins)
+    if ("Coffins" in M && M.Coffins != null && "collectCoffinItems" in M.Coffins)
     {
         try
         {
-            foreach (entry in M.Coffins.collectAllCoffins(true))
+            foreach (coffin in M.Coffins.collectCoffinItems(true))
             {
-                local data = M.Coffins.readData(entry.Item);
+                local data = M.Coffins.readData(coffin);
                 local dirty = false;
                 foreach (slotKey in ["SelfRec", "NativeRec", "LichRec"])
                 {
@@ -1673,7 +1673,7 @@ P.hourlyPetAndArmorTick <- function( _hours = 1 )
                     }
                 }
                 if (dirty)
-                    M.Coffins.writeData(entry.Item, data);
+                    M.Coffins.writeData(coffin, data);
             }
         }
         catch (e) {}
@@ -1688,6 +1688,7 @@ P.dailyLivingMaintenance <- function( _today = null )
 {
     local day = _today == null ? currentDay() : _today;
     local out = { Healed = 0, CarrionExpired = 0 };
+    local cared = this.getCareTodaySet(day);
     local seen = {};
 
     local healLiving = function( _rec )
@@ -1699,7 +1700,7 @@ P.dailyLivingMaintenance <- function( _today = null )
         if (_rec.UID in seen)
             return false;
         seen[_rec.UID] <- true;
-        if (_rec.CareDay == day || P.wasCaredToday(_rec.UID, day))
+        if (_rec.CareDay == day || _rec.UID in cared)
             return false;
         local gain = ::Math.max(1, M.floor(_rec.DurMax * 0.35).tointeger());
         _rec.Dur = ::Math.min(_rec.DurMax, _rec.Dur + gain).tointeger();
@@ -1748,22 +1749,25 @@ mod.hook("scripts/states/world/asset_manager", function(q)
 {
     q.update = @(__original) function( _worldState )
     {
-        local hourChanged = ::World.getTime().Hours != this.m.LastHourUpdated && this.m.IsConsumingAssets;
-        local today = currentDay();
+        if (!this.m.IsConsumingAssets) return __original(_worldState);
+        local now = ::World.getTime(), today = now.Days;
+        local hourChanged = now.Hours != this.m.LastHourUpdated;
 
         // Snapshot wounds of undead pet accessories already embalmed today so AC hourly heal cannot double-dip.
-        local embalmedPetSnap = [];
+        local embalmedPetSnap = null;
         if (hourChanged && P.hasAC())
         {
+            embalmedPetSnap = [];
+            local cared = P.getCareTodaySet(today);
             local snapItem = function( _it )
             {
                 if (!P.isUndeadPetItem(_it))
                     return;
-                local cdStr = P.getPetMetaField(_it, "cd", "-1");
+                local meta = P.getPetMeta(_it);
                 local cd = -1;
-                try { cd = cdStr.tointeger(); } catch (e) { cd = -1; }
-                local uid = P.getPetMetaField(_it, "uid", "");
-                if (cd == today || (uid != "" && P.wasCaredToday(uid, today)))
+                if ("cd" in meta)
+                    try { cd = meta.cd.tointeger(); } catch (e) { cd = -1; }
+                if (cd == today || ("uid" in meta && meta.uid in cared))
                     embalmedPetSnap.push([_it, _it.m.Wounds]);
             };
             try
@@ -1788,10 +1792,9 @@ mod.hook("scripts/states/world/asset_manager", function(q)
         local ret = __original(_worldState);
 
         // Restore any same-day embalmed undead pet wounds if AC hourly tick decremented them.
-        foreach (pair in embalmedPetSnap)
-        {
-            try { pair[0].m.Wounds = pair[1]; } catch (e) {}
-        }
+        if (embalmedPetSnap != null)
+            foreach (pair in embalmedPetSnap)
+                if (!::MSU.isNull(pair[0])) pair[0].m.Wounds = pair[1];
 
         if (hourChanged)
         {

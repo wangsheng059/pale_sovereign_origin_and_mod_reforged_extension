@@ -1,97 +1,35 @@
-// Living craft logistics bridge for Cavalry System (auto-loaded from pale_sovereign/mount_modules/).
-// Keeps zero edits in mounts*.nut while applying:
-//   - Tailor (incl. PaleFormerCraft): 30% chance to waive the 1-corpse daily repair cost per permanent undead brother.
-//   - Groom / Caravan Hand / Nomad / Messenger (incl. PaleFormerCraft):
-//       1) 30% chance to waive the 1-corpse daily repair cost per undead mount / bone-repair saddle armor.
-//       2) +25% tool repair speed on non-bone saddle armors during hourlyPetAndArmorTick.
+// Living trades provide local inputs to the shared care routines. A waiver
+// never changes other reserve transactions, and tack bonuses cannot leak into
+// equipment repair or another mod's callbacks.
 local S = ::PaleSovereign;
-if (!("Mounts" in S) || S.Mounts == null)
-    return;
 local M = S.Mounts;
 
-if ("Coffins" in M && M.Coffins != null && "repairAllUndead" in M.Coffins && !("PaleLivingCareWrapped" in M.Coffins))
+M.careDiscounts <- function( _free )
 {
-    local C = M.Coffins;
-    C.PaleLivingCareWrapped <- true;
-    local origRepairAll = C.repairAllUndead;
-
-    C.repairAllUndead = function( _free = false, _today = null )
-    {
-        if (_free || !S.isActive())
-            return origRepairAll.call(this, _free, _today);
-
-        local tailorChance = ("tailorFreeRepairChance" in S) ? S.tailorFreeRepairChance() : 0;
-        local groomChance = ("groomFreeMountRepairChance" in S) ? S.groomFreeMountRepairChance() : 0;
-        if (tailorChance <= 0 && groomChance <= 0)
-            return origRepairAll.call(this, _free, _today);
-
-        // Brothers and damaged mounts share one queue sorted by damage, so C.CareKind tells which one is being paid for.
-        local origChangeReserve = S.changeReserve;
-        local waived = 0;
-
-        S.changeReserve = function( _delta )
-        {
-            if (_delta == -1)
-            {
-                local chance = C.CareKind == "bro" ? tailorChance : groomChance;
-                if (chance > 0 && ::Math.rand(1, 100) <= chance)
-                {
-                    ++waived;
-                    return true;
-                }
-            }
-            return origChangeReserve.call(this, _delta);
-        };
-
-        local summary = null;
-        try
-        {
-            summary = origRepairAll.call(this, _free, _today);
-        }
-        catch (e)
-        {
-            S.changeReserve = origChangeReserve;
-            throw e;
-        }
-        S.changeReserve = origChangeReserve;
-
-        if (summary != null && ("CorpsesSpent" in summary) && waived > 0)
-        {
-            summary.CorpsesSpent = ::Math.max(0, summary.CorpsesSpent - waived);
-            summary.CorpsesWaived <- waived;
-        }
-        return summary;
+    if (_free || !S.isActive())
+        return { bro = 0, mount = 0 };
+    return {
+        bro = ("tailorFreeRepairChance" in S) ? S.tailorFreeRepairChance() : 0,
+        mount = ("groomFreeMountRepairChance" in S) ? S.groomFreeMountRepairChance() : 0
     };
-}
+};
 
-if ("Pets" in M && M.Pets != null && "hourlyPetAndArmorTick" in M.Pets && !("PaleGroomRepairWrapped" in M.Pets))
+M.payForDailyCare <- function( _summary, _chance )
 {
-    local P = M.Pets;
-    P.PaleGroomRepairWrapped <- true;
-    local origHourly = P.hourlyPetAndArmorTick;
-
-    P.hourlyPetAndArmorTick = function( _hours = 1 )
+    if (_chance > 0 && ::Math.rand(1, 100) <= _chance)
     {
-        if (!S.isActive() || !("groomArmorRepairMult" in S))
-            return origHourly.call(this, _hours);
-        local mult = S.groomArmorRepairMult();
-        if (mult <= 1.0 || !("World" in ::getroottable()) || ::World == null || !("Assets" in ::World) || ::World.Assets == null)
-            return origHourly.call(this, _hours);
+        if (!("CorpsesWaived" in _summary)) _summary.CorpsesWaived <- 0;
+        ++_summary.CorpsesWaived;
+        return true;
+    }
+    if (!S.changeReserve(-1)) return false;
+    ++_summary.CorpsesSpent;
+    return true;
+};
 
-        local assets = ::World.Assets;
-        local prev = assets.m.RepairSpeedMult;
-        assets.m.RepairSpeedMult = prev * mult;
-        local out = null;
-        try
-        {
-            out = origHourly.call(this, _hours);
-        }
-        catch (e)
-        {
-            assets.m.RepairSpeedMult = prev;
-            throw e;
-        }
-        assets.m.RepairSpeedMult = prev;
-        return out;
-    };
-}
+M.tackRepairSpeed <- function( _assets )
+{
+    local speed = _assets.m.RepairSpeedMult;
+    if (!S.isActive() || !("groomArmorRepairMult" in S)) return speed;
+    return speed * ::Math.maxf(1.0, S.groomArmorRepairMult());
+};
