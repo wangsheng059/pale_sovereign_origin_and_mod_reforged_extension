@@ -73,7 +73,14 @@
             button(top,"单骑","single",0,single ? "pf-on" : "");
             button(top,"编队 · "+d.ready+" 骑就绪","draft",0,draft ? "pf-on" : "");
             if (single) {
-                if (d.ready < 3) top.append($("<span>").text("  需 3 骑相连"));
+                if (d.ready < 3) {
+                    var reasons = [];
+                    $.each(d.rows,function(i,r) {
+                        if (!r.allowed && r.reason && reasons.indexOf(r.reason) < 0) reasons.push(r.reason);
+                    });
+                    var hint = reasons.length ? "  " + reasons[0] : "  需 3 骑相连";
+                    top.append($("<span>").text(hint).attr("title",reasons.join("、")));
+                }
                 return;
             }
         }
@@ -118,7 +125,10 @@
                 var land = group(box,"pf-tools","落点  ");
                 $.each(d.lands,function(i,t) { button(land,t.name,"land",t.id,t.current ? "pf-on" : ""); });
             }
-            if (d.detail) group(box,"pf-detail",d.detail);
+            if (d.detail) {
+                var detail = group(box,"pf-detail",d.detail);
+                if (d.massLabel) group(detail,d.massModPct > 0 ? "pf-positive" : "pf-error",d.massLabel);
+            }
             if (draft && focus.id !== d.lead) {
                 button(box,d.backup ? "返回首选" : "指定备选","backup",0,d.backup ? "pf-on" : "");
                 if (focus.backup) button(box,"清除备选","erase");

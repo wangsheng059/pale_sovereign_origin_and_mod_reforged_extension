@@ -625,7 +625,7 @@ Q.show <- function(d)
     local single = d.Phase == "single", draft = d.Phase == "draft", pause = d.Phase == "pause";
     local dto = { phase = d.Phase, mode = d.Mode, focus = d.Focus, backup = d.Backup, note = d.Note, rows = [],
         ready = 0, count = 0, valid = (draft || pause) && validate(d), warnings = [], targets = [], lands = [],
-        lead = d.Leader, rev = ++Q.Serial, done = d.Spent.len(), detail = "" };
+        lead = d.Leader, rev = ++Q.Serial, done = d.Spent.len(), detail = "", massModPct = 0, massLabel = "" };
     d.Revision = dto.rev;
     foreach (r in d.Rows)
     {
@@ -679,9 +679,16 @@ Q.show <- function(d)
         if (p == null) continue;
         if (d.Backup) out.path = line(a,p);
         local plan = p.Plan;
+        dto.massModPct = plan.Ram.MassModPct;
+        dto.massLabel = M.collisionText(dto.massModPct);
         dto.detail = p.Costs[0] + "行动点 · 骑手疲劳 " + p.Costs[1] + " · 坐骑疲劳 " + p.Costs[2]
             + "\n" + plan.Distance + " 格 · 冲撞 " + plan.Ram.Total + " · 武器命中 " + M.getChargeWeaponHitchance(a,plan.Target,plan) + "%";
-        if (plan.Brace) dto.detail += " · 迎刺命中后 " + plan.Braced.Total;
+        if (plan.Brace)
+        {
+            dto.detail += " · 迎刺命中后 " + plan.Braced.Total;
+            if (plan.Braced.MassModPct != dto.massModPct && plan.Braced.MassModPct != 0)
+                dto.detail += "（" + M.collisionText(plan.Braced.MassModPct) + "）";
+        }
         if (plan.Hazard) dto.detail += " · 矛墙 ×" + plan.Hazard;
         if (p.Threat[3]) dto.detail += " · 途经控制区 " + p.Threat[3];
         if (p.Threat[4]) dto.detail += " · 滞空不足，有坠落风险";

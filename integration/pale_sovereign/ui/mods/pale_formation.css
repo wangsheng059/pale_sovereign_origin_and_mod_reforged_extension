@@ -13,6 +13,7 @@
 .pf-row.pf-selected {background:#57402a;box-shadow:inset .3rem 0 #ddb771}
 .pf-text {flex:1;cursor:pointer;margin-left:.55rem}
 .pf-muted,.pf-blocked,.pf-help {color:#c4b59c;font-size:1.25rem}
+.pf-positive {color:#a4d786}
 .pf-error {color:#ff947c}
 .pf-detail {white-space:pre-line;background:#211a13;border-left:.2rem solid #8aab77}
 .pf-footer {text-align:right;border-top:.1rem solid #725637;padding-top:.45rem}
