@@ -450,15 +450,18 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             local corpse = N.getCorpse(tile);
             local raise = ::new("scripts/skills/actives/uc_raise_dead_skill");
             local infect = ::new("scripts/skills/actives/uc_infect_corpse_skill");
+            owner.getSkills().add(infect);
+            owner.getSkills().add(raise);
             c.ok(typeof corpse == "table" && BP.usableCorpse(tile) == corpse, "native human corpse");
             foreach (flag in ["BGP_Guard", "BGP_Unconscious", "PaleConsecratedCorpse", "BGP_Consumed", "UC_Consumed"])
             {
                 local had = flag in corpse, before = had ? corpse[flag] : null;
                 corpse[flag] <- true;
-                c.ok(!raise.isRaisableCorpse(tile) && !infect.onVerifyTarget(null, tile), "protected corpse: " + flag);
+                c.ok(!raise.isRaisableCorpse(tile) && !infect.onVerifyTarget(owner.getTile(), tile), "protected corpse: " + flag);
                 if (had) corpse[flag] = before; else delete corpse[flag];
             }
-            c.ok(raise.isRaisableCorpse(tile) && infect.onVerifyTarget(null, tile), "normal path still available");
+            c.ok(raise.isRaisableCorpse(tile), "raise remains legal for an ordinary corpse");
+            c.ok(infect.onVerifyTarget(owner.getTile(), tile), "infection remains legal for an ordinary corpse");
             c.ok(U.infectCorpse(owner, tile) && !U.infectCorpse(owner, tile), "one infection per corpse");
             local raw = clone corpse;
             tile.Properties.set("Corpse", raw);

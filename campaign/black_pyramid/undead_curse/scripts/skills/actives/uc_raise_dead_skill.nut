@@ -98,7 +98,7 @@ this.uc_raise_dead_skill <- ::inherit("scripts/skills/skill", {
 
 	function onUse( _user, _targetTile )
 	{
-		if (this.getActiveMinions() >= this.getMinionLimit() || !this.onVerifyTarget(null, _targetTile)) return false;
+		if (this.getActiveMinions() >= this.getMinionLimit() || !this.onVerifyTarget(_user.getTile(), _targetTile)) return false;
 		if (_targetTile.IsVisibleForPlayer)
 		{
 			foreach (p in ::Const.Tactical.RaiseUndeadParticles)
