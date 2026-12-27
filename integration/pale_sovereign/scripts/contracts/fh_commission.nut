@@ -1,0 +1,48 @@
+this.fh_commission <- ::inherit("scripts/contracts/contract", {
+    m={ FH_Key="",Title="" },
+    function create()
+    {
+        this.contract.create();
+        local spec=::PaleSovereign.FH.JobTypes[this.m.FH_Key];
+        this.m.Type="contract."+spec.Script;
+        this.m.Title=spec.Name;
+        this.m.Name=spec.Name;
+        this.m.TimeOut=::Time.getVirtualTimeF()+::World.getTime().SecondsPerDay*spec.Days;
+        this.m.PaymentMult=1.0;
+    }
+    function getBanner()
+    {
+        local s=this.m.Home;
+        if (s!=null && !::MSU.isNull(s))
+        {
+            local f=::World.FactionManager.getFaction(this.m.Faction);
+            if (f!=null && f.getBannerSmall()!="") return "ui/banners/"+f.getBannerSmall();
+        }
+        return "ui/banners/"+::World.Assets.getBanner()+"s";
+    }
+    function isValid(){ return this.m.IsValid && this.m.Flags.has("FH_Agreement"); }
+    function getSkulls(){ return this.m.Flags.getAsInt("FH_Skulls"); }
+    function createStates()
+    {
+        this.m.States.push({ID="Running", function start(){}, function update(){}});
+    }
+    function buildText( text ){ return text; }
+    function start()
+    {
+        this.m.IsStarted=true;
+        this.setState("Running");
+    }
+    function onPrepareVariables( vars ){}
+    function cancel()
+    {
+        ::PaleSovereign.FH.cancelAgreement(this.m.Flags.get("FH_Agreement"),"cancel",true);
+    }
+    function onCancel(){ this.cancel(); }
+    function onCombatVictory( id ){}
+    function onClear()
+    {
+        local F=::PaleSovereign.FH;
+        if (F.Enabled && !F.Loading && !F.Creating && this.m.Flags.has("FH_Agreement"))
+            F.detachAgreement(this.m.Flags.get("FH_Agreement"));
+    }
+});

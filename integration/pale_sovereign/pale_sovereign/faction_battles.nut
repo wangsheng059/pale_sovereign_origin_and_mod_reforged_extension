@@ -128,6 +128,9 @@ F.findUnit <- function( hubID, key, group = "" )
 {
     local h = this.getHub(hubID);
     if (h == null) return null;
+    if (this.D.Encounter!=null)
+        foreach (u in this.D.Encounter.Units)
+            if (u.UID==key && "Role" in u) return u;
     if (group != "" && group in this.D.Parties)
         foreach (u in this.D.Parties[group].Members) if (u.UID == key) return u;
     foreach (u in h.Roster) if (u.UID == key) return u;
@@ -444,7 +447,13 @@ S.Mod.hook("scripts/entity/tactical/tactical_entity_manager", function(q)
 {
     q.spawn = @(__original) function( p )
     {
-        F.directTroops(p);
+        if (F.Enabled && "FH_Encounter" in p && F.D.Encounter!=null && p.FH_Encounter==F.D.Encounter.UID)
+        {
+            local encounter=F.D.Encounter;
+            if (!F.payEncounter(encounter)) throw "Faction encounter reservation is no longer valid";
+            encounter.Stage="running";
+        }
+        else F.directTroops(p);
         local result = __original(p);
         return result;
     };
@@ -476,7 +485,11 @@ S.Mod.hook("scripts/entity/tactical/actor", function(q)
         if (F.Enabled && this.getFlags().has("FH_PatrolBoss") && F.borderRetreat(this,vargv.len()>0?vargv[0]:null,true)) return;
         if (F.Active != null) F.snapActor(this);
         local r = __original.acall(args);
-        if (!this.isAlive() && F.Enabled) F.courtProof(this,vargv.len()>0?vargv[0]:null);
+        if (!this.isAlive() && F.Enabled)
+        {
+            F.actorResult(this,true);
+            F.courtProof(this,vargv.len()>0?vargv[0]:null);
+        }
         if (F.Active != null && !this.isAlive()) F.snapActor(this,true);
         return r;
     };

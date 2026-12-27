@@ -158,6 +158,7 @@ F.paintFacility <- function( h, a, loc )
 {
     local spec = this.Facilities[h.Kind][a.Index];
     loc.m.Name = spec.Name;
+    this.layer(loc,"fh_frame",a.Job!=null && a.Job.Due>0?"fh_state_scaffold":"");
     loc.m.Description = h.Name + "的附属设施。" + (a.Active ? "稳定供应本地守军和商队。" : a.Job == null ? "已被焚毁，等待工兵重建。" : "正在重建。");
     local id = "fh_" + h.Kind + "_" + a.Index, key = id + (a.Active ? "" : "_ruins");
     if (::doesBrushExist(key))
@@ -220,6 +221,7 @@ F.finishRepair <- function( h, a )
     f.remove("FH_RepairVoucher");
     if (!this.isLocation(h) && !loc.isActive()) return false;
     a.Active = true;
+    if ("FixedDays" in a) delete a.FixedDays;
     a.Job = null;
     this.paintFacility(h,a,loc);
     return true;

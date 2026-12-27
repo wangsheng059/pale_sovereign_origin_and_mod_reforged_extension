@@ -362,6 +362,7 @@ F.launchPlan <- function( plan )
         if (plan.Tier==3) other.LastTotal=this.D.Day;
     }
     g.Contributors=plan.Contributors;
+    this.markCompany(g,this.entity(g.ID));
     g.Mission=plan.Kind;
     g.CrisisEpoch <- plan.Crisis && "Epoch" in this.D.Crises ? this.D.Crises.Epoch : 0;
     g.StartPower=plan.Power;

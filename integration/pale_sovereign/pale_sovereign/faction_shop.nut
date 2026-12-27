@@ -34,6 +34,7 @@ F.goodInfo <- function( h, key )
         kind=row[0];
         label=def.Name;
         money=def.Value;
+        if (key=="raptor_scale_barding" && "EagleCoupon" in h && h.EagleCoupon>0) money=(money*75+99)/100;
         local pools=h.Kind=="court"?["BatBrood","WolfPack","SpiderBrood"]:h.Kind=="north"?["SkyAeriePool","WarhorsePool"]:["EaglePool","CamelSerpentPool"];
         if (row[1]>=pools.len()) return null;
         pool=pools[row[1]]; air=row[1]==0;
@@ -325,7 +326,11 @@ F.purchase <- function( h, key, quoteUID, marks=false )
         t.Marks-=cost;
         if (key=="royal_gryphon") t.Claimed=true;
     }
-    else w.addMoney(-cost);
+    else
+    {
+        w.addMoney(-cost);
+        if (key=="raptor_scale_barding" && "EagleCoupon" in h && h.EagleCoupon>0) --h.EagleCoupon;
+    }
     return true;
 };
 F.TicketPrice <- { war_lance=2,mail_barding=2,knight_warhorse=4,heavy_lance=5,royal_pegasus=6,named_lance=8,tamed_gryphon=10,royal_gryphon=14 };

@@ -238,6 +238,7 @@ this.pale_mount_web <- ::inherit("scripts/skills/skill", {
             return false;
 
         this.payUse(_user, state);
+        if ("FH" in ::PaleSovereign && "effect" in ::PaleSovereign.FH && (this.getID()=="actives.pale_giant_spider_web" || "ID" in state.Mount && (state.Mount.ID=="giant_spider" || state.Mount.ID=="undead_giant_spider"))) ::PaleSovereign.FH.effect("net",_targetTile,_user);
 
         if (this.m.SoundOnHit.len() > 0)
             ::Sound.play(this.m.SoundOnHit[::Math.rand(0, this.m.SoundOnHit.len() - 1)], ::Const.Sound.Volume.Skill, target.getPos());

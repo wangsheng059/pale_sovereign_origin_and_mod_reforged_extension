@@ -56,6 +56,7 @@ F.goHome <- function( g, party )
     g.LastMove=this.D.Day;
     g.Ends=this.D.Day+24;
     if (party==null || ::MSU.isNull(party)) return false;
+    this.markCompany(g,party);
     return this.route(party,s.getTile());
 };
 F.settleParty <- function( h, g, party )

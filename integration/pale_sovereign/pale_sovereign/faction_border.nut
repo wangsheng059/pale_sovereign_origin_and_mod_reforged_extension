@@ -77,6 +77,7 @@ F.prepareBorder <- function( h, role )
             else
             {
                 party.getFlags().set("PaleBossPatrol",role);
+                this.markCompany(group,party);
                 party.getFlags().remove("PaleInquisitionSquad");
                 party.setMovementSpeed(96.0);
                 group.Power=this.formationPower(members);
@@ -113,6 +114,7 @@ F.endPatrol <- function( group, lost, notify, victor="敌军" )
     if (p!=null) p.getFlags().remove("PaleBossPatrol");
     foreach (u in group.Members) if (u.Role==role) { u.Alive=false; u.InService=false; }
     group.PatrolRole="";
+    if (p!=null && !p.isInCombat()) p.getSprite("body").setBrush("figure_noble_01");
     if (role in h.Away) delete h.Away[role];
     r.UID="";
     r.State="hq";

@@ -22,6 +22,7 @@ F.isAirborneFallbackActive <- function()
     {
         local s = ::PaleSovereign, hub = "FH" in s ? s.FH : null;
         if (hub != null && "Active" in hub && hub.Active != null && hub.Active.PlanA) return true;
+        if (hub!=null && hub.Enabled && hub.D!=null && hub.D.Encounter!=null && hub.D.Encounter.ThreeWay) return true;
         if (this.Rollout.ServerOnline && !this.PlanB.HasFaction1 && "Entities" in ::Tactical && ::Tactical.Entities != null)
         {
             foreach (a in ::Tactical.Entities.getAllInstancesAsArray())

@@ -2037,6 +2037,7 @@ F.countAirAdjacentEnemies <- function( _actor )
 
 F.getTakeOffBlock <- function( _actor )
 {
+    if (_actor!=null && !::MSU.isNull(_actor) && _actor.getFlags().has("FH_FirstRoundGround") && this.getRound()<=1) return "锁链困住了飞龙，首回合无法起飞。";
     _actor = unwrap(_actor);
     if (!this.isEnabled())
         return "飞行系统未启用";
@@ -3210,6 +3211,7 @@ F.forceSkillsUpdate <- function( _actor )
 F.enterAirborne <- function( _actor, _opts = null )
 {
     _actor = unwrap(_actor);
+    if (_actor!=null && _actor.getFlags().has("FH_FirstRoundGround") && this.getRound()<=1) return false;
     if (_actor == null || !this.isEnabled() || !this.isFlyer(_actor) || !_actor.isAlive())
         return false;
 

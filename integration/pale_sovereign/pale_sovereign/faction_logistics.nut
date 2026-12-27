@@ -88,6 +88,7 @@ F.newParty <- function( h, origin, target, kind, label, members, uid = null )
         }
         if (!this.route(p,target.getTile())) { p.die(); return null; }
         this.D.Parties[uid] <- group;
+        this.markCompany(group,p);
     }
     catch (e)
     {
@@ -185,6 +186,7 @@ F.resolveShipment <- function( sh, outcome )
             {
                 sh.State = "returning";
                 g.State = "returning";
+                this.markCompany(g,this.entity(g.ID));
                 g.Destination = dest.getID();
                 g.Ends = this.D.Day + 10;
                 return true;
@@ -347,7 +349,8 @@ F.arriveRepair <- function( g, h )
     local a = this.findChild(h,g.Facility);
     if (a == null || a.Job == null || a.Job.ID != g.Mission || a.Job.Damage != a.Damage || a.Active
         || h.Owner != g.Owner || h.Epoch != g.Epoch) return false;
-    local duration = ::Math.rand(12,18);
+    if ("FixedDays" in a) a.Job.Fixed=true;
+    local duration = "FixedDays" in a ? a.FixedDays : ::Math.rand(12,18);
     if (this.D.Day > 100 && duration > 12 && !a.Job.Fixed && !h.Frozen && this.debit(h,"rush."+a.Job.ID,{StrategicCrowns=600}))
         duration = ::Math.max(12,duration-3);
     a.Job.Due = this.D.Day + duration;

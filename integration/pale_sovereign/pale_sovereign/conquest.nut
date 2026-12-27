@@ -15,6 +15,7 @@ S.conquestChoose <- function( _town, _mode, _role = null )
     local cap = this.conquestTownReserveBonus(_town);
     flags.set("ConquestRole", _role == null ? (_mode == 1 ? "ruled" : "undead_city") : _role);
     flags.set("PaleConquestPending", false);
+    if ("FH" in this && this.FH.Enabled && this.FH.of(_town)!=null) this.FH.markCapital(this.FH.of(_town),_town);
     if (_mode == 1)
         return "城中的钟照常敲响，集市照常开张，只是再没人敢抬头直视城门上的骷髅。恐惧税使税收 +25%，城镇每周失去 1 点繁荣度。防腐尸骸上限 +" + cap + "。";
 

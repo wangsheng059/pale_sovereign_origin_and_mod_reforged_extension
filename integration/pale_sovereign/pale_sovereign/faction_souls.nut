@@ -54,6 +54,7 @@ S.fhSwarm <- function( a, tile, radius = 1 )
             if (other == null || ::MSU.isNull(other) || !other.isAlive() || other.isDying() || !other.isPlacedOnMap() || other.isAlliedWith(a) || other.getFlags().has("undead")) continue;
             if (tile.getDistanceTo(other.getTile()) <= radius && this.fhApplyStatus(other, "pale_arch_swarm")) ++hits;
         }
+    if (hits>0 && "FH" in this && "effect" in this.FH) this.FH.effect("swarm",tile,a);
     return hits;
 };
 S.soulStride <- function( a )

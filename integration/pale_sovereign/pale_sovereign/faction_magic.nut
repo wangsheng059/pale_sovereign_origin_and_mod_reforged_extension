@@ -68,6 +68,7 @@ F.invoke <- function( a, key, tile )
         if (!S.fhApplyStatus(a,"pale_court_mist",2)) return false;
         if (this.Active != null) this.Active.Mist = true;
         this.syncMist();
+        this.effect("mist",a.getTile(),a);
         return true;
     }
     local b = this.Active, count = 0, budget = ::Math.min(2,::Math.min(4-this.batCount(),b.BatReserve-b.BatUsed));
@@ -83,6 +84,7 @@ F.invoke <- function( a, key, tile )
         if (!S.Flight.isAirborne(bat)) { bat.removeFromMap(); continue; }
         bat.setActionPoints(0);
         bat.setDirty(true);
+        this.effect("bats",t,a);
         b.BatActors.push(::WeakTableRef(bat));
         ++b.BatUsed;
         ++count;

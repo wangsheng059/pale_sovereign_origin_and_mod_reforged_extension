@@ -2406,6 +2406,11 @@ mod.hook("scripts/entity/tactical/tactical_entity_manager", function(q)
             E.activateActor(_e);
             if ("FH" in S && "lockOrdinaryMount" in S.FH) S.FH.lockOrdinaryMount(_e);
         }
+        if ("FH" in S && "encounterActor" in S.FH)
+        {
+            S.FH.encounterActor(_e,_t);
+            if (!E.DeferringSpawn) S.FH.actionGear(_e);
+        }
         return ret;
     };
 });
@@ -2425,6 +2430,8 @@ mod.hook("scripts/states/tactical_state", function(q)
         if (caught != null)
             throw caught;
         E.activateAllCandidates();
+        if ("FH" in S && S.FH.Enabled && "actionGear" in S.FH)
+            foreach (unit in ::Tactical.Entities.getAllInstancesAsArray()) S.FH.actionGear(unit);
         return ret;
     };
 });

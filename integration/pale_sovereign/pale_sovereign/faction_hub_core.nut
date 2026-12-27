@@ -30,7 +30,7 @@ F.blank <- function( locked, day )
     return { Schema = this.Version, Locked = locked, Day = day, Serial = 0, Hubs = {}, Order = [], Receipts = {}, Rewards = {},
         Shipments = {}, Captured = {}, Parties = {}, Plans = {}, Shops = {}, Degraded = [], Intel = [], Events = {}, News = [],
         Contracts = {}, ActiveContracts = {}, Aftermath = [], Retinue = {}, Crises = {}, Alliances = {}, Rifts = {}, Cases = {},
-        Court = {}, Patrols = {}, LastDay = day, LastHour = -1, Stages = [false,false,false], History = {}, Tourney = {} };
+        Locks = {}, Encounter = null, Contacts = {}, Filed = {}, Requests = [], MissionLog = [], ContractID = "", QuestTargets = {}, Court = {}, Patrols = {}, LastDay = day, LastHour = -1, Stages = [false,false,false], History = {}, Tourney = {} };
 };
 F.next <- function( key )
 {
@@ -176,6 +176,7 @@ F.bindSite <- function( h, s )
         s.m.OnEnterCallback = null;
         if ("bindCourt" in this) this.bindCourt(h, s);
     }
+    this.markCapital(h,s);
     foreach (slot in h.Children)
     {
         local loc = this.entity(slot.ID);
