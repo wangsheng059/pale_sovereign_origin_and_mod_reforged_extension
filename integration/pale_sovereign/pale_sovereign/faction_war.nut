@@ -143,6 +143,7 @@ F.assaultTarget <- function( h, g, p, victim )
 };
 F.updateMilitary <- function( h, g, p, dest, near )
 {
+    if ("Lamp" in g && this.lampPatrolTick(g,p)) return;
     if (g.Kind=="auction" && "updateAuction" in this) return this.updateAuction(h,g,p,dest,near);
     if (g.Kind=="escort" && "updateEscort" in this) return this.updateEscort(h,g,p,dest,near);
     if (g.State=="returning") { if (near) this.settleParty(h,g,p); return; }

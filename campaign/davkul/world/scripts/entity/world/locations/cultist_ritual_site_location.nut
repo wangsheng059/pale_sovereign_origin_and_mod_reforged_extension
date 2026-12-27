@@ -108,6 +108,7 @@ this.cultist_ritual_site_location <- this.inherit("scripts/entity/world/location
 
 	function onCombatLost()
 	{
+		::LocalDavkul.linkNotice("destroyed",this);
 		this.location.onCombatLost()
 		if (!::LocalDavkul.faction().m.Flags.has("RitualSitesBeat")) ::LocalDavkul.faction().m.Flags.set("RitualSitesBeat", 0)
 		::LocalDavkul.faction().m.Flags.increment("RitualSitesBeat")

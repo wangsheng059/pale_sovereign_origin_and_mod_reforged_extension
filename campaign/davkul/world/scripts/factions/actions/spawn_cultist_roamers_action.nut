@@ -108,6 +108,7 @@ this.spawn_cultist_roamers_action <- this.inherit("scripts/factions/faction_acti
 
 		local despawn = this.new("scripts/ai/world/orders/cultist_despawn_order");
 		c.addOrder(despawn);
+		::LocalDavkul.linkNotice("roam",party,destination,destination.m.TargetSettlement,slaveNum);
 
 		if (::LocalDavkul.Debug) ::LocalDavkul.log("Spawned cultist roamers next to " + this.m.StartBase.getName(), "mod_cultists")
 		if (::LocalDavkul.Debug) party.getSprite("selection").Visible = true;

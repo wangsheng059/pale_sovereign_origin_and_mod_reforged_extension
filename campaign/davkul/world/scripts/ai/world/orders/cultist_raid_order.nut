@@ -104,6 +104,7 @@ this.cultist_raid_order <- this.inherit("scripts/ai/world/world_behavior", {
 					for (local x = 0; x < slaveNum; x++){
 						this.Const.World.Common.addTroop(_entity, {Type = this.Const.World.Spawn.Troops.Cultist_Sacrifice}, true);
 					}
+					::LocalDavkul.linkNotice("taken",_entity,null,e,slaveNum);
 				}
 			}
 			this.getController().popOrder();

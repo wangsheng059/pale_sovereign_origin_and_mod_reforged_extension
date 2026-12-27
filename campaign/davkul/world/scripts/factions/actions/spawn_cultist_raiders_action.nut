@@ -61,6 +61,7 @@ this.spawn_cultist_raiders_action <- this.inherit("scripts/factions/faction_acti
 		local despawn = this.new("scripts/ai/world/orders/cultist_despawn_order");
 		c.addOrder(despawn)
 
+		::LocalDavkul.linkNotice("raid",party,origin,target);
 		origin.setNextRaiderSpawn(4 + origin.m.Size)
 		return true;
 	}

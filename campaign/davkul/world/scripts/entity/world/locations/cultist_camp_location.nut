@@ -113,11 +113,13 @@ this.cultist_camp_location <- this.inherit("scripts/entity/world/location", {
 		local town = this.m.TargetSettlement;
 		if (::LocalDavkul.live(town))
 		{
-			town.getFlags().set("CultistProtection", this.Time.getVirtualTimeF() + 14 * this.World.getTime().SecondsPerDay);
+			local until = this.Time.getVirtualTimeF() + 14 * this.World.getTime().SecondsPerDay;
+			if (!town.getFlags().has("CultistProtection") || town.getFlags().get("CultistProtection") < until) town.getFlags().set("CultistProtection", until);
 			town.removeSituationByID(this.m.SituationID);
 		}
 		::LocalDavkul.retireOffers(this);
 		::LocalDavkul.queueRescue(this);
+		::LocalDavkul.linkNotice("destroyed",this);
 		this.location.onCombatLost();
 	}
 

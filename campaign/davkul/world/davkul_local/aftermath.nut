@@ -2,16 +2,42 @@
 // Opening a second screen there leaves the world visible over an active event.
 local D = ::LocalDavkul;
 
+// Dispatch immutable identifiers and counts. The optional listener cannot delay a raid or a rescue.
+D.linkNotice <- function( kind, entity, origin=null, town=null, count=0 )
+{
+    if (!("PaleSovereign" in ::getroottable()) || !("FH" in ::PaleSovereign)) return;
+    local f=::PaleSovereign.FH;
+    if (!f.Enabled || !("davkulNotice" in f) || !f.on("DavkulLink") || f.Loading || f.IsPreSim) return;
+    local joined=false;
+    if (kind=="lost" || kind=="destroyed")
+        foreach (p in ::World.State.m.PartiesInCombat) if (D.valid(p) && p.getID()==entity.getID()) {joined=true;break;}
+    f.davkulNotice(kind,entity.getID(),D.valid(origin)?origin.getID():0,D.valid(town)?town.getID():0,count,joined);
+};
+D.linkSites <- function()
+{
+    local result={ Camps=[], Rituals=[], Beaten=false }, f=D.faction();
+    if (!D.valid(f)) return result;
+    result.Beaten=f.getFlags().get("CultistLegendaryLocationBeat")==true;
+    foreach (site in f.getSettlements())
+    {
+        if (!D.live(site)) continue;
+        if (site.m.TypeID=="location.cultist_camp") result.Camps.push(site.getID());
+        else if (site.m.TypeID=="location.cultist_minor_ritual_site") result.Rituals.push(site.getID());
+    }
+    return result;
+};
+
 D.queueRescue <- function( party )
 {
     local flags = party.getFlags();
-    if (!flags.has("SlavesFreed")) return;
+    if (!flags.has("SlavesFreed")) return 0;
     local count = flags.getAsInt("SlavesFreed");
-    if (count <= 0) return;
+    if (count <= 0) return 0;
     local ledger = ::World.Flags;
     ledger.set(D.RescueFlag, ledger.getAsInt(D.RescueFlag) + count);
     flags.remove("SlavesFreed");
     ::World.State.m.LocalDavkulCheckRescue = true;
+    return count;
 };
 
 D.screenReady <- function( state )

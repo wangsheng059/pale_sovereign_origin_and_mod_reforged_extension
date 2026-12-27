@@ -30,6 +30,7 @@ this.cultist_despawn_order <- this.inherit("scripts/ai/world/world_behavior", {
 				}
 				if (::LocalDavkul.Debug) ::LocalDavkul.log("added sacrifices to camp: " + sacrifices, "mod_cultists")
 				e.addSacrifices(sacrifices)
+				::LocalDavkul.linkNotice("home",_entity,e,null,sacrifices);
 			}
 		}
 		_entity.fadeOutAndDie();
