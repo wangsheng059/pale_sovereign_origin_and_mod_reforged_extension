@@ -2546,6 +2546,53 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             c.ok(!pf.assessBacklineThreat(back, info).UrgentHigh, "a slower, spent rider is not an emergency");
         });
         sweepArenaUnits();
+
+        T.caseRun(199, "plan_a_bone_dragon_shift_then_breathe", function(c)
+        {
+            local line = T.findStraightLine(arena, 6).Tiles;
+            local rider = riderAt("bone_dragon", line[0]);
+            local sk = rider.getSkills().getSkillByID("actives.pale_mount_bone_dragon_breath");
+            local cone = sk.getAffectedTiles(line[1], line[4]);
+            local a = riderAt("pegasus", cone[1], enemy), b = riderAt("pegasus", cone[2], enemy);
+            M.getState(rider).ChargeRound = F.getRound();
+            local beh = prepareAIAgent(rider);
+            foreach (tile in cone) T.ensureVisible(rider, tile);
+            local choose = function( failed = null )
+            {
+                AI.openCache(beh, rider, [a, b]);
+                local opt = F.AI.bestMountAttack(rider, [a, b], failed, F.getHoverFatigue(rider));
+                AI.closeCache();
+                return opt;
+            };
+            c.ok(cone[1].getDistanceTo(line[0]) == 5 && cone[2].getDistanceTo(line[0]) == 5,
+                "both wings begin one step beyond the full cone");
+            rider.setActionPoints(sk.getActionPointCost());
+            c.ok(choose() == null, "cannot pay to step and breathe");
+            rider.setActionPoints(rider.getActionPointsMax());
+            local shift = choose();
+            c.ok(shift != null && shift.SkillID == "move_pa_breath" && shift.StepTile.ID == line[1].ID,
+                "a one-hex shift lines up both targets");
+            if (shift == null || shift.StepTile == null) return;
+            local failed = {};
+            failed[shift.Key] <- true;
+            local alt = choose(failed);
+            c.ok(alt == null || alt.Key != shift.Key, "a failed step is not retried");
+            c.ok(shift.PaidAP + sk.getActionPointCost() <= rider.getActionPoints(), "shift reserves the cast AP");
+            local ap = rider.getActionPoints();
+            T.placeAt(rider, shift.StepTile.SquareCoords.X, shift.StepTile.SquareCoords.Y);
+            rider.setActionPoints(ap - shift.PaidAP);
+            local opt = choose();
+            c.ok(opt != null && opt.SkillID == sk.getID() && opt.TargetTile.ID == line[4].ID,
+                "re-evaluate and aim at the new empty center");
+            if (opt == null || opt.SkillID != sk.getID()) return;
+            local mountBefore = M.getMountFatigueAvailable(rider), before = rider.getActionPoints();
+            local fee = sk.getMountFatigueCost(), action = sk.getActionPointCost();
+            sk.use(opt.TargetTile);
+            c.eq(rider.getActionPoints(), before - action, "breath charged only once");
+            c.eq(M.getMountFatigueAvailable(rider), mountBefore - fee, "mount paid for one breath");
+            c.ok(!sk.isUsable() && choose() == null, "honor cooldown after the actual cast");
+        });
+        sweepArenaUnits();
         next();
     }
 

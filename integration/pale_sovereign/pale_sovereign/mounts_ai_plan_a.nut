@@ -381,12 +381,14 @@ P.targetFactor <- function( actor, target, skill )
     });
 };
 
-// Use the skill's own cone, including the wings beyond the center's range.
-// This routine is deliberately uncached so a moving ally cancels an unsafe cast.
-P.boneCone <- function( actor, skill, center )
+// Use the skill's real cone, including the wings beyond the center's range.
+// Reusable hit estimates belong only to this search. The execution check
+// omits the optional survey, so a moving ally cancels an unsafe cast.
+P.boneCone <- function( actor, skill, center, from = null, survey = null )
 {
+    if (survey != null) survey.Hits = 0;
     if (center == null || !AI.isTileVisibleForAI(actor, center)) return 0.0;
-    local origin = actor.getTile(), air = F.isAirborne(actor), value = 0.0;
+    local origin = from != null ? from : actor.getTile(), air = F.isAirborne(actor), value = 0.0;
     local hits = 0;
     foreach (tile in skill.getAffectedTiles(origin, center))
     {
@@ -399,54 +401,96 @@ P.boneCone <- function( actor, skill, center )
             continue;
         }
         if (!AI.isTileVisibleForAI(actor, tile) || !u.isAttackable()) continue;
+        local id = u.getID();
+        ++hits;
+        if (survey != null && id in survey.Weights)
+        {
+            value += survey.Weights[id];
+            continue;
+        }
         local hit = ::Math.min(95, ::Math.max(5, skill.getHitchance(u))) * 0.01;
         local extra = !skill.isUndeadEntity(u) && !u.getSkills().hasSkill("effects.pale_weaken") ? 0.25 : 0.0;
         if (!u.isTurnDone() && !u.getCurrentProperties().IsStunned) extra += 0.20;
         if (u.getHitpoints() <= 22) extra += 0.32;
         if (AI.isHighValueBackliner(u)) extra += 0.16;
-        value += (0.50 + (0.98 + extra) * hit) * (u.getMoraleState() == ::Const.MoraleState.Fleeing ? 0.42 : 1.0);
-        ++hits;
+        local weight = (0.50 + (0.98 + extra) * hit) * (u.getMoraleState() == ::Const.MoraleState.Fleeing ? 0.42 : 1.0);
+        if (survey != null) survey.Weights[id] <- weight;
+        value += weight;
     }
+    if (survey != null) survey.Hits = hits;
     return hits > 0 ? 0.50 + value + (hits > 1 ? 0.28 : 0.0) : 0.0;
 };
 
 P.boneBreath <- function( actor, skill, enemies, failed )
 {
     local origin = actor.getTile(), maxRange = skill.getMaxRange(), minRange = skill.getMinRange();
-    local candidates = [], seen = {};
+    local candidates = [], seen = {}, count = 0;
     local add = function( tile )
     {
         if (tile.ID in seen) return;
         seen[tile.ID] <- true;
-        local d = origin.getDistanceTo(tile);
-        if (d >= minRange && d <= maxRange && AI.isTileVisibleForAI(actor, tile))
+        if (origin.getDistanceTo(tile) <= maxRange + 1 && AI.isTileVisibleForAI(actor, tile))
             candidates.push(tile);
     };
     foreach (foe in enemies)
     {
         if (!AI.isEntityValid(foe) || foe.isAlliedWith(actor) || !F.sameLayer(actor, foe)) continue;
         local tile = foe.getTile();
-        if (origin.getDistanceTo(tile) > maxRange + 1 || !AI.isTileVisibleForAI(actor, tile)) continue;
+        if (origin.getDistanceTo(tile) > maxRange + 2 || !AI.isTileVisibleForAI(actor, tile)) continue;
+        ++count;
         add(tile);
         for (local i = 0; i < 6; ++i)
             if (tile.hasNextTile(i) && tile.getNextTile(i).IsEmpty) add(tile.getNextTile(i));
     }
-    local best = null, bestValue = 0.0;
+    local survey = { Hits = 0, Weights = {} }, best = null, bestValue = 0.0, hits = 0;
+    local attack = ::Const.AI.Behavior.Score.Attack, prefix = "flyer_skill:" + skill.getID() + ":";
     foreach (tile in candidates)
     {
-        local key = "flyer_skill:" + skill.getID() + ":" + tile.ID;
-        if ((failed != null && key in failed) || !skill.isUsableOn(tile)) continue;
-        local value = this.boneCone(actor, skill, tile);
+        local key = prefix + tile.ID, dist = origin.getDistanceTo(tile);
+        if (dist < minRange || dist > maxRange || (failed != null && key in failed) || !skill.isUsableOn(tile)) continue;
+        local value = this.boneCone(actor, skill, tile, origin, survey);
         if (value <= 0.0) continue;
         if (tile.IsOccupiedByActor) value += 0.015;
         if (value <= bestValue) continue;
         local target = tile.IsOccupiedByActor ? AI.unwrap(tile.getEntity()) : null;
         bestValue = value;
+        hits = survey.Hits;
         best = {
             Mode = "flyer_skill", Key = key, Skill = skill, SkillID = skill.getID(), Target = target,
             TargetID = target != null ? target.getID() : -1, TargetTile = tile, StepTile = null, LandingTile = null,
-            Plan = null, Score = ::Const.AI.Behavior.Score.Attack * value, Priority = "normal", PaidAP = skill.getActionPointCost()
+            Plan = null, Score = attack * value, Priority = "normal", PaidAP = skill.getActionPointCost()
         };
+    }
+
+    // A single safe sidestep is worthwhile only when it adds a second
+    // target. Re-evaluate after the step. Never move a stunned rider.
+    local cache = AI.cacheFor(actor);
+    if (hits >= 2 || count < 2 || cache == null || cache.Behavior == null
+        || actor.getCurrentProperties().IsStunned || actor.getCurrentProperties().IsRooted
+        || actor.getSkills().hasSkill(F.RiderStunnedAloftID) || M.getState(actor).Turn.Moved
+        || origin.hasZoneOfControlOtherThan(actor.getAlliedFactions()) || AI.isSquadHolding(actor)) return best;
+    local air = F.isAirborne(actor), ap = actor.getActionPoints() - skill.getActionPointCost();
+    local room = M.getMountFatigueAvailable(actor) - skill.getMountFatigueCost() - (air ? F.getHoverFatigue(actor) : 0);
+    if (ap < 2 || room < (air ? 3 : 1)) return best;
+    local floor = bestValue + 0.40;
+    foreach (entry in AI.collectReachable(cache.Behavior, actor, 1, origin, ap, room))
+    {
+        local dest = entry.Tile, key = "move_only:pa_breath:" + dest.ID;
+        if ((failed != null && key in failed) || !AI.isTileVisibleForAI(actor, dest) || this.isFire(dest)
+            || (air && !F.canHoverAt(dest)) || F.countSameLayerHostilesAtTile(actor, dest, air) > 0) continue;
+        foreach (tile in candidates)
+        {
+            local d = dest.getDistanceTo(tile);
+            if (d < minRange || d > maxRange || (failed != null && (prefix + tile.ID) in failed)) continue;
+            local value = this.boneCone(actor, skill, tile, dest, survey) - entry.AP * 0.07;
+            if (survey.Hits < 2 || value <= floor || !skill.isUsableOn(tile, dest)) continue;
+            floor = value;
+            best = {
+                Mode = "move_only", Key = key, Skill = null, SkillID = "move_pa_breath", Target = null,
+                TargetID = -1, TargetTile = dest, StepTile = dest, LandingTile = dest, Plan = null,
+                Score = attack * value, Priority = "normal", PaidAP = entry.AP
+            };
+        }
     }
     return best;
 };
