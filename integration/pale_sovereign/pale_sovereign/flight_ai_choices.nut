@@ -300,6 +300,117 @@ A.isBatArcher <- function( actor )
     return name == "goblin_bat_rider" || name == "bgp_undead_goblin_bat_rider" || name == "bgp_pet_goblin_bat_rider";
 };
 
+// Snapshot only visible threats. Night vision limits retaliation, not our knowledge of hidden units.
+A.batExposure <- function( tile, threats )
+{
+    local risk = 0;
+    foreach (t in threats)
+    {
+        local d = tile.getDistanceTo(t.Tile);
+        if (d <= t.Net) risk += 44;
+        if (t.Pursuit && d <= 3) risk += 12 * (4 - d);
+        if (d <= t.ReturnFire) risk += 14;
+    }
+    return risk;
+};
+
+// Keep the next volley in range. Reserve hover fatigue and never leave formation to kite.
+A.batExit <- function( behavior, actor, targets, threats, failed, room, reach )
+{
+    local origin = actor.getTile(), ap = actor.getActionPoints();
+    if (threats.len() == 0 || ap < 2 || room < 3 || actor.getCurrentProperties().IsRooted
+        || origin.hasZoneOfControlOtherThan(actor.getAlliedFactions()) || AI.isSquadHolding(actor)) return null;
+    local here = this.batExposure(origin, threats), best = null, gain = 0;
+    if (here == 0) return null;
+    // The navigator checks the whole route before light cavalry receives its refund.
+    foreach (entry in AI.collectReachable(behavior, actor, 3, origin, ap, room))
+    {
+        local tile = entry.Tile, key = "move_only:bat_evade:" + tile.ID;
+        if ((failed != null && key in failed) || !F.canHoverAt(tile) || AI.getTileFireHazard(tile)
+            || !AI.isTileVisibleForAI(actor, tile) || F.countSameLayerHostilesAtTile(actor, tile, true) > 0) continue;
+        local cost = F.getFlyOverCost(actor, entry.Depth);
+        if (cost.MountFatigue > room) continue;
+        local improvement = here - this.batExposure(tile, threats) - 2 * entry.AP;
+        if (improvement <= gain) continue;
+        local inRange = false;
+        foreach (foe in targets)
+            if (tile.getDistanceTo(foe.getTile()) <= reach) { inRange = true; break; }
+        if (!inRange) continue;
+        gain = improvement;
+        best = {
+            Mode = "move_only", Key = key, Skill = null, SkillID = "move_bat_evade", Target = null,
+            TargetID = -1, TargetTile = tile, StepTile = tile, LandingTile = tile, Plan = null,
+            Score = ::Const.AI.Behavior.Score.Attack, Priority = "sky_hunt", PaidAP = entry.AP
+        };
+    }
+    return best;
+};
+
+A.batVolley <- function( behavior, actor, role, enemies, failed, bow, room )
+{
+    local targets = [], threats = [], flying = F.isAirborne(actor);
+    local vulnerable = flying && M.getNetBlock(actor) == null;
+    foreach (foe in enemies)
+    {
+        if (!AI.isEntityValid(foe) || !AI.isTileVisibleForAI(actor, foe.getTile())
+            || foe.getMoraleState() == ::Const.MoraleState.Fleeing) continue;
+        targets.push(foe);
+        local props = foe.getCurrentProperties();
+        if (!flying || props.IsStunned || !AI.actsBeforeNextTurn(foe, actor)) continue;
+        local weapon = foe.getMainhandItem();
+        local ranged = weapon != null && weapon.isItemType(::Const.Items.ItemType.RangedWeapon);
+        local net = 0, pursuit = F.isAirborne(foe) && !props.IsRooted && !ranged;
+        if (vulnerable)
+            foreach (id in ["actives.throw_net", AI.SkillIDs.Web])
+            {
+                local sk = foe.getSkills().getSkillByID(id);
+                if (sk != null && !sk.isHidden()) net = ::Math.max(net, sk.getMaxRange());
+            }
+        // Effective vision already accounts for night, headgear and night-vision immunity.
+        local range = ranged ? ::Math.min(weapon.getRangeMax(), props.getVision()) : 0;
+        if (net > 0 || pursuit || range > 0)
+            threats.push({ Tile = foe.getTile(), Net = net, Pursuit = pursuit, ReturnFire = range });
+    }
+    if (targets.len() == 0) return null;
+    local escape = this.batExit(behavior, actor, targets, threats, failed, room, bow.getRangeMax());
+    local ap = actor.getActionPoints(), stamina = actor.getFatigueMax() - actor.getFatigue();
+    local poison = actor.getSkills().hasSkill("racial.goblin_ambusher");
+    local arrows = actor.getItems().getItemAtSlot(::Const.ItemSlot.Ammo);
+    local best = null, bestValue = 0.0, bestAir = false;
+    foreach (sk in actor.getSkills().getAllSkillsOfType(::Const.SkillType.Active))
+    {
+        if (sk == null || sk.isGarbage() || !sk.isTargeted() || !sk.isAttack() || !sk.isRanged() || sk.isHidden()
+            || !sk.isUsable() || !sk.isAffordable() || sk.getItem() == null || !::MSU.isEqual(sk.getItem(), bow)) continue;
+        local cost = sk.getActionPointCost(), safe = escape == null || ap >= cost + escape.PaidAP;
+        local pair = arrows != null && arrows.getAmmo() >= 2 && stamina >= 2 * sk.getFatigueCost()
+            && ap >= 2 * cost + (escape == null ? 0 : escape.PaidAP);
+        foreach (foe in targets)
+        {
+            local tile = foe.getTile(), air = F.isAirborne(foe), key = "bat_bow:" + sk.getID() + ":" + tile.ID;
+            if ((failed != null && key in failed) || !sk.isUsableOn(tile)) continue;
+            local blow = AI.getBlow(actor, sk, foe), props = foe.getCurrentProperties();
+            local kill = blow.Raw >= foe.getHitpoints(), pending = !foe.isTurnDone() && !props.IsStunned;
+            // Only gamble the exit on a credible finishing shot. Re-evaluate after each arrow.
+            if (!safe && (!kill || blow.Hit < 0.65)) continue;
+            local value = blow.Damage + (kill ? (pending ? 58.0 : 44.0) : 0.0);
+            if (!kill && poison && !props.IsImmuneToPoison && !foe.getSkills().hasSkill("effects.goblin_poison"))
+                value += (pending ? 22.0 : 9.0) * ::Math.minf(1.0, blow.Raw / 10.0);
+            if (AI.isHighValueBackliner(foe)) value += 8.0;
+            if (pending && foe.getSkills().hasSkill("actives.throw_net")) value += 9.0;
+            value *= blow.Hit * (pair ? 1.55 : 1.0);
+            if (value <= 0 || (bestAir && !air) || (air == bestAir && value <= bestValue)) continue;
+            bestValue = value;
+            bestAir = air;
+            best = {
+                Mode = role.IsMounted ? "archer_shot" : "flyer_skill", Key = key, Skill = sk, SkillID = sk.getID(),
+                Target = foe, TargetID = foe.getID(), TargetTile = tile, StepTile = null, LandingTile = null,
+                Plan = null, Score = value, Priority = "sky_hunt", PaidAP = cost
+            };
+        }
+    }
+    return best != null ? best : escape;
+};
+
 // Hunt visible flyers before considering a ground dive. Use the actual hand and bag contents.
 A.skyHunt <- function( behavior, actor, role, enemies, failed, current )
 {
@@ -320,6 +431,13 @@ A.skyHunt <- function( behavior, actor, role, enemies, failed, current )
     }
     local net = this.counterNet(actor, prey, failed);
     if (net != null) return net;
+
+    if (this.isBatArcher(actor) && main != null && main.isWeaponType(::Const.Items.WeaponType.Bow))
+    {
+        if (current != null && current.Mode == "wheel_about") return current;
+        local volley = this.batVolley(behavior, actor, role, enemies, failed, main, room);
+        if (volley != null) return volley;
+    }
 
     local held = actor.getSkills().getSkillByID("actives.throw_net");
     local bagNet = null, pike = null;

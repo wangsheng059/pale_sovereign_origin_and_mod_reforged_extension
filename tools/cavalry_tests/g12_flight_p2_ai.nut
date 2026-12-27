@@ -1862,6 +1862,113 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             c.ok(opt != null && opt.SkillID != fire.getID(), "even a two-target cone cannot bypass the third-turn melee rule");
         });
         sweepArenaUnits();
+        local batArcher = function( foes )
+        {
+            local u = spawn("goblin_bat_rider", 0, 0, enemy);
+            u.assignRandomEquipment();
+            u.attachFlightMountIfNeeded();
+            F.grantFlightSkills(u);
+            F.enterAirborne(u, { Instant = true, IsTakeOff = false, CooldownTurns = 0, Reason = "battle_start" });
+            local beh = prepareAIAgent(u, true);
+            local known = u.getAIAgent().getKnownOpponents();
+            known.clear();
+            foreach (foe in foes)
+            {
+                T.ensureVisible(u, foe.getTile());
+                known.push({ Actor = ::WeakTableRef(foe), Tile = foe.getTile(), TTL = 5 });
+            }
+            return { Actor = u, Behavior = beh };
+        };
+        T.caseRun(163, "cave_bat_venom_and_finish", function(c)
+        {
+            local first = dummy(0, 3, player), second = dummy(0, -3, player);
+            foreach (foe in [first, second])
+                T.equipLoadout(foe, "scripts/items/weapons/arming_sword", null, "scripts/items/armor/linen_tunic", null);
+            local pair = batArcher([first, second]), u = pair.Actor, beh = pair.Behavior;
+            c.ok(u.getSkills().hasSkill("racial.goblin_ambusher") && !u.getCurrentProperties().IsAffectedByNight, "night poison archer");
+            foreach (immune in [first, second])
+            {
+                foreach (foe in [first, second])
+                {
+                    foe.getBaseProperties().IsImmuneToPoison = foe.getID() == immune.getID();
+                    foe.getSkills().update();
+                }
+                local score = beh.onEvaluate(u);
+                c.ok(score > 0 && beh.m.Mode == "archer_shot" && beh.m.Key.find("bat_bow:") == 0
+                    && beh.m.TargetID != immune.getID() && beh.revalidateBeforeUse(u), "prefer the susceptible target over " + immune.getID() + " " + beh.m.Key);
+            }
+            second.setHitpoints(1);
+            c.ok(beh.onEvaluate(u) > 0 && beh.m.TargetID == second.getID() && beh.revalidateBeforeUse(u), "finish despite poison immunity");
+            local air = skyTarget(u, "pegasus", 3);
+            u.getAIAgent().getKnownOpponents().push({ Actor = ::WeakTableRef(air), Tile = air.getTile(), TTL = 5 });
+            c.ok(beh.onEvaluate(u) > 0 && beh.m.TargetID == air.getID() && beh.revalidateBeforeUse(u), "keep airborne priority over ground kill");
+        });
+        sweepArenaUnits();
+        T.caseRun(164, "cave_bat_shoot_and_evade_net", function(c)
+        {
+            local netter = dummy(0, 2, player);
+            T.equipLoadout(netter, "scripts/items/weapons/arming_sword", "scripts/items/tools/reinforced_throwing_net", "scripts/items/armor/linen_tunic", null);
+            local pair = batArcher([netter]), u = pair.Actor, beh = pair.Behavior;
+            local range = netter.getSkills().getSkillByID("actives.throw_net").getMaxRange();
+            c.ok(beh.onEvaluate(u) > 0 && beh.m.Mode == "archer_shot" && beh.revalidateBeforeUse(u)
+                && u.getActionPoints() - beh.m.Skill.getActionPointCost() >= 2, "shoot first with AP for retreat");
+            local ap = u.getActionPoints();
+            if (beh.m.Skill != null) beh.m.Skill.use(netter.getTile());
+            c.ok(u.getActionPoints() < ap, "selected arrow actually fired");
+            // Pin the remaining budget so both bow variants face the same follow-up decision.
+            u.setActionPoints(4);
+            local score = beh.onEvaluate(u);
+            c.ok(score > 0 && beh.m.SkillID == "move_bat_evade" && beh.m.StepTile != null
+                && beh.m.StepTile.getDistanceTo(netter.getTile()) > range
+                && beh.m.StepTile.getDistanceTo(netter.getTile()) <= u.getMainhandItem().getRangeMax(),
+                "leave net range without losing bow reach " + beh.m.Key);
+            if (beh.m.StepTile != null)
+            {
+                local nav = ::Tactical.getNavigator(), settings = AI.buildNavSettings(u);
+                local found = nav.findPath(u.getTile(), beh.m.StepTile, settings, 0);
+                local cost = found ? nav.getCostForPath(u, settings, u.getActionPoints(), u.getFatigueMax() - u.getFatigue()) : null;
+                c.ok(cost != null && cost.IsComplete && cost.End.ID == beh.m.StepTile.ID, "navigator can pay before refund");
+            }
+            local dry = F.AI.batVolley(beh, u, AI.getRoleProfile(u), [netter], {}, u.getMainhandItem(), 0);
+            c.ok(dry == null || dry.Mode != "move_only", "no escape without mount stamina");
+        });
+        sweepArenaUnits();
+        T.caseRun(165, "cave_bat_night_and_pursuit", function(c)
+        {
+            local bowman = dummy(0, 3, player);
+            T.equipLoadout(bowman, "scripts/items/weapons/hunting_bow", "scripts/items/ammo/quiver_of_arrows", "scripts/items/armor/linen_tunic", null);
+            bowman.getBaseProperties().Vision = 5;
+            local night = ::new("scripts/skills/special/night_effect");
+            bowman.getSkills().add(night);
+            bowman.getSkills().update();
+            local vision = bowman.getCurrentProperties().getVision();
+            local pair = batArcher([bowman]), u = pair.Actor, beh = pair.Behavior;
+            M.getState(u).Turn.ShotUsed = true;
+            u.setActionPoints(4);
+            local score = beh.onEvaluate(u);
+            c.ok(vision == 3 && score > 0 && beh.m.SkillID == "move_bat_evade" && beh.m.StepTile != null
+                && beh.m.StepTile.getDistanceTo(bowman.getTile()) > vision
+                && beh.m.StepTile.getDistanceTo(bowman.getTile()) <= u.getMainhandItem().getRangeMax(),
+                "night exit beyond enemy vision " + vision + " " + beh.m.Key);
+            bowman.getSkills().removeByID(night.getID());
+            bowman.getSkills().update();
+            c.ok(bowman.getCurrentProperties().getVision() == 5 && beh.onEvaluate(u) > 0 && beh.m.Mode == "archer_shot"
+                && beh.revalidateBeforeUse(u), "shoot when no reachable position denies return fire");
+            sweepArenaUnits();
+            local rider = dummy(0, 2, player);
+            M.attach(rider, M.newRecord("pegasus"));
+            F.grantFlightSkills(rider);
+            F.enterAirborne(rider, { Instant = true, IsTakeOff = false, CooldownTurns = 0, Reason = "battle_start" });
+            pair = batArcher([rider]);
+            u = pair.Actor;
+            beh = pair.Behavior;
+            M.getState(u).Turn.ShotUsed = true;
+            u.setActionPoints(4);
+            score = beh.onEvaluate(u);
+            c.ok(score > 0 && beh.m.SkillID == "move_bat_evade" && beh.m.StepTile != null
+                && beh.m.StepTile.getDistanceTo(rider.getTile()) > 3, "open distance from airborne melee " + beh.m.Key);
+        });
+        sweepArenaUnits();
         // These wrappers ship with the expanded raise map. Older flight-only builds have no such classes.
         local raisedPath = "scripts/entity/tactical/bgp_undead/bgp_undead_";
         if (::IO.enumerateFiles("scripts/entity/tactical/bgp_undead").find(raisedPath + "goblin_sky_hunter") != null)
