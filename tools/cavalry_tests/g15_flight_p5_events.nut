@@ -1566,6 +1566,16 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 c.eq(stashWep.m.ConditionMax, wCondBeforeHover, "stash named_sword ConditionMax already final before 1st hover");
                 c.eq(stashWep.m.RegularDamageMax, wDmgMaxBeforeHover, "stash named_sword RegularDamageMax already final before 1st hover");
                 c.eq(stashWep.m.BBF_BakedKey, bakedKeyW1, "BBF_BakedKey stays invariant across repeated hovers");
+                local originalRoll = stashWep.BBFusionStats;
+                ::BBFusion.Diablo.MSU.EnableRandomStats = false;
+                c.eq(::BBFusion.EnsureBakedOnce(stashWep, "weapon"), null, "disabled affixes do not apply even to a warm item");
+                local uiColdItem = ::new("scripts/items/armor/linen_tunic");
+                c.eq(::BBFusion.EnsureBakedOnce(uiColdItem, "armor"), null, "disabled affixes do not roll a new item");
+                c.ok(!("BBFusionStats" in uiColdItem) || uiColdItem.BBFusionStats == null, "cold item stayed unrolled");
+                ::BBFusion.Diablo.MSU.EnableRandomStats = true;
+                c.eq(::BBFusion.EnsureBakedOnce(stashWep), originalRoll, "reenabling preserves the existing named roll");
+                c.eq(stashWep.m.BBF_BakedKey, bakedKeyW1, "toggle preserves weapon bake key");
+                c.eq(stashWep.m.RegularDamageMax, wDmgMaxBeforeHover, "toggle preserves actual damage");
                 stash.remove(stashWep);
 
                 // 5b. Un-stashed brand-new weapon, body armor, helmet & shield: VERY 1st getTooltip() matches 2nd getTooltip() 1:1 (zero stale 1st-hover):
