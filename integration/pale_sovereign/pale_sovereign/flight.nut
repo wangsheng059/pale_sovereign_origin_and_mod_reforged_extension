@@ -3482,8 +3482,7 @@ F.getMaxDivePreviewDamage <- function( _actor, _mountID, _armorID = "" )
     local tierBonus = M.Tiers[def.Tier];
     local load = info.LoadWeight;
     local saddle = this.getSaddleWeight(_armorID);
-    local body = info.Actor != null ? M.effectiveBodyMass(info.Actor) : M.previewBodyMass(_actor);
-    local mass = M.sizeMass(this.getMountSizeValue(_mountID)) + body + load + saddle;
+    local mass = M.previewMountedMass(info.Actor, _actor, _mountID, load, saddle);
     local weightBonus = mass.tointeger() * M.RamMassPct[info.HasHooves ? 1 : 0] / 100;
     local ini = info.Initiative;
     local speedBonus = M.floor(ini * M.RamInitPct * 0.01).tointeger();

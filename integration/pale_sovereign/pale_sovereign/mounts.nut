@@ -533,14 +533,22 @@ M.previewBodyMass <- function(info)
     local w = S.Flight.getRiderSelfWeight(info);
     return w == 0 ? 0 : (w == 3 ? 12 : (w == 5 ? 35 : (w == 6 ? 55 : 20)));
 };
-M.getEntityMass <- function(a, load = null, onFoot = false)
+M.getEntityMass <- function(a, load = null, onFoot = false, previewMountMass = null)
 {
     if (a == null) return 0;
     try { if (::MSU.isNull(a)) return 0; if (a instanceof ::WeakTableRef) a = a.get(); } catch (e) {}
     local forced = massFlag(a,"PaleEntityMass");
     if (forced != null) return forced;
     local body = this.effectiveBodyMass(a);
+    if (onFoot && body == 0) return 0;
     if (load == null) load = this.getLoadWeight(a);
+    // Only worn head and body armor gains mass. Physical load and fatigue stay unchanged.
+    try
+    {
+        if (massHas(a.getSkills(),"perk.battle_forged")) load += this.getWeight(a) * 35 / 100;
+    }
+    catch (e) {}
+    if (previewMountMass != null) return (body + load + previewMountMass).tointeger();
     if (!onFoot)
     {
         try
@@ -562,10 +570,16 @@ M.getEntityMass <- function(a, load = null, onFoot = false)
     }
     return body == 0 ? 0 : (body + load).tointeger();
 };
-M.calcMassCollisionMod <- function(atk, def, forged = false, stance = false, tier = 0)
+M.previewMountedMass <- function(a, info, mountID, load, saddle)
+{
+    local mountMass = this.sizeMass(S.Flight.getMountSizeValue(mountID)) + saddle;
+    if (a != null) return this.getEntityMass(a, load, false, mountMass);
+    return this.previewBodyMass(info) + load + mountMass;
+};
+M.calcMassCollisionMod <- function(atk, def, stance = false, tier = 0)
 {
     if (def <= 0) return 0;
-    local effective = def.tointeger() * (100 + (forged ? 20 : 0) + (stance ? 35 : 0)) / 100;
+    local effective = stance ? def.tointeger() * 135 / 100 : def.tointeger();
     local pct = 140 * atk.tointeger() / (atk.tointeger() + effective) - 100;
     if (pct < 0 && tier > 0) return tier == 2 ? 0 : -((-pct) / 2);
     return pct;
@@ -577,7 +591,6 @@ M.collisionTarget <- function(input, target)
         local sk = null;
         try { sk = target.getSkills(); } catch (e) {}
         input.TargetMass <- this.getEntityMass(target);
-        input.TargetBattleForged <- massHas(sk,"perk.battle_forged");
         input.TargetBracedStance <- massHas(sk,"effects.shieldwall") || massHas(sk,"effects.rf_hold_steady");
     }
     return input;
@@ -586,7 +599,7 @@ M.calcActorCollisionMod <- function(a,t,tier = 0)
 {
     if (t == null) return 0;
     local input = this.collisionTarget({},t);
-    return this.calcMassCollisionMod(this.getEntityMass(a),input.TargetMass,input.TargetBattleForged,input.TargetBracedStance,tier);
+    return this.calcMassCollisionMod(this.getEntityMass(a),input.TargetMass,input.TargetBracedStance,tier);
 };
 M.collisionText <- @(pct) pct > 0 ? "冲锋压制+" + pct + "%" : (pct < 0 ? "冲锋抗性−" + (-pct) + "%" : "");
 M.finishImpact <- function(out, input, mass, stance)
@@ -596,7 +609,7 @@ M.finishImpact <- function(out, input, mass, stance)
     out.MassImpact <- out.Weight;
     out.BaseImpact <- (out.Distance + out.Tier + out.Weight + out.Speed).tointeger() * stance / 100;
     out.MassModPct <- this.calcMassCollisionMod(mass, "TargetMass" in input ? input.TargetMass : 0,
-        "TargetBattleForged" in input && input.TargetBattleForged, "TargetBracedStance" in input && input.TargetBracedStance, p);
+        "TargetBracedStance" in input && input.TargetBracedStance, p);
     out.AfterMass <- out.BaseImpact > 0 ? ::Math.max(1,out.BaseImpact * (100 + out.MassModPct) / 100) : 0;
     out.BaseTotal <- out.AfterMass;
     out.Total <- out.AfterMass * (4 + p) / 4;

@@ -300,6 +300,62 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         if (err != null) throw err;
     }
 
+    local function testForgedMass(c)
+    {
+        local skills = {}, flags = {}, slots = ::Const.ItemSlot;
+        local gear = {};
+        local wear = function(slot,w) { gear[slot] <- { getStaminaModifier = @() -w }; };
+        wear(slots.Head,16); wear(slots.Body,36);
+        wear(slots.Mainhand,6); wear(slots.Offhand,7); wear(slots.Bag,3);
+        local unit = {
+            m = { PaleMountState = null },
+            getFlags = @() { has = @(key) key in flags, get = @(key) flags[key] },
+            getSkills = @() { hasSkill = @(id) id in skills },
+            getItems = @() {
+                getAllItemsAtSlot = @(slot) slot in gear ? [gear[slot]] : [],
+                getItemAtSlot = @(slot) slot in gear ? gear[slot] : null
+            }
+        };
+        flags.PaleBodyMass <- 20;
+        c.eq(M.getWeight(unit),52,"helmet plus body armor");
+        c.eq(M.getEntityMass(unit),88,"ordinary heavy footman");
+        skills["perk.battle_forged"] <- true;
+        c.eq(M.getEntityMass(unit),106,"only worn armor adds 18");
+        c.eq(M.getLoadWeight(unit),68,"unchanged actual load");
+        foreach (id in ["effects.shieldwall","effects.rf_hold_steady"])
+        {
+            skills[id] <- true;
+            local t = M.collisionTarget({},unit);
+            c.eq(t.TargetMass,106,"stance is not part of serialized mass");
+            c.eq(t.TargetBracedStance,true,"defensive stance");
+            c.eq(M.calcActorCollisionMod(unit,unit),-41,"one stance at 143 effective mass");
+        }
+        delete skills["effects.shieldwall"]; delete skills["effects.rf_hold_steady"];
+        wear(slots.Bag,12);
+        foreach (row in [["knight_warhorse",152,170,180],["royal_gryphon",222,240,280]])
+        {
+            unit.m.PaleMountState = { Riding = true, Mount = { ID = row[0] }, Record = { Armor = "" } };
+            delete skills["perk.battle_forged"];
+            c.eq(M.getEntityMass(unit),row[1],"base mounted mass " + row[0]);
+            skills["perk.battle_forged"] <- true;
+            c.eq(M.getEntityMass(unit),row[2],"no mount multiplier " + row[0]);
+            c.ok(M.getEntityMass(unit) < row[3],"heavier creature stays heavier");
+            c.eq(M.calcActorCollisionMod(unit,unit),-30,"symmetric mounted impact");
+            c.eq(M.getEntityMass(unit,null,true),115,"foot mass retains only rider and gear");
+            c.eq(M.previewMountedMass(unit,null,row[0],77,12),row[2]+12,"saddle stays at face value");
+        }
+        unit.m.PaleMountState = null;
+        wear(slots.Head,0); wear(slots.Body,2);
+        c.eq(M.getEntityMass(unit),47,"two points of armor round down to no bonus");
+        wear(slots.Body,10);
+        c.eq(M.getEntityMass(unit),58,"ten points of armor add just three");
+        flags.PaleEntityMass <- 33;
+        c.eq(M.getEntityMass(unit),33,"explicit total beats forged armor");
+        delete flags.PaleEntityMass; delete flags.PaleBodyMass;
+        flags.spectral <- true;
+        c.eq(M.getEntityMass(unit),0,"spectral foot unit keeps zero despite armor");
+    }
+
     // #01: Ram 2/3/4 tile fixed values, tier values, wolf bleed, and 3-round cooldown.
     local function test_01_charge_ram_cooldown( _arena, _next )
     {
@@ -307,25 +363,26 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         try
         {
             testMassExtensions(c);
+            testForgedMass(c);
             // V2.1 section 4, all published front-on impact cases.
-            local defenders = [26,40,60,88,88,88,105,120,125,152,180,280];
+            local defenders = [26, 40, 60, 88, 106, 106, 105, 120, 125, 170, 180, 280];
             foreach (sampleRow in [
-                [43, 38, [33, 27, 22, 17, 15, 12, 15, 13, 13, 9, 9, 6]],
-                [97, 58, [63, 57, 49, 42, 38, 33, 38, 35, 35, 27, 28, 20]],
-                [74, 53, [54, 47, 40, 33, 30, 25, 30, 28, 27, 21, 21, 15]],
-                [101, 75, [83, 75, 65, 55, 51, 44, 51, 47, 46, 36, 37, 27]],
-                [126, 64, [74, 67, 60, 52, 48, 42, 48, 45, 44, 36, 36, 27]],
-                [152, 76, [90, 83, 76, 66, 62, 55, 62, 59, 57, 47, 48, 37]],
-                [152, 92, [109, 101, 92, 80, 75, 67, 75, 71, 69, 57, 58, 45]],
-                [222, 130, [162, 153, 143, 130, 123, 111, 123, 117, 115, 98, 100, 79]],
-                [280, 158, [202, 192, 181, 167, 159, 148, 159, 154, 151, 132, 134, 110]],
-                [72, 56, [57, 50, 42, 35, 31, 26, 31, 29, 28, 21, 22, 15]],
-                [125, 106, [121, 112, 99, 86, 80, 71, 80, 75, 74, 60, 60, 45]]
+                [43, 38, [33, 27, 22, 17, 15, 12, 15, 13, 13, 10, 9, 6]],
+                [97, 58, [63, 57, 49, 42, 38, 32, 38, 35, 35, 29, 28, 20]],
+                [74, 53, [54, 47, 40, 33, 30, 24, 30, 28, 27, 22, 21, 15]],
+                [101, 75, [83, 75, 65, 55, 51, 42, 51, 47, 46, 39, 37, 27]],
+                [126, 64, [74, 67, 60, 52, 48, 41, 48, 45, 44, 37, 36, 27]],
+                [152, 76, [90, 83, 76, 66, 62, 54, 62, 59, 57, 50, 48, 37]],
+                [152, 92, [109, 101, 92, 80, 75, 66, 75, 71, 69, 60, 58, 45]],
+                [222, 130, [162, 153, 143, 130, 122, 110, 123, 117, 115, 102, 100, 79]],
+                [280, 158, [202, 192, 181, 167, 159, 145, 159, 154, 151, 137, 134, 110]],
+                [72, 56, [57, 50, 42, 35, 31, 25, 31, 29, 28, 22, 22, 15]],
+                [125, 106, [121, 112, 99, 86, 79, 68, 80, 75, 74, 62, 60, 45]]
             ])
             {
                 foreach (j,def in defenders)
                 {
-                    local input = { Braced = false, TargetMass = def, TargetBattleForged = j == 4 || j == 5 || j == 9, TargetBracedStance = j == 5 };
+                    local input = { Braced = false, TargetMass = def, TargetBracedStance = j == 5 };
                     local receipt = M.finishImpact({Distance = sampleRow[1], Tier = 0, Weight = 0, Speed = 0, PincerTier = 0},input,sampleRow[0],100);
                     c.eq(receipt.Total,sampleRow[2][j],"V2.1 impact matrix " + sampleRow[0] + "/" + j);
                 }
@@ -337,21 +394,21 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             }
             foreach (pair in [[3,15],[4,30],[5,30],[6,55],[7,55],[8,125],[9,125],[10,180],[11,180]])
                 c.eq(M.sizeMass(pair[0]),pair[1],"body size " + pair[0]);
-            foreach (row in [[152,40,false,false,0,10],[152,88,true,false,0,-18],[152,88,false,true,0,-22],
-                [152,88,true,true,0,-27],[152,88,true,true,1,-13],[152,88,true,true,2,0],[43,280,false,false,0,-82],
-                [152,40,true,false,2,6],[100,0,true,true,0,0],[100,100,false,false,0,-30]])
-                c.eq(M.calcMassCollisionMod(row[0],row[1],row[2],row[3],row[4]),row[5],"mass ratio " + row[0] + "/" + row[1]);
+            foreach (row in [[152,40,false,0,10],[152,106,false,0,-18],[152,88,true,0,-22],
+                [152,106,true,0,-28],[152,106,true,1,-14],[152,106,true,2,0],[43,280,false,0,-82],
+                [152,40,false,2,10],[100,0,true,0,0],[170,170,false,0,-30]])
+                c.eq(M.calcMassCollisionMod(row[0],row[1],row[2],row[3]),row[4],"mass ratio " + row[0] + "/" + row[1]);
             local sample = { Family = "horse", Tier = 3, Distance = 4, Turned = false, WheelBonus = false, Startled = false,
-                AttackerMass = 152, TargetMass = 88, TargetBattleForged = true, TargetBracedStance = true, Initiative = 40,
+                AttackerMass = 152, TargetMass = 106, TargetBracedStance = true, Initiative = 40,
                 Hooves = false, Braced = false, PincerTier = 0 };
             c.eq(M.ram(sample).BaseImpact,76,"full base before target");
-            c.eq(M.ram(sample).Total,55,"double defence");
+            c.eq(M.ram(sample).Total,54,"armored defender in shieldwall");
             sample.PincerTier = 1;
-            c.eq(M.ram(sample).Total,82,"resistance first then pincer");
+            c.eq(M.ram(sample).Total,81,"resistance first then pincer");
             sample.Braced = true;
             c.eq(M.ram(sample).Total,12,"brace removes pincer before mass");
             sample.Braced = false; sample.PincerTier = 0; sample.Hooves = true;
-            c.eq(M.ram(sample).Total,67,"iron hooves and double defence");
+            c.eq(M.ram(sample).Total,66,"iron hooves against armored shieldwall");
             // Verify updated family ram tables, tiers, base fatigue, positive initiative, and uncapped Initiative speed bonus.
             local horse2 = M.ram({ Family = "horse", Tier = 1, Distance = 2, Turned = false, WheelBonus = false, Startled = false, Weight = 0, Hooves = false, Braced = false });
             local horse3 = M.ram({ Family = "horse", Tier = 2, Distance = 3, Turned = false, WheelBonus = false, Startled = false, Weight = 0, Hooves = false, Braced = false });
@@ -1130,6 +1187,12 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             c.eq(M.ram(M.ramInput(r, M.getState(r), 4, false, false)).Weight, (81 + expectedLoadW + M.getTraitMassBonus(r)) * 33 / 100, "mass-based impact: full mounted mass = (81 + expectedLoadW + M.getTraitMassBonus(r)) * 33 / 100");
             r.getSkills().removeByID(M.Perk.Hooves);
             c.eq(M.ram(M.ramInput(r, M.getState(r), 4, false, false)).Weight, (81 + expectedLoadW + M.getTraitMassBonus(r)) * 23 / 100, "mass-based impact: full mounted mass = (81 + expectedLoadW + M.getTraitMassBonus(r)) * 23 / 100");
+            local beforeForged = M.getEntityMass(r);
+            T.givePerk(r, "scripts/skills/perks/perk_battle_forged");
+            c.eq(M.getEntityMass(r),beforeForged+8,"live 24 armor adds 8 despite saddle, weapons, pet and bag");
+            c.eq(M.ramInput(r,M.getState(r),4,false,false).AttackerMass,beforeForged+8,"live attack mass");
+            c.eq(M.collisionTarget({},r).TargetMass,beforeForged+8,"live defense mass");
+            c.eq(M.getEntityMass(r,null,true),beforeForged+8-61,"live dismount excludes horse and saddle");
             r.getItems().unequip(petAcc);
             r.getItems().removeFromBag(bagSword);
             T.setExactArmorWeight(r, 62);

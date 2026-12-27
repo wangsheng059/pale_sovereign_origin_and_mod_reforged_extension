@@ -843,7 +843,7 @@ U.formatArmorSummary <- function( _armorRec )
 };
 
 // 整备面板用的骑乘预览：骑手 + 坐骑 + 鞍甲 → 数值、骑上去之后的说明、能用和不能用的技能。只读，不改任何状态。
-U.computeRidePreview <- function( _riderInfo, _mountRec, _armorRec, _rides )
+U.computeRidePreview <- function( _riderInfo, _mountRec, _armorRec, _rides, _actor = null )
 {
     local out = {
         hasMount = false, riding = false, light = false, mode = "步战", reason = "",
@@ -921,10 +921,11 @@ U.computeRidePreview <- function( _riderInfo, _mountRec, _armorRec, _rides )
         out.chargeRiderFatigue = ("chargeAttackFatigue" in _riderInfo) ? _riderInfo.chargeAttackFatigue : 0;
         // 冲速按付清骑手武器 1 技能疲劳后的主动值算，开战初坐骑疲劳为 0
         local init = _riderInfo.initiative > 0 ? ::Math.max(0, _riderInfo.initiative + out.initDelta - out.chargeRiderFatigue * _riderInfo.initiativeRate) : 0;
+        local mass = M.previewMountedMass(_actor, _riderInfo, _mountRec.Mount, loadWeight, S.Flight.getSaddleWeight(armorID));
         for (local d = 2; d <= out.chargeRange; ++d)
         {
             out.ramMax = M.ram({
-                MountID = _mountRec.Mount, AttackerMass = M.previewBodyMass(_riderInfo) + M.sizeMass(S.Flight.getMountSizeValue(_mountRec.Mount)) + loadWeight + S.Flight.getSaddleWeight(armorID),
+                MountID = _mountRec.Mount, AttackerMass = mass,
                 Family = def.Family, Tier = def.Tier, Distance = d, WheelBonus = false,
                 Turned = false, Startled = false, Hooves = _riderInfo.hasHooves, Weight = loadWeight,
                 Range = out.chargeRange, SaddleWeight = armorDef != null ? M.ArmorClasses[armorDef.Class].MountFatPenalty : 0,

@@ -765,7 +765,6 @@ pub fn split(hit: &SplitInput) -> SplitOutput {
 pub struct RamInput {
     pub mass: i16,
     pub target_mass: i16,
-    pub forged: bool,
     pub stance: bool,
     pub stance_pct: i32,
     pub beast_size: u8,
@@ -796,9 +795,9 @@ pub struct RamOutput {
     pub total: i32,
 }
 
-pub fn mass_collision_mod(atk: i16, def: i16, forged: bool, stance: bool, pincer: u8) -> i32 {
+pub fn mass_collision_mod(atk: i16, def: i16, stance: bool, pincer: u8) -> i32 {
     if def <= 0 { return 0; }
-    let effective = i32::from(def) * (100 + 20 * i32::from(forged) + 35 * i32::from(stance)) / 100;
+    let effective = if stance { i32::from(def) * 135 / 100 } else { i32::from(def) };
     let atk = i32::from(atk.max(0));
     let pct = 140 * atk / (atk + effective) - 100;
     match (pct < 0, pincer) {
@@ -848,7 +847,7 @@ pub fn ram(m: &MountState, charge: &RamInput) -> RamOutput {
     let stance = if charge.stance_pct <= 0 || charge.spectral { 100 } else { charge.stance_pct };
     out.base_impact = (out.distance + out.tier + out.weight + out.speed) * stance / 100;
     if !charge.spectral {
-        out.mass_mod_pct = mass_collision_mod(charge.mass, charge.target_mass, charge.forged, charge.stance, pincer);
+        out.mass_mod_pct = mass_collision_mod(charge.mass, charge.target_mass, charge.stance, pincer);
     }
     if out.base_impact > 0 {
         out.after_mass = (out.base_impact * (100 + out.mass_mod_pct) / 100).max(1);
@@ -859,7 +858,7 @@ pub fn ram(m: &MountState, charge: &RamInput) -> RamOutput {
     } else if !charge.spectral {
         let residual = out.weight / 2 * stance / 100;
         if residual > 0 {
-            let pct = mass_collision_mod(charge.mass, charge.target_mass, charge.forged, charge.stance, 0);
+            let pct = mass_collision_mod(charge.mass, charge.target_mass, charge.stance, 0);
             out.braced_total = (residual * (100 + pct) / 100).max(1);
         }
     }
@@ -872,22 +871,22 @@ mod tests {
 
     #[test]
     fn published_mass_matrix() {
-        let defenders = [26,40,60,88,88,88,105,120,125,152,180,280];
+        let defenders = [26, 40, 60, 88, 106, 106, 105, 120, 125, 170, 180, 280];
         for (atk, base, expected) in [
-            (43, 38, [33, 27, 22, 17, 15, 12, 15, 13, 13, 9, 9, 6]),
-            (97, 58, [63, 57, 49, 42, 38, 33, 38, 35, 35, 27, 28, 20]),
-            (74, 53, [54, 47, 40, 33, 30, 25, 30, 28, 27, 21, 21, 15]),
-            (101, 75, [83, 75, 65, 55, 51, 44, 51, 47, 46, 36, 37, 27]),
-            (126, 64, [74, 67, 60, 52, 48, 42, 48, 45, 44, 36, 36, 27]),
-            (152, 76, [90, 83, 76, 66, 62, 55, 62, 59, 57, 47, 48, 37]),
-            (152, 92, [109, 101, 92, 80, 75, 67, 75, 71, 69, 57, 58, 45]),
-            (222, 130, [162, 153, 143, 130, 123, 111, 123, 117, 115, 98, 100, 79]),
-            (280, 158, [202, 192, 181, 167, 159, 148, 159, 154, 151, 132, 134, 110]),
-            (72, 56, [57, 50, 42, 35, 31, 26, 31, 29, 28, 21, 22, 15]),
-            (125, 106, [121, 112, 99, 86, 80, 71, 80, 75, 74, 60, 60, 45])
+            (43, 38, [33, 27, 22, 17, 15, 12, 15, 13, 13, 10, 9, 6]),
+            (97, 58, [63, 57, 49, 42, 38, 32, 38, 35, 35, 29, 28, 20]),
+            (74, 53, [54, 47, 40, 33, 30, 24, 30, 28, 27, 22, 21, 15]),
+            (101, 75, [83, 75, 65, 55, 51, 42, 51, 47, 46, 39, 37, 27]),
+            (126, 64, [74, 67, 60, 52, 48, 41, 48, 45, 44, 37, 36, 27]),
+            (152, 76, [90, 83, 76, 66, 62, 54, 62, 59, 57, 50, 48, 37]),
+            (152, 92, [109, 101, 92, 80, 75, 66, 75, 71, 69, 60, 58, 45]),
+            (222, 130, [162, 153, 143, 130, 122, 110, 123, 117, 115, 102, 100, 79]),
+            (280, 158, [202, 192, 181, 167, 159, 145, 159, 154, 151, 137, 134, 110]),
+            (72, 56, [57, 50, 42, 35, 31, 25, 31, 29, 28, 22, 22, 15]),
+            (125, 106, [121, 112, 99, 86, 79, 68, 80, 75, 74, 62, 60, 45]),
         ] {
             for (j, def) in defenders.into_iter().enumerate() {
-                let pct = mass_collision_mod(atk,def,matches!(j,4|5|9),j==5,0);
+                let pct = mass_collision_mod(atk, def, j == 5, 0);
                 assert_eq!(base * (100 + pct) / 100, expected[j], "mass={atk}, defender={j}");
             }
         }
@@ -900,12 +899,12 @@ mod tests {
         m.charge.ram_len = 5;
         m.charge.range = 4;
         let mut input = RamInput {
-            mass: 152, target_mass: 88, forged: true, stance: true, distance: 4, initiative: 40, ..Default::default()
+            mass: 152, target_mass: 106, stance: true, distance: 4, initiative: 40, ..Default::default()
         };
         let hit = ram(&m, &input);
-        assert_eq!((hit.weight, hit.base_impact, hit.mass_mod_pct, hit.total), (34,76,-27,55));
+        assert_eq!((hit.weight, hit.base_impact, hit.mass_mod_pct, hit.total), (34,76,-28,54));
         input.pincer = 1;
-        assert_eq!(ram(&m, &input).total, 82);
+        assert_eq!(ram(&m, &input).total, 81);
         input.pincer = 2;
         assert_eq!(ram(&m, &input).total, 114);
         assert_eq!(ram(&m, &input).braced_total, 12);
@@ -914,16 +913,16 @@ mod tests {
         input.braced = false;
         input.pincer = 0;
         m.perks |= HORSE_HOOVES;
-        assert_eq!(ram(&m, &input).total, 67);
+        assert_eq!(ram(&m, &input).total, 66);
         input.spectral = true;
         let ghost = ram(&m, &input);
         assert_eq!((ghost.weight,ghost.mass_mod_pct,ghost.distance + ghost.tier),(0,0,36));
-        for (atk,def,bf,wall,pincer,pct) in [
-            (43,280,false,false,0,-82),(152,40,false,false,2,10),(152,88,true,false,0,-18),
-            (152,88,false,true,0,-22),(152,88,true,true,1,-13),(152,88,true,true,2,0),
-            (100,100,false,false,0,-30),(100,0,true,true,0,0),(100,40,false,false,0,0),
+        for (atk, def, wall, pincer, pct) in [
+            (43, 280, false, 0, -82), (152, 40, false, 2, 10), (152, 106, false, 0, -18),
+            (152, 88, true, 0, -22), (152, 106, true, 1, -14), (152, 106, true, 2, 0),
+            (170, 170, false, 0, -30), (100, 0, true, 0, 0), (100, 40, false, 0, 0),
         ] {
-            assert_eq!(mass_collision_mod(atk,def,bf,wall,pincer),pct);
+            assert_eq!(mass_collision_mod(atk, def, wall, pincer), pct);
         }
     }
 

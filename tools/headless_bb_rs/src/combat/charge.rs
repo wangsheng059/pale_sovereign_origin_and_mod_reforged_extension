@@ -187,7 +187,6 @@ fn collision(a: &FlatActor, target: &FlatActor, m: &MountState, mode: ChargeMode
     if !input.spectral {
         input.mass = a.mass;
         input.target_mass = target.mass;
-        input.forged = target.perks & PERK_BATTLE_FORGED != 0;
         input.stance = target.effects & (EFF_SHIELDWALL | EFF_HOLD_STEADY) != 0;
         input.stance_pct = match mode {
             ChargeMode::Ground if a.is_flyer() => 65,
@@ -1619,16 +1618,22 @@ mod mass_tests {
     #[test]
     fn flight_stances_and_effects_use_the_same_collision() {
         let mut rider = FlatActor { mass: 152, ..Default::default() };
-        let mut target = FlatActor { mass: 88, ..Default::default() };
+        let mut target = FlatActor { mass: 106, ..Default::default() };
         let mut m = MountState { tier: 3, ..Default::default() };
         m.charge.ram = [0,0,6,12,18];
         m.charge.ram_len = 5;
         m.charge.range = 4;
         let input = RamInput { distance: 4, initiative: 40, ..Default::default() };
+        // The client already included the armor bonus in mass on both sides.
+        let plain = collision(&rider, &target, &m, ChargeMode::Ground, input);
         target.perks |= PERK_BATTLE_FORGED;
+        assert_eq!(collision(&rider, &target, &m, ChargeMode::Ground, input), plain);
+        let knight = FlatActor { mass: 170, perks: PERK_BATTLE_FORGED, ..Default::default() };
+        let same = collision(&knight, &knight, &m, ChargeMode::Ground, input);
+        assert_eq!((same.weight, same.mass_mod_pct), (39, -30));
         for stance in [EFF_SHIELDWALL, EFF_HOLD_STEADY, EFF_SHIELDWALL | EFF_HOLD_STEADY] {
             target.effects = stance;
-            assert_eq!(collision(&rider,&target,&m,ChargeMode::Ground,input).total,55);
+            assert_eq!(collision(&rider,&target,&m,ChargeMode::Ground,input).total,54);
         }
         rider.flight.flags |= FL_FLIGHT_CAN_FLY;
         for size in [3,5,7,8,9,11] {

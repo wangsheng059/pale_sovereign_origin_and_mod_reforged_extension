@@ -2824,12 +2824,11 @@ U.computeRidePreview = function( _riderInfo, _mountRec, _armorRec, _rides )
     if (_riderInfo != null && typeof _riderInfo == "table")
     {
         _riderInfo.riderSelfWeight <- rsw;
-        if (bro != null) _riderInfo.bodyMass <- M.effectiveBodyMass(bro);
         if (rsw == 0)
             _riderInfo.isSpectral <- true;
     }
 
-    local out = origComputeRidePreview.call(this, _riderInfo, _mountRec, _armorRec, _rides);
+    local out = origComputeRidePreview.call(this, _riderInfo, _mountRec, _armorRec, _rides, bro);
     if (out == null)
         return out;
     local knownMount = _mountRec != null && M.isKnown(_mountRec);

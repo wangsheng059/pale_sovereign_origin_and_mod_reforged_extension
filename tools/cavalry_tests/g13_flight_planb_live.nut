@@ -797,6 +797,13 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         c.ok(jsonA != null && jsonA.len() > 64, "Board A serialized public live JSON");
         c.ok(jsonA.find(massKey + ::PaleSovereign.Mounts.getEntityMass(airGiantA) + ",") != null,"public board carries current mass");
 
+        local mounts = ::PaleSovereign.Mounts;
+        local worn = mounts.getWeight(grdBackA);
+        local expected = mounts.effectiveBodyMass(grdBackA) + mounts.getLoadWeight(grdBackA) + worn * 35 / 100;
+        c.ok(worn > 2 && grdBackA.getSkills().hasSkill("perk.battle_forged"), "live armored defender has Battle Forged");
+        c.ok(jsonA.find("{\"id\":" + grdBackA.getID() + ",\"mass\":" + expected + ",") != null,
+            "public board already includes the worn armor bonus once");
+
         callPlanBParityProbe(tscr, {
             label = "BoardA_PassUnder_Net_GiantBlock_CrossLayerMelee",
             actorId = broA.getID(),
