@@ -1,5 +1,6 @@
 // Unified Ghost Physical Ward (#119 Rule C):
-// Negates the first N incoming non-spell physical hits per battle across all origins.
+// Physical damage is always halved multiplicatively. Existing ward charges
+// additionally negate the first N eligible hits across all origins.
 // - Multi-hit physical attacks (e.g. 3-headed flail cascade, 3-shot repeater) only have their 1st hit negated.
 // - Hover tooltip / hitchance preview queries NEVER consume charges.
 // - Spells, mental/soul/holy/divine/necromancy skills, Orc Shaman skull_crack/totem_gaze,
@@ -16,7 +17,7 @@ this.pale_ghost_ward_effect <- ::inherit("scripts/skills/skill", {
     {
         this.m.ID = "effects.pale_ghost_ward";
         this.m.Name = "物理抗性";
-        this.m.Description = "稀薄的灵雾包裹着幽魂的形体，可化去迎面袭来的非术法物理攻击；法术、精神与神圣技能、药瓶爆炸及持续伤害则会直接穿透。";
+        this.m.Description = "常驻 50% 物理抗性。受到的物理伤害减半，与轻灵、稳健等减伤相乘。护盾耗尽后仍然有效。法术、精神与神圣伤害、药瓶爆炸和持续伤害不受影响。";
         this.m.Icon = "skills/pale_ghost_ward_status.png";
         this.m.IconDisabled = "skills/pale_ghost_ward_status_sw.png";
         this.m.IconMini = "pale_ghost_ward_mini";
@@ -59,7 +60,7 @@ this.pale_ghost_ward_effect <- ::inherit("scripts/skills/skill", {
 
     function getIcon()
     {
-        return this.m.Charges > 0 ? this.m.Icon : this.m.IconDisabled;
+        return this.m.Icon;
     }
 
     function getIconMini()
@@ -74,7 +75,7 @@ this.pale_ghost_ward_effect <- ::inherit("scripts/skills/skill", {
         if (cur > 0)
             ret.push({ id = 10, type = "text", icon = "ui/icons/special.png", text = "剩余 " + ::MSU.Text.colorPositive("" + cur) + " 层（每层免疫 1 次非术法物理攻击；多段物理攻击仅免除首段，法术、精神/圣伤、药瓶爆炸与持续伤害不消耗层数）。" });
         else
-            ret.push({ id = 10, type = "text", icon = "ui/icons/warning.png", text = ::MSU.Text.colorNegative("层数已耗尽。") });
+            ret.push({ id = 10, type = "text", icon = "ui/icons/warning.png", text = "护盾层数已耗尽，仍有 " + ::MSU.Text.colorPositive("50%") + " 物理抗性。" });
         return ret;
     }
 
@@ -127,8 +128,11 @@ this.pale_ghost_ward_effect <- ::inherit("scripts/skills/skill", {
     function onBeforeDamageReceived( _attacker, _skill, _hitInfo, _properties )
     {
         this.m.BlockingHit = false;
-        if (this.m.Charges <= 0 || _hitInfo == null)
-            return;
+        if (_hitInfo == null || !this.isPhysicalBlockCandidate(_attacker, _skill, _hitInfo)) return;
+        // This transient property table is also used by damage previews.
+        // A real charge may still negate this segment below.
+        _properties.DamageReceivedTotalMult *= 0.50;
+        if (this.m.Charges <= 0) return;
 
         // Strict hover-preview guard: only engage while inside a real actor.onDamageReceived call!
         local liveDepth = 0;
@@ -163,10 +167,6 @@ this.pale_ghost_ward_effect <- ::inherit("scripts/skills/skill", {
         }
 
         if (_hitInfo.DamageRegular <= 0 && _hitInfo.DamageArmor <= 0)
-            return;
-
-        // Pass spells, mental/soul/holy/necromancy skills, flasks, explosions, and DoTs through with 0 charge loss.
-        if (!this.isPhysicalBlockCandidate(_attacker, _skill, _hitInfo))
             return;
 
         _properties.DamageReceivedTotalMult = 0.0;

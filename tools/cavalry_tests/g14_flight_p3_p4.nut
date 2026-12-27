@@ -2576,6 +2576,14 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 prevHit.DamageDirect = 1.0;
                 testGhost.getSkills().buildPropertiesForBeingHit(tester, slashSk, prevHit);
                 c.eq(gWard.m.Charges, 1, "hover preview buildPropertiesForBeingHit consumes 0 Physical Ward charges");
+                local physical = { DamageReceivedTotalMult = 0.60 };
+                gWard.onBeforeDamageReceived(tester, slashSk, prevHit, physical);
+                c.ok(::Math.abs(physical.DamageReceivedTotalMult - 0.30) < 0.0001, "50 percent multiplies another 40 percent reduction");
+                local spell = clone prevHit;
+                spell.PaleNonPhysical <- true;
+                gWard.onBeforeDamageReceived(tester, slashSk, spell, physical);
+                c.ok(::Math.abs(physical.DamageReceivedTotalMult - 0.30) < 0.0001, "explicit spell bypasses both protections");
+                c.eq(gWard.m.Charges, 1, "passive preview never consumes a ward");
 
                 // (b) Spell: Orc Shaman skull_crack passes through WITHOUT consuming charge!
                 local gShaman = spawnFullEnemy("scripts/entity/tactical/enemies/orc_shaman", ox + 2, oy + 3, ::Const.Faction.Player);
@@ -2638,7 +2646,29 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 c.eq(gWard.m.Charges, 0, "1st physical melee hit consumes 1 Physical Ward charge (1 -> 0)");
                 for (local sw2 = 0; sw2 < 6 && testGhost.getHitpoints() == hpPrePhys1; ++sw2)
                     slashSk.useForFree(testGhost.getTile());
-                c.ok(testGhost.getHitpoints() < hpPrePhys1, "2nd physical melee hit deals full damage once Physical Ward is 0");
+                c.ok(testGhost.getHitpoints() < hpPrePhys1, "second physical melee hit deals reduced damage after the ward");
+                testGhost.setHitpoints(100);
+                local hit = T.makePhysicalHit(40, 40, 1.0, ::Const.BodyPart.Body);
+                testGhost.onDamageReceived(tester, slashSk, clone hit);
+                c.eq(testGhost.getHitpoints(), 80, "enemy ghost receives 20 of 40 physical damage");
+                testGhost.onDamageReceived(tester, slashSk, clone hit);
+                c.eq(testGhost.getHitpoints(), 60, "resistance persists on subsequent hits");
+                local friendly = T.spawnUnit("scripts/entity/tactical/player", ::Const.Faction.Player, ox + 2, oy + 3);
+                friendly.setStartValuesEx(["pale_ghost_background"], false);
+                T.equipLoadout(friendly, null, null, null, null);
+                friendly.getBaseProperties().Hitpoints = 120;
+                friendly.getSkills().update();
+                local ward = friendly.getSkills().getSkillByID("effects.pale_ghost_ward");
+                c.ok(ward != null, "player ghost carries the same ward");
+                ward.m.Charges = 0;
+                friendly.setHitpoints(100);
+                friendly.onDamageReceived(tester, slashSk, clone hit);
+                c.eq(friendly.getHitpoints(), 80, "player ghost receives 20 of 40 physical damage");
+                local control = clone hit;
+                control.PaleMountPhysical = false;
+                friendly.onDamageReceived(tester, slashSk, control);
+                c.eq(friendly.getHitpoints(), 40, "non-physical hit still deals all 40 damage");
+                T.despawnUnit(friendly);
 
                 // (g) Multi-hit physical 3-headed flail (actives.cascade) vs 2-charge Physical Ward: blocks ONLY 1st segment (2 -> 1), 2nd/3rd segments deal damage!
                 gWard.m.Charges = 2;

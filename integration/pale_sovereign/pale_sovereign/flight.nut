@@ -2975,16 +2975,15 @@ F.getGhostWardCharges <- function( _actor )
 
 F.isGhostWardPhysicalHit <- function( _attacker, _skill, _hitInfo )
 {
-    // Periodic DoT (bleeding, poison, burning, ground fire, miasma) or direct terrain/fall damage has _skill == null.
-    if (_skill == null)
-        return false;
+    // A scripted ram can be explicitly physical without a weapon skill.
+    // Prefer the rolled type over the weapon's list of possible damage types.
     if (_hitInfo != null)
     {
-        if (("PaleNonPhysical" in _hitInfo) && _hitInfo.PaleNonPhysical == true)
-            return false;
-        if (("PaleMountPhysical" in _hitInfo) && _hitInfo.PaleMountPhysical == false)
-            return false;
+        if (("PaleNonPhysical" in _hitInfo) && _hitInfo.PaleNonPhysical == true) return false;
+        if (("DamageType" in _hitInfo) && _hitInfo.DamageType == ::Const.Damage.DamageType.Burning) return false;
+        if ("PaleMountPhysical" in _hitInfo) return _hitInfo.PaleMountPhysical == true;
     }
+    if (_skill == null) return false;
     local isAtk = false;
     try { isAtk = _skill.isAttack() == true; } catch (e0) { isAtk = false; }
     if (!isAtk)
@@ -2993,6 +2992,7 @@ F.isGhostWardPhysicalHit <- function( _attacker, _skill, _hitInfo )
     try { if (_skill.m.IsSpell == true) return false; } catch (e1) {}
     try { if (_skill.m.IsMental == true) return false; } catch (e2) {}
     try { if (_skill.m.PaleNonPhysical == true) return false; } catch (e3) {}
+    try { if (_skill.m.IsPaleNonPhysical == true) return false; } catch (e5) {}
 
     local id = "";
     try { id = _skill.getID(); } catch (e4) { id = ""; }

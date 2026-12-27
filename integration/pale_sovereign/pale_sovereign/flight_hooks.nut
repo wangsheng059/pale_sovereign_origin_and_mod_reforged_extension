@@ -1474,6 +1474,23 @@ if ("getNetBlock" in M)
 // All-Origin Unified Ghost Physical Ward auto-attachment on non-player racial.ghost & ghost_knight units (#119 Rule C & #170).
 hookIfExists("scripts/skills/racial/ghost_racial", function(q)
 {
+    // Owned racial ghosts (notably companion Hollenhunds) can be excluded
+    // from the enemy ward. Give them the passive without adding free charges.
+    q.onBeforeDamageReceived = @(__original) function( _attacker, _skill, _hitInfo, _properties )
+    {
+        __original(_attacker, _skill, _hitInfo, _properties);
+        local c = this.getContainer();
+        if (c == null || c.hasSkill("effects.pale_ghost_ward") || c.hasSkill("racial.alp")) return;
+        local actor = c.getActor();
+        if (actor == null || ::MSU.isNull(actor)) return;
+        local et = actor.getType();
+        if (("Alp" in ::Const.EntityType && et == ::Const.EntityType.Alp)
+            || ("SkeletonLichMirrorImage" in ::Const.EntityType && et == ::Const.EntityType.SkeletonLichMirrorImage)
+            || actor.ClassName == "skeleton_lich_mirror_image") return;
+        if (F.isGhostWardPhysicalHit(_attacker, _skill, _hitInfo))
+            _properties.DamageReceivedTotalMult *= 0.50;
+    };
+
     q.onAdded = @(__original) function()
     {
         __original();
