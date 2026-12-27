@@ -2314,11 +2314,31 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             fire.onApply({ Skill = fire, User = user, TargetTile = ground.getTile() });
             c.eq(air.getHitpoints(), ah, "no direct ground flame damage to hovering rider");
             c.ok(ground.getHitpoints() < gh, "ground target still burns");
-            c.ok(tile.Properties.Effect != null && tile.Properties.Effect.Type == "fire", "ground beneath flyer caught fire");
+            c.ok(S.groundEffectKind(tile.Properties.Effect) == "fire", "ground beneath flyer caught fire");
             F.landActor(air, "active", null, 2);
             c.ok(air.getHitpoints() < ah, "landing on the burning tile triggers the fire");
+            local hpAfterLanding = air.getHitpoints();
+            F.landActor(air, "reset", null, 0);
+            c.eq(air.getHitpoints(), hpAfterLanding, "resetting an already grounded actor does not repeat fire damage");
             c.eq(F.HiddenOccupiedTiles.len(), 0, "no hidden tile after callbacks");
             local center = ground.getTile();
+            ::Tactical.Entities.removeTileEffect(center);
+            for (local d = 0; d < 6; ++d)
+                if (center.hasNextTile(d) && center.getNextTile(d).Properties.Effect != null)
+                    ::Tactical.Entities.removeTileEffect(center.getNextTile(d));
+            local mist = ::new("scripts/skills/actives/miasma_skill");
+            user.getSkills().add(mist);
+            mist.onUse(user, user.getTile());
+            local gas = user.getTile().Properties.Effect;
+            c.eq(S.groundEffectKind(gas), "miasma", "localized miasma is recognized");
+            c.eq(gas.Applicable(user), false, "friendly gas spares living allies");
+            c.eq(gas.Applicable(ground), true, "friendly gas still affects living enemies");
+            local originalCallback = gas.Callback, calls = 0;
+            gas.Callback = function( t, a ) { ++calls; };
+            F.triggerLandingTileEffects(user);
+            gas.Callback = originalCallback;
+            c.eq(calls, 0, "immune landing skips the tile callback");
+            center = user.getTile();
             ::Tactical.Entities.removeTileEffect(center);
             for (local d = 0; d < 6; ++d)
                 if (center.hasNextTile(d) && center.getNextTile(d).Properties.Effect != null)

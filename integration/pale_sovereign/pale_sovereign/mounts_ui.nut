@@ -2918,7 +2918,7 @@ U.inspectPathHazards <- function( _actor, _plan )
             {
                 local eff = tile.Properties.Effect;
                 local etype = ("Type" in eff) ? eff.Type : "";
-                if (etype != "" && etype != "smoke")
+                if (etype != "" && S.groundEffectKind(eff) != "smoke")
                 {
                     hasTileEffect = true;
                     effectName = etype;

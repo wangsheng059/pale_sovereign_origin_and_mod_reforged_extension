@@ -1700,7 +1700,7 @@ U.inspectPathHazards = function( _actor, _plan )
             if (landTile.Properties != null && landTile.Properties.Effect != null)
             {
                 local etype = ("Type" in landTile.Properties.Effect) ? landTile.Properties.Effect.Type : "";
-                if (etype != "" && etype != "smoke")
+                if (etype != "" && S.groundEffectKind(landTile.Properties.Effect) != "smoke")
                     cleanHazards.push("落点存在危险地面效果（" + etype + "）");
             }
         }

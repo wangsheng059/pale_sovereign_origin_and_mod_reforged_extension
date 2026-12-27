@@ -127,6 +127,20 @@ M.isArenaChargeLocked <- function()
 
 // ───────────────────────── 事件总线 ─────────────────────────
 // 供 P2/P4/UI 模块挂接，监听者出错只记日志，不打断战斗流程。
+// zdata_cn localizes the tile effect type itself. Preserve the displayed
+// name, but normalize the key used by layer, hazard and immunity checks.
+S.groundEffectKind <- function( _effect )
+{
+    if (_effect == null || !("Type" in _effect)) return "";
+    switch (_effect.Type)
+    {
+        case "火焰": return "fire";
+        case "烟雾": return "smoke";
+        case "瘴气": return "miasma";
+    }
+    return _effect.Type;
+};
+
 M.on <- function( _event, _function )
 {
     if (!(_event in this.Listeners))

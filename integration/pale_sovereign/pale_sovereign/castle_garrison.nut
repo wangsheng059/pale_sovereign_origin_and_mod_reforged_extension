@@ -1608,16 +1608,18 @@ S.wrapFriendlyMiasmaOnTiles <- function( _centerTile )
             tiles.push(_centerTile.getNextTile(i));
     foreach (tile in tiles)
     {
-        if (tile.Properties.Effect != null && tile.Properties.Effect.Type == "miasma")
+        local effect = tile.Properties.Effect;
+        if (S.groundEffectKind(effect) == "miasma" && !("PaleFriendlyMiasma" in effect))
         {
-            local prevApp = tile.Properties.Effect.Applicable;
-            tile.Properties.Effect.Applicable = function( _a )
+            local prevApp = "Applicable" in effect ? effect.Applicable : null;
+            effect.PaleFriendlyMiasma <- true;
+            effect.Applicable <- function( _a )
             {
                 if (_a == null || ::MSU.isNull(_a))
                     return false;
                 if (_a.isAlliedWithPlayer())
                     return false;
-                return prevApp != null ? prevApp(_a) : !_a.getFlags().has("undead");
+                return prevApp != null ? prevApp.call(this, _a) : !_a.getFlags().has("undead");
             };
         }
     }

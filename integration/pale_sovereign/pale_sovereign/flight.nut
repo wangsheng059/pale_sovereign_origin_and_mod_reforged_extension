@@ -3141,11 +3141,10 @@ F.triggerLandingTileEffects <- function( _actor )
     // Re-evaluate swamp / ground fire / miasma / camel startle upon touching down.
     try
     {
-        if (tile.Properties != null && tile.Properties.Effect != null && tile.Properties.Effect.Timeout > this.getRound())
-        {
-            if ("Callback" in tile.Properties.Effect && tile.Properties.Effect.Callback != null)
-                tile.Properties.Effect.Callback(tile, _actor);
-        }
+        local effect = tile.Properties != null ? tile.Properties.Effect : null;
+        if (effect != null && effect.Timeout > this.getRound() && "Callback" in effect && effect.Callback != null
+            && (!("Applicable" in effect) || effect.Applicable == null || effect.Applicable(_actor)))
+            effect.Callback(tile, _actor);
     }
     catch (e) {}
     try
@@ -3309,7 +3308,8 @@ F.landActor <- function( _actor, _reason = "active", _attacker = null, _cooldown
 
     this.forceSkillsUpdate(_actor);
     this.syncTileOccupationAndBush(_actor);
-    this.triggerLandingTileEffects(_actor);
+    if (oldStance == "airborne")
+        this.triggerLandingTileEffects(_actor);
 
     local ctx = {
         Actor = _actor,
