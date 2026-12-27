@@ -2377,7 +2377,35 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 c.eq(breathSk.isUsable(), true, "pale_mount_bone_dragon_breath remains USABLE while rider is head-stunned aloft");
                 dragonRider.setActionPoints(9);
                 M.getState(dragonRider).MountFat = 0;
-                c.eq(breathSk.use(aimTile), true, "pale_mount_bone_dragon_breath casts successfully");
+                // Negative defense still leaves a real miss chance under Modular Vanilla.
+                // Control only this breath's attack rolls, without changing global RNG or damage.
+                local rolled = breathSk.MV_onAttackRolled, miss = true, rolls = 0, error = null;
+                local cast = false, hitChance = 0;
+                breathSk.MV_onAttackRolled <- function(info)
+                {
+                    rolled.call(this, info);
+                    ++rolls;
+                    if (info.Target.getID() == liveConeFoe.getID()) hitChance = info.ChanceToHit;
+                    info.Roll = miss ? 100 : 1;
+                };
+                try
+                {
+                    local missed = !breathSk.attackEntity(dragonRider, liveConeFoe, false);
+                    c.ok(rolls == 1 && hitChance > 0 && hitChance < 100 && missed,
+                        "a legal maximum roll can miss at " + hitChance + "%");
+                    c.ok(liveConeFoe.getHitpoints() == 250 && !liveConeFoe.getSkills().hasSkill("effects.pale_weaken"),
+                        "miss does not apply damage or weaken");
+                    rolls = 0;
+                    miss = false;
+                    cast = breathSk.use(aimTile);
+                }
+                catch (e) { error = e; }
+                breathSk.MV_onAttackRolled = rolled;
+                if (error != null) throw error;
+                c.eq(cast, true, "pale_mount_bone_dragon_breath casts successfully");
+                c.ok(allyUndead != null && immEnemy != null && rolls == 2,
+                    "two enemy rolls, no friendly undead attack in the cone");
+                c.eq(dragonRider.getActionPoints(), 5, "one paid cast consumes four AP");
                 c.eq(M.getState(dragonRider).MountFat, 20, "pale_mount_bone_dragon_breath charges 20 mount fatigue");
                 c.ok(liveConeFoe.getHitpoints() < 250, "pale_mount_bone_dragon_breath damages airborne living target");
                 c.eq(liveConeFoe.getSkills().hasSkill("effects.pale_weaken"), true, "pale_mount_bone_dragon_breath applies effects.pale_weaken (衰弱) to non-undead target");
