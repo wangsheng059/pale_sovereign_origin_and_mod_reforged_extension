@@ -1020,7 +1020,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
     }
 
     // -------------------------------------------------------------------------
-    // #120: Paired Same-Seed Live Benchmark — 6 Seeds x 3 Placeholder Enemy Formations (18 Pairs / 36 Legs, --standard-budget 500ms)
+    // #120: Paired Same-Seed Live Benchmark — 3 Seeds x 3 Enemy Formations (9 Pairs / 18 Legs, --standard-budget 500ms)
     // -------------------------------------------------------------------------
     local function test_120_planb_vs_plana_live_benchmark( _ts, _arena, _next )
     {

@@ -39,11 +39,14 @@ class RunnerTests(unittest.TestCase):
 
     def test_paired_run_needs_individual_results(self):
         raw = "[CAV_TEST][GROUP_DONE] group=g8 pass=1 fail=0 total=1"
-        cases = [{"num": 0, "status": "PASS", "detail": "completed=2"}]
-        legs = [dict(scenario="demo", seed="42", leg=x, aliveA="1") for x in ("AB", "BA")]
+        cases = [{"num": 0, "status": "PASS", "detail": "completed=12"}]
+        legs = [dict(scenario=runner.PAIR_SCENARIOS[i][0], seed=str(i + 42), leg=x, aliveA="1")
+                for i in (0, 1, 2, 3, 4, 7) for x in ("AB", "BA")]
         self.assertFalse(runner.evidence_errors("g8", cases, legs, raw))
-        self.assertTrue(runner.evidence_errors("g8", cases, legs[:1], raw))
-        self.assertTrue(runner.evidence_errors("g8", cases, legs[:1] * 2, raw))
+        for bad in [legs[:-1], legs[:-1] + [legs[-2]], legs[:-1] + [dict(legs[-1], seed="111")]]:
+            self.assertTrue(runner.evidence_errors("g8", cases, bad, raw))
+        cases[0]["detail"] = "completed=10"
+        self.assertTrue(runner.evidence_errors("g8", cases, legs[:-2], raw))
 
     def test_live_plan_b_receipts_require_usable_calls_and_matching_baseline(self):
         baseline = dict(scenario="flyers", mode="PlanA", seed="42", won="1", aliveP="3", rounds="2",

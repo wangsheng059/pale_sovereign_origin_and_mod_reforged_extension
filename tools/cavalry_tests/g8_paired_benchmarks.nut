@@ -148,7 +148,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
     };
 
     // Helper: configure a standardized unit archetype with matched baseline budget/perks.
-    local function buildArchetype( _actor, _kind )
+    local function buildArchetype( _actor, _kind, _checks )
     {
         disableAsyncVSE(_actor);
         local bp = _actor.getBaseProperties();
@@ -221,8 +221,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             T.setExactArmorWeight(_actor, 55);
             foreach (pk in ["perk_pale_mounted_combat", "perk_pale_trample", "perk_pale_wheel_about", "perk_pale_iron_hooves"])
                 T.givePerk(_actor, "scripts/skills/perks/" + pk);
-            local uID = ("unicorn" in M.Mounts) ? "unicorn" : "knight_warhorse";
-            local recU = M.newRecord(uID);
+            local recU = M.newRecord("unicorn");
             if ("blessed_barding" in M.Armors)
                 M.putArmor(recU, M.newArmorRecord("blessed_barding"));
             else
@@ -232,6 +231,11 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         _actor.getSkills().update();
         _actor.setHitpoints(_actor.getHitpointsMax());
         _actor.setFatigue(0);
+        local mounts = { heavy_cav = "knight_warhorse", horse_archer = "warhorse", grandmaster_unicorn = "unicorn" };
+        local state = M.getState(_actor);
+        _checks.ok(_kind in mounts ? M.isMounted(_actor) && state.Mount.ID == mounts[_kind] : !M.isMounted(_actor),
+            _kind + " has the specified mount or infantry status");
+        _checks.ok(_actor.getItems().getItemAtSlot(::Const.ItemSlot.Mainhand) != null, _kind + " has a weapon");
     };
 
     // Attach heuristic military AI to Player-faction paired units so both sides fight autonomously without Plan B.
@@ -310,7 +314,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             local ay = _arena.Y + 1 + (i % 6);
             local u = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Player, ax, ay);
             u.m.IsControlledByPlayer = false;
-            buildArchetype(u, _sideAKinds[i]);
+            buildArchetype(u, _sideAKinds[i], _checks);
             attachHeuristicAI(u, _sideAKinds[i] == "horse_archer");
             try
             {
@@ -325,7 +329,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             local bx = _arena.X + 11 - (j >= 6 ? 1 : 0);
             local by = _arena.Y + 1 + (j % 6);
             local u = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Enemy, bx, by);
-            buildArchetype(u, _sideBKinds[j]);
+            buildArchetype(u, _sideBKinds[j], _checks);
             attachHeuristicAI(u, _sideBKinds[j] == "horse_archer");
             try
             {
@@ -426,48 +430,31 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         ::Time.scheduleEvent(::TimeUnit.Real, 250, watchFn, null);
     };
 
-    // Controlled stress telemetry for Section 12.2 rows 4, 5 & 7 (combos + 10-battle economy ledger).
-    local function runStressAndEconomyTelemetry( _ws )
+    // These are engine rule snapshots, not simulated battles or economy measurements.
+    // Daily upkeep, real repair transactions and the battle clock are covered by G4 and G16.
+    local function logRuleSnapshots()
     {
-        // Row 4: Oathbringer + Fresh & Furious + Vigorous Assault / Champion Exemplar + 4 Horsemanship.
         local ramEx = M.ram({ Family = "horse", Tier = 3, Distance = 3, Turned = false, WheelBonus = false, Startled = false, Weight = 55, Hooves = true, Braced = false });
         T.logPair("pair_06_oathbringer_exemplar_stress", {
+            kind = "rules",
             exemplarRam3 = ramEx.Total,
-            chargeMin2HAP = M.chargeCost({ Family = M.Families.horse, Record = M.newRecord("knight_warhorse") }, null, 6).AP,
-            freshSpendFixed = 1
+            chargeMin2HAP = M.chargeCost({ Family = M.Families.horse, Record = M.newRecord("knight_warhorse") }, null, 6).AP
         });
-
-        // Row 5: Spectral Knight + Armor-Piercing Chill + Death Infusion & Light Cav + Pathfinder + Sinew Graft.
-        local res100Pass = M.floor(100 * 0.15).tointeger();
-        local res100MainHooves = M.floor(100 * 0.20).tointeger();
         T.logPair("pair_07_spectral_and_light_stress", {
-            spectralPassCapPerFoe = res100Pass,
-            spectralPass2Foes = res100Pass * 2,
-            spectralMainHooves = res100MainHooves,
+            kind = "rules",
             lightRefund1APStep = M.lightRefund(1),
             lightRefund2APStep = M.lightRefund(2)
         });
-
-        // Row 7: 10-battle sustained maintenance & Day 45/75/150/250 milestone budget projection.
-        local horseCost = ("bone_warhorse" in M.Mounts) ? M.Mounts.bone_warhorse.Value : 600;
-        local totalEmbalmCorpses = 0;
-        local dur = 50;
-        for (local b = 1; b <= 10; ++b)
-        {
-            dur = ::Math.max(10, dur - 18); // average 18 durability lost per battle
-            local heal = M.floor(50 * 0.35).tointeger(); // 35% Queue embalm rate
-            dur = ::Math.min(50, dur + heal);
-            totalEmbalmCorpses += 1;
-        }
         foreach (day in [45, 75, 150, 250])
         {
-            local gateMult = day < 50 ? 0.0 : (day < 100 ? 0.5 : 1.0);
+            local horse = M.Mounts.bone_warhorse;
             T.logPair("pair_09_sustained_10_battles_budget", {
+                kind = "rules",
                 day = day,
-                enemyDayGate = gateMult,
-                mountBaseValue = horseCost,
-                tenBattleEmbalmCorpses = totalEmbalmCorpses,
-                endDur = dur
+                enemyDayGate = M.Enemies.getDayMultiplier(day),
+                mountBaseValue = horse.Value,
+                dailyHalfUnits = M.undeadMountHalfUnits(horse),
+                repairRatio = M.Coffins.getUndeadRepairRatio()
             });
         }
     };
@@ -494,22 +481,23 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         OnWorldReady = function( _ws )
         {
             T.logGroupStart("g8", "Section 12.2 Paired Balance Benchmarks & Stress Scenarios");
-            runStressAndEconomyTelemetry(_ws);
+            logRuleSnapshots();
 
             local mix84 = concatArr(rep("plate_inf", 8), rep("heavy_cav", 4));
-            local jobs = [
-                { Name = "pair_01_6hcav_vs_6plate", Leg = "AB", Seed = 12201, A = rep("heavy_cav", 6), B = rep("plate_inf", 6) },
-                { Name = "pair_01_6hcav_vs_6plate", Leg = "BA", Seed = 12201, A = rep("plate_inf", 6), B = rep("heavy_cav", 6) },
-                { Name = "pair_02_6hcav_vs_6spearshield", Leg = "AB", Seed = 12202, A = rep("heavy_cav", 6), B = rep("spear_shield", 6) },
-                { Name = "pair_02_6hcav_vs_6spearshield", Leg = "BA", Seed = 12202, A = rep("spear_shield", 6), B = rep("heavy_cav", 6) },
-                { Name = "pair_03_12inf_vs_8inf4cav", Leg = "AB", Seed = 12203, A = rep("plate_inf", 12), B = mix84 },
-                { Name = "pair_03_12inf_vs_8inf4cav", Leg = "BA", Seed = 12203, A = mix84, B = rep("plate_inf", 12) },
-                { Name = "pair_04_12cav_vs_8inf4cav", Leg = "AB", Seed = 12204, A = rep("heavy_cav", 12), B = mix84 },
-                { Name = "pair_04_12cav_vs_8inf4cav", Leg = "BA", Seed = 12204, A = mix84, B = rep("heavy_cav", 12) },
-                { Name = "pair_05_horse_archers_vs_melee", Leg = "AB", Seed = 12205, A = rep("horse_archer", 6), B = rep("plate_inf", 6) },
-                { Name = "pair_05_horse_archers_vs_melee", Leg = "BA", Seed = 12205, A = rep("plate_inf", 6), B = rep("horse_archer", 6) },
-                { Name = "pair_08_grandmaster_vs_barrow_knights", Leg = "AB", Seed = 12208, A = ["grandmaster_unicorn"], B = rep("barrow_knight", 2) }
+            local scenarios = [
+                { Name = "pair_01_6hcav_vs_6plate", Seed = 12201, A = rep("heavy_cav", 6), B = rep("plate_inf", 6) },
+                { Name = "pair_02_6hcav_vs_6spearshield", Seed = 12202, A = rep("heavy_cav", 6), B = rep("spear_shield", 6) },
+                { Name = "pair_03_12inf_vs_8inf4cav", Seed = 12203, A = rep("plate_inf", 12), B = mix84 },
+                { Name = "pair_04_12cav_vs_8inf4cav", Seed = 12204, A = rep("heavy_cav", 12), B = mix84 },
+                { Name = "pair_05_horse_archers_vs_melee", Seed = 12205, A = rep("horse_archer", 6), B = rep("plate_inf", 6) },
+                { Name = "pair_08_grandmaster_vs_barrow_knights", Seed = 12208, A = ["grandmaster_unicorn"], B = rep("barrow_knight", 2) }
             ];
+            local jobs = [];
+            foreach (row in scenarios)
+            {
+                jobs.push({ Name = row.Name, Seed = row.Seed, Leg = "AB", A = row.A, B = row.B });
+                jobs.push({ Name = row.Name, Seed = row.Seed, Leg = "BA", A = row.B, B = row.A });
+            }
 
             local dummySpec = clone ::Const.World.Spawn.Troops.BanditThug;
             dummySpec.Faction <- ::Const.Faction.Enemy;

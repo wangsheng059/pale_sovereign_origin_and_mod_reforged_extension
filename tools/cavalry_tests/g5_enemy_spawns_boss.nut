@@ -18,7 +18,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
     local M = ::PaleSovereign.Mounts;
 
     // #07: Enemy spawn rates per Section 6.2 (per-unit caps <=25% normal / <=40% champion, NO per-party count truncation),
-    //      champion +1 tier upgrade rates, day gates (<50 => 0, 50-99 => half, >=100 => full), save/load no-reroll.
+    //      champion +1 tier upgrade rates, day gates (<50 => quarter, 50-99 => half, >=100 => full), save/load no-reroll.
     local function test_07_enemy_spawn_rates_and_day_gates( _ws, _next )
     {
         T.caseRun(7, "test_07_enemy_spawn_rates_and_day_gates", function(c)

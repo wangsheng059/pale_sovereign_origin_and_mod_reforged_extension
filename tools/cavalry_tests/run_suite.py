@@ -242,10 +242,10 @@ PAIR_SCENARIOS: list[tuple[str, str]] = [
     ("pair_03_12inf_vs_8inf4cav", "12步兵 vs 8步4骑 (夹击与编队价值)"),
     ("pair_04_12cav_vs_8inf4cav", "12骑 vs 8步4骑 (纯骑 vs 混编对照)"),
     ("pair_05_horse_archers_vs_melee", "6骑射手 vs 6近战 (拉扯、驰射与装填)"),
-    ("pair_06_oathbringer_exemplar_stress", "执誓者+充沛激情+猛攻 / 冠军裁决骑士+4骑术压力遥测"),
-    ("pair_07_spectral_and_light_stress", "缚灵骑士+透甲寒锋+死气灌注 / 轻骑+探路者+韧筋接驳遥测"),
+    ("pair_06_oathbringer_exemplar_stress", "规则快照，重骑冲撞和双手武器行动点"),
+    ("pair_07_spectral_and_light_stress", "规则快照，轻骑前两格返还"),
     ("pair_08_grandmaster_vs_barrow_knights", "大团长+独角兽 vs 满甲墓冢骑士 (分部位、单次最大伤与阵亡率)"),
-    ("pair_09_sustained_10_battles_budget", "连续10场维护/防腐/克朗收支与第45/75/150/250天门槛快照"),
+    ("pair_09_sustained_10_battles_budget", "规则快照，四个日期的敌骑密度、尸骸养护和修复比例"),
 ]
 
 
@@ -1183,7 +1183,7 @@ def cmd_list() -> int:
     for num, gid, fn_name, desc in sorted(TEST_MATRIX, key=lambda x: x[0]):
         fname = GROUPS[gid]["file"]
         print(f"#{num:02d}  {gid:4s}  {fname:28s}  {fn_name:42s}  {desc}")
-    print("\n=== Section 12.2 Paired Benchmarks (Group G8: g8_paired_benchmarks.nut) ===")
+    print("\n=== G8: 6 mirrored battles (12 legs) and 3 rule snapshots ===")
     for sc_id, desc in PAIR_SCENARIOS:
         print(f"  {sc_id:38s}  {desc}")
 
@@ -1193,7 +1193,7 @@ def cmd_list() -> int:
         print(f"  {gid:4s} {group['file']:31s} {len(nums):2d} cases: " + ", ".join(map(str, nums)))
     print(f"  {len(GROUPS)} groups, {sum(len(expected_case_ids(g)) for g in GROUPS)} case results")
     errs = validate_matrix()
-    print(f"\nMatrix audit: {len(TEST_MATRIX)}/63 items mapped, {len(PAIR_SCENARIOS)} paired scenarios, issues={len(errs)}")
+    print(f"\nMatrix audit: {len(TEST_MATRIX)}/63 items mapped, {len(PAIR_SCENARIOS)} benchmark rows, issues={len(errs)}")
     for e in errs:
         print(f"  [ISSUE] {e}", file=sys.stderr)
     return 0 if not errs else 1
@@ -1373,9 +1373,13 @@ def evidence_errors(group_id: str, cases: list[dict], pairs: list[dict], raw: st
     if group_id == "g8" and not any(c["status"] == "FAIL" for c in cases):
         expected = re.search(r"\bcompleted=(\d+)", cases[0]["detail"]) if cases else None
         battles = [(p.get("scenario"), p.get("seed"), p["leg"]) for p in pairs if "leg" in p and "aliveA" in p]
-        if (not expected or not battles or len(battles) != int(expected[1]) or len(set(battles)) != len(battles)
-                or any(not name or not seed or leg not in {"AB", "BA"} for name, seed, leg in battles)):
-            errors.append("missing or duplicate paired battle receipts")
+        names = {n for n, _ in PAIR_SCENARIOS if n.startswith(("pair_01_", "pair_02_", "pair_03_",
+                                                               "pair_04_", "pair_05_", "pair_08_"))}
+        keys = {(name, seed) for name, seed, _ in battles if name and seed}
+        if (not expected or len(battles) != int(expected[1]) or len(battles) != 2 * len(names)
+                or len(keys) != len(names) or {k[0] for k in keys} != names
+                or set(battles) != {(n, sd, side) for n, sd in keys for side in ("AB", "BA")}):
+            errors.append("missing or mismatched ground mirror battles")
     elif group_id == "g9":
         for case in cases:
             if case["status"] != "PASS":
