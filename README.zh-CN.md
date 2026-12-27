@@ -73,6 +73,7 @@
   python build.py build --profile modular
   python build.py verify --profile modular
   ```
+- **本地部署**默认从已提交源码构建。执行 `python deploy.py modular --build --test-plan` 预览所需测试，改用 `--test-only` 可只测不装。默认的 `--tests auto` 比较候选包与现役包的实际差异，共用逻辑或全量重建使用 `release` 的 13 组测试。`standard` 包含飞行和事件，共 11 组。单位改动可用 `--tests release,g9`，战斗机制或 AI 改动可用 `--tests release,g8`。`g13` 还需要本地 Plan B 服务端。只有测试进程中断才自动重试。断言失败、运行时报错或缺少结果都会阻止安装。
 - **编译零依赖 Plan B 服务端**：在 `tools/headless_bb_rs/` 目录下执行：
   ```bash
   cargo build --release --no-default-features --bin plan_b_server

@@ -73,6 +73,7 @@ Prebuilt packages and the Art Archive PDF are published in [GitHub Releases](htt
   python build.py build --profile modular
   python build.py verify --profile modular
   ```
+- **Local deployment** uses the committed sources. Run `python deploy.py modular --build --test-plan` to preview the affected tests or add `--test-only` to the build command to run them without installing. The default `--tests auto` compares bundle members with the installed version. Shared changes and full rebuilds use `release` (13 groups). `standard` runs 11 groups including flight and events. Use `--tests release,g9` for unit changes and `--tests release,g8` for combat or AI changes. `g13` also requires the local Plan B server. Only interrupted runs retry automatically. A failed assertion, runtime error, or missing test result blocks installation.
 - **Standalone Plan B server**: Run inside `tools/headless_bb_rs/`:
   ```bash
   cargo build --release --no-default-features --bin plan_b_server
