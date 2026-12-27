@@ -1201,12 +1201,15 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             }
             S.SuppressPromoAnim = prevSuppress;
 
-            // #376/#377/#378: +20 px global tactical overhead HP/armor bar & IconMini lift brushes + battle_art.nut remap:
-            c.eq(::doesBrushExist("entityoverlay_top"), true, "ui.brush +20px entityoverlay_top loaded");
-            c.eq(::doesBrushExist("entityoverlay_bottom"), true, "ui.brush +20px entityoverlay_bottom loaded");
-            c.eq(::doesBrushExist("entityoverlay_bar_24"), true, "ui.brush +20px entityoverlay_bar_24 loaded");
+            // #376/#377/#378: +30 px global tactical overhead HP/armor bar & IconMini lift brushes + battle_art.nut remap:
+            c.eq(::doesBrushExist("entityoverlay_top"), true, "ui.brush +30px entityoverlay_top loaded");
+            c.eq(::doesBrushExist("entityoverlay_bottom"), true, "ui.brush +30px entityoverlay_bottom loaded");
+            c.eq(::doesBrushExist("entityoverlay_bar_24"), true, "ui.brush +30px entityoverlay_bar_24 loaded");
             c.eq(::doesBrushExist("pale_lift_perk_rf_bulwark_mini"), true, "pale_ext_rf_ui_mini_lift.brush loaded (bulwark)");
             c.eq(::doesBrushExist("pale_lift_perk_rf_decisive_mini"), true, "pale_ext_rf_ui_mini_lift.brush loaded (decisive)");
+            foreach (icon in ["manchatcher_effect_caught_mini", "druid_regrowth_mini", "perk_bp_poke_and_kite_mini",
+                "perk_uc_rise_from_the_bones_mini", "ph_potion_barb_effect_mini"])
+                c.ok(::doesBrushExist(icon) && ::doesBrushExist("pale_lift_" + icon), "campaign mini pair " + icon);
             local rfBulwark = ::new("scripts/skills/perks/perk_rf_bulwark");
             c.eq(rfBulwark.getIconMini(), "pale_lift_perk_rf_bulwark_mini", "battle_art.nut remaps external Reforged IconMini to pale_lift_*");
         });

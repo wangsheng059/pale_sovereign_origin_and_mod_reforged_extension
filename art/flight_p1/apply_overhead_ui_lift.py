@@ -1,23 +1,8 @@
-r"""
-Idempotent `+20.0 px` Global Tactical Overhead HP Bar / Armor Bar / `IconMini` Status Row Lift (#376)
-(`mod_src/art/flight_p1/apply_overhead_ui_lift_20px.py`).
+"""Build aligned health bars, armor bars and status icons from original v17 brush coordinates.
 
-Strictly modifies/creates ONLY `.brush` files (ZERO `.nut` touches, ZERO PNG copies, ZERO `build.py audit` collisions):
-  (A) Vanilla `brushes/ui.brush` Override (`mod_src/integration/pale_sovereign/brushes/ui.brush`):
-      Reads fresh `brushes/ui.brush` from `data/data_001.dat` (`gfx/ui.png`, 625 records incl. multi-frame
-      animated cursors) and preserves every byte verbatim except shifting float `y0 += 20.0, y1 += 20.0`
-      on all 26 `entityoverlay_*` sprites and all 150 `*_mini` sprites (`176` sprites shifted).
-  (B) External `output: null` Mod ZIPs (`data/*.zip` excluding `zz_local_*` / `z_tmp_*`):
-      Scans all external mod `.brush` & `.nut` files for `*_mini` / `IconMini` sprites
-      (`mod_reforged_assets-0.1.4.zip:brushes/rf_ui.brush` -> 60 `*_mini` sprites on `gfx/rf_ui.png`)
-      and emits `mod_src/integration/pale_sovereign/brushes/pale_ext_<stem>_mini_lift.brush` containing
-      only `"pale_lift_" + orig_name` sprites with freshly computed `sdbm64("pale_lift_" + orig_name)`
-      and `y0 += 20.0, y1 += 20.0` (`0` PNG copy, `0` collision with `mod_reforged_assets`).
-  (C) All `mod_src` Own `.brush` Files Containing `IconMini` / `*_mini` / `pale_mark_*` Sprites:
-      Records original unshifted `(y0, y1)` baselines in `overhead_ui_lift_baseline.json` and deterministically
-      sets `(y0, y1) = (y0_base + 20.0, y1_base + 20.0)` across all 9 `mod_src/integration/pale_sovereign/brushes/*.brush`
-      files (`38` sprites: 16 `pale_*_mini` + 22 `pale_mark_*`; `0` `pale_fx_*` / `pale_hd_*` touched!)
-      plus the 3 `mod_src/art/flight_*/staged_nb/brushes/pale_flight_*_icons.brush` mirrors.
+The base UI and bundled mods retain their own textures. Non-local sheets receive
+namespaced metadata aliases, leaving their standalone ZIPs unchanged. Own icons
+are recalculated from overhead_ui_lift_baseline.json on each run.
 """
 
 from __future__ import annotations
@@ -41,7 +26,7 @@ HERE = Path(__file__).resolve().parent
 BASELINE_JSON = HERE / "overhead_ui_lift_baseline.json"
 MOD_SRC = ROOT / "mod_src"
 INTEG_BRUSHES = MOD_SRC / r"integration\pale_sovereign\brushes"
-LIFT_PX = 20.0
+LIFT_PX = 30.0
 
 
 def parse_brush_v17_exact(b: bytes) -> Tuple[bytes, str, Tuple[int, int], bytes, List[dict]]:
@@ -184,14 +169,14 @@ def process_target_b_external_mod_zips() -> List[dict]:
     ext_mini_literals: Set[str] = set()
     zips = [
         zp for zp in sorted((ROOT / "data").glob("*.zip"))
-        if not zp.name.startswith("zz_local_") and not zp.name.startswith("z_tmp_")
+        if zp.name != "zz_local_integration.zip" and not zp.name.startswith(("z_tmp_", "zz_tmp_"))
     ]
     for zp in zips:
         with zipfile.ZipFile(zp) as zf:
             for nm in zf.namelist():
                 if nm.endswith(".nut"):
                     txt = zf.read(nm).decode("utf-8", errors="ignore")
-                    for m in rx_icon_mini.finditer(txt):
+                    for m in rx_icon_mini.finditer(re.sub(r"//[^\n]*", "", txt)):
                         if m.group(1) and m.group(1) != "TODO":
                             ext_mini_literals.add(m.group(1))
 
@@ -202,6 +187,12 @@ def process_target_b_external_mod_zips() -> List[dict]:
                 if not (nm.startswith("brushes/") and nm.endswith(".brush")):
                     continue
                 raw = zf.read(nm)
+                # Some bundled legacy sheets have nonstandard trailing data. Only
+                # inspect sheets that actually export status rows (not bust_miniboss).
+                if not re.search(rb"_mini(?![A-Za-z0-9_])", raw) and not any(
+                    s.encode("utf-8") in raw for s in ext_mini_literals if not s.endswith("_mini")
+                ):
+                    continue
                 _, img_rel, wh, hdr_tail, recs = parse_brush_v17_exact(raw)
                 hits = [r for r in recs if r["name"].endswith("_mini") or r["name"] in ext_mini_literals]
                 if not hits:
@@ -315,13 +306,13 @@ def main() -> None:
     res_c = process_target_c_mod_src_brushes()
 
     report = {
-        "status": "OVERHEAD_UI_LIFT_20PX_ALL_PASS",
+        "status": "OVERHEAD_UI_LIFT_ALL_PASS",
         "lift_px": LIFT_PX,
         "target_a_vanilla_ui": res_a,
         "target_b_external_mods": res_b,
         "target_c_mod_src_own": res_c,
     }
-    (HERE / "overhead_ui_lift_20px_audit.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
+    (HERE / "overhead_ui_lift_audit.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
     print(json.dumps(report, indent=2))
 
 

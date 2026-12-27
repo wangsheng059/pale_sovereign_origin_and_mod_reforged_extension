@@ -1,18 +1,6 @@
-r"""
-1x + 2x Composite Proof Sheet for `+20.0 px` Global Tactical Overhead UI Lift (#376)
-(`mod_src/art/flight_p1/build_overhead_ui_lift_20px_proof.py`).
+"""Compare the previous +20 px overhead geometry with the current brush data.
 
-Renders ACTUAL `.brush` sprites (`entityoverlay_top`, `entityoverlay_bottom`, `entityoverlay_bar_*`,
-`status_effect_01_mini` from vanilla `data_001.dat:brushes/ui.brush` vs our lifted `brushes/ui.brush`,
-`pale_lift_perk_rf_bulwark_mini` from `pale_ext_rf_ui_mini_lift.brush`, `pale_airborne_mini` from
-`pale_flight_p3_icons.brush`, and `pale_mark_doom_mark` from `pale_status_art.brush`) at the C++ engine's
-exact tactical overhead anchor (`wy_base = +57.5` for `entityoverlay_top/bars` and `wy_mini = +85.0` for
-the `IconMini` row above the bars):
-  1. Foot Mercenary Infantryman (`Before +0 px` vs `After +20 px`, `1x` & `2x` zoom)
-  2. Grounded Royal Pegasus Knight (`Before +0 px` vs `After +20 px`, `1x` & `2x` zoom)
-  3. Airborne Hovering Royal Pegasus Knight (`+22/+22 px` `_air` Hover: `Before +0 px` overlapping helmet
-     vs `After +20 px` cleanly floating above helmet, `1x` & `2x` zoom)
-  4. Airborne Hovering T3 `orc_wyvern_rider` (`+22/+22 px` `_air` Hover: `Before +0 px` vs `After +20 px`).
+Uses installed textures and the tactical rendering profiles at 1x and 2x.
 """
 
 from __future__ import annotations
@@ -30,6 +18,7 @@ sys.path.insert(0, str(ROOT / r"mod_src\art\flight_proof"))
 
 import p3_core as C  # noqa: E402
 import flight_nb_core as NB  # noqa: E402
+from apply_overhead_ui_lift import LIFT_PX
 import build_live_hex_hpbar_proof_sheet as LH  # noqa: E402
 
 INTEG = ROOT / r"mod_src\integration\pale_sovereign"
@@ -61,7 +50,7 @@ def paste_actual_overhead_ui(
     minis: list,
 ) -> None:
     """
-    Paste ACTUAL `.brush` `xy` quads (NO synthetic lift added here — the `+20.0 px` lift comes 100% from
+    Paste ACTUAL `.brush` `xy` quads (NO synthetic lift added here — the current lift comes 100% from
     the shifted `y0, y1` floats inside `brushes/ui.brush`, `pale_ext_rf_ui_mini_lift.brush`, and `pale_*_icons.brush`!).
     C++ tactical overhead bar base anchor sits at `(ox=0, oy=+57.5)` (`entityoverlay_bar` `y=[5,9]` -> `wy=[62.5, 66.5]` HP,
     `+6` Body Armor, `+12` Head Armor; `IconMini` row anchored at `oy=+86.0` above the bars).
@@ -106,16 +95,19 @@ def main() -> None:
     atl_p3i, tbl_p3i_new = NB.load_mod_brush_table("pale_flight_p3_icons.brush")
     atl_sta, tbl_sta_new = NB.load_mod_brush_table("pale_status_art.brush")
 
-    # Construct unshifted (`-20 px` from lifted) baseline copies of `pale_airborne_mini` & `pale_mark_doom_mark` for exact BEFORE comparison
-    def _unlift(ent: dict) -> dict:
+    # Reconstruct the V4.5 comparison point without modifying the source textures.
+    def shifted(ent: dict, delta: float) -> dict:
         x0, x1, y0, y1 = ent["xy"]
-        return dict(ent, xy=(x0, x1, y0 - 20.0, y1 - 20.0))
+        return dict(ent, xy=(x0, x1, y0 + delta, y1 + delta))
+
+    tbl_ui_old = {key: shifted(ent, 20.0) for key, ent in tbl_ui_old.items()}
+    tbl_rf_old = {key: shifted(ent, 20.0) for key, ent in tbl_rf_old.items()}
 
     minis_old = [
         (atl_ui, tbl_ui_old["status_effect_01_mini"]),
         (atl_rf, tbl_rf_old["perk_rf_bulwark_mini"]),
-        (atl_p3i, _unlift(tbl_p3i_new["pale_airborne_mini"])),
-        (atl_sta, _unlift(tbl_sta_new["pale_mark_doom_mark"])),
+        (atl_p3i, shifted(tbl_p3i_new["pale_airborne_mini"], 20.0 - LIFT_PX)),
+        (atl_sta, shifted(tbl_sta_new["pale_mark_doom_mark"], 20.0 - LIFT_PX)),
     ]
     minis_new = [
         (atl_ui, tbl_ui_new["status_effect_01_mini"]),
@@ -134,12 +126,12 @@ def main() -> None:
     wm_atl, wm_tbl = NB.load_mod_brush_table("pale_marmor_wyvern.brush")
     orc_atl, orc_tbl = NB.load_mod_brush_table("pale_orc_flight.brush")
 
-    W, H = 2480, 1280
+    W, H = 2480, 1020
     sheet = Image.new("RGBA", (W, H), (22, 24, 22, 255))
     d = ImageDraw.Draw(sheet)
     d.text(
         (24, 14),
-        "#376 PROOF: `+20.0 px` GLOBAL TACTICAL OVERHEAD HP/ARMOR BAR (`brushes/ui.brush` 176 SPRITES) & `IconMini` ROW (`pale_ext_rf_ui_mini_lift.brush` 60 + 9 MOD BRUSHES 38 SPRITES)",
+        f"TACTICAL OVERLAYS    /    HEALTH, ARMOR AND STATUS    /    +20 px to +{LIFT_PX:g} px   /   Infantry and flying cavalry",
         fill=(246, 236, 202, 255),
     )
 
@@ -156,7 +148,7 @@ def main() -> None:
     def _build_pegasus_fig(airborne: bool) -> Image.Image:
         c = Image.new("RGBA", (280, 320), (0, 0, 0, 0))
         stk = LH.make_coupled_mount_stack(
-            sock, None, pg_atl, pg_tbl, "royal_pegasus", 1.26, riders["human_knight"], (-4, 23), airborne,
+            sock, None, pg_atl, pg_tbl, "royal_pegasus", 1.26, riders["human_knight"], (-2, 24), airborne,
             barding=(pm_atl, pm_tbl, "mail_barding_pegasus"),
         )
         LH.render_stack(c, 140, 235, 1.0, stk)
@@ -167,7 +159,7 @@ def main() -> None:
         ow_c = dict(riders["orc_warrior"])
         ow_c["gear_layers"] = [(orc_atl, orc_tbl["icon_named_wyvern_bone_javelin"], 1.0, -3.0, 1.0, False)]
         stk = LH.make_coupled_mount_stack(
-            sock, None, wy_atl, wy_tbl, "wyvern_tamed", 1.24, ow_c, (-10, 27), True,
+            sock, None, wy_atl, wy_tbl, "wyvern_tamed", 1.26, ow_c, (-10, 27), True,
             barding=(wm_atl, wm_tbl, "crude_wyvern_barding"),
         )
         LH.render_stack(c, 140, 235, 1.0, stk)
@@ -176,8 +168,8 @@ def main() -> None:
     cases = [
         ("1. Foot Infantryman", _build_infantry_fig()),
         ("2. Grounded Royal Pegasus Knight", _build_pegasus_fig(False)),
-        ("3. Airborne Royal Pegasus (`+22/+22` `_air`)", _build_pegasus_fig(True)),
-        ("4. Airborne T3 Orc Wyvern Rider (`+22/+22` `_air`)", _build_wyvern_fig()),
+        ("3. Airborne Royal Pegasus", _build_pegasus_fig(True)),
+        ("4. Airborne T3 Orc Wyvern Rider", _build_wyvern_fig()),
     ]
 
     cw = 598
@@ -187,11 +179,11 @@ def main() -> None:
         fg = (234, 244, 214, 255) if idx % 2 == 0 else (38, 28, 20, 255)
         d.rectangle([x0, 48, x0 + cw, H - 20], fill=bg, outline=(112, 122, 96, 255), width=2)
         d.text((x0 + 14, 58), title, fill=fg)
-        d.text((x0 + 14, 78), "Left: BEFORE (`+0 px`)  |  Right: AFTER (`+20.0 px` Brush Lift)", fill=fg)
+        d.text((x0 + 14, 78), f"Left    Previous (+20 px)       /       Right    Current (+{LIFT_PX:g} px)", fill=fg)
 
         for si, (tbl_u, m_list, tag) in enumerate([
-            (tbl_ui_old, minis_old, "BEFORE (+0 px)"),
-            (tbl_ui_new, minis_new, "AFTER (+20 px)"),
+            (tbl_ui_old, minis_old, "BEFORE (+20 px)"),
+            (tbl_ui_new, minis_new, f"AFTER (+{LIFT_PX:g} px)"),
         ]):
             fig = base_fig.copy()
             paste_actual_overhead_ui(fig, 140, 235, atl_ui, ui_hp_atl, ui_ar_atl, ui_hm_atl, tbl_u, m_list)
@@ -215,8 +207,8 @@ def main() -> None:
         info_lines = [
             f"ui.brush bar_22: {b_bar} -> {a_bar}",
             f"rf_ui -> pale_lift_*: {b_rf} -> {a_rf}",
-            f"pale_airborne_mini: [-10, 10, -10, 10] -> {a_p3}",
-            f"pale_mark_doom_mark: [-11, 10, -11, 10] -> {a_mk}",
+            f"pale_airborne_mini: {list(minis_old[2][1]['xy'])} -> {a_p3}",
+            f"pale_mark_doom_mark: {list(minis_old[3][1]['xy'])} -> {a_mk}",
             "Minis shown: Vanilla | Reforged | Flight | PaleMark",
         ]
         for li, ln in enumerate(info_lines):
@@ -230,7 +222,7 @@ def main() -> None:
         cp_p = Path(cp)
         cp_p.parent.mkdir(parents=True, exist_ok=True)
         rgb.save(cp_p, "PNG", optimize=True)
-    print(f"PASS: Saved +20px overhead UI lift proof -> {out_p} ({out_p.stat().st_size} bytes)")
+    print(f"PASS: Saved +{LIFT_PX:g}px overhead UI lift proof -> {out_p} ({out_p.stat().st_size} bytes)")
 
 
 if __name__ == "__main__":

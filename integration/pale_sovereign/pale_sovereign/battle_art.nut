@@ -268,7 +268,7 @@ S.Mod.hook("scripts/skills/special/morale_check", function(q) {
     };
 });
 
-// Remap external mod IconMini brushes to their +20 px lifted counterparts ("pale_lift_<name>")
+// Remap external mod IconMini brushes to their lifted counterparts ("pale_lift_<name>")
 // across all campaign origins so overhead status icons align with the lifted HP/armor bars.
 local function remapLiftedIconMini( _skill )
 {
