@@ -3,11 +3,13 @@
 ::CareerStats.MH.hook("scripts/states/world/asset_manager", function(q)
 {
 	q.m.CareerStats_FinanceHistory <- [];
+	q.m.CareerStats_FinanceCompactDay <- -1;
 
 	q.create = @(__original) function()
 	{
 		__original();
 		this.m.CareerStats_FinanceHistory = [];
+		this.m.CareerStats_FinanceCompactDay = -1;
 	};
 
 	local FINANCE_HISTORY_SOFT_CAP = 5000;
@@ -30,10 +32,14 @@
 						delta = _f
 					});
 
-					if (this.m.CareerStats_FinanceHistory.len() > FINANCE_HISTORY_SOFT_CAP)
+					// The current day's records stay itemized. Once older days have been
+					// compacted, another same-day transaction cannot compact them further.
+					if (this.m.CareerStats_FinanceHistory.len() > FINANCE_HISTORY_SOFT_CAP
+						&& this.m.CareerStats_FinanceCompactDay != curDay)
 					{
 						this.m.CareerStats_FinanceHistory =
 							::CareerStats.compactFinanceHistory(this.m.CareerStats_FinanceHistory, 1);
+						this.m.CareerStats_FinanceCompactDay = curDay;
 					}
 				}
 				catch (e) {}

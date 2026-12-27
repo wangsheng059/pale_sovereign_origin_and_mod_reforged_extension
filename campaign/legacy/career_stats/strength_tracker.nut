@@ -391,10 +391,14 @@
 			}
 		}
 
+		// Historical gaps are filled with a single snapshot of the current roster.
+		// All points below are computed synchronously before the roster can change.
+		stat.m.CareerStats_LastStrengthInterval <- iv;
+		local r = null;
 		if (hist.len() == 0)
 		{
 			local d0 = curDay - (curDay % iv);
-			local r = ::CareerStats.computePartyStrength();
+			r = ::CareerStats.computePartyStrength();
 			if (curDay < iv)
 			{
 				hist.push({ day = d0, strength = r.strength, hit = r.hit, dodge = r.dodge });
@@ -415,7 +419,7 @@
 
 		if (hist[0].day > 0)
 		{
-			local r = ::CareerStats.computePartyStrength();
+			r = ::CareerStats.computePartyStrength();
 			local firstReal = hist[0].day;
 			local prefix = [];
 			local d = 0;
@@ -439,14 +443,13 @@
 		local guard = 0;
 		while (curDay >= nextDay && guard < 100000)
 		{
-			local r = ::CareerStats.computePartyStrength();
+			if (r == null) r = ::CareerStats.computePartyStrength();
 			hist.push({ day = nextDay, strength = r.strength, hit = r.hit, dodge = r.dodge });
 			lastDay = nextDay;
 			nextDay += iv;
 			guard++;
 		}
 		stat.m.CareerStats_LastStrengthDayV2 = lastDay;
-		stat.m.CareerStats_LastStrengthInterval <- iv;
 	}
 	catch (e) {}
 };

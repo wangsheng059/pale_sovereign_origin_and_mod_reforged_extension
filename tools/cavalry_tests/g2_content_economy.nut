@@ -2806,6 +2806,43 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         _next();
     };
 
+    local function test_177_legacy_finance_history( c )
+    {
+        local assets = ::World.Assets, stats = ::CareerStats, today = ::World.getTime().Days;
+        local gold = assets.getMoney(), history = assets.m.CareerStats_FinanceHistory;
+        local snap = stats._LastSnapshotDay, compactDay = assets.m.CareerStats_FinanceCompactDay;
+        local original = stats.compactFinanceHistory, calls = 0, error = null;
+        try
+        {
+            local rows = [];
+            for (local i = 0; i < 5000; ++i)
+                rows.push({ day = i < 2 ? today - 1 : today, balance = 100 + i * 2, delta = 2 });
+            assets.m.CareerStats_FinanceHistory = rows;
+            assets.m.CareerStats_FinanceCompactDay = -1;
+            stats._LastSnapshotDay = today;
+            stats.compactFinanceHistory = function( h, d )
+            {
+                ++calls;
+                return original.call(this, h, d);
+            };
+            for (local j = 0; j < 20; ++j) assets.addMoney(j % 2 == 0 ? 3 : -3);
+            local actual = assets.m.CareerStats_FinanceHistory;
+            c.eq(calls, 1, "one compaction per day above the threshold");
+            c.eq(actual.len(), 5019, "previous day merged, current transactions preserved");
+            c.eq(actual[0].balance, 102, "historical closing balance");
+            c.eq(actual[0].delta, 4, "historical daily net");
+            c.eq(actual.top().delta, -3, "latest transaction preserved");
+            c.eq(assets.getMoney(), gold, "balanced test transactions");
+        }
+        catch (e) { error = e; }
+        stats.compactFinanceHistory = original;
+        assets.m.CareerStats_FinanceHistory = history;
+        assets.m.CareerStats_FinanceCompactDay = compactDay;
+        stats._LastSnapshotDay = snap;
+        assets.m.Money = gold;
+        if (error != null) throw error;
+    }
+
     // ───────────────────────── Bootstrap & Sequential Runner ─────────────────────────
     T.registerGroup(mod, "g2", {
         Title = "P2 Content: 34 Mounts, 14 Armors, Economy, Forge, Bone-Binding, Perks & Spectral Knight",
@@ -2815,6 +2852,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         OnWorld = function( _ws, _done )
         {
             // Phase 1: Synchronous world-layer tests (#08, #15, #23, #32, #44, #50, #51, #53, #54, #57).
+            T.caseRun(177, "test_177_legacy_finance_history", test_177_legacy_finance_history);
             T.caseRun(8, "test_08_loot_drop_rates_and_ranges", test_08_loot_drop_rates_and_ranges);
             T.caseRun(15, "test_15_horsemanship_perk_rolls", test_15_horsemanship_perk_rolls);
             T.caseRun(23, "test_23_bone_binding_four_paths", test_23_bone_binding_four_paths);
