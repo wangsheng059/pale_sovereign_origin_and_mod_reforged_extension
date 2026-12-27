@@ -193,10 +193,18 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             foreach (def in Troops)
                 if (typeof def == "table" && ("Script" in def) && ("Variant" in def)) chances[def.Script] <- def.Variant;
             local own = { Party = 0, Fight = 0 }, champs = { Party = 0, Fight = 0 }, units = { Party = 0, Fight = 0 };
+            // Sub-parties and static garrisons have no independent world figure.
+            // Test their combat composition but never fabricate a roaming party for them.
+            local combatOnly = {
+                SpiderBodyguards = true, DirewolfBodyguards = true, RF_DraugrShamanBodyguards = true,
+                MortarEngineers = true, RF_DraugrCrypt = true, RF_DraugrFane = true, RF_DraugrBarrows = true
+            };
+            local supportChecks = 0;
             foreach (key, partyList in ::Const.World.Spawn)
             {
                 if (typeof partyList != "array" || D.isExemptSpawnList(partyList) || D.isBeastPartyList(partyList)) continue;
-                foreach (kind in ["Party", "Fight"])
+                local modes = key in combatOnly ? ["Fight"] : ["Party", "Fight"];
+                foreach (kind in modes)
                     for (local i = 0; i < 2; ++i)
                     {
                         local troops = [], party = null, hasBeast = false;
@@ -205,7 +213,12 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                             if (kind == "Party") { party = makeParty(bandits); Common.assignTroops(party, partyList, 1500); troops = party.getTroops(); }
                             else Common.addUnitsToCombat(troops, partyList, 1500, bandits.getID());
                         }
-                        catch (e) { info("list " + key + ": " + e); }
+                        catch (e) { c.ok(false, kind + " failed for " + key + ": " + e); }
+                        if (key in combatOnly)
+                        {
+                            ++supportChecks;
+                            c.ok(troops.len() > 0, key + " produces combat troops without requiring a world figure");
+                        }
                         foreach (t in troops)
                         {
                             if (!(t.Script in chances) || chances[t.Script] <= 0) continue;
@@ -216,6 +229,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                         if (party != null) party.die();
                     }
             }
+            c.note("supportFights=" + supportChecks);
             foreach (kind in ["Party", "Fight"])
             {
                 local n = ::Math.max(1, units[kind]), got = champs[kind] / n.tofloat(), base1 = own[kind] / 100.0 / n;
