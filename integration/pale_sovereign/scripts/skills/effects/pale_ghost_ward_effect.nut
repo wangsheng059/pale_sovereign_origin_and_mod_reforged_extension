@@ -17,7 +17,7 @@ this.pale_ghost_ward_effect <- ::inherit("scripts/skills/skill", {
     {
         this.m.ID = "effects.pale_ghost_ward";
         this.m.Name = "物理抗性";
-        this.m.Description = "常驻 50% 物理抗性。受到的物理伤害减半，与轻灵、稳健等减伤相乘。护盾耗尽后仍然有效。法术、精神与神圣伤害、药瓶爆炸和持续伤害不受影响。";
+        this.m.Description = "物理伤害减半，与轻灵、稳健等减伤相乘。护盾耗尽后仍有 50% 物理抗性。法术、火焰、寒冰、雷电、精神与神圣伤害、药瓶爆炸和持续伤害不受这项抗性影响。附魔武器的物理和元素伤害分别结算。";
         this.m.Icon = "skills/pale_ghost_ward_status.png";
         this.m.IconDisabled = "skills/pale_ghost_ward_status_sw.png";
         this.m.IconMini = "pale_ghost_ward_mini";
@@ -73,7 +73,7 @@ this.pale_ghost_ward_effect <- ::inherit("scripts/skills/skill", {
         local ret = this.skill.getTooltip();
         local cur = ::Tactical.isActive() ? this.m.Charges : this.computeStartingCharges();
         if (cur > 0)
-            ret.push({ id = 10, type = "text", icon = "ui/icons/special.png", text = "剩余 " + ::MSU.Text.colorPositive("" + cur) + " 层（每层免疫 1 次非术法物理攻击；多段物理攻击仅免除首段，法术、精神/圣伤、药瓶爆炸与持续伤害不消耗层数）。" });
+            ret.push({ id = 10, type = "text", icon = "ui/icons/special.png", text = "剩余 " + ::MSU.Text.colorPositive("" + cur) + " 层物理护盾。每层抵挡一次物理攻击，多段攻击仅抵挡首段。法术和元素附伤不消耗层数。" });
         else
             ret.push({ id = 10, type = "text", icon = "ui/icons/warning.png", text = "护盾层数已耗尽，仍有 " + ::MSU.Text.colorPositive("50%") + " 物理抗性。" });
         return ret;
