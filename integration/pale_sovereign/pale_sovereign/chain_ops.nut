@@ -243,13 +243,14 @@ local releaseItemChain = ::BGP.NecroPet.releaseItem;
 
 // ---------------- 锁魂召返 ----------------
 S.RecallCost <- { Chain = 1, Reserve = 4 };
-S.RecallFields <- ["Name", "Title", "Background", "Kind", "Level", "XP", "Stats", "Traits", "Talents", "Flags", "Kills", "Soulbound", "ExtraPerks", "ChampionRacial", "LegacyScript", "PerkTree", "LearnedPerks", "PerkPoints", "PerkPointsSpent"];
+S.RecallFields <- ["Name", "Title", "Background", "Kind", "Level", "XP", "Stats", "Traits", "Talents", "Flags", "Kills", "Soulbound", "ExtraPerks", "ChampionRacial", "LegacyScript", "PerkTree", "LearnedPerks", "PerkPoints", "PerkPointsSpent", "FallenSoul", "DeathTicket", "FallenStage", "FallenTier", "FallenID"];
 S.RecallStatKeys <- ["Hitpoints", "Stamina", "Bravery", "Initiative", "MeleeSkill", "RangedSkill", "MeleeDefense", "RangedDefense", "ActionPoints"];
-S.RecallFlagKeys <- ["PaleUndeadKind", "PaleGhost", "PaleMiddleBranch", "PaleRetainedPerks", "PaleHeadVariant", "PaleBodyVariant", "PaleDetailVariant", "PaleLeader", "PaleLimitBreak", "PaleGraftCount", "PaleStripCount", "PaleSoulbound", "PaleLegacy", "PaleLegacyScript", "PaleCaptiveChampion", "HSC_DuelVictor", "PaleGilded", "PaleGemEyes", "PaleWash", "PaleFormerLiving", "PaleFormerGraverobber", "PaleLoreOrigin", "PaleLoreLivingOrigin", "PaleLoreBranch", "PaleLoreForm", "PaleLoreCamp", "PaleLoreVer", "PaleTitleTrait", "PaleAPv2", "PaleAPv3", "mpt_veteran_points"];
+S.RecallFlagKeys <- ["PaleUndeadKind", "PaleGhost", "PaleMiddleBranch", "PaleRetainedPerks", "PaleHeadVariant", "PaleBodyVariant", "PaleDetailVariant", "PaleLeader", "PaleLimitBreak", "PaleGraftCount", "PaleStripCount", "PaleSoulbound", "PaleLegacy", "PaleLegacyScript", "PaleCaptiveChampion", "HSC_DuelVictor", "PaleGilded", "PaleGemEyes", "PaleWash", "PaleFormerLiving", "PaleFormerCraft", "PaleFallenSoul", "PaleFallenStage", "PaleFormerGraverobber", "PaleLoreOrigin", "PaleLoreLivingOrigin", "PaleLoreBranch", "PaleLoreForm", "PaleLoreCamp", "PaleLoreVer", "PaleTitleTrait", "PaleAPv2", "PaleAPv3", "mpt_veteran_points"];
 
 S.canRecall <- function( _bro )
 {
-    if (!this.isUndead(_bro) || _bro.getSkills().hasSkill("trait.pale_soul_scar"))
+    // A former human uses the conversion queue exclusively, even after promotion.
+    if (this.isReturnedComrade(_bro) || !this.isUndead(_bro) || _bro.getSkills().hasSkill("trait.pale_soul_scar"))
         return false;
     return this.isSoulbound(_bro) || this.getUndeadTier(_bro) >= 2;
 };
@@ -389,7 +390,7 @@ S.pendingList <- function( _prefix )
         foreach (field in this.RecallFields)
         {
             local value = flags.get("Pale." + _prefix + "." + i + "." + field);
-            rec[field] <- typeof value == "bool" ? "" : value;
+            rec[field] <- value == null || typeof value == "bool" ? "" : value;
         }
         list.push(rec);
     }
@@ -410,10 +411,10 @@ S.savePendingList <- function( _prefix, _list )
 };
 
 // 按快照重建一名常驻亡灵；装备已在战场上丢失
-S.rebuildUndead <- function( _rec )
+S.rebuildUndead <- function( _rec, _roster = null )
 {
     local background = typeof _rec.Background == "string" && _rec.Background != "" ? _rec.Background : this.UndeadKinds[this.undeadKindOf(_rec.Kind)].Background;
-    local bro = this.spawnBrother(background, null, -1, false, null, true);
+    local bro = this.spawnBrother(background, null, -1, false, _roster, true);
     local flags = bro.getFlags();
     flags.set("PalePermanentUndead", true);
     flags.set("undead", true);
@@ -624,7 +625,7 @@ S.rebuildUndead <- function( _rec )
     skills.update();
     if ("markFollowerHPApplied" in this)
         this.markFollowerHPApplied(bro);
-    ::World.Assets.updateFormation(true);
+    if (_roster == null) ::World.Assets.updateFormation(true);
     return bro;
 };
 
@@ -633,7 +634,8 @@ S.Mod.hook("scripts/entity/tactical/player", function(q)
 {
     q.onDeath = @(__original) function( _killer, _skill, _tile, _fatality )
     {
-        if (S.Battle != null && S.isActive())
+        // The engine also calls onDeath for survivors at one HP.
+        if (S.Battle != null && S.isActive() && _fatality != ::Const.FatalityType.Unconscious && !this.isGuest())
         {
             try
             {

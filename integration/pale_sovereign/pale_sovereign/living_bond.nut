@@ -549,10 +549,11 @@ S.moodWave <- function( _name )
 };
 
 // _rec 为 snapshotBro 的快照；_tier2 为 true 时转为中阶常驻亡灵
-S.convertToUndead <- function( _rec, _tier2 )
+S.convertToUndead <- function( _rec, _tier2, _roster = null, _kind = null )
 {
-    local kind = this.convertKind(_rec);
-    local bro = this.createUndead(kind, null, true);
+    // Voluntary rites keep their own branch selection.
+    local kind = _kind == null ? this.convertKind(_rec) : _kind;
+    local bro = this.createUndead(kind, _roster, true);
     local skills = bro.getSkills();
     // Clear pure Trait skills only so background/special skills are never stripped.
     foreach (trait in this.pureTraits(bro, true))
@@ -610,83 +611,15 @@ S.convertToUndead <- function( _rec, _tier2 )
     this.applyUndeadLook(bro);
     skills.update();
     bro.setHitpointsPct(1.0);
-    ::World.Assets.updateFormation(true);
-    this.moodWave(_rec.Name);
+    if (_roster == null)
+    {
+        ::World.Assets.updateFormation(true);
+        this.moodWave(_rec.Name);
+    }
     return bro;
 };
 
-// 阵亡回收：8 级以上活人战死（未被爆头或砸烂），战后可以转化
-S.onLivingDeath = function( _bro, _fatality )
-{
-    if (!this.isLivingBro(_bro) || _fatality == ::Const.FatalityType.Decapitated || _fatality == ::Const.FatalityType.Smashed)
-        return;
-    local indenture = _bro.getSkills().hasSkill("trait.pale_death_indenture");
-    if (_bro.getLevel() < this.ConvertLevel && !indenture)
-        return;
-    if (!("FallenLiving" in this.Battle))
-        this.Battle.FallenLiving <- [];
-    local rec = this.snapshotBro(_bro);
-    if (indenture)
-        rec.Flags = (typeof rec.Flags == "string" && rec.Flags != "" ? rec.Flags + "," : "") + "Indenture=1";
-    this.Battle.FallenLiving.push(rec);
-};
-
-S.VictoryHooks.push(function()
-{
-    if (!("FallenLiving" in this.Battle) || this.Battle.FallenLiving.len() == 0)
-        return;
-    local list = this.pendingList("Convert");
-    list.extend(this.Battle.FallenLiving);
-    this.savePendingList("Convert", list);
-    this.set("ConvertNotice", 1);
-});
-
-S.convertPanel <- function( _event, _screen )
-{
-    local tier2 = this.canUseTierSystem();
-    local list = this.pendingList("Convert");
-    _screen.Text = "战死的老兵还没有凉透。只要导师点头，他们可以带着生前的名字和本事，换一副不会疼的身体回到队列里。\n\n"
-        + "（转为" + (tier2 ? "中阶" : "") + "常驻亡灵：清除全部永久伤，等级约为生前的 70%，继承 1 个生前特质，获得【旧日同袍】。"
-        + "每名花费 " + this.ConvertCost.Reserve + " 点防腐尸骸 + 1 枚魂玉或 1 条锁链；签过【生前死契】的只需 " + this.ConvertCost.Indenture + " 点防腐尸骸）\n" + this.resourceLine();
-    foreach (i, rec in list)
-    {
-        local index = i;
-        local entry = rec;
-        local indenture = typeof entry.Flags == "string" && entry.Flags.find("Indenture") != null;
-        local label = entry.Name + "（" + entry.Level + " 级）";
-        if (indenture)
-            this.option(_screen, "转化 " + label + " · " + this.ConvertCost.Indenture + " 点尸骸（生前死契）", @() S.convertPending(index, "indenture"));
-        else
-        {
-            if (this.countItems("misc.pale_jade") > 0)
-                this.option(_screen, "转化 " + label + " · 5 点尸骸 + 1 枚魂玉", @() S.convertPending(index, "jade"));
-            if (this.countItems("misc.pale_chain") > 0)
-                this.option(_screen, "转化 " + label + " · 5 点尸骸 + 1 条锁链", @() S.convertPending(index, "chain"));
-        }
-    }
-    if (list.len() > 0)
-        this.option(_screen, "让他们入土为安", function() { S.savePendingList("Convert", []); return "你合上了他们的眼睛。这一回，死人就留在土里。"; });
-};
-
-S.convertPending <- function( _index, _pay )
-{
-    local list = this.pendingList("Convert");
-    if (_index >= list.len() || ::World.getPlayerRoster().getSize() >= ::World.Assets.getBrothersMax())
-        return "名册已满，或这名老兵已不在名单上。";
-    local reserve = _pay == "indenture" ? this.ConvertCost.Indenture : this.ConvertCost.Reserve;
-    if (this.get("Reserve") < reserve || (_pay == "jade" && this.countItems("misc.pale_jade") < 1) || (_pay == "chain" && this.countItems("misc.pale_chain") < 1))
-        return "材料不够。";
-    this.changeReserve(-reserve);
-    if (_pay == "jade")
-        this.removeMaterial("jade");
-    else if (_pay == "chain")
-        this.removeMaterial("chain");
-    local rec = list.remove(_index);
-    this.savePendingList("Convert", list);
-    local bro = this.convertToUndead(rec, this.canUseTierSystem());
-    return "黑气灌进冷透的躯体，断掉的筋骨一节节接回原处。" + bro.getName() + " 睁开眼，眼窝里亮起了魂火，第一件事是去摸自己用惯的兵器。\n\n（"
-        + bro.getName() + " 转为【" + bro.getBackground().getNameOnly() + "】，" + bro.getLevel() + " 级，获得【旧日同袍】。其余活人兄弟的心情随之起伏）";
-};
+::include("pale_sovereign/fallen_returns");
 
 // 新一场战斗开始时，上一场没转化的遗体下葬
 local beginBattleBond = S.beginBattle;
