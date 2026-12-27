@@ -453,6 +453,26 @@ this.pale_flight_event <- ::inherit("scripts/events/event", {
         });
     }
 
+    function encounterBanner()
+    {
+        local S=this.ps();
+        if (S!=null && S.isActive() && [
+            "evt_mount_camel_horse.jpg",
+            "evt_mount_grooming_bones.jpg",
+            "evt_mount_hellhound_howl.jpg",
+            "evt_mount_serpent_shed.jpg",
+            "evt_mount_spider_silk.jpg",
+            "evt_mount_stubborn_boar.jpg",
+            "evt_flight_eagle_eyrie.jpg",
+            "evt_flight_night_scavengers.jpg",
+            "evt_flight_raptor_vulture.jpg",
+            "evt_flight_sand_vulture.jpg",
+            "evt_flight_wounded_pegasus.jpg",
+            "evt_flight_wyvern_molt.jpg"
+        ].find(this.m.Banner)!=null) return "fh_pale_"+this.m.Banner;
+        return this.m.Banner;
+    }
+
     function initFlightScreens()
     {
         this.m.Screens.push({
@@ -464,7 +484,7 @@ this.pale_flight_event <- ::inherit("scripts/events/event", {
             Options = [],
             function start( _event )
             {
-                this.Text = "[img]gfx/ui/events/pale/" + _event.m.Banner + "[/img]" + _event.getMainText();
+                this.Text = "[img]gfx/ui/events/pale/" + _event.encounterBanner() + "[/img]" + _event.getMainText();
                 this.Characters = _event.buildCharacters();
                 this.Options = [];
                 _event.addFlightOptions(this.Options);
@@ -480,7 +500,7 @@ this.pale_flight_event <- ::inherit("scripts/events/event", {
             Options = [],
             function start( _event )
             {
-                this.Text = "[img]gfx/ui/events/pale/" + _event.m.Banner + "[/img]" + _event.m.Message;
+                this.Text = "[img]gfx/ui/events/pale/" + _event.encounterBanner() + "[/img]" + _event.m.Message;
                 this.List = _event.m.Effects;
                 this.Characters = _event.buildCharacters();
                 this.Options = [

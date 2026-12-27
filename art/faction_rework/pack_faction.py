@@ -372,6 +372,30 @@ def apparel():
     pack('pale_fh_people',sprites)
 
 
+def export_illustration(stem, folder, dest, size):
+    img=load(stem,folder).convert("RGB")
+    dest.parent.mkdir(exist_ok=True,parents=True)
+    ImageOps.fit(img,size,method=DRAW,centering=(0.5,0.5)).save(dest,quality=95,progressive=True,subsampling=0,optimize=True)
+    with Image.open(dest) as decoded:
+        decoded.load()
+        assert decoded.mode=='RGB' and decoded.size==size and decoded.info.get('progressive')
+        assert all(s[1:3]==(1,1) for s in decoded.layer)
+
+def refresh():
+    banners=sorted((ART/'masters_refresh_events').glob('*.png'))
+    loads=sorted((ART/'masters_refresh_loading').glob('*.png'))
+    assert len(banners)==31 and len(loads)==10
+    for file in banners:
+        export_illustration(file.stem,'refresh_events',UI/'events/pale'/file.with_suffix('.jpg').name,(640,256))
+    for file in loads:
+        stem=file.stem
+        revision=stem.replace('pale_', 'pale2_') if stem.startswith('pale_') else 'common2_'+stem
+        revised=(ART/'masters_refresh_revisions'/(revision+'.png')).is_file()
+        if revised:
+            load(stem,'refresh_loading')
+        export_illustration(revision if revised else stem,'refresh_revisions' if revised else 'refresh_loading',UI/'screens'/('pale_flight_battle_'+stem+'.jpg'),(2560,1440))
+    print("Flight and mounts: 31 banners and 10 loading screens, RGB 4:4:4")
+
 if __name__ == "__main__":
     parser=argparse.ArgumentParser()
     parser.add_argument('groups',nargs='+')

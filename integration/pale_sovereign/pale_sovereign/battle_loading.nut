@@ -31,7 +31,7 @@ local scenes = {
             Covers = ["crusader_hq_in", "pale_flight_battle_sanctum_gryphon"],
             Tips = [
                 "圣火铜盆沿石阶彻夜长明，瓦勒里安、红衣主教与首席猎巫人已列阵高地。击斩大团长与红衣主教即可崩碎圣廷结界！",
-                "净世圣廷主阶之上，大团长瓦勒里安跨坐披挂祝圣重铠的圣廷狮鹫压阵高空。稳住防空火力削弱狮鹫双翼，谨防高空重枪俯冲撕裂后排！"
+                "净世圣廷主阶之上，大团长瓦勒里安跨坐披挂祝圣重铠的圣廷狮鹫压阵高空。稳住防空火力削弱狮鹫双翼，谨防俯冲重剑撕裂后排！"
             ]
         },
         {
@@ -560,6 +560,8 @@ S.battleLoadingData <- function( _entering, _scene )
     // Only the Pale Sovereign origin finds Soul Jade in the Crusader HQ.
     if (_scene == "CrusaderHQ" && !_entering && !S.isActive())
         tip = ::MSU.String.replace(tip, "古代魂玉与", "");
+    if (S.isActive() && cover.find("pale_flight_battle_") == 0)
+        cover = "pale_flight_battle_pale_" + cover.slice("pale_flight_battle_".len());
     local imgPath = cover.find("pale_flight_battle_") == 0
         ? ("ui/screens/" + cover + ".jpg")
         : ("ui/screens/pale_sovereign_battle_" + cover + ".jpg");
