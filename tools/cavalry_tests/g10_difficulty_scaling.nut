@@ -292,6 +292,78 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         _next();
     }
 
+    // Use the real manager, including a garrison actor sharing the enemy mummy script.
+    local function test_202_black_pyramid_spawn_boundary()
+    {
+        T.caseRun(202, "black_pyramid_spawn_boundary", function(c)
+        {
+            local tm = ::Tactical.Entities, bp = ::LocalBlackPyramid;
+            local oldBeasts = tm.m.AC_BeastChampionCount, oldBP = tm.m.BPChampionTotal;
+            local arena = T.prepareFlatArena(14, 10), actors = [], callbacks = 0;
+            local enemy = factionOf(::Const.FactionType.Beasts).getID();
+            local profiles = [
+                ["Vampire", "isChampionMummy_confirmed", 0],
+                ["GhoulHIGH", "isChampionGhoul", 0],
+                ["GhoulHIGH", "isChampionGhoul", 500],
+                ["Spider", "isChampionSpider", 400],
+                ["Serpent", "isChampionSerpent", 300],
+                ["Lindwurm", "isChampionLindwurm", 1600],
+                ["DirewolfHIGH", "isChampionDirewolf", 450],
+                ["Vampire", "isChampionMummy_confirmed", 800],
+                ["GhoulHIGH", "isChampionGhoul", 500],
+                ["Spider", "isChampionSpider", 400],
+                ["GhoulHIGH", "isChampionGhoul", 0],
+                ["BanditThug", "isChampionGhoul", 0]
+            ];
+            local function setup( i, row )
+            {
+                local tr = clone Troops[row[0]];
+                tr.Faction <- i == 0 ? ::Const.Faction.PlayerAnimals : enemy;
+                if (i == 0) { tr.PaleAlly <- true; tr.PaleProfile <- "mummy_guard"; }
+                tr.Variant <- i == 11 ? 0 : 1;
+                tr.Name <- "Pyramid_" + i;
+                tr.Tag <- i;
+                tr.Callback <- function(a, tag) { ++callbacks; c.eq(tag, i, "callback tag"); };
+                local unit = T.spawnUnit(tr.Script, tr.Faction, arena.X + 1 + 2 * (i % 5), arena.Y + 1 + (i / 5) * 2);
+                actors.push(unit);
+                tm.setupEntity(unit, tr);
+                return unit;
+            }
+            try
+            {
+                foreach (i, row in profiles)
+                {
+                    if (i <= 8) { tm.m.AC_BeastChampionCount = 0; tm.m.BPChampionTotal = 0; }
+                    setDay(i == 1 ? 99 : 100);
+                    local u = setup(i, row);
+                    c.eq(u.getFlags().has(row[1]), row[2] != 0, row[0] + " champion eligibility");
+                    c.eq(u.m.IsMiniboss, i != 10 && i != 11, "ordinary champion and battle cap");
+                    c.eq(u.getFlags().has("Elem_EnemyProcessed"), i != 0, "enemy-only gear pass");
+                    if (row[2]) c.eq(u.getBaseProperties().Hitpoints, row[2], row[0] + " unchanged health");
+                    if (i != 10) c.eq(u.getName(), "Pyramid_" + i, "name assigned by original setup");
+                    if (i == 0 || i == 1) c.eq(tm.m.BPChampionTotal, 0, "do not use a boss slot");
+                    if (i == 2 || i == 3)
+                    {
+                        local ag = u.getAIAgent(), skin = i == 2 ? u.m.BossVariant : 5;
+                        if (i == 2) bp.setupGhoul(u, true); else bp.setupSpider(u, true);
+                        c.ok(::MSU.isEqual(ag, u.getAIAgent()), "idempotent restore preserves agent");
+                        c.eq(u.getSprite("body").getBrush().Name, (i == 2 ? "bust_ghoul_body_0" : "bust_spider_body_0") + skin, "skin restored");
+                    }
+                    if (i == 7) c.eq(u.getMainhandItem().getID(), "weapon.named_khopesh", "profile precedes equipment");
+                    if (i == 10) c.eq(u.getWorldTroop().Variant, 1, "world troop data preserved");
+                }
+                c.eq(callbacks, profiles.len(), "one callback per actor");
+                c.eq(tm.m.AC_BeastChampionCount, 2, "beast cap");
+                c.eq(tm.m.BPChampionTotal, 2, "boss cap");
+                c.ok(bp.Pending == null, "no pending promotion");
+            }
+            catch (err) { c.ok(false, "manager setup failed at " + actors.len() + ": " + err); }
+            foreach (u in actors) T.despawnUnit(u);
+            tm.m.AC_BeastChampionCount = oldBeasts;
+            tm.m.BPChampionTotal = oldBP;
+        });
+    }
+
     T.registerGroup(mod, "g10", {
         Title = "Origin Difficulty Scaling & Champion Multiplier",
         Kind = "world",
@@ -328,6 +400,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 {
                     test_71_temper_in_battle(_ts, function()
                     {
+                        test_202_black_pyramid_spawn_boundary();
                         ::World.getTime = realTime;
                         D.PendingScriptedOverflow = 0;
                         D.PendingScriptedTime = 0.0;

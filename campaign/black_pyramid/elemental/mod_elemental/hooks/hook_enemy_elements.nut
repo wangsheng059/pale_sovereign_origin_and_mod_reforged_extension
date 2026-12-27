@@ -22,24 +22,10 @@
 // хукать tactical_entity_manager, им же пользуется BP.
 // ============================================================
 
-::mods_hookNewObject("entity/tactical/tactical_entity_manager", function(o)
+::Elemental.processEnemyGear <- function( _e, _t )
 {
-    local _original = o.setupEntity;
-
-    o.setupEntity = function( _e, _t )
-    {
-        _original(_e, _t);
-
-        // Guard — mod must be initialized
-        try {
-            if (!("Elemental" in ::getroottable())) return;
-            if (::Elemental.Mod == null) return;
-        } catch(e) { return; }
-
-        if (_e == null || !_e.isAlive()) return;
-        if (_e.isPlayerControlled()) return;
-
-        // Избегаем повторной обработки
+        if (::Elemental.Mod == null || _e == null || !_e.isAlive() || _e.isPlayerControlled()
+            || ::LocalBlackPyramid.isOwned(_e, _t) || _e.isAlliedWithPlayer()) return;
         if (_e.getFlags().has("Elem_EnemyProcessed")) return;
         _e.getFlags().add("Elem_EnemyProcessed");
 
@@ -83,5 +69,14 @@
         // Превращение BP-боссов в "порождения стихий" удалено
         // как нестабильное. См. комментарий в шапке файла.
         // ══════════════════════════════════════════════════════
+};
+
+::Elemental.HooksMod.hook("scripts/entity/tactical/tactical_entity_manager", function(q)
+{
+    q.setupEntity = @(__original) function( _e, _t )
+    {
+        local ret = __original(_e, _t);
+        ::Elemental.processEnemyGear(_e, _t);
+        return ret;
     };
 });
