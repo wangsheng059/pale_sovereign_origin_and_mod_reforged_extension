@@ -2122,10 +2122,12 @@ FU.applyFlightHitFactors <- function( _skill, _targetTile, _factors )
         }
     }
 
-    if (actorAir && !targetAir && isRangedAtk && sid != "actives.pale_mount_wyvern_spit" && sid != "actives.pale_mount_bone_dragon_breath" && sid != "actives.orc_shaman_totem_gaze")
+    local angle=F==null?0:F.highAngleHit(actor,target,_skill);
+    if (angle!=0 && !this.tooltipContains(_factors,"俯射 "))
     {
-        if (!this.tooltipContains(_factors, "俯射 +5"))
-            _factors.push({ icon = positive, text = ::MSU.Text.colorPositive("俯射 +5") });
+        local label="俯射 "+(angle<0?"−"+(-angle):"+"+angle);
+        _factors.push({icon=angle<0?"ui/tooltips/negative.png":positive,
+            text=angle<0?::MSU.Text.colorNegative(label): ::MSU.Text.colorPositive(label)});
     }
 
     local eagleMarkID = (F != null && "EagleMarkedID" in F) ? F.EagleMarkedID : "effects.pale_eagle_marked";

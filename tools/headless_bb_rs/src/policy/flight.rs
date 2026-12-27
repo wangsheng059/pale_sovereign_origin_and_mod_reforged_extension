@@ -75,7 +75,7 @@ pub fn step_flyer(b: &mut FlatBattleState, uid: usize) -> Option<u8> {
         }
 
         // If still airborne after `step_rider` had no action:
-        // - Ranged player/mirror flying rider: shoot best target in range (`+5` high-angle, unobstructed LOS) or kite.
+        // - Ranged player/mirror flying rider: shoot best target in range (high-angle penalty, unobstructed LOS) or kite.
         // - Melee flying rider (e.g. on takeoff lock `tko == round` or charge cooldown): stage at dive distance `2..=range`
         //   instead of falling through to ground `step_ordinary`!
         if b.actors[uid].is_airborne() {

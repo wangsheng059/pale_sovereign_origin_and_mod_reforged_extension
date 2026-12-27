@@ -1646,7 +1646,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
     }
 
     // -------------------------------------------------------------------------
-    // #108: Anti-Air (-20 RDef, High-Angle +5, Raptor, Wingspan Exposure Floor, Wing Injury, Eagle Mark, Scavenge, Nets/Kraken & Flaming Arrows)
+    // #108: Anti-Air (-20 RDef, High-angle penalty, Raptor, Wingspan Exposure Floor, Wing Injury, Eagle Mark, Scavenge, Nets/Kraken & Flaming Arrows)
     // -------------------------------------------------------------------------
     local function test_108_antiair_wingspan_nets_eagle_vulture_and_fire( _arena, _next )
     {
@@ -1654,7 +1654,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         {
             local ox = _arena.X + 1, oy = _arena.Y + 1;
 
-            // 1. Stance RDef strictly -20 aloft (vs -10 grounded mounted, NEVER -30!), Raptor -15% aloft Jolt / +5% dmg / T3 +1 range, High-Angle +5!
+            // 1. Stance RDef strictly -20 aloft (vs -10 grounded mounted, NEVER -30!), Raptor -15% aloft Jolt / +5% dmg / T3 +1 range, High-angle penalty!
             local raptorRider = spawnMountedFlyer("test_fly_raptor", null, ::Const.Faction.Player, ox, oy, false);
             T.equipLoadout(raptorRider, "scripts/items/weapons/hunting_bow", "scripts/items/ammo/quiver_of_arrows", "scripts/items/armor/linen_tunic", null);
             raptorRider.getBaseProperties().RangedDefense = 30;
@@ -1678,7 +1678,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             T.equipLoadout(grdDummy, "scripts/items/weapons/wooden_stick", null, "scripts/items/armor/linen_tunic", null);
             T.ensureVisible(raptorRider, grdDummy.getTile());
             // Check buildPropertiesForUse (used by BB getHitchance / attackEntity): quick_shot adds its own distance/skill modifiers,
-            // so compare air-to-ground vs air-to-air at identical distance for the +5 high-angle delta, and compare Raptor vs non-Raptor for +5% dmg!
+            // so compare air-to-ground vs air-to-air at identical distance for the mounted high-angle penalty, and compare Raptor vs non-Raptor for +5% dmg!
             local pAirToGrd = raptorRider.getSkills().buildPropertiesForUse(qs, grdDummy);
             local airDummy = spawnMountedFlyer("test_fly_medium", null, ::Const.Faction.Enemy, ox + 3, oy + 1, true);
             T.placeAt(airDummy, ox + 3, oy);
@@ -1686,11 +1686,14 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             local pAirToAir = raptorRider.getSkills().buildPropertiesForUse(qs, airDummy);
             T.placeAt(airDummy, ox + 3, oy + 1);
             T.placeAt(grdDummy, ox + 3, oy);
-            c.eq(pAirToGrd.RangedSkill - pAirToAir.RangedSkill, 5, "air-to-ground physical bow shot gets exactly +5 high-angle hit over air-to-air");
+            c.approx((pAirToGrd.RangedSkill-pAirToAir.RangedSkill)*pAirToGrd.RangedSkillMult*pAirToGrd.TotalAttackToHitMult,-5.0,0.01,"raptor ranged air-to-ground");
+            c.eq(F.highAngleHit(raptorRider,airDummy,qs),0,"air-to-air is unchanged");
             local nonRaptorRider = spawnMountedFlyer("test_fly_medium", null, ::Const.Faction.Player, ox, oy + 1, true);
             T.equipLoadout(nonRaptorRider, "scripts/items/weapons/hunting_bow", "scripts/items/ammo/quiver_of_arrows", "scripts/items/armor/linen_tunic", null);
             local qsNonRaptor = nonRaptorRider.getSkills().getSkillByID("actives.quick_shot");
             local pNonRaptor = nonRaptorRider.getSkills().buildPropertiesForUse(qsNonRaptor, grdDummy);
+            local pFlat = nonRaptorRider.getSkills().buildPropertiesForUse(qsNonRaptor,airDummy);
+            c.approx((pNonRaptor.RangedSkill-pFlat.RangedSkill)*pNonRaptor.RangedSkillMult*pNonRaptor.TotalAttackToHitMult,-10.0,0.01,"normal ranged air-to-ground");
             c.approx(pAirToGrd.DamageRegularMult, pNonRaptor.DamageRegularMult * 1.05, 0.005, "raptor rider bow shot gets +5% DamageRegularMult");
             T.despawnUnit(nonRaptorRider);
             T.despawnUnit(airDummy);
@@ -1707,6 +1710,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             c.eq(grdDummy.getSkills().hasSkill(F.EagleMarkedID), false, "retargeting Eagle Mark removes mark from previous target");
             c.eq(grdDummy2.getSkills().hasSkill(F.EagleMarkedID), true, "new target receives pale_eagle_marked");
             F.landActor(raptorRider, "reset", null, 0);
+            c.eq(F.highAngleHit(raptorRider,grdDummy2,qs),0,"grounded shot has no high-angle modifier");
             c.eq(grdDummy2.getSkills().hasSkill(F.EagleMarkedID), false, "landing immediately clears caster's Eagle Mark");
             T.despawnUnit(grdDummy2);
             T.despawnUnit(raptorRider);

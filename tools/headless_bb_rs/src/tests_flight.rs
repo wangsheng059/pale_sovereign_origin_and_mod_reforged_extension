@@ -372,7 +372,7 @@ fn flight_ranged_rdef_los_cover_high_angle_and_raptor_modifiers() {
     set_airborne(&mut b, 2, false);
     assert_eq!(b.actors[2].rdef, rdef_grounded, "landing restores -10 mounted RDef");
 
-    // High-angle shot (+5 air-to-ground) & Raptor rider (+5% bow/throw damage, -15 airborne move jolt vs -20 grounded move jolt, NO second +5 hit!):
+    // High-angle shots and the independent Raptor damage and movement modifiers:
     let mut gryphon_archer = flying_rider_json(10, 0, 4, 5, "sanctum_gryphon", "gryphon", 4, true, -1, 1.30, 0.75, 9);
     gryphon_archer["isRng"] = json!(true);
     gryphon_archer["isBow"] = json!(true);
@@ -393,7 +393,12 @@ fn flight_ranged_rdef_los_cover_high_angle_and_raptor_modifiers() {
 
     let hc_gryph_still = calc_hitchance(&b2, 0, 2, &p_gryph);
     let hc_rapt_still = calc_hitchance(&b2, 1, 3, &p_rapt);
-    assert_eq!(hc_gryph_still, hc_rapt_still, "Raptor must not stack a second +5 hit bonus on top of +5 high-angle");
+    assert_eq!(hc_rapt_still - hc_gryph_still, 5, "raptor high-angle penalty is five points smaller");
+    let mut grounded = b2.clone();
+    set_airborne(&mut grounded, 0, false);
+    set_airborne(&mut grounded, 1, false);
+    assert_eq!(hc_gryph_still - calc_hitchance(&grounded, 0, 2, &p_gryph), -10);
+    assert_eq!(hc_rapt_still - calc_hitchance(&grounded, 1, 3, &p_rapt), -5);
 
     let (dmg_gryph, _) = expected_damage_against(&b2, 0, 2, &p_gryph);
     let (dmg_rapt, _) = expected_damage_against(&b2, 1, 3, &p_rapt);

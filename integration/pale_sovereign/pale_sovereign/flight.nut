@@ -311,7 +311,7 @@ local F = {
         ["actives.recover_item"] = true
     },
 
-    // Air-to-ground ranged skills that do NOT receive the generic +5 high-ground/elevation high-angle shot bonus (§2.2)
+    // Innate abilities, magic and nets do not use the airborne projectile modifier.
     NoHighAngleShotBonusSkills = {
         ["actives.pale_mount_wyvern_spit"] = true,
         ["actives.pale_mount_bone_dragon_breath"] = true,
@@ -1277,6 +1277,14 @@ F.isFlyingRider <- function( _actor )
 F.isFlyer <- function( _actor )
 {
     return this.isFlyingRider(_actor) || this.isSoloFlyer(_actor);
+};
+
+F.highAngleHit <- function( actor, target, skill )
+{
+    if (!this.isEnabled() || target==null || actor==null || skill==null || !skill.isAttack() || !skill.isRanged() ||
+        !this.isAirborne(actor) || this.isAirborne(target) || skill.getID() in this.NoHighAngleShotBonusSkills) return 0;
+    if (!this.isFlyingRider(actor)) return 5;
+    return this.getFlyerFamilyID(actor)=="raptor"?-5:-10;
 };
 
 F.getFlyerFamilyID <- function( _actor )

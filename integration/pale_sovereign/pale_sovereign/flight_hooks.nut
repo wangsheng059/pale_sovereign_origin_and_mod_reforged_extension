@@ -642,14 +642,11 @@ mod.hook("scripts/skills/skill_container", function(q)
             return p;
 
         local target = unwrap(_targetEntity);
-        local userAir = F.isAirborne(actor);
         local targetAir = target != null && F.isAirborne(target);
+        local highAngle=F.highAngleHit(actor,target,sk);
+        if (highAngle!=0) M.addHitChance(p,highAngle,true);
 
-        // Air-to-ground physical ranged projectile +5 hit bonus (excludes wyvern spit, ember, and nets).
-        if (userAir && target != null && !targetAir && sk.isRanged() && !(sk.getID() in F.NoHighAngleShotBonusSkills))
-            p.RangedSkill += 5;
-
-        // Raptor family innate +5% bow/throwing damage (grounded and airborne; no second +5 hit).
+        // Raptor family innate +5% bow/throwing damage (independent of accuracy).
         if (F.isFlyingRider(actor) && F.getFlyerFamilyID(actor) == "raptor" && sk.isRanged())
         {
             local it = sk.getItem();
@@ -1122,7 +1119,7 @@ mod.hook("scripts/entity/tactical/actor", function(q)
     };
 });
 
-// ───────────────────────── Base Skill Hook (§2.2 Matrix, Scatter, Air-to-Air Melee, High-Angle +5, Raptor) ─────────────────────────
+// ───────────────────────── Base Skill Hook (§2.2 Matrix, Scatter, Air-to-Air Melee, High-angle shots, Raptor) ─────────────────────────
 local verifyOnLayer = function( _self, _verify, _from, _to, _levels, _skipVisibility )
 {
     local level = _self.m.MaxLevelDifference, vis = _self.m.IsVisibleTileNeeded;

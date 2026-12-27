@@ -1952,7 +1952,7 @@ FAI.evaluateFlyingRiderFlightLayer <- function( _behavior, _actor, _role, _curre
 
             if (_role.IsRanged)
             {
-                // Ranged flying rider takes off to escape ground melee pressure (<= 1 enemy) or gain sky LOS & +5 high-angle bonus!
+                // Ranged flying rider takes off to escape ground melee pressure (<= 1 enemy) or gain line of sight. Target scoring uses the live high-angle penalty.
                 if (adjGroundEnemies == 1 || (adjGroundEnemies == 0 && _enemies.len() > 0))
                 {
                     wantTakeOff = true;
