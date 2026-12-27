@@ -408,6 +408,7 @@ F.updateOrders <- function()
         if (h == null || h.Destroyed || g.Epoch != h.Epoch || p.getFlags().get("FH_Group") != uid)
         { this.partyLost(g,false); continue; }
         if (g.State=="escort") continue;
+        if ("Native" in g) { this.nativeDay(g,h,p); continue; }
         if (p.getTile().ID != g.LastTile) { g.LastMove = this.D.Day; g.LastTile = p.getTile().ID; }
         local dest = this.entity(g.Destination);
         if (g.Cargo != "")

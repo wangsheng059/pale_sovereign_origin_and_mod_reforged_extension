@@ -551,6 +551,8 @@ FC.planDailyArenaFlightTwist <- function( _contract )
         pool.push({ ID = "wild_gryphon", Weight = 5, Bonus = 150, Desc = "荒野狮鹫" });
     }
 
+    if ("FH" in S && S.FH.Enabled) pool=pool.filter(@(_,item) S.FH.arenaAllowed(_contract,item.ID));
+    if (pool.len()==0) return;
     if (::Math.rand(1, 100) > this.ArenaDailyTwistChance)
         return;
 
@@ -632,6 +634,8 @@ FC.planTournamentRoundFlightTwist <- function( _contract )
         ];
     }
 
+    if ("FH" in S && S.FH.Enabled) pool=pool.filter(@(_,item) S.FH.arenaAllowed(_contract,item.ID));
+    if (pool.len()==0) return;
     local picked = pool[::Math.rand(0, pool.len() - 1)];
     flags.set("PaleArenaFlying", true);
     flags.set("PaleArenaFlightKind", picked.ID);
@@ -657,6 +661,7 @@ FC.applyArenaFlightEntities <- function( _entities )
     local round = (flags != null && flags.has("PaleArenaFlightRound")) ? flags.getAsInt("PaleArenaFlightRound") : 1;
 
     // Collect enemy indices & faction ID
+    if ("FH" in S && S.FH.Enabled && !S.FH.arenaAllowed(contract,kind)) kind="";
     local enemyIndices = [];
     local enemyFaction = ::Const.Faction.Enemy;
     local hasNomadOrDancer = false;
@@ -677,7 +682,7 @@ FC.applyArenaFlightEntities <- function( _entities )
         return;
 
     // Daily Arena ⑦ fallback: if no beast twist was pre-rolled, >=5 wins nomad/blade-dancer bouts have 40% chance to include 1 eagle-mounted Desert Hawk!
-    if (!isTourney && kind == "" && this.getArenaFightsWon() >= 5 && hasNomadOrDancer && ::Math.rand(1, 100) <= this.ArenaNomadHawkChance)
+    if (!isTourney && kind == "" && this.getArenaFightsWon() >= 5 && hasNomadOrDancer && (!("FH" in S) || !S.FH.Enabled || S.FH.arenaAllowed(contract,"desert_hawk")) && ::Math.rand(1, 100) <= this.ArenaNomadHawkChance)
     {
         kind = "desert_hawk";
         if (flags != null)

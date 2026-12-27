@@ -1,5 +1,19 @@
 // Pale Crusaders world lifecycle: Northern Noble bidirectional alliance, hot-injection, near-town camp placement, HQ spawn, and 3-stage progression.
 local S = ::PaleSovereign;
+S.spawnEdictCompany <- function( fac, tile, name, template, budget, elite, kind )
+{
+    local setup=function(p)
+    {
+        if (kind=="hunt") S.ensureInquisitionSquadElites(p);
+        else S.enforceCrusaderPatrolAuxRatio(p,budget);
+    };
+    if ("FH" in S && S.FH.Ready && S.FH.on("CrusaderLink") && S.crusaderStage()<2 && S.FH.D.Stages[2])
+        return S.FH.spawnFromTemplate(S.FH.getHub("holy"),kind=="edict"?"purge":kind,fac,tile,name,template,budget,elite,setup);
+    local p=fac.spawnEntity(tile,name,false,template,budget,elite);
+    if (p!=null) setup(p);
+    return p;
+};
+
 local mod = S.Mod;
 
 S.crusaderStage <- function()
@@ -1077,14 +1091,13 @@ S.spawnInquisitionHunterSquad <- function( _faction, _mult = 1.0, _nearPlayerRin
         : ::Math.minf(360.0 * lateMult, ::Math.maxf(230.0 * lateMult, 265.0 * _mult * lateMult));
 
     local pName = stage == 1 ? "审判猎杀团" : "圣廷复仇猎杀团";
-    local party = _faction.spawnEntity(spawnTile, pName, false, ::Const.World.Spawn.PaleCrusaderInquisition, ::Math.round(res), 10);
+    local party = this.spawnEdictCompany(_faction,spawnTile,pName,::Const.World.Spawn.PaleCrusaderInquisition,::Math.round(res),10,"hunt");
     if (party == null)
         return null;
 
     party.getFlags().set("PaleInquisitionSquad", true);
     party.setDescription("奉《净世讨伐敕令》追索苍白战团的审判猎杀队，由猎巫人冠军率领随军牧师与圣教精锐组成。");
     party.setMovementSpeed(98.0);
-    this.ensureInquisitionSquadElites(party);
 
     // Search around the player's initial region anchor (16-tile radius, ~5 days) without per-frame lock-on, then return to camp.
     local c = party.getController();
@@ -1162,11 +1175,10 @@ S.spawnCrusaderRoamingPatrol <- function( _faction, _diffMult = 1.0 )
 
     local bonusMiniboss = stage == 1 ? 10 : (stage >= 2 ? 5 : 0);
     local roundedRes = ::Math.round(res);
-    local party = _faction.spawnEntity(origin.getTile(), pName, false, tmpl, roundedRes, bonusMiniboss);
+    local party = this.spawnEdictCompany(_faction,origin.getTile(),pName,tmpl,roundedRes,bonusMiniboss,"patrol");
     if (party == null)
         return null;
 
-    this.enforceCrusaderPatrolAuxRatio(party, roundedRes);
     party.setDescription("奉圣廷敕令巡弋荒野的净世圣教军联合讨伐队，随军编入北方贵族与南方城邦正规协军。");
     party.m.IsAttackableByAI = true;
     party.setMovementSpeed(96.0);
@@ -1221,11 +1233,10 @@ S.spawnEdictCrusadeForces <- function()
             continue;
 
         local res = ::Math.round(::Math.minf(430.0 * lateMult, ::Math.maxf(280.0 * lateMult, 320.0 * mult * lateMult)));
-        local army = fac.spawnEntity(st, "圣教围剿大军", false, ::Const.World.Spawn.PaleCrusaderCrusade, res, 10);
+        local army = this.spawnEdictCompany(fac,st,"圣教围剿大军",::Const.World.Spawn.PaleCrusaderCrusade,res,10,"edict");
         if (army != null)
         {
             ++spawned;
-            this.enforceCrusaderPatrolAuxRatio(army, res);
             army.getFlags().set("PaleInquisitionSquad", true);
             army.setMovementSpeed(96.0);
             local c = army.getController();
@@ -1621,6 +1632,7 @@ mod.hook("scripts/states/tactical_state", function(q)
         {
             local kills = S.get("InquisitionDefeated") + 1;
             S.set("InquisitionDefeated", kills);
+            if ("FH" in S && S.FH.Ready) S.FH.opinion("hunter."+kills,"hunt");
             if (kills >= 2)
             {
                 local hq = S.findCrusaderHQ();

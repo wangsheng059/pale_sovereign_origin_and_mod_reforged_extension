@@ -15,6 +15,9 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
             T.CombatLockEnd = true;
             local F = S.FH, M = S.Mounts;
             F.D.Day=105;
+                foreach (id,g0 in clone F.D.Parties)
+                    if (g0.Source=="holy" && "Native" in g0 && g0.Kind=="patrol")
+                        F.settleParty(F.getHub("holy"),g0,F.entity(g0.ID));
             S.set("CrusaderStage",1);
             local h=F.getHub("holy"), g=F.prepareBorder(h,"grandmaster"), other=F.prepareBorder(h,"witch_master");
             local dummy = clone ::Const.World.Spawn.Troops.BanditThug;

@@ -890,6 +890,8 @@ FC.injectFactionAirSupport <- function( _party, _spawnListID = "" )
     {
         if (!(_troopKey in ::Const.World.Spawn.Troops))
             return false;
+        local fh = "FH" in S && S.FH.Enabled ? S.FH : null;
+        if (fh!=null && !fh.airQuote(_party,_troopKey)) return false;
         local curTroops = _party.getTroops();
         if (curTroops == null)
             return false;
@@ -932,13 +934,22 @@ FC.injectFactionAirSupport <- function( _party, _spawnListID = "" )
         if ((repState.RemovedStr + batchStr) < (repState.AddedStr + minRequiredBudget))
             return false;
 
+        local before=clone curTroops;
         pickedIdx.sort(@(a, b) b <=> a);
         foreach (rmIdx in pickedIdx)
             curTroops.remove(rmIdx);
 
-        local added = ::Const.World.Common.addTroop(_party, { Type = tdef }, false, _allowChamp ? 5 : 0);
-        if (added == null)
+        local added=null, failed=null;
+        try { added=::Const.World.Common.addTroop(_party, { Type=tdef }, false, _allowChamp?5:0); }
+        catch (e) { failed=e; }
+        if (failed!=null || added==null || curTroops.find(added)==null || fh!=null && !fh.airQuote(_party,_troopKey,true))
+        {
+            curTroops.clear();
+            curTroops.extend(before);
+            try { _party.updateStrength(); } catch(ignore) {}
+            if (failed!=null) throw failed;
             return false;
+        }
         added.PaleFlightInjectedTroop <- true;
         repState.RemovedStr += batchStr;
         repState.AddedStr += ("Strength" in added && added.Strength > 0) ? added.Strength : uStr;
@@ -1136,6 +1147,7 @@ if (!("FlightFinalizeWrapped" in E))
     local origFinalizeWorldEntity = E.finalizeWorldEntity;
     E.finalizeWorldEntity = function( _entity, _options = null )
     {
+        if ("FH" in S && S.FH.Ready && S.FH.deferRoll(_entity,_options)) return null;
         local opts = _options != null ? _options : {};
         local incremental = "Incremental" in opts && opts.Incremental == true;
         if (!incremental && _entity != null && !::MSU.isNull(_entity))

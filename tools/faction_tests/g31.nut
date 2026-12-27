@@ -25,6 +25,9 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                 c.eq(F.prepareBorder(h,"grandmaster"),null,"stage 0");
                 S.set("CrusaderStage",1);
                 D.Day=120;
+                foreach (id,g0 in clone F.D.Parties)
+                    if (g0.Source=="holy" && "Native" in g0 && g0.Kind=="patrol")
+                        F.settleParty(F.getHub("holy"),g0,F.entity(g0.ID));
                 foreach (pool,_ in h.Balance) h.Balance[pool]=400;
                 local a=create("grandmaster"), b=create("witch_master");
                 c.eq(h.Away.len(),2,"two leaders");

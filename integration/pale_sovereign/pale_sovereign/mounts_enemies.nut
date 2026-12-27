@@ -1350,6 +1350,7 @@ E.rollTroopArray <- function( _troops, _options = null )
             continue;
         ++summary.Total;
 
+        if ("FH_Profile" in tr && "FH_UnitUID" in tr) continue;
         if (!force && (("PaleMountDecided" in tr && tr.PaleMountDecided == true) || this.isMountedScript(tr.Script)))
         {
             if (this.isMountedScript(tr.Script))
@@ -1579,7 +1580,14 @@ E.getWorldIntel <- function( _entity )
         local mountID = null;
         local famID = null;
         local dispName = null;
-        if (tr.Script in this.MountedToMeta)
+        if ("FH_Profile" in tr && tr.FH_Profile.Mount!="")
+        {
+            mountID=tr.FH_Profile.Mount;
+            famID=this.mountFamilyOf(mountID);
+            dispName=this.mountDisplayName(mountID);
+            ++intel.MountedCount;
+        }
+        else if (tr.Script in this.MountedToMeta)
         {
             mountID = this.MountedToMeta[tr.Script].Mount;
             famID = this.mountFamilyOf(mountID);
