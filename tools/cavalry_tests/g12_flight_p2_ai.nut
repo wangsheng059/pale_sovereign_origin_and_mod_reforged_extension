@@ -2593,6 +2593,67 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             c.ok(!sk.isUsable() && choose() == null, "honor cooldown after the actual cast");
         });
         sweepArenaUnits();
+
+        T.caseRun(200, "plan_a_evaluation_scope_and_hold", function(c)
+        {
+            local line = T.findStraightLine(arena, 5).Tiles;
+            local actor = riderAt("undead_gryphon", line[0]);
+            local a = riderAt("pegasus", line[1], enemy), b = riderAt("pegasus", line[4], enemy);
+            local beh = prepareAIAgent(actor);
+            local role = AI.getRoleProfile(actor), state = M.getState(actor);
+            actor.setActionPoints(3);
+            T.ensureVisible(actor, a.getTile());
+            T.ensureVisible(actor, b.getTile());
+            c.ok(AI.PlanA.keepAirContact(actor, role, [a, b]), "spare AP is not a reason to release a pinned flier");
+            actor.setHitpoints(5);
+            c.ok(!AI.PlanA.keepAirContact(actor, role, [a, b]), "keep evacuation available at low HP");
+            actor.setHitpoints(actor.getHitpointsMax());
+            actor.setActionPoints(actor.getActionPointsMax());
+            local calls = 0, real = beh.queryTargetValue;
+            beh.queryTargetValue = function(who, foe, attack = null)
+            {
+                ++calls;
+                return real.call(this, who, foe, attack);
+            };
+            local skill = M.getChargeAttack(actor), fee = M.chargeCost(state, actor);
+            AI.openCache(beh, actor, [a, b]);
+            local v1 = AI.querySafeTargetValue(beh, actor, a, skill);
+            local v2 = AI.querySafeTargetValue(beh, actor, a, skill);
+            c.ok(v1 == v2 && calls == 1, "score one skill and target only once per evaluation");
+            AI.querySafeTargetValue(beh, actor, b, skill);
+            c.eq(calls, 2, "different targets have their own values");
+            c.ok(::MSU.isEqual(AI.previewSwing(actor), skill)
+                && AI.previewChargeCost(state, actor).AP == fee.AP
+                && AI.previewChargeCost(state, actor).RiderFatigue == fee.RiderFatigue
+                && AI.previewChargeCost(state, actor).MountFatigue == fee.MountFatigue, "live attack and cost preserved");
+            AI.closeCache();
+            AI.openCache(beh, actor, [a, b]);
+            AI.querySafeTargetValue(beh, actor, a, skill);
+            AI.closeCache();
+            beh.queryTargetValue = real;
+            c.eq(calls, 3, "the next evaluation must query again");
+            local walker = T.spawnUnit("scripts/entity/tactical/player", player, line[2].SquareCoords.X, line[2].SquareCoords.Y);
+            disableAsyncVSE(walker);
+            walker.setStartValuesEx(["pale_crypt_longbow_background"], false);
+            walker.getFlags().set("PalePermanentUndead", true);
+            walker.getFlags().set("undead", true);
+            T.equipLoadout(walker, "scripts/items/weapons/war_bow", "scripts/items/ammo/quiver_of_arrows",
+                "scripts/items/armor/padded_leather", null);
+            walker.setActionPoints(walker.getActionPointsMax());
+            walker.setFatigue(0);
+            walker.m.IsControlledByPlayer = true;
+            walker.enableAIControl();
+            c.ok(AI.PlanA.controls(walker) && !AI.PlanA.needsBaseline(walker, AI.getRoleProfile(walker)),
+                "regular bow shots stay with the ordinary attack evaluator");
+            T.equipLoadout(walker, "scripts/items/weapons/fighting_spear", null, "scripts/items/armor/mail_shirt", null);
+            T.givePerk(walker, "scripts/skills/perks/perk_mastery_spear");
+            walker.getSkills().update();
+            walker.setActionPoints(walker.getActionPointsMax());
+            c.ok(AI.PlanA.needsBaseline(walker, AI.getRoleProfile(walker)), "a real spearwall needs comparison");
+            walker.cancelAIControl();
+            c.ok(!AI.PlanA.controls(walker), "manual control restores the normal path");
+        });
+        sweepArenaUnits();
         next();
     }
 
