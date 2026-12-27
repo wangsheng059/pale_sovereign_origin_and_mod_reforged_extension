@@ -53,7 +53,7 @@ F.newParty <- function( h, origin, target, kind, label, members, uid = null )
         Target = target.getID(), Destination = target.getID(), Contributors = [h.UID], Members = members, Start = this.D.Day,
         Ends = this.D.Day + 14, Hours = 0, State = "outbound", LastMove = this.D.Day, LastTile = t.ID,
         Battle = "", Cargo = "", Facility = "", PatrolRole = "", OriginSize = members.len(), Power = 0, Objective = "",
-        Committed = false, Mission = "", Bonus = 0, Allies = [], Part = 0, StartPower = 0, Recall = false, Intel = null, Chase = null, Limit = this.period(this.D.Day)[9] };
+        Committed = false, Mission = "", Bonus = 0, Allies = [], Part = 0, StartPower = 0, Recall = false, Tier = 0, CrisisEpoch = 0, Intel = null, Chase = null, Limit = this.period(this.D.Day)[9] };
     try
     {
         local flags = p.getFlags();

@@ -161,7 +161,7 @@ F.chargeNative <- function( ctx, p, extra=false )
     local g=known==null?{ UID=id, ID=p.getID(), Kind=ctx.Kind, Name=p.getName(), Source=h.UID, Owner=h.Owner, Epoch=h.Epoch,
         Target=h.ID, Destination=h.ID, Contributors=[h.UID], Members=[], Start=this.D.Day, Ends=this.D.Day+30,
         LastMove=this.D.Day, LastTile=p.getTile().ID, Hours=0, State="native", Battle="", Cargo="", Facility="", PatrolRole="", OriginSize=0, Power=0, Objective="", Committed=false,
-        Mission=ctx.Kind, Bonus=0, Allies=[], Part=0, StartPower=0, Recall=false, Native=true }:clone known;
+        Mission=ctx.Kind, Bonus=0, Allies=[], Part=0, StartPower=0, Recall=false, Native=true, Tier=0, CrisisEpoch=0, Intel=null, Chase=null, Limit=this.period(this.D.Day)[9] }:clone known;
     g.Members=clone g.Members;
     g.Members.extend(ctx.Members);
     g.OriginSize+=ctx.Members.len();

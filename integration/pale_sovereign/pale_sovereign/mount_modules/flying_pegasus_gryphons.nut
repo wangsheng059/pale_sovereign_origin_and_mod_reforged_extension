@@ -520,7 +520,7 @@ FC.registerEntity("WildGryphon", "荒野狮鹫", "荒野狮鹫", "wild_gryphon_o
 
 FC.queueDynamicUnit({ ID = "Unit.Pale.NoblePegasusScout", Troop = "NoblePegasusScout", Figure = "figure_noble_01", StartingResourceMin = 200 });
 FC.queueDynamicUnit({ ID = "Unit.Pale.NoblePegasusKnight", Troop = "NoblePegasusKnight", Figure = "figure_noble_02", StartingResourceMin = 260 });
-FC.queueDynamicUnit({ ID = "Unit.Pale.NobleGryphonKnight", Troop = "NobleGryphonKnight", Figure = "figure_gryphon", StartingResourceMin = 350 });
+FC.queueDynamicUnit({ ID = "Unit.Pale.NobleGryphonKnight", Troop = "NobleGryphonKnight", Figure = "figure_gryphon", StartingResourceMin = 420 });
 FC.queueDynamicUnit({ ID = "Unit.Pale.WildGryphon", Troop = "WildGryphon", Figure = "figure_gryphon" });
 
 FC.queueDynamicBlock({

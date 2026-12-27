@@ -134,26 +134,38 @@ F.readyRole <- function( h, u )
     if (h.Kind=="south" && (u.Role=="gunner" || u.Role=="mortar") && (!this.operating(h,2) || h.Balance.AlchemyPowder<80)) return false;
     return true;
 };
-F.chooseRider <- function( h, air, i, strength, day )
+F.chooseRider <- function( h, air, i, strength, day, kind="patrol", rng=null )
 {
     if (air && (!S.Flight.isEnabled() || day<45)) return null;
+    local late=day>=150;
+    local roll=function(n){return rng==null?::Math.rand(1,n):rng.nextInt(1,n);};
     switch (h.Kind)
     {
         case "court":
             if (air)
             {
                 if (strength<150) return null;
-                if (day>=60 && strength>=220 && (i%2==0 || this.D.Court.Faction=="bat")) return ["hunter","sky_hunter_bat"];
+                local elite=this.D.Court.Faction=="bat" && (kind=="wing_raid" || kind=="joint" || kind=="hunt" || kind=="expedition");
+                if (day>=60 && strength>=220 && roll(100)<=(elite?55:30)) return ["hunter","sky_hunter_bat"];
                 return ["bat_rider","cave_bat"];
             }
             return i%2==0 ? ["rider","dire_mount_wolf"] : ["rider","venomfang_spider"];
         case "north":
+        {
             if (!air) return day>=60 ? ["knight","knight_warhorse"] : ["squire","warhorse"];
-            if (day>=85 && strength>=350 && i%3==0) return ["gryphon","royal_gryphon"];
-            if (day>=65 && strength>=260 && i%2==0) return ["pegasus","royal_pegasus"];
-            return day>=50 && strength>=200 ? ["scout","pegasus"] : null;
+            if (day<50 || strength<200) return null;
+            local light=late?30:50, mid=day>=65 && strength>=260?(late?45:35):0, high=day>=100 && strength>=420?(late?25:15):0;
+            local draw=roll(light+mid+high);
+            if (draw<=light) return ["scout","pegasus"];
+            if (draw<=light+mid) return ["pegasus","royal_pegasus"];
+            return ["gryphon","royal_gryphon"];
+        }
         case "south":
-            if (air) return day>=60 && strength>=220 ? ["eagle",day>=100 && i==0 ? "golden_eagle" : "desert_eagle"] : null;
+            if (air)
+            {
+                if (day<60 || strength<220) return null;
+                return ["eagle",day>=100 && roll(100)<=(late?35:25)?"golden_eagle":"desert_eagle"];
+            }
             return i%3==1 ? ["serpent","serpent_mount"] : ["camel","war_camel"];
         case "holy":
             if (air) return day>=65 ? ["templar","sanctum_pegasus"] : null;
@@ -161,7 +173,6 @@ F.chooseRider <- function( h, air, i, strength, day )
     }
     return null;
 };
-
 F.limits <- function( n, day )
 {
     local r = this.period(day)[5];
@@ -192,7 +203,7 @@ F.template <- function( h, kind, n, tier = 0, share = 100 )
         local add=::Math.min(n*change.Percent/100,n/4-wanted);
         for (local j=0;j<add && first<n;++j)
         {
-            local spec=this.counterUnit(h,change.Key,j), u=this.unit(h,spec[0],spec[1]);
+            local spec=this.counterUnit(h,change.Key,j,kind), u=this.unit(h,spec[0],spec[1]);
             if (!this.readyRole(h,u)) continue;
             local mounted=u.Mount!="" && u.Role!="spider", flying=mounted && S.Flight.isFlyingMount(u.Mount);
             if (mounted && (riders>=limits[2] || (flying?air>=limits[1]:grounded>=limits[0]))) continue;
@@ -215,7 +226,7 @@ F.template <- function( h, kind, n, tier = 0, share = 100 )
     {
         local fly=air<limits[1] && (grounded>=limits[0] || riders%2==0);
         if (!fly && grounded>=limits[0]) break;
-        local spec=this.chooseRider(h,fly,fly?air:grounded,force,d);
+        local spec=this.chooseRider(h,fly,fly?air:grounded,force,d,kind);
         if (spec==null && fly && grounded<limits[0]) { spec=this.chooseRider(h,false,grounded,force,d); fly=false; }
         if (spec==null) continue;
         local u=this.unit(h,spec[0],spec[1]), old=members[i];

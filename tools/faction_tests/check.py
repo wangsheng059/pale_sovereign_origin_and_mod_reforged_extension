@@ -42,10 +42,14 @@ def run():
         output.mkdir(exist_ok=True)
         errors = []
         for group in args.groups:
-            code = int(group.removeprefix("g"))
-            name = f"g{code}"
+            name = group
             path = Path(__file__).with_name(name + ".nut")
-            suite.GROUPS[name] = {"file": str(path), "title": "Faction " + name}
+            if path.exists():
+                suite.GROUPS[name] = {"file": str(path), "title": "Faction " + name}
+            elif name in suite.GROUPS:
+                path = suite.TESTS_DIR / suite.GROUPS[name]["file"]
+            else:
+                raise ValueError("Unknown test group " + name)
             print("Candidate", suite.digest(before), flush=True)
             verdict = suite.run_live_once(name, args.timeout, min(args.timeout, 115))
             assert before == suite.package_hashes()

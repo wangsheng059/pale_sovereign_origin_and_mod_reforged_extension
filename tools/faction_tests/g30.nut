@@ -47,6 +47,13 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                             if (!F.arriveRepair(g,h)) F.partyLost(g,false);
                             continue;
                         }
+                        if ("Native" in g)
+                        {
+                            c.eq(g.Tier,0,"native does not use treasury mobilization");
+                            F.nativeDay(g,h,p);
+                            if (g.Recall) F.settleParty(h,g,p);
+                            continue;
+                        }
                         if (g.Kind=="border" || g.Kind=="retinue" || g.Kind=="auction") { F.goHome(g,p); F.settleParty(h,g,p); continue; }
                         if (g.State=="returning") { F.settleParty(h,g,p); continue; }
                         local k=F.missionClass(g.Kind);

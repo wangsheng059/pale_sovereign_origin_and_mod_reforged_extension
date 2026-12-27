@@ -8,11 +8,11 @@ F.Anti <- {
     holy = { air=["hunter",""], heavy=["templar",""], ranged=["oath",""], undead=["judge",""], giant=["judge",""], spirit=["inquisitor",""] },
     court = { air=["hunter","sky_hunter_bat"], heavy=["rider","venomfang_spider"], ranged=["rider","dire_mount_wolf"], undead=["shaman",""], giant=["overseer",""], spirit=["shaman",""] }
 };
-F.counterUnit <- function( h, key, i )
+F.counterUnit <- function( h, key, i, kind="" )
 {
     if (key=="air" && h.Kind=="south" && i%2==1 && S.Flight.isEnabled() && this.operating(h,0)) return ["eagle","golden_eagle"];
     if (key=="air" && h.Kind=="north" && i%2==1 && S.Flight.isEnabled() && this.operating(h,0)) return ["pegasus","royal_pegasus"];
-    if (key=="heavy" && h.Kind=="court" && i%2==1 && this.operating(h,2)) return ["spider","wild_giant_spider"];
+    if (key=="heavy" && h.Kind=="court" && kind!="tide" && this.missionClass(kind)>=2 && i%2==1 && this.operating(h,2)) return ["spider","wild_giant_spider"];
     return this.Anti[h.Kind][key];
 };
 F.counterChoices <- function( h, day )
