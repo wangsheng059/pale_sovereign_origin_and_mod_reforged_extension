@@ -565,6 +565,7 @@ E.isHQSancGryphonAwarded <- function()
 
 E.awardHQSancGryphon <- function( _lootTable = null )
 {
+    if ("FH" in S && "validHQWin" in S.FH && !S.FH.validHQWin()) return null;
     if (!F.isEnabled() || this.isHQSancGryphonAwarded())
         return null;
     if (!("sanctum_gryphon" in M.Mounts))

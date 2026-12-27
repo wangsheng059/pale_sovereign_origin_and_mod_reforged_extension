@@ -1,0 +1,529 @@
+local S = ::PaleSovereign, F = S.FH, C = ::Conquest, M = S.Mounts;
+
+F.waveBudget <- function( players, allies, pets, enemies, reserved = 8, legal = 32 )
+{
+    local room = ::Math.max(0,56 - players - allies - pets - ::Math.max(8,reserved));
+    local count = ::Math.max(0,::Math.min(32,::Math.min(legal,::Math.min(room,enemies))));
+    local fallback = count < 8 && enemies > 0;
+    if (fallback) count = ::Math.max(0,::Math.min(legal,::Math.min(12,enemies)));
+    return { First = count, PlanA = fallback || count < enemies || players + allies + pets + enemies > 64, Soft = room };
+};
+F.battleSession <- function( uid, h, role, team, group = null )
+{
+    local scene = h.Kind == "court" ? "court" : (h.Kind == "north" ? "citadel" : (h.Kind == "south" ? "city" : "aerie"));
+    return { UID = uid, Hub = h.UID, Epoch = h.Epoch, Kind = role, Team = team, Group = group, Scene = scene,
+        PendingWaves = [], Waiting = {}, Actors = {}, Outcomes = {}, Enlisted = {}, PlanA = false, Blocked = 0,
+        Round = 0, Next = 2, Reserved = {}, InWave = false, Started = false, Completed = false, Unresolved = false, Disengaged = false,
+        Mist = false, BatReserve = 0, BatUsed = 0, BatActors = [], Deferred = [], Additional = {}, Exchanged = false, ThreeWay = false };
+};
+F.playerCount <- function()
+{
+    local n = 0;
+    foreach (a in ::World.getPlayerRoster().getAll())
+        if (a != null && !::MSU.isNull(a) && a.isAlive() && a.getPlaceInFormation() >= 0 && a.getPlaceInFormation() < 18) ++n;
+    return n;
+};
+F.battleList <- function( h )
+{
+    local out = [];
+    foreach (u in h.Roster)
+        if (this.present(h,u)) out.push(u);
+    return out;
+};
+F.preflight <- function( site, r )
+{
+    local h = this.of(site);
+    if (h == null || r.Defense) return true;
+    if (this.Active != null || h.Destroyed || h.Frozen || h.Epoch != r.ExpectedEpoch || this.battleList(h).len() == 0) return false;
+    r.FH_Hub <- h.UID;
+    return true;
+};
+F.lockBats <- function( h, b )
+{
+    if (h.Kind != "court" || !this.operating(h,0) || !S.Flight.isEnabled()) return;
+    local n = ::Math.min(4,this.available(h,"BatBrood",true)/4);
+    if (n <= 0) return;
+    if (this.reserve(h,"bats." + b.UID,{ BatBrood = n * 4 },true)) b.BatReserve = n;
+};
+F.closeBats <- function( b )
+{
+    if (b.BatReserve <= 0) return;
+    local h = this.getHub(b.Hub);
+    if (h != null && b.Epoch == h.Epoch)
+    {
+        if (b.BatUsed == 0) this.cancel(h, "bats." + b.UID);
+        else this.commit(h, "bats." + b.UID, { BatBrood = b.BatUsed * 4 }, "bat_summon");
+    }
+    b.BatReserve = 0;
+};
+F.prepareWaves <- function( h, b, troops, players, allies, pets, legal = 32 )
+{
+    local plan = this.waveBudget(players,allies,pets,troops.len(),8,legal);
+    b.PlanA = b.PlanA || plan.PlanA;
+    if (plan.First == 0) return [];
+    local ready = [];
+    foreach (i,t in troops)
+    {
+        local key = t.FH_UnitUID;
+        b.Enlisted[key] <- true;
+        if (i < plan.First) ready.push(t);
+        else { b.PendingWaves.push(t); b.Waiting[key] <- true; }
+    }
+    foreach (t in troops)
+        if (t.FH_Profile.Role == "goblin_arch_shaman_boss") { this.lockBats(h,b); break; }
+    return ready;
+};
+F.deploy <- function( s, r, p )
+{
+    local h = this.of(s);
+    if (h == null || r.Defense) return false;
+    local b = this.battleSession(r.BattleUID,h,"assault",::Const.Faction.Enemy);
+    local troops = [];
+    foreach (u in this.battleList(h)) troops.push(this.troop(h,u,b.Team));
+    this.Active = b;
+    p.Entities = this.prepareWaves(h,b,troops,this.playerCount(),0,0);
+    p.FH_Scene <- b.Scene;
+    return true;
+};
+F.cancelBattle <- function( r )
+{
+    if (this.Active == null || this.Active.UID != r.BattleUID) return;
+    this.closeBats(this.Active);
+    this.Active = null;
+};
+F.activeCount <- function()
+{
+    local n = 0;
+    foreach (a in ::Tactical.Entities.getAllInstancesAsArray())
+        if (a != null && !::MSU.isNull(a) && a.isAlive() && !a.isDying() && a.isPlacedOnMap()) ++n;
+    return n;
+};
+F.openTile <- function( tile )
+{
+    if (tile == null || !tile.IsEmpty || tile.IsOccupiedByActor || tile.Type == ::Const.Tactical.TerrainType.Impassable
+        || tile.Type == ::Const.Tactical.TerrainType.DeepWater || this.Active != null && tile.ID in this.Active.Reserved) return false;
+    if (tile.Properties.Effect != null && tile.Properties.Effect.Type == "fire") return false;
+    return true;
+};
+F.edgeSlots <- function( expanded )
+{
+    local size = ::Tactical.getMapSize(), seats = [], friends = ::Tactical.Entities.getInstancesOfFaction(::Const.Faction.Player);
+    for (local x = size.X - 2; x >= ::Math.max(1,size.X - (expanded ? 9 : 4)); --x)
+    for (local y = 1; y < size.Y-1; ++y)
+    {
+        local tile = ::Tactical.getTileSquare(x,y);
+        if (!this.openTile(tile)) continue;
+        local safe = false;
+        for (local i=0;i<6;++i)
+            if (tile.hasNextTile(i) && ::Math.abs(tile.getNextTile(i).Level - tile.Level) <= 1 && tile.getNextTile(i).Type != ::Const.Tactical.TerrainType.Impassable && tile.getNextTile(i).Type != ::Const.Tactical.TerrainType.DeepWater) { safe = true; break; }
+        if (!safe) continue;
+        foreach (a in friends)
+            if (a != null && !::MSU.isNull(a) && a.isPlacedOnMap() && a.getTile().getDistanceTo(tile) < (expanded ? 2 : 3)) { safe = false; break; }
+        if (safe) seats.push(tile);
+    }
+    return seats;
+};
+F.findUnit <- function( hubID, key, group = "" )
+{
+    local h = this.getHub(hubID);
+    if (h == null) return null;
+    if (group != "" && group in this.D.Parties)
+        foreach (u in this.D.Parties[group].Members) if (u.UID == key) return u;
+    foreach (u in h.Roster) if (u.UID == key) return u;
+    foreach (g in this.D.Parties)
+        foreach (u in g.Members) if (u.UID == key) return u;
+    return null;
+};
+F.applyRecord <- function( a, u, d, st )
+{
+    if (u == null) return;
+    local ratio = @(x,r) ::Math.max(0,::Math.floor((x*r+999)/1000).tointeger());
+    a.setHitpoints(::Math.max(1,ratio(a.getHitpointsMax(),u.HP)));
+    foreach (row in [[::Const.ItemSlot.Head,u.Head],[::Const.ItemSlot.Body,u.Body]])
+    {
+        local it = a.getItems().getItemAtSlot(row[0]);
+        if (it == null) continue;
+        local limit = ::Math.min(row[1],1000-d.Penalty);
+        it.setCondition(ratio(it.getConditionMax(),limit));
+    }
+    if (st != null && st.Riding && st.Record != null)
+    {
+        local rec = st.Record;
+        rec.Dur = ::Math.max(1, ratio(rec.DurMax,u.Durability));
+        if (rec.Armor != null && rec.Armor in M.Armors)
+            rec.ArmorVal = ratio(M.Armors[rec.Armor].Armor,u.ArmorHP);
+    }
+    a.getSkills().update();
+};
+F.approveActor <- function( actor, d )
+{
+    local a = actor instanceof ::WeakTableRef ? actor.get() : actor;
+    if (a == null || ::MSU.isNull(a) || !a.isAlive()) return false;
+    if (a.m.PaleApprovedMountID != null) return true;
+    local m = d.Mount, armor = d.Armor, unit = this.findUnit(d.SourceHubUID,d.UnitUID);
+    local st = M.getState(a);
+    if (m != "" && (!(m in M.Mounts) || !M.Enemies.isEnemyMountsEnabled() && d.Role != "grandmaster" || M.getEffectiveMountProps(m).LimitWeight && M.getWeight(a)>30)) m = "";
+    if (st != null && st.Riding && st.Mount.ID != m) { M.detach(a); st = null; }
+    if (m != "" && (st == null || !st.Riding))
+    {
+        local rec = M.newRecord(m,{ Source = "enemy", FactoryGiven = true, Champ = !d.Boss && unit != null && unit.Bloodline });
+        if (armor != "" && armor in M.Armors && M.checkArmor(m,armor) == null) M.putArmor(rec,M.newArmorRecord(armor,{ Source = "enemy" }));
+        if (!d.Boss && !a.getSkills().hasSkill("perk.pale_mounted_combat"))
+            this.giveSkill(a,"perks/perk_pale_mounted_combat");
+        st = M.attach(a,rec,{ Unit = d.Role, IsEnemyMount = true });
+    }
+    local approved = st != null && st.Riding ? st.Mount.ID : "";
+    a.m.PaleApprovedMountID = approved;
+    a.getFlags().set("FH_Approved",approved);
+    if (d.Boss && d.Role in this.BossData)
+    {
+        a.getFlags().set("FH_NoCapture",true);
+        if (st != null && st.Record != null) st.Record.FH_NoCapture <- true;
+    }
+    this.applyRecord(a,unit,d,st);
+    local b = this.Active;
+    if (b != null && d.UnitUID in b.Enlisted)
+    {
+        b.Started = true;
+        b.Actors[d.UnitUID] <- ::WeakTableRef(a);
+        b.Outcomes[d.UnitUID] <- { ActorID = a.getID(), Role = d.Role, Boss = d.Boss, Mount = approved, Expected = d.Mount, Dead = false,
+            HP = 1000, Head = 1000, Body = 1000, Durability = 1000, ArmorHP = 1000, WoundedWing = false, Source = d.SourceHubUID };
+        if (d.UnitUID in b.Waiting) delete b.Waiting[d.UnitUID];
+    }
+    return true;
+};
+F.lockOrdinaryMount <- function( a )
+{
+    if (a == null || ::MSU.isNull(a) || a.m.PaleApprovedMountID != null || !a.isAlive()) return;
+    local st = M.getState(a);
+    a.m.PaleApprovedMountID = st != null && st.Riding ? st.Mount.ID : "";
+};
+F.snapActor <- function( a, dead = false )
+{
+    local b = this.Active;
+    if (b == null || a == null || ::MSU.isNull(a)) return;
+    local key = a.getFlags().get("FH_UnitUID");
+    if (key == null || !(key in b.Outcomes)) return;
+    local o = b.Outcomes[key];
+    if (o.ActorID != a.getID() || o.Dead) return;
+    local pct = @(n,denom) denom <= 0 ? 0 : ::Math.max(0,::Math.min(1000,::Math.floor(n * 1000.0 / denom).tointeger()));
+    o.Dead = dead || !a.isAlive() || a.isDying();
+    o.HP = o.Dead ? 0 : pct(a.getHitpoints(),a.getHitpointsMax());
+    foreach (entry in [["Head",::Const.ItemSlot.Head],["Body",::Const.ItemSlot.Body]])
+    {
+        local it = a.getItems().getItemAtSlot(entry[1]);
+        if (it != null) o[entry[0]] = pct(it.getCondition(),it.getConditionMax());
+        else if (o.Role == "spider") o[entry[0]] = pct(a.getArmor(entry[0] == "Head" ? ::Const.BodyPart.Head : ::Const.BodyPart.Body),entry[0] == "Head" ? 110 : 135);
+        else o[entry[0]] = 0;
+    }
+    if (o.Mount != "")
+    {
+        local st = M.getState(a);
+        if (st == null || st.Record == null || st.Record.Dur <= 0) { o.Durability = 0; o.ArmorHP = 0; }
+        else
+        {
+            o.Durability = pct(st.Record.Dur,st.Record.DurMax);
+            o.ArmorHP = st.Record.Armor in M.Armors ? pct(st.Record.ArmorVal,M.Armors[st.Record.Armor].Armor) : 0;
+            o.WoundedWing = S.Flight.isFlyingMount(o.Mount) && o.Durability <= 350;
+        }
+    }
+};
+F.beginWave <- function( b, round, force = false )
+{
+    if (b == null || b.InWave || b.Completed || b.Disengaged || b.PendingWaves.len() == 0 || b.Round == round
+        || !force && round < b.Next || ::Tactical.Entities.getInstancesOfFaction(::Const.Faction.Player).len() == 0) return 0;
+    b.InWave = true;
+    b.Round = round;
+    local entered = 0, failed = null;
+    try
+    {
+        local seats = this.edgeSlots(b.Blocked >= 2);
+        local budget = ::Math.max(0,::Math.min(12, 64 - this.activeCount()));
+        while (b.PendingWaves.len() > 0 && entered < budget && seats.len() > 0)
+        {
+            local tile = seats.remove(0);
+            if (!this.openTile(tile)) continue;
+            local t = b.PendingWaves[0];
+            b.Reserved[tile.ID] <- true;
+            local a = ::Tactical.spawnEntity(t.Script,tile.Coords.X,tile.Coords.Y);
+            delete b.Reserved[tile.ID];
+            if (a == null || ::MSU.isNull(a)) continue;
+            ::Tactical.Entities.setupEntity(a,t);
+            this.approveActor(a,t.FH_Profile);
+            b.PendingWaves.remove(0);
+            a.getSkills().onCombatStarted();
+            a.setActionPoints(0);
+            a.setDirty(true);
+            ++entered;
+        }
+    }
+    catch (e) { failed=e; }
+    b.Reserved.clear();
+    b.InWave = false;
+    b.Next = round + (entered > 0 ? 2 : 1);
+    b.Blocked = entered > 0 ? 0 : b.Blocked+1;
+    if (b.Blocked >= 3 || failed != null)
+    {
+        foreach (t in b.PendingWaves)
+            if (t.FH_UnitUID in b.Waiting) b.Deferred.push(t.FH_UnitUID);
+        b.Unresolved = b.Deferred.len() != 0;
+        b.PendingWaves.clear();
+        if (b.Unresolved) ::Tactical.EventLog.log("增援在战场外受阻，尚有 " + b.Deferred.len() + " 名守军退守内城。");
+    }
+    if (failed != null) throw failed;
+    if (entered > 0) ::Tactical.EventLog.log("守军派出 " + entered + " 名增援。");
+    return entered;
+};
+F.collectBattle <- function( b )
+{
+    if (b == null || b.Completed) return;
+    foreach (key,ref in b.Actors)
+        if (ref != null && !ref.isNull()) this.snapActor(ref.get());
+    b.Completed = true;
+};
+F.settleRoster <- function( b, result )
+{
+    if (b == null || b.Exchanged) return;
+    local h = this.getHub(b.Hub);
+    if (h == null || h.Epoch != b.Epoch) { result.Valid = false; this.closeBats(b); return; }
+    b.Exchanged = true;
+    this.collectBattle(b);
+    this.closeBats(b);
+    foreach (key,_ in b.Enlisted)
+    {
+        if (!(key in b.Outcomes))
+        {
+            result.Absent.push(key);
+            b.Unresolved = true;
+            continue;
+        }
+        local out = b.Outcomes[key], u = this.findUnit(out.Source,key,b.Group == null ? "" : b.Group);
+        if (u == null) { b.Unresolved = true; continue; }
+        result.Entered.push(key);
+        u.LastHit = this.D.Day;
+        if (out.Dead)
+        {
+            result.Dead.push(key);
+            if (out.Boss && out.Role in this.BossData && (b.Kind == "location" || b.Kind == "assault"))
+                h.FirstKills[out.Role] <- b.UID;
+            u.Alive = false;
+            u.InService = false;
+            u.HP = 0;
+            if (u.Mount != "") this.refundMount(u,true);
+        }
+        else
+        {
+            result.Retreated.push(key);
+            foreach (field in ["HP","Head","Body"]) u[field] = out[field];
+            if (out.Mount != "")
+            {
+                u.Durability = out.Durability;
+                u.ArmorHP = out.ArmorHP;
+                u.WoundedWing = out.WoundedWing;
+                if (u.Durability == 0) this.refundMount(u,true);
+            }
+        }
+        if (out.Role != u.Role || out.Mount != u.Mount) result.Downgraded.push(key);
+    }
+    if (b.Unresolved || b.PendingWaves.len() > 0 || result.Entered.len() == 0 || b.Disengaged)
+    {
+        result.Valid = false;
+        result.Outcome = b.Disengaged ? "retreat" : "partial";
+    }
+    h.LastBattle = this.D.Day;
+    result.SourceEpoch <- b.Epoch;
+    result.Bosses <- [];
+    foreach (key,o in b.Outcomes)
+        if (o.Boss && o.Dead) result.Bosses.push(o.Role);
+    this.D.History[b.UID] <- result;
+    if ("rewardBattle" in this && result.Valid) this.rewardBattle(h,b,result);
+    if (this.isLocation(h)) this.refreshLocation(h);
+};
+F.finishBattle <- function( request, result )
+{
+    local b = this.Active;
+    if (b == null || request.BattleUID != b.UID) return;
+    this.settleRoster(b,result);
+    this.Active = null;
+};
+F.endDirect <- function( victory )
+{
+    local b = this.Active;
+    if (b == null || b.Kind == "assault" || b.Kind == "defense") return null;
+    local result = { BattleUID = b.UID, TargetHubUID = b.Hub, Outcome = victory ? "victory" : "defeat",
+        Valid = true, Captured = false, Entered = [], Dead = [], Retreated = [], Downgraded = [], Absent = [] };
+    this.settleRoster(b,result);
+    this.Active = null;
+    return result;
+};
+F.directTroops <- function( p )
+{
+    if (!this.Enabled || this.Active != null || !("Entities" in p) || p.Entities == null || p.Entities.len() == 0) return;
+    local mine = [], other = [], h = null, group = null, allies = 0, pets = 0, factions = {};
+    foreach (t in p.Entities)
+    {
+        if ("FH_Profile" in t && "FH_UnitUID" in t)
+        {
+            local source = this.getHub(t.FH_Profile.SourceHubUID);
+            if (source != null)
+            {
+                if (h == null) h = source;
+                if ("Party" in t && t.Party != null && !::MSU.isNull(t.Party))
+                {
+                    local v = t.Party.getFlags().get("FH_Group");
+                    if (v != null) group = v;
+                }
+                mine.push(t);
+                factions[t.Faction] <- true;
+                continue;
+            }
+        }
+        if ("Faction" in t && t.Faction == ::Const.Faction.PlayerAnimals) ++pets;
+        else ++allies;
+        other.push(t);
+    }
+    if (mine.len() == 0 || h == null) return;
+    local b = this.battleSession(this.next("field"),h,group == null ? "location" : "party",mine[0].Faction,group);
+    if (group != null) b.Scene = "hunt";
+    if ("FH_ThreeWay" in p && p.FH_ThreeWay) { b.PlanA = true; b.ThreeWay = true; }
+    local first = this.prepareWaves(h,b,mine,this.playerCount(),allies,pets);
+    other.extend(first);
+    this.Active = b;
+    p.Entities = other;
+    p.FH_Scene <- b.Scene;
+};
+F.stampRoster <- function( item )
+{
+    if (!this.Enabled || this.D == null || item == null || ::MSU.isNull(item)) return false;
+    local id = item.getFlags().get("FH_RosterID");
+    return id != null && (id in this.D.Hubs || id in this.D.Parties);
+};
+S.Mod.hook("scripts/entity/tactical/tactical_entity_manager", function(q)
+{
+    q.spawn = @(__original) function( p )
+    {
+        F.directTroops(p);
+        local result = __original(p);
+        return result;
+    };
+    q.checkCombatFinished = @(__original) function( _forceFinish = false )
+    {
+        local b = F.Active;
+        if (b != null && b.Started && !b.Completed && !b.Disengaged && !_forceFinish && b.PendingWaves.len() > 0
+            && this.getInstancesOfFaction(::Const.Faction.Player).len() > 0)
+        {
+            if (!b.InWave && this.getHostilesNum() == 0) F.beginWave(b,::Time.getRound(),true);
+            if (b.PendingWaves.len() > 0) return;
+        }
+        return __original(_forceFinish);
+    };
+});
+S.Mod.hook("scripts/entity/tactical/actor", function(q)
+{
+    q.onRoundStart = @(__original) function()
+    {
+        local r = __original();
+        local b = F.Active;
+        if (b != null && b.Started && !b.Completed && b.PendingWaves.len() > 0 && ::Time.getRound() >= b.Next)
+            F.beginWave(b,::Time.getRound());
+        return r;
+    };
+    q.kill = @(__original) function( ... )
+    {
+        local args = [this]; args.extend(vargv);
+        if (F.Active != null) F.snapActor(this);
+        local r = __original.acall(args);
+        if (F.Active != null && !this.isAlive()) F.snapActor(this,true);
+        return r;
+    };
+});
+S.Mod.hook("scripts/states/tactical_state",function(q)
+{
+    q.onBattleEnded = @(__original) function( ... )
+    {
+        local b = F.Active;
+        if (b != null)
+        {
+            local result = ::Tactical.Entities.getCombatResult();
+            b.Victory <- result == ::Const.Tactical.CombatResult.EnemyDestroyed || result == ::Const.Tactical.CombatResult.EnemyRetreated;
+            if (!b.Victory && this.m.IsFleeing)
+                b.Disengaged = true;
+            if (C.Battle != null && b.Disengaged) C.Battle.Retreat <- true;
+            F.collectBattle(b);
+        }
+        local args = [this]; args.extend(vargv);
+        return __original.acall(args);
+    };
+});
+S.Mod.hook("scripts/entity/world/locations/legendary/unique_goblin_city_location",function(q)
+{
+    q.onBeforeCombatStarted = @(__original) function()
+    {
+        if (!F.stampRoster(this)) return __original();
+        local h = F.of(this);
+        if (h == null || h.Frozen) return;
+        F.refreshLocation(h);
+        if (this.m.Troops.len() != 0) this.location.onBeforeCombatStarted();
+    };
+    q.onDropLootForPlayer = @(__original) function( table )
+    {
+        if (!F.stampRoster(this)) return __original(table);
+        local start = table.len();
+        __original(table);
+        for (local i = table.len()-1; i >= start; --i)
+        {
+            local it = table[i];
+            if (it != null && !::MSU.isNull(it) && S.scriptBase(::IO.scriptFilenameByHash(it.ClassNameHash)) == "emperors_countenance") table.remove(i);
+        }
+    };
+});
+S.Mod.hook("scripts/entity/world/location", function(q)
+{
+    q.createDefenders = @(__original) function()
+    {
+        if (F.stampRoster(this)) { F.refreshLocation(F.of(this)); return; }
+        return __original();
+    };
+    q.onCombatLost = @(__original) function()
+    {
+        if (!F.stampRoster(this)) return __original();
+        local h = F.of(this);
+        if (h == null || h.Frozen) return;
+        if (F.Active != null && F.Active.Hub == h.UID)
+        {
+            local r = F.endDirect(true);
+            if (r != null && r.Valid && "onLocationVictory" in F) F.onLocationVictory(h,r);
+        }
+        F.refreshLocation(h);
+    };
+    q.onCombatWon = @(__original) function()
+    {
+        if (F.stampRoster(this) && F.Active != null && F.Active.Hub == this.getFlags().get("FH_RosterID")) F.endDirect(false);
+        return __original();
+    };
+});
+
+S.Mod.hook("scripts/states/world_state",function(q)
+{
+    q.onCombatFinished = @(__original) function()
+    {
+        local b = F.Active;
+        if (b != null && b.Completed && b.Kind != "assault" && b.Kind != "defense")
+        {
+            local h = F.getHub(b.Hub);
+            local result = F.endDirect("Victory" in b && b.Victory);
+            if (h != null && result != null && result.Valid && result.Outcome == "victory" && b.Kind == "location" && "onLocationVictory" in F)
+                F.onLocationVictory(h,result);
+        }
+        return __original();
+    };
+});
+S.Mod.hook("scripts/skills/skill_container",function(q)
+{
+    q.onMovementFinished = @(__original) function()
+    {
+        local r = __original();
+        if (F.Active != null && F.Active.Mist) F.syncMist();
+        return r;
+    };
+});

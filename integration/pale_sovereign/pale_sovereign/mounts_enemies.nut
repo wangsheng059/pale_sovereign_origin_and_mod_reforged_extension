@@ -1961,6 +1961,8 @@ E.activateActor <- function( _actor )
     if (actor == null || !actor.isAlive() || actor.isDying())
         return { OK = false, Reason = "invalid", FellBackToFoot = false };
 
+    if (actor.getFlags().get("FH_UnitUID") != null && actor.m.PaleApprovedMountID != null)
+        return { OK = actor.m.PaleApprovedMountID != "", Reason = "allocated", FellBackToFoot = false };
     local cand = null;
     try { cand = actor.m.PaleMountCandidate; } catch (e) { cand = null; }
 
@@ -2089,6 +2091,7 @@ E.activateAllCandidates <- function()
         if (actor == null || ::MSU.isNull(actor) || !actor.isAlive())
             continue;
         local res = this.activateActor(actor);
+        if ("FH" in S && "lockOrdinaryMount" in S.FH) S.FH.lockOrdinaryMount(actor);
         if (res.OK)
             ++results.Activated;
         else if (res.FellBackToFoot)
@@ -2109,6 +2112,7 @@ E.isHQUnicornAwarded <- function()
 // If player stash is full (or _lootTable == null), routes via M.storeRecord() directly to Pending.
 E.awardHQUnicorn <- function( _lootTable = null )
 {
+    if ("FH" in S && "validHQWin" in S.FH && !S.FH.validHQWin()) return null;
     if (this.isHQUnicornAwarded())
         return null;
     if (!("unicorn" in M.Mounts))
@@ -2387,8 +2391,13 @@ mod.hook("scripts/entity/tactical/tactical_entity_manager", function(q)
         local ret = __original(_e, _t);
         // When spawned outside full battle initMap (e.g. scripted mid-battle reinforcement or direct test),
         // activate right after Callback + makeMiniboss + assignRandomEquipment finish.
-        if (!E.DeferringSpawn)
+        if ("FH_Profile" in _t && "FH" in S && "approveActor" in S.FH)
+            S.FH.approveActor(_e,_t.FH_Profile);
+        else if (!E.DeferringSpawn)
+        {
             E.activateActor(_e);
+            if ("FH" in S && "lockOrdinaryMount" in S.FH) S.FH.lockOrdinaryMount(_e);
+        }
         return ret;
     };
 });

@@ -21,6 +21,7 @@ F.reset <- function()
     this.LastNearby = -1;
     this.D = null;
     this.HubChildren.clear();
+    if ("Physical" in this) this.Physical.clear();
     if ("clearUI" in this) this.clearUI();
 };
 F.blank <- function( locked, day )
@@ -331,7 +332,9 @@ S.Mod.hook("scripts/states/world_state", function(q)
     q.onSerialize = @(__original) function( _out )
     {
         F.save(::World.Flags);
-        return __original(_out);
+        local value = __original(_out);
+        if (F.Enabled) F.writePhysical(_out);
+        return value;
     };
     q.onDeserialize = @(__original) function( _in )
     {
@@ -341,7 +344,11 @@ S.Mod.hook("scripts/states/world_state", function(q)
         try { result = __original(_in); }
         catch (e) { F.Loading = false; throw e; }
         F.Loading = false;
-        if (F.load(::World.Flags)) F.rebind();
+        if (F.load(::World.Flags))
+        {
+            F.readPhysical(_in);
+            F.rebind();
+        }
         return result;
     };
     q.onUpdate = @(__original) function()

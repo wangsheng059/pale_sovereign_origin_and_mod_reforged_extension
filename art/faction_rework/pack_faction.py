@@ -316,6 +316,62 @@ def gear():
     sheet(views,4,(126,126),"weapons")
     pack('pale_fh_armament',entries)
 
+
+GEAR = [["thorn_crown","王庭金棘重盔",140,6,"head"],["bat_crown","蝠羽巫冠",95,4,"head"],["wolf_helm","督军狼首重盔",130,6,"head"],["goblin_cap","地精铆钉轻盔",75,4,"head"],["silk_coat","蛛丝嵌甲",150,10,"body"],["cave_robe","暗洞祭袍",100,6,"body"],["wolf_mail","督军铁片甲",145,10,"body"],["sapper_coat","地精工兵皮衣",80,7,"body"],["tamer_coat","驯蝠手皮衣",85,6,"body"],["poisoner_coat","毒匠短褂",80,5,"body"],["scout_coat","狼蛛斥候皮甲",90,7,"body"],["eagle_coat","御苑射手鳞甲",125,12,"body"],["marshal_mail","纹章衬链胸甲",290,32,"body"],["winged_plate","皇家羽纹胸甲",210,24,"body"]]
+FACES = ["goblin_king_boss","goblin_arch_shaman_boss","goblin_marshal_boss","noble_citadel_marshal_boss","noble_aerie_commander_boss","southern_vizier_general_boss","southern_golden_eagle_captain_boss","southern_eagle_archer","goblin_infantry_sapper","goblin_skirmisher","goblin_ambusher","goblin_herder"]
+
+
+def apparel():
+    sprites,panels={},[]
+    projectiles = parts("corpse_missiles","apparel")
+    for i,key in enumerate(FACES):
+        if i%2==0: faces=parts("face_"+chr(97+i//2),"heads")
+        variants=faces[3*(i%2):3*(i%2)+3]
+        native_left=i<=2 or i==8
+        is_goblin = native_left or i>=9
+        for j,im in enumerate(variants):
+            tag="bust_fh_face_"+str(i)+("","_injured","_dead")[j]
+            if native_left: im=ImageOps.mirror(im)
+            width,height=(79,63) if is_goblin else (51,65)
+            fitted=scaled(im,(width,height))
+            if j==2: sprites[tag]=spr(fitted,-width//2,18,(124,152),20,True)
+            else: sprites[tag]=spr(fitted,(-41 if native_left else -37) if is_goblin else -21,39 if is_goblin else 46,(104,142))
+            if j==0:
+                save(centered(variants[j],(70,70),2),UI/f'fh/portrait_{key}.png')
+                sprites["fh_"+key+"_orientation"]=icon(variants[j],46,0,0)
+            panels.append(fitted)
+    for i,(key,name,hp,weight,kind) in enumerate(GEAR):
+        if i%2==0:
+            page=["helm_ab","helm_cd","armor_ab","armor_cd","armor_ef","armor_gh","armor_ij"][i//2]
+            kit=parts(page,"apparel")
+        category='helmets' if kind=="head" else "armor"
+        native_left=i<=2 or 4<=i<=7
+        for j,im in enumerate(kit[(i%2)*3:(i%2)*3+3]):
+            suffix=("","_damaged","_dead")[j]
+            tag="bust_fh_"+key+suffix
+            if j==0:
+                save(centered(im,(70,70),2),UI/f'items/{category}/icon_fh_{key}.png')
+                save(centered(im,(70,70) if kind=='head' else (70,140),2),UI/f'items/{category}/inventory_fh_{key}.png')
+            if native_left: im=ImageOps.mirror(im)
+            width,height,x,y=(74,65,-38,18) if native_left else (86,70,-44,18)
+            if kind=="head":
+                width,height,x,y=[(65,44,-29,60),(72,55,-32,62),(65,54,-30,60),(61,49,-31,59)][i]
+            if j==2:
+                width,height,x,y=(56,40,-30,17) if kind=="head" else (94,59,-48,15)
+            fitted=scaled(im,(width,height))
+            panels.append(fitted)
+            sprites[tag]=spr(fitted,x,y,(124,148) if j==2 else (104,142),20 if j==2 else 35,j==2)
+            if j==2 and kind=="body":
+                for k,tail in enumerate(["_arrows","_javelin"]):
+                    shaft=scaled(projectiles[k*3+i%3],(32 if not k else 45,40 if not k else 58))
+                    sprite=spr(shaft,-6,29 if not k else 43,(124,148),20,True)
+                    sprites[tag+tail]=sprite
+            if i in [3,7]:
+                sprites["bust_fh_player_"+key+suffix]=spr(ImageOps.mirror(fitted),-x-width,y,(124,148) if j==2 else (104,142),20 if j==2 else 35,j==2)
+    sheet(panels,9,(100,74),"faces_gear")
+    pack('pale_fh_people',sprites)
+
+
 if __name__ == "__main__":
     parser=argparse.ArgumentParser()
     parser.add_argument('groups',nargs='+')

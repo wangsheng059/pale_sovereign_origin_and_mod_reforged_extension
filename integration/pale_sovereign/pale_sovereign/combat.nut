@@ -201,7 +201,8 @@ S.onVictory <- function( _loot )
         this.set("NightWins", this.get("NightWins") + 1);
     if (this.Battle.UndeadDeployed >= 4)
         this.set("UndeadSquadWins", this.get("UndeadSquadWins") + 1);
-    if (strategic != null && ("CombatID" in strategic) && strategic.CombatID in this.LegendCombatIDs)
+    if (strategic != null && ("CombatID" in strategic) && strategic.CombatID in this.LegendCombatIDs
+        && !(strategic.CombatID == "GoblinCity" && "FH" in this && "courtLegendIsManaged" in this.FH && this.FH.courtLegendIsManaged()))
     {
         local entry = this.LegendCombatIDs[strategic.CombatID];
         if (entry[0] == "major")

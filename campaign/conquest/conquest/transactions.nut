@@ -159,7 +159,7 @@ C.finishBattle <- function( _result )
     foreach (k in ["Entered", "Dead", "Retreated", "Downgraded", "Absent"])
         receipt[k] <- k in _result ? _result[k] : [];
     if ("finishBattle" in this.Adapter) this.Adapter.finishBattle(r, receipt);
-    if (!valid || _result.Outcome == "retreat") return receipt;
+    if (!receipt.Valid || receipt.Outcome == "retreat" || receipt.Outcome == "partial") return receipt;
     local s = r.Target.get();
     if (r.Defense)
     {

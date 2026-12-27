@@ -94,6 +94,13 @@ this.pale_crusader_hq_location <- ::inherit("scripts/entity/world/location", {
 
     function onBeforeCombatStarted()
     {
+        if ("FH" in ::PaleSovereign && "stampRoster" in ::PaleSovereign.FH && ::PaleSovereign.FH.stampRoster(this))
+        {
+            ::PaleSovereign.FH.refreshLocation(::PaleSovereign.FH.of(this));
+            if (this.m.Troops.len() > 0) this.location.onBeforeCombatStarted();
+            ::PaleSovereign.ActiveHQBattle <- true;
+            return;
+        }
         if ("upgradeExistingCrusaderHQTo33" in ::PaleSovereign)
             ::PaleSovereign.upgradeExistingCrusaderHQTo33(this);
         this.location.onBeforeCombatStarted();
@@ -103,6 +110,7 @@ this.pale_crusader_hq_location <- ::inherit("scripts/entity/world/location", {
     function onDropLootForPlayer( _lootTable )
     {
         this.location.onDropLootForPlayer(_lootTable);
+        if ("FH" in ::PaleSovereign && "stampRoster" in ::PaleSovereign.FH && ::PaleSovereign.FH.stampRoster(this)) return;
 
         // 1. Guaranteed 2 Ancient Soul Jades on first HQ fall (Pale Sovereign origin only)
         if (::PaleSovereign.isActive() && ::PaleSovereign.get("CrusaderHQJadeDropped") == 0)

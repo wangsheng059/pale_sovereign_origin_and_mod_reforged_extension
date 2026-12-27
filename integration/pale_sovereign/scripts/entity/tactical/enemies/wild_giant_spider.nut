@@ -50,6 +50,7 @@ this.wild_giant_spider <- ::inherit("scripts/entity/tactical/actor", {
         this.applyFlyerVariant(this.m.PaleFlyerVariant);
         foreach (path in ["actives/pale_giant_spider_bite","actives/pale_giant_spider_web","racial/pale_giant_spider","perks/perk_backstabber","perks/perk_fast_adaption"])
             ::PaleSovereign.FH.giveSkill(this,path);
+        ::PaleSovereign.FH.addBehavior(this);
     }
     function makeMiniboss()
     {

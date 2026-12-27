@@ -214,7 +214,7 @@
     ::include("pale_sovereign/faction_bridge");
     if ("Conquest" in ::getroottable()) ::include("pale_sovereign/faction_governance");
     if (::PaleSovereign.FH.Ready)
-        foreach (file in ["faction_economy", "faction_hub_core", "faction_facilities", "faction_rosters", "faction_logistics", "faction_tactical"])
+        foreach (file in ["faction_economy", "faction_hub_core", "faction_facilities", "faction_rosters", "faction_logistics", "faction_tactical", "faction_bosses", "faction_magic", "faction_battles", "faction_rewards"])
             ::include("pale_sovereign/" + file);
     ::include("pale_sovereign/difficulty_scaling");
     ::include("pale_sovereign/ui_inspectors");
@@ -270,6 +270,12 @@
         {
             local id = _item.getID();
             // 1.6.15：只排除初生骷髅法杖；蜕变后的骸骨权杖 / 千魂法杖是红装，参与融合
+            if ("FH" in ::PaleSovereign && "MakingKit" in ::PaleSovereign.FH)
+            {
+                local f = ::PaleSovereign.FH;
+                if (f.MakingKit != null && ::IO.scriptFilenameByHash(_item.ClassNameHash) == f.MakingKit) return false;
+                if (f.isCopy(_item)) return false;
+            }
             if (id == "weapon.pale_staff")
                 return false;
             if ("PaleReplica" in _item.m && _item.m.PaleReplica)

@@ -2122,8 +2122,9 @@ M.storeRecord <- function( _record, _isArmor = false )
     local stash = ::World.Assets.getStash();
     if (stash.hasEmptySlot())
     {
-        stash.add(_isArmor ? this.makeArmorItem(_record) : this.makeMountItem(_record));
-        return true;
+        local item = _isArmor ? this.makeArmorItem(_record) : this.makeMountItem(_record);
+        stash.add(item);
+        if (stash.getItems().find(item) != null) return true;
     }
     local pending = this.getPending(), text = (_isArmor ? "A" : "M") + this.pack(_record);
     foreach (entry in pending)
@@ -2159,7 +2160,14 @@ M.claimPending <- function()
     {
         if (stash.hasEmptySlot())
         {
-            stash.add(entry.IsArmor ? this.makeArmorItem(entry.Record) : this.makeMountItem(entry.Record));
+            local item = entry.IsArmor ? this.makeArmorItem(entry.Record) : this.makeMountItem(entry.Record);
+            stash.add(item);
+            if (stash.getItems().find(item) == null)
+            {
+                left += (left == "" ? "" : "\n") + (entry.IsArmor ? "A" : "M") + this.pack(entry.Record);
+                continue;
+            }
+            if (!entry.IsArmor && "FH" in S && "recordMountClaim" in S.FH) S.FH.recordMountClaim(entry.Record.UID);
             ++claimed;
         }
         else

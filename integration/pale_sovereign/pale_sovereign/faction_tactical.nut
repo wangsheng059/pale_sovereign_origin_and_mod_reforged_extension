@@ -53,10 +53,16 @@ F.legend <- function( key )
 {
     return ::new("scripts/items/weapons/legendary/pale_fh_" + key);
 };
+F.MakingKit <- null;
 F.give <- function( a, path, bag = false, locked = true )
 {
     if (path == null || path == "") return null;
-    local item = ::new("scripts/items/" + path);
+    local prev = this.MakingKit, item = null, failure = null;
+    if (locked) this.MakingKit = "scripts/items/" + path;
+    try { item = ::new("scripts/items/" + path); }
+    catch (e) { failure = e; }
+    this.MakingKit = prev;
+    if (failure != null) throw failure;
     if (locked) this.makeUnique(item);
     if (bag) a.getItems().addToBag(item);
     else a.getItems().equip(item);

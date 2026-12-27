@@ -110,6 +110,9 @@ S.recordLegend <- function( _location )
     if (script == null)
         return;
     local fileName = this.scriptBase(script);
+    if (_location.getFlags().get("FH_ManagedFacility") == true) return;
+    if (("FH" in this && "courtLegendIsManaged" in this.FH && this.FH.courtLegendIsManaged())
+        && (fileName == "goblin_city_location" || fileName == "unique_goblin_city_location")) return;
     if (fileName == "pale_crusader_hq_location")
         return; // Pale Crusader HQ drops its 2 guaranteed Ancient Soul Jades directly in onDropLootForPlayer.
     if (fileName in this.LegendSites)
@@ -144,15 +147,17 @@ S.recordLegend <- function( _location )
 };
 
 // 飞升要求的 3 处传奇地点（首次通关）固定得 2 枚古代魂玉
-S.markLegend <- function( _key )
+S.markLegend <- function( _key, _courtVerified = false )
 {
+    local managed = _key == "Goblin" && "FH" in this && "courtLegendIsManaged" in this.FH && this.FH.courtLegendIsManaged();
+    if (managed && !_courtVerified) return;
     if (!this.isActive() || this.get("Legend." + _key) != 0)
         return;
     this.set("Legend." + _key, 1);
     if (this.Battle != null)
         this.Battle.ClearedLegend = true;
     this.followerAwardXP("gravekeeper", 4);
-    this.pendingItem("misc/pale_jade_item", 2);
+    this.pendingItem("misc/pale_jade_item", managed ? 3 : 2);
 };
 
 // 其余传奇地点（首次通关/完成）固定得 1 枚古代魂玉
@@ -341,6 +346,7 @@ S.focusLocation <- function( _location )
 
 S.populateEliteLead <- function( _location )
 {
+    if (_location.getFlags().get("FH_ManagedFacility") == true || _location.getFlags().has("FH_RosterID")) return;
     local flags = _location.getFlags();
     if (!flags.has("PaleEliteLead") || flags.has("PaleEliteSeen") || _location.getTroops().len() == 0)
         return;
@@ -380,6 +386,7 @@ S.AncientHighTreasurePool <- [
 // and queue automatic post-battle scavenging popup events.
 S.queuePostCampLoot <- function( _location )
 {
+    if (_location != null && (_location.getFlags().get("FH_ManagedFacility") == true || _location.getFlags().has("FH_RosterID"))) return;
     if (this.Battle == null || this.Battle.CampLooted || _location == null || !_location.isAlive()
         || _location.getTroops().len() != 0 || ::World.Statistics.getFlags().getAsInt("LastCombatResult") != 1)
         return;
