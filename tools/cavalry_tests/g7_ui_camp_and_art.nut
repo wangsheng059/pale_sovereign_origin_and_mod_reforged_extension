@@ -372,7 +372,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 local tt = it.getTooltip();
                 c.ok(tt != null && tt.len() >= 4, "mount tooltip valid for " + id);
             }
-            c.eq(mountCount, 64, "all 64 mounts (37 ground + 27 flying) registered");
+            c.eq(mountCount, 66, "all 66 mounts (39 ground + 27 flying) registered");
             c.eq(badIcons, 0, "all registered mounts have non-empty icon paths");
             c.eq(placeholderIcons, 0, "all 64 mounts use formal mounts/pale_mount_*_70x70.png icons");
 
@@ -389,9 +389,9 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 local tt = it.getTooltip();
                 c.ok(tt != null && tt.len() >= 4, "armor tooltip valid for " + id);
             }
-            c.eq(armorCount, 28, "all 28 armors (16 ground + 12 wing) registered");
+            c.eq(armorCount, 29, "all 29 armors (17 ground + 12 wing) registered");
             c.eq(badIcons, 0, "all registered armors have non-empty icon paths");
-            c.eq(placeholderArmors, 0, "all 28 armors use formal mounts/armor/pale_marmor_*.png icons");
+            c.eq(placeholderArmors, 0, "all 29 armors use formal mounts/armor/pale_marmor_*.png icons");
 
             // 1b. Formal Phase-2 Tactical Brushes, 4-Layer Sprites, Flip, Zero-Drift Roundtrip & Wreck Decals (#52).
             c.ok("Visuals" in M && M.Visuals != null, "M.Visuals loaded");
@@ -399,8 +399,8 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             {
                 local V = M.Visuals;
                 local probe = V.probeAllBrushes();
-                c.eq(probe.Total, 921, "875 mount/variant/wreck/armor/spectral brushes plus 46 tack and grip brushes");
-                c.eq(probe.MissingCount, 0, "all eight cavalry atlases loaded (" + probe.PresentCount + "/921)");
+                c.eq(probe.Total, 967, "ground catalog including both giant spider mounts and shell");
+                c.eq(probe.MissingCount, 0, "all cavalry atlases loaded (" + probe.PresentCount + "/967)");
 
                 // Verify variant rolling, persistence, legacy compatibility, clamping, icons, UI summary & visual switching (151 variants + 144 wrecks).
                 local seenVars = {};
@@ -561,7 +561,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                     if (lay.SocketScale > 1.3201 || lay.SocketScale < 1.10)
                         badSocketCap += 1;
                 }
-                c.eq(badSocketCap, 0, "all 37 tiered mounts stay within [1.10, 1.32] SocketScale cap");
+                c.eq(badSocketCap, 0, "all 39 tiered mounts stay within [1.10, 1.32] SocketScale cap");
                 c.eq(V.computeLayout(visActor, "serpent", false, "gilded_necroserpent").Rider.Y, 28, "raised serpent seat");
                 c.eq(V.computeLayout(visActor, "serpent", false, "gilded_necroserpent").Rider.X, -8, "serpent rider cleared from hood");
                 // Check intact vs <=50% damaged saddle armor brush switch & enemy horizontal flip.
@@ -630,7 +630,9 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                     local testRec = M.newRecord(mid);
                     M.attach(visActor, testRec);
                     local mountLayers = V.probeActorOffsets(visActor).MountSprites;
-                    c.eq(mountLayers.pale_mount_tack.Brush, "pale_tack_" + mid, "seat " + mid);
+                    local integrated=mid=="giant_spider" || mid=="undead_giant_spider";
+                if (integrated) c.ok(!mountLayers.pale_mount_tack.Visible && mountLayers.pale_mount_saddle.Visible,"saddle baked into spider "+mid);
+                else c.eq(mountLayers.pale_mount_tack.Brush, "pale_tack_" + mid, "seat " + mid);
                     c.eq(mountLayers.pale_mount_hand.Brush, "pale_rein_leather", "grip " + mid);
                     foreach (aid in V.AllArmorIDs)
                     {
@@ -650,7 +652,14 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                             {
                                 local layer = layers["pale_mount_armor_" + side];
                                 local expectedBrush = expectedTail == "" ? "" : ("pale_marmor_" + side + "_" + expectedTail);
-                                c.eq(layer.Visible ? layer.Brush : "", expectedBrush, mid + " " + aid + " val=" + val + " " + side);
+                                if (integrated && aid=="giant_spider_chitin_armor")
+                            {
+                                local variant=M.clampVariant(mid,testRec.Variant);
+                                local skin=(mid=="giant_spider"?0:4)+variant;
+                                local combined=val>0?"fh_sp_"+skin+"_"+(val<=limit?2:1)+"_"+side:V.resolveMountLayerBrush(mid,side,variant);
+                                c.ok(!layer.Visible && layers["pale_mount_"+side].Brush==combined,"integrated shell "+mid+" "+val+" "+side);
+                            }
+                            else c.eq(layer.Visible ? layer.Brush : "", expectedBrush, mid + " " + aid + " val=" + val + " " + side);
                             }
                         }
                     }

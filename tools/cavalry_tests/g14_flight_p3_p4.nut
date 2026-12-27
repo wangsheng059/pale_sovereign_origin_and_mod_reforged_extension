@@ -181,7 +181,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                     c.approx(F.FamilyDiveMult[fid], fspec.DiveMult, 0.001, fid + " FamilyDiveMult == " + fspec.DiveMult);
             }
 
-            // 2b. Spec Addendum 2: All 8 Ground Mount Families (37 mounts) SizeClass + hellwolf_king Size 7 override + Scheme 2 Ground Ram Mult + CartCost.Limit == 6!
+            // 2b. Spec Addendum 2: All 8 Ground Mount Families (39 mounts) SizeClass + hellwolf_king Size 7 override + Scheme 2 Ground Ram Mult + CartCost.Limit == 6!
             if ("CartCost" in S && S.CartCost != null && ("Limit" in S.CartCost))
                 c.eq(S.CartCost.Limit, 6, "corpse cart upgrade limit S.CartCost.Limit == 6 (+90 max slots)");
             local groundSizeChecks = [
@@ -207,12 +207,12 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                         c.eq(F.getMountSizeLabel(gs[0]), gs[2], gs[0] + " getMountSizeLabel == " + gs[2]);
                 }
             }
-            // Verify 0 of the 37 ground mounts have Size >= 9 (none become giant-net-immune)
+            // Verify 0 of the 39 ground mounts have Size >= 9 (none become giant-net-immune)
             local groundNetImmuneLeaks = 0;
             foreach (gmid, gmdef in M.Mounts)
                 if ((!("IsFlying" in gmdef) || !gmdef.IsFlying) && F.getMountSizeValue(gmid) >= 9)
                     ++groundNetImmuneLeaks;
-            c.eq(groundNetImmuneLeaks, 0, "0 of 37 ground mounts exceed Size 7 (< 9, all remain nettable)");
+            c.eq(groundNetImmuneLeaks, 0, "0 of 39 ground mounts exceed Size 7 (< 9, all remain nettable)");
 
             // Equal mass means equal ram despite different mount sizes.
             local ramWolf = M.ram({ Family = "wolf", MountID = "dire_mount_wolf", Tier = 3, Distance = 4, Turned = false, WheelBonus = false, Startled = false, Weight = 20, Hooves = true, Braced = false, Initiative = 100 });
@@ -608,6 +608,10 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             foreach (pair in expectedIndices)
                 c.eq((pair[0] in TL) ? TL[pair[0]] : -1, pair[1], "Companions.TypeList." + pair[0] + " locked at index " + pair[1]);
 
+            c.eq(TL.WildGiantSpider,C.Library.len()-2,"living giant spider follows earlier flight pets");
+            c.eq(TL.BGP_wild_giant_spider,C.Library.len()-1,"undead giant spider closes the library");
+            c.eq(C.Library[TL.WildGiantSpider].ID,"accessory.pale_pet_wild_giant_spider","living spider identity");
+            c.eq(C.Library[TL.BGP_wild_giant_spider].ID,"accessory.bgp_pet_wild_giant_spider","raised spider identity");
             local undeadFlySaddleExpect = [
                 ["wild_wyvern_young", 104, "undead_wyvern_young"],
                 ["wild_wyvern",       105, "undead_wyvern"],
@@ -733,7 +737,8 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
 
             // Test the live registries and the generator, not just the input queues.
             local ds = ::DynamicSpawns.Public;
-            c.eq(FC.PendingDSUnits.len(), 19, "flight unit count");
+            c.eq(FC.PendingDSUnits.len(),20,"19 flyers plus one marsh spider registered with dynamic spawns");
+            c.eq(FC.PendingDSUnits.filter(@(_,entry) entry.Troop=="WildGiantSpider").len(),1,"one giant spider");
             c.eq(FC.PendingDSBlocks.len(), 5, "flight block count");
             c.eq(FC.PendingDSParties.len(), 5, "flight party count");
             foreach (def in FC.PendingDSUnits)
@@ -1783,7 +1788,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             {
                 // 3e. #328/#332/#333/#334: S.Souls[1..30] Save-Compat Invariance, 11-Script Mapping, Soul Traits #26..#30 Combat Mechanics,
                 //     and #331 Bespoke Bretonnian Pegasus Live Brush & Saddle-Bowl Seat-Delta Check!
-                c.eq(S.Souls.len(), 31, "S.Souls has 30 entries (indices 1..30)");
+                c.eq(S.Souls.len(), 36, "S.Souls has 35 entries (indices 1..35)");
                 c.eq(S.Souls[1].Name, "荣誉卫队之魂", "S.Souls[1] invariant");
                 c.eq(S.Souls[7].Name, "督军之魂", "S.Souls[7] invariant");
                 c.eq(S.Souls[9].Name, "古龙之魂", "S.Souls[9] invariant");
@@ -1800,8 +1805,8 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 local soulMapChecks = [
                     ["wild_wyvern",              9],
                     ["bp_flamewing_wyvern_boss", 9],
-                    ["noble_pegasus_knight",     15],
-                    ["noble_gryphon_knight",     15],
+                    ["noble_pegasus_knight",     34],
+                    ["noble_gryphon_knight",     33],
                     ["orc_wyvern_rider",         26],
                     ["orc_sky_raider",           26],
                     ["wild_gryphon",             27],
@@ -2717,7 +2722,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         local c = T.newChecker();
         local tscr = _ts.m.TacticalScreen;
 
-        // 1. Squirrel-side Camp Snapshot check: 37 ground mounts isolated + all 26 flying mounts have hasFlightPreviewSheet == true!
+        // 1. Squirrel-side Camp Snapshot check: 39 ground mounts isolated + all 26 flying mounts have hasFlightPreviewSheet == true!
         local snap = U.buildSnapshot();
         local groundCnt = 0, flyCnt = 0, missingSheetFlag = 0;
         foreach (mid, entry in snap.mountCatalog)
@@ -2733,7 +2738,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 ++groundCnt;
             }
         }
-        c.eq(groundCnt, 37, "Camp snapshot keeps exact 37 ground mounts isolated");
+        c.eq(groundCnt, 39, "Camp snapshot keeps exact 39 ground mounts isolated");
         c.eq(flyCnt, 27, "Camp snapshot lists all 27 flying mounts (incl. T5 bone_dragon)");
         c.eq(missingSheetFlag, 0, "all 27 flying mounts mark hasFlightPreviewSheet == true in Camp snapshot");
 
@@ -3208,8 +3213,9 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             }
         }
         // Direct archer duels have much higher variance than the common-opponent
-        // melee fixtures. Keep the original two seeds and four fixed extra pairs.
-        foreach (sdR in [34201, 34202, 34203, 34204, 34205, 34206])
+        // melee fixtures. Retain all six baseline seeds and extend both sides
+        // to 16 consecutive pairs for the lower high-angle accuracy.
+        for (local sdR=34201;sdR<=34216;++sdR)
         {
             local flyRng = ["fly_ranged_t2", "fly_ranged_t2", "fly_ranged_t2"];
             local grdRng = ["grd_ranged_t2", "grd_ranged_t2", "grd_ranged_t2"];

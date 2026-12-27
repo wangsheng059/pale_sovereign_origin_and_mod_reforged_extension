@@ -95,10 +95,10 @@ class RunnerTests(unittest.TestCase):
         legs[-1]["seed"] = "63"
         self.assertTrue(runner.evidence_errors(group, cases, legs, raw))
 
-    def test_flight_balance_rebuilt_from_six_ranged_and_six_melee_pairs(self):
+    def test_flight_balance_rebuilt_from_sixteen_ranged_and_six_melee_pairs(self):
         rows = []
         for role in ["fly_melee", "grd_melee", "fly_grounded", "ranged_fly_vs_ground"]:
-            seeds = range(34201, 34207) if role.startswith("ranged") else [34101, 34102]
+            seeds = range(34201, 34217) if role.startswith("ranged") else [34101, 34102]
             for seed in seeds:
                 for side in ["AB", "BA"]:
                     rows.append(dict(scenario=f"p34_bal_{role}", seed=seed, leg=side, rounds=4,

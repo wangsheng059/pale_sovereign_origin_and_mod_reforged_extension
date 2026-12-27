@@ -1412,7 +1412,7 @@ def flight_balance_errors(pairs: list[dict]) -> list[str]:
     """Rebuild the three combat power ratios from independent per-leg HP receipts."""
     roles = ("fly_melee", "grd_melee", "fly_grounded", "ranged_fly_vs_ground")
     expected = {("p34_bal_" + role, seed, leg) for role in roles
-                for seed in (range(34201, 34207) if role == roles[-1] else [34101, 34102]) for leg in ("AB", "BA")}
+                for seed in (range(34201, 34217) if role == roles[-1] else [34101, 34102]) for leg in ("AB", "BA")}
     totals = dict.fromkeys((*roles[:3], "fly_ranged", "grd_ranged"), 0.0)
     try:
         for row in pairs:
