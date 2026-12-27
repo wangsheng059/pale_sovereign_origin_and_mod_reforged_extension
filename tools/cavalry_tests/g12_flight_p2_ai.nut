@@ -2563,11 +2563,23 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             local sk = rider.getSkills().getSkillByID("actives.pale_mount_bone_dragon_breath");
             local cone = sk.getAffectedTiles(line[1], line[4]);
             local a = riderAt("pegasus", cone[1], enemy), b = riderAt("pegasus", cone[2], enemy);
+            // The post-cast cooldown check needs live targets, including on a critical head hit.
+            foreach (victim in [a,b])
+            {
+                victim.getBaseProperties().Hitpoints = 400;
+                victim.getSkills().update();
+                victim.setHitpoints(400);
+            }
             M.getState(rider).ChargeRound = F.getRound();
             local beh = prepareAIAgent(rider);
             foreach (tile in cone) T.ensureVisible(rider, tile);
             local choose = function( failed = null )
             {
+                if (!T.isOnField(a) || !T.isOnField(b))
+                {
+                    c.ok(false,"both breath targets must remain on the map to test cooldown");
+                    return null;
+                }
                 AI.openCache(beh, rider, [a, b]);
                 local opt = F.AI.bestMountAttack(rider, [a, b], failed, F.getHoverFatigue(rider));
                 AI.closeCache();
