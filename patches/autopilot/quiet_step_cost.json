@@ -1,0 +1,8 @@
+{
+  "source": "mod_autopilot_new_自动战斗+额外快捷键.zip",
+  "member": "scripts/ai/autopilot_step_n_hit.nut",
+  "before": "43cbc7054c289de263478fd598a4ad7cf9d1e56efe30e61d504d6664a053b63c",
+  "after": "5b536c6e14d3cb6feb53e91a81f493c01c582310624525582c831a37eeae2914",
+  "old": "std.Debug.log(\"snh: movementCost\", cost);",
+  "new": "if (::Const.AI.VerboseMode) std.Debug.log(\"snh: movementCost\", cost);"
+}

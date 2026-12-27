@@ -1560,6 +1560,7 @@
   ],
   "patches": [
     "patches/autopilot/empty_ranged_targets.json",
+    "patches/autopilot/quiet_step_cost.json",
     "patches/conquest/hide_blocked_assault.json",
     "patches/conquest/keep_siege_risk.json",
     "patches/conquest/cap_weekly_cleanup.json",

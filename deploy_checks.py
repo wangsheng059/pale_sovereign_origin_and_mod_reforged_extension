@@ -89,7 +89,7 @@ def impact(path: str) -> tuple[str, set[str]] | None:
     if p.startswith("scripts/entity/tactical/") and p.endswith((".nut", ".cnut")):
         return "unit scripts", {"g9"}
     if p.startswith(("pale_sovereign/mounts_ai", "pale_sovereign/flight_ai", "mod_bg_unique_perks/autopilot/",
-                     "autopilot/", "scripts/ai/tactical/")):
+                     "autopilot/", "scripts/ai/autopilot_", "scripts/ai/tactical/")):
         if "planb" in p or "plan_b" in p:
             return "Plan B", {"g1a", "g1b", "g3", "g4", "g6", "g11", "g12", "g13"}
         return "AI", {"g1a", "g1b", "g3", "g4", "g6", "g11", "g12", "g17"}
