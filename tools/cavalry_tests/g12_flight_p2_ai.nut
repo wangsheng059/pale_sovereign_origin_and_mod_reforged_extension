@@ -2102,6 +2102,275 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             });
             sweepArenaUnits();
         }
+
+        // Directed Plan A tests use the real flight and frontline behaviors.
+        local pets = ::Const.Faction.PlayerAnimals;
+        local function riderAt( mid, tile, faction = null, ranged = false )
+        {
+            local u = spawnMountedFlyer(mid, "", faction == null ? pets : faction, tile.SquareCoords.X, tile.SquareCoords.Y, true, null, ranged);
+            u.isTurnDone <- @() false;
+            return u;
+        }
+
+        sweepArenaUnits();
+        T.caseRun(190, "plan_a_angler_range_and_immunity", function(c)
+        {
+            local line = T.findStraightLine(arena, 5).Tiles, t = line[0];
+            local hunter = spawn("goblin_sky_hunter", t.SquareCoords.X - x, t.SquareCoords.Y - y, enemy);
+            hunter.m.LoadoutRollOverride = 10;
+            hunter.assignRandomEquipment();
+            hunter.attachFlightMountIfNeeded();
+            F.grantFlightSkills(hunter);
+            F.enterAirborne(hunter, { Instant = true, IsTakeOff = false, CooldownTurns = 0, Reason = "battle_start" });
+            hunter.getBaseProperties().RangedSkill = 115;
+            hunter.isTurnDone <- @() false;
+            prepareAIAgent(hunter);
+            local sk = hunter.getSkills().getSkillByID("actives.throw_net");
+            local inspect = function( a, tile )
+            {
+                T.ensureVisible(a, t);
+                local beh = prepareAIAgent(a, true);
+                AI.openCache(beh, a, [hunter]);
+                local risk = AI.landingPressure(a, tile, true, false);
+                local retreat = AI.getArcherHarm(a, [], tile);
+                AI.closeCache();
+                return { Risk = risk, Harm = retreat };
+            };
+            local actor = riderAt("undead_pegasus", line[5], pets, true);
+            local giant = riderAt("undead_gryphon", line[4], pets, true);
+            local r3 = inspect(actor, line[3]), r4 = inspect(actor, line[4]), big = inspect(giant, line[2]);
+            c.ok(AI.PlanA.controls(actor) && !AI.PlanA.controls(hunter), "friendly riders only");
+            c.ok(r3.Risk > r4.Risk && r3.Risk > 0.0 && r3.Harm > 0.0, "direct net reach exceeds step hazard");
+            c.ok(F.isGiantNetImmune(giant) && big.Risk == 0.0 && big.Harm == 0.0, "immune gryphon ignores net");
+            hunter.setActionPoints(0);
+            local idle = inspect(actor, line[3]);
+            c.ok(idle.Risk == 0.0 && idle.Harm == 0.0 && !sk.isAffordable(), "insufficient AP removes threat");
+            hunter.setActionPoints(hunter.getActionPointsMax());
+            c.eq(sk.getMaxRange(), 3, "real Angler");
+            hunter.getItems().unequip(hunter.getItems().getItemAtSlot(::Const.ItemSlot.Offhand));
+            hunter.getSkills().update();
+            local spent = inspect(actor, line[3]);
+            c.ok(spent.Risk == 0.0 && spent.Harm == 0.0, "no net, no lingering threat");
+        });
+        sweepArenaUnits();
+        T.caseRun(191, "plan_a_imminent_intercept_and_wasted_net", function(c)
+        {
+            local u = dummy(0, 0, pets);
+            T.equipLoadout(u, "scripts/items/weapons/fighting_spear", "scripts/items/tools/reinforced_throwing_net", "scripts/items/armor/mail_shirt", null);
+            u.getBaseProperties().RangedSkill = 135;
+            local a = riderAt("pegasus", ::Tactical.getTileSquare(x, y - 2), enemy);
+            local b = riderAt("pegasus", ::Tactical.getTileSquare(x, y + 2), enemy);
+            M.getState(a).ChargeRound = F.getRound();
+            a.setActionPoints(0);
+            F.getState(b).TakeOffRound = -10;
+            M.getState(b).ChargeRound = -10;
+            T.ensureVisible(u, a.getTile());
+            T.ensureVisible(u, b.getTile());
+            local beh = prepareAIAgent(u);
+            AI.openCache(beh, u, [a, b]);
+            local picked = F.AI.counterNet(u, [a, b], {});
+            local use = F.AI.counterNet(u, [b], {});
+            local decoy = F.AI.counterNet(u, [a], {});
+            AI.closeCache();
+            c.ok(picked != null && picked.TargetID == b.getID() && F.AI.canFlyerThreatenTile(b, u.getTile()), "ignore spent bait for a live dive");
+            c.ok(decoy != null && use != null && use.Score > decoy.Score, "live dive wins equal hit odds");
+            local pf = ::BGP.Autopilot.Frontline;
+            local state = pf.battleState(), prev = "PlanBAtomicCmd" in state ? state.PlanBAtomicCmd : null;
+            state.PlanBAtomicCmd <- { ActorID = u.getID(), Round = ::Time.getRound() };
+            local excluded = !AI.PlanA.controls(u);
+            state.PlanBAtomicCmd = prev;
+            c.ok(excluded && AI.PlanA.controls(u), "no interference with an atomic Plan B command");
+        });
+        sweepArenaUnits();
+        T.caseRun(192, "plan_a_bone_breath_empty_center", function(c)
+        {
+            local line = T.findStraightLine(arena, 4).Tiles;
+            local u = riderAt("bone_dragon", line[0]);
+            M.getState(u).ChargeRound = F.getRound();
+            local sk = u.getSkills().getSkillByID("actives.pale_mount_bone_dragon_breath");
+            local center = line[3], tiles = sk.getAffectedTiles(line[0], center);
+            local a = riderAt("pegasus", tiles[1], enemy), b = riderAt("pegasus", tiles[2], enemy);
+            foreach (tile in tiles) T.ensureVisible(u, tile);
+            local beh = prepareAIAgent(u);
+            local opt = F.AI.bestMountAttack(u, [a, b], {}, F.getHoverFatigue(u));
+            local rating = beh.onEvaluate(u);
+            local recheck = rating > 0 && beh.revalidateBeforeUse(u);
+            c.ok(sk.isUsableOn(center) && center.IsEmpty && tiles[1].getDistanceTo(line[0]) > sk.getMaxRange()
+                && tiles[2].getDistanceTo(line[0]) > sk.getMaxRange(), "only the wings can reach both targets");
+            c.ok(opt != null && opt.SkillID == sk.getID() && opt.TargetTile.ID == center.ID && opt.TargetID < 0,
+                "empty center chosen over a single hit");
+            c.ok(beh.m.SkillID == sk.getID() && beh.m.Mode == "flyer_skill" && beh.m.TargetID < 0 && recheck,
+                "real evaluator and executor accept a legal empty center");
+            local failed = {};
+            failed[opt.Key] <- true;
+            local fallback = AI.PlanA.boneBreath(u, sk, [a, b], failed);
+            c.ok(fallback == null || fallback.Key != opt.Key, "no repeat after a failed cast");
+            local far = ::Tactical.getTileSquare(x + 3, y + 2);
+            T.placeAt(b, far.SquareCoords.X, far.SquareCoords.Y);
+            local ally = riderAt("pegasus", tiles[2]);
+            c.ok(!beh.revalidateBeforeUse(u), "cancel if a living ally moves into the cone");
+            ally.getFlags().set("PalePermanentUndead", true);
+            ally.getFlags().set("undead", true);
+            c.ok(sk.isUndeadEntity(ally) && beh.revalidateBeforeUse(u), "protected undead may share the cone");
+            F.landActor(a, "reset", null, 0);
+            c.ok(!beh.revalidateBeforeUse(u), "never spend breath on an empty layer");
+            F.enterAirborne(a, { Instant = true, IsTakeOff = false, CooldownTurns = 0, Reason = "battle_start" });
+            u.setActionPoints(0);
+            c.ok(!beh.revalidateBeforeUse(u), "reject an unaffordable cast");
+        });
+        sweepArenaUnits();
+        T.caseRun(193, "plan_a_backline_dive_vs_layer_lock", function(c)
+        {
+            local line = T.findStraightLine(arena, 5).Tiles;
+            local u = dummy(line[0].SquareCoords.X - x, line[0].SquareCoords.Y - y, pets);
+            local foe = riderAt("pegasus", line[1], enemy);
+            prepareAIAgent(u);
+            T.ensureVisible(u, foe.getTile());
+            local pf = ::BGP.Autopilot.Frontline;
+            F.getState(foe).TakeOffRound = F.getRound();
+            local adjacent = pf.canEnemyReachBacklineTile(foe, u.getTile(), u);
+            T.placeAt(foe, line[4].SquareCoords.X, line[4].SquareCoords.Y);
+            T.ensureVisible(u, foe.getTile());
+            local locked = pf.canEnemyReachBacklineTile(foe, u.getTile(), u);
+            F.getState(foe).TakeOffRound = -10;
+            M.getState(foe).ChargeRound = -10;
+            local incoming = pf.canEnemyReachBacklineTile(foe, u.getTile(), u);
+            local trueDive = F.AI.canFlyerThreatenTile(foe, u.getTile());
+            u.setHitpoints(30);
+            local info = { Brothers = [u], Enemies = [foe] };
+            local alarm = pf.assessBacklineThreat(u, info);
+            c.ok(!adjacent && !locked, "no false alarm during takeoff lock, even at distance one");
+            c.ok(incoming && trueDive, "actual long-range dive recognized");
+            c.ok(alarm.UrgentHigh && alarm.HighDist == 4 && alarm.HighTile.ID == foe.getTile().ID, "respond before adjacency");
+        });
+
+        sweepArenaUnits();
+        T.caseRun(194, "plan_a_keep_offhand_or_counter", function(c)
+        {
+            local pf = ::BGP.Autopilot.Frontline;
+            local u = T.spawnUnit("scripts/entity/tactical/player", player, x, y);
+            disableAsyncVSE(u);
+            u.setStartValuesEx(["pale_grave_guard_background"], false);
+            u.getFlags().set("PalePermanentUndead", true);
+            u.getFlags().set("undead", true);
+            u.getBaseProperties().RangedSkill = 120;
+            u.getBaseProperties().ActionPoints = 9;
+            u.getBaseProperties().Stamina = 160;
+            T.equipLoadout(u, "scripts/items/weapons/fighting_spear", "scripts/items/shields/heater_shield",
+                "scripts/items/armor/mail_shirt", null);
+            T.givePerk(u, "scripts/skills/perks/perk_quick_hands");
+            local items = u.getItems(), net = ::new("scripts/items/tools/reinforced_throwing_net");
+            local shield = items.getItemAtSlot(::Const.ItemSlot.Offhand);
+            items.addToBag(net);
+            local foe = riderAt("pegasus", ::Tactical.getTileSquare(x, y + 2), enemy);
+            F.getState(foe).TakeOffRound = -10;
+            M.getState(foe).ChargeRound = -10;
+            u.getSkills().update();
+            u.setFatigue(0);
+            u.setHitpoints(u.getHitpointsMax());
+            u.setActionPoints(9);
+            u.m.IsControlledByPlayer = true;
+            u.enableAIControl();
+            T.ensureVisible(u, foe.getTile());
+            local ag = u.getAIAgent();
+            ag.onTurnStarted();
+            local fl = ag.getBehavior(::Const.AI.Behavior.ID.BGP_Frontline);
+            local info = pf.assessBattle(u, ag);
+            info.Enemies = [foe];
+            local settings = ::Autopilot.msu.ModSettings;
+            local bags = settings.getSetting("nets"), hand = settings.getSetting("bgpAutoEquippedNet");
+            local oldB = bags.getValue(), oldH = hand.getValue(), err = null;
+            bags.setPersistence(false);
+            hand.setPersistence(false);
+            try
+            {
+                bags.set(true);
+                hand.set(true);
+                local fee = items.getActionCost([shield,net]);
+                local plan = pf.findBagNetPlan(u,info);
+                c.ok(plan != null && fl != null && AI.isUnderAutopilot(u), "shield bearer counters imminent dive");
+                c.ok(fee > 0, "shield swap costs AP even with Quick Hands");
+                u.setActionPoints(1);
+                c.ok(pf.findBagNetPlan(u, info) == null, "do not pay for an incomplete sequence");
+                u.setActionPoints(9);
+                bags.set(false);
+                items.unequip(shield);
+                local disabled = pf.findBagNetPlan(u,info);
+                c.ok(disabled == null && !::Autopilot.conf("nets") && ::Autopilot.conf("bgpAutoEquippedNet"),
+                    "permission for an equipped net never opens the bag");
+                items.equip(shield);
+                bags.set(true);
+                if (plan != null && fl != null)
+                {
+                    fl.m.Mode = "unbag_net";
+                    fl.m.WeaponToEquip = plan.Net;
+                    fl.m.PlanBBagStep2 = null;
+                    fl.onExecute(u);
+                    local pick = pf.findBestNetTarget(u, info), thrown = u.getSkills().getSkillByID("actives.throw_net");
+                    local safe = false;
+                    foreach (it in items.getAllItemsAtSlot(::Const.ItemSlot.Bag))
+                        if (it != null && ::MSU.isEqual(it, shield)) safe = true;
+                    c.ok(safe && thrown != null && pick != null && pick.Tile.ID == foe.getTile().ID,
+                        "shield saved and live target still legal");
+                    c.eq(u.getActionPoints(), 9 - fee, "pay for switching exactly once");
+                    if (pick != null)
+                    {
+                        local cost = thrown.getActionPointCost();
+                        pick.Skill.use(pick.Tile);
+                        c.eq(u.getActionPoints(), 9 - fee - cost, "actual net AP deducted once");
+                        c.ok(items.hasEmptySlot(::Const.ItemSlot.Offhand), "net consumed");
+                        u.setActionPoints(9);
+                        local restore = ag.getBehavior(::Const.AI.Behavior.ID.AP_UnbagShield);
+                        c.ok(restore != null && restore.onEvaluate(u) > 0, "stowed shield can be recovered");
+                        if (restore != null && restore.m.ShieldToEquip != null) restore.onExecute(u);
+                        c.ok(::MSU.isEqual(items.getItemAtSlot(::Const.ItemSlot.Offhand), shield), "original shield recovered");
+                    }
+                }
+            }
+            catch(e) { err = e; }
+            bags.set(oldB);
+            hand.set(oldH);
+            u.cancelAIControl();
+            if (err != null) throw err;
+            c.ok(fl != null, "frontline available");
+        });
+
+        sweepArenaUnits();
+        T.caseRun(195, "plan_a_steer_around_net", function(c)
+        {
+            local line = T.findStraightLine(arena,6).Tiles, t = line[6];
+            local enemyRider = spawn("goblin_sky_hunter", t.SquareCoords.X - x, t.SquareCoords.Y - y, enemy);
+            enemyRider.m.LoadoutRollOverride = 10;
+            enemyRider.assignRandomEquipment();
+            enemyRider.attachFlightMountIfNeeded();
+            F.grantFlightSkills(enemyRider);
+            F.enterAirborne(enemyRider, { Instant = true, IsTakeOff = false, CooldownTurns = 0, Reason = "battle_start" });
+            enemyRider.getBaseProperties().RangedSkill = 125;
+            enemyRider.isTurnDone <- @() false;
+            prepareAIAgent(enemyRider);
+            local u = riderAt("undead_pegasus", line[0], pets, true);
+            local beh = prepareAIAgent(u, true);
+            local approach = function()
+            {
+                T.ensureVisible(u,t);
+                AI.openCache(beh,u,[enemyRider]);
+                local pick = F.AI.findBestAirborneApproach(beh,u,[enemyRider],{}, { MustClose = true });
+                AI.closeCache();
+                return pick == null ? 99 : pick.LandingTile.getDistanceTo(t);
+            };
+            local threat = approach();
+            local net = enemyRider.getSkills().getSkillByID("actives.throw_net");
+            local r = net.getMaxRange();
+            local ok = net.isUsable() && net.isAffordable();
+            local seen = AI.isTileVisibleForAI(u,t);
+            enemyRider.getItems().unequip(enemyRider.getItems().getItemAtSlot(::Const.ItemSlot.Offhand));
+            enemyRider.getSkills().update();
+            local safe = approach();
+            c.ok(ok && seen && threat < 6 && threat > r, "advance outside a visible net's range");
+            c.ok(safe > 0 && safe <= r && safe < threat, "close once the net is gone");
+            c.eq(r, 3, "real net range for approach");
+        });
+        sweepArenaUnits();
         next();
     }
 
