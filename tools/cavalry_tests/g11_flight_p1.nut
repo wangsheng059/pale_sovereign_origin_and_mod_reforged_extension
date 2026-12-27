@@ -1122,18 +1122,18 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
     // -------------------------------------------------------------------------
     // #106: §2.6 All 6 Crash-Fall Rows, Anti-Double-Dismount, Head-Stun Aloft Whitelist & Alp Sleep Half-Fall
     // -------------------------------------------------------------------------
+    local setExactHP = function( _u, _hp )
+    {
+        _u.getBaseProperties().Hitpoints = _hp;
+        _u.getSkills().update();
+        _u.setHitpoints(_hp);
+    };
+
     local function test_106_crash_falls_6_scenarios_and_stun_sleep( _arena, _next )
     {
         T.caseRun(106, "test_106_crash_falls_6_scenarios_and_stun_sleep", function(c)
         {
             local ox = _arena.X + 2, oy = _arena.Y + 2;
-
-            local setExactHP = function( _u, _hp )
-            {
-                _u.getBaseProperties().Hitpoints = _hp;
-                _u.getSkills().update();
-                _u.setHitpoints(_hp);
-            };
 
             // 1. Unified Full fall formula check: Full = 24 + W * 2 (Half = 12 + W), where W is base hover weight:
             //    - Flying Rider: W = MountSizeValue(7) + 4 + floor((Load(40) + Saddle(12)) * 0.15) = 11 + 7 = 18 -> Full = 24 + 36 = 60!
@@ -2252,6 +2252,52 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         ::Time.scheduleEvent(::TimeUnit.Real, 60, waitHud, null);
     }
 
+    local function test_171_same_layer_neighbors( _arena, _next )
+    {
+        T.caseRun(171, "test_171_same_layer_neighbors", function(c)
+        {
+            local ox = _arena.X + 2, oy = _arena.Y + 2;
+            local bro = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Player, ox, oy, false);
+            local ally = spawnMountedFlyer("pegasus", null, ::Const.Faction.Player, ox + 1, oy, true);
+            foreach (actor in [bro, ally])
+                T.equipLoadout(actor, "scripts/items/weapons/fighting_spear", "scripts/items/shields/wooden_shield", "scripts/items/armor/linen_tunic", null);
+            local ensure = function( path )
+            {
+                local obj = ::new(path), id = obj.getID(), sc = bro.getSkills();
+                if (!sc.hasSkill(id)) sc.add(obj);
+                return sc.getSkillByID(id);
+            };
+            local use = ensure("scripts/skills/actives/rf_cover_ally_skill");
+            local str = ensure("scripts/skills/perks/perk_rf_strength_in_numbers");
+            local ph = ensure("scripts/skills/perks/perk_rf_phalanx");
+            T.ensureVisible(bro, ally.getTile());
+            T.revealArena(ox, oy, 8);
+            T.lightArena();
+            bro.setActionPoints(9);
+            foreach (air in [true, false])
+            {
+                if (!air) F.landActor(ally, "reset", null, 0);
+                bro.getSkills().update();
+                ally.getSkills().update();
+                c.eq(str.getSkillBonus(), air ? 0 : str.m.SkillBonus, "strength counts actual same-layer neighbor");
+                c.eq(str.getResolveBonus(), air ? 0 : str.m.ResolveBonus, "resolve counts actual same-layer neighbor");
+                c.eq(ph.getAllyCount(), air ? 0 : 1, "phalanx ignores cross-layer spear and shield");
+                c.eq(use.isUsable(), !air, "cover enabled only with same-layer allies");
+                c.eq(use.onVerifyTarget(bro.getTile(), ally.getTile()), !air, "cover target legality");
+            }
+            c.eq(use.onUse(bro, ally.getTile()), true, "grounded cover is applied");
+            c.ok(bro.getSkills().hasSkill("effects.rf_covering_ally") && ally.getSkills().hasSkill("effects.rf_covered_by_ally"), "paired cover established");
+            F.enterAirborne(ally, { Instant = true, IsTakeOff = false, CooldownTurns = 0, Reason = "battle_start" });
+            c.eq(F.isAirborne(ally), true, "recipient took off");
+            c.eq(bro.getSkills().hasSkill("effects.rf_covering_ally"), false, "provider malus removed on layer change");
+            c.eq(ally.getSkills().hasSkill("effects.rf_covered_by_ally"), false, "recipient bonus removed on layer change");
+            c.eq(ally.getSkills().hasSkill("actives.rf_move_under_cover"), false, "granted move removed");
+            T.despawnUnit(bro);
+            T.despawnUnit(ally);
+        });
+        _next();
+    }
+
     local function test_173_aloft_knock_out( _arena, _next )
     {
         T.caseRun(173, "test_173_aloft_knock_out", function(c)
@@ -2384,6 +2430,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                     function(next) { test_103_stance_lifecycle_locks_and_takeoff(arena, next); },
                     function(next) { test_104_v4_fatigue_recover_and_forced_landing(arena, next); },
                     function(next) { test_105_layering_zoc_aoe_and_perks(arena, next); },
+                    function(next) { test_171_same_layer_neighbors(arena, next); },
                     function(next) { test_106_crash_falls_6_scenarios_and_stun_sleep(arena, next); },
                     function(next) { test_173_aloft_knock_out(arena, next); },
                     function(next) { test_107_unified_4quadrant_charge_spectral_and_wheel(arena, next); },

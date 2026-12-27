@@ -2057,49 +2057,134 @@ local withSameLayerNeighborsOnly = function( _actor, _fn )
     return withHiddenOccupiedTiles(hidden, _fn);
 };
 
-foreach (adjSkillPath in [
-    "scripts/skills/effects/lone_wolf_effect",
-    "scripts/skills/effects/shieldwall_effect",
-    "scripts/skills/effects/return_favor_effect",
-    "scripts/skills/perks/perk_rf_polearm_adjacency",
-    "scripts/skills/perks/perk_rf_formidable_approach",
-    "scripts/skills/perks/perk_rf_shield_sergeant",
-    "scripts/skills/perks/perk_rf_phalanx",
-    "scripts/skills/perks/perk_rf_strength_in_numbers",
-    "scripts/skills/perks/perk_rf_entrenched",
-    "scripts/skills/perks/perk_rf_rebuke",
-    "scripts/skills/perks/perk_rf_follow_up",
-    "scripts/skills/perks/perk_rf_trip_artist",
-    "scripts/skills/perks/perk_rf_cover_ally",
-    "scripts/skills/perks/perk_rf_ghostlike",
-    "scripts/skills/perks/perk_rf_between_the_ribs",
-    "scripts/skills/perks/perk_rf_vengeful_spite",
-    "scripts/skills/perks/perk_rf_dynamic_duo"
-])
+// The original helper queries must see the same neighbors when called by
+// combat, tooltips, or the AI. Avoid wrapping every inherited skill callback.
+local layerLimitedQuery = function( _path, _key )
 {
-    hookIfExists(adjSkillPath, function(q)
+    hookIfExists(_path, function(q)
     {
-        q.onUpdate = @(__original) function( ... )
+        if (!q.contains(_key, true)) return;
+        q[_key] = @(__original) function()
         {
-            local c = this.getContainer();
-            local actor = (c != null && !::MSU.isNull(c)) ? unwrap(c.getActor()) : null;
-            local selfObj = this;
-            local callArgs = [selfObj];
-            callArgs.extend(vargv);
-            return withSameLayerNeighborsOnly(actor, function() { return __original.acall(callArgs); });
+            if (!F.anyAirborne()) return __original();
+            local skill = this;
+            return withSameLayerNeighborsOnly(this.getActorOwnerSafe(), @() __original.call(skill));
         };
+    });
+};
+layerLimitedQuery("scripts/skills/effects/shieldwall_effect", "getBonus");
+layerLimitedQuery("scripts/skills/perks/perk_rf_phalanx", "getAllyCount");
+layerLimitedQuery("scripts/skills/perks/perk_rf_strength_in_numbers", "getSkillBonus");
+layerLimitedQuery("scripts/skills/perks/perk_rf_strength_in_numbers", "getResolveBonus");
+layerLimitedQuery("scripts/skills/perks/perk_rf_entrenched", "isEnabled");
+layerLimitedQuery("scripts/skills/actives/rf_cover_ally_skill", "isUsable");
+layerLimitedQuery("scripts/skills/perks/perk_rf_ghostlike", "onMovementFinished");
 
-        q.onAnySkillUsed = @(__original) function( ... )
+hookIfExists("scripts/skills/perks/perk_rf_dynamic_duo_abstract", function(q)
+{
+    q.isEnabled = @(__original) function()
+    {
+        if (!F.anyAirborne()) return __original();
+        if (::MSU.isNull(this.m.PartnerSkill) || ::MSU.isNull(this.m.PartnerSkill.getContainer()))
+            return false;
+        local actor = this.getActorOwnerSafe(), partner = unwrap(this.getPartner());
+        if (actor == null || partner == null || !F.sameLayer(actor, partner)) return false;
+        local skill = this;
+        return withSameLayerNeighborsOnly(actor, @() withSameLayerNeighborsOnly(partner, @() __original.call(skill)));
+    };
+});
+
+// Cover ends as soon as either participant changes layer. Removing the
+// receiver first lets the original skill unlink both sides and the move action.
+F.on("stance", function( _ctx )
+{
+    local actor = unwrap(_ctx.Actor);
+    if (actor == null || !actor.isAlive() || _ctx.OldStance == _ctx.NewStance) return;
+    local skills = actor.getSkills();
+    local receiving = skills.getSkillByID("effects.rf_covered_by_ally");
+    local giving = skills.getSkillByID("effects.rf_covering_ally");
+    if (receiving != null)
+    {
+        local provider = unwrap(receiving.m.CoverProvider);
+        if (provider == null || !F.sameLayer(provider, actor))
+            skills.remove(receiving);
+    }
+    if (giving != null)
+    {
+        local ally = unwrap(giving.m.Ally);
+        if (ally == null)
+            skills.remove(giving);
+        else if (!F.sameLayer(actor, ally))
         {
-            local c = this.getContainer();
-            local actor = (c != null && !::MSU.isNull(c)) ? unwrap(c.getActor()) : null;
-            local selfObj = this;
-            local callArgs = [selfObj];
-            callArgs.extend(vargv);
-            return withSameLayerNeighborsOnly(actor, function() { return __original.acall(callArgs); });
+            ally.getSkills().removeByID("effects.rf_covered_by_ally");
+            if (skills.hasSkill("effects.rf_covering_ally")) skills.remove(giving);
+        }
+    }
+});
+
+local isOppositeLayer = function( _skill, _other )
+{
+    if (!F.anyAirborne() || _other == null || ::MSU.isNull(_other)) return false;
+    local actor = _skill.getActorOwnerSafe();
+    return actor != null && !F.sameLayer(actor, _other);
+};
+
+hookIfExists("scripts/skills/perks/perk_rf_formidable_approach", function(q)
+{
+    q.registerEnemy = @(__original) function( _actor )
+    {
+        if (!isOppositeLayer(this, _actor)) return __original(_actor);
+    };
+    q.hasEnemy = @(__original) function( _actor )
+    {
+        return !isOppositeLayer(this, _actor) && __original(_actor);
+    };
+});
+
+hookIfExists("scripts/skills/perks/perk_rf_rebuke", function(q)
+{
+    q.canProc = @(__original) function( _attacker, _skill )
+    {
+        return !isOppositeLayer(this, _attacker) && __original(_attacker, _skill);
+    };
+});
+hookIfExists("scripts/skills/effects/return_favor_effect", function(q)
+{
+    q.onMissed = @(__original) function( _attacker, _skill )
+    {
+        if (!isOppositeLayer(this, _attacker)) return __original(_attacker, _skill);
+    };
+});
+hookIfExists("scripts/skills/effects/rf_follow_up_effect", function(q)
+{
+    q.proc = @(__original) function( _targetEntity )
+    {
+        if (!isOppositeLayer(this, _targetEntity)) return __original(_targetEntity);
+    };
+});
+foreach (path in ["scripts/skills/perks/perk_rf_trip_artist", "scripts/skills/effects/rf_trip_artist_effect"])
+{
+    hookIfExists(path, function(q)
+    {
+        q.onTargetHit = @(__original) function( _skill, _targetEntity, _bodyPart, _damageInflictedHitpoints, _damageInflictedArmor )
+        {
+            if (!isOppositeLayer(this, _targetEntity))
+                return __original(_skill, _targetEntity, _bodyPart, _damageInflictedHitpoints, _damageInflictedArmor);
         };
     });
 }
+
+hookIfExists("scripts/skills/perks/perk_rf_vengeful_spite", function(q)
+{
+    q.onOtherActorDeath = @(__original) function( _killer, _victim, _skill, _deathTile, _corpseTile, _fatalityType )
+    {
+        // A dying last flyer may already be absent from the live-air registry.
+        local state = F.getState(_victim);
+        local airborne = state != null && state.Stance == "airborne" && F.isEnabled();
+        if (airborne != F.isAirborne(this.getActorOwnerSafe())) return;
+        return __original(_killer, _victim, _skill, _deathTile, _corpseTile, _fatalityType);
+    };
+});
 
 // §2.9.2: Reforged lone_wolf_effect evaluates q.isInValidPosition() via getInstancesOfFaction + tile distance (bypassing tile.IsOccupiedByActor).
 hookIfExists("scripts/skills/effects/lone_wolf_effect", function(q)
@@ -2143,6 +2228,7 @@ hookIfExists("scripts/skills/special/rf_polearm_adjacency", function(q)
 {
     q.getModifierForSkill = @(__original) function( _skill )
     {
+        if (!F.anyAirborne()) return __original(_skill);
         local c = this.getContainer();
         local actor = (c != null && !::MSU.isNull(c)) ? unwrap(c.getActor()) : null;
         local selfObj = this;
@@ -2153,6 +2239,25 @@ hookIfExists("scripts/skills/special/rf_polearm_adjacency", function(q)
 // §2.9.1 #18: Suppress redundant ZoC-ignore tooltip line on perk_rf_ghostlike when actor is already Airborne.
 hookIfExists("scripts/skills/perks/perk_rf_ghostlike", function(q)
 {
+    q.onUpdate = @(__original) function( _properties )
+    {
+        if (!F.anyAirborne())
+            return __original(_properties);
+        local actor = this.getActorOwnerSafe();
+        if (actor == null || !actor.isPlacedOnMap() || !this.isZOCIgnoreEnabled()) return;
+        // Only six tiles can contribute. Never clear immunity from another source.
+        local tile = actor.getTile(), balance = 0;
+        for (local dir = 0; dir < 6; ++dir)
+        {
+            if (!tile.hasNextTile(dir)) continue;
+            local other = tile.getNextTile(dir);
+            if (!other.IsOccupiedByActor) continue;
+            local unit = other.getEntity();
+            if (F.sameLayer(actor, unit)) balance += unit.isAlliedWith(actor) ? 1 : -1;
+        }
+        if (balance >= 0) _properties.IsImmuneToZoneOfControl = true;
+    };
+
     q.getTooltip = @(__original) function()
     {
         local ret = __original();

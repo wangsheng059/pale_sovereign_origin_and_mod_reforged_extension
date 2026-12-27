@@ -563,6 +563,7 @@ local F = {
         ["actives.rf_passing_step"] = "ground_only",
         ["actives.rf_line_breaker"] = "ground_only",
         ["actives.rf_pummel"] = "ground_only",
+        ["actives.rf_cover_ally"] = "same_layer",
         ["actives.rf_move_under_cover"] = "ground_only",
         ["actives.rf_blitz"] = "ground_only",
         ["actives.rf_dynamic_duo_shuffle"] = "ground_only",
