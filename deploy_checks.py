@@ -1,6 +1,10 @@
 """Select live tests from the actual ZIP member differences, even across branches."""
 from collections import Counter
 from pathlib import Path
+from tempfile import TemporaryDirectory
+from concurrent.futures import ThreadPoolExecutor
+import shutil
+import subprocess
 from zipfile import BadZipFile, ZipFile
 
 
@@ -25,6 +29,58 @@ def package_changes(active: Path, candidate: Path) -> tuple[set[str], bool]:
             return changed, before != after
     except (BadZipFile, KeyError, OSError) as error:
         raise ValueError(f"Cannot compare {candidate.name}: {error}") from error
+
+
+def bundle_deltas(data, current, desired, bundles):
+    """Inspect changed local bundles once, including a partially enabled deployment."""
+    delta = {}
+    for name in sorted(set(bundles) & (current.keys() | desired.keys())):
+        if name in current and name in desired:
+            if current[name] != desired[name][1]:
+                delta[name] = package_changes(data / name, desired[name][0])
+            continue
+        path = desired[name][0] if name in desired else data / name
+        with ZipFile(path) as archive:
+            delta[name] = set(archive.namelist()), True
+    return delta
+
+
+def check_changed_scripts(delta, desired, compile_nut):
+    """Compile, never execute, the scripts as packed, including patched third-party code."""
+    scripts = []
+    for name, (paths, _) in delta.items():
+        if name not in desired:
+            continue
+        with ZipFile(desired[name][0]) as archive:
+            for member in sorted(paths & set(archive.namelist())):
+                suffix = Path(member).suffix.lower()
+                if suffix in {".nut", ".js"}:
+                    scripts.append((name, member, suffix, archive.read(member)))
+    if not scripts:
+        return 0
+    node = shutil.which("node") if any(row[2] == ".js" for row in scripts) else None
+
+    with TemporaryDirectory(prefix="bb_check_") as work:
+        def check(pair):
+            index, (name, member, suffix, payload) = pair
+            # Archive paths are labels. Never extract them directly to disk.
+            filename = Path(work) / f"unit_{index}{suffix}"
+            filename.write_bytes(payload)
+            if suffix == ".nut":
+                ok, message = compile_nut(filename)
+            elif node:
+                result = subprocess.run([node, "--check", str(filename)], timeout=30, capture_output=True,
+                                        text=True, encoding="utf-8", errors="replace")
+                ok, message = result.returncode == 0, result.stderr.strip() or result.stdout.strip()
+            else:
+                ok, message = False, "node executable not found"
+            return "" if ok else f"{name} / {member}: {message}"
+
+        with ThreadPoolExecutor(max_workers=min(4, len(scripts))) as pool:
+            errors = [msg for msg in pool.map(check, enumerate(scripts)) if msg]
+    if errors:
+        raise ValueError(f"Syntax preflight failed for {len(errors)} script(s):\n" + "\n".join(errors[:10]))
+    return len(scripts)
 
 
 def impact(path: str) -> tuple[str, set[str]] | None:
@@ -56,7 +112,7 @@ def impact(path: str) -> tuple[str, set[str]] | None:
         return "upkeep", {"g1a", "g2", "g4", "g7", "g16"}
     if p.startswith(("mod_ac_ph_compat/flight_pet", "scripts/companions/types/companions_pale_",
                      "scripts/companions/types/companions_bgp_pale_")):
-        return "flight pets", {"g3", "g4", "g11", "g12", "g14", "g15", "g16"}
+        return "flight pets", {"g3", "g4", "g9", "g11", "g12", "g14", "g15", "g16"}
     if p.startswith(("pale_sovereign/mounts_pets", "pale_sovereign/mounts_coffins")):
         return "pets", {"g1a", "g2", "g3", "g4", "g6", "g7", "g11", "g12", "g15", "g16"}
     if p == "pale_sovereign/difficulty_scaling.nut":
@@ -65,20 +121,22 @@ def impact(path: str) -> tuple[str, set[str]] | None:
 
 
 def auto_groups(data: Path, current: dict, desired: dict, bundles: set[str], release: list[str],
-                *, full: bool = False) -> tuple[list[str], str]:
-    """Combine known scopes. Any unclassified member restores the full release gate."""
-    if set(current) != set(desired):
-        return release.copy(), "package list changed"
-    changed = {name for name in desired if current[name] != desired[name][1]}
-    if not changed:
+                *, full: bool = False, delta=None) -> tuple[list[str], str]:
+    """Combine known scopes. Unclassified changes must not cancel a specialist check."""
+    layout = current.keys() != desired.keys()
+    changed = {name for name, (_, checksum) in desired.items() if current.get(name) != checksum}
+    if not changed and not layout:
         return release.copy(), "no package changes"
-    if changed - bundles:
-        return release.copy(), "dependency changed"
     selected: set[str] = set()
     counts = Counter()
-    broad = full
-    for name in sorted(changed):
-        paths, structure_changed = package_changes(data / name, desired[name][0])
+    if layout:
+        counts["package list changed"] += 1
+    if changed - bundles:
+        counts["dependency changed"] += 1
+    broad = bool(counts) or full
+    if delta is None:
+        delta = bundle_deltas(data, current, desired, bundles)
+    for paths, structure_changed in delta.values():
         if structure_changed:
             broad = True
             counts["member list or order"] += 1

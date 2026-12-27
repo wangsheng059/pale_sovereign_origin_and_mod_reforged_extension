@@ -16,7 +16,7 @@ from datetime import datetime
 
 from build import ROOT, MANIFEST, file_sha, run_build, save_json
 import candidate
-from deploy_checks import auto_groups
+from deploy_checks import auto_groups, bundle_deltas, check_changed_scripts
 
 sys.path.insert(0, str(ROOT / candidate.TESTS))
 import run_suite
@@ -89,7 +89,7 @@ def describe(origin):
     return "working tree (uncommitted files included)"
 
 
-def test_candidate(desired, groups, origin, tests_dir, retest):
+def test_candidate(desired, groups, origin, tests_dir, retest, delta=None):
     """Run the live test groups on the new packages in a mirror of the game; data\\ is not touched."""
     if game_running():
         raise ValueError("Exit Battle Brothers and its launcher first")
@@ -105,6 +105,9 @@ def test_candidate(desired, groups, origin, tests_dir, retest):
         to_run.append(group)
     if not to_run:
         return []
+    count = check_changed_scripts(delta or {}, desired, run_suite.compile_nut)
+    if count:
+        print(f"Syntax preflight: {count} changed scripts from final ZIPs passed")
     game = candidate.make_game(desired, run_suite.move_to_recycle_bin)
     run_suite.use_game(game, tests_dir)
     if run_suite.package_hashes() != packages:
@@ -287,9 +290,16 @@ def main():
         changed_sources = [path for name, (path, checksum) in desired.items() if current.get(name) != checksum]
         if any(target[name] != value for name, value in hash_paths(changed_sources).items()):
             raise ValueError("Candidate files differ from their build manifest")
+    delta = {}
+    if changed and (automatic or groups):
+        delta = bundle_deltas(data, current, desired, set(manifest["outputs"]))
+    if args.test_plan and not changed and not (args.test_only or args.retest):
+        print("All packages already active. A normal deployment would run no tests. "
+              "Use --test-only --test-plan to inspect checks on identical packages.")
+        return
     if automatic and (changed or args.test_only or args.test_plan or args.retest):
         groups, reason = auto_groups(data, current, desired, set(manifest["outputs"]),
-                                     run_suite.resolve_groups("release"), full=args.full)
+                                     run_suite.resolve_groups("release"), full=args.full, delta=delta)
         print(f"Selected tests ({reason}): {', '.join(groups)}")
     if args.test_plan:
         run_suite.use_game(candidate.GAME, tree / candidate.TESTS)
@@ -299,7 +309,7 @@ def main():
         return
     if groups and (changed or args.test_only or args.retest):
         print(f"Testing {describe(origin)}: {', '.join(groups)}")
-        failed = test_candidate(desired, groups, origin, tree / candidate.TESTS, args.retest)
+        failed = test_candidate(desired, groups, origin, tree / candidate.TESTS, args.retest, delta)
         if failed:
             raise ValueError(f"Not deployed: {', '.join(failed)} failed. data\\ is unchanged.")
         print("All test groups passed")

@@ -10,7 +10,7 @@ from zipfile import ZIP_STORED, ZipFile
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 import deploy
 import check_install
-from deploy_checks import auto_groups, package_changes
+from deploy_checks import auto_groups, bundle_deltas, check_changed_scripts, package_changes
 
 
 def make_bundle(path, contents):
@@ -104,6 +104,33 @@ class DeploymentTests(unittest.TestCase):
                         raw + row + "[PaleSovereign.Flight] registerUnit failed (missing): example",
                         raw + row.replace("info", "error") + "unclassified failure"]:
             self.assertTrue(check_install.menu_errors(invalid))
+
+    def test_changes_to_dependencies_do_not_mask_flight_pet_deaths(self):
+        extra = "scripts/companions/types/companions_pale_eagle.nut"
+        desired = {self.name: (self.b, make_bundle(self.b, dict(self.items, **{extra: "v2"}))),
+                   "dependency.zip": (None, "new")}
+        for current in [self.current, dict(self.current, **{"dependency.zip": "old"})]:
+            selected, _ = auto_groups(self.data, current, desired, {self.name}, self.release)
+            self.assertEqual(set(selected), set(self.release) | {"g9", "g16"})
+
+    def test_syntax_preflight_uses_only_new_or_changed_zip_members(self):
+        fx, _, unchanged = self.items
+        content = {fx: "patched", unchanged: "v1", "scripts/added.nut": "new", "gfx/image.png": "art"}
+        desired = {self.name: (self.b, make_bundle(self.b, content))}
+        delta = bundle_deltas(self.data, self.current, desired, {self.name})
+        self.assertTrue(delta[self.name][1])
+        scripts = []
+
+        def check(path):
+            scripts.append(path.read_text())
+            return True, ""
+
+        self.assertEqual(check_changed_scripts(delta, desired, check), 2)
+        self.assertCountEqual(scripts, ["new", "patched"])
+        with self.assertRaisesRegex(ValueError, "scripts/added.nut"):
+            check_changed_scripts(delta, desired, lambda path: (path.read_text() != "new", "broken"))
+        identical = bundle_deltas(self.data, self.current, {self.name: (self.a, self.current[self.name])}, {self.name})
+        self.assertEqual(check_changed_scripts(identical, desired, check), 0)
 
     def test_inconsistent_suite_result_is_not_a_pass(self):
         with patch.object(deploy, "game_running", return_value=False), \

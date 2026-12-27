@@ -45,7 +45,8 @@ def menu_errors(raw):
     modules = Counter()
     for row in raw.split('<div class="row ')[1:]:
         plain = re.sub("<[^>]+>", " ", row)
-        if plain.startswith(('error"', 'critical"')) or runner.is_runtime_error(plain):
+        if (plain.startswith(('error"', 'critical"')) or runner.is_runtime_error(plain)
+                or "fatal mod error" in plain.lower()):
             errors.append(" ".join(plain.split())[:320])
         if "Modern Hooks registered" in plain:
             match = re.search(r"\(([\w.-]+)\)\s+version\b", plain)
