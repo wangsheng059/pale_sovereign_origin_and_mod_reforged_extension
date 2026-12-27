@@ -147,6 +147,7 @@ this.pale_mounted_charge <- ::inherit("scripts/skills/skill", {
             parts += (parts == "" ? "" : "，") + i + " 格 " + ::MSU.Text.colorPositive("" + ram.Total);
         }
         line("ui/icons/action_points.png", "行动点 = 主手 1 技能 + 1（最少 " + rules.AP + "，最多 " + M.ChargeAPMax + "），不受骑乘附加影响");
+        if (!this.m.SpectralPhase) line("ui/icons/initiative.png", "编队冲锋：选中技能后可指挥至少三名相连的地骑或腾空骑手，按主动值连续出击，各自付费。");
         local mountFatCost = this.getMountFatigueCost();
         line("ui/icons/fatigue.png", "消耗坐骑疲劳 " + ::MSU.Text.colorNegative("" + mountFatCost) + " 点（骑手另耗 10 + 主手 1 技能疲劳）");
         line("ui/icons/regular_damage.png", "冲撞必中身体：" + parts + " 点伤害" + (speedVal > 0 ? ("（跑满时含冲速 +" + speedVal + "）") : ""));

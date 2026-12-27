@@ -1700,6 +1700,8 @@ M.newBattle <- function()
         HasStartler = false,
         Riders = [],             // 场上骑手的弱引用
         FreeMove = null,         // 正由本系统移动的角色 ID，导航拦截放行
+        Formation = null,
+        FormationStarts = {},
         Reaction = null,         // { Type = "spearwall" / "brace", Defender, Target }
         Charge = null,           // 进行中的冲锋上下文
         BraceRounds = {},        // 防守者 ID → 已迎刺的回合

@@ -1,0 +1,29 @@
+.pf-box {position:fixed;left:2rem;top:10rem;width:39rem;max-width:37%;max-height:68%;overflow-y:auto;z-index:6520;background:rgba(30,22,15,.97);border:.16rem solid #a58650;box-shadow:0 .5rem 1.8rem #19150e;padding:.85rem;color:#eee1c3;font:1.35rem/1.5 FreeUniversal,sans-serif;-webkit-user-select:none}
+.pf-box.pf-single {left:30%;top:9.6rem;width:43rem;max-width:42%;padding:.45rem .9rem}
+.pale-charge-hud.pf-offset {top:14.5rem}
+.pf-btn,.pf-pin {cursor:pointer;color:#efdbad;background:#493525;border:.1rem solid #927348;box-shadow:inset 0 0 .3rem #25190f;padding:.2rem .65rem;display:inline-block;margin:.16rem;white-space:nowrap}
+.pf-btn:hover,.pf-btn.pf-on,.pf-pin:hover {color:#fff2c6;background:#795b30;border-color:#fcda83}
+.pf-btn.pf-go {background:#475633;color:#f9f1bd;border-color:#aab36d}
+.pf-btn.pf-disabled {opacity:.48;cursor:default;background:#393128}
+.pf-title,.pf-order,.pf-gold {color:#f8ce77}
+.pf-order,.pf-detail,.pf-help,.pf-blocked {padding:.45rem .25rem}
+.pf-list,.pf-blocked,.pf-tools {max-height:15rem;overflow-y:auto}
+.pf-blocked,.pf-tools {max-height:6rem}
+.pf-row {display:flex;align-items:center;border-top:.1rem solid #654e34;padding:.32rem}
+.pf-row.pf-selected {background:#57402a;box-shadow:inset .3rem 0 #ddb771}
+.pf-text {flex:1;cursor:pointer;margin-left:.55rem}
+.pf-muted,.pf-blocked,.pf-help {color:#c4b59c;font-size:1.25rem}
+.pf-error {color:#ff947c}
+.pf-detail {white-space:pre-line;background:#211a13;border-left:.2rem solid #8aab77}
+.pf-footer {text-align:right;border-top:.1rem solid #725637;padding-top:.45rem}
+.pf-map {position:fixed;top:0;left:0;width:100%;height:100%;pointer-events:none;overflow:hidden;z-index:6400}
+.pf-line {position:absolute;border-top:3px dashed #f3cb6a;transform-origin:0 50%;box-shadow:0 1px 2px #25190f}
+.pf-line.pf-current {border-top:4px solid #ffe68f}
+.pf-line.pf-old {border-color:#bfb59f;opacity:.6}
+.pf-line.pf-bad {border-color:#fc5b44}
+.pf-pin {position:absolute;pointer-events:auto;border-radius:1.4rem;transform:translate(-50%,-50%);font: bold 1.45rem FreeUniversal,sans-serif;padding:.15rem .48rem;color:#ffdc70;box-shadow:0 0 .4rem #181207}
+.pf-pin.pf-bad {background:#702811;border-color:#ff9268}
+.pf-pin.pf-land {border-radius:50%;background:#2d2518}
+.pf-pin.pf-glow {animation:pfSignal 1.75s infinite ease-in-out}
+@keyframes pfSignal {50% {box-shadow:0 0 .95rem #ffca4d;color:#fff4ae}}
+@media (prefers-reduced-motion:reduce) {.pf-pin.pf-glow {animation:none}}

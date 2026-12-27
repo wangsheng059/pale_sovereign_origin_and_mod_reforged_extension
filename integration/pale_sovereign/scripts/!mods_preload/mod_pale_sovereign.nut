@@ -38,6 +38,8 @@
 ::Hooks.registerCSS("ui/mods/pale_mount_bar.css");
 ::Hooks.registerJS("ui/mods/pale_flight.js");
 ::Hooks.registerCSS("ui/mods/pale_flight.css");
+::Hooks.registerJS("ui/mods/pale_formation.js");
+::Hooks.registerCSS("ui/mods/pale_formation.css");
 
 ::PaleSovereign.Mod.queue(">mod_msu", function()
 {
@@ -157,7 +159,8 @@
         "flight_ai",
         "flight_visuals",
         "flight_skill_fx",
-        "flight_ui"
+        "flight_ui",
+        "mounts_formation_charge"
     ])
     {
         local path = "pale_sovereign/" + file;

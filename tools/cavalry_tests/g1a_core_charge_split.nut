@@ -16,6 +16,145 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
     local T = ::CavTest;
     local M = ::PaleSovereign.Mounts;
 
+    // Exercise the native JS first-slot callbacks, real skill costs and resume order.
+    local function formationRun(arena, c, mode, done)
+    {
+        local b = ::Tactical.TurnSequenceBar, ts = ::Tactical.State, F = ::PaleSovereign.Flight, Q = M.Formation;
+        local saved = clone b.m.CurrentEntities, all = clone b.m.AllEntities, riders = [], targets = [];
+        local skip = mode == "skip", ground = mode == "ground" || skip, paused = false;
+        local start = ::Tactical.getTileSquare(arena.X + 2, arena.Y + 3), polls = 0, step = 0, d = null;
+        local endRun = function()
+        {
+            Q.clear();
+            if (ts.m.SelectedSkillID != null) ts.cancelEntitySkill(riders[0]);
+            b.m.CurrentEntities = saved;
+            b.m.AllEntities = all;
+            b.m.IsLocked = true;
+            b.m.JSHandle.call("clear", null);
+            b.reloadVisibleEntities();
+            local restore = null;
+            restore = function(tag) {
+                if (b.m.IsLocked) return ::Time.scheduleEvent(::TimeUnit.Real,40,restore,null);
+                foreach (u in riders) T.despawnUnit(u);
+                foreach (u in targets) T.despawnUnit(u);
+                T.waitUntilIdle(done);
+            };
+            restore(null);
+        };
+        local poll = null;
+        poll = function(tag)
+        {
+            try
+            {
+                if (++polls > 260) throw "timeout " + step + " locked=" + b.m.IsLocked + (d == null ? "" : " phase=" + d.Phase + " spent=" + d.Spent.len());
+                if (step == 0)
+                {
+                    for (local i = 0; i < 3; ++i)
+                    {
+                        local tile = T.traceLine(start,3,i)[i], dst = T.traceLine(tile,1,4)[4];
+                        local u = T.spawnUnit("scripts/entity/tactical/player", ::Const.Faction.Player, tile.SquareCoords.X, tile.SquareCoords.Y);
+                        riders.push(u);
+                        u.setStartValuesEx(["sellsword_background"], false);
+                        u.getBaseProperties().Initiative = 155 - i * 40;
+                        u.getBaseProperties().Stamina = 150;
+                        u.getBaseProperties().ActionPoints = 9;
+                        u.m.IsControlledByPlayer = true;
+                        T.equipLoadout(u, "scripts/items/weapons/arming_sword", null, null, null);
+                        M.attach(u,M.newRecord(ground ? "warhorse" : "royal_pegasus"));
+                        u.onRoundStart();
+                        u.setFatigue(0);
+                        u.setActionPoints(9);
+                        local t = T.spawnUnit("scripts/entity/tactical/humans/peasant", ::Const.Faction.Enemy, dst.SquareCoords.X, dst.SquareCoords.Y);
+                        targets.push(t);
+                        T.equipLoadout(t,"scripts/items/weapons/wooden_stick",null,null,null);
+                        t.getBaseProperties().Hitpoints = 450;
+                        t.getSkills().update();
+                        t.setHitpoints(450);
+                        t.getCurrentProperties().IsImmuneToKnockBackAndGrab = true;
+                        if (!ground)
+                        {
+                            if (mode == "air") M.attach(t,M.newRecord("royal_pegasus"));
+                            foreach (fly in (mode == "air" ? [u,t] : [u]))
+                            {
+                                F.grantFlightSkills(fly);
+                                F.ensureState(fly);
+                                F.enterAirborne(fly, { Instant = true, IsTakeOff = false, CooldownTurns = 0, Reason = "battle_start" });
+                            }
+                        }
+                        T.ensureVisible(u,dst);
+                    }
+                    b.m.CurrentEntities = [riders[0],saved[0],riders[1],saved[1],riders[2]];
+                    foreach (a in riders) if (b.m.AllEntities.find(a) == null) b.m.AllEntities.push(a);
+                    b.m.IsLocked = true;
+                    b.m.JSHandle.call("clear",null);
+                    b.reloadVisibleEntities();
+                    step = 1;
+                }
+                else if (!b.m.IsLocked && step == 1)
+                {
+                    T.revealArena(arena.X+4,arena.Y+3);
+                    local lead = riders[0], sk = lead.getSkills().getSkillByID(M.ChargeID);
+                    ts.setActionStateBySkill(lead,sk);
+                    d = M.Battle.Formation;
+                    if (d == null) throw "no formation after skill selection";
+                    local act = function(cmd,v = 0) { Q.act(cmd,v,d.Revision); };
+                    act("draft");
+                    if (mode == "dive") { act("mode"); d = M.Battle.Formation; }
+                    c.eq(d.Mode,ground ? "ground" : mode,"single layer");
+                    act("toggle",riders[1].getID());
+                    act("go");
+                    c.eq(d.Phase,"draft","two riders rejected");
+                    act("toggle",riders[2].getID());
+                    foreach (i,u in riders)
+                    {
+                        act("focus",u.getID());
+                        act("target",targets[i].getID());
+                        act("land",T.traceLine(u.getTile(),1,3)[3].ID);
+                    }
+                    foreach (r in d.Rows) ::logInfo("[FormationTest] " + r.ID + " " + r.Init + " block=" + r.Block + " error=" + r.Error + " options=" + r.Options.len() + " pick=" + (r.Pick == null ? "-" : r.Pick.Target));
+                    foreach (u in riders) c.eq(u.getActionPoints(),9,"planning does not charge");
+                    act("go");
+                    act("go");
+                    if (d.Phase != "charging") throw "launch refused " + d.Phase + " " + d.Note;
+                    if (skip) targets[1].setFaction(::Const.Faction.Player);
+                    step = 2;
+                }
+                else if (step == 2 && d.Phase == "pause" && skip && !paused)
+                {
+                    c.ok(d.Rows[0].Pick == null && d.Rows[1].Pick != null,"only the invalid order is released");
+                    paused = true;
+                    Q.act("rest",0,d.Revision);
+                }
+                else if (step == 2 && !b.m.IsLocked && M.Battle.Formation == null)
+                {
+                    c.eq(d.Spent.len(),skip ? 2 : 3,mode + " three real charges");
+                    foreach (i,u in riders)
+                    {
+                        if (skip && i == 1)
+                        {
+                            c.ok(paused && !u.isTurnStarted() && !M.getState(u).Turn.Charged,"rejected rider never activated");
+                            c.eq(b.m.CurrentEntities[3].getID(),u.getID(),"original position between outsiders");
+                            c.eq(u.getActionPoints(),9,"unspent original action");
+                            continue;
+                        }
+                        c.eq(b.m.CurrentEntities[skip && i == 2 ? 1 : i].getID(),u.getID(),"resumes in order");
+                        c.eq(u.getActionPoints(),ground ? 4 : 3,"one personal AP cost");
+                        c.ok(!u.isWaitActionSpent() && u.isTurnStarted(),"no wait and one live turn");
+                        c.ok(M.getState(u).Turn.Charged,"cooldown tracked");
+                        c.eq(F.isAirborne(u),mode == "air","layer after charge");
+                    }
+                    c.eq(b.m.CurrentEntities[skip ? 2 : 3].getID(),saved[0].getID(),"outsider order 1");
+                    c.eq(b.m.CurrentEntities[4].getID(),saved[1].getID(),"outsider order 2");
+                    c.note("formation " + mode + " spent=" + d.Spent.len() + " AP=" + riders[0].getActionPoints() + "/" + riders[1].getActionPoints() + "/" + riders[2].getActionPoints());
+                    return endRun();
+                }
+                ::Time.scheduleEvent(::TimeUnit.Real,40,poll,null);
+            }
+            catch(e) { c.ok(false,mode + " formation " + e); endRun(); }
+        };
+        poll(null);
+    }
+
     // #01: Ram 2/3/4 tile fixed values, tier values, wolf bleed, and 3-round cooldown.
     local function test_01_charge_ram_cooldown( _arena, _next )
     {
@@ -187,8 +326,15 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 }
                 T.despawnUnit(rider);
                 T.despawnUnit(dummy);
-                T.finishCase(1, "test_01_charge_ram_cooldown", c);
-                _next();
+                T.runSeq([
+                    function(next) { formationRun(_arena,c,"ground",next); },
+                    function(next) { formationRun(_arena,c,"skip",next); },
+                    function(next) { formationRun(_arena,c,"air",next); },
+                    function(next) { formationRun(_arena,c,"dive",next); }
+                ],function() {
+                    T.finishCase(1, "test_01_charge_ram_cooldown", c);
+                    _next();
+                });
             });
             return;
         }
