@@ -87,7 +87,7 @@ this.pale_mounted_racial <- ::inherit("scripts/skills/skill", {
             line("ui/icons/ranged_skill.png", "远程命中 " + ::MSU.Text.colorPositive("+" + M.ArcheryHit) + "%（骑射）");
         line("ui/icons/ranged_skill.png", "骑乘远程命中 " + ::MSU.Text.colorNegative("" + M.StillJolt) + "%，本回合移动后改为 " + ::MSU.Text.colorNegative("" + state.Family.Jolt) + "%");
         line("ui/icons/fatigue.png", "主手远程攻击疲劳消耗 " + ::MSU.Text.colorNegative("+" + M.ShotFatigue + "%"));
-        line("ui/icons/health.png", "身体物理伤害 " + ::MSU.Text.colorPositive("" + M.shareOf(state.Family.ID, state.Rider) + "%") + " 由坐骑分担");
+        line("ui/icons/health.png", "身体物理伤害 " + ::MSU.Text.colorPositive("" + M.shareOf(state.Family.ID, state.Rider, state.Record.Mount) + "%") + " 由坐骑分担");
         local pull = M.pullRule(state);
         line("ui/icons/special.png", "遭钩拉/击退：耐久 ≥ " + pull.Threshold + "% 稳住并损 " + pull.Loss + " 耐久，否则坠马");
         foreach (text in state.Mount.TraitText)

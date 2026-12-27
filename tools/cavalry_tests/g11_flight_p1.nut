@@ -1696,6 +1696,28 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             c.eq(tankFlyer.getHitpoints(), 100, "500-armor plate rider took 0 HP damage from arrow");
             c.eq(M.getState(tankFlyer).Record.Dur, 130 - expWingLoss, "Wingspan Exposure dealt floor(60*" + (gryphonShare / 100.0) + "*0.75)=" + expWingLoss + " mount damage despite 0 rider HP damage!");
 
+            // Use the real per-mount override, including a hit with no armor wear or HP loss.
+            foreach (spec in [["bone_dragon", 40, 30], ["wyvern_young", 28, 21], ["pegasus", 25, 18], ["nag", 35, 0]])
+            {
+                local testRider = spawnMountedFlyer(spec[0], null, ::Const.Faction.Player, ox + 4, oy + 3, spec[0] != "nag");
+                local rec = M.getState(testRider).Record, before = rec.Dur;
+                local absorbed = {
+                    DamageInflictedHitpoints = 0, DamageInflictedArmor = 0, DamageArmor = 0, DamageDirect = 0.0,
+                    BodyPart = ::Const.BodyPart.Body, BodyDamageMult = 1.0, DamageRegular = 100,
+                    PaleMountPhysical = true, PaleProjBaseDmg = 100, MV_PropertiesForBeingHit = null,
+                    DamageType = ::Const.Damage.DamageType.Blunt
+                };
+                M.applySplit(testRider, enemyBow, absorbed);
+                c.eq(before - rec.Dur, spec[2], spec[0] + " exposed wing damage on a fully absorbed shot");
+                c.ok(tooltipHasText(M.recordTooltip(rec), "坐骑分担身体伤害 " + spec[1] + "%"), spec[0] + " item tooltip matches species share");
+                local follow = clone absorbed;
+                follow.DamageInflictedHitpoints = 60;
+                follow.DamageRegular = 60;
+                M.applySplit(testRider, null, follow);
+                c.eq(follow.DamageInflictedHitpoints, 60 - M.floor(60.0 * spec[1] * 0.01), spec[0] + " next hit has no projectile floor");
+                T.despawnUnit(testRider);
+            }
+
             // Same arrow against skeletal undead wyvern (test_fly_undead, wyvern Share=32, SkeletalPiercingResist -> 0.33x):
             // unreduced floor(60 * 0.32 * 0.75) = 14 -> floor(14 * 0.33) = 4 -> Dur 86/90!
             local wyvShare = M.Families.wyvern.Share;

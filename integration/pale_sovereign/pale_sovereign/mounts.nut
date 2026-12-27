@@ -318,9 +318,10 @@ M.floor <- function( _value )
 };
 
 // 坐骑承伤比例（%）。普通幽魂减半，缚灵骑士封顶 30。
-M.shareOf <- function( _family, _rider = "normal" )
+M.shareOf <- function( _family, _rider = "normal", _mountID = null )
 {
-    local share = this.Families[_family].Share * 1.0;
+    local def = _mountID != null && _mountID in this.Mounts ? this.Mounts[_mountID] : null;
+    local share = (def != null && "Share" in def && def.Share != null ? def.Share : this.Families[_family].Share) * 1.0;
     if (_rider == "ghost")
         return share * 0.5;
     if (_rider == "spectral" && share > 30)
@@ -337,7 +338,10 @@ M.split <- function( _in )
     local lossMult = "LossMult" in _in ? _in.LossMult : 1.0;
     local rawHP = "RawHP" in _in ? _in.RawHP : _in.HP, rawWear = "RawWear" in _in ? _in.RawWear : _in.Wear;
     local out = { RiderHP = _in.HP, RiderWear = _in.Wear, Share = 0, SaddleShare = 0, SaddleBlock = 0, MountDamage = 0, Pierce = 0, DurabilityLoss = 0 };
-    if (rawHP <= 0 && rawWear <= 0)
+    // Only airborne physical ranged hits supply a projectile floor. It applies to
+    // the mount, even on full rider armor absorption, never to rider mitigation.
+    local projectile = "AirborneProjectile" in _in ? _in.AirborneProjectile : null;
+    if (rawHP <= 0 && rawWear <= 0 && projectile == null)
         return out;
 
     out.Share = ::Math.min(_in.Durability, this.floor(_in.HP * _in.Share * 0.01));
@@ -352,8 +356,18 @@ M.split <- function( _in )
         out.SaddleShare = ::Math.min(_in.Saddle, this.floor(rawWear * armorShare * 0.01));
     }
 
-    local mult = _in.Kind == "slay" ? this.SlayMult : (_in.Kind == "spearwall" ? this.SpearwallMult : (_in.Kind == "brace" ? this.BraceMult : 1.0));
-    out.MountDamage = this.floor(::Math.min(_in.Durability, this.floor(rawHP * _in.Share * 0.01)) * mult * lossMult);
+    local mult = 1.0;
+    switch (_in.Kind)
+    {
+        case "slay": mult = this.SlayMult; break;
+        case "spearwall": mult = this.SpearwallMult; break;
+        case "brace": mult = this.BraceMult; break;
+        case "dive_spearwall": mult = S.Flight.DiveSpearwallMult; break;
+        case "dive_brace": mult = S.Flight.DiveBraceMult; break;
+    }
+    local pool = projectile == null ? this.floor(rawHP * _in.Share * 0.01)
+        : ::Math.max(this.floor(rawHP * _in.Share * 0.01 * 1.25), this.floor(projectile * _in.Share * 0.01 * 0.75));
+    out.MountDamage = this.floor(::Math.min(_in.Durability, pool) * mult * lossMult);
 
     local direct = ::Math.minf(1.0, ::Math.maxf(0.0, _in.Direct));
     if (_in.Kind == "slay")
@@ -1931,7 +1945,7 @@ M.recordTooltip <- function( _record )
     local ret = [
         { id = 4, type = "progressbar", icon = "ui/icons/health.png", value = _record.Dur, valueMax = _record.DurMax, text = "" + _record.Dur + " / " + _record.DurMax, style = "hitpoints-slim" },
         { id = 5, type = "text", icon = "ui/icons/special.png", text = (isChamp ? "[color=#d8a848]★ 冠军[/color] · " : "") + (def.Undead ? "亡灵" : "活物") + "坐骑　" + family.Name + "　" + def.Tier + " 阶" + (varLabel != "" ? ("　外观：" + varLabel) : "") },
-        { id = 5, type = "text", icon = "ui/icons/rf_reach.png", text = "骑乘触及 +" + family.Reach + "，坐骑分担身体伤害 " + family.Share + "%" }
+        { id = 5, type = "text", icon = "ui/icons/rf_reach.png", text = "骑乘触及 +" + family.Reach + "，坐骑分担身体伤害 " + this.shareOf(def.Family, "normal", _record.Mount) + "%" }
     ];
     if (isChamp)
         ret.push({ id = 5, type = "text", icon = "ui/icons/special.png", text = this.champBloodlineText(_record.Mount, true) });

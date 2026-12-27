@@ -902,7 +902,7 @@ U.computeRidePreview <- function( _riderInfo, _mountRec, _armorRec, _rides )
     out.riding = true;
     out.light = fam.Light == "always" || fam.Light != "never" && (armorDef == null || armorDef.Class == "light") && weight <= M.WeightLimit;
     out.mode = out.light ? "轻骑" : "重骑";
-    out.share = M.shareOf(def.Family, _riderInfo.isSpectral ? "spectral" : (_riderInfo.isGhost ? "ghost" : "normal"));
+    out.share = M.shareOf(def.Family, _riderInfo.isSpectral ? "spectral" : (_riderInfo.isGhost ? "ghost" : "normal"), _mountRec.Mount);
     out.reachBonus = fam.Reach;
     out.initDelta = fam.Initiative + (armorDef != null ? armorDef.Initiative : 0);
     out.mountFatMax = M.calcMountFatigueMax(_mountRec.Mount, armorID, loadWeight, _riderInfo.isSpectral, isChamp);
@@ -3170,7 +3170,7 @@ U.buildChargePreview <- function( _actor, _targetTile, _skill = null )
         local mayDismountOnRam = false;
         if (!isSpectralPhase && targetMounted && targetState != null && ramObj.Total > 0)
         {
-            local sharePct = M.shareOf(targetState.Family.ID, targetState.Rider);
+            local sharePct = M.shareOf(targetState.Family.ID, targetState.Rider, targetState.Record.Mount);
             local estShare = M.floor(ramObj.Total * sharePct * 0.01);
             if (estShare >= targetState.Record.Dur)
                 mayDismountOnRam = true;

@@ -57,7 +57,6 @@ local F = {
     FlyPath = null,                     // { ActorID, Tiles } consumed by actor.onMovementStart for teleport step backfilling
     LastHitBodyPart = {},               // actorID -> ::Const.BodyPart.* for head vs body stun routing
     LastProjBaseDmg = {},               // actorID -> raw pre-armor projectile damage roll for Wingspan Exposure
-    CurrentSplitAirborneRanged = null,  // { Actor, ProjBaseDmg } scoped during MV_calcHitpointsDamageReceived
     AllowWhitelistedStunSkill = false,  // Scoped bypass flag for MountInnateSkills + pale_land during rider head-stun aloft
     InStunSwap = false,                 // Re-entrancy guard when swapping stunned <-> pale_rider_stunned_aloft
     InDivertAttack = false,             // Scoped flag during skill.divertAttack
@@ -3662,7 +3661,6 @@ F.resetBattleState <- function()
     this.FlyPath = null;
     this.LastHitBodyPart = {};
     this.LastProjBaseDmg = {};
-    this.CurrentSplitAirborneRanged = null;
     this.AllowWhitelistedStunSkill = false;
     this.InStunSwap = false;
     this.InDivertAttack = false;

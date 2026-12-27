@@ -625,21 +625,30 @@ M.applySplit <- function( _actor, _skill, _hitInfo )
     local state = this.getState(_actor);
     if (state == null || !state.Riding || state.Record.Dur <= 0 || _hitInfo.BodyPart != ::Const.BodyPart.Body)
         return;
+    local flight = S.Flight.getState(_actor);
+    if (flight != null && flight.SuppressDismountFall) return;
+    local fire = state.Mount.FireLossMult > 1.0 && this.isFireHit(_skill, _hitInfo), physical = this.isPhysicalHit(_skill, _hitInfo);
+    if (!physical && !fire) return;
     local hitpoints = _hitInfo.DamageInflictedHitpoints.tointeger(), wear = _hitInfo.DamageInflictedArmor.tointeger();
     local record = state.Record, raw = this.getUnperkedHit(_hitInfo, hitpoints, wear);
-    local fire = state.Mount.FireLossMult > 1.0 && this.isFireHit(_skill, _hitInfo), physical = this.isPhysicalHit(_skill, _hitInfo);
-    if (raw.HP <= 0 && raw.Wear <= 0 || !physical && !fire)
-        return;
+    local ranged = physical && _skill != null && _skill.isRanged();
+    local projectile = null;
+    if (ranged && flight != null && S.Flight.isAirborne(_actor))
+        projectile = "PaleProjBaseDmg" in _hitInfo ? _hitInfo.PaleProjBaseDmg : _hitInfo.DamageRegular;
+    local absorbed = raw.HP <= 0 && raw.Wear <= 0;
+    if (absorbed && projectile == null) return;
     if (!physical)
         raw = { HP = this.getRawFire(_skill, _hitInfo), Wear = 0 };
     local result = this.split({
-        HP = hitpoints, Wear = wear, RawHP = raw.HP, RawWear = raw.Wear, Share = this.shareOf(state.Family.ID, state.Rider),
+        HP = hitpoints, Wear = wear, RawHP = raw.HP, RawWear = raw.Wear, Share = this.shareOf(state.Family.ID, state.Rider, record.Mount),
+        AirborneProjectile = projectile,
         Durability = record.Dur, Saddle = record.ArmorVal, Direct = _hitInfo.DamageDirect,
         Kind = physical ? this.getHitKind(_skill, _actor) : "normal",
-        LossMult = (physical && _skill != null && _skill.isRanged() ? state.Mount.RangedLossMult : 1.0)
+        LossMult = (ranged ? state.Mount.RangedLossMult : 1.0)
             * (physical ? this.getSkeletalPiercingMult(state.Mount, _skill, _hitInfo) * this.getHolyMountMult(_actor, state, _skill, _hitInfo) : 1.0)
             * (fire ? state.Mount.FireLossMult : 1.0)
     });
+    if (absorbed && result.DurabilityLoss <= 0 && result.SaddleBlock <= 0) return;
     if (!physical)
     {
         result.RiderHP = hitpoints;
@@ -662,6 +671,8 @@ M.applySplit <- function( _actor, _skill, _hitInfo )
         state.Destroyed = true;
         state.PendingDismount = "destroyed";
     }
+    else if (flight != null && result.DurabilityLoss > 0)
+        S.Flight.refreshWingInjury(_actor);
 };
 
 M.reportDamage <- function( _actor, _state, _durability, _armor )

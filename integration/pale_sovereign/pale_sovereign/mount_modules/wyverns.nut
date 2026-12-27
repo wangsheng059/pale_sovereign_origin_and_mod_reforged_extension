@@ -10,7 +10,6 @@ local E = M.Enemies;
 local mod = S.Mod;
 
 local FC = ("FlightContent" in S && S.FlightContent != null) ? S.FlightContent : {
-    ActiveSplitMountID = null,
     PendingDSUnits = [],
     PendingDSBlocks = [],
     PendingDSParties = [],
@@ -228,41 +227,10 @@ try
 }
 catch (eRFQueue) {}
 
-// ───────────────────────── Shared Per-Mount Share & Anti-Spear Barding Wrappers ─────────────────────────
+// Flying armor restrictions and anti-spear barding.
 if (!("FlightShareWrapped" in M))
 {
     M.FlightShareWrapped <- true;
-
-    local origShareOf = M.shareOf;
-    M.shareOf = function( _family, _rider = "normal", _mountID = null )
-    {
-        local mid = _mountID != null ? _mountID : FC.ActiveSplitMountID;
-        if (mid != null && (mid in this.Mounts) && ("Share" in this.Mounts[mid]) && this.Mounts[mid].Share != null)
-        {
-            local share = this.Mounts[mid].Share * 1.0;
-            if (_rider == "ghost")
-                return share * 0.5;
-            if (_rider == "spectral" && share > 30)
-                return 30.0;
-            return share;
-        }
-        return origShareOf.call(this, _family, _rider);
-    };
-
-    local origApplySplit = M.applySplit;
-    M.applySplit = function( _actor, _skill, _hitInfo )
-    {
-        local st = this.getState(_actor);
-        local prevMid = FC.ActiveSplitMountID;
-        FC.ActiveSplitMountID = (st != null && st.Mount != null) ? st.Mount.ID : null;
-        local caught = null, ret = null;
-        try { ret = origApplySplit.call(this, _actor, _skill, _hitInfo); }
-        catch (e) { caught = e; }
-        FC.ActiveSplitMountID = prevMid;
-        if (caught != null)
-            throw caught;
-        return ret;
-    };
 
     local origCheckArmor = M.checkArmor;
     M.checkArmor = function( _mountID, _armorID )
