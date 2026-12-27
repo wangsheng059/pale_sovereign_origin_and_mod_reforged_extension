@@ -1056,6 +1056,8 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             local spinner = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Player, _arena.X + 2, _arena.Y + 5);
             local wolf = T.spawnUnit("scripts/entity/tactical/enemies/direwolf", ::Const.Faction.Enemy, _arena.X + 3, _arena.Y + 5);
             local unhold = T.spawnUnit("scripts/entity/tactical/enemies/unhold", ::Const.Faction.Enemy, _arena.X + 2, _arena.Y + 6);
+            c.eq(M.bodyMass(wolf),30,"medium direwolf");
+            c.eq(M.bodyMass(unhold),125,"huge unhold");
             M.attach(spinner, M.newRecord("spider"));
             spinner.getSkills().update();
             local web = spinner.getSkills().getSkillByID("actives.pale_mount_web");

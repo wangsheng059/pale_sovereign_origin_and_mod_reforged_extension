@@ -21,6 +21,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
     {
         local b = ::Tactical.TurnSequenceBar, ts = ::Tactical.State, F = ::PaleSovereign.Flight, Q = M.Formation;
         local saved = clone b.m.CurrentEntities, all = clone b.m.AllEntities, riders = [], targets = [], observers = [];
+        local reserves = [];
         local skip = mode == "skip", ground = mode == "ground" || skip, paused = false;
         local start = ::Tactical.getTileSquare(arena.X + 2, arena.Y + 3), polls = 0, step = 0, d = null;
         local endRun = function()
@@ -38,6 +39,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 foreach (u in riders) T.despawnUnit(u);
                 foreach (u in targets) T.despawnUnit(u);
                 foreach (u in observers) T.despawnUnit(u);
+                foreach (u in reserves) T.despawnUnit(u);
                 T.waitUntilIdle(done);
             };
             restore(null);
@@ -84,11 +86,33 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                         }
                         T.ensureVisible(u,dst);
                     }
+                    if (mode == "ground")
+                    {
+                        // Extend the opposite wing by three. These actors must never be ordered automatically.
+                        for (local i = 1; i <= 3; ++i)
+                        {
+                            local tile = T.traceLine(start,0,i)[i], dst = T.traceLine(tile,1,4)[4];
+                            local extra = T.spawnUnit("scripts/entity/tactical/player", ::Const.Faction.Player, tile.SquareCoords.X, tile.SquareCoords.Y);
+                            reserves.push(extra);
+                            extra.setStartValuesEx(["sellsword_background"], false);
+                            extra.getBaseProperties().Initiative = 60;
+                            extra.getBaseProperties().Stamina = 150;
+                            extra.m.IsControlledByPlayer = true;
+                            T.equipLoadout(extra,"scripts/items/weapons/arming_sword",null,null,null);
+                            M.attach(extra,M.newRecord("warhorse"));
+                            extra.onRoundStart();
+                            extra.setActionPoints(9);
+                            extra.setFatigue(0);
+                            targets.push(T.spawnUnit("scripts/entity/tactical/humans/peasant",::Const.Faction.Enemy,dst.SquareCoords.X,dst.SquareCoords.Y));
+                            T.ensureVisible(extra,dst);
+                        }
+                    }
                     // Targets can be staggered and moved to the end of the bar by the weapon phase.
                     foreach (i,side in [::Const.Faction.Enemy,::Const.Faction.Player])
                         observers.push(T.spawnUnit("scripts/entity/tactical/humans/peasant",side,arena.X + 9,arena.Y + i*5));
                     b.m.CurrentEntities = [riders[0],observers[0],riders[1],observers[1],riders[2]];
-                    foreach (a in [riders[0],riders[1],riders[2],observers[0],observers[1]]) if (b.m.AllEntities.find(a) == null) b.m.AllEntities.push(a);
+                    b.m.CurrentEntities.extend(reserves);
+                    foreach (a in b.m.CurrentEntities) if (b.m.AllEntities.find(a) == null) b.m.AllEntities.push(a);
                     b.m.IsLocked = true;
                     b.m.JSHandle.call("clear",null);
                     b.reloadVisibleEntities();
@@ -101,7 +125,9 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                     ts.setActionStateBySkill(lead,sk);
                     d = M.Battle.Formation;
                     if (d == null) throw "no formation after skill selection";
-                    local act = function(cmd,v = 0) { Q.act(cmd,v,d.Revision); };
+                    local act = function(cmd,v = 0) {
+                        ts.m.TacticalScreen.onPaleFormation({cmd = cmd, value = v, rev = d.Revision});
+                    };
                     act("draft");
                     if (mode == "dive") { act("mode"); d = M.Battle.Formation; }
                     c.eq(d.Mode,ground ? "ground" : mode,"single layer");
@@ -115,7 +141,45 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                         act("target",targets[i].getID());
                         act("land",T.traceLine(u.getTile(),1,3)[3].ID);
                     }
-                    foreach (r in d.Rows) ::logInfo("[FormationTest] " + r.ID + " " + r.Init + " block=" + r.Block + " error=" + r.Error + " options=" + r.Options.len() + " pick=" + (r.Pick == null ? "-" : r.Pick.Target));
+                    if (mode == "ground")
+                    {
+                        local locked = d.Rows[2].Pick;
+                        c.eq(d.Rows.len(),6,"six linked riders");
+                        foreach (i,extra in reserves)
+                        {
+                            act("toggle",extra.getID());
+                            c.eq(d.Rows.filter(@(n,r) r.Selected).len(),4+i,"four to six riders selected");
+                        }
+                        foreach (extra in reserves) act("toggle",extra.getID());
+                        c.eq(d.Rows.filter(@(n,r) r.Selected).len(),3,"only three riders requested");
+                        local mid = M.getState(reserves[0]);
+                        mid.ChargeRound = ::Time.getRound();
+                        local cut = Q.create(lead,"ground");
+                        c.eq(cut.Rows.filter(@(n,r) r.Reachable).len(),3,"cooldown breaks connectivity");
+                        mid.ChargeRound = null;
+                        act("toggle",riders[1].getID());
+                        c.ok(d.Rows[2].Error.find("断开") != null,"an excluded rider cannot bridge the gap");
+                        act("toggle",riders[1].getID());
+                        act("target",targets[1].getID());
+                        act("land",T.traceLine(riders[1].getTile(),1,3)[3].ID);
+                        c.ok(d.Rows[2].Pick == locked,"individual edits preserve other routes");
+                        local savedRev = d.Revision;
+                        act("backup");
+                        act("target",targets[2].getID());
+                        c.ok(d.Rows[1].Alt != null && d.Rows[1].Pick.Target == targets[1].getID(),"backup does not replace primary");
+                        Q.act("go",0,savedRev);
+                        c.eq(d.Phase,"draft","stale confirmation rejected");
+                        act("erase");
+                        c.eq(d.Rows[1].Alt,null,"backup cleared");
+                    }
+                    if (mode == "air")
+                    {
+                        local st = F.getState(riders[1]);
+                        st.TakeOffRound = F.getRound();
+                        local other = Q.create(lead,"dive");
+                        foreach (row in other.Rows) if (row.ID == riders[1].getID()) c.ok(!row.Reachable,"takeoff prevents joining a dive");
+                        st.TakeOffRound = null;
+                    }
                     foreach (u in riders) c.eq(u.getActionPoints(),9,"planning does not charge");
                     act("go");
                     act("go");
@@ -127,11 +191,18 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 {
                     c.ok(d.Rows[0].Pick == null && d.Rows[1].Pick != null,"only the invalid order is released");
                     paused = true;
+                    Q.act("focus",d.Rows[0].ID,d.Revision);
+                    Q.act("target",targets[2].getID(),d.Revision);
+                    c.ok(d.Rows[0].Pick != null,"explicit reassignment preview");
+                    Q.act("undo",0,d.Revision);
+                    c.eq(d.Rows[0].Pick,null,"undo cancels the draft, never the completed charge");
                     Q.act("rest",0,d.Revision);
                 }
                 else if (step == 2 && !b.m.IsLocked && M.Battle.Formation == null)
                 {
-                    c.eq(d.Spent.len(),skip ? 2 : 3,mode + " three real charges");
+                    c.eq(d.Spent.len(),skip ? 2 : 3,mode + " paid charge count");
+                    foreach (extra in reserves)
+                        c.ok(!extra.isTurnStarted() && extra.getActionPoints() == 9 && !M.getState(extra).Turn.Charged,"unselected rider not activated");
                     foreach (i,u in riders)
                     {
                         if (skip && i == 1)
@@ -149,6 +220,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                     }
                     c.eq(b.m.CurrentEntities[skip ? 2 : 3].getID(),observers[0].getID(),"outsider order 1");
                     c.eq(b.m.CurrentEntities[4].getID(),observers[1].getID(),"outsider order 2");
+                    ::logInfo("[FormationResult] " + mode + " spent=" + d.Spent.len() + " AP=" + riders[0].getActionPoints() + "/" + riders[1].getActionPoints() + "/" + riders[2].getActionPoints());
                     c.note("formation " + mode + " spent=" + d.Spent.len() + " AP=" + riders[0].getActionPoints() + "/" + riders[1].getActionPoints() + "/" + riders[2].getActionPoints());
                     return endRun();
                 }

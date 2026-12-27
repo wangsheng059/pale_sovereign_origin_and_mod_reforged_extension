@@ -728,6 +728,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             local it = ::new("scripts/items/accessory/wardog_item");
             it.setType(NP.getTypeForScript(enemy + "rf_hollenhund", true));
             local wild = spawn(enemy + "rf_hollenhund", ::Const.Faction.Enemy);
+            c.eq(M.bodyMass(wild),30,"a physical hound keeps mass despite ghost resistance");
             c.eq(wild.getBaseProperties().MeleeDefense, 15, "wild hound");
             NP.fillFromEntity(it, wild);
             c.eq(it.m.Attributes.MeleeDefense, 15, "direct capture preserves defense");

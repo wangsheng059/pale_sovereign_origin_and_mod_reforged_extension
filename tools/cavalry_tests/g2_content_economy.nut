@@ -1579,6 +1579,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 chiefBro.getFlags().set("PaleChief", true);
                 chiefCreated = true;
             }
+            c.eq(M.bodyMass(chiefBro),20,"mentor body mass");
             prevChiefMount = M.unbind(chiefBro);
 
             // Path A: Soul-Burn on living rider with damaged warhorse (20/59 -> clamped 50%) wearing mail_barding.

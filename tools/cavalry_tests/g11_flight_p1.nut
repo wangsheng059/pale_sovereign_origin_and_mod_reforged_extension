@@ -2507,6 +2507,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             sc.add(::new("scripts/skills/perks/perk_bgp_necro_undying_champion"));
             if (!sc.hasSkill("background.bgp_necromancer"))
                 sc.add(::new("scripts/skills/backgrounds/bgp_necromancer_background"));
+            c.eq(M.bodyMass(owner),20,"necromancer body mass");
             local old = inv.getItemAtSlot(::Const.ItemSlot.Accessory);
             if (old != null) inv.unequip(old);
             local it = ::new("scripts/items/accessory/wardog_item");
