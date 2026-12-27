@@ -63,7 +63,11 @@ this.drive_away_cultists_contract <- this.inherit("scripts/contracts/contract", 
 		if (!this.setDestination())
 		{
 			this.m.IsValid = false;
-			this.setScreen("NoCamp");
+			// No template expansion for a withdrawn offer. Its origin can be gone.
+			this.m.ActiveScreen = clone this.getScreen("NoCamp");
+			this.m.ActiveScreen.Contract <- this;
+			this.m.ActiveScreen.Options = [clone this.m.ActiveScreen.Options[0]];
+			this.m.ActiveScreen.Options[0].Contract <- this;
 			return;
 		}
 		this.m.Payment.Pool = (500 + (this.m.Destination.getSize()-1) * 200) * this.getPaymentMult() * this.Math.pow(this.getDifficultyMult(), this.Const.World.Assets.ContractRewardPOW) * this.getReputationToPaymentMult();

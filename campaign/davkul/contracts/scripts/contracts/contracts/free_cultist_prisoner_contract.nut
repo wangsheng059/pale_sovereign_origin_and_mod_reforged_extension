@@ -41,7 +41,11 @@ this.free_cultist_prisoner_contract <- this.inherit("scripts/contracts/contract"
 		if (!::LocalDavkul.live(this.m.CultistLair) || ::LocalDavkul.faction() == null)
 		{
 			this.m.IsValid = false;
-			this.setScreen("NoCamp");
+			// No template expansion for a withdrawn offer. Its origin can be gone.
+			this.m.ActiveScreen = clone this.getScreen("NoCamp");
+			this.m.ActiveScreen.Contract <- this;
+			this.m.ActiveScreen.Options = [clone this.m.ActiveScreen.Options[0]];
+			this.m.ActiveScreen.Options[0].Contract <- this;
 			return;
 		}
 		local closestDist = 999

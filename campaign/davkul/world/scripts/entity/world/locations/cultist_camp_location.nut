@@ -116,6 +116,7 @@ this.cultist_camp_location <- this.inherit("scripts/entity/world/location", {
 			town.getFlags().set("CultistProtection", this.Time.getVirtualTimeF() + 14 * this.World.getTime().SecondsPerDay);
 			town.removeSituationByID(this.m.SituationID);
 		}
+		::LocalDavkul.retireOffers(this);
 		::LocalDavkul.queueRescue(this);
 		this.location.onCombatLost();
 	}

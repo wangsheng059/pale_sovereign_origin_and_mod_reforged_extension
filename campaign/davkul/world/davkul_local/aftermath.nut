@@ -85,3 +85,45 @@ D.processPending <- function( state )
         return ret;
     };
 });
+
+// Reforged starts every offer returned by settlement.getContracts on entry.
+// Never let a stale, unaccepted offer dereference a missing camp, town or employer.
+D.offerTarget <- function( contract )
+{
+    local kind = contract.getType();
+    if (kind == "contract.drive_away_cultists") return contract.m.Destination;
+    if (kind == "contract.free_cultist_prisoner") return contract.m.CultistLair;
+    return null;
+};
+
+D.retireOffers <- function( camp )
+{
+    foreach (contract in clone ::World.Contracts.getOpenContracts())
+    {
+        if (contract == null || contract.isActive()) continue;
+        local target = D.offerTarget(contract);
+        if (D.valid(target) && target.getID() == camp.getID())
+            ::World.Contracts.removeContract(contract);
+    }
+};
+
+::DavkulRising.hook("scripts/entity/world/settlement", function(q)
+{
+    q.getContracts = @(__original) function()
+    {
+        local offers = __original(), filtered = null;
+        for (local i = offers.len() - 1; i >= 0; --i)
+        {
+            local c = offers[i];
+            if (c == null) continue;
+            local kind = c.getType();
+            if (kind != "contract.drive_away_cultists" && kind != "contract.free_cultist_prisoner") continue;
+            if (c.isActive()) continue;
+            local dest = D.offerTarget(c);
+            if (D.live(dest) && !dest.getFlags().get("ContractLocation") && c.isValid()) continue;
+            if (filtered == null) filtered = clone offers;
+            filtered.remove(i);
+        }
+        return filtered != null ? filtered : offers;
+    };
+});

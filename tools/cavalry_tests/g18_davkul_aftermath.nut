@@ -17,7 +17,17 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_reforged", ">mod_pale_sovereign
     {
         local action = ::new("scripts/factions/actions/spawn_cultist_camp_action");
         action.setFaction(fac);
-        local point = action.findSettlementAndTile(fac);
+        // Exercise location destruction independently of random wilderness spawn density.
+        local point = null;
+        foreach (town in ::World.EntityManager.getSettlements())
+        {
+            if (!D.live(town) || town.isMilitary() || town.isSouthern() || town.isIsolated()
+                || !town.isEnterable() || D.findLair(town) != null
+                || town.getFactionOfType(::Const.FactionType.NobleHouse) == null) continue;
+            local tile = action.getTileToSpawnLocation(250, [::Const.World.TerrainType.Mountains,
+                ::Const.World.TerrainType.Swamp], 4, 20, 1000, 1, 1, town.getTile());
+            if (tile != null) { point = { Tile = tile, Settlement = town }; break; }
+        }
         if (point == null || point.Tile == null) throw "no valid camp location";
         local camp = ::World.spawnLocation("scripts/entity/world/locations/cultist_camp_location", point.Tile.Coords);
         camp.setTargetSettlement(point.Settlement);
@@ -58,7 +68,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_reforged", ">mod_pale_sovereign
     local function run( world, mode, next )
     {
         local c = T.newChecker(), fac = D.faction(), contract = null, camp = null, town = null;
-        local finished = false;
+        local finished = false, stale = null;
         local function finish()
         {
             if (finished) return;
@@ -151,6 +161,11 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_reforged", ">mod_pale_sovereign
                 }
                 if (rescues == 0 || (contract != null && contract.m.ActiveState.ID != "Return")) return;
                 c.ok(!D.live(camp) && D.findLair(town) == null, "dead but still referenced camp removed");
+                if (stale != null)
+                {
+                    c.ok(::World.Contracts.getOpenContracts().find(stale) == null && town.getContracts().find(stale) == null,
+                        "unaccepted offer removed before Reforged visits the town");
+                }
                 c.eq(::World.Flags.getAsInt(D.RescueFlag), 0, "rescue ledger consumed");
                 c.eq(offers, mode == 0 ? 0 : 1, "post-battle contract choice count");
                 c.ok(S.canOpenManualEvent() && S.openEvent("camp", true), "open the Pale camp through its real entry point");
@@ -199,6 +214,17 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_reforged", ">mod_pale_sovereign
             if (fac == null) { ::World.Assets.update(world); fac = D.faction(); }
             camp = createCamp(c, fac);
             town = camp.m.TargetSettlement;
+            if (mode == 0 || mode == 1)
+            {
+                local owner = ::World.FactionManager.getFaction(town.getFaction());
+                stale = ::new("scripts/contracts/contracts/drive_away_cultists_contract");
+                stale.setHome(town);
+                stale.setFaction(owner.getID());
+                stale.setEmployerID(owner.getRandomCharacter().getID());
+                stale.setDestination();
+                ::World.Contracts.addContract(stale);
+                c.ok(::World.Contracts.getOpenContracts().find(stale) != null, "real unopened offer");
+            }
             if (mode != 0) contract = attachContract(c, town, camp, mode);
             if (mode == 3 && !D.live(contract.m.Destination))
                 contract.m.Destination = ::WeakTableRef(createCamp(c, fac));
