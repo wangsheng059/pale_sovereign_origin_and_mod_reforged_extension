@@ -668,6 +668,9 @@ local hookActorFn = function( _q, _key, _makeFn )
 
 mod.hook("scripts/entity/tactical/actor", function(q)
 {
+    // A plain infantry query must not throw an exception for a missing slot.
+    q.m.PaleFlightState <- null;
+
     q.onPlacedOnMap = @(__original) function()
     {
         __original();

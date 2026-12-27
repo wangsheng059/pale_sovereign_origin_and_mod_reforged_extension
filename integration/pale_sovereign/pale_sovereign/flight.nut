@@ -767,14 +767,25 @@ F.registerSettings <- function()
     }
 };
 
+// Keep the setting objects, never their values. UI changes remain immediate.
+local flightSettings = {};
 F.getSettingBool <- function( _id, _default )
 {
     try
     {
+        if (_id in flightSettings)
+            return flightSettings[_id].getValue();
         if ("MSU" in S && S.MSU != null)
-            return S.MSU.ModSettings.getSetting(_id).getValue();
+        {
+            local setting = S.MSU.ModSettings.getSetting(_id);
+            if (setting != null)
+            {
+                flightSettings[_id] <- setting;
+                return setting.getValue();
+            }
+        }
     }
-    catch (e) {}
+    catch (e) { if (_id in flightSettings) delete flightSettings[_id]; }
     return _default;
 };
 
@@ -1255,28 +1266,21 @@ F.getFlyerFamilyID <- function( _actor )
 
 F.isAirborne <- function( _actor )
 {
-    if (!this.isEnabled())
-        return false;
-    _actor = unwrap(_actor);
-    if (_actor == null)
-        return false;
+    // Most actors have no flight state. Check it before consulting MSU or
+    // resolving a flyer definition. Preview stances are valid without a tile.
     local st = this.getState(_actor);
-    return st != null && st.Stance == "airborne" && this.isFlyer(_actor);
+    return st != null && st.Stance == "airborne" && this.isEnabled() && this.isFlyer(_actor);
 };
 F.isFlying <- F.isAirborne;
 
 F.sameLayer <- function( _a, _b )
 {
-    if (!this.isEnabled())
-        return true;
     return this.isAirborne(_a) == this.isAirborne(_b);
 };
 
 F.anyAirborne <- function()
 {
-    if (!this.isEnabled())
-        return false;
-    return this.Aloft.len() > 0;
+    return this.Aloft.len() > 0 && this.isEnabled();
 };
 
 // ───────────────────────── Size, Wing Injury & Fatigue Single Source of Truth ─────────────────────────
