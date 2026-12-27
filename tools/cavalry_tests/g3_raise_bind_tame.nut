@@ -1,5 +1,5 @@
 // Cavalry Test Group G3: Single-Entry Raise, Dual-Death Rollback, Temp Mount Guard, Soul Bind, Tame & Command.
-// Covers Section 12 items: #22, #35, #43, #201, #206 and #207 (6 items).
+// Includes campaign integration, companion art and mixed elemental damage cases.
 // Aligned directly to ::PaleSovereign.Mounts.Raise in mounts_raise.nut.
 
 local mod = ::Hooks.register("z_tmp_cavalry_test_g3", "1.0.0", "Cavalry Test Group G3");
@@ -580,6 +580,129 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         next();
     }
 
+    local function test_215_spell_and_element_hits( arena, next )
+    {
+        local c = T.newChecker(), attacker = null, ghost = null, blade = null;
+        local cleanup = function()
+        {
+            if (attacker != null && !::MSU.isNull(attacker)) T.despawnUnit(attacker);
+            if (ghost != null && !::MSU.isNull(ghost)) T.despawnUnit(ghost);
+            T.finishCase(215, "ghost_physical_element_and_spell_packets", c);
+            next();
+        };
+        try
+        {
+            local F = S.Flight, B = ::BGP.Autopilot.Frontline;
+            attacker = T.spawnUnit("scripts/entity/tactical/enemies/bandit_thug", ::Const.Faction.Enemy, arena.X + 6, arena.Y + 2, false);
+            T.equipLoadout(attacker, "scripts/items/weapons/arming_sword", null, null, null);
+            ghost = T.spawnUnit("scripts/entity/tactical/player", ::Const.Faction.Player, arena.X + 5, arena.Y + 2);
+            ghost.setStartValuesEx(["pale_ghost_background"], false);
+            T.equipLoadout(ghost, null, null, null, null);
+            ghost.getBaseProperties().Hitpoints = 200;
+            ghost.getSkills().update();
+            local ward = ghost.getSkills().getSkillByID("effects.pale_ghost_ward");
+            local reset = function(charges)
+            {
+                ghost.setHitpoints(100);
+                ward.m.Charges = charges;
+                ward.m.LastBlockedUseSeq = -1;
+                ward.m.BlockingHit = false;
+            };
+            local hit = T.makePhysicalHit(40, 40, 1.0, ::Const.BodyPart.Body);
+            delete hit.PaleMountPhysical;
+            hit.DamageType <- ::Const.Damage.DamageType.Blunt;
+            local skills = attacker.getSkills(), slash = skills.getSkillByID("actives.slash");
+            // These attacks use a generic attack interface even when dealing magic.
+            foreach (path in [
+                "actives/sb_drainblood_skill", "actives/sb_electric_skill", "actives/sb_fireball_skill",
+                "actives/sb_flamewave_skill", "actives/sb_fonature_skill", "actives/sb_frostblast_skill",
+                "actives/sb_gale_skill", "actives/sb_holyspear_skill", "actives/sb_puri_skill",
+                "ph_champs/ph_champ_ghastly_touch", "actives/ignite_firelance_skill",
+                "actives/pale_vulture_ember", "actives/pale_mount_vulture_ember"
+            ])
+            {
+                local magic = ::new("scripts/skills/" + path);
+                skills.add(magic);
+                local id = magic.getID();
+                reset(1);
+                ghost.onDamageReceived(attacker, magic, clone hit);
+                c.eq(ghost.getHitpoints(), 60, id + " spell goes through");
+                c.eq(ward.m.Charges, 1, id + " does not use a physical ward");
+                local packet = B.probeAttackSkillMods(magic, id, attacker.getCurrentProperties(), 0, 40.0, 1.0, 1.0);
+                c.eq(packet.admg & 15, 1, id + " nonphysical metadata sent to solver");
+                skills.removeByID(id);
+                skills.collectGarbage();
+            }
+            foreach (key in ["sb_shockwave_skill", "sb_stormfury_skill", "sb_rock_skill"])
+            {
+                local attack = ::new("scripts/skills/actives/" + key);
+                skills.add(attack);
+                reset(0);
+                ghost.onDamageReceived(attacker, attack, clone hit);
+                c.eq(ghost.getHitpoints(), 80, key + " is a physical attack");
+                skills.removeByID(attack.getID());
+                skills.collectGarbage();
+            }
+            local burn = clone hit;
+            burn.DamageType = ::Const.Damage.DamageType.Burning;
+            c.eq(F.isGhostWardPhysicalHit(attacker, slash, burn), false, "rolled fire damage on a weapon");
+            c.eq(F.isGhostWardPhysicalHit(attacker, slash, hit), true, "same weapon, regular hit");
+            local ijirok = { getType = @() ::Const.EntityType.TricksterGod };
+            foreach (key in ["actives.gore", "actives.rf_gore_zoc_skill"])
+            {
+                c.eq(F.bypassesGhostResistance(ijirok, key, hit), true, key + " ice");
+                c.eq(F.bypassesGhostResistance(attacker, key, hit), false, key + " ordinary Gore");
+            }
+            foreach (element in ["Fire", "Ice", "Thunder"])
+            {
+                reset(1);
+                ::Elemental.applyElementalEffect(ghost, attacker, slash, element, 20, ::Const.BodyPart.Body, false);
+                c.eq(ghost.getHitpoints(), 80, element + " direct packet keeps full damage");
+                c.eq(ward.m.Charges, 1, element + " direct packet leaves the ward intact");
+            }
+            // An enchanted weapon deals a normal blow AND three independent elemental packets.
+            local weapon = attacker.getMainhandItem();
+            ::Elemental.setWeaponElementalData(weapon, { Fire = 40, Ice = 40, Thunder = 40 });
+            c.eq(::Elemental.getWeaponElementalData(weapon).Damages.len(), 3, "three active enchantments");
+            foreach (n in [0, 2])
+            {
+                reset(n);
+                ghost.onDamageReceived(attacker, slash, clone hit);
+                c.eq(ghost.getHitpoints(), n == 0 ? 62 : 82, "40 physical plus three 6-point elemental packets, wards=" + n);
+                c.eq(ward.m.Charges, n == 0 ? 0 : 1, "only the blade can consume a layer");
+            }
+            ::Elemental.setWeaponElementalData(weapon, {});
+            blade = ::new("scripts/skills/actives/slash_lightning");
+            skills.add(blade);
+            reset(0);
+            local primary = clone hit;
+            primary.MV_PropertiesForUse <- attacker.getCurrentProperties();
+            c.eq(::Elemental.detectVanillaElement(attacker, blade, primary), null, "blade strike remains physical");
+            ghost.onDamageReceived(attacker, blade, primary);
+            c.eq(ghost.getHitpoints(), 80, "the blade itself still gets reduced");
+            // Use the live delayed callback of the original sword, including the shared skill ID.
+            reset(1);
+            blade.applyEffect({ User = attacker, Target = ghost, TargetTile = ghost.getTile(), Skill = blade }, 0);
+            ::Time.scheduleEvent(::TimeUnit.Virtual, 400, function(_tag)
+            {
+                try
+                {
+                    local arc = 100 - ghost.getHitpoints();
+                    c.ok(arc >= 10 && arc <= 20, "real lightning arc applied after the physical strike, damage=" + arc);
+                    c.eq(ward.m.Charges, 1, "delayed lightning cannot consume a physical ward");
+                    ::logInfo("[CAV_TEST][INFO] mixed weapon: physical 40, elemental 6+6+6, delayed arc=" + arc);
+                }
+                catch (err) { c.ok(false, "lightning callback " + err); }
+                cleanup();
+            }, null);
+        }
+        catch (err)
+        {
+            c.ok(false, "spell/element test " + err);
+            cleanup();
+        }
+    }
+
     T.registerGroup(mod, "g3", {
         Title = "Single-Entry Raise, Dual-Death Rollback, Soul Bind, Tame & Command",
         Kind = "tactical",
@@ -596,7 +719,8 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 function(next) { test_201_ghoul_rise_and_coffins(_arena, next); },
                 function(next) { test_206_pyramid_corpses(_arena, next); },
                 function(next) { test_207_pyramid_equipment(_arena, next); },
-                function(next) { test_214_champion_direwolf_art(_arena, next); }
+                function(next) { test_214_champion_direwolf_art(_arena, next); },
+                function(next) { test_215_spell_and_element_hits(_arena, next); }
             ], _done);
         }
     });

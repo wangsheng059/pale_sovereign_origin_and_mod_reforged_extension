@@ -334,6 +334,20 @@ local F = {
     // Any skill listed here (or classified as spell_cross_layer / flask_single_air / cross_layer_daze, or in M.NonPhysicalSkills)
     // passes straight through `pale_ghost_ward` with 0 charge consumption.
     GhostWardBypassSkills = {
+        // These spells and pure fire skills can enter attackEntity with ordinary attack metadata.
+        ["actives.sb_drainblood_skill"] = true,
+        ["actives.sb_electric_skill"] = true,
+        ["actives.sb_fireball_skill"] = true,
+        ["actives.sb_flamewave_skill"] = true,
+        ["actives.sb_fonature_skill"] = true,
+        ["actives.sb_frostblast_skill"] = true,
+        ["actives.sb_gale_skill"] = true,
+        ["actives.sb_holyspear_skill"] = true,
+        ["actives.sb_puri_skill"] = true,
+        ["actives.ph_champ_ghastly_touch"] = true,
+        ["actives.ignite_firelance"] = true,
+        ["actives.pale_vulture_ember"] = true,
+        ["actives.pale_mount_vulture_ember"] = true,
         ["actives.pale_soul_strike"] = true,
         ["actives.pale_mount_bone_dragon_breath"] = true,
         ["actives.pale_flamewing_breath"] = true,
@@ -2976,6 +2990,13 @@ F.getGhostWardCharges <- function( _actor )
     return 0;
 };
 
+F.bypassesGhostResistance <- function( _attacker, _id, _hitInfo = null )
+{
+    if (_id in this.GhostWardBypassSkills || ("NonPhysicalSkills" in M && _id in M.NonPhysicalSkills)) return true;
+    return "Elemental" in ::getroottable() && "skillElement" in ::Elemental
+        && ::Elemental.skillElement(_attacker, _id, _hitInfo) != null;
+};
+
 F.isGhostWardPhysicalHit <- function( _attacker, _skill, _hitInfo )
 {
     // A scripted ram can be explicitly physical without a weapon skill.
@@ -3002,13 +3023,7 @@ F.isGhostWardPhysicalHit <- function( _attacker, _skill, _hitInfo )
 
     local id = "";
     try { id = _skill.getID(); } catch (e4) { id = ""; }
-    if (id != "")
-    {
-        if (id in this.GhostWardBypassSkills)
-            return false;
-        if (("NonPhysicalSkills" in M) && (id in M.NonPhysicalSkills))
-            return false;
-    }
+    if (id != "" && this.bypassesGhostResistance(_attacker, id, _hitInfo)) return false;
 
     local layerRule = this.classifySkill(_skill);
     if (layerRule == "spell_cross_layer" || layerRule == "flask_single_air" || layerRule == "cross_layer_daze")

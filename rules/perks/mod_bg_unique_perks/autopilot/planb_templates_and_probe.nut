@@ -1400,6 +1400,16 @@ F.probeAttackSkillMods <- function( _ask, _asid, _cp, _ahb, _baseAvg, _baseTotM,
             if (adt.contains(::Const.Damage.DamageType.Piercing)) admg = admg | 8;
         }
     } catch (eDT) {}
+    // SDMG_KNOWN with no physical bits is the server's existing nonphysical input.
+    // Keep weapon type, costs and accuracy metadata independent of the damage source.
+    if ((admg & 14) != 0 && "PaleSovereign" in ::getroottable() && "Flight" in ::PaleSovereign
+        && "bypassesGhostResistance" in ::PaleSovereign.Flight)
+    {
+        local owner = null;
+        if (_asid == "actives.gore" || _asid == "actives.rf_gore_zoc_skill" || _asid == "actives.gore_skill")
+            try { owner = _ask.getContainer().getActor(); } catch (noOwner) {}
+        if (::PaleSovereign.Flight.bypassesGhostResistance(owner, _asid)) admg = 1;
+    }
     try { if (!_ask.isUsingHitchance()) admg = admg | 16; } catch (eUH) {}
     try {
         local awep = _ask.getItem();
