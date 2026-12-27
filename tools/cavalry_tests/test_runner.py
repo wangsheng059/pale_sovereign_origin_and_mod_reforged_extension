@@ -99,6 +99,63 @@ class RunnerTests(unittest.TestCase):
             run.assert_called_once()
             self.assertEqual(store.call_args.args[-1], [first])
 
+    @unittest.skipUnless(sys.platform == "win32", "Windows process ownership")
+    def test_launcher_job_leaves_unrelated_process_running(self):
+        import subprocess
+        import time
+        wait = "import time; time.sleep(20)"
+        parent = ("import subprocess, sys, time; "
+                  "subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(20)']); time.sleep(20)")
+        with TemporaryDirectory() as folder:
+            other = subprocess.Popen([sys.executable, "-c", wait], creationflags=subprocess.CREATE_NO_WINDOW)
+            job = runner.TestGameJob()
+            try:
+                job.start([sys.executable, "-c", parent], folder)
+                deadline = time.monotonic() + 6
+                while len(job.pids()) < 2 and time.monotonic() < deadline:
+                    time.sleep(0.05)
+                self.assertIn(job.proc.pid, job.pids())
+                self.assertGreaterEqual(len(job.pids()), 2)
+                self.assertNotIn(other.pid, job.pids())
+                job.close()
+                self.assertIsNotNone(job.proc.poll())
+                self.assertIsNone(other.poll())
+            finally:
+                job.close()
+                other.terminate()
+                other.wait(timeout=5)
+
+    def test_sidecar_refuses_busy_port_and_cleans_failed_start(self):
+        import socket
+        with TemporaryDirectory() as folder:
+            server = runner.PlanBSidecar(True)
+            server.server_exe = Path(folder) / "fake.exe"
+            server.server_exe.touch()
+            with patch.object(socket, "socket") as factory, patch.object(runner.subprocess, "Popen") as launch:
+                factory.return_value.__enter__.return_value.bind.side_effect = OSError("already running")
+                with self.assertRaisesRegex(RuntimeError, "already in use"):
+                    server.__enter__()
+                launch.assert_not_called()
+                self.assertEqual(server.temp_files, [])
+                factory.return_value.__enter__.return_value.bind.side_effect = None
+                launch.side_effect = OSError("launch interrupted")
+                with patch.object(runner, "move_to_recycle_bin", side_effect=lambda p: p.unlink()):
+                    with self.assertRaisesRegex(OSError, "launch interrupted"):
+                        server.__enter__()
+                self.assertEqual(server.temp_files, [])
+                self.assertTrue(server._out_fh.closed and server._err_fh.closed)
+
+    def test_plan_b_models_invalidate_only_their_own_results(self):
+        with TemporaryDirectory() as folder, patch.object(runner, "ROOT", Path(folder)):
+            backend = Path(folder) / "plan_b_ai"
+            backend.mkdir()
+            model = backend / "weights.onnx"
+            model.write_bytes(b"version one")
+            first, standalone = runner.tests_digest("g13"), runner.tests_digest("g8")
+            model.write_bytes(b"version two")
+            self.assertNotEqual(first, runner.tests_digest("g13"))
+            self.assertEqual(standalone, runner.tests_digest("g8"))
+
     def test_failure_after_last_group_never_becomes_cacheable_success(self):
         for errors in ([], ["post-combat cleanup failure"]):
             batch = {"rc": 1, "log": None, "global_errors": errors, "groups": {"g3": {"rc": 0, "checks": 10, "seconds": 1}}}

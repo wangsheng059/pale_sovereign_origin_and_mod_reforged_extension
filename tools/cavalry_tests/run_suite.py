@@ -908,20 +908,76 @@ def lower_sfml_window(pids: set[int]) -> bool:
         return False
 
 
-def kill_launcher_tree(known_pids: set[int]) -> None:
-    """Terminate bb-launcher-gog.exe / BattleBrothers.exe process tree and return as soon as all exit."""
-    for attempt in range(6):
-        live = get_game_pids()
-        targets = sorted(known_pids | live) if attempt == 0 else sorted(live)
-        if not targets:
+class TestGameJob:
+    """A Windows job contains only the launcher we started and its children."""
+
+    class ProcessList(ctypes.Structure):
+        _fields_ = [("assigned", wt.DWORD), ("count", wt.DWORD), ("ids", ctypes.c_size_t * 128)]
+
+    def __init__(self):
+        self.kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+        k = self.kernel
+        k.CreateJobObjectW.argtypes = (wt.LPVOID, wt.LPCWSTR)
+        k.CreateJobObjectW.restype = wt.HANDLE
+        k.AssignProcessToJobObject.argtypes = (wt.HANDLE, wt.HANDLE)
+        k.AssignProcessToJobObject.restype = wt.BOOL
+        k.QueryInformationJobObject.argtypes = (wt.HANDLE, wt.DWORD, wt.LPVOID, wt.DWORD, wt.LPVOID)
+        k.QueryInformationJobObject.restype = wt.BOOL
+        k.TerminateJobObject.argtypes = (wt.HANDLE, wt.UINT)
+        k.TerminateJobObject.restype = wt.BOOL
+        k.CloseHandle.argtypes = (wt.HANDLE,)
+        k.CloseHandle.restype = wt.BOOL
+        self.job = k.CreateJobObjectW(None, None)
+        if not self.job:
+            raise ctypes.WinError(ctypes.get_last_error())
+        self.proc = None
+
+    def start(self, argv, cwd):
+        self.proc = subprocess.Popen(argv, cwd=str(cwd), creationflags=subprocess.CREATE_NO_WINDOW)
+        if not self.kernel.AssignProcessToJobObject(self.job, int(self.proc._handle)):
+            error = ctypes.WinError(ctypes.get_last_error())
+            self.proc.terminate()
+            self.proc.wait(timeout=4)
+            raise error
+
+    def pids(self) -> set[int]:
+        state = self.ProcessList()
+        # JobObjectBasicProcessIdList = 3.
+        if not self.kernel.QueryInformationJobObject(self.job, 3, ctypes.byref(state), ctypes.sizeof(state), None):
+            raise ctypes.WinError(ctypes.get_last_error())
+        return set(state.ids[:state.count])
+
+    def close(self):
+        if not self.job:
             return
-        for pid in targets:
-            subprocess.run(["taskkill", "/F", "/T", "/PID", str(pid)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        subprocess.run(["taskkill", "/F", "/T", "/IM", "bb-launcher-gog.exe"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        subprocess.run(["taskkill", "/F", "/T", "/IM", "BattleBrothers.exe"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        time.sleep(0.2)
-        if not get_game_pids():
-            return
+        try:
+            if not self.kernel.TerminateJobObject(self.job, 0):
+                raise ctypes.WinError(ctypes.get_last_error())
+            if self.proc is not None:
+                self.proc.wait(timeout=5)
+            deadline = time.monotonic() + 5
+            while self.pids():
+                if time.monotonic() >= deadline:
+                    raise RuntimeError("The test game's child processes did not exit")
+                time.sleep(0.05)
+        finally:
+            self.kernel.CloseHandle(self.job)
+            self.job = None
+
+
+def finish_game(job: TestGameJob, tmp_zip: pathlib.Path, saved_log: bytes | None) -> str:
+    """Clean up the test bundle even when launching or stopping failed."""
+    try:
+        job.close()
+        return LOG_PATH.read_text(encoding="utf-8", errors="replace") if LOG_PATH.exists() else ""
+    finally:
+        if tmp_zip.exists():
+            move_to_recycle_bin(tmp_zip)
+        # Another game started after our preflight. Its log and settings are live.
+        if get_game_pids():
+            raise RuntimeError("A separate game is active. Test stopped without changing its log or settings.")
+        if saved_log is not None:
+            LOG_PATH.write_bytes(saved_log)
 
 
 def check_save_guard_in_source(path: pathlib.Path) -> tuple[bool, str]:
@@ -1512,7 +1568,7 @@ def run_suite_once(plans: list[dict], timeout_sec: int, stall_sec: int) -> dict:
     settings_before = read_settings_files()
     old_log_bytes = LOG_PATH.read_bytes() if LOG_PATH.exists() else None
     began = time.monotonic()
-    known_pids: set[int] = set()
+    game_job = TestGameJob()
     raw_log = ""
     watch_fail = ""
     suite_done = False
@@ -1526,12 +1582,7 @@ def run_suite_once(plans: list[dict], timeout_sec: int, stall_sec: int) -> dict:
         if LOG_PATH.exists():
             LOG_PATH.unlink()
 
-        proc = subprocess.Popen(
-            [str(LAUNCHER_EXE), "-kaesetoast", "-nosound"],
-            cwd=str(DATA_DIR.parent),
-            creationflags=subprocess.CREATE_NO_WINDOW,
-        )
-        known_pids.add(proc.pid)
+        game_job.start([str(LAUNCHER_EXE), "-kaesetoast", "-nosound"], DATA_DIR.parent)
 
         start = time.monotonic()
         last_progress = start
@@ -1546,8 +1597,7 @@ def run_suite_once(plans: list[dict], timeout_sec: int, stall_sec: int) -> dict:
         while time.monotonic() - start < timeout_sec:
             time.sleep(0.5)
             now = time.monotonic()
-            live = get_game_pids()
-            known_pids |= live
+            live = game_job.pids()
 
             txt = tail.poll(LOG_PATH)
             if txt:
@@ -1588,15 +1638,7 @@ def run_suite_once(plans: list[dict], timeout_sec: int, stall_sec: int) -> dict:
         if not suite_done and not watch_fail:
             watch_fail = f"Timed out after {timeout_sec}s"
     finally:
-        kill_launcher_tree(known_pids)
-        if LOG_PATH.exists():
-            raw_log = LOG_PATH.read_text(encoding="utf-8", errors="replace")
-        try:
-            if tmp_zip.exists():
-                move_to_recycle_bin(tmp_zip)
-        finally:
-            if old_log_bytes is not None:
-                LOG_PATH.write_bytes(old_log_bytes)
+        raw_log = finish_game(game_job, tmp_zip, old_log_bytes)
 
     total_sec = round(time.monotonic() - began)
 
@@ -1656,6 +1698,7 @@ def run_suite_once(plans: list[dict], timeout_sec: int, stall_sec: int) -> dict:
             any_failed = True
         group_outcomes[gid] = {
             "rc": 0 if g_ok else 1,
+            "pairs": pairs,
             "retryable": not (gdata["done"] or fail_n or serrs or global_errors) and transient_watchdog(watch_fail),
             "failures": failures,
             "checks": sum(int(n) for c in cases if c["status"] == "PASS" for n in re.findall(r"checks=(\d+)", c["detail"])),
@@ -1696,20 +1739,33 @@ class PlanBSidecar:
     def __enter__(self) -> "PlanBSidecar":
         if not self.enabled:
             return self
+        try:
+            return self._start()
+        except BaseException:
+            self.__exit__(None, None, None)
+            raise
+
+    def _start(self) -> "PlanBSidecar":
         if not self.server_exe.exists():
             raise FileNotFoundError(f"Missing Plan B coprocessor executable: {self.server_exe}")
         import urllib.request
 
-        # If an external server is already bound on 127.0.0.1:18765, shut it down cleanly only if we own none, or check /health.
+        # A separate running server owns its port. Never reuse or stop it.
+        import socket
+        with socket.socket() as check:
+            if hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
+                check.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+            try:
+                check.bind(("127.0.0.1", 18765))
+            except OSError as exc:
+                raise RuntimeError("Plan B test port 18765 is already in use. Existing process left untouched.") from exc
         for suffix in ("audit.jsonl", "out.log", "err.log"):
             fd, name = tempfile.mkstemp(prefix="cav_planb_", suffix=f"_{suffix}")
             os.close(fd)
             self.temp_files.append(pathlib.Path(name))
         audit_path, out_path, err_path = self.temp_files
-        out_fh = out_path.open("wb")
-        err_fh = err_path.open("wb")
-        self._out_fh = out_fh
-        self._err_fh = err_fh
+        self._out_fh = out_path.open("wb")
+        self._err_fh = err_path.open("wb")
 
         self.proc = subprocess.Popen(
             [
@@ -1723,8 +1779,8 @@ class PlanBSidecar:
                 str(audit_path),
             ],
             cwd=str(self.server_exe.parent),
-            stdout=out_fh,
-            stderr=err_fh,
+            stdout=self._out_fh,
+            stderr=self._err_fh,
             creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0,
         )
         ready = False
@@ -1761,7 +1817,6 @@ class PlanBSidecar:
                 pass
             time.sleep(0.3)
         if not ready:
-            self.__exit__(None, None, None)
             raise RuntimeError("plan_b_server.exe did not become ready with flight1 + --standard-budget within 15s")
         return self
 
@@ -1771,8 +1826,12 @@ class PlanBSidecar:
 
             if self.proc.poll() is None:
                 try:
-                    req = urllib.request.Request("http://127.0.0.1:18765/shutdown", data=b"{}", method="POST")
-                    urllib.request.urlopen(req, timeout=2.0).read()
+                    with urllib.request.urlopen("http://127.0.0.1:18765/health", timeout=1.0) as resp:
+                        owner = json.loads(resp.read()).get("pid")
+                    if int(owner) == self.proc.pid and self.proc.poll() is None:
+                        req = urllib.request.Request("http://127.0.0.1:18765/shutdown", data=b"{}", method="POST")
+                        with urllib.request.urlopen(req, timeout=2.0) as resp:
+                            resp.read()
                 except Exception:
                     pass
                 try:
@@ -1827,7 +1886,7 @@ def run_live_once(group_id: str, timeout_sec: int, stall_sec: int) -> dict:
     settings_before = read_settings_files()
     old_log_bytes = LOG_PATH.read_bytes() if LOG_PATH.exists() else None
     began = time.monotonic()
-    known_pids: set[int] = set()
+    game_job = TestGameJob()
     raw_log = ""
     watch_fail = ""
     group_done = False
@@ -1841,12 +1900,7 @@ def run_live_once(group_id: str, timeout_sec: int, stall_sec: int) -> dict:
             if LOG_PATH.exists():
                 LOG_PATH.unlink()
 
-            proc = subprocess.Popen(
-                [str(LAUNCHER_EXE), "-kaesetoast", "-nosound"],
-                cwd=str(DATA_DIR.parent),  # the game loads data\\ from its working directory
-                creationflags=subprocess.CREATE_NO_WINDOW,
-            )
-            known_pids.add(proc.pid)
+            game_job.start([str(LAUNCHER_EXE), "-kaesetoast", "-nosound"], DATA_DIR.parent)
 
             start = time.monotonic()
             last_progress = start
@@ -1860,8 +1914,7 @@ def run_live_once(group_id: str, timeout_sec: int, stall_sec: int) -> dict:
             while time.monotonic() - start < timeout_sec:
                 time.sleep(0.5)
                 now = time.monotonic()
-                live = get_game_pids()
-                known_pids |= live
+                live = game_job.pids()
 
                 txt = tail.poll(LOG_PATH)
                 if txt:
@@ -1896,15 +1949,7 @@ def run_live_once(group_id: str, timeout_sec: int, stall_sec: int) -> dict:
             if not group_done and not watch_fail:
                 watch_fail = f"Timed out after {timeout_sec}s"
     finally:
-        kill_launcher_tree(known_pids)
-        if LOG_PATH.exists():
-            raw_log = LOG_PATH.read_text(encoding="utf-8", errors="replace")
-        try:
-            if tmp_zip.exists():
-                move_to_recycle_bin(tmp_zip)
-        finally:
-            if old_log_bytes is not None:
-                LOG_PATH.write_bytes(old_log_bytes)
+        raw_log = finish_game(game_job, tmp_zip, old_log_bytes)
 
     # Post-run invariants: data\ strictly restored & zero SHA-256 drift on saves/config.
     zips_after = sorted(p.name for p in DATA_DIR.glob("*.zip"))
@@ -1955,6 +2000,7 @@ def run_live_once(group_id: str, timeout_sec: int, stall_sec: int) -> dict:
         failures.append(watch_fail)
     return {
         "rc": 0 if ok_all else 1,
+        "pairs": pairs,
         "retryable": not (done or fail_n or script_errors) and transient_watchdog(watch_fail),
         "failures": failures + issues,
         "checks": sum(int(n) for c in cases if c["status"] == "PASS" for n in re.findall(r"checks=(\d+)", c["detail"])),
@@ -1977,8 +2023,11 @@ def tests_digest(group_id: str) -> str:
     files = (TESTS_DIR / "common.nut", TESTS_DIR / GROUPS[group_id]["file"], pathlib.Path(__file__))
     parts = {f.name: f.read_text(encoding="utf-8") for f in files}
     if GROUPS[group_id].get("needs_plan_b_server"):
-        exe = ROOT / "plan_b_ai" / "plan_b_server.exe"
-        parts["server"] = sha256_file(exe) if exe.is_file() else "missing"
+        backend = ROOT / "plan_b_ai"
+        for file in backend.iterdir() if backend.is_dir() else []:
+            if file.is_file() and file.suffix.lower() in {".exe", ".dll", ".bin", ".onnx"}:
+                parts["backend/" + file.name] = sha256_file(file)
+        parts.setdefault("backend/plan_b_server.exe", "missing")
     return digest(parts)
 
 
@@ -2021,6 +2070,8 @@ def store_verdict(group_id: str, packages: dict[str, str], origin: str, result: 
         "time": datetime.now().isoformat(timespec="microseconds"), "origin": origin, "packages": digest(packages),
         "tests": tests_digest(group_id), "checks": result["checks"], "seconds": result["seconds"],
     }
+    if result.get("pairs"):
+        record["pairs"] = result["pairs"]
     results = load_results()
     entry = results.setdefault(group_id, {})
     if result["rc"] == 0:
