@@ -1,0 +1,25 @@
+::Conquest.HookMod.hook("scripts/entity/world/settlement", function(q) {
+	q.getBuyPriceMult = @(__original) function()
+	{
+		local p = __original();
+		return ::Conquest.isOwnedByPlayer(this) ? p * ::Conquest.getBuyMult(this) : p;
+	}
+
+	q.getSellPriceMult = @(__original) function()
+	{
+		local p = __original();
+		return ::Conquest.isOwnedByPlayer(this) ? p * ::Conquest.getSellMult(this) : p;
+	}
+
+	q.onUpdate = @(__original) function()
+	{
+		__original();
+
+		if (!this.m.IsActive) return;
+		local flags = this.getFlags(), key = flags.get("ConquestBuild");
+		// A work order cannot finish until its due day. Resolve its definition
+		// only then, including if the calendar has advanced by several days.
+		if (key != false && key != "" && ::World.getTime().Days >= flags.get("ConquestBuildDay"))
+			::Conquest.updateConstruction(this);
+	}
+});
