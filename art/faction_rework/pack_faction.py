@@ -399,6 +399,74 @@ def refresh():
         export_illustration(revision if revised else stem,'refresh_revisions' if revised else 'refresh_loading',UI/'screens'/('pale_flight_battle_'+stem+'.jpg'),(2560,1440))
     print("Flight and mounts: 31 banners and 10 loading screens, RGB 4:4:4")
 
+BADGES = {
+    "hub_01": "capital_court capital_north capital_south capital_holy bat spider",
+    "hub_02": "wolf death_forge sky_altar eagle_altar salt_works champion",
+    "goods_01": "ticket bone_pass signet giant_gland corpse_bomb coupon",
+    "goods_02": "foal mortar sulfur soul_core davkul_token membrane",
+    "davkul_01": "extinguished bowl tablet witness rescue missing",
+    "interface_01": "intel threat sites supply contracts nearby",
+    "interface_02": "track locate unknown pending siege cut",
+    "interface_03": "construction returning expired away EmergencyRepairFund StrategicCrowns",
+    "interface_04": "tier0 tier1 tier2 tier3 available reserved",
+    "treasury_01": "Stockpile Armory Manpower SpiceGold AlchemyPowder Zeal",
+    "treasury_02": "SanctifiedArmory BatBrood WolfPack SpiderBrood WarhorsePool SkyAeriePool",
+    "treasury_03": "CamelSerpentPool EaglePool SanctumAerie party_spider party_bat party_wolf",
+    "court_01": "trust dread poison tribute_beast military advisor",
+    "court_02": "scout toxins cut_saddle sabotage duel lancers",
+    "court_03": "aerial teams champions clues protected unavailable"
+}
+FIELD = {
+    "field_01": "nest arms gold levy engineers captured",
+    "field_02": "tide north south joint grandmaster witch_master",
+    "field_03": "return damage warning scaffold pennant teeth",
+    "special_fx": "net1 net2 mist1 mist2 bats2 swarm2",
+    "special_fx2": "bats1 bats3 swarm1 swarm3 net3 mist3",
+    "converted": "court north south goblin_necropolis border_keep gilded_necropolis"
+}
+def insignia():
+    entries,panels,rows={},[],[]
+    def ui_icon(key,source,states=False):
+        image=centered(source,(56,56),2)
+        save(image,UI/f'fh/{key}.png')
+        if states:
+            active=ImageEnhance.Brightness(image).enhance(1.22)
+            active.putalpha(image.getchannel("A"))
+            save(active,UI/f'fh/{key}_b.png')
+            disabled=ImageEnhance.Brightness(ImageOps.grayscale(image).convert("RGBA")).enhance(.76)
+            disabled.putalpha(image.getchannel("A"))
+            save(disabled,UI/f'fh/{key}_sw.png')
+    for stem,tags in BADGES.items():
+        for name,asset in zip(tags.split(),parts(stem,'insignia'),strict=True):
+            ui_icon(name,asset,stem.startswith('interface') or name=='advisor')
+            if name.startswith("capital_") or name in ["extinguished","tablet","missing","witness","rescue","bowl","champion","away"]:
+                entries["fh_mark_"+name]=icon(asset,27,64)
+            if stem.startswith("goods"):
+                save(centered(asset,(70,70),1),UI/f'items/misc/fh_{name}.png')
+            panels.append(centered(asset,(70,70),2))
+    for stem,tags in FIELD.items():
+        for name,asset in zip(tags.split(),parts(stem,'tokens'),strict=True):
+            if stem=='converted':
+                sprite=centered(asset,(158,135),1)
+                entries['fh_city_'+name]=spr(sprite,-79,104,(180,158),0)
+                ui_icon('city_'+name,asset)
+            elif stem.startswith('special'):
+                size=98 if name.startswith('mist') else (76 if name.startswith('swarm') else 61)
+                entries['fh_fx_'+name]=icon(asset,size,25)
+            elif stem=='field_03':
+                entries['fh_state_'+name]=icon(asset,35,45)
+                ui_icon('state_'+name,asset)
+            else:
+                sprite=centered(asset,(86,76),2)
+                entries['fh_party_'+name]=spr(sprite,-43,63,(100,100),0)
+                ui_icon('group_'+name,asset)
+            rows.append(centered(asset,(110,95),2))
+    pack("pale_fh_markers",entries)
+    sheet(panels,12,(73,73),'insignia')
+    sheet(rows,6,(115,99),'party_caps')
+    for file in sorted((ART/'masters_government').glob('*.png')):
+        export_illustration(file.stem,'government',UI/'fh'/file.with_suffix('.jpg').name,(800,320))
+
 if __name__ == "__main__":
     parser=argparse.ArgumentParser()
     parser.add_argument('groups',nargs='+')
