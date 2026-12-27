@@ -1956,7 +1956,7 @@ MC.arriveSpectralCharge <- function( _charge )
                 rider.setCurrentMovementType(::Const.Tactical.MovementType.Default);
             if (!M.isChargerFit(_charge))
                 return M.endCharge(_charge);
-            if (isHit && !rules.IgnorePushback)
+            if (isHit && !rules.IgnorePushback && !S.Flight.resistsWallRepel(rider, "ChargeMode" in _charge ? _charge.ChargeMode : "ground"))
                 return this.repelSpectralCharge(_charge);
         }
     }

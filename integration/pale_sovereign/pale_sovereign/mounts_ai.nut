@@ -1114,8 +1114,8 @@ AI.scoreChargePlan <- function( _behavior, _actor, _plan, _stepAP, _stepFat, _ro
     local risk = 0.0;
     if (_plan.Hazard > 0)
     {
-        if (rules.IgnorePushback)
-            risk += _plan.Hazard * 0.45; // Boar takes spearwall damage but is NOT repelled
+        if (rules.IgnorePushback || ("IgnorePushback" in _plan && _plan.IgnorePushback))
+            risk += _plan.Hazard * 0.45; // Damage remains, but the wall cannot cancel impact by repelling the charger.
         else
             risk += _plan.Hazard * 2.20; // Repelled charge cancels both ram & weapon!
     }

@@ -1957,7 +1957,7 @@
             }
             if (act.hazard > 0) {
                 var hSrc = (act.hazardSources && act.hazardSources.length > 0) ? ("（" + act.hazardSources.join("、") + "）") : "";
-                alerts.push('<div class="pale-charge-alert is-danger">⚠ 落点 ' + act.hazard + ' 道矛墙拦截' + paleEscapeHtml(hSrc) + '</div>');
+                alerts.push('<div class="pale-charge-alert is-danger">⚠ 落点 ' + act.hazard + ' 道矛墙拦截' + (act.ignorePushback ? (act.chargeMode === 'dive' ? '（2.00 倍伤害，不会被逼退）' : '（受伤但不会被逼退）') : '') + paleEscapeHtml(hSrc) + '</div>');
             }
             if (act.startled) {
                 alerts.push('<div class="pale-charge-alert is-caution">⚠ 骆驼惊马：距离伤害减半，骑乘触及 −1</div>');

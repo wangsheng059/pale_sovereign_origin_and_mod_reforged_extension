@@ -94,7 +94,7 @@ if (AI.HasPlanA)
         foreach (foe in _enemies)
         {
             local state = M.getState(foe), rules = state != null && state.Riding ? state.Family.Charge : null;
-            if (rules != null && (rules.IgnorePushback || rules.IgnoreSpearwall) && _actor.getTile().getDistanceTo(foe.getTile()) <= _range && AI.canRiderChargeTile(foe, _actor.getTile(), true))
+            if (rules != null && (rules.IgnorePushback || rules.IgnoreSpearwall || (!S.Flight.isAirborne(_actor) && S.Flight.resistsWallRepel(foe,S.Flight.isAirborne(foe) ? "dive" : "ground"))) && _actor.getTile().getDistanceTo(foe.getTile()) <= _range && AI.canRiderChargeTile(foe, _actor.getTile(), true))
                 ++count;
         }
         return count;

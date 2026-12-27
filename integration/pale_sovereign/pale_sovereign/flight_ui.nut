@@ -784,6 +784,8 @@ mod.hook("scripts/skills/actives/pale_mounted_charge", function(q)
         local isSpectral = false;
         try { isSpectral = this.m.SpectralPhase == true; } catch (e0) {}
         local mountKey = ("Mount" in state && state.Mount != null && "ID" in state.Mount) ? state.Mount.ID : state.Family.ID;
+        if (F.resistsWallRepel(actor,"ground"))
+            ret.push({ id = 87, type = "text", icon = "ui/icons/special.png", text = "巨型及以上飞行单位俯冲和落地冲锋均不会被矛墙逼退，仍承受矛墙伤害（俯冲 2.00 倍）。" });
         if (FU.isAirborne(actor))
         {
             local diveMult = ("getRamMult" in F) ? F.getRamMult(mountKey, "dive") : 1.0;
@@ -1822,6 +1824,11 @@ U.buildChargePreview = function( _actor, _targetTile, _skill = null )
         local rawP = idx < rawPlans.len() ? rawPlans[idx] : null;
         local pMode = (rawP != null && "ChargeMode" in rawP) ? rawP.ChargeMode : mode;
         pOut.chargeMode <- pMode;
+        if (F.resistsWallRepel(actor,pMode))
+        {
+            pOut.ignorePushback <- true;
+            pOut.retreatTileId <- -1;
+        }
 
         local ramMult = (rawP != null && "RamMult" in rawP)
             ? rawP.RamMult

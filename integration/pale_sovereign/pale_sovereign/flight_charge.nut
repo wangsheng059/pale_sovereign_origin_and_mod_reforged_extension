@@ -78,6 +78,13 @@ F.scanFlyOverObstacles <- function( _path )
     return summary;
 };
 
+// Landing clears airborne status before the wall strikes. Use the launch mode,
+// and the actual flyer size (a juvenile wyvern shares a family with adults).
+F.resistsWallRepel <- function(a, mode)
+{
+    return (mode == "dive" || mode == "ground") && this.isFlyer(a) && this.getSizeValue(a) >= 8;
+};
+
 F.decorateChargePlan <- function( _actor, _state, _plan, _mode, _isSpectral = false )
 {
     if (_plan == null)
@@ -92,6 +99,7 @@ F.decorateChargePlan <- function( _actor, _state, _plan, _mode, _isSpectral = fa
 
 
     _plan.ChargeMode <- _mode;
+    _plan.IgnorePushback <- F.resistsWallRepel(_actor,_mode) || (_state != null && _state.Family.Charge != null && _state.Family.Charge.IgnorePushback);
     _plan.RamMult <- ramMult;
     _plan.FlyOverObstacles <- (_mode == "dive" || _mode == "air") ? F.scanFlyOverObstacles(_plan.Path) : { ObstacleCount = 0, Trees = 0, Walls = 0, Rocks = 0, Water = 0, Units = 0, Tiles = [] };
     _plan.SpearwallMult <- _mode == "dive" ? F.DiveSpearwallMult : M.SpearwallMult;
@@ -1259,7 +1267,7 @@ F.resolveBeastChargeLanding <- function( _skill, _beast, _plan, _tiles, _mode )
                 finishBeast();
                 return;
             }
-            if (isHit && !_beast.getCurrentProperties().IsImmuneToKnockBackAndGrab)
+            if (isHit && !F.resistsWallRepel(_beast,_mode) && !_beast.getCurrentProperties().IsImmuneToKnockBackAndGrab)
             {
                 // Repelled: retreat to nearest valid hover/stand tile along incoming path (origin guaranteed), then finish!
                 for (local i = _tiles.len() - 2; i >= 0; --i)

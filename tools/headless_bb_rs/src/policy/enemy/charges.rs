@@ -89,7 +89,7 @@ fn outcome(b: &FlatBattleState, uid: usize, plan: &ChargePlan) -> Outcome {
         brace_hurt = blow.dealt() * if a.mount.blocks_spears && a.mount.saddle > 0 { 0.75 } else { 1.0 };
     }
     // A thrust that lands leaves only half the weight behind the ram.
-    let ram = brace_hit * (plan.ram.weight / 2) as f32 + (1.0 - brace_hit) * plan.ram.total as f32;
+    let ram = brace_hit * plan.ram.braced_total as f32 + (1.0 - brace_hit) * plan.ram.total as f32;
     let (ram_hp, wear, seat) = ram_damage(b, plan.target, ram);
     let hp = f32::from(t.hp);
     let ram_kills = ram_hp >= hp;
@@ -349,9 +349,9 @@ fn net_of(b: &FlatBattleState, uid: usize, field: &Survey, plan: &ChargePlan, st
         value += smite_value(b, uid, start, &out.weapon);
     }
 
-    let mut risk = plan.hazard as f32 * if m.charge.flags & CHARGE_IGNORE_PUSHBACK != 0 { 0.45 } else { 2.20 };
+    let mut risk = plan.hazard as f32 * if plan.mode.ignores_pushback(a) { 0.45 } else { 2.20 };
     if plan.brace {
-        let ram_loss = (plan.ram.total - plan.ram.weight / 2) as f32 * out.brace_hit;
+        let ram_loss = (plan.ram.total - plan.ram.braced_total) as f32 * out.brace_hit;
         risk += 0.55 + out.brace_hurt * 0.022 + ram_loss * 0.025;
     }
     if m.charge.flags & CHARGE_IGNORE_ZOC == 0 {

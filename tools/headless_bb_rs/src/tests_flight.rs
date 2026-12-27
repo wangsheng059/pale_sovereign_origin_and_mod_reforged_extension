@@ -909,6 +909,29 @@ fn flight_four_quadrant_dive_and_airborne_charge_spearwall_and_brace() {
     spearman["isSpw"] = json!(true);
     spearman["canSpw"] = json!(true);
     spearman["wepM"] = json!(1 << 5);
+    for (mount, family, tier, size) in [("royal_gryphon","gryphon",4,9), ("bone_dragon","wyvern",5,11)] {
+        let mut giant = flying_rider_json(20,0,5,5,mount,family,tier,true,1,1.20,0.65,size);
+        for key in ["bArm","bArmMax","hArm","hArmMax"] { giant[key] = json!(0); }
+        giant["hp"] = json!(350);
+        giant["hpMax"] = json!(350);
+        let mut wall = build_board(3,false,vec![giant.clone(),spearman.clone()],vec![json!([5,6,0,0,1,1,0])]);
+        wall.rng = FastRng::new(42);
+        let plan = best_charge(&wall,0,1,false).expect("giant dive");
+        let hp = wall.actors[0].hp + wall.actors[0].mount.dur;
+        assert!(execute_charge(&mut wall,0,&plan));
+        assert!(wall.actors[0].hp + wall.actors[0].mount.dur < hp - 35, "{mount} still takes the wall strike");
+        assert_eq!(wall.actors[0].tile,plan.landing(),"{mount} retains its landing");
+        assert!(!wall.actors[0].is_airborne());
+        let mut grounded = build_board(3,false,vec![giant,spearman.clone()],vec![]);
+        grounded.actors[0].flight.flags &= !FL_FLIGHT_AIRBORNE;
+        grounded.rng = FastRng::new(42);
+        let gp = best_charge(&grounded,0,1,false).expect("giant ground charge");
+        assert_eq!(gp.mode,ChargeMode::Ground);
+        let hp = grounded.actors[0].hp + grounded.actors[0].mount.dur;
+        assert!(execute_charge(&mut grounded,0,&gp));
+        assert!(grounded.actors[0].hp + grounded.actors[0].mount.dur < hp);
+        assert_eq!(grounded.actors[0].tile,gp.landing(),"{mount} holds on the ground too");
+    }
     let mut b_spw = build_board(3, false, vec![diver2, spearman], vec![json!([5, 6, 0, 0, 1, 1, 0])]);
     b_spw.rng = FastRng::new(42);
     let spw_plan = best_charge(&b_spw, 0, 1, false).expect("dive onto spearwall over rock at (5,6)");

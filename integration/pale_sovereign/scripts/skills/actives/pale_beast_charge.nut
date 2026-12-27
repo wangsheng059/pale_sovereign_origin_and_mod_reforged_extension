@@ -154,6 +154,7 @@ this.pale_beast_charge <- ::inherit("scripts/skills/skill", {
             local label = ::PaleSovereign.Mounts.collisionText(pct);
             text += " · " + (pct > 0 ? ::MSU.Text.colorPositive(label) : ::MSU.Text.colorNegative(label));
         }
+        if (p.Hazard && p.IgnorePushback) text += p.ChargeMode == "dive" ? " · 矛墙 2.00 倍伤害，不会被逼退" : " · 受矛墙伤害，不会被逼退";
         if (p.Brace) text += " · 迎刺命中后 " + p.Braced.Total;
         return [{ icon = "ui/icons/regular_damage.png", text = text }];
     }
@@ -176,6 +177,8 @@ this.pale_beast_charge <- ::inherit("scripts/skills/skill", {
         local actor = this.getActorSafe();
         if (actor == null)
             return ret;
+        if (F.resistsWallRepel(actor,"ground"))
+            ret.push({ id = 87, type = "text", icon = "ui/icons/special.png", text = "俯冲和落地猛扑均不会被矛墙逼退，仍承受矛墙伤害（俯冲 2.00 倍）。" });
         local range = F.getBeastChargeRange(actor);
         local aloft = F.isAirborne(actor);
         local nextID = 10;

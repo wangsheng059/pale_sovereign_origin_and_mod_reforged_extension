@@ -1385,6 +1385,140 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         liveFlyer.getBaseProperties().MeleeSkill = 999;
         liveFlyer.getSkills().update();
 
+        local function wallCharge(key,hold,stepDone,dive = true)
+        {
+            local solo = key == "pale_test_flyer_large";
+            T.despawnUnit(liveFlyer);
+            T.despawnUnit(grdTarget);
+            local start = line.Tiles[0].SquareCoords, end = line.Tiles[3].SquareCoords;
+            liveFlyer = solo ? spawnSoloPlaceholder(key,::Const.Faction.Player,start.X,start.Y)
+                : spawnMountedFlyer(key,null,::Const.Faction.Player,start.X,start.Y,true);
+            if (!dive) F.landActor(liveFlyer,"reset",null,0);
+            liveFlyer.getBaseProperties().Hitpoints = 300;
+            liveFlyer.getSkills().update();
+            liveFlyer.setHitpoints(300);
+            liveFlyer.setActionPoints(9);
+            liveFlyer.setFatigue(0);
+            grdTarget = T.spawnUnit("scripts/entity/tactical/humans/noble_footman",::Const.Faction.Enemy,end.X,end.Y,false);
+            grdTarget.getBaseProperties().Hitpoints = 500;
+            grdTarget.getSkills().update();
+            grdTarget.setHitpoints(500);
+            T.equipLoadout(grdTarget, "scripts/items/weapons/fighting_spear", "scripts/items/shields/wooden_shield", "scripts/items/armor/linen_tunic", null);
+            T.givePerk(grdTarget, "scripts/skills/perks/perk_mastery_spear");
+            grdTarget.getBaseProperties().MeleeSkill = 999;
+            grdTarget.setActionPoints(9);
+            grdTarget.setFatigue(0);
+            grdTarget.getSkills().update();
+            local swSk = grdTarget.getSkills().getSkillByID("actives.spearwall");
+            if (swSk != null)
+                swSk.use(grdTarget.getTile());
+            else
+                grdTarget.getSkills().add(::new("scripts/skills/effects/spearwall_effect"));
+            grdTarget.setActionPoints(9);
+            grdTarget.setFatigue(0);
+            grdTarget.setZoneOfControl(grdTarget.getTile(), true);
+            T.ensureVisible(grdTarget, line.Tiles[2]);
+            T.ensureVisible(grdTarget, line.Tiles[0]);
+
+            // Position the TurnSequenceBar active entity at a nearby cleared spectator tile (dist 3..5 from Tiles[2],
+            // >=3 from all charge tiles so zero ZoC interference) so C++ updateVisibility during teleport keeps
+            // Tiles[2].IsVisibleForEntity == true just like a real acting charger's turn.
+            local activeEnt = ::Tactical.TurnSequenceBar.getActiveEntity();
+            local origActX = -1, origActY = -1;
+            if (activeEnt != null && !::MSU.isNull(activeEnt) && activeEnt.isPlacedOnMap())
+            {
+                origActX = activeEnt.getTile().SquareCoords.X;
+                origActY = activeEnt.getTile().SquareCoords.Y;
+                local specTile = null;
+                for (local sx = _arena.X - 2; sx < _arena.X + _arena.W + 2 && specTile == null; ++sx)
+                {
+                    for (local sy = _arena.Y - 2; sy < _arena.Y + _arena.H + 2 && specTile == null; ++sy)
+                    {
+                        if (!::Tactical.isValidTileSquare(sx, sy))
+                            continue;
+                        local cand = ::Tactical.getTileSquare(sx, sy);
+                        if (cand == null || !cand.IsEmpty)
+                            continue;
+                        local d2 = cand.getDistanceTo(line.Tiles[2]);
+                        if (d2 < 3 || d2 > 5)
+                            continue;
+                        if (cand.getDistanceTo(line.Tiles[0]) >= 3 && cand.getDistanceTo(line.Tiles[1]) >= 3 && cand.getDistanceTo(line.Tiles[3]) >= 3)
+                            specTile = cand;
+                    }
+                }
+                if (specTile != null)
+                {
+                    T.placeAt(activeEnt, specTile.SquareCoords.X, specTile.SquareCoords.Y);
+                    activeEnt.updateVisibilityForFaction();
+                }
+            }
+
+            // Make ALL step-1 neighbors around Tiles[0] Impassable + PreferredLanding = Tiles[2] so landing is Tiles[2],
+            // every intermediate tile back toward Tiles[0] is Impassable, and only Tiles[0] is canHoverAt!
+            local modStepC = [];
+            for (local dC = 0; dive && dC < 6; ++dC)
+            {
+                if (!line.Tiles[0].hasNextTile(dC)) continue;
+                local ntC = line.Tiles[0].getNextTile(dC);
+                if (ntC.IsEmpty && ntC.ID != line.Tiles[2].ID)
+                {
+                    ntC.Type = ::Const.Tactical.TerrainType.Impassable;
+                    modStepC.push(ntC);
+                }
+            }
+            local chargeSk = liveFlyer.getSkills().getSkillByID(solo ? F.BeastChargeID : M.ChargeID);
+            local before = grdTarget.getHitpoints();
+            c.eq(F.resistsWallRepel(liveFlyer,"dive"),hold,key + " dive pushback eligibility");
+            c.eq(F.resistsWallRepel(liveFlyer,"ground"),hold,key + " ground pushback eligibility");
+            c.eq(F.resistsWallRepel(liveFlyer,"air"),false,key + " air is not a dive");
+            chargeSk.m.PreferredLanding = line.Tiles[2].ID;
+            local wallPlan = chargeSk.getPlan(line.Tiles[3]);
+            c.ok(wallPlan != null && wallPlan.IgnorePushback == hold,key + " wall forecast");
+            if (dive && wallPlan != null) c.approx(wallPlan.SpearwallMult,2.0,0.001,key + " double wall damage retained");
+            local origRand = ::Math.rand;
+            ::Math.rand = function( ... ) { return vargv.len() >= 1 ? vargv[0] : 0; };
+            local launched = false;
+            try { launched = chargeSk.use(line.Tiles[3]); }
+            catch (eSW)
+            {
+                chargeSk.m.PreferredLanding = null;
+                foreach (mtC in modStepC)
+                    mtC.Type = ::Const.Tactical.TerrainType.FlatGround;
+                ::Math.rand = origRand;
+                if (origActX >= 0)
+                    T.placeAt(activeEnt, origActX, origActY);
+                throw eSW;
+            }
+            local receipt = M.Battle.Charge;
+            c.eq(launched, true, key + " charges into a real spearwall");
+            T.waitUntilIdle(function()
+            {
+                chargeSk.m.PreferredLanding = null;
+                ::Math.rand = origRand;
+                if (origActX >= 0)
+                {
+                    T.placeAt(activeEnt, origActX, origActY);
+                    activeEnt.updateVisibilityForFaction();
+                    T.lightArena();
+                }
+                c.eq(liveFlyer.getTile().ID, line.Tiles[hold ? 2 : 0].ID,key + " landing after wall hit");
+                if (hold) c.ok(grdTarget.getHitpoints() < before,key + " continues into impact");
+                if (!solo && receipt != null)
+                {
+                    c.eq(receipt.Repelled,!hold,key + " repel receipt");
+                    c.eq(receipt.Ram != null,hold,key + " ram receipt");
+                }
+                c.ok(liveFlyer.getHitpoints() < 300, "landing spearwall inflicts counter-damage on diving rider");
+                c.eq(F.canHoverAt(liveFlyer.getTile(), liveFlyer), true, "repelled flyer never ends on an Impassable tile");
+                c.eq(F.isAirborne(liveFlyer), false, "repelled dive still enforces mandatory landing + 2T stance CD");
+                foreach (mtC in modStepC)
+                    mtC.Type = ::Const.Tactical.TerrainType.FlatGround;
+                grdTarget.getSkills().removeByID("effects.spearwall");
+                ::logInfo("[WallResult] " + key + (dive ? " dive" : " ground") + " landed=" + (liveFlyer.getTile().ID == line.Tiles[2].ID) + " HP " + liveFlyer.getHitpoints() + ", target " + before + "->" + grdTarget.getHitpoints());
+                stepDone();
+            });
+        };
+
         T.runSeq([
             // Step A: Airborne Wheel About over an Impassable wall/rock midpoint tile!
             function(stepDone)
@@ -1455,122 +1589,14 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                     stepDone();
                 });
             },
-            // Step C: Dive into Spearwall over Impassable midpoints -> safe repelCharge retreats to valid canHoverAt origin (Tiles[0]), NEVER stuck in wall!
-            function(stepDone)
-            {
-                T.placeAt(liveFlyer, line.Tiles[0].SquareCoords.X, line.Tiles[0].SquareCoords.Y);
-                F.enterAirborne(liveFlyer, { Instant = true, IsTakeOff = false, CooldownTurns = 0, Reason = "test" });
-                liveFlyer.getBaseProperties().Hitpoints = 300;
-                liveFlyer.getSkills().update();
-                liveFlyer.setHitpoints(300);
-                liveFlyer.setActionPoints(9);
-                M.getState(liveFlyer).Record.Dur = 130;
-                M.getState(liveFlyer).MountFat = 0;
-                M.getState(liveFlyer).ChargeRound = -99;
-                M.getState(liveFlyer).Turn.Charged = false;
-                M.getState(liveFlyer).Turn.Wheeled = false;
-
-                T.placeAt(grdTarget, line.Tiles[3].SquareCoords.X, line.Tiles[3].SquareCoords.Y);
-                T.equipLoadout(grdTarget, "scripts/items/weapons/fighting_spear", "scripts/items/shields/wooden_shield", "scripts/items/armor/linen_tunic", null);
-                T.givePerk(grdTarget, "scripts/skills/perks/perk_mastery_spear");
-                grdTarget.getBaseProperties().MeleeSkill = 999;
-                grdTarget.setActionPoints(9);
-                grdTarget.setFatigue(0);
-                grdTarget.getSkills().update();
-                local swSk = grdTarget.getSkills().getSkillByID("actives.spearwall");
-                if (swSk != null)
-                    swSk.use(grdTarget.getTile());
-                else
-                    grdTarget.getSkills().add(::new("scripts/skills/effects/spearwall_effect"));
-                grdTarget.setActionPoints(9);
-                grdTarget.setFatigue(0);
-                grdTarget.setZoneOfControl(grdTarget.getTile(), true);
-                T.ensureVisible(grdTarget, line.Tiles[2]);
-                T.ensureVisible(grdTarget, line.Tiles[0]);
-
-                // Position the TurnSequenceBar active entity at a nearby cleared spectator tile (dist 3..5 from Tiles[2],
-                // >=3 from all charge tiles so zero ZoC interference) so C++ updateVisibility during teleport keeps
-                // Tiles[2].IsVisibleForEntity == true just like a real acting charger's turn.
-                local activeEnt = ::Tactical.TurnSequenceBar.getActiveEntity();
-                local origActX = -1, origActY = -1;
-                if (activeEnt != null && !::MSU.isNull(activeEnt) && activeEnt.isPlacedOnMap())
-                {
-                    origActX = activeEnt.getTile().SquareCoords.X;
-                    origActY = activeEnt.getTile().SquareCoords.Y;
-                    local specTile = null;
-                    for (local sx = _arena.X - 2; sx < _arena.X + _arena.W + 2 && specTile == null; ++sx)
-                    {
-                        for (local sy = _arena.Y - 2; sy < _arena.Y + _arena.H + 2 && specTile == null; ++sy)
-                        {
-                            if (!::Tactical.isValidTileSquare(sx, sy))
-                                continue;
-                            local cand = ::Tactical.getTileSquare(sx, sy);
-                            if (cand == null || !cand.IsEmpty)
-                                continue;
-                            local d2 = cand.getDistanceTo(line.Tiles[2]);
-                            if (d2 < 3 || d2 > 5)
-                                continue;
-                            if (cand.getDistanceTo(line.Tiles[0]) >= 3 && cand.getDistanceTo(line.Tiles[1]) >= 3 && cand.getDistanceTo(line.Tiles[3]) >= 3)
-                                specTile = cand;
-                        }
-                    }
-                    if (specTile != null)
-                    {
-                        T.placeAt(activeEnt, specTile.SquareCoords.X, specTile.SquareCoords.Y);
-                        activeEnt.updateVisibilityForFaction();
-                    }
-                }
-
-                // Make ALL step-1 neighbors around Tiles[0] Impassable + PreferredLanding = Tiles[2] so landing is Tiles[2],
-                // every intermediate tile back toward Tiles[0] is Impassable, and only Tiles[0] is canHoverAt!
-                local modStepC = [];
-                for (local dC = 0; dC < 6; ++dC)
-                {
-                    if (!line.Tiles[0].hasNextTile(dC)) continue;
-                    local ntC = line.Tiles[0].getNextTile(dC);
-                    if (ntC.IsEmpty && ntC.ID != line.Tiles[2].ID)
-                    {
-                        ntC.Type = ::Const.Tactical.TerrainType.Impassable;
-                        modStepC.push(ntC);
-                    }
-                }
-                local chargeSk = liveFlyer.getSkills().getSkillByID(M.ChargeID);
-                chargeSk.m.PreferredLanding = line.Tiles[2].ID;
-                local origRand = ::Math.rand;
-                ::Math.rand = function( ... ) { return vargv.len() >= 1 ? vargv[0] : 0; };
-                local launched = false;
-                try { launched = chargeSk.use(line.Tiles[3]); }
-                catch (eSW)
-                {
-                    chargeSk.m.PreferredLanding = null;
-                    foreach (mtC in modStepC)
-                        mtC.Type = ::Const.Tactical.TerrainType.FlatGround;
-                    ::Math.rand = origRand;
-                    if (origActX >= 0)
-                        T.placeAt(activeEnt, origActX, origActY);
-                    throw eSW;
-                }
-                c.eq(launched, true, "dive into spearwall launches");
-                T.waitUntilIdle(function()
-                {
-                    chargeSk.m.PreferredLanding = null;
-                    ::Math.rand = origRand;
-                    if (origActX >= 0)
-                    {
-                        T.placeAt(activeEnt, origActX, origActY);
-                        activeEnt.updateVisibilityForFaction();
-                        T.lightArena();
-                    }
-                    c.eq(liveFlyer.getTile().ID, line.Tiles[0].ID, "safe repelCharge retreats past Impassable midpoint back to valid origin tile!");
-                    c.ok(liveFlyer.getHitpoints() < 300, "landing spearwall inflicts counter-damage on diving rider");
-                    c.eq(F.canHoverAt(liveFlyer.getTile(), liveFlyer), true, "repelled flyer never ends on an Impassable tile");
-                    c.eq(F.isAirborne(liveFlyer), false, "repelled dive still enforces mandatory landing + 2T stance CD");
-                    foreach (mtC in modStepC)
-                        mtC.Type = ::Const.Tactical.TerrainType.FlatGround;
-                    grdTarget.getSkills().removeByID("effects.spearwall");
-                    stepDone();
-                });
-            },
+            // Step C: All four hit the same wall. Only the smaller pegasus retreats over the obstacle.
+            function(next) { wallCharge("test_fly_medium",false,next); },
+            function(next) { wallCharge("royal_gryphon",true,next); },
+            function(next) { wallCharge("bone_dragon",true,next); },
+            function(next) { wallCharge("pale_test_flyer_large",true,next); },
+            function(next) { wallCharge("royal_gryphon",true,next,false); },
+            function(next) { wallCharge("bone_dragon",true,next,false); },
+            function(next) { wallCharge("pale_test_flyer_large",true,next,false); },
             // Step D: Solo flyer pale_beast_charge dive -> mandatory landing!
             function(stepDone)
             {

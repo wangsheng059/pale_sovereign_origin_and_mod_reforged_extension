@@ -689,7 +689,11 @@ Q.show <- function(d)
             if (plan.Braced.MassModPct != dto.massModPct && plan.Braced.MassModPct != 0)
                 dto.detail += "（" + M.collisionText(plan.Braced.MassModPct) + "）";
         }
-        if (plan.Hazard) dto.detail += " · 矛墙 ×" + plan.Hazard;
+        if (plan.Hazard)
+        {
+            dto.detail += " · 矛墙 ×" + plan.Hazard;
+            if (F.resistsWallRepel(a,d.Mode)) dto.detail += "（2.00 倍伤害，不会被逼退）";
+        }
         if (p.Threat[3]) dto.detail += " · 途经控制区 " + p.Threat[3];
         if (p.Threat[4]) dto.detail += " · 滞空不足，有坠落风险";
         if (d.Mode == "dive") dto.detail += " · 俯冲后落地";

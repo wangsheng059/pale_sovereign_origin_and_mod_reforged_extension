@@ -24,6 +24,14 @@ pub enum ChargeMode {
     Air,
 }
 
+impl ChargeMode {
+    /// Landing happens before the wall strike, so use the original charge mode.
+    pub fn ignores_pushback(self, a: &FlatActor) -> bool {
+        a.mount.charge.flags & CHARGE_IGNORE_PUSHBACK != 0
+            || (self != Self::Air && a.is_flyer() && a.flight.size_value >= 8)
+    }
+}
+
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub struct ChargePlan {
     pub target: usize,
@@ -783,7 +791,7 @@ impl Charge {
                 if !self.rider_fit(b) {
                     return Err(false);
                 }
-                if hit && rules.flags & CHARGE_IGNORE_PUSHBACK == 0 {
+                if hit && !self.mode.ignores_pushback(&b.actors[self.rider]) {
                     return Err(true);
                 }
             }
@@ -1623,6 +1631,12 @@ mod mass_tests {
             assert_eq!(collision(&rider,&target,&m,ChargeMode::Ground,input).total,55);
         }
         rider.flight.flags |= FL_FLIGHT_CAN_FLY;
+        for size in [3,5,7,8,9,11] {
+            rider.flight.size_value = size;
+            assert_eq!(ChargeMode::Dive.ignores_pushback(&rider), size >= 8);
+            assert_eq!(ChargeMode::Ground.ignores_pushback(&rider), size >= 8);
+            assert!(!ChargeMode::Air.ignores_pushback(&rider));
+        }
         rider.flight.size_value = 7;
         assert_eq!(collision(&rider,&target,&m,ChargeMode::Air,input).base_impact,76);
         assert_eq!(collision(&rider,&target,&m,ChargeMode::Dive,input).base_impact,91);

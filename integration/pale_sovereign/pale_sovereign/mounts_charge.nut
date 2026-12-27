@@ -581,7 +581,7 @@ M.arriveCharge <- function( _charge )
                 rider.setCurrentMovementType(::Const.Tactical.MovementType.Default);
             if (!this.isChargerFit(_charge))
                 return this.endCharge(_charge);
-            if (isHit && !rules.IgnorePushback)
+            if (isHit && !rules.IgnorePushback && !S.Flight.resistsWallRepel(rider, "ChargeMode" in _charge ? _charge.ChargeMode : "ground"))
                 return this.repelCharge(_charge, index);
         }
     if (!isLast)

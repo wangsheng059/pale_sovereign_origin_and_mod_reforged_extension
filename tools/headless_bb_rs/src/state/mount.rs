@@ -785,6 +785,7 @@ pub struct RamInput {
 
 #[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
 pub struct RamOutput {
+    pub braced_total: i32,
     pub base_impact: i32,
     pub mass_mod_pct: i32,
     pub after_mass: i32,
@@ -853,6 +854,15 @@ pub fn ram(m: &MountState, charge: &RamInput) -> RamOutput {
         out.after_mass = (out.base_impact * (100 + out.mass_mod_pct) / 100).max(1);
     }
     out.total = out.after_mass * (4 + i32::from(pincer)) / 4;
+    if charge.braced {
+        out.braced_total = out.total;
+    } else if !charge.spectral {
+        let residual = out.weight / 2 * stance / 100;
+        if residual > 0 {
+            let pct = mass_collision_mod(charge.mass, charge.target_mass, charge.forged, charge.stance, 0);
+            out.braced_total = (residual * (100 + pct) / 100).max(1);
+        }
+    }
     out
 }
 
@@ -898,6 +908,7 @@ mod tests {
         assert_eq!(ram(&m, &input).total, 82);
         input.pincer = 2;
         assert_eq!(ram(&m, &input).total, 114);
+        assert_eq!(ram(&m, &input).braced_total, 12);
         input.braced = true;
         assert_eq!(ram(&m, &input).total, 12);
         input.braced = false;
