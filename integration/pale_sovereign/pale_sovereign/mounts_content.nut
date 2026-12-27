@@ -876,9 +876,9 @@ M.chargeRange = function( _state )
 
 // Gate Nightmare's 5th-tile ExtraRam (26) to night battles so daytime Wheel About caps at normal Horse max (18).
 local origRamInput = M.ramInput;
-M.ramInput = function( _actor, _state, _distance, _turned, _startled, _pincerTier = 0 )
+M.ramInput = function( _actor, _state, _distance, _turned, _startled, _pincerTier = 0, _target = null )
 {
-    local input = origRamInput.call(this, _actor, _state, _distance, _turned, _startled, _pincerTier);
+    local input = origRamInput.call(this, _actor, _state, _distance, _turned, _startled, _pincerTier, _target);
     if (_state != null && _state.Mount != null && _state.Mount.ID == "nightmare" && !MC.isNightBattle())
         input.ExtraRam = null;
     return input;
@@ -1788,6 +1788,7 @@ MC.planSpectralCharge <- function( _actor, _targetTile, _origin = null )
                 local startled = M.isStartledAt(_actor, landing) && !M.isStartledAt(_actor, origin);
                 // Spectral Phase Charge does NOT downgrade distance on 60-degree turn.
                 local ramInput = M.ramInput(_actor, state, length, false, startled);
+                ramInput.AttackerMass = 0;
                 ramInput.Weight = 0;
                 ramInput.SaddleWeight = 0;   // 灵体贯阵没有实体冲撞，重量不算
                 local ram = M.ram(ramInput);

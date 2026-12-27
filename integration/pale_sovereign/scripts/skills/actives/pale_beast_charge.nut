@@ -146,7 +146,16 @@ this.pale_beast_charge <- ::inherit("scripts/skills/skill", {
 
     function getHitFactors( _targetTile )
     {
-        return [];
+        local p = _targetTile == null ? null : this.getPlan(_targetTile);
+        if (p == null) return [];
+        local pct = p.Ram.MassModPct, text = "猛扑冲撞 " + p.Ram.Total;
+        if (pct != 0)
+        {
+            local label = ::PaleSovereign.Mounts.collisionText(pct);
+            text += " · " + (pct > 0 ? ::MSU.Text.colorPositive(label) : ::MSU.Text.colorNegative(label));
+        }
+        if (p.Brace) text += " · 迎刺命中后 " + p.Braced.Total;
+        return [{ icon = "ui/icons/regular_damage.png", text = text }];
     }
 
     function onTargetSelected( _targetTile )
@@ -175,7 +184,7 @@ this.pale_beast_charge <- ::inherit("scripts/skills/skill", {
             type = "text",
             icon = "ui/icons/regular_damage.png",
             text = aloft
-                ? "高空猛扑（[b]2–" + range + "[/b] 格）：空对空冲撞倍率 [b]1.00x[/b]，空对地俯冲倍率 [b]" + F.formatMult(F.getRamMult(F.getFlyerFamilyID(actor), "dive")) + "[/b]（俯冲落地后进入 2 回合姿态锁）"
+                ? "高空猛扑（[b]2–" + range + "[/b] 格）：空对空冲撞倍率 [b]1.00x[/b]，空对地俯冲倍率 [b]" + F.formatMult(F.getSizeValue(actor) <= 3 ? 1.0 : 1.2) + "[/b]（俯冲落地后进入 2 回合姿态锁）"
                 : "地面猛扑（[b]2–" + range + "[/b] 格）：助跑受限，冲撞倍率 [b]" + F.formatMult(F.getRamMult(F.getFlyerFamilyID(actor), "grounded")) + "[/b]（不可扑击空中目标）"
         });
         ret.push({
@@ -208,7 +217,11 @@ this.pale_beast_charge <- ::inherit("scripts/skills/skill", {
 
     function onUse( _user, _targetTile )
     {
-        local plan = this.getPlan(_targetTile);
+        local M = ::PaleSovereign.Mounts, paid = M.IsChargePaid, plan = null;
+        M.IsChargePaid = true;
+        try { plan = this.getPlan(_targetTile); }
+        catch (e) { M.IsChargePaid = paid; throw e; }
+        M.IsChargePaid = paid;
         this.m.PreferredLanding = null;
         return plan != null && ::PaleSovereign.Flight.startBeastCharge(this, _user, plan);
     }

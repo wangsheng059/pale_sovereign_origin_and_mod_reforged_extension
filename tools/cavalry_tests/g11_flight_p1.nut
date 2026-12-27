@@ -697,7 +697,9 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             // 1b. Spec Addendum 3 (#139): Per-Race F.getRiderSelfWeight (0 / 3 / 4 / 5 / 6) -> HoverFatigue, Full Fall (24 + 2*W) & UI Preview/Tooltip!
             local specGhost = T.spawnUnit("scripts/entity/tactical/enemies/ghost", ::Const.Faction.Player, ox + 5, oy, false);
             T.equipLoadout(specGhost, null, null, null, null);
+            c.eq(M.getEntityMass(specGhost),0,"spirit has no mass");
             M.attach(specGhost, M.newRecord("test_fly_light"));
+            c.eq(M.bodyMass(specGhost),0,"collision body specGhost");
             c.eq(F.getRiderSelfWeight(specGhost), 0, "pure spectral ghost rider self-weight == 0");
             c.eq(F.getHoverFatigue(specGhost, null, null, false, false), 3, "0-load spectral ghost on Size-3 bat HoverFatigue == 3 + 0 == 3");
             c.eq(F.calcFullFallDamage(specGhost), 30, "0-load spectral ghost on Size-3 bat Full fall == 24 + 3*2 == 30");
@@ -709,7 +711,9 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             T.equipLoadout(skelR, null, null, null, null);
             T.equipLoadout(gobR, null, null, null, null);
             M.attach(skelR, M.newRecord("test_fly_light"));
+            c.eq(M.bodyMass(skelR),12,"collision body skelR");
             c.eq(F.getRiderSelfWeight(skelR), 3, "pure skeleton rider self-weight == 3");
+            c.eq(M.bodyMass(gobR),12,"collision body gobR");
             c.eq(F.getRiderSelfWeight(gobR), 3, "goblin rider self-weight == 3");
             c.eq(F.getHoverFatigue(skelR, null, null, false, false), 6, "0-load skeleton on Size-3 bat HoverFatigue == 3 + 3 == 6");
             c.eq(F.calcFullFallDamage(skelR), 36, "0-load skeleton on Size-3 bat Full fall == 24 + 6*2 == 36");
@@ -734,16 +738,24 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             local vampR = T.spawnUnit("scripts/entity/tactical/enemies/vampire", ::Const.Faction.Player, ox + 6, oy, false);
             T.equipLoadout(zomR, null, null, null, null);
             T.equipLoadout(vampR, null, null, null, null);
+            c.eq(M.bodyMass(zeroRider),20,"collision body zeroRider");
             c.eq(F.getRiderSelfWeight(zeroRider), 4, "human rider self-weight == 4");
             c.eq(F.getRiderSelfWeight(zomR), 4, "regular flesh zombie rider self-weight == 4");
+            c.eq(M.bodyMass(vampR),20,"collision body vampR");
             c.eq(F.getRiderSelfWeight(vampR), 4, "vampire rider self-weight == 4");
             zomR.getFlags().set("PaleUnit", "bloated_zombie");
+            c.eq(M.bodyMass(zomR),50,"bloated body");
             c.eq(F.getRiderSelfWeight(zomR), 5, "heavy bloated_zombie rider self-weight == 5");
             zomR.getFlags().set("PaleUnit", "corpse_colossus");
             M.attach(zomR, M.newRecord("test_fly_medium"));
+            c.eq(M.bodyMass(zomR),55,"colossus body");
             c.eq(F.getRiderSelfWeight(zomR), 6, "colossal corpse_colossus rider self-weight == 6");
             c.eq(F.getHoverFatigue(zomR, null, null, false, false), 13, "0-load corpse_colossus on Size-7 pegasus HoverFatigue == 7 + 6 == 13");
             c.eq(F.calcFullFallDamage(zomR), 50, "0-load corpse_colossus on Size-7 pegasus Full fall == 24 + 13*2 == 50");
+            zomR.getFlags().set("PaleUnit","lich_king");
+            c.eq(M.bodyMass(zomR),35,"promoted king");
+            zomR.getFlags().set("PaleUnit","dread_corpse_lord");
+            c.eq(M.bodyMass(zomR),50,"dread corpse lord");
             M.detach(zomR);
             T.despawnUnit(zomR);
             T.despawnUnit(vampR);
@@ -751,6 +763,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             local orcR = T.spawnUnit("scripts/entity/tactical/enemies/orc_young", ::Const.Faction.Player, ox + 5, oy, false);
             T.equipLoadout(orcR, null, null, null, null);
             M.attach(orcR, M.newRecord("test_fly_medium"));
+            c.eq(M.bodyMass(orcR),35,"collision body orcR");
             c.eq(F.getRiderSelfWeight(orcR), 5, "orc rider self-weight == 5");
             c.eq(F.getHoverFatigue(orcR, null, null, false, false), 12, "0-load orc on Size-7 pegasus HoverFatigue == 7 + 5 == 12");
             c.eq(F.calcFullFallDamage(orcR), 48, "0-load orc on Size-7 pegasus Full fall == 24 + 12*2 == 48");
@@ -1147,6 +1160,10 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             c.eq(F.calcFullFallDamage(plateRider), 60, "rider Full fall damage == 24 + 18*2 == 60");
 
             local stoneSolo = spawnSoloPlaceholder("pale_test_flyer_medium", ::Const.Faction.Enemy, ox + 2, oy, { SoloKey = "bp_gargoyle", SizeClass = 5, SelfWeight = 14 });
+            c.eq(M.bodyMass(stoneSolo),72,"gargoyle 30 + 3 * 14");
+            c.eq(F.getRamMult("pale_test_flyer_small","dive"),1.0,"small flyer dive");
+            local stoneHit = F.calcBeastRamDamage(stoneSolo,4,4,"dive",false,0,null,100);
+            c.eq(stoneHit.Total,68,"gargoyle floor((16+10+16+15)*1.20)");
             if ("getBaseHoverWeight" in F)
                 c.eq(F.getBaseHoverWeight(stoneSolo), 19, "stone solo flyer base hover weight W == 5 + 14 == 19");
             c.eq(F.calcFullFallDamage(stoneSolo), 62, "stone solo flyer (Size 5 + SelfWeight 14) Full fall == 24 + 19*2 == 62");
@@ -1263,7 +1280,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         //    - Grounded -> Airborne strictly 0 plans
         //    - Grounded flyer -> Grounded: range 3 (2 with heavy wing barding), dist [0,0,2,5], ram-only mult 0.50x..0.75x
         //    - Airborne -> Airborne: 1.00x ram mult, allowed on takeoff turn
-        //    - Airborne -> Grounded Dive: blocked on takeoff turn, T4 heavy barding 4 -> 3, Wing Injury -1 (min 2), ram-only mult 1.00x..1.30x + pincer
+        //    - Airborne -> Grounded Dive: blocked on takeoff turn, T4 heavy barding 4 -> 3, Wing Injury -1 (min 2), ram-only mult 1.00x..1.20x + pincer
         local line = T.findStraightLine(_arena, 5);
         c.ok(line != null, "found 5-step straight hex line in arena");
         if (line == null)
@@ -1321,7 +1338,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         local rDive = M.ram(clone ramIn);
         ramIn.PincerTier = 2;
         local rDivePincer2 = M.ram(clone ramIn);
-        c.ok(rGround.BaseTotal < rAir.BaseTotal && rAir.BaseTotal < rDive.BaseTotal, "gryphon ram scales grounded (0.75x=" + rGround.BaseTotal + ") < air (1.00x=" + rAir.BaseTotal + ") < dive (1.30x=" + rDive.BaseTotal + ")");
+        c.ok(rGround.BaseTotal < rAir.BaseTotal && rAir.BaseTotal < rDive.BaseTotal, "gryphon ram scales grounded (0.65x=" + rGround.BaseTotal + ") < air (1.00x=" + rAir.BaseTotal + ") < dive (1.20x=" + rDive.BaseTotal + ")");
         c.eq(rDivePincer2.Total, M.floor(rDive.BaseTotal * 1.50).tointeger(), "180° pincer (1.50x) multiplies cleanly on top of dive ram BaseTotal");
 
         local spNormBrace = M.split({ HP = 40, Wear = 0, RawHP = 40, RawWear = 0, Share = 45, Durability = 130, Saddle = 0, Direct = 1.0, Kind = "brace", LossMult = 1.0 });

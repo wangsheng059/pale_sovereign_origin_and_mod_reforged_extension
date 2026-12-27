@@ -379,8 +379,8 @@ F.serializeFlightJson <- function( _actor, _skills, _properties )
     local famID = "";
     try { famID = PF.getFlyerFamilyID(rawActor); } catch (eFam) { famID = ""; }
 
-    local diveMult = 1.15;
-    local groundMult = 0.70;
+    local diveMult = 1.20;
+    local groundMult = 0.65;
     if (solo)
     {
         out.ffat <- ::Math.max(0, rawActor.getFatigue().tointeger());
@@ -389,22 +389,7 @@ F.serializeFlightJson <- function( _actor, _skills, _properties )
             local rawRec = rawActor.getBaseProperties().FatigueRecoveryRate.tointeger();
             out.frec <- ::Math.max(0, rawRec);
         } catch (eRec) {}
-        local soloSpec = null;
-        try { soloSpec = PF.detectSoloFlyerSpec(rawActor); } catch (eSS) { soloSpec = null; }
-        if (soloSpec != null && "Spec" in soloSpec && soloSpec.Spec != null)
-        {
-            if ("DiveRamMult" in soloSpec.Spec)
-                diveMult = soloSpec.Spec.DiveRamMult;
-            if ("GroundedRamMult" in soloSpec.Spec)
-                groundMult = soloSpec.Spec.GroundedRamMult;
-        }
-        else if (famID != "")
-        {
-            try {
-                diveMult = PF.getRamMult(famID, "dive");
-                groundMult = PF.getRamMult(famID, "grounded");
-            } catch (eRM0) {}
-        }
+        diveMult = PF.getSizeValue(rawActor) <= 3 ? 1.00 : 1.20;
     }
     else if ("Mounts" in ::PaleSovereign)
     {
@@ -425,11 +410,6 @@ F.serializeFlightJson <- function( _actor, _skills, _properties )
                     diveMult = PF.getRamMult(ramKey, "dive");
                     groundMult = PF.getRamMult(ramKey, "grounded");
                 } catch (eRM1) {}
-            }
-            if (mountID == "bone_dragon")
-            {
-                if (diveMult < 1.39) diveMult = 1.40;
-                if (groundMult < 0.79) groundMult = 0.80;
             }
             // T4 heavy wing barding (`-1` airborne/dive charge range when armor durability > 0).
             try {

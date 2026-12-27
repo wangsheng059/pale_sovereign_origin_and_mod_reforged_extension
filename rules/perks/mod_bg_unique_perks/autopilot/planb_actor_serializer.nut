@@ -255,7 +255,18 @@ F.serializeActorCoreJson <- function( _ctx )
         dMax = natural[1].tointeger();
         armM = natural[2];
     }
-    local s = "{\"id\":" + u.getID()
+    local massData = "";
+    if ("PaleSovereign" in ::getroottable() && "Mounts" in ::PaleSovereign && "getEntityMass" in ::PaleSovereign.Mounts)
+    {
+        local mounts = ::PaleSovereign.Mounts;
+        massData = ",\"mass\":" + mounts.getEntityMass(u);
+        if (mounts.isMounted(u))
+        {
+            local body = mounts.effectiveBodyMass(u);
+            massData += ",\"footMass\":" + (body == 0 ? 0 : body + mounts.getLoadWeight(u));
+        }
+    }
+    local s = "{\"id\":" + u.getID() + massData
         + ",\"side\":" + (isAlly ? 0 : 1)
         + ",\"x\":" + tx
         + ",\"y\":" + ty

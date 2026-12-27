@@ -513,7 +513,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             local hStartled = M.ram({ Family = "horse", Tier = 3, Distance = 4, Turned = false, WheelBonus = false, Startled = true, Weight = 62, Hooves = true, Braced = false });
             c.eq(hStartled.Distance, 9, "startled horse 4-tile D halved 18->9");
             c.eq(hStartled.Tier, 18, "startled keeps Tier=18");
-            c.eq(hStartled.Weight, 46, "startled heavy horse keeps Weight=46 (floor(75% W))");
+            c.eq(hStartled.Weight, 20, "mass-based impact: hStartled.Weight = 20");
             local wStartled = M.ram({ Family = "wolf", Tier = 2, Distance = 4, Turned = false, WheelBonus = false, Startled = true, Weight = 20, Hooves = true, Braced = false });
             c.eq(wStartled.Distance, 12, "camel startle does NOT affect wolves");
 
@@ -742,12 +742,12 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             local wCapBr = M.ram({ Family = "wolf", Tier = 2, Distance = 4, Turned = false, WheelBonus = false, Startled = false, Weight = 30, Hooves = true, Braced = true, Initiative = 150 });
             local w23Br = M.ram({ Family = "wolf", Tier = 2, Distance = 4, Turned = false, WheelBonus = false, Startled = false, Weight = 23, Hooves = true, Braced = true, Initiative = 150 });
 
-            c.eq(hHooves.Total, 82, "T3 heavy horse W=62 Hooves unbraced = 82 (18+18+46)");
+            c.eq(hHooves.Total, 56, "mass-based impact: hHooves.Total = 56");
             c.eq(hHoovesBr.Speed, 0, "braced zeroes Speed even at Init 170");
-            c.eq(hHoovesBr.Total, 23, "T3 heavy horse W=62 Hooves braced = 23 (0+0+0+floor(46/2))");
-            c.eq(hNoHoovesBr.Total, 15, "T3 heavy horse W=62 no Hooves braced = floor(31/2) = 15");
-            c.eq(wCapBr.Total, 6, "wolf (Size 5 x0.90) capped weight 15 braced = floor(7*0.90) = 6");
-            c.eq(w23Br.Total, 4, "wolf (Size 5 x0.90) W=23 (weight 11) braced = floor(5*0.90) = 4");
+            c.eq(hHoovesBr.Total, 10, "mass-based impact: hHoovesBr.Total = 10");
+            c.eq(hNoHoovesBr.Total, 7, "mass-based impact: hNoHoovesBr.Total = 7");
+            c.eq(wCapBr.Total, 4, "mass-based impact: wCapBr.Total = 4");
+            c.eq(w23Br.Total, 3, "mass-based impact: w23Br.Total = 3");
 
             // Live BlocksSpears x0.75 during spearwall reaction (and non-double-halving on brace reaction).
             local def = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Enemy, _arena.X + 4, _arena.Y + 3);

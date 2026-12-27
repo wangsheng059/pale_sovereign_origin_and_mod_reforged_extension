@@ -481,7 +481,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
     // Daily upkeep, real repair transactions and the battle clock are covered by G4 and G16.
     local function logRuleSnapshots()
     {
-        local ramEx = M.ram({ Family = "horse", Tier = 3, Distance = 3, Turned = false, WheelBonus = false, Startled = false, Weight = 55, Hooves = true, Braced = false });
+        local ramEx = M.ram({ Family = "horse", Tier = 3, Distance = 3, Turned = false, WheelBonus = false, Startled = false, AttackerMass = 130, Hooves = true, Braced = false });
         T.logPair("pair_06_oathbringer_exemplar_stress", {
             kind = "rules",
             exemplarRam3 = ramEx.Total,

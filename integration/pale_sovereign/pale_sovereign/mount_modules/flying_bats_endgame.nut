@@ -39,7 +39,7 @@ F.registerFlyingFamily("giant_bat", {
     Size = 3,
     MountFatMax = 76,
     MountFatRec = 14,
-    GroundedRamMult = 0.50,
+    GroundedRamMult = 0.65,
     DiveRamMult = 1.00,
     NightHoverDiscount = 3
 });

@@ -683,12 +683,7 @@ mod.hook("scripts/skills/racial/pale_mounted_racial", function(q)
             local isFlyMount = FU.isCatalogFlyingMount(mid);
             local sLbl = FU.mountSizeLabelOf(mid);
             local sizeTxt = isFlyMount ? ("会飞 · 体型 " + sLbl) : ("体型 " + sLbl);
-            if (!isFlyMount && state.Family != null && state.Family.Charge != null)
-            {
-                local gMult = FU.groundSizeRamMultOf(mid);
-                if (::Math.abs(gMult - 1.0) > 0.001)
-                    sizeTxt += "（冲撞段伤害 " + (gMult < 1.0 ? ::MSU.Text.colorNegative(format("×%.2f", gMult)) : ::MSU.Text.colorPositive(format("×%.2f", gMult))) + "）";
-            }
+            sizeTxt += " · 实体总质量 " + M.getEntityMass(actor);
             local insertAt = ret.len();
             foreach (idx, e0 in ret)
                 if (typeof e0 == "table" && ("type" in e0) && e0.type == "progressbar")
@@ -812,7 +807,7 @@ mod.hook("scripts/skills/actives/pale_mounted_charge", function(q)
         }
         else if (!isSpectral)
         {
-            local grdMult = ("getRamMult" in F) ? F.getRamMult(mountKey, "grounded") : 0.75;
+            local grdMult = ("getRamMult" in F) ? F.getRamMult(mountKey, "grounded") : 0.65;
             if (!FU.tooltipContains(ret, "落地冲撞"))
                 ret.push({ id = 85, type = "text", icon = "ui/icons/special.png", text = "落地冲撞段倍率 " + ::MSU.Text.colorNegative(format("×%.2f", grdMult)) + "（最远 3 格，落地后不能冲锋空中目标）" });
         }
@@ -1794,25 +1789,8 @@ U.buildChargePreview = function( _actor, _targetTile, _skill = null )
     local targetAir = flightOn && FU.isAirborne(target);
     local flyingRider = flightOn && FU.isFlyingRider(actor);
 
-    // Pure ground cavalry Scheme 2 size ram multiplier annotation (#128)
     if (!actorAir && !targetAir && !flyingRider)
     {
-        if (ret.valid && !isCatalogFly)
-        {
-            local gRamMult = FU.groundSizeRamMultOf(mountID);
-            for (local gIdx = 0; gIdx < ret.plans.len(); ++gIdx)
-            {
-                local gpOut = ret.plans[gIdx];
-                gpOut.mountSizeClass <- mSizeVal;
-                gpOut.mountSizeLabel <- mSizeLbl;
-                gpOut.groundSizeRamMult <- gRamMult;
-                gpOut.ramMultSuffix <- (!ret.isSpectralPhase && ::Math.abs(gRamMult - 1.0) > 0.001)
-                    ? format(" ·体型%s ×%.2f", mSizeLbl, gRamMult)
-                    : "";
-            }
-            if (ret.activeIndex >= 0 && ret.activeIndex < ret.plans.len())
-                ret.active = ret.plans[ret.activeIndex];
-        }
         return ret;
     }
 
@@ -2476,25 +2454,6 @@ FU.mountSizeLabelOf <- function( _mountID )
     return this.sizeLabelOf(this.mountSizeOf(_mountID));
 };
 
-FU.groundSizeRamMultOf <- function( _mountID )
-{
-    if (typeof _mountID != "string" || _mountID == "" || this.isCatalogFlyingMount(_mountID))
-        return 1.0;
-    local F = this.F();
-    if (F != null)
-    {
-        if ("getGroundSizeRamMult" in F)
-        {
-            try { return F.getGroundSizeRamMult(_mountID).tofloat(); } catch (e0) {}
-        }
-        if ("calcGroundSizeRamMult" in F)
-        {
-            try { return F.calcGroundSizeRamMult(this.mountSizeOf(_mountID)).tofloat(); } catch (e1) {}
-        }
-    }
-    return 1.0 + (this.mountSizeOf(_mountID) - 7) * 0.05;
-};
-
 // Spec Addendum 3 (#139): Per-race rider self-weight resolver (0 / 3 / 4 / 5 / 6; empty/unselected defaults to 4).
 // Delegates to F.getRiderSelfWeight(_actor) as single source of truth, with exact 6-tier priority fallback.
 FU.resolveActorSelfWeight <- function( _actor )
@@ -2656,6 +2615,7 @@ if ("queryCoffinMountInfo" in U)
         {
             local csw = FU.resolveCoffinSelfWeight(_item, ret);
             ret.riderSelfWeight <- csw;
+            if (M.Coffins.isLichCoffin(_item)) ret.bodyMass <- 35;
             ret.isSpectral <- (csw == 0);
         }
         return ret;
@@ -2857,6 +2817,7 @@ U.computeRidePreview = function( _riderInfo, _mountRec, _armorRec, _rides )
     if (_riderInfo != null && typeof _riderInfo == "table")
     {
         _riderInfo.riderSelfWeight <- rsw;
+        if (bro != null) _riderInfo.bodyMass <- M.effectiveBodyMass(bro);
         if (rsw == 0)
             _riderInfo.isSpectral <- true;
     }
@@ -2880,32 +2841,9 @@ U.computeRidePreview = function( _riderInfo, _mountRec, _armorRec, _rides )
 
     if (!isFly)
     {
-        local gDef = M.Mounts[_mountRec.Mount];
-        local gFam = M.Families[gDef.Family];
-        local gRamMult = gFam.Charge != null ? FU.groundSizeRamMultOf(_mountRec.Mount) : null;
-        out.groundRamMult = gRamMult;
-        if (out.riding && out.chargeRange >= 2)
-        {
-            local gArmorID = _armorRec != null ? _armorRec.Armor : _mountRec.Armor;
-            local gArmorDef = gArmorID in M.Armors ? M.Armors[gArmorID] : null;
-            local gLoadWeight = ("loadWeight" in _riderInfo && _riderInfo.loadWeight != null) ? _riderInfo.loadWeight : _riderInfo.weight;
-            local gInit = _riderInfo.initiative > 0 ? ::Math.max(0, _riderInfo.initiative + out.initDelta - out.chargeRiderFatigue * _riderInfo.initiativeRate) : 0;
-            out.ramSteps = [];
-            for (local gd = 2; gd <= out.chargeRange; ++gd)
-            {
-                out.ramMax = M.ram({
-                    MountID = _mountRec.Mount, Mount = _mountRec.Mount, SizeValue = out.sizeClass,
-                    Family = gDef.Family, Tier = gDef.Tier, Distance = gd, WheelBonus = false,
-                    Turned = false, Startled = false, Hooves = _riderInfo.hasHooves, Weight = gLoadWeight,
-                    Range = out.chargeRange, SaddleWeight = gArmorDef != null ? M.ArmorClasses[gArmorDef.Class].MountFatPenalty : 0,
-                    IsHeavy = !out.light,
-                    Braced = false, ExtraRam = gDef.ExtraRam, Initiative = gInit, MountFatigue = 0, PincerTier = 0
-                }).Total;
-                out.ramSteps.push({ dist = gd, total = out.ramMax });
-            }
-        }
-        if (out.riding && gRamMult != null && ::Math.abs(gRamMult - 1.0) > 0.001)
-            out.notes.insert(0, { text = "体型 " + out.sizeLabel + "：地面冲撞段伤害 " + format("×%.2f", gRamMult), kind = gRamMult < 1.0 ? "bad" : "good" });
+        out.groundRamMult = 1.0;
+        if (out.riding && out.ramMax > 0)
+            out.notes.insert(0, { text = "冲撞基值按人马、装备和鞍甲总质量计算，实际冲撞受目标质量与阵势影响。", kind = "good" });
         return out;
     }
 
@@ -3012,10 +2950,7 @@ M.recordTooltip = function( _record, _selectedBro = null )
     if (!FU.isCatalogFlyingMount(_record.Mount))
     {
         local fam = this.Families[def.Family];
-        local gMult = FU.groundSizeRamMultOf(_record.Mount);
-        local gText = "体型 " + sizeLbl;
-        if (fam.Charge != null && ::Math.abs(gMult - 1.0) > 0.001)
-            gText += "　冲撞段倍率 " + (gMult < 1.0 ? ::MSU.Text.colorNegative(format("×%.2f", gMult)) : ::MSU.Text.colorPositive(format("×%.2f", gMult)));
+        local gText = "体型 " + sizeLbl + "　坐骑底重 " + M.sizeMass(sizeVal);
         ret.insert(2, {
             id = 5,
             type = "text",
@@ -3096,10 +3031,7 @@ if ("Content" in M && M.Content != null)
             if (!FU.isCatalogFlyingMount(_mountID))
             {
                 local fam = M.Families[M.Mounts[_mountID].Family];
-                local gMult = FU.groundSizeRamMultOf(_mountID);
-                local gPrefix = "体型 " + sizeLbl;
-                if (fam.Charge != null && ::Math.abs(gMult - 1.0) > 0.001)
-                    gPrefix += format("（冲撞 ×%.2f）", gMult);
+                local gPrefix = "体型 " + sizeLbl + "，坐骑底重 " + M.sizeMass(sizeVal);
                 return gPrefix + "；" + txt;
             }
             local F = FU.F();

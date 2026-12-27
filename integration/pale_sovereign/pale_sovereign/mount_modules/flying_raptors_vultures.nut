@@ -34,7 +34,7 @@ F.registerFlyingFamily("raptor", {
     Size = 7,
     MountFatMax = 86,
     MountFatRec = 16,
-    GroundedRamMult = 0.66,
+    GroundedRamMult = 0.65,
     DiveRamMult = 1.20
 });
 
@@ -63,8 +63,8 @@ F.registerFlyingFamily("vulture", {
     Size = 5,
     MountFatMax = 82,
     MountFatRec = 14,
-    GroundedRamMult = 0.55,
-    DiveRamMult = 1.05
+    GroundedRamMult = 0.65,
+    DiveRamMult = 1.20
 });
 
 // ───────────────────────── 2. All 6 Raptor Mounts & 2 Vulture Mounts (§3.2) ─────────────────────────

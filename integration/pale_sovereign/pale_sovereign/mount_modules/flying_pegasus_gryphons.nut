@@ -38,7 +38,7 @@ F.registerFlyingFamily("pegasus", {
     Size = 7,
     MountFatMax = 96,
     MountFatRec = 15,
-    GroundedRamMult = 0.68,
+    GroundedRamMult = 0.65,
     DiveRamMult = 1.20
 });
 
@@ -66,8 +66,8 @@ F.registerFlyingFamily("gryphon", {
     Size = 9,
     MountFatMax = 108,
     MountFatRec = 12,
-    GroundedRamMult = 0.75,
-    DiveRamMult = 1.30
+    GroundedRamMult = 0.65,
+    DiveRamMult = 1.20
 });
 
 // ───────────────────────── 2. All 5 Pegasus Mounts (§3.2) ─────────────────────────

@@ -99,7 +99,7 @@ local F = {
             Size = 3,
             MountFatMax = 76,
             MountFatRec = 14,
-            GroundedRamMult = 0.50,
+            GroundedRamMult = 0.65,
             DiveRamMult = 1.00,
             AirRamMult = 1.00,
             NightHoverDiscount = 3
@@ -109,8 +109,8 @@ local F = {
             Size = 5,
             MountFatMax = 82,
             MountFatRec = 14,
-            GroundedRamMult = 0.55,
-            DiveRamMult = 1.05,
+            GroundedRamMult = 0.65,
+            DiveRamMult = 1.20,
             AirRamMult = 1.00,
             NightHoverDiscount = 0
         },
@@ -119,7 +119,7 @@ local F = {
             Size = 7,
             MountFatMax = 86,
             MountFatRec = 16,
-            GroundedRamMult = 0.66,
+            GroundedRamMult = 0.65,
             DiveRamMult = 1.20,
             AirRamMult = 1.00,
             NightHoverDiscount = 0
@@ -129,7 +129,7 @@ local F = {
             Size = 7,
             MountFatMax = 96,
             MountFatRec = 15,
-            GroundedRamMult = 0.68,
+            GroundedRamMult = 0.65,
             DiveRamMult = 1.20,
             AirRamMult = 1.00,
             NightHoverDiscount = 0
@@ -139,8 +139,8 @@ local F = {
             Size = 9,
             MountFatMax = 96,
             MountFatRec = 13,
-            GroundedRamMult = 0.75,
-            DiveRamMult = 1.28,
+            GroundedRamMult = 0.65,
+            DiveRamMult = 1.20,
             AirRamMult = 1.00,
             NightHoverDiscount = 0
         },
@@ -149,8 +149,8 @@ local F = {
             Size = 9,
             MountFatMax = 108,
             MountFatRec = 12,
-            GroundedRamMult = 0.75,
-            DiveRamMult = 1.30,
+            GroundedRamMult = 0.65,
+            DiveRamMult = 1.20,
             AirRamMult = 1.00,
             NightHoverDiscount = 0
         }
@@ -248,25 +248,20 @@ local F = {
 
     // Solo flyer specs (§2.4 & §6.3, including P1 g11 placeholder solo flyers; wild_eagle & frost_eagle upgraded to Large 7 per Addendum 2)
     SoloFlyerSpecs = {
-        rf_draugr_frost_raven = { Size = 3, SelfWeight = 0, Family = "raven", GroundedRamMult = 0.70, DiveRamMult = 1.05, WingBuffet = false, NoMount = true },
-        pale_barrow_crows = { Size = 3, SelfWeight = 0, Family = "crows", GroundedRamMult = 0.70, DiveRamMult = 1.05, WingBuffet = false, NoMount = true },
-        vampiric_bat = { Size = 3, SelfWeight = 0, Family = "giant_bat", GroundedRamMult = 0.70, DiveRamMult = 1.05, WingBuffet = false, NoMount = false },
-        wild_eagle = { Size = 7, SelfWeight = 0, Family = "raptor", GroundedRamMult = 0.70, DiveRamMult = 1.20, WingBuffet = false, NoMount = false },
-        frost_eagle = { Size = 7, SelfWeight = 0, Family = "raptor", GroundedRamMult = 0.70, DiveRamMult = 1.20, WingBuffet = false, NoMount = false },
-        bp_ash_vulture = { Size = 5, SelfWeight = 0, Family = "vulture", GroundedRamMult = 0.70, DiveRamMult = 1.05, WingBuffet = false, NoMount = false },
-        bp_gargoyle = { Size = 5, SelfWeight = 14, Family = "gargoyle", GroundedRamMult = 0.75, DiveRamMult = 1.20, WingBuffet = false, NoMount = true },
-        wild_wyvern_young = { Size = 7, SelfWeight = 0, Family = "wyvern", GroundedRamMult = 0.70, DiveRamMult = 1.20, WingBuffet = false, NoMount = false },
-        wild_wyvern = { Size = 9, SelfWeight = 0, Family = "wyvern", GroundedRamMult = 0.75, DiveRamMult = 1.28, WingBuffet = true, NoMount = false },
-        wild_gryphon = { Size = 9, SelfWeight = 0, Family = "gryphon", GroundedRamMult = 0.75, DiveRamMult = 1.30, WingBuffet = true, NoMount = false },
-        bp_flamewing_wyvern_boss = { Size = 11, SelfWeight = 0, Family = "wyvern", GroundedRamMult = 0.75, DiveRamMult = 1.30, WingBuffet = true, NoMount = true },
-        pale_test_flyer_small = { Size = 3, SelfWeight = 0, Family = "giant_bat", GroundedRamMult = 0.70, DiveRamMult = 1.05, WingBuffet = false, NoMount = false },
-        pale_test_flyer_medium = { Size = 5, SelfWeight = 0, Family = "raptor", GroundedRamMult = 0.70, DiveRamMult = 1.12, WingBuffet = false, NoMount = false },
-        pale_test_flyer_large = { Size = 9, SelfWeight = 0, Family = "wyvern", GroundedRamMult = 0.75, DiveRamMult = 1.28, WingBuffet = true, NoMount = false }
-    },
-
-    // Per-mount ram multiplier overrides where a legendary mount exceeds its family default (T5 bone_dragon: Dive 1.40, Grounded 0.80, Air 1.00)
-    MountRamMultOverrides = {
-        bone_dragon = { DiveRamMult = 1.40, GroundedRamMult = 0.80, AirRamMult = 1.00 }
+        rf_draugr_frost_raven = { Size = 3, SelfWeight = 0, Family = "raven", GroundedRamMult = 0.65, DiveRamMult = 1.00, WingBuffet = false, NoMount = true },
+        pale_barrow_crows = { Size = 3, SelfWeight = 0, Family = "crows", GroundedRamMult = 0.65, DiveRamMult = 1.00, WingBuffet = false, NoMount = true },
+        vampiric_bat = { Size = 3, SelfWeight = 0, Family = "giant_bat", GroundedRamMult = 0.65, DiveRamMult = 1.00, WingBuffet = false, NoMount = false },
+        wild_eagle = { Size = 7, SelfWeight = 0, Family = "raptor", GroundedRamMult = 0.65, DiveRamMult = 1.20, WingBuffet = false, NoMount = false },
+        frost_eagle = { Size = 7, SelfWeight = 0, Family = "raptor", GroundedRamMult = 0.65, DiveRamMult = 1.20, WingBuffet = false, NoMount = false },
+        bp_ash_vulture = { Size = 5, SelfWeight = 0, Family = "vulture", GroundedRamMult = 0.65, DiveRamMult = 1.20, WingBuffet = false, NoMount = false },
+        bp_gargoyle = { Size = 5, SelfWeight = 14, Family = "gargoyle", GroundedRamMult = 0.65, DiveRamMult = 1.20, WingBuffet = false, NoMount = true },
+        wild_wyvern_young = { Size = 7, SelfWeight = 0, Family = "wyvern", GroundedRamMult = 0.65, DiveRamMult = 1.20, WingBuffet = false, NoMount = false },
+        wild_wyvern = { Size = 9, SelfWeight = 0, Family = "wyvern", GroundedRamMult = 0.65, DiveRamMult = 1.20, WingBuffet = true, NoMount = false },
+        wild_gryphon = { Size = 9, SelfWeight = 0, Family = "gryphon", GroundedRamMult = 0.65, DiveRamMult = 1.20, WingBuffet = true, NoMount = false },
+        bp_flamewing_wyvern_boss = { Size = 11, SelfWeight = 0, Family = "wyvern", GroundedRamMult = 0.65, DiveRamMult = 1.20, WingBuffet = true, NoMount = true },
+        pale_test_flyer_small = { Size = 3, SelfWeight = 0, Family = "giant_bat", GroundedRamMult = 0.65, DiveRamMult = 1.00, WingBuffet = false, NoMount = false },
+        pale_test_flyer_medium = { Size = 5, SelfWeight = 0, Family = "raptor", GroundedRamMult = 0.65, DiveRamMult = 1.20, WingBuffet = false, NoMount = false },
+        pale_test_flyer_large = { Size = 9, SelfWeight = 0, Family = "wyvern", GroundedRamMult = 0.65, DiveRamMult = 1.20, WingBuffet = true, NoMount = false }
     },
 
     // Whitelist of mount innate skills usable while rider is head-stunned aloft (§2.6)
@@ -941,7 +936,7 @@ F.registerFlyingFamily <- function( _familyID, _spec )
         Size = 7,
         MountFatMax = 96,
         MountFatRec = 14,
-        GroundedRamMult = 0.70,
+        GroundedRamMult = 0.65,
         DiveRamMult = 1.20,
         AirRamMult = 1.00,
         NightHoverDiscount = 0
@@ -962,8 +957,8 @@ F.registerSoloFlyerSpec <- function( _key, _spec )
         Size = 5,
         SelfWeight = 0,
         Family = "raptor",
-        GroundedRamMult = 0.70,
-        DiveRamMult = 1.12,
+        GroundedRamMult = 0.65,
+        DiveRamMult = 1.20,
         WingBuffet = false,
         NoMount = false
     };
@@ -1136,7 +1131,7 @@ F.detectSoloFlyerSpec <- function( _actor )
         local fam = flags.has("pale_flyer_family") ? flags.get("pale_flyer_family") : "raptor";
         return {
             Key = "custom_solo_flyer",
-            Spec = { Size = sz, SelfWeight = sw, Family = fam, GroundedRamMult = 0.70, DiveRamMult = 1.12, WingBuffet = sz >= 9, NoMount = false }
+            Spec = { Size = sz, SelfWeight = sw, Family = fam, GroundedRamMult = 0.65, DiveRamMult = 1.20, WingBuffet = sz >= 9, NoMount = false }
         };
     }
     try
@@ -1149,7 +1144,7 @@ F.detectSoloFlyerSpec <- function( _actor )
             try { fam = _actor.m.PaleFlyerFamily; } catch (eFm) { fam = "raptor"; }
             return {
                 Key = "custom_solo_flyer",
-                Spec = { Size = sz, SelfWeight = sw, Family = fam, GroundedRamMult = 0.70, DiveRamMult = 1.12, WingBuffet = sz >= 9, NoMount = false }
+                Spec = { Size = sz, SelfWeight = sw, Family = fam, GroundedRamMult = 0.65, DiveRamMult = 1.20, WingBuffet = sz >= 9, NoMount = false }
             };
         }
     }
@@ -1314,7 +1309,6 @@ F.anyAirborne <- function()
     return this.Aloft.len() > 0 && this.isEnabled();
 };
 
-// ───────────────────────── Size, Wing Injury & Fatigue Single Source of Truth ─────────────────────────
 F.getMountSizeValue <- function( _mountID )
 {
     if (_mountID == null || typeof _mountID != "string" || _mountID == "")
@@ -1348,23 +1342,6 @@ F.getMountSizeLabel <- function( _mountID )
 {
     local sz = this.getMountSizeValue(_mountID);
     return (sz in this.SizeLabels) ? this.SizeLabels[sz] : "大型";
-};
-
-F.getGroundSizeRamMult <- function( _sizeOrMountID )
-{
-    local sz = 7;
-    if (typeof _sizeOrMountID == "integer" || typeof _sizeOrMountID == "float")
-        sz = _sizeOrMountID.tointeger();
-    else if (typeof _sizeOrMountID == "string" && _sizeOrMountID != "")
-    {
-        if ((_sizeOrMountID in M.Mounts) || (_sizeOrMountID in this.MountSizeOverrides))
-            sz = this.getMountSizeValue(_sizeOrMountID);
-        else if ((_sizeOrMountID in M.Families) && ("SizeClass" in M.Families[_sizeOrMountID]) && M.Families[_sizeOrMountID].SizeClass != null)
-            sz = M.Families[_sizeOrMountID].SizeClass;
-        else if (_sizeOrMountID in this.GroundFamilySizes)
-            sz = this.GroundFamilySizes[_sizeOrMountID];
-    }
-    return 1.00 + (sz - 7) * 0.05;
 };
 
 // Stamp SizeClass onto all 8 ground mount families registered in mounts.nut (does NOT alter Family.Reach or pullRule).
@@ -1637,7 +1614,7 @@ F.getCoffinRiderSelfWeight <- function( _petItemOrProto, _origin = "" )
 //   4. Goblin (incl. Undead Goblin) = 3
 //   5. Pure Skeleton, Mummy, Lich King & Ascended Lich King Mentor = 3 (unascended living Mentor stays 4)
 //   6. Human, Regular Flesh Zombie, Vampire & Default = 4 (unmatched 3rd-party fallback clamp(BaseProperties.Reach + 2, 3, 6))
-F.getRiderSelfWeight <- function( _actor )
+F.getRiderSelfWeight <- function( _actor, _identifyBeast = false )
 {
     if (_actor == null || typeof _actor == "integer" || typeof _actor == "float" || typeof _actor == "string" || typeof _actor == "bool")
         return 4;
@@ -1804,6 +1781,7 @@ F.getRiderSelfWeight <- function( _actor )
         return 4;
     }
 
+    if (_identifyBeast) return -1;
     local reach = null;
     try { reach = raw.getBaseProperties().Reach; } catch (eRc) { reach = null; }
     if (reach == null || reach <= 0)
@@ -3475,40 +3453,15 @@ F.crashLand <- function( _actor, _reason, _attacker = null, _precalcFull = null 
 };
 
 // ───────────────────────── Charge Multipliers, Net Hitchance & §2.2 Skill Classifier ─────────────────────────
-F.getRamMult <- function( _familyOrMountID, _mode )
+F.ramStancePct <- function(key, mode)
 {
-    if (_mode == "air")
-        return 1.00;
-    local key = _familyOrMountID != null ? _familyOrMountID : "";
-    if (key in this.MountRamMultOverrides)
-    {
-        local ov = this.MountRamMultOverrides[key];
-        return _mode == "dive" ? ov.DiveRamMult : ov.GroundedRamMult;
-    }
-    if (key in this.SoloFlyerSpecs)
-    {
-        local spec = this.SoloFlyerSpecs[key];
-        return _mode == "dive" ? spec.DiveRamMult : spec.GroundedRamMult;
-    }
-    local famID = key;
-    if (!(famID in this.FlyingFamilies))
-    {
-        if (key in M.Mounts)
-            famID = M.Mounts[key].Family;
-        else if (key in this.FlyingMountFamilies)
-            famID = this.FlyingMountFamilies[key];
-    }
-    if (famID in this.FlyingFamilies)
-    {
-        local fam = this.FlyingFamilies[famID];
-        return _mode == "dive" ? fam.DiveRamMult : fam.GroundedRamMult;
-    }
-    if (_mode == "dive")
-        return 1.15;
-    if (_mode == "grounded")
-        return 0.70;
-    return 1.00;
+    if (mode == "air") return 100;
+    if (mode != "dive") return 65;
+    local size = key in this.SoloFlyerSpecs ? this.SoloFlyerSpecs[key].Size
+        : (key in this.FlyingFamilies ? this.FlyingFamilies[key].Size : this.getMountSizeValue(key));
+    return size <= 3 ? 100 : 120;
 };
+F.getRamMult <- @(key, mode) this.ramStancePct(key, mode) * 0.01;
 
 // Camp / tooltip preview of max dive ram damage for a rider + flying mount (§7.7.3 ④).
 F.getMaxDivePreviewDamage <- function( _actor, _mountID, _armorID = "" )
@@ -3529,16 +3482,13 @@ F.getMaxDivePreviewDamage <- function( _actor, _mountID, _armorID = "" )
     local tierBonus = M.Tiers[def.Tier];
     local load = info.LoadWeight;
     local saddle = this.getSaddleWeight(_armorID);
-    local isLightMount = fam.Light != "armor"
-        ? (fam.Light == "always")
-        : ((armorDef == null || armorDef.Class == "light") && info.ArmorWeight <= M.WeightLimit);
-    local isHeavy = info.IsLight != null && info.Actor == null ? !info.IsLight : !isLightMount;
-    local hasHooves = info.HasHooves;
-    local weightBonus = M.floor((load + saddle) * M.ramWeightPct(isHeavy, hasHooves) * 0.01).tointeger();
+    local body = info.Actor != null ? M.effectiveBodyMass(info.Actor) : M.previewBodyMass(_actor);
+    local mass = M.sizeMass(this.getMountSizeValue(_mountID)) + body + load + saddle;
+    local weightBonus = mass.tointeger() * M.RamMassPct[info.HasHooves ? 1 : 0] / 100;
     local ini = info.Initiative;
     local speedBonus = M.floor(ini * M.RamInitPct * 0.01).tointeger();
     local raw = distBase + tierBonus + weightBonus + speedBonus;
-    return ::Math.max(1, ::Math.round(raw * this.getRamMult(_mountID, "dive")).tointeger());
+    return ::Math.max(1, raw.tointeger() * this.ramStancePct(_mountID, "dive") / 100);
 };
 
 // Shared ranged hitchance check for nets / spider web thrown at an Airborne target (§2.8 & flight-ui #9).

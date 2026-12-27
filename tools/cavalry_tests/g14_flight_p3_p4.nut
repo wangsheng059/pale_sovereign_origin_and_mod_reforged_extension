@@ -214,10 +214,10 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                     ++groundNetImmuneLeaks;
             c.eq(groundNetImmuneLeaks, 0, "0 of 37 ground mounts exceed Size 7 (< 9, all remain nettable)");
 
-            // Scheme 2 Ground Ram Multiplier: wolf/hyena/hellhound (Size 5) == x0.90 vs horse/hellwolf_king (Size 7) == x1.00!
+            // Equal mass means equal ram despite different mount sizes.
             local ramWolf = M.ram({ Family = "wolf", MountID = "dire_mount_wolf", Tier = 3, Distance = 4, Turned = false, WheelBonus = false, Startled = false, Weight = 20, Hooves = true, Braced = false, Initiative = 100 });
             local ramWolfKing = M.ram({ Family = "wolf", MountID = "hellwolf_king", Tier = 3, Distance = 4, Turned = false, WheelBonus = false, Startled = false, Weight = 20, Hooves = true, Braced = false, Initiative = 100 });
-            c.eq(ramWolf.Total, M.floor(ramWolfKing.Total * 0.90).tointeger(), "Scheme 2 ground ram: Size-5 wolf is floor(0.90x) of Size-7 hellwolf_king (" + ramWolf.Total + " vs " + ramWolfKing.Total + ")");
+            c.eq(ramWolf.Total,ramWolfKing.Total,"no duplicate size multiplier");
 
             // 3. All 26 flying mounts (15 living + 11 undead, §3.2 exact Durability, Value, Tier, Undead, SkeletalPiercingResist).
             local expectedFlyingMounts = {
@@ -295,8 +295,8 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 c.eq(F.getMountSizeValue("bone_dragon"), 11, "bone_dragon SizeClass == 11");
                 if ("getMountSizeLabel" in F)
                     c.eq(F.getMountSizeLabel("bone_dragon"), "超巨型", "bone_dragon size label == 超巨型");
-                c.approx(F.getRamMult("bone_dragon", "dive"), 1.40, 0.001, "bone_dragon dive ram mult == 1.40");
-                c.approx(F.getRamMult("bone_dragon", "grounded"), 0.80, 0.001, "bone_dragon grounded ram mult == 0.80");
+                c.approx(F.getRamMult("bone_dragon", "dive"), 1.20, 0.001, "bone_dragon dive ram mult == 1.20");
+                c.approx(F.getRamMult("bone_dragon", "grounded"), 0.65, 0.001, "bone_dragon grounded ram mult == 0.65");
                 c.approx(F.getRamMult("bone_dragon", "air"), 1.00, 0.001, "bone_dragon air ram mult == 1.00");
                 c.eq(M.checkArmor("bone_dragon", "nether_wyvern_barding"), null, "T5 bone_dragon wears T4 nether_wyvern_barding");
                 c.eq(M.calcMountFatigueMax("bone_dragon", "", 0, false), 235, "bone_dragon unloaded MountFatMax == 235");

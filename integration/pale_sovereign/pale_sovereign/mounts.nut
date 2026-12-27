@@ -60,8 +60,7 @@ local M = {
     Mounts = {},
     Armors = {},
     Tiers = [0, 5, 10, 18, 28, 38],                                   // 冲撞阶值，下标为阶（1–5 阶）
-    RamHeavyPct = [50, 75],                                           // 跑满最远距离时，重骑重量计入冲撞的比例（%）：[默认, 有铁蹄冲阵]
-    RamLightPct = [25, 50],                                           // 同上，轻骑
+    RamMassPct = [23, 33],
     RamInitPct = 15,                                                  // 同上，净主动值（有效主动 − 坐骑疲劳，最低 0）计入冲撞的比例（%）
     MountFatTierGrowth = [0, 0, 14, 27, 41, 55],                      // 坐骑疲劳上限阶位成长（1–5 阶，拉大高低阶重骑续航差）
     MountFatRecTierGrowth = [0, 0, 1, 2, 3, 4],                       // 坐骑疲劳每回合恢复阶位成长（1–5 阶）
@@ -393,22 +392,121 @@ M.split <- function( _in )
     return out;
 };
 
-M.ramWeightPct <- @(_isHeavy, _hooves) (_isHeavy ? this.RamHeavyPct : this.RamLightPct)[_hooves ? 1 : 0];
+M.TraitMass <- {
+    huge = 5, fat = 4, strong = 2, tough = 1, tiny = -2, fragile = -2, ailing = -1, old = -1,
+    pale_tall_frame = 4, pale_skel_heavy_frame = 4, pale_zombie_dead_weight = 3,
+    pale_sb_rusted_caparison = 3, pale_dense_bone = 2, pale_zombie_charred_crust = 2,
+    pale_frail_bone = -2, pale_skel_duelist_wrist = -2, pale_maggot_ridden = -3
+};
+M.getTraitMassBonus <- function(a)
+{
+    local sk = a.getSkills(), n = 0;
+    foreach (id, amount in this.TraitMass) if (sk.hasSkill("trait." + id)) n += amount;
+    return n;
+};
+M.sizeMass <- @(size) size <= 3 ? 15 : (size <= 5 ? 30 : (size <= 7 ? 55 : (size <= 9 ? 125 : 180)));
+M.bodyMass <- function(a)
+{
+    local F = S.Flight, sk = a.getSkills(), flags = a.getFlags(), cls = a.ClassName;
+    local bg = null, branch = "", unit = flags.has("PaleUnit") ? flags.get("PaleUnit") : "";
+    try { bg = a.getBackground(); } catch (e) {}
+    if (bg != null) try { branch = bg.m.PaleBranch; } catch (e) {}
+    if (flags.has("PaleBranch")) branch = flags.get("PaleBranch");
+    local id = bg == null ? "" : bg.getID();
+    if (cls.find("hollenhund") != null || cls.find("hellhound") != null || unit == "rf_hollenhund") return 30;
+    if (id == "background.bgp_necromancer" || id == "background.pale_necromancer"
+        || sk.hasSkill("background.bgp_necromancer") || sk.hasSkill("background.pale_necromancer")) return 20;
+    if (unit == "lich_king" || unit == "lich" || flags.has("PaleLich") || flags.has("PaleIsLich") || flags.has("PaleLichArt")
+        || sk.hasSkill("effects.pale_barrow_dread") || ("isChampionAI" in S && S.isChampionAI(a) && S.isLich(S.mainPet()))) return 35;
+    local heavy = ["bloated_corpse","bloated_zombie","dread_corpse_lord"];
+    if (heavy.find(unit) != null || heavy.find(branch) != null || id == "background.pale_bloated_corpse" || id == "background.pale_dread_corpse_lord") return 50;
+    if (F.isSoloFlyer(a)) return this.sizeMass(F.getSizeValue(a)) + F.getSelfWeight(a) * 3;
+    local w = F.getRiderSelfWeight(a, true);
+    if (w == 0) return 0;
+    if (w == 6) return 55;
+    if (w == 5) return 35;
+    if (w == 3) return 12;
+    if (w == 4 || this.isMounted(a) || ::isKindOf(a,"human") || ::isKindOf(a,"player")) return 20;
+    return this.sizeMass(F.getSizeValue(a)) + F.getSelfWeight(a) * 3;
+};
+M.effectiveBodyMass <- function(a)
+{
+    local body = this.bodyMass(a);
+    return body == 0 ? 0 : ::Math.max(6, body + this.getTraitMassBonus(a));
+};
+M.previewBodyMass <- function(info)
+{
+    if (typeof info != "table") return 20;
+    if ("bodyMass" in info) return info.bodyMass;
+    if ("isLich" in info && info.isLich) return 35;
+    local w = S.Flight.getRiderSelfWeight(info);
+    return w == 0 ? 0 : (w == 3 ? 12 : (w == 5 ? 35 : (w == 6 ? 55 : 20)));
+};
+M.getEntityMass <- function(a, load = null)
+{
+    if (a == null || ::MSU.isNull(a)) return 0;
+    if (a instanceof ::WeakTableRef) a = a.get();
+    local st = this.getState(a), body = this.effectiveBodyMass(a);
+    if (load == null) load = this.getLoadWeight(a);
+    if (st == null || !st.Riding) return body == 0 ? 0 : (body + load).tointeger();
+    local armor = this.getArmorDef(st);
+    return (body + this.sizeMass(S.Flight.getMountSizeValue(st.Mount.ID)) + load
+        + (armor == null ? 0 : this.ArmorClasses[armor.Class].MountFatPenalty)).tointeger();
+};
+M.calcMassCollisionMod <- function(atk, def, forged = false, stance = false, tier = 0)
+{
+    if (def <= 0) return 0;
+    local effective = def.tointeger() * (100 + (forged ? 20 : 0) + (stance ? 35 : 0)) / 100;
+    local pct = 140 * atk.tointeger() / (atk.tointeger() + effective) - 100;
+    if (pct < 0 && tier > 0) return tier == 2 ? 0 : -((-pct) / 2);
+    return pct;
+};
+M.collisionTarget <- function(input, target)
+{
+    if (target != null)
+    {
+        local sk = target.getSkills();
+        input.TargetMass <- this.getEntityMass(target);
+        input.TargetBattleForged <- sk.hasSkill("perk.battle_forged");
+        input.TargetBracedStance <- sk.hasSkill("effects.shieldwall") || sk.hasSkill("effects.rf_hold_steady");
+    }
+    return input;
+};
+M.calcActorCollisionMod <- function(a,t,tier = 0)
+{
+    if (t == null) return 0;
+    local input = this.collisionTarget({},t);
+    return this.calcMassCollisionMod(this.getEntityMass(a),input.TargetMass,input.TargetBattleForged,input.TargetBracedStance,tier);
+};
+M.collisionText <- @(pct) pct > 0 ? "冲锋压制+" + pct + "%" : (pct < 0 ? "冲锋抗性−" + (-pct) + "%" : "");
+M.finishImpact <- function(out, input, mass, stance)
+{
+    local p = input.Braced || !("PincerTier" in input) || input.PincerTier == null ? 0 : ::Math.max(0,::Math.min(2,input.PincerTier));
+    out.PincerTier = p;
+    out.MassImpact <- out.Weight;
+    out.BaseImpact <- (out.Distance + out.Tier + out.Weight + out.Speed).tointeger() * stance / 100;
+    out.MassModPct <- this.calcMassCollisionMod(mass, "TargetMass" in input ? input.TargetMass : 0,
+        "TargetBattleForged" in input && input.TargetBattleForged, "TargetBracedStance" in input && input.TargetBracedStance, p);
+    out.AfterMass <- out.BaseImpact > 0 ? ::Math.max(1,out.BaseImpact * (100 + out.MassModPct) / 100) : 0;
+    out.BaseTotal <- out.AfterMass;
+    out.Total <- out.AfterMass * (4 + p) / 4;
+    out.PincerBonus <- out.Total - out.AfterMass;
+    return out;
+};
 
-// §3.4 冲撞 = (距离值 + 阶值 + 重量值 + 冲速) × 背冲倍率（120° ×1.25，180° ×1.50）。
-// 从静止起跑，动能随质量和距离增长，所以重量值与冲速都按「实际格数 ÷ 最远格数」折算，跑满才全额：
-//   重量值 = (鞍甲重量 + 总负重) × 重骑 50% / 轻骑 25%（有铁蹄冲阵 75% / 50%）；冲速 = 净主动值 × 15%。
-// _in: Family、Tier、Distance 实际格数、Range 最远格数（省略按种类）、Turned 是否转向、WheelBonus、Startled、Weight 总负重、
-//      SaddleWeight 鞍甲重量、IsHeavy、Hooves（省略按没有）、Braced 迎刺命中、ExtraRam、Initiative 当前有效主动值、MountFatigue、PincerTier (0/1/2)
+// All divisions truncate non-negative integers at the same points as Plan B.
 M.ram <- function( _in )
 {
     local family = this.Families[_in.Family];
     local charge = family.Charge;
-    local out = { Distance = 0, Tier = 0, Weight = 0, Speed = 0, BaseTotal = 0, PincerTier = 0, PincerBonus = 0, Total = 0 };
+    local out = { MassImpact = 0, MassModPct = 0, BaseImpact = 0, AfterMass = 0, Distance = 0, Tier = 0, Weight = 0, Speed = 0, BaseTotal = 0, PincerTier = 0, PincerBonus = 0, Total = 0 };
     if (charge == null)
         return out;
-    local last = charge.Ram.len() - 1;
-    if ("ExtraRam" in _in && _in.ExtraRam != null)
+    local flight = S.Flight, flyer = flight.isFlyingFamily(_in.Family);
+    local mode = "ChargeMode" in _in ? _in.ChargeMode : "ground";
+    local dist = !flyer ? charge.Ram : (mode == "ground" ? flight.GroundedFlyerChargeDistDamage : flight.AirChargeDistDamage);
+    local last = dist.len() - 1;
+    if (!flyer && "ExtraRam" in _in && _in.ExtraRam != null)
         last += 1;
     // 先由实际路径和回马定档，再算转向、惊马、迎刺
     local step = _in.Distance + (_in.WheelBonus ? 1 : 0);
@@ -417,21 +515,14 @@ M.ram <- function( _in )
     if (_in.Turned && charge.TurnDowngrades)
         step -= 1;
     if (step >= 2)
-        out.Distance = step < charge.Ram.len() ? charge.Ram[step] : _in.ExtraRam;
+        out.Distance = step < dist.len() ? dist[step] : _in.ExtraRam;
     if (_in.Startled && family.IsHorse)
         out.Distance = out.Distance / 2;
     out.Tier = this.Tiers[_in.Tier];
     local range = ::Math.max(1, "Range" in _in ? _in.Range : charge.Max), run = ::Math.min(_in.Distance, range);
-    local mass = ("SaddleWeight" in _in ? _in.SaddleWeight : 0) + _in.Weight.tointeger();
-    if (mass > 0)
-    {
-        local isHeavy = ("IsHeavy" in _in && _in.IsHeavy != null)
-            ? _in.IsHeavy
-            : (family.Light == "never" || (family.Light == "armor" && _in.Weight.tointeger() > this.WeightLimit));
-        out.Weight = mass * this.ramWeightPct(isHeavy, "Hooves" in _in && _in.Hooves) * run / (100 * range);
-        if (family.ImpactCap != null)
-            out.Weight = ::Math.min(out.Weight, family.ImpactCap);
-    }
+    local mass = "AttackerMass" in _in ? _in.AttackerMass.tointeger()
+        : (("SaddleWeight" in _in ? _in.SaddleWeight : 0) + ("Weight" in _in ? _in.Weight : 0)).tointeger();
+    out.Weight = mass * this.RamMassPct["Hooves" in _in && _in.Hooves ? 1 : 0] * run / (100 * range);
     local init = ("Initiative" in _in && _in.Initiative != null) ? _in.Initiative.tointeger() : 0;
     local mountFat = ("MountFatigue" in _in && _in.MountFatigue != null) ? _in.MountFatigue.tointeger() : 0;
     out.Speed = ::Math.max(0, init - mountFat) * this.RamInitPct * run / (100 * range);
@@ -442,17 +533,9 @@ M.ram <- function( _in )
         out.Speed = 0;
         out.Weight = out.Weight / 2;
     }
-    out.BaseTotal = out.Distance + out.Tier + out.Weight + out.Speed;
-    local pTier = (!_in.Braced && "PincerTier" in _in && _in.PincerTier != null) ? _in.PincerTier : 0;
-    if (pTier < 0)
-        pTier = 0;
-    else if (pTier > 2)
-        pTier = 2;
-    out.PincerTier = pTier;
-    local mult = pTier == 2 ? 1.50 : (pTier == 1 ? 1.25 : 1.0);
-    out.Total = mult > 1.0 ? this.floor(out.BaseTotal * mult).tointeger() : out.BaseTotal;
-    out.PincerBonus = out.Total - out.BaseTotal;
-    return out;
+    local key = "MountID" in _in ? _in.MountID : _in.Family;
+    local stance = flyer ? flight.ramStancePct(key, mode) : 100;
+    return this.finishImpact(out, _in, mass, stance);
 };
 
 // §3.1 陷阵。返回剩余骑乘触及与近防修正。
@@ -2095,7 +2178,7 @@ M.registerPerks <- function()
         ["Archery", "perk_pale_mounted_archery", "骑射", "ui/perks/pale_mounted_archery", "骑乘时主手远程技能免除 +1 行动点加价，远程命中 +5；本回合离开起点 ≥ 2 格后，第一次弓、弩或投掷攻击伤害 +20%。"],
         ["Trample", "perk_pale_trample", "践踏", "ui/perks/pale_trample", "冲锋跨过至少 3 格（战猪 2 格）且武器命中时，追加 15–40 点冲击伤害（随坐骑阶位提升，30% 穿甲），身后受阻则茫然 1 回合。冲锋击杀回复 2 行动点。"],
         ["Wheel", "perk_pale_wheel_about", "回马", "ui/perks/pale_wheel_about", "解锁「回马」：轻骑 3 行动点、坐骑疲劳 18，重骑 4 行动点、坐骑疲劳 22；无视借机攻击脱离 1–2 格至控制区外，下回合结束前下次冲锋按 +1 格计。"],
-        ["Hooves", "perk_pale_iron_hooves", "铁蹄冲阵", "ui/perks/pale_iron_hooves", "冲撞计入的重量（总负重 + 鞍甲重量）提高：重骑 50% → 75%，轻骑 25% → 50%；冲锋可穿 1 格敌方控制区；武器命中令落点邻敌做 −10 士气检定（背冲主目标加深至 −18 / −22）；坐骑耐久上限 +15%，坠马免茫然。"]
+        ["Hooves", "perk_pale_iron_hooves", "铁蹄冲阵", "ui/perks/pale_iron_hooves", "冲撞计入的实体总质量由 23% 提高至 33%；冲锋可穿 1 格敌方控制区；武器命中令落点邻敌做 −10 士气检定（背冲主目标加深至 −18 / −22）；坐骑耐久上限 +15%，坠马免茫然。"]
     ];
     local perks = [];
     foreach (def in defs)

@@ -1836,12 +1836,15 @@
                     : "命中追加无视护甲魂伤";
             } else {
                 var spdVal = (typeof ram.speed === "number") ? ram.speed : 0;
-                m1Sub = "距" + ram.distance + "+阶" + ram.tier + "+重" + ram.weight + "+速" + spdVal
+                m1Sub = "距" + ram.distance + "+阶" + ram.tier + "+质量" + ram.weight + "+速" + spdVal
                     + (act.pincerRamPct > 0 ? (" ·背冲+" + act.pincerRamPct + "%") : "")
                     + (act.wheelBonus ? " ·回马" : "")
                     + (act.turnDowngrade ? " ·降档" : "");
             }
 
+            var pct = act.massModPct || 0;
+            var massTag = !pct || _data.isSpectralPhase ? "" : '<div style="color:' + (pct > 0 ? '#a4d786' : '#ff9081') + '">' +
+                (pct > 0 ? "冲锋压制+" : "冲锋抗性−") + Math.abs(pct) + '%</div>';
             var wMin = (typeof act.estWeaponDmgMin === "number") ? act.estWeaponDmgMin : ((typeof _data.estWeaponDmgMin === "number") ? _data.estWeaponDmgMin : 0);
             var wMax = (typeof act.estWeaponDmgMax === "number") ? act.estWeaponDmgMax : ((typeof _data.estWeaponDmgMax === "number") ? _data.estWeaponDmgMax : 0);
             var m2Title = "武器伤害" + (_data.weaponName ? (" · " + _data.weaponName) : "");
@@ -1892,7 +1895,7 @@
                     '<div class="pale-charge-metric">' +
                         '<div class="pale-charge-mk">' + paleEscapeHtml(m1Title) + '</div>' +
                         '<div class="pale-charge-mv' + m1Cls + '">' + paleEscapeHtml(m1Val) + '</div>' +
-                        '<div class="pale-charge-ms">' + paleEscapeHtml(m1Sub) + '</div>' +
+                        '<div class="pale-charge-ms">' + paleEscapeHtml(m1Sub) + '</div>' + massTag +
                     '</div>' +
                     '<div class="pale-charge-metric">' +
                         '<div class="pale-charge-mk">' + paleEscapeHtml(m2Title) + '</div>' +

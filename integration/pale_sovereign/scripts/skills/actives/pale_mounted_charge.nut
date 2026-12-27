@@ -151,7 +151,8 @@ this.pale_mounted_charge <- ::inherit("scripts/skills/skill", {
         local mountFatCost = this.getMountFatigueCost();
         line("ui/icons/fatigue.png", "消耗坐骑疲劳 " + ::MSU.Text.colorNegative("" + mountFatCost) + " 点（骑手另耗 10 + 主手 1 技能疲劳）");
         line("ui/icons/regular_damage.png", "冲撞必中身体：" + parts + " 点伤害" + (speedVal > 0 ? ("（跑满时含冲速 +" + speedVal + "）") : ""));
-        line("ui/icons/special.png", "重量 =（装备与背包总负重 + 鞍甲重量）的 " + M.ramWeightPct(!M.isLight(actor), M.hasPerk(actor, "Hooves")) + "%" + "；重量与冲速按跑动格数 ÷ 最远格数计入，跑满才全额；冲速 = 净主动值（有效主动值 − 坐骑疲劳）的 " + M.RamInitPct + "%");
+        line("ui/icons/special.png", "实体总质量 " + M.getEntityMass(actor) + "（人马、装备与鞍甲），按 " + M.RamMassPct[M.hasPerk(actor,"Hooves") ? 1 : 0] + "% 计入冲撞。质量项与冲速按跑动格数占最远距离的比例计算。");
+        line("ui/icons/special.png", "以重压轻可获得冲锋压制。目标战斗锻造使抗撞质量 +20%，盾墙或稳住阵线 +35%。侧背使冲锋抗性减半，正背消除抗性。");
         if (M.hasWheelBonus(state))
             line("ui/icons/special.png", "回马：本次冲锋距离按 +1 格计");
         line("ui/icons/melee_skill.png", "落点后免费衔接一次主手攻击");

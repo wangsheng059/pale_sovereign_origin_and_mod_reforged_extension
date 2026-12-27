@@ -89,12 +89,10 @@ F.decorateChargePlan <- function( _actor, _state, _plan, _mode, _isSpectral = fa
     local ramMult = 1.00;
     if (isFlyer)
         ramMult = _mode == "dive" ? F.getRamMult(ramKey, "dive") : (_mode == "air" ? 1.00 : F.getRamMult(ramKey, "grounded"));
-    else if (_state != null && _state.Mount != null)
-        ramMult = F.getGroundSizeRamMult(_state.Mount.ID);
+
 
     _plan.ChargeMode <- _mode;
     _plan.RamMult <- ramMult;
-    _plan.GroundSizeRamMult <- isFlyer ? 1.00 : ramMult;
     _plan.FlyOverObstacles <- (_mode == "dive" || _mode == "air") ? F.scanFlyOverObstacles(_plan.Path) : { ObstacleCount = 0, Trees = 0, Walls = 0, Rocks = 0, Water = 0, Units = 0, Tiles = [] };
     _plan.SpearwallMult <- _mode == "dive" ? F.DiveSpearwallMult : M.SpearwallMult;
     _plan.BraceMult <- _mode == "dive" ? F.DiveBraceMult : M.BraceMult;
@@ -208,99 +206,7 @@ M.canPin = function( _ally, _target )
     return origCanPin.call(this, _ally, _target);
 };
 
-// Inject MountID & SizeValue into ramInput so Scheme 2 ground size ram multiplier resolves per-mount overrides (e.g. hellwolf_king = 7 -> 1.00x).
-local origRamInput = M.ramInput;
-M.ramInput = function( _actor, _state, _distance, _turned, _startled, _pincerTier = 0 )
-{
-    local inp = origRamInput.call(this, _actor, _state, _distance, _turned, _startled, _pincerTier);
-    if (inp != null && _state != null && ("Mount" in _state) && _state.Mount != null)
-    {
-        inp.MountID <- _state.Mount.ID;
-        inp.SizeValue <- F.getMountSizeValue(_state.Mount.ID);
-    }
-    return inp;
-};
 
-// Ram-only multiplier & distance-table override (§2.5 flying 3-stance ram mult + #128 Scheme 2 ground mount size ram mult;
-// NEVER multiplies weapon swing; preserves 120°/180° pincer!).
-local origRam = M.ram;
-M.ram = function( _in )
-{
-    local out = origRam.call(this, _in);
-    if (_in == null)
-        return out;
-
-    local famKey = ("Family" in _in && typeof _in.Family == "string") ? _in.Family : "";
-    if (!F.isFlyingFamily(famKey))
-    {
-        // Scheme 2 Ground Cavalry Ram Size Multiplier: GroundSizeRamMult = 1.00 + (SizeValue - 7) * 0.05
-        local sizeVal = 7;
-        if ("SizeValue" in _in && _in.SizeValue != null)
-            sizeVal = _in.SizeValue.tointeger();
-        else if ("MountID" in _in && typeof _in.MountID == "string" && _in.MountID != "")
-            sizeVal = F.getMountSizeValue(_in.MountID);
-        else if (famKey != "")
-        {
-            if (famKey in this.Families && "SizeClass" in this.Families[famKey] && this.Families[famKey].SizeClass != null)
-                sizeVal = this.Families[famKey].SizeClass;
-            else if (famKey in F.GroundFamilySizes)
-                sizeVal = F.GroundFamilySizes[famKey];
-        }
-        local groundSizeMult = 1.00 + (sizeVal - 7) * 0.05;
-        out.SizeValue <- sizeVal;
-        out.GroundSizeRamMult <- groundSizeMult;
-        if (::Math.absf(groundSizeMult - 1.00) > 0.0001)
-        {
-            out.Total = this.floor(out.Total * groundSizeMult).tointeger();
-            out.BaseTotal = this.floor(out.BaseTotal * groundSizeMult).tointeger();
-            out.PincerBonus = out.Total - out.BaseTotal;
-        }
-        return out;
-    }
-
-    local mode = ("ChargeMode" in _in && _in.ChargeMode != null) ? _in.ChargeMode : "ground";
-
-    local distTable = (mode == "dive" || mode == "air") ? F.AirChargeDistDamage : F.GroundedFlyerChargeDistDamage;
-    local family = (_in.Family in this.Families) ? this.Families[_in.Family] : null;
-    local turnDowngrades = (family != null && family.Charge != null) ? family.Charge.TurnDowngrades : true;
-
-    local last = distTable.len() - 1;
-    local wheelBonus = ("WheelBonus" in _in) && _in.WheelBonus;
-    local turned = ("Turned" in _in) && _in.Turned;
-    local startled = ("Startled" in _in) && _in.Startled;
-    local braced = ("Braced" in _in) && _in.Braced;
-    local step = _in.Distance + (wheelBonus ? 1 : 0);
-    if (step > last)
-        step = last;
-    if (turned && turnDowngrades)
-        step -= 1;
-    local distVal = (step >= 2 && step < distTable.len()) ? distTable[step] : 0;
-    if (startled && family != null && family.IsHorse && mode == "ground")
-        distVal = distVal / 2;
-
-    if (braced)
-    {
-        out.Distance = 0;
-    }
-    else
-    {
-        out.Distance = distVal;
-    }
-
-    local rawBase = out.Distance + out.Tier + out.Weight + out.Speed;
-    local ramKey = ("MountID" in _in && typeof _in.MountID == "string" && _in.MountID != "") ? _in.MountID : _in.Family;
-    local ramMult = mode == "dive" ? F.getRamMult(ramKey, "dive") : (mode == "air" ? 1.00 : F.getRamMult(ramKey, "grounded"));
-    out.BaseTotal = ::Math.max(0, ::Math.round(rawBase * ramMult).tointeger());
-
-    local pTier = (!braced && "PincerTier" in _in && _in.PincerTier != null) ? _in.PincerTier : 0;
-    if (pTier < 0) pTier = 0;
-    else if (pTier > 2) pTier = 2;
-    out.PincerTier = pTier;
-    local pMult = pTier == 2 ? 1.50 : (pTier == 1 ? 1.25 : 1.0);
-    out.Total = pMult > 1.0 ? this.floor(out.BaseTotal * pMult).tointeger() : out.BaseTotal;
-    out.PincerBonus = out.Total - out.BaseTotal;
-    return out;
-};
 
 // ───────────────────────── 4-Quadrant Charge Path Tracing & Planning (§2.5) ─────────────────────────
 // Grounded charges (all cavalry, ground & grounded-flyer) may pass beneath Airborne units on intermediate steps!
@@ -425,6 +331,7 @@ M.planCharge = function( _actor, _targetTile, _origin = null )
     if (state == null || state.Family.Charge == null)
         return [];
 
+    local cachedRam = null;
     local target = _targetTile.getEntity();
     local attack = this.getChargeAttack(_actor);
     if (target == null || !target.isAlive() || !target.isAttackable() || target.isAlliedWith(_actor) || attack == null)
@@ -491,7 +398,12 @@ M.planCharge = function( _actor, _targetTile, _origin = null )
                     local startled = this.isStartledAt(_actor, landing) && !this.isStartledAt(_actor, origin);
                     local pincerTier = this.getPincerTier(walkers, target, landing), pincer = pincerTier > 0;
                     local hazard = charge.IgnoreSpearwall ? 0 : F.countLandingSpearwalls(_actor, landing, true);
-                    local input = this.ramInput(_actor, state, length, turn[0] >= 0, startled, pincerTier);
+                    if (cachedRam == null) cachedRam = this.ramInput(_actor,state,length,false,false,0,target);
+                    local input = clone cachedRam;
+                    input.Distance = length;
+                    input.Turned = turn[0] >= 0;
+                    input.Startled = startled;
+                    input.PincerTier = pincerTier;
                     input.Range = range;
                     input.ChargeMode <- "ground";
                     local ram = this.ram(input);
@@ -572,7 +484,12 @@ M.planCharge = function( _actor, _targetTile, _origin = null )
                 local startled = mode == "dive" && this.isStartledAt(_actor, landing);
                 local pincerTier = this.getPincerTier(walkers, target, landing), pincer = pincerTier > 0;
                 local hazard = (mode == "dive" && !charge.IgnoreSpearwall) ? F.countLandingSpearwalls(_actor, landing, true) : 0;
-                local input = this.ramInput(_actor, state, length, turn[0] >= 0, startled, pincerTier);
+                if (cachedRam == null) cachedRam = this.ramInput(_actor,state,length,false,false,0,target);
+                local input = clone cachedRam;
+                input.Distance = length;
+                input.Turned = turn[0] >= 0;
+                input.Startled = startled;
+                input.PincerTier = pincerTier;
                 input.Range = range;
                 input.ChargeMode <- mode;
                 local ram = this.ram(input);
@@ -903,6 +820,7 @@ F.planAirborneSpectralCharge <- function( _actor, _targetTile, _origin = null )
 
                 local startled = mode == "dive" && M.isStartledAt(_actor, landing);
                 local ramInput = M.ramInput(_actor, state, length, false, startled);
+                ramInput.AttackerMass = 0;
                 ramInput.Weight = 0;
                 ramInput.SaddleWeight = 0;
                 ramInput.Range = range;
@@ -1109,40 +1027,16 @@ F.getBeastChargeBlock <- function( _actor )
     return null;
 };
 
-F.calcBeastRamDamage <- function( _actor, _distance, _range, _mode, _braced = false, _pincerTier = 0 )
+F.calcBeastRamDamage <- function( a, distance, range, mode, braced = false, pincer = 0, target = null, initiative = null )
 {
-    local distTable = (_mode == "dive" || _mode == "air") ? this.AirChargeDistDamage : this.GroundedFlyerChargeDistDamage;
-    local step = ::Math.min(_distance, distTable.len() - 1);
-    local distVal = step >= 2 ? distTable[step] : 0;
-    local bodyMass = this.getBodyPlusSelfWeight(_actor) * 3;
-    local tierVal = ::Math.max(4, this.getSizeValue(_actor) * 2);
-    local run = ::Math.min(_distance, ::Math.max(1, _range));
-    local weightVal = (bodyMass * 35 * run) / (100 * ::Math.max(1, _range));
-    local speedVal = (::Math.max(0, _actor.getInitiative()) * M.RamInitPct * run) / (100 * ::Math.max(1, _range));
-    if (_braced)
-    {
-        distVal = 0;
-        tierVal = 0;
-        speedVal = 0;
-        weightVal = weightVal / 2;
-    }
-    local famID = this.getFlyerFamilyID(_actor);
-    local st = this.getState(_actor);
-    local ramKey = (st != null && st.IsSoloFlyer && st.SoloKey != "") ? st.SoloKey : famID;
-    local ramMult = _mode == "dive" ? this.getRamMult(ramKey, "dive") : (_mode == "air" ? 1.00 : ::Math.maxf(0.70, this.getRamMult(ramKey, "grounded")));
-    local baseTotal = ::Math.max(0, ::Math.round((distVal + tierVal + weightVal + speedVal) * ramMult).tointeger());
-    local pMult = (!_braced && _pincerTier == 2) ? 1.50 : ((!_braced && _pincerTier == 1) ? 1.25 : 1.0);
-    local total = pMult > 1.0 ? M.floor(baseTotal * pMult).tointeger() : baseTotal;
-    return {
-        Distance = distVal,
-        Tier = tierVal,
-        Weight = weightVal,
-        Speed = speedVal,
-        BaseTotal = baseTotal,
-        PincerTier = _braced ? 0 : _pincerTier,
-        PincerBonus = total - baseTotal,
-        Total = total
-    };
+    local table = mode == "ground" ? this.GroundedFlyerChargeDistDamage : this.AirChargeDistDamage;
+    local size = this.getSizeValue(a), mass = M.getEntityMass(a), run = ::Math.min(distance,range);
+    local weight = mass * M.RamMassPct[M.hasPerk(a,"Hooves") ? 1 : 0] * run / (100 * range);
+    local speed = ::Math.max(0,initiative == null ? a.getInitiative() : initiative).tointeger() * M.RamInitPct * run / (100 * range);
+    local out = { Distance = braced ? 0 : table[::Math.min(distance,table.len()-1)], Tier = braced ? 0 : ::Math.max(4,size*2),
+        Weight = braced ? weight/2 : weight, Speed = braced ? 0 : speed, PincerTier = 0 };
+    local input = M.collisionTarget({ Braced = braced, PincerTier = pincer },target);
+    return M.finishImpact(out,input,mass,mode == "ground" ? 65 : (mode == "dive" && size > 3 ? 120 : 100));
 };
 
 F.planBeastCharge <- function( _actor, _targetTile, _origin = null )
@@ -1165,6 +1059,10 @@ F.planBeastCharge <- function( _actor, _targetTile, _origin = null )
 
     local origin = _origin == null ? _actor.getTile() : _origin;
     local range = this.getBeastChargeRange(_actor);
+    local fatigue = _actor.m.Fatigue, init = 0, sk = _actor.getSkills().getSkillByID(this.BeastChargeID);
+    if (!M.IsChargePaid && sk != null) _actor.m.Fatigue += sk.getFatigueCost();
+    try { init = _actor.getInitiative(); } catch (e) { _actor.m.Fatigue = fatigue; throw e; }
+    _actor.m.Fatigue = fatigue;
     local distance = origin.getDistanceTo(_targetTile);
     if (distance > range + 1)
         return plans;
@@ -1222,13 +1120,15 @@ F.planBeastCharge <- function( _actor, _targetTile, _origin = null )
                 local pincerTier = M.getPincerTier(walkers, target, landing);
                 local hazard = (mode != "air") ? this.countLandingSpearwalls(_actor, landing, true) : 0;
                 local effDist = ::Math.max(2, length - (turn[0] >= 0 ? 1 : 0));
-                local ram = this.calcBeastRamDamage(_actor, effDist, range, mode, false, pincerTier);
-                local bracedRam = this.calcBeastRamDamage(_actor, effDist, range, mode, true, 0);
+                local ram = this.calcBeastRamDamage(_actor, effDist, range, mode, false, pincerTier, target, init);
+                local bracedRam = this.calcBeastRamDamage(_actor, effDist, range, mode, true, 0, target, init);
                 local plan = {
                     Target = target, TargetTile = _targetTile, Landing = landing, Path = line.Path, Distance = length,
                     Turned = turn[0] >= 0, TurnAt = turn[0], Startled = false, Zones = zones, Hazard = hazard,
                     Brace = brace, Pincer = pincerTier > 0, PincerTier = pincerTier, Ram = ram, Braced = bracedRam, Score = 0
                 };
+                plan.RamRange <- range;
+                plan.RamRun <- effDist;
                 this.decorateChargePlan(_actor, null, plan, mode, false);
                 plan.Score = ram.Total * 10 + (pincerTier == 2 ? 60 : (pincerTier == 1 ? 30 : 0))
                     - hazard * 180 - this.countSameLayerHostilesAtTile(_actor, landing, mode == "air") * 15 - length;
@@ -1408,7 +1308,8 @@ F.resolveBeastChargeLanding <- function( _skill, _beast, _plan, _tiles, _mode )
     }
 
     // 3. Ram impact stage (100% hit to body).
-    local ram = braced ? _plan.Braced : _plan.Ram;
+    local ram = this.calcBeastRamDamage(_beast,_plan.RamRun,_plan.RamRange,_mode,braced,_plan.PincerTier,target,_beast.getInitiative());
+    if (ram.MassModPct != 0) M.log(_beast,"猛扑 · " + M.collisionText(ram.MassModPct));
     if (ram != null && ram.Total > 0 && target.isAlive())
     {
         ::Tactical.getShaker().shake(target, _beast.getTile(), 3);

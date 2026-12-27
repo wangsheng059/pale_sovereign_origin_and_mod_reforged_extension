@@ -290,18 +290,6 @@ F.captureCharge <- function( _m, _actor, _state, _out )
     _out.cAp <- charge.AP;
     _out.cMf <- _m.chargeCost(_state, _actor).MountFatigue;
     _out.cCd <- _m.chargeCooldownOf(_state, _actor);
-    if (!this.isPlanBFlyingFamilyID(_state.Family.ID))
-    {
-        local gSz = this.getPlanBMountSizeValue(mount.ID, _state.Family.ID);
-        local gMult = 1.0 + (gSz - 7) * 0.05;
-        local rt = ::getroottable();
-        if ("PaleSovereign" in rt && ::PaleSovereign != null && "Flight" in ::PaleSovereign)
-        {
-            try { gMult = ::PaleSovereign.Flight.getGroundSizeRamMult(mount.ID).tofloat(); } catch (eGRM) {}
-        }
-        if (gMult != 1.0)
-            _out.grm <- gMult;
-    }
     if (_m.getActiveArmor(_state) == null)
         return;
     // Bare-mount charge range and fatigue once saddle armor breaks to 0.

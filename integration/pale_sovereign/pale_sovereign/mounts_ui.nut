@@ -924,6 +924,7 @@ U.computeRidePreview <- function( _riderInfo, _mountRec, _armorRec, _rides )
         for (local d = 2; d <= out.chargeRange; ++d)
         {
             out.ramMax = M.ram({
+                MountID = _mountRec.Mount, AttackerMass = M.previewBodyMass(_riderInfo) + M.sizeMass(S.Flight.getMountSizeValue(_mountRec.Mount)) + loadWeight + S.Flight.getSaddleWeight(armorID),
                 Family = def.Family, Tier = def.Tier, Distance = d, WheelBonus = false,
                 Turned = false, Startled = false, Hooves = _riderInfo.hasHooves, Weight = loadWeight,
                 Range = out.chargeRange, SaddleWeight = armorDef != null ? M.ArmorClasses[armorDef.Class].MountFatPenalty : 0,
@@ -3224,7 +3225,9 @@ U.buildChargePreview <- function( _actor, _targetTile, _skill = null )
             pincerShieldBypass = pInfo.ShieldBypass,
             pincerMorale = pMorale,
             huntBonus = huntBonus,
+            massModPct = "MassModPct" in ramObj ? ramObj.MassModPct : 0,
             ram = {
+                massModPct = "MassModPct" in ramObj ? ramObj.MassModPct : 0,
                 distance = ramObj.Distance, tier = ramObj.Tier, weight = ramObj.Weight,
                 speed = ("Speed" in ramObj) ? ramObj.Speed : 0,
                 baseTotal = ("BaseTotal" in ramObj) ? ramObj.BaseTotal : ramObj.Total,
@@ -3232,6 +3235,7 @@ U.buildChargePreview <- function( _actor, _targetTile, _skill = null )
                 total = ramObj.Total
             },
             bracedRam = {
+                massModPct = "MassModPct" in bracedObj ? bracedObj.MassModPct : 0,
                 distance = bracedObj.Distance, tier = bracedObj.Tier, weight = bracedObj.Weight,
                 speed = ("Speed" in bracedObj) ? bracedObj.Speed : 0,
                 total = bracedObj.Total

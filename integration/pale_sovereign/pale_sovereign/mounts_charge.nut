@@ -110,6 +110,7 @@ M.countHostilesAround <- function( _actor, _tile )
 // 方案：{ Target, TargetTile, Landing, Path, Distance, Turned, Zones, Hazard, Brace, Pincer, Ram, Braced, Score }
 M.planCharge <- function( _actor, _targetTile, _origin = null )
 {
+    local cachedRam = null;
     local plans = [], state = this.getState(_actor);
     if (state == null || state.Family.Charge == null || !_targetTile.IsOccupiedByActor)
         return plans;
@@ -157,7 +158,12 @@ M.planCharge <- function( _actor, _targetTile, _origin = null )
                     continue;
                 local startled = this.isStartledAt(_actor, landing) && !this.isStartledAt(_actor, origin);
                 local pincerTier = this.getPincerTier(walkers, target, landing), pincer = pincerTier > 0, hazard = charge.IgnoreSpearwall ? 0 : this.countSpearwalls(_actor, landing);
-                local input = this.ramInput(_actor, state, length, turn[0] >= 0, startled, pincerTier);
+                if (cachedRam == null) cachedRam = this.ramInput(_actor,state,length,false,false,0,target);
+                local input = clone cachedRam;
+                input.Distance = length;
+                input.Turned = turn[0] >= 0;
+                input.Startled = startled;
+                input.PincerTier = pincerTier;
                 local ram = this.ram(input);
                 input.Braced = true;
                 local plan = {
@@ -199,17 +205,19 @@ M.getChargeMountFatigueForRam <- function( _actor, _state )
     return _state != null && "MountFat" in _state ? _state.MountFat : 0;
 };
 
-M.ramInput <- function( _actor, _state, _distance, _turned, _startled, _pincerTier = 0 )
+M.ramInput <- function( _actor, _state, _distance, _turned, _startled, _pincerTier = 0, _target = null )
 {
     local init = this.getChargeInitiative(_actor, _state);
     local mountFat = this.getChargeMountFatigueForRam(_actor, _state);
-    local saddle = this.getArmorDef(_state);
-    return {
+    local saddle = this.getArmorDef(_state), load = this.getLoadWeight(_actor);
+    return this.collisionTarget({
+        ChargeMode = S.Flight.isAirborne(_actor) ? "air" : "ground",
+        MountID = _state.Mount.ID, AttackerMass = this.getEntityMass(_actor,load),
         Range = this.chargeRange(_state, _actor), SaddleWeight = saddle != null ? this.ArmorClasses[saddle.Class].MountFatPenalty : 0,
         Family = _state.Mount.Family, Tier = _state.Mount.Tier, Distance = _distance, WheelBonus = this.hasWheelBonus(_state),
-        Turned = _turned, Startled = _startled, Hooves = this.hasPerk(_actor, "Hooves"), Weight = this.getLoadWeight(_actor), IsHeavy = !this.isLight(_actor), Braced = false,
+        Turned = _turned, Startled = _startled, Hooves = this.hasPerk(_actor, "Hooves"), Weight = load, IsHeavy = !this.isLight(_actor), Braced = false,
         ExtraRam = _state.Mount.ExtraRam, Initiative = init, MountFatigue = mountFat, PincerTier = _pincerTier
-    };
+    }, _target);
 };
 
 M.hasWheelBonus <- @(_state) _state.WheelUntil != null && ::Time.getRound() <= _state.WheelUntil;
@@ -651,7 +659,7 @@ M.ramCharge <- function( _charge )
     _charge.Pincer = _charge.PincerTier > 0;
     if (_charge.PincerTier > 0)
         this.Battle.PincerRounds[target.getID()] <- ::Time.getRound();
-    local input = this.ramInput(rider, _charge.State, plan.Distance, plan.Turned, plan.Startled, _charge.PincerTier);
+    local input = this.ramInput(rider, _charge.State, plan.Distance, plan.Turned, plan.Startled, _charge.PincerTier, target);
     // A diver has already landed, so its current range is no longer the
     // denominator used to scale the starting run's mass and speed.
     if ("ChargeMode" in _charge)
@@ -668,7 +676,7 @@ M.ramCharge <- function( _charge )
     {
         ::Tactical.getShaker().shake(target, rider.getTile(), 3);
         local pDesc = _charge.Ram.PincerTier > 0 ? ("，" + this.PincerRules[_charge.Ram.PincerTier].Label + " +" + (_charge.Ram.PincerTier == 2 ? "50%" : "25%")) : "";
-        this.log(rider, "冲撞" + ::Const.UI.getColorizedEntityName(target) + "，造成 [b]" + _charge.Ram.Total + "[/b] 点冲击（距离 " + _charge.Ram.Distance + "、坐骑 " + _charge.Ram.Tier + "、重量 " + _charge.Ram.Weight + "、冲速 " + _charge.Ram.Speed + pDesc + "）");
+        this.log(rider, "冲撞" + ::Const.UI.getColorizedEntityName(target) + "，造成 [b]" + _charge.Ram.Total + "[/b] 点冲击（距离 " + _charge.Ram.Distance + "、坐骑 " + _charge.Ram.Tier + "、质量 " + _charge.Ram.Weight + "、冲速 " + _charge.Ram.Speed + (_charge.Ram.MassModPct == 0 ? "" : "，" + this.collisionText(_charge.Ram.MassModPct)) + pDesc + "）");
         local hit = this.makeHit(_charge.Ram.Total, 0.2);
         hit.Injuries = ::Const.Injury.BluntBody;
         hit.InjuryThresholdMult = 1.0;

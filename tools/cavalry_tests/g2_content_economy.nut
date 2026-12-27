@@ -1202,7 +1202,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 loaded.m.BBF_BaseStaminaModifier <- -60;   // an update puts this value back into StaminaModifier
                 loaded.m.StaminaModifier = -60;
                 local physicalWeight = M.ram(M.ramInput(rider, state, 3, false, false)).Weight;
-                c.ok(physicalWeight > 30, "the same load does count for the physical charge (weight " + physicalWeight + ")");
+                c.eq(physicalWeight, M.getEntityMass(rider) * 33 * 3 / (100 * M.chargeRange(state,rider)), "physical counterpart uses total mass with Iron Hooves");
                 local heavyPlan = null;
                 foreach (p in MC.planSpectralCharge(rider, tMain))
                     if (p.Landing.ID == tLanding.ID && p.Turned && p.PassedEnemies.len() == 2)
