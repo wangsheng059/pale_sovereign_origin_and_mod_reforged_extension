@@ -93,8 +93,16 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             local bolted = id == "actives.throw_net", airborne = false;
             if (bolted && _targetTile != null && _targetTile.IsOccupiedByActor)
                 airborne = F.isAirborne(_targetTile.getEntity());
+            // An offhand-trained miss returns false and spends no AP. The
+            // consumed item still proves that the attempt actually occurred.
+            local prev = bolted ? actor.getItems().getItemAtSlot(::Const.ItemSlot.Offhand) : null;
+            local hadNet = prev != null && prev != -1
+                && (prev.getID() == "tool.throwing_net" || prev.getID() == "tool.reinforced_throwing_net");
             local before = actor.getActionPoints(), result = __original(_targetTile, _forFree);
-            if (result || (T.isOnField(actor) && actor.getActionPoints() < before))
+            local paid = T.isOnField(actor) && actor.getActionPoints() < before;
+            local freeMiss = hadNet && !paid && !result && T.isOnField(actor)
+                && actor.getItems().hasEmptySlot(::Const.ItemSlot.Offhand);
+            if (result || paid || freeMiss)
             {
                 local s = bench.Score;
                 if (own)
@@ -103,7 +111,13 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                     if (id == M.ChargeID) ++s.charge;
                     if (id == "actives.pale_mount_bone_dragon_breath") ++s.breath;
                     if (actor.getFaction() == pet) ++s.petActions;
-                    if (bolted) { ++s.net; if (airborne) ++s.antiAir; }
+                    if (bolted)
+                    {
+                        ++s.net;
+                        if (airborne) ++s.antiAir;
+                        if (freeMiss) ++s.freeNetMiss;
+                        if (actor.getFaction() == pet) ++s.petNets;
+                    }
                 }
                 else if (bolted && airborne)
                     ++s.foeNet;
@@ -443,7 +457,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 seed = job.Seed, decisions = 0, decisionMS = 0, actions = 0, petActions = 0, breath = 0, charge = 0, net = 0,
                 ourNetted = 0, foeNetted = 0, ourFalls = 0, foeFalls = 0, ourDives = 0, foeDives = 0,
                 teamKey = lineup(us), foeKey = lineup(them),
-                antiAir = 0, foeNet = 0, dealt = 0, taken = 0, mountMax = st.mount, hpMax = st.hp,
+                antiAir = 0, freeNetMiss = 0, petNets = 0, foeNet = 0, dealt = 0, taken = 0, mountMax = st.mount, hpMax = st.hp,
                 foeMax = opp.hp, foeMountMax = opp.mount
             };
             bench.Score = stats;

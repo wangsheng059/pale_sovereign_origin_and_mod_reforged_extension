@@ -1332,7 +1332,9 @@ def plan_a_receipt_errors(rows: list[dict]) -> list[str]:
                 return ["solver interference, watchdog stop or invalid Plan A round"]
             if not (0 < values["decisions"] and 0 < values["actions"] and values["dealt"] + values["taken"] > 0
                     and values["petActions"] <= values["actions"]
-                    and values["antiAir"] <= values["net"]
+                    and max(values["antiAir"], values["petNets"], values["freeNetMiss"]) <= values["net"]
+                    and values["petNets"] <= values["petActions"]
+                    and values["freeNetMiss"] <= values["antiAir"]
                     and values["net"] + values["charge"] + values["breath"] <= values["actions"]):
                 return ["empty or inconsistent Plan A combat activity"]
             if not (values["rides"] <= min(3, values["allies"]) and max(values["allies"], values["foes"]) <= 5):
