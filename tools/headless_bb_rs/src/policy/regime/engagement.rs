@@ -160,7 +160,7 @@ pub(super) fn try_attacks_and_walls(
                             && !al.is_ranged()
                             && !al.is_chief()
                             && al.morale != MORALE_FLEEING
-                            && zoc_count_at(b, al.tile, al.side) > 0
+                            && ctx.actor_zoc(b, au) > 0
                         {
                             return true;
                         }
@@ -169,21 +169,9 @@ pub(super) fn try_attacks_and_walls(
             }
             false
         };
-        let mut engaged_front_cnt_e = 0i32;
-        let mut front_melee_d_e = 99i32;
-        for j in 0..b.n_actors {
-            if j == uid { continue; }
-            let al = &b.actors[j];
-            if al.alive() && !al.non_combatant() && al.side == side && !al.is_summon() && !al.is_ranged() && !al.is_chief() && al.tile >= 0 {
-                if zoc_count_at(b, al.tile, side) > 0 {
-                    engaged_front_cnt_e += 1;
-                }
-                for &fi in foes {
-                    front_melee_d_e = front_melee_d_e.min(b.map.tile_dist(al.tile, b.actors[fi].tile));
-                }
-            }
-        }
-        if engaged_front_cnt_e >= 1 && !has_adj_eng_ally_e(a.tile) {
+        let front = ctx.front_line(b);
+        let front_melee_d_e = front.nearest_foe;
+        if front.engaged && !has_adj_eng_ally_e(a.tile) {
             let used_ta_pre = (a.effects & EFF_TAKE_AIM) != 0 && (a.flags & FL_IS_XBOW) != 0;
             let cur_lvl_e = b.map.levels[a.tile as usize] as i32;
             let mut cur_clear_cnt_e = 0usize;
@@ -404,7 +392,7 @@ pub(super) fn try_attacks_and_walls(
             }
             if fe.is_turn_done == 0
                 && df <= 3
-                && (df == 1 || zoc_count_at(b, fe.tile, fe.side) == 0 || fe.pri_max_r >= 2)
+                && (df == 1 || ctx.actor_zoc(b, fi) == 0 || fe.pri_max_r >= 2)
             {
                 unacted_melee_within_3 += 1;
             }

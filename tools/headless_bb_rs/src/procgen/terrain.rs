@@ -19,6 +19,7 @@ pub fn generate_procedural_map(rng: &mut FastRng, width: usize, height: usize, n
         blocks_los: [0; MAX_TILES],
         hides_entity: [0; MAX_TILES],
         neighbors: [[-1; 6]; MAX_TILES],
+        regular_hex_grid: true,
         dist_mat: Vec::new(),
         fort_choke_cover: [0.0; MAX_TILES],
     };

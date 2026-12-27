@@ -213,7 +213,7 @@ pub fn generate_procedural_battle(seed: u64, tier: u8, p_style: u8, e_family: u8
 
     let mut state = FlatBattleState {
         map: Arc::new(fmap),
-        actors: [FlatActor::default(); MAX_ACTORS],
+        actors: Default::default(),
         n_actors: 0,
         init_actor_count: 0,
         occ_actor: [-1; MAX_TILES],

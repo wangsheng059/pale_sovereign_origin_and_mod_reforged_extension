@@ -164,6 +164,46 @@ fn a_barbarian_from_the_second_rank_takes_the_place_of_a_friend_in_need() {
 }
 
 #[test]
+fn scripted_rotation_rejects_impossible_partners_before_the_draw() {
+    let rows = json!([["actives.barbarian_fury", 3, 5, 1, 1, 0, 8]]);
+    let mut start = scene(vec![me(rows, &[]), unit(9, 1, 6, 7), man(2, 6, 8, &[]), man(3, 7, 7, &[])]);
+    on_actor_turn_start(&mut start, 0);
+    let (from, to) = (start.actors[0].tile, start.actors[1].tile);
+    for case in ["mortar", "unhold", "cliff", "wheeled", "stunned", "rooted", "legal"] {
+        let mut b = start.clone();
+        match case {
+            "mortar" => {
+                b.actors[1].skills |= SK_FIRE_MORTAR;
+                b.actors[1].hp_max = 9999;
+            }
+            "unhold" => b.actors[1].effects |= EFF_UNHOLD_RACIAL,
+            "cliff" => std::sync::Arc::make_mut(&mut b.map).levels[to as usize] = 2,
+            "wheeled" => b.actors[0].mount.wheeled = true,
+            "stunned" => b.actors[1].effects |= EFF_STUNNED,
+            "rooted" => b.actors[1].effects |= EFF_ROOTED,
+            _ => {}
+        }
+        let before = (b.actors[0].ap, b.actors[0].fat, b.rng.state);
+        let code = step_by_script(&mut b, 0);
+        if case == "legal" {
+            assert_eq!(code, Some(1));
+            assert_eq!((b.actors[0].tile, b.actors[1].tile), (to, from));
+            assert_eq!((b.actors[0].ap, b.actors[0].fat), (before.0 - 3, before.1 + 5));
+            assert_eq!(b.actors[0].last_rot_partner_uid, 1);
+            assert_eq!((b.occ_actor[from as usize], b.occ_actor[to as usize]), (1, 0));
+            continue;
+        }
+        assert_eq!(code, None, "{case}");
+        let swap = EnemyBcCand { act_type: EACT_MOVE_FLANK, sub_op: ESUB_ROTATION, dest_tile: to,
+            target_uid: 1, ap_cost: 3, fat_cost: 5, aux_tile: -1 };
+        assert_eq!(execute_enemy_bc_cand(&mut b, 0, &swap), 0, "{case}");
+        assert_eq!((b.actors[0].ap, b.actors[0].fat, b.rng.state), before, "{case}");
+        assert_eq!((b.actors[0].tile, b.actors[1].tile), (from, to), "{case}");
+        assert_eq!((b.occ_actor[from as usize], b.occ_actor[to as usize]), (0, 1), "{case}");
+    }
+}
+
+#[test]
 fn a_skill_without_a_behavior_is_dropped() {
     let rows = json!([slash(), ["actives.knock_out", 4, 20, 1, 1, 0, SLASH], ["actives.riposte", 4, 20, 0, 0, 0, 8]]);
     let knows = |side: i64, lacks: i64| {

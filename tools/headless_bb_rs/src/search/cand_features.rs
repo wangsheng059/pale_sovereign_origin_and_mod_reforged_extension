@@ -1695,6 +1695,18 @@ pub fn extract_public_cands_meta_view(
     cands_override: Option<&[CandidateAction]>,
     mode_macro: bool,
 ) -> (Vec<CandidateAction>, Vec<f32>, usize) {
+    let mut features = Vec::new();
+    let (cands, n_valid) = fill_public_cands_meta_view(view, root_uid, cands_override, mode_macro, &mut features);
+    (cands, features, n_valid)
+}
+
+pub(super) fn fill_public_cands_meta_view(
+    view: &PublicBoardView<'_>,
+    root_uid: usize,
+    cands_override: Option<&[CandidateAction]>,
+    mode_macro: bool,
+    cand_feats: &mut Vec<f32>,
+) -> (Vec<CandidateAction>, usize) {
     let raw = view.raw;
     let mut eff_root = root_uid;
     if eff_root >= raw.n_actors || !view.is_alive_public(eff_root) || raw.actors[eff_root].tile < 0 {
@@ -1818,7 +1830,8 @@ pub fn extract_public_cands_meta_view(
     };
 
     let n_valid = cands.len().min(MAX_NN_CANDS);
-    let mut cand_feats = vec![0.0f32; MAX_NN_CANDS * F_CAND];
+    cand_feats.clear();
+    cand_feats.resize(MAX_NN_CANDS * F_CAND, 0.0);
     fill_cand_feats_view(
         view,
         eff_root,
@@ -1828,9 +1841,9 @@ pub fn extract_public_cands_meta_view(
         rx,
         ry,
         rl,
-        &mut cand_feats,
+        cand_feats,
     );
-    (cands, cand_feats, n_valid)
+    (cands, n_valid)
 }
 
 pub fn extract_public_cands_meta_only(

@@ -12,8 +12,6 @@ use super::stats::apply_pos_mult_f32;
 use super::{MAX_ACTORS, MAX_SKILL_SLOTS, MAX_TILES, MAX_TQ};
 use std::sync::Arc;
 
-/// Complete mutable tactical battle state (~16 KB contiguous stack-copyable struct!).
-/// Inheritable shield & weapon metadata recorded on a fallen corpse tile (`#116`).
 /// `M.Battle.*Rounds`: actors (one bit each) that already used these up this round.
 #[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
 pub struct CavalryRound {
@@ -39,10 +37,71 @@ pub struct CorpseGearInfo {
     pub stam_pen: i16,
 }
 
+/// Keep only initialized actors in the hot clone path. Dead actors retain their
+/// indices and full gear. Spare capacity is never read or copied between branches.
+#[derive(Default)]
+pub struct ActorRoster(Vec<FlatActor>);
+
+impl Clone for ActorRoster {
+    fn clone(&self) -> Self {
+        Self(self.0.clone())
+    }
+
+    fn clone_from(&mut self, source: &Self) {
+        self.0.clone_from(&source.0);
+    }
+}
+
+impl ActorRoster {
+    #[cold]
+    fn grow(&mut self, index: usize) {
+        assert!(index < MAX_ACTORS);
+        self.0.resize(index + 1, FlatActor::default());
+    }
+}
+
+impl std::ops::Deref for ActorRoster {
+    type Target = [FlatActor];
+    fn deref(&self) -> &Self::Target { &self.0 }
+}
+
+impl std::ops::DerefMut for ActorRoster {
+    fn deref_mut(&mut self) -> &mut Self::Target { &mut self.0 }
+}
+
+impl std::ops::Index<usize> for ActorRoster {
+    type Output = FlatActor;
+    #[inline]
+    fn index(&self, i: usize) -> &FlatActor { &self.0[i] }
+}
+
+impl std::ops::IndexMut<usize> for ActorRoster {
+    #[inline]
+    fn index_mut(&mut self, i: usize) -> &mut FlatActor {
+        if i >= self.0.len() { self.grow(i); }
+        &mut self.0[i]
+    }
+}
+
+macro_rules! roster_range {
+    ($ty:ty) => {
+        impl std::ops::Index<$ty> for ActorRoster {
+            type Output = [FlatActor];
+            fn index(&self, range: $ty) -> &[FlatActor] { &self.0[range] }
+        }
+        impl std::ops::IndexMut<$ty> for ActorRoster {
+            fn index_mut(&mut self, range: $ty) -> &mut [FlatActor] { &mut self.0[range] }
+        }
+    };
+}
+roster_range!(std::ops::RangeTo<usize>);
+roster_range!(std::ops::Range<usize>);
+roster_range!(std::ops::RangeInclusive<usize>);
+
 #[derive(Clone)]
 pub struct FlatBattleState {
     pub map: Arc<FlatMap>,
-    pub actors: [FlatActor; MAX_ACTORS],
+    pub actors: ActorRoster,
     pub n_actors: usize,
     pub init_actor_count: usize,
     pub occ_actor: [i16; MAX_TILES],
@@ -318,23 +377,47 @@ impl FlatBattleState {
     /// Two-pass delta update guarantees order-independence and exact idempotency (zero double-baking).
     pub fn refresh_dynamic_auras(&mut self) {
         self.refresh_holy_presence();
+        self.refresh_formation_and_leaders();
+        self.refresh_davkul_resonance();
+        self.refresh_received_auras();
+        self.refresh_dead_command();
+        self.refresh_postures();
+    }
+
+    fn refresh_formation_and_leaders(&mut self) {
+        // Rebuild these masks on every refresh, including after a death, summon or side change.
+        // A unit that left the board can still need a previously applied bonus removed.
+        const { assert!(MAX_ACTORS <= u64::BITS as usize) };
         let n = self.n_actors.min(MAX_ACTORS);
+        let (mut undead, mut leaders, mut scepters) = (0u64, 0u64, 0u64);
+        let mut side_has_chief = [false; 2];
+        let mut has_formation = false;
+        let mut applied = false;
+        for (i, a) in self.actors[..n].iter().enumerate() {
+            applied |= a.sf_applied_n != 0 || a.jade_aura_applied || a.rad_scep_aura_applied
+                || a.effects2 & EFF2_PALE_DOOM_MARK != 0;
+            if a.is_pale_chief() {
+                side_has_chief[a.side.min(1) as usize] = true;
+            }
+            if !a.alive_on_map() {
+                continue;
+            }
+            has_formation |= a.effects2 & EFF2_SCOURGE_FORM_ELIG != 0;
+            let bit = 1u64 << i;
+            if a.is_pale_undead_actor() { undead |= bit; }
+            if a.jade_leader_type > 0 { leaders |= bit; }
+            if a.effects2 & EFF2_CRUS_RADIANT_SCEPTER != 0 { scepters |= bit; }
+        }
+        if !applied && leaders == 0 && scepters == 0 && (!has_formation || undead == 0) {
+            return;
+        }
+        if side_has_chief == [false, false] {
+            side_has_chief = [true, true];
+        }
         let mut new_sf_n = [0u8; MAX_ACTORS];
         let mut new_jade = [false; MAX_ACTORS];
         let mut new_rad = [false; MAX_ACTORS];
         let mut new_doom = [false; MAX_ACTORS];
-
-        let any_chief = (0..n).any(|k| self.actors[k].is_pale_chief());
-        let mut side_has_chief = [false; 2];
-        if any_chief {
-            for k in 0..n {
-                if self.actors[k].is_pale_chief() {
-                    side_has_chief[(self.actors[k].side as usize).min(1)] = true;
-                }
-            }
-        } else {
-            side_has_chief = [true, true];
-        }
 
         for uid in 0..n {
             let a = &self.actors[uid];
@@ -358,11 +441,13 @@ impl FlatBattleState {
             let mut has_j = false;
             let mut has_r = false;
             let mut has_d = false;
-            for j in 0..n {
+            let mut sources = scepters;
+            if sf_elig { sources |= undead; }
+            if perm_ud || check_doom { sources |= leaders; }
+            while sources != 0 {
+                let j = sources.trailing_zeros() as usize;
+                sources &= sources - 1;
                 let oa = &self.actors[j];
-                if !oa.alive_on_map() {
-                    continue;
-                }
                 let d = self.map.tile_dist(a.tile, oa.tile);
                 if oa.side == a.side {
                     if !has_r && (oa.effects2 & EFF2_CRUS_RADIANT_SCEPTER) != 0 && d <= 4 {
@@ -421,10 +506,6 @@ impl FlatBattleState {
                 a.effects2 &= !EFF2_PALE_DOOM_MARK;
             }
         }
-        self.refresh_davkul_resonance();
-        self.refresh_received_auras();
-        self.refresh_dead_command();
-        self.refresh_postures();
     }
 
     /// `perk.pale_davkul_abyssal_resonance`: Prophet / High Priest raises non-player living allies within `radius`
@@ -1279,6 +1360,37 @@ impl FlatBattleState {
     }
 
     /// Zero-heap-allocation `memcpy` state clone (only bumps 1 atomic refcount on `Arc<FlatMap>`!).
+    // Reuse owned buffers only after the previous wave has finished reading this slot.
+    // Exhaustive destructuring makes adding a field without a reset a compile error.
+    pub(crate) fn reset_from_belief(&mut self, source: &Self, seed: u64) {
+        macro_rules! reset {
+            ($($field:ident),* $(,)?) => {
+                let Self { $($field,)* rng: _, graves } = source;
+                $(self.$field.clone_from($field);)*
+                self.graves.reset_from(graves);
+            };
+        }
+        reset!(
+            map, actors, n_actors, init_actor_count, occ_actor, corpse_tile, corpse_max_hp,
+            corpse_armor, has_uc_dread, uc_infections, miasma, corpse_raise_meta, corpse_gear_meta,
+            queued_shots, corpse_armor_parts, turn_queue, tq_head, tq_tail, round, cavalry_round,
+            lance_rules, oath, gen82_living_tactics, g83_tac_mask, skel_free, zombie_free,
+            corpse_pool, cshot_rem, cshot_free, lich_deployed, p_dmg, e_dmg, p_kills, e_kills,
+            soul_chain_marked_uid, soul_bind_used, hold_steady_used, self_res, n_self_res,
+            focus_targets, active_uid, tq_partial, is_mirror, legacy_g82, use_u_pve,
+            max_cands_override, squad_focus_uid, squad_line_anchor, company_contact,
+            enemies_at_start, critical_budget_ms, recent_kill_tile, fire_tile_turns, blitzkrieg_used,
+            onslaught_used, soul_chain_avail, soul_chain_thr, soul_bind_avail, skill_exec_seq,
+            pending_death_bursts, n_pending_death_bursts, death_burst_defer_depth,
+            live_has_sk_tgt_ok, live_root_uid, live_root_orig_tile, live_bag_disarm,
+            live_root_orig_ap, live_root_orig_fat, live_root_orig_us, live_root_slot_tgt_mask,
+            live_root_slot_has_mask, live_root_ssid_tgt_masks, n_live_root_ssid_tgt_masks,
+            live_root_ssid_ambig_mask, expected_afterstate_mode, turn_prev_tiles, n_turn_prev_tiles,
+            live_root_tile_ok, live_root_step_rng_los, corpse_spawn_kind, is_camp, is_ambush,
+        );
+        self.rng = FastRng::new(seed);
+    }
+
     #[inline]
     pub fn fast_clone(&self, new_seed: u64) -> Self {
         let mut c = self.clone();

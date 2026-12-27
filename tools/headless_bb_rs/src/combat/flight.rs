@@ -20,36 +20,48 @@ pub fn terrain_type(b: &FlatBattleState, tile: i16) -> Option<u8> {
     b.map.tile_types[tile as usize].checked_sub(1)
 }
 
-/// `F.canHoverAt(tile)` (§2.1.1): empty, unblocked, and neither `Impassable` (`0`) nor `DeepWater` (`9`).
-#[inline]
-pub fn can_hover_at(b: &FlatBattleState, tile: i16) -> bool {
-    if tile < 0 || (tile as usize) >= b.map.n_tiles {
-        return false;
-    }
-    let tu = tile as usize;
-    b.occ_actor[tu] < 0
-        && b.map.static_blocked[tu] == 0
-        && !matches!(terrain_type(b, tile), Some(0 | 9))
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum AirAccess {
+    Blocked,
+    Transit,
+    Hover,
 }
 
-/// `F.canFlyThrough(actor, tile)` (§2.1.1): any non-border (`!= Impassable`) tile not occupied by a hostile airborne unit.
-/// Allows flying over trees, walls, boulders, deep water, ground enemies, and allied units.
+// The caller has excluded borders and Impassable tiles.
 #[inline]
-pub fn can_fly_through(b: &FlatBattleState, uid: usize, tile: i16) -> bool {
-    if tile < 0 || (tile as usize) >= b.map.n_tiles {
-        return false;
+fn hover_space(b: &FlatBattleState, tile: usize, terrain: Option<u8>) -> bool {
+    b.occ_actor[tile] < 0 && b.map.static_blocked[tile] == 0 && terrain != Some(9)
+}
+
+/// Hover requires free space and excludes deep water; flying over it is legal.
+#[inline]
+pub fn can_hover_at(b: &FlatBattleState, tile: i16) -> bool {
+    let terrain = terrain_type(b, tile);
+    terrain != Some(0) && hover_space(b, tile as usize, terrain)
+}
+
+/// Classify a neighbor only once during air movement. Unknown terrain remains passable.
+#[inline]
+pub(crate) fn air_access(b: &FlatBattleState, uid: usize, tile: i16) -> AirAccess {
+    let terrain = terrain_type(b, tile);
+    if terrain == Some(0) {
+        return AirAccess::Blocked;
     }
-    if matches!(terrain_type(b, tile), Some(0)) {
-        return false;
-    }
-    let occ = b.occ_actor[tile as usize];
+    let tu = tile as usize;
+    let occ = b.occ_actor[tu];
     if occ >= 0 && (occ as usize) != uid {
         let oa = &b.actors[occ as usize];
         if oa.alive() && oa.is_airborne() && oa.side != b.actors[uid].side {
-            return false;
+            return AirAccess::Blocked;
         }
     }
-    true
+    if hover_space(b, tu, terrain) { AirAccess::Hover } else { AirAccess::Transit }
+}
+
+/// Flight through occupied tiles is blocked only by a live hostile flyer.
+#[inline]
+pub fn can_fly_through(b: &FlatBattleState, uid: usize, tile: i16) -> bool {
+    air_access(b, uid, tile) != AirAccess::Blocked
 }
 
 /// Clear any active `effects.pale_eagle_marked` maintained by `caster_uid` (on land, crash, or death, §2.7).

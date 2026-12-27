@@ -3623,3 +3623,39 @@ fn test_g92_snow_swamp_adrenaline_window_and_fat_cost() {
     let c_swamp = generate_candidates_rs(&b_swamp, uid_s, 32);
     assert!(!c_swamp.iter().any(|c| c.kind == 4), "swamp d=2 blocking 6AP attack must suppress wasted Adrenaline");
 }
+
+#[test]
+fn rollout_reach_matches_public_reference_for_terrain_costs_and_order() {
+    // No hidden units: the independently implemented public search is our reference.
+    let data = g91_payload(vec![g91_actor(1, 0, 6, 6), g91_actor(2, 0, 6, 7), g91_actor(3, 1, 8, 7)],
+                           vec![], 5, 1, vec![1, 2, 3]);
+    let (mut b, uid) = parse_live_public_json(&data, 71).unwrap();
+    let map = std::sync::Arc::make_mut(&mut b.map);
+    for i in 0..map.n_tiles {
+        map.levels[i] = ((i * 11 / 7) % 3) as i8;
+        map.bad_terrain[i] = (i % 3) as u8;
+        map.tile_types[i] = [1, 5, 9, 0][i % 4];
+        map.static_blocked[i] = u8::from(i % 17 == 3 && b.occ_actor[i] < 0);
+    }
+    b.actors[uid].mv_by_type[0] = [2, 3];
+    b.actors[uid].mv_by_type[4] = [3, 5];
+    for pf in [false, true] {
+        if pf { b.actors[uid].perks |= PERK_PATHFINDER; }
+        for effects in [0, EFF_SPRINT, EFF_KNEE_ARROW, EFF_INFUSED | EFF_GRAFT_TENDON] {
+            b.actors[uid].effects = effects;
+            for left in [3, 12, 60] {
+                b.actors[uid].fat = b.actors[uid].fat_max - left;
+                let view = PublicBoardView::from_state(&b);
+                for ap in [0, 1, 3, 6, 9, 12] {
+                    let g = compute_reachable(&b, uid, ap);
+                    let r = crate::hex::compute_reachable_view(&view, uid, ap);
+                    assert_eq!(g.n_reach, r.n_reach);
+                    assert_eq!(g.reachable, r.reachable);
+                    assert_eq!(g.best_ap, r.best_ap);
+                    assert_eq!(g.best_fat, r.best_fat);
+                    assert_eq!(g.best_steps, r.best_steps);
+                }
+            }
+        }
+    }
+}

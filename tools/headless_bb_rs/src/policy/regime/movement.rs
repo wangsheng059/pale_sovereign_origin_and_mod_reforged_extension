@@ -295,8 +295,17 @@ pub(super) fn try_movement(
                 }
             }
         } else {
-            let all_flee_unreach_s = n_active_foes == 0
-                && foes.iter().all(|&fi| is_unreachable_fleeing_foe(b, uid, fi));
+            // Movement scoring sees the same foes and open flanks at every destination.
+            let mut targets = 0u64;
+            for &fi in foes {
+                let eligible = if n_active_foes == 0 {
+                    !is_unreachable_fleeing_foe(b, uid, fi)
+                } else {
+                    b.actors[fi].morale != MORALE_FLEEING
+                };
+                if eligible { targets |= 1u64 << fi; }
+            }
+            let all_flee_unreach_s = n_active_foes == 0 && targets == 0;
             if all_flee_unreach_s && !standing_in_fire {
                 return Some(0);
             }
@@ -316,7 +325,7 @@ pub(super) fn try_movement(
                         n_ranged_allies_m += 1;
                     }
                     if !al.is_ranged() && !al.is_chief() {
-                        let az = zoc_count_at(b, al.tile, side);
+                        let az = ctx.actor_zoc(b, j);
                         if az > 0 {
                             engaged_allies_m += 1;
                         } else if !al.is_summon() && al.has_shield() {
@@ -325,28 +334,26 @@ pub(super) fn try_movement(
                     }
                 }
             }
-            let mut cur_open_ed = 99i32;
-            for &fi in foes {
-                let fe = &b.actors[fi];
-                if (n_active_foes > 0 && fe.morale == MORALE_FLEEING)
-                    || (n_active_foes == 0 && is_unreachable_fleeing_foe(b, uid, fi))
-                {
-                    continue;
-                }
-                let has_open_nb = (0..6).any(|d0| {
-                    let nb = b.map.neighbors[fe.tile as usize][d0];
-                    nb >= 0 && b.occ_actor[nb as usize] < 0 && b.map.static_blocked[nb as usize] == 0
-                        && (b.map.levels[nb as usize] - b.map.levels[fe.tile as usize]).abs() <= 1
-                });
-                if has_open_nb {
-                    cur_open_ed = cur_open_ed.min(b.map.tile_dist(a.tile, fe.tile));
-                }
-            }
             let rear_hill_out_of_reach = !a.is_ranged()
                 && !a.is_chief()
                 && min_ed > ideal
                 && (b.round >= 3
                     || (engaged_allies_m >= 1 && (b.round >= 2 || a.wait_spent != 0)));
+            let mut cur_open_ed = 99i32;
+            let mut open_flanks = 0u64;
+            if rear_hill_out_of_reach {
+                for &fi in foes {
+                    if targets & (1u64 << fi) == 0 { continue; }
+                    let ft = b.actors[fi].tile as usize;
+                    if b.map.neighbors[ft].iter().any(|&nb| {
+                        nb >= 0 && b.occ_actor[nb as usize] < 0 && b.map.static_blocked[nb as usize] == 0
+                            && (b.map.levels[nb as usize] - b.map.levels[ft]).abs() <= 1
+                    }) {
+                        open_flanks |= 1u64 << fi;
+                        cur_open_ed = cur_open_ed.min(b.map.tile_dist(a.tile, ft as i16));
+                    }
+                }
+            }
             let cur_lw_b = if (a.perks & PERK_LONE_WOLF) != 0 {
                 if b.actor_lone_wolf_valid_pos(uid) { 18.0 } else { -18.0 }
             } else if b.tile_breaks_allied_lone_wolf(uid, a.tile) {
@@ -392,25 +399,15 @@ pub(super) fn try_movement(
                     }
                 }
             }
-            let mut front_melee_d_m = 99i32;
-            let mut engaged_front_tiles_m: Vec<i16> = Vec::new();
-            if is_live_ranged_m {
-                for j in 0..b.n_actors {
-                    if j == uid { continue; }
-                    let al = &b.actors[j];
-                    if al.alive() && !al.non_combatant() && al.side == side && !al.is_summon() && !al.is_ranged() && !al.is_chief() && al.tile >= 0 {
-                        for &fi in foes {
-                            front_melee_d_m = front_melee_d_m.min(b.map.tile_dist(al.tile, b.actors[fi].tile));
-                        }
-                        if al.morale != MORALE_FLEEING && zoc_count_at(b, al.tile, side) > 0 {
-                            engaged_front_tiles_m.push(al.tile);
-                        }
-                    }
-                }
-            }
+            let (front_melee_d_m, engaged_front_tiles_m) = if is_live_ranged_m {
+                let front = ctx.front_line(b);
+                (front.nearest_foe, &front.tiles[..front.len])
+            } else {
+                (99, &[][..])
+            };
             let min_eng_ally_dist_m = |tile: i16| -> i32 {
                 let mut d_min = 99i32;
-                for &et in &engaged_front_tiles_m {
+                for &et in engaged_front_tiles_m {
                     d_min = d_min.min(b.map.tile_dist(tile, et));
                 }
                 d_min
@@ -639,22 +636,11 @@ pub(super) fn try_movement(
                 let mut hits_heavy_arm_melee = false;
                 for &fi in foes {
                     let fe = &b.actors[fi];
-                    if (n_active_foes > 0 && fe.morale == MORALE_FLEEING)
-                        || (n_active_foes == 0 && is_unreachable_fleeing_foe(b, uid, fi))
-                    {
-                        continue;
-                    }
+                    if targets & (1u64 << fi) == 0 { continue; }
                     let d = b.map.tile_dist(t, fe.tile);
                     if d < nm { nm = d; }
-                    if rear_hill_out_of_reach && cur_open_ed < 99 {
-                        let has_open_nb = (0..6).any(|d0| {
-                            let nb = b.map.neighbors[fe.tile as usize][d0];
-                            nb >= 0 && b.occ_actor[nb as usize] < 0 && b.map.static_blocked[nb as usize] == 0
-                                && (b.map.levels[nb as usize] - b.map.levels[fe.tile as usize]).abs() <= 1
-                        });
-                        if has_open_nb && d < dst_open_ed {
-                            dst_open_ed = d;
-                        }
+                    if cur_open_ed < 99 && open_flanks & (1u64 << fi) != 0 {
+                        dst_open_ed = dst_open_ed.min(d);
                     }
                     let lvl_hit_ok = pri.is_ranged || (b.map.levels[tu] - b.map.levels[fe.tile as usize]).abs() <= 1;
                     if can_afford_pri_m && d >= pri.min_r && d <= pri.max_r && lvl_hit_ok {
@@ -833,7 +819,7 @@ pub(super) fn try_movement(
                             && !fe_h.is_ranged()
                             && !fe_h.is_stunned()
                             && !fe_h.is_rooted()
-                            && zoc_count_at(b, fe_h.tile, fe_h.side) == 0
+                            && ctx.actor_zoc(b, fi_h) == 0
                             && b.map.tile_dist(t, fe_h.tile) <= 2
                     });
                     if !has_unpinned_melee_near2 {
@@ -863,7 +849,7 @@ pub(super) fn try_movement(
                                         && !fe.is_ranged()
                                         && (fe.flags & FL_HVT_CASTER) == 0
                                         && !fe.is_chief()
-                                        && zoc_count_at(b, fe.tile, fe.side) == 0
+                                        && ctx.actor_zoc(b, fi) == 0
                                         && {
                                             let reach_nb = if fe.is_turn_done == 0 && fe.ap >= 7 { 3 } else { 2 };
                                             b.map.tile_dist(nb, fe.tile) <= reach_nb
@@ -924,7 +910,7 @@ pub(super) fn try_movement(
                                     && !fe.is_ranged()
                                     && (fe.flags & FL_HVT_CASTER) == 0
                                     && !fe.is_chief()
-                                    && zoc_count_at(b, fe.tile, fe.side) == 0
+                                    && ctx.actor_zoc(b, fi) == 0
                                 {
                                     let reach_nb = if fe.is_turn_done == 0 && fe.ap >= 7 { 3 } else { 2 };
                                     if b.map.tile_dist(nb, fe.tile) <= reach_nb

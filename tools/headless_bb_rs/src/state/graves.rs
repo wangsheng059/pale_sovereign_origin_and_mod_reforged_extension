@@ -14,6 +14,16 @@ pub struct Graves {
     pub infected: Vec<(u16, i16, i16)>,
 }
 
+impl Graves {
+    pub(super) fn reset_from(&mut self, source: &Self) {
+        let Self { chanted, unseen_chant, barrows, infected } = source;
+        self.chanted = *chanted;
+        self.unseen_chant = *unseen_chant;
+        self.barrows.clone_from(barrows);
+        self.infected.clone_from(infected);
+    }
+}
+
 impl FlatBattleState {
     /// Settle who hears a shaman. Nobody who does stays Confident.
     pub fn hear_chants(&mut self) {

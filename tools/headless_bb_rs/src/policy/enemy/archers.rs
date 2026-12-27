@@ -129,7 +129,11 @@ const SHIFT: f32 = 0.75;
 /// better. Plain shots stay with the ordinary policy.
 pub(super) fn burn(b: &mut FlatBattleState, uid: usize) -> Option<u8> {
     let a = &b.actors[uid];
-    if !a.is_ranged() || a.mount.riding || !a.may_shoot(zoc_count_at_layer(b, a.tile, a.side, a.is_airborne()) as i32) {
+    if !a.is_ranged() || a.mount.riding
+        || !a.skill_slots[..usize::from(a.n_skill_slots).min(MAX_SKILL_SLOTS)].iter().any(|s|
+            s.ssid == SSID_SECONDARY_ATTACK && s.sec_flags16() & SEC_FL_FLAMING_ARROWS != 0)
+        || !a.may_shoot(zoc_count_at_layer(b, a.tile, a.side, a.is_airborne()))
+    {
         return None;
     }
     let (shots, origin, fresh) = (shots(a), a.tile, a.tiles_moved == 0 && a.used_skill == 0);

@@ -49,10 +49,17 @@ pub(super) fn own_blow(b: &FlatBattleState, uid: usize) -> Option<f32> {
 }
 
 pub(super) fn step(b: &mut FlatBattleState, uid: usize) -> Option<u8> {
-    if !faces_riders(b, uid) {
+    let a = &b.actors[uid];
+    let wall = a.skills & SK_SPEARWALL != 0 && !a.is_ranged() && a.disarm_turns == 0;
+    let pull = a.skill_slots[..usize::from(a.n_skill_slots).min(MAX_SKILL_SLOTS)]
+        .iter().any(|s| can_unhorse(s.ssid));
+    if !(wall || pull) || !faces_riders(b, uid) {
         return None;
     }
-    unhorse(b, uid).or_else(|| brace(b, uid))
+    if pull {
+        if let Some(action) = unhorse(b, uid) { return Some(action); }
+    }
+    if wall { brace(b, uid) } else { None }
 }
 
 /// `AI.findBestStrikeOption` in place of a plain attack somebody else has decided on. False: he strikes as before.
@@ -82,6 +89,10 @@ pub(crate) fn cavalry_weight(b: &FlatBattleState, uid: usize, foe: usize, p: &At
     weight * if polearm && t.mount.exposed { 1.15 } else { 1.0 }
 }
 
+fn can_unhorse(ssid: u8) -> bool {
+    matches!(ssid, SSID_HOOK | SSID_REPEL | SSID_KNOCK_BACK | SSID_SERPENT_HOOK | SSID_RF_NET_PULL)
+}
+
 /// Pulls a rider off a mount that is nearly spent, when that beats a blow.
 fn unhorse(b: &mut FlatBattleState, uid: usize) -> Option<u8> {
     let a = &b.actors[uid];
@@ -99,7 +110,7 @@ fn unhorse(b: &mut FlatBattleState, uid: usize) -> Option<u8> {
     let mut best: Option<(f32, usize, usize)> = None;
     for i in 0..usize::from(a.n_skill_slots).min(MAX_SKILL_SLOTS) {
         let ssid = a.skill_slots[i].ssid;
-        if !matches!(ssid, SSID_HOOK | SSID_REPEL | SSID_KNOCK_BACK | SSID_SERPENT_HOOK | SSID_RF_NET_PULL)
+        if !can_unhorse(ssid)
             || a.is_live_slot_idx_root_unusable(i) || a.disarm_turns != 0 && ssid != SSID_KNOCK_BACK
         {
             continue;

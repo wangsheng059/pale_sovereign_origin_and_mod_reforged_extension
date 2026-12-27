@@ -74,29 +74,46 @@ pub(super) fn step(b: &mut FlatBattleState, uid: usize) -> Option<u8> {
     if is_sacrifice_victim(&b.actors[uid]) && b.has_own_ai(uid) && !b.is_mirror {
         return Some(keep_to_priest(b, uid));
     }
-    // Nothing outweighs a sacrifice (10,000 points).
-    let slots = 0..usize::from(b.actors[uid].n_skill_slots).min(MAX_SKILL_SLOTS);
-    let mut slots: Vec<usize> = slots.collect();
-    slots.sort_by_key(|&i| b.actors[uid].skill_slots[i].ssid != SSID_SACRIFICE);
-    for slot in slots {
-        let act = match b.actors[uid].skill_slots[slot].ssid {
-            SSID_SUMMON_CULT => reinforce,
-            SSID_SACRIFICE => sacrifice,
-            SSID_RATTLE => rattle,
-            SSID_CATCH => catch,
-            SSID_DARK_CHANT => chant,
-            SSID_LAY_HANDS => lay_hands,
-            SSID_MONK_KICK => kick,
-            SSID_SECONDARY_ATTACK if b.actors[uid].talents.has(Talent::HeavyStone) => heavy_stone,
-            _ => continue,
-        };
+    // Index only supported actions. Lower bits visit sacrifices first, then
+    // the remaining slots in their original order, with no allocation or sort.
+    const { assert!(MAX_SKILL_SLOTS <= 32) };
+    let a = &b.actors[uid];
+    let mut actions = 0u64;
+    for (i, skill) in a.skill_slots[..usize::from(a.n_skill_slots).min(MAX_SKILL_SLOTS)].iter().enumerate() {
+        if cult_action(a, skill.ssid).is_some() {
+            actions |= 1u64 << (i + if skill.ssid == SSID_SACRIFICE { 0 } else { 32 });
+        }
+    }
+    if actions == 0 {
+        return None;
+    }
+    while actions != 0 {
+        let slot = actions.trailing_zeros() as usize % 32;
+        actions &= actions - 1;
         let a = &b.actors[uid];
+        let Some(act) = cult_action(a, a.skill_slots[slot].ssid) else { continue };
         let (ap, fat) = a.slot_ap_fat_by_idx(slot);
         if a.ap >= ap && a.can_afford_skill_fat(fat) && !a.is_live_slot_idx_root_unusable(slot) && act(b, uid, slot) {
             return Some(1);
         }
     }
     support(b, uid)
+}
+
+type CultAction = fn(&mut FlatBattleState, usize, usize) -> bool;
+
+fn cult_action(a: &FlatActor, ssid: u8) -> Option<CultAction> {
+    Some(match ssid {
+        SSID_SUMMON_CULT => reinforce,
+        SSID_SACRIFICE => sacrifice,
+        SSID_RATTLE => rattle,
+        SSID_CATCH => catch,
+        SSID_DARK_CHANT => chant,
+        SSID_LAY_HANDS => lay_hands,
+        SSID_MONK_KICK => kick,
+        SSID_SECONDARY_ATTACK if a.talents.has(Talent::HeavyStone) => heavy_stone,
+        _ => return None,
+    })
 }
 
 fn pay(b: &mut FlatBattleState, uid: usize, slot: usize) {

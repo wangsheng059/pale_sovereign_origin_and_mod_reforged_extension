@@ -486,6 +486,85 @@ fn flight_wingspan_exposure_bypasses_rider_armor_and_respects_skeletal_fire_holy
 }
 
 #[test]
+fn flight_reachability_matches_public_search_when_all_units_are_visible() {
+    // Alternate posture and budgets on the same worker to catch stale reachability.
+    for airborne in [true, false, true] {
+        let b = build_board(2, false, vec![
+            base_unit(1, 0, 5, 5),
+            flying_rider_json(2, 0, 5, 6, "golden_eagle", "raptor", 3, airborne, 1, 1.12, 0.60, 5),
+            solo_flyer_json(3, 0, 6, 5, !airborne, 5, 5, 5),
+            solo_flyer_json(4, 1, 5, 7, true, 5, 5, 5),
+            base_unit(5, 1, 7, 5),
+        ], vec![json!([6, 6, 2, 0, 0, 0, 0])]);
+        assert_eq!(b.actors[1].is_airborne(), airborne);
+        let view = PublicBoardView::from_state(&b);
+        for uid in 0..3 {
+            for ap in [9, 1, 6, 2, 9] {
+                let fast = crate::hex::compute_reachable(&b, uid, ap);
+                let reference = crate::hex::compute_reachable_view(&view, uid, ap);
+                assert_eq!(fast.n_reach, reference.n_reach);
+                assert_eq!(fast.reachable, reference.reachable);
+                assert_eq!(fast.best_ap, reference.best_ap);
+                assert_eq!(fast.best_fat, reference.best_fat);
+                assert_eq!(fast.best_steps, reference.best_steps);
+            }
+        }
+    }
+}
+
+#[test]
+fn air_transit_and_hover_respect_terrain_fatigue_and_alternate_approaches() {
+    let mut b = build_board(3, false, vec![
+        flying_rider_json(1, 0, 8, 8, "golden_eagle", "raptor", 3, true, 1, 1.12, 0.60, 7),
+        base_unit(2, 1, 8, 10),
+        solo_flyer_json(3, 1, 10, 8, true, 5, 5, 5),
+        solo_flyer_json(4, 0, 6, 8, true, 5, 5, 5),
+    ], vec![]);
+    let start = b.actors[0].tile as usize;
+    let map = std::sync::Arc::make_mut(&mut b.map);
+    let neighbors = map.neighbors[start].map(|n| n as usize);
+    map.tile_types[neighbors[0]] = 10; // Deep water.
+    map.tile_types[neighbors[1]] = 1; // Impassable.
+    map.static_blocked[neighbors[2]] = 1;
+    map.levels[neighbors[3]] = 4;
+    map.levels[neighbors[4]] = 2;
+    for left in [2, 3, 6, 9, 18] {
+        b.actors[0].mount.fat = b.actors[0].mount.fat_max - left;
+        let view = PublicBoardView::from_state(&b);
+        for ap in [1, 2, 3, 4, 7, 10] {
+            let got = crate::hex::compute_reachable(&b, 0, ap);
+            let expected = crate::hex::compute_reachable_view(&view, 0, ap);
+            assert_eq!(got.n_reach, expected.n_reach);
+            assert_eq!(got.reachable, expected.reachable);
+            assert_eq!(got.best_ap, expected.best_ap);
+            assert_eq!(got.best_fat, expected.best_fat);
+            assert_eq!(got.best_steps, expected.best_steps);
+            for &nb in &neighbors[..3] { assert_eq!(got.best_ap[nb], 999); }
+            if ap >= 4 && left >= 6 { assert_eq!(got.best_steps[neighbors[3]], 2); }
+        }
+    }
+}
+
+#[test]
+fn fleeing_solo_flyer_avoids_both_layers_and_keeps_first_tied_destination() {
+    let mut b = build_board(3, false, vec![
+        solo_flyer_json(1, 0, 8, 8, true, 5, 5, 5),
+        base_unit(2, 1, 8, 11),
+        solo_flyer_json(3, 1, 8, 5, true, 5, 5, 5),
+        base_unit(4, 0, 6, 9),
+    ], vec![]);
+    b.actors[0].morale = MORALE_FLEEING;
+    let grid = crate::hex::compute_reachable(&b, 0, b.actors[0].ap);
+    let distance = |t| b.map.tile_dist(t, b.actors[1].tile).min(b.map.tile_dist(t, b.actors[2].tile));
+    let destinations = &grid.reachable[..grid.n_reach];
+    let safest = destinations.iter().copied().map(distance).max().unwrap();
+    let tied: Vec<_> = destinations.iter().copied().filter(|&t| distance(t) == safest).collect();
+    assert!(tied.len() > 1);
+    assert_eq!(step_flyer(&mut b, 0), Some(1));
+    assert_eq!(b.actors[0].tile, tied[0]);
+}
+
+#[test]
 fn flight_positioning_zoc_surround_and_pass_under_with_ground_oa() {
     let g_walker = base_unit(1, 0, 5, 5);
     let air_foe = solo_flyer_json(2, 1, 5, 6, true, 5, 5, 5);
@@ -735,6 +814,51 @@ fn flight_crash_falls_nets_giant_immunity_anti_double_dismount_stuns_sleep_and_m
     assert_eq!(b_md.actors[0].hp, 48, "mount destroyed aloft deals 100% Full (24 + 14*2 = 52) to rider");
     apply_aerial_mount_death_fall(&mut b_md, 2);
     assert_eq!(b_md.actors[2].hp, 100 - 41, "obsidian plate reduces 52 rider fall by 20% to floor(52 * 0.80) = 41");
+}
+
+#[test]
+fn indexed_charge_routes_match_exhaustive_plans_in_order() {
+    let plans = |b: &FlatBattleState, spectral| {
+        let launch = Launch { tile: b.actors[0].tile, ap: 0, fat: 0 };
+        let mut result = Vec::new();
+        each_charge(b, 0, &launch, 1, spectral, |p| result.push(p));
+        result
+    };
+    for (x, y) in [(8, 8), (9, 9), (1, 1)] {
+        for (air, target_air) in [(false, false), (true, false), (true, true)] {
+            let rider = flying_rider_json(1, 0, x, y, "bone_dragon", "wyvern", 5, air, -1, 1.4, 0.8, 11);
+            let foe = solo_flyer_json(2, 1, 5, 5, target_air, 5, 5, 5);
+            let mut b = build_board(3, false, vec![rider, foe], vec![]);
+            if !air {
+                b.actors[0].flight = FlightState::default();
+                b.actors[0].mount.charge.range = 6;
+            }
+            let origin = b.actors[0].tile;
+            let map = std::sync::Arc::make_mut(&mut b.map);
+            for i in 0..map.n_tiles {
+                if i % 11 == 0 { map.levels[i] = 2; }
+                if i % 13 == 0 { map.static_blocked[i] = 1; }
+            }
+            let mut legal = 0;
+            for tile in 0..b.map.n_tiles {
+                if tile as i16 == origin || b.map.tile_dist(origin, tile as i16) > 7 { continue; }
+                b.occ_actor[b.actors[1].tile as usize] = -1;
+                b.actors[1].tile = tile as i16;
+                b.occ_actor[tile] = 1;
+                for turn in [ChargeTurn::None, ChargeTurn::Last, ChargeTurn::Any] {
+                    b.actors[0].mount.charge.turn = turn;
+                    for spectral in [false, true] {
+                        std::sync::Arc::make_mut(&mut b.map).regular_hex_grid = false;
+                        let expected = plans(&b, spectral);
+                        std::sync::Arc::make_mut(&mut b.map).regular_hex_grid = true;
+                        assert_eq!(plans(&b, spectral), expected, "from {origin} to {tile}, {turn:?}, spectral={spectral}");
+                        legal += expected.len();
+                    }
+                }
+            }
+            assert!(legal > 0);
+        }
+    }
 }
 
 #[test]

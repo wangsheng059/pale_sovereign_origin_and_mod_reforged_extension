@@ -1782,3 +1782,28 @@ pub fn eval_afterstate_batched_gpu(
     let (_e, v, a) = eval_afterstate_batched_gpu_full(states, n_in, false, want_aux)?;
     Ok((v, a))
 }
+
+#[test]
+fn compact_repacking_clears_rows_columns_features_and_unused_boards() {
+    use crate::search::{CompactBoardState, F_ENT, F_GLOBAL, F_PAIR};
+    for n in [32, 64] {
+        for width in [60, F_ENT, F_ENT + 2] {
+            let mut ent = vec![42.0; 16 * n * width];
+            let mut pairs = vec![42.0; 16 * n * n * F_PAIR];
+            let mut glob = vec![42.0; 16 * F_GLOBAL];
+            let mut boards = vec![CompactBoardState {
+                n_ent: n as u8, ent: vec![3.0; n * F_ENT], geom: vec![1; n * 6],
+                los_u64: vec![u64::MAX; n], glob: [5.0; F_GLOBAL],
+            }; 16];
+            fill_compact_states_parallel(&mut ent, &mut pairs, &mut glob, &boards, 16, n, width, true);
+            boards[0].n_ent = 1;
+            boards[0].los_u64[0] = 0;
+            fill_compact_states_parallel(&mut ent, &mut pairs, &mut glob, &boards[..1], 16, n, width, false);
+            assert!(ent[..width.min(F_ENT)].iter().all(|&v| v == 3.0));
+            assert!(ent[width.min(F_ENT)..].iter().all(|&v| v == 0.0));
+            assert_eq!(pairs[5], 0.0);
+            assert!(pairs[F_PAIR..].iter().all(|&v| v == 0.0));
+            assert!(glob[F_GLOBAL..].iter().all(|&v| v == 0.0));
+        }
+    }
+}

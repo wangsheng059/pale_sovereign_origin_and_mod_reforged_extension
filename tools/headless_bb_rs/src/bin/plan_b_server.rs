@@ -181,6 +181,9 @@ fn round_dec(v: f64, places: i32) -> f64 {
 /// Fail-closed (>64 Scheme A): rejects `actors.len() > MAX_ACTORS` and missing `rootId` instead of truncating or defaulting to slot 0.
 fn normalize_live_json(payload: &Value) -> Result<(Value, usize, Vec<Value>, i64, i64), String> {
     if let Some(Value::Array(actors_arr)) = payload.get("actors") {
+        if actors_arr.is_empty() {
+            return Err("empty_actors".to_string());
+        }
         if actors_arr.len() > MAX_ACTORS {
             return Err(format!(
                 "actors_overflow: {} > MAX_ACTORS ({})",
@@ -301,6 +304,9 @@ fn normalize_live_json(payload: &Value) -> Result<(Value, usize, Vec<Value>, i64
         .and_then(|v| v.as_array())
         .cloned()
         .unwrap_or_default();
+    if units.is_empty() {
+        return Err("empty_actors".to_string());
+    }
     if units.len() > MAX_ACTORS {
         return Err(format!(
             "actors_overflow: {} > MAX_ACTORS ({})",
@@ -438,7 +444,7 @@ fn normalize_live_json(payload: &Value) -> Result<(Value, usize, Vec<Value>, i64
 }
 
 /// 1:1 port of `tools/headless_bb/rollout_server.py::evaluate_plan_b_rust_gpu`.
-fn evaluate_plan_b_gen81(payload: &Value, req_body_bytes: usize, default_budget_ms: i64, st: &ServerState) -> Value {
+fn evaluate_plan_b_gen81(payload: &Value, req_body_bytes: usize, default_budget_ms: i64, st: &ServerState, max_sims: u32) -> Value {
     let t0 = Instant::now();
     let wide_budget = val_bool(payload, "wide_budget", val_bool(payload, "wideBudget", st.wide_budget));
     let max_budget_cap = if wide_budget { 4000 } else { 1050 };
@@ -629,7 +635,7 @@ fn evaluate_plan_b_gen81(payload: &Value, req_body_bytes: usize, default_budget_
     // Shared Rust Plan B decision core (1:1 identical with offline pure-Rust evaluator `plan_b_eval.rs`)!
     let dec_cfg = PlanBDecisionConfig {
         budget_ms,
-        max_sims: 0,
+        max_sims,
         n_beliefs,
         mode_macro,
         fallback_regime,
@@ -1295,7 +1301,7 @@ fn handle_client(stream: TcpStream, st: Arc<ServerState>) {
                         if let Some(_guard) = guard_opt {
                             let eval_t0 = Instant::now();
                             let out = match panic::catch_unwind(AssertUnwindSafe(|| {
-                                evaluate_plan_b_gen81(&payload, body_bytes.len(), default_budget, &st)
+                                evaluate_plan_b_gen81(&payload, body_bytes.len(), default_budget, &st, 0)
                             })) {
                                 Ok(val) => val,
                                 Err(panic_payload) => {
@@ -1385,8 +1391,8 @@ fn run_self_test(st: &ServerState) -> Result<(), String> {
         "mode_macro": false
     });
     // Warmup + verify
-    let _ = evaluate_plan_b_gen81(&sample, 0, 120, st);
-    let r = evaluate_plan_b_gen81(&sample, 0, 160, st);
+    let _ = evaluate_plan_b_gen81(&sample, 0, 120, st, 0);
+    let r = evaluate_plan_b_gen81(&sample, 0, 160, st, 0);
     if !val_bool(&r, "ok", false) {
         return Err(format!("self-test failed: {r}"));
     }
@@ -1435,6 +1441,7 @@ fn server_main() {
     let mut audit_4table_arg: Option<String> = std::env::var("BB_AUDIT_4TABLE_LOG").ok().filter(|s| !s.trim().is_empty());
     let mut force_cpu = false;
     let mut self_test_only = false;
+    let mut replay_cap = None;
     let mut enable_fast_screen = DEFAULT_ENABLE_FAST_SCREEN;
     let mut fast_screen_p0 = DEFAULT_FAST_SCREEN_P0;
     let mut fast_screen_p2_max = DEFAULT_FAST_SCREEN_P2_MAX;
@@ -1494,6 +1501,13 @@ fn server_main() {
             "--cpu" => {
                 force_cpu = true;
                 i += 1;
+            }
+            "--replay-stdin" => {
+                // Offline only. HTTP callers cannot override the time budget with a simulation cap.
+                replay_cap = Some(args.get(i + 1).and_then(|v| v.parse::<u32>().ok())
+                    .unwrap_or_else(|| { eprintln!("--replay-stdin requires a simulation cap (0 for timed)"); std::process::exit(2) }));
+                self_test_only = true;
+                i += 2;
             }
             "--self-test" => {
                 self_test_only = true;
@@ -1969,6 +1983,18 @@ fn server_main() {
             std::process::exit(1);
         }
     }
+    if let Some(cap) = replay_cap {
+        headless_bb_rs::search::planb_profile_reset();
+        for line in std::io::stdin().lock().lines() {
+            let line = line.expect("read replay request");
+            let payload: Value = serde_json::from_str(&line).expect("one JSON request per line");
+            let result = evaluate_plan_b_gen81(&payload, line.len(), 500, &state, cap);
+            println!("REPLAY {result}");
+        }
+        if headless_bb_rs::search::planb_profile_enabled() {
+            eprintln!("PROFILE {}", headless_bb_rs::search::planb_profile_summary_json());
+        }
+    }
     if self_test_only {
         return;
     }
@@ -2098,5 +2124,41 @@ mod tests {
         assert_eq!(dy_c, st.map.pos_y[corpse_tile] as i64);
         let (dx_u, dy_u) = resolve_wire_dest_xy(&st, 10, 10, MON_CRUSADER_KIND, 1, CRUS_SUB_SANCTIFY);
         assert_eq!((dx_u, dy_u), (CRUS_SUB_SANCTIFY as i64, -1));
+    }
+
+    #[test]
+    fn empty_actors_warmup_payload_and_zero_actor_state_do_not_panic() {
+        // 1. `run_suite.py` PlanBSidecar warmup payload (`{"modeMacro":true,"round":1,"actors":[]}`)
+        //    and legacy `compact_state.units: []` must fail closed with `"empty_actors"` (no OOB abort).
+        let warmup = json!({"modeMacro": true, "round": 1, "actors": []});
+        assert_eq!(normalize_live_json(&warmup), Err("empty_actors".to_string()));
+        let legacy_empty = json!({"modeMacro": true, "round": 1, "compact_state": {"units": []}});
+        assert_eq!(normalize_live_json(&legacy_empty), Err("empty_actors".to_string()));
+
+        // 2. Direct calls on a 0-actor `FlatBattleState` must safely return fallback candidates / decisions.
+        let empty_doc = json!({"w": 12, "h": 12, "round": 1, "actors": [], "tiles": []});
+        let (mut st, parsed_root, _) =
+            parse_live_public_value_with_skill_maps(&empty_doc, 7).expect("parse 0-actor state");
+        assert_eq!(st.n_actors, 0);
+        assert_eq!(st.actors.len(), 0);
+        assert_eq!(parsed_root, 0);
+
+        let cands = headless_bb_rs::policy::generate_candidates_rs(&st, 0, 16);
+        assert_eq!(cands.len(), 1);
+        assert_eq!(cands[0].kind, 0);
+        let unpruned = generate_candidates_unpruned_rs(&st, 0);
+        assert_eq!(unpruned.len(), 1);
+        assert_eq!(headless_bb_rs::policy::step_actor_regime(&mut st, 0, 0), 0);
+
+        let mut cfg = PlanBDecisionConfig::default();
+        cfg.mode_macro = true;
+        let dec_macro = decide_plan_b_on_state(&st, 0, &cfg);
+        assert!(dec_macro.mode_macro);
+        assert_eq!(dec_macro.total_sims, 0);
+
+        cfg.mode_macro = false;
+        let dec_atomic = decide_plan_b_on_state(&st, 0, &cfg);
+        assert!(!dec_atomic.mode_macro);
+        assert_eq!(dec_atomic.total_sims, 0);
     }
 }

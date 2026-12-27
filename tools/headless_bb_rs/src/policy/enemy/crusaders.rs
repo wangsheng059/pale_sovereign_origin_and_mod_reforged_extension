@@ -40,6 +40,13 @@ pub(super) fn step(b: &mut FlatBattleState, uid: usize) -> Option<u8> {
     let a = &b.actors[uid];
     let on_foot = !a.mount.riding || a.is_ranged();
     let crusader = a.tac_abil_mask & TAC_CRUS_ANY != 0;
+    // Devastating attacks can also belong to a non-crusader.
+    if !crusader && (!on_foot || !a.skill_slots[..usize::from(a.n_skill_slots).min(MAX_SKILL_SLOTS)]
+        .iter().any(|s| s.ssid == SSID_DEVASTATING_SWEEP
+            || s.ssid == SSID_SECONDARY_ATTACK && s.sec_flags16() & SEC_FL_DEVASTATING_BLOW != 0))
+    {
+        return None;
+    }
     let mut rites: Vec<(f32, Rite)> = Vec::new();
     let mut offer = |score: f32, rite: Option<Rite>| rites.extend(rite.map(|r| (score, r)));
     if crusader {

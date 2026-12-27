@@ -123,3 +123,27 @@ fn a_shooter_finds_his_place_before_the_first_shot() {
     assert!(moves::open_turn(&mut b, 0).is_none() && moves::shoots_from_here(&b, 0));
     assert!(!moves::shoots_from_here(&field(10, 4), 0), "what is thrown by hand flies four tiles");
 }
+
+#[test]
+fn interleaved_walks_keep_their_own_frontier_and_one_draw_per_choice() {
+    let mut b = scene(vec![unit(1, 1, 3, 5), unit(2, 0, 9, 5)]);
+    on_actor_turn_start(&mut b, 0);
+    let grid = compute_reachable(&b, 0, 9);
+    let mut expected = b.fast_clone(137);
+    let goal = moves::pick_tile(&mut expected, 0, &grid);
+    assert!(goal.is_some());
+    for budget in [0, 2, 9, 3, 0] {
+        let mut other = b.fast_clone(829);
+        let mut rng = other.rng;
+        rng.next_f32();
+        let shorter = compute_reachable(&other, 1, budget);
+        let chosen = moves::pick_tile(&mut other, 1, &shorter);
+        assert_eq!(other.rng.state, rng.state);
+        assert_eq!(chosen.is_some(), shorter.n_reach > 0);
+        let mut again = b.fast_clone(137);
+        let fresh = compute_reachable(&again, 0, 9);
+        assert_eq!(fresh.reachable, grid.reachable);
+        assert_eq!(moves::pick_tile(&mut again, 0, &fresh), goal);
+        assert_eq!(again.rng.state, expected.rng.state);
+    }
+}

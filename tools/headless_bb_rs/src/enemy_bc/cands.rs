@@ -1500,7 +1500,7 @@ pub fn generate_enemy_bc_cands_mode(
                     let nb = b.map.neighbors[a.tile as usize][dir];
                     if nb < 0 || b.occ_actor[nb as usize] < 0 { continue; }
                     let au = b.occ_actor[nb as usize] as usize;
-                    if au == uid || !b.actors[au].alive() || b.actors[au].side != side || b.actors[au].is_rooted() { continue; }
+                    if !crate::policy::rotation_pair_ok(b, uid, au) { continue; }
                     let al = &b.actors[au];
                     let al_zoc = zoc_count_at(b, al.tile, side);
                     let sc = (1.0 - al.hp_pct()) * 40.0 + if al.is_ranged() || (al.flags & FL_HVT_CASTER) != 0 { 25.0 } else { 0.0 }

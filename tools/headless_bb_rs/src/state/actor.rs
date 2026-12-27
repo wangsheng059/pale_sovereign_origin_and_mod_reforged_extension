@@ -101,7 +101,9 @@ impl Taste {
     }
 }
 
-/// Compact `Copy` actor state (~216 bytes, zero pointers/heap allocations).
+/// Keep the frequently scanned identity, combat and layer fields together.
+/// Equipment and skill tables remain independently mutable in each simulation.
+#[repr(C)]
 #[derive(Copy, Clone, Debug)]
 pub struct FlatActor {
     pub uid: u16,
@@ -124,6 +126,7 @@ pub struct FlatActor {
     pub fat_rec: i16,
     pub ap: i16,
     pub ap_max: i16,
+    pub flight: FlightState,
     pub body_arm: i16,
     pub body_arm_max: i16,
     pub head_arm: i16,
@@ -685,8 +688,6 @@ pub struct FlatActor {
     pub dav_res_src: [i16; 3],
     /// Currently applied `effects.pale_davkul_resonance_aura` `[bonus_brav, bonus_mdef]`.
     pub dav_res_applied: [i16; 2],
-    /// Compact flight state (`actor.m.PaleFlightState`, 18 bytes `Copy`).
-    pub flight: FlightState,
     /// `perk.rf_kingfisher`: `-1` = unspent, `-2` = spent at snapshot root, `>= 0` = trapped actor uid.
     pub kingfisher_trapped_uid: i8,
 }

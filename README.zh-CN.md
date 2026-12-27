@@ -77,6 +77,7 @@
   ```bash
   cargo build --release --no-default-features --bin plan_b_server
   ```
+  在同一目录运行 `python bench_planb_replay.py --output baseline.json` 记录离线基线，后续构建用 `--compare baseline.json --output candidate.json` 对照。需要本地 Gen 92 录像和 TensorRT FP16 模型。脚本通过 `--replay-stdin 448` 逐行读取请求，不监听端口。另用 `--cap 0` 测默认时间预算。
 
 ## 许可证与第三方内容
 
