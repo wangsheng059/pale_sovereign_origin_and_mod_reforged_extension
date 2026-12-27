@@ -358,7 +358,21 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 c.ok(bp.Pending == null, "no pending promotion");
             }
             catch (err) { c.ok(false, "manager setup failed at " + actors.len() + ": " + err); }
-            foreach (u in actors) T.despawnUnit(u);
+            // The detached tail delegates HP, gear and stats to the body.
+            // Removing only the body leaves combat cleanup with a dangling weak reference.
+            foreach (u in actors)
+            {
+                if (!::MSU.isNull(u) && u.getFlags().has("isChampionLindwurm"))
+                {
+                    local tail = u.getTail();
+                    if (tail != null && !::MSU.isNull(tail))
+                    {
+                        T.despawnUnit(tail);
+                        c.ok(::MSU.isNull(tail) || !tail.isPlacedOnMap(), "tail removed before its owner");
+                    }
+                }
+                T.despawnUnit(u);
+            }
             tm.m.AC_BeastChampionCount = oldBeasts;
             tm.m.BPChampionTotal = oldBP;
         });
