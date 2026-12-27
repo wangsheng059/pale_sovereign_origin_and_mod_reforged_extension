@@ -1494,7 +1494,7 @@ S.Mod.hook("scripts/ui/screens/stronghold/modules/stronghold_screen_misc_module"
         local ret = __original();
         if (S.isActive() && S.isCastle(this.getTown()) && ret != null && ("Requirements" in ret))
         {
-            if (S.getActiveRetinueParties().len() >= 1)
+            if (S.getActiveRetinueParties().len() >= S.retinueLimit())
                 ret.Requirements.NoMercenaries = false;
         }
         return ret;
@@ -1532,7 +1532,7 @@ S.Mod.hook("scripts/ui/screens/stronghold/modules/stronghold_screen_misc_module"
     q.onHireMercenaries = @(__original) function()
     {
         local castle = this.getTown();
-        if (S.isActive() && S.isCastle(castle) && S.getActiveRetinueParties().len() >= 1)
+        if (S.isActive() && S.isCastle(castle) && S.getActiveRetinueParties().len() >= S.retinueLimit())
         {
             this.updateData(["Assets", "MiscModule"]);
             return;
@@ -1788,6 +1788,7 @@ S.isPaleRetinueParty <- function( _party )
 
 S.isCommandableCastleParty <- function( _party )
 {
+    if (_party != null && !::MSU.isNull(_party) && _party.isAlive() && _party.getFlags().has("FH_Retinue")) return true;
     if (_party == null || ::MSU.isNull(_party) || !_party.isAlive())
         return false;
     local flags = _party.getFlags();
@@ -1821,8 +1822,13 @@ S.getPlayerStrongholdUnits <- function()
     return null;
 };
 
+S.retinueLimit <- function()
+{
+    return "FH" in this && "RetinueRegistry" in this.FH ? this.FH.RetinueRegistry.limit() : 1;
+};
 S.getActiveRetinueParties <- function()
 {
+    if (this.isActive() && "FH" in this && this.FH.Enabled) return this.FH.RetinueRegistry.list();
     local ret = [];
     if (!this.isActive())
         return ret;
@@ -1845,7 +1851,7 @@ S.getNearbyCommandableParties <- function( _maxDist = 2 )
     local player = ::World.State.getPlayer();
     if (player == null || ::MSU.isNull(player))
         return ret;
-    local units = this.getPlayerStrongholdUnits();
+    local units = "FH" in this && this.FH.Enabled ? this.FH.RetinueRegistry.list(false) : this.getPlayerStrongholdUnits();
     if (units == null)
         return ret;
     local pTile = player.getTile();
@@ -1874,9 +1880,11 @@ S.requisitionPatrol <- function( _party )
         return "这支部队已不在附近，无法传令。";
     if (this.isPaleRetinueParty(_party))
         return "「" + _party.getName() + "」已在随军序列之中。";
+    if (_party.getFlags().has("FH_Retinue"))
+        return this.FH.activateEscort(_party) ? "已征调「"+_party.getName()+"」，预付首日军资。" : "征调失败，请检查名额、距离与军资。";
     local active = this.getActiveRetinueParties();
-    if (active.len() >= 1)
-        return "麾下已有「" + active[0].getName() + "」随军出征（最多同时征调 1 队随军，与冥卫团合并计算），需先命其归建后方可征调新巡逻队。";
+    if (active.len() >= this.retinueLimit())
+        return "麾下已有「" + active[0].getName() + "」随军出征（最多征调 " + this.retinueLimit() + " 队，含冥卫团和贡赋），需先命其归建后方可征调新巡逻队。";
     if (this.get("Reserve") < this.PatrolDailyCorpseCost || ::World.Assets.getMoney() < this.PatrolDailyMoneyCost)
         return "军资不足：征调巡逻队随军需预付首日维持（1 点防腐尸骸与 300 克朗）。";
 
@@ -1925,6 +1933,11 @@ S.releasePatrolToCastle <- function( _party, _autoUnpaid = false )
 {
     if (_party == null || ::MSU.isNull(_party) || !_party.isAlive())
         return "这支部队已不在大地图上。";
+    if (_party.getFlags().has("FH_Retinue"))
+    {
+        local label=_party.getName();
+        return this.FH.releaseEscort(_party.getFlags().get("FH_Retinue")) ? "「"+label+"」已经归建。" : "这支队伍已经离开。";
+    }
     local castle = this.findPartyHomeCastle(_party);
     local castleName = castle != null ? castle.getName() : "亡灵古堡";
     local flags = _party.getFlags();
@@ -2002,7 +2015,7 @@ S.upkeepFollowingPatrols <- function()
         if (u == null || ::MSU.isNull(u) || !u.isAlive())
             continue;
         local flags = u.getFlags();
-        if (flags.get("PalePatrolFollowing") != true)
+        if (flags.has("FH_Retinue") || flags.get("PalePatrolFollowing") != true)
             continue;
         if (today <= flags.getAsInt("PaleFollowPaidDay"))
             continue;
@@ -2128,7 +2141,7 @@ S.buildPatrolCommandScreen <- function( _screen, _event )
 
     local lines = [];
     lines.push("[img]gfx/ui/events/pale/fort_court.jpg[/img]幽绿的魂火在路侧静静摇曳，古堡派出的亡灵队列停步听候导师的号令。");
-    lines.push("当前随军编制：" + activeRetinues.len() + " / 1 队（与古堡「冥卫团」合并计算）\n随军每日维持：1 点防腐尸骸 + 300 克朗（现有防腐尸骸 " + reserve + " / " + reserveMax + "，克朗 " + money + "）");
+    lines.push("当前随军编制：" + activeRetinues.len() + " / " + this.retinueLimit() + " 队（含冥卫团和免费贡赋）\n付费随军每日维持：1 点防腐尸骸 + 300 克朗（现有防腐尸骸 " + reserve + " / " + reserveMax + "，克朗 " + money + "）");
 
     if (parties.len() == 0)
     {
@@ -2174,7 +2187,7 @@ S.buildPatrolCommandScreen <- function( _screen, _event )
     }
 
     local canAfford = reserve >= this.PatrolDailyCorpseCost && money >= this.PatrolDailyMoneyCost;
-    local capFull = activeRetinues.len() >= 1;
+    local capFull = activeRetinues.len() >= this.retinueLimit();
     local blockedByCap = false;
     local blockedByCost = false;
 
@@ -2184,7 +2197,7 @@ S.buildPatrolCommandScreen <- function( _screen, _event )
         if (this.isPaleRetinueParty(party))
         {
             _screen.Options.push({
-                Text = "命「" + party.getName() + "」解除随军、返回古堡归建",
+                Text = "命「" + party.getName() + "」解除随军、返回驻地归建",
                 function getResult( _ev )
                 {
                     _ev.m.ResultText = S.releasePatrolToCastle(party, false);
@@ -2217,7 +2230,7 @@ S.buildPatrolCommandScreen <- function( _screen, _event )
     }
 
     if (blockedByCap && activeRetinues.len() > 0)
-        lines.push("（提示：当前已有「" + activeRetinues[0].getName() + "」占用唯一随军编制，需先命其归建后才能征调其他巡逻队。）");
+        lines.push("（提示：当前已有「" + activeRetinues[0].getName() + "」等队伍占满随军编制，需先命其归建后才能征调其他巡逻队。）");
     else if (blockedByCost)
         lines.push("（提示：征调巡逻队需至少 1 点防腐尸骸与 300 克朗以支付首日维持。）");
 
@@ -2269,7 +2282,7 @@ S.Mod.hook("scripts/entity/world/party", function(q)
                 id = 60,
                 type = "hint",
                 icon = "ui/icons/special.png",
-                text = "随军出征中：按 [" + keyLabel + "] 可下令解除随军、返回古堡归建"
+                text = "随军出征中：按 [" + keyLabel + "] 可下令解除随军、返回驻地归建"
             });
             ret.push({
                 id = 61,

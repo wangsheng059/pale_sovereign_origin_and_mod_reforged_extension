@@ -138,7 +138,7 @@ F.findUnit <- function( hubID, key, group = "" )
 F.applyRecord <- function( a, u, d, st )
 {
     if (u == null) return;
-    if (d.Kind=="court" && this.D.Day<this.D.Court.AlertUntil && !a.getFlags().has("FH_Alert") && this.findUnit(d.SourceHubUID,d.UnitUID)!=null && u.UID==u.UnitUID)
+    if (d.Kind=="court" && this.D.Day<this.D.Court.AlertUntil && !a.getFlags().has("FH_Alert"))
     {
         local home=this.getHub("court");
         if (home.Roster.find(u)!=null)
@@ -173,7 +173,7 @@ F.approveActor <- function( actor, d )
     if (a.m.PaleApprovedMountID != null) return true;
     local m = d.Mount, armor = d.Armor, unit = this.findUnit(d.SourceHubUID,d.UnitUID);
     local st = M.getState(a);
-    if (m != "" && (!(m in M.Mounts) || !M.Enemies.isEnemyMountsEnabled() && d.Role != "grandmaster" || M.getEffectiveMountProps(m).LimitWeight && M.getWeight(a)>30)) m = "";
+    if (m != "" && (!(m in M.Mounts) || !M.Enemies.isEnemyMountsEnabled() && !("Friendly" in d) && d.Role != "grandmaster" || M.getEffectiveMountProps(m).LimitWeight && M.getWeight(a)>30)) m = "";
     if (st != null && st.Riding && st.Mount.ID != m) { M.detach(a); st = null; }
     if (m != "" && (st == null || !st.Riding))
     {
@@ -186,6 +186,12 @@ F.approveActor <- function( actor, d )
     local approved = st != null && st.Riding ? st.Mount.ID : "";
     a.m.PaleApprovedMountID = approved;
     a.getFlags().set("FH_Approved",approved);
+    if ("Friendly" in d)
+    {
+        S.lockAllyLoot(a);
+        a.getFlags().set("FH_NoCapture",true);
+        if (st!=null && st.Record!=null) st.Record.FH_NoCapture <- true;
+    }
     if ("PatrolID" in d)
     {
         a.getFlags().set("FH_PatrolBoss",d.PatrolID);
@@ -388,7 +394,7 @@ F.directTroops <- function( p )
     local mine = [], other = [], h = null, group = null, allies = 0, pets = 0, factions = {};
     foreach (t in p.Entities)
     {
-        if ("FH_Profile" in t && "FH_UnitUID" in t)
+        if ("FH_Profile" in t && "FH_UnitUID" in t && !("FH_Ally" in t))
         {
             local source = this.getHub(t.FH_Profile.SourceHubUID);
             if (source != null)

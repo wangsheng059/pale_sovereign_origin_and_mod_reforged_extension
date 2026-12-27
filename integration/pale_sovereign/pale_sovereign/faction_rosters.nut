@@ -238,7 +238,13 @@ F.resolveUnit <- function( h, u, flight = null, riders = null )
 };
 F.troop <- function( h, u, faction, party = null )
 {
-    local d = this.resolveUnit(h,u), templates = ::Const.World.Spawn.Troops;
+    local d = this.resolveUnit(h,u,null,"Friendly" in u ? true : null), templates = ::Const.World.Spawn.Troops;
+    if ("Friendly" in u)
+    {
+        d.Friendly <- true;
+        d.Penalty=0;
+        if ("BaseScript" in u) d.Mount=S.Flight.isFlyingMount(u.Mount) && !S.Flight.isEnabled()?"":u.Mount;
+    }
     if (!(d.Template in templates)) throw "Missing FH troop " + d.Template;
     local t = clone templates[d.Template];
     if (d.Special != "") t.Script <- "scripts/entity/tactical/enemies/" + d.Special;
@@ -258,6 +264,11 @@ F.troop <- function( h, u, faction, party = null )
     t.PaleMountDecided <- true;
     t.FH_UnitUID <- u.UID;
     t.FH_Profile <- d;
+    if ("Friendly" in d)
+    {
+        t.FH_Ally <- true;
+        t.PaleAlly <- true;
+    }
     t.Callback <- function( actor, tag )
     {
         local flags = actor.getFlags();

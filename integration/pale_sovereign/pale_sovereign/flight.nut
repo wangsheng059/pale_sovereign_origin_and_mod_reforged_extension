@@ -1842,8 +1842,11 @@ F.getHoverFatigue <- function( _actor, _mountID = null, _armorID = null, _wingIn
     }
 
     local cost = baseW + wingPen;
-    if (famID == "giant_bat" && (_isNight != null ? _isNight : this.isNightBattle()))
-        cost -= 3;
+    local night = _isNight != null ? _isNight : this.isNightBattle();
+    if (famID == "giant_bat" && night) cost -= 3;
+    if (night && actor != null && (this.isFlyingRider(actor) || _mountID != null && this.isFlyingMount(_mountID))
+        && "FH" in S && "hasAdvisor" in S.FH && S.FH.hasAdvisor() && actor.getFaction() == ::Const.Faction.Player)
+        cost -= 1;
     return ::Math.max(0, cost);
 };
 

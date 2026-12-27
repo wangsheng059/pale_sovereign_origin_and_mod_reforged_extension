@@ -5,7 +5,7 @@ F.HolyItems <- [
     "weapons/legendary/pale_crusader_radiant_scepter", "armor/legendary/pale_crusader_cardinal_vestment", "helmets/legendary/pale_crusader_cardinal_tiara",
     "weapons/legendary/pale_crusader_judgement_crossbow","armor/legendary/pale_crusader_judgement_coat","helmets/legendary/pale_crusader_judgement_hat"
 ];
-F.CommonItems <- ["helmets/legendary/emperors_countenance","tools/reinforced_throwing_net","misc/spider_silk_item","misc/poison_gland_item",
+F.CommonItems <- ["accessory/poison_item","misc/vampiric_bat_membrane_item","misc/werewolf_pelt_item","helmets/legendary/emperors_countenance","tools/reinforced_throwing_net","misc/spider_silk_item","misc/poison_gland_item",
     "loot/gemstones_item","loot/ornate_tome_item","loot/golden_chalice_item","loot/silver_bowl_item","loot/jeweled_crown_item","trade/spices_item",
     "armor_upgrades/metal_plating_upgrade","armor_upgrades/metal_pauldrons_upgrade","armor_upgrades/horn_plate_upgrade","armor_upgrades/light_padding_replacement_upgrade"];
 foreach (d in F.BossData) F.CommonItems.push("weapons/legendary/pale_fh_" + d.Weapon);

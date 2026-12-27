@@ -80,7 +80,7 @@ F.Upgrades <- {
     sky_altar = ["骸骨飞行骑兵总坛", 10, 1, "loot/ancient_gold_coins_item"],
     eagle_altar = ["葬鹰远征坛", 8, 1, "loot/valuable_furs_item"],
     salt_works = ["沙海炼金工坊", 7, 2, "trade/salt_item"],
-    bat = ["蝠群骸巢", 6, 1, "misc/vampire_dust_item"],
+    bat = ["蝠群骸巢", 6, 1, "misc/vampiric_bat_membrane_item"],
     spider = ["蛛群骸窟", 6, 3, "misc/spider_silk_item"],
     wolf = ["狼群骸原", 6, 3, "misc/werewolf_pelt_item"]
 };

@@ -43,7 +43,9 @@ F.newParty <- function( h, origin, target, kind, label, members, uid = null )
 {
     if (this.IsPreSim || origin == null || target == null || h.Destroyed || members.len() == 0) return null;
     local t = this.departure(origin), faction = ::World.FactionManager.getFaction(h.Owner);
-    if (t == null || faction == null) return null;
+    // Before the first stronghold there is no faction object for the player.
+    if (kind=="escort") faction=::Stronghold.getPlayerFaction();
+    if (t == null || (faction == null && kind!="escort")) return null;
     if (uid == null) uid = this.next("party");
     local p = ::World.spawnEntity("scripts/entity/world/party",t.Coords);
     if (p == null) return null;
@@ -59,25 +61,25 @@ F.newParty <- function( h, origin, target, kind, label, members, uid = null )
         flags.set("FH_RosterID", uid);
         flags.set("FH_Group", uid);
         flags.set("FH_Source",h.UID);
-        p.setFaction(faction.getID());
+        p.setFaction(faction==null ? ::World.State.getPlayer().getFaction() : faction.getID());
         p.setName(label);
         p.setDescription(label + "，受命于" + h.Name + "。");
         p.setMovementSpeed(kind == "scout" ? 140 : kind == "patrol" ? 110 : 95);
         p.setAlwaysAttackPlayer(false);
         p.m.IsAttackableByAI = true;
-        p.getSprite("base").setBrush(faction.m.Base);
+        if (faction!=null && faction.m.Base!=null && faction.m.Base!="" && ::doesBrushExist(faction.m.Base)) p.getSprite("base").setBrush(faction.m.Base);
         local brush = "fh_party_" + kind;
         if (!::doesBrushExist(brush)) brush = this.worldFigures[h.Kind];
         if (::doesBrushExist(brush)) p.getSprite("body").setBrush(brush);
         else p.getSprite("body").setBrush("figure_noble_01");
-        local banner = faction.getBannerSmall();
+        local banner = faction==null?"":faction.getBannerSmall();
         if (banner != "" && ::doesBrushExist(banner)) p.getSprite("banner").setBrush(banner);
         this.writeTroops(group,p);
         if (p.getTroops().len() == 0) { p.die(); return null; }
         group.Power = p.getStrength();
         group.StartPower = group.Power;
         p.setOriginalStrength(group.Power);
-        faction.addUnit(p);
+        if (faction!=null) faction.addUnit(p);
         local c = p.getController();
         foreach (id in [::Const.World.AI.Behavior.ID.Flee,::Const.World.AI.Behavior.ID.Attack])
         {
@@ -405,6 +407,7 @@ F.updateOrders <- function()
         if (g.State == "closing") { this.endParty(g); continue; }
         if (h == null || h.Destroyed || g.Epoch != h.Epoch || p.getFlags().get("FH_Group") != uid)
         { this.partyLost(g,false); continue; }
+        if (g.State=="escort") continue;
         if (p.getTile().ID != g.LastTile) { g.LastMove = this.D.Day; g.LastTile = p.getTile().ID; }
         local dest = this.entity(g.Destination);
         if (g.Cargo != "")
