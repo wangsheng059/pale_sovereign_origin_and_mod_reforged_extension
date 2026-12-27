@@ -1579,6 +1579,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             local monk = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Player, _arena.X + 2, _arena.Y + 3);
             local hurt = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Player, _arena.X + 3, _arena.Y + 3);
             local skill = ::new("scripts/skills/actives/bp_aug_laying_on_hands_skill");
+            c.ok(::doesBrushExist(skill.m.Overlay), "heal target uses a registered overlay");
             monk.getSkills().add(skill);
             monk.getSkills().update();
             local amount = skill.getHealAmount(), full = hurt.getHitpointsMax();

@@ -1,0 +1,8 @@
+{
+  "source": "Black_Pyramid_1.4.5_汉化.zip",
+  "member": "scripts/!mods_preload/black_pyramid_beasts.nut",
+  "before": "aab670d68b605af6c09f1d1c0ddb9b4d7bfb5da83163bc9210092cad6395ea02",
+  "after": "6251f28830e2655d5099dc6626cdd65862139280d686f0a29e68f6a0bb7f0397",
+  "old": "        this.getSprite(\"socket\").setBrush(\"bust_miniboss_beast\");\n",
+  "new": "        this.getSprite(\"socket\").setBrush(\"bust_miniboss_beast_x\");\n"
+}

@@ -1,0 +1,8 @@
+{
+  "source": "Black_Pyramid_1.4.5_汉化.zip",
+  "member": "scripts/skills/actives/bp_aug_laying_on_hands_skill.nut",
+  "before": "174e238402ca0bbae99bc9b1b219ba6c475b5ed428b7650456546033a9ce9608",
+  "after": "2463acd89f609ced33d5ca0681e9b1b27eafa260c5a2167b5a16f1b59e536a54",
+  "old": "this.spawnIcon(\"perk_573_active\", _targetTile);",
+  "new": "this.spawnIcon(this.m.Overlay, _targetTile);"
+}

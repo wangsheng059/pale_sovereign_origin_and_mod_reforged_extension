@@ -1711,7 +1711,11 @@
     "patches/bbfusion/reuse_valid_roll_during_refresh.json",
     "patches/bbfusion/skip_attachment_probes_for_non_body_items.json",
     "patches/conquest/resolve_owner_by_faction_slot.json",
-    "patches/conquest/defer_building_lookup_until_due.json"
+    "patches/conquest/defer_building_lookup_until_due.json",
+    "patches/black_pyramid/heal_target_overlay.json",
+    "patches/black_pyramid/spider_champion_socket.json",
+    "patches/black_pyramid/ghoul_champion_socket.json",
+    "patches/north_expansion/use_registered_father_slash.json"
   ],
   "omissions": [
     {
