@@ -115,7 +115,7 @@ this.stronghold_player_faction <- this.inherit("scripts/factions/faction", {
 
 	function getMainBases()
 	{
-		return this.getSettlements().filter(@(a, b) b.isMainBase())
+		return ::Stronghold.listBases(true, this.getSettlements());
 	}
 
 	function getDevelopedBases()
@@ -125,7 +125,7 @@ this.stronghold_player_faction <- this.inherit("scripts/factions/faction", {
 
 	function getHamlets()
 	{
-		return this.getSettlements().filter(@(a, b) !b.isMainBase())
+		return ::Stronghold.listBases(false, this.getSettlements());
 	}
 	
 	function updateAlliancesPlayerFaction()

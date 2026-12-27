@@ -2099,8 +2099,7 @@ S.flushPendingConquestEvent <- function()
     this.PendingConquestUntil = 0;
     if (town != null && town.isAlive())
     {
-        ::Conquest.Target = ::WeakTableRef(town);
-        ::World.Events.fire(::Conquest.getEventFor(town), false);
+        ::Conquest.openSite(town);
     }
 };
 
@@ -2245,39 +2244,11 @@ S.installPatrolCommandKeybind <- function()
         {
             if (!S.isActive())
                 return false;
+            if ("FH" in S && S.FH.Ready) return S.FH.nearby("command_patrol");
             return S.openPatrolCommandDialog(null);
         }, "古堡巡逻队随军军令（征调 / 归建）", null, "靠近亡灵古堡的冥途巡逻队或随军冥卫团（2 格内）时打开军令弹窗，可征调随军出征（上限 1 队，每日 1 点防腐尸骸 + 300 克朗）或命其归建。默认与征战模组共用 Ctrl+K。");
     }
 
-    if ("Conquest" in ::getroottable() && "Mod" in ::Conquest)
-    {
-        try
-        {
-            local assaultKb = ::Conquest.Mod.Keybinds.getKeybind("assault");
-            if (assaultKb != null)
-            {
-                local origFn = assaultKb.Function;
-                assaultKb.setFunction(function()
-                {
-                    if (S.isActive() && S.patrolSharesConquestKey() && S.canOpenManualEvent())
-                    {
-                        local parties = S.getNearbyCommandableParties(S.PatrolCommandRadius);
-                        if (parties.len() > 0)
-                        {
-                            local nearTown = ::Conquest.getNearbySettlement();
-                            if (S.openPatrolCommandDialog(nearTown))
-                                return true;
-                        }
-                    }
-                    return origFn.call(this);
-                });
-            }
-        }
-        catch (e)
-        {
-            ::logWarning("[PaleSovereign] installPatrolCommandKeybind Conquest wrap: " + e);
-        }
-    }
 };
 S.installPatrolCommandKeybind();
 

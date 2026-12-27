@@ -96,14 +96,16 @@ this.stronghold_defeat_assailant_contract <- this.inherit("scripts/contracts/con
 			
 			function onCombatVictory( _combatID )
 			{
-				if (_combatID == "Stronghold"){
+				if (::Stronghold.isDefense(this.Contract, _combatID)){
+					this.Contract.m.Flags.remove("SH_Defense");
 					this.Contract.m.Target = null
 				}
 			}
 			function onRetreatedFromCombat( _combatID )
 			{
-				if (_combatID == "Stronghold")
+				if (::Stronghold.isDefense(this.Contract, _combatID))
 				{
+					this.Contract.m.Flags.remove("SH_Defense");
 					if (this.Contract.m.Origin.getSize() == 1)
 						this.Contract.m.Origin.getFlags().set("BuildInterrupted", true);
 					else

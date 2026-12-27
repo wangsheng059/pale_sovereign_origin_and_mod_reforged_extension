@@ -16,7 +16,7 @@
 
 	foreach( s in realm.getSettlements() )
 	{
-		if (s.isAlive() && s.isActive() && ::Conquest.isOwnedByPlayer(s))
+		if (::Conquest.canTarget(s) && ::Conquest.isOwnedByPlayer(s))
 		{
 			ret.push(s);
 		}

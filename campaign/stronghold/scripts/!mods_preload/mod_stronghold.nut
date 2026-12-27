@@ -32,5 +32,6 @@
 	::mods_registerCSS("stronghold_screen.css");
 	::Stronghold.StrongholdScreen <- this.new("scripts/ui/screens/stronghold/stronghold_screen");
 	::MSU.UI.registerConnection(::Stronghold.StrongholdScreen);
+	::include("mod_stronghold/site_services");
 	this.include(::Stronghold.ID + "/load.nut")
 });

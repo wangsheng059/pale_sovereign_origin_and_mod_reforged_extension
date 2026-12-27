@@ -42,6 +42,8 @@ this.stronghold_hamlet <- this.inherit("scripts/entity/world/settlements/strongh
 		this.getFlags().set("IsMainBase", false);
 	}
 
+	function isMainBase() { return false; }
+
 	function getStash()
 	{
 		//overwrite player_base one

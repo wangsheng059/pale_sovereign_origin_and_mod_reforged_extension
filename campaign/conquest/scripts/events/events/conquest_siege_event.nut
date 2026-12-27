@@ -1,6 +1,7 @@
 // Осады: оповещения (начало, гарнизон устоял, город пал) и сам бой за город.
 this.conquest_siege_event <- this.inherit("scripts/events/event", {
 	m = {
+		Request = null,
 		Town = null,
 		Enemy = "",
 		Start = "Defend"
@@ -89,8 +90,7 @@ this.conquest_siege_event <- this.inherit("scripts/events/event", {
 					Text = "",
 					function getResult( _event )
 					{
-						_event.registerToShowAfterCombat("Won", "Lost");
-						::Conquest.startSiegeBattle(_event.m.Town.get());
+						::Conquest.launchBattle(_event);
 						return 0;
 					}
 
@@ -137,7 +137,7 @@ this.conquest_siege_event <- this.inherit("scripts/events/event", {
 
 				if (_event.m.Town != null && !_event.m.Town.isNull())
 				{
-					::Conquest.onSiegeRepelled(_event.m.Town.get(), true);
+					::Conquest.resolveEvent(_event, true);
 				}
 			}
 
@@ -163,7 +163,8 @@ this.conquest_siege_event <- this.inherit("scripts/events/event", {
 				this.Options[0].Text = ::Conquest.T("siege_lost_ok");
 				if (_event.m.Town != null && !_event.m.Town.isNull())
 				{
-					::Conquest.onSiegeLost(_event.m.Town.get());
+					local receipt = ::Conquest.resolveEvent(_event, false);
+					if (receipt != null && receipt.Outcome == "retreat") this.Text = "你撤出了战场，围攻仍在继续。";
 				}
 			}
 
@@ -195,6 +196,7 @@ this.conquest_siege_event <- this.inherit("scripts/events/event", {
 			// Игрок пришёл защищать город
 			local town = ::Conquest.Target.get();
 			this.m.Town = ::WeakTableRef(town);
+			this.m.Request = ::Conquest.makeRequest(town, "ConquestSiege");
 			local f = ::Conquest.getSiegeFaction(town);
 			this.m.Enemy = f != null ? f.getName() : ::Conquest.T("the_enemy");
 			this.m.Start = "Defend";
@@ -226,6 +228,7 @@ this.conquest_siege_event <- this.inherit("scripts/events/event", {
 	function onClear()
 	{
 		this.m.Town = null;
+		this.m.Request = null;
 		this.m.Enemy = "";
 		this.m.Start = "Defend";
 	}

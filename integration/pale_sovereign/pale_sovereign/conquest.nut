@@ -1,33 +1,6 @@
 local S = ::PaleSovereign;
 local C = ::Conquest;
 
-C.canTarget <- function( _town )
-{
-    if (_town == null || ::MSU.isNull(_town) || !_town.isAlive() || !_town.isActive())
-        return false;
-    local owner = _town.getOwner();
-    return owner == null || ::MSU.isNull(owner) || owner.getType() != ::Const.FactionType.Player;
-};
-
-C.getNearbySettlement = function()
-{
-    local player = ::World.State.getPlayer();
-    local nearest = null;
-    local distance = 2;
-    foreach (town in ::World.EntityManager.getSettlements())
-    {
-        if (!C.canTarget(town))
-            continue;
-        local d = town.getTile().getDistanceTo(player.getTile());
-        if (d < distance)
-        {
-            distance = d;
-            nearest = town;
-        }
-    }
-    return nearest;
-};
-
 S.conquestMode = function( _town )
 {
     if (!S.isActive() || _town == null || ::MSU.isNull(_town))
@@ -142,6 +115,7 @@ S.Mod.hook("scripts/events/events/conquest_assault_event", function(q)
                 if (!C.isOwnedByPlayer(town))
                 {
                     start.call(this, _event);
+                    if (!C.isOwnedByPlayer(town)) return;
                     town.getFlags().set("PaleConquestPending", true);
                 }
                 this.Options = [];
@@ -363,9 +337,10 @@ local capture = C.capture;
 C.capture = function( _s )
 {
     local castle = S.isActive() && !C.isOwnedByPlayer(_s) && _s.isMilitary();
-    capture(_s);
+    local result = capture.call(this, _s);
     if (castle && C.isOwnedByPlayer(_s))
         S.set("CastleConquests", S.get("CastleConquests") + 1);
+    return result;
 };
 
 S.findPaleTown = function()
@@ -817,19 +792,21 @@ C.updateSieges = function()
 local startSiege = C.startSiege;
 C.startSiege = function( _town, _faction )
 {
+    if (_faction == null || !C.isOwnedByPlayer(_town) || C.isBesieged(_town)) return false;
     local flags = _town.getFlags();
     if (S.isActive() && !C.isBesieged(_town) && ::World.getTime().Days < flags.getAsInt("PaleSiegeDelayUntil"))
         return;
     local holy = S.conquestMode(_town) > 0 && flags.getAsInt("ConquestFormerOwner") == _faction.getID() && ::Math.rand(1, 100) <= 50;
     flags.set("PaleHolySiege", holy);
     flags.set("PaleSiegeWeakened", false);
-    startSiege(_town, _faction);
+    local result = startSiege.call(this, _town, _faction);
     if (holy)
     {
         local gLv = ::Math.max(0, ::Math.min(4, C.getGarrisonLevel(_town)));
         local leaders = gLv >= 2 ? "猎巫人、随军僧侣与执誓者" : "猎巫人与执誓者";
         flags.set("ConquestLastResult", "城外燃起了圣火。" + leaders + "率圣火讨伐军前来收复失地，兵力 +25%。");
     }
+    return result;
 };
 
 local strength = C.getSiegeStrength;
@@ -857,12 +834,14 @@ C.onSiegeRepelled = function( _town, _player )
     return repelled(_town, _player);
 };
 
-local siegeLost = C.onSiegeLost;
-C.onSiegeLost = function( _town )
+S.afterConquestOwnerChanged <- function( _town, _tx, _step )
 {
+    if (_step != "governance") return;
     local flags = _town.getFlags();
-    local result = siegeLost(_town);
-    if (S.isActive() && !C.isOwnedByPlayer(_town))
+    flags.remove("ConquestRole");
+    flags.remove("ConquestUpgrade");
+    if (!S.isActive()) return;
+    if (!C.isOwnedByPlayer(_town))
     {
         flags.set("PaleConquestMode", 0);
         flags.set("PaleConquestPending", false);
@@ -875,10 +854,8 @@ C.onSiegeLost = function( _town )
         S.returnGovernor(_town);
         S.clearRecruitPool(_town);
         local label = _town.getLabel("name");
-        if (label != null)
-            label.Text = _town.getName();
+        if (label != null) label.Text = _town.getName();
     }
-    return result;
 };
 
 S.ConquestDefense <- null;
@@ -909,7 +886,7 @@ S.Mod.hook("scripts/states/world_state", function(q)
         {
             local town = S.ConquestDefense;
             local enemies = _properties.Entities.filter(@(_, entity) entity.Faction == ::Const.Faction.Enemy);
-            enemies = S.shapeConquestSiegeEnemies(enemies, town, C.getSiegeStrength(town));
+            if (!("FH_Expedition" in _properties)) enemies = S.shapeConquestSiegeEnemies(enemies, town, C.getSiegeStrength(town));
             if ("appendConquestGarrisonToCombat" in S)
             {
                 local gProps = { Entities = [] };

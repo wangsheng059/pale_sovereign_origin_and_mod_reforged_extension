@@ -657,10 +657,8 @@ S.castleDefenseLoot = function( _strategic, _count )
     local siege = this.castleSiege();
     if (siege == null || _strategic == null)
         return false;
-    local isSiegeCombat = _strategic.CombatID == "Stronghold"
-        || (siege.m.HasSpawnedUnit && (siege.m.Target == null || siege.m.Target.isNull() || !siege.m.Target.isAlive()));
-    if (!isSiegeCombat)
-        return false;
+    if (_strategic.CombatID != "Stronghold" || !("StrongholdBattleUID" in _strategic)
+        || siege.m.Flags.get("SH_Defense") != _strategic.StrongholdBattleUID) return false;
     local totalWaves = this.castleTotalWaves(siege);
     local wave = ::Math.max(1, totalWaves - siege.m.AttacksRemaining);
     siege.m.Flags.set("PaleWaveCorpses" + wave, _count);
@@ -812,7 +810,7 @@ S.Mod.hook("scripts/contracts/contracts/stronghold_defeat_assailant_contract", f
             };
             state.onCombatVictory = function( _id )
             {
-                if (_id == "Stronghold" && this.Contract.m.Flags.get("PaleCastle") == true)
+                if (::Stronghold.isDefense(this.Contract, _id) && this.Contract.m.Flags.get("PaleCastle") == true)
                 {
                     local totalWaves = S.castleTotalWaves(this.Contract);
                     this.Contract.m.Flags.set("PaleWavesHeld", ::Math.max(0, totalWaves - this.Contract.m.AttacksRemaining));

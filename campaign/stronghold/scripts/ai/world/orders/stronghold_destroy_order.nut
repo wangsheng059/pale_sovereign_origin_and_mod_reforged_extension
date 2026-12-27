@@ -87,6 +87,7 @@ this.stronghold_destroy_order <- this.inherit("scripts/ai/world/orders/destroy_o
 			p.EnemyDeploymentType = this.Const.Tactical.DeploymentType.LineBack;
 			p.LocationTemplate = clone this.Const.Tactical.LocationTemplate;
 			p.LocationTemplate.OwnedByFaction = this.Const.Faction.Player;
+			p.LocationTemplate.Template = clone p.LocationTemplate.Template;
 			p.LocationTemplate.Template[0] = "tactical.stronghold_fortress_defense";
 			p.LocationTemplate.Fortification = this.Const.Tactical.FortificationType.WallsAndPalisade;
 			p.LocationTemplate.ShiftX = -10;
@@ -94,11 +95,12 @@ this.stronghold_destroy_order <- this.inherit("scripts/ai/world/orders/destroy_o
 		else p = this.World.State.getLocalCombatProperties(this.World.State.getPlayer().getPos());
 		p.Music = this.Const.Music.NobleTracks;
 		p.CombatID = "Stronghold";
+		::Stronghold.markDefense(p, _dest);
 		if (::Stronghold.Mod.ModSettings.getSetting("BaseFight.ControlAlliesDuringBaseAttacks").getValue())
 		{
 			foreach (e in p.Entities)
 			{
-				if (e.Party.getFlags().get(::Stronghold.Flags.StrongholdGuards)) {
+				if (e.Party != null && e.Party.getFlags().get(::Stronghold.Flags.StrongholdGuards)) {
 					e.Callback <- function(_entity, _) {
 						if (!(::MSU.isKindOf(_entity, "human")))
 							return;

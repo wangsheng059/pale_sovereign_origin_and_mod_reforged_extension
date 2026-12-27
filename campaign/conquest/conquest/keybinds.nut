@@ -6,6 +6,7 @@
 		return;
 	}
 
+	if ("nearby" in ::Conquest.Adapter && ::Conquest.Adapter.nearby("assault")) return true;
 	local s = ::Conquest.getNearbySettlement();
 
 	if (s == null)
@@ -14,9 +15,7 @@
 		return;
 	}
 
-	::Conquest.Target = ::WeakTableRef(s);
-	::World.Events.fire(::Conquest.getEventFor(s), false);
-	return true;
+	return ::Conquest.openSite(s);
 }, "攻打 / 管理附近的定居点 (Assault / manage nearby settlement)");
 
 // Отладка (включается в настройках MSU): Ctrl+Shift+M добавляет 100 000 крон.

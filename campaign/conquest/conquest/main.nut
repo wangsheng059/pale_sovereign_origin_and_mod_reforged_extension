@@ -64,7 +64,7 @@
 
 	foreach( s in ::World.EntityManager.getSettlements() )
 	{
-		if (!s.isAlive() || !s.isActive())
+		if (!::Conquest.canTarget(s))
 		{
 			continue;
 		}
@@ -146,6 +146,7 @@
 	p.TerrainTemplate = ::Const.World.TerrainTacticalTemplate[_s.getTile().TacticalType];
 	p.Tile = _s.getTile();
 	p.LocationTemplate = clone ::Const.Tactical.LocationTemplate;
+	p.LocationTemplate.Template = clone p.LocationTemplate.Template;
 	p.LocationTemplate.Template[0] = "tactical.human_camp";
 	p.LocationTemplate.Fortification = _s.isMilitary() || ::isKindOf(_s, "city_state") ? ::Const.Tactical.FortificationType.Walls : ::Const.Tactical.FortificationType.Palisade;
 	p.LocationTemplate.CutDownTrees = true;
@@ -165,13 +166,18 @@
 
 	local banner = defender != null ? defender.getBannerSmall() : "";
 	p.EnemyBanners = banner != "" ? [ banner ] : [ "banner_noble_11" ];
-	::Const.World.Common.addUnitsToCombat(p.Entities, ::Conquest.getGarrisonTemplate(_s), ::Conquest.getGarrisonStrength(_s), ::Const.Faction.Enemy);
+	local r = ::Conquest.Battle;
+	if (r != null && "deploy" in ::Conquest.Adapter && ::Conquest.Adapter.deploy(_s, r, p))
+	{
+		if (p.Entities.len() == 0) return false;
+	}
+	else ::Const.World.Common.addUnitsToCombat(p.Entities, ::Conquest.getGarrisonTemplate(_s), ::Conquest.getGarrisonStrength(_s), ::Const.Faction.Enemy);
 	// Как во встроенных событиях: без окна выбора боя, иначе оно прячется под окном события.
-	::World.State.startScriptedCombat(p, false, false, true);
+	return ::World.State.startScriptedCombat(p, false, false, true);
 }
 
 // Передача поселения новому хозяину (игроку при захвате, знати при потере).
-::Conquest.transfer <- function( _s, _newOwner )
+::Conquest.applyTransfer <- function( _s, _newOwner )
 {
 	local old = [];
 
@@ -192,14 +198,6 @@
 		f.removeSettlement(_s);
 		_s.removeFaction(f.getID());
 
-		// Контракты старого хозяина в этом городе больше не действуют.
-		foreach( c in clone f.getContracts() )
-		{
-			if (c.getHome() != null && c.getHome().getID() == _s.getID() && !c.isActive())
-			{
-				::World.Contracts.removeContract(c);
-			}
-		}
 	}
 
 	_newOwner.addSettlement(_s, true);
@@ -229,18 +227,18 @@
 		_newOwner.addAlly(civ.getID());
 	}
 
-	_s.updatePlayerRelation();
-	_s.resetShop();
-	_s.updateShop(true);
 	return civ;
 }
 
 // Захват: поселение уходит от старых владельцев к фракции игрока.
 ::Conquest.capture <- function( _s )
 {
+	if (!::Conquest.canTarget(_s) || ::Conquest.isOwnedByPlayer(_s)) return;
 	local former = ::Conquest.getDefenderFaction(_s);
 	local realm = ::Conquest.getRealm(true);
 	local flags = _s.getFlags();
+	local civ = ::Conquest.transfer(_s, realm);
+	if (!::Conquest.isOwnedByPlayer(_s)) return;
 
 	if (former != null && former.getID() != realm.getID() && former.getType() != ::Const.FactionType.Settlement)
 	{
@@ -248,7 +246,6 @@
 	}
 
 	flags.set("ConquestCaptureDay", ::World.getTime().Days);
-	local civ = ::Conquest.transfer(_s, realm);
 
 	if (civ != null)
 	{

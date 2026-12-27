@@ -80,8 +80,7 @@ this.conquest_manage_event <- this.inherit("scripts/events/event", {
 						Text = ::Conquest.T("opt_lift_siege"),
 						function getResult( _event )
 						{
-							::Conquest.Target = ::WeakTableRef(_event.m.Town.get());
-							::Conquest.PendingEvent = "event.conquest_siege";
+							::Conquest.openSite(_event.m.Town.get(), true);
 							return 0;
 						}
 

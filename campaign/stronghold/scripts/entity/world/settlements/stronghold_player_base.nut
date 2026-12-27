@@ -56,6 +56,11 @@ this.stronghold_player_base <- this.inherit("scripts/entity/world/settlement", {
 		this.getFlags().set("TimeUntilNextPatrol", -1);
 	}
 
+	function describeBase()
+	{
+		return ::Stronghold.describeSite(this);
+	}
+
 	function isMainBase()
 	{
 		return this.getFlags().get("IsMainBase");
@@ -246,8 +251,7 @@ this.stronghold_player_base <- this.inherit("scripts/entity/world/settlement", {
 			{
 				if (this.m.Flags.get(a.m.ID) && ((this.m.Flags.get(a.m.ID) + 7 * this.World.getTime().SecondsPerDay) <  this.Time.getVirtualTimeF()))
 				{
-					a.setActive(true);
-					this.m.Flags.remove(a.m.ID);
+					::Stronghold.requestRepair(this, a);
 				}
 			}
 		}

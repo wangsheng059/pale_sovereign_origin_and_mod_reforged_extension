@@ -1,4 +1,15 @@
 ::Conquest.HookMod.hook("scripts/entity/world/settlement", function(q) {
+	q.setOwner = @(__original) function( ... )
+	{
+		local watch = this.getFlags().has("FH_Owner") || this.getFlags().has("FH_UID") || this.getFlags().has("ConquestCaptureDay")
+			|| (::Conquest.Battle != null && !::Conquest.Battle.Target.isNull() && ::Conquest.Battle.Target.getID() == this.getID());
+		local old = watch ? ::Conquest.ownerID(this) : -1;
+		local args = [this];
+		args.extend(vargv);
+		local result = __original.acall(args);
+		if (watch) ::Conquest.observeOwner(this, old);
+		return result;
+	}
 	q.getBuyPriceMult = @(__original) function()
 	{
 		local p = __original();

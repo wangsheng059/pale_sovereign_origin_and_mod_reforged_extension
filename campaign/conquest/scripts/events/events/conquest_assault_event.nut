@@ -1,6 +1,7 @@
 // Не выпадает случайно (Score = 0); вызывается горячей клавишей через ::World.Events.fire.
 this.conquest_assault_event <- this.inherit("scripts/events/event", {
 	m = {
+		Request = null,
 		Town = null
 	},
 	function create()
@@ -19,10 +20,7 @@ this.conquest_assault_event <- this.inherit("scripts/events/event", {
 					Text = "",
 					function getResult( _event )
 					{
-						local town = _event.m.Town.get();
-						::Conquest.onAssaultStarted(town);
-						_event.registerToShowAfterCombat("Victory", "Defeat");
-						::Conquest.startAssault(town);
+						::Conquest.launchBattle(_event);
 						return 0;
 					}
 
@@ -69,7 +67,8 @@ this.conquest_assault_event <- this.inherit("scripts/events/event", {
 
 				if (_event.m.Town != null && !_event.m.Town.isNull())
 				{
-					::Conquest.capture(_event.m.Town.get());
+					local receipt = ::Conquest.resolveEvent(_event, true);
+					if (receipt == null || !receipt.Captured) this.Text = "城镇归属已变，未提交占领。";
 				}
 			}
 
@@ -91,6 +90,7 @@ this.conquest_assault_event <- this.inherit("scripts/events/event", {
 			],
 			function start( _event )
 			{
+				::Conquest.resolveEvent(_event, false);
 				this.Text = ::Conquest.T("assault_defeat");
 				this.Options[0].Text = ::Conquest.T("assault_defeat_ok");
 			}
@@ -109,6 +109,7 @@ this.conquest_assault_event <- this.inherit("scripts/events/event", {
 		if (::Conquest.Target != null && !::Conquest.Target.isNull())
 		{
 			this.m.Town = ::WeakTableRef(::Conquest.Target.get());
+			this.m.Request = ::Conquest.makeRequest(this.m.Town.get(), "ConquestAssault");
 		}
 	}
 
@@ -134,6 +135,7 @@ this.conquest_assault_event <- this.inherit("scripts/events/event", {
 	function onClear()
 	{
 		this.m.Town = null;
+		this.m.Request = null;
 	}
 
 });

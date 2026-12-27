@@ -15,6 +15,7 @@
 	::Conquest.Mod <- ::MSU.Class.Mod(::Conquest.ID, ::Conquest.Version, ::Conquest.Name);
 	::include("conquest/lang");
 	::include("conquest/main");
+	::include("conquest/transactions");
 	::include("conquest/buildings");
 	::include("conquest/town_buildings");
 	::include("conquest/prosperity");

@@ -33,6 +33,7 @@
 ::Conquest.hireGarrison <- function( _s )
 {
 	local lvl = ::Conquest.getGarrisonLevel(_s) + 1;
+	if (!::Conquest.isOwnedByPlayer(_s) || lvl >= ::Conquest.Garrison.len() || ::World.Assets.getMoney() < ::Conquest.Garrison[lvl].HireCost) return false;
 	::World.Assets.addMoney(-::Conquest.Garrison[lvl].HireCost);
 	_s.getFlags().set("ConquestGarrison", lvl);
 	_s.getFlags().set("ConquestLastResult", ::Conquest.T("garrison_up") + ::Conquest.N(::Conquest.Garrison[lvl]) + ".");
@@ -48,7 +49,7 @@
 
 ::Conquest.getSiegeFaction <- function( _s )
 {
-	return ::World.FactionManager.getFaction(_s.getFlags().get("ConquestSiegeFaction"));
+	return ::Conquest.isBesieged(_s) ? ::World.FactionManager.getFaction(_s.getFlags().get("ConquestSiegeFaction")) : null;
 }
 
 // Кто придёт отбивать: бывший хозяин, иначе ближайший знатный дом (или город-государство на юге).
@@ -96,6 +97,7 @@
 
 ::Conquest.startSiege <- function( _s, _f )
 {
+	if (_f == null || !::Conquest.isOwnedByPlayer(_s) || ::Conquest.isBesieged(_s)) return false;
 	local flags = _s.getFlags();
 	flags.set("ConquestSiegeFaction", _f.getID());
 	flags.set("ConquestSiegeDeadline", ::World.getTime().Days + ::Conquest.SiegeDeadlineDays);
@@ -131,23 +133,23 @@
 ::Conquest.onSiegeLost <- function( _s )
 {
 	local f = ::Conquest.getSiegeFaction(_s);
-	::Conquest.endSiege(_s);
-
-	if (f == null)
+	if (f == null || !::Conquest.isOwnedByPlayer(_s))
 	{
-		return;
+		::Conquest.endSiege(_s);
+		return false;
 	}
-
+	local prosperity = ::Conquest.getProsperity(_s);
+	::Conquest.transfer(_s, f);
+	if (::Conquest.ownerID(_s) != f.getID()) return false;
+	::Conquest.endSiege(_s);
 	local flags = _s.getFlags();
 	flags.set("ConquestGarrison", 0);
-	flags.set("ConquestProsperity", ::Conquest.getProsperity(_s) / 2);
+	flags.set("ConquestProsperity", prosperity / 2);
 	flags.set("ConquestBuild", "");
-	::Conquest.transfer(_s, f);
 	_s.addSituation(::new("scripts/entity/world/settlements/situations/conquered_situation"));
-	::logInfo("[Conquest] " + _s.getName() + " потерян, теперь у " + f.getName());
+	return true;
 }
 
-// Раз в день: проверить сроки осад и, возможно, начать новую.
 ::Conquest.updateSieges <- function()
 {
 	local stats = ::World.Statistics.getFlags();
@@ -187,8 +189,7 @@
 		}
 		else
 		{
-			::Conquest.onSiegeLost(s);
-			::Conquest.notify("SiegeLost", s, name);
+			if (::Conquest.onSiegeLost(s)) ::Conquest.notify("SiegeLost", s, name);
 		}
 	}
 
@@ -238,6 +239,7 @@
 	p.TerrainTemplate = ::Const.World.TerrainTacticalTemplate[_s.getTile().TacticalType];
 	p.Tile = _s.getTile();
 	p.LocationTemplate = clone ::Const.Tactical.LocationTemplate;
+	p.LocationTemplate.Template = clone p.LocationTemplate.Template;
 	p.LocationTemplate.Template[0] = "tactical.human_camp";
 	p.LocationTemplate.Fortification = _s.isMilitary() || ::isKindOf(_s, "city_state") ? ::Const.Tactical.FortificationType.Walls : ::Const.Tactical.FortificationType.Palisade;
 	p.LocationTemplate.CutDownTrees = true;
@@ -251,7 +253,13 @@
 	p.EnemyBanners = [ f != null ? f.getBannerSmall() : "banner_noble_11" ];
 	p.AllyBanners = [ ::World.Assets.getBanner() ];
 	local template = ::isKindOf(_s, "city_state") ? ::Const.World.Spawn.Southern : ::Const.World.Spawn.Noble;
-	::Const.World.Common.addUnitsToCombat(p.Entities, template, ::Conquest.getSiegeStrength(_s), ::Const.Faction.Enemy);
+	local r = ::Conquest.Battle;
+	if (r != null && "deploy" in ::Conquest.Adapter && ::Conquest.Adapter.deploy(_s, r, p))
+	{
+		if (p.Entities.len() == 0) return false;
+		p.FH_Expedition <- true;
+	}
+	else ::Const.World.Common.addUnitsToCombat(p.Entities, template, ::Conquest.getSiegeStrength(_s), ::Const.Faction.Enemy);
 	local res = ::Conquest.Garrison[::Conquest.getGarrisonLevel(_s)].Resources;
 
 	if (res > 0)
@@ -260,7 +268,7 @@
 		::Const.World.Common.addUnitsToCombat(p.Entities, garrisonTemplate, res, _s.getFaction());
 	}
 
-	::World.State.startScriptedCombat(p, false, false, true);
+	return ::World.State.startScriptedCombat(p, false, false, true);
 }
 
 // --- Сообщения игроку (показываются, когда экран свободен) ---

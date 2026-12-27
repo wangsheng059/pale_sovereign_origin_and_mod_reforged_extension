@@ -4,6 +4,7 @@
 	local onExecute = o.onExecute;
 	o.onExecute = function(_entity, _hasChanged)
 	{
+		if (_entity.getFlags().has("FH_Cargo")) return onExecute.call(this, _entity, _hasChanged);
 		local entities = this.World.getAllEntitiesAndOneLocationAtPos(_entity.getPos(), 1.0);
 		foreach( settlement in entities )
 		{
@@ -14,6 +15,6 @@
 				return true;
 			}
 		}
-		return onExecute(_entity, _hasChanged)
+		return onExecute.call(this, _entity, _hasChanged)
 	}
 });

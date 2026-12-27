@@ -199,6 +199,7 @@
         ::include("pale_sovereign/captives");
     foreach (file in ["crusader_config", "crusader_items", "crusader_fx", "crusader_world", "crusader_events", "crusader_davkul_buff"])
         ::include("pale_sovereign/" + file);
+    ::include("pale_sovereign/faction_bridge");
     ::include("pale_sovereign/difficulty_scaling");
     ::include("pale_sovereign/ui_inspectors");
     ::include("pale_sovereign/ledger_ui");

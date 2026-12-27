@@ -149,7 +149,7 @@ local south = [ T.Desert, T.Oasis, T.Steppe, T.Plains, T.Hills ];
 
 	foreach( a in _s.getAttachedLocations() )
 	{
-		if (!a.isActive() && a.isUsable())
+		if (!a.isActive() && a.isUsable() && a.getFlags().get("FH_ManagedFacility") != true)
 		{
 			ret.push(a);
 		}
@@ -182,20 +182,25 @@ local south = [ T.Desert, T.Oasis, T.Steppe, T.Plains, T.Hills ];
 
 ::Conquest.orderBuilding <- function( _s, _b, _isTown = false )
 {
-	::World.Assets.addMoney(-::Conquest.getCost(_b));
+	if (_b == null || !::Conquest.isOwnedByPlayer(_s) || ::Conquest.getConstruction(_s) != null || ::Conquest.isBesieged(_s)) return false;
+	local price = ::Conquest.getCost(_b);
+	if (price < 0 || ::World.Assets.getMoney() < price) return false;
+	::World.Assets.addMoney(-price);
 	_s.getFlags().set("ConquestBuild", _b.Key);
 	_s.getFlags().set("ConquestBuildKind", _isTown ? "town" : "location");
 	_s.getFlags().set("ConquestBuildDay", ::World.getTime().Days + _b.Days);
-	_s.getFlags().set("ConquestBuildPaid", ::Conquest.getCost(_b));
+	_s.getFlags().set("ConquestBuildPaid", price);
 	_s.getFlags().set("ConquestLastResult", "");
 	::logInfo("[Conquest] " + _s.getName() + ": заказано " + _b.Key);
 }
 
 ::Conquest.repairAll <- function( _s )
 {
-	::World.Assets.addMoney(-::Conquest.getRepairCost(_s));
-
-	foreach( a in ::Conquest.getRuined(_s) )
+	if (!::Conquest.isOwnedByPlayer(_s)) return false;
+	local ruined = ::Conquest.getRuined(_s), price = 400 * ruined.len();
+	if (price == 0 || ::World.Assets.getMoney() < price) return false;
+	::World.Assets.addMoney(-price);
+	foreach( a in ruined )
 	{
 		a.setActive(true);
 	}
