@@ -1411,11 +1411,7 @@ if ("Necro" in ::BGP)
             {
                 try { entity.applyFlyerVariant(corpse.PaleFlyerVariant); } catch (eFV) {}
             }
-            local fSt = S.Flight.ensureState(entity);
-            fSt.StanceCooldownUntil = 0;
-            fSt.TakeOffRound = null;
-            fSt.WingInjured = false;
-            S.Flight.landActor(entity, "resurrect", null, 0);
+            S.Flight.initializeRevivedFlyer(entity);
             try
             {
                 entity.getBaseProperties().FatigueEffectMult = 1.0;

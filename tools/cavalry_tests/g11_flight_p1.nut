@@ -2348,6 +2348,155 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         _next();
     }
 
+    local function test_183_flight_companions( arena, next )
+    {
+        T.caseRun(183, "test_183_flight_accessories_release_and_recall", function(c)
+        {
+            local x = arena.X + 4, y = arena.Y + 3;
+            local owner = spawnMountedFlyer("royal_gryphon", null, ::Const.Faction.Player, x, y, true);
+            local foe = T.spawnUnit("scripts/entity/tactical/enemies/bandit_thug", ::Const.Faction.Enemy, x + 4, y, false);
+            local tile = owner.getTile().getNextTile(2), inv = owner.getItems(), skills = owner.getSkills();
+            local C = M.Coffins, ui = M.UI.Flight;
+            local skel = ::BGP.NecroPet.Types["scripts/entity/tactical/bgp_undead/bgp_undead_skeleton_medium"];
+            local types = [];
+            for (local i = 95; i <= 109; ++i) types.push(i);
+            types.push(skel);
+            foreach (kind in types)
+            {
+                local tag = "Pet " + kind + " ";
+                local it = ::new("scripts/items/accessory/wardog_item");
+                it.setType(kind);
+                if (kind == skel)
+                {
+                    local data = C.readData(it);
+                    data.SelfRec = M.pack(M.newRecord("undead_gryphon"));
+                    data.NativeRec = M.pack(M.newRecord("warhorse"));
+                    data.Mode = "native";
+                    data.Rides = true;
+                    C.writeData(it, data);
+                    c.eq(F.isFlyingCompanionItem(it), false, "spare flyer is not deployed");
+                    data.Mode = "self";
+                    data.Rides = false;
+                    C.writeData(it, data);
+                    c.eq(ui.isFlyingCompanionItem(it), false, "walking rider cannot be air dropped");
+                    data.Rides = true;
+                    C.writeData(it, data);
+                }
+                else it.m.Wounds = 50;
+                inv.equip(it);
+                owner.setActionPoints(9);
+                owner.setFatigue(0);
+                local unleash = skills.getSkillByID("actives.unleash_companion");
+                local leash = skills.getSkillByID("actives.leash_companion");
+                T.ensureVisible(owner, tile);
+                c.ok(ui.isFlyingCompanionItem(it) && unleash.isUsable(), tag + "visible and usable aloft");
+                c.ok(unleash.onVerifyTarget(owner.getTile(), tile), tag + "legal destination");
+                c.ok(unleash.onUse(owner, tile), tag + "release");
+                local pet = tile.getEntity(), id = pet.getID();
+                c.eq(F.isAirborne(pet), true, tag + "no false wing injury at 50% HP");
+                c.eq(M.isMounted(pet), kind == skel, tag + "actual mount selection");
+                if (kind != skel)
+                {
+                    c.eq(pet.getHitpoints(), ::Math.floor(pet.getHitpointsMax() / 2.0).tointeger(), tag + "wounds applied once");
+                    c.eq(pet.getSkills().hasSkill("effects.bgp_bound_restraint"), kind >= 104, tag + "bound restraint");
+                    c.eq(pet.getSkills().hasSkill("effects.ac_tamed_restraint"), kind < 104, tag + "tamed restraint");
+                }
+                if (kind == 98 || kind == 107 || kind == skel)
+                {
+                    F.landActor(owner, "active", null, 2);
+                    c.ok(leash.onVerifyTarget(owner.getTile(), tile), tag + "ground to air leash");
+                    F.enterAirborne(owner, { Instant = true });
+                    F.applyEagleMark(pet, foe);
+                    if (kind != skel)
+                    {
+                        pet.setHitpoints(::Math.floor(pet.getHitpointsMax() * 0.30));
+                        F.refreshWingInjury(pet, true);
+                    }
+                    else M.getState(pet).MountFat = 37;
+                }
+                else if (kind == 109)
+                {
+                    F.landActor(pet, "active", null, 2);
+                    F.ensureState(pet).ScavengeUses = 1;
+                    c.ok(leash.onVerifyTarget(owner.getTile(), tile), "air to ground leash");
+                }
+                pet.setFatigue(32);
+                local hp = pet.getHitpoints();
+                c.ok(leash.onUse(owner, tile), tag + "leash");
+                c.ok(!(id in F.Aloft), tag + "removed from airborne index");
+                c.ok(!foe.getSkills().hasSkill(F.EagleMarkedID), tag + "no stale eagle mark");
+                if (kind == 98 || kind == 107 || kind == 109 || kind == skel)
+                {
+                    // Check the callback independently of AC's once-per-combat use limit.
+                    c.ok(unleash.isUsed(), tag + "use limit still applies");
+                    c.ok(unleash.onUse(owner, tile), tag + "re-entry callback");
+                    local back = tile.getEntity();
+                    c.eq(back.getHitpoints(), hp, tag + "no percentage round-trip drift");
+                    c.eq(back.getFatigue(), 32, tag + "actor fatigue survives");
+                    if (kind == skel)
+                        c.eq(M.getState(back).MountFat, 37, tag + "separate mount fatigue survives");
+                    else
+                    {
+                        c.eq(F.isAirborne(back), false, tag + "grounded on re-entry");
+                        if (kind == 109)
+                        {
+                            c.eq(F.getStanceCooldownLeft(back), 2, "cooldown survives recall");
+                            c.eq(F.getState(back).ScavengeUses, 1, "scavenge count survives recall");
+                        }
+                        else c.ok(F.hasWingInjury(back), tag + "injured wings survive recall");
+                    }
+                    leash.onUse(owner, tile);
+                }
+                inv.unequip(it);
+                skills.update();
+            }
+            T.despawnUnit(foe);
+            T.despawnUnit(owner);
+        });
+        next();
+    }
+
+    local function test_185_undead_flight_guard( arena, next )
+    {
+        T.caseRun(185, "test_185_undead_flyer_guard_revival", function(c)
+        {
+            local x = arena.X + 4, y = arena.Y + 3, champ = ::BGP.Champion;
+            local owner = T.spawnUnit("scripts/entity/tactical/player", ::Const.Faction.Player, x, y, false);
+            owner.setStartValuesEx(["bgp_necromancer_background"], false);
+            local sc = owner.getSkills(), inv = owner.getItems(), tile = owner.getTile().getNextTile(2);
+            sc.add(::new("scripts/skills/perks/perk_bgp_necro_undying_champion"));
+            if (!sc.hasSkill("background.bgp_necromancer"))
+                sc.add(::new("scripts/skills/backgrounds/bgp_necromancer_background"));
+            local old = inv.getItemAtSlot(::Const.ItemSlot.Accessory);
+            if (old != null) inv.unequip(old);
+            local it = ::new("scripts/items/accessory/wardog_item");
+            it.setType(::Const.Companions.TypeList.BGP_wild_eagle);
+            inv.equip(it);
+            T.ensureVisible(owner, tile);
+            sc.getSkillByID("actives.unleash_companion").onUse(owner, tile);
+            local pet = tile.getEntity(), oid = owner.getID(), pid = pet.getID();
+            c.ok(champ.shouldKeepPet(pet), "pet belongs to a living Undying Champion");
+            pet.kill(null, null, ::Const.FatalityType.None, true);
+            c.ok(inv.getItemAtSlot(::Const.ItemSlot.Accessory) == it && it.m.BGP_GuardDown, "kept actual accessory");
+            c.ok(oid in champ.PendingRevives, "waiting for next round");
+            c.eq(champ.tryAutoRevive(owner), false, "cannot auto-revive in the death round");
+            local getRound = ::Time.getRound, now = getRound(), fault = null;
+            ::Time.getRound = function() { return now + 1; };
+            try { c.ok(champ.tryAutoRevive(owner), "actual auto-revive succeeds"); } catch (e) { fault = e; }
+            ::Time.getRound = getRound;
+            if (fault != null) throw fault;
+            local revived = tile.getEntity();
+            c.ok(revived.getID() != pid && champ.isGuard(revived), "new actor keeps the guard role");
+            c.ok(!it.m.BGP_GuardDown && !(oid in champ.PendingRevives), "pending guard cleared");
+            c.ok(F.isFlyer(revived) && !F.isAirborne(revived), "revived guard starts on foot");
+            c.ok(!(revived.getID() in F.Aloft), "no airborne index for revived guard");
+            c.eq(revived.getSkills().hasSkill(F.WingInjuryID), F.calcShouldHaveWingInjury(revived), "wing status reflects revived HP");
+            T.despawnUnit(revived);
+            T.despawnUnit(owner);
+        });
+        next();
+    }
+
     local function test_179_visible_flight_effects( _arena, _next )
     {
         T.caseRun(179, "test_179_visible_flight_effects", function(c)
@@ -2667,6 +2816,8 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                     function(next) { test_174_delayed_bombs(arena, next); },
                     function(next) { test_180_fire_skills(arena, next); },
                     function(next) { test_179_visible_flight_effects(arena, next); },
+                    function(next) { test_183_flight_companions(arena, next); },
+                    function(next) { test_185_undead_flight_guard(arena, next); },
                     function(next) { test_107_unified_4quadrant_charge_spectral_and_wheel(arena, next); },
                     function(next) { test_167_mounted_dive_effects(arena, next); },
                     function(next) { test_108_antiair_wingspan_nets_eagle_vulture_and_fire(arena, next); },

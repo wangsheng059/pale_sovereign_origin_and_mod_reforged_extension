@@ -179,23 +179,22 @@ if ("Raise" in M && M.Raise != null)
                 mState.Record.DurMax = cappedMax;
                 mState.Record.Dur = ::Math.max(1, M.floor(cappedMax * this.MountRaisePct).tointeger());
             }
-            if (ent != null && F.isFlyer(ent))
-            {
-                local fState = F.ensureState(ent);
-                fState.Stance = "grounded";
-                fState.TakeOffRound = null;
-                fState.StanceCooldownUntil = 0;
-                fState.WingInjured = false;
-                if (ent.getSkills().hasSkill(F.AirborneID))
-                    ent.getSkills().removeByID(F.AirborneID);
-                if (ent.getSkills().hasSkill(F.WingInjuryID))
-                    ent.getSkills().removeByID(F.WingInjuryID);
-                F.grantFlightSkills(ent);
-                F.restoreGroundMovementCosts(ent);
-                F.syncTileOccupationAndBush(ent);
-            }
+            F.initializeRevivedFlyer(ent);
         }
         return ok;
+    };
+}
+
+// Eternal Guards are spawned as new pet entities. They bypass the normal
+// resurrection callback, so finish initialization after the owner restores HP.
+if ("BGP" in ::getroottable() && "Champion" in ::BGP && "reviveFromData" in ::BGP.Champion)
+{
+    local originalRevive = ::BGP.Champion.reviveFromData;
+    ::BGP.Champion.reviveFromData = function( _user, _corpseTile, _spawnTile, _data, _hasCorpse )
+    {
+        local entity = originalRevive.call(this, _user, _corpseTile, _spawnTile, _data, _hasCorpse);
+        F.initializeRevivedFlyer(entity);
+        return entity;
     };
 }
 
@@ -743,14 +742,7 @@ mod.hook("scripts/entity/tactical/actor", function(q)
             local args = [this];
             args.extend(vargv);
             local ret = _orig.acall(args);
-            if (F.isFlyer(this))
-            {
-                local st = F.ensureState(this);
-                st.Stance = "grounded";
-                st.TakeOffRound = null;
-                st.StanceCooldownUntil = 0;
-                F.landActor(this, "resurrect", null, 0);
-            }
+            F.initializeRevivedFlyer(this);
             return ret;
         };
     });

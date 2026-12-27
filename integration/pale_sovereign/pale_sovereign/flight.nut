@@ -3270,6 +3270,20 @@ F.performTakeOff <- function( _actor, _opts = null )
     });
 };
 
+// A resurrected unit enters on the ground. Its initial placement is not a
+// descent through a terrain hazard. Recheck wing damage after HP is restored.
+F.initializeRevivedFlyer <- function( _actor )
+{
+    if (_actor == null || !this.isFlyer(_actor)) return;
+    local st = this.ensureState(_actor);
+    st.Stance = "grounded";
+    st.TakeOffRound = null;
+    st.StanceCooldownUntil = 0;
+    this.grantFlightSkills(_actor);
+    this.refreshWingInjury(_actor, true);
+    this.landActor(_actor, "resurrect", null, 0);
+};
+
 // Atomic landing transition (active landing, dive completion, exhaustion forced landing, or crash).
 F.landActor <- function( _actor, _reason = "active", _attacker = null, _cooldownTurns = 2 )
 {
