@@ -2242,6 +2242,70 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         ::Time.scheduleEvent(::TimeUnit.Real, 60, waitHud, null);
     }
 
+    local function test_167_mounted_dive_effects( arena, _next )
+    {
+        T.caseRun(167, "test_167_mounted_dive_effects", function(c)
+        {
+            local foe = T.spawnUnit("scripts/entity/tactical/enemies/bandit_thug", ::Const.Faction.Enemy, arena.X + 4, arena.Y + 3, false);
+            local undead = T.spawnUnit("scripts/entity/tactical/enemies/zombie", ::Const.Faction.Enemy, arena.X + 2, arena.Y + 3, false);
+            local old = M.Battle.Charge;
+            foreach (mid in ["bone_dragon", "nether_bone_wyvern", "sanctum_gryphon", "sanctum_pegasus", "frost_eagle_mount", "vampiric_bat_mount"])
+            {
+                // A diving rider is already on the ground by the weapon phase.
+                local rider = spawnMountedFlyer(mid, null, ::Const.Faction.Player, arena.X + 3, arena.Y + 3, false);
+                local skills = rider.getSkills(), atk = M.getChargeAttack(rider);
+                local charge = { Rider = rider, State = M.getState(rider), Target = mid == "sanctum_pegasus" ? undead : foe,
+                    Phase = "weapon", ChargeMode = "ground", Ram = { Total = 10 }, PincerTier = 0,
+                    Repelled = false, Trample = 0, Blocked = false, WeaponHit = true };
+                local hp = rider.getHitpointsMax() - 18;
+                rider.setHitpoints(hp);
+                M.Battle.Charge = charge;
+                local oldR = undead.getCurrentProperties().RangedSkill, oldM = undead.getCurrentProperties().MeleeSkill;
+                local ground = skills.buildPropertiesForUse(atk, charge.Target);
+                foreach (mode in ["ground", "air", "dive"])
+                {
+                    charge.ChargeMode = mode;
+                    local props = skills.buildPropertiesForUse(atk, charge.Target);
+                    local dive = mode == "dive";
+                    local mult = !dive ? 1.0 : mid == "bone_dragon" ? 1.20 : mid == "nether_bone_wyvern" || mid == "sanctum_gryphon" ? 1.15 : 1.0;
+                    local label = mid + "/" + mode;
+                    c.approx(props.DamageArmorMult, ground.DamageArmorMult * mult, 0.001, label + " weapon armor damage");
+                    c.approx(props.DamageTotalMult, ground.DamageTotalMult * (dive && mid == "sanctum_pegasus" ? 1.10 : 1.0), 0.001, label + " undead damage");
+                    M.emit("charge.hit", { Charge = charge });
+                    M.emit("charge.end", { Charge = charge });
+                    undead.getSkills().update();
+                    c.eq(rider.getHitpoints() - hp, dive && mid == "vampiric_bat_mount" ? 10 : 0, label + " heal");
+                    if (mid == "nether_bone_wyvern")
+                        c.eq(foe.getSkills().hasSkill("effects.pale_wyvern_poison"), dive, label + " poison");
+                    if (mid == "frost_eagle_mount")
+                        c.eq(foe.getSkills().hasSkill("effects.pale_frost_unbalance"), dive, label + " frost");
+                    if (mid == "sanctum_gryphon")
+                    {
+                        c.eq(undead.getCurrentProperties().MeleeSkill - oldM, dive ? -10 : 0, label + " melee penalty");
+                        c.eq(undead.getCurrentProperties().RangedSkill - oldR, dive ? -10 : 0, label + " ranged penalty");
+                        if (dive)
+                        {
+                            M.emit("charge.end", { Charge = charge });
+                            M.Content.applyMountStatus(undead, "mount_holy_charge");
+                            undead.getSkills().update();
+                            c.eq(undead.getCurrentProperties().MeleeSkill - oldM, -10, "holy dive and unicorn share one slot");
+                        }
+                    }
+                }
+                M.Battle.Charge = old;
+                T.despawnUnit(rider);
+            }
+            T.despawnUnit(foe);
+            T.despawnUnit(undead);
+            foreach (row in [["crude_wyvern_barding", 1.0, 0.85], ["bone_wyvern_barding", 0.8, 0.8], ["nether_wyvern_barding", 0.75, 0.75]])
+            {
+                c.approx(M.spearReactionMult(M.Armors[row[0]], false), row[1], 0.001, row[0] + " ground guard");
+                c.approx(M.spearReactionMult(M.Armors[row[0]], true), row[2], 0.001, row[0] + " dive guard");
+            }
+        });
+        _next();
+    }
+
     T.registerGroup(mod, "g11", {
         Title = "P1 Flight Engine: Stances, V4.0 Hover Fatigue, Layering, Crash Falls, 4-Quadrant Charge, Anti-Air, FlyOver/PassUnder, Raise/Holy & UI",
         Kind = "world",
@@ -2266,6 +2330,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                     function(next) { test_105_layering_zoc_aoe_and_perks(arena, next); },
                     function(next) { test_106_crash_falls_6_scenarios_and_stun_sleep(arena, next); },
                     function(next) { test_107_unified_4quadrant_charge_spectral_and_wheel(arena, next); },
+                    function(next) { test_167_mounted_dive_effects(arena, next); },
                     function(next) { test_108_antiair_wingspan_nets_eagle_vulture_and_fire(arena, next); },
                     function(next) { test_109_movement_flyover_backfill_passunder_and_vision(arena, next); },
                     function(next) { test_110_raise_dead_completeness_and_holy_undead_flyers(arena, next); },

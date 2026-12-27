@@ -306,18 +306,14 @@ M.applyMovement = function( _actor, _state )
 M.on("charge.hit", function( _context )
 {
     local charge = _context != null && ("Charge" in _context) ? _context.Charge : null;
-    if (charge == null || charge.State == null || !("PaleFlightMode" in charge) || charge.PaleFlightMode != "dive")
+    if (!M.isDiveCharge(charge) || charge.State == null)
         return;
     if (charge.State.Mount.ID != "frost_eagle_mount")
         return;
     local target = FC.unwrap(charge.Target);
     if (target == null || !target.isAlive() || target.isDying())
         return;
-    try
-    {
-        target.getSkills().add(::new("scripts/skills/effects/pale_frost_unbalance_effect"));
-    }
-    catch (eF) {}
+    target.getSkills().add(::new("scripts/skills/effects/pale_frost_unbalance_effect"));
 });
 
 // ───────────────────────── 5. P4-1 & P4-4 Tactical Entities (§5.1, §6.3) ─────────────────────────

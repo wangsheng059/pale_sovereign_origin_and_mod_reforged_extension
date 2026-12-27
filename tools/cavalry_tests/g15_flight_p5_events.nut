@@ -1139,9 +1139,11 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 M.emit("charge.start", { Charge = { Spectral = true, Tiles = [t0, t1], Target = dummyFoe, Plan = { PassedEnemies = [dummyFoe] } } });
                 foreach (cmid in ["hellfire_destrier", "unicorn", "bone_warhorse"])
                 {
-                    M.emit("charge.start", { Charge = { Spectral = false, Tiles = [t0, t1], Target = dummyFoe, State = { Mount = M.Mounts[cmid] } } });
-                    M.emit("charge.ram", { Charge = { Target = dummyFoe, Ram = { Total = 24 }, PincerTier = 1 } });
-                    M.emit("charge.hit", { Charge = { Target = dummyFoe, Trample = 12 } });
+                    local charge = { Spectral = false, Tiles = [t0, t1], Rider = visProbe, Target = dummyFoe,
+                        State = M.newState(M.newRecord(cmid)), ChargeMode = "ground", Ram = { Total = 24 },
+                        PincerTier = 1, Trample = 12, Blocked = false, Repelled = false };
+                    foreach (evt in ["charge.start", "charge.ram", "charge.hit"])
+                        M.emit(evt, { Charge = charge });
                 }
             }
             catch (eChg)

@@ -636,33 +636,7 @@ M.startCharge = function( _skill, _rider, _plan )
         }
     }
 
-    local ok = origStartCharge.call(this, _skill, _rider, _plan);
-    if (ok && this.Battle != null && this.Battle.Charge != null)
-    {
-        local c = this.Battle.Charge;
-        local mode = (_plan != null && "ChargeMode" in _plan) ? _plan.ChargeMode : "ground";
-        c.ChargeMode <- mode;
-        if (mode == "dive" || mode == "air")
-        {
-            // §2.5: Airborne charge flies 1-shot straight to landing tile, never stopping on impassable walls/trees/water!
-            c.Stops = [c.Tiles.len() - 1];
-        }
-        else if (F.anyAirborne())
-        {
-            // Ground charge passing beneath an airborne unit must never stop mid-way on the occupied tile.
-            local cleanStops = [];
-            local lastIdx = c.Tiles.len() - 1;
-            foreach (idx in c.Stops)
-            {
-                if (idx == lastIdx || !c.Tiles[idx].IsOccupiedByActor)
-                    cleanStops.push(idx);
-            }
-            if (cleanStops.len() == 0 || cleanStops.top() != lastIdx)
-                cleanStops.push(lastIdx);
-            c.Stops = cleanStops;
-        }
-    }
-    return ok;
+    return origStartCharge.call(this, _skill, _rider, _plan);
 };
 
 // Same-layer hostilesAt during charge arrival: dive checks ground spearwalls at landing; air-to-air checks airborne ZoC only.
@@ -725,12 +699,6 @@ mod.hook("scripts/skills/racial/pale_mounted_racial", function(q)
                 _properties.DamageReceivedTotalMult *= (F.DiveSpearwallMult / M.SpearwallMult);
             else if (kind == "dive_brace" && M.BraceMult > 0.01)
                 _properties.DamageReceivedTotalMult *= (F.DiveBraceMult / M.BraceMult);
-
-            // Crude Wyvern Barding: -15% damage from dive spearwall/brace (§3.3).
-            local mState = M.getState(rider);
-            local activeArmor = mState != null ? M.getActiveArmor(mState) : null;
-            if (activeArmor != null && activeArmor.ID == "crude_wyvern_barding" && (kind == "dive_spearwall" || kind == "dive_brace"))
-                _properties.DamageReceivedTotalMult *= 0.85;
         }
     };
 });
@@ -834,43 +802,13 @@ M.ramCharge = function( _charge )
     local prevMode = F.CurrentPlanMode;
     if (_charge != null && "ChargeMode" in _charge)
         F.CurrentPlanMode = _charge.ChargeMode;
-    origRamCharge.call(this, _charge);
-    F.CurrentPlanMode = prevMode;
-};
-
-local origApplyChargeEffects = M.applyChargeEffects;
-M.applyChargeEffects = function( _charge )
-{
-    if (_charge == null || !F.isFlyingRider(_charge.Rider))
-        return origApplyChargeEffects.call(this, _charge);
-
-    local mode = ("ChargeMode" in _charge) ? _charge.ChargeMode : "ground";
-    local rules = _charge.State.Family.Charge;
-    if (mode == "ground")
+    try { origRamCharge.call(this, _charge); }
+    catch (e)
     {
-        // §2.5: Grounded flying mounts do NOT trigger airborne-only dive weapon bonus effects.
-        local savedStagger = rules.Stagger, savedPush = rules.Push, savedChill = rules.Chill, savedArmorMult = rules.ArmorDamageMult;
-        rules.Stagger = false;
-        rules.Push = 0;
-        rules.Chill = false;
-        rules.ArmorDamageMult = 1.0;
-        try { origApplyChargeEffects.call(this, _charge); }
-        catch (e)
-        {
-            rules.Stagger = savedStagger;
-            rules.Push = savedPush;
-            rules.Chill = savedChill;
-            rules.ArmorDamageMult = savedArmorMult;
-            throw e;
-        }
-        rules.Stagger = savedStagger;
-        rules.Push = savedPush;
-        rules.Chill = savedChill;
-        rules.ArmorDamageMult = savedArmorMult;
-        return;
+        F.CurrentPlanMode = prevMode;
+        throw e;
     }
-
-    origApplyChargeEffects.call(this, _charge);
+    F.CurrentPlanMode = prevMode;
 };
 
 // Mandatory landing + 2-turn stance cooldown at the end of EVERY air-to-ground dive (hit, miss, or repelled; normal & spectral!).
@@ -1124,20 +1062,7 @@ mod.hook("scripts/skills/actives/pale_mounted_charge", function(q)
     {
         if (this.m.SpectralPhase && F.isAirborne(_user) && _targetTile != null && _targetTile.IsOccupiedByActor)
         {
-            local target = _targetTile.getEntity();
-            local mode = (target != null && F.isAirborne(target)) ? "air" : "dive";
             F.restoreBushTile(_user.getTile());
-            local ok = __original(_user, _targetTile);
-            if (ok && M.Battle != null && M.Battle.Charge != null)
-            {
-                M.Battle.Charge.ChargeMode <- mode;
-                // Patch spectral repel safe hover tile check dynamically if repelled on dive.
-                foreach (idx, t in M.Battle.Charge.Tiles)
-                {
-                    // Tiles[0] is origin, guaranteed F.canHoverAt; intermediate obstacle tiles won't pass canHoverAt.
-                }
-            }
-            return ok;
         }
         return __original(_user, _targetTile);
     };

@@ -1127,9 +1127,12 @@ mod.hook("scripts/skills/effects/pale_tier_status", function(q)
                 this.m.IconDisabled = "skills/pale_mount_holy_aura.png";
                 this.m.Turns = 1;
                 break;
+            case "mount_holy_dive":
             case "mount_holy_charge":
-                this.m.Name = "圣辉冲锋";
-                this.m.Description = "独角兽的冲锋圣光晃乱魂火：近战技能 −10。";
+                // Both sources share one debuff slot. A gryphon also dazzles ranged attackers.
+                this.m.ID = "effects.pale_mount_holy_charge_status";
+                this.m.Name = _kind == "mount_holy_dive" ? "圣裁天降" : "圣辉冲锋";
+                this.m.Description = _kind == "mount_holy_dive" ? "圣廷狮鹫俯冲的圣光晃乱魂火，近战与远程技能各 −10。" : "独角兽的冲锋圣光晃乱魂火：近战技能 −10。";
                 this.m.Icon = "skills/pale_mount_holy_charge.png";
                 this.m.IconDisabled = "skills/pale_mount_holy_charge.png";
                 this.m.Turns = 1;
@@ -1158,6 +1161,10 @@ mod.hook("scripts/skills/effects/pale_tier_status", function(q)
             case "mount_holy_aura":
                 _properties.MeleeSkill -= 5;
                 break;
+            case "mount_holy_dive":
+                _properties.RangedSkill -= 10;
+                _properties.MeleeSkill -= 10;
+                break;
             case "mount_holy_charge":
                 _properties.MeleeSkill -= 10;
                 break;
@@ -1174,7 +1181,7 @@ mod.hook("scripts/skills/effects/pale_tier_status", function(q)
             this.m.Turns = 2;
             return;
         }
-        if (this.m.Kind == "mount_frost_fang" || this.m.Kind == "mount_holy_charge" || this.m.Kind == "mount_holy_aura")
+        if (this.m.Kind == "mount_frost_fang" || this.m.Kind == "mount_holy_charge" || this.m.Kind == "mount_holy_dive" || this.m.Kind == "mount_holy_aura")
         {
             this.m.Turns = 1;
             return;
@@ -1249,10 +1256,15 @@ MC.applyMountStatus <- function( _target, _kind )
     if (_target == null || !_target.isAlive() || _target.isDying())
         return false;
     local skills = _target.getSkills();
-    local id = "effects.pale_" + _kind + "_status";
+    local id = "effects.pale_" + (_kind == "mount_holy_dive" ? "mount_holy_charge" : _kind) + "_status";
     local existing = skills.getSkillByID(id);
     if (existing != null)
     {
+        if (_kind == "mount_holy_dive" && existing.m.Kind == "mount_holy_charge")
+        {
+            existing.configure(_kind);
+            skills.update();
+        }
         existing.onRefresh();
         return true;
     }
@@ -1496,8 +1508,9 @@ M.on("charge.end", function( _context )
         }
     }
 
-    // Unicorn Holy Charge: all enemy undead within 1 tile of landing get MeleeSkill -10 for 1 turn.
-    if (mountID == "unicorn" && !charge.Repelled && charge.Ram != null && rider.isPlacedOnMap())
+    // One non-stacking Holy Charge per adjacent undead enemy.
+    local holyDive = mountID == "sanctum_gryphon" && M.isDiveCharge(charge);
+    if ((mountID == "unicorn" || holyDive) && !charge.Repelled && charge.Ram != null && rider.isPlacedOnMap())
     {
         local landing = rider.getTile();
         for (local i = 0; i < 6; ++i)
@@ -1509,7 +1522,7 @@ M.on("charge.end", function( _context )
                 continue;
             local enemy = next.getEntity();
             if (enemy != null && enemy.isAlive() && !enemy.isDying() && !enemy.isAlliedWith(rider) && MC.isUndeadEntity(enemy))
-                MC.applyMountStatus(enemy, "mount_holy_charge");
+                MC.applyMountStatus(enemy, holyDive ? "mount_holy_dive" : "mount_holy_charge");
         }
     }
 });
@@ -1830,6 +1843,7 @@ MC.startSpectralCharge <- function( _skill, _rider, _plan )
     local charge = {
         Skill = _skill, Container = _rider.getSkills(), Rider = _rider, State = state,
         Target = _plan.Target, TargetID = _plan.Target.getID(), Plan = _plan,
+        ChargeMode = "ChargeMode" in _plan ? _plan.ChargeMode : "ground",
         Tiles = [_rider.getTile()], Stops = [], Next = 0, Phase = "spectral_move",
         Walkers = M.getPincerWalkers(_rider, _plan.Target), WheelBonus = M.hasWheelBonus(state),
         Pincer = false, PincerTier = 0, Reacted = {}, Braced = false, Repelled = false,

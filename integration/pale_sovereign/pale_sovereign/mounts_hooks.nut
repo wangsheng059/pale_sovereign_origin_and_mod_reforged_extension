@@ -300,6 +300,14 @@ mod.hookTree("scripts/items/weapons/weapon", function(q)
 
 // ───────────────────────── 攻击属性 ─────────────────────────
 // 在全部技能算完之后追加，避免被其他乘区改写。每名目标单独核算。
+M.spearReactionMult <- function( _armor, _dive )
+{
+    if (_armor == null || ("DiveOnlySpearResist" in _armor && _armor.DiveOnlySpearResist && !_dive))
+        return 1.0;
+    if (_armor.BlocksSpears) return 0.75;
+    return "SpearDamageMult" in _armor && _armor.SpearDamageMult != null ? _armor.SpearDamageMult : 1.0;
+};
+
 M.applyAttackModifiers <- function( _attacker, _skill, _target, _properties )
 {
     if (_skill == null || _target == null || !_skill.isAttack())
@@ -328,8 +336,9 @@ M.applyAttackModifiers <- function( _attacker, _skill, _target, _properties )
             if (reaction != null && ::MSU.isEqual(reaction.Defender, _attacker) && ::MSU.isEqual(reaction.Target, _target))
             {
                 local armor = targetState != null ? this.getActiveArmor(targetState) : null;
-                if (armor != null && armor.BlocksSpears)
-                    _properties.DamageTotalMult *= 0.75;
+                local charge = this.Battle.Charge;
+                local dive = this.isDiveCharge(charge) && ::MSU.isEqual(charge.Rider, _target);
+                _properties.DamageTotalMult *= this.spearReactionMult(armor, dive);
                 if ((reaction.Type == "brace" || reaction.Type == "spearwall") && _attacker.getSkills().hasSkill("effects.spearwall"))
                     _properties.DamageTotalMult *= 2.0;
             }
@@ -367,6 +376,16 @@ M.applyAttackModifiers <- function( _attacker, _skill, _target, _properties )
             this.addHitChance(_properties, pInfo.Hit + pInfo.ShieldBypass);
         }
         _properties.DamageArmorMult *= charge.State.Family.Charge.ArmorDamageMult;
+        if (this.isDiveCharge(charge))
+        {
+            local mid = charge.State.Mount.ID;
+            if (mid == "bone_dragon")
+                _properties.DamageArmorMult *= 1.20;
+            else if (mid == "nether_bone_wyvern" || charge.State.Family.ID == "gryphon")
+                _properties.DamageArmorMult *= 1.15;
+            if (mid == "sanctum_pegasus" && this.Content.isUndeadEntity(_target))
+                _properties.DamageTotalMult *= 1.10;
+        }
     }
 };
 

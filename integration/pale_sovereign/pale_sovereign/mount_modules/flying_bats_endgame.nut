@@ -156,7 +156,7 @@ mod.hook("scripts/skills/skill_container", function(q)
 M.on("charge.hit", function( _context )
 {
     local charge = _context != null && ("Charge" in _context) ? _context.Charge : null;
-    if (charge == null || charge.State == null || !("PaleFlightMode" in charge) || charge.PaleFlightMode != "dive")
+    if (!M.isDiveCharge(charge) || charge.State == null)
         return;
     if (charge.State.Mount.ID != "vampiric_bat_mount")
         return;

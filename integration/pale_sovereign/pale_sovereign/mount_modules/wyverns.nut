@@ -244,28 +244,6 @@ if (!("FlightShareWrapped" in M))
         return null;
     };
 
-    local origApplyAttackModifiers = M.applyAttackModifiers;
-    M.applyAttackModifiers = function( _attacker, _skill, _target, _properties )
-    {
-        origApplyAttackModifiers.call(this, _attacker, _skill, _target, _properties);
-        if (_target == null)
-            return;
-        local reaction = this.Battle != null ? this.Battle.Reaction : null;
-        if (reaction != null && ::MSU.isEqual(reaction.Defender, _attacker) && ::MSU.isEqual(reaction.Target, _target))
-        {
-            local targetState = this.getState(_target);
-            local armor = targetState != null ? this.getActiveArmor(targetState) : null;
-            if (armor != null && !armor.BlocksSpears && ("SpearDamageMult" in armor) && armor.SpearDamageMult != null)
-            {
-                local diveOnly = ("DiveOnlySpearResist" in armor) && armor.DiveOnlySpearResist;
-                local isDive = this.Battle.Charge != null && ::MSU.isEqual(this.Battle.Charge.Rider, _target)
-                    && ("PaleFlightMode" in this.Battle.Charge) && this.Battle.Charge.PaleFlightMode == "dive";
-                if (!diveOnly || isDive)
-                    _properties.DamageTotalMult *= armor.SpearDamageMult;
-            }
-        }
-    };
-
     local origMountSpec = MC.mountSpec;
     MC.mountSpec = function( _mountID )
     {
@@ -521,49 +499,22 @@ if (::IO.enumerateFiles("scripts/skills/actives") != null
 M.on("charge.hit", function( _context )
 {
     local charge = _context != null && ("Charge" in _context) ? _context.Charge : null;
-    if (charge == null || charge.State == null || !("PaleFlightMode" in charge) || charge.PaleFlightMode != "dive")
+    if (!M.isDiveCharge(charge) || charge.State == null)
         return;
     local target = FC.unwrap(charge.Target);
     if (target == null || !target.isAlive() || target.isDying())
         return;
     local mid = charge.State.Mount.ID;
-    if (mid == "bone_dragon" && !target.getFlags().has("undead"))
+    if (mid == "bone_dragon" && !MC.isUndeadEntity(target))
     {
         try { target.checkMorale(-1, -15); } catch (eBDM) {}
     }
     if ((mid == "wyvern_tamed" || mid == "undead_wyvern" || mid == "nether_bone_wyvern")
         && !target.getCurrentProperties().IsImmuneToPoison
-        && !target.getFlags().has("undead"))
+        && !MC.isUndeadEntity(target))
     {
-        try
-        {
-            target.getSkills().add(::new("scripts/skills/effects/pale_wyvern_poison_effect"));
-        }
-        catch (eP) {}
+        target.getSkills().add(::new("scripts/skills/effects/pale_wyvern_poison_effect"));
     }
-});
-
-mod.hook("scripts/skills/skill_container", function(q)
-{
-    q.buildPropertiesForUse = @(__original) function( _caller, _targetEntity )
-    {
-        local props = __original(_caller, _targetEntity);
-        local charge = M.Battle != null ? M.Battle.Charge : null;
-        if (charge != null && charge.State != null && charge.Phase == "weapon"
-            && ("PaleFlightMode" in charge) && charge.PaleFlightMode == "dive"
-            && ::MSU.isEqual(charge.Rider, this.getActor()))
-        {
-            local mid = charge.State.Mount.ID;
-            local famID = charge.State.Family.ID;
-            if (mid == "bone_dragon")
-                props.DamageArmorMult += 0.20;
-            else if (mid == "nether_bone_wyvern" || famID == "gryphon")
-                props.DamageArmorMult *= 1.15;
-            if (mid == "sanctum_pegasus" && _targetEntity != null && MC.isUndeadEntity(_targetEntity))
-                props.DamageTotalMult *= 1.10;
-        }
-        return props;
-    };
 });
 
 // Register Named Wyvern Bone Javelin in vanilla/Reforged NamedWeapons pool (universal across all origins).

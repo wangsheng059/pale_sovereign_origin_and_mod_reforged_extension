@@ -447,6 +447,11 @@ M.spendFirstSkill <- function( _rider )
     }
 };
 
+M.isDiveCharge <- function( _charge )
+{
+    return _charge != null && ("ChargeMode" in _charge) && _charge.ChargeMode == "dive";
+};
+
 M.startCharge <- function( _skill, _rider, _plan )
 {
     local state = this.getState(_rider), round = ::Time.getRound();
@@ -455,6 +460,7 @@ M.startCharge <- function( _skill, _rider, _plan )
     local paidWeaponFat = atkSk != null ? ::Math.min(paidRiderFat, atkSk.getFatigueCost()) : 0;
     local charge = {
         Skill = _skill, Container = _rider.getSkills(), Rider = _rider, State = state, Target = _plan.Target, TargetID = _plan.Target.getID(), Plan = _plan,
+        ChargeMode = "ChargeMode" in _plan ? _plan.ChargeMode : "ground",
         Tiles = [_rider.getTile()], Stops = [], Next = 0, Phase = "move",
         Walkers = this.getPincerWalkers(_rider, _plan.Target), WheelBonus = this.hasWheelBonus(state),
         Pincer = false, PincerTier = 0, Reacted = {}, Braced = false, Repelled = false,
@@ -471,9 +477,16 @@ M.startCharge <- function( _skill, _rider, _plan )
         charge.Tiles.push(tile);
     // 停留点：转向处、敌方控制区内的格子、落点。Tiles 的下标比 Path 多 1
     local last = charge.Tiles.len() - 1, crossesZones = !state.Family.Charge.IgnoreZoneOfControl;
-    for (local i = 1; i <= last; ++i)
-        if (i == last || i == _plan.TurnAt || crossesZones && charge.Tiles[i].getZoneOfControlCountOtherThan(_rider.getAlliedFactions()) > 0)
-            charge.Stops.push(i);
+    // Compute before emitting charge.start and requesting the first teleport. An occupied
+    // intermediate tile can be crossed on the other layer but is never a legal stop.
+    if (charge.ChargeMode == "ground")
+        for (local i = 1; i < last; ++i)
+        {
+            local tile = charge.Tiles[i];
+            if (!tile.IsOccupiedByActor && (i == _plan.TurnAt || crossesZones && tile.getZoneOfControlCountOtherThan(_rider.getAlliedFactions()) > 0))
+                charge.Stops.push(i);
+        }
+    charge.Stops.push(last);
 
     state.ChargeRound = round;
     state.WheelUntil = null;
@@ -698,6 +711,7 @@ M.applyChargeEffects <- function( _charge )
 {
     local rider = _charge.Rider, target = _charge.Target, state = _charge.State, rules = state.Family.Charge, tier = state.Mount.Tier;
     local landing = rider.getTile(), push = null;
+    local groundFlyer = (!("ChargeMode" in _charge) || _charge.ChargeMode == "ground") && S.Flight.isFlyingMount(state.Mount.ID);
     local alive = function() { return !::MSU.isNull(target) && target.isAlive() && !target.isDying() && target.isPlacedOnMap(); };
     local mainWep = this.getMainhandMelee(rider);
     if (this.isLance(mainWep))
@@ -712,9 +726,9 @@ M.applyChargeEffects <- function( _charge )
     if (alive())
     {
         local skills = target.getSkills();
-        if (rules.Stagger)
+        if (!groundFlyer && rules.Stagger)
             skills.add(::new("scripts/skills/effects/staggered_effect"));
-        if (rules.Chill)
+        if (!groundFlyer && rules.Chill)
             skills.add(::new("scripts/skills/effects/rf_grave_chill_effect"));
         if (rules.Bleed && !target.getCurrentProperties().IsImmuneToBleeding)
         {
@@ -722,7 +736,7 @@ M.applyChargeEffects <- function( _charge )
             bleed.m.Damage = this.WolfBleed[tier];
             skills.add(bleed);
         }
-        if (rules.Push > 0)
+        if (!groundFlyer && rules.Push > 0)
             push = this.planChargePush(_charge, rules.Push);
     }
     // 践踏：附伤，不是第二次武器命中
@@ -750,8 +764,9 @@ M.applyChargeEffects <- function( _charge )
             if (!daze.isGarbage())
                 daze.m.TurnsLeft = 1;
         }
-        this.emit("charge.hit", { Charge = _charge });
     }
+    // Rider-side hit effects also apply on a lethal weapon strike.
+    this.emit("charge.hit", { Charge = _charge });
     this.checkChargeMorale(_charge, landing);
     if (push != null && alive())
         this.pushChargeTarget(_charge, push);

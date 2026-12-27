@@ -379,41 +379,6 @@ mod.hook("scripts/skills/racial/pale_mounted_racial", function(q)
     };
 });
 
-M.on("charge.end", function( _context )
-{
-    local charge = _context != null && ("Charge" in _context) ? _context.Charge : null;
-    if (charge == null || charge.State == null || charge.Repelled || charge.Ram == null)
-        return;
-    if (!("PaleFlightMode" in charge) || charge.PaleFlightMode != "dive")
-        return;
-    if (charge.State.Mount.ID != "sanctum_gryphon")
-        return;
-    local rider = FC.unwrap(charge.Rider);
-    if (rider == null || !rider.isAlive() || rider.isDying() || !rider.isPlacedOnMap())
-        return;
-    local landing = rider.getTile();
-    for (local i = 0; i < 6; ++i)
-    {
-        if (!landing.hasNextTile(i))
-            continue;
-        local next = landing.getNextTile(i);
-        if (!next.IsOccupiedByActor)
-            continue;
-        local enemy = next.getEntity();
-        if (enemy != null && enemy.isAlive() && !enemy.isDying() && !enemy.isAlliedWith(rider) && MC.isUndeadEntity(enemy))
-        {
-            MC.applyMountStatus(enemy, "mount_holy_charge");
-            try
-            {
-                local eff = enemy.getSkills().getSkillByID("effects.pale_mounted_status");
-                if (eff != null && ("RangedSkill" in eff.m))
-                    eff.m.RangedSkill = -10;
-            }
-            catch (eEff) {}
-        }
-    }
-});
-
 // Block Reforged's ai_rf_attack_lunge on ALL mounted actors (§5.3: prevents lunge conflict & EngageMelee *= 0.1 decay).
 if (::Hooks.hasMod("mod_reforged"))
 {
