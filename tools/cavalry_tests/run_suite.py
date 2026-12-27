@@ -88,13 +88,13 @@ GROUPS = {
     },
     "g8": {
         "file": "g8_paired_benchmarks.nut",
-        "title": "P5 Paired Benchmarks: Section 12.2 Side-Swapped Matchups & Stress/Economy Telemetry",
+        "title": "P5 Ground Benchmarks: Six Side-Swapped Matchups & Rule Snapshots",
         "timeout": 1500,  # about 13 minutes
     },
     "g9": {
         "file": "g9_every_unit_dies.nut",
         "title": "Units: every unit type and champion can be killed in every way",
-        "timeout": 900,  # about 8 minutes
+        "timeout": 1500,  # Six death modes across the complete roster
     },
     "g10": {
         "file": "g10_difficulty_scaling.nut",
@@ -147,10 +147,11 @@ GROUP_ALIASES = {
 # Strategy A single-launch plan ordering:
 # - TACTICAL_BATCH_ORDER groups share one campaign and one flat tactical arena (with full inter-group arena reset).
 # - WORLD_GROUP_ORDER groups each get a fresh campaign in the same process via world_state.exitGame() -> main_menu_state.
-# - STANDALONE_GROUPS (g8, g13) install custom global combat-speed / sidecar hooks and stay in an isolated process.
-TACTICAL_BATCH_ORDER = ["g1b", "g1a", "g3", "g6", "g9"]
-WORLD_GROUP_ORDER = ["g2", "g4", "g5", "g7", "g10", "g11", "g12", "g14", "g15", "g16"]
-STANDALONE_GROUPS = {"g8", "g13"}
+# - Run the final mirror arena last. Its loot/settlement screens need not transition to another campaign.
+# - Isolate the exhaustive death sweep and long combat/server benchmarks after quicker checks.
+TACTICAL_BATCH_ORDER = ["g1b", "g1a", "g3", "g6"]
+WORLD_GROUP_ORDER = ["g2", "g4", "g5", "g7", "g10", "g11", "g12", "g15", "g16", "g14"]
+STANDALONE_GROUPS = ("g9", "g8", "g13")
 GROUP_SEEDS = {
     "g1a": "CAVTESTG1A",
     "g1b": "CAVTESTG1B",
@@ -1027,14 +1028,14 @@ def compile_nut(path: pathlib.Path) -> tuple[bool, str]:
 
 
 def plan_campaigns(group_ids: list[str]) -> tuple[list[dict], list[str]]:
-    """Arrange requested groups into Strategy A single-launch campaign plans + standalone groups (g8)."""
+    """Arrange requested groups into Strategy A single-launch campaign plans + standalone stress groups."""
     seen: set[str] = set()
     ordered: list[str] = []
     for g in group_ids:
         if g not in seen:
             seen.add(g)
             ordered.append(g)
-    standalone = [g for g in ordered if g in STANDALONE_GROUPS]
+    standalone = [g for g in STANDALONE_GROUPS if g in seen]
     batch_set = {g for g in ordered if g not in STANDALONE_GROUPS}
     plans: list[dict] = []
     tac = [g for g in TACTICAL_BATCH_ORDER if g in batch_set]
@@ -1598,6 +1599,8 @@ def run_suite_once(plans: list[dict], timeout_sec: int, stall_sec: int) -> dict:
         miss_window = 0
         prev_err_count = 0
         reported_done: set[str] = set()
+        plan_ends = {p["groups"][-1] for p in plans}
+        transition_at = None
         err_burst: deque[float] = deque(maxlen=8)
 
         while time.monotonic() - start < timeout_sec:
@@ -1612,8 +1615,17 @@ def run_suite_once(plans: list[dict], timeout_sec: int, stall_sec: int) -> dict:
                     gd_id = m_gd.group(1)
                     if gd_id not in reported_done:
                         reported_done.add(gd_id)
+                        if gd_id in plan_ends:
+                            transition_at = now
                         elapsed = int(now - start)
                         print(f"  [LIVE +{elapsed:3d}s] {gd_id} done: pass={m_gd.group(2)} fail={m_gd.group(3)} total={m_gd.group(4)}")
+                # The VM can emit garbage collection or texture messages indefinitely
+                # while a result screen is stuck. Only a new campaign counts here.
+                if transition_at is not None and any(
+                    group not in reported_done
+                    for group in re.findall(r"\[CAV_TEST\]\[GROUP_START\]\s+group=(\w+)", txt)
+                ):
+                    transition_at = None
                 if "[CAV_TEST][SUITE_DONE]" in txt:
                     suite_done = True
                     break
@@ -1637,6 +1649,9 @@ def run_suite_once(plans: list[dict], timeout_sec: int, stall_sec: int) -> dict:
                     watch_fail = "SFML_Window closed before [CAV_TEST][SUITE_DONE]"
                     break
 
+            if transition_at is not None and now - transition_at > stall_sec:
+                watch_fail = f"Timed out after {stall_sec}s waiting for the next campaign"
+                break
             if now - last_progress > stall_sec:
                 watch_fail = f"Log stalled with no growth for {stall_sec}s"
                 break
@@ -2157,6 +2172,10 @@ def run_live_groups(group_ids: list[str], timeout_sec: int | None = None, stall_
                 return rc, failed + [gid]
             if rc:
                 failed.append(gid)
+                remaining = standalone[standalone.index(gid) + 1:]
+                if remaining:
+                    print(f"  [BLOCKED] Skipping long tests after {gid} failed: {', '.join(remaining)}")
+                break
     return (1 if failed else 0), failed
 
 
@@ -2212,7 +2231,7 @@ def main(argv: list[str] | None = None) -> int:
     mode.add_argument("--compile-check", action="store_true", help="Compile all test .nut files with sq.exe and verify save guards")
     mode.add_argument("--dry-run", action="store_true", help="Compile-check + in-memory ZIP packaging audit (zero data\\ writes, zero launches)")
     mode.add_argument("--group", metavar="ID", help="Run live test groups (comma-separated, e.g. g1a,g1b,g6 or standard) via bb-launcher-gog.exe")
-    mode.add_argument("--all", action="store_true", help="Run all live test groups in one batch plus standalone g8 and g13")
+    mode.add_argument("--all", action="store_true", help="Run all live test groups in one batch plus standalone g9, g8 and g13")
     mode.add_argument("--status", action="store_true", help="Show the last pass of each group and the commit it belongs to")
     ap.add_argument("--timeout", type=int, help=f"Wall timeout in seconds (default: auto for suite / {DEFAULT_TIMEOUT} per group, g8 1500)")
     ap.add_argument("--retries", type=int, default=1, help="Isolated retries for watchdog interruption only (default: 1)")

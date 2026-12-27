@@ -95,6 +95,18 @@ class RunnerTests(unittest.TestCase):
             run.assert_not_called()
             store.assert_called_once()
 
+    def test_long_runs_do_not_precede_faster_feedback_or_share_the_last_result_screen(self):
+        groups = runner.resolve_groups("g13,g8,g14,release,g16,g9,g9")
+        plans, standalone = runner.plan_campaigns(groups)
+        self.assertEqual(plans[-1]["groups"], ["g14"])
+        self.assertEqual(standalone, ["g9", "g8", "g13"])
+        self.assertCountEqual([g for plan in plans for g in plan["groups"]] + standalone, groups)
+        with patch.object(runner, "run_live_group", return_value=1) as run:
+            result = runner.run_live_groups(["g8", "g13", "g9"], packages={"fake": "hash"}, origin="test")
+            self.assertEqual(result, (1, ["g9"]))
+            run.assert_called_once()
+            self.assertEqual(run.call_args.args, ("g9",))
+
     def test_watchdog_can_retry_once(self):
         with patch.object(runner, "run_live_once", return_value={"rc": 0}) as run, patch.object(runner, "store_verdict") as store:
             first = {"rc": 1, "retryable": True, "failures": ["Timed out after 1s"]}
