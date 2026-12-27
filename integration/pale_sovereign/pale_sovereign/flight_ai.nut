@@ -1896,7 +1896,8 @@ FAI.evaluateFlyingRiderFlightLayer <- function( _behavior, _actor, _role, _curre
 
         local allowReplaceWait = isOpeningRound || minFoeDist > (chargeR + 2) || _actor.isWaitActionSpent();
 
-        if (best == null || (best.Mode == "wait" && allowReplaceWait))
+        if ((best == null || (best.Mode == "wait" && allowReplaceWait))
+            && !AI.PlanA.keepAirContact(_actor, _role, _enemies))
         {
             local maxR = _role.IsRanged && _actor.getMainhandItem() != null ? ::Math.max(4, _actor.getMainhandItem().getRangeMax()) : (chargeR + 1);
             local minR = _role.IsRanged ? ::Math.max(3, maxR - 2) : 2;

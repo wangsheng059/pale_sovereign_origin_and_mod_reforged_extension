@@ -111,7 +111,12 @@ P.waitForAirPrey <- function( actor, air, prey, failed )
     if ((failed != null && key in failed) || this.netRisk(actor, here, true) >= 0.25
         || F.countSameLayerHostilesAtTile(actor, here, true) > 0) return null;
     foreach (other in air)
-        if (!other.isTurnDone() && F.AI.canFlyerThreatenTile(other, here)) return null;
+    {
+        if (other.isTurnDone() || !F.AI.canFlyerThreatenTile(other, here)) continue;
+        // The broad reach estimate includes a hypothetical setup move. Check
+        // whether an immediate charge really has a route to this occupied hex.
+        if (!M.isMounted(other) || M.planCharge(other, here, other.getTile()).len() > 0) return null;
+    }
     foreach (foe in prey)
     {
         if (foe.isTurnDone() || foe.getCurrentProperties().IsStunned || foe.isArmedWithRangedWeapon()
@@ -142,7 +147,11 @@ P.airChargeRisk <- function( actor, dest )
             if (foe.isTurnDone() || !F.isAirborne(foe) || !AI.isTileVisibleForAI(actor, foe.getTile())
                 || foe.getActionPoints() < 4 || foe.getCurrentProperties().IsStunned || foe.getCurrentProperties().IsRooted
                 || foe.getMoraleState() == ::Const.MoraleState.Fleeing) continue;
-            list.push({ Actor = foe, Tile = foe.getTile(), Reach = {}, Heavy = F.getSizeValue(foe) >= 9 });
+            local state = M.getState(foe);
+            local reach = state != null && state.Riding && state.Family.Charge != null
+                ? M.chargeRange(state, foe) : (F.isSoloFlyer(foe) ? F.getBeastChargeRange(foe) : 0);
+            if (reach > 0)
+                list.push({ Actor = foe, Tile = foe.getTile(), Reach = {}, Heavy = F.getSizeValue(foe) >= 9, Direct = reach + 1 });
         }
         return list;
     });
@@ -152,7 +161,7 @@ P.airChargeRisk <- function( actor, dest )
         local d = f.Tile.getDistanceTo(dest);
         if (d < 2 || d > 10) continue;
         if (!(d in f.Reach)) f.Reach[d] <- F.AI.canFlyerThreatenTile(f.Actor, dest, false, true);
-        if (f.Reach[d]) danger += f.Heavy ? 1.30 : 1.0;
+        if (f.Reach[d]) danger += (f.Heavy ? 1.30 : 1.0) * (d <= f.Direct ? 1.0 : 0.42);
     }
     return ::Math.minf(1.85, danger);
 };
@@ -175,7 +184,10 @@ P.routePenalty <- function( actor, dest, moveFat, moveAP, canThrow = false )
         local exposure = this.airChargeRisk(actor, dest);
         local current = AI.memo(actor, "pa.currentExposure", @() P.airChargeRisk(actor, actor.getTile()));
         if (exposure > current)
-            penalty += (exposure - current) * (canThrow ? 0.28 : 1.55);
+        {
+            local stranded = !canThrow && actor.getActionPoints() - moveAP < 4;
+            penalty += (exposure - current) * (canThrow ? 0.28 : (stranded ? 3.65 : 1.55));
+        }
         else if (exposure < current) penalty -= (current - exposure) * 0.35;
     }
     if (this.isFire(dest))
@@ -510,6 +522,26 @@ P.boneBreath <- function( actor, skill, enemies, failed )
         }
     }
     return best;
+};
+
+// A healthy melee escort that has pinned a mounted flier should not give
+// it a free charge by flying away on leftover AP. Forced landings and
+// withdrawals at low HP or durability keep their normal priority.
+P.keepAirContact <- function( actor, role, enemies )
+{
+    if (!this.controls(actor) || role.IsRanged || !F.isAirborne(actor) || F.hasWingInjury(actor)
+        || actor.getHitpointsPct() <= 0.45 || actor.getActionPoints() > 4 || F.getHoverTurnsLeft(actor) < 1
+        || !M.hasPhysicalMount(actor) || this.isFire(actor.getTile())) return false;
+    local rec = M.getState(actor).Record;
+    if (rec.Dur * 2 < rec.DurMax) return false;
+    foreach (foe in enemies)
+    {
+        if (AI.isEntityValid(foe) && foe.getTile().getDistanceTo(actor.getTile()) == 1 && F.isAirborne(foe)
+            && AI.isTileVisibleForAI(actor, foe.getTile()) && foe.getMoraleState() != ::Const.MoraleState.Fleeing
+            && !foe.getCurrentProperties().IsRooted && !foe.getCurrentProperties().IsStunned
+            && (AI.isChargeCapable(foe) || F.isSoloFlyer(foe))) return true;
+    }
+    return false;
 };
 
 // Estimate the next initiative cycle only when the opponent acts before
