@@ -1214,6 +1214,13 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 c.ok(::doesBrushExist(icon) && ::doesBrushExist("pale_lift_" + icon), "campaign mini pair " + icon);
             local rfBulwark = ::new("scripts/skills/perks/perk_rf_bulwark");
             c.eq(rfBulwark.getIconMini(), "pale_lift_perk_rf_bulwark_mini", "battle_art.nut remaps external Reforged IconMini to pale_lift_*");
+            c.eq(rfBulwark.m.IconMini, "perk_rf_bulwark_mini", "reading an icon keeps the source skill unchanged");
+            rfBulwark.m.IconMini = "druid_regrowth_mini";
+            c.eq(rfBulwark.getIconMini(), "pale_lift_druid_regrowth_mini", "dynamic mini uses its current brush");
+            rfBulwark.m.IconMini = "pale_lift_druid_regrowth_mini";
+            c.eq(rfBulwark.getIconMini(), rfBulwark.m.IconMini, "pre-lifted mini stays unchanged");
+            rfBulwark.m.IconMini = "";
+            c.eq(rfBulwark.getIconMini(), "", "empty mini stays hidden");
         });
     }
 

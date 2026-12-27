@@ -268,63 +268,27 @@ S.Mod.hook("scripts/skills/special/morale_check", function(q) {
     };
 });
 
-// Remap external mod IconMini brushes to their lifted counterparts ("pale_lift_<name>")
-// across all campaign origins so overhead status icons align with the lifted HP/armor bars.
-local function remapLiftedIconMini( _skill )
-{
-    if (_skill == null || typeof _skill.m.IconMini != "string" || _skill.m.IconMini == "")
-        return;
-    if (_skill.m.IconMini.find("pale_lift_") != 0 && ::doesBrushExist("pale_lift_" + _skill.m.IconMini))
-        _skill.m.IconMini = "pale_lift_" + _skill.m.IconMini;
-}
-
+// The actor builds the overhead overlay via getIconMini(). Resolve at read
+// time so dynamic icons work without touching every skill on every stat update.
+local liftedMini = {};
 S.Mod.hookTree("scripts/skills/skill", function(q)
 {
-    if (q.contains("create") && q.create.getinfos().parameters.len() == 1)
+    if (!q.contains("getIconMini") || q.getIconMini.getinfos().parameters.len() != 1)
+        return;
+    q.getIconMini = @(__original) function()
     {
-        q.create = @(__original) function()
+        local icon = __original();
+        if (typeof icon != "string" || icon == "") return icon;
+        if (icon in liftedMini) return liftedMini[icon];
+        if (icon.find("pale_lift_") == 0) return icon;
+        local lifted = "pale_lift_" + icon;
+        if (::doesBrushExist(lifted))
         {
-            local ret = __original();
-            remapLiftedIconMini(this);
-            return ret;
-        };
-    }
-    if (q.contains("onAdded") && q.onAdded.getinfos().parameters.len() == 1)
-    {
-        q.onAdded = @(__original) function()
-        {
-            local ret = __original();
-            remapLiftedIconMini(this);
-            return ret;
-        };
-    }
-    if (q.contains("onUpdate") && q.onUpdate.getinfos().parameters.len() == 2)
-    {
-        q.onUpdate = @(__original) function( _properties )
-        {
-            local ret = __original(_properties);
-            remapLiftedIconMini(this);
-            return ret;
-        };
-    }
-    if (q.contains("onCombatStarted") && q.onCombatStarted.getinfos().parameters.len() == 1)
-    {
-        q.onCombatStarted = @(__original) function()
-        {
-            local ret = __original();
-            remapLiftedIconMini(this);
-            return ret;
-        };
-    }
-    if (q.contains("getIconMini") && q.getIconMini.getinfos().parameters.len() == 1)
-    {
-        q.getIconMini = @(__original) function()
-        {
-            remapLiftedIconMini(this);
-            local icon = __original();
-            if (typeof icon == "string" && icon != "" && icon.find("pale_lift_") != 0 && ::doesBrushExist("pale_lift_" + icon))
-                return "pale_lift_" + icon;
-            return icon;
-        };
-    }
+            liftedMini[icon] <- lifted;
+            return lifted;
+        }
+        // Brush sheets may still be loading during early object creation.
+        if (::Tactical != null && ::Tactical.isActive()) liftedMini[icon] <- icon;
+        return icon;
+    };
 });
