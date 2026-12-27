@@ -81,17 +81,40 @@
 //! Total exact default size (`g88h_len = 3,309,340`):
 //! `32 + 112 + 24 + 4 + 3,309,340 + 28 * 1,586,440 + 6 * 247,760 = 49,216,392` bytes (`49.22 MB`).
 //!
+//! ## Examples
+//!
+//! ```rust
+//! use headless_bb_rs::search::*;
+//! assert_eq!(G92H_TAC_DIM, 24);
+//! ```
+//!
+//! ```rust
+//! use headless_bb_rs::search::*;
+//! assert!(G92Head::is_g92h_bytes(&G92H_MAGIC.to_le_bytes()));
+//! ```
+//!
+//! ```rust
+//! use headless_bb_rs::search::*;
+//! let t = [1.0; G92H_TAC_DIM];
+//! assert_eq!(swap_tac24(&swap_tac24(&t)), t);
+//! ```
+//!
+//! ```rust
+//! use headless_bb_rs::search::*;
+//! assert_eq!(g92_pol_dim_in(320, 36), 1096);
+//! ```
+//!
 //! # Minimal Integration Snippet (paste manually during Block 3 wiring — DO NOT edit from W-B3)
 //!
 //! - `src/search/mod.rs`:
-//!   ```rust
+//!   ```text
 //!   mod g92_head;
 //!   pub use g92_head::*;
 //!   ```
 //!
 //! - `src/search/afterstate.rs`:
 //!   1. In `load_afterstate_head_file(path)` / `load_afterstate_head_alt_file(path)`:
-//!      ```rust
+//!      ```text
 //!      let raw = std::fs::read(path).map_err(|e| format!("read head {path}: {e}"))?;
 //!      if G92Head::is_g92h_bytes(&raw) {
 //!          let msg = load_g92_head_from_bytes(&raw, false)?; // true for alt slot 1
@@ -101,7 +124,7 @@
 //!   2. In `has_afterstate_scorer()`:
 //!      return `true` if either `active_g92_head_has_value()` or `active_head_cell()` is `Some(_)`.
 //!   3. In `eval_afterstate_antisym_values` (around **line 2669**):
-//!      ```rust
+//!      ```text
 //!      // Currently: let (_, v_raw, _) = ort_eval::eval_afterstate_batch(&ent_both, &pair_both, &glob_both, 2 * c, n_max)?;
 //!      let (emb_both, v_raw, _) = ort_eval::eval_afterstate_batch(&ent_both, &pair_both, &glob_both, 2 * c, n_max)?;
 //!      // When G92H is active and `sym_ids: &[u8]` are supplied (from `route_sym_state`):
@@ -117,7 +140,7 @@
 //!      // }
 //!      ```
 //!   4. In `eval_afterstate_single_node_with_view` (around **line 2773** / **line 2868**):
-//!      ```rust
+//!      ```text
 //!      let tac_pre = pack_tac24_from_ent(&boards[0].ent, boards[0].n_ent as usize, F_ENT, &boards[0].glob);
 //!      let tac_posts: Vec<[f32; 24]> = boards[1..=k]
 //!          .iter()

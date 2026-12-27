@@ -4,14 +4,26 @@
 //! ZERO floating-point thresholds are used in routing decisions so Rust and Python
 //! (`mod_src/tools/headless_bb/ml/doctrine_router.py`) agree bit-for-bit on every board.
 //!
+//! ## Examples
+//!
+//! ```rust
+//! use headless_bb_rs::search::*;
+//! assert_eq!(NUM_DOCTRINES * NUM_REGIMES, 28);
+//! ```
+//!
+//! ```rust
+//! use headless_bb_rs::search::*;
+//! assert_eq!(route_sym_from_counts(0, 6, 12), route_sym_from_counts(0, 12, 6));
+//! ```
+//!
 //! ## Integration snippet (paste manually during Block 1 wiring):
 //! - `src/search/mod.rs`:
-//!   ```rust
+//!   ```text
 //!   mod doctrine_router;
 //!   pub use doctrine_router::*;
 //!   ```
 //! - `src/py_bindings.rs`:
-//!   ```rust
+//!   ```text
 //!   #[pyfunction]
 //!   fn g92_route_snapshot_json(snap_json: &str) -> PyResult<String> {
 //!       let (state, _) = parse_live_public_json(snap_json, 42)
