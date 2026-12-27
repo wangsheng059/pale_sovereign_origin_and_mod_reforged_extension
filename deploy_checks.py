@@ -92,7 +92,7 @@ def impact(path: str) -> tuple[str, set[str]] | None:
                      "autopilot/", "scripts/ai/tactical/")):
         if "planb" in p or "plan_b" in p:
             return "Plan B", {"g1a", "g1b", "g3", "g4", "g6", "g11", "g12", "g13"}
-        return "AI", {"g1a", "g1b", "g3", "g4", "g6", "g11", "g12"}
+        return "AI", {"g1a", "g1b", "g3", "g4", "g6", "g11", "g12", "g17"}
     if p.startswith(("pale_sovereign/classes/pale_flight_event.", "scripts/events/events/pale_evt_", "gfx/ui/events/evt_flight_")):
         return "events", {"g2", "g4", "g15"}
     if p in {"pale_sovereign/flight_visuals.nut", "pale_sovereign/flight_skill_fx.nut"}:

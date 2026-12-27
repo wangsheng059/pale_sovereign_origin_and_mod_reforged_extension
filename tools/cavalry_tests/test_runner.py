@@ -48,6 +48,21 @@ class RunnerTests(unittest.TestCase):
         cases[0]["detail"] = "completed=10"
         self.assertTrue(runner.evidence_errors("g8", cases, legs[:-2], raw))
 
+    def test_mixed_undead_plan_a_requires_all_seeds_and_independent_pet_decisions(self):
+        rows = [dict(scenario="plan_a_" + name, seed=37000 + i * 100 + seed, actions=12, decisions=14, petActions=5,
+                     breath=1, charge=1, net=2, antiAir=1, dealt=500, taken=60, pbCalls=0, stall=0, rounds=6,
+                     teamKey=14, foeKey=19, ourFalls=1, ourNetted=0, foeNetted=1, foeFalls=2,
+                     allies=5, foes=2, rides=2, hp=410, hpMax=470, foeHP=175, foeMax=440,
+                     mount=120, mountMax=320, foeMount=0, foeMountMax=175)
+                for i, name in enumerate(("hunter", "lances", "flame")) for seed in (1, 2, 3)]
+        verify = runner.plan_a_receipt_errors
+        self.assertEqual(verify(rows), [])
+        for change in ({"seed": 37002}, {"pbCalls": 1}, {"stall": 1}, {"rides": 4}, {"actions": 0},
+                       {"antiAir": 3}, {"hp": 0}, {"foeMount": 180}, {"mount": -30}, {"dealt": "invalid"}, {"foeNetted": 3}):
+            self.assertTrue(verify([dict(rows[0], **change)] + rows[1:]))
+        self.assertTrue(verify(rows[:-1]))
+        self.assertTrue(verify([dict(r, petActions=0) if i < 3 else r for i, r in enumerate(rows)]))
+
     def test_live_plan_b_receipts_require_usable_calls_and_matching_baseline(self):
         baseline = dict(scenario="flyers", mode="PlanA", seed="42", won="1", aliveP="3", rounds="2",
                         pbCalls="0", pbHits="0", pbTimeouts="0")
@@ -105,6 +120,9 @@ class RunnerTests(unittest.TestCase):
         for msg in ("Script Error", "Repeated Script Error burst in log.html", "#173 failed"):
             self.assertFalse(runner.transient_watchdog(msg))
         self.assertTrue(runner.is_runtime_error("[亡灵主宰·骑兵] 事件 charge.hit 的监听者出错"))
+        for key in ("figure_barbarian_01", "perk_573_active", "pale_new_rider"):
+            self.assertTrue(runner.is_runtime_error("SceneManager Unknown Brush requested: " + key))
+        self.assertFalse(runner.is_runtime_error("Unknown Brush requested: 未定义的海岸笔刷"))
         with patch.object(runner, "run_live_once") as run, patch.object(runner, "store_verdict") as store:
             result = {"rc": 1, "retryable": False, "failures": ["1 script error(s)"]}
             self.assertEqual(runner.finish_group("g3", result, 1, 1, 1, {}, "test"), 1)
@@ -112,10 +130,10 @@ class RunnerTests(unittest.TestCase):
             store.assert_called_once()
 
     def test_long_runs_do_not_precede_faster_feedback_or_share_the_last_result_screen(self):
-        groups = runner.resolve_groups("g13,g8,g14,release,g16,g9,g9")
+        groups = runner.resolve_groups("g13,g8,g14,release,g16,g9,g9,g17")
         plans, standalone = runner.plan_campaigns(groups)
         self.assertEqual(plans[-1]["groups"], ["g14"])
-        self.assertEqual(standalone, ["g9", "g8", "g13"])
+        self.assertEqual(standalone, ["g9", "g8", "g17", "g13"])
         self.assertCountEqual([g for plan in plans for g in plan["groups"]] + standalone, groups)
         with patch.object(runner, "run_live_group", return_value=1) as run:
             result = runner.run_live_groups(["g8", "g13", "g9"], packages={"fake": "hash"}, origin="test")

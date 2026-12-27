@@ -129,6 +129,11 @@ GROUPS = {
         "title": "15-day real world-clock campaign: companion supplies, recovery and upkeep",
         "timeout": 420,
     },
+    "g17": {
+        "file": "g17_plan_a_undead.nut",
+        "title": "Plan A: mounted undead, guards and coffin riders against three hostile formations",
+        "timeout": 1200,
+    },
 }
 
 GROUP_ALIASES = {
@@ -136,7 +141,7 @@ GROUP_ALIASES = {
     # Standard includes the flight mechanics and event regression groups. Release
     # adds the flight AI and the content mirror battles. Long audits stay explicit.
     "standard": ["g1a", "g1b", "g2", "g3", "g4", "g5", "g6", "g7", "g10", "g11", "g15"],
-    "release": [g for g in GROUPS if g not in {"g8", "g9", "g13", "g16"}],
+    "release": [g for g in GROUPS if g not in {"g8", "g9", "g13", "g16", "g17"}],
     "p1": ["g1a", "g1b", "g2", "g3", "g4", "g5", "g6", "g7", "g10", "g11"],
     "p2": ["g1a", "g1b", "g2", "g3", "g4", "g5", "g6", "g7", "g10", "g11", "g12", "g13"],
     "p34": ["g1a", "g1b", "g2", "g3", "g4", "g5", "g6", "g7", "g10", "g11", "g12", "g14"],
@@ -151,7 +156,7 @@ GROUP_ALIASES = {
 # - Isolate the exhaustive death sweep and long combat/server benchmarks after quicker checks.
 TACTICAL_BATCH_ORDER = ["g1b", "g1a", "g3", "g6"]
 WORLD_GROUP_ORDER = ["g2", "g4", "g5", "g7", "g10", "g11", "g12", "g15", "g16", "g14"]
-STANDALONE_GROUPS = ("g9", "g8", "g13")
+STANDALONE_GROUPS = ("g9", "g8", "g17", "g13")
 GROUP_SEEDS = {
     "g1a": "CAVTESTG1A",
     "g1b": "CAVTESTG1B",
@@ -1312,6 +1317,43 @@ def expected_case_ids(group_id: str) -> set[int]:
     return {int(n) for n in re.findall(r"^\s*(?:T\.(?:pass|caseRun|finishCase)|runJobs)\(\s*(\d+)\s*,", source, re.M)}
 
 
+def plan_a_receipt_errors(rows: list[dict]) -> list[str]:
+    """Require every undead formation and seed, including real pet actions and resource accounting."""
+    expected = {(f"plan_a_{name}", 37000 + index * 100 + seed)
+                for index, name in enumerate(("hunter", "lances", "flame")) for seed in (1, 2, 3)}
+    try:
+        if len(rows) != len(expected) or {(r["scenario"], int(r["seed"])) for r in rows} != expected:
+            return ["missing, duplicate or unexpected Plan A battle"]
+        for row in rows:
+            values = {k: int(v) for k, v in row.items() if k != "scenario"}
+            if any(n < 0 for n in values.values()):
+                return ["negative Plan A result"]
+            if values["pbCalls"] or values["stall"] or not (1 <= values["rounds"] <= 6):
+                return ["solver interference, watchdog stop or invalid Plan A round"]
+            if not (0 < values["decisions"] and 0 < values["actions"] and values["dealt"] + values["taken"] > 0
+                    and values["petActions"] <= values["actions"]
+                    and values["antiAir"] <= values["net"]
+                    and values["net"] + values["charge"] + values["breath"] <= values["actions"]):
+                return ["empty or inconsistent Plan A combat activity"]
+            if not (values["rides"] <= min(3, values["allies"]) and max(values["allies"], values["foes"]) <= 5):
+                return ["invalid survivor count for Plan A"]
+            for field, maximum in (("hp", "hpMax"), ("mount", "mountMax"), ("foeHP", "foeMax"), ("foeMount", "foeMountMax")):
+                if not 0 < values[maximum] or values[field] > values[maximum]:
+                    return ["invalid Plan A health or mount durability"]
+            if values["foeNetted"] > values["foeFalls"] or values["ourNetted"] > values["ourFalls"]:
+                return ["inconsistent Plan A knockdown count"]
+            if not (0 <= values["teamKey"] < 16777213 and 0 <= values["foeKey"] < 16777213):
+                return ["missing Plan A starting lineups"]
+            if any(bool(values[k]) != bool(values[n]) for k, n in (("hp", "allies"), ("foeHP", "foes"), ("mount", "rides"))):
+                return ["inconsistent Plan A survivor health"]
+        for formation in {k for k, _ in expected}:
+            if not any(int(r["petActions"]) for r in rows if r["scenario"] == formation):
+                return ["no coffin pet decisions in " + formation]
+    except (KeyError, TypeError, ValueError):
+        return ["malformed Plan A battle result"]
+    return []
+
+
 def plan_b_receipt_errors(rows: list[dict]) -> list[str]:
     """Verify actual paired battles, including use and isolation of the solver."""
     summary = [p for p in rows if p.get("scenario") == "p34_planb_pair_summary"]
@@ -1429,6 +1471,8 @@ def evidence_errors(group_id: str, cases: list[dict], pairs: list[dict], raw: st
             if (int(counts.get("units", 0)) == 0 or int(counts.get("deaths", 0)) != 6
                     or int(counts.get("checks", 0)) != int(counts["units"]) * 6):
                 errors.append(f"incomplete death coverage for #{case['num']}")
+    elif group_id == "g17":
+        errors.extend(plan_a_receipt_errors(pairs))
     elif group_id == "g13":
         errors.extend(plan_b_receipt_errors(pairs))
     elif group_id == "g14":
@@ -1461,6 +1505,10 @@ def is_runtime_error(plain: str) -> bool:
         or "TypeError:" in plain
         or ("Brush " in plain and "does not exist" in plain)
         or "Failed to load entity overlay brush" in plain
+        # Named missing assets are warnings in this engine. World generation
+        # also prints localized diagnostics for unnamed terrain transitions.
+        or ("Unknown Brush requested:" in plain and re.search(
+            r"Unknown Brush requested:\s*[A-Za-z_][\w.]*\s*$", plain, re.ASCII) is not None)
         or ("[亡灵主宰·骑兵]" in plain and "监听者出错" in plain)
         or ("[PaleSovereign.Flight] register" in plain and " failed (" in plain)
         or "[PaleSovereign.FX]" in plain
@@ -2273,7 +2321,7 @@ def main(argv: list[str] | None = None) -> int:
     mode.add_argument("--compile-check", action="store_true", help="Compile all test .nut files with sq.exe and verify save guards")
     mode.add_argument("--dry-run", action="store_true", help="Compile-check + in-memory ZIP packaging audit (zero data\\ writes, zero launches)")
     mode.add_argument("--group", metavar="ID", help="Run live test groups (comma-separated, e.g. g1a,g1b,g6 or standard) via bb-launcher-gog.exe")
-    mode.add_argument("--all", action="store_true", help="Run all live test groups in one batch plus standalone g9, g8 and g13")
+    mode.add_argument("--all", action="store_true", help="Run all live test groups in one batch plus standalone g9, g8, g17 and g13")
     mode.add_argument("--status", action="store_true", help="Show the last pass of each group and the commit it belongs to")
     ap.add_argument("--timeout", type=int, help=f"Wall timeout in seconds (default: auto for suite / {DEFAULT_TIMEOUT} per group, g8 1500)")
     ap.add_argument("--retries", type=int, default=1, help="Isolated retries for watchdog interruption only (default: 1)")
