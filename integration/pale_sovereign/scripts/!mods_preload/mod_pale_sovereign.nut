@@ -214,7 +214,7 @@
     ::include("pale_sovereign/faction_bridge");
     if ("Conquest" in ::getroottable()) ::include("pale_sovereign/faction_governance");
     if (::PaleSovereign.FH.Ready)
-        foreach (file in ["faction_economy", "faction_hub_core", "faction_facilities", "faction_rosters", "faction_logistics", "faction_tactical", "faction_bosses", "faction_magic", "faction_battles", "faction_rewards"])
+        foreach (file in ["faction_economy", "faction_hub_core", "faction_facilities", "faction_rosters", "faction_logistics", "faction_tactical", "faction_bosses", "faction_magic", "faction_battles", "faction_rewards", "faction_intel", "faction_orders", "faction_power", "faction_crisis", "faction_war"])
             ::include("pale_sovereign/" + file);
     ::include("pale_sovereign/difficulty_scaling");
     ::include("pale_sovereign/ui_inspectors");

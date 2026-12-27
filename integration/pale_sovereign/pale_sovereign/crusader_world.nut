@@ -149,6 +149,7 @@ S.syncCrusaderAlliances <- function( _crusaders = null )
             catch (e2) {}
         }
 
+        if ("FH" in S && "crusaderAlly" in S.FH) shouldAlly = S.FH.crusaderAlly(f,shouldAlly);
         if (shouldAlly)
         {
             addAllySafe(crusaders, fid);

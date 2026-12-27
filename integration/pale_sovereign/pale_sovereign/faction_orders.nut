@@ -1,0 +1,382 @@
+// Force composition is independent of the global spawn tables. All prices except crowns are in quarters.
+local S = ::PaleSovereign, F = S.FH, M = S.Mounts;
+F.Orders <- [
+    [30,  [5,8],  [0,0],   [0,0],   [0,0],   [10,0,10],  [1,0,0,0],0,6,4],
+    [60,  [7,11], [8,12],  [0,0],   [0,0],   [15,10,20], [1,1,0,0],0,9,6],
+    [100, [9,14], [12,17], [18,22], [0,0],   [25,15,30], [2,1,1,0],1,13,8],
+    [150, [11,16],[15,20], [22,28], [26,32], [30,20,40], [2,1,1,1],2,18,12],
+    [200, [13,18],[17,23], [26,32], [30,36], [35,25,50], [2,2,1,1],3,24,16],
+    [300, [14,20],[18,25], [28,36], [34,40], [40,30,55], [3,2,2,1],5,24,16],
+    [999999, [15,22],[20,26],[30,38],[36,42],[40,30,55],[3,2,2,1],5,24,16]
+];
+F.period <- function( d )
+{
+    foreach (p in this.Orders) if (d <= p[0]) return p;
+    return this.Orders.top();
+};
+F.missionClass <- function( kind )
+{
+    if (kind=="joint") return 4;
+    if (kind=="expedition" || kind=="tide" || kind=="counter" || kind=="reconquest") return 3;
+    if (kind=="raid" || kind=="wing_raid" || kind=="hunt" || kind=="purge") return 2;
+    return 1;
+};
+F.dispatched <- function( h )
+{
+    local list = [];
+    foreach (g in this.D.Parties)
+        if (g.Contributors.find(h.UID)!=null && g.Cargo=="" && g.Kind!="engineers" && g.State!="closing") list.push(g);
+    return list;
+};
+F.canDispatch <- function( h, kind, target, crisis = false, order = "" )
+{
+    if (h == null || h.Frozen || h.Destroyed || h.Siege || target == null || ::MSU.isNull(target) || this.site(h)==null) return false;
+    local d = this.D.Day, p=this.period(d), k=this.missionClass(kind);
+    if (p[k][0]<=0 || k>=3 && d<=100 && !crisis || k==4 && d<101) return false;
+    local n = [0,0,0,0], big=0, own=this.site(h), t=target.getTile();
+    foreach (g in this.D.Parties)
+    {
+        if (g.Cargo!="" || g.Kind=="engineers" || g.State=="closing") continue;
+        local c=this.missionClass(g.Kind);
+        if (g.Contributors.find(h.UID)!=null) { ++n[c-1]; if (c==4) ++n[2]; }
+        if (c>=3) ++big;
+        if (c>=3 && k>=3 && g.Target==target.getID()) return false;
+        if (d<=100 && c>=2 && k>=2 && g.State!="returning")
+        {
+            local dest=this.entity(g.Target);
+            if (dest!=null && dest.getTile().getDistanceTo(t)<=8) return false;
+        }
+    }
+    foreach (id,plan in this.D.Plans)
+    {
+        if (id==order || plan.State!="reserved") continue;
+        local c=this.missionClass(plan.Kind);
+        if (plan.Contributors.find(h.UID)!=null) { ++n[c-1]; if (c==4) ++n[2]; }
+        if (c>=3) ++big;
+        if (c>=3 && k>=3 && plan.Target==target.getID()) return false;
+    }
+    if (k>=3 && (big>=p[7] || n[2]>=p[6][2])) return false;
+    local faction=::World.FactionManager.getFaction(h.Owner);
+    if (faction==null) return false;
+    if (h.Kind=="holy" && faction.getUnits().len()>=S.crusaderPartyCaps().MaxUnits) return false;
+    local native = 0;
+    foreach (unit in faction.getUnits())
+    {
+        if (unit==null || ::MSU.isNull(unit) || !unit.isAlive() || unit.getFlags().has("FH_Group")) continue;
+        local flags=unit.getFlags();
+        if (flags.get("IsPatrol")==true || flags.get("PaleCrusaderPatrol")==true) ++native;
+        if (k>=3 && flags.get("IsCrisisArmy")==true && unit.getTile().getDistanceTo(t)<8) return false;
+    }
+    if (k==1) n[0]+=native;
+    if (k==1 && own.getTile().getDistanceTo(t)>p[8]) return false;
+    return n[k-1]<p[6][k-1];
+};
+F.BasicLine <- {
+    north = ["foot","foot","crossbow","bill","foot","foot","bill","foot","crossbow","foot"],
+    south = ["conscript","conscript","polearm","gunner","aux","conscript","conscript","polearm","slave","conscript"],
+    court = ["skirmisher","ambusher","skirmisher","guerrilla","skirmisher","skirmisher","ambusher","skirmisher","skirmisher","ambusher"],
+    holy = ["penitent","monk","penitent","aux","penitent","hunter","penitent","monk","penitent","priest"]
+};
+F.EliteLine <- {
+    north = { foot="heavy",bill="heavy_bill",crossbow="arbalest",heavy="sword",squire="knight" },
+    south = { conscript="officer",aux="conscript",slave="conscript",polearm="officer",gunner="assassin" },
+    court = { skirmisher="overseer",guerrilla="hunter",ambusher="overseer" },
+    holy = { penitent="monk",monk="templar",aux="oath",hunter="judge",priest="inquisitor" }
+};
+F.FieldCaps <- {
+    north = [[24,32],[104,112,80,60]], south = [[24,24],[100,96,72,60]],
+    court = [[40,0],[140,0,88,88,88]], holy = [[72,64],[72,64,48]]
+};
+F.rolePower <- function( h, u )
+{
+    if (u.Role in this.BossData) return this.BossData[u.Role].Power;
+    local d=this.resolveUnit(h,u);
+    local troop=::Const.World.Spawn.Troops[d.Template];
+    local power = d.Special=="wild_giant_spider" ? 58 : troop.Strength;
+    if (d.Mount!="" && u.Durability>0)
+    {
+        if (["knight","rider","camel","serpent","officer","shaman"].find(d.Role)!=null) power+=4+4*M.Mounts[d.Mount].Tier;
+        if (u.WoundedWing && S.Flight.isFlyingMount(d.Mount)) power*=0.85;
+    }
+    return ::Math.maxf(1.0,power*(d.Champion && !d.Boss ? 1.20 : 1.0));
+};
+F.formationPower <- function( members )
+{
+    local total=0.0;
+    foreach (u in members) if (u.Alive) total+=this.rolePower(this.getHub(u.SourceHubUID),u);
+    return total;
+};
+F.roleCap <- function( h, k, tier, share, cost )
+{
+    if (cost==null) return false;
+    local row=this.FieldCaps[h.Kind][k>=3?1:0], pools=this.Pools[h.Kind], mounts=0;
+    foreach (i,pool in pools)
+    {
+        if (pool=="" || !(pool in cost)) continue;
+        if (i>=2 && k<3) { mounts+=cost[pool]; continue; }
+        local limit=row[i]*share*(k==2?150:100)/10000;
+        if (i<2) limit=limit*(100+5*tier)/100;
+        if (cost[pool]>limit) return false;
+    }
+    if (k<3 && mounts>(k==2?72:48)) return false;
+    return this.quote(h,cost);
+};
+F.readyRole <- function( h, u )
+{
+    if (u.Mount!="")
+    {
+        local pool=this.beastPool(h,u.Mount);
+        if (pool==null || !this.supplied(h,pool)) return false;
+        if (this.AirPools.find(pool)!=null && !S.Flight.isEnabled()) return false;
+        if (!M.Enemies.isEnemyMountsEnabled() && u.Mount!="wild_giant_spider") return false;
+    }
+    if (h.Kind=="north" && !this.operating(h,2) && ["heavy","heavy_bill","arbalest","paladin"].find(u.Role)!=null) return false;
+    if (h.Kind=="south" && (u.Role=="gunner" || u.Role=="mortar") && (!this.operating(h,2) || h.Balance.AlchemyPowder<80)) return false;
+    return true;
+};
+F.chooseRider <- function( h, air, i, strength, day )
+{
+    if (air && (!S.Flight.isEnabled() || day<45)) return null;
+    switch (h.Kind)
+    {
+        case "court":
+            if (air)
+            {
+                if (strength<150) return null;
+                if (day>=60 && strength>=220 && (i%2==0 || this.D.Court.Faction=="bat")) return ["hunter","sky_hunter_bat"];
+                return ["bat_rider","cave_bat"];
+            }
+            return i%2==0 ? ["rider","dire_mount_wolf"] : ["rider","venomfang_spider"];
+        case "north":
+            if (!air) return day>=60 ? ["knight","knight_warhorse"] : ["squire","warhorse"];
+            if (day>=85 && strength>=350 && i%3==0) return ["gryphon","royal_gryphon"];
+            if (day>=65 && strength>=260 && i%2==0) return ["pegasus","royal_pegasus"];
+            return day>=50 && strength>=200 ? ["scout","pegasus"] : null;
+        case "south":
+            if (air) return day>=60 && strength>=220 ? ["eagle",day>=100 && i==0 ? "golden_eagle" : "desert_eagle"] : null;
+            return i%3==1 ? ["serpent","serpent_mount"] : ["camel","war_camel"];
+        case "holy":
+            if (air) return day>=65 ? ["templar","sanctum_pegasus"] : null;
+            return ["oath","sanctum_warhorse"];
+    }
+    return null;
+};
+
+F.limits <- function( n, day )
+{
+    local r = this.period(day)[5];
+    return [n*r[0]/100,n*r[1]/100,n*r[2]/100];
+};
+F.template <- function( h, kind, n, tier = 0, share = 100 )
+{
+    local line=this.BasicLine[h.Kind], k=this.missionClass(kind), members=[], d=this.D.Day;
+    for (local i=0;i<n;++i)
+    {
+        local key=line[i%line.len()];
+        if (h.Kind=="south" && key=="gunner" && (!this.operating(h,2) || h.Balance.AlchemyPowder<80)) key="polearm";
+        members.push(this.unit(h,key));
+    }
+    if (kind=="tide")
+    {
+        if (n<28 || n>36 || !this.operating(h,2)) return null;
+        for (local i=0;i<::Math.min(4,2+(n-28)/4);++i) members[i] = this.unit(h,"spider","wild_giant_spider");
+    }
+    if (kind=="wing_raid" && (!S.Flight.isEnabled() || d<45 || !this.operating(h,0))) return null;
+    local force=this.formationPower(members), limits=this.limits(n,d);
+    local riders=0, grounded=0, air=0, first=kind=="tide"?4:0;
+    if (kind=="scout" || kind=="wing_raid") limits=[0,::Math.min(n,4),::Math.min(n,4)];
+    if (kind=="wolves") limits=[::Math.min(n,6),0,::Math.min(n,6)];
+    local counter=this.counterChoices(h,d), wanted=0;
+    foreach (change in counter)
+    {
+        local add=::Math.min(n*change.Percent/100,n/4-wanted);
+        for (local j=0;j<add && first<n;++j)
+        {
+            local spec=this.counterUnit(h,change.Key,j), u=this.unit(h,spec[0],spec[1]);
+            if (!this.readyRole(h,u)) continue;
+            local mounted=u.Mount!="" && u.Role!="spider", flying=mounted && S.Flight.isFlyingMount(u.Mount);
+            if (mounted && (riders>=limits[2] || (flying?air>=limits[1]:grounded>=limits[0]))) continue;
+            local old=members[first];
+            members[first]=u;
+            if (!this.roleCap(h,k,tier,share,this.listCost(members,h))) { members[first]=old; continue; }
+            if (mounted) { ++riders; if (flying) ++air; else ++grounded; }
+            ++wanted;
+            ++first;
+        }
+    }
+    if (this.D.Court.Faction=="spider" && h.Kind=="court" && d>100 && kind!="tide" && k==3 && first<n && this.operating(h,2))
+    {
+        local old=members[first];
+        members[first]=this.unit(h,"spider","wild_giant_spider");
+        if (!this.roleCap(h,k,tier,share,this.listCost(members,h))) members[first]=old;
+        else ++first;
+    }
+    for (local i=first;i<n && riders<limits[2];++i)
+    {
+        local fly=air<limits[1] && (grounded>=limits[0] || riders%2==0);
+        if (!fly && grounded>=limits[0]) break;
+        local spec=this.chooseRider(h,fly,fly?air:grounded,force,d);
+        if (spec==null && fly && grounded<limits[0]) { spec=this.chooseRider(h,false,grounded,force,d); fly=false; }
+        if (spec==null) continue;
+        local u=this.unit(h,spec[0],spec[1]), old=members[i];
+        if (!this.readyRole(h,u)) continue;
+        members[i]=u;
+        if (!this.roleCap(h,k,tier,share,this.listCost(members,h)))
+        {
+            if (kind=="scout" || kind=="wing_raid") { members[i]=old; continue; }
+            local sub=fly ? { north=["scout","pegasus"],south=["eagle","desert_eagle"],court=["bat_rider","cave_bat"] }
+                : { north=["squire","nag"],south=["camel","camel"],court=["rider","dire_mount_wolf"] };
+            if (!(h.Kind in sub)) { members[i]=old; continue; }
+            u=this.unit(h,sub[h.Kind][0],sub[h.Kind][1]);
+            members[i]=u;
+            if (!this.readyRole(h,u) || !this.roleCap(h,k,tier,share,this.listCost(members,h))) { members[i]=old; continue; }
+        }
+        ++riders;
+        if (fly) ++air; else ++grounded;
+    }
+    if ((kind=="scout" || kind=="wing_raid") && air==0 || kind=="wolves" && grounded==0) return null;
+    local cost = this.listCost(members,h);
+    if (h.Kind=="south" && !this.roleCap(h,k,tier,share,cost))
+    {
+        for (local i=n-1; i>=first && !this.roleCap(h,k,tier,share,cost); --i)
+        {
+            if (members[i].Mount!="" || members[i].Role=="eagle") continue;
+            members[i]=this.unit(h,"aux");
+            cost=this.listCost(members,h);
+        }
+    }
+    if (!this.roleCap(h,k,tier,share,cost)) return null;
+    local power = this.formationPower(members);
+    local mult = S.isActive() ? S.Difficulty.getExtraMult("party",d) : 1.0;
+    local raw = power * mult + power * tier * 0.05;
+    local scaled = S.isActive() ? S.Difficulty.applySoftCap(power,raw,"party") : { Effective=raw, BonusChamp=0, TemperTier=0 };
+    local upgrades=this.EliteLine[h.Kind], changes=0, promoted=false;
+    for (local i=n-1;i>=0 && changes<tier;--i)
+    {
+        local old=members[i];
+        if (old.Mount!="" || !(old.Role in upgrades)) continue;
+        local u=this.unit(h,upgrades[old.Role]);
+        if (tier>=2 && !promoted && scaled.BonusChamp==0) u.Champion=true;
+        if (!this.readyRole(h,u)) continue;
+        members[i]=u;
+        if (u.Champion && (this.formationPower(members)>scaled.Effective || !this.roleCap(h,k,tier,share,this.listCost(members,h)))) u.Champion=false;
+        if (this.formationPower(members)>scaled.Effective || !this.roleCap(h,k,tier,share,this.listCost(members,h))) { members[i]=old; continue; }
+        promoted = promoted || u.Champion;
+        ++changes;
+    }
+    if (changes<tier) return null;
+    cost=this.listCost(members,h);
+    return { Members=members, Cost=cost, Power=this.formationPower(members), Raw=power, Budget=scaled.Effective,
+        Count=n, Riders=riders, Air=air, Ground=grounded, Changes=changes, Counter=wanted, Tier=tier };
+};
+F.jointShare <- function( main, aux )
+{
+    local total=main.Power+aux.Power;
+    if (total<=0) return false;
+    return main.Power>=total*0.50 && main.Power<=total*0.70;
+};
+F.buildOperation <- function( h, kind, target, ally=null, crisis=false )
+{
+    local k=this.missionClass(kind), day=this.D.Day, band=this.period(day), team=ally!=null;
+    if (team!=(k==4) || !this.canDispatch(h,kind,target,crisis) || team && (!this.allied(h,ally) || !this.canDispatch(ally,kind,target,crisis))) return null;
+    local highest=this.tier(h,day,k>=3);
+    if (team) highest=::Math.min(highest,this.tier(ally,day,true));
+    local lo=band[k][0], hi=band[k][1];
+    if (kind=="tide") { lo=::Math.max(28,lo); hi=::Math.min(36,hi); }
+    if (lo>hi || lo<1) return null;
+    local desired=::Math.rand(lo,hi);
+    for (local n=desired;n>=lo;--n)
+    for (local tier=highest;tier>=0;--tier)
+    {
+        local n1=team ? (n*60+50)/100 : n, main=this.template(h,kind,n1,tier,team?60:100);
+        if (main==null) continue;
+        local payers = [h], quotes=[main], source=[h.UID];
+        if (team)
+        {
+            local second=this.template(ally,kind,n-n1,tier,40);
+            if (second==null || !this.jointShare(main,second)) continue;
+            payers.push(ally); quotes.push(second); source.push(ally.UID);
+        }
+        local id=this.next("order"), holds={}, release=[], valid=true, members=[], total=0.0, donor=[];
+        foreach (i,owner in payers)
+        {
+            local q=quotes[i], key=id+"."+owner.UID, charge=clone q.Cost;
+            charge.StrategicCrowns <- this.Levy[tier]*(team?(i==0?60:40):100)/100;
+            if (!this.reserve(owner,key,charge)) { valid=false; break; }
+            release.push([owner,key]);
+            holds[owner.UID] <- { Hold=key, Cost=charge, Epoch=owner.Epoch, Owner=owner.Owner, Count=q.Count };
+            members.extend(q.Members);
+            donor.push(owner.Name);
+            total+=q.Power;
+        }
+        if (!valid) { foreach (pair in release) this.cancel(pair[0],pair[1]); continue; }
+        local warn = tier>=2 || team || k>=3;
+        local plan={ UID=id, Source=h.UID, Target=target.getID(), Kind=kind, Class=k, Tier=tier, Created=day, Day=day+(warn?5:0), Deadline=day+10,
+            State="reserved", Contributors=source, Holds=holds, Members=members, Crisis=crisis, Power=total, Donors=donor,
+            Seen=target.isDiscovered(), TargetEpoch=target.getFlags().getAsInt("FH_Epoch") };
+        this.D.Plans[id] <- plan;
+        if (warn) this.report("warning",h,target,plan.Day,0,plan.Kind,id);
+        return plan;
+    }
+    return null;
+};
+F.cancelPlan <- function( plan )
+{
+    if (plan==null || plan.State!="reserved") return;
+    foreach (uid,part in plan.Holds)
+    {
+        local h=this.getHub(uid);
+        if (h!=null) this.cancel(h,part.Hold);
+    }
+    plan.State="cancelled";
+    if (plan.UID in this.D.Plans) delete this.D.Plans[plan.UID];
+};
+F.orderName <- function(h,key)
+{
+    local dict={patrol="巡逻队",scout="空中巡哨",raid="突袭队",wing_raid="午夜黑潮",wolves="狼骑突击队",hunt="巡猎队",expedition="远征大军",joint="联合远征军",
+        tide="地精潮大军",relief="驰援队",counter="反制军",purge="净世焚巢队",reconquest="复国军"};
+    return (h.Kind=="north"?h.Name:h.Kind=="south"?"城邦":h.Kind=="holy"?"圣廷":"王庭") + (key in dict?dict[key]:"行军队");
+};
+F.launchPlan <- function( plan )
+{
+    if (plan==null || plan.State!="reserved" || plan.Day>this.D.Day) return null;
+    local h=this.getHub(plan.Source), dest=this.entity(plan.Target), ok=h!=null && dest!=null && this.D.Day<=plan.Deadline;
+    if (ok && dest.getFlags().getAsInt("FH_Epoch")!=plan.TargetEpoch) ok=false;
+    foreach (uid,part in plan.Holds)
+    {
+        local other=this.getHub(uid);
+        if (!ok || other==null || !(part.Hold in other.Holds) || part.Epoch!=other.Epoch || !this.allied(h,other)
+            || !this.canDispatch(other,plan.Kind,dest,plan.Crisis,plan.UID)
+            || plan.Tier>this.tier(other,this.D.Day,plan.Class>=3,part.Cost.StrategicCrowns))
+        { ok=false; break; }
+        foreach (u in plan.Members) if (u.SourceHubUID==uid && !this.readyRole(other,u)) ok=false;
+    }
+    if (!ok) { this.cancelPlan(plan); return null; }
+    local name=this.orderName(h,plan.Kind), g=this.newParty(h,this.site(h),dest,plan.Kind,name,plan.UID in this.D.Parties ? [] : plan.Members,plan.UID);
+    if (g==null) { this.cancelPlan(plan); return null; }
+    foreach (uid,part in plan.Holds)
+    {
+        local other=this.getHub(uid);
+        this.commit(other,part.Hold,null,g.UID);
+        if (plan.Tier>0) other.LastMobilized=this.D.Day;
+        if (plan.Tier==3) other.LastTotal=this.D.Day;
+    }
+    g.Contributors=plan.Contributors;
+    g.Mission=plan.Kind;
+    g.CrisisEpoch <- plan.Crisis && "Epoch" in this.D.Crises ? this.D.Crises.Epoch : 0;
+    g.StartPower=plan.Power;
+    g.Power=plan.Power;
+    g.Ends=this.D.Day+(plan.Class>=3?26:14);
+    g.Tier <- plan.Tier;
+    g.Limit <- this.period(this.D.Day)[9];
+    g.Chase <- null;
+    g.Contact <- null;
+    g.Intel <- null;
+    g.PlanBanned <- false;
+    g.Objective=plan.Kind;
+    g.Away <- 0;
+    plan.State="sent";
+    delete this.D.Plans[plan.UID];
+    this.report("departed",h,dest,this.D.Day,g.ID,g.Kind,g.UID);
+    return g;
+};

@@ -81,6 +81,7 @@ F.deploy <- function( s, r, p )
     local troops = [];
     foreach (u in this.battleList(h)) troops.push(this.troop(h,u,b.Team));
     this.Active = b;
+    this.observe(h,this.takeSample());
     p.Entities = this.prepareWaves(h,b,troops,this.playerCount(),0,0);
     p.FH_Scene <- b.Scene;
     return true;
@@ -180,6 +181,7 @@ F.approveActor <- function( actor, d )
         a.getFlags().set("FH_NoCapture",true);
         if (st != null && st.Record != null) st.Record.FH_NoCapture <- true;
     }
+    if (unit!=null && !unit.Boss && unit.Allocation=="allocated" && d.Mount!="" && approved=="") this.refundMount(unit);
     this.applyRecord(a,unit,d,st);
     local b = this.Active;
     if (b != null && d.UnitUID in b.Enlisted)
@@ -337,6 +339,12 @@ F.settleRoster <- function( b, result )
         if (o.Boss && o.Dead) result.Bosses.push(o.Role);
     this.D.History[b.UID] <- result;
     if ("rewardBattle" in this && result.Valid) this.rewardBattle(h,b,result);
+    if (b.Group!=null && b.Group in this.D.Parties)
+    {
+        local g=this.D.Parties[b.Group], party=this.entity(g.ID);
+        if (this.retreatThreshold(g)) g.Recall=true;
+        if (party!=null && g.Power>0) this.writeTroops(g,party);
+    }
     if (this.isLocation(h)) this.refreshLocation(h);
 };
 F.finishBattle <- function( request, result )
@@ -386,6 +394,7 @@ F.directTroops <- function( p )
     local b = this.battleSession(this.next("field"),h,group == null ? "location" : "party",mine[0].Faction,group);
     if (group != null) b.Scene = "hunt";
     if ("FH_ThreeWay" in p && p.FH_ThreeWay) { b.PlanA = true; b.ThreeWay = true; }
+    this.observe(h,this.takeSample());
     local first = this.prepareWaves(h,b,mine,this.playerCount(),allies,pets);
     other.extend(first);
     this.Active = b;

@@ -34,7 +34,7 @@ F.unit <- function( h, role, mount = "", champ = false, token = "", index = 0, g
         Armor = "", Boss = this.isBoss(role), Champion = champ, Bloodline = false, Kind = h.Kind, Paid = {}, PaidAmount = 0, PoolID = "",
         SourceHubUID = h.UID, SourceOwnerUID = h.Owner, SourceEpoch = h.Epoch, Allocation = "stock", CavalryAllocationUID = "",
         HP = 1000, Body = 1000, Head = 1000, Durability = 1000, ArmorHP = 1000, Alive = true, InService = true, WoundedWing = false,
-        BackupCamel = role == "southern_vizier_general_boss", LastHit = -10, Elite = role == "paladin" || role == "mortar" || role == "spider"
+        BackupCamel = role == "southern_vizier_general_boss", LastHit = -10, Elite = role == "paladin" || role == "mortar" || role == "spider" || mount in S.Mounts.Mounts && S.Mounts.Mounts[mount].Tier >= 3
             || (mount in S.Mounts.Mounts && S.Mounts.Mounts[mount].Tier >= 3) };
 };
 F.chargeUnit <- function( h, u, price )
@@ -93,7 +93,7 @@ F.guardDamage <- function( h, a, cause )
 };
 F.replenish <- function( h, day )
 {
-    if (h.Frozen || h.Siege || day <= h.LastBattle + 2) return;
+    if (h.Frozen || h.Siege) return;
     local count = 0, cap = h.Kind == "court" ? 3 : h.Kind == "north" && !this.operating(h,3) ? 1 : 2;
     local interval = h.Kind == "court" ? 2 : h.Kind == "holy" ? 4 : 3;
     local changed = false;
@@ -114,7 +114,7 @@ F.replenish <- function( h, day )
             if (pool != null && h.Balance[pool] > 0 && this.supplied(h,pool)) u.Durability = ::Math.min(1000,u.Durability+150);
             continue;
         }
-        if (count >= cap || u.Boss || u.Elite && day < h.LastElite + interval || u.Champion && day < h.LastChampion + interval * 2 + 4) continue;
+        if (day <= h.LastBattle + 2 || count >= cap || u.Boss || u.Elite && day < h.LastElite + interval || u.Champion && day < h.LastChampion + interval * 2 + 4) continue;
         if (u.Role == "mortar" && !this.operating(h,2) || u.Role == "paladin" && !this.operating(h,2)) continue;
         local role = u.Role == "hunter_champ" ? "hunter" : u.Role;
         local price = this.priceUnit(h,role,u.Mount,u.Champion,u.Bloodline);
