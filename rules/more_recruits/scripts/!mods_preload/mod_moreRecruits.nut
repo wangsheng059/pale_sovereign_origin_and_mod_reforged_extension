@@ -38,3 +38,69 @@
     }
   });
 });
+
+// Batch only the new recruit's synchronous initial skills and starting gear.
+// Keep skill insertion, onAdded, equipment callbacks and the draft RNG intact.
+::MoreRecruits.HooksMod.queue(">mod_msu", function()
+{
+  local recruits = null;
+  local function buildBatch(owner, original, skills)
+  {
+    local previous = skills.update;
+    local owned = skills.rawin("update");
+    local pending = false;
+    skills.update <- function() { pending = true; };
+    local function restore()
+    {
+      if (owned) skills.update = previous;
+      else delete skills.update;
+    }
+    local result = null;
+    try { result = original.call(owner); }
+    catch (err)
+    {
+      restore();
+      throw err;
+    }
+    restore();
+    if (pending) skills.update();
+    return result;
+  }
+
+  ::MoreRecruits.HooksMod.hook("scripts/entity/world/settlement", function(q)
+  {
+    q.updateRoster = @(__original) function(_force = false)
+    {
+      local outer = recruits;
+      recruits = {};
+      local result = null;
+      try { result = __original(_force); }
+      catch (err)
+      {
+        recruits = outer;
+        throw err;
+      }
+      recruits = outer;
+      return result;
+    };
+  });
+  ::MoreRecruits.HooksMod.hook("scripts/entity/tactical/player", function(q)
+  {
+    q.onInit = @(__original) function()
+    {
+      if (recruits == null || this.isInitialized()) return __original();
+      recruits[this.m.Skills] <- true;
+      return buildBatch(this, __original, this.m.Skills);
+    };
+  });
+  ::MoreRecruits.HooksMod.hook("scripts/skills/backgrounds/character_background", function(q)
+  {
+    q.addEquipment = @(__original) function()
+    {
+      if (recruits == null || this.getContainer() == null) return __original();
+      local skills = this.getContainer().getActor().m.Skills;
+      if (!(skills in recruits)) return __original();
+      return buildBatch(this, __original, skills);
+    };
+  });
+}, ::Hooks.QueueBucket.VeryLate);
