@@ -375,6 +375,8 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 local raised = N.raise(owner, tile);
                 c.ok(raised != null && raised.m.IsRaising, "real corpse starts rising " + i);
                 if (raised == null) continue;
+                // Simulate a missed frame even in runs where the whole arena is rendered.
+                if (i == 0) raised.setRenderCallbackEnabled(false);
                 group.push({ Unit = raised, Name = "raised " + i, Skin = skin });
                 local it = ::new("scripts/items/accessory/wardog_item");
                 it.setType(::BGP.NecroPet.getTypeForEntity(raised, false));

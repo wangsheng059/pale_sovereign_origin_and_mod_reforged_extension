@@ -33,8 +33,9 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_reforged", ">mod_pale_sovereign
         return camp;
     }
 
-    local function attachContract( c, town, camp, prisoner )
+    local function attachContract( c, town, camp, mode )
     {
+        local prisoner = mode >= 2;
         local faction = prisoner ? town.getFactionOfType(::Const.FactionType.NobleHouse)
             : ::World.FactionManager.getFaction(town.getFaction());
         local name = prisoner ? "free_cultist_prisoner" : "drive_away_cultists";
@@ -50,7 +51,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_reforged", ">mod_pale_sovereign
         contract.start();
         contract.setState("Running");
         c.ok(contract.isActive() && camp.getFlags().get("ContractLocation"), "real offer accepted");
-        if (prisoner) contract.m.Flags.set("TurnedCultist", true);
+        if (prisoner) contract.m.Flags.set("TurnedCultist", mode == 2);
         return contract;
     }
 
@@ -64,7 +65,8 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_reforged", ">mod_pale_sovereign
             finished = true;
             if (mode == 0) T.finishCase(203, "davkul_three_star_town_and_camp", c);
             else if (mode == 1) T.finishCase(204, "davkul_drive_away_return_and_payment", c);
-            else T.finishCase(205, "davkul_prisoner_resolution_and_payment", c);
+            else if (mode == 2) T.finishCase(205, "davkul_prisoner_resolution_and_payment", c);
+            else T.finishCase(208, "davkul_pursuit_save_reference_and_return", c);
             next();
         }
 
@@ -111,10 +113,10 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_reforged", ">mod_pale_sovereign
                 {
                     local page = contract.m.ActiveScreen.ID;
                     info("mode " + mode + " contract " + page);
-                    if (page == "Volunteer1" || page == "Battlesite2") ++offers;
+                    if (page == "Volunteer1" || page == "Battlesite2" || page == "Battlesite1") ++offers;
                     if (page == "Success1" || page == "SuccessTurnedCultist")
                     {
-                        c.eq(page, mode == 1 ? "Success1" : "SuccessTurnedCultist", "one matching return branch");
+                        c.eq(page, mode == 2 ? "SuccessTurnedCultist" : "Success1", "one matching return branch");
                         ++settlements;
                         local before = ::World.Assets.getMoney();
                         payment = contract.m.Payment.getOnCompletion();
@@ -133,6 +135,20 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_reforged", ">mod_pale_sovereign
             quiet = 0;
             if (phase == "victory")
             {
+                if (mode == 3 && contract.m.ActiveState.ID == "Pursuit")
+                {
+                    local target = contract.m.Target;
+                    if (D.live(target))
+                    {
+                        c.ok(contract.m.UnitsSpawned.find(target.getID()) != null, "pursuit stored as a world ID");
+                        local stream = T.newMemStream();
+                        contract.onSerialize(stream);
+                        c.ok(stream.Buf.len() > 4, "contract with a living pursuit can be saved");
+                        target.die();
+                    }
+                    ::World.Contracts.update(true);
+                    return;
+                }
                 if (rescues == 0 || (contract != null && contract.m.ActiveState.ID != "Return")) return;
                 c.ok(!D.live(camp) && D.findLair(town) == null, "dead but still referenced camp removed");
                 c.eq(::World.Flags.getAsInt(D.RescueFlag), 0, "rescue ledger consumed");
@@ -183,7 +199,9 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_reforged", ">mod_pale_sovereign
             if (fac == null) { ::World.Assets.update(world); fac = D.faction(); }
             camp = createCamp(c, fac);
             town = camp.m.TargetSettlement;
-            if (mode != 0) contract = attachContract(c, town, camp, mode == 2);
+            if (mode != 0) contract = attachContract(c, town, camp, mode);
+            if (mode == 3 && !D.live(contract.m.Destination))
+                contract.m.Destination = ::WeakTableRef(createCamp(c, fac));
             camp.clearTroops();
             local enemies = [];
             foreach (key in ["Cultist_Acolyte", "Cultist_Sacrifice"])
@@ -224,7 +242,9 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_reforged", ">mod_pale_sovereign
         {
             run(ws, 0, function() {
                 run(ws, 1, function() {
-                    run(ws, 2, function() { done(); });
+                    run(ws, 2, function() {
+                        run(ws, 3, function() { done(); });
+                    });
                 });
             });
         }

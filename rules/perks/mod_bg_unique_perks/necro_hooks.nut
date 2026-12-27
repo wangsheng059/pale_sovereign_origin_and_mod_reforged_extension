@@ -278,6 +278,26 @@ foreach (beastClass in ["ghoul", "direwolf", "hyena", "wolf", "alp", "schrat", "
 // Native growth replaces the head and body brushes. Restore the raised ghoul's selected look and facing immediately.
 ::BGP.HooksMod.hook("scripts/entity/tactical/enemies/ghoul", function(q)
 {
+	// A ghoul outside the rendered area can miss every frame, including the
+	// last one. Finish that specific animation once, using the engine's own
+	// onRender logic. Never touch a later animation, dead unit or new battle.
+	q.riseFromGround = @(__original) function( _speedMult = 1.0 )
+	{
+		local result = __original(_speedMult);
+		if (!this.m.IsRaising || (this.getFaction() != ::Const.Faction.PlayerAnimals
+			&& !this.getFlags().has("bgp_necro_minion"))) return result;
+		local duration = ::Const.Combat.ResurrectAnimationTime * this.m.RenderAnimationSpeed;
+		::Time.scheduleEvent(::TimeUnit.Virtual, (duration * 1000).tointeger() + 80, function( event )
+		{
+			local unit = event.Ghoul;
+			if (::MSU.isNull(unit) || !unit.isAlive() || unit.isDying() || !unit.isPlacedOnMap()
+				|| !unit.m.IsRaising || unit.m.RenderAnimationStartTime != event.Start) return;
+			if (::Time.getVirtualTimeF() - event.Start < event.Duration) return;
+			unit.onRender();
+		}, { Ghoul = ::MSU.asWeakTableRef(this), Start = this.m.RenderAnimationStartTime, Duration = duration });
+		return result;
+	};
+
 	// Size 2+ ghouls finish their short growth animation by disabling the
 	// render callback. Keep the native raise running until actor.onRender
 	// restores the position and attackability. This also covers guard pets.
