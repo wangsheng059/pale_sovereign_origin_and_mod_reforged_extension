@@ -1143,6 +1143,10 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 }
             }
 
+            // Reforged footmen may spawn with Battle Forged. Establish the unmodified baseline first.
+            if (r.getSkills().hasSkill("perk.battle_forged")) r.getSkills().removeByID("perk.battle_forged");
+            r.getSkills().update();
+            c.ok(!r.getSkills().hasSkill("perk.battle_forged"),"unforged loadout baseline");
             // Verify live M.getLoadWeight includes weapon + offhand + bag (100%) + accessory pet (-10),
             // while M.getWeight / M.isLight / small-mount LimitWeight remain strictly Head + Body armor only!
             T.equipLoadout(r, "scripts/items/weapons/arming_sword", "scripts/items/shields/wooden_shield", "scripts/items/armor/linen_tunic", null);
