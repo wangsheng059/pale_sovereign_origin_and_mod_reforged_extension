@@ -545,10 +545,22 @@ mod.hook("scripts/ui/screens/world/modules/topbar/world_screen_topbar_options_mo
 
 mod.hook("scripts/states/world_state", function(q)
 {
+    local nextRewardCheck = 0.0;
     q.onUpdate = @(__original) function()
     {
         __original();
-        if (S.isActive() && this.getPlayer() != null && !::MSU.isNull(this.getPlayer()))
+        if (!S.isActive())
+        {
+            // Other origins have no mentor world tick. Only deliver shared encounter rewards.
+            local now = ::Time.getRealTimeF();
+            if (now < nextRewardCheck) return;
+            nextRewardCheck = now + 1.0;
+            if (this.getPlayer() == null || ::MSU.isNull(this.getPlayer()) || this.m.CombatProperties != null) return;
+            local stash = ::World.Assets.getStash();
+            if (stash != null && stash.hasEmptySlot()) S.deliverRewardItems(stash, S.sharedRewardPaths());
+            return;
+        }
+        if (this.getPlayer() != null && !::MSU.isNull(this.getPlayer()))
         {
             S.clearStaleBattle();
             if (S.Battle == null)

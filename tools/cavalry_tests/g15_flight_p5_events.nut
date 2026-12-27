@@ -489,6 +489,71 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
     }
 
     // -------------------------------------------------------------------------
+    local function testEncounterOverflow()
+    {
+        T.caseRun(166, "shared_event_delivery_and_capped_deltas", function(c)
+        {
+            local ev = ::World.Events.getEvent("event.pale_evt_wyvern_molt");
+            ev.clear();
+            local stash = ::World.Assets.getStash(), filler = [];
+            local scales = "misc/wyvern_scales_item", spice = "trade/spices_item";
+            local count = function( id )
+            {
+                local n = 0;
+                foreach (it in stash.getItems())
+                    if (it != null && it.getID() == id) ++n;
+                return n;
+            };
+            local paths = S.sharedRewardPaths();
+            foreach (path in ["trade/salt_item", "misc/eagle_feathers_item", "loot/ancient_gold_coins_item",
+                "weapons/ancient/ancient_sword", "loot/signet_ring_item", "trade/copper_ingots_item", "misc/pale_marrow_paste_item",
+                "supplies/cured_venison_item", "misc/werewolf_pelt_item", spice, "misc/ash_vulture_feathers_item",
+                "misc/serpent_skin_item", "misc/spider_silk_item", "misc/poison_gland_item", "shields/ancient/auxiliary_shield", scales])
+                c.ok(paths.find(path) != null, "all origins can claim " + path);
+
+            local before = count("misc.wyvern_scales");
+            local slots = stash.getNumberOfEmptySlots();
+            for (local i = 0; i < slots; ++i)
+            {
+                local it = ::new("scripts/items/misc/eagle_feathers_item");
+                stash.add(it);
+                filler.push(it);
+            }
+            c.ok(!stash.hasEmptySlot() && filler.len() >= 3, "filled stash");
+            ev.giveItem(scales);
+            ev.giveItem(scales);
+            c.eq(S.get("Reward." + scales), 2, "two rewards queued");
+            stash.remove(filler.pop());
+            S.deliverRewardItems(stash, paths);
+            c.ok(S.get("Reward." + scales) == 1 && count("misc.wyvern_scales") == before + 1, "single free slot");
+            stash.remove(filler.pop());
+            S.deliverAmbitionItems();
+            c.ok(S.get("Reward." + scales) == 0 && count("misc.wyvern_scales") == before + 2, "mentor tick delivers remaining reward");
+            // Pre-fix saves have only the per-path counter.
+            S.set("Reward." + spice, 1);
+            stash.remove(filler.pop());
+            S.deliverRewardItems(stash, paths);
+            c.ok(S.get("Reward." + spice) == 0 && !stash.hasEmptySlot(), "legacy non-mentor reward delivered");
+            foreach (it in filler) stash.remove(it);
+            S.deliverAmbitionItems();
+            c.eq(count("misc.wyvern_scales"), before + 2, "no duplicate after retry");
+            ev.m.Effects = [];
+            local start = ::World.Assets.getAmmo();
+            ev.addAsset("ammo", 500);
+            local delta = ::World.Assets.getAmmo() - start;
+            c.ok(delta < 500 && (delta <= 0 ? ev.m.Effects.len() == 0 : ev.m.Effects[0].text.find("]" + delta + "[/color]") != null),
+                "result screen reports actual ammo delta " + delta);
+            local bro = ::World.getPlayerRoster().getAll()[0], hp = bro.getHitpoints();
+            bro.setHitpoints(1);
+            ev.m.Effects = [];
+            ev.lightScratch(bro);
+            c.ok(bro.getHitpoints() == 1 && ev.m.Effects.len() == 0, "never announce damage that was clamped away");
+            bro.setHitpoints(hp);
+            ev.clear();
+        });
+    }
+
+    // -------------------------------------------------------------------------
     // #134: #12 Night Scavengers Strict Banshee Follower Orthogonality (0 Vision / Wary Mutation)
     // -------------------------------------------------------------------------
     local function test_134_event_12_night_scavengers_banshee_follower_orthogonality()
@@ -1549,6 +1614,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             test_133_force_fire_all_43_events_every_option_rewards_and_cleanup();
             test_134_event_12_night_scavengers_banshee_follower_orthogonality();
             test_135_live_onupdatescore_gates_flight_toggle_origin_and_cooldown();
+            testEncounterOverflow();
 
             local dummySpec = clone ::Const.World.Spawn.Troops.BanditThug;
             dummySpec.Faction <- ::Const.Faction.Enemy;

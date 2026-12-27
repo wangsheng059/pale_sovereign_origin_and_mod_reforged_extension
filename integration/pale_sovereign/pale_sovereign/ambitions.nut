@@ -142,17 +142,46 @@ S.RewardItems <- [
     "trade/salt_item", "trade/copper_ingots_item"
 ];
 
+// All origins can receive these from encounters. Keep the old Reward.<path> counters
+// so campaigns that ran out of stash space before this fix can still claim them.
+S.SharedRewardItems <- [
+    "trade/salt_item", "trade/copper_ingots_item", "loot/ancient_gold_coins_item",
+    "weapons/ancient/ancient_sword", "loot/signet_ring_item", "misc/pale_marrow_paste_item",
+    "supplies/cured_venison_item", "trade/spices_item", "misc/poison_gland_item",
+    "shields/ancient/auxiliary_shield", "weapons/pale_nether_lance"
+];
+// The mount catalog and its flight materials load in the Late bucket.
+S.sharedRewardPaths <- function()
+{
+    local paths = clone this.SharedRewardItems;
+    if ("Mounts" in this && "Content" in this.Mounts)
+        foreach (path in this.Mounts.Content.ItemRelPaths)
+            if (paths.find(path) == null)
+                paths.push(path);
+    return paths;
+};
+
 // 1.6.29：城堡易主随机发放的名器（红装），按路径存待领取数
 S.NamedRewardPools <- ["NamedWeapons", "NamedHelmets", "NamedArmors"];
 
 S.rewardPaths <- function()
 {
-    local paths = clone this.RewardItems;
+    local paths = clone this.RewardItems, seen = {};
+    foreach (path in paths) seen[path] <- true;
+    foreach (path in this.sharedRewardPaths())
+        if (!(path in seen))
+        {
+            paths.push(path);
+            seen[path] <- true;
+        }
     foreach (pool in this.NamedRewardPools)
         if (pool in ::Const.Items)
             foreach (path in ::Const.Items[pool])
-                if (paths.find(path) == null)
+                if (!(path in seen))
+                {
                     paths.push(path);
+                    seen[path] <- true;
+                }
     return paths;
 };
 
@@ -262,11 +291,9 @@ S.giveBoundSkeletonOrArcher <- function()
     return name;
 };
 
-S.deliverAmbitionItems <- function()
+S.deliverRewardItems <- function( stash, paths )
 {
-    this.syncVanillaBannerPrerequisite();
-    local stash = ::World.Assets.getStash();
-    foreach (path in this.rewardPaths())
+    foreach (path in paths)
     {
         local key = "Reward." + path;
         local count = this.get(key);
@@ -277,8 +304,17 @@ S.deliverAmbitionItems <- function()
             if (stash.getItems().find(item) == null)
                 break;
             this.set(key, --count);
+            if (!stash.hasEmptySlot()) return;
         }
     }
+};
+
+S.deliverAmbitionItems <- function()
+{
+    this.syncVanillaBannerPrerequisite();
+    local stash = ::World.Assets.getStash();
+    if (stash == null || !stash.hasEmptySlot()) return;
+    this.deliverRewardItems(stash, this.rewardPaths());
     foreach (kind in ["skeleton", "archer"])
     {
         local key = "Reward.bound_" + kind;
