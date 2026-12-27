@@ -182,7 +182,7 @@ local V = {
         "tamed_hyena", "frenzied_hyena", "rotten_hyena", "frenzied_rotten_hyena",
         "war_boar", "ironmane_boar", "rotten_boar", "ironmane_rotten_boar",
         "camel", "war_camel", "bone_camel", "bone_war_camel",
-        "spider", "venomfang_spider", "rotten_spider", "undead_spider",
+        "spider", "venomfang_spider", "rotten_spider", "undead_spider", "giant_spider", "undead_giant_spider",
         "hellhound",
         "serpent_mount", "necroserpent", "gilded_necroserpent"
     ],
@@ -202,7 +202,7 @@ local V = {
         "leather_beast_armor", "spiked_beast_armor", "bone_plate_beast_armor",
         "crude_boar_armor", "ironmane_boar_armor",
         "carpet_saddle", "scale_camel_barding",
-        "spider_carapace",
+        "spider_carapace", "giant_spider_chitin_armor",
         "bone_scale_serpent_armor", "nether_gold_serpent_armor"
     ],
     CrossFamilyBeastArmors = [
@@ -252,6 +252,8 @@ local V = {
         rotten_spider = 1.000,
         venomfang_spider = 1.033,
         undead_spider = 1.033,
+        giant_spider = 1.00,
+        undead_giant_spider = 1.00,
         hellhound = 1.000,
         serpent_mount = 0.976,
         necroserpent = 1.000,
@@ -1018,6 +1020,7 @@ V.layoutFor <- function( _archetype, _scale, _familyID, _flip, _mountID = "" )
     // Coupled SocketScale <= 1.32 cap: proportionally clamp mountScale if the pedestal hits 1.32
     // so no mount bust ever overflows its circular socket rim across any archetype or rider size.
     local socketScale = p.SocketScale * (mountScale / p.MountScale);
+    if (_mountID == "giant_spider" || _mountID == "undead_giant_spider") socketScale = 1.18;
     if (socketScale > 1.32)
     {
         mountScale = mountScale * (1.32 / socketScale);
@@ -1421,6 +1424,22 @@ V.applyMounted <- function( _actor, _state, _setDirty = true )
     local frontBrush = this.resolveMountLayerBrush(visualMountID, "front", varIdx);
     local injBrush = this.resolveMountLayerBrush(visualMountID, "inj", varIdx);
     local seatBrush = "pale_tack_" + visualMountID;
+    if (visualMountID == "giant_spider" || visualMountID == "undead_giant_spider")
+    {
+        local skin = (visualMountID == "giant_spider" ? 0 : 4) + varIdx;
+        local shell = armorVisible && armorID == "giant_spider_chitin_armor";
+        local phase = shell ? (injured ? 4 : (armorDamaged ? 2 : 1)) : (injured ? 3 : 0);
+        if (phase > 0)
+        {
+            local prefix = "fh_sp_" + skin + "_" + phase + "_";
+            backBrush = prefix + "back";
+            saddleBrush = prefix + "saddle";
+            frontBrush = prefix + "front";
+        }
+        if (shell) armorBrushes = { Back = null, Front = null };
+        injured = false;
+        seatBrush = "";
+    }
     local grip = isSpectral ? "" : this.reinHand(_actor);
     local handBrush = "pale_rein_" + grip;
     local seatDrop = this.SeatDrop[_state.Family.ID];
@@ -1432,7 +1451,7 @@ V.applyMounted <- function( _actor, _state, _setDirty = true )
         { ID = "pale_mount_front", Brush = frontBrush, Show = true },
         { ID = "pale_mount_armor_front", Brush = armorBrushes.Front, Show = armorBrushes.Front != null },
         { ID = "pale_mount_injury", Brush = injBrush, Show = injured && ::doesBrushExist(injBrush) },
-        { ID = "pale_mount_tack", Brush = seatBrush, Show = ::doesBrushExist(seatBrush) },
+        { ID = "pale_mount_tack", Brush = seatBrush, Show = seatBrush != "" && ::doesBrushExist(seatBrush) },
         { ID = "pale_mount_hand", Brush = handBrush, Show = grip != "" && ::doesBrushExist(handBrush) }
     ];
 

@@ -136,6 +136,8 @@ F.installFacilities <- function( h, town )
             }
         }
         if (loc == null) { this.degraded(h.UID, spec.Role); continue; }
+        // A promoted production slot begins in service even when the map generator supplied a ruin.
+        if (!this.isLocation(h) && !loc.isActive()) loc.setActive(true);
         local uid = h.UID + "/" + spec.Role + ".1", active = this.isLocation(h) || loc.isActive();
         local a = { UID = uid, ID = loc.getID(), Role = spec.Role, Index = index, Slot = h.Children.len() + 1, Reused = reused,
             Active = active, Damage = 0, DamagedDay = active ? -1 : this.D.Day, Job = null, Retry = 0,
@@ -264,9 +266,10 @@ S.Mod.hook("scripts/entity/world/attached_location", function(q)
 {
     q.setActive = @(__original) function( _active )
     {
-        if (F.Enabled && !F.Loading && !F.IsPreSim && this.getFlags().get("FH_ManagedFacility") == true)
+        if (F.Enabled && !F.Loading && this.getFlags().get("FH_ManagedFacility") == true)
         {
             local f = this.getFlags(), uid = f.get("FH_FacilityUID");
+            if (F.IsPreSim) return;
             if (_active && !this.isActive())
             {
                 local h = F.getHub(f.get("FH_Parent")), a = F.findChild(h,uid);

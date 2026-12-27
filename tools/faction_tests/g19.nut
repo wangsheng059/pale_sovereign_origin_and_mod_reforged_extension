@@ -74,7 +74,7 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                     C.capture(town);
                     c.eq(C.describeSite(town).OwnershipEpoch, d.OwnershipEpoch + 1, "reentry");
                     local f = town.getFlags();
-                    f.set("PaleConquestMode", 1);
+                    f.set("ConquestRole", "ruled");
                     f.set("ConquestGarrison", 2);
                     f.set("ConquestProsperity", 6);
                     C.onSiegeLost(town);
@@ -82,7 +82,7 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                     C.startSiege(town, old);
                     c.ok(C.onSiegeLost(town), "loss committed");
                     c.eq(C.ownerID(town), old.getID(), "restored");
-                    c.eq(f.getAsInt("PaleConquestMode"), 0, "governance cleared");
+                    c.ok(!f.has("ConquestRole"), "governance cleared");
                     c.eq(f.getAsInt("ConquestGarrison"), 0, "garrison cleared");
                     c.eq(f.getAsInt("ConquestProsperity"), 3, "halved once");
                     c.eq(C.describeSite(town).OwnershipEpoch, d.OwnershipEpoch + 2, "second transfer");

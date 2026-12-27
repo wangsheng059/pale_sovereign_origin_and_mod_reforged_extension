@@ -881,7 +881,7 @@ U.computeRidePreview <- function( _riderInfo, _mountRec, _armorRec, _rides, _act
 
     if (_mountRec.Wreck || _mountRec.Dur <= 0)
         out.reason = "坐骑已经倒下，修好之前不能骑。";
-    else if (fam.LimitWeight && weight > M.WeightLimit)
+    else if (M.getEffectiveMountProps(_mountRec.Mount).LimitWeight && weight > M.WeightLimit)
         out.reason = "甲重 " + weight + "，超过 " + M.WeightLimit + "，" + fam.Name + "驮不动，出战时只能步行。";
     else if (!_rides)
         out.reason = "坐骑留在营地，步行出战。";
@@ -900,7 +900,7 @@ U.computeRidePreview <- function( _riderInfo, _mountRec, _armorRec, _rides, _act
     };
     local cost = M.chargeCost(state, null, _riderInfo.swingAP);
     out.riding = true;
-    out.light = fam.Light == "always" || fam.Light != "never" && (armorDef == null || armorDef.Class == "light") && weight <= M.WeightLimit;
+    out.light = M.getEffectiveMountProps(_mountRec.Mount).Light == "always" || M.getEffectiveMountProps(_mountRec.Mount).Light != "never" && (armorDef == null || armorDef.Class == "light") && weight <= M.WeightLimit;
     out.mode = out.light ? "轻骑" : "重骑";
     out.share = M.shareOf(def.Family, _riderInfo.isSpectral ? "spectral" : (_riderInfo.isGhost ? "ghost" : "normal"), _mountRec.Mount);
     out.reachBonus = fam.Reach;
@@ -936,7 +936,7 @@ U.computeRidePreview <- function( _riderInfo, _mountRec, _armorRec, _rides, _act
         }
     }
 
-    local heavyWhy = fam.Light == "never" ? fam.Name + "一律算重骑" : (weight > M.WeightLimit ? "甲重 " + weight + "，超过 " + M.WeightLimit : "披了" + (armorDef == null ? "" : M.ArmorClasses[armorDef.Class].Name) + "鞍甲");
+    local heavyWhy = M.getEffectiveMountProps(_mountRec.Mount).Light == "never" ? fam.Name + "一律算重骑" : (weight > M.WeightLimit ? "甲重 " + weight + "，超过 " + M.WeightLimit : "披了" + (armorDef == null ? "" : M.ArmorClasses[armorDef.Class].Name) + "鞍甲");
     local loadHint = loadWeight > 0 ? "（已按总负重 " + loadWeight + " 折算上限）" : "";
     if (isChamp)
         note(M.champBloodlineText(_mountRec.Mount, false), "good");
@@ -1145,6 +1145,9 @@ U.buildSnapshot <- function()
     {
         local fam = M.Families[def.Family];
         mountCatalog[mid] <- {
+            light = M.getEffectiveMountProps(mid).Light,
+            limitWeight = M.getEffectiveMountProps(mid).LimitWeight,
+            share = M.shareOf(def.Family, "normal", mid),
             id = mid,
             name = def.Name,
             family = def.Family,

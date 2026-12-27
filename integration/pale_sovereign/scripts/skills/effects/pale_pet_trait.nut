@@ -1,6 +1,7 @@
 // 冠军吞魂特质，编号和说明见 pale_sovereign/souls.nut 的 S.Souls
 this.pale_pet_trait <- ::inherit("scripts/skills/skill", {
-    m = { Species = 0, Intercepted = false, PendingInterception = false, FirstHitRound = -1, DavkulKills = 0, PendingBansheeMelee = false },
+    m = { Species = 0, Intercepted = false, PendingInterception = false, FirstHitRound = -1, DavkulKills = 0, PendingBansheeMelee = false,
+        SwarmTriggeredThisBattle = false, FirstKillAPUsed = false, StrideSteps = 0, StrideRound = -1, LastKillID = -1 },
     function create()
     {
         this.m.Type = ::Const.SkillType.Trait;
@@ -186,7 +187,56 @@ this.pale_pet_trait <- ::inherit("scripts/skills/skill", {
                 _properties.Initiative += 15;
                 _properties.MeleeDefense += 5;
                 break;
+            case 31:
+                _properties.Initiative += 12;
+                _properties.MeleeDefense += 5;
+                _properties.RangedDefense += 5;
+                break;
+            case 32:
+                _properties.IsAffectedByNight = false;
+                _properties.Bravery += 15;
+                _properties.RangedDefense += 6;
+                break;
+            case 33:
+                _properties.Hitpoints += 20;
+                _properties.Stamina += 10;
+                if (!::PaleSovereign.Mounts.isMounted(this.getContainer().getActor()))
+                {
+                    _properties.DamageReceivedMeleeMult *= 0.9;
+                    _properties.DamageArmorMult *= 1.10;
+                }
+                break;
+            case 34:
+                _properties.Initiative += 15;
+                _properties.MeleeSkill += 5;
+                _properties.MeleeDefense += 5;
+                break;
+            case 35:
+                _properties.Initiative += 15;
+                _properties.RangedSkill += 8;
+                _properties.MeleeDefense += 5;
+                break;
         }
+    }
+
+    function stride( n = 0 )
+    {
+        if (this.m.StrideRound != ::Time.getRound())
+        {
+            this.m.StrideRound = ::Time.getRound();
+            this.m.StrideSteps = 0;
+        }
+        this.m.StrideSteps = ::Math.max(0, this.m.StrideSteps + n);
+        return ::Math.min(2, this.m.StrideSteps / 2);
+    }
+
+    function triggerSwarm( other )
+    {
+        if (this.m.Species != 32 || this.m.SwarmTriggeredThisBattle || other == null || ::MSU.isNull(other) || !other.isPlacedOnMap()) return;
+        local actor = this.getContainer().getActor();
+        if (actor.isAlliedWith(other)) return;
+        this.m.SwarmTriggeredThisBattle = true;
+        ::PaleSovereign.fhSwarm(actor, other.getTile());
     }
 
     function onCombatStarted()
@@ -195,6 +245,12 @@ this.pale_pet_trait <- ::inherit("scripts/skills/skill", {
         this.m.PendingInterception = false;
         this.m.FirstHitRound = -1;
         this.m.DavkulKills = 0;
+        this.m.SwarmTriggeredThisBattle = false;
+        this.m.FirstKillAPUsed = false;
+        this.m.LastKillID = -1;
+        this.m.StrideSteps = 0;
+        this.m.StrideRound = -1;
+        if (this.m.Species == 31 || this.m.Species == 35) ::PaleSovereign.soulTerrain(this.getContainer().getActor());
         this.m.PendingBansheeMelee = false;
         if (this.m.Species == 19)
             this.syncClericSoulAura();
@@ -268,6 +324,11 @@ this.pale_pet_trait <- ::inherit("scripts/skills/skill", {
             else if (a.getSkills().hasSkill("effects.pale_soul_shaman_aura"))
                 a.setDirty(true);
         }
+    }
+
+    function onMovementStep( _tile, _levelDifference )
+    {
+        if (this.m.Species == 34) this.stride(1);
     }
 
     function onMovementFinished( _tile )
@@ -370,6 +431,19 @@ this.pale_pet_trait <- ::inherit("scripts/skills/skill", {
             if (isAir || highGround)
                 _properties.DamageTotalMult *= 1.10;
         }
+        else if (this.m.Species == 31 && ::PaleSovereign.soulPoisoned(_targetEntity)) _properties.DamageTotalMult *= 1.12;
+        else if (this.m.Species == 32 && this.hasNegativeEffectOnTarget(_targetEntity)) _properties.DamageDirectAdd += 0.10;
+        else if (this.m.Species == 34)
+        {
+            _properties.DamageTotalMult *= 1.0 + 0.10 * this.stride();
+            local morale = _targetEntity.getMoraleState();
+            if (_targetEntity.getSkills().hasSkill("effects.staggered") || morale != ::Const.MoraleState.Ignore && morale < ::Const.MoraleState.Steady)
+            {
+                _properties.MeleeSkill += 8;
+                _properties.RangedSkill += 8;
+            }
+        }
+        else if (this.m.Species == 35 && ::PaleSovereign.soulGoldTarget(_targetEntity)) _properties.DamageTotalMult *= 1.15;
     }
 
     function onTurnStart()
@@ -390,6 +464,11 @@ this.pale_pet_trait <- ::inherit("scripts/skills/skill", {
     {
         if (_skill == null || !_skill.isAttack())
             return;
+        if (this.m.Species == 32) this.triggerSwarm(_target);
+        if (this.m.Species == 31 && _target != null && !::MSU.isNull(_target) && _target.isAlive() && !_target.isDying()
+            && !_target.isAlliedWith(this.getContainer().getActor()) && !::PaleSovereign.isUndeadTarget(_target)
+            && !_target.getCurrentProperties().IsImmuneToPoison && _skill.isTargeted() && !_skill.isAOE() && ::Math.rand(1,100) <= 40)
+            ::PaleSovereign.fhApplyStatus(_target, "pale_goblin_court_poison", 2);
         if (this.m.Species == 3 && _hp >= 1)
         {
             local actor = this.getContainer().getActor();
@@ -465,6 +544,25 @@ this.pale_pet_trait <- ::inherit("scripts/skills/skill", {
 
     function onTargetKilled( _target, _skill )
     {
+        if (this.m.Species == 33 || this.m.Species == 35)
+        {
+            local killer = this.getContainer().getActor();
+            if (_target == null || ::MSU.isNull(_target) || _target.isAlliedWith(killer) || _skill == null || ::MSU.isNull(_skill)
+                || !_skill.isAttack() || _skill.getID().find("effects.") == 0 || this.m.LastKillID == _target.getID()) return;
+            this.m.LastKillID = _target.getID();
+            if (this.m.Species == 33)
+            {
+                local m = ::PaleSovereign.Mounts;
+                if (m.isMounted(killer)) m.addMountFatigue(killer, -10);
+                else killer.setFatigue(::Math.max(0, killer.getFatigue() - 10));
+            }
+            else if (!this.m.FirstKillAPUsed)
+            {
+                this.m.FirstKillAPUsed = true;
+                killer.setActionPoints(::Math.min(killer.getActionPointsMax(), killer.getActionPoints() + 2));
+            }
+            killer.setDirty(true);
+        }
         if (this.m.Species == 7)
         {
             local actor = this.getContainer().getActor();
@@ -484,6 +582,7 @@ this.pale_pet_trait <- ::inherit("scripts/skills/skill", {
 
     function onBeforeDamageReceived( _attacker, _skill, _hit, _properties )
     {
+        if (this.m.Species == 32 && _skill != null && _skill.isAttack() && !_skill.isRanged()) this.triggerSwarm(_attacker);
         this.m.PendingBansheeMelee = false;
         if (this.m.Species == 18 && _attacker != null && !::MSU.isNull(_attacker) && _skill != null && _skill.isAttack()
             && ("State" in ::Tactical) && ::Tactical.State != null && ::Time.getRound() != this.m.FirstHitRound)

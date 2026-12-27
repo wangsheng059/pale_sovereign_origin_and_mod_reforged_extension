@@ -646,7 +646,9 @@ M.applySplit <- function( _actor, _skill, _hitInfo )
         return;
     local flight = S.Flight.getState(_actor);
     if (flight != null && flight.SuppressDismountFall) return;
-    local fire = state.Mount.FireLossMult > 1.0 && this.isFireHit(_skill, _hitInfo), physical = this.isPhysicalHit(_skill, _hitInfo);
+    local shell = this.giantShellIntact(state);
+    local fire = (state.Mount.FireLossMult > 1.0 || state.Mount.ID == "giant_spider" || state.Mount.ID == "undead_giant_spider")
+        && this.isFireHit(_skill, _hitInfo), physical = this.isPhysicalHit(_skill, _hitInfo);
     if (!physical && !fire) return;
     local hitpoints = _hitInfo.DamageInflictedHitpoints.tointeger(), wear = _hitInfo.DamageInflictedArmor.tointeger();
     local record = state.Record, raw = this.getUnperkedHit(_hitInfo, hitpoints, wear);
@@ -665,8 +667,18 @@ M.applySplit <- function( _actor, _skill, _hitInfo )
         Kind = physical ? this.getHitKind(_skill, _actor) : "normal",
         LossMult = (ranged ? state.Mount.RangedLossMult : 1.0)
             * (physical ? this.getSkeletalPiercingMult(state.Mount, _skill, _hitInfo) * this.getHolyMountMult(_actor, state, _skill, _hitInfo) : 1.0)
-            * (fire ? state.Mount.FireLossMult : 1.0)
+            * (fire && !shell ? state.Mount.FireLossMult : 1.0)
     });
+    if (ranged && _skill != null && _skill.getItem() != null && !::MSU.isNull(_skill.getItem())
+        && _skill.getItem().getID() == "weapon.pale_fh_tide_crossbow" && flight != null)
+        result.DurabilityLoss = this.floor(result.DurabilityLoss * 1.15).tointeger();
+    if (_actor.getSkills().hasSkill("trait.pale_soul_33"))
+    {
+        result.DurabilityLoss = this.floor(result.DurabilityLoss * 0.90).tointeger();
+        result.SaddleShare = this.floor(result.SaddleShare * 0.90).tointeger();
+        result.SaddleBlock = this.floor(result.SaddleBlock * 0.90).tointeger();
+    }
+    if (fire && shell) result.DurabilityLoss = this.floor(result.DurabilityLoss * 0.75).tointeger();
     if (absorbed && result.DurabilityLoss <= 0 && result.SaddleBlock <= 0) return;
     if (!physical)
     {

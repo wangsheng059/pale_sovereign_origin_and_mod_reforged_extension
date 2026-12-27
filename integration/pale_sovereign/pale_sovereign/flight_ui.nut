@@ -2679,7 +2679,7 @@ M.checkRide = function( _actor, _mountID )
     if (res != null && !res.OK && (_mountID in this.Mounts) && FU.isCatalogFlyingMount(_mountID))
     {
         local fam = this.Families[this.Mounts[_mountID].Family];
-        if (fam.LimitWeight && ("Weight" in res) && res.Weight > this.WeightLimit)
+        if (M.getEffectiveMountProps(_mountID).LimitWeight && ("Weight" in res) && res.Weight > this.WeightLimit)
             res.Reason = "甲重 " + res.Weight + "，超过 " + this.WeightLimit + "，" + fam.Name + "驮不动";
     }
     return res;
@@ -2856,7 +2856,7 @@ U.computeRidePreview = function( _riderInfo, _mountRec, _armorRec, _rides )
     if (!out.riding)
     {
         local fam = M.Families[M.Mounts[_mountRec.Mount].Family];
-        if (fam.LimitWeight && ("weight" in _riderInfo) && _riderInfo.weight > M.WeightLimit)
+        if (M.getEffectiveMountProps(_mountRec.Mount).LimitWeight && ("weight" in _riderInfo) && _riderInfo.weight > M.WeightLimit)
         {
             local owText = "甲重 " + _riderInfo.weight + "，超过 " + M.WeightLimit + "，" + fam.Name + "驮不动";
             local hasOw = false;

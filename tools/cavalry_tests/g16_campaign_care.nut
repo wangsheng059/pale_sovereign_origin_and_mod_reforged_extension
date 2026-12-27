@@ -53,9 +53,9 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             a.m.ArmorParts = 45.0;
             S.changeReserve(40);
             local initial = S.get("Reserve"), parts = a.m.ArmorParts;
-            local initialOwed = S.get("MountCorpseOwed"), halves = M.getUndeadDailyHalfUnits();
+            local initialOwed = S.get("MountCorpseQuarterOwed"), quarters = M.getUndeadDailyQuarterUnits();
             local rate = a.m.ArmorPartsPerArmor;
-            c.eq(halves, 3, "one light and one tier-3 undead mount");
+            c.eq(quarters, 6, "one light and one tier-3 undead mount");
             local repair = C.repairAllUndead, hourly = P.hourlyPetAndArmorTick, daily = P.dailyLivingMaintenance;
             local undeadTicks = 0, livingTicks = 0, hours = 0, spent = 0, waived = 0;
             C.repairAllUndead = function( free = false, day = null )
@@ -152,9 +152,9 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                         c.eq(beast.PetWounds, 0, "pet wounds cleared");
                         c.eq(bound.Dur, bound.DurMax, "mounted coffin");
                         c.eq(spent + waived, 6, "armor and mount repaired in the same charge");
-                        local owed = initialOwed + days * halves;
-                        c.eq(S.get("MountCorpseOwed"), owed % 2, "fraction carried forward");
-                        c.eq(S.get("Reserve"), initial - spent - owed / 2, "daily upkeep and repair match the reserve");
+                        local owed = initialOwed + days * quarters;
+                        c.eq(S.get("MountCorpseQuarterOwed"), owed % 4, "fraction carried forward");
+                        c.eq(S.get("Reserve"), initial - spent - owed / 4, "daily upkeep and repair match the reserve");
                         finish();
                         return;
                     }

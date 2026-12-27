@@ -3,7 +3,7 @@
 use super::lance::LanceRules;
 use super::mount::MountBreed;
 use super::flags::*;
-use super::soul::{SOUL_BANSHEE, SOUL_CLERIC};
+use super::soul::{SOUL_BANSHEE, SOUL_CLERIC, SOUL_TOTEM};
 use super::talents::Talent;
 use super::skills::{SSID_HOLD_STEADY, SSID_RF_BLITZKRIEG, SSID_RF_ONSLAUGHT, SSLOT_FL_USABLE};
 use super::map::{FastRng, FlatMap};
@@ -581,8 +581,16 @@ impl FlatBattleState {
     fn refresh_received_auras(&mut self) {
         let n = self.n_actors.min(MAX_ACTORS);
         let is_source = |a: &FlatActor| {
-            a.crusader_t4_aura_radius > 0 || a.crusader_t3_aura_radius > 0 || matches!(a.soul.species, SOUL_CLERIC | SOUL_BANSHEE)
+            a.crusader_t4_aura_radius > 0 || a.crusader_t3_aura_radius > 0 || (a.soul.has(SOUL_CLERIC) || a.soul.has(SOUL_BANSHEE) || a.soul.has(SOUL_TOTEM))
         };
+        let totems = self.actors[..n].iter().any(|a| a.soul.has(SOUL_TOTEM));
+        if totems {
+            for uid in 0..n {
+                let t = self.actors[uid];
+                self.actors[uid].soul.totem_on = t.alive_on_map() && t.is_undead() && self.actors[..n].iter().any(|a|
+                    a.alive_on_map() && a.side == t.side && a.soul.has(SOUL_TOTEM) && self.map.tile_dist(t.tile, a.tile) <= 3);
+            }
+        }
         if !self.actors[..n].iter().any(is_source) {
             return;
         }
@@ -606,11 +614,11 @@ impl FlatBattleState {
                     } else if reaches(src.crusader_t3_aura_radius) {
                         tier = tier.max(3);
                     }
-                    if src.soul.species == SOUL_CLERIC {
+                    if src.soul.has(SOUL_CLERIC) {
                         has_cleric = true;
                         cleric |= dist <= 3 && a.is_crusader_undead_target();
                     }
-                } else if src.soul.species == SOUL_BANSHEE {
+                } else if src.soul.has(SOUL_BANSHEE) {
                     has_banshee = true;
                     banshee |= dist <= 3;
                 }
@@ -663,7 +671,7 @@ impl FlatBattleState {
     pub fn sync_aura_receivers(&mut self, holder: usize) {
         let h = self.actors[holder];
         let crusader = h.crusader_t4_aura_radius > 0 || h.crusader_t3_aura_radius > 0;
-        if !h.alive_on_map() || !(crusader || matches!(h.soul.species, SOUL_CLERIC | SOUL_BANSHEE)) {
+        if !h.alive_on_map() || !(crusader || (h.soul.has(SOUL_CLERIC) || h.soul.has(SOUL_BANSHEE) || h.soul.has(SOUL_TOTEM))) {
             return;
         }
         for a in &mut self.actors[..self.n_actors] {
@@ -672,8 +680,8 @@ impl FlatBattleState {
             }
             let ally = a.side == h.side;
             a.crusader_aura_rx |= crusader && ally;
-            a.soul.cleric_rx |= h.soul.species == SOUL_CLERIC && ally && a.is_crusader_undead_target();
-            a.soul.banshee_rx |= h.soul.species == SOUL_BANSHEE && !ally;
+            a.soul.cleric_rx |= h.soul.has(SOUL_CLERIC) && ally && a.is_crusader_undead_target();
+            a.soul.banshee_rx |= h.soul.has(SOUL_BANSHEE) && !ally;
         }
     }
 

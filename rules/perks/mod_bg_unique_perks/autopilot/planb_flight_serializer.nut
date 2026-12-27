@@ -18,6 +18,23 @@ F.anyAirborneOnField <- function()
 // True when Plan B server is online WITHOUT `flight1` capability AND at least one unit is airborne (§7.6, §7.7.2 #11).
 F.isAirborneFallbackActive <- function()
 {
+    if ("PaleSovereign" in ::getroottable())
+    {
+        local s = ::PaleSovereign, hub = "FH" in s ? s.FH : null;
+        if (hub != null && "Active" in hub && hub.Active != null && hub.Active.PlanA) return true;
+        if (this.Rollout.ServerOnline && !this.PlanB.HasFaction1 && "Entities" in ::Tactical && ::Tactical.Entities != null)
+        {
+            foreach (a in ::Tactical.Entities.getAllInstancesAsArray())
+            {
+                if (a == null || ::MSU.isNull(a) || !a.isAlive() || !a.isPlacedOnMap()) continue;
+                local m = s.Mounts.getState(a);
+                if (m != null && m.Riding && (m.Record.Champ || m.Mount.ID == "giant_spider" || m.Mount.ID == "undead_giant_spider")) return true;
+                if (a.getFlags().get("FH_Special") == true) return true;
+                foreach (sk in a.getSkills().m.Skills)
+                    if (!sk.isGarbage() && sk.getID().find("trait.pale_soul_") == 0) return true;
+            }
+        }
+    }
     return this.Rollout.ServerOnline && !this.PlanB.HasFlight1 && this.anyAirborneOnField();
 };
 

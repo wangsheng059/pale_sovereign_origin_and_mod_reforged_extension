@@ -846,7 +846,7 @@ AI.estimateChargeOutcome <- function( _actor, _state, _plan )
         local splitRes = M.split({
             HP = M.floor(ramRiderHP),
             Wear = M.floor(ramWear),
-            Share = M.shareOf(tState.Family.ID, tState.Rider),
+            Share = M.shareOf(tState.Family.ID, tState.Rider, tState.Record.Mount),
             Durability = tState.Record.Dur,
             Saddle = tState.Record.ArmorVal,
             Direct = 0.2,
@@ -2524,7 +2524,7 @@ AI.findBestSlayMountOption <- function( _behavior, _actor, _role, _masterCtx, _b
         local slaySplit = M.split({
             HP = rawHP,
             Wear = rawWear,
-            Share = M.shareOf(fState.Family.ID, fState.Rider),
+            Share = M.shareOf(fState.Family.ID, fState.Rider, fState.Record.Mount),
             Durability = fState.Record.Dur,
             Saddle = fState.Record.ArmorVal,
             Direct = direct,

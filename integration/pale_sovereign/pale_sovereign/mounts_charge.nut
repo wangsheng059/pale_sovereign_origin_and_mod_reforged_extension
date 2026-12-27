@@ -209,10 +209,18 @@ M.ramInput <- function( _actor, _state, _distance, _turned, _startled, _pincerTi
 {
     local init = this.getChargeInitiative(_actor, _state);
     local mountFat = this.getChargeMountFatigueForRam(_actor, _state);
+    local soul = "soulStride" in S ? S.soulStride(_actor) : null;
+    local bonus = _actor.getSkills().hasSkill("trait.pale_soul_33") ? 1.15 : 1.0;
+    if (soul != null)
+    {
+        soul.stride();
+        local moved = this.Battle != null && this.Battle.Charge != null && this.Battle.Charge.Rider.getID() == _actor.getID();
+        bonus *= 1.0 + 0.1 * ::Math.min(2, (soul.m.StrideSteps + (moved ? 0 : _distance)) / 2);
+    }
     local saddle = this.getArmorDef(_state), load = this.getLoadWeight(_actor);
     return this.collisionTarget({
         ChargeMode = S.Flight.isAirborne(_actor) ? "air" : "ground",
-        MountID = _state.Mount.ID, AttackerMass = this.getEntityMass(_actor,load),
+        SoulImpact = bonus, MountID = _state.Mount.ID, AttackerMass = this.getEntityMass(_actor,load),
         Range = this.chargeRange(_state, _actor), SaddleWeight = saddle != null ? this.ArmorClasses[saddle.Class].MountFatPenalty : 0,
         Family = _state.Mount.Family, Tier = _state.Mount.Tier, Distance = _distance, WheelBonus = this.hasWheelBonus(_state),
         Turned = _turned, Startled = _startled, Hooves = this.hasPerk(_actor, "Hooves"), Weight = load, IsHeavy = !this.isLight(_actor), Braced = false,
@@ -570,6 +578,19 @@ M.arriveCharge <- function( _charge )
     if (!this.isChargerFit(_charge))
         return this.endCharge(_charge);
     // 踏入控制区：矛墙先反应
+    local stride = "soulStride" in S ? S.soulStride(rider) : null;
+    if (stride != null)
+    {
+        local before = stride.stride();
+        local after = stride.stride(index - (_charge.Next == 0 ? 0 : _charge.Stops[_charge.Next - 1]));
+        if (before == 0 && after > 0 && _charge.PaidRiderFat > 0)
+        {
+            local saved = ::Math.round(_charge.PaidRiderFat * 0.2).tointeger();
+            rider.setFatigue(::Math.max(0, rider.getFatigue() - saved));
+            _charge.PaidRiderFat -= saved;
+            _charge.PaidWeaponFat = ::Math.round(_charge.PaidWeaponFat * 0.8).tointeger();
+        }
+    }
     if (!rules.IgnoreSpearwall)
         foreach (enemy in this.hostilesAt(rider))
         {
@@ -928,6 +949,11 @@ M.endCharge <- function( _charge )
         if (gained < 2)
             rider.setActionPoints(::Math.min(rider.getActionPointsMax(), rider.getActionPoints() + 2 - gained));
         this.log(rider, "踏过倒下的敌人，重整冲势");
+    }
+    if ("soulStride" in S && !::MSU.isNull(rider) && (_charge.Ram != null || _charge.WeaponRolled))
+    {
+        local stride = S.soulStride(rider);
+        if (stride != null) stride.m.StrideSteps = 0;
     }
     this.emit("charge.end", { Charge = _charge });
     this.Battle.Charge = null;

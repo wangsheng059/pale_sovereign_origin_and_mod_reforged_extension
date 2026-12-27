@@ -79,6 +79,50 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                 c.eq(S.get("Reserve"),cap+17,"over capacity");
                 S.set("Reserve",before);
             });
+            T.caseRun(214, "test_214_guard_slots", function(c)
+            {
+                local full = { north = 36, south = 34, court = 42, holy = 33 }, ruined = { north = 25, south = 23, court = 23, holy = 29 };
+                foreach (h in F.hubs())
+                {
+                    c.eq(F.guardCount(h),full[h.Kind],h.UID+" full");
+                    foreach (a in h.Children)
+                        c.ok(a.Active && (F.isLocation(h) || F.entity(a.ID).isActive()),h.UID + " startup " + a.Role);
+                    local masks = h.Kind == "court" ? [42,37,36,31,34,29,28,23] : null;
+                    foreach (u in h.Roster)
+                    {
+                        local t = F.troop(h,u,::Const.Faction.Enemy);
+                        c.ok(t.Script != "" && t.FH_UnitUID == u.UID,"troop "+u.Role);
+                        foreach (air in [true,false]) foreach (riders in [true,false])
+                        {
+                            local profile = F.resolveUnit(h,u,air,riders);
+                            c.ok(riders || profile.Mount == "" || u.Role == "grandmaster","foot eligibility");
+                        }
+                    }
+                    for (local mask=0; mask<(1<<h.Children.len()); ++mask)
+                    {
+                        foreach (a in h.Children) a.Active = (mask & (1<<a.Index)) == 0;
+                        if (masks != null) c.eq(F.guardCount(h),masks[mask],"court mask "+mask);
+                    }
+                    c.eq(F.guardCount(h),ruined[h.Kind],h.Kind+" ruined");
+                    foreach (a in h.Children) a.Active = true;
+                }
+            });
+            T.caseRun(215, "test_215_supply", function(c)
+            {
+                local h = F.getHub("court"), slot = h.Children[0];
+                slot.Pending.Stockpile = 20;
+                slot.Pending.BatBrood = 60;
+                slot.Pending.StrategicCrowns = 75;
+                local gold = h.Balance.StrategicCrowns, bat = h.Balance.BatBrood;
+                c.ok(F.sendNest(h,slot),"real party");
+                local sh = F.D.Shipments[slot.Shipment], g = F.D.Parties[sh.PartyUID];
+                c.eq(F.entity(g.ID).getFlags().get("FH_Cargo"),sh.ShipmentID,"bound manifest");
+                c.ok(F.resolveShipment(sh,"delivered"),"delivered");
+                c.ok(!F.resolveShipment(sh,"delivered"),"no replay");
+                c.eq(h.Balance.StrategicCrowns,gold+75,"gold");
+                c.eq(h.Balance.BatBrood,bat+60,"bats");
+                c.ok(F.reconcile(h),"cargo ledger");
+            });
             T.caseRun(213, "test_213_damage_and_roundtrip", function(c)
             {
                 local h = F.hubs("north")[0], a = h.Children[0], loc = F.entity(a.ID);

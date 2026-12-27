@@ -1200,7 +1200,7 @@ fn handle_client(stream: TcpStream, st: Arc<ServerState>) {
             "GET" if path.starts_with("/health") => {
                 let health = json!({
                     "ok": true,
-                    "caps": ["flight1"],
+                    "caps": ["flight1", "faction1"],
                     "engine": st.engine_tag,
                     "model": st.engine_tag,
                     "protocol_version": GEN88_PROTOCOL_VERSION,

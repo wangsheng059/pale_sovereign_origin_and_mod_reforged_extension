@@ -389,7 +389,15 @@ F.serializeActorCoreJson <- function( _ctx )
     if (cascade) s += ",\"pCascade\":true";
     local paleCombat = this.capturePaleCombatState(u);
     foreach (key, value in paleCombat)
-        s += ",\"" + key + "\":" + value.tointeger();
+    {
+        if (key == "soulIDs")
+        {
+            local ids = "";
+            foreach (id in value) ids += (ids.len() > 0 ? "," : "") + id.tointeger();
+            s += ",\"soulIDs\":[" + ids + "]";
+        }
+        else s += ",\"" + key + "\":" + value.tointeger();
+    }
     s += this.talentsJson(u);
     try {
         local uFac = u.getFaction().tointeger();
@@ -449,7 +457,7 @@ F.serializeActorCoreJson <- function( _ctx )
         if ("PaleSovereign" in ::getroottable())
         {
             local uScr = ::IO.scriptFilenameByHash(u.ClassNameHash);
-            if (::PaleSovereign.soulSpecies(uScr) != 0) s += ",\"isSoulCol\":true";
+            if (::PaleSovereign.soulSpeciesOfActor(u) != 0) s += ",\"isSoulCol\":true";
             if (::PaleSovereign.soulClassOfScript(uScr) != null) s += ",\"isSoulBnd\":true";
         }
     } catch (ePS) {}

@@ -16,7 +16,10 @@ S.SoulBodyStats <- {
     C = ["Bravery", "Hitpoints", "MeleeDefense"]
 };
 // Tail-appended indices 18..21: 18 Templar (B), 19 Cleric (C), 20 Witch Hunter Champ (B), 21 Davkul High Priest (C).
-S.SoulBodyGroup <- ["A", "B", "A", "B", "A", "A", "C", "A", "A", "A", "A", "A", "C", "B", "B", "B", "B", "C", "B", "C", "B", "C"];
+S.SoulBodyGroup <- [
+    "A", "B", "A", "B", "A", "A", "C", "A", "A", "A", "A", "A", "C", "B", "B", "B", "B", "C", "B", "C", "B", "C",
+    "C", "C", "A", "B", "A", "B", "C", "B", "B", "B", "C", "A", "B", "B"
+];
 S.soulBodyKeys <- function( _species )
 {
     local group = _species > 0 && _species < this.SoulBodyGroup.len() ? this.SoulBodyGroup[_species] : "A";
@@ -769,7 +772,7 @@ S.hintSoulElite <- function( _actor )
         || _actor.getSkills().hasSkill("effects.pale_soul_elite") || _actor.getSkills().hasSkill("effects.pale_bound_soul"))
         return;
     local chief = this.chief();
-    if (chief == null || _actor.isAlliedWith(chief) || this.soulSpecies(::IO.scriptFilenameByHash(_actor.ClassNameHash)) == 0)
+    if (chief == null || _actor.isAlliedWith(chief) || this.soulSpeciesOfActor(_actor) == 0)
         return;
     _actor.getSkills().add(::new(this.SkillDir + "effects/pale_soul_elite_effect"));
     ::Tactical.EventLog.log("[color=#bcad8c]可缚之魂：[/color]" + ::Const.UI.getColorizedEntityName(_actor)

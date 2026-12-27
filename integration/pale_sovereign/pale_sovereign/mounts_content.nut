@@ -1591,6 +1591,7 @@ mod.hook("scripts/entity/tactical/actor", function(q)
     {
         local state = this.m.PaleMountState;
         local ridingBefore = state != null && state.Riding;
+        local shell = ridingBefore && M.giantShellIntact(state);
         local ret = __original(_attacker, _skill, _hitInfo);
         if (!ridingBefore || state == null)
             return ret;
@@ -1598,7 +1599,7 @@ mod.hook("scripts/entity/tactical/actor", function(q)
         local actualDmg = (_hitInfo.DamageInflictedHitpoints + _hitInfo.DamageInflictedArmor).tointeger();
 
         // Spider fire vulnerability: actual fire damage > 0 causes extra 5 mount durability loss (immune/0 skips).
-        if (state.Riding && state.Family.ID == "spider" && actualDmg > 0
+        if (!shell && state.Riding && state.Family.ID == "spider" && actualDmg > 0
             && !this.getCurrentProperties().IsImmuneToFire && MC.isFireDamageHit(_skill, _hitInfo))
         {
             local loss = ::Math.min(state.Record.Dur, 5);
@@ -3057,7 +3058,7 @@ MC.upgradeWorkshopMount <- function( _recipe, _mountUID )
 
     local outDef = M.Mounts[_recipe.To];
     local reused = this.claimMatchingOwnedFactoryArmor(oldRec, oldArmor, outDef.FactoryArmor);
-    local newRec = M.newRecord(_recipe.To, { FactoryGiven = true, Source = "upgrade" });
+    local newRec = M.deriveMount(oldRecSnap, _recipe.To, "upgrade");
     if (reused != null)
     {
         M.putArmor(newRec, reused);
@@ -3125,6 +3126,7 @@ MC.repairWreckMount <- function( _mountUID )
         return "修复所需材料或克朗不足。";
 
     rec.Wreck = false;
+    rec.OwnershipState <- "saddled";
     rec.Dur = ::Math.max(1, M.floor(rec.DurMax * 0.50).tointeger());
     rec.FactoryGiven = true;
     item.setRecord(rec);
@@ -3189,7 +3191,7 @@ MC.executeCampBoneBind <- function( _sourceKind, _ref, _mode )
     else if (ownerBro != null)
         M.unbind(ownerBro);
 
-    local newRec = M.newRecord(outID, { FactoryGiven = true, Source = "bone_bound" });
+    local newRec = M.deriveMount(oldRecSnap, outID, "bone_bound");
     if ("Pets" in M && "stripPetOrigin" in M.Pets)
         M.Pets.stripPetOrigin(newRec);
     newRec.Dur = ::Math.max(1, ::Math.min(newRec.DurMax, M.floor(newRec.DurMax * durPct).tointeger()));
@@ -3265,7 +3267,7 @@ MC.buryCarrion <- function( _uid )
     }
 
     local outID = this.BoneBindMap[resolved.Mount];
-    local outRec = M.newRecord(outID, { Wreck = true, FactoryGiven = true, Source = "carrion" });
+    local outRec = M.deriveMount(resolved, outID, "carrion");
     M.makeWreck(outRec);
     M.storeRecord(outRec, false);
     S.followerAwardXP("embalmer", 2);
@@ -3879,7 +3881,7 @@ MC.completeMountForgeSlot <- function( _town, _slot, _job )
         local oldRecSnap = M.cloneRecord(origMount);
         local oldArmor = M.takeArmor(origMount);
         local reused = this.claimMatchingOwnedFactoryArmor(origMount, oldArmor, outDef.FactoryArmor);
-        local newRec = M.newRecord(outID, { FactoryGiven = true, Source = "forge_bind" });
+        local newRec = M.deriveMount(oldRecSnap, outID, "forge_bind");
         if ("Pets" in M && "stripPetOrigin" in M.Pets)
             M.Pets.stripPetOrigin(newRec);
         // Soul Furnace Bone-Binding delivers full durability (§5.2).

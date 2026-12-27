@@ -143,7 +143,12 @@
 		Armor = 30,
 		Perks = []
 	},
-	wild_eagle = {
+	wild_giant_spider = {
+        Label = "暗洞巨蛛",
+        Stats = { Hitpoints = 40, Bravery = 20, MeleeSkill = 10, MeleeDefense = 8, RangedDefense = 6, Initiative = 20 },
+        Armor = 15, Perks = []
+    },
+    wild_eagle = {
 		Label = "荒野巨鹰",
 		Stats = { Hitpoints = 40, Bravery = 20, MeleeSkill = 10, MeleeDefense = 8, RangedDefense = 6, Initiative = 20 },
 		Armor = 15,
@@ -185,7 +190,8 @@
 	"wild_eagle",
 	"frost_eagle",
 	"bp_ash_vulture",
-	"vampiric_bat"
+	"vampiric_bat",
+    "wild_giant_spider"
 ];
 
 ::AC_PH_Compat.getChampionQuirkID <- function( _key )
@@ -244,7 +250,8 @@
 
 	if (("WildWyvern" in ETC) && et == ETC.WildWyvern) return "wild_wyvern";
 	if (("WildGryphon" in ETC) && et == ETC.WildGryphon) return "wild_gryphon";
-	if (("WildEagle" in ETC) && et == ETC.WildEagle) return "wild_eagle";
+	if (("WildGiantSpider" in ETC) && et == ETC.WildGiantSpider) return "wild_giant_spider";
+    if (("WildEagle" in ETC) && et == ETC.WildEagle) return "wild_eagle";
 	if (("FrostEagle" in ETC) && et == ETC.FrostEagle) return "frost_eagle";
 	if (("BPAshVulture" in ETC) && et == ETC.BPAshVulture) return "bp_ash_vulture";
 	if (("VampiricBat" in ETC) && et == ETC.VampiricBat) return "vampiric_bat";

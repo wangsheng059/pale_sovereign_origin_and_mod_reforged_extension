@@ -1,0 +1,453 @@
+local S = ::PaleSovereign, F = S.FH;
+F.worldFigures <- { north = "figure_noble_01", south = "figure_southern_01", court = "figure_goblin_05", holy = "figure_noble_01" };
+F.supplyRole <- { north = "foot", south = "conscript", court = "skirmisher", holy = "penitent" };
+F.position <- function( p, t )
+{
+    return p.getTile().getDistanceTo(t);
+};
+F.departure <- function( origin )
+{
+    local tile = origin.getTile();
+    for (local i=0; i<6; ++i)
+    {
+        if (!tile.hasNextTile(i)) continue;
+        local t = tile.getNextTile(i);
+        if (this.land(t)) return t;
+    }
+    return null;
+};
+F.route <- function( party, target )
+{
+    if (party == null || target == null || party.isInCombat()) return false;
+    local c = party.getController();
+    if (c == null) return false;
+    c.clearOrders();
+    local move = ::new("scripts/ai/world/orders/move_order");
+    move.setDestination(target);
+    c.addOrder(move);
+    return true;
+};
+F.writeTroops <- function( group, party )
+{
+    local list = [];
+    foreach (u in group.Members)
+    {
+        local source = this.getHub(u.SourceHubUID);
+        if (!u.Alive || source == null) continue;
+        list.push(this.troop(source,u,party.getFaction(),party));
+    }
+    party.m.Troops = list;
+    party.updateStrength();
+};
+F.newParty <- function( h, origin, target, kind, label, members, uid = null )
+{
+    if (this.IsPreSim || origin == null || target == null || h.Destroyed || members.len() == 0) return null;
+    local t = this.departure(origin), faction = ::World.FactionManager.getFaction(h.Owner);
+    if (t == null || faction == null) return null;
+    if (uid == null) uid = this.next("party");
+    local p = ::World.spawnEntity("scripts/entity/world/party",t.Coords);
+    if (p == null) return null;
+    local group = { UID = uid, ID = p.getID(), Kind = kind, Name = label, Source = h.UID, Owner = h.Owner, Epoch = h.Epoch,
+        Target = target.getID(), Destination = target.getID(), Contributors = [h.UID], Members = members, Start = this.D.Day,
+        Ends = this.D.Day + 14, Hours = 0, State = "outbound", LastMove = this.D.Day, LastTile = t.ID,
+        Battle = "", Cargo = "", Facility = "", PatrolRole = "", OriginSize = members.len(), Power = 0, Objective = "",
+        Committed = false, Mission = "", Bonus = 0, Allies = [], Part = 0, StartPower = 0, Recall = false };
+    try
+    {
+        local flags = p.getFlags();
+        flags.set("PaleFlightSpawnInjected", true);
+        flags.set("FH_RosterID", uid);
+        flags.set("FH_Group", uid);
+        flags.set("FH_Source",h.UID);
+        p.setFaction(faction.getID());
+        p.setName(label);
+        p.setDescription(label + "，受命于" + h.Name + "。");
+        p.setMovementSpeed(kind == "scout" ? 140 : kind == "patrol" ? 110 : 95);
+        p.setAlwaysAttackPlayer(false);
+        p.m.IsAttackableByAI = true;
+        p.getSprite("base").setBrush(faction.m.Base);
+        local brush = "fh_party_" + kind;
+        if (!::doesBrushExist(brush)) brush = this.worldFigures[h.Kind];
+        if (::doesBrushExist(brush)) p.getSprite("body").setBrush(brush);
+        else p.getSprite("body").setBrush("figure_noble_01");
+        local banner = faction.getBannerSmall();
+        if (banner != "" && ::doesBrushExist(banner)) p.getSprite("banner").setBrush(banner);
+        this.writeTroops(group,p);
+        if (p.getTroops().len() == 0) { p.die(); return null; }
+        group.Power = p.getStrength();
+        group.StartPower = group.Power;
+        p.setOriginalStrength(group.Power);
+        faction.addUnit(p);
+        local c = p.getController();
+        foreach (id in [::Const.World.AI.Behavior.ID.Flee,::Const.World.AI.Behavior.ID.Attack])
+        {
+            local b = c.getBehavior(id);
+            if (b != null) b.setEnabled(false);
+        }
+        if (!this.route(p,target.getTile())) { p.die(); return null; }
+        this.D.Parties[uid] <- group;
+    }
+    catch (e)
+    {
+        if (p.isAlive()) p.die();
+        throw e;
+    }
+    return group;
+};
+F.endParty <- function( g )
+{
+    if (!(g.UID in this.D.Parties)) return;
+    local p = this.entity(g.ID);
+    if (p != null && p.isInCombat()) { g.State = "closing"; return; }
+    delete this.D.Parties[g.UID];
+    if (p != null)
+    {
+        p.getFlags().remove("FH_Group");
+        p.getFlags().remove("FH_Cargo");
+        p.die();
+    }
+};
+F.listCost <- function( members, h )
+{
+    local cost = {};
+    foreach (u in members)
+    {
+        if (u.SourceHubUID != h.UID) continue;
+        local key = u.Role == "hunter_champ" ? "hunter" : u.Role;
+        local price = this.priceUnit(h,key,u.Mount,u.Champion,u.Bloodline,u.Boss);
+        if (price == null) return null;
+        this.chargeUnit(h,u,price);
+        this.plus(cost,price.Cost);
+    }
+    return cost;
+};
+F.makeFoot <- function( h, n )
+{
+    local members = [];
+    for (local i=0; i<n; ++i) members.push(this.unit(h,this.supplyRole[h.Kind]));
+    return members;
+};
+F.shipment <- function( source, target, cargo, group, slot = null, price = 0 )
+{
+    local id = this.next("shipment"), items = [];
+    foreach (key, amount in cargo)
+    {
+        if (amount <= 0) continue;
+        local to = key;
+        if (source.Kind == "north" && target.Kind == "holy")
+            to = key == "Armory" ? "SanctifiedArmory" : key == "SkyAeriePool" ? "SanctumAerie" : key;
+        items.push({ PoolID = key, To = to, Amount = amount, Receipt = "", Accepted = 0 });
+    }
+    local order = { ShipmentID = id, SourceHubUID = source.UID, SourceOwnerUID = source.Owner, SourceEpoch = source.Epoch,
+        TargetHubUID = target.UID, TargetOwnerUID = target.Owner, TargetEpoch = target.Epoch,
+        ReturnHubUID = source.UID, ReturnOwnerUID = source.Owner, ReturnEpoch = source.Epoch,
+        State = "outbound", Items = items, Slot = slot == null ? "" : slot.UID, PartyUID = group.UID, Price = price,
+        Payment = "procure." + group.UID, Start = this.D.Day, End = -1, CapturedCargoID = "" };
+    this.D.Shipments[id] <- order;
+    group.Cargo = id;
+    this.entity(group.ID).getFlags().set("FH_Cargo",id);
+    if (slot != null) slot.Shipment = id;
+    return order;
+};
+F.validSide <- function( shipment, side )
+{
+    local h = this.getHub(shipment[side+"HubUID"]);
+    return h != null && !h.Destroyed && h.Owner == shipment[side+"OwnerUID"] && h.Epoch == shipment[side+"Epoch"] && this.site(h) != null;
+};
+F.canReceive <- function( sh )
+{
+    if (!this.validSide(sh,"Target")) return false;
+    local h = this.getHub(sh.TargetHubUID);
+    if (h.Siege || h.Frozen || h.Kind == "holy" && !S.isCrusadersEnabled()) return false;
+    foreach (it in sh.Items) if (!(it.To in h.Balance)) return false;
+    if (sh.Price == 0 && sh.Slot == "" && h.Kind == "holy" && !this.operating(h,1)) return false;
+    return true;
+};
+F.resolveShipment <- function( sh, outcome )
+{
+    if (sh.State != "outbound" && sh.State != "returning") return false;
+    local source = this.getHub(sh.SourceHubUID), target = this.getHub(sh.TargetHubUID);
+    local g = sh.PartyUID in this.D.Parties ? this.D.Parties[sh.PartyUID] : null;
+    local slot = this.findChild(source,sh.Slot);
+    if (outcome == "delivered" && sh.State != "outbound") return false;
+    if (outcome == "delivered" && !this.canReceive(sh)) outcome = "returning";
+    if (outcome == "returned" && sh.State != "returning") return false;
+    if (outcome == "returning" || outcome == "returned")
+    {
+        if (!this.validSide(sh,"Source") || !this.validSide(sh,"Return") || slot != null && !slot.Active) outcome = "lost";
+        else if (outcome == "returning")
+        {
+            if (sh.State == "returning") return false;
+            local dest = slot == null ? this.site(source) : this.entity(slot.ID);
+            if (dest != null && g != null && this.route(this.entity(g.ID),dest.getTile()))
+            {
+                sh.State = "returning";
+                g.State = "returning";
+                g.Destination = dest.getID();
+                g.Ends = this.D.Day + 10;
+                return true;
+            }
+            outcome = "lost";
+        }
+    }
+    if (["delivered","returned","captured","lost"].find(outcome) == null) return false;
+    local payment = 0;
+    if (outcome == "captured")
+    {
+        sh.CapturedCargoID = this.next("captured");
+        this.D.Captured[sh.CapturedCargoID] <- { Shipment = sh.ShipmentID, Outcome = "", Day = this.D.Day };
+    }
+    foreach (it in sh.Items)
+    {
+        if (it.Receipt != "") continue;
+        if (outcome == "delivered")
+        {
+            it.Accepted = this.credit(target,it.To,it.Amount,"Delivered",sh.Price == 0);
+            if (sh.Price > 0) payment += it.Accepted * 150 / 4;
+        }
+        if (outcome == "returned")
+        {
+            if (slot == null) it.Accepted = this.credit(source,it.PoolID,it.Amount,"Refund",false);
+            else
+            {
+                local cap = it.PoolID == "StrategicCrowns" ? 150 : it.PoolID == "Stockpile" ? 80 : 120;
+                it.Accepted = ::Math.min(it.Amount,cap-slot.Pending[it.PoolID]);
+                slot.Pending[it.PoolID] += it.Accepted;
+            }
+        }
+        it.Receipt = outcome;
+    }
+    if (sh.Price > 0)
+    {
+        if (outcome == "captured") payment = sh.Price;
+        if (payment > 0 && this.validSide(sh,"Target") && this.commit(target,sh.Payment,{ StrategicCrowns = payment },sh.ShipmentID) != null)
+        {
+            if (this.validSide(sh,"Source")) this.credit(source,"StrategicCrowns",payment,"Delivered",false);
+            if (outcome == "delivered") target.Due.LocalSupply <- this.D.Day + 3;
+        }
+        else this.cancel(target,sh.Payment);
+    }
+    if (outcome == "captured" || outcome == "lost")
+    {
+        if (target != null && this.validSide(sh,"Target")) ++target.Intercepted;
+    }
+    if (outcome == "delivered" && !target.Siege) target.Intercepted = 0;
+    if (slot != null && slot.Shipment == sh.ShipmentID) slot.Shipment = "";
+    sh.State = outcome;
+    sh.End = this.D.Day;
+    if ("cargoResult" in this) this.cargoResult(sh);
+    if (g != null) this.endParty(g);
+    return true;
+};
+F.sendNest <- function( h, a )
+{
+    if (h.Frozen || !a.Active || a.Shipment != "" || h.Siege) return false;
+    local spec = this.Facilities[h.Kind][a.Index], cargo = {};
+    cargo[spec.Beast] <- ::Math.min(60,a.Pending[spec.Beast]);
+    cargo.Stockpile <- ::Math.min(spec.Income.Stockpile * 5,a.Pending.Stockpile);
+    cargo.StrategicCrowns <- ::Math.min(75,a.Pending.StrategicCrowns);
+    local members = [];
+    if (S.Mounts.Enemies.isEnemyMountsEnabled() && S.Flight.isEnabled() && this.operating(h,0) && this.operating(h,1) && this.operating(h,2)
+        && this.D.Day >= 45)
+    {
+        foreach (id in ["dire_mount_wolf","spider","cave_bat","cave_bat"])
+            members.push(this.unit(h,id == "cave_bat" ? "bat_rider" : "rider",id));
+    }
+    local id = this.next("nest"), price = this.listCost(members,h);
+    if (members.len() == 0 || !this.quote(h,price))
+    {
+        members = this.makeFoot(h,4);
+        price = this.listCost(members,h);
+    }
+    local prepaid = 0;
+    if (!this.reserve(h,id,price))
+    {
+        if (cargo.Stockpile < price.Stockpile) return false;
+        prepaid = price.Stockpile;
+        cargo.Stockpile -= prepaid;
+    }
+    local g = this.newParty(h,this.entity(a.ID),this.site(h),"nest",spec.Name+"补给队",members);
+    if (g == null) { this.cancel(h,id); return false; }
+    if (prepaid == 0 && this.commit(h,id,null,g.UID) == null) { this.endParty(g); return false; }
+    a.Pending.Stockpile -= prepaid;
+    foreach (key,n in cargo) a.Pending[key] -= n;
+    local sh = this.shipment(h,h,cargo,g,a);
+    sh.EscortFromCargo <- prepaid;
+    a.LastShip = this.D.Day;
+    return true;
+};
+F.sendCargo <- function( source, target, cargo, name, price = 0 )
+{
+    if (source.Frozen || target.Frozen || source.Siege || target.Siege || source.UID == target.UID || cargo.len() == 0) return null;
+    local id = this.next("cargo"), pay = "procure." + id, guards = this.makeFoot(source,4);
+    local costs = this.listCost(guards,source);
+    foreach (key,n in cargo)
+        if (!(key in source.Balance) || n <= 0 || price > 0 && source.Floor[key] != 60) return null;
+    if (!this.reserve(source,id,cargo) || !this.reserve(source,id+".guards",costs))
+    {
+        this.cancel(source,id);
+        return null;
+    }
+    if (price > 0 && !this.reserve(target,pay,{StrategicCrowns=price}))
+    {
+        this.cancel(source,id);
+        this.cancel(source,id+".guards");
+        return null;
+    }
+    local g = this.newParty(source,this.site(source),this.site(target),"supply",name,guards,id);
+    if (g == null)
+    {
+        this.cancel(source,id);
+        this.cancel(source,id+".guards");
+        this.cancel(target,pay);
+        return null;
+    }
+    this.commit(source,id,cargo,id,"Loaded");
+    this.commit(source,id+".guards",costs,id);
+    return this.shipment(source,target,cargo,g,null,price);
+};
+F.procure <- function( h, ally, pool, points )
+{
+    if (this.D.Day <= 100 || this.D.Day < h.LastPurchase+10 || points < 1 || points > 6 || !this.allied(h,ally)) return false;
+    local to = h.Kind == "holy" && pool == "Armory" ? "SanctifiedArmory" : pool;
+    if (!(to in h.Balance) || !(pool in ally.Balance) || h.Floor[to] != 60) return false;
+    local amount = ::Math.min(points,::Math.min((h.Cap[to]-h.Balance[to])/4,this.available(ally,pool)/4));
+    if (amount < 1) return false;
+    local cargo = {};
+    cargo[pool] <- amount*4;
+    if (this.sendCargo(ally,h,cargo,"盟军物资车队",amount*150) == null) return false;
+    h.LastPurchase = this.D.Day;
+    return true;
+};
+F.sendRepair <- function( h, a )
+{
+    if (a.Active || a.Job != null || a.Retry > this.D.Day || h.Siege || h.Destroyed) return false;
+    local price = this.RepairPrice[h.Kind], id = this.next("repair");
+    if (!this.quote(h,price)) price = { EmergencyRepairFund = 80 };
+    if (!this.reserve(h,id,price)) return false;
+    local members = this.makeFoot(h,4);
+    if (h.Kind == "court") members[0].Role = "sapper";
+    if (h.Kind == "south") members[0].Role = "engineer";
+    local target = this.entity(a.ID);
+    local g = this.newParty(h,this.site(h),target,"engineers",h.Name+"工兵队",members);
+    if (g == null) { this.cancel(h,id); return false; }
+    if (this.commit(h,id,null,g.UID) == null) { this.endParty(g); return false; }
+    g.Facility = a.UID;
+    g.Mission = id;
+    a.Job = { ID = id, Hub = h.UID, Slot = a.Slot, Epoch = h.Epoch, Owner = h.Owner, Instance = a.ID, Damage = a.Damage,
+        Party = g.UID, Due = 0, Start = this.D.Day, Price = clone price, Fixed = false };
+    g.Paid <- clone price;
+    h.LastRepair = this.D.Day;
+    return true;
+};
+F.arriveRepair <- function( g, h )
+{
+    local a = this.findChild(h,g.Facility);
+    if (a == null || a.Job == null || a.Job.ID != g.Mission || a.Job.Damage != a.Damage || a.Active
+        || h.Owner != g.Owner || h.Epoch != g.Epoch) return false;
+    local duration = ::Math.rand(12,18);
+    if (this.D.Day > 100 && duration > 12 && !a.Job.Fixed && !h.Frozen && this.debit(h,"rush."+a.Job.ID,{StrategicCrowns=600}))
+        duration = ::Math.max(12,duration-3);
+    a.Job.Due = this.D.Day + duration;
+    a.Job.Party = "";
+    this.paintFacility(h,a,this.entity(a.ID));
+    this.endParty(g);
+    return true;
+};
+F.partyLost <- function( g, intercepted = true )
+{
+    if (!(g.UID in this.D.Parties)) return;
+    local h = this.getHub(g.Source);
+    if (g.Cargo != "")
+    {
+        this.resolveShipment(this.D.Shipments[g.Cargo],intercepted ? "captured" : "lost");
+        return;
+    }
+    if (g.Kind == "engineers")
+    {
+        local a = this.findChild(h,g.Facility);
+        if (a != null && a.Job != null && a.Job.ID == g.Mission)
+        {
+            a.Job = null;
+            a.Retry = this.D.Day + 5;
+        }
+    }
+    if ("onGroupLost" in this) this.onGroupLost(g,intercepted);
+    this.endParty(g);
+};
+F.recallOrders <- function( h )
+{
+    foreach (id, sh in clone this.D.Shipments)
+        if ((sh.SourceHubUID == h.UID || sh.TargetHubUID == h.UID) && sh.State == "outbound") this.resolveShipment(sh,"returning");
+    foreach (id, g in clone this.D.Parties)
+        if (g.Source == h.UID && g.Epoch != h.Epoch && g.Cargo == "") this.partyLost(g,false);
+};
+F.rebindParties <- function()
+{
+    foreach (id,g in clone this.D.Parties)
+    {
+        local p = this.entity(g.ID);
+        if (p == null || p.getFlags().get("FH_Group") != id) { this.partyLost(g,false); continue; }
+        this.writeTroops(g,p);
+    }
+};
+F.updateOrders <- function()
+{
+    local hour = this.D.Day*24 + ::World.getTime().Hours;
+    if (hour == this.D.LastHour) return;
+    this.D.LastHour = hour;
+    foreach (uid, g in clone this.D.Parties)
+    {
+        if (!(uid in this.D.Parties)) continue;
+        local p = this.entity(g.ID), h = this.getHub(g.Source);
+        if (p == null) { this.partyLost(g); continue; }
+        if (p.isInCombat()) continue;
+        if (g.State == "closing") { this.endParty(g); continue; }
+        if (h == null || h.Destroyed || g.Epoch != h.Epoch || p.getFlags().get("FH_Group") != uid)
+        { this.partyLost(g,false); continue; }
+        if (p.getTile().ID != g.LastTile) { g.LastMove = this.D.Day; g.LastTile = p.getTile().ID; }
+        local dest = this.entity(g.Destination);
+        if (g.Cargo != "")
+        {
+            local sh = this.D.Shipments[g.Cargo];
+            if (sh.State == "outbound" && (!this.canReceive(sh) || dest == null || this.D.Day >= g.Ends))
+            { this.resolveShipment(sh,"returning"); continue; }
+        }
+        if (dest == null || this.D.Day - g.LastMove > 4 || this.D.Day > g.Ends) { this.partyLost(g,false); continue; }
+        local near = p.getTile().getDistanceTo(dest.getTile()) <= 1;
+        if (g.Cargo != "" && near)
+        {
+            this.resolveShipment(this.D.Shipments[g.Cargo],g.State == "outbound" ? "delivered" : "returned");
+            continue;
+        }
+        if (g.Kind == "engineers" && near)
+        {
+            if (!this.arriveRepair(g,h)) this.partyLost(g,false);
+            continue;
+        }
+        if (g.Cargo == "" && g.Kind != "engineers" && "updateMilitary" in this) this.updateMilitary(h,g,p,dest,near);
+    }
+};
+F.Hooks.Update.push(@() F.updateOrders());
+F.Hooks.Rebind.push(@() F.rebindParties());
+S.Mod.hook("scripts/entity/world/party", function(q)
+{
+    q.onCombatLost = @(__original) function()
+    {
+        local id = this.getFlags().get("FH_Group");
+        if (F.Enabled && typeof id == "string" && id in F.D.Parties)
+        {
+            local g = F.D.Parties[id];
+            g.ID = 0;
+            F.partyLost(g);
+        }
+        return __original();
+    };
+});
+
+F.allied <- function( h, other )
+{
+    if (h == null || other == null || h.Frozen || other.Frozen || h.Destroyed || other.Destroyed) return false;
+    local faction = ::World.FactionManager.getFaction(h.Owner);
+    return h.Owner == other.Owner || faction != null && faction.isAlliedWith(other.Owner);
+};

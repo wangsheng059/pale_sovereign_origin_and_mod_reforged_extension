@@ -828,6 +828,7 @@ pub fn on_actor_turn_end(b: &mut FlatBattleState, uid: usize) {
     }
     a.pale.phase_turns = a.pale.phase_turns.saturating_sub(1);
     a.pale.numb_turns = a.pale.numb_turns.saturating_sub(1);
+    super::soul::expire_effects(a);
     a.soul.blind_turns = a.soul.blind_turns.saturating_sub(1);
     super::talents::turn_end(a, round);
     if a.prey_turns > 0 {

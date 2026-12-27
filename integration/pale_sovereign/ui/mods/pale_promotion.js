@@ -201,6 +201,24 @@
         }
 
         var cw = 172, ch = 148;
+        if (vis.kind === "ground" && typeof vis.giantSpider === "number" && vis.giantSpider >= 0) {
+            var skin = vis.giantSpider + (+vis.variant || 0);
+            var url = root + "fh_sp_" + skin + "_" + (vis.armorID === "giant_spider_chitin_armor" ? 1 : 0);
+            loadImage(url + "_back.png", 1600, function (rear) {
+                if (!rear) { fallback(); return; }
+                loadImage(url + "_front.png", 1600, function (near) {
+                    if (!near) { fallback(); return; }
+                    var composed = document.createElement("canvas");
+                    composed.width = 172;
+                    composed.height = 148;
+                    var paint = composed.getContext("2d");
+                    paint.drawImage(rear, 0, 0);
+                    paint.drawImage(near, 0, 0);
+                    cb(makeCanvasPairFrom(composed));
+                });
+            });
+            return;
+        }
         if (vis.kind === "ground" && typeof vis.sheetIndex === "number" && vis.sheetIndex >= 0) {
             var vIdx = vis.variant || 0;
             var sheetUrl = root + (vIdx > 0 ? ("riding_layers_v" + vIdx + ".png") : "riding_layers.png");

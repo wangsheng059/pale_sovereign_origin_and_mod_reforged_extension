@@ -37,7 +37,7 @@ S.Souls <- [
     { Name = "剑圣之魂", Icon = "skills/pale_soul_swordmaster", Desc = "一代剑术宗师千锤百炼的步法与出剑节奏刻进了骨节，举刃便抢占先机。近战技能 +7，主动值 +10。",
       Scripts = ["swordmaster", "rf_fencer", "gladiator", "executioner", "desert_devil", "assassin", "desert_stalker", "rr_bandit_blademaster", "rr_bandit_blade_dancer", "rr_bandit_duelist", "rr_nomad_dervish", "rr_nomad_desert_hawk", "rr_nomad_sand_stalker"] },
     { Name = "骑士之魂", Icon = "skills/pale_soul_knight", Desc = "重甲骑士顶着刀林箭雨冲阵的沉稳定力犹存，面对近身搏杀从容不迫。近战防御 +5，受到的近战伤害 −10%。",
-      Scripts = ["knight", "hedge_knight", "rf_knight_anointed", "rf_marshal", "rf_bandit_baron", "noble_pegasus_knight", "noble_gryphon_knight"] },
+      Scripts = ["knight", "hedge_knight", "rf_knight_anointed", "rf_marshal", "rf_bandit_baron"] },
     { Name = "狼王之魂", Icon = "skills/pale_soul_wolf", Desc = "狂暴兽王扑杀猎物时的凌厉迅捷融入了肢节，动若奔雷。主动值 +20，近战技能 +3。",
       Scripts = ["direwolf_high", "black_pyramid_direwolf_champion", "rf_hollenhund", "hyena_high"] },
     { Name = "上古神兽之魂", Icon = "skills/pale_soul_ancient", Desc = "上古巨兽的筋骨残意护住这具身躯，刀剑术法都难伤其根本。受到的所有伤害 −15%。",
@@ -50,7 +50,7 @@ S.Souls <- [
       Scripts = ["pale_crusader_witch_hunter_champion", "pale_crusader_boss_chief_witch_hunter"] },
     { Name = "达库尔大祭司之魂", Icon = "skills/pale_soul_davkul_priest", Desc = "献祭万灵侍奉黑暗古神的狂热残魂，如今反沦为不朽勇士的食粮。决心 +20；本场每击杀 1 名敌人伤害 +8%（最多 4 层）；攻击造成生命伤害时，目标进行一次 −10 的士气检定。",
       Scripts = ["mod_cultist_high_priest", "mod_cultist_prophet"] },
-    { Name = "报丧女妖之魂", Icon = "skills/pale_soul_banshee", Desc = "凄厉不散的怨灵尖啸锁进了这具枯骨，凡近其身者皆心神动摇。主动值 +15，决心 +15；周围 3 格内敌人决心 −10；攻击造成生命伤害或遭受近战命中时，使目标进行一次 −10 的士气检定。",
+    { Name = "哀伤之母之魂", Icon = "skills/pale_soul_banshee", Desc = "凄厉不散的怨灵尖啸锁进了这具枯骨，凡近其身者皆心神动摇。主动值 +15，决心 +15；周围 3 格内敌人决心 −10；攻击造成生命伤害或遭受近战命中时，使目标进行一次 −10 的士气检定。",
       Scripts = ["rf_banshee"] },
     { Name = "虚手暗僧之魂", Icon = "skills/pale_soul_dark_prior", Desc = "虚手教团苦修的沉静气劲与冷酷裁决融入骨髓。决心 +15，近战防御 +5；每回合开始恢复 5% 最大生命值；攻击士气低于稳定或生命低于 50% 的敌人时，造成的伤害 +15%。",
       Scripts = ["rr_dark_prior", "rr_hand_of_mercy"] },
@@ -67,7 +67,17 @@ S.Souls <- [
     { Name = "猎空蝠骑之魂", Icon = "skills/pale_soul_sky_hunter", Desc = "暗洞猎空蝠骑在幽夜高空追网猎杀的狡诈凶性刻入枯骨。不受夜间视野与命中惩罚影响，视野 +1，远程防御 +6，造成临时伤所需的伤害阈值 −25%；攻击处于腾空、被网住或定身、或已带有临时伤的敌人时，命中率 +10、造成的伤害 +15%。",
       Scripts = ["goblin_sky_hunter"] },
     { Name = "巨鹰之魂", Icon = "skills/pale_soul_eagle", Desc = "荒野巨鹰盘旋高天、俯冲撕扯猎物防线的锐利本能凝入躯壳。视野 +2，主动值 +15，近战防御 +5；处于更高地势或攻击腾空目标时，造成的伤害 +10%；攻击命中后，目标陷入【鹰爪失衡】（近战技能 −10，远程防御 −10，主动值 −15，持续到它的下一回合结束）。",
-      Scripts = ["wild_eagle", "frost_eagle"] }
+      Scripts = ["wild_eagle", "frost_eagle"] },
+    { Name = "地精王庭之魂", Icon = "skills/pale_soul_goblin_court", Desc = "主动值 +12，近战防御、远程防御各 +5。森林与沼泽额外移动消耗减半。攻击已经中毒的目标时伤害 +12%。命中单个敌人后有 40% 概率施加 2 回合王庭麻痹毒，使行动点数 −1、主动值 −10，对亡灵和毒免疫者无效。",
+      Scripts = ["goblin_king_boss", "goblin_marshal_boss", "wild_giant_spider"] },
+    { Name = "暗洞大萨满之魂", Icon = "skills/pale_soul_arch_shaman", Desc = "免受夜间视野与命中惩罚，决心 +15，远程防御 +6。每场战斗首次命中敌人或被近战命中时，令对方及相邻的非亡灵敌人受虫群缠扰 1 回合。攻击处于负面状态的敌人时，穿甲伤害比例 +10%。",
+      Scripts = ["goblin_arch_shaman_boss"] },
+    { Name = "皇家狮鹫骑手之魂", Icon = "skills/pale_soul_royal_gryphon", Desc = "最大生命值 +20，疲劳值上限 +10。骑乘时冲撞伤害 +15%，坐骑承受伤害 −10%。步战时受到的近战伤害 −10%，对护甲伤害 +10%。每次直接击杀使坐骑恢复 10 点疲劳值，步战时改为自身恢复。",
+      Scripts = ["noble_citadel_marshal_boss", "noble_gryphon_knight"] },
+    { Name = "皇家飞马骑手之魂", Icon = "skills/pale_soul_royal_pegasus", Desc = "主动值 +15，近战技能、近战防御各 +5。每主动前进 2 格，本回合下次攻击伤害 +10%（至多 +20%），骑手该次攻击疲劳值 −20%。对踉跄或士气低于稳定的敌人命中 +8。",
+      Scripts = ["noble_aerie_commander_boss", "noble_pegasus_knight"] },
+    { Name = "沙海鎏金之魂", Icon = "skills/pale_soul_southern_gold", Desc = "主动值 +15，远程技能 +8，近战防御 +5。在沙地和崎岖地形无额外移动消耗。攻击受巨鹰标记、中毒、燃烧或鹰爪失衡的敌人时伤害 +15%。每战首次直接击杀恢复 2 点行动点数。",
+      Scripts = ["southern_vizier_general_boss", "southern_golden_eagle_captain_boss"] }
 ];
 
 S.scriptBase <- function( _script )
@@ -242,8 +252,7 @@ S.canMarkEnemy <- function( _actor )
 {
     if (_actor == null || !_actor.isAlive() || _actor.isDying())
         return false;
-    local script = ::IO.scriptFilenameByHash(_actor.ClassNameHash);
-    if (this.soulSpecies(script) == 0)
+    if (this.soulSpeciesOfActor(_actor) == 0)
         return false;
     return this.canMarkWithoutLowHP(_actor)
         || _actor.getHitpoints() * 100 <= _actor.getHitpointsMax() * this.markThreshold();
@@ -259,11 +268,10 @@ S.markSoul <- function( _target )
 {
     if (!this.canMarkSoul() || !this.canMarkEnemy(_target))
         return false;
-    local script = ::IO.scriptFilenameByHash(_target.ClassNameHash);
-    local kind = this.soulSpecies(script);
+    local kind = this.soulSpeciesOfActor(_target);
     local weapon = _target.getItems().getItemAtSlot(::Const.ItemSlot.Mainhand);
     local named = null;
-    if (weapon != null && weapon.isItemType(::Const.Items.ItemType.Named | ::Const.Items.ItemType.Weapon)
+    if (weapon != null && !("NoSoulInheritClone" in weapon.m && weapon.m.NoSoulInheritClone) && weapon.isItemType(::Const.Items.ItemType.Named | ::Const.Items.ItemType.Weapon)
         && weapon.isItemType(::Const.Items.ItemType.Named))
     {
         named = { Script = ::IO.scriptFilenameByHash(weapon.ClassNameHash), Name = weapon.getName(), Fields = {} };
@@ -281,7 +289,7 @@ S.markSoul <- function( _target )
     this.Battle.Mark = {
         Target = _target.getID(), Name = _target.getName(), Species = kind,
         PetID = this.petID(this.mainPet()), Named = named,
-        Champion = _target.getSkills().hasSkill("racial.champion")
+        Champion = _target.getSkills().hasSkill("racial.champion") || _target.getFlags().get("PaleLegendaryChampion") == true
     };
     _target.getSkills().add(::new("scripts/skills/effects/pale_bound_soul_effect"));
     ::Tactical.EventLog.log(::Const.UI.getColorizedEntityName(_target) + "已被黄铜缚魂锁链牢牢锚定。");

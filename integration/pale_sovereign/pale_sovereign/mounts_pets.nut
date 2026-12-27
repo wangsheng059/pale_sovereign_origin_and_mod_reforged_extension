@@ -745,6 +745,8 @@ P.packPetItem <- function( _petItem, _mountID, _paidTier )
         PetUndead = def.Undead,
         PetHealHour = currentWorldHours()
     };
+    if (_mountID == "giant_spider" || _mountID == "undead_giant_spider")
+        opts.Variant <- ::Math.max(0, ::Math.min(3, variant - 1));
     if (prevMVarStr != "")
         try { opts.Variant <- prevMVarStr.tointeger(); } catch (e) {}
     if (prevSVarStr != "")
@@ -1436,7 +1438,7 @@ P.checkWeightChange <- function( _actor, _replaceSlot, _newItem )
         return out;
     local def = M.Mounts[rec.Mount];
     local fam = M.Families[def.Family];
-    if (!fam.LimitWeight)
+    if (!M.getEffectiveMountProps(rec.Mount).LimitWeight)
         return out;
     local w = this.getProjectedWeight(_actor, _replaceSlot, _newItem);
     out.Weight = w;
@@ -1481,7 +1483,7 @@ mod.hook("scripts/items/armor_upgrades/armor_upgrade", function(q)
             if (bodyArmor != null && targetArmor != null && ::MSU.isEqual(bodyArmor, targetArmor))
             {
                 local rec = M.getBoundRecord(_actor);
-                if (rec != null && rec.Rides && !rec.Wreck && rec.Dur > 0 && M.isKnown(rec) && M.Families[M.Mounts[rec.Mount].Family].LimitWeight)
+                if (rec != null && rec.Rides && !rec.Wreck && rec.Dur > 0 && M.isKnown(rec) && M.getEffectiveMountProps(rec.Mount).LimitWeight)
                 {
                     local baseStam = bodyArmor.m.StaminaModifier;
                     try

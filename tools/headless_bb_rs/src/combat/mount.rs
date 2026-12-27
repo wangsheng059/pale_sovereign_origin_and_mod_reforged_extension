@@ -514,6 +514,7 @@ pub(super) fn absorb(
         chance => f32::from(b.rng.randint(1, 100) as f32 <= chance * 100.0),
     };
     let Some(out) = share_hit(b, attacker, target, prof, hit, hp, wear, fixed, burning) else { return (hp, wear) };
+    let scale = if b.actors[target].soul.has(SOUL_ROYAL_GRYPHON) { scale * 0.90 } else { scale };
     wear_mount(&mut b.actors[target].mount, out.durability_loss, out.saddle_share + out.saddle_block, scale);
     super::flight::check_wing_injury(b, target);
     (out.rider_hp, out.rider_wear)
@@ -647,16 +648,19 @@ pub(super) fn scorch(b: &mut FlatBattleState, target: usize, regular: f32, direc
     if !m.riding || m.dur <= 0 {
         return;
     }
-    if m.fire_loss > 1.0 && m.rider != RiderKind::Spectral {
+    let shell = m.obsidian_shell && m.saddle > 0;
+    if (m.giant_spider || m.fire_loss > 1.0) && m.rider != RiderKind::Spectral {
         let raw = regular.round() as i32;
         let out = split(&SplitInput {
             hp: 0, wear: 0, raw_hp: raw, raw_wear: 0, share: m.share, durability: m.dur.into(),
             saddle: m.saddle.into(), direct, kind: HitKind::Normal, loss_mult: m.fire_loss, wing_floor: 0,
         });
-        wear_mount(&mut b.actors[target].mount, out.durability_loss, out.saddle_share + out.saddle_block, 1.0);
+        let dur_loss = if shell { out.durability_loss * 3 / 4 } else { out.durability_loss };
+        let share = if b.actors[target].soul.has(SOUL_ROYAL_GRYPHON) { 0.9 } else { 1.0 };
+        wear_mount(&mut b.actors[target].mount, dur_loss, out.saddle_share + out.saddle_block, share);
         super::flight::check_wing_injury(b, target);
     }
-    if lost > 0 {
+    if lost > 0 && !shell {
         singe_spider(b, target);
     }
 }
@@ -664,7 +668,7 @@ pub(super) fn scorch(b: &mut FlatBattleState, target: usize, regular: f32, direc
 /// Spiders shy from fire: any burn that hurts costs five more points of durability.
 pub(super) fn singe_spider(b: &mut FlatBattleState, target: usize) {
     let a = &mut b.actors[target];
-    if a.mount.riding && a.mount.dur > 0 && a.mount.family == MountFamily::Spider && a.effects2 & EFF2_IMM_FIRE == 0 {
+    if a.mount.riding && a.mount.dur > 0 && a.mount.family == MountFamily::Spider && !(a.mount.obsidian_shell && a.mount.saddle > 0) && a.effects2 & EFF2_IMM_FIRE == 0 {
         wear_mount(&mut a.mount, 5, 0, 1.0);
     }
 }
@@ -790,7 +794,9 @@ pub(super) fn dismount(b: &mut FlatBattleState, uid: usize) {
     if a.raw_reach >= 0 {
         a.raw_reach = (a.raw_reach - m.baked_reach).max(0);
     }
-    a.add_flat_defense(-i16::from(m.baked_def), 10);
+    a.add_flat_defense(-i16::from(m.baked_def) - m.blood[1], 10 - m.blood[2]);
+    a.add_flat_skill(-m.blood[0], 0);
+    a.brav -= m.blood[3];
     a.brav -= i16::from(m.baked_brav);
     a.add_init_base(-m.foot.initiative);
     tax_weapons(a, false);
@@ -827,7 +833,10 @@ pub(super) fn dismount(b: &mut FlatBattleState, uid: usize) {
 fn reform(a: &mut FlatActor, rules: &LanceRules) {
     tax_weapons(a, true);
     swap_movement(a);
-    a.add_flat_defense(0, -10);
+    let blood = a.mount.blood;
+    a.add_flat_defense(blood[1], -10 + blood[2]);
+    a.add_flat_skill(blood[0], 0);
+    a.brav += blood[3];
     a.add_init_base(a.mount.foot.initiative);
     std::mem::swap(&mut a.mass, &mut a.alternate_mass);
     a.mount.riding = true;
@@ -836,7 +845,7 @@ fn reform(a: &mut FlatActor, rules: &LanceRules) {
     m.temporary = true;
     m.dur = mount_floor(f32::from(m.dur_max) * 0.3).max(1) as i16;
     m.fat = 0;
-    m.webs_left = if m.tier >= 2 { 2 } else { 1 };
+    m.webs_left = if m.web_max > 0 { m.web_max } else if m.tier >= 2 { 2 } else { 1 };
     m.web_cooldown = 0;
 }
 
@@ -854,6 +863,12 @@ fn status_tick(b: &mut FlatBattleState, uid: usize, damage: u8) -> bool {
 /// Wolf bleeding and serpent venom: once per round, on waiting or at the end of the turn.
 pub(super) fn tick_statuses(b: &mut FlatBattleState, uid: usize) -> bool {
     let round = b.round;
+    let soul = &mut b.actors[uid].soul;
+    if soul.venom > 0 && soul.venom_round != round {
+        soul.venom_round = round;
+        let damage = soul.venom_damage;
+        if !status_tick(b, uid, damage.into()) { return false; }
+    }
     let m = &mut b.actors[uid].mount;
     if m.mounted_bleed_ticks > 0 && m.mounted_bleed_round != round {
         m.mounted_bleed_round = round;

@@ -67,10 +67,9 @@ M.getUndeadDailyQuarterUnits <- function()
 
 M.payUndeadMounts <- function()
 {
-    local tail = ::World.Flags.has("Pale.MountCorpseQuarterOwed") ? S.get("MountCorpseQuarterOwed") : 2 * S.get("MountCorpseOwed");
+    local tail = S.get("MountCorpseQuarterOwed");
     local owed = tail + this.getUndeadDailyQuarterUnits(), pay = owed / this.UndeadCorpseDays;
     S.set("MountCorpseQuarterOwed", owed % this.UndeadCorpseDays);
-    S.set("MountCorpseOwed", (owed % this.UndeadCorpseDays) / 2);
     pay = ::Math.min(pay, S.get("Reserve"));
     if (pay > 0)
         S.changeReserve(-pay);

@@ -209,6 +209,8 @@ local F = {
 
     // Per-mount SizeClass table & overrides (T4 hellwolf_king = 7, all 26 canonical flying mounts, young wyverns = 7)
     MountSizeOverrides = {
+        giant_spider = 7,
+        undead_giant_spider = 7,
         hellwolf_king = 7,
         cave_bat = 3,
         sky_hunter_bat = 3,
@@ -465,6 +467,10 @@ local F = {
         // --- Nets, Webs & Kraken Tentacle ---
         ["actives.throw_net"] = "net_air_roll",
         ["actives.pale_mount_web"] = "net_air_roll",
+        ["actives.pale_giant_spider_web"] = "net_air_roll",
+        ["actives.pale_dark_swarm"] = "spell_cross_layer",
+        ["actives.pale_bat_tide"] = "spell_cross_layer",
+        ["actives.pale_court_mist"] = "spell_cross_layer",
         ["actives.kraken_ensnare"] = "kraken_grab",
         ["actives.kraken_ensnare_skill"] = "kraken_grab",
 

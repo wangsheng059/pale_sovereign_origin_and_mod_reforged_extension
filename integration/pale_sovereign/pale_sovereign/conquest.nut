@@ -14,7 +14,6 @@ S.conquestChoose <- function( _town, _mode, _role = null )
     local contracts = clone _town.getContracts();
     local cap = this.conquestTownReserveBonus(_town);
     flags.set("ConquestRole", _role == null ? (_mode == 1 ? "ruled" : "undead_city") : _role);
-    flags.set("PaleConquestMode", _mode);
     flags.set("PaleConquestPending", false);
     if (_mode == 1)
         return "城中的钟照常敲响，集市照常开张，只是再没人敢抬头直视城门上的骷髅。恐惧税使税收 +25%，城镇每周失去 1 点繁荣度。防腐尸骸上限 +" + cap + "。";
@@ -818,7 +817,7 @@ S.afterConquestOwnerChanged <- function( _town, _tx, _step )
     if (!S.isActive()) return;
     if (!C.isOwnedByPlayer(_town))
     {
-        flags.set("PaleConquestMode", 0);
+        flags.remove("PaleConquestMode");
         flags.set("PaleConquestPending", false);
         flags.set("PaleHolySiege", false);
         flags.set("PaleSiegeWeakened", false);

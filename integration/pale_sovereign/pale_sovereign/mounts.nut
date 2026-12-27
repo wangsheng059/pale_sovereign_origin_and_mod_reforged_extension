@@ -331,6 +331,16 @@ M.floor <- function( _value )
 };
 
 // 坐骑承伤比例（%）。普通幽魂减半，缚灵骑士封顶 30。
+M.getEffectiveMountProps <- function( _mountID )
+{
+    local def = this.Mounts[_mountID], fam = this.Families[def.Family];
+    if (!("LimitWeightOverride" in def) && !("LightOverride" in def)) return fam;
+    local effective = clone fam;
+    if ("LimitWeightOverride" in def) effective.LimitWeight = def.LimitWeightOverride;
+    if ("LightOverride" in def) effective.Light = def.LightOverride;
+    return effective;
+};
+
 M.shareOf <- function( _family, _rider = "normal", _mountID = null )
 {
     local def = _mountID != null && _mountID in this.Mounts ? this.Mounts[_mountID] : null;
@@ -659,7 +669,9 @@ M.ram <- function( _in )
     }
     local key = "MountID" in _in ? _in.MountID : _in.Family;
     local stance = flyer ? flight.ramStancePct(key, mode) : 100;
-    return this.finishImpact(out, _in, mass, stance);
+    local result = this.finishImpact(out, _in, mass, stance);
+    if ("SoulImpact" in _in && _in.SoulImpact > 1.0) result.Total = ::Math.floor(result.Total * _in.SoulImpact).tointeger();
+    return result;
 };
 
 // §3.1 陷阵。返回剩余骑乘触及与近防修正。
@@ -876,6 +888,7 @@ M.newRecord <- function( _mountID, _options = null )
     local record = {
         V = this.SchemaVersion,
         UID = "",
+        OwnershipState = "saddled",
         Mount = _mountID,
         Dur = def.Durability,
         DurMax = def.Durability,
@@ -909,6 +922,15 @@ M.newRecord <- function( _mountID, _options = null )
     if (record.UID == "")
         record.UID = this.newUID("m");
     return record;
+};
+
+M.deriveMount <- function( _from, _to, _source )
+{
+    return this.newRecord(_to, {
+        UID = _from.UID, Variant = this.clampVariant(_to, _from.Variant),
+        Champ = this.isChampRecord(_from), FactoryGiven = true, Source = _source,
+        OwnershipState = _source == "carrion" ? "wreck_dropped" : "saddled"
+    });
 };
 
 M.newUID <- function( _prefix )
@@ -1234,7 +1256,7 @@ M.checkRide <- function( _actor, _mountID )
         result.Reason = "活人无法驾驭亡灵坐骑";
     else if (kind == "undead" && !def.Undead)
         result.Reason = def.Consecrated ? "祝圣的坐骑不会让亡灵近身" : "活物坐骑不会让亡灵近身";
-    else if (this.Families[def.Family].LimitWeight && result.Weight > this.WeightLimit)
+    else if (this.getEffectiveMountProps(_mountID).LimitWeight && result.Weight > this.WeightLimit)
         result.Reason = "甲重 " + result.Weight + " / " + this.WeightLimit + "，" + this.Families[def.Family].Name + "驮不动";
     else
         result.OK = true;
@@ -1380,7 +1402,8 @@ M.calcMountFatigueMax <- function( _mountID, _armorID = "", _riderWeight = 0, _i
     local def = this.Mounts[_mountID], fam = this.Families[def.Family];
     local tierIdx = ::Math.max(1, ::Math.min(5, def.Tier));
     local isUndead = def.Undead || _isSpectral;
-    local baseMax = fam.MountFatMax + this.MountFatTierGrowth[tierIdx] + (isUndead ? this.MountFatUndeadMaxBonus : 0) + (_isChamp ? this.ChampFatMaxBonus : 0);
+    local baseMax = ("BaseMountFatigue" in def ? def.BaseMountFatigue
+        : fam.MountFatMax + this.MountFatTierGrowth[tierIdx] + (isUndead ? this.MountFatUndeadMaxBonus : 0)) + (_isChamp ? this.ChampFatMaxBonus : 0);
     local armorPen = (_armorID != null && _armorID in this.Armors) ? this.ArmorClasses[this.Armors[_armorID].Class].MountFatPenalty : 0;
     local coeff = isUndead ? this.MountFatWeightCoeffUndead : this.MountFatWeightCoeffLiving;
     local weightPen = this.floor(::Math.max(0, _riderWeight) * coeff).tointeger();
@@ -1394,7 +1417,8 @@ M.calcMountFatigueRec <- function( _mountID, _isSpectral = false, _isChamp = fal
     local def = this.Mounts[_mountID], fam = this.Families[def.Family];
     local tierIdx = ::Math.max(1, ::Math.min(5, def.Tier));
     local isUndead = def.Undead || _isSpectral;
-    return fam.MountFatRec + this.MountFatRecTierGrowth[tierIdx] + (isUndead ? this.MountFatUndeadRecBonus : 0) + (_isChamp ? this.ChampFatRecBonus : 0);
+    return ("BaseMountRecovery" in def ? def.BaseMountRecovery
+        : fam.MountFatRec + this.MountFatRecTierGrowth[tierIdx] + (isUndead ? this.MountFatUndeadRecBonus : 0)) + (_isChamp ? this.ChampFatRecBonus : 0);
 };
 
 M.refreshMountFatigue <- function( _actor )
@@ -1566,8 +1590,8 @@ M.isLight <- function( _actor )
     local state = this.getState(_actor);
     if (state == null)
         return false;
-    if (state.Family.Light != "armor")
-        return state.Family.Light == "always";
+    local light = this.getEffectiveMountProps(state.Record.Mount).Light;
+    if (light != "armor") return light == "always";
     local armor = this.getArmorDef(state);
     return (armor == null || armor.Class == "light") && this.getWeight(_actor) <= this.WeightLimit;
 };
@@ -1823,6 +1847,11 @@ M.calcChargeRiderFatigue <- function( _skillFatigue, _actor = null )
     if (_actor != null && !::MSU.isNull(_actor))
         try { mult = _actor.getCurrentProperties().FatigueEffectMult; } catch (e) { mult = 1.0; }
     local baseFat = ::Math.max(0, ::Math.round(this.ChargeRiderFatigueBase * mult).tointeger());
+    if ("soulStride" in S && _actor != null)
+    {
+        local soul = S.soulStride(_actor);
+        if (soul != null && soul.stride() > 0) baseFat = ::Math.round(baseFat * 0.8).tointeger();
+    }
     return ::Math.max(0, baseFat + _skillFatigue.tointeger());
 };
 
@@ -2213,7 +2242,7 @@ M.recordTooltip <- function( _record )
     if (family.Charge != null)
         ret.push({ id = 5, type = "text", icon = "ui/icons/action_points.png", text = "冲锋：主手 1 技能行动点 +1（" + family.Charge.AP + "–" + this.ChargeAPMax + "），坐骑疲劳 " + family.Charge.Fatigue + "，最远 " + family.Charge.Max + " 格" });
     ret.push({ id = 5, type = "text", icon = "ui/icons/fatigue.png", text = "坐骑疲劳值上限 " + this.calcMountFatigueMax(_record.Mount, "", 0, false, isChamp) + "，每回合恢复 " + this.calcMountFatigueRec(_record.Mount, false, isChamp) + "；骑手总负重（装备、背包与饰品栏宠物）和鞍甲会压低上限" });
-    if (family.LimitWeight)
+    if (this.getEffectiveMountProps(_record.Mount).LimitWeight)
         ret.push({ id = 5, type = "text", icon = "ui/icons/bag.png", text = "骑手头盔与身甲的疲劳消耗合计不得超过 " + this.WeightLimit });
     foreach (text in def.TraitText)
         ret.push({ id = 6, type = "text", icon = "ui/icons/special.png", text = text });

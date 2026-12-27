@@ -1,3 +1,8 @@
+local protectedCopy = function( item )
+{
+    if (item == null || ::MSU.isNull(item)) return false;
+    try { return item.m.FH_Protected == true; } catch (e) { return false; }
+};
 // Enemy equipment guaranteed drop & broken named/legendary weapon/shield preservation (Modern Hooks + MSU toggles).
 foreach (scenarioScript in [
 	"scripts/scenarios/world/starting_scenario",
@@ -8,6 +13,7 @@ foreach (scenarioScript in [
 	{
 		q.isDroppedAsLoot = @(__original) function( _item )
 		{
+			if (protectedCopy(_item)) return false;
 			if (_item != null
 				&& (_item.isItemType(::Const.Items.ItemType.Named) || _item.isItemType(::Const.Items.ItemType.Legendary))
 				&& (_item.isItemType(::Const.Items.ItemType.Weapon) || _item.isItemType(::Const.Items.ItemType.Shield))
@@ -26,6 +32,7 @@ foreach (scenarioScript in [
 {
 	q.isDroppedAsLoot = @(__original) function()
 	{
+		if (protectedCopy(this)) return false;
 		if (this.isItemType(::Const.Items.ItemType.Legendary) || this.isItemType(::Const.Items.ItemType.Named))
 		{
 			if (this.m.Condition <= 0)
@@ -38,7 +45,7 @@ foreach (scenarioScript in [
 
 	q.applyShieldDamage = @(__original) function( _damage, _playHitSound = true )
 	{
-		if (!::BGP.getSetting("BGP_SaveBrokenNamed", true))
+		if (protectedCopy(this) || !::BGP.getSetting("BGP_SaveBrokenNamed", true))
 			return __original(_damage, _playHitSound);
 
 		local isSpecial = this.isItemType(::Const.Items.ItemType.Legendary) || this.isItemType(::Const.Items.ItemType.Named);
@@ -75,6 +82,7 @@ foreach (scenarioScript in [
 {
 	q.isDroppedAsLoot = @(__original) function()
 	{
+		if (protectedCopy(this)) return false;
 		if (this.isItemType(::Const.Items.ItemType.Legendary) || this.isItemType(::Const.Items.ItemType.Named))
 		{
 			if (this.m.Condition <= 0)
@@ -87,7 +95,7 @@ foreach (scenarioScript in [
 
 	q.lowerCondition = @(__original) function( _value = this.Const.Combat.WeaponDurabilityLossOnHit )
 	{
-		if (!::BGP.getSetting("BGP_SaveBrokenNamed", true))
+		if (protectedCopy(this) || !::BGP.getSetting("BGP_SaveBrokenNamed", true))
 			return __original(_value);
 
 		local special = this.isItemType(::Const.Items.ItemType.Legendary) || this.isItemType(::Const.Items.ItemType.Named);

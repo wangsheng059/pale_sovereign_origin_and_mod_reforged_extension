@@ -168,9 +168,13 @@ F.captureMount <- function( _m, _actor, _state, _out )
     _out.fatM <- _state.MountFatMax;
     // Broken shields and thrown nets reduce load weight: send zero-load base cap and per-weight slope for dynamic recalculation.
     local isUndead = mount.Undead || _state.Rider == "spectral";
-    _out.fatB <- [_m.calcMountFatigueMax(record.Mount, record.Armor, 0, _state.Rider == "spectral"),
+    _out.fatB <- [_m.calcMountFatigueMax(record.Mount, record.Armor, 0, _state.Rider == "spectral", _m.isChampRecord(record)),
         isUndead ? _m.MountFatWeightCoeffUndead : _m.MountFatWeightCoeffLiving, _m.MountFatMinMax];
     _out.fatR <- _state.MountFatRec;
+    _out.mountBlood <- _m.isChampRecord(record) ? [5,3,3,5] : [0,0,0,0];
+    _out.shell <- record.Armor == "giant_spider_chitin_armor";
+    _out.lightRule <- _m.getEffectiveMountProps(record.Mount).Light;
+    _out.limitWeight <- _m.getEffectiveMountProps(record.Mount).LimitWeight;
     local shareVal = 0.0;
     try { shareVal = _m.shareOf(family.ID, _state.Rider, mount.ID); }
     catch (eSh3) { shareVal = _m.shareOf(family.ID, _state.Rider); }
@@ -251,6 +255,8 @@ F.captureRide <- function( _m, _actor, _state, _skills, _properties, _out )
     {
         _out.web <- ::Math.max(0, web.getMaxUses() - web.getUsesUsed());
         _out.webC <- web.getCooldownLeft();
+        _out.webMax <- web.getMaxUses();
+        _out.webPoison <- _m.poisonWeb(_state);
     }
     local weapon = _actor.getItems().getItemAtSlot(::Const.ItemSlot.Mainhand);
     if (weapon != null && weapon.getID() in _m.LightCrossbows)

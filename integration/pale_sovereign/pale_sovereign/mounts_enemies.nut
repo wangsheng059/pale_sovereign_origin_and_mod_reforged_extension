@@ -1451,6 +1451,7 @@ E.countCavalryInTroops <- function( _troops )
 // Main world-entity finalizer: idempotent, persistent, S/L-safe.
 E.finalizeWorldEntity <- function( _entity, _options = null )
 {
+    if (_entity != null && !::MSU.isNull(_entity) && _entity.getFlags().has("FH_RosterID")) return null;
     if (_entity == null || ::MSU.isNull(_entity))
         return null;
     local isPlayer = false;
@@ -2005,7 +2006,7 @@ E.activateActor <- function( _actor )
     local check = M.checkRide(actor, cand.Mount);
     local mountDef = M.Mounts[cand.Mount];
     local famDef = M.Families[mountDef.Family];
-    if (!check.OK || (famDef.LimitWeight && check.Weight > M.WeightLimit))
+    if (!check.OK || (M.getEffectiveMountProps(cand.Mount).LimitWeight && check.Weight > M.WeightLimit))
     {
         cand.Rejected = true;
         cand.RejectReason = check.Reason != "" ? check.Reason : ("甲重 " + check.Weight + " / " + M.WeightLimit + "，改步战");

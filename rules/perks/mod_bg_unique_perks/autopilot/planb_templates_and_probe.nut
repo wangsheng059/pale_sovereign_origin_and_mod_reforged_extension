@@ -6,6 +6,7 @@ F.Rollout <- {
     Gamma = 0.52,
     ServerOnline = false,
     HasFlight1 = false,
+    HasFaction1 = false,
     CachedDeliver = null,
     SNHCands = []
 };
@@ -25,6 +26,7 @@ F.PlanB <- {
     Audit4Table = false,
     WideBudget = false,
     HasFlight1 = false,
+    HasFaction1 = false,
     ClientTimeoutMs = 1500.0,
     DoneKeys = {},
     DoneRound = -1
@@ -1077,16 +1079,44 @@ F.talentsJson <- function( _actor )
 // Champion soul traits, crusader auras, headless riders and desecrated weapons.
 F.capturePaleSoulState <- function( _actor, _skills, _state )
 {
+    local ids = [];
     foreach (sk in _skills.m.Skills)
     {
-        if (sk.isGarbage() || sk.getID().find("trait.pale_soul_") != 0)
-            continue;
-        _state.soulN <- sk.m.Species;
-        if (sk.m.Intercepted) _state.soulUsed <- 1;
-        if (sk.m.FirstHitRound > 0) _state.soulHitR <- sk.m.FirstHitRound;
-        if (sk.m.DavkulKills > 0) _state.soulKills <- sk.m.DavkulKills;
-        break;
+        if (sk.isGarbage() || sk.getID().find("trait.pale_soul_") != 0) continue;
+        local id = sk.m.Species;
+        if (id < 1 || id > 35 || ids.find(id) != null) continue;
+        ids.push(id);
+        if (id == 4 && sk.m.Intercepted) _state.soulUsed <- 1;
+        if (id == 18 && sk.m.FirstHitRound > 0) _state.soulHitR <- sk.m.FirstHitRound;
+        if (id == 21 && sk.m.DavkulKills > 0) _state.soulKills <- sk.m.DavkulKills;
+        if (id == 32 && sk.m.SwarmTriggeredThisBattle) _state.soulSwarmUsed <- 1;
+        if (id == 34 && sk.m.StrideRound == ::Time.getRound())
+        {
+            _state.soulStride <- sk.m.StrideSteps;
+            _state.soulStrideRound <- sk.m.StrideRound;
+        }
+        if (id == 35 && sk.m.FirstKillAPUsed) _state.soulKillAPUsed <- 1;
     }
+    if (ids.len() > 0) { ids.sort(); _state.soulIDs <- ids; }
+    foreach (row in [["goblin_court_poison","courtP"],["arch_swarm","courtSwarm"],["soul_totem_curse","soulHex"],["soul_eagle_offbalance","soulTalon"],["court_mist","mistTurns"]])
+    {
+        local e = _skills.getSkillByID("effects.pale_" + row[0]);
+        if (e != null) _state[row[1]] <- e.m.Turns;
+    }
+    local totem = _skills.getSkillByID("effects.pale_soul_shaman_aura");
+    if (totem != null && totem.m.Active) _state.soulTotem <- 1;
+    local poison = _skills.getSkillByID("effects.pale_wyvern_poison");
+    if (poison != null)
+    {
+        _state.soulVenom <- poison.m.TurnsLeft;
+        _state.soulVenomDmg <- poison.m.Damage;
+    }
+    local bats = _skills.getSkillByID("actives.pale_bat_tide");
+    if (bats != null) { _state.batsLeft <- bats.m.Uses; _state.batCD <- bats.m.Cooldown; }
+    if (_skills.hasSkillOfType(::Const.SkillType.TemporaryInjury)) _state.soulInjured <- 1;
+    if (_skills.hasSkill("effects.pale_eagle_marked")) _state.soulMarked <- 1;
+    if (_skills.hasSkill("effects.burning") || _skills.hasSkill("effects.pale_burning") || _skills.hasSkill("effects.on_fire")
+        || _actor.isPlacedOnMap() && _actor.getTile().Properties.Effect != null && _actor.getTile().Properties.Effect.Type == "fire") _state.soulBurning <- 1;
     local blind = _skills.getSkillByID("effects.pale_blind");
     if (blind != null) _state.blindT <- blind.m.Turns;
     // The receiver effects are listed even when out of range (0): they switch on as units move.

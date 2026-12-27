@@ -20,11 +20,8 @@ S.conquestSpec = function( _town )
     if (f.get("IsPlayerBase") == true) return defs.none;
     if (role == "goblin_necropolis")
         return f.get("FH_Kind") == "court" && f.get("FH_Controlled") == true ? defs.goblin_necropolis : defs.none;
-    if (!f.has("PaleConquestMode") && typeof role != "string") return defs.none;
-    if (!C.isOwnedByPlayer(_town)) return defs.none;
-    if (typeof role == "string" && role in defs) return defs[role];
-    local mode = f.getAsInt("PaleConquestMode");
-    return mode == 2 ? defs.undead_city : mode == 1 ? defs.ruled : defs.none;
+    if (typeof role != "string" || !(role in defs) || !C.isOwnedByPlayer(_town)) return defs.none;
+    return defs[role];
 };
 S.conquestMode = function( _town ) { return this.conquestSpec(_town).Mode; };
 S.governedSites <- function()

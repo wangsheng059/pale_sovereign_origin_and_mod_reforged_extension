@@ -1,7 +1,8 @@
 // Eagle Mark target debuff (-10 RangedDefense, non-stacking, persists while at least one marking raptor caster remains airborne).
 this.pale_eagle_marked_effect <- ::inherit("scripts/skills/skill", {
     m = {
-        CasterIDs = null
+        CasterIDs = null,
+        FH_BowTurns = 0
     },
 
     function create()
@@ -47,7 +48,7 @@ this.pale_eagle_marked_effect <- ::inherit("scripts/skills/skill", {
         local idx = this.m.CasterIDs.find(_casterID);
         if (idx != null)
             this.m.CasterIDs.remove(idx);
-        if (this.m.CasterIDs.len() == 0)
+        if (this.m.CasterIDs.len() == 0 && this.m.FH_BowTurns == 0)
             this.removeSelf();
     }
 
@@ -74,7 +75,7 @@ this.pale_eagle_marked_effect <- ::inherit("scripts/skills/skill", {
             valid.push(cid);
         }
         this.m.CasterIDs = valid;
-        return valid.len() > 0;
+        return valid.len() > 0 || this.m.FH_BowTurns > 0;
     }
 
     function onUpdate( _properties )
@@ -85,6 +86,11 @@ this.pale_eagle_marked_effect <- ::inherit("scripts/skills/skill", {
             return;
         }
         _properties.RangedDefense -= 10;
+    }
+
+    function onTurnEnd()
+    {
+        if (this.m.FH_BowTurns > 0 && --this.m.FH_BowTurns == 0 && !this.pruneInvalidCasters()) this.removeSelf();
     }
 
     function onTurnStart()

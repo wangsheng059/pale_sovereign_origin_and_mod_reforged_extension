@@ -69,7 +69,7 @@ this.pale_mount_web <- ::inherit("scripts/skills/skill", {
     function getMaxUses()
     {
         local state = this.getState();
-        return state != null && state.Mount.Tier >= 2 ? 2 : 1;
+        return ::PaleSovereign.Mounts.webLimit(state, this.getRider());
     }
 
     function getUsesUsed()
@@ -153,7 +153,7 @@ this.pale_mount_web <- ::inherit("scripts/skills/skill", {
             icon = "ui/icons/special.png",
             text = "每场限 " + maxUses + " 次（剩余 " + left + " 次），冷却 2 回合"
         });
-        if (state != null && state.Mount.ID == "venomfang_spider")
+        if (state != null && ::PaleSovereign.Mounts.poisonWeb(state))
             ret.push({ id = 12, type = "text", icon = "ui/icons/special.png", text = "毒牙：同时使目标感染蛛毒" });
         local block = this.isHidden() ? null : this.getBlockReason();
         if (block != null)
@@ -261,9 +261,8 @@ this.pale_mount_web <- ::inherit("scripts/skills/skill", {
 
         local poisonNote = "";
         local poisoned = false;
-        if (state.Mount.ID == "venomfang_spider" && !target.getCurrentProperties().IsImmuneToPoison)
+        if (::PaleSovereign.Mounts.poisonWeb(state) && ::PaleSovereign.giveSpiderPoison(target, false))
         {
-            skills.add(::new("scripts/skills/effects/spider_poison_effect"));
             poisonNote = "并使其感染蛛毒";
             poisoned = true;
         }
@@ -277,7 +276,7 @@ this.pale_mount_web <- ::inherit("scripts/skills/skill", {
         target.setDirty(true);
 
         if (!_user.isHiddenToPlayer() || !target.isHiddenToPlayer())
-            ::Tactical.EventLog.log(::Const.UI.getColorizedEntityName(_user) + " 的" + state.Mount.Name + "吐出黏网困住了 " + ::Const.UI.getColorizedEntityName(target) + poisonNote);
+            ::Tactical.EventLog.log(::Const.UI.getColorizedEntityName(_user) + (this.getID() == "actives.pale_giant_spider_web" ? "" : " 的" + state.Mount.Name) + "吐出黏网困住了 " + ::Const.UI.getColorizedEntityName(target) + poisonNote);
 
         return true;
     }

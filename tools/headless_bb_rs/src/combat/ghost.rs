@@ -9,7 +9,12 @@ use crate::state::*;
 pub(super) fn pale_attack_mult(b: &FlatBattleState, uid: usize, target: usize, prof: &AttackProfile) -> f32 {
     let a = &b.actors[uid];
     let ranged = prof.is_ranged;
+    let victim = &b.actors[target];
     let mut mult = 1.0 + 0.08 * f32::from(b.soul_fear_count(uid));
+    if a.soul.has(SOUL_EAGLE) && (victim.is_airborne() ||
+        (a.tile >= 0 && victim.tile >= 0 && b.map.levels[a.tile as usize] > b.map.levels[victim.tile as usize])) {
+        mult *= 1.10;
+    }
     if !ranged && a.pale.phase_turns > 0 { mult *= 1.15; }
     if a.pale.followers & FOLLOWER_BANSHEE_DREAD != 0 && low_morale(&b.actors[target]) { mult *= 1.10; }
     if a.pale.numb_turns > 0 { mult *= 0.75; }
@@ -21,6 +26,7 @@ pub(super) fn pale_attack_mult(b: &FlatBattleState, uid: usize, target: usize, p
 pub(super) fn pale_direct_bonus(b: &FlatBattleState, a: &FlatActor, target: &FlatActor, profile: &AttackProfile) -> f32 {
     let mut bonus = talents::direct_bonus(b, a, target, profile) + if profile.nether_step { 0.35 } else { 0.0 };
     if a.pale.traits & GHOST_SOUL_REND != 0 && low_morale(target) { bonus += 0.15; }
+    if a.soul.has(SOUL_ARCH_SHAMAN) && super::soul::has_negative_effect(target) { bonus += 0.10; }
     if !profile.is_ranged {
         if a.pale.traits & GHOST_COLD_PIERCE != 0 { bonus += 0.20; }
         if a.pale.followers & FOLLOWER_BANSHEE != 0 { bonus += 0.05; }

@@ -1562,6 +1562,8 @@ impl FlatActor {
         if self.effects & EFF_DAZED != 0 || self.daze_turns > 0 { total *= 0.75; }
         if self.effects & EFF_WEB != 0 { total *= 0.50; }
         total *= self.soul.kills_mult() * self.standing_talent_mult();
+        if self.soul.totem_on { total *= 1.08; }
+        if self.soul.totem_hex > 0 { total *= 0.90; }
         self.dmg_tot_mult = n(0, 1.0) / total;
         self.dmg_reg_mult = 1.0;
         self.melee_mult = n(1, 1.0) / (self.soul.chosen_mult(self.hp, self.hp_max) * self.standing_melee_mult());

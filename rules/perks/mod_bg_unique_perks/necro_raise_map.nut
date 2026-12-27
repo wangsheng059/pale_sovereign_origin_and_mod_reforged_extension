@@ -133,6 +133,7 @@
 ::BGP.Necro.addRaise("enemies/wild_wyvern", "bgp_undead_wild_wyvern", "beast");
 ::BGP.Necro.addRaise("enemies/wild_gryphon", "bgp_undead_wild_gryphon", "beast");
 ::BGP.Necro.addRaise("enemies/wild_eagle", "bgp_undead_wild_eagle", "beast");
+::BGP.Necro.addRaise("enemies/wild_giant_spider", "bgp_undead_wild_giant_spider", "beast");
 ::BGP.Necro.addRaise("enemies/frost_eagle", "bgp_undead_frost_eagle", "beast");
 ::BGP.Necro.addRaise("enemies/bp_ash_vulture", "bgp_undead_bp_ash_vulture", "beast");
 ::BGP.Necro.addRaise("enemies/bp_flamewing_wyvern_boss", "bgp_undead_bp_flamewing_wyvern_boss", "beast");
@@ -141,6 +142,7 @@
 ::BGP.Necro.addRaise("scripts/companions/types/companions_pale_wild_wyvern", "bgp_undead_wild_wyvern", "beast");
 ::BGP.Necro.addRaise("scripts/companions/types/companions_pale_wild_gryphon", "bgp_undead_wild_gryphon", "beast");
 ::BGP.Necro.addRaise("scripts/companions/types/companions_pale_wild_eagle", "bgp_undead_wild_eagle", "beast");
+::BGP.Necro.addRaise("scripts/companions/types/companions_pale_wild_giant_spider", "bgp_undead_wild_giant_spider", "beast");
 ::BGP.Necro.addRaise("scripts/companions/types/companions_pale_frost_eagle", "bgp_undead_frost_eagle", "beast");
 ::BGP.Necro.addRaise("scripts/companions/types/companions_pale_bp_ash_vulture", "bgp_undead_bp_ash_vulture", "beast");
 
@@ -148,6 +150,7 @@
 ::BGP.Necro.addRaise("scripts/companions/types/companions_bgp_pale_wild_wyvern", "bgp_undead_wild_wyvern", "beast");
 ::BGP.Necro.addRaise("scripts/companions/types/companions_bgp_pale_wild_gryphon", "bgp_undead_wild_gryphon", "beast");
 ::BGP.Necro.addRaise("scripts/companions/types/companions_bgp_pale_wild_eagle", "bgp_undead_wild_eagle", "beast");
+::BGP.Necro.addRaise("scripts/companions/types/companions_bgp_pale_wild_giant_spider", "bgp_undead_wild_giant_spider", "beast");
 ::BGP.Necro.addRaise("scripts/companions/types/companions_bgp_pale_frost_eagle", "bgp_undead_frost_eagle", "beast");
 ::BGP.Necro.addRaise("scripts/companions/types/companions_bgp_pale_bp_ash_vulture", "bgp_undead_bp_ash_vulture", "beast");
 
@@ -166,6 +169,7 @@
 ::BGP.Necro.addRaise("bgp_undead/bgp_undead_wild_wyvern", "bgp_undead_wild_wyvern", "beast");
 ::BGP.Necro.addRaise("bgp_undead/bgp_undead_wild_gryphon", "bgp_undead_wild_gryphon", "beast");
 ::BGP.Necro.addRaise("bgp_undead/bgp_undead_wild_eagle", "bgp_undead_wild_eagle", "beast");
+::BGP.Necro.addRaise("bgp_undead/bgp_undead_wild_giant_spider", "bgp_undead_wild_giant_spider", "beast");
 ::BGP.Necro.addRaise("bgp_undead/bgp_undead_frost_eagle", "bgp_undead_frost_eagle", "beast");
 ::BGP.Necro.addRaise("bgp_undead/bgp_undead_bp_ash_vulture", "bgp_undead_bp_ash_vulture", "beast");
 ::BGP.Necro.addRaise("bgp_undead/bgp_undead_bp_flamewing_wyvern_boss", "bgp_undead_bp_flamewing_wyvern_boss", "beast");

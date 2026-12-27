@@ -851,6 +851,7 @@ pub fn execute_pass_under(b: &mut FlatBattleState, uid: usize, dest: i16) -> boo
     b.occ_actor[old_t as usize] = -1;
     b.occ_actor[dest as usize] = uid as i16;
     b.actors[uid].tile = dest;
+    b.actors[uid].soul.step(steps.max(0) as u8, b.round);
     b.actors[uid].tiles_moved = b.actors[uid].tiles_moved.saturating_add(steps);
     b.actors[uid].va_tiles = b.actors[uid].va_tiles.saturating_add(steps.max(0) as u8);
     if steps >= 2 && (b.actors[uid].perks2 & PERK2_BGP_IRON_JUGGERNAUT) != 0 {

@@ -1562,7 +1562,7 @@
         var spirit = mounted && spectral && rec.family === "horse";
         var ids = [];
         for (var mk in cat) {
-            if (cat.hasOwnProperty(mk) && !cat[mk].flying) {
+            if (cat.hasOwnProperty(mk) && !cat[mk].flying && mk !== "giant_spider" && mk !== "undead_giant_spider") {
                 ids.push(mk);
             }
         }
@@ -1635,7 +1635,19 @@
             var broken = armor.maxVal > 0 && armor.val * 2 <= armor.maxVal;
             image(root + id + "_" + side + (broken ? "_damaged" : "") + ".png", "fit-armor", true);
         }
-        if (mounted && idx >= 0 && ids.length === 37) {
+        if (mounted && (rec.mountID === "giant_spider" || rec.mountID === "undead_giant_spider")) {
+            var skin = (rec.mountID === "giant_spider" ? 0 : 4) + (+varIdx || 0);
+            var shell = armor && armor.armorID === "giant_spider_chitin_armor" && armor.val > 0;
+            var wounded = rec.dur * 2 <= rec.durMax;
+            var phase = shell ? (wounded ? 4 : (armor.val * 2 <= armor.maxVal ? 2 : 1)) : (wounded ? 3 : 0);
+            var spider = root + "fh_sp_" + skin + "_" + phase;
+            image(spider + "_back.png", "fit-armor", true);
+            if (!shell) barding("back");
+            image(portrait, "fit-rider");
+            image(spider + "_front.png", "fit-armor", true);
+            if (!shell) barding("front");
+            if (portrait && !spectral && hand >= 0 && hand < 8) tack(38 + hand, 6);
+        } else if (mounted && idx >= 0 && ids.length === 37) {
             piece(0);
             barding("back");
             image(portrait, "fit-rider");

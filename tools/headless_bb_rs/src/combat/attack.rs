@@ -261,6 +261,14 @@ pub fn execute_attack_report_hit(
     prof: &AttackProfile,
 ) -> (bool, bool) {
     if atk_uid >= b.n_actors || tgt_uid >= b.n_actors { return (false, false); }
+    let mut discounted;
+    let prof = if b.actors[atk_uid].soul.steps_bonus() > 0.0 && prof.fat_cost > 0 {
+        let a = &b.actors[atk_uid];
+        discounted = *prof;
+        discounted.fat_cost = a.soul.attack_fatigue(if prof.fat_is_final { prof.fat_cost } else { a.active_skill_fat_cost(prof.fat_cost) });
+        discounted.fat_is_final = true;
+        &discounted
+    } else { prof };
     let orig_tgt_tile = b.actors[tgt_uid].tile;
     let pre_ap_cost = prof.ap_cost;
     if !prof.later_hit && !prof.is_whirl_extra {
@@ -327,6 +335,9 @@ pub fn execute_attack_report_hit(
     // last landed hit's info, checking Mace + Blunt + 5-status target and rolling 1H 50% BEFORE
     // registering `RF_isNewSkillUseOrEntity` (`bone_breaker_hit_mask`) and `__TargetsThisTurn`.
     // `weapon.onDamageDealt`: the lances of brothers wear on solid armor like any weapon.
+    if executed && !prof.later_hit && !prof.is_whirl_extra {
+        b.actors[atk_uid].soul.strides = 0;
+    }
     if landed_hit && b.actors[atk_uid].lance.held && prof.dmg_meta & SDMG_IS_WEAPON != 0 && b.actor_is_player_controlled(atk_uid) {
         let after = armor_of(&b.actors[tgt_uid]);
         if armor_before.iter().zip(after).any(|(was, now)| was.1 >= 50 && was.0 - now.0 >= 5) {

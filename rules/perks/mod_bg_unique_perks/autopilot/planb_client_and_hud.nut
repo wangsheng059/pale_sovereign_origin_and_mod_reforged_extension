@@ -670,6 +670,11 @@ F.requestPlanBDecide <- function( _actor, _agent, _modeMacro, _stepKey )
             }
             F.Rollout.HasFlight1 = hasFl1;
             F.PlanB.HasFlight1 = hasFl1;
+            local fh = isOn && _data != null && (("cap_faction1" in _data && _data.cap_faction1 == true)
+                || ("caps" in _data && typeof _data.caps == "array" && _data.caps.find("faction1") != null)
+                || ("caps_csv" in _data && typeof _data.caps_csv == "string" && ("," + _data.caps_csv + ",").find(",faction1,") != null));
+            F.PlanB.HasFaction1 = fh;
+            F.Rollout.HasFaction1 = fh;
             if (_data != null && ("client_timeout_ms" in _data) && _data.client_timeout_ms != null && _data.client_timeout_ms.tofloat() >= 1500.0)
                 F.PlanB.ClientTimeoutMs = _data.client_timeout_ms.tofloat();
             else
@@ -680,6 +685,8 @@ F.requestPlanBDecide <- function( _actor, _agent, _modeMacro, _stepKey )
             F.PlanB.Audit4Table = false;
             F.PlanB.WideBudget = false;
             F.PlanB.HasFlight1 = false;
+            F.PlanB.HasFaction1 = false;
+            F.Rollout.HasFaction1 = false;
             F.PlanB.ClientTimeoutMs = 1500.0;
         }
     };

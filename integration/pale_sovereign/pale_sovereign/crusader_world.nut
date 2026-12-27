@@ -1469,7 +1469,7 @@ mod.hook("scripts/states/world_state", function(q)
     {
         try
         {
-            if (S.isCrusadersEnabled() && _properties != null && ("CombatID" in _properties) && _properties.CombatID == "ConquestAssault"
+            if (S.isCrusadersEnabled() && _properties != null && ("CombatID" in _properties) && _properties.CombatID == "ConquestAssault" && !("FH_SiegeBossInjected" in _properties)
                 && ("Tile" in _properties) && _properties.Tile != null && ("Entities" in _properties) && _properties.Entities != null)
             {
                 local town = S.findOriginSupportTownNearTile(_properties.Tile, 1);

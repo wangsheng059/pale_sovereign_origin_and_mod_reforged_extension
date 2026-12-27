@@ -1,0 +1,285 @@
+// Rows specify a role, count, mount, number of regular champions and facility-dependent positions.
+// A missing role locks that exact slot. Slots keep a serial identity across retreat and reinforcement.
+local S = ::PaleSovereign, F = S.FH;
+F.Defense <- {
+    north = [
+        ["noble_citadel_marshal_boss",1,"royal_gryphon"], ["noble_aerie_commander_boss",1,"royal_pegasus"],
+        ["heavy",8,"",0,3,4], ["heavy_bill",4,"",0,3,1], ["arbalest",4,"",1], ["sword",2,"",1],
+        ["knight",2,"knight_warhorse"], ["paladin",1,"knight_warhorse",1], ["squire",4,"",0,1,2],
+        ["pegasus",3,"royal_pegasus",0,0,2], ["scout",2,"pegasus",0,0,1], ["gryphon",1,"royal_gryphon",1,0,1],
+        ["sergeant",1],["standard",1],["fencer",1]
+    ],
+    south = [
+        ["southern_vizier_general_boss",1,"serpent_mount"],["southern_golden_eagle_captain_boss",1,"golden_eagle"],
+        ["conscript",8,"",0,3,2],["polearm",5],["gunner",4,"",1],["assassin",2,"",1],["officer",2,"war_camel",1],
+        ["officer",1],["mortar",1,"",0,2,1],["engineer",2,"",0,2,2],["eagle",3,"desert_eagle",0,0,3],
+        ["eagle",1,"golden_eagle",1],["slave",3,"",0,3,3]
+    ],
+    court = [
+        ["goblin_king_boss",1,"giant_spider"],["goblin_arch_shaman_boss",1,"sky_hunter_bat"],["goblin_marshal_boss",1,"frenzied_direwolf"],
+        ["hunter",3,"sky_hunter_bat",0,0,1],["bat_rider",4,"cave_bat",0,0,2],["shaman",1,"cave_bat"],
+        ["rider",8,"dire_mount_wolf",0,1,3],["rider",6,"venomfang_spider",0,2,2],["spider",3,"wild_giant_spider",0,2,3],
+        ["overseer",2,"",2],["ambusher",2,"",0,0,2],["guerrilla",3,"",0,1,3],["ambusher",3,"",0,2,3],["skirmisher",4]
+    ],
+    holy = [
+        ["grandmaster",1,"sanctum_gryphon"],["cardinal",1],["witch_master",1],["judge",4,"",2],["inquisitor",1,"",1],
+        ["templar",4],["oath",5,"",1],["priest",2],["hunter_champ",1,"",1],["hunter",4],["monk",5,"",1],["penitent",4,"",0,2,4]
+    ]
+};
+F.isBoss <- @(role) role.find("_boss") != null || role == "grandmaster" || role == "cardinal" || role == "witch_master";
+F.unit <- function( h, role, mount = "", champ = false, token = "", index = 0, gate = -1 )
+{
+    local id = this.next("u");
+    return { UID = id, UnitUID = id, Slot = token == "" ? id : token, Index = index, Facility = gate, Role = role, Mount = mount,
+        Armor = "", Boss = this.isBoss(role), Champion = champ, Bloodline = false, Kind = h.Kind, Paid = {}, PaidAmount = 0, PoolID = "",
+        SourceHubUID = h.UID, SourceOwnerUID = h.Owner, SourceEpoch = h.Epoch, Allocation = "stock", CavalryAllocationUID = "",
+        HP = 1000, Body = 1000, Head = 1000, Durability = 1000, ArmorHP = 1000, Alive = true, InService = true, WoundedWing = false,
+        BackupCamel = role == "southern_vizier_general_boss", LastHit = -10, Elite = role == "paladin" || role == "mortar" || role == "spider"
+            || (mount in S.Mounts.Mounts && S.Mounts.Mounts[mount].Tier >= 3) };
+};
+F.chargeUnit <- function( h, u, price )
+{
+    u.Paid = clone price.Cost;
+    u.PaidAmount = price.PaidAmount;
+    u.PoolID = price.PoolID;
+    if (price.PaidAmount > 0)
+    {
+        u.CavalryAllocationUID = "mount." + u.UID;
+        u.Allocation = "allocated";
+    }
+};
+F.guardInit <- function( h )
+{
+    if (h.Prepared) return;
+    local n = 0;
+    foreach (row in this.Defense[h.Kind])
+        for (local i = 0; i < row[1]; ++i)
+        {
+            local facility = row.len() > 4 && i < row[5] ? row[4] : -1;
+            local u = this.unit(h,row[0],row.len()>2?row[2]:"",row.len()>3&&i<row[3],h.UID + "/guard/" + (++n),i,facility);
+            u.InService = facility < 0 || this.operating(h,facility);
+            h.Roster.push(u);
+        }
+    h.Prepared = true;
+    h.Intercepted <- 0;
+    h.MissingSince <- -1;
+    h.Away <- {};
+    h.LastRestoration <- -100;
+    h.Due.Patrol <- 5 + h.Order % 7;
+    h.Due.Raid <- 31 + h.Order * 3;
+    h.Due.Expedition <- 101 + (h.Order + 1) * 3;
+    h.Due.Supply <- 6 + h.Order;
+    h.Due.Scout <- 45 + 2 * h.Order;
+    h.Due.Relief <- 20 + h.Order;
+    h.Due.Recon <- 15 + h.Order;
+    if (this.isLocation(h)) this.refreshLocation(h);
+};
+F.guardCount <- function( h )
+{
+    local n = 0;
+    foreach (u in h.Roster) if (this.present(h,u)) ++n;
+    return n;
+};
+F.present <- function( h, u )
+{
+    return u.Alive && u.InService && (u.Facility < 0 || this.operating(h,u.Facility)) && !(u.Role in h.Away);
+};
+F.guardDamage <- function( h, a, cause )
+{
+    if (!this.operating(h,a.Index))
+        foreach (u in h.Roster)
+            if (u.Facility == a.Index) { u.InService = false; u.Allocation = "lost"; }
+    if (this.isLocation(h)) this.refreshLocation(h);
+};
+F.replenish <- function( h, day )
+{
+    if (h.Frozen || h.Siege || day <= h.LastBattle + 2) return;
+    local count = 0, cap = h.Kind == "court" ? 3 : h.Kind == "north" && !this.operating(h,3) ? 1 : 2;
+    local interval = h.Kind == "court" ? 2 : h.Kind == "holy" ? 4 : 3;
+    local changed = false;
+    foreach (i,u in h.Roster)
+    {
+        if (u.Facility >= 0 && !this.operating(h,u.Facility) || u.Role in h.Away) continue;
+        if (u.Alive && u.InService)
+        {
+            u.HP = ::Math.min(1000,u.HP+200);
+            local metal = h.Kind == "holy" ? "SanctifiedArmory" : this.Pools[h.Kind][0];
+            if (h.Balance[metal] > 0 && (h.Kind != "north" || this.operating(h,2)) && (h.Kind != "holy" || this.operating(h,1)))
+            {
+                u.Body = ::Math.min(1000,u.Body+150);
+                u.Head = ::Math.min(1000,u.Head+150);
+                u.ArmorHP = ::Math.min(1000,u.ArmorHP+150);
+            }
+            local pool = this.beastPool(h,u.Mount);
+            if (pool != null && h.Balance[pool] > 0 && this.supplied(h,pool)) u.Durability = ::Math.min(1000,u.Durability+150);
+            continue;
+        }
+        if (count >= cap || u.Boss || u.Elite && day < h.LastElite + interval || u.Champion && day < h.LastChampion + interval * 2 + 4) continue;
+        if (u.Role == "mortar" && !this.operating(h,2) || u.Role == "paladin" && !this.operating(h,2)) continue;
+        local role = u.Role == "hunter_champ" ? "hunter" : u.Role;
+        local price = this.priceUnit(h,role,u.Mount,u.Champion,u.Bloodline);
+        if (price == null || price.PoolID != "" && !this.supplied(h,price.PoolID)) continue;
+        local id = "reinforce." + u.UID;
+        if (!this.debit(h,id,price.Cost,true)) continue;
+        local replacement = this.unit(h,u.Role,u.Mount,u.Champion,u.Slot,u.Index,u.Facility);
+        this.chargeUnit(h,replacement,price);
+        h.Roster[i] = replacement;
+        if (u.Elite) h.LastElite = day;
+        if (u.Champion) h.LastChampion = day;
+        ++count;
+        changed = true;
+    }
+    if (changed && this.isLocation(h)) this.refreshLocation(h);
+};
+F.Hooks.Init.push(@(h) F.guardInit(h));
+F.Hooks.Damage.push(@(h,a,cause) F.guardDamage(h,a,cause));
+F.Hooks.Day.push(@(h,d) F.replenish(h,d));
+F.supplied <- function( h, pool )
+{
+    local gate = { SkyAeriePool = 0, WarhorsePool = 1, EaglePool = 0, CamelSerpentPool = 1,
+        SanctumAerie = 0, SanctifiedArmory = 1, BatBrood = 0, WolfPack = 1, SpiderBrood = 2 };
+    if (this.AirPools.find(pool) != null && !S.Flight.isEnabled()) return false;
+    return !(pool in gate) || this.operating(h,gate[pool]);
+};
+F.BossData <- {
+    goblin_king_boss = { Name = "地精国王 · 毒巢之主", Power = 100, Stats = [145,145,95,142,86,82,28,30,9], Loot = "King", Weapon = "thorn_halberd" },
+    goblin_arch_shaman_boss = { Name = "地精大萨满 · 暗洞蝠语者", Power = 90, Stats = [110,140,92,152,65,78,24,32,9], Loot = "Shaman", Weapon = "bat_staff" },
+    goblin_marshal_boss = { Name = "地精元帅 · 地精潮督军", Power = 95, Stats = [145,150,95,148,86,92,25,27,9], Loot = "GoblinMarshal", Weapon = "tide_crossbow" },
+    noble_citadel_marshal_boss = { Name = "家族大元帅 · 纹章统帅", Power = 120, Stats = [185,155,105,118,96,55,34,20,9], Loot = "Marshal", Weapon = "heraldic_greatsword" },
+    noble_aerie_commander_boss = { Name = "皇家飞马骑士团团长", Power = 100, Stats = [140,145,95,136,88,65,28,24,9], Loot = "AerieCmd", Weapon = "royal_wing_lance" },
+    southern_vizier_general_boss = { Name = "镀金大维齐尔 · 沙海督帅", Power = 110, Stats = [165,150,100,134,92,60,32,26,9], Loot = "Vizier", Weapon = "gilded_scimitar" },
+    southern_golden_eagle_captain_boss = { Name = "黄金巨鹰御林统领", Power = 100, Stats = [120,140,92,154,74,96,26,34,9], Loot = "EagleCapt", Weapon = "sun_bow" }
+};
+F.Troop <- {
+    north = { heavy = "RF_FootmanHeavy", heavy_bill = "RF_BillmanHeavy", arbalest = "RF_ArbalesterHeavy", sword = "Greatsword",
+        foot = "Footman", bill = "Billman", crossbow = "Arbalester", knight = "Knight", paladin = "RF_KnightAnointed", squire = "RF_Squire",
+        pegasus = "NoblePegasusKnight", scout = "NoblePegasusScout", gryphon = "NobleGryphonKnight", sergeant = "Sergeant",
+        standard = "StandardBearer", fencer = "RF_Fencer", marshal = "RF_Marshal", herald = "RF_Herald" },
+    south = { conscript = "Conscript", polearm = "ConscriptPolearm", gunner = "Gunner", assassin = "Assassin", officer = "Officer",
+        camel = "Conscript", serpent = "Officer", mortar = "Mortar", engineer = "Engineer", eagle = "Conscript", slave = "Slave", aux = "Conscript" },
+    court = { hunter = "GoblinSkyHunter", bat_rider = "GoblinBatRider", shaman = "GoblinShaman", rider = "GoblinSkirmisher",
+        spider = "WildGiantSpider", overseer = "GoblinOverseer", skirmisher = "GoblinSkirmisher", ambusher = "GoblinAmbusher",
+        guerrilla = "GoblinAmbusher", sapper = "GoblinSkirmisher", vampire = "VampiricBat" },
+    holy = { grandmaster = "PaleCrusaderBossGrandmaster", cardinal = "PaleCrusaderBossCardinal", witch_master = "PaleCrusaderBossChiefWitchHunter",
+        judge = "PaleCrusaderPaladinExemplar", inquisitor = "PaleCrusaderHighPriest", templar = "PaleCrusaderPaladin", oath = "PaleCrusaderOathbringer",
+        priest = "PaleCrusaderPriest", hunter_champ = "PaleCrusaderWitchHunterChamp", hunter = "PaleCrusaderWitchHunter",
+        monk = "PaleCrusaderBattleMonk", penitent = "PaleCrusaderMonk", aux = "Footman" }
+};
+F.BossFallback <- { goblin_king_boss = "GoblinOverseer", goblin_arch_shaman_boss = "GoblinShaman", goblin_marshal_boss = "GoblinOverseer",
+    noble_citadel_marshal_boss = "RF_Marshal", noble_aerie_commander_boss = "RF_KnightAnointed",
+    southern_vizier_general_boss = "Officer", southern_golden_eagle_captain_boss = "Assassin" };
+F.Barding <- { giant_spider = "giant_spider_chitin_armor", sky_hunter_bat = "bat_leather_harness", frenzied_direwolf = "bone_plate_beast_armor",
+    royal_gryphon = "gryphon_plate_barding", royal_pegasus = "mail_barding", knight_warhorse = "knight_barding",
+    serpent_mount = "bone_scale_serpent_armor", golden_eagle = "raptor_scale_barding", desert_eagle = "raptor_scale_barding",
+    war_camel = "scale_camel_barding", sanctum_gryphon = "blessed_gryphon_barding", unicorn = "blessed_barding" };
+F.resolveUnit <- function( h, u, flight = null, riders = null )
+{
+    if (flight == null) flight = S.Flight.isEnabled();
+    if (riders == null) riders = S.Mounts.Enemies.isEnemyMountsEnabled();
+    local role = u.Role, mount = u.Mount, kind = u.Kind, champ = u.Champion, boss = u.Boss;
+    local special = "", armor = u.Armor, penalty = h.Intercepted >= 2 ? 100 : 0;
+    local air = flight && this.operating(h,0);
+    if (kind == "north")
+    {
+        if (!this.operating(h,2))
+        {
+            penalty += 120;
+            if (role == "heavy" && u.Index >= 6) role = "foot";
+            if (role == "arbalest" && u.Index >= 2) role = "crossbow";
+        }
+        if (role == "noble_citadel_marshal_boss" && (!air || h.Balance.SkyAeriePool < 60)) mount = "knight_warhorse";
+        if (role == "noble_aerie_commander_boss" && !air) { role = "paladin"; mount = ""; boss = false; champ = true; }
+        if (role == "knight" && !this.operating(h,1)) mount = "";
+        if (!flight || !riders)
+        {
+            if (role == "pegasus" || role == "gryphon") { role = "knight"; mount = ""; }
+            if (role == "scout") { role = "squire"; mount = ""; }
+        }
+    }
+    if (kind == "court")
+    {
+        if (role == "goblin_arch_shaman_boss" && !flight) mount = "venomfang_spider";
+        if ((!flight || !riders) && (role == "hunter" || role == "bat_rider")) { role = "ambusher"; mount = ""; }
+        if (!flight && role == "shaman") mount = "";
+        if (role == "spider") special = "wild_giant_spider";
+        if (role == "sapper") special = "goblin_infantry_sapper";
+    }
+    if (kind == "south")
+    {
+        if (!this.operating(h,1) || h.Balance.CamelSerpentPool < 60)
+        {
+            if (role == "southern_vizier_general_boss") mount = u.BackupCamel ? "war_camel" : "";
+            if (role == "officer") mount = "";
+        }
+        if (!air && role == "southern_golden_eagle_captain_boss")
+        { role = "assassin"; mount = ""; boss = false; champ = true; }
+        if (role == "eagle")
+        {
+            special = "southern_eagle_archer";
+            if (!air) mount = "";
+        }
+        if (!this.operating(h,2) && role == "gunner" && u.Index >= 2)
+        { role = "conscript"; special = "southern_eagle_archer"; }
+    }
+    if (kind == "holy")
+    {
+        if (!this.operating(h,1)) penalty += 120;
+        if (role == "grandmaster") mount = flight ? "sanctum_gryphon" : "unicorn";
+        else if (!flight && (mount == "sanctum_gryphon" || mount == "sanctum_pegasus")) mount = "";
+    }
+    if (!riders && role != "grandmaster" && role != "spider") mount = "";
+    if (u.Durability == 0) mount = "";
+    if (role == "spider" || role == "vampire") mount = "";
+    if (role in this.BossFallback) special = role;
+    if (mount != u.Mount || armor == "") armor = mount in this.Barding ? this.Barding[mount] : "";
+    local template = role in this.BossFallback ? this.BossFallback[role] : this.Troop[kind][role];
+    return { Role = role, Template = template, Special = special, Champion = champ, Boss = boss, Mount = mount, Armor = armor,
+        Penalty = penalty, UnitUID = u.UID, SourceHubUID = h.UID, Origin = h.Original, Kind = kind };
+};
+F.troop <- function( h, u, faction, party = null )
+{
+    local d = this.resolveUnit(h,u), templates = ::Const.World.Spawn.Troops;
+    if (!(d.Template in templates)) throw "Missing FH troop " + d.Template;
+    local t = clone templates[d.Template];
+    if (d.Special != "") t.Script <- "scripts/entity/tactical/enemies/" + d.Special;
+    if (d.Boss && d.Role in this.BossFallback) t.Strength <- this.BossData[d.Role].Power;
+    if (d.Special == "wild_giant_spider") { t.Strength <- 58; t.Cost <- 58; }
+    t.Faction <- faction;
+    t.Party <- party == null ? null : ::WeakTableRef(party);
+    t.Variant <- d.Champion ? 1 : 0;
+    t.Name <- "";
+    t.PaleMountDecided <- true;
+    t.FH_UnitUID <- u.UID;
+    t.FH_Profile <- d;
+    t.Callback <- function( actor, tag )
+    {
+        local flags = actor.getFlags();
+        flags.set("FH_UnitUID",d.UnitUID);
+        flags.set("FH_Source",d.SourceHubUID);
+        flags.set("FH_Role",d.Role);
+        flags.set("FH_Approved",d.Mount);
+        if (d.Boss) flags.set("FH_Boss",true);
+        if (d.Role == "goblin_arch_shaman_boss" && !F.operating(h,0)) flags.set("FH_NoBats",true);
+        if (d.Role == "goblin_king_boss" && !F.operating(h,2)) flags.set("FH_ShortWeb",true);
+    };
+    return t;
+};
+F.refreshLocation <- function( h )
+{
+    local s = this.site(h);
+    if (s == null || !this.isLocation(h)) return;
+    local troops = [];
+    s.getFlags().set("PaleFlightSpawnInjected",true);
+    s.getFlags().set("FH_RosterID",h.UID);
+    if (!h.Frozen)
+        foreach (u in h.Roster)
+            if (this.present(h,u)) troops.push(this.troop(h,u,s.getFaction(),s));
+    s.m.Troops = troops;
+    s.m.IsSpawningDefenders = false;
+    s.m.IsDespawningDefenders = false;
+    s.updateStrength();
+};
+F.Hooks.Rebind.push(function()
+{
+    foreach (h in F.hubs()) if (F.isLocation(h)) F.refreshLocation(h);
+});

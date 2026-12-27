@@ -62,9 +62,9 @@ this.pale_mounted_racial <- ::inherit("scripts/skills/skill", {
         ret.push({ id = 10, type = "progressbar", icon = "ui/icons/fatigue.png", value = state.MountFat, valueMax = state.MountFatMax, text = "坐骑疲劳 " + state.MountFat + " / " + state.MountFatMax, style = "fatigue-slim" });
 
         local weight = M.getWeight(actor);
-        if (state.Family.Light == "always")
+        if (M.getEffectiveMountProps(record.Mount).Light == "always")
             line("ui/icons/bag.png", "轻骑兵（" + state.Family.Name + "固定轻骑，甲重 " + weight + " / " + M.WeightLimit + "）");
-        else if (state.Family.Light == "never")
+        else if (M.getEffectiveMountProps(record.Mount).Light == "never")
             line("ui/icons/bag.png", "重骑兵（" + state.Family.Name + "固定重骑）");
         else if (M.isLight(actor))
             line("ui/icons/bag.png", "轻骑兵（甲重 " + weight + " / " + M.WeightLimit + "，无甲或轻鞍甲）");

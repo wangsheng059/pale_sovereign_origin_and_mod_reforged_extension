@@ -1057,7 +1057,7 @@ C.checkCoffinMount <- function( _coffin, _mountRecord )
     out.Weight = wInfo.Weight;
     out.WeightUnknown = wInfo.Unknown;
     local fam = M.Families[def.Family];
-    if (fam.LimitWeight)
+    if (M.getEffectiveMountProps(def.ID).LimitWeight)
     {
         if (wInfo.Unknown)
         {
@@ -1488,7 +1488,7 @@ C.setRiding <- function( _coffin, _rides )
         }
         // Re-check weight for weight-limited families.
         local fam = M.Families[M.Mounts[active.Mount].Family];
-        if (fam.LimitWeight)
+        if (M.getEffectiveMountProps(active.Mount).LimitWeight)
         {
             local wInfo = this.getCoffinWeight(_coffin);
             if (wInfo.Unknown || wInfo.Weight > M.WeightLimit)
@@ -1689,7 +1689,7 @@ C.attachCoffinMount <- function( _entity, _petItem )
 
     // Pre-combat real-equipment weight re-verification (§3.6 / §4.9: overweight fights on foot).
     local fam = M.Families[M.Mounts[rec.Mount].Family];
-    if (fam.LimitWeight && M.getWeight(_entity) > M.WeightLimit)
+    if (M.getEffectiveMountProps(rec.Mount).LimitWeight && M.getWeight(_entity) > M.WeightLimit)
     {
         M.log(_entity, "的护甲过重（" + M.getWeight(_entity) + " / " + M.WeightLimit + "），本场改以步战出阵");
         return null;

@@ -558,7 +558,7 @@ R.isSameHitDoubleDeath <- function( _actor, _state, _mounted, _fatality )
 
     local weight = M.getWeight(_actor);
     local targetDef = M.Mounts[raisedMountID];
-    if (M.Families[targetDef.Family].LimitWeight && weight > M.WeightLimit)
+    if (M.getEffectiveMountProps(targetDef.ID).LimitWeight && weight > M.WeightLimit)
     {
         out.Reason = "overweight";
         return out;
@@ -651,6 +651,8 @@ M.on("rider.killed", function( _context )
         OrigMountID = state.Record.Mount,
         RaisedMountID = check.RaisedMountID,
         MountVariant = state.Record.Variant,
+        MountChamp = M.isChampRecord(state.Record),
+        OriginMountUID = state.Record.UID,
         SpectralVariant = ("SpectralVariant" in state.Record) ? state.Record.SpectralVariant : 0,
         Armor = check.Armor,
         ArmorVal = check.ArmorVal,
@@ -882,7 +884,7 @@ R.attachRaisedTempMount <- function( _entity, _pair, _entry )
         return false;
 
     local def = M.Mounts[_pair.RaisedMountID];
-    if (M.Families[def.Family].LimitWeight && M.getWeight(_entity) > M.WeightLimit)
+    if (M.getEffectiveMountProps(def.ID).LimitWeight && M.getWeight(_entity) > M.WeightLimit)
         return false;
 
     // Strip any horsemanship perks ("无出厂补甲及额外骑术").
@@ -891,7 +893,8 @@ R.attachRaisedTempMount <- function( _entity, _pair, _entry )
         if (skills.hasSkill(perkID))
             skills.removeByID(perkID);
 
-    local durMax = def.Durability;
+    local isChamp = "MountChamp" in _pair && _pair.MountChamp;
+    local durMax = M.maxDurabilityOf(_pair.RaisedMountID, false, isChamp);
     local dur = ::Math.max(1, M.floor(durMax * this.MountRaisePct).tointeger());
 
     local armorID = "";
@@ -910,7 +913,8 @@ R.attachRaisedTempMount <- function( _entity, _pair, _entry )
         UID = "tmpmount-" + _pair.Seq + "-" + ::Math.rand(1000, 9999),
         Dur = dur,
         DurMax = durMax,
-        Variant = _pair.MountVariant,
+        Variant = _pair.MountVariant, Champ = isChamp, OwnershipState = "raised",
+        OriginMountUID = "OriginMountUID" in _pair ? _pair.OriginMountUID : "",
         SpectralVariant = ("SpectralVariant" in _pair) ? _pair.SpectralVariant : 0,
         Rides = true,
         Armor = armorID,
@@ -1918,7 +1922,7 @@ R.buildCapturedCoffinMountRecord <- function( _state )
     local orig = _state.Record;
     local def = M.Mounts[orig.Mount];
     // Scale once from standard mount durability ×60%, preserving live durability ratio via M.rescale.
-    local petMax = ::Math.max(1, M.floor(def.Durability * this.CoffinDurScale).tointeger());
+    local petMax = ::Math.max(1, M.floor(M.maxDurabilityOf(orig.Mount, false, M.isChampRecord(orig)) * this.CoffinDurScale).tointeger());
     local petDur = M.rescale(orig.Dur, orig.DurMax, petMax).tointeger();
 
     local armorID = "";
@@ -1943,7 +1947,7 @@ R.buildCapturedCoffinMountRecord <- function( _state )
         UID = M.newUID("cm"),
         Dur = petDur,
         DurMax = petMax,
-        Variant = orig.Variant,
+        Variant = orig.Variant, Champ = M.isChampRecord(orig), OriginMountUID = orig.UID,
         SpectralVariant = ("SpectralVariant" in orig) ? orig.SpectralVariant : 0,
         Rides = true,
         Armor = armorID,
@@ -2252,7 +2256,7 @@ if (::BGP.HasAC && "NecroPet" in ::BGP)
         if (rec.Dur <= 0)
             return;
         local def = M.Mounts[rec.Mount];
-        if (M.Families[def.Family].LimitWeight && M.getWeight(raw) > M.WeightLimit)
+        if (M.getEffectiveMountProps(def.ID).LimitWeight && M.getWeight(raw) > M.WeightLimit)
             return;
 
         // Strip any horsemanship perks per §4.7.

@@ -121,6 +121,7 @@ M.decideOutcome <- function( _entry, _victory, _riderAlive )
 M.makeWreck <- function( _record )
 {
     _record.Wreck = true;
+    _record.OwnershipState <- "wreck_dropped";
     _record.Dur = ::Math.max(1, _record.DurMax * this.Settlement.WreckDurability / 100);
     return _record;
 };

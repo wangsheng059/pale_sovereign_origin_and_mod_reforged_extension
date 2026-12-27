@@ -214,6 +214,13 @@
         }
     ];
 
+    livingSpecs.push({
+        TypeKey = "WildGiantSpider", EntityKey = "WildGiantSpider", Species = "wild_giant_spider", ID = "accessory.pale_pet_wild_giant_spider",
+        Name = "驯服的暗洞巨蛛", LeashName = "巨蛛束索", Desc = "可放出作战，也可上鞍，成为一头三阶暗洞巨蛛。",
+        Value = 1750, Strength = 58, SkillIcon = "skills/pale_giant_spider_bite.png", SkillIconSW = "skills/pale_giant_spider_bite_sw.png",
+        Sounds = ["sounds/enemies/dlc2/giant_spider_hurt_01.wav"], Fallback = [310,140,85,128,76,0,16,14],
+        Level11Quirks = ["scripts/skills/perks/perk_nine_lives","scripts/skills/perks/perk_crippling_strikes"]
+    });
     foreach (sp in livingSpecs)
     {
         if (!(sp.TypeKey in C.TypeList))
@@ -230,7 +237,7 @@
                 Name = function() { return spName; },
                 NameUnleashed = sp.LeashName,
                 Description = sp.Desc,
-                DescriptionUnleashed = sp.LeashName + "（该飞兽已放至战场上空）。",
+                DescriptionUnleashed = sp.Species == "wild_giant_spider" ? "暗洞巨蛛正在战斗。" : sp.LeashName + "（该飞兽已放至战场上空）。",
                 IconLeashed = ::AC_PH_Compat.makeFlightPetIconFn(sp.Species),
                 IconUnleashed = "tools/hound_01_leash_70x70.png",
                 Value = sp.Value,
@@ -334,9 +341,9 @@
                     Type = tIdx,
                     Name = function() { return dName; },
                     NameUnleashed = "棺椁",
-                    Description = "一具封存着受死灵法术束缚的【" + dName + "】的木棺。可在战斗中放出腾空助战，也可在坐骑面板 1 对 1 上鞍转为同种亡灵飞行坐骑。",
-                    DescriptionUnleashed = "棺盖已启，受缚的亡灵飞兽正在战场上空为你而战。",
-                    IconLeashed = function( _v ) { return "tools/bgp_necro_vessel_70x70.png"; },
+                    Description = sp.Species == "wild_giant_spider" ? "一具封存着亡灵暗洞巨蛛的木棺。可上鞍转为骸骨巨蛛。" : "一具封存着受死灵法术束缚的【" + dName + "】的木棺。可在战斗中放出腾空助战，也可在坐骑面板 1 对 1 上鞍转为同种亡灵飞行坐骑。",
+                    DescriptionUnleashed = "棺盖已启，受缚的亡灵野兽正在为你而战。",
+                    IconLeashed = sp.Species == "wild_giant_spider" ? ::AC_PH_Compat.makeFlightPetIconFn("undead_giant_spider") : function( _v ) { return "tools/bgp_necro_vessel_70x70.png"; },
                     IconUnleashed = "tools/bgp_necro_vessel_empty_70x70.png",
                     Value = 1500,
                     PartyStrength = sp.Strength,
@@ -382,7 +389,7 @@
                         Role = "mount",
                         Group = "",
                         Category = "beast",
-                        Reason = dName + "本身可上鞍作为亡灵飞行坐骑，不可再配骑"
+                        Reason = dName + "本身可上鞍，不可再配骑"
                     };
                 }
             }
@@ -571,6 +578,7 @@
     local prevResolve = C.resolveTameType;
     C.resolveTameType = function( _entity )
     {
+        if (_entity == null || ::MSU.isNull(_entity) || _entity.getFlags().get("FH_Summoned") == true) return null;
         local ret = prevResolve.call(this, _entity);
         if (ret != null || _entity == null)
             return ret;
@@ -584,6 +592,7 @@
             if (("WildWyvernYoung" in ET) && et == ET.WildWyvernYoung) return TL.WildWyvernYoung;
             if (("WildWyvern" in ET) && et == ET.WildWyvern) return TL.WildWyvern;
             if (("WildGryphon" in ET) && et == ET.WildGryphon) return TL.WildGryphon;
+            if (("WildGiantSpider" in ET) && et == ET.WildGiantSpider && !_entity.getFlags().has("undead")) return TL.WildGiantSpider;
             if (("WildEagle" in ET) && et == ET.WildEagle) return TL.WildEagle;
             if (("FrostEagle" in ET) && et == ET.FrostEagle) return TL.FrostEagle;
             if (("BPAshVulture" in ET) && et == ET.BPAshVulture) return TL.BPAshVulture;

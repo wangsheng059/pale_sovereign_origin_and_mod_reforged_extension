@@ -467,8 +467,26 @@ local function selectScene( _combatID, _tile, _enemies, _parties, _atDavkulCamp,
     return "Field";
 }
 
+local fhScenes = {
+    court = ["巢穴供给地精骑兵。先断蛛丝和猎蝠，王庭就得派更多步兵守门。", "豪华鞍甲上刻着一串刻痕，那是地精为每头归巢巨兽留下的记号。"],
+    citadel = ["家族的旗帜插在主堡上。守军会分批入场，留一队人盯着城门。", "军械库能再开炉，战死的老兵却没有那么快补回来。"],
+    city = ["城邦的臼炮需要硫磺，御林骑手需要猛禽。两种补给都得经过商路。", "沙海吞没了车辙，城门下的账房还在清点没有回来的商队。"],
+    hunt = ["看清来路和退路。护卫若能把辎重送抵目的地，敌军很快就会整装再战。", "有人在捡拾散落的货物，有人在为失去同伴的驮兽解开缰绳。"],
+    aerie = ["腾空可以越过障碍，落地仍需一块空地。留意敌人的投网和弩箭。", "折翼的战兽正沿坡道慢慢下来，骑手牵着缰绳，一步也不敢催。"]
+};
 S.battleLoadingScene <- function( _properties, _pos = null, _paleOrigin = true )
 {
+    local chosen = null;
+    if (_properties != null && "FH_Scene" in _properties) chosen = _properties.FH_Scene;
+    if (chosen == null && "FH" in S && S.FH.Ready && S.FH.Active != null && "Scene" in S.FH.Active) chosen = S.FH.Active.Scene;
+    if (chosen == null && _properties != null && "Parties" in _properties && _properties.Parties != null)
+        foreach (p in _properties.Parties)
+        {
+            if (p == null || ::MSU.isNull(p) || !("getFlags" in p)) continue;
+            local tag = p.getFlags().get("FH_Scene");
+            if (tag != null && tag in fhScenes) { chosen = tag; break; }
+        }
+    if (chosen != null && chosen in fhScenes) return "fh_" + (_paleOrigin ? "pale_" : "") + chosen;
     if (_properties != null)
     {
         local opponents = _properties.Entities.filter(@(_, troop) hasTroopScript(troop)
@@ -524,6 +542,14 @@ S.battleLoadingScene <- function( _properties, _pos = null, _paleOrigin = true )
 S.battleLoadingData <- function( _entering, _scene )
 {
     local direction = _entering ? 0 : 1;
+    if (typeof _scene == "string" && _scene.find("fh_") == 0)
+    {
+        local suffix = _scene.slice(_scene.find("fh_pale_") == 0 ? 8 : 3);
+        if (suffix in fhScenes) return {
+            imagePath = "ui/screens/pale_sovereign_battle_" + _scene + (_entering ? "_in.jpg" : "_out.jpg"),
+            text = fhScenes[suffix][direction], PaleSovereignTitle = _entering ? "战前军令" : "战后手记"
+        };
+    }
     local slot = (_scene in scenes) ? scenes[_scene][direction] : fieldScreens[direction];
     local key = (_scene in scenes ? _scene : "Field") + ":" + direction;
     local cover = pickCover(key, slot.Covers);

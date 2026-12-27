@@ -21,7 +21,7 @@ this.pale_soul_elite_effect <- ::inherit("scripts/skills/skill", {
                 + (actor.getFlags().has("ghost") ? "；击杀它并赢得战斗后，可将其灵魂注入勇士。" : "；胜利且头颅完整后，可将其灵魂注入勇士。")
             : "生命不高于 " + S.markThreshold()
                 + "% 时，导师可用「缚魂锁链」锚定它；胜利且头颅完整后，可将其灵魂注入勇士。";
-        local species = S.soulSpecies(::IO.scriptFilenameByHash(actor.ClassNameHash));
+        local species = S.soulSpeciesOfActor(actor);
         if (species > 0 && species < S.Souls.len())
             text += "\n\n吞魂可得：【" + S.Souls[species].Name + "】" + S.Souls[species].Desc;
         local inherit = S.inheritPreview(actor);

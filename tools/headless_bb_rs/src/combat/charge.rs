@@ -199,7 +199,15 @@ fn collision(a: &FlatActor, target: &FlatActor, m: &MountState, mode: ChargeMode
             input.turned = false;
         }
     }
-    ram(m, &input)
+    let mut result = ram(m, &input);
+    if !input.spectral && a.mount.riding {
+        let mut bonuses = a.soul;
+        bonuses.strides = bonuses.strides.saturating_add(input.distance.max(0) as u8).min(4);
+        let factor = (1.0 + bonuses.steps_bonus()) * if a.soul.has(SOUL_ROYAL_GRYPHON) { 1.15 } else { 1.0 };
+        result.total = (result.total as f32 * factor).floor() as i32;
+        result.braced_total = (result.braced_total as f32 * factor).floor() as i32;
+    }
+    result
 }
 
 /// The free weapon attack of a charge (`M.getChargeAttack`, or primary melee attack for solo flyers).
@@ -869,6 +877,7 @@ impl Charge {
     }
 
     fn finish(&self, b: &mut FlatBattleState) {
+        if self.ram_done || self.weapon_rolled { b.actors[self.rider].soul.strides = 0; }
         let killed = !b.actors[self.target].alive();
         let fit = self.rider_fit(b);
         if self.mode == ChargeMode::Dive && b.actors[self.rider].alive() {
@@ -899,6 +908,10 @@ impl Charge {
 pub fn execute_charge(b: &mut FlatBattleState, uid: usize, plan: &ChargePlan) -> bool {
     let Some(attack) = charge_attack(b, uid) else { return false };
     let (ap, fatigue, weapon_fatigue, mount_fat) = charge_cost(b, uid, &attack, plan.spectral);
+    let mut approach = b.actors[uid].soul;
+    approach.step(plan.len as u8, b.round);
+    let fatigue = approach.attack_fatigue(fatigue);
+    let weapon_fatigue = approach.attack_fatigue(weapon_fatigue);
     if !can_charge(b, uid, plan.spectral) {
         return false;
     }
@@ -1057,6 +1070,7 @@ pub fn execute_charge(b: &mut FlatBattleState, uid: usize, plan: &ChargePlan) ->
     input.pincer = pincer;
     let impact = collision(&b.actors[uid], &b.actors[plan.target], &synth_mount, plan.mode, input);
     let was_staggered = b.actors[plan.target].stagger_turns > 0;
+    b.actors[uid].soul.step(plan.len as u8, b.round);
     charge.ram_done = true;
     fixed_hit(b, uid, plan.target, impact.total, 0.2, true);
     if charge.rider_fit(b) && charge.target_fit(b) {
@@ -1494,7 +1508,7 @@ pub fn execute_web(b: &mut FlatBattleState, uid: usize, target: usize) -> bool {
         a.mount.add_fat(FAT_WEB);
         a.mount.webs_left -= 1;
         a.mount.web_cooldown = 2;
-        a.mount.breed == MountBreed::VenomfangSpider
+        a.mount.web_poison || a.mount.breed == MountBreed::VenomfangSpider
     };
     let hit = super::flight::resolve_net_or_web_hit(b, uid, target, true);
     if hit && venom && b.actors[target].alive() {

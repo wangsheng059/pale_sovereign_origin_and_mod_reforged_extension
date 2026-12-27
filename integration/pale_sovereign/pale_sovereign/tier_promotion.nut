@@ -241,7 +241,7 @@ S.buildMountPreviewVisual <- function( _rec, _preferAir = false )
         {
             if (k.find("test_") == 0)
                 continue;
-            if (!this.isMountFlyingForPromo(k))
+            if (k != "giant_spider" && k != "undead_giant_spider" && !this.isMountFlyingForPromo(k))
                 groundIds.push(k);
         }
         groundIds.sort();
@@ -252,6 +252,7 @@ S.buildMountPreviewVisual <- function( _rec, _preferAir = false )
             family = def.Family,
             variant = varIdx,
             sheetIndex = (sIdx != null && groundIds.len() == 37) ? sIdx : -1,
+            giantSpider = mid == "giant_spider" ? 0 : (mid == "undead_giant_spider" ? 4 : -1),
             armorID = armorID,
             armorVariant = armorVar,
             fallbackIcon = fallbackIcon

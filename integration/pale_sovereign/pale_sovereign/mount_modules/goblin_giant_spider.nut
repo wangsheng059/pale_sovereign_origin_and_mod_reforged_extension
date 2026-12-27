@@ -1,0 +1,56 @@
+local S = ::PaleSovereign, M = S.Mounts, MC = S.Mounts.Content;
+foreach (id in ["spider", "rotten_spider", "venomfang_spider", "undead_spider"])
+{
+    M.Mounts[id].WebMaxUses <- M.Mounts[id].Tier >= 2 ? 2 : 1;
+    M.Mounts[id].WebPoison <- id == "venomfang_spider";
+}
+foreach (dead in [false,true])
+{
+    local id = dead ? "undead_giant_spider" : "giant_spider";
+    M.registerMount(id, {
+        Family = "spider", Tier = 3, Undead = dead, Durability = dead ? 72 : 86, Value = dead ? 2250 : 1750,
+        Name = dead ? "骸骨巨蛛" : "暗洞巨蛛", SizeClass = 7, Icon = "mounts/pale_mount_" + id + "_70x70.png",
+        Description = dead ? "枯骨在蛛丝的牵引下伸缩，能够驮着重甲骑手从泥沼中悄然逼近。" : "王庭的驯兽手从毒沼深处带回的巨蛛。厚实的背甲足以支撑全副武装的骑手。",
+        TraitText = ["骑手甲重不限，按装备和鞍甲判定轻重骑", "带毒吐网每场 3 次，冷却 2 回合", "林沼无阻，畏火，坠马不茫然"],
+        SkeletalPiercingResist = dead, Share = 30, LimitWeightOverride = false, LightOverride = "armor", NoDaze = true,
+        WebMaxUses = 3, WebPoison = true, BaseMountFatigue = 93, BaseMountRecovery = dead ? 16 : 15,
+        FireLossMult = dead ? M.Mounts.undead_spider.FireLossMult : 1.0
+    });
+    if (dead) M.Mounts[id].TraitText.push("枯骨抗穿刺，畏圣");
+}
+M.MountVariantNames.giant_spider <- ["玄甲蛛后","毒碧斑蛛","岩灰巨蛛","血纹暗蛛"];
+M.MountVariantNames.undead_giant_spider <- ["苍骨幽蛛","磷绿冥蛛","霜骸巨蛛","焦骨暗蛛"];
+M.registerArmor("giant_spider_chitin_armor", {
+    Name = "巨蛛黑曜壳甲", Families = ["spider"], Class = "heavy", Armor = 95, MinTier = 3,
+    BoneRepairIfUndead = true, Value = 1400, Icon = "mounts/armor/pale_marmor_giant_spider_chitin_armor.png",
+    Description = "层层黑曜甲片护住巨蛛的头胸部。甲值归零时，隔热层随之脱落。",
+    TraitText = ["完好时免除畏火额外损失，坐骑火伤耐久损耗 −25%", "只能装在暗洞巨蛛或骸骨巨蛛上"]
+});
+MC.BoneBindMap.giant_spider <- "undead_giant_spider";
+MC.ForgeRecipes.push({ Key = "undead_giant_spider", Kind = "mount", Output = "undead_giant_spider", MinCastle = 3,
+    ReqMount = null, ReqWreck = false, Reserve = 14, Money = 2800, Items = [["pale_jade",1],["spider_silk",4]] });
+M.giantShellIntact <- function( state )
+{
+    return state != null && state.Record != null && state.Record.Armor == "giant_spider_chitin_armor" && state.Record.ArmorVal > 0;
+};
+M.webLimit <- function( state, actor = null )
+{
+    if (state == null || state.Mount == null) return 0;
+    local n = "WebMaxUses" in state.Mount ? state.Mount.WebMaxUses : (state.Mount.Tier >= 2 ? 2 : 1);
+    return actor != null && actor.getFlags().get("FH_ShortWeb") == true ? ::Math.min(n,2) : n;
+};
+M.poisonWeb <- @(state) state != null && state.Mount != null && "WebPoison" in state.Mount && state.Mount.WebPoison;
+
+local FC = S.FlightContent;
+FC.registerEntity("WildGiantSpider","暗洞巨蛛","暗洞巨蛛","wild_giant_spider_orientation",::Const.FactionType.Beasts,{
+    Unit = { ID = "Unit.Pale.WildGiantSpider", Troop = "WildGiantSpider", Figure = "figure_spider_01" },
+    Strength = 58, Cost = 58, Row = 0, Script = "scripts/entity/tactical/enemies/wild_giant_spider", Variant = 1,
+    NameList = ["暗沼之牙","黑水猎手","浊池织母","吞灯者"], TitleList = null
+},{
+    XP = 420, Hitpoints = 310, Stamina = 140, Bravery = 85, Initiative = 128, MeleeSkill = 76, RangedSkill = 0, MeleeDefense = 16,
+    RangedDefense = 14, ActionPoints = 9, FatigueEffectMult = 1.0, MoraleEffectMult = 1.0, Armor = [135,110], FatigueRecoveryRate = 20, Reach = 7
+},true);
+FC.queueDynamicUnit({ ID = "Unit.Pale.WildGiantSpider", Troop = "WildGiantSpider", Figure = "figure_spider_01" });
+M.Pets.SaddleRules.WildGiantSpider <- { Base = "giant_spider", Upgraded = "giant_spider", Undead = false, Label = "暗洞巨蛛" };
+M.Pets.SaddleRules.BGP_wild_giant_spider <- { Base = "undead_giant_spider", Upgraded = "undead_giant_spider", Undead = true, Label = "骸骨巨蛛" };
+M.Coffins.PrototypeRules.wild_giant_spider <- { Role = "mount", Group = "", Category = "beast", Reason = "骸骨巨蛛本身可上鞍，不可再配骑。" };
