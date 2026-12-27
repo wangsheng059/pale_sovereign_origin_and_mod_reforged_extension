@@ -202,15 +202,11 @@ this.pale_mount_vulture_ember <- ::inherit("scripts/skills/skill", {
         if ("PaleSovereign" in ::getroottable() && "playFlightSkillFX" in ::PaleSovereign)
             ::PaleSovereign.playFlightSkillFX("vulture_ember", _user.isPlacedOnMap() ? _user.getTile() : null, _targetTile);
 
+        // A lethal hit or a forced landing cannot change which layer was targeted.
+        local targetAirborne = ::PaleSovereign.Flight.isAirborne(target);
         local hit = this.attackEntity(_user, target);
-        if (hit && ("spawnFireOnTile" in ::Tactical.State))
-        {
-            local targetAirborne = target != null && !::MSU.isNull(target) && "Flight" in ::PaleSovereign && ::PaleSovereign.Flight.isAirborne(target);
-            if (!targetAirborne)
-            {
-                try { ::Tactical.State.spawnFireOnTile(_targetTile, _user.isPlayerControlled(), true); } catch (_e) {}
-            }
-        }
+        if (hit && !targetAirborne)
+            ::PaleSovereign.Flight.igniteGround(_targetTile, _user);
         _user.getSkills().update();
         return hit;
     }

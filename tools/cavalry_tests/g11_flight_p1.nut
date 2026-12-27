@@ -2348,6 +2348,69 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         _next();
     }
 
+    local function test_180_fire_skills( _arena, _next )
+    {
+        T.caseRun(180, "test_180_terrain_fire_and_air_targets", function(c)
+        {
+            local x = _arena.X + 3, y = _arena.Y + 3;
+            local air = spawnMountedFlyer("royal_gryphon", null, ::Const.Faction.Enemy, x, y);
+            local ground = T.spawnUnit("scripts/entity/tactical/enemies/bandit_thug", ::Const.Faction.Enemy, x + 1, y, false);
+            local user = spawnMountedFlyer("ash_vulture", null, ::Const.Faction.Player, x + 3, y);
+            foreach (u in [ground, air]) setExactHP(u, 350);
+            local a = air.getTile(), g = ground.getTile(), empty = ::Tactical.getTileSquare(x, y + 1);
+            local fire = ::new("scripts/skills/actives/pale_flamewing_breath");
+            user.getSkills().add(fire);
+            local seen = [];
+            fire.attackEntity <- function( u, victim, allow = true ) { seen.push(victim.getID()); return true; };
+            fire.getAffectedTiles <- function( o, t ) { return [g, a, empty]; };
+            local saveFX = F.isFXEnabled, err = null;
+            F.isFXEnabled = function() { return false; };
+            try
+            {
+                local ah = air.getHitpoints(), gh = ground.getHitpoints();
+                c.ok(fire.onUse(user, g), "cast on the ground");
+                c.eq(seen.len(), 1, "no splash on a flyer");
+                c.eq(seen[0], ground.getID(), "ground target attacked");
+                c.eq(air.getHitpoints(), ah, "native immediate fire spares flyers");
+                c.ok(ground.getHitpoints() < gh, "native fire affects a ground occupant");
+                foreach (tile in [g, a, empty])
+                {
+                    c.eq(S.groundEffectKind(tile.Properties.Effect), "fire", "ground under the cone burns with FX off");
+                    if (tile.Properties.Effect != null) ::Tactical.Entities.removeTileEffect(tile);
+                }
+                seen.clear();
+                fire.onUse(user, a);
+                c.eq(seen.len(), 1, "one air target");
+                c.eq(seen[0], air.getID(), "air target attacked");
+                foreach (tile in [g, a, empty]) c.eq(tile.Properties.Effect, null, "air cone leaves no ground fire");
+                foreach (name in ["pale_vulture_ember", "pale_mount_vulture_ember"])
+                {
+                    local ember = user.getSkills().getSkillByID("actives." + name);
+                    if (ember == null)
+                    {
+                        ember = ::new("scripts/skills/actives/" + name);
+                        user.getSkills().add(ember);
+                    }
+                    local hit = false;
+                    ember.attackEntity <- function( u, victim, allow = true ) { return hit; };
+                    c.eq(ember.onUse(user, g), false, name + " misses");
+                    c.eq(g.Properties.Effect, null, name + " miss leaves no fire");
+                    hit = true;
+                    c.ok(ember.onUse(user, a), name + " hits in the air");
+                    c.eq(a.Properties.Effect, null, name + " air hit leaves no fire");
+                    c.ok(ember.onUse(user, g), name + " hits on the ground");
+                    c.eq(S.groundEffectKind(g.Properties.Effect), "fire", name + " ground hit ignites");
+                    if (g.Properties.Effect != null) ::Tactical.Entities.removeTileEffect(g);
+                }
+            }
+            catch (e) { err = e; }
+            F.isFXEnabled = saveFX;
+            foreach (u in [ground, air, user]) T.despawnUnit(u);
+            if (err != null) throw err;
+        });
+        _next();
+    }
+
     local function test_171_same_layer_neighbors( _arena, _next )
     {
         T.caseRun(171, "test_171_same_layer_neighbors", function(c)
@@ -2530,6 +2593,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                     function(next) { test_106_crash_falls_6_scenarios_and_stun_sleep(arena, next); },
                     function(next) { test_173_aloft_knock_out(arena, next); },
                     function(next) { test_174_delayed_bombs(arena, next); },
+                    function(next) { test_180_fire_skills(arena, next); },
                     function(next) { test_107_unified_4quadrant_charge_spectral_and_wheel(arena, next); },
                     function(next) { test_167_mounted_dive_effects(arena, next); },
                     function(next) { test_108_antiair_wingspan_nets_eagle_vulture_and_fire(arena, next); },

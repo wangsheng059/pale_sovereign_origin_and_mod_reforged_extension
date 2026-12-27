@@ -420,6 +420,19 @@ local withHiddenOccupiedTiles = function( _tiles, _fn )
     return ret;
 };
 
+// The tactical state is a WeakTableRef. The native fire helper creates persistent
+// terrain and can also hit its occupant immediately, including a flyer above it.
+F.igniteGround <- function( _tile, _user )
+{
+    if (_tile == null || _user == null)
+        return;
+    local state = unwrap(::Tactical.State);
+    if (state == null)
+        return;
+    local aloft = _tile.IsOccupiedByActor && F.isAirborne(_tile.getEntity());
+    state.spawnFireOnTile(_tile, _user.isPlayerControlled(), !aloft);
+};
+
 // ───────────────────────── §2.9.5 ① Tile-Level ZoC & IsOccupiedByActor Override (::TacticalTile) ─────────────────────────
 if ("TacticalTile" in ::getroottable())
 {

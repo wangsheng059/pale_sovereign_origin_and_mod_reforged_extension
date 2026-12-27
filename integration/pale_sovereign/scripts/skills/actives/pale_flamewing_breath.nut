@@ -176,29 +176,6 @@ this.pale_flamewing_breath <- ::inherit("scripts/skills/skill", {
         local anyHit = false;
         foreach (t in tiles)
         {
-            if (!_user.isHiddenToPlayer() || t.IsVisibleForPlayer)
-            {
-                local pBrush = ::doesBrushExist("pale_fx_flamewing_breath_jet") ? "pale_fx_flamewing_breath_jet" : "fire_01";
-                try
-                {
-                    for (local i = 0; i < ::Const.Tactical.FireParticles.len(); ++i)
-                    {
-                        local ep = ::Const.Tactical.FireParticles[i];
-                        ::Tactical.spawnParticleEffect(false, ep.Brushes, t, ep.Delay, ep.Quantity, ep.LifeTimeQuantity, ep.SpawnRate, ep.Stages);
-                    }
-                    if (::doesBrushExist(pBrush))
-                    {
-                        ::Tactical.spawnProjectileEffect(pBrush, originTile, t, 1.0, 1.1, false, false);
-                    }
-                }
-                catch (_e) {}
-            }
-
-            if (!targetLayerAir && ("spawnFireOnTile" in ::Tactical.State))
-            {
-                try { ::Tactical.State.spawnFireOnTile(t, _user.isPlayerControlled(), true); } catch (_e) {}
-            }
-
             if (t.IsOccupiedByActor)
             {
                 local ent = t.getEntity();
@@ -212,6 +189,8 @@ this.pale_flamewing_breath <- ::inherit("scripts/skills/skill", {
                     }
                 }
             }
+            if (!targetLayerAir)
+                ::PaleSovereign.Flight.igniteGround(t, _user);
         }
         return anyHit || tiles.len() > 0;
     }
