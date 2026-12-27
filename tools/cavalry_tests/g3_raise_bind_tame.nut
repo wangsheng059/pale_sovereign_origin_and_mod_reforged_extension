@@ -331,7 +331,9 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         local function inspect( u, name, skin )
         {
             local tile = u.getTile();
-            c.ok(!u.m.IsRaising && u.isAttackable(), name + " completed the native rise");
+            c.ok(!u.m.IsRaising && u.isAttackable(), name + " rise=" + u.m.IsRaising + " target=" + u.isAttackable()
+                + " elapsed=" + (::Time.getVirtualTimeF() - u.m.RenderAnimationStartTime)
+                + " duration=" + (::Const.Combat.ResurrectAnimationTime * u.m.RenderAnimationSpeed));
             c.ok(::Math.abs(u.getPos().X - tile.Pos.X) < 1 && ::Math.abs(u.getPos().Y - tile.Pos.Y) < 1,
                 name + " rendered at its own hex: dy=" + (u.getPos().Y - tile.Pos.Y));
             foreach (id in ["body", "head", "injury"])
