@@ -19,7 +19,19 @@ M.trackMount <- function( _actor, _state )
 {
     local uid = _state.Record.UID;
     if (uid in this.Battle.Ledger)
-        return this.Battle.Ledger[uid];
+    {
+        local entry = this.Battle.Ledger[uid];
+        // A reserve may subsequently deploy. Only its own rider can promote it,
+        // and the ledger must then follow the live record, including damage.
+        if (!entry.InBattle && !_state.Temporary && entry.OwnerID == _actor.getID())
+        {
+            entry.InBattle = true;
+            entry.Record = _state.Record;
+            entry.State = _state;
+            entry.Champion = _actor.m.IsMiniboss;
+        }
+        return entry;
+    }
     local side = "other";
     if (!_state.Temporary)
     {
@@ -239,6 +251,10 @@ mod.hook("scripts/states/tactical_state", function(q)
     {
         M.Battle = M.newBattle();
         __original();
+        // A dead foot soldier has left the roster by gatherLoot. Preserve the
+        // mount and armor left in camp before any casualties can be removed.
+        if (!this.isScenarioMode() && ("Assets" in ::World) && ::World.Assets != null)
+            M.trackReserves();
     };
 
     q.gatherLoot = @(__original) function()

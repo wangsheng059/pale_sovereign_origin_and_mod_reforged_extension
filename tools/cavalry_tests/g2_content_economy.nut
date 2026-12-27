@@ -2810,6 +2810,21 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             local dummySpec = clone ::Const.World.Spawn.Troops.BanditThug;
             dummySpec.Faction <- ::Const.Faction.Enemy;
             dummySpec.Variant <- 0;
+            // A mounted survivor and a brother who keeps his horse in camp.
+            local onFoot = ::World.getPlayerRoster().create("scripts/entity/tactical/player");
+            local onHorse = ::World.getPlayerRoster().create("scripts/entity/tactical/player");
+            foreach (bro in [onFoot, onHorse])
+            {
+                bro.setStartValuesEx(["sellsword_background"]);
+                bro.m.Level = 5;
+                bro.getSkills().update();
+            }
+            onFoot.setPlaceInFormation(3);
+            onHorse.setPlaceInFormation(4);
+            local camp = M.newRecord("warhorse", { Dur = 43, Rides = false, Armor = "linen_caparison", ArmorUID = M.newUID("a"), ArmorVal = 17 });
+            local deployed = M.newRecord("nag", { Dur = 27 });
+            M.bind(onFoot, camp);
+            M.bind(onHorse, deployed);
             T.startFlatCombat(_ws, "CavTest_G2", [dummySpec], function( _ts )
             {
                 local arena = T.prepareFlatArena(12, 9);
@@ -2821,8 +2836,28 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                     function(next) { test_56_banshee_soul_chain(arena, next); }
                 ], function()
                 {
-                    _done(_ts);
+                    T.caseRun(168, "test_168_reserves_at_battle_entry", function(c)
+                    {
+                        c.ok(onFoot.isPlacedOnMap() && onHorse.isPlacedOnMap(), "both test brothers deployed");
+                        c.ok(camp.UID in M.Battle.Ledger && !M.Battle.Ledger[camp.UID].InBattle, "camp mount registered before death");
+                        c.ok(deployed.UID in M.Battle.Ledger && M.Battle.Ledger[deployed.UID].InBattle, "real rider promoted to active entry");
+                        local foe = T.spawnUnit("scripts/entity/tactical/enemies/bandit_thug", ::Const.Faction.Enemy, arena.X + 3, arena.Y + 3, false);
+                        onFoot.kill(foe, foe.getSkills().getAttackOfOpportunity(), ::Const.FatalityType.Decapitated, true);
+                        c.eq(onFoot.isAlive(), false, "foot owner died");
+                        M.getState(onHorse).Record.Dur = 19;
+                    });
+                    T.finishCombatAndContinue(_ts);
                 });
+            }, function()
+            {
+                T.caseRun(169, "test_169_reserves_after_actual_settlement", function(c)
+                {
+                    c.eq(countUIDOwnership(camp.UID), 1, "dead brother's camp mount retrieved exactly once");
+                    c.eq(countUIDOwnership(camp.ArmorUID), 1, "attached camp armor retrieved exactly once");
+                    c.eq(countUIDOwnership(deployed.UID), 1, "mounted survivor kept one mount");
+                    c.eq(M.getBoundRecord(onHorse).Dur, 19, "actual damage survives return to world");
+                });
+                _done();
             });
         }
     });
