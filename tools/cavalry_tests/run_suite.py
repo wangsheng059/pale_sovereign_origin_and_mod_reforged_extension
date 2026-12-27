@@ -116,7 +116,7 @@ GROUPS = {
     },
     "g14": {
         "file": "g14_flight_p3_p4.nut",
-        "title": "P3+P4 Consolidated Flight Content: 26 Mounts, 12 Wing Bardings, 19 Entities, Skills, Materials/Taxidermy, Taming 95+, Arena 1-8, UI, 91 WAVs & 3600+ Brushes",
+        "title": "P3+P4 Consolidated Flight Content: 27 Mounts, 12 Wing Bardings, 19 Entities, Skills, Materials/Taxidermy, Taming 95+, Arena 1-8, UI, 91 WAVs & 3600+ Brushes",
         "timeout": 540,
     },
     "g15": {
@@ -1356,6 +1356,46 @@ def plan_b_receipt_errors(rows: list[dict]) -> list[str]:
     return []
 
 
+def flight_balance_errors(pairs: list[dict]) -> list[str]:
+    """Rebuild the three combat power ratios from independent per-leg HP receipts."""
+    roles = ("fly_melee", "grd_melee", "fly_grounded", "ranged_fly_vs_ground")
+    expected = {("p34_bal_" + role, seed, leg) for role in roles
+                for seed in (range(34201, 34207) if role == roles[-1] else [34101, 34102]) for leg in ("AB", "BA")}
+    totals = dict.fromkeys((*roles[:3], "fly_ranged", "grd_ranged"), 0.0)
+    try:
+        for row in pairs:
+            if "leg" not in row:
+                continue
+            key = (row["scenario"], int(row["seed"]), row["leg"])
+            if key not in expected:
+                return ["duplicate or unexpected flight matchup"]
+            expected.remove(key)
+            if int(row["rounds"]) < 4 and min(int(row["aliveL"]), int(row["aliveR"])) > 0:
+                return ["unfinished flight matchup"]
+            left = float(row["hpL"]) / float(row["maxL"])
+            right = float(row["hpR"]) / float(row["maxR"])
+            if not (0 <= left <= 1 and 0 <= right <= 1):
+                return ["invalid surviving HP fraction"]
+            role = key[0].removeprefix("p34_bal_")
+            diff = (left - right) if key[2] == "AB" else (right - left)
+            if role == roles[-1]:
+                totals["fly_ranged"] += 1.5 + diff
+                totals["grd_ranged"] += 1.5 - diff
+            else:
+                totals[role] += 1.5 + diff
+        if expected:
+            return ["missing flight matchup"]
+        for label, air, ground in [("melee", "fly_melee", "grd_melee"), ("ranged", "fly_ranged", "grd_ranged"),
+                                   ("grounded", "fly_grounded", "grd_melee")]:
+            ratio = totals[air] / totals[ground]
+            summary = [r for r in pairs if r.get("scenario") == f"p34_bal_{label}_fly_vs_ground_ratio"]
+            if len(summary) != 1 or not abs(ratio - float(summary[0]["ratio"])) <= 0.0006:
+                return [f"inconsistent {label} flight combat power ratio"]
+    except (TypeError, KeyError, ValueError, ZeroDivisionError):
+        return ["incomplete flight battle receipt"]
+    return []
+
+
 def evidence_errors(group_id: str, cases: list[dict], pairs: list[dict], raw: str) -> list[str]:
     """A completion marker alone is not proof that a group's cases actually ran."""
     errors = []
@@ -1391,9 +1431,11 @@ def evidence_errors(group_id: str, cases: list[dict], pairs: list[dict], raw: st
                 errors.append(f"incomplete death coverage for #{case['num']}")
     elif group_id == "g13":
         errors.extend(plan_b_receipt_errors(pairs))
-    elif group_id in {"g12", "g14"}:
+    elif group_id == "g14":
+        errors.extend(flight_balance_errors(pairs))
+    elif group_id == "g12":
         legs = [(p.get("scenario"), p.get("seed"), p["leg"]) for p in pairs if "leg" in p]
-        expected = 6 if group_id == "g12" else 16
+        expected = 6
         keys = {(scenario, seed) for scenario, seed, _ in legs if scenario and seed}
         if len(legs) != expected or len(keys) * 2 != expected or set(legs) != {
                 (scenario, seed, side) for scenario, seed in keys for side in ("AB", "BA")}:

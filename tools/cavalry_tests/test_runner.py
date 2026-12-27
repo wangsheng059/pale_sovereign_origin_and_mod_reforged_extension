@@ -69,14 +69,30 @@ class RunnerTests(unittest.TestCase):
         self.assertEqual(runner.evidence_errors("g9", cases, [], raw), [])
         cases[-1]["detail"] = "checks=23 units=4 deaths=6"
         self.assertTrue(runner.evidence_errors("g9", cases, [], raw))
-        for group, seeds in (("g12", 3), ("g14", 8)):
-            cases = [dict(num=n, status="PASS") for n in runner.expected_case_ids(group)]
-            raw = f"[CAV_TEST][GROUP_DONE] group={group} pass={len(cases)} fail=0 total={len(cases)}"
-            legs = [dict(scenario="sample", seed=str(i), leg=side) for i in range(seeds) for side in ("AB", "BA")]
-            self.assertEqual(runner.evidence_errors(group, cases, legs, raw), [])
-            self.assertTrue(runner.evidence_errors(group, cases, legs[:-1], raw))
-            legs[-1]["seed"] = "63"
-            self.assertTrue(runner.evidence_errors(group, cases, legs, raw))
+        group = "g12"
+        cases = [dict(num=n, status="PASS") for n in runner.expected_case_ids(group)]
+        raw = f"[CAV_TEST][GROUP_DONE] group={group} pass={len(cases)} fail=0 total={len(cases)}"
+        legs = [dict(scenario="sample", seed=str(i), leg=side) for i in range(3) for side in ("AB", "BA")]
+        self.assertEqual(runner.evidence_errors(group, cases, legs, raw), [])
+        self.assertTrue(runner.evidence_errors(group, cases, legs[:-1], raw))
+        legs[-1]["seed"] = "63"
+        self.assertTrue(runner.evidence_errors(group, cases, legs, raw))
+
+    def test_flight_balance_rebuilt_from_six_ranged_and_six_melee_pairs(self):
+        rows = []
+        for role in ["fly_melee", "grd_melee", "fly_grounded", "ranged_fly_vs_ground"]:
+            seeds = range(34201, 34207) if role.startswith("ranged") else [34101, 34102]
+            for seed in seeds:
+                for side in ["AB", "BA"]:
+                    rows.append(dict(scenario=f"p34_bal_{role}", seed=seed, leg=side, rounds=4,
+                                     aliveL=2, aliveR=1, hpL=100, maxL=200, hpR=50, maxR=200))
+        for role in ("melee", "ranged", "grounded"):
+            rows.append(dict(scenario=f"p34_bal_{role}_fly_vs_ground_ratio", ratio="1.000"))
+        verify = runner.flight_balance_errors
+        self.assertFalse(verify(rows))
+        for bad in [rows[1:], rows + [rows[0]], rows[:-1], [dict(rows[0], hpL=70)] + rows[1:],
+                    [dict(rows[0], rounds=0)] + rows[1:], [dict(rows[0], maxL=0)] + rows[1:]]:
+            self.assertTrue(verify(bad))
 
     def test_all_current_groups_have_evidence(self):
         for group_id in runner.GROUPS:

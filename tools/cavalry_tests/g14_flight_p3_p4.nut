@@ -2902,7 +2902,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
     }
 
     // -------------------------------------------------------------------------
-    // #131: Core Faction Balance Mirror Battles (2 Seeds x AB/BA per Core Role: Melee/Charge 0.8-1.5x, Ranged <=2.0x, Grounded 0.5-1.1x)
+    // #131: Core Faction Balance Mirror Battles (2 melee and 6 ranged seeds, AB/BA: Melee/Charge 0.8-1.5x, Ranged <=2.0x, Grounded 0.5-1.1x)
     // -------------------------------------------------------------------------
     local function test_131_core_faction_balance_mirror_benchmarks( _arena, _next )
     {
@@ -3102,6 +3102,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             }
             prepareMirrorAI(u, isRng);
             u.getSkills().update();
+            u.setHitpoints(u.getHitpointsMax());
             return u;
         }
 
@@ -3126,7 +3127,9 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 jobs.push({ ID = "p34_bal_" + sr.Key, ScoreKeyL = null, ScoreKeyR = sr.Key, Seed = sd, Leg = "BA", Left = sr.Foe, Right = sr.Squad, SpanX = 6, MaxRounds = 4 });
             }
         }
-        foreach (sdR in [34201, 34202])
+        // Direct archer duels have much higher variance than the common-opponent
+        // melee fixtures. Keep the original two seeds and four fixed extra pairs.
+        foreach (sdR in [34201, 34202, 34203, 34204, 34205, 34206])
         {
             local flyRng = ["fly_ranged_t2", "fly_ranged_t2", "fly_ranged_t2"];
             local grdRng = ["grd_ranged_t2", "grd_ranged_t2", "grd_ranged_t2"];
@@ -3200,7 +3203,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             try { tsb.initNextRound(); } catch (eNR) { try { tsb.initNextTurn(true); } catch (eNT) {} }
             local startR = ::Time.getRound();
             // Use initial health even if later kills invalidate the actor reference.
-            local hpMaxL = 1.0, hpMaxR = 1.0;
+            local hpMaxL = 0.0, hpMaxR = 0.0;
             foreach (u in sideL) hpMaxL += u.getHitpointsMax();
             foreach (u in sideR) hpMaxR += u.getHitpointsMax();
 
@@ -3224,12 +3227,13 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                     local elapsed = ::Time.getRound() - startR;
                     c.ok(aliveL == 0 || aliveR == 0 || elapsed >= _job.MaxRounds,
                         _job.ID + " " + _job.Seed + " " + _job.Leg + " finished before the watchdog");
-                    // Effective combat power score: remaining HP fraction + damage-dealt fraction (bounded [0.25..2.0], low variance!)
+                    // Preserve the health fractions for an independent check of each ratio.
                     local scoreL = 0.5 + (hpL / hpMaxL) + (1.0 - (hpR / hpMaxR));
                     local scoreR = 0.5 + (hpR / hpMaxR) + (1.0 - (hpL / hpMaxL));
                     if (_job.ScoreKeyL != null) squadScores[_job.ScoreKeyL] += scoreL;
                     if (_job.ScoreKeyR != null) squadScores[_job.ScoreKeyR] += scoreR;
-                    T.logPair(_job.ID, { seed = _job.Seed, leg = _job.Leg, rounds = elapsed, aliveL = aliveL, aliveR = aliveR });
+                    T.logPair(_job.ID, { seed = _job.Seed, leg = _job.Leg, rounds = elapsed,
+                        aliveL = aliveL, aliveR = aliveR, hpL = hpL, hpR = hpR, maxL = hpMaxL, maxR = hpMaxR });
                     T.waitUntilIdle(function()
                     {
                         ::Time.scheduleEvent(::TimeUnit.Real, 120, function( _t2 ) { _doneLeg(); }, null);
