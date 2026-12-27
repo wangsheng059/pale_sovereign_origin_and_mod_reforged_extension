@@ -562,6 +562,12 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             local legacy = "Mount=sbone_warhorse|UID=spet%7Cx|Dur=i27|Label=s50%25%3D%7C%0A%0D%257C%qq%";
             local rec = M.unpack(legacy);
             c.eq(rec.UID, "pet|x", "old escaped identity");
+            c.eq(rec.Dur, 27, "missing old maximum does not destroy the mount");
+            c.eq(rec.DurMax, 50, "restore current known durability maximum");
+            c.eq(M.unpack(legacy + "|DurMax=i100").Dur, 14, "positive old maximum still rescales");
+            c.eq(M.unpack(legacy + "|DurMax=i0|Dur=i150").Dur, 50, "invalid cap never exceeds the definition");
+            c.eq(M.unpack(legacy + "|DurMax=i0|Wreck=b1").Dur, 0, "do not revive wrecks");
+            c.eq(M.unpack(legacy + "|Dur=i0").Dur, 0, "no free health for a destroyed mount");
             c.eq(rec.Label, "50%=|\n%0D%7C%qq%", "mount strings decode exactly once");
             local name = "苍翼 50% | = ; :";
             rec.Label = name + "\r\n%7C";

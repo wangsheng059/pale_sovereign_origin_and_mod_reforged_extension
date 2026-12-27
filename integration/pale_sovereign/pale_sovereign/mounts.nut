@@ -845,7 +845,12 @@ M.normalize <- function( _record )
         local boosted = this.maxDurabilityOf(_record.Mount, true, isChamp);
         if (_record.DurMax != full && _record.DurMax != boosted)
         {
-            _record.Dur = this.rescale(_record.Dur, _record.DurMax, full);
+            // An absent cap has no usable ratio. Keep the absolute surviving
+            // durability and let the clamp below enforce the current ceiling.
+            if (_record.DurMax > 0)
+                _record.Dur = this.rescale(_record.Dur, _record.DurMax, full);
+            else if (_record.Wreck)
+                _record.Dur = 0;
             _record.DurMax = full;
         }
         _record.Dur = ::Math.max(0, ::Math.min(_record.Dur, _record.DurMax));
