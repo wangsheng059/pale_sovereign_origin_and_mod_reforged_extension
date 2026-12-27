@@ -826,6 +826,34 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             safeRemove(uu);
         }
 
+        // Losing the barbarian beastmaster must not turn a raised or bound
+        // armored Unhold into an enemy, even without a whip after round one.
+        local getRound = ::Time.getRound, fault = null;
+        ::Time.getRound = function() { return 5; };
+        try
+        {
+            foreach (family in ["bgp_undead", "bgp_pet"])
+                foreach (kind in ["unhold_armored", "unhold_frost_armored"])
+                {
+                    local name = family + "_" + kind;
+                    local giant = T.spawnUnit("scripts/entity/tactical/" + family + "/" + name,
+                        ::Const.Faction.PlayerAnimals, ox + 2, oy + 2, false);
+                    disableVSE(giant);
+                    ::Math.seedRandom(13709);
+                    for (local i = 0; i < 4; ++i)
+                    {
+                        giant.m.HasBeenWhipped = false;
+                        giant.onTurnStart();
+                        c.eq(giant.getFaction(), ::Const.Faction.PlayerAnimals, name + " stays allied without a whip");
+                        giant.onTurnEnd();
+                    }
+                    safeRemove(giant);
+                }
+        }
+        catch (e) { fault = e; }
+        ::Time.getRound = getRound;
+        if (fault != null) throw fault;
+
         // 3. Direct sweep_skill & fling_back_skill ally-safety check when enemy is flanked by PlayerAnimals zombie & Player Mentor!
         local centerTile = ::Tactical.getTileSquare(ox + 4, oy + 3);
         local uArm = T.spawnUnit("scripts/entity/tactical/bgp_undead/bgp_undead_unhold_armored", ::Const.Faction.PlayerAnimals, ox + 4, oy + 3, false);
@@ -986,6 +1014,8 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             if (aliveE == 0 || (::Time.getRound() - startR + 1) >= 4 || polls >= 220)
             {
                 try { ::Time.setVirtualSpeed(1.0); } catch (eSp2) {}
+                if (liveU1 != null && !::MSU.isNull(liveU1) && liveU1.isAlive())
+                    c.eq(liveU1.getFaction(), ::Const.Faction.PlayerAnimals, "raised armored Unhold remains an ally in battle");
                 c.eq(friendlyHits, 0, "0 friendly hits across multi-round resurrected Unhold + zombies + Mentor combat (" + friendlySample + ")");
                 c.ok(enemyDmgTaken > 0, "resurrected Unholds & zombies actively attacked enemies (dmg=" + enemyDmgTaken + ")");
                 foreach (al in allies)

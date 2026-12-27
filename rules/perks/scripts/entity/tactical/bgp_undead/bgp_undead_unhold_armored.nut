@@ -14,6 +14,9 @@ this.bgp_undead_unhold_armored <- this.inherit("scripts/entity/tactical/enemies/
 	function onInit()
 	{
 		this.unhold_armored.onInit();
+		// The inherited barbarian thrall checks this latch before defecting to
+		// Beasts on an unwhipped turn. Reanimated and bound pets have no master.
+		this.m.HasTurned = true;
 		::BGP.Necro.onMinionInit(this);
 	}
 
