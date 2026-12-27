@@ -248,7 +248,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
     };
 
     // Run one paired matchup leg inside an ALREADY-OPEN TacticalScene arena (zero world<->tactical reload overhead!).
-    local function runPairedLegInArena( _arena, _prevUnits, _scenarioName, _legTag, _seed, _sideAKinds, _sideBKinds, _onDone )
+    local function runPairedLegInArena( _arena, _prevUnits, _scenarioName, _legTag, _seed, _sideAKinds, _sideBKinds, _onDone, _checks )
     {
         ::Math.seedRandom(_seed);
         try { ::Time.setVirtualSpeed(60.0); } catch (eSpd) {}
@@ -392,6 +392,9 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                     PairRunner.Round3LossA = PairRunner.StartA - aliveA;
                     PairRunner.Round3LossB = PairRunner.StartB - aliveB;
                 }
+                local label = _scenarioName + "/" + _legTag;
+                _checks.ok(aliveA == 0 || aliveB == 0 || r >= PairRunner.MaxRounds, label + " completed");
+                _checks.ok(PairRunner.TotalDmgA + PairRunner.TotalDmgB > 0, label + " saw combat damage");
                 local winner = aliveA > aliveB ? "A" : (aliveB > aliveA ? "B" : "DRAW");
                 T.logPair(_scenarioName, {
                     leg = _legTag,
@@ -516,21 +519,22 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             {
                 local arena = T.prepareFlatArena(14, 10);
                 local initialUnits = clone ::Tactical.Entities.getAllInstancesAsArray();
-                local jIdx = { V = 0 };
+                local jIdx = { V = 0 }, checks = T.newChecker();
                 local runNextJob = null;
                 runNextJob = function( _prevUnits )
                 {
                     if (jIdx.V >= jobs.len())
                     {
                         PairRunner.Active = false;
-                        T.pass(0, "section_12_2_paired_suite", "completed=" + jobs.len());
+                        checks.note("completed=" + jobs.len());
+                        T.finishCase(0, "section_12_2_paired_suite", checks);
                         T.logGroupDone("g8");
                         T.finishCombatAndContinue(_ts);
                         return;
                     }
                     local jb = jobs[jIdx.V];
                     jIdx.V += 1;
-                    runPairedLegInArena(arena, _prevUnits, jb.Name, jb.Leg, jb.Seed, jb.A, jb.B, runNextJob);
+                    runPairedLegInArena(arena, _prevUnits, jb.Name, jb.Leg, jb.Seed, jb.A, jb.B, runNextJob, checks);
                 };
                 runNextJob(initialUnits);
             });

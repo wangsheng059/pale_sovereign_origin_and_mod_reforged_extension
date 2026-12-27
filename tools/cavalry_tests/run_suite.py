@@ -1242,6 +1242,50 @@ def expected_case_ids(group_id: str) -> set[int]:
     return {int(n) for n in re.findall(r"^\s*(?:T\.(?:pass|caseRun|finishCase)|runJobs)\(\s*(\d+)\s*,", source, re.M)}
 
 
+def plan_b_receipt_errors(rows: list[dict]) -> list[str]:
+    """Verify actual paired battles, including use and isolation of the solver."""
+    summary = [p for p in rows if p.get("scenario") == "p34_planb_pair_summary"]
+    if len(summary) != 1:
+        return ["missing or duplicate Plan B benchmark summary"]
+    totals = summary[0]
+    legs = [p for p in rows if "mode" in p]
+    try:
+        count = int(totals["pairs"])
+        if count <= 0 or int(totals["legs"]) != 2 * count or len(legs) != 2 * count:
+            return ["Plan A/B battle count does not match the summary"]
+        seen = set()
+        wins = {"PlanA": 0, "PlanB": 0}
+        survivors = dict.fromkeys(wins, 0)
+        for row in legs:
+            mode = row["mode"]
+            key = row["scenario"], int(row["seed"]), mode
+            if key in seen or mode not in wins:
+                return ["duplicate or invalid Plan A/B battle"]
+            seen.add(key)
+            calls, hits = int(row["pbCalls"]), int(row["pbHits"])
+            if int(row["pbTimeouts"]) or int(row["rounds"]) <= 0:
+                return ["timeout or empty Plan A/B battle"]
+            if mode == "PlanA" and (calls or hits):
+                return ["Plan A battle used the Plan B server"]
+            if mode == "PlanB" and not (0 < hits <= calls):
+                return ["Plan B did not return live decisions"]
+            won, alive = int(row["won"]), int(row["aliveP"])
+            if won not in (0, 1) or alive < 0:
+                return ["invalid Plan A/B outcome"]
+            wins[mode] += won
+            survivors[mode] += alive
+        if len({k[:2] for k in seen}) != count:
+            return ["Plan A and B did not face the same formation and seed"]
+        for mode, label in (("PlanA", "planA"), ("PlanB", "planB")):
+            if int(totals[label + "Wins"]) != wins[mode] or int(totals[label + "Survivors"]) != survivors[mode]:
+                return ["Plan A/B outcomes do not match the summary"]
+        if any(int(totals[key]) != sum(int(row[key]) for row in legs) for key in ("pbCalls", "pbHits", "pbTimeouts")):
+            return ["Plan B call counts do not match the individual battles"]
+    except (TypeError, KeyError, ValueError):
+        return ["incomplete Plan A/B battle receipt"]
+    return []
+
+
 def evidence_errors(group_id: str, cases: list[dict], pairs: list[dict], raw: str) -> list[str]:
     """A completion marker alone is not proof that a group's cases actually ran."""
     errors = []
@@ -1257,11 +1301,29 @@ def evidence_errors(group_id: str, cases: list[dict], pairs: list[dict], raw: st
     )
     if len(totals) != 1 or tuple(map(int, totals[0])) != (passed, len(cases) - passed, len(cases)):
         errors.append("missing, duplicate or inconsistent group totals")
-    if group_id == "g8":
+    if group_id == "g8" and not any(c["status"] == "FAIL" for c in cases):
         expected = re.search(r"\bcompleted=(\d+)", cases[0]["detail"]) if cases else None
         battles = [(p.get("scenario"), p.get("seed"), p["leg"]) for p in pairs if "leg" in p and "aliveA" in p]
-        if not expected or not battles or len(battles) != int(expected[1]) or len(set(battles)) != len(battles):
+        if (not expected or not battles or len(battles) != int(expected[1]) or len(set(battles)) != len(battles)
+                or any(not name or not seed or leg not in {"AB", "BA"} for name, seed, leg in battles)):
             errors.append("missing or duplicate paired battle receipts")
+    elif group_id == "g9":
+        for case in cases:
+            if case["status"] != "PASS":
+                continue
+            counts = dict(re.findall(r"(checks|units|deaths)=(\d+)", case.get("detail", "")))
+            if (int(counts.get("units", 0)) == 0 or int(counts.get("deaths", 0)) != 6
+                    or int(counts.get("checks", 0)) != int(counts["units"]) * 6):
+                errors.append(f"incomplete death coverage for #{case['num']}")
+    elif group_id == "g13":
+        errors.extend(plan_b_receipt_errors(pairs))
+    elif group_id in {"g12", "g14"}:
+        legs = [(p.get("scenario"), p.get("seed"), p["leg"]) for p in pairs if "leg" in p]
+        expected = 6 if group_id == "g12" else 16
+        keys = {(scenario, seed) for scenario, seed, _ in legs if scenario and seed}
+        if len(legs) != expected or len(keys) * 2 != expected or set(legs) != {
+                (scenario, seed, side) for scenario, seed in keys for side in ("AB", "BA")}:
+            errors.append("missing or mismatched mirror battles")
     return errors
 
 

@@ -3,7 +3,7 @@
 //   #119: Live Client (`enumerateLiveLegalActions`) vs Rust (`table2_rust_pre_prune`) 1:1 Legal Action Parity across 4 live flight boards
 //         (1-tile & 2-tile `actives.pale_pass_under`, `actives.throw_net` / `bag:throw_net` vs normal airborne & SizeClass >= 9 giant exclusion,
 //          cross-layer melee & `bag:disarm` block, cross-obstacle ranged LOS vs airborne + ground LOS blocked, ground-only fire bomb vs airborne acid/daze).
-//   #120: 6 seeds x 3 placeholder enemy formations = 18 paired same-seed live battles (36 legs: Plan A vs Plan B at `--standard-budget` 500ms, BBFusion affixes off):
+//   #120: 3 seeds x 3 enemy formations = 9 paired same-seed live battles (18 legs: Plan A vs Plan B at `--standard-budget` 500ms, BBFusion affixes off):
 //         verifies `planBCalls == 0` on every Plan A leg, `planBCalls > 0 && planBHits > 0 && planBTimeouts == 0` on every Plan B leg,
 //         `totalPlanBTimeouts == 0`, and `planBWins >= planAWins`!
 //   #121: Non-flight pure-ground board regression & latency check (0 `PASS_UNDER_KIND` candidates, deterministic same-seed output, healthy standard-budget latency).
@@ -1022,7 +1022,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
     // -------------------------------------------------------------------------
     // #120: Paired Same-Seed Live Benchmark — 6 Seeds x 3 Placeholder Enemy Formations (18 Pairs / 36 Legs, --standard-budget 500ms)
     // -------------------------------------------------------------------------
-    local function test_120_planb_vs_plana_18pairs_36battles_live_benchmark( _ts, _arena, _next )
+    local function test_120_planb_vs_plana_live_benchmark( _ts, _arena, _next )
     {
         local c = T.newChecker();
         local tscr = _ts.m.TacticalScreen;
@@ -1077,6 +1077,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         }
 
         local stats = {
+            FinishedLegs = 0,
             PlanAWins = 0,
             PlanBWins = 0,
             PlanADraws = 0,
@@ -1318,6 +1319,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                             stats.PlanAContaminatedLegs += 1;
                     }
 
+                    ++stats.FinishedLegs;
                     T.logPair(_job.Formation, {
                         mode = _job.Mode,
                         seed = _job.Seed,
@@ -1368,7 +1370,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
 
             T.logPair("p34_planb_pair_summary", {
                 pairs = expectedPairs,
-                legs = jobs.len(),
+                legs = stats.FinishedLegs,
                 planAWins = stats.PlanAWins,
                 planBWins = stats.PlanBWins,
                 planASurvivors = stats.PlanASurvivors,
@@ -1384,7 +1386,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 pbTimeouts = stats.TotalPlanBTimeouts
             });
 
-            c.eq(jobs.len(), expectedLegs, "executed all " + expectedLegs + " legs (" + seedsPerFormation + " seeds x 3 P3/P4 formations [Orcs/Nobles/Crusaders] x PlanA/PlanB)");
+            c.eq(stats.FinishedLegs, expectedLegs, "executed all " + expectedLegs + " legs (" + seedsPerFormation + " seeds x 3 P3/P4 formations [Orcs/Nobles/Crusaders] x PlanA/PlanB)");
             c.eq(stats.StalledLegs, 0, "0 stalled/deadlocked benchmark legs across all " + expectedLegs + " battles");
             c.eq(stats.PlanAContaminatedLegs, 0, "0 Plan B calls leaked during all " + expectedPairs + " Plan A baseline battles");
             c.eq(stats.PlanBOfflineLegs, 0, "all " + expectedPairs + " Plan B battles executed live HTTP decisions against plan_b_server.exe (totalCalls=" + stats.TotalPlanBCalls + ")");
@@ -1395,7 +1397,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             // Leave final leg's living units on map (just like g8_paired_benchmarks.nut) so TurnSequenceBar activeEntity stays valid into finishCombatAndContinue!
             tsb.m.IsOnAI = false;
 
-            T.finishCase(120, "test_120_planb_vs_plana_18pairs_36battles_live_benchmark", c);
+            T.finishCase(120, "test_120_planb_vs_plana_live_benchmark", c);
             _next();
         });
     }
@@ -1469,7 +1471,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         Seed = "CAVTESTG13",
         OnWorldReady = function( _ws )
         {
-            T.logGroupStart("g13", "P2 Plan B Flight Live: 1:1 Client-Rust Legal Parity, 18-Pair (36-Battle) Same-Seed Benchmark & Non-Flight Regression");
+            T.logGroupStart("g13", "P2 Plan B Flight Live: 1:1 Client-Rust Legal Parity, 9-Pair (18-Battle) Same-Seed Benchmark & Non-Flight Regression");
             installFlightTestPlaceholders();
             setFlightSettingInMemory("PaleFlight_Enabled", true);
 
@@ -1488,7 +1490,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                     local refreshedInitial = clone ::Tactical.Entities.getAllInstancesAsArray();
                     test_121_non_flight_board_regression_and_latency(_ts, arena, refreshedInitial, function()
                     {
-                        test_120_planb_vs_plana_18pairs_36battles_live_benchmark(_ts, arena, function()
+                        test_120_planb_vs_plana_live_benchmark(_ts, arena, function()
                         {
                             if (G13.AnchorEnemy != null && !::MSU.isNull(G13.AnchorEnemy))
                             {

@@ -3186,32 +3186,37 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             try { ::Time.setVirtualSpeed(50.0); } catch (eSp) {}
             try { tsb.initNextRound(); } catch (eNR) { try { tsb.initNextTurn(true); } catch (eNT) {} }
             local startR = ::Time.getRound();
+            // Use initial health even if later kills invalidate the actor reference.
+            local hpMaxL = 1.0, hpMaxR = 1.0;
+            foreach (u in sideL) hpMaxL += u.getHitpointsMax();
+            foreach (u in sideR) hpMaxR += u.getHitpointsMax();
 
             local polls = 0;
             local watch = null;
             watch = function( _t )
             {
                 polls += 1;
-                local hpL = 0.0, hpMaxL = 1.0, aliveL = 0;
-                local hpR = 0.0, hpMaxR = 1.0, aliveR = 0;
+                local hpL = 0.0, aliveL = 0;
+                local hpR = 0.0, aliveR = 0;
                 foreach (u in sideL)
                 {
-                    hpMaxL += u.getHitpointsMax();
                     if (u != null && !::MSU.isNull(u) && u.isAlive() && !u.isDying()) { aliveL += 1; hpL += u.getHitpoints(); }
                 }
                 foreach (u in sideR)
                 {
-                    hpMaxR += u.getHitpointsMax();
                     if (u != null && !::MSU.isNull(u) && u.isAlive() && !u.isDying()) { aliveR += 1; hpR += u.getHitpoints(); }
                 }
                 if (aliveL == 0 || aliveR == 0 || (::Time.getRound() - startR) >= _job.MaxRounds || polls >= 360)
                 {
+                    local elapsed = ::Time.getRound() - startR;
+                    c.ok(aliveL == 0 || aliveR == 0 || elapsed >= _job.MaxRounds,
+                        _job.ID + " " + _job.Seed + " " + _job.Leg + " finished before the watchdog");
                     // Effective combat power score: remaining HP fraction + damage-dealt fraction (bounded [0.25..2.0], low variance!)
                     local scoreL = 0.5 + (hpL / hpMaxL) + (1.0 - (hpR / hpMaxR));
                     local scoreR = 0.5 + (hpR / hpMaxR) + (1.0 - (hpL / hpMaxL));
                     if (_job.ScoreKeyL != null) squadScores[_job.ScoreKeyL] += scoreL;
                     if (_job.ScoreKeyR != null) squadScores[_job.ScoreKeyR] += scoreR;
-                    T.logPair(_job.ID, { seed = _job.Seed, leg = _job.Leg, aliveL = aliveL, aliveR = aliveR });
+                    T.logPair(_job.ID, { seed = _job.Seed, leg = _job.Leg, rounds = elapsed, aliveL = aliveL, aliveR = aliveR });
                     T.waitUntilIdle(function()
                     {
                         ::Time.scheduleEvent(::TimeUnit.Real, 120, function( _t2 ) { _doneLeg(); }, null);

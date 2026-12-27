@@ -45,6 +45,36 @@ class RunnerTests(unittest.TestCase):
         self.assertTrue(runner.evidence_errors("g8", cases, legs[:1], raw))
         self.assertTrue(runner.evidence_errors("g8", cases, legs[:1] * 2, raw))
 
+    def test_live_plan_b_receipts_require_usable_calls_and_matching_baseline(self):
+        baseline = dict(scenario="flyers", mode="PlanA", seed="42", won="1", aliveP="3", rounds="2",
+                        pbCalls="0", pbHits="0", pbTimeouts="0")
+        solver = dict(baseline, mode="PlanB", pbCalls="8", pbHits="7")
+        summary = dict(scenario="p34_planb_pair_summary", pairs="1", legs="2", planAWins="1", planBWins="1",
+                       planASurvivors="3", planBSurvivors="3", pbCalls="8", pbHits="7", pbTimeouts="0")
+        check = runner.plan_b_receipt_errors
+        self.assertEqual(check([baseline, solver, summary]), [])
+        for bad in (dict(solver, seed="43"), dict(solver, pbHits="0"), dict(solver, pbTimeouts="1"),
+                    dict(solver, won="0"), dict(solver, aliveP="invalid"), baseline):
+            self.assertTrue(check([baseline, bad, summary]))
+        self.assertTrue(check([dict(baseline, pbCalls="1"), solver, summary]))
+        self.assertTrue(check([baseline, solver]))
+        self.assertTrue(check([baseline, solver, solver, summary]))
+
+    def test_unit_deaths_and_flight_mirrors_cannot_silently_stop_early(self):
+        cases = [dict(num=n, status="PASS", detail="checks=24 units=4 deaths=6") for n in (65, 66)]
+        raw = "[CAV_TEST][GROUP_DONE] group=g9 pass=2 fail=0 total=2"
+        self.assertEqual(runner.evidence_errors("g9", cases, [], raw), [])
+        cases[-1]["detail"] = "checks=23 units=4 deaths=6"
+        self.assertTrue(runner.evidence_errors("g9", cases, [], raw))
+        for group, seeds in (("g12", 3), ("g14", 8)):
+            cases = [dict(num=n, status="PASS") for n in runner.expected_case_ids(group)]
+            raw = f"[CAV_TEST][GROUP_DONE] group={group} pass={len(cases)} fail=0 total={len(cases)}"
+            legs = [dict(scenario="sample", seed=str(i), leg=side) for i in range(seeds) for side in ("AB", "BA")]
+            self.assertEqual(runner.evidence_errors(group, cases, legs, raw), [])
+            self.assertTrue(runner.evidence_errors(group, cases, legs[:-1], raw))
+            legs[-1]["seed"] = "63"
+            self.assertTrue(runner.evidence_errors(group, cases, legs, raw))
+
     def test_all_current_groups_have_evidence(self):
         for group_id in runner.GROUPS:
             self.assertTrue(runner.expected_case_ids(group_id), group_id)

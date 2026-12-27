@@ -88,7 +88,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 T.waitUntilIdle(step, 20);
                 return;
             }
-            c.note("units=" + _jobs.len());
+            c.note("units=" + _jobs.len() + " deaths=" + Deaths.len());
             T.finishCase(_num, _name, c);
             _next();
         };
@@ -97,19 +97,24 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
 
     local function test_65_every_unit_can_die( _arena, _next )
     {
-        local jobs = [];
+        local jobs = [], seen = {};
+        local add = function( path )
+        {
+            if (path in seen || Skipped.find(path.slice(Root.len())) != null) return;
+            seen[path] <- true;
+            jobs.push([path, false]);
+        };
         foreach (folder in Folders)
             foreach (file in ::IO.enumerateFiles(Root + folder))
-                if (Skipped.find(file.slice(Root.len())) == null)
-                    jobs.push([file, false]);
-        // Everything a camp, a roaming party, a contract or a castle siege can field has to be on the list.
+                add(file);
+        // Include modded spawns outside the enumerated folders without
+        // repeatedly scanning the full roster or spawning a script twice.
         foreach (key, def in ::Const.World.Spawn.Troops)
-            if (typeof def == "table" && ("Script" in def) && Skipped.find(def.Script.slice(Root.len())) == null && jobs.filter(@(_, j) j[0] == def.Script).len() == 0)
-                jobs.push([def.Script, false]);
+            if (typeof def == "table" && "Script" in def)
+                add(def.Script);
         foreach (level in ::PaleSovereign.CastleSiegeWaveTable)
             foreach (holy in level.Holy)
-                if (jobs.filter(@(_, j) j[0] == holy[0]).len() == 0)
-                    jobs.push([holy[0], false]);
+                add(holy[0]);
         ::logInfo("[CAV_TEST][INFO] units listed " + jobs.len());
         runJobs(65, "test_65_every_unit_can_die", jobs, _arena, _next);
     }
