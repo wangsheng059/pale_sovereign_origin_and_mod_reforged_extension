@@ -731,6 +731,32 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 }
             }
 
+            // Test the live registries and the generator, not just the input queues.
+            local ds = ::DynamicSpawns.Public;
+            c.eq(FC.PendingDSUnits.len(), 19, "flight unit count");
+            c.eq(FC.PendingDSBlocks.len(), 5, "flight block count");
+            c.eq(FC.PendingDSParties.len(), 5, "flight party count");
+            foreach (def in FC.PendingDSUnits)
+            {
+                local unit = ds.getUnit(def.ID);
+                local td = ::Const.World.Spawn.Troops[def.Troop];
+                c.ok(unit != null && unit.Troop == def.Troop && unit.Cost == td.Cost, "registered troop and cost " + def.ID);
+                c.ok(::doesBrushExist(::Const.EntityIcon[td.ID]), "entity overlay " + def.Troop);
+                c.ok(::doesBrushExist(def.Figure), "world figure " + def.Troop);
+            }
+            foreach (def in FC.PendingDSBlocks)
+                c.ok(ds.getUnitBlock(def.ID) != null, "registered block " + def.ID);
+            foreach (def in FC.PendingDSParties)
+            {
+                local party = ds.getParty(def.ID);
+                c.ok(party != null && def.ID in ::Const.World.Spawn && ::Const.World.Spawn[def.ID][0].DynamicSpawnsPartyID == def.ID,
+                    "world spawn link " + def.ID);
+                if (party == null) continue;
+                local gen = party.Class(party).init();
+                gen.spawn(360);
+                c.ok(gen.getTotal() >= def.HardMin && gen.getTotal() <= def.HardMax, "spawn party " + def.ID);
+            }
+
             // Verify 0 HardMax on FC.PendingDSUnits and 0 single-battle flying caps!
             local hardMaxLeaks = 0;
             foreach (dsu in FC.PendingDSUnits)

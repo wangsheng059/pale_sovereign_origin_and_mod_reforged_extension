@@ -167,13 +167,14 @@ F.installWorldAfterHooks <- function()
 
     if ("DynamicSpawns" in ::getroottable() && ::DynamicSpawns != null && "Public" in ::DynamicSpawns)
     {
+        // Internal findById throws for missing IDs. Public lookups return null on first registration.
         foreach (u in FC.PendingDSUnits)
         {
             try
             {
                 if (!(u.Troop in ::Const.World.Spawn.Troops))
                     continue;
-                if (::DynamicSpawns.Units.findById(u.ID) != null)
+                if (::DynamicSpawns.Public.getUnit(u.ID) != null)
                     continue;
                 if (!("Cost" in u))
                     u.Cost <- ::Const.World.Spawn.Troops[u.Troop].Cost;
@@ -185,7 +186,7 @@ F.installWorldAfterHooks <- function()
         {
             try
             {
-                if (::DynamicSpawns.UnitBlocks.findById(b.ID) == null)
+                if (::DynamicSpawns.Public.getUnitBlock(b.ID) == null)
                     ::DynamicSpawns.Public.registerUnitBlock(b);
             }
             catch (eB) { ::logWarning("[PaleSovereign.Flight] registerUnitBlock failed (" + b.ID + "): " + eB); }
@@ -194,7 +195,7 @@ F.installWorldAfterHooks <- function()
         {
             try
             {
-                if (::DynamicSpawns.Parties.findById(p.ID) == null)
+                if (::DynamicSpawns.Public.getParty(p.ID) == null)
                     ::DynamicSpawns.Public.registerParty(p);
             }
             catch (eP) { ::logWarning("[PaleSovereign.Flight] registerParty failed (" + p.ID + "): " + eP); }
@@ -695,7 +696,7 @@ FC.registerEntity("OrcWyvernRider", "兽人飞龙骑手", "兽人飞龙骑手", 
     FatigueRecoveryRate = 30
 }, false);
 
-FC.registerEntity("WildWyvernYoung", "荒野双足飞龙幼龙", "荒野双足飞龙幼龙", "lindwurm_orientation", ::Const.FactionType.Beasts, {
+FC.registerEntity("WildWyvernYoung", "荒野双足飞龙幼龙", "荒野双足飞龙幼龙", "wild_wyvern_young_orientation", ::Const.FactionType.Beasts, {
     Unit = {
         ID = "Unit.Pale.WildWyvernYoung",
         Troop = "WildWyvernYoung",
@@ -725,7 +726,7 @@ FC.registerEntity("WildWyvernYoung", "荒野双足飞龙幼龙", "荒野双足�
     FatigueRecoveryRate = 24
 }, true);
 
-FC.registerEntity("WildWyvern", "荒野双足飞龙", "荒野双足飞龙", "lindwurm_orientation", ::Const.FactionType.Beasts, {
+FC.registerEntity("WildWyvern", "荒野双足飞龙", "荒野双足飞龙", "wild_wyvern_orientation", ::Const.FactionType.Beasts, {
     Unit = {
         ID = "Unit.Pale.WildWyvern",
         Troop = "WildWyvern",
@@ -755,7 +756,7 @@ FC.registerEntity("WildWyvern", "荒野双足飞龙", "荒野双足飞龙", "lin
     FatigueRecoveryRate = 28
 }, true);
 
-FC.registerEntity("BPFlamewingWyvernBoss", "炎翼双足飞龙", "炎翼双足飞龙", "lindwurm_orientation", ::Const.FactionType.Beasts, {
+FC.registerEntity("BPFlamewingWyvernBoss", "炎翼双足飞龙", "炎翼双足飞龙", "bp_flamewing_wyvern_boss_orientation", ::Const.FactionType.Beasts, {
     Unit = {
         ID = "Unit.Pale.BPFlamewingWyvernBoss",
         Troop = "BPFlamewingWyvernBoss",

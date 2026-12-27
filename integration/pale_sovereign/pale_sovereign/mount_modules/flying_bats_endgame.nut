@@ -232,7 +232,7 @@ FC.registerEntity("GoblinSkyHunter", "地精猎空蝠骑", "地精猎空蝠骑",
     FatigueRecoveryRate = 15
 }, false);
 
-FC.registerEntity("VampiricBat", "吸血巨蝠", "吸血巨蝠", "vampire_orientation", ::Const.FactionType.Undead, {
+FC.registerEntity("VampiricBat", "吸血巨蝠", "吸血巨蝠", "vampiric_bat_orientation", ::Const.FactionType.Undead, {
     Unit = {
         ID = "Unit.Pale.VampiricBat",
         Troop = "VampiricBat",
@@ -262,7 +262,7 @@ FC.registerEntity("VampiricBat", "吸血巨蝠", "吸血巨蝠", "vampire_orient
     FatigueRecoveryRate = 22
 }, true);
 
-FC.registerEntity("RFDraugrFrostRaven", "霜翼渡鸦", "霜翼渡鸦", "direwolf_orientation", ::Const.FactionType.Undead, {
+FC.registerEntity("RFDraugrFrostRaven", "霜翼渡鸦", "霜翼渡鸦", "rf_draugr_frost_raven_orientation", ::Const.FactionType.Undead, {
     Unit = {
         ID = "Unit.Pale.RFDraugrFrostRaven",
         Troop = "RFDraugrFrostRaven",
@@ -292,7 +292,7 @@ FC.registerEntity("RFDraugrFrostRaven", "霜翼渡鸦", "霜翼渡鸦", "direwol
     FatigueRecoveryRate = 20
 }, true);
 
-FC.registerEntity("PaleBarrowCrows", "荒坟鸦群", "荒坟鸦群", "zombie_01_orientation", ::Const.FactionType.Undead, {
+FC.registerEntity("PaleBarrowCrows", "荒坟鸦群", "荒坟鸦群", "pale_barrow_crows_orientation", ::Const.FactionType.Undead, {
     Unit = {
         ID = "Unit.Pale.PaleBarrowCrows",
         Troop = "PaleBarrowCrows",

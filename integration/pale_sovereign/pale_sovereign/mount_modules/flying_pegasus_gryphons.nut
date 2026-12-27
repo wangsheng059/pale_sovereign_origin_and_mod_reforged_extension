@@ -433,7 +433,7 @@ if (::Hooks.hasMod("mod_reforged"))
 }
 
 // ───────────────────────── 6. P4-2 Noble Air Cavalry & WildGryphon Entities (§5.1, §6.1, §6.3) ─────────────────────────
-FC.registerEntity("NoblePegasusScout", "贵族飞马斥候", "贵族飞马斥候", "footman_orientation", ::Const.FactionType.NobleHouse, {
+FC.registerEntity("NoblePegasusScout", "贵族飞马斥候", "贵族飞马斥候", "rf_squire_orientation", ::Const.FactionType.NobleHouse, {
     Unit = {
         ID = "Unit.Pale.NoblePegasusScout",
         Troop = "NoblePegasusScout",
@@ -523,7 +523,7 @@ FC.registerEntity("NobleGryphonKnight", "皇家狮鹫骑士", "皇家狮鹫骑�
     FatigueRecoveryRate = 18
 }, false);
 
-FC.registerEntity("WildGryphon", "荒野狮鹫", "荒野狮鹫", "unhold_orientation", ::Const.FactionType.Beasts, {
+FC.registerEntity("WildGryphon", "荒野狮鹫", "荒野狮鹫", "wild_gryphon_orientation", ::Const.FactionType.Beasts, {
     Unit = {
         ID = "Unit.Pale.WildGryphon",
         Troop = "WildGryphon",

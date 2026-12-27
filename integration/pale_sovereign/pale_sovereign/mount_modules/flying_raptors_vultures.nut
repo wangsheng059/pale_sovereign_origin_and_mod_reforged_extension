@@ -321,7 +321,7 @@ M.on("charge.hit", function( _context )
 });
 
 // ───────────────────────── 5. P4-1 & P4-4 Tactical Entities (§5.1, §6.3) ─────────────────────────
-FC.registerEntity("WildEagle", "荒野巨鹰", "荒野巨鹰", "direwolf_orientation", ::Const.FactionType.Beasts, {
+FC.registerEntity("WildEagle", "荒野巨鹰", "荒野巨鹰", "wild_eagle_orientation", ::Const.FactionType.Beasts, {
     Unit = {
         ID = "Unit.Pale.WildEagle",
         Troop = "WildEagle",
@@ -351,7 +351,7 @@ FC.registerEntity("WildEagle", "荒野巨鹰", "荒野巨鹰", "direwolf_orienta
     FatigueRecoveryRate = 22
 }, true);
 
-FC.registerEntity("FrostEagle", "荒野寒岭巨鹰", "荒野寒岭巨鹰", "direwolf_orientation", ::Const.FactionType.Beasts, {
+FC.registerEntity("FrostEagle", "荒野寒岭巨鹰", "荒野寒岭巨鹰", "frost_eagle_orientation", ::Const.FactionType.Beasts, {
     Unit = {
         ID = "Unit.Pale.FrostEagle",
         Troop = "FrostEagle",
@@ -381,7 +381,7 @@ FC.registerEntity("FrostEagle", "荒野寒岭巨鹰", "荒野寒岭巨鹰", "dir
     FatigueRecoveryRate = 24
 }, true);
 
-FC.registerEntity("BPAshVulture", "荒野腐鹫", "荒野腐鹫", "hyena_orientation", ::Const.FactionType.Beasts, {
+FC.registerEntity("BPAshVulture", "荒野腐鹫", "荒野腐鹫", "bp_ash_vulture_orientation", ::Const.FactionType.Beasts, {
     Unit = {
         ID = "Unit.Pale.BPAshVulture",
         Troop = "BPAshVulture",
@@ -411,7 +411,7 @@ FC.registerEntity("BPAshVulture", "荒野腐鹫", "荒野腐鹫", "hyena_orienta
     FatigueRecoveryRate = 20
 }, true);
 
-FC.registerEntity("BPGargoyle", "石像鬼", "石像鬼", "golem_orientation", ::Const.FactionType.Undead, {
+FC.registerEntity("BPGargoyle", "石像鬼", "石像鬼", "bp_gargoyle_orientation", ::Const.FactionType.Undead, {
     Unit = {
         ID = "Unit.Pale.BPGargoyle",
         Troop = "BPGargoyle",
