@@ -835,55 +835,8 @@ mod.hook("scripts/skills/actives/pale_wheel_about", function(q)
 // Companions Unleash tooltip hook (must run in AfterHooks after mod_AC per guide §1.3)
 FU.isFlyingCompanionItem <- function( _item )
 {
-    local item = this.unwrap(_item);
-    if (item == null || !this.isEnabled())
-        return false;
     local F = this.F();
-    if (F != null && "isFlyingCompanionItem" in F)
-    {
-        try { if (F.isFlyingCompanionItem(item) == true) return true; } catch (e) {}
-    }
-    if ("inspectSoloFlyerPetItem" in S)
-    {
-        try { if (S.inspectSoloFlyerPetItem(item) != null) return true; } catch (eS) {}
-    }
-    // Check flying-mounted coffin record
-    try
-    {
-        if ("Coffins" in M && M.Coffins != null && "getMountSummary" in M.Coffins)
-        {
-            local sum = M.Coffins.getMountSummary(item);
-            if (typeof sum == "table")
-            {
-                local rec = ("ActiveRecord" in sum) ? sum.ActiveRecord : (("Record" in sum) ? sum.Record : null);
-                local rides = ("Rides" in sum) ? sum.Rides : (rec != null && ("Rides" in rec) ? rec.Rides : true);
-                if (rec != null && rides && !rec.Wreck && rec.Dur > 0 && this.isCatalogFlyingMount(rec.Mount))
-                    return true;
-            }
-        }
-    }
-    catch (e2) {}
-    try
-    {
-        local packed = item.m.PaleCoffinMount;
-        if (typeof packed == "string" && packed != "")
-        {
-            local rec2 = M.unpack(packed);
-            if (rec2 != null && rec2.Rides && !rec2.Wreck && rec2.Dur > 0 && this.isCatalogFlyingMount(rec2.Mount))
-                return true;
-        }
-    }
-    catch (e3) {}
-    // Check solo flying beast companion script
-    try
-    {
-        local script = "";
-        try { script = item.getScript(); } catch (eS0) {}
-        if (F != null && "isFlyingEntityScript" in F && script != "" && F.isFlyingEntityScript(script))
-            return true;
-    }
-    catch (e4) {}
-    return false;
+    return F != null && F.isFlyingCompanionItem(_item);
 };
 
 local hookUnleashTooltip = function( q )
@@ -901,10 +854,12 @@ local hookUnleashTooltip = function( q )
         {
             try { petItem = FU.unwrap(this.m.Item); } catch (e0) { petItem = null; }
         }
-        local petFlies = FU.isFlyingCompanionItem(petItem);
-        if (petFlies && !FU.tooltipContains(ret, "放出即腾空"))
+        local state = FU.F().getCompanionFlightState(petItem);
+        if (state == "grounded")
+            ret.push({ id = 92, type = "text", icon = "ui/icons/special.png", text = "受翼伤或起飞冷却限制，本次放出时落地" });
+        else if (state == "airborne" && !FU.tooltipContains(ret, "放出即腾空"))
             ret.push({ id = 92, type = "text", icon = "ui/icons/special.png", text = "放出即腾空，当回合可以俯冲" });
-        else if (!petFlies && actor != null && FU.isAirborne(actor) && !FU.tooltipContains(ret, "在空中不能"))
+        else if (state == "none" && actor != null && FU.isAirborne(actor) && !FU.tooltipContains(ret, "在空中不能"))
             ret.push({ id = 93, type = "text", icon = "ui/tooltips/warning.png", text = ::MSU.Text.colorNegative("在空中不能用") });
         return ret;
     };
@@ -914,10 +869,8 @@ if (::Hooks.hasMod("mod_AC"))
 {
     mod.hook("scripts/companions/onequip/companions_unleash", hookUnleashTooltip);
 }
-if (::Hooks.hasMod("mod_bg_unique_perks"))
-{
+if (::Hooks.hasMod("mod_bg_unique_perks") && ::IO.enumerateFiles("scripts/skills/actives").find("scripts/skills/actives/bgp_unleash_pet") != null)
     mod.hook("scripts/skills/actives/bgp_unleash_pet", hookUnleashTooltip);
-}
 
 // #2 Stance skill tooltip guarantees & #5 Fly-Over tile selection / cost preview
 FU.countGroundZoCEnemiesAdjacent <- function( _actor )

@@ -534,6 +534,8 @@ local F = {
         ["actives.rf_encouragement"] = "spell_cross_layer",
         ["actives.rf_hold_steady"] = "spell_cross_layer",
         ["actives.companions_tame"] = "ground_only",
+        ["actives.leash_companion"] = "spell_cross_layer",
+        ["actives.unleash_companion"] = "spell_cross_layer",
         ["actives.companions_leash"] = "spell_cross_layer",
         ["actives.companions_unleash"] = "spell_cross_layer",
 
@@ -3636,49 +3638,72 @@ F.isFlyingEntityScript <- function( _script )
     return false;
 };
 
-F.isFlyingCompanionItem <- function( _item )
+// Resolve the companion actually deployed. Bound beasts are solo flyers even
+// though their accessories use the coffin library. Spare mounts never count.
+F.getCompanionFlightState <- function( _item )
 {
     local it = unwrap(_item);
-    if (it == null)
-        return false;
-    try
+    if (it == null || !this.isEnabled()) return "none";
+    local script = null;
+    try { script = it.getScript(); } catch (e) {}
+    local solo = this.isFlyingEntityScript(script);
+    if (!solo)
     {
-        if (it.m.IsFlyingPet == true)
-            return true;
+        try { solo = it.m.IsFlyingPet == true; } catch (e) {}
     }
-    catch (e0) {}
-    if ("Coffins" in M && M.Coffins != null && M.Coffins.isMountableCoffinItem(it))
+    if (!solo && (script == null || script == ""))
     {
-        local data = M.Coffins.readData(it);
-        if (data != null && !data.BrokenLock)
+        try { solo = this.isFlyingEntityScript(it.getID()); } catch (e) {}
+    }
+    local prior = null;
+    if (solo)
+    {
+        if (this.PetBattleStates.len() != 0)
         {
-            foreach (sk in ["SelfRec", "LichRec", "NativeRec"])
+            local key = this.getPetBattleKey(it, false);
+            if (key in this.PetBattleStates) prior = this.PetBattleStates[key];
+        }
+        local wounded = false;
+        try { wounded = it.m.Wounds >= 70; } catch (e) {}
+        if (prior != null ? prior.WingInjured : wounded) return "grounded";
+    }
+    else
+    {
+        if (!("Coffins" in M) || M.Coffins == null || !M.Coffins.isMountableCoffinItem(it))
+            return "none";
+        local C = M.Coffins, data = C.readData(it);
+        if (data == null || !data.Rides || data.BrokenLock) return "none";
+        local rec = C.getActiveRecord(data);
+        if (rec == null || rec.Wreck || rec.Dur <= 0 || !this.isFlyingMount(rec.Mount))
+            return "none";
+        if (C.BattleStates.len() != 0)
+        {
+            local key = C.getCoffinKey(it);
+            if (key in C.BattleStates)
             {
-                if (sk in data && data[sk] != "")
-                {
-                    local rec = M.unpack(data[sk]);
-                    if (rec != null && !rec.Wreck && rec.Dur > 0 && this.isFlyingMount(rec.Mount))
-                        return true;
-                }
+                local state = C.BattleStates[key];
+                if (state.Dismounted || state.Destroyed || state.Dur <= 0) return "none";
+                if ("FlightState" in state) prior = state.FlightState;
             }
         }
-        return false;
+        if (prior != null ? prior.WingInjured : this.isRecordWingInjured(C.getScaledDurability(rec)))
+            return "grounded";
     }
-    local script = "";
-    try { script = it.getScript(); } catch (e1) { script = ""; }
-    if (script != "" && this.isFlyingEntityScript(script))
-        return true;
-    local id = "";
-    try { id = it.getID(); } catch (e2) { id = ""; }
-    if (id != "" && this.isFlyingEntityScript(id))
-        return true;
-    return false;
+    if (prior != null && prior.Stance == "grounded" && this.getRound() < prior.StanceCooldownUntil)
+        return "grounded";
+    return "airborne";
+};
+
+F.isFlyingCompanionItem <- function( _item )
+{
+    return this.getCompanionFlightState(_item) != "none";
 };
 
 F.resetBattleState <- function()
 {
     this.restoreAllBushTiles();
     this.Aloft = {};
+    this.PetBattleStates = {};
     this.FlyPath = null;
     this.LastHitBodyPart = {};
     this.ActiveHitSkill = null;

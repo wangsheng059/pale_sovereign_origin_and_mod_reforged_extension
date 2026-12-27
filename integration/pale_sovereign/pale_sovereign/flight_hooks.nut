@@ -61,7 +61,7 @@ F.InBackfillSteps <- false;
 F.PetBattleStates <- {};
 F.NextPetBattleKey <- 1;
 
-F.getPetBattleKey <- function( _item )
+F.getPetBattleKey <- function( _item, _create = true )
 {
     local it = unwrap(_item);
     if (it == null)
@@ -70,6 +70,7 @@ F.getPetBattleKey <- function( _item )
     try { curKey = it.m.PaleFlightPetKey; } catch (e0) { curKey = ""; }
     if (curKey == null || curKey == "")
     {
+        if (!_create) return "";
         try
         {
             it.m.PaleFlightPetKey <- "pfpet-" + (this.NextPetBattleKey++);
@@ -198,6 +199,53 @@ if ("Raise" in M && M.Raise != null)
     };
 }
 
+// Both independent flyers and mounted coffins can leave the map. Keep their
+// battle state separate from permanent item data and from the rider's fatigue.
+local snapshotPetFlight = function( _actor, _flight, _mount = null )
+{
+    return {
+        Stance = _flight.Stance,
+        StanceCooldownUntil = _flight.StanceCooldownUntil,
+        LastUpkeepRound = _flight.LastUpkeepRound,
+        WingInjured = F.hasWingInjury(_actor),
+        ScavengeUses = _flight.ScavengeUses,
+        MountFat = _mount == null ? 0 : _mount.MountFat,
+        Fatigue = _actor.getFatigue(),
+        Hitpoints = _actor.getHitpoints(),
+        HitpointsMax = _actor.getHitpointsMax()
+    };
+};
+
+local resumePetFlight = function( _actor, _prior, _mount = null )
+{
+    F.grantFlightSkills(_actor);
+    local st = F.ensureState(_actor);
+    if (_prior != null)
+    {
+        st.StanceCooldownUntil = _prior.StanceCooldownUntil;
+        st.ScavengeUses = _prior.ScavengeUses;
+        if ("LastUpkeepRound" in _prior) st.LastUpkeepRound = _prior.LastUpkeepRound;
+        if ("Fatigue" in _prior)
+            _actor.setFatigue(::Math.min(_actor.getFatigueMax(), _prior.Fatigue));
+        if (_mount != null)
+            _mount.MountFat = ::Math.max(0, ::Math.min(_mount.MountFatMax, _prior.MountFat));
+        // The AC item keeps rounded percent wounds. A same-battle recall must
+        // not heal, compound wounds or slide past the wing injury threshold.
+        else if ("Hitpoints" in _prior && _prior.Hitpoints > 0 && _prior.HitpointsMax == _actor.getHitpointsMax())
+            _actor.setHitpoints(_prior.Hitpoints);
+    }
+    local grounded = !F.isEnabled() || F.refreshWingInjury(_actor, true)
+        || (_mount != null && "Overweight" in _mount && _mount.Overweight)
+        || (_prior != null && _prior.Stance == "grounded" && F.getRound() < _prior.StanceCooldownUntil);
+    if (grounded)
+        F.landActor(_actor, "reset", null, 0);
+    else if (!F.isAirborne(_actor))
+        F.enterAirborne(_actor, { Instant = true, IsTakeOff = false, CooldownTurns = 0, Reason = "unleash" });
+    else
+        F.syncTileOccupationAndBush(_actor);
+    return st;
+};
+
 // ───────────────────────── Coffin Pet BattleState Persistence (§2.3 & §2.4) ─────────────────────────
 if ("Coffins" in M && M.Coffins != null)
 {
@@ -210,16 +258,8 @@ if ("Coffins" in M && M.Coffins != null)
         local fState = ent != null ? F.getState(ent) : null;
         local savedFlight = null;
         local key = (mState != null && "CoffinKey" in mState) ? mState.CoffinKey : "";
-        if (mState != null && fState != null && key != "")
-        {
-            savedFlight = {
-                MountFat = mState.MountFat,
-                Stance = fState.Stance,
-                StanceCooldownUntil = fState.StanceCooldownUntil,
-                WingInjured = fState.WingInjured,
-                ScavengeUses = fState.ScavengeUses
-            };
-        }
+        if (mState != null && fState != null && key != "" && F.isFlyingRider(ent))
+            savedFlight = snapshotPetFlight(ent, fState, mState);
         local ok = origSyncBack.call(this, _entity, _reason);
         if (savedFlight != null && key != "" && key in this.BattleStates)
             this.BattleStates[key].FlightState <- savedFlight;
@@ -237,32 +277,9 @@ if ("Coffins" in M && M.Coffins != null)
         local ent = unwrap(_entity);
         if (mState != null && ent != null && F.isFlyingRider(ent))
         {
-            F.grantFlightSkills(ent);
-            local fState = F.ensureState(ent);
-            if (priorBS != null)
-            {
-                mState.MountFat = ::Math.max(0, ::Math.min(mState.MountFatMax, priorBS.MountFat));
-                fState.StanceCooldownUntil = priorBS.StanceCooldownUntil;
-                fState.ScavengeUses = priorBS.ScavengeUses;
-            }
-            local wingInj = F.refreshWingInjury(ent, true);
-            local startGrounded = !F.isEnabled() || wingInj || ("Overweight" in mState && mState.Overweight)
-                || (priorBS != null && priorBS.Stance == "grounded" && F.getRound() < priorBS.StanceCooldownUntil);
-            if (startGrounded)
-                F.landActor(ent, "reset", null, 0);
-            else
-                F.enterAirborne(ent, { Instant = true, IsTakeOff = false, CooldownTurns = 0, Reason = "unleash" });
-
+            local fState = resumePetFlight(ent, priorBS, mState);
             if (key != "" && key in this.BattleStates)
-            {
-                this.BattleStates[key].FlightState <- {
-                    MountFat = mState.MountFat,
-                    Stance = fState.Stance,
-                    StanceCooldownUntil = fState.StanceCooldownUntil,
-                    WingInjured = fState.WingInjured,
-                    ScavengeUses = fState.ScavengeUses
-                };
-            }
+                this.BattleStates[key].FlightState <- snapshotPetFlight(ent, fState, mState);
         }
         return mState;
     };
@@ -582,7 +599,6 @@ mod.hook("scripts/states/tactical_state", function(q)
     q.onFinish = @(__original) function()
     {
         F.resetBattleState();
-        F.PetBattleStates = {};
         __original();
     };
 });
@@ -1963,31 +1979,14 @@ local hookUnleashSkillObj = function( q )
     q.onUse = @(__original) function( _user, _targetTile )
     {
         local petItem = this.getUnleashPetItem(_user);
-        local pKey = petItem != null ? F.getPetBattleKey(petItem) : "";
+        local pKey = petItem != null ? F.getPetBattleKey(petItem, false) : "";
         local prior = (pKey != "" && pKey in F.PetBattleStates) ? F.PetBattleStates[pKey] : null;
         local ok = __original(_user, _targetTile);
         if (ok && _targetTile != null && _targetTile.IsOccupiedByActor)
         {
             local spawned = _targetTile.getEntity();
-            if (spawned != null && F.isSoloFlyer(spawned))
-            {
-                F.grantFlightSkills(spawned);
-                local fState = F.ensureState(spawned);
-                if (prior != null)
-                {
-                    fState.StanceCooldownUntil = prior.StanceCooldownUntil;
-                    fState.ScavengeUses = prior.ScavengeUses;
-                    if ("Fatigue" in prior)
-                        spawned.setFatigue(::Math.min(spawned.getFatigueMax(), prior.Fatigue));
-                }
-                local wingInj = F.refreshWingInjury(spawned, true);
-                local forceGrounded = !F.isEnabled() || wingInj
-                    || (prior != null && prior.Stance == "grounded" && F.getRound() < prior.StanceCooldownUntil);
-                if (forceGrounded)
-                    F.landActor(spawned, "reset", null, 0);
-                else
-                    F.enterAirborne(spawned, { Instant = true, IsTakeOff = false, CooldownTurns = 0, Reason = "unleash" });
-            }
+            if (spawned != null && F.isSoloFlyer(spawned) && !F.isFlyingRider(spawned))
+                resumePetFlight(spawned, prior);
         }
         return ok;
     };
@@ -2003,36 +2002,27 @@ if (::Hooks.hasMod("mod_AC"))
     {
         q.onUse = @(__original) function( _user, _targetTile )
         {
-            try
+            local entity = (_targetTile != null && _targetTile.IsOccupiedByActor) ? _targetTile.getEntity() : null;
+            if (entity == null || !F.isFlyer(entity))
+                return __original(_user, _targetTile);
+
+            local id = entity.getID(), st = F.getState(entity), key = "", saved = null;
+            if (st != null && F.isSoloFlyer(entity) && !F.isFlyingRider(entity))
             {
-                local entity = (_targetTile != null && _targetTile.IsOccupiedByActor) ? _targetTile.getEntity() : null;
-                if (entity != null && F.isSoloFlyer(entity))
-                {
-                    local petItem = null;
-                    try { petItem = unwrap(this.m.Item); } catch (e0) { petItem = null; }
-                    if (petItem == null)
-                    {
-                        try { petItem = unwrap(entity.m.Item); } catch (e1) { petItem = null; }
-                    }
-                    local pKey = petItem != null ? F.getPetBattleKey(petItem) : "";
-                    local fState = F.getState(entity);
-                    if (pKey != "" && fState != null)
-                    {
-                        F.PetBattleStates[pKey] <- {
-                            Stance = fState.Stance,
-                            StanceCooldownUntil = fState.StanceCooldownUntil,
-                            WingInjured = F.hasWingInjury(entity),
-                            ScavengeUses = fState.ScavengeUses,
-                            Fatigue = entity.getFatigue()
-                        };
-                    }
-                    if (entity.getID() in F.Aloft)
-                        delete F.Aloft[entity.getID()];
-                    F.restoreBushTile(_targetTile);
-                }
+                local item = unwrap(this.m.Item);
+                if (item == null) item = unwrap(entity.m.Item);
+                key = F.getPetBattleKey(item);
+                if (key != "") saved = snapshotPetFlight(entity, st);
             }
-            catch (eLeash) {}
-            return __original(_user, _targetTile);
+            local ok = __original(_user, _targetTile);
+            if (ok)
+            {
+                if (saved != null) F.PetBattleStates[key] <- saved;
+                F.clearEagleMarkOfCaster(entity, "leash");
+                if (id in F.Aloft) delete F.Aloft[id];
+                F.restoreBushTile(_targetTile);
+            }
+            return ok;
         };
     });
 }
