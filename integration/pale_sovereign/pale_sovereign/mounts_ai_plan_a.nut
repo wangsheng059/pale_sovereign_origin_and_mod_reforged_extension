@@ -6,11 +6,13 @@ AI.PlanA <- P;
 
 P.controls <- function( actor )
 {
-    if (!AI.HasPlanA || actor == null || !AI.isPlayerAlliedFaction(actor)) return false;
+    if (!AI.HasPlanA || actor == null) return false;
     local cache = AI.cacheFor(actor);
     if (cache != null && "PlayerTactics" in cache) return cache.PlayerTactics;
-    local active = AI.isFriendlyAIRider(actor) && !F.isSoloFlyer(actor) && !AI.isPlanBControlledWalker(actor)
-        && (actor.getFaction() == ::Const.Faction.PlayerAnimals || ::Autopilot.conf("bgpSmartFrontline"));
+    local fac = actor.getFaction();
+    local active = (fac == ::Const.Faction.PlayerAnimals
+        || (fac == ::Const.Faction.Player && AI.isUnderAutopilot(actor) && ::Autopilot.conf("bgpSmartFrontline")))
+        && !F.isSoloFlyer(actor) && !AI.isPlanBControlledWalker(actor);
     if (cache != null) cache.PlayerTactics <- active;
     return active;
 };

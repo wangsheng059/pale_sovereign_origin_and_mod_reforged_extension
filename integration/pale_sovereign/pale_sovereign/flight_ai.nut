@@ -2688,15 +2688,20 @@ AI.evaluateActor = function( _behavior, _entity, _failedKeys = null )
         return ret;
     }
 
-    // 3. Flying Riders (merge cavalry AI result with flight stance / anti-forced-landing / fly-over / eagle-mark / scavenge).
+    // 3. Reuse the current Plan A survey across the ground and flight
+    // evaluators. Ground choices still receive visible enemies only.
+    local view = AI.PlanA.controls(actor) ? {} : null;
+    local baseGroundOpt = origEvaluateActor.call(this, _behavior, _entity, _failedKeys, view);
+    local enemies = view != null && "Visible" in view ? view.Visible : this.collectVisibleEnemies(_behavior, actor);
+    local shared = view != null && "Cache" in view ? view.Cache : null;
     if (F.isFlyingRider(actor))
     {
-        local baseOpt = origEvaluateActor.call(this, _behavior, _entity, _failedKeys);
-        local role = this.getRoleProfile(actor);
-        local enemies = this.collectVisibleEnemies(_behavior, actor);
+        local baseOpt = baseGroundOpt;
+        local role = view != null && "Role" in view ? view.Role : this.getRoleProfile(actor);
         if (enemies.len() == 0)
-            enemies = this.collectKnownEnemies(_behavior, actor, []);
-        this.openCache(_behavior, actor, enemies);
+            enemies = shared != null ? shared.Enemies : this.collectKnownEnemies(_behavior, actor, []);
+        if (shared != null) this.Cache = shared;
+        else this.openCache(_behavior, actor, enemies);
         local merged = null, err = null;
         try { merged = FAI.evaluateFlyingRiderFlightLayer(_behavior, actor, role, baseOpt, enemies, _failedKeys); }
         catch (e) { err = e; }
@@ -2707,15 +2712,14 @@ AI.evaluateActor = function( _behavior, _entity, _failedKeys = null )
     }
 
     // 4. Ground Units (including Orc Shaman spells, `pale_pass_under`, and bag anti-air swap even when `M.Battle.HasRiders == false`!).
-    local baseGroundOpt = origEvaluateActor.call(this, _behavior, _entity, _failedKeys);
-    local enemies = this.collectVisibleEnemies(_behavior, actor);
     local extraOpt = null;
     // Raised and coffin greenskins can spawn on foot or be assigned a ground mount.
     // Keep their original role while using only the skills and items actually present.
     local hunter = FAI.isSkyHunter(actor) || FAI.isBatArcher(actor);
     if (hunter && (baseGroundOpt == null || (baseGroundOpt.Priority != "mentor_emergency" && baseGroundOpt.Priority != "mentor_intercept")))
     {
-        local hunt = FAI.skyHunt(_behavior, actor, this.getRoleProfile(actor), enemies, _failedKeys, baseGroundOpt);
+        local role = view != null && "Role" in view ? view.Role : this.getRoleProfile(actor);
+        local hunt = FAI.skyHunt(_behavior, actor, role, enemies, _failedKeys, baseGroundOpt);
         if (hunt != null)
         {
             hunt.Priority = "sky_hunt";
@@ -2725,7 +2729,8 @@ AI.evaluateActor = function( _behavior, _entity, _failedKeys = null )
     }
     if (enemies.len() > 0)
     {
-        this.openCache(_behavior, actor, enemies);
+        if (shared != null) this.Cache = shared;
+        else this.openCache(_behavior, actor, enemies);
         try
         {
             local net = FAI.counterNet(actor, enemies, _failedKeys);

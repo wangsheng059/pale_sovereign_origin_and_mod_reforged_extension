@@ -3103,7 +3103,7 @@ AI.evaluateLanceSwitch <- function( _behavior, _actor, _role, _enemies, _failedK
 
 // ------------------------- 7. Master Decision Evaluator -------------------------
 
-AI.evaluateActor <- function( _behavior, _entity, _failedKeys = null )
+AI.evaluateActor <- function( _behavior, _entity, _failedKeys = null, _view = null )
 {
     local actor = this.unwrap(_entity);
     if (!this.isEntityValid(actor))
@@ -3116,6 +3116,7 @@ AI.evaluateActor <- function( _behavior, _entity, _failedKeys = null )
         return null;
 
     local role = this.getRoleProfile(actor);
+    if (_view != null) _view.Role <- role;
     local holdingLance = M.isLance(M.getMainhandMelee(actor));
     // Fast exit for non-mounted units when no riders exist on the battlefield (unless holding a dismounted/broken Lance).
     local hasRiders = M.Battle != null && M.Battle.HasRiders;
@@ -3123,10 +3124,14 @@ AI.evaluateActor <- function( _behavior, _entity, _failedKeys = null )
         return null;
 
     local enemies = this.collectVisibleEnemies(_behavior, actor);
+    if (_view != null) _view.Visible <- enemies;
     if (enemies.len() == 0 && !role.IsMounted && !holdingLance)
         return null;
 
     this.openCache(_behavior, actor, enemies);
+    // The optional view lives only inside the calling flight evaluator. Never
+    // carry a target, cost or location into a subsequent action.
+    if (_view != null) _view.Cache <- this.Cache;
     local ret = null, error = null;
     try { ret = this.chooseOption(_behavior, actor, role, enemies, _failedKeys); }
     catch (e) { error = e; }
