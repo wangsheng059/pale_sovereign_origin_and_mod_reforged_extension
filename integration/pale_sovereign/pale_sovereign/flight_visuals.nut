@@ -865,20 +865,7 @@ FV.setBrushIfChanged <- function( _sprite, _brush )
     return true;
 };
 
-FV.isNightBattle <- function()
-{
-    try
-    {
-        if ("Tactical" in ::getroottable() && ::Tactical != null && ::Tactical.State != null)
-        {
-            local sp = ::Tactical.State.getStrategicProperties();
-            if (sp != null && sp.IsNight)
-                return true;
-        }
-    }
-    catch (e) {}
-    return false;
-};
+FV.isNightBattle <- F.isNightBattle;
 
 FV.isBobAllowed <- function()
 {

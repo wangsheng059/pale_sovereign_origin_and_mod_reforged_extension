@@ -124,25 +124,7 @@ MC.arePerkRollsEnabled <- function()
     return true;
 };
 
-MC.isNightBattle <- function()
-{
-    if ("Battle" in S && S.Battle != null && "Night" in S.Battle && S.Battle.Night)
-        return true;
-    try
-    {
-        if ("State" in ::Tactical && ::Tactical.State != null && ::Tactical.State.m.StrategicProperties != null)
-            return ::Tactical.State.m.StrategicProperties.IsNighttime;
-    }
-    catch (e) {}
-    try
-    {
-        local wt = ::World.getTime();
-        if (wt != null)
-            return !wt.IsDaytime;
-    }
-    catch (e) {}
-    return false;
-};
+MC.isNightBattle <- @() S.Flight.isNightBattle();
 
 MC.itemMatchesKey <- function( _item, _key )
 {

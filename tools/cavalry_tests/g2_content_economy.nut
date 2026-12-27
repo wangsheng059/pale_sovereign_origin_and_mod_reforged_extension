@@ -457,6 +457,26 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             local nightInput = M.ramInput(testRider, nmState, 5, false, false);
             c.eq(nightInput.ExtraRam, 26, "Nightmare ExtraRam == 26 at night");
             S.Battle.Night = prevNight;
+            local saved = S.Battle, F = S.Flight, sp = ::Tactical.State.getStrategicProperties();
+            local prevProp = "PaleNight" in sp ? sp.PaleNight : null;
+            local day = F.getHoverFatigue(3, "cave_bat", null, false, false);
+            foreach (night in [false, true])
+            {
+                saved.Night = night;
+                sp.PaleNight <- night;
+                foreach (ctx in [saved, null])
+                {
+                    S.Battle = ctx;
+                    c.eq(F.isNightBattle(), night, "flight uses battle time");
+                    c.eq(M.Content.isNightBattle(), night, "nightmare uses battle time");
+                    c.eq(F.Visuals.isNightBattle(), night, "shadow uses battle time");
+                    c.eq(F.getHoverFatigue(3, "cave_bat", null, false), day - (night ? 3 : 0), "bat hover uses battle time");
+                }
+            }
+            S.Battle = saved;
+            S.Battle.Night = prevNight;
+            if (prevProp == null) delete sp.PaleNight;
+            else sp.PaleNight = prevProp;
         }
         M.detach(testRider);
 

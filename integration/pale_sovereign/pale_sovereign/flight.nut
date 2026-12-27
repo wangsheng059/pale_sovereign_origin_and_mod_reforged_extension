@@ -1517,22 +1517,25 @@ F.syncWingInjury <- function( _actor, _silent = false )
 
 F.isNightBattle <- function()
 {
-    if ("Battle" in S && S.Battle != null && "Night" in S.Battle && S.Battle.Night)
-        return true;
-    try
+    // The origin records the start time. Other scenarios can provide an
+    // explicit override or use the same world clock as the entity manager.
+    if ("Battle" in S && S.Battle != null && "Night" in S.Battle)
+        return S.Battle.Night;
+    if (::Tactical != null && ::Tactical.isActive() && "State" in ::Tactical && ::Tactical.State != null)
     {
-        if ("Tactical" in ::getroottable() && ::Tactical != null && ::Tactical.isActive())
+        local props = ::Tactical.State.getStrategicProperties();
+        if (props != null)
         {
-            if ("State" in ::Tactical && ::Tactical.State != null && ::Tactical.State.m.StrategicProperties != null && ::Tactical.State.m.StrategicProperties.IsNighttime)
-                return true;
-            foreach (e in ::Tactical.Entities.getAllInstancesAsArray())
-                if (e != null && !::MSU.isNull(e) && e.getSkills().hasSkill("special.night"))
-                    return true;
+            if ("PaleNight" in props) return props.PaleNight;
+            if ("IsNighttime" in props) return props.IsNighttime;
+            if ("IsNight" in props) return props.IsNight;
         }
-        if ("World" in ::getroottable() && ::World != null && "getTime" in ::World && ::World.getTime() != null)
-            return !::World.getTime().IsDaytime;
     }
-    catch (e) {}
+    if ("World" in ::getroottable() && ::World != null && "getTime" in ::World)
+    {
+        local clock = ::World.getTime();
+        return clock != null && !clock.IsDaytime;
+    }
     return false;
 };
 
@@ -1804,7 +1807,6 @@ F.getHoverFatigue <- function( _actor, _mountID = null, _armorID = null, _wingIn
 {
     local info = this.parseActorOrPreviewArg(_actor);
     local actor = info.Actor;
-    local night = _isNight != null ? _isNight : this.isNightBattle();
     local wingPen = (_wingInjured != null ? _wingInjured : (actor != null && this.hasWingInjury(actor))) ? 5 : 0;
     local baseW = this.getBaseHoverWeight(_actor, _mountID, _armorID);
 
@@ -1821,7 +1823,7 @@ F.getHoverFatigue <- function( _actor, _mountID = null, _armorID = null, _wingIn
     }
 
     local cost = baseW + wingPen;
-    if (night && famID == "giant_bat")
+    if (famID == "giant_bat" && (_isNight != null ? _isNight : this.isNightBattle()))
         cost -= 3;
     return ::Math.max(0, cost);
 };
