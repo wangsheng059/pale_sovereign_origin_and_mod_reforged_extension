@@ -917,15 +917,17 @@ mod.hook("scripts/entity/tactical/actor", function(q)
     q.onDamageReceived = @(__original) function( _attacker, _skill, _hitInfo )
     {
         local myID = this.getID();
-        local st = F.getState(this);
+        local airborne = F.isAirborne(this);
         // §2.9.1 #12: Airborne units knocked back across cliffs take zero terrain elevation-drop damage.
-        if (F.isAirborne(this) && _attacker == null && _skill == null && (st == null || !st.SuppressDismountFall))
+        if (airborne && _attacker == null && _skill == null && !F.getState(this).SuppressDismountFall)
             return 0;
         // §2.9.4 #2: Ground-only delayed/direct blasts (fire_mortar_skill, corpse_explosion, throw_fire_bomb) never hit Airborne units.
-        if (F.isAirborne(this) && _skill != null && F.classifySkill(_skill) == "ground_only")
+        if (airborne && _skill != null && F.classifySkill(_skill) == "ground_only")
             return 0;
 
-        F.LastHitBodyPart[myID] <- _hitInfo.BodyPart;
+        local previousPart = myID in F.LastHitBodyPart ? F.LastHitBodyPart[myID] : null;
+        if (airborne)
+            F.LastHitBodyPart[myID] <- _hitInfo.BodyPart;
         _hitInfo.PaleProjBaseDmg <- _hitInfo.DamageRegular;
 
         F.InLiveDamageReceivedDepth += 1;
@@ -940,11 +942,15 @@ mod.hook("scripts/entity/tactical/actor", function(q)
             caughtDmg = eDmg;
         }
         F.InLiveDamageReceivedDepth = ::Math.max(0, F.InLiveDamageReceivedDepth - 1);
+        // A mace can add its stun after attackEntity returns. Keep only that
+        // skill's hit until use finishes, never a fall, nested hit or failure.
+        if (airborne && (caughtDmg != null || _skill == null || F.ActiveHitSkill == null || !::MSU.isEqual(F.ActiveHitSkill, _skill)))
+        {
+            if (previousPart != null) F.LastHitBodyPart[myID] <- previousPart;
+            else if (myID in F.LastHitBodyPart) delete F.LastHitBodyPart[myID];
+        }
         if (caughtDmg != null)
             throw caughtDmg;
-
-        if (myID in F.LastHitBodyPart)
-            delete F.LastHitBodyPart[myID];
         if (this.isAlive() && F.isFlyer(this))
             F.refreshWingInjury(this);
         return ret;
@@ -1094,10 +1100,24 @@ mod.hook("scripts/entity/tactical/actor", function(q)
 });
 
 // ───────────────────────── Base Skill Hook (§2.2 Matrix, Scatter, Air-to-Air Melee, High-Angle +5, Raptor) ─────────────────────────
-F.ActiveLayerGate <- null;
+local verifyOnLayer = function( _self, _verify, _from, _to, _levels, _skipVisibility )
+{
+    local level = _self.m.MaxLevelDifference, vis = _self.m.IsVisibleTileNeeded;
+    local ok = false, error = null;
+    _self.m.MaxLevelDifference = _levels;
+    if (_skipVisibility) _self.m.IsVisibleTileNeeded = false;
+    try { ok = _verify.call(_self, _from, _to); }
+    catch (e) { error = e; }
+    _self.m.MaxLevelDifference = level;
+    _self.m.IsVisibleTileNeeded = vis;
+    if (error != null) throw error;
+    return ok;
+};
 
 mod.hook("scripts/skills/skill", function(q)
 {
+    q.m.PaleLockedLayer <- null;
+
     q.getActorOwnerSafe <- function()
     {
         local c = this.getContainer();
@@ -1121,7 +1141,9 @@ mod.hook("scripts/skills/skill", function(q)
                         return false;
                     local prevAllow = F.AllowWhitelistedStunSkill;
                     F.AllowWhitelistedStunSkill = true;
-                    local ok = __original();
+                    local ok = false;
+                    try { ok = __original(); }
+                    catch (e) { F.AllowWhitelistedStunSkill = prevAllow; throw e; }
                     F.AllowWhitelistedStunSkill = prevAllow;
                     return ok;
                 }
@@ -1200,14 +1222,7 @@ mod.hook("scripts/skills/skill", function(q)
             {
                 if (this.m.IsVisibleTileNeeded && actor.isAlliedWithPlayer() && !_targetTile.IsVisibleForPlayer)
                     return false;
-                local prevLvl = this.m.MaxLevelDifference;
-                local prevVis = this.m.IsVisibleTileNeeded;
-                this.m.MaxLevelDifference = 9;
-                this.m.IsVisibleTileNeeded = false;
-                local ok = __original(_originTile, _targetTile);
-                this.m.MaxLevelDifference = prevLvl;
-                this.m.IsVisibleTileNeeded = prevVis;
-                return ok;
+                return verifyOnLayer(this, __original, _originTile, _targetTile, 9, true);
             }
             return __original(_originTile, _targetTile);
         }
@@ -1218,14 +1233,9 @@ mod.hook("scripts/skills/skill", function(q)
                 return false;
             if (targetAir)
             {
-                local prevLvl = this.m.MaxLevelDifference;
-                local prevVis = this.m.IsVisibleTileNeeded;
-                this.m.MaxLevelDifference = ::Math.max(2, prevLvl);
-                this.m.IsVisibleTileNeeded = false;
-                local ok = __original(_originTile, _targetTile);
-                this.m.MaxLevelDifference = prevLvl;
-                this.m.IsVisibleTileNeeded = prevVis;
-                return ok;
+                if (this.m.IsVisibleTileNeeded && actor.isAlliedWithPlayer() && !_targetTile.IsVisibleForPlayer)
+                    return false;
+                return verifyOnLayer(this, __original, _originTile, _targetTile, ::Math.max(2, this.m.MaxLevelDifference), true);
             }
             return __original(_originTile, _targetTile);
         }
@@ -1237,15 +1247,7 @@ mod.hook("scripts/skills/skill", function(q)
             {
                 if (this.m.IsVisibleTileNeeded && actor.isAlliedWithPlayer() && !_targetTile.IsVisibleForPlayer)
                     return false;
-                local prevLvl = this.m.MaxLevelDifference;
-                local prevVis = this.m.IsVisibleTileNeeded;
-                this.m.MaxLevelDifference = ::Math.max(4, prevLvl);
-                if (targetAir)
-                    this.m.IsVisibleTileNeeded = false;
-                local ok = __original(_originTile, _targetTile);
-                this.m.MaxLevelDifference = prevLvl;
-                this.m.IsVisibleTileNeeded = prevVis;
-                return ok;
+                return verifyOnLayer(this, __original, _originTile, _targetTile, ::Math.max(4, this.m.MaxLevelDifference), targetAir);
             }
         }
 
@@ -1281,36 +1283,59 @@ mod.hook("scripts/skills/skill", function(q)
     {
         F.SkillUseSeq += 1;
         local actor = this.getActorOwnerSafe();
-        local riderStunned = F.isEnabled() && actor != null && actor.getSkills().hasSkill(F.RiderStunnedAloftID) && (this.getID() in F.MountInnateSkills);
-        local prevAllow = F.AllowWhitelistedStunSkill;
-        if (riderStunned)
-            F.AllowWhitelistedStunSkill = true;
-
-        local prevGate = F.ActiveLayerGate;
-        if (F.anyAirborne() && actor != null && this.isActive())
+        local air = F.anyAirborne(), gate = null;
+        local riderStunned = air && actor != null && actor.getSkills().hasSkill(F.RiderStunnedAloftID) && (this.getID() in F.MountInnateSkills);
+        if (air && actor != null && this.isActive())
         {
             local rule = F.classifySkill(this);
             if (rule == "same_layer")
-            {
-                F.ActiveLayerGate = F.isAirborne(actor);
-                this.m.PaleLockedLayer <- F.ActiveLayerGate;
-            }
+                gate = F.isAirborne(actor);
             else if (rule == "ranged_cone_line")
-            {
-                F.ActiveLayerGate = (_targetTile != null && _targetTile.IsOccupiedByActor) ? F.isAirborne(_targetTile.getEntity()) : false;
-                this.m.PaleLockedLayer <- F.ActiveLayerGate;
-            }
+                gate = _targetTile != null && _targetTile.IsOccupiedByActor && F.isAirborne(_targetTile.getEntity());
             else if (rule == "ground_only")
-            {
-                F.ActiveLayerGate = false;
-                this.m.PaleLockedLayer <- false;
-            }
+                gate = false;
         }
 
-        local ok = __original(_targetTile, _forFree);
+        local prevAllow = F.AllowWhitelistedStunSkill, prevGate = F.ActiveLayerGate;
+        local prevParts = F.LastHitBodyPart, prevSkill = F.ActiveHitSkill;
+        local prevLock = this.m.PaleLockedLayer;
+        local ok = false, error = null;
+        if (riderStunned) F.AllowWhitelistedStunSkill = true;
+        if (air)
+        {
+            F.LastHitBodyPart = {};
+            F.ActiveHitSkill = this;
+        }
+        F.ActiveLayerGate = gate;
+        this.m.PaleLockedLayer = gate;
+        try { ok = __original(_targetTile, _forFree); }
+        catch (e) { error = e; }
         F.ActiveLayerGate = prevGate;
         F.AllowWhitelistedStunSkill = prevAllow;
+        F.LastHitBodyPart = prevParts;
+        F.ActiveHitSkill = prevSkill;
+        if (!ok || error != null) this.m.PaleLockedLayer = prevLock;
+        if (error != null) throw error;
         return ok;
+    };
+
+    // Delayed projectiles resolve outside use(). A synchronous strike instead
+    // shares its enclosing use scope, including its post-attack effects.
+    q.onScheduledTargetHit = @(__original) function( _info )
+    {
+        if (!F.anyAirborne() || _info == null || !("Skill" in _info) || _info.Skill == null
+            || (F.ActiveHitSkill != null && ::MSU.isEqual(_info.Skill, F.ActiveHitSkill)))
+            return __original(_info);
+        local prevParts = F.LastHitBodyPart, prevSkill = F.ActiveHitSkill;
+        F.LastHitBodyPart = {};
+        F.ActiveHitSkill = _info.Skill;
+        local ret = null, error = null;
+        try { ret = __original(_info); }
+        catch (e) { error = e; }
+        F.LastHitBodyPart = prevParts;
+        F.ActiveHitSkill = prevSkill;
+        if (error != null) throw error;
+        return ret;
     };
 
     // §2.1.2: Same-layer divertAttack scatter & AoE layer gate.
@@ -1322,9 +1347,12 @@ mod.hook("scripts/skills/skill", function(q)
         local prevAir = F.DivertTargetAirborne;
         F.InDivertAttack = true;
         F.DivertTargetAirborne = F.isAirborne(_targetEntity);
-        local ret = __original(_user, _targetEntity);
+        local ret = null, error = null;
+        try { ret = __original(_user, _targetEntity); }
+        catch (e) { error = e; }
         F.InDivertAttack = prevIn;
         F.DivertTargetAirborne = prevAir;
+        if (error != null) throw error;
         return ret;
     };
 
@@ -1344,8 +1372,7 @@ mod.hook("scripts/skills/skill", function(q)
             local gate = F.ActiveLayerGate;
             if (gate == null)
             {
-                local locked = null;
-                try { locked = this.m.PaleLockedLayer; } catch (ePL) { locked = null; }
+                local locked = this.m.PaleLockedLayer;
                 if (locked != null)
                 {
                     local rule = F.classifySkill(this);
@@ -1621,7 +1648,8 @@ hookIfExists("scripts/skills/perks/perk_rf_kingfisher", function(q)
         }
         local prevKF = F.InKingfisherNet;
         F.InKingfisherNet = true;
-        __original(_tag);
+        try { __original(_tag); }
+        catch (e) { F.InKingfisherNet = prevKF; throw e; }
         F.InKingfisherNet = prevKF;
     };
 });
@@ -1829,19 +1857,23 @@ hookIfExists("scripts/skills/effects/stunned_effect", function(q)
             // Head-hit stun on flying rider: keep aloft, preserve remaining AP, swap to pale_rider_stunned_aloft.
             local prevSwap = F.InStunSwap;
             F.InStunSwap = true;
-            this.removeSelf();
-            local existing = actor.getSkills().getSkillByID(F.RiderStunnedAloftID);
-            if (existing != null)
+            try
             {
-                try { existing.setTurns(::Math.max(existing.getTurns(), turns)); } catch (eST) {}
+                this.removeSelf();
+                local existing = actor.getSkills().getSkillByID(F.RiderStunnedAloftID);
+                if (existing != null)
+                {
+                    try { existing.setTurns(::Math.max(existing.getTurns(), turns)); } catch (eST) {}
+                }
+                else
+                {
+                    local aloftStun = ::new("scripts/skills/effects/pale_rider_stunned_aloft_effect");
+                    aloftStun.setTurns(turns);
+                    actor.getSkills().add(aloftStun);
+                }
+                actor.setActionPoints(apBefore);
             }
-            else
-            {
-                local aloftStun = ::new("scripts/skills/effects/pale_rider_stunned_aloft_effect");
-                aloftStun.setTurns(turns);
-                actor.getSkills().add(aloftStun);
-            }
-            actor.setActionPoints(apBefore);
+            catch (e) { F.InStunSwap = prevSwap; throw e; }
             F.InStunSwap = prevSwap;
             if (actor.isPlayerControlled() && !actor.isHiddenToPlayer())
                 ::Tactical.EventLog.log(::Const.UI.getColorizedEntityName(actor) + " 头部震晕，但坐骑仍在高空盘旋（仍可施放坐骑原生技能或「落地」）");

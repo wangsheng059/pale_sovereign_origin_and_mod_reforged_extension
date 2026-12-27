@@ -2252,6 +2252,52 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         ::Time.scheduleEvent(::TimeUnit.Real, 60, waitHud, null);
     }
 
+    local function test_173_aloft_knock_out( _arena, _next )
+    {
+        T.caseRun(173, "test_173_aloft_knock_out", function(c)
+        {
+            local ox = _arena.X + 3, oy = _arena.Y + 3;
+            local att = spawnMountedFlyer("pegasus", null, ::Const.Faction.Enemy, ox, oy, true);
+            T.equipLoadout(att, "scripts/items/weapons/bludgeon", null, "scripts/items/armor/linen_tunic", null);
+            att.getBaseProperties().MeleeSkill = 500;
+            local atk = att.getSkills().getSkillByID("actives.knock_out");
+            atk.m.StunChance = 100;
+            T.revealArena(ox, oy, 8);
+            foreach (part in [::Const.BodyPart.Head, ::Const.BodyPart.Body])
+            {
+                local head = part == ::Const.BodyPart.Head;
+                att.getBaseProperties().HitChance[::Const.BodyPart.Head] = head ? 100 : 0;
+                att.getBaseProperties().HitChance[::Const.BodyPart.Body] = head ? 0 : 100;
+                att.setActionPoints(9);
+                att.setFatigue(0);
+                att.getSkills().update();
+                local victim = spawnMountedFlyer("royal_gryphon", null, ::Const.Faction.Player, ox + 1, oy, true);
+                setExactHP(victim, 250);
+                victim.setActionPoints(9);
+                local received = victim.onDamageReceived, actual = -1;
+                victim.onDamageReceived <- function( _user, _skill, _hit )
+                {
+                    if (_skill != null) actual = _hit.BodyPart;
+                    return received.call(this, _user, _skill, _hit);
+                };
+                T.ensureVisible(victim, att.getTile());
+                T.ensureVisible(att, victim.getTile());
+                T.lightArena();
+                ::Math.seedRandom(4242);
+                c.eq(atk.use(victim.getTile()), true, "real mace skill hit");
+                c.eq(actual, part, "observed weapon impact on requested body part");
+                c.eq(F.isAirborne(victim), head, "only the head hit keeps the rider aloft");
+                c.eq(victim.getSkills().hasSkill(F.RiderStunnedAloftID), head, "head hit leaves only the rider stunned");
+                c.eq(victim.getSkills().hasSkill("effects.stunned"), !head, "body hit applies full stun");
+                c.eq(victim.getActionPoints(), head ? 9 : 0, "head stun preserves remaining AP");
+                c.eq(victim.getID() in F.LastHitBodyPart, false, "body part does not leak into subsequent actions");
+                T.despawnUnit(victim);
+            }
+            T.despawnUnit(att);
+        });
+        _next();
+    }
+
     local function test_167_mounted_dive_effects( arena, _next )
     {
         T.caseRun(167, "test_167_mounted_dive_effects", function(c)
@@ -2339,6 +2385,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                     function(next) { test_104_v4_fatigue_recover_and_forced_landing(arena, next); },
                     function(next) { test_105_layering_zoc_aoe_and_perks(arena, next); },
                     function(next) { test_106_crash_falls_6_scenarios_and_stun_sleep(arena, next); },
+                    function(next) { test_173_aloft_knock_out(arena, next); },
                     function(next) { test_107_unified_4quadrant_charge_spectral_and_wheel(arena, next); },
                     function(next) { test_167_mounted_dive_effects(arena, next); },
                     function(next) { test_108_antiair_wingspan_nets_eagle_vulture_and_fire(arena, next); },

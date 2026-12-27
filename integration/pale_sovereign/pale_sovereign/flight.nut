@@ -56,7 +56,8 @@ local F = {
     BushTiles = {},                     // tileID -> original IsHidingEntity bool while an airborne actor hovers over it
     FlyPath = null,                     // { ActorID, Tiles } consumed by actor.onMovementStart for teleport step backfilling
     LastHitBodyPart = {},               // actorID -> ::Const.BodyPart.* for head vs body stun routing
-    LastProjBaseDmg = {},               // actorID -> raw pre-armor projectile damage roll for Wingspan Exposure
+    ActiveHitSkill = null,             // Keep the hit location through post-hit stun callbacks
+    ActiveLayerGate = null,
     AllowWhitelistedStunSkill = false,  // Scoped bypass flag for MountInnateSkills + pale_land during rider head-stun aloft
     InStunSwap = false,                 // Re-entrancy guard when swapping stunned <-> pale_rider_stunned_aloft
     InDivertAttack = false,             // Scoped flag during skill.divertAttack
@@ -3087,7 +3088,8 @@ F.applyDirectFallHitToActor <- function( _actor, _damage, _attacker = null )
     local st = this.ensureState(_actor);
     local prevSuppress = st.SuppressDismountFall;
     st.SuppressDismountFall = true;
-    _actor.onDamageReceived(_attacker != null ? _attacker : _actor, null, hitInfo);
+    try { _actor.onDamageReceived(_attacker != null ? _attacker : _actor, null, hitInfo); }
+    catch (e) { st.SuppressDismountFall = prevSuppress; throw e; }
     st.SuppressDismountFall = prevSuppress;
 
     local hpAfter = _actor.isAlive() ? _actor.getHitpoints() : 0;
@@ -3339,56 +3341,58 @@ F.crashLand <- function( _actor, _reason, _attacker = null, _precalcFull = null 
     local full = _precalcFull != null ? _precalcFull.tointeger() : this.calcFullFallDamage(_actor);
     local basePool = (_reason == "stun" || _reason == "sleep") ? M.floor(full * 0.50).tointeger() : full;
 
-    // Step 1: ALWAYS switch stance to grounded FIRST so mount destruction during crash NEVER triggers a second airborne fall!
+    // Switch to grounded before damaging the mount. Restore both guards even
+    // if a landing tile callback, damage hook or dismount listener fails.
+    local previousFall = st.SuppressDismountFall, previousSleep = st.SuppressSleepWake;
+    local riderLoss = 0, mountLoss = 0, soloLoss = 0, error = null;
     st.SuppressDismountFall = true;
-    this.landActor(_actor, _reason, _attacker, 2);
-
-    local riderLoss = 0;
-    local mountLoss = 0;
-    local soloLoss = 0;
-
-    if (_reason == "sleep")
-        st.SuppressSleepWake = true;
-
-    if (isSolo)
+    try
     {
-        soloLoss = this.applyDirectFallHitToActor(_actor, basePool, _attacker);
-        if (_actor.isAlive())
-            this.refreshWingInjury(_actor);
-    }
-    else if (_reason == "destroyed")
-    {
-        // Mount already died aloft -> rider takes 100% Full with zero mount cushion.
-        riderLoss = this.applyDirectFallHitToActor(_actor, full, _attacker);
-    }
-    else
-    {
-        // 50% / 50% split bypassing both rider armor and mount barding (§2.6).
-        local riderShare = M.floor(basePool * 0.50).tointeger();
-        local mountShare = basePool - riderShare;
+        this.landActor(_actor, _reason, _attacker, 2);
+        if (_reason == "sleep")
+            st.SuppressSleepWake = true;
 
-        local mState = M.getState(_actor);
-        if (mState != null && mState.Riding && mState.Rider != "spectral")
+        if (isSolo)
         {
-            local durBefore = mState.Record.Dur;
-            mState.Record.Dur = ::Math.max(0, durBefore - mountShare);
-            mountLoss = durBefore - mState.Record.Dur;
-            if (mState.Record.Dur <= 0)
-            {
-                // Anti-double-dismount rule: actor is already grounded, so dismount runs normal grounded daze without extra fall damage.
-                M.dismount(_actor, "destroyed");
-            }
-            else
-            {
+            soloLoss = this.applyDirectFallHitToActor(_actor, basePool, _attacker);
+            if (_actor.isAlive())
                 this.refreshWingInjury(_actor);
-            }
         }
-        if (_actor.isAlive())
-            riderLoss = this.applyDirectFallHitToActor(_actor, riderShare, _attacker);
-    }
+        else if (_reason == "destroyed")
+        {
+            // Mount already died aloft -> rider takes 100% Full with zero mount cushion.
+            riderLoss = this.applyDirectFallHitToActor(_actor, full, _attacker);
+        }
+        else
+        {
+            // 50% / 50% split bypassing both rider armor and mount barding (§2.6).
+            local riderShare = M.floor(basePool * 0.50).tointeger();
+            local mountShare = basePool - riderShare;
 
-    st.SuppressSleepWake = false;
-    st.SuppressDismountFall = false;
+            local mState = M.getState(_actor);
+            if (mState != null && mState.Riding && mState.Rider != "spectral")
+            {
+                local durBefore = mState.Record.Dur;
+                mState.Record.Dur = ::Math.max(0, durBefore - mountShare);
+                mountLoss = durBefore - mState.Record.Dur;
+                if (mState.Record.Dur <= 0)
+                {
+                    // Anti-double-dismount rule: actor is already grounded, so dismount runs normal grounded daze without extra fall damage.
+                    M.dismount(_actor, "destroyed");
+                }
+                else
+                {
+                    this.refreshWingInjury(_actor);
+                }
+            }
+            if (_actor.isAlive())
+                riderLoss = this.applyDirectFallHitToActor(_actor, riderShare, _attacker);
+        }
+    }
+    catch (e) { error = e; }
+    st.SuppressSleepWake = previousSleep;
+    st.SuppressDismountFall = previousFall;
+    if (error != null) throw error;
 
     local ctx = {
         Actor = _actor,
@@ -3666,7 +3670,10 @@ F.resetBattleState <- function()
     this.Aloft = {};
     this.FlyPath = null;
     this.LastHitBodyPart = {};
-    this.LastProjBaseDmg = {};
+    this.ActiveHitSkill = null;
+    this.ActiveLayerGate = null;
+    this.InLiveDamageReceivedDepth = 0;
+    this.SkillUseSeq = 0;
     this.AllowWhitelistedStunSkill = false;
     this.InStunSwap = false;
     this.InDivertAttack = false;
