@@ -68,7 +68,7 @@ BP.setupSpider <- function( unit, restore = false )
         if (unit.hasSprite("socket")) unit.getSprite("socket").setBrush("bust_miniboss_beast_x");
         unit.getSprite("injury").Visible = false;
         unit.setSize(1.0);
-        local offset = unit.createVec(0, -8.0);
+        local offset = ::createVec(0, -8.0);
         foreach (id in ["body", "head", "injury", "legs_back", "legs_front"]) unit.setSpriteOffset(id, offset);
     }
     BP.attachSkills(unit, {
