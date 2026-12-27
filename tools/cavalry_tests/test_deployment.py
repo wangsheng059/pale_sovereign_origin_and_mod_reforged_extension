@@ -9,6 +9,7 @@ from zipfile import ZIP_STORED, ZipFile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 import deploy
+import check_install
 from deploy_checks import auto_groups, package_changes
 
 
@@ -79,6 +80,30 @@ class DeploymentTests(unittest.TestCase):
         self.current[self.name] = make_bundle(self.a, self.items)
         self.assertEqual(set(self.select(daily)), {"g1a", "g2", "g4", "g7", "g16"})
         self.assertEqual(set(self.select("pale_sovereign/company.nut")), set(self.release) | {"g16"})
+
+    def test_post_install_requires_both_ledgers_and_manifest_dependencies(self):
+        manifest = {"sources": [], "outputs": [self.name]}
+        verify = check_install.check_packages
+        self.assertEqual(verify(self.data, self.snapshot, manifest, deep=True), self.current)
+        dependency = {"sources": [{"name": self.name, "output": None, "sha256": "bad"}], "outputs": []}
+        with self.assertRaisesRegex(ValueError, "Dependencies differ"):
+            verify(self.data, self.snapshot, dependency)
+        ledger = self.snapshot / "active_source.json"
+        ledger.write_text(json.dumps({"origin": "demo", "packages": {}}), encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "source ledger"):
+            verify(self.data, self.snapshot, manifest)
+
+    def test_clean_menu_detects_partial_and_contaminated_startup(self):
+        row = '<div class="row info"><div>'
+        raw = row + check_install.MENU + row + check_install.UI_READY
+        for name in check_install.REQUIRED_MODS:
+            raw += row + f"Modern Hooks registered <b>mod</b> ({name}) version 1.0"
+        self.assertEqual(check_install.menu_errors(raw), [])
+        for invalid in [raw.replace(check_install.UI_READY, ""), raw.replace("mod_pale_sovereign", "other"),
+                        raw + row + "[CAV_TEST]", raw + row + "Script Error",
+                        raw + row + "[PaleSovereign.Flight] registerUnit failed (missing): example",
+                        raw + row.replace("info", "error") + "unclassified failure"]:
+            self.assertTrue(check_install.menu_errors(invalid))
 
     def test_inconsistent_suite_result_is_not_a_pass(self):
         with patch.object(deploy, "game_running", return_value=False), \

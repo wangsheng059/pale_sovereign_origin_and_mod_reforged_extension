@@ -965,19 +965,21 @@ class TestGameJob:
             self.job = None
 
 
-def finish_game(job: TestGameJob, tmp_zip: pathlib.Path, saved_log: bytes | None) -> str:
+def finish_game(job: TestGameJob, tmp_zip: pathlib.Path | None, saved_log: bytes | None) -> str:
     """Clean up the test bundle even when launching or stopping failed."""
     try:
         job.close()
         return LOG_PATH.read_text(encoding="utf-8", errors="replace") if LOG_PATH.exists() else ""
     finally:
-        if tmp_zip.exists():
+        if tmp_zip is not None and tmp_zip.exists():
             move_to_recycle_bin(tmp_zip)
         # Another game started after our preflight. Its log and settings are live.
         if get_game_pids():
             raise RuntimeError("A separate game is active. Test stopped without changing its log or settings.")
         if saved_log is not None:
             LOG_PATH.write_bytes(saved_log)
+        elif LOG_PATH.exists():
+            move_to_recycle_bin(LOG_PATH)
 
 
 def check_save_guard_in_source(path: pathlib.Path) -> tuple[bool, str]:
