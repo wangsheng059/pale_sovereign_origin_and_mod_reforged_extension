@@ -66,7 +66,22 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 if ("CorpsesWaived" in report) waived += report.CorpsesWaived;
                 return report;
             };
-            P.hourlyPetAndArmorTick = function( n = 1 ) { hours += n; return hourly.call(this, n); };
+            // A suite can open this campaign part-way through day one. The
+            // engine may still owe a pass for the hour visible at entry.
+            local firstTick = null, previousTick = null, missed = 0, duplicate = 0;
+            P.hourlyPetAndArmorTick = function( n = 1 )
+            {
+                local tm = ::World.getTime(), tick = tm.Days * 24 + tm.Hours;
+                if (previousTick != null)
+                {
+                    if (tick <= previousTick) ++duplicate;
+                    else if (previousTick + n != tick) ++missed;
+                }
+                else firstTick = tick;
+                previousTick = tick;
+                hours += n;
+                return hourly.call(this, n);
+            };
             P.dailyLivingMaintenance = function( day = null ) { ++livingTicks; return daily.call(this, day); };
 
             local finish = function()
@@ -75,7 +90,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 C.repairAllUndead = repair;
                 P.hourlyPetAndArmorTick = hourly;
                 P.dailyLivingMaintenance = daily;
-                c.note("hours=" + hours + " living=" + livingTicks + " undead=" + undeadTicks + " spent=" + spent + " waived=" + waived);
+                c.note("hours=" + hours + " first=" + firstTick + " last=" + previousTick + " living=" + livingTicks + " undead=" + undeadTicks + " spent=" + spent + " waived=" + waived);
                 T.finishCase(188, "test_188_campaign_rollover_and_upkeep", c);
                 done();
             };
@@ -119,7 +134,13 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                         local bound = C.getActiveRecord(C.readData(coffin)), days = day - first;
                         c.eq(intro, "AB", "both intro pages reached");
                         c.eq(days, 15, "fifteen actual day changes");
-                        c.eq(hours, current - first * 24 - startHour, "one hourly pass per hour");
+                        local entered = first * 24 + startHour;
+                        c.ok(firstTick == entered || firstTick == entered + 1, "hourly maintenance starts at entry or next hour");
+                        c.eq(duplicate, 0, "never run twice for the same hour");
+                        c.eq(missed, 0, "no skipped hourly work");
+                        c.eq(previousTick, current, "last hour processed");
+                        if (firstTick != null)
+                            c.eq(hours, current - firstTick + 1, "one maintenance pass per charged hour");
                         c.eq(livingTicks, days, "living pass once daily");
                         c.eq(undeadTicks, days, "undead pass once daily");
                         c.eq(live.Dur, live.DurMax, "living mount");

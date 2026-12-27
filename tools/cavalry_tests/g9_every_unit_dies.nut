@@ -28,6 +28,11 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
     local Folders = ["enemies/", "humans/", "cultist/", "mounted/", "bgp_undead/", "bgp_pet/"];
     local Southern = ["conscript", "officer", "gunner", "engineer", "mortar", "assassin", "gladiator", "slave", "southern", "desert_", "executioner"];
 
+    local function unitName( path )
+    {
+        return path.find(Root) == 0 ? path.slice(Root.len()) : path;
+    }
+
     local function hostFaction( _script )
     {
         // Nobles and city states draw a banner from their house while equipping.
@@ -77,8 +82,8 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 foreach (i, how in Deaths)
                 {
                     local note = killOnce(job[0], _arena, at + i, how, job[1]);
-                    c.ok(note == "", job[0].slice(Root.len()) + ":" + note);
-                    if (note != "") { ::logInfo("[CAV_TEST][UNIT] " + job[0].slice(Root.len()) + (job[1] ? " (champion)" : "") + ":" + note); break; }
+                    c.ok(note == "", unitName(job[0]) + ":" + note);
+                    if (note != "") { ::logInfo("[CAV_TEST][UNIT] " + unitName(job[0]) + (job[1] ? " (champion)" : "") + ":" + note); break; }
                 }
                 ++at;
             }
@@ -100,13 +105,21 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         local jobs = [], seen = {};
         local add = function( path )
         {
-            if (path in seen || Skipped.find(path.slice(Root.len())) != null) return;
+            if (path in seen || Skipped.find(unitName(path)) != null) return;
             seen[path] <- true;
             jobs.push([path, false]);
         };
         foreach (folder in Folders)
             foreach (file in ::IO.enumerateFiles(Root + folder))
                 add(file);
+        // These fifteen classes are outside the tactical unit directories.
+        // The accessory lifecycle is tested separately in the flight group.
+        local companionStart = jobs.len();
+        foreach (file in ::IO.enumerateFiles("scripts/companions/types"))
+            if (file.find("scripts/companions/types/companions_pale_") == 0 ||
+                file.find("scripts/companions/types/companions_bgp_pale_") == 0)
+                add(file);
+        if (jobs.len() - companionStart < 15) throw "missing flight companion scripts";
         // Include modded spawns outside the enumerated folders without
         // repeatedly scanning the full roster or spawning a script twice.
         foreach (key, def in ::Const.World.Spawn.Troops)
