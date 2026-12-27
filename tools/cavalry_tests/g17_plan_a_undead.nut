@@ -223,8 +223,20 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
     local function companion( name, mid, x, y )
     {
         local it = ::new("scripts/items/accessory/wardog_item");
-        it.setType(::BGP.NecroPet.Types["scripts/entity/tactical/bgp_undead/bgp_undead_" + name]);
-        it.m.Level = 6;
+        // Capture the real raised unit. setType alone leaves the generic 60 HP,
+        // zero ranged skill defaults and an empty equipment record.
+        local path = "scripts/entity/tactical/bgp_undead/bgp_undead_" + name;
+        local raised = T.spawnUnit(path, pet, x, y);
+        quiet(raised);
+        if (name == "goblin_sky_hunter") raised.m.LoadoutRollOverride = 10;
+        raised.assignRandomEquipment();
+        raised.getSkills().update();
+        raised.setHitpoints(raised.getHitpointsMax());
+        it.setType(::BGP.NecroPet.Types[path]);
+        ::BGP.NecroPet.fillFromEntity(it, raised);
+        local ranged = raised.getBaseProperties().RangedSkill;
+        ::Tactical.TurnSequenceBar.removeEntity(raised);
+        T.despawnUnit(raised);
         local data = M.Coffins.readData(it);
         data.Mode = "self";
         data.Rides = true;
@@ -235,10 +247,10 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         quiet(u);
         u.m.IsControlledByPlayer = false;
         u.setItem(it);
-        if (name == "goblin_sky_hunter") u.m.LoadoutRollOverride = 10;
-        u.assignRandomEquipment();
         u.applyCompanionScaling();
-        if (M.Coffins.attachCoffinMount(u, it) == null)
+        if (u.getBaseProperties().RangedSkill != ranged || it.m.BGP_Gear == null || it.m.BGP_Gear == "")
+            throw "coffin attributes or gear missing " + name;
+        if (!M.isMounted(u))
             throw "coffin attach failed " + name + " " + mid;
         if (mid != "bone_warhorse") fly(u);
         return ready(u);
@@ -391,6 +403,13 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 c.ok(AI.isFriendlyAIRider(u) && AI.isPlayerAlliedFaction(u), "autonomous player faction");
             foreach (k in [3, 4])
                 c.ok(M.getState(us[k]).IsCoffinPet, "coffin durability rules active");
+            local hunter = us[4];
+            c.ok(hunter.getCurrentProperties().RangedSkill > 0 && hunter.getSkills().hasSkill("actives.throw_net"),
+                "captured net and ranged skill are both present");
+            local bagNets = 0;
+            foreach (it in hunter.getItems().getAllItemsAtSlot(::Const.ItemSlot.Bag))
+                if (it != null && it.getID() == "tool.throwing_net") ++bagNets;
+            c.eq(bagNets, 1, "no duplicate nets from rolling gear twice");
             foreach (u in them)
                 c.ok(!AI.isPlayerAlliedFaction(u), "enemy controller unchanged");
 
