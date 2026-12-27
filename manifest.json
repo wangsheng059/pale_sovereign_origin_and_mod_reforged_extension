@@ -687,6 +687,17 @@
       "literal_require_calls": [
         ".require(\"mod_msu\", \"mod_davkul_rising\");",
         ".require(["
+      ],
+      "managed_extensions": [
+        ".nut"
+      ],
+      "migrated_patches": [
+        "patches/davkul/cultist_clashes_has_skill.json",
+        "patches/davkul/fear_hate_cultists_has_skill.json",
+        "patches/davkul/sacrificial_collar_flags.json",
+        "patches/davkul/rattle_enemy_usable_on.json",
+        "patches/davkul/sacrifice_ally_move_in_range.json",
+        "patches/davkul/sacrifice_ally_cast_usable_on.json"
       ]
     },
     {
@@ -1986,6 +1997,160 @@
         "scripts/items/weapons/peasantscythe.nut",
         "scripts/items/weapons/peasantshovel.nut"
       ]
+    },
+    {
+      "directory": "campaign/davkul/battlefield",
+      "source": "最新达库尔崛起重铸修复汉化版20260521.zip",
+      "members": [
+        "scripts/entity/tactical/objects/cultist_altar.nut",
+        "scripts/entity/tactical/objects/cultist_altar_small.nut",
+        "scripts/entity/tactical/objects/cultist_barrel.nut",
+        "scripts/entity/tactical/objects/cultist_cage.nut",
+        "scripts/entity/tactical/objects/cultist_campfire.nut",
+        "scripts/entity/tactical/objects/cultist_cooking_pot.nut",
+        "scripts/entity/tactical/objects/cultist_drum.nut",
+        "scripts/entity/tactical/objects/cultist_entrails.nut",
+        "scripts/entity/tactical/objects/cultist_skin_rack.nut",
+        "scripts/entity/tactical/objects/cultist_small_spike.nut",
+        "scripts/entity/tactical/objects/cultist_spike.nut",
+        "scripts/entity/tactical/objects/cultist_totem.nut",
+        "scripts/mapgen/templates/tactical/tactical_cultist_camp.nut"
+      ]
+    },
+    {
+      "directory": "campaign/davkul/bootstrap",
+      "source": "最新达库尔崛起重铸修复汉化版20260521.zip",
+      "members": [
+        "scripts/!mods_preload/!config/mod_cultist_config.nut",
+        "scripts/!mods_preload/!config/spawnlist_cultists.nut",
+        "scripts/!mods_preload/mod_cultists.nut"
+      ]
+    },
+    {
+      "directory": "campaign/davkul/contracts",
+      "source": "最新达库尔崛起重铸修复汉化版20260521.zip",
+      "members": [
+        "scripts/contracts/contracts/drive_away_cultists_contract.nut",
+        "scripts/contracts/contracts/free_cultist_prisoner_contract.nut",
+        "scripts/factions/actions/drive_away_cultists_action.nut",
+        "scripts/factions/actions/free_cultist_prisoner_action.nut"
+      ]
+    },
+    {
+      "directory": "campaign/davkul/equipment",
+      "source": "最新达库尔崛起重铸修复汉化版20260521.zip",
+      "members": [
+        "scripts/items/accessory/sacrificial_collar_item.nut",
+        "scripts/items/armor/named/cultist_high_priest_armor.nut",
+        "scripts/items/armor_upgrades/tabard_01_upgrade.nut",
+        "scripts/items/helmets/cultist_flesh.nut",
+        "scripts/items/helmets/cultist_flesh_acolyte.nut",
+        "scripts/items/helmets/cultist_flesh_defiler.nut",
+        "scripts/items/helmets/cultist_flesh_fanatic.nut",
+        "scripts/items/helmets/cultist_flesh_hunter.nut",
+        "scripts/items/helmets/cultist_flesh_prophet.nut",
+        "scripts/items/helmets/named/cultist_flesh_defiler_named.nut",
+        "scripts/items/helmets/named/cultist_flesh_named.nut",
+        "scripts/items/helmets/named/cultist_high_priest_hood.nut",
+        "scripts/items/weapons/cultist_billhook.nut",
+        "scripts/items/weapons/cultist_crowbeak.nut",
+        "scripts/items/weapons/cultist_mancatcher.nut",
+        "scripts/items/weapons/cultist_scythe.nut",
+        "scripts/items/weapons/heavy_staff_sling.nut",
+        "scripts/items/weapons/named/cultist_named_billhook.nut",
+        "scripts/items/weapons/named/cultist_named_crowbeak.nut",
+        "scripts/items/weapons/named/cultist_named_scythe.nut",
+        "scripts/items/weapons/named/cultist_named_twohander.nut"
+      ]
+    },
+    {
+      "directory": "campaign/davkul/events",
+      "source": "最新达库尔崛起重铸修复汉化版20260521.zip",
+      "members": [
+        "scripts/events/events/AI_vs_AI.nut",
+        "scripts/events/events/cultist_clashes_with_partymember.nut",
+        "scripts/events/events/cultist_legendary_destroyed_event.nut",
+        "scripts/events/events/cultist_legendary_enter_event.nut",
+        "scripts/events/events/cultist_party_destroyed_event.nut",
+        "scripts/events/events/cultist_ritual_in_woods_event.nut",
+        "scripts/events/events/cultists_location_uncovered_event.nut",
+        "scripts/events/events/dead_cultists_on_road_event.nut",
+        "scripts/events/events/fear_hate_cultists_event.nut",
+        "scripts/events/events/player_is_sent_for_cultist_event.nut"
+      ]
+    },
+    {
+      "directory": "campaign/davkul/skills",
+      "source": "最新达库尔崛起重铸修复汉化版20260521.zip",
+      "members": [
+        "scripts/skills/actives/catch_enemy_skill.nut",
+        "scripts/skills/actives/mod_dark_chant.nut",
+        "scripts/skills/actives/rattle_skill.nut",
+        "scripts/skills/actives/sacrifice_ally_skill.nut",
+        "scripts/skills/actives/sling_heavy_stone_skill.nut",
+        "scripts/skills/actives/strike_mancatcher_skill.nut",
+        "scripts/skills/actives/summon_reinforcements_skill.nut",
+        "scripts/skills/effects/catching_enemy_effect.nut",
+        "scripts/skills/effects/caught_effect.nut",
+        "scripts/skills/effects/mindcontrolled_effect.nut",
+        "scripts/skills/effects/sacrificed_effect.nut",
+        "scripts/skills/effects/sacrificed_effect_enemy.nut",
+        "scripts/skills/effects/sacrificed_effect_enlightened.nut",
+        "scripts/skills/traits/fear_cultists_trait.nut",
+        "scripts/skills/traits/hate_cultists_trait.nut"
+      ]
+    },
+    {
+      "directory": "campaign/davkul/troops",
+      "source": "最新达库尔崛起重铸修复汉化版20260521.zip",
+      "members": [
+        "scripts/ai/tactical/agents/cultist_defiler_agent.nut",
+        "scripts/ai/tactical/agents/cultist_mancatcher_agent.nut",
+        "scripts/ai/tactical/agents/cultist_prophet_agent.nut",
+        "scripts/ai/tactical/agents/cultist_sacrifice_agent.nut",
+        "scripts/ai/tactical/behaviors/ai_attack_heavy_sling.nut",
+        "scripts/ai/tactical/behaviors/ai_catch_enemy.nut",
+        "scripts/ai/tactical/behaviors/ai_dark_chant.nut",
+        "scripts/ai/tactical/behaviors/ai_engage_ranged_prophet.nut",
+        "scripts/ai/tactical/behaviors/ai_engage_ranged_w_sling.nut",
+        "scripts/ai/tactical/behaviors/ai_glue_to_prophet.nut",
+        "scripts/ai/tactical/behaviors/ai_move_into_support_range.nut",
+        "scripts/ai/tactical/behaviors/ai_rattle_enemy.nut",
+        "scripts/ai/tactical/behaviors/ai_sacrifice_ally.nut",
+        "scripts/ai/tactical/behaviors/ai_summon_reinforcements.nut",
+        "scripts/entity/tactical/cultist/mod_cultist_acolyte.nut",
+        "scripts/entity/tactical/cultist/mod_cultist_defiler.nut",
+        "scripts/entity/tactical/cultist/mod_cultist_fanatic.nut",
+        "scripts/entity/tactical/cultist/mod_cultist_fanatic_enlightened.nut",
+        "scripts/entity/tactical/cultist/mod_cultist_herald.nut",
+        "scripts/entity/tactical/cultist/mod_cultist_high_priest.nut",
+        "scripts/entity/tactical/cultist/mod_cultist_hunter.nut",
+        "scripts/entity/tactical/cultist/mod_cultist_mancatcher.nut",
+        "scripts/entity/tactical/cultist/mod_cultist_preacher.nut",
+        "scripts/entity/tactical/cultist/mod_cultist_priest.nut",
+        "scripts/entity/tactical/cultist/mod_cultist_prophet.nut",
+        "scripts/entity/tactical/cultist/mod_cultist_sacrifice.nut"
+      ]
+    },
+    {
+      "directory": "campaign/davkul/world",
+      "source": "最新达库尔崛起重铸修复汉化版20260521.zip",
+      "members": [
+        "scripts/ai/world/orders/cultist_despawn_order.nut",
+        "scripts/ai/world/orders/cultist_raid_order.nut",
+        "scripts/ai/world/orders/move_noRoads_order.nut",
+        "scripts/entity/world/cultist_party.nut",
+        "scripts/entity/world/locations/cultist_camp_location.nut",
+        "scripts/entity/world/locations/cultist_legendary_location.nut",
+        "scripts/entity/world/locations/cultist_ritual_site_location.nut",
+        "scripts/entity/world/settlements/situations/cultist_incursion_situation.nut",
+        "scripts/factions/actions/spawn_cultist_camp_action.nut",
+        "scripts/factions/actions/spawn_cultist_legendary_camp_action.nut",
+        "scripts/factions/actions/spawn_cultist_raiders_action.nut",
+        "scripts/factions/actions/spawn_cultist_ritual_site_action.nut",
+        "scripts/factions/actions/spawn_cultist_roamers_action.nut",
+        "scripts/factions/cultist_faction.nut"
+      ]
     }
   ],
   "patches": [
@@ -2026,14 +2191,11 @@
     "patches/pandora/ghastly_touch_wither.json",
     "patches/pandora/necro_ammy_spawn_safety.json",
     "patches/pandora/player_death_null_killer.json",
-    "patches/davkul/cultist_clashes_has_skill.json",
-    "patches/davkul/fear_hate_cultists_has_skill.json",
     "patches/maxi_tooltips/collapse_defaults_zero.json",
     "patches/maxi_tooltips/hit_factors_title_fix.json",
     "patches/maxi_tooltips/enemy_traits_and_typo.json",
     "patches/maxi_tooltips/effects_empty_guard.json",
     "patches/maxi_tooltips/actives_empty_guard.json",
-    "patches/davkul/sacrificial_collar_flags.json",
     "patches/maxi_tooltips/nested_icon_class.json",
     "patches/maxi_tooltips/nested_icon_size_css.json",
     "patches/maxi_tooltips/scheme_b_damage_tooltip.json",
@@ -2117,9 +2279,6 @@
     "patches/autopilot/raise_undead_prefilter_usable_on.json",
     "patches/autopilot/raise_undead_move_in_range.json",
     "patches/autopilot/raise_undead_cast_usable_on.json",
-    "patches/davkul/rattle_enemy_usable_on.json",
-    "patches/davkul/sacrifice_ally_move_in_range.json",
-    "patches/davkul/sacrifice_ally_cast_usable_on.json",
     "patches/maxi_tooltips/skip_hover_on_before_target_hit.json",
     "patches/vse/guard_delayed_sprite_removal.json",
     "patches/bbfusion/reuse_valid_roll_during_refresh.json",
