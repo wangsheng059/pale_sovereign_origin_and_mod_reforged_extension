@@ -1,5 +1,5 @@
 // Cavalry Test Group G3: Single-Entry Raise, Dual-Death Rollback, Temp Mount Guard, Soul Bind, Tame & Command.
-// Covers Section 12 items: #22, #35, #43, #201 and #206 (5 items).
+// Covers Section 12 items: #22, #35, #43, #201, #206 and #207 (6 items).
 // Aligned directly to ::PaleSovereign.Mounts.Raise in mounts_raise.nut.
 
 local mod = ::Hooks.register("z_tmp_cavalry_test_g3", "1.0.0", "Cavalry Test Group G3");
@@ -486,6 +486,65 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         next();
     }
 
+    local function test_207_pyramid_equipment( arena, next )
+    {
+        T.caseRun(207, "pyramid_perks_and_mounted_equipment", function(c)
+        {
+            local BP = ::LocalBlackPyramid, slots = ::Const.ItemSlot;
+            local u = T.spawnUnit("scripts/entity/tactical/player", ::Const.Faction.Player, arena.X + 2, arena.Y + 2);
+            local foe = T.spawnUnit(::Const.World.Spawn.Troops.BanditThug.Script, ::Const.Faction.Enemy, arena.X + 7, arena.Y + 2);
+            u.setStartValuesEx(["bgp_necromancer_background"], false);
+            local sk = u.getSkills(), items = u.getItems();
+            foreach (id in ["trait.huge", "trait.tiny"]) if (sk.hasSkill(id)) sk.removeByID(id);
+            T.equipLoadout(u, "scripts/items/weapons/arming_sword");
+            T.givePerk(u, "scripts/skills/perks/perk_bp_aug_two_weapon_fighter");
+            local blade = ::new("scripts/items/weapons/dagger");
+            u.getFlags().add("PaleGhost");
+            c.ok(!items.equip(blade) && items.hasEmptySlot(slots.Offhand), "a ghost cannot bypass offhand restrictions");
+            u.getFlags().remove("PaleGhost");
+            blade.m.IsPaleCrusaderConsecrated <- true;
+            c.ok(!items.equip(blade) && items.hasEmptySlot(slots.Offhand), "no holy offhand on a necromancer");
+            blade.m.IsPaleCrusaderConsecrated = false;
+            c.ok(items.equip(blade) && ::MSU.isEqual(items.getItemAtSlot(slots.Offhand), blade), "normal dual wield");
+            local stream = T.newMemStream();
+            items.onSerialize(stream);
+            stream.resetRead();
+            items.clear();
+            items.onDeserialize(stream);
+            c.eq(stream.Pos, stream.Buf.len(), "entire equipment stream consumed");
+            c.eq(items.getItemAtSlot(slots.Mainhand).getID(), "weapon.arming_sword", "mainhand restored");
+            c.eq(items.getItemAtSlot(slots.Offhand).getID(), "weapon.dagger", "offhand restored");
+            local off = items.getItemAtSlot(slots.Offhand);
+            items.unequip(off);
+            c.eq(off.getSlotType(), slots.Mainhand, "offhand weapon returns to canonical slot");
+            local attack = sk.getSkillByID("actives.slash");
+            local perk = sk.getSkillByID("perk.bp_aug.two_weapon_fighter");
+            local tag = { Skill = attack, Actor = u, TargetEntity = foe, Self = perk, Container = sk, TargetTile = u.getTile() };
+            sk.setBusy(true);
+            c.ok(attack != null && perk != null && !BP.readyFollowUp(tag, null) && !sk.isBusy(), "moved target cancels and releases busy state");
+            local cloak = ::new("scripts/skills/actives/bp_aug_cloak_skill");
+            sk.add(cloak);
+            c.ok(!cloak.isMounted(u) && !u.isAlliedWith(foe), "normal unmounted target");
+            sk.add(::new("scripts/skills/effects/effect_bp_aug_cloak"));
+            sk.update();
+            c.ok(u.m.LocalBPCloak && foe.isAlliedWith(u), "distant opponent cannot target a cloaked actor");
+            foreach (mid in ["bone_warhorse", "undead_gryphon"])
+            {
+                M.attach(u, M.newRecord(mid));
+                sk.update();
+                sk.collectGarbage();
+                c.ok(M.isMounted(u) && cloak.isMounted(u), "actual mount checked: " + mid);
+                c.ok(!u.m.LocalBPCloak && !sk.hasSkill("effects.bp_aug.cloak") && !foe.isAlliedWith(u), "mount breaks cloak");
+                c.ok(!cloak.onUse(u, u.getTile()), "no direct cloak on a mounted unit");
+                M.detach(u);
+                c.ok(!cloak.isMounted(u), "dismount restores eligibility");
+            }
+            T.despawnUnit(u);
+            T.despawnUnit(foe);
+        });
+        next();
+    }
+
     T.registerGroup(mod, "g3", {
         Title = "Single-Entry Raise, Dual-Death Rollback, Soul Bind, Tame & Command",
         Kind = "tactical",
@@ -500,7 +559,8 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 function(next) { test_35_single_entry_raise_and_rollback(_arena, next); },
                 function(next) { test_43_soul_bind_command_tame_dedup(_arena, next); },
                 function(next) { test_201_ghoul_rise_and_coffins(_arena, next); },
-                function(next) { test_206_pyramid_corpses(_arena, next); }
+                function(next) { test_206_pyramid_corpses(_arena, next); },
+                function(next) { test_207_pyramid_equipment(_arena, next); }
             ], _done);
         }
     });
