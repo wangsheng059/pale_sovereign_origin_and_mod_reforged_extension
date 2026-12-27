@@ -905,6 +905,7 @@ def integrated_overlays(doc):
     s.text(60, 589, "pale_world_figure_compat.brush  ·  大地图形象沿用原版 world_entity_0.png 中的五个区域。", 9.4, TEXT)
     s.text(60, 612, "野蛮人、蛮王和精锐重甲骷髅分别使用 figure_wildman_03、figure_wildman_04 和 figure_skeleton_03。", 9.2, MUTED)
     s.text(60, 632, "南方形象目录中的两个旧名称分别对应 figure_southern_01_12 和 figure_southern_02_12。", 9.2, MUTED)
+    s.text(60, 649, "直抵眉心的状态浮图使用本地兼容名称，引用原技能图案。", 9.2, MUTED)
     s.file(stem + ".png", (837, 536, 956, 655), flip=True)
 
 
@@ -926,7 +927,7 @@ def cover(doc, count, pages, art):
         s.text(x, 570, f"{n:,}", 30, color, "b")
         s.text(x, 594, note, 9.5, MUTED)
     s.rule(633)
-    s.text(44, 669, f"收录截至 {datetime.date.today()} · 亡灵主宰 V4.5（64 陆空坐骑 / 259 变体 / 31 鞍甲翼铠 / 87 套 .brush 含原版派生和兼容映射 / 43 幅 P5 事件横幅）· 附 asset_index.json", 8.8, MUTED)
+    s.text(44, 669, f"收录截至 {datetime.date.today()} · 亡灵主宰 V4.5（64 陆空坐骑 / 259 变体 / 31 鞍甲翼铠 / {len(list((MOD / 'brushes').glob('*.brush')))} 套 .brush 含原版派生和兼容映射 / 43 幅 P5 事件横幅）· 附 asset_index.json", 8.8, MUTED)
     s.text(980, 666, "查阅目录 →", 10.5, GOLD, "b", right=True)
     return [((880, 646, 992, 684), 1)]
 

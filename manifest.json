@@ -1726,7 +1726,11 @@
     "patches/swordmaster/sb_multishot_overlay.json",
     "patches/swordmaster/sb_pull_overlay.json",
     "patches/swordmaster/sb_stormfury_overlay.json",
-    "patches/swordmaster/registered_spell_projectiles.json"
+    "patches/swordmaster/registered_spell_projectiles.json",
+    "patches/swordmaster/staff_use_live_sprite.json",
+    "patches/swordmaster/xxitem_mstaffaa_skill_bloodied.json",
+    "patches/swordmaster/xxitem_arcanespearaa_skill_bloodied.json",
+    "patches/swordmaster/xxitem_ringbladebb_skill_bloodied.json"
   ],
   "omissions": [
     {

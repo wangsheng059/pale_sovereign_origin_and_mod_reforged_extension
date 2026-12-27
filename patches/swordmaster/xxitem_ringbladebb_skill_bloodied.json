@@ -1,0 +1,8 @@
+{
+  "source": "mod_剑宗首徒起源2.0 (重铸专用).zip",
+  "member": "scripts/skills/actives/xxitem_ringbladebb_skill.nut",
+  "before": "096eddb87c6245cb66bd1848dd02dbd4653aef0f5d468c5214ad075071edbde0",
+  "after": "ee3073939b71c0530bf39b26f43e62ece3b44d8da35f258d8449ea2b763bdb2f",
+  "old": "\t\t\titem.m.IsBloodied = true;\r\n\t\t\tactor.getSprite(\"arms_icon\").setBrush(\"icon_xx_weapon_05_bloodied\");\r\n",
+  "new": "\t\t\tif (item != null && item != -1) item.setBloodied(true);\r\n"
+}

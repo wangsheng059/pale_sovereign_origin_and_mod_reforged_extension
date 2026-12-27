@@ -1,0 +1,8 @@
+{
+  "source": "mod_剑宗首徒起源2.0 (重铸专用).zip",
+  "member": "scripts/skills/actives/xxitem_arcanespearaa_skill.nut",
+  "before": "200419147b2c6582d91237b3c72522f52612f463bee609e01aac31858ea2cfd6",
+  "after": "20af4cc3d8b9b4e3cfed2b1b5856fddfab71410cfbc534c3713d0cc3e5331e91",
+  "old": "\t\tthis.m.Container.getActor().getItems().getItemAtSlot(this.Const.ItemSlot.Mainhand).m.IsBloodied = true;\r\n\t\tthis.m.Container.getActor().getSprite(\"arms_icon\").setBrush(\"icon_xx_weapon_15_bloodied\");\r\n",
+  "new": "\t\tlocal held = this.m.Container.getActor().getItems().getItemAtSlot(this.Const.ItemSlot.Mainhand);\r\n\t\tif (held != null && held != -1) held.setBloodied(true);\r\n"
+}

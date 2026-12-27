@@ -1,0 +1,8 @@
+{
+  "source": "mod_剑宗首徒起源2.0 (重铸专用).zip",
+  "member": "scripts/skills/actives/xxitem_mstaffaa_skill.nut",
+  "before": "064688065c2f01ac26f1bb52b8018a26cd461d0246ae69f0e1c93e5bc2e2cf42",
+  "after": "e1f932d536b29709b3e24014c2bdbadf72673a9e8e3750b96c167459d3c92b97",
+  "old": "\t\t\tthis.m.Container.getActor().getSprite(\"arms_icon\").setBrush(\"icon_xx_weapon_04\");\r\n",
+  "new": "\t\t\tmainh.setBloodied(false);\r\n"
+}

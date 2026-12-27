@@ -522,12 +522,20 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 foreach (sweep in ::Const.Tactical.AttackEffectThresh2)
                     c.ok(::doesBrushExist(sweep.Brush), "whirlwind brush");
                 c.ok(::doesBrushExist("xxhorn_1"), "demon horns");
+                c.ok(::doesBrushExist("rf_between_the_eyes_effect"), "local effect alias uses its matching ability art");
                 c.ok(::doesBrushExist("bust_miniboss_beast_x"), "registered beast champion pedestal");
                 T.equipLoadout(visActor, "scripts/items/weapons/named/fathers_sword", null, null, null);
                 local slash = visActor.getSkills().getSkillByID("actives.slash"), stock = ::new("scripts/skills/actives/slash");
                 c.ok(slash != null && slash.m.Icon == stock.m.Icon && slash.m.IconDisabled == stock.m.IconDisabled
                     && slash.m.Overlay == stock.m.Overlay && ::doesBrushExist(slash.m.Overlay),
                     "equipped northern sword retains valid slash art");
+                local held = visActor.getMainhandItem();
+                foreach (bloody in [true, false])
+                {
+                    held.setBloodied(bloody);
+                    c.ok(::doesBrushExist(visActor.getItems().getAppearance().Weapon),
+                        "live mainhand provides a registered weapon sprite");
+                }
                 T.equipLoadout(visActor, "scripts/items/weapons/fighting_spear", "scripts/items/shields/kite_shield", "scripts/items/armor/mail_hauberk", "scripts/items/helmets/nasal_helmet");
                 foreach (pair in [["warhorse", "mail_barding"], ["tamed_direwolf", "leather_beast_armor"], ["frenzied_hyena", "spiked_beast_armor"], ["war_boar", "crude_boar_armor"], ["war_camel", "scale_camel_barding"], ["venomfang_spider", "spider_carapace"], ["hellhound", "bone_plate_beast_armor"], ["necroserpent", "bone_scale_serpent_armor"], ["gilded_necroserpent", "nether_gold_serpent_armor"]])
                 {
