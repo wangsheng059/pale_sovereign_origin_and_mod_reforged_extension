@@ -1473,12 +1473,24 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 try { rTile.Properties.remove("Corpse"); } catch (eRC0) {}
                 local foeR = spawnFullEnemy("scripts/entity/tactical/enemies/" + mc[0], ox + 2, oy + 1, ::Const.Faction.Enemy);
                 local mStR = M.getState(foeR);
+                local foeID = foeR.getID();
+                local uid = mStR != null ? mStR.Record.UID : "";
                 c.ok(mStR != null && mStR.Riding, mc[0] + " enemy mounted before kill");
                 if (mStR != null) mStR.Record.Dur = 5;
                 foeR.setHitpoints(10);
                 foeR.onDamageReceived(necro, null, T.makePhysicalHit(1200, 0, 1.0, ::Const.BodyPart.Body));
                 c.eq(foeR.isAlive(), false, mc[0] + " killed via same-hit double-death");
+                local death = M.Raise.getDeathLog(foeID);
+                local pair = M.Raise.getEligiblePair(necro, rTile);
+                local context = mc[0] + " death=" + (death == null ? "none" : death.Reason)
+                    + " paired=" + (death != null && death.Paired)
+                    + " control=" + necro.isPlayerControlled() + " caster=" + ::BGP.Necro.canRaiseAll(necro);
+                c.ok(death != null && death.SameHit && death.Paired && death.DeathTileID == rTile.ID
+                    && death.CorpseTileID == rTile.ID, context + " grounded corpse and rider matched");
+                c.ok(pair != null && pair.MountUID == uid && pair.RaisedMountID == mc[1],
+                    context + " preview of the exact mounted corpse");
                 local risenR = ::BGP.Necro.raise(necro, rTile);
+                c.ok(M.Raise.isMountConsumed(uid), mc[0] + " original mount consumed on successful raise");
                 c.ok(risenR != null, "BGP.Necro.raise resurrects " + mc[0]);
                 if (risenR != null)
                 {
@@ -3261,7 +3273,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
     }
 
     T.registerGroup(mod, "g14", {
-        Title = "P3+P4 Consolidated Flight Content: 26 Mounts, 12 Wing Bardings, 19 Entities, Skills, Materials/Taxidermy, Taming 95+, Arena 1-8, UI, 91 WAVs & 3600+ Brushes",
+        Title = "P3+P4 Consolidated Flight Content: 27 Mounts, 12 Wing Bardings, 19 Entities, Skills, Materials/Taxidermy, Taming 95+, Arena 1-8, UI, 91 WAVs & 3600+ Brushes",
         Kind = "world",
         Scenario = "scenario.pale_sovereign",
         Seed = "CAVTESTG14",
