@@ -32,6 +32,7 @@ if (!("CavTest" in ::getroottable()))
         CombatActive = false,
         CombatReadyFired = false,
         CombatLeaveSent = false,
+        MirrorActive = false,
         CombatOnReady = null,
         CombatOnFinished = null,
         CombatLockEnd = false,
@@ -294,6 +295,32 @@ T.installSaveGuard <- function( _mod )
         q.saveCampaign = @(__original) function(...) {};
         q.showGameFinishScreen = @(__original) function(...) {};
     });
+    _mod.hook("scripts/states/tactical_state", function(q)
+    {
+        q.showRetreatScreen = @(__original) function( _tag = null )
+        {
+            if (!T.CombatActive || !T.CombatLockEnd || !T.MirrorActive)
+                return __original(_tag);
+            // Follow the "continue fighting" branch without opening a blocking
+            // dialog. The simulation still resolves morale, flight and attacks.
+            ::Tactical.TurnSequenceBar.setBusy(false);
+            ::logInfo("[CAV_TEST][INFO] mirror continued after enemy rout");
+            return true;
+        };
+    });
+};
+
+// Each mirror reuses the same tactical state. An enemy rout belongs to one leg.
+T.beginMirrorLeg <- function()
+{
+    this.MirrorActive = true;
+    ::Tactical.Entities.m.IsEnemyRetreating = false;
+    ::Tactical.State.m.IsEnemyRetreatDialogShown = false;
+};
+
+T.isOnField <- function( unit )
+{
+    return unit != null && !::MSU.isNull(unit) && unit.isAlive() && !unit.isDying() && unit.isPlacedOnMap();
 };
 
 // In-memory stream compatible with Battle Brothers DataOut / DataIn for zero-disk-write roundtrip tests.
@@ -1298,6 +1325,7 @@ T.startFlatCombat <- function( _worldState, _combatID, _enemySpecs, _onReady, _o
     this.CombatActive = true;
     this.CombatReadyFired = false;
     this.CombatLeaveSent = false;
+    this.MirrorActive = false;
     this.CombatLockEnd = true;
     this.CombatOnReady = _onReady;
     this.CombatOnFinished = _onFinished;

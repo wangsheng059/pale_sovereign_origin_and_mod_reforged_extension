@@ -3162,6 +3162,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                     try { tile.Properties.remove("Corpse"); } catch (eC) {}
                 }
             }
+            T.beginMirrorLeg();
             ::Math.seedRandom(_job.Seed);
             F.resetBattleState();
 
@@ -3212,11 +3213,11 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 local hpR = 0.0, aliveR = 0;
                 foreach (u in sideL)
                 {
-                    if (u != null && !::MSU.isNull(u) && u.isAlive() && !u.isDying()) { aliveL += 1; hpL += u.getHitpoints(); }
+                    if (T.isOnField(u)) { aliveL += 1; hpL += u.getHitpoints(); }
                 }
                 foreach (u in sideR)
                 {
-                    if (u != null && !::MSU.isNull(u) && u.isAlive() && !u.isDying()) { aliveR += 1; hpR += u.getHitpoints(); }
+                    if (T.isOnField(u)) { aliveR += 1; hpR += u.getHitpoints(); }
                 }
                 if (aliveL == 0 || aliveR == 0 || (::Time.getRound() - startR) >= _job.MaxRounds || polls >= 360)
                 {

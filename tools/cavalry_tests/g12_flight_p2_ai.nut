@@ -1321,6 +1321,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 prevAlive.push(u);
             }
 
+            T.beginMirrorLeg();
             ::Math.seedRandom(_job.Seed);
             for (local x = _arena.X; x < _arena.X + _arena.W; ++x)
             {
@@ -1380,9 +1381,9 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 polls += 1;
                 local aliveA = 0, aliveB = 0;
                 foreach (a in sideA)
-                    if (a != null && !::MSU.isNull(a) && a.isAlive() && !a.isDying()) ++aliveA;
+                    if (T.isOnField(a)) ++aliveA;
                 foreach (b in sideB)
-                    if (b != null && !::MSU.isNull(b) && b.isAlive() && !b.isDying()) ++aliveB;
+                    if (T.isOnField(b)) ++aliveB;
                 local rElapsed = ::Time.getRound() - startRound + 1;
                 if (aliveA == 0 || aliveB == 0 || rElapsed >= maxLegRounds || polls >= 400)
                 {

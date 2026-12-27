@@ -254,6 +254,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
     // Run one paired matchup leg inside an ALREADY-OPEN TacticalScene arena (zero world<->tactical reload overhead!).
     local function runPairedLegInArena( _arena, _prevUnits, _scenarioName, _legTag, _seed, _sideAKinds, _sideBKinds, _onDone, _checks )
     {
+        T.beginMirrorLeg();
         ::Math.seedRandom(_seed);
         try { ::Time.setVirtualSpeed(60.0); } catch (eSpd) {}
         try
@@ -378,9 +379,9 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         {
             local aliveA = 0, aliveB = 0;
             foreach (a in sideA)
-                if (a != null && !::MSU.isNull(a) && a.isAlive() && !a.isDying()) ++aliveA;
+                if (T.isOnField(a)) ++aliveA;
             foreach (b in sideB)
-                if (b != null && !::MSU.isNull(b) && b.isAlive() && !b.isDying()) ++aliveB;
+                if (T.isOnField(b)) ++aliveB;
             local r = ::Time.getRound() - PairRunner.StartRound + 1;
             if (!PairRunner.R3Captured && r >= 3)
             {

@@ -1184,6 +1184,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             PF.PlanB.DoneKeys = {};
             PF.resetPerfStats();
 
+            T.beginMirrorLeg();
             ::Math.seedRandom(_job.Seed);
             G13.LegStartRawRound = G13.OrigGetRound() + 1;
             ::Time.getRound = @() ::Math.max(1, G13.OrigGetRound() - G13.LegStartRawRound + 1);
@@ -1262,9 +1263,9 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 polls += 1;
                 local aliveP = 0, aliveE = 0;
                 foreach (p in sideP)
-                    if (p != null && !::MSU.isNull(p) && p.isAlive() && !p.isDying()) ++aliveP;
+                    if (T.isOnField(p)) ++aliveP;
                 foreach (e in sideE)
-                    if (e != null && !::MSU.isNull(e) && e.isAlive() && !e.isDying()) ++aliveE;
+                    if (T.isOnField(e)) ++aliveE;
                 local curR = ::Time.getRound();
                 local actEnt = tsb.getActiveEntity();
                 local curActId = (actEnt != null && !::MSU.isNull(actEnt)) ? actEnt.getID() : -1;
