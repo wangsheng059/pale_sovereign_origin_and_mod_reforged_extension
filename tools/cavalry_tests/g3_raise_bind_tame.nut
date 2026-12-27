@@ -160,7 +160,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             foeDual.onDamageReceived(necro, null, T.makePhysicalHit(80, 0, 1.0, ::Const.BodyPart.Body));
             c.eq(foeDual.isAlive(), false, "dual-death enemy rider killed");
             local preview = R.previewRaise(necro, dualTile, false);
-            c.ok(preview != null, "previewRaise returned table");
+            c.ok(preview != null && preview.Valid, "same-tile double death yields a valid preview");
             if (preview != null && preview.Valid)
             {
                 c.eq(preview.Mounted, true, "same-hit same-tile double-death previews as mounted raise");
@@ -169,18 +169,57 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 c.eq(preview.ArmorID, "mail_barding", "mirror residual armor carried onto raised mount");
                 c.ok(preview.WarningText.len() > 0, "preview includes mounted raise warning text");
 
-                // Atomic rollback test: snapshot tile & corpse, simulate partial failure, verify full restoration.
+                // Fail inside the real resurrection path after spawning the rider. The next
+                // attempt must use the original corpse, not a recreated record or item.
                 local corpse = ::BGP.Necro.getCorpse(dualTile);
-                local pair = R.getEligiblePair(necro, dualTile, corpse);
-                local snap = R.snapshotTileForRaise(dualTile, corpse, pair);
-                c.ok(snap != null, "snapshotTileForRaise succeeded");
-                if (corpse != null)
-                    corpse.BGP_Consumed <- true;
-                R.rollbackRaise(snap, null);
-                local corpseAfter = ::BGP.Necro.getCorpse(dualTile);
-                c.ok(corpseAfter != null, "rollbackRaise restores corpse on tile");
-                if (pair != null)
-                    c.eq(R.isMountConsumed(pair.MountUID), false, "rollbackRaise does NOT leave mount UID consumed");
+                local originalGear = [], originalLoot = clone dualTile.Items;
+                if (corpse != null && ("Items" in corpse) && corpse.Items != null)
+                    foreach (slot, row in corpse.Items.getData())
+                        foreach (index, item in row)
+                            if (item != null && typeof item != "integer")
+                                originalGear.push({ Slot = slot, Index = index, Item = item, Condition = item.getCondition() });
+                local beforeCount = ::Tactical.Entities.getAllInstancesAsArray().len();
+                local previousStage = R.DebugFailStage, interrupted = null, err = null;
+                R.DebugFailStage = "attach";
+                try { interrupted = ::BGP.Necro.raise(necro, dualTile); }
+                catch (error) { err = error; }
+                R.DebugFailStage = previousStage;
+                if (err != null) throw err;
+                local restoredPair = R.getEligiblePair(necro, dualTile);
+                local checkPreview = R.previewRaise(necro, dualTile);
+                c.ok(interrupted == null && dualTile.IsEmpty && dualTile.IsCorpseSpawned, "failed attach restores unoccupied corpse tile");
+                c.eq(::Tactical.Entities.getAllInstancesAsArray().len(), beforeCount, "failed attach leaves no extra unit");
+                c.ok(restoredPair != null && restoredPair.MountUID == preview.MountUID && !R.isMountConsumed(preview.MountUID)
+                    && checkPreview != null && checkPreview.Valid && checkPreview.Signature == preview.Signature, "retry has the same corpse and mount");
+                local back = ::BGP.Necro.getCorpse(dualTile);
+                c.ok(back == corpse && originalGear.len() + originalLoot.len() > 0, "recover original corpse with a real loadout");
+                c.eq(dualTile.Items.len(), originalLoot.len(), "the same number of items remain on the ground");
+                foreach (idx, item in originalLoot)
+                    c.ok(idx < dualTile.Items.len() && ::MSU.isEqual(item, dualTile.Items[idx])
+                        && item.getContainer() == null && item.m.Tile != null && item.m.Tile.ID == dualTile.ID,
+                        "ground item returned to its original hex and position");
+                foreach (orig in originalGear)
+                {
+                    local piece = back.Items.getData()[orig.Slot][orig.Index];
+                    c.ok(piece != null && ::MSU.isEqual(piece, orig.Item) && ::MSU.isEqual(piece.getContainer(), back.Items)
+                        && piece.getCondition() == orig.Condition, "corpse retains exact item instance, slot and condition");
+                }
+                local realRaise = dualTile.IsEmpty ? ::BGP.Necro.raise(necro, dualTile) : null;
+                c.ok(realRaise != null && M.isMounted(realRaise), "post-rollback corpse actually raises mounted");
+                if (realRaise != null)
+                {
+                    local state = M.getState(realRaise);
+                    c.ok(state != null && state.Temporary && state.Record.Dur == preview.MountDur
+                        && state.Record.Armor == preview.ArmorID && state.Record.ArmorVal == preview.ArmorVal,
+                        "resurrected horse and armor match the original preview");
+                    c.ok(R.isMountConsumed(preview.MountUID) && R.getEligiblePair(necro, dualTile) == null, "successful retry consumes the original mount once");
+                    foreach (orig in originalGear)
+                        if (orig.Slot == ::Const.ItemSlot.Body || orig.Slot == ::Const.ItemSlot.Head)
+                            c.ok(::MSU.isEqual(realRaise.getItems().getItemAtSlot(orig.Slot), orig.Item),
+                                "retry equips the original armor");
+                    M.detach(realRaise);
+                    T.despawnUnit(realRaise);
+                }
             }
 
             // 4. Temp raised mount attachment enforces Temporary=true, 45% Dur, round-1 charge lock, and ZERO post-battle loot/stash!
