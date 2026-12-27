@@ -1776,7 +1776,7 @@ F.getRiderSelfWeight <- function( _actor, _identifyBeast = false )
     if ((flags != null && (flags.has("human") || flags.has("zombie_minion") || flags.has("vampire") || flags.has("PalePermanentUndead")))
         || (skills != null && (skills.hasSkill("racial.vampire") || skills.hasSkill("racial.zombie")))
         || paleUndeadKind == "zombie" || paleSoulbound == "knight" || paleSoulbound == "blood"
-        || bg != null || clsName == "player" || clsName.find("zombie") != null || clsName.find("vampire") != null)
+        || (!_identifyBeast && bg != null) || clsName == "player" || clsName.find("zombie") != null || clsName.find("vampire") != null)
     {
         return 4;
     }

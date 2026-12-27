@@ -262,8 +262,7 @@ F.serializeActorCoreJson <- function( _ctx )
         massData = ",\"mass\":" + mounts.getEntityMass(u);
         if (mounts.isMounted(u))
         {
-            local body = mounts.effectiveBodyMass(u);
-            massData += ",\"footMass\":" + (body == 0 ? 0 : body + mounts.getLoadWeight(u));
+            massData += ",\"footMass\":" + mounts.getEntityMass(u,null,true);
         }
     }
     local s = "{\"id\":" + u.getID() + massData

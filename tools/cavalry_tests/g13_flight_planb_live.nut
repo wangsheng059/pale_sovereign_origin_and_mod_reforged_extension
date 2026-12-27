@@ -787,8 +787,15 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         T.lightArena();
 
         local liveLegalA = PF.enumerateLiveLegalActions(broA);
+        local massKey = "{\"id\":" + airGiantA.getID() + ",\"mass\":";
+        airGiantA.getFlags().set("PaleEntityMass",0);
+        local massZero = PF.serializePublicLiveJsonStr(broA, broA.getAIAgent(), false, 9101);
+        airGiantA.getFlags().remove("PaleEntityMass");
+        c.ok(massZero.find(massKey + "0,") != null,"public board preserves explicit zero");
+
         local jsonA = PF.serializePublicLiveJsonStr(broA, broA.getAIAgent(), false, 9101);
         c.ok(jsonA != null && jsonA.len() > 64, "Board A serialized public live JSON");
+        c.ok(jsonA.find(massKey + ::PaleSovereign.Mounts.getEntityMass(airGiantA) + ",") != null,"public board carries current mass");
 
         callPlanBParityProbe(tscr, {
             label = "BoardA_PassUnder_Net_GiantBlock_CrossLayerMelee",

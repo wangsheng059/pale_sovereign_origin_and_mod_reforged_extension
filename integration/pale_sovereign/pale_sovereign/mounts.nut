@@ -392,47 +392,138 @@ M.split <- function( _in )
     return out;
 };
 
-M.TraitMass <- {
-    huge = 5, fat = 4, strong = 2, tough = 1, tiny = -2, fragile = -2, ailing = -1, old = -1,
-    pale_tall_frame = 4, pale_skel_heavy_frame = 4, pale_zombie_dead_weight = 3,
-    pale_sb_rusted_caparison = 3, pale_dense_bone = 2, pale_zombie_charred_crust = 2,
-    pale_frail_bone = -2, pale_skel_duelist_wrist = -2, pale_maggot_ridden = -3
+// Public mod extensions. Keys are exact ClassName/background IDs and full trait IDs.
+M.EntityMassOverrides <- {};
+M.TraitMassBonus <- {
+    ["trait.huge"] = 5, ["trait.fat"] = 4, ["trait.strong"] = 2, ["trait.tough"] = 1,
+    ["trait.tiny"] = -2, ["trait.fragile"] = -2, ["trait.ailing"] = -1, ["trait.old"] = -1,
+    ["trait.pale_tall_frame"] = 4, ["trait.pale_skel_heavy_frame"] = 4, ["trait.pale_zombie_dead_weight"] = 3,
+    ["trait.pale_sb_rusted_caparison"] = 3, ["trait.pale_dense_bone"] = 2, ["trait.pale_zombie_charred_crust"] = 2,
+    ["trait.pale_frail_bone"] = -2, ["trait.pale_skel_duelist_wrist"] = -2, ["trait.pale_maggot_ridden"] = -3
 };
+local function massNumber(value)
+{
+    if ((typeof value == "integer" || typeof value == "float") && value >= 0) return value.tointeger();
+    return null;
+}
+local function massFlag(a,key)
+{
+    try
+    {
+        local flags = a.getFlags();
+        if (flags.has(key)) return massNumber(flags.get(key));
+    }
+    catch (e) {}
+    return null;
+}
+local function massHas(sk,key)
+{
+    try { return sk != null && sk.hasSkill(key); } catch (e) { return false; }
+}
+local function massKind(a,key)
+{
+    try { return ::isKindOf(a,key); } catch (e) { return false; }
+}
 M.getTraitMassBonus <- function(a)
 {
-    local sk = a.getSkills(), n = 0;
-    foreach (id, amount in this.TraitMass) if (sk.hasSkill("trait." + id)) n += amount;
+    local sk = null, n = 0;
+    try { sk = a.getSkills(); } catch (e) { return 0; }
+    foreach (id, amount in this.TraitMassBonus)
+        if ((typeof amount == "integer" || typeof amount == "float") && massHas(sk,id)) n += amount.tointeger();
     return n;
 };
 M.sizeMass <- @(size) size <= 3 ? 15 : (size <= 5 ? 30 : (size <= 7 ? 55 : (size <= 9 ? 125 : 180)));
+M.unknownBodyMass <- function(a, humanoid = false)
+{
+    local bp = null, reach = 0, hp = 0, immune = false;
+    try { bp = a.getBaseProperties(); } catch (e) {}
+    try { reach = bp.Reach.tointeger(); } catch (e) {}
+    try { hp = bp.Hitpoints.tointeger(); } catch (e) {}
+    try { immune = bp.IsImmuneToKnockBackAndGrab == true; } catch (e) {}
+    if (!immune) try { immune = a.getCurrentProperties().IsImmuneToKnockBackAndGrab == true; } catch (e) {}
+    if (!humanoid)
+    {
+        local items = null;
+        try { items = a.getItems(); } catch (e) {}
+        if (items != null)
+            foreach (slot in [::Const.ItemSlot.Mainhand,::Const.ItemSlot.Offhand,::Const.ItemSlot.Body,::Const.ItemSlot.Head])
+                try
+                {
+                    local item = items.getItemAtSlot(slot);
+                    if (item != null && item != -1) { humanoid = true; break; }
+                }
+                catch (e) {}
+    }
+    if (humanoid)
+    {
+        if (reach <= 0 || reach == 2) return 20;
+        if (reach == 1) return 12;
+        if (reach <= 4) return 35;
+        if (reach <= 7) return 55;
+        return reach <= 9 ? 125 : 180;
+    }
+    local stone = 0;
+    try { stone = ::Math.max(0,S.Flight.getSelfWeight(a).tointeger()); } catch (e) {}
+    if (reach > 0) return this.sizeMass(reach) + stone * 3;
+    local body = immune && hp >= 700 ? 180 : (immune && hp >= 350 ? 125 :
+        (hp >= 200 || (immune && hp >= 150) ? 55 : (hp >= 80 ? 30 : 15)));
+    return body + stone * 3;
+};
 M.bodyMass <- function(a)
 {
-    local F = S.Flight, sk = a.getSkills(), flags = a.getFlags(), cls = a.ClassName;
-    local bg = null, branch = "", unit = flags.has("PaleUnit") ? flags.get("PaleUnit") : "";
+    local forced = massFlag(a,"PaleBodyMass");
+    if (forced != null) return forced;
+    local F = S.Flight, flags = null, sk = null, cls = "", id = "", bg = null, branch = "", unit = "";
+    try { cls = a.ClassName.tostring(); } catch (e) {}
     try { bg = a.getBackground(); } catch (e) {}
+    if (bg != null) try { id = bg.getID(); } catch (e) {}
+    foreach (key in [cls,id])
+        if (typeof key == "string" && key != "" && key in this.EntityMassOverrides)
+        {
+            local registered = massNumber(this.EntityMassOverrides[key]);
+            if (registered != null) return registered;
+        }
+    try { flags = a.getFlags(); } catch (e) {}
+    try { sk = a.getSkills(); } catch (e) {}
     if (bg != null) try { branch = bg.m.PaleBranch; } catch (e) {}
-    if (flags.has("PaleBranch")) branch = flags.get("PaleBranch");
-    local id = bg == null ? "" : bg.getID();
+    if (flags != null)
+    {
+        try { if (flags.has("PaleUnit")) unit = flags.get("PaleUnit"); } catch (e) {}
+        try { if (flags.has("PaleBranch")) branch = flags.get("PaleBranch"); } catch (e) {}
+    }
+    local tagged = function(key) {
+        try { return flags != null && flags.has(key); } catch (e) { return false; }
+    };
     if (cls.find("hollenhund") != null || cls.find("hellhound") != null || unit == "rf_hollenhund") return 30;
     if (id == "background.bgp_necromancer" || id == "background.pale_necromancer"
-        || sk.hasSkill("background.bgp_necromancer") || sk.hasSkill("background.pale_necromancer")) return 20;
-    if (unit == "lich_king" || unit == "lich" || flags.has("PaleLich") || flags.has("PaleIsLich") || flags.has("PaleLichArt")
-        || sk.hasSkill("effects.pale_barrow_dread") || ("isChampionAI" in S && S.isChampionAI(a) && S.isLich(S.mainPet()))) return 35;
+        || massHas(sk,"background.bgp_necromancer") || massHas(sk,"background.pale_necromancer")) return 20;
+    if (unit == "lich_king" || unit == "lich" || tagged("PaleLich") || tagged("PaleIsLich") || tagged("PaleLichArt")
+        || massHas(sk,"effects.pale_barrow_dread")) return 35;
+    try { if (S.isChampionAI(a) && S.isLich(S.mainPet())) return 35; } catch (e) {}
     local heavy = ["bloated_corpse","bloated_zombie","dread_corpse_lord"];
     if (heavy.find(unit) != null || heavy.find(branch) != null || id == "background.pale_bloated_corpse" || id == "background.pale_dread_corpse_lord") return 50;
-    if (F.isSoloFlyer(a)) return this.sizeMass(F.getSizeValue(a)) + F.getSelfWeight(a) * 3;
-    local w = F.getRiderSelfWeight(a, true);
+    if (tagged("spectral") || tagged("ghost") || massHas(sk,"racial.spectral") || massHas(sk,"racial.ghost") || massKind(a,"ghost")) return 0;
+    try
+    {
+        if (F.isSoloFlyer(a) && F.getSizeValue(a) > 0) return this.sizeMass(F.getSizeValue(a)) + F.getSelfWeight(a) * 3;
+    }
+    catch (e) {}
+    local w = -1;
+    if (sk != null || flags != null)
+        try { w = F.getRiderSelfWeight(a,true); } catch (e) {}
     if (w == 0) return 0;
-    if (w == 6) return 55;
-    if (w == 5) return 35;
-    if (w == 3) return 12;
-    if (w == 4 || this.isMounted(a) || ::isKindOf(a,"human") || ::isKindOf(a,"player")) return 20;
-    return this.sizeMass(F.getSizeValue(a)) + F.getSelfWeight(a) * 3;
+    if (w == 6 || massKind(a,"flesh_golem")) return 55;
+    if (w == 5 || massKind(a,"orc") || massKind(a,"rf_draugr")) return 35;
+    if (w == 3 || massKind(a,"goblin") || massKind(a,"skeleton")) return 12;
+    if (w == 4 || massHas(sk,"racial.human") || massHas(sk,"racial.zombie_minion")
+        || massKind(a,"human") || massKind(a,"player") || massKind(a,"zombie") || massKind(a,"vampire")) return 20;
+    return this.unknownBodyMass(a,bg != null || this.isMounted(a));
 };
 M.effectiveBodyMass <- function(a)
 {
     local body = this.bodyMass(a);
-    return body == 0 ? 0 : ::Math.max(6, body + this.getTraitMassBonus(a));
+    if (body == 0 && massFlag(a,"PaleBodyMass") == null) return 0;
+    return ::Math.max(6, body + this.getTraitMassBonus(a));
 };
 M.previewBodyMass <- function(info)
 {
@@ -442,16 +533,34 @@ M.previewBodyMass <- function(info)
     local w = S.Flight.getRiderSelfWeight(info);
     return w == 0 ? 0 : (w == 3 ? 12 : (w == 5 ? 35 : (w == 6 ? 55 : 20)));
 };
-M.getEntityMass <- function(a, load = null)
+M.getEntityMass <- function(a, load = null, onFoot = false)
 {
-    if (a == null || ::MSU.isNull(a)) return 0;
-    if (a instanceof ::WeakTableRef) a = a.get();
-    local st = this.getState(a), body = this.effectiveBodyMass(a);
+    if (a == null) return 0;
+    try { if (::MSU.isNull(a)) return 0; if (a instanceof ::WeakTableRef) a = a.get(); } catch (e) {}
+    local forced = massFlag(a,"PaleEntityMass");
+    if (forced != null) return forced;
+    local body = this.effectiveBodyMass(a);
     if (load == null) load = this.getLoadWeight(a);
-    if (st == null || !st.Riding) return body == 0 ? 0 : (body + load).tointeger();
-    local armor = this.getArmorDef(st);
-    return (body + this.sizeMass(S.Flight.getMountSizeValue(st.Mount.ID)) + load
-        + (armor == null ? 0 : this.ArmorClasses[armor.Class].MountFatPenalty)).tointeger();
+    if (!onFoot)
+    {
+        try
+        {
+            local st = this.getState(a);
+            if (st != null && st.Riding)
+            {
+                local mass = body + this.sizeMass(S.Flight.getMountSizeValue(st.Mount.ID)) + load;
+                try
+                {
+                    local armor = this.getArmorDef(st);
+                    if (armor != null) mass += this.ArmorClasses[armor.Class].MountFatPenalty;
+                }
+                catch (e) {}
+                return mass.tointeger();
+            }
+        }
+        catch (e) {}
+    }
+    return body == 0 ? 0 : (body + load).tointeger();
 };
 M.calcMassCollisionMod <- function(atk, def, forged = false, stance = false, tier = 0)
 {
@@ -465,10 +574,11 @@ M.collisionTarget <- function(input, target)
 {
     if (target != null)
     {
-        local sk = target.getSkills();
+        local sk = null;
+        try { sk = target.getSkills(); } catch (e) {}
         input.TargetMass <- this.getEntityMass(target);
-        input.TargetBattleForged <- sk.hasSkill("perk.battle_forged");
-        input.TargetBracedStance <- sk.hasSkill("effects.shieldwall") || sk.hasSkill("effects.rf_hold_steady");
+        input.TargetBattleForged <- massHas(sk,"perk.battle_forged");
+        input.TargetBracedStance <- massHas(sk,"effects.shieldwall") || massHas(sk,"effects.rf_hold_steady");
     }
     return input;
 };
@@ -1040,7 +1150,8 @@ M.getLoadWeight <- function( _actor )
     local weight = 0;
     if (_actor == null || ::MSU.isNull(_actor))
         return 0;
-    local items = _actor.getItems();
+    local items = null;
+    try { items = _actor.getItems(); } catch (e) { return 0; }
     if (items == null)
         return 0;
     foreach (slot in [
@@ -1053,8 +1164,9 @@ M.getLoadWeight <- function( _actor )
         ::Const.ItemSlot.Bag
     ])
     {
-        local list = items.getAllItemsAtSlot(slot);
-        if (list == null)
+        local list = null;
+        try { list = items.getAllItemsAtSlot(slot); } catch (e) { continue; }
+        if (typeof list != "array" && typeof list != "table")
             continue;
         foreach (item in list)
         {
@@ -1063,7 +1175,7 @@ M.getLoadWeight <- function( _actor )
             local modifier = 0;
             try { modifier = item.getStaminaModifier(); }
             catch (e) { try { modifier = item.m.StaminaModifier; } catch (e2) { modifier = 0; } }
-            if (modifier < 0)
+            if ((typeof modifier == "integer" || typeof modifier == "float") && modifier < 0)
                 weight -= modifier;
         }
     }

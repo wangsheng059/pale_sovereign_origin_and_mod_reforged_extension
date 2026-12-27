@@ -231,12 +231,82 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         poll(null);
     }
 
+    local function testMassExtensions(c)
+    {
+        local attrs = { Reach = 0, Hitpoints = 79, IsImmuneToKnockBackAndGrab = false };
+        local flags = {}, equipped = false, background = null;
+        local guest = {
+            ClassName = "g1a_unregistered",
+            getBaseProperties = @() attrs,
+            getCurrentProperties = @() attrs,
+            getBackground = @() background,
+            getFlags = @() { has = @(key) key in flags, get = @(key) flags[key] },
+            getSkills = @() { hasSkill = @(key) key == "trait.g1a_stone" },
+            getItems = @() {
+                getAllItemsAtSlot = @(slot) equipped && slot == ::Const.ItemSlot.Body ? [{getStaminaModifier = @() -19}] : [],
+                getItemAtSlot = @(slot) equipped && slot == ::Const.ItemSlot.Body ? 1 : null
+            }
+        };
+        foreach (row in [[79,false,15],[80,false,30],[149,true,30],[150,true,55],[199,false,30],[200,false,55],
+            [349,true,55],[350,true,125],[699,true,125],[700,true,180],[700,false,55]])
+        {
+            attrs.Hitpoints = row[0];
+            attrs.IsImmuneToKnockBackAndGrab = row[1];
+            c.eq(M.getEntityMass(guest),row[2],"unknown beast at zero reach HP " + row[0] + " immune " + row[1]);
+        }
+        foreach (pair in [[1,15],[4,30],[6,55],[9,125],[11,180]])
+        {
+            attrs.Reach = pair[0];
+            c.eq(M.getEntityMass(guest),pair[1],"live beast reach " + pair[0]);
+        }
+        attrs.Reach = 0;
+        flags.spectral <- true;
+        c.eq(M.getEntityMass(guest),0,"spectral flag");
+        delete flags.spectral;
+        equipped = true;
+        c.eq(M.getEntityMass(guest),39,"unrecognized armored human at zero reach");
+        equipped = false;
+        background = { getID = @() "background.g1a_custom" };
+        foreach (pair in [[0,20],[1,12],[2,20],[3,35],[4,35],[5,55],[7,55],[8,125],[10,180]])
+        {
+            attrs.Reach = pair[0];
+            c.eq(M.getEntityMass(guest),pair[1],"custom background reach " + pair[0]);
+        }
+        equipped = true;
+        local err = null;
+        try
+        {
+            M.EntityMassOverrides["background.g1a_custom"] <- 42;
+            c.eq(M.getEntityMass(guest),61,"registered background plus third-party load, unknown trait ignored");
+            M.EntityMassOverrides.g1a_unregistered <- 50;
+            c.eq(M.getEntityMass(guest),69,"class before background");
+            M.TraitMassBonus["trait.g1a_stone"] <- 4;
+            c.eq(M.getEntityMass(guest),73,"external trait");
+            flags.PaleBodyMass <- 80;
+            c.eq(M.getEntityMass(guest),103,"body flag plus trait and item");
+            flags.PaleEntityMass <- 130;
+            c.eq(M.getEntityMass(guest),130,"total override wins over all additions");
+            flags.PaleEntityMass = 0;
+            c.eq(M.getEntityMass(guest),0,"zero total override is explicit");
+            flags.PaleEntityMass = "unrecognized";
+            flags.PaleBodyMass = 1;
+            M.TraitMassBonus["trait.g1a_stone"] = -8;
+            c.eq(M.getEntityMass(guest),25,"body floor applies before equipment");
+        }
+        catch(e) { err = e; }
+        if ("background.g1a_custom" in M.EntityMassOverrides) delete M.EntityMassOverrides["background.g1a_custom"];
+        if ("g1a_unregistered" in M.EntityMassOverrides) delete M.EntityMassOverrides.g1a_unregistered;
+        if ("trait.g1a_stone" in M.TraitMassBonus) delete M.TraitMassBonus["trait.g1a_stone"];
+        if (err != null) throw err;
+    }
+
     // #01: Ram 2/3/4 tile fixed values, tier values, wolf bleed, and 3-round cooldown.
     local function test_01_charge_ram_cooldown( _arena, _next )
     {
         local c = T.newChecker();
         try
         {
+            testMassExtensions(c);
             // V2.1 section 4, all published front-on impact cases.
             local defenders = [26,40,60,88,88,88,105,120,125,152,180,280];
             foreach (sampleRow in [
@@ -1041,6 +1111,13 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             c.eq(M.hasPerk(r, "Hooves"), false, "rider starts without Iron Hooves");
             local bareRec = M.newRecord("warhorse");
             M.attach(r, bareRec);
+            r.getFlags().set("PaleBodyMass",80);
+            c.eq(M.getEntityMass(r),80 + 55 + expectedLoadW + M.getTraitMassBonus(r),"live mounted body override");
+            r.getFlags().set("PaleEntityMass",0);
+            c.eq(M.getEntityMass(r),0,"live zero override");
+            c.eq(M.ramInput(r,M.getState(r),4,false,false).AttackerMass,0,"live override reaches skill input");
+            r.getFlags().remove("PaleEntityMass");
+            r.getFlags().remove("PaleBodyMass");
             c.eq(M.isLight(r), true, "bare horse with armor=24 remains Light Cav even when loadW=" + expectedLoadW + " > 30");
             c.eq(M.getState(r).MountFatMax, M.calcMountFatigueMax("warhorse", "", expectedLoadW, false), "MountFatMax deducts floor(loadW*0.50)");
             c.eq(M.ram(M.ramInput(r, M.getState(r), 4, false, false)).Weight, (75 + expectedLoadW + M.getTraitMassBonus(r)) * 23 / 100, "mass-based impact: full mounted mass = (75 + expectedLoadW + M.getTraitMassBonus(r)) * 23 / 100");
