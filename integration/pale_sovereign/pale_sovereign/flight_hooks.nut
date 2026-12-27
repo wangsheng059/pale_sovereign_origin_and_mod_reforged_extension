@@ -1513,8 +1513,8 @@ hookIfExists("scripts/entity/tactical/enemies/rf_hollenhund", function(q)
     q.onInit = @(__original) function()
     {
         __original();
-        // Raised and companion subclasses use the bound baseline before item scaling.
-        this.getBaseProperties().MeleeDefense -= (this.ClassName == "rf_hollenhund" ? 6 : 4);
+        // Wild and raised hounds share the same baseline before pet scaling.
+        this.getBaseProperties().MeleeDefense -= 5;
         this.getSkills().update();
     };
 });

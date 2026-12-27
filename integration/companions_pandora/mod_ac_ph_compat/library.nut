@@ -93,7 +93,7 @@ if (!("Hollenhund" in C.TypeList) && ("RF_Hollenhund" in ::Const.EntityType) && 
 			Initiative = hh.Initiative,
 			MeleeSkill = hh.MeleeSkill,
 			RangedSkill = hh.RangedSkill,
-			MeleeDefense = hh.MeleeDefense - 4,
+			MeleeDefense = hh.MeleeDefense - 5,
 			RangedDefense = hh.RangedDefense
 		},
 		PreferredAttribute = ::Const.Attributes.MeleeSkill,

@@ -160,8 +160,7 @@
 		a.Initiative = b.Initiative;
 		a.MeleeSkill = b.MeleeSkill;
 		a.RangedSkill = b.RangedSkill;
-		// Direct capture switches the wild -6 to bound -4. Raised hounds already use -4.
-		a.MeleeDefense = b.MeleeDefense + (_e.ClassName == "rf_hollenhund" ? 2 : 0);
+		a.MeleeDefense = b.MeleeDefense;
 		a.RangedDefense = b.RangedDefense;
 	}
 	catch (e)
