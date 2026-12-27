@@ -1387,13 +1387,23 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
 
         local function wallCharge(key,hold,stepDone,dive = true)
         {
-            local solo = key == "pale_test_flyer_large";
+            local solo = key == "wild_gryphon";
             T.despawnUnit(liveFlyer);
             T.despawnUnit(grdTarget);
             local start = line.Tiles[0].SquareCoords, end = line.Tiles[3].SquareCoords;
-            liveFlyer = solo ? spawnSoloPlaceholder(key,::Const.Faction.Player,start.X,start.Y)
+            liveFlyer = solo ? T.spawnUnit("scripts/entity/tactical/enemies/wild_gryphon",::Const.Faction.Player,start.X,start.Y,false)
                 : spawnMountedFlyer(key,null,::Const.Faction.Player,start.X,start.Y,true);
+            if (solo)
+            {
+                liveFlyer.getSkills().onCombatStarted();
+                F.enterAirborne(liveFlyer,{Instant = true, IsTakeOff = false, CooldownTurns = 0, Reason = "battle_start"});
+                c.ok(liveFlyer.getSprite("body").getBrush().Name.find("bust_wild_gryphon") == 0,"real gryphon art loaded");
+            }
             if (!dive) F.landActor(liveFlyer,"reset",null,0);
+            if (!solo) F.Visuals.refreshActor(liveFlyer,true);
+            local brush = liveFlyer.getSprite(solo ? "body" : "pale_mount_back").getBrush().Name;
+            ::logInfo("[WallArt] " + key + " " + (dive ? "dive" : "ground") + " " + brush);
+            c.ok(brush.len() > 0 && brush.find("test_fly") == null,key + " uses production art");
             liveFlyer.getBaseProperties().Hitpoints = 300;
             liveFlyer.getSkills().update();
             liveFlyer.setHitpoints(300);
@@ -1476,7 +1486,12 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             c.ok(wallPlan != null && wallPlan.IgnorePushback == hold,key + " wall forecast");
             if (dive && wallPlan != null) c.approx(wallPlan.SpearwallMult,2.0,0.001,key + " double wall damage retained");
             local origRand = ::Math.rand;
-            ::Math.rand = function( ... ) { return vargv.len() >= 1 ? vargv[0] : 0; };
+            local beforeArmor = liveFlyer.getArmor(::Const.BodyPart.Body) + liveFlyer.getArmor(::Const.BodyPart.Head);
+            // Pin only combat d100 rolls. Cosmetic choices may reroll until they change.
+            ::Math.rand = function(lo,hi) {
+                if (lo == 1 && hi == 100) return 35;
+                return origRand.call(::Math,lo,hi);
+            };
             local launched = false;
             try { launched = chargeSk.use(line.Tiles[3]); }
             catch (eSW)
@@ -1508,13 +1523,14 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                     c.eq(receipt.Repelled,!hold,key + " repel receipt");
                     c.eq(receipt.Ram != null,hold,key + " ram receipt");
                 }
-                c.ok(liveFlyer.getHitpoints() < 300, "landing spearwall inflicts counter-damage on diving rider");
+                local armorLoss = beforeArmor - liveFlyer.getArmor(::Const.BodyPart.Body) - liveFlyer.getArmor(::Const.BodyPart.Head);
+                c.ok(liveFlyer.getHitpoints() < 300 || armorLoss > 0, key + " takes wall damage");
                 c.eq(F.canHoverAt(liveFlyer.getTile(), liveFlyer), true, "repelled flyer never ends on an Impassable tile");
                 c.eq(F.isAirborne(liveFlyer), false, "repelled dive still enforces mandatory landing + 2T stance CD");
                 foreach (mtC in modStepC)
                     mtC.Type = ::Const.Tactical.TerrainType.FlatGround;
                 grdTarget.getSkills().removeByID("effects.spearwall");
-                ::logInfo("[WallResult] " + key + (dive ? " dive" : " ground") + " landed=" + (liveFlyer.getTile().ID == line.Tiles[2].ID) + " HP " + liveFlyer.getHitpoints() + ", target " + before + "->" + grdTarget.getHitpoints());
+                ::logInfo("[WallResult] " + key + (dive ? " dive" : " ground") + " landed=" + (liveFlyer.getTile().ID == line.Tiles[2].ID) + " armorLoss=" + armorLoss + " HP " + liveFlyer.getHitpoints() + ", target " + before + "->" + grdTarget.getHitpoints());
                 stepDone();
             });
         };
@@ -1590,13 +1606,13 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 });
             },
             // Step C: All four hit the same wall. Only the smaller pegasus retreats over the obstacle.
-            function(next) { wallCharge("test_fly_medium",false,next); },
+            function(next) { wallCharge("royal_pegasus",false,next); },
             function(next) { wallCharge("royal_gryphon",true,next); },
             function(next) { wallCharge("bone_dragon",true,next); },
-            function(next) { wallCharge("pale_test_flyer_large",true,next); },
+            function(next) { wallCharge("wild_gryphon",true,next); },
             function(next) { wallCharge("royal_gryphon",true,next,false); },
             function(next) { wallCharge("bone_dragon",true,next,false); },
-            function(next) { wallCharge("pale_test_flyer_large",true,next,false); },
+            function(next) { wallCharge("wild_gryphon",true,next,false); },
             // Step D: Solo flyer pale_beast_charge dive -> mandatory landing!
             function(stepDone)
             {
