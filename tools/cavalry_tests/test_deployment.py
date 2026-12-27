@@ -152,6 +152,38 @@ class DeploymentTests(unittest.TestCase):
         self.assertEqual(deploy.live_packages(self.data, self.snapshot), self.current)
 
     @patch.object(deploy, "game_running", return_value=False)
+    def test_failed_clean_start_restores_previous_installation_and_both_ledgers(self, _):
+        desired = {self.name: (self.b, make_bundle(self.b, {"foo": "new"}))}
+        before = {p: p.read_bytes() for p in (self.a, self.snapshot / "active.json", self.snapshot / "active_source.json")}
+
+        def stop():
+            target = deploy.live_packages(self.data, self.snapshot)
+            self.assertEqual(target, {self.name: desired[self.name][1]})
+            self.assertEqual(deploy.read_json(self.snapshot / "active_source.json")["packages"], target)
+            raise ValueError("failed menu")
+
+        with patch.object(sys, "stderr"), self.assertRaisesRegex(ValueError, "failed menu"):
+            deploy.deploy(self.data, self.snapshot, desired, "modular", {}, self.current, verify=stop)
+        for path, old in before.items():
+            self.assertEqual(path.read_bytes(), old)
+        self.assertEqual(deploy.live_packages(self.data, self.snapshot), self.current)
+
+    @patch.object(deploy, "game_running", return_value=False)
+    def test_failed_launch_never_replaces_an_external_change(self, _):
+        desired = {self.name: (self.b, make_bundle(self.b, {"foo": "new"}))}
+
+        def altered():
+            make_bundle(self.a, {"concurrent": "change"})
+            raise ValueError("another change")
+
+        with self.assertRaisesRegex(ValueError, "Automatic rollback stopped"):
+            deploy.deploy(self.data, self.snapshot, desired, "modular", {}, self.current, verify=altered)
+        with ZipFile(self.a) as z:
+            self.assertEqual(z.read("concurrent"), b"change")
+        backup, = (self.snapshot / "deployments").glob("*/" + self.name)
+        self.assertEqual(deploy.file_sha(backup), self.current[self.name])
+
+    @patch.object(deploy, "game_running", return_value=False)
     def test_both_ledgers_and_package_rollback_on_commit_failure(self, _):
         desired = {self.name: (self.b, make_bundle(self.b, {"foo": "new"}))}
         original = Path.replace

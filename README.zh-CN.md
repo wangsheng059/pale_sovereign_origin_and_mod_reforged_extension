@@ -75,7 +75,8 @@
   ```
 - **本地部署**默认从已提交的源码构建。在 `mod_src` 运行 `python deploy.py modular --build --test-plan` 预览受影响的测试，使用 `--test-only` 可只测不装，执行 `python deploy.py modular --build` 安装。测试先编译候选 ZIP 内实际变化的 Squirrel 和 JavaScript 脚本，再在镜像目录启动游戏。断言失败、脚本错误、缺少用例或换边战斗记录均阻止安装。只有进程中断、停滞或超时才会自动隔离重试。
 - 默认的 `--tests auto` 按实际文件选择测试。共用逻辑或全量重建包含 `release` 的 13 组，`standard` 的 11 组包含飞行和事件。战术单位、Plan B 接口、战役维护等改动会按需增加 `g9`、`g13`、`g16`。需要完整长对战时，可指定 `--tests release,g9,g8,g13,g16`。其中 `g8` 含 6 个地面阵容的 12 场换边战斗，`g13` 需要本地 Plan B 服务端。
-- 安装后执行 `python tools/cavalry_tests/check_install.py` 核对正式包、来源记录与依赖。加 `--launch` 会用 GOG 启动器验证主菜单和关键模组注册，保留原日志。加 `--deep` 会逐个解压检查所有 ZIP。
+- 推荐用 `python deploy.py modular --build --verify-install` 安装并验证正式目录及无诊断包的 GOG 主菜单。搭配 `--full` 还会逐项检查全部 ZIP。验收失败时，确认游戏已退出且安装期间没有外部改动后，恢复旧包和两份记录。
+- 单独检查现役安装可执行 `python tools/cavalry_tests/check_install.py` 核对正式包、来源记录与依赖。加 `--launch` 会用 GOG 启动器验证主菜单和关键模组注册，保留原日志。加 `--deep` 会逐个解压检查所有 ZIP。
 - **编译零依赖 Plan B 服务端**：在 `tools/headless_bb_rs/` 目录下执行：
   ```bash
   cargo build --release --no-default-features --bin plan_b_server

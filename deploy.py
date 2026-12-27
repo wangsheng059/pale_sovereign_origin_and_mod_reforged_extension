@@ -136,7 +136,16 @@ def verify_archive(path):
         raise ValueError(f"Unreadable ZIP {path.name}: {exc}") from exc
 
 
-def deploy(data, snapshot, desired, profile, origin, expected_active=None):
+def verify_install(deep):
+    """A separate Python process starts with the real game paths, never the test mirror."""
+    command = [sys.executable, "-X", "utf8", str(ROOT / candidate.TESTS / "check_install.py"), "--launch"]
+    if deep:
+        command.append("--deep")
+    if subprocess.run(command, cwd=ROOT).returncode:
+        raise ValueError("Installed game failed its clean startup or package verification")
+
+
+def deploy(data, snapshot, desired, profile, origin, expected_active=None, *, verify=None):
     ledger = snapshot / "active.json"
     pre_stats = stat_zip_dir(data)
     current = live_packages(data, snapshot)
@@ -146,7 +155,14 @@ def deploy(data, snapshot, desired, profile, origin, expected_active=None):
     changed = {name for name in current.keys() | target.keys() if current.get(name) != target.get(name)}
     provenance = {"origin": describe(origin) if origin else profile, "packages": target}
     if not changed:
-        save_json(snapshot / "active_source.json", provenance)
+        if verify:
+            verify()
+            if stat_zip_dir(data) != pre_stats or read_json(ledger) != current:
+                raise ValueError("Active packages changed during clean startup")
+        with TemporaryDirectory(prefix="provenance-", dir=snapshot) as temp:
+            source = Path(temp) / "active_source.json"
+            save_json(source, provenance)
+            source.replace(snapshot / source.name)
         print(f"Already active: {profile} ({len(target)} ZIPs, 0 changed)")
         return
     if game_running():
@@ -175,7 +191,10 @@ def deploy(data, snapshot, desired, profile, origin, expected_active=None):
             shutil.copy2(source_ledger, retained / "previous_source.json")
         save_json(staging / "active.json", target)
         save_json(staging / "active_source.json", provenance)
-        source_updated = False
+        ledger_backup = staging / "previous_active.json"
+        if ledger.is_file():
+            shutil.copy2(ledger, ledger_backup)
+        source_updated = ledger_updated = False
         try:
             for name in sorted(changed & current.keys()):
                 (data / name).rename(retained / name)
@@ -200,7 +219,20 @@ def deploy(data, snapshot, desired, profile, origin, expected_active=None):
             (staging / "active_source.json").replace(source_ledger)
             source_updated = True
             (staging / "active.json").replace(ledger)
-        except Exception:
+            ledger_updated = True
+            if verify:
+                verify()
+                if (stat_zip_dir(data) != post_stats or read_json(ledger) != target
+                        or read_json(source_ledger) != provenance):
+                    raise ValueError("Installation changed during clean startup")
+        except (Exception, KeyboardInterrupt) as exc:
+            if ledger_updated:
+                # A menu launch takes time. Refuse to undo another user's concurrent change.
+                if (game_running() or stat_zip_dir(data) != post_stats
+                        or read_json(ledger) != target or read_json(source_ledger) != provenance
+                        or hash_paths(data.glob("*.zip")) != target):
+                    raise ValueError("Post-install check failed; the game is running or installation changed. "
+                                     f"Automatic rollback stopped. Previous packages: {retained}") from exc
             for name in reversed(added):
                 (data / name).rename(staging / name)
             for name in reversed(removed):
@@ -211,6 +243,14 @@ def deploy(data, snapshot, desired, profile, origin, expected_active=None):
                     backup.replace(source_ledger)
                 else:
                     source_ledger.replace(staging / "active_source.json")
+            if ledger_updated:
+                if ledger_backup.is_file():
+                    ledger_backup.replace(ledger)
+                else:
+                    ledger.replace(staging / "active.json")
+                if live_packages(data, snapshot) != current:
+                    raise ValueError("Restored files differ from previous deployment") from exc
+                print("Post-install check failed. Restored the previous ZIPs and ledgers.", file=sys.stderr)
             raise
     replaced_summary = ", ".join(sorted(added)) if added else "none"
     print(f"Deployed {profile}: {len(current)} -> {len(target)} ZIPs "
@@ -240,6 +280,9 @@ def main():
                         help="Show selected tests without launching the game or deploying the candidate")
     parser.add_argument("--retest", action="store_true", help="Also run groups these exact packages already passed")
     parser.add_argument("--test-only", action="store_true", help="Build and test, but leave data\\ as it is")
+    parser.add_argument("--verify-install", action="store_true",
+                        help="Verify the installed modular game and clean GOG menu. Roll back a failed installation. "
+                             "With --full, also check the CRCs of every archive.")
     args = parser.parse_args()
     profile = args.named_profile or args.profile
     if (args.full or args.commit) and not args.build:
@@ -249,6 +292,8 @@ def main():
     modular = profile == "modular"
     if not modular and (args.commit or args.working_tree or args.test_only or args.test_plan):
         parser.error("--commit, --working-tree, --test-only and --test-plan are for the modular profile")
+    if args.verify_install and (not modular or args.group or args.test_only):
+        parser.error("--verify-install requires a complete modular install, without --group or --test-only")
     groups = []
     automatic = modular and args.tests == "auto"
     if modular and args.tests not in ("none", "auto"):
@@ -293,6 +338,9 @@ def main():
     delta = {}
     if changed and (automatic or groups):
         delta = bundle_deltas(data, current, desired, set(manifest["outputs"]))
+    if args.test_plan and args.verify_install:
+        print("Post-install check: verify packages, dependencies, both ledgers and clean GOG startup"
+              + (" with full CRCs" if args.full else ""))
     if args.test_plan and not changed and not (args.test_only or args.retest):
         print("All packages already active. A normal deployment would run no tests. "
               "Use --test-only --test-plan to inspect checks on identical packages.")
@@ -314,7 +362,8 @@ def main():
             raise ValueError(f"Not deployed: {', '.join(failed)} failed. data\\ is unchanged.")
         print("All test groups passed")
     if not args.test_only:
-        deploy(data, snapshot, desired, profile, origin, current)
+        deploy(data, snapshot, desired, profile, origin, current,
+               verify=(lambda: verify_install(args.full)) if args.verify_install else None)
 
 
 if __name__ == "__main__":
