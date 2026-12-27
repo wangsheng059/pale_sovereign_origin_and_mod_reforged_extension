@@ -2290,6 +2290,10 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 local plan = pf.findBagNetPlan(u,info);
                 c.ok(plan != null && fl != null && AI.isUnderAutopilot(u), "shield bearer counters imminent dive");
                 c.ok(fee > 0, "shield swap costs AP even with Quick Hands");
+                local extra = ::new("scripts/items/tools/throwing_net");
+                items.addToBag(extra);
+                c.ok(pf.findBagNetPlan(u, info) == null, "never strand a shield behind a second net");
+                items.removeFromBag(extra);
                 u.setActionPoints(1);
                 c.ok(pf.findBagNetPlan(u, info) == null, "do not pay for an incomplete sequence");
                 u.setActionPoints(9);

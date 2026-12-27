@@ -158,7 +158,7 @@ foreach (_k, _v in {
                 if (!("canScreenWithNet" in this) || !curOff.isItemType(::Const.Items.ItemType.Shield))
                     return null;
                 stowShield = true;
-            } // Never drop an active Shield or offhand tool to unbag a net.
+            }
         }
         // Keep Mentor focused on summons/spells unless an urgent melee threat is right on top of him and no free summons remain.
         local isCaster = this.isCasterRole(_actor);
@@ -185,6 +185,8 @@ foreach (_k, _v in {
             local emptyAmmo = false;
             try { emptyAmmo = it.isItemType(::Const.Items.ItemType.Ammo) && it.getAmmo() == 0; } catch (e) {}
             if (emptyAmmo) continue;
+            // The regular shield recovery behavior waits until the last bag net is spent.
+            if (stowShield && bestNet != null) return null;
             if (it.getValue() > bestNetVal) { bestNetVal = it.getValue(); bestNet = it; }
         }
         if (bestNet == null)
