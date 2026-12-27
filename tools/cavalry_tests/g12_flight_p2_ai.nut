@@ -1750,8 +1750,9 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             c.eq(beh.m.Priority, "sky_hunt", "interception wins arbitration");
             local net = u.getSkills().getSkillByID("actives.throw_net");
             local before = u.getActionPoints();
+            local netCost = net.getActionPointCost();
             net.use(target.getTile());
-            c.ok(u.getActionPoints() < before && u.getItems().hasEmptySlot(::Const.ItemSlot.Offhand), "first net spent on hit or miss");
+            c.ok(u.getActionPoints() == before - netCost && u.getItems().hasEmptySlot(::Const.ItemSlot.Offhand), "first net spent on hit or miss");
             T.placeAt(target, x + 6, y);
             local second = spawnMountedFlyer("pegasus", "", player, x, y - 3, true);
             T.ensureVisible(u, second.getTile());
@@ -1861,6 +1862,129 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             c.ok(opt != null && opt.SkillID != fire.getID(), "even a two-target cone cannot bypass the third-turn melee rule");
         });
         sweepArenaUnits();
+        // These wrappers ship with the expanded raise map. Older flight-only builds have no such classes.
+        local raisedPath = "scripts/entity/tactical/bgp_undead/bgp_undead_";
+        if (::IO.enumerateFiles("scripts/entity/tactical/bgp_undead").find(raisedPath + "goblin_sky_hunter") != null)
+        {
+            local spawnAlly = function( path )
+            {
+                local u = T.spawnUnit(path, ::Const.Faction.PlayerAnimals, x, y, false);
+                disableAsyncVSE(u);
+                u.m.IsControlledByPlayer = false;
+                return u;
+            };
+            local mind = function( u, foe )
+            {
+                u.setActionPoints(u.getActionPointsMax());
+                u.setFatigue(0);
+                u.getSkills().update();
+                T.lightArena();
+                T.ensureVisible(u, foe.getTile());
+                local ag = u.getAIAgent();
+                ag.onTurnStarted();
+                local known = ag.getKnownOpponents();
+                known.clear();
+                known.push({ Actor = ::WeakTableRef(foe), Tile = foe.getTile(), TTL = 5 });
+                return ag.getBehavior(::Const.AI.Behavior.ID.PaleMountedCharge);
+            };
+            T.caseRun(160, "raised_flyers_and_coffin_beasts", function(c)
+            {
+                local count = 0;
+                foreach (name in ["wild_wyvern_young", "wild_wyvern", "wild_gryphon", "wild_eagle", "frost_eagle", "bp_ash_vulture", "bp_flamewing_wyvern_boss"])
+                {
+                    local paths = [raisedPath + name];
+                    if (name != "bp_flamewing_wyvern_boss") paths.push("scripts/companions/types/companions_bgp_pale_" + name);
+                    foreach (path in paths)
+                    {
+                        local u = spawnAlly(path), target = dummy(1, 0, enemy);
+                        F.landActor(u, "resurrect", null, 0);
+                        local beh = mind(u, target);
+                        c.ok(beh != null && F.isSoloFlyer(u) && !F.isFlyingRider(u), path + " native solo AI");
+                        c.ok(!::Tactical.TurnSequenceBar.canEntityWait(u), path + " cannot wait");
+                        local st = F.ensureState(u);
+                        st.MustMeleeThisTurn <- true;
+                        st.NoMeleeTurns = 2;
+                        c.ok(beh.onEvaluate(u) > 0 && beh.m.Mode == "strike" && beh.m.TargetID == target.getID()
+                            && beh.revalidateBeforeUse(u), path + " selects legal same-layer melee " + beh.m.SkillID);
+                        ++count;
+                        sweepArenaUnits();
+                    }
+                }
+                c.eq(count, 13, "seven raised beasts and six undead flying companions");
+            });
+            sweepArenaUnits();
+            T.caseRun(161, "raised_greenskin_and_coffin_roles", function(c)
+            {
+                local count = 0;
+                foreach (prefix in [raisedPath, "scripts/entity/tactical/bgp_pet/bgp_pet_"])
+                    foreach (name in ["orc_shaman", "orc_sky_raider", "orc_wyvern_rider", "goblin_bat_rider", "goblin_sky_hunter"])
+                    {
+                        local u = spawnAlly(prefix + name);
+                        if (name == "goblin_sky_hunter") u.m.LoadoutRollOverride = 10;
+                        u.assignRandomEquipment();
+                        local target = dummy(2, 0, enemy);
+                        if (name == "orc_shaman") target.setHitpoints(1);
+                        else
+                        {
+                            local mount = name == "orc_wyvern_rider" ? "undead_wyvern" : (name == "orc_sky_raider" ? "undead_wyvern_young" : "vampiric_bat_mount");
+                            M.attach(u, M.newRecord(mount, { Source = "test" }));
+                            F.grantFlightSkills(u);
+                            F.enterAirborne(u, { Instant = true, IsTakeOff = false, CooldownTurns = 0, Reason = "battle_start" });
+                            M.getState(u).ChargeRound = F.getRound();
+                            if (name.find("goblin") == 0)
+                            {
+                                M.attach(target, M.newRecord("pegasus"));
+                                F.grantFlightSkills(target);
+                                F.enterAirborne(target, { Instant = true, IsTakeOff = false, CooldownTurns = 0, Reason = "battle_start" });
+                            }
+                        }
+                        local beh = mind(u, target);
+                        c.ok(beh != null && !F.isSoloFlyer(u), prefix + name + " keeps native agent");
+                        local score = beh.onEvaluate(u);
+                        local expected = name == "orc_shaman" ? beh.m.SkillID == "actives.orc_shaman_skull_crack"
+                            : name == "goblin_sky_hunter" ? beh.m.Mode == "counter_net"
+                            : name == "goblin_bat_rider" ? beh.m.Mode == "archer_shot"
+                            : beh.m.SkillID == "actives.pale_mount_wyvern_spit" || beh.m.Mode == "archer_shot";
+                        c.ok(score > 0 && expected && beh.m.TargetID == target.getID() && beh.revalidateBeforeUse(u),
+                            prefix + name + " attack " + beh.m.Mode + "/" + beh.m.SkillID);
+                        ++count;
+                        sweepArenaUnits();
+                    }
+                c.eq(count, 10, "five raised greenskins and five coffin pets");
+            });
+            sweepArenaUnits();
+            T.caseRun(162, "hunter_training_and_mirrored_gear", function(c)
+            {
+                local u = bat(95), victim = skyTarget(u, "pegasus", 3);
+                local perk = u.getSkills().getSkillByID("perk.rf_offhand_training");
+                c.ok(perk != null && u.getSkills().hasSkill("perk.rf_angler") && u.getSkills().hasSkill("perk.rf_kingfisher"), "pike trapper kit");
+                local beh = prepareAIAgent(u);
+                perk.onTurnStart();
+                u.getSkills().update();
+                local net = null;
+                foreach (it in u.getItems().getAllItemsAtSlot(::Const.ItemSlot.Bag))
+                    if (it != null && it.getID() == "tool.throwing_net") net = it;
+                local swapAP = u.getItems().getActionCost([net, u.getMainhandItem()]);
+                u.setActionPoints(::Math.max(1, swapAP));
+                beh.onEvaluate(u);
+                c.ok(beh.m.Mode == "swap_antiair", "swap plus free Angler throw with limited AP, got " + beh.m.SkillID);
+                if (beh.m.Mode == "swap_antiair")
+                {
+                    beh.onExecute(u);
+                    local sk = u.getSkills().getSkillByID("actives.throw_net");
+                    c.ok(sk != null && sk.getActionPointCost() == 0 && sk.getMaxRange() == 3, "equipped net costs zero at range three");
+                    c.ok(beh.onEvaluate(u) > 0 && beh.m.Mode == "counter_net" && beh.revalidateBeforeUse(u), "free throw selected after paying swap");
+                }
+                sweepArenaUnits();
+                local mirrored = spawnAlly(raisedPath + "goblin_sky_hunter");
+                T.equipLoadout(mirrored, "scripts/items/weapons/greenskins/goblin_spear", "scripts/items/tools/reinforced_throwing_net", null, null);
+                local air = spawnMountedFlyer("pegasus", "", enemy, x + 2, y, true);
+                local m = mind(mirrored, air);
+                c.ok(F.AI.isSkyHunter(mirrored) && !M.isMounted(mirrored) && !mirrored.getFlags().has("pale_sky_hunter_loadout"), "mirrored foot hunter recognized");
+                c.ok(m.onEvaluate(mirrored) > 0 && m.m.Priority == "sky_hunt" && m.m.Mode == "counter_net" && m.revalidateBeforeUse(mirrored), "mirrored kit uses actual net");
+            });
+            sweepArenaUnits();
+        }
         next();
     }
 

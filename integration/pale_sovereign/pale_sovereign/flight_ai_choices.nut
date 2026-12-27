@@ -286,10 +286,24 @@ A.counterNet <- function( actor, enemies, failed )
     return best;
 };
 
+// Raised actors can inherit the equipment without going through the original random loadout.
+A.isSkyHunter <- function( actor )
+{
+    if (actor.getFlags().has("pale_sky_hunter_loadout")) return true;
+    local name = actor.ClassName;
+    return name == "goblin_sky_hunter" || name == "bgp_undead_goblin_sky_hunter" || name == "bgp_pet_goblin_sky_hunter";
+};
+
+A.isBatArcher <- function( actor )
+{
+    local name = actor.ClassName;
+    return name == "goblin_bat_rider" || name == "bgp_undead_goblin_bat_rider" || name == "bgp_pet_goblin_bat_rider";
+};
+
 // Hunt visible flyers before considering a ground dive. Use the actual hand and bag contents.
 A.skyHunt <- function( behavior, actor, role, enemies, failed, current )
 {
-    local specialist = actor.getFlags().has("pale_sky_hunter_loadout") || role.ClassName == "goblin_sky_hunter";
+    local specialist = this.isSkyHunter(actor);
     if (!specialist && !role.IsRanged && !actor.getSkills().hasSkill("actives.throw_net")) return null;
     local origin = actor.getTile(), items = actor.getItems(), ap = actor.getActionPoints();
     local main = items.getItemAtSlot(::Const.ItemSlot.Mainhand), off = items.getItemAtSlot(::Const.ItemSlot.Offhand);
@@ -357,6 +371,13 @@ A.skyHunt <- function( behavior, actor, role, enemies, failed, current )
     {
         range = active.getMaxRange();
         throwAP = active.getActionPointCost() + swapAP;
+        // The detached probe has no offhand yet. Only predict a discount for an unspent, qualifying net.
+        if (held == null && bagNet != null)
+        {
+            local training = actor.getSkills().getSkillByID("perk.rf_offhand_training");
+            if (training != null && !training.m.IsSpent && bagNet.getStaminaModifier() > training.m.StaminaModifierThreshold)
+                throwAP = swapAP;
+        }
         if (ap >= throwAP && actor.getFatigueMax() - actor.getFatigue() >= active.getFatigueCost() + (held == null ? 4 : 0))
         {
             foreach (foe in prey)
@@ -411,7 +432,7 @@ A.skyHunt <- function( behavior, actor, role, enemies, failed, current )
                 if (ap >= 2 * sk.getActionPointCost() && actor.getFatigueMax() - actor.getFatigue() >= 2 * sk.getFatigueCost()) value *= 1.55;
                 if (best == null || value > best.Score)
                     best = {
-                        Mode = sk.isRanged() ? "archer_shot" : "strike", Key = key, Skill = sk, SkillID = sk.getID(),
+                        Mode = !role.IsMounted ? "flyer_skill" : (sk.isRanged() ? "archer_shot" : "strike"), Key = key, Skill = sk, SkillID = sk.getID(),
                         Target = foe, TargetID = foe.getID(), TargetTile = tile, StepTile = null, LandingTile = null,
                         Plan = null, Score = value, Priority = "sky_hunt", PaidAP = sk.getActionPointCost()
                     };
@@ -420,6 +441,7 @@ A.skyHunt <- function( behavior, actor, role, enemies, failed, current )
     if (best != null) return best;
     if (!flying)
     {
+        if (!F.isFlyingRider(actor)) return null;
         local take = actor.getSkills().getSkillByID(F.TakeOffID);
         if (take != null && !F.hasWingInjury(actor) && !take.isHidden() && take.isUsable() && take.isAffordable()
             && room >= F.getTakeOffFatigue(actor) + 2 * F.getHoverFatigue(actor) && take.isUsableOn(origin)

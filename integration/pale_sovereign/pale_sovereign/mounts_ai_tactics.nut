@@ -1459,14 +1459,20 @@ AI.mayOverrideFormation <- function( _actor, _saved )
 {
     if (_saved.Priority == "mentor_emergency" || _saved.Priority == "mentor_intercept" || _saved.Priority == "lance_switch")
         return true;
+    // A stationary spell, throw or weapon swap does not break the formation of a raised pet.
+    if (_saved.Mode == "flyer_skill" || _saved.Mode == "counter_net"
+        || (_saved.Priority == "sky_hunt" && (_saved.Mode == "swap_antiair" || _saved.Mode == "strike")))
+        return true;
+    if (S.Flight.isSoloFlyer(_actor) && (_saved.Priority == "anti_kite" || _saved.Mode == "strike" || _saved.Mode == "eagle_mark"))
+        return true;
     if (!M.isMounted(_actor))
         return false;
     if (!("isFormationUndead" in S) || !S.isFormationUndead(_actor))
         return true;
     // Ranged actions and an urgent descent do not break the coffin pet's leash.
     if (_saved.Priority == "anti_forced_landing" || _saved.Mode == "land" || _saved.Mode == "archer_shot"
-        || _saved.Mode == "eagle_mark" || _saved.Mode == "flyer_skill" || _saved.Mode == "mount_web"
-        || _saved.Mode == "mount_bite" || _saved.Mode == "mount_devour" || _saved.Mode == "counter_net")
+        || _saved.Mode == "eagle_mark" || _saved.Mode == "mount_web"
+        || _saved.Mode == "mount_bite" || _saved.Mode == "mount_devour")
         return true;
     // 接战前的阵型亡灵骑手：放行等待，以及落点贴着本阵的蓄势和冲锋，免得队友的骑兵已经就位、宠物骑兵还落在后面。
     // 尸妖王仍护着导师与本阵，但放行等待及导师 4 格内的贴阵冲锋，避免开战前被锁死在原地丢掉冲锋。

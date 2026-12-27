@@ -417,6 +417,7 @@ FAI.isGoblinBatRider <- function( _actor, _role = null )
     _actor = unwrap(_actor);
     if (_actor == null || !F.isFlyingRider(_actor))
         return false;
+    if (this.isSkyHunter(_actor) || this.isBatArcher(_actor)) return true;
     if (F.getFlyerFamilyID(_actor) == "giant_bat")
     {
         local cn = _role != null ? _role.ClassName : "";
@@ -2525,6 +2526,19 @@ AI.evaluateActor = function( _behavior, _entity, _failedKeys = null )
     local baseGroundOpt = origEvaluateActor.call(this, _behavior, _entity, _failedKeys);
     local enemies = this.collectVisibleEnemies(_behavior, actor);
     local extraOpt = null;
+    // Raised and coffin greenskins can spawn on foot or be assigned a ground mount.
+    // Keep their original role while using only the skills and items actually present.
+    local hunter = FAI.isSkyHunter(actor) || FAI.isBatArcher(actor);
+    if (hunter && (baseGroundOpt == null || (baseGroundOpt.Priority != "mentor_emergency" && baseGroundOpt.Priority != "mentor_intercept")))
+    {
+        local hunt = FAI.skyHunt(_behavior, actor, this.getRoleProfile(actor), enemies, _failedKeys, baseGroundOpt);
+        if (hunt != null)
+        {
+            hunt.Priority = "sky_hunt";
+            hunt.Score = ::Math.maxf(hunt.Score, ::Const.AI.Behavior.Score.Attack * 2.0);
+            return hunt;
+        }
+    }
     if (enemies.len() > 0)
     {
         this.openCache(_behavior, actor, enemies);
@@ -2769,7 +2783,7 @@ mod.hook("scripts/ai/tactical/behaviors/ai_pale_mounted_charge", function(q)
             // For the net loadout the freed bag slot holds the pike until the throw is resolved.
             if (this.m.Priority == "sky_hunt")
             {
-                if (curEquipped != null || !FAI.isGoblinBatRider(_entity) || swap.getSlotType() != slot)
+                if (curEquipped != null || !FAI.isSkyHunter(_entity) || swap.getSlotType() != slot)
                     return this.abortAndFinish();
                 local main = items.getItemAtSlot(::Const.ItemSlot.Mainhand);
                 if (slot == ::Const.ItemSlot.Offhand && main != null && main.getBlockedSlotType() == ::Const.ItemSlot.Offhand)
