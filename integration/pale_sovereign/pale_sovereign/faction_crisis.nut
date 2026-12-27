@@ -150,7 +150,7 @@ F.Hooks.Damage.push(function(h,a,cause)
         h.RaidedByPlayer[a.Role] <- true;
         if (h.RaidedByPlayer.len()>=2) h.IsAlert=true;
     }
-    if (h.Kind=="court") F.milestone(a.UID,"nest");
+    if (h.Kind=="court" && (cause=="player" || cause=="sabotage")) F.milestone(a.UID,"nest");
     if (a.Index==0 && h.Kind=="north")
         foreach (sh in clone F.D.Shipments)
             if (sh.SourceHubUID==h.UID && sh.TargetHubUID=="holy" && sh.State=="outbound") F.resolveShipment(sh,"returning");

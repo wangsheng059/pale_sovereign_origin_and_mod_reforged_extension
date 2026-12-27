@@ -75,6 +75,7 @@ S.applyCrusaderEdictChoice <- function( _revealHQ )
 
 S.onCrusaderHQDestroyedSettlement <- function()
 {
+    if (this.crusaderStage()==2) return;
     this.set("CrusaderStage", 2);
     if ("FH" in this && this.FH.Ready) this.FH.retireCommand();
     this.setCrusaderPatrolCooldown(3.5);

@@ -138,6 +138,16 @@ F.findUnit <- function( hubID, key, group = "" )
 F.applyRecord <- function( a, u, d, st )
 {
     if (u == null) return;
+    if (d.Kind=="court" && this.D.Day<this.D.Court.AlertUntil && !a.getFlags().has("FH_Alert") && this.findUnit(d.SourceHubUID,d.UnitUID)!=null && u.UID==u.UnitUID)
+    {
+        local home=this.getHub("court");
+        if (home.Roster.find(u)!=null)
+        {
+            a.getBaseProperties().Bravery+=10;
+            a.getBaseProperties().Initiative+=10;
+            a.getFlags().set("FH_Alert",true);
+        }
+    }
     local ratio = @(x,r) ::Math.max(0,::Math.floor((x*r+999)/1000).tointeger());
     a.setHitpoints(::Math.max(1,ratio(a.getHitpointsMax(),u.HP)));
     foreach (row in [[::Const.ItemSlot.Head,u.Head],[::Const.ItemSlot.Body,u.Body]])
@@ -460,6 +470,7 @@ S.Mod.hook("scripts/entity/tactical/actor", function(q)
         if (F.Enabled && this.getFlags().has("FH_PatrolBoss") && F.borderRetreat(this,vargv.len()>0?vargv[0]:null,true)) return;
         if (F.Active != null) F.snapActor(this);
         local r = __original.acall(args);
+        if (!this.isAlive() && F.Enabled) F.courtProof(this,vargv.len()>0?vargv[0]:null);
         if (F.Active != null && !this.isAlive()) F.snapActor(this,true);
         return r;
     };

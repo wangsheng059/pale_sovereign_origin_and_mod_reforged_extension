@@ -165,7 +165,7 @@ F.updateMilitary <- function( h, g, p, dest, near )
         if (this.D.Day>100 || h.IsAlert)
         {
             local hostile=!::World.FactionManager.getFaction(h.Owner).isAlliedWithPlayer();
-            if (hostile && distance<=4 && user.getVisibilityMult()>0.0 && distance<=p.getVisionRadius()*user.getVisibilityMult() && g.Chase==null && g.Kind!="border")
+            if (hostile && !(h.Kind=="court" && this.signed()) && distance<=4 && user.getVisibilityMult()>0.0 && distance<=p.getVisionRadius()*user.getVisibilityMult() && g.Chase==null && g.Kind!="border")
             {
                 g.Chase={ X=p.getTile().SquareCoords.X, Y=p.getTile().SquareCoords.Y, End=this.D.Day+2 };
                 this.route(p,user.getTile());
