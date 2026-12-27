@@ -307,6 +307,12 @@
 	};
 	try { info.Script = ::IO.scriptFilenameByHash(_actor.ClassNameHash); } catch (e) {}
 	try { info.IsHuman = ::isKindOf(_actor, "human"); } catch (e) {}
+	if ("PaleSovereign" in ::getroottable() && "isHumanBrother" in ::PaleSovereign && ::isKindOf(_actor,"player"))
+	{
+		info.IsHuman=::PaleSovereign.isHumanBrother(_actor);
+		if (::PaleSovereign.isGoblinBrother(_actor))
+			info.Script="scripts/entity/tactical/enemies/"+(_actor.getFlags().get("FH_GoblinBrother")=="goblin_poisoner"?"goblin_ambusher":"goblin_fighter");
+	}
 	try { info.MaxHP = _actor.getHitpointsMax(); } catch (e) {}
 	info.Armor = ::BGP.Necro.getArmorRemaining(_actor);
 	info.HeadArmor = ::BGP.Necro.getPartArmorRemaining(_actor, ::Const.ItemSlot.Head, ::Const.BodyPart.Head);

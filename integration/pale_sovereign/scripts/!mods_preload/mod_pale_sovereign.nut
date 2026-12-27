@@ -214,7 +214,7 @@
     ::include("pale_sovereign/faction_bridge");
     if ("Conquest" in ::getroottable()) ::include("pale_sovereign/faction_governance");
     if (::PaleSovereign.FH.Ready)
-        foreach (file in ["faction_economy", "faction_hub_core", "faction_facilities", "faction_rosters", "faction_logistics", "faction_tactical", "faction_bosses", "faction_magic", "faction_battles", "faction_rewards", "faction_intel", "faction_orders", "faction_power", "faction_crisis", "faction_war", "faction_border", "faction_court", "faction_retinue", "faction_shop", "faction_recruits"])
+        foreach (file in ["faction_economy", "faction_hub_core", "faction_facilities", "faction_rosters", "faction_logistics", "faction_tactical", "faction_bosses", "faction_magic", "faction_battles", "faction_rewards", "faction_intel", "faction_orders", "faction_power", "faction_crisis", "faction_war", "faction_border", "faction_court", "faction_retinue", "faction_shop", "faction_recruits", "faction_goblins"])
             ::include("pale_sovereign/" + file);
     ::include("pale_sovereign/difficulty_scaling");
     ::include("pale_sovereign/ui_inspectors");
@@ -238,6 +238,7 @@
         ::PaleSovereign.registerSoulboundPerkGroups();
     if ("registerUndeadPerkGroups" in ::PaleSovereign)
         ::PaleSovereign.registerUndeadPerkGroups();
+    if ("FH" in ::PaleSovereign && ::PaleSovereign.FH.Ready) ::PaleSovereign.FH.guardCaptives();
     if ("installConsecratedHookTree" in ::PaleSovereign)
         ::PaleSovereign.installConsecratedHookTree();
     ::include("pale_sovereign/crusader_spawns");
@@ -275,6 +276,7 @@
                 local f = ::PaleSovereign.FH;
                 if (f.MakingKit != null && ::IO.scriptFilenameByHash(_item.ClassNameHash) == f.MakingKit) return false;
                 if (f.isCopy(_item)) return false;
+            if ("goblinsAllowed" in f && ("FH_GoblinFit" in _item.m) && _item.m.FH_GoblinFit && !f.goblinsAllowed(_item)) return false;
             }
             if (id == "weapon.pale_staff")
                 return false;

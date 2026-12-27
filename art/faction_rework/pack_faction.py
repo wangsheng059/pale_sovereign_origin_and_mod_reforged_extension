@@ -337,6 +337,9 @@ def apparel():
             if j==2: sprites[tag]=spr(fitted,-width//2,18,(124,152),20,True)
             else: sprites[tag]=spr(fitted,(-41 if native_left else -37) if is_goblin else -21,39 if is_goblin else 46,(104,142))
             if j==0:
+                if i>=9:
+                    base=("goblin_beast_scout","goblin_poisoner","goblin_bat_tamer")[i-9]
+                    save(centered(variants[j],(40,40)),UI/f"backgrounds/{base}.png")
                 save(centered(variants[j],(70,70),2),UI/f'fh/portrait_{key}.png')
                 sprites["fh_"+key+"_orientation"]=icon(variants[j],46,0,0)
             panels.append(fitted)

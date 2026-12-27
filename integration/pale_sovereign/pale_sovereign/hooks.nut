@@ -253,7 +253,7 @@ mod.hook("scripts/entity/tactical/player", function(q)
 
     q.getDailyFood = @(__original) function()
     {
-        return S.isUndead(this) ? 0 : __original();
+        return S.isUndead(this) ? 0 : "isGoblinBrother" in S && S.isGoblinBrother(this) ? 2 : __original();
     };
 
     q.setHitpoints = @(__original) function( _hp )
