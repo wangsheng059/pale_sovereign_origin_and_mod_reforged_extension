@@ -93,6 +93,27 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 "company-wide saddle repairs persist on the live mount");
             M.updateBoundRecord(bro, bound1);
 
+            // Validate live map figures, not only references found in source. Some
+            // formations use arrays, and shared UI catalogs keep older names.
+            local figures = {};
+            local addFigures = function( value )
+            {
+                foreach (id in typeof value == "array" ? value : [value])
+                    if (typeof id == "string" && id.len() > 0) figures[id] <- true;
+            };
+            foreach (unit in ::DynamicSpawns.Units.LookupMap)
+                if (unit != null && "Figure" in unit) addFigures(unit.Figure);
+            foreach (party in ::DynamicSpawns.Parties.LookupMap)
+                foreach (variant in typeof party == "array" ? party : [party])
+                    if (variant != null && (typeof variant == "table" || typeof variant == "instance")
+                        && "DefaultFigure" in variant) addFigures(variant.DefaultFigure);
+            c.ok("figure_barbarian_01" in figures && "figure_rf_skeleton_heavy_elite" in figures,
+                "registered rogue barbarians and elite skeletons");
+            addFigures(["figure_wildman_06", "figure_southern_01_01", "figure_southern_02_01"]);
+            foreach (id, _ in figures)
+                c.ok(::doesBrushExist(id), "world party figure " + id);
+            c.note("worldFigures=" + figures.len());
+
             // The preview seats the rider exactly as the battle does; mounted roster portraits keep the blank canvas
             // (Option B: no head clipping on mounted brothers), while compact list avatars and unmounted portraits omit it.
             local info = U.buildRiderInfoFromBro(bro), poses = U.buildSnapshot().poses, look = M.Visuals.computeLayout(bro, "horse", false, "warhorse");
