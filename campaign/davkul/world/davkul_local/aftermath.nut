@@ -1,0 +1,87 @@
+// A location dies before world_state.onCombatFinished restores the world screen.
+// Opening a second screen there leaves the world visible over an active event.
+local D = ::LocalDavkul;
+
+D.queueRescue <- function( party )
+{
+    local flags = party.getFlags();
+    if (!flags.has("SlavesFreed")) return;
+    local count = flags.getAsInt("SlavesFreed");
+    if (count <= 0) return;
+    local ledger = ::World.Flags;
+    ledger.set(D.RescueFlag, ledger.getAsInt(D.RescueFlag) + count);
+    flags.remove("SlavesFreed");
+    ::World.State.m.LocalDavkulCheckRescue = true;
+};
+
+D.screenReady <- function( state )
+{
+    if (state.m.CombatProperties != null || state.m.LastEnteredTown != null
+        || state.m.MenuStack.hasBacksteps() || state.isInputLocked()
+        || (("State" in ::Tactical) && ::Tactical.State != null)) return false;
+    if (::LoadingScreen != null && (::LoadingScreen.isVisible() || ::LoadingScreen.isAnimating())) return false;
+    if (state.m.WorldScreen == null || !state.m.WorldScreen.isVisible() || state.m.WorldScreen.isAnimating()) return false;
+    if (state.m.WorldTownScreen != null && (state.m.WorldTownScreen.isVisible() || state.m.WorldTownScreen.isAnimating())) return false;
+    return ::World.Events.m.ActiveEvent == null && state.m.EventScreen != null
+        && !state.m.EventScreen.isVisible() && !state.m.EventScreen.isAnimating();
+};
+
+D.canResolve <- function( contract )
+{
+    local state = ::World.State;
+    if (D.screenReady(state)) return true;
+    // The engine performs a single contract update even on a paused world map.
+    // Retry that particular update when another post-battle screen has closed.
+    state.m.LocalDavkulRetry = contract.getID();
+    return false;
+};
+
+D.processPending <- function( state )
+{
+    if (!state.m.LocalDavkulCheckRescue && state.m.LocalDavkulRetry == null) return;
+    if (state.m.IsGameOver || state.m.IsTriggeringContractUpdatesOnce || !D.screenReady(state)) return;
+    if (state.m.LocalDavkulRetry != null)
+    {
+        local nextID = state.m.LocalDavkulRetry;
+        state.m.LocalDavkulRetry = null;
+        local contract = ::World.Contracts.getActiveContract();
+        if (contract != null && contract.getID() == nextID
+            && (contract.getType() == "contract.drive_away_cultists" || contract.getType() == "contract.free_cultist_prisoner"))
+        {
+            contract.update();
+            return;
+        }
+    }
+    local ledger = ::World.Flags;
+    local count = ledger.getAsInt(D.RescueFlag);
+    state.m.LocalDavkulCheckRescue = false;
+    if (count <= 0) return;
+    local event = ::World.Events.getEvent(D.RescueEvent);
+    if (event == null)
+    {
+        ::logWarning("[Davkul] Rescue event unavailable. Keeping the campaign's pending count.");
+        return;
+    }
+    event.m.SlavesFreed = count;
+    if (::World.Events.fire(D.RescueEvent, false))
+    {
+        local left = ledger.getAsInt(D.RescueFlag) - count;
+        if (left > 0) ledger.set(D.RescueFlag, left);
+        else ledger.remove(D.RescueFlag);
+        state.m.LocalDavkulCheckRescue = left > 0;
+    }
+    else state.m.LocalDavkulCheckRescue = true;
+};
+
+::DavkulRising.hook("scripts/states/world_state", function(q)
+{
+    q.m.LocalDavkulCheckRescue <- true;
+    q.m.LocalDavkulRetry <- null;
+    q.onUpdate = @(__original) function()
+    {
+        local ret = __original();
+        if (this.m.LocalDavkulCheckRescue || this.m.LocalDavkulRetry != null)
+            D.processPending(this);
+        return ret;
+    };
+});

@@ -7,7 +7,7 @@ this.cultist_named_scythe <- this.inherit("scripts/items/weapons/named/cultist_n
 		this.m.Description = "一把凶残的镰刀，用来在一定距离外施以深重的横扫斩击。";
 		this.m.Categories = "长柄武器，双手持";
 		this.m.NameList = ["血腥收割", "寡妇之泣"]
-		this.m.Name = this.Math.randArray(this.m.NameList)
+		this.m.Name = ::LocalDavkul.pick(this.m.NameList)
 		this.m.Variants <- [5, 6]
 		this.m.Value = 4000;
 		this.m.ShieldDamage = 0;
@@ -46,4 +46,3 @@ this.cultist_named_scythe <- this.inherit("scripts/items/weapons/named/cultist_n
 		this.addSkill(this.new("scripts/skills/actives/reap_skill"));
 	}
 });
-

@@ -59,7 +59,7 @@ this.caught_effect <- this.inherit("scripts/skills/skill", {
 				type = "text",
 				icon = "ui/icons/ranged_defense.png",
 				text = "[color=" + this.Const.UI.Color.NegativeValue + "]-35%[/color]远程防御"
-			}			
+			}
 		];
 	}
 
@@ -76,7 +76,7 @@ this.caught_effect <- this.inherit("scripts/skills/skill", {
 		local currentWeapon = actor.getItems().getItemAtSlot(this.Const.ItemSlot.Mainhand) == null ? null : actor.getItems().getItemAtSlot(this.Const.ItemSlot.Mainhand).getInstanceID()
 		this.m.QuickHands = this.m.QuickHands && currentWeapon == this.m.CurrentWeapon
 	}
-	
+
 	function setQuickHands()
 	{
 		local actor = this.getContainer().getActor()
@@ -95,12 +95,12 @@ this.caught_effect <- this.inherit("scripts/skills/skill", {
 		breakFree.setChanceBonus(0);
 		this.getContainer().add(breakFree);
 
-		
+
 		this.setQuickHands()
 		this.getContainer().getActor().getItems().m.ActionCost = this.m.QuickHands ? 5 : 9
 		this.getContainer().getActor().getItems().m.ActionCost2H = 9
 		this.m.ShouldUpdate = true
-		this.printDebug(format("On added: Has QuickHands bonus %s QH itself? %d", this.m.QuickHands ? "T" : "F", this.getContainer().getActor().getItems().m.ActionCost), "mod_cultists");
+		if (::LocalDavkul.Debug) ::LocalDavkul.log(format("On added: Has QuickHands bonus %s QH itself? %d", this.m.QuickHands ? "T" : "F", this.getContainer().getActor().getItems().m.ActionCost), "mod_cultists");
 	}
 
 	function onUpdate( _properties )
@@ -114,14 +114,14 @@ this.caught_effect <- this.inherit("scripts/skills/skill", {
 			this.getContainer().getActor().getItems().m.ActionCost = this.m.QuickHands ? 5 : 9
 			this.getContainer().getActor().getItems().m.ActionCost2H = 9
 			#this.checkQuickHands()
-			this.printDebug(format("On update: Has QuickHands bonus %s QH itself? %d", this.m.QuickHands ? "T" : "F", this.getContainer().getActor().getItems().m.ActionCost), "mod_cultists");
+			if (::LocalDavkul.Debug) ::LocalDavkul.log(format("On update: Has QuickHands bonus %s QH itself? %d", this.m.QuickHands ? "T" : "F", this.getContainer().getActor().getItems().m.ActionCost), "mod_cultists");
 		}
 	}
 
 	function onNewRound()
 	{
 		this.setQuickHands()
-		this.printDebug(format("New Round: Has QuickHands bonus %s QH itself? %d", this.m.QuickHands ? "T" : "F", this.getContainer().getActor().getItems().m.ActionCost), "mod_cultists");
+		if (::LocalDavkul.Debug) ::LocalDavkul.log(format("New Round: Has QuickHands bonus %s QH itself? %d", this.m.QuickHands ? "T" : "F", this.getContainer().getActor().getItems().m.ActionCost), "mod_cultists");
 	}
 
 
@@ -136,7 +136,7 @@ this.caught_effect <- this.inherit("scripts/skills/skill", {
 	}
 
 	function onDeath(_fatalityType)
-	{	
+	{
 		this.removeSelf()
 	}
 
@@ -144,11 +144,10 @@ this.caught_effect <- this.inherit("scripts/skills/skill", {
 	{
 		if (this.m.TargetEntity != null && this.m.TargetEntity.isAlive())
 		{
-			this.printDebug("removed catching_enemy_effect for for " + this.m.TargetEntity.getName(), "mod_cultists")
+			if (::LocalDavkul.Debug) ::LocalDavkul.log("removed catching_enemy_effect for for " + this.m.TargetEntity.getName(), "mod_cultists")
 			this.m.TargetEntity.getSkills().removeByID("effects.catching_enemy")
 			this.m.TargetEntity = null;
 		}
 	}
 
 });
-

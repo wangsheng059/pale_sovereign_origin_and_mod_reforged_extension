@@ -34,7 +34,7 @@ this.summon_reinforcements_skill <- this.inherit("scripts/skills/skill", {
 	function onUse( _user, _targetTile )
 	{
 		local myTile = _user.getTile();
-		local numSummons = 4 - this.Math.min(2, this.getCultists().m.Flags.get("RitualSitesBeat"))
+		local numSummons = 4 - this.Math.min(2, ::LocalDavkul.faction().m.Flags.get("RitualSitesBeat"))
 		local map =  this.Tactical.getMapSize();
 		local spawnTiles = [], tileArray = []
 
@@ -136,4 +136,3 @@ this.summon_reinforcements_skill <- this.inherit("scripts/skills/skill", {
 	}
 
 });
-

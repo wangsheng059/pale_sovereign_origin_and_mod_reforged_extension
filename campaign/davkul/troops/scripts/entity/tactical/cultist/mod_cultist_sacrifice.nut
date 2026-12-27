@@ -1,4 +1,4 @@
-//normal unit, throwaway trash that rushes the enemy with cleavers and such	
+//normal unit, throwaway trash that rushes the enemy with cleavers and such
 this.mod_cultist_sacrifice <- this.inherit("scripts/entity/tactical/human", {
 	m = {
 		IsLow = false
@@ -38,7 +38,7 @@ this.mod_cultist_sacrifice <- this.inherit("scripts/entity/tactical/human", {
 		this.getSprite("shield_icon").Saturation = 0.85;
 		this.getSprite("shield_icon").setBrightness(0.85);
 		this.m.Skills.add(this.new("scripts/skills/effects/mindcontrolled_effect"));
-		
+
 	}
 
 	function onAppearanceChanged( _appearance, _setDirty = true )
@@ -98,11 +98,11 @@ this.mod_cultist_sacrifice <- this.inherit("scripts/entity/tactical/human", {
 		if (!isReallyDead)
 		{
 			_fatalityType = this.Const.FatalityType.Unconscious;
-			if (this.getWorldTroop() != null && ("Party" in this.getWorldTroop()) && this.getWorldTroop().Party != null)
+			local troop = this.getWorldTroop();
+			if (troop != null && "Party" in troop && ::LocalDavkul.valid(troop.Party))
 			{
-				if (this.getWorldTroop().Party.getFlags().has("SlavesFreed")) this.getWorldTroop().Party.getFlags().increment("SlavesFreed")
-				else this.getWorldTroop().Party.getFlags().set("SlavesFreed", 1)
-				this.printDebug(this.getWorldTroop().Party.getFlags().get("SlavesFreed"), "mod_cultists")
+				local flags = troop.Party.getFlags();
+				flags.set("SlavesFreed", flags.getAsInt("SlavesFreed") + 1);
 			}
 		}
 
@@ -196,7 +196,7 @@ this.mod_cultist_sacrifice <- this.inherit("scripts/entity/tactical/human", {
 		this.m.IsTurnDone = true;
 		this.m.IsAlive = false;
 
-		if (this.m.WorldTroop != null && ("Party" in this.m.WorldTroop) && this.m.WorldTroop.Party != null && !this.m.WorldTroop.Party.isNull())
+		if (this.m.WorldTroop != null && ("Party" in this.m.WorldTroop) && ::LocalDavkul.valid(this.m.WorldTroop.Party))
 		{
 			this.m.WorldTroop.Party.removeTroop(this.m.WorldTroop);
 		}

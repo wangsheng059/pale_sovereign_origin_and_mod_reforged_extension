@@ -27,17 +27,15 @@ this.drive_away_cultists_contract <- this.inherit("scripts/contracts/contract", 
 
 	function setDestination()
 	{
-	 	local settlements = this.World.FactionManager.getFactionOfType(this.Const.FactionType.Cultists).getSettlements();
-		foreach( settlement in settlements )
+		local lair = ::LocalDavkul.findLair(this.m.Home);
+		if (lair == null) return false;
+		if (!::LocalDavkul.live(this.m.Destination) || this.m.Destination.getID() != lair.getID())
 		{
-			if ("TargetSettlement" in settlement.m && settlement.m.TargetSettlement.getID() == this.m.Home.getID())
-			{
-				this.m.Destination = this.WeakTableRef(settlement);
-				this.m.DestinationName = this.m.Destination.getName()
-				this.m.DifficultyMult = this.setDifficultyBasedOnSize()
-				return
-			}
+			this.m.Destination = this.WeakTableRef(lair);
+			this.m.DifficultyMult = this.setDifficultyBasedOnSize();
 		}
+		this.m.DestinationName = lair.getName();
+		return true;
 	}
 
 	function generateName()
@@ -62,7 +60,12 @@ this.drive_away_cultists_contract <- this.inherit("scripts/contracts/contract", 
 
 	function start()
 	{
-		this.setDestination()
+		if (!this.setDestination())
+		{
+			this.m.IsValid = false;
+			this.setScreen("NoCamp");
+			return;
+		}
 		this.m.Payment.Pool = (500 + (this.m.Destination.getSize()-1) * 200) * this.getPaymentMult() * this.Math.pow(this.getDifficultyMult(), this.Const.World.Assets.ContractRewardPOW) * this.getReputationToPaymentMult();
 
 		if (this.Math.rand(1, 100) <= 33)
@@ -104,10 +107,10 @@ this.drive_away_cultists_contract <- this.inherit("scripts/contracts/contract", 
 				this.Contract.m.Destination.clearTroops();
 				this.Contract.m.Destination.m.Flags.set("ContractLocation", true)
 				this.Contract.m.Destination.setLastSpawnTimeToNow();
-				this.getCultists().recomputeFanatics(this.Const.World.Spawn.CultistDefenders)
+				::LocalDavkul.faction().recomputeFanatics(this.Const.World.Spawn.CultistDefenders)
 				local resources = (90 + (this.Contract.m.Destination.getSize() - 1)  * 20) * this.Contract.getDifficultyMult() * this.Contract.getScaledDifficultyMult();
-				this.printDebug(format("COntract camp resources : %f scaled dif mult : %f", resources.tofloat(), this.Contract.getScaledDifficultyMult().tofloat()), "mod_cultists");
-				
+				if (::LocalDavkul.Debug) ::LocalDavkul.log(format("COntract camp resources : %f scaled dif mult : %f", resources.tofloat(), this.Contract.getScaledDifficultyMult().tofloat()), "mod_cultists");
+
 				this.Contract.addUnitsToEntity(this.Contract.m.Destination, this.Const.World.Spawn.CultistDefenders, resources);
 				this.Contract.m.Destination.setLootScaleBasedOnResources(resources);
 				this.Contract.m.Destination.setDiscovered(true);
@@ -117,13 +120,13 @@ this.drive_away_cultists_contract <- this.inherit("scripts/contracts/contract", 
 				//scale barbchance with how far north you are
 				local barbChance = this.Math.floor(30  * (currentTile.SquareCoords.Y / this.World.getMapSize().Y) * (currentTile.SquareCoords.Y / this.World.getMapSize().Y))
 				if (barbChance <= 5) barbChance = 0
-				this.printDebug("barb chance " + barbChance, "mod_cultists")
-				if (this.isDebug("mod_cultists")) barbChance = 100
+				if (::LocalDavkul.Debug) ::LocalDavkul.log("barb chance " + barbChance, "mod_cultists")
+				if (::LocalDavkul.Debug) barbChance = 100
 
 				if (this.Math.rand(0, 100) < barbChance)
 				{
 					this.Flags.set("IsBarbarian", true);
-					this.printDebug("barb set", "mod_cultists")
+					if (::LocalDavkul.Debug) ::LocalDavkul.log("barb set", "mod_cultists")
 				}
 				this.Contract.setScreen("Overview");
 				this.World.Contracts.setActiveContract(this.Contract);
@@ -135,7 +138,7 @@ this.drive_away_cultists_contract <- this.inherit("scripts/contracts/contract", 
 			ID = "Running",
 			function start()
 			{
-				if (this.Contract.m.Destination != null && !this.Contract.m.Destination.isNull())
+				if (::LocalDavkul.live(this.Contract.m.Destination))
 				{
 					this.Contract.m.Destination.getSprite("selection").Visible = true;
 					this.Contract.m.Destination.setOnCombatWithPlayerCallback(this.onDestinationAttacked.bindenv(this));
@@ -144,8 +147,9 @@ this.drive_away_cultists_contract <- this.inherit("scripts/contracts/contract", 
 
 			function update()
 			{
-				if (this.Contract.m.Destination == null || this.Contract.m.Destination.isNull())
+				if (!::LocalDavkul.live(this.Contract.m.Destination))
 				{
+					if (!::LocalDavkul.canResolve(this.Contract)) return;
 					if (this.World.getPlayerRoster().getSize() < this.World.Assets.getBrothersMax())
 					{
 						this.Contract.setScreen("Volunteer1");
@@ -162,7 +166,7 @@ this.drive_away_cultists_contract <- this.inherit("scripts/contracts/contract", 
 				{
 					if (!this.Flags.get("IsAttackDialogTriggered"))
 					{
-						this.printDebug("into barb", "mod_cultists")
+						if (::LocalDavkul.Debug) ::LocalDavkul.log("into barb", "mod_cultists")
 						this.Flags.set("IsAttackDialogTriggered", true);
 						this.Contract.setScreen("Barbarian");
 						this.World.Contracts.showActiveContract();
@@ -180,7 +184,7 @@ this.drive_away_cultists_contract <- this.inherit("scripts/contracts/contract", 
 							p.Entities.push(unit)
 						}
 						this.World.Contracts.startScriptedCombat(p, true, true, true);
-						
+
 					}
 					else{
 						this.World.Contracts.showCombatDialog();
@@ -205,7 +209,7 @@ this.drive_away_cultists_contract <- this.inherit("scripts/contracts/contract", 
 
 			function update()
 			{
-				if (this.Contract.isPlayerAt(this.Contract.m.Home))
+				if (::LocalDavkul.live(this.Contract.m.Home) && this.Contract.isPlayerAt(this.Contract.m.Home) && ::LocalDavkul.canResolve(this.Contract))
 				{
 
 					this.Contract.setScreen("Success1");
@@ -221,6 +225,12 @@ this.drive_away_cultists_contract <- this.inherit("scripts/contracts/contract", 
 	{
 		this.importScreens(this.Const.Contracts.NegotiationDefault);
 		this.importScreens(this.Const.Contracts.Overview);
+		this.m.Screens.push({
+			ID = "NoCamp", Title = "委托已撤回",
+			Text = "据点已经消失，村民不再需要你去驱逐邪教徒。",
+			Image = "", List = [],
+			Options = [{ Text = "明白了。", function getResult() { this.World.Contracts.removeContract(this.Contract); return 0; } }]
+		});
 		this.m.Screens.push({
 			ID = "Task",
 			Title = "谈判",
@@ -348,7 +358,7 @@ this.drive_away_cultists_contract <- this.inherit("scripts/contracts/contract", 
 			{
 				this.Characters.push(this.Contract.m.Dude.getImagePath());
 				this.World.getPlayerRoster().add(this.Contract.m.Dude);
-				this.World.getTemporaryRoster().clear();
+				::LocalDavkul.releaseRecruit(this.Contract.m.Dude);
 				this.Contract.m.Dude.onHired();
 				this.Contract.m.Dude = null;
 			}
@@ -374,7 +384,7 @@ this.drive_away_cultists_contract <- this.inherit("scripts/contracts/contract", 
 			function start()
 			{
 				this.Characters.push(this.Contract.m.Dude.getImagePath());
-				this.World.getTemporaryRoster().clear();
+				::LocalDavkul.releaseRecruit(this.Contract.m.Dude);
 				this.Contract.m.Dude = null;
 			}
 
@@ -426,11 +436,11 @@ this.drive_away_cultists_contract <- this.inherit("scripts/contracts/contract", 
 		]);
 		_vars.push([
 			"totalenemy",
-			this.m.Destination != null && !this.m.Destination.isNull() ? this.beautifyNumber(this.m.Destination.getTroops().len()) : 0
+			::LocalDavkul.live(this.m.Destination) ? this.beautifyNumber(this.m.Destination.getTroops().len()) : 0
 		]);
 		_vars.push([
 			"direction",
-			this.m.Destination == null || this.m.Destination.isNull() || !this.m.Destination.isAlive() ? "" : this.Const.Strings.Direction8[this.m.Home.getTile().getDirection8To(this.m.Destination.getTile())]
+			!::LocalDavkul.live(this.m.Destination) || !::LocalDavkul.live(this.m.Home) ? "" : this.Const.Strings.Direction8[this.m.Home.getTile().getDirection8To(this.m.Destination.getTile())]
 		]);
 	}
 
@@ -438,48 +448,30 @@ this.drive_away_cultists_contract <- this.inherit("scripts/contracts/contract", 
 	{
 		if (this.m.IsActive)
 		{
-			if (this.m.Destination != null && !this.m.Destination.isNull())
+			if (::LocalDavkul.live(this.m.Destination))
 			{
 				this.m.Destination.m.Flags.set("ContractLocation", false)
 				this.m.Destination.getSprite("selection").Visible = false;
 				this.m.Destination.setOnCombatWithPlayerCallback(null);
 			}
 
-			this.m.Home.getSprite("selection").Visible = false;
+			if (::LocalDavkul.live(this.m.Home)) this.m.Home.getSprite("selection").Visible = false;
+			::LocalDavkul.releaseRecruit(this.m.Dude);
+			this.m.Dude = null;
 		}
 	}
 
 	function onIsValid()
 	{
-		if (this.m.IsStarted)
-		{
-			if (this.m.Destination == null || this.m.Destination.isNull() || !this.m.Destination.isAlive())
-			{
-				return false;
-			}
-
-			return true;
-		}
-		else
-		{
-		 	local settlements = this.getCultists().getLairs();
-			foreach( settlement in settlements )
-			{
-				if ("TargetSettlement" in settlement.m && settlement.m.TargetSettlement.getID() == this.m.Home.getID())
-				{
-					this.setDestination()
-					return true
-				}
-			}
-			return false
-		}
+		if (this.m.IsActive) return ::LocalDavkul.live(this.m.Home);
+		return this.m.IsStarted ? ::LocalDavkul.live(this.m.Destination) : this.setDestination();
 	}
 
 	function onSerialize( _out )
 	{
 		_out.writeI32(0);
 
-		if (this.m.Destination != null && !this.m.Destination.isNull())
+		if (::LocalDavkul.live(this.m.Destination))
 		{
 			_out.writeU32(this.m.Destination.getID());
 		}
@@ -494,16 +486,10 @@ this.drive_away_cultists_contract <- this.inherit("scripts/contracts/contract", 
 	function onDeserialize( _in )
 	{
 		_in.readI32();
-		local destination = _in.readU32();
-
-		if (destination != 0)
-		{
-			this.m.Destination = this.WeakTableRef(this.World.getEntityByID(destination));
-			this.m.DestinationName = this.m.Destination.getName()
-		}
+		this.m.Destination = ::LocalDavkul.resolve(_in.readU32());
+		if (::LocalDavkul.live(this.m.Destination)) this.m.DestinationName = this.m.Destination.getName();
 
 		this.contract.onDeserialize(_in);
 	}
 
 });
-

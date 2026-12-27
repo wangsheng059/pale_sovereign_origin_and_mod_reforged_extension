@@ -28,7 +28,7 @@ this.cultist_despawn_order <- this.inherit("scripts/ai/world/world_behavior", {
 				{
 					if (unit.ID == this.Const.EntityType.Cultist_Sacrifice) sacrifices++
 				}
-				this.printDebug("added sacrifices to camp: " + sacrifices, "mod_cultists")
+				if (::LocalDavkul.Debug) ::LocalDavkul.log("added sacrifices to camp: " + sacrifices, "mod_cultists")
 				e.addSacrifices(sacrifices)
 			}
 		}
@@ -38,4 +38,3 @@ this.cultist_despawn_order <- this.inherit("scripts/ai/world/world_behavior", {
 	}
 
 });
-

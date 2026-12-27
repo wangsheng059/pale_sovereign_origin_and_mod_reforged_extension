@@ -11,7 +11,7 @@ this.cultist_high_priest_hood <- this.inherit("scripts/items/helmets/named/culti
 		this.m.NameList = [
 			"达库尔之兜帽", "本影的召唤", "主宰之冠", "异端之视", "肯定", "审判官兜帽"
 		];
-		this.m.Name = this.Math.randArray(this.m.NameList)
+		this.m.Name = ::LocalDavkul.pick(this.m.NameList)
 		this.m.MaxVariant <- 1
 		this.m.SpriteDamaged = this.m.Sprite + "_damaged"
 		this.m.SpriteCorpse = this.m.Sprite + "_dead"
@@ -25,7 +25,7 @@ this.cultist_high_priest_hood <- this.inherit("scripts/items/helmets/named/culti
 	}
 	function createRandomName()
 	{
-		return this.Math.randArray(this.m.NameList)
+		return ::LocalDavkul.pick(this.m.NameList)
 	}
 
 	function updateVariant()
@@ -34,4 +34,3 @@ this.cultist_high_priest_hood <- this.inherit("scripts/items/helmets/named/culti
 	}
 
 });
-

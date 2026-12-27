@@ -8,7 +8,7 @@ this.cultist_named_twohander <- this.inherit("scripts/items/weapons/named/named_
 		this.m.SlotType = this.Const.ItemSlot.Mainhand;
 		this.m.BlockedSlotType = this.Const.ItemSlot.Offhand;
 		this.m.ItemType = this.m.ItemType | this.Const.Items.ItemType.Weapon | this.Const.Items.ItemType.Named | this.Const.Items.ItemType.MeleeWeapon | this.Const.Items.ItemType.TwoHanded | this.Const.Items.ItemType.Cultist
-		
+
 		this.m.AddGenericSkill = true;
 		this.m.ShowQuiver = false;
 		this.m.ShowArmamentIcon = true;
@@ -17,7 +17,7 @@ this.cultist_named_twohander <- this.inherit("scripts/items/weapons/named/named_
 		this.m.RangeMax = 2;
 		this.m.RangeIdeal = 2;
 	}
-	
+
 	function setArmament()
 	{
 		local prefix;
@@ -39,7 +39,7 @@ this.cultist_named_twohander <- this.inherit("scripts/items/weapons/named/named_
 
 	function createRandomName()
 	{
-		return this.Math.randArray(this.m.NameList)
+		return ::LocalDavkul.pick(this.m.NameList)
 	}
 
 	function updateVariant()
@@ -48,4 +48,3 @@ this.cultist_named_twohander <- this.inherit("scripts/items/weapons/named/named_
 	}
 
 });
-

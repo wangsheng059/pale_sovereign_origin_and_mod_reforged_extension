@@ -45,7 +45,7 @@ this.ai_dark_chant <- this.inherit("scripts/ai/tactical/behavior", {
 		}
 		local score = 20 * this.getTileValue(_entity.getTile(), _entity)
 
-		this.printDebug("returning "+ score + " for dark chant", "mod_cultists")
+		if (::LocalDavkul.Debug) ::LocalDavkul.log("returning "+ score + " for dark chant", "mod_cultists")
 		return score
 	}
 
@@ -97,12 +97,12 @@ this.ai_dark_chant <- this.inherit("scripts/ai/tactical/behavior", {
 					{
 					}
 					else friendlyScoreBoostMorale += this.Math.max(0, (5 - distance));
-					
+
 				}
 				else if (!a.isAlliedWith(_entity))
 				{
 					if (distance <= 2 && this.has2hRange(distance, a)) enemyScoreInRange -= 20
-					if (a.getMoraleState() == this.Const.MoraleState.Ignore || a.getMoraleState() == this.Const.MoraleState.Fleeing || 
+					if (a.getMoraleState() == this.Const.MoraleState.Ignore || a.getMoraleState() == this.Const.MoraleState.Fleeing ||
 						a.getCurrentProperties().MoraleCheckBraveryMult[this.Const.MoraleCheckType.MentalAttack] > 1.0 || a.getBravery() >= 80 || distance > 7){
 					}
 					else enemyScoreDefeatMorale += this.Math.max(0, (7 - distance));
@@ -111,7 +111,7 @@ this.ai_dark_chant <- this.inherit("scripts/ai/tactical/behavior", {
 			}
 		}
 		useScore = friendlyScoreInRange+friendlyScoreBoostMorale+enemyScoreInRange+enemyScoreDefeatMorale
-		// this.printDebug(
+		// ::LocalDavkul.log(
 		// 	"Tile ID: " + _tile.ID + "\n"+
 		// 	"friendlyScoreInRange: " + friendlyScoreInRange + "\n"+
 		// 	"friendlyScoreBoostMorale: " + friendlyScoreBoostMorale + "\n"+
@@ -119,13 +119,13 @@ this.ai_dark_chant <- this.inherit("scripts/ai/tactical/behavior", {
 		// 	"enemyScoreDefeatMorale: " + enemyScoreDefeatMorale + "\n"+
 		// 	"Total: " + useScore, "mod_cultists"
 		// 	)
-		
+
 		return useScore
 	}
 
 	function has2hRange(_distance, _entity)
 	{
-		this.printDebug(format("Checking for %s", _entity.getName()), "mod_cultists");
+		if (::LocalDavkul.Debug) ::LocalDavkul.log(format("Checking for %s", _entity.getName()), "mod_cultists");
 		local mainhand = _entity.getItems().getItemAtSlot(this.Const.ItemSlot.Mainhand)
 		if (mainhand != null && mainhand.isItemType(this.Const.Items.ItemType.Weapon) && "getRangeIdeal" in mainhand && mainhand.getRangeIdeal() == _distance) return true
 		foreach (item in _entity.getItems().getAllItemsAtSlot(this.Const.ItemSlot.Bag)){

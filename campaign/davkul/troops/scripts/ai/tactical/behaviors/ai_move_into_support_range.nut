@@ -55,7 +55,7 @@ this.ai_move_into_support_range <- this.inherit("scripts/ai/tactical/behavior", 
 		{
 			return this.Const.AI.Behavior.Score.Zero;
 		}
-		
+
 		local zoc = _entity.getTile().getZoneOfControlCountOtherThan(_entity.getAlliedFactions());
 
 		if (zoc > 0)
@@ -71,7 +71,7 @@ this.ai_move_into_support_range <- this.inherit("scripts/ai/tactical/behavior", 
 
 		if (this.m.TargetTile == null || _entity.getTile().isSameTileAs(this.m.TargetTile))
 		{
-			this.printDebug("returning zero for move into engage range", "mod_cultists")
+			if (::LocalDavkul.Debug) ::LocalDavkul.log("returning zero for move into engage range", "mod_cultists")
 			return this.Const.AI.Behavior.Score.Zero;
 		}
 		if (!this.getStrategy().getStats().IsEngaged && _entity.isAbleToWait() && this.Tactical.TurnSequenceBar.isAllyStillToAct(_entity))
@@ -93,7 +93,7 @@ this.ai_move_into_support_range <- this.inherit("scripts/ai/tactical/behavior", 
 				this.m.IsWaitingBeforeMove = true;
 			}
 		}
-		this.printDebug("returning "+ this.m.TargetScore + " for support range", "mod_cultists")
+		if (::LocalDavkul.Debug) ::LocalDavkul.log("returning "+ this.m.TargetScore + " for support range", "mod_cultists")
 		return this.m.TargetScore;
 	}
 
@@ -137,7 +137,7 @@ this.ai_move_into_support_range <- this.inherit("scripts/ai/tactical/behavior", 
 
 			if (movement.Tiles == 0)
 			{
-				this.printDebug("No tiles for movement found in execute", "mod_cultists")
+				if (::LocalDavkul.Debug) ::LocalDavkul.log("No tiles for movement found in execute", "mod_cultists")
 				return true;
 			}
 
@@ -147,12 +147,12 @@ this.ai_move_into_support_range <- this.inherit("scripts/ai/tactical/behavior", 
 			{
 				this.logInfo("* " + _entity.getName() + ": Moving into warhorn range " + movement.Tiles + " tiles");
 			}
-		
+
 			this.m.IsFirstExecuted = false;
 			return;
 		}
 
-		#this.printDebug("Is in second execute", "mod_cultists")
+		#::LocalDavkul.log("Is in second execute", "mod_cultists")
 		if (!navigator.travel(_entity, _entity.getActionPoints(), _entity.getFatigueMax() - _entity.getFatigue()))
 		{
 			this.m.TargetTile = null;
@@ -160,7 +160,7 @@ this.ai_move_into_support_range <- this.inherit("scripts/ai/tactical/behavior", 
 			return true;
 		}
 		return false;
-	
+
 	}
 
 	function onSortByScore( _a, _b )
@@ -218,25 +218,25 @@ this.ai_move_into_support_range <- this.inherit("scripts/ai/tactical/behavior", 
 			}
 			else if (navigator.findPath(myTile, tile, settings, 0))
 			{
-				
+
 				local movementCosts = navigator.getCostForPath(_entity, settings, _entity.getActionPoints(), _entity.getFatigueMax() - _entity.getFatigue() - this.m.SkillCost.FatigueCost);
 				if (movementCosts.Tiles != 0 && movementCosts.IsComplete)
 				{
 					if(movementCosts.ActionPointsRequired > availableAP)
 					{
 						result.OutOfAPAfterMove = true;
-						this.printDebug("not able to use warhorn ", "mod_cultists")
+						if (::LocalDavkul.Debug) ::LocalDavkul.log("not able to use warhorn ", "mod_cultists")
 					}
 					this.getTileValue(tile, _entity, result)
 				}
 			}
-			
+
 		}
 		if (tiles.len() == 0) return false;
 
 		tiles.sort(this.onSortByScore)
 		this.m.TargetTile = tiles[0].Tile
-		this.printDebug("Chosen tile ID: " + tiles[0].Tile.ID, "mod_cultists")
+		if (::LocalDavkul.Debug) ::LocalDavkul.log("Chosen tile ID: " + tiles[0].Tile.ID, "mod_cultists")
 		this.m.TargetScore = tiles[0].Score
 		this.m.OutOfAPAfterMove = tiles[0].OutOfAPAfterMove
 		return true
@@ -282,13 +282,13 @@ this.ai_move_into_support_range <- this.inherit("scripts/ai/tactical/behavior", 
 					{
 						friendlyScoreBoostMorale += this.Math.max(0, (5 - distance));
 					}
-					
+
 				}
 				else if (!a.isAlliedWith(_entity))
 				{
 					if (distance == 1 || (distance == 2 && this.has2hRange(distance, a))) enemyScoreInRange -= 20
 					if (_result.OutOfAPAfterMove) continue
-					if (a.getMoraleState() != this.Const.MoraleState.Ignore && a.getMoraleState() != this.Const.MoraleState.Fleeing && 
+					if (a.getMoraleState() != this.Const.MoraleState.Ignore && a.getMoraleState() != this.Const.MoraleState.Fleeing &&
 						a.getCurrentProperties().MoraleCheckBraveryMult[this.Const.MoraleCheckType.MentalAttack] <= 1.0 && a.getBravery() < 80 && distance <= 7)
 					{
 						enemyScoreDefeatMorale += this.Math.max(0, (7 - distance));
@@ -298,7 +298,7 @@ this.ai_move_into_support_range <- this.inherit("scripts/ai/tactical/behavior", 
 			}
 		}
 		useScore = friendlyScoreInRange + friendlyScoreBoostMorale + enemyScoreInRange + enemyScoreDefeatMorale
-		// this.printDebug(
+		// ::LocalDavkul.log(
 		// 	"Tile ID: " + _tile.ID + "\n"+
 		// 	"friendlyScoreInRange: " + friendlyScoreInRange + "\n"+
 		// 	"friendlyScoreBoostMorale: " + friendlyScoreBoostMorale + "\n"+
@@ -306,14 +306,14 @@ this.ai_move_into_support_range <- this.inherit("scripts/ai/tactical/behavior", 
 		// 	"enemyScoreDefeatMorale: " + enemyScoreDefeatMorale + "\n"+
 		// 	"Total: " + useScore, "mod_cultists"
 		// 	)
-		
+
 		_result.Score += useScore;
 	}
 
 	//crude way to check 2 tile danger
 	function has2hRange(_distance, _entity)
 	{
-		this.printDebug(format("Checking for %s", _entity.getName()), "mod_cultists");
+		if (::LocalDavkul.Debug) ::LocalDavkul.log(format("Checking for %s", _entity.getName()), "mod_cultists");
 		local mainhand = _entity.getItems().getItemAtSlot(this.Const.ItemSlot.Mainhand)
 		if (mainhand != null && mainhand.isItemType(this.Const.Items.ItemType.Weapon) && "getRangeIdeal" in mainhand && mainhand.getRangeIdeal() == _distance) return true
 		foreach (item in _entity.getItems().getAllItemsAtSlot(this.Const.ItemSlot.Bag))

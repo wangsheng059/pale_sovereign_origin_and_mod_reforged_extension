@@ -10,7 +10,7 @@ this.spawn_cultist_ritual_site_action <- this.inherit("scripts/factions/faction_
 	function onUpdate( _faction )
 	{
 		if (!_faction.getFlags().get("addedLegendaryCultistLocation")){
-			this.printDebug(format("No flag to spawn ritual site"), "mod_cultists");
+            if (::LocalDavkul.Debug) ::LocalDavkul.log(format("No flag to spawn ritual site"), "mod_cultists");
 			return
 		}
 		if (_faction.getFlags().has("DelayUntilRitualSite") && this.World.getTime().Days < _faction.getFlags().get("DelayUntilRitualSite")) return
@@ -25,7 +25,7 @@ this.spawn_cultist_ritual_site_action <- this.inherit("scripts/factions/faction_
 
 	function onClear()
 	{
-		
+
 	}
 
 	function onExecute( _faction )
@@ -33,9 +33,9 @@ this.spawn_cultist_ritual_site_action <- this.inherit("scripts/factions/faction_
 		local camp;
 		local tile;
 		local avoidTerrain = [
-		this.Const.World.TerrainType.Mountains, 
+		this.Const.World.TerrainType.Mountains,
 		]
-		local legendary = this.getCultists().getLegendary()
+        local legendary = ::LocalDavkul.faction().getLegendary()
 		local ritualSites = [];
 		foreach (loc in _faction.getSettlements())
 		{
@@ -43,15 +43,15 @@ this.spawn_cultist_ritual_site_action <- this.inherit("scripts/factions/faction_
 		}
 		if (legendary != null)
 		{
-			this.printDebug(format("Spawned cultist site close to getLegendary"), "mod_cultists");
+            if (::LocalDavkul.Debug) ::LocalDavkul.log(format("Spawned cultist site close to getLegendary"), "mod_cultists");
 	    	tile = this.getTileToSpawnLocation(this.Const.Factions.BuildCampTries * 100, avoidTerrain, 25, 1000, 10, 7, 7, legendary.getTile());
 	    }
 	    else if (ritualSites.len() > 0)
 	    {
-	    	this.printDebug(format("Spawned cultist site close to other ritual site"), "mod_cultists");
-	    	tile = this.getTileToSpawnLocation(this.Const.Factions.BuildCampTries * 100, avoidTerrain, 25, 1000, 10, 7, 7, this.Math.randArray(ritualSites).getTile());
+            if (::LocalDavkul.Debug) ::LocalDavkul.log(format("Spawned cultist site close to other ritual site"), "mod_cultists");
+            tile = this.getTileToSpawnLocation(this.Const.Factions.BuildCampTries * 100, avoidTerrain, 25, 1000, 10, 7, 7, ::LocalDavkul.pick(ritualSites).getTile());
 	    }
-	    else 
+	    else
 	    {
 	    	tile = this.getTileToSpawnLocation(this.Const.Factions.BuildCampTries * 100, avoidTerrain, 35, 1000);
 	    }
@@ -263,4 +263,3 @@ this.spawn_cultist_ritual_site_action <- this.inherit("scripts/factions/faction_
 		return null;
 	}
 });
-

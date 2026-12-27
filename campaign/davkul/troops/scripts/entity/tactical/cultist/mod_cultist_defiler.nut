@@ -70,7 +70,7 @@ this.mod_cultist_defiler <- this.inherit("scripts/entity/tactical/human", {
 		"scripts/items/helmets/cultist_flesh_defiler"
 		]
 
-		local weapon = this.Math.randArray(weapons)
+		local weapon = ::LocalDavkul.pick(weapons)
 		if (weapon == "scripts/items/weapons/cultist_scythe"){
 			this.m.AIAgent.m.Properties.TargetPriorityHitpointsMult = 0.5;
 		}
@@ -99,7 +99,7 @@ this.mod_cultist_defiler <- this.inherit("scripts/entity/tactical/human", {
 		local items = clone this.Const.Items.NamedCultistWeapons;
 		items.extend(this.Const.Items.NamedCultistHelmets)
 
-		this.m.Items.equip(this.new("scripts/items/" + this.Math.randArray(items)));
+		this.m.Items.equip(this.new("scripts/items/" + ::LocalDavkul.pick(items)));
 		return true;
 	}
 

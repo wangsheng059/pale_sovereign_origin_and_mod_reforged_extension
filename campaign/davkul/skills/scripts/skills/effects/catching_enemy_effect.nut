@@ -36,7 +36,7 @@ this.catching_enemy_effect <- this.inherit("scripts/skills/skill", {
 			}
 		];
 	}
-	
+
 	function onDamageReceived(_attacker, _skill, _hitInfo)
 	{
 
@@ -61,7 +61,7 @@ this.catching_enemy_effect <- this.inherit("scripts/skills/skill", {
 		}
 	}
 	function onDeath(_fatalityType)
-	{	
+	{
 		this.removeSelf()
 	}
 
@@ -69,10 +69,9 @@ this.catching_enemy_effect <- this.inherit("scripts/skills/skill", {
 	{
 		if (this.m.TargetEntity != null && this.m.TargetEntity.isAlive())
 		{
-			this.printDebug("removed caught_effect for " + this.m.TargetEntity.getName(), "mod_cultists")
+			if (::LocalDavkul.Debug) ::LocalDavkul.log("removed caught_effect for " + this.m.TargetEntity.getName(), "mod_cultists")
 			this.m.TargetEntity.getSkills().removeByID("effects.serpent_ensnare")
 			this.m.TargetEntity = null;
 		}
 	}
 });
-

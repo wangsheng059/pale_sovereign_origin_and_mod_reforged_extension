@@ -151,7 +151,7 @@ this.cultist_party_destroyed_event <- this.inherit("scripts/events/event", {
 					icon = "ui/icons/asset_money.png",
 					text = "你获得了[color=" + this.Const.UI.Color.PositiveEventValue + "]" + _event.m.Reward + "[/color]克朗"
 				});
-				
+
 				local roster = this.World.getTemporaryRoster();
 				_event.m.Dude = roster.create("scripts/entity/tactical/player");
 				_event.m.Dude.setStartValuesEx([
@@ -169,11 +169,11 @@ this.cultist_party_destroyed_event <- this.inherit("scripts/events/event", {
 
 	function onPrepare()
 	{
-		this.printDebug("Preparing slaves event: " + this.m.SlavesFreed, "mod_cultists")
+		if (::LocalDavkul.Debug) ::LocalDavkul.log("Preparing slaves event: " + this.m.SlavesFreed, "mod_cultists")
 		this.m.Reward = 0
 		for (local x = 0; x < this.m.SlavesFreed; x++) this.m.Reward += this.Math.rand(50, 150)
 
-		local cheapBackgrounds = 
+		local cheapBackgrounds =
 		[
 			["apprentice_background","学徒"],
 			["beggar_background","乞丐"],
@@ -239,13 +239,13 @@ this.cultist_party_destroyed_event <- this.inherit("scripts/events/event", {
 		local background;
 		local rng =this.Math.rand(0, 100)
 		if (rng < 3) {
-		    background = this.Math.randArray(premiumBackgrounds)
+		    background = ::LocalDavkul.pick(premiumBackgrounds)
 		}
 		else if(rng < 15){
-			background =this.Math.randArray(mediumBackgrounds)
+			background =::LocalDavkul.pick(mediumBackgrounds)
 		}
 		else{
-			background =this.Math.randArray(cheapBackgrounds)
+			background =::LocalDavkul.pick(cheapBackgrounds)
 		}
 
 		this.m.DudeBackground = background[0]
@@ -279,16 +279,16 @@ this.cultist_party_destroyed_event <- this.inherit("scripts/events/event", {
 		this.m.Reward = 0
 		this.m.DudeBackground = ""
 		this.m.DudeName = null
-		this.m.Dude = null
-		this.World.getTemporaryRoster().clear();
+		::LocalDavkul.releaseRecruit(this.m.Dude);
+		this.m.Dude = null;
 	}
 
 	function onClear()
 	{
 		this.m.DudeBackground = ""
 		this.m.DudeName = null
-		this.m.Dude = null
-		this.World.getTemporaryRoster().clear();
+		::LocalDavkul.releaseRecruit(this.m.Dude);
+		this.m.Dude = null;
 	}
 
 });

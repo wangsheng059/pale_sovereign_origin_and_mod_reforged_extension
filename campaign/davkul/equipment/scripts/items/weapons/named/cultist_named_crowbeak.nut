@@ -7,7 +7,7 @@ this.cultist_named_crowbeak <- this.inherit("scripts/items/weapons/named/cultist
 		this.m.Description = "长杆上装着一根沉重尖刺，用来破甲并击碎里面的人。";
 		this.m.Categories = "锤，双手持";
 		this.m.NameList = ["残酷之喙", "鹰之哀伤", "破甲者"]
-		this.m.Name = this.Math.randArray(this.m.NameList)
+		this.m.Name = ::LocalDavkul.pick(this.m.NameList)
 		this.m.Variants <- [3, 4]
 		this.m.Value = 4000;
 		this.m.ShieldDamage = 0;
@@ -44,4 +44,3 @@ this.cultist_named_crowbeak <- this.inherit("scripts/items/weapons/named/cultist
 		this.addSkill(skill);
 	}
 });
-

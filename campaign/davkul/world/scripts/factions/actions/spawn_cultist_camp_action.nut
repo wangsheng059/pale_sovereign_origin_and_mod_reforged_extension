@@ -33,11 +33,11 @@ this.spawn_cultist_camp_action <- this.inherit("scripts/factions/faction_action"
 			camp = this.World.spawnLocation("scripts/entity/world/locations/cultist_camp_location", tile.Coords);
 			camp.setTargetSettlement(result.Settlement)
 			camp.onSpawned();
-			camp.setBanner("banner_13")
-			if (this.debugLog.mod_cultists) camp.getSprite("selection").Visible = true;
+			camp.setBanner(_faction.getBannerSmall())
+			if (::LocalDavkul.Debug) camp.getSprite("selection").Visible = true;
 			_faction.addSettlement(camp, false);
 			#this.World.getCamera().moveTo(camp)
-			this.printDebug("spawned cultist lair close to " + result.Settlement.getName() + " resources:" +camp.m.Resources, "mod_cultists")
+			if (::LocalDavkul.Debug) ::LocalDavkul.log("spawned cultist lair close to " + result.Settlement.getName() + " resources:" +camp.m.Resources, "mod_cultists")
 		}
 	}
 
@@ -46,8 +46,8 @@ this.spawn_cultist_camp_action <- this.inherit("scripts/factions/faction_action"
 		local tile;
 		local targetSettlement;
 		local avoidTerrain = [
-		this.Const.World.TerrainType.Mountains, 
-		this.Const.World.TerrainType.Swamp,	
+		this.Const.World.TerrainType.Mountains,
+		this.Const.World.TerrainType.Swamp,
 		this.Const.World.TerrainType.Hills,
 		this.Const.World.TerrainType.Forest,
 		this.Const.World.TerrainType.SnowyForest,
@@ -62,7 +62,7 @@ this.spawn_cultist_camp_action <- this.inherit("scripts/factions/faction_action"
 		foreach (settlement in _faction.getLairs())
 		{
 			if (settlement.m.Size == 3) cultistVillages.push(settlement)
-			if (settlement.m.TargetSettlement != null) alreadyTargetedVillages.push(settlement.m.TargetSettlement.getID())
+			if (::LocalDavkul.live(settlement.m.TargetSettlement)) alreadyTargetedVillages.push(settlement.m.TargetSettlement.getID())
 		}
 
 		foreach (settlement in this.World.EntityManager.getSettlements())
@@ -111,7 +111,7 @@ this.spawn_cultist_camp_action <- this.inherit("scripts/factions/faction_action"
 			}
 			else{
 				//if no cultist location, choose random settlement
-				targetSettlement = villages[this.Math.rand(0, villages.len() -1)]				
+				targetSettlement = villages[this.Math.rand(0, villages.len() -1)]
 			}
 			tile = this.getTileToSpawnLocation(this.Const.Factions.BuildCampTries, avoidTerrain, 7, 10, 1000, 7, 7, targetSettlement.getTile());
 		}
@@ -122,4 +122,3 @@ this.spawn_cultist_camp_action <- this.inherit("scripts/factions/faction_action"
 
 
 });
-

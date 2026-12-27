@@ -11,7 +11,7 @@ this.cultist_high_priest_armor <- this.inherit("scripts/items/armor/named/named_
 		this.m.NameList = [
 			"达库尔之护", "伪影之拥", "异端歧路", "黑暗之神的壁垒", "不洁之护", "黑暗迷宫", "死人的破布"
 		];
-		this.m.Name = this.Math.randArray(this.m.NameList)
+		this.m.Name = ::LocalDavkul.pick(this.m.NameList)
 		this.m.SpriteDamaged = this.m.Sprite + "_damaged"
 		this.m.SpriteCorpse = this.m.Sprite + "_dead"
 		this.m.IconLarge = "";
@@ -25,12 +25,11 @@ this.cultist_high_priest_armor <- this.inherit("scripts/items/armor/named/named_
 	}
 	function createRandomName()
 	{
-		return this.Math.randArray(this.m.NameList)
+		return ::LocalDavkul.pick(this.m.NameList)
 	}
-	
+
 	function updateVariant()
 	{
 
 	}
 });
-

@@ -31,21 +31,21 @@ this.tactical_cultist_camp <- this.inherit("scripts/mapgen/tactical_template", {
 				{
 
 					local pools = ["01", "02", "03", "04", "05", "06", "08", "09", "10", "11", "12", "13"]
-					local  pool = tile.spawnDetail("big_fuckoff_splatter_" + this.Math.randArray(pools));
+                    local  pool = tile.spawnDetail("big_fuckoff_splatter_" + ::LocalDavkul.pick(pools));
 					local alpha = this.Math.max(0, 230 * (12-this.Math.rand(d-1, d+1)) /12) * lairSize/3 //tapering off at distance with a random component
 					pool.Alpha = alpha
 					if (d == 1 || secondD == 1) {
 					   local pools = ["01", "02", "03", "04", "05", "06"];
-					   tile.spawnDetail("bone_fuckoff_splatter_" + this.Math.randArray(pools));
+                       tile.spawnDetail("bone_fuckoff_splatter_" + ::LocalDavkul.pick(pools));
 					}
 					else if (this.Math.rand(0, 100) <= this.Math.max(2, 75 - d* d))
 					{
 						local pools = ["01", "02", "03", "04", "05", "06"];
 						if (this.Math.rand(1, 2) == 1){
-							tile.spawnDetail("bone_fuckoff_splatter_" + this.Math.randArray(pools));
+                            tile.spawnDetail("bone_fuckoff_splatter_" + ::LocalDavkul.pick(pools));
 						}
-						else{							
-							tile.spawnDetail("bloodbone_fuckoff_splatter_" + this.Math.randArray(pools));
+						else{
+                            tile.spawnDetail("bloodbone_fuckoff_splatter_" + ::LocalDavkul.pick(pools));
 						}
 					}
 				}
@@ -185,13 +185,13 @@ this.tactical_cultist_camp <- this.inherit("scripts/mapgen/tactical_template", {
 					else if (d >= 3 && this.Math.rand(1, 100) <= 3)
 					{
 						tile.clear();
-						if (this.Math.rand(0, 1) == 1) tile.spawnObject("entity/tactical/objects/" + this.Math.randArray(["cultist_cage", "cultist_totem"]));
+                        if (this.Math.rand(0, 1) == 1) tile.spawnObject("entity/tactical/objects/" + ::LocalDavkul.pick(["cultist_cage", "cultist_totem"]));
 						else{
 							local o = tile.spawnObject("entity/tactical/objects/orc_camp_head");
 							o.setVariant(this.Math.rand(0, 1));
 							o.setFlipped(x < (_rect.X + _rect.W) / 2);
 						}
-						
+
 					}
 					else if (d <= 7 && this.Math.rand(1, 100) <= 3)
 					{
@@ -258,16 +258,15 @@ this.tactical_cultist_camp <- this.inherit("scripts/mapgen/tactical_template", {
 		// local entities = this.World.getAllEntitiesAndOneLocationAtPos(tile, 3.0);
 		// foreach(entity in entities){
 		// 	if (entity.m.TypeID == "location.cultist_camp"){
-		// 		this.printDebug("Found the camp to set radius on tactical map", "mod_cultists")
+        // 		::LocalDavkul.log("Found the camp to set radius on tactical map", "mod_cultists")
 		// 		return entity.m.Size
 		// 	}
 		// }
 		if (this.World.State.getLastLocation() != null && this.World.State.getLastLocation().m.TypeID == "location.cultist_camp"){
-	 		this.printDebug("Found the camp to set radius on tactical map", "mod_cultists")
+            if (::LocalDavkul.Debug) ::LocalDavkul.log("Found the camp to set radius on tactical map", "mod_cultists")
 	 		return this.World.State.getLastLocation().m.Size
 	 	}
-		this.printDebug("DID NOT find camp to set radius on tactical map", "mod_cultists")
+        if (::LocalDavkul.Debug) ::LocalDavkul.log("DID NOT find camp to set radius on tactical map", "mod_cultists")
 	}
 
 });
-

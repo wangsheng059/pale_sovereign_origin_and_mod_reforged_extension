@@ -38,7 +38,7 @@ this.ai_catch_enemy <- this.inherit("scripts/ai/tactical/behavior", {
 
 		if (this.m.Skill == null)
 		{
-			this.printDebug("couldn't find skill?", "mod_cultists")
+			if (::LocalDavkul.Debug) ::LocalDavkul.log("couldn't find skill?", "mod_cultists")
 			return this.Const.AI.Behavior.Score.Zero;
 		}
 
@@ -48,7 +48,7 @@ this.ai_catch_enemy <- this.inherit("scripts/ai/tactical/behavior", {
 
 		if (targets.len() == 0)
 		{
-			this.printDebug("couldn't find enemy in range??", "mod_cultists")
+			if (::LocalDavkul.Debug) ::LocalDavkul.log("couldn't find enemy in range??", "mod_cultists")
 			return this.Const.AI.Behavior.Score.Zero;
 		}
 
@@ -65,7 +65,7 @@ this.ai_catch_enemy <- this.inherit("scripts/ai/tactical/behavior", {
 
 		if (bestTarget.Target == null)
 		{
-			this.printDebug("couldn't find best target?", "mod_cultists")
+			if (::LocalDavkul.Debug) ::LocalDavkul.log("couldn't find best target?", "mod_cultists")
 			return this.Const.AI.Behavior.Score.Zero;
 		}
 
@@ -118,4 +118,3 @@ this.ai_catch_enemy <- this.inherit("scripts/ai/tactical/behavior", {
 	}
 
 });
-

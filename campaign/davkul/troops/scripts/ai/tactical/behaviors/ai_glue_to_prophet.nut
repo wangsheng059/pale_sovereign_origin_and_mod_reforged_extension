@@ -30,8 +30,8 @@ this.ai_glue_to_prophet <- this.inherit("scripts/ai/tactical/behavior", {
 
 		if (_entity.getActionPoints() < this.Const.Movement.AutoEndTurnBelowAP || score == 0.0)
 		{
-			this.printDebug(format("AP/Score 0"), "mod_cultists");
-			
+			if (::LocalDavkul.Debug) ::LocalDavkul.log(format("AP/Score 0"), "mod_cultists");
+
 			return this.Const.AI.Behavior.Score.Zero;
 		}
 
@@ -84,8 +84,8 @@ this.ai_glue_to_prophet <- this.inherit("scripts/ai/tactical/behavior", {
 
 		if (vips == 0)
 		{
-			this.printDebug(format("no VIP?`??"), "mod_cultists");
-			
+			if (::LocalDavkul.Debug) ::LocalDavkul.log(format("no VIP?`??"), "mod_cultists");
+
 			return this.Const.AI.Behavior.Score.Zero;
 		}
 
@@ -104,7 +104,7 @@ this.ai_glue_to_prophet <- this.inherit("scripts/ai/tactical/behavior", {
 
 			if (this.m.TargetTile == null)
 			{
-				this.printDebug(format("no targettile"), "mod_cultists");
+				if (::LocalDavkul.Debug) ::LocalDavkul.log(format("no targettile"), "mod_cultists");
 				return this.Const.AI.Behavior.Score.Zero;
 			}
 		}
@@ -113,8 +113,8 @@ this.ai_glue_to_prophet <- this.inherit("scripts/ai/tactical/behavior", {
 		{
 			if (this.m.IsHoldingPosition)
 			{
-				this.printDebug(format("holding IsHoldingPosition"), "mod_cultists");
-				
+				if (::LocalDavkul.Debug) ::LocalDavkul.log(format("holding IsHoldingPosition"), "mod_cultists");
+
 				return this.Const.AI.Behavior.Score.Zero;
 			}
 			else
@@ -122,8 +122,8 @@ this.ai_glue_to_prophet <- this.inherit("scripts/ai/tactical/behavior", {
 				this.m.IsHoldingPosition = true;
 			}
 		}
-		this.printDebug("Final sac score: " + (this.Const.AI.Behavior.Score.Protect * score), "mod_cultists");
-		
+		if (::LocalDavkul.Debug) ::LocalDavkul.log("Final sac score: " + (this.Const.AI.Behavior.Score.Protect * score), "mod_cultists");
+
 		return this.Const.AI.Behavior.Score.Protect * score;
 	}
 
@@ -271,7 +271,7 @@ this.ai_glue_to_prophet <- this.inherit("scripts/ai/tactical/behavior", {
 							if (!adjacentTile.IsEmpty && adjacentTile.ID != myTile.ID) continue
 
 							local score2 = 5 - importantAllyTile.getDistanceTo(adjacentTile);
-							
+
 							potential_tiles.push({
 								Tile = adjacentTile,
 								Score = score2,
@@ -350,7 +350,7 @@ this.ai_glue_to_prophet <- this.inherit("scripts/ai/tactical/behavior", {
 							AllyDefendBonus = a.getCurrentProperties().TargetAttractionMult * this.Const.AI.Behavior.ProtectAllyAttractionBonus
 						});
 					}
-					
+
 				}
 			}
 		}
@@ -358,8 +358,8 @@ this.ai_glue_to_prophet <- this.inherit("scripts/ai/tactical/behavior", {
 
 		if (potential_tiles.len() == 0)
 		{
-			this.printDebug(format("potential tile len 0"), "mod_cultists");
-			
+			if (::LocalDavkul.Debug) ::LocalDavkul.log(format("potential tile len 0"), "mod_cultists");
+
 			return false
 		}
 
@@ -425,8 +425,8 @@ this.ai_glue_to_prophet <- this.inherit("scripts/ai/tactical/behavior", {
 				}
 				else
 				{
-					this.printDebug(format("couldn't fiond path"), "mod_cultists");
-					
+					if (::LocalDavkul.Debug) ::LocalDavkul.log(format("couldn't fiond path"), "mod_cultists");
+
 					continue;
 				}
 			}
@@ -488,4 +488,3 @@ this.ai_glue_to_prophet <- this.inherit("scripts/ai/tactical/behavior", {
 	}
 
 });
-

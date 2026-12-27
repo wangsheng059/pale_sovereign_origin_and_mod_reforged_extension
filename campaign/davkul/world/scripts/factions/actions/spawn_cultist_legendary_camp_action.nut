@@ -24,7 +24,7 @@ this.spawn_cultist_legendary_camp_action <- this.inherit("scripts/factions/facti
 		local camp;
 		local tile;
 		local avoidTerrain = [
-		this.Const.World.TerrainType.Mountains, 
+		this.Const.World.TerrainType.Mountains,
 		]
 		local ritualsSpawned = 0;
 		local tile = this.getTileToSpawnLocation(this.Const.Factions.BuildCampTries * 100, avoidTerrain, 35, 1000, 1000, 7, 7);
@@ -40,8 +40,7 @@ this.spawn_cultist_legendary_camp_action <- this.inherit("scripts/factions/facti
 			_faction.addSettlement(camp, false);
 			_faction.getFlags().set("addedLegendaryCultistLocation", true)
 			this.World.Flags.set("spawnedLegendaryCultistLocation", true)
-			this.printDebug("spawned cultist legendary site", "mod_cultists")
+			if (::LocalDavkul.Debug) ::LocalDavkul.log("spawned cultist legendary site", "mod_cultists")
 		}
 	}
 });
-

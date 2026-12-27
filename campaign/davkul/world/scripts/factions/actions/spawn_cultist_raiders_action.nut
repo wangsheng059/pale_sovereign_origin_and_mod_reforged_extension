@@ -24,15 +24,16 @@ this.spawn_cultist_raiders_action <- this.inherit("scripts/factions/faction_acti
 
 	function onClear()
 	{
+		this.m.Base = null;
 	}
 
 	function onExecute( _faction )
 	{
-		
+
 		local origin = this.m.Base
-		if (origin == null || origin.isNull()) return
+		if (!::LocalDavkul.live(origin)) return;
 		local target = origin.m.TargetSettlement
-		if (target == null) return
+		if (!::LocalDavkul.live(target)) return;
 
 		local myTile = origin.getTile();
 		local resources = origin.getResources() * this.getScaledDifficultyMult()
@@ -44,7 +45,7 @@ this.spawn_cultist_raiders_action <- this.inherit("scripts/factions/faction_acti
 		party.getLoot().Money = this.Math.rand(resources, resources*2);
 		party.getLoot().Medicine = this.Math.rand(resources/30, resources/20);
 		party.getLoot().ArmorParts = this.Math.rand(resources/20, resources/10);
-		
+
 		local c = party.getController();
 		c.getBehavior(this.Const.World.AI.Behavior.ID.Flee).setEnabled(false);
 		local raid = this.new("scripts/ai/world/orders/cultist_raid_order");
@@ -65,4 +66,3 @@ this.spawn_cultist_raiders_action <- this.inherit("scripts/factions/faction_acti
 	}
 
 });
-

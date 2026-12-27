@@ -1,7 +1,6 @@
 //normal cultist base that spawns close to a settlement and sens out raids
 this.cultist_camp_location <- this.inherit("scripts/entity/world/location", {
 	m = {
-		SacrificeCount = 0,
 		SituationID = "situation.cultist_incursion",
 		TargetSettlement = null,
 		NextRaiderSpawn = 0.0,
@@ -45,7 +44,7 @@ this.cultist_camp_location <- this.inherit("scripts/entity/world/location", {
 		this.m.Size = 1;
 		this.m.SacrificeCount = 5;
 		this.updateName();
-		this.printDebug("cultist camp created", "mod_cultists")
+		if (::LocalDavkul.Debug) ::LocalDavkul.log("cultist camp created", "mod_cultists")
 	}
 	function addSacrifices(_num)
 	{
@@ -78,7 +77,7 @@ this.cultist_camp_location <- this.inherit("scripts/entity/world/location", {
 	}
 	function getResources()
 	{
-		return this.Math.min(this.Const.CultistConfig.MaxLairResources, this.Math.max(this.Const.CultistConfig.MinLairResources, this.m.SacrificeCount * this.Const.CultistConfig.LairResourcesPerSacrifice)) 
+		return this.Math.min(this.Const.CultistConfig.MaxLairResources, this.Math.max(this.Const.CultistConfig.MinLairResources, this.m.SacrificeCount * this.Const.CultistConfig.LairResourcesPerSacrifice))
 	}
 	function grow()
 	{
@@ -91,7 +90,7 @@ this.cultist_camp_location <- this.inherit("scripts/entity/world/location", {
 		{
 			this.addNameds()
 			this.updateName()
-			this.updateSprite() 
+			this.updateSprite()
 		}
 	}
 
@@ -108,29 +107,26 @@ this.cultist_camp_location <- this.inherit("scripts/entity/world/location", {
 
 	function onCombatLost()
 	{
-		foreach (settlement in this.getCultists().getLairs()) settlement.setNextRaiderSpawn(6)
-		if (this.m.TargetSettlement != null){
-			this.m.TargetSettlement.m.Flags.set("CultistProtection", this.Time.getVirtualTimeF() + 14 * this.World.getTime().SecondsPerDay)
-			this.m.TargetSettlement.removeSituationByID(this.m.SituationID)
-		}
-
-		this.location.onCombatLost()
-		if (this.getFlags().has("SlavesFreed") && this.getFlags().get("SlavesFreed") > 0)
+		local faction = ::LocalDavkul.faction();
+		if (faction != null)
+			foreach (settlement in faction.getLairs()) settlement.setNextRaiderSpawn(6);
+		local town = this.m.TargetSettlement;
+		if (::LocalDavkul.live(town))
 		{
-			local cultist_event = this.World.Events.getEvent( "event.party.cultist_destroyed" )
-			if (cultist_event != null){
-				cultist_event.m.SlavesFreed = this.getFlags().get("SlavesFreed")
-				this.World.Events.fire("event.party.cultist_destroyed");
-			}		
+			town.getFlags().set("CultistProtection", this.Time.getVirtualTimeF() + 14 * this.World.getTime().SecondsPerDay);
+			town.removeSituationByID(this.m.SituationID);
 		}
+		::LocalDavkul.queueRescue(this);
+		this.location.onCombatLost();
 	}
+
 	function onDropLootForPlayer( _lootTable )
 	{
 		this.location.onDropLootForPlayer(_lootTable);
 
 		local resources = this.getResources()
 		if(this.Math.rand(0, 4) == 0) _lootTable.push(this.new("scripts/items/accessory/sacrificial_collar_item"))
-		
+
 		this.dropMoney(this.Math.rand(resources/2, resources * 2), _lootTable);
 		this.dropArmorParts(this.Math.rand(resources*0.1, resources*0.2), _lootTable);
 		this.dropAmmo(this.Math.rand(0, resources*0.1), _lootTable);
@@ -188,7 +184,7 @@ this.cultist_camp_location <- this.inherit("scripts/entity/world/location", {
 	}
 	function updateName()
 	{
-		this.m.Name = this.Math.randArray(this.Const.CultistConfig.LairNames[this.m.Size-1])
+		this.m.Name = ::LocalDavkul.pick(this.Const.CultistConfig.LairNames[this.m.Size-1])
 	}
 
 	function onInit()
@@ -212,7 +208,7 @@ this.cultist_camp_location <- this.inherit("scripts/entity/world/location", {
 			icon = "ui/orientation/cultist_orientation.png",
 			text = format("%i/%i sacrifices collected", this.m.SacrificeCount, divider)
 		})
-		if(this.isDebug("mod_cultists")){
+		if(::LocalDavkul.Debug){
 			ret.push({
 				id = 21,
 				type = "text",
@@ -228,13 +224,13 @@ this.cultist_camp_location <- this.inherit("scripts/entity/world/location", {
 	}
 	function createDefenders()
 	{
-		this.getCultists().recomputeFanatics(this.Const.World.Spawn.CultistDefenders)
+		::LocalDavkul.faction().recomputeFanatics(this.Const.World.Spawn.CultistDefenders)
 		this.location.createDefenders()
 	}
 	function onSerialize( _out )
 	{
 		this.location.onSerialize(_out);
-		if (this.m.TargetSettlement != null && !this.m.TargetSettlement.isNull())
+		if (::LocalDavkul.live(this.m.TargetSettlement))
 		{
 			_out.writeU32(this.m.TargetSettlement.getID());
 		}
@@ -257,7 +253,7 @@ this.cultist_camp_location <- this.inherit("scripts/entity/world/location", {
 
 		if (TargetSettlement != 0)
 		{
-			this.m.TargetSettlement = this.WeakTableRef(this.World.getEntityByID(TargetSettlement));
+			this.m.TargetSettlement = ::LocalDavkul.resolve(TargetSettlement);
 		}
 		this.m.Size =  _in.readU8();
 		this.m.SacrificeCount  = _in.readU8();
@@ -268,5 +264,3 @@ this.cultist_camp_location <- this.inherit("scripts/entity/world/location", {
 
 
 });
-
-

@@ -56,7 +56,7 @@ this.cultist_faction <- this.inherit("scripts/factions/faction", {
 		{
 			foreach (location in ::World.EntityManager.getLocations())
 			{
-				if (location.m.TypeID == "location.cultist_legendary_camp")
+				if (::LocalDavkul.live(location) && location.m.TypeID == "location.cultist_legendary_camp")
 				{
 					this.getFlags().set("addedLegendaryCultistLocation", true);
 					this.addSettlement(location, false);
@@ -65,7 +65,7 @@ this.cultist_faction <- this.inherit("scripts/factions/faction", {
 			}
 		}
 
-		if (::isDebug("mod_cultists"))
+		if (::LocalDavkul.Debug)
 		{
 			foreach (location in this.getSettlements()) location.getSprite("selection").Visible = true;
 			foreach (unit in this.m.Units) unit.getSprite("selection").Visible = true;
@@ -98,7 +98,7 @@ this.cultist_faction <- this.inherit("scripts/factions/faction", {
 
 		local chosen = pool[::Math.rand(0, pool.len() - 1)];
 		this.m.Banner = chosen;
-		::printDebug("Cultist banner chosen: banner_" + chosen + " from pool of " + pool.len(), "mod_cultists");
+		if (::LocalDavkul.Debug) ::LocalDavkul.log("Cultist banner chosen: banner_" + chosen + " from pool of " + pool.len(), "mod_cultists");
 
 		this.reskinAllUnitsWithCurrentBanner();
 	}
@@ -110,7 +110,7 @@ this.cultist_faction <- this.inherit("scripts/factions/faction", {
 		// Re-skin every spawned party that belongs to this faction.
 		foreach (unit in this.m.Units)
 		{
-			if (unit == null || unit.isNull()) continue;
+			if (!::LocalDavkul.live(unit)) continue;
 			local sprite = unit.getSprite("banner");
 			if (sprite != null) sprite.setBrush(brush);
 		}
@@ -118,8 +118,8 @@ this.cultist_faction <- this.inherit("scripts/factions/faction", {
 		// Re-skin settlements (lairs / ritual sites / legendary location).
 		foreach (settlement in this.getSettlements())
 		{
-			if (settlement == null || settlement.isNull()) continue;
-			if ("setBanner" in settlement) settlement.setBanner(brush);
+			if (!::LocalDavkul.live(settlement)) continue;
+			settlement.setBanner(brush);
 		}
 	}
 
@@ -139,7 +139,7 @@ this.cultist_faction <- this.inherit("scripts/factions/faction", {
 		local lairs = [];
 		foreach (location in this.getSettlements())
 		{
-			if (location != null && location.m.TypeID == "location.cultist_camp")
+			if (::LocalDavkul.live(location) && location.m.TypeID == "location.cultist_camp")
 			{
 				lairs.push(location);
 			}
@@ -156,7 +156,7 @@ this.cultist_faction <- this.inherit("scripts/factions/faction", {
 	{
 		foreach (location in this.getSettlements())
 		{
-			if (location != null && location.m.TypeID == "location.cultist_legendary_camp")
+			if (::LocalDavkul.live(location) && location.m.TypeID == "location.cultist_legendary_camp")
 			{
 				return location;
 			}
@@ -289,7 +289,7 @@ this.cultist_faction <- this.inherit("scripts/factions/faction", {
 		}
 		catch (_e)
 		{
-			::printDebug("legacy save: m.Banner not serialized by this version, will rely on flag-driven pick", "mod_cultists");
+			if (::LocalDavkul.Debug) ::LocalDavkul.log("legacy save: m.Banner not serialized by this version, will rely on flag-driven pick", "mod_cultists");
 		}
 
 		// Save-compat: enforce current FactionType, in case the numeric

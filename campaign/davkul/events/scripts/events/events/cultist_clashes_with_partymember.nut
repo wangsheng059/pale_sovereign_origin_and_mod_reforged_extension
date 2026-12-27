@@ -66,8 +66,8 @@ this.cultist_clashes_with_partymember <- this.inherit("scripts/events/event", {
 			return;
 		}
 
-		this.m.CultistBro = this.Math.randArray(cultistBros);
-		this.m.OtherBro = this.Math.randArray(otherBros);
+		this.m.CultistBro = ::LocalDavkul.pick(cultistBros);
+		this.m.OtherBro = ::LocalDavkul.pick(otherBros);
 		this.m.FearOrHate = this.m.OtherBro.getSkills().hasSkill("trait.hate_cultists") ? "fears" : "hates"
 		this.m.Score = 20;
 	}
@@ -101,4 +101,3 @@ this.cultist_clashes_with_partymember <- this.inherit("scripts/events/event", {
 	}
 
 });
-

@@ -74,7 +74,7 @@ this.sacrifice_ally_skill <- this.inherit("scripts/skills/skill", {
 		local tile = this.getContainer().getActor().getTile();
 		return this.m.Cooldown == 0 && this.skill.isUsable() && !tile.hasZoneOfControlOtherThan(this.getContainer().getActor().getAlliedFactions());
 	}
-	
+
 	function onTurnEnd()
 	{
 		this.m.Cooldown = this.Math.max(0, this.m.Cooldown-1);
@@ -110,7 +110,7 @@ this.sacrifice_ally_skill <- this.inherit("scripts/skills/skill", {
 			Skill = this
 		};
 		this.Time.scheduleEvent(this.TimeUnit.Virtual, 250, this.onDelayedEffect.bindenv(this), tag);
-		
+
 		return true;
 	}
 
@@ -143,9 +143,9 @@ this.sacrifice_ally_skill <- this.inherit("scripts/skills/skill", {
 			}
 			acolytes.extend(i.filter(@(a, b) b != null && b.m.Type == this.Const.EntityType.Cultist_Acolyte))
 			fanatics.extend(i.filter(@(a, b) b != null && b.m.Type == this.Const.EntityType.Cultist_Fanatic))
-			defilers.extend(i.filter(@(a, b) b != null && b.m.Type == this.Const.EntityType.Cultist_Defiler))			
+			defilers.extend(i.filter(@(a, b) b != null && b.m.Type == this.Const.EntityType.Cultist_Defiler))
 		}
-		this.printDebug(format("Acolytes: %i  Fanatics: %i Defilers: %i", acolytes.len(), fanatics.len(), defilers.len()), "mod_cultists");
+		if (::LocalDavkul.Debug) ::LocalDavkul.log(format("Acolytes: %i  Fanatics: %i Defilers: %i", acolytes.len(), fanatics.len(), defilers.len()), "mod_cultists");
 
 		local enlightened;
 		switch(_user.m.Type){
@@ -168,8 +168,8 @@ this.sacrifice_ally_skill <- this.inherit("scripts/skills/skill", {
 			    break;
 		}
 		if (enlightened != null){
-			this.printDebug(format("found unit to apply enlightened to"), "mod_cultists");
-			
+			if (::LocalDavkul.Debug) ::LocalDavkul.log(format("found unit to apply enlightened to"), "mod_cultists");
+
 			enlightened.getSkills().add(this.new("scripts/skills/effects/sacrificed_effect_enlightened"))
 		}
 	}
@@ -193,4 +193,3 @@ this.sacrifice_ally_skill <- this.inherit("scripts/skills/skill", {
 	}
 
 });
-

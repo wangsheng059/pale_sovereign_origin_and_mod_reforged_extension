@@ -6,7 +6,7 @@ this.cultist_ritual_site_location <- this.inherit("scripts/entity/world/location
 		return "一处古老的祭祀场，据说至今仍在使用";
 	}
 
-	function create() 
+	function create()
 	{
 		this.location.create();
 		this.m.TypeID = "location.cultist_minor_ritual_site";
@@ -31,7 +31,7 @@ this.cultist_ritual_site_location <- this.inherit("scripts/entity/world/location
 	}
 	function createDefenders()
 	{
-		this.getCultists().recomputeFanatics(this.Const.World.Spawn.CultistDefenders)
+		::LocalDavkul.faction().recomputeFanatics(this.Const.World.Spawn.CultistDefenders)
 		this.location.createDefenders()
 	}
 
@@ -109,12 +109,10 @@ this.cultist_ritual_site_location <- this.inherit("scripts/entity/world/location
 	function onCombatLost()
 	{
 		this.location.onCombatLost()
-		if (!this.getCultists().m.Flags.has("RitualSitesBeat")) this.getCultists().m.Flags.set("RitualSitesBeat", 0)
-		this.getCultists().m.Flags.increment("RitualSitesBeat")
-		this.getCultists().m.Flags.set("DelayUntilRitualSite", this.World.getTime().Days + 7)
+		if (!::LocalDavkul.faction().m.Flags.has("RitualSitesBeat")) ::LocalDavkul.faction().m.Flags.set("RitualSitesBeat", 0)
+		::LocalDavkul.faction().m.Flags.increment("RitualSitesBeat")
+		::LocalDavkul.faction().m.Flags.set("DelayUntilRitualSite", this.World.getTime().Days + 7)
 
 	}
 
 });
-
-

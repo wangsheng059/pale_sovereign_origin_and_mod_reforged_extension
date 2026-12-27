@@ -90,7 +90,7 @@ this.mod_dark_chant <- this.inherit("scripts/skills/skill", {
 			local _user = _tag.User;
 			if (!this.isValidActor(_user))
 			{
-				::printDebug("dark_chant: priest died during delay, aborting cleanly", "mod_cultists");
+				if (::LocalDavkul.Debug) ::LocalDavkul.log("dark_chant: priest died during delay, aborting cleanly", "mod_cultists");
 				return;
 			}
 
@@ -135,7 +135,7 @@ this.mod_dark_chant <- this.inherit("scripts/skills/skill", {
 					else if (!a.isAlliedWith(_user))
 					{
 						local difficulty = ::Math.round(_user.getCurrentProperties().getBravery() * 0.1 + a.getTile().getDistanceTo(myTile));
-						::printDebug(format("Difficulty of dark chant = %i", -difficulty), "mod_cultists");
+						if (::LocalDavkul.Debug) ::LocalDavkul.log(format("Difficulty of dark chant = %i", -difficulty), "mod_cultists");
 
 						a.checkMorale(-1, ::Math.min(0, -difficulty), ::Const.MoraleCheckType.MentalAttack, "effect_skull_03");
 					}

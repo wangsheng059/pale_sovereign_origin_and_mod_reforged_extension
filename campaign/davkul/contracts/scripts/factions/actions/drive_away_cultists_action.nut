@@ -12,24 +12,11 @@ this.drive_away_cultists_action <- this.inherit("scripts/factions/faction_action
 
 	function onUpdate( _faction )
 	{
-
-		if (_faction.getSettlements()[0].isIsolated())
-		{
-			return;
-		}
-		local target = _faction.getSettlements()[0]
-		local cultists = this.World.FactionManager.getFactionOfType(this.Const.FactionType.Cultists)
-		if (cultists == null || !cultists.isActive()) return
-		local settlements = cultists.getSettlements();
-
-		foreach( settlement in settlements )
-		{
-			if ("TargetSettlement" in settlement.m && settlement.m.TargetSettlement.getID() == target.getID())
-			{
-				this.m.Score = 3;
-				return
-			}
-		}
+		local settlements = _faction.getSettlements();
+		if (!settlements.len() || !::LocalDavkul.live(settlements[0]) || settlements[0].isIsolated()) return;
+		local cultists = ::LocalDavkul.faction();
+		if (cultists != null && cultists.isActive() && ::LocalDavkul.findLair(settlements[0]) != null)
+			this.m.Score = 3;
 	}
 
 	function onClear()
@@ -38,13 +25,14 @@ this.drive_away_cultists_action <- this.inherit("scripts/factions/faction_action
 
 	function onExecute( _faction )
 	{
+		local settlements = _faction.getSettlements();
+		if (!settlements.len() || !::LocalDavkul.live(settlements[0])) return;
 		local contract = this.new("scripts/contracts/contracts/drive_away_cultists_contract");
 		contract.setFaction(_faction.getID());
 		contract.setHome(_faction.getSettlements()[0]);
 		contract.setEmployerID(_faction.getRandomCharacter().getID());
-		contract.setDestination();
+		if (!contract.setDestination()) return;
 		this.World.Contracts.addContract(contract);
 	}
 
 });
-

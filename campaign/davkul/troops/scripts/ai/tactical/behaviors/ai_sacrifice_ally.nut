@@ -14,7 +14,7 @@ this.ai_sacrifice_ally <- this.inherit("scripts/ai/tactical/behavior", {
 		this.m.IsThreaded = true;
 		this.behavior.create();
 	}
-	
+
 	function onEvaluate( _entity )
 	{
 		// Function is a generator.
@@ -41,7 +41,7 @@ this.ai_sacrifice_ally <- this.inherit("scripts/ai/tactical/behavior", {
 			return this.Const.AI.Behavior.Score.Zero;
 		}
 
-		
+
 
 		yield null;
 		local sacrifices = []
@@ -69,8 +69,8 @@ this.ai_sacrifice_ally <- this.inherit("scripts/ai/tactical/behavior", {
 			local score = 1.0;
 			local dist = sacTile.getDistanceTo(myTile);
 			score -= dist * 5
-			this.printDebug(format("distance and score: %i %f ", dist, score), "mod_cultists");
-			
+			if (::LocalDavkul.Debug) ::LocalDavkul.log(format("distance and score: %i %f ", dist, score), "mod_cultists");
+
 			if (dist > 2)
 			{
 				continue;
@@ -109,7 +109,7 @@ this.ai_sacrifice_ally <- this.inherit("scripts/ai/tactical/behavior", {
 
 		foreach( sac in potentialSacrifices )
 		{
-			n = ++n;	
+			n = ++n;
 
 			if (n > this.Const.AI.Behavior.RaiseUndeadMaxAttempts && bestTarget != null)
 			{
@@ -128,8 +128,8 @@ this.ai_sacrifice_ally <- this.inherit("scripts/ai/tactical/behavior", {
 
 			if (!this.m.Skill.isInRange(sac.Tile))
 			{
-				this.printDebug(format("not in range"), "mod_cultists");
-				
+				if (::LocalDavkul.Debug) ::LocalDavkul.log(format("not in range"), "mod_cultists");
+
 				score = 0
 				local settings = navigator.createSettings();
 				settings.ActionPointCosts = entityActionPointCosts;
@@ -182,8 +182,8 @@ this.ai_sacrifice_ally <- this.inherit("scripts/ai/tactical/behavior", {
 
 				if (!this.m.Skill.isUsableOn(sac.Tile, myTile))
 				{
-					this.printDebug(format("Sac: Couldn't verify target"), "mod_cultists");
-					
+					if (::LocalDavkul.Debug) ::LocalDavkul.log(format("Sac: Couldn't verify target"), "mod_cultists");
+
 					continue;
 				}
 				local inAllyZOC = _entity.getTile().getZoneOfControlCount(_entity.getFaction());
@@ -322,4 +322,3 @@ this.ai_sacrifice_ally <- this.inherit("scripts/ai/tactical/behavior", {
 		return 0;
 	}
 });
-

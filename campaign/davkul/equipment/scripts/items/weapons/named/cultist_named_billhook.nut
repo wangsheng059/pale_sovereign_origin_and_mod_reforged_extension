@@ -7,7 +7,7 @@ this.cultist_named_billhook <- this.inherit("scripts/items/weapons/named/cultist
 		this.m.Description = "一把沉重而残暴的武器，带有可在一定距离外攻击的刀刃。";
 		this.m.Categories = "长柄武器，双手持";
 		this.m.NameList = ["达库尔之怒"]
-		this.m.Name = this.Math.randArray(this.m.NameList)
+		this.m.Name = ::LocalDavkul.pick(this.m.NameList)
 		this.m.Variants <- [1, 2]
 		this.m.Value = 4000;
 		this.m.ShieldDamage = 0;
@@ -47,4 +47,3 @@ this.cultist_named_billhook <- this.inherit("scripts/items/weapons/named/cultist
 		this.addSkill(this.new("scripts/skills/actives/hook"));
 	}
 });
-

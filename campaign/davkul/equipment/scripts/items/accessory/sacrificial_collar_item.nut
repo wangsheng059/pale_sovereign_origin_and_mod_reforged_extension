@@ -41,7 +41,7 @@ this.sacrificial_collar_item <- this.inherit("scripts/items/accessory/accessory"
 			icon = "ui/icons/bravery.png",
 			text = "[color=" + this.Const.UI.Color.PositiveValue + "]+6[/color]决心"
 		});
-		local cultists = this.getCultists();
+		local cultists = ::LocalDavkul.faction();
 		if (cultists == null || !cultists.m.Flags.get("CultistLegendaryLocationBeat"))
 		{
 			result.push({
@@ -80,4 +80,3 @@ this.sacrificial_collar_item <- this.inherit("scripts/items/accessory/accessory"
 
 
 });
-

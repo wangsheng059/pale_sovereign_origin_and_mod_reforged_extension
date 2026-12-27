@@ -27,28 +27,34 @@ this.free_cultist_prisoner_contract <- this.inherit("scripts/contracts/contract"
 		else return this.Math.rand(115, 135) * 0.01
 	}
 
-	function setDestination(_faction)
+	function setDestination( _faction )
 	{
-		local lairs = []
-		foreach (lair in this.getCultists().getLairs()){
-			if (lair.m.Size > 1 && lair.m.TargetSettlement != null && lair.m.TargetSettlement.getFactionOfType(this.Const.FactionType.NobleHouse).getID() == _faction.getID()) {
-			    lairs.push(lair)
-			}
-		}
-		this.m.CultistLair = this.WeakTableRef(this.Math.randArray(lairs))
-		this.m.DifficultyMult = this.setDifficultyBasedOnSize()
+		local lair = ::LocalDavkul.pick(::LocalDavkul.prisonLairs(_faction));
+		if (lair == null) return false;
+		this.m.CultistLair = this.WeakTableRef(lair);
+		this.m.DifficultyMult = this.setDifficultyBasedOnSize();
+		return true;
 	}
 
 	function start()
 	{
+		if (!::LocalDavkul.live(this.m.CultistLair) || ::LocalDavkul.faction() == null)
+		{
+			this.m.IsValid = false;
+			this.setScreen("NoCamp");
+			return;
+		}
 		local closestDist = 999
 		foreach (village in this.World.EntityManager.getSettlements()){
-			if (this.m.StartVillage == null || village.getTile().getDistanceTo(this.m.CultistLair.getTile()) <= closestDist){
+			if (!::LocalDavkul.live(village)) continue;
+			if (!::LocalDavkul.live(this.m.StartVillage) || village.getTile().getDistanceTo(this.m.CultistLair.getTile()) <= closestDist){
 				this.m.StartVillage = this.WeakTableRef(village);
 				closestDist = village.getTile().getDistanceTo(this.m.CultistLair.getTile())
 			}
 		}
-		if (this.getCultists().getLegendary() != null) this.m.Destination = this.WeakTableRef(this.getCultists().getLegendary())
+		if (!::LocalDavkul.live(this.m.StartVillage)) this.m.StartVillage = this.m.CultistLair.m.TargetSettlement;
+		local legendary = ::LocalDavkul.faction().getLegendary();
+		if (legendary != null) this.m.Destination = this.WeakTableRef(legendary);
 		else
 		{
 			local dist = 0
@@ -58,13 +64,13 @@ this.free_cultist_prisoner_contract <- this.inherit("scripts/contracts/contract"
 			// itself instead of calling it, which crashed silently inside
 			// contract start() and left m.Destination unset. The contract
 			// then showed up in the log but had no map marker.
-			foreach(loc in this.getCultists().getSettlements()){
-				if(loc.getTile().getDistanceTo(this.m.StartVillage.getTile()) > dist){
+			foreach(loc in ::LocalDavkul.faction().getSettlements()){
+				if(::LocalDavkul.live(loc) && loc.getID() != this.m.CultistLair.getID() && loc.getTile().getDistanceTo(this.m.StartVillage.getTile()) > dist){
 					dist = loc.getTile().getDistanceTo(this.m.StartVillage.getTile())
 					chosen = loc
 				}
 			}
-			this.m.Destination = this.WeakTableRef(chosen)
+			if (chosen != null) this.m.Destination = this.WeakTableRef(chosen);
 		}
 		this.m.Payment.Pool = 500 * this.m.CultistLair.getSize() * this.getPaymentMult() * this.Math.pow(this.getDifficultyMult(), this.Const.World.Assets.ContractRewardPOW) * this.getReputationToPaymentMult();
 		local r = this.Math.rand(1, 2);
@@ -109,7 +115,7 @@ this.free_cultist_prisoner_contract <- this.inherit("scripts/contracts/contract"
 				if (turnedCultist && this.Contract.m.CultistLair.getSize() == 3){
 					this.Flags.set("TurnedCultist", true);
 				}
-				
+
 				local target = this.Contract.m.CultistLair
 				target.clearTroops();
 				target.m.Flags.set("ContractLocation", true)
@@ -133,7 +139,7 @@ this.free_cultist_prisoner_contract <- this.inherit("scripts/contracts/contract"
 				// state silently failed and the map marker on the lair was
 				// never made visible, leaving the player with an active
 				// contract but no destination on the world map.
-				if (this.Contract.m.CultistLair != null && !this.Contract.m.CultistLair.isNull())
+				if (::LocalDavkul.live(this.Contract.m.CultistLair))
 				{
 					this.World.uncoverFogOfWar(this.Contract.m.CultistLair.getTile().Pos, 500.0);
 					this.Contract.m.CultistLair.getSprite("selection").Visible = true;
@@ -146,8 +152,9 @@ this.free_cultist_prisoner_contract <- this.inherit("scripts/contracts/contract"
 
 			function update()
 			{
-				if (this.Contract.m.CultistLair == null || this.Contract.m.CultistLair.isNull())
+				if (!::LocalDavkul.live(this.Contract.m.CultistLair))
 				{
+					if (!::LocalDavkul.canResolve(this.Contract)) return;
 					if(this.Flags.get("TurnedCultist")){
 						this.Contract.setScreen("Battlesite2");
 					}
@@ -170,9 +177,10 @@ this.free_cultist_prisoner_contract <- this.inherit("scripts/contracts/contract"
 				// BUGFIX: guard against m.Target being null/freed on save load.
 				// Before, an unguarded getSprite() crashed start() and left
 				// the band marker un-highlighted on the world map.
-				if (this.Contract.m.Target == null || this.Contract.m.Target.isNull())
+				if (!::LocalDavkul.live(this.Contract.m.Target) || !::LocalDavkul.live(this.Contract.m.Destination))
 				{
 					// Target lost mid-pursuit — skip straight to the resolution.
+					if (!::LocalDavkul.canResolve(this.Contract)) return;
 					this.Contract.setScreen("TalkingToTheSurvivors");
 					this.World.Contracts.showActiveContract();
 					return;
@@ -186,20 +194,22 @@ this.free_cultist_prisoner_contract <- this.inherit("scripts/contracts/contract"
 
 			function update()
 			{
-				if (this.Contract.m.Target == null || this.Contract.m.Target.isNull())
+				if (!::LocalDavkul.live(this.Contract.m.Target) || !::LocalDavkul.live(this.Contract.m.Destination))
 				{
+					if (!::LocalDavkul.canResolve(this.Contract)) return;
 					this.Contract.setScreen("TalkingToTheSurvivors");
 					this.World.Contracts.showActiveContract();
 				}
 				else if (this.Contract.isEntityAt(this.Contract.m.Target, this.Contract.m.Destination))
 				{
+					if (!::LocalDavkul.canResolve(this.Contract)) return;
 					this.Contract.m.Target.getController().addOrderInFront(this.new("scripts/ai/world/orders/despawn_order"));
 					this.Contract.setScreen("Failure1");
 					this.World.Contracts.showActiveContract();
 				}
 			}
 		});
-		
+
 		this.m.States.push({
 			ID = "Return",
 			function start()
@@ -217,14 +227,16 @@ this.free_cultist_prisoner_contract <- this.inherit("scripts/contracts/contract"
 
 			function update()
 			{
+				if (!::LocalDavkul.live(this.Contract.m.Home)) return;
 				if (this.Contract.isPlayerAt(this.Contract.m.Home))
 				{
+					if (!::LocalDavkul.canResolve(this.Contract)) return;
 					if (this.Flags.get("TurnedCultist"))
 					{
 					   	this.Contract.setScreen("SuccessTurnedCultist");
 						this.World.Contracts.showActiveContract();
 					}
-					if(this.Flags.get("FailedToGetNoble"))
+					else if(this.Flags.get("FailedToGetNoble"))
 					{
 						this.Contract.setScreen("BanditsTookNoblemen");
 						this.World.Contracts.showActiveContract();
@@ -234,9 +246,11 @@ this.free_cultist_prisoner_contract <- this.inherit("scripts/contracts/contract"
 						this.World.Contracts.showActiveContract();
 					}
 
+					return;
 				}
-				if (this.Flags.get("BanditAmbush") &&this.Time.getVirtualTime() > this.Flags.get("BanditAmbushTime") + this.World.getTime().SecondsPerDay*0.7 
+				if (this.Flags.get("BanditAmbush") &&this.Time.getVirtualTime() > this.Flags.get("BanditAmbushTime") + this.World.getTime().SecondsPerDay*0.7
 					&& this.World.State.getPlayer().getTile().getDistanceTo(this.Contract.m.Home.getTile()) < 10){
+					if (!::LocalDavkul.canResolve(this.Contract)) return;
 					this.Flags.set("BanditAmbush", false)
 					this.Contract.setScreen("BanditAmbush")
 					this.World.Contracts.showActiveContract();
@@ -250,6 +264,12 @@ this.free_cultist_prisoner_contract <- this.inherit("scripts/contracts/contract"
 	{
 		this.importScreens(this.Const.Contracts.NegotiationDefault);
 		this.importScreens(this.Const.Contracts.Overview);
+		this.m.Screens.push({
+			ID = "NoCamp", Title = "委托已撤回",
+			Text = "囚犯已被转移，雇主取消了这份委托。",
+			Image = "", List = [],
+			Options = [{ Text = "明白了。", function getResult() { this.World.Contracts.removeContract(this.Contract); return 0; } }]
+		});
 		this.m.Screens.push({
 			ID = "Task",
 			Title = "谈判",
@@ -297,6 +317,7 @@ this.free_cultist_prisoner_contract <- this.inherit("scripts/contracts/contract"
 						local playerTile = this.World.State.getPlayer().getTile();
 
 						//get pivot point that'´s between player and legendary
+						if (!::LocalDavkul.live(this.Contract.m.Destination) || ::LocalDavkul.faction() == null) return "TalkingToTheSurvivors";
 						local destTile = this.Contract.m.Destination.getTile()
 						local destX = playerTile.SquareCoords.X + (destTile.SquareCoords.X - playerTile.SquareCoords.X) /10
 						local destY = playerTile.SquareCoords.Y + (destTile.SquareCoords.Y - playerTile.SquareCoords.Y) /10
@@ -304,10 +325,12 @@ this.free_cultist_prisoner_contract <- this.inherit("scripts/contracts/contract"
 						local tile = this.Contract.getTileToSpawnLocation(pivotPoint, 0, 4, [this.Const.World.TerrainType.Mountains], true, true, true);
 
 
-						local party = this.getCultists().spawnEntity(tile, "邪教徒队伍", false, this.Const.World.Spawn.CultistRoamers, 200 * this.Contract.getDifficultyMult() * this.Contract.getScaledDifficultyMult());
+						if (tile == null) return "TalkingToTheSurvivors";
+						local party = ::LocalDavkul.faction().spawnEntity(tile, "邪教徒队伍", false, this.Const.World.Spawn.CultistRoamers, 200 * this.Contract.getDifficultyMult() * this.Contract.getScaledDifficultyMult());
+						if (party == null) return "TalkingToTheSurvivors";
 						party.setDescription("一队押送着囚犯的邪教徒。");
 						party.setFootprintType(this.Const.World.FootprintsType.Orcs);
-						this.Contract.m.UnitsSpawned.push(party);
+						this.Contract.m.UnitsSpawned.push(party.getID());
 						party.getLoot().ArmorParts = this.Math.rand(0, 40);
 						party.getLoot().Ammo = this.Math.rand(0, 40);
 						party.addToInventory("supplies/strange_meat_item");
@@ -363,8 +386,9 @@ this.free_cultist_prisoner_contract <- this.inherit("scripts/contracts/contract"
 					Text = "拿起武器！",
 					function getResult()
 					{
+						if (!::LocalDavkul.live(this.Contract.m.CultistLair)) return "Battlesite2";
 						this.Math.seedRandom(this.Contract.m.CultistLair.getID())
-						local boss = 
+						local boss =
 						{
 							ID = this.Const.EntityType.Cultist_Defiler,
 							Variant = 3,
@@ -375,13 +399,17 @@ this.free_cultist_prisoner_contract <- this.inherit("scripts/contracts/contract"
 							NameList = [this.Contract.m.NobleName + "·堕落者"],
 							TitleList = null
 						}
-						this.Const.World.Common.addTroop(this.Contract.m.CultistLair, {Type = boss}, false, 100);
+						if (!this.Flags.get("DavkulDefilerAdded"))
+						{
+							this.Const.World.Common.addTroop(this.Contract.m.CultistLair, {Type = boss}, false, 100);
+							this.Flags.set("DavkulDefilerAdded", true);
+						}
 						local properties = this.World.State.getLocalCombatProperties(this.World.State.getPlayer().getPos());
 						properties.CombatID = "TurnedCultist";
 						properties.Music = this.Const.Music.CultistTracks;
 						properties.PlayerDeploymentType = this.Const.Tactical.DeploymentType.Line;
 						properties.EnemyDeploymentType = this.Const.Tactical.DeploymentType.Line;
-						
+
 						this.World.Contracts.startScriptedCombat(properties, false, true, true);
 						return 0;
 					}
@@ -538,7 +566,7 @@ this.free_cultist_prisoner_contract <- this.inherit("scripts/contracts/contract"
 					Text = "我接受你的出价。",
 					function getResult()
 					{
-						
+
 						return "BanditOfferAcceptedMoney"
 					}
 
@@ -649,7 +677,7 @@ this.free_cultist_prisoner_contract <- this.inherit("scripts/contracts/contract"
 					{
 						this.Contract.setState("Return");
 						local ambush = this.Math.rand(0, 100)
-						if (this.isDebug("mod_cultists")) {
+						if (::LocalDavkul.Debug) {
 						    ambush = 0
 						}
 						if(ambush < 10){
@@ -857,7 +885,7 @@ this.free_cultist_prisoner_contract <- this.inherit("scripts/contracts/contract"
 	{
 		_vars.push([
 			"startDirection",
-			this.m.CultistLair == null || this.m.CultistLair.isNull() || !this.m.CultistLair.isAlive() ? "" : this.Const.Strings.Direction8[this.m.StartVillage.getTile().getDirection8To(this.m.CultistLair.getTile())]
+			!::LocalDavkul.live(this.m.CultistLair) || !::LocalDavkul.live(this.m.StartVillage) ? "" : this.Const.Strings.Direction8[this.m.StartVillage.getTile().getDirection8To(this.m.CultistLair.getTile())]
 		]);
 		_vars.push([
 			"endDirection",
@@ -865,11 +893,11 @@ this.free_cultist_prisoner_contract <- this.inherit("scripts/contracts/contract"
 			// startDirection line above already had them). A weak ref to
 			// Destination can survive == null but still be a dead handle,
 			// crashing getTile().
-			this.m.Destination == null || this.m.Destination.isNull() || !this.m.Destination.isAlive() ? "" : this.Const.Strings.Direction8[this.World.State.getPlayer().getTile().getDirection8To(this.m.Destination.getTile())]
+			!::LocalDavkul.live(this.m.Destination) ? "" : this.Const.Strings.Direction8[this.World.State.getPlayer().getTile().getDirection8To(this.m.Destination.getTile())]
 		]);
 		_vars.push([
 			"startVillage",
-			this.m.StartVillage == null || this.m.StartVillage.isNull() ? "" : this.m.StartVillage.getName()
+			!::LocalDavkul.live(this.m.StartVillage) ? "" : this.m.StartVillage.getName()
 		]);
 		_vars.push([
 			"nobleman",
@@ -880,34 +908,30 @@ this.free_cultist_prisoner_contract <- this.inherit("scripts/contracts/contract"
 
 	function onClear()
 	{
-		if (this.m.IsActive)
+		if (!this.m.IsActive) return;
+		if (::LocalDavkul.live(this.m.CultistLair))
 		{
-			if (this.m.Destination != null && !this.m.Destination.isNull())
-			{
-				this.m.Destination.m.Flags.set("ContractLocation", false)
-				this.m.Destination.getSprite("selection").Visible = false;
-				this.m.Destination.setOnCombatWithPlayerCallback(null);
-			}
-
-			this.m.Home.getSprite("selection").Visible = false;
+			this.m.CultistLair.getFlags().set("ContractLocation", false);
+			this.m.CultistLair.getSprite("selection").Visible = false;
+			if (this.m.Flags.get("TurnedCultist")) this.m.CultistLair.setOnEnterCallback(null);
 		}
+		if (::LocalDavkul.live(this.m.Home)) this.m.Home.getSprite("selection").Visible = false;
+		if (::LocalDavkul.live(this.m.Target)) this.m.Target.getSprite("selection").Visible = false;
 	}
 
 	function onIsValid()
 	{
-		if (this.getCultists().getLegendary() == null) return false
-		local lvl3LairExists = false;
-		foreach (lair in  this.getCultists().getLairs()){
-			if (lair.m.Size == 3) {
-			    lvl3LairExists = true
-			}
-		}
-		return lvl3LairExists
+		if (this.m.IsActive) return ::LocalDavkul.live(this.m.Home);
+		if (!::LocalDavkul.live(this.m.CultistLair) || this.m.CultistLair.getFlags().get("ContractLocation")) return false;
+		local cultists = ::LocalDavkul.faction();
+		if (cultists == null || cultists.getLegendary() == null) return false;
+		foreach (lair in cultists.getLairs()) if (lair.m.Size == 3) return true;
+		return false;
 	}
 
 	function onSerialize( _out )
 	{
-		if (this.m.Destination != null && !this.m.Destination.isNull())
+		if (::LocalDavkul.live(this.m.Destination))
 		{
 			_out.writeU32(this.m.Destination.getID());
 		}
@@ -915,7 +939,7 @@ this.free_cultist_prisoner_contract <- this.inherit("scripts/contracts/contract"
 		{
 			_out.writeU32(0);
 		}
-		if (this.m.CultistLair != null && !this.m.CultistLair.isNull())
+		if (::LocalDavkul.live(this.m.CultistLair))
 		{
 			_out.writeU32(this.m.CultistLair.getID());
 		}
@@ -923,7 +947,7 @@ this.free_cultist_prisoner_contract <- this.inherit("scripts/contracts/contract"
 		{
 			_out.writeU32(0);
 		}
-		if (this.m.StartVillage != null && !this.m.StartVillage.isNull())
+		if (::LocalDavkul.live(this.m.StartVillage))
 		{
 			_out.writeU32(this.m.StartVillage.getID());
 		}
@@ -931,7 +955,7 @@ this.free_cultist_prisoner_contract <- this.inherit("scripts/contracts/contract"
 		{
 			_out.writeU32(0);
 		}
-		if (this.m.Target != null && !this.m.Target.isNull())
+		if (::LocalDavkul.live(this.m.Target))
 		{
 			_out.writeU32(this.m.Target.getID());
 		}
@@ -945,31 +969,11 @@ this.free_cultist_prisoner_contract <- this.inherit("scripts/contracts/contract"
 
 	function onDeserialize( _in )
 	{
-		local destination = _in.readU32();
-
-		if (destination != 0)
-		{
-			this.m.Destination = this.WeakTableRef(this.World.getEntityByID(destination));
-		}
-		local CultistLair = _in.readU32();
-
-		if (CultistLair != 0)
-		{
-			this.m.CultistLair = this.WeakTableRef(this.World.getEntityByID(CultistLair));
-		}
-		local StartVillage = _in.readU32();
-
-		if (StartVillage != 0)
-		{
-			this.m.StartVillage = this.WeakTableRef(this.World.getEntityByID(StartVillage));
-		}
-
-		local Target = _in.readU32();
-
-		if (Target != 0)
-		{
-			this.m.Target = this.WeakTableRef(this.World.getEntityByID(Target));
-		}
+		// Keep the four existing U32 fields in their original order.
+		this.m.Destination = ::LocalDavkul.resolve(_in.readU32());
+		this.m.CultistLair = ::LocalDavkul.resolve(_in.readU32());
+		this.m.StartVillage = ::LocalDavkul.resolve(_in.readU32());
+		this.m.Target = ::LocalDavkul.resolve(_in.readU32());
 		this.contract.onDeserialize(_in);
 		//save compatible
 		this.m.NobleName = this.m.Flags.get("NobleName")
@@ -981,4 +985,3 @@ this.free_cultist_prisoner_contract <- this.inherit("scripts/contracts/contract"
 	}
 
 });
-
