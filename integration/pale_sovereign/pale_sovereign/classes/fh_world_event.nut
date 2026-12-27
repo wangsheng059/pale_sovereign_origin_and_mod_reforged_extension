@@ -10,7 +10,7 @@ this.fh_world_event <- ::inherit("scripts/events/event", {
             function start( e )
             {
                 local f=::PaleSovereign.FH, k=e.m.FH_Key, link=e.m.FH_Link, spec=f.Stories[k];
-                this.Text="[img]gfx/ui/events/pale/fh_"+spec.Art+".jpg[/img]"+spec.Body;
+                this.Text="[img]gfx/ui/events/pale/fh_"+f.storyArt(spec.Art)+".jpg[/img]"+spec.Body;
                 this.Options.clear();
                 if (link!=null)
                 {
@@ -50,7 +50,7 @@ this.fh_world_event <- ::inherit("scripts/events/event", {
             function start( e )
             {
                 local spec=::PaleSovereign.FH.Stories[e.m.FH_Key];
-                this.Text="[img]gfx/ui/events/pale/fh_"+spec.Art+".jpg[/img]"+e.m.FH_Message;
+                this.Text="[img]gfx/ui/events/pale/fh_"+::PaleSovereign.FH.storyArt(spec.Art)+".jpg[/img]"+e.m.FH_Message;
             }
         });
     }

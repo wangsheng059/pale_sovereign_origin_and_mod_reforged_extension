@@ -1,4 +1,10 @@
 local F=::PaleSovereign.FH;
+F.storyArt <- function( name )
+{
+    if (::PaleSovereign.isActive() && ["c03","c04","c05","c06","c09","c10","e02","e05","e06","e07","e08","e11","e12","fallen_a"].find(name)!=null)
+        return "pale_"+name;
+    return name;
+};
 F.Stories <- {
     E1 = { Name="暗夜密约：血蝠衔来的骨牌",
         Script="fr_goblin_blood_envoy",

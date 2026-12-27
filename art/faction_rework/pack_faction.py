@@ -465,7 +465,17 @@ def insignia():
     sheet(panels,12,(73,73),'insignia')
     sheet(rows,6,(115,99),'party_caps')
     for file in sorted((ART/'masters_government').glob('*.png')):
-        export_illustration(file.stem,'government',UI/'fh'/file.with_suffix('.jpg').name,(800,320))
+        export_illustration(file.stem,'focus' if (ART/'masters_focus'/file.name).exists() else 'government',UI/'fh'/file.with_suffix('.jpg').name,(800,320))
+
+def focus():
+    entries=sorted((ART/'masters_focus').glob('*.png'))
+    assert len(entries)==19
+    for file in entries:
+        event=file.stem.startswith("pale_")
+        folder=UI/'events/pale' if event else UI/'fh'
+        filename=('fh_' if event else '')+file.stem+'.jpg'
+        export_illustration(file.stem,'focus',folder/filename,(640,256) if event else (800,320))
+    print('Verified',len(entries),'origin and government banners.')
 
 if __name__ == "__main__":
     parser=argparse.ArgumentParser()

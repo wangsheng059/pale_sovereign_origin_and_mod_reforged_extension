@@ -35,7 +35,7 @@ this.fh_commission <- ::inherit("scripts/contracts/contract", {
             {
                 local F=::PaleSovereign.FH, j=F.jobActive();
                 this.Title=this.Contract.getName();
-                if (j!=null) this.Text="[img]gfx/ui/events/pale/fh_"+F.JobTypes[j.Key].Art+".jpg[/img]"+F.jobText(j);
+                if (j!=null) this.Text="[img]gfx/ui/events/pale/fh_"+F.storyArt(F.JobTypes[j.Key].Art)+".jpg[/img]"+F.jobText(j);
             }
         });
     }
