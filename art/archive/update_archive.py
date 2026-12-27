@@ -52,39 +52,44 @@ CONTENTS = [
         ("2.2.1 · 37 坐骑、残骸徽标与 16 鞍甲库存图标（54 枚）", 96, 96), ("2.2.1 · 骑兵主动、骑术特技、状态与军情图标（47 枚）", 97, 97),
         ("2.2.1 · 深坐鞍座、握缰手臂与装备适配（46 刷）", 98, 98), ("2.2.1 · 无头骑士与墓地骑士图集（7 刷）", 99, 99),
         ("2.2.2 · 151 种坐骑变体总览（八大种类 v0–v3）", 100, 102), ("2.2.2 · 独角兽长角穿甲、112 变体图标与 144 残骸", 103, 103),
-        ("V4.0 · 6 把骑枪、12 刷战场图集与技能图标", 104, 104), ("V4.0 · 13 套自制身甲的中箭 / 中标枪尸体覆盖层（26 刷）", 105, 105),
+        ("V4.5 · 6 把骑枪、12 刷战场图集与技能图标", 104, 104), ("V4.5 · 13 套自制身甲的中箭 / 中标枪尸体覆盖层（26 刷）", 105, 105),
         ("补收 · 升阶动画粒子（20 张）、冲锋/俯冲落点标记与画布", 106, 106)]),
-    ("五、现行实装 · V4.0 飞行单位与飞行骑兵系统", [
-        ("V4.0 · 飞行系统 2K 战斗载入油画（新增 5 张，总计 86 张）", 107, 107),
-        ("V4.0 · P5 大地图叙事事件油画横幅（全 43 张 · 640×256）", 108, 112),
-        ("V4.0 · 27 种飞行坐骑（108 变体）、残骸与营地分层表（24 张）", 113, 116),
-        ("V4.0 · 15 套三维像素锁定翼铠（1,080 刷）、图标与 864 营地层", 117, 118),
-        ("V4.0 · 12 种飞行巨兽/炎翼 Boss、大地图棋子、宠物与朝向头像", 119, 120),
-        ("V4.0 · 三阵营飞行骑手军备、5 套标本护甲升级、龙盾与战利品", 121, 122),
-        ("V4.0 · 89 枚飞行技能/状态图标、军情姿态徽标与 12 项粒子特效", 123, 124),
-        ("V4.0 · 飞行系统原分辨率战场图集总览与 P1 基准测试集", 125, 125),
-        ("V4.0 · 飞行系统勇士可缚之魂扩展（#26–#30）与咒蚀/失衡魂印", 126, 126)]),
+    ("五、现行实装 · V4.5 飞行单位与飞行骑兵系统", [
+        ("V4.5 · 飞行系统 2K 战斗载入油画（新增 5 张，总计 86 张）", 107, 107),
+        ("V4.5 · P5 大地图叙事事件油画横幅（全 43 张 · 640×256）", 108, 112),
+        ("V4.5 · 27 种飞行坐骑（108 变体）、残骸与营地分层表（24 张）", 113, 116),
+        ("V4.5 · 15 套三维像素锁定翼铠（1,080 刷）、图标与 864 营地层", 117, 118),
+        ("V4.5 · 12 种飞行巨兽/炎翼 Boss、大地图棋子、宠物与朝向头像", 119, 120),
+        ("V4.5 · 三阵营飞行骑手军备、5 套标本护甲升级、龙盾与战利品", 121, 122),
+        ("V4.5 · 89 枚飞行技能/状态图标、军情姿态徽标与 12 项粒子特效", 123, 124),
+        ("V4.5 · 飞行系统原分辨率战场图集总览与 P1 基准测试集", 125, 125),
+        ("V4.5 · 飞行系统勇士可缚之魂扩展（#26–#30）与咒蚀/失衡魂印", 126, 126)]),
+    ("六、整合模组 · 视觉兼容", [
+        ("魔化角饰、十枚技能浮现图标与大地图形象映射", 127, 127)]),
 ]
 
 BOOKMARKS = [
-    [2, "V4.0 · 6 把骑枪：库存图标、战场图集（12 刷）与技能图标", 104],
+    [2, "V4.5 · 6 把骑枪：库存图标、战场图集（12 刷）与技能图标", 104],
     [3, "pale_lances.brush / pale_lance_icons.brush", 104],
-    [2, "V4.0 · 13 套自制身甲的中箭 / 中标枪尸体覆盖层（pale_corpse_marks · 26 刷）", 105],
+    [2, "V4.5 · 13 套自制身甲的中箭 / 中标枪尸体覆盖层（pale_corpse_marks · 26 刷）", 105],
     [2, "补收 · 升阶动画粒子（20 张）、冲锋/俯冲落点标记与空白画布", 106],
-    [1, "五、现行实装 · V4.0 飞行单位与飞行骑兵系统", 107],
-    [2, "V4.0 · 飞行系统 2K 战斗载入油画（新增 5 张 · 2560×1440）", 107],
-    [2, "V4.0 · P5 大地图叙事事件油画横幅（全 43 张 · 640×256）", 108],
-    [2, "V4.0 · 27 种飞行坐骑（108 变体）、残骸与 24 张营地分层表", 113],
+    [1, "五、现行实装 · V4.5 飞行单位与飞行骑兵系统", 107],
+    [2, "V4.5 · 飞行系统 2K 战斗载入油画（新增 5 张 · 2560×1440）", 107],
+    [2, "V4.5 · P5 大地图叙事事件油画横幅（全 43 张 · 640×256）", 108],
+    [2, "V4.5 · 27 种飞行坐骑（108 变体）、残骸与 24 张营地分层表", 113],
     [3, "双足飞龙类（5 种）与 T5 冥渊骨龙", 113],
     [3, "巨鹰类（6 种）与腐鹫类（2 种）", 114],
     [3, "狮鹫类（5 种）与飞马类（5 种）", 115],
     [3, "巨蝠类（3 种）与 24 张营地整备分层表", 116],
-    [2, "V4.0 · 15 套三维像素锁定翼铠（1,080 刷）、库存图标与 864 营地预览层", 117],
-    [2, "V4.0 · 12 种独立飞行巨兽 / 炎翼飞龙双阶段 Boss、大地图棋子与宠物/头像", 119],
-    [2, "V4.0 · 三阵营飞行骑手专属军备、5 套标本护甲升级、龙鳞盾与锻造素材", 121],
-    [2, "V4.0 · 89 枚飞行技能/状态图标、军情姿态徽标与 12 项手绘粒子特效", 123],
-    [2, "V4.0 · 飞行系统原分辨率图集总览与 P1 四态基准测试集", 125],
-    [2, "V4.0 · 飞行系统勇士可缚之魂扩展（#26–#30）与咒蚀/失衡魂印（14 枚）", 126],
+    [2, "V4.5 · 15 套三维像素锁定翼铠（1,080 刷）、库存图标与 864 营地预览层", 117],
+    [2, "V4.5 · 12 种独立飞行巨兽 / 炎翼飞龙双阶段 Boss、大地图棋子与宠物/头像", 119],
+    [2, "V4.5 · 三阵营飞行骑手专属军备、5 套标本护甲升级、龙鳞盾与锻造素材", 121],
+    [2, "V4.5 · 89 枚飞行技能/状态图标、军情姿态徽标与 12 项手绘粒子特效", 123],
+    [2, "V4.5 · 飞行系统原分辨率图集总览与 P1 四态基准测试集", 125],
+    [2, "V4.5 · 飞行系统勇士可缚之魂扩展（#26–#30）与咒蚀/失衡魂印（14 枚）", 126],
+    [1, "六、整合模组 · 视觉兼容", 127],
+    [2, "魔化角饰、技能浮现图标与大地图形象映射", 127],
+    [3, "pale_integrated_overlays.brush / pale_world_figure_compat.brush", 127],
 ]
 
 # Bookmarks an earlier hand edit left pointing nowhere.
@@ -121,7 +126,7 @@ class Sheet:
             self.text(44, 92, lead, 9.8, MUTED, width=936)
             self.rule(102)
             self.rule(676)
-            self.text(44, 695, "战场兄弟 · 亡灵主宰起源和重铸扩展美术总档案（V4.0 纯现行版）", 9.5, MUTED)
+            self.text(44, 695, "战场兄弟 · 亡灵主宰起源和重铸扩展美术总档案（V4.5 纯现行版）", 9.5, MUTED)
             self.text(980, 695, f"{number:03d}", 10.5, GOLD, "b", right=True)
 
     def text(self, x, y, s, size=9, color=TEXT, font="r", right=False, center=False, width=None):
@@ -185,7 +190,7 @@ def caption(s, x, y, rel, note, max_w=None):
 
 
 def lances(doc):
-    s = Sheet(doc, 104, "亡灵主宰 · V4.0 骑枪武器系统 · 库存图标、战场图集与技能图标", "6 把骑枪：库存大小图标、常规 / 沾血战场贴图与两个主动技能",
+    s = Sheet(doc, 104, "亡灵主宰 · V4.5 骑枪武器系统 · 库存图标、战场图集与技能图标", "6 把骑枪：库存大小图标、常规 / 沾血战场贴图与两个主动技能",
               "每把依次为 70×140 库存大图、70×70 小图、战场常规与 _bloodied 沾血态；明暗双底核对轮廓。图集存储时上下翻转，此处均已翻回正立。")
     atlas, own = Image.open(GFX / "pale_lances_atlas.png").convert("RGBA"), brushes("pale_lances")
     for i, (key, name) in enumerate(LANCES):
@@ -218,7 +223,7 @@ def corpse_marks(doc):
     names = {"monk_robe": "苦修链衬僧袍", "battle_monk_coat": "圣战银纹鳞袍", "witch_coat": "猎巫人银扣大衣", "inquisitor_coat": "审判官精甲风衣",
              "oath_hauberk": "圣教铭誓重锁甲", "paladin_plate": "圣殿祝圣板锁甲", "exemplar_plate": "圣光裁决全身板甲", "priest_vestment": "圣职祝圣祭袍",
              "cardinal_plate": "枢机金丝法袍甲", "cardinal_vestment": "枢机圣焰金袍", "eternal_plate": "圣廷永昼板甲", "judgement_coat": "断罪银扣猎魔风衣"}
-    s = Sheet(doc, 105, "亡灵主宰 · V4.0 自制身甲尸体覆盖层 · pale_corpse_marks.brush", "13 套自制身甲倒地贴图：原样、中箭（_arrows）与中标枪（_javelin）",
+    s = Sheet(doc, 105, "亡灵主宰 · V4.5 自制身甲尸体覆盖层 · pale_corpse_marks.brush", "13 套自制身甲倒地贴图：原样、中箭（_arrows）与中标枪（_javelin）",
               "圣教军 12 套与镀金骨骸。箭、枪借用原版 bust_body_01 / 05 / 09 的同画布覆盖层，按原锚点叠在本模组的倒地护甲上；缺这两张会使死亡流程中断。")
     marks, atlas = brushes("pale_corpse_marks"), Image.open(GFX / "pale_corpse_marks.png").convert("RGBA")
     sheets = [(brushes(n), Image.open(GFX / f"{n}.png").convert("RGBA")) for n in ("pale_crusader_gear", "pale_crusader_boss_gear", "pale_field_art")]
@@ -249,7 +254,7 @@ def corpse_marks(doc):
 
 def leftovers(doc):
     s = Sheet(doc, 106, "亡灵主宰 · 升阶粒子与地面冲锋/俯冲落点标记", "升阶动画粒子（5 类 × 4 色）、冲锋与空中俯冲/飞跃落点标记（14 刷）及空白画布",
-              "粒子由 pale_promotion.js 与第 66 页的法阵叠加播放；pale_charge_marks.brush 同时承载地面冲锋与 V4.0 飞行俯冲 / 飞跃障碍地面标记。")
+              "粒子由 pale_promotion.js 与第 66 页的法阵叠加播放；pale_charge_marks.brush 同时承载地面冲锋与 V4.5 飞行俯冲 / 飞跃障碍地面标记。")
     kinds = [("rays", "光芒", 124), ("wave", "冲击波", 124), ("pillar", "光柱", 62), ("star", "星芒", 72), ("mote", "光点", 48)]
     s.box((44, 114, 640, 664))
     for row, color in enumerate(("cyan", "gold", "green", "violet")):
@@ -286,11 +291,11 @@ def leftovers(doc):
 
 
 # ---------------------------------------------------------------------------
-# Section 五 (Pages 107–125): V4.0 Flight Units & Flying Cavalry System
+# Section 五 (Pages 107–125): V4.5 Flight Units & Flying Cavalry System
 # ---------------------------------------------------------------------------
 
 def flight_loading_2k(doc):
-    s = Sheet(doc, 107, "五、现行实装 · V4.0 飞行单位与飞行骑兵系统 · 2K 战斗载入油画",
+    s = Sheet(doc, 107, "五、现行实装 · V4.5 飞行单位与飞行骑兵系统 · 2K 战斗载入油画",
               "新增 5 张 2K 暗色中世纪叙事战斗载入图（2560×1440 Progressive 4:4:4 JPG）",
               "沿用 1.7.12 边缘保护柔化校准基线（1080p 比对亮度中位 70–75、LapRMS 10–15），零贴纸剪贴，全数按 2K 原分辨率嵌入。")
     screens = [
@@ -326,7 +331,7 @@ def flight_p5_banners(doc):
     for pg_i in range(5):
         chunk = evts[pg_i * 9 : (pg_i + 1) * 9]
         t_str, l_str = group_titles[pg_i]
-        s = Sheet(doc, 108 + pg_i, "五、现行实装 · V4.0 飞行系统 · P5 大地图叙事事件横幅", t_str, l_str)
+        s = Sheet(doc, 108 + pg_i, "五、现行实装 · V4.5 飞行系统 · P5 大地图叙事事件横幅", t_str, l_str)
         for j, ev in enumerate(chunk):
             c, r = j % 3, j // 3
             x0 = 44 + c * 316
@@ -385,7 +390,7 @@ def _draw_mount_species_card(s, x0, y0, w, h, m_atl, m_own, w_atl, w_own, mid, z
 
 def flight_mounts_pages(doc):
     # Page 113: Wyverns (5) + T5 Bone Dragon (1)
-    s = Sheet(doc, 113, "五、现行实装 · V4.0 飞行坐骑图鉴（一）· 双足飞龙类与 T5 冥渊骨龙",
+    s = Sheet(doc, 113, "五、现行实装 · V4.5 飞行坐骑图鉴（一）· 双足飞龙类与 T5 冥渊骨龙",
               "5 种双足飞龙（T2 幼龙 / T3 巨兽 / T4 冥铁骸骨飞龙）与 T5 终阶真龙「冥渊骨龙」（各 4 变体）",
               "每卡依次展示收翼驻地态、展翼悬空态（_air）、无鞍侧卧残骸与 v0–v3 四枚朝左 70×70 库存图标（轮廓锁定 IoU ≥ 0.97）。")
     wy_atl, wy_own = Image.open(GFX / "pale_mounts_wyvern.png").convert("RGBA"), brushes("pale_mounts_wyvern")
@@ -407,7 +412,7 @@ def flight_mounts_pages(doc):
         _draw_mount_species_card(s, 44 + (i % 3) * 316, 114 + (i // 3) * 276, 304, 266, ma, mo, wa, wo, mid, zh)
 
     # Page 114: Raptors (6) & Vultures (2)
-    s = Sheet(doc, 114, "五、现行实装 · V4.0 飞行坐骑图鉴（二）· 巨鹰类与腐鹫类",
+    s = Sheet(doc, 114, "五、现行实装 · V4.5 飞行坐骑图鉴（二）· 巨鹰类与腐鹫类",
               "6 种巨鹰（驯化 / 沙漠 / 驯化寒岭 / 黄金 / 亡灵 / 骸骨）与 2 种腐鹫（葬沙腐鹫 / 焦骨腐鹫）",
               "全部采用 16:9 宽幅母图（1820×1024）制作，展翼翼展达 275–295 px，双目正偏 3/4 透视清晰且骑手双姿态零遮脸。")
     rv_atl, rv_own = Image.open(GFX / "pale_mounts_raptor_vulture.png").convert("RGBA"), brushes("pale_mounts_raptor_vulture")
@@ -420,7 +425,7 @@ def flight_mounts_pages(doc):
         _draw_mount_species_card(s, 44 + (i % 4) * 236, 114 + (i // 4) * 276, 226, 266, rv_atl, rv_own, rv_w_atl, rv_w_own, mid, zh)
 
     # Page 115: Gryphons (5) & Bespoke Bretonnian Pegasus (5)
-    s = Sheet(doc, 115, "五、现行实装 · V4.0 飞行坐骑图鉴（三）· 狮鹫类与飞马类",
+    s = Sheet(doc, 115, "五、现行实装 · V4.5 飞行坐骑图鉴（三）· 狮鹫类与飞马类",
               "5 种狮鹫（驯化 / 皇家 / 圣廷 / 亡灵 / 冥骸）与 5 种巴托尼亚风格全生物定制飞马（含专属侧卧残骸）",
               "飞马类全部采用 16:9 宽幅完整生物母图定制（飞马 / 皇家飞马 / 无角圣廷飞马 / 亡灵飞马 / 无腿骸骨飞马，展翼 235–264 px，双态零遮脸）。")
     pg_atl, pg_own = Image.open(GFX / "pale_mounts_pegasus_gryphon.png").convert("RGBA"), brushes("pale_mounts_pegasus_gryphon")
@@ -435,9 +440,9 @@ def flight_mounts_pages(doc):
         _draw_mount_species_card(s, 44 + (i % 5) * 188, 114 + (i // 5) * 276, 180, 266, pg_atl, pg_own, pg_w_atl, pg_w_own, mid, zh)
 
     # Page 116: Giant Bats (3) + All 24 Camp Preview Family Sheets (`flight_<family>_v0..v3.png`)
-    s = Sheet(doc, 116, "五、现行实装 · V4.0 飞行坐骑图鉴（四）· 巨蝠类与 24 张营地整备分层表",
+    s = Sheet(doc, 116, "五、现行实装 · V4.5 飞行坐骑图鉴（四）· 巨蝠类与 24 张营地整备分层表",
               "3 种巨蝠（暗洞巨蝠 / 猎空巨蝠 / 血翼巨蝠）及六大飞行坐骑种类 v0–v3 营地整备面板表（172×148 零越界）",
-              "营地预览表每坐骑 10 槽（驻地/翼伤/展翼悬空前后层），同时供营地坐骑面板与 V4.0 坐骑升阶/缚骨重塑动画高分合成调用。")
+              "营地预览表每坐骑 10 槽（驻地/翼伤/展翼悬空前后层），同时供营地坐骑面板与 V4.5 坐骑升阶/缚骨重塑动画高分合成调用。")
     for i, (mid, zh) in enumerate((("cave_bat", "T1 暗洞巨蝠"), ("sky_hunter_bat", "T2 猎空巨蝠"), ("vampiric_bat_mount", "T3 血翼巨蝠"))):
         _draw_mount_species_card(s, 44 + i * 316, 114, 304, 232, be_atl, be_own, be_w_atl, be_w_own, mid, zh)
 
@@ -461,7 +466,7 @@ def flight_bardings_pages(doc):
     register_glob("ui/mounts/preview/*_front*.png")
     register_glob("ui/items/mounts/armor/pale_marmor_*.png")
 
-    s = Sheet(doc, 117, "五、现行实装 · V4.0 三维像素锁定翼铠系统（一）· 15 套翼铠图标与营地层",
+    s = Sheet(doc, 117, "五、现行实装 · V4.5 三维像素锁定翼铠系统（一）· 15 套翼铠图标与营地层",
               "12 套飞兽专属三维翼铠（v0–v3 共 96 枚图标）+ 3 套巴托尼亚飞马三维定制翼铠（共 1,080 刷）",
               "全部基于同源无甲坐骑母图做像素锁定三维提取（躯干 IoU ≥ 0.97，零局部贴片拼合），具备真实 _damaged 战损缺口、驻地/_air 双态及 864 张 172×148 营地预览层。")
     canonical_12 = [
@@ -501,7 +506,7 @@ def flight_bardings_pages(doc):
         s.text(cx + 54, 650, clbl, 7.8, TEXT, "b", center=True, width=106)
 
     # Page 118: All 4 `pale_marmor_*.png` 4096x2048 Full-Resolution Upright Barding Atlases
-    s = Sheet(doc, 118, "五、现行实装 · V4.0 三维像素锁定翼铠系统（二）· 四大翼铠原分辨率战场图集",
+    s = Sheet(doc, 118, "五、现行实装 · V4.5 三维像素锁定翼铠系统（二）· 四大翼铠原分辨率战场图集",
               "四大翼铠图集（192 + 224 + 320 + 344 = 1,080 刷，0 历史遗留程序化贴图，全正立原尺寸嵌入）",
               "全部通过 SDBM64 哈希、严格 EOF、0 UV 重叠、0 绿/洋红溢色与 0 白边校验。")
     marmor_sheets = [
@@ -519,7 +524,7 @@ def flight_bardings_pages(doc):
 
 def flight_solos_world_pets_pages(doc):
     # Page 119: 11 Wild Solo Flyers + Multi-Phase Flamewing Wyvern Boss (P1 + P2 = 72 brushes) + 4 Beast Atlases
-    s = Sheet(doc, 119, "五、现行实装 · V4.0 独立飞行巨兽与黑金字塔炎翼飞龙领主",
+    s = Sheet(doc, 119, "五、现行实装 · V4.5 独立飞行巨兽与黑金字塔炎翼飞龙领主",
               "11 种原生朝左荒野/亡灵飞行生物（各 35 刷）+ 炎翼双足飞龙领主双阶段（72 刷）",
               "独立飞行野兽全部去除马鞍与缰绳，按原版野兽朝左规范烘焙（含驻地、_air、_wingdmg、_dead 及中箭/中标枪尸体层）。")
     wb_atl, wb_own = Image.open(GFX / "pale_wyvern_beasts.png").convert("RGBA"), brushes("pale_wyvern_beasts")
@@ -553,7 +558,7 @@ def flight_solos_world_pets_pages(doc):
         s.text(x0 + 8, y0 + 168, skey, 7.5, MUTED, width=210)
 
     # Page 120: 10 World-Map `figure_*` Tokens + 44 Pet `70x70` Icons + 50 Orientation `70x70` Portraits
-    s = Sheet(doc, 120, "五、现行实装 · V4.0 大地图飞行部队棋子、44 枚宠物图标与 50 枚行动条头像",
+    s = Sheet(doc, 120, "五、现行实装 · V4.5 大地图飞行部队棋子、44 枚宠物图标与 50 枚行动条头像",
               "10 枚大地图漫游飞兽棋子（4 套 world 图集）+ 11 系驯养飞宠（v0–v3）+ 50 枚 70×70 朝向头像",
               "大地图 figure_* 棋子边缘做抗光晕亮度钳制，深色森林/雪原无白边；驯兽与死灵缚魂飞宠共享 v0–v3 外观变体。")
     s.box((44, 114, 980, 250))
@@ -617,7 +622,7 @@ def flight_gear_taxidermy_loot_pages(doc):
     register_glob("ui/items/consumables/*.png")
 
     # Page 121: Enemy Flying Rider Gear Atlases (`pale_orc_flight`, `pale_orc_flight_corpse_marks`, `pale_noble_flight`, `pale_goblin_flight`)
-    s = Sheet(doc, 121, "五、现行实装 · V4.0 三阵营飞行骑手专属军备图集与尸体箭枪覆盖层",
+    s = Sheet(doc, 121, "五、现行实装 · V4.5 三阵营飞行骑手专属军备图集与尸体箭枪覆盖层",
               "兽人萨满/翼袭手/飞龙骑手与飞龙毒骨标枪（52+8 刷）、贵族飞马/狮鹫骑士（36 刷）与地精蝠骑手（12 刷）",
               "严格区分绿皮躯干朝左与手持武器/人类贵族原生朝右规范；兽人萨满长袍配套 8 刷 _dead_arrows / _dead_javelin 防崩溃覆盖层。")
     gear_atlases = [
@@ -654,7 +659,7 @@ def flight_gear_taxidermy_loot_pages(doc):
         s.text(rx + 35, 654, rlbl, 7.2, TEXT, center=True, width=74)
 
     # Page 122: 3 Taxidermy Atlases (`48 + 78 + 210 = 336` brushes) + 5 Upgrade Icons + 13 Crafting Materials
-    s = Sheet(doc, 122, "五、现行实装 · V4.0 标本护甲升级、龙鳞重盾与 13 种飞兽锻造素材",
+    s = Sheet(doc, 122, "五、现行实装 · V4.5 标本护甲升级、龙鳞重盾与 13 种飞兽锻造素材",
               "5 套飞兽标本护甲升级（前后统一世界坐标 1:1 锁缝切分）+ 2 面龙盾 + 13 种战利品与药水",
               "护甲升级先按人类胸甲全宽统一拟合，再做 bust_head_01 下颌避让与前后层拆分，确保双肩饱满贴合且零遮挡胡须/面甲。")
     tax_atlases = [
@@ -697,7 +702,7 @@ def flight_gear_taxidermy_loot_pages(doc):
 
 def flight_skills_and_vfx_pages(doc):
     # Page 123: All 89 Flight Skill/Status PNGs (`50` active/status + `38` Rec.601 `_sw` + `pale_grounded`) + 5 Stance/Intel UI Icons
-    s = Sheet(doc, 123, "五、现行实装 · V4.0 飞行技能、状态与大地图军情图标全集",
+    s = Sheet(doc, 123, "五、现行实装 · V4.5 飞行技能、状态与大地图军情图标全集",
               "51 枚 56×56 主动技能与状态图标 + 38 枚 Rec.601（1.00）禁用态 _sw + 5 枚军情/姿态徽标",
               "所有技能均同步打包进 6 套 pale_flight*_icons.brush（共 110 刷，含施放飘字 Overlay、20×20 血条 IconMini 与 46×46 行动条头像）。")
     flight_sk_all = sorted(
@@ -747,7 +752,7 @@ def flight_skills_and_vfx_pages(doc):
         s.text(ux + 22, 620 + (ui_i % 2) * 14, ulbl, 7.0, TEXT, center=True, width=56)
 
     # Page 124: 6 `pale_flight*_icons.png` Atlases + 3 `pale_flight*_fx.png` Atlases (12 Painted VFX + Shadows/Nets)
-    s = Sheet(doc, 124, "五、现行实装 · V4.0 图标浮现图集（6 张）与战场粒子特效图集（3 张）",
+    s = Sheet(doc, 124, "五、现行实装 · V4.5 图标浮现图集（6 张）与战场粒子特效图集（3 张）",
               "6 套 Overlay / IconMini 图标图集（110 刷）与 3 套手绘战场粒子特效图集（42 刷）",
               "火焰吐息、图腾绿芒、毒液飞溅、腐鹫余烬、蝠啸声波、寒鸦冰雾与黑曜碎块均由原生黑底母图无损软提取 Alpha。")
     icon_sheets_6 = [
@@ -779,7 +784,7 @@ def flight_skills_and_vfx_pages(doc):
 
 def flight_atlases_and_p1_test_page(doc):
     # Page 125: Remaining Full-Resolution Mount/Beast/World Atlases + P1 4-State Test Harness Entities (`g11`)
-    s = Sheet(doc, 125, "五、现行实装 · V4.0 坐骑/残骸/巨兽原分辨率图集总览与 P1 基准测试集",
+    s = Sheet(doc, 125, "五、现行实装 · V4.5 坐骑/残骸/巨兽原分辨率图集总览与 P1 基准测试集",
               "14 张飞行坐骑、残骸与巨兽原分辨率图集（全正立嵌入）+ P1 四态自动化验收基准测试集",
               "所有战场图集均按原像素流无损嵌入 PDF，可放大至 400% 审阅羽翼描边；底部收录 g11 自动化四态测试基准图集与测试图标。")
     core_atlases = [
@@ -829,7 +834,7 @@ def flight_atlases_and_p1_test_page(doc):
 
 
 def flight_soul_medallions_page(doc):
-    s = Sheet(doc, 126, "五、现行实装 · V4.0 飞行系统勇士可缚之魂扩展（#26–#30）与衍生状态",
+    s = Sheet(doc, 126, "五、现行实装 · V4.5 飞行系统勇士可缚之魂扩展（#26–#30）与衍生状态",
               "5 枚飞行强敌可缚之魂勋章（#26–#30）+ 2 枚衍生减益魂印（各含彩色与 Rec.601 _sw 禁用态 · 共 14 枚 56×56）",
               "采用暗黑奇幻青铜圆环配幽绿魂火/剧毒/雷芒手绘（52×52 标准圆径居中于 56×56 画布，外缘 0 绿溢色、0 白边），总可缚之魂扩充至 30 项。")
     souls_7 = [
@@ -863,6 +868,46 @@ def flight_soul_medallions_page(doc):
         s.text(tx, y0 + 102, f"56×56 RGBA · SHA256 {sha(GFX / f'skills/{stem}.png')}  |  _sw SHA256 {sha(GFX / f'skills/{stem}_sw.png')}", 7.6, GREEN, width=mw)
 
 
+def integrated_overlays(doc):
+    s = Sheet(doc, 127, "六、整合模组 · 剑宗首徒及大地图形象",
+              "魔化角饰与十枚技能浮现图标",
+              "魔化沿用技能的深红染色。技能栏与战场浮现使用同一套图案，十枚技能图标均取自整合包中的现有原图。")
+    stem = "pale_integrated_overlays"
+    tex = Image.open(GFX / (stem + ".png")).convert("RGBA")
+    entries = brushes(stem)
+    register_rel(stem + ".png")
+    horn = upright(tex, entries["xxhorn_1"])
+    s.box((44, 118, 980, 270))
+    s.box((56, 130, 282, 258), FIELD)
+    s.image(horn, (67, 137, 271, 249))
+    s.box((292, 130, 468, 258), LIGHT)
+    s.image(horn, (318, 162, 442, 226))
+    s.text(492, 151, "魔化 · xxhorn_1", 13, GOLD, "b")
+    s.text(492, 175, "原始角饰保留透明间隙，纹理为 124 × 64，游戏中显示为 62 × 32。", 10, TEXT)
+    s.text(492, 196, "以 104 × 142 人物画布定位，角根位于眼部特效上方 3 像素。", 10, TEXT)
+    s.text(492, 223, "技能使用 #7D0000 染色。此处展示的是引擎着色前的纹理。", 9.1, MUTED)
+    s.text(492, 244, "art/integration_overlays/xxhorn_1_source.png", 8.8, GREEN)
+    names = [
+        ("sb2_chokentoss", "窒息翻腾"), ("sb_acciattack", "偶然性攻击"), ("sb_backstab", "背刺"),
+        ("sb_beartrap", "捕熊陷阱"), ("sb_devablow", "毁灭打击"), ("sb_gale", "疾风断"),
+        ("sb_judo", "柔道摔"), ("sb_multishot", "多重箭"), ("sb_pull", "万象天引"), ("sb_stormfury", "暴风斩")
+    ]
+    for i, (skill, label) in enumerate(names):
+        x, y = 44 + 189 * (i % 5), 282 + 119 * (i // 5)
+        key = "pale_" + skill
+        s.box((x, y, x + 180, y + 109))
+        s.image(upright(tex, entries[key]), (x + 62, y + 9, x + 118, y + 65))
+        s.text(x + 90, y + 81, label, 10, TEXT, "b", center=True)
+        s.text(x + 90, y + 98, key, 8.5, MUTED, center=True, width=170)
+    s.box((44, 525, 980, 660))
+    s.text(60, 547, "图集与兼容资源", 10.8, GOLD, "b")
+    s.text(60, 569, "pale_integrated_overlays.png  ·  512 × 512  ·  11 个图案  ·  SHA-256 前 16 位 " + sha(GFX / (stem + ".png")), 9.4, TEXT)
+    s.text(60, 589, "pale_world_figure_compat.brush  ·  大地图形象沿用原版 world_entity_0.png 中的五个区域。", 9.4, TEXT)
+    s.text(60, 612, "野蛮人、蛮王和精锐重甲骷髅分别使用 figure_wildman_03、figure_wildman_04 和 figure_skeleton_03。", 9.2, MUTED)
+    s.text(60, 632, "南方形象目录中的两个旧名称分别对应 figure_southern_01_12 和 figure_southern_02_12。", 9.2, MUTED)
+    s.file(stem + ".png", (837, 536, 956, 655), flip=True)
+
+
 def cover(doc, count, pages, art):
     s = Sheet(doc)
     s.text(44, 50, "战场兄弟", 11, GOLD, "b")
@@ -870,9 +915,9 @@ def cover(doc, count, pages, art):
     s.text(44, 157, "亡灵主宰起源和重铸扩展", 20, TEXT, "b")
     s.text(44, 232, "美术总档案", 38, TEXT, "b")
     s.text(44, 272, "亡灵主宰 × 地面与飞行骑兵系统 × 背景专属特技", 13.5, TEXT, "b")
-    s.text(44, 303, "含 37 地面坐骑 + 27 飞行坐骑（259 变体）、31 套鞍甲/翼铠、19 飞行单位、圣教军与古堡视觉", 8.8, MUTED, width=365)
-    s.text(44, 323, "已整理移除全部历史旧版、过时程序化占位与原始预览附件", 9, MUTED)
-    s.text(44, 345, "本次收入 · V4.0 飞行单位与飞行骑兵全量原生重绘 + 43 幅 P5 事件油画", 9.8, GREEN, "b", width=365)
+    s.text(44, 303, "37 款地面坐骑、27 款飞行坐骑、259 种变体、31 套鞍甲及翼铠", 8.8, MUTED, width=365)
+    s.text(44, 323, "含 19 个新战术单位、43 幅飞行事件横幅及圣教军与古堡美术", 9, MUTED)
+    s.text(44, 345, "V4.5  ·  飞行骑兵、魔化角饰与整合技能图标", 9.8, GREEN, "b", width=365)
     s.box((412, 98, 980, 443))
     s.p.insert_image(fitz.Rect(422, 108, 970, 433), stream=art, keep_proportion=True)
     s.text(420, 467, "亡灵主宰 · 起源载入主视觉（pale_sovereign_loading.jpg）", 9.5, MUTED)
@@ -881,7 +926,7 @@ def cover(doc, count, pages, art):
         s.text(x, 570, f"{n:,}", 30, color, "b")
         s.text(x, 594, note, 9.5, MUTED)
     s.rule(633)
-    s.text(44, 669, f"收录截至 {datetime.date.today()} · 亡灵主宰 V4.0（64 陆空坐骑 / 259 变体 / 31 鞍甲翼铠 / 78 套 .brush 共 6,368 刷 / 43 幅 P5 事件横幅）· 附 asset_index.json", 8.8, MUTED)
+    s.text(44, 669, f"收录截至 {datetime.date.today()} · 亡灵主宰 V4.5（64 陆空坐骑 / 259 变体 / 31 鞍甲翼铠 / 87 套 .brush 含原版派生和兼容映射 / 43 幅 P5 事件横幅）· 附 asset_index.json", 8.8, MUTED)
     s.text(980, 666, "查阅目录 →", 10.5, GOLD, "b", right=True)
     return [((880, 646, 992, 684), 1)]
 
@@ -903,12 +948,12 @@ def contents(doc, count, pages):
                 links.append(((x - 2, y - 11, right, y + 3), first - 1))
                 y += 15.2
             y += 11.5
-    s.box((534, 598, 980, 668))
-    s.text(546, 616, f"共收录 {count:,} 项现行实装资产，合计 {pages} 页。", 10.0, TEXT, "b")
-    s.text(546, 634, "载入图、古堡全景与战场图集均按原分辨率嵌入，可放大审阅。", 9.0, MUTED)
-    s.text(546, 651, "内嵌 asset_index.json（含 SHA-256） · 刷新脚本：mod_src/art/archive/update_archive.py", 9.0, MUTED)
+    s.box((44, 598, 490, 668))
+    s.text(56, 616, f"共收录 {count:,} 项现行实装资产，合计 {pages} 页。", 10.0, TEXT, "b")
+    s.text(56, 634, "载入图、古堡全景与战场图集均按原分辨率嵌入，可放大审阅。", 9.0, MUTED)
+    s.text(56, 651, "内嵌 asset_index.json（含 SHA-256） · 刷新脚本：mod_src/art/archive/update_archive.py", 9.0, MUTED)
     s.rule(676)
-    s.text(44, 695, "战场兄弟 · 亡灵主宰起源和重铸扩展美术总档案（V4.0 纯现行版）", 9.5, MUTED)
+    s.text(44, 695, "战场兄弟 · 亡灵主宰起源和重铸扩展美术总档案（V4.5 纯现行版）", 9.5, MUTED)
     s.text(980, 695, "002", 10.5, GOLD, "b", right=True)
     return links
 
@@ -938,6 +983,7 @@ def main():
         flight_skills_and_vfx_pages,
         flight_atlases_and_p1_test_page,
         flight_soul_medallions_page,
+        integrated_overlays,
     ):
         draw(tail)
     new = {p.relative_to(ROOT).as_posix(): p for p in used}
@@ -980,7 +1026,7 @@ def main():
         page_count=pages,
         asset_count=len(assets),
         assets=assets,
-        version="pale_sovereign V4.0 (Flight Units & Flying Cavalry Full Repaint + 43 P5 Event Banners + 151 Ground & 108 Flying Mount Variants) / mod_local_rules 1.6.20+",
+        version="pale_sovereign V4.5 (Flight and Cavalry + 43 Event Banners + 151 Ground and 108 Flying Mount Variants + Integrated Overlays) / mod_local_rules 1.6.20+",
     )
     doc.embfile_del("asset_index.json")
     doc.embfile_add("asset_index.json", json.dumps(index, ensure_ascii=False, indent=1).encode(), filename="asset_index.json")
