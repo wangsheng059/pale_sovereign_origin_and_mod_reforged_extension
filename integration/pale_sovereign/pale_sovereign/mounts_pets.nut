@@ -1662,8 +1662,7 @@ P.hourlyPetAndArmorTick <- function( _hours = 1 )
                 changed = true;
             if (changed)
             {
-                M.saveRecord(bro, rec);
-                M.syncRider(bro);
+                M.updateBoundRecord(bro, rec);
             }
         }
     }
@@ -1754,8 +1753,7 @@ P.dailyLivingMaintenance <- function( _today = null )
             local rec = M.getBoundRecord(bro);
             if (rec != null && healLiving(rec))
             {
-                M.saveRecord(bro, rec);
-                M.syncRider(bro);
+                M.updateBoundRecord(bro, rec);
             }
         }
     }

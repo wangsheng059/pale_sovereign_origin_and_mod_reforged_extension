@@ -79,6 +79,20 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             local bound1 = M.getBoundRecord(bro);
             c.ok(bound1 != null && bound1.UID == mRec1.UID && bound1.ArmorUID == aRec1.UID && bound1.Rides == true, "bro bound to mRec1 with aRec1");
 
+            local ev = ::World.Events.getEvent("event.pale_evt_mentor_groom_saddles");
+            local worn = M.cloneRecord(bound1);
+            worn.Dur = 20;
+            worn.ArmorVal = 8;
+            M.updateBoundRecord(bro, worn);
+            local entry = ev.collectOwnedMountRecords(@(r, b) r.UID == mRec1.UID)[0];
+            ev.repairSingleMountAndArmor(entry, 11, 12);
+            c.ok(M.getBoundRecord(bro).Dur == 31 && M.getState(bro).Record.Dur == 31
+                && M.getState(bro).Record.ArmorVal == 20, "event repairs reach the rider before combat");
+            ev.repairAllMountArmors(8);
+            c.ok(M.getBoundRecord(bro).ArmorVal == 28 && M.getState(bro).Record.ArmorVal == 28,
+                "company-wide saddle repairs persist on the live mount");
+            M.updateBoundRecord(bro, bound1);
+
             // The preview seats the rider exactly as the battle does; mounted roster portraits keep the blank canvas
             // (Option B: no head clipping on mounted brothers), while compact list avatars and unmounted portraits omit it.
             local info = U.buildRiderInfoFromBro(bro), poses = U.buildSnapshot().poses, look = M.Visuals.computeLayout(bro, "horse", false, "warhorse");

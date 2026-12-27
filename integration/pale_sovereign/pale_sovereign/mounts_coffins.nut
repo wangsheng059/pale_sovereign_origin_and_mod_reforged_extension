@@ -2267,8 +2267,7 @@ C.repairAllUndead <- function( _free = false, _today = null )
             local targetBro = bro;
             considerMount(rec, false, function( _updated )
             {
-                M.saveRecord(targetBro, _updated);
-                M.syncRider(targetBro);
+                M.updateBoundRecord(targetBro, _updated);
             });
         }
     }

@@ -2349,15 +2349,14 @@ U.applyTransaction <- function( _payload )
             rec.Rides = newRides;
             if (oldUID == newUID)
             {
-                M.saveRecord(bro, rec);
-                M.syncRider(bro);
+                M.updateBoundRecord(bro, rec);
             }
             else
             {
                 // Rescale durability for new rider cleanly when binding
                 if (!M.bind(bro, rec))
                     throw "M.bind failed for " + bro.getName() + " mount " + newUID;
-                M.setRiding(bro, newRides);
+                // rec.Rides already carries the requested stance and bind synchronizes it.
             }
         }
 
@@ -2555,7 +2554,8 @@ U.applyTransaction <- function( _payload )
             addedStashItems.push(newArmorItem);
         }
 
-        M.syncRoster();
+        // Every changed owner (including the donor of a transferred saddle) was
+        // synchronized in step 5. Reserve a full roster rebuild for rollback.
         try { if (::World.State != null) ::World.State.updateTopbarAssets(); } catch (eTop) {}
         try { ::Sound.play("sounds/inventory/wardog_inventory_01.wav", ::Const.Sound.Volume.Inventory); } catch (eSnd) {}
 

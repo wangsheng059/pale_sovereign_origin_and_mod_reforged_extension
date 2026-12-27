@@ -393,7 +393,7 @@ this.pale_flight_event <- ::inherit("scripts/events/event", {
                 if (rec.ArmorVal < mx)
                 {
                     rec.ArmorVal = ::Math.min(mx, rec.ArmorVal + _addVal);
-                    if (entry.Rider != null) M.saveRecord(entry.Rider, rec);
+                    if (entry.Rider != null) M.updateBoundRecord(entry.Rider, rec);
                     else if (entry.Item != null) entry.Item.setRecord(rec);
                     ++cnt;
                 }
@@ -413,7 +413,7 @@ this.pale_flight_event <- ::inherit("scripts/events/event", {
             local mx = M.Armors[rec.Armor].Armor;
             rec.ArmorVal = ::Math.min(mx, rec.ArmorVal + _armAdd);
         }
-        if (_entry.Rider != null) M.saveRecord(_entry.Rider, rec);
+        if (_entry.Rider != null) M.updateBoundRecord(_entry.Rider, rec);
         else if (_entry.Item != null) _entry.Item.setRecord(rec);
     }
 

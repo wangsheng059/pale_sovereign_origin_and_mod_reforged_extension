@@ -1773,12 +1773,19 @@ M.syncRider <- function( _bro )
     this.saveRecord(_bro, record);
 };
 
+// World-side edits must update both the persistent flags and the live rider.
+// Battle settlement deliberately uses saveRecord alone until tactical teardown.
+M.updateBoundRecord <- function( _bro, _record )
+{
+    this.saveRecord(_bro, _record);
+    this.syncRider(_bro);
+};
+
 M.bind <- function( _bro, _record )
 {
     if (this.getBoundRecord(_bro) != null || _record.Wreck || _record.Dur <= 0 || !this.checkRide(_bro, _record.Mount).OK)
         return false;
-    this.saveRecord(_bro, _record);
-    this.syncRider(_bro);
+    this.updateBoundRecord(_bro, _record);
     this.emit("mount.bound", { Actor = _bro, Record = _record });
     return true;
 };
@@ -1807,8 +1814,7 @@ M.setRiding <- function( _bro, _rides )
     if (record == null)
         return false;
     record.Rides = _rides;
-    this.saveRecord(_bro, record);
-    this.syncRider(_bro);
+    this.updateBoundRecord(_bro, record);
     return true;
 };
 
