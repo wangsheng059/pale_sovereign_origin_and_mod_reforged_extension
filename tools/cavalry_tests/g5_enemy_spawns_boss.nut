@@ -193,7 +193,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
 
                 // Simulate settle.before on destroyed Unicorn during victory -> suppresses generic drop AND triggers 1x guarantee!
                 local out1 = { Result = "returned", DropArmor = true };
-                M.emit("settle.before", { Entry = { Side = "enemy", Record = st.Record, UID = st.Record.UID }, Victory = true, Owner = null, Outcome = out1 });
+                M.emit("settle.before", { Entry = M.Battle.Ledger[st.Record.UID], Victory = true, Owner = null, Outcome = out1 });
                 c.eq(out1.Result, "none", "generic enemy loot suppressed for Unicorn (prevents double-drop)");
                 c.eq(out1.DropArmor, false, "generic armor drop suppressed for Unicorn");
                 c.eq(E.isHQUnicornAwarded(), true, "Victory awards HQ Unicorn guarantee once");

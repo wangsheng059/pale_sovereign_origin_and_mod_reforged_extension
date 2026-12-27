@@ -70,7 +70,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 R.finalizeCaptureSuccess(foeM, "tame", true, origUID);
                 c.eq(R.isMountCaptured(origUID), true, "orig mount UID marked captured");
                 local outcome = { Result = "wreck", DropArmor = true };
-                M.emit("settle.before", { Entry = { UID = origUID, Side = "enemy", Record = recM }, Victory = true, Owner = null, Outcome = outcome });
+                M.emit("settle.before", { Entry = M.Battle.Ledger[origUID], Victory = true, Owner = null, Outcome = outcome });
                 c.eq(outcome.Result, "none", "captured native enemy yields Result=none (no loot)");
                 c.eq(outcome.DropArmor, false, "captured native enemy yields DropArmor=false");
 
