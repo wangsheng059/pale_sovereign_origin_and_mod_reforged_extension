@@ -1966,6 +1966,12 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                     if (it != null && it.getID() == "tool.throwing_net") net = it;
                 local swapAP = u.getItems().getActionCost([net, u.getMainhandItem()]);
                 u.setActionPoints(::Math.max(1, swapAP));
+                perk.m.IsSpent = true;
+                u.getSkills().update();
+                beh.onEvaluate(u);
+                c.ok(beh.m.Mode != "swap_antiair", "spent training cannot finance the follow-up throw");
+                perk.onTurnStart();
+                u.getSkills().update();
                 beh.onEvaluate(u);
                 c.ok(beh.m.Mode == "swap_antiair", "swap plus free Angler throw with limited AP, got " + beh.m.SkillID);
                 if (beh.m.Mode == "swap_antiair")
@@ -1974,6 +1980,9 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                     local sk = u.getSkills().getSkillByID("actives.throw_net");
                     c.ok(sk != null && sk.getActionPointCost() == 0 && sk.getMaxRange() == 3, "equipped net costs zero at range three");
                     c.ok(beh.onEvaluate(u) > 0 && beh.m.Mode == "counter_net" && beh.revalidateBeforeUse(u), "free throw selected after paying swap");
+                    local before = u.getActionPoints();
+                    sk.use(victim.getTile());
+                    c.ok(u.getActionPoints() == before && u.getItems().hasEmptySlot(::Const.ItemSlot.Offhand), "net consumed without spending AP");
                 }
                 sweepArenaUnits();
                 local mirrored = spawnAlly(raisedPath + "goblin_sky_hunter");

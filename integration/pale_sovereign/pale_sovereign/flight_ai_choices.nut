@@ -370,14 +370,14 @@ A.skyHunt <- function( behavior, actor, role, enemies, failed, current )
         && (!AI.isUnderAutopilot(actor) || ::Autopilot.conf("nets") || ::Autopilot.conf("bgpAutoEquippedNet")))
     {
         range = active.getMaxRange();
-        throwAP = active.getActionPointCost() + swapAP;
-        // The detached probe has no offhand yet. Only predict a discount for an unspent, qualifying net.
+        // isUsableOn also checks AP. Apply the conditional discount to the detached probe only.
         if (held == null && bagNet != null)
         {
             local training = actor.getSkills().getSkillByID("perk.rf_offhand_training");
             if (training != null && !training.m.IsSpent && bagNet.getStaminaModifier() > training.m.StaminaModifierThreshold)
-                throwAP = swapAP;
+                active.m.ActionPointCost = 0;
         }
+        throwAP = active.getActionPointCost() + swapAP;
         if (ap >= throwAP && actor.getFatigueMax() - actor.getFatigue() >= active.getFatigueCost() + (held == null ? 4 : 0))
         {
             foreach (foe in prey)
