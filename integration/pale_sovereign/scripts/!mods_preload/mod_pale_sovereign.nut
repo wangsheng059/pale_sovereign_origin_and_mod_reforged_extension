@@ -61,6 +61,17 @@
         "达库尔崛起高阶祭司被动增强",
         "开启后，「达库尔崛起」的先驱、先知与大祭司获得契合风格的背景专属被动特技。");
 
+    local factionPage = ::PaleSovereign.MSU.ModSettings.addPage("FactionRework", "阵营与活态世界");
+    foreach (row in [
+        ["NobleCitadels", "北方家族主堡", "每家一座主堡，新增附属设施、皇家比武和双首领守军。"],
+        ["SouthernCities", "南方城邦与御苑", "为每座城邦增设御苑、物资运输与双首领守军。"],
+        ["GoblinEcology", "地精王庭三兽生态", "新战役开始即可攻打地精王庭。关闭后恢复原有解锁条件。"],
+        ["GoblinPaleDiplomacy", "暗夜密约与暗影议事厅", "仅亡灵主宰起源且开启地精生态时可用。"],
+        ["CrusaderLink", "净世圣廷联动", "圣廷出现后开放三类设施、巡边和联防，独立于圣教军原有开关。"],
+        ["CrisisLink", "天灾与事件联动", "启用四大天灾联动和新增战役事件与合同变数。"],
+        ["DavkulLink", "达库尔村落与押运", "开启灯下点名、无灯夜和归来者的口供，保留原有的达库尔战役。"]
+    ]) factionPage.addBooleanSetting("FactionRework_" + row[0], true, row[1], "新战役开始时锁定。" + row[2]);
+    factionPage.addRangeSetting("PaleRetinueLimit", 1, 1, 6, 1, "全团随军上限", "要塞征调、冥卫团、首都巡逻队和地精军事贡赋共用。");
     local diffPage = ::PaleSovereign.MSU.ModSettings.addPage("Difficulty", "起源难度");
     diffPage.addEnumSetting("PaleDiff_Preset", "标准强化", ["关闭", "温和", "标准强化", "高难灾厄", "自定义"],
         "天数递增难度档位",
@@ -148,6 +159,7 @@
         if ("TraitText" in av && typeof av.TraitText == "array")
             av.TraitText = av.TraitText.filter(@(_, line) typeof line != "string" || line.find("易燃：") != 0);
     }
+    if ("FH" in ::PaleSovereign && ::PaleSovereign.FH.Ready) ::include("pale_sovereign/faction_mount_link");
     local psFiles = ::IO.enumerateFiles("pale_sovereign");
     local psSet = {};
     if (psFiles != null)
@@ -200,6 +212,10 @@
     foreach (file in ["crusader_config", "crusader_items", "crusader_fx", "crusader_world", "crusader_events", "crusader_davkul_buff"])
         ::include("pale_sovereign/" + file);
     ::include("pale_sovereign/faction_bridge");
+    if ("Conquest" in ::getroottable()) ::include("pale_sovereign/faction_governance");
+    if (::PaleSovereign.FH.Ready)
+        foreach (file in ["faction_economy", "faction_hub_core", "faction_facilities"])
+            ::include("pale_sovereign/" + file);
     ::include("pale_sovereign/difficulty_scaling");
     ::include("pale_sovereign/ui_inspectors");
     ::include("pale_sovereign/ledger_ui");

@@ -1432,7 +1432,7 @@ S.townRecruitTierLevel <- function( _town )
         return 1;
     if ("isCastle" in this && this.isCastle(_town))
         return ("effectiveCastleTier" in this) ? this.effectiveCastleTier(_town) : ("getLevel" in _town ? _town.getLevel() : 1);
-    if ("conquestMode" in this && this.conquestMode(_town) == 2 && ("Conquest" in ::getroottable()))
+    if ("conquestMode" in this && this.conquestSpec(_town).Undead && ("Conquest" in ::getroottable()))
         return ::Conquest.getGarrisonLevel(_town);
     return 1;
 };

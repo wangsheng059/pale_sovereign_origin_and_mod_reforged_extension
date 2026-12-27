@@ -108,7 +108,12 @@ S.changeReserve <- function( _delta )
     local before = this.get("Reserve");
     if (before + _delta < 0)
         return false;
-    this.set("Reserve", ::Math.min(this.reserveLimit(), before + _delta));
+    if (_delta < 0) this.set("Reserve", before + _delta);
+    else if (_delta > 0)
+    {
+        local limit = this.reserveLimit();
+        if (before < limit) this.set("Reserve", ::Math.min(limit, before + _delta));
+    }
     return true;
 };
 
@@ -143,6 +148,7 @@ S.castleWorldTick <- @() null;
 S.castleHere <- @() null;
 S.findPaleTown <- @() null;
 S.conquestMode <- @(_town) 0;
+S.conquestSpec <- @(_town) { Governed = false, Undead = false, Tax = false, Capital = false, Label = "", Mode = 0 };
 S.conquestDay <- @() null;
 S.conquestWorldTick <- @() null;
 S.castleDefenseLoot <- @(_properties, _count) false;

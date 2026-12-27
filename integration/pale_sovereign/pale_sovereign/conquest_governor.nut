@@ -76,7 +76,7 @@ S.returnGovernor <- function( _town )
 
 S.assignGovernor <- function( _town, _coffin )
 {
-    if (this.oath() != this.Oath.Champion || this.conquestMode(_town) == 0 || _town.getFlags().get("PaleGovernor") == true)
+    if (this.oath() != this.Oath.Champion || !this.conquestSpec(_town).Governed || _town.getFlags().get("PaleGovernor") == true)
         return "无法派遣勇士。";
     local stash = ::World.Assets.getStash();
     if (stash.getItems().find(_coffin) == null)

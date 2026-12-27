@@ -31,7 +31,7 @@ S.isNorthernHumanTown <- function( _town )
     catch (e) {}
     if ("isCastle" in this && this.isCastle(_town))
         return false;
-    if (this.conquestMode(_town) != 0)
+    if (this.conquestSpec(_town).Governed)
         return false;
     local owner = ::World.FactionManager.getFaction(_town.getFaction());
     if (owner == null)
@@ -93,7 +93,7 @@ S.syncCrusaderAlliances <- function( _crusaders = null )
         {
             if (s == null || !s.isAlive())
                 continue;
-            local isPlayerTown = ("isCastle" in this && this.isCastle(s)) || this.conquestMode(s) != 0;
+            local isPlayerTown = ("isCastle" in this && this.isCastle(s)) || this.conquestSpec(s).Governed;
             if (!isPlayerTown)
             {
                 try { if (s.getTypeID().find("stronghold") != null) isPlayerTown = true; } catch (e0) {}
@@ -137,7 +137,7 @@ S.syncCrusaderAlliances <- function( _crusaders = null )
                     local hasCityState = false;
                     foreach (st2 in f.getSettlements())
                     {
-                        if (st2 != null && (::isKindOf(st2, "city_state") || ("isCastle" in this && this.isCastle(st2)) || this.conquestMode(st2) != 0))
+                        if (st2 != null && (::isKindOf(st2, "city_state") || ("isCastle" in this && this.isCastle(st2)) || this.conquestSpec(st2).Governed))
                         {
                             hasCityState = true;
                             break;
@@ -1284,6 +1284,7 @@ S.ensureCrusadersInitialized <- function( _isNewCampaign = false )
 
     this.syncCrusaderAlliances(fac);
     this.ensureCrusaderHQ(fac);
+    if ("FH" in this && this.FH.Enabled && !this.FH.Loading) this.FH.ensureHoly();
 
     if (this.get("CrusaderInitialCamps") == 0)
     {
@@ -1417,7 +1418,7 @@ mod.hook("scripts/factions/faction_manager", function(q)
             crusaders.update(true, true);
             ping();
         };
-        __original();
+        try { __original(); } catch (e) { this.__ping = ping; throw e; }
         this.__ping = ping;
     };
 });

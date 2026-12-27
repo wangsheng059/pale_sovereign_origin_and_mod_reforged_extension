@@ -827,8 +827,8 @@ S.buildDashboardData <- function()
         {
             foreach (town in ::Conquest.getOwnedSettlements())
             {
-                local mode = this.conquestMode(town);
-                if (mode <= 0)
+                local spec = this.conquestSpec(town);
+                if (!spec.Governed)
                     continue;
                 local flags = town.getFlags();
                 local cemeteries = 0;
@@ -843,10 +843,10 @@ S.buildDashboardData <- function()
                 local siegeDelay = flags.getAsInt("PaleSiegeDelayUntil");
                 cityTimersOut.push({
                     name = town.getName(),
-                    mode = mode,
-                    modeLabel = mode == 2 ? "亡者之城" : "恐惧税统治",
+                    mode = spec.Mode,
+                    modeLabel = spec.Label,
                     cemeteries = cemeteries,
-                    recruitRefreshDays = (mode == 2 && recDay > today) ? (recDay - today) : 0,
+                    recruitRefreshDays = (spec.Undead && recDay > today) ? (recDay - today) : 0,
                     recruitRefreshDay = recDay,
                     freeUpkeep = (flags.get("PaleFreeUpkeepWeek") == true),
                     siegeDelayDays = siegeDelay > today ? (siegeDelay - today) : 0
@@ -2005,8 +2005,8 @@ S.buildMilitaryIntelData <- function()
         {
             foreach (town in ::Conquest.getOwnedSettlements())
             {
-                local mode = this.conquestMode(town);
-                if (mode <= 0) continue;
+                local spec = this.conquestSpec(town);
+                if (!spec.Governed) continue;
                 local flags = town.getFlags();
                 local effGarrison = ::Conquest.getGarrisonLevel(town);
                 local baseGarrison = flags.getAsInt("ConquestGarrison");
@@ -2069,8 +2069,8 @@ S.buildMilitaryIntelData <- function()
 
                 citiesOut.push({
                     name = town.getName(),
-                    mode = mode,
-                    modeLabel = mode == 2 ? "亡者之城" : "恐惧税统治",
+                    mode = spec.Mode,
+                    modeLabel = spec.Label,
                     isMilitary = isMil,
                     reserveBonus = reserveBonus,
                     garrisonLevel = effGarrison,

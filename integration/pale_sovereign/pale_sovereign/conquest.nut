@@ -1,26 +1,19 @@
 local S = ::PaleSovereign;
 local C = ::Conquest;
 
-S.conquestMode = function( _town )
-{
-    if (!S.isActive() || _town == null || ::MSU.isNull(_town))
-        return 0;
-    local mode = _town.getFlags().getAsInt("PaleConquestMode");
-    return mode > 0 && C.isOwnedByPlayer(_town) ? mode : 0;
-};
-
 S.conquestTownReserveBonus <- function( _town )
 {
     return this.ambitionDone("castle_taken") && _town != null && _town.isMilitary() ? 60 : 30;
 };
 
-S.conquestChoose <- function( _town, _mode )
+S.conquestChoose <- function( _town, _mode, _role = null )
 {
     if (_town == null || !C.isOwnedByPlayer(_town) || _town.getFlags().get("PaleConquestPending") != true)
         return null;
     local flags = _town.getFlags();
     local contracts = clone _town.getContracts();
     local cap = this.conquestTownReserveBonus(_town);
+    flags.set("ConquestRole", _role == null ? (_mode == 1 ? "ruled" : "undead_city") : _role);
     flags.set("PaleConquestMode", _mode);
     flags.set("PaleConquestPending", false);
     if (_mode == 1)
@@ -29,7 +22,13 @@ S.conquestChoose <- function( _town, _mode )
     foreach (contract in contracts)
         if (!contract.isActive())
             ::World.Contracts.removeContract(contract);
-    this.changeReserve(20);
+    local key = "FirstPurge." + C.describeSite(_town).SiteUID;
+    local first = !::World.Flags.has(key);
+    if (first)
+    {
+        ::World.Flags.set(key, true);
+        this.changeReserve(20);
+    }
     local affected = {};
     foreach (neighbor in ::World.EntityManager.getSettlements())
     {
@@ -49,17 +48,19 @@ S.conquestChoose <- function( _town, _mode )
     local label = _town.getLabel("name");
     if (label != null)
         label.Text = _town.getName();
-    return "这一夜过后，城里再也听不到活人的声音。城镇成为亡者之城：收集 20 点防腐尸骸，防腐尸骸上限 +" + cap + "，周边定居点关系 −20。这里此后不再有活人招募、合同或税收。";
+    return "这一夜过后，城里再也听不到活人的声音。城镇成为亡者之城，" + (first ? "收集 20 点防腐尸骸，" : "此城已清剿过，") + "防腐尸骸上限 +" + cap + "，周边定居点关系 −20。这里此后不再有活人招募、合同或税收。";
 };
 
 S.conquestChoices <- function( _screen, _town )
 {
     local cap = this.conquestTownReserveBonus(_town);
+    this.capitalChoices(_screen, _town);
+    local first = !::World.Flags.has("FirstPurge." + C.describeSite(_town).SiteUID);
     foreach (mode in [1, 2])
     {
         local decision = mode;
         _screen.Options.push({
-            Text = decision == 1 ? "统治 · 恐惧税 +25%，每周繁荣度 −1，防腐尸骸上限 +" + cap : "屠城 · 建立亡者之城，收集 20 点尸骸，防腐尸骸上限 +" + cap,
+            Text = decision == 1 ? "统治 · 恐惧税 +25%，每周繁荣度 −1，防腐尸骸上限 +" + cap : "屠城 · 建立亡者之城，" + (first ? "收集 20 点尸骸，" : "") + "防腐尸骸上限 +" + cap,
             function getResult( _event )
             {
                 local text = S.conquestChoose(_town, decision);
@@ -142,7 +143,7 @@ S.Mod.hookTree("scripts/entity/world/settlement", function(q)
 
     q.updateRoster = @(__original) function( _force = false )
     {
-        if (S.conquestMode(this) != 2)
+        if (!S.conquestSpec(this).Undead)
             return __original(_force);
         local roster = ::World.getRoster(this.getID());
         if (roster != null)
@@ -151,11 +152,11 @@ S.Mod.hookTree("scripts/entity/world/settlement", function(q)
 
     q.getContracts = @(__original) function()
     {
-        local mode = S.conquestMode(this);
-        if (mode == 2)
+        local spec = S.conquestSpec(this);
+        if (spec.Undead)
             return ("getPaleTownContracts" in S) ? S.getPaleTownContracts(this, false, []) : [];
         local raw = __original();
-        if (mode == 1 && ("getPaleTownContracts" in S))
+        if (spec.Tax && ("getPaleTownContracts" in S))
             return S.getPaleTownContracts(this, true, raw);
         return raw;
     };
@@ -163,7 +164,8 @@ S.Mod.hookTree("scripts/entity/world/settlement", function(q)
     q.getName = @(__original) function()
     {
         local name = __original();
-        return S.conquestMode(this) == 2 ? name + "（亡者之城）" : name;
+        local spec = S.conquestSpec(this);
+        return spec.Undead ? name + "（" + spec.Label + "）" : name;
     };
 });
 
@@ -180,15 +182,15 @@ S.Mod.hook("scripts/factions/settlement_faction", function(q)
 {
     q.isReadyForContract = @(__original) function()
     {
-        return (this.m.Settlements.len() == 0 || S.conquestMode(this.m.Settlements[0]) != 2) && __original();
+        return (this.m.Settlements.len() == 0 || !S.conquestSpec(this.m.Settlements[0]).Undead) && __original();
     };
 });
 
 local tax = C.getTax;
 C.getTax = function( _town )
 {
-    local mode = S.conquestMode(_town);
-    return mode == 2 ? 0 : mode == 1 ? ::Math.round(tax(_town) * 1.25) : tax(_town);
+    local spec = S.conquestSpec(_town);
+    return spec.Undead ? 0 : spec.Tax ? ::Math.round(tax(_town) * 1.25) : tax(_town);
 };
 
 local upkeep = C.getGarrisonUpkeep;
@@ -197,7 +199,7 @@ C.getGarrisonUpkeep = function()
     local total = upkeep();
     if (S.isActive())
         foreach (town in C.getOwnedSettlements())
-            if (S.conquestMode(town) > 0)
+            if (S.conquestSpec(town).Governed)
                 total -= C.Garrison[C.getGarrisonLevel(town)].Upkeep;
     return total;
 };
@@ -215,7 +217,7 @@ C.getGarrisonLevel = function( _town )
     local flags = _town.getFlags();
     local hasChampion = S.oath() == S.Oath.Champion && flags.get("PaleGovernor") == true;
     local hasOverlord = S.oath() == S.Oath.Scourge && flags.get("PaleOverlord") == true;
-    local bonus = S.conquestMode(_town) > 0 && (hasChampion || hasOverlord)
+    local bonus = S.conquestSpec(_town).Governed && (hasChampion || hasOverlord)
         && flags.get("PaleGarrisonHungry") != true ? 1 : 0;
     return ::Math.min(maxGarrison, getGarrison(_town)) + bonus;
 };
@@ -227,7 +229,7 @@ C.hireGarrison = function( _town )
     local level = getGarrison(_town);
     if (level >= maxGarrison)
         return;
-    if (S.conquestMode(_town) == 0)
+    if (!S.conquestSpec(_town).Governed)
         return hireGarrison(_town);
     if (!S.changeReserve(-undeadHireCosts[level]))
         return false;
@@ -248,11 +250,11 @@ C.updateTaxes = function()
         return;
     foreach (town in C.getOwnedSettlements())
     {
-        local mode = S.conquestMode(town);
-        if (mode == 0)
+        local spec = S.conquestSpec(town);
+        if (!spec.Governed)
             continue;
         local localFlags = town.getFlags();
-        if (mode == 1)
+        if (spec.Tax)
         {
             if (("hasNobleDiplomacy" in S) && S.hasNobleDiplomacy())
             {
@@ -303,36 +305,9 @@ local buildable = C.getBuildable;
 C.getBuildable = function( _town )
 {
     local result = buildable(_town);
-    return S.conquestMode(_town) > 0 ? result : result.filter(@(_, def) def.Key != "pale_cemetery");
+    return S.conquestSpec(_town).Governed ? result : result.filter(@(_, def) def.Key != "pale_cemetery");
 };
 
-S.conquestDay = function()
-{
-    if ("refreshAllConquestContracts" in S)
-        S.refreshAllConquestContracts(false);
-    foreach (town in C.getOwnedSettlements())
-        if (S.conquestMode(town) > 0)
-            foreach (attached in town.getActiveAttachedLocations())
-                if (attached.getTypeID() == "attached_location.pale_cemetery")
-                {
-                    S.changeReserve(4);
-                    // 天灾路线：墓园每天 10% 产出 1 枚古代魂玉
-                    if (S.oath() == S.Oath.Scourge && ::Math.rand(1, 100) <= 10)
-                        S.pendingItem("misc/pale_jade_item");
-                }
-};
-
-// 1.6.12：每座统治或屠城的城镇防腐尸骸上限 +30（完成「城堡易主」后城堡 +60）
-S.conquestReserveBonus = function()
-{
-    local bonus = 0;
-    foreach (town in ::World.EntityManager.getSettlements())
-        if (town != null && town.isAlive() && S.conquestMode(town) > 0)
-            bonus += this.conquestTownReserveBonus(town);
-    return bonus;
-};
-
-// 野心「城堡易主」：记录亡灵主宰攻下的城堡数
 local capture = C.capture;
 C.capture = function( _s )
 {
@@ -346,14 +321,14 @@ C.capture = function( _s )
 S.findPaleTown = function()
 {
     local town = C.getNearbySettlement();
-    return town != null && S.conquestMode(town) > 0 ? town : null;
+    return town != null && S.conquestSpec(town).Governed ? town : null;
 };
 
 S.conquestRecruitPanel <- function( _screen )
 {
     local town = this.findPaleTown();
     _screen.Text = "街道上再无人声。集市的摊位还支着褪色的篷布，上面积了一层灰，酒馆的招牌在风里吱呀摇晃，却再没有人推门进去。城中每一扇窗户都黑着，只有墓园那边终夜亮着幽绿的魂火。几条野狗起初还在巷子里游荡，没过几天也夹着尾巴逃出了城，连乌鸦都不肯落在屋顶上。从前的居民如今在广场上排成整齐的队列，有的还系着围裙，有的手里攥着生前没来得及放下的锄头。导师的随从在空置的房屋间穿行，把新编入列的死者逐一登记造册：骨架完整的送去磨利兵器，皮肉尚存的就地缝补，实在拼不起来的便腌进盐桶，留作日后的材料。城门口的旧告示还没被撕掉，上面写着这座城的名字和赋税的章程，如今读来倒像一篇墓志铭。这里再也不需要税吏和征兵官，死者自会应召。";
-    if (town == null || this.conquestMode(town) != 2)
+    if (town == null || !this.conquestSpec(town).Undead)
     {
         _screen.Text = "需要在一座亡者之城旁边。";
         return;
@@ -796,7 +771,7 @@ C.startSiege = function( _town, _faction )
     local flags = _town.getFlags();
     if (S.isActive() && !C.isBesieged(_town) && ::World.getTime().Days < flags.getAsInt("PaleSiegeDelayUntil"))
         return;
-    local holy = S.conquestMode(_town) > 0 && flags.getAsInt("ConquestFormerOwner") == _faction.getID() && ::Math.rand(1, 100) <= 50;
+    local holy = S.conquestSpec(_town).Governed && flags.getAsInt("ConquestFormerOwner") == _faction.getID() && ::Math.rand(1, 100) <= 50;
     flags.set("PaleHolySiege", holy);
     flags.set("PaleSiegeWeakened", false);
     local result = startSiege.call(this, _town, _faction);
@@ -813,7 +788,7 @@ local strength = C.getSiegeStrength;
 C.getSiegeStrength = function( _town )
 {
     local raw = strength(_town);
-    if (S.conquestMode(_town) <= 0)
+    if (!S.conquestSpec(_town).Governed)
         return raw;
     local gLv = ::Math.max(0, ::Math.min(4, C.getGarrisonLevel(_town)));
     local spec = S.ConquestSiegeTable[gLv];
@@ -862,7 +837,7 @@ S.ConquestDefense <- null;
 local startDefense = C.startSiegeBattle;
 C.startSiegeBattle = function( _town )
 {
-    if (S.conquestMode(_town) == 0)
+    if (!S.conquestSpec(_town).Governed)
         return startDefense(_town);
     S.ConquestDefense = _town;
     try
@@ -930,14 +905,14 @@ S.Mod.hook("scripts/events/events/conquest_manage_event", function(q)
             {
                 start.call(this, _event);
                 local town = _event.m.Town.get();
-                local mode = S.conquestMode(town);
-                if (mode == 0 && (!S.isActive() || town.getFlags().get("PaleConquestPending") != true))
+                local spec = S.conquestSpec(town);
+                if (!spec.Governed && (!S.isActive() || town.getFlags().get("PaleConquestPending") != true))
                 {
                     if (getGarrison(town) >= maxGarrison)
                         this.Options = this.Options.filter(@(_, option) option.Text.find(C.T("opt_garrison")) != 0);
                     return;
                 }
-                if (mode == 0)
+                if (!spec.Governed)
                 {
                     this.Options.insert(0, { Text = "决定城镇的命运", function getResult( _event ) {
                         C.PendingEvent = "event.pale_conquest_choice"; C.Target = ::WeakTableRef(town); return 0;
@@ -952,7 +927,7 @@ S.Mod.hook("scripts/events/events/conquest_manage_event", function(q)
                     this.Text = this.Text.slice(0, status) + "\n亡灵驻军 " + C.getGarrisonLevel(town) + " 级，每周消耗 3 点防腐尸骸。" + suffix;
                 }
                 local cap = S.conquestTownReserveBonus(town);
-                this.Text += mode == 1 ? "\n\n统治 · 恐惧税 +25%，繁荣度每周 −1，防腐尸骸上限 +" + cap + "。" : "\n\n亡者之城 · 可从待选名单征召常驻亡灵，无活人招募、合同或税收，防腐尸骸上限 +" + cap + "。";
+                this.Text += spec.Tax ? "\n\n统治 · 恐惧税 +25%，繁荣度每周 −1，防腐尸骸上限 +" + cap + "。" : "\n\n亡者之城 · 可从待选名单征召常驻亡灵，无活人招募、合同或税收，防腐尸骸上限 +" + cap + "。";
                 this.Options = this.Options.filter(@(_, option) option.Text.find(C.T("opt_garrison")) != 0);
                 this.Options.insert(this.Options.len() - 1, {
                     Text = "管理亡灵驻防",
@@ -970,7 +945,7 @@ S.Mod.hook("scripts/events/events/conquest_manage_event", function(q)
             function start( _event )
             {
                 local town = _event.m.Town.get();
-                local mode = S.conquestMode(town);
+                local spec = S.conquestSpec(town);
                 local level = getGarrison(town);
                 this.Banner = "ui/banners/" + ::World.Assets.getBanner() + "s.png";
                 local strength = C.getGarrisonLevel(town);
@@ -986,7 +961,7 @@ S.Mod.hook("scripts/events/events/conquest_manage_event", function(q)
                     this.Text += "（勇士坐镇后 " + strength + " 级）";
                 this.Text += "。防腐尸骸储备 " + S.get("Reserve") + " 点。驻军每周消耗 3 点防腐尸骸。";
                 this.Options = [];
-                if (mode > 0 && level < maxGarrison)
+                if (spec.Governed && level < maxGarrison)
                 {
                     local price = undeadHireCosts[level];
                     local text = "增编至 " + (level + 1) + " 级（" + price + " 点尸骸）";
@@ -1004,7 +979,7 @@ S.Mod.hook("scripts/events/events/conquest_manage_event", function(q)
                     else
                         this.Text += "\n" + text + "，当前储备不足。";
                 }
-                if (mode == 2)
+                if (spec.Undead)
                 {
                     this.Options.push({
                         Text = "征召常驻亡灵",
@@ -1015,7 +990,7 @@ S.Mod.hook("scripts/events/events/conquest_manage_event", function(q)
                         }
                     });
                 }
-                if (mode > 0 && S.oath() == S.Oath.Champion)
+                if (spec.Governed && S.oath() == S.Oath.Champion)
                 {
                     this.Options.push({
                         Text = "勇士坐镇",
@@ -1026,7 +1001,7 @@ S.Mod.hook("scripts/events/events/conquest_manage_event", function(q)
                         }
                     });
                 }
-                if (mode > 0 && S.oath() == S.Oath.Scourge && level >= maxGarrison)
+                if (spec.Governed && S.oath() == S.Oath.Scourge && level >= maxGarrison)
                 {
                     local flags = town.getFlags();
                     if (flags.get("PaleOverlord") == true)

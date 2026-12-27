@@ -108,7 +108,7 @@
 		return ::Const.World.Spawn.Southern;
 	}
 
-	if (_s.isMilitary())
+	if (_s.isMilitary() || _s.getFlags().get("FH_Kind") == "north")
 	{
 		return ::Const.World.Spawn.Noble;
 	}
@@ -148,7 +148,7 @@
 	p.LocationTemplate = clone ::Const.Tactical.LocationTemplate;
 	p.LocationTemplate.Template = clone p.LocationTemplate.Template;
 	p.LocationTemplate.Template[0] = "tactical.human_camp";
-	p.LocationTemplate.Fortification = _s.isMilitary() || ::isKindOf(_s, "city_state") ? ::Const.Tactical.FortificationType.Walls : ::Const.Tactical.FortificationType.Palisade;
+	p.LocationTemplate.Fortification = _s.isMilitary() || _s.getFlags().get("FH_Kind") == "north" || ::isKindOf(_s, "city_state") ? ::Const.Tactical.FortificationType.Walls : ::Const.Tactical.FortificationType.Palisade;
 	p.LocationTemplate.CutDownTrees = true;
 	p.LocationTemplate.AdditionalRadius = 5;
 	p.PlayerDeploymentType = ::Const.Tactical.DeploymentType.Edge;

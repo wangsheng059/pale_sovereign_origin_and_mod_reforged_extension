@@ -787,7 +787,7 @@ S.consecrateTownOverlord <- function( _town )
     if (!this.isActive() || this.oath() != this.Oath.Scourge || _town == null || ::MSU.isNull(_town))
         return "当前无法敕封古墓督军。";
     local flags = _town.getFlags();
-    if (this.conquestMode(_town) == 0 || flags.getAsInt("ConquestGarrison") < 3)
+    if (!this.conquestSpec(_town).Governed || flags.getAsInt("ConquestGarrison") < 3)
         return "需先将亡灵驻军升至 3 级。";
     if (flags.get("PaleOverlord") == true)
         return "此城已有古墓督军坐镇。";
@@ -1453,7 +1453,7 @@ S.Mod.hook("scripts/factions/actions/stronghold_send_caravan_action", function(q
         if (S.isActive() && S.isCastle(this.m.PlayerBase) && _settlement != null && _settlement.isAlive()
             && !_settlement.getFlags().get("IsPlayerBase")
             && this.m.PlayerBase.isConnectedToByRoads(_settlement)
-            && "Conquest" in ::getroottable() && S.conquestMode(_settlement) == 1)
+            && "Conquest" in ::getroottable() && S.conquestSpec(_settlement).Tax)
             return true;
         return __original(_idx, _settlement);
     };

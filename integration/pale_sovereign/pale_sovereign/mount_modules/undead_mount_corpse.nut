@@ -1,12 +1,7 @@
-// 亡灵坐骑的分阶养护（仅亡灵主宰起源，残骸不扣）：
-//   T1–T2：每天 0.5 点防腐尸骸（1 半点，每 2 天 1 点）
-//   T3：每天 1.0 点防腐尸骸（2 半点）
-//   T4：每天 1.5 点防腐尸骸（3 半点，每 2 天 3 点）
-//   T5（冥渊骨龙）：每天 2 点防腐尸骸（4 半点）
-// 绑定、闲置、待领取与棺椁里的亡灵坐骑统一折算为半点累积池（MountCorpseOwed），杜绝舍入损耗。
+// Maintenance is accumulated in quarter points. The half-unit API remains available for old displays.
 local S = ::PaleSovereign, M = S.Mounts;
 
-M.UndeadCorpseDays <- 2;
+M.UndeadCorpseDays <- 4;
 M.UndeadCorpseHalfUnitsByTier <- [0, 1, 1, 2, 3, 4];
 
 M.undeadMountHalfUnits <- function( _mountDef )
@@ -56,11 +51,26 @@ M.getUndeadDailyHalfUnits <- function()
     return halves;
 };
 
-// 半点累积池：每 2 半点结算 1 点防腐尸骸，余 1 半点留次日累加
+M.undeadMountQuarterUnits <- function( _def, _discount )
+{
+    local fly = _def != null && _def.Undead && "IsFlying" in _def && _def.IsFlying;
+    return this.undeadMountHalfUnits(_def) * (_discount && fly ? 1 : 2);
+};
+
+M.getUndeadDailyQuarterUnits <- function()
+{
+    local quarters = 0, discount = "hasCapitalUpgrade" in S && S.hasCapitalUpgrade("sky_altar");
+    foreach (uid, rec in this.collectMountsBy(true))
+        quarters += this.undeadMountQuarterUnits(this.Mounts[rec.Mount], discount);
+    return quarters;
+};
+
 M.payUndeadMounts <- function()
 {
-    local owed = S.get("MountCorpseOwed") + this.getUndeadDailyHalfUnits(), pay = owed / this.UndeadCorpseDays;
-    S.set("MountCorpseOwed", owed % this.UndeadCorpseDays);
+    local tail = ::World.Flags.has("Pale.MountCorpseQuarterOwed") ? S.get("MountCorpseQuarterOwed") : 2 * S.get("MountCorpseOwed");
+    local owed = tail + this.getUndeadDailyQuarterUnits(), pay = owed / this.UndeadCorpseDays;
+    S.set("MountCorpseQuarterOwed", owed % this.UndeadCorpseDays);
+    S.set("MountCorpseOwed", (owed % this.UndeadCorpseDays) / 2);
     pay = ::Math.min(pay, S.get("Reserve"));
     if (pay > 0)
         S.changeReserve(-pay);

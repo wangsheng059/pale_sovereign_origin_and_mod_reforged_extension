@@ -395,7 +395,7 @@ D.isEligibleHostileWorldEntity <- function( _entity )
     {
         if (("isCastle" in S) && S.isCastle(_entity))
             return false;
-        if (("conquestMode" in S) && S.conquestMode(_entity) != 0)
+        if (("conquestMode" in S) && S.conquestSpec(_entity).Governed)
             return false;
     }
     catch (e2) {}

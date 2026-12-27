@@ -221,8 +221,8 @@ S.refreshConquestTownContracts <- function( _town, _forceInit = false )
 {
     if (!this.isActive() || !("Conquest" in ::getroottable()) || _town == null || ::MSU.isNull(_town) || !_town.isAlive())
         return;
-    local mode = this.conquestMode(_town);
-    if (mode <= 0)
+    local spec = this.conquestSpec(_town);
+    if (!spec.Governed)
         return;
     local realm = ::Conquest.getRealm(true);
     if (realm == null)
@@ -230,7 +230,7 @@ S.refreshConquestTownContracts <- function( _town, _forceInit = false )
     local flags = _town.getFlags();
     local today = ::World.getTime().Days;
     local gLv = ::Math.max(0, ::Math.min(4, ::Conquest.getGarrisonLevel(_town)));
-    local desired = mode == 2 ? (gLv >= 2 ? 2 : ::Math.rand(1, 2)) : 1;
+    local desired = spec.Undead ? (gLv >= 2 ? 2 : ::Math.rand(1, 2)) : 1;
     local cur = this.openPaleContractsAt(_town);
     local nextDay = flags.getAsInt("PaleContractNextDay");
     local firstTime = flags.get("PaleContractInit") != true;
@@ -254,7 +254,7 @@ S.refreshAllConquestContracts <- function( _forceInit = false )
     if (!this.isActive() || !("Conquest" in ::getroottable()))
         return;
     foreach (town in ::Conquest.getOwnedSettlements())
-        if (this.conquestMode(town) > 0)
+        if (this.conquestSpec(town).Governed)
             this.refreshConquestTownContracts(town, _forceInit);
 };
 
@@ -669,7 +669,7 @@ S.findSaltCaravanDestination <- function( _home )
         local d = _home.getTile().getDistanceTo(s.getTile());
         if (d < 7 || d > 28)
             continue;
-        local owned = this.isCastle(s) || ("Conquest" in ::getroottable() && this.conquestMode(s) > 0);
+        local owned = this.isCastle(s) || ("Conquest" in ::getroottable() && this.conquestSpec(s).Governed);
         if (owned && d < bestOwnedDist)
         {
             bestOwnedDist = d;
@@ -836,13 +836,13 @@ S.spawnConquestEnemyParty <- function( _contract, _home, _skulls, _role )
     local res = baseRes * _contract.getDifficultyMult() * _contract.getScaledDifficultyMult();
 
     local pName = _role == "vanguard" ? (isSouth ? "收复失地先锋军" : "复仇讨伐先遣军")
-        : (_role == "treasury" ? (this.conquestMode(_home) == 1 ? "抗税武装庄园队" : "流亡贵族金库车队")
+        : (_role == "treasury" ? (this.conquestSpec(_home).Tax ? "抗税武装庄园队" : "流亡贵族金库车队")
         : (isSouth ? "边疆游弋哨骑" : "死域边疆侦缉队"));
     local party = avenger.spawnEntity(tile, pName, false, spawnList, res);
     if (party == null)
         return null;
 
-    if (_role == "treasury" && this.conquestMode(_home) == 2)
+    if (_role == "treasury" && this.conquestSpec(_home).Undead)
     {
         try { party.getSprite("body").setBrush(isSouth ? "cart_03" : "cart_01"); } catch (e) {}
         party.setMovementSpeed(62.0);
@@ -1097,7 +1097,7 @@ if ("Conquest" in ::getroottable())
         q.onEnter = @(__original) function()
         {
             local ok = __original();
-            if (S.isActive() && S.conquestMode(this) > 0)
+            if (S.isActive() && S.conquestSpec(this).Governed)
                 S.refreshConquestTownContracts(this, false);
             return ok;
         };

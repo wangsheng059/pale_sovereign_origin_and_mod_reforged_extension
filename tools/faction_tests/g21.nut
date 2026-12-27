@@ -1,0 +1,103 @@
+local mod = ::Hooks.register("z_tmp_cavalry_test_g21", "1.0.0", "Faction live map");
+mod.hook("scripts/states/world_state", function(q)
+{
+    q.autosave = @(__original) function() {};
+    q.saveCampaign = @(__original) function(...) {};
+});
+mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", ">mod_stronghold"], function()
+{
+    ::include("cavalry_tests/common");
+    local T = ::CavTest, S = ::PaleSovereign, C = ::Conquest, H = ::Stronghold;
+    T.registerGroup(mod, "g21", {
+        Title = "New game and accounts",
+        Kind = "world", Scenario = "scenario.pale_sovereign", Seed = "CAVTESTG15",
+        OnWorld = function( world, done )
+        {
+            local F = S.FH;
+            T.caseRun(211, "test_211_map", function(c)
+            {
+                c.ok(F.Ready && F.Enabled && !F.IsPreSim, "initialized");
+                c.ok(F.D.Stages[0] && F.D.Stages[1], "stage one");
+                local n = ::World.FactionManager.getFactionsOfType(::Const.FactionType.NobleHouse).len();
+                local south = ::World.EntityManager.getSettlements().filter(@(_,s) ::isKindOf(s, "city_state")).len();
+                c.eq(F.hubs("north").len(),n,"nobles");
+                c.eq(F.hubs("south").len(),south,"south");
+                local court = F.getHub("court"), holy = F.getHub("holy"), map = {}, added = 0, reused = 0;
+                c.ok(court != null && F.site(court).m.IsAttackable, "court attack");
+                if (S.isCrusadersEnabled()) c.ok(holy != null && F.D.Stages[2], "holy stage");
+                foreach (h in F.hubs())
+                {
+                    local s = F.site(h);
+                    c.ok(s != null && F.of(s) == h, "binding " + h.UID);
+                    c.ok(F.reconcile(h), "balanced");
+                    c.eq(h.Balance.StrategicCrowns, F.Mints[h.Kind], "starting crowns");
+                    if (!F.isLocation(h)) c.eq(s.m.AttachedLocationsMax, h.SavedCapacity + h.Added, "capacity");
+                    foreach (a in h.Children)
+                    {
+                        local loc = F.entity(a.ID);
+                        c.ok(loc != null, "present " + a.Role);
+                        c.ok(!(loc.getTile().ID in map), "unique slot");
+                        map[loc.getTile().ID] <- true;
+                        c.eq(loc.getFlags().get("FH_Parent"),h.UID,"parent");
+                        if (!a.Reused)
+                        {
+                            c.ok(!loc.getTile().HasRoad, "clear of roads");
+                            c.ok(loc.getTile().getDistanceTo(s.getTile()) >= 2, "separation");
+                            ++added;
+                        }
+                        else ++reused;
+                        if (F.isLocation(h))
+                            foreach (owned in ::World.FactionManager.getFaction(h.Owner).getSettlements())
+                                c.ok(owned.getID() != a.ID, "not in settlement list");
+                    }
+                }
+                c.eq(added + reused + F.D.Degraded.len(), 4*n + 4*south + (court != null ? 3 : 0) + (holy != null ? 3 : 0),"quota");
+                c.Notes.push("north="+n+" south="+south+" add="+added+" reuse="+reused+" degraded="+F.D.Degraded.len());
+            });
+            T.caseRun(212, "test_212_accounting", function(c)
+            {
+                local h = F.hubs("north")[0], q = {};
+                for (local i=0; i<10; ++i)
+                {
+                    local price = F.priceUnit(h,i<6?"foot":i<8?"crossbow":"knight",i>=8?"knight_warhorse":"");
+                    F.plus(q,price.Cost);
+                }
+                c.eq(q.Armory,24,"public"); c.eq(q.Manpower,26,"men"); c.eq(q.WarhorsePool,32,"horse");
+                local id = F.next("test");
+                c.ok(F.reserve(h,id,q), "accepted");
+                c.ok(F.reserve(h,id,q), "same hold");
+                c.eq(h.Reserved.Armory,24,"held once");
+                local r = F.commit(h,id,null,"sample");
+                c.ok(r == F.commit(h,id,null,"sample"),"replay");
+                c.eq(h.Balance.Armory,236,"only charged once");
+                c.ok(!F.reserve(h,"bad",{Armory=-1}),"negative");
+                c.ok(!F.reserve(h,"bad",{Armory=236}),"floor");
+                c.ok(!F.reserve(h,"bad",{EaglePool=1}),"wrong pool");
+                c.ok(F.reconcile(h),"accounting");
+                local before = S.get("Reserve"), cap = S.reserveLimit();
+                S.set("Reserve",cap+20); S.changeReserve(-3); S.changeReserve(6);
+                c.eq(S.get("Reserve"),cap+17,"over capacity");
+                S.set("Reserve",before);
+            });
+            T.caseRun(213, "test_213_damage_and_roundtrip", function(c)
+            {
+                local h = F.hubs("north")[0], a = h.Children[0], loc = F.entity(a.ID);
+                loc.setActive(false);
+                c.ok(!loc.isActive() && !a.Active, "raid");
+                loc.setActive(true);
+                c.ok(!loc.isActive(), "no bypass");
+                c.ok(!F.damageManagedFacility(a.UID,"test"), "no duplicate");
+                c.eq(C.getRuined(F.site(h)).find(loc),null,"excluded from repair");
+                local flags = ::new("scripts/tools/tag_collection");
+                F.save(flags);
+                local uid = h.UID;
+                F.reset();
+                c.ok(F.load(flags), "serialized state");
+                F.rebind();
+                c.ok(!F.getHub(uid).Children[0].Active && !loc.isActive(),"ruins restored");
+                c.ok(F.reconcile(F.getHub(uid)),"ledger restored");
+            });
+            done();
+        }
+    });
+}, ::Hooks.QueueBucket.VeryLate);

@@ -440,7 +440,7 @@ S.campPanel <- function( _event, _screen )
     if (this.castleHere() != null)
         this.option(_screen, "踏入古堡工事", @() "@castle");
     local occupied = this.findPaleTown();
-    if (occupied != null && this.conquestMode(occupied) == 2)
+    if (occupied != null && this.conquestSpec(occupied).Undead)
         this.option(_screen, "亡者之城 · 检阅死卒", @() "@conquest_recruit");
     local story = this.campStory();
     if (story != "camp")
