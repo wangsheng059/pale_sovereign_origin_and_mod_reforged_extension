@@ -104,7 +104,9 @@ this.pale_mounted_charge <- ::inherit("scripts/skills/skill", {
         // Spectral Phase Charge (phasing through up to 2 front-line blockers) validate against the real charge corridor.
         local prevVis = this.m.IsVisibleTileNeeded;
         this.m.IsVisibleTileNeeded = false;
-        local baseOk = this.skill.onVerifyTarget(_originTile, _targetTile);
+        local baseOk = false;
+        try { baseOk = this.skill.onVerifyTarget(_originTile, _targetTile); }
+        catch (e) { this.m.IsVisibleTileNeeded = prevVis; throw e; }
         this.m.IsVisibleTileNeeded = prevVis;
         return baseOk && this.getPlan(_targetTile, _originTile) != null;
     }
@@ -204,14 +206,24 @@ this.pale_mounted_charge <- ::inherit("scripts/skills/skill", {
             ::Tactical.getHighlighter().addOverlayIcon(::Const.Tactical.Settings.AreaOfEffectIcon, tile, tile.Pos.X, tile.Pos.Y);
     }
 
+    // Both charge variants enter onUse after the game has paid rider fatigue.
+    function getPaidPlan( _targetTile )
+    {
+        local M = ::PaleSovereign.Mounts, previous = M.IsChargePaid;
+        M.IsChargePaid = true;
+        local plan = null, error = null;
+        try { plan = this.getPlan(_targetTile); }
+        catch (e) { error = e; }
+        M.IsChargePaid = previous;
+        this.m.PreferredLanding = null;
+        if (error != null) throw error;
+        return plan;
+    }
+
     function onUse( _user, _targetTile )
     {
-        // 疲劳此时已扣；标记一下，方案评分才与点击前的预览一致，不会换到别的落点
         local M = ::PaleSovereign.Mounts;
-        M.IsChargePaid = true;
-        local plan = this.getPlan(_targetTile);
-        M.IsChargePaid = false;
-        this.m.PreferredLanding = null;
+        local plan = this.getPaidPlan(_targetTile);
         return plan != null && M.startCharge(this, _user, plan);
     }
 });

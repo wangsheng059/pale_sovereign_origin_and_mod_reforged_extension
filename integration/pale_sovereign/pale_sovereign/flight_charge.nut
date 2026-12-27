@@ -15,9 +15,6 @@ local unwrap = function( _obj )
     return _obj;
 };
 
-// Scoped charge mode context used while planning or resolving a charge ("ground" | "dive" | "air" | null).
-F.CurrentPlanMode <- null;
-
 // ───────────────────────── Fly-Over Obstacle Scanner for HUD & Ground Marks ─────────────────────────
 F.scanFlyOverObstacles <- function( _path )
 {
@@ -173,18 +170,6 @@ M.chargeCost = function( _state, _actor = null, _swingAP = 4 )
     return cost;
 };
 
-local origGetChargeBlock = M.getChargeBlock;
-M.getChargeBlock = function( _actor )
-{
-    local block = origGetChargeBlock.call(this, _actor);
-    if (block != null)
-        return block;
-    // Note: takeoff-turn lock blocks ONLY air-to-ground dive (air-to-air charge is still allowed on takeoff turn!),
-    // so getChargeBlock stays null when at least air-to-air is legal; target-specific dive lock is checked in planCharge
-    // and exposed via F.getChargeTargetBlock(_actor, _targetEntity) for UI tooltips.
-    return null;
-};
-
 F.getChargeTargetBlock <- function( _actor, _targetEntity )
 {
     _actor = unwrap(_actor);
@@ -273,9 +258,7 @@ M.ram = function( _in )
         return out;
     }
 
-    local mode = ("ChargeMode" in _in && _in.ChargeMode != null) ? _in.ChargeMode : F.CurrentPlanMode;
-    if (mode == null)
-        mode = "ground";
+    local mode = ("ChargeMode" in _in && _in.ChargeMode != null) ? _in.ChargeMode : "ground";
 
     local distTable = (mode == "dive" || mode == "air") ? F.AirChargeDistDamage : F.GroundedFlyerChargeDistDamage;
     local family = (_in.Family in this.Families) ? this.Families[_in.Family] : null;
@@ -411,6 +394,27 @@ F.countLandingSpearwalls <- function( _actor, _landingTile, _endsGrounded )
     return count;
 };
 
+// Simulate only the landing stance for weapon verification. Always restore
+// the actor and skill, including failed verification in a nested perk hook.
+F.verifyLandingStrike <- function( _actor, _attack, _landing, _targetTile, _mode )
+{
+    local state = _mode == "dive" ? this.getState(_actor) : null;
+    local stance = state != null ? state.Stance : null;
+    local visible = _attack.m.IsVisibleTileNeeded;
+    local levelDiff = _attack.m.MaxLevelDifference;
+    _attack.m.IsVisibleTileNeeded = false;
+    if (_mode == "air") _attack.m.MaxLevelDifference = 9;
+    if (state != null) state.Stance = "grounded";
+    local ok = false, error = null;
+    try { ok = _attack.onVerifyTarget(_landing, _targetTile); }
+    catch (e) { error = e; }
+    if (state != null) state.Stance = stance;
+    _attack.m.IsVisibleTileNeeded = visible;
+    _attack.m.MaxLevelDifference = levelDiff;
+    if (error != null) throw error;
+    return ok;
+};
+
 local origPlanCharge = M.planCharge;
 M.planCharge = function( _actor, _targetTile, _origin = null )
 {
@@ -454,8 +458,6 @@ M.planCharge = function( _actor, _targetTile, _origin = null )
         if (distance > range + 1)
             return plans;
 
-        local prevMode = F.CurrentPlanMode;
-        F.CurrentPlanMode = "ground";
         for (local dir = 0; dir < 6; ++dir)
         {
             for (local length = ::Math.max(2, distance - 1); length <= ::Math.min(range, distance); ++length)
@@ -507,7 +509,6 @@ M.planCharge = function( _actor, _targetTile, _origin = null )
                 }
             }
         }
-        F.CurrentPlanMode = prevMode;
         plans.sort(@(_a, _b) _b.Score <=> _a.Score);
         return plans;
     }
@@ -528,8 +529,6 @@ M.planCharge = function( _actor, _targetTile, _origin = null )
     local brace = mode == "dive" ? this.canBrace(target, _actor) : false;
     local maxLandingLvlDiff = mode == "air" ? 3 : 1;
 
-    local prevMode = F.CurrentPlanMode;
-    F.CurrentPlanMode = mode;
     for (local dir = 0; dir < 6; ++dir)
     {
         for (local length = ::Math.max(2, distance - 1); length <= ::Math.min(range, distance); ++length)
@@ -555,32 +554,7 @@ M.planCharge = function( _actor, _targetTile, _origin = null )
                 if (facing != 0 && facing != 1 && facing != 5)
                     continue;
 
-                // Validate weapon reach from landing tile (on dive, rider lands grounded at landing tile so simulate grounded stance during verify;
-                // on air-to-air, both are airborne so skill.onVerifyTarget allows Level diff <= 9).
-                local fState = F.getState(_actor);
-                local prevStance = fState != null ? fState.Stance : null;
-                local prevVis = attack.m.IsVisibleTileNeeded;
-                local prevLvl = attack.m.MaxLevelDifference;
-                attack.m.IsVisibleTileNeeded = false;
-                if (mode == "air")
-                    attack.m.MaxLevelDifference = 9;
-                else if (mode == "dive" && fState != null)
-                    fState.Stance = "grounded";
-                local atkOk = false;
-                try { atkOk = attack.onVerifyTarget(landing, _targetTile); }
-                catch (eV)
-                {
-                    if (fState != null && prevStance != null)
-                        fState.Stance = prevStance;
-                    attack.m.IsVisibleTileNeeded = prevVis;
-                    attack.m.MaxLevelDifference = prevLvl;
-                    throw eV;
-                }
-                if (fState != null && prevStance != null)
-                    fState.Stance = prevStance;
-                attack.m.IsVisibleTileNeeded = prevVis;
-                attack.m.MaxLevelDifference = prevLvl;
-                if (!atkOk)
+                if (!F.verifyLandingStrike(_actor, attack, landing, _targetTile, mode))
                     continue;
 
                 // Airborne ignores ground transit ZoC; air-to-air counts hostile airborne ZoC along midpoints.
@@ -616,7 +590,6 @@ M.planCharge = function( _actor, _targetTile, _origin = null )
             }
         }
     }
-    F.CurrentPlanMode = prevMode;
     plans.sort(@(_a, _b) _b.Score <=> _a.Score);
     return plans;
 };
@@ -795,22 +768,6 @@ M.isTargetFit = function( _charge )
     return origIsTargetFit.call(this, _charge);
 };
 
-// Preserve ChargeMode during ramCharge calculation and suppress terror morale on air/dive per §2.5.
-local origRamCharge = M.ramCharge;
-M.ramCharge = function( _charge )
-{
-    local prevMode = F.CurrentPlanMode;
-    if (_charge != null && "ChargeMode" in _charge)
-        F.CurrentPlanMode = _charge.ChargeMode;
-    try { origRamCharge.call(this, _charge); }
-    catch (e)
-    {
-        F.CurrentPlanMode = prevMode;
-        throw e;
-    }
-    F.CurrentPlanMode = prevMode;
-};
-
 // Mandatory landing + 2-turn stance cooldown at the end of EVERY air-to-ground dive (hit, miss, or repelled; normal & spectral!).
 local origEndCharge = M.endCharge;
 M.endCharge = function( _charge )
@@ -883,8 +840,6 @@ F.planAirborneSpectralCharge <- function( _actor, _targetTile, _origin = null )
     local impactPct = M.hasPerk(_actor, "Hooves") ? 0.20 : 0.15;
     local soulImpact = ::Math.max(1, M.floor(_actor.getCurrentProperties().getBravery() * impactPct).tointeger());
 
-    local prevMode = this.CurrentPlanMode;
-    this.CurrentPlanMode = mode;
     for (local dir = 0; dir < 6; ++dir)
     {
         for (local length = ::Math.max(2, distance - 1); length <= ::Math.min(range, distance); ++length)
@@ -943,30 +898,7 @@ F.planAirborneSpectralCharge <- function( _actor, _targetTile, _origin = null )
                         continue;
                 }
 
-                local fState = F.getState(_actor);
-                local prevStance = fState != null ? fState.Stance : null;
-                local prevVis = attack.m.IsVisibleTileNeeded;
-                local prevLvl = attack.m.MaxLevelDifference;
-                attack.m.IsVisibleTileNeeded = false;
-                if (mode == "air")
-                    attack.m.MaxLevelDifference = 9;
-                else if (mode == "dive" && fState != null)
-                    fState.Stance = "grounded";
-                local atkOk = false;
-                try { atkOk = attack.onVerifyTarget(landing, _targetTile); }
-                catch (eV2)
-                {
-                    if (fState != null && prevStance != null)
-                        fState.Stance = prevStance;
-                    attack.m.IsVisibleTileNeeded = prevVis;
-                    attack.m.MaxLevelDifference = prevLvl;
-                    throw eV2;
-                }
-                if (fState != null && prevStance != null)
-                    fState.Stance = prevStance;
-                attack.m.IsVisibleTileNeeded = prevVis;
-                attack.m.MaxLevelDifference = prevLvl;
-                if (!atkOk)
+                if (!F.verifyLandingStrike(_actor, attack, landing, _targetTile, mode))
                     continue;
 
                 local startled = mode == "dive" && M.isStartledAt(_actor, landing);
@@ -996,7 +928,6 @@ F.planAirborneSpectralCharge <- function( _actor, _targetTile, _origin = null )
             }
         }
     }
-    this.CurrentPlanMode = prevMode;
     plans.sort(@(_a, _b) _b.Score <=> _a.Score);
     return plans;
 };
@@ -1009,18 +940,6 @@ mod.hook("scripts/skills/actives/pale_mounted_charge", function(q)
             return this.m.MaxRange;
         local actor = this.getContainer().getActor();
         return M.chargeRange(this.getState(), actor) + 1;
-    };
-
-    q.getActionPointCost = @(__original) function()
-    {
-        local ap = __original();
-        if (!this.isHidden() && this.m.SpectralPhase)
-        {
-            local actor = this.getContainer().getActor();
-            // M.chargeCost already adds +1 AP for airborne riders!
-            return ap;
-        }
-        return ap;
     };
 
     q.getPlans = @(__original) function( _targetTile, _origin = null )

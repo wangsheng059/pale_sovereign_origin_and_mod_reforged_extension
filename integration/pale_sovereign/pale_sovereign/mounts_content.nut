@@ -2150,8 +2150,7 @@ mod.hook("scripts/skills/actives/pale_mounted_charge", function(q)
     {
         if (!this.m.SpectralPhase)
             return __original(_user, _targetTile);
-        local plan = this.getPlan(_targetTile);
-        this.m.PreferredLanding = null;
+        local plan = this.getPaidPlan(_targetTile);
         return plan != null && MC.startSpectralCharge(this, _user, plan);
     };
 });

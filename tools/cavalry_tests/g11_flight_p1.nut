@@ -1415,13 +1415,23 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 c.eq(chargeSk.getActionPointCost(), expDiveAP, "gryphon airborne dive costs base(" + M.Families.gryphon.Charge.AP + ") + 1 == " + expDiveAP + " AP");
                 c.eq(chargeSk.onVerifyTarget(line.Tiles[0], line.Tiles[4]), true, "dive verifies over Impassable + DeepWater midpoints");
                 local hpPre = grdTarget.getHitpoints();
+                local quoted = chargeSk.getPlan(line.Tiles[4]);
                 c.eq(chargeSk.use(line.Tiles[4]), true, "live dive charge launches");
+                local launched = M.Battle.Charge;
                 T.waitUntilIdle(function()
                 {
                     chargeSk.m.PreferredLanding = null;
                     foreach (mt in modStepB)
                         mt.Type = ::Const.Tactical.TerrainType.FlatGround;
                     c.eq(liveFlyer.getTile().ID, line.Tiles[3].ID, "dive lands adjacent to ground target");
+                    c.ok(launched != null && launched.Ram != null && quoted != null, "live dive retained the ram receipt");
+                    if (launched != null && launched.Ram != null && quoted != null)
+                    {
+                        c.eq(launched.Stops.len(), 1, "no intermediate stop during airborne traversal");
+                        c.eq(launched.ChargeMode, "dive", "dive mode persists through touchdown");
+                        foreach (key in ["Distance", "Weight", "Tier", "Speed", "Total"])
+                            c.eq(launched.Ram[key], quoted.Ram[key], "live dive matches preview " + key);
+                    }
                     c.ok(grdTarget.getHitpoints() < hpPre, "dive deals ram + weapon damage to ground target");
                     c.eq(F.isAirborne(liveFlyer), false, "dive enforces mandatory landing on completion");
                     c.eq(F.getStanceCooldownLeft(liveFlyer), 2, "dive sets 2-turn stance cooldown");
