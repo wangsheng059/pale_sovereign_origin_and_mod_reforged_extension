@@ -1497,12 +1497,25 @@ hookIfExists("scripts/skills/racial/ghost_racial", function(q)
             F.ensureEnemyGhostWard(actor);
     };
 });
+// Change the actual ghost phase only. The living body shares its entity type.
 hookIfExists("scripts/entity/tactical/enemies/ghost_knight", function(q)
 {
     q.onInit = @(__original) function()
     {
         __original();
+        this.getBaseProperties().MeleeDefense -= 6;
         F.ensureEnemyGhostWard(this);
+        this.getSkills().update();
+    };
+});
+hookIfExists("scripts/entity/tactical/enemies/rf_hollenhund", function(q)
+{
+    q.onInit = @(__original) function()
+    {
+        __original();
+        // Raised and companion subclasses use the bound baseline before item scaling.
+        this.getBaseProperties().MeleeDefense -= (this.ClassName == "rf_hollenhund" ? 6 : 4);
+        this.getSkills().update();
     };
 });
 mod.hook("scripts/skills/skill_container", function(q)

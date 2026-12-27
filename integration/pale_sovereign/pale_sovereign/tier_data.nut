@@ -228,42 +228,42 @@ S.TierBranches <- {
     },
     // Unrooted Ghost Tier-2 & Tier-3 promotion branches (Champion route exclusive; RDef stays 999, AP stays 9, no armor/offhand).
     wailing_wraith = {
-        Name = "嚎哭怨灵", Tier = 2, Skeleton = false, Ghost = true, Bravery = 90, Stats = [55, 54, 7, 999, 105, 9], Scale = 1.0,
+        Name = "嚎哭怨灵", Tier = 2, Skeleton = false, Ghost = true, Bravery = 90, Stats = [55, 54, 5, 999, 105, 9], Scale = 1.0,
         Description = "撕裂夜空的怨嚎在它的轮廓间层层回荡。它最擅长将敌人的胆气拆成碎片，让战栗本身成为最致命的伤口。",
         Skills = ["grief_echo"],
         Groups = [["sword", "polearm"], ["swift", "power"], ["light_armor"], ["vicious", "tactician"], []],
         Excluded = ["heavy_armor", "medium_armor", "shield", "bow", "crossbow", "throwing", "ranged"], Weighted = ["fast", "agile"]
     },
     soul_reaver = {
-        Name = "斩魂幽刃", Tier = 2, Skeleton = false, Ghost = true, Bravery = 90, Stats = [50, 58, 12, 999, 135, 9], Scale = 1.0,
+        Name = "斩魂幽刃", Tier = 2, Skeleton = false, Ghost = true, Bravery = 90, Stats = [50, 58, 8, 999, 135, 9], Scale = 1.0,
         Description = "白霜沿着兵刃悄然凝结，它总能绕过沉重的板甲，把一缕冰冷的魂火直接送进尚未回神的敌手胸腔。",
         Skills = ["cold_pierce"],
         Groups = [["dagger", "sword"], ["swift", "power"], ["light_armor"], ["fast", "agile"], []],
         Excluded = ["heavy_armor", "medium_armor", "shield", "bow", "crossbow", "throwing", "ranged"], Weighted = ["vicious", "cleaver"]
     },
     frost_shade = {
-        Name = "霜雾幽影", Tier = 2, Skeleton = false, Ghost = true, Bravery = 90, Stats = [70, 52, 15, 999, 115, 9], Scale = 1.0,
+        Name = "霜雾幽影", Tier = 2, Skeleton = false, Ghost = true, Bravery = 90, Stats = [70, 52, 9, 999, 115, 9], Scale = 1.0,
         Description = "稀薄的灵体重新聚成了浓稠的寒雾。刀锋一次次劈空，徒劳挥砍的活人很快就会被彻骨的寒意抽干体力。",
         Skills = ["mist_ward"],
         Groups = [["sword", "cleaver"], ["swift", "power"], ["light_armor"], ["agile", "vigorous"], []],
         Excluded = ["heavy_armor", "medium_armor", "shield", "bow", "crossbow", "throwing", "ranged"], Weighted = ["fast", "tough"]
     },
     mourning_banshee = {
-        Name = "哀伤圣母", Tier = 3, Skeleton = false, Ghost = true, Bravery = 100, Stats = [75, 59, 14, 999, 120, 9], Scale = 1.0,
+        Name = "哀伤圣母", Tier = 3, Skeleton = false, Ghost = true, Bravery = 100, Stats = [75, 59, 10, 999, 120, 9], Scale = 1.0,
         Description = "披着苍白雾纱的绝望咏者。她的悲泣能让一整排阵线在瞬间溃散，胆气动摇的近战者甚至举不起手中的刀剑。",
         Skills = ["banshee_wail"],
         Groups = [["sword", "polearm"], ["swift", "power"], ["light_armor"], ["vicious", "tactician"], []],
         Excluded = ["heavy_armor", "medium_armor", "shield", "bow", "crossbow", "throwing", "ranged"], Weighted = ["fast", "agile"]
     },
     nether_reaper = {
-        Name = "冥镰收割者", Tier = 3, Skeleton = false, Ghost = true, Bravery = 100, Stats = [70, 67, 17, 999, 153, 9], Scale = 1.0,
+        Name = "冥镰收割者", Tier = 3, Skeleton = false, Ghost = true, Bravery = 100, Stats = [70, 67, 11, 999, 153, 9], Scale = 1.0,
         Description = "它是雾中的断魂影，总在敌人以为阵线尚稳时无声滑到身旁，一击破甲取命，旋即再度隐入凝实的灵雾。",
         Skills = ["nether_step"],
         Groups = [["cleaver", "polearm"], ["swift", "power"], ["light_armor"], ["agile", "fast"], ["swordmaster"]],
         Excluded = ["heavy_armor", "medium_armor", "shield", "bow", "crossbow", "throwing", "ranged"], Weighted = ["vicious", "sword"]
     },
     void_walker = {
-        Name = "虚空行者", Tier = 3, Skeleton = false, Ghost = true, Bravery = 100, Stats = [95, 62, 20, 999, 130, 9], Scale = 1.0,
+        Name = "虚空行者", Tier = 3, Skeleton = false, Ghost = true, Bravery = 100, Stats = [95, 62, 12, 999, 130, 9], Scale = 1.0,
         Description = "它半身留在死界、半身踏在沙场。凡试图贴身挥刃的生者，无论劈空还是命中，都将被刺骨的墓寒冻僵筋骨。",
         Skills = ["void_duality"],
         Groups = [["sword", "axe"], ["swift", "power"], ["light_armor"], ["agile", "tough"], []],
@@ -273,8 +273,8 @@ S.TierBranches <- {
         Name = "缚灵骑士", Tier = 3, Skeleton = false, Ghost = true, Cavalry = true,
         MountGift = "bone_warhorse",
         Cost = { Jade = 2, GeistTear = 1, Reserve = 8, Money = 1200 },
-        Bravery = 100, Stats = [75, 63, 14, 999, 143, 9],
-        StatRanges = { Hitpoints = [70, 80], MeleeSkill = [58, 68], MeleeDefense = [9, 19], Initiative = [138, 148], Bravery = [95, 105] },
+        Bravery = 100, Stats = [75, 63, 11, 999, 143, 9],
+        StatRanges = { Hitpoints = [70, 80], MeleeSkill = [58, 68], MeleeDefense = [6, 16], Initiative = [138, 148], Bravery = [95, 105] },
         Scale = 1.0,
         Description = "它生前战死在冲锋的半途，魂魄和坐骑至今没有分开。战马凝实时踏碎盾墙，化雾时穿过军阵。",
         Skills = ["spectral_ride"],

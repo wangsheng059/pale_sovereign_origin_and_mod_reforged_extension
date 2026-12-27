@@ -703,6 +703,55 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         }
     }
 
+    // Shared entity IDs and two capture routes must not double-apply the spirit adjustment.
+    local function test_221_spirit_defense(arena, next)
+    {
+        local units = [];
+        T.caseRun(221, "spirit_phase_and_hound_capture", function(c)
+        {
+            local spawn = function(path, faction)
+            {
+                local u = T.spawnUnit(path, faction, arena.X + 1 + units.len(), arena.Y + 3);
+                units.push(u);
+                return u;
+            };
+            local enemy = "scripts/entity/tactical/enemies/";
+            foreach (key, md in { ghost = 30, rf_banshee = 15, ghost_knight = 44, zombie_boss = 25 })
+            {
+                local u = spawn(enemy + key, ::Const.Faction.Enemy);
+                u.getSkills().onCombatStarted();
+                u.getSkills().update();
+                c.eq(u.getBaseProperties().MeleeDefense, md, key + " base defense");
+                c.eq(S.Flight.hasGhostResistance(u, u.getSkills()), key != "zombie_boss", key + " resistance");
+            }
+            local NP = ::BGP.NecroPet, pets = ::Const.Faction.PlayerAnimals;
+            local it = ::new("scripts/items/accessory/wardog_item");
+            it.setType(NP.getTypeForScript(enemy + "rf_hollenhund", true));
+            local wild = spawn(enemy + "rf_hollenhund", ::Const.Faction.Enemy);
+            c.eq(wild.getBaseProperties().MeleeDefense, 14, "wild hound");
+            NP.fillFromEntity(it, wild);
+            c.eq(it.m.Attributes.MeleeDefense, 16, "direct capture switches to bound defense");
+            local raised = spawn("scripts/entity/tactical/bgp_undead/bgp_undead_rf_hollenhund", pets);
+            c.eq(raised.getBaseProperties().MeleeDefense, 16, "raised hound");
+            NP.fillFromEntity(it, raised);
+            c.eq(it.m.Attributes.MeleeDefense, 16, "binding a raised hound preserves defense");
+            it.m.Attributes.MeleeDefense += 3;
+            local pet = spawn("scripts/entity/tactical/bgp_pet/bgp_pet_rf_hollenhund", pets);
+            pet.setItem(it);
+            pet.applyCompanionScaling();
+            pet.getSkills().update();
+            c.eq(pet.getBaseProperties().MeleeDefense, 19, "release preserves growth before restraint");
+            local collar = ::new("scripts/items/accessory/wardog_item");
+            collar.setType(::Const.Companions.TypeList.Hollenhund);
+            local dog = spawn("scripts/companions/types/companions_rf_hollenhund", pets);
+            dog.setItem(collar);
+            dog.applyCompanionScaling();
+            c.eq(dog.getBaseProperties().MeleeDefense, 16, "ordinary companion uses bound defense");
+        });
+        foreach (u in units) T.despawnUnit(u);
+        next();
+    }
+
     T.registerGroup(mod, "g3", {
         Title = "Single-Entry Raise, Dual-Death Rollback, Soul Bind, Tame & Command",
         Kind = "tactical",
@@ -720,7 +769,8 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 function(next) { test_206_pyramid_corpses(_arena, next); },
                 function(next) { test_207_pyramid_equipment(_arena, next); },
                 function(next) { test_214_champion_direwolf_art(_arena, next); },
-                function(next) { test_215_spell_and_element_hits(_arena, next); }
+                function(next) { test_215_spell_and_element_hits(_arena, next); },
+                function(next) { test_221_spirit_defense(_arena, next); }
             ], _done);
         }
     });

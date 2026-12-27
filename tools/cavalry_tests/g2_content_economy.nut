@@ -1001,8 +1001,8 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             c.eq(br.StatRanges.Hitpoints[1], 80, "HP hi 80 (75+5)");
             c.eq(br.StatRanges.MeleeSkill[0], 58, "MAtk lo 58 (63-5)");
             c.eq(br.StatRanges.MeleeSkill[1], 68, "MAtk hi 68 (63+5)");
-            c.eq(br.StatRanges.MeleeDefense[0], 9, "MDef lo 9 (14-5)");
-            c.eq(br.StatRanges.MeleeDefense[1], 19, "MDef hi 19 (14+5)");
+            c.eq(br.StatRanges.MeleeDefense[0], 6, "MDef lo 6 (11-5)");
+            c.eq(br.StatRanges.MeleeDefense[1], 16, "MDef hi 16 (11+5)");
             c.eq(br.StatRanges.Initiative[0], 138, "Init lo 138 (143-5)");
             c.eq(br.StatRanges.Initiative[1], 148, "Init hi 148 (143+5)");
             c.eq(br.StatRanges.Bravery[0], 95, "Bravery lo 95 (100-5)");
@@ -1034,7 +1034,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             local bp = gUnmounted.getBaseProperties();
             c.inRange(bp.Hitpoints, 70, 80, "promoted spectral_knight HP in [70,80]");
             c.inRange(bp.MeleeSkill, 58, 68, "promoted spectral_knight MAtk in [58,68]");
-            c.inRange(bp.MeleeDefense, 9, 19, "promoted spectral_knight MDef in [9,19]");
+            c.inRange(bp.MeleeDefense, 6, 16, "promoted spectral_knight MDef in [6,16]");
             c.inRange(bp.Initiative, 138, 148, "promoted spectral_knight Init in [138,148]");
             c.inRange(bp.Stamina, 95, 120, "promoted spectral_knight Stamina in [95,120]");
             c.inRange(bp.Bravery, 95, 105, "promoted spectral_knight Bravery in [95,105]");
