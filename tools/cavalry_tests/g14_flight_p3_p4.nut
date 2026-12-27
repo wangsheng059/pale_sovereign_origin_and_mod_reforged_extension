@@ -800,7 +800,8 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 {
                     FC.getWorldDays = @() 120;
                     testOrcParty = beastFac.spawnEntity(pTile, "测试兽人营地", false, null, 0);
-                    testOrcParty.getFlags().set("PaleMountSeed", 424242);
+                    testOrcParty.getFlags().set(E.FlagSeed, 424242);
+                    c.eq(E.getOrCreateSeed(testOrcParty), 424242, "fixture controls the actual replacement seed");
                     local mockTroops = testOrcParty.getTroops();
                     mockTroops.clear();
                     mockTroops.push({ ID = ::Const.EntityType.OrcWarlord, Script = "scripts/entity/tactical/enemies/orc_warlord", Strength = 55, Cost = 50, Row = 1, Variant = 0, Name = "" });
@@ -813,6 +814,9 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                     foreach (mtr in mockTroops) strBefore += mtr.Strength;
 
                     FC.injectFactionAirSupport(testOrcParty);
+                    local countAfterInjection = mockTroops.len();
+                    FC.injectFactionAirSupport(testOrcParty);
+                    c.eq(mockTroops.len(), countAfterInjection, "no second injection into the same party");
                     local keptWarlord = 0, keptChamp = 0, remFoot = 0, injNew = 0, strAfter = 0;
                     foreach (mtr in mockTroops)
                     {
