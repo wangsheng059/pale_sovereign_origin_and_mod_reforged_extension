@@ -156,6 +156,17 @@ F.updateMilitary <- function( h, g, p, dest, near )
     local user=::World.State.getPlayer(), distance=p.getTile().getDistanceTo(user.getTile());
     if (g.Kind=="scout" && g.Intel==null && distance<=5 && user.getVisibilityMult()>0.0 && distance<=p.getVisionRadius()*user.getVisibilityMult())
     {
+        if (h.Kind=="holy" && this.signed() && !this.D.Court.Exposed)
+        {
+            local companion=false;
+            foreach (bro in ::World.getPlayerRoster().getAll()) if (S.isGoblinBrother(bro)) companion=true;
+            foreach (r in this.D.Retinue) if (r.Source=="court") companion=true;
+            if (companion)
+            {
+                this.D.Court.Exposed=true;
+                this.notice("圣廷斥候看见了跟在战团旗帜下的地精。暗夜密约已经曝光。",g.UID);
+            }
+        }
         g.Intel=this.takeSample();
         if (g.Intel!=null) { this.goHome(g,p); return; }
     }
@@ -267,7 +278,7 @@ F.militaryDay <- function( h, d )
             {
                 local cargo={}; cargo[pool]<-24;
                 if (h.Kind=="north") cargo.Manpower<-16;
-                if (h.Kind=="south") cargo.AlchemyPowder<-12;
+                if (h.Kind=="south") cargo.AlchemyPowder<-d>=60 && this.available(h,"AlchemyPowder")>=80?80:12;
                 this.sendCargo(h,mate,cargo,h.Kind=="north"?"军械征兵车队":"黄金商队");
             }
         }

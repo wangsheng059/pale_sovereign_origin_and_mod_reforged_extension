@@ -133,7 +133,7 @@ F.atomicGoblinCrisisPivot <- function( cause )
         if (p!=null && !p.isInCombat()) this.goHome(g,p);
     }
     if ("expireContracts" in this) this.expireContracts("pivot");
-    if (cause=="coup") this.milestone("pivot","pivot");
+    if (cause=="coup") this.milestone("GoblinBetrayal","pivot");
     return true;
 };
 F.Hooks.Update.push(@() F.crisisTick());

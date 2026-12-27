@@ -245,6 +245,7 @@ F.offscreenParticipants <- function( combat )
                 {
                     if (rival==null || ::MSU.isNull(rival) || rival.getTroops().len()==0) continue;
                     g.Opponent <- rival.getName();
+                g.Captor <- rival.getID();
                     break;
                 }
             }

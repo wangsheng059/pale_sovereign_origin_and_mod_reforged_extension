@@ -215,7 +215,7 @@
     ::include("pale_sovereign/faction_story_data");
     if ("Conquest" in ::getroottable()) ::include("pale_sovereign/faction_governance");
     if (::PaleSovereign.FH.Ready)
-        foreach (file in ["faction_economy", "faction_hub_core", "faction_facilities", "faction_rosters", "faction_logistics", "faction_tactical", "faction_bosses", "faction_magic", "faction_battles", "faction_rewards", "faction_intel", "faction_orders", "faction_power", "faction_crisis", "faction_war", "faction_border", "faction_court", "faction_retinue", "faction_shop", "faction_recruits", "faction_goblins", "faction_heraldry", "faction_targets", "faction_encounters", "faction_stories"])
+        foreach (file in ["faction_economy", "faction_hub_core", "faction_facilities", "faction_rosters", "faction_logistics", "faction_tactical", "faction_bosses", "faction_magic", "faction_battles", "faction_rewards", "faction_intel", "faction_orders", "faction_power", "faction_crisis", "faction_war", "faction_border", "faction_court", "faction_retinue", "faction_shop", "faction_recruits", "faction_goblins", "faction_heraldry", "faction_targets", "faction_encounters", "faction_stories", "faction_job_targets", "faction_contracts", "faction_job_battles", "faction_bids", "faction_sabotage"])
             ::include("pale_sovereign/" + file);
     ::include("pale_sovereign/difficulty_scaling");
     ::include("pale_sovereign/ui_inspectors");

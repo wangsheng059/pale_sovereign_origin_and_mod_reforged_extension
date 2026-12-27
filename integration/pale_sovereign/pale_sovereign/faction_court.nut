@@ -121,6 +121,8 @@ F.breakPact <- function( breach=true )
     c.Advisor=false;
     c.Tribute="";
     c.Ambush=null;
+    c.Exposed=false;
+    c.Intel.clear();
     c.Duty=null;
     c.Suspension=0;
     c.AlertUntil=breach?this.D.Day+10:0;

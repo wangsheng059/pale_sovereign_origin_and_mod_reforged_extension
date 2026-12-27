@@ -146,10 +146,10 @@ F.takeCompany <- function( b, p, faction, limit=0, roles=null, friendly=false )
     }
     else
     {
-        foreach (t in p.getTroops())
+        foreach (index,t in p.getTroops())
         {
             if (!("Script" in t) || t.Script=="") continue;
-            local ref={ UID=this.next("member"), ExternalID=p.getID(), Script=t.Script, Team=faction, Variant="Variant" in t?t.Variant:0,
+            local ref={ UID=this.next("member"), ExternalID=p.getID(), Index=index, TroopID="ID" in t?t.ID:0, Script=t.Script, Team=faction, Variant="Variant" in t?t.Variant:0,
                 Name="Name" in t?t.Name:"", Power="Strength" in t?t.Strength:20, Support=friendly };
             t.FH_ActionID <- ref.UID;
             b.Units.push(ref);
@@ -168,7 +168,7 @@ F.formBattle <- function( v, choice )
 };
 F.cancelUnspent <- function( b )
 {
-    if (b==null || b.CostsPaid) return;
+    if (b==null) return;
     foreach (r in b.Holds)
     {
         local h=this.getHub(r.Home);
@@ -183,7 +183,7 @@ F.payEncounter <- function( b )
         local h=this.getHub(r.Home);
         if (!this.freshHome(h) || h.Owner!=r.Owner || h.Epoch!=r.Epoch || !(r.UID in h.Holds)) return false;
     }
-    foreach (r in b.Holds) this.commit(this.getHub(r.Home),r.UID,null,b.UID);
+    foreach (r in b.Holds) if (!("Wave" in r)) this.commit(this.getHub(r.Home),r.UID,null,b.UID);
     b.CostsPaid=true;
     return true;
 };
@@ -202,7 +202,18 @@ F.storyUnit <- function( b,u )
     {
         local p=this.entity(u.ExternalID);
         if (p==null) return null;
-        t={ Name=u.Name, Variant=u.Variant, Script=u.Script, Strength=u.Power, Party=null };
+        local list=p.getTroops();
+        foreach (row in list)
+            if ("FH_ActionID" in row && row.FH_ActionID==u.UID) { t=clone row; break; }
+        if (t==null && u.Index<list.len())
+        {
+            local row=list[u.Index];
+            if (row.Script!=u.Script || "ID" in row && row.ID!=u.TroopID) return null;
+            row.FH_ActionID <- u.UID;
+            t=clone row;
+        }
+        if (t==null) return null;
+        t.Party <- null;
     }
     else
     {
@@ -237,6 +248,8 @@ F.encounterProps <- function( b )
     p.FH_Encounter <- b.UID;
     p.FH_ThreeWay <- b.ThreeWay;
     if (b.Scene!="") p.FH_Scene <- b.Scene;
+    if ("AtX" in b && b.Job in this.D.Contracts && this.D.Contracts[b.Job].Ambush)
+        p.FH_Bid <- this.D.Contracts[b.Job].Bid;
     foreach (u in b.Units)
     {
         if ("Wave" in u && u.Wave>0) continue;
@@ -251,6 +264,12 @@ F.encounterProps <- function( b )
         if (sides.len()<2) return null;
         b.Sides <- {};
         foreach (id,_ in sides) b.Sides["f"+id] <- true;
+    }
+    if (b.Key=="C7" && b.Choice==1)
+    {
+        p.IsUsingSetPlayers=true;
+        p.Players=this.lightRiders();
+        if (p.Players.len()==0) return null;
     }
     if (b.Temp && !this.contestProps(b,p)) return null;
     return p;
@@ -366,6 +385,7 @@ F.expeditionValid <- function( b )
     if (v.Home!="" && !this.stillOwned(v,"Home")) return false;
     if (v.Child!="" && b.Key!="C3" && b.Key!="C1" && !this.sameFacility(v,b.Key=="C6" || b.Key=="C8"?this.getHub(v.Rival):null)) return false;
     if (v.Party!="" && this.liveGroup(v.Party)==null) return false;
+    if (b.Job!="" && this.jobState(this.D.Contracts[b.Job],v)!="") return false;
     return true;
 };
 F.startEncounter <- function( b )
@@ -438,11 +458,11 @@ F.actionGear <- function( a )
     if (b!=null && flags.get("FH_Combat")==b.UID && !flags.has("FH_ActionGear"))
     {
         flags.set("FH_ActionGear",true);
-        if (flags.has("FH_FirstRoundGround") && S.Flight.isFlyingRider(a)) M.addMountFatigue(a,25);
         local st=M.getState(a);
         if (st!=null && st.Record!=null && (b.Temp || flags.has("FH_NoCapture") || ["C1","C3","C5","C7","C8","E5","E10","E11"].find(b.Key)!=null))
             st.Record.FH_NoCapture <- true;
     }
+    this.poisonColumn(a);
     if ("applyAmbush" in this) this.applyAmbush(a);
 };
 F.reinforceTenth <- function( b )
@@ -450,6 +470,8 @@ F.reinforceTenth <- function( b )
     if (b==null || b.Key!="C8" || b.Choice!=0 || b.C8Wave || ::Time.getRound()<10 || ::Tactical.Entities.isCombatFinished()
         || ::Tactical.Entities.getHostilesNum()==0 || ::Tactical.Entities.getInstancesOfFaction(::Const.Faction.Player).len()==0) return 0;
     b.C8Wave=true;
+    foreach (r in b.Holds)
+        if ("Wave" in r && this.commit(this.getHub(r.Home),r.UID,null,b.UID)==null) return 0;
     local free=this.edgeSlots(true), sent=0;
     foreach (u in b.Units)
     {
@@ -473,7 +495,7 @@ F.actorResult <- function( a, dead )
     if (!this.Enabled || this.D.Encounter==null || a==null || ::MSU.isNull(a)) return;
     local b=this.D.Encounter, id=a.getFlags().get("FH_TaskUnit");
     if (id==null || !(id in b.Entered) || b.Entered[id]!=a.getID()) return;
-    if (dead) b.Deaths[id] <- true;
+    if (dead) { b.Deaths[id] <- true; if (b.Key=="C1") this.releaseMother(b); }
     else if (a.isAlive()) b.Survived[id] <- ::Math.max(1,::Math.round(a.getHitpoints()*1000.0/a.getHitpointsMax()));
 };
 F.commitCasualties <- function( b )
@@ -544,7 +566,7 @@ F.finishEncounter <- function( b, result )
             }
         }
         else if (b.Key.slice(0,1)=="E") this.finishStoryFight(v,b,won);
-        this.unlockAction(v);
+        if (!(v.Job in this.D.Contracts) || this.D.Contracts[v.Job].State!="active") this.unlockAction(v);
         v.Claimed=true;
     }
     if ("Battle" in this.D.Court && this.D.Court.Battle==b.UID) this.D.Court.Battle="";
@@ -580,6 +602,26 @@ S.Mod.hook("scripts/entity/tactical/actor",function(q)
 });
 S.Mod.hook("scripts/states/tactical_state",function(q)
 {
+    q.onUpdate = @(__original) function()
+    {
+        local b=F.Enabled && F.D!=null?F.D.Encounter:null;
+        if (b!=null && b.Started && b.Stage=="running" && !this.isInLoadingScreen())
+        {
+            if (b.Key=="C8" && b.Choice==0 && !b.C8Wave && ::Time.getRound()>=10) F.reinforceTenth(b);
+            if (b.Key=="C2" && b.Choice==0 && !("Opening" in b))
+            {
+                // Round one in the engine can bypass the actor's round transition.
+                foreach (a in ::Tactical.Entities.getAllInstancesAsArray())
+                {
+                    if (a==null || ::MSU.isNull(a) || !a.isAlive() || !a.getFlags().has("FH_FirstRoundGround") || !S.Flight.isFlyingRider(a)) continue;
+                    M.addMountFatigue(a,25);
+                    a.getFlags().set("FH_ChainFatigue",true);
+                }
+                b.Opening <- true;
+            }
+        }
+        return __original();
+    };
     q.onBattleEnded = @(__original) function( ... )
     {
         local b=F.actionBattle();

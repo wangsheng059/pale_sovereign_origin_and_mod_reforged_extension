@@ -72,6 +72,23 @@
             .text(m.charge < 0 ? '' : m.charge > 0 ? m.charge + '回合后冲' : tired ? '太累难冲' : '冲锋就绪');
     };
 
+    // A queued Coherent response can arrive after the battle has already closed.
+    // Never apply a query to a destroyed bar or another battle's replacement.
+    function bindQueryToBar(method, field) {
+        var query = P[method];
+        if (typeof query !== 'function') return;
+        P[method] = function (id, callback) {
+            var self = this, bar = this[field];
+            if (!bar || typeof callback !== 'function') return query.apply(this, arguments);
+            return query.call(this, id, function (value) {
+                if (self[field] === bar) return callback(value);
+            });
+        };
+    }
+
+    bindQueryToBar('notifyBackendQueryEntitySkills', 'mSkillsContainer');
+    bindQueryToBar('notifyBackendQueryEntityStatusEffects', 'mStatusEffectsContainer');
+
     P.flashPaleMountBar = function () {
         if (this.mPaleMountBar)
             this.mPaleMountBar.fat.box.stop(true).fadeOut(100).fadeIn(100).fadeOut(100).fadeIn(100).fadeOut(100).fadeIn(100);

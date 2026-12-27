@@ -2137,6 +2137,7 @@ R.saveCoffinMount <- function( _item, _record )
 R.finalizeCaptureSuccess <- function( _target, _reason, _wasMounted, _origMountUID )
 {
     _target = this.unwrap(_target);
+    if ("FH" in S && S.FH.Enabled) S.FH.onQuestCapture(_target,_reason);
     local b = this.battle();
     local targetID = this.getActorID(_target);
     if (targetID != null)
@@ -2391,6 +2392,7 @@ if (::BGP.HasAC && "NecroPet" in ::BGP)
             local target = R.unwrap(_target);
             if (user == null || target == null)
                 return false;
+            if (target.getFlags().has("FH_NoCapture")) return false;
             local tid = R.getActorID(target);
             if (tid != null && tid in R.battle().CapturedEntities)
                 return false;
@@ -2417,6 +2419,7 @@ if (::BGP.HasAC && "NecroPet" in ::BGP)
             local target = R.unwrap(_targetTile.getEntity());
             if (target == null || !target.isAlive() || target.isDying() || !target.isPlacedOnMap())
                 return false;
+            if (target.getFlags().has("FH_NoCapture")) return false;
             local tid = R.getActorID(target);
             if (tid != null && tid in R.battle().CapturedEntities)
                 return false;
@@ -2443,6 +2446,7 @@ if (::BGP.HasAC && "NecroPet" in ::BGP)
             local target = R.unwrap(_targetTile.getEntity());
             if (target == null)
                 return false;
+            if (target.getFlags().has("FH_NoCapture")) return false;
             local tid = R.getActorID(target);
             if (tid != null && tid in R.battle().CapturedEntities)
                 return false;
@@ -2459,6 +2463,7 @@ if (::BGP.HasAC && "NecroPet" in ::BGP)
             local target = R.unwrap(_targetTile.getEntity());
             if (target == null || !target.isAlive() || target.isDying() || !target.isPlacedOnMap())
                 return false;
+            if (target.getFlags().has("FH_NoCapture")) return false;
             local tid = R.getActorID(target);
             if (tid != null && tid in R.battle().CapturedEntities)
                 return false;

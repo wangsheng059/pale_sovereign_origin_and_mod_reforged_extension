@@ -4,7 +4,7 @@ S.soulSpeciesOfActor <- function( a )
 {
     if (a == null || ::MSU.isNull(a) || a.isPlayerControlled() || a.getFaction() == ::Const.Faction.Player || a.getFaction() == ::Const.Faction.PlayerAnimals) return 0;
     local f = a.getFlags();
-    if (f.get("FH_NoSoul") == true || f.get("FH_PatrolBoss") == true || f.get("FH_Summoned") == true) return 0;
+    if (f.get("FH_NoSoul") == true || f.has("FH_PatrolBoss") || f.get("FH_Summoned") == true) return 0;
     local file = this.scriptBase(::IO.scriptFilenameByHash(a.ClassNameHash));
     if (["noble_pegasus_knight","noble_gryphon_knight","noble_citadel_marshal_boss","noble_aerie_commander_boss","knight","rf_knight_anointed","rf_marshal"].find(file) != null)
     {

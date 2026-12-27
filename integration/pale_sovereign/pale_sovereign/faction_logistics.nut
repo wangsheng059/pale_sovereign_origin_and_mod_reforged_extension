@@ -53,7 +53,7 @@ F.newParty <- function( h, origin, target, kind, label, members, uid = null )
         Target = target.getID(), Destination = target.getID(), Contributors = [h.UID], Members = members, Start = this.D.Day,
         Ends = this.D.Day + 14, Hours = 0, State = "outbound", LastMove = this.D.Day, LastTile = t.ID,
         Battle = "", Cargo = "", Facility = "", PatrolRole = "", OriginSize = members.len(), Power = 0, Objective = "",
-        Committed = false, Mission = "", Bonus = 0, Allies = [], Part = 0, StartPower = 0, Recall = false };
+        Committed = false, Mission = "", Bonus = 0, Allies = [], Part = 0, StartPower = 0, Recall = false, Intel = null, Chase = null, Limit = this.period(this.D.Day)[9] };
     try
     {
         local flags = p.getFlags();
@@ -206,6 +206,7 @@ F.resolveShipment <- function( sh, outcome )
         if (it.Receipt != "") continue;
         if (outcome == "delivered")
         {
+            if ("Foal" in sh && this.foalReceipt(sh,it)) continue;
             it.Accepted = this.credit(target,it.To,it.Amount,"Delivered",sh.Price == 0);
             if (sh.Price > 0) payment += it.Accepted * 150 / 4;
         }
@@ -239,6 +240,7 @@ F.resolveShipment <- function( sh, outcome )
     if (slot != null && slot.Shipment == sh.ShipmentID) slot.Shipment = "";
     sh.State = outcome;
     sh.End = this.D.Day;
+    if (outcome=="captured" && g!=null && "Captor" in g) this.seizePowder(sh,this.entity(g.Captor));
     if ("cargoResult" in this) this.cargoResult(sh);
     if (g != null) this.endParty(g);
     return true;

@@ -26,11 +26,25 @@ this.fh_commission <- ::inherit("scripts/contracts/contract", {
     {
         this.m.States.push({ID="Running", function start(){}, function update(){}});
     }
+    function createScreens()
+    {
+        this.m.Screens.push({
+            ID="Detail", Title="", Text="", Image="", List=[], ShowEmployer=false, ShowDifficulty=true, ShowPayment=true,
+            Options=[{Text="继续履约。",function getResult(){return 0;}}],
+            function start()
+            {
+                local F=::PaleSovereign.FH, j=F.jobActive();
+                this.Title=this.Contract.getName();
+                if (j!=null) this.Text="[img]gfx/ui/events/pale/fh_"+F.JobTypes[j.Key].Art+".jpg[/img]"+F.jobText(j);
+            }
+        });
+    }
     function buildText( text ){ return text; }
     function start()
     {
         this.m.IsStarted=true;
         this.setState("Running");
+        this.setScreen("Detail");
     }
     function onPrepareVariables( vars ){}
     function cancel()

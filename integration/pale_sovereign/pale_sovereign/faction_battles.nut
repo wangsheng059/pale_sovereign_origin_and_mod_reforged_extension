@@ -454,11 +454,13 @@ S.Mod.hook("scripts/entity/tactical/tactical_entity_manager", function(q)
             encounter.Stage="running";
         }
         else F.directTroops(p);
+        F.beginTrick(p);
         local result = __original(p);
         return result;
     };
     q.checkCombatFinished = @(__original) function( _forceFinish = false )
     {
+        if (!_forceFinish && F.Enabled && F.D.Encounter!=null && F.D.Encounter.Key=="C1" && F.releaseMother(F.D.Encounter)) return;
         local b = F.Active;
         if (b != null && b.Started && !b.Completed && !b.Disengaged && !_forceFinish && b.PendingWaves.len() > 0
             && this.getInstancesOfFaction(::Const.Faction.Player).len() > 0)

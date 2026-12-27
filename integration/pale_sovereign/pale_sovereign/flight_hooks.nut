@@ -613,6 +613,8 @@ mod.hook("scripts/skills/skill_container", function(q)
             return;
         F.ensureEnemyGhostWard(actor);
         F.grantFlightSkills(actor);
+        if (actor.getFlags().has("FH_FirstRoundGround") && F.isFlyingRider(actor))
+            return;
         if (!F.isEnabled() || !F.isFlyer(actor) || !actor.isAlive())
             return;
 
