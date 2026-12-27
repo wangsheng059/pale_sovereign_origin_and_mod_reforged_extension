@@ -129,6 +129,11 @@ GROUPS = {
         "title": "15-day real world-clock campaign: companion supplies, recovery and upkeep",
         "timeout": 420,
     },
+    "g18": {
+        "file": "g18_davkul_aftermath.nut",
+        "title": "Davkul Rising: post-battle camp, contracts and town entry",
+        "timeout": 300,
+    },
     "g17": {
         "file": "g17_plan_a_undead.nut",
         "title": "Plan A: mounted undead, guards and coffin riders against three hostile formations",
@@ -141,7 +146,7 @@ GROUP_ALIASES = {
     # Standard includes the flight mechanics and event regression groups. Release
     # adds the flight AI and the content mirror battles. Long audits stay explicit.
     "standard": ["g1a", "g1b", "g2", "g3", "g4", "g5", "g6", "g7", "g10", "g11", "g15"],
-    "release": [g for g in GROUPS if g not in {"g8", "g9", "g13", "g16", "g17"}],
+    "release": [g for g in GROUPS if g not in {"g8", "g9", "g13", "g16", "g17", "g18"}],
     "p1": ["g1a", "g1b", "g2", "g3", "g4", "g5", "g6", "g7", "g10", "g11"],
     "p2": ["g1a", "g1b", "g2", "g3", "g4", "g5", "g6", "g7", "g10", "g11", "g12", "g13"],
     "p34": ["g1a", "g1b", "g2", "g3", "g4", "g5", "g6", "g7", "g10", "g11", "g12", "g14"],
@@ -155,7 +160,7 @@ GROUP_ALIASES = {
 # - Run the final mirror arena last. Its loot/settlement screens need not transition to another campaign.
 # - Isolate the exhaustive death sweep and long combat/server benchmarks after quicker checks.
 TACTICAL_BATCH_ORDER = ["g1b", "g1a", "g3", "g6"]
-WORLD_GROUP_ORDER = ["g2", "g4", "g5", "g7", "g10", "g11", "g12", "g15", "g16", "g14"]
+WORLD_GROUP_ORDER = ["g2", "g4", "g5", "g7", "g10", "g11", "g12", "g15", "g16", "g18", "g14"]
 STANDALONE_GROUPS = ("g9", "g8", "g17", "g13")
 GROUP_SEEDS = {
     "g1a": "CAVTESTG1A",
@@ -172,6 +177,7 @@ GROUP_SEEDS = {
     "g12": "CAVTESTG12",
     "g14": "CAVTESTG14",
     "g15": "CAVTESTG15",
+    "g18": "CAVTESTG11",
     "g16": "CAVTESTG15",  # Use the same world as the event group.
 }
 
