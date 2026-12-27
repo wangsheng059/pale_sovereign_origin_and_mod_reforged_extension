@@ -1,0 +1,8 @@
+{
+  "source": "mod_conquest_cn攻城.zip",
+  "member": "conquest/main.nut",
+  "before": "3ad220a55f7b346defede27e9bdf019886ef7276dd11eef57be94ff1a023becc",
+  "after": "e3bbb08a950e572c5ee0b441d36ad3a008f46d30c546f602bff433f7aa6ae425",
+  "old": "\tlocal realm = ::Conquest.getRealm();\r\n\treturn realm != null && o.getID() == realm.getID();",
+  "new": "\t// The owner is a weak reference. Resolve its current faction slot before\r\n\t// checking the class instead of scanning every faction for each price.\r\n\tlocal id = o.getID(), factions = ::World.FactionManager.getFactions();\r\n\tif (typeof id == \"integer\" && id >= 0 && id < factions.len())\r\n\t{\r\n\t\tlocal f = factions[id];\r\n\t\tif (f != null && f.getID() == id)\r\n\t\t\treturn ::isKindOf(f, \"conquest_realm_faction\");\r\n\t}\r\n\t// Preserve compatibility with campaigns that reorder the faction list.\r\n\tlocal realm = ::Conquest.getRealm();\r\n\treturn realm != null && id == realm.getID();"
+}

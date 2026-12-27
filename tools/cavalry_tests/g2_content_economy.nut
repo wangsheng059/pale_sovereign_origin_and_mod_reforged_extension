@@ -2806,6 +2806,37 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         _next();
     };
 
+    local function test_178_live_conquest_ownership( c )
+    {
+        local conquest = ::Conquest;
+        local factions = ::World.FactionManager.getFactions();
+        local existing = conquest.getRealm(false);
+        local reference = function( town )
+        {
+            local owner = town.getOwner(), realm = conquest.getRealm(false);
+            return owner != null && !owner.isNull() && realm != null && owner.getID() == realm.getID();
+        };
+        local towns = ::World.EntityManager.getSettlements();
+        c.ok(towns.len() > 0, "live towns available");
+        foreach (town in towns)
+            c.eq(conquest.isOwnedByPlayer(town), reference(town), "settlement ownership before adding a realm");
+        local realm = conquest.getRealm(true);
+        local owner = ::MSU.asWeakTableRef(realm);
+        local stub = { getOwner = function() { return owner; } };
+        local error = null;
+        try
+        {
+            c.eq(conquest.isOwnedByPlayer(stub), true, "owner resolved from a weak realm reference");
+            owner = null;
+            c.eq(conquest.isOwnedByPlayer(stub), false, "ownership changes are visible immediately");
+            foreach (town in towns)
+                c.eq(conquest.isOwnedByPlayer(town), reference(town), "all existing settlements unchanged");
+        }
+        catch (e) { error = e; }
+        if (existing == null && factions.top().getID() == realm.getID()) factions.pop();
+        if (error != null) throw error;
+    }
+
     local function test_177_legacy_finance_history( c )
     {
         local assets = ::World.Assets, stats = ::CareerStats, today = ::World.getTime().Days;
@@ -2852,6 +2883,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         OnWorld = function( _ws, _done )
         {
             // Phase 1: Synchronous world-layer tests (#08, #15, #23, #32, #44, #50, #51, #53, #54, #57).
+            T.caseRun(178, "test_178_live_conquest_ownership", test_178_live_conquest_ownership);
             T.caseRun(177, "test_177_legacy_finance_history", test_177_legacy_finance_history);
             T.caseRun(8, "test_08_loot_drop_rates_and_ranges", test_08_loot_drop_rates_and_ranges);
             T.caseRun(15, "test_15_horsemanship_perk_rolls", test_15_horsemanship_perk_rolls);

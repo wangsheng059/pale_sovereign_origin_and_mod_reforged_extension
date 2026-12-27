@@ -1709,7 +1709,9 @@
     "patches/black_pyramid/rogues_gifted_only_for_brothers.json",
     "patches/vse/guard_delayed_sprite_removal.json",
     "patches/bbfusion/reuse_valid_roll_during_refresh.json",
-    "patches/bbfusion/skip_attachment_probes_for_non_body_items.json"
+    "patches/bbfusion/skip_attachment_probes_for_non_body_items.json",
+    "patches/conquest/resolve_owner_by_faction_slot.json",
+    "patches/conquest/defer_building_lookup_until_due.json"
   ],
   "omissions": [
     {

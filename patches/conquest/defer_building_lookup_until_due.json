@@ -1,0 +1,8 @@
+{
+  "source": "mod_conquest_cn攻城.zip",
+  "member": "conquest/hooks/settlement.nut",
+  "before": "7f1e08d064d76ac3dea0764e4b3603da77c9d8c4bc0c26fe46eff1cef261dd34",
+  "after": "708ef299e7176be244dfb6905580cf348e49754bf24cd8d00e6cba457d48f79a",
+  "old": "\t\tif (this.m.IsActive && this.getFlags().get(\"ConquestBuild\") != false && this.getFlags().get(\"ConquestBuild\") != \"\")\r\n\t\t{\r\n\t\t\t::Conquest.updateConstruction(this);\r\n\t\t}",
+  "new": "\t\tif (!this.m.IsActive) return;\r\n\t\tlocal flags = this.getFlags(), key = flags.get(\"ConquestBuild\");\r\n\t\t// A work order cannot finish until its due day. Resolve its definition\r\n\t\t// only then, including if the calendar has advanced by several days.\r\n\t\tif (key != false && key != \"\" && ::World.getTime().Days >= flags.get(\"ConquestBuildDay\"))\r\n\t\t\t::Conquest.updateConstruction(this);"
+}
