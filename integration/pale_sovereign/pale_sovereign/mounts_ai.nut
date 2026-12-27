@@ -638,8 +638,19 @@ AI.querySafeTargetValue <- function( _behavior, _actor, _target, _skill = null )
     local val = 1.0;
     if (_behavior != null)
     {
+        local ratings = null, id = 0;
+        local cache = _actor == null ? null : this.cacheFor(_actor);
+        if (cache != null && "PlanASurvey" in cache && _behavior == cache.Behavior && _skill != null && _target != null)
+        {
+            local bySkill = cache.PlanASurvey.Values;
+            if (!(_skill in bySkill)) bySkill[_skill] <- {};
+            ratings = bySkill[_skill];
+            id = _target.getID();
+            if (id in ratings) return ratings[id];
+        }
         try { val = _behavior.queryTargetValue(_actor, _target, _skill); }
-        catch (e) { val = 1.0; }
+        catch (e) { return 1.0; }
+        if (ratings != null) ratings[id] <- val <= 0.0 ? 0.0 : val;
     }
     else if (_skill != null && _target != null)
     {
@@ -858,7 +869,7 @@ AI.estimateChargeOutcome <- function( _actor, _state, _plan )
     local weaponHitProb = 0.0;
     local weaponOnHit = 0.0;
     local trampleExp = 0.0;
-    local attackSkill = M.getChargeAttack(_actor);
+    local attackSkill = AI.previewSwing(_actor);
     if (!ramKills && attackSkill != null)
     {
         local estimate = this.estimateChargeWeapon(_actor, _state, _plan, attackSkill);
@@ -948,6 +959,14 @@ AI.estimateChargeOutcome <- function( _actor, _state, _plan )
 AI.estimateNormalBaseline <- function( _behavior, _actor, _role, _enemies )
 {
     local out = { Score = 0.0, BestSkill = null, BestTarget = null, LethalTarget = null, ExpectedDmg = 0.0, HitChance = 0 };
+    local cache = this.cacheFor(_actor);
+    local view = cache != null && "PlanASurvey" in cache && cache.Behavior == _behavior
+        && cache.PlanASurvey.Visible == _enemies ? cache.PlanASurvey : null;
+    if (view != null)
+    {
+        if ("Baseline" in view) return view.Baseline;
+        if (!this.DebugLog && !this.PlanA.needsBaseline(_actor, _role)) return out;
+    }
     local origin = _actor.getTile();
     local scoreBase = ::Const.AI.Behavior.Score.Attack;
     local skills = _actor.getSkills().m.Skills;
@@ -994,6 +1013,7 @@ AI.estimateNormalBaseline <- function( _behavior, _actor, _role, _enemies )
             }
         }
     }
+    if (view != null) view.Baseline <- out;
     return out;
 };
 
@@ -1037,7 +1057,7 @@ AI.scoreChargePlan <- function( _behavior, _actor, _plan, _stepAP, _stepFat, _ro
     local rules = family.Charge;
     local target = _plan.Target;
     local landing = _plan.Landing;
-    local attackSkill = M.getChargeAttack(_actor);
+    local attackSkill = AI.previewSwing(_actor);
     local scoreBase = ::Const.AI.Behavior.Score.Attack;
 
     local res = {
@@ -1124,7 +1144,7 @@ AI.scoreChargePlan <- function( _behavior, _actor, _plan, _stepAP, _stepFat, _ro
         value += 0.40 * outcome.LethalChance;
         if (this.isHighValueBackliner(target)) value += 0.24;
     }
-    if (air && M.getMountFatigueAvailable(_actor) - _stepFat - M.chargeCost(state, _actor).MountFatigue < S.Flight.getHoverFatigue(_actor))
+    if (air && M.getMountFatigueAvailable(_actor) - _stepFat - AI.previewChargeCost(state, _actor).MountFatigue < S.Flight.getHoverFatigue(_actor))
         risk += 1.40;
 
     if (bogInfo.Level == 1)
@@ -1157,7 +1177,7 @@ AI.scoreChargePlan <- function( _behavior, _actor, _plan, _stepAP, _stepFat, _ro
     // Step cost & fatigue drain penalty (plus preserve follow-up attack AP when charging directly).
     risk += _stepAP * 0.08 + _stepFat * 0.008;
     // AP and fatigue left at the landing tile buy a full follow-up swing: worth a second weapon hit.
-    local chCost2 = M.chargeCost(state, _actor);
+    local chCost2 = AI.previewChargeCost(state, _actor);
     // Price both rider fatigue (10 + weapon-1 cost) and mount fatigue (step + charge gallop cost).
     if (chCost2 != null)
         risk += this.getFatiguePrice(_actor, chCost2.RiderFatigue) + this.getMountFatiguePrice(_actor, chCost2.MountFatigue + _stepFat);
@@ -1469,7 +1489,7 @@ AI.findBestChargeOption <- function( _behavior, _actor, _role, _masterCtx, _base
     }
     if (M.getMainhandMelee(_actor) == null)
         return null;
-    local cost = M.chargeCost(state, _actor);
+    local cost = AI.previewChargeCost(state, _actor);
     if (cost == null)
         return null;
 
@@ -1764,7 +1784,7 @@ AI.findBestSpectralChargeOption <- function( _behavior, _actor, _role, _masterCt
     }
 
     local scoreBase = ::Const.AI.Behavior.Score.Attack;
-    local chargeAtk = M.getChargeAttack(_actor), T = this.Tactics;
+    local chargeAtk = AI.previewSwing(_actor), T = this.Tactics;
     local mountLeft = M.getMountFatigueAvailable(_actor) - M.MountFatSpectralCharge, apLeft = _actor.getActionPoints() - skill.getActionPointCost();
     local fatigueLeft = _actor.getFatigueMax() - _actor.getFatigue() - skill.getFatigueCost();
     local price = this.getFatiguePrice(_actor, skill.getFatigueCost()) + this.getMountFatiguePrice(_actor, M.MountFatSpectralCharge);
@@ -2145,7 +2165,7 @@ AI.findBestMountBiteOption <- function( _behavior, _actor, _role, _masterCtx, _b
         else if (_role.MountID == "undead_direwolf" && !foe.isTurnDone())
             val += 0.20;
         // 剩下的行动点和体力挥不动武器时，撕咬是白赚的；咬了就少砍一刀时，要咬得比砍更疼才咬
-        local swing = mainMelee == null ? null : M.getChargeAttack(_actor);
+        local swing = mainMelee == null ? null : AI.previewSwing(_actor);
         local swings = swing == null || !swing.isUsableOn(ft) ? 0 : ::Math.min(curAP / ::Math.max(1, swing.getActionPointCost()), room / ::Math.max(1, swing.getFatigueCost()));
         if (swings == 0)
             val += 0.65;
@@ -2233,7 +2253,7 @@ AI.findBestSerpentBiteOption <- function( _behavior, _actor, _role, _masterCtx, 
         local canPoison = !foe.getCurrentProperties().IsImmuneToPoison && !foe.getSkills().hasSkill("effects.pale_mount_serpent_venom_status");
         if (canPoison)
             val += (_actor.getSkills().hasSkill("effects.pale_necropolis_ride") ? 0.55 : 0.35);
-        local swing = mainMelee == null ? null : M.getChargeAttack(_actor);
+        local swing = mainMelee == null ? null : AI.previewSwing(_actor);
         local swings = swing == null || !swing.isUsableOn(ft) ? 0 : ::Math.min(curAP / ::Math.max(1, swing.getActionPointCost()), room / ::Math.max(1, swing.getFatigueCost()));
         if (swings == 0)
             val += 0.70;
@@ -3056,7 +3076,7 @@ AI.evaluateLanceSwitch <- function( _behavior, _actor, _role, _enemies, _failedK
             return null;
         if (state.Family.IsHorse && M.isStartledAt(_actor, origin))
             return null;
-        local chargeCost = M.chargeCost(state, _actor);
+        local chargeCost = AI.previewChargeCost(state, _actor);
         if (chargeCost == null || ap - switchAP < ::Math.max(5, chargeCost.AP))
             return null;
         local needRiderFat = ::Math.max(chargeCost.RiderFatigue, M.ChargeRiderFatigueBase + 14);

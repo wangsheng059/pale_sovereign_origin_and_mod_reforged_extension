@@ -17,6 +17,23 @@ P.controls <- function( actor )
     return active;
 };
 
+// Ordinary Autopilot walkers let their regular behavior compare weapon
+// attacks. Only estimate those attacks here if a mounted-module choice
+// actually needs that comparison. Pets still use the separate strike planner.
+P.needsBaseline <- function( actor, role )
+{
+    if (role.IsMounted || role.IsLichKing || !AI.isUnderAutopilot(actor)) return true;
+    if (!role.IsWalker || role.IsCavalry) return false;
+    foreach (sk in actor.getSkills().m.Skills)
+    {
+        if (sk == null || sk.isGarbage() || !sk.isActive()) continue;
+        local id = sk.getID();
+        if (id != M.SlayID && id != "actives.spearwall" && !(id in AI.PullSkillIDs)) continue;
+        if (!sk.isHidden() && sk.isUsable() && sk.isAffordable()) return true;
+    }
+    return false;
+};
+
 P.isFire <- function( tile )
 {
     if (tile == null || tile.Properties == null || tile.Properties.Effect == null) return false;

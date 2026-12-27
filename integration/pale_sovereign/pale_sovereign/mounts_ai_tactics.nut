@@ -74,6 +74,8 @@ AI.openCache <- function( _behavior, _actor, _enemies )
             break;
     }
     this.Cache = { ActorID = _actor.getID(), Behavior = _behavior, Allies = allies, WalkerContact = walkerContact, Contact = contact, Line = line, Enemies = known, Weapon = {}, Hit = {}, Value = {}, Memo = {}, Foes = null, Coming = null };
+    if (this.PlanA.controls(_actor))
+        this.Cache.PlanASurvey <- { Values = {}, Visible = _enemies };
     return this.Cache;
 };
 
@@ -119,7 +121,27 @@ AI.memo <- function( _actor, _key, _make )
     return cache.Memo[_key];
 };
 
-// 同一落点只留冲击最高的那条路线
+// Only the current player's evaluation reuses these previews. Execution,
+// previews of another actor and subsequent decisions read live equipment.
+AI.previewSwing <- function( actor )
+{
+    local cache = this.cacheFor(actor);
+    if (cache == null || !("PlanASurvey" in cache)) return M.getChargeAttack(actor);
+    local view = cache.PlanASurvey;
+    if (!("Swing" in view)) view.Swing <- M.getChargeAttack(actor);
+    return view.Swing;
+};
+
+AI.previewChargeCost <- function( state, actor )
+{
+    local cache = this.cacheFor(actor);
+    if (cache == null || !("PlanASurvey" in cache)) return M.chargeCost(state, actor);
+    local view = cache.PlanASurvey;
+    if (!("Cost" in view)) view.Cost <- M.chargeCost(state, actor);
+    return view.Cost;
+};
+
+// Keep the strongest initial impact for each landing.
 AI.planBestPerLanding <- function( _actor, _targetTile, _origin )
 {
     local seen = {}, out = [];
@@ -228,7 +250,7 @@ AI.getTargetWeight <- function( _behavior, _actor, _foe )
     local cache = this.cacheFor(_actor), id = _foe.getID();
     if (cache != null && id in cache.Value)
         return cache.Value[id];
-    local value = this.querySafeTargetValue(_behavior, _actor, _foe, M.getChargeAttack(_actor));
+    local value = this.querySafeTargetValue(_behavior, _actor, _foe, AI.previewSwing(_actor));
     value = ::Math.maxf(0.25, ::Math.minf(1.2, 0.45 + value * 0.5));
     if (this.isHighValueBackliner(_foe))
         value += 0.25;
@@ -247,11 +269,11 @@ AI.getChargeOutlook <- function( _actor, _role, _extraFatigue = 0, _extraMountFa
 {
     local out = { Ready = false, Range = 0, Steps = 0, Cost = null };
     local state = _role.State;
-    if (!_role.IsMounted || state.Family.Charge == null || _role.IsRanged || M.getChargeAttack(_actor) == null)
+    if (!_role.IsMounted || state.Family.Charge == null || _role.IsRanged || AI.previewSwing(_actor) == null)
         return out;
     if (M.chargeCooldownLeft(state) > 1)
         return out;
-    local cost = M.chargeCost(state, _actor);
+    local cost = AI.previewChargeCost(state, _actor);
     local riderFat = ::Math.max(0, _actor.getFatigue() + _extraFatigue - this.getRecovery(_actor));
     local riderSpare = _actor.getFatigueMax() - riderFat - cost.RiderFatigue;
     local mountFat = ::Math.max(0, state.MountFat + _extraMountFat - state.MountFatRec);
@@ -779,7 +801,7 @@ AI.planRiderTurn <- function( _behavior, _actor, _role, _masterCtx, _bestCharge,
     }
 
     // 3. 和“走过去直接砍”比较（走路耗坐骑疲劳，挥武器耗骑手疲劳）
-    local swing = M.getChargeAttack(_actor), engage = 0.0;
+    local swing = AI.previewSwing(_actor), engage = 0.0;
     if (swing != null && riderFatLeft >= swing.getFatigueCost() && mountFatLeft >= 2)
     {
         local steps = ::Math.max(0, _actor.getActionPoints() - swing.getActionPointCost()) / 2;
@@ -873,7 +895,7 @@ AI.scoreMeleeWheel <- function( _behavior, _actor, _role, _baseline, _skill, _de
     // 上次回马换来的冲锋加成还没用掉就又想跑：避免无意义反复拉扯
     if (M.hasWheelBonus(state) || this.isAllIn(_actor))
         return null;
-    local room = _actor.getFatigueMax() - _actor.getFatigue(), mountRoom = M.getMountFatigueAvailable(_actor), swing = M.getChargeAttack(_actor);
+    local room = _actor.getFatigueMax() - _actor.getFatigue(), mountRoom = M.getMountFatigueAvailable(_actor), swing = AI.previewSwing(_actor);
     local canSwing = swing != null && _baseline != null && _baseline.Score > 0.0;
     if (canSwing && ap >= swing.getActionPointCost() + wheelAP && room >= swing.getFatigueCost() && mountRoom >= wheelMountFat)
         return null;
@@ -1144,7 +1166,7 @@ AI.getWallSkill <- function( _actor, _role, _baseline )
         return null;
     if (tile.hasZoneOfControlOtherThan(_actor.getAlliedFactions()) || _baseline != null && _baseline.Score > 0.0)
         return null;
-    local swing = M.getChargeAttack(_actor);
+    local swing = AI.previewSwing(_actor);
     local stride = swing == null ? 0 : ::Math.max(0, _actor.getActionPoints() - swing.getActionPointCost()) / 2 + swing.getMaxRange();
     foreach (foe in this.cacheFor(_actor).Enemies)
         if (foe.getMoraleState() != ::Const.MoraleState.Fleeing && S.Flight.sameLayer(_actor, foe) && tile.getDistanceTo(foe.getTile()) <= stride)
@@ -1443,7 +1465,7 @@ AI.muteArcherMoves <- function( _agent, _actor, _behavior )
 // 走进控制区却没有行动点出手，只会先挨一轮打；咬射手、施法者和追杀逃兵除外
 AI.isPointlessApproach <- function( _actor, _behavior )
 {
-    local dest = null, swing = M.getChargeAttack(_actor);
+    local dest = null, swing = AI.previewSwing(_actor);
     try { dest = _behavior.m.TargetTile; } catch (e) { dest = null; }
     if (dest == null || swing == null)
         return false;
