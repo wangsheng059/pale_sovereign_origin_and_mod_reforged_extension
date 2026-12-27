@@ -92,7 +92,7 @@ F.rolePower <- function( h, u )
     if (u.Role in this.BossData) return this.BossData[u.Role].Power;
     local d=this.resolveUnit(h,u);
     local troop=::Const.World.Spawn.Troops[d.Template];
-    local power = d.Special=="wild_giant_spider" ? 58 : troop.Strength;
+    local power = "BasePower" in u ? u.BasePower : d.Special=="wild_giant_spider" ? 58 : troop.Strength;
     if (d.Mount!="" && u.Durability>0)
     {
         if (["knight","rider","camel","serpent","officer","shaman"].find(d.Role)!=null) power+=4+4*M.Mounts[d.Mount].Tier;

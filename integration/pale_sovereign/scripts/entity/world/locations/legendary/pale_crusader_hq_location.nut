@@ -96,6 +96,7 @@ this.pale_crusader_hq_location <- ::inherit("scripts/entity/world/location", {
     {
         if ("FH" in ::PaleSovereign && "stampRoster" in ::PaleSovereign.FH && ::PaleSovereign.FH.stampRoster(this))
         {
+            ::PaleSovereign.FH.recallBorder(::PaleSovereign.FH.of(this));
             ::PaleSovereign.FH.refreshLocation(::PaleSovereign.FH.of(this));
             if (this.m.Troops.len() > 0) this.location.onBeforeCombatStarted();
             ::PaleSovereign.ActiveHQBattle <- true;

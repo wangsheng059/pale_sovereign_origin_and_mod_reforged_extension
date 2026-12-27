@@ -1358,6 +1358,7 @@ S.crusaderWorldTick <- function()
     if (fac == null)
         return;
 
+    if ("FH" in this && this.FH.Ready && this.FH.popEscape()) return;
     local curDay = ::World.getTime().Days;
     if (curDay >= 120 && curDay != this.LastCrusaderLateScaleDay)
     {

@@ -244,6 +244,13 @@ F.troop <- function( h, u, faction, party = null )
     if (d.Special != "") t.Script <- "scripts/entity/tactical/enemies/" + d.Special;
     if (d.Boss && d.Role in this.BossFallback) t.Strength <- this.BossData[d.Role].Power;
     if (d.Special == "wild_giant_spider") { t.Strength <- 58; t.Cost <- 58; }
+    if ("BaseScript" in u)
+    {
+        t.Script <- u.BaseScript;
+        t.Strength <- u.BasePower;
+        if ("WorldID" in u) t.ID <- u.WorldID;
+    }
+    if ("PatrolID" in u) d.PatrolID <- u.PatrolID;
     t.Faction <- faction;
     t.Party <- party == null ? null : ::WeakTableRef(party);
     t.Variant <- d.Champion ? 1 : 0;
@@ -259,6 +266,7 @@ F.troop <- function( h, u, faction, party = null )
         flags.set("FH_Role",d.Role);
         flags.set("FH_Approved",d.Mount);
         if (d.Boss) flags.set("FH_Boss",true);
+        if ("PatrolID" in d) flags.set("FH_PatrolBoss",d.PatrolID);
         if (d.Role == "goblin_arch_shaman_boss" && !F.operating(h,0)) flags.set("FH_NoBats",true);
         if (d.Role == "goblin_king_boss" && !F.operating(h,2)) flags.set("FH_ShortWeb",true);
     };

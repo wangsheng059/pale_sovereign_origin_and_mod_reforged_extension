@@ -76,6 +76,7 @@ S.applyCrusaderEdictChoice <- function( _revealHQ )
 S.onCrusaderHQDestroyedSettlement <- function()
 {
     this.set("CrusaderStage", 2);
+    if ("FH" in this && this.FH.Ready) this.FH.retireCommand();
     this.setCrusaderPatrolCooldown(3.5);
     this.setCrusaderHuntCooldown(3.5);
     this.setCrusaderCampCooldown(12.0);

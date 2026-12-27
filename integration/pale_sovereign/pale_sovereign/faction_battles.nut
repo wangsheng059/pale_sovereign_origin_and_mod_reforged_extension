@@ -176,7 +176,13 @@ F.approveActor <- function( actor, d )
     local approved = st != null && st.Riding ? st.Mount.ID : "";
     a.m.PaleApprovedMountID = approved;
     a.getFlags().set("FH_Approved",approved);
-    if (d.Boss && d.Role in this.BossData)
+    if ("PatrolID" in d)
+    {
+        a.getFlags().set("FH_PatrolBoss",d.PatrolID);
+        a.getFlags().remove("PaleLegendaryChampion");
+        foreach (item in a.getItems().getAllItems()) this.makeUnique(item);
+    }
+    if (d.Boss && (d.Role in this.BossData || "PatrolID" in d))
     {
         a.getFlags().set("FH_NoCapture",true);
         if (st != null && st.Record != null) st.Record.FH_NoCapture <- true;
@@ -339,6 +345,8 @@ F.settleRoster <- function( b, result )
         if (o.Boss && o.Dead) result.Bosses.push(o.Role);
     this.D.History[b.UID] <- result;
     if ("rewardBattle" in this && result.Valid) this.rewardBattle(h,b,result);
+    foreach (member in this.D.Parties)
+        if (member.Battle==b.UID && member.PatrolRole!="") this.resolveBorderBattle(member,result.Valid && result.Outcome=="victory");
     if (b.Group!=null && b.Group in this.D.Parties)
     {
         local g=this.D.Parties[b.Group], party=this.entity(g.ID);
@@ -392,7 +400,16 @@ F.directTroops <- function( p )
     }
     if (mine.len() == 0 || h == null) return;
     local b = this.battleSession(this.next("field"),h,group == null ? "location" : "party",mine[0].Faction,group);
-    if (group != null) b.Scene = "hunt";
+    if (group != null)
+    {
+        b.Scene = "hunt";
+        foreach (t in mine)
+            if (t.Party != null && !::MSU.isNull(t.Party))
+            {
+                local id=t.Party.getFlags().get("FH_Group");
+                if (id!=null && id in this.D.Parties) this.D.Parties[id].Battle=b.UID;
+            }
+    }
     if ("FH_ThreeWay" in p && p.FH_ThreeWay) { b.PlanA = true; b.ThreeWay = true; }
     this.observe(h,this.takeSample());
     local first = this.prepareWaves(h,b,mine,this.playerCount(),allies,pets);
@@ -440,6 +457,7 @@ S.Mod.hook("scripts/entity/tactical/actor", function(q)
     q.kill = @(__original) function( ... )
     {
         local args = [this]; args.extend(vargv);
+        if (F.Enabled && this.getFlags().has("FH_PatrolBoss") && F.borderRetreat(this,vargv.len()>0?vargv[0]:null,true)) return;
         if (F.Active != null) F.snapActor(this);
         local r = __original.acall(args);
         if (F.Active != null && !this.isAlive()) F.snapActor(this,true);

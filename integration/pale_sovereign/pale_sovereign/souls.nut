@@ -250,6 +250,7 @@ S.canMarkWithoutLowHP <- function( _actor )
 
 S.canMarkEnemy <- function( _actor )
 {
+    if (_actor != null && !::MSU.isNull(_actor) && _actor.getFlags().has("FH_PatrolBoss")) return false;
     if (_actor == null || !_actor.isAlive() || _actor.isDying())
         return false;
     if (this.soulSpeciesOfActor(_actor) == 0)
