@@ -138,7 +138,8 @@ foreach (_k, _v in {
     // requires same-turn unbag + throw AP/Fatigue and a genuinely high-threat target within exact throw_net range.
     function findBagNetPlan( _actor, _info )
     {
-        if (!::Autopilot.conf("nets") && !::Autopilot.conf("bgpAutoEquippedNet"))
+        // The equipped-net override does not grant permission to open the bag.
+        if (!::Autopilot.conf("nets"))
             return null;
         // Already holding an equipped throwing net (handled by findBestNetTarget).
         if (_actor.getSkills().hasSkill("actives.throw_net"))
@@ -147,12 +148,17 @@ foreach (_k, _v in {
             return null;
         local items = _actor.getItems();
         local curOff = items.getItemAtSlot(::Const.ItemSlot.Offhand);
+        local stowShield = false;
         if (curOff != null)
         {
             local emptyAmmo = false;
             try { emptyAmmo = curOff.isItemType(::Const.Items.ItemType.Ammo) && curOff.getAmmo() == 0; } catch (e) {}
             if (!emptyAmmo)
-                return null; // Never drop an active Shield or offhand tool to unbag a net.
+            {
+                if (!("canScreenWithNet" in this) || !curOff.isItemType(::Const.Items.ItemType.Shield))
+                    return null;
+                stowShield = true;
+            } // Never drop an active Shield or offhand tool to unbag a net.
         }
         // Keep Mentor focused on summons/spells unless an urgent melee threat is right on top of him and no free summons remain.
         local isCaster = this.isCasterRole(_actor);
@@ -217,6 +223,7 @@ foreach (_k, _v in {
             maxRng = probe.getMaxRange();
         } catch (e) { probe = null; }
 
+        if (stowShield && (needUnequipMain || probe == null)) return null;
         local swapAP = items.getActionCost(swapList);
         local ap = _actor.getActionPoints();
         local availFat = _actor.getFatigueMax() - _actor.getFatigue();
@@ -268,7 +275,8 @@ foreach (_k, _v in {
             local factor = this.netValueFactor(_actor, foe);
             if (factor <= 0.0) continue;
             local elite = this.enemyEliteScore(foe, _info);
-            if (foe.getHitpoints() <= 28 && elite < 1.2) continue;
+            if (stowShield && !this.canScreenWithNet(_actor, foe)) continue;
+            if (foe.getHitpoints() <= 28 && elite < 1.2 && !stowShield) continue;
             local unengaged = (ft.getZoneOfControlCountOtherThan(foe.getAlliedFactions()) == 0);
             local nearChief = (chiefTile != null && ft.getDistanceTo(chiefTile) <= 2);
             local inMyFace = (d == 1 && (this.isRangedRole(_actor) || isCaster));
@@ -303,7 +311,7 @@ foreach (_k, _v in {
             {
                 isHighThreat = inMyFace || nearChief || isApexThreat || (elite >= 1.2) || (!foe.isArmedWithShield() && mdef >= 22);
             }
-            if (!isHighThreat)
+            if (!isHighThreat && !stowShield)
                 continue;
             if (isCaster && !nearChief && d > 1)
                 continue;

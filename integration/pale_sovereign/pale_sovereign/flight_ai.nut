@@ -1274,6 +1274,7 @@ FAI.findBestAirborneApproach <- function( _behavior, _actor, _enemies, _failedKe
         return ok;
     };
     local originHasCorridor = hasChargeCorridorFrom(origin);
+    local playerApproach = isRider && AI.PlanA.controls(_actor);
 
     local allies = _actor.getAlliedFactions();
     local flyOverSk = _actor.getSkills().getSkillByID(F.FlyOverID);
@@ -1337,7 +1338,9 @@ FAI.findBestAirborneApproach <- function( _behavior, _actor, _enemies, _failedKe
 
                 local val = 0.65 + ::Math.max(0, distGain) * 0.24 + bandBonus + (navBlocked ? 0.40 : 0.0) + (unlocksCorridor ? 0.70 : 0.0) - cost.AP * 0.02;
                 // Avoid ending over ground fire if hover turns left <= 1!
-                if (isRider && F.getHoverTurnsLeft(_actor) <= 1 && AI.getTileFireHazard(cur))
+                if (playerApproach)
+                    val -= AI.PlanA.routePenalty(_actor, cur, fatNeed, cost.AP);
+                else if (isRider && F.getHoverTurnsLeft(_actor) <= 1 && AI.getTileFireHazard(cur))
                     val -= 1.5;
 
                 if (val > bestVal)
@@ -1378,6 +1381,8 @@ FAI.findBestAirborneApproach <- function( _behavior, _actor, _enemies, _failedKe
         if (!mustClose && distGain < 0 && !unlocksCorridor && !(curFocalDist < idealMin && newDist >= idealMin && newDist <= idealMax))
             continue;
         local val = 0.62 + ::Math.max(0, distGain) * 0.24 + bandBonus + (unlocksCorridor ? 0.70 : 0.0) - entry.AP * 0.02;
+        if (playerApproach)
+            val -= AI.PlanA.routePenalty(_actor, dest, entry.Fatigue, entry.AP);
         if (val > bestVal)
         {
             bestVal = val;
@@ -1428,6 +1433,12 @@ FAI.evaluateHeadStunnedRider <- function( _behavior, _actor, _enemies, _failedKe
         try { mCost = sk.getMountFatigueCost(); } catch (eMF) { mCost = 0; }
         if (mountAvail - mCost < reserveFatForHover)
             continue;
+        if (sid == "actives.pale_mount_bone_dragon_breath" && AI.PlanA.controls(_actor))
+        {
+            local cone = AI.PlanA.boneBreath(_actor, sk, _enemies, _failedKeys);
+            if (cone != null && (bestSkillOpt == null || cone.Score > bestSkillOpt.Score)) bestSkillOpt = cone;
+            continue;
+        }
 
         if (sid == F.EagleMarkID)
         {
@@ -2895,6 +2906,9 @@ mod.hook("scripts/ai/tactical/behaviors/ai_pale_mounted_charge", function(q)
         {
             if (skill.isTargeted())
             {
+                if (skill.getID() == "actives.pale_mount_bone_dragon_breath" && AI.PlanA.controls(_entity)
+                    && ((this.m.TargetID < 0 && !tile.IsEmpty) || AI.PlanA.boneCone(_entity, skill, tile) <= 0.0))
+                    return false;
                 if (skill.getID() == "actives.pale_flamewing_breath"
                     && (FAI.flameCone(_entity, skill, _entity.getTile(), tile) <= 0.0 || (this.m.TargetID < 0 && !tile.IsEmpty))) return false;
                 if (this.m.TargetID >= 0)
@@ -3437,3 +3451,5 @@ hookIfExists("scripts/ai/tactical/behaviors/ai_defend_shieldwall", function(q)
         return score;
     };
 });
+
+::include("pale_sovereign/mounts_ai_plan_a");

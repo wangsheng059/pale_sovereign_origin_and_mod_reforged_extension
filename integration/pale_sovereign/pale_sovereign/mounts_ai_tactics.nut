@@ -382,7 +382,8 @@ AI.landingPressure <- function( actor, landing, air, fragile )
 {
     local cache = this.cacheFor(actor);
     if (cache == null) return 0.0;
-    local pressure = 0.0;
+    local player = AI.PlanA.controls(actor);
+    local pressure = player ? AI.PlanA.netRisk(actor, landing, air) * (air ? (fragile ? 1.10 : 0.78) : 0.30) : 0.0;
     foreach (foe in cache.Enemies)
     {
         if (foe.getMoraleState() == ::Const.MoraleState.Fleeing || foe.getCurrentProperties().IsStunned
@@ -390,7 +391,7 @@ AI.landingPressure <- function( actor, landing, air, fragile )
         local dist = landing.getDistanceTo(foe.getTile());
         if (dist > 3) continue;
         local skills = foe.getSkills();
-        if (!foe.isTurnDone() && dist <= 2 && (skills.hasSkill("actives.throw_net") || skills.hasSkill(this.SkillIDs.Web))
+        if (!player && !foe.isTurnDone() && dist <= 2 && (skills.hasSkill("actives.throw_net") || skills.hasSkill(this.SkillIDs.Web))
             && M.getNetBlock(actor) == null)
             pressure += air ? 0.60 : 0.26;
         if (air != S.Flight.isAirborne(foe) || (!air && ::Math.abs(landing.Level - foe.getTile().Level) > 1)) continue;
@@ -462,6 +463,12 @@ AI.getArcherHarm <- function( _actor, _foes, _tile )
     return this.memo(_actor, "harm:" + _tile.ID, function()
     {
         local harm = 0.0, pin = _actor.getSkills().hasSkill(M.WheelID) ? 6.0 : 14.0;
+        if (AI.PlanA.controls(_actor) && M.isMounted(_actor))
+        {
+            local flying = S.Flight.isAirborne(_actor);
+            local net = AI.PlanA.netRisk(_actor, _tile, flying);
+            if (net > 0.0) harm += net * (flying ? S.Flight.calcFullFallDamage(_actor) + 12.0 : 13.0);
+        }
         foreach (foe in _foes)
         {
             if (!foe.Free || foe.Pursue <= 0.0)
@@ -922,9 +929,15 @@ AI.scoreMeleeWheel <- function( _behavior, _actor, _role, _baseline, _skill, _de
 // Compare disabling a rider now with ordinary damage. Wild animals do not read enemy cooldowns.
 AI.counterCavalryFactor <- function( actor, target, skill )
 {
-    if (!M.isCavalry(target) || target.getMoraleState() == ::Const.MoraleState.Fleeing
+    if (target.getMoraleState() == ::Const.MoraleState.Fleeing
         || S.Flight.isSoloFlyer(actor) || !actor.isPlacedOnMap() || !target.isPlacedOnMap())
         return 1.0;
+    local mounted = M.isCavalry(target);
+    local bonus = 1.0;
+    if ((mounted || target.getSkills().hasSkill("actives.orc_shaman_skull_crack")
+        || target.getSkills().hasSkill("actives.pale_flamewing_breath")) && AI.PlanA.controls(actor))
+        bonus = AI.PlanA.targetFactor(actor, target, skill);
+    if (!mounted) return bonus;
 
     local state = M.getState(target), air = S.Flight.isAirborne(target);
     local props = target.getCurrentProperties(), value = 1.0;
@@ -966,7 +979,7 @@ AI.counterCavalryFactor <- function( actor, target, skill )
         else if (frac <= 0.55 && air && !ranged) value += 0.16;
         if (!air && state.Exposed && M.isBracing(actor)) value += 0.12;
     }
-    return ::Math.minf(1.70, value);
+    return ::Math.minf(1.70, value) * bonus;
 };
 
 AI.getDismountWorth <- function( _foe )

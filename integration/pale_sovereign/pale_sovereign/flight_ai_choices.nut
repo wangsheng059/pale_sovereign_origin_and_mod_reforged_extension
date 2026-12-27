@@ -142,6 +142,12 @@ A.bestMountAttack <- function( actor, enemies, failed, reserve )
         if (skill == null || skill.isHidden() || !skill.isUsable() || !skill.isAffordable()
             || M.getMountFatigueAvailable(actor) < reserve + skill.getMountFatigueCost() || F.getSkillBlock(skill) != null)
             continue;
+        if (sid == "actives.pale_mount_bone_dragon_breath" && AI.PlanA.controls(actor))
+        {
+            local cone = AI.PlanA.boneBreath(actor, skill, enemies, failed);
+            if (cone != null && (best == null || cone.Score > best.Score)) best = cone;
+            continue;
+        }
         foreach (foe in enemies)
         {
             local tile = foe.getTile(), d = origin.getDistanceTo(tile), key = "flyer_skill:" + sid + ":" + tile.ID;
@@ -275,6 +281,8 @@ A.counterNet <- function( actor, enemies, failed )
         if (air && F.getState(foe).MarkedTargetID != null) value += 0.35;
         if (air && this.isGoblinBatRider(actor)) value += 0.38;
         if (foe.getHitpoints() <= 16 && !air) continue;
+        if (AI.PlanA.controls(actor)) value *= AI.PlanA.netFactor(actor, foe);
+        if (value <= 0.0) continue;
         local score = ::Const.AI.Behavior.Score.Attack * value * hit * 0.01;
         if (best == null || score > best.Score)
             best = {

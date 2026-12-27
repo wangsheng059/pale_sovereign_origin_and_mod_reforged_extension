@@ -426,7 +426,7 @@ foreach (_k, _v in {
             : { Blockers = 1, Strong = 0 };
         local meleeDanger = isCaster
             ? (threat.UrgentHigh || threat.UnscreenedHigh3 || threat.LowThreatClose)
-            : (threat.ReachableCount > 0 && curMeleeDist <= 2);
+            : (threat.ReachableCount > 0 && (curMeleeDist <= 2 || ("IncomingCharge" in threat && threat.IncomingCharge)));
         local curArcherDist = isCaster ? this.nearestEnemyArcherDist(myTile, _info.Enemies) : 99;
         local isGoblinPoisoned = isCaster && _actor.getSkills().hasSkill("effects.goblin_poison");
         // Keep healthy covered Mentor near the frontline (2-4 hexes); only trigger low-HP sniper flee below 58% HP (70% if goblin-poisoned).
