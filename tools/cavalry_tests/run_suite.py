@@ -10,7 +10,7 @@ Safety Redlines:
   4. Moves temporary data\\z_tmp_cavalry_test_*.zip archives to the Windows Recycle Bin in try...finally
      (never hard-deletes) and verifies data\\ strictly returns to the 19 official ZIP packages.
 
-A failed group runs again once. The second run tells a flaky check from a real fault, and every result is
+A watchdog interruption can retry once. Script and assertion failures are final. Each verdict is
 kept in dist/cavalry_tests.json with the commit and packages it belongs to (--status prints it).
 """
 
@@ -128,8 +128,10 @@ GROUPS = {
 
 GROUP_ALIASES = {
     "g1": ["g1a", "g1b"],
-    # All but the long standalone benchmarks, run in a single game launch (Strategy A). g8/g13 compare AI strength; g9 checks all units.
-    "standard": ["g1a", "g1b", "g2", "g3", "g4", "g5", "g6", "g7", "g10"],
+    # Standard includes the flight mechanics and event regression groups. Release
+    # adds the flight AI and the content mirror battles. Long audits stay explicit.
+    "standard": ["g1a", "g1b", "g2", "g3", "g4", "g5", "g6", "g7", "g10", "g11", "g15"],
+    "release": [g for g in GROUPS if g not in {"g8", "g9", "g13"}],
     "p1": ["g1a", "g1b", "g2", "g3", "g4", "g5", "g6", "g7", "g10", "g11"],
     "p2": ["g1a", "g1b", "g2", "g3", "g4", "g5", "g6", "g7", "g10", "g11", "g12", "g13"],
     "p34": ["g1a", "g1b", "g2", "g3", "g4", "g5", "g6", "g7", "g10", "g11", "g12", "g14"],
@@ -1205,6 +1207,69 @@ def cmd_compile_check(dry_run: bool = False) -> int:
     return 0 if failures == 0 else 1
 
 
+class LiveLogTail:
+    """Read each appended byte once. Keep enough overlap for a split marker."""
+
+    def __init__(self) -> None:
+        self.offset = 0
+        self.carry = b""
+        self.errors = 0
+
+    def poll(self, path: pathlib.Path) -> str:
+        try:
+            size = path.stat().st_size
+        except FileNotFoundError:
+            return ""
+        if size < self.offset:
+            self.offset, self.carry = 0, b""
+        if size == self.offset:
+            return ""
+        with path.open("rb") as stream:
+            stream.seek(self.offset)
+            block = stream.read()
+        if not block:
+            return ""
+        self.offset += len(block)
+        data = self.carry + block
+        self.errors += data.count(b"Script Error") - self.carry.count(b"Script Error")
+        self.carry = data[-256:]
+        return data.decode("utf-8", errors="replace")
+
+
+def expected_case_ids(group_id: str) -> set[int]:
+    """Derive the declared cases from the tested commit, including asynchronous groups."""
+    source = (TESTS_DIR / GROUPS[group_id]["file"]).read_text(encoding="utf-8")
+    return {int(n) for n in re.findall(r"^\s*(?:T\.(?:pass|caseRun|finishCase)|runJobs)\(\s*(\d+)\s*,", source, re.M)}
+
+
+def evidence_errors(group_id: str, cases: list[dict], pairs: list[dict], raw: str) -> list[str]:
+    """A completion marker alone is not proof that a group's cases actually ran."""
+    errors = []
+    passed = sum(c["status"] == "PASS" for c in cases)
+    seen = {c["num"] for c in cases}
+    missing = expected_case_ids(group_id) - seen
+    if missing:
+        errors.append("missing cases: " + ", ".join(map(str, sorted(missing))))
+    if not cases or len(seen) != len(cases):
+        errors.append("empty or duplicate case output")
+    totals = re.findall(
+        rf"\[CAV_TEST\]\[GROUP_DONE\]\s+group={re.escape(group_id)}\s+pass=(\d+)\s+fail=(\d+)\s+total=(\d+)", raw
+    )
+    if len(totals) != 1 or tuple(map(int, totals[0])) != (passed, len(cases) - passed, len(cases)):
+        errors.append("missing, duplicate or inconsistent group totals")
+    if group_id == "g8":
+        expected = re.search(r"\bcompleted=(\d+)", cases[0]["detail"]) if cases else None
+        battles = [(p.get("scenario"), p.get("seed"), p["leg"]) for p in pairs if "leg" in p and "aliveA" in p]
+        if not expected or not battles or len(battles) != int(expected[1]) or len(set(battles)) != len(battles):
+            errors.append("missing or duplicate paired battle receipts")
+    return errors
+
+
+def transient_watchdog(message: str) -> bool:
+    """Only infrastructure stalls can benefit from an automatic isolated retry."""
+    return message.startswith(("Timed out after ", "Log stalled with no growth for ", "SFML_Window closed before "))
+
+
 def is_runtime_error(plain: str) -> bool:
     """Also surface caught cavalry exceptions, missing overlays and failed roster registration."""
     return (
@@ -1396,7 +1461,7 @@ def run_suite_once(plans: list[dict], timeout_sec: int, stall_sec: int) -> dict:
 
         start = time.monotonic()
         last_progress = start
-        last_size = 0
+        tail = LiveLogTail()
         seen_window = False
         lowered_window = False
         miss_window = 0
@@ -1410,29 +1475,26 @@ def run_suite_once(plans: list[dict], timeout_sec: int, stall_sec: int) -> dict:
             live = get_game_pids()
             known_pids |= live
 
-            if LOG_PATH.exists():
-                sz = LOG_PATH.stat().st_size
-                if sz > last_size:
-                    last_size = sz
-                    last_progress = now
-                    txt = LOG_PATH.read_text(encoding="utf-8", errors="replace")
-                    for m_gd in re.finditer(r"\[CAV_TEST\]\[GROUP_DONE\]\s+group=(\w+)\s+pass=(\d+)\s+fail=(\d+)\s+total=(\d+)", txt):
-                        gd_id = m_gd.group(1)
-                        if gd_id not in reported_done:
-                            reported_done.add(gd_id)
-                            elapsed = int(now - start)
-                            print(f"  [LIVE +{elapsed:3d}s] {gd_id} done: pass={m_gd.group(2)} fail={m_gd.group(3)} total={m_gd.group(4)}")
-                    if "[CAV_TEST][SUITE_DONE]" in txt:
-                        suite_done = True
+            txt = tail.poll(LOG_PATH)
+            if txt:
+                last_progress = now
+                for m_gd in re.finditer(r"\[CAV_TEST\]\[GROUP_DONE\]\s+group=(\w+)\s+pass=(\d+)\s+fail=(\d+)\s+total=(\d+)", txt):
+                    gd_id = m_gd.group(1)
+                    if gd_id not in reported_done:
+                        reported_done.add(gd_id)
+                        elapsed = int(now - start)
+                        print(f"  [LIVE +{elapsed:3d}s] {gd_id} done: pass={m_gd.group(2)} fail={m_gd.group(3)} total={m_gd.group(4)}")
+                if "[CAV_TEST][SUITE_DONE]" in txt:
+                    suite_done = True
+                    break
+                err_cnt = tail.errors
+                if err_cnt > prev_err_count:
+                    for _ in range(min(8, err_cnt - prev_err_count)):
+                        err_burst.append(now)
+                    prev_err_count = err_cnt
+                    if len(err_burst) == 8 and (err_burst[-1] - err_burst[0]) <= 6.0:
+                        watch_fail = "Repeated Script Error burst in log.html"
                         break
-                    err_cnt = txt.count("Script Error")
-                    if err_cnt > prev_err_count:
-                        for _ in range(min(8, err_cnt - prev_err_count)):
-                            err_burst.append(now)
-                        prev_err_count = err_cnt
-                        if len(err_burst) == 8 and (err_burst[-1] - err_burst[0]) <= 6.0:
-                            watch_fail = "Repeated Script Error burst in log.html"
-                            break
 
             if has_sfml_window(live):
                 seen_window = True
@@ -1455,8 +1517,12 @@ def run_suite_once(plans: list[dict], timeout_sec: int, stall_sec: int) -> dict:
         kill_launcher_tree(known_pids)
         if LOG_PATH.exists():
             raw_log = LOG_PATH.read_text(encoding="utf-8", errors="replace")
-        if tmp_zip.exists():
-            move_to_recycle_bin(tmp_zip)
+        try:
+            if tmp_zip.exists():
+                move_to_recycle_bin(tmp_zip)
+        finally:
+            if old_log_bytes is not None:
+                LOG_PATH.write_bytes(old_log_bytes)
 
     total_sec = round(time.monotonic() - began)
 
@@ -1492,7 +1558,8 @@ def run_suite_once(plans: list[dict], timeout_sec: int, stall_sec: int) -> dict:
         g_sec = _elapsed_sec(gdata["start_sec"], gdata["end_sec"])
         if g_sec is None:
             g_sec = total_sec if len(suite_groups) == 1 else 0
-        g_ok = gdata["done"] and fail_n == 0 and len(serrs) == 0 and len(g_global_errs) == 0
+        issues = evidence_errors(gid, cases, pairs, raw_log) if gdata["done"] else []
+        g_ok = gdata["done"] and not (fail_n or serrs or g_global_errs or issues)
         print(f"  [{gid}] done={gdata['done']} pass={pass_n} fail={fail_n} pairs={len(pairs)} script_errors={len(serrs)} ({g_sec}s)")
         for c in cases:
             print(f"    [{c['status']}] #{c['num']:02d} {c['name']} | {c['detail']}")
@@ -1508,10 +1575,14 @@ def run_suite_once(plans: list[dict], timeout_sec: int, stall_sec: int) -> dict:
             failures.append(f"{len(g_global_errs)} global script error(s)")
         if not gdata["done"]:
             failures.append(watch_fail or "did not finish")
+        for issue in issues:
+            print(f"    [EVIDENCE] {gid}: {issue}")
+        failures.extend(issues)
         if not g_ok:
             any_failed = True
         group_outcomes[gid] = {
             "rc": 0 if g_ok else 1,
+            "retryable": not (gdata["done"] or fail_n or serrs or global_errors) and transient_watchdog(watch_fail),
             "failures": failures,
             "checks": sum(int(n) for c in cases if c["status"] == "PASS" for n in re.findall(r"checks=(\d+)", c["detail"])),
             "seconds": g_sec,
@@ -1527,8 +1598,6 @@ def run_suite_once(plans: list[dict], timeout_sec: int, stall_sec: int) -> dict:
         os.close(fd)
         pathlib.Path(dump).write_text(raw_log, encoding="utf-8")
         print(f"  Saved failure log copy to: {dump}")
-    if old_log_bytes is not None:
-        LOG_PATH.write_bytes(old_log_bytes)
 
     print(f"=== Live Suite finished in {total_sec}s (ok={ok_suite}) ===")
     return {
@@ -1707,7 +1776,7 @@ def run_live_once(group_id: str, timeout_sec: int, stall_sec: int) -> dict:
 
             start = time.monotonic()
             last_progress = start
-            last_size = 0
+            tail = LiveLogTail()
             seen_window = False
             lowered_window = False
             miss_window = 0
@@ -1720,23 +1789,20 @@ def run_live_once(group_id: str, timeout_sec: int, stall_sec: int) -> dict:
                 live = get_game_pids()
                 known_pids |= live
 
-                if LOG_PATH.exists():
-                    sz = LOG_PATH.stat().st_size
-                    if sz > last_size:
-                        last_size = sz
-                        last_progress = now
-                        txt = LOG_PATH.read_text(encoding="utf-8", errors="replace")
-                        if "[CAV_TEST][GROUP_DONE]" in txt:
-                            group_done = True
+                txt = tail.poll(LOG_PATH)
+                if txt:
+                    last_progress = now
+                    if "[CAV_TEST][GROUP_DONE]" in txt:
+                        group_done = True
+                        break
+                    err_cnt = tail.errors
+                    if err_cnt > prev_err_count:
+                        for _ in range(min(8, err_cnt - prev_err_count)):
+                            err_burst.append(now)
+                        prev_err_count = err_cnt
+                        if len(err_burst) == 8 and (err_burst[-1] - err_burst[0]) <= 6.0:
+                            watch_fail = "Repeated Script Error burst in log.html"
                             break
-                        err_cnt = txt.count("Script Error")
-                        if err_cnt > prev_err_count:
-                            for _ in range(min(8, err_cnt - prev_err_count)):
-                                err_burst.append(now)
-                            prev_err_count = err_cnt
-                            if len(err_burst) == 8 and (err_burst[-1] - err_burst[0]) <= 6.0:
-                                watch_fail = "Repeated Script Error burst in log.html"
-                                break
 
                 if has_sfml_window(live):
                     seen_window = True
@@ -1759,8 +1825,12 @@ def run_live_once(group_id: str, timeout_sec: int, stall_sec: int) -> dict:
         kill_launcher_tree(known_pids)
         if LOG_PATH.exists():
             raw_log = LOG_PATH.read_text(encoding="utf-8", errors="replace")
-        if tmp_zip.exists():
-            move_to_recycle_bin(tmp_zip)
+        try:
+            if tmp_zip.exists():
+                move_to_recycle_bin(tmp_zip)
+        finally:
+            if old_log_bytes is not None:
+                LOG_PATH.write_bytes(old_log_bytes)
 
     # Post-run invariants: data\ strictly restored & zero SHA-256 drift on saves/config.
     zips_after = sorted(p.name for p in DATA_DIR.glob("*.zip"))
@@ -1791,16 +1861,18 @@ def run_live_once(group_id: str, timeout_sec: int, stall_sec: int) -> dict:
             print(f"    put back: {', '.join(restored)} (the test must not store settings, see g10)", file=sys.stderr)
         return refused(4)
 
-    # Restore previous user log if run succeeded cleanly; keep failure dump in TEMP on failure.
-    ok_all = (group_done or parsed_done) and not watch_fail and fail_n == 0 and len(script_errors) == 0
+    # Keep a diagnostic copy in TEMP on failure. The original user log is already restored.
+    done = group_done or parsed_done
+    issues = evidence_errors(group_id, cases, pairs, raw_log) if done else []
+    for issue in issues:
+        print(f"    [EVIDENCE] {group_id}: {issue}")
+    ok_all = done and not (watch_fail or fail_n or script_errors or issues)
     dump = None
     if not ok_all and raw_log:
         fd, dump = tempfile.mkstemp(prefix=f"cav_fail_{group_id}_", suffix=".html")
         os.close(fd)
         pathlib.Path(dump).write_text(raw_log, encoding="utf-8")
         print(f"  Saved failure log copy to: {dump}")
-    if old_log_bytes is not None:
-        LOG_PATH.write_bytes(old_log_bytes)
 
     failures = [f"#{c['num']:02d} {c['name']}" for c in cases if c["status"] == "FAIL"]
     if script_errors:
@@ -1809,7 +1881,8 @@ def run_live_once(group_id: str, timeout_sec: int, stall_sec: int) -> dict:
         failures.append(watch_fail)
     return {
         "rc": 0 if ok_all else 1,
-        "failures": failures,
+        "retryable": not (done or fail_n or script_errors) and transient_watchdog(watch_fail),
+        "failures": failures + issues,
         "checks": sum(int(n) for c in cases if c["status"] == "PASS" for n in re.findall(r"checks=(\d+)", c["detail"])),
         "seconds": round(time.monotonic() - began),
         "log": dump,
@@ -1827,8 +1900,12 @@ def digest(parts: dict[str, str]) -> str:
 
 def tests_digest(group_id: str) -> str:
     """Everything a group injects; line endings do not count."""
-    files = (TESTS_DIR / "common.nut", TESTS_DIR / GROUPS[group_id]["file"])
-    return digest({"ui": build_fast_ui_js(), **{f.name: f.read_text(encoding="utf-8") for f in files}})
+    files = (TESTS_DIR / "common.nut", TESTS_DIR / GROUPS[group_id]["file"], pathlib.Path(__file__))
+    parts = {f.name: f.read_text(encoding="utf-8") for f in files}
+    if GROUPS[group_id].get("needs_plan_b_server"):
+        exe = ROOT / "plan_b_ai" / "plan_b_server.exe"
+        parts["server"] = sha256_file(exe) if exe.is_file() else "missing"
+    return digest(parts)
 
 
 def load_results() -> dict:
@@ -1864,129 +1941,92 @@ def already_passed(group_id: str, packages: dict[str, str]) -> bool:
     return not (bad and bad["packages"] == good["packages"] and bad["time"] > good["time"])
 
 
-def run_live_group(group_id: str, timeout_sec: int | None = None, stall_sec: int = 120, retries: int = 1,
-                   packages: dict[str, str] | None = None, origin: str | None = None) -> int:
-    """Run a group, run it again if it fails, and record which version passed or failed."""
-    timeout_sec = timeout_sec or GROUPS[group_id].get("timeout", DEFAULT_TIMEOUT)
-    packages = packages or package_hashes()
-    origin = origin or live_origin(packages)
-    runs: list[dict] = []
-    while len(runs) <= retries:
-        if runs:
-            print(f"  [RETRY] {group_id} failed; running it again to tell a flaky check from a real fault")
-        runs.append(run_live_once(group_id, timeout_sec, stall_sec))
-        if runs[-1]["rc"] != 1:
-            break
-    last = runs[-1]
-    if last["rc"] not in (0, 1):
-        return last["rc"]                     # nothing was tested, or files are damaged: no verdict on the group
-
+def store_verdict(group_id: str, packages: dict[str, str], origin: str, result: dict, previous: list[dict]) -> None:
+    """Record one final verdict, including any preceding infrastructure interruptions."""
     record = {
-        "time": datetime.now().isoformat(timespec="seconds"), "origin": origin, "packages": digest(packages),
-        "tests": tests_digest(group_id), "checks": last["checks"], "seconds": last["seconds"],
+        "time": datetime.now().isoformat(timespec="microseconds"), "origin": origin, "packages": digest(packages),
+        "tests": tests_digest(group_id), "checks": result["checks"], "seconds": result["seconds"],
     }
     results = load_results()
     entry = results.setdefault(group_id, {})
-    earlier = [f for run in runs[:-1] for f in run["failures"]]
-    if last["rc"] == 0:
+    if result["rc"] == 0:
         entry["last_pass"] = record
-        if earlier:
-            entry["flaky"] = (entry.get("flaky", []) + [{**record, "failures": earlier, "log": runs[0]["log"]}])[-10:]
-            print(f"  [FLAKY] {group_id} passed on the second run. First run: {'; '.join(earlier)}")
-            print(f"          Seen {len(entry['flaky'])} time(s) so far; first log: {runs[0]['log']}")
+        if previous:
+            earlier = [f for run in previous for f in run["failures"]]
+            entry["flaky"] = (entry.get("flaky", []) + [{**record, "failures": earlier, "log": previous[0]["log"]}])[-10:]
+            print(f"  [FLAKY] {group_id} passed after an interrupted run: {'; '.join(earlier)}")
     else:
-        entry["last_fail"] = {**record, "failures": last["failures"], "log": last["log"]}
-        if len(runs) > 1:
-            same = [f for f in last["failures"] if f in earlier]
-            print(f"  [FAIL] {group_id} failed {len(runs)} times; " + (
-                f"the same both times: {'; '.join(same)}" if same else "with different failures each time"))
+        entry["last_fail"] = {**record, "failures": result["failures"], "log": result["log"]}
     save_results(results)
-    return last["rc"]
+
+
+def finish_group(group_id: str, initial: dict, timeout_sec: int, stall_sec: int, retries: int,
+                 packages: dict[str, str], origin: str) -> int:
+    """Retry a transient launch or watchdog interruption, never a failed assertion or a script error."""
+    result = initial
+    earlier = []
+    while result["rc"] == 1 and result.get("retryable") and len(earlier) < retries:
+        earlier.append(result)
+        print(f"  [RETRY] {group_id} interrupted: {'; '.join(result['failures'])}. Retrying in isolation.")
+        result = run_live_once(group_id, timeout_sec, stall_sec)
+    if result["rc"] in (0, 1):
+        store_verdict(group_id, packages, origin, result, earlier)
+    return result["rc"]
+
+
+def run_live_group(group_id: str, timeout_sec: int | None = None, stall_sec: int = 120, retries: int = 1,
+                   packages: dict[str, str] | None = None, origin: str | None = None) -> int:
+    """Run a group in isolation and record its result."""
+    timeout_sec = timeout_sec or GROUPS[group_id].get("timeout", DEFAULT_TIMEOUT)
+    packages = packages or package_hashes()
+    result = run_live_once(group_id, timeout_sec, stall_sec)
+    return finish_group(group_id, result, timeout_sec, stall_sec, retries, packages, origin or live_origin(packages))
 
 
 def run_live_groups(group_ids: list[str], timeout_sec: int | None = None, stall_sec: int = 120, retries: int = 1,
                     packages: dict[str, str] | None = None, origin: str | None = None) -> tuple[int, list[str]]:
-    """Run multiple groups via Strategy A (1 launch for all non-g8 groups + isolated retry only for failed groups)."""
+    """Batch compatible groups. Keep standalone benchmarks out of failed deployments."""
     if not group_ids:
         return 0, []
     packages = packages or package_hashes()
     origin = origin or live_origin(packages)
-    plans, standalone = plan_campaigns(group_ids)
-    failed_groups: list[str] = []
-    overall_rc = 0
-
+    plans, standalone = plan_campaigns(list(dict.fromkeys(group_ids)))
+    failed: list[str] = []
     if plans:
-        suite_groups = [g for p in plans for g in p["groups"]]
-        suite_timeout = timeout_sec or max(DEFAULT_TIMEOUT, 120 + sum(GROUPS[g].get("timeout", 180) for g in suite_groups))
-        suite_res = run_suite_once(plans, suite_timeout, stall_sec)
-        if suite_res["rc"] not in (0, 1):
-            return suite_res["rc"], suite_groups
+        groups = [g for p in plans for g in p["groups"]]
+        limit = timeout_sec or max(DEFAULT_TIMEOUT, 120 + sum(GROUPS[g].get("timeout", 180) for g in groups))
+        batch = run_suite_once(plans, limit, stall_sec)
+        if batch["rc"] not in (0, 1):
+            return batch["rc"], groups
 
-        now_iso = datetime.now().isoformat(timespec="seconds")
-        pkg_hash = digest(packages)
-        results = load_results()
-        retry_list: list[tuple[str, list[str]]] = []
+        # A failure after the last GROUP_DONE (e.g. during cleanup) must not
+        # become a successful deployment or a reusable cached pass.
+        outcomes = batch["groups"]
+        unmatched_failure = batch["rc"] and not any(r["rc"] for r in outcomes.values())
+        for gid in groups:
+            result = dict(outcomes.get(gid, {"rc": 1, "failures": ["missing group output"], "checks": 0, "seconds": 0}))
+            result["log"] = batch["log"]
+            if unmatched_failure or batch["global_errors"]:
+                result.update(rc=1, retryable=False)
+                result["failures"] = [*result.get("failures", []), "suite verification failed"]
+            limit = timeout_sec or GROUPS[gid].get("timeout", DEFAULT_TIMEOUT)
+            rc = finish_group(gid, result, limit, stall_sec, retries, packages, origin)
+            if rc not in (0, 1):
+                return rc, failed + [gid]
+            if rc:
+                failed.append(gid)
 
-        for gid in suite_groups:
-            g_out = suite_res["groups"].get(gid, {"rc": 1, "failures": ["missing group output"], "checks": 0, "seconds": 0})
-            rec = {
-                "time": now_iso, "origin": origin, "packages": pkg_hash,
-                "tests": tests_digest(gid), "checks": g_out["checks"], "seconds": g_out["seconds"],
-            }
-            if g_out["rc"] == 0:
-                results.setdefault(gid, {})["last_pass"] = rec
-            else:
-                retry_list.append((gid, g_out["failures"]))
-        save_results(results)
-
-        for gid, first_failures in retry_list:
-            if retries > 0:
-                print(f"  [RETRY] {gid} failed in batch ({'; '.join(first_failures)}); re-running isolated to check flakiness/interference")
-                iso_timeout = timeout_sec or GROUPS[gid].get("timeout", DEFAULT_TIMEOUT)
-                iso = run_live_once(gid, iso_timeout, stall_sec)
-                if iso["rc"] not in (0, 1):
-                    return iso["rc"], failed_groups + [gid]
-                iso_rec = {
-                    "time": datetime.now().isoformat(timespec="seconds"), "origin": origin, "packages": pkg_hash,
-                    "tests": tests_digest(gid), "checks": iso["checks"], "seconds": iso["seconds"],
-                }
-                results = load_results()
-                entry = results.setdefault(gid, {})
-                if iso["rc"] == 0:
-                    entry["last_pass"] = iso_rec
-                    entry["flaky"] = (entry.get("flaky", []) + [{
-                        **iso_rec, "failures": [f"[batch] {f}" for f in first_failures], "log": suite_res["log"],
-                    }])[-10:]
-                    print(f"  [FLAKY] {gid} passed on isolated retry. Batch failure: {'; '.join(first_failures)}")
-                    print(f"          Batch log: {suite_res['log']}")
-                else:
-                    entry["last_fail"] = {**iso_rec, "failures": iso["failures"], "log": iso["log"]}
-                    failed_groups.append(gid)
-                    overall_rc = 1
-                save_results(results)
-            else:
-                results = load_results()
-                entry = results.setdefault(gid, {})
-                g_out = suite_res["groups"].get(gid, {"checks": 0, "seconds": 0})
-                entry["last_fail"] = {
-                    "time": now_iso, "origin": origin, "packages": pkg_hash, "tests": tests_digest(gid),
-                    "checks": g_out["checks"], "seconds": g_out["seconds"],
-                    "failures": first_failures, "log": suite_res["log"],
-                }
-                save_results(results)
-                failed_groups.append(gid)
-                overall_rc = 1
-
-    for gid in standalone:
-        rc = run_live_group(gid, timeout_sec=timeout_sec, stall_sec=stall_sec, retries=retries,
-                            packages=packages, origin=origin)
-        if rc not in (0, 1):
-            return rc, failed_groups + [gid]
-        if rc != 0:
-            failed_groups.append(gid)
-            overall_rc = 1
-
-    return overall_rc, failed_groups
+    if failed and standalone:
+        print(f"  [BLOCKED] Skipping standalone tests after batch failure: {', '.join(standalone)}")
+    else:
+        for gid in standalone:
+            rc = run_live_group(gid, timeout_sec=timeout_sec, stall_sec=stall_sec, retries=retries,
+                                packages=packages, origin=origin)
+            if rc not in (0, 1):
+                return rc, failed + [gid]
+            if rc:
+                failed.append(gid)
+    return (1 if failed else 0), failed
 
 
 def cmd_status() -> int:
@@ -2031,7 +2071,7 @@ def resolve_groups(raw_group: str) -> list[str]:
             raise ValueError(f"Unknown group '{part}'. Valid: {', '.join(sorted(list(GROUPS.keys()) + list(GROUP_ALIASES.keys())))}")
     if not out:
         raise ValueError("No test groups specified")
-    return out
+    return list(dict.fromkeys(out))
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -2044,7 +2084,7 @@ def main(argv: list[str] | None = None) -> int:
     mode.add_argument("--all", action="store_true", help="Run all live test groups via Strategy A single launch (+ standalone g8)")
     mode.add_argument("--status", action="store_true", help="Show the last pass of each group and the commit it belongs to")
     ap.add_argument("--timeout", type=int, help=f"Wall timeout in seconds (default: auto for suite / {DEFAULT_TIMEOUT} per group, g8 1500)")
-    ap.add_argument("--retries", type=int, default=1, help="Extra isolated retry on failed group (default: 1)")
+    ap.add_argument("--retries", type=int, default=1, help="Isolated retries for watchdog interruption only (default: 1)")
     ap.add_argument("--stall", type=int, default=120, help="Log stall timeout in seconds (default: 120)")
     ap.add_argument("--isolated", action="store_true", help="Force legacy one-launch-per-group execution instead of Strategy A single launch")
     args = ap.parse_args(argv)
