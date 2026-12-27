@@ -29,12 +29,12 @@ class RunnerTests(unittest.TestCase):
             self.assertEqual(tail.poll(path), "new")
 
     def test_evidence_requires_unique_real_cases_and_correct_totals(self):
-        raw = "[CAV_TEST][GROUP_DONE] group=g3 pass=3 fail=0 total=3"
-        cases = [{"num": n, "status": "PASS"} for n in (22, 35, 43)]
+        cases = [{"num": n, "status": "PASS"} for n in sorted(runner.expected_case_ids("g3"))]
+        raw = f"[CAV_TEST][GROUP_DONE] group=g3 pass={len(cases)} fail=0 total={len(cases)}"
         self.assertEqual(runner.evidence_errors("g3", cases, [], raw), [])
-        for bad in ([], cases[:2], [cases[0]] * 3):
+        for bad in ([], cases[:2], [cases[0]] * len(cases)):
             self.assertTrue(runner.evidence_errors("g3", bad, [], raw))
-        self.assertTrue(runner.evidence_errors("g3", cases, [], raw.replace("total=3", "total=2")))
+        self.assertTrue(runner.evidence_errors("g3", cases, [], raw.replace(f"total={len(cases)}", "total=0")))
         self.assertTrue(runner.evidence_errors("g3", cases, [], raw * 2))
 
     def test_paired_run_needs_individual_results(self):
@@ -114,6 +114,8 @@ class RunnerTests(unittest.TestCase):
     def test_all_current_groups_have_evidence(self):
         for group_id in runner.GROUPS:
             self.assertTrue(runner.expected_case_ids(group_id), group_id)
+        self.assertTrue({201, 206, 207} <= runner.expected_case_ids("g3"))
+        self.assertTrue({203, 204, 205, 208} <= runner.expected_case_ids("g18"))
         self.assertTrue({167, 171, 173, 174} <= runner.expected_case_ids("g11"))
         self.assertTrue({168, 169} <= runner.expected_case_ids("g2"))
         self.assertEqual(runner.resolve_groups("g11,g1,g1b,g11"), ["g11", "g1a", "g1b"])
@@ -132,7 +134,7 @@ class RunnerTests(unittest.TestCase):
             store.assert_called_once()
 
     def test_long_runs_do_not_precede_faster_feedback_or_share_the_last_result_screen(self):
-        groups = runner.resolve_groups("g13,g8,g14,release,g16,g9,g9,g17")
+        groups = runner.resolve_groups("g13,g8,g14,release,g16,g18,g9,g9,g17")
         plans, standalone = runner.plan_campaigns(groups)
         self.assertEqual(plans[-1]["groups"], ["g14"])
         self.assertEqual(standalone, ["g9", "g8", "g17", "g13"])

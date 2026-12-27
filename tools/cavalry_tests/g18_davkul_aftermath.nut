@@ -73,10 +73,14 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_reforged", ">mod_pale_sovereign
         {
             if (finished) return;
             finished = true;
-            if (mode == 0) T.finishCase(203, "davkul_three_star_town_and_camp", c);
-            else if (mode == 1) T.finishCase(204, "davkul_drive_away_return_and_payment", c);
-            else if (mode == 2) T.finishCase(205, "davkul_prisoner_resolution_and_payment", c);
-            else T.finishCase(208, "davkul_pursuit_save_reference_and_return", c);
+            if (mode == 0)
+                T.finishCase(203, "davkul_three_star_town_and_camp", c);
+            else if (mode == 1)
+                T.finishCase(204, "davkul_drive_away_return_and_payment", c);
+            else if (mode == 2)
+                T.finishCase(205, "davkul_prisoner_resolution_and_payment", c);
+            else
+                T.finishCase(208, "davkul_pursuit_save_reference_and_return", c);
             next();
         }
 

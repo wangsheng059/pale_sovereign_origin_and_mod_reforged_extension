@@ -140,6 +140,27 @@ class DeploymentTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "source ledger"):
             verify(self.data, self.snapshot, manifest)
 
+    def test_campaign_registrations_include_legacy_and_local_entry_points(self):
+        members = {"scripts/!mods_preload/black_pyramid_beasts.nut": "",
+                   "scripts/!mods_preload/mod_cultists.nut": ""}
+        make_bundle(self.b, members)
+        old = check_install.expected_registrations(self.b)
+        self.assertTrue({"mod_undead_curse", "mod_elemental_reforged", "mod_davkul_rising"} <= old)
+        self.assertNotIn("mod_local_black_pyramid", old)
+        members["black_pyramid_local/compat.nut"] = ""
+        make_bundle(self.b, members)
+        installed = check_install.expected_registrations(self.b)
+        self.assertEqual(installed, old | {"mod_local_black_pyramid"})
+        row = '<div class="row info"><div>'
+        raw = row + check_install.MENU + row + check_install.UI_READY
+        for name in old:
+            raw += row + f"Modern Hooks registered <b>mod</b> ({name}) version 1.0"
+        self.assertEqual(check_install.menu_errors(raw, old), [])
+        self.assertEqual(len(check_install.menu_errors(raw, installed)), 1)
+        bridge = row + "Modern Hooks registered <b>mod</b> (mod_local_black_pyramid) version 1.0"
+        self.assertEqual(check_install.menu_errors(raw + bridge, installed), [])
+        self.assertEqual(len(check_install.menu_errors(raw + bridge * 2, installed)), 1)
+
     def test_clean_menu_detects_partial_and_contaminated_startup(self):
         row = '<div class="row info"><div>'
         raw = row + check_install.MENU + row + check_install.UI_READY

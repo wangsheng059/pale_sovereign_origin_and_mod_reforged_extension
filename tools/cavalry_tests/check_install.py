@@ -2,6 +2,7 @@
 from pathlib import Path
 import argparse
 from collections import Counter
+from zipfile import ZipFile
 import re
 import sys
 import time
@@ -16,6 +17,26 @@ REQUIRED_MODS = {
     "mod_reforged", "mod_dynamic_spawns", "mod_local_interface", "mod_local_rules", "mod_pale_sovereign",
     "mod_ac_ph_compat", "mod_autopilot_new", "bbfusion_framework", "mod_legacy", "mod_conquest",
 }
+
+
+# Apply the integration checks to installations which contain these modules,
+# including a previous, unpartitioned build that has no local bridge.
+def expected_registrations(campaign: Path) -> set[str]:
+    expected = REQUIRED_MODS.copy()
+    with ZipFile(campaign) as package:
+        names = set(package.namelist())
+    if "scripts/!mods_preload/black_pyramid_beasts.nut" in names:
+        expected.update({
+            "black_pyramid_ai_behaviors", "black_pyramid_beasts", "black_pyramid_card_tooltip",
+            "mod_black_pyramid", "mod_bp_augmenteds_rf", "mod_bp_boss_helmets", "mod_bp_funds",
+            "BP_jewelry", "mod_bp_perk_pruner", "mod_bp_shoplist_fix", "mod_bp_smith",
+            "mod_elemental_reforged", "mod_reforged_rogues", "mod_undead_curse",
+        })
+    if "black_pyramid_local/compat.nut" in names:
+        expected.add("mod_local_black_pyramid")
+    if "scripts/!mods_preload/mod_cultists.nut" in names:
+        expected.update({"mod_davkul_rising", "mod_davkul_origin_pace"})
+    return expected
 
 
 def check_packages(data, snapshot, manifest, deep=False):
@@ -39,7 +60,7 @@ def check_packages(data, snapshot, manifest, deep=False):
     return installed
 
 
-def menu_errors(raw):
+def menu_errors(raw, required=REQUIRED_MODS):
     """Warnings can be the only symptom of a broken unit, block or party registration."""
     errors = []
     modules = Counter()
@@ -52,7 +73,7 @@ def menu_errors(raw):
             match = re.search(r"\(([\w.-]+)\)\s+version\b", plain)
             if match:
                 modules[match[1]] += 1
-    for name in sorted(REQUIRED_MODS):
+    for name in sorted(required):
         if modules[name] != 1:
             errors.append(f"Expected one registration of {name}, found {modules[name]}")
     for marker in MENU, UI_READY:
@@ -100,13 +121,14 @@ def launch_menu(timeout=75):
         drift = runner.verify_protected_files(before)
         if drift:
             raise ValueError(f"Unexpected changes to player files: {drift}")
-    errors = menu_errors(raw)
+    required = expected_registrations(deploy.ROOT.parent / "data/zz_local_campaign.zip")
+    errors = menu_errors(raw, required)
     if not ready:
         errors.append("The game window did not remain live for five seconds at the menu")
     if errors:
         raise ValueError(f"Clean startup failed ({len(errors)}): " + " | ".join(errors[:6]))
     print(f"Clean main menu in {time.monotonic() - start:.1f}s including stability check, "
-          f"{len(REQUIRED_MODS)} required registrations, no startup errors, "
+          f"{len(required)} required registrations, no startup errors, "
           f"protected files unchanged={len(before)}, settings restored={len(restored)}")
 
 
