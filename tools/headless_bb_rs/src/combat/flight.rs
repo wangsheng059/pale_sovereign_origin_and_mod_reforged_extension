@@ -192,7 +192,8 @@ pub fn hover_cost(a: &FlatActor, is_night: bool) -> i16 {
         if (a.flight.flags & FL_FLIGHT_HOV_QUOTED) != 0 {
             return a.flight.effective_hover_fat();
         }
-        return (base_hover_weight(a) + wing_add).max(0) as i16;
+        let night_disc = if is_night && a.flight.giant_bat() { 3 } else { 0 };
+        return (base_hover_weight(a) + wing_add - night_disc).max(0) as i16;
     }
     let cur_w = base_hover_weight(a);
     let base_hov = if (a.flight.flags & FL_FLIGHT_HOV_QUOTED) != 0 {

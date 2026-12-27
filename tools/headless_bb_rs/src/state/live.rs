@@ -1895,7 +1895,12 @@ fn parse_live_public_value_inner(
             a.alternate_mass = av.get("footMass").and_then(Value::as_i64)
                 .unwrap_or(if a.mount.riding { 40 } else { 95 }).clamp(0, i16::MAX.into()) as i16;
             if a.flight.can_fly() {
-                a.flight.dive_mult_pct = if a.flight.size_value <= 3 { 100 } else { 120 };
+                if a.mount.family == crate::state::MountFamily::GiantBat
+                    || (a.flight.is_solo() && cls_low.ends_with("vampiric_bat"))
+                {
+                    a.flight.flags |= super::flight::FL_FLIGHT_GIANT_BAT;
+                }
+                a.flight.dive_mult_pct = a.flight.stance_dive_pct();
                 a.flight.ground_ram_pct = 65;
             }
             if a.mount.riding && a.flight.can_fly() && !a.flight.is_solo() && a.effects & EFF_GHOST_RACIAL == 0 {

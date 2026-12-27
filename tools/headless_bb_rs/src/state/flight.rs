@@ -17,6 +17,7 @@ pub const FL_FLIGHT_SPIT_VENOM: u16 = 1 << 11;
 pub const FL_FLIGHT_GIANT_NET_IMM: u16 = 1 << 12;
 pub const FL_FLIGHT_HOV_QUOTED: u16 = 1 << 13;
 pub const FL_FLIGHT_BONE_DRAGON_BREATH: u16 = 1 << 14;
+pub const FL_FLIGHT_GIANT_BAT: u16 = 1 << 15;
 
 /// Compact 18-byte `Copy` flight state stored inline on `FlatActor` (zero heap allocations).
 #[repr(C)]
@@ -87,6 +88,16 @@ impl Default for FlightState {
 }
 
 impl FlightState {
+    #[inline]
+    pub const fn giant_bat(&self) -> bool {
+        self.flags & FL_FLIGHT_GIANT_BAT != 0
+    }
+
+    #[inline]
+    pub const fn stance_dive_pct(&self) -> u8 {
+        if self.giant_bat() || self.size_value <= 3 { 100 } else { 120 }
+    }
+
     pub fn from_json(v: &Value) -> Self {
         let mut s = Self::default();
         if !v.is_object() {
@@ -139,6 +150,9 @@ impl FlightState {
         }
         if b_of("spitV") {
             s.flags |= FL_FLIGHT_SPIT_VENOM;
+        }
+        if b_of("gbat") {
+            s.flags |= FL_FLIGHT_GIANT_BAT;
         }
         if b_of("bdb") {
             s.flags |= FL_FLIGHT_BONE_DRAGON_BREATH;

@@ -171,7 +171,7 @@ fn flight_live_json_parsing_breeds_and_marks() {
     eagle["fl"]["canEMark"] = json!(1);
     eagle["fl"]["mTgt"] = json!(20);
 
-    let mut bat = flying_rider_json(11, 0, 4, 7, "cave_bat", "giant_bat", 2, true, -1, 1.00, 0.50, 3);
+    let mut bat = flying_rider_json(11, 0, 4, 7, "cave_bat", "giant_bat", 2, true, -1, 1.00, 0.65, 5);
     bat["vis"] = json!(10);
 
     let mut gryphon_foe = flying_rider_json(20, 1, 9, 5, "sanctum_gryphon", "gryphon", 4, true, -1, 1.30, 0.75, 9);
@@ -1024,7 +1024,7 @@ fn flight_g13_boards_abcd_decide_plan_b_debug_4table_and_legal_parity() {
         "actors": [
             {"id": 100, "side": 0, "fac": 1, "x": 30, "y": 30, "ap": 9, "apMax": 9, "hp": 100, "hpMax": 100, "fat": 0, "fatMax": 105, "msk": 80, "rsk": 45, "mdef": 25, "rdef": 10, "init": 100, "brav": 60, "vis": 7, "bArm": 150, "bArmMax": 150, "hArm": 140, "hArmMax": 140, "dMin": 35, "dMax": 45, "armM": 1.0, "dirM": 0.3, "pAp": 4, "pFat": 10, "pMaxR": 1, "skSlots": [["actives.slash", 4, 10, 1, 1, 10, 9, 100, 100, 20, 0]]},
             {"id": 101, "side": 0, "fac": 1, "x": 4, "y": 4, "ap": 9, "apMax": 9, "hp": 100, "hpMax": 100, "fat": 0, "fatMax": 110, "msk": 84, "rsk": 65, "mdef": 28, "rdef": 12, "init": 105, "brav": 65, "vis": 7, "bArm": 150, "bArmMax": 150, "hArm": 140, "hArmMax": 140, "canNet": true, "offNet": true, "wepM": 16, "dMin": 40, "dMax": 50, "armM": 0.85, "dirM": 0.20, "pAp": 4, "pFat": 10, "pMaxR": 1, "skSlots": [["actives.slash", 4, 10, 1, 1, 10, 9, 100, 85, 20, 0], ["actives.gash", 4, 18, 1, 1, 0, 9, 100, 85, 20, 0], ["actives.riposte", 4, 25, 0, 0, 0, 8, 100, 0, 0, 0], ["actives.throw_net", 4, 25, 1, 3, 0, 8, 100, 0, 0, 0], ["actives.pale_pass_under", 4, 8, 1, 3, 0, 136, 100, 0, 0, 0]], "skTgtOk": {"actives.slash": [], "actives.gash": [], "actives.throw_net": [201]}},
-            {"id": 201, "side": 1, "fac": 3, "x": 4, "y": 5, "ap": 9, "apMax": 9, "hp": 88, "hpMax": 88, "fat": 0, "fatMax": 115, "msk": 76, "rsk": 74, "mdef": 16, "rdef": -10, "init": 145, "brav": 70, "vis": 10, "bReach": 3, "hasSh": true, "shC": 16, "shM": 10, "shR": 5, "hasNim": true, "bArm": 110, "bArmMax": 110, "hArm": 105, "hArmMax": 105, "wepM": 16, "dMin": 40, "dMax": 50, "armM": 0.85, "dirM": 0.20, "pAp": 4, "pFat": 10, "pMaxR": 1, "mt": {"id": "test_fly_light", "fam": "giant_bat", "tier": 1, "on": 1, "lt": 1, "dur": 60, "durM": 60, "sad": 45, "sadW": 3, "load": 18, "fat": 0, "fatM": 70, "fatR": 14, "sh": 30.0, "rL": 1.0, "fL": 1.0, "rch": 0, "jolt": -20, "wR": 2, "pk": 9, "bD": 0, "ram": [6, 11, 16], "cR": 4, "cT": 2, "cF": 3, "cZ": 0, "cTr": 0, "cP": 0, "cA": 1.0, "cAp": 6, "cMf": 22, "cCd": 2, "swA": 4}, "fl": {"air": 1, "solo": 0, "tko": -1, "stl": 0, "lup": 0, "hov": 9, "tkoFat": 9, "wng": 0, "ffat": 0, "ffmax": 70, "dvm": 1.00, "grm": 0.50, "bw": 3, "sz": 3, "rsa": 0, "fl": 0, "noMel": 0}, "skSlots": [["actives.slash", 4, 10, 1, 1, 10, 9, 100, 85, 20, 0], ["actives.pale_mounted_charge", 6, 10, 2, 4, 0, 9, 100, 85, 20, 0], ["actives.pale_wheel_about", 3, 10, 1, 2, 0, 136, 100, 0, 0, 0]]},
+            {"id": 201, "side": 1, "fac": 3, "x": 4, "y": 5, "ap": 9, "apMax": 9, "hp": 88, "hpMax": 88, "fat": 0, "fatMax": 115, "msk": 76, "rsk": 74, "mdef": 16, "rdef": -10, "init": 145, "brav": 70, "vis": 10, "bReach": 3, "hasSh": true, "shC": 16, "shM": 10, "shR": 5, "hasNim": true, "bArm": 110, "bArmMax": 110, "hArm": 105, "hArmMax": 105, "wepM": 16, "dMin": 40, "dMax": 50, "armM": 0.85, "dirM": 0.20, "pAp": 4, "pFat": 10, "pMaxR": 1, "mt": {"id": "test_fly_light", "fam": "giant_bat", "tier": 1, "on": 1, "lt": 1, "dur": 60, "durM": 60, "sad": 45, "sadW": 3, "load": 18, "fat": 0, "fatM": 70, "fatR": 14, "sh": 30.0, "rL": 1.0, "fL": 1.0, "rch": 0, "jolt": -20, "wR": 2, "pk": 9, "bD": 0, "ram": [6, 11, 16], "cR": 4, "cT": 2, "cF": 3, "cZ": 0, "cTr": 0, "cP": 0, "cA": 1.0, "cAp": 6, "cMf": 22, "cCd": 2, "swA": 4}, "fl": {"air": 1, "solo": 0, "tko": -1, "stl": 0, "lup": 0, "hov": 11, "tkoFat": 9, "wng": 0, "ffat": 0, "ffmax": 70, "dvm": 1.00, "grm": 0.50, "bw": 5, "sz": 5, "rsa": 0, "fl": 0, "noMel": 0}, "skSlots": [["actives.slash", 4, 10, 1, 1, 10, 9, 100, 85, 20, 0], ["actives.pale_mounted_charge", 6, 10, 2, 4, 0, 9, 100, 85, 20, 0], ["actives.pale_wheel_about", 3, 10, 1, 2, 0, 136, 100, 0, 0, 0]]},
             {"id": 202, "side": 1, "fac": 3, "x": 5, "y": 4, "ap": 9, "apMax": 9, "hp": 185, "hpMax": 185, "fat": 0, "fatMax": 140, "msk": 76, "rsk": 40, "mdef": 14, "rdef": -10, "init": 125, "brav": 70, "vis": 10, "bReach": 9, "isBeast": true, "bArm": 0, "bArmMax": 0, "hArm": 0, "hArmMax": 0, "dMin": 30, "dMax": 50, "armM": 0.70, "dirM": 0.30, "pAp": 4, "pFat": 6, "pMaxR": 1, "fl": {"air": 1, "solo": 1, "tko": -1, "stl": 0, "lup": 0, "hov": 15, "tkoFat": 22, "wng": 0, "ffat": 0, "ffmax": 140, "frec": 15, "dvm": 1.28, "grm": 0.75, "bw": 9, "sz": 9, "rsa": 0, "fl": 0, "noMel": 0, "canWBuf": 1}, "skSlots": [["actives.werewolf_bite", 4, 6, 1, 1, 0, 9, 100, 70, 30, 0], ["actives.pale_beast_charge", 7, 20, 2, 4, 0, 9, 100, 70, 30, 0]]},
             {"id": 203, "side": 1, "fac": 3, "x": 4, "y": 7, "ap": 9, "apMax": 9, "hp": 88, "hpMax": 88, "fat": 0, "fatMax": 115, "msk": 76, "rsk": 50, "mdef": 16, "rdef": 10, "init": 100, "brav": 70, "vis": 7, "hasSh": true, "shC": 32, "shM": 20, "shR": 15, "hasBF": true, "hasUnd": true, "bArm": 150, "bArmMax": 150, "hArm": 140, "hArmMax": 140, "wepM": 16, "dMin": 40, "dMax": 50, "armM": 0.85, "dirM": 0.20, "pAp": 4, "pFat": 10, "pMaxR": 1, "skSlots": [["actives.slash", 4, 10, 1, 1, 10, 9, 100, 85, 20, 0], ["actives.shieldwall", 4, 20, 0, 0, 0, 8, 100, 0, 0, 0]]}
         ],
@@ -1166,14 +1166,14 @@ fn v41_rule2_giant_mount_riders_net_web_kingfisher_immunity_both_stances_and_fla
         }
     }
 
-    // Non-giant flying mounts (`wyvern_young` 7, `royal_pegasus` 7, `golden_eagle` 7, `carrion_vulture` 5, `cave_bat` 3)
+    // Non-giant flying mounts (`wyvern_young` 7, `royal_pegasus` 7, `golden_eagle` 7, `carrion_vulture` 5, `cave_bat` 5)
     // and ground mounts (`warhorse`) remain nettable, as does a dismounted former gryphon rider!
     let nettable_mounts = [
         ("wyvern_young", "wyvern", 7),
         ("royal_pegasus", "pegasus", 7),
         ("golden_eagle", "raptor", 7),
         ("carrion_vulture", "vulture", 5),
-        ("cave_bat", "giant_bat", 3),
+        ("cave_bat", "giant_bat", 5),
     ];
     for (mid, fam, sz) in nettable_mounts {
         let mut r = flying_rider_json(2, 1, 5, 6, mid, fam, 2, false, -1, 1.15, 0.65, sz);
@@ -1580,16 +1580,29 @@ fn v41_spec_addendum3_per_race_rider_self_weight_0_3_4_5_6_hover_and_crash_fall(
         assert_eq!(b.actors[0].mount.fat, exp_w as i16, "turn-start hover upkeep must charge exact W={exp_w} for rsw={rsw}");
     }
 
-    // Also verify night GiantBat (`Size 3`) with Goblin rider (`rsw = 3`, `load = 16 -> +2` => `W = 8`, night `-3` => `hov = 5`, `Full = 40`).
-    let mut gob_bat = flying_rider_json(60, 1, 5, 6, "sky_hunter_bat", "giant_bat", 2, true, -1, 1.00, 0.50, 3);
+    // Also verify night GiantBat (`Size 5`) with goblin rider: W = 10, night = 7, full fall = 44.
+    let mut gob_bat = flying_rider_json(60, 1, 5, 6, "sky_hunter_bat", "giant_bat", 2, true, -1, 1.00, 0.65, 5);
     gob_bat["cls"] = json!("goblin_sky_hunter");
     gob_bat["mt"]["load"] = json!(16);
-    gob_bat["fl"] = json!({"air": 1, "solo": 0, "sz": 3}); // Omit `rsw` and `hov` -> auto-infers goblin `rsw = 3`!
+    gob_bat["fl"] = json!({"air": 1, "solo": 0, "sz": 5}); // Omit `rsw` and `hov` -> auto-infers goblin `rsw = 3`!
     let b_gob = build_board(1, true, vec![base_unit(59, 0, 5, 5), gob_bat], vec![]);
     assert_eq!(b_gob.actors[1].flight.rider_self_weight, 3, "goblin rider auto-infers rsw=3");
-    assert_eq!(base_hover_weight(&b_gob.actors[1]), 8, "W = 3 + 3 + floor(16 * 0.15) = 8");
-    assert_eq!(hover_cost(&b_gob.actors[1], true), 5, "night GiantBat hover_cost = 8 - 3 = 5");
-    assert_eq!(full_crash_fall_base(&b_gob.actors[1]), 40, "crash-fall excludes night -3 -> Full = 24 + 8*2 = 40");
+    assert_eq!(base_hover_weight(&b_gob.actors[1]), 10, "W = 5 + 3 + floor(16 * 0.15) = 10");
+    assert_eq!(hover_cost(&b_gob.actors[1], true), 7, "night GiantBat hover_cost = 10 - 3 = 7");
+    assert_eq!(full_crash_fall_base(&b_gob.actors[1]), 44, "fall excludes the night discount");
+    assert_eq!(b_gob.actors[1].flight.dive_mult_pct, 100);
+    let mut wild = base_unit(61, 1, 6, 6);
+    wild["cls"] = json!("vampiric_bat");
+    wild["fl"] = json!({"air": 1, "solo": 1, "sz": 5, "bw": 5, "gbat": true});
+    let mut bird = base_unit(62, 1, 5, 7);
+    bird["fl"] = json!({"air": 1, "solo": 1, "sz": 5, "bw": 5});
+    let board = build_board(1, true, vec![base_unit(59, 0, 5, 5), wild, bird], vec![]);
+    assert_eq!(board.actors[1].flight.dive_mult_pct, 100);
+    assert_eq!(board.actors[2].flight.dive_mult_pct, 120);
+    assert_eq!(hover_cost(&board.actors[1], false), 5);
+    assert_eq!(hover_cost(&board.actors[1], true), 2);
+    assert_eq!(hover_cost(&board.actors[2], true), 5);
+    assert_eq!(full_crash_fall_base(&board.actors[1]), 34);
 }
 
 #[test]

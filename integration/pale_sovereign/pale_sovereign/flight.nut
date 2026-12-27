@@ -96,7 +96,7 @@ local F = {
     FlyingFamilies = {
         giant_bat = {
             ID = "giant_bat",
-            Size = 3,
+            Size = 5,
             MountFatMax = 76,
             MountFatRec = 14,
             GroundedRamMult = 0.65,
@@ -212,9 +212,9 @@ local F = {
         giant_spider = 7,
         undead_giant_spider = 7,
         hellwolf_king = 7,
-        cave_bat = 3,
-        sky_hunter_bat = 3,
-        vampiric_bat_mount = 3,
+        cave_bat = 5,
+        sky_hunter_bat = 5,
+        vampiric_bat_mount = 5,
         carrion_vulture = 5,
         ash_vulture = 5,
         desert_eagle = 7,
@@ -252,7 +252,7 @@ local F = {
     SoloFlyerSpecs = {
         rf_draugr_frost_raven = { Size = 3, SelfWeight = 0, Family = "raven", GroundedRamMult = 0.65, DiveRamMult = 1.00, WingBuffet = false, NoMount = true },
         pale_barrow_crows = { Size = 3, SelfWeight = 0, Family = "crows", GroundedRamMult = 0.65, DiveRamMult = 1.00, WingBuffet = false, NoMount = true },
-        vampiric_bat = { Size = 3, SelfWeight = 0, Family = "giant_bat", GroundedRamMult = 0.65, DiveRamMult = 1.00, WingBuffet = false, NoMount = false },
+        vampiric_bat = { Size = 5, SelfWeight = 0, Family = "giant_bat", GroundedRamMult = 0.65, DiveRamMult = 1.00, WingBuffet = false, NoMount = false },
         wild_eagle = { Size = 7, SelfWeight = 0, Family = "raptor", GroundedRamMult = 0.65, DiveRamMult = 1.20, WingBuffet = false, NoMount = false },
         frost_eagle = { Size = 7, SelfWeight = 0, Family = "raptor", GroundedRamMult = 0.65, DiveRamMult = 1.20, WingBuffet = false, NoMount = false },
         bp_ash_vulture = { Size = 5, SelfWeight = 0, Family = "vulture", GroundedRamMult = 0.65, DiveRamMult = 1.20, WingBuffet = false, NoMount = false },
@@ -3472,13 +3472,17 @@ F.crashLand <- function( _actor, _reason, _attacker = null, _precalcFull = null 
 };
 
 // ───────────────────────── Charge Multipliers, Net Hitchance & §2.2 Skill Classifier ─────────────────────────
+// Giant bats keep their light dive even at size five.
+F.diveImpactPct <- @(family, size) family == "giant_bat" || family == "bat" || size <= 3 ? 100 : 120;
 F.ramStancePct <- function(key, mode)
 {
     if (mode == "air") return 100;
     if (mode != "dive") return 65;
     local size = key in this.SoloFlyerSpecs ? this.SoloFlyerSpecs[key].Size
         : (key in this.FlyingFamilies ? this.FlyingFamilies[key].Size : this.getMountSizeValue(key));
-    return size <= 3 ? 100 : 120;
+    local family = key in this.SoloFlyerSpecs ? this.SoloFlyerSpecs[key].Family
+        : (key in M.Mounts ? M.Mounts[key].Family : (key in this.FlyingMountFamilies ? this.FlyingMountFamilies[key] : key));
+    return this.diveImpactPct(family, size);
 };
 F.getRamMult <- @(key, mode) this.ramStancePct(key, mode) * 0.01;
 

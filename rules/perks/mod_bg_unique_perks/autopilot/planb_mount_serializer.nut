@@ -129,9 +129,9 @@ F.getPlanBMountSizeValue <- function( _mountID, _familyID = "" )
         || _mountID == "tamed_gryphon" || _mountID == "royal_gryphon" || _mountID == "sanctum_gryphon"
         || _mountID == "undead_gryphon" || _mountID == "dread_gryphon")
         return 9;
-    if (_familyID == "spider" || _familyID == "giant_bat" || _familyID == "bat")
+    if (_familyID == "spider")
         return 3;
-    if (_familyID == "wolf" || _familyID == "hyena" || _familyID == "hellhound" || _familyID == "vulture")
+    if (_familyID == "wolf" || _familyID == "hyena" || _familyID == "hellhound" || _familyID == "vulture" || _familyID == "giant_bat" || _familyID == "bat")
         return 5;
     if (_familyID == "wyvern" || _familyID == "gryphon")
         return 9;

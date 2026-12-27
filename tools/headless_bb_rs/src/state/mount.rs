@@ -495,8 +495,8 @@ impl MountState {
     }
 
     /// Unified `SizeClass` across all 14 mount families (37 ground + 26 flying; Spec Addendum 2):
-    /// - `3`: `spider`, `giant_bat`
-    /// - `5`: `wolf` (except `hellwolf_king`!), `hyena`, `hellhound`, `vulture`
+    /// - `3`: `spider`
+    /// - `5`: `giant_bat`, `wolf` (except `hellwolf_king`!), `hyena`, `hellhound`, `vulture`
     /// - `7`: `horse`, `camel`, `boar`, `serpent`, `hellwolf_king`, `pegasus`, `raptor`, `wyvern_young` (and unset `Other`)
     /// - `9`: adult `wyvern`, `gryphon`
     #[inline]
@@ -505,12 +505,12 @@ impl MountState {
             return self.size_value;
         }
         match self.family {
-            MountFamily::Spider | MountFamily::GiantBat => 3,
+            MountFamily::Spider => 3,
             MountFamily::Wolf => match self.breed {
                 MountBreed::HellwolfKing => 7,
                 _ => 5,
             },
-            MountFamily::Hyena | MountFamily::Hellhound | MountFamily::Vulture => 5,
+            MountFamily::Hyena | MountFamily::Hellhound | MountFamily::Vulture | MountFamily::GiantBat => 5,
             MountFamily::Horse
             | MountFamily::Camel
             | MountFamily::Boar

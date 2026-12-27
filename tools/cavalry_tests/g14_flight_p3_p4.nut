@@ -164,7 +164,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 gryphon   = { Size = 9, FatMax = 108, FatRec = 12, Limit = false, GroundMult = 0.75, DiveMult = 1.30 },
                 raptor    = { Size = 7, FatMax = 86,  FatRec = 16, Limit = true,  GroundMult = 0.66, DiveMult = 1.20 },
                 vulture   = { Size = 5, FatMax = 82,  FatRec = 14, Limit = true,  GroundMult = 0.55, DiveMult = 1.05 },
-                giant_bat = { Size = 3, FatMax = 76,  FatRec = 14, Limit = true,  GroundMult = 0.50, DiveMult = 1.00 }
+                giant_bat = { Size = 5, FatMax = 76,  FatRec = 14, Limit = true,  GroundMult = 0.50, DiveMult = 1.00 }
             };
             foreach (fid, fspec in expectedFams)
             {
@@ -1263,7 +1263,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 ["frost_eagle",             240,  10, 140, 24,  7,    7,     false],
                 ["bp_gargoyle",             165,  9,  140, 20,  5,    19,    false],
                 ["bp_ash_vulture",          185,  10, 125, 20,  5,    5,     false],
-                ["vampiric_bat",            95,   10, 130, 22,  3,    3,     false],
+                ["vampiric_bat",            95,   10, 130, 22,  5,    5,     false],
                 ["rf_draugr_frost_raven",   120,  10, 120, 20,  3,    3,     false],
                 ["pale_barrow_crows",       115,  10, 120, 20,  3,    3,     false],
                 ["bp_flamewing_wyvern_boss",1150, 9,  220, 35,  11,   11,    true ]
@@ -2220,8 +2220,8 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             local dayBatHover = F.calcHoverFatigue(vBat);
             if ("Battle" in S && S.Battle != null) S.Battle.Night = true;
             local nightBatHover = F.calcHoverFatigue(vBat);
-            c.eq(dayBatHover, 3, "vampiric_bat daytime HoverFatigue == 3");
-            c.eq(nightBatHover, 0, "vampiric_bat nighttime HoverFatigue == 0 (-3 night discount)");
+            c.eq(dayBatHover, 5, "vampiric_bat daytime HoverFatigue == 5");
+            c.eq(nightBatHover, 2, "vampiric_bat nighttime HoverFatigue == 2 (-3 night discount)");
             if ("Battle" in S && S.Battle != null) S.Battle.Night = prevNight;
             T.despawnUnit(vBat);
 

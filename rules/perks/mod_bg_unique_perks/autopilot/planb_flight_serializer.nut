@@ -407,7 +407,7 @@ F.serializeFlightJson <- function( _actor, _skills, _properties )
             local rawRec = rawActor.getBaseProperties().FatigueRecoveryRate.tointeger();
             out.frec <- ::Math.max(0, rawRec);
         } catch (eRec) {}
-        diveMult = PF.getSizeValue(rawActor) <= 3 ? 1.00 : 1.20;
+        diveMult = PF.diveImpactPct(famID,PF.getSizeValue(rawActor)) * 0.01;
     }
     else if ("Mounts" in ::PaleSovereign)
     {
@@ -442,6 +442,7 @@ F.serializeFlightJson <- function( _actor, _skills, _properties )
             } catch (eHB) {}
         }
     }
+    if (famID == "giant_bat") out.gbat <- true;
     out.dvm <- diveMult;
     out.grm <- groundMult;
 

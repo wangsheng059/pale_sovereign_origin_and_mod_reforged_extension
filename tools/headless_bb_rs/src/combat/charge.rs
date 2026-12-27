@@ -190,7 +190,7 @@ fn collision(a: &FlatActor, target: &FlatActor, m: &MountState, mode: ChargeMode
         input.stance = target.effects & (EFF_SHIELDWALL | EFF_HOLD_STEADY) != 0;
         input.stance_pct = match mode {
             ChargeMode::Ground if a.is_flyer() => 65,
-            ChargeMode::Dive if a.flight.size_value > 3 => 120,
+            ChargeMode::Dive => a.flight.stance_dive_pct() as _,
             _ => 100,
         };
         if a.is_solo_flyer() {

@@ -1044,7 +1044,7 @@ F.calcBeastRamDamage <- function( a, distance, range, mode, braced = false, pinc
     local out = { Distance = braced ? 0 : table[::Math.min(distance,table.len()-1)], Tier = braced ? 0 : ::Math.max(4,size*2),
         Weight = braced ? weight/2 : weight, Speed = braced ? 0 : speed, PincerTier = 0 };
     local input = M.collisionTarget({ Braced = braced, PincerTier = pincer },target);
-    return M.finishImpact(out,input,mass,mode == "ground" ? 65 : (mode == "dive" && size > 3 ? 120 : 100));
+    return M.finishImpact(out,input,mass,mode == "ground" ? 65 : (mode == "dive" ? this.diveImpactPct(this.getFlyerFamilyID(a),size) : 100));
 };
 
 F.planBeastCharge <- function( _actor, _targetTile, _origin = null )

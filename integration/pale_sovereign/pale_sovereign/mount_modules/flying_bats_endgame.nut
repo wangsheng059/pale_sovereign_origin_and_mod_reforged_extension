@@ -17,7 +17,7 @@ local mod = S.Mod;
 M.registerFamily("giant_bat", {
     Name = "巨蝠",
     IsFlying = true,
-    SizeClass = 3,
+    SizeClass = 5,
     Reach = 0,
     Share = 18,
     Initiative = 45,
@@ -36,7 +36,7 @@ M.registerFamily("giant_bat", {
     }
 });
 F.registerFlyingFamily("giant_bat", {
-    Size = 3,
+    Size = 5,
     MountFatMax = 76,
     MountFatRec = 14,
     GroundedRamMult = 0.65,
@@ -51,7 +51,7 @@ FC.registerFlyingMount("cave_bat", {
     Undead = false,
     Durability = 28,
     Value = 550,
-    SizeClass = 3,
+    SizeClass = 5,
     Icon = "mounts/pale_mount_cave_bat_70x70.png",
     Description = "地精自幽深钟乳石窟捕获驯养的轻巧夜蝠，虽骨脆皮薄，却在黑夜中耳目通明、滞空不倦。",
     TraitText = [
@@ -67,7 +67,7 @@ FC.registerFlyingMount("sky_hunter_bat", {
     Undead = false,
     Durability = 40,
     Value = 1050,
-    SizeClass = 3,
+    SizeClass = 5,
     Icon = "mounts/pale_mount_sky_hunter_bat_70x70.png",
     Description = "翼钩锋利、听觉敏锐的精锐猎蝠，极擅在夜幕高空紧咬并截杀盘旋的敌方飞兽。",
     TraitText = [
@@ -84,7 +84,7 @@ FC.registerFlyingMount("vampiric_bat_mount", {
     Undead = true,
     Durability = 34,
     Value = 1450,
-    SizeClass = 3,
+    SizeClass = 5,
     SkeletalPiercingResist = true,
     Icon = "mounts/pale_mount_vampiric_bat_mount_70x70.png",
     Description = "浸染古墓死灵学者嗜血咒力的亡灵巨蝠，枯骨翼膜间暗红血雾缭绕，俯冲撕咬猎物时可将鲜血精气反哺骑手。",

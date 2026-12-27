@@ -2385,7 +2385,7 @@ FU.FallbackFamilySizes <- {
     boar = 7,
     serpent = 7,
     // 6 Flying Families (#128: raptor upgraded to 7 Large; vulture stays 5 Medium)
-    giant_bat = 3,
+    giant_bat = 5,
     vulture = 5,
     raptor = 7,
     pegasus = 7,

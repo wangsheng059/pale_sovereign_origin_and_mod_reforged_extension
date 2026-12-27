@@ -184,7 +184,7 @@ this.pale_beast_charge <- ::inherit("scripts/skills/skill", {
             type = "text",
             icon = "ui/icons/regular_damage.png",
             text = aloft
-                ? "高空猛扑（[b]2–" + range + "[/b] 格）：空对空冲撞倍率 [b]1.00x[/b]，空对地俯冲倍率 [b]" + F.formatMult(F.getSizeValue(actor) <= 3 ? 1.0 : 1.2) + "[/b]（俯冲落地后进入 2 回合姿态锁）"
+                ? "高空猛扑（[b]2–" + range + "[/b] 格）：空对空冲撞倍率 [b]1.00x[/b]，空对地俯冲倍率 [b]" + F.formatMult(F.diveImpactPct(F.getFlyerFamilyID(actor),F.getSizeValue(actor)) * 0.01) + "[/b]（俯冲落地后进入 2 回合姿态锁）"
                 : "地面猛扑（[b]2–" + range + "[/b] 格）：助跑受限，冲撞倍率 [b]" + F.formatMult(F.getRamMult(F.getFlyerFamilyID(actor), "grounded")) + "[/b]（不可扑击空中目标）"
         });
         ret.push({
