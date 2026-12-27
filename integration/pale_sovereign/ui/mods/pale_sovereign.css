@@ -27,7 +27,16 @@
 .world-screen .pale-camp-button > .label
 {
     font-size: 1.55rem;
+    text-align: center;
     white-space: nowrap;
+}
+
+.world-screen .pale-camp-button > .label > .pale-camp-caption
+{
+    position: relative;
+    top: 0.45rem;
+    font-weight: 700;
+    pointer-events: none;
 }
 
 .world-event-screen .world-event-content .row .description img[src^="coui://gfx/ui/events/pale/"],

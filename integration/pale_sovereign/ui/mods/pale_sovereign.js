@@ -101,6 +101,7 @@
                 SQ.call(optionsBar.mSQHandle, "onPaleCampButtonPressed");
             }
         }, "pale-camp-button display-none", 1);
+        this.mPaleCampButton.children(".label").wrapInner('<span class="pale-camp-caption"></span>');
         this.mPaleMountsButton = this.mContainer.createTextButton("坐骑整备", function () {
             if (optionsBar.mSQHandle !== null) {
                 SQ.call(optionsBar.mSQHandle, "onPaleMountsButtonPressed");
