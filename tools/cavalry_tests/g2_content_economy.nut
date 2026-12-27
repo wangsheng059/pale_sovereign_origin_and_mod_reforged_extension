@@ -2915,6 +2915,18 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             local deployed = M.newRecord("nag", { Dur = 27 });
             M.bind(onFoot, camp);
             M.bind(onHorse, deployed);
+            // The same battle covers the real injury-survival route and one actual casualty.
+            local twins = [], twinCheck = T.newChecker(), oldFollower = S.followerLevel;
+            foreach (slot in [5, 6])
+            {
+                local bro = S.spawnBrother("sellsword_background", [], slot, false);
+                bro.m.Level = 8;
+                bro.setName("Namesake");
+                bro.setTitle("");
+                twins.push(bro);
+            }
+            local survivorID = twins[0].getID(), casualtyID = twins[1].getID();
+            local guaranteed = ::World.Assets.m.IsSurvivalGuaranteed;
             T.startFlatCombat(_ws, "CavTest_G2", [dummySpec], function( _ts )
             {
                 local arena = T.prepareFlatArena(12, 9);
@@ -2936,6 +2948,31 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                         c.eq(onFoot.isAlive(), false, "foot owner died");
                         M.getState(onHorse).Record.Dur = 19;
                     });
+                    try
+                    {
+                        S.followerLevel = function(id) { return id == "blood_steward" ? 0 : oldFollower.call(this, id); };
+                        ::World.Assets.m.IsSurvivalGuaranteed = false;
+                        local foe = T.spawnUnit("scripts/entity/tactical/enemies/bandit_thug", ::Const.Faction.Enemy, arena.X + 8, arena.Y + 4, false);
+                        T.equipLoadout(foe, "scripts/items/weapons/arming_sword", null, null, null);
+                        local attack = foe.getSkills().getSkillByID("actives.slash");
+                        foreach (i, bro in twins)
+                        {
+                            twinCheck.ok(bro.isPlacedOnMap(), "both namesakes on field");
+                            bro.getBaseProperties().SurviveWithInjuryChanceMult = i == 0 ? 1000.0 : 0.0;
+                            bro.getSkills().update();
+                            bro.setHitpoints(4);
+                            local hit = T.makePhysicalHit(13, 13, 1.0, ::Const.BodyPart.Body);
+                            delete hit.PaleMountPhysical;
+                            bro.onDamageReceived(foe, attack, hit);
+                            local count = "FallenLiving" in S.Battle ? S.Battle.FallenLiving.len() : 0;
+                            twinCheck.eq(count, i, "only the second lethal hit yields an actual casualty");
+                        }
+                        twinCheck.eq(::Tactical.getSurvivorRoster().getSize(), 1, "one injured survivor");
+                        twinCheck.eq(S.Battle.FallenLiving[0].FallenID, casualtyID, "correct casualty in the battle");
+                    }
+                    catch (err) { twinCheck.ok(false, "namesake injury and death " + err); }
+                    S.followerLevel = oldFollower;
+                    ::World.Assets.m.IsSurvivalGuaranteed = guaranteed;
                     T.finishCombatAndContinue(_ts);
                 });
             }, function()
@@ -2947,6 +2984,30 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                     c.eq(countUIDOwnership(deployed.UID), 1, "mounted survivor kept one mount");
                     c.eq(M.getBoundRecord(onHorse).Dur, 19, "actual damage survives return to world");
                 });
+                try
+                {
+                    local team = ::World.getPlayerRoster(), before = team.getSize(), list = S.pendingList("Convert");
+                    twinCheck.eq(twins[0].getID(), survivorID, "identity of surviving brother");
+                    twinCheck.eq(twins[0].getHitpoints(), 1, "survivor left at one HP");
+                    twinCheck.ok(twins[0].isAlive() && twins[0].getSkills().hasSkillOfType(::Const.SkillType.PermanentInjury), "surviving human keeps injury");
+                    twinCheck.eq(list.len(), 1, "one conversion offered on return to world");
+                    if (list.len() == 1)
+                    {
+                        twinCheck.eq(list[0].FallenID, casualtyID, "only the dead brother is offered");
+                        S.set("Reserve", 25);
+                        S.addMaterials("chain", 1);
+                        local result = S.convertPending(0, "chain", list[0].DeathTicket);
+                        local namesakes = team.getAll().filter(@(_,u) u.getNameOnly() == "Namesake");
+                        local risen = namesakes.filter(@(_,u) S.isUndead(u) && u.getFlags().get("PaleUndeadKind") == "zombie");
+                        twinCheck.eq(namesakes.len(), 2, "one unit per original name bearer");
+                        twinCheck.eq(risen.len(), 1, "one zombie from the dead namesake: " + result);
+                        twinCheck.eq(team.getSize(), before + 1, "one new roster entry");
+                        twinCheck.eq(S.pendingList("Convert").len(), 0, "one offer consumed");
+                        if (risen.len() == 1) team.remove(risen[0]);
+                    }
+                }
+                catch (err) { twinCheck.ok(false, "namesake settlement " + err); }
+                T.finishCase(212, "one_hp_survivor_and_real_conversion", twinCheck);
                 T.caseRun(211, "fallen_comrade_single_identity", function(c)
                 {
                     local team = ::World.getPlayerRoster(), oldBattle = S.Battle, oldOath = S.get("Oath");
