@@ -2371,9 +2371,9 @@ if ("snapshotBro" in S)
 if ("convertToUndead" in S)
 {
     local origConvertToUndead = S.convertToUndead;
-    S.convertToUndead = function( _rec, _tier2 )
+    S.convertToUndead = function( _rec, _tier2, _roster = null, _kind = null )
     {
-        local bro = origConvertToUndead.call(this, _rec, _tier2);
+        local bro = origConvertToUndead.call(this, _rec, _tier2, _roster, _kind);
         if (bro != null && _rec != null && ("Flags" in _rec) && typeof _rec.Flags == "string"
             && (_rec.Flags.find("PaleHorsemanshipOwned") != null || _rec.Flags.find("PaleHorsemanshipTaught") != null))
         {
