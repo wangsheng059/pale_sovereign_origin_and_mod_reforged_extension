@@ -843,6 +843,8 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             c.eq(M.checkRide(zom, "bone_warhorse").OK, true, "undead can ride bone_warhorse");
             c.eq(M.checkRide(zom, "warhorse").OK, false, "undead cannot ride living warhorse");
             M.attach(zom, M.newRecord("bone_warhorse"));
+            c.ok(zom.hasSprite("pale_mount_back") && zom.getSprite("pale_mount_back").Visible,
+                "background-less undead rider finishes attaching its mount");
             c.ok("actives.pale_rending_pounce" in M.SkillRules && M.SkillRules["actives.pale_rending_pounce"].Mounted, "rending_pounce blocked while mounted");
             T.despawnUnit(zom);
 

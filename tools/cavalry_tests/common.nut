@@ -1343,17 +1343,16 @@ T.finishCombatAndContinue <- function( _tacticalState )
                     {
                         if (ts.isInLoadingScreen())
                             return;
-                        self.CombatLeaveSent = true;
-                        if (ts.m.TacticalCombatResultScreen != null && ts.m.TacticalCombatResultScreen.isVisible())
-                            ts.tactical_combat_result_screen_onLeavePressed();
-                        else
+                        // Revealing the result screen is delayed. Fleeing is not the same
+                        // as leaving it and must not disable the onUpdate result handler.
+                        if (!ts.isBattleEnded())
                             ts.flee(true);
                     }
-                    catch (eF) {}
+                    catch (eF) { ::logWarning("[CAV_TEST] finish combat fallback: " + eF); }
                 }, null);
             }
         }
-        catch (err) {}
+        catch (err) { ::logError("[CAV_TEST] combat cleanup failure: " + err); }
     });
 };
 

@@ -1205,6 +1205,25 @@ def cmd_compile_check(dry_run: bool = False) -> int:
     return 0 if failures == 0 else 1
 
 
+def is_runtime_error(plain: str) -> bool:
+    """Also surface caught cavalry exceptions, missing overlays and failed roster registration."""
+    return (
+        "Script Error" in plain
+        or "critical exception" in plain.lower()
+        or "Failed to load script file" in plain
+        or "Unable to open file" in plain
+        or "Unknown mime type" in plain
+        or "SyntaxError:" in plain
+        or "ReferenceError:" in plain
+        or "TypeError:" in plain
+        or ("Brush " in plain and "does not exist" in plain)
+        or "Failed to load entity overlay brush" in plain
+        or ("[亡灵主宰·骑兵]" in plain and "监听者出错" in plain)
+        or ("[PaleSovereign.Flight] register" in plain and " failed (" in plain)
+        or "[CAV_TEST] combat cleanup failure:" in plain
+    )
+
+
 def parse_log_results(raw_html: str) -> tuple[list[dict], list[dict], list[str], bool]:
     """Parse [CAV_TEST][PASS]/[FAIL], [CAV_PAIR], Script Errors, and GROUP_DONE from log.html."""
     rows = raw_html.split('<div class="row')
@@ -1215,17 +1234,7 @@ def parse_log_results(raw_html: str) -> tuple[list[dict], list[dict], list[str],
 
     for row in rows[1:]:
         plain = " ".join(re.sub(r"<[^>]+>", " ", '<div class="row' + row).split())
-        if (
-            "Script Error" in plain
-            or "critical exception" in plain.lower()
-            or "Failed to load script file" in plain
-            or "Unable to open file" in plain
-            or "Unknown mime type" in plain
-            or "SyntaxError:" in plain
-            or "ReferenceError:" in plain
-            or "TypeError:" in plain
-            or ("Brush " in plain and "does not exist" in plain)
-        ):
+        if is_runtime_error(plain):
             errors.append(plain[:320])
         if "[CAV_TEST][GROUP_DONE]" in plain:
             group_done = True
@@ -1285,17 +1294,7 @@ def parse_suite_log(raw_html: str, expected_groups: list[str]) -> tuple[dict[str
             if bucket["start_sec"] is None:
                 bucket["start_sec"] = ts
 
-        if (
-            "Script Error" in plain
-            or "critical exception" in plain.lower()
-            or "Failed to load script file" in plain
-            or "Unable to open file" in plain
-            or "Unknown mime type" in plain
-            or "SyntaxError:" in plain
-            or "ReferenceError:" in plain
-            or "TypeError:" in plain
-            or ("Brush " in plain and "does not exist" in plain)
-        ):
+        if is_runtime_error(plain):
             msg = plain[:320]
             if current_group is not None and current_group in per_group:
                 per_group[current_group]["errors"].append(msg)

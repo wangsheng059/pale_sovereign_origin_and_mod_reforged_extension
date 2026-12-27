@@ -2,8 +2,12 @@ local S = ::PaleSovereign;
 
 S.getUndeadBackground <- function( _bro )
 {
+    // A tactical summon can carry the permanent undead flags without being a roster brother.
+    if (_bro == null || ::MSU.isNull(_bro)) return null;
+    if (_bro instanceof ::WeakTableRef) _bro = _bro.get();
+    if (!("getBackground" in _bro)) return null;
     local background = _bro.getBackground();
-    return ::MSU.isKindOf(background, "pale_undead_background") ? background : null;
+    return background != null && ::MSU.isKindOf(background, "pale_undead_background") ? background : null;
 };
 
 S.getUndeadTier <- function( _bro )
