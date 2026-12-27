@@ -54,9 +54,11 @@
 // Выставить остаток пула в долю от максимума (Nine Lives, подъём из костей).
 ::UndeadCurse.setPoolPct <- function( _actor, _pct )
 {
+	local previous = _actor.m.UC_IsSyncing;
 	_actor.m.UC_IsSyncing = true;
-	_actor.setFatigue(::Math.round(_actor.getFatigueMax() * (1.0 - _pct)));
-	_actor.m.UC_IsSyncing = false;
+	try { _actor.setFatigue(::Math.round(_actor.getFatigueMax() * (1.0 - _pct))); }
+	catch (err) { _actor.m.UC_IsSyncing = previous; throw err; }
+	_actor.m.UC_IsSyncing = previous;
 	::UndeadCurse.syncHitpoints(_actor, true);   // сознательно поднимаем: встал из костей / спасла Nine Lives
 }
 
@@ -70,6 +72,7 @@
 // Превращение. _formScript: "uc_form_necrosavant_effect" | "uc_form_mummy_effect" | "uc_form_skeleton_effect"
 ::UndeadCurse.transform <- function( _actor, _formScript )
 {
+	if (::LocalBlackPyramid.isPaleBrother(_actor)) return;
 	local skills = _actor.getSkills();
 	if (!skills.hasSkill("trait.uc_sanguine_affliction"))
 		skills.add(::new("scripts/skills/traits/uc_sanguine_affliction_trait"));
@@ -490,12 +493,14 @@
 ::UndeadCurse.isInfectedTile <- function( _tile )
 {
 	foreach (c in ::UndeadCurse.InfectedCorpses)
-		if (c.X == _tile.Coords.X && c.Y == _tile.Coords.Y) return true;
+		if (c.X == _tile.Coords.X && c.Y == _tile.Coords.Y && c.Corpse == ::LocalBlackPyramid.usableCorpse(_tile)) return true;
 	return false;
 }
 
 ::UndeadCurse.infectCorpse <- function( _user, _tile )
 {
+	local corpse = ::LocalBlackPyramid.usableCorpse(_tile);
+	if (corpse == null || !_tile.IsEmpty || ::UndeadCurse.isInfectedTile(_tile)) return false;
 	// Мухи — эффект клетки с частицами, как маркер воскрешения Hardened (proxy-эффект с таймаутом).
 	if (_tile.Properties.Effect == null)
 	{
@@ -511,7 +516,8 @@
 			::Const.Sound.Volume.Skill, _user.getPos());
 		::Tactical.EventLog.log(::Const.UI.getColorizedEntityName(_user) + ::UndeadCurse.L(" infects a corpse — flies swarm above it", " заражает труп — над ним вьются мухи", "感染了一具尸体——苍蝇在尸体上方盘旋"));
 	}
-	::UndeadCurse.InfectedCorpses.push({ OwnerID = _user.getID(), X = _tile.Coords.X, Y = _tile.Coords.Y });
+	::UndeadCurse.InfectedCorpses.push({ OwnerID = _user.getID(), X = _tile.Coords.X, Y = _tile.Coords.Y, Corpse = corpse });
+	return true;
 }
 
 // В начале хода мумии: мухи пропадают, на её заражённых трупах загораются миазмы.
@@ -522,7 +528,8 @@
 	{
 		if (c.OwnerID != _owner.getID()) { keep.push(c); continue; }
 		local tile = ::Tactical.getTile(c.X, c.Y);
-		try { ::Tactical.Entities.removeTileEffect(tile); } catch (err) {}   // убрать мух
+		if (::LocalBlackPyramid.usableCorpse(tile) != c.Corpse) continue;
+		if (tile.Properties.Effect == null) ::Tactical.Entities.removeTileEffect(tile);
 		local rounds = ::UndeadCurse.Const.Mummy.MiasmaRounds + (_owner.getSkills().hasSkill(::UndeadCurse.Const.PerkResonance) ? 1 : 0);
 		::UndeadCurse.releaseMiasma(_owner, tile, rounds);
 	}

@@ -152,6 +152,7 @@ this.uc_sanguine_affliction_event <- this.inherit("scripts/events/event", {
 		local candidates = [];
 		foreach (bro in ::World.getPlayerRoster().getAll())
 		{
+			if (::LocalBlackPyramid.isPaleBrother(bro)) continue;
 			local flags = bro.getFlags();
 			if (!flags.has(::UndeadCurse.Const.FlagBittenDay)) continue;
 			if (bro.getSkills().hasSkill("trait.uc_sanguine_affliction"))

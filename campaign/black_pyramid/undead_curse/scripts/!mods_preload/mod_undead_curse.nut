@@ -24,6 +24,7 @@
 // Modern Hooks просто пропускает это условие.
 ::UndeadCurse.MH.queue([">mod_msu", ">mod_modular_vanilla", ">mod_reforged", ">mod_black_pyramid", ">mod_hardened", ">mod_legacy_graves"], function() {
 	::UndeadCurse.Mod <- ::MSU.Class.Mod(::UndeadCurse.ID, ::UndeadCurse.Version, ::UndeadCurse.Name);
+	::include("black_pyramid_local/corpses");
 	::include("mod_undead_curse/load");
 	::Hooks.registerJS("ui/mods/mod_undead_curse/undead_bars.js");
 	::Hooks.registerCSS("ui/mods/mod_undead_curse/undead_bars.css");

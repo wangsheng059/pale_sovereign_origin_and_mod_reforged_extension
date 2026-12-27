@@ -23,6 +23,7 @@
 	{
 		local attacker = typeof _attacker == "instance" ? _attacker.get() : _attacker;
 		local track = ::MSU.isKindOf(this, "player") && ::UndeadCurse.isVampire(attacker)
+			&& !::LocalBlackPyramid.isPaleBrother(this)
 			&& !this.getSkills().hasSkill("trait.uc_sanguine_affliction")
 			&& ("Assets" in ::World) && ::World.Assets != null;
 		local before = track ? ::UndeadCurse.getInjuryIDs(this) : null;
@@ -85,7 +86,7 @@
 	foreach (bro in ::World.getPlayerRoster().getAll())
 	{
 		local f = bro.getFlags();
-		if (f.has(::UndeadCurse.Const.FlagBittenDay)
+		if (!::LocalBlackPyramid.isPaleBrother(bro) && f.has(::UndeadCurse.Const.FlagBittenDay)
 			&& (today - f.getAsInt(::UndeadCurse.Const.FlagBittenDay)) <= 1
 			&& !bro.getSkills().hasSkill("trait.uc_sanguine_affliction"))
 			return true;
@@ -174,7 +175,7 @@
 	{
 		local f = bro.getFlags();
 		if (!f.has(::UndeadCurse.Const.FlagCurseDue)) continue;
-		if (bro.getSkills().hasSkill("trait.uc_sanguine_affliction"))
+		if (::LocalBlackPyramid.isPaleBrother(bro) || bro.getSkills().hasSkill("trait.uc_sanguine_affliction"))
 		{
 			f.remove(::UndeadCurse.Const.FlagCurseDue);   // уже заражён другим путём
 			continue;
@@ -236,11 +237,11 @@
 		{
 			local bro = ::UndeadCurse.findCurseDue();
 			if (bro == null) return;
-			bro.getFlags().remove(::UndeadCurse.Const.FlagCurseDue);
 			::UndeadCurse.CurseDueBro = bro;
 			if (::UndeadCurse.Const.DebugCurseLog)
 				::logInfo("[UC curse] срок подошёл: событие заражения для " + bro.getName());
-			::World.Events.fire("event.uc_sanguine_affliction");
+			if (::World.Events.fire("event.uc_sanguine_affliction"))
+				bro.getFlags().remove(::UndeadCurse.Const.FlagCurseDue);
 			::UndeadCurse.CurseDueBro = null;
 		}
 		catch (e) { ::UndeadCurse.CurseDueBro = null; ::logError("[UC curse] curse due: " + e); }

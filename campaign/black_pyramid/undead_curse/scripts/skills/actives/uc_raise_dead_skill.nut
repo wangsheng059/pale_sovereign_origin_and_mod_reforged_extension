@@ -52,8 +52,9 @@ this.uc_raise_dead_skill <- ::inherit("scripts/skills/skill", {
 	function isRaisableCorpse( _tile )
 	{
 		if (_tile == null || !_tile.IsCorpseSpawned || !_tile.IsEmpty) return false;
-		local corpse = _tile.Properties.get("Corpse");
-		if (corpse == null || corpse.Custom == null || corpse.Type == null || corpse.Type == "") return false;
+		local corpse = ::LocalBlackPyramid.usableCorpse(_tile);
+		if (corpse == null || !("Custom" in corpse) || corpse.Custom == null || !("Type" in corpse)
+			|| typeof corpse.Type != "string" || corpse.Type == "") return false;
 		if (("IsPlayer" in corpse) && corpse.IsPlayer) return false;   // братья поднимаются только как «павший брат»
 		local t = corpse.Type.tolower();
 		foreach (bad in ["orc", "goblin", "ghoul", "nachzehrer", "beast", "spider", "wolf", "unhold", "lindwurm", "hyena", "serpent"])
@@ -97,6 +98,7 @@ this.uc_raise_dead_skill <- ::inherit("scripts/skills/skill", {
 
 	function onUse( _user, _targetTile )
 	{
+		if (this.getActiveMinions() >= this.getMinionLimit() || !this.onVerifyTarget(null, _targetTile)) return false;
 		if (_targetTile.IsVisibleForPlayer)
 		{
 			foreach (p in ::Const.Tactical.RaiseUndeadParticles)
@@ -105,39 +107,31 @@ this.uc_raise_dead_skill <- ::inherit("scripts/skills/skill", {
 			::Sound.play(::MSU.Array.rand(this.m.SoundOnHit), ::Const.Sound.Volume.Skill * 1.2, _user.getPos());
 		}
 		local fallen = ::UndeadCurse.getPendingFallenAt(_targetTile);
-		if (this.getActiveMinions() >= this.getMinionLimit()) return true;
-		if (fallen != null) ::UndeadCurse.raiseFallen(_user, fallen, _targetTile);
-		else this.spawnMinion(_user, _targetTile);
-		return true;
+		if (fallen != null) return ::UndeadCurse.raiseFallen(_user, fallen, _targetTile);
+		return this.spawnMinion(_user, _targetTile);
 	}
 
 	function spawnMinion( _user, _tile )
 	{
+		if (!this.isRaisableCorpse(_tile)) return false;
 		local corpse = _tile.Properties.get("Corpse");
-
-		// Труп мог готовиться встать сам (зомби: отложенный Tactical.Entities.resurrect, маркер Hardened над телом).
-		// Помечаем его «использованным» — хук resurrect отменит такой подъём, — и убираем маркер с клетки.
-		if (corpse != null) { if ("UC_Consumed" in corpse) corpse.UC_Consumed = true; else corpse.UC_Consumed <- true; }
-		if (_tile.Properties.Effect == null) { try { ::Tactical.Entities.removeTileEffect(_tile); } catch (err) {} }
-
-		// Снять труп с клетки так же, как это делает ванильный onResurrect.
-		::Tactical.Entities.removeCorpse(_tile);
-		_tile.clear(::Const.Tactical.DetailFlag.Corpse);
-		_tile.Properties.remove("Corpse");
-		_tile.Properties.remove("IsSpawningFlies");
-
-		// Разбитый приспешник встаёт тем же скелетом, но на уровень ниже; мини-босс — со своим именем; остальные — из пула.
 		local name = ::UndeadCurse.pickMinionName(), battles = 0;
 		if (corpse != null && ("UC_Minion" in corpse)) { name = corpse.UC_Minion.Name; battles = corpse.UC_Minion.Battles; }
 		else if (corpse != null && ("UC_ChampionName" in corpse)) name = corpse.UC_ChampionName;
 		local level = ::UndeadCurse.getMinionTier(battles);
 		local e = ::UndeadCurse.spawnMinionEntity(_user, _tile, level, name, battles);
-		if (e == null) return;
+		if (e == null) return false;
+		if (!::LocalBlackPyramid.consume(_tile, corpse))
+		{
+			if (e.isPlacedOnMap()) e.removeFromMap();
+			return false;
+		}
+		if (_tile.Properties.Effect == null) ::Tactical.Entities.removeTileEffect(_tile);
 
 		// Вещи трупа: оружие — приспешнику, всё остальное (броня, шлем, щит) — на землю как добыча.
 		local items = e.getItems();
 		items.clear();
-		if (corpse.Items != null) corpse.Items.transferTo(items);
+		if ("Items" in corpse && corpse.Items != null) corpse.Items.transferTo(items);
 		// У большинства трупов людей вещи лежат на клетке как добыча — встаём сразу с оружием оттуда
 		// (ванильный pickupMeleeWeaponAndShield, как у скелетов врагов при воскрешении), чтобы не тратить ход.
 		if (items.getItemAtSlot(::Const.ItemSlot.Mainhand) == null)
@@ -174,5 +168,6 @@ this.uc_raise_dead_skill <- ::inherit("scripts/skills/skill", {
 		e.getSkills().update();
 		if (!e.isHiddenToPlayer())
 			::Tactical.EventLog.log(::Const.UI.getColorizedEntityName(e) + (battles > 0 ? ::UndeadCurse.L(" rises once more under its master's banner", " вновь встаёт под знамя хозяина", "再次在其主人的旗帜下起身") : ::UndeadCurse.L(" rises from the dead", " восстаёт из мёртвых", "从死亡中复起")));
+		return true;
 	}
 });

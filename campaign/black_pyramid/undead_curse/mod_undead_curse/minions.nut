@@ -209,9 +209,7 @@
 // Общая часть спавна приспешника на клетке.
 ::UndeadCurse.spawnMinionEntity <- function( _owner, _tile, _tier, _name, _xp )
 {
-	::Const.Movement.AnnounceDiscoveredEntities = false;
-	local e = ::Tactical.spawnEntity(::UndeadCurse.Const.Skeleton.MinionScript, _tile.Coords.X, _tile.Coords.Y);
-	::Const.Movement.AnnounceDiscoveredEntities = true;
+	local e = ::LocalBlackPyramid.spawnSkeleton(_tile);
 	if (e == null) return null;
 	e.setFaction(::Const.Faction.PlayerAnimals);
 	e.m.Name = _name;

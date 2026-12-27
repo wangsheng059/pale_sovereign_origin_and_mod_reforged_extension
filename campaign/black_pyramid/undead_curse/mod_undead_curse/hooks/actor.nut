@@ -20,17 +20,21 @@
 
 		local delta = _h - this.getHitpoints();
 		this.m.UC_IsSyncing = true;
-		if (delta < 0)
+		try
 		{
-			local wound = -delta;
-			this.setFatigue(::Math.min(this.getFatigueMax(), this.getFatigue() + wound));
-			this.m.UC_Wounds += wound;
+			if (delta < 0)
+			{
+				local wound = -delta;
+				this.setFatigue(::Math.min(this.getFatigueMax(), this.getFatigue() + wound));
+				this.m.UC_Wounds += wound;
+			}
+			else if (delta > 0)
+			{
+				this.setFatigue(::Math.max(0, this.getFatigue() - delta));
+				this.m.UC_Wounds = ::Math.min(this.m.UC_Wounds, this.getFatigue());
+			}
 		}
-		else if (delta > 0)
-		{
-			this.setFatigue(::Math.max(0, this.getFatigue() - delta));
-			this.m.UC_Wounds = ::Math.min(this.m.UC_Wounds, this.getFatigue());
-		}
+		catch (err) { this.m.UC_IsSyncing = false; throw err; }
 		this.m.UC_IsSyncing = false;
 
 		return __original(::Math.min(_h, this.getHitpointsMax()));
@@ -109,7 +113,7 @@
 ::UndeadCurse.tryDeferredDeath <- function( _actor )
 {
 	if (!::Tactical.isActive() || !_actor.isPlacedOnMap() || _actor.getFlags().has("undead")) return;
-	if (!::MSU.isKindOf(_actor, "player")) return;
+	if (!::MSU.isKindOf(_actor, "player") || ::LocalBlackPyramid.isPaleBrother(_actor)) return;
 	if (_actor.getFlags().has("uc.DeferredDeathUsed") || _actor.getSkills().hasSkill("effects.uc_on_the_edge")) return;
 
 	local saver = null;

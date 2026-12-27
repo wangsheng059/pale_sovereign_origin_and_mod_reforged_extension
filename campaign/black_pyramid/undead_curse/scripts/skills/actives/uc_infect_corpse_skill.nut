@@ -43,12 +43,11 @@ this.uc_infect_corpse_skill <- ::inherit("scripts/skills/skill", {
 
 	function onVerifyTarget( _originTile, _targetTile )
 	{
-		return _targetTile.IsCorpseSpawned && _targetTile.IsEmpty && !::UndeadCurse.isInfectedTile(_targetTile);
+		return ::LocalBlackPyramid.usableCorpse(_targetTile) != null && _targetTile.IsEmpty && !::UndeadCurse.isInfectedTile(_targetTile);
 	}
 
 	function onUse( _user, _targetTile )
 	{
-		::UndeadCurse.infectCorpse(_user, _targetTile);
-		return true;
+		return ::UndeadCurse.infectCorpse(_user, _targetTile);
 	}
 });

@@ -24,10 +24,16 @@
 
 ::UndeadCurse.getPendingFallenAt <- function( _tile )
 {
-	if (_tile == null) return null;
+	if (_tile == null || !_tile.IsEmpty) return null;
 	foreach (id, p in ::UndeadCurse.PendingFallen)
 	{
 		if (p.Raised || p.X != _tile.SquareCoords.X || p.Y != _tile.SquareCoords.Y) continue;
+		if ("Corpse" in p && typeof p.Corpse == "table")
+		{
+			if (!_tile.Properties.has("Corpse") || _tile.Properties.get("Corpse") != p.Corpse
+				|| ("UC_Consumed" in p.Corpse && p.Corpse.UC_Consumed)
+				|| ("BGP_Consumed" in p.Corpse && p.Corpse.BGP_Consumed)) continue;
+		}
 		return p;
 	}
 	return null;
@@ -35,31 +41,25 @@
 
 ::UndeadCurse.raiseFallen <- function( _user, _p, _tile )
 {
-	::Tactical.Entities.removeCorpse(_tile);
-	_tile.clear(::Const.Tactical.DetailFlag.Corpse);
-	_tile.Properties.remove("Corpse");
-	_tile.Properties.remove("IsSpawningFlies");
+	if (_p == null || _p.Raised || ::UndeadCurse.getPendingFallenAt(_tile) != _p) return false;
+	local corpse = _tile.Properties.get("Corpse");
+	local e = ::LocalBlackPyramid.spawnSkeleton(_tile);
+	if (e == null) return false;
+	if (typeof corpse == "table") ::LocalBlackPyramid.consume(_tile, corpse);
 	_p.Raised = true;
 	_p.RaiserName = _user.getName();
-
-	// Хрупкий бессознательный скелет с именем брата: без брони, без навыков, под обычным ИИ скелета.
-	::Const.Movement.AnnounceDiscoveredEntities = false;
-	local e = ::Tactical.spawnEntity(::UndeadCurse.Const.Skeleton.MinionScript, _tile.Coords.X, _tile.Coords.Y);
-	::Const.Movement.AnnounceDiscoveredEntities = true;
-	if (e != null)
-	{
-		e.setFaction(::Const.Faction.PlayerAnimals);
-		e.m.Name = _p.Bro.getName();
-		e.getFlags().add("uc.FallenShell");
-		e.getFlags().set("uc.MinionOwner", _user.getID());   // скелет брата — под контролем поднявшего, в лимите поля
-		e.getFlags().set("uc.FallenOf", _p.Bro.getID());
-		e.getItems().clear();
-		try { e.getAIAgent().addBehavior(::new("scripts/ai/tactical/behaviors/ai_pickup_weapon")); } catch (err) {}
-		e.riseFromGround();
-		_p.Shell = ::MSU.asWeakTableRef(e);
-	}
+	e.setFaction(::Const.Faction.PlayerAnimals);
+	e.m.Name = _p.Bro.getName();
+	e.getFlags().add("uc.FallenShell");
+	e.getFlags().set("uc.MinionOwner", _user.getID());   // скелет брата — под контролем поднявшего, в лимите поля
+	e.getFlags().set("uc.FallenOf", _p.Bro.getID());
+	e.getItems().clear();
+	try { e.getAIAgent().addBehavior(::new("scripts/ai/tactical/behaviors/ai_pickup_weapon")); } catch (err) {}
+	e.riseFromGround();
+	_p.Shell = ::MSU.asWeakTableRef(e);
 	::Tactical.EventLog.log(::Const.UI.getColorizedEntityName(_user) + ::UndeadCurse.L(" raises a fallen brother: ", " поднимает павшего брата: ", "复起了一名阵亡的弟兄：") + _p.Bro.getName()
 		+ ::UndeadCurse.L(" rises as a mindless skeleton. If he survives to the end of the battle, he returns to the company", " встаёт бездумным скелетом. Если он доживёт до конца боя — вернётся в отряд", "以无意识骷髅的形态站起。若能存活到战斗结束，他便会回归佣兵团"));
+	return true;
 }
 
 // Не поднятые — умирают по-настоящему, как в ванильном gatherBrothers при поражении.
@@ -131,6 +131,7 @@
 	{
 		local really = __original(_fatalityType);
 		if (!really) return false;
+		if (::LocalBlackPyramid.isPaleBrother(this)) return really;
 		if (_fatalityType != ::Const.FatalityType.None && _fatalityType != ::Const.FatalityType.Disemboweled) return true;
 		if (this.isGuest() || ::Tactical.State.isScenarioMode() || ::Tactical.State.isAutoRetreat()) return true;
 		// Мумия и некросавант скелетом не встают; скелет — только когда кончились заряды костей (иначе он и так встанет).
@@ -154,7 +155,13 @@
 		__original(_killer, _skill, _tile, _fatalityType);
 		if (!(this.getID() in ::UndeadCurse.PendingFallen)) return;
 		local p = ::UndeadCurse.PendingFallen[this.getID()];
-		if (_tile != null) { p.X = _tile.SquareCoords.X; p.Y = _tile.SquareCoords.Y; }
+		if (_tile != null)
+		{
+			p.X = _tile.SquareCoords.X;
+			p.Y = _tile.SquareCoords.Y;
+			p.Corpse <- _tile.Properties.get("Corpse");
+		}
+		else { p.X = -1; p.Y = -1; p.Corpse <- null; }
 		try { p.Obituary = this.getObituaryInfo(_skill, _killer, p.Fatality); } catch (err) {}
 	}
 });
@@ -190,7 +197,7 @@
 ::UndeadCurse.MH.hook("scripts/entity/tactical/tactical_entity_manager", function(q) {
 	q.resurrect = @(__original) function( _info, _delay = 0 )
 	{
-		if (_info != null && ("UC_Consumed" in _info) && _info.UC_Consumed) return;
+		if (typeof _info == "table" && ("UC_Consumed" in _info) && _info.UC_Consumed) return;
 		return __original(_info, _delay);
 	}
 });
@@ -207,7 +214,13 @@
 		local p = ::UndeadCurse.PendingFallen[broID];
 		p.Raised = false;
 		p.Shell = null;
-		if (_tile != null) { p.X = _tile.SquareCoords.X; p.Y = _tile.SquareCoords.Y; }
+		if (_tile != null)
+		{
+			p.X = _tile.SquareCoords.X;
+			p.Y = _tile.SquareCoords.Y;
+			p.Corpse <- _tile.Properties.get("Corpse");
+		}
+		else { p.X = -1; p.Y = -1; p.Corpse <- null; }
 		::Tactical.EventLog.log(this.getName() + ::UndeadCurse.L(" falls apart again. He can still be raised", " снова рассыпается. Его ещё можно поднять", "再次散架，但仍然可以被复起"));
 	}
 });

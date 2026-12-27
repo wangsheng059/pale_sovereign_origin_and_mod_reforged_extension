@@ -1,5 +1,5 @@
 // Cavalry Test Group G3: Single-Entry Raise, Dual-Death Rollback, Temp Mount Guard, Soul Bind, Tame & Command.
-// Covers Section 12 items: #22, #35, #43 and #201 (4 items).
+// Covers Section 12 items: #22, #35, #43, #201 and #206 (5 items).
 // Aligned directly to ::PaleSovereign.Mounts.Raise in mounts_raise.nut.
 
 local mod = ::Hooks.register("z_tmp_cavalry_test_g3", "1.0.0", "Cavalry Test Group G3");
@@ -364,11 +364,9 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 if (i >= 3) foe.makeMiniboss();
                 if (skin != null)
                 {
-                    foe.getFlags().add("isChampionGhoul");
                     foe.m.BossVariant <- skin;
-                    foe.getSprite("body").setBrush("bust_ghoul_body_0" + skin);
-                    foe.getSprite("head").setBrush("bust_ghoul_0" + skin + "_head_01");
-                    foe.getSprite("injury").setBrush("bust_ghoul_0" + skin + "_injured");
+                    ::LocalBlackPyramid.setupGhoul(foe);
+                    c.eq(foe.m.BossVariant, skin, "real boss profile selected");
                 }
                 local tile = foe.getTile();
                 foe.kill(owner, null, ::Const.FatalityType.None, true);
@@ -431,6 +429,60 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         }, null);
     }
 
+    local function test_206_pyramid_corpses( arena, next )
+    {
+        T.caseRun(206, "pyramid_and_pale_share_one_corpse", function(c)
+        {
+            local owner = T.spawnUnit("scripts/entity/tactical/player", ::Const.Faction.Player, arena.X + 7, arena.Y + 3);
+            owner.setStartValuesEx(["bgp_necromancer_background"], false);
+            local N = ::BGP.Necro, BP = ::LocalBlackPyramid, U = ::UndeadCurse;
+            local f = owner.getFlags();
+            foreach (flag in ["PaleChief", "PalePermanentUndead"])
+            {
+                f.add(flag);
+                U.transform(owner, "uc_form_skeleton_effect");
+                c.ok(!owner.getSkills().hasSkill("effects.uc_form") && !owner.m.UC_IsDeathless, "no second origin conversion: " + flag);
+                f.remove(flag);
+            }
+            local u = T.spawnUnit("scripts/entity/tactical/humans/bandit_thug", ::Const.Faction.Enemy, arena.X + 8, arena.Y + 3);
+            local tile = u.getTile();
+            u.kill(owner, null, ::Const.FatalityType.None, true);
+            local corpse = N.getCorpse(tile);
+            local raise = ::new("scripts/skills/actives/uc_raise_dead_skill");
+            local infect = ::new("scripts/skills/actives/uc_infect_corpse_skill");
+            c.ok(typeof corpse == "table" && BP.usableCorpse(tile) == corpse, "native human corpse");
+            foreach (flag in ["BGP_Guard", "BGP_Unconscious", "PaleConsecratedCorpse", "BGP_Consumed", "UC_Consumed"])
+            {
+                local had = flag in corpse, before = had ? corpse[flag] : null;
+                corpse[flag] <- true;
+                c.ok(!raise.isRaisableCorpse(tile) && !infect.onVerifyTarget(null, tile), "protected corpse: " + flag);
+                if (had) corpse[flag] = before; else delete corpse[flag];
+            }
+            c.ok(raise.isRaisableCorpse(tile) && infect.onVerifyTarget(null, tile), "normal path still available");
+            c.ok(U.infectCorpse(owner, tile) && !U.infectCorpse(owner, tile), "one infection per corpse");
+            local raw = clone corpse;
+            tile.Properties.set("Corpse", raw);
+            c.ok(!U.isInfectedTile(tile), "infection is not inherited by the next body");
+            U.detonateInfectedCorpses(owner);
+            c.ok(tile.Properties.Effect == null || tile.Properties.Effect.Type != "miasma", "no detonation after replacement");
+            tile.Properties.set("Corpse", corpse);
+            local previous = ::Const.Movement.AnnounceDiscoveredEntities;
+            ::Const.Movement.AnnounceDiscoveredEntities = false;
+            local success = false;
+            try { success = raise.spawnMinion(owner, tile); }
+            catch (err) { c.ok(false, "native UC raise: " + err); }
+            c.ok(!::Const.Movement.AnnounceDiscoveredEntities, "nested movement state restored");
+            ::Const.Movement.AnnounceDiscoveredEntities = previous;
+            c.ok(success && tile.IsOccupiedByActor && !tile.IsCorpseSpawned, "spawn before consumption");
+            c.ok(("UC_Consumed" in corpse) && corpse.UC_Consumed && ("BGP_Consumed" in corpse) && corpse.BGP_Consumed,
+                "both resurrect paths see consumption");
+            c.ok(!N.isValidResurrectCorpse(corpse) && !raise.spawnMinion(owner, tile), "no second raise");
+            if (tile.IsOccupiedByActor) T.despawnUnit(tile.getEntity());
+            T.despawnUnit(owner);
+        });
+        next();
+    }
+
     T.registerGroup(mod, "g3", {
         Title = "Single-Entry Raise, Dual-Death Rollback, Soul Bind, Tame & Command",
         Kind = "tactical",
@@ -444,7 +496,8 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 function(next) { test_22_capture_undead_cavalry(_arena, next); },
                 function(next) { test_35_single_entry_raise_and_rollback(_arena, next); },
                 function(next) { test_43_soul_bind_command_tame_dedup(_arena, next); },
-                function(next) { test_201_ghoul_rise_and_coffins(_arena, next); }
+                function(next) { test_201_ghoul_rise_and_coffins(_arena, next); },
+                function(next) { test_206_pyramid_corpses(_arena, next); }
             ], _done);
         }
     });
