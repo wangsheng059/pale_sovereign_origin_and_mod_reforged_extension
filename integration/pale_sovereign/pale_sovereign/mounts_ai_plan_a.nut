@@ -60,23 +60,32 @@ P.netters <- function( actor )
             || actor.getCurrentProperties().IsRooted) return result;
         foreach (foe in cache.Enemies)
         {
-            if (foe.isTurnDone() || foe.getMoraleState() == ::Const.MoraleState.Fleeing
+            if (foe.getMoraleState() == ::Const.MoraleState.Fleeing || !AI.actsBeforeNextTurn(foe, actor)
                 || foe.getCurrentProperties().IsStunned || !AI.isTileVisibleForAI(actor, foe.getTile())) continue;
+            local nextRound = foe.isTurnDone();
             local skills = foe.getSkills(), best = null, reach = 0;
             foreach (id in ["actives.throw_net", AI.SkillIDs.Web])
             {
                 local sk = skills.getSkillByID(id);
                 if (sk == null || sk.isGarbage() || sk.isHidden() || !sk.isUsable()
-                    || !sk.isAffordable() || F.getSkillBlock(sk) != null || M.getSkillBlock(sk) != null) continue;
+                    || F.getSkillBlock(sk) != null || M.getSkillBlock(sk) != null) continue;
+                // A faster rider may still hold a net after spending the turn
+                // moving. Do not project cooldowns, bag items or a second step.
+                if (nextRound)
+                {
+                    if (id != "actives.throw_net" || sk.getActionPointCost() > foe.getActionPointsMax()
+                        || sk.getFatigueCost() > foe.getFatigueMax() - ::Math.max(0, foe.getFatigue() - AI.getRecovery(foe))) continue;
+                }
+                else if (!sk.isAffordable()) continue;
                 local range = sk.getMaxRange();
                 if (range > reach) { reach = range; best = sk; }
             }
             if (best == null) continue;
             local cp = foe.getCurrentProperties();
-            local advance = !cp.IsRooted && !foe.getTile().hasZoneOfControlOtherThan(foe.getAlliedFactions())
+            local advance = !nextRound && !cp.IsRooted && !foe.getTile().hasZoneOfControlOtherThan(foe.getAlliedFactions())
                 && foe.getActionPoints() - best.getActionPointCost() >= 2;
             local rating = P.airNetAim(foe, actor);
-            result.push({ Tile = foe.getTile(), Min = best.getMinRange(), Range = reach, Step = advance, Aim = rating });
+            result.push({ Tile = foe.getTile(), Min = best.getMinRange(), Range = reach, Step = advance, Aim = rating, Weight = nextRound ? 0.65 : 1.0 });
         }
         return result;
     });
@@ -91,7 +100,7 @@ P.netRisk <- function( actor, tile, aloft )
         if (d < n.Min || d > n.Range + (n.Step ? 1 : 0)) continue;
         local direct = d <= n.Range;
         local hit = aloft ? ::Math.max(5, ::Math.min(95, n.Aim - 10 * (::Math.min(d, n.Range) - 1))) * 0.01 : 1.0;
-        danger += hit * (direct ? 1.0 : 0.26);
+        danger += n.Weight * hit * (direct ? 1.0 : 0.26);
     }
     return ::Math.minf(1.65, danger);
 };
@@ -270,9 +279,22 @@ P.coverThreat <- function( actor, foe )
     });
 };
 
-P.intercept <- function( actor, target, air, outcome )
+P.intercept <- function( actor, target, air, outcome, landing = null )
 {
     if (!this.controls(actor)) return 0.0;
+    // A legal dive onto an exposed support unit takes us out of danger
+    // from aerial knockdowns. A grounded net can still pin us afterwards.
+    if (!air && landing != null && F.isAirborne(actor) && !M.isMounted(target) && AI.isHighValueBackliner(target)
+        && !target.getCurrentProperties().IsStunned && target.getMoraleState() != ::Const.MoraleState.Fleeing)
+    {
+        local pressure = 0.0;
+        foreach (n in this.netters(actor))
+        {
+            local d = n.Tile.getDistanceTo(landing);
+            if (d >= n.Min && d <= n.Range) pressure += n.Weight;
+        }
+        if (pressure > 0.0) return ::Math.minf(1.10, 0.52 * pressure) + 0.55 * outcome.LethalChance;
+    }
     local urgency = this.coverThreat(actor, target);
     if (urgency > 0.0)
         return urgency * ((air ? 0.95 : 0.66) + 0.38 * outcome.LethalChance);

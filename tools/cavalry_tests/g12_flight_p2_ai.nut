@@ -2145,6 +2145,15 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             hunter.setActionPoints(0);
             local idle = inspect(actor, line[3]);
             c.ok(idle.Risk == 0.0 && idle.Harm == 0.0 && !sk.isAffordable(), "insufficient AP removes threat");
+            local originalInitiative = actor.getTurnOrderInitiative();
+            hunter.isTurnDone <- @() true;
+            hunter.getTurnOrderInitiative <- @() originalInitiative + 30;
+            local first = inspect(actor, line[3]);
+            c.ok(first.Risk > 0.0 && first.Risk < r3.Risk, "a faster hunter still has a hand net next round");
+            c.eq(inspect(actor, line[4]).Risk, 0.0, "no speculative extra step next round");
+            hunter.getTurnOrderInitiative <- @() originalInitiative - 30;
+            c.eq(inspect(actor, line[3]).Risk, 0.0, "the rider can reposition before a slower throw");
+            hunter.isTurnDone <- @() false;
             hunter.setActionPoints(hunter.getActionPointsMax());
             c.eq(sk.getMaxRange(), 3, "real Angler");
             hunter.getItems().unequip(hunter.getItems().getItemAtSlot(::Const.ItemSlot.Offhand));
