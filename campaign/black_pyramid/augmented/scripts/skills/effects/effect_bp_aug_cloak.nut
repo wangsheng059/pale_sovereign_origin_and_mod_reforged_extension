@@ -139,14 +139,9 @@ this.effect_bp_aug_cloak <- this.inherit("scripts/skills/skill", {
 		return ret;
 	}
 
-	// Warhorse (Reforged): верхом не замаскироваться — коня не спрячешь.
-	// Без мода с лошадьми perk.horsemanship нет, проверка всегда false.
 	function isMounted( _actor )
 	{
-		if (_actor == null || _actor.isNull()) return false;
-		local horse = _actor.getSkills().getSkillByID("perk.horsemanship");
-		if (horse == null) return false;
-		try { return horse.m.Ride == 1; } catch (e) { return false; }
+		return ::LocalBlackPyramid.isRiding(_actor);
 	}
 
 	function onUpdate( _properties )
@@ -196,7 +191,7 @@ this.effect_bp_aug_cloak <- this.inherit("scripts/skills/skill", {
 		if (range <= 0) return;
 
 		local actor = this.getContainer().getActor();
-		if (actor == null || actor.isNull() || actor.getTile() == null) return;
+		if (actor == null || ::MSU.isNull(actor) || !actor.isAlive() || actor.isDying() || !actor.isPlacedOnMap()) return;
 
 		if (::Tactical.Entities.getHostileActors(actor.getFaction(), actor.getTile(), range).len() > 0)
 		{
@@ -206,11 +201,14 @@ this.effect_bp_aug_cloak <- this.inherit("scripts/skills/skill", {
 
 	function onAdded()
 	{
+		this.getContainer().getActor().m.LocalBPCloak = true;
 		this.applyCloakVisual();
 	}
 
 	function onRemoved()
 	{
+		local actor = this.getContainer().getActor();
+		if (actor != null && !::MSU.isNull(actor)) actor.m.LocalBPCloak = false;
 		this.removeCloakVisual();
 	}
 

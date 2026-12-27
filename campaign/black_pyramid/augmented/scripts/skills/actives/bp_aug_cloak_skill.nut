@@ -42,18 +42,13 @@ this.bp_aug_cloak_skill <- ::inherit("scripts/skills/skill", {
 		local c = this.getContainer();
 		if (c == null) return false;
 		local actor = c.getActor();
-		if (actor == null || actor.isNull() || actor.getTile() == null) return false;
+		if (actor == null || ::MSU.isNull(actor) || !actor.isPlacedOnMap()) return false;
 		return ::Tactical.Entities.getHostileActors(actor.getFaction(), actor.getTile(), this.m.SafeRange).len() > 0;
 	}
 
-	// Warhorse (Reforged): верхом не замаскироваться — коня не спрячешь.
-	// Без мода с лошадьми perk.horsemanship нет, проверка всегда false.
 	function isMounted( _actor )
 	{
-		if (_actor == null || _actor.isNull()) return false;
-		local horse = _actor.getSkills().getSkillByID("perk.horsemanship");
-		if (horse == null) return false;
-		try { return horse.m.Ride == 1; } catch (e) { return false; }
+		return ::LocalBlackPyramid.isRiding(_actor);
 	}
 
 	function getTooltip()
@@ -94,7 +89,7 @@ this.bp_aug_cloak_skill <- ::inherit("scripts/skills/skill", {
 				id = 14,
 				type = "text",
 				icon = "ui/tooltips/warning.png",
-				text = "[color=" + ::Const.UI.Color.NegativeValue + "]无法在马背上隐藏[/color]——马是没法伪装的"
+				text = "[color=" + ::Const.UI.Color.NegativeValue + "]骑乘时无法伪装[/color]"
 			});
 		}
 
@@ -127,7 +122,7 @@ this.bp_aug_cloak_skill <- ::inherit("scripts/skills/skill", {
 	function onUse( _user, _targetTile )
 	{
 		local skills = _user.getSkills();
-		if (skills.hasSkill("effects.bp_aug.cloak")) return false;
+		if (this.isMounted(_user) || skills.hasSkill("effects.bp_aug.cloak")) return false;
 
 		skills.add(::new("scripts/skills/effects/effect_bp_aug_cloak"));
 

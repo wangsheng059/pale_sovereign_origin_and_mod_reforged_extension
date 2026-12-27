@@ -354,32 +354,7 @@ this.perk_bp_aug_qi_energy <- this.inherit("scripts/skills/skill", {
 			!actor.isHiddenToPlayer() || _targetTile.IsVisibleForPlayer ? 450 : 1,
 			function( _t )
 			{
-				if (::MSU.isNull(_t.Actor) || !_t.Actor.isAlive() || _t.Actor.isDying()
-					|| ::MSU.isNull(_t.TargetEntity) || !_t.TargetEntity.isAlive() || _t.TargetEntity.isDying()
-					|| ::MSU.isNull(_t.Skill) || _t.Skill.isGarbage() || ::MSU.isNull(_t.Skill.getContainer()))
-				{
-					if (!::MSU.isNull(_t.Container)) _t.Container.setBusy(false);
-					return;
-				}
-				// Not while the blow before still knocks him away: a man killed in flight takes the whole game down.
-				if (_t.Skill.RF_isExecuting() || ::Tactical.getNavigator().isTravelling(_t.TargetEntity) || ::Tactical.getNavigator().isTravelling(_t.Actor))
-				{
-					local waits = ("Waits" in _t) ? _t.Waits + 1 : 1;
-					_t.Waits <- waits;
-					if (waits > 600)
-					{
-						if (!::MSU.isNull(_t.Container)) _t.Container.setBusy(false);
-						return;
-					}
-					::Time.scheduleEvent(::TimeUnit.Virtual, 1, ::callee(), _t);
-					return;
-				}
-				if (!_t.Actor.isPlacedOnMap() || !_t.TargetEntity.isPlacedOnMap() || _t.TargetTile == null
-					|| _t.TargetEntity.getTile().ID != _t.TargetTile.ID || !_t.Skill.isUsable() || !_t.Skill.verifyTargetAndRange(_t.TargetTile, _t.Actor.getTile()))
-				{
-					if (!::MSU.isNull(_t.Container)) _t.Container.setBusy(false);
-					return;
-				}
+				if (!::LocalBlackPyramid.readyFollowUp(_t, ::callee())) return;
 
 				if (_t.Visible)
 				{
@@ -405,12 +380,7 @@ this.perk_bp_aug_qi_energy <- this.inherit("scripts/skills/skill", {
 				// a different opponent than the one you were focused on).
 				// Save/restore pattern matches Monastery Training so the
 				// penalty doesn't accumulate.
-				local prevBonus = _t.Skill.m.HitChanceBonus;
-				_t.Skill.m.HitChanceBonus -= 10;
-				_t.Skill.useForFree(_t.TargetTile);
-				_t.Skill.m.HitChanceBonus = prevBonus;
-
-				_t.Container.setBusy(false);
+				if (!::LocalBlackPyramid.freeStrike(_t, 10)) return;
 			},
 			tag);
 	}

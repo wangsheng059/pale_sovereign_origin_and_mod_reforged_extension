@@ -232,15 +232,6 @@ function isMonkStance()
 	// -------------------------------------------------------------------------
 
 	// Re-used from the follow-up logic below — same predicate.
-	function isBasicUnarmedAttack( _skill, _actor )
-	{
-		if (_skill == null || !_skill.isAttack() || _skill.isRanged()) return false;
-		if (_skill.getItem() != null) return false;
-		if (!("m" in _skill) || !("IsWeaponSkill" in _skill.m) || !_skill.m.IsWeaponSkill) return false;
-		return _actor.getMainhandItem() == null
-		    && _actor.getItems().getItemAtSlot(::Const.ItemSlot.Offhand) == null;
-	}
-
 	function onTargetHit( _skill, _targetEntity, _bodyPart, _damageInflictedHitpoints, _damageInflictedArmor )
 	{
 		this.skill.onTargetHit(_skill, _targetEntity, _bodyPart, _damageInflictedHitpoints, _damageInflictedArmor);
@@ -449,32 +440,7 @@ function isMonkStance()
 		::Time.scheduleEvent(::TimeUnit.Virtual,
 			!actor.isHiddenToPlayer() || _targetTile.IsVisibleForPlayer ? 450 : 1,
 			function( _t ) {
-				if (::MSU.isNull(_t.Actor) || !_t.Actor.isAlive() || _t.Actor.isDying()
-				    || ::MSU.isNull(_t.TargetEntity) || !_t.TargetEntity.isAlive() || _t.TargetEntity.isDying()
-				    || ::MSU.isNull(_t.Skill) || _t.Skill.isGarbage() || ::MSU.isNull(_t.Skill.getContainer()))
-				{
-					if (!::MSU.isNull(_t.Container)) _t.Container.setBusy(false);
-					return;
-				}
-				// Not while the blow before still knocks him away: a man killed in flight takes the whole game down.
-				if (_t.Skill.RF_isExecuting() || ::Tactical.getNavigator().isTravelling(_t.TargetEntity) || ::Tactical.getNavigator().isTravelling(_t.Actor))
-				{
-					local waits = ("Waits" in _t) ? _t.Waits + 1 : 1;
-					_t.Waits <- waits;
-					if (waits > 600)
-					{
-						if (!::MSU.isNull(_t.Container)) _t.Container.setBusy(false);
-						return;
-					}
-					::Time.scheduleEvent(::TimeUnit.Virtual, 1, ::callee(), _t);
-					return;
-				}
-				if (!_t.Actor.isPlacedOnMap() || !_t.TargetEntity.isPlacedOnMap() || _t.TargetTile == null
-				    || _t.TargetEntity.getTile().ID != _t.TargetTile.ID || !_t.Skill.isUsable() || !_t.Skill.verifyTargetAndRange(_t.TargetTile, _t.Actor.getTile()))
-				{
-					if (!::MSU.isNull(_t.Container)) _t.Container.setBusy(false);
-					return;
-				}
+				if (!::LocalBlackPyramid.readyFollowUp(_t, ::callee())) return;
 
 				if (_t.Visible)
 				{
@@ -506,12 +472,7 @@ function isMonkStance()
 				// scheduled callback so we need the round-trip to make
 				// sure the strike actually leaves the bonus where it found
 				// it). 5 is the perk's HitChancePenalty (set in m).
-				local prevBonus = _t.Skill.m.HitChanceBonus;
-				_t.Skill.m.HitChanceBonus -= 5;
-				_t.Skill.useForFree(_t.TargetTile);
-				_t.Skill.m.HitChanceBonus = prevBonus;
-
-				_t.Container.setBusy(false);
+				if (!::LocalBlackPyramid.freeStrike(_t, 5)) return;
 
 				// Daze roll happens AFTER the follow-up hit lands, mirroring
 				// TWF's florentine daze mechanic.

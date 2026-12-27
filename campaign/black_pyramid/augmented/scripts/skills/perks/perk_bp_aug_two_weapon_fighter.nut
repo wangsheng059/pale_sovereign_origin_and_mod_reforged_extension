@@ -158,7 +158,7 @@ this.perk_bp_aug_two_weapon_fighter <- this.inherit("scripts/skills/skill", {
 		if (container == null) return;
 
 		local actor = container.getActor();
-		if (actor == null || actor.isNull()) return;
+		if (actor == null || ::MSU.isNull(actor)) return;
 
 		local items = actor.getItems();
 		if (items == null) return;
@@ -208,7 +208,7 @@ this.perk_bp_aug_two_weapon_fighter <- this.inherit("scripts/skills/skill", {
 		local c = this.getContainer();
 		if (c == null || ::MSU.isNull(c)) return;
 		local actor = c.getActor();
-		if (actor == null || actor.isNull() || !actor.isAlive()) return;
+		if (actor == null || ::MSU.isNull(actor) || !actor.isAlive()) return;
 		if (c.m.IsUpdating) { this.scheduleMainhandSkillsWin(); return; }
 		if (this.m.FollowUpInProgress) return;   // a borrowed strike is resolving
 
@@ -291,7 +291,7 @@ this.perk_bp_aug_two_weapon_fighter <- this.inherit("scripts/skills/skill", {
 		local container = this.getContainer();
 		if (container == null) return;
 		local actor = container.getActor();
-		if (actor == null || actor.isNull()) return;
+		if (actor == null || ::MSU.isNull(actor)) return;
 
 		// If the actor still has a 1H melee in the offhand at the moment the
 		// perk is removed, drop it back to the bag.
@@ -407,7 +407,7 @@ this.perk_bp_aug_two_weapon_fighter <- this.inherit("scripts/skills/skill", {
 		if (item.getSlotType() != ::Const.ItemSlot.Mainhand && !isMasked2H) return;
 
 		local actor = this.getContainer().getActor();
-		if (actor == null || actor.isNull()) return;
+		if (actor == null || ::MSU.isNull(actor)) return;
 
 		local mh = actor.getMainhandItem();
 		if (mh == null) return;
@@ -475,7 +475,7 @@ this.perk_bp_aug_two_weapon_fighter <- this.inherit("scripts/skills/skill", {
 			// is set just before useForFree and released here, so it survives
 			// the frames Reforged takes to apply the hit. No-op without Legacy.
 			local twfActor = this.getContainer().getActor();
-			if (twfActor != null && ("m" in twfActor) && ("bp_aug_wk_offhand" in twfActor.m))
+			if (twfActor != null && !::MSU.isNull(twfActor) && ("bp_aug_wk_offhand" in twfActor.m))
 				delete twfActor.m.bp_aug_wk_offhand;
 
 			this.restoreBorrowed();
@@ -484,7 +484,7 @@ this.perk_bp_aug_two_weapon_fighter <- this.inherit("scripts/skills/skill", {
 		if (_forFree) return;
 
 		local actor = this.getContainer().getActor();
-		if (actor == null || actor.isNull() || !actor.isAlive()) return;
+		if (actor == null || ::MSU.isNull(actor) || !actor.isAlive()) return;
 		if (!::Tactical.TurnSequenceBar.isActiveEntity(actor)) return;
 
 		if (_targetEntity == null || ::MSU.isNull(_targetEntity) || !_targetEntity.isAlive()) return;
@@ -577,52 +577,7 @@ this.perk_bp_aug_two_weapon_fighter <- this.inherit("scripts/skills/skill", {
 		::Time.scheduleEvent(::TimeUnit.Virtual,
 			!actor.isHiddenToPlayer() || _targetTile.IsVisibleForPlayer ? 450 : 1,
 			function( _t ) {
-				if (::MSU.isNull(_t.Actor) || !_t.Actor.isAlive() || _t.Actor.isDying()
-				    || ::MSU.isNull(_t.TargetEntity) || !_t.TargetEntity.isAlive() || _t.TargetEntity.isDying()
-				    || ::MSU.isNull(_t.Skill) || _t.Skill.isGarbage() || ::MSU.isNull(_t.Skill.getContainer()))
-				{
-					if (!::MSU.isNull(_t.Container)) _t.Container.setBusy(false);
-					return;
-				}
-				// Not while the blow before still knocks him away: a man killed in flight takes the whole game down.
-				if (_t.Skill.RF_isExecuting() || ::Tactical.getNavigator().isTravelling(_t.TargetEntity) || ::Tactical.getNavigator().isTravelling(_t.Actor))
-				{
-					local waits = ("Waits" in _t) ? _t.Waits + 1 : 1;
-					_t.Waits <- waits;
-					if (waits > 600)
-					{
-						if (!::MSU.isNull(_t.Container)) _t.Container.setBusy(false);
-						return;
-					}
-					::Time.scheduleEvent(::TimeUnit.Virtual, 1, ::callee(), _t);
-					return;
-				}
-				if (!_t.Actor.isPlacedOnMap() || !_t.TargetEntity.isPlacedOnMap() || _t.TargetTile == null
-				    || _t.TargetEntity.getTile().ID != _t.TargetTile.ID)
-				{
-					if (!::MSU.isNull(_t.Container)) _t.Container.setBusy(false);
-					return;
-				}
-				local usable = false;
-				if (_t.Borrowed != null)
-				{
-					if (_t.Offhand != null && !::MSU.isNull(_t.Offhand) && _t.Offhand.getCurrentSlotType() == ::Const.ItemSlot.Offhand)
-					{
-						_t.Borrowed.setItem(_t.Offhand);
-						usable = _t.Skill.isUsable() && _t.Skill.verifyTargetAndRange(_t.TargetTile, _t.Actor.getTile());
-						if (_t.BorrowedFrom != null && !::MSU.isNull(_t.BorrowedFrom))
-							_t.Borrowed.setItem(_t.BorrowedFrom);
-					}
-				}
-				else
-				{
-					usable = _t.Skill.isUsable() && _t.Skill.verifyTargetAndRange(_t.TargetTile, _t.Actor.getTile());
-				}
-				if (!usable)
-				{
-					if (!::MSU.isNull(_t.Container)) _t.Container.setBusy(false);
-					return;
-				}
+				if (!::LocalBlackPyramid.readyFollowUp(_t, ::callee())) return;
 
 				// FIX BUG 1: Log the successful follow-up, showing the roll
 				// and the chance so the player can see both hits in the log.
@@ -669,7 +624,7 @@ this.perk_bp_aug_two_weapon_fighter <- this.inherit("scripts/skills/skill", {
 				// the strike has fully resolved (after the kill). Its lifetime
 				// is therefore tied to FollowUpInProgress, set just above.
 				// No-op if Legacy isn't loaded (nothing ever reads the field).
-				if (("m" in _t.Actor) && _t.Offhand != null)
+				if (_t.Offhand != null)
 					_t.Actor.m.bp_aug_wk_offhand <- _t.Offhand;
 
 				try {
@@ -681,9 +636,9 @@ this.perk_bp_aug_two_weapon_fighter <- this.inherit("scripts/skills/skill", {
 					// fire — perform the cleanup that branch normally does, here:
 					// drop the tag and release the FollowUpInProgress guard so
 					// the next genuine attack's follow-up isn't swallowed.
-					if (("m" in _t.Actor) && ("bp_aug_wk_offhand" in _t.Actor.m))
+					if (!::MSU.isNull(_t.Actor) && ("bp_aug_wk_offhand" in _t.Actor.m))
 						delete _t.Actor.m.bp_aug_wk_offhand;
-					if (("m" in _t.Self) && ("FollowUpInProgress" in _t.Self.m))
+					if (!::MSU.isNull(_t.Self))
 						_t.Self.m.FollowUpInProgress = false;
 				}
 
