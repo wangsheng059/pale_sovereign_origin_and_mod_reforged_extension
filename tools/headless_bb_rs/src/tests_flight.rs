@@ -1224,6 +1224,7 @@ fn v41_rule3_all_origin_ghost_physical_ward_blocks_physical_only_and_passes_spel
     ghost_fresh["bArm"] = json!(0);
     ghost_fresh["hArm"] = json!(0);
     ghost_fresh["gWard"] = json!(1);
+    ghost_fresh["gPhys"] = json!(1);
 
     let mut ghost_popped = ghost_fresh.clone();
     ghost_popped["id"] = json!(202);
@@ -1249,6 +1250,20 @@ fn v41_rule3_all_origin_ghost_physical_ward_blocks_physical_only_and_passes_spel
 
     // Hover preview (`calc_hitchance` / `expected_damage_against`) never consumes ward charges.
     let phys_melee = AttackProfile::primary_of(&b0.actors[0]);
+    let raw_hit = |unit: &FlatActor, profile: &AttackProfile| {
+        calc_hit_damage_received(unit, &b0.actors[0], profile, false, 40.0, 40.0, 1.0).0
+    };
+    let mut defender = b0.actors[2];
+    assert_eq!(raw_hit(&defender, &phys_melee), 20);
+    let mut spell = phys_melee;
+    spell.bypasses_ghost_ward = true;
+    assert_eq!(raw_hit(&defender, &spell), 40);
+    defender.effects |= EFF_INDOMITABLE;
+    assert_eq!(raw_hit(&defender, &phys_melee), 10);
+    assert_eq!(raw_hit(&defender, &spell), 20);
+    defender.pale.traits &= !GHOST_PHYSICAL_RESIST;
+    defender.pale.ward = 1;
+    assert_eq!(raw_hit(&defender, &phys_melee), 20);
     let _ = calc_hitchance(&b0, 0, 1, &phys_melee);
     let _ = expected_damage_against(&b0, 0, 1, &phys_melee);
     assert_eq!(b0.actors[1].pale.ward, 1);
@@ -1260,7 +1275,7 @@ fn v41_rule3_all_origin_ghost_physical_ward_blocks_physical_only_and_passes_spel
     assert_eq!(b_mel.actors[1].hp, 70, "1st physical melee hit is completely negated");
     b_mel.actors[0].ap = 9;
     assert!(execute_attack(&mut b_mel, 0, 1, &phys_melee));
-    assert!(b_mel.actors[1].hp < 70, "2nd physical melee hit deals normal damage once ward=0");
+    assert!(b_mel.actors[1].hp < 70, "2nd physical melee hit deals reduced damage once ward=0");
 
     let mut b_rng = b0.fast_clone(102);
     let mut phys_bow = AttackProfile::primary_of(&b_rng.actors[0]);

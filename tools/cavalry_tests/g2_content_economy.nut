@@ -2947,6 +2947,84 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                     c.eq(countUIDOwnership(deployed.UID), 1, "mounted survivor kept one mount");
                     c.eq(M.getBoundRecord(onHorse).Dur, 19, "actual damage survives return to world");
                 });
+                T.caseRun(211, "fallen_comrade_single_identity", function(c)
+                {
+                    local team = ::World.getPlayerRoster(), oldBattle = S.Battle, oldOath = S.get("Oath");
+                    local original = S.get("Reserve"), oldCount = team.getSize(), oldTemp = ::World.getTemporaryRoster().getSize();
+                    local reserve = 30, clash = S.spawnBrother("sellsword_background", null);
+                    clash.setName("Twin");
+                    local twinID = clash.getID();
+                    S.set("Reserve", reserve);
+                    S.addMaterials("chain", 6);
+                    local err = null;
+                    try
+                    {
+                        foreach (mode in [S.Oath.None, S.Oath.Champion])
+                        {
+                            S.set("Oath", mode);
+                            local bro = S.spawnBrother("sellsword_background", null);
+                            bro.m.Level = 8;
+                            bro.setName("Twin");
+                            bro.setTitle("");
+                            bro.getBaseProperties().RangedSkill = 135;
+                            bro.getBaseProperties().Initiative = 145;
+                            bro.getSkills().update();
+                            bro.setHitpoints(1);
+                            S.Battle = { Night = false };
+                            S.onLivingDeath(bro, ::Const.FatalityType.Unconscious);
+                            c.ok(!("FallenLiving" in S.Battle), "the one-HP survivor cannot be converted");
+                            S.onLivingDeath(bro, ::Const.FatalityType.None);
+                            S.queueFallenComrades();
+                            c.eq(S.pendingList("Convert").len(), 0, "a survivor with a regular death snapshot also stays human");
+                            local soul = bro.getFlags().get("PaleFallenSoul"), level = 0;
+                            for (local n = 1; n <= 3; ++n)
+                            {
+                                S.Battle = { Night = false };
+                                local chains = S.countItems("misc.pale_chain");
+                                S.onLivingDeath(bro, ::Const.FatalityType.None);
+                                S.onLivingDeath(bro, ::Const.FatalityType.None);
+                                c.eq(S.Battle.FallenLiving.len(), 1, "one snapshot despite repeated death callback");
+                                local token = S.Battle.FallenLiving[0].DeathTicket;
+                                team.remove(bro);
+                                S.queueFallenComrades();
+                                S.queueFallenComrades();
+                                local saved = S.pendingList("Convert");
+                                c.eq(saved.len(), 1, "one pending return");
+                                c.eq(saved[0].FallenSoul, soul, "stable identity in campaign flags");
+                                S.savePendingList("Convert", saved);
+                                S.convertPending(0, "chain", "stale");
+                                c.eq(S.countItems("misc.pale_chain"), chains, "stale choice cannot pay for another death");
+                                local result = S.convertPending(0, "chain", token);
+                                local matches = team.getAll().filter(@(_,u) u.getFlags().has("PaleFallenSoul") && u.getFlags().get("PaleFallenSoul") == soul);
+                                c.eq(matches.len(), 1, "one body on return " + n + ": " + result);
+                                if (matches.len() != 1) throw "missing returned member";
+                                bro = matches[0];
+                                c.eq(bro.getFlags().get("PaleUndeadKind"), n == 1 ? "zombie" : "skeleton", "body sequence");
+                                c.eq(bro.getBackground().m.PaleSkeleton, n > 1, "actual skeletal background");
+                                c.eq(S.getUndeadTier(bro), mode == S.Oath.None ? 1 : 2, "expected tier for the chosen oath");
+                                c.eq(bro.getFlags().getAsInt("PaleFallenStage"), n, "persisted conversion number");
+                                c.ok(!S.canRecall(bro) && bro.getSkills().hasSkill("trait.pale_former_comrade"), "one queue, former comrade");
+                                if (n == 1) level = bro.getLevel();
+                                c.eq(bro.getLevel(), level, "keep growth on later returns");
+                                c.eq(team.getSize(), oldCount + 2, "no replacement by name");
+                                c.eq(clash.getID(), twinID, "same-name survivor untouched");
+                                c.eq(S.pendingList("Convert").len(), 0, "record consumed");
+                                S.convertPending(0, "chain", token);
+                                reserve -= S.ConvertCost.Reserve;
+                                c.eq(S.get("Reserve"), reserve, "one reserve payment");
+                                c.eq(S.countItems("misc.pale_chain"), chains - 1, "one chain payment");
+                            }
+                            team.remove(bro);
+                        }
+                        c.eq(::World.getTemporaryRoster().getSize(), oldTemp, "no staged recruit leaked");
+                    }
+                    catch (e) { err = e; }
+                    S.Battle = oldBattle;
+                    S.set("Oath", oldOath);
+                    S.set("Reserve", original);
+                    team.remove(clash);
+                    if (err != null) throw err;
+                });
                 _done();
             });
         }

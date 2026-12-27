@@ -843,7 +843,10 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
 
             local liveLegalA2 = PF.enumerateLiveLegalActions(broA);
             local jsonA2 = PF.serializePublicLiveJsonStr(broA, broA.getAIAgent(), false, 9109);
-            if (enemyGhostA2 != null && enemyGhostA2.getSkills().hasSkill("effects.pale_ghost_ward"))
+            c.ok(enemyGhostA2 != null && enemyGhostA2.getSkills().hasSkill("effects.pale_ghost_ward"),
+                "Board A2: actual enemy ghost spawned with physical ward");
+            c.ok(jsonA2.find("\"gPhys\":1") != null, "Board A2: passive physical resistance exported independently");
+            if (enemyGhostA2 != null)
                 c.ok(jsonA2.find("\"gWard\":1") != null, "Board A2: Plan B board serializer exports gWard == 1 on enemy ghost");
 
             callPlanBParityProbe(tscr, {

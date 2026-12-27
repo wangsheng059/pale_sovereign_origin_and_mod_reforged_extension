@@ -334,6 +334,9 @@ local F = {
     // Any skill listed here (or classified as spell_cross_layer / flask_single_air / cross_layer_daze, or in M.NonPhysicalSkills)
     // passes straight through `pale_ghost_ward` with 0 charge consumption.
     GhostWardBypassSkills = {
+        ["actives.pale_soul_strike"] = true,
+        ["actives.pale_mount_bone_dragon_breath"] = true,
+        ["actives.pale_flamewing_breath"] = true,
         ["actives.orc_shaman_skull_crack"] = true,
         ["actives.orc_shaman_totem_gaze"] = true,
         ["actives.orc_shaman_ere_we_go"] = true,
@@ -2981,9 +2984,10 @@ F.isGhostWardPhysicalHit <- function( _attacker, _skill, _hitInfo )
     {
         if (("PaleNonPhysical" in _hitInfo) && _hitInfo.PaleNonPhysical == true) return false;
         if (("DamageType" in _hitInfo) && _hitInfo.DamageType == ::Const.Damage.DamageType.Burning) return false;
-        if ("PaleMountPhysical" in _hitInfo) return _hitInfo.PaleMountPhysical == true;
+        if ("PaleMountPhysical" in _hitInfo && _hitInfo.PaleMountPhysical == false) return false;
     }
-    if (_skill == null) return false;
+    if (_skill == null)
+        return _hitInfo != null && "PaleMountPhysical" in _hitInfo && _hitInfo.PaleMountPhysical == true;
     local isAtk = false;
     try { isAtk = _skill.isAttack() == true; } catch (e0) { isAtk = false; }
     if (!isAtk)
@@ -2993,6 +2997,8 @@ F.isGhostWardPhysicalHit <- function( _attacker, _skill, _hitInfo )
     try { if (_skill.m.IsMental == true) return false; } catch (e2) {}
     try { if (_skill.m.PaleNonPhysical == true) return false; } catch (e3) {}
     try { if (_skill.m.IsPaleNonPhysical == true) return false; } catch (e5) {}
+    try { if (_skill.m.IsMagic == true) return false; } catch (e6) {}
+    try { if (_skill.isSpell()) return false; } catch (e7) {}
 
     local id = "";
     try { id = _skill.getID(); } catch (e4) { id = ""; }
@@ -3009,6 +3015,17 @@ F.isGhostWardPhysicalHit <- function( _attacker, _skill, _hitInfo )
         return false;
 
     return true;
+};
+
+// Resistance and ward charges are independent. A companion can have only the former.
+F.hasGhostResistance <- function( actor, skills )
+{
+    if (skills.hasSkill("effects.pale_ghost_ward") || skills.hasSkill("racial.pale_ghost")) return true;
+    if (!skills.hasSkill("racial.ghost") || skills.hasSkill("racial.alp")) return false;
+    local et = actor.getType();
+    return !("Alp" in ::Const.EntityType && et == ::Const.EntityType.Alp)
+        && !("SkeletonLichMirrorImage" in ::Const.EntityType && et == ::Const.EntityType.SkeletonLichMirrorImage)
+        && actor.ClassName != "skeleton_lich_mirror_image";
 };
 
 F.isEligibleEnemyGhostForWard <- function( _actor )

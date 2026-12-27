@@ -1483,10 +1483,7 @@ hookIfExists("scripts/skills/racial/ghost_racial", function(q)
         if (c == null || c.hasSkill("effects.pale_ghost_ward") || c.hasSkill("racial.alp")) return;
         local actor = c.getActor();
         if (actor == null || ::MSU.isNull(actor)) return;
-        local et = actor.getType();
-        if (("Alp" in ::Const.EntityType && et == ::Const.EntityType.Alp)
-            || ("SkeletonLichMirrorImage" in ::Const.EntityType && et == ::Const.EntityType.SkeletonLichMirrorImage)
-            || actor.ClassName == "skeleton_lich_mirror_image") return;
+        if (!F.hasGhostResistance(actor, c)) return;
         if (F.isGhostWardPhysicalHit(_attacker, _skill, _hitInfo))
             _properties.DamageReceivedTotalMult *= 0.50;
     };

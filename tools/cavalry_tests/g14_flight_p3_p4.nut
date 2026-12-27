@@ -2668,6 +2668,24 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 control.PaleMountPhysical = false;
                 friendly.onDamageReceived(tester, slashSk, control);
                 c.eq(friendly.getHitpoints(), 40, "non-physical hit still deals all 40 damage");
+                local state = ::BGP.Autopilot.Frontline.capturePaleCombatState(friendly);
+                c.ok(state.gPhys == 1 && state.gWard == 0, "depleted player ward retains passive resistance in Plan B");
+                c.eq(::BGP.Autopilot.Frontline.capturePaleCombatState(testGhost).gPhys, 1,
+                    "enemy racial ghost sends resistance independently of charges");
+                // Deliver identical real damage packets with three actual spell skills.
+                foreach (id in ["orc_shaman_skull_crack", "pale_soul_strike", "pale_mount_bone_dragon_breath"])
+                {
+                    local magic = ::new("scripts/skills/actives/" + id);
+                    tester.getSkills().add(magic);
+                    friendly.setHitpoints(100);
+                    ward.m.Charges = 1;
+                    local packet = clone hit;
+                    delete packet.PaleMountPhysical;
+                    friendly.onDamageReceived(tester, magic, packet);
+                    c.eq(friendly.getHitpoints(), 60, id + " deals 40 of 40 through ghost resistance");
+                    c.eq(ward.m.Charges, 1, id + " does not spend ward charges");
+                    tester.getSkills().removeByID(magic.getID());
+                }
                 T.despawnUnit(friendly);
 
                 // (g) Multi-hit physical 3-headed flail (actives.cascade) vs 2-charge Physical Ward: blocks ONLY 1st segment (2 -> 1), 2nd/3rd segments deal damage!

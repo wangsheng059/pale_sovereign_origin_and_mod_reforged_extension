@@ -2012,6 +2012,7 @@ impl PaleCombatState {
             (GHOST_MIST_WARD, v["gMist"].is_number()),
             (GHOST_VOID_DUALITY, field("gVoid") != 0),
             (GHOST_WAILING, field("gWailing") != 0),
+            (GHOST_PHYSICAL_RESIST, field("gPhys") != 0),
         ].into_iter().fold(0, |mask, (bit, enabled)| mask | if enabled { bit } else { 0 });
         Self {
             traits,
@@ -2076,6 +2077,7 @@ impl FlatActor {
         self.crusader_aura_rx = v["crusAuraT"].is_number();
         self.crusader_aura_tier = v["crusAuraT"].as_u64().unwrap_or(0).min(4) as u8;
         if is_ghost || v["pGhost"].as_i64() == Some(1) {
+            self.pale.traits |= GHOST_PHYSICAL_RESIST;
             self.flags2 |= FL2_PALE_GHOST;
             self.flags |= FL_UNDEAD | FL_IMM_STUN | FL_IMM_ROOT | FL_IMM_KB | FL_IMM_DISARM | FL_IMM_BLEED;
             self.flags &= !FL_HAS_SHIELD;

@@ -279,6 +279,11 @@ pub(super) fn receive_hit(
     perk[1] *= faith;
 
     let mut recv_tot = tgt.taken_mult() * if prof.is_ranged { tgt.recv_ranged } else { tgt.recv_melee } * ob_tot * extra_recv_mult;
+    // Use the attack's physical classification. A depleted ward does not
+    // remove resistance, and a guard's single shield does not grant it.
+    if tgt.pale.traits & GHOST_PHYSICAL_RESIST != 0 && prof.is_physical_for_ghost_ward() {
+        recv_tot *= 0.50;
+    }
     if (tgt.effects & EFF_PALE_GRAVE_BLADE) != 0 {
         recv_tot *= 1.10;
     }

@@ -561,6 +561,7 @@ pub const GHOST_COLD_PIERCE: u16 = 1 << 7;
 pub const GHOST_MIST_WARD: u16 = 1 << 8;
 pub const GHOST_VOID_DUALITY: u16 = 1 << 9;
 pub const GHOST_WAILING: u16 = 1 << 10;
+pub const GHOST_PHYSICAL_RESIST: u16 = 1 << 11;
 
 // Follower bonuses (`flwFlags`), one bit per follower-level threshold in `pale_follower_buffs_effect.nut`.
 /// Banshee level >= 2: +5% melee direct damage for ghosts.

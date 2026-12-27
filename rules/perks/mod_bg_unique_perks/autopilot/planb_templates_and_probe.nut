@@ -724,6 +724,10 @@ F.capturePaleCombatState <- function( _actor )
     local skills = _actor.getSkills();
     local state = {};
     local ghost = skills.hasSkill("racial.pale_ghost");
+    // A zero remaining ward is not evidence that a unit is no longer a ghost.
+    if ("PaleSovereign" in ::getroottable() && "Flight" in ::PaleSovereign
+        && "hasGhostResistance" in ::PaleSovereign.Flight
+        && ::PaleSovereign.Flight.hasGhostResistance(_actor, skills)) state.gPhys <- 1;
     // 王座护卫的骨甲和魂障一样，整个挡下一次攻击
     if (skills.hasSkill("effects.pale_guard_shield")) state.gWard <- 1;
     if (ghost)
