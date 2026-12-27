@@ -18,7 +18,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
     local T = ::CavTest, S = ::PaleSovereign, M = S.Mounts, F = S.Flight;
     local AI = M.AI, PF = ::BGP.Autopilot.Frontline;
     local player = ::Const.Faction.Player, pet = ::Const.Faction.PlayerAnimals, enemy = ::Const.Faction.Enemy;
-    local bench = { Active = false, Score = null, Pets = [], Units = {}, Start = 0 };
+    local bench = { Active = false, Score = null, Pets = [], Units = {}, Start = 0, Played = {}, RawRound = null };
     local jobs = [];
     local formations = [
         { ID = "hunter", Mount = "undead_gryphon", PetMount = "bone_warhorse",
@@ -67,6 +67,19 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
 
     mod.hook("scripts/entity/tactical/actor", function(q)
     {
+        // When the previous leg ends with an empty turn queue, the engine
+        // can advance the raw round twice during setup. Start the clock on
+        // the first real participant, not on the request to open the round.
+        q.onTurnStart = @(__original) function()
+        {
+            if (bench.Active && this.getID() in bench.Units)
+            {
+                if (bench.Played.len() == 0) bench.Start = bench.RawRound();
+                local current = ::Time.getRound();
+                if (current <= 6) bench.Played[current] <- true;
+            }
+            return __original();
+        };
         q.onDamageReceived = @(__original) function( _attacker, _skill, _hitInfo )
         {
             if (!bench.Active || !(this.getID() in bench.Units))
@@ -105,6 +118,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             if (result || paid || freeMiss)
             {
                 local s = bench.Score;
+                if (::Time.getRound() > 6) ++s.lateActions;
                 if (own)
                 {
                     ++s.actions;
@@ -368,6 +382,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         };
         local c = T.newChecker(), tsb = ::Tactical.TurnSequenceBar;
         local origRound = ::Time.getRound;
+        bench.RawRound = origRound;
         local function trial( job, advance )
         {
             // Park and retire the actual previous roster, including enemy summons.
@@ -454,16 +469,16 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             tsb.m.IsOnAI = true;
             T.revealArena(sx + 3, sy + 2, 12);
             local stats = {
-                seed = job.Seed, decisions = 0, decisionMS = 0, actions = 0, petActions = 0, breath = 0, charge = 0, net = 0,
+                seed = job.Seed, lateActions = 0, decisions = 0, decisionMS = 0, actions = 0, petActions = 0, breath = 0, charge = 0, net = 0,
                 ourNetted = 0, foeNetted = 0, ourFalls = 0, foeFalls = 0, ourDives = 0, foeDives = 0,
                 teamKey = lineup(us), foeKey = lineup(them),
                 antiAir = 0, freeNetMiss = 0, petNets = 0, foeNet = 0, dealt = 0, taken = 0, mountMax = st.mount, hpMax = st.hp,
                 foeMax = opp.hp, foeMountMax = opp.mount
             };
+            bench.Played = {};
             bench.Score = stats;
             bench.Active = true;
             tsb.initNextRound();
-            bench.Start = origRound();
             PF.resetState();
 
             local checks = 0, idle = 0, last = "", watch = null;
@@ -482,7 +497,12 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 }
                 bench.Active = false;
                 tsb.m.IsOnAI = false;
-                stats.rounds <- ::Math.min(6, r);
+                stats.rounds <- bench.Played.len();
+                local sequential = stats.rounds > 0;
+                for (local i = 1; i <= stats.rounds; ++i)
+                    if (!(i in bench.Played)) sequential = false;
+                c.ok(sequential && (stats.rounds == 6 || p.alive == 0 || e.alive == 0),
+                    "six real rounds or elimination, without an empty opening round");
                 stats.allies <- p.alive;
                 stats.foes <- e.alive;
                 stats.rides <- p.rides;
@@ -492,6 +512,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 stats.foeMount <- e.mount;
                 stats.pbCalls <- PF.Perf.PlanBCalls;
                 stats.stall <- p.alive > 0 && e.alive > 0 && r <= 6 ? 1 : 0;
+                c.eq(stats.lateActions, 0, "no extra actions after the round cap");
                 c.eq(stats.stall, 0, "no watchdog stop");
                 c.eq(stats.pbCalls, 0, "strictly Plan A");
                 c.ok(stats.decisions > 0 && stats.actions > 0 && stats.taken + stats.dealt > 0, "actual decisions and hits");

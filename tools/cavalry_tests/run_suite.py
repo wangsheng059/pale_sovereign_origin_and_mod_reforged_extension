@@ -1328,8 +1328,10 @@ def plan_a_receipt_errors(rows: list[dict]) -> list[str]:
             values = {k: int(v) for k, v in row.items() if k != "scenario"}
             if any(n < 0 for n in values.values()):
                 return ["negative Plan A result"]
-            if values["pbCalls"] or values["stall"] or not (1 <= values["rounds"] <= 6):
+            if values["pbCalls"] or values["stall"] or values["lateActions"] or not (1 <= values["rounds"] <= 6):
                 return ["solver interference, watchdog stop or invalid Plan A round"]
+            if values["rounds"] < 6 and values["allies"] and values["foes"]:
+                return ["incomplete Plan A battle without an elimination"]
             if not (0 < values["decisions"] and 0 < values["actions"] and values["dealt"] + values["taken"] > 0
                     and values["petActions"] <= values["actions"]
                     and max(values["antiAir"], values["petNets"], values["freeNetMiss"]) <= values["net"]

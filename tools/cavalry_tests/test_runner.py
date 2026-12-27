@@ -50,7 +50,7 @@ class RunnerTests(unittest.TestCase):
 
     def test_mixed_undead_plan_a_requires_all_seeds_and_independent_pet_decisions(self):
         rows = [dict(scenario="plan_a_" + name, seed=37000 + i * 100 + seed, actions=12, decisions=14, petActions=5,
-                     breath=1, charge=1, net=2, antiAir=1, petNets=0, freeNetMiss=1, dealt=500, taken=60, pbCalls=0, stall=0, rounds=6,
+                     breath=1, charge=1, net=2, antiAir=1, petNets=0, freeNetMiss=1, dealt=500, taken=60, pbCalls=0, stall=0, lateActions=0, rounds=6,
                      teamKey=14, foeKey=19, ourFalls=1, ourNetted=0, foeNetted=1, foeFalls=2,
                      allies=5, foes=2, rides=2, hp=410, hpMax=470, foeHP=175, foeMax=440,
                      mount=120, mountMax=320, foeMount=0, foeMountMax=175)
@@ -58,9 +58,11 @@ class RunnerTests(unittest.TestCase):
         verify = runner.plan_a_receipt_errors
         self.assertEqual(verify(rows), [])
         for change in ({"seed": 37002}, {"pbCalls": 1}, {"stall": 1}, {"rides": 4}, {"actions": 0},
+                       {"rounds": 5}, {"lateActions": 1},
                        {"petNets": 3}, {"freeNetMiss": 2}, {"antiAir": 3}, {"hp": 0}, {"foeMount": 180}, {"mount": -30}, {"dealt": "invalid"}, {"foeNetted": 3}):
             self.assertTrue(verify([dict(rows[0], **change)] + rows[1:]))
         self.assertTrue(verify(rows[:-1]))
+        self.assertEqual(verify([dict(rows[0], rounds=4, foes=0, foeHP=0)] + rows[1:]), [])
         self.assertTrue(verify([dict(r, petActions=0) if i < 3 else r for i, r in enumerate(rows)]))
 
     def test_live_plan_b_receipts_require_usable_calls_and_matching_baseline(self):
