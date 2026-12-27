@@ -2,9 +2,11 @@
 import argparse
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import ExitStack
+from contextlib import ExitStack, contextmanager, nullcontext
+import errno
 import hashlib
 import json
+import os
 from pathlib import Path, PurePosixPath
 import struct
 from tempfile import TemporaryDirectory
@@ -15,6 +17,34 @@ MANIFEST = ROOT / "manifest.json"
 COMPRESS_POLICY = "media-stored-v1"
 PRECOMPRESSED_SUFFIXES = (".png", ".jpg", ".jpeg", ".ogg", ".mp3", ".flac", ".webp")
 SOURCE_SHA_CACHE = ROOT / "dist" / ".source_sha_cache.json"
+
+
+class CandidateBusy(ValueError):
+    """Another local build is using the exported candidate."""
+
+
+@contextmanager
+def candidate_guard(directory=None):
+    """Serialize access to dist/committed, the build outputs and the test mirror."""
+    directory = ROOT / "dist" if directory is None else Path(directory)
+    directory.mkdir(parents=True, exist_ok=True)
+    # Keep the file in place. Kernel locks are released on close or process exit,
+    # even if the process dies. Deleting a lock file would allow an inode race.
+    with (directory / ".candidate.lock").open("a+b") as handle:
+        try:
+            if os.name == "nt":
+                import msvcrt
+                handle.seek(0)
+                msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+            else:
+                import fcntl
+                fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError as exc:
+            if exc.errno not in (errno.EACCES, errno.EAGAIN, errno.EDEADLK):
+                raise
+            raise CandidateBusy(f"Candidate directory is busy: {directory}. "
+                                "Wait for the other build or deployment to finish, then retry.") from exc
+        yield
 
 
 def sha(data):
@@ -484,8 +514,11 @@ def main():
                         help="Force uncached source hashing and full rebuild of every output ZIP")
     args = parser.parse_args()
     try:
-        run_build(command=args.command, profile=args.profile, group=args.group,
-                  individual=args.individual, omit_module=args.omit_module, full=args.full)
+        with nullcontext() if args.command == "audit" else candidate_guard():
+            run_build(command=args.command, profile=args.profile, group=args.group,
+                      individual=args.individual, omit_module=args.omit_module, full=args.full)
+    except CandidateBusy as exc:
+        raise SystemExit(f"ERROR: {exc}") from exc
     except ValueError as exc:
         if "--omit-module" in str(exc) or "--individual" in str(exc) or "Unknown group" in str(exc):
             parser.error(str(exc))

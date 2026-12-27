@@ -14,7 +14,7 @@ from zipfile import BadZipFile, ZipFile
 from tempfile import TemporaryDirectory
 from datetime import datetime
 
-from build import ROOT, MANIFEST, file_sha, run_build, save_json
+from build import ROOT, MANIFEST, candidate_guard, file_sha, run_build, save_json
 import candidate
 from deploy_checks import auto_groups, bundle_deltas, check_changed_scripts
 
@@ -304,6 +304,12 @@ def main():
     if (args.test_only or args.test_plan) and not (groups or automatic):
         parser.error("--test-only needs test groups")
 
+    # A second export can change the test scripts even if the game is already running.
+    with candidate_guard():
+        run_deployment(args, profile, modular, groups, automatic)
+
+
+def run_deployment(args, profile, modular, groups, automatic):
     tree, origin = ROOT, None
     if modular and args.build and args.working_tree:
         origin = {"working_tree": True}

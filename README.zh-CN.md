@@ -84,6 +84,7 @@
   python build.py build --profile modular
   python build.py verify --profile modular
   ```
+- 同一源码目录一次只运行一项构建或部署。另一项命令会在改写候选包和测试脚本前退出，等前一个进程结束后重试即可。进程退出时自动释放锁。
 - **本地部署**默认从已提交的源码构建。在 `mod_src` 运行 `python deploy.py modular --build --test-plan` 预览受影响的测试，使用 `--test-only` 可只测不装，执行 `python deploy.py modular --build` 安装。测试先编译候选 ZIP 内实际变化的 Squirrel 和 JavaScript 脚本，再在镜像目录启动游戏。断言失败、脚本错误、缺少用例或换边战斗记录均阻止安装。只有进程中断、停滞或超时才会自动隔离重试。
 - 默认的 `--tests auto` 按实际文件选择测试。共用逻辑或全量重建包含 `release` 的 13 组，`standard` 的 11 组包含飞行和事件。战术单位、Plan B 接口、战役维护、启发式 AI 的改动分别按需增加 `g9`、`g13`、`g16`、`g17`。`g17` 的 9 场亡灵混编实战检查骑兵、步战护卫和两名棺椁宠物的实际出手及推演隔离。达库尔和亡者营地的相关改动会选中 `g18`，在真实战后界面核对救援、两类合同、追击、交差和进出村镇。完整 19 组可指定 `--tests release,g16,g18,g9,g8,g17,g13`。其中 `g8` 含 6 个地面阵容的 12 场换边战斗，`g13` 需要本地 Plan B 服务端。
 - 推荐用 `python deploy.py modular --build --verify-install` 安装并验证正式目录及无诊断包的 GOG 主菜单。搭配 `--full` 还会逐项检查全部 ZIP。验收失败时，确认游戏已退出且安装期间没有外部改动后，恢复旧包和两份记录。

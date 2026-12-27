@@ -51,6 +51,30 @@ class DeploymentTests(unittest.TestCase):
         desired = {self.name: (self.b, make_bundle(self.b, content))}
         return auto_groups(self.data, self.current, desired, {self.name}, self.release, full=full)[0]
 
+    def test_candidate_writer_cannot_overwrite_a_live_test_and_recovers_on_exit(self):
+        import build
+        import subprocess
+        command = [sys.executable, "-c",
+                   "from build import CandidateBusy, candidate_guard\n"
+                   "import sys\n"
+                   "try:\n"
+                   "    with candidate_guard(sys.argv[1]): pass\n"
+                   "except CandidateBusy:\n"
+                   "    sys.exit(73)\n", str(self.build)]
+        with build.candidate_guard(self.build):
+            child = subprocess.run(command, cwd=build.ROOT, timeout=10)
+            self.assertEqual(child.returncode, 73)
+            with build.candidate_guard(self.root / "other"):
+                pass
+        child = subprocess.run(command, cwd=build.ROOT, timeout=10)
+        self.assertEqual(child.returncode, 0)
+        # An interrupted writer cannot leave a permanent stale lock.
+        crash = [sys.executable, "-c", "from build import candidate_guard\nimport os,sys\n"
+                 "with candidate_guard(sys.argv[1]): os._exit(9)", str(self.build)]
+        self.assertEqual(subprocess.run(crash, cwd=build.ROOT, timeout=10).returncode, 9)
+        with build.candidate_guard(self.build):
+            pass
+
     def test_managed_campaign_rejects_missing_duplicate_or_unclaimed_script(self):
         import build
         make_bundle(self.a, {"scripts/a.nut": "source", "gfx/icon.png": "opaque"})
