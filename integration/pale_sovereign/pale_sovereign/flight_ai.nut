@@ -2734,6 +2734,9 @@ AI.evaluateActor = function( _behavior, _entity, _failedKeys = null )
         try
         {
             local net = FAI.counterNet(actor, enemies, _failedKeys);
+            if (view != null && !hunter && net == null && (baseGroundOpt == null
+                || (baseGroundOpt.Priority != "mentor_emergency" && baseGroundOpt.Priority != "mentor_intercept")))
+                net = AI.PlanA.netStep(_behavior, actor, enemies, _failedKeys);
             local shamanOpt = FAI.evaluateOrcShaman(_behavior, actor, enemies, _failedKeys);
             local groundAirOpt = FAI.evaluateGroundPassUnderAndAntiAir(_behavior, actor, enemies, _failedKeys);
             if (shamanOpt != null && (groundAirOpt == null || shamanOpt.Score >= groundAirOpt.Score))
@@ -3227,7 +3230,9 @@ mod.hook("scripts/ai/tactical/behaviors/ai_attack_throw_net", function(q)
             if (tgtTile != null && tgtTile.IsOccupiedByActor)
             {
                 local tgt = unwrap(tgtTile.getEntity());
-                if (tgt != null && (F.isGiantNetImmune(tgt) || M.getNetBlock(tgt) != null))
+                if (tgt != null && (F.isGiantNetImmune(tgt) || M.getNetBlock(tgt) != null
+                        || (AI.PlanA.controls(_entity) && F.isAirborne(tgt)
+                            && (F.getNetHitchance(_entity, tgt) < 20 || AI.PlanA.netFactor(_entity, tgt) <= 0))))
                 {
                     try { this.m.TargetTile = null; } catch (e1) {}
                     try { this.m.Skill = null; } catch (e2) {}

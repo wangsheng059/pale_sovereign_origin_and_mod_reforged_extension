@@ -935,7 +935,7 @@ AI.counterCavalryFactor <- function( actor, target, skill )
         || S.Flight.isSoloFlyer(actor) || !actor.isPlacedOnMap() || !target.isPlacedOnMap())
         return 1.0;
     local bonus = 1.0;
-    if ((mounted || target.getSkills().hasSkill("actives.orc_shaman_skull_crack")
+    if ((mounted || S.Flight.isAirborne(target) || target.getSkills().hasSkill("actives.orc_shaman_skull_crack")
         || target.getSkills().hasSkill("actives.pale_flamewing_breath")) && AI.PlanA.controls(actor))
         bonus = AI.PlanA.targetFactor(actor, target, skill);
     if (!mounted) return bonus;

@@ -439,6 +439,12 @@ A.skyHunt <- function( behavior, actor, role, enemies, failed, current )
     }
     local net = this.counterNet(actor, prey, failed);
     if (net != null) return net;
+    local planA = AI.PlanA.controls(actor);
+    if (planA)
+    {
+        local step = AI.PlanA.netStep(behavior, actor, prey, failed);
+        if (step != null) return step;
+    }
 
     if (this.isBatArcher(actor) && main != null && main.isWeaponType(::Const.Items.WeaponType.Bow))
     {
@@ -510,7 +516,9 @@ A.skyHunt <- function( behavior, actor, role, enemies, failed, current )
             {
                 local tile = foe.getTile(), dist = origin.getDistanceTo(tile);
                 if (failed != null && ("counter_net:" + tile.ID) in failed) continue;
-                if (dist <= range && F.getNetHitchance(actor, foe) >= 20 && held == null && active.isUsableOn(tile))
+                if (planA && AI.PlanA.airNetAim(actor, foe) < 20) continue;
+                if (dist <= range && F.getNetHitchance(actor, foe) >= 20 && held == null && active.isUsableOn(tile)
+                    && (!planA || AI.PlanA.netFactor(actor, foe) > 0.0))
                     return swap(bagNet, swapAP);
                 if (dist > range && (goal == null || dist < origin.getDistanceTo(goal))) goal = tile;
             }
@@ -519,7 +527,7 @@ A.skyHunt <- function( behavior, actor, role, enemies, failed, current )
     local canMove = flying && room >= 3 && !actor.getCurrentProperties().IsRooted
         && !origin.hasZoneOfControlOtherThan(actor.getAlliedFactions()) && !AI.isSquadHolding(actor);
     // Do not dive on the frontline when a short step makes a throw possible this turn.
-    if (goal != null && canMove && ap >= throwAP + 2)
+    if (goal != null && canMove && ap >= throwAP + 2 && (!planA || held == null))
     {
         local step = null, value = -999.0;
         foreach (entry in AI.collectReachable(behavior, actor, 3, origin, AI.getStrideAP(actor, ap - throwAP), room))

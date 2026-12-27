@@ -23,6 +23,16 @@ P.isFire <- function( tile )
     return S.groundEffectKind(tile.Properties.Effect) == "fire" || AI.getTileFireHazard(tile);
 };
 
+// Uncapped accuracy before the distance penalty. Keep prospective tiles
+// consistent with Flight.getNetHitchance and its talon trophy bonus.
+P.airNetAim <- function( actor, target )
+{
+    local props = actor.getCurrentProperties(), skills = actor.getSkills();
+    local aim = ::Math.round(props.RangedSkill * props.RangedSkillMult) - target.getCurrentProperties().getRangedDefense();
+    if (skills.hasSkill("accessory.gryphon_talon_trophy") || skills.hasSkill("effects.gryphon_talon_trophy")) aim += 5;
+    return aim;
+};
+
 // Only exposed, usable tools count. In particular, never inspect an opponent's bag.
 P.netters <- function( actor )
 {
@@ -48,8 +58,7 @@ P.netters <- function( actor )
             local cp = foe.getCurrentProperties();
             local advance = !cp.IsRooted && !foe.getTile().hasZoneOfControlOtherThan(foe.getAlliedFactions())
                 && foe.getActionPoints() - best.getActionPointCost() >= 2;
-            local rating = ::Math.round(cp.RangedSkill * cp.RangedSkillMult) - actor.getCurrentProperties().getRangedDefense();
-            if (skills.hasSkill("accessory.gryphon_talon_trophy") || skills.hasSkill("effects.gryphon_talon_trophy")) rating += 5;
+            local rating = P.airNetAim(foe, actor);
             result.push({ Tile = foe.getTile(), Min = best.getMinRange(), Range = reach, Step = advance, Aim = rating });
         }
         return result;
@@ -95,9 +104,75 @@ P.readyCharge <- function( foe, tile )
         && foe.getMoraleState() != ::Const.MoraleState.Fleeing && AI.canRiderChargeTile(foe, tile, false);
 };
 
+// A dive can pass a ground screen. Engaging the attacker on its own
+// layer can stop that dive, while a second ground charge leaves it free.
+P.coverThreat <- function( actor, foe )
+{
+    local cache = AI.cacheFor(actor);
+    if (cache == null) return 0.0;
+    return AI.memo(actor, "pa.cover:" + foe.getID(), function()
+    {
+        local air = F.isAirborne(foe);
+        if ((!air && !M.isMounted(foe)) || foe.getCurrentProperties().IsStunned
+            || foe.getCurrentProperties().IsRooted || foe.getMoraleState() == ::Const.MoraleState.Fleeing
+            || !AI.isTileVisibleForAI(actor, foe.getTile()) || !AI.actsBeforeNextTurn(foe, actor)) return 0.0;
+        local nextRound = foe.isTurnDone();
+        local urgency = 0.0;
+        foreach (entry in cache.Allies)
+        {
+            local ally = entry.Actor;
+            if (ally.getMoraleState() == ::Const.MoraleState.Fleeing) continue;
+            local weak = ally.getHitpointsPct() <= 0.45;
+            if (!entry.Ranged && !weak && !M.isMentor(ally)) continue;
+            local dist = foe.getTile().getDistanceTo(entry.Tile);
+            if (dist > 10) continue;
+            if (dist == 1 && F.sameLayer(foe, ally))
+            {
+                if (nextRound || foe.getActionPoints() >= 3)
+                    urgency = ::Math.maxf(urgency, weak ? 0.95 : 0.70);
+                continue;
+            }
+            if (!AI.canRiderChargeTile(foe, entry.Tile, nextRound)) continue;
+            if (!air && ::BGP.Autopilot.Frontline.countScreenBlockersBetween(entry.Tile, ally, foe.getTile()).Blockers > 0)
+                continue;
+            urgency = ::Math.maxf(urgency, weak ? 1.20 : 1.0);
+            if (urgency >= 1.20) break;
+        }
+        return nextRound ? urgency * 0.55 : urgency;
+    });
+};
+
+P.intercept <- function( actor, target, air, outcome )
+{
+    if (!this.controls(actor)) return 0.0;
+    local urgency = this.coverThreat(actor, target);
+    if (urgency > 0.0)
+        return urgency * ((air ? 0.95 : 0.66) + 0.38 * outcome.LethalChance);
+    // Passing up an aerial interception to take a weak ground target costs less
+    // when the dive can immediately eliminate that target.
+    if (air || !F.isAirborne(actor) || outcome.RamKills) return 0.0;
+    local cache = AI.cacheFor(actor);
+    if (cache == null) return 0.0;
+    local risk = AI.memo(actor, "pa.unopposed", function()
+    {
+        local value = 0.0;
+        foreach (foe in cache.Enemies)
+        {
+            if (!F.isAirborne(foe) || actor.getTile().getDistanceTo(foe.getTile()) < 2
+                || !AI.isTileVisibleForAI(actor, foe.getTile())) continue;
+            if (actor.getTile().getDistanceTo(foe.getTile()) > M.chargeRange(M.getState(actor), actor) + 1) continue;
+            local urgency = P.coverThreat(actor, foe);
+            if (urgency <= value) continue;
+            if (AI.planBestPerLanding(actor, foe.getTile(), actor.getTile()).len() > 0) value = urgency;
+        }
+        return value;
+    });
+    return -0.68 * risk * (1.0 - outcome.LethalChance);
+};
+
 // Value the actual loss of a turn and the two separate fall damage pools.
 // A nearly defeated target is worth a net if the crash can finish the rider or mount.
-P.netFactor <- function( actor, foe )
+P.netFactor <- function( actor, foe, odds = null )
 {
     if (!AI.isTileVisibleForAI(actor, foe.getTile()) || M.getNetBlock(foe) != null
         || F.isGiantNetImmune(foe) || foe.getCurrentProperties().IsRooted || foe.getSkills().hasSkill("effects.net"))
@@ -119,16 +194,78 @@ P.netFactor <- function( actor, foe )
         local net = foe.getSkills().getSkillByID("actives.throw_net");
         if (active && net != null && !net.isHidden() && net.isUsable() && net.isAffordable()) score += 0.24;
     }
-    local cache = AI.cacheFor(actor);
-    if (cache != null && canAct)
+    if (canAct) score += 0.34 * this.coverThreat(actor, foe);
+    // Keep scarce nets for other targets when a miss is very likely, unless
+    // there is an imminent hit or a decisive fall to prevent or inflict.
+    if (aloft && score < 1.30 && (odds == null ? F.getNetHitchance(actor, foe) : odds) < 28) return 0.0;
+    return ::Math.minf(1.95, score);
+};
+
+// Evaluate the actual hand net from a different hex. Tiles with enemy
+// control, fire, blocked aim or insufficient AP for the throw are not options.
+// The move is not a promise to cast. The next evaluation reacquires the prey.
+P.netStep <- function( behavior, actor, foes, failed )
+{
+    if (foes.len() == 0 || !F.anyAirborne()) return null;
+    local sk = actor.getSkills().getSkillByID("actives.throw_net");
+    if (sk == null || sk.isHidden() || !sk.isUsable() || !sk.isAffordable()
+        || M.getSkillBlock(sk) != null || F.getSkillBlock(sk) != null
+        || actor.getCurrentProperties().IsRooted || actor.getSkills().hasSkill("effects.spearwall")
+        || actor.getTile().hasZoneOfControlOtherThan(actor.getAlliedFactions())) return null;
+    if (AI.isUnderAutopilot(actor) && !::Autopilot.conf("nets") && !::Autopilot.conf("bgpAutoEquippedNet")) return null;
+    local air = F.isAirborne(actor), mounted = M.isMounted(actor);
+    local ap = actor.getActionPoints() - sk.getActionPointCost();
+    if (ap < (mounted ? 1 : 2) || (air && (!mounted || F.hasWingInjury(actor)))) return null;
+    local range = sk.getMaxRange(), origin = actor.getTile(), depth = air ? 3 : 2;
+    local targets = [];
+    foreach (foe in foes)
     {
-        foreach (ally in cache.Allies)
+        if (!AI.isEntityValid(foe) || foe.isAlliedWith(actor) || !F.isAirborne(foe)
+            || foe.getMoraleState() == ::Const.MoraleState.Fleeing || foe.getCurrentProperties().IsStunned
+            || foe.getCurrentProperties().IsRooted || F.isGiantNetImmune(foe) || M.getNetBlock(foe) != null
+            || foe.getSkills().hasSkill("effects.net")) continue;
+        local tile = foe.getTile(), d = origin.getDistanceTo(tile);
+        if (d > range + depth || d <= 1 || !AI.isTileVisibleForAI(actor, tile)
+            || (failed != null && ("counter_net:" + tile.ID) in failed)) continue;
+        local aim = this.airNetAim(actor, foe);
+        if (aim < 28) continue;
+        local threat = this.netFactor(actor, foe, aim);
+        if (threat <= 0.0 || (threat < 0.96 && !F.AI.isSkyHunter(actor))) continue;
+        targets.push({ Tile = tile, Aim = aim, Value = threat });
+    }
+    if (targets.len() == 0 || AI.isSquadHolding(actor)) return null;
+    local room = mounted ? M.getMountFatigueAvailable(actor) - (air ? F.getHoverFatigue(actor) : 0)
+        : actor.getFatigueMax() - actor.getFatigue() - sk.getFatigueCost();
+    if (room <= 0) return null;
+    local best = null, bestValue = 0.0;
+    foreach (entry in AI.collectReachable(behavior, actor, depth, origin, AI.getStrideAP(actor, ap), room))
+    {
+        local dest = entry.Tile, key = "move_only:pa_net:" + dest.ID;
+        if ((failed != null && key in failed) || !AI.isTileVisibleForAI(actor, dest) || this.isFire(dest)
+            || (air && !F.canHoverAt(dest)) || F.countSameLayerHostilesAtTile(actor, dest, air) > 0) continue;
+        local cost = air ? F.getFlyOverCost(actor, entry.Depth) : null;
+        local stepAP = air ? cost.AP : entry.AP;
+        if (stepAP > ap || (air && cost.MountFatigue > room)) continue;
+        local danger = air ? this.routePenalty(actor, dest, cost.MountFatigue, stepAP) : 0.0;
+        if (danger >= 0.70) continue;
+        foreach (prey in targets)
         {
-            if (!ally.Ranged && ally.Actor.getHitpointsPct() > 0.45 && !M.isMentor(ally.Actor)) continue;
-            if (this.readyCharge(foe, ally.Tile)) { score += 0.30; break; }
+            local d = dest.getDistanceTo(prey.Tile);
+            if (d < sk.getMinRange() || d > range) continue;
+            local odds = ::Math.min(95, prey.Aim - 10 * ::Math.max(0, d - 1));
+            if (odds < 28 || !sk.isUsableOn(prey.Tile, dest)) continue;
+            local value = odds * 0.01 * prey.Value - stepAP * 0.036 - danger * 0.80;
+            if (value <= bestValue) continue;
+            bestValue = value;
+            best = {
+                Mode = "move_only", Key = key, Skill = null, SkillID = "move_pa_net", Target = null,
+                TargetID = -1, TargetTile = dest, StepTile = dest, LandingTile = dest, Plan = null,
+                Score = ::Const.AI.Behavior.Score.Attack * (0.88 + 1.75 * value),
+                Priority = "normal", PaidAP = stepAP
+            };
         }
     }
-    return ::Math.minf(1.95, score);
+    return best;
 };
 
 // Focus archers and melee on a present threat, not just the largest mount.
@@ -137,7 +274,7 @@ P.targetFactor <- function( actor, target, skill )
 {
     if (skill == null || !skill.isAttack() || !AI.isEntityValid(target)
         || target.isAlliedWith(actor) || !AI.isTileVisibleForAI(actor, target.getTile())) return 1.0;
-    return AI.memo(actor, "pa.threat:" + target.getID(), function()
+    return AI.memo(actor, "pa.threat:" + target.getID() + ":" + skill.isRanged(), function()
     {
         local props = target.getCurrentProperties();
         local active = !target.isTurnDone() && !props.IsStunned && target.getMoraleState() != ::Const.MoraleState.Fleeing;
@@ -158,6 +295,7 @@ P.targetFactor <- function( actor, target, skill )
                 break;
             }
         }
+        if (skill.isRanged()) value += 0.22 * P.coverThreat(actor, target);
         if (!M.hasPhysicalMount(target)) return value;
         local state = M.getState(target), d = state.Record.Dur;
         if (!active && (props.IsStunned || props.IsRooted) && target.getHitpointsPct() > 0.55 && d > 20)

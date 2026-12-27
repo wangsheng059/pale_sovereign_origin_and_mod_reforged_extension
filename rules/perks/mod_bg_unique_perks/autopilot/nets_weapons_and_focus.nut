@@ -220,6 +220,13 @@ foreach (_k, _v in {
             probe = ::new("scripts/skills/actives/throw_net");
             probe.setContainer(_actor.getSkills());
             try { probe.onAfterUpdate(_actor.getCurrentProperties()); } catch (e2) {}
+            // The preview is detached, so perks that edit the equipped offhand
+            // skill in their own onAfterUpdate have not seen this object.
+            if (_actor.getSkills().hasSkill("perk.rf_angler") && probe.getMaxRange() < 3)
+                probe.m.MaxRange = 3;
+            local training = _actor.getSkills().getSkillByID("perk.rf_offhand_training");
+            if (training != null && !training.m.IsSpent && bestNet.getStaminaModifier() > training.m.StaminaModifierThreshold)
+                probe.m.ActionPointCost = 0;
             throwAP = probe.getActionPointCost();
             throwFat = probe.getFatigueCost();
             maxRng = probe.getMaxRange();

@@ -1072,6 +1072,7 @@ AI.scoreChargePlan <- function( _behavior, _actor, _plan, _stepAP, _stepFat, _ro
         @() S.Flight.countSameLayerHostilesAtTile(_actor, landing, air));
     // Core offensive value: target value + expected 2-stage damage + pincer + lethal + utility effects.
     local value = tv * this.Tactics.ChargeTarget + outcome.TotalExpectedDmg * this.Tactics.DamageValue;
+    if (this.isPlayerAlliedFaction(_actor)) value += this.PlanA.intercept(_actor, target, air, outcome);
     value += this.Tactics.ChargeFocus * this.getFocusWorth(_actor, target, outcome.TotalExpectedDmg) * this.Tactics.DamageValue;
     value += (outcome.RamKills ? this.Tactics.ChargeKill + 0.10 : this.Tactics.ChargeKill) * outcome.LethalChance;
     if (outcome.RamDismounts)
