@@ -999,6 +999,81 @@ R.tagRaisedEntity <- function( _entity, _user, _protoScript, _entry, _pair )
     }
 };
 
+// A human resurrection transfers corpse gear, then picks up weapons and
+// shields from the ground. Both inventories can change before attachment fails.
+R.snapshotRaiseItems <- function( _tile, _corpse )
+{
+    local items = ("Items" in _corpse) ? this.unwrap(_corpse.Items) : null;
+    local snapshot = { Container = items, Slots = [], Loot = clone _tile.Items, State = [] };
+    local remember = function( item )
+    {
+        if (item == null || typeof item == "integer") return;
+        snapshot.State.push({
+            Item = item, Faction = item.m.LastEquippedByFaction, Loot = item.m.IsDroppedAsLoot,
+            Condition = item.m.Condition
+        });
+    };
+    if (items != null)
+    {
+        foreach (row in items.getData())
+        {
+            snapshot.Slots.push(clone row);
+            foreach (item in row) remember(item);
+        }
+    }
+    foreach (item in snapshot.Loot) remember(item);
+    return snapshot;
+};
+
+R.restoreRaiseItems <- function( _tile, _saved, _entity )
+{
+    if (_saved == null) return;
+    local live = this.unwrap(_entity.getItems());
+    foreach (entry in _saved.State)
+    {
+        local item = entry.Item;
+        if (live != null && this.unwrap(item.getContainer()) == live)
+        {
+            if (item.isInBag()) live.removeFromBag(item);
+            else live.unequip(item);
+        }
+        item.m.LastEquippedByFaction = entry.Faction;
+        item.m.IsDroppedAsLoot = entry.Loot;
+        item.m.Condition = entry.Condition;
+    }
+
+    // The corpse has no skill container. Calling equip() or transferTo() on it
+    // invokes live onEquip hooks. Restore the original slots and 2H blockers
+    // directly, leaving any new mirror gear on the discarded temporary actor.
+    if (_saved.Container != null)
+    {
+        local data = _saved.Container.getData();
+        foreach (slot, row in _saved.Slots)
+        {
+            foreach (index, item in row)
+            {
+                if (item != null && typeof item != "integer")
+                {
+                    local dropped = _tile.Items.find(item);
+                    if (dropped != null) _tile.Items.remove(dropped);
+                    item.m.Tile = null;
+                    item.setContainer(_saved.Container);
+                    item.setCurrentSlotType(slot);
+                }
+                data[slot][index] = item;
+            }
+        }
+    }
+    // Restore only items taken from this hex, without another loot roll.
+    foreach (idx, item in _saved.Loot)
+    {
+        if (_tile.Items.find(item) != null) continue;
+        _tile.Items.insert(::Math.min(idx, _tile.Items.len()), item);
+        item.m.Tile = _tile;
+    }
+    _tile.IsContainingItems = _tile.Items.len() != 0;
+};
+
 R.snapshotTileForRaise <- function( _tile, _corpse, _pair )
 {
     if (_tile == null || _corpse == null || typeof _corpse != "table")
@@ -1007,6 +1082,7 @@ R.snapshotTileForRaise <- function( _tile, _corpse, _pair )
         Tile = _tile,
         Corpse = _corpse,
         Pair = _pair,
+        RaiseItems = _pair != null ? this.snapshotRaiseItems(_tile, _corpse) : null,
         DeathInfo = ::BGP.Necro.getInfo(_corpse),
         HadBGPConsumed = "BGP_Consumed" in _corpse,
         OldBGPConsumed = "BGP_Consumed" in _corpse ? _corpse.BGP_Consumed : null,
@@ -1048,16 +1124,8 @@ R.rollbackRaise <- function( _snap, _entity )
         if (partialUID != null && M.Battle != null && "Ledger" in M.Battle && partialUID in M.Battle.Ledger)
             delete M.Battle.Ledger[partialUID];
 
-        // If vanilla human resurrection transferred corpse.Items onto the entity, move them back.
-        if (_snap != null && _snap.Corpse != null && ("Items" in _snap.Corpse) && _snap.Corpse.Items != null)
-        {
-            try
-            {
-                if (_entity.getItems() != null && _snap.Corpse.Items.getAllItems().len() == 0)
-                    _entity.getItems().transferTo(_snap.Corpse.Items);
-            }
-            catch (e) {}
-        }
+        if (_snap != null && _snap.RaiseItems != null)
+            this.restoreRaiseItems(_snap.Tile, _snap.RaiseItems, _entity);
 
         local eid = this.getActorID(_entity);
         if (eid != null)
