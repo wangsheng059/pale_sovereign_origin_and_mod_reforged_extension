@@ -48,8 +48,17 @@ def impact(path: str) -> tuple[str, set[str]] | None:
         return "interface art", {"g7", "g11", "g15"}
     if p.startswith(("brushes/pale_flight", "gfx/pale_flight", "sounds/pale_flight", "sounds/pale/flight/")):
         return "flight art", {"g7", "g11", "g14", "g15"}
+    if p in {"pale_sovereign/company.nut", "pale_sovereign/hooks.nut", "pale_sovereign/castle_services.nut",
+             "scripts/states/world/asset_manager.nut", "scripts/scenarios/world/pale_sovereign_scenario.nut"}:
+        return "campaign", {"g16"}
+    if p.startswith(("pale_sovereign/mount_modules/living_mount_care", "pale_sovereign/mount_modules/living_mount_food",
+                     "pale_sovereign/mount_modules/undead_mount_corpse")):
+        return "upkeep", {"g1a", "g2", "g4", "g7", "g16"}
+    if p.startswith(("mod_ac_ph_compat/flight_pet", "scripts/companions/types/companions_pale_",
+                     "scripts/companions/types/companions_bgp_pale_")):
+        return "flight pets", {"g3", "g4", "g11", "g12", "g14", "g15", "g16"}
     if p.startswith(("pale_sovereign/mounts_pets", "pale_sovereign/mounts_coffins")):
-        return "pets", {"g1a", "g2", "g3", "g4", "g6", "g7", "g11", "g12", "g15"}
+        return "pets", {"g1a", "g2", "g3", "g4", "g6", "g7", "g11", "g12", "g15", "g16"}
     if p == "pale_sovereign/difficulty_scaling.nut":
         return "scaling", {"g5", "g10", "g14"}
     return None
@@ -80,7 +89,7 @@ def auto_groups(data: Path, current: dict, desired: dict, bundles: set[str], rel
                 counts["shared or unknown"] += 1
             else:
                 label, groups = rule
-                if "g9" in groups:
+                if label in {"unit scripts", "campaign"}:
                     broad = True
                 counts[label] += 1
                 selected.update(groups)

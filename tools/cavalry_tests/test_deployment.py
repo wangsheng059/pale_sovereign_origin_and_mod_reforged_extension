@@ -72,6 +72,14 @@ class DeploymentTests(unittest.TestCase):
         del self.items[unit]
         self.assertEqual(set(self.select(solver)), expected)
 
+    def test_world_clock_is_conditional(self):
+        self.assertNotIn("g16", self.select("pale_sovereign/flight_skill_fx.nut"))
+        daily = "pale_sovereign/mount_modules/living_mount_care.nut"
+        self.items[daily] = "v1"
+        self.current[self.name] = make_bundle(self.a, self.items)
+        self.assertEqual(set(self.select(daily)), {"g1a", "g2", "g4", "g7", "g16"})
+        self.assertEqual(set(self.select("pale_sovereign/company.nut")), set(self.release) | {"g16"})
+
     def test_inconsistent_suite_result_is_not_a_pass(self):
         with patch.object(deploy, "game_running", return_value=False), \
                 patch.object(deploy.candidate, "make_game", return_value=self.root), \

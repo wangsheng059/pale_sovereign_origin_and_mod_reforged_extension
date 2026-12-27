@@ -124,6 +124,11 @@ GROUPS = {
         "title": "P5 All 43 World-Map Events, 43x 640x256 Banners, Banshee Orthogonality, VFX, 92 Lore, Mount Promo & Maxi Tooltips Scheme B",
         "timeout": 300,
     },
+    "g16": {
+        "file": "g16_campaign_care.nut",
+        "title": "15-day real world-clock campaign: companion supplies, recovery and upkeep",
+        "timeout": 420,
+    },
 }
 
 GROUP_ALIASES = {
@@ -131,7 +136,7 @@ GROUP_ALIASES = {
     # Standard includes the flight mechanics and event regression groups. Release
     # adds the flight AI and the content mirror battles. Long audits stay explicit.
     "standard": ["g1a", "g1b", "g2", "g3", "g4", "g5", "g6", "g7", "g10", "g11", "g15"],
-    "release": [g for g in GROUPS if g not in {"g8", "g9", "g13"}],
+    "release": [g for g in GROUPS if g not in {"g8", "g9", "g13", "g16"}],
     "p1": ["g1a", "g1b", "g2", "g3", "g4", "g5", "g6", "g7", "g10", "g11"],
     "p2": ["g1a", "g1b", "g2", "g3", "g4", "g5", "g6", "g7", "g10", "g11", "g12", "g13"],
     "p34": ["g1a", "g1b", "g2", "g3", "g4", "g5", "g6", "g7", "g10", "g11", "g12", "g14"],
@@ -144,7 +149,7 @@ GROUP_ALIASES = {
 # - WORLD_GROUP_ORDER groups each get a fresh campaign in the same process via world_state.exitGame() -> main_menu_state.
 # - STANDALONE_GROUPS (g8, g13) install custom global combat-speed / sidecar hooks and stay in an isolated process.
 TACTICAL_BATCH_ORDER = ["g1b", "g1a", "g3", "g6", "g9"]
-WORLD_GROUP_ORDER = ["g2", "g4", "g5", "g7", "g10", "g11", "g12", "g14", "g15"]
+WORLD_GROUP_ORDER = ["g2", "g4", "g5", "g7", "g10", "g11", "g12", "g14", "g15", "g16"]
 STANDALONE_GROUPS = {"g8", "g13"}
 GROUP_SEEDS = {
     "g1a": "CAVTESTG1A",
@@ -161,6 +166,7 @@ GROUP_SEEDS = {
     "g12": "CAVTESTG12",
     "g14": "CAVTESTG14",
     "g15": "CAVTESTG15",
+    "g16": "CAVTESTG15",  # Use the same world as the event group.
 }
 
 # Exact 1..63 coverage matrix mapping every Section 12 verification item to its group, file, and test function.
@@ -1123,6 +1129,11 @@ def cmd_list() -> int:
     for sc_id, desc in PAIR_SCENARIOS:
         print(f"  {sc_id:38s}  {desc}")
 
+    print("\n=== Live groups and expected case numbers (from the current scripts) ===")
+    for gid, group in GROUPS.items():
+        nums = sorted(expected_case_ids(gid))
+        print(f"  {gid:4s} {group['file']:31s} {len(nums):2d} cases: " + ", ".join(map(str, nums)))
+    print(f"  {len(GROUPS)} groups, {sum(len(expected_case_ids(g)) for g in GROUPS)} case results")
     errs = validate_matrix()
     print(f"\nMatrix audit: {len(TEST_MATRIX)}/63 items mapped, {len(PAIR_SCENARIOS)} paired scenarios, issues={len(errs)}")
     for e in errs:
@@ -2140,11 +2151,11 @@ def resolve_groups(raw_group: str) -> list[str]:
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="Pale Sovereign Cavalry System Automated Verification Runner (Section 12 & 12.2)")
     mode = ap.add_mutually_exclusive_group(required=True)
-    mode.add_argument("--list", action="store_true", help="Print Section 12 (1..63) and Section 12.2 coverage matrix")
+    mode.add_argument("--list", action="store_true", help="Print the original Section 12 matrix and all current live case numbers")
     mode.add_argument("--compile-check", action="store_true", help="Compile all test .nut files with sq.exe and verify save guards")
     mode.add_argument("--dry-run", action="store_true", help="Compile-check + in-memory ZIP packaging audit (zero data\\ writes, zero launches)")
     mode.add_argument("--group", metavar="ID", help="Run live test groups (comma-separated, e.g. g1a,g1b,g6 or standard) via bb-launcher-gog.exe")
-    mode.add_argument("--all", action="store_true", help="Run all live test groups via Strategy A single launch (+ standalone g8)")
+    mode.add_argument("--all", action="store_true", help="Run all live test groups in one batch plus standalone g8 and g13")
     mode.add_argument("--status", action="store_true", help="Show the last pass of each group and the commit it belongs to")
     ap.add_argument("--timeout", type=int, help=f"Wall timeout in seconds (default: auto for suite / {DEFAULT_TIMEOUT} per group, g8 1500)")
     ap.add_argument("--retries", type=int, default=1, help="Isolated retries for watchdog interruption only (default: 1)")
