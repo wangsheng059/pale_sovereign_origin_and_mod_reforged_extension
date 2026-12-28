@@ -82,6 +82,10 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                 T.logPair("goblin",goth);
                 c.inRange(goth.Sky*100/(goth.Sky+goth.Dark),25,30,"hunter share");
                 c.inRange(goth.First*100/goth.Open,32,38,"initial");
+                c.inRange(goth.Dark+goth.Sky,38200,39800,"two flights of six attempts at 65 percent");
+                c.eq(F.limits(20,100,"court")[1],6,"two normal court flights");
+                c.eq(F.limits(20,100,"court","wing_raid")[1],8,"two specialist flights");
+                c.eq(F.limits(20,100,"north")[1],3,"other flying units unchanged");
             });
             local ticks=FC.getWorldDays, party=null, fac=::World.FactionManager.getFactionOfType(::Const.FactionType.Beasts);
             T.caseRun(573,"test_573_live_budget",function(c)

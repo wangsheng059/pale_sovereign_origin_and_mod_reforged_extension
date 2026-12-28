@@ -35,7 +35,7 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                         }
                         c.ok(rows!=null,"formation "+h.Kind+" day="+D.Day);
                         if (rows==null) continue;
-                        local limits=F.limits(rows.Count,D.Day);
+                        local limits=F.limits(rows.Count,D.Day,h.Kind);
                         c.ok(rows.Air<=limits[1] && rows.Ground<=limits[0] && rows.Riders<=limits[2],"ratio");
                         c.ok(F.quote(h,rows.Cost),"covered");
                     }

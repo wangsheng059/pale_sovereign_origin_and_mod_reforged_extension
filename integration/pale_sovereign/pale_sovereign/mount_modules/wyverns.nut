@@ -887,13 +887,19 @@ FC.airProposals <- function( rng, days, strength, counts )
     }
     if (counts.Goblin>=4 && days>=45 && s>=150)
     {
-        local tries=::Math.max(1,(s/100).tointeger()), first=true;
-        for (local i=0;i<tries;++i)
+        // Each flight has the original rank distribution. Both use the same
+        // replacement budget and never take more than half the eligible infantry.
+        local tries=::Math.max(1,(s/100).tointeger());
+        for (local flight=0;flight<2;++flight)
         {
-            if (!roll(days>=60?65:45)) continue;
-            local elite=days>=60 && s>=220 && roll(first?35:25);
-            add(elite?"GoblinSkyHunter":"GoblinBatRider",elite,elite?"GoblinBatRider":"");
-            first=false;
+            local first=true;
+            for (local i=0;i<tries;++i)
+            {
+                if (!roll(days>=60?65:45)) continue;
+                local elite=days>=60 && s>=220 && roll(first?35:25);
+                add(elite?"GoblinSkyHunter":"GoblinBatRider",elite,elite?"GoblinBatRider":"");
+                first=false;
+            }
         }
     }
     if (counts.Noble>=5)

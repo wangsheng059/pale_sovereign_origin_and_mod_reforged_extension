@@ -113,8 +113,10 @@ F.roleCap <- function( h, k, tier, share, cost, field=100 )
     foreach (i,pool in pools)
     {
         if (pool=="" || !(pool in cost)) continue;
-        if (i>=2 && k<3) { mounts+=cost[pool]; continue; }
+        // Only bat slots double. The ledger still charges each mount in full.
+        if (i>=2 && k<3) { mounts+=pool=="BatBrood"?(cost[pool]+1)/2:cost[pool]; continue; }
         local limit=row[i]*share*(k==2?150:100)/10000;
+        if (pool=="BatBrood") limit*=2;
         if (i<2) limit=limit*(100+5*tier)*field/10000;
         if (cost[pool]>limit) return false;
     }
@@ -173,10 +175,18 @@ F.chooseRider <- function( h, air, i, strength, day, kind="patrol", rng=null )
     }
     return null;
 };
-F.limits <- function( n, day )
+F.limits <- function( n, day, house="", mission="" )
 {
-    local r = this.period(day)[5];
-    return [n*r[0]/100,n*r[1]/100,n*r[2]/100];
+    local r=this.period(day)[5], bat=house=="court" && day>=45;
+    if (mission=="scout" || mission=="wing_raid")
+    {
+        local wing=::Math.min(n,bat?8:4);
+        return [0,wing,wing];
+    }
+    if (mission=="wolves") return [::Math.min(n,6),0,::Math.min(n,6)];
+    local air=n*r[1]/100, total=n*r[2]/100;
+    if (bat) { total=::Math.min(n,total+air); air*=2; }
+    return [n*r[0]/100,air,total];
 };
 F.template <- function( h, kind, n, tier = 0, share = 100 )
 {
@@ -193,10 +203,8 @@ F.template <- function( h, kind, n, tier = 0, share = 100 )
         for (local i=0;i<::Math.min(4,2+(n-28)/4);++i) members[i] = this.unit(h,"spider","wild_giant_spider");
     }
     if (kind=="wing_raid" && (!S.Flight.isEnabled() || d<45 || !this.operating(h,0))) return null;
-    local force=this.formationPower(members), limits=this.limits(n,d);
+    local force=this.formationPower(members), limits=this.limits(n,d,h.Kind,kind);
     local riders=0, grounded=0, air=0, first=kind=="tide"?4:0;
-    if (kind=="scout" || kind=="wing_raid") limits=[0,::Math.min(n,4),::Math.min(n,4)];
-    if (kind=="wolves") limits=[::Math.min(n,6),0,::Math.min(n,6)];
     // Each trial changes one seat. Compute its net cost without repricing the full roster.
     // Keep the final quote independent, so no provisional charge reaches a real ledger.
     local cost=this.listCost(members,h), owner=this;
@@ -236,7 +244,7 @@ F.template <- function( h, kind, n, tier = 0, share = 100 )
     }
     for (local i=first;i<n && riders<limits[2];++i)
     {
-        local fly=air<limits[1] && (grounded>=limits[0] || riders%2==0);
+        local fly=air<limits[1] && (grounded>=limits[0] || (h.Kind=="court" && d>=45?riders%3<2:riders%2==0));
         if (!fly && grounded>=limits[0]) break;
         local spec=this.chooseRider(h,fly,fly?air:grounded,force,d,kind);
         if (spec==null && fly && grounded<limits[0]) { spec=this.chooseRider(h,false,grounded,force,d); fly=false; }

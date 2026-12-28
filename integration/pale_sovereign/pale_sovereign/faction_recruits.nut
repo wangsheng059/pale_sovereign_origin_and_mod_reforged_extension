@@ -84,7 +84,7 @@ F.authorizeRecruits <- function( ctx, input, tracked=[] )
 {
     local h=this.spawnHome(ctx);
     if (h==null || ctx.Stage=="committed") return false;
-    local soldiers=[], cost={}, limits=this.limits(input.len()+tracked.len(),this.D.Day), ground=0, air=0;
+    local soldiers=[], cost={}, limits=this.limits(input.len()+tracked.len(),this.D.Day,h.Kind), ground=0, air=0;
     foreach (u in tracked)
         if (u.Alive && u.Mount!="" && u.Role!="spider") { if (S.Flight.isFlyingMount(u.Mount)) ++air; else ++ground; }
     foreach (t in input)
@@ -131,7 +131,7 @@ F.chargeNative <- function( ctx, p, extra=false )
     local restore=[];
     foreach (t in old) restore.push(clone t);
     ctx.Party=p.getID();
-    ctx.Limit=this.limits(old.len(),this.D.Day)[1];
+    ctx.Limit=this.limits(old.len(),this.D.Day,h.Kind)[1];
     local authorized=false, failed=null, depth=E.BatchDepth;
     try
     {

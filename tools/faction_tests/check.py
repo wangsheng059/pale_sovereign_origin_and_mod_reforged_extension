@@ -238,6 +238,12 @@ def run():
                 revision = "b265ea74:integration/pale_sovereign/pale_sovereign/faction_orders.nut"
                 old = subprocess.check_output(["git", "show", revision], cwd=ROOT).decode("utf8")
                 method = old.split("F.template <- ", 1)[1].split("F.jointShare <-", 1)[0].strip()
+                # Feed both implementations the same contemporary flight limits. Only
+                # roster pricing and its delta calculation are under comparison here.
+                method = method.replace("this.limits(n,d)", "this.limits(n,d,h.Kind,kind)")
+                method = method.replace('if (kind=="scout" || kind=="wing_raid") limits=[0,::Math.min(n,4),::Math.min(n,4)];', "")
+                method = method.replace("grounded>=limits[0] || riders%2==0",
+                                        'grounded>=limits[0] || (h.Kind=="court" && d>=45?riders%3<2:riders%2==0)')
                 text = path.read_text(encoding="utf8").replace("local baseline=null;", "local baseline=" + method)
                 path = output / "generated" / path.name
                 path.parent.mkdir(parents=True, exist_ok=True)
