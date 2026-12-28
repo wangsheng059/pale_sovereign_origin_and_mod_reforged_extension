@@ -133,7 +133,7 @@ pub fn check_wing_injury(b: &mut FlatBattleState, uid: usize) {
     let a = &mut b.actors[uid];
     if a.is_flying_rider() {
         if a.mount.rider != RiderKind::Spectral
-            && i32::from(a.mount.dur) * 100 <= i32::from(a.mount.dur_max.max(1)) * 35
+            && i32::from(a.mount.dur) * 100 <= i32::from(a.mount.dur_max.max(1)) * i32::from(a.flight.wing_pct)
         {
             a.flight.flags |= FL_FLIGHT_WING_INJ;
         }
@@ -151,7 +151,7 @@ pub fn refresh_wing_injury_after_heal(a: &mut FlatActor) {
         return;
     }
     if a.is_flying_rider() {
-        if i32::from(a.mount.dur) * 100 > i32::from(a.mount.dur_max.max(1)) * 35 {
+        if i32::from(a.mount.dur) * 100 > i32::from(a.mount.dur_max.max(1)) * i32::from(a.flight.wing_pct) {
             a.flight.flags &= !FL_FLIGHT_WING_INJ;
         }
     } else if a.is_solo_flyer() {
@@ -209,7 +209,8 @@ pub fn hover_cost(a: &FlatActor, is_night: bool) -> i16 {
 /// shared identically by solo flyers and flying riders (§2.6).
 #[inline]
 pub fn full_crash_fall_base(a: &FlatActor) -> i32 {
-    24 + base_hover_weight(a) * 2
+    let raw = 24 + base_hover_weight(a) * 2;
+    raw * i32::from(a.flight.fall_pct) / 100
 }
 
 /// Apply shared crash fall (`full_share == true` -> `100% Full` 50/50 split for net/web/tentacle;

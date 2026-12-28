@@ -454,7 +454,7 @@ pub(super) fn share_hit(
     };
     let type_mult = if !fixed && prof.is_handgonne {
         let p_mult = if m.skeletal_piercing { 0.33 } else { 1.0 };
-        burning * m.fire_loss.max(1.0) + (1.0 - burning) * p_mult
+        burning * m.fire_loss + (1.0 - burning) * p_mult
     } else {
         let sk_mult = if m.skeletal_piercing && !fixed {
             let is_piercing = if prof.dmg_meta & SDMG_KNOWN != 0 {
@@ -470,7 +470,7 @@ pub(super) fn share_hit(
         } else {
             1.0
         };
-        sk_mult * (1.0 + burning * (m.fire_loss - 1.0).max(0.0))
+        sk_mult * (1.0 + burning * (m.fire_loss - 1.0))
     };
     let holy = if fixed { 1.0 } else { holy_loss(a, &b.actors[target], prof, weapon.is_some_and(|w| w.main)) };
     let (raw_hp, raw_wear) = hit.unperked(hp, wear, fixed);
@@ -487,16 +487,25 @@ pub(super) fn share_hit(
     } else {
         (if prof.is_ranged && !fixed { m.ranged_loss } else { 1.0 }) * type_mult * holy
     };
-    Some(split(&SplitInput {
+    let mut loss_pct = 100 + i32::from(m.traits.physical);
+    if prof.dmg_meta & (SDMG_CUTTING | SDMG_PIERCING) != 0 || prof.is_puncture {
+        loss_pct += i32::from(m.traits.slash);
+    }
+    if matches!(kind, HitKind::Brace | HitKind::Spearwall | HitKind::DiveBrace | HitKind::DiveSpearwall) {
+        loss_pct += i32::from(m.traits.intercept);
+    }
+    let mut out = split(&SplitInput {
         hp, wear, raw_hp, raw_wear,
         share: m.share,
         durability: m.dur.into(),
         saddle: m.saddle.into(),
         direct: hit.direct,
         kind,
-        loss_mult,
+        loss_mult: loss_mult * (loss_pct as f32 * 0.01),
         wing_floor,
-    }))
+    });
+    m.traits.wear_after_split(&mut out, i32::from(m.dur));
+    Some(out)
 }
 
 /// Takes the mount's part out of a body hit and returns the rider's `(hitpoints, armor wear)`.
@@ -649,12 +658,13 @@ pub(super) fn scorch(b: &mut FlatBattleState, target: usize, regular: f32, direc
         return;
     }
     let shell = m.obsidian_shell && m.saddle > 0;
-    if (m.giant_spider || m.fire_loss > 1.0) && m.rider != RiderKind::Spectral {
+    if (m.giant_spider || (m.fire_loss > 0.0 && m.fire_loss != 1.0)) && m.rider != RiderKind::Spectral {
         let raw = regular.round() as i32;
-        let out = split(&SplitInput {
+        let mut out = split(&SplitInput {
             hp: 0, wear: 0, raw_hp: raw, raw_wear: 0, share: m.share, durability: m.dur.into(),
             saddle: m.saddle.into(), direct, kind: HitKind::Normal, loss_mult: m.fire_loss, wing_floor: 0,
         });
+        m.traits.wear_after_split(&mut out, i32::from(m.dur));
         let dur_loss = if shell { out.durability_loss * 3 / 4 } else { out.durability_loss };
         let share = if b.actors[target].soul.has(SOUL_ROYAL_GRYPHON) { 0.9 } else { 1.0 };
         wear_mount(&mut b.actors[target].mount, dur_loss, out.saddle_share + out.saddle_block, share);

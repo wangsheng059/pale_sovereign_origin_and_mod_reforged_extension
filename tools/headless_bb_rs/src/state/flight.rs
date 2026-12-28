@@ -59,6 +59,10 @@ pub struct FlightState {
     pub breath_cd: u8,
     /// Remaining cooldown turns (`0..=3`) of `actives.pale_wing_buffet_takeoff` (`振翼起飞`).
     pub wing_buffet_cd: u8,
+    /// Mounted injury threshold, crash multiplier and additive shooting angle bonus.
+    pub wing_pct: u8,
+    pub fall_pct: u8,
+    pub angle_mod: i8,
 }
 
 impl Default for FlightState {
@@ -83,6 +87,9 @@ impl Default for FlightState {
             root_hover_w: 0,
             breath_cd: 0,
             wing_buffet_cd: 0,
+            wing_pct: 35,
+            fall_pct: 100,
+            angle_mod: 0,
         }
     }
 }
@@ -172,6 +179,9 @@ impl FlightState {
         s.hover_fat = if hov_has_wng { (raw_hov - 5).max(0) } else { raw_hov };
         s.takeoff_fat = i_of("tkoFat", if (s.flags & FL_FLIGHT_SOLO) != 0 { 14 } else { 12 }).clamp(0, 100) as i8;
 
+        s.wing_pct = i_of("wingPct", 35).clamp(1, 100) as u8;
+        s.fall_pct = i_of("fallPct", 100).clamp(1, 200) as u8;
+        s.angle_mod = i_of("angleMod", 0).clamp(-50, 50) as i8;
         let dvm = f_of("dvm", 1.0);
         s.dive_mult_pct = if dvm > 3.0 {
             (dvm.round() as i64).clamp(50, 200) as u8

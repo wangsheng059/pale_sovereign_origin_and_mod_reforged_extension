@@ -1901,10 +1901,13 @@ fn parse_live_public_value_inner(
                     a.flight.flags |= super::flight::FL_FLIGHT_GIANT_BAT;
                 }
                 a.flight.dive_mult_pct = a.flight.stance_dive_pct();
-                a.flight.ground_ram_pct = 65;
+                // Only Cloud Step on a Pegasus overrides the normal grounded charge stance.
+                if a.mount.family != crate::state::MountFamily::Pegasus || a.flight.ground_ram_pct != 72 {
+                    a.flight.ground_ram_pct = 65;
+                }
             }
             if a.mount.riding && a.flight.can_fly() && !a.flight.is_solo() && a.effects & EFF_GHOST_RACIAL == 0 {
-                if i32::from(a.mount.dur) * 100 <= i32::from(a.mount.dur_max.max(1)) * 35 {
+                if i32::from(a.mount.dur) * 100 <= i32::from(a.mount.dur_max.max(1)) * i32::from(a.flight.wing_pct) {
                     a.flight.flags |= FL_FLIGHT_WING_INJ;
                 }
             } else if a.flight.is_solo() && a.effects & EFF_GHOST_RACIAL == 0 {

@@ -126,10 +126,9 @@ pub fn calc_hitchance(b: &FlatBattleState, atk_uid: usize, tgt_uid: usize, prof:
         {
             to_hit += if !atk.is_flying_rider() {
                 5.0
-            } else if atk.mount.family == MountFamily::Raptor {
-                -5.0
             } else {
-                -10.0
+                let angle = if atk.mount.family == MountFamily::Raptor { -5.0 } else { -10.0 };
+                angle + f32::from(atk.flight.angle_mod)
             };
         }
     } else {

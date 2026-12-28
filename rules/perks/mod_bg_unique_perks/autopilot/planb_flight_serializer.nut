@@ -430,6 +430,12 @@ F.serializeFlightJson <- function( _actor, _skills, _properties )
                 } catch (eRM1) {}
             }
             // T4 heavy wing barding (`-1` airborne/dive charge range when armor durability > 0).
+            local rec = mState.Record, traits = PM.Traits;
+            out.wingPct <- traits.wingPct(rec);
+            out.angleMod <- traits.sumStat(rec, "Angle");
+            out.fallPct <- 100 + traits.sumStat(rec, "Fall");
+            if (traits.hasTrait(rec, "pegasus_cloud_step"))
+                groundMult = 0.72;
             try {
                 local armDef = PM.getArmorDef(mState);
                 if (armDef != null && mState.Record != null && mState.Record.ArmorVal > 0)

@@ -168,46 +168,41 @@ F.captureMount <- function( _m, _actor, _state, _out )
     _out.fatM <- _state.MountFatMax;
     // Broken shields and thrown nets reduce load weight: send zero-load base cap and per-weight slope for dynamic recalculation.
     local isUndead = mount.Undead || _state.Rider == "spectral";
-    _out.fatB <- [_m.calcMountFatigueMax(record.Mount, record.Armor, 0, _state.Rider == "spectral", _m.isChampRecord(record)),
-        isUndead ? _m.MountFatWeightCoeffUndead : _m.MountFatWeightCoeffLiving, _m.MountFatMinMax];
+    local traits = _m.Traits, stats = traits.index(record).Stats;
+    _out.fatB <- [_m.calcMountFatigueMax(record.Mount, record.Armor, 0, _state.Rider == "spectral", _m.isChampRecord(record), record),
+        traits.weightCoeff(record, isUndead), _m.MountFatMinMax];
     _out.fatR <- _state.MountFatRec;
     _out.mountBlood <- _m.isChampRecord(record) ? [5,3,3,5] : [0,0,0,0];
     _out.shell <- record.Armor == "giant_spider_chitin_armor";
     _out.lightRule <- _m.getEffectiveMountProps(record.Mount).Light;
     _out.limitWeight <- _m.getEffectiveMountProps(record.Mount).LimitWeight;
-    local shareVal = 0.0;
-    try { shareVal = _m.shareOf(family.ID, _state.Rider, mount.ID); }
-    catch (eSh3) { shareVal = _m.shareOf(family.ID, _state.Rider); }
-    if (("Share" in mount) && mount.Share != null)
-    {
-        local rawShare = mount.Share * 1.0;
-        local expShare = _state.Rider == "ghost" ? rawShare * 0.5 : (_state.Rider == "spectral" && rawShare > 30.0 ? 30.0 : rawShare);
-        if (shareVal != expShare)
-            shareVal = expShare;
-    }
-    _out.sh <- shareVal;
+    _out.sh <- _m.shareOf(family.ID, _state.Rider, mount.ID, record);
     _out.rL <- mount.RangedLossMult;
     _out.skP <- mount.SkeletalPiercingResist;
-    _out.fL <- mount.FireLossMult;
+    _out.fL <- mount.FireLossMult * (1.0 + traits.sumStat(record, "Fire") * 0.01);
     _out.rch <- family.Reach;
-    _out.jolt <- family.Jolt;
+    _out.jolt <- traits.jolt(record, family, true);
+    // Send only nonzero deltas needed when the preview changes layer, direction or barding.
+    foreach (key in ["Jolt", "Charge", "RiderCharge", "Ram", "Straight", "AirRam", "Dive", "DiveMass",
+                     "Physical", "Slash", "Intercept", "Wear", "Direct", "Pull", "PullLoss"])
+        if (key in stats && stats[key] != 0) _out["t"+key] <- stats[key];
     _out.rtf <- family.RangedTaxFree;
     _out.bog <- mount.BogTolerance > 0;
     _out.wR <- family.WheelRange;
     _out.noD <- mount.NoDaze;
     _out.kAp <- mount.KeepAP;
     _out.tmp <- _state.Temporary;
-    _out.ini <- family.Initiative + (armor == null ? 0 : armor.Initiative);
+    _out.ini <- family.Initiative + (armor == null ? 0 : armor.Initiative) + traits.initiative(record, armor);
+    local pull = _m.pullRule(_state);
+    _out.pT <- pull.Threshold;
+    _out.pL <- pull.Loss;
     if (armor == null)
         return;
-    local pull = _m.pullRule(_state);
     _out.sad <- record.ArmorVal;
     _out.sadW <- _m.ArmorClasses[armor.Class].MountFatPenalty;
     _out.blk <- armor.BlocksSpears;
     _out.imA <- armor.ID == "ironmane_boar_armor";
     _out.bls <- armor.ID == "blessed_barding" && record.ArmorVal > 0;
-    _out.pT <- pull.Threshold;
-    _out.pL <- pull.Loss;
 };
 
 F.captureRide <- function( _m, _actor, _state, _skills, _properties, _out )

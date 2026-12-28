@@ -161,7 +161,7 @@ fn effective_charge_rules(a: &FlatActor, airborne: bool) -> ChargeRules {
         }
         r.range = rng.clamp(2, 5) as u8;
         r.min_ap = if a.is_solo_flyer() { 7 } else { 6 };
-        r.mount_fat = if a.is_solo_flyer() { 0 } else { 20 + saddle_fat };
+        r.mount_fat = if a.is_solo_flyer() { 0 } else { 20 + saddle_fat + i16::from(a.mount.traits.charge) };
     } else {
         r.ram = [0, 0, 2, 5, 0];
         r.ram_len = 4;
@@ -176,7 +176,7 @@ fn effective_charge_rules(a: &FlatActor, airborne: bool) -> ChargeRules {
             0
         } else {
             let base = if a.mount.tier >= 4 && !a.mount.light { 29 } else { 25 };
-            base + saddle_fat
+            base + saddle_fat + i16::from(a.mount.traits.charge)
         };
     }
     r
@@ -186,10 +186,13 @@ fn effective_charge_rules(a: &FlatActor, airborne: bool) -> ChargeRules {
 fn collision(a: &FlatActor, target: &FlatActor, m: &MountState, mode: ChargeMode, mut input: RamInput) -> RamOutput {
     if !input.spectral {
         input.mass = a.mass;
+        if mode == ChargeMode::Dive && a.mount.riding {
+            input.mass = input.mass.saturating_add(i16::from(m.traits.dive_mass));
+        }
         input.target_mass = target.mass;
         input.stance = target.effects & (EFF_SHIELDWALL | EFF_HOLD_STEADY) != 0;
         input.stance_pct = match mode {
-            ChargeMode::Ground if a.is_flyer() => 65,
+            ChargeMode::Ground if a.is_flyer() => i32::from(a.flight.ground_ram_pct),
             ChargeMode::Dive => a.flight.stance_dive_pct() as _,
             _ => 100,
         };
@@ -201,6 +204,11 @@ fn collision(a: &FlatActor, target: &FlatActor, m: &MountState, mode: ChargeMode
     }
     let mut result = ram(m, &input);
     if !input.spectral && a.mount.riding {
+        let pct = m.traits.impact_pct(input.turned, mode != ChargeMode::Ground, mode == ChargeMode::Dive);
+        if pct != 100 {
+            result.total = (result.total * pct / 100).max(0);
+            result.braced_total = (result.braced_total * pct / 100).max(0);
+        }
         let mut bonuses = a.soul;
         bonuses.strides = bonuses.strides.saturating_add(input.distance.max(0) as u8).min(4);
         let factor = (1.0 + bonuses.steps_bonus()) * if a.soul.has(SOUL_ROYAL_GRYPHON) { 1.15 } else { 1.0 };
@@ -266,7 +274,7 @@ fn charge_cost(b: &FlatBattleState, uid: usize, attack: &AttackProfile, spectral
     let weapon = if attack.fat_is_final { attack.fat_cost } else { a.active_skill_fat_cost(attack.fat_cost) };
     let mount = if spectral { FAT_SPECTRAL_CHARGE } else { rules.mount_fat };
     let own = if a.uses_fatigue() || a.is_uc_deathless() { (10.0 * a.fatigue_effect_mult()).round() as i16 } else { 0 };
-    (ap, own + weapon, weapon, mount)
+    (ap, (own + weapon + i16::from(a.mount.traits.rider_charge)).max(0), weapon, mount)
 }
 
 /// `M.getChargeBlock` / `MC.getSpectralChargeBlock` plus the price. A spectral rider has both charges.

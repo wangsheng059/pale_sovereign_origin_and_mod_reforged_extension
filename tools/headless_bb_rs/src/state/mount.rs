@@ -177,8 +177,73 @@ pub struct FootState {
     pub shot_share: f32,
 }
 
+/// Per-animal deltas that cannot be folded into a single root stat.
+/// Ground charge fatigue and moving jolt arrive with their deltas already applied.
+#[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
+pub struct MountTraits {
+    pub still_jolt: i8,
+    pub charge: i8,
+    pub rider_charge: i8,
+    pub ram: i8,
+    pub straight: i8,
+    pub air_ram: i8,
+    pub dive: i8,
+    pub dive_mass: i8,
+    pub physical: i8,
+    pub slash: i8,
+    pub intercept: i8,
+    pub wear: i8,
+    pub direct: i8,
+    pub pull: i8,
+    pub pull_loss: i8,
+}
+
+impl MountTraits {
+    fn from_json(v: &Value) -> Self {
+        let delta = |k: &str| v.get(k).and_then(Value::as_i64).unwrap_or(0).clamp(-100, 100) as i8;
+        Self {
+            still_jolt: delta("tJolt"),
+            charge: delta("tCharge"),
+            rider_charge: delta("tRiderCharge"),
+            ram: delta("tRam"),
+            straight: delta("tStraight"),
+            air_ram: delta("tAirRam"),
+            dive: delta("tDive"),
+            dive_mass: delta("tDiveMass"),
+            physical: delta("tPhysical"),
+            slash: delta("tSlash"),
+            intercept: delta("tIntercept"),
+            wear: delta("tWear"),
+            direct: delta("tDirect"),
+            pull: delta("tPull"),
+            pull_loss: delta("tPullLoss"),
+        }
+    }
+
+    #[inline]
+    pub fn impact_pct(&self, turned: bool, airborne: bool, dive: bool) -> i32 {
+        100 + i32::from(self.ram)
+            + if turned { 0 } else { i32::from(self.straight) }
+            + if airborne { i32::from(self.air_ram) } else { 0 }
+            + if dive { i32::from(self.dive) } else { 0 }
+    }
+
+    #[inline]
+    pub fn wear_after_split(&self, out: &mut SplitOutput, durability: i32) {
+        if self.wear != 0 {
+            let pct = 100 + i32::from(self.wear);
+            out.saddle_share = out.saddle_share * pct / 100;
+            out.saddle_block = out.saddle_block * pct / 100;
+        }
+        if self.direct > 0 && out.pierce > 0 {
+            out.durability_loss = durability.min(out.durability_loss + (out.pierce * i32::from(self.direct) + 50) / 100);
+        }
+    }
+}
+
 #[derive(Copy, Clone, Debug, Default, PartialEq)]
 pub struct MountState {
+    pub traits: MountTraits,
     pub riding: bool,
     pub family: MountFamily,
     pub breed: MountBreed,
@@ -336,6 +401,7 @@ impl MountState {
         foot.shot_share = v["shR"].as_f64().unwrap_or(0.8).clamp(0.5, 1.0) as f32;
         Self {
             riding: on("on"),
+            traits: MountTraits::from_json(v),
             family: match v["fam"].as_str().unwrap_or("") {
                 "horse" => MountFamily::Horse,
                 "wolf" => MountFamily::Wolf,
@@ -585,7 +651,7 @@ impl MountState {
     pub fn shot_modifiers_for_layer(&self, airborne: bool) -> [f32; 2] {
         let move_jolt = if self.family == MountFamily::Raptor {
             if airborne {
-                f32::from(self.jolt.max(-15))
+                -15.0 + f32::from(self.traits.still_jolt)
             } else {
                 // Grounded Raptor loses airborne `-15` stabilization and reverts to standard `-20` (unless `HORSE_ARCHERY` / better).
                 if self.jolt == -15 || self.jolt == 0 { -20.0 } else { f32::from(self.jolt) }
@@ -594,7 +660,7 @@ impl MountState {
             f32::from(self.jolt)
         };
         [
-            if self.moved { move_jolt } else { STILL_JOLT },
+            if self.moved { move_jolt } else { STILL_JOLT + f32::from(self.traits.still_jolt) },
             if self.has_perk(HORSE_ARCHERY) { ARCHERY_HIT } else { 0.0 },
         ]
     }
@@ -648,8 +714,8 @@ impl MountState {
     pub fn saddle_broke(&mut self) {
         self.charge.range = self.charge.broken_range;
         self.charge.mount_fat = self.charge.broken_mount_fat;
-        self.pull_threshold = PULL_THRESHOLD;
-        self.pull_loss = PULL_LOSS;
+        self.pull_threshold = (PULL_THRESHOLD + i16::from(self.traits.pull)).max(0);
+        self.pull_loss = (PULL_LOSS + i16::from(self.traits.pull_loss)).max(0);
     }
 
     /// `M.bog`: riding reach and melee defense with `enemies` adjacent.

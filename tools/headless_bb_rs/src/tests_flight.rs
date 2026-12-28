@@ -1797,3 +1797,54 @@ fn v41_spec_addendum4_t5_bone_dragon_breath_wing_buffet_and_tier5_tables() {
         assert!(b_wb.map.tile_dist(orig_t, b_wb.actors[eu].tile) == 2, "adjacent foe {eu} knocked back 1 tile");
     }
 }
+
+#[test]
+fn individual_wing_thresholds_and_crash_scaling_follow_the_live_mount() {
+    for (threshold, fall) in [(30, 100), (35, 100), (40, 112)] {
+        let mut peg = flying_rider_json(10, 0, 4, 5, "pegasus", "pegasus", 3, true, -1, 1.20, 0.72, 7);
+        peg["mt"]["durM"] = json!(100);
+        peg["mt"]["dur"] = json!(36);
+        peg["fl"]["wingPct"] = json!(threshold);
+        peg["fl"]["fallPct"] = json!(fall);
+        let mut b = build_board(3, false, vec![peg, base_unit(20, 1, 7, 5)], vec![]);
+        let a = &b.actors[0];
+        assert_eq!(a.flight.has_wing_injury(), threshold >= 36);
+        assert_eq!(a.flight.ground_ram_pct, 72);
+        assert_eq!(full_crash_fall_base(a), (24 + 2 * flight::base_hover_weight(a)) * fall / 100);
+        let original_cost = a.flight.hover_fat;
+        b.actors[0].mount.dur = threshold;
+        check_wing_injury(&mut b, 0);
+        assert!(b.actors[0].flight.has_wing_injury());
+        assert_eq!(b.actors[0].flight.effective_hover_fat(), i16::from(original_cost) + 5);
+        b.actors[0].mount.dur += 1;
+        refresh_wing_injury_after_heal(&mut b.actors[0]);
+        assert!(!b.actors[0].flight.has_wing_injury());
+    }
+}
+
+#[test]
+fn mount_traits_do_not_apply_archery_or_charge_modifiers_twice() {
+    let mut eagle = flying_rider_json(11, 0, 4, 6, "golden_eagle", "raptor", 3, true, -1, 1.20, 0.65, 7);
+    eagle["isRng"] = json!(true);
+    eagle["isBow"] = json!(true);
+    eagle["ammo"] = json!(10);
+    eagle["pMaxR"] = json!(7);
+    eagle["fl"]["angleMod"] = json!(2);
+    let mut b = build_board(2, false, vec![eagle, base_unit(20, 1, 8, 6)], vec![]);
+    let p = AttackProfile::primary_of(&b.actors[0]);
+    let aimed = calc_hitchance(&b, 0, 1, &p);
+    set_airborne(&mut b, 0, false);
+    assert_eq!(aimed - calc_hitchance(&b, 0, 1, &p), -3);
+    let mut mount = MountState::from_json(&json!({
+        "id": "warhorse", "fam": "horse", "jolt": -28, "tJolt": -3,
+        "tRam": 7, "tStraight": 8, "pk": 2, "tPull": 8, "pT": 38, "pL": 7
+    }));
+    assert_eq!(mount.shot_modifiers(), [-13.0, 5.0]);
+    mount.moved = true;
+    assert_eq!(mount.shot_modifiers(), [-28.0, 5.0]);
+    assert_eq!(mount.traits.impact_pct(false, false, false), 115);
+    assert_eq!(mount.traits.impact_pct(true, false, false), 107);
+    mount.saddle_broke();
+    assert_eq!(mount.pull_threshold, 58);
+    assert_eq!(mount.pull_loss, 10);
+}
