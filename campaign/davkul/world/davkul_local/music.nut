@@ -1,5 +1,5 @@
 // =======================================================================
-// world_state.getLocalCombatProperties & startCombat: narrow wrap instead
+// world_state.getLocalCombatProperties & startScriptedCombat: narrow wrap instead
 // of full rewrite. Assigns custom cultist battle music when cultists are
 // the enemy, and upgrades music to CultistBossTracks for the legendary
 // Grand Ritual Site (location.cultist_legendary_camp).
@@ -35,7 +35,7 @@ local function isLegendaryCultistCombat(_props) {
 		local properties = __original(_pos, _ignoreNoEnemies);
 
 		if (properties == null) return properties;
-		if (isLegendaryCultistCombat(properties) && ("CultistBossTracks" in ::Const.Music)) {
+		if (("CultistBossTracks" in ::Const.Music) && isLegendaryCultistCombat(properties)) {
 			properties.Music = ::Const.Music.CultistBossTracks;
 			return properties;
 		}
@@ -54,8 +54,8 @@ local function isLegendaryCultistCombat(_props) {
 		return properties;
 	}
 
-	q.startCombat = @(__original) function(_properties, _isPlayerInitiated = true, _isCombatantsVisible = true, _allowFormationPicking = true) {
-		if (isLegendaryCultistCombat(_properties) && ("CultistBossTracks" in ::Const.Music)) {
+	q.startScriptedCombat = @(__original) function(_properties = null, _isPlayerInitiated = true, _isCombatantsVisible = true, _allowFormationPicking = true) {
+		if (("CultistBossTracks" in ::Const.Music) && isLegendaryCultistCombat(_properties)) {
 			_properties.Music = ::Const.Music.CultistBossTracks;
 		}
 		return __original(_properties, _isPlayerInitiated, _isCombatantsVisible, _allowFormationPicking);
