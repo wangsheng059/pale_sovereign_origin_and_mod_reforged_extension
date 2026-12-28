@@ -2509,10 +2509,12 @@ mod.hook("scripts/entity/tactical/tactical_entity_manager", function(q)
         // PlayerAnimals or Enemy for allegiance, neither of which owns a noble banner.
         if ("FH_Profile" in _t && _t.FH_Profile.Kind=="north" && team!=_t.FH_Profile.Origin)
         {
+            _t.FH_EquipmentTeam <- team;
             _t.Faction=_t.FH_Profile.Origin;
             try { ret=__original(_e,_t); }
-            catch (ex) { _t.Faction=team; throw ex; }
+            catch (ex) { _t.Faction=team; delete _t.FH_EquipmentTeam; throw ex; }
             _t.Faction=team;
+            delete _t.FH_EquipmentTeam;
             _e.setFaction(team);
         }
         else ret=__original(_e,_t);
