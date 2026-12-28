@@ -54,6 +54,10 @@ F.sendFieldBand <- function(faction,def,tile,origin,day)
 {
     local roster=null, spawn=::Const.World.Spawn;
     foreach (key in def[1]) if (key in spawn && spawn[key]!=null) { roster=spawn[key]; break; }
+    // Reforged roamers above 160 resources contain only wolves. Let half the
+    // local goblin patrols roll the mixed scout table, keeping the same budget.
+    if (def[0]=="Goblins" && day>=45 && (origin+day)%2==0 && "GoblinScouts" in spawn && spawn.GoblinScouts!=null)
+        roster=spawn.GoblinScouts;
     if (roster==null) return null;
     // These are local patrols, not extra crisis stacks. The normal spawn hook applies
     // the active origin's day curve once, including its preset and veteran rules.

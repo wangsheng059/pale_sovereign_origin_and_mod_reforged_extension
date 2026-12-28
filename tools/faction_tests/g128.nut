@@ -141,6 +141,29 @@ mod.queue([">mod_msu",">mod_reforged",">mod_pale_sovereign",">mod_conquest",">mo
                     F.D.Day=day;
                     recordFront(day);
                 }
+                local gob=::World.FactionManager.getFactionOfType(::Const.FactionType.Goblins);
+                local desc=null;
+                foreach (entry in F.Outriders) if (entry[0]=="Goblins") desc=entry;
+                now=125;
+                F.D.Day=now;
+                local patrols=0, bats=0, hunters=0, withAir=0, men=0;
+                for (local n=0;n<32;++n)
+                {
+                    local p=F.sendFieldBand(gob,desc,world.getPlayer().getTile(),100+n,now);
+                    if (p==null) continue;
+                    local previous=bats+hunters;
+                    ++patrols;
+                    foreach (u in p.getTroops())
+                    {
+                        ++men;
+                        if (u.Script.find("goblin_bat_rider")!=null) ++bats;
+                        if (u.Script.find("goblin_sky_hunter")!=null) ++hunters;
+                    }
+                    if (bats+hunters>previous) ++withAir;
+                    p.die();
+                }
+                T.logPair("field_bats",{groups=patrols,airGroups=withAir,basic=bats,elite=hunters,total=men});
+                c.ok(withAir>0 && withAir<patrols,"local patrols allow mixed and grounded goblin rosters");
             });
             ::World.getTime=get;
             done();
