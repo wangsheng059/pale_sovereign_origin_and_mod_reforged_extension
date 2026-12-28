@@ -1,0 +1,10 @@
+/* Align with MSU/Reforged: stretch background with tooltip height.
+   Only provide the wider AC skin art; do not freeze height at 72rem. */
+.tooltip-module.is-full-width
+{
+	max-width: 30.0rem;
+	width: 30.0rem;
+	background-image: url("coui://gfx/ui/skin/tooltip_315_bottom_ac.png");
+	background-size: 31.5rem 100%;
+	background-position: bottom;
+}

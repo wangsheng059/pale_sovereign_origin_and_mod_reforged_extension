@@ -186,23 +186,6 @@ S.Mod.hook("scripts/items/item_container",function(q)
         return __original(a,b);
     };
 });
-F.guardCaptives <- function()
-{
-    if (!("HumanSlaveCapture" in ::getroottable()) || !("onActorDeath" in ::HumanSlaveCapture)) return;
-    local handler=::HumanSlaveCapture.onActorDeath;
-    ::HumanSlaveCapture.onActorDeath = function( victim,killer )
-    {
-        if (victim!=null && !::MSU.isNull(victim))
-        {
-            local flags=victim.getFlags();
-            if (flags.has("FH_NoCapture") || flags.has("FH_Boss") || flags.has("FH_PatrolBoss") ||
-                flags.has("FH_Contestant") || flags.has("FH_Summon") || S.isGoblinBrother(victim) ||
-                ::isKindOf(victim,"player") && !S.isHumanBrother(victim)) return;
-        }
-        return handler.call(this,victim,killer);
-    };
-};
-
 S.Mod.hook("scripts/skills/racial/goblin_ambusher_racial",function(q)
 {
     q.onTargetHit = @(__original) function( skill, victim, part, hp, armor )

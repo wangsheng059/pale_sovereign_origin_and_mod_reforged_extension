@@ -48,6 +48,7 @@ F.initUnit <- function( a, id )
         a.m.IsMiniboss = true;
         a.m.IsGeneratingKillName = false;
         a.getFlags().set("PaleLegendaryChampion",true);
+        a.getFlags().set("PaleNoResurrection",true);
         a.getFlags().set("FH_Boss",true);
         a.getFlags().set("FH_Unique",id);
         a.getSprite("miniboss").setBrush(i <= 2 ? "bust_miniboss_greenskins" : "bust_miniboss");

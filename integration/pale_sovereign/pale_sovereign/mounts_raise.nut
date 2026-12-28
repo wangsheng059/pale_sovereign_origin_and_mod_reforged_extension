@@ -467,6 +467,11 @@ R.isSameHitDoubleDeath <- function( _actor, _state, _mounted, _fatality )
         out.Reason = "no_state";
         return out;
     }
+    if (this.hasFlag(_actor,"PaleNoResurrection") || this.hasFlag(_actor,"PaleCrusaderBoss"))
+    {
+        out.Reason = "sealed";
+        return out;
+    }
     if (_fatality == ::Const.FatalityType.Unconscious)
     {
         out.Reason = "unconscious";
@@ -692,13 +697,11 @@ R.isForbiddenCorpseForMountPair <- function( _corpse )
         return true;
     if (("PaleGhostDissipated" in _corpse) && _corpse.PaleGhostDissipated)
         return true;
-    if (("PaleConsecratedCorpse" in _corpse) && _corpse.PaleConsecratedCorpse)
+    if (::BGP.Necro.blocksResurrection(_corpse))
         return true;
     if (("BGP_Consumed" in _corpse) && _corpse.BGP_Consumed)
         return true;
     if (::BGP.Necro.isUnconsciousCorpse(_corpse) || ::BGP.Necro.isGuardCorpse(_corpse))
-        return true;
-    if (("isConsecratedCorpse" in ::BGP.Necro) && ::BGP.Necro.isConsecratedCorpse(_corpse))
         return true;
     if (("IsHeadAttached" in _corpse) && !_corpse.IsHeadAttached)
     {
@@ -1318,6 +1321,7 @@ if ("Necro" in ::BGP)
         }
         local actorID = R.getActorID(_actor);
         info.DeathActorID <- actorID;
+        if (R.hasFlag(_actor,"PaleNoResurrection")) info.PaleNoResurrection <- true;
         info.WasSoulbound <- R.isPendingSoulboundActor(_actor);
         info.WasPlayerRaised <- R.isPlayerRaisedMinion(_actor);
         info.WasAutoResurrected <- R.hasFlag(_actor, "PaleAutoResurrected");
@@ -1332,7 +1336,15 @@ if ("Necro" in ::BGP)
     local origOnGenerateCorpse = ::BGP.Necro.onGenerateCorpse;
     ::BGP.Necro.onGenerateCorpse = function( _actor, _corpse, _fatalityType = null, _tile = null )
     {
+        if (_corpse!=null && R.hasFlag(_actor,"PaleNoResurrection"))
+        {
+            _corpse.PaleNoResurrection <- true;
+            _corpse.IsResurrectable <- false;
+            _corpse.Type <- "";
+        }
+        if (_corpse != null) _corpse.PaleVictimID <- R.getActorID(_actor);
         origOnGenerateCorpse.call(this, _actor, _corpse, _fatalityType, _tile);
+        if (::BGP.Necro.blocksResurrection(_corpse)) return;
         local actorID = R.getActorID(_actor);
         if (actorID == null || _corpse == null || _fatalityType == ::Const.FatalityType.Unconscious)
             return;
@@ -1410,14 +1422,25 @@ if ("Necro" in ::BGP)
         return plan;
     };
 
+    // Do not cancel a prisoner while an interrupted raise can still restore its corpse.
+    local raising = null, consume = ::BGP.Necro.consumeCorpse;
+    ::BGP.Necro.consumeCorpse = function(corpse)
+    {
+        local value = consume.call(this, corpse);
+        if (corpse != raising) ::AC.Claims.claimCorpse(corpse, "consumed");
+        return value;
+    };
     local origRaise = ::BGP.Necro.raise;
     ::BGP.Necro.raise = function( _user, _tile )
     {
         local entry = R.ActiveEntry != null ? R.ActiveEntry : "raise";
         local corpse = ::BGP.Necro.getCorpse(_tile);
+        if (::BGP.Necro.blocksResurrection(corpse)) return null;
         local pair = R.getEligiblePair(_user, _tile, corpse);
         local snap = R.snapshotTileForRaise(_tile, corpse, pair);
 
+        local previousCorpse = raising;
+        raising = corpse;
         local prevInPlayerRaise = R.InPlayerRaise;
         R.InPlayerRaise = (_user != null && !::MSU.isNull(_user) && _user.isPlayerControlled());
 
@@ -1441,6 +1464,7 @@ if ("Necro" in ::BGP)
             raiseErr = err;
             entity = null;
         }
+        raising = previousCorpse;
         R.InPlayerRaise = prevInPlayerRaise;
 
         if (entity == null)
@@ -1492,6 +1516,7 @@ if ("Necro" in ::BGP)
             catch (eFM) {}
         }
         R.tagRaisedEntity(entity, _user, protoScript, entry, mounted ? pair : null);
+        ::AC.Claims.claimCorpse(corpse, entry, info);
         return entity;
     };
 }
@@ -1524,6 +1549,10 @@ R.appendTilePreviewRows <- function( _skill, _tile, _tooltip, _isSoulBind )
     if (!preview.Valid)
         return;
     R.recordPreview(actor, _skill.getID(), _tile, preview);
+    local victimID = ::AC.Claims.corpseID(::BGP.Necro.getCorpse(_tile));
+    if (victimID != null && victimID in ::AC.Claims.Rows && ::AC.Claims.Rows[victimID].State == "prisoner")
+        _tooltip.push({ id = 94, type = "text", icon = "ui/icons/warning.png",
+            text = ::MSU.Text.colorNegative("已登记为俘虏。复生成功后，战后不再获得这名俘虏。") });
 
     local ap = _skill.getActionPointCost();
     local fat = _skill.getFatigueCost();
@@ -1741,6 +1770,7 @@ mod.hook("scripts/entity/tactical/tactical_entity_manager", function(q)
 
         // Enemy self-resurrection, zombie infection, or enemy necromancer raise:
         // always walking (never restore old mount), tag provenance, preserve soul-chain transfer.
+        ::AC.Claims.claimCorpse(_corpse, "auto");
         local flags = R.getFlags(actor);
         if (flags != null)
         {
@@ -1780,7 +1810,7 @@ if ("soulClassOfCorpse" in S)
             return null;
         if (("PaleShot" in _corpse && _corpse.PaleShot)
             || ("PaleGhostDissipated" in _corpse && _corpse.PaleGhostDissipated)
-            || ("PaleConsecratedCorpse" in _corpse && _corpse.PaleConsecratedCorpse))
+            || ::BGP.Necro.blocksResurrection(_corpse))
             return null;
         local info = ::BGP.Necro.getInfo(_corpse);
         if (info != null)

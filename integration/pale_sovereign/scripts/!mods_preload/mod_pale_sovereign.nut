@@ -74,6 +74,8 @@
         ["DavkulLink", "达库尔村落与押运", "开启灯下点名、无灯夜和归来者的口供，保留原有的达库尔战役。"]
     ]) factionPage.addBooleanSetting("FactionRework_" + row[0], true, row[1], "新战役开始时锁定。" + row[2]);
     factionPage.addRangeSetting("PaleRetinueLimit", 1, 1, 6, 1, "全团随军上限", "要塞征调、冥卫团、首都巡逻队和地精军事贡赋共用。");
+    factionPage.addRangeSetting("PaleRetinueHireDays", 10, 10, 90, 1, "整队雇佣冷却（天）", "王庭付费分队、冥卫团和巡逻队随军征调全团共用。雇佣成功时确定下次日期，提前归建或战败不重置。免费军事贡赋、剧情援军和单人招募不受影响。");
+    factionPage.addRangeSetting("PaleRetinueHireTerm", 15, 1, 90, 1, "付费随军服役天数", "王庭付费分队、亡灵古堡冥卫团和付费征调的巡逻队共用。到期归建，冷却结束后可提前换队。仅新雇佣生效。");
     local diffPage = ::PaleSovereign.MSU.ModSettings.addPage("Difficulty", "起源难度");
     diffPage.addEnumSetting("PaleDiff_Preset", "标准强化", ["关闭", "温和", "标准强化", "高难灾厄", "自定义"],
         "天数递增难度档位",
@@ -242,7 +244,6 @@
         ::PaleSovereign.registerSoulboundPerkGroups();
     if ("registerUndeadPerkGroups" in ::PaleSovereign)
         ::PaleSovereign.registerUndeadPerkGroups();
-    if ("FH" in ::PaleSovereign && ::PaleSovereign.FH.Ready) ::PaleSovereign.FH.guardCaptives();
     if ("installConsecratedHookTree" in ::PaleSovereign)
         ::PaleSovereign.installConsecratedHookTree();
     ::include("pale_sovereign/crusader_spawns");

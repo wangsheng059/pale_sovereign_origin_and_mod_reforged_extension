@@ -441,37 +441,5 @@
 		};
 	}
 
-	// 净世圣廷 3 位唯一传奇 Boss（带 PaleCrusaderBoss 旗标）免疫奴隶捕获；其余净世圣廷俘虏写入 _pale_crusader 标记以禁止活人招募
-	if ("onActorDeath" in H)
-	{
-		local baseOnActorDeath = H.onActorDeath;
-		H.onActorDeath = function( _victim, _killer )
-		{
-			try
-			{
-				if (_victim != null && !::MSU.isNull(_victim) && _victim.getFlags().has("PaleCrusaderBoss"))
-					return;
-			}
-			catch (e) {}
-			local isCrusader = ::HSC_BgExt.isPaleCrusaderActor(_victim);
-			local prevLen = ("Pending" in this && this.Pending != null) ? this.Pending.len() : 0;
-			local ret = baseOnActorDeath.call(this, _victim, _killer);
-			if (isCrusader && ("Pending" in this) && this.Pending != null && this.Pending.len() > prevLen)
-			{
-				for (local i = prevLen; i < this.Pending.len(); ++i)
-				{
-					local e = this.Pending[i];
-					if (e == null || typeof e != "table")
-						continue;
-					e.PaleCrusader <- true;
-					if (!("Brushes" in e) || e.Brushes == null || typeof e.Brushes != "table")
-						e.Brushes <- {};
-					e.Brushes["_pale_crusader"] <- "1";
-				}
-			}
-			return ret;
-		};
-	}
-
 	::logInfo("mod_hsc_bg_ext: 已加入 " + ext.AddedRules.len() + " 条背景规则");
 });

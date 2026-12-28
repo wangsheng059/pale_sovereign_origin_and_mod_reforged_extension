@@ -147,10 +147,10 @@ F.serializeBoardMapAndTailJson <- function( _b )
                     try { if (("PaleSoul" in cpObj) && cpObj.PaleSoul) isPaleSoulC = 1; } catch (ePSl) {}
                     local isSanctC = (!isGuardC && isPaleSoulC == 0) ? 1 : 0;
                     local isPendingSR = (!isGuardC && ::BGP.Necro.isPendingResurrection(cpObj));
-                    local isConsecratedC = ::BGP.Necro.isConsecratedCorpse(cpObj);
+                    local sealed = ::BGP.Necro.blocksResurrection(cpObj);
                     local rPlan = null;
                     try { rPlan = ::BGP.Necro.getRaisePlan(_actor, cpObj); } catch (eRPlan0) {}
-                    if (isRaisable || isPendingSR || isGuardC || rPlan != null || isConsecratedC || isSanctC != 0)
+                    if (isRaisable || isPendingSR || isGuardC || rPlan != null || sealed || isSanctC != 0)
                     {
                         local cHp = 95, cArm = 0, cHeadArm = -1, cBodyArm = -1, cHeadMax = -1, cBodyMax = -1, isG = 0, isPS = 0, isSB = 0, isSR = 0, has2H = 0;
                         local cInfo = ::BGP.Necro.getInfo(cpObj);

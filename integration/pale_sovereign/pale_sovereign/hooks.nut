@@ -845,7 +845,7 @@ mod.hook("scripts/entity/tactical/tactical_entity_manager", function(q)
     {
         if (_corpse != null && typeof _corpse == "table"
             && ((("PaleGhostDissipated" in _corpse) && _corpse.PaleGhostDissipated)
-                || (("PaleConsecratedCorpse" in _corpse) && _corpse.PaleConsecratedCorpse)))
+                || ::BGP.Necro.blocksResurrection(_corpse)))
             return null;
         local actor = __original(_corpse, _force);
         if (actor != null && S.Battle != null)

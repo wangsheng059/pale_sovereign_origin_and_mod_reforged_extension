@@ -10,7 +10,7 @@ BP.usableCorpse <- function( tile )
     if ("BGP" in ::getroottable() && "Necro" in ::BGP)
     {
         local N = ::BGP.Necro;
-        if (N.isConsecratedCorpse(corpse) || N.isUnconsciousCorpse(corpse) || N.isGuardCorpse(corpse)) return null;
+        if (N.blocksResurrection(corpse) || N.isUnconsciousCorpse(corpse) || N.isGuardCorpse(corpse)) return null;
     }
     return corpse;
 };

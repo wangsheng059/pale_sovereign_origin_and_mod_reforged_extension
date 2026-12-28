@@ -715,6 +715,15 @@
 	return false;
 }
 
+// Sealed corpses remain on the field for ordinary corpse interactions and soul marks.
+::BGP.Necro.blocksResurrection <- function( _corpse )
+{
+	if (_corpse == null || typeof _corpse != "table") return false;
+	if (("PaleNoResurrection" in _corpse && _corpse.PaleNoResurrection) || ::BGP.Necro.isConsecratedCorpse(_corpse)) return true;
+	local i = ::BGP.Necro.getInfo(_corpse);
+	return i != null && "PaleNoResurrection" in i && i.PaleNoResurrection;
+}
+
 ::BGP.Necro.hasBrokenPlayerCorpseItems <- function( _corpse )
 {
 	try
@@ -735,7 +744,7 @@
 {
 	try
 	{
-		if (_corpse == null || ::BGP.Necro.isUnconsciousCorpse(_corpse) || ::BGP.Necro.isConsecratedCorpse(_corpse))
+		if (_corpse == null || ::BGP.Necro.isUnconsciousCorpse(_corpse) || ::BGP.Necro.blocksResurrection(_corpse))
 			return false;
 		if (("IsHeadAttached" in _corpse) && !_corpse.IsHeadAttached)
 			return false;
@@ -753,7 +762,7 @@
 // 返回 null 表示不能复活；否则 { Mode = "vanilla" / "spawn", Script, Category }
 ::BGP.Necro.getRaisePlan <- function( _user, _corpse )
 {
-	if (_corpse == null || ::BGP.Necro.isUnconsciousCorpse(_corpse) || ::BGP.Necro.isConsecratedCorpse(_corpse))
+	if (_corpse == null || ::BGP.Necro.isUnconsciousCorpse(_corpse) || ::BGP.Necro.blocksResurrection(_corpse))
 		return null;
 	// 1.6.5 即将自行爬起的尸体（僵尸等）也能复活：复活时取消它原本排好的自行复活（见 raise 和 necro_hooks.nut）
 	// 1.6.0 永恒禁卫的残骸由“不灭勇士”在下一回合自动复活，不能被复活死者消耗
@@ -832,7 +841,7 @@
 {
 	if (_info == null || typeof _info != "table")
 		return false;
-	if (::BGP.Necro.isConsecratedCorpse(_info))
+	if (::BGP.Necro.blocksResurrection(_info))
 		return false;
 	if (("BGP_Consumed" in _info) && _info.BGP_Consumed)
 		return false;
@@ -846,6 +855,7 @@
 			return false;
 		if (!_info.Tile.Properties.has("Corpse"))
 			return false;
+		if (_force && ::BGP.Necro.blocksResurrection(_info.Tile.Properties.get("Corpse"))) return false;
 		if (!_force && _info.Tile.Properties.get("Corpse") != _info)
 			return false;
 	}
