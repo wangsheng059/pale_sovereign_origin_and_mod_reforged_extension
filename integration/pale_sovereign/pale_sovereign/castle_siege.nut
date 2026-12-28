@@ -275,7 +275,31 @@ S.getChampionFallbackKeys <- function( _factionType, _excludeTopElites = false )
     return keys;
 };
 
-S.spawnTieredSiegeParty <- function( _faction, _tile, _name, _template, _targetRes, _minUnits, _maxUnits, _minChamps, _factionType, _excludeTopElites = false, _holyList = null )
+// Apply only to construction/upgrade waves, after contract scaling.
+S.castleUpgradeBudget <- function(level, day, original)
+{
+    if (day <= 100 || (level != 2 && level != 3)) return original;
+    local ramp = ::Math.min(50, day - 100) / 50.0;
+    return original * (1.0 + ramp * (level == 2 ? 0.15 : 0.10));
+};
+
+S.castleWaveSpecialists <- function(level, finalWave, human, south)
+{
+    local list = human ? clone this.CastleSiegeWaveTable[level].Holy : [];
+    if (level == 4 && finalWave)
+    {
+        // Reserve existing seats before rolling the core. Keep all champion slots.
+        for (local i = 0; i < 2; ++i)
+            list.push(["scripts/entity/tactical/humans/pale_siege_rf_man_at_arms", "RF_ManAtArms"]);
+        local pole = south ? "ConscriptPolearm" : "RF_BillmanHeavy";
+        for (local i = 0; i < 3; ++i)
+            list.push([::Const.World.Spawn.Troops[pole].Script, pole]);
+        if (!human) list.push(["scripts/entity/tactical/humans/pale_witch_hunter", "MilitiaVeteran"]);
+    }
+    return list.len() ? list : null;
+};
+
+S.spawnTieredSiegeParty <- function( _faction, _tile, _name, _template, _targetRes, _minUnits, _maxUnits, _minChamps, _factionType, _excludeTopElites = false, _holyList = null, _upgradeBudget = 0.0 )
 {
     local party = ::World.spawnEntity("scripts/entity/world/party", _tile.Coords);
     party.setFaction(_faction.getID());
@@ -395,12 +419,15 @@ S.spawnTieredSiegeParty <- function( _faction, _tile, _name, _template, _targetR
 
     party.updateStrength();
 
-    // 1-for-1 upgrade lowest-cost units toward coreTargetRes without exceeding coreMax.
+    // Keep the original roll and headcount. Spend the late allowance on
+    // one-for-one upgrades even when the minimum roster exceeds its target.
     if (pool.len() > 0 && party.m.Troops != null)
     {
         local guardUp = 0;
-        while (party.m.Strength < coreTargetRes * 0.96 && guardUp < 45)
+        while (guardUp < 45)
         {
+            local extra = party.m.Strength >= coreTargetRes * 0.96;
+            if (extra && _upgradeBudget < 1.0) break;
             ++guardUp;
             local lowIdx = -1;
             local lowCost = 99999;
@@ -423,6 +450,8 @@ S.spawnTieredSiegeParty <- function( _faction, _tile, _name, _template, _targetR
             {
                 if (it.Def.Cost <= lowCost)
                     continue;
+                if (extra && (it.Def.Cost - lowCost > _upgradeBudget || it.Def.Strength <= party.m.Troops[lowIdx].Strength))
+                    continue;
                 local cur = (it.Def.Script in counts) ? counts[it.Def.Script] : 0;
                 if (cur < it.Max)
                     cands.push(it.Def);
@@ -430,6 +459,7 @@ S.spawnTieredSiegeParty <- function( _faction, _tile, _name, _template, _targetR
             if (cands.len() == 0)
                 break;
             local pick = cands[::Math.rand(0, cands.len() - 1)];
+            if (extra) _upgradeBudget -= pick.Cost - lowCost;
             party.m.Troops.remove(lowIdx);
             ::Const.World.Common.addTroop(party, { Type = pick }, false, 0);
             party.updateStrength();
@@ -576,12 +606,13 @@ S.spawnCastleAttackers <- function( _contract )
     local diffMult = _contract.getScaledDifficultyMult();
     local targetRes = ::Math.rand(wSpec.ResMin, wSpec.ResMax) * diffMult;
     local fType = source != null ? source.Faction.getType() : (human ? ::Const.FactionType.NobleHouse : ::Const.FactionType.Bandits);
-    local holyList = human ? tierCfg.Holy : null;
+    local holyList = this.castleWaveSpecialists(targetLv, _contract.m.AttacksRemaining == 1, human, southern);
+    local bonus = this.castleUpgradeBudget(targetLv, ::World.getTime().Days, targetRes) - targetRes;
 
     local party = this.spawnTieredSiegeParty(
         faction, origin, human ? "古堡讨伐军" : "强盗攻城队", template,
         targetRes, wSpec.MinUnits, wSpec.MaxUnits, wSpec.MinChamps,
-        fType, tierCfg.ExcludeTopElites, holyList
+        fType, tierCfg.ExcludeTopElites, holyList, bonus
     );
 
     local humanDesc = targetLv == 1

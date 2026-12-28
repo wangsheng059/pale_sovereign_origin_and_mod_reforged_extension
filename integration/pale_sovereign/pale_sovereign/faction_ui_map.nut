@@ -141,7 +141,7 @@ B.help <- function( m,w )
     F.milPage().Help=true;
     m.hint="在 MSU 设置的快捷键页可修改或解除绑定。返回可继续查看军情。";
     local keys=F.uiKey("open_faction_intel"),book=F.uiKey("open_ledger"),assault=F.uiKey("assault"),patrol=F.uiKey("command_patrol");
-    F.uiLine(m,"intro","战区军情","["+keys+"]　查看情报与行动","点击大地图上的军情按钮即可使用。选择一条消息查看来源、时限和建议。地图定位只移动视角，追踪会将最新目击置顶。没有新消息时，旧标记会过期。\n\n"+(F.uiConflict()?"军情键已冲突，请改绑。":"军情键可在 MSU 设置中绑定。"),"intel");
+    F.uiLine(m,"intro","战区军情","["+keys+"]　查看情报与行动","点击大地图上的军情按钮即可使用。选择一条消息查看来源、时限和建议。定位只移动视角，追踪置顶最新目击，不会自动行军。没有新消息时，旧标记会过期。\n\n"+(F.uiConflict()?"军情键已冲突，请改绑。":"军情键可在 MSU 设置中绑定。"),"intel");
     F.uiLine(m,"book",S.isActive()?"亡者账簿":"坐骑整备","["+book+"]　打开或关闭",S.isActive()?"亡者营地首页可切换到军情页，返回后继续查账。坐骑整备提供装备对比、确定与撤销。":"拥有坐骑、鞍甲、待领坐骑或已骑乘的队员时可打开整备。换装后确定生效，撤销放弃草稿。","available");
     F.uiLine(m,"town","攻城与领地","["+assault+"]　靠近城镇至 1 格内","在城镇或相邻格打开攻城预览或领地管理。查看不宣战。要塞使用原有入口。受管设施请从据点页查看。","sites");
     if (S.isActive()) F.uiLine(m,"command","巡逻队军令","["+patrol+"]　靠近队伍至 2 格内","可征调或归建。付费队预付 300 克朗和 1 防腐尸骸。军事贡赋免付 7 天，仍占名额。"+(S.patrolSharesConquestKey()?"当前与攻城共用快捷键，同页分组显示。":"当前与攻城分别绑定。"),"military");
@@ -170,7 +170,7 @@ F.addSignal <- function( m,n )
 };
 B.news <- function( m,w )
 {
-    m.hint="情报只覆盖已确认的地点和最近目击。追踪不会让战团自动行军。";
+    m.hint="仅显示已知地点和近期目击。";
     for (local pass=0;pass<=1;++pass)
     for (local i=F.D.News.len()-1;i>=0 && m.rows.len()<60;--i)
     {
@@ -384,6 +384,15 @@ F.uiTown <- function( m,s,near )
     local title=own?"管理领地":"攻城预览", spec=S.conquestSpec(s);
     local body=own?"己方领地。"+(spec.Governed?"治理方式　"+spec.Label:"")+"\n战团、首都与维修专款分别结算。":
         "只打开攻城预览。查看驻军、预计增援与地形后，再决定是否宣战。";
+    if (own && !spec.Undead)
+    {
+        body+="\n繁荣度 "+C.getProsperity(s)+"/"+C.MaxProsperity;
+        if (C.getProsperity(s)<C.MaxProsperity)
+        {
+            body+="　贸易 "+f.getAsInt("ConquestTrade")+"/6";
+            if (f.getAsInt("ConquestNextTrade")>this.D.Day) body+="\n下次贸易提升最早第 "+f.getAsInt("ConquestNextTrade")+" 天";
+        }
+    }
     if (h!=null && !own) body+="\n"+this.uiTroops(s);
     local row=this.uiLine(m,"town."+uid,s.getName(),"城镇 · 距离 "+d+" 格",body,h!=null?this.siteIcon(h):own?"sites":"siege",d,99999,"城镇");
     this.uiButton(row,title,function()

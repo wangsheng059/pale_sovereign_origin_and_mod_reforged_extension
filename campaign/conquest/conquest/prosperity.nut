@@ -69,3 +69,98 @@
 	local d = ::Math.round((_mult - 1.0) * 100);
 	return (d > 0 ? "+" : "") + d + "%";
 }
+
+// Civilian journeys grant credit only at the destination, once per party.
+// The six-point batch waits out the local cooldown; contracts stay independent.
+local C = ::Conquest;
+C.tradeOpen <- function(town)
+{
+    if (!this.canTarget(town) || this.isBesieged(town) || town.hasSituation("situation.besieged")) return false;
+    local flags = town.getFlags();
+    return flags.get("IsMainBase") != true && flags.get("PaleConquestPending") != true
+        && ["undead_city","border_keep","gilded_necropolis","goblin_necropolis"].find(flags.get("ConquestRole")) == null;
+};
+C.tradeCredit <- function(town, amount, day)
+{
+    local flags = town.getFlags();
+    if (this.getProsperity(town) >= this.MaxProsperity)
+    {
+        flags.remove("ConquestTradeDue");
+        flags.remove("ConquestTrade");
+        return;
+    }
+    if (!this.tradeOpen(town))
+    {
+        if (flags.has("ConquestTradeDue")) flags.set("ConquestTradeDue", day + 1);
+        return;
+    }
+    local balance = flags.getAsInt("ConquestTrade") + amount;
+    local next = flags.getAsInt("ConquestNextTrade");
+    if (balance >= 6 && day >= next)
+    {
+        local prosperity = this.getProsperity(town) + 1;
+        flags.set("ConquestProsperity", prosperity);
+        balance = prosperity == this.MaxProsperity ? 0 : balance - 6;
+        flags.set("ConquestNextTrade", day + 10);
+        flags.remove("ConquestTradeDue");
+    }
+    else if (balance >= 6) flags.set("ConquestTradeDue", next);
+    flags.set("ConquestTrade", ::Math.min(6, balance));
+};
+
+local function trackJourney(script, points)
+{
+    C.HookMod.hook("scripts/factions/actions/" + script, function(q)
+    {
+        q.onExecute = @(__original) function(_faction)
+        {
+            local dest = this.m.Dest, start = this.m.Start, before = {};
+            if (dest == null || start == null || ::MSU.isNull(dest) || ::MSU.isNull(start) || dest.getID() == start.getID())
+                return __original(_faction);
+            foreach (party in _faction.getUnits()) if (party != null && !::MSU.isNull(party)) before[party.getID()] <- true;
+            local result = __original(_faction);
+            foreach (party in _faction.getUnits())
+            {
+                if (party == null || ::MSU.isNull(party) || party.getID() in before || !party.isParty()) continue;
+                local f = party.getFlags();
+                if (f.has("FH_Cargo") || (f.get("IsCaravan") == true) != (points == 2)) continue;
+                foreach (order in party.getController().getOrders())
+                {
+                    if (order.ClassName != "move_order" || order.m.TargetTile == null || order.m.TargetTile.ID != dest.getTile().ID) continue;
+                    f.set("ConquestTradeDest", dest.getID());
+                    f.set("ConquestTradeValue", points);
+                    break;
+                }
+            }
+            return result;
+        };
+    });
+}
+trackJourney("send_caravan_action", 2);
+trackJourney("send_peasants_action", 1);
+
+local function finishJourney(script, points)
+{
+    C.HookMod.hook("scripts/ai/world/orders/" + script, function(q)
+    {
+        q.onExecute = @(__original) function(_entity, _hasChanged)
+        {
+            local f = _entity.getFlags();
+            if (f.getAsInt("ConquestTradeValue") != points || f.has("FH_Cargo"))
+                return __original(_entity, _hasChanged);
+            local town = ::World.getEntityByID(f.getAsInt("ConquestTradeDest"));
+            if (town == null || ::MSU.isNull(town) || !town.isAlive() || !::isKindOf(town, "settlement")
+                || !_entity.isAlive() || _entity.getTile().ID != town.getTile().ID)
+                return __original(_entity, _hasChanged);
+            local result = __original(_entity, _hasChanged);
+            if (result || ::MSU.isNull(_entity) || !_entity.isAlive())
+            {
+                if (!::MSU.isNull(_entity)) f.remove("ConquestTradeValue");
+                C.tradeCredit(town, points, ::World.getTime().Days);
+            }
+            return result;
+        };
+    });
+}
+finishJourney("unload_order", 2);
+finishJourney("despawn_order", 1);

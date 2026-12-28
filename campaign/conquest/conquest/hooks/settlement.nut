@@ -28,6 +28,8 @@
 
 		if (!this.m.IsActive) return;
 		local flags = this.getFlags(), key = flags.get("ConquestBuild");
+        if (flags.has("ConquestTradeDue") && ::World.getTime().Days >= flags.getAsInt("ConquestTradeDue"))
+            ::Conquest.tradeCredit(this, 0, ::World.getTime().Days);
 		// A work order cannot finish until its due day. Resolve its definition
 		// only then, including if the calendar has advanced by several days.
 		if (key != false && key != "" && ::World.getTime().Days >= flags.get("ConquestBuildDay"))

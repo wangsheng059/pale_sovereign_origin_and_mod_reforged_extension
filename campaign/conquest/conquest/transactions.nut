@@ -232,6 +232,8 @@ C.commitOwner <- function( _s, _old, _new, _txID, _cause )
     f.set("FH_PreviousOwner", _old);
     f.set("FH_Owner", _new);
     f.set("FH_Epoch", epoch);
+    f.remove("ConquestTrade");
+    f.remove("ConquestTradeDue");
     f.set("FH_Cause", _cause);
     f.set("FH_TransferID", _txID);
     f.set("FH_TransferStep", 0);
