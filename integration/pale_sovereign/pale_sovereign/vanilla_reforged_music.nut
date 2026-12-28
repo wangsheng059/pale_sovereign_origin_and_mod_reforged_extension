@@ -1,7 +1,6 @@
-// Vanilla and Reforged music refresh (22/30 instrumental Lyria 4 tracks completed;
-// remaining 8 worldmap/town tracks deferred due to API monthly spending cap rate limit).
+// Vanilla and Reforged music refresh (all 30 instrumental Lyria 4 tracks).
 // Replaces repetitive small pools and misassigned OrientalCityStateTracks;
-// idempotently mixes new tracks into larger battle and overworld pools.
+// idempotently mixes new tracks into larger battle, worldmap, and settlement pools.
 
 local function setPool( _key, _tracks )
 {
@@ -53,7 +52,7 @@ local function appendUnique( _key, _tracks )
         "music/oriental_battle_new_02.ogg"
     ]);
 
-    // Mix-ins to freshen high-frequency combat and overworld pools.
+    // Mix-ins to freshen high-frequency combat, overworld, and town pools.
     appendUnique("ArenaTracks", [
         "music/arena_new_01.ogg",
         "music/arena_new_02.ogg"
@@ -79,7 +78,29 @@ local function appendUnique( _key, _tracks )
         "music/goblins_new_01.ogg"
     ]);
     appendUnique("WorldmapTracks", [
-        "music/worldmap_north_new_01.ogg"
+        "music/worldmap_north_new_01.ogg",
+        "music/worldmap_north_new_02.ogg"
+    ]);
+    appendUnique("WorldmapTracksGreaterEvil", [
+        "music/worldmap_crisis_new_01.ogg",
+        "music/worldmap_crisis_new_02.ogg"
+    ]);
+    appendUnique("WorldmapTracksSouth", [
+        "music/worldmap_south_new_01.ogg",
+        "music/worldmap_south_new_02.ogg"
+    ]);
+    appendUnique("WorldmapTracksGreaterEvilSouth", [
+        "music/worldmap_crisis_new_01.ogg",
+        "music/worldmap_crisis_new_02.ogg"
+    ]);
+    appendUnique("VillageTracks", [
+        "music/village_new_01.ogg"
+    ]);
+    appendUnique("CityTracks", [
+        "music/city_new_01.ogg"
+    ]);
+    appendUnique("StrongholdTracks", [
+        "music/stronghold_new_01.ogg"
     ]);
 
     // Refresh RF Draugr faction reference if already instantiated.
