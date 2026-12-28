@@ -1,4 +1,4 @@
-// 先锋印·破阵者：移动疲劳 -50%；每回合首杀回复 4 行动点并让下一次移动免疫控制区；远程防御归零；持盾时失效
+// 先锋印·破阵者：移动疲劳 -50%；每回合首杀回复 2 行动点并让下一次移动免疫控制区；远程防御归零；持盾时失效
 this.bgp_seal_vanguard_effect <- ::inherit("scripts/skills/skill", {
 	m = {
 		IsInactive = false,
@@ -31,7 +31,7 @@ this.bgp_seal_vanguard_effect <- ::inherit("scripts/skills/skill", {
 			return ret;
 		}
 		ret.push({ id = 10, type = "text", icon = "ui/icons/fatigue.png", text = "移动消耗的疲劳 " + ::MSU.Text.colorPositive("-50%") });
-		ret.push({ id = 11, type = "text", icon = "ui/icons/action_points.png", text = "每回合第一次击杀回复 " + ::MSU.Text.colorPositive("4") + " 行动点，本回合内下一次移动免疫控制区" + (this.m.KillUsed ? "（本回合已用）" : "") });
+		ret.push({ id = 11, type = "text", icon = "ui/icons/action_points.png", text = "每回合第一次击杀回复 " + ::MSU.Text.colorPositive("2") + " 行动点，本回合内下一次移动免疫控制区" + (this.m.KillUsed ? "（本回合已用）" : "") });
 		if (this.m.HasZOC)
 			ret.push({ id = 12, type = "text", icon = "ui/icons/special.png", text = ::MSU.Text.colorPositive("破阵已激活：本回合内下一次移动免疫控制区") });
 		ret.push({ id = 13, type = "text", icon = "ui/icons/ranged_defense.png", text = ::MSU.Text.colorNegative("远程防御归零") });
@@ -65,9 +65,9 @@ this.bgp_seal_vanguard_effect <- ::inherit("scripts/skills/skill", {
 			return;
 		this.m.KillUsed = true;
 		this.m.HasZOC = true;
-		::BGP.restoreAP(actor, 4);
+		::BGP.restoreAP(actor, 2);
 		actor.setDirty(true);
-		::BGP.log(actor, "破阵！回复 4 行动点");
+		::BGP.log(actor, "破阵！回复 2 行动点");
 	}
 
 	function onMovementFinished( _tile )

@@ -2,9 +2,9 @@
 
 [中文说明](README.zh-CN.md)
 
-A **Battle Brothers** (`1.5.2.3` GOG) mod collection built around the **Pale Sovereign** necromancer origin, **Reforged 0.9.3** extensions, custom artwork, and a universal AlphaZero-style tactical Autopilot AI.
+A **Battle Brothers** (`1.5.2.3` GOG) mod collection built around the **Pale Sovereign** necromancer origin, **Reforged 0.10.0** extensions, custom artwork, and a universal AlphaZero-style tactical Autopilot AI.
 
-**V6.0 requires a new campaign.** Use Battle Brothers GOG 1.5.2.3 with Reforged 0.9.3, MSU 1.9.0 and Modern Hooks 0.7.0. Download the complete pack from [GitHub Releases](https://github.com/wangsheng059/pale_sovereign_origin_and_mod_reforged_extension/releases). [Readme.txt](Readme.txt) contains the Chinese installation guide and changelog.
+**V6.0 requires a new campaign.** Use Battle Brothers GOG 1.5.2.3 with Reforged 0.10.0, MSU 1.9.0 and Modern Hooks 0.7.0. Download the complete pack from [GitHub Releases](https://github.com/wangsheng059/pale_sovereign_origin_and_mod_reforged_extension/releases). [Readme.txt](Readme.txt) contains the Chinese installation guide and changelog.
 
 ## Highlights
 
@@ -21,6 +21,7 @@ A **Battle Brothers** (`1.5.2.3` GOG) mod collection built around the **Pale Sov
   - **Impact damage** uses the mass of mount, rider and equipment against the defender’s effective mass. Frontal impact scales by the attacker's share of combined effective mass. Equal masses retain 50% of base impact. Large, giant and colossal size classes use base masses of 60, 185 and 270. Battle Forged adds 35% of worn helmet and body armor weight to the unit’s own mass in both directions. Shieldwall or Hold Steady increases defensive mass by 35% once. A 120° flank halves resistance and a 180° rear attack removes it. The weapon attack resolves separately.
 - **Campaign scaling** starts after day 30 for the Pale Sovereign. The default curve accelerates on day 50. Normal enemy spawn budgets gain 95%, 133% and 164% on days 100, 200 and 350. Contracts use 75% of the increase. The soft cap moves from 900 to 1,188, with 40% of the excess retained. Factions draw on real supplies to strengthen the infantry line. Camps replenish local patrols towards a world target of 126 active parties by day 100.
 - **Art and interface** include revised cavalry, airborne beasts, barding and wrecks. The mentor, permanent undead and Soulbound now appear in origin-specific scenes. The archive includes 111 loading screens and 210 event banners. The MSU settings pages have expanded Chinese localization.
+- **Bosses and pets**. Northern and southern commanders now have distinct battlefield orders. Watch for Flamewing’s adjacent burn and second phase. Tamed and soulbound pets keep their innate actions and earned traits while losing enemy perks.
 - **Tactical autopilot** supports every origin. Choose the built-in Plan A or the optional Plan B server. V6.0 keeps the Gen 92 model weights and updates simulation parameters for mount traits, wing injuries and aerial attacks. Earlier benchmark results apply to their original rulesets.
 
 ## Autopilot AI (All Origins)
@@ -65,7 +66,7 @@ Prebuilt packages and the Art Archive PDF are published in [GitHub Releases](htt
 
 - **V6.0 playable modpack** includes 18 mod ZIPs, the Chinese localization, launchers and the standalone backend. Move the previous mods aside and install the launchers and the full `plan_b_ai` folder together. Use `启动战场兄弟_含AI后端.bat` to start both programs or `bb-launcher-gog.exe` for the game alone. Start a new campaign.
 - **Optional soundtrack** includes 107 tracks. Place `zz_local_soundtrack.zip` intact in the game's `data` folder alongside the 18 V6.0 packages. It works without the older music mod. To return to your previous music, exit the game and remove the soundtrack ZIP.
-- **Art Archive PDF** includes 3,531 assets across 272 pages with a clickable table of contents and an embedded file index. Feedback details are in `亡灵主宰mod反馈地址.txt` at the root of the package.
+- **Art Archive PDF** includes 3,552 assets across 273 pages with a clickable table of contents and an embedded file index. Feedback details are in `亡灵主宰mod反馈地址.txt` at the root of the package.
 - **AI Technical Reports (PDF)**: Earlier technical report PDFs remain available in previous GitHub Releases.
 
 ## Repository Layout

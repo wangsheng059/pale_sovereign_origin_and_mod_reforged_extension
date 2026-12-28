@@ -1,7 +1,7 @@
 this.perk_bgp_blood_sacrifice <- ::inherit("scripts/skills/skill", {
 	m = {
 		Stacks = 0,
-		DamagePerStack = 0.15
+		DamagePerStack = 0.06
 	},
 	function create()
 	{
@@ -52,6 +52,7 @@ this.perk_bgp_blood_sacrifice <- ::inherit("scripts/skills/skill", {
 		if (_targetEntity == null || _targetEntity.isAlliedWith(actor))
 			return;
 
+		if (this.m.Stacks >= 5) return;
 		this.m.Stacks++;
 		::BGP.log(actor, "献上血祭，伤害提高到 " + ::MSU.Text.colorizeMult(1.0 + this.m.Stacks * this.m.DamagePerStack));
 	}

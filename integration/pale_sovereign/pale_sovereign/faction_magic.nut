@@ -102,6 +102,13 @@ F.addBehavior <- function( a )
 F.bestSkill <- function( a, opponents )
 {
     local self = a.getTile(), sk = a.getSkills(), best = null, points = 0;
+    foreach (id in ["actives.pale_fh_marshal_rally","actives.pale_fh_vizier_decree"])
+    {
+        local order=sk.getSkillByID(id);
+        if(order==null || !order.isUsable() || !order.isAffordable() || opponents.len()==0) continue;
+        local n=order.allies(a).len();
+        if(n>=2 || n==1 && a.getHitpointsPct()<0.5) return {Skill=order,Target=self,Score=220+10*n};
+    }
     foreach (id in ["pale_court_mist","pale_bat_tide","pale_dark_swarm","pale_giant_spider_bite","pale_giant_spider_web"])
     {
         local skill = sk.getSkillByID("actives." + id);

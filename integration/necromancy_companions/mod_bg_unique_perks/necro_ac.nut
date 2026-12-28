@@ -1061,34 +1061,7 @@
 // keeping only species racial passives, innate natural attacks/auras/spells, gear skills, and level-up learned quirks.
 ::BGP.NecroPet.stripNonRacialSkills <- function( _e )
 {
-	if (_e == null)
-		return;
-	try
-	{
-		local skills = _e.getSkills();
-		skills.removeByType(::Const.SkillType.Perk);
-		foreach (sid in [
-			"actives.footwork",
-			"actives.rotation",
-			"actives.recover",
-			"actives.adrenaline",
-			"actives.indomitable",
-			"actives.rally_the_troops",
-			"actives.taunt",
-			"actives.throw_dirt",
-			"effects.dodge",
-			"trait.huge"
-		])
-		{
-			if (skills.hasSkill(sid))
-				skills.removeByID(sid);
-		}
-		skills.update();
-	}
-	catch (e)
-	{
-		::logError("mod_bg_unique_perks: 清理死灵宠物非种族技能失败: " + e);
-	}
+	if (_e != null) ::AC_PH_Compat.stripEnemySkills(_e);
 }
 
 // 放出时：基础属性换成配件里的（含升级成长），加特质和特质对应的 AI 行为；

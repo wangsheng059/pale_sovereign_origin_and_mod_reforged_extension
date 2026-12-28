@@ -798,7 +798,7 @@ if ("heal" in ::BGP)
         try
         {
             if (_amount > 0 && S.isSuppressedByCrusaderT4Aura(_a))
-                _amount = ::Math.max(1, ::Math.round(_amount * 0.65));
+                _amount = ::Math.max(1, ::Math.round(_amount * 0.75));
         }
         catch (e) {}
         return baseCrusaderBGPHeal(_a, _amount);
@@ -813,7 +813,7 @@ if (("Necro" in ::BGP) && ("restoreFlatArmor" in ::BGP.Necro))
         try
         {
             if (_amount > 0 && S.isSuppressedByCrusaderT4Aura(_actor))
-                _amount = ::Math.max(1, ::Math.round(_amount * 0.65));
+                _amount = ::Math.max(1, ::Math.round(_amount * 0.75));
         }
         catch (e) {}
         return baseCrusaderRestoreArmor(_actor, _amount);
@@ -828,7 +828,7 @@ S.Mod.hook("scripts/skills/racial/vampire_racial", function(q)
         {
             local actor = this.getContainer().getActor();
             if (_damageInflictedHitpoints > 0 && S.isSuppressedByCrusaderT4Aura(actor))
-                _damageInflictedHitpoints = ::Math.max(1, ::Math.round(_damageInflictedHitpoints * 0.65));
+                _damageInflictedHitpoints = ::Math.max(1, ::Math.round(_damageInflictedHitpoints * 0.75));
         }
         catch (e) {}
         return __original(_skill, _targetEntity, _bodyPart, _damageInflictedHitpoints, _damageInflictedArmor);

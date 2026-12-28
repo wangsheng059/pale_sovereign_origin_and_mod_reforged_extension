@@ -293,3 +293,40 @@ S.playCrusaderSkillFX <- function( _key, _userTile, _targetTile = null, _extra =
         }
     }
 };
+
+// One short, visibility-gated cue per action. No emitters on passive property refresh.
+S.playBalanceFX <- function(kind,tile)
+{
+    if(!canPlayTile(tile)) return;
+    switch(kind)
+    {
+        case "break":
+            radialBurst(tile,["pale_cfx_crimson_spark","pale_cfx_ember"],22,"ff5923f0","ffc759ec",0.35,0.76,48,116,55);
+            risingMotes(tile,["pale_cfx_ember"],10,"ff892ad8","ffc468f0",0.28,0.54,38,72,105);
+            break;
+        case "burn":
+            risingMotes(tile,["pale_cfx_ember"],5,"ff5223de","ffbc56d0",0.22,0.40,22,42);
+            break;
+        case "frost":
+            radialBurst(tile,["pale_cfx_mote"],6,"89c6ffcc","dcffffff",0.24,0.39,20,48);
+            break;
+        case "dive":
+            radialBurst(tile,["pale_cfx_purify_wisp","pale_cfx_mote"],12,"a9cbffcf","f5fafcff",0.23,0.54,45,94);
+            break;
+        case "snipe":
+            radialBurst(tile,["pale_cfx_ember"],7,"ffb93bdb","fff4b9fa",0.23,0.45,23,60);
+            break;
+        case "marshal":
+            radialBurst(tile,["pale_cfx_mote"],13,"eed694df","fffbe0fa",0.30,0.48,38,94);
+            break;
+        case "decree":
+            radialBurst(tile,["pale_cfx_ember"],13,"e79345db","ffe594ef",0.30,0.48,38,94);
+            break;
+        case "rally":
+            risingMotes(tile,["pale_cfx_mote"],4,"a4c8f9de","fff6caec",0.23,0.37,24,48);
+            break;
+        case "haste":
+            risingMotes(tile,["pale_cfx_ember"],4,"e4a44cdb","ffdd95e0",0.23,0.37,24,48);
+            break;
+    }
+};

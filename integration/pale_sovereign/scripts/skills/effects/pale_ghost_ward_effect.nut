@@ -16,7 +16,7 @@ this.pale_ghost_ward_effect <- ::inherit("scripts/skills/skill", {
     function create()
     {
         this.m.ID = "effects.pale_ghost_ward";
-        this.m.Name = "物理抗性";
+        this.m.Name = "物理护盾";
         this.m.Description = "物理伤害减半，与轻灵、稳健等减伤相乘。护盾耗尽后仍有 50% 物理抗性。法术、火焰、寒冰、雷电、精神与神圣伤害、药瓶爆炸和持续伤害不受这项抗性影响。附魔武器的物理和元素伤害分别结算。";
         this.m.Icon = "skills/pale_ghost_ward_status.png";
         this.m.IconDisabled = "skills/pale_ghost_ward_status_sw.png";
@@ -92,7 +92,7 @@ this.pale_ghost_ward_effect <- ::inherit("scripts/skills/skill", {
             if (actor.getSkills().hasSkill("trait.pale_ghost_mist_shield")) actor.getSkills().update();
             actor.setDirty(true);
             if (!actor.isHiddenToPlayer())
-                ::Tactical.EventLog.log(::Const.UI.getColorizedEntityName(actor) + " 凝结了 1 层【物理抗性】（当前 " + this.m.Charges + " 层）");
+                ::Tactical.EventLog.log(::Const.UI.getColorizedEntityName(actor) + " 凝结了 1 层【物理护盾】（当前 " + this.m.Charges + " 层）");
         }
         return true;
     }
@@ -191,7 +191,7 @@ this.pale_ghost_ward_effect <- ::inherit("scripts/skills/skill", {
         actor.setDirty(true);
         if (!actor.isHiddenToPlayer())
         {
-            ::Tactical.EventLog.log(::Const.UI.getColorizedEntityName(actor) + " 的【物理抗性】化去了此次物理攻击（剩余 " + this.m.Charges + " 层）");
+            ::Tactical.EventLog.log(::Const.UI.getColorizedEntityName(actor) + " 的【物理护盾】化去了此次物理攻击（剩余 " + this.m.Charges + " 层）");
             if (this.m.SoundOnUse.len() > 0)
                 ::Sound.play(this.m.SoundOnUse[::Math.rand(0, this.m.SoundOnUse.len() - 1)], ::Const.Sound.Volume.Skill * 0.85, actor.getPos());
             if (actor.isPlacedOnMap())

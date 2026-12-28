@@ -57,13 +57,13 @@ this.pale_crusader_aura_receiver_effect <- ::inherit("scripts/skills/skill", {
             return [
                 { id = 1, type = "title", text = "净世圣域庇护" },
                 { id = 2, type = "description", text = "受大审判官或红衣主教的净世圣域笼罩。" },
-                { id = 10, type = "text", icon = "ui/icons/bravery.png", text = "决心 +28，近战防御 +9，远程防御 +9，受总伤害 −5%，失败士气 50% 重掷，对亡灵伤害 +15%" }
+                { id = 10, type = "text", icon = "ui/icons/bravery.png", text = "决心 +15，近战防御 +5，远程防御 +5，失败士气 50% 重掷，对亡灵伤害 +8%" }
             ];
         }
         return [
             { id = 1, type = "title", text = "祝圣祈祷庇护" },
             { id = 2, type = "description", text = "受圣教牧师的祈祷光环笼罩。" },
-            { id = 10, type = "text", icon = "ui/icons/bravery.png", text = "决心 +18，近战防御 +6，远程防御 +6，抗恐决心 +12，对亡灵伤害 +10%，回合初消除 1 层流血" }
+            { id = 10, type = "text", icon = "ui/icons/bravery.png", text = "决心 +10，近战防御 +3，远程防御 +3，抗恐决心 +8，对亡灵伤害 +5%，回合初消除 1 层流血" }
         ];
     }
 
@@ -73,20 +73,20 @@ this.pale_crusader_aura_receiver_effect <- ::inherit("scripts/skills/skill", {
         if (this.m.ActiveTier == 4)
         {
             this.m.Icon = "skills/pale_crusader_aura_t4.png";
-            _properties.Bravery += 28;
-            _properties.MeleeDefense += 9;
-            _properties.RangedDefense += 9;
-            _properties.DamageReceivedTotalMult *= 0.95;
+            _properties.Bravery += 15;
+            _properties.MeleeDefense += 5;
+            _properties.RangedDefense += 5;
+
             if (_properties.RerollMoraleChance < 50)
                 _properties.RerollMoraleChance = 50;
         }
         else if (this.m.ActiveTier == 3)
         {
             this.m.Icon = "skills/pale_crusader_aura_t3.png";
-            _properties.Bravery += 18;
-            _properties.MeleeDefense += 6;
-            _properties.RangedDefense += 6;
-            _properties.MoraleCheckBravery[::Const.MoraleCheckType.MentalAttack] += 12;
+            _properties.Bravery += 10;
+            _properties.MeleeDefense += 3;
+            _properties.RangedDefense += 3;
+            _properties.MoraleCheckBravery[::Const.MoraleCheckType.MentalAttack] += 8;
         }
     }
 
@@ -95,7 +95,7 @@ this.pale_crusader_aura_receiver_effect <- ::inherit("scripts/skills/skill", {
         if (this.m.ActiveTier == 0 || _skill == null || !_skill.isAttack() || _targetEntity == null)
             return;
         if (::PaleSovereign.isUndeadTarget(_targetEntity))
-            _properties.DamageTotalMult *= (this.m.ActiveTier == 4 ? 1.15 : 1.10);
+            _properties.DamageTotalMult *= (this.m.ActiveTier == 4 ? 1.08 : 1.05);
     }
 
     function onTurnStart()

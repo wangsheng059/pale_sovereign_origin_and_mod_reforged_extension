@@ -141,6 +141,8 @@ this.wild_wyvern_young <- ::inherit("scripts/entity/tactical/actor", {
                 BaseBrush = this.m.PaleFlightBrush
             });
         }
+        ::PaleSovereign.applySpecies(this,"wyvern_scales",["steel_brow", "overwhelm", "relentless", "rf_skirmisher"]);
+        this.m.Skills.update();
     }
 
     function onDeath( _killer, _skill, _tile, _fatalityType )

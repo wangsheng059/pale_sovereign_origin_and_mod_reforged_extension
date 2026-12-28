@@ -73,7 +73,7 @@ this.pale_follower_buffs_effect <- ::inherit("scripts/skills/skill", {
             if (ban >= 4)
                 lines.push(["ui/icons/regular_damage.png", "女妖（4 级）：攻击士气低于「稳定」的敌人时伤害 +10%"]);
             if (ban >= 6)
-                lines.push(["ui/icons/special.png", "女妖（6 级）：开局「物理抗性」受击免疫层数 +2"]);
+                lines.push(["ui/icons/special.png", "女妖（6 级）：开局「物理护盾」受击免疫层数 +2"]);
         }
 
         if (blood >= 3 && (S.isUndead(_actor) || S.isSoulbound(_actor)))

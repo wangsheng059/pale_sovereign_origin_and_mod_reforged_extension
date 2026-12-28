@@ -52,7 +52,7 @@ def stat_zip_dir(data):
 
 def desired_files(manifest, snapshot, profile, enable_groups):
     if profile == "original":
-        return {s["name"]: (snapshot / "packages" / s["name"], s["sha256"])
+        return {s["name"]: (snapshot / "packages" / s.get("archive", s["name"]), s["sha256"])
                 for s in manifest["sources"] if not s.get("modular_only")}
     build = ROOT / "dist" / profile
     report = json.loads((build / "deployment.json").read_text(encoding="utf-8"))
@@ -61,9 +61,10 @@ def desired_files(manifest, snapshot, profile, enable_groups):
     enabled = set(enable_groups or manifest["outputs"])
     if enabled - set(manifest["outputs"]):
         raise ValueError(f"Invalid output name: {enabled - set(manifest['outputs'])}")
-    desired = {s["name"]: (snapshot / "packages" / s["name"], s["sha256"])
+    desired = {s["name"]: (snapshot / "packages" / s.get("archive", s["name"]), s["sha256"])
                for s in manifest["sources"]
-               if s["output"] not in enabled and (profile == "modular" or not s.get("modular_only"))}
+               if s["output"] not in enabled and not (profile == "modular" and s.get("legacy_only"))
+               and (profile == "modular" or not s.get("modular_only"))}
     desired.update({name: (build / name, report["generated"][name]) for name in enabled})
     return desired
 

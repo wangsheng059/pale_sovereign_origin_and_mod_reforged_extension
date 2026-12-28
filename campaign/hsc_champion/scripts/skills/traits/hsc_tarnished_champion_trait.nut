@@ -101,8 +101,8 @@ this.hsc_tarnished_champion_trait <- this.inherit("scripts/skills/traits/charact
 		local en = this.isEN();
 		local undead = this.isUndeadBearer();
 		local victor = this.isDuelVictor();
-		local pctStr = victor ? "+10%" : "+5%";
-		local fatStr = victor ? "+4" : "+2";
+		local pctStr = victor ? "+7%" : "+5%";
+		local fatStr = "+2", directStr = victor ? "+6%" : "+5%";
 		local pos = this.Const.UI.Color.PositiveValue;
 		local neg = this.Const.UI.Color.NegativeValue;
 
@@ -178,8 +178,8 @@ this.hsc_tarnished_champion_trait <- this.inherit("scripts/skills/traits/charact
 				type = "text",
 				icon = "ui/icons/direct_damage.png",
 				text = en
-					? ("[color=" + pos + "]" + pctStr + "[/color] Armor Penetration")
-					: ("[color=" + pos + "]" + pctStr + "[/color] 穿甲伤害比例")
+					? ("[color=" + pos + "]" + directStr + "[/color] Armor Penetration")
+					: ("[color=" + pos + "]" + directStr + "[/color] 穿甲伤害比例")
 			}
 		];
 		if (!undead)
@@ -224,15 +224,15 @@ this.hsc_tarnished_champion_trait <- this.inherit("scripts/skills/traits/charact
 	function onUpdate( _properties )
 	{
 		local victor = this.isDuelVictor();
-		local statMult = victor ? 1.10 : 1.05;
+		local statMult = victor ? 1.07 : 1.05;
 		_properties.HitpointsMult *= statMult;
 		_properties.StaminaMult *= statMult;
 		_properties.MeleeSkillMult *= statMult;
 		_properties.RangedSkillMult *= statMult;
 		_properties.MeleeDefenseMult *= statMult;
 		_properties.RangedDefenseMult *= statMult;
-		_properties.FatigueRecoveryRate += (victor ? 4 : 2);
-		_properties.DamageDirectAdd += (victor ? 0.10 : 0.05);
+		_properties.FatigueRecoveryRate += 2;
+		_properties.DamageDirectAdd += (victor ? 0.06 : 0.05);
 		if (!this.isUndeadBearer() && !victor)
 			_properties.BraveryMult *= 0.75;
 	}

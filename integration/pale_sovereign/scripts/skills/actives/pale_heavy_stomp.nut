@@ -1,5 +1,5 @@
 this.pale_heavy_stomp <- ::inherit("scripts/skills/actives/pale_tier_attack", {
-    m = { Splash = null },
+    m = { Splash = null, UsedRound = -2 },
 
     function create()
     {
@@ -10,11 +10,17 @@ this.pale_heavy_stomp <- ::inherit("scripts/skills/actives/pale_tier_attack", {
         this.m.MaxRange = 1;
         this.m.DamageLow = 0;
         this.m.DamageHigh = 0;
-        this.m.ArmorEfficiency = 1.4;
-        this.m.DirectDamageMult = 0.45;
+        this.m.ArmorEfficiency = 1.15;
+        this.m.DirectDamageMult = 0.30;
         this.m.InjuriesOnBody = ::Const.Injury.BluntBody;
         this.m.InjuriesOnHead = ::Const.Injury.BluntHead;
         this.m.DamageType.add(::Const.Damage.DamageType.Blunt);
+    }
+
+    function onCombatStarted() { this.m.UsedRound = -2; }
+    function isUsable()
+    {
+        return this.m.UsedRound + 1 < ::Time.getRound() && this.skill.isUsable();
     }
 
     function getTooltip()
@@ -25,6 +31,8 @@ this.pale_heavy_stomp <- ::inherit("scripts/skills/actives/pale_tier_attack", {
             + ::Math.floor(actor.getHitpointsMax() / 4.0) + " + " + this.getArmorWeight(actor) + " = " + this.getStompDamage(actor) + "。" });
         ret.push({ id = 10, type = "text", icon = "ui/icons/special.png", text = "命中时使主目标眩晕 1 回合。主目标身旁随机一名敌人承受一半伤害并陷入踉跄。" });
         ret.push({ id = 11, type = "text", icon = "ui/icons/hitchance.png", text = "无视主目标一半的盾牌防御加成。" });
+        if (::Tactical.isActive() && this.m.UsedRound + 1 >= ::Time.getRound())
+            ret.push({id=14,type="text",icon="ui/icons/warning.png",text=::MSU.Text.colorNegative("冷却中，下次可在第 " + (this.m.UsedRound+2) + " 回合使用。")});
         return ret;
     }
 
@@ -74,6 +82,7 @@ this.pale_heavy_stomp <- ::inherit("scripts/skills/actives/pale_tier_attack", {
         if (!this.onVerifyTarget(_user.getTile(), _tile))
             return false;
         ::PaleSovereign.playBattleArt("launch", _user.getTile(), 6, 0.65);
+        this.m.UsedRound = ::Time.getRound();
         this.attackEntity(_user, _tile.getEntity());
         return true;
     }

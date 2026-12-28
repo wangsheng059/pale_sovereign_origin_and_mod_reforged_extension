@@ -47,7 +47,7 @@ def check_packages(data, snapshot, manifest, deep=False):
     source = deploy.read_json(snapshot / "active_source.json")
     if not source.get("origin") or installed != source.get("packages"):
         raise ValueError("Installed packages and source ledger disagree")
-    fixed = {s["name"]: s["sha256"] for s in manifest["sources"] if s["output"] not in manifest["outputs"]}
+    fixed = {s["name"]: s["sha256"] for s in manifest["sources"] if s["output"] not in manifest["outputs"] and not s.get("legacy_only")}
     expected = set(fixed) | set(manifest["outputs"])
     if expected != set(installed) or any(k.lower().startswith(("z_tmp_", "zz_tmp_")) for k in installed):
         raise ValueError(f"Unexpected package set: {sorted(expected ^ set(installed))}")

@@ -53,6 +53,16 @@ this.frost_eagle <- ::inherit("scripts/entity/tactical/actor", {
         this.m.PaleFlyerVariant = ::Math.rand(0, 3);
     }
 
+    function onMovementStep( _tile, _levelDifference )
+    {
+        return ::PaleSovereign.snowMovement(this,_tile,_levelDifference,false);
+    }
+
+    function onMovementUndo( _tile, _levelDifference )
+    {
+        return ::PaleSovereign.snowMovement(this,_tile,_levelDifference,true);
+    }
+
     function onInit()
     {
         this.actor.onInit();
@@ -78,15 +88,8 @@ this.frost_eagle <- ::inherit("scripts/entity/tactical/actor", {
         this.m.ActionPoints = b.ActionPoints;
         this.m.Hitpoints = b.Hitpoints;
         this.m.CurrentProperties = clone b;
-        local apCosts = clone ::Const.DefaultMovementAPCost;
-        local fatCosts = clone ::Const.DefaultMovementFatigueCost;
-        if ("Snow" in ::Const.Tactical.TerrainType)
-        {
-            apCosts[::Const.Tactical.TerrainType.Snow] = 2;
-            fatCosts[::Const.Tactical.TerrainType.Snow] = 4;
-        }
-        this.m.ActionPointCosts = apCosts;
-        this.m.FatigueCosts = fatCosts;
+        this.m.ActionPointCosts = clone ::Const.DefaultMovementAPCost;
+        this.m.FatigueCosts = clone ::Const.DefaultMovementFatigueCost;
 
         this.addSprite("socket").setBrush("bust_base_beasts");
         local body = this.addSprite("body");
@@ -127,6 +130,8 @@ this.frost_eagle <- ::inherit("scripts/entity/tactical/actor", {
         }
         this.m.BaseProperties.Reach = 7;
         this.m.CurrentProperties.Reach = 7;
+        ::PaleSovereign.applySpecies(this,"frost_eagle",[]);
+        this.m.Skills.update();
     }
 
     function makeMiniboss()

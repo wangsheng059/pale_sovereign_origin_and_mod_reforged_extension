@@ -115,6 +115,8 @@ this.pale_barrow_crows <- ::inherit("scripts/entity/tactical/actor", {
             });
         }
         this.m.Skills.removeByID("actives.pale_beast_charge");
+        ::PaleSovereign.applySpecies(this,"barrow_crows",[]);
+        this.m.Skills.update();
     }
 
     function onDamageReceived( _attacker, _skill, _hitInfo )

@@ -51,12 +51,15 @@ this.wild_giant_spider <- ::inherit("scripts/entity/tactical/actor", {
         foreach (path in ["actives/pale_giant_spider_bite","actives/pale_giant_spider_web","racial/pale_giant_spider","perks/perk_backstabber","perks/perk_fast_adaption"])
             ::PaleSovereign.FH.giveSkill(this,path);
         ::PaleSovereign.FH.addBehavior(this);
+        ::PaleSovereign.applySpecies(this,"",["crippling_strikes", "overwhelm", "dodge", "hold_out", "rf_through_the_gaps"]);
+        this.m.Skills.update();
     }
     function makeMiniboss()
     {
         if (!this.actor.makeMiniboss()) return false;
         this.getSprite("miniboss").setBrush("bust_miniboss");
         this.getFlags().set("PaleWasChampion",true);
+        ::PaleSovereign.applySpecies(this,"",["nimble","head_hunter"]);
         this.m.Skills.update();
         return true;
     }

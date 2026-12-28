@@ -28,7 +28,7 @@ this.pale_tier_status <- ::inherit("scripts/skills/skill", {
                 break;
             case "dead_command":
                 this.m.Name = "号令亡魂";
-                this.m.Description = "骷髅王的号令在骨缝间回响。近战技能 +5，对敌人造成的伤害 +10%。";
+                this.m.Description = "骷髅王的号令在骨缝间回响。近战技能 +3，对敌人造成的伤害 +6%。";
                 break;
             case "stench":
                 this.m.Name = "腐臭";
@@ -49,7 +49,7 @@ this.pale_tier_status <- ::inherit("scripts/skills/skill", {
                 _properties.MeleeDefense -= 5;
                 break;
             case "dead_command":
-                _properties.MeleeSkill += 5;
+                _properties.MeleeSkill += 3;
                 break;
             case "stench":
                 _properties.Bravery -= 5;
@@ -61,7 +61,7 @@ this.pale_tier_status <- ::inherit("scripts/skills/skill", {
     {
         if (this.m.Kind == "dead_command" && _skill.isAttack()
             && (_target == null || !_target.isAlliedWith(this.getContainer().getActor())))
-            _properties.DamageTotalMult *= 1.1;
+            _properties.DamageTotalMult *= 1.06;
     }
 
     function onRefresh()

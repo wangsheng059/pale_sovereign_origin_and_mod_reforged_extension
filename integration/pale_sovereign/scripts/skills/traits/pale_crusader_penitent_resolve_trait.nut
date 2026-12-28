@@ -16,8 +16,8 @@ this.pale_crusader_penitent_resolve_trait <- ::inherit("scripts/skills/traits/ch
             { id = 1, type = "title", text = this.getName() },
             { id = 2, type = "description", text = this.getDescription() },
             { id = 10, type = "text", icon = "ui/icons/special.png", text = "受难蓄势：每闪避 1 次近战攻击或承受 1 次生命伤害叠 1 层【苦修印记】（上限 4 层：每层受伤 −3%、近战穿甲 +3%、近战伤害 +4%）" },
-            { id = 11, type = "text", icon = "ui/icons/melee_defense.png", text = "圣戒反震：闪避相邻 1 格敌人的近战攻击时，令攻击者承受 +6 疲劳且下一次攻击前近战技能 −5" },
-            { id = 12, type = "text", icon = "ui/icons/bravery.png", text = "殉道死战：生命低于 50% 时免疫溃逃且近战伤害 +20%" }
+            { id = 11, type = "text", icon = "ui/icons/melee_defense.png", text = "圣戒反震：闪避相邻 1 格敌人的近战攻击时，令攻击者承受 +4 疲劳且下一次攻击前近战技能 −5" },
+            { id = 12, type = "text", icon = "ui/icons/bravery.png", text = "殉道死战：生命低于 50% 时免疫溃逃且近战伤害 +12%" }
         ];
     }
 
@@ -46,7 +46,7 @@ this.pale_crusader_penitent_resolve_trait <- ::inherit("scripts/skills/traits/ch
         local actor = this.getContainer().getActor();
         if (actor != null && !::MSU.isNull(actor) && actor.getHitpointsPct() < 0.5)
         {
-            _properties.MeleeDamageMult *= 1.20;
+            _properties.MeleeDamageMult *= 1.12;
             try
             {
                 if (_properties.MV_ForbiddenMoraleStates.find(::Const.MoraleState.Fleeing) == null)
@@ -69,7 +69,7 @@ this.pale_crusader_penitent_resolve_trait <- ::inherit("scripts/skills/traits/ch
             return;
         if (actor.getTile().getDistanceTo(_attacker.getTile()) == 1)
         {
-            _attacker.setFatigue(::Math.min(_attacker.getFatigueMax(), _attacker.getFatigue() + 6));
+            _attacker.setFatigue(::Math.min(_attacker.getFatigueMax(), _attacker.getFatigue() + 4));
             local daze = _attacker.getSkills().getSkillByID("effects.pale_crusader_recoil_daze");
             if (daze == null)
             {

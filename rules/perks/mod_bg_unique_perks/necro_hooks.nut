@@ -187,9 +187,12 @@
 	{
 		if (this.m.BGP_Will == null)
 			return __original(_properties);
-		local ms = _properties.MeleeSkill;
+		local ms = _properties.MeleeSkill, md = _properties.MeleeDefense, rd = _properties.RangedDefense, init = _properties.Initiative;
 		local snap = ::BGP.Necro.snapKeys(_properties, ::BGP.Necro.DamageMultKeys);
 		__original(_properties);
+		_properties.MeleeDefense = md + 6;
+		_properties.RangedDefense = rd + 6;
+		_properties.Initiative = init + 30;
 		_properties.MeleeSkill = ms + ::BGP.Necro.WillScale.PossessMeleeSkill(this.m.BGP_Will);
 		::BGP.Necro.rescaleKeys(_properties, snap, 1.0 - ::BGP.Necro.WillScale.PossessReduction(this.m.BGP_Will) / 100.0);
 	}
@@ -218,6 +221,9 @@
 					continue;
 				if (row.id == 11)
 					row.text = ::MSU.Text.colorPositive("+" + ::BGP.Necro.WillScale.PossessMeleeSkill(w)) + " 近战技能（W = 施放者决心 − " + ::BGP.Necro.WillOffset + " = " + w + "）";
+				else if ("text" in row && row.text.find("近战防御")!=null) row.text="+6 近战防御";
+				else if ("text" in row && row.text.find("远程防御")!=null) row.text="+6 远程防御";
+				else if ("text" in row && row.text.find("主动值")!=null) row.text="+30 主动值";
 				else if (row.id == 16)
 					row.text = "受到的所有伤害降低 " + ::MSU.Text.colorPositive(::Math.round(::BGP.Necro.WillScale.PossessReduction(w)) + "%") + "（W = 施放者决心 − " + ::BGP.Necro.WillOffset + " = " + w + "）";
 			}

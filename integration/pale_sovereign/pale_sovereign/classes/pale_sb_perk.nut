@@ -76,14 +76,14 @@ this.pale_sb_perk <- ::inherit("scripts/skills/skill", {
         {
             case "blood_feast":
                 if (this.m.Stacks > 0)
-                    ret.push({ id = 10, type = "text", icon = "ui/icons/regular_damage.png", text = "本场已叠加 " + this.m.Stacks + " 层：伤害 " + ::MSU.Text.colorPositive("+" + (this.m.Stacks * 5) + "%") + "，主动值 " + ::MSU.Text.colorPositive("+" + (this.m.Stacks * 20)) });
+                    ret.push({ id = 10, type = "text", icon = "ui/icons/regular_damage.png", text = "本场已叠加 " + this.m.Stacks + " 层：伤害 " + ::MSU.Text.colorPositive("+" + (this.m.Stacks * 4) + "%") + "，主动值 " + ::MSU.Text.colorPositive("+" + (this.m.Stacks * 10)) });
                 break;
             case "barrow_lord":
-                ret.push({ id = 10, type = "text", icon = "ui/icons/health.png", text = "每回合开始恢复 " + ::MSU.Text.colorPositive("+25") + " 点生命" });
+                ret.push({ id = 10, type = "text", icon = "ui/icons/health.png", text = "每回合开始恢复 " + ::MSU.Text.colorPositive("+12") + " 点生命" });
                 if (isRealActor)
                 {
                     local lost = 1.0 - actor.getHitpoints().tofloat() / ::Math.max(1, actor.getHitpointsMax());
-                    local pct = 10 * ::Math.floor(::Math.maxf(0.0, lost) * 10.0);
+                    local pct = 5 * ::Math.floor(::Math.maxf(0.0, lost) * 10.0);
                     if (pct > 0)
                         ret.push({ id = 11, type = "text", icon = "ui/icons/regular_damage.png", text = "当前生命缺失：造成的伤害 " + ::MSU.Text.colorPositive("+" + pct + "%") });
                 }
@@ -91,18 +91,18 @@ this.pale_sb_perk <- ::inherit("scripts/skills/skill", {
             case "eternal_legion":
                 local adj = this.countAdjacentFriendlyUndead();
                 if (adj > 0)
-                    ret.push({ id = 10, type = "text", icon = "ui/icons/special.png", text = "相邻友方亡灵 " + adj + " 名：受到的伤害 " + ::MSU.Text.colorPositive("−" + (adj * 8) + "%") });
+                    ret.push({ id = 10, type = "text", icon = "ui/icons/special.png", text = "相邻友方亡灵 " + adj + " 名：受到的伤害 " + ::MSU.Text.colorPositive("−" + (::Math.min(4,adj) * 5) + "%") });
                 break;
             case "death_ride":
                 if (!this.m.Used)
-                    ret.push({ id = 10, type = "text", icon = "ui/icons/regular_damage.png", text = ::MSU.Text.colorPositive("冲阵就绪") + "：本场第一次攻击伤害 +30%，命中降目标士气一级" });
+                    ret.push({ id = 10, type = "text", icon = "ui/icons/regular_damage.png", text = ::MSU.Text.colorPositive("冲阵就绪") + "：本场第一次攻击伤害 +30%，命中令目标进行难度 −15 的士气检定" });
                 break;
             case "night_walker":
                 if (::PaleSovereign.Battle != null && ::PaleSovereign.Battle.Night)
                     ret.push({ id = 10, type = "text", icon = "ui/icons/initiative.png", text = "夜战加成：主动值 " + ::MSU.Text.colorPositive("+20") });
                 break;
             case "blood_thirst":
-                ret.push({ id = 10, type = "text", icon = "ui/icons/health.png", text = "攻击造成生命伤害时恢复 " + ::MSU.Text.colorPositive("35%") + " 生命" });
+                ret.push({ id = 10, type = "text", icon = "ui/icons/health.png", text = "攻击造成生命伤害时恢复 " + ::MSU.Text.colorPositive("20%（最多 15 点）") + " 生命" });
                 break;
             case "necro_attune":
                 ret.push({ id = 10, type = "text", icon = "ui/icons/health.png", text = "在场光环：「复活死者」复活的亡灵生命上限 " + ::MSU.Text.colorPositive("+10") });
@@ -150,7 +150,7 @@ this.pale_sb_perk <- ::inherit("scripts/skills/skill", {
 
     function applyAura( _script, _id )
     {
-        foreach (enemy in this.enemiesWithin(3))
+        foreach (enemy in this.enemiesWithin(2))
         {
             local effect = enemy.getSkills().getSkillByID(_id);
             if (effect == null)
@@ -167,11 +167,11 @@ this.pale_sb_perk <- ::inherit("scripts/skills/skill", {
         {
             case "barrow_lord":
                 local lost = 1.0 - actor.getHitpoints().tofloat() / ::Math.max(1, actor.getHitpointsMax());
-                _properties.DamageTotalMult *= 1.0 + 0.1 * ::Math.floor(::Math.maxf(0.0, lost) * 10.0);
+                _properties.DamageTotalMult *= 1.0 + 0.05 * ::Math.floor(::Math.maxf(0.0, lost) * 10.0);
                 break;
             case "blood_feast":
-                _properties.DamageTotalMult *= 1.0 + 0.05 * this.m.Stacks;
-                _properties.Initiative += 20 * this.m.Stacks;
+                _properties.DamageTotalMult *= 1.0 + 0.04 * this.m.Stacks;
+                _properties.Initiative += 10 * this.m.Stacks;
                 break;
             case "night_walker":
                 if (::PaleSovereign.Battle != null && ::PaleSovereign.Battle.Night)
@@ -186,7 +186,7 @@ this.pale_sb_perk <- ::inherit("scripts/skills/skill", {
         {
             case "barrow_lord":
                 local actor = this.getActor();
-                actor.setHitpoints(::Math.min(actor.getHitpointsMax(), actor.getHitpoints() + 25));
+                actor.setHitpoints(::Math.min(actor.getHitpointsMax(), actor.getHitpoints() + 12));
                 actor.setDirty(true);
                 break;
             case "hex_domain":
@@ -218,7 +218,7 @@ this.pale_sb_perk <- ::inherit("scripts/skills/skill", {
             if (other != null && other.isAlive() && other.isAlliedWith(actor) && other.getFlags().has("undead"))
                 ++count;
         }
-        _properties.DamageReceivedTotalMult *= 1.0 - 0.08 * ::Math.min(4, count);
+        _properties.DamageReceivedTotalMult *= 1.0 - 0.05 * ::Math.min(4, count);
     }
 
     function onAnySkillUsed( _skill, _targetEntity, _properties )
@@ -245,11 +245,11 @@ this.pale_sb_perk <- ::inherit("scripts/skills/skill", {
                 {
                     local state = _targetEntity.getMoraleState();
                     if (state != ::Const.MoraleState.Ignore && state > ::Const.MoraleState.Fleeing)
-                        _targetEntity.setMoraleState(state - 1);
+                        _targetEntity.checkMorale(-1, -15);
                 }
                 break;
             case "blinding_hex":
-                if (!_targetEntity.isAlive() || _targetEntity.isDying())
+                if ((_damageInflictedHitpoints < 1 && _damageInflictedArmor < 1) || !_targetEntity.isAlive() || _targetEntity.isDying())
                     return;
                 local blind = _targetEntity.getSkills().getSkillByID("effects.pale_blind");
                 if (blind == null)
@@ -261,7 +261,7 @@ this.pale_sb_perk <- ::inherit("scripts/skills/skill", {
                 if (_damageInflictedHitpoints < 1)
                     return;
                 local actor = this.getActor();
-                actor.setHitpoints(::Math.min(actor.getHitpointsMax(), actor.getHitpoints() + ::Math.max(1, ::Math.floor(_damageInflictedHitpoints * 0.35))));
+                actor.setHitpoints(::Math.min(actor.getHitpointsMax(), actor.getHitpoints() + ::Math.min(15, ::Math.max(1, ::Math.floor(_damageInflictedHitpoints * 0.20)))));
                 actor.setDirty(true);
                 break;
         }
@@ -280,7 +280,7 @@ this.pale_sb_perk <- ::inherit("scripts/skills/skill", {
     {
         if (this.m.PaleKey != "blood_feast")
             return;
-        ++this.m.Stacks;
+        this.m.Stacks=::Math.min(4,this.m.Stacks+1);
         this.getActor().getSkills().update();
     }
 });

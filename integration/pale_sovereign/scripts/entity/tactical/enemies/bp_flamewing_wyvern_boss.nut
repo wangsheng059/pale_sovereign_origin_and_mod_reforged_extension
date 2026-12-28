@@ -160,6 +160,8 @@ this.bp_flamewing_wyvern_boss <- ::inherit("scripts/entity/tactical/actor", {
         }
         this.m.BaseProperties.Reach = 11;
         this.m.CurrentProperties.Reach = 11;
+        ::PaleSovereign.applySpecies(this,"flamewing_boss",["battle_forged", "stalwart", "killing_frenzy", "rf_unstoppable", "rf_vanquisher"]);
+        this.m.Skills.update();
     }
 
     function triggerEnragedPhase2()
@@ -167,6 +169,8 @@ this.bp_flamewing_wyvern_boss <- ::inherit("scripts/entity/tactical/actor", {
         if (this.m.IsEnragedPhase2 || !this.isAlive() || this.isDying())
             return;
         this.m.IsEnragedPhase2 = true;
+        ::PaleSovereign.applyBriefEffect(this,"flamewing_phase2");
+        if(this.isPlacedOnMap()) ::PaleSovereign.playBalanceFX("break",this.getTile());
         this.getFlags().set("pale_flamewing_phase2", true);
 
         if ("PaleSovereign" in ::getroottable() && "Flight" in ::PaleSovereign)

@@ -1,8 +1,8 @@
-// 同仇敌忾：你或你的宠物击杀敌人 → 你和你的宠物各叠 1 层（最多 3 层，每层伤害 +8%）；
-// 宠物在你旁边时，你和宠物受到的伤害 -20%（宠物那一半在 effects.bgp_beast_link 里）
+// 同仇敌忾：你或你的宠物击杀敌人 → 你和你的宠物各叠 1 层（最多 3 层，每层伤害 +5%）；
+// 宠物在你旁边时，你和宠物受到的伤害 -10%（宠物那一半在 effects.bgp_beast_link 里）
 this.perk_bgp_shared_hatred <- ::inherit("scripts/skills/skill", {
 	m = {
-		DamageReceivedMult = 0.8
+		DamageReceivedMult = 0.9
 	},
 	function create()
 	{
@@ -26,7 +26,7 @@ this.perk_bgp_shared_hatred <- ::inherit("scripts/skills/skill", {
 	function getTooltip()
 	{
 		local ret = this.skill.getTooltip();
-		ret.push({ id = 10, type = "text", icon = "ui/icons/special.png", text = "与己方宠物相邻：受到的所有伤害 " + ::MSU.Text.colorPositive("-20%") });
+		ret.push({ id = 10, type = "text", icon = "ui/icons/special.png", text = "与己方宠物相邻：受到的所有伤害 " + ::MSU.Text.colorPositive("-10%") });
 		return ret;
 	}
 

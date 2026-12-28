@@ -59,6 +59,15 @@ this.perk_bgp_graceful_evasion <- ::inherit("scripts/skills/skill", {
 		_properties.Initiative += this.m.Stacks * this.m.InitiativePerStack;
 	}
 
+	function onTurnEnd()
+	{
+		if (this.m.Stacks > 0)
+		{
+			--this.m.Stacks;
+			this.getContainer().update();
+		}
+	}
+
 	function onCombatStarted()
 	{
 		this.m.Stacks = 0;

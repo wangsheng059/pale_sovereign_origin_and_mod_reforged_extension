@@ -15,7 +15,7 @@
 	Effects = [{
 		Type = ::UPD.EffectType.Passive,
 		Description = [
-			"本场战斗中，对每个目标的首次攻击伤害 " + ::MSU.Text.colorPositive("+30%") + "（无论是否命中都会消耗）；目标本回合还没行动时再 " + ::MSU.Text.colorPositive("+20%") + "。"
+			"本场战斗中，对每个目标的首次攻击伤害 " + ::MSU.Text.colorPositive("+20%") + "（无论是否命中都会消耗）；目标本回合还没行动时再 " + ::MSU.Text.colorPositive("+10%") + "。"
 		]
 	}]
 });
@@ -60,8 +60,8 @@
 		Type = ::UPD.EffectType.Active,
 		Description = [
 			"解锁“毁灭一击”（单体）和“毁灭横扫”（前方扇形 3 格，不伤友军）两个技能，两者共用冷却：消耗 " + ::MSU.Text.colorNegative("6") + " 行动点数、" + ::MSU.Text.colorNegative("35") + " 疲劳，每 3 回合可用一次，需要装备双手近战武器。",
-			"本次攻击总伤害 " + ::MSU.Text.colorPositive("+40%") + "，穿甲伤害比例 " + ::MSU.Text.colorPositive("+30%") + "，命中头部几率 " + ::MSU.Text.colorPositive("+35%") + "。",
-			"震荡波：无论是否命中，主目标和它身后 1 格内的所有敌人被震退 1 格，并随机陷入眩晕或踉跄（免疫眩晕的改为踉跄）。"
+			"本次攻击总伤害 " + ::MSU.Text.colorPositive("+15%") + "，穿甲伤害比例 " + ::MSU.Text.colorPositive("+15%") + "，命中头部几率 " + ::MSU.Text.colorPositive("+15%") + "。",
+			"震荡波：至少命中一名敌人后，主目标和它身后 1 格内的所有敌人被震退 1 格，并随机陷入眩晕或踉跄（免疫眩晕的改为踉跄）。"
 		]
 	}]
 });
@@ -71,7 +71,7 @@
 	Effects = [{
 		Type = ::UPD.EffectType.Passive,
 		Description = [
-			"每次命中或击杀敌人获得 1 层“喝彩”，最多 " + ::MSU.Text.colorPositive("5") + " 层。",
+			"每次命中或击杀敌人获得 1 层“喝彩”，最多 " + ::MSU.Text.colorPositive("3") + " 层。",
 			"每层：决心 " + ::MSU.Text.colorPositive("+5") + "，每回合疲劳恢复 " + ::MSU.Text.colorPositive("+1") + "。"
 		]
 	}]
@@ -82,7 +82,7 @@
 	Effects = [{
 		Type = ::UPD.EffectType.Passive,
 		Description = [
-			"每有一名接邻的敌人，近战防御 " + ::MSU.Text.colorPositive("+4") + "。",
+			"每有一名接邻的敌人，近战防御 " + ::MSU.Text.colorPositive("+2") + "（上限 +8）。",
 			"敌人不会因为包围你而获得命中加成。"
 		]
 	}]
@@ -104,7 +104,7 @@
 	Effects = [{
 		Type = ::UPD.EffectType.Passive,
 		Description = [
-			"把决心的 " + ::MSU.Text.colorPositive("15%") + " 转化为受到伤害的减免百分比，最多减免 " + ::MSU.Text.colorPositive("80%") + "。",
+			"每点决心使受到的伤害降低 0.10%，最多减免 30%。",
 			"每场战斗一次：受到致命伤害时不会死亡，保留 1 点生命值，进入持续本回合和下一回合的“不死狂热”：不受任何生命值伤害，也不会受伤。"
 		]
 	}]

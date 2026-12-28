@@ -123,6 +123,12 @@ def names():
     txt = (ps / "undead_recruits.nut").read_text(encoding="utf-8")
     labels.update({"pale_" + key: title for key, title in re.findall(r'^\s*(\w+)\s*=\s*\{\s*Name\s*=\s*"([^"]+)"',txt,re.M)})
     labels.update(EVENT_TITLES)
+    labels["pale_balance"] = "纹章督阵、镀金号令与折翼狂暴"
+    for key, title in re.findall(r'^\s*(\w+)=\["([^"]+)"', (ps / "species_balance.nut").read_text(encoding="utf-8"), re.M):
+        stem = "pale_" + ("flamewing_scales" if key == "flamewing_boss" else key)
+        labels[stem] = title
+        labels[stem + "_sw"] = title + "（禁用）"
+        labels[stem + "_status"] = title + "（状态）"
     return labels
 
 

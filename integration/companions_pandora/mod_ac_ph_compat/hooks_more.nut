@@ -544,6 +544,7 @@ foreach (scriptPath in scaledCompanionScripts)
 		{
 			q.applyCompanionScaling = @(__original) function()
 			{
+				::AC_PH_Compat.stripEnemySkills(this);
 				__original();
 				::AC_PH_Compat.applyTamedRestraint(this);
 				try { this.getSkills().update(); } catch (e) {}

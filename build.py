@@ -128,7 +128,7 @@ def inventory(manifest, archive, stack, use_cache=True):
     stats = {}
     for source in manifest["sources"]:
         name = source["name"]
-        path = archive / name
+        path = archive / source.get("archive", name)
         st = path.stat()
         stats[name] = (st.st_size, st.st_mtime_ns)
         cached = cache.get(name) if use_cache else None
@@ -157,7 +157,7 @@ def inventory(manifest, archive, stack, use_cache=True):
     sources = {}
     for source in manifest["sources"]:
         name = source["name"]
-        path = archive / name
+        path = archive / source.get("archive", name)
         z = stack.enter_context(ZipFile(path))
         seen = set()
         for entry in z.infolist():

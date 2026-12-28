@@ -43,7 +43,7 @@ this.pale_crusader_boss_grandmaster <- ::inherit("scripts/entity/tactical/human"
         this.m.Skills.add(wrath);
 
         local veng = ::new("scripts/skills/effects/pale_crusader_vengeance_effect");
-        veng.m.MaxStacks = 8;
+        veng.m.MaxStacks = 5;
         this.m.Skills.add(veng);
 
         this.m.Skills.add(::new("scripts/skills/actives/pale_crusader_holy_smite_skill"));

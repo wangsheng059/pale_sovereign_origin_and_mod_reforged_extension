@@ -1,8 +1,8 @@
 this.perk_bgp_one_strike <- ::inherit("scripts/skills/skill", {
 	m = {
 		Attacked = null,          // 已经攻击过的目标 ID（命中或落空都算）
-		FirstStrikeMult = 0.3,
-		NotActedMult = 0.2
+		FirstStrikeMult = 0.2,
+		NotActedMult = 0.1
 	},
 	function create()
 	{
@@ -23,7 +23,7 @@ this.perk_bgp_one_strike <- ::inherit("scripts/skills/skill", {
 	function getTooltip()
 	{
 		local ret = this.skill.getTooltip();
-		ret.push({ id = 10, type = "text", icon = "ui/icons/regular_damage.png", text = "对未交手目标首次攻击总伤害 " + ::MSU.Text.colorPositive("+30%") + "（目标本回合未行动时 " + ::MSU.Text.colorPositive("+50%") + "）" });
+		ret.push({ id = 10, type = "text", icon = "ui/icons/regular_damage.png", text = "对未交手目标首次攻击总伤害 " + ::MSU.Text.colorPositive("+20%") + "（目标本回合未行动时 " + ::MSU.Text.colorPositive("+30%") + "）" });
 		return ret;
 	}
 

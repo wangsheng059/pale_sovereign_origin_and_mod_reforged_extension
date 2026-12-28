@@ -36,13 +36,24 @@ this.bgp_seal_skill <- ::inherit("scripts/skills/skill", {
 		ret.push({ id = 10, type = "text", icon = "ui/icons/vision.png", text = "目标为 " + ::MSU.Text.colorPositive(this.getMaxRange()) + " 格内的一名战团成员（不能选自己，每人只能持一枚印），持续整场战斗" });
 		foreach (i, l in this.m.Lines)
 			ret.push({ id = 11 + i, type = "text", icon = "ui/icons/special.png", text = l });
-		ret.push({ id = 20, type = "text", icon = "ui/icons/special.png", text = "只能在第 1 回合使用，每场 1 次" + (this.m.IsSpent ? "（本场已用）" : "") });
+		ret.push({ id = 20, type = "text", icon = "ui/icons/special.png", text = "第 1 回合任选两枚，每枚限一次。剩余 " + this.sealsLeft() + " 枚" + (this.m.IsSpent ? "（本场已用）" : "") });
 		return ret;
+	}
+
+	function sealsLeft()
+	{
+		local left=2;
+		foreach(key in ["vanguard","center","shadow"])
+		{
+			local seal=this.getContainer().getSkillByID("actives.bgp_seal_"+key);
+			if(seal!=null && seal.m.IsSpent) --left;
+		}
+		return left;
 	}
 
 	function isUsable()
 	{
-		return !this.m.IsSpent && ::BGP.getRound() <= 1 && this.skill.isUsable();
+		return this.sealsLeft()>0 && !this.m.IsSpent && ::BGP.getRound() <= 1 && this.skill.isUsable();
 	}
 
 	function onVerifyTarget( _originTile, _targetTile )
@@ -64,6 +75,7 @@ this.bgp_seal_skill <- ::inherit("scripts/skills/skill", {
 
 	function onUse( _user, _targetTile )
 	{
+		if(this.m.IsSpent || this.sealsLeft()<=0) return false;
 		local target = _targetTile.getEntity();
 		try
 		{

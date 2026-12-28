@@ -36,7 +36,7 @@ this.pale_crusader_paladin_exemplar <- ::inherit("scripts/entity/tactical/human"
         this.m.Skills.add(wrath);
 
         local veng = ::new("scripts/skills/effects/pale_crusader_vengeance_effect");
-        veng.m.MaxStacks = 6;
+        veng.m.MaxStacks = 4;
         this.m.Skills.add(veng);
 
         this.m.Skills.add(::new("scripts/skills/actives/pale_crusader_holy_smite_skill"));
@@ -44,7 +44,6 @@ this.pale_crusader_paladin_exemplar <- ::inherit("scripts/entity/tactical/human"
 
         this.m.Skills.add(::new("scripts/skills/perks/perk_bgp_iron_juggernaut"));
         this.m.Skills.add(::new("scripts/skills/perks/perk_pale_crusader_undying_saint")); // Strictly 1-round frenzy!
-        this.m.Skills.add(::new("scripts/skills/perks/perk_bgp_arena_veteran"));
         this.m.Skills.add(::new("scripts/skills/perks/perk_battle_forged"));
         this.m.Skills.add(::new("scripts/skills/perks/perk_rf_man_of_steel"));
         this.m.Skills.add(::new("scripts/skills/perks/perk_rf_bulwark"));
@@ -82,8 +81,6 @@ this.pale_crusader_paladin_exemplar <- ::inherit("scripts/entity/tactical/human"
         if (mh != null)
         {
             ::Reforged.Skills.addPerkGroupOfWeapon(this, mh, 7);
-            if (mh.isWeaponType(::Const.Items.WeaponType.Sword))
-                this.m.Skills.add(::new("scripts/skills/perks/perk_bgp_sword_saint"));
 
             if (mh.isItemType(::Const.Items.ItemType.OneHanded))
             {

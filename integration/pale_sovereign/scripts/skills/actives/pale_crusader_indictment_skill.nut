@@ -1,8 +1,9 @@
 // Signature skill of Witch Hunter Champion, Boss Malcolm, & Legendary Judgement Crossbow:
-// 0 AP / 8 Fatigue / Range 1-8 / -22 MDef & -22 RDef for 2 turns / Max 2 uses per battle / Max 1 use per round.
+// 0 AP / 10 Fatigue / Range 1-7 / -15 defenses (-20 for Malcolm) for 2 turns / Max 2 uses per battle / Max 1 use per round.
 this.pale_crusader_indictment_skill <- ::inherit("scripts/skills/skill", {
     m = {
         UsesLeft = 2,
+        Penalty = 15,
         MaxUses = 2,
         LastRoundUsed = -1,
         FromJudgementCrossbow = false
@@ -33,9 +34,9 @@ this.pale_crusader_indictment_skill <- ::inherit("scripts/skills/skill", {
         this.m.IsDoingForwardMove = false;
         this.m.IsVisibleTileNeeded = true;
         this.m.ActionPointCost = 0;
-        this.m.FatigueCost = 8;
+        this.m.FatigueCost = 10;
         this.m.MinRange = 1;
-        this.m.MaxRange = 8;
+        this.m.MaxRange = 7;
         this.m.MaxLevelDifference = 4;
     }
 
@@ -59,7 +60,7 @@ this.pale_crusader_indictment_skill <- ::inherit("scripts/skills/skill", {
     function onAfterUpdate( _properties )
     {
         this.m.ActionPointCost = 0;
-        this.m.FatigueCost = this.isDesecratedCrossbowCast() ? 20 : 8;
+        this.m.FatigueCost = this.isDesecratedCrossbowCast() ? 22 : 10;
     }
 
     function getTooltip()
@@ -69,7 +70,7 @@ this.pale_crusader_indictment_skill <- ::inherit("scripts/skills/skill", {
             id = 10,
             type = "text",
             icon = "ui/icons/melee_defense.png",
-            text = "令目标陷入 2 回合【罪责缠身】：近战防御 [color=" + ::Const.UI.Color.NegativeValue + "]−22[/color]、远程防御 [color=" + ::Const.UI.Color.NegativeValue + "]−22[/color]"
+            text = "令目标陷入 2 回合【罪责缠身】：近战防御 [color=" + ::Const.UI.Color.NegativeValue + "]−" + this.m.Penalty + "[/color]、远程防御 [color=" + ::Const.UI.Color.NegativeValue + "]−" + this.m.Penalty + "[/color]"
         });
         ret.push({
             id = 11,
@@ -146,9 +147,17 @@ this.pale_crusader_indictment_skill <- ::inherit("scripts/skills/skill", {
 
         local eff = target.getSkills().getSkillByID("effects.pale_crusader_indicted");
         if (eff != null)
-            eff.refreshTurns(2);
+            {
+                eff.m.Penalty = this.m.Penalty;
+                eff.refreshTurns(2);
+                target.getSkills().update();
+            }
         else
-            target.getSkills().add(::new("scripts/skills/effects/pale_crusader_indicted_effect"));
+            {
+                eff=::new("scripts/skills/effects/pale_crusader_indicted_effect");
+                eff.m.Penalty=this.m.Penalty;
+                target.getSkills().add(eff);
+            }
         target.setDirty(true);
 
         if (this.isDesecratedCrossbowCast() && _user.getHitpoints() > 4)
@@ -160,7 +169,7 @@ this.pale_crusader_indictment_skill <- ::inherit("scripts/skills/skill", {
         if (!_user.isHiddenToPlayer() || !target.isHiddenToPlayer())
         {
             ::Tactical.EventLog.log(::Const.UI.getColorizedEntityName(_user) + " 高声宣读罪状，向 "
-                + ::Const.UI.getColorizedEntityName(target) + " 降下「诉罪」（近战防御 −22、远程防御 −22，持续 2 回合）！");
+                + ::Const.UI.getColorizedEntityName(target) + " 降下「诉罪」（近战防御 −" + this.m.Penalty + "、远程防御 −" + this.m.Penalty + "，持续 2 回合）！");
         }
         this.spawnIcon("pale_crusader_indicted", _targetTile);
         ::PaleSovereign.playCrusaderSkillFX("indictment", _user.isPlacedOnMap() ? _user.getTile() : null, _targetTile, {

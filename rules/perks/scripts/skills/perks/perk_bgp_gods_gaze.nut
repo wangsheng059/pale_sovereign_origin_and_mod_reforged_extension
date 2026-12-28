@@ -1,6 +1,8 @@
 this.perk_bgp_gods_gaze <- ::inherit("scripts/skills/skill", {
 	m = {
 		APStacks = 0,
+		Gifts = 0,
+		APRound = -1,
 		MoveStacks = 0,
 		ShellStacks = 0,
 		StunCharges = 0,
@@ -19,17 +21,19 @@ this.perk_bgp_gods_gaze <- ::inherit("scripts/skills/skill", {
 
 	function isHidden()
 	{
-		return this.m.APStacks + this.m.MoveStacks + this.m.ShellStacks + this.m.StunCharges == 0;
+		return this.m.APStacks + this.m.MoveStacks + this.m.ShellStacks + this.m.StunCharges == 0 && (this.m.APRound < 0 || this.m.APRound < ::Time.getRound());
 	}
 
 	function getDescription()
 	{
-		return "诸神在看着你。每一次杀戮，都会换来一份恩赐。";
+		return "诸神在看着你。每种恩赐每场战斗只能获得一次。";
 	}
 
 	function getTooltip()
 	{
 		local ret = this.skill.getTooltip();
+		if (this.m.APRound >= 0 && this.m.APRound > ::Time.getRound())
+			ret.push({id=9,type="text",icon="ui/icons/action_points.png",text="下一回合行动点数 +2"});
 		if (this.m.APStacks > 0)
 			ret.push({ id = 10, type = "text", icon = "ui/icons/action_points.png", text = "行动点数 " + ::MSU.Text.colorPositive("+" + (2 * this.m.APStacks)) });
 		if (this.m.MoveStacks > 0)
@@ -39,6 +43,12 @@ this.perk_bgp_gods_gaze <- ::inherit("scripts/skills/skill", {
 		if (this.m.StunCharges > 0)
 			ret.push({ id = 13, type = "text", icon = "ui/icons/special.png", text = "接下来 " + ::MSU.Text.colorPositive(this.m.StunCharges) + " 次命中会使目标眩晕" });
 		return ret;
+	}
+
+	function onNewRound()
+	{
+		this.m.APStacks = this.m.APRound == ::Time.getRound() ? 1 : 0;
+		this.getContainer().update();
 	}
 
 	function onUpdate( _properties )
@@ -83,11 +93,17 @@ this.perk_bgp_gods_gaze <- ::inherit("scripts/skills/skill", {
 		if (_targetEntity == null || _targetEntity.isAlliedWith(actor))
 			return;
 
-		switch (::Math.rand(1, 4))
+		local choices = [];
+		for (local i=1;i<=4;++i)
+			if ((this.m.Gifts & (1 << i)) == 0) choices.push(i);
+		if (choices.len()==0) return;
+		local gift=choices[::Math.rand(0,choices.len()-1)];
+		this.m.Gifts = this.m.Gifts | (1 << gift);
+		switch (gift)
 		{
 			case 1:
-				this.m.APStacks++;
-				::BGP.log(actor, "获得诸神恩赐：行动点数 +2");
+				this.m.APRound = ::Time.getRound()+1;
+				::BGP.log(actor, "诸神恩赐使下一回合行动点数 +2");
 				break;
 
 			case 2:
@@ -172,6 +188,8 @@ this.perk_bgp_gods_gaze <- ::inherit("scripts/skills/skill", {
 	{
 		this.revertArmor();
 		this.m.APStacks = 0;
+		this.m.Gifts = 0;
+		this.m.APRound = -1;
 		this.m.MoveStacks = 0;
 		this.m.ShellStacks = 0;
 		this.m.StunCharges = 0;

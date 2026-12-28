@@ -112,6 +112,8 @@ this.bp_ash_vulture <- ::inherit("scripts/entity/tactical/actor", {
                 BaseBrush = this.m.PaleFlightBrush
             });
         }
+        ::PaleSovereign.applySpecies(this,"vulture_carrion",["overwhelm", "rf_skirmisher"]);
+        this.m.Skills.update();
     }
 
     function makeMiniboss()

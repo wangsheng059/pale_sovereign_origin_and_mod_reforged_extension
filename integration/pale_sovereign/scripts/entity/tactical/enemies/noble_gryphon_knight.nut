@@ -130,6 +130,8 @@ this.noble_gryphon_knight <- ::inherit("scripts/entity/tactical/human", {
         this.m.Skills.add(::new("scripts/skills/perks/perk_rf_the_rush_of_battle"));
         this.m.Skills.add(::new("scripts/skills/perks/perk_killing_frenzy"));
         this.m.Skills.add(::new("scripts/skills/perks/perk_rotation"));
+        ::PaleSovereign.applySpecies(this,"",["rf_bulwark", "rf_rebuke"]);
+        this.m.Skills.update();
     }
 
     function grantFullSpearTierA()

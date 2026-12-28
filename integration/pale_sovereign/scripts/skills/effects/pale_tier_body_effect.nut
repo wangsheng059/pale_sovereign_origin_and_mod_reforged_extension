@@ -25,7 +25,7 @@ this.pale_tier_body_effect <- ::inherit("scripts/skills/effects/pale_tier_passiv
             return;
         local actor = this.getContainer().getActor();
         local maxHP = actor.getHitpointsMax();
-        actor.setHitpoints(::Math.min(maxHP, actor.getHitpoints() + ::Math.floor(maxHP * 0.1)));
+        actor.setHitpoints(::Math.min(maxHP, actor.getHitpoints() + ::Math.floor(maxHP * 0.05)));
         actor.setDirty(true);
     }
 

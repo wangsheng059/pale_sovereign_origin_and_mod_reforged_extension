@@ -1731,7 +1731,7 @@
 
 ::BGP.Necro.WillScale <- {
 	// 支配亡灵：受到伤害 -(W/4 - 5)%，0~30%（返回百分数）；近战技能 +W/5
-	PossessReduction = function( _w ) { return ::Math.minf(30.0, ::Math.maxf(0.0, _w / 4.0 - 5.0)); },
+	PossessReduction = function( _w ) { return ::Math.minf(15.0, ::Math.maxf(0.0, _w / 4.0 - 5.0)); },
 	PossessMeleeSkill = function( _w ) { return ::Math.floor(_w / 5.0); },
 	// 血肉重铸 骨刺外甲：骨甲 40 + W/2，反伤 5 + W/4
 	BoneArmor = function( _w ) { return 40 + ::Math.floor(_w / 2.0); },

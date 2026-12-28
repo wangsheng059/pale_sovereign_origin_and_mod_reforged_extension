@@ -1,11 +1,11 @@
-// Nether Reaper Tier-3 active skill ("幽冥穿行"): 4 AP, 18 Fat, 1/round, range 1-2.
-// Teleports ignoring ZoC to an empty adjacent tile next to target and strikes with mainhand weapon (+35 pp armor penetration).
+// Nether Reaper Tier-3 active skill ("幽冥穿行"): 4 AP, 18 Fat, one intervening round, range 1-2.
+// Teleports ignoring ZoC to an empty adjacent tile next to target and strikes with mainhand weapon (+15 pp armor penetration).
 // Killing the target refreshes 1 stack of Physical Immunity (non-stacking).
 this.pale_nether_step <- ::inherit("scripts/skills/skill", {
     m = {
         PaleTierSkill = true,
         TierTalent = "nether_step",
-        UsedRound = -1,
+        UsedRound = -2,
         ActiveStrike = false
     },
 
@@ -48,16 +48,16 @@ this.pale_nether_step <- ::inherit("scripts/skills/skill", {
     function getTooltip()
     {
         local ret = this.getDefaultUtilityTooltip();
-        ret.push({ id = 10, type = "text", icon = "ui/icons/direct_damage.png", text = "距离 1–2 格，每回合限 1 次。无视控制区滑行至目标相邻空格，立刻以主手近战武器攻击，穿甲 +35%。" });
-        ret.push({ id = 11, type = "text", icon = "ui/icons/special.png", text = "击杀目标时，若「物理抗性」已耗尽则恢复 1 层。" });
-        if (this.m.UsedRound == ::Time.getRound() && ::Tactical.isActive())
-            ret.push({ id = 12, type = "text", icon = "ui/icons/warning.png", text = ::MSU.Text.colorNegative("本回合已使用。") });
+        ret.push({ id = 10, type = "text", icon = "ui/icons/direct_damage.png", text = "距离 1–2 格，冷却 1 回合。无视控制区滑行至目标相邻空格，立刻以主手近战武器攻击，穿甲 +15%。" });
+        ret.push({ id = 11, type = "text", icon = "ui/icons/special.png", text = "击杀目标时，若「物理护盾」已耗尽则恢复 1 层。" });
+        if (::Tactical.isActive() && this.m.UsedRound + 1 >= ::Time.getRound())
+            ret.push({ id = 12, type = "text", icon = "ui/icons/warning.png", text = ::MSU.Text.colorNegative("冷却中，下次可在第 " + (this.m.UsedRound + 2) + " 回合使用。") });
         return ret;
     }
 
     function onCombatStarted()
     {
-        this.m.UsedRound = -1;
+        this.m.UsedRound = -2;
         this.m.ActiveStrike = false;
     }
 
@@ -66,7 +66,7 @@ this.pale_nether_step <- ::inherit("scripts/skills/skill", {
         local actor = this.getContainer().getActor();
         local weapon = actor != null ? actor.getItems().getItemAtSlot(::Const.ItemSlot.Mainhand) : null;
         local hasMelee = weapon != null && weapon.isItemType(::Const.Items.ItemType.MeleeWeapon);
-        return hasMelee && this.m.UsedRound != ::Time.getRound() && !actor.getCurrentProperties().IsRooted && this.skill.isUsable();
+        return hasMelee && this.m.UsedRound + 1 < ::Time.getRound() && !actor.getCurrentProperties().IsRooted && this.skill.isUsable();
     }
 
     function getLanding( _origin, _target )
@@ -110,7 +110,7 @@ this.pale_nether_step <- ::inherit("scripts/skills/skill", {
                 _properties.DamageArmorMult *= weapon.m.ArmorDamageMult;
                 _properties.DamageDirectMult = weapon.m.DirectDamageMult;
             }
-            _properties.DamageDirectAdd += 0.35;
+            _properties.DamageDirectAdd += 0.15;
         }
     }
 

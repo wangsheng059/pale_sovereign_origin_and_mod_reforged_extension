@@ -30,12 +30,12 @@ S.UndeadPerks <- {
     regenerative = {
         Name = "骨髓再生",
         Icon = "ui/perks/pale_ud_regenerative",
-        Description = "游离的魂火不断修补骨缝裂口。每回合开始时恢复 8% 最大生命值。"
+        Description = "游离的魂火不断修补骨缝裂口。每回合开始时恢复 5% 最大生命值。"
     },
     soul_siphon = {
         Name = "灵魂虹吸",
         Icon = "ui/perks/bgp_quirk_soul_siphon",
-        Description = "每夺走一条性命，魂火就更炽烈一分。击杀敌人时回复 20 点生命与 20 点疲劳（每回合最多触发 1 次）。"
+        Description = "每夺走一条性命，魂火就更炽烈一分。击杀敌人时回复 20 点生命与 10 点疲劳（每回合最多触发 1 次）。"
     },
     necro_pact = {
         Name = "死灵契约",
@@ -45,12 +45,12 @@ S.UndeadPerks <- {
     unlife = {
         Name = "死而复生",
         Icon = "ui/perks/bgp_quirk_unlife",
-        Description = "已经死过一次的东西，很难再死第二次。每场战斗一次：受到致命伤害时不死，生命回到上限的 30%，并清除所有持续伤害效果（如流血、中毒）。"
+        Description = "已经死过一次的东西，很难再死第二次。每场战斗一次：受到致命伤害时不死，生命回到上限的 20%，并清除所有持续伤害效果（如流血、中毒）。"
     },
     ghastly_edge = {
         Name = "蚀魂寒刃",
         Icon = "ui/perks/pale_ud_ghastly_edge",
-        Description = "幽寒魂气沿着刃锋渗进活人的骨髓。近战武器命中时附加 ⌊当前决心 × 8%⌋ 点无视护甲的魂伤；同时赋予空手备用技能「鬼触」（4 AP、10 疲劳、15–25 无视护甲伤害）。"
+        Description = "幽寒魂气沿着刃锋渗进活人的骨髓。近战武器命中时附加 ⌊当前决心 × 5%⌋ 点无视护甲的魂伤；同时赋予空手备用技能「鬼触」（4 AP、10 疲劳、15–25 无视护甲伤害）。"
     },
     phase_shift = {
         Name = "虚影偏折",
@@ -70,17 +70,17 @@ S.UndeadPerks <- {
     soul_fear = {
         Name = "噬恐狂喜",
         Icon = "ui/perks/pale_ud_soul_fear",
-        Description = "敌人的战栗是最好的养料。3 格内每有 1 名士气低于「稳定」的敌人，自身造成的伤害 +8%、近战防御 +2（最多叠 4 层）。"
+        Description = "敌人的战栗是最好的养料。3 格内每有 1 名士气低于「稳定」的敌人，自身造成的伤害 +4%、近战防御 +2（最多叠 4 层）。"
     },
     soul_rend = {
         Name = "穿魂契约",
         Icon = "ui/perks/pale_ud_soul_rend",
-        Description = "按自身等级提高武器基础伤害（最小 +⌊(等级 + 1) ÷ 2⌋、最大 +等级）；攻击士气低于「稳定」的目标时穿甲伤害比例 +15%。"
+        Description = "按自身等级（最多计 11 级）提高武器基础伤害（最小 +⌊等级 ÷ 3⌋、最大 +⌊等级 ÷ 2⌋）；攻击士气低于「稳定」的目标时穿甲伤害比例 +8%。"
     },
     ghost_reform = {
         Name = "魂散重聚",
         Icon = "ui/perks/pale_ud_ghost_reform",
-        Description = "每场战斗一次：受到致命伤害时不死，生命回到上限的 30%、清除持续伤害效果，并立刻刷新 1 层「物理抗性」。"
+        Description = "每场战斗一次：受到致命伤害时不死，生命回到上限的 15%、清除持续伤害效果，并立刻刷新 1 层「物理护盾」。"
     }
 };
 

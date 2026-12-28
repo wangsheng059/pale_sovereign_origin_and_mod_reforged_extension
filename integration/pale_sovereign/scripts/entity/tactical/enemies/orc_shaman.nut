@@ -125,6 +125,8 @@ this.orc_shaman <- ::inherit("scripts/entity/tactical/actor", {
         this.m.Skills.add(::new("scripts/skills/perks/perk_anticipation"));
         this.m.Skills.add(::new("scripts/skills/perks/perk_rf_menacing"));
         this.m.Skills.add(::new("scripts/skills/perks/perk_rf_survival_instinct"));
+        ::PaleSovereign.applySpecies(this,"",["footwork", "steel_brow", "fortified_mind"]);
+        this.m.Skills.update();
     }
 
     function assignRandomEquipment()

@@ -287,6 +287,7 @@ F.troop <- function( h, u, faction, party = null )
         flags.set("FH_UnitUID",d.UnitUID);
         flags.set("FH_Source",d.SourceHubUID);
         flags.set("FH_Role",d.Role);
+        flags.set("FH_Kind",d.Kind);
         flags.set("FH_Approved",d.Mount);
         if (d.Boss) flags.set("FH_Boss",true);
         if ("PatrolID" in d) flags.set("FH_PatrolBoss",d.PatrolID);

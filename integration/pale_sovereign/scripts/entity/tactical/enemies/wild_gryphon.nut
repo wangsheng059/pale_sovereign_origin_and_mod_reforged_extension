@@ -116,6 +116,8 @@ this.wild_gryphon <- ::inherit("scripts/entity/tactical/actor", {
                 BaseBrush = this.m.PaleFlightBrush
             });
         }
+        ::PaleSovereign.applySpecies(this,"gryphon_apex",["steel_brow", "rf_finesse", "rf_unstoppable"]);
+        this.m.Skills.update();
     }
 
     function makeMiniboss()

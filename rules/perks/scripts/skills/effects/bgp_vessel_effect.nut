@@ -3,12 +3,12 @@
 this.bgp_vessel_effect <- ::inherit("scripts/skills/skill", {
 	m = {
 		Kind = 2,
-		FatigueMult = 0.7,
+		FatigueMult = 0.8,
 		ReductionPerTier = 0.02,
-		DirectAdd = 0.15,
-		DamagePerEnemy = 0.08,
+		DirectAdd = 0.08,
+		DamagePerEnemy = 0.05,
 		MaxEnemies = 3,
-		Lifesteal = 0.15
+		Lifesteal = 0.08
 	},
 	function create()
 	{
@@ -55,18 +55,18 @@ this.bgp_vessel_effect <- ::inherit("scripts/skills/skill", {
 		switch (this.m.Kind)
 		{
 			case 0:
-				ret.push({ id = 10, type = "text", icon = "ui/icons/fatigue.png", text = "使用技能与受击产生的疲劳 " + ::MSU.Text.colorPositive("-30%") });
+				ret.push({ id = 10, type = "text", icon = "ui/icons/fatigue.png", text = "使用技能与受击产生的疲劳 " + ::MSU.Text.colorPositive("-20%") });
 				if (tier > 0)
 					ret.push({ id = 11, type = "text", icon = "ui/icons/special.png", text = "受到的伤害 " + ::MSU.Text.colorPositive("-" + (::Math.min(6, tier) * 2) + "%") + "（信徒阶位 " + tier + "）" });
 				break;
 			case 1:
 				ret.push({ id = 10, type = "text", icon = "ui/icons/special.png", text = "免疫控制区（离开敌人控制区时不会受到借机攻击）" });
-				ret.push({ id = 11, type = "text", icon = "ui/icons/direct_damage.png", text = "穿甲伤害比例 " + ::MSU.Text.colorPositive("+15%") });
+				ret.push({ id = 11, type = "text", icon = "ui/icons/direct_damage.png", text = "穿甲伤害比例 " + ::MSU.Text.colorPositive("+8%") });
 				break;
 			default:
-				ret.push({ id = 10, type = "text", icon = "ui/icons/regular_damage.png", text = "攻击时相邻敌人每比相邻友军多 1 名，伤害 " + ::MSU.Text.colorPositive("+8%") + "（最多 +24%）" });
+				ret.push({ id = 10, type = "text", icon = "ui/icons/regular_damage.png", text = "攻击时相邻敌人每比相邻友军多 1 名，伤害 " + ::MSU.Text.colorPositive("+5%") + "（最多 +15%）" });
 				if (tier >= 0)
-					ret.push({ id = 11, type = "text", icon = "ui/icons/health.png", text = "造成生命伤害的 " + ::MSU.Text.colorPositive("15%") + " 回复自身生命" });
+					ret.push({ id = 11, type = "text", icon = "ui/icons/health.png", text = "造成生命伤害的 " + ::MSU.Text.colorPositive("8%") + " 回复自身生命" });
 				break;
 		}
 		return ret;

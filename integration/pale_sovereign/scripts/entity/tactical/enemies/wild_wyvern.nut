@@ -147,6 +147,8 @@ this.wild_wyvern <- ::inherit("scripts/entity/tactical/actor", {
                 BaseBrush = this.m.PaleFlightBrush
             });
         }
+        ::PaleSovereign.applySpecies(this,"wyvern_scales",["steel_brow", "fearsome", "sundering_strikes"]);
+        this.m.Skills.update();
     }
 
     function makeMiniboss()

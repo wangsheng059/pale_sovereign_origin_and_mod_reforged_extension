@@ -10,8 +10,8 @@
   "sources": [
     {
       "number": 1,
-      "name": "mod_reforged_core_0.9.3.zip",
-      "sha256": "dc99d3cb250bca64f0970638c4d26d1f6404cd158b96d1c3ea8826e419bb74a0",
+      "name": "mod_reforged_core_0.10.0.zip",
+      "sha256": "f6a57ccf449d617c133107ad4b347a8f286c623ddaf9243615c440214b9aef9c",
       "output": null,
       "preload": [
         "scripts/!mods_preload/mod_reforged.nut"
@@ -19,12 +19,13 @@
       "literal_registry_ids": [],
       "literal_require_calls": [
         ".require(requiredMods);\r"
-      ]
+      ],
+      "archive": "reforged_20261228_gog/mod_reforged_core_0.10.0.zip"
     },
     {
       "number": 2,
-      "name": "mod_reforged_assets-0.1.4.zip",
-      "sha256": "8f57a8ab1e795ad6c44cd68833ce744b68879971df2f30b4554dac3f2aa4f4ff",
+      "name": "mod_reforged_assets-0.1.5.zip",
+      "sha256": "a35b2b6c3df15bc0e0618f67b084da1360ddb83b0b510eefc01527b65c6808e9",
       "output": null,
       "preload": [
         "scripts/!mods_preload/mod_reforged_assets/mod_reforged_assets_registration.nut"
@@ -32,7 +33,8 @@
       "literal_registry_ids": [],
       "literal_require_calls": [
         ".require([\r"
-      ]
+      ],
+      "archive": "reforged_20261228_gog/mod_reforged_assets-0.1.5.zip"
     },
     {
       "number": 3,
@@ -50,8 +52,8 @@
     },
     {
       "number": 4,
-      "name": "mod_modern_hooks-0.7.0.zip",
-      "sha256": "921634e1c13a893c527bcf2f1d92e30c87922fc6eb277a8ce31650ecc0883b52",
+      "name": "mod_modern_hooks_总前置.zip",
+      "sha256": "89533978c3e3e425b650c8d94540d4511b54977fa53099aee6b6490db55d71a6",
       "output": null,
       "preload": [
         "scripts/!mods_preload/!!zz_modern_hooks_patch_mod_hooks.nut",
@@ -61,7 +63,8 @@
       "literal_registry_ids": [
         "vanilla"
       ],
-      "literal_require_calls": []
+      "literal_require_calls": [],
+      "archive": "reforged_20261228_gog/mod_modern_hooks_总前置.zip"
     },
     {
       "number": 5,
@@ -94,7 +97,7 @@
     {
       "number": 7,
       "name": "mod_modular_vanilla_模块原版重铸前置.zip",
-      "sha256": "cd91d50ab96da10ddab6e841af889008617502ba4192f360afd32b3b02793cc9",
+      "sha256": "63116d9f19a58a5a11d06d596cf7a4242a6f0406480bc8dc68a8501864ed40ce",
       "output": null,
       "preload": [
         "scripts/!mods_preload/mod_modular_vanilla.nut"
@@ -102,12 +105,13 @@
       "literal_registry_ids": [],
       "literal_require_calls": [
         ".require([\r"
-      ]
+      ],
+      "archive": "reforged_20261228_gog/mod_modular_vanilla_模块原版重铸前置.zip"
     },
     {
       "number": 8,
-      "name": "mod_nested_tooltips_嵌入提示次级前置.zip",
-      "sha256": "bc3be330dc91e886bbc909ba9d58a45661270810819670340c598d35956ad54c",
+      "name": "mod_nested_tooltips_嵌套提示次级前置.zip",
+      "sha256": "06b1b6551d44c0707e39cd38966fa0ab3350936cc170f707856745d813affcd6",
       "output": null,
       "preload": [
         "scripts/!mods_preload/mod_nested_tooltips.nut"
@@ -115,7 +119,8 @@
       "literal_registry_ids": [],
       "literal_require_calls": [
         ".require(\"mod_msu\");\r"
-      ]
+      ],
+      "archive": "reforged_20261228_gog/mod_nested_tooltips_嵌套提示次级前置.zip"
     },
     {
       "number": 9,
@@ -185,15 +190,17 @@
     {
       "number": 14,
       "name": "zdata_cn.zip",
-      "sha256": "0f459526e301296211cd805aa4c168c8431fdcef5ae711c95b63eefb364e1bfd",
+      "sha256": "342c7d2364c067426ca5f6bea784c240651231bcd5ad85be04134cce1dfee2df",
       "output": null,
       "preload": [],
       "literal_registry_ids": [],
-      "literal_require_calls": []
+      "literal_require_calls": [],
+      "archive": "reforged_20261228_gog/zdata_cn.zip"
     },
     {
       "number": 15,
       "name": "Historical_Music_and_Audio_v1.4-史诗感音乐包.zip",
+      "legacy_only": true,
       "sha256": "24967024e2db36045d47cb595b89024675a8530d47427f43119fd23972a05c0c",
       "output": null,
       "preload": [],
@@ -819,13 +826,13 @@
   "conflicts": {
     "preload/on_running.txt": {
       "providers": [
-        "mod_reforged_core_0.9.3.zip",
+        "mod_reforged_core_0.10.0.zip",
         "Black_Pyramid_1.4.5_汉化.zip"
       ],
       "omit": [
         "Black_Pyramid_1.4.5_汉化.zip"
       ],
-      "winner": "mod_reforged_core_0.9.3.zip",
+      "winner": "mod_reforged_core_0.10.0.zip",
       "same_bytes": false,
       "note": "Reforged 72-resource preload is active in baseline."
     },
@@ -863,13 +870,13 @@
     },
     "gfx/ui/skin/rf_bar_fill_action_196.png": {
       "providers": [
-        "mod_reforged_assets-0.1.4.zip",
+        "mod_reforged_assets-0.1.5.zip",
         "mod_tooltips-敌人属性显示-1.2.zip"
       ],
       "omit": [
         "mod_tooltips-敌人属性显示-1.2.zip"
       ],
-      "winner": "mod_reforged_assets-0.1.4.zip",
+      "winner": "mod_reforged_assets-0.1.5.zip",
       "same_bytes": true,
       "note": "Duplicate artwork supplied by the independent prerequisite."
     },

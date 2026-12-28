@@ -2,7 +2,7 @@ this.bgp_shared_hatred_effect <- ::inherit("scripts/skills/skill", {
 	m = {
 		Stacks = 0,
 		MaxStacks = 3,
-		DamagePerStack = 0.08
+		DamagePerStack = 0.05
 	},
 	function create()
 	{

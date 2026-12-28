@@ -6,7 +6,7 @@
 //   饰品栏是死灵宠物：放出时直接成为永恒禁卫，全属性（8 项基础属性）+10%。
 //   禁卫阵亡时残骸记下主人（尸体表 BGP_Guard），不能被复活死者或敌方吞食消耗（仍可被尸爆/血肉重铸摧毁）；
 //   只要主人在场上存活，下一回合主人行动开始时禁卫自动原地复活（若残骸格被敌人占据则将其挤开，无法挤开或被友军占据则在相邻空格复活），
-//   生命和头甲、身甲恢复到 15% + W/5 %（W = 复活时主人的当前决心 - 20，最多 50%）。
+//   The revive ceiling halves on each successful resurrection.
 //   宠物禁卫阵亡时不收回配件（配件仍指向倒下的宠物，配件兄弟就不会在主人死亡时再自动放出）；
 //   主人在战斗中死亡时，倒下的宠物禁卫随之失去（配件被收走，同配件兄弟宠物阵亡）；
 //   主人活到战斗结束时，倒下的宠物禁卫保留，配件伤势记为 50%。
@@ -199,11 +199,11 @@
 			local piece = _e.getItems().getItemAtSlot(pair[0]);
 			if (piece != null && typeof piece != "integer" && piece.getArmorMax() > 0)
 			{
-				piece.setArmor(::Math.max(1, ::Math.floor(piece.getArmorMax() * _pct)));
+				piece.setArmor(::Math.max(0, ::Math.floor(piece.getArmorMax() * _pct)));
 			}
 			else if (b != null && b.ArmorMax[pair[1]] > 0)
 			{
-				b.Armor[pair[1]] = ::Math.max(1, ::Math.floor(b.ArmorMax[pair[1]] * _pct));
+				b.Armor[pair[1]] = ::Math.max(0, ::Math.floor(b.ArmorMax[pair[1]] * _pct));
 			}
 		}
 		catch (e)
@@ -308,6 +308,7 @@
 	local item = null;
 	try { item = _actor.m.Item; } catch (e) { item = null; }
 	local data = {
+		ReviveCap = _actor.getFlags().has("BGP_ReviveCap") ? _actor.getFlags().get("BGP_ReviveCap") : 0.5,
 		OwnerID = ::BGP.Champion.getOwnerID(_actor),
 		IsPet = item != null,
 		Item = item,
@@ -558,7 +559,9 @@
 		::BGP.Champion.setupSummoned(_user, e, _data.Gear);
 	}
 
-	local pct = ::BGP.Necro.WillScale.RevivePct(::BGP.Necro.getWill(_user));
+	local cap = "ReviveCap" in _data ? _data.ReviveCap : 0.5;
+	local pct = ::Math.minf(cap, ::BGP.Necro.WillScale.RevivePct(::BGP.Necro.getWill(_user)));
+	e.getFlags().set("BGP_ReviveCap",cap*0.5);
 	::BGP.Necro.restoreArmorPct(e, 1.0);
 	::BGP.Champion.setArmorPct(e, pct);
 	try { e.setHitpoints(::Math.max(1, ::Math.floor(e.getHitpointsMax() * pct))); } catch (err) {}

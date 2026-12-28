@@ -118,6 +118,8 @@ this.vampiric_bat <- ::inherit("scripts/entity/tactical/actor", {
                 BaseBrush = this.m.PaleFlightBrush
             });
         }
+        ::PaleSovereign.applySpecies(this,"vampiric_bat",[]);
+        this.m.Skills.update();
     }
 
     function onDamageReceived( _attacker, _skill, _hitInfo )

@@ -30,7 +30,6 @@ this.pale_crusader_battle_monk <- ::inherit("scripts/entity/tactical/human", {
         this.m.Skills.add(::new("scripts/skills/actives/pale_crusader_cleanse_ally_skill"));
         this.m.Skills.add(::new("scripts/skills/perks/perk_bgp_ascetic_discipline"));
         this.m.Skills.add(::new("scripts/skills/perks/perk_bgp_graceful_evasion"));
-        this.m.Skills.add(::new("scripts/skills/perks/perk_bgp_arena_veteran"));
         this.m.Skills.add(::new("scripts/skills/perks/perk_nimble"));
         this.m.Skills.add(::new("scripts/skills/perks/perk_dodge"));
         this.m.Skills.add(::new("scripts/skills/perks/perk_relentless"));

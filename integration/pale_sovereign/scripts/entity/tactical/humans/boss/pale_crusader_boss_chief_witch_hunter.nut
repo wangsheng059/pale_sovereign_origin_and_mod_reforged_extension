@@ -38,6 +38,7 @@ this.pale_crusader_boss_chief_witch_hunter <- ::inherit("scripts/entity/tactical
         local indict = ::new("scripts/skills/actives/pale_crusader_indictment_skill");
         indict.m.MaxUses = 2; // Strictly 2 uses per battle per finalized spec!
         indict.m.UsesLeft = 2;
+        indict.m.Penalty = 20;
         this.m.Skills.add(indict);
 
         this.m.Skills.add(::new("scripts/skills/perks/perk_bgp_one_strike"));

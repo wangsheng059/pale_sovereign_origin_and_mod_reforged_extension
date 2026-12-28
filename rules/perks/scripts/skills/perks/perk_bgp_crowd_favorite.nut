@@ -1,7 +1,7 @@
 this.perk_bgp_crowd_favorite <- ::inherit("scripts/skills/skill", {
 	m = {
 		Stacks = 0,
-		MaxStacks = 5,
+		MaxStacks = 3,
 		BraveryPerStack = 5,
 		FatigueRecoveryPerStack = 1,
 		LastHitTargetID = null

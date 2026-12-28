@@ -1,8 +1,8 @@
 // 不灭圣徒：决心转伤害减免；免死在 hooks.nut 的 MV_onBeforeDeathConfirmed 里调用 tryCheatDeath
 this.perk_bgp_undying_saint <- ::inherit("scripts/skills/skill", {
 	m = {
-		BraveryToReduction = 0.0015,   // 每点决心减免 0.15%
-		MaxReduction = 0.8,
+		BraveryToReduction = 0.0010,   // 每点决心减免 0.10%
+		MaxReduction = 0.3,
 		IsSpent = false
 	},
 	function create()

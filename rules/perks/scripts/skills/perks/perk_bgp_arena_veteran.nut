@@ -1,6 +1,6 @@
 this.perk_bgp_arena_veteran <- ::inherit("scripts/skills/skill", {
 	m = {
-		DefensePerEnemy = 4
+		DefensePerEnemy = 2
 	},
 	function create()
 	{
@@ -27,7 +27,7 @@ this.perk_bgp_arena_veteran <- ::inherit("scripts/skills/skill", {
 			ret.push({ id = 10, type = "text", icon = "ui/icons/melee_defense.png", text = "免疫敌方围攻命中加成" });
 			local adj = ::BGP.isInBattle() ? this.countAdjacentEnemies() : 0;
 			if (adj > 0)
-				ret.push({ id = 11, type = "text", icon = "ui/icons/melee_defense.png", text = "相邻敌人 " + adj + " 名：被攻击时近战防御 " + ::MSU.Text.colorPositive("+" + (adj * this.m.DefensePerEnemy)) });
+				ret.push({ id = 11, type = "text", icon = "ui/icons/melee_defense.png", text = "相邻敌人 " + adj + " 名：被攻击时近战防御 " + ::MSU.Text.colorPositive("+" + (::Math.min(4,adj) * this.m.DefensePerEnemy)) });
 		}
 		return ret;
 	}
@@ -61,6 +61,6 @@ this.perk_bgp_arena_veteran <- ::inherit("scripts/skills/skill", {
 	// 被攻击的那一刻按接邻敌人数量加近战防御（站位随时在变，不放在 onUpdate 里）
 	function onBeingAttacked( _attacker, _skill, _properties )
 	{
-		_properties.MeleeDefense += this.m.DefensePerEnemy * this.countAdjacentEnemies();
+		_properties.MeleeDefense += this.m.DefensePerEnemy * ::Math.min(4,this.countAdjacentEnemies());
 	}
 });

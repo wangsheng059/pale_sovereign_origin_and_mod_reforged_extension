@@ -134,6 +134,8 @@ this.bp_gargoyle <- ::inherit("scripts/entity/tactical/actor", {
                 SelfWeight = 14
             });
         }
+        ::PaleSovereign.applySpecies(this,"gargoyle_stone",[]);
+        this.m.Skills.update();
     }
 
     function makeMiniboss()

@@ -1,7 +1,7 @@
 // 支配亡灵（死灵法师用）：基础 4 AP、16 疲劳、99 格、基础持续 2 个回合（大师 +1 至 3 回合），
 // 目标为友方、带 undead 旗标的单位（原版亡灵，以及死灵法术复活的所有单位和死灵宠物；1.5.1 起不再限人形），
 // 并接上死灵精通的减耗（3 AP、12 疲劳）。
-// 1.6.2 被支配者的近战技能 +W/5、受到伤害 -(W/4 - 5)%（0~30%），W = 施放时的决心 − 20（见 necro_hooks.nut）。
+// 1.6.2 被支配者的近战技能 +W/5、受到伤害 -(W/4 - 5)%（0~15%），W = 施放时的决心 − 20（见 necro_hooks.nut）。
 this.bgp_necro_possess_skill <- ::inherit("scripts/skills/actives/possess_undead_skill", {
 	m = {
 		BaseAP = 4,
@@ -29,8 +29,8 @@ this.bgp_necro_possess_skill <- ::inherit("scripts/skills/actives/possess_undead
 		local turns = 2 + ::BGP.Necro.spellDurationBonus(actor);
 		ret.extend([
 			{ id = 10, type = "text", icon = "ui/icons/vision.png", text = "施法距离 " + ::MSU.Text.colorPositive(this.getMaxRange()) + " 格，不需要视野；目标为一名友方亡灵" },
-			{ id = 11, type = "text", icon = "ui/icons/action_points.png", text = "被支配者行动点上限变为 " + ::MSU.Text.colorPositive("12") + "（并立刻补满当回合行动点）、主动值 " + ::MSU.Text.colorPositive("+50") },
-			{ id = 12, type = "text", icon = "ui/icons/melee_skill.png", text = "近战技能 " + ::MSU.Text.colorPositive("+" + ::BGP.Necro.WillScale.PossessMeleeSkill(w)) + "、近战 / 远程防御 " + ::MSU.Text.colorPositive("+10") + "、受到的伤害 " + ::MSU.Text.colorPositive("-" + ::Math.round(::BGP.Necro.WillScale.PossessReduction(w)) + "%") + ::BGP.Necro.willText(w) },
+			{ id = 11, type = "text", icon = "ui/icons/action_points.png", text = "被支配者行动点上限变为 " + ::MSU.Text.colorPositive("12") + "（并立刻补满当回合行动点）、主动值 " + ::MSU.Text.colorPositive("+30") },
+			{ id = 12, type = "text", icon = "ui/icons/melee_skill.png", text = "近战技能 " + ::MSU.Text.colorPositive("+" + ::BGP.Necro.WillScale.PossessMeleeSkill(w)) + "、近战 / 远程防御 " + ::MSU.Text.colorPositive("+6") + "、受到的伤害 " + ::MSU.Text.colorPositive("-" + ::Math.round(::BGP.Necro.WillScale.PossessReduction(w)) + "%") + ::BGP.Necro.willText(w) },
 			{ id = 13, type = "text", icon = "ui/icons/special.png", text = "持续至目标第 " + ::MSU.Text.colorPositive(turns) + " 个回合结束（同一时间只能支配 1 名亡灵；施法者受重伤或目标阵亡时提前中断）" }
 		]);
 		return ret;

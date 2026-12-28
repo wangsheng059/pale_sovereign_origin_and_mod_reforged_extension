@@ -165,8 +165,8 @@ this.bgp_command_link_effect <- ::inherit("scripts/skills/skill", {
 			{
 				local stars = ::Math.min(3, top.Stars);
 				local info = ::BGP.AttrInfo[top.Attr];
-				_properties[info.Mult] *= 1.0 + 0.03 * stars;
-				this.m.Lines.push("深渊共鸣：" + info.Name + "（" + stars + " 星）" + ::MSU.Text.colorPositive("+" + (3 * stars) + "%"));
+				_properties[info.Mult] *= 1.0 + 0.02 * stars;
+				this.m.Lines.push("深渊共鸣：" + info.Name + "（" + stars + " 星）" + ::MSU.Text.colorPositive("+" + (2 * stars) + "%"));
 			}
 		}
 
@@ -194,7 +194,7 @@ this.bgp_command_link_effect <- ::inherit("scripts/skills/skill", {
 			if (c.getID() == actor.getID())
 				return;
 			local cp = c.getCurrentProperties();
-			local pct = this.isLowerThan(c) ? 0.7 : 0.6;
+			local pct = 0.5;
 
 			local floorB = ::Math.floor(cp.getBravery() * pct);
 			local curB = _properties.getBravery();
@@ -204,13 +204,8 @@ this.bgp_command_link_effect <- ::inherit("scripts/skills/skill", {
 				this.m.Lines.push("深渊共鸣：决心至少为统帅的 " + ::Math.round(pct * 100) + "%（" + floorB + "）");
 			}
 
-			local floorD = ::Math.floor(cp.getMeleeDefense() * 0.5);
-			local curD = _properties.getMeleeDefense();
-			if (curD < floorD)
-			{
-				_properties.MeleeDefense += ::Math.ceil((floorD - curD) / (_properties.MeleeDefenseMult > 0.1 ? _properties.MeleeDefenseMult : 0.1));
-				this.m.Lines.push("深渊共鸣：近战防御至少为统帅的 50%（" + floorD + "）");
-			}
+			_properties.MeleeDefense += 3;
+			this.m.Lines.push("深渊共鸣使近战防御 +3");
 		}
 		catch (e)
 		{
@@ -360,7 +355,7 @@ this.bgp_command_link_effect <- ::inherit("scripts/skills/skill", {
 	// ---------- 受伤 ----------
 	function onBeforeDamageReceived( _attacker, _skill, _hitInfo, _properties )
 	{
-		// 中军印：相邻有持中军印的友军时，受到伤害 -20%
+		// 中军印：相邻有持中军印的友军时，受到伤害 -10%
 		local container = this.getContainer();
 		if (container == null || container.hasSkill("effects.bgp_seal_center"))
 			return;
@@ -373,7 +368,7 @@ this.bgp_command_link_effect <- ::inherit("scripts/skills/skill", {
 			{
 				if (e.isAlliedWith(actor) && e.getSkills().hasSkill("effects.bgp_seal_center"))
 				{
-					_properties.DamageReceivedTotalMult *= 0.8;
+					_properties.DamageReceivedTotalMult *= 0.9;
 					return;
 				}
 			}

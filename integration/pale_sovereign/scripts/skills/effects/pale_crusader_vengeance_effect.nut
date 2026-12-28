@@ -3,7 +3,7 @@
 this.pale_crusader_vengeance_effect <- ::inherit("scripts/skills/skill", {
     m = {
         Stacks = 0,
-        MaxStacks = 6,
+        MaxStacks = 4,
         LastMDefBonus = 0,
         LastRDefBonus = 0
     },
@@ -39,7 +39,7 @@ this.pale_crusader_vengeance_effect <- ::inherit("scripts/skills/skill", {
             { id = 2, type = "description", text = this.getDescription() },
             { id = 10, type = "text", icon = "ui/icons/melee_defense.png", text = "近战防御 [color=" + ::Const.UI.Color.PositiveValue + "]+" + pct + "% (+" + this.m.LastMDefBonus + ")[/color]（向下取整）" },
             { id = 11, type = "text", icon = "ui/icons/ranged_defense.png", text = "远程防御 [color=" + ::Const.UI.Color.PositiveValue + "]+" + pct + "% (+" + this.m.LastRDefBonus + ")[/color]（向下取整）" },
-            { id = 12, type = "text", icon = "ui/icons/regular_damage.png", text = "近战基础伤害 [color=" + ::Const.UI.Color.PositiveValue + "]+" + (this.m.Stacks * 3) + "[/color]" }
+            { id = 12, type = "text", icon = "ui/icons/regular_damage.png", text = "近战基础伤害 [color=" + ::Const.UI.Color.PositiveValue + "]+" + (this.m.Stacks * 2) + "[/color]" }
         ];
     }
 
@@ -54,8 +54,8 @@ this.pale_crusader_vengeance_effect <- ::inherit("scripts/skills/skill", {
     {
         if (this.m.Stacks > 0)
         {
-            _properties.DamageRegularMin += 3 * this.m.Stacks;
-            _properties.DamageRegularMax += 3 * this.m.Stacks;
+            _properties.DamageRegularMin += 2 * this.m.Stacks;
+            _properties.DamageRegularMax += 2 * this.m.Stacks;
         }
     }
 

@@ -1,4 +1,4 @@
-// 古帝祭司之魂：被冠军命中后致盲，近战技能、远程技能 −15，持续到目标的下一回合结束
+// 古帝祭司之魂：被冠军命中后致盲，近战技能、远程技能 −8，持续到目标的下一回合结束
 this.pale_blind_effect <- ::inherit("scripts/skills/skill", {
     m = { Turns = 1 },
     function create()
@@ -17,16 +17,16 @@ this.pale_blind_effect <- ::inherit("scripts/skills/skill", {
     function getTooltip()
     {
         local ret = this.skill.getTooltip();
-        ret.push({ id = 10, type = "text", icon = "ui/icons/melee_skill.png", text = ::MSU.Text.colorNegative("−15") + " 近战技能" });
-        ret.push({ id = 11, type = "text", icon = "ui/icons/ranged_skill.png", text = ::MSU.Text.colorNegative("−15") + " 远程技能" });
+        ret.push({ id = 10, type = "text", icon = "ui/icons/melee_skill.png", text = ::MSU.Text.colorNegative("−8") + " 近战技能" });
+        ret.push({ id = 11, type = "text", icon = "ui/icons/ranged_skill.png", text = ::MSU.Text.colorNegative("−8") + " 远程技能" });
         ret.push({ id = 12, type = "text", icon = "ui/icons/special.png", text = "还剩 " + this.m.Turns + " 回合" });
         return ret;
     }
 
     function onUpdate( _properties )
     {
-        _properties.MeleeSkill -= 15;
-        _properties.RangedSkill -= 15;
+        _properties.MeleeSkill -= 8;
+        _properties.RangedSkill -= 8;
     }
 
     function onTurnEnd()

@@ -125,7 +125,7 @@ this.bgp_beast_link_effect <- ::inherit("scripts/skills/skill", {
 			::BGP.triggerSharedHatred(owner);
 	}
 
-	// 同仇敌忾：站在主人旁边时受到的伤害 -20%
+	// 同仇敌忾：站在主人旁边时受到的伤害 -10%
 	function onBeforeDamageReceived( _attacker, _skill, _hitInfo, _properties )
 	{
 		local actor = this.getContainer().getActor();
@@ -135,7 +135,7 @@ this.bgp_beast_link_effect <- ::inherit("scripts/skills/skill", {
 		try
 		{
 			if (owner.getSkills().hasSkill("perk.bgp_shared_hatred") && ::BGP.distance(owner, actor) == 1)
-				_properties.DamageReceivedTotalMult *= 0.8;
+				_properties.DamageReceivedTotalMult *= 0.9;
 		}
 		catch (e)
 		{

@@ -53,6 +53,16 @@ this.rf_draugr_frost_raven <- ::inherit("scripts/entity/tactical/actor", {
         this.m.PaleFlyerVariant = ::Math.rand(0, 3);
     }
 
+    function onMovementStep( _tile, _levelDifference )
+    {
+        return ::PaleSovereign.snowMovement(this,_tile,_levelDifference,false);
+    }
+
+    function onMovementUndo( _tile, _levelDifference )
+    {
+        return ::PaleSovereign.snowMovement(this,_tile,_levelDifference,true);
+    }
+
     function onInit()
     {
         this.actor.onInit();
@@ -82,15 +92,8 @@ this.rf_draugr_frost_raven <- ::inherit("scripts/entity/tactical/actor", {
         this.m.ActionPoints = b.ActionPoints;
         this.m.Hitpoints = b.Hitpoints;
         this.m.CurrentProperties = clone b;
-        local apCosts = clone ::Const.DefaultMovementAPCost;
-        local fatCosts = clone ::Const.DefaultMovementFatigueCost;
-        if ("Snow" in ::Const.Tactical.TerrainType)
-        {
-            apCosts[::Const.Tactical.TerrainType.Snow] = 2;
-            fatCosts[::Const.Tactical.TerrainType.Snow] = 4;
-        }
-        this.m.ActionPointCosts = apCosts;
-        this.m.FatigueCosts = fatCosts;
+        this.m.ActionPointCosts = clone ::Const.DefaultMovementAPCost;
+        this.m.FatigueCosts = clone ::Const.DefaultMovementFatigueCost;
 
         this.addSprite("socket").setBrush("bust_base_undead");
         local body = this.addSprite("body");
@@ -124,6 +127,8 @@ this.rf_draugr_frost_raven <- ::inherit("scripts/entity/tactical/actor", {
                 BaseBrush = this.m.PaleFlightBrush
             });
         }
+        ::PaleSovereign.applySpecies(this,"frost_raven",["relentless"]);
+        this.m.Skills.update();
     }
 
     function onDamageReceived( _attacker, _skill, _hitInfo )

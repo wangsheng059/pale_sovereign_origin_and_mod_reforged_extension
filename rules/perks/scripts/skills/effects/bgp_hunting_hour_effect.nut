@@ -1,7 +1,7 @@
-// 狩猎时刻：持续本回合和下一回合；主动值 +50，士气锁定为自信（onUpdate 里士气检定决心 +1000）
+// 狩猎时刻：持续本回合和下一回合；主动值 +30，士气锁定为自信（onUpdate 里士气检定决心 +1000）
 this.bgp_hunting_hour_effect <- ::inherit("scripts/skills/skill", {
 	m = {
-		Initiative = 50,
+		Initiative = 30,
 		AppliedRound = 0
 	},
 	function create()

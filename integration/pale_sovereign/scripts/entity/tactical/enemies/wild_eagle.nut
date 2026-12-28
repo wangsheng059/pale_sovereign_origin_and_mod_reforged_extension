@@ -115,6 +115,8 @@ this.wild_eagle <- ::inherit("scripts/entity/tactical/actor", {
         }
         this.m.BaseProperties.Reach = 7;
         this.m.CurrentProperties.Reach = 7;
+        ::PaleSovereign.applySpecies(this,"eagle_eyes",[]);
+        this.m.Skills.update();
     }
 
     function makeMiniboss()

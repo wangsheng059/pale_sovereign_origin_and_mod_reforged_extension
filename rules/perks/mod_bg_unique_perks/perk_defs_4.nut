@@ -23,7 +23,7 @@
 		Type = ::UPD.EffectType.Active,
 		Description = [
 			"解锁“支配亡灵”技能：消耗 " + ::MSU.Text.colorNegative("4") + " 行动点数、" + ::MSU.Text.colorNegative("16") + " 疲劳，施法距离 " + ::MSU.Text.colorPositive("99") + " 格（不需要视野），目标为一名友方亡灵。",
-			"持续至目标第 " + ::MSU.Text.colorPositive("2") + " 个回合结束：行动点上限变为 " + ::MSU.Text.colorPositive("12") + "（并立刻补满当回合行动点）、近战技能 " + ::MSU.Text.colorPositive("+W/5") + "、近战 / 远程防御 " + ::MSU.Text.colorPositive("+10") + "、主动值 " + ::MSU.Text.colorPositive("+50") + "、受到的伤害 " + ::MSU.Text.colorPositive("-(W/4 - 5)%") + "（0~30%；W = 施放时当前决心 − 20）。",
+			"持续至目标第 " + ::MSU.Text.colorPositive("2") + " 个回合结束：行动点上限变为 " + ::MSU.Text.colorPositive("12") + "（并立刻补满当回合行动点）、近战技能 " + ::MSU.Text.colorPositive("+W/5") + "、近战 / 远程防御 " + ::MSU.Text.colorPositive("+6") + "、主动值 " + ::MSU.Text.colorPositive("+30") + "、受到的伤害 " + ::MSU.Text.colorPositive("-(W/4 - 5)%") + "（0~15%；W = 施放时当前决心 − 20）。",
 			"同一时间只能支配 1 名亡灵；施法者受到重伤或被支配者阵亡时提前结束。"
 		]
 	}]
@@ -125,7 +125,7 @@
 		Type = ::UPD.EffectType.Passive,
 		Description = [
 			"永恒禁卫：战斗开始时饰品栏没有亡灵宠物，就在身旁召唤一尊持剑盾的“墓穴王禁卫”（古代军团士兵面板）；饰品栏有亡灵宠物，它放出时直接成为永恒禁卫，全属性 " + ::MSU.Text.colorPositive("+10%") + "。",
-			"不灭复生：你在场存活时，永恒禁卫阵亡后于下一回合自动原地复活（踩住残骸的敌人会被挤开，否则在相邻空格复活），生命和头甲、身甲耐久恢复至 " + ::MSU.Text.colorPositive("15% + W/5 %") + "（上限 " + ::MSU.Text.colorPositive("50%") + "，W = 复活时当前决心 − 20）。",
+			"你在场存活时，永恒禁卫阵亡后下回合自动复生。生命和头身甲恢复 15% + W/5 %（W 为复生时决心减 20），上限依次为 50%、25%、12.5%，此后每次减半。生命至少保留 1 点。",
 			"不死恐怖：永恒禁卫残骸不会被复活死者或敌方吞食消耗；你仍可对其施放尸爆（摧毁后本场不再复活）。",
 			"你在战斗中死亡时，倒下的宠物禁卫随之失去；你活到战斗结束时它保留，伤势记为 50%。"
 		]
@@ -137,8 +137,8 @@
 	Effects = [{
 		Type = ::UPD.EffectType.Active,
 		Description = [
-			"解锁“岁月诅咒”技能：消耗 " + ::MSU.Text.colorNegative("6") + " 行动点数、" + ::MSU.Text.colorNegative("24") + " 疲劳，施法距离 7 格，作用于目标格及相邻 1 格内的敌人（不影响友军），持续 3 回合。",
-			"被诅咒的敌人：行动点 " + ::MSU.Text.colorNegative("-1") + "，主动值 " + ::MSU.Text.colorNegative("-50") + "，近战技能 / 远程技能 " + ::MSU.Text.colorNegative("-10") + "，近战 / 远程伤害 " + ::MSU.Text.colorNegative("-20%") + "。",
+			"解锁“岁月诅咒”技能：消耗 " + ::MSU.Text.colorNegative("6") + " 行动点数、" + ::MSU.Text.colorNegative("24") + " 疲劳，施法距离 7 格，作用于目标格及相邻 1 格内的敌人（不影响友军），持续 2 回合（亡灵法术大师为 3 回合）。",
+			"被诅咒的敌人：行动点 " + ::MSU.Text.colorNegative("-1") + "，主动值 " + ::MSU.Text.colorNegative("-50") + "，近战技能 / 远程技能 " + ::MSU.Text.colorNegative("-10") + "，近战 / 远程伤害 " + ::MSU.Text.colorNegative("-12%") + "。",
 			"诅咒期间每受到一次攻击伤害（含尸爆，哪怕只伤到护甲），命中部位护甲的当前耐久额外 " + ::MSU.Text.colorNegative("-(10 + W/4)") + "（W = 施放时当前决心 − 20）。",
 			"再次诅咒同一目标只刷新持续时间，不叠加。"
 		]

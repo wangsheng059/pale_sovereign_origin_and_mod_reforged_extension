@@ -1,4 +1,4 @@
-// 奇兵印·暗影刺：攻击本场没攻击过自己的敌人时穿甲 +20%、近战无视盾牌近防；击杀后到下一回合开始敌方注意 ×0.3
+// 奇兵印·暗影刺：攻击本场没攻击过自己的敌人时穿甲 +10%、近战忽略一半盾牌近防；击杀后到下一回合开始敌方注意 ×0.3
 this.bgp_seal_shadow_effect <- ::inherit("scripts/skills/skill", {
 	m = {
 		Attackers = {},
@@ -25,7 +25,7 @@ this.bgp_seal_shadow_effect <- ::inherit("scripts/skills/skill", {
 	function getTooltip()
 	{
 		local ret = this.skill.getTooltip();
-		ret.push({ id = 10, type = "text", icon = "ui/icons/direct_damage.png", text = "攻击本场还没攻击过他的敌人时：穿甲伤害比例 " + ::MSU.Text.colorPositive("+20%") + "，近战攻击无视目标盾牌的近战防御（盾墙额外防御按一半计算）" });
+		ret.push({ id = 10, type = "text", icon = "ui/icons/direct_damage.png", text = "攻击本场还没攻击过他的敌人时：穿甲伤害比例 " + ::MSU.Text.colorPositive("+10%") + "，近战攻击忽略 50% 盾牌近战防御和 25% 盾墙额外防御" });
 		ret.push({ id = 11, type = "text", icon = "ui/icons/special.png", text = "已攻击过他的敌人：" + this.m.Attackers.len() + " 名" });
 		ret.push({ id = 12, type = "text", icon = "ui/icons/special.png", text = "隐入阵中：击杀敌人后至下一回合开始，敌人不太会把他当作目标" + (this.m.IsHidden ? ::MSU.Text.colorPositive("（当前已生效）") : "（未触发）") });
 		return ret;
@@ -61,9 +61,9 @@ this.bgp_seal_shadow_effect <- ::inherit("scripts/skills/skill", {
 		try { id = _targetEntity.getID(); } catch (e) { return; }
 		if (id in this.m.Attackers)
 			return;
-		_properties.DamageDirectAdd += 0.2;
+		_properties.DamageDirectAdd += 0.1;
 		if (!_skill.isRanged())
-			_properties.MeleeSkill += ::BGP.getShieldCompensation(_targetEntity);
+			_properties.MeleeSkill += ::Math.floor(0.5 * ::BGP.getShieldCompensation(_targetEntity));
 	}
 
 	function onTargetKilled( _targetEntity, _skill )

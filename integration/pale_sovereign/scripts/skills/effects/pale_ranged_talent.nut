@@ -33,8 +33,8 @@ this.pale_ranged_talent <- ::inherit("scripts/skills/effects/pale_tier_passive",
             if (_skill.isAttack() && !::MSU.isNull(_target)
                 && !_target.isAlliedWith(this.getContainer().getActor()) && this.meetsLockCondition(_target))
             {
-                _properties.DamageTotalMult *= 1.25;
-                _properties.HitChance[::Const.BodyPart.Head] += 25;
+                _properties.DamageTotalMult *= 1.15;
+                _properties.HitChance[::Const.BodyPart.Head] += 15;
             }
             return;
         }
@@ -48,7 +48,7 @@ this.pale_ranged_talent <- ::inherit("scripts/skills/effects/pale_tier_passive",
         {
             case "bone_piercing_arrow":
                 if (weapon.isWeaponType(types.Bow))
-                    _properties.DamageDirectRangedAdd += 0.20;
+                    _properties.DamageDirectRangedAdd += 0.10;
                 break;
             case "fixed_shot":
                 if (!this.m.Moved && weapon.isWeaponType(types.Crossbow | types.Firearm))
@@ -60,7 +60,7 @@ this.pale_ranged_talent <- ::inherit("scripts/skills/effects/pale_tier_passive",
                 break;
             case "armor_shattering_bolt":
                 if (weapon.isWeaponType(types.Crossbow | types.Firearm))
-                    _properties.DamageArmorMult *= 1.5;
+                    _properties.DamageArmorMult *= 1.25;
                 break;
         }
     }

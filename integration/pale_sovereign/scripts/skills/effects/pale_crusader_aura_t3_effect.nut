@@ -7,7 +7,7 @@ this.pale_crusader_aura_t3_effect <- ::inherit("scripts/skills/skill", {
     {
         this.m.ID = "effects.pale_crusader_aura_t3";
         this.m.Name = "祝圣祈祷光环";
-        this.m.Description = "高诵净世圣咏，庇护 4 格内的圣教同盟：决心 +18、近战防御与远程防御各 +6、抗恐决心 +12、对亡灵伤害 +10%，回合开始时止住 1 层流血。与净世圣域光环不叠加，取高阶。";
+        this.m.Description = "高诵净世圣咏，庇护 4 格内的圣教同盟：决心 +10、近战防御与远程防御各 +3、抗恐决心 +8、对亡灵伤害 +5%，回合开始时止住 1 层流血。与净世圣域光环不叠加，取高阶。";
         this.m.Icon = "skills/pale_crusader_aura_t3.png";
         this.m.Type = ::Const.SkillType.StatusEffect;
         this.m.IsActive = false;

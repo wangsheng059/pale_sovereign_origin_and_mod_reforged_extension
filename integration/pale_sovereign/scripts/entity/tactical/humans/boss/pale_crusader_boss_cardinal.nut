@@ -50,7 +50,10 @@ this.pale_crusader_boss_cardinal <- ::inherit("scripts/entity/tactical/human", {
         sanct.m.ExtraDamageMult = 1.25;
         this.m.Skills.add(sanct);
 
-        this.m.Skills.add(::new("scripts/skills/actives/pale_crusader_redemption_skill"));
+        local mercy=::new("scripts/skills/actives/pale_crusader_redemption_skill");
+        mercy.m.MaxUses=3;
+        mercy.m.UsesLeft=3;
+        this.m.Skills.add(mercy);
 
         // Full Commander suite + Art of War + Faction-safe Iron Orders & Reward/Punish
         this.m.Skills.add(::new("scripts/skills/perks/perk_rf_supporter"));

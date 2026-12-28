@@ -218,7 +218,7 @@
         ::include("pale_sovereign/captives");
     if (::Hooks.hasMod("mod_pale_soundtrack"))
         ::include("pale_soundtrack/activate");
-    foreach (file in ["crusader_config", "crusader_items", "crusader_fx", "crusader_world", "crusader_events", "crusader_davkul_buff"])
+    foreach (file in ["species_balance", "crusader_config", "crusader_items", "crusader_fx", "crusader_world", "crusader_events", "crusader_davkul_buff"])
         ::include("pale_sovereign/" + file);
     ::include("pale_sovereign/faction_bridge");
     ::include("pale_sovereign/faction_story_data");

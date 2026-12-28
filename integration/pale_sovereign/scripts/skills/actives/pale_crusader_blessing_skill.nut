@@ -9,7 +9,7 @@ this.pale_crusader_blessing_skill <- ::inherit("scripts/skills/skill", {
     {
         this.m.ID = "actives.pale_crusader_blessing";
         this.m.Name = "圣佑祷文";
-        this.m.Description = "诵念净世祝祷，驱散一名友军身上的流血、中毒、睡眠、茫然与定身（无法驱散岁月诅咒），并赋予 2 回合【圣佑】。";
+        this.m.Description = "诵念净世祝祷，驱散一名友军身上的流血、中毒、睡眠、茫然与定身（无法驱散岁月诅咒），并赋予 2 回合【圣佑】。冷却 2 回合。";
         this.m.Icon = "skills/pale_crusader_blessing.png";
         this.m.IconDisabled = "skills/pale_crusader_blessing_sw.png";
         this.m.Overlay = "pale_crusader_blessing";
@@ -89,20 +89,20 @@ this.pale_crusader_blessing_skill <- ::inherit("scripts/skills/skill", {
         local target = _targetTile.getEntity();
         if (target == null || ::MSU.isNull(target) || !target.isAlive())
             return false;
-        this.m.CooldownLeft = 2; // 1 full round cooldown after current turn
+        this.m.CooldownLeft = 3; // Two full intervening rounds.
         this.cleanseTarget(target);
 
         local eff = target.getSkills().getSkillByID("effects.pale_crusader_blessed");
         if (eff == null)
         {
             eff = ::new("scripts/skills/effects/pale_crusader_blessed_effect");
-            eff.m.MeleeBonus = this.m.IsHighPriest ? 20 : 15;
+            eff.m.MeleeBonus = this.m.IsHighPriest ? 12 : 10;
             target.getSkills().add(eff);
         }
         else
         {
             eff.m.TurnsLeft = 2;
-            eff.m.MeleeBonus = ::Math.max(eff.m.MeleeBonus, this.m.IsHighPriest ? 20 : 15);
+            eff.m.MeleeBonus = ::Math.max(eff.m.MeleeBonus, this.m.IsHighPriest ? 12 : 10);
         }
         target.setDirty(true);
         ::PaleSovereign.playCrusaderSkillFX("blessing", _user.isPlacedOnMap() ? _user.getTile() : null, _targetTile);

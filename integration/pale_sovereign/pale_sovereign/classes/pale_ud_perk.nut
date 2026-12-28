@@ -93,9 +93,9 @@ this.pale_ud_perk <- ::inherit("scripts/skills/skill", {
             case "regenerative":
                 if (isRealActor)
                 {
-                    local heal = ::Math.max(1, ::Math.floor(actor.getHitpointsMax() * 0.08));
+                    local heal = ::Math.max(1, ::Math.floor(actor.getHitpointsMax() * 0.05));
                     ret.push({ id = 10, type = "text", icon = "ui/icons/health.png",
-                        text = "每回合开始回复 " + ::MSU.Text.colorPositive("" + heal) + " 点生命（8% 最大生命值）" });
+                        text = "每回合开始回复 " + ::MSU.Text.colorPositive("" + heal) + " 点生命（5% 最大生命值）" });
                 }
                 break;
             case "soften_blows":
@@ -109,14 +109,14 @@ this.pale_ud_perk <- ::inherit("scripts/skills/skill", {
                 if (this.m.IsSpent)
                     ret.push({ id = 10, type = "text", icon = "ui/icons/warning.png", text = ::MSU.Text.colorNegative("本场已经用过") });
                 else
-                    ret.push({ id = 10, type = "text", icon = "ui/icons/health.png", text = ::MSU.Text.colorPositive("本场免死就绪") + "：致命伤回到 30% 生命并清除持续伤害" });
+                    ret.push({ id = 10, type = "text", icon = "ui/icons/health.png", text = ::MSU.Text.colorPositive("本场免死就绪") + "：致命伤回到 " + (this.m.PaleKey=="ghost_reform"?"15%":"20%") + " 生命并清除持续伤害" });
                 break;
             case "ghastly_edge":
                 if (isRealActor)
                 {
-                    local bonus = ::Math.floor(actor.getBravery() * 0.08);
+                    local bonus = ::Math.floor(actor.getBravery() * 0.05);
                     ret.push({ id = 10, type = "text", icon = "ui/icons/direct_damage.png",
-                        text = "当前近战武器命中附加 " + ::MSU.Text.colorPositive("" + bonus) + " 点无视护甲魂伤（⌊决心 × 8%⌋）" });
+                        text = "当前近战武器命中附加 " + ::MSU.Text.colorPositive("" + bonus) + " 点无视护甲魂伤（⌊决心 × 5%⌋）" });
                 }
                 break;
             case "phase_shift":
@@ -134,13 +134,13 @@ this.pale_ud_perk <- ::inherit("scripts/skills/skill", {
                 {
                     local c = this.countShakenNearby(actor);
                     ret.push({ id = 10, type = "text", icon = "ui/icons/regular_damage.png",
-                        text = "3 格内动摇以下敌人 " + c + " 名：伤害 +" + (c * 8) + "%、近战防御 +" + (c * 2) });
+                        text = "3 格内动摇以下敌人 " + c + " 名：伤害 +" + (c * 4) + "%、近战防御 +" + (c * 2) });
                 }
                 break;
             case "soul_rend":
-                local lvlR = isRealActor ? actor.getLevel() : 1;
+                local lvlR = isRealActor ? ::Math.min(11,actor.getLevel()) : 1;
                 ret.push({ id = 10, type = "text", icon = "ui/icons/regular_damage.png",
-                    text = "当前最小伤害 " + ::MSU.Text.colorPositive("+" + ::Math.floor((lvlR + 1) * 0.5)) + "、最大伤害 " + ::MSU.Text.colorPositive("+" + lvlR) + "；对动摇以下目标穿甲 +15%" });
+                    text = "当前最小伤害 " + ::MSU.Text.colorPositive("+" + (lvlR / 3)) + "、最大伤害 " + ::MSU.Text.colorPositive("+" + (lvlR / 2)) + "；对动摇以下目标穿甲 +8%" });
                 break;
         }
         return ret;
@@ -234,10 +234,14 @@ this.pale_ud_perk <- ::inherit("scripts/skills/skill", {
                 _properties.DamageReceivedTotalMult *= 0.9;
                 break;
             case "necro_pact":
+                local pactLevel=actor!=null && !::MSU.isNull(actor)?actor.getLevel():1;
+                _properties.DamageRegularMin += ::Math.floor((pactLevel + 1) * 0.5);
+                _properties.DamageRegularMax += pactLevel;
+                break;
             case "soul_rend":
-                local lvl = actor != null && !::MSU.isNull(actor) ? actor.getLevel() : 1;
-                _properties.DamageRegularMin += ::Math.floor((lvl + 1) * 0.5);
-                _properties.DamageRegularMax += lvl;
+                local lvl = actor != null && !::MSU.isNull(actor) ? ::Math.min(11,actor.getLevel()) : 1;
+                _properties.DamageRegularMin += lvl / 3;
+                _properties.DamageRegularMax += lvl / 2;
                 break;
             case "ethereal_veil":
                 if (this.m.VeilStacks > 0)
@@ -247,7 +251,7 @@ this.pale_ud_perk <- ::inherit("scripts/skills/skill", {
                 local shaken = this.countShakenNearby(actor);
                 if (shaken > 0)
                 {
-                    _properties.DamageTotalMult *= 1.0 + shaken * 0.08;
+                    _properties.DamageTotalMult *= 1.0 + shaken * 0.04;
                     _properties.MeleeDefense += shaken * 2;
                 }
                 break;
@@ -267,7 +271,7 @@ this.pale_ud_perk <- ::inherit("scripts/skills/skill", {
         {
             local m = _targetEntity.getMoraleState();
             if (m != ::Const.MoraleState.Ignore && m < ::Const.MoraleState.Steady)
-                _properties.DamageDirectAdd += 0.15;
+                _properties.DamageDirectAdd += 0.08;
         }
     }
 
@@ -358,7 +362,7 @@ this.pale_ud_perk <- ::inherit("scripts/skills/skill", {
                 local missing = actor.getHitpointsMax() - actor.getHitpoints();
                 if (missing <= 0)
                     return;
-                local heal = ::Math.min(missing, ::Math.max(1, ::Math.floor(actor.getHitpointsMax() * 0.08)));
+                local heal = ::Math.min(missing, ::Math.max(1, ::Math.floor(actor.getHitpointsMax() * 0.05)));
                 actor.setHitpoints(actor.getHitpoints() + heal);
                 actor.setDirty(true);
                 if (!actor.isHiddenToPlayer())
@@ -400,7 +404,7 @@ this.pale_ud_perk <- ::inherit("scripts/skills/skill", {
                 local actor = this.getContainer().getActor();
                 if (actor != null && !::MSU.isNull(actor) && !_targetEntity.isAlliedWith(actor))
                 {
-                    local bonus = ::Math.floor(actor.getBravery() * 0.08);
+                    local bonus = ::Math.floor(actor.getBravery() * 0.05);
                     if (bonus > 0)
                         ::PaleSovereign.directDamage(actor, this, _targetEntity, bonus);
                 }
@@ -446,7 +450,7 @@ this.pale_ud_perk <- ::inherit("scripts/skills/skill", {
         }
         try
         {
-            local fat = ::Math.min(20, actor.getFatigue());
+            local fat = ::Math.min(10, actor.getFatigue());
             if (fat > 0)
             {
                 actor.setFatigue(actor.getFatigue() - fat);
@@ -473,7 +477,7 @@ this.pale_ud_perk <- ::inherit("scripts/skills/skill", {
         if (actor == null || ::MSU.isNull(actor))
             return false;
         this.m.IsSpent = true;
-        actor.setHitpoints(::Math.max(1, ::Math.floor(actor.getHitpointsMax() * 0.3)));
+        actor.setHitpoints(::Math.max(1, ::Math.floor(actor.getHitpointsMax() * (this.m.PaleKey=="ghost_reform"?0.15:0.20))));
         try { actor.getSkills().removeByType(::Const.SkillType.DamageOverTime); } catch (e) {}
         if (this.m.PaleKey == "ghost_reform")
         {
@@ -481,7 +485,7 @@ this.pale_ud_perk <- ::inherit("scripts/skills/skill", {
             if (ward != null)
                 ward.refreshWard(false);
             actor.setDirty(true);
-            ::BGP.log(actor, "灵雾散而复聚，重新凝出了物理抗性（魂散重聚）");
+            ::BGP.log(actor, "灵雾散而复聚，重新凝出了物理护盾（魂散重聚）");
             return true;
         }
         actor.setDirty(true);

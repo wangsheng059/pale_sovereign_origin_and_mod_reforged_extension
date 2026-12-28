@@ -1,4 +1,4 @@
-// 禁咒领域：近战技能、远程技能、决心 −10，持续到目标的下一回合结束
+// 禁咒领域：近战技能、远程技能、决心 −6，持续到目标的下一回合结束
 this.pale_hex_domain_effect <- ::inherit("scripts/skills/skill", {
     m = { Turns = 1 },
     function create()
@@ -16,18 +16,18 @@ this.pale_hex_domain_effect <- ::inherit("scripts/skills/skill", {
     function getTooltip()
     {
         local ret = this.skill.getTooltip();
-        ret.push({ id = 10, type = "text", icon = "ui/icons/melee_skill.png", text = ::MSU.Text.colorNegative("−10") + " 近战技能" });
-        ret.push({ id = 11, type = "text", icon = "ui/icons/ranged_skill.png", text = ::MSU.Text.colorNegative("−10") + " 远程技能" });
-        ret.push({ id = 12, type = "text", icon = "ui/icons/bravery.png", text = ::MSU.Text.colorNegative("−10") + " 决心" });
+        ret.push({ id = 10, type = "text", icon = "ui/icons/melee_skill.png", text = ::MSU.Text.colorNegative("−6") + " 近战技能" });
+        ret.push({ id = 11, type = "text", icon = "ui/icons/ranged_skill.png", text = ::MSU.Text.colorNegative("−6") + " 远程技能" });
+        ret.push({ id = 12, type = "text", icon = "ui/icons/bravery.png", text = ::MSU.Text.colorNegative("−6") + " 决心" });
         ret.push({ id = 13, type = "text", icon = "ui/icons/special.png", text = "还剩 " + this.m.Turns + " 回合" });
         return ret;
     }
 
     function onUpdate( _properties )
     {
-        _properties.MeleeSkill -= 10;
-        _properties.RangedSkill -= 10;
-        _properties.Bravery -= 10;
+        _properties.MeleeSkill -= 6;
+        _properties.RangedSkill -= 6;
+        _properties.Bravery -= 6;
     }
 
     function onTurnEnd()

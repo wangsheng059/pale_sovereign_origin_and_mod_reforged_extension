@@ -21,7 +21,7 @@
 		Effects = [{
 			Type = ::UPD.EffectType.Passive,
 			Description = [
-				"每击杀一名敌人，本场战斗造成的伤害提高 " + ::MSU.Text.colorPositive("15%") + "（可无限叠加）。"
+				"每击杀一名敌人，本场战斗造成的伤害提高 " + ::MSU.Text.colorPositive("6%") + "（最多 5 层，上限 30%）。"
 			]
 		}]
 	}),
@@ -30,8 +30,8 @@
 		Effects = [{
 			Type = ::UPD.EffectType.Passive,
 			Description = [
-				"每击杀一名敌人，随机获得以下恩赐之一（可重复获得并叠加）：",
-				"行动点数 " + ::MSU.Text.colorPositive("+2") + "。",
+				"每击杀一名敌人，随机获得以下恩赐之一（每项限一次，每场最多四次）：",
+				"仅下一回合行动点数 " + ::MSU.Text.colorPositive("+2") + "。",
 				"每格移动消耗的行动点数 " + ::MSU.Text.colorPositive("-1") + "、疲劳 " + ::MSU.Text.colorPositive("-2") + "（最低各消耗 1 点）。",
 				"已穿戴的头甲、身甲耐久 " + ::MSU.Text.colorPositive("+20") + "（可超上限），当前与最大生命值 " + ::MSU.Text.colorPositive("+20") + "。",
 				"下一次攻击命中时使目标眩晕。"
@@ -43,7 +43,7 @@
 		Effects = [{
 			Type = ::UPD.EffectType.Passive,
 			Description = [
-				"每次成功闪避敌人的近战或远程攻击时，恢复 " + ::MSU.Text.colorPositive("3") + " 点疲劳，并使主动值 " + ::MSU.Text.colorPositive("+5") + "。"
+				"每次成功闪避敌人的近战或远程攻击时，恢复 " + ::MSU.Text.colorPositive("3") + " 点疲劳，并使主动值 " + ::MSU.Text.colorPositive("+5") + "，每回合结束时衰减 1 层。"
 			]
 		}]
 	}),
@@ -52,9 +52,9 @@
 		Effects = [{
 			Type = ::UPD.EffectType.Passive,
 			Description = [
-				"使用剑攻击时，无视目标盾牌提供的近战防御；目标处于盾墙状态时，盾墙额外提供的防御只按一半计算。",
-				"每次击杀敌人或使敌人受到伤势时，你周围 2 格内的所有敌人进行一次决心 " + ::MSU.Text.colorNegative("-10") + " 的士气检定。",
-				"对士气为动摇或更低的敌人造成的伤害 " + ::MSU.Text.colorPositive("+20%") + "。"
+				"使用剑攻击时，忽略 50% 盾牌近战防御；目标处于盾墙状态时，盾墙额外提供的防御降低 25%。",
+				"每次击杀敌人时，你周围 2 格内的所有敌人进行一次决心 " + ::MSU.Text.colorNegative("-6") + " 的士气检定。",
+				"对士气为动摇或更低的敌人造成的伤害 " + ::MSU.Text.colorPositive("+12%") + "。"
 			]
 		}]
 	}),
@@ -95,8 +95,8 @@
 		Effects = [{
 			Type = ::UPD.EffectType.Passive,
 			Description = [
-				"你或装备在饰品栏的宠物/战犬每击杀一名敌人，双方各获得 1 层“同仇”，最多 " + ::MSU.Text.colorPositive("3") + " 层；每层伤害 " + ::MSU.Text.colorPositive("+8%") + "。",
-				"你与装备在饰品栏的宠物/战犬相邻时，双方受到的伤害都 " + ::MSU.Text.colorPositive("-20%") + "。"
+				"你或装备在饰品栏的宠物/战犬每击杀一名敌人，双方各获得 1 层“同仇”，最多 " + ::MSU.Text.colorPositive("3") + " 层；每层伤害 " + ::MSU.Text.colorPositive("+5%") + "。",
+				"你与装备在饰品栏的宠物/战犬相邻时，双方受到的伤害都 " + ::MSU.Text.colorPositive("-10%") + "。"
 			]
 		}]
 	}),
@@ -106,8 +106,8 @@
 			Type = ::UPD.EffectType.Active,
 			Description = [
 				"解锁“狩猎时刻”技能：消耗 " + ::MSU.Text.colorNegative("4") + " 行动点数、" + ::MSU.Text.colorNegative("25") + " 疲劳，每场战斗限用 1 次。",
-				"场上所有友方野兽和你自己：立即解除眩晕、网缚、蛛网、晕眩、踉跄、分神等控制效果，恢复 " + ::MSU.Text.colorPositive("50%") + " 疲劳值上限，士气变为自信。",
-				"持续本回合和下一回合：主动值 " + ::MSU.Text.colorPositive("+50") + "，士气锁定为自信，不会下降。"
+				"4 格内的友方野兽和你自己：立即解除眩晕、网缚、蛛网、晕眩、踉跄、分神等控制效果，恢复 " + ::MSU.Text.colorPositive("30%") + " 疲劳值上限，士气变为自信。",
+				"持续本回合和下一回合：主动值 " + ::MSU.Text.colorPositive("+30") + "，士气锁定为自信，不会下降。"
 			]
 		}]
 	}),

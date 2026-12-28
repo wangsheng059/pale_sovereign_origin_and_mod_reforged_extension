@@ -1,4 +1,4 @@
-// 狩猎时刻：每场战斗 1 次，驯兽师本人和场上所有友方野兽解除控制、恢复疲劳、进入狂热
+// 狩猎时刻：每场战斗 1 次，驯兽师本人和4 格内的友方野兽解除控制、恢复疲劳、进入狂热
 this.bgp_hunting_hour_skill <- ::inherit("scripts/skills/skill", {
 	m = {
 		IsSpent = false,
@@ -42,9 +42,9 @@ this.bgp_hunting_hour_skill <- ::inherit("scripts/skills/skill", {
 	{
 		local ret = this.skill.getDefaultUtilityTooltip();
 		ret.extend([
-			{ id = 10, type = "text", icon = "ui/icons/special.png", text = "你和场上所有友方野兽解除眩晕、网缚、蛛网、晕眩、踉跄、分神" },
-			{ id = 11, type = "text", icon = "ui/icons/fatigue.png", text = "恢复 " + ::MSU.Text.colorPositive("50%") + " 疲劳值上限" },
-			{ id = 12, type = "text", icon = "ui/icons/initiative.png", text = "持续本回合和下一回合：主动值 " + ::MSU.Text.colorPositive("+50") + "，士气锁定为自信" }
+			{ id = 10, type = "text", icon = "ui/icons/special.png", text = "你和4 格内的友方野兽解除眩晕、网缚、蛛网、晕眩、踉跄、分神" },
+			{ id = 11, type = "text", icon = "ui/icons/fatigue.png", text = "恢复 " + ::MSU.Text.colorPositive("30%") + " 疲劳值上限" },
+			{ id = 12, type = "text", icon = "ui/icons/initiative.png", text = "持续本回合和下一回合：主动值 " + ::MSU.Text.colorPositive("+30") + "，士气锁定为自信" }
 		]);
 		if (this.m.IsSpent)
 			ret.push({ id = 20, type = "text", icon = "ui/tooltips/warning.png", text = ::MSU.Text.colorNegative("本场战斗已经用过了") });
@@ -61,7 +61,8 @@ this.bgp_hunting_hour_skill <- ::inherit("scripts/skills/skill", {
 		this.m.IsSpent = true;
 
 		local targets = [_user];
-		targets.extend(::BGP.getFriendlyBeasts());
+		foreach (beast in ::BGP.getFriendlyBeasts())
+			if (beast!=_user && beast.isPlacedOnMap() && ::BGP.distance(_user,beast)<=4) targets.push(beast);
 
 		foreach (a in targets)
 		{
@@ -72,7 +73,7 @@ this.bgp_hunting_hour_skill <- ::inherit("scripts/skills/skill", {
 					if (this.m.RemovedEffects.find(s.getID()) != null)
 						s.removeSelf();
 				}
-				::BGP.reduceFatigue(a, ::Math.floor(a.getFatigueMax() * 0.5));
+				::BGP.reduceFatigue(a, ::Math.floor(a.getFatigueMax() * 0.3));
 				a.getSkills().add(::new("scripts/skills/effects/bgp_hunting_hour_effect"));
 				a.setDirty(true);
 			}

@@ -96,7 +96,7 @@ S.refreshDeadCommand <- function()
             local inRange = false;
             foreach (king in commanders)
             {
-                if (actor.isAlliedWith(king) && actor.getTile().getDistanceTo(king.getTile()) <= 4 && this.isPaleUndeadActor(actor))
+                if (actor.isAlliedWith(king) && actor.getTile().getDistanceTo(king.getTile()) <= 3 && this.isPaleUndeadActor(actor))
                 {
                     inRange = true;
                     break;

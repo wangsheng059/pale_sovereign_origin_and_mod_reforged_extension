@@ -1,7 +1,7 @@
 // Passive promotion talents for Unrooted Ghost Tier-2 and Tier-3 branches:
 // grief_echo (wailing_wraith), cold_pierce (soul_reaver), mist_ward (frost_shade), void_duality (void_walker).
 this.pale_ghost_tier_effect <- ::inherit("scripts/skills/effects/pale_tier_passive", {
-    m = { LastMistRefreshRound = 1 },
+    m = { LastMistRefreshRound = 1, MeleeAttacker = null },
 
     function onCombatStarted()
     {
@@ -16,7 +16,7 @@ this.pale_ghost_tier_effect <- ::inherit("scripts/skills/effects/pale_tier_passi
             local r = ::Time.getRound();
             local nextR = this.m.LastMistRefreshRound + 3;
             local rem = ::Math.max(0, nextR - r);
-            ret.push({ id = 10, type = "text", icon = "ui/icons/special.png", text = rem == 0 ? "本回合刷新物理抗性。" : "距下次刷新物理抗性还有 " + rem + " 回合。" });
+            ret.push({ id = 10, type = "text", icon = "ui/icons/special.png", text = rem == 0 ? "本回合刷新物理护盾。" : "距下次刷新物理护盾还有 " + rem + " 回合。" });
         }
         return ret;
     }
@@ -61,7 +61,7 @@ this.pale_ghost_tier_effect <- ::inherit("scripts/skills/effects/pale_tier_passi
     function onAnySkillUsed( _skill, _targetEntity, _properties )
     {
         if (this.m.TierTalent == "cold_pierce" && _skill != null && _skill.isAttack() && !_skill.isRanged())
-            _properties.DamageDirectAdd += 0.20;
+            _properties.DamageDirectAdd += 0.10;
     }
 
     function onTargetHit( _skill, _targetEntity, _bodyPart, _damageInflictedHitpoints, _damageInflictedArmor )
@@ -77,7 +77,7 @@ this.pale_ghost_tier_effect <- ::inherit("scripts/skills/effects/pale_tier_passi
         local m = _targetEntity.getMoraleState();
         local shaken = m != ::Const.MoraleState.Ignore && m < ::Const.MoraleState.Steady;
         if (unacted || shaken)
-            ::PaleSovereign.directDamage(actor, this, _targetEntity, 12);
+            ::PaleSovereign.directDamage(actor, this, _targetEntity, 6);
     }
 
     function onTargetKilled( _targetEntity, _skill )
@@ -141,15 +141,18 @@ this.pale_ghost_tier_effect <- ::inherit("scripts/skills/effects/pale_tier_passi
             }
             catch (e) {}
         }
-        else if (this.m.TierTalent == "void_duality")
-        {
-            this.applyVoidChill(_attacker);
-        }
+    }
+
+    function onBeforeDamageReceived( _attacker, _skill, _hitInfo, _properties )
+    {
+        this.m.MeleeAttacker = _attacker != null && _skill != null && _skill.isAttack() && !_skill.isRanged() ? _attacker.getID() : null;
     }
 
     function onDamageReceived( _attacker, _damageHitpoints, _damageArmor )
     {
-        if (this.m.TierTalent == "void_duality" && _attacker != null)
+        local source = this.m.MeleeAttacker;
+        this.m.MeleeAttacker = null;
+        if (this.m.TierTalent == "void_duality" && _attacker != null && source == _attacker.getID())
             this.applyVoidChill(_attacker);
     }
 });

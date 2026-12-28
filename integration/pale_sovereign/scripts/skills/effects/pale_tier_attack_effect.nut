@@ -54,12 +54,10 @@ this.pale_tier_attack_effect <- ::inherit("scripts/skills/effects/pale_tier_pass
         else if (this.m.TierTalent == "first_strike" && _target != null && !_target.isAlliedWith(this.getContainer().getActor()))
         {
             if (!_target.isTurnStarted() && !_target.isTurnDone())
-                _properties.DamageTotalMult *= 1.25;
+                _properties.DamageTotalMult *= 1.15;
             if (_target.getHitpointsPct() < 0.5 && !_target.getCurrentProperties().IsImmuneToHeadshots)
             {
-                _properties.HitChance[::Const.BodyPart.Head] = 100.0;
-                _properties.HitChanceMult[::Const.BodyPart.Head] = 1.0;
-                _properties.HitChanceMult[::Const.BodyPart.Body] = 0.0;
+                _properties.HitChance[::Const.BodyPart.Head] += 30;
             }
         }
     }
