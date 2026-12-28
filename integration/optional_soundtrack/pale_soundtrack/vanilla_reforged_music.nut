@@ -175,6 +175,25 @@ local function setPool( _key, _tracks )
         "music/pale_inquisition_chase.ogg"
     ]);
 
+    // Reforged falls back to this separate array when combat has no strategic
+    // properties. The old entries are copies and can predate faction additions.
+    local fallback = ::Const.Music.BattleTracks;
+    local byFaction = {
+        Civilian = "CivilianTracks", NobleHouse = "NobleTracks", Bandits = "BanditTracks",
+        Beasts = "BeastsTracks", Undead = "UndeadTracks", Zombies = "UndeadTracks",
+        Orcs = "OrcsTracks", Goblins = "GoblinsTracks", Barbarians = "BarbarianTracks",
+        OrientalCityState = "OrientalCityStateTracks", OrientalBandits = "OrientalBanditTracks",
+        Arena = "ArenaTracks", Cultists = "CultistTracks", RF_Draugr = "RF_DraugrTracks",
+        PaleCrusaders = "PaleCrusaderTracks", StrongholdEnemies = "BeastsTracks"
+    };
+    foreach (tag, key in byFaction)
+    {
+        if (!(tag in ::Const.Faction)) continue;
+        local idx = ::Const.Faction[tag];
+        while (fallback.len() <= idx) fallback.push([]);
+        fallback[idx] = ::Const.Music[key];
+    }
+
     // Refresh RF Draugr faction reference if already instantiated.
     try {
         if ("RF_Draugr" in ::Const.FactionType)

@@ -45,6 +45,17 @@ mod.queue([">mod_msu",">mod_reforged",">mod_pale_sovereign",">mod_conquest",">mo
                                     "BarbarianStronghold","NecropolisDefense","Kraken","Ijirok","WitchHut","Lindwurm"])
                         c.ok(key in music.FactionBossTracks && music.FactionBossTracks[key].len()==1,"boss route "+key);
                     c.ok(music.RF_DraugrTracks.find("music/rf_draugr_new_01.ogg")!=null,"draugr");
+                    foreach (tag, expected in {
+                        OrientalCityState=music.OrientalCityStateTracks, OrientalBandits=music.OrientalBanditTracks,
+                        Arena=music.ArenaTracks, Cultists=music.CultistTracks,
+                        RF_Draugr=music.RF_DraugrTracks, PaleCrusaders=music.PaleCrusaderTracks,
+                        StrongholdEnemies=music.BeastsTracks
+                    })
+                    {
+                        local idx=::Const.Faction[tag];
+                        c.ok(idx<music.BattleTracks.len() && music.BattleTracks[idx]==expected, "combat fallback "+tag);
+                    }
+                    foreach (i,tracks in music.BattleTracks) emit("battle_"+i,tracks);
                     c.ok(music.OrientalCityStateTracks.find("music/oriental_battle_new_01.ogg")!=null,"city-state");
                 }
                 else c.ok(music.CultistTracks.find("music/band_of_drums.ogg")!=null,"base cultist fallback");
