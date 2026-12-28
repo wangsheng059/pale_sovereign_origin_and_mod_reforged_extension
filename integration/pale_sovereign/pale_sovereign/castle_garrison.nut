@@ -2345,7 +2345,7 @@ S.installPatrolCommandKeybind <- function()
                 return false;
             if ("FH" in S && S.FH.Ready) return S.FH.nearby("command_patrol");
             return S.openPatrolCommandDialog(null);
-        }, "古堡巡逻队随军军令（征调 / 归建）", null, "靠近亡灵古堡的冥途巡逻队或随军冥卫团（2 格内）时打开军令弹窗，可征调随军出征（上限 1 队，每日 1 点防腐尸骸 + 300 克朗）或命其归建。默认与征战模组共用 Ctrl+K。");
+        }, "古堡随军军令", null, "在冥途巡逻队或冥卫团 2 格内打开征调与归建菜单。每日消耗 1 点防腐尸骸和 300 克朗，默认服役 15 天。付费随军全团共用至少 10 天冷却，期满可换队，新队入列后旧队自动归建。默认与征战共用 Ctrl+K。");
     }
 
 };

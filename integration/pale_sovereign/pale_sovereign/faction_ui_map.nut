@@ -146,7 +146,7 @@ B.help <- function( m,w )
     F.uiLine(m,"town","攻城与领地","["+assault+"]　靠近城镇至 1 格内","在城镇或相邻格打开攻城预览或领地管理。查看不宣战。要塞使用原有入口。受管设施请从据点页查看。","sites");
     if (S.isActive()) F.uiLine(m,"command","巡逻队军令","["+patrol+"]　靠近队伍至 2 格内","可征调或归建。付费队预付 300 克朗和 1 防腐尸骸。军事贡赋免付 7 天，仍占名额。"+(S.patrolSharesConquestKey()?"当前与攻城共用快捷键，同页分组显示。":"当前与攻城分别绑定。"),"military");
     F.uiLine(m,"night","设施与夜袭","据点与设施 → 设施 → 地图定位","先找出设施，再靠近目标。夜袭和破坏受昼夜、距离、起源及委托限制。离开城镇前检查装备和粮食。","cut");
-    F.uiLine(m,"shortcuts","返回与改键","Esc 退一级，右上角 × 关闭","确认框默认取消。修改快捷键请找 open_faction_intel、open_ledger、assault 或 command_patrol。输入文字和其他剧情中不响应。","returning");
+    F.uiLine(m,"shortcuts","返回与改键","Esc 退一级，右上角 × 关闭","确认框默认取消。可在模组设置的「亡灵主宰」和「征战与攻城」页修改快捷键。输入文字和其他剧情中不响应。","returning");
 };
 F.NewsText <- { warning="远征预警", distress="限时求援", escape="败逃消息", tournament="皇家比武", relief="增援到达", restore="复国动向", supply="调拨在途",
     loss="战损", crisis="天灾动向", captured="领地易主", formation="大军集结", mobilized="动员", army="部队出动", raid="设施遇袭", war="战争动向" };

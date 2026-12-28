@@ -67,7 +67,7 @@
 
 	page.addBooleanSetting("UI_BBForgeHotkey", true,
 		"启用汉化修改器快捷键 (Shift+E)",
-		"开启时，可在大地图或战术战斗中按 Shift+E 呼出 BBForge v9.2 汉化修改器与战术调试页（及 Ctrl+G 内置开发控制台）；关闭后一并屏蔽呼出快捷键，防止误触。");
+		"开启后，在大地图或战斗中按 Shift+E 可打开修改器或战斗调试页，按 Ctrl+G 可打开开发控制台。关闭后这些快捷键都将停用。");
 
 	local seedToolSetting = page.addBooleanSetting("UI_SeedTool", true,
 		"启用种子筛选工具",
@@ -282,3 +282,9 @@
 {
 	::LocalInterface.syncNestedTooltipMaps();
 }, ::Hooks.QueueBucket.FirstWorldInit);
+
+::LocalInterface.HooksMod.queue(">mod_msu", function()
+{
+    ::include("local_interface/settings_zh");
+    ::Hooks.registerJS("ui/mods/local_settings_zh.js");
+}, ::Hooks.QueueBucket.VeryLate);

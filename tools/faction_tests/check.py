@@ -71,6 +71,8 @@ def capture_group(group, timeout):
     watcher = threading.Thread(target=watch, daemon=True)
     watcher.start()
     original_ui = suite.build_fast_ui_js
+    if group == "g104":
+        suite.build_fast_ui_js = lambda: Path(__file__).with_name("settings_check.js").read_text(encoding="utf8")
     if group in {"g87","g99"}:
         # Only the screenshot group loads this script. No preference is written to the game.
         suite.build_fast_ui_js = lambda: """
@@ -220,10 +222,23 @@ def run():
             print("Candidate", suite.digest(before), flush=True)
             if name in {"g79", "g79h", "g79n", "g79b", "g79o"}:
                 verdict = disk_group(name, path, output, args.timeout)
-            elif name in {"g77", "g87", "g99"}:
+            elif name in {"g77", "g87", "g99", "g104"}:
                 verdict = capture_group(name, args.timeout)
             else:
                 verdict = suite.run_live_once(name, args.timeout, min(args.timeout, 115))
+            if group == "g103":
+                import re
+                rows = verdict.get("pairs", [])
+                unexpected = []
+                for row in rows:
+                    label = " ".join(row.get(key, "") for key in ("n", "d", "a", "mod", "page"))
+                    label = re.sub(r"\[[^]]*\]|(?i:ctrl|shift|tab|alt|esc)", "", label)
+                    if re.search("[a-zA-Z]{2}|[А-Яа-я]", label) or row.get("n") == "-":
+                        unexpected.append(row.get("i", row.get("g")))
+                verdict["untranslated"] = unexpected
+                if unexpected or len(rows) < 500:
+                    print("Unexpected settings labels:", unexpected, flush=True)
+                    verdict["rc"] = verdict["rc"] or 1
             assert before == suite.package_hashes()
             record = {"packages": before, "test": build.file_sha(path), "common": build.file_sha(suite.TESTS_DIR / "common.nut"),
                       "baseline": args.installed_baseline, "verdict": verdict}

@@ -46,7 +46,7 @@
 	local page = ::AC.Mod.ModSettings.addPage("General", "驯兽");
 	page.addRangeSetting("TameChanceMult", 15, 1, 50, 1,
 		"驯服成功率倍数",
-		"驯服野兽/亡灵的倍率（默认 15）。仅活人兄弟可用；以 100 决心为满额锚点（最高 50%，决心系数 = clamp(决心/100, 0.20, 1.00)），成功率 = (1 − 剩余生命%) × 50% × (倍率/15) × 决心系数；驯兽师额外 ×1.35，目标被定身再 ×1.20。只影响驯兽，不影响死灵法师掉书、蛛卵掉落。");
+		"仅活人兄弟可驯兽，倍率默认为 15。成功率为目标已损失的生命比例 × 50% ×（倍率 ÷ 15）× 决心系数。决心系数按决心除以 100 计算，最低为 0.2，最高为 1。驯兽师再乘 1.35，目标被定身时再乘 1.2。最终上限为 100%。不影响死灵法师掉书或蛛卵掉落。");
 
 	// CSS only for tall companion tooltips. Do NOT register LateJS that patches
 	// TooltipModule.setupUITooltip -- that fights MSU Nested Tooltips / Reforged
