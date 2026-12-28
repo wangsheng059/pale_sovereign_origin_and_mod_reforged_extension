@@ -107,7 +107,7 @@ B.data <- function()
 };
 
 S.LedgerGo.x_acquisition <- null;
-S.addPage("x_acquisition","俘虏与驯兽","camp",function(ev, screen)
+S.addPage("x_acquisition","俘虏与驯兽","pale_intake",function(ev, screen)
 {
     S.LastPageHint = "ACQUISITION";
     screen.Text = "绳结、封蜡和鞍扣都核对过了。带回营地的到底是活人、伙伴，还是一口沉甸甸的棺椁，账簿上只记一次。";

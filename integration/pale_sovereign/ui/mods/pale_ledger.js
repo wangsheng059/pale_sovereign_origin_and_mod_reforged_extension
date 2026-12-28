@@ -381,7 +381,7 @@
         var self = this, board = d.board, key = "human", busy = false, armed = "", message = "", seq = ui.seq;
         var tabs = [["human","俘虏"], ["beast","活兽"], ["bound","亡灵伙伴"], ["saddle","已上鞍"]];
         if (!board) return;
-        ui.main.html('<div class="pl-left"><div class="pl-pic">' + pic("ui/events/pale/camp.jpg") +
+        ui.main.html('<div class="pl-left"><div class="pl-pic">' + pic("ui/events/pale/pale_intake.jpg") +
             '</div><div class="pl-box pl-rule pl-intake-note"></div></div><div class="pl-right"><div class="pl-tabs"></div><div class="pl-scroll pl-sites pl-intake"></div></div>');
         var panel=ui.main.find(".pl-intake-note"), rail=ui.main.find(".pl-tabs"), list=ui.main.find(".pl-intake");
         function count(k) {

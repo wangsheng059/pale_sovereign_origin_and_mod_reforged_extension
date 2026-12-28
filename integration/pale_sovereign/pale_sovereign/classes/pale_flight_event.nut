@@ -457,6 +457,10 @@ this.pale_flight_event <- ::inherit("scripts/events/event", {
     {
         local S=this.ps();
         if (S!=null && S.isActive() && [
+            "evt_mount_gryphon_pride.jpg",
+            "evt_mount_hyena_bones.jpg",
+            "evt_flight_high_wind.jpg",
+            "evt_mount_tilt_drill.jpg",
             "evt_mount_camel_horse.jpg",
             "evt_mount_grooming_bones.jpg",
             "evt_mount_hellhound_howl.jpg",
