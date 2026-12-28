@@ -1,5 +1,6 @@
 // Lair defender scouting & famed item tooltip display with non-mutating MSU toggles.
 ::mods_registerMod("Lair_Info_Compilation", 1.1);
+::Hooks.registerJS("ui/mods/local_lair_tooltip.js");
 
 ::mods_queue("Lair_Info_Compilation", null, function()
 {
@@ -28,10 +29,12 @@
 			}
 			this.m.IsShowingDefenders = prevShowing;
 
-			if (!namedOn || tooltip == null)
-				return tooltip;
+			if (tooltip == null || tooltip.len() == 0) return tooltip;
+			local lair = this.isLocationType(this.Const.World.LocationType.Lair);
+			if (lair && tooltip[0] != null) tooltip[0].localLair <- true;
+			if (!namedOn) return tooltip;
 
-			if (this.isLocationType(this.Const.World.LocationType.Lair) && !this.isLocationType(this.Const.World.LocationType.Unique))
+			if (lair && !this.isLocationType(this.Const.World.LocationType.Unique))
 			{
 				local tile = this.getTile(), nearestSettlement = 9000;
 				foreach (s in this.World.EntityManager.getSettlements())
@@ -42,7 +45,7 @@
 
 				local chance = this.Math.min(100, this.Math.round((nearestSettlement * 4 + this.m.Resources) * 0.2 - 37));
 				if (chance > 0)
-					tooltip.append({ id = 123, type = "description", text = "\n营地生成时红装概率: " + chance + "%" });
+					tooltip.append({ id = 123, type = "description", text = "红装生成概率 " + chance + "%" });
 			}
 
 			if (!this.getLoot().isEmpty())
