@@ -31,7 +31,7 @@ H.onBattleEnded <- function(victory)
     this.EventCombat.NoCapture = false;
     local queue = clone A.Pending;
     A.Pending.clear();
-    if (!victory || queue.len() == 0) return;
+    if (!victory) return;
     local stash = ::World.Assets.getStash(), roster = ::World.getPlayerRoster();
     foreach (entry in queue)
     {
@@ -44,6 +44,12 @@ H.onBattleEnded <- function(victory)
         ++A.Report[outcome];
     }
     local r = A.Report;
+    if ("PaleSovereign" in ::getroottable() && ::PaleSovereign.isActive())
+    {
+        ::PaleSovereign.set("Acquisition.Day", ::World.getTime().Days);
+        foreach (key, count in r) ::PaleSovereign.set("Acquisition." + key, count);
+    }
+    if (queue.len() == 0) return;
     local msg = this.L("俘虏已送回营地。入库 " + r.Stored + " 人，直接入队 " + r.Joined + " 人。",
         "Prisoners sent to camp. Stored " + r.Stored + ", recruited " + r.Joined + ".");
     if (r.Lost != 0) msg += this.L("另有 " + r.Lost + " 人未能收容。", " Unplaced " + r.Lost + ".");

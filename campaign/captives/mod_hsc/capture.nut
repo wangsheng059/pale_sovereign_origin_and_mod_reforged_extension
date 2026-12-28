@@ -40,6 +40,8 @@ H.captureChance <- function(netted)
 {
     local key = netted ? "NetCaptureChance" : "CaptureChance";
     local value = this.getCfg(key, this.Config[key]);
+    if ("PaleSovereign" in ::getroottable() && ::PaleSovereign.isActive() && "manhunterCaptureBonus" in ::PaleSovereign)
+        value += ::PaleSovereign.manhunterCaptureBonus();
     return ::Math.min(100, ::Math.max(0, value));
 };
 
@@ -64,6 +66,11 @@ H.onActorDeath <- function(victim, killer)
         entry.PaleCrusader <- true;
         if (typeof entry.Brushes != "table") entry.Brushes = {};
         entry.Brushes["_pale_crusader"] <- "1";
+    }
+    if (netted)
+    {
+        if (typeof entry.Brushes != "table") entry.Brushes = {};
+        entry.Brushes["_net"] <- "1";
     }
     if (!A.reserve(id, entry)) return false;
     local name = ::Const.UI.getColorizedEntityName(victim);

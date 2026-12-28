@@ -583,10 +583,10 @@
     // and necromancers with perk.bgp_necro_grandmaster can tame VampiricBat, RFDraugrFrostRaven, and PaleBarrowCrows!
     if (!(spiderSpec.TypeKey in C.TypeList)) appendLiving.call(this,spiderSpec);
     local prevResolve = C.resolveTameType;
-    C.resolveTameType = function( _entity )
+    C.resolveTameType = function( _entity, _tamer = null )
     {
         if (_entity == null || ::MSU.isNull(_entity) || _entity.getFlags().has("FH_NoCapture") || _entity.getFlags().get("FH_Summoned") == true) return null;
-        local ret = prevResolve.call(this, _entity);
+        local ret = prevResolve.call(this, _entity, _tamer);
         if (ret != null || _entity == null)
             return ret;
         try
@@ -604,7 +604,7 @@
             if (("FrostEagle" in ET) && et == ET.FrostEagle) return TL.FrostEagle;
             if (("BPAshVulture" in ET) && et == ET.BPAshVulture) return TL.BPAshVulture;
 
-            local tamer = ("BGP" in ::getroottable() && "NecroPet" in ::BGP) ? ::BGP.NecroPet.TamingActor : null;
+            local tamer = _tamer;
             if (tamer != null && tamer.getSkills().hasSkill("perk.bgp_necro_grandmaster"))
             {
                 if (("VampiricBat" in ET) && et == ET.VampiricBat) return TL.VampiricBat;
@@ -644,116 +644,6 @@
     catch (e2) {}
 };
 
-::AC_PH_Compat.HooksMod.hook("scripts/companions/player/companions_tame", function(q)
-{
-    q.onUse = @(__original) function( _user, _targetTile )
-    {
-        local target = _targetTile != null ? _targetTile.getEntity() : null;
-        local flyerVar = null;
-        local wasTargetChamp = false;
-        local champKey = null;
-        if (target != null)
-        {
-            try
-            {
-                if ("getFlyerVariant" in target)
-                    flyerVar = target.getFlyerVariant();
-                else if (target.getFlags().has("pale_flyer_variant"))
-                    flyerVar = target.getFlags().getAsInt("pale_flyer_variant");
-            }
-            catch (eV) { flyerVar = null; }
-            try { champKey = ::AC_PH_Compat.getChampionKey(target); } catch (eCK0) { champKey = null; }
-            wasTargetChamp = (champKey != null);
-            if (!wasTargetChamp)
-            {
-                try { if (target.m.IsMiniboss == true) wasTargetChamp = true; } catch (eC0) {}
-            }
-            if (!wasTargetChamp)
-            {
-                try { if ("isMiniboss" in target && target.isMiniboss()) wasTargetChamp = true; } catch (eC1) {}
-            }
-            if (!wasTargetChamp)
-            {
-                try
-                {
-                    local tfl = target.getFlags();
-                    if (tfl != null && tfl.has("PaleWasChampion") && tfl.get("PaleWasChampion"))
-                        wasTargetChamp = true;
-                }
-                catch (eC2) {}
-            }
-        }
-
-        local actor = this.getContainer().getActor();
-        local beforeAcc = null;
-        local stashBefore = [];
-        try { beforeAcc = actor.getItems().getItemAtSlot(::Const.ItemSlot.Accessory); } catch (e0) {}
-        try
-        {
-            foreach (it in ::World.Assets.getStash().getItems())
-                if (it != null) stashBefore.push(it);
-        }
-        catch (e1) {}
-
-        local ret = __original(_user, _targetTile);
-        if (flyerVar == null)
-            return ret;
-
-        local tamed = false;
-        try { tamed = target != null && !target.isAlive(); } catch (e2) { tamed = false; }
-        if (!tamed)
-            return ret;
-
-        local newPet = null;
-        try
-        {
-            local acc = actor.getItems().getItemAtSlot(::Const.ItemSlot.Accessory);
-            if (acc != null && acc != beforeAcc && ("getType" in acc) && acc.getType() != null)
-                newPet = acc;
-        }
-        catch (e3) {}
-        if (newPet == null)
-        {
-            try
-            {
-                foreach (it in ::World.Assets.getStash().getItems())
-                    if (it != null && stashBefore.find(it) == null && ("getType" in it) && it.getType() != null)
-                    {
-                        newPet = it;
-                        break;
-                    }
-            }
-            catch (e4) {}
-        }
-
-        if (newPet != null)
-        {
-            local v0 = ::Math.max(0, ::Math.min(3, flyerVar.tointeger()));
-            try { newPet.m.Variant = v0 + 1; } catch (e5) {}
-            try { newPet.updateCompanion(); } catch (e6) {}
-            if ("PaleSovereign" in ::getroottable() && "Mounts" in ::PaleSovereign && "Pets" in ::PaleSovereign.Mounts)
-            {
-                ::PaleSovereign.Mounts.Pets.setPetMetaField(newPet, "fv", "" + v0);
-                ::PaleSovereign.Mounts.Pets.setPetMetaField(newPet, "mv", "" + v0);
-                if (wasTargetChamp)
-                    ::PaleSovereign.Mounts.Pets.setPetMetaField(newPet, "ch", "1");
-            }
-            if (champKey != null && ("m" in newPet) && ("Quirks" in newPet.m) && newPet.m.Quirks != null)
-            {
-                local cScript = ::AC_PH_Compat.getChampionQuirkScript(champKey);
-                if (newPet.m.Quirks.find(cScript) == null)
-                    newPet.m.Quirks.push(cScript);
-            }
-            local pt = null;
-            try { pt = newPet.getType(); } catch (e7) { pt = null; }
-            if (pt != null && (pt in ::AC_PH_Compat.FlightBoundPetTypes) && "BGP" in ::getroottable() && "NecroPet" in ::BGP && "applyTamingUndeadDebuff" in ::BGP.NecroPet)
-            {
-                try { ::BGP.NecroPet.applyTamingUndeadDebuff(actor); } catch (e8) {}
-            }
-        }
-        return ret;
-    };
-});
 
 // Attempt immediate registration if necro_ac_library already ran; otherwise mod_pale_sovereign AfterHooks runs it right after necro_ac_library!
 ::AC_PH_Compat.registerFlightPets95Plus();

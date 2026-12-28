@@ -669,7 +669,7 @@ foreach (i, entry in gt.Const.Companions.Library)
 }
 
 // D5/D9: tame by Const.EntityType (+ frenzied class), not display names.
-gt.Const.Companions.resolveTameType <- function( _entity )
+gt.Const.Companions.resolveTameType <- function( _entity, _tamer = null )
 {
 	if (_entity == null || !_entity.isAlive())
 		return null;

@@ -52,14 +52,14 @@ foreach (d in ::BGP.NecroPet.Defs)
 
 // 驯服：带“亡灵法术大师”的人驯服亡灵时，按亡灵的类路径给出对应的死灵宠物种类（配件兄弟和兼容补丁认得的仍按原样）
 local originalResolve = C.resolveTameType;
-C.resolveTameType = function( _entity )
+C.resolveTameType = function( _entity, _tamer = null )
 {
-	local ret = originalResolve.call(this, _entity);
+	local ret = originalResolve.call(this, _entity, _tamer);
 	if (ret != null || _entity == null)
 		return ret;
 	try
 	{
-		local actor = ::BGP.NecroPet.TamingActor;
+		local actor = _tamer;
 		if (actor == null || !actor.getSkills().hasSkill("perk.bgp_necro_grandmaster"))
 			return null;
 		if (!_entity.isAlive() || _entity.getFlags().has("PaleSummoned") || _entity.getFlags().has("PaleFormationSummon"))

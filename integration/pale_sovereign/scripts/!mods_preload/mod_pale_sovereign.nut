@@ -225,6 +225,8 @@
     ::include("pale_sovereign/difficulty_scaling");
     ::include("pale_sovereign/ui_inspectors");
     ::include("pale_sovereign/ledger_ui");
+    if ("HumanSlaveCapture" in ::getroottable() && "AC" in ::getroottable())
+        ::include("pale_sovereign/acquisition_camp");
 });
 
 // Install Headless Rider outermost head-hit negation and Pale Sovereign day-scaling hooks in VeryLate

@@ -23,49 +23,7 @@
 					type = this.Const.Companions.TypeList.Wardog;
 				}
 
-				local matchNum = 0;
-				local size = this.Tactical.getMapSize();
-				for (local x = 0; x < size.X; x = ++x)
-				{
-					for (local y = 0; y < size.Y; y = ++y)
-					{
-						local tile = this.Tactical.getTileSquare(x, y);
-						if (tile.IsContainingItems)
-						{
-							foreach (item in tile.Items)
-							{
-								if (item != null && item.getItemType() == this.Const.Items.ItemType.Accessory && "setType" in item)
-								{
-									if (item.getType() == type)
-										++matchNum;
-								}
-							}
-						}
-					}
-				}
-
-				local stash = this.World.Assets.getStash().getItems();
-				foreach (item in stash)
-				{
-					if (item != null && item.getItemType() == this.Const.Items.ItemType.Accessory && "setType" in item)
-					{
-						if (item.getType() == type)
-							++matchNum;
-					}
-				}
-
-				local brothers = this.World.getPlayerRoster().getAll();
-				foreach (bro in brothers)
-				{
-					local acc = bro.getItems().getItemAtSlot(this.Const.ItemSlot.Accessory);
-					if (acc != null && "setType" in acc)
-					{
-						if (acc.getType() == type)
-							++matchNum;
-					}
-				}
-
-				if (matchNum < this.Const.Companions.Library[type].MaxPerCompany)
+                if (_tile != null && !::AC.Acquire.atLimit(type))
 				{
 					local loot = this.new("scripts/items/accessory/wardog_item");
 					loot.setType(type);

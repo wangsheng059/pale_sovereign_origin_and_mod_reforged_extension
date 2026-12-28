@@ -11,7 +11,6 @@
 	Types = {},
 	// 宠物种类编号 -> true
 	OwnTypes = {},
-	TamingActor = null,
 	IsLoading = false,
 	Values = {
 		beast = 1500,

@@ -8,7 +8,7 @@ A.reset <- function()
     this.Rows.clear();
     this.Pending = [];
     this.Settled = false;
-    this.Report = { Netted = 0, Stored = 0, Joined = 0, Lost = 0, Claimed = 0, Tamed = 0, Bound = 0 };
+    this.Report = { Netted = 0, Stored = 0, Joined = 0, Lost = 0, Claimed = 0, Tamed = 0, Bound = 0, Handed = 0 };
     if ("HumanSlaveCapture" in ::getroottable()) ::HumanSlaveCapture.Pending = this.Pending;
 };
 

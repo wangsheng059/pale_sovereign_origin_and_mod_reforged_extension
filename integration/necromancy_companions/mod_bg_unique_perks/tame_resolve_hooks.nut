@@ -100,47 +100,6 @@ if (::BGP.HasAC)
 {
 	::LocalNecroAC.hook("scripts/companions/player/companions_tame", function(q)
 	{
-		q.create = @(__original) function()
-		{
-			__original();
-			this.m.IsUsingHitchance = true;
-		};
-
-		// Only living human brothers may tame beasts/undead; permanent undead and soulbound cannot.
-		q.isHidden = @(__original) function()
-		{
-			local actor = this.getContainer() != null ? this.getContainer().getActor() : null;
-			if (::BGP.Tame.isUndeadTamer(actor))
-				return true;
-			return __original();
-		};
-
-		q.isUsable = @(__original) function()
-		{
-			local actor = this.getContainer() != null ? this.getContainer().getActor() : null;
-			if (::BGP.Tame.isUndeadTamer(actor))
-				return false;
-			return __original();
-		};
-
-		q.onVerifyTarget = @(__original) function( _originTile, _targetTile )
-		{
-			local actor = this.getContainer() != null ? this.getContainer().getActor() : null;
-			if (::BGP.Tame.isUndeadTamer(actor))
-				return false;
-			return __original(_originTile, _targetTile);
-		};
-
-		q.getTameChancePct <- function( _targetEntity )
-		{
-			return ::BGP.Tame.calcChancePct(this.getContainer().getActor(), _targetEntity);
-		};
-
-		q.getHitchance = @(__original) function( _targetEntity )
-		{
-			return ::Math.round(this.getTameChancePct(_targetEntity)).tointeger();
-		};
-
 		q.getHitFactors <- function( _targetTile )
 		{
 			local ret = [];
@@ -156,7 +115,7 @@ if (::BGP.HasAC)
 			local anchor = ::BGP.Tame.formatPct(::BGP.Tame.getAnchorPct(actor));
 			ret.push({
 				icon = "ui/tooltips/positive.png",
-				text = (isBM ? "驯兽师专精上限 " : "满额锚点上限 ") + anchor + "（当前倍率 " + mult + "×）"
+				text = (isBM ? "驯兽师基础成功率 " : "基础成功率 ") + anchor + "（当前倍率 " + mult + "×）"
 			});
 
 			local remainPct = ::Math.round(target.getHitpointsPct() * 100.0);
@@ -171,7 +130,7 @@ if (::BGP.HasAC)
 			local rStr = (::Math.round(rMult * 100.0) / 100.0) + "";
 			ret.push({
 				icon = rMult >= 0.80 ? "ui/tooltips/positive.png" : "ui/tooltips/negative.png",
-				text = "当前决心 " + resolve + "（以 100 为锚点，决心系数 ×" + rStr + "）"
+				text = "当前决心 " + resolve + "（决心系数 ×" + rStr + "）"
 			});
 
 			try
@@ -197,7 +156,7 @@ if (::BGP.HasAC)
 				id = 8,
 				type = "text",
 				icon = "ui/icons/bravery.png",
-				text = "当前决心 " + ::MSU.Text.colorPositive(resolve + "") + "（以 100 为满额锚点 50%，当前系数 ×" + rStr + "）" + (isBM ? "，驯兽师额外 ×1.35" : "")
+				text = "当前决心 " + ::MSU.Text.colorPositive(resolve + "") + "（100 点达到满额，当前系数 ×" + rStr + "）" + (isBM ? "，驯兽师额外 ×1.35" : "")
 			});
 			ret.push({
 				id = 9,
@@ -218,7 +177,7 @@ if (::BGP.HasAC)
 				id = 11,
 				type = "text",
 				icon = "ui/icons/special.png",
-				text = "仅活人兄弟可用；目标被定身时额外 ×1.20；驯服所得宠物保留完整生命" + restraintClause + injuryClause + (showNecroHint ? "；学会“亡灵法术大师”后可驯服亡灵" : "")
+				text = "仅活人兄弟可用；目标被定身时额外 ×1.20；保留生命上限和当前伤势" + restraintClause + injuryClause + (showNecroHint ? "；学会“亡灵法术大师”后可驯服亡灵" : "")
 			});
 			if (hasGrandmaster)
 			{
@@ -226,7 +185,7 @@ if (::BGP.HasAC)
 					id = 12,
 					type = "text",
 					icon = "ui/icons/warning.png",
-					text = "成功驯服亡灵后施法者进入 " + ::MSU.Text.colorNegative("3") + " 天「驯化亡灵」状态（全属性 " + ::MSU.Text.colorNegative("-50%") + "、行动点 " + ::MSU.Text.colorNegative("-3") + "；驯服普通野兽不受影响）"
+					text = "驯服亡灵后施法者进入 " + ::MSU.Text.colorNegative("3") + " 天「驯化亡灵」状态（全属性 " + ::MSU.Text.colorNegative("-50%") + "、行动点 " + ::MSU.Text.colorNegative("-3") + "；驯服普通野兽不受影响）"
 				});
 			}
 			return ret;

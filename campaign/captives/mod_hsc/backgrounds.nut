@@ -355,6 +355,7 @@
 
 	foreach (n, brushName in _brushes)
 	{
+		if (n.find("_") == 0) continue;
 		try
 		{
 			local sprite = _bro.getSprite(n);

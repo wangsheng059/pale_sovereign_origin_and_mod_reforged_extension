@@ -113,7 +113,7 @@ if (!("Hollenhund" in C.TypeList) && ("RF_Hollenhund" in ::Const.EntityType) && 
 	});
 
 	local originalResolve = C.resolveTameType;
-	C.resolveTameType = function( _entity )
+	C.resolveTameType = function( _entity, _tamer = null )
 	{
 		if (_entity != null)
 		{
@@ -126,7 +126,7 @@ if (!("Hollenhund" in C.TypeList) && ("RF_Hollenhund" in ::Const.EntityType) && 
 			catch (e) {}
 		}
 
-		local ret = originalResolve.call(this, _entity);
+		local ret = originalResolve.call(this, _entity, _tamer);
 
 		if (ret == null && _entity != null)
 		{

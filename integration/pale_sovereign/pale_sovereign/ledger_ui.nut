@@ -347,7 +347,7 @@ S.buildLedgerHome <- function()
             entry({ go = "x_reserve_pick", arg = "" }, "登记候补", "仓库里有 " + coffins + " 口棺椁", "skills/pale_soul_bind.png", coffins == 0 ? "仓库里没有另一口棺椁" : "", "从仓库里挑一口棺椁登记为候补，之后可以换位或结成双生魂链。");
     }
 
-    group("亡灵", "常驻 " + permanent.len() + " · 编制 " + ::World.getPlayerRoster().getSize() + " / " + ::World.Assets.getBrothersMax());
+    group("编制", "常驻 " + permanent.len() + " · 编制 " + ::World.getPlayerRoster().getSize() + " / " + ::World.Assets.getBrothersMax());
     entry({ go = "x_roster", arg = "" }, "亡灵名册", "等级、秘仪、坐骑与升阶条件", "ui/perk_groups/pale_undead_zombie.png", undead.len() == 0 ? "还没有常驻亡灵" : "", "一页看完全部亡灵的等级、伤势、秘仪、坐骑与升阶条件，选中后直接办理。");
     if (oath == this.Oath.Champion)
     {
@@ -360,6 +360,13 @@ S.buildLedgerHome <- function()
     entry("肢体替换", "肢体替换", "移除 1 个负面特质", "skills/pale_rite_tendon.png", "还没有常驻亡灵", "换掉一名亡灵身上朽坏的部位，移除 1 个负面特质。", price(this.limbCost()));
     entry("优质拼装", "优质拼装", "注入 1 个正面特质", "skills/pale_rite_armor.png", "还没有常驻亡灵", "拼进一副上好的尸骸，随机获得 1 个正面特质。每名限 " + this.GraftLimit + " 次。", price(this.graftCost()));
     entry("生前契约", "生前契约", "把伤残老兵转为亡灵", "skills/pale_living_bond_status.png", "没有够格的伤残老兵", "带永久伤、击杀数大于 " + this.RitualMinKills + " 的活人弟兄可以转为低阶常驻亡灵：永久伤全部清除，继承 1 个生前特质。");
+
+    if ("CaptureCamp" in this)
+    {
+        local n=::HumanSlaveCapture.countCaptives();
+        entry({go="x_acquisition",arg=""},"俘虏与驯兽","俘虏 " + n + " 名 · 伙伴去向","skills/tame_ac.png","",
+            "核对战后收容，招募活人或转化行尸，检阅活兽、棺椁和已上鞍的伙伴。", {badge=n});
+    }
 
     group("辎重", M == null ? "" : "坐骑 " + (M.countMountsBy(true) + M.countMountsBy(false)));
     local idle = this.idleMounts().len();
@@ -664,6 +671,8 @@ S.buildLedgerData <- function()
         data.home <- this.buildLedgerHome();
     else if (page == "x_roster")
         data.roster <- this.buildLedgerRoster();
+    else if (page == "x_acquisition")
+        data.board <- this.CaptureCamp.data();
     else if (page == "x_sites")
         data.sites <- this.ledgerSites();
     else if (page == "tier_branch" || page == "tier_confirm")

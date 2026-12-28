@@ -11,6 +11,7 @@
 
 // 驯兽成功率倍数：优先读模组设置，读不到时用 companions_library.nut 里的默认值。
 ::include("mod_AC/capture_registry");
+::include("mod_AC/acquisition");
 
 ::AC.getTameChanceMult <- function()
 {

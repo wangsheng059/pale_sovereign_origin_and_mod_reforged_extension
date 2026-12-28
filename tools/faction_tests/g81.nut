@@ -67,7 +67,14 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                     }
                     bat.setHitpoints(1);
                     tamer.setActionPoints(9);tamer.setFatigue(0);
-                    c.ok(sk.onVerifyTarget(tamer.getTile(),bat.getTile()),"target accepted");
+                    local allow=sk.onVerifyTarget(tamer.getTile(),bat.getTile()), Q=::AC.Acquire, A=::AC.Claims;
+                    T.logPair("quest_tame",{ reason=sk.m.acLastReject, eligible=Q.eligible(tamer,bat,"tame"), dest=Q.destination(tamer,"tame"),
+                        actor=tamer.ClassName, tamer=Q.canTame(tamer),prot=A.protectedTarget(bat), settled=A.Settled, fresh=A.canStart(bat.getID()),
+                        type=::Const.Companions.resolveTameType(bat,tamer),arena=S.Mounts.isArenaMode(), buddy=bat.isAlliedWith(tamer),
+                        caster=sk.getContainer().getActor().getID(), weak=sk.getContainer().getActor() instanceof ::WeakTableRef,
+                        verified=Q.eligible(sk.getContainer().getActor(),bat.getTile().getEntity(),"tame"), same=bat.getTile().getEntity().getID()==bat.getID(),
+                        ally=tamer.isAlliedWith(bat), allowed=allow });
+                    c.ok(allow,"target accepted");
                     local pct=::BGP.Tame.calcChancePct,good=false;
                     ::BGP.Tame.calcChancePct=function(actor,victim){return 100.0;};
                     try {good=sk.onUse(tamer,bat.getTile());}

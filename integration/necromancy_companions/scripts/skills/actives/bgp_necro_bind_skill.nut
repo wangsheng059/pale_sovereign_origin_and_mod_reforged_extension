@@ -1,4 +1,4 @@
-// The saved skill ID and both resource paths stay compatible with existing saves.
+// Bind shares its destination, acquisition and identity checks with taming.
 this.bgp_necro_bind_skill <- ::inherit("scripts/skills/skill", {
 	m = {},
 	function create()
@@ -47,28 +47,23 @@ this.bgp_necro_bind_skill <- ::inherit("scripts/skills/skill", {
 		local restraintClause = penPct > 0 ? ("，出战时受「魂缚制约」（生命外 7 项正值属性 " + ::MSU.Text.colorNegative("-" + penPct + "%") + "）") : "";
 		ret.extend([
 			{ id = 10, type = "text", icon = "ui/icons/special.png", text = "目标为 " + ::MSU.Text.colorPositive("6") + " 格内你亲手复活的友军（不含临时召唤的僵尸与骷髅，不限生命），或生命不高于 " + ::MSU.Text.colorPositive(pct + "%") + "（5% + ⌊(当前决心 " + resolve + " − 20) / 8⌋%，上限 30%）的敌方亡灵（须有对应亡灵宠物类型）" },
-			{ id = 11, type = "text", icon = "ui/icons/special.png", text = "只能在饰品栏空着时使用，收服后直接装备（本场不能再放出）；属性、名字、伤势沿用这个单位，保留完整生命" + restraintClause + injuryClause },
+            { id = 11, type = "text", icon = "ui/icons/special.png", text = (::AC.Acquire.destination(user, "bind") == "stash" ?
+                "保留当前棺椁，新棺椁直接入库。" : "饰品栏空时直接装备，本场不能再放出。") +
+                "保留属性、名字、生命上限和当前伤势" + restraintClause + injuryClause },
 			{ id = 12, type = "text", icon = "ui/icons/special.png", text = "之后和其他饰品栏的宠物一样放出、收回、升级，升级时从亡灵特质池抽特质，11 级得到死灵契约" },
 			{ id = 13, type = "text", icon = "ui/icons/special.png", text = "记录目标当前武器和护甲：每次放出均为满耐久同款，不作为战利品掉落" },
 			{ id = 14, type = "text", icon = "ui/icons/warning.png", text = "收服后施法者进入 " + ::MSU.Text.colorNegative("3") + " 天「驯化亡灵」状态（全属性 " + ::MSU.Text.colorNegative("-50%") + "、行动点 " + ::MSU.Text.colorNegative("-3") + "）" }
 		]);
 		if (!this.hasDestination(user))
-			ret.push({ id = 20, type = "text", icon = "ui/icons/warning.png", text = ::MSU.Text.colorNegative("饰品栏已被占用") });
+            ret.push({ id=20, type="text", icon="ui/icons/warning.png", text=::MSU.Text.colorNegative(
+                ("PaleSovereign" in ::getroottable()) && ::PaleSovereign.isChief(user) ? "需要空饰品栏，或佩戴棺椁并留出一格仓库" : "饰品栏已被占用") });
 		return ret;
 	}
 
-	function hasDestination( _user )
-	{
-		try
-		{
-			// 1.6.4 普通亡灵法师只能收进空着的饰品栏；亡灵主宰的导师另有规则（pale_sovereign/hooks.nut）
-			return _user.getItems().getItemAtSlot(::Const.ItemSlot.Accessory) == null;
-		}
-		catch (e)
-		{
-		}
-		return false;
-	}
+    function hasDestination(_user)
+    {
+        return ::AC.Acquire.destination(_user, "bind") != "";
+    }
 
 	function isUsable()
 	{
@@ -77,7 +72,7 @@ this.bgp_necro_bind_skill <- ::inherit("scripts/skills/skill", {
 
 	function onVerifyTarget( _originTile, _targetTile )
 	{
-		if (!_targetTile.IsOccupiedByActor)
+        if (_targetTile == null || !_targetTile.IsOccupiedByActor)
 			return false;
 		if (!this.skill.onVerifyTarget(_originTile, _targetTile))
 			return false;
@@ -86,8 +81,7 @@ this.bgp_necro_bind_skill <- ::inherit("scripts/skills/skill", {
 
 	function canCommand( user, target )
 	{
-		if (target == null || !target.isAlive() || target.isDying() || target.getHitpoints() <= 0 || target.getID() == user.getID())
-			return false;
+        if (!::AC.Acquire.eligible(user,target,"bind") || user.getID() == target.getID()) return false;
 		// Temporary zombies/skeletons created by Summon Zombie / Summon Skeleton cannot be bound into coffins.
 		if (target.getFlags().has("PaleSummoned") || target.getFlags().has("PaleFormationSummon"))
 			return false;
@@ -114,51 +108,12 @@ this.bgp_necro_bind_skill <- ::inherit("scripts/skills/skill", {
 		return ::BGP.NecroPet.getTypeForEntity(target, false) != null;
 	}
 
-	function onUse( _user, _targetTile )
-	{
-		if (!_targetTile.IsOccupiedByActor || !this.hasDestination(_user) || !this.onVerifyTarget(_user.getTile(), _targetTile))
-			return false;
-		local target = _targetTile.getEntity();
-		local type = ::BGP.NecroPet.getTypeForEntity(target, false);
-		if (type == null)
-			return false;
-		try
-		{
-			local item = ::new("scripts/items/accessory/wardog_item");
-			item.setType(type);
-			::BGP.NecroPet.fillFromEntity(item, target);
-			local inj = ::BGP.NecroPet.grantRandomPermanentInjury(item);
-
-			local equipped = false;
-			if (_user.getItems().getItemAtSlot(::Const.ItemSlot.Accessory) == null)
-			{
-				_user.getItems().equip(item);
-				if (_user.getItems().getItemAtSlot(::Const.ItemSlot.Accessory) != item)
-					return false;
-				equipped = true;
-				local unleash = _user.getSkills().getSkillByID("actives.unleash_companion");
-				if (unleash != null)
-				{
-					unleash.m.IsUsed = true;
-					unleash.m.IsHidden = unleash.isUsed();
-				}
-			}
-			else
-			{
-				if (!::World.Assets.getStash().hasEmptySlot()) return false;
-				::World.Assets.getStash().add(item);
-			}
-
-			if (!_user.isHiddenToPlayer())
-				::Tactical.EventLog.log(::Const.UI.getColorizedEntityName(_user) + "把" + ::Const.UI.getColorizedEntityName(target) + "封进了棺椁" + (equipped ? "" : "（放进仓库）") + (inj != null ? "（永久伤：" + ::MSU.Text.colorNegative(inj.Name) + "）" : ""));
-			::BGP.NecroPet.removeEntity(target);
-			::BGP.NecroPet.applyTamingUndeadDebuff(_user);
-		}
-		catch (e)
-		{
-			::logError("mod_bg_unique_perks: 驱役亡灵失败: " + e);
-			return false;
-		}
-		return true;
-	}
+    function onUse( _user, _targetTile )
+    {
+        if (_user == null || _user.getID() != this.getContainer().getActor().getID() ||
+            !this.hasDestination(_user) || !this.onVerifyTarget(_user.getTile(), _targetTile)) return false;
+        local target = _targetTile.getEntity();
+        local type = ::BGP.NecroPet.getTypeForEntity(target, false);
+        return type != null && ::AC.Acquire.commit(_user, target, type, "bind");
+    }
 });

@@ -508,56 +508,9 @@ P.getPetCap <- function( _type )
     return "MaxPerCompany" in def ? def.MaxPerCompany : 99;
 };
 
-P.countCompanyPetsOfType <- function( _type )
+P.countCompanyPetsOfType <- function( _type, _ignoreUID = "" )
 {
-    if (!this.hasAC() || _type == null || _type < 0)
-        return 0;
-    local TL = ::Const.Companions.TypeList;
-    local isUnhold = ("Unhold" in TL && _type == TL.Unhold) || ("UnholdArmor" in TL && _type == TL.UnholdArmor);
-    local matches = function( _it )
-    {
-        if (!P.isCompanionItem(_it))
-            return false;
-        local t = _it.getType();
-        if (isUnhold)
-            return ("Unhold" in TL && t == TL.Unhold) || ("UnholdArmor" in TL && t == TL.UnholdArmor);
-        return t == _type;
-    };
-    local count = 0;
-    local seen = [];
-    local countOnce = function( _it )
-    {
-        _it = unwrap(_it);
-        if (_it == null || !matches(_it))
-            return;
-        foreach (prev in seen)
-            if (::MSU.isEqual(prev, _it))
-                return;
-        seen.push(_it);
-        ++count;
-    };
-    try
-    {
-        foreach (it in ::World.Assets.getStash().getItems())
-            countOnce(it);
-    }
-    catch (e) {}
-    try
-    {
-        foreach (bro in ::World.getPlayerRoster().getAll())
-        {
-            if (bro == null || ::MSU.isNull(bro))
-                continue;
-            local items = bro.getItems();
-            if (items == null)
-                continue;
-            countOnce(items.getItemAtSlot(::Const.ItemSlot.Accessory));
-            foreach (bi in items.getAllItemsAtSlot(::Const.ItemSlot.Bag))
-                countOnce(bi);
-        }
-    }
-    catch (e) {}
-    return count;
+    return ::AC.Acquire.count(_type, false, _ignoreUID);
 };
 
 local countStashEmptySlots = function()
@@ -1112,7 +1065,7 @@ P.canUnsaddleRecord <- function( _record, _actor = null, _fromStash = false )
         return out;
     }
     local cap = this.getPetCap(petType);
-    local curCount = this.countCompanyPetsOfType(petType);
+    local curCount = this.countCompanyPetsOfType(petType, _record.UID);
     out.PetType = petType;
     out.Cap = cap;
     out.CurrentCount = curCount;

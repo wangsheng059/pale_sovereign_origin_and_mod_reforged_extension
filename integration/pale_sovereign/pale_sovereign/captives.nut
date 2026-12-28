@@ -1,8 +1,7 @@
 local S = ::PaleSovereign;
 local mod = S.Mod;
 
-// 1.6.18 捕奴联动：本起源里俘虏（misc.hsc_captive）双击转化为常驻行尸，右键仍按捕奴 mod 招募为活人兄弟。
-// 双击和右键在后端都走“使用物品”→ onUse；双击前 JS 先调 pale_markCaptiveConvert 记下物品编号（构建补丁 patches/hsc/）。
+// Both inventory gestures are checked against the actual captive item.
 S.CaptiveConvertMark <- null;
 S.CaptiveConvertKind <- "zombie";
 
@@ -18,6 +17,7 @@ S.convertCaptive <- function( _item )
     if (!this.isActive() || _item.m.HSC_Used || (::Tactical != null && ::Tactical.isActive()) || !this.hasUndeadSlot())
         return false;
     local bro = this.createUndead(this.CaptiveConvertKind);
+    if (bro == null || ::MSU.isNull(bro)) return false;
     local maxLvl = ("HSC_ChampionRules" in ::getroottable() && "MaxRecruitLevel" in ::HSC_ChampionRules) ? ::HSC_ChampionRules.MaxRecruitLevel : 5;
     local level = _item.m.HSC_Level == null ? 1 : ::Math.min(maxLvl, ::Math.max(1, _item.m.HSC_Level));
     local execBonus = ("executionerCaptiveLevelBonus" in this) ? this.executionerCaptiveLevelBonus() : 0;
@@ -148,7 +148,7 @@ mod.hook("scripts/ui/screens/character/character_screen", function(q)
 {
     q.pale_markCaptiveConvert <- function( _itemId )
     {
-        S.CaptiveConvertMark = { ID = _itemId, Time = ::Time.getRealTimeF() };
+        S.CaptiveConvertMark = { ID = _itemId.tostring(), Time = ::Time.getRealTimeF() };
         return true;
     };
 });
@@ -192,26 +192,7 @@ mod.hook("scripts/items/misc/hsc_captive_item", function(q)
     };
 });
 
-// Manhunter living craft: +5% in-battle capture chance (normal & netted) and suppress captive riot/escape events.
-if ("HumanSlaveCapture" in ::getroottable() && ::HumanSlaveCapture != null && "getCfg" in ::HumanSlaveCapture && !("PaleManhunterWrapped" in ::HumanSlaveCapture))
-{
-    ::HumanSlaveCapture.PaleManhunterWrapped <- true;
-    local origHscGetCfg = ::HumanSlaveCapture.getCfg;
-    ::HumanSlaveCapture.getCfg = function( _id, _default )
-    {
-        local val = origHscGetCfg.call(this, _id, _default);
-        if ((_id == "CaptureChance" || _id == "NetCaptureChance")
-            && ::Tactical != null && ::Tactical.isActive()
-            && S.isActive() && ("manhunterCaptureBonus" in S))
-        {
-            local bonus = S.manhunterCaptureBonus();
-            if (bonus > 0 && (typeof val == "integer" || typeof val == "float"))
-                return ::Math.min(100, val + bonus);
-        }
-        return val;
-    };
-}
-
+// Manhunters also suppress the riot and escape events.
 foreach (evScript in ["scripts/events/events/hsc_event_03_night_of_riot", "scripts/events/events/hsc_event_08_torn_shackles"])
 {
     mod.hook(evScript, function(q)

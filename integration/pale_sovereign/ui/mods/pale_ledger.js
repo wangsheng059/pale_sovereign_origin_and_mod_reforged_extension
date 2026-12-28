@@ -376,6 +376,79 @@
 
     // ---------------- 登记地点 ----------------
 
+    // The server rechecks every selection against the live inventory and available roster space.
+    VIEWS.ACQUISITION = function (ui, d) {
+        var self = this, board = d.board, key = "human", busy = false, armed = "", message = "", seq = ui.seq;
+        var tabs = [["human","俘虏"], ["beast","活兽"], ["bound","亡灵伙伴"], ["saddle","已上鞍"]];
+        if (!board) return;
+        ui.main.html('<div class="pl-left"><div class="pl-pic">' + pic("ui/events/pale/camp.jpg") +
+            '</div><div class="pl-box pl-rule pl-intake-note"></div></div><div class="pl-right"><div class="pl-tabs"></div><div class="pl-scroll pl-sites pl-intake"></div></div>');
+        var panel=ui.main.find(".pl-intake-note"), rail=ui.main.find(".pl-tabs"), list=ui.main.find(".pl-intake");
+        function count(k) {
+            var n = 0;
+            for (var i=0; i<board.rows.length; ++i) if (board.rows[i].kind===k) ++n;
+            return n;
+        }
+        function act(row, method, title) {
+            var reason=row[method], mark=method+":"+row.id;
+            return '<div class="pl-go is-'+method+(reason?' is-off':armed===mark?' is-confirm':'')+'" data-tip="'+esc(reason ||
+                (method==="recruit"?"招募为活人，保留原本背景":"转化为常驻行尸") + "，初始 " + (method==="recruit"?row.human:row.undead) + " 级")+
+                '" data-method="'+method+'">'+(armed===mark?"确认"+title:title)+'</div>';
+        }
+        function draw() {
+            var r=board.report, html="", i;
+            for (i=0;i<tabs.length;++i)
+                html+='<div class="pl-tab'+(tabs[i][0]===key?' is-on':'')+'" data-f="'+tabs[i][0]+'">'+tabs[i][1]+" "+count(tabs[i][0])+"</div>";
+            rail.html(html).find(".pl-tab").on("click",function(){
+                if (busy) return;
+                key=$(this).attr("data-f"); armed=""; message=""; list.scrollTop(0); draw();
+            });
+            var brief = r.Day>0 ? "第 "+r.Day+" 天 · 俘虏入库 "+r.Stored+" 人，直接入队 "+r.Joined+" 人。<br/>驯服 "+r.Tamed+" 只，封棺 "+r.Bound+" 具，交付任务 "+r.Handed+" 只。" : "尚无胜仗记录。";
+            if (r.Claimed) brief+="<br/>已使用遗骸 "+r.Claimed+" 具，未重复登记俘虏。";
+            if (r.Lost) brief+="<br/>另有 "+r.Lost+" 人未能收容。";
+            var rule = key==="human" ? (board.suspended?"已向贵族许诺收手，目前暂停捕俘。":"普通击杀 "+board.regular+"%，网中击杀 "+board.net+"%，每战至多 "+board.max+" 人。")+
+                "<br/>使用遗骸后不再获得同一人的俘虏。净世圣廷俘虏不能招募为活人。" :
+                "只有活人能驯兽。目标剩四分之一生命时，导师的成功率为 "+esc(board.chance)+"，定身后为 "+esc(board.rooted)+"。<br/>"+
+                (board.grand?"导师已掌握亡灵法术大师，可以驯服亡灵。":"掌握亡灵法术大师后才可驯服敌方亡灵。")+"上鞍的伙伴仍占同类名额。";
+            panel.html('<div class="pl-h">上次胜仗<small>仓库余 '+board.slots+' 格</small></div><p>'+brief+'</p><div class="pl-h">'+
+                (key==="human"?"俘虏去向":"驯兽与驱役")+'</div><p>'+rule+'</p><div class="pl-go">坐骑整备</div>');
+            panel.find(".pl-go").on("click",function(){ if(!busy) self.goPaleLedger("x_mounts_prep"); });
+            html="";
+            for (i=0;i<board.rows.length;++i) {
+                var row=board.rows[i];
+                if(row.kind!==key) continue;
+                html+='<div class="pl-site" data-i="'+i+'">'+pic(row.icon)+'<b data-tip="'+esc(row.name)+'">'+esc(row.name)+'</b><span>'+esc(row.note)+'</span><i>'+esc(row.info)+'</i>'+
+                    (key==="human"? act(row,"recruit","招募")+act(row,"convert","转化") :
+                        '<em>同类 '+row.count+" / "+row.cap+'</em><div class="pl-go" data-method="mounts">整备</div>')+'</div>';
+            }
+            var y=list.scrollTop();
+            list.html(html||'<div class="pl-none">这一栏尚未登记任何个体。</div>').scrollTop(y);
+            list.find(".pl-go").on("click",function(){
+                if (busy || $(this).hasClass("is-off")) return;
+                var i=+$(this).parent().attr("data-i"), row=board.rows[i], method=$(this).attr("data-method");
+                if (method==="mounts") return self.goPaleLedger("x_mounts_prep");
+                if (!row || row.kind!=="human" || row[method]) return;
+                var mark=method+":"+row.id;
+                if (armed!==mark) {
+                    armed=mark;
+                    message="将"+row.name+(method==="recruit"?"招募为活人兄弟":"转化为常驻行尸")+"。本次安置不可撤销，再点一次确认。";
+                    draw(); return;
+                }
+                busy=true;
+                SQ.call(self.mSQHandle,"onPaleAcquisition",[row.id,method],function(res){
+                    if (seq!==ui.seq) return;
+                    busy=false; armed="";
+                    message=res && res.msg || "未完成，请重新打开名册。";
+                    if(res && res.board) board=res.board;
+                    if(res && res.resources) drawResources(ui,res.resources);
+                    draw();
+                });
+            });
+            ui.hint.text(message || (key==="human"?"招募与转化均需再次确认。也可在仓库右键招募、双击转化。":"名额包括饰品栏、背包、仓库和已上鞍的伙伴。按 Esc 返回。"));
+        }
+        draw();
+    };
+
     VIEWS.SITES = function (ui, d) {
         var self = this, all = d.sites || [], tabs = [["open", "还能征召"], ["wait", "还没清剿"], ["done", "已经征召"], ["", "全部"]], filter = "open";
         function match(s, f) { return f === "" || f === (s.taken ? "done" : s.cleared ? "open" : "wait"); }

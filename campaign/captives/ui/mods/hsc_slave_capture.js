@@ -1,10 +1,4 @@
-/*
- * 人类奴隶捕获 —— 仓库双击招募
- *
- * 原版仓库（角色界面里的物品列表）只支持右键/拖拽，没有双击处理。
- * 这里给“被俘的奴隶”物品的格子绑定 dblclick，双击时走原版的“使用物品”流程，
- * 由物品自己的 onUse() 完成招募。
- */
+// Keep the inventory gesture bound to the currently displayed captive only.
 (function ()
 {
 	"use strict";
@@ -27,6 +21,7 @@
 		proto.assignItemToSlot = function (_entityId, _owner, _slot, _item)
 		{
 			originalAssignItemToSlot.call(this, _entityId, _owner, _slot, _item);
+			_slot.off("dblclick.hsc");
 
 			try
 			{
@@ -40,7 +35,7 @@
 
 				var module = this;
 
-				_slot.off("dblclick.hsc").on("dblclick.hsc", function (event)
+				_slot.on("dblclick.hsc", function (event)
 				{
 					event.preventDefault();
 					event.stopPropagation();
@@ -51,6 +46,7 @@
 
 						if (!data || data.itemId === null || data.itemId === undefined) return;
 
+						var slot = $(this);
 						var dataSource = module.mDataSource;
 						if (!dataSource || !dataSource.mSQHandle) return;
 
@@ -58,6 +54,8 @@
 						// 亡灵主宰：先告诉后端这是双击（后端据此转化为常驻亡灵），后端回调后再使用物品；右键不经过这里
 						var useItem = function ()
 						{
+							var current = slot.data("item");
+							if (!current || current.itemId !== data.itemId || !dataSource.mSQHandle) return;
 							dataSource.equipInventoryItem(data.entityId, data.itemId, data.index);
 
 							// 招募后刷新兄弟列表（新兄弟才会立刻出现）
@@ -81,7 +79,7 @@
 						};
 
 						try { SQ.call(dataSource.mSQHandle, 'pale_markCaptiveConvert', data.itemId, useItem); }
-						catch (e) { useItem(); }
+						catch (e) { console.error("HSC: conversion request failed: " + e); }
 					}
 					catch (err)
 					{

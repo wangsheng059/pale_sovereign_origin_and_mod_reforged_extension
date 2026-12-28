@@ -428,15 +428,6 @@ mod.hook("scripts/items/item_container", function(q)
 {
     q.equip = @(__original) function( _item )
     {
-        local tame = S.TameStash;
-        if (tame != null && _item != null && tame.Item == null && this.m.Actor != null && !::MSU.isNull(this.m.Actor)
-            && this.m.Actor.getID() == tame.Actor.getID() && ("getType" in _item) && ("setType" in _item)
-            && this.getItemAtSlot(::Const.ItemSlot.Accessory) != null && ::World.Assets.getStash().hasEmptySlot())
-        {
-            ::World.Assets.getStash().add(_item);
-            tame.Item = _item;
-            return true;
-        }
         if (!::BGP.NecroPet.IsLoading && _item != null && this.m.Actor != null && !::MSU.isNull(this.m.Actor))
         {
             local actor = this.m.Actor;
@@ -999,33 +990,7 @@ foreach (perkScript in [
     });
 }
 
-mod.hook("scripts/skills/actives/bgp_necro_bind_skill", function(q)
-{
-    q.onUse = @(__original) function( _user, _tile )
-    {
-        local elite = S.Battle != null && _tile.IsOccupiedByActor && S.isElite(_tile.getEntity());
-        if (!elite)
-            return __original(_user, _tile);
-        local previous = S.mainPet();
-        local stash = ::World.Assets.getStash();
-        local prior = clone stash.getItems();
-        local ret = __original(_user, _tile);
-        if (ret)
-        {
-            local pet = S.mainPet();
-            if (pet != null && pet != previous)
-                S.petSet(pet, "Elite", 1);
-            else
-                foreach (item in stash.getItems())
-                    if (S.isCoffin(item) && prior.find(item) == null)
-                        S.petSet(item, "Elite", 1);
-        }
-        return ret;
-    };
-});
-
-// 导师的饰品栏已有死灵宠物时，驱役亡灵 / 驯服亡灵仍可使用，收服的亡灵放进仓库（普通亡灵法师不行）
-S.TameStash <- null;
+// The mentor may keep the equipped coffin and send the new companion to storage.
 S.canStashPet <- function( _actor )
 {
     if (!this.isActive() || !this.isChief(_actor))
@@ -1033,120 +998,6 @@ S.canStashPet <- function( _actor )
     local acc = _actor.getItems().getItemAtSlot(::Const.ItemSlot.Accessory);
     return acc != null && ::BGP.NecroPet.isOwnItem(acc) && ::World.Assets.getStash().hasEmptySlot();
 };
-
-mod.hook("scripts/skills/actives/bgp_necro_bind_skill", function(q)
-{
-    q.hasDestination = @(__original) function( _user )
-    {
-        return __original(_user) || S.canStashPet(_user);
-    };
-
-    q.getTooltip = @(__original) function()
-    {
-        local ret = __original();
-        local actor = this.getContainer().getActor();
-        if (S.isActive() && S.isChief(actor))
-        {
-            local acc = actor.getItems().getItemAtSlot(::Const.ItemSlot.Accessory);
-            local stashFull = acc != null && ::BGP.NecroPet.isOwnItem(acc) && !::World.Assets.getStash().hasEmptySlot();
-            foreach (row in ret)
-            {
-                if (!("id" in row))
-                    continue;
-                if (row.id == 11)
-                    row.text = "饰品栏空时收服并装备（本场不能再放出）；已装备亡灵宠物时收进仓库。生命上限 " + ::MSU.Text.colorNegative("−40%") + (::BGP.NecroPet.isPermanentInjuryEnabled() ? ("，随机 " + ::MSU.Text.colorNegative("1") + " 处永久伤") : "");
-                else if (row.id == 20 && stashFull)
-                    row.text = ::MSU.Text.colorNegative("仓库已满，无法收进仓库");
-            }
-        }
-        return ret;
-    };
-});
-
-mod.hook("scripts/companions/player/companions_tame", function(q)
-{
-    q.isStashMode <- function()
-    {
-        local actor = this.getContainer().getActor();
-        return actor.getItems().getItemAtSlot(::Const.ItemSlot.Accessory) != null && actor.getSkills().hasSkill("perk.bgp_necro_grandmaster")
-            && S.canStashPet(actor);
-    };
-
-    // Mentor can tame beasts normally and unlocks undead taming with Grandmaster; when holding an undead pet, tamed pets go to stash.
-    q.isHidden = @(__original) function()
-    {
-        return __original() && !this.isStashMode();
-    };
-
-    q.getTooltip = @(__original) function()
-    {
-        local ret = __original();
-        local actor = this.getContainer().getActor();
-        if (S.isActive() && S.isChief(actor) && actor.getSkills().hasSkill("perk.bgp_necro_grandmaster"))
-        {
-            foreach (row in ret)
-            {
-                if ("id" in row && row.id == 2)
-                {
-                    row.text = "可驯服敌方野兽或亡灵。饰品栏空时收服并装备；已装备亡灵宠物时收进仓库。";
-                    break;
-                }
-            }
-        }
-        return ret;
-    };
-
-    q.onUse = @(__original) function( _user, _targetTile )
-    {
-        local actor = this.getContainer().getActor();
-        local target = _targetTile.getEntity();
-        local elite = S.Battle != null && target != null && S.isElite(target);
-        if (!this.isStashMode())
-        {
-            local prev = S.mainPet();
-            local ret = __original(_user, _targetTile);
-            if (ret && elite && S.isChief(actor))
-            {
-                local pet = S.mainPet();
-                if (pet != null && pet != prev)
-                    S.petSet(pet, "Elite", 1);
-            }
-            return ret;
-        }
-        local unleash = actor.getSkills().getSkillByID("actives.unleash_companion");
-        local used = unleash == null ? null : unleash.m.IsUsed;
-        S.TameStash = { Actor = actor, Item = null };
-        local ret = false;
-        try { ret = __original(_user, _targetTile); }
-        catch (e)
-        {
-            S.TameStash = null;
-            throw e;
-        }
-        local item = S.TameStash.Item;
-        S.TameStash = null;
-        if (unleash != null)
-        {
-            unleash.m.IsUsed = used;
-            unleash.m.IsHidden = unleash.isUsed();
-        }
-        if (item != null)
-        {
-            if (::BGP.NecroPet.isOwnItem(item))
-            {
-                try { ::BGP.NecroPet.fillFromEntity(item, target); } catch (e) { ::logError("[PaleSovereign] 驯服入库: " + e); }
-                local inj = ::BGP.NecroPet.grantRandomPermanentInjury(item);
-                if (elite)
-                    S.petSet(item, "Elite", 1);
-                ::Tactical.EventLog.log(::Const.UI.getColorizedEntityName(actor) + "把" + item.m.Name + "封进棺椁，放进了仓库" + (inj != null ? "（永久伤：" + ::MSU.Text.colorNegative(inj.Name) + "）" : ""));
-                ::BGP.NecroPet.applyTamingUndeadDebuff(actor);
-            }
-            else
-                ::Tactical.EventLog.log(::Const.UI.getColorizedEntityName(actor) + "驯服了" + item.m.Name + "，放进了仓库");
-        }
-        return ret;
-    };
-});
 
 foreach (path in ["bgp_necro_curse_of_ages_skill", "bgp_corpse_explosion_skill"])
 {

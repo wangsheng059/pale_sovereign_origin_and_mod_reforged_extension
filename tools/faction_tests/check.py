@@ -70,9 +70,23 @@ def capture_group(group, timeout):
 
     watcher = threading.Thread(target=watch, daemon=True)
     watcher.start()
+    original_ui = suite.build_fast_ui_js
+    if group in {"g87","g99"}:
+        # Only the screenshot group loads this script. No preference is written to the game.
+        suite.build_fast_ui_js = lambda: """
+(function () {
+    var ticks = 0;
+    var timer = setInterval(function () {
+        if (typeof MSU !== "undefined" && MSU.Popup && MSU.Popup.mState && MSU.Popup.mCurrentState === MSU.Popup.mState.Full)
+            MSU.Popup.setState(MSU.Popup.mState.Small);
+        if (++ticks > 400) clearInterval(timer);
+    }, 250);
+}());
+"""
     try:
         verdict = suite.run_live_once(group, timeout, min(timeout, 115))
     finally:
+        suite.build_fast_ui_js = original_ui
         stop.set()
         watcher.join()
     expected = [p["page"] for p in verdict.get("pairs", []) if p["scenario"] == "screen_capture"]
@@ -191,7 +205,7 @@ def run():
             print("Candidate", suite.digest(before), flush=True)
             if name in {"g79", "g79h", "g79n", "g79b", "g79o"}:
                 verdict = disk_group(name, path, output, args.timeout)
-            elif name in {"g77"}:
+            elif name in {"g77", "g87", "g99"}:
                 verdict = capture_group(name, args.timeout)
             else:
                 verdict = suite.run_live_once(name, args.timeout, min(args.timeout, 115))

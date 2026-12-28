@@ -11,7 +11,7 @@ this.companions_tame <- this.inherit("scripts/skills/skill", {
 		this.m.IsStacking = false;
 		this.m.IsAttack = false;
 		this.m.IsTargetingActor = true;
-		this.m.IsUsingHitchance = false;
+		this.m.IsUsingHitchance = true;
 
 		this.m.ActionPointCost = 4;
 		this.m.FatigueCost = 30;
@@ -19,7 +19,7 @@ this.companions_tame <- this.inherit("scripts/skills/skill", {
 		this.m.MaxRange = 1;
 
 		this.m.Name = "驯服野兽";
-		this.m.Description = "尝试驯服相邻的野兽。失败后可以再次尝试。成功后野兽会被装备到兄弟的饰品栏，但在同一场战斗中无法放出。";
+		this.m.Description = "尝试驯服相邻的敌方野兽。伤势越重，越容易驯服。失败后可以重试。收服的伙伴本场不能放出。";
 		this.m.Icon = "skills/tame_ac.png";
 		this.m.IconDisabled = "skills/tame_sw_ac.png";
 		this.m.SoundOnUse = ["sounds/dice_01.wav", "sounds/dice_02.wav", "sounds/dice_03.wav"];
@@ -44,347 +44,105 @@ this.companions_tame <- this.inherit("scripts/skills/skill", {
 				text = this.getCostString()
 			}
 		];
-		return ret;
-	}
-
-	function isHidden()
-	{
-		local acc = this.getContainer().getActor().getItems().getItemAtSlot(this.Const.ItemSlot.Accessory);
-
-		if (acc == null)
-		{
-			return false;
-		}
-
-		return true;
-	}
-
-	function isUsable()
-	{
-		if (!this.skill.isUsable())
-		{
-			return false;
-		}
-
-		return true;
-	}
-
-	function onUpdate(_properties)
-	{
-		this.m.IsHidden = this.isHidden();
-	}
-
-	function getHitchance(_targetEntity)
-	{
-		local tameDefault = this.Const.Companions.TameChance.Default / 10.0;
-		local tameBeastmaster = this.Const.Companions.TameChance.Beastmaster / 10.0;
-		local chance = this.getContainer().getActor().getSkills().hasSkill("background.companions_beastmaster") ? (1.0 - _targetEntity.getHitpointsPct()) * tameBeastmaster : (1.0 - _targetEntity.getHitpointsPct()) * tameDefault;
-
-		chance *= ("AC" in ::getroottable() && "getTameChanceMult" in ::AC) ? ::AC.getTameChanceMult() : (("TameChanceMult" in this.Const.Companions) ? this.Const.Companions.TameChanceMult : 1.0);
-
-		if (_targetEntity.getCurrentProperties().IsRooted)
-		{
-			chance *= 1.25;
-		}
-
-		return chance;
-	}
-
-	function hasMaxTamed(type)
-	{
-		local matchNum = 0;
-		local size = this.Tactical.getMapSize();
-		for( local x = 0; x < size.X; x = ++x )
-		{
-			for( local y = 0; y < size.Y; y = ++y )
-			{
-				local tile = this.Tactical.getTileSquare(x, y);
-				if (tile.IsContainingItems)
-				{
-					foreach( item in tile.Items )
-					{
-						if (item != null && item.getItemType() == this.Const.Items.ItemType.Accessory && "setType" in item)
-						{
-							if (type == this.Const.Companions.TypeList.Unhold || type == this.Const.Companions.TypeList.UnholdArmor)
-							{
-								if (item.getType() == this.Const.Companions.TypeList.Unhold || item.getType() == this.Const.Companions.TypeList.UnholdArmor)
-									++matchNum;
-							}
-							else
-							{
-								if (item.getType() == type)
-									++matchNum;
-							}
-						}
-					}
-				}
-			}
-		}
-
-		local stash = this.World.Assets.getStash().getItems();
-		foreach(item in stash)
-		{
-			if (item != null && item.getItemType() == this.Const.Items.ItemType.Accessory && "setType" in item)
-			{
-				if (type == this.Const.Companions.TypeList.Unhold || type == this.Const.Companions.TypeList.UnholdArmor)
-				{
-					if (item.getType() == this.Const.Companions.TypeList.Unhold || item.getType() == this.Const.Companions.TypeList.UnholdArmor)
-						++matchNum;
-				}
-				else
-				{
-					if (item.getType() == type)
-						++matchNum;
-				}
-			}
-		}
-
-		local brothers = this.World.getPlayerRoster().getAll();
-		foreach(bro in brothers)
-		{
-			local acc = bro.getItems().getItemAtSlot(this.Const.ItemSlot.Accessory);
-			if (acc != null && "setType" in acc)
-			{
-				if (type == this.Const.Companions.TypeList.Unhold || type == this.Const.Companions.TypeList.UnholdArmor)
-				{
-					if (acc.getType() == this.Const.Companions.TypeList.Unhold || acc.getType() == this.Const.Companions.TypeList.UnholdArmor)
-						++matchNum;
-				}
-				else
-				{
-					if (acc.getType() == type)
-						++matchNum;
-				}
-			}
-		}
-
-		if (matchNum >= this.Const.Companions.Library[type].MaxPerCompany)
-		{
-			return true;
-		}
-
-		return false;
-	}
-
-	// A nachzerer that has swallowed someone must not be tamable. Taming ends the
-	// beast without going through onDeath -> onAfterDeath, which is the only place
-	// a swallowed actor is put back on the map, so the victim would be stranded
-	// off-map and flagged Devoured forever. Kill it the normal way to get them back.
-	function hasSwallowedSomeone(_target)
-	{
-		// onVerifyTarget runs for every tile the cursor crosses, and a tile can hold
-		// a non-actor entity. getSkills() is defined on actor, not on the entity
-		// base, so calling it unguarded throws "the index 'getSkills' does not
-		// exist" just from hovering the skill over scenery.
-		if (!this.isKindOf(_target, "actor"))
-		{
-			return false;
-		}
-
-		local skills = _target.getSkills();
-
-		if (skills == null)
-		{
-			return false;
-		}
-
-		local swallow = skills.getSkillByID("actives.swallow_whole");
-		return swallow != null && swallow.getSwallowedEntity() != null;
-	}
-
-	// Diagnostic for "invalid target" reports. onVerifyTarget runs on every hover,
-	// so log only when the reason changes -- otherwise a single mouse sweep buries
-	// log.html. Set Const.Companions.DebugTame to false to silence.
-	function acReject(_reason, _target)
-	{
-		if (!("DebugTame" in this.Const.Companions) || !this.Const.Companions.DebugTame)
-		{
-			return false;
-		}
-
-		local name = "?";
-		local type = "?";
-
-		if (_target != null)
-		{
-			try { name = _target.getName(); } catch (e) { name = "<no name>"; }
-			try { type = _target.getType().tostring(); } catch (e) { type = "<no type>"; }
-		}
-
-		local line = _reason + " | name=" + name + " type=" + type;
-
-		if (line != this.m.acLastReject)
-		{
-			this.m.acLastReject = line;
-			this.logInfo("mod_AC tame reject: " + line);
-		}
-
-		return false;
-	}
-
-	function onVerifyTarget(_originTile, _targetTile)
-	{
-		if (_targetTile.IsEmpty)
-		{
-			return false;
-		}
-
-		local target = _targetTile.getEntity();
-
-		if (target == null)
-		{
-			return false;
-		}
-		// Only actors are tamable, and only actors carry getType/getSkills -- those
-		// live on actor while isAlive/getFlags live on the entity base. Reject
-		// non-actors here, before anything downstream reaches an actor-only
-		// accessor. Must be isKindOf, NOT ("getSkills" in target): BB's table
-		// inheritance resolves method *calls* through the super chain but `in`
-		// only sees a table's own slots, so the `in` form is false even for real
-		// actors and rejects every target.
-		if (!this.isKindOf(target, "actor"))
-		{
-			return this.acReject("not an actor", target);
-		}
-		if (!target.isAlive())
-		{
-			return this.acReject("not alive", target);
-		}
-		if (target.getFlags().has("taming_protection"))
-		{
-			return this.acReject("taming_protection flag already set", target);
-		}
-		if (this.isKindOf(target, "lindwurm_tail"))
-		{
-			return this.acReject("lindwurm tail", target);
-		}
-		if (this.hasSwallowedSomeone(target))
-		{
-			return this.acReject("has swallowed someone", target);
-		}
-
 		local actor = this.getContainer().getActor();
-
-		if (actor.isAlliedWith(target))
-		{
-			return this.acReject("allied with user", target);
-		}
-
-		// D5: match Const.EntityType (and frenzied class), not localised getName().
-		local tameType = this.Const.Companions.resolveTameType(target);
-
-		if (tameType == null)
-		{
-			return this.acReject("resolveTameType returned null", target);
-		}
-		if (this.hasMaxTamed(tameType))
-		{
-			return this.acReject("already at MaxPerCompany for type " + tameType, target);
-		}
-
-		local ok = this.skill.onVerifyTarget(_originTile, _targetTile);
-
-		if (!ok)
-		{
-			return this.acReject("base skill.onVerifyTarget said no (range/LOS/AP)", target);
-		}
-
-		return true;
+        local dest = ::AC.Acquire.destination(actor, "tame");
+        local reserve = ("PaleSovereign" in ::getroottable()) && ::PaleSovereign.isActive() && ::PaleSovereign.isChief(actor) &&
+            actor.getSkills().hasSkill("perk.bgp_necro_grandmaster");
+        local hint = dest == "stash" ? "保留当前棺椁，新伙伴直接进入仓库。" : dest == "equip" ? "成功后装备在饰品栏。" :
+            (reserve ? "需要空饰品栏，或佩戴棺椁并留出一格仓库。" : "需要空的饰品栏。");
+        ret.push({id=7, type="text", icon="ui/icons/bag.png", text=hint});
+        return ret;
 	}
 
-	function onUse(_user, _targetTile)
-	{
-		local tameDefault = this.Const.Companions.TameChance.Default;
-		local tameBeastmaster = this.Const.Companions.TameChance.Beastmaster;
-		local actor = this.getContainer().getActor();
-		local target = _targetTile.getEntity();
+    function isStashMode()
+    {
+        return ::AC.Acquire.destination(this.getContainer().getActor(), "tame") == "stash";
+    }
 
-		// Belt and braces: onVerifyTarget already rejects these, but the outcome
-		// here is unrecoverable, so never let the success branch run on a target
-		// that is holding one of ours.
-		if (target == null || this.hasSwallowedSomeone(target))
-		{
-			return false;
-		}
+    function isHidden()
+    {
+        local actor = this.getContainer() != null ? this.getContainer().getActor() : null;
+        return !::AC.Acquire.canTame(actor) || ::AC.Acquire.destination(actor, "tame") == "";
+    }
 
-		local pct = ("getTameChancePct" in this) ? this.getTameChancePct(target) : this.getHitchance(target);
-		pct = this.Math.minf(100.0, this.Math.maxf(0.0, pct));
-		local chance = pct * 10.0;
-		local chanceText = "（成功率 " + this.Math.round(pct) + "%）";
+    function isUsable()
+    {
+        return !this.isHidden() && this.skill.isUsable();
+    }
 
-		if (this.Math.rand(1, 1000) <= chance)
-		{
-			this.Tactical.EventLog.logEx(this.Const.UI.getColorizedEntityName(actor) + " 成功驯服了 " + this.Const.UI.getColorizedEntityName(target) + chanceText);
-			local loot = this.new("scripts/items/accessory/wardog_item");
-			local tameType = this.Const.Companions.resolveTameType(target);
-			if (tameType == null)
-			{
-				return false;
-			}
-			loot.setType(tameType);
+    function onUpdate(_properties)
+    {
+        this.m.IsHidden = this.isHidden();
+    }
 
-			local ET = target.getType();
-			local ETC = this.Const.EntityType;
+    function getTameChancePct(target)
+    {
+        return ::BGP.Tame.calcChancePct(this.getContainer().getActor(), target);
+    }
 
-			if (ET == ETC.Unhold)
-			{
-				loot.setVariant(2);
-			}
-			else if (ET == ETC.UnholdFrost)
-			{
-				loot.setVariant(1);
-			}
-			else if (ET == ETC.UnholdBog)
-			{
-				loot.setVariant(3);
-			}
-			else if (ET == ETC.BarbarianUnhold)
-			{
-				loot.setVariant(4);
-			}
-			else if (ET == ETC.BarbarianUnholdFrost)
-			{
-				loot.setVariant(5);
-			}
+    function getHitchance(target)
+    {
+        return ::Math.round(this.getTameChancePct(target)).tointeger();
+    }
 
-			loot.m.Wounds = this.Math.floor((1.0 - target.getHitpointsPct()) * 100.0);
-			loot.updateCompanion();
-			actor.getItems().equip(loot);
+    function hasMaxTamed(type)
+    {
+        return ::AC.Acquire.atLimit(type);
+    }
 
-			local unleash = this.getContainer().getActor().getSkills().getSkillByID("actives.unleash_companion");
-			if (unleash != null)
-			{
-				unleash.m.IsUsed = true;
-				unleash.m.IsHidden = unleash.isUsed();
-			}
+    function hasSwallowedSomeone(target)
+    {
+        local skill = target.getSkills().getSkillByID("actives.swallow_whole");
+        return skill != null && skill.getSwallowedEntity() != null;
+    }
 
-			if (target.m.WorldTroop != null && ("Party" in target.m.WorldTroop) && target.m.WorldTroop.Party != null && !target.m.WorldTroop.Party.isNull())
-			{
-				target.m.WorldTroop.Party.removeTroop(target.m.WorldTroop);
-			}
+    function acReject(reason, target)
+    {
+        this.m.acLastReject = reason;
+        if (::Const.Companions.DebugTame)
+            ::logInfo("[AC] " + reason + " (target " + (target == null ? "-" : target.getID()) + ")");
+        return null;
+    }
 
-			if (this.isKindOf(target, "lindwurm") && target.m.Tail != null && !target.m.Tail.isNull() && target.m.Tail.isAlive())
-			{
-//				target.m.Tail.m.IsTurnDone = true;
-				target.m.Tail.m.IsDying = true;
-				target.m.Tail.m.IsAlive = false;
-				target.m.Tail.removeFromMap();
-				target.m.Tail = null;
-			}
+    function resolveTarget(origin, tile)
+    {
+        this.m.acLastReject = "";
+        if (tile == null || !tile.IsOccupiedByActor) return null;
+        local actor = ::AC.Acquire.actor(this.getContainer().getActor()), target = ::AC.Acquire.actor(tile.getEntity());
+        if (!::AC.Acquire.eligible(actor, target, "tame") || actor.isAlliedWith(target))
+            return this.acReject("不能驯服该目标", target);
+        if (target.getFlags().has("taming_protection") || ::isKindOf(target, "lindwurm_tail") || this.hasSwallowedSomeone(target))
+            return this.acReject("目标处于保护状态、属于龙尾或吞有活物",target);
+        if (::AC.Acquire.destination(actor, "tame") == "")
+            return this.acReject("没有空闲的收容位置",target);
+        if (!this.skill.onVerifyTarget(origin, tile)) return null;
+        local type = ::Const.Companions.resolveTameType(target, actor);
+        if (type == null) return this.acReject("没有对应的伙伴，或尚未掌握亡灵法术大师",target);
+        if (this.hasMaxTamed(type)) return this.acReject("战团已达到同类伙伴上限",target);
+        return type;
+    }
 
-//			target.m.IsTurnDone = true;
-			target.m.IsDying = true;
-			target.m.IsAlive = false;
-			target.removeFromMap();
-//			target.die();
-		}
-		else
-		{
-			this.Tactical.EventLog.logEx(this.Const.UI.getColorizedEntityName(actor) + " 未能驯服 " + this.Const.UI.getColorizedEntityName(target) + chanceText);
-			this.spawnIcon("status_effect_111", _targetTile);
-		}
+    function onVerifyTarget(origin, tile)
+    {
+        return this.resolveTarget(origin, tile) != null;
+    }
 
-		this.m.IsHidden = this.isHidden();
-		return true;
-	}
+    function onUse(actor, tile)
+    {
+        if (actor == null || actor.getID() != this.getContainer().getActor().getID()) return false;
+        local type = this.resolveTarget(actor.getTile(), tile);
+        if (type == null) return false;
+        local target = tile.getEntity();
+        local pct = ::Math.minf(100.0, ::Math.maxf(0.0, this.getTameChancePct(target)));
+        if (::Math.rand(1,1000) > pct * 10.0)
+        {
+            ::Tactical.EventLog.logEx(::Const.UI.getColorizedEntityName(actor) + "未能驯服" +
+                ::Const.UI.getColorizedEntityName(target) + "（成功率 " + ::BGP.Tame.formatPct(pct) + "）。");
+            this.spawnIcon("status_effect_111", tile);
+            return true;
+        }
+        local result = ::AC.Acquire.commit(actor, target, type, "tame");
+        this.m.IsHidden = this.isHidden();
+        return result;
+    }
 });

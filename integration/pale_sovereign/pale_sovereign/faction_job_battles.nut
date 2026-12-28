@@ -401,8 +401,7 @@ F.captureDestination <- function( user,target )
     if (id==null || !(id in b.Entered) || target.getID()!=b.Entered[id] || "CapturedBat" in b) return null;
     foreach (u in b.Units)
         if (u.UID==id && "Script" in u && u.Script.find("vampiric_bat")!=null)
-            return { Battle=b.UID,Target=target.getID(),Unit=id,User=user,Before=user.getItems().getItemAtSlot(::Const.ItemSlot.Accessory),
-                Stash=clone ::World.Assets.getStash().getItems() };
+            return { Battle=b.UID, Target=target.getID(), Unit=id, User=user };
     return null;
 };
 F.onQuestCapture <- function( target,reason,proof )
@@ -412,22 +411,17 @@ F.onQuestCapture <- function( target,reason,proof )
     if (b.Key!="G4" || b.UID!=proof.Battle || "CapturedBat" in b || !(proof.Unit in b.Entered) || b.Entered[proof.Unit]!=proof.Target) return false;
     // Hand in exactly the new live catch. Never consume an older pet of the same species.
     local gear=proof.User.getItems(), stash=::World.Assets.getStash(), slot=::Const.ItemSlot.Accessory;
-    local prize=gear.getItemAtSlot(slot);
-    if (prize!=null && prize!=proof.Before && "getType" in prize)
+    if (!("Item" in proof) || proof.Item==null || target==null || target.getID()!=proof.Target) return false;
+    local prize=proof.Item;
+    if (gear.getItemAtSlot(slot)==prize)
     {
         gear.unequip(prize);
         if (gear.getItemAtSlot(slot)==prize) return false;
-        if (stash.getItems().find(prize)!=null) stash.remove(prize);
     }
-    else
-    {
-        prize=null;
-        foreach (v in stash.getItems())
-            if (v!=null && proof.Stash.find(v)==null && "getType" in v) {prize=v;break;}
-        if (prize==null) return false;
-        stash.remove(prize);
-    }
+    else if (stash.getItems().find(prize)==null) return false;
+    if (stash.getItems().find(prize)!=null) stash.remove(prize);
     if (stash.getItems().find(prize)!=null) return false;
+    ++::AC.Claims.Report.Handed;
     b.CapturedBat <- proof.Unit;
     b.CaptureMethod <- reason;
     b.Deaths[proof.Unit] <- true;

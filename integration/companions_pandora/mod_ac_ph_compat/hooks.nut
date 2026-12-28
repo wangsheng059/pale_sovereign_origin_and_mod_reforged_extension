@@ -274,7 +274,7 @@
 	};
 });
 
-// ---------- 1. 驯服冠军与随机永久伤：给驯服得到的宠物加上冠军特质与 1 处随机永久伤 ----------
+// Card rewards belong to successful captures, including a direct stash delivery.
 ::AC_PH_Compat.HooksMod.hook("scripts/companions/player/companions_tame", function(q)
 {
 	q.getTooltip = @(__original) function()
@@ -286,147 +286,16 @@
 				id = 14,
 				type = "text",
 				icon = "ui/icons/warning.png",
-				text = "驯服成功后进入 " + ::MSU.Text.colorNegative("3") + " 天「驯化野兽」状态（全属性 " + ::MSU.Text.colorNegative("-50%") + "、行动点 " + ::MSU.Text.colorNegative("-3") + "）"
+				text = "驯服活兽后进入 " + ::MSU.Text.colorNegative("3") + " 天「驯化野兽」状态（全属性 " + ::MSU.Text.colorNegative("-50%") + "、行动点 " + ::MSU.Text.colorNegative("-3") + "）"
 			});
 		}
 		return ret;
 	};
 
-	q.onUse = @(__original) function( _user, _targetTile )
-	{
-		local actor = this.getContainer().getActor();
-		local target = _targetTile.getEntity();
-		local key = null;
-		local wasChamp = false;
-		local targetName = "";
-		local beforeAcc = null;
-		local stashBefore = [];
+});
 
-		try { beforeAcc = actor.getItems().getItemAtSlot(::Const.ItemSlot.Accessory); } catch (e) { beforeAcc = null; }
-		try
-		{
-			foreach (it in ::World.Assets.getStash().getItems())
-			{
-				if (it != null)
-					stashBefore.push(it);
-			}
-		}
-		catch (e) {}
-
-		try
-		{
-			if (target != null)
-			{
-				key = ::AC_PH_Compat.getChampionKey(target);
-				wasChamp = (key != null);
-				if (!wasChamp)
-				{
-					try { if (target.m.IsMiniboss == true) wasChamp = true; } catch (eC0) {}
-				}
-				if (!wasChamp)
-				{
-					try { if ("isMiniboss" in target && target.isMiniboss()) wasChamp = true; } catch (eC1) {}
-				}
-				if (!wasChamp)
-				{
-					try
-					{
-						local fl = target.getFlags();
-						if (fl != null && fl.has("PaleWasChampion") && fl.get("PaleWasChampion"))
-							wasChamp = true;
-					}
-					catch (eC2) {}
-				}
-				targetName = target.getName();
-			}
-		}
-		catch (e) { key = null; }
-
-		local ret = __original(_user, _targetTile);
-
-		// 驯服成功时配件兄弟会把目标标记为死亡并移出地图，同时把宠物装备到饰品栏（导师仓库模式则放进仓库）。
-		local tamed = false;
-		try { tamed = target != null && !target.isAlive(); } catch (e) { tamed = false; }
-
-		if (!tamed)
-			return ret;
-
-		// Locate the newly created companion item (equipped slot first, then stash fallback for Mentor stash mode).
-		local newPet = null;
-		try
-		{
-			local acc = actor.getItems().getItemAtSlot(::Const.ItemSlot.Accessory);
-			if (acc != null && acc != beforeAcc && ("getType" in acc) && acc.getType() != null)
-				newPet = acc;
-		}
-		catch (e) {}
-		if (newPet == null)
-		{
-			try
-			{
-				foreach (it in ::World.Assets.getStash().getItems())
-				{
-					if (it != null && stashBefore.find(it) == null && ("getType" in it) && it.getType() != null)
-					{
-						newPet = it;
-						break;
-					}
-				}
-			}
-			catch (e) {}
-		}
-
-		if (newPet != null)
-		{
-			::AC_PH_Compat.stripTamedStartingQuirks(newPet);
-			if (wasChamp && "PaleSovereign" in ::getroottable() && "Mounts" in ::PaleSovereign && "Pets" in ::PaleSovereign.Mounts)
-			{
-				try { ::PaleSovereign.Mounts.Pets.setPetMetaField(newPet, "ch", "1"); } catch (eCh) {}
-			}
-			try
-			{
-				local inj = ::AC_PH_Compat.grantRandomPermanentInjury(newPet);
-				if (inj != null && !actor.isHiddenToPlayer())
-					::Tactical.EventLog.log(::Const.UI.getColorizedEntityName(actor) + " 驯服的 " + newPet.m.Name + " 带有永久伤：" + ::MSU.Text.colorNegative(inj.Name));
-			}
-			catch (e)
-			{
-				::logError("mod_ac_ph_compat: 给驯服宠物添加永久伤失败: " + e);
-			}
-		}
-
-		// Apply 3-day "驯化野兽" debuff for non-undead beast tames (undead tames use BGP.NecroPet.applyTamingUndeadDebuff).
-		local isUndeadPet = false;
-		try
-		{
-			if (newPet != null && ("BGP" in ::getroottable()) && ("NecroPet" in ::BGP) && ::BGP.NecroPet.isOwnType(newPet.getType()))
-				isUndeadPet = true;
-		}
-		catch (e) {}
-		if (!isUndeadPet)
-			::AC_PH_Compat.applyTamingBeastDebuff(actor);
-
-		if (key == null)
-			return ret;
-
-		try
-		{
-			if (newPet != null && newPet.getType() != null)
-			{
-				local script = ::AC_PH_Compat.getChampionQuirkScript(key);
-
-				if (newPet.m.Quirks.find(script) == null)
-					newPet.m.Quirks.push(script);
-
-				::logInfo("mod_ac_ph_compat: 驯服冠军 " + key + "，已加上冠军特质");
-			}
-		}
-		catch (e)
-		{
-			::logError("mod_ac_ph_compat: 给驯服的冠军加特质失败: " + e);
-		}
-
-		// Ensure taming a Black Pyramid boss beast also drops its unique trophy card and appraised boss ring onto the tile.
+::AC_PH_Compat.dropTameRewards <- function(key, targetName, _user, _targetTile)
+{
 		if (key.find("bp_") == 0 && _targetTile != null && ("black_pyramid_hasCard" in ::getroottable()))
 		{
 			try
@@ -459,10 +328,7 @@
 			}
 			catch (e) {}
 		}
-
-		return ret;
-	}
-});
+};
 
 // ---------- 2. 恐惧战狼接入配件兄弟 ----------
 // 配件兄弟的 accessory_foundation 已经把这个物品的方法整套换成宠物逻辑，
