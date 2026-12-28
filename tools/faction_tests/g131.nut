@@ -41,7 +41,7 @@ mod.queue([">mod_msu",">mod_reforged",">mod_pale_sovereign",">mod_conquest",">mo
                     c.eq(music.MenuTracks.len(),2,"menu");
                     c.eq(music.PaleCrusaderTracks.len(),2,"crusader battle");
                     c.eq(music.CultistTracks.len(),2,"cultist battle");
-                    foreach (key in ["NobleCitadel","SouthernCity","GoblinCourt","OrcStronghold","UndeadCitadel","SunkenLibrary",
+                    foreach (key in ["NobleCitadel","SouthernCity","GoblinCourt","OrcStronghold","UndeadCitadel","BlackPyramid","SunkenLibrary",
                                     "BarbarianStronghold","NecropolisDefense","Kraken","Ijirok","WitchHut","Lindwurm"])
                         c.ok(key in music.FactionBossTracks && music.FactionBossTracks[key].len()==1,"boss route "+key);
                     c.ok(music.RF_DraugrTracks.find("music/rf_draugr_new_01.ogg")!=null,"draugr");

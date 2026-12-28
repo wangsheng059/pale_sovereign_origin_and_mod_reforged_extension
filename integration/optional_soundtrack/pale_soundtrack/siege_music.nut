@@ -1,6 +1,6 @@
 // Unified faction stronghold, legendary location, special monster, Inquisition chase,
 // and Necropolis defense boss music routing (optional standalone soundtrack package).
-// Routes 12 dedicated boss/special tracks + 1 town raid track + 1 Inquisition chase track.
+// Routes 13 dedicated boss/special tracks + 1 town raid track + 1 Inquisition chase track.
 
 local function registerTrack( _table, _key, _path )
 {
@@ -163,6 +163,7 @@ local function resolveBossMusic( _props )
     if ((combatID == "ConquestAssault" || combatID == "ConquestSiege") && ("Music" in _props)
         && _props.Music != null && _props.Music.len() > 0) return _props.Music;
     if (combatID == "SunkenLibrary") return B.SunkenLibrary;
+    if (combatID == "BlackPyramid") return B.BlackPyramid;
     if (combatID == "Ijirok") return B.Ijirok;
     if (combatID == "Hexen") return B.WitchHut;
     if (combatID == "Lindwurms") return B.Lindwurm;

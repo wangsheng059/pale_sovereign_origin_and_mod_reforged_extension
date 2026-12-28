@@ -40,20 +40,12 @@ local function setPool( _key, _tracks )
     setPool("CreditsTracks", [
         "music/credits_new.ogg"
     ]);
-    setPool("Retirement1Tracks", [
-        "music/retirement_triumph_new.ogg",
-        "music/retirement_triumph_new_02.ogg"
-    ]);
-    setPool("Retirement2Tracks", [
-        "music/retirement_bleak_new.ogg",
-        "music/retirement_bleak_new_02.ogg"
-    ]);
-    setPool("Retirement3Tracks", [
-        "music/retirement_triumph_new.ogg"
-    ]);
-    setPool("Retirement4Tracks", [
-        "music/retirement_bleak_new.ogg"
-    ]);
+    // Retirement 1 is early dissolution and 2 is a bitter end. The two
+    // crisis victories, including the highest legacy score, are 3 and 4.
+    foreach (key in ["Retirement1Tracks","Retirement2Tracks"])
+        setPool(key, ["music/retirement_bleak_new.ogg", "music/retirement_bleak_new_02.ogg"]);
+    foreach (key in ["Retirement3Tracks","Retirement4Tracks"])
+        setPool(key, ["music/retirement_triumph_new.ogg", "music/retirement_triumph_new_02.ogg"]);
     setPool("CampfireTracks", [
         "music/campfire_new_01.ogg",
         "music/campfire_new_02.ogg"
@@ -194,34 +186,101 @@ local function setPool( _key, _tracks )
     } catch (e) {}
 };
 
-// Optional scenario hook: Pale Sovereign campaign opening track (safe if scenario absent).
-try {
-    ::PaleSovereign.Mod.hook("scripts/scenarios/world/pale_sovereign_scenario", function(q)
+// These scenarios select a fixed vanilla world-map file immediately before
+// firing the opening event. Changing the SouthernIntroTracks array alone cannot
+// affect them. Only change the score after the event was actually accepted.
+local southernIntros = {
+    ["event.southern_quickstart_scenario_intro"] = true,
+    ["event.gladiators_scenario_intro"] = true,
+    ["event.manhunters_scenario_intro"] = true
+};
+local otherIntros = {
+    ["event.deserters_scenario_intro"] = true,
+    ["event.militia_scenario_intro"] = true,
+    ["event.trader_scenario_intro"] = true,
+    ["event.lone_wolf_scenario_intro"] = true,
+    ["event.raiders_scenario_intro"] = true,
+    ["event.barbarian_raiders_scenario_intro"] = true,
+    ["event.rf_old_swordmaster_scenario_intro"] = true,
+    ["event.jianzong_create_intro"] = true,
+    ["event.slave_scenario_intro"] = true
+};
+local pyramidOpen = false;
+local function transition(tracks)
+{
+    ::Music.setTrackList(tracks, ::Math.min(1200, ::Const.Music.CrossFadeTime), false);
+}
+::PaleSovereign.Mod.hook("scripts/states/world_state", function(q)
+{
+    q.showEventScreen = @(__original) function(_event, _isContract = false, _playSound = true)
     {
-        q.onSpawnPlayer = @(__original) function()
+        local shown = __original(_event, _isContract, _playSound);
+        if (shown && !_isContract && _playSound && _event != null && !::MSU.isNull(_event))
         {
-            local ret = __original();
-            try {
-                if ("PaleSovereignIntroTracks" in ::Const.Music && "Music" in ::getroottable())
-                    ::Music.setTrackList(::Const.Music.PaleSovereignIntroTracks, ::Const.Music.CrossFadeTime);
-            } catch (e) {}
-            return ret;
-        };
-    });
-} catch (eS) {}
+            local id = null;
+            try { id = _event.getID(); } catch (e) { return shown; }
+            if (id in southernIntros) transition(::Const.Music.SouthernIntroTracks);
+            else if (id in otherIntros) transition(::Const.Music.IntroTracks);
+            else if (id == "event.location.black_pyramid_enter" && !pyramidOpen)
+            {
+                pyramidOpen = true;
+                transition(::Const.Music.FactionBossTracks.BlackPyramid);
+            }
+        }
+        return shown;
+    };
+});
 
-// Optional Stronghold hook: Necropolis interior theme when entering player Stronghold as Pale Sovereign.
-try {
-    ::PaleSovereign.Mod.hook("scripts/entity/world/settlements/stronghold_player_base", function(q)
+// The Black Pyramid is a non-attackable card encounter in this collection.
+// The location event, rather than a combat template, is its normal entry point.
+::PaleSovereign.Mod.hook("scripts/events/events/event_location_black_pyramid_enter", function(q)
+{
+    q.onClear = @(__original) function()
     {
-        q.onEnter = @(__original) function()
+        local result = __original();
+        if (pyramidOpen)
         {
-            local ret = __original();
-            try {
-                if (::PaleSovereign.isActive() && "NecropolisInteriorTracks" in ::Const.Music && "Music" in ::getroottable())
-                    ::Music.setTrackList(::Const.Music.NecropolisInteriorTracks, ::Const.Music.CrossFadeTime);
-            } catch (e) {}
-            return ret;
-        };
-    });
-} catch (eH) {}
+            pyramidOpen = false;
+            if (::World.State != null && ::World.State.getPlayer() != null && !::Tactical.isActive())
+                ::World.State.setWorldmapMusic(false);
+        }
+        return result;
+    };
+});
+
+::PaleSovereign.Mod.hook("scripts/scenarios/world/pale_sovereign_scenario", function(q)
+{
+    q.onSpawnPlayer = @(__original) function()
+    {
+        local result = __original();
+        transition(::Const.Music.PaleSovereignIntroTracks);
+        return result;
+    };
+});
+
+// Both direct entry and ship travel ask the town for its music. An onEnter
+// override plays too early and is replaced by the next showTownScreen call.
+::PaleSovereign.Mod.hook("scripts/entity/world/settlements/stronghold_player_base", function(q)
+{
+    q.getMusic = @(__original) function()
+    {
+        return ::PaleSovereign.isActive() ? ::Const.Music.NecropolisInteriorTracks : __original();
+    };
+});
+
+// The credits panel and its back/escape action do not select music in vanilla.
+::PaleSovereign.Mod.hook("scripts/ui/screens/menu/main_menu_screen", function(q)
+{
+    q.showCredits = @(__original) function()
+    {
+        local result = __original();
+        if (this.isVisible()) transition(::Const.Music.CreditsTracks);
+        return result;
+    };
+    q.hideCredits = @(__original) function()
+    {
+        local result = __original();
+        if (this.isVisible()) transition(::Const.Music.MenuTracks);
+        return result;
+    };
+});
