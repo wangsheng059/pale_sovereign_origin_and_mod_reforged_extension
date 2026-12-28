@@ -30,7 +30,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
 
             // 1. Spawn native enemy undead cavalry (zombie_knight on bone_warhorse with bone_barding).
             local foeM = T.spawnUnit("scripts/entity/tactical/enemies/zombie_knight", ::Const.Faction.Enemy, _arena.X + 4, _arena.Y + 3);
-            local recM = M.newRecord("bone_warhorse", { Dur = 35 });
+            local recM = M.newRecord("bone_warhorse", { SkipTraits = true, Dur = 35 });
             M.putArmor(recM, M.newArmorRecord("bone_barding", { Val = 48 }));
             local stM = M.attach(foeM, recM);
 
@@ -76,7 +76,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
 
                 // Dismounted native enemy produces walking coffin (no mount).
                 local foeD = T.spawnUnit("scripts/entity/tactical/enemies/zombie_knight", ::Const.Faction.Enemy, _arena.X + 5, _arena.Y + 3);
-                M.attach(foeD, M.newRecord("bone_warhorse", { Dur = 30 }));
+                M.attach(foeD, M.newRecord("bone_warhorse", { SkipTraits = true, Dur = 30 }));
                 M.dismount(foeD, "pulled");
                 c.eq(R.isNativeCapturableMount(foeD), false, "dismounted enemy is NOT native-mount capturable");
                 local coffinD = ::new("scripts/items/accessory/wardog_item");
@@ -140,7 +140,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             // 3. Same-hit same-tile double-death vs sequential death (dismount first, then rider dies).
             local foeSeq = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Enemy, _arena.X + 4, _arena.Y + 3);
             T.equipLoadout(foeSeq, "scripts/items/weapons/arming_sword", null, "scripts/items/armor/linen_tunic", null);
-            local recSeq = M.newRecord("bone_warhorse", { Dur = 10 });
+            local recSeq = M.newRecord("bone_warhorse", { SkipTraits = true, Dur = 10 });
             M.attach(foeSeq, recSeq);
             // Kill mount first (dismount), then kill rider -> NOT same-hit double-death!
             M.dismount(foeSeq, "destroyed");
@@ -151,7 +151,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             // Same-hit double-death: rider mounted, both HP<=0 and Dur<=0 on same hit.
             local foeDual = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Enemy, _arena.X + 5, _arena.Y + 3);
             T.equipLoadout(foeDual, "scripts/items/weapons/arming_sword", null, "scripts/items/armor/linen_tunic", null);
-            local recDual = M.newRecord("warhorse", { Dur = 5 });
+            local recDual = M.newRecord("warhorse", { SkipTraits = true, Dur = 5 });
             M.putArmor(recDual, M.newArmorRecord("mail_barding", { Val = 50 }));
             M.attach(foeDual, recDual);
             foeDual.setHitpoints(10);
@@ -304,7 +304,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             // 3. Summons (PaleSummoned / PaleFormationSummon) strictly excluded from capture/mount persistence.
             local sumUnit = T.spawnUnit("scripts/entity/tactical/enemies/skeleton_medium", ::Const.Faction.Player, _arena.X + 5, _arena.Y + 3);
             sumUnit.getFlags().set("PaleSummoned", true);
-            M.attach(sumUnit, M.newRecord("bone_warhorse"), { Temporary = true });
+            M.attach(sumUnit, M.newRecord("bone_warhorse", { SkipTraits = true }), { Temporary = true });
             c.eq(R.isSummonedOrPermanent(sumUnit), true, "PaleSummoned recognized as summoned");
             c.eq(R.isNativeCapturableMount(sumUnit), false, "PaleSummoned excluded from native mount capture");
 
@@ -534,7 +534,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             c.ok(u.m.LocalBPCloak && foe.isAlliedWith(u), "distant opponent cannot target a cloaked actor");
             foreach (mid in ["bone_warhorse", "undead_gryphon"])
             {
-                M.attach(u, M.newRecord(mid));
+                M.attach(u, M.newRecord(mid, { SkipTraits = true }));
                 sk.update();
                 sk.collectGarbage();
                 c.ok(M.isMounted(u) && cloak.isMounted(u), "actual mount checked: " + mid);

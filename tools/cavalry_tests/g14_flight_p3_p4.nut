@@ -273,7 +273,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                         c.ok("Raise" in M && mid in M.Raise.LivingToUndead, mid + " mapped in Raise.LivingToUndead (§2.9.5 #3)");
                 }
                 // Variant 0..3 pack/unpack & item serialization zero-drift check
-                local rV3 = M.newRecord(mid, { Variant = 3, Dur = ms.Dur - 5 });
+                local rV3 = M.newRecord(mid, { SkipTraits = true, Variant = 3, Dur = ms.Dur - 5 });
                 local rUnp = M.unpack(M.pack(rV3));
                 c.eq(rUnp.Mount, mid, mid + " pack/unpack Mount preserved");
                 c.eq(rUnp.Variant, 3, mid + " pack/unpack Variant 3 preserved");
@@ -430,10 +430,10 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                         stash.add(jIt);
                         addedJades.push(jIt);
                     }
-                    local rec1 = M.newRecord("nether_bone_wyvern", { Variant = 1 });
+                    local rec1 = M.newRecord("nether_bone_wyvern", { SkipTraits = true, Variant = 1 });
                     local attachedArm = M.newArmorRecord("nether_wyvern_barding");
                     M.putArmor(rec1, attachedArm);
-                    local rec2 = M.newRecord("nether_bone_wyvern", { Variant = 3 });
+                    local rec2 = M.newRecord("nether_bone_wyvern", { SkipTraits = true, Variant = 3 });
                     local uid1 = rec1.UID, uid2 = rec2.UID, armUID = attachedArm.UID;
                     local mIt1 = M.makeMountItem(rec1), mIt2 = M.makeMountItem(rec2);
                     stash.add(mIt1);
@@ -500,7 +500,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             local bro = ::World.getPlayerRoster().getAll()[0];
             local savedRec = M.getBoundRecord(bro);
             setFlightSettingInMemory("PaleFlight_Enabled", false);
-            M.bind(bro, M.newRecord("wyvern_young", { Variant = 2 }));
+            M.bind(bro, M.newRecord("wyvern_young", { SkipTraits = true, Variant = 2 }));
             c.ok(M.getBoundRecord(bro) != null && M.getBoundRecord(bro).Mount == "wyvern_young", "bound flying mount preserved when PaleFlight_Enabled toggled false");
             c.eq(F.isAirborne(bro), false, "bound flying mount stays grounded when PaleFlight_Enabled == false");
             if ("Enemies" in M && M.Enemies != null)
@@ -1733,7 +1733,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                                     // Verify +20 MountFatMax and +5 MSk / +3 MDef & RDef / +5 Bravery on mounted rider!
                                     local riderCmp = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Player, ox + 3, oy + 2, false);
                                     disableAsyncVSE(riderCmp);
-                                    local plainWyv = M.newRecord("nether_bone_wyvern");
+                                    local plainWyv = M.newRecord("nether_bone_wyvern", { SkipTraits = true });
                                     M.attach(riderCmp, plainWyv);
                                     riderCmp.getSkills().update();
                                     local plainFatMax = M.getMountFatigueMax(riderCmp);
@@ -2023,7 +2023,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         local orcAlly2 = spawnFullEnemy("scripts/entity/tactical/enemies/orc_wyvern_rider", ox + 1, oy + 1, ::Const.Faction.Enemy);
         local airTarget = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Player, ox + 3, oy, false);
         disableAsyncVSE(airTarget);
-        M.attach(airTarget, M.newRecord("pegasus"));
+        M.attach(airTarget, M.newRecord("pegasus", { SkipTraits = true }));
         F.grantFlightSkills(airTarget);
         F.enterAirborne(airTarget, { Instant = true, IsTakeOff = false, CooldownTurns = 0, Reason = "battle_start" });
 
@@ -2146,7 +2146,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             T.equipLoadout(eagleArcher, "scripts/items/weapons/war_bow", "scripts/items/ammo/quiver_of_arrows", "scripts/items/armor/padded_leather", null);
             T.givePerk(eagleArcher, "scripts/skills/perks/perk_pale_mounted_archery");
             T.setExactArmorWeight(eagleArcher, 12);
-            M.attach(eagleArcher, M.newRecord("golden_eagle"));
+            M.attach(eagleArcher, M.newRecord("golden_eagle", { SkipTraits = true }));
             F.grantFlightSkills(eagleArcher);
             F.enterAirborne(eagleArcher, { Instant = true, IsTakeOff = false, CooldownTurns = 0, Reason = "battle_start" });
             eagleArcher.getSkills().update();
@@ -2184,7 +2184,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 local pegKnight = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Player, line5.Tiles[0].SquareCoords.X, line5.Tiles[0].SquareCoords.Y, false);
                 disableAsyncVSE(pegKnight);
                 T.equipLoadout(pegKnight, "scripts/items/weapons/arming_sword", null, "scripts/items/armor/mail_hauberk", null);
-                M.attach(pegKnight, M.newRecord("royal_pegasus"));
+                M.attach(pegKnight, M.newRecord("royal_pegasus", { SkipTraits = true }));
                 F.grantFlightSkills(pegKnight);
                 F.enterAirborne(pegKnight, { Instant = true, IsTakeOff = false, CooldownTurns = 0, Reason = "battle_start" });
                 pegKnight.setActionPoints(9);
@@ -2206,7 +2206,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             local lungeFoot = fencer.getSkills().getSkillByID("actives.lunge");
             if (lungeFoot != null)
             {
-                M.attach(fencer, M.newRecord("pegasus"));
+                M.attach(fencer, M.newRecord("pegasus", { SkipTraits = true }));
                 fencer.getSkills().update();
                 c.eq(lungeFoot.isUsable(), false, "fencing_sword actives.lunge disabled while mounted on pegasus (§5.3)");
                 M.detach(fencer);
@@ -2320,7 +2320,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             dragonRider.getBaseProperties().RangedSkill = 200;
             dragonRider.getBaseProperties().MeleeSkill = 200;
             T.equipLoadout(dragonRider, "scripts/items/weapons/noble_sword", null, "scripts/items/armor/coat_of_scales", null);
-            M.attach(dragonRider, M.newRecord("bone_dragon"));
+            M.attach(dragonRider, M.newRecord("bone_dragon", { SkipTraits = true }));
             F.grantFlightSkills(dragonRider);
             F.enterAirborne(dragonRider, { Instant = true, IsTakeOff = false, CooldownTurns = 0, Reason = "battle_start" });
             dragonRider.getSkills().update();
@@ -2351,7 +2351,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 local aimTile = ::Tactical.getTileSquare(ox + 3, oy + 2);
                 local liveConeFoe = T.spawnUnit("scripts/entity/tactical/enemies/bandit_raider", ::Const.Faction.Enemy, ox + 3, oy + 2, false);
                 disableAsyncVSE(liveConeFoe);
-                M.attach(liveConeFoe, M.newRecord("pegasus"));
+                M.attach(liveConeFoe, M.newRecord("pegasus", { SkipTraits = true }));
                 F.grantFlightSkills(liveConeFoe);
                 F.enterAirborne(liveConeFoe, { Instant = true, IsTakeOff = false, CooldownTurns = 0, Reason = "battle_start" });
                 T.equipLoadout(liveConeFoe, null, null, null, null);
@@ -2493,7 +2493,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             obsRider.getBaseProperties().Hitpoints = 100;
             obsRider.getSkills().update();
             obsRider.setHitpoints(100);
-            M.attach(obsRider, M.newRecord("pegasus"));
+            M.attach(obsRider, M.newRecord("pegasus", { SkipTraits = true }));
             F.grantFlightSkills(obsRider);
             F.enterAirborne(obsRider, { Instant = true, IsTakeOff = false, CooldownTurns = 0, Reason = "battle_start" });
             M.dismount(obsRider, "destroyed");
@@ -2743,19 +2743,19 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         c.eq(missingSheetFlag, 0, "all 27 flying mounts mark hasFlightPreviewSheet == true in Camp snapshot");
 
         // Item tooltip checks (§7.7.4 #13 + Spec Addendum 2 unified ground & flying 体型 labels):
-        local sgTip = M.recordTooltip(M.newRecord("sanctum_gryphon"));
+        local sgTip = M.recordTooltip(M.newRecord("sanctum_gryphon", { SkipTraits = true }));
         c.eq(tooltipHasText(sgTip, "+10"), true, "sanctum_gryphon tooltip mentions +10 MountFatBonus");
         c.eq(tooltipHasText(sgTip, "巨型") || tooltipHasText(sgTip, "体型"), true, "sanctum_gryphon tooltip shows 体型 label");
-        local geTip = M.recordTooltip(M.newRecord("golden_eagle"));
+        local geTip = M.recordTooltip(M.newRecord("golden_eagle", { SkipTraits = true }));
         c.eq(tooltipHasText(geTip, "大型"), true, "golden_eagle (Size 7) tooltip shows 大型");
-        local cvTip = M.recordTooltip(M.newRecord("carrion_vulture"));
+        local cvTip = M.recordTooltip(M.newRecord("carrion_vulture", { SkipTraits = true }));
         c.eq(tooltipHasText(cvTip, "中型"), true, "carrion_vulture (Size 5) tooltip shows 中型");
-        local whTip = M.recordTooltip(M.newRecord("warhorse"));
+        local whTip = M.recordTooltip(M.newRecord("warhorse", { SkipTraits = true }));
         c.eq(tooltipHasText(whTip, "大型"), true, "ground warhorse (Size 7) tooltip shows unified 大型 label");
-        local wfTip = M.recordTooltip(M.newRecord("dire_mount_wolf"));
+        local wfTip = M.recordTooltip(M.newRecord("dire_mount_wolf", { SkipTraits = true }));
         c.eq(tooltipHasText(wfTip, "中型"), true, "ground dire_mount_wolf (Size 5) tooltip shows unified 中型 label");
         if ("hellwolf_king" in M.Mounts)
-            c.eq(tooltipHasText(M.recordTooltip(M.newRecord("hellwolf_king")), "大型"), true, "ground hellwolf_king (Size 7 override) tooltip shows 大型 label");
+            c.eq(tooltipHasText(M.recordTooltip(M.newRecord("hellwolf_king", { SkipTraits = true })), "大型"), true, "ground hellwolf_king (Size 7 override) tooltip shows 大型 label");
         local wbTip = M.makeArmorItem(M.newArmorRecord("gryphon_plate_barding")).getTooltip();
         c.eq(tooltipHasText(wbTip, "会飞"), true, "wing barding tooltip states only flying mounts can wear it");
 
@@ -3090,7 +3090,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 applyDeterministicT3RiderLoadout(u, _slotIdx);
                 try { F.landActor(u, "voluntary", null, 0); } catch (eLF) {}
                 try { M.detach(u); } catch (eDF) {}
-                local recF = M.newRecord("royal_pegasus");
+                local recF = M.newRecord("royal_pegasus", { SkipTraits = true });
                 M.putArmor(recF, M.newArmorRecord("mail_barding"));
                 M.attach(u, recF);
                 foreach (pk in ["perk_pale_mounted_combat", "perk_pale_iron_hooves", "perk_pale_trample", "perk_pale_wheel_about"])
@@ -3107,7 +3107,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 try { M.detach(u); } catch (eDet0) {}
                 foreach (fsk in [F.TakeOffID, F.LandID, F.FlyOverID, "actives.pale_wing_buffet_takeoff"])
                     try { u.getSkills().removeByID(fsk); } catch (eRSk) {}
-                local rec = M.newRecord("knight_warhorse");
+                local rec = M.newRecord("knight_warhorse", { SkipTraits = true });
                 M.putArmor(rec, M.newArmorRecord("mail_barding"));
                 M.attach(u, rec);
                 foreach (pk in ["perk_pale_mounted_combat", "perk_pale_iron_hooves", "perk_pale_trample", "perk_pale_wheel_about"])
@@ -3119,7 +3119,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 applyDeterministicT3RiderLoadout(u, _slotIdx);
                 try { F.landActor(u, "voluntary", null, 0); } catch (eLG0) {}
                 try { M.detach(u); } catch (eDG0) {}
-                local recG = M.newRecord("royal_pegasus");
+                local recG = M.newRecord("royal_pegasus", { SkipTraits = true });
                 M.putArmor(recG, M.newArmorRecord("mail_barding"));
                 M.attach(u, recG);
                 foreach (pk in ["perk_pale_mounted_combat", "perk_pale_iron_hooves", "perk_pale_trample", "perk_pale_wheel_about"])
@@ -3144,7 +3144,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 u.getBaseProperties().MeleeSkill = 66;
                 T.equipLoadout(u, "scripts/items/weapons/oriental/composite_bow", "scripts/items/ammo/quiver_of_arrows", "scripts/items/armor/thick_tunic", "scripts/items/helmets/oriental/southern_head_wrap");
                 try { u.getItems().addToBag(::new("scripts/items/weapons/scimitar")); } catch (eB) {}
-                local rec = M.newRecord("desert_eagle");
+                local rec = M.newRecord("desert_eagle", { SkipTraits = true });
                 M.putArmor(rec, M.newArmorRecord("feathered_caparison"));
                 M.attach(u, rec);
                 F.grantFlightSkills(u);
@@ -3160,7 +3160,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 u.getBaseProperties().MeleeSkill = 66;
                 T.equipLoadout(u, "scripts/items/weapons/oriental/composite_bow", "scripts/items/ammo/quiver_of_arrows", "scripts/items/armor/thick_tunic", "scripts/items/helmets/oriental/southern_head_wrap");
                 try { u.getItems().addToBag(::new("scripts/items/weapons/scimitar")); } catch (eB2) {}
-                local rec = M.newRecord("war_camel");
+                local rec = M.newRecord("war_camel", { SkipTraits = true });
                 M.putArmor(rec, M.newArmorRecord("carpet_saddle"));
                 M.attach(u, rec);
                 T.givePerk(u, "scripts/skills/perks/perk_pale_mounted_archery");

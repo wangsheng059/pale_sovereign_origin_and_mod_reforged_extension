@@ -189,7 +189,7 @@ this.goblin_sky_hunter <- ::inherit("scripts/entity/tactical/goblin", {
                 this.m.Skills.add(sk);
         }
 
-        local rec = M.newRecord("sky_hunter_bat", { Source = "enemy", FactoryGiven = true, Variant = this.m.PaleRiderVariant });
+        local rec = M.newRecord("sky_hunter_bat", { Source = "enemy", FactoryGiven = true, TraitChampion=this.m.IsMiniboss, Variant = this.m.PaleRiderVariant });
         if ("bat_leather_harness" in M.Armors)
         {
             M.putArmor(rec, M.newArmorRecord("bat_leather_harness", { Source = "enemy", Variant = this.m.PaleRiderVariant }));

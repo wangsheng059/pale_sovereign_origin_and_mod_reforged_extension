@@ -38,8 +38,8 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             local stash = ::World.Assets.getStash();
 
             // Seed two mounts with identical mount ID but different durability & two armors to verify UID disambiguation.
-            local mRec1 = M.newRecord("warhorse", { Dur = 50, Source = "test" });
-            local mRec2 = M.newRecord("warhorse", { Dur = 33, Source = "test" });
+            local mRec1 = M.newRecord("warhorse", { SkipTraits = true, Dur = 50, Source = "test" });
+            local mRec2 = M.newRecord("warhorse", { SkipTraits = true, Dur = 33, Source = "test" });
             local aRec1 = M.newArmorRecord("linen_caparison", { Val = 40, Source = "test" });
             local aRec2 = M.newArmorRecord("mail_barding", { Val = 55, Source = "test" });
             stash.add(M.makeMountItem(mRec1));
@@ -237,7 +237,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             c.eq(M.getBoundRecord(bro), null, "bro unbound cleanly");
 
             // Verify pending claim action works when Pending queue has an entry.
-            local pendRec = M.newRecord("dire_mount_wolf", { Dur = 25, Source = "pending_test" });
+            local pendRec = M.newRecord("dire_mount_wolf", { SkipTraits = true, Dur = 25, Source = "pending_test" });
             local prevPending = ::World.Flags.get(M.PendingFlag);
             ::World.Flags.set(M.PendingFlag, "M" + M.pack(pendRec));
             local claimRes = U.claimPendingAction();
@@ -252,7 +252,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 local savedRes = S.get("Reserve");
                 local savedMon = ::World.Assets.getMoney();
                 local errC = null;
-                local carRec = M.newRecord("warhorse", { Dur = 0, DurMax = 50 });
+                local carRec = M.newRecord("warhorse", { SkipTraits = true, Dur = 0, DurMax = 50 });
                 try
                 {
                     S.set("Reserve", 20);
@@ -335,7 +335,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             c.eq(footStats.MountOnly, 0, "foot Mentor has 0 mounted-only active buttons");
 
             // Mount Mentor on bone_warhorse: only mount-specific actions (charge/wheel) added, ZERO extra raise/coffin buttons!
-            M.attach(mentor, M.newRecord("bone_warhorse"));
+            M.attach(mentor, M.newRecord("bone_warhorse", { SkipTraits = true }));
             mentor.getSkills().update();
             local mountedStats = countActives(mentor);
             c.eq(mountedStats.ItemCrash, 0, "mounted Mentor skills have 0 getItem().isNull() crashes");
@@ -368,7 +368,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                     badIcons += 1;
                 else if (def.Icon.find("mounts/pale_mount_") != 0)
                     placeholderIcons += 1;
-                local it = M.makeMountItem(M.newRecord(id));
+                local it = M.makeMountItem(M.newRecord(id, { SkipTraits = true }));
                 local tt = it.getTooltip();
                 c.ok(tt != null && tt.len() >= 4, "mount tooltip valid for " + id);
             }
@@ -406,22 +406,22 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 local seenVars = {};
                 for (local ri = 0; ri < 32; ++ri)
                 {
-                    local rTmp = M.newRecord("warhorse");
+                    local rTmp = M.newRecord("warhorse", { SkipTraits = true });
                     c.ok(rTmp.Variant >= 0 && rTmp.Variant <= 3, "warhorse rolled variant in [0..3]");
                     seenVars[rTmp.Variant] <- true;
                 }
                 c.ok(seenVars.len() >= 2, "newRecord rolls diverse mount variants");
-                local vPackSrc = M.newRecord("bone_warhorse", { Variant = 2, SpectralVariant = 2, Dur = 40 });
+                local vPackSrc = M.newRecord("bone_warhorse", { SkipTraits = true, Variant = 2, SpectralVariant = 2, Dur = 40 });
                 local vUnpacked = M.unpack(M.pack(vPackSrc));
                 c.eq(vUnpacked.Variant, 2, "mount Variant survives pack/unpack");
                 c.eq(vUnpacked.SpectralVariant, 2, "SpectralVariant survives pack/unpack");
                 local legacyUnpacked = M.unpack("Mount=swarhorse|UID=sm1-0001|Dur=i40|DurMax=i50|V=i1");
                 c.eq(legacyUnpacked.Variant, 0, "legacy record without Variant defaults cleanly to 0");
                 c.eq(legacyUnpacked.SpectralVariant, 0, "legacy record without SpectralVariant defaults cleanly to 0");
-                local clampedRec = M.normalize(M.newRecord("warhorse", { Variant = 99, SpectralVariant = 99 }));
+                local clampedRec = M.normalize(M.newRecord("warhorse", { SkipTraits = true, Variant = 99, SpectralVariant = 99 }));
                 c.eq(clampedRec.Variant, 3, "out-of-range Variant clamped to 3");
                 c.eq(clampedRec.SpectralVariant, 2, "out-of-range SpectralVariant clamped to 2");
-                local itemV2 = M.makeMountItem(M.newRecord("warhorse", { Variant = 2 }));
+                local itemV2 = M.makeMountItem(M.newRecord("warhorse", { SkipTraits = true, Variant = 2 }));
                 c.eq(itemV2.getIcon(), "mounts/pale_mount_warhorse_v2_70x70.png", "mount item icon matches Variant 2");
                 local fmtV2 = M.UI.formatRecordSummary(itemV2.getRecord());
                 c.eq(fmtV2.variant, 2, "UI summary exposes variant index 2");
@@ -565,7 +565,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 c.eq(V.computeLayout(visActor, "serpent", false, "gilded_necroserpent").Rider.Y, 28, "raised serpent seat");
                 c.eq(V.computeLayout(visActor, "serpent", false, "gilded_necroserpent").Rider.X, -8, "serpent rider cleared from hood");
                 // Check intact vs <=50% damaged saddle armor brush switch & enemy horizontal flip.
-                local recVis = M.newRecord("knight_warhorse", { Dur = 65, Variant = 2 });
+                local recVis = M.newRecord("knight_warhorse", { SkipTraits = true, Dur = 65, Variant = 2 });
                 local halfPlate = M.Armors.knight_barding.Armor / 2;
                 M.putArmor(recVis, M.newArmorRecord("knight_barding"));
                 local unmounted = V.probeActorOffsets(visActor);
@@ -627,7 +627,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 T.equipLoadout(visActor, "scripts/items/weapons/arming_sword", null, "scripts/items/armor/linen_tunic", null);
                 foreach (mid in V.AllMountIDs)
                 {
-                    local testRec = M.newRecord(mid);
+                    local testRec = M.newRecord(mid, { SkipTraits = true });
                     M.attach(visActor, testRec);
                     local mountLayers = V.probeActorOffsets(visActor).MountSprites;
                     local integrated=mid=="giant_spider" || mid=="undead_giant_spider";
@@ -668,7 +668,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 T.despawnUnit(visActor);
 
                 local enemyVis = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Enemy, _arena.X + 6, _arena.Y + 4);
-                M.attach(enemyVis, M.newRecord("ironmane_boar"));
+                M.attach(enemyVis, M.newRecord("ironmane_boar", { SkipTraits = true }));
                 local snapEnemy = V.probeActorOffsets(enemyVis);
                 c.eq(snapEnemy.Active, true, "enemy mounted visuals active");
                 c.eq(snapEnemy.Flip, true, "enemy mirror follows faction");
@@ -695,7 +695,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                     local foe = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Enemy, line.Tiles[3].SquareCoords.X, line.Tiles[3].SquareCoords.Y);
                     T.equipLoadout(rider, "scripts/items/weapons/arming_sword", null, "scripts/items/armor/linen_tunic", null);
                     T.equipLoadout(foe, "scripts/items/weapons/fighting_spear", null, "scripts/items/armor/linen_tunic", null);
-                    M.attach(rider, M.newRecord("warhorse"));
+                    M.attach(rider, M.newRecord("warhorse", { SkipTraits = true }));
                     rider.setActionPoints(9);
                     rider.setFatigue(0);
                     try { foe.setDiscovered(true); foe.m.IsHiddenToPlayer = false; } catch (eDisc) {}
@@ -718,7 +718,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                         c.ok(chosen != null && sk.m.PreferredLanding == firstLanding, "applyLandingChoice writes PreferredLanding on charge skill");
                     }
                     // 悬停骑兵时的一行坐骑近况
-                    M.attach(foe, M.newRecord("knight_warhorse"));
+                    M.attach(foe, M.newRecord("knight_warhorse", { SkipTraits = true }));
                     local line = M.riderLine(foe);
                     c.ok(line != null && line.find("坐骑耐久 ") == 0 && line.find("冲锋就绪") != null, "enemy rider hover line: " + line);
                     c.ok(M.riderLine(rider) != null, "own rider hover line exists");

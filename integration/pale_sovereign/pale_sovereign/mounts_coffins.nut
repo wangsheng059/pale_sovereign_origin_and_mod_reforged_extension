@@ -382,11 +382,11 @@ C.writeData <- function( _item, _data )
 };
 
 // ───────────────────────── Scaling Math (Lossless ×0.60 via M.rescale) ─────────────────────────
-C.scaledDurMax <- function( _mountID )
+C.scaledDurMax <- function( _mountID, rec=null )
 {
     if (!(_mountID in M.Mounts))
         return 0;
-    return ::Math.max(1, M.floor(M.Mounts[_mountID].Durability * this.Scale).tointeger());
+    return ::Math.max(1, M.floor((rec==null?M.Mounts[_mountID].Durability:M.getMaxDurability(rec)) * this.Scale).tointeger());
 };
 
 // Convert any mount record (full scale, Iron Hooves boosted, or already ×0.60 PetScaled) cleanly to full base scale.
@@ -395,8 +395,8 @@ C.normalizeToFullScale <- function( _record )
     if (_record == null || !M.isKnown(_record))
         return _record;
     local rec = M.cloneRecord(_record);
-    local fullMax = M.Mounts[rec.Mount].Durability.tointeger();
-    local scaledMax = this.scaledDurMax(rec.Mount);
+    local fullMax = M.getMaxDurability(rec);
+    local scaledMax = this.scaledDurMax(rec.Mount,rec);
     local oldMax = rec.DurMax.tointeger();
     if (oldMax <= 0)
         oldMax = fullMax;
@@ -425,7 +425,7 @@ C.getScaledDurability <- function( _record )
     if (_record == null || !M.isKnown(_record))
         return { Dur = 0, DurMax = 0, RawDur = 0, RawDurMax = 0 };
     local full = this.normalizeToFullScale(_record);
-    local sMax = this.scaledDurMax(full.Mount);
+    local sMax = this.scaledDurMax(full.Mount,full);
     local sDur = full.Dur <= 0 ? 0 : M.rescale(full.Dur, full.DurMax, sMax).tointeger();
     return {
         Dur = sDur,
@@ -927,8 +927,6 @@ C.claimLichSteed <- function( _coffin, _offeringKey, _includeFavorites = false )
     {
         // Full 50 base durability -> scales to 50 * 0.60 = 30 durability; no factory armor; locked to Lich coffin.
         steed = M.newRecord("bone_warhorse", {
-            Dur = M.Mounts["bone_warhorse"].Durability.tointeger(),
-            DurMax = M.Mounts["bone_warhorse"].Durability.tointeger(),
             FactoryGiven = true,
             Source = "lich_steed",
             Locked = true,
@@ -1635,7 +1633,7 @@ local applyCoffinScaleToState = function( _state )
 {
     if (_state == null || !("CoffinScale" in _state) || _state.CoffinScale <= 0.0 || _state.CoffinScale >= 1.0)
         return;
-    local sMax = "DeployedScaledMax" in _state ? _state.DeployedScaledMax.tointeger() : C.scaledDurMax(_state.Record.Mount);
+    local sMax = "DeployedScaledMax" in _state ? _state.DeployedScaledMax.tointeger() : C.scaledDurMax(_state.Record.Mount,_state.Record);
     if (_state.Record.DurMax == sMax)
         return;
     local sDur = "DeployedScaledDur" in _state ? _state.DeployedScaledDur.tointeger() : M.rescale(_state.Record.Dur, _state.Record.DurMax, sMax).tointeger();
@@ -1788,7 +1786,7 @@ C.syncBackFromEntity <- function( _entity, _reason = "sync" )
 
     // Zero-drift writeback: if battle durability unchanged from deployed value, keep exact stored RawDur!
     local depScaled = "DeployedScaledDur" in state ? state.DeployedScaledDur.tointeger() : -1;
-    local depScaledMax = "DeployedScaledMax" in state ? state.DeployedScaledMax.tointeger() : this.scaledDurMax(rec.Mount);
+    local depScaledMax = "DeployedScaledMax" in state ? state.DeployedScaledMax.tointeger() : this.scaledDurMax(rec.Mount,rec);
     local depRawMax = "DeployedRawMax" in state ? state.DeployedRawMax.tointeger() : rec.DurMax.tointeger();
     if (curDur <= 0)
     {

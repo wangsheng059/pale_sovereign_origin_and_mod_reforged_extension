@@ -229,7 +229,7 @@ this.noble_pegasus_scout <- ::inherit("scripts/entity/tactical/human", {
         if (this.m.IsMiniboss && !this.m.Skills.hasSkill("perk.pale_iron_hooves"))
             this.m.Skills.add(::new("scripts/skills/perks/perk_pale_iron_hooves"));
 
-        local rec = M.newRecord("pegasus", { Source = "enemy", FactoryGiven = true, Variant = this.m.PaleRiderVariant });
+        local rec = M.newRecord("pegasus", { Source = "enemy", FactoryGiven = true, TraitChampion=this.m.IsMiniboss, Variant = this.m.PaleRiderVariant });
         if ("linen_caparison" in M.Armors)
         {
             M.putArmor(rec, M.newArmorRecord("linen_caparison", { Source = "enemy" }));

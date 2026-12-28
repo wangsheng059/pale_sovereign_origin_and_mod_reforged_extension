@@ -450,7 +450,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         spawned.extend([testRider, testFoe]);
         T.equipLoadout(testRider, "scripts/items/weapons/arming_sword", null, "scripts/items/armor/mail_shirt", "scripts/items/helmets/nasal_helmet");
 
-        local nmRec = M.newRecord("nightmare", { FactoryGiven = true });
+        local nmRec = M.newRecord("nightmare", { SkipTraits = true, FactoryGiven = true });
         local nmState = M.attach(testRider, nmRec);
         if ("Battle" in S && S.Battle != null)
         {
@@ -486,7 +486,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         M.detach(testRider);
 
         // Verify buffed family active skill bounds: Wolf Bite (30-50 at T1 .. 60-80 at T4) & Hyena Devour (30 at T1, 40 at T2).
-        M.attach(testRider, M.newRecord("dire_mount_wolf"));
+        M.attach(testRider, M.newRecord("dire_mount_wolf", { SkipTraits = true }));
         local biteSk = testRider.getSkills().getSkillByID("actives.pale_mount_bite");
         c.ok(biteSk != null, "wolf rider receives pale_mount_bite");
         if (biteSk != null)
@@ -495,7 +495,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             c.eq(b1.Min, 30, "T1 wolf bite min == 30 (doubled)");
             c.eq(b1.Max, 50, "T1 wolf bite max == 50 (doubled)");
         }
-        M.attach(testRider, M.newRecord("hellwolf_king"));
+        M.attach(testRider, M.newRecord("hellwolf_king", { SkipTraits = true }));
         biteSk = testRider.getSkills().getSkillByID("actives.pale_mount_bite");
         if (biteSk != null)
         {
@@ -503,7 +503,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             c.eq(b4.Min, 60, "T4 wolf bite min == 60");
             c.eq(b4.Max, 80, "T4 wolf bite max == 80");
         }
-        M.attach(testRider, M.newRecord("frenzied_rotten_hyena"));
+        M.attach(testRider, M.newRecord("frenzied_rotten_hyena", { SkipTraits = true }));
         local devSk = testRider.getSkills().getSkillByID("actives.pale_mount_devour");
         c.ok(devSk != null, "hyena rider receives pale_mount_devour");
         if (devSk != null)
@@ -529,7 +529,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         c.eq(armoredRes.DurabilityLoss, 4, "total mount durability loss with saddle == 4");
 
         // Real tactical head-hit vs body-hit verification on mounted actor.
-        local bhRec = M.newRecord("bone_warhorse", { Dur = 50, DurMax = 50 });
+        local bhRec = M.newRecord("bone_warhorse", { SkipTraits = true, Dur = 50, DurMax = 50 });
         M.putArmor(bhRec, M.newArmorRecord("bone_barding", { Val = 65 }));
         local bhState = M.attach(testRider, bhRec);
         testRider.getBaseProperties().Hitpoints = 120;
@@ -565,7 +565,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         local whHi = M.floor(whMax * 0.70).tointeger();
         for (local i = 0; i < N; ++i)
         {
-            local rec = M.newRecord("warhorse", { Dur = whMax, DurMax = whMax });
+            local rec = M.newRecord("warhorse", { SkipTraits = true, Dur = whMax, DurMax = whMax });
             local entry = {
                 UID = rec.UID, Side = "enemy", Record = rec, State = null, OwnerID = 100 + i,
                 Champion = false, RiderDead = true, MountedAtDeath = true, InBattle = true
@@ -599,7 +599,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         local champCap = 0;
         for (local k = 0; k < N; ++k)
         {
-            local rec = M.newRecord("knight_warhorse");
+            local rec = M.newRecord("knight_warhorse", { SkipTraits = true });
             local entry = {
                 UID = rec.UID, Side = "enemy", Record = rec, State = null, OwnerID = 5000 + k,
                 Champion = true, RiderDead = true, MountedAtDeath = true, InBattle = true
@@ -613,7 +613,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         local undeadWreck = 0, champUndeadWreck = 0, wreckDurOk = true;
         for (local u = 0; u < N; ++u)
         {
-            local rec = M.newRecord("bone_warhorse", { Dur = 50, DurMax = 50 });
+            local rec = M.newRecord("bone_warhorse", { SkipTraits = true, Dur = 50, DurMax = 50 });
             local entry = {
                 UID = rec.UID, Side = "enemy", Record = rec, State = null, OwnerID = 6000 + u,
                 Champion = false, RiderDead = true, MountedAtDeath = true, InBattle = true
@@ -627,7 +627,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 if (lootIt == null || !lootIt.getRecord().Wreck || lootIt.getRecord().Dur != 10)
                     wreckDurOk = false;
             }
-            local recC = M.newRecord("bone_warhorse", { Dur = 50, DurMax = 50 });
+            local recC = M.newRecord("bone_warhorse", { SkipTraits = true, Dur = 50, DurMax = 50 });
             local entryC = {
                 UID = recC.UID, Side = "enemy", Record = recC, State = null, OwnerID = 8000 + u,
                 Champion = true, RiderDead = true, MountedAtDeath = true, InBattle = true
@@ -644,14 +644,14 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         local armorDropAbove = 0, armorDropBelow = 0;
         for (local a = 0; a < N; ++a)
         {
-            local recHi = M.newRecord("warhorse", { Dur = 0, DurMax = 50, Armor = "knight_barding", ArmorVal = 48 });
+            local recHi = M.newRecord("warhorse", { SkipTraits = true, Dur = 0, DurMax = 50, Armor = "knight_barding", ArmorVal = 48 });
             local eHi = { UID = recHi.UID, Side = "enemy", Record = recHi, State = null, OwnerID = 7000 + a, Champion = false, RiderDead = true, MountedAtDeath = false, InBattle = true };
             if (M.decideOutcome(eHi, true, false).DropArmor)
                 ++armorDropAbove;
         }
         for (local b = 0; b < 300; ++b)
         {
-            local recLo = M.newRecord("warhorse", { Dur = 0, DurMax = 50, Armor = "knight_barding", ArmorVal = 47 });
+            local recLo = M.newRecord("warhorse", { SkipTraits = true, Dur = 0, DurMax = 50, Armor = "knight_barding", ArmorVal = 47 });
             local eLo = { UID = recLo.UID, Side = "enemy", Record = recLo, State = null, OwnerID = 9500 + b, Champion = false, RiderDead = true, MountedAtDeath = false, InBattle = true };
             if (M.decideOutcome(eLo, true, false).DropArmor)
                 ++armorDropBelow;
@@ -663,7 +663,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         local dismountedDrops = 0;
         for (local d = 0; d < 100; ++d)
         {
-            local recD = M.newRecord("warhorse", { Dur = 20, DurMax = 50 });
+            local recD = M.newRecord("warhorse", { SkipTraits = true, Dur = 20, DurMax = 50 });
             local eD = { UID = recD.UID, Side = "enemy", Record = recD, State = null, OwnerID = 9900 + d, Champion = true, RiderDead = true, MountedAtDeath = false, InBattle = true };
             if (M.decideOutcome(eD, true, false).Result != "none")
                 ++dismountedDrops;
@@ -673,11 +673,11 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         local fWinLiv = 0, fLoseLiv = 0, fLoseUnd = 0;
         for (local m = 0; m < 1000; ++m)
         {
-            local r1 = M.newRecord("warhorse", { Dur = 30, DurMax = 50 });
+            local r1 = M.newRecord("warhorse", { SkipTraits = true, Dur = 30, DurMax = 50 });
             local e1 = { UID = r1.UID, Side = "ours", Record = r1, State = null, OwnerID = 1, Champion = false, RiderDead = true, MountedAtDeath = true, InBattle = true };
             if (M.decideOutcome(e1, true, false).Result == "returned") ++fWinLiv;
             if (M.decideOutcome(e1, false, false).Result == "returned") ++fLoseLiv;
-            local r2 = M.newRecord("bone_warhorse", { Dur = 30, DurMax = 50 });
+            local r2 = M.newRecord("bone_warhorse", { SkipTraits = true, Dur = 30, DurMax = 50 });
             local e2 = { UID = r2.UID, Side = "ours", Record = r2, State = null, OwnerID = 2, Champion = false, RiderDead = true, MountedAtDeath = true, InBattle = true };
             if (M.decideOutcome(e2, false, false).Result == "wreck") ++fLoseUnd;
         }
@@ -886,7 +886,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
 
             // Verify M.bind + M.unbind never mutate PerkTree on a brother without Horsemanship.
             c.eq(bOldSave.getPerkTree().hasPerkGroup(M.PerkGroupID), false, "probe cripple starts without Horsemanship group");
-            c.eq(M.bind(bOldSave, M.newRecord("warhorse")), true, "M.bind succeeds on living cripple without Horsemanship");
+            c.eq(M.bind(bOldSave, M.newRecord("warhorse", { SkipTraits = true })), true, "M.bind succeeds on living cripple without Horsemanship");
             c.eq(bOldSave.getPerkTree().hasPerkGroup(M.PerkGroupID), false, "M.bind does not add Horsemanship to PerkTree");
             c.eq(bOldSave.getFlags().has("PaleHorsemanshipOwned"), false, "M.bind does not set PaleHorsemanshipOwned");
             c.ok(M.unbind(bOldSave) != null, "M.unbind detaches bound warhorse");
@@ -902,9 +902,9 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                         return true;
                 return false;
             };
-            local livingItem = M.makeMountItem(M.newRecord("warhorse"));
-            local undeadItem = M.makeMountItem(M.newRecord("bone_warhorse"));
-            local wreckItem = M.makeMountItem(M.newRecord("warhorse", { Wreck = true, Dur = 0 }));
+            local livingItem = M.makeMountItem(M.newRecord("warhorse", { SkipTraits = true }));
+            local undeadItem = M.makeMountItem(M.newRecord("bone_warhorse", { SkipTraits = true }));
+            local wreckItem = M.makeMountItem(M.newRecord("warhorse", { SkipTraits = true, Wreck = true, Dur = 0 }));
             cs = ("State" in ::World && ::World.State != null) ? ::World.State.m.CharacterScreen : null;
             if (cs != null)
             {
@@ -1050,7 +1050,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
 
             gMounted = createRosterBro("scripts/skills/backgrounds/pale_wailing_wraith_background", 7, true, "GhostMounted");
             gMounted.getFlags().set("PaleGhost", true);
-            local existingRec = M.newRecord("bone_nag");
+            local existingRec = M.newRecord("bone_nag", { SkipTraits = true });
             M.bind(gMounted, existingRec);
             local bwBefore = MC.stashMountItems(@(it, r) r.Mount == "bone_warhorse").len();
             S.tierPromote(gMounted, "spectral_knight");
@@ -1144,7 +1144,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             rider.setFatigue(0);
             T.equipLoadout(rider, "scripts/items/weapons/arming_sword", null, null, null);
 
-            local rec = M.newRecord("bone_warhorse", { Dur = 50, DurMax = 50 });
+            local rec = M.newRecord("bone_warhorse", { SkipTraits = true, Dur = 50, DurMax = 50 });
             local state = M.attach(rider, rec, { Rider = "spectral" });
             srEff.onCombatStarted();
             rider.getSkills().update();
@@ -1372,7 +1372,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                     local strikeSk = nk.getSkills().getSkillByID("actives.strike");
                     local pFoot = nk.getSkills().buildPropertiesForUse(strikeSk, hrAtk);
                     // Mount enemy to test Cavalry +15% (stacks multiplicatively with foot Polearm anti-cavalry x1.25 -> 1.4375).
-                    M.attach(hrAtk, M.newRecord("warhorse"));
+                    M.attach(hrAtk, M.newRecord("warhorse", { SkipTraits = true }));
                     local pCav = nk.getSkills().buildPropertiesForUse(strikeSk, hrAtk);
                     c.approx(pCav.DamageTotalMult / pFoot.DamageTotalMult, 1.4375, 0.02, "necropolis_ride +15% polearm dmg x foot anti-cav 1.25 == 1.4375");
                     M.dismount(hrAtk, "forced");
@@ -1397,7 +1397,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                     c.approx(pPois.DamageTotalMult / pFoot.DamageTotalMult, 1.10, 0.02, "necropolis_ride +10% melee dmg vs poisoned target");
 
                     // Serpent mount: MountFatMax=68, MountFatRec=10, Sand & RoughGround == FlatGround, Charge AP = weapon-1 AP + 1 (no venom), Serpent Bite 3 AP / 12 MF / applies venom!
-                    local srRec = M.newRecord("necroserpent");
+                    local srRec = M.newRecord("necroserpent", { SkipTraits = true });
                     local srSt = M.attach(nk, srRec);
                     nk.setActionPoints(9); nk.setFatigue(0);
                     nk.getSkills().update();
@@ -1452,7 +1452,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                     }
                     // Verify T3 gilded_necroserpent bite damage bounds == 45..65!
                     M.dismount(nk, "forced");
-                    M.attach(nk, M.newRecord("gilded_necroserpent"));
+                    M.attach(nk, M.newRecord("gilded_necroserpent", { SkipTraits = true }));
                     nk.getSkills().update();
                     local sbT3 = nk.getSkills().getSkillByID(MC.SerpentBiteID);
                     local bT3 = sbT3 != null ? sbT3.getDamageBounds() : null;
@@ -1587,7 +1587,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
 
             // Path A: Soul-Burn on living rider with damaged warhorse (20/59 -> clamped 50%) wearing mail_barding.
             livingBro = createRosterBro("scripts/skills/backgrounds/sellsword_background", 5, false, "LivingRider");
-            local whRec = M.newRecord("warhorse", { Dur = 20, DurMax = 59 });
+            local whRec = M.newRecord("warhorse", { SkipTraits = true, Dur = 20, DurMax = 59 });
             local mbRec = M.newArmorRecord("mail_barding", { Val = 60 });
             M.putArmor(whRec, mbRec);
             M.bind(livingBro, whRec);
@@ -1608,7 +1608,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             }
 
             // Second Soul-Burn while Mentor weak must be blocked.
-            local nagRec2 = M.newRecord("nag", { Dur = 35, DurMax = 35 });
+            local nagRec2 = M.newRecord("nag", { SkipTraits = true, Dur = 35, DurMax = 35 });
             M.storeRecord(nagRec2, false);
             cleanupUIDs.push(nagRec2.UID);
             MC.executeCampBoneBind("stash", nagRec2.UID, "soulburn");
@@ -1616,7 +1616,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
 
             // Path B: Salt-Seal works even while Mentor is weak.
             addedItems.extend(giveStashItems("scripts/items/trade/salt_item", 2));
-            local whSalt = M.newRecord("warhorse", { Dur = 48, DurMax = 59 });
+            local whSalt = M.newRecord("warhorse", { SkipTraits = true, Dur = 48, DurMax = 59 });
             M.storeRecord(whSalt, false);
             cleanupUIDs.push(whSalt.UID);
             local saltBefore = MC.countKeyItems("salt");
@@ -1634,7 +1634,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             // Clear weakness & verify Mentor stays bound on T1 Soul-Burn.
             ::World.Flags.set("Pale.RefineWeakUntil", 0.0);
             ::World.Flags.set("Pale.RitualUntil", 0.0);
-            local mNag = M.newRecord("nag", { Dur = 35, DurMax = 35 });
+            local mNag = M.newRecord("nag", { SkipTraits = true, Dur = 35, DurMax = 35 });
             M.bind(chiefBro, mNag);
             MC.executeCampBoneBind("bound", chiefBro.getID(), "soulburn");
             local chiefBoundAfter = M.getBoundRecord(chiefBro);
@@ -1655,7 +1655,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             local bindJob = findCastleJobIdx("mount_bind");
             c.ok(bindJob >= 0, "CastleJobs contains mount_bind");
 
-            local fHorse = M.newRecord("warhorse", { Dur = 18, DurMax = 59 });
+            local fHorse = M.newRecord("warhorse", { SkipTraits = true, Dur = 18, DurMax = 59 });
             local fArmor = M.newArmorRecord("linen_caparison", { Val = 22 });
             M.putArmor(fHorse, fArmor);
             M.storeRecord(fHorse, false);
@@ -1697,7 +1697,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
 
             // Path D: Post-battle Carrion (bury -> undead wreck; expire after 3 days -> Remains reserve).
             ::World.Flags.set(M.CarrionFlag, "");
-            local cRec1 = M.newRecord("warhorse", { Dur = 0, DurMax = 50 });
+            local cRec1 = M.newRecord("warhorse", { SkipTraits = true, Dur = 0, DurMax = 50 });
             M.addCarrion(cRec1);
             MC.buryCarrion(cRec1.UID);
             local buriedWrecks = MC.stashMountItems(@(it, r) r.Mount == "bone_warhorse" && r.Wreck && r.Source == "carrion");
@@ -1705,7 +1705,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             if (buriedWrecks.len() >= 1)
                 cleanupUIDs.push(buriedWrecks[buriedWrecks.len() - 1].Record.UID);
 
-            local cRec2 = M.newRecord("nag", { Dur = 0, DurMax = 35 });
+            local cRec2 = M.newRecord("nag", { SkipTraits = true, Dur = 0, DurMax = 35 });
             M.writeCarrion([{ Expires = ::World.getTime().Days - 1, Record = cRec2 }]);
             local resBeforeExp = S.get("Reserve");
             M.expireCarrion();
@@ -1749,11 +1749,11 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             bDead = createRosterBro("scripts/skills/backgrounds/sellsword_background", 5, false, "SettleDead");
             bDism = createRosterBro("scripts/skills/backgrounds/sellsword_background", 5, false, "SettleDism");
 
-            local rSurv = M.newRecord("bone_warhorse", { Dur = 40, DurMax = 50 });
-            local rDeadUnd = M.newRecord("bone_nag", { Dur = 0, DurMax = 35 });
-            local rDeadLiv = M.newRecord("warhorse", { Dur = 0, DurMax = 50, Armor = "mail_barding", ArmorVal = 40 });
-            local rTemp = M.newRecord("bone_warhorse", { Dur = 15, DurMax = 50, Source = "spectral_recondense" });
-            local rDism = M.newRecord("nag", { Dur = 35, DurMax = 35 });
+            local rSurv = M.newRecord("bone_warhorse", { SkipTraits = true, Dur = 40, DurMax = 50 });
+            local rDeadUnd = M.newRecord("bone_nag", { SkipTraits = true, Dur = 0, DurMax = 35 });
+            local rDeadLiv = M.newRecord("warhorse", { SkipTraits = true, Dur = 0, DurMax = 50, Armor = "mail_barding", ArmorVal = 40 });
+            local rTemp = M.newRecord("bone_warhorse", { SkipTraits = true, Dur = 15, DurMax = 50, Source = "spectral_recondense" });
+            local rDism = M.newRecord("nag", { SkipTraits = true, Dur = 35, DurMax = 35 });
             cleanupUIDs.extend([rSurv.UID, rDeadUnd.UID, rDeadLiv.UID, rTemp.UID, rDism.UID, rDeadLiv.ArmorUID]);
 
             M.bind(bSurv, rSurv);
@@ -1807,7 +1807,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 if (stash.add(f) == null) break;
                 fillers.push(f);
             }
-            local rOverflow = M.newRecord("rotten_wolf");
+            local rOverflow = M.newRecord("rotten_wolf", { SkipTraits = true });
             cleanupUIDs.push(rOverflow.UID);
             c.eq(M.storeRecord(rOverflow, false), false, "storeRecord returns false when stash full (queued to pending)");
             c.eq(countUIDOwnership(rOverflow.UID), 1, "pending mount conserved with count == 1");
@@ -1918,7 +1918,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             local centerTile = ::Tactical.getTileSquare(_arena.X + 3, _arena.Y + 3);
             local uRider = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Player, centerTile.SquareCoords.X, centerTile.SquareCoords.Y);
             spawned.push(uRider);
-            M.attach(uRider, M.newRecord("unicorn"));
+            M.attach(uRider, M.newRecord("unicorn", { SkipTraits = true }));
             uRider.getSkills().add(::new("scripts/skills/effects/stunned_effect"));
             uRider.getSkills().add(::new("scripts/skills/effects/bleeding_effect"));
 
@@ -2137,9 +2137,9 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             ::World.Assets.addMoney(3000);
             bro = createRosterBro("scripts/skills/backgrounds/sellsword_background", 5, false, "OwnerBro");
 
-            local mRec = M.newRecord("warhorse");
+            local mRec = M.newRecord("warhorse", { SkipTraits = true });
             local aRec = M.newArmorRecord("mail_barding");
-            local petRec = M.newRecord("tamed_direwolf", { Source = "pet" });
+            local petRec = M.newRecord("tamed_direwolf", { SkipTraits = true, Source = "pet" });
             petRec.PetType <- 1;
             petRec.PetTypeKey <- "wolf";
             petRec.PetName <- "TestWolf";
@@ -2199,7 +2199,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             // 营地坐骑页的主动值以步行为准：已骑乘时要剥掉现骑坐骑的加成，否则预览会重复计入。
             M.detach(bro);
             local campFoot = M.UI.buildRiderInfoFromBro(bro);
-            M.attach(bro, M.newRecord("tamed_direwolf"));
+            M.attach(bro, M.newRecord("tamed_direwolf", { SkipTraits = true }));
             local campRiding = M.UI.buildRiderInfoFromBro(bro);
             c.eq(M.getState(bro).Riding, true, "camp preview check: bro is riding");
             c.eq(campRiding.initiative, campFoot.initiative, "camp preview strips the current mount's initiative");
@@ -2277,7 +2277,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         local mountsChecked = 0;
         foreach (mid, mdef in M.Mounts)
         {
-            local mItem = M.makeMountItem(M.newRecord(mid, { FactoryGiven = true }));
+            local mItem = M.makeMountItem(M.newRecord(mid, { SkipTraits = true, FactoryGiven = true }));
             c.eq(M.isMountGear(mItem), true, mid + " M.isMountGear == true");
             c.eq(mItem.m.PaleFixedStats, true, mid + " PaleFixedStats == true");
             if (hasBBF)
@@ -2396,7 +2396,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 cleanupUIDs.push(afterNIB[afterNIB.len() - 1].Record.UID);
 
             // FactoryArmor one-time issuance (FactoryGiven) & anti-farming across strip/repair/upgrade.
-            local hdRec = M.newRecord("hellfire_destrier");
+            local hdRec = M.newRecord("hellfire_destrier", { SkipTraits = true });
             c.eq(hdRec.Armor, "bone_barding", "new hellfire_destrier receives FactoryArmor bone_barding");
             c.eq(hdRec.FactoryGiven, true, "new hellfire_destrier sets FactoryGiven == true");
             local strippedFactory = M.takeArmor(hdRec);
@@ -2428,7 +2428,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             // Upgrade reuse anti-farming: bone_warhorse wearing damaged bone_barding (Val=25) forged into hellfire_destrier
             // must reuse the worn bone_barding (Val=25) instead of spawning a spare free bone_barding.
             local craftJob = findCastleJobIdx("mount_craft");
-            local bwMat = M.newRecord("bone_warhorse");
+            local bwMat = M.newRecord("bone_warhorse", { SkipTraits = true });
             local wornBone = M.newArmorRecord("bone_barding", { Val = 25 });
             M.putArmor(bwMat, wornBone);
             M.storeRecord(bwMat, false);
@@ -2926,8 +2926,8 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             }
             onFoot.setPlaceInFormation(3);
             onHorse.setPlaceInFormation(4);
-            local camp = M.newRecord("warhorse", { Dur = 43, Rides = false, Armor = "linen_caparison", ArmorUID = M.newUID("a"), ArmorVal = 17 });
-            local deployed = M.newRecord("nag", { Dur = 27 });
+            local camp = M.newRecord("warhorse", { SkipTraits = true, Dur = 43, Rides = false, Armor = "linen_caparison", ArmorUID = M.newUID("a"), ArmorVal = 17 });
+            local deployed = M.newRecord("nag", { SkipTraits = true, Dur = 27 });
             M.bind(onFoot, camp);
             M.bind(onHorse, deployed);
             // The same battle covers the real injury-survival route and one actual casualty.

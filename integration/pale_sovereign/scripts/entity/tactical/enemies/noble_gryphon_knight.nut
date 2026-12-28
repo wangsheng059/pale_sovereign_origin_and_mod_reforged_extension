@@ -262,7 +262,7 @@ this.noble_gryphon_knight <- ::inherit("scripts/entity/tactical/human", {
                 this.m.Skills.add(sk);
         }
 
-        local rec = M.newRecord("royal_gryphon", { Source = "enemy", FactoryGiven = true, Variant = this.m.PaleRiderVariant });
+        local rec = M.newRecord("royal_gryphon", { Source = "enemy", FactoryGiven = true, TraitChampion=this.m.IsMiniboss, Variant = this.m.PaleRiderVariant });
         if ("gryphon_plate_barding" in M.Armors)
         {
             M.putArmor(rec, M.newArmorRecord("gryphon_plate_barding", { Source = "enemy", Variant = this.m.PaleRiderVariant }));

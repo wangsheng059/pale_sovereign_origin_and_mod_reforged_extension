@@ -75,7 +75,7 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
             });
             if (F!=null) T.caseRun(963,"test_963_handoffs_and_capacity",function(c)
             {
-                local test=M.newRecord("bone_warhorse");
+                local test=M.newRecord("bone_warhorse", { SkipTraits = true });
                 local loose=M.makeMountItem(test);
                 stash.add(loose);
                 local dup=tx({Action="armor",TargetUID=uid,Slot="active",ArmorUID=iron.UID});

@@ -309,6 +309,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         local recOpts = { Source = "test" };
         if (_dur != null)
             recOpts.Dur <- _dur;
+        recOpts.SkipTraits <- true;
         local rec = M.newRecord(_mountID, recOpts);
         if (_armorID != null && _armorID != "")
         {
@@ -348,7 +349,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             setFlightSettingInMemory("PaleFlight_Enabled", false);
             c.eq(F.isEnabled(), false, "F.isEnabled() becomes false when toggled off in memory");
             local bro = ::World.getPlayerRoster().getAll()[0];
-            local rec = M.newRecord("test_fly_medium", { Source = "test" });
+            local rec = M.newRecord("test_fly_medium", { SkipTraits = true, Source = "test" });
             M.attach(bro, rec);
             F.grantFlightSkills(bro);
             c.eq(F.isAirborne(bro), false, "flying mount stays strictly grounded when PaleFlight_Enabled == false");
@@ -428,9 +429,9 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 c.eq(M.checkRide(bro, "test_fly_light").OK, true, "strict-light flying mount accepts armor weight 10 <= 30");
 
                 // 3. Camp computeRidePreview across Light, Medium, Heavy (with heavy wing barding) — save openHoverTurns for Round-1 tactical check!
-                local recL = M.newRecord("test_fly_light", { Source = "test" });
-                local recM = M.newRecord("test_fly_medium", { Source = "test" });
-                local recH = M.newRecord("test_fly_heavy", { Source = "test" });
+                local recL = M.newRecord("test_fly_light", { SkipTraits = true, Source = "test" });
+                local recM = M.newRecord("test_fly_medium", { SkipTraits = true, Source = "test" });
+                local recH = M.newRecord("test_fly_heavy", { SkipTraits = true, Source = "test" });
                 local armL = M.newArmorRecord("test_wing_barding_light", { Source = "test" });
                 local armM = M.newArmorRecord("test_wing_barding_medium", { Source = "test" });
                 local armH = M.newArmorRecord("test_wing_barding_heavy", { Source = "test" });
@@ -481,7 +482,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 // 5. Stash Mount & Wing-Barding Item Tooltips (including 0-load empty hover & sanctum_gryphon +10 MountFatBonus).
                 local tipRecM = M.recordTooltip(recM);
                 c.ok(tooltipHasText(tipRecM, "会飞") && tooltipHasText(tipRecM, "空载滞空费"), "flying mount tooltip shows 会飞 & 空载滞空费");
-                local recSanctum = M.newRecord("sanctum_gryphon", { Source = "test" });
+                local recSanctum = M.newRecord("sanctum_gryphon", { SkipTraits = true, Source = "test" });
                 local tipSanctum = M.recordTooltip(recSanctum);
                 c.ok(tooltipHasText(tipSanctum, "坐骑疲劳值上限") && tooltipHasText(tipSanctum, "+10"), "sanctum_gryphon tooltip shows +10 mount fatigue max");
                 local tipWingH = M.armorTooltip("test_wing_barding_heavy", 115);
@@ -646,13 +647,13 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             }
             if ("Coffins" in M && M.Coffins != null && "attachCoffinMount" in M.Coffins)
             {
-                local dummyCoffin = { m = { ID = "accessory.g11_test_coffin", Name = "G11Coffin", PaleCoffinMount = M.pack(M.newRecord("test_fly_medium")) }, getID = @() "accessory.g11_test_coffin" };
+                local dummyCoffin = { m = { ID = "accessory.g11_test_coffin", Name = "G11Coffin", PaleCoffinMount = M.pack(M.newRecord("test_fly_medium", { SkipTraits = true })) }, getID = @() "accessory.g11_test_coffin" };
                 local cUnit = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Player, ox + 6, oy + 2, false);
                 M.Coffins.BattleStates <- ("BattleStates" in M.Coffins && M.Coffins.BattleStates != null) ? M.Coffins.BattleStates : {};
                 local cKey = M.Coffins.getCoffinKey(dummyCoffin);
                 if (cKey != "")
                 {
-                    M.attach(cUnit, M.newRecord("test_fly_medium"));
+                    M.attach(cUnit, M.newRecord("test_fly_medium", { SkipTraits = true }));
                     M.getState(cUnit).CoffinKey <- cKey;
                     M.Coffins.BattleStates[cKey] <- { Dur = 85, ArmorVal = 0 };
                     F.grantFlightSkills(cUnit);
@@ -698,7 +699,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             local specGhost = T.spawnUnit("scripts/entity/tactical/enemies/ghost", ::Const.Faction.Player, ox + 5, oy, false);
             T.equipLoadout(specGhost, null, null, null, null);
             c.eq(M.getEntityMass(specGhost),0,"spirit has no mass");
-            M.attach(specGhost, M.newRecord("test_fly_light"));
+            M.attach(specGhost, M.newRecord("test_fly_light", { SkipTraits = true }));
             c.eq(M.bodyMass(specGhost),0,"collision body specGhost");
             c.eq(F.getRiderSelfWeight(specGhost), 0, "pure spectral ghost rider self-weight == 0");
             c.eq(F.getHoverFatigue(specGhost, null, null, false, false), 3, "0-load spectral ghost on Size-3 bat HoverFatigue == 3 + 0 == 3");
@@ -710,7 +711,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             local gobR = T.spawnUnit("scripts/entity/tactical/enemies/goblin_fighter", ::Const.Faction.Player, ox + 6, oy, false);
             T.equipLoadout(skelR, null, null, null, null);
             T.equipLoadout(gobR, null, null, null, null);
-            M.attach(skelR, M.newRecord("test_fly_light"));
+            M.attach(skelR, M.newRecord("test_fly_light", { SkipTraits = true }));
             c.eq(M.bodyMass(skelR),12,"collision body skelR");
             c.eq(F.getRiderSelfWeight(skelR), 3, "pure skeleton rider self-weight == 3");
             c.eq(M.bodyMass(gobR),12,"collision body gobR");
@@ -721,14 +722,14 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             local uiRaceBro = T.spawnUnit("scripts/entity/tactical/player", ::Const.Faction.Player, ox + 4, oy + 1, false);
             T.equipLoadout(uiRaceBro, null, null, null, null);
             uiRaceBro.getFlags().add("skeleton");
-            local skelPrev = U.computeRidePreview(U.buildRiderInfoFromBro(uiRaceBro), M.newRecord("test_fly_light"), null, true);
+            local skelPrev = U.computeRidePreview(U.buildRiderInfoFromBro(uiRaceBro), M.newRecord("test_fly_light", { SkipTraits = true }), null, true);
             c.eq(skelPrev.hoverFatigue, 6, "Camp computeRidePreview reflects skeleton riderSelfWeight == 3 -> hoverFatigue 6");
-            c.eq(tooltipHasText(M.recordTooltip(M.newRecord("test_fly_light"), uiRaceBro), "给他骑：滞空费 " + ::MSU.Text.colorNegative("6")), true, "selected skeleton recordTooltip shows 滞空费 6");
+            c.eq(tooltipHasText(M.recordTooltip(M.newRecord("test_fly_light", { SkipTraits = true }), uiRaceBro), "给他骑：滞空费 " + ::MSU.Text.colorNegative("6")), true, "selected skeleton recordTooltip shows 滞空费 6");
             uiRaceBro.getFlags().remove("skeleton");
             uiRaceBro.getFlags().add("orc");
-            local orcPrev = U.computeRidePreview(U.buildRiderInfoFromBro(uiRaceBro), M.newRecord("test_fly_medium"), null, true);
+            local orcPrev = U.computeRidePreview(U.buildRiderInfoFromBro(uiRaceBro), M.newRecord("test_fly_medium", { SkipTraits = true }), null, true);
             c.eq(orcPrev.hoverFatigue, 12, "Camp computeRidePreview reflects orc riderSelfWeight == 5 -> hoverFatigue 12");
-            c.eq(tooltipHasText(M.recordTooltip(M.newRecord("test_fly_medium"), uiRaceBro), "给他骑：滞空费 " + ::MSU.Text.colorNegative("12")), true, "selected orc recordTooltip shows 滞空费 12");
+            c.eq(tooltipHasText(M.recordTooltip(M.newRecord("test_fly_medium", { SkipTraits = true }), uiRaceBro), "给他骑：滞空费 " + ::MSU.Text.colorNegative("12")), true, "selected orc recordTooltip shows 滞空费 12");
             T.despawnUnit(uiRaceBro);
             M.detach(skelR);
             T.despawnUnit(skelR);
@@ -747,7 +748,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             c.eq(M.bodyMass(zomR),50,"bloated body");
             c.eq(F.getRiderSelfWeight(zomR), 5, "heavy bloated_zombie rider self-weight == 5");
             zomR.getFlags().set("PaleUnit", "corpse_colossus");
-            M.attach(zomR, M.newRecord("test_fly_medium"));
+            M.attach(zomR, M.newRecord("test_fly_medium", { SkipTraits = true }));
             c.eq(M.bodyMass(zomR),55,"colossus body");
             c.eq(F.getRiderSelfWeight(zomR), 6, "colossal corpse_colossus rider self-weight == 6");
             c.eq(F.getHoverFatigue(zomR, null, null, false, false), 13, "0-load corpse_colossus on Size-7 pegasus HoverFatigue == 7 + 6 == 13");
@@ -762,7 +763,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
 
             local orcR = T.spawnUnit("scripts/entity/tactical/enemies/orc_young", ::Const.Faction.Player, ox + 5, oy, false);
             T.equipLoadout(orcR, null, null, null, null);
-            M.attach(orcR, M.newRecord("test_fly_medium"));
+            M.attach(orcR, M.newRecord("test_fly_medium", { SkipTraits = true }));
             c.eq(M.bodyMass(orcR),35,"collision body orcR");
             c.eq(F.getRiderSelfWeight(orcR), 5, "orc rider self-weight == 5");
             c.eq(F.getHoverFatigue(orcR, null, null, false, false), 12, "0-load orc on Size-7 pegasus HoverFatigue == 7 + 5 == 12");
@@ -1101,7 +1102,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             if ("war_camel" in M.Mounts)
             {
                 local camelFoe = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Enemy, ox + 5, oy + 1, false);
-                M.attach(camelFoe, M.newRecord("war_camel"));
+                M.attach(camelFoe, M.newRecord("war_camel", { SkipTraits = true }));
                 c.eq(M.isStartled(airArcher), false, "airborne pegasus rider is immune to camel StartlesHorses");
                 F.landActor(airArcher, "reset", null, 0);
                 c.eq(M.isStartled(airArcher), true, "landed pegasus rider within 2 tiles of camel IS startled");
@@ -2455,8 +2456,8 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 if (kind == skel)
                 {
                     local data = C.readData(it);
-                    data.SelfRec = M.pack(M.newRecord("undead_gryphon"));
-                    data.NativeRec = M.pack(M.newRecord("warhorse"));
+                    data.SelfRec = M.pack(M.newRecord("undead_gryphon", { SkipTraits = true }));
+                    data.NativeRec = M.pack(M.newRecord("warhorse", { SkipTraits = true }));
                     data.Mode = "native";
                     data.Rides = true;
                     C.writeData(it, data);

@@ -3836,7 +3836,9 @@ MC.completeMountForgeSlot <- function( _town, _slot, _job )
         local oldArmor = oldMountRec != null ? M.takeArmor(oldMountRec) : null;
         local outDef = M.Mounts[recipe.Output];
         local reused = this.claimMatchingOwnedFactoryArmor(oldMountRec, oldArmor, outDef.FactoryArmor);
-        local newRec = M.newRecord(recipe.Output, { FactoryGiven = true, Source = "forge" });
+        local upgrade=oldRecSnap!=null && M.Mounts[oldRecSnap.Mount].Family==outDef.Family && (typeof packedMount2!="string" || packedMount2=="");
+    local newRec = upgrade ? M.deriveMount(oldRecSnap,recipe.Output,"upgrade",this.castleTierOf(_town))
+        : M.newRecord(recipe.Output, { FactoryGiven = true, Source = "forge", ForgeTier=this.castleTierOf(_town) });
         if (reused != null)
         {
             M.putArmor(newRec, reused);
@@ -3894,7 +3896,7 @@ MC.completeMountForgeSlot <- function( _town, _slot, _job )
         local oldRecSnap = M.cloneRecord(origMount);
         local oldArmor = M.takeArmor(origMount);
         local reused = this.claimMatchingOwnedFactoryArmor(origMount, oldArmor, outDef.FactoryArmor);
-        local newRec = M.deriveMount(oldRecSnap, outID, "forge_bind");
+        local newRec = M.deriveMount(oldRecSnap, outID, "forge_bind",this.castleTierOf(_town));
         if ("Pets" in M && "stripPetOrigin" in M.Pets)
             M.Pets.stripPetOrigin(newRec);
         // Soul Furnace Bone-Binding delivers full durability (§5.2).

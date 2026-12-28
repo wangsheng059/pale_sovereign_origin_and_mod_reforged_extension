@@ -40,7 +40,7 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                 {
                     local u=spawn("humans/noble_footman",enemy,1,0);
                     T.equipLoadout(u,"scripts/items/weapons/arming_sword",null,"scripts/items/armor/linen_tunic",null);
-                    local rider=M.newRecord("warhorse",{Dur=5});
+                    local rider=M.newRecord("warhorse",{ SkipTraits = true,Dur=5});
                     M.putArmor(rider,M.newArmorRecord("mail_barding",{Val=50}));
                     M.attach(u,rider);
                     u.setHitpoints(10);

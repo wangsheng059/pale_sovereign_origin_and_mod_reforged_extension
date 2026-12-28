@@ -608,7 +608,9 @@ P.packPetItem <- function( _petItem, _mountID, _paidTier )
     local woundsBp = ::Math.max(0, ::Math.min(9900, ::Math.floor(rawWounds * 100.0 + 0.5001).tointeger()));
     local hpBp = 10000 - woundsBp;
     local isChamp = this.isChampionPet(_petItem);
-    local durMax = M.maxDurabilityOf(_mountID, false, isChamp).tointeger();
+    local meta=this.getPetMeta(_petItem);
+    local traits=("tr" in meta)?(meta.tr=="-"?"":meta.tr):M.Traits.petRoll(def,_petItem.m.Quirks==null?[]:_petItem.m.Quirks,isChamp);
+    local durMax = M.maxDurabilityOf(_mountID, false, isChamp, {Traits=traits}).tointeger();
     local dur = M.rescale(hpBp, 10000, durMax).tointeger();
 
     local attrParts = [];
@@ -677,6 +679,9 @@ P.packPetItem <- function( _petItem, _mountID, _paidTier )
         Champ = isChamp,
         FactoryGiven = true,
         Source = "pet",
+        UID = "tu" in meta?meta.tu:"",
+        Traits=traits, Trained="tt" in meta && meta.tt=="1",
+        Victories="tv" in meta?meta.tv.tointeger():0, LastTraitDay="td" in meta?meta.td.tointeger():-999,
         CareDay = prevCareDay,
         PetUID = petUID,
         PetType = typeIdx,
@@ -705,6 +710,8 @@ P.packPetItem <- function( _petItem, _mountID, _paidTier )
     if (prevSVarStr != "")
         try { opts.SpectralVariant <- prevSVarStr.tointeger(); } catch (e) {}
     local rec = M.newRecord(_mountID, opts);
+    M.Traits.petMeta(rec,meta);
+    this.setPetMeta(_petItem,meta);
     return rec;
 };
 
@@ -781,6 +788,7 @@ P.unpackPetItem <- function( _record )
         meta.cd <- "" + _record.CareDay.tointeger();
     meta.mv <- "" + M.clampVariant(_record.Mount, _record.Variant);
     meta.sv <- "" + M.spectralVariantOf(_record);
+    M.Traits.petMeta(_record,meta);
     this.setPetMeta(item, meta);
     this.setPetMetaField(item, "ch", M.isChampRecord(_record) ? "1" : "");
 

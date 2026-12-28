@@ -139,13 +139,13 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             c.inRange(ratio, 0.30, 0.45, "undead repair ratio within [30%, 45%] (actual=" + ratio + ")");
 
             // 2. Test mount + bone_barding BOTH damaged -> costs strictly 1 corpse total and repairs both!
-            local recBoth = M.newRecord("bone_warhorse", { Dur = 20, CareDay = -1, ArmorCareDay = -1 });
+            local recBoth = M.newRecord("bone_warhorse", { SkipTraits = true, Dur = 20, CareDay = -1, ArmorCareDay = -1 });
             M.putArmor(recBoth, M.newArmorRecord("bone_barding", { Val = 20, CareDay = -1 }));
             local itemBoth = M.makeMountItem(recBoth);
             stash.add(itemBoth);
 
             // Mount intact + bone_barding damaged -> still enters queue & costs 1 corpse!
-            local recArmOnly = M.newRecord("bone_warhorse", { Dur = 50, CareDay = -1, ArmorCareDay = -1 });
+            local recArmOnly = M.newRecord("bone_warhorse", { SkipTraits = true, Dur = 50, CareDay = -1, ArmorCareDay = -1 });
             M.putArmor(recArmOnly, M.newArmorRecord("bone_barding", { Val = 10, CareDay = -1 }));
             local itemArmOnly = M.makeMountItem(recArmOnly);
             stash.add(itemArmOnly);
@@ -174,7 +174,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             c.eq(itemBoth.getRecord().ArmorVal, armAfter1, "same-day second embalm does NOT double-heal armor");
 
             // 3. Living mount daily +35% natural recovery (warhorse 59 max -> +20 Dur from 10 -> 30), same day idempotent!
-            local livItem = M.makeMountItem(M.newRecord("warhorse", { Dur = 10, CareDay = -1 }));
+            local livItem = M.makeMountItem(M.newRecord("warhorse", { SkipTraits = true, Dur = 10, CareDay = -1 }));
             stash.add(livItem);
             P.dailyLivingMaintenance(testDay);
             local livAfter = livItem.getRecord().Dur;
@@ -286,19 +286,19 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             local centCof = makeMockPetByShort("rf_skeleton_centurion", 3, false);
             if (centCof != null)
             {
-                local fakePetMount = M.newRecord("bone_warhorse", { Dur = 40, Source = "pet", PetOrigin = "wolf|1|test" });
+                local fakePetMount = M.newRecord("bone_warhorse", { SkipTraits = true, Dur = 40, Source = "pet", PetOrigin = "wolf|1|test" });
                 fakePetMount.PetPacked <- "stub_pet_payload";
                 local chkNest = C.checkCoffinMount(centCof, fakePetMount);
                 c.eq(chkNest.OK, false, "coffin strictly forbids nesting a pet-saddled mount");
 
                 // Wreck & <50% Dur mount rejected by checkCoffinMount.
-                local lowDur = M.newRecord("bone_warhorse", { Dur = 20 }); // 40% < 50%
+                local lowDur = M.newRecord("bone_warhorse", { SkipTraits = true, Dur = 20 }); // 40% < 50%
                 c.eq(C.checkCoffinMount(centCof, lowDur).OK, false, "coffin rejects mount below 50% durability");
-                local wreck = M.makeWreck(M.newRecord("bone_warhorse"));
+                local wreck = M.makeWreck(M.newRecord("bone_warhorse", { SkipTraits = true }));
                 c.eq(C.checkCoffinMount(centCof, wreck).OK, false, "coffin rejects wreck mount");
 
                 // Compliant 35/50 bone_warhorse passes checkCoffinMount and reports exact 21/30 scaled preview!
-                local validHorse = M.newRecord("bone_warhorse", { Dur = 35 });
+                local validHorse = M.newRecord("bone_warhorse", { SkipTraits = true, Dur = 35 });
                 local chkOk = C.checkCoffinMount(centCof, validHorse);
                 c.eq(chkOk.OK, true, "heavy elite centurion coffin accepts 35/50 bone_warhorse");
                 local sc = C.getScaledDurability(validHorse);
@@ -324,7 +324,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             local cofB = makeMockPetByShort("zombie_knight", 3, false);
             if (cofA != null && cofB != null)
             {
-                local recA = M.newRecord("bone_warhorse", { Dur = 40, Source = "native" });
+                local recA = M.newRecord("bone_warhorse", { SkipTraits = true, Dur = 40, Source = "native" });
                 M.putArmor(recA, M.newArmorRecord("bone_barding", { Val = 50, Source = "craft" }));
                 C.setNativeMount(cofA, recA);
                 // Mark the armor as player self-provided (ArmorLocked=false) on top of native locked mount.
@@ -395,7 +395,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 local tmpJade = ::new("scripts/items/misc/pale_jade_item");
                 stash.add(tmpChain);
                 stash.add(tmpJade);
-                local t3Horse = M.newRecord("hellfire_destrier");
+                local t3Horse = M.newRecord("hellfire_destrier", { SkipTraits = true });
                 c.eq(C.checkCoffinMount(regCof, t3Horse).OK, false, "regular skeleton_medium blocked from T3 horse");
                 c.eq(C.checkCoffinMount(eliCof, t3Horse).OK, true, "heavy elite centurion allowed T3 horse");
                 stash.remove(tmpChain);

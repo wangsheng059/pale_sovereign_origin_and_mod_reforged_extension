@@ -242,7 +242,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         foreach (p in perks) T.givePerk(u, "scripts/skills/perks/" + p);
         if (mid != null)
         {
-            M.attach(u, M.newRecord(mid));
+            M.attach(u, M.newRecord(mid, { SkipTraits = true }));
             if (mid != "bone_warhorse") fly(u);
         }
         return ready(u, true);
@@ -268,7 +268,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         local data = M.Coffins.readData(it);
         data.Mode = "self";
         data.Rides = true;
-        data.SelfRec = M.pack(M.newRecord(mid));
+        data.SelfRec = M.pack(M.newRecord(mid, { SkipTraits = true }));
         M.Coffins.writeData(it, data);
         bench.Pets.push(it);
         local u = T.spawnUnit("scripts/entity/tactical/bgp_pet/bgp_pet_" + name, pet, x, y);

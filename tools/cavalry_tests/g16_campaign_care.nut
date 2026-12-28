@@ -29,8 +29,8 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             c.ok(S.mainPet() != null && S.isCoffin(S.mainPet()), "starter coffin");
             c.eq(S.countItems("misc.pale_chain"), 2, "starting chains");
 
-            local living = M.newRecord("warhorse", { Dur = 12, Source = "test" });
-            local undead = M.newRecord("bone_warhorse", { Dur = 9, Source = "test" });
+            local living = M.newRecord("warhorse", { SkipTraits = true, Dur = 12, Source = "test" });
+            local undead = M.newRecord("bone_warhorse", { SkipTraits = true, Dur = 9, Source = "test" });
             M.putArmor(living, M.newArmorRecord("linen_caparison", { Val = 5, Source = "test" }));
             M.putArmor(undead, M.newArmorRecord("bone_barding", { Val = 14, Source = "test" }));
             local horse = M.makeMountItem(living), bones = M.makeMountItem(undead);
@@ -43,7 +43,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             coffin.setType(::BGP.NecroPet.Types["scripts/entity/tactical/bgp_undead/bgp_undead_skeleton_medium"]);
             local data = C.readData(coffin);
             data.Mode = "self";
-            data.SelfRec = M.pack(M.newRecord("undead_gryphon", { Dur = 17 }));
+            data.SelfRec = M.pack(M.newRecord("undead_gryphon", { SkipTraits = true, Dur = 17 }));
             data.Rides = true;
             C.writeData(coffin, data);
             foreach (it in [horse, bones, pet, coffin]) stash.add(it);

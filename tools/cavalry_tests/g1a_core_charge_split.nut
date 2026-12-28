@@ -63,7 +63,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                         u.getBaseProperties().ActionPoints = 9;
                         u.m.IsControlledByPlayer = true;
                         T.equipLoadout(u, "scripts/items/weapons/arming_sword", null, null, null);
-                        M.attach(u,M.newRecord(ground ? "warhorse" : "royal_pegasus"));
+                        M.attach(u,M.newRecord(ground ? "warhorse" : "royal_pegasus", { SkipTraits = true }));
                         u.onRoundStart();
                         u.setFatigue(0);
                         u.setActionPoints(9);
@@ -76,7 +76,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                         t.getCurrentProperties().IsImmuneToKnockBackAndGrab = true;
                         if (!ground)
                         {
-                            if (mode == "air") M.attach(t,M.newRecord("royal_pegasus"));
+                            if (mode == "air") M.attach(t,M.newRecord("royal_pegasus", { SkipTraits = true }));
                             foreach (fly in (mode == "air" ? [u,t] : [u]))
                             {
                                 F.grantFlightSkills(fly);
@@ -99,7 +99,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                             extra.getBaseProperties().Stamina = 150;
                             extra.m.IsControlledByPlayer = true;
                             T.equipLoadout(extra,"scripts/items/weapons/arming_sword",null,null,null);
-                            M.attach(extra,M.newRecord("warhorse"));
+                            M.attach(extra,M.newRecord("warhorse", { SkipTraits = true }));
                             extra.onRoundStart();
                             extra.setActionPoints(9);
                             extra.setFatigue(0);
@@ -512,7 +512,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             T.equipLoadout(rider, "scripts/items/weapons/arming_sword", null, "scripts/items/armor/linen_tunic", null);
             T.equipLoadout(dummy, "scripts/items/weapons/wooden_stick", null, null, null);
             dummy.setHitpoints(1);
-            local rec = M.newRecord("dire_mount_wolf");
+            local rec = M.newRecord("dire_mount_wolf", { SkipTraits = true });
             M.attach(rider, rec);
             rider.setActionPoints(9);
             rider.setFatigue(0);
@@ -616,7 +616,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             local footStam = a1.getFatigueMax();
             local footRec = a1.getCurrentProperties().FatigueRecoveryRate;
             local footInit = a1.getInitiative();
-            local rec1 = M.newRecord("dire_mount_wolf", { Dur = 5 });
+            local rec1 = M.newRecord("dire_mount_wolf", { SkipTraits = true, Dur = 5 });
             M.attach(a1, rec1);
             local st1 = M.getState(a1);
             c.eq(a1.getFatigueMax(), footStam, "mount does NOT inflate rider Stamina (moved to independent MountFat pool)");
@@ -736,7 +736,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             local footStam3 = a1b.getFatigueMax();
             local footRec3 = a1b.getCurrentProperties().FatigueRecoveryRate;
             local footInit3 = a1b.getInitiative();
-            M.attach(a1b, M.newRecord("hellfire_destrier"));
+            M.attach(a1b, M.newRecord("hellfire_destrier", { SkipTraits = true }));
             local st3 = M.getState(a1b);
             c.eq(a1b.getFatigueMax(), footStam3, "T3 mount does NOT inflate rider Stamina");
             c.eq(a1b.getCurrentProperties().FatigueRecoveryRate, footRec3, "T3 mount does NOT inflate rider FatigueRecoveryRate");
@@ -762,7 +762,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
 
             // B: Warhorse (NoDaze=true) -> no daze, AP zeroed; Knight Warhorse (NoDaze=true, KeepAP=true) -> keeps AP.
             local a2 = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Player, _arena.X + 2, _arena.Y + 1);
-            M.attach(a2, M.newRecord("warhorse", { Dur = 20 }));
+            M.attach(a2, M.newRecord("warhorse", { SkipTraits = true, Dur = 20 }));
             a2.setActionPoints(6);
             M.dismount(a2, "destroyed");
             c.ok(!a2.getSkills().hasSkill("effects.dazed"), "warhorse NoDaze avoids daze");
@@ -770,7 +770,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             T.despawnUnit(a2);
 
             local a3 = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Player, _arena.X + 3, _arena.Y + 1);
-            M.attach(a3, M.newRecord("knight_warhorse", { Dur = 20 }));
+            M.attach(a3, M.newRecord("knight_warhorse", { SkipTraits = true, Dur = 20 }));
             a3.setActionPoints(6);
             M.dismount(a3, "destroyed");
             c.ok(!a3.getSkills().hasSkill("effects.dazed"), "knight_warhorse NoDaze avoids daze");
@@ -779,7 +779,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
 
             // C: Pull at >=50% resists (-10 Dur, stays mounted); pull at <50% dismounts & preserves Dur.
             local a4 = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Player, _arena.X + 4, _arena.Y + 1);
-            local rec4 = M.newRecord("warhorse", { Dur = 30 }); // 30/59 >= 50%
+            local rec4 = M.newRecord("warhorse", { SkipTraits = true, Dur = 30 }); // 30/59 >= 50%
             M.attach(a4, rec4);
             local tileBefore = a4.getTile().ID;
             local r1 = M.resolvePull(a4);
@@ -828,7 +828,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             c.eq(canWall(), true, "spearwall usable on foot");
             lancerSkills.add(::new("scripts/skills/effects/spearwall_effect"));
             c.eq(lancerSkills.hasSkill("effects.spearwall"), true, "spearwall raised on foot");
-            M.attach(lancer, M.newRecord("warhorse"));
+            M.attach(lancer, M.newRecord("warhorse", { SkipTraits = true }));
             c.eq(lancerSkills.hasSkill("effects.spearwall"), false, "mounting cancels a raised spearwall");
             c.eq(canWall(), false, "spearwall blocked while mounted");
             lancerSkills.add(::new("scripts/skills/effects/spearwall_effect"));
@@ -845,7 +845,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             local target = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Enemy, line.Tiles[3].SquareCoords.X, line.Tiles[3].SquareCoords.Y);
             T.equipLoadout(rider, "scripts/items/weapons/arming_sword", null, "scripts/items/armor/linen_tunic", null);
             T.equipLoadout(target, "scripts/items/weapons/fighting_spear", null, "scripts/items/armor/mail_hauberk", null);
-            M.attach(rider, M.newRecord("warhorse"));
+            M.attach(rider, M.newRecord("warhorse", { SkipTraits = true }));
             T.givePerk(rider, "scripts/skills/perks/perk_pale_wheel_about");
             T.ensureVisible(rider, target.getTile());
 
@@ -937,7 +937,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             local ally = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Player, _arena.X + 3, _arena.Y + 2);
             T.equipLoadout(rider, "scripts/items/weapons/arming_sword", null, "scripts/items/armor/linen_tunic", null);
             T.equipLoadout(ally, "scripts/items/weapons/arming_sword", null, "scripts/items/armor/linen_tunic", null);
-            M.attach(rider, M.newRecord("warhorse"));
+            M.attach(rider, M.newRecord("warhorse", { SkipTraits = true }));
             local rotR = ::new("scripts/skills/actives/rotation");
             local fwR = ::new("scripts/skills/actives/footwork");
             local dfR = ::new("scripts/skills/actives/darkflight");
@@ -989,7 +989,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             local rider = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Player, _arena.X + 2, _arena.Y + 3);
             local target = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Enemy, _arena.X + 3, _arena.Y + 3);
             T.equipLoadout(rider, "scripts/items/weapons/arming_sword", null, "scripts/items/armor/linen_tunic", null);
-            M.attach(rider, M.newRecord("warhorse"));
+            M.attach(rider, M.newRecord("warhorse", { SkipTraits = true }));
             rider.getSkills().update();
 
             // Regular weapon skill IS taxed (+1 AP without Mounted Combat).
@@ -1043,7 +1043,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         T.caseRun(9, "test_09_save_roundtrip_records", function(c)
         {
             // A: Record pack/unpack with armor and damage (must NOT heal on normalize).
-            local rec = M.newRecord("knight_warhorse", { Dur = 41, Rides = false, FactoryGiven = true, Source = "craft", CareDay = 12, ArmorCareDay = 11 });
+            local rec = M.newRecord("knight_warhorse", { SkipTraits = true, Dur = 41, Rides = false, FactoryGiven = true, Source = "craft", CareDay = 12, ArmorCareDay = 11 });
             local arm = M.newArmorRecord("knight_barding", { Val = 73, CareDay = 11, Source = "loot" });
             c.eq(M.putArmor(rec, arm), true, "putArmor knight_barding onto knight_warhorse");
             local packed = M.pack(rec);
@@ -1085,7 +1085,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             c.eq(aItem2.getRecord().Val, 73, "armor item binary stream Val exact");
 
             // D: Wreck roundtrip.
-            local wreck = M.makeWreck(M.newRecord("bone_warhorse"));
+            local wreck = M.makeWreck(M.newRecord("bone_warhorse", { SkipTraits = true }));
             local wreck2 = M.unpack(M.pack(wreck));
             c.eq(wreck2.Wreck, true, "Wreck flag survives roundtrip");
             c.eq(wreck2.Dur, 10, "Wreck Dur = 20% of 50 = 10");
@@ -1179,7 +1179,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
 
             // Equipment includes inventory. The armor class does not switch mass coefficients.
             c.eq(M.hasPerk(r, "Hooves"), false, "rider starts without Iron Hooves");
-            local bareRec = M.newRecord("warhorse");
+            local bareRec = M.newRecord("warhorse", { SkipTraits = true });
             M.attach(r, bareRec);
             r.getFlags().set("PaleBodyMass",80);
             c.eq(M.getEntityMass(r),80 + 55 + expectedLoadW + M.getTraitMassBonus(r),"live mounted body override");
@@ -1193,7 +1193,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             c.eq(M.ram(M.ramInput(r, M.getState(r), 4, false, false)).Weight, (75 + expectedLoadW + M.getTraitMassBonus(r)) * 23 / 100, "mass-based impact: full mounted mass = (75 + expectedLoadW + M.getTraitMassBonus(r)) * 23 / 100");
             T.givePerk(r, "scripts/skills/perks/perk_pale_iron_hooves");
             c.eq(M.ram(M.ramInput(r, M.getState(r), 4, false, false)).Weight, (75 + expectedLoadW + M.getTraitMassBonus(r)) * 33 / 100, "mass-based impact: full mounted mass = (75 + expectedLoadW + M.getTraitMassBonus(r)) * 33 / 100");
-            local medRec = M.newRecord("warhorse");
+            local medRec = M.newRecord("warhorse", { SkipTraits = true });
             M.putArmor(medRec, M.newArmorRecord("mail_barding"));
             M.attach(r, medRec);
             c.eq(M.isLight(r), false, "mail_barding horse with armor=24 becomes Heavy Cav");
@@ -1229,7 +1229,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             pal.getSkills().update();
             c.eq(pal.getCurrentProperties().IsImmuneToKnockBackAndGrab, true, "paladin is innately grab-immune");
 
-            local rec = M.newRecord("knight_warhorse", { Dur = 30 }); // 30/81 = 37% < 50%
+            local rec = M.newRecord("knight_warhorse", { SkipTraits = true, Dur = 30 }); // 30/81 = 37% < 50%
             M.attach(pal, rec);
             T.ensureVisible(hooker, pal.getTile());
 
@@ -1262,7 +1262,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             c.eq(M.getRiderKind(zom), "undead", "zombie classified as undead rider");
             c.eq(M.checkRide(zom, "bone_warhorse").OK, true, "undead can ride bone_warhorse");
             c.eq(M.checkRide(zom, "warhorse").OK, false, "undead cannot ride living warhorse");
-            M.attach(zom, M.newRecord("bone_warhorse"));
+            M.attach(zom, M.newRecord("bone_warhorse", { SkipTraits = true }));
             c.ok(zom.hasSprite("pale_mount_back") && zom.getSprite("pale_mount_back").Visible,
                 "background-less undead rider finishes attaching its mount");
             c.ok("actives.pale_rending_pounce" in M.SkillRules && M.SkillRules["actives.pale_rending_pounce"].Mounted, "rending_pounce blocked while mounted");
@@ -1277,7 +1277,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             gh.getSkills().update();
             c.eq(M.isGhostRider(gh), true, "ghost detected as ghost rider");
 
-            local rec = M.newRecord("bone_warhorse", { Dur = 20 }); // 20/50 = 40% < 50%
+            local rec = M.newRecord("bone_warhorse", { SkipTraits = true, Dur = 20 }); // 20/50 = 40% < 50%
             M.attach(gh, rec);
             local st = M.getState(gh);
             c.eq(st.Rider, "ghost", "normal ghost state.Rider == ghost");
@@ -1343,7 +1343,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             T.equipLoadout(rider, "scripts/items/weapons/arming_sword", null, "scripts/items/armor/mail_hauberk", null);
             T.equipLoadout(foe, "scripts/items/weapons/arming_sword", null, "scripts/items/armor/linen_tunic", null);
             T.setExactArmorWeight(rider, 10);
-            local record = M.newRecord("knight_warhorse");
+            local record = M.newRecord("knight_warhorse", { SkipTraits = true });
             M.putArmor(record, M.newArmorRecord("knight_barding"));
             M.attach(rider, record);
             local skills = rider.getSkills(), slash = foe.getSkills().getSkillByID("actives.slash"), body = rider.getItems().getItemAtSlot(::Const.ItemSlot.Body);
@@ -1437,10 +1437,10 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
 
             // Horse: W=30 + no armor => light; W=30 + light armor => light; W=31 + no armor => heavy; W=30 + medium armor => heavy.
             T.setExactArmorWeight(r, 30);
-            M.attach(r, M.newRecord("warhorse"));
+            M.attach(r, M.newRecord("warhorse", { SkipTraits = true }));
             c.eq(M.isLight(r), true, "horse W=30 no armor => light");
 
-            local recLightA = M.newRecord("warhorse");
+            local recLightA = M.newRecord("warhorse", { SkipTraits = true });
             M.putArmor(recLightA, M.newArmorRecord("linen_caparison"));
             M.attach(r, recLightA);
             c.eq(M.isLight(r), true, "horse W=30 light armor => light");
@@ -1454,7 +1454,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             c.eq(M.isLight(r), false, "horse W=31 => heavy");
 
             T.setExactArmorWeight(r, 30);
-            local recMedA = M.newRecord("warhorse");
+            local recMedA = M.newRecord("warhorse", { SkipTraits = true });
             M.putArmor(recMedA, M.newArmorRecord("mail_barding"));
             M.attach(r, recMedA);
             c.eq(M.isLight(r), false, "horse W=30 medium armor => heavy");
@@ -1472,7 +1472,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             c.eq(M.lightRefund(1), 0, "1-AP step refunds 0 (min 1 AP spent)");
 
             T.setExactArmorWeight(r, 20);
-            M.attach(r, M.newRecord("dire_mount_wolf"));
+            M.attach(r, M.newRecord("dire_mount_wolf", { SkipTraits = true }));
             local st = M.getState(r);
             st.Turn = M.newTurnState();
             r.setActionPoints(9);
@@ -1511,7 +1511,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             local target = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Enemy, _arena.X + 5, _arena.Y + 3);
             T.equipLoadout(archer, "scripts/items/weapons/hunting_bow", null, "scripts/items/armor/linen_tunic", null);
             T.setExactArmorWeight(archer, 10);
-            M.attach(archer, M.newRecord("warhorse"));
+            M.attach(archer, M.newRecord("warhorse", { SkipTraits = true }));
             local st = M.getState(archer);
             local startT = archer.getTile();
             st.Turn = M.newTurnState();
@@ -1684,7 +1684,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             local r = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Player, _arena.X + 3, _arena.Y + 4);
             T.equipLoadout(r, "scripts/items/weapons/arming_sword", null, "scripts/items/armor/linen_tunic", null);
             T.setExactArmorWeight(r, 15);
-            local rec = M.newRecord("knight_warhorse");
+            local rec = M.newRecord("knight_warhorse", { SkipTraits = true });
             M.putArmor(rec, M.newArmorRecord("knight_barding", { Val = 1 }));
             M.attach(r, rec);
             local st = M.getState(r);
@@ -1814,7 +1814,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 if (_undeadRider)
                     rider.getFlags().add("undead");
                 rider.getBaseProperties().Hitpoints = 500;
-                local record = M.newRecord(_mount);
+                local record = M.newRecord(_mount, { SkipTraits = true });
                 record.ArmorVal = 0;
                 M.attach(rider, record);
                 rider.getSkills().update();

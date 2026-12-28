@@ -2045,7 +2045,7 @@ E.activateActor <- function( _actor )
     }
 
     // 2. Build mount record and fixed enemy saddle armor (FactoryGiven = true prevents duplicate factory armor)
-    local rec = M.newRecord(cand.Mount, { Source = "enemy", FactoryGiven = true });
+    local rec = M.newRecord(cand.Mount, { Source = "enemy", FactoryGiven = true, TraitChampion=actor.m.IsMiniboss });
     local armorID = this.getArmorFor(cand.Unit, cand.Mount);
     if (armorID != "" && (armorID in M.Armors) && M.checkArmor(cand.Mount, armorID) == null)
         M.putArmor(rec, M.newArmorRecord(armorID, { Source = "enemy" }));

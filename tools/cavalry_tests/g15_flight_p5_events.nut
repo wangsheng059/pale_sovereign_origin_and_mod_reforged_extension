@@ -204,7 +204,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         {
             chief.m.Level = 12;
             chief.getBaseProperties().Bravery = 95;
-            M.bind(chief, M.newRecord("nether_bone_wyvern", { Dur = 110 }));
+            M.bind(chief, M.newRecord("nether_bone_wyvern", { SkipTraits = true, Dur = 110 }));
         }
 
         // Add diverse living mercenaries covering Group A/B/C/F background & trait branches!
@@ -225,9 +225,9 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             if (idx == 0 && !bro.getSkills().hasSkill("trait.craven"))
                 bro.getSkills().add(::new("scripts/skills/traits/craven_trait"));
             if (idx == 1)
-                M.bind(bro, M.newRecord("warhorse", { Armor = "linen_caparison", ArmorVal = 20 }));
+                M.bind(bro, M.newRecord("warhorse", { SkipTraits = true, Armor = "linen_caparison", ArmorVal = 20 }));
             if (idx == 2)
-                M.bind(bro, M.newRecord("camel"));
+                M.bind(bro, M.newRecord("camel", { SkipTraits = true }));
         }
 
         // Add diverse permanent undead subordinates covering Group B/D/E branches (Skeleton, Zombie, T2/T3 Ghost, Headless, Soulbound, FormerLiving)!
@@ -274,7 +274,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 try { u.getSkills().add(::new("scripts/skills/racial/pale_ghost_racial")); } catch (eGR) {}
             }
             if (us.Mount != null && (us.Mount in M.Mounts))
-                M.bind(u, M.newRecord(us.Mount));
+                M.bind(u, M.newRecord(us.Mount, { SkipTraits = true }));
             u.getSkills().update();
         }
 
@@ -290,7 +290,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         {
             if (mid in M.Mounts)
             {
-                local rec = M.newRecord(mid);
+                local rec = M.newRecord(mid, { SkipTraits = true });
                 rec.Dur = ::Math.max(10, rec.DurMax - 15);
                 M.storeRecord(rec, true);
             }
@@ -1094,13 +1094,13 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
 
             // Wreck state description on pale_mount_item + Mount Management Panel summary payload:
             local wreckIt = ::new("scripts/items/misc/pale_mount_item");
-            local wreckRec = M.newRecord("bone_warhorse", { Wreck = true, Dur = 0 });
+            local wreckRec = M.newRecord("bone_warhorse", { SkipTraits = true, Wreck = true, Dur = 0 });
             wreckIt.setRecord(wreckRec);
             c.ok(wreckIt.getDescription().find("损毁") != null && wreckIt.getDescription().find("修复") != null,
                 "Wreck pale_mount_item appends broken wreck repair lore sentence");
             if ("UI" in M && "formatRecordSummary" in M.UI)
             {
-                local sumRec = M.UI.formatRecordSummary(M.newRecord("warhorse", { Armor = "knight_barding", ArmorVal = 120 }));
+                local sumRec = M.UI.formatRecordSummary(M.newRecord("warhorse", { SkipTraits = true, Armor = "knight_barding", ArmorVal = 120 }));
                 c.ok(("description" in sumRec) && typeof sumRec.description == "string" && countChineseChars(sumRec.description) >= 55,
                     "M.UI.formatRecordSummary exposes mount description to Mount Management Panel");
                 c.ok(("armorDescription" in sumRec) && typeof sumRec.armorDescription == "string" && countChineseChars(sumRec.armorDescription) >= 55,
@@ -1175,7 +1175,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 foreach (cmid in ["hellfire_destrier", "unicorn", "bone_warhorse"])
                 {
                     local charge = { Spectral = false, Tiles = [t0, t1], Rider = visProbe, Target = dummyFoe,
-                        State = M.newState(M.newRecord(cmid)), ChargeMode = "ground", Ram = { Total = 24 },
+                        State = M.newState(M.newRecord(cmid, { SkipTraits = true })), ChargeMode = "ground", Ram = { Total = 24 },
                         PincerTier = 1, Trample = 12, Blocked = false, Repelled = false };
                     foreach (evt in ["charge.start", "charge.ram", "charge.hit"])
                         M.emit(evt, { Charge = charge });
@@ -1193,24 +1193,24 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             c.eq("buildMountUpgradeAnimSpec" in S && typeof S.buildMountUpgradeAnimSpec == "function", true, "S.buildMountUpgradeAnimSpec registered");
             c.eq("triggerMountUpgradeAnimation" in S && typeof S.triggerMountUpgradeAnimation == "function", true, "S.triggerMountUpgradeAnimation registered");
 
-            local specGround = S.buildMountUpgradeAnimSpec(M.newRecord("bone_nag"), M.newRecord("bone_warhorse"), "upgrade");
+            local specGround = S.buildMountUpgradeAnimSpec(M.newRecord("bone_nag", { SkipTraits = true }), M.newRecord("bone_warhorse", { SkipTraits = true }), "upgrade");
             c.ok(specGround != null && specGround.theme == "cyan" && specGround.isHigh == false && specGround.badge == "坐 骑 升 阶",
                 "T1->T2 ground upgrade spec builds cyan 2-ring stage");
             c.ok(specGround.before != null && specGround.before.kind == "ground" && specGround.before.sheetIndex >= 0
                 && specGround.after != null && specGround.after.kind == "ground" && specGround.after.sheetIndex >= 0,
                 "Ground upgrade spec resolves 172x148 ground preview sheet indices + fallback icons");
 
-            local specBind = S.buildMountUpgradeAnimSpec(M.newRecord("unicorn"), M.newRecord("nightmare", { Armor = "nether_iron_barding" }), "bind");
+            local specBind = S.buildMountUpgradeAnimSpec(M.newRecord("unicorn", { SkipTraits = true }), M.newRecord("nightmare", { SkipTraits = true, Armor = "nether_iron_barding" }), "bind");
             c.ok(specBind != null && specBind.theme == "violet" && specBind.isHigh == true && specBind.badge == "高 阶 重 铸"
                 && specBind.after.armorID == "nether_iron_barding",
                 "Unicorn->Nightmare bone-bind spec resolves violet T4 3-ring stage + factory barding");
 
-            local specFlyUp = S.buildMountUpgradeAnimSpec(M.newRecord("undead_wyvern"), M.newRecord("nether_bone_wyvern"), "upgrade");
+            local specFlyUp = S.buildMountUpgradeAnimSpec(M.newRecord("undead_wyvern", { SkipTraits = true }), M.newRecord("nether_bone_wyvern", { SkipTraits = true }), "upgrade");
             c.ok(specFlyUp != null && specFlyUp.before.kind == "flight" && specFlyUp.before.stance == "folded"
                 && specFlyUp.after.kind == "flight" && specFlyUp.after.stance == "spread" && specFlyUp.after.familyPreviewIndex >= 0,
                 "Flying upgrade spec morphs folded before-pose into spread _air after-pose");
 
-            local specDragon = S.buildMountUpgradeAnimSpec(M.newRecord("nether_bone_wyvern"), M.newRecord("bone_dragon"), "upgrade", { Count = 2 });
+            local specDragon = S.buildMountUpgradeAnimSpec(M.newRecord("nether_bone_wyvern", { SkipTraits = true }), M.newRecord("bone_dragon", { SkipTraits = true }), "upgrade", { Count = 2 });
             c.ok(specDragon != null && specDragon.theme == "violet" && specDragon.isHigh == true && specDragon.badge == "传 奇 铸 龙"
                 && specDragon.subtitle.find("冥铁骸骨飞龙 ×2  →  冥渊骨龙") != null && specDragon.subtitle.find("4 阶 → 5 阶") != null
                 && specDragon.after.stance == "spread",
@@ -1227,7 +1227,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             try
             {
                 S.SuppressPromoAnim = true;
-                local fired = S.triggerMountUpgradeAnimation(M.newRecord("bone_nag"), M.newRecord("bone_warhorse"), "upgrade");
+                local fired = S.triggerMountUpgradeAnimation(M.newRecord("bone_nag", { SkipTraits = true }), M.newRecord("bone_warhorse", { SkipTraits = true }), "upgrade");
                 c.eq(fired, false, "S.triggerMountUpgradeAnimation returns false when S.SuppressPromoAnim == true");
                 c.eq(S.PendingMountUpgradeAnims.len(), prevQueueLen, "S.SuppressPromoAnim prevents queueing pending mount upgrade anims during batch suites");
             }

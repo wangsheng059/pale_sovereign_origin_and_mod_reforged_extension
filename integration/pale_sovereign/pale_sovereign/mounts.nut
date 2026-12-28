@@ -6,7 +6,7 @@ local S = ::PaleSovereign;
 
 local M = {
     ApiVersion = 1,
-    SchemaVersion = 1,
+    SchemaVersion = 2,
 
     RacialID = "racial.pale_mounted",
     ChargeID = "actives.pale_mounted_charge",
@@ -753,11 +753,12 @@ M.champBloodlineText <- function( _mountID = null, _colorized = false )
     return _colorized ? ("[color=#d8a848]" + txt + "[/color]") : txt;
 };
 
-M.maxDurabilityOf <- function( _mountID, _hooves, _isChamp = false )
+M.maxDurabilityOf <- function( _mountID, _hooves, _isChamp = false, rec = null )
 {
     local durability = this.Mounts[_mountID].Durability;
     if (_isChamp)
         durability = ::Math.max(1, ::Math.floor(durability * this.ChampDurMult).tointeger());
+    if (rec!=null) durability=::Math.max(1,durability*this.Traits.durabilityMult(rec)/100);
     return _hooves ? durability * (100 + this.HoovesDurability) / 100 : durability;
 };
 
@@ -765,7 +766,7 @@ M.getMaxDurability <- function( _record, _hooves = false )
 {
     if (!this.isKnown(_record))
         return 0;
-    return this.maxDurabilityOf(_record.Mount, _hooves, this.isChampRecord(_record));
+    return this.maxDurabilityOf(_record.Mount, _hooves, this.isChampRecord(_record), _record);
 };
 M.getMountMaxDur <- M.getMaxDurability;
 
@@ -904,19 +905,15 @@ M.newRecord <- function( _mountID, _options = null )
         Source = "",           // 来源：craft / loot / pet / gift …
         CareDay = -1,          // 坐骑当日防腐标记
         ArmorCareDay = -1,     // 鞍甲当日骨修标记
+        Traits = "", Victories = 0, Trained = false, LastTraitDay = -999,
         Champ = false          // ★ 冠军血统（冠军野兽/亡灵飞兽宠物转化坐骑）
     };
     if (_options != null)
         foreach (key, value in _options)
-            record[key] <- value;
-    if (this.isChampRecord(record))
-    {
-        local champFull = this.maxDurabilityOf(_mountID, false, true);
-        if (!hasExplicitDurMax)
-            record.DurMax = champFull;
-        if (!hasExplicitDur)
-            record.Dur = record.DurMax;
-    }
+            if (key!="SkipTraits" && key!="TraitChampion" && key!="ForgeTier") record[key] <- value;
+    record.Traits=this.Traits.roll(def,record,_options);
+    if (!hasExplicitDurMax) record.DurMax=this.getMaxDurability(record);
+    if (!hasExplicitDur) record.Dur=record.DurMax;
     record.Variant = this.clampVariant(_mountID, record.Variant);
     record.SpectralVariant = this.clampVariant("spectral_warhorse", record.SpectralVariant);
     if (record.UID == "")
@@ -924,10 +921,12 @@ M.newRecord <- function( _mountID, _options = null )
     return record;
 };
 
-M.deriveMount <- function( _from, _to, _source )
+M.deriveMount <- function( _from, _to, _source, forgeTier=0 )
 {
     return this.newRecord(_to, {
         UID = _from.UID, Variant = this.clampVariant(_to, _from.Variant),
+        Traits = this.Traits.derive(_from,_to,forgeTier), Victories = _from.Victories,
+        Trained = _from.Trained, LastTraitDay = _from.LastTraitDay,
         Champ = this.isChampRecord(_from), FactoryGiven = true, Source = _source,
         OwnershipState = _source == "carrion" ? "wreck_dropped" : "saddled"
     });
@@ -1060,7 +1059,8 @@ M.unpack <- function( _text )
 M.normalize <- function( _record )
 {
     local defaults = {
-        V = 1, UID = "", Mount = "", Dur = 0, DurMax = 0, Variant = 0, SpectralVariant = 0, Rides = true, Armor = "", ArmorUID = "",
+        Traits = "", Victories = 0, Trained = false, LastTraitDay = -999,
+        V = 2, UID = "", Mount = "", Dur = 0, DurMax = 0, Variant = 0, SpectralVariant = 0, Rides = true, Armor = "", ArmorUID = "",
         ArmorVal = 0, ArmorVariant = 0, Wreck = false, FactoryGiven = false, Source = "", CareDay = -1, ArmorCareDay = -1, Champ = false
     };
     foreach (key, value in defaults)
@@ -1069,9 +1069,10 @@ M.normalize <- function( _record )
     // 定义缺失（模块未装）时整条记录原样保留，只是不能骑
     if (_record.Mount in this.Mounts)
     {
-        local isChamp = this.isChampRecord(_record);
-        local full = this.maxDurabilityOf(_record.Mount, false, isChamp);
-        local boosted = this.maxDurabilityOf(_record.Mount, true, isChamp);
+        _record.Victories=::Math.max(0,_record.Victories);
+        if (_record.Traits!="") _record.Traits=this.Traits.join(this.Traits.index(_record).Keys);
+        local full = this.getMaxDurability(_record);
+        local boosted = this.getMaxDurability(_record,true);
         if (_record.DurMax != full && _record.DurMax != boosted)
         {
             // An absent cap has no usable ratio. Keep the absolute surviving

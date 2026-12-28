@@ -37,7 +37,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         T.equipLoadout(rider, "scripts/items/weapons/arming_sword", null, "scripts/items/armor/mail_hauberk", null);
         T.equipLoadout(foe, "scripts/items/weapons/arming_sword", null, "scripts/items/armor/mail_hauberk", null);
         rider.getBaseProperties().Stamina = 160;
-        M.attach(rider, M.newRecord("knight_warhorse"));
+        M.attach(rider, M.newRecord("knight_warhorse", { SkipTraits = true }));
         local beh = prepare(rider);
         T.ensureVisible(rider, foe.getTile());
 
@@ -111,7 +111,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         if ("BGP" in ::getroottable() && "Autopilot" in ::BGP && "Frontline" in ::BGP.Autopilot && "shouldQueryPlanB" in ::BGP.Autopilot.Frontline)
         {
             local front = ::BGP.Autopilot.Frontline, online = front.Rollout.ServerOnline;
-            M.attach(foe, M.newRecord("warhorse"));
+            M.attach(foe, M.newRecord("warhorse", { SkipTraits = true }));
             front.Rollout.ServerOnline = true;
             local query = "error";
             try { query = front.shouldQueryPlanB(foe, foe.getAIAgent()); } catch (e) {}
@@ -165,7 +165,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         foe.getBaseProperties().Hitpoints = 300;
         foe.getSkills().update();
         foe.setHitpoints(300);
-        M.attach(rider, M.newRecord("necroserpent"));
+        M.attach(rider, M.newRecord("necroserpent", { SkipTraits = true }));
         T.givePerk(rider, "scripts/skills/perks/perk_pale_mounted_combat");
         rider.getBaseProperties().MeleeSkill = 90;
         local beh = prepare(rider), state = M.getState(rider);
@@ -228,7 +228,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         spawn(::Const.Faction.Player, 0, 3, "arming_sword");
         spawn(::Const.Faction.Player, 0, 1, "arming_sword");
         pet.getFlags().set("PaleFormationSummon", true);
-        M.attach(pet, M.newRecord("bone_warhorse"));
+        M.attach(pet, M.newRecord("bone_warhorse", { SkipTraits = true }));
         prepare(pet);
         if ("isFormationUndead" in ::PaleSovereign && ::PaleSovereign.isFormationUndead(pet))
         {
@@ -246,7 +246,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         local charger = spawn(::Const.Faction.Enemy, 1, 4, "arming_sword"), alone = spawn(::Const.Faction.Player, 5, 1, "arming_sword"), backed = spawn(::Const.Faction.Player, 5, 7, "arming_sword"), foes2 = [alone, backed];
         foreach (spot in [[4, 8], [6, 7], [5, 8]])
             foes2.push(spawn(::Const.Faction.Player, spot[0], spot[1], "arming_sword"));
-        M.attach(charger, M.newRecord("warhorse"));
+        M.attach(charger, M.newRecord("warhorse", { SkipTraits = true }));
         local mind = prepare(charger);
         foreach (foe2 in foes2)
             T.ensureVisible(charger, foe2.getTile());
@@ -302,7 +302,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         foe.getBaseProperties().Hitpoints = 300;
         foe.getSkills().update();
         foe.setHitpoints(300);
-        M.attach(knight, M.newRecord("sanctum_warhorse"));
+        M.attach(knight, M.newRecord("sanctum_warhorse", { SkipTraits = true }));
         c.eq(AI.getRoleProfile(knight).IsCrusader, true, "exemplar rider is recognised as a crusader");
         local beh = prepare(knight);
         T.ensureVisible(knight, foe.getTile());
@@ -353,7 +353,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             ::Tactical.getNavigator().teleport(biter, foe.getTile().getNextTile(i), null, null, false, 0.0);
             break;
         }
-        M.attach(biter, M.newRecord("dire_mount_wolf"));
+        M.attach(biter, M.newRecord("dire_mount_wolf", { SkipTraits = true }));
         biter.getMainhandItem().m.RegularDamage = 150;
         biter.getMainhandItem().m.RegularDamageMax = 150;
         local jaws = prepare(biter), chance = { CandidatesCount = 0, RejectedReasons = [] };
@@ -376,7 +376,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         T.givePerk(archer, "scripts/skills/perks/perk_pale_mounted_archery");
         archer.getBaseProperties().RangedSkill = 90;
         archer.getItems().equip(::new("scripts/items/ammo/quiver_of_arrows"));
-        M.attach(archer, M.newRecord("warhorse"));
+        M.attach(archer, M.newRecord("warhorse", { SkipTraits = true }));
         local bow = prepare(archer), role = AI.getRoleProfile(archer), diag = { CandidatesCount = 0, RejectedReasons = [] };
         T.ensureVisible(archer, hunter.getTile());
         M.getState(archer).Turn.StartTile = archer.getTile();
@@ -528,7 +528,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             return unit;
         };
         local rider = spawn(::Const.Faction.Enemy, 5, "winged_mace");
-        M.attach(rider, M.newRecord("knight_warhorse"));
+        M.attach(rider, M.newRecord("knight_warhorse", { SkipTraits = true }));
         local fresh = spawn(::Const.Faction.Player, 8, "arming_sword"), hurt = spawn(::Const.Faction.Player, 9, "arming_sword"), ring = [];
         for (local i = 0; i < 6; ++i)
             if (rider.getTile().hasNextTile(i) && rider.getTile().getNextTile(i).IsEmpty && ::Math.abs(rider.getTile().getNextTile(i).Level - rider.getTile().Level) <= 1)
@@ -755,7 +755,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             local softTgt = T.spawnUnit("scripts/entity/tactical/humans/peasant", ::Const.Faction.Player, line.Tiles[3].SquareCoords.X, line.Tiles[3].SquareCoords.Y);
             T.equipLoadout(cav, "scripts/items/weapons/arming_sword", null, "scripts/items/armor/mail_hauberk", null);
             T.equipLoadout(softTgt, "scripts/items/weapons/wooden_stick", null, null, null);
-            M.attach(cav, M.newRecord("knight_warhorse"));
+            M.attach(cav, M.newRecord("knight_warhorse", { SkipTraits = true }));
             cav.setActionPoints(9);
             cav.setFatigue(0);
             T.ensureVisible(cav, softTgt.getTile());
@@ -787,7 +787,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             T.equipLoadout(enemyCav, "scripts/items/weapons/arming_sword", "scripts/items/shields/heater_shield", "scripts/items/armor/coat_of_plates", "scripts/items/helmets/full_helm");
             enemyCav.getBaseProperties().Hitpoints = 150;
             enemyCav.setHitpoints(150);
-            local ecRec = M.newRecord("knight_warhorse", { Dur = 18 });
+            local ecRec = M.newRecord("knight_warhorse", { SkipTraits = true, Dur = 18 });
             M.putArmor(ecRec, M.newArmorRecord("knight_barding", { Val = 60 }));
             M.attach(enemyCav, ecRec);
             T.ensureVisible(cav, enemyCav.getTile());
@@ -831,7 +831,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             specTgt.getSkills().add(::new("scripts/skills/racial/ghost_racial"));
             specTgt.getBaseProperties().IsImmuneToRoot = true;
             specTgt.getSkills().update();
-            M.attach(specTgt, M.newRecord("bone_warhorse"), { Rider = "spectral", Temporary = true });
+            M.attach(specTgt, M.newRecord("bone_warhorse", { SkipTraits = true }), { Rider = "spectral", Temporary = true });
             local netTool = ::new("scripts/items/tools/throwing_net");
             cav.getItems().equip(netTool);
             local tNet = cav.getSkills().getSkillByID("actives.throw_net");
@@ -839,7 +839,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 c.approx(beh.queryTargetValue(cav, specTgt, tNet), 0.0, 0.001, "throw_net queryTargetValue against spectral rider == 0.0");
 
             // 5. Light cavalry AP refund prediction & Charge Lock compliance.
-            M.attach(cav, M.newRecord("dire_mount_wolf"));
+            M.attach(cav, M.newRecord("dire_mount_wolf", { SkipTraits = true }));
             local stC = M.getState(cav);
             stC.Turn = M.newTurnState();
             c.eq(AI.getExpectedLightRefund(cav, stC, 2, 4, 2), 2, "expected light refund for 2 tiles (4 AP, exact BFS=2) == 2");
@@ -902,7 +902,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             lich.getFlags().set("PaleGuard", true);
             try { lich.getSkills().add(::new("scripts/skills/effects/pale_barrow_dread_effect")); } catch (eDread) {}
             T.equipLoadout(lich, "scripts/items/weapons/fighting_spear", null, "scripts/items/armor/mail_hauberk", null);
-            M.attach(lich, M.newRecord("bone_warhorse"));
+            M.attach(lich, M.newRecord("bone_warhorse", { SkipTraits = true }));
 
             local threat = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Enemy, _arena.X + 2, _arena.Y + 4);
             local farFoe = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Enemy, _arena.X + 7, _arena.Y + 3);
@@ -942,7 +942,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             local beh = dummyA.getAIAgent().getBehavior(::Const.AI.Behavior.ID.PaleMountedCharge);
             T.equipLoadout(dummyA, "scripts/items/weapons/arming_sword", null, "scripts/items/armor/linen_tunic", null);
             T.equipLoadout(dummyB, "scripts/items/weapons/hunting_bow", null, "scripts/items/armor/linen_tunic", null);
-            M.attach(dummyA, M.newRecord("dire_mount_wolf"));
+            M.attach(dummyA, M.newRecord("dire_mount_wolf", { SkipTraits = true }));
             local sl = dummyA.getSkills().getSkillByID("actives.slash");
             if (sl != null)
             {
@@ -955,7 +955,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             // 4. Raised temporary rider on summon round has Charge blocked via RaisedNoChargeRound (Section 9.1 / 10.3).
             local tmpRider = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Player, _arena.X + 2, _arena.Y + 5);
             T.equipLoadout(tmpRider, "scripts/items/weapons/arming_sword", null, "scripts/items/armor/linen_tunic", null);
-            local tmpState = M.attach(tmpRider, M.newRecord("bone_warhorse"), { Temporary = true, RaisedNoChargeRound = ::Time.getRound() });
+            local tmpState = M.attach(tmpRider, M.newRecord("bone_warhorse", { SkipTraits = true }), { Temporary = true, RaisedNoChargeRound = ::Time.getRound() });
             c.eq(tmpState.RaisedNoChargeRound, ::Time.getRound(), "temporary raised rider records RaisedNoChargeRound");
             c.ok(M.getChargeBlock(tmpRider) != null, "newly-raised temporary rider blocked from charging on spawn round via RaisedNoChargeRound");
             local tmpEval = AI.evaluateActor(beh, tmpRider, {});

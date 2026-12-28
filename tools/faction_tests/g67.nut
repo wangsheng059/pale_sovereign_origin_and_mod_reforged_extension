@@ -40,7 +40,7 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                     {
                         local a=spawn("enemies/bandit_thug",pc,1+idx,1);
                         T.equipLoadout(a,null,null,null,null);
-                        M.attach(a,M.newRecord(id));
+                        M.attach(a,M.newRecord(id, { SkipTraits = true }));
                         c.ok(M.isMounted(a),id+" riding");
                         c.eq(A.getSizeClass(a),5,id+" mounted size");
                         c.eq(M.Mounts[id].SizeClass,5,id+" configured");

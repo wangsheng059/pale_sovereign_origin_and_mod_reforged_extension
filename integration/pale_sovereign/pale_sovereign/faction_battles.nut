@@ -194,13 +194,26 @@ F.approveActor <- function( actor, d )
     if (st != null && st.Riding && st.Mount.ID != m) { M.detach(a); st = null; }
     if (m != "" && (st == null || !st.Riding))
     {
-        local rec = M.newRecord(m,{ Source = "enemy", FactoryGiven = true, Champ = !d.Boss && unit != null && unit.Bloodline });
+        local opts={Source="enemy",FactoryGiven=true,Champ=!d.Boss && unit!=null && unit.Bloodline,
+            TraitChampion=d.Champion || a.m.IsMiniboss};
+        if (unit!=null && "MountTraits" in unit && m in unit.MountTraits) opts.Traits <- unit.MountTraits[m];
+        local rec = M.newRecord(m,opts);
         if (armor != "" && armor in M.Armors && M.checkArmor(m,armor) == null) M.putArmor(rec,M.newArmorRecord(armor,{ Source = "enemy" }));
         if (!d.Boss && !a.getSkills().hasSkill("perk.pale_mounted_combat"))
             this.giveSkill(a,"perks/perk_pale_mounted_combat");
         st = M.attach(a,rec,{ Unit = d.Role, IsEnemyMount = true });
     }
     local approved = st != null && st.Riding ? st.Mount.ID : "";
+    if (unit!=null && approved!="")
+    {
+        if (!("MountTraits" in unit)) unit.MountTraits <- {};
+        if (!(approved in unit.MountTraits)) unit.MountTraits[approved] <- st.Record.Traits;
+        else if (st.Record.Traits!=unit.MountTraits[approved])
+        {
+            M.Traits.replaceKeys(st.Record,M.Traits.index({Traits=unit.MountTraits[approved]}).Keys);
+            M.refreshMountFatigue(a);
+        }
+    }
     a.m.PaleApprovedMountID = approved;
     a.getFlags().set("FH_Approved",approved);
     if ("Friendly" in d)

@@ -388,7 +388,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         if (_forceMountID != null)
         {
             try { M.detach(u); } catch (eDet) {}
-            local rec = M.newRecord(_forceMountID, { Source = "test" });
+            local rec = M.newRecord(_forceMountID, { SkipTraits = true, Source = "test" });
             if (_forceArmorID != null && _forceArmorID != "" && (_forceArmorID in M.Armors))
                 M.putArmor(rec, M.newArmorRecord(_forceArmorID));
             M.attach(u, rec);
@@ -470,7 +470,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             T.setExactArmorWeight(u, 18);
             foreach (pk in ["perk_nimble", "perk_pale_mounted_combat", "perk_pale_wheel_about"])
                 try { T.givePerk(u, "scripts/skills/perks/" + pk); } catch (eP) {}
-            local rec = M.newRecord("test_fly_light", { Source = "test" });
+            local rec = M.newRecord("test_fly_light", { SkipTraits = true, Source = "test" });
             M.putArmor(rec, M.newArmorRecord("test_wing_barding_light"));
             M.attach(u, rec);
             F.grantFlightSkills(u);
@@ -484,7 +484,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             T.setExactArmorWeight(u, 12);
             foreach (pk in ["perk_nimble", "perk_mastery_bow", "perk_pale_mounted_archery", "perk_pale_wheel_about"])
                 try { T.givePerk(u, "scripts/skills/perks/" + pk); } catch (eP) {}
-            local rec = M.newRecord("test_fly_raptor", { Source = "test" });
+            local rec = M.newRecord("test_fly_raptor", { SkipTraits = true, Source = "test" });
             M.attach(u, rec);
             F.grantFlightSkills(u);
             F.enterAirborne(u, { Instant = true, IsTakeOff = false, CooldownTurns = 0, Reason = "battle_start" });
@@ -498,7 +498,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             T.equipLoadout(u, "scripts/items/weapons/winged_mace", "scripts/items/shields/heater_shield", "scripts/items/armor/coat_of_scales", "scripts/items/helmets/full_helm");
             foreach (pk in ["perk_battle_forged", "perk_pale_mounted_combat", "perk_pale_iron_hooves", "perk_pale_trample"])
                 try { T.givePerk(u, "scripts/skills/perks/" + pk); } catch (eP) {}
-            local rec = M.newRecord("test_fly_heavy", { Source = "test" });
+            local rec = M.newRecord("test_fly_heavy", { SkipTraits = true, Source = "test" });
             M.putArmor(rec, M.newArmorRecord("test_wing_barding_heavy"));
             M.attach(u, rec);
             F.grantFlightSkills(u);
@@ -514,7 +514,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             try { u.getItems().addToBag(::new("scripts/items/weapons/arming_sword")); } catch (eB2) {}
             foreach (pk in ["perk_battle_forged", "perk_pale_mounted_combat", "perk_pale_iron_hooves", "perk_pale_trample"])
                 try { T.givePerk(u, "scripts/skills/perks/" + pk); } catch (eP) {}
-            local rec = M.newRecord("test_fly_heavy", { Source = "test" });
+            local rec = M.newRecord("test_fly_heavy", { SkipTraits = true, Source = "test" });
             M.putArmor(rec, M.newArmorRecord("test_wing_barding_heavy"));
             M.attach(u, rec);
             F.grantFlightSkills(u);

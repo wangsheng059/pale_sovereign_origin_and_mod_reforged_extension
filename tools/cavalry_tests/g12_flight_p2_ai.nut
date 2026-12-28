@@ -396,6 +396,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         local recOpts = { Source = "test" };
         if (_dur != null)
             recOpts.Dur <- _dur;
+        recOpts.SkipTraits <- true;
         local rec = M.newRecord(_mountID, recOpts);
         if (_armorID != null && _armorID != "")
         {
@@ -974,7 +975,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             T.equipLoadout(coffinPet, "scripts/items/weapons/winged_mace", null, "scripts/items/armor/linen_tunic", null);
             T.setExactArmorWeight(coffinPet, 10);
             T.givePerk(coffinPet, "scripts/skills/perks/perk_pale_mounted_combat");
-            M.attach(coffinPet, M.newRecord("test_fly_medium", { Source = "test" }));
+            M.attach(coffinPet, M.newRecord("test_fly_medium", { SkipTraits = true, Source = "test" }));
             M.getState(coffinPet).Record.Undead <- true;
             F.grantFlightSkills(coffinPet);
             F.enterAirborne(coffinPet, { Instant = true, IsTakeOff = false, CooldownTurns = 0, Reason = "battle_start" });
@@ -1119,7 +1120,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             c.approx(netValGiant, 0.0, 0.0001, "throw_net queryTargetValue == 0.0 against SizeClass >= 9 giant solo flyer");
         }
 
-        M.attach(netter, M.newRecord("spider"));
+        M.attach(netter, M.newRecord("spider", { SkipTraits = true }));
         netter.getSkills().update();
         local webSk = netter.getSkills().getSkillByID("actives.pale_mount_web");
         c.ok(webSk != null, "spider rider has actives.pale_mount_web");
@@ -1475,7 +1476,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         try { flyingBro.setStartValuesEx(["sellsword_background"], false); } catch (eBg2) {}
         T.equipLoadout(flyingBro, "scripts/items/weapons/arming_sword", null, "scripts/items/armor/linen_tunic", null);
         T.setExactArmorWeight(flyingBro, 10);
-        M.attach(flyingBro, M.newRecord("test_fly_medium", { Source = "test" }));
+        M.attach(flyingBro, M.newRecord("test_fly_medium", { SkipTraits = true, Source = "test" }));
         F.grantFlightSkills(flyingBro);
         F.landActor(flyingBro, "reset", null, 0);
         flyingBro.setActionPoints(9);
@@ -1666,7 +1667,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             local rider = spawn("skeleton_medium", 0, 0, ::Const.Faction.PlayerAnimals);
             T.equipLoadout(rider, "scripts/items/weapons/winged_mace", null, "scripts/items/armor/linen_tunic", null);
             T.givePerk(rider, "scripts/skills/perks/perk_pale_mounted_combat");
-            M.attach(rider, M.newRecord("undead_wyvern", { Source = "test" }));
+            M.attach(rider, M.newRecord("undead_wyvern", { SkipTraits = true, Source = "test" }));
             F.grantFlightSkills(rider);
             F.enterAirborne(rider, { Instant = true, IsTakeOff = false, CooldownTurns = 0, Reason = "battle_start" });
             local foe = dummy(3, 0, enemy);
@@ -1957,7 +1958,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 && beh.revalidateBeforeUse(u), "shoot when no reachable position denies return fire");
             sweepArenaUnits();
             local rider = dummy(0, 2, player);
-            M.attach(rider, M.newRecord("pegasus"));
+            M.attach(rider, M.newRecord("pegasus", { SkipTraits = true }));
             F.grantFlightSkills(rider);
             F.enterAirborne(rider, { Instant = true, IsTakeOff = false, CooldownTurns = 0, Reason = "battle_start" });
             pair = batArcher([rider]);
@@ -2035,13 +2036,13 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                         else
                         {
                             local mount = name == "orc_wyvern_rider" ? "undead_wyvern" : (name == "orc_sky_raider" ? "undead_wyvern_young" : "vampiric_bat_mount");
-                            M.attach(u, M.newRecord(mount, { Source = "test" }));
+                            M.attach(u, M.newRecord(mount, { SkipTraits = true, Source = "test" }));
                             F.grantFlightSkills(u);
                             F.enterAirborne(u, { Instant = true, IsTakeOff = false, CooldownTurns = 0, Reason = "battle_start" });
                             M.getState(u).ChargeRound = F.getRound();
                             if (name.find("goblin") == 0)
                             {
-                                M.attach(target, M.newRecord("pegasus"));
+                                M.attach(target, M.newRecord("pegasus", { SkipTraits = true }));
                                 F.grantFlightSkills(target);
                                 F.enterAirborne(target, { Instant = true, IsTakeOff = false, CooldownTurns = 0, Reason = "battle_start" });
                             }

@@ -134,7 +134,7 @@ this.goblin_bat_rider <- ::inherit("scripts/entity/tactical/goblin", {
             this.m.Skills.add(::new("scripts/skills/perks/perk_pale_mounted_combat"));
         }
 
-        local rec = M.newRecord("cave_bat", { Source = "enemy", FactoryGiven = true, Variant = this.m.PaleRiderVariant });
+        local rec = M.newRecord("cave_bat", { Source = "enemy", FactoryGiven = true, TraitChampion=this.m.IsMiniboss, Variant = this.m.PaleRiderVariant });
         if ((this.m.IsMiniboss || ::Math.rand(1, 100) <= 50) && ("bat_leather_harness" in M.Armors))
         {
             M.putArmor(rec, M.newArmorRecord("bat_leather_harness", { Source = "enemy", Variant = this.m.PaleRiderVariant }));

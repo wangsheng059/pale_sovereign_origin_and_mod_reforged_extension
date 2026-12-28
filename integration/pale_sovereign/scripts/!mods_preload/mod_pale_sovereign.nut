@@ -100,6 +100,7 @@
 ::PaleSovereign.Mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_dynamic_perks", ">mod_reforged"], function()
 {
     ::include("pale_sovereign/mounts");
+    ::include("pale_sovereign/mounts_traits");
     ::PaleSovereign.Mounts.registerPerks();
     ::include("pale_sovereign/flight");
 });

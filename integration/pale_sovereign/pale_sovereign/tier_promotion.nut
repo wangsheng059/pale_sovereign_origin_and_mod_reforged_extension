@@ -304,7 +304,7 @@ S.buildMountUpgradeAnimSpec <- function( _oldRec, _newRec, _kind = "upgrade", _o
 
     local oldRec = _oldRec;
     if ((oldRec == null || !("Mount" in oldRec) || !(oldRec.Mount in M.Mounts)) && _opts != null && ("ReqMount" in _opts) && (_opts.ReqMount in M.Mounts))
-        oldRec = M.newRecord(_opts.ReqMount);
+        oldRec = M.newRecord(_opts.ReqMount,{ SkipTraits=true });
     if (oldRec == null || !("Mount" in oldRec) || !(oldRec.Mount in M.Mounts))
         oldRec = _newRec;
 

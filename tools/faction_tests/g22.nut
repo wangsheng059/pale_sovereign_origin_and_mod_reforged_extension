@@ -27,7 +27,7 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                 c.eq(S.SoulBodyGroup.len(),36,"35 body groups");
                 foreach (mid in ["giant_spider","undead_giant_spider"])
                 {
-                    local r = M.newRecord(mid,{Variant = 2, Champ = true});
+                    local r = M.newRecord(mid,{ SkipTraits = true,Variant = 2, Champ = true});
                     c.ok(r.Champ && r.Variant == 2,mid+" champ");
                     c.eq(M.Mounts[mid].Share,30,"share");
                     c.eq(M.Mounts[mid].Tier,3,"tier");

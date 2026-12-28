@@ -27,7 +27,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             T.equipLoadout(walkerSpear, "scripts/items/weapons/fighting_spear", null, "scripts/items/armor/linen_tunic", null);
             T.equipLoadout(walkerPole, "scripts/items/weapons/billhook", null, "scripts/items/armor/linen_tunic", null);
             T.equipLoadout(rider, "scripts/items/weapons/fighting_spear", null, "scripts/items/armor/linen_tunic", null);
-            M.attach(rider, M.newRecord("warhorse"));
+            M.attach(rider, M.newRecord("warhorse", { SkipTraits = true }));
 
             // Walker bracing & mount durability x1.35 hit kind.
             c.eq(M.isBracing(walkerSpear), true, "walking spearman is bracing");
@@ -43,7 +43,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             local rider2 = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Player, _arena.X + 4, _arena.Y + 2);
             rider2.getBaseProperties().IsAffectedByReach = false;
             T.equipLoadout(rider2, "scripts/items/weapons/fighting_spear", null, "scripts/items/armor/linen_tunic", null);
-            M.attach(rider2, M.newRecord("warhorse"));
+            M.attach(rider2, M.newRecord("warhorse", { SkipTraits = true }));
             local thrustM = rider2.getSkills().getSkillByID("actives.thrust");
             if (thrustM != null)
             {
@@ -100,7 +100,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             local cav = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Enemy, _arena.X + 4, _arena.Y + 4);
             local wolfR = T.spawnUnit("scripts/entity/tactical/enemies/goblin_wolfrider", ::Const.Faction.Enemy, _arena.X + 4, _arena.Y + 2);
             local gobFoot = T.spawnUnit("scripts/entity/tactical/enemies/goblin_fighter", ::Const.Faction.Enemy, _arena.X + 4, _arena.Y + 5);
-            M.attach(cav, M.newRecord("warhorse"));
+            M.attach(cav, M.newRecord("warhorse", { SkipTraits = true }));
 
             c.eq(M.isCavalry(inf), false, "infantry not cavalry");
             c.eq(M.isCavalry(cav), true, "mounted rider is cavalry");
@@ -204,7 +204,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             T.equipLoadout(rider, "scripts/items/weapons/pike", null, "scripts/items/armor/linen_tunic", null);
             T.equipLoadout(adjInf, "scripts/items/weapons/arming_sword", null, "scripts/items/armor/linen_tunic", null);
             T.equipLoadout(adjCav, "scripts/items/weapons/arming_sword", null, "scripts/items/armor/linen_tunic", null);
-            M.attach(adjCav, M.newRecord("warhorse"));
+            M.attach(adjCav, M.newRecord("warhorse", { SkipTraits = true }));
 
             // Dismounted pike at 1 tile suffers close-range penalty; mounted ignores it!
             local imp = rider.getSkills().getSkillByID("actives.impale");
@@ -213,7 +213,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             {
                 c.eq(M.ignoresCloseRange(imp, rider), false, "walker does NOT ignore close-range penalty");
                 local pWalk = rider.getSkills().buildPropertiesForUse(imp, adjInf);
-                M.attach(rider, M.newRecord("warhorse"));
+                M.attach(rider, M.newRecord("warhorse", { SkipTraits = true }));
                 rider.getSkills().update();
                 c.eq(M.ignoresCloseRange(imp, rider), true, "mounted rider ignores close-range penalty");
                 local pMount = rider.getSkills().buildPropertiesForUse(imp, adjInf);
@@ -224,7 +224,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
 
             // Mounted spearman (reach +2): vs cavalry => loses +2 offensive mount reach; vs unbraced infantry => keeps +2!
             T.equipLoadout(rider, "scripts/items/weapons/fighting_spear", null, "scripts/items/armor/linen_tunic", null);
-            M.attach(rider, M.newRecord("warhorse"));
+            M.attach(rider, M.newRecord("warhorse", { SkipTraits = true }));
             // Move adjCav to keep only 1 adjacent enemy (no bogging) while testing each target.
             T.placeAt(adjCav, _arena.X + 6, _arena.Y + 4);
             rider.getSkills().update();
@@ -274,9 +274,9 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             local farCav = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Enemy, _arena.X + 4, _arena.Y + 3);
             local wolfR = T.spawnUnit("scripts/entity/tactical/enemies/goblin_wolfrider", ::Const.Faction.Enemy, _arena.X + 2, _arena.Y + 4);
             local specCav = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Enemy, _arena.X + 2, _arena.Y + 2);
-            M.attach(cav, M.newRecord("warhorse"));
-            M.attach(farCav, M.newRecord("warhorse"));
-            M.attach(specCav, M.newRecord("bone_warhorse"), { Rider = "spectral", Temporary = true });
+            M.attach(cav, M.newRecord("warhorse", { SkipTraits = true }));
+            M.attach(farCav, M.newRecord("warhorse", { SkipTraits = true }));
+            M.attach(specCav, M.newRecord("bone_warhorse", { SkipTraits = true }), { Rider = "spectral", Temporary = true });
 
             // Equip billhook (2-tile 2H polearm with cutting).
             T.equipLoadout(atk, "scripts/items/weapons/billhook", null, "scripts/items/armor/linen_tunic", null);
@@ -311,7 +311,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 c.approx(pFarNoM.MeleeSkill - pAdjWithM.MeleeSkill, 0.0, 0.2, "2-tile 2H slay with matching mastery has 0 adjacent penalty");
 
                 // Mount attacker -> slay immediately forbidden & hidden; dismount -> immediately restored!
-                M.attach(atk, M.newRecord("warhorse"));
+                M.attach(atk, M.newRecord("warhorse", { SkipTraits = true }));
                 atk.getSkills().update();
                 c.eq(slay.isUsable(), false, "mounted rider CANNOT use slay");
                 c.eq(slay.isHidden(), true, "mounted rider hides slay");
@@ -339,7 +339,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             local rider = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Player, _arena.X + 1, _arena.Y + 3);
             T.equipLoadout(walker, "scripts/items/weapons/arming_sword", null, "scripts/items/armor/linen_tunic", null);
             T.equipLoadout(rider, "scripts/items/weapons/arming_sword", null, "scripts/items/armor/linen_tunic", null);
-            M.attach(rider, M.newRecord("dire_mount_wolf"));
+            M.attach(rider, M.newRecord("dire_mount_wolf", { SkipTraits = true }));
 
             local walkers = M.getPincerWalkers(rider, target);
             c.eq(walkers.len(), 1, "1 pinning ally found adjacent to target");
@@ -353,7 +353,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             // Allied cavalry ALSO qualifies as pinner, and multiple pinners take max(gap) without stacking.
             local allyCav = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Player, center.getNextTile(1).SquareCoords.X, center.getNextTile(1).SquareCoords.Y);
             T.equipLoadout(allyCav, "scripts/items/weapons/arming_sword", null, "scripts/items/armor/linen_tunic", null);
-            M.attach(allyCav, M.newRecord("warhorse"));
+            M.attach(allyCav, M.newRecord("warhorse", { SkipTraits = true }));
             local allPinners = M.getPincerWalkers(rider, target);
             c.eq(allPinners.len(), 2, "both allied walker and allied cavalry qualify as pinners");
             // Landing at dir 4: vs walker(dir 0)=gap 2 (120°), vs allyCav(dir 1)=gap 3 (180°) -> takes max Tier 2!
@@ -522,12 +522,12 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             local camelR = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Enemy, _arena.X + 4, _arena.Y + 3);
             T.equipLoadout(horseR, "scripts/items/weapons/arming_sword", null, "scripts/items/armor/linen_tunic", null);
             T.equipLoadout(camelR, "scripts/items/weapons/arming_sword", null, "scripts/items/armor/linen_tunic", null);
-            M.attach(horseR, M.newRecord("warhorse"));
+            M.attach(horseR, M.newRecord("warhorse", { SkipTraits = true }));
             // Attach any camel mount (register temporary probe camel if P2 camel not yet loaded).
             local camelID = ("camel" in M.Mounts) ? "camel" : null;
             if (camelID != null)
             {
-                M.attach(camelR, M.newRecord(camelID));
+                M.attach(camelR, M.newRecord(camelID, { SkipTraits = true }));
                 c.eq(M.isStartled(horseR), true, "horse within 2 tiles of hostile camel is startled");
                 c.eq(M.getMountedBonus(horseR).Reach, 1, "startled horse mount reach reduced 2->1");
             }
@@ -587,7 +587,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             // Dual-wielding offhand weapon pays +1 AP tax even with Mounted Combat (Mounted Combat waives mainhand only).
             try { T.givePerk(bro, "scripts/skills/perks/perk_bp_aug_two_weapon_fighter"); } catch (eDW) {}
             T.equipLoadout(bro, "scripts/items/weapons/arming_sword", "scripts/items/weapons/dagger", "scripts/items/armor/linen_tunic", null);
-            M.attach(bro, M.newRecord("warhorse"));
+            M.attach(bro, M.newRecord("warhorse", { SkipTraits = true }));
             T.givePerk(bro, "scripts/skills/perks/perk_pale_mounted_combat");
             bro.getSkills().update();
             local taxed = M.getTaxedSkills(bro, M.getState(bro));
@@ -665,7 +665,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             target.setHitpoints(5000);
 
             local rider = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Player, _arena.X + 3, _arena.Y + 3);
-            M.attach(rider, M.newRecord("knight_warhorse"));
+            M.attach(rider, M.newRecord("knight_warhorse", { SkipTraits = true }));
             local chargeSk = rider.getSkills().getSkillByID(M.ChargeID);
             local hitsLanded = 0;
             for (local i = 0; i < 50; ++i)
@@ -705,8 +705,8 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             target.getBaseProperties().Hitpoints = 200;
             target.getSkills().update();
             target.setHitpoints(200);
-            M.attach(rider, M.newRecord("warhorse"));
-            M.attach(target, M.newRecord("warhorse", { Dur = 4 }));
+            M.attach(rider, M.newRecord("warhorse", { SkipTraits = true }));
+            M.attach(target, M.newRecord("warhorse", { SkipTraits = true, Dur = 4 }));
 
             local thrust = rider.getSkills().getSkillByID("actives.thrust");
             local preProps = rider.getSkills().buildPropertiesForUse(thrust, target);
@@ -754,7 +754,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             local rider = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Player, _arena.X + 3, _arena.Y + 3);
             T.equipLoadout(def, "scripts/items/weapons/fighting_spear", null, "scripts/items/armor/linen_tunic", null);
             T.equipLoadout(rider, "scripts/items/weapons/arming_sword", null, "scripts/items/armor/linen_tunic", null);
-            local rec = M.newRecord("knight_warhorse");
+            local rec = M.newRecord("knight_warhorse", { SkipTraits = true });
             M.putArmor(rec, M.newArmorRecord("knight_barding", { Val = 120 }));
             M.attach(rider, rec);
 
@@ -892,7 +892,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             T.equipLoadout(def, "scripts/items/weapons/fighting_spear", null, "scripts/items/armor/linen_tunic", null);
             T.equipLoadout(charger, "scripts/items/weapons/arming_sword", null, "scripts/items/armor/linen_tunic", null);
             T.equipLoadout(pinner, "scripts/items/weapons/arming_sword", null, "scripts/items/armor/linen_tunic", null);
-            M.attach(charger, M.newRecord("warhorse"));
+            M.attach(charger, M.newRecord("warhorse", { SkipTraits = true }));
             if (def.getID() in M.Battle.BraceRounds)
                 delete M.Battle.BraceRounds[def.getID()];
 
@@ -932,7 +932,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             local atk = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Player, _arena.X + 2, _arena.Y + 3);
             local cav = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Enemy, _arena.X + 3, _arena.Y + 3);
             T.equipLoadout(atk, "scripts/items/weapons/rf_swordstaff", null, "scripts/items/armor/linen_tunic", null);
-            M.attach(cav, M.newRecord("knight_warhorse"));
+            M.attach(cav, M.newRecord("knight_warhorse", { SkipTraits = true }));
 
             local prong = atk.getSkills().getSkillByID("actives.prong");
             local slay = atk.getSkills().getSkillByID(M.SlayID);
@@ -977,19 +977,19 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
 
             T.equipLoadout(physRider, "scripts/items/weapons/arming_sword", null, "scripts/items/armor/linen_tunic", null);
             T.equipLoadout(netter, "scripts/items/weapons/arming_sword", "scripts/items/tools/throwing_net", "scripts/items/armor/linen_tunic", null);
-            M.attach(physRider, M.newRecord("warhorse", { Dur = 40 }));
+            M.attach(physRider, M.newRecord("warhorse", { SkipTraits = true, Dur = 40 }));
             T.givePerk(physRider, "scripts/skills/perks/perk_pale_wheel_about");
 
             // Spectral & normal ghost riders have IsImmuneToRoot via ghost racial.
             specRider.getSkills().add(::new("scripts/skills/racial/ghost_racial"));
             specRider.getBaseProperties().IsImmuneToRoot = true;
             specRider.getSkills().update();
-            M.attach(specRider, M.newRecord("bone_warhorse"), { Rider = "spectral", Temporary = true });
+            M.attach(specRider, M.newRecord("bone_warhorse", { SkipTraits = true }), { Rider = "spectral", Temporary = true });
 
             ghostRider.getSkills().add(::new("scripts/skills/racial/ghost_racial"));
             ghostRider.getBaseProperties().IsImmuneToRoot = true;
             ghostRider.getSkills().update();
-            M.attach(ghostRider, M.newRecord("bone_warhorse"));
+            M.attach(ghostRider, M.newRecord("bone_warhorse", { SkipTraits = true }));
 
             // Check net block predicates.
             c.eq(M.getNetBlock(physRider), null, "physical rider can be netted");
@@ -1039,7 +1039,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             local throwNet = netter.getSkills().getSkillByID("actives.throw_net");
             local baseNetAP = throwNet != null ? throwNet.getBaseValue("ActionPointCost") : 5;
             local basePullAP = pullSk != null ? pullSk.getBaseValue("ActionPointCost") : 6;
-            M.attach(netter, M.newRecord("warhorse"));
+            M.attach(netter, M.newRecord("warhorse", { SkipTraits = true }));
             T.givePerk(netter, "scripts/skills/perks/perk_pale_mounted_combat");
             netter.getSkills().update();
             if (throwNet != null)
@@ -1058,7 +1058,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             local unhold = T.spawnUnit("scripts/entity/tactical/enemies/unhold", ::Const.Faction.Enemy, _arena.X + 2, _arena.Y + 6);
             c.eq(M.bodyMass(wolf),30,"medium direwolf");
             c.eq(M.bodyMass(unhold),125,"huge unhold");
-            M.attach(spinner, M.newRecord("spider"));
+            M.attach(spinner, M.newRecord("spider", { SkipTraits = true }));
             spinner.getSkills().update();
             local web = spinner.getSkills().getSkillByID("actives.pale_mount_web");
             c.ok(web != null, "spider rider has the web skill");
@@ -1138,7 +1138,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
 
             // Spawn a mounted rider -> tooltips now show anti-cavalry notes.
             local cav = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Enemy, _arena.X + 5, _arena.Y + 3);
-            M.attach(cav, M.newRecord("warhorse"));
+            M.attach(cav, M.newRecord("warhorse", { SkipTraits = true }));
             c.eq(M.hasMountedOnField(), true, "hasMountedOnField true when mounted rider is alive on map");
             c.eq(hasText(hookSk.getTooltip(), "对骑兵："), true, "hook tooltip shows anti-cav note with rider on field");
             c.eq(hasText(kbSk.getTooltip(), "对骑兵："), true, "knock_back tooltip shows anti-cav note with rider on field");
@@ -1162,7 +1162,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                     e.getSkills().update();
                     e.setHitpoints(400);
                 }
-                M.attach(bone, M.newRecord("bone_warhorse"));
+                M.attach(bone, M.newRecord("bone_warhorse", { SkipTraits = true }));
                 archer.getBaseProperties().RangedSkill = 90;
                 archer.getSkills().update();
                 foreach (e in [foot, bone])
@@ -1257,7 +1257,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             c.eq(poke.m.MeleeSkillAdd, 10, "pale_lance_poke gives +10 hit like Reforged thrust");
 
             // Mount rider on T3 knight_warhorse with Mounted Combat -> maxRange 2, AP 4, Charge AP 5, AOO/ChargeAttack == thrust.
-            M.attach(rider, M.newRecord("knight_warhorse"));
+            M.attach(rider, M.newRecord("knight_warhorse", { SkipTraits = true }));
             T.givePerk(rider, "scripts/skills/perks/perk_pale_mounted_combat");
             rider.getSkills().update();
             c.eq(thrust.getMaxRange(), 2, "mounted pale_lance_thrust maxRange == 2");

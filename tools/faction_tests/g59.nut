@@ -27,7 +27,7 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
             ::World.FactionManager.getFaction(h.Owner).setPlayerRelation(85.0);
             world.getPlayer().setPos(F.site(h).getPos());
             local hero=S.spawnBrother("militia_background",["weapons/arming_sword","armor/linen_tunic"],5,false);
-            M.bind(hero,M.newRecord("warhorse"));
+            M.bind(hero,M.newRecord("warhorse", { SkipTraits = true }));
             hero.setHitpointsPct(0.68);
             local item=hero.getItems().getItemAtSlot(::Const.ItemSlot.Mainhand);
             local luck=hero.getHitpoints(),xp=hero.getXP(), n=team.getSize(), current=::World.getTemporaryRoster().getSize();

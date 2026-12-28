@@ -2448,7 +2448,7 @@ V.verifyRoundTrip <- function( _actor, _mountID = "warhorse", _armorID = "mail_b
         }
     }
 
-    local rec = M.newRecord(_mountID, { Armor = _armorID, ArmorVal = (_armorID in M.Armors) ? M.Armors[_armorID].Armor : 0 });
+    local rec = M.newRecord(_mountID, { SkipTraits=true, Armor = _armorID, ArmorVal = (_armorID in M.Armors) ? M.Armors[_armorID].Armor : 0 });
     M.attach(_actor, rec);
     local mountedSnap = this.probeActorOffsets(_actor);
     M.detach(_actor);

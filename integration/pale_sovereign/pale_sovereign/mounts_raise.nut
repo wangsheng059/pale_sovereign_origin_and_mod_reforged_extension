@@ -657,6 +657,7 @@ M.on("rider.killed", function( _context )
         RaisedMountID = check.RaisedMountID,
         MountVariant = state.Record.Variant,
         MountChamp = M.isChampRecord(state.Record),
+        Traits = state.Record.Traits,
         OriginMountUID = state.Record.UID,
         SpectralVariant = ("SpectralVariant" in state.Record) ? state.Record.SpectralVariant : 0,
         Armor = check.Armor,
@@ -798,7 +799,7 @@ R.previewRaise <- function( _user, _tile, _isSoulBind = false )
     if (pair != null)
     {
         local mountDef = M.Mounts[pair.RaisedMountID];
-        local durMax = mountDef.Durability;
+        local durMax = M.maxDurabilityOf(pair.RaisedMountID,false,"MountChamp" in pair && pair.MountChamp,pair);
         local dur = ::Math.max(1, M.floor(durMax * this.MountRaisePct).tointeger());
         local armorDef = pair.Armor != "" && pair.Armor in M.Armors ? M.Armors[pair.Armor] : null;
         out.Mounted = true;
@@ -897,7 +898,7 @@ R.attachRaisedTempMount <- function( _entity, _pair, _entry )
             skills.removeByID(perkID);
 
     local isChamp = "MountChamp" in _pair && _pair.MountChamp;
-    local durMax = M.maxDurabilityOf(_pair.RaisedMountID, false, isChamp);
+    local durMax = M.maxDurabilityOf(_pair.RaisedMountID, false, isChamp,_pair);
     local dur = ::Math.max(1, M.floor(durMax * this.MountRaisePct).tointeger());
 
     local armorID = "";
@@ -926,7 +927,7 @@ R.attachRaisedTempMount <- function( _entity, _pair, _entry )
         ArmorVariant = armorVar,
         Wreck = false,
         FactoryGiven = true,
-        Source = "raised_temp",
+        Source = "raised_temp", Traits="Traits" in _pair?_pair.Traits:"",
         CareDay = -1,
         ArmorCareDay = -1
     });
@@ -1952,7 +1953,7 @@ R.buildCapturedCoffinMountRecord <- function( _state )
     local orig = _state.Record;
     local def = M.Mounts[orig.Mount];
     // Scale once from standard mount durability ×60%, preserving live durability ratio via M.rescale.
-    local petMax = ::Math.max(1, M.floor(M.maxDurabilityOf(orig.Mount, false, M.isChampRecord(orig)) * this.CoffinDurScale).tointeger());
+    local petMax = ::Math.max(1, M.floor(M.getMaxDurability(orig) * this.CoffinDurScale).tointeger());
     local petDur = M.rescale(orig.Dur, orig.DurMax, petMax).tointeger();
 
     local armorID = "";
@@ -1974,7 +1975,7 @@ R.buildCapturedCoffinMountRecord <- function( _state )
     }
 
     return M.newRecord(orig.Mount, {
-        UID = M.newUID("cm"),
+        UID = M.newUID("cm"), Traits=orig.Traits, Victories=orig.Victories, Trained=orig.Trained, LastTraitDay=orig.LastTraitDay,
         Dur = petDur,
         DurMax = petMax,
         Variant = orig.Variant, Champ = M.isChampRecord(orig), OriginMountUID = orig.UID,
@@ -2013,7 +2014,7 @@ R.unpackCoffinMount <- function( _text )
         return null;
     if ("PetScaled" in rec && rec.PetScaled && rec.Mount in M.Mounts)
     {
-        local petMax = ::Math.max(1, M.floor(M.Mounts[rec.Mount].Durability * this.CoffinDurScale).tointeger());
+        local petMax = ::Math.max(1, M.floor(M.getMaxDurability(rec) * this.CoffinDurScale).tointeger());
         // Recover raw Dur from packed string because M.normalize rescaled DurMax back to full.
         local rawDur = null;
         foreach (part in ::split(_text, "|"))

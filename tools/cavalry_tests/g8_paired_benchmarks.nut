@@ -197,7 +197,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             T.equipLoadout(_actor, "scripts/items/weapons/arming_sword", "scripts/items/shields/heater_shield", "scripts/items/armor/coat_of_plates", "scripts/items/helmets/full_helm");
             foreach (pk in ["perk_pale_mounted_combat", "perk_pale_trample", "perk_pale_wheel_about", "perk_pale_iron_hooves"])
                 T.givePerk(_actor, "scripts/skills/perks/" + pk);
-            local rec = M.newRecord("knight_warhorse");
+            local rec = M.newRecord("knight_warhorse", { SkipTraits = true });
             M.putArmor(rec, M.newArmorRecord("knight_barding"));
             M.attach(_actor, rec);
         }
@@ -227,7 +227,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             {
                 try { T.givePerk(_actor, "scripts/skills/perks/" + pk); } catch (eP) {}
             }
-            local recA = M.newRecord("warhorse");
+            local recA = M.newRecord("warhorse", { SkipTraits = true });
             M.putArmor(recA, M.newArmorRecord("linen_caparison"));
             M.attach(_actor, recA);
         }
@@ -251,7 +251,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             T.setExactArmorWeight(_actor, 55);
             foreach (pk in ["perk_pale_mounted_combat", "perk_pale_trample", "perk_pale_wheel_about", "perk_pale_iron_hooves"])
                 T.givePerk(_actor, "scripts/skills/perks/" + pk);
-            local recU = M.newRecord("unicorn");
+            local recU = M.newRecord("unicorn", { SkipTraits = true });
             if ("blessed_barding" in M.Armors)
                 M.putArmor(recU, M.newArmorRecord("blessed_barding"));
             else
@@ -485,7 +485,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         T.logPair("pair_06_oathbringer_exemplar_stress", {
             kind = "rules",
             exemplarRam3 = ramEx.Total,
-            chargeMin2HAP = M.chargeCost({ Family = M.Families.horse, Record = M.newRecord("knight_warhorse") }, null, 6).AP
+            chargeMin2HAP = M.chargeCost({ Family = M.Families.horse, Record = M.newRecord("knight_warhorse", { SkipTraits = true }) }, null, 6).AP
         });
         T.logPair("pair_07_spectral_and_light_stress", {
             kind = "rules",
