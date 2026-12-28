@@ -96,6 +96,10 @@
 .fh-subject { color: #ffde95; font-size: 2.2rem; padding: 1rem 0.3rem; font-weight: bold; word-wrap: break-word; }
 .fh-subject .fh-icon { height: 6rem; width: 5rem; vertical-align: middle; }
 .fh-copy, .fh-caption { font-size: 1.8rem; color: #e6d7bc; line-height: 2.78rem; white-space: pre-wrap; word-wrap: break-word; padding: 0 0.3rem 0.8rem; }
+/* Leave a full CJK glyph of clearance inside Coherent's scroll clip. */
+.fh-details .fh-copy, .fh-details .fh-caption, .fh-details .fh-subject {
+    width: auto; margin-right: 2.4rem; word-break: break-all; overflow-wrap: break-word;
+}
 .fh-caption { color: #e3c48b; }
 .fh-meter { margin-bottom: 0.9rem; height: 0.8rem; background: #110f09; border: 1px solid #614c31; }
 .fh-meter > div { height: 100%; background: #8baf7d; }

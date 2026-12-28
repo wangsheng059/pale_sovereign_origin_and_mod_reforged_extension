@@ -9,7 +9,7 @@ local mod = S.Mod;
 
 local FU = {
     Version = 1,
-    WarnColor = "#e2b448",
+    WarnColor = "#801f0e",
     LastInvalidChargePreviewTileID = -1,
     ActiveCoffinRiderMeta = null,
     TestSelectedBro = null

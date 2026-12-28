@@ -316,7 +316,7 @@ M.calcStepMountFatigue = function( _actor, _tile, _levelDifference = 0, details=
 {
     if (F.InBackfillSteps)
         return 0;
-    local raw=F.isAirborne(_actor)?3:origCalcStepMountFat.call(this, _actor, _tile, _levelDifference);
+    local raw=F.isAirborne(_actor)?F.AirborneFatigueCosts[0]:origCalcStepMountFat.call(this, _actor, _tile, _levelDifference);
     return this.Traits.step(_actor,this.getState(_actor),_tile,raw,details);
 };
 
@@ -873,6 +873,17 @@ mod.hook("scripts/entity/tactical/actor", function(q)
             return;
         }
         __original(_tile, _numTiles);
+    };
+
+    // Airborne riders do not receive the ground riding discount. Preview
+    // the pending step without committing the mount's fractional remainder.
+    q.getFatigueCosts = @(__original) function()
+    {
+        local state = this.m.PaleMountState;
+        if (state == null || !state.Riding || !F.isAirborne(this))
+            return __original();
+        local step = M.Traits.step(this, state, null, F.AirborneFatigueCosts[0]);
+        return array(F.AirborneFatigueCosts.len(), step);
     };
 
     q.onMovementStep = @(__original) function( _tile, _levelDifference )

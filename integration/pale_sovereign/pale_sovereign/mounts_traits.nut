@@ -371,7 +371,7 @@ T.rows <- function(rec)
         if (key=="wyvern_boiler_gland") text=(rec.Mount=="bone_dragon"?"「冥焰龙息」":"「喷吐毒液」")+"坐骑疲劳消耗 −3，伤害 +5%";
         local train=rec.Trained ? 0 : (d.Train==(dead?2:1)?d.Train:0);
         local suffix=train==1?"（可调训）":(train==2?"（可重塑）":"");
-        local color=d.Polarity==0?::Const.UI.Color.PositiveValue:(d.Polarity==1?"#d8a848": ::Const.UI.Color.NegativeValue);
+        local color=d.Polarity==0?::Const.UI.Color.PositiveValue:(d.Polarity==1?"#54330e": ::Const.UI.Color.NegativeValue);
         out.push({key=key,name=this.name(rec,key),color=color,polarity=d.Polarity,text=text+suffix,train=train});
     }
     return out;
