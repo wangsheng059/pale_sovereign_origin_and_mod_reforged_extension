@@ -83,19 +83,7 @@ S.UndeadEvents.living_borrow_lantern <- {
                 S.uevtStat(_event, rookie, "MeleeDefense", 2);
                 S.uevtStat(_event, rookie, "Bravery", 1);
                 local archer = S.isArcher(skeleton);
-                S.uevtStat(_event, skeleton, archer ? "RangedDefense" : "MeleeDefense", archer ? 3 : 2);
-                if (::Math.rand(1, 100) <= 45)
-                {
-                    if (archer)
-                    {
-                        if (!S.uevtGiveTrait(_event, skeleton, "archer_hollow_watch"))
-                            S.uevtStat(_event, skeleton, "Stamina", 3);
-                    }
-                    else if (!S.uevtGiveTrait(_event, skeleton, "legion_discipline"))
-                    {
-                        S.uevtStat(_event, skeleton, "Stamina", 3);
-                    }
-                }
+                S.uevtGiveTrait(_event,skeleton,archer?"archer_hollow_watch":"legion_discipline",35);
                 return "你在战阵图上把这两个名字划到了一处。活人提防冷箭、死人硬扛劈砍，往后的厮杀里，一活一死互相补位的架势竟意外地稳固。";
             }
         },
@@ -304,14 +292,7 @@ S.UndeadEvents.living_broken_prayer <- {
                 local zombie = _event.role("zombie");
                 zombie.setHitpoints(::Math.min(zombie.getHitpointsMax(), zombie.getHitpoints() + ::Math.floor(zombie.getHitpointsMax() * 0.25)));
                 _event.m.Effects.push({ id = 16, icon = "ui/icons/health.png", text = zombie.getName() + " 恢复 25% 最大生命值" });
-                if (!S.uevtRemoveOne(_event, zombie, ["trait.pale_zombie_seeping_ichor"]))
-                {
-                    if (::Math.rand(1, 100) <= 40 && !S.uevtGiveTrait(_event, zombie, "salted"))
-                    {
-                        if (zombie.getSkills().hasSkill("trait.pale_salted") && !S.uevtGiveTrait(_event, zombie, "zombie_charred_crust"))
-                            S.uevtStat(_event, zombie, "Hitpoints", 2);
-                    }
-                }
+                S.uevtCleanseOrTeach(_event,zombie,["zombie_seeping_ichor"],["salted","zombie_charred_crust"],35);
                 local pious = _event.role("pious");
                 pious.worsenMood(0.5, "祷告被导师打断");
                 S.uevtXP(_event, pious, 80);
@@ -353,18 +334,8 @@ S.UndeadEvents.living_no_mercy_spar <- {
                 S.uevtStat(_event, fighter, "MeleeSkill", 2);
                 S.uevtStat(_event, fighter, "MeleeDefense", 1);
                 S.uevtXP(_event, fighter, 300);
-                S.uevtStat(_event, skeleton, "MeleeSkill", 2);
-                S.uevtXP(_event, skeleton, 300);
-                if (::Math.rand(1, 100) <= 35 && !S.uevtGiveTrait(_event, skeleton, "old_drill") && skeleton.getSkills().hasSkill("trait.pale_old_drill"))
-                {
-                    local altKeys = ["skel_duelist_wrist", "skel_armor_breaker"];
-                    if (::Math.rand(0, 1) == 1) altKeys.reverse();
-                    if (::Math.rand(1, 100) <= 40 && (S.uevtGiveTrait(_event, skeleton, altKeys[0]) || S.uevtGiveTrait(_event, skeleton, altKeys[1])))
-                    {
-                    }
-                    else
-                        S.uevtStat(_event, skeleton, "MeleeDefense", 1);
-                }
+                S.uevtXP(_event,skeleton,200);
+                S.uevtGiveTrait(_event,skeleton,["old_drill","skel_duelist_wrist","skel_armor_breaker"],35);
                 return "你挥手拦住想劝架的人，只等两人力竭停手才上前替骷髅粘合裂骨、重铆铁钉。%fighter%甩着发红的手腕哈哈大笑，这一场不留情面的死磕，抵得上半个月的寻常操练。";
             }
         },
@@ -439,9 +410,7 @@ S.UndeadEvents.living_ale_for_the_dead <- {
                 local undead = _event.role("undead");
                 S.uevtStat(_event, living, "Bravery", 2);
                 S.uevtStat(_event, living, "Hitpoints", 2);
-                S.uevtStat(_event, undead, "Hitpoints", 3);
-                if (::Math.rand(1, 100) <= 40 && !S.uevtGiveTrait(_event, undead, "grudge") && undead.getSkills().hasSkill("trait.pale_grudge"))
-                    S.uevtStat(_event, undead, "MeleeDefense", 1);
+                S.uevtGiveTrait(_event,undead,"grudge",35);
                 return "你从辎重车里拎出一壶烈酒放下，说了句简短的祝词。陆续被酒香引来的几名老兵也默契地各倒了一口敬在地上，营地里那股生与死的隔阂，仿佛在酒气里悄然化开了几分。";
             }
         },
@@ -638,6 +607,7 @@ S.UndeadEvents.living_pyre_ledger <- {
                 if (campName != null)
                     _event.m.Effects.push({ id = 10, icon = "ui/icons/vision.png", text = "在地图上标出圣教据点【" + campName + "】" });
                 _event.m.Effects.push({ id = 10, icon = "ui/icons/bravery.png", text = "下场对阵净世圣廷战斗：全队决心 [color=" + ::Const.UI.Color.PositiveEventValue + "]+10[/color]" });
+                S.uevtHolyCure(_event,35);
                 S.uevtStat(_event, avenger, "Bravery", 2);
                 S.uevtMood(_event, avenger, true, "即将向净世圣廷讨回旧账");
                 return campName != null
@@ -705,46 +675,11 @@ S.UndeadEvents.living_black_stitch <- {
                     return "仓库里的材料已先一步用尽，缝补只得作罢。";
                 if (::Math.rand(1, 100) <= 82)
                 {
-                    local gaveTrait = false;
-                    if (S.isGhost(undead))
-                    {
-                        local gPool = ["ghost_condensed", "ghost_ethereal", "ghost_ice_shroud", "ghost_nightmist"];
-                        S.uevtShuffle(gPool);
-                        foreach (tk in gPool)
-                        {
-                            if (S.uevtGiveTrait(_event, undead, tk))
-                            {
-                                gaveTrait = true;
-                                break;
-                            }
-                        }
-                        if (!gaveTrait)
-                        {
-                            S.uevtStat(_event, undead, "Hitpoints", 10);
-                            S.uevtStat(_event, undead, "MeleeDefense", 2);
-                        }
-                    }
-                    else
-                    {
-                        if (::Math.rand(1, 100) <= 50)
-                        {
-                            local zPool = ["thick_hide", "salted", "zombie_iron_sinew", "zombie_charred_crust"];
-                            S.uevtShuffle(zPool);
-                            foreach (tk in zPool)
-                            {
-                                if (S.uevtGiveTrait(_event, undead, tk))
-                                {
-                                    gaveTrait = true;
-                                    break;
-                                }
-                            }
-                        }
-                        if (!gaveTrait)
-                        {
-                            S.uevtStat(_event, undead, "Hitpoints", 10);
-                            S.uevtStat(_event, undead, "Stamina", 2);
-                        }
-                    }
+                    local pool=S.isGhost(undead)?["ghost_condensed","ghost_ethereal","ghost_ice_shroud","ghost_nightmist"]
+                        :["thick_hide","salted","zombie_iron_sinew","zombie_charred_crust"];
+                    if (::Math.rand(1,100)<=50) S.uevtGiveTrait(_event,undead,pool,40);
+                    else if (::Math.rand(0,1)==0) S.uevtStat(_event,undead,"Hitpoints",6);
+                    else S.uevtStat(_event,undead,"MeleeDefense",2);
                     S.uevtXP(_event, tailor, 250);
                     S.uevtMood(_event, tailor, true, "完成了一件惊世骇俗的黑线缝活");
                     return "弯针在昏黄灯光下上下翻飞，%tailor%屏住呼吸足足忙活了两个时辰。最后一针落结时，黑线仿佛长进了%undead%的躯壳之中，整具亡灵透出一股令人心安的沉厚气息。";
@@ -796,8 +731,7 @@ S.UndeadEvents.living_old_legion_horn <- {
             {
                 local historian = _event.role("historian");
                 local skeleton = _event.role("skeleton");
-                S.uevtStat(_event, skeleton, "MeleeSkill", 2);
-                S.uevtStat(_event, skeleton, "MeleeDefense", 2);
+                S.uevtGiveTrait(_event,skeleton,S.isSoulbound(skeleton)?"sb_legion_anti_cav":"skel_pole_hand",30);
                 S.uevtXP(_event, historian, 250);
                 S.uevtMood(_event, historian, true, "亲眼印证了古帝国军团操典");
                 return "%historian%清了清嗓子，用晦涩的古语念出一串失传已久的列阵口令。%skeleton%空洞的眼眶骤然亮起幽火，骨臂本能地抬盾横戟，动作竟比先前利落稳健了许多。";

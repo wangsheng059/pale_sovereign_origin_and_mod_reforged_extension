@@ -29,7 +29,7 @@ this.pale_undead_event <- ::inherit("scripts/events/event", {
                         function getResult( _event )
                         {
                             _event.m.Effects = [];
-                            _event.m.Message = picked.Apply(_event);
+                            _event.m.Message = ::PaleSovereign.EventGrowth.resolve(_event,@(ev) picked.Apply(ev));
                             return "B";
                         }
                     });
@@ -85,6 +85,15 @@ this.pale_undead_event <- ::inherit("scripts/events/event", {
         try
         {
             this.m.Score = S.UndeadEvents[this.m.PaleKey].Score(this);
+            if (this.m.Score>0 && this.m.PaleKey.find("living_")==0 && "MainRole" in S.UndeadEvents[this.m.PaleKey])
+            {
+                local role=S.UndeadEvents[this.m.PaleKey].MainRole;
+                if (role in this.m.Pools)
+                {
+                    local units=this.m.Pools[role].filter(@(_,a) S.EventGrowth.undead(a));
+                    if (S.EventGrowth.allFull(units)) this.m.Score*=0.5;
+                }
+            }
         }
         catch (e)
         {
@@ -148,6 +157,7 @@ this.pale_undead_event <- ::inherit("scripts/events/event", {
 
     function onClear()
     {
+        this.m.PaleGrowth <- null;
         this.m.Target = null;
         this.m.Living = null;
         this.m.Town = null;

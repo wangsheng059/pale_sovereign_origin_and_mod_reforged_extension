@@ -723,7 +723,8 @@ S.addUndeadTraits <- function( _bro, _kindOrSkeleton, _count = null, _purify = t
             candidates.push({ Trait = trait, Weight = biasIds.find(trait.getID()) != null ? biasMult : 1 });
     }
     local added = [];
-    while (added.len() < count && candidates.len() > 0)
+    local slots=this.EventGrowth.TraitCap-this.uevtPositiveTraitCount(_bro);
+    while (slots>0 && added.len() < count && candidates.len() > 0)
     {
         local valid = [];
         foreach (c in candidates)
@@ -748,6 +749,7 @@ S.addUndeadTraits <- function( _bro, _kindOrSkeleton, _count = null, _purify = t
             if (posValid.len() > 0)
                 picked = this.pickWeightedTrait(posValid);
         }
+        if (!this.isNegativeUndeadTrait(picked.Trait.getID())) --slots;
         skills.add(picked.Trait);
         added.push(picked.Trait);
         local idx = candidates.find(picked);

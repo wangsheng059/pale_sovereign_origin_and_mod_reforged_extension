@@ -57,30 +57,10 @@ S.uevtHasOrigin <- function( _bro, _indices )
     return _indices.find(flags.getAsInt("PaleLoreOrigin")) != null;
 };
 
-S.uevtWeightLinked <- function( _event, _units, _base, _traitIds, _traitMult, _originIndices = null, _originMult = 1.5 )
+::include("pale_sovereign/event_growth");
+S.uevtWeightLinked <- function(_event,_units,_base,_traitIds,_traitMult=null,_originIndices=null,_originMult=null)
 {
-    _event.m.Candidates = _units;
-    if (_units.len() == 0)
-        return 0;
-    if (_traitIds != null && _traitIds.len() > 0)
-    {
-        local byTrait = _units.filter(@(_, bro) S.uevtHasAny(bro, _traitIds));
-        if (byTrait.len() > 0)
-        {
-            _event.m.Candidates = byTrait;
-            return _base * _traitMult;
-        }
-    }
-    if (_originIndices != null && _originIndices.len() > 0)
-    {
-        local byOrigin = _units.filter(@(_, bro) S.uevtHasOrigin(bro, _originIndices));
-        if (byOrigin.len() > 0)
-        {
-            _event.m.Candidates = byOrigin;
-            return _base * _originMult;
-        }
-    }
-    return _base;
+    return this.EventGrowth.weight(_event,_units,_base,_traitIds,_originIndices);
 };
 
 S.uevtGhosts <- function()
@@ -102,7 +82,13 @@ S.uevtCount <- function( _bro, _key )
 
 S.uevtMark <- function( _bro, _key )
 {
-    _bro.getFlags().set("PaleEvt." + _key, this.uevtCount(_bro, _key) + 1);
+    local flags=_bro.getFlags(), count=this.uevtCount(_bro,_key);
+    if (count==0)
+    {
+        local seen=flags.has("PaleEvt.Keys")?flags.get("PaleEvt.Keys"):"";
+        flags.set("PaleEvt.Keys",seen+(seen==""?"":" ")+_key);
+    }
+    flags.set("PaleEvt."+_key,count+1);
 };
 
 S.uevtHasAny <- function( _bro, _ids )
@@ -114,21 +100,9 @@ S.uevtHasAny <- function( _bro, _ids )
 };
 
 // 候选人里任一带有指定特质时权重乘以 _mult
-S.uevtWeight <- function( _event, _units, _base, _ids, _mult )
+S.uevtWeight <- function(_event,_units,_base,_ids,_mult=null)
 {
-    _event.m.Candidates = _units;
-    if (_units.len() == 0)
-        return 0;
-    if (_ids != null)
-    {
-        local weighted = _units.filter(@(_, bro) S.uevtHasAny(bro, _ids));
-        if (weighted.len() > 0)
-        {
-            _event.m.Candidates = weighted;
-            return _base * _mult;
-        }
-    }
-    return _base;
+    return this.EventGrowth.weight(_event,_units,_base,_ids);
 };
 
 S.uevtLiving <- function( _prefer = false )
@@ -154,41 +128,15 @@ S.uevtFood <- @() ::World.Assets.getFood();
 S.AttributeIcons <- { Hitpoints = "health", Stamina = "fatigue", Bravery = "bravery", Initiative = "initiative",
     MeleeSkill = "melee_skill", RangedSkill = "ranged_skill", MeleeDefense = "melee_defense", RangedDefense = "ranged_defense" };
 
-S.uevtStat <- function( _event, _bro, _key, _value )
-{
-    _bro.getBaseProperties()[_key] += _value;
-    _bro.getSkills().update();
-    local color = _value >= 0 ? ::Const.UI.Color.PositiveEventValue : ::Const.UI.Color.NegativeEventValue;
-    _event.m.Effects.push({ id = 16, icon = "ui/icons/" + this.AttributeIcons[_key] + ".png",
-        text = _bro.getName() + " " + this.AttributeNames[_key] + " [color=" + color + "]" + (_value >= 0 ? "+" : "") + _value + "[/color]" });
-};
-
 S.uevtTraitScript <- @(_key) _key.find("ghost_") == 0
     ? ("scripts/skills/traits/pale_" + _key + "_trait")
     : ("scripts/skills/traits/pale_undead_" + _key + "_trait");
-
-// 加一个亡灵专属特质；已有或与现有特质冲突时返回 false
-S.uevtGiveTrait <- function( _event, _bro, _key )
-{
-    local trait = ::new(this.uevtTraitScript(_key));
-    local skills = _bro.getSkills();
-    if (skills.hasSkill(trait.getID()))
-        return false;
-    foreach (other in skills.query(::Const.SkillType.Trait))
-        if (this.traitExcludes(other, trait.getID()) || this.traitExcludes(trait, other.getID()))
-            return false;
-    skills.add(trait);
-    skills.update();
-    _event.m.Effects.push({ id = 10, icon = trait.getIcon(), text = _bro.getName() + " 获得了【" + trait.getName() + "】" });
-    return true;
-};
-
-// 从 _ids 里随机移除一个已有的特质，返回是否移除
 S.uevtRemoveOne <- function( _event, _bro, _ids )
 {
     local owned = _ids.filter(@(_, id) _bro.getSkills().hasSkill(id));
     if (owned.len() == 0)
         return false;
+    this.EventGrowth.entry(_event,_bro);
     local trait = _bro.getSkills().getSkillByID(::MSU.Array.rand(owned));
     _event.m.Effects.push({ id = 10, icon = trait.getIcon(), text = _bro.getName() + " 失去了【" + trait.getName() + "】" });
     _bro.getSkills().removeByID(trait.getID());
@@ -199,6 +147,7 @@ S.uevtRemoveOne <- function( _event, _bro, _ids )
 
 S.uevtXP <- function( _event, _bro, _amount )
 {
+    this.EventGrowth.entry(_event,_bro);
     _bro.addXP(_amount, false);
     _bro.updateLevel();
     _event.m.Effects.push({ id = 16, icon = "ui/icons/xp_received.png",
@@ -344,7 +293,7 @@ S.UndeadEvents.zombie_rain_bloat <- {
         local t = ::World.State.getPlayer().getTile().Type, T = ::Const.World.TerrainType;
         if ([T.Swamp, T.Forest, T.LeaveForest, T.AutumnForest, T.SnowyForest].find(t) == null)
             return 0;
-        local units = S.uevtUnits(false).filter(@(_, bro) S.uevtCount(bro, "rain_bloat") < 2);
+        local units = S.uevtUnits(false);
         return S.uevtWeightLinked(_event, units, 8, ["trait.pale_putrid", "trait.pale_maggot_ridden", "trait.pale_zombie_seeping_ichor"], 2.5, [3, 7, 17], 1.4);
     },
     Options = [
@@ -354,19 +303,11 @@ S.UndeadEvents.zombie_rain_bloat <- {
             Apply = function( _event )
             {
                 local bro = _event.m.Target;
-                S.uevtMark(bro, "rain_bloat");
                 S.uevtAsset(_event, "reserve", -2);
                 S.uevtAsset(_event, "money", -100);
                 if (!S.uevtRemoveOne(_event, bro, ["trait.pale_putrid", "trait.pale_maggot_ridden", "trait.pale_zombie_seeping_ichor"]))
                 {
-                    S.uevtStat(_event, bro, "Hitpoints", 5);
-                    if (::Math.rand(1, 100) <= 60)
-                    {
-                        local keys = ["salted", "embalmed"];
-                        if (::Math.rand(0, 1) == 1) keys.reverse();
-                        if (!S.uevtGiveTrait(_event, bro, keys[0]))
-                            S.uevtGiveTrait(_event, bro, keys[1]);
-                    }
+                    S.uevtGiveTrait(_event, bro, ["salted", "embalmed"], 35);
                 }
                 return "你割开泡烂的皮肉，挤出黑水，用新备的尸骸碎片与粗盐重新填实缝合。天亮时恶臭散了大半，%zombie%的躯壳比发胀前更加紧实。";
             }
@@ -376,20 +317,9 @@ S.UndeadEvents.zombie_rain_bloat <- {
             Apply = function( _event )
             {
                 local bro = _event.m.Target;
-                S.uevtMark(bro, "rain_bloat");
                 S.uevtHurt(_event, bro, 0.25);
                 S.uevtMoodAll(_event, false, "受不了行尸的尸毒恶臭");
-                if (!S.uevtGiveTrait(_event, bro, "toxic_flesh"))
-                {
-                    if (::Math.rand(1, 100) <= 45 && S.uevtGiveTrait(_event, bro, "zombie_charred_crust"))
-                    {
-                    }
-                    else
-                    {
-                        S.uevtStat(_event, bro, "MeleeDefense", 2);
-                        S.uevtStat(_event, bro, "Hitpoints", 2);
-                    }
-                }
+                S.uevtGiveTrait(_event, bro, ["toxic_flesh", "zombie_charred_crust"], 35);
                 return "你拿短刀逐一划破水泡，暗绿色的尸毒瞬间糊满了它的双臂与胸口。营地里骂声一片，可但凡活人敢靠近它半步，光闻那股毒气就得腿软。";
             }
         },
@@ -397,7 +327,6 @@ S.UndeadEvents.zombie_rain_bloat <- {
             Text = "拴在尸车尾通风晾着。",
             Apply = function( _event )
             {
-                S.uevtMark(_event.m.Target, "rain_bloat");
                 S.uevtXP(_event, _event.m.Target, 200);
                 return "你懒得大费周章，命人把%zombie%牵去队尾吹风。活人总算不用再边走边吐，它自己晃荡着走了一整天，皮囊也慢慢瘪了回去。";
             }
@@ -413,7 +342,7 @@ S.UndeadEvents.zombie_endless_hunger <- {
         if (!S.uevtNight() || S.uevtFood() < 20 || S.uevtLiving() == null)
             return 0;
         local weight = S.uevtWeightLinked(_event, S.uevtUnits(false), 7, ["trait.pale_gnawing", "trait.pale_zombie_slaughter_instinct"], 1.8, [18, 20], 1.5);
-        return S.uevtFood() >= 50 ? weight * 1.5 : weight;
+        return weight;
     },
     Options = [
         {
@@ -424,15 +353,7 @@ S.UndeadEvents.zombie_endless_hunger <- {
                 local bro = _event.m.Target;
                 S.uevtTakeFood(_event, 15);
                 S.uevtAsset(_event, "reserve", -1);
-                S.uevtStat(_event, bro, "MeleeSkill", 2);
-                if (::Math.rand(1, 100) <= 65 && !S.uevtGiveTrait(_event, bro, "gnawing"))
-                {
-                    if (bro.getSkills().hasSkill("trait.pale_gnawing") && ::Math.rand(1, 100) <= 45 && S.uevtGiveTrait(_event, bro, "zombie_slaughter_instinct"))
-                    {
-                    }
-                    else if (bro.getSkills().hasSkill("trait.pale_gnawing"))
-                        S.uevtStat(_event, bro, "Hitpoints", 5);
-                }
+                S.uevtGiveTrait(_event, bro, ["gnawing", "zombie_slaughter_instinct"], 40);
                 return "你顺手丢过去一袋生肉，并以死灵黑气灌注它的颌骨。%zombie%喉间爆出一声低沉的嘶吼，咬合的凶性被彻底引了出来，以后对阵活人时它的牙口怕是比钝剑还利。";
             }
         },
@@ -444,8 +365,7 @@ S.UndeadEvents.zombie_endless_hunger <- {
                 local bro = _event.m.Target;
                 S.uevtAsset(_event, "tools", -4);
                 S.uevtMoodAll(_event, true, "再也听不见夜里的吞咽声");
-                if (!S.uevtGiveTrait(_event, bro, "thick_hide"))
-                    S.uevtStat(_event, bro, "MeleeDefense", 3);
+                S.uevtGiveTrait(_event, bro, ["thick_hide"], 35);
                 return "你按下它僵硬的脑袋，用浸过油的麻绳把腹裂与下颌一道道勒紧锁死。营地里再不会响起那渗人的吞咽声，密实的缝线也替它护住了躯干要害。";
             }
         },
@@ -469,7 +389,7 @@ S.UndeadEvents.zombie_familiar_face <- {
         if (!::World.State.getPlayer().getTile().HasRoad || S.nearTown(8) == null || S.uevtLiving() == null)
             return 0;
         local weight = S.uevtWeightLinked(_event, S.uevtUnits(false), 6, null, 1, [1, 5, 6, 9, 23], 1.6);
-        return ::World.Assets.getBusinessReputation() >= 300 ? weight * 1.3 : weight;
+        return weight;
     },
     Options = [
         {
@@ -505,10 +425,7 @@ S.UndeadEvents.zombie_familiar_face <- {
                     S.uevtMood(_event, living, false, "认出了变成行尸的同乡");
                     S.uevtStat(_event, living, "Bravery", 2);
                 }
-                S.uevtStat(_event, _event.m.Target, "MeleeDefense", 2);
-                if (::Math.rand(1, 100) <= 50 && !S.uevtGiveTrait(_event, _event.m.Target, "deathgrip")
-                    && _event.m.Target.getSkills().hasSkill("trait.pale_deathgrip") && ::Math.rand(1, 100) <= 40)
-                    S.uevtGiveTrait(_event, _event.m.Target, "zombie_iron_sinew");
+                S.uevtGiveTrait(_event, _event.m.Target, ["deathgrip", "zombie_iron_sinew"], 30);
                 return "%living%咬着牙走上前，替那具浑身发臭的躯壳扣紧了松开的护肩皮带，低声说了句体面的告别。从此他再不畏惧死亡，而%zombie%在往后的厮杀中，似乎总下意识地挡在队列最前。";
             }
         }
@@ -522,7 +439,7 @@ S.UndeadEvents.zombie_spear_brace <- {
     {
         if (S.uevtSinceVictory() > 24)
             return 0;
-        local units = S.uevtJoin(S.uevtUnits(false), S.uevtSoulbounds(["knight", "barrow"])).filter(@(_, bro) bro.getLevel() >= 3 && bro.getHitpointsPct() < 0.85 && S.uevtCount(bro, "spear_brace") == 0);
+        local units = S.uevtJoin(S.uevtUnits(false), S.uevtSoulbounds(["knight", "barrow"])).filter(@(_, bro) bro.getLevel() >= 3 && bro.getHitpointsPct() < 0.85);
         return S.uevtWeight(_event, units, 10, ["trait.pale_broken_fingers", "trait.pale_stiff_corpse", "trait.pale_zombie_leaden_gait"], 2);
     },
     Options = [
@@ -532,20 +449,11 @@ S.UndeadEvents.zombie_spear_brace <- {
             Apply = function( _event )
             {
                 local bro = _event.m.Target;
-                S.uevtMark(bro, "spear_brace");
                 S.uevtAsset(_event, "tools", -6);
                 S.uevtAsset(_event, "reserve", -1);
                 if (!S.uevtRemoveOne(_event, bro, ["trait.pale_broken_fingers", "trait.pale_stiff_corpse", "trait.pale_zombie_leaden_gait"]))
                 {
-                    if (::Math.rand(1, 100) <= 45 && (S.uevtGiveTrait(_event, bro, "zombie_dead_weight") || S.uevtGiveTrait(_event, bro, "zombie_iron_sinew")))
-                    {
-                    }
-                    else
-                    {
-                        S.uevtStat(_event, bro, "Hitpoints", 3);
-                        S.uevtStat(_event, bro, "Stamina", 3);
-                        S.uevtStat(_event, bro, "Initiative", -2);
-                    }
+                    S.uevtGiveTrait(_event, bro, ["zombie_dead_weight", "zombie_iron_sinew"], 35);
                 }
                 return "你敲平尖锐的断口，用铁箍和防腐油布把这截矛头直接钉死在了肩骨上。虽然动作略显沉钝，但这一记铁骨支架让它的臂力与抗打能力凭空长了一截。";
             }
@@ -556,7 +464,6 @@ S.UndeadEvents.zombie_spear_brace <- {
             Apply = function( _event )
             {
                 local bro = _event.m.Target;
-                S.uevtMark(bro, "spear_brace");
                 S.uevtAsset(_event, "reserve", -2);
                 bro.setHitpoints(bro.getHitpointsMax());
                 _event.m.Effects.push({ id = 16, icon = "ui/icons/health.png", text = bro.getName() + " 的生命恢复到满值" });
@@ -568,7 +475,6 @@ S.UndeadEvents.zombie_spear_brace <- {
             Text = "把断铁撬出来扔进工具箱。",
             Apply = function( _event )
             {
-                S.uevtMark(_event.m.Target, "spear_brace");
                 S.uevtAsset(_event, "tools", 5);
                 return "你一脚踩住它的肩膀，硬生生把矛头拽了出来。虽然创口敞着不太好看，但这块熟铁回炉敲打敲打，够修好几副破盾牌了。";
             }
@@ -585,7 +491,7 @@ S.UndeadEvents.skeleton_midnight_drill <- {
         if (!S.uevtNight() || units.len() < 2)
             return 0;
         local weight = S.uevtWeightLinked(_event, units, 8, ["trait.pale_legion_discipline", "trait.pale_skel_shield_lock", "trait.pale_sb_imperial_aegis"], 1.6, [0, 5, 11, 15, 24], 1.5);
-        return units.len() >= 3 ? weight * 1.5 : weight;
+        return weight;
     },
     Options = [
         {
@@ -599,19 +505,8 @@ S.UndeadEvents.skeleton_midnight_drill <- {
                 foreach (bro in drilled)
                     S.uevtXP(_event, bro, 250);
                 local melee = drilled.filter(@(_, bro) !S.isArcher(bro));
-                local gained = false;
-                if (melee.len() > 0 && ::Math.rand(1, 100) <= 65)
-                {
-                    local chosen = ::MSU.Array.rand(melee);
-                    gained = S.uevtGiveTrait(_event, chosen, "legion_discipline");
-                    if (!gained && chosen.getSkills().hasSkill("trait.pale_legion_discipline") && ::Math.rand(1, 100) <= 45)
-                        gained = S.uevtGiveTrait(_event, chosen, "skel_shield_lock");
-                }
-                if (!gained)
-                {
-                    S.uevtStat(_event, _event.m.Target, "MeleeDefense", 2);
-                    S.uevtStat(_event, _event.m.Target, "RangedDefense", 2);
-                }
+                if (melee.len()>0)
+                    S.uevtGiveTrait(_event, ::MSU.Array.rand(melee), ["legion_discipline","skel_shield_lock"],35);
                 return "你没有打断这场跨越百年的夜训。直到天边泛白，它们才整齐划一地收刃归位，彼此结阵时的默契肉眼可见地深了几分。";
             }
         },
@@ -624,9 +519,7 @@ S.UndeadEvents.skeleton_midnight_drill <- {
                 local forgetful = S.uevtUnits(true).filter(@(_, bro) bro.getSkills().hasSkill("trait.pale_forgotten_drill"));
                 if (forgetful.len() > 0)
                     S.uevtRemoveOne(_event, forgetful[0], ["trait.pale_forgotten_drill"]);
-                else if (::Math.rand(1, 100) <= 55 && !S.uevtGiveTrait(_event, _event.m.Target, "old_drill")
-                    && _event.m.Target.getSkills().hasSkill("trait.pale_old_drill"))
-                    S.uevtStat(_event, _event.m.Target, S.isArcher(_event.m.Target) ? "RangedSkill" : "MeleeSkill", 3);
+                else S.uevtGiveTrait(_event,_event.m.Target,"old_drill",35);
                 return "你用骨杖敲出新的节拍，替它们拧紧磨松的扣带，强行把僵化的古步法掰向当下战场的节奏。%skeleton%的架势很快锋利起来，不再只是盲目重复旧梦。";
             }
         },
@@ -657,7 +550,7 @@ S.UndeadEvents.skeleton_loose_pins <- {
     {
         if (::World.Assets.isCamping())
             return 0;
-        local units = S.uevtJoin(S.uevtUnits(true), S.uevtSoulbounds(["legion", "hex"])).filter(@(_, bro) S.uevtCount(bro, "loose_pins") == 0);
+        local units = S.uevtJoin(S.uevtUnits(true), S.uevtSoulbounds(["legion", "hex"]));
         return S.uevtWeight(_event, units, 8, ["trait.pale_rusted_pins", "trait.pale_brittle", "trait.pale_loose_skull", "trait.pale_skel_heavy_frame", "trait.pale_skel_warped_hip"], 2.5);
     },
     Options = [
@@ -667,15 +560,11 @@ S.UndeadEvents.skeleton_loose_pins <- {
             Apply = function( _event )
             {
                 local bro = _event.m.Target;
-                S.uevtMark(bro, "loose_pins");
                 S.uevtAsset(_event, "tools", -8);
                 S.uevtAsset(_event, "money", -100);
                 if (!S.uevtRemoveOne(_event, bro, ["trait.pale_rusted_pins", "trait.pale_brittle", "trait.pale_loose_skull", "trait.pale_skel_heavy_frame", "trait.pale_skel_warped_hip"]))
                 {
-                    S.uevtStat(_event, bro, "Stamina", 3);
-                    S.uevtStat(_event, bro, "Initiative", 5);
-                    if (::Math.rand(1, 100) <= 60 && !S.uevtGiveTrait(_event, bro, "refined_joints") && !S.isArcher(bro))
-                        S.uevtGiveTrait(_event, bro, "skel_duelist_wrist");
+                    S.uevtGiveTrait(_event,bro,S.isArcher(bro)?["refined_joints"]:["refined_joints","skel_duelist_wrist"],35);
                 }
                 return "你拆掉发黑的烂铁丝，按古帝国军械匠的手艺逐一打入新铜销。再起身时，%skeleton%关节咬合紧密无声，挥刃收势轻快得判若两具尸骨。";
             }
@@ -686,11 +575,8 @@ S.UndeadEvents.skeleton_loose_pins <- {
             Apply = function( _event )
             {
                 local bro = _event.m.Target;
-                S.uevtMark(bro, "loose_pins");
                 S.uevtAsset(_event, "reserve", -2);
-                if (!S.uevtGiveTrait(_event, bro, "dense_bone"))
-                    S.uevtStat(_event, bro, "Hitpoints", 5);
-                S.uevtStat(_event, bro, "Initiative", -2);
+                if (S.uevtGiveTrait(_event,bro,"dense_bone",35)) S.uevtStat(_event,bro,"Initiative",-2);
                 return "你挑了几块格外厚实的胫骨片夹在关节外侧，死死捆紧并以死灵术粘合。这副骨架沉了不少，但以后再挨闷锤也绝不会轻易散架。";
             }
         },
@@ -698,7 +584,6 @@ S.UndeadEvents.skeleton_loose_pins <- {
             Text = "扯块破布缠两圈先凑合上路。",
             Apply = function( _event )
             {
-                S.uevtMark(_event.m.Target, "loose_pins");
                 if (::Math.rand(1, 100) <= 30)
                     S.uevtHurt(_event, _event.m.Target, 0.10);
                 return "战团眼下没工夫伺候一具死人的关节。你随便缠了两圈麻布消音，它倒也照旧迈开步子跟了上来，只是不知还能撑过几场硬仗。";
@@ -731,14 +616,7 @@ S.UndeadEvents.skeleton_ferryman_coin <- {
             Apply = function( _event )
             {
                 local bro = _event.m.Target;
-                if (::Math.rand(1, 100) <= 60)
-                {
-                    local keys = ["soulfire", "grudge"];
-                    if (::Math.rand(0, 1) == 1) keys.reverse();
-                    if (!S.uevtGiveTrait(_event, bro, keys[0]) && !S.uevtGiveTrait(_event, bro, keys[1])
-                        && bro.getSkills().hasSkill("trait.pale_soulfire") && bro.getSkills().hasSkill("trait.pale_grudge"))
-                        S.uevtStat(_event, bro, S.isArcher(bro) ? "RangedSkill" : "MeleeSkill", 5);
-                }
+                S.uevtGiveTrait(_event, bro, ["soulfire", "grudge"], 35);
                 S.uevtStat(_event, S.chief(), "Bravery", 2);
                 return "你替它把渡资重新卡回颌骨深处，顺口念出一段古帝国的出征祷词。%skeleton%缓缓直起脊背，向你行了一个标准得令人发冷的帝国军礼，眼中的魂火骤然烧得雪亮。";
             }
@@ -750,17 +628,7 @@ S.UndeadEvents.skeleton_ferryman_coin <- {
             {
                 local bro = _event.m.Target;
                 S.uevtAsset(_event, "tools", -5);
-                if (!S.uevtGiveTrait(_event, bro, "hollow_skull"))
-                {
-                    if (!S.isArcher(bro) && ::Math.rand(1, 100) <= 40 && S.uevtGiveTrait(_event, bro, "skel_frost_marrow"))
-                    {
-                    }
-                    else
-                    {
-                        S.uevtStat(_event, bro, "RangedDefense", 3);
-                        S.uevtStat(_event, bro, "Hitpoints", 3);
-                    }
-                }
+                S.uevtGiveTrait(_event,bro,S.isArcher(bro)?["hollow_skull"]:["hollow_skull","skel_frost_marrow"],35);
                 return "既不愿离身，便让它派上实打实的用场。你把古币敲成弧片铆在它的眉心，残留的古帝国祈护铭文贴着苍白颅骨微微发烫，替它挡下了不少致命的劈砍。";
             }
         }
@@ -786,14 +654,8 @@ S.UndeadEvents.skeleton_picky_scavenger <- {
                 S.uevtAsset(_event, "reserve", -2);
                 if (!S.uevtRemoveOne(_event, bro, ["trait.pale_cracked_ribs", "trait.pale_frail_bone", "trait.pale_skel_warped_hip", "trait.pale_archer_fractured_clavicle"]))
                 {
-                    S.uevtStat(_event, bro, "Hitpoints", 3);
-                    if (S.isArcher(bro))
-                    {
-                        S.uevtStat(_event, bro, "RangedSkill", 2);
-                        S.uevtStat(_event, bro, "Hitpoints", 2);
-                    }
-                    else if (::Math.rand(1, 100) <= 55)
-                        S.uevtGiveTrait(_event, bro, "tall_frame");
+                    if (S.isArcher(bro)) S.uevtStat(_event,bro,"RangedSkill",1);
+                    else S.uevtGiveTrait(_event,bro,"tall_frame",35);
                 }
                 return "你顺了这具死人的意，替它拆掉发脆的旧骨，换上这几截粗壮的新骨并灌入黑气弥合。%skeleton%活动了一下变宽的肩背，骨节发出令人满意的沉闷轻响。";
             }
@@ -807,17 +669,12 @@ S.UndeadEvents.skeleton_picky_scavenger <- {
                 S.uevtAsset(_event, "tools", -3);
                 if (S.isArcher(bro))
                 {
-                    S.uevtStat(_event, bro, "RangedSkill", 2);
-                    S.uevtAsset(_event, "ammo", 20);
-                    if (::Math.rand(1, 100) <= 40 && !S.uevtGiveTrait(_event, bro, "archer_slit_aim"))
-                        S.uevtGiveTrait(_event, bro, "archer_swift_nock");
+                    S.uevtAsset(_event,"ammo",20);
+                    S.uevtGiveTrait(_event,bro,["archer_slit_aim","archer_swift_nock"],35);
                 }
                 else
                 {
-                    S.uevtStat(_event, bro, "MeleeSkill", 2);
-                    S.uevtStat(_event, bro, "Stamina", 2);
-                    if (::Math.rand(1, 100) <= 40)
-                        S.uevtGiveTrait(_event, bro, "skel_armor_breaker");
+                    S.uevtGiveTrait(_event, bro, ["skel_armor_breaker"], 35);
                 }
                 return "好骨头用在杀敌上比装在自己身上更划算。你命人把这截硬骨削磨成型，添作兵器配重与尖锐骨镞，%skeleton%试了试手感，很快就安静地归了队。";
             }
@@ -842,7 +699,7 @@ S.UndeadEvents.ghost_frost_hearth <- {
     {
         if (!S.uevtNight() || S.uevtLiving() == null)
             return 0;
-        local units = S.uevtGhosts().filter(@(_, bro) S.uevtCount(bro, "frost_hearth") < 2);
+        local units = S.uevtGhosts();
         return S.uevtWeightLinked(_event, units, 8, ["trait.pale_ghost_cold_edge", "trait.pale_ghost_nightmist", "trait.pale_ghost_ice_shroud"], 1.8, [0, 10, 15], 1.5);
     },
     Options = [
@@ -852,20 +709,9 @@ S.UndeadEvents.ghost_frost_hearth <- {
             Apply = function( _event )
             {
                 local bro = _event.m.Target;
-                S.uevtMark(bro, "frost_hearth");
                 S.uevtAsset(_event, "tools", -3);
                 S.uevtAsset(_event, "money", -60);
-                if (!S.uevtGiveTrait(_event, bro, "ghost_cold_edge"))
-                {
-                    if (::Math.rand(1, 100) <= 45 && S.uevtGiveTrait(_event, bro, "ghost_ice_shroud"))
-                    {
-                    }
-                    else
-                    {
-                        S.uevtStat(_event, bro, "MeleeSkill", 2);
-                        S.uevtStat(_event, bro, "Initiative", 4);
-                    }
-                }
+                S.uevtGiveTrait(_event, bro, ["ghost_cold_edge", "ghost_ice_shroud"], 35);
                 return "你取来粗盐与磨石，将%ghost%散逸的阴寒死气一缕缕封进它的武器刃口。冰霜爬满冷铁的瞬间，营火虽彻底熄了，这缕游魂的杀意却比先前凌厉了数分。";
             }
         },
@@ -874,16 +720,8 @@ S.UndeadEvents.ghost_frost_hearth <- {
             Apply = function( _event )
             {
                 local bro = _event.m.Target;
-                S.uevtMark(bro, "frost_hearth");
                 S.uevtMoodAll(_event, true, "喝上了重新烧热的肉汤");
-                if (::Math.rand(1, 100) <= 60 && S.uevtGiveTrait(_event, bro, "ghost_nightmist"))
-                {
-                }
-                else
-                {
-                    S.uevtStat(_event, bro, "MeleeDefense", 2);
-                    S.uevtXP(_event, bro, 150);
-                }
+                S.uevtGiveTrait(_event, bro, ["ghost_nightmist"], 35);
                 return "你喝令%ghost%远离营火，独自游弋到林缘雾气深处警戒。活人们很快重燃干柴、喝上了滚烫的热汤，而重归夜色的%ghost%在黑雾里反而愈发如鱼得水。";
             }
         },
@@ -892,7 +730,6 @@ S.UndeadEvents.ghost_frost_hearth <- {
             Apply = function( _event )
             {
                 local bro = _event.m.Target;
-                S.uevtMark(bro, "frost_hearth");
                 S.uevtXP(_event, S.chief(), 350);
                 S.uevtXP(_event, bro, 350);
                 S.uevtStat(_event, bro, "Bravery", 2);
@@ -909,7 +746,7 @@ S.UndeadEvents.ghost_mirror_echo <- {
     {
         if (::World.Assets.isCamping())
             return 0;
-        local units = S.uevtGhosts().filter(@(_, bro) S.uevtCount(bro, "mirror_echo") < 2);
+        local units = S.uevtGhosts();
         return S.uevtWeight(_event, units, 8, ["trait.pale_ghost_frayed", "trait.pale_ghost_faint_echo", "trait.pale_ghost_stagnant", "trait.pale_ghost_storm_rift"], 2.5);
     },
     Options = [
@@ -919,14 +756,8 @@ S.UndeadEvents.ghost_mirror_echo <- {
             Apply = function( _event )
             {
                 local bro = _event.m.Target;
-                S.uevtMark(bro, "mirror_echo");
                 S.uevtConsumeItem(_event, "misc.rf_geist_tear");
-                S.uevtRemoveOne(_event, bro, ["trait.pale_ghost_frayed", "trait.pale_ghost_faint_echo", "trait.pale_ghost_stagnant", "trait.pale_ghost_storm_rift"]);
-                if (!S.uevtGiveTrait(_event, bro, "ghost_condensed"))
-                {
-                    S.uevtStat(_event, bro, "Hitpoints", 8);
-                    S.uevtStat(_event, bro, "MeleeDefense", 3);
-                }
+                S.uevtCleanseOrTeach(_event, bro, ["ghost_frayed", "ghost_faint_echo", "ghost_stagnant", "ghost_storm_rift"], ["ghost_condensed"], 40);
                 return "你拔开瓶塞，将那滴冰冷晶莹的幽灵之泪倾入井水。幽蓝雾气骤然倒卷，尽数没入%ghost%的胸口；它涣散的轮廓瞬间收紧凝实，再无半分动摇之象。";
             }
         },
@@ -935,26 +766,8 @@ S.UndeadEvents.ghost_mirror_echo <- {
             Apply = function( _event )
             {
                 local bro = _event.m.Target;
-                S.uevtMark(bro, "mirror_echo");
                 S.uevtMoodAll(_event, false, "听了一整晚古井边凄厉的幽魂哀嚎");
-                if (!S.uevtRemoveOne(_event, bro, ["trait.pale_ghost_faint_echo"]))
-                {
-                    if (!S.uevtGiveTrait(_event, bro, "ghost_wailing"))
-                    {
-                        if (::Math.rand(1, 100) <= 50 && (S.uevtGiveTrait(_event, bro, "ghost_dread_flute") || S.uevtGiveTrait(_event, bro, "ghost_flaw_gaze")))
-                        {
-                        }
-                        else
-                        {
-                            S.uevtStat(_event, bro, "MeleeSkill", 3);
-                            S.uevtStat(_event, bro, "Bravery", 8);
-                        }
-                    }
-                }
-                else
-                {
-                    S.uevtStat(_event, bro, "Bravery", 6);
-                }
+                S.uevtCleanseOrTeach(_event, bro, ["ghost_faint_echo"], ["ghost_wailing", "ghost_dread_flute", "ghost_flaw_gaze"], 35);
                 return "你反向拨动契约咒纹，将那缕悲恸尽数扭作狂怒。一声震得石砖簌簌落灰的凄厉尖啸冲井而出，活人弟兄们捂着耳朵脸色发青，而%ghost%的怨毒却愈发彻骨。";
             }
         },
@@ -963,7 +776,6 @@ S.UndeadEvents.ghost_mirror_echo <- {
             Apply = function( _event )
             {
                 local bro = _event.m.Target;
-                S.uevtMark(bro, "mirror_echo");
                 S.uevtXP(_event, S.chief(), 400);
                 S.uevtXP(_event, bro, 300);
                 S.uevtStat(_event, S.chief(), "Bravery", 2);
@@ -983,8 +795,8 @@ S.UndeadEvents.ghost_noon_haze <- {
         local t = ::World.State.getPlayer().getTile().Type, T = ::Const.World.TerrainType;
         if ([T.Plains, T.Steppe, T.Desert, T.Badlands, T.Hills, T.Tundra].find(t) == null)
             return 0;
-        local units = S.uevtGhosts().filter(@(_, bro) S.uevtCount(bro, "noon_haze") == 0);
-        return S.uevtWeightLinked(_event, units, 8, ["trait.pale_ghost_sun_shy", "trait.pale_ghost_frayed", "trait.pale_ghost_beacon_mist"], 2.5, [8, 18, 22], 1.6);
+        local units = S.uevtGhosts();
+        return S.uevtWeightLinked(_event, units, 8, ["trait.pale_ghost_sun_shy", "trait.pale_ghost_sanctum_burn", "trait.pale_ghost_frayed", "trait.pale_ghost_beacon_mist"], 2.5, [8, 18, 22], 1.6);
     },
     Options = [
         {
@@ -993,20 +805,9 @@ S.UndeadEvents.ghost_noon_haze <- {
             Apply = function( _event )
             {
                 local bro = _event.m.Target;
-                S.uevtMark(bro, "noon_haze");
                 S.uevtAsset(_event, "reserve", -2);
                 S.uevtAsset(_event, "money", -80);
-                if (!S.uevtRemoveOne(_event, bro, ["trait.pale_ghost_sun_shy", "trait.pale_ghost_frayed", "trait.pale_ghost_beacon_mist"]))
-                {
-                    if (::Math.rand(1, 100) <= 65 && S.uevtGiveTrait(_event, bro, "ghost_ethereal"))
-                    {
-                    }
-                    else
-                    {
-                        S.uevtStat(_event, bro, "MeleeDefense", 3);
-                        S.uevtStat(_event, bro, "Initiative", 6);
-                    }
-                }
+                S.uevtCleanseOrTeach(_event, bro, ["ghost_sun_shy", "ghost_frayed", "ghost_beacon_mist", "ghost_sanctum_burn"], ["ghost_ethereal", "ghost_mist_shield"], 35);
                 return "你以粗盐黑布遮住骄阳，借防腐死气替%ghost%重新收束散逸的灵丝。待它再度飘出车影时，形体在日光下已不再发颤，飘忽难测的身法反倒更胜从前。";
             }
         },
@@ -1015,7 +816,6 @@ S.UndeadEvents.ghost_noon_haze <- {
             Apply = function( _event )
             {
                 local bro = _event.m.Target;
-                S.uevtMark(bro, "noon_haze");
                 S.uevtHurt(_event, bro, 0.15);
                 S.uevtStat(_event, bro, "Hitpoints", 5);
                 S.uevtStat(_event, bro, "Bravery", 5);
@@ -1028,7 +828,6 @@ S.UndeadEvents.ghost_noon_haze <- {
             Apply = function( _event )
             {
                 local bro = _event.m.Target;
-                S.uevtMark(bro, "noon_haze");
                 S.uevtXP(_event, bro, 200);
                 return "没必要在赶路时白白损耗战力。你掀开棺车篷布一角让%ghost%蛰伏其中，待暮色重新铺满荒原，它便无声无息地滑出阴影，完好无损地归了队。";
             }
@@ -1059,14 +858,7 @@ S.UndeadEvents.ghost_silent_scout <- {
                     S.uevtItem(_event, "loot/rf_geist_tear_item");
                 else
                     S.uevtItem(_event, "loot/ancient_gold_coins_item");
-                if (!S.uevtRemoveOne(_event, bro, ["trait.pale_ghost_stagnant"]))
-                {
-                    if (::Math.rand(1, 100) <= 50 && S.uevtGiveTrait(_event, bro, "ghost_silent_glide"))
-                    {
-                    }
-                    else
-                        S.uevtStat(_event, bro, "Initiative", 5);
-                }
+                S.uevtCleanseOrTeach(_event, bro, ["ghost_stagnant"], ["ghost_silent_glide"], 30);
                 return "借着%ghost%留下的淡淡光痕，你带着几名好手踩着暗石稳稳绕过烂泥，撬开了那只尘封已久的包铁旧箱。满载而归时，雾里窥视的暗影早已不知所踪。";
             }
         },
@@ -1076,14 +868,7 @@ S.UndeadEvents.ghost_silent_scout <- {
             {
                 local bro = _event.m.Target;
                 S.uevtXP(_event, bro, 350);
-                if (::Math.rand(1, 100) <= 50 && (S.uevtGiveTrait(_event, bro, "ghost_shackle_breaker") || S.uevtGiveTrait(_event, bro, "ghost_flaw_gaze") || S.uevtGiveTrait(_event, bro, "ghost_silent_glide") || S.uevtGiveTrait(_event, bro, "ghost_ethereal")))
-                {
-                }
-                else
-                {
-                    S.uevtStat(_event, bro, "MeleeSkill", 2);
-                    S.uevtStat(_event, bro, "MeleeDefense", 2);
-                }
+                S.uevtGiveTrait(_event, bro, ["ghost_shackle_breaker", "ghost_flaw_gaze", "ghost_silent_glide", "ghost_ethereal", "ghost_phase_ride"], 30);
                 return "%ghost%如冷风般扑进树影深处，雾中很快响起一阵惊慌失措的惨叫与杂乱脚步声。等它飘然归队时，前路已彻底清净，它的猎杀本能也在夜雾里愈发老练。";
             }
         },
@@ -1112,8 +897,8 @@ S.UndeadEvents.archer_damp_bowstring <- {
         local wet = [T.Swamp, T.Forest, T.LeaveForest, T.AutumnForest, T.SnowyForest].find(t) != null;
         if (!wet && !S.uevtNight())
             return 0;
-        local units = S.uevtArchers().filter(@(_, bro) S.uevtCount(bro, "damp_bowstring") < 2);
-        return S.uevtWeightLinked(_event, units, 8, ["trait.pale_archer_damp_string", "trait.pale_archer_fractured_clavicle", "trait.pale_rusted_pins"], 2.5, [7, 17, 21], 2.0);
+        local units = S.uevtArchers();
+        return S.uevtWeightLinked(_event, units, 8, ["trait.pale_archer_damp_string", "trait.pale_archer_shaky_wrist", "trait.pale_archer_fractured_clavicle", "trait.pale_rusted_pins"], 2.5, [7, 17, 21], 2.0);
     },
     Options = [
         {
@@ -1122,20 +907,9 @@ S.UndeadEvents.archer_damp_bowstring <- {
             Apply = function( _event )
             {
                 local bro = _event.m.Target;
-                S.uevtMark(bro, "damp_bowstring");
                 S.uevtAsset(_event, "tools", -4);
                 S.uevtAsset(_event, "money", -60);
-                if (!S.uevtRemoveOne(_event, bro, ["trait.pale_archer_damp_string", "trait.pale_archer_fractured_clavicle", "trait.pale_rusted_pins"]))
-                {
-                    if (::Math.rand(1, 100) <= 60 && S.uevtGiveTrait(_event, bro, "archer_swift_nock"))
-                    {
-                    }
-                    else
-                    {
-                        S.uevtStat(_event, bro, "RangedSkill", 2);
-                        S.uevtStat(_event, bro, "Initiative", 4);
-                    }
-                }
+                S.uevtCleanseOrTeach(_event, bro, ["archer_damp_string", "archer_fractured_clavicle", "rusted_pins", "archer_shaky_wrist"], ["archer_swift_nock", "archer_heavy_draw"], 35);
                 return "你在灯火旁烤化松脂涂满新绞的牛筋弦，又替%archer%紧固了肩锁铜钉。它试拉一弦，箭羽贴指无声滑出，整副弓具利落得宛如脱胎换骨。";
             }
         },
@@ -1145,17 +919,9 @@ S.UndeadEvents.archer_damp_bowstring <- {
             Apply = function( _event )
             {
                 local bro = _event.m.Target;
-                S.uevtMark(bro, "damp_bowstring");
                 S.uevtAsset(_event, "reserve", -1);
                 S.uevtMoodAll(_event, false, "闻见营地里熬煮腐泥毒箭的恶臭");
-                if (::Math.rand(1, 100) <= 65 && S.uevtGiveTrait(_event, bro, "archer_venom_bodkin"))
-                {
-                }
-                else
-                {
-                    S.uevtAsset(_event, "ammo", 25);
-                    S.uevtStat(_event, bro, "RangedSkill", 2);
-                }
+                if (!S.uevtGiveTrait(_event,bro,"archer_venom_bodkin",35)) S.uevtAsset(_event,"ammo",25);
                 return "弓弦略沉无妨，箭簇够毒便足以致命。你命人把尸骸黑水混着腐泥抹上箭尖，天明时%archer%背囊里的每支羽箭都泛起令人发寒的暗绿油光。";
             }
         },
@@ -1164,7 +930,6 @@ S.UndeadEvents.archer_damp_bowstring <- {
             Apply = function( _event )
             {
                 local bro = _event.m.Target;
-                S.uevtMark(bro, "damp_bowstring");
                 S.uevtXP(_event, bro, 250);
                 S.uevtAsset(_event, "ammo", 15);
                 return "你没动用珍贵牛筋，只让%archer%把潮软的旧箭逐支拆挑烘干。它彻夜未歇，天亮前倒真替队伍理出一小捆笔直趁手的好箭。";
@@ -1183,7 +948,7 @@ S.UndeadEvents.archer_horizon_watch <- {
         local t = ::World.State.getPlayer().getTile().Type, T = ::Const.World.TerrainType;
         if ([T.Hills, T.Mountains, T.Steppe, T.Badlands, T.Tundra].find(t) == null)
             return 0;
-        local units = S.uevtArchers().filter(@(_, bro) S.uevtCount(bro, "horizon_watch") < 2);
+        local units = S.uevtArchers();
         return S.uevtWeightLinked(_event, units, 8, ["trait.pale_archer_hollow_watch", "trait.pale_archer_slit_aim"], 2.0, [0, 6, 16, 18], 2.0);
     },
     Options = [
@@ -1193,18 +958,8 @@ S.UndeadEvents.archer_horizon_watch <- {
             Apply = function( _event )
             {
                 local bro = _event.m.Target;
-                S.uevtMark(bro, "horizon_watch");
                 S.uevtAsset(_event, "ammo", -15);
-                local keys = ["archer_slit_aim", "archer_hollow_watch"];
-                if (::Math.rand(0, 1) == 1) keys.reverse();
-                if (::Math.rand(1, 100) <= 65 && (S.uevtGiveTrait(_event, bro, keys[0]) || S.uevtGiveTrait(_event, bro, keys[1])))
-                {
-                }
-                else
-                {
-                    S.uevtStat(_event, bro, "RangedSkill", 3);
-                    S.uevtStat(_event, bro, "RangedDefense", 2);
-                }
+                S.uevtGiveTrait(_event, bro, ["archer_slit_aim", "archer_hollow_watch", "sky_watcher", "archer_wing_clipper"], 35);
                 return "你在山崖对面挂起几顶破铁盔充作远靶，放任%archer%一口气射空半囊羽箭。待队伍重新启程时，它瞄准甲缝与远距猎物的准头已愈发骇人。";
             }
         },
@@ -1213,7 +968,6 @@ S.UndeadEvents.archer_horizon_watch <- {
             Apply = function( _event )
             {
                 local bro = _event.m.Target;
-                S.uevtMark(bro, "horizon_watch");
                 S.uevtAsset(_event, "money", ::Math.rand(90, 140));
                 S.uevtAsset(_event, "ammo", 12);
                 S.uevtXP(_event, bro, 200);
@@ -1230,7 +984,6 @@ S.UndeadEvents.archer_horizon_watch <- {
             Apply = function( _event )
             {
                 local bro = _event.m.Target;
-                S.uevtMark(bro, "horizon_watch");
                 S.uevtAsset(_event, "ammo", 20);
                 S.uevtXP(_event, bro, 200);
                 return "荒坡不宜久留。你喝令%archer%速速下崖，顺手收拢了谷口遗落的几支完整羽箭，整支战团很快借着山势阴影隐入前路。";
@@ -1246,8 +999,8 @@ S.UndeadEvents.zombie_charred_oven <- {
     {
         if (S.uevtSinceVictory() > 36 && S.nearTown(10) == null)
             return 0;
-        local units = S.uevtJoin(S.uevtUnits(false), S.uevtSoulbounds(["knight", "barrow"])).filter(@(_, bro) S.uevtCount(bro, "charred_oven") < 2);
-        return S.uevtWeightLinked(_event, units, 8, ["trait.pale_zombie_charred_crust", "trait.pale_zombie_seeping_ichor", "trait.pale_zombie_leaden_gait"], 2.2, [8, 14, 16, 22], 1.8);
+        local units = S.uevtJoin(S.uevtUnits(false), S.uevtSoulbounds(["knight", "barrow"]));
+        return S.uevtWeightLinked(_event, units, 8, ["trait.pale_zombie_charred_crust", "trait.pale_zombie_seeping_ichor", "trait.pale_zombie_holy_dread", "trait.pale_zombie_leaden_gait"], 2.2, [8, 14, 16, 22], 1.8);
     },
     Options = [
         {
@@ -1256,22 +1009,9 @@ S.UndeadEvents.zombie_charred_oven <- {
             Apply = function( _event )
             {
                 local bro = _event.m.Target;
-                S.uevtMark(bro, "charred_oven");
                 S.uevtAsset(_event, "reserve", -2);
                 S.uevtAsset(_event, "tools", -4);
-                if (!S.uevtRemoveOne(_event, bro, ["trait.pale_zombie_seeping_ichor", "trait.pale_zombie_leaden_gait"]))
-                {
-                    local keys = ["zombie_charred_crust", "zombie_iron_sinew"];
-                    if (::Math.rand(0, 1) == 1) keys.reverse();
-                    if (::Math.rand(1, 100) <= 65 && (S.uevtGiveTrait(_event, bro, keys[0]) || S.uevtGiveTrait(_event, bro, keys[1])))
-                    {
-                    }
-                    else
-                    {
-                        S.uevtStat(_event, bro, "Hitpoints", 4);
-                        S.uevtStat(_event, bro, "MeleeDefense", 2);
-                    }
-                }
+                S.uevtCleanseOrTeach(_event, bro, ["zombie_seeping_ichor", "zombie_leaden_gait", "zombie_holy_dread"], ["zombie_charred_crust", "zombie_iron_sinew", "zombie_bulwark_mass"], 35);
                 return "你趁窑灰未冷，用松脂与粗盐替%zombie%焙硬表皮，再穿入铜线勒紧肩筋。再站起身时，它浑身漆黑如焦木，寻常刀火一时都难劈开半分。";
             }
         },
@@ -1281,19 +1021,9 @@ S.UndeadEvents.zombie_charred_oven <- {
             Apply = function( _event )
             {
                 local bro = _event.m.Target;
-                S.uevtMark(bro, "charred_oven");
                 S.uevtTakeFood(_event, 15);
                 S.uevtHurt(_event, bro, 0.15);
-                local keys = ["zombie_slaughter_instinct", "zombie_dead_weight"];
-                if (::Math.rand(0, 1) == 1) keys.reverse();
-                if (::Math.rand(1, 100) <= 60 && (S.uevtGiveTrait(_event, bro, keys[0]) || S.uevtGiveTrait(_event, bro, keys[1])))
-                {
-                }
-                else
-                {
-                    S.uevtStat(_event, bro, "MeleeSkill", 2);
-                    S.uevtStat(_event, bro, "Hitpoints", 4);
-                }
+                S.uevtGiveTrait(_event, bro, ["zombie_slaughter_instinct", "zombie_dead_weight"], 35);
                 return "炙热黑烟混着血腥味猛地刺激了它僵死的筋骨。%zombie%低吼着掰断一根铁钳，虽然皮肉被燎去一片，挥臂劈砍的狠劲却陡增一截。";
             }
         },
@@ -1302,7 +1032,6 @@ S.UndeadEvents.zombie_charred_oven <- {
             Apply = function( _event )
             {
                 local bro = _event.m.Target;
-                S.uevtMark(bro, "charred_oven");
                 S.uevtAsset(_event, "tools", ::Math.rand(6, 10));
                 S.uevtXP(_event, bro, 180);
                 return "你怕它真把自己烤成焦炭，挥杖将它唤回队列，顺手把炉旁完好的铁钳、铆钉与锻锤统统装进了战团工具箱。";
@@ -1321,7 +1050,7 @@ S.UndeadEvents.skeleton_broken_shieldwall <- {
         local t = ::World.State.getPlayer().getTile().Type, T = ::Const.World.TerrainType;
         if ([T.Plains, T.Steppe, T.Tundra, T.Badlands, T.Hills].find(t) == null)
             return 0;
-        local units = S.uevtJoin(S.uevtMeleeSkeletons(), S.uevtSoulbounds(["legion"])).filter(@(_, bro) S.uevtCount(bro, "broken_shieldwall") < 2);
+        local units = S.uevtJoin(S.uevtMeleeSkeletons(), S.uevtSoulbounds(["legion"]));
         return S.uevtWeightLinked(_event, units, 8, ["trait.pale_skel_shield_lock", "trait.pale_skel_armor_breaker", "trait.pale_skel_heavy_frame", "trait.pale_skel_warped_hip", "trait.pale_sb_imperial_aegis"], 2.2, [0, 15, 18, 20, 22, 24], 1.8);
     },
     Options = [
@@ -1331,22 +1060,9 @@ S.UndeadEvents.skeleton_broken_shieldwall <- {
             Apply = function( _event )
             {
                 local bro = _event.m.Target;
-                S.uevtMark(bro, "broken_shieldwall");
                 S.uevtAsset(_event, "tools", -6);
                 S.uevtAsset(_event, "money", -80);
-                if (!S.uevtRemoveOne(_event, bro, ["trait.pale_skel_heavy_frame", "trait.pale_skel_warped_hip"]))
-                {
-                    local keys = ["skel_shield_lock", "skel_armor_breaker"];
-                    if (::Math.rand(0, 1) == 1) keys.reverse();
-                    if (::Math.rand(1, 100) <= 65 && (S.uevtGiveTrait(_event, bro, keys[0]) || S.uevtGiveTrait(_event, bro, keys[1])))
-                    {
-                    }
-                    else
-                    {
-                        S.uevtStat(_event, bro, "MeleeDefense", 2);
-                        S.uevtStat(_event, bro, "MeleeSkill", 2);
-                    }
-                }
+                S.uevtCleanseOrTeach(_event, bro, ["skel_heavy_frame", "skel_warped_hip"], ["skel_shield_lock", "skel_armor_breaker", "skel_pole_hand"], 35);
                 return "你卸下残盾上尚未锈烂的精铜护条，替%skeleton%重新铆正肩肘与骨盆卡榫。待它再度立正举械，古军团严苛的守势与破甲章法仿佛尽数回到了骨节之中。";
             }
         },
@@ -1355,18 +1071,8 @@ S.UndeadEvents.skeleton_broken_shieldwall <- {
             Apply = function( _event )
             {
                 local bro = _event.m.Target;
-                S.uevtMark(bro, "broken_shieldwall");
                 S.uevtXP(_event, S.chief(), 250);
-                local keys = ["skel_duelist_wrist", "skel_frost_marrow"];
-                if (::Math.rand(0, 1) == 1) keys.reverse();
-                if (::Math.rand(1, 100) <= 55 && (S.uevtGiveTrait(_event, bro, keys[0]) || S.uevtGiveTrait(_event, bro, keys[1])))
-                {
-                }
-                else
-                {
-                    S.uevtStat(_event, bro, "MeleeSkill", 2);
-                    S.uevtStat(_event, bro, "Initiative", 5);
-                }
+                S.uevtGiveTrait(_event, bro, ["skel_duelist_wrist", "skel_frost_marrow", "skel_dune_marrow"], 30);
                 return "你在碑前静静注视%skeleton%独自拆解了几套早已失传的步法与冷峭刺击。收剑那一刻，荒原寒风骤静，它的出手比先前更刁钻凌厉了几分。";
             }
         },
@@ -1375,7 +1081,6 @@ S.UndeadEvents.skeleton_broken_shieldwall <- {
             Apply = function( _event )
             {
                 local bro = _event.m.Target;
-                S.uevtMark(bro, "broken_shieldwall");
                 S.uevtAsset(_event, "money", ::Math.rand(90, 130));
                 S.uevtAsset(_event, "tools", 4);
                 if (::Math.rand(1, 100) <= 30)
@@ -1393,7 +1098,7 @@ S.UndeadEvents.ghost_shattered_bell <- {
     {
         if (!S.uevtNight() || ::World.Assets.isCamping())
             return 0;
-        local units = S.uevtGhosts().filter(@(_, bro) S.uevtCount(bro, "shattered_bell") < 2);
+        local units = S.uevtGhosts();
         return S.uevtWeightLinked(_event, units, 8, ["trait.pale_ghost_dread_flute", "trait.pale_ghost_shackle_breaker", "trait.pale_ghost_beacon_mist", "trait.pale_ghost_storm_rift"], 2.4, [2, 11, 18, 19, 23], 1.8);
     },
     Options = [
@@ -1403,17 +1108,10 @@ S.UndeadEvents.ghost_shattered_bell <- {
             Apply = function( _event )
             {
                 local bro = _event.m.Target;
-                S.uevtMark(bro, "shattered_bell");
                 S.uevtConsumeItem(_event, "misc.rf_geist_tear");
                 if (!S.uevtRemoveOne(_event, bro, ["trait.pale_ghost_beacon_mist", "trait.pale_ghost_storm_rift"]))
                 {
-                    local keys = ["ghost_shackle_breaker", "ghost_ice_shroud"];
-                    if (::Math.rand(0, 1) == 1) keys.reverse();
-                    if (!S.uevtGiveTrait(_event, bro, keys[0]) && !S.uevtGiveTrait(_event, bro, keys[1]))
-                    {
-                        S.uevtStat(_event, bro, "MeleeDefense", 3);
-                        S.uevtStat(_event, bro, "Initiative", 6);
-                    }
+                    S.uevtGiveTrait(_event, bro, ["ghost_shackle_breaker", "ghost_ice_shroud"], 35);
                 }
                 return "晶莹冰冷的幽灵之泪落进雾心，失控的灵光顷刻敛回幽暗深处。%ghost%的轮廓变得沉静而凝实，宛如一片挣脱束缚的冬湖寒雾。";
             }
@@ -1424,21 +1122,11 @@ S.UndeadEvents.ghost_shattered_bell <- {
             Apply = function( _event )
             {
                 local bro = _event.m.Target;
-                S.uevtMark(bro, "shattered_bell");
                 S.uevtAsset(_event, "reserve", -2);
                 S.uevtAsset(_event, "money", -100);
                 if (!S.uevtRemoveOne(_event, bro, ["trait.pale_ghost_beacon_mist", "trait.pale_ghost_storm_rift"]))
                 {
-                    local keys = ["ghost_shackle_breaker", "ghost_ice_shroud"];
-                    if (::Math.rand(0, 1) == 1) keys.reverse();
-                    if (::Math.rand(1, 100) <= 65 && (S.uevtGiveTrait(_event, bro, keys[0]) || S.uevtGiveTrait(_event, bro, keys[1])))
-                    {
-                    }
-                    else
-                    {
-                        S.uevtStat(_event, bro, "MeleeDefense", 3);
-                        S.uevtStat(_event, bro, "Initiative", 6);
-                    }
+                    S.uevtGiveTrait(_event, bro, ["ghost_shackle_breaker", "ghost_ice_shroud"], 35);
                 }
                 return "你撒出粗盐符灰并引动尸车阴气，替%ghost%重新勒紧震荡的灵核。刺耳杂音戛然而止，它在夜雾里重新浮得轻盈而沉着。";
             }
@@ -1448,18 +1136,8 @@ S.UndeadEvents.ghost_shattered_bell <- {
             Apply = function( _event )
             {
                 local bro = _event.m.Target;
-                S.uevtMark(bro, "shattered_bell");
                 S.uevtMoodAll(_event, false, "被雾夜里震碎铜铃的鬼啸吓得一夜难眠");
-                local keys = ["ghost_dread_flute", "ghost_flaw_gaze"];
-                if (::Math.rand(0, 1) == 1) keys.reverse();
-                if (::Math.rand(1, 100) <= 60 && (S.uevtGiveTrait(_event, bro, keys[0]) || S.uevtGiveTrait(_event, bro, keys[1])))
-                {
-                }
-                else
-                {
-                    S.uevtStat(_event, bro, "Bravery", 8);
-                    S.uevtStat(_event, bro, "MeleeSkill", 2);
-                }
+                S.uevtGiveTrait(_event, bro, ["ghost_dread_flute", "ghost_flaw_gaze"], 35);
                 return "你非但没有压制，反手以咒文推高了那声撕裂夜雾的凄厉鸣啸。林子深处顿时传来野兽仓皇逃窜的枝叶声，而%ghost%的摄魂寒意愈发慑人。";
             }
         },
@@ -1468,7 +1146,6 @@ S.UndeadEvents.ghost_shattered_bell <- {
             Apply = function( _event )
             {
                 local bro = _event.m.Target;
-                S.uevtMark(bro, "shattered_bell");
                 S.uevtXP(_event, S.chief(), 400);
                 S.uevtXP(_event, bro, 350);
                 S.uevtStat(_event, S.chief(), "Bravery", 1);
@@ -1487,7 +1164,7 @@ S.UndeadEvents.undead_origin_echo <- {
         {
             if (!bro.isAlive() || bro.getFlags().has("PaleSoulbound") || bro.getFlags().has("PaleFormerLiving"))
                 return false;
-            if (!bro.getFlags().has("PaleLoreOrigin") || bro.getLevel() < 4 || S.uevtCount(bro, "origin_echo") >= 1)
+            if (!bro.getFlags().has("PaleLoreOrigin") || bro.getLevel() < 4)
                 return false;
             return S.getUndeadBackground(bro) != null;
         });
@@ -1501,10 +1178,10 @@ S.UndeadEvents.undead_origin_echo <- {
         if (matched.len() > 0)
         {
             _event.m.Candidates = matched;
-            return 12.5;
+            return S.EventGrowth.allFull(units)?2.5:5;
         }
         _event.m.Candidates = units;
-        return 5;
+        return S.EventGrowth.allFull(units)?2.5:5;
     },
     Options = [
         {
@@ -1513,24 +1190,13 @@ S.UndeadEvents.undead_origin_echo <- {
             Apply = function( _event )
             {
                 local bro = _event.m.Target;
-                S.uevtMark(bro, "origin_echo");
                 S.uevtAsset(_event, "reserve", -2);
                 local bias = S.originBiasTraitsFor(bro);
-                local granted = false;
                 local posBias = [];
                 foreach (tid in bias)
                     if (!S.isNegativeUndeadTrait(tid) && tid.find("trait.pale_") == 0 && !bro.getSkills().hasSkill(tid))
                         posBias.push(tid.slice("trait.pale_".len()));
-                if (posBias.len() > 0)
-                {
-                    local pickKey = posBias[::Math.rand(0, posBias.len() - 1)];
-                    granted = S.uevtGiveTrait(_event, bro, pickKey);
-                }
-                if (!granted)
-                {
-                    S.uevtStat(_event, bro, S.isArcher(bro) ? "RangedSkill" : "MeleeSkill", 3);
-                    S.uevtXP(_event, bro, 400);
-                }
+                S.uevtGiveTrait(_event,bro,posBias,35);
                 return "你顺着那缕微弱共鸣灌入防腐死气，将它生前打磨多年的本能重新钉回魂火深处。%undead%缓缓放下旧物起身归队，一举一动皆透出久违的老辣锋芒。";
             }
         },
@@ -1539,7 +1205,6 @@ S.UndeadEvents.undead_origin_echo <- {
             Apply = function( _event )
             {
                 local bro = _event.m.Target;
-                S.uevtMark(bro, "origin_echo");
                 if (!S.uevtRemoveOne(_event, bro, S.UndeadNegativeTraits))
                 {
                     S.uevtStat(_event, bro, S.isArcher(bro) ? "RangedSkill" : "MeleeSkill", 2);
@@ -1553,7 +1218,6 @@ S.UndeadEvents.undead_origin_echo <- {
             Apply = function( _event )
             {
                 local bro = _event.m.Target;
-                S.uevtMark(bro, "origin_echo");
                 S.uevtXP(_event, bro, 350);
                 local living = S.uevtLiving(false);
                 if (living != null)
@@ -1576,8 +1240,8 @@ S.UndeadEvents.sb_straining_chains <- {
     {
         if (!S.uevtNight())
             return 0;
-        local units = S.uevtSoulbounds().filter(@(_, bro) S.uevtCount(bro, "sb_straining_chains") < 2);
-        return S.uevtWeight(_event, units, 8, ["trait.pale_sb_chain_backlash", "trait.pale_sb_cracked_shackle", "trait.pale_grudge"], 2.5);
+        local units = S.uevtSoulbounds();
+        return S.uevtWeight(_event, units, 8, ["trait.pale_sb_chain_backlash", "trait.pale_sb_soul_burn", "trait.pale_sb_cracked_shackle", "trait.pale_grudge"], 2.5);
     },
     Options = [
         {
@@ -1586,20 +1250,9 @@ S.UndeadEvents.sb_straining_chains <- {
             Apply = function( _event )
             {
                 local bro = _event.m.Target;
-                S.uevtMark(bro, "sb_straining_chains");
                 S.uevtAsset(_event, "reserve", -2);
                 S.uevtAsset(_event, "tools", -5);
-                if (!S.uevtRemoveOne(_event, bro, ["trait.pale_sb_chain_backlash", "trait.pale_sb_cracked_shackle"]))
-                {
-                    if (::Math.rand(1, 100) <= 65 && S.uevtGiveTrait(_event, bro, "sb_chain_resonator"))
-                    {
-                    }
-                    else
-                    {
-                        S.uevtStat(_event, bro, "MeleeSkill", 2);
-                        S.uevtStat(_event, bro, "Stamina", 4);
-                    }
-                }
+                S.uevtCleanseOrTeach(_event, bro, ["sb_chain_backlash", "sb_cracked_shackle", "sb_soul_burn"], ["sb_chain_resonator"], 35);
                 return "你趁黄铜链环尚未冷却，用铁钳修平裂口并灌入死灵黑气。暗红灼光很快转作沉稳幽蓝，%soulbound%缓缓垂首，锁链反倒与你的法杖生出了几分微妙共鸣。";
             }
         },
@@ -1609,14 +1262,8 @@ S.UndeadEvents.sb_straining_chains <- {
             Apply = function( _event )
             {
                 local bro = _event.m.Target;
-                S.uevtMark(bro, "sb_straining_chains");
                 S.uevtConsumeItem(_event, "misc.pale_chain");
-                S.uevtRemoveOne(_event, bro, ["trait.pale_sb_chain_backlash", "trait.pale_sb_cracked_shackle"]);
-                if (!S.uevtGiveTrait(_event, bro, "sb_chain_resonator"))
-                {
-                    S.uevtStat(_event, bro, "MeleeSkill", 3);
-                    S.uevtStat(_event, bro, "MeleeDefense", 3);
-                }
+                S.uevtCleanseOrTeach(_event, bro, ["sb_chain_backlash", "sb_cracked_shackle", "sb_soul_burn"], ["sb_chain_resonator"], 40);
                 S.uevtStat(_event, S.chief(), "Bravery", 2);
                 return "你干脆再套上一重铭文铜链，以双环锁死它的凶魂。%soulbound%发出一声低沉闷响后彻底臣服，从此只要站在你的法杖近侧，战意便稳如磐石。";
             }
@@ -1626,7 +1273,6 @@ S.UndeadEvents.sb_straining_chains <- {
             Apply = function( _event )
             {
                 local bro = _event.m.Target;
-                S.uevtMark(bro, "sb_straining_chains");
                 S.uevtHurt(_event, bro, 0.15);
                 S.uevtXP(_event, S.chief(), 450);
                 S.uevtXP(_event, bro, 400);
@@ -1646,8 +1292,8 @@ S.UndeadEvents.sb_crimson_hunt <- {
         local t = ::World.State.getPlayer().getTile().Type, T = ::Const.World.TerrainType;
         if ([T.Forest, T.LeaveForest, T.AutumnForest, T.SnowyForest, T.Swamp, T.Hills, T.Steppe].find(t) == null)
             return 0;
-        local units = S.uevtSoulbounds(["blood", "barrow"]).filter(@(_, bro) S.uevtCount(bro, "sb_crimson_hunt") < 2);
-        return S.uevtWeight(_event, units, 8, ["trait.pale_sb_crimson_aristocrat", "trait.pale_sb_barrow_frostbite", "trait.pale_gnawing", "trait.pale_ghost_sun_shy"], 2.2);
+        local units = S.uevtSoulbounds(["blood", "barrow"]);
+        return S.uevtWeight(_event, units, 8, ["trait.pale_sb_crimson_aristocrat", "trait.pale_sb_barrow_frostbite", "trait.pale_gnawing", "trait.pale_ghost_sun_shy", "trait.pale_ghost_sanctum_burn"], 2.2);
     },
     Options = [
         {
@@ -1656,24 +1302,11 @@ S.UndeadEvents.sb_crimson_hunt <- {
             Apply = function( _event )
             {
                 local bro = _event.m.Target;
-                S.uevtMark(bro, "sb_crimson_hunt");
                 S.uevtAsset(_event, "reserve", -1);
                 S.uevtMoodAll(_event, false, "看见锁魂者在林边饮血猎兽");
                 local cls = bro.getFlags().get("PaleSoulbound");
-                local done = false;
-                if (cls == "blood" && S.uevtRemoveOne(_event, bro, ["trait.pale_ghost_sun_shy"]))
-                    done = true;
-                if (!done)
-                {
-                    local sig = cls == "blood" ? "sb_crimson_aristocrat" : "sb_barrow_frostbite";
-                    if (::Math.rand(1, 100) <= 65 && S.uevtGiveTrait(_event, bro, sig))
-                        done = true;
-                }
-                if (!done)
-                {
-                    S.uevtStat(_event, bro, "MeleeSkill", 3);
-                    S.uevtStat(_event, bro, "Initiative", 5);
-                }
+                if (cls!="blood" || !S.uevtRemoveOne(_event,bro,["trait.pale_ghost_sun_shy"]))
+                    S.uevtGiveTrait(_event,bro,[S.uevtSignature(bro),cls=="blood"?"sb_crimson_aristocrat":"sb_barrow_frostbite"],35);
                 return "你默许这头暗夜猎手享用战利品，同时以死灵黑气稳住腕间铜链。活人弟兄看得脊背发凉，可%soulbound%抬起头时，那股嗜血冷酷的杀伐气势已凌厉得叫人不敢直视。";
             }
         },
@@ -1682,7 +1315,6 @@ S.UndeadEvents.sb_crimson_hunt <- {
             Apply = function( _event )
             {
                 local bro = _event.m.Target;
-                S.uevtMark(bro, "sb_crimson_hunt");
                 S.uevtItem(_event, "supplies/cured_venison_item");
                 S.uevtAsset(_event, "money", ::Math.rand(70, 120));
                 S.uevtXP(_event, bro, 250);
@@ -1694,7 +1326,6 @@ S.UndeadEvents.sb_crimson_hunt <- {
             Apply = function( _event )
             {
                 local bro = _event.m.Target;
-                S.uevtMark(bro, "sb_crimson_hunt");
                 S.uevtStat(_event, bro, "MeleeDefense", 2);
                 S.uevtStat(_event, bro, "Bravery", 4);
                 S.uevtMoodAll(_event, true, "安心于导师牢牢锁住了凶悍的锁魂者");
@@ -1711,7 +1342,7 @@ S.UndeadEvents.sb_ancient_oath_echo <- {
     {
         if (S.uevtSinceVictory() > 36 && !::World.State.getPlayer().getTile().HasRoad)
             return 0;
-        local units = S.uevtSoulbounds(["legion", "knight", "hex"]).filter(@(_, bro) S.uevtCount(bro, "sb_ancient_oath_echo") < 2);
+        local units = S.uevtSoulbounds(["legion", "knight", "hex"]);
         return S.uevtWeight(_event, units, 8, ["trait.pale_sb_imperial_aegis", "trait.pale_sb_rusted_caparison", "trait.pale_sb_cursed_scripture", "trait.pale_skel_heavy_frame", "trait.pale_sb_cracked_shackle"], 2.2);
     },
     Options = [
@@ -1721,21 +1352,13 @@ S.UndeadEvents.sb_ancient_oath_echo <- {
             Apply = function( _event )
             {
                 local bro = _event.m.Target;
-                S.uevtMark(bro, "sb_ancient_oath_echo");
                 S.uevtAsset(_event, "tools", -6);
                 S.uevtAsset(_event, "money", -80);
                 if (!S.uevtRemoveOne(_event, bro, ["trait.pale_sb_cracked_shackle", "trait.pale_skel_heavy_frame"]))
                 {
                     local cls = bro.getFlags().get("PaleSoulbound");
                     local sig = cls == "legion" ? "sb_imperial_aegis" : (cls == "knight" ? "sb_rusted_caparison" : "sb_cursed_scripture");
-                    if (::Math.rand(1, 100) <= 65 && S.uevtGiveTrait(_event, bro, sig))
-                    {
-                    }
-                    else
-                    {
-                        S.uevtStat(_event, bro, "MeleeDefense", 3);
-                        S.uevtStat(_event, bro, "Hitpoints", 5);
-                    }
+                    S.uevtGiveTrait(_event,bro,[sig,S.uevtSignature(bro)],35);
                 }
                 return "你命人将那块古铜残章锤平铆进它的护胸与符环，顺带修补了多处暗裂。再站定列阵时，%soulbound%周身那股沉凝厚重的旧世威压仿佛彻底回到了巅峰。";
             }
@@ -1745,7 +1368,6 @@ S.UndeadEvents.sb_ancient_oath_echo <- {
             Apply = function( _event )
             {
                 local bro = _event.m.Target;
-                S.uevtMark(bro, "sb_ancient_oath_echo");
                 S.uevtXP(_event, bro, 350);
                 local living = S.uevtLiving(true);
                 if (living != null)
@@ -1762,7 +1384,6 @@ S.UndeadEvents.sb_ancient_oath_echo <- {
             Apply = function( _event )
             {
                 local bro = _event.m.Target;
-                S.uevtMark(bro, "sb_ancient_oath_echo");
                 S.uevtAsset(_event, "tools", ::Math.rand(6, 9));
                 if (::Math.rand(1, 100) <= 35)
                     S.uevtItem(_event, "loot/ancient_gold_coins_item");

@@ -273,7 +273,11 @@ S.snapshotBro <- function( _bro )
         try { traits.push(::IO.scriptFilenameByHash(trait.ClassNameHash)); } catch (e) {}
     }
     local flags = [];
-    foreach (key in this.RecallFlagKeys)
+    local savedKeys=clone this.RecallFlagKeys;
+    savedKeys.extend(["PaleEvt.StatPts","PaleEvt.LastGrowDay","PaleEvt.Keys"]);
+    if (_bro.getFlags().has("PaleEvt.Keys"))
+        foreach (k in ::split(_bro.getFlags().get("PaleEvt.Keys")," ")) savedKeys.push("PaleEvt."+k);
+    foreach (key in savedKeys)
         if (_bro.getFlags().has(key))
             flags.push(key + "=" + _bro.getFlags().get(key));
     local kills = 0;
