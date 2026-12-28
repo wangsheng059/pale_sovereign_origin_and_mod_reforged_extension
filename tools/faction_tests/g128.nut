@@ -105,7 +105,7 @@ mod.queue([">mod_msu",">mod_reforged",">mod_pale_sovereign",">mod_conquest",">mo
                 foreach (day in [100,125,150])
                 {
                     now=day;
-                    local n=0;
+                    local n=0, supported=0;
                     foreach (loc in ::World.EntityManager.getLocations())
                     {
                         if (!D.isEligibleScalingCamp(loc)) continue;
@@ -113,8 +113,22 @@ mod.queue([">mod_msu",">mod_reforged",">mod_pale_sovereign",">mod_conquest",">mo
                         loc.m.LastSpawnTime=-10000.0;
                         loc.createDefenders();
                         c.eq(loc.m.Resources,resource,"static resources restored");
+                        if (loc.getFaction()==::World.FactionManager.getFactionOfType(::Const.FactionType.Goblins).getID())
+                        {
+                            local bats=0, before=[];
+                            foreach (u in loc.getTroops())
+                            {
+                                before.push(u);
+                                if (u.Script.find("goblin_bat_rider")!=null || u.Script.find("goblin_sky_hunter")!=null) ++bats;
+                            }
+                            if (bats) ++supported;
+                            S.FlightContent.injectFactionAirSupport(loc);
+                            c.eq(loc.getTroops().len(),before.len(),"rechecking leaves size unchanged");
+                            foreach (i,tr in before) c.ok(loc.getTroops()[i]==tr,"rechecking leaves troops unchanged");
+                        }
                         ++n;
                     }
+                    c.ok(supported>0,"regenerated defenders retain bat eligibility on day "+day);
                     c.ok(n>8,"hostile camps");
                     F.D.Day=day;
                     recordFront(day);

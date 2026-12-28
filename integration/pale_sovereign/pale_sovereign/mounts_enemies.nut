@@ -2394,8 +2394,17 @@ mod.hook("scripts/entity/world/location", function(q)
     {
         local flags = null;
         try { flags = this.getFlags(); } catch (e) { flags = null; }
+        local previous = null;
         if (flags != null)
         {
+            // Air support belongs to one roster, not the whole lifetime of the camp.
+            // A refresh that retains any old troop is incremental and cannot roll twice.
+            if (flags.has("PaleFlightSpawnInjected") && !flags.has("FH_RosterID") && !flags.has("FH_ManagedFacility")
+                && this.isLocationType(::Const.World.LocationType.Lair) && !this.isLocationType(::Const.World.LocationType.Unique))
+            {
+                previous = {};
+                if (this.m.Troops != null) foreach (tr in this.m.Troops) if (tr != null) previous[tr] <- true;
+            }
             flags.remove(E.FlagDone);
             flags.remove(E.FlagTheme);
             flags.remove(E.FlagDay);
@@ -2408,6 +2417,14 @@ mod.hook("scripts/entity/world/location", function(q)
         E.BatchDepth = ::Math.max(0, E.BatchDepth - 1);
         if (caught != null)
             throw caught;
+
+        if (previous != null && this.m.Troops != null && this.m.Troops.len() > 0)
+        {
+            local fresh = true;
+            foreach (tr in this.m.Troops)
+                if (tr != null && tr in previous) { fresh = false; break; }
+            if (fresh) flags.remove("PaleFlightSpawnInjected");
+        }
 
         // Derive deterministic seed from CombatSeed + DefenderSpawnDay so S/L on the same day is stable,
         // while genuine defender respawns days later advance both day and seed cleanly.

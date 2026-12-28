@@ -935,13 +935,12 @@ FC.injectFactionAirSupport <- function( _party, _spawnListID = "" )
     try { flags = _party.getFlags(); } catch (e1) { flags = null; }
     if (flags != null && flags.has("PaleFlightSpawnInjected"))
         return;
-    if (flags != null)
-        flags.set("PaleFlightSpawnInjected", true);
-
     local troops = null;
     try { troops = _party.getTroops(); } catch (e2) { troops = null; }
     if (troops == null || troops.len() == 0)
         return;
+    if (flags != null)
+        flags.set("PaleFlightSpawnInjected", true);
 
     local days = FC.getWorldDays();
     local activeContract = null;
