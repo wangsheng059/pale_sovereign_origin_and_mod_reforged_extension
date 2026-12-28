@@ -34,7 +34,7 @@ F.unit <- function( h, role, mount = "", champ = false, token = "", index = 0, g
         Armor = "", Boss = this.isBoss(role), Champion = champ, Bloodline = false, Kind = h.Kind, Paid = {}, PaidAmount = 0, PoolID = "",
         SourceHubUID = h.UID, SourceOwnerUID = h.Owner, SourceEpoch = h.Epoch, Allocation = "stock", CavalryAllocationUID = "",
         HP = 1000, Body = 1000, Head = 1000, Durability = 1000, ArmorHP = 1000, Alive = true, InService = true, WoundedWing = false,
-        BackupCamel = role == "southern_vizier_general_boss", LastHit = -10, Elite = role == "paladin" || role == "mortar" || role == "spider" || mount in S.Mounts.Mounts && S.Mounts.Mounts[mount].Tier >= 3
+        BackupCamel = role == "southern_vizier_general_boss", LastHit = -10, Elite = role == "paladin" || role == "mortar" || role == "spider"
             || (mount in S.Mounts.Mounts && S.Mounts.Mounts[mount].Tier >= 3) };
 };
 F.chargeUnit <- function( h, u, price )
@@ -261,6 +261,7 @@ F.troop <- function( h, u, faction, party = null )
     t.Party <- party == null ? null : ::WeakTableRef(party);
     t.Variant <- "OriginalVariant" in u?u.OriginalVariant:d.Champion ? 1 : 0;
     t.Name <- "OriginalName" in u?u.OriginalName:"";
+    S.ChampionNames.roster(t,u,d);
     t.PaleMountDecided <- true;
     t.FH_UnitUID <- u.UID;
     t.FH_Profile <- d;

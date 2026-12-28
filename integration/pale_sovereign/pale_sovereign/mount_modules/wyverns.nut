@@ -83,10 +83,11 @@ FC.registerEntity <- function( _key, _name, _namePlural, _orientationIcon, _defa
 {
     if (!("EntityType" in ::Const))
         return null;
-    if (_troopDef != null && ("Variant" in _troopDef) && _troopDef.Variant > 0
-        && (!("NameList" in _troopDef) || _troopDef.NameList == null || typeof _troopDef.NameList != "array" || _troopDef.NameList.len() == 0))
+    if (_troopDef != null && "Variant" in _troopDef && _troopDef.Variant > 0 && !S.ChampionNames.fixed(_troopDef.Script)
+        && (_isBeast || !("NameList" in _troopDef) || typeof _troopDef.NameList != "array" || _troopDef.NameList.len()==0))
     {
-        _troopDef.NameList <- [_name];
+        _troopDef.NameList <- S.ChampionNames.catalog(_troopDef.Script);
+        _troopDef.TitleList <- null;
     }
     if (!(_key in ::Const.EntityType))
     {

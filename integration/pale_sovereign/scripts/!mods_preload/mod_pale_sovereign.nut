@@ -113,6 +113,7 @@
         "mounts_coffins",
         "mounts_raise",
         "mounts_enemies",
+        "champion_names",
         "mounts_ai",
         "mounts_ai_tactics",
         "mounts_ai_crusader",

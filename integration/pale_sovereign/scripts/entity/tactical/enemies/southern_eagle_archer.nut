@@ -27,5 +27,10 @@ this.southern_eagle_archer <- ::inherit("scripts/entity/tactical/human", {
         this.m.FH_Equipped = true;
         ::PaleSovereign.FH.equipUnit(this,this.m.FH_Kit);
     }
-    function makeMiniboss() { return false; }
+    function makeMiniboss()
+    {
+        if (this.m.IsMiniboss || !this.actor.makeMiniboss()) return false;
+        this.getSprite("miniboss").setBrush(this.getFlags().has("goblin") ? "bust_miniboss_greenskins" : "bust_miniboss");
+        return true;
+    }
 });

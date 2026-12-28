@@ -25,5 +25,10 @@ this.goblin_infantry_sapper <- ::inherit("scripts/entity/tactical/goblin", {
         this.m.FH_Equipped = true;
         ::PaleSovereign.FH.equipUnit(this,this.m.FH_Kit);
     }
-    function makeMiniboss() { return false; }
+    function makeMiniboss()
+    {
+        if (this.m.IsMiniboss || !this.actor.makeMiniboss()) return false;
+        this.getSprite("miniboss").setBrush(this.getFlags().has("goblin") ? "bust_miniboss_greenskins" : "bust_miniboss");
+        return true;
+    }
 });

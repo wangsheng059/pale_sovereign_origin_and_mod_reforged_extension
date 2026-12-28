@@ -58,6 +58,12 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             unit.setFaction(::Const.Faction.Enemy);
             stage = "spawned";
             unit.onSpawned();
+            if (_champion && unit.m.IsMiniboss && "ChampionNames" in ::PaleSovereign)
+            {
+                local registry=::PaleSovereign.ChampionNames;
+                if (!registry.fixed(_script) && !registry.skip(unit) && !registry.valid(unit.getNameOnly(),unit.getType()))
+                    note+=" missing champion name "+unit.getNameOnly();
+            }
             if (::isKindOf(unit, "human") && !unit.getSprite("head").HasBrush)
                 note += " no head";
             stage = _how[0];

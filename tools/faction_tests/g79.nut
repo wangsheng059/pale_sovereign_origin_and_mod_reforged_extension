@@ -65,6 +65,9 @@ mod.queue([">mod_msu",">mod_reforged",">mod_pale_sovereign",">mod_conquest",">mo
                         c.ok(F.setUpgrade(F.site(court),"spider"),"branch");
                     }
                     before.Epoch <- court.Epoch;
+                    before.ChampionNames <- {};
+                    foreach (fort in F.hubs()) foreach (u in fort.Roster)
+                        if (u.Champion && !u.Boss) before.ChampionNames[u.UID] <- F.troop(fort,u,::Const.Faction.Enemy).Name;
                     before.Seal <- D.Court.EverPacted;
                     before.Jobs <- {};
                     foreach (state in ["outbound","returning","delivered","returned","captured","lost"])
@@ -134,6 +137,15 @@ mod.queue([">mod_msu",">mod_reforged",">mod_pale_sovereign",">mod_conquest",">mo
                 local court=F.getHub("court"),n=F.getHub(before.North[0]);
                 c.eq(court.Route,route,"route");
                 c.eq(court.Epoch,before.Epoch,"epoch");
+                local same=0;
+                foreach (fort in F.hubs()) foreach (u in fort.Roster)
+                    if (u.UID in before.ChampionNames)
+                    {
+                        c.ok("ChampionName" in u && u.ChampionName!="" && u.ChampionName==before.ChampionNames[u.UID],"name on disk");
+                        c.eq(F.troop(fort,u,::Const.Faction.Enemy).Name,u.ChampionName,"name after reload");
+                        ++same;
+                    }
+                c.eq(same,before.ChampionNames.len(),"all names restored");
                 c.eq(D.Court.EverPacted,before.Seal,"sign");
                 c.eq(F.site(court).isAttackable(),route=="hostile","attackability");
                 if (route=="necropolis") c.ok(S.hasCapitalUpgrade("spider"),"upgrade preserved");
