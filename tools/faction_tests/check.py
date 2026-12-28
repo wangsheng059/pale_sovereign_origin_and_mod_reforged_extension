@@ -250,7 +250,7 @@ def run():
     {
         local extra=0;
         foreach (u in members) if (u.Role=="scout" && u.Mount=="pegasus") ++extra;
-        for (local i=n-1;i>=first && extra>0 && riders<n/2;--i)
+        for (local i=n-1;i>=first && extra>0 && riders<n*3/4;--i)
         {
             if (members[i].Mount!="" || members[i].Champion || members[i].Boss) continue;
             local old=members[i], u=this.unit(h,"scout","pegasus");

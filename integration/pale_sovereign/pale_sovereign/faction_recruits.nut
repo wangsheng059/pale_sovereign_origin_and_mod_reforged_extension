@@ -140,7 +140,7 @@ F.chargeNative <- function( ctx, p, extra=false )
             S.FlightContent.injectFactionAirSupport(p,ctx.Kind);
         flags.set("PaleFlightSpawnInjected",true);
         local troops=p.getTroops();
-        if (!ctx.Fixed) E.rollTroopArray(troops,{ Days=this.D.Day });
+        if (!ctx.Fixed) E.rollTroopArray(troops,{ Days=this.D.Day, RateMult=E.fieldMountRate(p) });
         authorized=this.authorizeRecruits(ctx,troops,tracked);
         if (!authorized)
         {

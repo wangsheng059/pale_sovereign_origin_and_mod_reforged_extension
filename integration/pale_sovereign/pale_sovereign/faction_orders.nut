@@ -120,10 +120,13 @@ F.roleCap <- function( h, k, tier, share, cost, field=100 )
         if (i>=2 && k<3) { mounts+=(pool=="BatBrood" || pool=="SanctumAerie")?(cost[pool]+1)/2:cost[pool]; continue; }
         local limit=row[i]*share*(k==2?150:100)/10000;
         if (pool=="BatBrood" || pool=="SanctumAerie") limit*=2;
+        else if (i>=2 && (h.Kind=="north" || h.Kind=="south")) limit=limit*3/2;
         if (i<2) limit=limit*(100+5*tier)*field/10000;
         if (cost[pool]>limit) return false;
     }
-    if (k<3 && mounts>(k==2?72:48)) return false;
+    local mountedAllowance=k==2?72:48;
+    if (h.Kind=="north" || h.Kind=="south") mountedAllowance=mountedAllowance*3/2;
+    if (k<3 && mounts>mountedAllowance) return false;
     return this.quote(h,cost);
 };
 F.readyRole <- function( h, u )
@@ -183,7 +186,7 @@ F.limits <- function( n, day, house="", mission="" )
     local r=this.period(day)[5], paired=(house=="court" && day>=45) || (house=="holy" && day>=65);
     if (mission=="scout" || mission=="wing_raid")
     {
-        local wing=::Math.min(n,paired?8:4);
+        local wing=::Math.min(n,paired?8:house=="north" || house=="south"?6:4);
         return [0,wing,wing];
     }
     if (mission=="wolves") return [::Math.min(n,6),0,::Math.min(n,6)];
@@ -194,7 +197,15 @@ F.limits <- function( n, day, house="", mission="" )
         air=::Math.min(n,air+1);
         total=::Math.min(n,total+1);
     }
-    return [n*r[0]/100,air,total];
+    local ground=n*r[0]/100;
+    if (house=="north" || house=="south")
+    {
+        // Scale each eligible slot type once, then apply their shared cap.
+        ground=(ground*3+1)/2;
+        air=(air*3+1)/2;
+        total=::Math.min(n,(total*3+1)/2);
+    }
+    return [ground,air,total];
 };
 F.template <- function( h, kind, n, tier = 0, share = 100 )
 {
@@ -277,7 +288,7 @@ F.template <- function( h, kind, n, tier = 0, share = 100 )
     {
         local extra=0;
         foreach (u in members) if (u.Role=="scout" && u.Mount=="pegasus") ++extra;
-        for (local i=n-1;i>=first && extra>0 && riders<n/2;--i)
+        for (local i=n-1;i>=first && extra>0 && riders<n*3/4;--i)
         {
             if (members[i].Mount!="" || members[i].Champion || members[i].Boss) continue;
             local u=this.unit(h,"scout","pegasus");
