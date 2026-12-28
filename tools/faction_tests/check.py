@@ -3,6 +3,7 @@ import argparse
 import json
 from pathlib import Path
 import sys
+import subprocess
 from datetime import datetime
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -12,6 +13,115 @@ import candidate
 import deploy
 
 suite = deploy.run_suite
+
+
+def map_plans(group):
+    """Share the real campaign boot path across switch masks and paired seeds."""
+    if group.startswith("g74m"):
+        offset = int(group[4:]) * 8
+        if not 0 <= offset < 128:
+            raise ValueError(group)
+        rows = [(n, "scenario.pale_sovereign", "CAVTESTG15") for n in range(offset, offset + 8)]
+    elif group.startswith("g75"):
+        configurations = {
+            "a": (127, "scenario.pale_sovereign"),
+            "b": (0, "scenario.pale_sovereign"),
+            "c": (127, "scenario.early_access"),
+            "d": (96, "scenario.cultists"),
+            "e": (7, "scenario.early_access"),
+        }
+        mask, scenario = configurations[group[3]]
+        offset = int(group[4:]) * 6
+        if not 0 <= offset < 30:
+            raise ValueError(group)
+        rows = [(mask, scenario, f"FHSEED{n:04}") for n in range(offset, offset + 6)]
+    else:
+        raise ValueError(group)
+    return ",\n".join(f'        {{Mask={mask},Scenario="{scenario}",Seed="{seed}"}}' for mask, scenario, seed in rows)
+
+
+def capture_group(group, timeout):
+    """Capture only the isolated launcher client on explicit test markers."""
+    import re
+    import threading
+    import time
+    stop = threading.Event()
+    frames = []
+    errors = []
+    original = suite.LOG_PATH.stat().st_mtime_ns if suite.LOG_PATH.exists() else None
+
+    def watch():
+        while not stop.wait(.12):
+            try:
+                if suite.LOG_PATH.stat().st_mtime_ns == original:
+                    continue
+                log = suite.LOG_PATH.read_text(encoding="utf8", errors="replace")
+            except OSError:
+                continue
+            for page in re.findall(r"\[CAV_PAIR\] scenario=screen_capture page=([a-zA-Z0-9_-]+)", log):
+                if page in frames:
+                    continue
+                frames.append(page)
+                cmd = ["pwsh", "-NoProfile", "-File", str(Path(__file__).with_name("capture_client.ps1")), "-Name", group + "_" + page]
+                try:
+                    subprocess.run(cmd, check=True, creationflags=subprocess.CREATE_NO_WINDOW, timeout=8)
+                except (OSError, subprocess.SubprocessError) as exc:
+                    errors.append(str(exc))
+
+    watcher = threading.Thread(target=watch, daemon=True)
+    watcher.start()
+    try:
+        verdict = suite.run_live_once(group, timeout, min(timeout, 115))
+    finally:
+        stop.set()
+        watcher.join()
+    expected = [p["page"] for p in verdict.get("pairs", []) if p["scenario"] == "screen_capture"]
+    verdict["capture_errors"] = errors
+    verdict["captures"] = frames
+    if errors or not frames or frames != expected:
+        verdict["rc"] = verdict["rc"] or 1
+    return verdict
+
+
+def disk_group(group, boot_path, output, timeout):
+    """Recycle only this campaign before the shared harness checks all existing files."""
+    from uuid import uuid4
+    key = "FHQA" + uuid4().hex[:20]
+    target = suite.SAVE_DIR / (key + ".sav")
+    if target.parent.resolve() != suite.SAVE_DIR.resolve() or target.exists():
+        raise RuntimeError("Isolated save path not free")
+    route = {"g79": "pact", "g79h": "hostile", "g79n": "necropolis", "g79b": "base", "g79o": "off"}[group]
+    data = boot_path.read_text(encoding="utf8").replace("g79", group)
+    data = data.replace('fname="FHQA_UNSET", route="pact"', f'fname="{key}", route="{route}"')
+    entry = output / "generated" / (group + ".nut")
+    entry.parent.mkdir(exist_ok=True)
+    entry.write_text(data, encoding="utf8")
+    suite.GROUPS[group] = {"file": str(entry), "title": "New game disk load " + route}
+    verify = suite.verify_protected_files
+    evidence = {}
+
+    def recycle():
+        if target.is_file() and target.resolve() == suite.SAVE_DIR.resolve() / target.name:
+            evidence["size"] = target.stat().st_size
+            evidence["sha256"] = build.file_sha(target)
+            suite.move_to_recycle_bin(target)
+            if target.exists():
+                raise RuntimeError("Isolated save remained in profile")
+
+    def check(before):
+        recycle()
+        return verify(before)
+
+    suite.verify_protected_files = check
+    try:
+        verdict = suite.run_live_once(group, timeout, min(timeout, 32))
+    finally:
+        suite.verify_protected_files = verify
+        recycle()
+    verdict["disk"] = evidence
+    if not evidence or not any(p.get("scenario") == "save_disk" for p in verdict.get("pairs", [])):
+        verdict["rc"] = verdict["rc"] or 1
+    return verdict
 
 
 def run():
@@ -44,6 +154,34 @@ def run():
         for group in args.groups:
             name = group
             path = Path(__file__).with_name(name + ".nut")
+            if group in ("g79h", "g79n", "g79b", "g79o"):
+                path = path.with_name("g79.nut")
+            if group == "g76":
+                revision = "b265ea74:integration/pale_sovereign/pale_sovereign/faction_orders.nut"
+                old = subprocess.check_output(["git", "show", revision], cwd=ROOT).decode("utf8")
+                method = old.split("F.template <- ", 1)[1].split("F.jointShare <-", 1)[0].strip()
+                text = path.read_text(encoding="utf8").replace("local baseline=null;", "local baseline=" + method)
+                path = output / "generated" / path.name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(text, encoding="utf8")
+            if group.startswith(("g74m", "g75")):
+                template = path.with_name("g74.nut").read_text(encoding="utf8")
+                begin = template.index("    local configs=[") + len("    local configs=[")
+                end = template.index("    ];", begin)
+                text = template[:begin] + "\n" + map_plans(group) + "\n" + template[end:]
+                path = output / "generated" / path.name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(text.replace("g74", group), encoding="utf8")
+            if group in ("g69", "g70", "g71"):
+                template = path.with_name("g68.nut").read_text(encoding="utf8")
+                text = template.replace("g68", group).replace("test_680", "test_" + group[1:] + "0").replace("finishCase(680,", "finishCase(" + group[1:] + "0,")
+                if group in ("g69", "g71"):
+                    text = text.replace("features=true", "features=false")
+                if group in ("g70", "g71"):
+                    text = text.replace("scenario.pale_sovereign", "scenario.early_access")
+                path = output / "generated" / path.name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(text, encoding="utf8")
             if path.exists():
                 suite.GROUPS[name] = {"file": str(path), "title": "Faction " + name}
             elif name in suite.GROUPS:
@@ -51,7 +189,12 @@ def run():
             else:
                 raise ValueError("Unknown test group " + name)
             print("Candidate", suite.digest(before), flush=True)
-            verdict = suite.run_live_once(name, args.timeout, min(args.timeout, 115))
+            if name in {"g79", "g79h", "g79n", "g79b", "g79o"}:
+                verdict = disk_group(name, path, output, args.timeout)
+            elif name in {"g77"}:
+                verdict = capture_group(name, args.timeout)
+            else:
+                verdict = suite.run_live_once(name, args.timeout, min(args.timeout, 115))
             assert before == suite.package_hashes()
             record = {"packages": before, "test": build.file_sha(path), "common": build.file_sha(suite.TESTS_DIR / "common.nut"),
                       "baseline": args.installed_baseline, "verdict": verdict}

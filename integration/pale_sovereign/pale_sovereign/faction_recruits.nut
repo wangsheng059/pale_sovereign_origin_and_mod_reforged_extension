@@ -160,7 +160,7 @@ F.chargeNative <- function( ctx, p, extra=false )
     }
     local g=known==null?{ UID=id, ID=p.getID(), Kind=ctx.Kind, Name=p.getName(), Source=h.UID, Owner=h.Owner, Epoch=h.Epoch,
         Target=h.ID, Destination=h.ID, Contributors=[h.UID], Members=[], Start=this.D.Day, Ends=this.D.Day+30,
-        LastMove=this.D.Day, LastTile=p.getTile().ID, Hours=0, State="native", Battle="", Cargo="", Facility="", PatrolRole="", OriginSize=0, Power=0, Objective="", Committed=false,
+        LastMove=this.D.Day, LastTile=this.worldTileKey(p.getTile()), Hours=0, State="native", Battle="", Cargo="", Facility="", PatrolRole="", OriginSize=0, Power=0, Objective="", Committed=false,
         Mission=ctx.Kind, Bonus=0, Allies=[], Part=0, StartPower=0, Recall=false, Native=true, Tier=0, CrisisEpoch=0, Intel=null, Chase=null, Limit=this.period(this.D.Day)[9] }:clone known;
     g.Members=clone g.Members;
     g.Members.extend(ctx.Members);
@@ -223,7 +223,7 @@ F.spawnFromTemplate <- function( h, kind, fac, tile, name, template, budget, eli
 };
 F.nativeIncrement <- function( party )
 {
-    if (this.IsPreSim || this.Loading || !this.Enabled) return false;
+    if (this.IsPreSim || this.Loading || !this.Enabled || party.isInCombat()) return false;
     local id=party.getFlags().get("FH_Group");
     if (id==null || !(id in this.D.Parties)) return false;
     local g=this.D.Parties[id], h=this.getHub(g.Source);
@@ -288,7 +288,9 @@ S.Mod.hook("scripts/entity/world/party",function(q)
 {
     q.onBeforeCombatStarted = @(__original) function()
     {
-        if (F.Enabled)
+        // startCombat calls both sides again when a third army joins an existing battle.
+        // The combat manager still holds each troop table by identity, including current HP.
+        if (F.Enabled && !this.isInCombat())
         {
             local id=this.getFlags().get("FH_Group");
             if (id!=null && id in F.D.Parties)

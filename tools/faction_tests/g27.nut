@@ -81,9 +81,10 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                 c.eq(F.claimItems(r),0,"no reissue");
                 c.ok(M.claimPending()>0,"mount claimed");
                 c.eq(F.D.Rewards["pending.mount"].State,"delivered","mark uid");
-                local flags=::new("scripts/tools/tag_collection");
-                F.save(flags);
-                c.ok(F.load(flags),"serialized rewards");
+
+                local saved=::MSU.Class.SerializationEmulator(::MSU.System.Serialization.SerializationMetaData);
+                F.save(saved);
+                c.ok(F.load(::MSU.Class.DeserializationEmulator(saved.getMetaData(),saved.getData())),"serialized rewards");
                 c.ok(!F.mountPrize("pending.mount","giant_spider"),"no replay");
             });
             done();

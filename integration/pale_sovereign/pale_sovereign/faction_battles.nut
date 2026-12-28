@@ -82,7 +82,12 @@ F.deploy <- function( s, r, p )
     foreach (u in this.battleList(h)) troops.push(this.troop(h,u,b.Team));
     this.Active = b;
     this.observe(h,this.takeSample());
-    p.Entities = this.prepareWaves(h,b,troops,this.playerCount(),0,0);
+    if (this.gateReady(h) && troops.len()>24)
+    {
+        b.Insider <- true;
+        b.Next=4;
+    }
+    p.Entities = this.prepareWaves(h,b,troops,this.playerCount(),0,0,"Insider" in b?24:32);
     p.FH_Scene <- b.Scene;
     return true;
 };
@@ -211,6 +216,11 @@ F.approveActor <- function( actor, d )
     local b = this.Active;
     if (b != null && d.UnitUID in b.Enlisted)
     {
+        if (!b.Started && "Insider" in b)
+        {
+            local target=this.getHub(b.Hub);
+            if (target!=null && target.Epoch==b.Epoch) target.GateUsed <- b.Epoch;
+        }
         b.Started = true;
         b.Actors[d.UnitUID] <- ::WeakTableRef(a);
         b.Outcomes[d.UnitUID] <- { ActorID = a.getID(), Role = d.Role, Boss = d.Boss, Mount = approved, Expected = d.Mount, Dead = false,

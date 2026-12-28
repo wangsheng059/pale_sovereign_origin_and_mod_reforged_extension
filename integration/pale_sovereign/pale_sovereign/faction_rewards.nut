@@ -1,5 +1,14 @@
 local S = ::PaleSovereign, F = S.FH, M = S.Mounts;
 F.Physical <- {};
+F.PendingPrizes <- {};
+F.NextPrizeCheck <- 0.0;
+F.Hooks.Rebind.push(function()
+{
+    F.PendingPrizes.clear();
+    F.NextPrizeCheck=0.0;
+    foreach (key,r in F.D.Rewards)
+        if (r.Kind=="asset" && r.State=="reserved_pending" && r.Released) F.PendingPrizes[key] <- true;
+});
 F.HolyItems <- [
     "weapons/legendary/pale_crusader_dawnstar_sword", "armor/legendary/pale_crusader_eternal_plate", "helmets/legendary/pale_crusader_eternal_helm",
     "weapons/legendary/pale_crusader_radiant_scepter", "armor/legendary/pale_crusader_cardinal_vestment", "helmets/legendary/pale_crusader_cardinal_tiara",
@@ -77,6 +86,7 @@ F.holdItem <- function( key, items, release = true )
 F.claimItems <- function( r )
 {
     if (r.State != "reserved_pending" || r.Kind != "asset" || !r.Released) return 0;
+    this.PendingPrizes[r.Key] <- true;
     local stash = ::World.Assets.getStash(), n = 0;
     foreach (part in r.Parts)
     {
@@ -90,6 +100,7 @@ F.claimItems <- function( r )
         ++n;
     }
     r.State = "delivered";
+    delete this.PendingPrizes[r.Key];
     return n;
 };
 F.collectPrizes <- function()
@@ -250,5 +261,18 @@ F.validHQWin <- function()
 };
 F.Hooks.Update.push(function()
 {
-    if (F.Physical.len() > 0 && F.Active == null && ::World.State.m.CombatProperties == null) F.collectPrizes();
+    if (F.PendingPrizes.len()==0 || F.Active!=null || ::World.State.m.CombatProperties!=null) return;
+    local now=::Time.getRealTimeF();
+    if (now<F.NextPrizeCheck && F.NextPrizeCheck-now<=0.5) return;
+    F.NextPrizeCheck=now+0.5;
+    local stash=::World.Assets.getStash();
+    if (stash==null || !stash.hasEmptySlot()) return;
+    foreach (key,_ in clone F.PendingPrizes)
+    {
+        if (!(key in F.D.Rewards)) { delete F.PendingPrizes[key]; continue; }
+        local r=F.D.Rewards[key];
+        if (r.State!="reserved_pending" || !r.Released) { delete F.PendingPrizes[key]; continue; }
+        F.claimItems(r);
+        if (!stash.hasEmptySlot()) break;
+    }
 });

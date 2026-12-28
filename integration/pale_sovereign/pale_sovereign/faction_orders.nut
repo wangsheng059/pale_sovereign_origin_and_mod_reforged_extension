@@ -197,6 +197,23 @@ F.template <- function( h, kind, n, tier = 0, share = 100 )
     local riders=0, grounded=0, air=0, first=kind=="tide"?4:0;
     if (kind=="scout" || kind=="wing_raid") limits=[0,::Math.min(n,4),::Math.min(n,4)];
     if (kind=="wolves") limits=[::Math.min(n,6),0,::Math.min(n,6)];
+    // Each trial changes one seat. Compute its net cost without repricing the full roster.
+    // Keep the final quote independent, so no provisional charge reaches a real ledger.
+    local cost=this.listCost(members,h), owner=this;
+    if (cost==null) return null;
+    local accept=function(i,u,partial=false)
+    {
+        local price=owner.priceUnit(h,u.Role=="hunter_champ"?"hunter":u.Role,u.Mount,u.Champion,u.Bloodline,u.Boss);
+        if (price==null) return false;
+        local net=clone cost;
+        foreach (key,v in members[i].Paid) net[key]-=v;
+        owner.plus(net,price.Cost);
+        if (!partial && !owner.roleCap(h,k,tier,share,net)) return false;
+        owner.chargeUnit(h,u,price);
+        cost=net;
+        members[i]=u;
+        return true;
+    };
     local counter=this.counterChoices(h,d), wanted=0;
     foreach (change in counter)
     {
@@ -207,9 +224,7 @@ F.template <- function( h, kind, n, tier = 0, share = 100 )
             if (!this.readyRole(h,u)) continue;
             local mounted=u.Mount!="" && u.Role!="spider", flying=mounted && S.Flight.isFlyingMount(u.Mount);
             if (mounted && (riders>=limits[2] || (flying?air>=limits[1]:grounded>=limits[0]))) continue;
-            local old=members[first];
-            members[first]=u;
-            if (!this.roleCap(h,k,tier,share,this.listCost(members,h))) { members[first]=old; continue; }
+            if (!accept(first,u)) continue;
             if (mounted) { ++riders; if (flying) ++air; else ++grounded; }
             ++wanted;
             ++first;
@@ -217,10 +232,7 @@ F.template <- function( h, kind, n, tier = 0, share = 100 )
     }
     if (this.D.Court.Faction=="spider" && h.Kind=="court" && d>100 && kind!="tide" && k==3 && first<n && this.operating(h,2))
     {
-        local old=members[first];
-        members[first]=this.unit(h,"spider","wild_giant_spider");
-        if (!this.roleCap(h,k,tier,share,this.listCost(members,h))) members[first]=old;
-        else ++first;
+        if (accept(first,this.unit(h,"spider","wild_giant_spider"))) ++first;
     }
     for (local i=first;i<n && riders<limits[2];++i)
     {
@@ -229,31 +241,27 @@ F.template <- function( h, kind, n, tier = 0, share = 100 )
         local spec=this.chooseRider(h,fly,fly?air:grounded,force,d,kind);
         if (spec==null && fly && grounded<limits[0]) { spec=this.chooseRider(h,false,grounded,force,d); fly=false; }
         if (spec==null) continue;
-        local u=this.unit(h,spec[0],spec[1]), old=members[i];
+        local u=this.unit(h,spec[0],spec[1]);
         if (!this.readyRole(h,u)) continue;
-        members[i]=u;
-        if (!this.roleCap(h,k,tier,share,this.listCost(members,h)))
+        if (!accept(i,u))
         {
-            if (kind=="scout" || kind=="wing_raid") { members[i]=old; continue; }
+            if (kind=="scout" || kind=="wing_raid") continue;
             local sub=fly ? { north=["scout","pegasus"],south=["eagle","desert_eagle"],court=["bat_rider","cave_bat"] }
                 : { north=["squire","nag"],south=["camel","camel"],court=["rider","dire_mount_wolf"] };
-            if (!(h.Kind in sub)) { members[i]=old; continue; }
+            if (!(h.Kind in sub)) continue;
             u=this.unit(h,sub[h.Kind][0],sub[h.Kind][1]);
-            members[i]=u;
-            if (!this.readyRole(h,u) || !this.roleCap(h,k,tier,share,this.listCost(members,h))) { members[i]=old; continue; }
+            if (!this.readyRole(h,u) || !accept(i,u)) continue;
         }
         ++riders;
         if (fly) ++air; else ++grounded;
     }
     if ((kind=="scout" || kind=="wing_raid") && air==0 || kind=="wolves" && grounded==0) return null;
-    local cost = this.listCost(members,h);
     if (h.Kind=="south" && !this.roleCap(h,k,tier,share,cost))
     {
         for (local i=n-1; i>=first && !this.roleCap(h,k,tier,share,cost); --i)
         {
             if (members[i].Mount!="" || members[i].Role=="eagle") continue;
-            members[i]=this.unit(h,"aux");
-            cost=this.listCost(members,h);
+            if (!accept(i,this.unit(h,"aux"),true)) return null;
         }
     }
     if (!this.roleCap(h,k,tier,share,cost)) return null;
@@ -262,6 +270,17 @@ F.template <- function( h, kind, n, tier = 0, share = 100 )
     local raw = power * mult + power * tier * 0.05;
     local scaled = S.isActive() ? S.Difficulty.applySoftCap(power,raw,"party") : { Effective=raw, BonusChamp=0, TemperTier=0 };
     local upgrades=this.EliteLine[h.Kind], changes=0, promoted=false;
+    local powers=[];
+    if (tier>0) foreach (u in members) powers.push(this.rolePower(h,u));
+    local promote=function(i,u)
+    {
+        local value=owner.rolePower(h,u), sum=0.0;
+        // Preserve the original floating-point addition order at budget boundaries.
+        foreach (j,p in powers) sum+=i==j?value:p;
+        if (sum>scaled.Effective || !accept(i,u)) return false;
+        powers[i]=value;
+        return true;
+    };
     for (local i=n-1;i>=0 && changes<tier;--i)
     {
         local old=members[i];
@@ -269,9 +288,12 @@ F.template <- function( h, kind, n, tier = 0, share = 100 )
         local u=this.unit(h,upgrades[old.Role]);
         if (tier>=2 && !promoted && scaled.BonusChamp==0) u.Champion=true;
         if (!this.readyRole(h,u)) continue;
-        members[i]=u;
-        if (u.Champion && (this.formationPower(members)>scaled.Effective || !this.roleCap(h,k,tier,share,this.listCost(members,h)))) u.Champion=false;
-        if (this.formationPower(members)>scaled.Effective || !this.roleCap(h,k,tier,share,this.listCost(members,h))) { members[i]=old; continue; }
+        if (!promote(i,u))
+        {
+            if (!u.Champion) continue;
+            u.Champion=false;
+            if (!promote(i,u)) continue;
+        }
         promoted = promoted || u.Champion;
         ++changes;
     }
@@ -389,7 +411,7 @@ F.launchPlan <- function( plan )
     g.CrisisEpoch <- plan.Crisis && "Epoch" in this.D.Crises ? this.D.Crises.Epoch : 0;
     g.StartPower=plan.Power;
     g.Power=plan.Power;
-    g.Ends=this.D.Day+(plan.Class>=3?26:14);
+    g.Ends=this.journeyLimit(g,plan.Class>=3?26:14);
     g.Tier <- plan.Tier;
     g.Limit <- this.period(this.D.Day)[9];
     g.Chase <- null;

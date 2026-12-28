@@ -293,10 +293,9 @@ F.refreshLocation <- function( h )
     if (!h.Frozen)
         foreach (u in h.Roster)
             if (this.present(h,u)) troops.push(this.troop(h,u,s.getFaction(),s));
-    s.m.Troops = troops;
+    this.publishTroops(s,troops);
     s.m.IsSpawningDefenders = false;
     s.m.IsDespawningDefenders = false;
-    s.updateStrength();
 };
 F.Hooks.Rebind.push(function()
 {

@@ -394,17 +394,45 @@ F.finishJobBattle <- function( v,b,result )
     }
     return this.closeAgreement(j,"success",pct,relation,false,extra);
 };
-F.onQuestCapture <- function( target, reason )
+F.captureDestination <- function( user,target )
 {
-    if (!this.Enabled || this.D.Encounter==null || this.D.Encounter.Key!="G4" || target==null || ::MSU.isNull(target)) return;
-    local b=this.D.Encounter, id=target.getFlags().get("FH_TaskUnit");
-    if (id==null || !(id in b.Entered) || target.getID()!=b.Entered[id] || "CapturedBat" in b) return;
+    if (!this.Enabled || this.D.Encounter==null || this.D.Encounter.Key!="G4" || user==null || target==null || ::MSU.isNull(target)) return null;
+    local b=this.D.Encounter,id=target.getFlags().get("FH_TaskUnit");
+    if (id==null || !(id in b.Entered) || target.getID()!=b.Entered[id] || "CapturedBat" in b) return null;
     foreach (u in b.Units)
         if (u.UID==id && "Script" in u && u.Script.find("vampiric_bat")!=null)
-        {
-            b.CapturedBat <- id;
-            b.Deaths[id] <- true;
-        }
+            return { Battle=b.UID,Target=target.getID(),Unit=id,User=user,Before=user.getItems().getItemAtSlot(::Const.ItemSlot.Accessory),
+                Stash=clone ::World.Assets.getStash().getItems() };
+    return null;
+};
+F.onQuestCapture <- function( target,reason,proof )
+{
+    if (!this.Enabled || this.D.Encounter==null || proof==null) return false;
+    local b=this.D.Encounter;
+    if (b.Key!="G4" || b.UID!=proof.Battle || "CapturedBat" in b || !(proof.Unit in b.Entered) || b.Entered[proof.Unit]!=proof.Target) return false;
+    // Hand in exactly the new live catch. Never consume an older pet of the same species.
+    local gear=proof.User.getItems(), stash=::World.Assets.getStash(), slot=::Const.ItemSlot.Accessory;
+    local prize=gear.getItemAtSlot(slot);
+    if (prize!=null && prize!=proof.Before && "getType" in prize)
+    {
+        gear.unequip(prize);
+        if (gear.getItemAtSlot(slot)==prize) return false;
+        if (stash.getItems().find(prize)!=null) stash.remove(prize);
+    }
+    else
+    {
+        prize=null;
+        foreach (v in stash.getItems())
+            if (v!=null && proof.Stash.find(v)==null && "getType" in v) {prize=v;break;}
+        if (prize==null) return false;
+        stash.remove(prize);
+    }
+    if (stash.getItems().find(prize)!=null) return false;
+    b.CapturedBat <- proof.Unit;
+    b.CaptureMethod <- reason;
+    b.Deaths[proof.Unit] <- true;
+    ::Tactical.EventLog.log("捕获的吸血巨蝠已交给王庭驯兽手。");
+    return true;
 };
 F.releaseMother <- function( b )
 {

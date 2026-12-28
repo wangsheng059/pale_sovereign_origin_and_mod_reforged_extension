@@ -1264,6 +1264,30 @@ FC.buildFlamewingRoamerSpec <- function( _days = null )
     };
 };
 
+// Use the native undated roam order, so a surviving discovered party keeps moving.
+// Native beast cleanup and the action-level population cap remain authoritative.
+FC.orderInHabitat <- function( party, species )
+{
+    local tt=::Const.World.TerrainType;
+    local habitats={
+        wild_wyvern=[tt.Swamp,tt.Forest,tt.LeaveForest,tt.AutumnForest,tt.Hills],
+        wild_gryphon=[tt.Mountains,tt.Hills,tt.Tundra,tt.Snow,tt.SnowyForest],
+        frost_eagle=[tt.Mountains,tt.Tundra,tt.Snow,tt.SnowyForest,tt.Hills],
+        marsh_brood=[tt.Swamp,tt.LeaveForest,tt.Forest,tt.AutumnForest],
+        desert=[tt.Desert,tt.Oasis,tt.Steppe],
+        wild_eagle=[tt.Plains,tt.Desert,tt.Oasis,tt.Mountains,tt.Hills,tt.Steppe]
+    };
+    local roam=::new("scripts/ai/world/orders/roam_order");
+    roam.setNoTerrainAvailable();
+    local terrain=species in habitats ? habitats[species] : habitats.desert;
+    foreach (t in terrain) roam.setTerrain(t,true);
+    if ("Badlands" in tt && terrain.find(tt.Desert)!=null) roam.setTerrain(tt.Badlands,true);
+    roam.setTerrain(party.getTile().Type,true);
+    party.setUsingGlobalVision(false);
+    party.setLooting(false);
+    party.getFlags().set("PaleHabitat",species);
+    party.getController().addOrder(roam);
+};
 FC.trySpawnFlamewingRoamer <- function( _faction, _tile, _days = null, _forceRoll = false )
 {
     if (_faction == null || _tile == null || !("BPFlamewingWyvernBoss" in ::Const.World.Spawn.Troops))
@@ -1291,10 +1315,7 @@ FC.trySpawnFlamewingRoamer <- function( _faction, _tile, _days = null, _forceRol
             ::Const.World.Common.addTroop(party, { Type = ::Const.World.Spawn.Troops[tk] }, false, 0);
     }
     party.updateStrength();
-    local roam = ::new("scripts/ai/world/orders/roam_order");
-    roam.setAllTerrainAvailable();
-    roam.setTime(::World.getTime().SecondsPerDay * 2.0);
-    party.getController().addOrder(roam);
+    this.orderInHabitat(party,"flamewing_roamer");
     return party;
 };
 
@@ -1350,6 +1371,31 @@ FC.pickWeightedRoamerCandidate <- function( _pool, _roll = null )
 
 // Wild flying beast world roamers (55% trigger rate, zero extra-party cap, zero Flamewing active cap, weighted multi-candidate terrain pool).
 // A rare independent marsh encounter. Never add a giant spider to the forest pool.
+// Keep army rolls and event encounters separate from the ecology of world roamers.
+FC.habitatPool <- function( tile, day, size=null )
+{
+    if (tile==null || tile.HasRoad || tile.IsOccupied) return [];
+    if (size==null) size=::World.getMapSize();
+    local tt=::Const.World.TerrainType, t=tile.Type, x=tile.SquareCoords.X, y=tile.SquareCoords.Y;
+    local north=y*100>=size.Y*60, fringe=x*100>=size.X*62 || x*100<size.X*17 || y*100>=size.Y*84;
+    local woods=t==tt.Forest || t==tt.AutumnForest || t==tt.LeaveForest;
+    local desert=t==tt.Desert || t==tt.Oasis || "Badlands" in tt && t==tt.Badlands;
+    local isolated=true;
+    for (local i=0;i<6;++i) if (tile.hasNextTile(i) && tile.getNextTile(i).HasRoad) { isolated=false;break; }
+    local pool=[];
+    foreach (candidate in this.buildFlyingRoamerCandidates(t,day))
+    {
+        switch(candidate.ID)
+        {
+            case "wild_wyvern": if (!isolated || t!=tt.Swamp && !(fringe && woods)) continue; break;
+            case "wild_gryphon": if (!north || !isolated) continue; break;
+            case "flamewing_roamer": if (!desert || !isolated || y*100>=size.Y*40) continue; break;
+            case "wild_eagle": if (t==tt.Plains && !fringe) continue; break;
+        }
+        pool.push(candidate);
+    }
+    return pool;
+};
 FC.rareMarshPack <- function( tile,day,draw )
 {
     return tile!=null && day>=60 && draw<=8 && tile.Type==::Const.World.TerrainType.Swamp;
@@ -1372,9 +1418,7 @@ FC.spawnMarshBrood <- function( faction,tile,day )
     local n=::Math.rand(2,4);
     for (local i=0;i<n;++i) ::Const.World.Common.addTroop(pack,{Type=troops.Spider},false,0);
     pack.updateStrength();
-    local roam=::new("scripts/ai/world/orders/roam_order");
-    roam.setTime(::World.getTime().SecondsPerDay*2.0);
-    pack.getController().addOrder(roam);
+    this.orderInHabitat(pack,"marsh_brood");
     return pack;
 };
 
@@ -1392,13 +1436,16 @@ mod.hook("scripts/factions/actions/send_beast_roamers_action", function(q)
                 return;
 
             local TT = ::Const.World.TerrainType;
-            local tile = _faction.getTileToSpawnLocation(80, [TT.Ocean, TT.Shore], 8, 20, 10, 4, 4);
+            if (_faction.getUnits().len()>=15+(::Const.DLC.Desert?3:0)) return;
+            if ("FH" in S && (S.FH.Creating || S.FH.IsPreSim)) return;
+            local tile = this.getTileToSpawnLocation(16, [TT.Ocean, TT.Shore], 8, 32, 1000, 4, 4);
+            if (tile!=null && (tile.IsOccupied || tile.HasRoad || this.getDistanceToNextAlly(tile)<6)) return;
             if (tile == null)
                 return;
 
-            if (tile.Type==TT.Swamp && FC.rareMarshPack(tile,days,::Math.rand(1,100)) && FC.spawnMarshBrood(_faction,tile,days)!=null) return;
+            if (!tile.HasRoad && !tile.IsOccupied && tile.Type==TT.Swamp && FC.rareMarshPack(tile,days,::Math.rand(1,100)) && FC.spawnMarshBrood(_faction,tile,days)!=null) return;
             if (!F.isEnabled()) return;
-            local pool = FC.buildFlyingRoamerCandidates(tile.Type, days);
+            local pool = "FH" in S && S.FH.Enabled ? FC.habitatPool(tile,days) : FC.buildFlyingRoamerCandidates(tile.Type,days);
             local picked = FC.pickWeightedRoamerCandidate(pool);
             if (picked == null)
                 return;
@@ -1477,10 +1524,7 @@ mod.hook("scripts/factions/actions/send_beast_roamers_action", function(q)
                     ::Const.World.Common.addTroop(party, { Type = ::Const.World.Spawn.Troops[tk] }, false, 0);
             }
             party.updateStrength();
-            local roam = ::new("scripts/ai/world/orders/roam_order");
-            roam.setAllTerrainAvailable();
-            roam.setTime(::World.getTime().SecondsPerDay * 2.0);
-            party.getController().addOrder(roam);
+            FC.orderInHabitat(party,picked.ID);
         }
         catch (eRoam)
         {

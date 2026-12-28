@@ -100,7 +100,7 @@ F.uiExecuteDirective <- function( m,j,v,label,choice,house="" )
 {
     local body=this.Goals[j.Key];
     if (house!="") body+="\n获胜后由"+this.Houses[house]+"掌权，30 天内不能再次政变。";
-    if (j.Key=="G4") body+="\n活捉一只任务巨蝠。击杀所有巨蝠会让任务失败。";
+    if (j.Key=="G4") body+="\n首只成功收服的任务巨蝠将直接交给驯兽手。击杀所有巨蝠会让任务失败。";
     if (j.Key=="G5") body+="\n两队互相敌对。避免战团被双方夹击。";
     local r=this.uiLine(m,j.Key+"."+choice,label,"第 "+j.End+" 天前完成",body,"contracts");
     r.art=this.jobBanner(j.Key);

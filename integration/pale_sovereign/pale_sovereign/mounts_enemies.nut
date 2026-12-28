@@ -2396,7 +2396,18 @@ mod.hook("scripts/entity/tactical/tactical_entity_manager", function(q)
 
     q.setupEntity = @(__original) function( _e, _t )
     {
-        local ret = __original(_e, _t);
+        local team=_t.Faction, ret=null;
+        // Resolve equipment heraldry against the real house. Scripted battles can use
+        // PlayerAnimals or Enemy for allegiance, neither of which owns a noble banner.
+        if ("FH_Profile" in _t && _t.FH_Profile.Kind=="north" && team!=_t.FH_Profile.Origin)
+        {
+            _t.Faction=_t.FH_Profile.Origin;
+            try { ret=__original(_e,_t); }
+            catch (ex) { _t.Faction=team; throw ex; }
+            _t.Faction=team;
+            _e.setFaction(team);
+        }
+        else ret=__original(_e,_t);
         // When spawned outside full battle initMap (e.g. scripted mid-battle reinforcement or direct test),
         // activate right after Callback + makeMiniboss + assignRandomEquipment finish.
         if ("FH_Profile" in _t && "FH" in S && "approveActor" in S.FH)

@@ -2134,10 +2134,10 @@ R.saveCoffinMount <- function( _item, _record )
 };
 
 // Commit post-capture bookkeeping ONLY after tame or bind has definitively succeeded.
-R.finalizeCaptureSuccess <- function( _target, _reason, _wasMounted, _origMountUID )
+R.finalizeCaptureSuccess <- function( _target, _reason, _wasMounted, _origMountUID, _proof = null )
 {
     _target = this.unwrap(_target);
-    if ("FH" in S && S.FH.Enabled) S.FH.onQuestCapture(_target,_reason);
+    if (_proof!=null) S.FH.onQuestCapture(_target,_reason,_proof);
     local b = this.battle();
     local targetID = this.getActorID(_target);
     if (targetID != null)
@@ -2429,9 +2429,10 @@ if (::BGP.HasAC && "NecroPet" in ::BGP)
             local wasMounted = state != null && state.Riding;
             local origUID = state != null && state.Record != null ? state.Record.UID : "";
 
+            local proof=S.FH.captureDestination(_user,target);
             local ok = __original(_user, _targetTile);
             if (ok)
-                R.finalizeCaptureSuccess(target, "bind", wasMounted, origUID);
+                R.finalizeCaptureSuccess(target, "bind", wasMounted, origUID, proof);
             return ok;
         };
     });
@@ -2473,13 +2474,14 @@ if (::BGP.HasAC && "NecroPet" in ::BGP)
             local wasMounted = state != null && state.Riding;
             local origUID = state != null && state.Record != null ? state.Record.UID : "";
 
+            local proof=S.FH.captureDestination(_user,target);
             local ret = __original(_user, _targetTile);
 
             // AC marks tamed target !isAlive() and removes it from map ONLY when the roll succeeds.
             local captured = false;
             try { captured = !target.isAlive(); } catch (e) { captured = false; }
             if (captured)
-                R.finalizeCaptureSuccess(target, "tame", wasMounted, origUID);
+                R.finalizeCaptureSuccess(target, "tame", wasMounted, origUID, proof);
             return ret;
         };
     });

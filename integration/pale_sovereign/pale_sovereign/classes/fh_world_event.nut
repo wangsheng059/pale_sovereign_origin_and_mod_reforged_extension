@@ -10,7 +10,13 @@ this.fh_world_event <- ::inherit("scripts/events/event", {
             function start( e )
             {
                 local f=::PaleSovereign.FH, k=e.m.FH_Key, link=e.m.FH_Link, spec=f.Stories[k];
-                this.Text="[img]gfx/ui/events/pale/fh_"+f.storyArt(spec.Art)+".jpg[/img]"+spec.Body;
+                local body=spec.Body;
+                if (k=="E5")
+                {
+                    local home=link==null?null:f.getHub(link.Home);
+                    body=::MSU.String.replace(body,"{citadel}",home!=null?home.Name:"北方主堡");
+                }
+                this.Text="[img]gfx/ui/events/pale/fh_"+f.storyArt(spec.Art)+".jpg[/img]"+body;
                 this.Options.clear();
                 if (link!=null)
                 {

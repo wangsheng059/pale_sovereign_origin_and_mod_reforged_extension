@@ -235,8 +235,8 @@
         if (old !== u.view) u.detail = u.history[u.view].detail;
         if (m.focus) u.history[u.view].id = m.focus;
         u.root.find(".fh-day").text("第 " + m.day + " 天");
-        u.root.find(".fh-title").text("战区军情  ·  " + m.title);
-        u.root.find(".fh-total").text("待办 " + m.todo + "   /   " + m.cash + " 克朗");
+        u.root.find(".fh-title").text(m.title ? "战区军情　／　" + m.title : "战区军情");
+        u.root.find(".fh-total").text("待办 " + m.todo + "　　" + m.cash + " 克朗");
         for (i = 0; i < m.tabs.length; ++i) {
             tab = m.tabs[i];
             menu += '<div data-do="tab" data-arg="' + text(tab[0]) + '" class="fh-tab' + (tab[0] === m.page ? " fh-on" : "") +

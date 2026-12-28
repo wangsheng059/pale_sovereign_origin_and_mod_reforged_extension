@@ -10,7 +10,8 @@ F.SpawnCtx <- null;
 F.HubChildren <- {};
 F.HubLocationAdapter <- {};
 F.HubAdapter <- {};
-F.Hooks <- { Day = [], Update = [], Rebind = [], Ownership = [], Damage = [], Init = [] };
+F.LiveHour <- -1;
+F.Hooks <- { Day = [], Hour = [], Update = [], Rebind = [], Ownership = [], Damage = [], Init = [] };
 F.reset <- function()
 {
     this.Enabled = false;
@@ -21,7 +22,8 @@ F.reset <- function()
     this.LastNearby = -1;
     this.D = null;
     this.HubChildren.clear();
-    if ("Physical" in this) this.Physical.clear();
+    this.LiveHour=-1;
+    if ("Physical" in this) { this.Physical.clear();this.PendingPrizes.clear();this.NextPrizeCheck=0.0; }
     if ("StockAssets" in this) { this.StockAssets.clear(); this.ShopCtx=null; }
     if ("clearUI" in this) this.clearUI();
 };
@@ -130,6 +132,16 @@ F.ownerChanged <- function( town, tx, step )
     this.changeOwner(h, tx);
     foreach (fn in this.Hooks.Ownership) fn(h, tx);
 };
+F.citadelName <- function( label )
+{
+    local name=::strip(label), house="家族", keep="主堡";
+    if (name.len()>=keep.len() && name.slice(name.len()-keep.len())==keep)
+        name=::strip(name.slice(0,name.len()-keep.len()));
+    if (name.find(house)==0) name=::strip(name.slice(house.len()));
+    if (name.len()>=house.len() && name.slice(name.len()-house.len())==house)
+        name=::strip(name.slice(0,name.len()-house.len()));
+    return name+house+keep;
+};
 F.addHub <- function( kind, uid, s, owner )
 {
     if (this.getHub(uid) != null || s == null || s.getFlags().get("IsPlayerBase") == true) return null;
@@ -142,7 +154,7 @@ F.addHub <- function( kind, uid, s, owner )
     if (kind == "north")
     {
         local name = ::World.FactionManager.getFaction(owner).getName();
-        h.Name = name + (name.find("家族") == null ? "家族主堡" : "主堡");
+        h.Name = this.citadelName(name);
     }
     if (kind == "court") h.Name = "地精王庭";
     f.set("FH_UID", uid);
@@ -249,6 +261,7 @@ F.ensureHoly <- function()
 };
 F.rebind <- function()
 {
+    this.LiveHour=-1;
     this.HubChildren.clear();
     foreach (h in this.hubs())
     {
@@ -288,22 +301,28 @@ F.tick <- function()
         }
         this.D.LastDay = this.D.Day;
     }
+    local hour=this.D.Day*24+::World.getTime().Hours;
+    if (this.LiveHour!=hour)
+    {
+        foreach (fn in this.Hooks.Hour) fn();
+        this.LiveHour=hour;
+    }
     foreach (fn in this.Hooks.Update) fn();
 };
-F.save <- function( flags )
+F.save <- function( stream )
 {
-    if (this.D == null || !this.Enabled) return;
+    if (this.D==null || !this.Enabled) return;
     this.syncGoods();
-    flags.set("FH.Schema", this.Version);
-    S.MSU.Serialization.flagSerialize("FH.World.1", this.D, flags);
+    // World.Flags has a U16 entry count. A roster already needs more than 65,535
+    // flag entries on day one. Write the typed tree directly to the campaign stream.
+    ::MSU.Serialization.serialize(this.D,stream);
 };
-F.load <- function( flags )
+F.load <- function( stream )
 {
-    if (flags.getAsInt("FH.Schema") != this.Version) return false;
-    local state = S.MSU.Serialization.flagDeserialize("FH.World.1", null, null, flags);
-    if (state == null || state.Schema != this.Version) return false;
-    this.D = state;
-    this.Enabled = true;
+    local state=::MSU.Serialization.deserialize(stream);
+    if (state==null || state.Schema!=this.Version) throw "Invalid faction campaign stream";
+    this.D=state;
+    this.Enabled=true;
     return true;
 };
 S.Mod.hook("scripts/factions/faction_manager", function(q)
@@ -334,9 +353,13 @@ S.Mod.hook("scripts/states/world_state", function(q)
     };
     q.onSerialize = @(__original) function( _out )
     {
-        F.save(::World.Flags);
+        ::World.Flags.set("FH.CampaignData",F.Enabled && F.D!=null);
         local value = __original(_out);
-        if (F.Enabled) F.writePhysical(_out);
+        if (F.Enabled && F.D!=null)
+        {
+            F.save(_out);
+            F.writePhysical(_out);
+        }
         return value;
     };
     q.onDeserialize = @(__original) function( _in )
@@ -347,7 +370,7 @@ S.Mod.hook("scripts/states/world_state", function(q)
         try { result = __original(_in); }
         catch (e) { F.Loading = false; throw e; }
         F.Loading = false;
-        if (F.load(::World.Flags))
+        if (::World.Flags.get("FH.CampaignData")==true && F.load(_in))
         {
             F.readPhysical(_in);
             F.rebind();

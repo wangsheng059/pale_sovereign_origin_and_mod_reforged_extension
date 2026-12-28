@@ -517,4 +517,9 @@ F.lampOutcome <- function( j )
         no_survivor="无人幸存，无法取得口供。",source_lost="源头营地已被摧毁。",expired="追查时限已过。",invalid="这条路线已中断。"};
     return j.Outcome in messages?messages[j.Outcome]:"";
 };
-F.Hooks.Update.push(@() F.lampTick());
+F.Hooks.Update.push(function()
+{
+    // Hours advance independently of frame rate. Allow nearby notices between hourly steps.
+    if (F.D.Cases.len()==0 || F.D.Day<31 || !F.lampsOn()) return;
+    if (!("Lantern" in F.D) || F.D.Lantern.Last!=F.lampHours() || ::Time.getFrame()%12==0) F.lampTick();
+});

@@ -57,7 +57,9 @@ F.goHome <- function( g, party )
     g.Ends=this.D.Day+24;
     if (party==null || ::MSU.isNull(party)) return false;
     this.markCompany(g,party);
-    return this.route(party,s.getTile());
+    local ok=this.route(party,s.getTile(),g);
+    if (ok) g.Ends=this.journeyLimit(g,24);
+    return ok;
 };
 F.settleParty <- function( h, g, party )
 {
@@ -268,7 +270,6 @@ F.militaryDay <- function( h, d )
         h.Plan=null;
     foreach (id,plan in clone this.D.Plans)
         if (plan.Source==h.UID && plan.Day<=d) this.launchPlan(plan);
-    if (h.Kind=="holy" && "patrolDay" in this) this.patrolDay(h,d);
     if (d>=h.Due.Supply && h.Kind!="court")
     {
         h.Due.Supply=d+10;
@@ -365,7 +366,7 @@ F.militaryDay <- function( h, d )
         this.prepareTreasury(h,target,h.Due.Expedition);
 };
 F.Hooks.Day.push(@(h,d) F.militaryDay(h,d));
-F.Hooks.Update.push(function()
+F.Hooks.Hour.push(function()
 {
     if (::World.getTime().IsDaytime || F.D.Day<45 || !S.Flight.isEnabled()) return;
     local h=F.getHub("court");

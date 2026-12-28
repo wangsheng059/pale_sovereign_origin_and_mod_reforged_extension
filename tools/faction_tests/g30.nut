@@ -76,9 +76,10 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                     if (n==70 || n==150)
                     {
                         D.LastDay=D.Day;
-                        local flags=::new("scripts/tools/tag_collection");
-                        F.save(flags);
-                        c.ok(F.load(flags),"day snapshot");
+
+                        local saved=::MSU.Class.SerializationEmulator(::MSU.System.Serialization.SerializationMetaData);
+                        F.save(saved);
+                        c.ok(F.load(::MSU.Class.DeserializationEmulator(saved.getMetaData(),saved.getData())),"day snapshot");
                         F.rebind();
                         D=F.D;
                     }

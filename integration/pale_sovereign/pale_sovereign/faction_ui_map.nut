@@ -24,6 +24,85 @@ F.uiDayWatch <- function( h,d )
     foreach (key,n in h.Balance) { h.Delta[key] <- n-h.Yesterday[key];h.Yesterday[key]=n; }
 };
 F.Hooks.Day.push(@(h,d) F.uiDayWatch(h,d));
+F.batScouts <- function()
+{
+    local out=[],h=this.getHub("court");
+    if (!this.canCourt("monopoly","bat") || !this.courtAlive() || !S.Flight.isEnabled() || !this.operating(h,0)) return out;
+    local fac=::World.FactionManager.getFaction(h.Owner);
+    if (fac==null) return out;
+    foreach (p in fac.getUnits())
+    {
+        if (p==null || ::MSU.isNull(p) || !p.isAlive() || !p.isParty() || p.isInCombat()) continue;
+        foreach (t in p.getTroops())
+        {
+            if (t.Script!="scripts/entity/tactical/enemies/goblin_bat_rider" && t.Script!="scripts/entity/tactical/enemies/goblin_sky_hunter" &&
+                !("FH_Profile" in t && (t.FH_Profile.Mount=="sky_hunter_bat" || t.FH_Profile.Mount=="cave_bat"))) continue;
+            out.push(p);
+            break;
+        }
+    }
+    return out;
+};
+F.aerialSource <- function( p,scouts,eagles,limit )
+{
+    local t=p.getTile();
+    if (eagles && (t.SquareCoords.Y<limit || this.dune(t))) return "葬鹰远征坛";
+    foreach (observer in scouts)
+    {
+        if (observer.getID()==p.getID() || observer.getFaction()==p.getFaction()) continue;
+        if (observer.isAbleToSee(p)) return "夜蝠派";
+    }
+    return "";
+};
+F.aerialWatch <- function( journal, hr )
+{
+    // Only run for an earned service. Store sightings, never a live position or a hidden destination.
+    if (!("Aerial" in journal)) journal.Aerial <- {};
+    local seen=journal.Aerial;
+    foreach (uid,r in clone seen)
+        if (hr-r.Time>=24 || this.entity(r.ID)==null)
+        {
+            if (journal.Follow==uid) journal.Follow="";
+            delete seen[uid];
+        }
+    if (!S.isActive() || !S.Flight.isEnabled()) return;
+    local scouts=this.batScouts(), eagles=false;
+    foreach (h in this.hubs("south"))
+    {
+        if (!h.Frozen) continue;
+        local town=this.site(h);
+        if (town!=null && town.getFlags().get("ConquestUpgrade")=="eagle_altar" && S.conquestSpec(town).Capital) { eagles=true; break; }
+    }
+    if (!eagles && scouts.len()==0) return;
+    local limit=::World.getMapSize().Y*3/10, player=::World.State.getPlayer();
+    foreach (fac in ::World.FactionManager.getFactions())
+    {
+        if (fac==null || ::MSU.isNull(fac)) continue;
+        foreach (p in fac.getUnits())
+        {
+            if (p==null || ::MSU.isNull(p) || !p.isAlive() || !p.isParty() || p.getID()==player.getID() || p.isAlliedWithPlayer()) continue;
+            local uid="sight."+p.getID(),g=p.getFlags().get("FH_Group");
+            if (g!=null && g in journal.Reports && journal.Reports[g].Time==hr)
+            {
+                if (uid in seen) delete seen[uid];
+                continue;
+            }
+            local source=this.aerialSource(p,scouts,eagles,limit);
+            if (source=="") continue;
+            local pt=p.getTile().SquareCoords, n=p.getTroops().len(), low=::Math.max(1,n-n%4);
+            seen[uid] <- { ID=p.getID(),Name=p.getName(),Source=source,Time=hr,X=pt.X,Y=pt.Y,Hint=low+"–"+(low+4) };
+        }
+    }
+};
+F.uiAerial <- function( m,uid,r )
+{
+    local t=::World.getTileSquare(r.X,r.Y),ago=this.D.Day*24+::World.getTime().Hours-r.Time;
+    if (ago>=24) return;
+    local txt=r.Source+" · "+(ago==0?"空中目击":"最后目击");
+    local desc="观测于第 "+(r.Time/24)+" 天 "+(r.Time%24)+" 时。估计 "+r.Hint+" 人。\n仅定位到上报位置，24 小时后失效。";
+    local row=this.uiLine(m,uid,r.Name,txt,desc,"scout",t.getDistanceTo(::World.State.getPlayer().getTile()),r.Time/24+1,r.Source);
+    this.uiLocate(row,t,r.Source+"目击 · "+r.Name);
+};
 F.uiWatch <- function()
 {
     if (!this.windowReady()) return;
@@ -49,17 +128,14 @@ F.uiWatch <- function()
         local n=p.getTroops().len(), lower=::Math.max(1,n-(n%4)), label=p.getName();
         if (!this.uiKnown(h)) label=this.SideNames[h.Kind]+"部队";
         local end=seen?dest.getName():"去向不明", eta=0;
-        if (uid in journal.Reports && journal.Reports[uid].Target==end && hr%6!=0) eta=journal.Reports[uid].ETA;
-        else if (seen)
-        {
-            local nav=::World.getNavigator(), path=nav.findPath(p.getTile(),dest.getTile(),nav.createSettings(),0);
-            if (path!=null && !path.isEmpty()) eta=::Math.max(1,::Math.ceil(path.getSize()/(g.Kind=="scout"?20.0:14.0)).tointeger());
-        }
+        if (seen && "Trip" in g && g.Trip.To==this.worldTileKey(dest.getTile()))
+            eta=::Math.max(1,(g.Trip.Hours+g.Trip.At-hr+23)/24);
         journal.Reports[uid] <- { Name=label, Side=this.SideNames[h.Kind], X=t.X,Y=t.Y, Time=hr, State=g.State, Kind=g.Kind,
             Source=this.uiOrigin(h), Target=end, ETA=eta, Hint=lower+"–"+(lower+4), Lost=false, Cargo=g.Cargo!="" };
     }
+    this.aerialWatch(journal,hr);
 };
-F.Hooks.Update.push(@() F.uiWatch());
+F.Hooks.Hour.push(@() F.uiWatch());
 B.help <- function( m,w )
 {
     F.milPage().Help=true;
@@ -126,6 +202,43 @@ F.uiTroops <- function( p )
     local n=this.inspectSquad(p);
     return "目击估计　"+::Math.max(1,n.Total-3)+"–"+(n.Total+3)+" 人\n"+(n.Flight>0?"有空中单位。":"未见空中单位。");
 };
+F.hasInsider <- function( h )
+{
+    return S.isActive() && h!=null && h.Kind=="north" && "Insider" in h && h.Insider==h.Epoch && this.freshHome(h);
+};
+F.gateReady <- function( h )
+{
+    return this.hasInsider(h) && "Gate" in h && h.Gate==h.Epoch && (!("GateUsed" in h) || h.GateUsed!=h.Epoch);
+};
+F.uiInsider <- function( row,h,d )
+{
+    if (!this.hasInsider(h)) return;
+    local ready=this.gateReady(h), spent="GateUsed" in h && h.GateUsed==h.Epoch;
+    local distance=d>1?"请前往主堡。":"";
+    row.body+="\n腐化内应　"+(spent?"已经调离卫兵，仍可从暗门购物。":ready?"下次攻城时将阻滞增援。":"可从暗门购物，也可令内应阻滞增援一次。");
+    this.uiLink(row,"暗门购物","store",h.UID,h,distance!=""?distance:h.Siege?"围城期间暗门封闭。":"");
+    if (spent) return;
+    this.uiButton(row,ready?"撤回密令":"内应迟滞增援",function()
+    {
+        if (!F.hasInsider(h) || F.travelDist(F.site(h))>1 || ready!=F.gateReady(h) || "GateUsed" in h && h.GateUsed==h.Epoch) return false;
+        h.Gate <- ready?-1:h.Epoch;
+        return ready?"密令已撤回。":"密令已送达。实际攻城前可撤回。";
+    },ready?"撤回命令，保留这次机会。":"下次攻城时守军首波至多 24 人，增援延至第 4 回合。首波若被全歼则立即补位。实际开战后消耗这次机会。",distance,h);
+};
+F.siteIcon <- function( h )
+{
+    // Use the coat of arms assigned by this campaign, even if the keep is occupied.
+    if (h.Kind=="north" || h.Kind=="south")
+    {
+        local f=::World.FactionManager.getFaction(h.Original);
+        if (f!=null)
+        {
+            local icon=f.getUIBanner();
+            if (icon!=null && icon!="") return icon;
+        }
+    }
+    return "capital_"+h.Kind;
+};
 F.uiSitesRow <- function( m,h )
 {
     local s=this.site(h);
@@ -142,7 +255,7 @@ F.uiSitesRow <- function( m,h )
         if (own) desc+="\n战略储备与战团钱袋分账，冻结资金不可领取。";
         else desc+="\n已知动向　"+(h.Plan==null?"未见集结":"正在集结");
     }
-    local loc=this.travelDist(s), row=this.uiLine(m,h.UID,h.Name,state+" · 距离 "+loc+" 格",desc,"capital_"+h.Kind,loc,99999,this.SideNames[h.Kind]);
+    local loc=this.travelDist(s), row=this.uiLine(m,h.UID,h.Name,state+" · 距离 "+loc+" 格",desc,this.siteIcon(h),loc,99999,this.SideNames[h.Kind]);
     if (h.Kind!="holy") row.art=this.uiArt(h.Kind+(::World.getTime().IsDaytime?"_day":"_night"));
     this.uiLocate(row,s.getTile());
     this.uiLink(row,"设施","facilities",h.UID,h);
@@ -150,7 +263,8 @@ F.uiSitesRow <- function( m,h )
     if (!this.isLocation(h))
     {
         this.uiButton(row,own?"领地管理":"攻城预览",@() F.travelDist(s)<=1 && C.openSite(s),"",loc>1?"请靠近城镇至 1 格内。":"",h,true);
-        if (this.tolerates(h)) this.uiLink(row,h.Kind=="north"?"军械与坐骑":"御苑与工坊","store",h.UID,h,loc>1?"需前往当地。":"");
+        if (this.hasInsider(h)) this.uiInsider(row,h,loc);
+        else if (this.tolerates(h)) this.uiLink(row,h.Kind=="north"?"军械与坐骑":"御苑与工坊","store",h.UID,h,loc>1?"需前往当地。":"");
     }
     if (this.signed() && h.Kind=="court") this.uiLink(row,"议事厅","order",h.UID,h);
     if (this.canCourt("market") && this.trickTarget(s)) this.uiLink(row,"侦察与暗算","scheme",s.getID().tostring(),h);
@@ -241,7 +355,9 @@ F.uiMovement <- function( m,uid,obs )
 };
 B.units <- function( m,w )
 {
-    foreach (uid,r in F.milPage().Reports) F.uiMovement(m,uid,r);
+    local journal=F.milPage();
+    foreach (uid,r in journal.Reports) F.uiMovement(m,uid,r);
+    if ("Aerial" in journal) foreach (uid,r in journal.Aerial) F.uiAerial(m,uid,r);
     m.empty="近期未见军队。\n离开视野后只保留上一次目击，24 小时后失效。";
 };
 F.uiScheme <- function( m,p,key )
@@ -270,7 +386,7 @@ F.uiTown <- function( m,s,near )
     local body=own?"己方领地。"+(spec.Governed?"治理方式　"+spec.Label:"")+"\n战团、首都与维修专款分别结算。":
         "只打开攻城预览。查看驻军、预计增援与地形后，再决定是否宣战。";
     if (h!=null && !own) body+="\n"+this.uiTroops(s);
-    local row=this.uiLine(m,"town."+uid,s.getName(),"城镇 · 距离 "+d+" 格",body,own?"sites":"siege",d,99999,"城镇");
+    local row=this.uiLine(m,"town."+uid,s.getName(),"城镇 · 距离 "+d+" 格",body,h!=null?this.siteIcon(h):own?"sites":"siege",d,99999,"城镇");
     this.uiButton(row,title,function()
     {
         local target=F.entity(uid);
@@ -278,7 +394,8 @@ F.uiTown <- function( m,s,near )
         return C.openSite(target);
     },"",d>1?"请靠近城镇至 1 格内。":"",h,true);
     if (h!=null && spec.Capital) this.uiLink(row,"治理与专精","rule",h.UID,h);
-    if (h!=null && this.tolerates(h)) this.uiLink(row,h.Kind=="south"?"御苑与工坊":"军械与坐骑","store",h.UID,h,d>1?"请前往当地。":"");
+    if (this.hasInsider(h)) this.uiInsider(row,h,d);
+    else if (h!=null && this.tolerates(h)) this.uiLink(row,h.Kind=="south"?"御苑与工坊":"军械与坐骑","store",h.UID,h,d>1?"请前往当地。":"");
     if (h!=null && this.jobActive()==null) this.uiLink(row,"当地委托","jobs",h.UID,h);
     this.uiLocate(row,s.getTile(),s.getName(),false);
 };
@@ -337,15 +454,21 @@ B.allies <- function( m,w )
     if (S.isActive()) foreach (p in F.RetinueRegistry.list(false)) if (S.isCommandableCastleParty(p) || S.isPaleRetinueParty(p)) F.uiPatrol(m,p);
     m.empty="尚无可管理的领地或巡逻队。";
 };
-F.BranchBrief <- { death_forge="每 8 天一份冥铁铸材。骸骨坐骑修复的克朗和防腐尸骸消耗减少四分之一。",
-    sky_altar="每 10 天一份飞骑铸材。飞行亡灵坐骑的维护减半。", eagle_altar="每 8 天补充葬鹰铸材，提供南方高空侦察。",
-    salt_works="每 7 天获得 2 袋矿盐、火油和蛇甲材料。", bat="每 6 天补充吸血巨蝠翼膜和蝠骑材料。",
-    spider="每 6 天补充蛛丝和毒液材料。", wolf="每 6 天补充兽皮和狼骑材料。" };
+F.BranchBrief <- {
+    death_forge="每 8 天获得 1 枚古代魂玉，可用于冥铁骑枪。骸骨坐骑修复所需的克朗和防腐尸骸减少 25%，材料照常。",
+    sky_altar="每 10 天交替获得 1 份狮鹫羽翼或 1 枚古代魂玉。飞行亡灵坐骑的维护减半。",
+    eagle_altar="每 8 天交替获得 1 份巨鹰羽毛或灰烬黑羽。南方空中侦察报告列在「运输与军队」。",
+    salt_works="每 7 天获得 2 袋矿盐、1 罐火油和 1 份蛇皮。",
+    bat="每 6 天获得 1 份血蝠翼膜和 1 份飞龙鳞片，用于血翼巨蝠和飞龙皮鞍。",
+    spider="每 6 天获得 3 份蛛丝和 1 份毒腺。骸骨巨蛛修复所需的克朗和防腐尸骸减半，材料照常。",
+    wolf="每 6 天获得 3 份恐狼毛皮和 1 份地狱犬骸骨。当地冥狼巡逻队移速提高 15%。"
+};
 F.uiBranch <- function( m,h,s,key )
 {
     local f=s.getFlags(), old=f.get("ConquestUpgrade"), set=old==key, cost=old==null?0:20;
     local d=this.Upgrades[key],n=this.travelDist(s), block=n>1?"请先到达城下。":set?"当前正在使用这一专精。":old!=null && h.Kind!="court"?"此城已经选择专精。":cost>S.get("Reserve")?"防腐尸骸不足。":"";
     local row=this.uiLine(m,key,d[0],(set?"当前专精":"改造费　"+cost+" 防腐尸骸"),this.BranchBrief[key]+"\n巡逻队　"+this.UndeadPatrol[key][0]+"\n失守后停产，专精效果终止。",key,n);
+    if (set) row.body+="\n下次交付　"+this.uiWhen(f.getAsInt("FH_NextWorkshop"));
     row.art=this.uiArt(h.Kind+(::World.getTime().IsDaytime?"_day":"_night"));
     this.uiButton(row,"采用专精",@() F.travelDist(s)<=1 && f.get("ConquestUpgrade")==old && F.setUpgrade(s,key),
         d[0]+"\n防腐尸骸　"+S.get("Reserve")+" → "+(S.get("Reserve")-cost)+"\n"+(h.Kind=="court"?"下次改换消耗 20 防腐尸骸。":"本次选择无法撤回。"),block,h);

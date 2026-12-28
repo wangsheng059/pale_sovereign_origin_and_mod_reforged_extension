@@ -5,27 +5,134 @@ F.position <- function( p, t )
 {
     return p.getTile().getDistanceTo(t);
 };
-F.departure <- function( origin )
+F.departure <- function( origin, goal=null, caravan=false )
 {
-    local tile = origin.getTile();
+    local tile=origin.getTile(), best=null, score=100000;
     for (local i=0; i<6; ++i)
     {
         if (!tile.hasNextTile(i)) continue;
-        local t = tile.getNextTile(i);
-        if (this.land(t)) return t;
+        local t=tile.getNextTile(i);
+        if (!this.land(t) && !(caravan && t.HasRoad && !t.IsOccupied)) continue;
+        if (goal==null) return t;
+        local value=t.getDistanceTo(goal)*10+(t.HasRiver?6:0)-(caravan && t.HasRoad?16:0);
+        if (value<score) { best=t;score=value; }
     }
-    return null;
+    // A dense port can be surrounded by roads with attached sites. Caravans may
+    // leave the town itself, as native trade orders do, without occupying a facility.
+    return best==null && caravan ? tile : best;
 };
-F.route <- function( party, target )
+// The path is a scratch object. Estimate it once and let the native controller retain its own live order.
+F.roadQuote <- function( from, target, party, roads=false )
 {
-    if (party == null || target == null || party.isInCombat()) return false;
-    local c = party.getController();
-    if (c == null) return false;
+    local cfg=::Const.World.MovementSettings, nav=::World.getNavigator(), settings=nav.createSettings();
+    settings.ActionPointCosts=::Const.World.TerrainTypeNavCost;
+    settings.RoadMult=roads?0.2:1.0/cfg.RoadMult;
+    settings.RoadOnly=roads;
+    local path=nav.findPath(from,target,settings,0);
+    if (path==null || path.isEmpty()) return null;
+    // MSU redirects getBaseMovementSpeed() to the previous frame's fully modified speed.
+    // Factor the origin tile out before applying each actual terrain, river and night step.
+    local speed=cfg.Speed*party.getFinalMovementSpeedMult()/
+        (party.getRoadMovementSpeedMult()*party.getRiverMovementSpeedMult()*party.getNightTimeMovementSpeedMult());
+    local tm=::World.getTime(),seconds=0.0,prev=from.Pos, tile=from, n=path.getSize(), paved=0, steps=0;
+    while (!path.isEmpty() && steps<=n)
+    {
+        local at=path.getCurrent(), next=::World.tileToWorld(at);
+        local dx=next.X-prev.X,dy=next.Y-prev.Y;
+        local v=party.isIgnoringCollision()?1.0: ::Const.World.TerrainTypeSpeedMult[tile.Type];
+        if (tile.HasRoad) {if (!party.isIgnoringCollision()) v=::Math.maxf(v*cfg.RoadMult,1.0);++paved;}
+        if (tile.HasRiver) v*=cfg.RiverMult;
+        local h=(tm.Hours+(seconds*24.0/tm.SecondsPerDay).tointeger())%24;
+        if (party.isSlowerAtNight() && (h<6 || h>=20)) v*=cfg.NighttimeMult;
+        seconds+=::Math.pow(dx*dx+dy*dy,0.5)/::Math.maxf(1.0,speed*v);
+        prev=next;
+        tile=::World.getTile(at.X,at.Y);
+        path.pop();
+        ++steps;
+    }
+    if (!path.isEmpty()) return null;
+    local hours=::Math.max(1,::Math.ceil(seconds*24.0/tm.SecondsPerDay).tointeger());
+    return { Steps=n, Hours=hours, Paved=paved, PreferRoads=roads, At=this.D.Day*24+tm.Hours, To=this.worldTileKey(target) };
+};
+F.travelQuote <- function( from, target, party, caravan )
+{
+    if (from.ID==target.ID) return {Steps=0,Hours=0,Paved=0,PreferRoads=false,At=this.D.Day*24+::World.getTime().Hours,To=this.worldTileKey(target)};
+    local route=this.roadQuote(from,target,party);
+    if (route==null) return null;
+    if (caravan && route.Steps>=6 && from.HasRoad && target.HasRoad && route.Paved*4<route.Steps*3)
+    {
+        local road=this.roadQuote(from,target,party,true);
+        if (road!=null && road.Paved>route.Paved && road.Hours*10<=route.Hours*11) return road;
+    }
+    return route;
+};
+F.journeyLimit <- function( group, allowance=0 )
+{
+    if (!("Trip" in group)) return this.D.Day+allowance;
+    local route=group.Trip;
+    // Two full days to recover from combat or a broken order, and half a trip for detours.
+    local hours=route.Hours+::Math.max(48,(route.Hours+1)/2);
+    local dt=(hours+::World.getTime().Hours+23)/24;
+    return this.D.Day+::Math.max(allowance,::Math.max(4,dt));
+};
+F.route <- function( party, target, group=null, force=false )
+{
+    if (party==null || target==null || party.isInCombat()) return false;
+    local c=party.getController();
+    if (c==null) return false;
+    if (!force && group==null && c.hasOrders())
+    {
+        local old=c.getCurrentOrder();
+        if (old!=null && ::isKindOf(old,"move_order") && old.m.TargetTile!=null && old.m.TargetTile.ID==target.ID) return true;
+    }
+    local q=null;
+    if (group!=null)
+    {
+        local goods=group.Kind=="supply" || group.Kind=="nest" || group.Kind=="auction";
+        q=this.travelQuote(party.getTile(),target,party,goods);
+        if (q==null) return false;
+        group.Trip <- q;
+        if (!force)
+        {
+            group.LastMove=this.D.Day;
+            group.LastTile=this.worldTileKey(party.getTile());
+            group.Replans <- 0;
+        }
+    }
     c.clearOrders();
-    local move = ::new("scripts/ai/world/orders/move_order");
+    party.setPath(null);
+    local move=::new("scripts/ai/world/orders/move_order");
     move.setDestination(target);
+    if (q!=null && q.PreferRoads) move.setRoadsOnly(true);
     c.addOrder(move);
     return true;
+};
+F.recoverTrip <- function( g,p,target )
+{
+    if (!("Trip" in g) || g.Replans>=2 || target==null || p.isInCombat() || g.State=="holding" ||
+        g.State=="stationed" || g.State=="retinue" || "Lamp" in g || this.worldTileKey(target.getTile())!=g.Trip.To) return;
+    if (this.D.Day-g.LastMove<2+g.Replans || this.D.Day>=g.Ends) return;
+    ++g.Replans;
+    this.route(p,target.getTile(),g,true);
+};
+F.publishTroops <- function( party,list )
+{
+    if (!party.isInCombat())
+    {
+        party.m.Troops=list;
+        party.updateStrength();
+        return;
+    }
+    // Loading a live combat reconstructs the combatants first. Bind saved metadata
+    // to those same objects. Do not reset accumulated attrition or initiative.
+    local current=party.getTroops();
+    foreach (i,old in current)
+    {
+        if ("FH_UnitUID" in old || i>=list.len()) continue;
+        local fresh=list[i];
+        foreach (key,value in fresh)
+            if (key!="Initiative" && key!="Strength" && key!="Party" && key!="Faction") old[key] <- value;
+    }
 };
 F.writeTroops <- function( group, party )
 {
@@ -36,13 +143,12 @@ F.writeTroops <- function( group, party )
         if (!u.Alive || source == null) continue;
         list.push(this.troop(source,u,party.getFaction(),party));
     }
-    party.m.Troops = list;
-    party.updateStrength();
+    this.publishTroops(party,list);
 };
 F.newParty <- function( h, origin, target, kind, label, members, uid = null )
 {
     if (this.IsPreSim || origin == null || target == null || h.Destroyed || members.len() == 0) return null;
-    local t = this.departure(origin), faction = ::World.FactionManager.getFaction(h.Owner);
+    local t = this.departure(origin,target.getTile(),kind=="supply" || kind=="nest" || kind=="auction"), faction = ::World.FactionManager.getFaction(h.Owner);
     // Before the first stronghold there is no faction object for the player.
     if (kind=="escort") faction=::Stronghold.getPlayerFaction();
     if (t == null || (faction == null && kind!="escort")) return null;
@@ -51,7 +157,7 @@ F.newParty <- function( h, origin, target, kind, label, members, uid = null )
     if (p == null) return null;
     local group = { UID = uid, ID = p.getID(), Kind = kind, Name = label, Source = h.UID, Owner = h.Owner, Epoch = h.Epoch,
         Target = target.getID(), Destination = target.getID(), Contributors = [h.UID], Members = members, Start = this.D.Day,
-        Ends = this.D.Day + 14, Hours = 0, State = "outbound", LastMove = this.D.Day, LastTile = t.ID,
+        Ends = this.D.Day + 14, Hours = 0, State = "outbound", LastMove = this.D.Day, LastTile = this.worldTileKey(t),
         Battle = "", Cargo = "", Facility = "", PatrolRole = "", OriginSize = members.len(), Power = 0, Objective = "",
         Committed = false, Mission = "", Bonus = 0, Allies = [], Part = 0, StartPower = 0, Recall = false, Tier = 0, CrisisEpoch = 0, Intel = null, Chase = null, Limit = this.period(this.D.Day)[9] };
     try
@@ -86,7 +192,8 @@ F.newParty <- function( h, origin, target, kind, label, members, uid = null )
             local b = c.getBehavior(id);
             if (b != null) b.setEnabled(false);
         }
-        if (!this.route(p,target.getTile())) { p.die(); return null; }
+        if (!this.route(p,target.getTile(),group)) { p.die(); return null; }
+        group.Ends=this.journeyLimit(group,kind=="supply" || kind=="nest"?0:14);
         this.D.Parties[uid] <- group;
         this.markCompany(group,p);
     }
@@ -182,13 +289,13 @@ F.resolveShipment <- function( sh, outcome )
         {
             if (sh.State == "returning") return false;
             local dest = slot == null ? this.site(source) : this.entity(slot.ID);
-            if (dest != null && g != null && this.route(this.entity(g.ID),dest.getTile()))
+            if (dest != null && g != null && this.route(this.entity(g.ID),dest.getTile(),g))
             {
                 sh.State = "returning";
                 g.State = "returning";
                 this.markCompany(g,this.entity(g.ID));
                 g.Destination = dest.getID();
-                g.Ends = this.D.Day + 10;
+                g.Ends = this.journeyLimit(g);
                 return true;
             }
             outcome = "lost";
@@ -285,6 +392,7 @@ F.sendNest <- function( h, a )
 F.sendCargo <- function( source, target, cargo, name, price = 0 )
 {
     if (source.Frozen || target.Frozen || source.Siege || target.Siege || source.UID == target.UID || cargo.len() == 0) return null;
+    if (!this.lampSupplyReady(source.ID) || !this.lampSupplyReady(target.ID)) return null;
     local id = this.next("cargo"), pay = "procure." + id, guards = this.makeFoot(source,4);
     local costs = this.listCost(guards,source);
     foreach (key,n in cargo)
@@ -408,18 +516,26 @@ F.updateOrders <- function()
         if (!(uid in this.D.Parties)) continue;
         local p = this.entity(g.ID), h = this.getHub(g.Source);
         if (p == null) { this.partyLost(g); continue; }
-        if (p.isInCombat()) continue;
+        if (p.isInCombat())
+        {
+            g.LastMove=this.D.Day;
+            continue;
+        }
         if (g.State == "closing") { this.endParty(g); continue; }
         if (h == null || h.Destroyed || g.Epoch != h.Epoch || p.getFlags().get("FH_Group") != uid)
         { this.partyLost(g,false); continue; }
         if (g.State=="escort") continue;
         if ("Native" in g) { this.nativeDay(g,h,p); continue; }
-        if (p.getTile().ID != g.LastTile) { g.LastMove = this.D.Day; g.LastTile = p.getTile().ID; }
+        local position=this.worldTileKey(p.getTile());
+        if (position!=g.LastTile) {g.LastMove=this.D.Day; g.LastTile=position;}
         local dest = this.entity(g.Destination);
+        local waiting=g.State=="holding" || g.State=="stationed" || "Lamp" in g || g.State=="retinue";
+        if (waiting) g.LastMove=this.D.Day;
+        if (dest!=null && !waiting && p.getTile().getDistanceTo(dest.getTile())>1) this.recoverTrip(g,p,dest);
         if (g.Cargo != "")
         {
             local sh = this.D.Shipments[g.Cargo];
-            if (sh.State == "outbound" && (!this.canReceive(sh) || dest == null || this.D.Day >= g.Ends))
+            if (sh.State == "outbound" && (!this.canReceive(sh) || dest == null || this.D.Day >= g.Ends || this.D.Day-g.LastMove>4))
             { this.resolveShipment(sh,"returning"); continue; }
         }
         if (dest == null || this.D.Day - g.LastMove > 4 || this.D.Day > g.Ends) { this.partyLost(g,false); continue; }
@@ -437,7 +553,7 @@ F.updateOrders <- function()
         if (g.Cargo == "" && g.Kind != "engineers" && "updateMilitary" in this) this.updateMilitary(h,g,p,dest,near);
     }
 };
-F.Hooks.Update.push(@() F.updateOrders());
+F.Hooks.Hour.push(@() F.updateOrders());
 F.Hooks.Rebind.push(@() F.rebindParties());
 S.Mod.hook("scripts/entity/world/party", function(q)
 {

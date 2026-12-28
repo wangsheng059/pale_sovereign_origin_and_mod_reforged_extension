@@ -187,7 +187,7 @@
             ID = "accessory.pale_pet_vampiric_bat",
             Name = "受缚吸血巨蝠",
             LeashName = "血蝠封魂匣",
-            Desc = "以死灵秘术收缚的古墓吸血巨蝠，夜战无滞空消耗，可放出施展吸血撕咬与血啸，也可上鞍转为「血翼巨蝠」。",
+            Desc = "以死灵秘术收缚的古墓吸血巨蝠，夜间滞空消耗降低 3 点，可放出施展吸血撕咬与血啸，也可上鞍转为「血翼巨蝠」。",
             Value = 1350,
             Strength = 18,
             SkillIcon = "skills/pale_bat_bite.png",

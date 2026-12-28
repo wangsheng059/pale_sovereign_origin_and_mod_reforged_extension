@@ -3678,6 +3678,8 @@ mod.hook("scripts/contracts/contracts/arena_tournament_contract", hookArenaContr
 // ---------------------------------------------------------------------------
 
 FU.MountLoreDescriptions <- {
+    giant_spider = M.Mounts.giant_spider.Description,
+    undead_giant_spider = M.Mounts.undead_giant_spider.Description,
     // 10 Horses
     nag = "乡间车夫与落草强盗随处可见的瘦弱挽马，肩背残留着常年拉犁勒出的浅白毛痕。它既无名门血统，听见喊杀声也容易打响鼻发怵，唯独胜在草料好养、市集里花不了几个钱便能牵走。对初涉鞍鞯的佣兵而言，有四条马腿代步总强过双脚跋涉泥泞。",
     warhorse = "在军营马厩中受过严苛调训的成年战马，听得懂进退号角，也不会在铁甲碰撞与血腥气里惊慌失蹄。宽厚的胸廓足以驮起披甲佣兵直撞步兵散线，即便在混战中受创倒地，骑手也能借其沉稳步态及时抽脚脱身。",
@@ -3772,6 +3774,7 @@ FU.MountLoreDescriptions <- {
 };
 
 FU.ArmorLoreDescriptions <- {
+    giant_spider_chitin_armor = M.Armors.giant_spider_chitin_armor.Description,
     // 16 Ground Bardings
     linen_caparison = "用多层浸水粗麻布夹裹厚实棉絮细密绗缝而成的轻便马衣，下摆垂至马膝，可替战马与飞马挡下流矢擦伤与杂兵乱刀划砍。它份量极轻、透气贴身，披挂后丝毫不减轻骑往来驰骋的灵动迅捷，是佣兵团最经济实用的入门鞍衣。",
     mail_barding = "由数千枚铆接熟铁圆环编缀而成的制式链甲马铠，严密覆住马颈、前胸与侧腹要害，奔跑起来铁环哗哗作响。唯有受过战阵调训的二阶以上战马与飞马才驮得住这份沉甸甸的铁衣，在乱箭与短矛攒刺中稳稳护住躯干。",

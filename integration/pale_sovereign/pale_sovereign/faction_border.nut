@@ -292,7 +292,7 @@ F.popEscape <- function()
     this.borderMark(notice.Role);
     return true;
 };
-F.Hooks.Day.push(function(h,d){ if (h.Kind=="holy" && !F.IsPreSim) F.patrolDay(h,d); });
+F.Hooks.Day.push(function(h,d){ if (h.Kind=="holy" && !F.IsPreSim && !h.Frozen && !h.Destroyed && !h.Siege && h.Suspended<=d) F.patrolDay(h,d); });
 F.Hooks.Init.push(function(h){ if (h.Kind=="holy") foreach (role,_ in F.Border) F.borderMark(role); });
 F.Hooks.Rebind.push(function()
 {
@@ -313,8 +313,9 @@ S.Mod.hook("scripts/entity/world/combat_manager",function(q)
     {
         if (!F.Enabled || F.D.Parties.len()==0) return __original(_combat);
         local watched=F.offscreenParticipants(_combat);
+        local dead=_combat.Stats.Dead;
         local result=__original(_combat);
-        foreach (uid,g in watched)
+        if (dead!=_combat.Stats.Dead) foreach (uid,g in watched)
             if (uid in F.D.Parties) F.checkOffscreen(g,F.entity(g.ID));
         return result;
     };

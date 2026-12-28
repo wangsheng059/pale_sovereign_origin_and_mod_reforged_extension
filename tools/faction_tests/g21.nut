@@ -132,11 +132,13 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                 c.ok(!loc.isActive(), "no bypass");
                 c.ok(!F.damageManagedFacility(a.UID,"test"), "no duplicate");
                 c.eq(C.getRuined(F.site(h)).find(loc),null,"excluded from repair");
-                local flags = ::new("scripts/tools/tag_collection");
-                F.save(flags);
+
+                local saved=::MSU.Class.SerializationEmulator(::MSU.System.Serialization.SerializationMetaData);
+                F.save(saved);
+                T.logPair("stream",{ fields=saved.getData().len(), unpackedFlags=1+2*saved.getData().len(), limit=65535 });
                 local uid = h.UID;
                 F.reset();
-                c.ok(F.load(flags), "serialized state");
+                c.ok(F.load(::MSU.Class.DeserializationEmulator(saved.getMetaData(),saved.getData())), "serialized state");
                 F.rebind();
                 c.ok(!F.getHub(uid).Children[0].Active && !loc.isActive(),"ruins restored");
                 c.ok(F.reconcile(F.getHub(uid)),"ledger restored");

@@ -58,23 +58,59 @@ F.safePlot <- function( t )
     if (first && last && arc > 1) --arc;
     return clear >= 4 && roads <= 1 && arc == 1;
 };
+// A world tile's ID is only stable for the current scene. Persist its grid coordinates.
+F.worldTileKey <- function( t )
+{
+    local q=t.SquareCoords;
+    return (q.Y<<16) | q.X;
+};
+F.plotRank <- function( spec, t, radius )
+{
+    if (radius>6) return 4;
+    if (this.terrainIn(t,spec.Terrain)) return radius<=4?1:2;
+    return 3;
+};
 F.findPlot <- function( s, spec )
 {
-    local origin = s.getTile(), x = origin.SquareCoords.X, y = origin.SquareCoords.Y;
-    local best = null, score = 100000, size = ::World.getMapSize();
-    for (local i = ::Math.max(0,x-9); i <= ::Math.min(size.X-1,x+9); ++i)
-        for (local j = ::Math.max(0,y-9); j <= ::Math.min(size.Y-1,y+9); ++j)
+    local origin=s.getTile(), x=origin.SquareCoords.X, y=origin.SquareCoords.Y, size=::World.getMapSize();
+    local taken=[], candidates=[], h=this.of(s), nav=::World.getNavigator();
+    if (h!=null) foreach (a in h.Children)
+    {
+        local e=this.entity(a.ID);
+        if (e!=null) taken.push(e.getTile());
+    }
+    local tt=::Const.World.TerrainType;
+    for (local i=::Math.max(0,x-9);i<=::Math.min(size.X-1,x+9);++i)
+    for (local j=::Math.max(0,y-9);j<=::Math.min(size.Y-1,y+9);++j)
+    {
+        local t=::World.getTileSquare(i,j), d=origin.getDistanceTo(t);
+        if (d<2 || d>8 || !this.safePlot(t) || t.HasRiver) continue;
+        local rank=this.plotRank(spec,t,d), clearance=5, access=0;
+        foreach (other in taken) clearance=::Math.min(clearance,t.getDistanceTo(other));
+        if (clearance<2) continue;
+        for (local k=0;k<6;++k)
         {
-            local tile = ::World.getTileSquare(i,j);
-            local distance = origin.getDistanceTo(tile);
-            if (distance < 2 || distance > 8 || !this.safePlot(tile)) continue;
-            local preferred = false;
-            foreach (type in spec.Terrain)
-                if (type in ::Const.World.TerrainType && tile.Type == ::Const.World.TerrainType[type]) { preferred = true; break; }
-            local rank = distance > 6 ? 4 : !preferred ? 3 : distance <= 4 ? 1 : 2;
-            local value = rank * 1000 + distance * 100 + (tile.ID * 13 + s.getID()) % 97;
-            if (value < score) { score = value; best = tile; }
+            local n=t.getNextTile(k);
+            if (n.HasRoad) access=1;
         }
+        local nearRoad="Role" in spec && (spec.Role=="noble_levy_manor" || spec.Role=="southern_spice_oasis" || spec.Role=="noble_armory_foundry");
+        local habitat="Beast" in spec && (spec.Beast=="SpiderBrood" && t.Type==tt.Swamp || spec.Beast=="WolfPack" && t.Type==tt.Steppe)?65:0;
+        local score=rank*1000+(5-clearance)*45+d*15+(nearRoad?1-access:access)*35-habitat+(i*7+j*3+x*5+y)%13;
+        candidates.push({T=t,Key=this.worldTileKey(t),Score=score,Range=d});
+    }
+    candidates.sort(@(a,b) a.Score!=b.Score?a.Score<=>b.Score:a.Key<=>b.Key);
+    local settings=nav.createSettings();
+    settings.ActionPointCosts=::Const.World.TerrainTypeNavCost;
+    settings.RoadMult=1.0/::Const.World.MovementSettings.RoadMult;
+    local best=null;
+    foreach (v in candidates)
+    {
+        // Keep the five placement tiers intact. Avoid placing a satellite across an inlet.
+        local path=nav.findPath(origin,v.T,settings,0);
+        if (path==null || path.isEmpty()) continue;
+        if (path.getSize()<=v.Range*2+2) return v.T;
+        if (best==null) best=v.T;
+    }
     return best;
 };
 F.findChild <- function( h, role )
@@ -143,6 +179,7 @@ F.installFacilities <- function( h, town )
             Active = active, Damage = 0, DamagedDay = active ? -1 : this.D.Day, Job = null, Retry = 0,
             Pending = { Stockpile = 0, StrategicCrowns = 0 }, Shipment = "", LastShip = this.D.Day, LastDay = this.D.Day };
         if (spec.Beast != "") a.Pending[spec.Beast] <- 0;
+        a.Placement <- reused?0:this.plotRank(spec,loc.getTile(),town.getTile().getDistanceTo(loc.getTile()));
         h.Children.push(a);
         local flags = loc.getFlags();
         flags.set("FH_ManagedFacility", true);

@@ -76,13 +76,27 @@ S.capitalChoices <- function( _screen, _town )
     });
 };
 F.Upgrades <- {
-    death_forge = ["死亡骑士军工", 8, 1, "trade/copper_ingots_item"],
-    sky_altar = ["骸骨飞行骑兵总坛", 10, 1, "loot/ancient_gold_coins_item"],
-    eagle_altar = ["葬鹰远征坛", 8, 1, "loot/valuable_furs_item"],
-    salt_works = ["沙海炼金工坊", 7, 2, "trade/salt_item"],
-    bat = ["蝠群骸巢", 6, 1, "misc/vampiric_bat_membrane_item"],
-    spider = ["蛛群骸窟", 6, 3, "misc/spider_silk_item"],
-    wolf = ["狼群骸原", 6, 3, "misc/werewolf_pelt_item"]
+    death_forge = ["死亡骑士军工",8,[["misc/pale_jade_item",1]]],
+    sky_altar = ["骸骨飞行骑兵总坛",10,[["misc/gryphon_feathers_item",1]], [["misc/pale_jade_item",1]]],
+    eagle_altar = ["葬鹰远征坛",8,[["misc/eagle_feathers_item",1]], [["misc/ash_vulture_feathers_item",1]]],
+    salt_works = ["沙海炼金工坊",7,[["trade/salt_item",2],["tools/fire_bomb_item",1],["misc/serpent_skin_item",1]]],
+    bat = ["蝠群骸巢",6,[["misc/vampiric_bat_membrane_item",1],["misc/wyvern_scales_item",1]]],
+    spider = ["蛛群骸窟",6,[["misc/spider_silk_item",3],["misc/poison_gland_item",1]]],
+    wolf = ["狼群骸原",6,[["misc/werewolf_pelt_item",3],["loot/rf_hollenhund_bones_item",1]]]
+};
+F.workshopOutput <- function( town,key,today )
+{
+    if (!S.isActive() || town==null || !S.conquestSpec(town).Capital || !(key in this.Upgrades)) return false;
+    local f=town.getFlags(), row=this.Upgrades[key];
+    if (f.get("ConquestUpgrade")!=key || today<f.getAsInt("FH_NextWorkshop")) return false;
+    // One cycle, even when the game catches up after an encounter. Never reroll a pending delivery.
+    local batch=f.getAsInt("FH_WorkshopBatch");
+    local goods=row[2+(batch%(row.len()-2))];
+    f.set("FH_NextWorkshop",today+row[1]);
+    f.set("FH_WorkshopBatch",batch+1);
+    foreach (part in goods) S.pendingItem(part[0],part[1]);
+    this.sendUndeadPatrol(town,key);
+    return true;
 };
 F.setUpgrade <- function( _town, _key )
 {
@@ -93,6 +107,7 @@ F.setUpgrade <- function( _town, _key )
         if (spec != S.ConquestSpecs.goblin_necropolis || !S.changeReserve(-20)) return false;
     }
     f.set("ConquestUpgrade", _key);
+    f.set("FH_WorkshopBatch",0);
     f.set("FH_NextWorkshop", ::World.getTime().Days + this.Upgrades[_key][1]);
     return true;
 };
@@ -114,12 +129,6 @@ S.conquestDay = function()
         if (S.oath() == S.Oath.Scourge && ::Math.rand(1, 100) <= 10) S.pendingItem("misc/pale_jade_item");
         local key = f.get("ConquestUpgrade");
         if (!spec.Capital || typeof key != "string" || !(key in F.Upgrades)) continue;
-        local r = F.Upgrades[key];
-        if (today >= f.getAsInt("FH_NextWorkshop"))
-        {
-            f.set("FH_NextWorkshop", today + r[1]);
-            for (local i = 0; i < r[2]; ++i) S.pendingItem(r[3]);
-            if ("sendUndeadPatrol" in F) F.sendUndeadPatrol(town, key);
-        }
+        F.workshopOutput(town,key,today);
     }
 };

@@ -302,7 +302,7 @@ F.closeContact <- function( id, victory )
     if (!victory || !this.freshHome(h) || h.Epoch!=r.Epoch || h.Owner!=r.Owner ||
         this.D.Day>r.End || !this.isCrisis("noble") || this.D.Crises.Epoch!=r.Crisis) return false;
     h.Insider <- h.Epoch;
-    this.notice("纹章戒带来了回信。"+h.Name+"的内应已经就位。",id);
+    this.notice("纹章戒带来了回信。"+h.Name+"的内应已经就位。到主堡附近可从暗门购物，或让内应迟滞一次攻城增援。",id);
     return true;
 };
 F.Hooks.Day.push(function(h,d)

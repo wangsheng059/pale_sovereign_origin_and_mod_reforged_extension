@@ -69,7 +69,7 @@ F.sendCourtOrder <- function( key, id )
     this.commit(h,uid,null,uid);
     g.Treaty <- c.Epoch;
     g.Rescue <- true;
-    g.Ends=this.D.Day+14;
+    g.Ends=this.journeyLimit(g,14);
     g.State="relief";
     g.Until <- 0;
     local p=this.entity(g.ID);

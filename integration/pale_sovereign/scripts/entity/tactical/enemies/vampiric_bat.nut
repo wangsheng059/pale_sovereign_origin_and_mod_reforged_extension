@@ -1,4 +1,4 @@
-// Solo Flyer #8: (Size 3, night hover upkeep 0, 95 HP, 130/22 Fat, FatigueEffectMult = 1.0, 230 XP, 40% lifesteal + Blood Shriek)
+// Solo Flyer #8: (Size 5, night hover discount 3, 95 HP, 130/22 Fat, FatigueEffectMult = 1.0, 230 XP, 40% lifesteal + Blood Shriek)
 this.vampiric_bat <- ::inherit("scripts/entity/tactical/actor", {
     m = {
         PaleFlyerVariant = 0,

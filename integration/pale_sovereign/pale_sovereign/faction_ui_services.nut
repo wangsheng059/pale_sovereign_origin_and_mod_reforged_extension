@@ -23,7 +23,7 @@ F.plainItem <- function( item )
 F.merchantNear <- function( h )
 {
     return this.freshHome(h) && !h.Siege && this.travelDist(this.site(h))<=1 &&
-        (h.Kind=="court"?this.canCourt("market"):this.tolerates(h));
+        (h.Kind=="court"?this.canCourt("market"):this.tolerates(h) || this.hasInsider(h));
 };
 F.uiProduct <- function( m,h,k,marks=false )
 {
@@ -58,7 +58,7 @@ F.uiProduct <- function( m,h,k,marks=false )
     if (why!="") body+="\n"+why;
     local row=this.uiLine(m,rowID,info.Label,price+unit+" · "+(stock?"可供 1 件":"暂缺"),body,marks?"ticket":info.Air?"aerial":info.Type=="mount"?"WarhorsePool":"Armory",0,batch.Due,this.SideNames[h.Kind]);
     if (item!=null) row.face=item.getIcon();
-    else if (info.Type=="mount") row.face="ui/"+M.Mounts[k].Icon;
+    else if (info.Type=="mount") row.face="ui/items/"+M.Mounts[k].Icon;
     this.uiButton(row,marks?"使用凭证":"购买",function()
     {
         local now=F.goodInfo(h,k);
@@ -76,6 +76,7 @@ B.store <- function( m,w )
         m.hint="竞技场　"+(F.operating(h,0) && h.Balance.EaglePool>=60?"巨鹰骑手可出场":"巨鹰骑手停赛")+" · "+(F.operating(h,1)?"猛兽局可用":"蛇驼兽苑停产")+"。赛事不抽走真实库存。";
     }
     if (h.Kind=="north") m.banner=F.uiArt("tournament");
+    if (F.hasInsider(h)) m.hint="腐化内应已打开暗门。交易使用本城当期配额，仍需达到声望要求。";
     if (h.Kind=="court") m.banner=F.uiArt("hall");
     foreach (key in F.Catalog[h.Kind]) F.uiProduct(m,h,key);
     if (h.Kind=="south" && S.isActive() && "NightTrade" in h && h.NightTrade==h.Epoch)
