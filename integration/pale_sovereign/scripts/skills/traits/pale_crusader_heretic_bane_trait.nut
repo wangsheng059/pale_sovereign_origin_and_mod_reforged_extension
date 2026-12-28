@@ -18,7 +18,7 @@ this.pale_crusader_heretic_bane_trait <- ::inherit("scripts/skills/traits/charac
             { id = 1, type = "title", text = this.getName() },
             { id = 2, type = "description", text = this.getDescription() },
             { id = 10, type = "text", icon = "ui/icons/direct_damage.png", text = "射击带有【罪责缠身】或具备亡灵法师身份的目标时，无视 15% 掩体阻挡惩罚且穿甲伤害比例 [color=" + ::Const.UI.Color.PositiveValue + "]+15%[/color]" },
-            { id = 11, type = "text", icon = "ui/icons/ranged_skill.png", text = "每回合首次使用弩击杀目标时，立即触发一次免费快速装填" }
+            { id = 11, type = "text", icon = "ui/icons/ranged_skill.png", text = "每回合首次使用弩击杀目标时，立即快速装填，不消耗行动点。敌方射手需消耗 1 支弩矢。" }
         ];
     }
 
@@ -82,6 +82,14 @@ this.pale_crusader_heretic_bane_trait <- ::inherit("scripts/skills/traits/charac
         local w = actor.getMainhandItem();
         if (w != null && w.isWeaponType(::Const.Items.WeaponType.Crossbow) && ("isLoaded" in w) && !w.isLoaded())
         {
+            if (::PaleSovereign.isHostileAmmoUser(actor))
+            {
+                local bolts=actor.getItems().getItemAtSlot(::Const.ItemSlot.Ammo);
+                if (bolts==null || bolts.getAmmoType()!=::Const.Items.AmmoType.Bolts || bolts.getAmmo()<=0) return;
+                bolts.consumeAmmo();
+                local reload=actor.getSkills().getSkillByID("actives.reload_bolt");
+                if (reload!=null && ::MSU.isEqual(reload.getItem(),w)) actor.getSkills().remove(reload);
+            }
             w.setLoaded(true);
             this.m.LastReloadRound = round;
             if (!actor.isHiddenToPlayer())

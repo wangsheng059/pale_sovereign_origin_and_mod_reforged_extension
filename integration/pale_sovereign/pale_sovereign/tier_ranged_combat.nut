@@ -1,5 +1,41 @@
 local S = ::PaleSovereign;
 
+// Hostile ammunition stays on the physical item. A preloaded weapon already
+// holds its first shot. Arrows are paid on release, bolts and powder on reload.
+S.isHostileAmmoUser <- function(actor)
+{
+    return actor!=null && !::MSU.isNull(actor) && !actor.isPlayerControlled() && !actor.isAlliedWithPlayer();
+};
+local function isHostileSupply(item)
+{
+    local types=::Const.Items.AmmoType, kind=item.getAmmoType();
+    if (kind!=types.Arrows && kind!=types.Bolts && kind!=types.Powder) return false;
+    local items=item.getContainer();
+    return items!=null && !::MSU.isNull(items) && S.isHostileAmmoUser(items.getActor());
+}
+S.Mod.hook("scripts/items/ammo/ammo", function(q)
+{
+    q.onEquip = @(__original) function()
+    {
+        // Vanilla rolls a loot quantity each time a non-player equips a pouch.
+        // Preserve partial stacks and empty pickups as well as brand-new ones.
+        local prior=this.getAmmo();
+        local result=__original();
+        if (isHostileSupply(this)) this.setAmmo(::Math.max(0,::Math.min(prior,this.getAmmoMax())));
+        return result;
+    };
+    q.consumeAmmo = @(__original) function()
+    {
+        if (!isHostileSupply(this)) return __original();
+        local prior=this.getAmmo();
+        if (prior<=0) return;
+        local result=__original();
+        // Do not charge a second time if another mod already consumed a round.
+        if (this.getAmmo()==prior) this.setAmmo(prior-1);
+        return result;
+    };
+});
+
 S.rangedAttackWeapon <- function( _skill )
 {
     if (!_skill.isAttack() || !_skill.isRanged() || !_skill.m.IsWeaponSkill)
