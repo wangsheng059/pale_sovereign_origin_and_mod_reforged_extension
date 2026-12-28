@@ -63,6 +63,7 @@
 预构建完整整合包与配套美术档案统一发布于 [GitHub Releases](https://github.com/wangsheng059/pale_sovereign_origin_and_mod_reforged_extension/releases)（觉得有意思的话，欢迎点一个 GitHub star）：
 
 - **V6.0 整合包**含 18 个模组 ZIP、中文汉化、启动器及独立自动战斗后端。请移走旧版模组，复制包内启动器和整个 `plan_b_ai` 目录。双击根目录的 `启动战场兄弟_含AI后端.bat` 联启，或直接使用 `bb-launcher-gog.exe` 启动。请开新战役。
+- **亡灵主宰独立配乐**内含 107 首曲目。使用 V6.0 时把完整的 `zz_local_soundtrack.zip` 放入游戏 `data` 目录，保留原有的 18 个主包文件。退出游戏后移走这个 ZIP 即可恢复先前的配乐。无需安装旧音乐包。
 - **美术总档案**为 272 页 PDF，含 3,531 项实装图片、可点击目录和按页码与格位编排的附件索引。反馈入口见整合包根目录的 `亡灵主宰mod反馈地址.txt`。
 - **自动战斗 AI 技术报告（PDF，历史 Release 存档）**：见先前 Release 附带的中英文技术报告 PDF。
 
@@ -71,6 +72,7 @@
 | 源码目录 / 输出合集 | 内容 |
 | --- | --- |
 | `integration/` → `zz_local_integration.zip` | 亡灵主宰起源及跨模组联动 |
+| `integration/optional_soundtrack/` → `zz_local_soundtrack.zip` | 独立配乐、场景选曲与淡入淡出。`audio/masters/` 保存原始母带 |
 | `rules/` → `zz_local_rules.zip` | 玩法规则、背景专属特技、死灵体系与自动战斗客户端 |
 | `campaign/` → `zz_local_campaign.zip` | 战役扩展、攻城、要塞、遗产、黑色金字塔与达库尔崛起的本地模块 |
 | `interface/` → `zz_local_interface.zip` | 界面辅助、工具提示与体验优化 |

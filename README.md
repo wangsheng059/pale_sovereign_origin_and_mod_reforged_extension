@@ -63,6 +63,7 @@ For current values, see the V6.0 highlights above. The following notes describe 
 Prebuilt packages and the Art Archive PDF are published in [GitHub Releases](https://github.com/wangsheng059/pale_sovereign_origin_and_mod_reforged_extension/releases) (if you find this project useful, a GitHub star is much appreciated):
 
 - **V6.0 playable modpack** includes 18 mod ZIPs, the Chinese localization, launchers and the standalone backend. Move the previous mods aside and install the launchers and the full `plan_b_ai` folder together. Use `启动战场兄弟_含AI后端.bat` to start both programs or `bb-launcher-gog.exe` for the game alone. Start a new campaign.
+- **Optional soundtrack** includes 107 tracks. Place `zz_local_soundtrack.zip` intact in the game's `data` folder alongside the 18 V6.0 packages. It works without the older music mod. To return to your previous music, exit the game and remove the soundtrack ZIP.
 - **Art Archive PDF** includes 3,531 assets across 272 pages with a clickable table of contents and an embedded file index. Feedback details are in `亡灵主宰mod反馈地址.txt` at the root of the package.
 - **AI Technical Reports (PDF)**: Earlier technical report PDFs remain available in previous GitHub Releases.
 
@@ -71,6 +72,7 @@ Prebuilt packages and the Art Archive PDF are published in [GitHub Releases](htt
 | Bundle / Directory | Contents |
 | --- | --- |
 | `integration/` → `zz_local_integration.zip` | Pale Sovereign origin and cross-mod integrations |
+| `integration/optional_soundtrack/` → `zz_local_soundtrack.zip` | Optional music and scene selection. Original source audio is kept under `audio/masters/` |
 | `rules/` → `zz_local_rules.zip` | Gameplay rules, background perks, necromancy, and Autopilot client |
 | `campaign/` → `zz_local_campaign.zip` | Campaign extensions, sieges, strongholds, Legacy, Black Pyramid and Davkul Rising modules |
 | `interface/` → `zz_local_interface.zip` | UI helpers, tooltips, and quality-of-life utilities |
