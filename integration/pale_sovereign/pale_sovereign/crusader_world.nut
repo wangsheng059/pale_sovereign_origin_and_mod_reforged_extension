@@ -1537,6 +1537,8 @@ mod.hook("scripts/states/world_state", function(q)
                 catch (eHQ) {}
                 if (isHQ && ("PaleCrusaderBossTracks" in ::Const.Music))
                     props.Music = ::Const.Music.PaleCrusaderBossTracks;
+                else if (hasInq && ("PaleInquisitionTracks" in ::Const.Music))
+                    props.Music = ::Const.Music.PaleInquisitionTracks;
                 else if (hasCrusader && (props.Music == null || props.Music.len() == 0))
                     props.Music = ("PaleCrusaderTracks" in ::Const.Music) ? ::Const.Music.PaleCrusaderTracks : ::Const.Music.NobleTracks;
             }
