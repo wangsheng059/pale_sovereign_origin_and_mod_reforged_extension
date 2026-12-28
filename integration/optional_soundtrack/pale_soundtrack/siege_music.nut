@@ -148,7 +148,7 @@ local function resolveBossMusic( _props )
         return props;
     };
 
-    q.startCombat = @(__original) function( _properties, _isPlayerInitiated = true, _isCombatantsVisible = true, _allowFormationPicking = true )
+    q.startScriptedCombat = @(__original) function( _properties = null, _isPlayerInitiated = true, _isCombatantsVisible = true, _allowFormationPicking = true )
     {
         local track = resolveBossMusic(_properties);
         if (track != null)
