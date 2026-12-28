@@ -801,7 +801,7 @@ U.formatRecordSummary <- function( _rec )
         armorIcon = armorDef != null ? this.itemIconPath(armorDef.Icon) : "",
         armorBoneRepair = armorDef != null ? armorDef.BoneRepair : false,
         armorLocked = (("ArmorLocked" in _rec) && _rec.ArmorLocked)
-            || ((_rec.Source == "native" || _rec.Source == "captured_original" || _rec.Source == "lich_steed") && (_rec.ArmorUID == "" || _rec.ArmorUID.find("locked_") == 0)),
+            || (_rec.Armor != "" && _rec.ArmorUID.find("locked_") == 0),
         isPetOrigin = (this.hasPetModule() && "isPetMountRecord" in M.Pets) ? M.Pets.isPetMountRecord(_rec) : (_rec.Source == "pet")
     };
 };
@@ -1305,6 +1305,9 @@ U.buildSnapshot <- function()
             local chk = M.Coffins.checkCoffinMount(pair.Item, rec);
             checks[rec.UID] <- { ok = chk.OK, reason = chk.Reason };
         }
+        local parked = pair.Info.parkedMount;
+        if (parked != null)
+            checks[parked.uid] <- { ok = !parked.wreck && parked.dur * 2 >= parked.durMax, reason = "冢王旧骑需要先恢复至一半耐久" };
         pair.Info.rideChecks <- checks;
     }
 
@@ -1539,7 +1542,7 @@ U.scanLiveInventory <- function()
 {
     local live = {
         Bros = {},          // broID -> { Bro, BoundRec (clone or null) }
-        MountsByUID = {},   // uid -> { Record (clone), Loc ("bro"/"stash"), OwnerBroID, StashItem }
+        MountsByUID = {},   // Includes locked coffin mounts as armor hosts only.
         ArmorsByUID = {},   // uid -> { Record (clone), Loc ("mount"/"stash"), HostMountUID, StashItem }
         CoffinsByKey = {},  // coffinKey -> { Item, Info }
         EmptySlots = 0
@@ -1616,6 +1619,21 @@ U.scanLiveInventory <- function()
             local hID = ("HolderBroID" in entry) ? entry.HolderBroID : 0;
             local cInfo = this.queryCoffinMountInfo(entry.Item, idx, hID, entry.RoleKey);
             live.CoffinsByKey[cInfo.coffinKey] <- { Item = entry.Item, Info = cInfo, RoleKey = entry.RoleKey, HolderBroID = hID };
+            // A bound or parked steed can lend armor, never its own identity.
+            if (cInfo.boundRecord == null && cInfo.parkedRecord == null) continue;
+            local data = M.Coffins.readData(entry.Item);
+            foreach (rec in [cInfo.boundRecord, cInfo.parkedRecord])
+            {
+                if (rec == null || rec.UID == "" || rec.UID in live.MountsByUID) continue;
+                if (("ArmorLocked" in rec) && rec.ArmorLocked) continue;
+                local slot = rec == cInfo.parkedRecord ? "lich" : data.Mode;
+                local field = slot == "lich" ? "LichRec" : (slot == "native" ? "NativeRec" : "SelfRec");
+                live.MountsByUID[rec.UID] <- { Record = M.cloneRecord(rec), Loc = "coffin", StashItem = null,
+                    OwnerBroID = 0, OwnerKey = cInfo.coffinKey, Field = field, Slot = slot };
+                local armor = this.armorOfRecord(rec);
+                if (armor != null && armor.UID != "" && !(armor.UID in live.ArmorsByUID))
+                    live.ArmorsByUID[armor.UID] <- { Record = armor, Loc = "mount", HostMountUID = rec.UID, StashItem = null };
+            }
         }
     }
     catch (e) {}
@@ -1725,7 +1743,7 @@ U.validateTransaction <- function( _payload )
         local newRides = bEdit.Rides;
         local newArmorUID = bEdit.ArmorUID;
 
-        if (newMountUID != "" && !(newMountUID in live.MountsByUID))
+        if (newMountUID != "" && (!(newMountUID in live.MountsByUID) || live.MountsByUID[newMountUID].Loc == "coffin"))
         {
             result.Errors.push(bro.getName() + "：选的坐骑已经不在了。");
             continue;
@@ -1858,9 +1876,8 @@ U.validateTransaction <- function( _payload )
         result.StashMountPlans[muid] <- { MountUID = muid, NewArmorUID = newArmorUID };
     }
 
-    // Validate coffin edits (delegated safely to M.Coffins when present)
-    local coffinClaimedMountUIDs = {};
-    local coffinClaimedArmorUIDs = {};
+    // Use the same armor pool for stash mounts, riders and both coffin slots.
+    local coffinClaimedMountUIDs = {}, changedSeats = {}, editedHosts = {};
     local coffinStashDelta = 0;
     foreach (cEdit in tx.Coffins)
     {
@@ -1884,163 +1901,95 @@ U.validateTransaction <- function( _payload )
                 result.Errors.push("同一匹坐骑不能给两口棺椁。");
             coffinClaimedMountUIDs[cMountUID] <- cKey;
         }
-        if (cArmorUID != "")
+        local action = this.safeStr(("Action" in cEdit) ? cEdit.Action : (("action" in cEdit) ? cEdit.action : ""), "");
+        local sum = M.Coffins.getMountSummary(cObj.Item);
+        local mode = sum.Mode, current = sum.ActiveRecord;
+        local isSeat = cMountUID != "" || ("Rides" in cEdit) || ("rides" in cEdit) ||
+            (action != "" && action != "unequip_armor" && action != "armor");
+        if (isSeat)
         {
-            if (cArmorUID in coffinClaimedArmorUIDs)
-                result.Errors.push("同一件鞍甲不能给两口棺椁。");
-            coffinClaimedArmorUIDs[cArmorUID] <- cKey;
-        }
-        if ("validateEdit" in M.Coffins)
-        {
-            try
+            if (cKey in changedSeats)
             {
-                local vRes = M.Coffins.validateEdit(cObj.Item, cEdit);
-                if (typeof vRes == "table" && "OK" in vRes && !vRes.OK)
-                {
-                    result.Errors.push(cObj.Info.name + "：" + (("Reason" in vRes) ? vRes.Reason : "不能这样配坐骑"));
-                    continue;
-                }
-                if (typeof vRes == "table")
-                {
-                    if ("Chains" in vRes) result.Cost.Chains += vRes.Chains;
-                    if ("Jade" in vRes) result.Cost.Jade += vRes.Jade;
-                    if ("Money" in vRes) result.Cost.Money += vRes.Money;
-                    if ("StashDelta" in vRes) coffinStashDelta += vRes.StashDelta;
-                }
+                result.Errors.push(cObj.Info.name + "的坐骑被安排了两次。");
+                continue;
             }
-            catch (e)
+            changedSeats[cKey] <- true;
+        }
+        if (action != "" && ["unequip","park","activate_lich","unequip_armor","armor","restore_native_armor"].find(action)==null ||
+            (action != "" && cMountUID != "") || ("MoveArmor" in cEdit && cEdit.MoveArmor) || ("FromRecord" in cEdit && cEdit.FromRecord))
+        {
+            result.Errors.push("棺椁整备选项不相符，请重新选择。");
+            continue;
+        }
+        if (action == "activate_lich")
+        {
+            local steed = sum.LichSteedRecord;
+            if (!sum.Prototype.IsLich || steed == null || steed.Wreck || steed.Dur * 2 < steed.DurMax)
             {
-                result.Errors.push(cObj.Info.name + "没能检查：" + e);
+                result.Errors.push("冢王旧骑尚未召回，或耐久不足一半。");
                 continue;
             }
         }
-        else
+        if (cMountUID != "")
         {
-            local cAct = this.safeStr(("Action" in cEdit) ? cEdit.Action : (("action" in cEdit) ? cEdit.action : ""), "");
-            local cSum = ("getMountSummary" in M.Coffins) ? M.Coffins.getMountSummary(cObj.Item) : null;
-            local curMode = (cSum != null && "Mode" in cSum) ? cSum.Mode : "";
-            local curActive = (cSum != null && "ActiveRecord" in cSum) ? cSum.ActiveRecord : cObj.Info.boundRecord;
-            local curArmorLocked = (cSum != null && "ArmorLocked" in cSum) ? (cSum.ArmorLocked == true) : false;
-            local curBroken = (cSum != null && "BrokenLock" in cSum) ? (cSum.BrokenLock == true) : false;
-
-            if (cAct == "unequip")
+            if (!(cMountUID in live.MountsByUID) || live.MountsByUID[cMountUID].Loc == "coffin")
             {
-                if (curMode == "self" && curActive != null)
-                {
-                    if (curActive.Dur <= 0 || (curBroken && curActive.Dur * 2 < curActive.DurMax))
-                    {
-                        result.Errors.push(cObj.Info.name + "：自备坐骑处于坠马恢复锁，需防腐修复至最大耐久 50% 以上才能卸下。");
-                        continue;
-                    }
-                    coffinStashDelta += 1;
-                }
+                result.Errors.push(cObj.Info.name + "：所选坐骑已经不在了。");
+                continue;
             }
-            else if (cAct == "activate_lich")
+            local chk = M.Coffins.checkCoffinMount(cObj.Item, live.MountsByUID[cMountUID].Record);
+            if (!chk.OK)
             {
-                if (curMode == "self" && curActive != null)
-                {
-                    if (curActive.Dur <= 0 || (curBroken && curActive.Dur * 2 < curActive.DurMax))
-                    {
-                        result.Errors.push(cObj.Info.name + "：当前自备坐骑处于坠马恢复锁，需修复至 50% 以上后再切换冢王旧骑。");
-                        continue;
-                    }
-                    coffinStashDelta += 1;
-                }
+                result.Errors.push(cObj.Info.name + "：" + chk.Reason);
+                continue;
             }
-            else if (cAct == "unequip_armor")
+            result.Cost.Chains += chk.Fee.Chain;
+            result.Cost.Jade += chk.Fee.Jade;
+            coffinStashDelta -= chk.Fee.Chain + chk.Fee.Jade;
+        }
+        if (cMountUID != "" || action == "activate_lich" || action == "unequip")
+        {
+            if (mode == "self" && current != null && (current.Dur <= 0 || (sum.BrokenLock && current.Dur * 2 < current.DurMax)))
             {
-                if (curActive != null && curActive.Armor != "" && !curArmorLocked)
-                    coffinStashDelta += 1;
+                result.Errors.push(cObj.Info.name + "：自备坐骑坠马后需要先恢复至一半耐久，才能换骑或卸下。");
+                continue;
             }
-            else if (cMountUID != "")
+            if (M.Coffins.readData(cObj.Item).SelfRec != "") ++coffinStashDelta;
+        }
+        if (cArmorUID != "" || action == "unequip_armor" || action == "armor")
+        {
+            local slot = action == "activate_lich" ? "lich" : ("Slot" in cEdit ? cEdit.Slot : "active");
+            local target = slot == "lich" ? sum.LichSteedRecord : (slot == "active" || slot == mode ? current : null);
+            local host = cMountUID != "" ? cMountUID : (target != null ? target.UID : "");
+            if (!(host in live.MountsByUID) || (("TargetUID" in cEdit) && host != cEdit.TargetUID) ||
+                (cMountUID == "" && (live.MountsByUID[host].Loc != "coffin" || live.MountsByUID[host].OwnerKey != cKey)))
             {
-                if (!(cMountUID in live.MountsByUID))
-                {
-                    result.Errors.push(cObj.Info.name + "：选的坐骑已经不在了。");
-                    continue;
-                }
-                local cmRec = live.MountsByUID[cMountUID].Record;
-                if ("checkCoffinMount" in M.Coffins)
-                {
-                    local chkC = M.Coffins.checkCoffinMount(cObj.Item, cmRec);
-                    if (typeof chkC == "table" && "OK" in chkC && !chkC.OK)
-                    {
-                        result.Errors.push(cObj.Info.name + "：" + (("Reason" in chkC) ? chkC.Reason : "骑不了这匹坐骑"));
-                        continue;
-                    }
-                    if (typeof chkC == "table")
-                    {
-                        if ("Fee" in chkC && typeof chkC.Fee == "table")
-                        {
-                            if ("Chain" in chkC.Fee)
-                            {
-                                result.Cost.Chains += chkC.Fee.Chain;
-                                coffinStashDelta -= chkC.Fee.Chain;
-                            }
-                            if ("Jade" in chkC.Fee)
-                            {
-                                result.Cost.Jade += chkC.Fee.Jade;
-                                coffinStashDelta -= chkC.Fee.Jade;
-                            }
-                        }
-                        if ("Chains" in chkC) { result.Cost.Chains += chkC.Chains; coffinStashDelta -= chkC.Chains; }
-                        if ("Jade" in chkC) { result.Cost.Jade += chkC.Jade; coffinStashDelta -= chkC.Jade; }
-                        if ("Money" in chkC) result.Cost.Money += chkC.Money;
-                    }
-                }
-                // Replacing an existing self-owned mount in the coffin returns that old self-mount to stash (+1 slot).
-                local hasOldSelf = false;
-                if ("readData" in M.Coffins)
-                {
-                    try
-                    {
-                        local cData = M.Coffins.readData(cObj.Item);
-                        if (cData != null && "SelfRec" in cData && cData.SelfRec != "")
-                            hasOldSelf = true;
-                    }
-                    catch (eRD) {}
-                }
-                else if (curMode == "self" && curActive != null)
-                    hasOldSelf = true;
-                if (hasOldSelf)
-                    coffinStashDelta += 1;
-
-                if (cArmorUID != "")
-                {
-                    if (!(cArmorUID in live.ArmorsByUID))
-                    {
-                        result.Errors.push(cObj.Info.name + "：所选鞍甲已不存在（" + this.shortUID(cArmorUID) + "）。");
-                        continue;
-                    }
-                    local caErr = M.checkArmor(cmRec.Mount, live.ArmorsByUID[cArmorUID].Record.Armor);
-                    if (caErr != null)
-                    {
-                        result.Errors.push(cObj.Info.name + " 鞍甲不适配：" + caErr);
-                        continue;
-                    }
-                    if (cmRec.Armor != "")
-                        coffinStashDelta += 1;
-                }
+                result.Errors.push(cObj.Info.name + "：坐骑已变动或原有鞍甲不能拆换。");
+                continue;
             }
-            else if (cArmorUID != "")
+            if (host in editedHosts || host in seenStashPayload)
+            {
+                result.Errors.push("同一匹坐骑的鞍甲被安排了两次。");
+                continue;
+            }
+            editedHosts[host] <- true;
+            if (cArmorUID != "")
             {
                 if (!(cArmorUID in live.ArmorsByUID))
                 {
-                    result.Errors.push(cObj.Info.name + "：所选鞍甲已不存在（" + this.shortUID(cArmorUID) + "）。");
+                    result.Errors.push(cObj.Info.name + "：所选鞍甲已不在原处。");
                     continue;
                 }
-                if (curActive != null)
+                local reason = M.checkArmor(live.MountsByUID[host].Record.Mount, live.ArmorsByUID[cArmorUID].Record.Armor);
+                if (reason != null)
                 {
-                    local caErr2 = M.checkArmor(curActive.Mount, live.ArmorsByUID[cArmorUID].Record.Armor);
-                    if (caErr2 != null)
-                    {
-                        result.Errors.push(cObj.Info.name + " 鞍甲不适配：" + caErr2);
-                        continue;
-                    }
-                    if (curActive.Armor != "" && !curArmorLocked)
-                        coffinStashDelta += 1;
+                    result.Errors.push(cObj.Info.name + "：" + reason);
+                    continue;
                 }
+                if (!claimArmorForMount(cArmorUID, host, cObj.Info.name)) continue;
             }
+            simMountArmor[host] = cArmorUID;
+            touchedMounts[host] <- true;
         }
         ++result.ChangeCount;
         result.CoffinPlans.push({ CoffinKey = cKey, Item = cObj.Item, Edit = cEdit });
@@ -2079,12 +2028,6 @@ U.validateTransaction <- function( _payload )
             result.Errors.push("同一件鞍甲不能披在两匹坐骑上。");
         else
             armorHolders[auid] <- "mount:" + muid;
-        if (auid in coffinClaimedArmorUIDs)
-        {
-            local sameCoffinHost = (muid in coffinClaimedMountUIDs) && (coffinClaimedMountUIDs[muid] == coffinClaimedArmorUIDs[auid]);
-            if (!sameCoffinHost)
-                result.Errors.push("同一件鞍甲不能披在两匹坐骑上。");
-        }
     }
 
     // 3) Compute exact stash slot delta!
@@ -2093,6 +2036,7 @@ U.validateTransaction <- function( _payload )
     local mountsReturnedToStash = 0;
     foreach (muid, mEntry in live.MountsByUID)
     {
+        if (mEntry.Loc == "coffin") continue;
         local wasInStash = (mEntry.Loc == "stash");
         local nowBound = (muid in mountHolders) || (muid in coffinClaimedMountUIDs);
         if (wasInStash && nowBound)
@@ -2106,7 +2050,7 @@ U.validateTransaction <- function( _payload )
     foreach (auid, aEntry in live.ArmorsByUID)
     {
         local wasInStash = (aEntry.Loc == "stash");
-        local nowOnMount = (auid in armorHolders) || (auid in coffinClaimedArmorUIDs);
+        local nowOnMount = (auid in armorHolders);
         if (wasInStash && nowOnMount)
             ++armorsRemovedFromStash;
         else if (!wasInStash && !nowOnMount)
@@ -2129,7 +2073,6 @@ U.validateTransaction <- function( _payload )
         MountHolders = mountHolders,
         ArmorHolders = armorHolders,
         CoffinClaimedMountUIDs = coffinClaimedMountUIDs,
-        CoffinClaimedArmorUIDs = coffinClaimedArmorUIDs,
         TouchedBros = touchedBros,
         TouchedMounts = touchedMounts
     };
@@ -2155,6 +2098,7 @@ U.previewRide <- function( _who, _mountUID, _armorUID, _rides )
         rider = this.plainRider(live.CoffinsByKey[key].Info.weight, true, live.CoffinsByKey[key].Info.loadWeight);
         // 棺椁里已有的坐骑不在仓库清单里
         local own = live.CoffinsByKey[key].Info.boundRecord;
+        if (own == null || own.UID != _mountUID) own = live.CoffinsByKey[key].Info.parkedRecord;
         if (own != null && own.UID == _mountUID)
         {
             local ownArmor = _armorUID in live.ArmorsByUID ? live.ArmorsByUID[_armorUID].Record : (_armorUID == "" ? null : this.armorOfRecord(own));
@@ -2241,7 +2185,14 @@ U.applyTransaction <- function( _payload )
     }
     catch (ePF) {}
     local backupCoffinStates = [];
-    foreach (cp in v.CoffinPlans)
+    local backupHosts = {};
+    foreach (cp in v.CoffinPlans) backupHosts[cp.CoffinKey] <- cp;
+    foreach (uid, _ in pd.TouchedMounts)
+    {
+        local host = live.MountsByUID[uid];
+        if (host.Loc == "coffin") backupHosts[host.OwnerKey] <- live.CoffinsByKey[host.OwnerKey];
+    }
+    foreach (cp in backupHosts)
     {
         local prevData = null;
         if (this.hasCoffinModule() && "readData" in M.Coffins)
@@ -2368,18 +2319,29 @@ U.applyTransaction <- function( _payload )
         // Step 6: Prepare handoff pools for coffins, and stage brother-unbound mounts & stripped armors.
         // Rescale Hooves-boosted durability back to base durability whenever leaving a brother.
         local coffinHandoffMounts = {};
-        local coffinHandoffArmors = {}; // auid -> cloned armor record
         local pendingReturnMounts = [];
         local pendingReturnArmors = [];
         foreach (muid, mEntry in live.MountsByUID)
         {
+            if (mEntry.Loc == "coffin")
+            {
+                if (!(muid in pd.TouchedMounts)) continue;
+                local item = live.CoffinsByKey[mEntry.OwnerKey].Item;
+                local data = M.Coffins.readData(item);
+                local old = M.unpack(data[mEntry.Field]);
+                if (old == null || old.UID != muid || (("ArmorLocked" in old) && old.ArmorLocked))
+                    throw "棺椁坐骑在提交前已变动";
+                data[mEntry.Field] = M.pack(mountPool[muid]);
+                M.Coffins.writeData(item, data);
+                continue;
+            }
             if (mEntry.Loc != "stash" && !(muid in pd.MountHolders))
             {
                 local rec = mountPool[muid];
                 rec.Rides = true;
                 if (M.isKnown(rec))
                 {
-                    local baseMax = M.maxDurabilityOf(rec.Mount, false);
+                    local baseMax = M.maxDurabilityOf(rec.Mount, false, M.isChampRecord(rec));
                     if (rec.DurMax != baseMax)
                     {
                         rec.Dur = M.rescale(rec.Dur, rec.DurMax, baseMax);
@@ -2396,16 +2358,11 @@ U.applyTransaction <- function( _payload )
         {
             if (aEntry.Loc != "stash" && !(auid in pd.ArmorHolders))
             {
-                if (auid in pd.CoffinClaimedArmorUIDs)
-                    coffinHandoffArmors[auid] <- M.cloneRecord(armorPool[auid]);
-                else
-                    pendingReturnArmors.push(armorPool[auid]);
+                pendingReturnArmors.push(armorPool[auid]);
             }
         }
 
         // Step 7a: Apply coffin edits BEFORE pushing brother returns into stash so stash has max temporary headroom.
-        // Supports both applyEdit and frozen #13 individual APIs, passing FromRecord=true for direct mount handoffs
-        // and staging handoff armors cleanly into stash (or zero-headroom atomic writeData fallback).
         local findStashItemByUID = function( _itemID, _uid )
         {
             foreach (stIt in stash.getItems())
@@ -2425,13 +2382,6 @@ U.applyTransaction <- function( _payload )
         {
             if (!this.hasCoffinModule())
                 continue;
-            if ("applyEdit" in M.Coffins)
-            {
-                local cRes = M.Coffins.applyEdit(cp.Item, cp.Edit);
-                if (typeof cRes == "table" && "OK" in cRes && !cRes.OK)
-                    throw ("Reason" in cRes ? cRes.Reason : "棺椁配骑应用失败");
-                continue;
-            }
             local ed = cp.Edit;
             local act = this.safeStr(("Action" in ed) ? ed.Action : (("action" in ed) ? ed.action : ""), "");
             local cRes2 = null;
@@ -2443,15 +2393,11 @@ U.applyTransaction <- function( _payload )
                 cRes2 = M.Coffins.activateLichSteed(cp.Item);
             else if (act == "restore_native_armor" && "restoreNativeArmor" in M.Coffins)
                 cRes2 = M.Coffins.restoreNativeArmor(cp.Item);
-            else if (act == "unequip_armor" && "unequipArmor" in M.Coffins)
-                cRes2 = M.Coffins.unequipArmor(cp.Item, ("Slot" in ed) ? ed.Slot : "active");
             else
             {
                 local cMUID = this.safeStr(("MountUID" in ed) ? ed.MountUID : (("mountUid" in ed) ? ed.mountUid : ""), "");
-                local cAUID = this.safeStr(("ArmorUID" in ed) ? ed.ArmorUID : (("armorUid" in ed) ? ed.armorUid : ""), "");
                 local hasRides = ("Rides" in ed) || ("rides" in ed);
                 local cRides = ("Rides" in ed) ? (ed.Rides == true) : (("rides" in ed) ? (ed.rides == true) : true);
-                local targetSlot = ("Slot" in ed) ? ed.Slot : "active";
                 if (cMUID != "" && "equipMount" in M.Coffins)
                 {
                     if (cMUID in coffinHandoffMounts)
@@ -2476,71 +2422,14 @@ U.applyTransaction <- function( _payload )
                     if (typeof cRes2 == "table" && "OK" in cRes2 && !cRes2.OK)
                         throw ("Reason" in cRes2 ? cRes2.Reason : "棺椁步骑切换失败");
                 }
-                if (cAUID != "" && "equipArmor" in M.Coffins)
-                {
-                    local alreadyOnHandoff = (cMUID != "" && cMUID in coffinHandoffMounts && coffinHandoffMounts[cMUID].ArmorUID == cAUID);
-                    if (alreadyOnHandoff)
-                    {
-                        cRes2 = { OK = true, Reason = "" };
-                    }
-                    else if (cAUID in coffinHandoffArmors)
-                    {
-                        local aRecHandoff = coffinHandoffArmors[cAUID];
-                        local stagedItem = M.makeArmorItem(aRecHandoff);
-                        if (stash.add(stagedItem) != null)
-                        {
-                            cRes2 = M.Coffins.equipArmor(cp.Item, stagedItem, targetSlot);
-                            if (typeof cRes2 == "table" && "OK" in cRes2 && !cRes2.OK)
-                            {
-                                try { stash.remove(stagedItem); } catch (eRm) {}
-                                throw ("Reason" in cRes2 ? cRes2.Reason : "棺椁装备鞍甲失败");
-                            }
-                        }
-                        else
-                        {
-                            // Stash temporarily has 0 free slots during direct bro->coffin armor handoff (net delta == 0):
-                            // apply atomically via M.Coffins.readData / writeData using identical semantics.
-                            local cData = M.Coffins.readData(cp.Item);
-                            local slotKey = targetSlot == "lich" ? "LichRec"
-                                : (targetSlot == "native" ? "NativeRec"
-                                : (targetSlot == "self" ? "SelfRec"
-                                : (cData.Mode == "lich" ? "LichRec" : (cData.Mode == "native" ? "NativeRec" : (cData.Mode == "self" ? "SelfRec" : null)))));
-                            if (slotKey == null || cData[slotKey] == "")
-                                throw "该棺椁当前没有可装配鞍甲的坐骑";
-                            local hostRec = M.unpack(cData[slotKey]);
-                            local aErr = M.checkArmor(hostRec.Mount, aRecHandoff.Armor);
-                            if (aErr != null)
-                                throw aErr;
-                            local wasLockedA = ("ArmorLocked" in hostRec) && hostRec.ArmorLocked;
-                            local prevA = hostRec.Armor != "" ? M.takeArmor(hostRec) : null;
-                            if (!M.putArmor(hostRec, aRecHandoff))
-                                throw "棺椁鞍甲写入失败";
-                            hostRec.ArmorLocked <- false;
-                            if (prevA != null)
-                            {
-                                if (wasLockedA)
-                                    cData.NativeArmorRec = M.pack(prevA);
-                                else
-                                    pendingReturnArmors.push(prevA);
-                            }
-                            cData[slotKey] = M.pack(hostRec);
-                            M.Coffins.writeData(cp.Item, cData);
-                            cRes2 = { OK = true, Reason = "" };
-                        }
-                    }
-                    else
-                    {
-                        local aObj = findStashItemByUID(M.ArmorItemID, cAUID);
-                        if (aObj == null)
-                            throw "未找到棺椁目标鞍甲：" + cAUID;
-                        cRes2 = M.Coffins.equipArmor(cp.Item, aObj, targetSlot);
-                    }
-                    if (typeof cRes2 == "table" && "OK" in cRes2 && !cRes2.OK)
-                        throw ("Reason" in cRes2 ? cRes2.Reason : "棺椁装备鞍甲失败");
-                }
             }
             if (typeof cRes2 == "table" && "OK" in cRes2 && !cRes2.OK)
                 throw ("Reason" in cRes2 ? cRes2.Reason : "棺椁配骑应用失败");
+            if (act == "activate_lich" && ("Rides" in ed) && !ed.Rides)
+            {
+                local foot = M.Coffins.setRiding(cp.Item, false);
+                if (!foot.OK) throw foot.Reason;
+            }
         }
 
         // Step 7b: Return remaining unallocated brother mounts & stripped armors to stash.

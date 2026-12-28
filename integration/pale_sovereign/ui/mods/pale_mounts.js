@@ -26,20 +26,24 @@
 
     // 草稿下的整套安排；_draft 传 NONE 就是现在的样子
     function model(ui, draft) {
-        var s = ui.snapshot, m = { riders: [], byKey: {}, mounts: {}, armors: {}, fit: {}, riderOf: {}, armorOf: {}, hostOf: {} }, i, k, r;
+        var s = ui.snapshot, m = { riders: [], byKey: {}, coffinOf: {}, mounts: {}, armors: {}, fit: {}, riderOf: {}, armorOf: {}, hostOf: {} }, i, k, r;
         function addMount(rec, loc) {
             if (!rec || !rec.uid || m.mounts[rec.uid]) return;
             m.mounts[rec.uid] = { rec: rec, loc: loc };
             if (rec.armorID) m.armors[rec.armorUID] = { uid: rec.armorUID, armorID: rec.armorID, variant: rec.armorVariant || 0, name: rec.armorName, className: rec.armorClassName,
                 description: rec.armorDescription || (s.armorCatalog && s.armorCatalog[rec.armorID] ? s.armorCatalog[rec.armorID].description : "") || "",
-                val: rec.armorVal, maxVal: rec.armorMax, icon: rec.armorIcon, locked: !!rec.armorLocked || loc === "cof" };
+                val: rec.armorVal, maxVal: rec.armorMax, icon: rec.armorIcon, locked: !!rec.armorLocked };
         }
         function addRider(key, who, bro) {
             var x = { key: key, who: who, bro: bro };
             m.riders.push(x);
             m.byKey[key] = x;
             addMount(who.boundMount, bro ? "bro" : "cof");
-            if (!bro && who.parkedMount) addMount(who.parkedMount, "cof");
+            if (!bro && who.boundMount) m.coffinOf[who.boundMount.uid] = key;
+            if (!bro && who.parkedMount) {
+                addMount(who.parkedMount, "cof");
+                m.coffinOf[who.parkedMount.uid] = key;
+            }
         }
         function claim(uid, armor) {
             if (!uid) return;
@@ -51,15 +55,18 @@
         for (i = 0; i < s.stashMounts.length; ++i) addMount(s.stashMounts[i], "stash");
         for (i = 0; i < s.stashArmors.length; ++i) m.armors[s.stashArmors[i].uid] = s.stashArmors[i];
 
-        function live(uid) { return m.mounts[uid] ? m.mounts[uid].rec.armorUID || "" : ""; }
+        function live(uid) {
+            if (draft.gear && draft.gear[uid] !== undefined) return draft.gear[uid];
+            return m.mounts[uid] ? m.mounts[uid].rec.armorUID || "" : "";
+        }
+        if (draft.gear) for (k in draft.gear) claim(k, draft.gear[k]);
         // 先放有安排的，没动过的再认领剩下的鞍甲
         for (i = 0; i < m.riders.length; ++i) {
             r = m.riders[i];
             var o = origin(r), ed = r.bro ? draft.bros[r.who.id] : draft.coffins[r.who.coffinKey];
             if (!ed) continue;
             if (r.bro) m.fit[r.key] = { uid: ed.uid, armor: ed.armor, rides: ed.rides };
-            else if (ed.Action === "unequip_armor") m.fit[r.key] = { uid: o.uid, armor: "", rides: o.rides };
-            else if (ed.Action === "activate_lich") m.fit[r.key] = { uid: r.who.parkedMount.uid, armor: live(r.who.parkedMount.uid), rides: true };
+            else if (ed.Action === "activate_lich") m.fit[r.key] = { uid: r.who.parkedMount.uid, armor: live(r.who.parkedMount.uid), rides: ed.Rides !== false };
             else if (ed.Action) m.fit[r.key] = { uid: "", armor: "", rides: true };
             else {
                 k = ed.MountUID || o.uid;
@@ -72,7 +79,9 @@
             r = m.riders[i];
             if (m.fit[r.key]) continue;
             m.fit[r.key] = origin(r);
-            if (m.hostOf[m.fit[r.key].armor]) m.fit[r.key].armor = "";
+            if (m.coffinOf[m.fit[r.key].uid]) m.fit[r.key].armor = live(m.fit[r.key].uid);
+            var held = m.hostOf[m.fit[r.key].armor];
+            if (held && held !== m.fit[r.key].uid) m.fit[r.key].armor = "";
             claim(m.fit[r.key].uid, m.fit[r.key].armor);
         }
         for (k in m.mounts) if (m.armorOf[k] === undefined) claim(k, m.hostOf[live(k)] ? "" : live(k));
@@ -94,12 +103,10 @@
         }
         if (uid === o.uid) {
             if (rides !== o.rides) e.Rides = rides;
-            if (armor !== o.armor) {
-                if (armor) e.ArmorUID = armor;
-                else e = { Action: "unequip_armor" };
-            }
-        } else if (r.who.parkedMount && uid === r.who.parkedMount.uid) e.Action = "activate_lich";
-        else {
+        } else if (r.who.parkedMount && uid === r.who.parkedMount.uid) {
+            e.Action = "activate_lich";
+            if (!rides) e.Rides = false;
+        } else {
             e = { MountUID: uid, Rides: rides };
             if (armor && armor !== m.mounts[uid].rec.armorUID) e.ArmorUID = armor;
         }
@@ -131,18 +138,24 @@
     }
 
     function giveArmor(ui, uid, armor) {
-        var m = model(ui, ui.draft), host = armor ? m.hostOf[armor] : "", r = m.riderOf[uid], h;
-        if (host && host !== uid) {
-            h = m.riderOf[host];
-            if (h && (m.byKey[h].bro ? ui.draft.bros[m.byKey[h].who.id] : ui.draft.coffins[m.byKey[h].who.coffinKey])) seat(ui, m, m.byKey[h], host, "", m.fit[h].rides);
-            else if (ui.draft.stash[host] !== undefined) ui.draft.stash[host] = "";
+        var m = model(ui, ui.draft), host = armor ? m.hostOf[armor] : "", d = ui.draft;
+        if (!d.gear) d.gear = {};
+        function put(id, value) {
+            var r = m.riderOf[id], entry = m.mounts[id], original = entry.rec.armorUID || "";
+            if (m.coffinOf[id]) {
+                if (value === original) delete d.gear[id];
+                else d.gear[id] = value;
+            } else if (r) seat(ui, m, m.byKey[r], id, value, m.fit[r].rides);
+            else if (entry.loc === "stash") {
+                if (value === original) delete d.stash[id];
+                else d.stash[id] = value;
+            }
         }
-        if (r) seat(ui, m, m.byKey[r], uid, armor, m.fit[r].rides);
-        else if (armor === (m.mounts[uid].rec.armorUID || "")) delete ui.draft.stash[uid];
-        else ui.draft.stash[uid] = armor;
+        if (host && host !== uid) put(host, "");
+        put(uid, armor);
     }
 
-    function dirty(ui) { return !empty(ui.draft.bros) || !empty(ui.draft.coffins) || !empty(ui.draft.stash); }
+    function dirty(ui) { return !empty(ui.draft.bros) || !empty(ui.draft.coffins) || !empty(ui.draft.stash) || !empty(ui.draft.gear || {}); }
 
     // 底栏的一句话清单；bad 是别人会受影响的
     function changes(ui) {
@@ -170,6 +183,11 @@
             KeepOldArmorOnOldMount: d.bros[k].armor !== origin(m.byKey["bro:" + k]).armor });
         for (k in d.stash) out.StashMounts.push({ MountUID: k, ArmorUID: d.stash[k] });
         for (k in d.coffins) out.Coffins.push($.extend({ CoffinKey: k }, d.coffins[k]));
+        if (d.gear) for (k in d.gear) {
+            var w = m.byKey[m.coffinOf[k]].who;
+            out.Coffins.push({ Action: "armor", CoffinKey: w.coffinKey, TargetUID: k, ArmorUID: d.gear[k],
+                Slot: w.parkedMount && w.parkedMount.uid === k ? "lich" : "active" });
+        }
         return out;
     }
 
@@ -218,7 +236,7 @@
     };
 
     P.resetPaleMounts = function (ui) {
-        ui.draft = { bros: {}, coffins: {}, stash: {} };
+        ui.draft = { bros: {}, coffins: {}, stash: {}, gear: {} };
         ui.cache = {};
         ui.check = null;
         ui.say1 = "";
@@ -406,7 +424,7 @@
     function rows(ui, m) {
         var out = [], s = ui.snapshot, extFilter = ui.filter ? customFilterFn(ui.tab, ui.filter) : null, i, k;
         function go(n, text) { return '<div class="pl-go" data-a="' + n + '">' + text + "</div>"; }
-        function owner(uid) { var r = m.riderOf[uid]; return r ? short(m.byKey[r].who.name) : "仓库"; }
+        function owner(uid) { var r = m.riderOf[uid]; return r ? short(m.byKey[r].who.name) : m.coffinOf[uid] ? "棺椁留营" : "仓库"; }
         if (ui.tab === "rider") for (i = 0; i < m.riders.length; ++i) {
             var r = m.riders[i], w = r.who, f = m.fit[r.key], rec = f.uid ? m.mounts[f.uid].rec : null, p = changedFit(ui, r.key) ? ui.cache[rideKey(r.key, f)] : w.preview;
             var mode = !rec ? (r.bro || w.canRide ? "步战" : "不能骑") : state(rec, p ? p.mode : f.rides ? "骑乘" : "步战");
@@ -650,7 +668,6 @@
             acts: [
                 rec && [f.rides ? "改为步战" : "骑上去", edit(self, ui, function () { seat(ui, m, r, f.uid, f.armor, !f.rides); })],
                 a && !a.locked && !(rec && rec.armorLocked) && [ "卸下鞍甲", edit(self, ui, function () { giveArmor(ui, f.uid, ""); })],
-                a && a.locked && !r.bro && !rec.armorLocked && f.uid === o.uid && ["卸下鞍甲", edit(self, ui, function () { seat(ui, m, r, f.uid, "", f.rides); })],
                 rec && [w.originalMountLocked && f.uid === o.uid ? "原骑留营" : "卸下坐骑", edit(self, ui, function () { takeOff(ui, r.key); })],
                 move && ["换上旧鞍甲", edit(self, ui, function () { giveArmor(ui, f.uid, o.armor); })],
                 rec && rec.isPetOrigin && f.uid === o.uid && r.bro && ["解鞍变回宠物", function () { self.runPaleMounts(ui, "onPaleMountsUnsaddlePet", { mountUid: rec.uid, broId: w.id }); }]
@@ -677,14 +694,14 @@
 
     P.drawPaleMount = function (ui, uid) {
         var self = this, m = ui.m, x = m.mounts[uid], rec = x.rec, owner = m.riderOf[uid] ? m.byKey[m.riderOf[uid]] : null, a = m.armorOf[uid] ? m.armors[m.armorOf[uid]] : null;
-        var who = owner ? owner.key : "", f = owner ? m.fit[who] : { uid: uid, armor: m.armorOf[uid] || "", rides: true };
+        var who = owner ? owner.key : (m.coffinOf[uid] || ""), f = owner ? m.fit[who] : { uid: uid, armor: m.armorOf[uid] || "", rides: true };
         var same = ui.now.riderOf[uid] === m.riderOf[uid] && (ui.now.armorOf[uid] || "") === f.armor, base = owner ? owner.who.preview : rec.preview;
         var next = same && base ? null : this.previewPaleRide(ui, who, f), now = same && base ? base : next;
         var strip = ui.strip.mount, loose = x.loc !== "bro" || owner;
         this.fillPaleMountsCard(ui, {
             face: pic(rec.icon), rec: rec, armor: a, rides: true, portrait: "", name: rec.name,
             sub: (rec.undead ? "亡灵" : "活物") + " · " + esc(rec.familyName) + " · " + RANK[rec.tier] + "阶" + (rec.sizeLabel ? " · 体型 " + esc(rec.sizeLabel) : "") + (rec.variantName ? " · 外观：" + esc(rec.variantName) : "") + "<br/>价值 " + rec.value + " 克朗" + (rec.isPetOrigin ? " · 宠物上鞍而来" : ""),
-            slots: slot("rider", strip === "rider", owner && face(owner.who), owner ? owner.who.name : "没人骑", owner ? (f.rides ? "骑着它" : "步战，留营") : rec.wreck ? "先修好才能骑" : "点下面挑一个人") +
+            slots: slot("rider", strip === "rider", owner && face(owner.who), owner ? owner.who.name : m.coffinOf[uid] ? "棺椁留营" : "没人骑", owner ? (f.rides ? "骑着它" : "步战，留营") : rec.wreck ? "先修好才能骑" : m.coffinOf[uid] ? "到骑手页启用" : "点下面挑一个人") +
                 slot("armor", strip === "armor", a && pic(a.icon), a ? a.name : "没披鞍甲", a ? a.className + "甲 " + a.val + "/" + a.maxVal : "点这里挑一件", !loose, a ? a.name + "\n" + armorDescOf(ui, a) : ""),
             table: now ? compare(now, null) : "", about: now ? about(now, null, strip === "armor" && a ? armorDescOf(ui, a) : mountDescOf(ui, rec)) : (mountDescOf(ui, rec) ? '<div class="pl-h">出战方式</div><div class="pl-scroll pm-notes is-wide"><div class="pm-lore">' + esc(mountDescOf(ui, rec)).replace(/\n/g, "<br/>") + "</div></div>" : ""),
             acts: [
@@ -695,7 +712,8 @@
             ]
         });
         if (strip === "armor") this.drawPalePicks(ui, "可以披的鞍甲", armorPicks(ui, uid), "没有它能披的鞍甲。");
-        else if (x.loc !== "cof") this.drawPalePicks(ui, "能骑它的人", m.riders.map(function (r, i) {
+        else if (x.loc === "cof") this.drawPalePicks(ui, "棺椁坐骑", [], "请在骑手页安排出战或留营。");
+        else this.drawPalePicks(ui, "能骑它的人", m.riders.map(function (r, i) {
             var g = m.fit[r.key], mine = g.uid ? m.mounts[g.uid].rec.name : "";
             return { id: r.key, icon: face(r.who), name: short(r.who.name), tip: r.who.name, sub: (r.bro ? r.who.bgName : r.who.speciesName) + " " + r.who.level + "级", rank: -i, on: g.uid === uid, foot: g.uid === uid ? "骑着它" : mine ? "现骑" + mine : "步战",
                 block: g.uid === uid ? "" : rideBlock(r, rec), go: function () { giveMount(ui, r.key, uid); } };
@@ -708,16 +726,16 @@
         for (i = 0; i < d.traits.length; ++i) notes += '<p class="is-good">' + esc(d.traits[i]) + "</p>";
         var table = '<div class="pm-cmp">';
         for (i = 0; i < facts.length; ++i) table += "<div><span>" + facts[i][0] + "</span><b>" + facts[i][1] + "</b></div>";
-        for (k in m.mounts) if (m.mounts[k].loc !== "cof" && (m.riderOf[k] || m.mounts[k].loc === "stash")) (function (k) {
+        for (k in m.mounts) if (m.coffinOf[k] || m.riderOf[k] || m.mounts[k].loc === "stash") (function (k) {
             var rec = m.mounts[k].rec, on = m.armors[m.armorOf[k]];
-            list.push({ id: k, icon: pic(rec.icon, rec.wreck ? "is-dead" : ""), name: rec.name, sub: m.riderOf[k] ? short(m.byKey[m.riderOf[k]].who.name) : "仓库", rank: rec.tier * 1000 + rec.durMax, on: host === k, foot: host === k ? "披着" : on ? "现披" + on.name : "没披甲",
+            list.push({ id: k, icon: pic(rec.icon, rec.wreck ? "is-dead" : ""), name: rec.name, sub: m.riderOf[k] ? short(m.byKey[m.riderOf[k]].who.name) : m.coffinOf[k] ? "棺椁留营" : "仓库", rank: rec.tier * 1000 + rec.durMax, on: host === k, foot: host === k ? "披着" : on ? "现披" + on.name : "没披甲",
                 block: host === k ? "" : armorBlock(ui, rec, a), go: function () { giveArmor(ui, k, uid); } });
         }(k));
         var armorLore = armorDescOf(ui, a);
         this.fillPaleMountsCard(ui, {
             face: pic(a.icon), name: a.name, sub: a.className + "甲 · 给" + d.families.map(function (f) { return family(ui, f).name; }).join("、") + "<br/>" + (host ? esc(m.mounts[host].rec.name) + "披着" : "在仓库"),
             table: table + "</div>", about: '<div class="pl-h">披上之后</div><div class="pl-scroll pm-notes is-wide">' + (armorLore ? '<div class="pm-lore">' + esc(armorLore).replace(/\n/g, "<br/>") + "</div>" : "") + (notes || "<p>没有特别的本事。</p>") + "</div>",
-            acts: [host && !a.locked && (m.riderOf[host] || m.mounts[host].loc === "stash") && ["卸下来", edit(self, ui, function () { giveArmor(ui, host, ""); })]]
+            acts: [host && !a.locked && (m.coffinOf[host] || m.riderOf[host] || m.mounts[host].loc === "stash") && ["卸下来", edit(self, ui, function () { giveArmor(ui, host, ""); })]]
         });
         if (!a.locked) this.drawPalePicks(ui, "能披它的坐骑", list, "没有坐骑能披它。");
     };
