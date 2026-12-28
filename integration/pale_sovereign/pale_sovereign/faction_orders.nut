@@ -211,7 +211,32 @@ F.limits <- function( n, day, house="", mission="" )
     }
     return [ground,air,total];
 };
-F.template <- function( h, kind, n, tier = 0, share = 100 )
+F.template <- function( h, kind, n, tier = 0, share = 100, choice = null )
+{
+    if(choice==null) choice=this.pickLine(h,kind);
+    if(choice!=null)
+    {
+        local result=this.lineTemplate(h,kind,n,tier,share,choice,choice.Index);
+        if(result!=null) return result;
+        if(choice.Index==2 && tier>0) return null;
+        if(choice.Index==2)
+        {
+            // Reapportion a smaller specialist force without rolling a new doctrine.
+            local least=(this.period(this.D.Day)[this.missionClass(kind)][0]*share+99)/100;
+            for(local size=n-1;size>=::Math.max(5,least);--size)
+            {
+                result=this.lineTemplate(h,kind,size,tier,share,choice,2,n);
+                if(result!=null) return result;
+            }
+            result=this.lineTemplate(h,kind,n,tier,share,choice,1);
+            if(result!=null) return result;
+        }
+        if(choice.Index!=0) return this.lineTemplate(h,kind,n,tier,share,choice,0);
+        return null;
+    }
+    return this.specialTemplate(h,kind,n,tier,share);
+};
+F.specialTemplate <- function(h,kind,n,tier=0,share=100)
 {
     local line=this.BasicLine[h.Kind], k=this.missionClass(kind), members=[], d=this.D.Day;
     for (local i=0;i<n;++i)
@@ -358,7 +383,7 @@ F.FieldLine <- {
 F.reinforceLine <- function(h,kind,q,share=100)
 {
     local d=this.D.Day, ramp=S.Difficulty.fieldPressure(d);
-    if (q==null || ramp<=0 || kind=="tide" || kind=="scout" || kind=="wing_raid" || kind=="wolves") return q;
+    if (q==null || "Line" in q || ramp<=0 || kind=="tide" || kind=="scout" || kind=="wing_raid" || kind=="wolves") return q;
     local k=this.missionClass(kind), n=q.Count, owner=this;
     local ceiling=::Math.minf(q.Budget,q.Power*(1.0+0.50*ramp));
     if (ceiling<=q.Power+1.0) return q;
@@ -418,17 +443,18 @@ F.buildOperation <- function( h, kind, target, ally=null, crisis=false )
     local lo=band[k][0], hi=band[k][1];
     if (kind=="tide") { lo=::Math.max(28,lo); hi=::Math.min(36,hi); }
     if (lo>hi || lo<1) return null;
-    local desired=::Math.rand(lo,hi);
+    local desired=::Math.rand(lo,hi), choice=this.pickLine(h,kind,crisis);
+    local partner=team?this.pickLine(ally,kind,crisis):null;
     for (local n=desired;n>=lo;--n)
     for (local tier=highest;tier>=0;--tier)
     {
-        local n1=team ? (n*60+50)/100 : n, main=this.template(h,kind,n1,tier,team?60:100);
+        local n1=team ? (n*60+50)/100 : n, main=this.template(h,kind,n1,tier,team?60:100,choice);
         if (main==null) continue;
         this.reinforceLine(h,kind,main,team?60:100);
         local payers = [h], quotes=[main], source=[h.UID];
         if (team)
         {
-            local second=this.template(ally,kind,n-n1,tier,40);
+            local second=this.template(ally,kind,n-n1,tier,40,partner);
             this.reinforceLine(ally,kind,second,40);
             if (second==null || !this.jointShare(main,second)) continue;
             payers.push(ally); quotes.push(second); source.push(ally.UID);
@@ -440,7 +466,7 @@ F.buildOperation <- function( h, kind, target, ally=null, crisis=false )
             charge.StrategicCrowns <- this.Levy[tier]*(team?(i==0?60:40):100)/100;
             if (!this.reserve(owner,key,charge)) { valid=false; break; }
             release.push([owner,key]);
-            holds[owner.UID] <- { Hold=key, Cost=charge, Epoch=owner.Epoch, Owner=owner.Owner, Count=q.Count };
+            holds[owner.UID] <- { Hold=key, Cost=charge, Epoch=owner.Epoch, Owner=owner.Owner, Count=q.Count, Line="Line" in q?q.Line:-1 };
             members.extend(q.Members);
             donor.push(owner.Name);
             total+=q.Power;
@@ -450,6 +476,7 @@ F.buildOperation <- function( h, kind, target, ally=null, crisis=false )
         local plan={ UID=id, Source=h.UID, Target=target.getID(), Kind=kind, Class=k, Tier=tier, Created=day, Day=day+(warn?5:0), Deadline=day+10,
             State="reserved", Contributors=source, Holds=holds, Members=members, Crisis=crisis, Power=total, Donors=donor,
             Seen=target.isDiscovered(), TargetEpoch=target.getFlags().getAsInt("FH_Epoch") };
+        plan.Pure <- "Pure" in main && main.Pure;
         this.D.Plans[id] <- plan;
         if (warn) this.report("warning",h,target,plan.Day,0,plan.Kind,id);
         return plan;
@@ -499,6 +526,12 @@ F.launchPlan <- function( plan )
     {
         local other=this.getHub(uid);
         this.commit(other,part.Hold,null,g.UID);
+        if ("Line" in part && part.Line>=0)
+        {
+            other.LastLine <- part.Line;
+            if(plan.Kind=="expedition") other.LastExpedition <- part.Line;
+            if(other==h) g.Line <- part.Line;
+        }
         if (plan.Tier>0) other.LastMobilized=this.D.Day;
         if (plan.Tier==3) other.LastTotal=this.D.Day;
     }
@@ -508,6 +541,7 @@ F.launchPlan <- function( plan )
         g.Facility=plan.RaidSlot;
         g.Objective=plan.Kind;
     }
+    g.Pure <- "Pure" in plan && plan.Pure;
     g.Contributors=plan.Contributors;
     this.markCompany(g,this.entity(g.ID));
     g.Mission=plan.Kind;

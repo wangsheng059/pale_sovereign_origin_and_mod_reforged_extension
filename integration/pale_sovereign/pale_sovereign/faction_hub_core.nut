@@ -128,7 +128,14 @@ F.HubLocationAdapter.transfer <- function( h, tx )
 F.ownerChanged <- function( town, tx, step )
 {
     local h = this.of(town);
-    if (h == null || step != "orders") return;
+    if (step!="orders") return;
+    if(h==null)
+    {
+        local id="t"+town.getID();
+        if("TownDefenses" in this.D && id in this.D.TownDefenses) delete this.D.TownDefenses[id];
+        foreach(key in ["FH_Defense_north","FH_Defense_south"]) town.getFlags().remove(key);
+        return;
+    }
     this.changeOwner(h, tx);
     foreach (fn in this.Hooks.Ownership) fn(h, tx);
 };

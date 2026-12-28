@@ -250,6 +250,7 @@ F.uiSitesRow <- function( m,h )
     local own=h.Route=="necropolis" || !this.isLocation(h) && C.isOwnedByPlayer(s);
     if (own || this.uiVisible(s))
     {
+        if ("DefenseLine" in h) desc+="\n驻防　"+this.Lines[h.Kind][h.DefenseLine][0];
         if (!own && !h.Frozen) desc+="\n"+this.assaultPreview(h);
         if (own) desc+="\n战略储备与战团钱袋分账，冻结资金不可领取。";
         else desc+="\n已知动向　"+(h.Plan==null?"未见集结":"正在集结");
@@ -331,6 +332,8 @@ F.uiMovement <- function( m,uid,obs )
     if (tracked && uid in this.D.Parties)
     {
         local g=this.D.Parties[uid];
+        local source=this.getHub(g.Source);
+        if (source!=null && "Line" in g) desc+="\n编制　"+this.Lines[source.Kind][g.Line][0];
         if (g.Cargo in this.D.Shipments)
         {
             local sh=this.D.Shipments[g.Cargo];

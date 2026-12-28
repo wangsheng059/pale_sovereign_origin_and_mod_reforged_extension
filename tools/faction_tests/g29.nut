@@ -30,9 +30,8 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                         local rows=F.template(h,"patrol",p[1][0]);
                         c.ok(rows!=null,"formation "+h.Kind+" day="+D.Day);
                         if (rows==null) continue;
-                        local limits=F.limits(rows.Count,D.Day,h.Kind,"patrol");
-                        local extras=h.Kind=="north"?rows.Members.filter(@(_,u) u.Role=="scout").len()/2:0;
-                        c.ok(rows.Air<=limits[1]+extras && rows.Ground<=limits[0] && rows.Riders<=limits[2]+extras,"ratio");
+                        local actual=rows.Members.filter(@(_,u) u.Mount!="").len();
+                        c.ok(rows.Riders==actual && rows.Air+rows.Ground==actual && !rows.Pure && rows.Power<=rows.Budget+0.01,"paid patrol formation");
                         c.ok(F.quote(h,rows.Cost),"covered");
                     }
                 }

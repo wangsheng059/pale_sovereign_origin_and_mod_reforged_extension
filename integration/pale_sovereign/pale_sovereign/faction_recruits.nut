@@ -118,6 +118,57 @@ F.authorizeRecruits <- function( ctx, input, tracked=[] )
     ctx.Stage="authorized";
     return true;
 };
+// Native edicts have their own targets and controllers. Price their flexible
+// seats against the same supplies, retaining named officers and mandatory escorts.
+F.authorizeEdict <- function(ctx,h,old)
+{
+    local kind=ctx.Kind, E=M.Enemies;
+    if(h.Kind!="holy" || ctx.Fixed || !("Template" in ctx) || old.len()<5) return false;
+    if("Hunt" in ctx)
+    {
+        local q=ctx.Hunt;
+        if(!this.reserve(h,ctx.SpawnTxID,q.Cost)) return false;
+        ctx.Members=q.Members; ctx.Line <- 2; ctx.Pure <- true; ctx.Stage="authorized";
+        return true;
+    }
+    local choice="Choice" in ctx?ctx.Choice:this.pickLine(h,kind);
+    if(kind=="purge" && choice!=null && choice.Index==2) choice.Index=1;
+    if(choice==null) return false;
+    local fixed=[], budget=0.0, available=0, escort=false;
+    foreach(t in old)
+    {
+        local script=E.baseScriptOf(t.Script);
+        if(script.find("_boss_")!=null) return false;
+        local priest=kind=="hunt" && !escort && script.find("_priest")!=null;
+        if(priest) escort=true;
+        if(priest || E.isTroopChampion(t) || script.find("_witch_hunter_champion")!=null ||
+            "Name" in t && typeof t.Name=="string" && t.Name!="")
+        {
+            local u=this.nativeMember(h,t,false);
+            if(u==null) return false;
+            fixed.push(u);
+        }
+        else { budget+=t.Strength; ++available; }
+    }
+    if(available<4) return false;
+    local minCount=::Math.max(4,::Math.min(available,this.period(this.D.Day)[this.missionClass(kind)][0]-fixed.len()));
+    if(choice.Index==2 && fixed.len()>0) choice.Index=1;
+    for(local n=available;n>=minCount;--n)
+    {
+        local line=this.template(h,kind,n,0,100,choice);
+        if(line==null || line.Power>budget || line.Count>available) continue;
+        local members=clone fixed;
+        members.extend(line.Members);
+        local cost=this.listCost(members,h);
+        if(cost==null || !this.reserve(h,ctx.SpawnTxID,cost)) continue;
+        ctx.Members=members;
+        ctx.Line <- line.Line;
+        ctx.Pure <- line.Pure;
+        ctx.Stage="authorized";
+        return true;
+    }
+    return false;
+};
 F.chargeNative <- function( ctx, p, extra=false )
 {
     local h=this.spawnHome(ctx);
@@ -136,12 +187,13 @@ F.chargeNative <- function( ctx, p, extra=false )
     try
     {
         ++E.BatchDepth;
-        if (!extra && !ctx.Fixed && !flags.has("PaleFlightSpawnInjected") && ctx.Limit>0)
+        if (!extra) authorized=this.authorizeEdict(ctx,h,old);
+        if (!authorized && !extra && !ctx.Fixed && !flags.has("PaleFlightSpawnInjected") && ctx.Limit>0)
             S.FlightContent.injectFactionAirSupport(p,ctx.Kind);
         flags.set("PaleFlightSpawnInjected",true);
         local troops=p.getTroops();
-        if (!ctx.Fixed) E.rollTroopArray(troops,{ Days=this.D.Day, RateMult=E.fieldMountRate(p) });
-        authorized=this.authorizeRecruits(ctx,troops,tracked);
+        if (!authorized && !ctx.Fixed) E.rollTroopArray(troops,{ Days=this.D.Day, RateMult=E.fieldMountRate(p) });
+        if (!authorized) authorized=this.authorizeRecruits(ctx,troops,tracked);
         if (!authorized)
         {
             this.restoreTroops(troops,restore);
@@ -182,6 +234,12 @@ F.chargeNative <- function( ctx, p, extra=false )
         if (failed!=null) throw failed;
         return false;
     }
+    if("Line" in ctx)
+    {
+        g.Line <- ctx.Line;
+        g.Pure <- ctx.Pure;
+        h.LastLine <- ctx.Line;
+    }
     this.D.Parties[id] <- g;
     flags.set("FH_RosterID",id);
     flags.set("FH_Source",h.UID);
@@ -203,7 +261,41 @@ F.spawnFromTemplate <- function( h, kind, fac, tile, name, template, budget, eli
         party=fac.spawnEntity(tile,name,false,template,budget,elite);
         if (party==null) return false;
         ctx.Party=party.getID();
-        if (prepare!=null) prepare(party);
+        // Draw a chase before adding the regular inquisitor and priest. A
+        // scripted escort already on the roster cannot be bought out.
+        if(kind=="hunt" && h.Kind=="holy")
+        {
+            ctx.Choice <- F.pickLine(h,kind);
+            if(ctx.Choice.Index==2)
+            {
+                local force=0.0, protectedSeat=false, seats=party.getTroops(), veterans=[];
+                foreach(t in seats)
+                {
+                    force+=t.Strength;
+                    if(M.Enemies.isTroopChampion(t)) veterans.push(t);
+                    if(t.Script.find("_boss_")!=null || ("Name" in t && typeof t.Name=="string" && t.Name!="" && !M.Enemies.isTroopChampion(t)))
+                        protectedSeat=true;
+                }
+                local n=::Math.min(17,seats.len());
+                for(;!protectedSeat && n>=10 && n>=veterans.len();--n)
+                {
+                    local q=F.lineTemplate(h,kind,n,0,100,ctx.Choice,2);
+                    if(q==null) continue;
+                    foreach(i,t in veterans)
+                    {
+                        local u=q.Members[i];
+                        u.Champion=true;
+                        u.Bloodline=M.Enemies.rollBloodline(false,true,u.Mount);
+                        if("Name" in t && typeof t.Name=="string") u.OriginalName <- t.Name;
+                        if("Variant" in t) u.OriginalVariant <- t.Variant;
+                    }
+                    q.Cost=F.listCost(q.Members,h);
+                    if(F.formationPower(q.Members)<=force && F.quote(h,q.Cost)) { ctx.Hunt <- q; break; }
+                }
+                if(!("Hunt" in ctx)) ctx.Choice.Index=1;
+            }
+        }
+        if (prepare!=null && !("Hunt" in ctx)) prepare(party);
         local cap=F.period(F.D.Day)[F.missionClass(kind)], ts=party.getTroops();
         if (cap[1]>0 && cap[0]>0)
         {
@@ -231,7 +323,7 @@ F.nativeIncrement <- function( party )
     local fresh=false;
     foreach (t in party.getTroops()) if (!("FH_UnitUID" in t)) { fresh=true; break; }
     if (!fresh) return false;
-    if ("Native" in g && h.Epoch==g.Epoch)
+    if ("Native" in g && h.Epoch==g.Epoch && !("Pure" in g && g.Pure))
     {
         this.checkOffscreen(g,party);
         local ctx=this.spawnSource(h,id,g.Kind);

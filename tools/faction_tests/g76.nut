@@ -70,7 +70,7 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                             rng=M.Enemies.makeRng(seed);
                             prices=0;
                             t=::clock();
-                            local row=F.template(h,mission,count,tier,share);
+                            local row=F.specialTemplate(h,mission,count,tier,share);
                             after+=::clock()-t;
                             aPrice+=prices;
                             local same=draw==rng.nextInt(1,1000000) && number==D.Serial && stamp(old)==stamp(row);

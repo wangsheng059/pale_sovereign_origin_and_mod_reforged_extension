@@ -340,7 +340,12 @@ S.spawnTieredSiegeParty <- function( _faction, _tile, _name, _template, _targetR
 
     if (!usedDynamic && _template != null)
     {
-        local t = _faction.assignTroops(party, _template, coreTargetRes);
+        // Defer the fallback's ordinary rolls until upgrades and champions are final.
+        local enemies=this.Mounts.Enemies, depth=enemies.BatchDepth, t=null;
+        ++enemies.BatchDepth;
+        try { t=_faction.assignTroops(party,_template,coreTargetRes); }
+        catch (e) { enemies.BatchDepth=depth; throw e; }
+        enemies.BatchDepth=depth;
         if (t != null && ("Body" in t))
             figure = t.Body;
     }
@@ -572,6 +577,9 @@ S.spawnTieredSiegeParty <- function( _faction, _tile, _name, _template, _targetR
             ::Const.World.Common.addTroop(party, { Type = this.holyTroop(hs[0], hs[1]) }, false, 0);
     }
 
+    // The temporary hostile faction masks the actual supplier. Keep the siege's
+    // reserved seats and headcount, rolling only the ordinary mount variants.
+    this.Mounts.Enemies.finalizeWorldEntity(party,{AllowTheme=false, SiegeOrigin=_factionType});
     party.getSprite("base").setBrush(_faction.m.Base);
     if (figure != null && figure != "")
         party.getSprite("body").setBrush(figure);

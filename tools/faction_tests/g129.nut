@@ -21,8 +21,9 @@ mod.queue([">mod_msu",">mod_reforged",">mod_pale_sovereign",">mod_conquest",">mo
                     if (house=="north")
                     {
                         c.eq(h.Roster.filter(@(_,u) u.Role=="scout").len(),0,"no scouts among castle defenders");
-                        c.eq(h.Roster.filter(@(_,u) u.Role=="pegasus").len(),9,"castle Pegasus knights");
-                        c.eq(h.Roster.filter(@(_,u) u.Role=="gryphon").len(),1,"royal gryphon unchanged");
+                        c.eq(h.Roster.filter(@(_,u) u.Role=="pegasus" && u.Facility==0).len(),5,"fixed tower seats");
+                        c.eq(h.Roster.filter(@(_,u) u.Role=="gryphon" && u.Champion).len(),1,"fixed royal champion");
+                        c.ok(h.DefenseLine==3 || h.DefenseLine==4,"persistent defense");
                     }
                     foreach (d in [100,125,150,151,201])
                     foreach (kind in ["patrol","raid","expedition"])

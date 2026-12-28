@@ -61,6 +61,7 @@ F.prepareWaves <- function( h, b, troops, players, allies, pets, legal = 32 )
     local plan = this.waveBudget(players,allies,pets,troops.len(),8,legal);
     b.PlanA = b.PlanA || plan.PlanA;
     if (plan.First == 0) return [];
+    if (h!=null && "Kind" in b && b.Kind=="assault") this.orderReserve(h,troops,plan.First);
     local ready = [];
     foreach (i,t in troops)
     {
@@ -76,7 +77,8 @@ F.prepareWaves <- function( h, b, troops, players, allies, pets, legal = 32 )
 F.deploy <- function( s, r, p )
 {
     local h = this.of(s);
-    if (h == null || r.Defense) return false;
+    if (r.Defense) return false;
+    if (h == null) return this.townDefense(s,p);
     local b = this.battleSession(r.BattleUID,h,"assault",::Const.Faction.Enemy);
     local troops = [];
     foreach (u in this.battleList(h)) troops.push(this.troop(h,u,b.Team));

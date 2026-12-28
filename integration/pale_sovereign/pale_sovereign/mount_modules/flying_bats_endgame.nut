@@ -962,6 +962,10 @@ foreach (fromID, toID in flightMountUpgrades)
 
 // All 5 (§5.1, excl. Grandmaster configured in Module 3) + 16 (§5.3) existing Mod units with 35% flying / 65% ground pools:
 local mixedEnemyUnits = [
+    // Only explicit city-state air seats may use this script. No independent roll.
+    { Key="southern_eagle_archer", BaseScript="scripts/entity/tactical/enemies/southern_eagle_archer", Faction="southern",
+      Normal=0, Champ=0, BaseMounts=["desert_eagle","golden_eagle"], UpgradeChance=0, MaxTier=3,
+      PerkCountNormal=2, PerkCountChamp=3, Armor="nomad_raptor_mixed" },
     // §5.1 Crusaders, Nomad Desert Hawk & Ash Skeleton
     { Key = "pale_crusader_paladin", BaseScript = "scripts/entity/tactical/humans/pale_crusader_paladin", Faction = "crusader",
       Normal = 25, Champ = 35, BaseMounts = ["sanctum_warhorse", "sanctum_pegasus"], BaseMountWeights = [65, 35],

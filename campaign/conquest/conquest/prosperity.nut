@@ -1,6 +1,6 @@
 // Процветание своих городов: растёт от выполненных контрактов, снижает цены и найм.
 
-::Conquest.MaxProsperity <- 10;
+::Conquest.MaxProsperity <- 20;
 
 ::Conquest.BadSituations <- [
 	"situation.abducted_children", "situation.ambushed_trade_routes", "situation.besieged", "situation.conquered",

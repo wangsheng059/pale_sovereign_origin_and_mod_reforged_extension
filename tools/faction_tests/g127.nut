@@ -44,7 +44,7 @@ mod.queue([">mod_msu",">mod_reforged",">mod_pale_sovereign",">mod_conquest",">mo
                             if (q==null) continue;
                             local start=q.Power, mounted=q.Riders;
                             ++n;
-                            sum+=start;
+                            sum+=q.Raw;
                             oldCount+=slots;
                             F.reinforceLine(h,role,q);
                             power+=q.Power;
@@ -62,7 +62,7 @@ mod.queue([">mod_msu",">mod_reforged",">mod_pale_sovereign",">mod_conquest",">mo
                             }
                         }
                         if (n>0) T.logPair("power_line",{kind=kind,day=day,mission=role,count=n,before=sum,after=power,ratio=power/sum,oldSize=oldCount,size=total});
-                        if (day==100 && role=="patrol") c.ok(n>0 && power>=sum*1.35 && power<=sum*1.501,"patrol target "+kind);
+                        if (day==100 && role=="patrol") c.ok(n>0 && power>=sum && power<=sum*S.Difficulty.getExtraMult("party",day)+0.1,"single scaled formation budget "+kind);
                     }
                 }
                 F.D.Day=d0;

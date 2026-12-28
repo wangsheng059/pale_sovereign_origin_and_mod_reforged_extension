@@ -1096,7 +1096,11 @@ S.spawnInquisitionHunterSquad <- function( _faction, _mult = 1.0, _nearPlayerRin
         return null;
 
     party.getFlags().set("PaleInquisitionSquad", true);
-    party.setDescription("奉《净世讨伐敕令》追索苍白战团的审判猎杀队，由猎巫人冠军率领随军牧师与圣教精锐组成。");
+    local id=party.getFlags().get("FH_Group");
+    local group="FH" in S && S.FH.Enabled && id!=null && id in S.FH.D.Parties?S.FH.D.Parties[id]:null;
+    if(group!=null && "Pure" in group && group.Pure)
+        party.setDescription("奉《净世讨伐敕令》追击苍白战团的骑兵。圣教执誓者沿路追索，圣廷飞马骑兵从侧翼包抄。");
+    else party.setDescription("奉《净世讨伐敕令》追索苍白战团的审判猎杀队，由猎巫人冠军率领随军牧师与圣教精锐组成。");
     party.setMovementSpeed(98.0);
 
     // Search around the player's initial region anchor (16-tile radius, ~5 days) without per-frame lock-on, then return to camp.

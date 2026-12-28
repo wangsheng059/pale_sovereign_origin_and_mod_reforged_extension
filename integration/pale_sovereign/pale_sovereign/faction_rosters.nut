@@ -61,6 +61,7 @@ F.guardInit <- function( h )
             u.InService = facility < 0 || this.operating(h,facility);
             h.Roster.push(u);
         }
+    this.guardLine(h);
     h.Prepared = true;
     h.Intercepted <- 0;
     h.MissingSince <- -1;
@@ -103,6 +104,7 @@ F.replenish <- function( h, day )
         if (u.Facility >= 0 && !this.operating(h,u.Facility) || u.Role in h.Away) continue;
         if (u.Alive && u.InService)
         {
+            if(count<cap && this.trainGuard(h,i,u,day)) { ++count; changed=true; continue; }
             u.HP = ::Math.min(1000,u.HP+200);
             local metal = h.Kind == "holy" ? "SanctifiedArmory" : this.Pools[h.Kind][0];
             if (h.Balance[metal] > 0 && (h.Kind != "north" || this.operating(h,2)) && (h.Kind != "holy" || this.operating(h,1)))
@@ -127,6 +129,7 @@ F.replenish <- function( h, day )
         if (!this.debit(h,id,price.Cost,true)) continue;
         local replacement = this.unit(h,u.Role,u.Mount,u.Champion,u.Slot,u.Index,u.Facility,u.ReplacementBloodline);
         this.chargeUnit(h,replacement,price);
+        if("Training" in u) replacement.Training <- u.Training;
         h.Roster[i] = replacement;
         if (u.Elite) h.LastElite = day;
         if (u.Champion) h.LastChampion = day;
@@ -194,6 +197,8 @@ F.resolveUnit <- function( h, u, flight = null, riders = null )
         if (role == "noble_citadel_marshal_boss" && (!air || h.Balance.SkyAeriePool < 60)) mount = "knight_warhorse";
         if (role == "noble_aerie_commander_boss" && !air) { role = "paladin"; mount = ""; boss = false; champ = true; }
         if (role == "knight" && !this.operating(h,1)) mount = "";
+        if (!air && !champ && (role=="pegasus" || role=="gryphon"))
+        { role=this.operating(h,2)?"arbalest":"foot"; mount=""; }
         if (!flight || !riders)
         {
             if (role == "pegasus" || role == "gryphon") { role = "knight"; mount = ""; }
@@ -204,7 +209,8 @@ F.resolveUnit <- function( h, u, flight = null, riders = null )
     {
         if (role == "goblin_arch_shaman_boss" && !flight) mount = "venomfang_spider";
         if ((!flight || !riders) && (role == "hunter" || role == "bat_rider")) { role = "ambusher"; mount = ""; }
-        if (!flight && role == "shaman") mount = "";
+        if (!air && !champ && (role=="hunter" || role=="bat_rider")) { role="ambusher"; mount=""; }
+        if (!air && role == "shaman") mount = "";
         if (role == "spider") special = "wild_giant_spider";
         if (role == "sapper") special = "goblin_infantry_sapper";
     }
@@ -229,7 +235,7 @@ F.resolveUnit <- function( h, u, flight = null, riders = null )
     {
         if (!this.operating(h,1)) penalty += 120;
         if (role == "grandmaster") mount = flight ? "sanctum_gryphon" : "unicorn";
-        else if (!flight && (mount == "sanctum_gryphon" || mount == "sanctum_pegasus")) mount = "";
+        else if (!air && (mount == "sanctum_gryphon" || mount == "sanctum_pegasus")) mount = "";
     }
     if (!riders && role != "grandmaster" && role != "spider") mount = "";
     if (u.Durability == 0) mount = "";

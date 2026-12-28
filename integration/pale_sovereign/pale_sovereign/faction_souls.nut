@@ -6,7 +6,8 @@ S.soulSpeciesOfActor <- function( a )
     if (a == null || ::MSU.isNull(a) || a.isPlayerControlled() || a.getFaction() == ::Const.Faction.Player || a.getFaction() == ::Const.Faction.PlayerAnimals) return 0;
     local f = a.getFlags();
     if (f.get("FH_NoSoul") == true || f.has("FH_PatrolBoss") || f.get("FH_Summoned") == true) return 0;
-    local file = this.scriptBase(::IO.scriptFilenameByHash(a.ClassNameHash));
+    local path=::IO.scriptFilenameByHash(a.ClassNameHash);
+    local file=this.scriptBase(this.Mounts.Enemies.baseScriptOf(path));
     if (file == "noble_pegasus_scout")
     {
         // A royal mount alone does not make the scout a champion. Lock the mount at entry.

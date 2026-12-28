@@ -1456,18 +1456,21 @@ E.countCavalryInTroops <- function( _troops )
 
 // Apply the dispatch bonus by the actual owner. Nomads can use the same
 // base human scripts but do not belong to a city-state regular army.
-E.fieldMountRate <- function(party,rate=null)
+E.fieldMountRate <- function(party,rate=null,origin=null)
 {
     if (party==null || ::MSU.isNull(party) || !this.isEnemyMountsEnabled()) return rate;
-    local faction=null;
-    try
+    local faction=null, t=origin;
+    if (t==null)
     {
-        if (!party.isParty()) return rate;
-        faction=::World.FactionManager.getFaction(party.getFaction());
+        try
+        {
+            if (!party.isParty()) return rate;
+            faction=::World.FactionManager.getFaction(party.getFaction());
+        }
+        catch (e) { return rate; }
+        if (faction==null || ::MSU.isNull(faction)) return rate;
+        t=faction.getType();
     }
-    catch (e) { return rate; }
-    if (faction==null || ::MSU.isNull(faction)) return rate;
-    local t=faction.getType();
     if (t!=::Const.FactionType.NobleHouse && t!=::Const.FactionType.OrientalCityState) return rate;
     return (rate==null?this.getEnemyRateMult():rate)*1.5;
 };
@@ -1508,7 +1511,7 @@ E.finalizeWorldEntity <- function( _entity, _options = null )
     {
         if ("Theme" in opts && typeof opts.Theme == "string")
             themeID = opts.Theme;
-        else if (allowTheme)
+        else if (allowTheme && (flags==null || !flags.has("FH_LocalLine")))
             themeID = this.pickThemeForParty(_entity, spawnListID, rng, days);
 
         if (themeID != "" && (themeID in this.Themes))
@@ -1520,7 +1523,7 @@ E.finalizeWorldEntity <- function( _entity, _options = null )
     }
 
     local rate="RateMult" in opts ? opts.RateMult : null;
-    if (!("Garrison" in opts && opts.Garrison)) rate=this.fieldMountRate(_entity,rate);
+    if (!("Garrison" in opts && opts.Garrison)) rate=this.fieldMountRate(_entity,rate,"SiegeOrigin" in opts?opts.SiegeOrigin:null);
     local summary = this.rollTroopArray(troops, {
         Days = days,
         RateMult = rate,

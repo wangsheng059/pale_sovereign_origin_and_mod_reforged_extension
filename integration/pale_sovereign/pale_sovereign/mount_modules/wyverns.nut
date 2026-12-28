@@ -1230,14 +1230,19 @@ if (!("FlightFinalizeWrapped" in E))
         if ("FH" in S && S.FH.Ready && S.FH.deferRoll(_entity,_options)) return null;
         local opts = _options != null ? _options : {};
         local incremental = "Incremental" in opts && opts.Incremental == true;
-        if (!incremental && _entity != null && !::MSU.isNull(_entity))
+        if (!incremental && !("SiegeOrigin" in opts) && _entity != null && !::MSU.isNull(_entity))
         {
             local flags = null;
             try { flags = _entity.getFlags(); } catch (e0) { flags = null; }
             if (!this.hasFlagTruthy(flags, this.FlagDone))
             {
                 this.BatchDepth += 1;
-                try { FC.injectFactionAirSupport(_entity, "SpawnListID" in opts ? opts.SpawnListID : "", "Garrison" in opts && opts.Garrison); }
+                try
+                {
+                    local list="SpawnListID" in opts?opts.SpawnListID:"", guard="Garrison" in opts && opts.Garrison;
+                    if (!("FH" in S && "arrangeLocal" in S.FH && S.FH.arrangeLocal(_entity,list,guard)))
+                        FC.injectFactionAirSupport(_entity,list,guard);
+                }
                 catch (eInj) { ::logWarning("[PaleSovereign.Flight] injectFactionAirSupport error: " + eInj); }
                 this.BatchDepth = ::Math.max(0, this.BatchDepth - 1);
             }
