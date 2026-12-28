@@ -42,6 +42,7 @@ F.skinGoblin <- function( actor )
     if (actor.hasSprite("injury_body") && ::doesBrushExist("bust_goblin_01_body_injured"))
         actor.getSprite("injury_body").setBrush("bust_goblin_01_body_injured");
     this.face(actor,this.Hires[key].Face);
+    M.Visuals.syncRiderFacing(actor);
 };
 F.goblinsAllowed <- function( item )
 {

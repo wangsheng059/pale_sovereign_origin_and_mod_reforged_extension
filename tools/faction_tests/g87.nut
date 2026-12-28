@@ -55,7 +55,13 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                     c.ok(st!=null && st.Riding && M.isMounted(a),"attached "+key);
                     a.getSkills().update();
                     if (air && S.Flight.isFlyingMount(key)) c.ok(S.Flight.enterAirborne(a,{Instant=true}),"air "+key);
-                    M.Visuals.refreshActor(a);
+                    if (S.Flight.isFlyingMount(key)) S.Flight.Visuals.refreshActor(a);
+                    else M.Visuals.refreshActor(a);
+                    if (goblin)
+                    {
+                        c.ok(a.getSprite("body").isFlippedHorizontally(),"green body "+key);
+                        c.ok(!a.getSprite("head").isFlippedHorizontally() && !a.getSprite("armor").isFlippedHorizontally(),"recruit face and coat "+key);
+                    }
                     T.ensureVisible(a,tile);
                     units.push(a);
                     return a;

@@ -251,7 +251,7 @@ def skills():
             sw.putalpha(im.getchannel("A"))
             save(sw,OUT/f'gfx/skills/{key}_sw.png')
             entries[key]=icon(im,56)
-            entries["mini_"+key]=icon(im,20,30,0)
+            entries["mini_"+key]=icon(im,20,43,0)
             panels.append(im)
     sheet(panels,6,(64,64),"skills")
     pack("pale_fh_skills",entries)

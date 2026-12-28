@@ -107,8 +107,10 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 foreach (variant in typeof party == "array" ? party : [party])
                     if (variant != null && (typeof variant == "table" || typeof variant == "instance")
                         && "DefaultFigure" in variant) addFigures(variant.DefaultFigure);
-            c.ok("figure_barbarian_01" in figures && "figure_rf_skeleton_heavy_elite" in figures,
-                "registered rogue barbarians and elite skeletons");
+            // Reforged 0.10 uses the heavy figure for bodyguards and medium_elite for both elite variants.
+            c.ok("figure_barbarian_01" in figures, "registered rogue barbarians");
+            c.ok("figure_rf_skeleton_heavy" in figures && "figure_rf_skeleton_medium_elite" in figures,
+                "registered heavy and elite skeletons");
             addFigures(["figure_wildman_06", "figure_southern_01_01", "figure_southern_02_01"]);
             foreach (id, _ in figures)
                 c.ok(::doesBrushExist(id), "world party figure " + id);
@@ -562,7 +564,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                         badSocketCap += 1;
                 }
                 c.eq(badSocketCap, 0, "all 39 tiered mounts stay within [1.10, 1.32] SocketScale cap");
-                c.eq(V.computeLayout(visActor, "serpent", false, "gilded_necroserpent").Rider.Y, 28, "raised serpent seat");
+                c.eq(V.computeLayout(visActor, "serpent", false, "gilded_necroserpent").Rider.Y, 29, "raised serpent seat");
                 c.eq(V.computeLayout(visActor, "serpent", false, "gilded_necroserpent").Rider.X, -8, "serpent rider cleared from hood");
                 // Check intact vs <=50% damaged saddle armor brush switch & enemy horizontal flip.
                 local recVis = M.newRecord("knight_warhorse", { SkipTraits = true, Dur = 65, Variant = 2 });
@@ -570,8 +572,27 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 M.putArmor(recVis, M.newArmorRecord("knight_barding"));
                 local unmounted = V.probeActorOffsets(visActor);
                 local foot = unmounted.Offsets;
-                local seat = V.computeLayout(visActor, "horse", false);
-                c.eq(seat.Rider.Y, 27, "raised horse seat");
+                local pose=V.getPoseTable("human",1.0), seen=0, bad=0;
+                foreach(mid,mount in M.Mounts)
+                {
+                    if (!(mount.Family in V.SeatRadius)) continue;
+                    ++seen;
+                    local own=V.layoutFor("human",1.0,mount.Family,false,mid);
+                    local enemy=V.layoutFor("human",1.0,mount.Family,true,mid);
+                    local ref=V.layoutFor("human",1.0,mount.Family,false);
+                    if (pose[mid][1]!=own.Rider.Y-own.Mount.Y || own.Rider.X!=-enemy.Rider.X ||
+                        own.Rider.Y!=enemy.Rider.Y || own.Arms.Y-ref.Arms.Y!=own.SeatAdjust ||
+                        own.Shield.Y-ref.Shield.Y!=own.SeatAdjust || own.Rider.Y-ref.Rider.Y!=own.SeatAdjust ||
+                        own.Status.Y-ref.Status.Y!=own.SeatAdjust || own.SocketScale>1.3201) ++bad;
+                    T.logPair("rider_fit",{mount=mid,seat=own.Rider.Y,rise=own.SeatAdjust});
+                }
+                c.eq(seen,66,"all production mounts have calibrated support");
+                c.eq(bad,0,"camp, enemy and handheld anchor agreement");
+                foreach(pair in [["nag","knight_warhorse"],["spider","giant_spider"],["dire_mount_wolf","hellwolf_king"],
+                    ["wyvern_young","wyvern_tamed"],["cave_bat","sky_hunter_bat"],["desert_eagle","golden_eagle"]])
+                    c.ok(pose[pair[0]][1]<pose[pair[1]][1],pair[1]+" taller seat");
+                local seat = V.computeLayout(visActor, "horse", false, recVis.Mount);
+                c.eq(seat.Rider.Y, 30, "scaled knight horse seat");
                 c.eq(V.computeLayout(visActor, "camel", true).Rider.Y, 28, "mirrored camel seat");
                 c.eq(V.computeLayout(visActor, "wolf", false).Rider.Y, 17, "wolf seat unchanged");
                 M.attach(visActor, recVis);

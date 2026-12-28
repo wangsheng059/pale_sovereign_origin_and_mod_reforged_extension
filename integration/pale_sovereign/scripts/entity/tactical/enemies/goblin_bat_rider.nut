@@ -51,11 +51,11 @@ this.goblin_bat_rider <- ::inherit("scripts/entity/tactical/goblin", {
         this.getSprite("head").setBrush("bust_goblin_01_head_0" + ::Math.rand(1, 3));
         this.getSprite("quiver").Visible = true;
         local trim = this.hasSprite("surcoat") ? this.getSprite("surcoat") : this.addSprite("surcoat");
-        if (::doesBrushExist("bust_goblin_bat_rider_trim_" + vStr))
-            trim.setBrush("bust_goblin_bat_rider_trim_" + vStr);
+        if (::doesBrushExist("pale_rider_goblin_bat_rider_" + vStr))
+            trim.setBrush("pale_rider_goblin_bat_rider_" + vStr);
         local mask = this.hasSprite("head_detail") ? this.getSprite("head_detail") : this.addSprite("head_detail");
-        if (::doesBrushExist("bust_goblin_bat_rider_mask_" + vStr))
-            mask.setBrush("bust_goblin_bat_rider_mask_" + vStr);
+        if (::doesBrushExist("pale_rider_goblin_bat_rider_mask_" + vStr))
+            mask.setBrush("pale_rider_goblin_bat_rider_mask_" + vStr);
 
         this.addDefaultStatusSprites();
         this.setAppearance();

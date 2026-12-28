@@ -44,7 +44,7 @@ with tempfile.TemporaryDirectory() as tmp:
                 a,_ = frames.process_circular_icon("tile.png",name,"vanilla_status_median.png",crop_frac=1)
                 icons.append(Image.fromarray(a))
                 if key.endswith("_status") or key=="flamewing_phase2":
-                    atlas["mini_"+name.removesuffix("_status")] = art.icon(Image.fromarray(a),20,30,0)
+                    atlas["mini_"+name.removesuffix("_status")] = art.icon(Image.fromarray(a),20,43,0)
             assert a.shape==(56,56,4)
             assert not np.any((a[:,:,1]==255)&(a[:,:,0]==0)&(a[:,:,2]==0)&(a[:,:,3]>0))
     if not sample:

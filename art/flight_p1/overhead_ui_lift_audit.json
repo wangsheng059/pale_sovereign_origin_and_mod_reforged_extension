@@ -1,6 +1,6 @@
 {
   "status": "OVERHEAD_UI_LIFT_ALL_PASS",
-  "lift_px": 30.0,
+  "lift_px": 43.0,
   "target_a_vanilla_ui": {
     "brush": "brushes/ui.brush",
     "sheet": "gfx/ui.png",
@@ -12,11 +12,11 @@
     "entityoverlay_lifted": 26,
     "mini_lifted": 150,
     "bytes": 90585,
-    "sha256_16": "a2773b4d2b1c951c"
+    "sha256_16": "0f3396c09ec13de5"
   },
   "target_b_external_mods": [
     {
-      "source_zip": "mod_reforged_assets-0.1.4.zip",
+      "source_zip": "mod_reforged_assets-0.1.5.zip",
       "source_brush": "brushes/rf_ui.brush",
       "output_brush": "brushes/pale_ext_rf_ui_mini_lift.brush",
       "sheet": "gfx/rf_ui.png",
@@ -31,7 +31,7 @@
         "pale_lift_perk_rf_decisive_mini",
         "pale_lift_perk_rf_dynamic_duo_mini"
       ],
-      "sha256_16": "c7397f4d95e263ce"
+      "sha256_16": "4e9bfe72d08cf3f6"
     },
     {
       "source_zip": "zz_local_campaign.zip",
@@ -49,7 +49,7 @@
         "pale_lift_frenzied_effect_mini",
         "pale_lift_blinded_effect_mini"
       ],
-      "sha256_16": "b0ec8eb20b527e9a"
+      "sha256_16": "0481b420d0ee6894"
     },
     {
       "source_zip": "zz_local_campaign.zip",
@@ -64,7 +64,7 @@
       "sample_ids": [
         "pale_lift_druid_regrowth_mini"
       ],
-      "sha256_16": "889d134f55b3b1f6"
+      "sha256_16": "af3742cbfb032a3f"
     },
     {
       "source_zip": "zz_local_campaign.zip",
@@ -82,7 +82,7 @@
         "pale_lift_perk_bp_camouflage_mini",
         "pale_lift_perk_bp_shadow_reaper_mini"
       ],
-      "sha256_16": "d9e85507805a60b2"
+      "sha256_16": "ff0f2556fffa7bc6"
     },
     {
       "source_zip": "zz_local_campaign.zip",
@@ -100,7 +100,7 @@
         "pale_lift_perk_uc_subject_to_anothers_will_mini",
         "pale_lift_perk_uc_decrepitude_mini"
       ],
-      "sha256_16": "0b1377dc9b39c648"
+      "sha256_16": "5e5df6198ad4634a"
     },
     {
       "source_zip": "zz_local_campaign.zip",
@@ -115,20 +115,30 @@
       "sample_ids": [
         "pale_lift_ph_potion_barb_effect_mini"
       ],
-      "sha256_16": "ac4bc74305a3b2ab"
+      "sha256_16": "65fedb28b0b18af5"
     }
   ],
   "target_c_mod_src_own": {
-    "brushes_modified": 9,
-    "total_sprites_lifted": 38,
+    "brushes_modified": 11,
+    "total_sprites_lifted": 65,
     "details": {
+      "pale_balance.brush": {
+        "sheet": "gfx/pale_balance.png",
+        "lifted_count": 3,
+        "sprites": [
+          "mini_pale_fh_marshal_rally",
+          "mini_pale_fh_vizier_decree",
+          "mini_pale_flamewing_phase2"
+        ],
+        "sha256_16": "885f7feba7861b80"
+      },
       "pale_cavalry_icons.brush": {
         "sheet": "gfx/pale_cavalry_icons.png",
         "lifted_count": 1,
         "sprites": [
           "pale_mounted_bleed_mini"
         ],
-        "sha256_16": "a3dea25e56017e89"
+        "sha256_16": "891afb0ae97b959d"
       },
       "pale_crusader_mini.brush": {
         "sheet": "gfx/pale_crusader_mini.png",
@@ -136,7 +146,38 @@
         "sprites": [
           "pale_crusader_indicted_mini"
         ],
-        "sha256_16": "decc29bdda1172fc"
+        "sha256_16": "6898e4383c737ab7"
+      },
+      "pale_fh_skills.brush": {
+        "sheet": "gfx/pale_fh_skills.png",
+        "lifted_count": 24,
+        "sprites": [
+          "mini_pale_arch_swarm",
+          "mini_pale_bat_advisor",
+          "mini_pale_bat_tide",
+          "mini_pale_court_mist",
+          "mini_pale_dark_swarm",
+          "mini_pale_fh_evidence",
+          "mini_pale_giant_spider_bite",
+          "mini_pale_giant_spider_poison",
+          "mini_pale_giant_spider_web",
+          "mini_pale_goblin_court_poison",
+          "mini_pale_goblin_fighter",
+          "mini_pale_mist_aura",
+          "mini_pale_royal_tourney",
+          "mini_pale_saddle_cut",
+          "mini_pale_saddle_guard",
+          "mini_pale_saddle_sabotage",
+          "mini_pale_soul_arch_shaman",
+          "mini_pale_soul_goblin_court",
+          "mini_pale_soul_royal_gryphon",
+          "mini_pale_soul_royal_pegasus",
+          "mini_pale_soul_southern_gold",
+          "mini_pale_spider_fire",
+          "mini_pale_spider_shell",
+          "mini_pale_spider_walker"
+        ],
+        "sha256_16": "9eecc17ac524f345"
       },
       "pale_field_art.brush": {
         "sheet": "gfx/pale_field_art.png",
@@ -156,7 +197,7 @@
           "pale_mark_flies",
           "pale_mark_venom"
         ],
-        "sha256_16": "8a219ddf6687bfbd"
+        "sha256_16": "2839076c4075276f"
       },
       "pale_flight_p3_icons.brush": {
         "sheet": "gfx/ui/pale_flight_p3_icons.png",
@@ -171,7 +212,7 @@
           "pale_wing_injury_mini",
           "pale_wyvern_poison_mini"
         ],
-        "sha256_16": "06b7369741c4ddc4"
+        "sha256_16": "0d367365de7b032f"
       },
       "pale_flight_p4_1_icons.brush": {
         "sheet": "gfx/ui/pale_flight_p4_1_icons.png",
@@ -179,7 +220,7 @@
         "sprites": [
           "pale_frost_unbalance_mini"
         ],
-        "sha256_16": "9606d92b2821dba5"
+        "sha256_16": "b67657e7e838d609"
       },
       "pale_flight_p4_34_icons.brush": {
         "sheet": "gfx/ui/pale_flight_p4_34_icons.png",
@@ -189,7 +230,7 @@
           "pale_crow_blinded_mini",
           "pale_gargoyle_petrified_mini"
         ],
-        "sha256_16": "7aae516623e07efd"
+        "sha256_16": "4e8ef8ae6013879c"
       },
       "pale_ghost_ward.brush": {
         "sheet": "gfx/pale_ghost_ward_mini.png",
@@ -197,7 +238,7 @@
         "sprites": [
           "pale_ghost_ward_mini"
         ],
-        "sha256_16": "ffd7d4a636e41042"
+        "sha256_16": "4b61c0a10654c26b"
       },
       "pale_status_art.brush": {
         "sheet": "gfx/pale_status_art.png",
@@ -213,7 +254,7 @@
           "pale_mark_bone_ward",
           "pale_mark_shot_mark"
         ],
-        "sha256_16": "3099f557a4349e88"
+        "sha256_16": "2903261672087700"
       },
       "pale_unbreakable.brush": {
         "sheet": "gfx/pale_unbreakable_mini.png",
@@ -221,7 +262,7 @@
         "sprites": [
           "pale_unbreakable_mini"
         ],
-        "sha256_16": "4e2ff99ead008472"
+        "sha256_16": "7291ac41416796f5"
       }
     }
   }

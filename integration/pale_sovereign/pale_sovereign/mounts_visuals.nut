@@ -900,6 +900,34 @@ V.isLeftNativeGreenskin <- function( _actor )
         || bodyBrush.find("bust_rf_zombie_orc") == 0;
 };
 
+// Human heraldic trim is not part of the engine's default faction flip list.
+V.syncRiderFacing <- function( _actor )
+{
+    if (_actor.hasSprite("rf_surcoat_adornment"))
+    {
+        local trim = _actor.getSprite("rf_surcoat_adornment");
+        if (trim.HasBrush && trim.getBrush().Name.find("pale_rider_noble_") == 0)
+            trim.setHorizontalFlipping(!_actor.isAlliedWithPlayer());
+    }
+    // Recruited goblins use right-native custom portraits with the original
+    // left-native body. Match the individual brush, not the human player class.
+    if (_actor.getFlags().has("FH_GoblinBrother"))
+    {
+        local ally = _actor.isAlliedWithPlayer();
+        foreach (id in ["body","injury_body","body_blood","body_blood_always","head","injury","armor","helmet","helmet_damage"])
+        {
+            if (!_actor.hasSprite(id)) continue;
+            local part = _actor.getSprite(id);
+            if (!part.HasBrush) continue;
+            local name = part.getBrush().Name;
+            local left = name.find("bust_goblin_")==0 || name.find("bust_fh_sapper_coat")==0;
+            if (left || name.find("bust_fh_")==0) part.setHorizontalFlipping(left ? ally : !ally);
+        }
+        return true;
+    }
+    return this.syncLeftNativeGreenskinFacing(_actor);
+};
+
 V.syncLeftNativeGreenskinFacing <- function( _actor )
 {
     _actor = unwrapActor(_actor);
@@ -911,7 +939,15 @@ V.syncLeftNativeGreenskinFacing <- function( _actor )
     {
         if (_actor.hasSprite(layer))
         {
-            try { _actor.getSprite(layer).setHorizontalFlipping(flip); } catch (eL) {}
+            local part = _actor.getSprite(layer);
+            local nativeRight = false;
+            if (part.HasBrush && (layer=="helmet" || layer=="armor" || layer=="helmet_damage"))
+            {
+                local name = part.getBrush().Name;
+                nativeRight = name.find("bust_fh_goblin_cap")==0 || name.find("bust_fh_scout_coat")==0 ||
+                    name.find("bust_fh_tamer_coat")==0 || name.find("bust_fh_poisoner_coat")==0;
+            }
+            part.setHorizontalFlipping(nativeRight ? !flip : flip);
         }
     }
     return true;
@@ -965,6 +1001,33 @@ V.fitHandhelds <- function( _actor, _layout, _familyID, _flip )
     local types = ::Const.Items.ItemType;
     local sign = _flip ? -1 : 1;
     local shield = off != null && off != -1 && off.isItemType(types.Shield);
+    // The near wing and neck cover the lower grip on airborne and folded rigs.
+    // Apply these to the newly computed seat, never the animated sprite offset.
+    if (_familyID in S.Flight.FlyingFamilies)
+    {
+        local broad = _familyID == "gryphon" || _familyID == "wyvern";
+        if (shield)
+        {
+            _layout.Shield.X += (broad ? -4 : -2) * sign;
+            _layout.Shield.Y += 1;
+        }
+        if (main == null || main == -1) return;
+        if (main.isItemType(types.RangedWeapon))
+        {
+            local thrown = main.isWeaponType(::Const.Items.WeaponType.Throwing);
+            _layout.Arms.X -= (thrown ? 21 : (broad ? 22 : 19)) * sign;
+            _layout.Arms.Y += thrown ? 4 : -4;
+        }
+        else if (main.isItemType(types.MeleeWeapon))
+        {
+            local lance = M.isLance(main), longGrip = M.isSpear(main) || M.isPolearm(main) || main.isItemType(types.TwoHanded);
+            local green = _layout.Archetype == "goblin";
+            local offset = lance ? this.LanceSaddleShift - 18 : (longGrip ? -7 : (shield ? -18 : -12));
+            _layout.Arms.X += offset * sign;
+            _layout.Arms.Y -= lance ? 3 : (longGrip || green ? 8 : 6);
+        }
+        return;
+    }
     if (shield)
     {
         _layout.Shield.X += (_familyID == "camel" ? -3 : 2) * sign;
@@ -986,7 +1049,7 @@ V.fitHandhelds <- function( _actor, _layout, _familyID, _flip )
         else
         {
             _layout.Arms.X -= (shield ? 13 : 6) * sign;
-            _layout.Arms.Y -= M.isSpear(main) ? 9 : 5;
+            _layout.Arms.Y -= M.isSpear(main) ? 9 : (_layout.Archetype=="goblin" ? 9 : 5);
             // The lance art is placed for a man on foot; in the saddle it sits further forward.
             if (M.isLance(main))
                 _layout.Arms.X += this.LanceSaddleShift * sign;
@@ -997,6 +1060,23 @@ V.fitHandhelds <- function( _actor, _layout, _familyID, _flip )
 V.computeLayout <- function( _actor, _familyID, _flip, _mountID = "" )
 {
     return this.layoutFor(this.getRiderArchetype(_actor), this.getBodyScale(_actor), _familyID, _flip, _mountID);
+};
+
+// Each art family has an authored reference seat. Measure the change in the
+// saddle's support height after mount and pedestal scaling, excluding wings,
+// plumes and armor silhouettes. Preserve the same pose across damage/skin swaps.
+V.SeatRadius <- { horse=48, camel=47, wolf=43, hyena=41, boar=43, spider=49, hellhound=43, serpent=44,
+    pegasus=43, gryphon=45, wyvern=49, raptor=38, giant_bat=34, vulture=36 };
+V.seatAdjustment <- function( id, family, ratio )
+{
+    if (id=="" || !(family in this.SeatRadius)) return 0;
+    local size = S.Flight.getMountSizeValue(id);
+    local standard = family in S.Flight.GroundFamilySizes ? S.Flight.GroundFamilySizes[family] :
+        (family in S.Flight.FlyingFamilies ? S.Flight.FlyingFamilies[family].Size : size);
+    local rise = (ratio - 1.0) * this.SeatRadius[family] + (size-standard)*1.25;
+    if (id=="giant_spider" || id=="undead_giant_spider") rise += 1;
+    if (id=="knight_warhorse" || id=="hellwolf_king" || id=="ironmane_boar") rise += 1;
+    return ::Math.max(-6, ::Math.min(7, ::Math.round(rise).tointeger()));
 };
 
 V.layoutFor <- function( _archetype, _scale, _familyID, _flip, _mountID = "" )
@@ -1029,7 +1109,7 @@ V.layoutFor <- function( _archetype, _scale, _familyID, _flip, _mountID = "" )
 
     local seatDelta = (typeof _mountID == "string" && "MountSeatDelta" in this && _mountID in this.MountSeatDelta) ? this.MountSeatDelta[_mountID] : null;
     local dx = seatDelta != null ? seatDelta[0] : 0;
-    local dy = seatDelta != null ? seatDelta[1] : 0;
+    local dy = (seatDelta != null ? seatDelta[1] : 0) + this.seatAdjustment(_mountID, _familyID, mountScale / p.MountScale);
     local sign = _flip ? -1 : 1;
     return {
         Archetype = arch,
@@ -1037,6 +1117,7 @@ V.layoutFor <- function( _archetype, _scale, _familyID, _flip, _mountID = "" )
         MountScale = mountScale,
         SocketScale = socketScale,
         Socket = { X = p.SocketOffset[0] * sign, Y = p.SocketOffset[1] },
+        SeatAdjust = dy,
         Rider = { X = (p.Rider[0] + dx) * sign, Y = p.Rider[1] + dy + liftY },
         Shield = { X = (p.Shield[0] + dx) * sign, Y = p.Shield[1] + dy + liftY },
         Arms = { X = (p.Arms[0] + dx) * sign, Y = p.Arms[1] + dy + liftY },
@@ -1052,13 +1133,13 @@ V.getPoseKey <- function( _actor )
     return this.getRiderArchetype(_actor) + "_" + ::Math.round(this.getBodyScale(_actor) * 1000).tointeger();
 };
 
-// Seat of one rider build on every mount for the camp preview: [rider X, rider Y, mount scale, socket scale].
+// Seat of one rider build on every mount for the camp preview: [rider X, rider Y, mount scale, socket scale, hand lift].
 V.getPoseTable <- function( _archetype, _scale )
 {
     local ret = {}, add = function( _id, _family )
     {
         local l = M.Visuals.layoutFor(_archetype, _scale, _family, false, _id);
-        ret[_id] <- [l.Rider.X - l.Mount.X, l.Rider.Y - l.Mount.Y, l.MountScale, l.SocketScale];
+        ret[_id] <- [l.Rider.X - l.Mount.X, l.Rider.Y - l.Mount.Y, l.MountScale, l.SocketScale, l.SeatAdjust];
     };
     foreach (id, def in M.Mounts)
         add(id, def.Family);
@@ -1401,7 +1482,7 @@ V.applyMounted <- function( _actor, _state, _setDirty = true )
 
     local flip = true;
     try { flip = !_actor.isAlliedWithPlayer(); } catch (e) { flip = false; }
-    this.syncLeftNativeGreenskinFacing(_actor);
+    this.syncRiderFacing(_actor);
 
     local visualMountID = useSpectralHorse ? "spectral_warhorse" : mountID;
     local layout = this.computeLayout(_actor, _state.Family.ID, flip, visualMountID);
@@ -1468,7 +1549,7 @@ V.applyMounted <- function( _actor, _state, _setDirty = true )
             spr.Scale = layout.MountScale;
             this.applyMountTint(spr, isSpectral, useSpectralHorse);
             spr.Visible = true;
-            local offset = slot.ID == "pale_mount_hand" ? ::createVec(layout.Mount.X, layout.Mount.Y - ::Math.round(seatDrop * layout.MountScale).tointeger()) : mountVec;
+            local offset = slot.ID == "pale_mount_hand" ? ::createVec(layout.Mount.X, layout.Mount.Y + layout.SeatAdjust - ::Math.round(seatDrop * layout.MountScale).tointeger()) : mountVec;
             try { _actor.setSpriteOffset(slot.ID, offset); } catch (e) {}
         }
         else
@@ -2117,7 +2198,7 @@ mod.hook("scripts/entity/tactical/actor", function(q)
             catch (e) {}
         }
         __original(_appearance, _setDirty);
-        V.syncLeftNativeGreenskinFacing(this);
+        V.syncRiderFacing(this);
         local state = M.getState(this);
         vis = V.getVis(this);
         if ((state != null && state.Riding) || (vis != null && vis.Active))
@@ -2131,7 +2212,7 @@ mod.hook("scripts/entity/tactical/actor", function(q)
     q.onFactionChanged = @(__original) function()
     {
         __original();
-        V.syncLeftNativeGreenskinFacing(this);
+        V.syncRiderFacing(this);
         local state = M.getState(this);
         local vis = V.getVis(this);
         if ((state != null && state.Riding) || (vis != null && vis.Active))

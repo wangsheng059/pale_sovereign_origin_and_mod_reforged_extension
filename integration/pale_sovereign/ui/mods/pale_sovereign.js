@@ -1574,7 +1574,7 @@
         var head = card.find(".pale-m-head").addClass("has-fit");
         var fallback = head.find(".pale-m-portrait").hide();
 
-        // [rider X, rider Y, mount scale, socket scale]
+        // [rider X, rider Y, mount scale, socket scale, hand lift]
         var poses = snap.poses || {};
         var seat = mounted && (poses[pose] || poses.mount || {})[spirit ? "spectral_warhorse" : rec.mountID] || [0, -1, 1, 1];
         var mScale = seat[2];
@@ -1627,7 +1627,7 @@
         function tack(cell, drop) {
             var pct = (cell % 9 * 12.5) + "% " + (Math.floor(cell / 9) * 20) + "%";
             var el = $('<div class="fit-piece fit-tack"/>').css("background-position", pct);
-            applyMountTransform(el, drop * mScale).appendTo(art);
+            applyMountTransform(el, drop * mScale - (cell >= 38 ? (seat[4] || 0) : 0)).appendTo(art);
         }
         function barding(side) {
             if (!armor || spirit || !armor.armorID || armor.val <= 0 || !/^[a-z0-9_]+$/.test(armor.armorID)) return;

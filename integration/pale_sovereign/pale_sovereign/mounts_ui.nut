@@ -1035,7 +1035,7 @@ U.buildRiderInfoFromBro <- function( _bro )
     local vis = M.Visuals.getVis(_bro), lift = { X = 0, Y = 0 }, ridden = M.getState(_bro), layers = [];
     if (vis != null && vis.Active && ridden != null)
     {
-        lift = M.Visuals.computeLayout(_bro, ridden.Family.ID, false).Rider;
+        lift = vis.RiderDelta != null ? vis.RiderDelta : M.Visuals.computeLayout(_bro, ridden.Family.ID, false, ridden.Record.Mount).Rider;
         layers = M.Visuals.AllMountSpriteIDs.filter(@(_, id) _bro.hasSprite(id));
     }
     local portraitLayers = clone layers;

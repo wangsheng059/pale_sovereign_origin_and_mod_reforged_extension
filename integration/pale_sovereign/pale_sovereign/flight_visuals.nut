@@ -26,10 +26,10 @@ local FV = {
     DayShadowAlpha = 180,
     NightShadowAlpha = 108,
 
-    MountHoverLiftY = 22,
-    SoloHoverLiftY = 26,
-    RiderHoverLiftY = 22,
-    RiderHoverCapY = 80,
+    MountHoverLiftY = 30,
+    SoloHoverLiftY = 34,
+    RiderHoverLiftY = 30,
+    RiderHoverCapY = 88,
 
     TransitionDuration = 0.25,
     RiderBobAmp = 2.8,
@@ -1231,6 +1231,36 @@ FV.isSoloFlyerActor <- function( _actor )
     return false;
 };
 
+// Y extents in brush coordinates. A crested helmet can sit much higher than
+// the skull. Keep the rider and the entire mount on one common vertical delta.
+FV.HelmetTop <- {
+    bust_pc_paladin_helm=51, bust_fh_bat_crown=62, bust_fh_thorn_crown=60, bust_fh_wolf_helm=60,
+    bust_fh_goblin_cap=59, bust_goblin_01_helmet_02=34, bust_orc_01_helmet_02=47,
+    bust_orc_03_helmet_04=67, bust_rf_conical_billed_helmet_01=61,
+    bust_rf_half_closed_sallet_with_mail_01=59, bust_helmet_148=51,
+    bust_helmet_southern_04=67, bust_helmet_southern_05=74, bust_helmet_southern_07=54,
+    bust_helmet_southern_08=54, bust_helmet_southern_12=51
+};
+FV.riddenLift <- function(actor,layout)
+{
+    local top=0, gob=layout.Archetype=="goblin", orc=layout.Archetype=="orc";
+    foreach (id in ["head","helmet","rf_helmet_adornment"])
+    {
+        if (!actor.hasSprite(id)) continue;
+        local spr=actor.getSprite(id);
+        if (!spr.HasBrush || !spr.Visible) continue;
+        local name=spr.getBrush().Name;
+        local damage=name.find("_damaged");
+        if (damage!=null) name=name.slice(0,damage);
+        local height=id=="head" ? (gob?40:orc?62:48) : (gob?44:orc?66:60);
+        if (name in this.HelmetTop) height=this.HelmetTop[name];
+        else if (name.find("bust_noble_gryphon_helm_")==0) height=58;
+        top=::Math.max(top,::Math.ceil(height*spr.Scale).tointeger());
+    }
+    // HP strip begins at y=57.5+5+43. Reserve space for the high point of bobbing.
+    return ::Math.max(13,::Math.min(this.MountHoverLiftY,98-layout.Rider.Y-top));
+};
+
 FV.applyActor <- function( _actor, _animate = false, _setDirty = true )
 {
     _actor = unwrapActor(_actor);
@@ -1369,12 +1399,9 @@ FV.applyActor <- function( _actor, _animate = false, _setDirty = true )
             }
         }
 
-        // Layered Y offsets (§7.3.1, 1:1 coupled hover lift above ground socket pedestal):
-        // - Mount / armor / front-wing / tack: Y +22 aloft (0 grounded)
-        // - Rider body / head / helmet / shield / weapon / status: seat + 22 capped at 80 aloft
-        local mountLift = airborne ? this.MountHoverLiftY : 0;
-        local airRiderY = airborne ? ::Math.min(this.RiderHoverCapY, layout.Rider.Y + this.RiderHoverLiftY) : layout.Rider.Y;
-        local riderExtraLift = airborne ? ::Math.max(0, airRiderY - layout.Rider.Y) : 0;
+        local mountLift = airborne ? this.riddenLift(_actor,layout) : 0;
+        local riderExtraLift = mountLift;
+        local airRiderY = layout.Rider.Y + mountLift;
         local seatDrop = famID in MV.SeatDrop ? MV.SeatDrop[famID] : 0;
 
         foreach (mid in MV.AllMountSpriteIDs)
@@ -1384,7 +1411,7 @@ FV.applyActor <- function( _actor, _animate = false, _setDirty = true )
             local tx = layout.Mount.X;
             local ty = layout.Mount.Y + mountLift;
             if (mid == "pale_mount_hand")
-                ty = layout.Mount.Y - ::Math.round(seatDrop * layout.MountScale).tointeger() + riderExtraLift;
+                ty = layout.Mount.Y + layout.SeatAdjust - ::Math.round(seatDrop * layout.MountScale).tointeger() + riderExtraLift;
             targets[mid] <- { X = tx, Y = ty };
             try { _actor.setSpriteOffset(mid, ::createVec(tx, ty)); } catch (e) {}
         }

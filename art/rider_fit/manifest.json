@@ -1,0 +1,222 @@
+{
+  "generator": "imagegen",
+  "sha256": "fa82a51c7ac85cff131635c95af619d1d149c3b287ad35182c3810f455c2973b",
+  "anchors": {
+    "pale_rider_noble_pegasus_scout_01": [
+      -40,
+      -13,
+      -22,
+      4
+    ],
+    "pale_rider_noble_pegasus_scout_02": [
+      -40,
+      -13,
+      -22,
+      4
+    ],
+    "pale_rider_noble_pegasus_scout_03": [
+      -40,
+      -13,
+      -22,
+      4
+    ],
+    "pale_rider_noble_pegasus_scout_04": [
+      -40,
+      -13,
+      -22,
+      4
+    ],
+    "pale_rider_noble_pegasus_knight_01": [
+      -42,
+      -11,
+      -26,
+      6
+    ],
+    "pale_rider_noble_pegasus_knight_02": [
+      -42,
+      -11,
+      -26,
+      6
+    ],
+    "pale_rider_noble_pegasus_knight_03": [
+      -42,
+      -11,
+      -26,
+      6
+    ],
+    "pale_rider_noble_pegasus_knight_04": [
+      -42,
+      -11,
+      -26,
+      6
+    ],
+    "pale_rider_noble_gryphon_knight_01": [
+      -44,
+      -9,
+      -28,
+      7
+    ],
+    "pale_rider_noble_gryphon_knight_02": [
+      -44,
+      -9,
+      -28,
+      7
+    ],
+    "pale_rider_noble_gryphon_knight_03": [
+      -44,
+      -9,
+      -28,
+      7
+    ],
+    "pale_rider_noble_gryphon_knight_04": [
+      -44,
+      -9,
+      -28,
+      7
+    ],
+    "pale_rider_goblin_bat_rider_mask_01": [
+      -31,
+      9,
+      1,
+      20
+    ],
+    "pale_rider_goblin_bat_rider_mask_02": [
+      -31,
+      9,
+      1,
+      20
+    ],
+    "pale_rider_goblin_bat_rider_mask_03": [
+      -31,
+      9,
+      1,
+      20
+    ],
+    "pale_rider_goblin_bat_rider_mask_04": [
+      -31,
+      9,
+      1,
+      20
+    ],
+    "pale_rider_goblin_sky_hunter_mask_01": [
+      -32,
+      10,
+      -2,
+      22
+    ],
+    "pale_rider_goblin_sky_hunter_mask_02": [
+      -32,
+      10,
+      -2,
+      22
+    ],
+    "pale_rider_goblin_sky_hunter_mask_03": [
+      -32,
+      10,
+      -2,
+      22
+    ],
+    "pale_rider_goblin_sky_hunter_mask_04": [
+      -32,
+      10,
+      -2,
+      22
+    ],
+    "pale_rider_goblin_bat_rider_01": [
+      13,
+      37,
+      -21,
+      1
+    ],
+    "pale_rider_goblin_bat_rider_02": [
+      13,
+      37,
+      -21,
+      1
+    ],
+    "pale_rider_goblin_bat_rider_03": [
+      13,
+      37,
+      -21,
+      1
+    ],
+    "pale_rider_goblin_bat_rider_04": [
+      13,
+      37,
+      -21,
+      1
+    ],
+    "pale_rider_goblin_sky_hunter_01": [
+      11,
+      39,
+      -26,
+      5
+    ],
+    "pale_rider_goblin_sky_hunter_02": [
+      11,
+      39,
+      -26,
+      5
+    ],
+    "pale_rider_goblin_sky_hunter_03": [
+      11,
+      39,
+      -26,
+      5
+    ],
+    "pale_rider_goblin_sky_hunter_04": [
+      11,
+      39,
+      -26,
+      5
+    ],
+    "pale_rider_orc_sky_raider_01": [
+      12,
+      47,
+      -29,
+      7
+    ],
+    "pale_rider_orc_sky_raider_02": [
+      12,
+      47,
+      -29,
+      7
+    ],
+    "pale_rider_orc_sky_raider_03": [
+      12,
+      47,
+      -29,
+      7
+    ],
+    "pale_rider_orc_sky_raider_04": [
+      12,
+      47,
+      -29,
+      7
+    ],
+    "pale_rider_orc_wyvern_rider_01": [
+      10,
+      52,
+      -35,
+      10
+    ],
+    "pale_rider_orc_wyvern_rider_02": [
+      10,
+      52,
+      -35,
+      10
+    ],
+    "pale_rider_orc_wyvern_rider_03": [
+      10,
+      52,
+      -35,
+      10
+    ],
+    "pale_rider_orc_wyvern_rider_04": [
+      10,
+      52,
+      -35,
+      10
+    ]
+  }
+}

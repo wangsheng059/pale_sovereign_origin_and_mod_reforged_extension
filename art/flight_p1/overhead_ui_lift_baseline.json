@@ -1,4 +1,24 @@
 {
+  "pale_balance.brush": {
+    "mini_pale_fh_marshal_rally": [
+      [
+        -10.0,
+        10.0
+      ]
+    ],
+    "mini_pale_fh_vizier_decree": [
+      [
+        -10.0,
+        10.0
+      ]
+    ],
+    "mini_pale_flamewing_phase2": [
+      [
+        -10.0,
+        10.0
+      ]
+    ]
+  },
   "pale_cavalry_icons.brush": {
     "pale_mounted_bleed_mini": [
       [
@@ -9,6 +29,152 @@
   },
   "pale_crusader_mini.brush": {
     "pale_crusader_indicted_mini": [
+      [
+        -10.0,
+        10.0
+      ]
+    ]
+  },
+  "pale_fh_skills.brush": {
+    "mini_pale_arch_swarm": [
+      [
+        -10.0,
+        10.0
+      ]
+    ],
+    "mini_pale_bat_advisor": [
+      [
+        -10.0,
+        10.0
+      ]
+    ],
+    "mini_pale_bat_tide": [
+      [
+        -10.0,
+        10.0
+      ]
+    ],
+    "mini_pale_court_mist": [
+      [
+        -9.0,
+        10.0
+      ]
+    ],
+    "mini_pale_dark_swarm": [
+      [
+        -10.0,
+        10.0
+      ]
+    ],
+    "mini_pale_fh_evidence": [
+      [
+        -10.0,
+        10.0
+      ]
+    ],
+    "mini_pale_giant_spider_bite": [
+      [
+        -9.0,
+        10.0
+      ]
+    ],
+    "mini_pale_giant_spider_poison": [
+      [
+        -10.0,
+        10.0
+      ]
+    ],
+    "mini_pale_giant_spider_web": [
+      [
+        -10.0,
+        10.0
+      ]
+    ],
+    "mini_pale_goblin_court_poison": [
+      [
+        -10.0,
+        10.0
+      ]
+    ],
+    "mini_pale_goblin_fighter": [
+      [
+        -10.0,
+        10.0
+      ]
+    ],
+    "mini_pale_mist_aura": [
+      [
+        -10.0,
+        10.0
+      ]
+    ],
+    "mini_pale_royal_tourney": [
+      [
+        -10.0,
+        10.0
+      ]
+    ],
+    "mini_pale_saddle_cut": [
+      [
+        -10.0,
+        10.0
+      ]
+    ],
+    "mini_pale_saddle_guard": [
+      [
+        -10.0,
+        10.0
+      ]
+    ],
+    "mini_pale_saddle_sabotage": [
+      [
+        -10.0,
+        10.0
+      ]
+    ],
+    "mini_pale_soul_arch_shaman": [
+      [
+        -10.0,
+        10.0
+      ]
+    ],
+    "mini_pale_soul_goblin_court": [
+      [
+        -10.0,
+        10.0
+      ]
+    ],
+    "mini_pale_soul_royal_gryphon": [
+      [
+        -10.0,
+        10.0
+      ]
+    ],
+    "mini_pale_soul_royal_pegasus": [
+      [
+        -10.0,
+        10.0
+      ]
+    ],
+    "mini_pale_soul_southern_gold": [
+      [
+        -10.0,
+        10.0
+      ]
+    ],
+    "mini_pale_spider_fire": [
+      [
+        -10.0,
+        10.0
+      ]
+    ],
+    "mini_pale_spider_shell": [
+      [
+        -10.0,
+        10.0
+      ]
+    ],
+    "mini_pale_spider_walker": [
       [
         -10.0,
         10.0

@@ -26,7 +26,7 @@ HERE = Path(__file__).resolve().parent
 BASELINE_JSON = HERE / "overhead_ui_lift_baseline.json"
 MOD_SRC = ROOT / "mod_src"
 INTEG_BRUSHES = MOD_SRC / r"integration\pale_sovereign\brushes"
-LIFT_PX = 30.0
+LIFT_PX = 43.0
 
 
 def parse_brush_v17_exact(b: bytes) -> Tuple[bytes, str, Tuple[int, int], bytes, List[dict]]:
@@ -248,7 +248,7 @@ def process_target_c_mod_src_brushes() -> dict:
         hits = [
             r for r in recs
             if r["name"].endswith("_mini")
-            or r["name"].startswith("pale_mark_")
+            or r["name"].startswith(("pale_mark_", "mini_pale_"))
             or r["name"] in own_mini_literals
         ]
         if not hits:
@@ -261,7 +261,7 @@ def process_target_c_mod_src_brushes() -> dict:
 
         for rec in recs:
             nm = rec["name"]
-            if nm.endswith("_mini") or nm.startswith("pale_mark_") or nm in own_mini_literals:
+            if nm.endswith("_mini") or nm.startswith(("pale_mark_", "mini_pale_")) or nm in own_mini_literals:
                 # Safety guard: NEVER touch tile VFX sprites (`pale_fx_*` / `pale_hd_*`)
                 assert not nm.startswith("pale_fx_") and not nm.startswith("pale_hd_"), f"Forbidden VFX brush: {nm}"
                 if nm not in b_map:

@@ -98,8 +98,8 @@ this.orc_wyvern_rider <- ::inherit("scripts/entity/tactical/actor", {
         injury_body.setBrush("bust_orc_03_body_injured");
         this.addSprite("armor");
         local trim = this.addSprite("surcoat");
-        if (::doesBrushExist("bust_orc_wyvern_rider_trim_" + vStr))
-            trim.setBrush("bust_orc_wyvern_rider_trim_" + vStr);
+        if (::doesBrushExist("pale_rider_orc_wyvern_rider_" + vStr))
+            trim.setBrush("pale_rider_orc_wyvern_rider_" + vStr);
         local head = this.addSprite("head");
         head.setBrush("bust_orc_03_head_0" + ::Math.rand(1, 3));
         head.Saturation = body.Saturation;

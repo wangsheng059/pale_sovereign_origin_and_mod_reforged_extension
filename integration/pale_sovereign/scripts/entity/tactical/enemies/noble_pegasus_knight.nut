@@ -145,8 +145,9 @@ this.noble_pegasus_knight <- ::inherit("scripts/entity/tactical/human", {
 
         local vStr = "0" + (this.m.PaleRiderVariant + 1);
         local adorn = this.hasSprite("rf_surcoat_adornment") ? this.getSprite("rf_surcoat_adornment") : this.addSprite("rf_surcoat_adornment");
-        if (::doesBrushExist("bust_noble_pegasus_knight_trim_" + vStr))
-            adorn.setBrush("bust_noble_pegasus_knight_trim_" + vStr);
+        if (::doesBrushExist("pale_rider_noble_pegasus_knight_" + vStr))
+            adorn.setBrush("pale_rider_noble_pegasus_knight_" + vStr);
+        adorn.setHorizontalFlipping(!this.isAlliedWithPlayer());
         this.getFlags().set("pale_rider_variant", this.m.PaleRiderVariant);
 
         this.m.Skills.add(::new("scripts/skills/perks/perk_rf_poise"));
