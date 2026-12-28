@@ -1089,6 +1089,11 @@ E.applyThemeBias <- function( _entity, _themeID, _rng = null, _factionTag = "" )
         fillerIndices[j] = tmp;
     }
 
+    // Air support has already reserved one shaman slot per 15 members.
+    // A subsequent cavalry theme must not merge the escort below that threshold.
+    local minRoster=3;
+    if ("OrcShaman" in T && T.OrcShaman.Script in countByScript)
+        minRoster=::Math.max(minRoster,15*countByScript[T.OrcShaman.Script]);
     local removed = {};
     local toAdd = [];
     foreach (idx in fillerIndices)
@@ -1122,14 +1127,14 @@ E.applyThemeBias <- function( _entity, _themeID, _rng = null, _factionTag = "" )
         }
         else
         {
-            // Try merging 2 cheap fillers into 1 higher-cost eligible archetype while keeping min party size >= 3
+            // Merge two cheap fillers only when the required escort survives.
             local pairIdx = -1;
             foreach (otherIdx in fillerIndices)
             {
                 if (otherIdx == idx || (otherIdx in removed))
                     continue;
                 local otherCost = ("Cost" in troops[otherIdx]) ? troops[otherIdx].Cost : (("Strength" in troops[otherIdx]) ? troops[otherIdx].Strength : 20);
-                if (curCost - oldCost - otherCost + newCost <= budgetCap && (troops.len() - removed.len() - 2 + toAdd.len() + 1) >= 3)
+                if (curCost - oldCost - otherCost + newCost <= budgetCap && (troops.len() - removed.len() - 2 + toAdd.len() + 1) >= minRoster)
                 {
                     pairIdx = otherIdx;
                     break;

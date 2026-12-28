@@ -113,6 +113,14 @@ mod.queue([">mod_msu",">mod_reforged",">mod_pale_sovereign",">mod_conquest",">mo
                         loc.m.LastSpawnTime=-10000.0;
                         loc.createDefenders();
                         c.eq(loc.m.Resources,resource,"static resources restored");
+                        if (loc.getFaction()==::World.FactionManager.getFactionOfType(::Const.FactionType.Orcs).getID())
+                        {
+                            local guard=loc.getTroops();
+                            local shamans=guard.filter(@(_,u) u.Script==::Const.World.Spawn.Troops.OrcShaman.Script).len();
+                            c.ok(shamans<=S.FlightContent.shamanLimit(guard.len(),true),"final escort "+loc.getID()+" size="+guard.len()+" shaman="+shamans);
+                        }
+                        if (loc.getID()==18501 && day==150)
+                            T.logPair("post_theme",{n=loc.getTroops().len(),shamans=loc.getTroops().filter(@(_,u) u.Script==::Const.World.Spawn.Troops.OrcShaman.Script).len()});
                         if (loc.getFaction()==::World.FactionManager.getFactionOfType(::Const.FactionType.Goblins).getID())
                         {
                             local bats=0, before=[];
