@@ -4,8 +4,7 @@
     "zz_local_interface.zip",
     "zz_local_campaign.zip",
     "zz_local_rules.zip",
-    "zz_local_integration.zip",
-    "zz_local_soundtrack.zip"
+    "zz_local_integration.zip"
   ],
   "sources": [
     {
@@ -888,12 +887,6 @@
     }
   },
   "modules": [
-    {
-      "directory": "integration/optional_soundtrack",
-      "source": "mod_背景专属特技_1.6.1.zip",
-      "members": [],
-      "output": "zz_local_soundtrack.zip"
-    },
     {
       "directory": "integration/pale_sovereign",
       "source": "mod_背景专属特技_1.6.1.zip",

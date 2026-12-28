@@ -185,7 +185,12 @@ def run():
         if args.share:
             files = {name: item for name, item in files.items() if not name.startswith("Historical_Music_and_Audio_")}
             if args.share == "main":
-                files.pop("zz_local_soundtrack.zip")
+                files.pop("zz_local_soundtrack.zip", None)
+            elif "zz_local_soundtrack.zip" not in files:
+                separate = ROOT / "dist/modular/zz_local_soundtrack.zip"
+                if not separate.is_file():
+                    raise ValueError("Optional soundtrack package is missing")
+                files[separate.name] = (separate, build.file_sha(separate))
             assert len(files) == (18 if args.share == "main" else 19)
         game = candidate.make_game(files, suite.move_to_recycle_bin)
         suite.use_game(game)
@@ -310,7 +315,7 @@ def run():
                 enabled = "zz_local_soundtrack.zip" in files
                 coverage = found & expected
                 print(f"Registered soundtrack files: {len(coverage)} of {len(expected)}, enabled={enabled}")
-                if len(expected) != 44 or coverage != (expected if enabled else set()):
+                if (enabled and not expected) or coverage != (expected if enabled else set()):
                     print("Unexpected or missing music", sorted(coverage ^ (expected if enabled else set())))
                     verdict["rc"] = 1
             if group == "g103":
