@@ -80,6 +80,13 @@ F.deploy <- function( s, r, p )
     local b = this.battleSession(r.BattleUID,h,"assault",::Const.Faction.Enemy);
     local troops = [];
     foreach (u in this.battleList(h)) troops.push(this.troop(h,u,b.Team));
+    local watch=this.citadelWatch(h);
+    if (watch!=null)
+    {
+        local source=this.getHub(watch.Source);
+        b.Watch <- watch.UID;
+        foreach (u in watch.Members) if (u.Alive) troops.push(this.troop(source,u,b.Team));
+    }
     this.Active = b;
     this.observe(h,this.takeSample());
     if (this.gateReady(h) && troops.len()>24)
@@ -88,6 +95,8 @@ F.deploy <- function( s, r, p )
         b.Next=4;
     }
     p.Entities = this.prepareWaves(h,b,troops,this.playerCount(),0,0,"Insider" in b?24:32);
+    // The hub already owns every slot. Never run legacy random substitutions after the wave split.
+    p.FH_SiegeBossInjected <- true;
     p.FH_Scene <- b.Scene;
     return true;
 };
@@ -367,6 +376,7 @@ F.settleRoster <- function( b, result )
         result.Valid = false;
         result.Outcome = b.Disengaged ? "retreat" : "partial";
     }
+    if ("Watch" in b && b.Watch in this.D.Parties) this.updateWatch(this.D.Parties[b.Watch]);
     h.LastBattle = this.D.Day;
     result.SourceEpoch <- b.Epoch;
     result.Bosses <- [];
@@ -407,7 +417,7 @@ F.endDirect <- function( victory )
 F.directTroops <- function( p )
 {
     if (!this.Enabled || this.Active != null || !("Entities" in p) || p.Entities == null || p.Entities.len() == 0) return;
-    local mine = [], other = [], h = null, group = null, allies = 0, pets = 0, factions = {};
+    local mine = [], other = [], h = null, group = null, location = null, allies = 0, pets = 0;
     foreach (t in p.Entities)
     {
         if ("FH_Profile" in t && "FH_UnitUID" in t && !("FH_Ally" in t))
@@ -418,11 +428,16 @@ F.directTroops <- function( p )
                 if (h == null) h = source;
                 if ("Party" in t && t.Party != null && !::MSU.isNull(t.Party))
                 {
-                    local v = t.Party.getFlags().get("FH_Group");
-                    if (v != null) group = v;
+                    local flags = t.Party.getFlags();
+                    if (this.isLocation(source) && t.Party.getID() == source.ID) location = source;
+                    else if (flags.has("FH_Group"))
+                    {
+                        local v = flags.get("FH_Group");
+                        if (v in this.D.Parties) group = v;
+                    }
                 }
                 mine.push(t);
-                factions[t.Faction] <- true;
+                if (location == null && this.isLocation(source) && source.Roster.find(this.findUnit(source.UID,t.FH_UnitUID)) != null) location = source;
                 continue;
             }
         }
@@ -431,6 +446,7 @@ F.directTroops <- function( p )
         other.push(t);
     }
     if (mine.len() == 0 || h == null) return;
+    if (location != null) { h = location; group = null; }
     local b = this.battleSession(this.next("field"),h,group == null ? "location" : "party",mine[0].Faction,group);
     if (group != null)
     {

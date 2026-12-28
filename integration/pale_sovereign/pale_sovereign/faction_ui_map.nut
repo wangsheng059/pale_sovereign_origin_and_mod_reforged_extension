@@ -250,8 +250,7 @@ F.uiSitesRow <- function( m,h )
     local own=h.Route=="necropolis" || !this.isLocation(h) && C.isOwnedByPlayer(s);
     if (own || this.uiVisible(s))
     {
-        local b=this.battleList(h), free=::Math.max(1,32-this.playerCount());
-        desc+="\n预计守军波次　"+::Math.max(1,(b.len()+free-1)/free)+"，外部援军另计。";
+        if (!own && !h.Frozen) desc+="\n"+this.assaultPreview(h);
         if (own) desc+="\n战略储备与战团钱袋分账，冻结资金不可领取。";
         else desc+="\n已知动向　"+(h.Plan==null?"未见集结":"正在集结");
     }

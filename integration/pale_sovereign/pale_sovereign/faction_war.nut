@@ -30,10 +30,71 @@ F.enemyHub <- function( h, target )
     if (this.isCrisis("holy")) return (h.Kind=="south")!=(target.Kind=="south");
     return this.isCrisis("noble") && h.Kind=="north" && target.Kind=="north";
 };
-F.localDestination <- function( h )
+// A paid patrol may reinforce one neighbouring citadel. Read-only lookups never recruit units.
+F.canWatchCitadel <- function( home,target )
+{
+    return this.D.Day>100 && home!=null && home.Kind=="holy" && target!=null && target.Kind=="north"
+        && this.on("CrusaderLink") && S.isCrusadersEnabled() && !this.inRift(target.Original)
+        && this.allied(home,target) && !home.Siege && !target.Frozen && this.site(target)!=null;
+};
+F.citadelWatch <- function( h )
+{
+    if (h==null || h.Kind!="north" || !("Watch" in h) || !(h.Watch in this.D.Parties)) return null;
+    local g=this.D.Parties[h.Watch], holy=this.getHub(g.Source), p=this.entity(g.ID);
+    if (!this.canWatchCitadel(holy,h) || g.State!="stationed" || g.Kind!="patrol" || g.Recall || g.Epoch!=holy.Epoch
+        || !("AssistEpoch" in g) || g.AssistEpoch!=h.Epoch || this.D.Day>=g.WatchUntil || g.Destination!=h.ID
+        || p==null || p.isInCombat() || p.getFaction()!=holy.Owner || p.getTile().getDistanceTo(this.site(h).getTile())>1) return null;
+    return g;
+};
+F.stationWatch <- function( home,g,p,h )
+{
+    if (!this.canWatchCitadel(home,h) || g.Kind!="patrol" || g.Source!=home.UID || g.Epoch!=home.Epoch || g.State!="outbound"
+        || g.Recall || g.Chase!=null || g.Cargo!="" || "Lamp" in g || "Action" in g || "Native" in g || g.Destination!=h.ID
+        || this.citadelWatch(h)!=null || p.getTile().getDistanceTo(this.site(h).getTile())>1 || p.isInCombat()
+        || g.Ends<=this.D.Day+1 || this.retreatThreshold(g) || S.findNearbyCrusaderCampForTown(this.site(h))==null) return false;
+    g.AssistEpoch <- h.Epoch;
+    g.WatchUntil <- ::Math.min(g.Ends-1,this.D.Day+2);
+    h.Watch <- g.UID;
+    g.State="stationed";
+    p.getController().clearOrders();
+    p.setPath(null);
+    p.setOrders("协防"+h.Name);
+    return true;
+};
+F.updateWatch <- function( g )
+{
+    if (g==null || !(g.UID in this.D.Parties)) return;
+    local p=this.entity(g.ID);
+    if (p==null || p.isInCombat()) return;
+    local returning=this.retreatThreshold(g);
+    if (g.Power<=0) { this.partyLost(g,false); return; }
+    this.writeTroops(g,p);
+    if (returning) this.goHome(g,p);
+};
+F.assaultPreview <- function( h )
+{
+    local guard=this.guardCount(h), watch=this.citadelWatch(h), extra=0;
+    if (watch!=null) foreach(u in watch.Members) if (u.Alive) ++extra;
+    local plan=this.waveBudget(this.playerCount(),0,0,guard+extra,8,this.gateReady(h)?24:32);
+    local waves=1+::Math.max(0,guard+extra-plan.First+11)/12;
+    local out="固定守军 "+guard+" 人";
+    if (extra>0) out+="，圣廷外援 "+extra+" 人";
+    else if (h.Kind=="north") out+="，无驻扎的圣廷外援";
+    return out+"。首波最多 "+plan.First+" 人，预计 "+waves+" 波。";
+};
+F.localDestination <- function( h, patrol=false )
 {
     local s=this.site(h), radius=this.period(this.D.Day)[8], choices=[];
     if (s==null) return null;
+    if (patrol && h.Kind=="holy" && this.D.Day>100)
+    {
+        foreach (n in this.hubs("north"))
+        {
+            local dest=this.site(n);
+            if (dest!=null && this.canWatchCitadel(h,n) && this.citadelWatch(n)==null
+                && dest.getTile().getDistanceTo(s.getTile())<=radius && S.findNearbyCrusaderCampForTown(dest)!=null) choices.push(dest);
+        }
+    }
     foreach (a in h.Children)
     {
         local loc=this.entity(a.ID);
@@ -113,9 +174,12 @@ F.assaultTarget <- function( h, g, p, victim )
     if (site==null || p.isInCombat() || site.isInCombat()) return;
     if (id in this.D.History) { this.goHome(g,p); return; }
     local defenders=this.battleList(victim), hunger=victim.CutOffSince>0?this.D.Day-victim.CutOffSince:0;
+    local watch=this.citadelWatch(victim);
+    if (watch!=null) foreach (u in watch.Members) if (u.Alive) defenders.push(u);
     local r=this.offscreen(id,g.Members,defenders,this.environment(site.getTile()),this.wallFactor(victim),hunger,true);
     local joined=p.isInCombat() || site.isInCombat() || this.Active!=null && (this.Active.Group==g.UID || this.Active.Hub==victim.UID);
     if (!this.commitLoss(r,g.Members,defenders,joined)) return;
+    if (watch!=null) this.updateWatch(watch);
     victim.LastBattle=this.D.Day;
     if (r.AttackerWins)
     {
@@ -153,6 +217,12 @@ F.updateMilitary <- function( h, g, p, dest, near )
     if ("Treaty" in g && (!this.signed() || g.Treaty!=this.D.Court.Epoch)) return this.goHome(g,p);
     if (g.State=="holding" && "holdParty" in this) return this.holdParty(h,g,p,dest,near);
     if (g.State=="retinue") return;
+    if (g.State=="stationed" && "AssistEpoch" in g)
+    {
+        if (!near || this.citadelWatch(this.of(dest))!=g || this.retreatThreshold(g)) this.goHome(g,p);
+        return;
+    }
+    if (near && h.Kind=="holy" && g.Kind=="patrol" && this.stationWatch(h,g,p,this.of(dest))) return;
     if (g.Recall || this.retreatThreshold(g) || g.Ends<=this.D.Day+1 || g.Kind=="wing_raid" && ::World.getTime().IsDaytime)
     {
         this.goHome(g,p);
@@ -181,7 +251,7 @@ F.updateMilitary <- function( h, g, p, dest, near )
         if (origin==null || origin.getTile().getDistanceTo(p.getTile())>this.period(this.D.Day)[8]+1) { this.goHome(g,p); return; }
         if (this.D.Day>100 || h.IsAlert)
         {
-            local hostile=!::World.FactionManager.getFaction(h.Owner).isAlliedWithPlayer();
+            local hostile=user.isAttackable() && user.isAttackableByAI() && !::World.FactionManager.getFaction(h.Owner).isAlliedWithPlayer();
             if (hostile && !(h.Kind=="court" && this.signed()) && distance<=4 && user.getVisibilityMult()>0.0 && distance<=p.getVisionRadius()*user.getVisibilityMult() && g.Chase==null && g.Kind!="border")
             {
                 g.Chase={ X=p.getTile().SquareCoords.X, Y=p.getTile().SquareCoords.Y, End=this.D.Day+2 };
@@ -198,7 +268,7 @@ F.updateMilitary <- function( h, g, p, dest, near )
         }
         if (!near) return;
         if (++g.Part>=3) { this.goHome(g,p); return; }
-        local next=this.localDestination(h);
+        local next=this.localDestination(h,g.Kind=="patrol");
         if (next==null) { this.goHome(g,p); return; }
         g.Destination=next.getID();
         this.route(p,next.getTile());
@@ -297,7 +367,7 @@ F.militaryDay <- function( h, d )
     if (d>=h.Due.Patrol)
     {
         h.Due.Patrol=d+::Math.rand(8,12);
-        local out=this.localDestination(h);
+        local out=this.localDestination(h,true);
         if (out!=null) this.launchOperation(h,"patrol",out);
     }
     if (d>=h.Due.Scout)

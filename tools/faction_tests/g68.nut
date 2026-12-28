@@ -30,8 +30,8 @@ mod.queue([">mod_msu",">mod_reforged",">mod_pale_sovereign",">mod_conquest",">mo
         {
             local c=T.newChecker(), w=::World.Assets, player=world.getPlayer(), start=::World.getTime().Days;
             local stock=w.getStash(), lastDay=0, prev=0.0, lastStamp=-1, phase=0, remaining=0.0;
-            local nextProbe=0, probes=[25,105,155,195], targetSpeed=16, pausedSince=-1.0;
-            local events=0, limit=0, top=0, samples=0, total=0, stalls=0;
+            local nextProbe=0, probes=[25,105,155,195], targetSpeed=16, pausedSince=-1.0, recovered=false;
+            local events=0, closed=0, limit=0, top=0, samples=0, total=0, stalls=0;
             local nn=0, owned=0, nearCount=0, surveys=0, activeGroups=0, delayed=0;
             local hourTrack={}, contact={}, reached=0, recent=0, peakAge=0, returned=0;
             local observed={}, packs=0, brood=0;
@@ -154,7 +154,7 @@ mod.queue([">mod_msu",">mod_reforged",">mod_pale_sovereign",">mod_conquest",">mo
                 c.ok(surveys>=horizon-2 && top>0,"daily counts");
                 if (enabled) foreach (h in F.hubs()) c.ok(F.reconcile(h),"ledger "+h.UID);
                 T.logPair("clock_result",{ day=lastDay, enabled=enabled?1:0, peak=top,tracked=limit, delayed=delayed, stalled=stalls,
-                    oldest=peakAge,arrived=reached,returned=returned,events=events,clock=nowClock?1:0,habitat=packs,marsh=brood });
+                    oldest=peakAge,arrived=reached,returned=returned,events=events,closed=closed,clock=nowClock?1:0,habitat=packs,marsh=brood });
                 T.finishCase(680,"test_680_real_world_frame_times",c);
                 done();
             }
@@ -186,7 +186,17 @@ mod.queue([">mod_msu",">mod_reforged",">mod_pale_sovereign",">mod_conquest",">mo
                                 ::World.Events.processInput(ev.getID().find("event.fr_")==0?a.len()-1:0);
                             }
                         }
-                        if (ev==null && ws.m.WorldEventPopupScreen.isVisible() && !ws.m.WorldEventPopupScreen.isAnimating())
+                        if (ev==null && ws.DialogScreen.isVisible() && !ws.DialogScreen.isAnimating())
+                        {
+                            ++events;
+                            ws.onDialogHidden();
+                        }
+                        else if (ev==null && ws.m.CombatDialog.isVisible() && !ws.m.CombatDialog.isAnimating())
+                        {
+                            ++events;
+                            ws.combat_dialog_module_onCancelPressed();
+                        }
+                        else if (ev==null && ws.m.WorldEventPopupScreen.isVisible() && !ws.m.WorldEventPopupScreen.isAnimating())
                         {
                             ++events;
                             ws.m.MenuStack.pop();
@@ -201,17 +211,25 @@ mod.queue([">mod_msu",">mod_reforged",">mod_pale_sovereign",">mod_conquest",">mo
                             ++events;
                             ws.m.MenuStack.pop();
                         }
-                        if (now-pausedSince>3 && now-pausedSince<3.04)
+                        if (now-pausedSince>3 && ws.m.MenuStack.hasBacksteps() && ev==null && !recovered)
                         {
+                            recovered=true;
                             local open="";
                             foreach (k,m in ws.m)
-                                if (k.find("Screen")!=null && m!=null) try { if (m.isVisible()) open+=k+","; } catch(ignore) {}
-                            ::logInfo("[Clock] blocked "+day+" ev="+(ev==null?"-":ev.getID())+" stack="+ws.m.MenuStack.hasBacksteps()+" ui="+open);
+                                if ((k.find("Screen")!=null || k.find("Dialog")!=null) && m!=null) try { if (m.isVisible()) open+=k+","; } catch(ignore) {}
+                            T.logPair("clock_modal",{day=day,stack=ws.m.MenuStack.m.Stack.len(),panels=open==""?"global":open,cancel=ws.m.MenuStack.isAllowingCancel()?1:0});
+                            // Close only test-campaign global announcements without an active event.
+                            if (ws.m.CombatProperties==null && !ws.m.IsGameOver && !ws.m.WorldGameFinishScreen.isVisible())
+                            {
+                                ++closed;
+                                ws.m.MenuStack.pop(true);
+                            }
                         }
                         if (!ws.m.MenuStack.hasBacksteps() && ::World.Events.m.ActiveEvent==null) speed(targetSpeed);
                         return;
                     }
                     pausedSince=-1.0;
+                    recovered=false;
                     local change=day!=lastDay;
                     if (prev>0.0 && now>prev)
                     {

@@ -148,7 +148,7 @@ F.writeTroops <- function( group, party )
 F.newParty <- function( h, origin, target, kind, label, members, uid = null )
 {
     if (this.IsPreSim || origin == null || target == null || h.Destroyed || members.len() == 0) return null;
-    local t = this.departure(origin,target.getTile(),kind=="supply" || kind=="nest" || kind=="auction"), faction = ::World.FactionManager.getFaction(h.Owner);
+    local t = this.departure(origin,target.getTile(),kind=="supply" || kind=="nest" || kind=="auction" || kind=="escort"), faction = ::World.FactionManager.getFaction(h.Owner);
     // Before the first stronghold there is no faction object for the player.
     if (kind=="escort") faction=::Stronghold.getPlayerFaction();
     if (t == null || (faction == null && kind!="escort")) return null;
@@ -192,7 +192,8 @@ F.newParty <- function( h, origin, target, kind, label, members, uid = null )
             local b = c.getBehavior(id);
             if (b != null) b.setEnabled(false);
         }
-        if (!this.route(p,target.getTile(),group)) { p.die(); return null; }
+        // Escort controllers receive a follow or local patrol order immediately after registration.
+        if (kind!="escort" && !this.route(p,target.getTile(),group)) { p.die(); return null; }
         group.Ends=this.journeyLimit(group,kind=="supply" || kind=="nest"?0:14);
         this.D.Parties[uid] <- group;
         this.markCompany(group,p);

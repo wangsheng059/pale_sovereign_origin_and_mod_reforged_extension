@@ -1656,6 +1656,11 @@ S.isEligibleCrusaderSupportTown <- function( _town )
 {
     if (!this.isCrusadersEnabled() || !this.isNorthernHumanTown(_town))
         return false;
+    if ("FH" in this && this.FH.Enabled && this.FH.D!=null && this.FH.on("CrusaderLink"))
+    {
+        local owner=_town.getOwner();
+        if (owner==null || owner.isNull() || this.FH.inRift(owner.getID())) return false;
+    }
     try
     {
         if (_town.getFlags().get("IsMainBase"))
@@ -1816,7 +1821,7 @@ S.pickSwappableTownTroopIndices <- function( _troops, _enemyFactionFilter = null
     for (local i = 0; i < _troops.len(); ++i)
     {
         local e = _troops[i];
-        if (e == null || typeof e != "table")
+        if (e == null || typeof e != "table" || "FH_UnitUID" in e)
             continue;
         if (_enemyFactionFilter != null && (!("Faction" in e) || e.Faction != _enemyFactionFilter))
             continue;
@@ -1860,7 +1865,7 @@ S.injectCrusaderDetachmentIntoParty <- function( _worldParty, _partyList, _resou
         return 0;
     try
     {
-        if (_worldParty.getFlags().has("PaleCrusaderDetachment"))
+        if (_worldParty.getFlags().has("PaleCrusaderDetachment") || _worldParty.getFlags().has("FH_RosterID"))
             return 0;
     }
     catch (e) {}
@@ -1982,11 +1987,16 @@ S.injectCrusaderDetachmentIntoAssaultEntities <- function( _entities, _town )
         if (chosenType == null)
             break;
         local swapIdx = cands[::Math.rand(0, cands.len() - 1)];
-        local holder = { m = { Troops = [] }, function getTroops() { return this.m.Troops; } };
+        local holder = {
+            m = { Troops = [] },
+            function getTroops() { return this.m.Troops; },
+            function getFaction() { return ::Const.Faction.Enemy; }
+        };
         ::Const.World.Common.addTroop(holder, { Type = chosenType }, false, bonusChamp);
         if (holder.m.Troops.len() == 0)
             break;
         local newUnit = holder.m.Troops[0];
+        newUnit.Party <- null;
         newUnit.Faction <- ::Const.Faction.Enemy;
         _entities[swapIdx] = newUnit;
         ++swapped;
