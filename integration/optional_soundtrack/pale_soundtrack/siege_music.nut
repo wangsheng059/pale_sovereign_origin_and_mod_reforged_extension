@@ -39,19 +39,23 @@ else
 
 local function classifyLocationMusic( _loc )
 {
-    if (_loc == null) return null;
+    if (_loc == null || ::MSU.isNull(_loc) || !_loc.isLocation()) return null;
+    local kind = _loc.getFlags().get("FH_Kind");
+    if (kind == "court") return B.GoblinCourt;
+    if (kind == "north") return B.NobleCitadel;
+    if (kind == "south") return B.SouthernCity;
+    if (kind == "holy") return ::Const.Music.PaleCrusaderBossTracks;
     local tid = "";
     try { tid = _loc.getTypeID(); } catch (e0) {}
     if (tid == null) tid = "";
 
-    // Keep Pale Crusader HQ and Davkul Grand Ritual Site on their dedicated faction hooks.
-    if (tid == "location.pale_crusader_hq" || tid == "location.cultist_legendary_camp")
-        return null;
+    if (tid == "location.pale_crusader_hq") return ::Const.Music.PaleCrusaderBossTracks;
+    if (tid == "location.cultist_legendary_camp") return ::Const.Music.CultistBossTracks;
 
     // Special legendary beast & horror sites.
     if (tid.find("kraken") != null)
         return B.Kraken;
-    if (tid.find("ijirok") != null || tid.find("hunting_ground") != null)
+    if (tid == "location.tundra_elk_location" || tid.find("ijirok") != null || tid.find("hunting_ground") != null)
         return B.Ijirok;
     if (tid.find("witch_hut") != null)
         return B.WitchHut;
@@ -128,8 +132,8 @@ local function classifyEntityMusic( _props )
         {
             if (e == null) continue;
             local s = "";
-            if (("Template" in e) && e.Template != null) s = e.Template;
-            else if (("Script" in e) && e.Script != null) s = e.Script;
+            if (("Script" in e) && typeof e.Script == "string") s = e.Script;
+            if (s == "" && ("Template" in e) && typeof e.Template == "string") s = e.Template;
             if (s == "") continue;
             if (s.find("kraken") != null)
                 return B.Kraken;
@@ -152,6 +156,13 @@ local function resolveBossMusic( _props )
 
     local combatID = "";
     try { combatID = _props.CombatID; } catch (eC) {}
+    // Conquest sets the correct attack/defence track after assembling nearby parties.
+    if ((combatID == "ConquestAssault" || combatID == "ConquestSiege") && ("Music" in _props)
+        && _props.Music != null && _props.Music.len() > 0) return _props.Music;
+    if (combatID == "SunkenLibrary") return B.SunkenLibrary;
+    if (combatID == "Ijirok") return B.Ijirok;
+    if (combatID == "Hexen") return B.WitchHut;
+    if (combatID == "Lindwurms") return B.Lindwurm;
     if (combatID == "Stronghold")
     {
         try {
@@ -166,18 +177,13 @@ local function resolveBossMusic( _props )
         return B.Kraken;
 
     // Template fallback for legendary tactical maps.
-    local isCrusaderHQ = false;
     try {
         if (("LocationTemplate" in _props) && _props.LocationTemplate != null
             && ("Template" in _props.LocationTemplate) && _props.LocationTemplate.Template != null
             && _props.LocationTemplate.Template.len() > 0)
         {
             local tpl = _props.LocationTemplate.Template[0];
-            if (tpl == "tactical.pale_crusader_hq")
-            {
-                isCrusaderHQ = true;
-                return null;
-            }
+            if (tpl == "tactical.pale_crusader_hq") return ::Const.Music.PaleCrusaderBossTracks;
             if (tpl.find("kraken") != null)
                 return B.Kraken;
             if (tpl.find("ijirok") != null)
@@ -193,10 +199,6 @@ local function resolveBossMusic( _props )
         }
     } catch (eT) {}
 
-    // Pale Inquisition chase squad music (kept inside optional soundtrack package).
-    if (!isCrusaderHQ && isInquisitionFight(_props) && ("PaleInquisitionTracks" in ::Const.Music))
-        return ::Const.Music.PaleInquisitionTracks;
-
     // Direct location check across Parties.
     try {
         if (("Parties" in _props) && _props.Parties != null)
@@ -210,7 +212,9 @@ local function resolveBossMusic( _props )
         }
     } catch (eP) {}
 
-    // Fallback: last clicked world location near the combat tile.
+    // A nearby last-clicked camp must not claim an unrelated roaming battle.
+    if (isInquisitionFight(_props)) return ::Const.Music.PaleInquisitionTracks;
+    if (combatID == "LocationBattle" || (("IsAttackingLocation" in _props) && _props.IsAttackingLocation))
     try {
         local lastLoc = ::World.State.getLastLocation();
         if (lastLoc != null && !::MSU.isNull(lastLoc) && lastLoc.isAlive())
@@ -231,12 +235,13 @@ local function resolveBossMusic( _props )
     return null;
 }
 
+::PaleSovereign.resolveSoundtrackCombat <- resolveBossMusic;
 ::PaleSovereign.Mod.hook("scripts/states/world_state", function(q)
 {
     q.getLocalCombatProperties = @(__original) function( _pos, _ignoreNoEnemies = false )
     {
         local props = __original(_pos, _ignoreNoEnemies);
-        local track = resolveBossMusic(props);
+        local track = ::PaleSovereign.resolveSoundtrackCombat(props);
         if (track != null)
             props.Music = track;
         return props;
@@ -244,7 +249,7 @@ local function resolveBossMusic( _props )
 
     q.startScriptedCombat = @(__original) function( _properties = null, _isPlayerInitiated = true, _isCombatantsVisible = true, _allowFormationPicking = true )
     {
-        local track = resolveBossMusic(_properties);
+        local track = ::PaleSovereign.resolveSoundtrackCombat(_properties);
         if (track != null)
             _properties.Music = track;
         return __original(_properties, _isPlayerInitiated, _isCombatantsVisible, _allowFormationPicking);

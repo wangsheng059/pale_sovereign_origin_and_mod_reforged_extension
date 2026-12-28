@@ -75,7 +75,7 @@ local function appendUnique( _key, _tracks )
         "music/retirement_triumph_new.ogg"
     ]);
     setPool("Retirement4Tracks", [
-        "music/retirement_bleak_new.ogg"
+        "music/retirement_triumph_new.ogg"
     ]);
     setPool("CampfireTracks", [
         "music/campfire_new_01.ogg",
@@ -90,7 +90,7 @@ local function appendUnique( _key, _tracks )
 
     // Mix-ins to freshen high-frequency combat, overworld, retirement, and town pools.
     appendUnique("Retirement1Tracks", [
-        "music/retirement_triumph_new.ogg"
+        "music/retirement_bleak_new.ogg"
     ]);
     appendUnique("Retirement2Tracks", [
         "music/retirement_bleak_new.ogg"
@@ -166,30 +166,65 @@ local function appendUnique( _key, _tracks )
     } catch (e) {}
 };
 
-// Dedicated Pale Sovereign campaign opening track.
+// These scenarios select a fixed vanilla world-map file immediately before
+// firing the opening event. Changing the SouthernIntroTracks array alone cannot
+// affect them. Only change the score after the event was actually accepted.
+local southernIntros = {
+    ["event.southern_quickstart_scenario_intro"] = true,
+    ["event.gladiators_scenario_intro"] = true,
+    ["event.manhunters_scenario_intro"] = true
+};
+local function transition(tracks)
+{
+    ::Music.setTrackList(tracks, ::Math.min(1200, ::Const.Music.CrossFadeTime), false);
+}
+::PaleSovereign.Mod.hook("scripts/states/world_state", function(q)
+{
+    q.showEventScreen = @(__original) function(_event, _isContract = false, _playSound = true)
+    {
+        local shown = __original(_event, _isContract, _playSound);
+        if (shown && !_isContract && _playSound && _event != null && !::MSU.isNull(_event))
+        {
+            local id = _event.getID();
+            if (id in southernIntros) transition(::Const.Music.SouthernIntroTracks);
+        }
+        return shown;
+    };
+});
+
 ::PaleSovereign.Mod.hook("scripts/scenarios/world/pale_sovereign_scenario", function(q)
 {
     q.onSpawnPlayer = @(__original) function()
     {
-        local ret = __original();
-        try {
-            if ("PaleSovereignIntroTracks" in ::Const.Music && "Music" in ::getroottable())
-                ::Music.setTrackList(::Const.Music.PaleSovereignIntroTracks, ::Const.Music.CrossFadeTime);
-        } catch (e) {}
-        return ret;
+        local result = __original();
+        transition(::Const.Music.PaleSovereignIntroTracks);
+        return result;
     };
 });
 
-// Dedicated Necropolis interior theme when entering the player Stronghold as Pale Sovereign.
+// Both direct entry and ship travel ask the town for its music. An onEnter
+// override plays too early and is replaced by the next showTownScreen call.
 ::PaleSovereign.Mod.hook("scripts/entity/world/settlements/stronghold_player_base", function(q)
 {
-    q.onEnter = @(__original) function()
+    q.getMusic = @(__original) function()
     {
-        local ret = __original();
-        try {
-            if (::PaleSovereign.isActive() && "NecropolisInteriorTracks" in ::Const.Music && "Music" in ::getroottable())
-                ::Music.setTrackList(::Const.Music.NecropolisInteriorTracks, ::Const.Music.CrossFadeTime);
-        } catch (e) {}
-        return ret;
+        return ::PaleSovereign.isActive() ? ::Const.Music.NecropolisInteriorTracks : __original();
+    };
+});
+
+// The credits panel and its back/escape action do not select music in vanilla.
+::PaleSovereign.Mod.hook("scripts/ui/screens/menu/main_menu_screen", function(q)
+{
+    q.showCredits = @(__original) function()
+    {
+        local result = __original();
+        if (this.isVisible()) transition(::Const.Music.CreditsTracks);
+        return result;
+    };
+    q.hideCredits = @(__original) function()
+    {
+        local result = __original();
+        if (this.isVisible()) transition(::Const.Music.MenuTracks);
+        return result;
     };
 });
