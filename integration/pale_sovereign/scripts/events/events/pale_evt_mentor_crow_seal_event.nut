@@ -81,7 +81,7 @@ this.pale_evt_mentor_crow_seal_event <- ::inherit("pale_sovereign/classes/pale_f
             if (!this.isPaleActive() || !this.flightEnabled()) return;
             local crows = this.collectOwnedPets(@(it, h, f) f != null);
             if (crows.len() == 0) return;
-            this.m.Score = 11;
+            this.m.Score = 7;
         }
         catch (e)
         {

@@ -50,6 +50,7 @@ this.pale_evt_mentor_boar_cellar_event <- ::inherit("pale_sovereign/classes/pale
                     if (_event.m.MountEntry != null) _event.repairSingleMountAndArmor(_event.m.MountEntry, 40, 999);
                     if (_event.m.Bro2 != null) _event.addMood(_event.m.Bro2, 1.0, "自家坐骑立功获赏，猪铠加固一新");
                     _event.m.Message = "铁匠把厚实的旧胸甲裁成弧形护板铆在%mountname%肩颈要害处。披上新甲片的巨猪得意地哼哼两声，下回冲阵撞盾只怕更加凶横。";
+                    _event.trainMount(["boar_reckless"],["boar_tusk_breaker", "boar_thick_hide"],35);
                     return "B";
                 }
             });
@@ -75,7 +76,7 @@ this.pale_evt_mentor_boar_cellar_event <- ::inherit("pale_sovereign/classes/pale
             if (M == null) return;
             local boars = this.collectOwnedMountRecords(@(rec, b) M.Mounts[rec.Mount].Family == "boar");
             if (boars.len() == 0) return;
-            this.m.Score = 11;
+            this.m.Score = this.mountTraitWeight(boars,["boar_reckless"],7);
         }
         catch (e)
         {
@@ -90,7 +91,7 @@ this.pale_evt_mentor_boar_cellar_event <- ::inherit("pale_sovereign/classes/pale
             this.m.Bro1 = this.chief();
             local M = this.mounts();
             local boars = M != null ? this.collectOwnedMountRecords(@(rec, b) M.Mounts[rec.Mount].Family == "boar") : [];
-            this.m.MountEntry = boars.len() > 0 ? ::MSU.Array.rand(boars) : null;
+            this.m.MountEntry=this.preferredMount(boars,["boar_reckless"]);
             this.m.Bro2 = (this.m.MountEntry != null && this.m.MountEntry.Rider != null) ? this.m.MountEntry.Rider : (this.livingBros().len() > 0 ? this.livingBros()[0] : null);
     }
 });

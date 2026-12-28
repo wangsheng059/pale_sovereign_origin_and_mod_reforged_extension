@@ -64,7 +64,7 @@ this.pale_evt_mentor_lich_cloak_event <- ::inherit("pale_sovereign/classes/pale_
             if (::World.Flags.getAsInt("PaleEvt.MentorLichCloakFired") > 0) return;
             local liv = this.livingBros().filter(@(_, b) b.getLevel() >= 4);
             if (liv.len() == 0) return;
-            this.m.Score = 25;
+            this.m.Score = 8;
         }
         catch (e)
         {

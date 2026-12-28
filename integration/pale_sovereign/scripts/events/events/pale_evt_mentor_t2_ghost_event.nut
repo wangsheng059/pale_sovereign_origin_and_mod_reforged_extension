@@ -23,6 +23,8 @@ this.pale_evt_mentor_t2_ghost_event <- ::inherit("pale_sovereign/classes/pale_fl
                     _event.addStat(_event.m.Bro2, "Bravery", 1);
                     _event.addXP(_event.m.Bro2, 180);
                     _event.m.Message = "你割舍一缕精纯魂火点入铜盆水镜，%bro2%涣散的雾躯骤然向内收束，化作一道比先前更加迅捷凝练的寒影，虽叫你精神微倦，这柄幽冥利刃却已脱胎换骨。";
+                    local spirit=_event.m.Bro2, phase=["spectral_knight","void_walker"].find(_event.undeadBranchOf(spirit))!=null;
+                    ::PaleSovereign.uevtCleanseOrTeach(_event,spirit,["ghost_sanctum_burn","vertigo"],[phase?"ghost_phase_ride":"ghost_mist_shield"],40);
                     return "B";
                 }
             });
@@ -74,7 +76,7 @@ this.pale_evt_mentor_t2_ghost_event <- ::inherit("pale_sovereign/classes/pale_fl
             if (S == null || !("oath" in S) || !("Oath" in S) || S.oath() != S.Oath.Champion) return;
             local g2 = this.undeadBros().filter(@(_, b) ["wailing_wraith", "soul_reaver", "frost_shade"].find(self.undeadBranchOf(b)) != null || (self.isGhostBro(b) && self.undeadTierOf(b) == 2));
             if (g2.len() == 0) return;
-            this.m.Score = 13;
+            this.m.Score = this.growthWeight(g2,["trait.pale_ghost_sanctum_burn", "trait.pale_vertigo"],8);
         }
         catch (e)
         {
@@ -90,6 +92,6 @@ this.pale_evt_mentor_t2_ghost_event <- ::inherit("pale_sovereign/classes/pale_fl
             this.m.Bro1 = this.chief();
             local g2 = this.undeadBros().filter(@(_, b) ["wailing_wraith", "soul_reaver", "frost_shade"].find(self.undeadBranchOf(b)) != null || (self.isGhostBro(b) && self.undeadTierOf(b) == 2));
             if (g2.len() == 0) g2 = this.undeadBros().filter(@(_, b) self.isGhostBro(b));
-            this.m.Bro2 = g2.len() > 0 ? ::MSU.Array.rand(g2) : null;
+            this.m.Bro2 = g2.len() > 0 ? this.preferredBro(g2,["trait.pale_ghost_sanctum_burn", "trait.pale_vertigo"]) : null;
     }
 });

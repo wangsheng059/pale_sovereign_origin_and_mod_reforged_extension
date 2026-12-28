@@ -22,6 +22,7 @@ this.pale_evt_consecrated_refusal_event <- ::inherit("pale_sovereign/classes/pal
                     _event.addStat(_event.m.Bro1, "Bravery", 2);
                     _event.addMood(_event.m.Bro1, 2.0, "获准照料并驾驭祝圣灵兽");
                     _event.m.Message = "你淡淡点头，准许%bro1%接过那副镶金十字缰绳。活人骑手翻身抚平圣兽的颈鬃，原本紧绷的队伍气氛随之缓和，他望向主帐的眼神也多了几分死心塌地的敬畏。";
+                    _event.trainMount([],["pegasus_ward_wing", "gryphon_king_aura", "horse_steady_ranks"],30);
                     return "B";
                 }
             });
@@ -75,7 +76,7 @@ this.pale_evt_consecrated_refusal_event <- ::inherit("pale_sovereign/classes/pal
             local holy = this.collectOwnedMountRecords(@(rec, b) M.Mounts[rec.Mount].Consecrated && !M.Mounts[rec.Mount].Undead);
             local liv = this.livingBros();
             if (holy.len() == 0 || liv.len() == 0) return;
-            this.m.Score = 12;
+            this.m.Score = this.mountTraitWeight(holy,[],7);
         }
         catch (e)
         {
@@ -90,7 +91,7 @@ this.pale_evt_consecrated_refusal_event <- ::inherit("pale_sovereign/classes/pal
         this.m.Message = "";
             local M = this.mounts();
             local holy = M != null ? this.collectOwnedMountRecords(@(rec, b) M.Mounts[rec.Mount].Consecrated && !M.Mounts[rec.Mount].Undead) : [];
-            this.m.MountEntry = holy.len() > 0 ? ::MSU.Array.rand(holy) : null;
+            this.m.MountEntry=this.preferredMount(holy,[]);
             local liv = this.livingBros();
             local knights = liv.filter(@(_, b) self.hasBgIn(b, ["background.hedge_knight", "background.squire", "background.retired_soldier", "background.monk", "background.adventurous_noble", "background.disowned_noble", "background.sellsword"]));
             this.m.Bro1 = knights.len() > 0 ? ::MSU.Array.rand(knights) : (liv.len() > 0 ? ::MSU.Array.rand(liv) : null);

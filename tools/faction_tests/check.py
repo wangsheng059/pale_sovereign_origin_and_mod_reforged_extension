@@ -17,7 +17,9 @@ suite = deploy.run_suite
 
 def map_plans(group):
     """Share the real campaign boot path across switch masks and paired seeds."""
-    if group.startswith("g74m"):
+    if group in ("g74on", "g74off"):
+        rows = [(127 if group == "g74on" else 0, "scenario.pale_sovereign", "CAVTESTG15")]
+    elif group.startswith("g74m"):
         offset = int(group[4:]) * 8
         if not 0 <= offset < 128:
             raise ValueError(group)
@@ -240,7 +242,7 @@ def run():
                 path = output / "generated" / path.name
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_text(text, encoding="utf8")
-            if group.startswith(("g74m", "g75")):
+            if group in ("g74on", "g74off") or group.startswith(("g74m", "g75")):
                 template = path.with_name("g74.nut").read_text(encoding="utf8")
                 begin = template.index("    local configs=[") + len("    local configs=[")
                 end = template.index("    ];", begin)

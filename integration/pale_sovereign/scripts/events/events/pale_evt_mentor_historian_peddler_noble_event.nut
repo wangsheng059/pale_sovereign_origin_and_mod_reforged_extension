@@ -76,7 +76,7 @@ this.pale_evt_mentor_historian_peddler_noble_event <- ::inherit("pale_sovereign/
             if (!this.isPaleActive()) return;
             local crafters = this.livingBros().filter(@(_, b) self.hasCraftKey(b, ["historian", "peddler", "noble"]));
             if (crafters.len() == 0) return;
-            this.m.Score = 13;
+            this.m.Score = 8;
         }
         catch (e)
         {

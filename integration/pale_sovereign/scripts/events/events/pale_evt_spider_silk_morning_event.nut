@@ -23,6 +23,7 @@ this.pale_evt_spider_silk_morning_event <- ::inherit("pale_sovereign/classes/pal
                     _event.repairAllMountArmors(20);
                     _event.giveItem("misc/spider_silk_item");
                     _event.m.Message = "懂行的猎手用抹了油的薄刃顺着网脉轻轻一挑，将整束洁白柔韧的蛛丝缠上木轴。拿这号好丝掺进麻线修补裂开的鞍带与备弦，比铁匠铺买的牛筋还要结实耐用。";
+                    _event.trainMount(["spider_dry_gland"],["spider_sticky_silk"],35);
                     return "B";
                 }
             });
@@ -38,6 +39,7 @@ this.pale_evt_spider_silk_morning_event <- ::inherit("pale_sovereign/classes/pal
                     _event.addAsset("medicine", 5);
                     if (_event.m.Bro1 != null) _event.addXP(_event.m.Bro1, 120);
                     _event.m.Message = "%bro1%用木叉轻轻托起蛛魔的毒螯，将凝在尖端的琥珀色毒液刮入陶瓶，又收拢了网角粘住的几味林间草药，算是一桩意外之喜。";
+                    _event.trainMount([],["spider_cliff_crawler"],30);
                     return "B";
                 }
             });
@@ -73,7 +75,7 @@ this.pale_evt_spider_silk_morning_event <- ::inherit("pale_sovereign/classes/pal
             if (M == null) return;
             local spiders = this.collectOwnedMountRecords(@(rec, b) M.Mounts[rec.Mount].Family == "spider");
             if (spiders.len() == 0) return;
-            this.m.Score = 10;
+            this.m.Score = this.mountTraitWeight(spiders,["spider_dry_gland"],6);
         }
         catch (e)
         {
@@ -88,7 +90,7 @@ this.pale_evt_spider_silk_morning_event <- ::inherit("pale_sovereign/classes/pal
         this.m.Message = "";
             local M = this.mounts();
             local spiders = M != null ? this.collectOwnedMountRecords(@(rec, b) M.Mounts[rec.Mount].Family == "spider") : [];
-            this.m.MountEntry = spiders.len() > 0 ? ::MSU.Array.rand(spiders) : null;
+            this.m.MountEntry=this.preferredMount(spiders,["spider_dry_gland"]);
             local liv = this.livingBros();
             local hunters = liv.filter(@(_, b) self.hasBgIn(b, ["background.hunter", "background.poacher", "background.bowyer", "background.beast_slayer"]));
             this.m.Bro1 = hunters.len() > 0 ? ::MSU.Array.rand(hunters) : (liv.len() > 0 ? ::MSU.Array.rand(liv) : (this.allBros().len() > 0 ? this.allBros()[0] : null));

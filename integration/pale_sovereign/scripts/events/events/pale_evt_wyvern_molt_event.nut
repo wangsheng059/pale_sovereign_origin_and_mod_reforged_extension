@@ -45,6 +45,7 @@ this.pale_evt_wyvern_molt_event <- ::inherit("pale_sovereign/classes/pale_flight
                         _event.addMood(_event.m.Bro1, 1.0, "悉心照料了褪鳞期的双足飞龙");
                     }
                     _event.m.Message = "温热兽油顺着新生的青黑鳞甲抹开，残余碎鳞纷纷自行剥落。双足飞龙舒服地眯起竖瞳伏在石边任人擦拭，新长出的密实鳞层在暮色下泛着铁器般的寒光。";
+                    _event.trainMount(["wyvern_slothful"],["wyvern_old_scales"],40);
                     return "B";
                 }
             });
@@ -69,7 +70,7 @@ this.pale_evt_wyvern_molt_event <- ::inherit("pale_sovereign/classes/pale_flight
             local liveWyv = (M != null ? this.collectOwnedMountRecords(@(rec, b) !M.Mounts[rec.Mount].Undead && M.Mounts[rec.Mount].Family == "wyvern") : []);
             local petWyv = this.collectOwnedPets(@(it, h, f) f != null && (f.key == "wild_wyvern" || f.key == "wild_wyvern_young") && !(self.ps() != null && "isCoffin" in self.ps() && self.ps().isCoffin(it)));
             if (liveWyv.len() == 0 && petWyv.len() == 0) return;
-            this.m.Score = 11;
+            this.m.Score = liveWyv.len()?this.mountTraitWeight(liveWyv,["wyvern_slothful"],7):7;
         }
         catch (e)
         {
@@ -84,7 +85,7 @@ this.pale_evt_wyvern_molt_event <- ::inherit("pale_sovereign/classes/pale_flight
         this.m.Message = "";
             local M = this.mounts();
             local liveWyv = M != null ? this.collectOwnedMountRecords(@(rec, b) !M.Mounts[rec.Mount].Undead && M.Mounts[rec.Mount].Family == "wyvern") : [];
-            this.m.MountEntry = liveWyv.len() > 0 ? ::MSU.Array.rand(liveWyv) : null;
+            this.m.MountEntry=this.preferredMount(liveWyv,["wyvern_slothful"]);
             local liv = this.livingBros();
             local smiths = liv.filter(@(_, b) self.hasCraftKey(b, ["smith"]) || self.hasBgIn(b, ["background.hunter", "background.beast_slayer"]));
             this.m.Bro1 = smiths.len() > 0 ? ::MSU.Array.rand(smiths) : (liv.len() > 0 ? ::MSU.Array.rand(liv) : (this.allBros().len() > 0 ? this.allBros()[0] : null));

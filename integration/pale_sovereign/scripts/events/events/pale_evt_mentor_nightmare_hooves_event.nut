@@ -38,6 +38,7 @@ this.pale_evt_mentor_nightmare_hooves_event <- ::inherit("pale_sovereign/classes
                     {
                         _event.m.Message = "你徒手拔下烧变形的旧铁，以掌心魂火将新蹄铁淬出幽蓝冷泽，稳稳钉回坚硬蹄骨。%mountname%轻嘶一声踏灭火星，浑身披挂与脚力皆恢复至巅峰。";
                     }
+                    _event.trainMount(["undead_sluggish", "undead_loose_joints"],["horse_steady_ranks", "undead_soulfire"],40);
                     return "B";
                 }
             });
@@ -88,7 +89,7 @@ this.pale_evt_mentor_nightmare_hooves_event <- ::inherit("pale_sovereign/classes
             if (M == null) return;
             local nm = this.collectOwnedMountRecords(@(rec, b) ["nightmare", "hellfire_destrier"].find(rec.Mount) != null);
             if (nm.len() == 0) return;
-            this.m.Score = 13;
+            this.m.Score = this.mountTraitWeight(nm,["undead_sluggish", "undead_loose_joints"],8);
         }
         catch (e)
         {
@@ -104,7 +105,7 @@ this.pale_evt_mentor_nightmare_hooves_event <- ::inherit("pale_sovereign/classes
             this.m.Bro1 = this.chief();
             local M = this.mounts();
             local nm = M != null ? this.collectOwnedMountRecords(@(rec, b) ["nightmare", "hellfire_destrier"].find(rec.Mount) != null) : [];
-            this.m.MountEntry = nm.len() > 0 ? ::MSU.Array.rand(nm) : null;
+            this.m.MountEntry=this.preferredMount(nm,["undead_sluggish", "undead_loose_joints"]);
             local smiths = this.livingBros().filter(@(_, b) self.hasCraftKey(b, ["smith"]));
             this.m.Bro2 = smiths.len() > 0 ? ::MSU.Array.rand(smiths) : ((this.m.MountEntry != null && this.m.MountEntry.Rider != null) ? this.m.MountEntry.Rider : null);
     }

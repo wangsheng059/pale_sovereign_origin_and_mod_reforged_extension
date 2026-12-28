@@ -23,6 +23,7 @@ this.pale_evt_mentor_wolfking_howl_event <- ::inherit("pale_sovereign/classes/pa
                     if (_event.m.Bro2 != null) _event.addXP(_event.m.Bro2, 180);
                     else _event.addXP(_event.chief(), 180);
                     _event.m.Message = "无形锁链在骨颅深处轰然收紧，%mountname%竖立的背鬃寸寸伏平，前爪深深抠入积雪，终究将硕大头颅贴在了你的靴尖之前。往后战阵之上，它再不敢有半分迟疑。";
+                    _event.trainMount(["wolf_loner", "hound_biting_reins"],["wolf_pack_bond", "hound_cold_flame"],35);
                     return "B";
                 }
             });
@@ -52,6 +53,7 @@ this.pale_evt_mentor_wolfking_howl_event <- ::inherit("pale_sovereign/classes/pa
                     if (_event.chief() != null) _event.addXP(_event.chief(), 140);
                     if (_event.m.MountEntry != null) _event.repairSingleMountAndArmor(_event.m.MountEntry, 50, 0);
                     _event.m.Message = "你并未用咒印打断这头死兽残存的故土记忆。一曲凄冷孤嚎散入松涛之后，%mountname%自行收敛凶威，安静地走回桩位卧下待命。";
+                    _event.trainMount([],["wolf_wood_runner", "hound_ghost_trail"],35);
                     return "B";
                 }
             });
@@ -77,7 +79,7 @@ this.pale_evt_mentor_wolfking_howl_event <- ::inherit("pale_sovereign/classes/pa
             if (M == null) return;
             local wolves = this.collectOwnedMountRecords(@(rec, b) ["hellwolf_king", "frenzied_hellwolf", "hellhound", "undead_direwolf"].find(rec.Mount) != null);
             if (wolves.len() == 0) return;
-            this.m.Score = 12;
+            this.m.Score = this.mountTraitWeight(wolves,["wolf_loner", "hound_biting_reins"],7);
         }
         catch (e)
         {
@@ -92,7 +94,7 @@ this.pale_evt_mentor_wolfking_howl_event <- ::inherit("pale_sovereign/classes/pa
             this.m.Bro1 = this.chief();
             local M = this.mounts();
             local wolves = M != null ? this.collectOwnedMountRecords(@(rec, b) ["hellwolf_king", "frenzied_hellwolf", "hellhound", "undead_direwolf"].find(rec.Mount) != null) : [];
-            this.m.MountEntry = wolves.len() > 0 ? ::MSU.Array.rand(wolves) : null;
+            this.m.MountEntry=this.preferredMount(wolves,["wolf_loner", "hound_biting_reins"]);
             this.m.Bro2 = (this.m.MountEntry != null && this.m.MountEntry.Rider != null) ? this.m.MountEntry.Rider : null;
     }
 });

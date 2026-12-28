@@ -188,6 +188,7 @@ S.uevtAsset <- function( _event, _kind, _amount )
     {
         case "money": assets.addMoney(_amount); icon = "asset_money"; label = "克朗"; break;
         case "tools": assets.addArmorParts(_amount); icon = "asset_supplies"; label = "工具"; break;
+        case "medicine": assets.addMedicine(_amount); icon = "asset_medicine"; label = "医药"; break;
         case "ammo": assets.addAmmo(_amount); icon = "asset_ammo"; label = "弹药"; break;
         case "reserve":
             local before = this.get("Reserve");
@@ -1390,6 +1391,56 @@ S.UndeadEvents.sb_ancient_oath_echo <- {
                 else
                     S.uevtAsset(_event, "money", ::Math.rand(80, 120));
                 return "逝去的帝国早该化作眼前的军资。你收起铜牌和泥里的旧钱，轻敲骨杖唤回队伍；%soulbound%静静放下铁手，一言不发地重新迈入行军序列。";
+            }
+        }
+    ]
+};
+
+S.UndeadEvents.evt_ashen_shrine_test <- {
+    Title="灰烬圣龛前的试胆", Image="evt_undead_ashen_shrine", Cooldown=35,
+    Text="荒道旁立着一座烧黑的圣龛。银灯早就灭了，几个死去的弟兄却齐齐停在了路边。%undead%后退一步，空荡的盔甲里发出锁链收紧的声音。\n\n上次和圣教军交手时，这样的灯照亮了整片战场。如今灯芯只剩一撮黑灰。要让它们亲眼看个明白吗？",
+    Score=function(e)
+    {
+        if (S.get("CrusaderWins")<=0) return 0;
+        local candidates=S.undead().filter(@(_,a) a!=null && a.isAlive());
+        return S.uevtWeight(e,candidates,9,["trait.pale_zombie_holy_dread","trait.pale_ghost_sanctum_burn","trait.pale_sb_soul_burn"]);
+    },
+    Options=[
+        {
+            Text="稳住魂火，让它亲手碾碎残灯。（1 防腐尸骸）",
+            Usable=@(e) S.get("Reserve")>=1,
+            Apply=function(e)
+            {
+                local a=e.m.Target;
+                S.uevtAsset(e,"reserve",-1);
+                if (!S.uevtRemoveOne(e,a,["trait.pale_zombie_holy_dread","trait.pale_ghost_sanctum_burn","trait.pale_sb_soul_burn"]))
+                {
+                    S.uevtXP(e,a,200);
+                    local gift=S.isGhost(a)?"ghost_mist_shield":(S.isSoulbound(a)?"sb_hex_blight_gaze":null);
+                    if (gift!=null) S.uevtGiveTrait(e,a,gift,30,["Bravery",2]);
+                    else S.uevtStat(e,a,"Bravery",2);
+                }
+                return "它一开始只敢用靴尖碰一碰灯座。银片在脚底折断，半点光也没冒出来。它又踩了一脚。队伍从灰烬上踏过，再没谁停下来。";
+            }
+        },
+        {
+            Text="让活人刮下碎银，收走圣油。",
+            Apply=function(e)
+            {
+                S.uevtAsset(e,"money",::Math.rand(140,220));
+                S.uevtAsset(e,"medicine",5);
+                foreach(a in S.livingBros()) if (!S.isChief(a) && !S.isAcclimated(a))
+                    a.worsenMood(0.5,"从烧毁的圣龛上刮下了碎银");
+                S.uevtXP(e,S.chief(),150);
+                return "银箔一刮就掉，灯座下还藏着一瓶密封的圣油。收拾完东西，几个弟兄低头绕开你，默默在胸前画了个记号。";
+            }
+        },
+        {
+            Text="留着这盏灯，沿山脚绕过去。",
+            Apply=function(e)
+            {
+                foreach(a in S.livingBros()) if (!S.isChief(a)) a.improveMood(0.5,"没有惊扰路旁的旧圣龛");
+                return "你领着队伍拐上小径。走出半里，有个弟兄悄悄折回去，把倒下的灯扶正了。";
             }
         }
     ]

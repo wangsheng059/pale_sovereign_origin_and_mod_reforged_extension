@@ -49,6 +49,7 @@ this.pale_evt_bone_chewer_event <- ::inherit("pale_sovereign/classes/pale_flight
                     _event.m.Effects = [];
                     if (_event.m.Bro1 != null) _event.addStat(_event.m.Bro1, "MeleeSkill", 1);
                     _event.m.Message = "%bro1%追了三圈后似乎摸清了这畜生的扑跃路数，冷不丁横过铁盾往它脑门上结结实实拍了一记。吃痛的猛兽呜咽着吐出腿骨逃回窝棚，这具骷髅老兵出手的准头倒更利落了几分。";
+                    if (::Math.rand(1,100)<=40) _event.removeMountTrait(_event.m.MountEntry,["living_glutton","hyena_bully"]);
                     return "B";
                 }
             });
@@ -75,7 +76,7 @@ this.pale_evt_bone_chewer_event <- ::inherit("pale_sovereign/classes/pale_flight
             local liveBeasts = M != null ? this.collectOwnedMountRecords(@(rec, b) !M.Mounts[rec.Mount].Undead && ["wolf", "hyena", "wyvern", "gryphon"].find(M.Mounts[rec.Mount].Family) != null) : [];
             local livePets = this.collectOwnedPets(@(it, h, f) !(self.ps() != null && "isCoffin" in self.ps() && self.ps().isCoffin(it)));
             if (liveBeasts.len() == 0 && livePets.len() == 0) return;
-            this.m.Score = 10;
+            this.m.Score = liveBeasts.len()?this.mountTraitWeight(liveBeasts,["living_glutton", "hyena_bully"],6):6;
         }
         catch (e)
         {
@@ -88,6 +89,9 @@ this.pale_evt_bone_chewer_event <- ::inherit("pale_sovereign/classes/pale_flight
         local self = this;
         this.m.Effects = [];
         this.m.Message = "";
+        local M=this.mounts();
+        local liveBeasts = M != null ? this.collectOwnedMountRecords(@(rec, b) !M.Mounts[rec.Mount].Undead && ["wolf", "hyena", "wyvern", "gryphon"].find(M.Mounts[rec.Mount].Family) != null) : [];
+        this.m.MountEntry=this.preferredMount(liveBeasts,["living_glutton", "hyena_bully"]);
             local skels = this.undeadBros().filter(@(_, b) self.isSkeletonBro(b));
             this.m.Bro1 = skels.len() > 0 ? ::MSU.Array.rand(skels) : (this.allBros().len() > 0 ? this.allBros()[0] : null);
     }

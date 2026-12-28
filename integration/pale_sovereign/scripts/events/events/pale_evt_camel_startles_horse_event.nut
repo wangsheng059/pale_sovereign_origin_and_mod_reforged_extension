@@ -23,6 +23,7 @@ this.pale_evt_camel_startles_horse_event <- ::inherit("pale_sovereign/classes/pa
                     if (_event.m.Bro1 != null) { _event.addXP(_event.m.Bro1, 120); _event.addStat(_event.m.Bro1, "Bravery", 1); }
                     if (_event.m.Bro2 != null && (_event.m.Bro1 == null || _event.m.Bro2.getID() != _event.m.Bro1.getID())) { _event.addXP(_event.m.Bro2, 120); _event.addStat(_event.m.Bro2, "Bravery", 1); }
                     _event.m.Message = "你让人把拌了碎盐的甜干草铺在同一排长槽里，逼着两名骑手一左一右按住自家坐骑同槽进食。起初战马还直打响鼻，啃完半槽草料后便也习惯了身旁的驼铃声。";
+                    _event.trainMount(["living_skittish"],["horse_steady_ranks"],35);
                     return "B";
                 }
             });
@@ -37,6 +38,8 @@ this.pale_evt_camel_startles_horse_event <- ::inherit("pale_sovereign/classes/pa
                     if (_event.m.Bro1 != null) _event.addMood(_event.m.Bro1, 1.0, "马驼混营的麻烦顺利解决");
                     if (_event.m.Bro2 != null) _event.addMood(_event.m.Bro2, 1.0, "马驼混营的麻烦顺利解决");
                     _event.m.Message = "老马夫笑着上前抓了两把混着汗味的旧草垫在马鼻前晃了晃，又拿麻布包住叮当乱响的驼铃舌。三两下老道手法便叫两边牲口安安静静趴窝反刍，两名骑手也讪笑着握了手。";
+                    local M=_event.mounts(), pairs=_event.collectOwnedMountRecords(@(r,b) ["horse","pegasus","camel"].find(M.Mounts[r.Mount].Family)!=null);
+                    _event.trainMount(["living_skittish","camel_stubborn"],["horse_steady_ranks","camel_steady_gait"],35,_event.preferredMount(pairs,["living_skittish","camel_stubborn"]));
                     return "B";
                 }
             });
@@ -72,7 +75,7 @@ this.pale_evt_camel_startles_horse_event <- ::inherit("pale_sovereign/classes/pa
             local horses = this.collectOwnedMountRecords(@(rec, b) M.Mounts[rec.Mount].Family == "horse" || M.Mounts[rec.Mount].Family == "pegasus");
             local camels = this.collectOwnedMountRecords(@(rec, b) M.Mounts[rec.Mount].Family == "camel");
             if (horses.len() == 0 || camels.len() == 0 || this.allBros().len() < 2) return;
-            this.m.Score = 11;
+            this.m.Score = this.mountTraitWeight(this.combineMounts(horses,camels),["living_skittish", "camel_stubborn"],7);
         }
         catch (e)
         {
@@ -87,6 +90,7 @@ this.pale_evt_camel_startles_horse_event <- ::inherit("pale_sovereign/classes/pa
             local M = this.mounts();
             local horses = M != null ? this.collectOwnedMountRecords(@(rec, b) M.Mounts[rec.Mount].Family == "horse" || M.Mounts[rec.Mount].Family == "pegasus") : [];
             local camels = M != null ? this.collectOwnedMountRecords(@(rec, b) M.Mounts[rec.Mount].Family == "camel") : [];
+            this.m.MountEntry=this.preferredMount(horses,["living_skittish"]);
             local all = this.allBros();
             this.m.Bro1 = (horses.len() > 0 && horses[0].Rider != null) ? horses[0].Rider : (all.len() > 0 ? all[0] : null);
             this.m.Bro2 = (camels.len() > 0 && camels[0].Rider != null && (this.m.Bro1 == null || camels[0].Rider.getID() != this.m.Bro1.getID()))

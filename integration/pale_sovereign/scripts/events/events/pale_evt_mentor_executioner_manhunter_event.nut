@@ -83,7 +83,7 @@ this.pale_evt_mentor_executioner_manhunter_event <- ::inherit("pale_sovereign/cl
             local S = this.ps();
             local rough = this.livingBros().filter(@(_, b) self.hasCraftKey(b, ["executioner", "manhunter", "graverobber"]) || (S != null && ("isProDeath" in S) && S.isProDeath(b)));
             if (rough.len() == 0) return;
-            this.m.Score = 13;
+            this.m.Score = 8;
         }
         catch (e)
         {

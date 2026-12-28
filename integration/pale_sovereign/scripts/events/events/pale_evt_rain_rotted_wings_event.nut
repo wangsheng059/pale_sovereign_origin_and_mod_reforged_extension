@@ -23,6 +23,7 @@ this.pale_evt_rain_rotted_wings_event <- ::inherit("pale_sovereign/classes/pale_
                     if (_event.m.MountEntry != null) _event.repairSingleMountAndArmor(_event.m.MountEntry, 25, 20);
                     _event.addMoodAllLiving(0.5, "腐臭翼膜被药烟封蜡压住");
                     _event.m.Message = "你命人支起炭盆熬化蜂蜡与苦艾，将发胀的翼膜接缝逐寸烘干涂封。苦涩的药烟很快压下了酸腐恶臭，加固后的革膜反倒比先前更耐雨水冲刷。";
+                    _event.trainMount(["fly_brittle_wings", "undead_loose_joints"],["undead_salted"],35);
                     return "B";
                 }
             });
@@ -67,7 +68,7 @@ this.pale_evt_rain_rotted_wings_event <- ::inherit("pale_sovereign/classes/pale_
             if (M == null) return;
             local rotMounts = this.collectOwnedMountRecords(@(rec, b) M.Mounts[rec.Mount].Undead && (M.Mounts[rec.Mount].Family == "wyvern" || rec.Mount.find("rotten") != null || M.Mounts[rec.Mount].Family == "vulture" || M.Mounts[rec.Mount].Family == "giant_bat"));
             if (rotMounts.len() == 0 || this.livingBros().len() == 0) return;
-            this.m.Score = 11;
+            this.m.Score = this.mountTraitWeight(rotMounts,["undead_miasma", "undead_loose_joints", "fly_brittle_wings"],7);
         }
         catch (e)
         {
@@ -82,7 +83,7 @@ this.pale_evt_rain_rotted_wings_event <- ::inherit("pale_sovereign/classes/pale_
         this.m.Message = "";
             local M = this.mounts();
             local rotMounts = M != null ? this.collectOwnedMountRecords(@(rec, b) M.Mounts[rec.Mount].Undead) : [];
-            this.m.MountEntry = rotMounts.len() > 0 ? ::MSU.Array.rand(rotMounts) : null;
+            this.m.MountEntry=this.preferredMount(rotMounts,["undead_miasma", "undead_loose_joints", "fly_brittle_wings"]);
             local pro = this.livingBros().filter(@(_, b) self.hasBgIn(b, ["background.butcher", "background.gravedigger", "background.graverobber", "background.anatomist"]));
             this.m.Bro1 = pro.len() > 0 ? ::MSU.Array.rand(pro) : (this.livingBros().len() > 0 ? this.livingBros()[0] : null);
     }

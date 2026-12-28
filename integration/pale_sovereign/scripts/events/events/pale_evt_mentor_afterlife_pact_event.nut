@@ -83,7 +83,7 @@ this.pale_evt_mentor_afterlife_pact_event <- ::inherit("pale_sovereign/classes/p
             if (!this.isPaleActive()) return;
             local liv = this.livingBros();
             if (liv.len() == 0) return;
-            this.m.Score = 12;
+            this.m.Score = 7;
         }
         catch (e)
         {

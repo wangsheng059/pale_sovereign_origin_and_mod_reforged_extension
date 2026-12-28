@@ -76,7 +76,7 @@ this.pale_evt_mentor_snow_wall_event <- ::inherit("pale_sovereign/classes/pale_f
             local t = this.playerTileType(), T = ::Const.World.TerrainType;
             if ([T.Snow, T.SnowyForest, T.Tundra, T.Mountains, T.Hills].find(t) == null && ::World.getTime().IsDaytime) return;
             if (this.undeadBros().len() < 3 || this.livingBros().len() == 0) return;
-            this.m.Score = 13;
+            this.m.Score = 8;
         }
         catch (e)
         {

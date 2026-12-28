@@ -71,7 +71,7 @@ this.pale_evt_mentor_desk_pet_event <- ::inherit("pale_sovereign/classes/pale_fl
             if (!this.isPaleActive()) return;
             local pets = this.collectOwnedPets();
             if (pets.len() == 0) return;
-            this.m.Score = 10;
+            this.m.Score = 6;
         }
         catch (e)
         {

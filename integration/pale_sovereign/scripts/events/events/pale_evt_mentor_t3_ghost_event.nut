@@ -32,6 +32,8 @@ this.pale_evt_mentor_t3_ghost_event <- ::inherit("pale_sovereign/classes/pale_fl
                     {
                         _event.m.Message = "你以骨杖为引将漫坡霜气尽数压入%bro2%胸膛灵核。刺耳低鸣化作一声穿云清啸，待残月重现，它周身流转的幽冥锋芒已更上一层台阶。";
                     }
+                    local spirit=_event.m.Bro2, phase=["spectral_knight","void_walker"].find(_event.undeadBranchOf(spirit))!=null;
+                    ::PaleSovereign.uevtCleanseOrTeach(_event,spirit,["ghost_sanctum_burn","vertigo"],[phase?"ghost_phase_ride":"ghost_mist_shield"],40);
                     return "B";
                 }
             });
@@ -83,7 +85,7 @@ this.pale_evt_mentor_t3_ghost_event <- ::inherit("pale_sovereign/classes/pale_fl
             if (S == null || !("oath" in S) || !("Oath" in S) || S.oath() != S.Oath.Champion) return;
             local g3 = this.undeadBros().filter(@(_, b) ["mourning_banshee", "nether_reaper", "void_walker", "spectral_knight"].find(self.undeadBranchOf(b)) != null || (self.isGhostBro(b) && self.undeadTierOf(b) >= 3));
             if (g3.len() == 0) return;
-            this.m.Score = 14;
+            this.m.Score = this.growthWeight(g3,["trait.pale_ghost_sanctum_burn", "trait.pale_vertigo"],8);
         }
         catch (e)
         {
@@ -99,6 +101,6 @@ this.pale_evt_mentor_t3_ghost_event <- ::inherit("pale_sovereign/classes/pale_fl
             this.m.Bro1 = this.chief();
             local g3 = this.undeadBros().filter(@(_, b) ["mourning_banshee", "nether_reaper", "void_walker", "spectral_knight"].find(self.undeadBranchOf(b)) != null || (self.isGhostBro(b) && self.undeadTierOf(b) >= 3));
             if (g3.len() == 0) g3 = this.undeadBros().filter(@(_, b) self.isGhostBro(b));
-            this.m.Bro2 = g3.len() > 0 ? ::MSU.Array.rand(g3) : null;
+            this.m.Bro2 = g3.len() > 0 ? this.preferredBro(g3,["trait.pale_ghost_sanctum_burn", "trait.pale_vertigo"]) : null;
     }
 });

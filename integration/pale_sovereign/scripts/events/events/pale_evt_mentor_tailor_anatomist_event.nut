@@ -77,7 +77,7 @@ this.pale_evt_mentor_tailor_anatomist_event <- ::inherit("pale_sovereign/classes
             if (!this.isPaleActive()) return;
             local crafters = this.livingBros().filter(@(_, b) self.hasCraftKey(b, ["tailor", "anatomist", "butcher"]));
             if (crafters.len() == 0) return;
-            this.m.Score = 13;
+            this.m.Score = 8;
         }
         catch (e)
         {

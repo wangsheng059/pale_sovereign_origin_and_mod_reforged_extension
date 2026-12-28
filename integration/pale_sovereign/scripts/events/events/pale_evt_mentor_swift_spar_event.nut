@@ -75,7 +75,7 @@ this.pale_evt_mentor_swift_spar_event <- ::inherit("pale_sovereign/classes/pale_
             if (!this.isPaleActive() || ::World.getTime().IsDaytime) return;
             local swift = this.undeadBros().filter(@(_, b) ["bone_blade", "frenzied_corpse", "tomb_blademaster", "carnage_fiend"].find(self.undeadBranchOf(b)) != null || (b.getBaseProperties().Initiative >= 105 && self.undeadTierOf(b) >= 2));
             if (swift.len() == 0) return;
-            this.m.Score = 12;
+            this.m.Score = 7;
         }
         catch (e)
         {

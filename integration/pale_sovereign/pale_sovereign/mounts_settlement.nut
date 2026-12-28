@@ -278,6 +278,8 @@ mod.hook("scripts/states/tactical_state", function(q)
         local properties = this.m.StrategicProperties;
         local allowed = properties == null || !properties.IsArenaMode && !properties.IsLootingProhibited;
         local loot = this.m.CombatResultLoot;
+        if (victory && allowed && !("FH" in S && "inContest" in S.FH && S.FH.inContest()))
+            ::World.Flags.set("Pale.RiderVictoryHour",S.worldHours());
         M.settleBattle(victory, function( _item )
         {
             if (allowed)

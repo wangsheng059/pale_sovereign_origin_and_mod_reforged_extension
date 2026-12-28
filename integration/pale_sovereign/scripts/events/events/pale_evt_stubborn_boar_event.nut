@@ -24,6 +24,7 @@ this.pale_evt_stubborn_boar_event <- ::inherit("pale_sovereign/classes/pale_flig
                     _event.addAsset("money", coins);
                     _event.giveItem("shields/ancient/auxiliary_shield");
                     _event.m.Message = "闻到酸甜果干的气味，战猪哼哧着从泥底一拱而起，长獠牙上竟还勾着一面锈迹斑斑的古旧圆盾和一只浸水的烂皮钱袋！看来先前有哪个倒霉蛋陷在这口泥潭里没能爬出来。";
+                    _event.trainMount(["boar_reckless"],["boar_thick_hide"],35);
                     return "B";
                 }
             });
@@ -46,6 +47,7 @@ this.pale_evt_stubborn_boar_event <- ::inherit("pale_sovereign/classes/pale_flig
                         }
                     }
                     _event.m.Message = "七八条汉子喊着号子拿矛杆连敲带撬，总算把这头暴躁喷鼻的泥猪拖回干地。挣扎间扯松了两根鞍带，好在没耽误大队的行军时辰。";
+                    _event.trainMount([],["boar_red_eye"],25);
                     return "B";
                 }
             });
@@ -86,7 +88,7 @@ this.pale_evt_stubborn_boar_event <- ::inherit("pale_sovereign/classes/pale_flig
             if (M == null) return;
             local boars = this.collectOwnedMountRecords(@(rec, b) M.Mounts[rec.Mount].Family == "boar");
             if (boars.len() == 0) return;
-            this.m.Score = 11;
+            this.m.Score = this.mountTraitWeight(boars,["boar_reckless"],7);
         }
         catch (e)
         {
@@ -100,7 +102,7 @@ this.pale_evt_stubborn_boar_event <- ::inherit("pale_sovereign/classes/pale_flig
         this.m.Message = "";
             local M = this.mounts();
             local boars = M != null ? this.collectOwnedMountRecords(@(rec, b) M.Mounts[rec.Mount].Family == "boar") : [];
-            this.m.MountEntry = boars.len() > 0 ? ::MSU.Array.rand(boars) : null;
+            this.m.MountEntry=this.preferredMount(boars,["boar_reckless"]);
             local all = this.allBros();
             this.m.Bro1 = (this.m.MountEntry != null && this.m.MountEntry.Rider != null) ? this.m.MountEntry.Rider : (all.len() > 0 ? ::MSU.Array.rand(all) : null);
     }

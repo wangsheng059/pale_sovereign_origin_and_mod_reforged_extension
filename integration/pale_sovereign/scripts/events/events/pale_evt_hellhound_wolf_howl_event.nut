@@ -24,6 +24,7 @@ this.pale_evt_hellhound_wolf_howl_event <- ::inherit("pale_sovereign/classes/pal
                         if (b.getHitpoints() < b.getHitpointsMax())
                             b.setHitpoints(::Math.min(b.getHitpointsMax(), b.getHitpoints() + 8));
                     _event.m.Message = "一道冷冽号令压下群兽喉间的低吼，%mountname%夹起燃着幽火的尾巴退归各自桩位。周围荒野早已百兽辟易，全团后半夜睡得格外踏实安稳。";
+                    _event.trainMount(["wolf_loner", "hound_biting_reins"],["wolf_pack_bond", "hound_cold_flame"],35);
                     return "B";
                 }
             });
@@ -53,6 +54,7 @@ this.pale_evt_hellhound_wolf_howl_event <- ::inherit("pale_sovereign/classes/pal
                     _event.addAsset("money", ::Math.rand(190, 290));
                     _event.addAsset("tools", 10);
                     _event.m.Message = "群兽彻夜幽嚎把活人吵得眼圈发青，但次日拔营时，斥候在二里外的坡后捡到了整套丢弃的盗匪辎重与钱袋——显然有伙不开眼的毛贼被这阵势吓破了胆，连家当都不要便连夜逃了。";
+                    _event.trainMount([],["wolf_wood_runner", "hound_ghost_trail"],30);
                     return "B";
                 }
             });
@@ -78,7 +80,7 @@ this.pale_evt_hellhound_wolf_howl_event <- ::inherit("pale_sovereign/classes/pal
             if (M == null) return;
             local hounds = this.collectOwnedMountRecords(@(rec, b) ["hellhound", "hellwolf_king", "undead_direwolf", "frenzied_hellwolf"].find(rec.Mount) != null || (M.Mounts[rec.Mount].Undead && M.Mounts[rec.Mount].Family == "wolf"));
             if (hounds.len() == 0) return;
-            this.m.Score = 11;
+            this.m.Score = this.mountTraitWeight(hounds,["wolf_loner", "hound_biting_reins"],7);
         }
         catch (e)
         {
@@ -92,7 +94,7 @@ this.pale_evt_hellhound_wolf_howl_event <- ::inherit("pale_sovereign/classes/pal
         this.m.Message = "";
             local M = this.mounts();
             local hounds = M != null ? this.collectOwnedMountRecords(@(rec, b) ["hellhound", "hellwolf_king", "undead_direwolf", "frenzied_hellwolf"].find(rec.Mount) != null || (M.Mounts[rec.Mount].Undead && M.Mounts[rec.Mount].Family == "wolf")) : [];
-            this.m.MountEntry = hounds.len() > 0 ? ::MSU.Array.rand(hounds) : null;
+            this.m.MountEntry=this.preferredMount(hounds,["wolf_loner", "hound_biting_reins"]);
             local all = this.allBros();
             this.m.Bro1 = (this.m.MountEntry != null && this.m.MountEntry.Rider != null) ? this.m.MountEntry.Rider : (all.len() > 0 ? ::MSU.Array.rand(all) : null);
     }

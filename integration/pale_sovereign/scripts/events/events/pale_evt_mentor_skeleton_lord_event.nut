@@ -25,6 +25,13 @@ this.pale_evt_mentor_skeleton_lord_event <- ::inherit("pale_sovereign/classes/pa
                     _event.addXP(_event.m.Bro2, 220);
                     _event.repairAllMountArmors(30);
                     _event.m.Message = "磨石刮去重剑缺口，残冠裂痕亦以铜金嵌补严整。当你将寒光凛冽的佩剑重新按回%bro2%骨掌时，这尊古墓统帅霍然起身，凛冽威仪压得整片夜营鸦雀无声。";
+                    local knight=_event.m.Bro2, branch=_event.undeadBranchOf(knight);
+                    if (["death_knight","barrow_knight","necropolis_knight"].find(branch)!=null)
+                    {
+                        local keys=["skel_pole_hand","old_saddle","skel_tight_rein"];
+                        if (branch=="necropolis_knight" || branch=="barrow_knight") keys.push("skel_dune_marrow");
+                        ::PaleSovereign.uevtGiveTrait(_event,knight,keys,40);
+                    }
                     return "B";
                 }
             });
@@ -40,6 +47,8 @@ this.pale_evt_mentor_skeleton_lord_event <- ::inherit("pale_sovereign/classes/pa
                         if (_event.isSkeletonBro(u)) _event.addXP(u, 150);
                     if (_event.chief() != null) _event.addXP(_event.chief(), 160);
                     _event.m.Message = "你在灰烬旁划出数道攻防阵线，%bro2%毫厘不差地以剑尖点出侧翼包抄与盾墙变阵关窍。全营骸骨卫士气机相连，进退攻守愈发默契森严。";
+                    local e=_event, participants=_event.undeadBros().filter(@(_,b) e.isSkeletonBro(b));
+                    if (participants.len()) ::PaleSovereign.uevtGiveTrait(_event,::MSU.Array.rand(participants),["legion_discipline","skel_pole_hand"],30);
                     return "B";
                 }
             });
@@ -73,9 +82,9 @@ this.pale_evt_mentor_skeleton_lord_event <- ::inherit("pale_sovereign/classes/pa
         try
         {
             if (!this.isPaleActive()) return;
-            local lords = this.undeadBros().filter(@(_, b) ["skeleton_king", "barrow_knight", "necropolis_knight"].find(self.undeadBranchOf(b)) != null || (self.isSkeletonBro(b) && self.undeadTierOf(b) >= 3));
+            local lords = this.undeadBros().filter(@(_, b) ["skeleton_king", "death_knight", "barrow_knight", "necropolis_knight"].find(self.undeadBranchOf(b)) != null || (self.isSkeletonBro(b) && self.undeadTierOf(b) >= 3));
             if (lords.len() == 0) return;
-            this.m.Score = 13;
+            this.m.Score = this.growthWeight(lords,[],8);
         }
         catch (e)
         {
@@ -89,7 +98,7 @@ this.pale_evt_mentor_skeleton_lord_event <- ::inherit("pale_sovereign/classes/pa
         this.m.Effects = [];
         this.m.Message = "";
             this.m.Bro1 = this.chief();
-            local lords = this.undeadBros().filter(@(_, b) ["skeleton_king", "barrow_knight", "necropolis_knight"].find(self.undeadBranchOf(b)) != null || (self.isSkeletonBro(b) && self.undeadTierOf(b) >= 3));
-            this.m.Bro2 = lords.len() > 0 ? ::MSU.Array.rand(lords) : (this.undeadBros().len() > 0 ? this.undeadBros()[0] : null);
+            local lords = this.undeadBros().filter(@(_, b) ["skeleton_king", "death_knight", "barrow_knight", "necropolis_knight"].find(self.undeadBranchOf(b)) != null || (self.isSkeletonBro(b) && self.undeadTierOf(b) >= 3));
+            this.m.Bro2 = lords.len() > 0 ? this.preferredBro(lords,[]) : (this.undeadBros().len() > 0 ? this.undeadBros()[0] : null);
     }
 });

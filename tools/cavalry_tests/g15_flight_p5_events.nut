@@ -97,6 +97,15 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         { ID = "event.pale_evt_mentor_executioner_manhunter",   Banner = "evt_mentor_executioner.jpg",          MinCD = 20.0, Group = "F" },
         { ID = "event.pale_evt_mentor_groom_saddles",           Banner = "evt_mentor_groom_saddles.jpg",        MinCD = 20.0, Group = "F" }
     ];
+    // The five new stories have a dedicated resource fixture in g126.
+    local ALL_EVENTS=clone ALL_43_P5_EVENTS;
+    ALL_EVENTS.extend([
+        { ID="event.pale_evt_gryphon_nest_pride", Banner="evt_mount_gryphon_pride.jpg", MinCD=32.0 },
+        { ID="event.pale_evt_hyena_bone_pit", Banner="evt_mount_hyena_bones.jpg", MinCD=28.0 },
+        { ID="event.pale_evt_high_wind_trial", Banner="evt_flight_high_wind.jpg", MinCD=30.0 },
+        { ID="event.pale_evt_cavalry_tilt_drill", Banner="evt_mount_tilt_drill.jpg", MinCD=32.0 },
+        { ID="event.pale_evt_ashen_shrine_test", Banner="evt_undead_ashen_shrine.jpg", MinCD=35.0 }
+    ]);
 
     local BANNED_TERMS = ["焰翼", "报丧女妖", "地狱灵犬", "幽灵骑士", "巫妖镜像", "北境墓穴巨汉", "亡灵地精", "干尸木乃伊", "冥铁骨龙"];
 
@@ -343,7 +352,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             }
             c.ok(preExistingPaleEvents >= 20, "pre-existing pale_* events remain intact alongside P5 (count=" + preExistingPaleEvents + ")");
 
-            foreach (spec in ALL_43_P5_EVENTS)
+            foreach (spec in ALL_EVENTS)
             {
                 local ev = ::World.Events.getEvent(spec.ID);
                 c.ok(ev != null, spec.ID + " registered in ::World.Events");
@@ -364,7 +373,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 c.ok(cdDays >= spec.MinCD - 0.01, spec.ID + " Cooldown (" + cdDays + "d) >= " + spec.MinCD + "d");
                 c.eq(hasBannedTerm(ev.m.Title), null, spec.ID + " Title has 0 banned #142 terms");
             }
-            c.eq(seenBanners.len(), 43, "43 distinct 640x256 banner filenames across 43 P5 events");
+            c.eq(seenBanners.len(), 48, "48 distinct base event illustrations");
         });
     }
 
@@ -729,13 +738,14 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         local c = T.newChecker();
         local tscr = _ts.m.TacticalScreen;
         local urls = [];
-        foreach (spec in ALL_43_P5_EVENTS)
+        foreach (spec in ALL_EVENTS)
         {
             urls.push("coui://gfx/ui/events/pale/" + spec.Banner);
-            local picked=::World.Events.getEvent(spec.ID).encounterBanner();
+            local ev=::World.Events.getEvent(spec.ID);
+            local picked=spec.ID=="event.pale_evt_ashen_shrine_test"?spec.Banner:ev.encounterBanner();
             if (picked!=spec.Banner) urls.push("coui://gfx/ui/events/pale/"+picked);
         }
-        c.eq(urls.len(),55,"all shared event variants and base banners");
+        c.eq(urls.len(),64,"all shared event variants and base banners");
 
         T.LastP34UIReport <- null;
         tscr.m.JSHandle.asyncCall("cavTestProbeP34UI", { urls = urls });
@@ -751,10 +761,10 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 c.ok(rep != null && rep.ok == true, "CoherentUI P5 banner probe returned ok == true");
                 if (rep != null && rep.ok)
                 {
-                    c.eq(rep.totalUrls, urls.len(), "probed all 43 P5 event banner URLs");
-                    c.eq(rep.loadedUrls, urls.len(), "all 43 P5 event banner JPGs loaded in CoherentUI (failedSample=" + rep.failedSample + ")");
+                    c.eq(rep.totalUrls, urls.len(), "probed all 48 event banner URLs");
+                    c.eq(rep.loadedUrls, urls.len(), "all 48 event banner JPGs loaded in CoherentUI (failedSample=" + rep.failedSample + ")");
                     c.eq(rep.failedCount, 0, "0 failed P5 event banner JPGs");
-                    c.eq(rep.minWidth, 640, "all 43 P5 event banners have minWidth == 640");
+                    c.eq(rep.minWidth, 640, "all 48 event banners have minWidth == 640");
                 }
                 T.finishCase(136, "test_136_coherent_ui_all_43_p5_event_banners_640x256_load_check", c);
                 _next();

@@ -36,7 +36,7 @@ this.pale_evt_eagle_eyrie_event <- ::inherit("pale_sovereign/classes/pale_flight
                     _event.m.Effects = [];
                     local isSouth = [::Const.World.TerrainType.Desert, ::Const.World.TerrainType.Oasis].find(_event.playerTileType()) != null;
                     _event.addAsset("money", -650);
-                    _event.giveMount(isSouth ? "desert_eagle" : "tamed_eagle");
+                    _event.giveMount(isSouth ? "desert_eagle" : "tamed_eagle",100,["raptor_keen_eye","fly_tailwind"],["negative"]);
                     _event.addXP(_event.m.Bro1, 180);
                     _event.m.Message = "%bro1%裹上厚麻布攀上风口岩缝，顺着风向喂下带血的碎肉，稳稳替母鹰解开了缠爪的荆棘。驯鹰人见他手法老道，爽快免去一半价钱，将那头矫健的巨鹰交由战团带走。";
                     return "B";
@@ -87,7 +87,7 @@ this.pale_evt_eagle_eyrie_event <- ::inherit("pale_sovereign/classes/pale_flight
             local t = this.playerTileType(), T = ::Const.World.TerrainType;
             if ([T.Hills, T.Mountains, T.Steppe, T.Desert, T.Oasis, T.Badlands].find(t) == null) return;
             if (::World.Assets.getMoney() < 350 && this.livingBros().len() == 0) return;
-            this.m.Score = 9;
+            this.m.Score = 6;
         }
         catch (e)
         {

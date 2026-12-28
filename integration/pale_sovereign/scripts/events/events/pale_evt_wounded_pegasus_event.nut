@@ -21,7 +21,7 @@ this.pale_evt_wounded_pegasus_event <- ::inherit("pale_sovereign/classes/pale_fl
                     _event.m.Effects = [];
                     _event.addAsset("money", -800);
                     _event.addAsset("medicine", -25);
-                    _event.giveMount("pegasus", 70);
+                    _event.giveMount("pegasus", 70,["pegasus_ward_wing","pegasus_cloud_step"],["pegasus_delicate"]);
                     _event.addMoodAllLiving(1.0, "救治了流亡骑士托付的飞马");
                     _event.m.Message = "你将银币塞进骑士冰冷的手心作买墓之资，命医护用净布与草药仔细清洗缝合飞马撕裂的翼根。骑士咽下最后一口气后，被埋在界碑之下；那匹飞马低头蹭了蹭新坟，终究顺从地随战团踏上征途。";
                     return "B";
@@ -36,7 +36,7 @@ this.pale_evt_wounded_pegasus_event <- ::inherit("pale_sovereign/classes/pale_fl
                 {
                     _event.m.Effects = [];
                     _event.addAsset("reserve", -6);
-                    _event.giveMount("undead_pegasus", 85);
+                    _event.giveMount("undead_pegasus", 85,["pegasus_ward_wing","undead_soulfire"]);
                     _event.addMoodAllLiving(-1.0, "亲眼目睹负伤飞马被活活熬死缚骨");
                     if (_event.chief() != null) _event.addXP(_event.chief(), 200);
                     _event.m.Message = "你抬手止住欲上前包扎的活人，只冷冷立在泥地里静候生机断绝。待一人一马的喘息彻底归于死寂，幽蓝魂火顺着骨杖灌入尚带余温的马躯——灰白残翼再度缓缓张开，化作一匹不知疲倦的亡灵飞马。";

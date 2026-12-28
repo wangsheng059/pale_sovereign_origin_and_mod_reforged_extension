@@ -24,6 +24,7 @@ this.pale_evt_grooming_bones_event <- ::inherit("pale_sovereign/classes/pale_fli
                     _event.addStat(_event.m.Bro1, "Stamina", 2);
                     _event.giveAcclimated(_event.m.Bro1);
                     _event.m.Message = "%bro1%欢天喜地地领了油膏与熟皮条，连夜把营里每一副松脱的鞍甲扣环都重新铆紧。经他打理过的亡灵坐骑跑起来骨节顺畅，连半声杂响都听不见。";
+                    _event.trainMount(["undead_loose_joints", "undead_sluggish"],["undead_soulfire", "horse_draft_blood"],30);
                     return "B";
                 }
             });
@@ -76,7 +77,7 @@ this.pale_evt_grooming_bones_event <- ::inherit("pale_sovereign/classes/pale_fli
             local udMounts = this.collectOwnedMountRecords(@(rec, b) M.Mounts[rec.Mount].Undead);
             local grooms = this.livingBros().filter(@(_, b) self.hasBgIn(b, ["background.farmhand", "background.caravan_hand", "background.squire", "background.vagabond", "background.daytaler", "background.messenger", "background.nomad"]));
             if (udMounts.len() == 0 || grooms.len() == 0) return;
-            this.m.Score = 10;
+            this.m.Score = this.mountTraitWeight(udMounts,["undead_loose_joints", "undead_sluggish"],6);
         }
         catch (e)
         {
@@ -91,7 +92,7 @@ this.pale_evt_grooming_bones_event <- ::inherit("pale_sovereign/classes/pale_fli
         this.m.Message = "";
             local M = this.mounts();
             local udMounts = M != null ? this.collectOwnedMountRecords(@(rec, b) M.Mounts[rec.Mount].Undead) : [];
-            this.m.MountEntry = udMounts.len() > 0 ? ::MSU.Array.rand(udMounts) : null;
+            this.m.MountEntry=this.preferredMount(udMounts,["undead_loose_joints", "undead_sluggish"]);
             local grooms = this.livingBros().filter(@(_, b) self.hasBgIn(b, ["background.farmhand", "background.caravan_hand", "background.squire", "background.vagabond", "background.daytaler", "background.messenger", "background.nomad"]));
             this.m.Bro1 = grooms.len() > 0 ? ::MSU.Array.rand(grooms) : (this.livingBros().len() > 0 ? this.livingBros()[0] : (this.allBros().len() > 0 ? this.allBros()[0] : null));
     }

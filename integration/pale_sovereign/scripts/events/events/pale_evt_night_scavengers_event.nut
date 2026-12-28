@@ -25,7 +25,7 @@ this.pale_evt_night_scavengers_event <- ::inherit("pale_sovereign/classes/pale_f
                     _event.addAsset("money", crowns);
                     _event.giveItem("trade/spices_item");
                     local ambushRoll = ::Math.rand(1, 100);
-                    if (!hasBanshee && ambushRoll <= 25 && _event.m.Bro1 != null)
+                    if (!hasBanshee && ambushRoll <= (_event.matchingMount(_event.m.MountEntry,["bat_sharp_ears","bat_silent_wings"])?10:25) && _event.m.Bro1 != null)
                     {
                         _event.lightScratch(_event.m.Bro1, 0.12);
                     }
@@ -37,6 +37,7 @@ this.pale_evt_night_scavengers_event <- ::inherit("pale_sovereign/classes/pale_f
                     {
                         _event.m.Message = "借着巨蝠与寒鸦在头顶引路，几名好手摸黑潜入涧底，驱散了暗处窥伺的零星毛贼，从翻倒的车厢夹层里起出一袋沉甸甸的克朗与完好的商队货囊。";
                     }
+                    _event.trainMount([],["bat_silent_wings", "bat_sharp_ears"],30);
                     return "B";
                 }
             });
@@ -76,7 +77,7 @@ this.pale_evt_night_scavengers_event <- ::inherit("pale_sovereign/classes/pale_f
             local batMounts = M != null ? this.collectOwnedMountRecords(@(rec, b) M.Mounts[rec.Mount].Family == "giant_bat") : [];
             local nightPets = this.collectOwnedPets(@(it, h, f) f != null && ["vampiric_bat", "pale_barrow_crows", "rf_draugr_frost_raven"].find(f.key) != null);
             if (batMounts.len() == 0 && nightPets.len() == 0) return;
-            this.m.Score = 11;
+            this.m.Score = batMounts.len()?this.mountTraitWeight(batMounts,[],7):7;
         }
         catch (e)
         {
@@ -88,6 +89,9 @@ this.pale_evt_night_scavengers_event <- ::inherit("pale_sovereign/classes/pale_f
     {
         this.m.Effects = [];
         this.m.Message = "";
+        local M=this.mounts();
+        local batMounts = M != null ? this.collectOwnedMountRecords(@(rec, b) M.Mounts[rec.Mount].Family == "giant_bat") : [];
+        this.m.MountEntry=this.preferredMount(batMounts,[]);
             local all = this.allBros();
             this.m.Bro1 = all.len() > 0 ? ::MSU.Array.rand(all) : null;
     }

@@ -185,7 +185,7 @@ S.uevtStat <- function(ev,bro,key,value)
     if (e.Pending==null) e.Pending={Key=key,Value=value};
 };
 G.roll <- @(chance) ::Math.rand(1,100)<=::Math.min(40,::Math.max(25,chance));
-S.uevtGiveTrait <- function(ev,bro,keys,chance=35)
+S.uevtGiveTrait <- function(ev,bro,keys,chance=35,onMiss=null)
 {
     if (bro==null || ::MSU.isNull(bro) || !bro.isAlive()) return false;
     local e=G.entry(ev,bro), eventKey=G.key(ev);
@@ -204,7 +204,13 @@ S.uevtGiveTrait <- function(ev,bro,keys,chance=35)
             {valid=false;break;}
         if (valid) options.push(trait);
     }
-    if (!options.len() || !G.roll(chance)) return G.fallback(ev,bro);
+    if (!options.len()) return G.fallback(ev,bro);
+    if (!G.roll(chance))
+    {
+        if (onMiss!=null) this.uevtStatCapped(ev,bro,onMiss[0],onMiss[1],eventKey);
+        else G.fallback(ev,bro);
+        return false;
+    }
     local trait=::MSU.Array.rand(options);
     sks.add(trait);
     sks.update();

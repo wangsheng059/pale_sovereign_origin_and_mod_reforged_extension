@@ -21,7 +21,7 @@ this.pale_evt_sand_vulture_event <- ::inherit("pale_sovereign/classes/pale_fligh
                     _event.m.Effects = [];
                     _event.addAsset("money", -950);
                     _event.takeFood(12);
-                    _event.giveMount("carrion_vulture");
+                    _event.giveMount("carrion_vulture",100,["vulture_carrion_nose","vulture_thermal"]);
                     _event.m.Message = "驯鹫人接过钱袋与风干肉块，反手解开石柱上的铁环。那头葬沙腐鹫抖落羽间黄沙，喉间滚出低沉的咕噜声，温顺地跟在了战团辎重侧翼。";
                     return "B";
                 }
@@ -86,7 +86,7 @@ this.pale_evt_sand_vulture_event <- ::inherit("pale_sovereign/classes/pale_fligh
             if (!this.flightEnabled() || ::World.getTime().Days < 18) return;
             local t = this.playerTileType(), T = ::Const.World.TerrainType;
             if ([T.Desert, T.Badlands, T.Oasis].find(t) == null) return;
-            this.m.Score = 10;
+            this.m.Score = 6;
         }
         catch (e)
         {

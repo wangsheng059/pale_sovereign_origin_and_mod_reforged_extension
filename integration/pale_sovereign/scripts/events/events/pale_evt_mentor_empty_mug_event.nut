@@ -74,7 +74,7 @@ this.pale_evt_mentor_empty_mug_event <- ::inherit("pale_sovereign/classes/pale_f
             local former = this.undeadBros().filter(@(_, b) b.getFlags().has("PaleFormerLiving"));
             local liv = this.livingBros();
             if (former.len() == 0 || liv.len() == 0) return;
-            this.m.Score = 14;
+            this.m.Score = 8;
         }
         catch (e)
         {

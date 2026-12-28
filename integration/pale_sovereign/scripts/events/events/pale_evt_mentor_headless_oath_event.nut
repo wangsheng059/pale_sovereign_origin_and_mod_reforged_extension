@@ -25,6 +25,9 @@ this.pale_evt_mentor_headless_oath_event <- ::inherit("pale_sovereign/classes/pa
                     _event.addStat(u, "MeleeSkill", 1);
                     _event.addXP(u, 180);
                     _event.m.Message = "一缕温润而森冷的魂火顺着剑脊渡入鞍缰，将骑手与战驹的死气脉络严丝合缝地熔铸一处。%bro2%收剑归鞘翻身上鞍，人马气机浑然一体，锋芒更胜往昔。";
+                    local veteran=u.getSkills().hasSkill("trait.pale_old_saddle");
+                    ::PaleSovereign.uevtGiveTrait(_event,u,veteran?"zombie_crooked_neck":"old_saddle",veteran?30:40);
+                    _event.removeMountTrait(_event.m.MountEntry,["undead_loose_joints","undead_sluggish"]);
                     return "B";
                 }
             });
@@ -40,6 +43,7 @@ this.pale_evt_mentor_headless_oath_event <- ::inherit("pale_sovereign/classes/pa
                     _event.addXP(_event.chief(), 220);
                     if (_event.m.Bro2 != null) _event.addXP(_event.m.Bro2, 120);
                     _event.m.Message = "你屈指轻弹剑刃，将那缕属于旧主的残余誓言生生震散吸收。%bro2%缓缓垂下阔剑，再无半分多余礼节，化作一具只听你一人号令的无声铁骑。";
+                    ::PaleSovereign.uevtCleanseOrTeach(_event,_event.m.Bro2,["vertigo","zombie_holy_dread"],[],30);
                     return "B";
                 }
             });
@@ -76,7 +80,7 @@ this.pale_evt_mentor_headless_oath_event <- ::inherit("pale_sovereign/classes/pa
             local S = this.ps();
             local hr = this.undeadBros().filter(@(_, b) self.undeadBranchOf(b) == "headless_rider" || (S != null && ("isHeadlessRider" in S) && S.isHeadlessRider(b)));
             if (hr.len() == 0) return;
-            this.m.Score = 13;
+            this.m.Score = this.growthWeight(hr,["trait.pale_vertigo", "trait.pale_zombie_holy_dread"],8);
         }
         catch (e)
         {
@@ -92,7 +96,7 @@ this.pale_evt_mentor_headless_oath_event <- ::inherit("pale_sovereign/classes/pa
             this.m.Bro1 = this.chief();
             local S = this.ps();
             local hr = this.undeadBros().filter(@(_, b) self.undeadBranchOf(b) == "headless_rider" || (S != null && ("isHeadlessRider" in S) && S.isHeadlessRider(b)));
-            this.m.Bro2 = hr.len() > 0 ? ::MSU.Array.rand(hr) : (this.undeadBros().len() > 0 ? this.undeadBros()[0] : null);
+            this.m.Bro2 = hr.len() > 0 ? this.preferredBro(hr,["trait.pale_vertigo", "trait.pale_zombie_holy_dread"]) : (this.undeadBros().len() > 0 ? this.undeadBros()[0] : null);
             local M = this.mounts();
             if (this.m.Bro2 != null && M != null)
             {

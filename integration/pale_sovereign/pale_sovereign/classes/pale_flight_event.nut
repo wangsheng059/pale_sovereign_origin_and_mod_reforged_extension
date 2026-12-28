@@ -207,26 +207,159 @@ this.pale_flight_event <- ::inherit("scripts/events/event", {
         return false;
     }
 
+    function entryTraits(entry)
+    {
+        return entry!=null && entry.Record!=null ? this.mounts().Traits.index(entry.Record).Keys : [];
+    }
+
+    function matchingMount(entry, keys)
+    {
+        foreach (id in this.entryTraits(entry)) if (keys.find(id)!=null) return true;
+        return false;
+    }
+
+    function regularMountTraits(entry)
+    {
+        local n=0;
+        foreach (id in this.entryTraits(entry)) if (id!="acq_veteran") ++n;
+        return n;
+    }
+
+    function combineMounts(first,second)
+    {
+        local group=clone first;
+        group.extend(second);
+        return group;
+    }
+
+    function preferredMount(entries,keys)
+    {
+        if (!entries.len()) return null;
+        local ev=this, picks=entries.filter(@(_,e) ev.matchingMount(e,keys));
+        return ::MSU.Array.rand(picks.len()?picks:entries);
+    }
+
+    function mountTraitWeight(entries,keys,score,mult=1.3)
+    {
+        if (!entries.len()) return 0;
+        local today=::PaleSovereign.EventGrowth.day(), full=true, first=null;
+        foreach (e in entries)
+        {
+            if (first==null && this.matchingMount(e,keys)) first=e;
+            if (this.regularMountTraits(e)<2 || today-e.Record.LastTraitDay>=15) full=false;
+        }
+        this.m.MountEntry=first==null?entries[0]:first;
+        if (full) return score*0.5;
+        return first==null?score:score*mult;
+    }
+
+    function growthWeight(units,negative,score)
+    {
+        local G=::PaleSovereign.EventGrowth;
+        if (units.len()==0) return 0;
+        if (G.allFull(units)) return score*0.5;
+        return G.negativeMatches(units,negative).len()>0?score*1.3:score;
+    }
+
+    function preferredBro(units,negative)
+    {
+        if (!units.len()) return null;
+        local pref=::PaleSovereign.EventGrowth.negativeMatches(units,negative);
+        return ::MSU.Array.rand(pref.len()?pref:units);
+    }
+
+    function commitMountTrait(entry,keys,chance,clear)
+    {
+        if (entry==null || entry.Record==null || keys.len()==0) return false;
+        local M=this.mounts(), T=M.Traits, G=::PaleSovereign.EventGrowth;
+        local owner=T.owned(entry.Record.UID);
+        if (owner==null || owner.Slot!="" || owner.Record.Mount!=entry.Record.Mount || owner.Record.Wreck || owner.Record.Dur<=0) return false;
+        local r=owner.Record, options=[], current=T.index(r).Keys;
+        if (!clear && (this.regularMountTraits(owner)>=2 || G.day()-r.LastTraitDay<15)) return false;
+        foreach (key in keys)
+        {
+            if (!(key in T.Registry)) continue;
+            if (clear)
+            {
+                if (current.find(key)!=null && T.Registry[key].Polarity==2) {options.push(key);break;}
+            }
+            else if (T.Registry[key].Polarity!=2 && T.canAdd(M.Mounts[r.Mount],current,key)) options.push(key);
+        }
+        if (!options.len() || (!clear && !G.roll(chance))) return false;
+        local pick=::MSU.Array.rand(options);
+        if (clear)
+        {
+            if (!T.remove(r,pick)) return false;
+        }
+        else
+        {
+            if (!T.learn(r,pick)) return false;
+            r.LastTraitDay=G.day();
+        }
+        T.writeOwned(owner,r);
+        entry.Record=r;
+        this.m.Effects.push({id=10,icon="ui/items/"+M.mountIconOf(r),
+            text=M.Mounts[r.Mount].Name+(clear?" 克服了【":" 领悟了【")+T.name(r,pick)+"】"});
+        return true;
+    }
+
+    function removeMountTrait(entry,keys)
+    {
+        return this.commitMountTrait(entry,keys,0,true);
+    }
+
+    function giveMountTrait(entry,keys,chance)
+    {
+        return this.commitMountTrait(entry,keys,chance,false);
+    }
+
+    function trainMount(negative,keys,chance,entry=null)
+    {
+        if (entry==null) entry=this.m.MountEntry;
+        if (entry==null) return false;
+        if (this.removeMountTrait(entry,negative)) return true;
+        return this.giveMountTrait(entry,keys,chance);
+    }
+
+    function prepareGift(rec,preferred,exclude)
+    {
+        local M=this.mounts(), T=M.Traits, G=::PaleSovereign.EventGrowth, def=M.Mounts[rec.Mount];
+        local original=T.index(rec).Keys, kept=[];
+        if (preferred.len() && G.roll(35))
+        {
+            local candidates=preferred.filter(@(_,k) T.canAdd(def,[],k));
+            if (candidates.len())
+            {
+                kept.push(::MSU.Array.rand(candidates));
+                rec.LastTraitDay=G.day();
+            }
+        }
+        foreach (key in original)
+        {
+            if (kept.len()>=2 || exclude.find(key)!=null || (exclude.find("negative")!=null && T.Registry[key].Polarity==2)) continue;
+            if (T.canAdd(def,kept,key)) kept.push(key);
+        }
+        T.replaceKeys(rec,kept);
+    }
+
+    function wrapGrowthOption(option)
+    {
+        local raw=clone option;
+        option.getResult=function(event)
+        {
+            return ::PaleSovereign.EventGrowth.resolve(event,@(arg) raw.getResult(arg));
+        };
+    }
+
     function addStat( _bro, _key, _val )
     {
-        if (_bro == null || ::MSU.isNull(_bro) || _val == 0) return;
-        local icons = { Hitpoints = "health", Stamina = "fatigue", Bravery = "bravery", Initiative = "initiative",
-            MeleeSkill = "melee_skill", RangedSkill = "ranged_skill", MeleeDefense = "melee_defense", RangedDefense = "ranged_defense" };
-        local labels = { Hitpoints = "生命值", Stamina = "疲劳值上限", Bravery = "决心", Initiative = "主动值",
-            MeleeSkill = "近战技能", RangedSkill = "远程技能", MeleeDefense = "近战防御", RangedDefense = "远程防御" };
-        _bro.getBaseProperties()[_key] += _val;
-        _bro.getSkills().update();
-        local col = _val >= 0 ? ::Const.UI.Color.PositiveEventValue : ::Const.UI.Color.NegativeEventValue;
-        this.m.Effects.push({
-            id = 16,
-            icon = "ui/icons/" + icons[_key] + ".png",
-            text = _bro.getName() + " " + labels[_key] + " [color=" + col + "]" + (_val >= 0 ? "+" : "") + _val + "[/color]"
-        });
+        ::PaleSovereign.uevtStat(this,_bro,_key,_val);
     }
 
     function addXP( _bro, _amt )
     {
         if (_bro == null || ::MSU.isNull(_bro) || _amt <= 0) return;
+        ::PaleSovereign.EventGrowth.entry(this,_bro);
         _bro.addXP(_amt, false);
         _bro.updateLevel();
         this.m.Effects.push({
@@ -364,11 +497,12 @@ this.pale_flight_event <- ::inherit("scripts/events/event", {
         }
     }
 
-    function giveMount( _mountID, _durPct = 100 )
+    function giveMount( _mountID, _durPct = 100, preferred=null, exclude=null )
     {
         local M = this.mounts();
         if (M == null || !(_mountID in M.Mounts)) return;
         local rec = M.newRecord(_mountID, { Source = "event" });
+        if (preferred!=null) this.prepareGift(rec,preferred,exclude==null?[]:exclude);
         if (_durPct < 100)
             rec.Dur = ::Math.max(1, ::Math.floor(rec.DurMax * _durPct / 100.0).tointeger());
         local received = M.storeRecord(rec, false);
@@ -377,6 +511,19 @@ this.pale_flight_event <- ::inherit("scripts/events/event", {
             icon = "ui/items/" + M.mountIconOf(rec),
             text = (received ? "获得坐骑【" : "仓库已满，坐骑暂存待领取【") + M.Mounts[_mountID].Name + "】"
         });
+    }
+
+    function repairTrainingMounts(flying,value)
+    {
+        local F=::PaleSovereign.Flight, n=0;
+        foreach (entry in this.collectOwnedMountRecords(@(r,b) F.isFlyingMount(r.Mount)==flying))
+        {
+            if (entry.Record.Dur>=entry.Record.DurMax) continue;
+            this.repairSingleMountAndArmor(entry,value,0);
+            ++n;
+        }
+        this.m.Effects.push({id=10,icon="ui/icons/health.png",
+            text=(flying?"飞行":"地面")+"坐骑休整，"+n+" 匹各恢复至多 "+value+" 点耐久"});
     }
 
     function repairAllMountArmors( _addVal = 999 )
@@ -492,6 +639,7 @@ this.pale_flight_event <- ::inherit("scripts/events/event", {
                 this.Characters = _event.buildCharacters();
                 this.Options = [];
                 _event.addFlightOptions(this.Options);
+                foreach (choice in this.Options) _event.wrapGrowthOption(choice);
             }
         });
 
@@ -548,6 +696,7 @@ this.pale_flight_event <- ::inherit("scripts/events/event", {
     {
         this.m.Bro1 = null;
         this.m.Bro2 = null;
+        this.m.PaleGrowth <- null;
         this.m.MountEntry = null;
         this.m.PetEntry = null;
         this.m.Message = "";

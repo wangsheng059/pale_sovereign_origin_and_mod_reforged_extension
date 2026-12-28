@@ -33,6 +33,10 @@ this.pale_evt_mentor_serpent_obelisk_event <- ::inherit("pale_sovereign/classes/
                     {
                         _event.m.Message = "魂火顺着楔形凹槽游走一圈，封门的残咒应声瓦解。碑腹石匣内静静躺着一袋压手的古帝国金币，被你连同碑上记载的缚魂古诀一并收入囊中。";
                     }
+                    _event.trainMount([],["serpent_coiled","serpent_old_scales"],35);
+                    local partner=_event.m.MountEntry!=null?_event.m.MountEntry.Rider:null;
+                    if (partner!=null && (_event.isSkeletonBro(partner) || _event.undeadBranchOf(partner)=="necropolis_knight"))
+                        ::PaleSovereign.uevtGiveTrait(_event,partner,"skel_dune_marrow",30);
                     return "B";
                 }
             });
@@ -84,7 +88,7 @@ this.pale_evt_mentor_serpent_obelisk_event <- ::inherit("pale_sovereign/classes/
             if (M == null) return;
             local necroSerp = this.collectOwnedMountRecords(@(rec, b) ["necroserpent", "gilded_necroserpent"].find(rec.Mount) != null || (M.Mounts[rec.Mount].Undead && M.Mounts[rec.Mount].Family == "serpent"));
             if (necroSerp.len() == 0) return;
-            this.m.Score = 12;
+            this.m.Score = this.mountTraitWeight(necroSerp,[],7);
         }
         catch (e)
         {
@@ -100,7 +104,7 @@ this.pale_evt_mentor_serpent_obelisk_event <- ::inherit("pale_sovereign/classes/
             this.m.Bro1 = this.chief();
             local M = this.mounts();
             local necroSerp = M != null ? this.collectOwnedMountRecords(@(rec, b) ["necroserpent", "gilded_necroserpent"].find(rec.Mount) != null || (M.Mounts[rec.Mount].Undead && M.Mounts[rec.Mount].Family == "serpent")) : [];
-            this.m.MountEntry = necroSerp.len() > 0 ? ::MSU.Array.rand(necroSerp) : null;
+            this.m.MountEntry=this.preferredMount(necroSerp,[]);
             local hists = this.livingBros().filter(@(_, b) self.hasCraftKey(b, ["historian"]));
             this.m.Bro2 = hists.len() > 0 ? hists[0] : null;
     }

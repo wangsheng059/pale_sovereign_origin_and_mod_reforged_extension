@@ -56,6 +56,7 @@ this.pale_evt_serpent_shedding_event <- ::inherit("pale_sovereign/classes/pale_f
                     }
                     if (_event.m.MountEntry != null) _event.repairSingleMountAndArmor(_event.m.MountEntry, 40, 0);
                     _event.m.Message = "你抬手示意巡夜士卒绕道而行。%mountname%在静谧寒夜里彻底蜕尽旧皮，新鳞在晨光下紧密顺滑，驮着骑手行军时更添了几分迅捷凶悍。";
+                    _event.trainMount(["serpent_cold_blooded"],["serpent_old_scales", "serpent_coiled"],40);
                     return "B";
                 }
             });
@@ -81,7 +82,7 @@ this.pale_evt_serpent_shedding_event <- ::inherit("pale_sovereign/classes/pale_f
             if (M == null) return;
             local serp = this.collectOwnedMountRecords(@(rec, b) M.Mounts[rec.Mount].Family == "serpent");
             if (serp.len() == 0) return;
-            this.m.Score = 11;
+            this.m.Score = this.mountTraitWeight(serp,["serpent_cold_blooded"],7);
         }
         catch (e)
         {
@@ -96,7 +97,7 @@ this.pale_evt_serpent_shedding_event <- ::inherit("pale_sovereign/classes/pale_f
         this.m.Message = "";
             local M = this.mounts();
             local serp = M != null ? this.collectOwnedMountRecords(@(rec, b) M.Mounts[rec.Mount].Family == "serpent") : [];
-            this.m.MountEntry = serp.len() > 0 ? ::MSU.Array.rand(serp) : null;
+            this.m.MountEntry=this.preferredMount(serp,["serpent_cold_blooded"]);
             local liv = this.livingBros();
             local hunters = liv.filter(@(_, b) self.hasBgIn(b, ["background.hunter", "background.poacher", "background.beast_slayer", "background.nomad", "background.anatomist"]));
             this.m.Bro1 = hunters.len() > 0 ? ::MSU.Array.rand(hunters) : (this.allBros().len() > 0 ? ::MSU.Array.rand(this.allBros()) : null);

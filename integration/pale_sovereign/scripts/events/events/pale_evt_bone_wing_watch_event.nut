@@ -24,6 +24,8 @@ this.pale_evt_bone_wing_watch_event <- ::inherit("pale_sovereign/classes/pale_fl
                     _event.addStat(_event.m.Bro1, "Bravery", 2);
                     _event.addMood(_event.m.Bro1, 1.0, "得骨翼暗哨救下一命");
                     _event.m.Message = "%bro1%咽了口唾沫，壮着胆子伸手替那具冰冷的骨翼摘去挂在羽架上的枯刺。发觉这头亡灵飞兽只是安静地偏过骨颅任他拾掇，他心底对死物的最后一丝寒意也随之烟消云散。";
+                    local wing=_event.m.MountEntry;
+                    if (wing!=null) _event.trainMount(["undead_sluggish","fly_brittle_wings"],_event.mounts().Mounts[wing.Record.Mount].Family=="giant_bat"?["bat_silent_wings"]:["fly_broad_wings"],30);
                     return "B";
                 }
             });
@@ -64,7 +66,7 @@ this.pale_evt_bone_wing_watch_event <- ::inherit("pale_sovereign/classes/pale_fl
             local crowPets = this.collectOwnedPets(@(it, h, f) f != null && (f.key == "pale_barrow_crows" || f.key == "rf_draugr_frost_raven" || f.key == "vampiric_bat"));
             local liv = this.livingBros();
             if ((udFly.len() == 0 && crowPets.len() == 0) || liv.len() == 0) return;
-            this.m.Score = 12;
+            this.m.Score = udFly.len()?this.mountTraitWeight(udFly,["undead_sluggish", "fly_brittle_wings"],7):7;
         }
         catch (e)
         {
@@ -76,6 +78,9 @@ this.pale_evt_bone_wing_watch_event <- ::inherit("pale_sovereign/classes/pale_fl
     {
         this.m.Effects = [];
         this.m.Message = "";
+        local M=this.mounts();
+        local udFly = M != null ? this.collectOwnedMountRecords(@(rec, b) M.Mounts[rec.Mount].Undead && ("Flight" in ::PaleSovereign) && ::PaleSovereign.Flight.isFlyingMount(rec.Mount)) : [];
+        this.m.MountEntry=this.preferredMount(udFly,["undead_sluggish", "fly_brittle_wings"]);
             local liv = this.livingBros();
             local timid = liv.filter(@(_, b) b.getSkills().hasSkill("trait.dastard") || b.getSkills().hasSkill("trait.craven") || b.getSkills().hasSkill("trait.fainthearted") || b.getSkills().hasSkill("trait.superstitious") || b.getSkills().hasSkill("trait.insecure"));
             this.m.Bro1 = timid.len() > 0 ? ::MSU.Array.rand(timid) : (liv.len() > 0 ? ::MSU.Array.rand(liv) : (this.allBros().len() > 0 ? this.allBros()[0] : null));
