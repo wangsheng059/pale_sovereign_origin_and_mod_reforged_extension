@@ -1139,6 +1139,17 @@ AI.scoreChargePlan <- function( _behavior, _actor, _plan, _stepAP, _stepFat, _ro
     local pressure = this.memo(_actor, "landing_pressure:" + landing.ID + ":" + air,
         @() AI.landingPressure(_actor, landing, air, lowMountDur));
     risk += pressure * (1.0 - 0.55 * outcome.LethalChance) * (durPct < 0.50 ? 1.35 : 1.0);
+    if (_actor.getFlags().has("FH_Boss") || _actor.getFlags().has("PaleCrusaderBoss"))
+    {
+        local backed=this.memo(_actor,"escort_cover:"+landing.ID,@() AI.countAlliesNear(_actor,landing,2))>0;
+        if (!backed && adjEnemies>=2)
+            risk+=(adjEnemies-1)*(durPct<=0.5 || _actor.getHitpointsPct()<0.45?0.80:0.44)*(1.0-0.60*outcome.LethalChance);
+        if (backed && !target.isTurnDone()) value+=0.20;
+        if (this.isHighValueBackliner(target) && !target.isTurnDone()) value+=0.32;
+        if (target.getMoraleState()==::Const.MoraleState.Fleeing && !backed) risk+=0.70;
+        if ("ChargeMode" in _plan && _plan.ChargeMode=="dive" && _actor.getSkills().hasSkill("effects.pale_fh_aerie_dive") &&
+            !target.getSkills().hasSkill("effects.staggered") && !target.isTurnDone()) value+=0.36;
+    }
     if (!target.isTurnDone() && !target.getCurrentProperties().IsStunned)
     {
         value += 0.40 * outcome.LethalChance;

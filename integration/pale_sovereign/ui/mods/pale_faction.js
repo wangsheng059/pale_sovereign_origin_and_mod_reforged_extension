@@ -6,6 +6,27 @@
     function text(v) {
         return $("<span/>").text(v === null || typeof v === "undefined" ? "" : String(v)).html().replace(/"/g, "&quot;").replace(/'/g, "&#39;");
     }
+    // Coherent measures CJK fallback glyphs more narrowly than it paints them.
+    // Keep number groups intact and never insert a break inside escaped HTML.
+    function paragraph(value) {
+        var lines = String(value || "").split("\n"), out = [];
+        for (var i = 0; i < lines.length; ++i) {
+            var units = lines[i].match(/[0-9]+(?:[.\/–-][0-9]+)*%?|[\uD800-\uDBFF][\uDC00-\uDFFF]|./g) || [];
+            var line = "", width = 0;
+            for (var j = 0; j < units.length; ++j) {
+                var token = units[j], cost = token.charCodeAt(0) > 255 ? 1 : token.length * 0.62;
+                if (width + cost > 18 && line && !/^[，。！？、）】」]/.test(token)) {
+                    out.push(line);
+                    line = ""; width = 0;
+                    if (token === " ") continue;
+                }
+                line += token;
+                width += cost;
+            }
+            out.push(line);
+        }
+        return text(out.join("\n"));
+    }
     function src(p) { return text(Path.GFX + p); }
     function icon(p) {
         return '<img class="fh-icon" src="' + src(p.indexOf("/") >= 0 ? p : "ui/fh/" + p + ".png") + '"/>';
@@ -185,12 +206,25 @@
             var banner = row.art || u.model.banner;
             if (banner) html = '<div class="fh-art"><img src="' + src(banner) + '"/></div>';
             html += '<div class="fh-subject">' + (row.face ? icon(row.face) : "") + text(row.label) + '</div>';
+            if (row.market) {
+                html += '<div class="fh-board fh-merchant">' + icon("merchant_rack") + '<b>行商到访</b><div>' + text(row.market) + '</div></div>';
+            }
+            if (row.clocks && row.clocks.length) {
+                html += '<div class="fh-board fh-clock">' + icon("tribute_clock");
+                for (i = 0; i < row.clocks.length; ++i)
+                    html += '<div><b>' + text(row.clocks[i][0]) + '</b>　' + text(row.clocks[i][1]) + '</div>';
+                html += '</div>';
+            }
             for (i = 0; i < row.bars.length; ++i) {
                 b = row.bars[i];
                 html += '<div class="fh-caption">' + text(b[0]) + '</div><div class="fh-meter">' +
                     '<div class="' + (b[2] ? "fh-red" : "") + '" style="width:' + b[1] + '%"></div></div>';
             }
-            html += '<div class="fh-copy">' + text(row.body || row.sub) + "</div>";
+            html += '<div class="fh-copy">' + paragraph(row.body || row.sub) + "</div>";
+            if (row.commanders) {
+                html += '<div class="fh-board fh-chronicle">' + icon("commander") + '<b>首领战绩</b></div>' +
+                    '<div class="fh-copy">' + paragraph(row.commanders.trim()) + '</div>';
+            }
             for (i = 0; i < row.cmds.length; ++i) {
                 b = row.cmds[i];
                 buttons += '<div data-do="act" data-arg="' + i + '" data-why="' + text(b.disabled) +

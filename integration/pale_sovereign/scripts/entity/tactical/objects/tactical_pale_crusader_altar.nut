@@ -1,4 +1,4 @@
-// Indestructible central Holy Fire Main Altar object on the "净世圣廷" tactical battlefield.
+// Central holy fire. Only managed assaults grant the sabotage action.
 this.tactical_pale_crusader_altar <- ::inherit("scripts/entity/tactical/entity", {
     m = {},
     function getName()
@@ -8,16 +8,12 @@ this.tactical_pale_crusader_altar <- ::inherit("scripts/entity/tactical/entity",
 
     function getDescription()
     {
-        return "净世圣廷中央的不灭圣火祭坛，金红祝圣火焰在石座上熊熊燃烧。";
+        return "净世圣廷中央的圣火主祭坛。摧毁后圣域失去对亡灵的额外伤害，其他庇护依然有效。";
     }
 
     function onInit()
     {
-        local bottom = this.addSprite("bottom");
-        bottom.setBrush("tactical_pale_crusader_altar_bottom");
-        local top = this.addSprite("top");
-        top.setBrush("tactical_pale_crusader_altar_top");
-        this.setSpriteOcclusion("top", 1, 2, -3);
+        this.addSprite("body").setBrush("fh_altar");
         this.setBlockSight(false);
     }
 });

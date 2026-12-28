@@ -155,7 +155,7 @@ this.pale_crusader_sanctify_skill <- ::inherit("scripts/skills/skill", {
                 if (::PaleSovereign.isUndeadTarget(target) && _user.getSkills().hasSkill("racial.pale_crusader_bane_undead"))
                     mult *= 1.25;
                 local aura = _user.getSkills().getSkillByID("effects.pale_crusader_aura_receiver");
-                if (aura != null && ::PaleSovereign.isUndeadTarget(target) && aura.m.ActiveTier > 0)
+                if (aura != null && ::PaleSovereign.isUndeadTarget(target) && aura.m.ActiveTier > 0 && !aura.isAltarLost())
                     mult *= (aura.m.ActiveTier == 4 ? 1.15 : 1.10);
 
                 local hit = clone ::Const.Tactical.HitInfo;

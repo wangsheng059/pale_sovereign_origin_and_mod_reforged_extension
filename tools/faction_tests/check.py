@@ -308,7 +308,7 @@ def run():
             print("Candidate", suite.digest(before), flush=True)
             if name in {"g79", "g79h", "g79n", "g79b", "g79o"}:
                 verdict = disk_group(name, path, output, args.timeout)
-            elif name in {"g77", "g87", "g99", "g104","g109","g156","g161"}:
+            elif name in {"g77", "g87", "g99", "g104","g109","g156","g161","g162","g164"}:
                 verdict = capture_group(name, args.timeout)
             else:
                 verdict = suite.run_live_once(name, args.timeout, min(args.timeout, 115))

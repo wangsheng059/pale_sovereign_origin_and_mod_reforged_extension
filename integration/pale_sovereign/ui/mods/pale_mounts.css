@@ -741,3 +741,15 @@
 .pm-shell .pm-naming span { left:18.6rem; width:8.5rem; text-align:center; }
 .pm-shell .pm-naming div { left:28rem; right:0; color:#c7ae85; font-size:1.3rem; }
 .pm-career .pm-fact { display:inline-block; vertical-align:top; width:49%; padding-right:.6rem; word-wrap:break-word; }
+
+.pm-shell .pm-who > .pm-long-name { font-size:1.58rem; }
+.pm-shell .pm-story { position:relative; }
+.pm-shell .pm-history { line-height:3.25rem; padding-right:13.5rem; min-height:3.4rem; }
+.pm-shell .pm-career-button {
+    position:absolute; right:.4rem; top:.25rem; height:3rem; min-width:12rem; line-height:2.85rem;
+    padding:0 .9rem 0 3.55rem; background:#422715; color:#f6d590; font-size:1.4rem;
+}
+.pm-career-button img { position:absolute; left:.25rem; top:.06rem; width:2.65rem; height:2.65rem; }
+.pm-shell .pm-row > b { font-size:1.65rem; }
+.pm-shell .pm-career-button:hover { background:#6b4023; }
+.pm-career { border-top:1px solid #795730; border-bottom:1px solid #795730; padding:.45rem; margin:.25rem 0; background:rgba(12,8,2,.35); }

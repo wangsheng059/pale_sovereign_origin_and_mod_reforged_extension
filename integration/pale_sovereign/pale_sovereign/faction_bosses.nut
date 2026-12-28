@@ -180,19 +180,41 @@ F.planBossSwap <- function(a,opponents)
 {
     local flags=a.getFlags();
     if (!flags.has("FH_Close") || flags.get("FH_SwapRound")==::Time.getRound()) return null;
-    local id=flags.get("FH_Unique"), i=this.Kits[id].Face, dist=999;
+    local id=flags.get("FH_Unique");
+    if (!(id in this.Kits)) return null;
+    local i=this.Kits[id].Face, dist=999, contact=0, air=S.Flight.isAirborne(a);
     foreach (r in opponents)
     {
         local e=r.Actor;
-        if (e!=null && !::MSU.isNull(e) && e.isAlive() && e.isPlacedOnMap())
-            dist=::Math.min(dist,a.getTile().getDistanceTo(e.getTile()));
+        if (!S.Mounts.AI.isEntityValid(e) || a.isAlliedWith(e)) continue;
+        local d=a.getTile().getDistanceTo(e.getTile());
+        if (d==1 && air==S.Flight.isAirborne(e)) ++contact;
+        dist=::Math.min(dist,d);
     }
     if (dist==999) return null;
     local inv=a.getItems(), ammo=inv.getItemAtSlot(::Const.ItemSlot.Ammo), main=inv.getItemAtSlot(::Const.ItemSlot.Mainhand);
-    local close=dist<=1 || (i==2 || i==6) && (ammo==null || ammo.getAmmo()<=0) ||
-        (i==3 || i==4) && !S.Mounts.isMounted(a);
-    if (main==null || main.getCondition()<=0) close=this.bossSwap(a,true)!=null;
+    local shooter=i==2 || i==6, lance=i==3 || i==4;
+    local broken=main==null || main.getCondition()<=0;
+    local close=contact>0 || lance && !S.Mounts.isMounted(a);
+    if (shooter && (ammo==null || ammo.getAmmo()<=0))
+    {
+        local bow=main;
+        if (i==2 && !broken && main.getInstanceID()==flags.get("FH_Close"))
+        {
+            local back=this.bossSwap(a,false);
+            bow=back==null?null:back.Alt;
+        }
+        // A last loaded bolt can still be fired with an empty quiver.
+        local loaded=false;
+        if (i==2 && bow!=null) try { loaded=bow.isLoaded(); } catch(ignored) {}
+        if (!loaded) close=true;
+    }
+    if (broken) close=this.bossSwap(a,true)!=null;
     local p=this.bossSwap(a,close);
     if (p==null || !inv.isActionAffordable(p.Cost)) return null;
-    return {Swap=close,Score=close?205:145};
+    local left=a.getActionPoints()-inv.getActionCost(p.Cost);
+    if (!close && lance && dist<=2 && !broken && left<5) return null;
+    if (!close && !broken && left<3 && dist<=2) return null;
+    local score=broken?342:close?(contact>0?288:200):shooter?184:156;
+    return {Swap=close,Score=score,Weapon=p.Alt.getInstanceID()};
 };

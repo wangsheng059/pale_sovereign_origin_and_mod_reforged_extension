@@ -440,7 +440,7 @@
             for (k in m.mounts) {
                 var x = m.mounts[k].rec, a = m.armors[m.armorOf[k]];
                 if (ui.filter === "free" && m.riderOf[k] || ui.filter === "todo" && !hurt(x) || extFilter && !extFilter(x, s, m)) continue;
-                out.push({ key: k, html: '<div class="pm-row' + (ui.now.riderOf[k] !== m.riderOf[k] || ui.now.armorOf[k] !== m.armorOf[k] ? " is-new" : "") + '"><div class="pm-face">' + pic(x.icon, x.wreck ? "is-dead" : "") + "</div><b>" + esc(x.name) + "</b><s>" + (x.undead ? "亡灵" : "活物") + " · " + esc(x.familyName) + " " + RANK[x.tier] +
+                out.push({ key: k, html: '<div class="pm-row' + (ui.now.riderOf[k] !== m.riderOf[k] || ui.now.armorOf[k] !== m.armorOf[k] ? " is-new" : "") + '"><div class="pm-face">' + pic(x.icon, x.wreck ? "is-dead" : "") + "</div><b>" + esc(x.givenName ? (x.isChamp ? "★ " : "") + x.givenName : x.name) + "</b><s>" + (x.givenName ? esc(x.baseName) + (x.wreck ? "残骸" : "") : (x.undead ? "亡灵" : "活物")) + " · " + esc(x.familyName) + " " + RANK[x.tier] +
                     (x.sizeLabel ? " · " + esc(x.sizeLabel) : "") + (x.variantName ? " · " + esc(x.variantName) : "") + " · " + (a ? esc(a.name) : "没披甲") + "</s>" + bar(x.dur, x.durMax) + '<em class="' + (hurt(x) ? "is-bad" : "") + '">' + esc(state(x, owner(k))) + "</em></div>", rec: x, free: !m.riderOf[k] });
             }
             out.sort(function (p, q) { return !p.rec ? (q.rec ? -1 : 0) : !q.rec ? 1 : p.rec.familyName === q.rec.familyName ? q.rec.tier - p.rec.tier || (p.rec.uid < q.rec.uid ? -1 : 1) : p.rec.familyName < q.rec.familyName ? -1 : 1; });
@@ -537,9 +537,10 @@
 
     function individualInfo(rec) {
         if (!rec || !rec.individualTraits) return "";
-        var out = '<div class="pm-story"><div class="pm-history">个体特性　' + esc(rec.history) + '</div>';
+        var out = '<div class="pm-story"><div class="pm-history"><b>个体特性</b>　' + esc(rec.history) + '</div>';
         if (rec.career) {
-            out += '<div class="pm-career-button">查看履历与命名</div><div class="pm-career" style="display:none">';
+            out += '<div class="pm-career-button"><img src="' + Path.GFX + 'ui/fh/career.png"/><b>履历与命名</b></div>' +
+                   '<div class="pm-career" style="display:none">';
             out += '<div class="pm-naming"><input type="text" maxlength="10" /><span>保存名字</span><div>最多 10 个字，留空恢复原名</div></div>';
             for (var j = 0; j < rec.career.length; ++j) out += '<div class="pm-fact">' + esc(rec.career[j]) + '</div>';
             out += '</div>';
@@ -590,12 +591,13 @@
         var self = this, html = '<div class="pm-show"><div class="pale-m-card"><div class="pale-m-head"><div class="pale-m-portrait">' + d.face + '</div></div></div></div><div class="pm-who"><b>' + esc(d.name) + "</b><s>" + d.sub + "</s>" + (d.slots || "") + "</div>" + d.table + '<div class="pm-about">' + d.about + '</div><div class="pm-pickbar"></div><div class="pm-picks"></div><div class="pm-acts"></div>';
         ui.card.html(html);
         if (d.rec) {
+            if (d.name && d.name.length > 9) ui.card.find(".pm-who > b").addClass("pm-long-name");
             var holder = ui.card.find(".pm-notes");
             holder.prepend(individualInfo(d.rec));
             holder.find(".pm-career-button").on("click", function () {
                 var box = holder.find(".pm-career");
                 box.toggle();
-                $(this).text(box.is(":visible") ? "收起履历" : "查看履历与命名");
+                $(this).find("b").text(box.is(":visible") ? "收起履历" : "履历与命名");
             });
             var input = holder.find(".pm-naming input").val(d.rec.givenName || "");
             input.on("keypress keydown keyup", function (e) { e.stopPropagation(); });
@@ -744,8 +746,8 @@
         var next = same && base ? null : this.previewPaleRide(ui, who, f), now = same && base ? base : next;
         var strip = ui.strip.mount, loose = x.loc !== "bro" || owner;
         this.fillPaleMountsCard(ui, {
-            face: pic(rec.icon), rec: rec, armor: a, rides: true, portrait: "", name: rec.name,
-            sub: (rec.undead ? "亡灵" : "活物") + " · " + esc(rec.familyName) + " · " + RANK[rec.tier] + "阶" + (rec.sizeLabel ? " · 体型 " + esc(rec.sizeLabel) : "") + (rec.variantName ? " · 外观：" + esc(rec.variantName) : "") + "<br/>价值 " + rec.value + " 克朗" + (rec.isPetOrigin ? " · 宠物上鞍而来" : ""),
+            face: pic(rec.icon), rec: rec, armor: a, rides: true, portrait: "", name: rec.givenName ? (rec.isChamp ? "★ " : "") + rec.givenName : rec.name,
+            sub: (rec.givenName ? esc(rec.baseName) + (rec.wreck ? "残骸" : "") + " · " : "") + (rec.undead ? "亡灵" : "活物") + " · " + esc(rec.familyName) + " · " + RANK[rec.tier] + "阶" + (rec.sizeLabel ? " · 体型 " + esc(rec.sizeLabel) : "") + (rec.variantName ? " · 外观：" + esc(rec.variantName) : "") + "<br/>价值 " + rec.value + " 克朗" + (rec.isPetOrigin ? " · 宠物上鞍而来" : ""),
             slots: slot("rider", strip === "rider", owner && face(owner.who), owner ? owner.who.name : m.coffinOf[uid] ? "棺椁留营" : "没人骑", owner ? (f.rides ? "骑着它" : "步战，留营") : rec.wreck ? "先修好才能骑" : m.coffinOf[uid] ? "到骑手页启用" : "点下面挑一个人") +
                 slot("armor", strip === "armor", a && pic(a.icon), a ? a.name : "没披鞍甲", a ? a.className + "甲 " + a.val + "/" + a.maxVal : "点这里挑一件", !loose, a ? a.name + "\n" + armorDescOf(ui, a) : ""),
             table: now ? compare(now, null) : "", about: now ? about(now, null, strip === "armor" && a ? armorDescOf(ui, a) : mountDescOf(ui, rec)) : (mountDescOf(ui, rec) ? '<div class="pl-h">出战方式</div><div class="pl-scroll pm-notes is-wide"><div class="pm-lore">' + esc(mountDescOf(ui, rec)).replace(/\n/g, "<br/>") + "</div></div>" : ""),

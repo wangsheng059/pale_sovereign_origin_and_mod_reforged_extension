@@ -207,13 +207,18 @@ B.order <- function( m,w )
     F.uiLocate(r,home.getTile(),h.Name,false);
     F.uiLink(r,"王庭密令","jobs",h.UID,h,!near?reason:!F.canCourt("order")?"需信用度 40 或威慑度 70。":"");
     F.uiButton(r,"撕毁密约",@() F.atCourt() && F.breakPact(),"中止贡赋、随军、顾问、兽棚、拍卖与暗算，王庭戒备 10 天。已取得的弟兄与物资保留，保底巨蛛不会恢复。",reason,h);
-    local tax=F.uiLine(m,"tribute","贡赋与保护","下次可领　"+F.uiWhen(c.NextTribute),"每 15 天三选一。军事贡赋免费协防 7 天，占 1 个随军名额。出现实际求援时，可放弃一份贡赋抵扣。","military");
+    local tax=F.uiLine(m,"tribute","贡赋与保护","下次可领　"+F.uiWhen(c.NextTribute),"每 15 天三选一。军事贡赋协防 7 天，占用 1 个随军名额。","military");
+    tax.icon="tribute_clock";
+    tax.clocks <- F.tributeClocks(c,true);
     F.uiLink(tax,"选取贡赋","tribute",h.UID,h,reason);
     if (c.Duty!=null)
     {
         local ref=c.Duty.UID,a=F.findChild(h,c.Duty.Target),p=F.entity(c.Duty.ID);
         tax.highlight=true;
-        tax.body+="\n"+c.Notice+"\n请在第 "+c.Duty.Deadline+" 天前处理。";
+        tax.icon="distress";
+        tax.art=F.uiArt("distress");
+        if (a!=null) tax.sub=F.Facilities.court[a.Index].Name+" · 第 "+c.Duty.Deadline+" 天截止";
+        tax.body=(a!=null?F.Facilities.court[a.Index].Name:"分巢")+"遭袭 · 第 "+c.Duty.Deadline+" 天截止\n拦截来敌，或撤贡抵扣。";
         if (a!=null && F.entity(a.ID)!=null && F.entity(a.ID).isDiscovered()) F.uiLocate(tax,F.entity(a.ID).getTile(),"受袭分巢",false);
         F.uiButton(tax,"撤贡抵扣",@() F.resolveDuty(ref,"waive"),"下次贡赋推迟至第 "+(::Math.max(c.NextTribute,F.D.Day)+15)+" 天。",c.TributePaid==F.D.Day?"今天已领取贡赋。":"",h);
     }
@@ -235,12 +240,26 @@ B.order <- function( m,w )
     if (c.Ambush!=null && !c.Ambush.Used) action.body+="\n已委托　"+c.Ambush.Name+"，有效至第 "+c.Ambush.Until+" 天。";
     F.uiEventGame(m,h,"cage");
 };
+F.tributeClocks <- function(c,forced)
+{
+    local d=this.D.Day, ready=::Math.max(c.Suspension,c.TributePaid==d?d+1:d);
+    local when=@(x) x<=d?"今日可领":"第 "+x+" 天";
+    local clocks=[["普通贡赋",when(::Math.max(ready,c.NextTribute))]];
+    if (forced)
+    {
+        local next=::Math.max(ready,"NextForced" in c?c.NextForced:0);
+        clocks.push(["强制索取",c.Dread<90?"威慑度需 90":next>=c.NextTribute?"领取普通贡赋后再议":when(next)]);
+        if (c.Dread>=90 && next>=c.NextTribute && next>d) clocks.top()[1]="第 "+next+" 天冷却结束";
+    }
+    return clocks;
+};
 F.uiTribute <- function( m,h,key,name,body,icon )
 {
     local c=this.D.Court,d=this.D.Day,force=c.NextTribute>d && this.canCourt("forced") && key!="military";
     local waiting=force && "NextForced" in c && d<c.NextForced;
     local why=!this.atCourt()?"需前往王庭。":waiting?"下次强制索取在第 "+c.NextForced+" 天，普通贡赋照常。":d<c.Suspension?"贡赋暂停至第 "+c.Suspension+" 天。":d==c.TributePaid?"今天已经领过。":!force && d<c.NextTribute?"下次贡赋在第 "+c.NextTribute+" 天。":"";
     local r=this.uiLine(m,key,name,(waiting?this.uiWhen(c.NextTribute):force?"强制索取":this.uiWhen(c.NextTribute)),body,icon);
+    r.clocks <- this.tributeClocks(c,key!="military");
     this.uiButton(r,force?"强制索取":"领取贡赋",@() F.atCourt() && F.tribute(key,"",force),
         body+(force?"\n信用度 −8，威慑度 +10。强制索取冷却 15 天。":"\n下一次贡赋推迟至第 "+(d+15)+" 天。"),why,h);
 };

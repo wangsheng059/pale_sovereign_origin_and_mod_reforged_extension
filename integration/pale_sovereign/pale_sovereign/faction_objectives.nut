@@ -1,10 +1,10 @@
 local S=::PaleSovereign,F=S.FH;
 F.ObjectiveDefs <- {
-    banner=["家族战旗","守军及后续援军各进行一次决心 −15 的士气检定。","fh_city_north"],
-    roost=["鹰巢信标","后续飞骑推迟两回合入场。","fh_north_0"],
-    powder=["火药车","迫击炮停止新一轮射击。相邻所有单位承受 15–25 点爆炸伤害。","cart_southern_tactical"],
-    brood=["育卵巢","阻止大萨满召唤蝠群，后续蝠骑推迟两回合入场。","fh_court_2"],
-    altar=["圣火主祭坛","圣域不再提供对亡灵的额外伤害。","tactical_pale_crusader_altar_bottom"]
+    banner=["家族战旗","守军及后续援军各进行一次决心 −15 的士气检定。","fh_staff"],
+    roost=["鹰巢信标","后续飞骑推迟两回合入场。","fh_beacon_north"],
+    powder=["火药车","迫击炮停止新一轮射击。相邻所有单位承受 15–25 点爆炸伤害。","fh_powder"],
+    brood=["育卵巢","阻止大萨满召唤蝠群，后续蝠骑推迟两回合入场。","fh_brood"],
+    altar=["圣火主祭坛","圣域不再提供对亡灵的额外伤害。","fh_altar"]
 };
 F.brokenObjective <- function(key)
 {
@@ -27,7 +27,7 @@ F.addObjective <- function(b,key,tile,h,existing=false)
         local num=::World.FactionManager.getFaction(h.Original).getBanner(), id="faction_banner_"+(num<10?"0":"")+num;
         if (::doesBrushExist(id)) brush=id;
     }
-    if (key=="roost" && h.Kind=="south") brush="fh_south_0";
+    if (key=="roost" && h.Kind=="south") brush="fh_beacon_south";
     if (!existing)
     {
         if (!::doesBrushExist(brush)) return false;
@@ -35,7 +35,8 @@ F.addObjective <- function(b,key,tile,h,existing=false)
         if (obj==null || ::MSU.isNull(obj)) return false;
         obj.configure(row[0],row[1],brush);
     }
-    b.Objectives[key] <- {Key=key,Tile=tile,Broken=false};
+    local art=key=="roost"?(h.Kind=="south"?"beacon_south":"beacon_north"):key;
+    b.Objectives[key] <- {Key=key,Tile=tile,Broken=false,Brush=brush,Art=art};
     return true;
 };
 F.installObjectives <- function(b)
@@ -93,6 +94,26 @@ F.shakeGuard <- function(a)
         a.checkMorale(-1,-15);
     }
 };
+// A detail has no actor, collision or corpse. Its lifetime is the current map.
+F.objectiveDebris <- function(o)
+{
+    local tile=o.Tile;
+    tile.spawnDetail("fh_ruin_"+o.Art,0,false);
+    if (!S.Flight.isFXEnabled() || !tile.IsVisibleForPlayer) return;
+    local color=::createColor("ffffff");
+    local flash=function(brush,y,scale,delay,life)
+    {
+        ::Tactical.spawnSpriteEffect(brush,color,tile,0,y,0.35,scale,delay,55,life);
+    };
+    if (o.Key=="banner")
+    {
+        flash(o.Brush,-28,0.78,0,165);
+        return;
+    }
+    if (o.Key=="brood") { flash("fh_fx_silk",2,1.03,0,295); return; }
+    if (o.Key=="powder") flash("fh_fx_blast",0,1.0,0,185);
+    flash("fh_fx_wisps",6,o.Key=="altar"?0.68:0.92,o.Key=="powder"?125:0,390);
+};
 F.breakObjective <- function(actor,tile,skill)
 {
     local o=this.objectiveAt(tile), b=this.Active;
@@ -100,6 +121,7 @@ F.breakObjective <- function(actor,tile,skill)
         ::Math.abs(actor.getTile().Level-tile.Level)>1) return false;
     o.Broken=true;
     tile.removeObject();
+    this.objectiveDebris(o);
     ::Tactical.EventLog.log(actor.getName()+"破坏了"+this.ObjectiveDefs[o.Key][0]+"。");
     if (o.Key=="banner") foreach (ptr in b.Actors) this.shakeGuard(ptr.get());
     if (o.Key=="roost" || o.Key=="brood")

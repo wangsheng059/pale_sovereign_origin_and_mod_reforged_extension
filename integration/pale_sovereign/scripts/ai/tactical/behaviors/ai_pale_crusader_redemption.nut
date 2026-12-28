@@ -35,6 +35,14 @@ this.ai_pale_crusader_redemption <- ::inherit("scripts/ai/tactical/behavior", {
                 continue;
             local missing = a.getHitpointsMax() - a.getHitpoints();
             local score = missing * 1.5 + a.getXPValue() * 0.12;
+            if (_entity.getFlags().has("PaleCrusaderBoss"))
+            {
+                local exposed=tile.hasZoneOfControlOtherThan(a.getAlliedFactions());
+                if (a.getHitpointsPct()<=0.30 && exposed) score+=135;
+                if (a.getHitpoints()<=32) score+=80;
+                if (!a.isTurnDone() && a.getFatiguePct()>0.75) score+=25;
+                if (a.getSkills().hasSkill("effects.spider_poison") || a.getSkills().hasSkill("effects.goblin_poison")) score+=35;
+            }
             if (a.getSkills().hasSkill("effects.bleeding") || a.getSkills().hasSkill("effects.poison"))
                 score += 35.0;
             if (score > bestScore)
@@ -47,7 +55,7 @@ this.ai_pale_crusader_redemption <- ::inherit("scripts/ai/tactical/behavior", {
             return ::Const.AI.Behavior.Score.Zero;
 
         this.m.TargetTile = bestTile;
-        return ::Const.AI.Behavior.Score.PaleCrusaderRedemption * this.getProperties().BehaviorMult[this.m.ID] * this.getFatigueScoreMult(this.m.Skill);
+        return (_entity.getFlags().has("PaleCrusaderBoss") && bestScore>=220?1.7:1.0) * ::Const.AI.Behavior.Score.PaleCrusaderRedemption * this.getProperties().BehaviorMult[this.m.ID] * this.getFatigueScoreMult(this.m.Skill);
     }
 
     function onExecute( _entity )

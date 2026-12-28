@@ -4,7 +4,7 @@ this.fh_sabotage <- ::inherit("scripts/skills/skill",{
     {
         this.m.ID="actives.fh_sabotage";
         this.m.Name="破坏工事"; this.m.Description="破坏相邻的守军设施。无需命中检定。";
-        this.m.Icon="skills/pale_fh_marshal_rally.png"; this.m.IconDisabled="skills/pale_fh_marshal_rally_sw.png";
+        this.m.Icon="skills/fh_sabotage.png"; this.m.IconDisabled="skills/fh_sabotage_sw.png";
         this.m.Type=::Const.SkillType.Active; this.m.Order=::Const.SkillOrder.UtilityTargeted;
         this.m.IsActive=true; this.m.IsTargeted=true; this.m.IsAttack=false; this.m.IsTargetingActor=false;
         this.m.IsUsingHitchance=false; this.m.IsSerialized=false; this.m.IsVisibleTileNeeded=false;
@@ -17,7 +17,9 @@ this.fh_sabotage <- ::inherit("scripts/skills/skill",{
         if (f.Active!=null && "Objectives" in f.Active) foreach(o in f.Active.Objectives) if (!o.Broken)
         {
             local row=f.ObjectiveDefs[o.Key];
-            ret.push({id=20,type="text",icon="ui/icons/"+(o.Key=="powder"?"warning":"special")+".png",text=row[0]+"　"+row[1]});
+            local icon="ui/fh/"+(o.Key=="banner"?"staff":o.Art)+".png";
+            local reason=o.Key=="powder"?"[color=#8c2415]"+row[1]+"[/color]":row[1];
+            ret.push({id=20+ret.len(),type="text",icon=icon,text="[b]"+row[0]+"[/b]　"+reason});
         }
         return ret;
     }

@@ -156,18 +156,27 @@ F.addSignal <- function( m,n )
     local h=this.getHub(n.Hub), stale=this.D.Day>n.Until, alarm=n.Key=="warning" || n.Key=="distress";
     local title=n.Key in this.NewsText?this.NewsText[n.Key]:"战区消息";
     local who=n.Source, where=known?n.Target:"边境";
-    local body="来源　"+who+"，第 "+n.Day+" 天\n"+(stale?"已过期":"已确认")+"　"+where+"\n";
+    local body="第 "+n.Day+" 天"+(where==who?"":" · "+who)+(stale?" · 已过期":"")+"\n";
     if (n.Key=="warning") body+="预计第 "+n.Until+" 天出发。警戒补给线，考虑先袭击军械或空骑设施。";
     else if (n.Key=="vengeance" || n.Key=="change" || n.Key=="trader") body+=n.Mission;
-    else if (n.Key=="distress") body+="求援截止第 "+n.Until+" 天。可在合同页核对目标。";
+    else if (n.Key=="distress") body+="求援截止第 "+n.Until+" 天。可在王庭议事厅核对受袭分巢。";
     else if (n.Key=="tournament") body+="第 "+n.Until+" 天换届，可在主办地登记出战名单。";
     else body+="消息有效至第 "+n.Until+" 天。请核对战报与最近一次目击。";
     local r=this.uiLine(m,n.UID,title+" · "+where,(stale?"已过期":who)+"　"+this.uiWhen(n.Until),body,stale?"expired":alarm?"threat":"intel",known?this.travelDist(loc):9999,n.Until,who);
+    if (!stale && ["trader","change","vengeance","distress"].find(n.Key)!=null) r.icon=n.Key;
+    if (["trader","vengeance","distress"].find(n.Key)!=null) r.art=this.uiArt(n.Key);
+    if (n.Key=="change" && !stale)
+    {
+        local source=this.getHub(n.ActionUID);
+        if (source!=null && source.Kind=="north") r.icon="deserters";
+        if (source!=null && source.Kind=="court") r.icon="strays";
+    }
+    if (n.Key=="trader" && known && !stale) this.uiButton(r,"查看行商",@() F.windowPage("sites","据点与设施","",n.Hub));
     r.highlight=alarm && !stale;
     if (!stale && known) this.uiLocate(r,loc.getTile());
     if (!stale && h!=null && this.uiKnown(h)) this.uiLink(r,"查看补给线","facilities",h.UID,h);
     if (n.Key=="tournament") this.uiLink(r,"比武与御苑","games");
-    if (n.Key=="distress") this.uiLink(r,"查看求援","jobs");
+    if (n.Key=="distress" && !stale) this.uiButton(r,"王庭求援",@() F.windowPage("order","王庭议事","court","tribute"));
 };
 B.news <- function( m,w )
 {
@@ -261,14 +270,17 @@ F.uiSitesRow <- function( m,h )
     local trader=s.getFlags().getAsInt("FH_TraderUntil");
     if (own && S.conquestSpec(s).Capital && s.getFlags().has("FH_StableFrom") && this.D.Day>=s.getFlags().getAsInt("FH_StableFrom")+10)
         desc+=h.Kind=="court"?"\n巢都已稳固。":"\n亡灵驻防　守城战增援 2 名古代亡灵。";
-    desc+=this.commanderInfo(h);
+    local commanders=this.commanderInfo(h);
     local loc=this.travelDist(s), row=this.uiLine(m,h.UID,h.Name,state+" · 距离 "+loc+" 格",desc,this.siteIcon(h),loc,99999,this.SideNames[h.Kind]);
+    if (commanders!="") row.commanders <- commanders;
     if (h.Kind!="holy") row.art=this.uiArt(h.Kind+(::World.getTime().IsDaytime?"_day":"_night"));
     this.uiLocate(row,s.getTile());
     this.uiLink(row,"设施","facilities",h.UID,h);
     if (own && trader>this.D.Day && s.getFlags().get("FH_TradeUsed")!=true && h.Kind in this.traderStock && S.conquestSpec(s).Capital)
     {
         local stock=this.traderStock[h.Kind];
+        row.market <- stock[1]+" ×"+stock[2]+"　350 克朗\n第 "+trader+" 天离开";
+        row.art=this.uiArt("trader");
         this.uiButton(row,"行商交易",@() F.capitalTrade(h,s,trader),stock[1]+" ×"+stock[2]+"，350 克朗。第 "+trader+" 天离开。",
             h.Siege?"围城中无法交易。":loc>1?"请靠近至 1 格。" : ::World.Assets.getMoney()<350?"克朗不足。":"",h);
     }
@@ -379,7 +391,7 @@ F.uiScheme <- function( m,p,key )
 {
     local d=this.Tricks[key], h=this.of(p), until=key=="scout"?3:5, caption=d[0];
     local hint=key=="scout"?"清点队伍的战斗员、骑兵、空军和冠军。":"5 天内与目标的第一次战斗生效。目标被第三方击破可退还 75% 费用。";
-    local r=this.uiLine(m,key,caption,d[1]+" 克朗 · 冷却 "+d[2]+" 天",p.getName()+"\n"+hint+"\n有效期 "+until+" 天。",({scout="scout",toxin="toxins",saddle="cut_saddle",both="sabotage"})[key]);
+    local r=this.uiLine(m,key,caption,d[1]+" 克朗 · 冷却 "+d[2]+" 天",p.getName()+"\n"+hint+"\n有效期 "+until+" 天。",({scout="scouting",toxin="toxins",saddle="cut_saddle",both="sabotage"})[key]);
     local pid=p.getID(),owner=p.getFaction();
     this.uiButton(r,"委托王庭",@() F.entity(pid)!=null && F.entity(pid).getFaction()==owner && F.trickTarget(F.entity(pid)) && F.payTrick(F.entity(pid),key),
         p.getName()+"\n"+this.uiCash(d[1],hint+"冷却 "+d[2]+" 天。"),this.trickBlock(p,key),h);

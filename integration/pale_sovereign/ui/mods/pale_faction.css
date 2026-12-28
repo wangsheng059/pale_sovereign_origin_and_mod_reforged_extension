@@ -98,7 +98,7 @@
 .fh-copy, .fh-caption { font-size: 1.8rem; color: #e6d7bc; line-height: 2.78rem; white-space: pre-wrap; word-wrap: break-word; padding: 0 0.3rem 0.8rem; }
 /* Leave a full CJK glyph of clearance inside Coherent's scroll clip. */
 .fh-details .fh-copy, .fh-details .fh-caption, .fh-details .fh-subject {
-    width: auto; margin-right: 2.4rem; word-break: break-all; overflow-wrap: break-word;
+    width: 92%; margin-right: 0; word-break: break-all; overflow-wrap: break-word;
 }
 .fh-caption { color: #e3c48b; }
 .fh-meter { margin-bottom: 0.9rem; height: 0.8rem; background: #110f09; border: 1px solid #614c31; }
@@ -127,3 +127,17 @@
 .fh-cancel { left: 9.5rem; }
 .fh-accept { right: 9.5rem; }
 .fh-waiting [data-do] { pointer-events: none; }
+
+.fh-details .fh-board {
+    position:relative; padding:.6rem .6rem .6rem 6.5rem; margin:.3rem 0 1rem;
+    border-top:.1rem solid #86603a; border-bottom:.1rem solid #694522;
+    color:#ecd9b4; font-size:1.62rem; line-height:2.5rem; min-height:6.5rem;
+    background:rgba(16,10,4,.46); word-wrap:break-word; white-space:pre-line;
+}
+.fh-board b { color:#f6cd80; }
+.fh-details .fh-board .fh-icon { position:absolute; top:.55rem; left:.5rem; width:5.2rem; height:5.2rem; }
+.fh-details .fh-merchant { padding-left:10rem; min-height:9rem; }
+.fh-details .fh-merchant .fh-icon { width:9rem; height:7.72rem; }
+.fh-details .fh-chronicle { line-height:4rem; min-height:5.2rem; padding-left:5.6rem; }
+.fh-details .fh-chronicle .fh-icon { height:4rem; width:4rem; }
+.fh-narrow .fh-details .fh-copy, .fh-narrow .fh-details .fh-board { clear:both; }

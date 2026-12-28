@@ -38,6 +38,11 @@ this.ai_pale_crusader_inspiration <- ::inherit("scripts/ai/tactical/behavior", {
             if (fatPct < 0.45 && !lowMorale)
                 continue;
             local score = fatPct * 80.0 + (lowMorale ? 45.0 : 0.0) + a.getBaseProperties().MeleeSkill * 0.3;
+            if (_entity.getFlags().has("PaleCrusaderBoss"))
+            {
+                if (lowMorale && tile.hasZoneOfControlOtherThan(a.getAlliedFactions())) score+=48;
+                if (!a.isTurnDone() && !a.getCurrentProperties().IsStunned && fatPct>=0.70) score+=34;
+            }
             if (score > bestScore)
             {
                 bestScore = score;

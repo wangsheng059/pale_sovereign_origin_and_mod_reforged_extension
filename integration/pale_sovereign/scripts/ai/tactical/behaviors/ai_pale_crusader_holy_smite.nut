@@ -38,6 +38,11 @@ this.ai_pale_crusader_holy_smite <- ::inherit("scripts/ai/tactical/behavior", {
             local score = this.queryTargetValue(_entity, t, this.m.Skill) * 100.0;
             if (::PaleSovereign.isUndeadTarget(t))
                 score += 45.0;
+            if (_entity.getFlags().has("PaleCrusaderBoss"))
+            {
+                if (t.getHitpoints()<=(::PaleSovereign.isUndeadTarget(t)?20:16)) score+=55;
+                if (!t.isTurnDone() && !t.getCurrentProperties().IsStunned && !t.getSkills().hasSkill("effects.staggered")) score+=29;
+            }
             if (score > bestScore)
             {
                 bestScore = score;

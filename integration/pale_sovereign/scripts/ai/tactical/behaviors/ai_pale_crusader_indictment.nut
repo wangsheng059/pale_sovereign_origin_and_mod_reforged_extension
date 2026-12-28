@@ -53,8 +53,16 @@ this.ai_pale_crusader_indictment <- ::inherit("scripts/ai/tactical/behavior", {
         local mh = _entity.getMainhandItem();
         if (mh != null && mh.isItemType(::Const.Items.ItemType.RangedWeapon))
         {
-            local loaded = !("isLoaded" in mh) || mh.isLoaded();
-            local apNeeded = loaded ? 3 : 6;
+            local loaded=true;
+            try { loaded=mh.isLoaded(); } catch(ignored) {}
+            local apNeeded=loaded?3:6;
+            if (_entity.getFlags().has("PaleCrusaderBoss") && !loaded)
+            {
+                local ammo=_entity.getItems().getItemAtSlot(::Const.ItemSlot.Ammo);
+                local reload=_entity.getSkills().getSkillByID("actives.reload_bolt");
+                if (ammo==null || ammo.getAmmo()<=0 || reload==null || !reload.isUsable() || !reload.isAffordable()) apNeeded=999;
+                else apNeeded=reload.getActionPointCost()+3;
+            }
             local maxR = mh.getRangeMax();
             if (_entity.getActionPoints() >= apNeeded && dist <= maxR && myTile.hasLineOfSightTo(tTile, _entity.getCurrentProperties().getVision()))
                 return 2; // Direct personal shot ready!
@@ -65,8 +73,17 @@ this.ai_pale_crusader_indictment <- ::inherit("scripts/ai/tactical/behavior", {
         {
             if (a == null || ::MSU.isNull(a) || !a.isAlive() || a.isDying() || ::MSU.isEqual(a, _entity) || !a.isPlacedOnMap())
                 continue;
-            if (a.getTile().getDistanceTo(tTile) <= 6)
-                return 1;
+            local d=a.getTile().getDistanceTo(tTile);
+            if (_entity.getFlags().has("PaleCrusaderBoss"))
+            {
+                if (a.getCurrentProperties().IsStunned || a.getMoraleState()==::Const.MoraleState.Fleeing) continue;
+                if (d==1 && ::PaleSovereign.Flight.isAirborne(a)==::PaleSovereign.Flight.isAirborne(_target)) return 1;
+                local w=a.getMainhandItem();
+                if (w!=null && a.isArmedWithRangedWeapon() && d<=w.getRangeMax() &&
+                    a.getTile().hasLineOfSightTo(tTile,a.getCurrentProperties().getVision())) return 1;
+                if (!a.isTurnDone() && d<=3 && ::PaleSovereign.Mounts.isMounted(a)) return 1;
+            }
+            else if (d<=6) return 1;
         }
         return 0;
     }

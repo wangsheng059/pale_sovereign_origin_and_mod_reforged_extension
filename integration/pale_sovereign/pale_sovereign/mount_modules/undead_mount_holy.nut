@@ -22,7 +22,7 @@ M.getHolyMountMult <- function( _actor, _state, _skill, _hitInfo )
         return mult;
     // 活人骑着亡灵坐骑：光环与祝圣骑枪冲锋的对亡灵加成也只算在坐骑头上
     local aura = attacker.getSkills().getSkillByID("effects.pale_crusader_aura_receiver");
-    if (aura != null && aura.m.ActiveTier > 0)
+    if (aura != null && aura.m.ActiveTier > 0 && !aura.isAltarLost())
         mult *= aura.m.ActiveTier == 4 ? 1.15 : 1.10;
     local charge = this.Battle != null ? this.Battle.Charge : null;
     if (blessed && this.isLance(weapon) && charge != null && charge.Phase == "weapon" && ::MSU.isEqual(charge.Rider, attacker))

@@ -16,7 +16,7 @@ F.spawnStragglers <- function(h,origin)
     p.setName(north?"溃散的家族逃兵":"失巢蛛狼群");
     p.setDescription(north?"失去主堡的军士和强盗结伴劫掠。":"从王庭逃出的巨蛛和座狼在废墟附近捕猎。");
     p.setFaction(fac.getID());
-    p.getSprite("body").setBrush(north?"figure_bandit_01":"fh_party_nest");
+    p.getSprite("body").setBrush(north?"fh_party_deserters":"fh_party_strays");
     foreach (entry in names) for (local i=0;i<entry[1];++i)
         ::Const.World.Common.addTroop(p,{Type=::Const.World.Spawn.Troops[entry[0]]},false,0);
     p.updateStrength();

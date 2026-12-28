@@ -80,7 +80,7 @@ F.assaultPreview <- function( h )
     local out="固定守军 "+guard+" 人";
     if (extra>0) out+="，圣廷外援 "+extra+" 人";
     else if (h.Kind=="north") out+="，无驻扎的圣廷外援";
-    return out+"。首波最多 "+plan.First+" 人，预计 "+waves+" 波。";
+    return out+"。\n首波最多 "+plan.First+" 人，预计 "+waves+" 波。";
 };
 F.localDestination <- function( h, patrol=false )
 {

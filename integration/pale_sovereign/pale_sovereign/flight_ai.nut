@@ -1086,6 +1086,15 @@ FAI.findBestEagleMarkOption <- function( _behavior, _actor, _enemies, _failedKey
             val += 0.30;
         if (F.isSoloFlyer(_actor))
             val += this.markSupport(_actor, foe);
+        if (_actor.getSkills().hasSkill("effects.pale_fh_eagle_snipe") && selfRanged)
+        {
+            local ammo=_actor.getItems().getItemAtSlot(::Const.ItemSlot.Ammo);
+            local weapon=_actor.getMainhandItem();
+            if (ammo==null || ammo.getAmmo()<=0 || weapon==null || d>weapon.getRangeMax() ||
+                !origin.hasLineOfSightTo(ft,_actor.getCurrentProperties().getVision())) val*=0.50;
+            else if (_actor.getActionPoints()>=skill.getActionPointCost()+4)
+                val+=0.52+(!foe.isTurnDone()?0.18:0.0)+(foe.getHitpoints()<=55?0.24:0.0);
+        }
         if (selfRanged && _actor.getActionPoints() >= skill.getActionPointCost() + 4)
             val += 0.35; // 2 AP mark + immediate ranged shot in the same turn!
         if (foe.getMoraleState() == ::Const.MoraleState.Fleeing)
@@ -1835,6 +1844,14 @@ FAI.evaluateFlyingRiderFlightLayer <- function( _behavior, _actor, _role, _curre
                                     local rank = ramDmg * 0.03 + pTier * 0.55 + (1.0 - foe.getHitpointsPct()) * 0.80
                                         + (allyNear ? 0.35 : 0.0) - ::Math.max(0, crowd - 1) * 0.45
                                         - (pl.Brace ? 0.65 : 0.0) - (sc.StepTile != null ? 0.20 : 0.0);
+                                    if (_actor.getFlags().has("FH_Boss") || _actor.getFlags().has("PaleCrusaderBoss"))
+                                    {
+                                        if (!allyNear && crowd>=3 && ramDmg<foe.getHitpoints()) continue;
+                                        rank+=allyNear?0.38:0.0;
+                                        rank-=pl.Hazard*0.70;
+                                        if (AI.isHighValueBackliner(foe) && !foe.isTurnDone()) rank+=0.43;
+                                        if (_actor.getSkills().hasSkill("effects.pale_fh_aerie_dive") && !foe.getSkills().hasSkill("effects.staggered")) rank+=0.26;
+                                    }
                                     if (rank > bestDirectRank2)
                                     {
                                         bestDirectRank2 = rank;
@@ -3156,6 +3173,13 @@ mod.hook("scripts/ai/tactical/behavior", function(q)
         if (score <= 0.0)
             return score;
 
+        if (_skill!=null && _skill.isAttack() && _skill.isRanged() && actor.getFlags().has("FH_Boss"))
+        {
+            if (target.getSkills().hasSkill(F.EagleMarkedID) && actor.getSkills().hasSkill("effects.pale_fh_eagle_snipe"))
+                score*=1.48;
+            if (target.getHitpoints()<=35 && !target.isTurnDone()) score*=1.22;
+            if (target.getMoraleState()==::Const.MoraleState.Fleeing) score*=0.65;
+        }
         // 1. Net / Spider Web Anti-Air Priority: crashing an airborne flyer deals 50% Full pierce damage + grounded root!
         if (_skill != null && targetAir)
         {

@@ -99,55 +99,141 @@ F.addBehavior <- function( a )
     if (agent != null && !::MSU.isNull(agent) && agent.getBehavior(::Const.AI.Behavior.ID.FH_Special) == null)
         agent.addBehavior(::new("scripts/ai/tactical/behaviors/ai_fh_special"));
 };
-F.bestSkill <- function( a, opponents )
+// Evaluate only currently seen opponents. Reuse a short per-evaluation
+// snapshot for order coverage, melee pressure and swarm footprints.
+F.bossThreats <- function(a,opponents)
 {
-    local self = a.getTile(), sk = a.getSkills(), best = null, points = 0;
-    foreach (id in ["actives.pale_fh_marshal_rally","actives.pale_fh_vizier_decree"])
+    local foes=[],seen={}, here=a.getTile();
+    foreach(row in opponents)
     {
-        local order=sk.getSkillByID(id);
-        if(order==null || !order.isUsable() || !order.isAffordable() || opponents.len()==0) continue;
-        local n=order.allies(a).len();
-        if(n>=2 || n==1 && a.getHitpointsPct()<0.5) return {Skill=order,Target=self,Score=220+10*n};
+        local foe=M.AI.unwrap(row.Actor);
+        if (!M.AI.isEntityValid(foe) || a.isAlliedWith(foe) || foe.getID() in seen) continue;
+        local tile=foe.getTile();
+        if (!M.AI.isTileVisibleForAI(a,tile)) continue;
+        seen[foe.getID()] <- true;
+        local d=here.getDistanceTo(tile), prop=foe.getCurrentProperties();
+        local active=!prop.IsStunned && foe.getMoraleState()!=::Const.MoraleState.Fleeing;
+        foes.push({Actor=foe,Tile=tile,Dist=d,AliveTarget=!S.isUndeadTarget(foe),
+            Ready=active && !foe.isTurnDone(),Danger=active,Back=M.AI.isHighValueBackliner(foe),
+            Air=S.Flight.isAirborne(foe), Mounted=M.isMounted(foe)});
     }
-    foreach (id in ["pale_court_mist","pale_bat_tide","pale_dark_swarm","pale_giant_spider_bite","pale_giant_spider_web"])
+    return foes;
+};
+F.orderScore <- function(a,order,foes,north)
+{
+    local useful=0, weight=0, urgent=0;
+    local status=north?"effects.pale_fh_marshal_rally":"effects.pale_fh_vizier_decree";
+    foreach(ally in order.allies(a))
     {
-        local skill = sk.getSkillByID("actives." + id);
-        if (skill == null || !skill.isUsable() || !skill.isAffordable()) continue;
-        if (id == "pale_court_mist")
+        if (ally.getCurrentProperties().IsStunned || ally.getSkills().hasSkill(status)) continue;
+        local shaken=ally.getMoraleState()!=::Const.MoraleState.Ignore && ally.getMoraleState()<::Const.MoraleState.Steady;
+        if (!north && (ally.isArmedWithRangedWeapon() || ally.getMoraleState()==::Const.MoraleState.Fleeing)) continue;
+        local frontline=false, imminent=false;
+        foreach(f in foes)
         {
-            local count = 0, atRisk = 0;
-            foreach (ally in ::Tactical.Entities.getInstancesOfFaction(a.getFaction()))
-            {
-                if (!this.mistAlly(a,ally) || ally.getID() == a.getID()) continue;
-                ++count;
-                foreach (row in opponents)
-                {
-                    local other = row.Actor;
-                    if (other == null || ::MSU.isNull(other) || !other.isAlive() || !other.isPlacedOnMap() || !M.isMounted(other)) continue;
-                    if (other.getSkills().hasSkill(M.ChargeID) && ally.getTile().getDistanceTo(other.getTile()) <= 6) { ++atRisk; break; }
-                }
-            }
-            if (count>=4 || atRisk>=2) return { Skill=skill, Target=self, Score=265 };
+            if (!f.Danger) continue;
+            local d=ally.getTile().getDistanceTo(f.Tile);
+            if (d<=2 || d<=4 && (north?f.Mounted:M.isMounted(ally))) frontline=true;
+            if (d<=2 && (north?f.Ready:!ally.isTurnDone())) { imminent=true; break; }
+        }
+        if (!frontline && !(north && shaken)) continue;
+        ++useful;
+        if (north && shaken) ++urgent;
+        weight+=imminent?37:19;
+        if (north && ally.getHitpointsPct()<0.4) weight+=12;
+    }
+    if (!urgent && useful<2) return 0;
+    return 102+::Math.min(152,weight)+::Math.min(75,urgent*35);
+};
+F.bestSkill <- function(a,opponents,foes=null)
+{
+    if (foes==null) foes=this.bossThreats(a,opponents);
+    if (!foes.len()) return null;
+    local here=a.getTile(), sk=a.getSkills(), best=null, nearest=999, engaged=0;
+    foreach(f in foes) if(f.Danger)
+    {
+        nearest=::Math.min(nearest,f.Dist);
+        if(f.Dist==1 && f.Air==S.Flight.isAirborne(a)) ++engaged;
+    }
+    local offer=function(skill,tile,score)
+    {
+        if (score<=0 || best!=null && best.Score>=score) return;
+        best={Skill=skill,Target=tile,Score=score,TargetID=tile.IsOccupiedByActor?tile.getEntity().getID():-1};
+    };
+    foreach (key in ["fh_marshal_rally","fh_vizier_decree","court_mist","bat_tide","dark_swarm","giant_spider_bite","giant_spider_web"])
+    {
+        local skill=sk.getSkillByID("actives.pale_"+key);
+        if (skill==null || !skill.isUsable() || !skill.isAffordable()) continue;
+        if (key=="fh_marshal_rally" || key=="fh_vizier_decree")
+        {
+            local score=this.orderScore(a,skill,foes,key=="fh_marshal_rally");
+            if (engaged>0 && a.getActionPoints()-skill.getActionPointCost()<4) score-=48;
+            offer(skill,here,score);
             continue;
         }
-        if (id == "pale_bat_tide" && opponents.len()>0) return { Skill=skill, Target=self, Score=240 };
-        foreach (row in opponents)
+        if (key=="court_mist")
         {
-            local target = row.Actor;
-            if (target == null || ::MSU.isNull(target) || !target.isAlive() || !target.isPlacedOnMap() || a.isAlliedWith(target)) continue;
-            local tile = target.getTile(), distance = self.getDistanceTo(tile);
-            if (distance<skill.getMinRange() || distance>skill.getMaxRange() || !skill.onVerifyTarget(self,tile)) continue;
-            local score = 100;
-            if (id == "pale_dark_swarm")
+            local pressure=0;
+            foreach (ally in ::Tactical.Entities.getInstancesOfFaction(a.getFaction()))
             {
-                foreach (v in opponents)
-                    if (v.Actor != null && !::MSU.isNull(v.Actor) && v.Actor.isAlive() && v.Actor.isPlacedOnMap()
-                        && !S.isUndeadTarget(v.Actor) && v.Actor.getTile().getDistanceTo(tile)<=1) score += 42;
+                if (!this.mistAlly(a,ally) || ally.getSkills().hasSkill("effects.pale_mist_aura")) continue;
+                local risk=0;
+                foreach(f in foes)
+                {
+                    if (!f.Danger) continue;
+                    local d=ally.getTile().getDistanceTo(f.Tile);
+                    if (d<=2 || f.Mounted && d<=5 || f.Back && d<=6)
+                        risk=::Math.max(risk,(f.Ready?35:21)+(d==1?12:0));
+                }
+                pressure+=risk;
+                if (pressure>=160) break;
             }
-            if (id == "pale_giant_spider_bite") score=175+(target.getHitpoints()<50 ? 45 : 0);
-            if (id == "pale_giant_spider_web") score=121+(S.Flight.isAirborne(target) ? 85 : 0)+(M.isMounted(target) ? 35 : 0);
-            if (score > points) { best = { Skill=skill, Target=tile, Score=score }; points=score; }
+            if (pressure>=55 || engaged>0 && a.getHitpointsPct()<0.45) offer(skill,here,120+::Math.min(160,pressure));
+            continue;
+        }
+        if (key=="bat_tide")
+        {
+            if (nearest>7 || engaged>=2) continue;
+            local count=::Math.min(this.summonTiles(a).len(),::Math.min(2,::Math.min(4-this.batCount(),this.Active.BatReserve-this.Active.BatUsed)));
+            if(count>0) offer(skill,here,102+count*48+(nearest>=3?16:0)-engaged*48);
+            continue;
+        }
+        foreach(f in foes)
+        {
+            if (f.Dist<skill.getMinRange() || f.Dist>skill.getMaxRange() || !skill.isUsableOn(f.Tile)) continue;
+            if (key=="dark_swarm")
+            {
+                if (!f.AliveTarget) continue;
+                local value=0;
+                foreach(v in foes)
+                {
+                    if (!v.AliveTarget || !v.Danger || v.Tile.getDistanceTo(f.Tile)>1 ||
+                        v.Actor.getSkills().hasSkill("effects.pale_arch_swarm")) continue;
+                    value+=(v.Ready?61:32)+(v.Back || v.Mounted?17:0)+(v.Dist<=2?19:0);
+                }
+                if (value>0) offer(skill,f.Tile,74+value);
+            }
+            else if (key=="giant_spider_bite") offer(skill,f.Tile,175+(f.Actor.getHitpoints()<50?45:0));
+            else if (!f.Actor.getCurrentProperties().IsRooted) offer(skill,f.Tile,121+(f.Air?85:0)+(f.Mounted?35:0));
         }
     }
     return best;
+};
+F.commandPlan <- function(a,opponents)
+{
+    local foes=this.bossThreats(a,opponents);
+    if (!foes.len()) return null;
+    local skill=a.getActionPoints()>=4?this.bestSkill(a,opponents,foes):null;
+    local swap=this.planBossSwap(a,foes);
+    if (swap!=null && (skill==null || swap.Score>skill.Score)) return swap;
+    if (skill==null || !a.getFlags().has("FH_Boss")) return skill;
+    // Do not spend the last attack on an optional order when a legal
+    // weapon strike can remove an immediate threat.
+    local swing=M.AI.previewSwing(a);
+    if (swing!=null && swing.isUsable() && swing.isAffordable() &&
+        a.getActionPoints()<swing.getActionPointCost()+skill.Skill.getActionPointCost())
+        foreach(f in foes)
+            if (f.Danger && f.Dist<=swing.getMaxRange() && f.Actor.getHitpoints()<=65 &&
+                swing.isUsableOn(f.Tile) && M.AI.getKillChance(a,swing,f.Actor)>=0.55) return null;
+    return skill;
 };

@@ -119,8 +119,12 @@ A.beastStrike <- function( actor, skill, foe )
     }
     else if (sid == "actives.pale_gryphon_claw" && F.isAirborne(foe))
         val += foe.getHitpointsPct() <= 0.65 ? 0.48 : 0.20;
-    else if (sid == "actives.pale_flamewing_bite" && foe.getHitpointsPct() < 0.55)
-        val += 0.35;
+    else if (sid == "actives.pale_flamewing_bite")
+    {
+        if (foe.getHitpointsPct()<0.55) val+=0.35;
+        if (blow.Raw>=foe.getHitpoints() && blow.Hit>=0.60 && !foe.isTurnDone()) val+=0.64;
+        if (AI.isHighValueBackliner(foe)) val+=0.24;
+    }
     else if (sid == "actives.pale_wyvern_tail_sting")
         val += this.canPoison(foe) ? 0.66 : -0.45;
     else if (sid == "actives.pale_eagle_scratch")
@@ -681,8 +685,11 @@ A.flameCone <- function( actor, skill, origin, center )
         if (!AI.isEntityValid(u) || u.getID() == actor.getID() || F.isAirborne(u) != air) continue;
         if (u.isAlliedWith(actor)) return 0.0;
         if (!AI.isTileVisibleForAI(actor, tile) || u.getCurrentProperties().IsImmuneToFire) continue;
-        value += 1.0;
-        if (u.getHitpoints() <= 35) value += 0.28;
+        local actionable=!u.getCurrentProperties().IsStunned && u.getMoraleState()!=::Const.MoraleState.Fleeing;
+        value += actionable?1.0:0.52;
+        if (actionable && !u.isTurnDone()) value+=0.16;
+        if (actionable && AI.isHighValueBackliner(u)) value+=0.14;
+        if (u.getHitpoints() <= 35) value += 0.32;
         if (!air && !AI.getTileFireHazard(tile)) value += u.getCurrentProperties().IsRooted ? 0.30 : 0.10;
     }
     return value;
@@ -712,6 +719,8 @@ A.flamewingBreath <- function( behavior, actor, skill, enemies, failed )
     {
         local from = step.Tile, moving = step.AP > 0;
         if (moving && (!F.canHoverAt(from) || !AI.isTileVisibleForAI(actor, from))) continue;
+        local pressure=moving?F.countSameLayerHostilesAtTile(actor,from,true):0;
+        if (moving && pressure>=2) continue;
         foreach (center in centers)
         {
             local dist = from.getDistanceTo(center);
@@ -721,7 +730,7 @@ A.flamewingBreath <- function( behavior, actor, skill, enemies, failed )
             local value = this.flameCone(actor, skill, from, center);
             if (value <= 0.0 || !skill.isUsableOn(center, from)) continue;
             // Move only for a new shot or an extra victim. Re-evaluate the cone on arrival.
-            local score = ::Const.AI.Behavior.Score.Attack * (1.60 + 1.08 * value - step.AP * 0.17);
+            local score = ::Const.AI.Behavior.Score.Attack * (1.60 + 1.08 * value - step.AP * 0.17 - pressure * 0.52);
             if (best != null && score <= best.Score) continue;
             local target = !moving && center.IsOccupiedByActor ? center.getEntity() : null;
             best = {

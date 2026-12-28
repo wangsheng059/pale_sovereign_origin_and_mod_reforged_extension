@@ -1,0 +1,29 @@
+{
+  "generator": "imagegen",
+  "masters": {
+    "icons.png": "c5ea9f2b3f389edcd8d9c76e045a84953afa285bfe4b1cd92c3310cd6de34f36",
+    "panels.png": "efbb45eefab6d0b6fcc5489ab3711f1d1f9a2a55aabb5354cfdc66beca5804ed",
+    "remnant.png": "f66659c3f825563cfd28e322cc0bb242846181936e98d3d3a59415a7b19d1210",
+    "siege.png": "b6afcd1c274efa8623e83274d399128c58875817d78a4c48004940dc89826c3f"
+  },
+  "brushes": [
+    "fh_altar",
+    "fh_beacon_north",
+    "fh_beacon_south",
+    "fh_brood",
+    "fh_fx_blast",
+    "fh_fx_silk",
+    "fh_fx_wisps",
+    "fh_party_deserters",
+    "fh_party_strays",
+    "fh_powder",
+    "fh_ruin_altar",
+    "fh_ruin_banner",
+    "fh_ruin_beacon_north",
+    "fh_ruin_beacon_south",
+    "fh_ruin_brood",
+    "fh_ruin_powder",
+    "fh_sabotage",
+    "fh_staff"
+  ]
+}

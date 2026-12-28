@@ -53,6 +53,7 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                     local a=T.spawnUnit(t.Script,enemy,ar.X+5,ar.Y+3,false);
                     ::Tactical.Entities.setupEntity(a,t);
                     local who=a.getTile().getNextTile(1), foe=T.spawnUnit("scripts/entity/tactical/enemies/bandit_raider",::Const.Faction.Player,who.SquareCoords.X,who.SquareCoords.Y,false);
+                    if(S.Flight.isAirborne(a)) S.Flight.landActor(a,"active");
                     a.setActionPoints(9);
                     local swap=F.planBossSwap(a,[{Actor=foe}]);
                     c.ok(swap!=null && swap.Swap,"close");
