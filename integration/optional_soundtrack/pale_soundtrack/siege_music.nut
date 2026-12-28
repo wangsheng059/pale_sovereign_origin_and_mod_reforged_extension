@@ -19,6 +19,7 @@ registerTrack(B, "SouthernCity", "music/southern_city_siege_boss.ogg");
 registerTrack(B, "GoblinCourt", "music/goblin_court_boss.ogg");
 registerTrack(B, "OrcStronghold", "music/orc_stronghold_boss.ogg");
 registerTrack(B, "UndeadCitadel", "music/undead_citadel_boss.ogg");
+registerTrack(B, "BlackPyramid", "music/black_pyramid_boss.ogg");
 registerTrack(B, "SunkenLibrary", "music/sunken_library_boss.ogg");
 registerTrack(B, "BarbarianStronghold", "music/barbarian_stronghold_boss.ogg");
 registerTrack(B, "NecropolisDefense", "music/necropolis_defense_boss.ogg");
@@ -66,10 +67,12 @@ local function classifyLocationMusic( _loc )
             return B.GoblinCourt;
     } catch (e1) {}
 
-    // Split Sunken Library out from Black Pyramid / Black Monolith / Ancient Undead Citadels.
+    // Split Sunken Library and Black Pyramid out from Black Monolith / Ancient Undead Citadels.
     if (tid.find("sunken_library") != null)
         return B.SunkenLibrary;
-    if (tid.find("black_pyramid") != null || tid.find("monolith") != null || tid.find("undead_necropolis") != null)
+    if (tid.find("black_pyramid") != null)
+        return B.BlackPyramid;
+    if (tid.find("monolith") != null || tid.find("undead_necropolis") != null)
         return B.UndeadCitadel;
 
     // Orc unique stronghold / sea city.
@@ -194,7 +197,9 @@ local function resolveBossMusic( _props )
                 return B.GoblinCourt;
             if (tpl.find("sunken_library") != null)
                 return B.SunkenLibrary;
-            if (tpl.find("black_monolith") != null || tpl.find("black_pyramid") != null)
+            if (tpl.find("black_pyramid") != null)
+                return B.BlackPyramid;
+            if (tpl.find("black_monolith") != null)
                 return B.UndeadCitadel;
         }
     } catch (eT) {}

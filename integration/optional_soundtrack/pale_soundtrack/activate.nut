@@ -1,4 +1,8 @@
-// Loaded by Pale Sovereign before the crusader faction registers its music.
+// Loaded by Pale Sovereign (or standalone) before the crusader faction registers its music.
+if ("__PaleSoundtrackActivated" in ::getroottable())
+    return;
+::__PaleSoundtrackActivated <- true;
+
 local M = ::Const.Music;
 M.CultistTracks <- ["music/davkul_battle_01.ogg", "music/davkul_battle_02.ogg"];
 M.CultistBossTracks <- ["music/davkul_legendary_boss.ogg"];
