@@ -1,0 +1,94 @@
+// Vanilla and Reforged music refresh (22/30 instrumental Lyria 4 tracks completed;
+// remaining 8 worldmap/town tracks deferred due to API monthly spending cap rate limit).
+// Replaces repetitive small pools and misassigned OrientalCityStateTracks;
+// idempotently mixes new tracks into larger battle and overworld pools.
+
+local function setPool( _key, _tracks )
+{
+    if (!(_key in ::Const.Music))
+        ::Const.Music[_key] <- clone _tracks;
+    else
+        ::Const.Music[_key] = clone _tracks;
+}
+
+local function appendUnique( _key, _tracks )
+{
+    if (!(_key in ::Const.Music) || typeof ::Const.Music[_key] != "array")
+    {
+        ::Const.Music[_key] <- clone _tracks;
+        return;
+    }
+    local pool = ::Const.Music[_key];
+    foreach (t in _tracks)
+    {
+        if (pool.find(t) == null)
+            pool.push(t);
+    }
+}
+
+::PaleSovereign.applyVanillaReforgedMusic <- function()
+{
+    // Direct replacements for tiny/repetitive pools and misassigned city-state battle music.
+    setPool("MenuTracks", [
+        "music/menu_theme_01.ogg",
+        "music/menu_theme_02.ogg"
+    ]);
+    setPool("VictoryTracks", [
+        "music/victory_01_new.ogg",
+        "music/victory_02_new.ogg"
+    ]);
+    setPool("DefeatTracks", [
+        "music/defeat_01_new.ogg"
+    ]);
+    setPool("RF_DraugrTracks", [
+        "music/rf_draugr_new_01.ogg",
+        "music/rf_draugr_new_02.ogg"
+    ]);
+    setPool("BeastsTracks", [
+        "music/beasts_new_01.ogg",
+        "music/beasts_new_02.ogg"
+    ]);
+    setPool("OrientalCityStateTracks", [
+        "music/oriental_battle_new_01.ogg",
+        "music/oriental_battle_new_02.ogg"
+    ]);
+
+    // Mix-ins to freshen high-frequency combat and overworld pools.
+    appendUnique("ArenaTracks", [
+        "music/arena_new_01.ogg",
+        "music/arena_new_02.ogg"
+    ]);
+    appendUnique("BanditTracks", [
+        "music/bandits_new_01.ogg",
+        "music/bandits_new_02.ogg"
+    ]);
+    appendUnique("OrientalBanditTracks", [
+        "music/nomads_new_01.ogg",
+        "music/nomads_new_02.ogg"
+    ]);
+    appendUnique("NobleTracks", [
+        "music/noble_new_01.ogg"
+    ]);
+    appendUnique("UndeadTracks", [
+        "music/undead_new_01.ogg"
+    ]);
+    appendUnique("OrcsTracks", [
+        "music/orcs_new_01.ogg"
+    ]);
+    appendUnique("GoblinsTracks", [
+        "music/goblins_new_01.ogg"
+    ]);
+    appendUnique("WorldmapTracks", [
+        "music/worldmap_north_new_01.ogg"
+    ]);
+
+    // Refresh RF Draugr faction reference if already instantiated.
+    try {
+        if ("RF_Draugr" in ::Const.FactionType)
+        {
+            local df = ::World.FactionManager.getFactionOfType(::Const.FactionType.RF_Draugr);
+            if (df != null)
+                df.m.CombatMusic = ::Const.Music.RF_DraugrTracks;
+        }
+    } catch (e) {}
+};
