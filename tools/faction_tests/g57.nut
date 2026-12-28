@@ -92,6 +92,15 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                 c.eq(F.limits(20,100,"north")[1],5,"noble flight slots");
                 c.eq(F.limits(20,100,"north","patrol")[2],11,"combined patrol slots");
                 c.eq(F.limits(20,100,"south","patrol")[2],11,"southern patrol slots");
+                foreach (type in ["NobleHouse","OrientalCityState","OrientalBandits"])
+                {
+                    local owner=::World.FactionManager.getFactionOfType(::Const.FactionType[type]);
+                    local band=::World.spawnEntity("scripts/entity/world/party",world.getPlayer().getTile().Coords);
+                    band.setFaction(owner.getID());
+                    c.eq(E.fieldMountRate(band,1.0),type=="OrientalBandits"?1.0:1.5,"field mount rate "+type);
+                    band.die();
+                }
+                c.eq(E.fieldMountRate(::World.EntityManager.getSettlements()[0],1.0),1.0,"settlements keep garrison rates");
             });
             local ticks=FC.getWorldDays, party=null, fac=::World.FactionManager.getFactionOfType(::Const.FactionType.Beasts);
             T.caseRun(573,"test_573_live_budget",function(c)
