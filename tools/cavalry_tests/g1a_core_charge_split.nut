@@ -247,14 +247,14 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 getItemAtSlot = @(slot) equipped && slot == ::Const.ItemSlot.Body ? 1 : null
             }
         };
-        foreach (row in [[79,false,15],[80,false,30],[149,true,30],[150,true,55],[199,false,30],[200,false,55],
-            [349,true,55],[350,true,125],[699,true,125],[700,true,180],[700,false,55]])
+        foreach (row in [[79,false,15],[80,false,30],[149,true,30],[150,true,60],[199,false,30],[200,false,60],
+            [349,true,60],[350,true,185],[699,true,185],[700,true,270],[700,false,60]])
         {
             attrs.Hitpoints = row[0];
             attrs.IsImmuneToKnockBackAndGrab = row[1];
             c.eq(M.getEntityMass(guest),row[2],"unknown beast at zero reach HP " + row[0] + " immune " + row[1]);
         }
-        foreach (pair in [[1,15],[4,30],[6,55],[9,125],[11,180]])
+        foreach (pair in [[1,15],[4,30],[6,60],[9,185],[11,270]])
         {
             attrs.Reach = pair[0];
             c.eq(M.getEntityMass(guest),pair[1],"live beast reach " + pair[0]);
@@ -267,7 +267,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         c.eq(M.getEntityMass(guest),39,"unrecognized armored human at zero reach");
         equipped = false;
         background = { getID = @() "background.g1a_custom" };
-        foreach (pair in [[0,20],[1,12],[2,20],[3,35],[4,35],[5,55],[7,55],[8,125],[10,180]])
+        foreach (pair in [[0,20],[1,12],[2,20],[3,35],[4,35],[5,60],[7,60],[8,185],[10,270]])
         {
             attrs.Reach = pair[0];
             c.eq(M.getEntityMass(guest),pair[1],"custom background reach " + pair[0]);
@@ -328,11 +328,11 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             local t = M.collisionTarget({},unit);
             c.eq(t.TargetMass,106,"stance is not part of serialized mass");
             c.eq(t.TargetBracedStance,true,"defensive stance");
-            c.eq(M.calcActorCollisionMod(unit,unit),-41,"one stance at 143 effective mass");
+            c.eq(M.calcActorCollisionMod(unit,unit),-58,"one stance at 143 effective mass");
         }
         delete skills["effects.shieldwall"]; delete skills["effects.rf_hold_steady"];
         wear(slots.Bag,12);
-        foreach (row in [["knight_warhorse",152,170,180],["royal_gryphon",222,240,280]])
+        foreach (row in [["knight_warhorse",157,175,185],["royal_gryphon",282,300,370]])
         {
             unit.m.PaleMountState = { Riding = true, Mount = { ID = row[0] }, Record = { Armor = "" } };
             delete skills["perk.battle_forged"];
@@ -340,7 +340,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             skills["perk.battle_forged"] <- true;
             c.eq(M.getEntityMass(unit),row[2],"no mount multiplier " + row[0]);
             c.ok(M.getEntityMass(unit) < row[3],"heavier creature stays heavier");
-            c.eq(M.calcActorCollisionMod(unit,unit),-30,"symmetric mounted impact");
+            c.eq(M.calcActorCollisionMod(unit,unit),-50,"symmetric mounted impact");
             c.eq(M.getEntityMass(unit,null,true),115,"foot mass retains only rider and gear");
             c.eq(M.previewMountedMass(unit,null,row[0],77,12),row[2]+12,"saddle stays at face value");
         }
@@ -364,27 +364,27 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         {
             testMassExtensions(c);
             testForgedMass(c);
-            // V2.1 section 4, all published front-on impact cases.
+            // Fixed front-on examples, including heavy and colossal impacts.
             local defenders = [26, 40, 60, 88, 106, 106, 105, 120, 125, 170, 180, 280];
             foreach (sampleRow in [
-                [43, 38, [33, 27, 22, 17, 15, 12, 15, 13, 13, 10, 9, 6]],
-                [97, 58, [58, 57, 49, 42, 38, 32, 38, 35, 35, 29, 28, 20]],
-                [74, 53, [53, 47, 40, 33, 30, 24, 30, 28, 27, 22, 21, 15]],
-                [101, 75, [75, 75, 65, 55, 51, 42, 51, 47, 46, 39, 37, 27]],
-                [126, 64, [64, 64, 60, 52, 48, 41, 48, 45, 44, 37, 36, 27]],
-                [152, 76, [76, 76, 76, 66, 62, 54, 62, 59, 57, 50, 48, 37]],
-                [152, 92, [92, 92, 92, 80, 75, 66, 75, 71, 69, 60, 58, 45]],
-                [222, 130, [130, 130, 130, 130, 122, 110, 123, 117, 115, 102, 100, 79]],
-                [280, 158, [158, 158, 158, 158, 158, 145, 158, 154, 151, 137, 134, 110]],
-                [72, 56, [56, 50, 42, 35, 31, 25, 31, 29, 28, 22, 22, 15]],
-                [125, 106, [106, 106, 99, 86, 79, 68, 80, 75, 74, 62, 60, 45]]
+                [43, 38, [23, 19, 15, 12, 10, 8, 11, 9, 9, 7, 7, 4]],
+                [97, 58, [45, 40, 35, 30, 27, 23, 27, 25, 24, 20, 20, 14]],
+                [74, 53, [39, 33, 29, 23, 21, 18, 21, 20, 19, 15, 15, 10]],
+                [101, 75, [59, 53, 46, 39, 36, 30, 36, 33, 33, 27, 26, 19]],
+                [126, 64, [52, 48, 42, 37, 34, 29, 34, 32, 32, 26, 26, 19]],
+                [152, 76, [64, 60, 53, 47, 44, 38, 44, 41, 41, 35, 34, 26]],
+                [152, 92, [78, 72, 65, 57, 53, 46, 54, 50, 49, 43, 41, 32]],
+                [222, 130, [115, 109, 101, 92, 87, 78, 87, 83, 81, 72, 71, 57]],
+                [280, 158, [143, 137, 129, 120, 113, 104, 113, 110, 109, 97, 94, 79]],
+                [72, 56, [40, 35, 30, 25, 22, 18, 22, 20, 20, 16, 15, 11]],
+                [125, 106, [86, 79, 71, 61, 57, 48, 57, 54, 53, 44, 42, 31]]
             ])
             {
                 foreach (j,def in defenders)
                 {
                     local input = { Braced = false, TargetMass = def, TargetBracedStance = j == 5 };
                     local receipt = M.finishImpact({Distance = sampleRow[1], Tier = 0, Weight = 0, Speed = 0, PincerTier = 0},input,sampleRow[0],100);
-                    c.eq(receipt.Total,sampleRow[2][j],"V2.1 impact matrix " + sampleRow[0] + "/" + j);
+                    c.eq(receipt.Total,sampleRow[2][j],"impact matrix " + sampleRow[0] + "/" + j);
                 }
             }
             foreach (entry in [["tiny",-2],["strong",2],["huge",5],["fat",4],["pale_tall_frame",4],["pale_maggot_ridden",-3]])
@@ -392,11 +392,11 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 local one = { function getSkills() { return { hasSkill = @(id) id == "trait." + entry[0] }; } };
                 c.eq(M.getTraitMassBonus(one),entry[1],"mass trait " + entry[0]);
             }
-            foreach (pair in [[3,15],[4,30],[5,30],[6,55],[7,55],[8,125],[9,125],[10,180],[11,180]])
+            foreach (pair in [[3,15],[4,30],[5,30],[6,60],[7,60],[8,185],[9,185],[10,270],[11,270]])
                 c.eq(M.sizeMass(pair[0]),pair[1],"body size " + pair[0]);
-            foreach (row in [[152,40,false,0,0],[152,106,false,0,-18],[152,88,true,0,-22],
-                [152,106,true,0,-28],[152,106,true,1,-14],[152,106,true,2,0],[43,280,false,0,-82],
-                [152,40,false,2,0],[100,40,false,0,0],[100,41,false,0,-1],[100,41,false,1,0],[100,0,true,0,0],[170,170,false,0,-30]])
+            foreach (row in [[152,40,false,0,-21],[152,106,false,0,-42],[152,88,true,0,-44],
+                [152,106,true,0,-49],[152,106,true,1,-24],[152,106,true,2,0],[43,280,false,0,-87],
+                [152,40,false,2,0],[100,40,false,0,-29],[100,41,false,0,-30],[100,41,false,1,-15],[100,0,true,0,0],[170,170,false,0,-50]])
                 c.eq(M.calcMassCollisionMod(row[0],row[1],row[2],row[3]),row[4],"mass ratio " + row[0] + "/" + row[1]);
             local sample = { Family = "horse", Tier = 3, Distance = 4, Turned = false, WheelBonus = false, Startled = false,
                 AttackerMass = 152, TargetMass = 106, TargetBracedStance = true, Initiative = 40,
@@ -407,17 +407,17 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             local lightTarget = clone sample;
             lightTarget.TargetMass = 40;
             lightTarget.TargetBracedStance = false;
-            c.eq(M.ram(lightTarget).Total,76,"light target takes full base impact");
+            c.eq(M.ram(lightTarget).Total,60,"even a light target resists some impact");
             lightTarget.PincerTier = 2;
             c.eq(M.ram(lightTarget).Total,114,"rear attack preserves only its own bonus");
             c.eq(M.ram(sample).BaseImpact,76,"full base before target");
-            c.eq(M.ram(sample).Total,54,"armored defender in shieldwall");
+            c.eq(M.ram(sample).Total,38,"armored defender in shieldwall");
             sample.PincerTier = 1;
-            c.eq(M.ram(sample).Total,81,"resistance first then pincer");
+            c.eq(M.ram(sample).Total,71,"resistance first then pincer");
             sample.Braced = true;
-            c.eq(M.ram(sample).Total,12,"brace removes pincer before mass");
+            c.eq(M.ram(sample).Total,8,"brace removes pincer before mass");
             sample.Braced = false; sample.PincerTier = 0; sample.Hooves = true;
-            c.eq(M.ram(sample).Total,66,"iron hooves against armored shieldwall");
+            c.eq(M.ram(sample).Total,46,"iron hooves against armored shieldwall");
             // Verify updated family ram tables, tiers, base fatigue, positive initiative, and uncapped Initiative speed bonus.
             local horse2 = M.ram({ Family = "horse", Tier = 1, Distance = 2, Turned = false, WheelBonus = false, Startled = false, Weight = 0, Hooves = false, Braced = false });
             local horse3 = M.ram({ Family = "horse", Tier = 2, Distance = 3, Turned = false, WheelBonus = false, Startled = false, Weight = 0, Hooves = false, Braced = false });
@@ -1182,7 +1182,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             local bareRec = M.newRecord("warhorse", { SkipTraits = true });
             M.attach(r, bareRec);
             r.getFlags().set("PaleBodyMass",80);
-            c.eq(M.getEntityMass(r),80 + 55 + expectedLoadW + M.getTraitMassBonus(r),"live mounted body override");
+            c.eq(M.getEntityMass(r),80 + 60 + expectedLoadW + M.getTraitMassBonus(r),"live mounted body override");
             r.getFlags().set("PaleEntityMass",0);
             c.eq(M.getEntityMass(r),0,"live zero override");
             c.eq(M.ramInput(r,M.getState(r),4,false,false).AttackerMass,0,"live override reaches skill input");
@@ -1190,22 +1190,22 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             r.getFlags().remove("PaleBodyMass");
             c.eq(M.isLight(r), true, "bare horse with armor=24 remains Light Cav even when loadW=" + expectedLoadW + " > 30");
             c.eq(M.getState(r).MountFatMax, M.calcMountFatigueMax("warhorse", "", expectedLoadW, false), "MountFatMax deducts floor(loadW*0.50)");
-            c.eq(M.ram(M.ramInput(r, M.getState(r), 4, false, false)).Weight, (75 + expectedLoadW + M.getTraitMassBonus(r)) * 23 / 100, "mass-based impact: full mounted mass = (75 + expectedLoadW + M.getTraitMassBonus(r)) * 23 / 100");
+            c.eq(M.ram(M.ramInput(r, M.getState(r), 4, false, false)).Weight, (80 + expectedLoadW + M.getTraitMassBonus(r)) * 23 / 100, "mass-based impact: full mounted mass = (80 + expectedLoadW + M.getTraitMassBonus(r)) * 23 / 100");
             T.givePerk(r, "scripts/skills/perks/perk_pale_iron_hooves");
-            c.eq(M.ram(M.ramInput(r, M.getState(r), 4, false, false)).Weight, (75 + expectedLoadW + M.getTraitMassBonus(r)) * 33 / 100, "mass-based impact: full mounted mass = (75 + expectedLoadW + M.getTraitMassBonus(r)) * 33 / 100");
+            c.eq(M.ram(M.ramInput(r, M.getState(r), 4, false, false)).Weight, (80 + expectedLoadW + M.getTraitMassBonus(r)) * 33 / 100, "mass-based impact: full mounted mass = (80 + expectedLoadW + M.getTraitMassBonus(r)) * 33 / 100");
             local medRec = M.newRecord("warhorse", { SkipTraits = true });
             M.putArmor(medRec, M.newArmorRecord("mail_barding"));
             M.attach(r, medRec);
             c.eq(M.isLight(r), false, "mail_barding horse with armor=24 becomes Heavy Cav");
-            c.eq(M.ram(M.ramInput(r, M.getState(r), 4, false, false)).Weight, (81 + expectedLoadW + M.getTraitMassBonus(r)) * 33 / 100, "mass-based impact: full mounted mass = (81 + expectedLoadW + M.getTraitMassBonus(r)) * 33 / 100");
+            c.eq(M.ram(M.ramInput(r, M.getState(r), 4, false, false)).Weight, (86 + expectedLoadW + M.getTraitMassBonus(r)) * 33 / 100, "mass-based impact: full mounted mass = (86 + expectedLoadW + M.getTraitMassBonus(r)) * 33 / 100");
             r.getSkills().removeByID(M.Perk.Hooves);
-            c.eq(M.ram(M.ramInput(r, M.getState(r), 4, false, false)).Weight, (81 + expectedLoadW + M.getTraitMassBonus(r)) * 23 / 100, "mass-based impact: full mounted mass = (81 + expectedLoadW + M.getTraitMassBonus(r)) * 23 / 100");
+            c.eq(M.ram(M.ramInput(r, M.getState(r), 4, false, false)).Weight, (86 + expectedLoadW + M.getTraitMassBonus(r)) * 23 / 100, "mass-based impact: full mounted mass = (86 + expectedLoadW + M.getTraitMassBonus(r)) * 23 / 100");
             local beforeForged = M.getEntityMass(r);
             T.givePerk(r, "scripts/skills/perks/perk_battle_forged");
             c.eq(M.getEntityMass(r),beforeForged+8,"live 24 armor adds 8 despite saddle, weapons, pet and bag");
             c.eq(M.ramInput(r,M.getState(r),4,false,false).AttackerMass,beforeForged+8,"live attack mass");
             c.eq(M.collisionTarget({},r).TargetMass,beforeForged+8,"live defense mass");
-            c.eq(M.getEntityMass(r,null,true),beforeForged+8-61,"live dismount excludes horse and saddle");
+            c.eq(M.getEntityMass(r,null,true),beforeForged+8-66,"live dismount excludes horse and saddle");
             r.getItems().unequip(petAcc);
             r.getItems().removeFromBag(bagSword);
             T.setExactArmorWeight(r, 62);

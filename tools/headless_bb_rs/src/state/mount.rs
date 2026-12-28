@@ -886,8 +886,7 @@ pub fn mass_collision_mod(atk: i16, def: i16, stance: bool, pincer: u8) -> i32 {
     if def <= 0 { return 0; }
     let effective = if stance { i32::from(def) * 135 / 100 } else { i32::from(def) };
     let atk = i32::from(atk.max(0));
-    let pct = 140 * atk / (atk + effective) - 100;
-    if pct > 0 { return 0; }
+    let pct = 100 * atk / (atk + effective) - 100;
     match pincer {
         1 => pct / 2,
         2 => 0,
@@ -966,17 +965,17 @@ mod tests {
     fn published_mass_matrix() {
         let defenders = [26, 40, 60, 88, 106, 106, 105, 120, 125, 170, 180, 280];
         for (atk, base, expected) in [
-            (43, 38, [33, 27, 22, 17, 15, 12, 15, 13, 13, 10, 9, 6]),
-            (97, 58, [58, 57, 49, 42, 38, 32, 38, 35, 35, 29, 28, 20]),
-            (74, 53, [53, 47, 40, 33, 30, 24, 30, 28, 27, 22, 21, 15]),
-            (101, 75, [75, 75, 65, 55, 51, 42, 51, 47, 46, 39, 37, 27]),
-            (126, 64, [64, 64, 60, 52, 48, 41, 48, 45, 44, 37, 36, 27]),
-            (152, 76, [76, 76, 76, 66, 62, 54, 62, 59, 57, 50, 48, 37]),
-            (152, 92, [92, 92, 92, 80, 75, 66, 75, 71, 69, 60, 58, 45]),
-            (222, 130, [130, 130, 130, 130, 122, 110, 123, 117, 115, 102, 100, 79]),
-            (280, 158, [158, 158, 158, 158, 158, 145, 158, 154, 151, 137, 134, 110]),
-            (72, 56, [56, 50, 42, 35, 31, 25, 31, 29, 28, 22, 22, 15]),
-            (125, 106, [106, 106, 99, 86, 79, 68, 80, 75, 74, 62, 60, 45]),
+            (43, 38, [23, 19, 15, 12, 10, 8, 11, 9, 9, 7, 7, 4]),
+            (97, 58, [45, 40, 35, 30, 27, 23, 27, 25, 24, 20, 20, 14]),
+            (74, 53, [39, 33, 29, 23, 21, 18, 21, 20, 19, 15, 15, 10]),
+            (101, 75, [59, 53, 46, 39, 36, 30, 36, 33, 33, 27, 26, 19]),
+            (126, 64, [52, 48, 42, 37, 34, 29, 34, 32, 32, 26, 26, 19]),
+            (152, 76, [64, 60, 53, 47, 44, 38, 44, 41, 41, 35, 34, 26]),
+            (152, 92, [78, 72, 65, 57, 53, 46, 54, 50, 49, 43, 41, 32]),
+            (222, 130, [115, 109, 101, 92, 87, 78, 87, 83, 81, 72, 71, 57]),
+            (280, 158, [143, 137, 129, 120, 113, 104, 113, 110, 109, 97, 94, 79]),
+            (72, 56, [40, 35, 30, 25, 22, 18, 22, 20, 20, 16, 15, 11]),
+            (125, 106, [86, 79, 71, 61, 57, 48, 57, 54, 53, 44, 42, 31]),
         ] {
             for (j, def) in defenders.into_iter().enumerate() {
                 let pct = mass_collision_mod(atk, def, j == 5, 0);
@@ -995,26 +994,26 @@ mod tests {
             mass: 152, target_mass: 106, stance: true, distance: 4, initiative: 40, ..Default::default()
         };
         let hit = ram(&m, &input);
-        assert_eq!((hit.weight, hit.base_impact, hit.mass_mod_pct, hit.total), (34,76,-28,54));
+        assert_eq!((hit.weight, hit.base_impact, hit.mass_mod_pct, hit.total), (34,76,-49,38));
         input.pincer = 1;
-        assert_eq!(ram(&m, &input).total, 81);
+        assert_eq!(ram(&m, &input).total, 71);
         input.pincer = 2;
         assert_eq!(ram(&m, &input).total, 114);
-        assert_eq!(ram(&m, &input).braced_total, 12);
+        assert_eq!(ram(&m, &input).braced_total, 8);
         input.braced = true;
-        assert_eq!(ram(&m, &input).total, 12);
+        assert_eq!(ram(&m, &input).total, 8);
         input.braced = false;
         input.pincer = 0;
         m.perks |= HORSE_HOOVES;
-        assert_eq!(ram(&m, &input).total, 66);
+        assert_eq!(ram(&m, &input).total, 46);
         input.spectral = true;
         let ghost = ram(&m, &input);
         assert_eq!((ghost.weight,ghost.mass_mod_pct,ghost.distance + ghost.tier),(0,0,36));
         for (atk, def, wall, pincer, pct) in [
-            (43, 280, false, 0, -82), (152, 40, false, 2, 0), (152, 106, false, 0, -18),
-            (152, 88, true, 0, -22), (152, 106, true, 1, -14), (152, 106, true, 2, 0),
-            (152, 40, false, 0, 0), (100, 41, false, 0, -1), (100, 41, false, 1, 0),
-            (170, 170, false, 0, -30), (100, 0, true, 0, 0), (100, 40, false, 0, 0),
+            (43, 280, false, 0, -87), (152, 40, false, 2, 0), (152, 106, false, 0, -42),
+            (152, 88, true, 0, -44), (152, 106, true, 1, -24), (152, 106, true, 2, 0),
+            (152, 40, false, 0, -21), (100, 41, false, 0, -30), (100, 41, false, 1, -15),
+            (170, 170, false, 0, -50), (100, 0, true, 0, 0), (100, 40, false, 0, -29),
         ] {
             assert_eq!(mass_collision_mod(atk, def, wall, pincer), pct);
         }

@@ -103,5 +103,5 @@ F.spiderStats <- function( a )
     }
     a.m.LevelFatigueCost = ::Math.max(1,a.m.LevelFatigueCost/2);
     a.getFlags().set("FH_Special", true);
-    a.getFlags().set("PaleBodyMass",55);
+    a.getFlags().set("PaleBodyMass",S.Mounts.sizeMass(7));
 };

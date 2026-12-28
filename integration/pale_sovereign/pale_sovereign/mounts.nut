@@ -44,7 +44,7 @@ local M = {
     ChampRiderDefense = 3,   // ★ 冠军血统：骑手近战与远程防御 +3
     ChampRiderBravery = 5,   // ★ 冠军血统：骑手决心 +5
     ChampBloodlinePlain = "★ 冠军血统：坐骑耐久 +20%、坐骑疲劳值上限 +20（地面恢复 +2）、骑手近战技能 +5 / 近战与远程防御 +3 / 决心 +5",
-    ChampBloodlineLine = "[color=#d8a848]★ 冠军血统：坐骑耐久 +20%、坐骑疲劳值上限 +20（地面恢复 +2）、骑手近战技能 +5 / 近战与远程防御 +3 / 决心 +5[/color]",
+    ChampBloodlineLine = "[color=#613603]★ 冠军血统：坐骑耐久 +20%、坐骑疲劳值上限 +20（地面恢复 +2）、骑手近战技能 +5 / 近战与远程防御 +3 / 决心 +5[/color]",
     ChargeCooldown = 3,      // 当前回合 − 使用回合 ≥ 3
     ShotFatigue = 25,        // 骑乘时主手远程攻击的疲劳消耗 +25%
     StillJolt = -10,         // 骑乘时本回合未移动的远程命中修正（移动后改用种类的 Jolt）
@@ -444,7 +444,7 @@ M.getTraitMassBonus <- function(a)
         if ((typeof amount == "integer" || typeof amount == "float") && massHas(sk,id)) n += amount.tointeger();
     return n;
 };
-M.sizeMass <- @(size) size <= 3 ? 15 : (size <= 5 ? 30 : (size <= 7 ? 55 : (size <= 9 ? 125 : 180)));
+M.sizeMass <- @(size) size <= 3 ? 15 : (size <= 5 ? 30 : (size <= 7 ? 60 : (size <= 9 ? 185 : 270)));
 M.unknownBodyMass <- function(a, humanoid = false)
 {
     local bp = null, reach = 0, hp = 0, immune = false;
@@ -471,14 +471,13 @@ M.unknownBodyMass <- function(a, humanoid = false)
         if (reach <= 0 || reach == 2) return 20;
         if (reach == 1) return 12;
         if (reach <= 4) return 35;
-        if (reach <= 7) return 55;
-        return reach <= 9 ? 125 : 180;
+        return this.sizeMass(::Math.max(7, reach));
     }
     local stone = 0;
     try { stone = ::Math.max(0,S.Flight.getSelfWeight(a).tointeger()); } catch (e) {}
     if (reach > 0) return this.sizeMass(reach) + stone * 3;
-    local body = immune && hp >= 700 ? 180 : (immune && hp >= 350 ? 125 :
-        (hp >= 200 || (immune && hp >= 150) ? 55 : (hp >= 80 ? 30 : 15)));
+    local body = immune && hp >= 700 ? this.sizeMass(11) : (immune && hp >= 350 ? this.sizeMass(9) :
+        (hp >= 200 || (immune && hp >= 150) ? this.sizeMass(7) : (hp >= 80 ? 30 : 15)));
     return body + stone * 3;
 };
 M.bodyMass <- function(a)
@@ -524,7 +523,7 @@ M.bodyMass <- function(a)
     if (sk != null || flags != null)
         try { w = F.getRiderSelfWeight(a,true); } catch (e) {}
     if (w == 0) return 0;
-    if (w == 6 || massKind(a,"flesh_golem")) return 55;
+    if (w == 6 || massKind(a,"flesh_golem")) return this.sizeMass(7);
     if (w == 5 || massKind(a,"orc") || massKind(a,"rf_draugr")) return 35;
     if (w == 3 || massKind(a,"goblin") || massKind(a,"skeleton")) return 12;
     if (w == 4 || massHas(sk,"racial.human") || massHas(sk,"racial.zombie_minion")
@@ -543,7 +542,7 @@ M.previewBodyMass <- function(info)
     if ("bodyMass" in info) return info.bodyMass;
     if ("isLich" in info && info.isLich) return 35;
     local w = S.Flight.getRiderSelfWeight(info);
-    return w == 0 ? 0 : (w == 3 ? 12 : (w == 5 ? 35 : (w == 6 ? 55 : 20)));
+    return w == 0 ? 0 : (w == 3 ? 12 : (w == 5 ? 35 : (w == 6 ? this.sizeMass(7) : 20)));
 };
 M.getEntityMass <- function(a, load = null, onFoot = false, previewMountMass = null)
 {
@@ -592,7 +591,7 @@ M.calcMassCollisionMod <- function(atk, def, stance = false, tier = 0)
 {
     if (def <= 0) return 0;
     local effective = stance ? def.tointeger() * 135 / 100 : def.tointeger();
-    local pct = 140 * atk.tointeger() / (atk.tointeger() + effective) - 100;
+    local pct = 100 * atk.tointeger() / (atk.tointeger() + effective) - 100;
     if (pct > 0) return 0;
     if (pct < 0 && tier > 0) return tier == 2 ? 0 : -((-pct) / 2);
     return pct;
@@ -771,7 +770,7 @@ M.champBloodlineText <- function( _mountID = null, _colorized = false )
     }
     local recPart = isFly ? "地面恢复 +2" : "每回合恢复 +2";
     local txt = "★ 冠军血统：坐骑耐久 +20%、坐骑疲劳值上限 +20（" + recPart + "）、骑手近战技能 +5 / 近战与远程防御 +3 / 决心 +5";
-    return _colorized ? ("[color=#d8a848]" + txt + "[/color]") : txt;
+    return _colorized ? ("[color=#613603]" + txt + "[/color]") : txt;
 };
 
 M.maxDurabilityOf <- function( _mountID, _hooves, _isChamp = false, rec = null )
@@ -2275,7 +2274,7 @@ M.armorTooltip <- function( _armorID, _value )
         ret.push({ id = 6, type = "text", icon = "ui/icons/fatigue.png", text = cost });
     foreach (text in def.TraitText)
         ret.push({ id = 7, type = "text", icon = "ui/icons/special.png", text = text + (_value <= 0 && !def.BoneRepair ? "（已失效）" : "") });
-    ret.push({ id = 8, type = "text", icon = "ui/icons/special.png", text = "替骑手身甲分担磨损，并先行抵挡坐骑所受的伤害。固定属性，不参与装备融合" });
+    ret.push({ id = 8, type = "text", icon = "ui/icons/special.png", text = "分担身甲磨损，优先承受坐骑伤害。不可融合" });
     return ret;
 };
 
@@ -2286,14 +2285,14 @@ M.recordTooltip <- function( _record )
     local varLabel = this.variantLabel(_record.Mount, _record.Variant, false);
     local ret = [
         { id = 4, type = "progressbar", icon = "ui/icons/health.png", value = _record.Dur, valueMax = _record.DurMax, text = "" + _record.Dur + " / " + _record.DurMax, style = "hitpoints-slim" },
-        { id = 5, type = "text", icon = "ui/icons/special.png", text = (isChamp ? "[color=#d8a848]★ 冠军[/color] · " : "") + (def.Undead ? "亡灵" : "活物") + "坐骑　" + family.Name + "　" + def.Tier + " 阶" + (varLabel != "" ? ("　外观：" + varLabel) : "") },
+        { id = 5, type = "text", icon = "ui/icons/special.png", text = (def.Undead ? "亡灵" : "活物") + "坐骑　" + family.Name + "　" + def.Tier + " 阶" + (varLabel != "" ? ("　外观：" + varLabel) : "") },
         { id = 5, type = "text", icon = "ui/icons/rf_reach.png", text = "骑乘触及 +" + family.Reach + "，坐骑分担身体伤害 " + this.shareOf(def.Family, "normal", _record.Mount,_record) + "%" }
     ];
     if (isChamp)
         ret.push({ id = 5, type = "text", icon = "ui/icons/special.png", text = this.champBloodlineText(_record.Mount, true) });
     if (family.Charge != null)
         ret.push({ id = 5, type = "text", icon = "ui/icons/action_points.png", text = "冲锋：主手 1 技能行动点 +1（" + family.Charge.AP + "–" + this.ChargeAPMax + "），坐骑疲劳 " + (family.Charge.Fatigue+this.Traits.sumStat(_record,"Charge")) + "，最远 " + family.Charge.Max + " 格" });
-    ret.push({ id = 5, type = "text", icon = "ui/icons/fatigue.png", text = "坐骑疲劳值上限 " + this.calcMountFatigueMax(_record.Mount, _record.Armor, 0, false, isChamp,_record) + "，每回合恢复 " + this.calcMountFatigueRec(_record.Mount, false, isChamp,_record) + "；骑手总负重（装备、背包与饰品栏宠物）和鞍甲会压低上限" });
+    ret.push({ id = 5, type = "text", icon = "ui/icons/fatigue.png", text = "坐骑疲劳值上限 " + this.calcMountFatigueMax(_record.Mount, _record.Armor, 0, false, isChamp,_record) + "，每回合恢复 " + this.calcMountFatigueRec(_record.Mount, false, isChamp,_record) + "（骑手负重和鞍甲降低上限）" });
     if (this.getEffectiveMountProps(_record.Mount).LimitWeight)
         ret.push({ id = 5, type = "text", icon = "ui/icons/bag.png", text = "骑手头盔与身甲的疲劳消耗合计不得超过 " + this.WeightLimit });
     this.Traits.appendTooltip(_record,ret);

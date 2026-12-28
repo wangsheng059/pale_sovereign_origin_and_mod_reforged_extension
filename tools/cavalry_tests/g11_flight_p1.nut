@@ -749,7 +749,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             c.eq(F.getRiderSelfWeight(zomR), 5, "heavy bloated_zombie rider self-weight == 5");
             zomR.getFlags().set("PaleUnit", "corpse_colossus");
             M.attach(zomR, M.newRecord("test_fly_medium", { SkipTraits = true }));
-            c.eq(M.bodyMass(zomR),55,"colossus body");
+            c.eq(M.bodyMass(zomR),60,"colossus body");
             c.eq(F.getRiderSelfWeight(zomR), 6, "colossal corpse_colossus rider self-weight == 6");
             c.eq(F.getHoverFatigue(zomR, null, null, false, false), 13, "0-load corpse_colossus on Size-7 pegasus HoverFatigue == 7 + 6 == 13");
             c.eq(F.calcFullFallDamage(zomR), 50, "0-load corpse_colossus on Size-7 pegasus Full fall == 24 + 13*2 == 50");

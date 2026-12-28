@@ -1658,7 +1658,7 @@ mod mass_tests {
         // The client already included the armor bonus in mass on both sides.
         let light = FlatActor { mass: 40, ..Default::default() };
         let direct = collision(&rider, &light, &m, ChargeMode::Ground, input);
-        assert_eq!((direct.mass_mod_pct, direct.base_impact, direct.total, direct.braced_total), (0, 76, 76, 17));
+        assert_eq!((direct.mass_mod_pct, direct.base_impact, direct.total, direct.braced_total), (-21, 76, 60, 13));
         let back = collision(&rider, &light, &m, ChargeMode::Ground, RamInput { pincer: 2, ..input });
         assert_eq!((back.mass_mod_pct, back.total), (0, 114));
         let plain = collision(&rider, &target, &m, ChargeMode::Ground, input);
@@ -1666,10 +1666,10 @@ mod mass_tests {
         assert_eq!(collision(&rider, &target, &m, ChargeMode::Ground, input), plain);
         let knight = FlatActor { mass: 170, perks: PERK_BATTLE_FORGED, ..Default::default() };
         let same = collision(&knight, &knight, &m, ChargeMode::Ground, input);
-        assert_eq!((same.weight, same.mass_mod_pct), (39, -30));
+        assert_eq!((same.weight, same.mass_mod_pct), (39, -50));
         for stance in [EFF_SHIELDWALL, EFF_HOLD_STEADY, EFF_SHIELDWALL | EFF_HOLD_STEADY] {
             target.effects = stance;
-            assert_eq!(collision(&rider,&target,&m,ChargeMode::Ground,input).total,54);
+            assert_eq!(collision(&rider,&target,&m,ChargeMode::Ground,input).total,38);
         }
         rider.flight.flags |= FL_FLIGHT_CAN_FLY;
         for size in [3,5,7,8,9,11] {
