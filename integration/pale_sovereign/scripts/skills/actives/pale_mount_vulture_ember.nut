@@ -151,7 +151,7 @@ this.pale_mount_vulture_ember <- ::inherit("scripts/skills/skill", {
             id = 8,
             type = "text",
             icon = "ui/icons/regular_damage.png",
-            text = "造成 " + ::MSU.Text.colorDamage("24 – 36") + " 点火焰灼烧伤害（30% 穿甲，85% 护甲伤害，基础命中 +10%）并点燃地面地格"
+            text = "造成 " + ::MSU.Text.colorDamage("24 – 36") + " 点火焰灼烧伤害（穿甲伤害比例 30%，85% 护甲伤害，基础命中 +10%）并点燃地面地格"
         });
         local actor = this.getRider();
         if (this.m.CooldownLeft > 0)

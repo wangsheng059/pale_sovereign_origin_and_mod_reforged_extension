@@ -1148,9 +1148,9 @@
 .pl-stats > div
 {
     display: inline-block;
-    width: 33.3%;
-    height: 2.7rem;
-    line-height: 2.7rem;
+    width: 50%;
+    height: 2.25rem;
+    line-height: 2.25rem;
     font-size: 1.3rem;
     color: #a3977f;
     border-bottom: 0.1rem solid rgba(120, 102, 74, 0.3);

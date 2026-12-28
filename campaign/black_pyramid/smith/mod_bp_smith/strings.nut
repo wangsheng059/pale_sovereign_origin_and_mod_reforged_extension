@@ -27,18 +27,18 @@
 	SmithRequiresApprentice = ["需要学徒技能", "需要学徒技能"],
 	SmithBlocked = ["这双手已不复当年：此人再也无法操作铁砧，也无法通过锻造继续成长。", "这双手已不复当年：此人再也无法操作铁砧，也无法通过锻造继续成长。"],
 	SmithGrowthInfo = [
-		"锻造工作也能磨炼铁匠本人：每次锻造有 [color=%positive%]%s[/color] 的概率（名器为 [color=%positive%]%s[/color]，淬炼为 [color=%positive%]%s[/color]）永久获得以下一项提升：决心+1–2、最大疲劳值+1–2，或近战技能+1。",
-		"锻造工作也能磨炼铁匠本人：每次锻造有 [color=%positive%]%s[/color] 的概率（名器为 [color=%positive%]%s[/color]，淬炼为 [color=%positive%]%s[/color]）永久获得以下一项提升：决心+1–2、最大疲劳值+1–2，或近战技能+1。"
+		"锻造工作也能磨炼铁匠本人：每次锻造有 [color=%positive%]%s[/color] 的概率（名器为 [color=%positive%]%s[/color]，淬炼为 [color=%positive%]%s[/color]）永久获得以下一项提升：决心+1–2、疲劳值上限+1–2，或近战技能+1。",
+		"锻造工作也能磨炼铁匠本人：每次锻造有 [color=%positive%]%s[/color] 的概率（名器为 [color=%positive%]%s[/color]，淬炼为 [color=%positive%]%s[/color]）永久获得以下一项提升：决心+1–2、疲劳值上限+1–2，或近战技能+1。"
 	],
 	SmithExhaustInfo = [
-		"锻造后，铁匠会[color=%negative%]精疲力尽[/color]（最大疲劳值降低40%，持续1–3天）。连续锻造不会叠加效果。",
-		"锻造后，铁匠会[color=%negative%]精疲力尽[/color]（最大疲劳值降低40%，持续1–3天）。连续锻造不会叠加效果。"
+		"锻造后，铁匠会[color=%negative%]精疲力尽[/color]（疲劳值上限降低40%，持续1–3天）。连续锻造不会叠加效果。",
+		"锻造后，铁匠会[color=%negative%]精疲力尽[/color]（疲劳值上限降低40%，持续1–3天）。连续锻造不会叠加效果。"
 	],
 	ExhaustedDone = ["%s已精疲力尽。", "%s已精疲力尽。"],
 	SmithGrowthTotal = ["锻炉磨炼：%s", "锻炉磨炼：%s"],
 	GrowthDone = ["%s在铁砧旁变得更强健：%s。", "%s在铁砧旁变得更强健：%s。"],
 	GrowBravery    = ["决心", "决心"],
-	GrowStamina    = ["最大疲劳值", "最大疲劳值"],
+	GrowStamina    = ["疲劳值上限", "疲劳值上限"],
 	GrowMeleeSkill = ["近战技能", "近战技能"],
 	SmithTooLow = ["达到%s级后即可操作铁砧。", "达到%s级后即可操作铁砧。"],
 	SmithReady = ["可以操作铁砧。锻造伤害加成上限：最高[color=%positive%]+%s%[/color]。", "可以操作铁砧。锻造伤害加成上限：最高[color=%positive%]+%s%[/color]。"],
@@ -157,8 +157,8 @@
 		"[color=%positive%]淬炼[/color]：一把名器＋%s份林德蠕龙之血＋%s块金锭。每次淬炼都会随机提升武器的一项属性。"
 	],
 	NoteCast = [
-		"[color=%positive%]铸造黄金[/color]：将总重量达到%s的黄金物品铸成金锭。镶宝石王冠和黄金圣杯重量为3，古代金币为2，闪亮石块、变形贵重品和哥布林军衔徽记为1。",
-		"[color=%positive%]铸造黄金[/color]：将总重量达到%s的黄金物品铸成金锭。镶宝石王冠和黄金圣杯重量为3，古代金币为2，闪亮石块、变形贵重品和哥布林军衔徽记为1。"
+		"[color=%positive%]铸造黄金[/color]：将总重量达到%s的黄金物品铸成金锭。镶宝石王冠和黄金圣杯重量为3，古代金币为2，闪亮石块、变形贵重品和金质军阶徽章为1。",
+		"[color=%positive%]铸造黄金[/color]：将总重量达到%s的黄金物品铸成金锭。镶宝石王冠和黄金圣杯重量为3，古代金币为2，闪亮石块、变形贵重品和金质军阶徽章为1。"
 	],
 	NoteSchematics = [
 		"[color=%positive%]设计图[/color]：从被击败的持械敌人身上获得——普通敌人掉落较少，首领和冠军掉落较多。",

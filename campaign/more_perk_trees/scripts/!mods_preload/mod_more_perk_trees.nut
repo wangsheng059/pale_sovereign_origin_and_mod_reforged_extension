@@ -29,7 +29,7 @@
 	));
 
 	add(::MSU.Class.RangeSetting("vetFreq", 5, 3, 10, 1, "老兵点获得频率",
-		"兄弟获得老兵点的频率(按等级)。第一个点会在(频率+1)级时获得，之后每(频率)级再获得一个。例如，按照默认值的5，老兵点会在第6，11，16级获得，以此类推。"
+		"兄弟每隔多少级获得 1 个老兵点。默认值为 5，即在第 6、11、16 级各获得 1 个，以此类推。"
 	));
 
 	::modMorePerkTrees.HooksMod.hook("scripts/skills/backgrounds/character_background", function(q)

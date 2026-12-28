@@ -1,4 +1,4 @@
-// 1.6.0 血肉重铸第 2 次嫁接：畸变肌腱 —— 行动点上限 +2，每格移动 -1 行动点（最少 1），所有攻击命中头部几率 +15%
+// 1.6.0 血肉重铸第 2 次嫁接：畸变肌腱 —— 行动点上限 +2，每格移动 -1 行动点（最少 1），所有攻击命中头部概率 +15%
 // 移动消耗直接改单位的 ActionPointCosts（同探路者的做法），只减大于 1 的项，效果移除时还原
 this.bgp_graft_tendon_effect <- ::inherit("scripts/skills/skill", {
 	m = {
@@ -25,7 +25,7 @@ this.bgp_graft_tendon_effect <- ::inherit("scripts/skills/skill", {
 		ret.extend([
 			{ id = 10, type = "text", icon = "ui/icons/action_points.png", text = "行动点上限 " + ::MSU.Text.colorPositive("+2") },
 			{ id = 11, type = "text", icon = "ui/icons/action_points.png", text = "每格移动行动点 " + ::MSU.Text.colorPositive("-1") + "（最少 1）" },
-			{ id = 12, type = "text", icon = "ui/icons/chance_to_hit_head.png", text = "所有攻击命中头部几率 " + ::MSU.Text.colorPositive("+15%") }
+			{ id = 12, type = "text", icon = "ui/icons/chance_to_hit_head.png", text = "所有攻击命中头部概率 " + ::MSU.Text.colorPositive("+15%") }
 		]);
 		return ret;
 	}

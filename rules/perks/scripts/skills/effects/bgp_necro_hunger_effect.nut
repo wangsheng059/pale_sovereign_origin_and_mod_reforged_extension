@@ -26,7 +26,7 @@ this.bgp_necro_hunger_effect <- ::inherit("scripts/skills/skill", {
 			id = 10,
 			type = "text",
 			icon = "ui/icons/direct_damage.png",
-			text = "攻击处于死灵减益（衰弱术、岁月诅咒、尸爆踉跄、尸毒、猎物）的敌人时，护甲穿透 " + ::MSU.Text.colorPositive("+10 个百分点")
+			text = "攻击处于死灵减益（衰弱术、岁月诅咒、尸爆踉跄、尸毒、勇士猎物）的敌人时，护甲穿透 " + ::MSU.Text.colorPositive("+10%")
 		});
 		ret.push({
 			id = 11,

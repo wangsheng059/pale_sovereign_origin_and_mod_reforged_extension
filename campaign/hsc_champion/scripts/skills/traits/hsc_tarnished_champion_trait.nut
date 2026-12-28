@@ -131,7 +131,7 @@ this.hsc_tarnished_champion_trait <- this.inherit("scripts/skills/traits/charact
 				icon = "ui/icons/fatigue.png",
 				text = en
 					? ("[color=" + pos + "]" + pctStr + "[/color] Max Fatigue")
-					: ("[color=" + pos + "]" + pctStr + "[/color] 最大疲劳值")
+					: ("[color=" + pos + "]" + pctStr + "[/color] 疲劳值上限")
 			},
 			{
 				id = 12,

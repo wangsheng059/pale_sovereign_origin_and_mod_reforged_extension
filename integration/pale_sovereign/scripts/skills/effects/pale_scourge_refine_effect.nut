@@ -49,7 +49,7 @@ this.pale_scourge_refine_effect <- ::inherit("scripts/skills/skill", {
         local gains = ::PaleSovereign.ScourgeRefineGains[kind];
         local id = 10;
         if (gains.Hitpoints > 0)
-            ret.push({ id = id++, type = "text", icon = "ui/icons/health.png", text = "生命上限 [color=" + ::Const.UI.Color.PositiveValue + "]+" + (gains.Hitpoints * stage) + "[/color]" });
+            ret.push({ id = id++, type = "text", icon = "ui/icons/health.png", text = "最大生命值 [color=" + ::Const.UI.Color.PositiveValue + "]+" + (gains.Hitpoints * stage) + "[/color]" });
         if ("MeleeSkill" in gains && gains.MeleeSkill > 0)
             ret.push({ id = id++, type = "text", icon = "ui/icons/melee_skill.png", text = "近战技能 [color=" + ::Const.UI.Color.PositiveValue + "]+" + (gains.MeleeSkill * stage) + "[/color]" });
         if ("RangedSkill" in gains && gains.RangedSkill > 0)

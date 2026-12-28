@@ -61,6 +61,98 @@ S.plainResources <- function()
     ];
 };
 
+// ---------------- 清单与详情页 ----------------
+
+// 左边清单、右边详情卡。页面先 craftPage 开页，再 craftRow 逐条登记。
+// 选项照常进 _screen.Options，行里的 opt 是它的序号，点下去走的还是原来的选项。
+S.CraftPage <- null;
+
+S.craftPage <- function( _screen, _note, _empty = "" )
+{
+    this.LastPageHint = "CRAFT";
+    this.CraftPage = { note = _note, empty = _empty, news = "", rows = [] };
+    _screen.Text = _note + (_empty == "" ? "" : "\n\n" + _empty);
+};
+
+// cost：[{ icon, name, need, have, tip }]；need：[{ text, ok, short }]，text 写成条件（“古堡 4 级”），short 显示在清单右侧。
+// open = true 的条目缺材料也能点（只是进去看）
+S.craftRow <- function( _screen, _row, _apply )
+{
+    local row = { opt = _screen.Options.len(), name = "", sub = "", icon = "", group = "", verb = "办理", state = "", off = "",
+        kind = "", lore = "", stats = [], traits = [], cost = [], need = [], time = "", warn = "", open = false, lack = false };
+    foreach (key, value in _row)
+        row[key] <- value;
+    row.name = this.stripBBCodeSimple(row.name);
+    local short = "", missing = "";
+    foreach (entry in row.need)
+        if (!entry.ok)
+        {
+            row.off += (row.off == "" ? "" : "；") + "需要" + entry.text;
+            if (short == "")
+                short = entry.short;
+        }
+    foreach (pay in row.cost)
+        if (pay.have < pay.need)
+            missing += (missing == "" ? "还缺 " : " + ") + (pay.need - pay.have) + " " + pay.name;
+    if (missing != "")
+        row.off += (row.off == "" ? "" : "；") + missing;
+    if (row.state == "")
+        row.state = short != "" ? short : (missing != "" ? "材料不足" : (row.off != "" ? "暂不可用" : "可" + row.verb));
+    if (row.open)
+        row.off = "";
+    this.CraftPage.rows.push(row);
+    this.option(_screen, row.verb + "【" + row.name + "】", _apply, null, row.icon, row.off);
+};
+
+// 一名亡灵做成一条：兵种与等级、九项基础属性、已有特质。_more.traits 排在已有特质前面
+S.unitRow <- function( _screen, _bro, _more, _apply )
+{
+    local unit = this.ledgerUnit(_bro), title = unit.kind + " · " + unit.level + " 级", row = { name = unit.name, icon = unit.icon, kind = title, sub = title, stats = [] }, traits = [];
+    foreach (i, def in this.LedgerStats)
+        row.stats.push({ icon = "ui/icons/" + def[2] + ".png", name = def[1], value = unit.stats[i] + "" });
+    foreach (key, value in _more)
+        row[key] <- value;
+    if ("traits" in _more)
+        traits.extend(_more.traits);
+    if (unit.good.len() > 0)
+        traits.push({ name = "正面特质", desc = unit.good.reduce(@(a, b) a + "、" + b), bad = false });
+    if (unit.bad.len() > 0)
+        traits.push({ name = "负面特质", desc = unit.bad.reduce(@(a, b) a + "、" + b), bad = true });
+    row.traits <- traits;
+    this.craftRow(_screen, row, _apply);
+};
+
+// 棺椁条目：等级、伤势与吞过的魂质
+S.coffinCard <- function( _coffin, _more )
+{
+    local info = "棺椁 · " + _coffin.m.Level + " 级 · 伤势 " + ::Math.round(_coffin.m.Wounds) + "%";
+    local card = { name = _coffin.m.Name, icon = "ui/items/" + _coffin.getIcon(), sub = info, kind = info, traits = this.petSouls(_coffin).map(@(i) { name = S.Souls[i].Name, desc = S.stripBBCodeSimple(S.Souls[i].Desc), bad = false }) };
+    foreach (key, value in _more)
+        card[key] <- value;
+    return card;
+};
+
+S.craftChain <- @(_need) { icon = "ui/items/pale/chain_item.png", name = "缚魂锁链", need = _need, have = this.countItems("misc.pale_chain"), tip = "" };
+S.craftSalt <- @(_need) { icon = this.ledgerItemIcon("trade/salt_item"), name = "矿盐", need = _need, have = this.countItems("misc.salt"), tip = "" };
+
+// 常用材料条目
+S.craftCost <- function( _reserve = 0, _money = 0, _jade = 0, _gold = 0 )
+{
+    local out = [];
+    if (_reserve > 0) out.push({ icon = "skills/pale_corpse_shot.png", name = "防腐尸骸", need = _reserve, have = this.get("Reserve"), tip = "" });
+    if (_jade > 0) out.push({ icon = "ui/items/pale/jade.png", name = "古代魂玉", need = _jade, have = this.countItems("misc.pale_jade"), tip = "" });
+    if (_gold > 0) out.push({ icon = "ui/items/pale/gold_ingot.png", name = "金锭", need = _gold, have = this.countItems("loot.pale_gold_ingot"), tip = "" });
+    if (_money > 0) out.push({ icon = "ui/icons/asset_money.png", name = "克朗", need = _money, have = ::World.Assets.getMoney(), tip = "" });
+    return out;
+};
+
+// “名称：说明”拆成两段，详情卡里名称单独上色
+S.craftTrait <- function( _line, _bad = false )
+{
+    local cut = _line.find("：");
+    return cut == null ? { name = "", desc = _line, bad = _bad } : { name = _line.slice(0, cut), desc = _line.slice(cut + "：".len()), bad = _bad };
+};
+
 // ---------------- 登记地点 ----------------
 
 S.ledgerDirections <- ["东", "东北", "北", "西北", "西", "西南", "南", "东南"];
@@ -180,7 +272,7 @@ S.ledgerTasks <- function()
         add("skills/pale_lantern.png", "营中有异事", "守夜的人等着你拿主意", true, { opt = "处置营中异事" });
     local recall = ::World.Flags.getAsInt("Pale.Recall.Count"), convert = ::World.Flags.getAsInt("Pale.Convert.Count");
     if (recall > 0)
-        add("skills/pale_mark_bound.png", recall + " 名亡灵的残魂还没散", "用锁链可以召返", true, { opt = "锁魂召返" });
+        add("skills/pale_mark_bound.png", recall + " 名亡灵的残魂还没散", "用缚魂锁链可以召返", true, { opt = "锁魂召返" });
     if (convert > 0)
         add("skills/pale_living_bond_status.png", convert + " 名阵亡弟兄可以回收", "转为常驻亡灵", true, { opt = "阵亡回收" });
     local bound = this.soulboundPending().len();
@@ -320,20 +412,20 @@ S.buildLedgerHome <- function()
     if (oath == this.Oath.Scourge)
     {
         group("锁魂者", "名册 " + bound + " 名");
-        entry("检阅锁魂者", "检阅锁魂者", "属性、破限、职业特技树", "skills/pale_mark_bound.png", "", "查看全部锁魂者的属性、天赋星、破限状态与装备，以及 5 职业完整特技树。只读，不会改动任何东西。");
-        entry("锁魂者破限", "锁魂者破限", "用魂玉补全残魂", "skills/pale_breakthrough_status.png", "还没有锁魂者", "消耗古代魂玉分两阶补全一名锁魂者的残魂，提高属性并获得特技点。");
+        entry("检阅锁魂者", "检阅锁魂者", "属性、破限、职业特技树", "skills/pale_mark_bound.png", "", "查看全部锁魂者的属性、天赋星、破限状态与装备，以及 5 职业完整特技树。");
+        entry("锁魂者破限", "锁魂者破限", "用古代魂玉补全残魂", "skills/pale_breakthrough_status.png", "还没有锁魂者", "消耗古代魂玉分两阶补全一名锁魂者的残魂，提高属性并获得特技点。");
         entry("册封魂玉统领", "魂玉统领", "册封统领，切换光环", "skills/pale_jade_leader_status.png", "还没有常驻亡灵", "用 " + this.LeaderCost + " 枚古代魂玉和 " + this.LeaderCrownCost + " 克朗，把一名 " + this.LeaderLevel + " 级以上的常驻亡灵册封为带光环的统领。锁魂者不能册封。");
-        entry("打造缚魂镣铐", "缚魂镣铐", "常驻亡灵的护命饰品", "skills/pale_shackle.png", "缺缚魂锁链或珍宝材料", "用 1 条缚魂锁链加珍宝打造。常驻亡灵戴上后更耐打，每场首次被击倒时会站起来。");
+        entry("打造缚魂镣铐", "缚魂镣铐", "常驻亡灵的护命饰品", "skills/pale_shackle.png", "缺缚魂锁链或珍宝材料", "用 1 根缚魂锁链加珍宝打造。常驻亡灵戴上后更耐打，每场首次被击倒时会站起来。");
         entry("死灵精炼", "死灵精炼", "强化普通常驻亡灵", "skills/pale_dominion.png", "还没有普通常驻亡灵", "用古代魂玉、克朗和防腐尸骸逐阶强化常驻亡灵，每名最多 " + this.ScourgeRefineMax + " 阶。锁魂者不能精炼。");
     }
     else
     {
         group("勇士", pet == null ? "空棺" : "吞魂 " + this.petGet(pet, "Devours") + " / " + this.devourCap(pet));
-        entry("检阅亡灵勇士", "检阅勇士", "属性、魂质、装备", "skills/pale_soul_guard.png", "先立誓", "查看全部亡灵宠物的属性、已吞魂质与装备，以及 完整的可缚之魂图鉴。只读，不会改动任何东西。");
+        entry("检阅亡灵勇士", "检阅勇士", "属性、魂质、装备", "skills/pale_soul_guard.png", "先立誓", "查看全部亡灵宠物的属性、已吞魂质与装备，以及完整的可缚之魂图鉴。");
         entry("魂玉铭刻", "魂玉铭刻", "铭刻与灵阶突破", "skills/pale_inscription_status.png", oath == this.Oath.None ? "先立誓" : "导师身旁没有勇士", "把古代魂玉磨成铭文刻进勇士的骨头，或突破灵阶。");
         entry("剥离吞魂", "剥离吞魂", "取下一条已吞的魂", "skills/pale_chain.png", pet == null ? "导师身旁没有勇士" : "勇士还没有吞过魂", "取下勇士身上一条已吞的魂，返还 1 次吞魂次数。",
             { cost = "" + this.StripSoulCost, costIcon = "ui/icons/asset_money.png", short = ::World.Assets.getMoney() < this.StripSoulCost });
-        entry("双生魂链", "双生魂链", "候补借魂或替战", "skills/pale_void_duality.png", "需要先登记候补棺椁", "用锁链连起勇士与候补棺椁：候补把第 1 个魂质借给勇士，或在勇士倒下时接替上场。");
+        entry("双生魂链", "双生魂链", "候补借魂或替战", "skills/pale_void_duality.png", "需要先登记候补棺椁", "用缚魂锁链连起勇士与候补棺椁：候补把第 1 个魂质借给勇士，或在勇士倒下时接替上场。");
         local coffins = 0;
         foreach (i, text in texts)
             if (text.find("登记候补 ") == 0)
@@ -358,7 +450,7 @@ S.buildLedgerHome <- function()
     else if (oath == this.Oath.Scourge)
         entry("炼化常驻亡灵", "炼化换玉", "把老兵炼成古代魂玉", "skills/pale_soulfire_lock.png", "没有 " + this.RefineLevel + " 级以上的亡灵", "把 " + this.RefineLevel + " 级以上的常驻亡灵投入魂火，换取古代魂玉。炼化后躯壳化为骨渣，无法挽回。");
     entry("肢体替换", "肢体替换", "移除 1 个负面特质", "skills/pale_rite_tendon.png", "还没有常驻亡灵", "换掉一名亡灵身上朽坏的部位，移除 1 个负面特质。", price(this.limbCost()));
-    entry("优质拼装", "优质拼装", "注入 1 个正面特质", "skills/pale_rite_armor.png", "还没有常驻亡灵", "拼进一副上好的尸骸，随机获得 1 个正面特质。每名限 " + this.GraftLimit + " 次。", price(this.graftCost()));
+    entry("优质拼装", "优质拼装", "注入 1 个正面特质", "skills/pale_rite_armor.png", "还没有常驻亡灵", "拼进一副上好的防腐尸骸，随机获得 1 个正面特质。每名限 " + this.GraftLimit + " 次。", price(this.graftCost()));
     entry("生前契约", "生前契约", "把伤残老兵转为亡灵", "skills/pale_living_bond_status.png", "没有够格的伤残老兵", "带永久伤、击杀数大于 " + this.RitualMinKills + " 的活人弟兄可以转为低阶常驻亡灵：永久伤全部清除，继承 1 个生前特质。");
 
     if ("CaptureCamp" in this)
@@ -382,9 +474,9 @@ S.buildLedgerHome <- function()
     entry("踏入古堡工事", "亡灵古堡", "踏入古堡工事", "skills/pale_amb_castle.png", forts.len() == 0 ? "还没有自己的古堡" : "不在古堡旁边", "打理古堡的魂炉、盐窖、军营与献祭坑。");
     entry("亡者之城", "亡者之城", "检阅死卒", "skills/pale_barrow_dread_status.png", "", "检阅被占领城镇里的死卒，征召骸骨。");
     if (oath == this.Oath.Champion)
-        entry("打造缚魂镣铐", "缚魂镣铐", "常驻亡灵的护命饰品", "skills/pale_shackle.png", "", "用 1 条缚魂锁链加珍宝打造。常驻亡灵戴上后更耐打，每场首次被击倒时会站起来。");
+        entry("打造缚魂镣铐", "缚魂镣铐", "常驻亡灵的护命饰品", "skills/pale_shackle.png", "", "用 1 根缚魂锁链加珍宝打造。常驻亡灵戴上后更耐打，每场首次被击倒时会站起来。");
 
-    group("典籍", "只读");
+    group("典籍", "");
     entry("冥府总览", "冥府总览", "资源、倒计时、随从", "skills/pale_crusader_blessing.png", "", "查看战团全局状态：资源、倒计时、专属随从。");
     if (oath == this.Oath.Champion)
     {
@@ -414,7 +506,7 @@ S.buildLedgerHome <- function()
             tasks.push({ icon = "skills/pale_dead_command.png", title = cut == null ? text : text.slice(0, cut), sub = "", count = false, button = "办理", opt = i, go = "", unit = 0, arg = "" });
         }
 
-    local hero = { title = "出战勇士", note = spare == null ? "候补：无" : "候补：" + spare.m.Name, icon = "ui/perk_groups/pale_undead_skeleton.png", name = "空棺", sub = "导师身旁没有勇士", souls = [], slots = 0, pct = 0, bar = "" };
+    local hero = { title = "勇士", note = spare == null ? "候补：无" : "候补：" + spare.m.Name, icon = "ui/perk_groups/pale_undead_skeleton.png", name = "空棺", sub = "导师身旁没有勇士", souls = [], slots = 0, pct = 0, bar = "" };
     if (pet != null)
     {
         local short = "";
@@ -494,7 +586,8 @@ S.tierLacks <- function( _bro )
     return best != null ? best : [];
 };
 
-S.LedgerStats <- [["Hitpoints", "生命"], ["Stamina", "疲劳"], ["Bravery", "决心"], ["Initiative", "主动"], ["MeleeSkill", "近攻"], ["RangedSkill", "远攻"], ["MeleeDefense", "近防"], ["RangedDefense", "远防"], ["ActionPoints", "行动点"]];
+S.LedgerStats <- [["Hitpoints", "生命值", "health"], ["Stamina", "疲劳值上限", "fatigue"], ["Bravery", "决心", "bravery"], ["Initiative", "主动值", "initiative"], ["MeleeSkill", "近战技能", "melee_skill"], ["RangedSkill", "远程技能", "ranged_skill"],
+    ["MeleeDefense", "近战防御", "melee_defense"], ["RangedDefense", "远程防御", "ranged_defense"], ["ActionPoints", "行动点", "action_points"]];
 
 S.ledgerPromotionCostFor <- function( _branchKey, _ghost = false )
 {
@@ -537,7 +630,7 @@ S.ledgerBranch <- function( _key )
     {
         if (c.have < c.need)
             affordable = false;
-        local shortName = c.name == "古代魂玉" ? "魂玉" : (c.name == "防腐尸骸" ? "尸骸" : c.name);
+        local shortName = c.name == "古代魂玉" ? "古代魂玉" : (c.name == "防腐尸骸" ? "防腐尸骸" : c.name);
         costText += (costText == "" ? "" : " + ") + c.need + shortName;
     }
     local giftMount = null;
@@ -559,7 +652,7 @@ S.ledgerUnit <- function( _bro )
 {
     local bg = this.getUndeadBackground(_bro), flags = _bro.getFlags(), M = this.mountKeeper(), level = _bro.getLevel(), base_ = _bro.getBaseProperties();
     local unit = {
-        id = _bro.getID(), name = _bro.getName(), kind = "", family = "zombie", tier = 0, level = level, xp = 0, portrait = "", icon = "ui/backgrounds/pale_zombie.png",
+        id = _bro.getID(), name = this.stripBBCodeSimple(_bro.getName()), kind = "", family = "zombie", tier = 0, level = level, xp = 0, portrait = "", icon = "ui/backgrounds/pale_zombie.png",
         hp = _bro.getHitpoints(), hpMax = _bro.getHitpointsMax(), fielded = false, rites = [], mount = null,
         status = "none", note = "", lacks = [], choices = [], stats = [], newLevel = 0,
         bad = [], good = [], grafts = this.graftCount(_bro), graftCap = this.GraftLimit, canGraft = false
@@ -677,6 +770,8 @@ S.buildLedgerData <- function()
         data.sites <- this.ledgerSites();
     else if (page == "tier_branch" || page == "tier_confirm")
         data.branch <- this.buildLedgerBranch(ev);
+    if (this.LastPageHint == "CRAFT")
+        data.craft <- this.CraftPage;
     return data;
 };
 
@@ -702,25 +797,17 @@ S.addPage("x_graft", "优质拼装", "reserve_workshop", function( _event, _scre
         _screen.Text = "名册上找不到这名亡灵。";
         return;
     }
-    _screen.Text = "防腐师从库存里翻出几具骨相端正、筋肉完整的尸骸，打算拆下来，拼进 " + bro.getName() + " 的躯壳。"
-        + "\n\n（消耗 " + S.graftCost() + " 点防腐尸骸，随机获得 1 个正面亡灵特质。已拼装 " + S.graftCount(bro) + " / " + S.GraftLimit + " 次，防腐尸骸 " + S.get("Reserve") + " 点）";
-    if (S.graftCount(bro) >= S.GraftLimit || S.graftCandidates(bro).len() == 0)
-        _screen.Text += "\n\n它已经无法再拼装。";
-    else if (S.get("Reserve") < S.graftCost())
-        _screen.Text += "\n\n防腐尸骸不足。";
-    else
-        S.option(_screen, "拼装 " + bro.getName() + "（" + S.graftCost() + " 点防腐尸骸）", @() S.graftUnit(bro));
+    S.graftPage(_screen, [bro]);
 });
 
 S.addPage("x_reserve_pick", "登记候补", "camp", function( _event, _screen )
 {
-    _screen.Text = "车厢尽头并排放着几口旧棺。挑一口登记为候补，它就能随时换到导师身边，或与勇士结成双生魂链。";
-    foreach (item in ::World.Assets.getStash().getItems())
+    local coffins = ::World.Assets.getStash().getItems().filter(@(_, item) S.isCoffin(item));
+    S.craftPage(_screen, "候补棺椁可以随时换到导师身边，也能与勇士结成双生魂链。", coffins.len() == 0 ? "仓库里没有棺椁。" : "");
+    foreach (item in coffins)
     {
-        if (!S.isCoffin(item))
-            continue;
         local coffin = item;
-        S.option(_screen, "登记 " + coffin.m.Name, function()
+        S.craftRow(_screen, S.coffinCard(coffin, { verb = "登记候补" }), function()
         {
             S.set("ReservePetID", S.petID(coffin));
             return coffin.m.Name + " 登记为候补。";

@@ -161,8 +161,8 @@ this.pale_mounted_charge <- ::inherit("scripts/skills/skill", {
         {
             local sRange = M.getLanceShieldDamageRange(mainWep);
             line("ui/icons/special.png", "骑枪夹枪冲刺：每跑 1 格武器段伤害 " + ::MSU.Text.colorPositive("+" + M.LanceChargeDmgPerTile + "%")
-                + "、穿甲 " + ::MSU.Text.colorPositive("+" + M.LanceChargeDirectPerTile + "%")
-                + "、破甲 " + ::MSU.Text.colorPositive("+" + M.LanceChargeArmorPerTile + "%")
+                + "、穿甲伤害比例 " + ::MSU.Text.colorPositive("+" + M.LanceChargeDirectPerTile + "%")
+                + "、护甲伤害 " + ::MSU.Text.colorPositive("+" + M.LanceChargeArmorPerTile + "%")
                 + "；被盾牌格挡造成 " + ::MSU.Text.colorDamage(sRange[0] + "–" + sRange[1]) + " 点盾伤");
         }
         local effects = [];

@@ -44,7 +44,7 @@ this.pale_crusader_judgement_hat <- ::inherit("scripts/items/helmets/helmet", {
         local ret = this.helmet.getTooltip();
         local extra = [
             { icon = "ui/icons/vision.png", text = "完全免疫 [color=" + ::Const.UI.Color.PositiveValue + "]夜战[/color] 视野、远程命中与远程防御惩罚" },
-            { icon = "ui/icons/ranged_skill.png", text = "远程攻击被掩体阻挡的几率 [color=" + ::Const.UI.Color.PositiveValue + "]−25%[/color]，爆头几率 [color=" + ::Const.UI.Color.PositiveValue + "]+10%[/color]" }
+            { icon = "ui/icons/ranged_skill.png", text = "远程攻击被掩体阻挡的概率 [color=" + ::Const.UI.Color.PositiveValue + "]−25%[/color]，爆头概率 [color=" + ::Const.UI.Color.PositiveValue + "]+10%[/color]" }
         ];
         return ::PaleSovereign.appendConsecratedTooltip(this, ret, this.m.PaleBraveryBonus, extra);
     }

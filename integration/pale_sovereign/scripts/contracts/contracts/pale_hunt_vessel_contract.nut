@@ -36,7 +36,7 @@ this.pale_hunt_vessel_contract <- this.inherit("scripts/contracts/pale_nether_co
                     "返回%home%交割战魂与锁链"
                 ];
                 this.Contract.m.BulletpointsPayment = [
-                    "完事后获得 %payment% 克朗、" + (4 + sk * 2) + "–" + (6 + sk * 2) + " 点防腐尸骸与 1 条缚魂锁链",
+                    "完事后获得 %payment% 克朗、" + (4 + sk * 2) + "–" + (6 + sk * 2) + " 点防腐尸骸与 1 根缚魂锁链",
                     bonusCond
                 ];
                 this.Contract.setScreen("Task");
@@ -117,7 +117,7 @@ this.pale_hunt_vessel_contract <- this.inherit("scripts/contracts/pale_nether_co
         this.m.Screens.push({
             ID = "Task",
             Title = this.m.Title,
-            Text = "[img]gfx/ui/events/pale/fort_forge.jpg[/img]古堡骨塔上的夜枭带回了血腥气十足的消息：一支由百战名将统领的精锐卫队正沿着荒原边界巡弋。那名统领生平杀人无数，魂魄凝实滚烫，正是滋养棺椁与缚魂锁链的上等宿体。\n\n“古堡锻台已备好一条黄铜锁链。若能在战场上将那名统领的魂魄生生拘回，古堡地脉便能借这股凶悍血魂洗尽所有棺椁的暗伤，令沉睡其中的勇士大受裨益。”",
+            Text = "[img]gfx/ui/events/pale/fort_forge.jpg[/img]古堡骨塔上的夜枭带回了血腥气十足的消息：一支由百战名将统领的精锐卫队正沿着荒原边界巡弋。那名统领生平杀人无数，魂魄凝实滚烫，正是滋养棺椁与缚魂锁链的上等宿体。\n\n“古堡锻台已备好一根黄铜锁链。若能在战场上将那名统领的魂魄生生拘回，古堡地脉便能借这股凶悍血魂洗尽所有棺椁的暗伤，令沉睡其中的勇士大受裨益。”",
             Image = "",
             List = [],
             ShowEmployer = true,
@@ -210,7 +210,7 @@ this.pale_hunt_vessel_contract <- this.inherit("scripts/contracts/pale_nether_co
                 this.List.push({ id = 11, icon = "ui/icons/special.png", text = "收拢防腐尸骸 [color=" + ::Const.UI.Color.PositiveEventValue + "]+" + (S.get("Reserve") - beforeRes) + "[/color] 点" });
 
                 S.pendingItem("misc/pale_chain_item", 1);
-                this.List.push({ id = 12, icon = "ui/items/misc/pale_chain.png", text = "获得 [color=" + ::Const.UI.Color.PositiveEventValue + "]1 条缚魂锁链[/color]" });
+                this.List.push({ id = 12, icon = "ui/items/misc/pale_chain.png", text = "获得 [color=" + ::Const.UI.Color.PositiveEventValue + "]1 根缚魂锁链[/color]" });
 
                 local gotBonus = ::World.Flags.getAsInt("Pale.ContractVesselBonus") != 0
                     || (S.oath() != S.Oath.Champion && ::World.Flags.getAsInt("Pale.ContractVesselSlain") != 0)

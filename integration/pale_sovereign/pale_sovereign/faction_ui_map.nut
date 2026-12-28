@@ -1,8 +1,8 @@
 local S=::PaleSovereign,F=S.FH,C=::Conquest,B=F.WindowBuilders;
 F.SideNames <- { court="地精王庭", north="北方", south="南方", holy="圣廷" };
 F.PoolTitles <- { Stockpile="巢都储备", BatBrood="蝠群", WolfPack="狼群", SpiderBrood="蛛群", Armory="军械", Manpower="兵源",
-    WarhorsePool="战马", SkyAeriePool="空骑", SpiceGold="香料金", AlchemyPowder="炼金火药", CamelSerpentPool="蛇驼", EaglePool="巨鹰",
-    Zeal="狂热", SanctifiedArmory="祝圣军械", SanctumAerie="圣廷空骑", EmergencyRepairFund="应急维修专款", StrategicCrowns="首都战略储备" };
+    WarhorsePool="战马", SkyAeriePool="飞行骑兵", SpiceGold="香料金", AlchemyPowder="炼金火药", CamelSerpentPool="蛇驼", EaglePool="巨鹰",
+    Zeal="狂热", SanctifiedArmory="祝圣军械", SanctumAerie="圣廷飞行骑兵", EmergencyRepairFund="应急维修专款", StrategicCrowns="首都战略储备" };
 F.uiAmount <- function( key,n )
 {
     if (key=="StrategicCrowns" || key=="EmergencyRepairFund") return n+" 克朗";
@@ -157,7 +157,7 @@ F.addSignal <- function( m,n )
     local title=n.Key in this.NewsText?this.NewsText[n.Key]:"战区消息";
     local who=n.Source, where=known?n.Target:"边境";
     local body="第 "+n.Day+" 天"+(where==who?"":" · "+who)+(stale?" · 已过期":"")+"\n";
-    if (n.Key=="warning") body+="预计第 "+n.Until+" 天出发。警戒补给线，考虑先袭击军械或空骑设施。";
+    if (n.Key=="warning") body+="预计第 "+n.Until+" 天出发。警戒补给线，可以先袭击军械或飞行骑兵设施。";
     else if (n.Key=="vengeance" || n.Key=="change" || n.Key=="trader") body+=n.Mission;
     else if (n.Key=="distress") body+="求援截止第 "+n.Until+" 天。可在王庭议事厅核对受袭分巢。";
     else if (n.Key=="tournament") body+="第 "+n.Until+" 天换届，可在主办地登记出战名单。";
@@ -206,7 +206,7 @@ F.uiTroops <- function( p )
     if ("Intel" in c && id in c.Intel && c.Intel[id].Until>this.D.Day && this.validTrick(c.Intel[id]))
     {
         local r=c.Intel[id],n=r.Data;
-        return "暗洞蝠群侦察 · 第 "+r.Day+" 天\n"+n.Total+" 人，骑乘 "+n.Mounted+"，空骑 "+n.Flight+"，冠军 "+n.Champions+"。";
+        return "暗洞蝠群侦察 · 第 "+r.Day+" 天\n"+n.Total+" 人，骑乘 "+n.Mounted+"，飞行骑兵 "+n.Flight+"，冠军 "+n.Champions+"。";
     }
     if (!this.uiVisible(p)) return "兵力尚未确认。";
     local n=this.inspectSquad(p);

@@ -135,9 +135,9 @@ this.bgp_command_link_effect <- ::inherit("scripts/skills/skill", {
 			if (this.hasAny(::BGP.FlawsCoward))
 			{
 				if (this.m.WaitRound == ::BGP.getRound())
-					this.m.Lines.push("困兽之斗：下一次攻击命中 " + ::MSU.Text.colorPositive("+15") + "，命中头部几率 " + ::MSU.Text.colorPositive("+15%"));
+					this.m.Lines.push("困兽之斗：下一次攻击命中 " + ::MSU.Text.colorPositive("+15") + "，命中头部概率 " + ::MSU.Text.colorPositive("+15%"));
 				else
-					this.m.Lines.push("困兽之斗：本回合用过“等待”后，下一次攻击命中 +15、命中头部几率 +15%");
+					this.m.Lines.push("困兽之斗：本回合用过“等待”后，下一次攻击命中 +15、命中头部概率 +15%");
 			}
 
 			if (this.hasAny(::BGP.FlawsAsthma))

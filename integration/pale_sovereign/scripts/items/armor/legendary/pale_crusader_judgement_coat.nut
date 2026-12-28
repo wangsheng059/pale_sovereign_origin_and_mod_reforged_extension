@@ -40,7 +40,7 @@ this.pale_crusader_judgement_coat <- ::inherit("scripts/items/armor/armor", {
     {
         local ret = this.armor.getTooltip();
         local extra = [
-            { icon = "ui/icons/direct_damage.png", text = "远程攻击带有【诉罪】、流血、中毒、眩晕、茫然、定身或踉跄的目标时，总伤害与直接穿甲各 [color=" + ::Const.UI.Color.PositiveValue + "]+10%[/color]" }
+            { icon = "ui/icons/direct_damage.png", text = "远程攻击带有【诉罪】、流血、中毒、眩晕、茫然、定身或踉跄的目标时，总伤害与穿甲伤害比例各 [color=" + ::Const.UI.Color.PositiveValue + "]+10%[/color]" }
         ];
         return ::PaleSovereign.appendConsecratedTooltip(this, ret, this.m.PaleBraveryBonus, extra);
     }

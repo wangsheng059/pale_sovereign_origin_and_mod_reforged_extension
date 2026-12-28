@@ -32,6 +32,8 @@
 ::Hooks.registerCSS("ui/mods/pale_inspectors.css");
 ::Hooks.registerJS("ui/mods/pale_ledger.js");
 ::Hooks.registerCSS("ui/mods/pale_ledger.css");
+::Hooks.registerJS("ui/mods/pale_craft.js");
+::Hooks.registerCSS("ui/mods/pale_craft.css");
 ::Hooks.registerJS("ui/mods/pale_faction.js");
 ::Hooks.registerCSS("ui/mods/pale_faction.css");
 ::Hooks.registerJS("ui/mods/pale_mounts.js");
@@ -85,7 +87,7 @@
         "仅当难度档位选为「自定义」时生效。100% 等同「标准强化」，150% 等同「高难灾厄」，0% 等同「关闭」。");
     diffPage.addBooleanSetting("PaleDiff_SoftCapOverflow", true,
         "敌军规模上限与溢出转冠军",
-        "标准强化下，第 50 至 100 天折算起点由 900 渐升至 1188，超出部分按 40% 计入兵力。营地上限由 1500 渐升至 1980，游荡与合同由 1100 渐升至 1452。溢出每 30 点增加 1 个百分点的冠军率（上限 24 个百分点，野兽除外）。");
+        "标准强化下，第 50 至 100 天折算起点由 900 渐升至 1188，超出部分按 40% 计入兵力。营地上限由 1500 渐升至 1980，游荡与合同由 1100 渐升至 1452。溢出每 30 点使冠军率 +1%（上限 +24%，野兽除外）。");
     diffPage.addBooleanSetting("PaleDiff_LateStatTemper", true,
         "极后期溢出单体属性微增",
         "溢出资源达到 100 起，常规敌军（不含首领）按溢出量获得 1–5 阶「苍白宿敌淬炼」：每阶最大生命值 +3%，近/远攻、近战防御与远程防御各 +1。");

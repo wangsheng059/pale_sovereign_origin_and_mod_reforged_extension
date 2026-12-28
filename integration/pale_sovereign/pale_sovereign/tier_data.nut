@@ -298,10 +298,10 @@ S.TierTalents <- {
     chain_slash = { Flavor = "倒下一个，就立刻去找下一个。", Name = "连斩", Description = "每回合首次击杀敌人时回复 4 点行动点。", Script = "effects/pale_tier_attack_effect" },
     dead_command = { Flavor = "王冠所在之处，死者便列队听令。", Name = "号令亡魂", Description = "3 格内友方亡灵的近战技能 +3，对敌人造成的伤害 +6%。同名光环不叠加。", Script = "effects/pale_tier_aura" },
     death_charge = { Flavor = "死亡骑士的第一击，总是最重的那一击。", Name = "死亡冲锋", Description = "每场战斗第一次攻击的伤害 +30%，命中使敌人踉跄。", Script = "effects/pale_tier_attack_effect" },
-    first_strike = { Flavor = "敌人还没拔刀，胜负就已经分出。", Name = "先手斩", Description = "攻击本回合尚未行动的敌人时伤害 +15%。命中生命低于 50% 的敌人时命中头部概率 +30%。", Script = "effects/pale_tier_attack_effect" },
+    first_strike = { Flavor = "敌人还没拔刀，胜负就已经分出。", Name = "先手斩", Description = "攻击本回合尚未行动的敌人时伤害 +15%。命中生命值低于 50% 的敌人时命中头部概率 +30%。", Script = "effects/pale_tier_attack_effect" },
     rot_regen = { Flavor = "砍开的腐肉会自己慢慢合拢。", Name = "腐肉再生", Description = "每回合开始时恢复最大生命值的 5%。", Script = "effects/pale_tier_body_effect" },
     death_burst = { Flavor = "就算倒下，也要把围攻者一起拖进坟墓。", Name = "死亡自爆", Description = "死亡时自爆，对 2 格内敌人造成两倍尸爆伤害，不伤友军。", Script = "effects/pale_tier_body_effect" },
-    unyielding = { Flavor = "黑线越绷越紧，这具残躯就越难倒下。", Name = "不屈残躯", Description = "生命低于 50% 时受到的伤害降低 15%。", Script = "effects/pale_tier_body_effect" },
+    unyielding = { Flavor = "黑线越绷越紧，这具残躯就越难倒下。", Name = "不屈残躯", Description = "生命值低于 50% 时受到的伤害降低 15%。", Script = "effects/pale_tier_body_effect" },
     flesh_frenzy = { Flavor = "流出的血越多，它就越疯狂。", Name = "血肉狂热", Description = "每损失 10% 最大生命值，攻击伤害 +5%，最多 +30%。", Script = "effects/pale_tier_attack_effect" },
     heavy_stomp = { Flavor = "一脚下去，盾牌和骨头一起碎裂。", Name = "沉重践踏", Description = "沉重一脚踏向身前敌人，震晕主目标并波及旁人。对护甲伤害 115%，穿甲伤害比例 30%，冷却 1 回合。", Script = "actives/pale_heavy_stomp" },
     stench_aura = { Flavor = "离得太近的人，很快就会喘不过气。", Name = "腐臭光环", Description = "相邻敌人在回合开始时获得 8 点疲劳，本回合决心 −5。", Script = "effects/pale_tier_aura" },
@@ -313,7 +313,7 @@ S.TierTalents <- {
     nether_step = { Flavor = "寒影掠过队列的缝隙，只留下一声迟来的惨呼。", Name = "幽冥穿行", Description = "主动（4 行动点，18 疲劳，冷却 1 回合）：无视控制区滑到 2 格内目标身旁，以主手武器攻击，穿甲伤害比例 +15%。击杀时「物理护盾」恢复至 1 层。", Script = "actives/pale_nether_step" },
     void_duality = { Flavor = "半身归虚、半身临阵，凡近身挥刃者皆为墓寒所蚀。", Name = "虚实相生", Description = "战斗开始时获得 2 层「物理护盾」（随从女妖 6 级时为 4 层）；被近战攻击命中时，对攻击者施加 2 回合「墓森骨寒」。", Script = "effects/pale_ghost_tier_effect" },
     spectral_ride = { Flavor = "它生前战死在冲锋的半途，魂魄和坐骑至今没有分开。战马凝实时踏碎盾墙，化雾时穿过军阵。", Name = "魂骑贯阵", Description = "骑乘亡灵坐骑时保留幽魂穿行、位移与定身免疫，坐骑承伤上限 30%；耐久归零化雾散去（不茫然），3 回合后以 30% 临时耐久重凝一次，并解锁「灵体贯阵」。", Script = "effects/pale_spectral_ride_effect" },
-    headless_ride = { Flavor = "没有头颅的骑手，无从被斩首，也无惧任何瞄向面门的冷箭与重锤。", Name = "断颈无首", Description = "无法佩戴头盔；敌人所有命中头部的攻击完全失效（不造成生命、护甲、疲劳、伤势、武器耐久消耗，且不触发击晕、晕眩、流血、中毒等附带效果）。", Script = "effects/pale_headless_ride_effect" },
+    headless_ride = { Flavor = "没有头颅的骑手，无从被斩首，也无惧任何瞄向面门的冷箭与重锤。", Name = "断颈无首", Description = "无法佩戴头盔；命中头部的攻击全部失效，附带效果也一并免除。", Script = "effects/pale_headless_ride_effect" },
     necropolis_ride = { Flavor = "沙冢古戟专为劈开骑阵与巨兽而生，毒发迟缓的猎物更难躲过它的追锋。", Name = "沙冢戟锋", Description = "装备长柄或长矛武器时，对骑兵与大型怪物（巨魔、林德蠕龙、成年树人、大蛇、三阶食尸鬼、大型血肉魔像、克拉肯；不含恐狼）伤害 +15%。对中毒目标近战命中 +5%、近战伤害 +10%。", Script = "effects/pale_necropolis_ride_effect" }
 };
 

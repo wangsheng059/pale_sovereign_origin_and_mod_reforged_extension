@@ -34,7 +34,7 @@ this.pale_follower_buffs_effect <- ::inherit("scripts/skills/skill", {
 
         if (emb >= 1 && S.isZombieFamily(_actor))
         {
-            lines.push(["ui/icons/health.png", "防腐师（1 级）：生命上限 +10%"]);
+            lines.push(["ui/icons/health.png", "防腐师（1 级）：最大生命值 +10%"]);
             if (emb >= 2)
                 lines.push(["ui/icons/special.png", "防腐师（2 级）：受击重伤阈值 +10%"]);
             if (emb >= 3)
@@ -65,7 +65,7 @@ this.pale_follower_buffs_effect <- ::inherit("scripts/skills/skill", {
 
         if (ban >= 1 && S.isGhostFamily(_actor))
         {
-            lines.push(["ui/icons/melee_defense.png", "女妖（1 级）：生命上限 +5，近战防御 +5，决心 +5"]);
+            lines.push(["ui/icons/melee_defense.png", "女妖（1 级）：最大生命值 +5，近战防御 +5，决心 +5"]);
             if (ban >= 2)
                 lines.push(["ui/icons/direct_damage.png", "女妖（2 级）：近战穿甲伤害比例 +5%"]);
             if (ban >= 3)
@@ -78,7 +78,7 @@ this.pale_follower_buffs_effect <- ::inherit("scripts/skills/skill", {
 
         if (blood >= 3 && (S.isUndead(_actor) || S.isSoulbound(_actor)))
         {
-            lines.push(["ui/icons/health.png", "血宴管家（3 级）：击杀敌人恢复 10 生命"]);
+            lines.push(["ui/icons/health.png", "血宴管家（3 级）：击杀敌人恢复 10 点生命值"]);
             if (blood >= 4 && S.isBloodSoulbound(_actor))
                 lines.push(["ui/icons/regular_damage.png", "血宴管家（4 级·血族共鸣）：造成的伤害 +10%"]);
         }
@@ -293,7 +293,7 @@ this.pale_follower_buffs_effect <- ::inherit("scripts/skills/skill", {
                 actor.setHitpoints(actor.getHitpoints() + heal);
                 actor.setDirty(true);
                 if (!actor.isHiddenToPlayer())
-                    ::Tactical.EventLog.log(::Const.UI.getColorizedEntityName(actor) + " 恢复了 " + heal + " 点生命（防腐师秘法）");
+                    ::Tactical.EventLog.log(::Const.UI.getColorizedEntityName(actor) + " 恢复了 " + heal + " 点生命值（防腐师秘法）");
             }
         }
     }

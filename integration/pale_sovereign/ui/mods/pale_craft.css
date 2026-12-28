@@ -1,0 +1,483 @@
+/* 清单与详情页（pale_craft.js）。面板、列表条、按钮都引用游戏原版贴图。 */
+
+.pc-list
+{
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: 51.0rem;
+}
+
+.pc-list > .pl-tabs
+{
+    display: none;
+}
+
+.pc-list.has-tabs > .pl-tabs
+{
+    display: block;
+}
+
+.pc-list .pl-tab
+{
+    width: auto;
+    min-width: 7.4rem;
+    padding: 0 0.9rem;
+    margin-right: 0.3rem;
+    font-size: 1.32rem;
+}
+
+.pc-news
+{
+    height: 6.4rem;
+    margin-bottom: 0.6rem;
+    padding: 0.7rem 1.3rem;
+    font-size: 1.4rem;
+    line-height: 2.0rem;
+    color: #a9f2e3;
+    background: #141a18;
+    border-left: 0.3rem solid #6fc9ba;
+}
+
+.pc-rows
+{
+    height: 61.4rem;
+}
+
+.pc-list.has-tabs .pc-rows
+{
+    height: 57.1rem;
+}
+
+.pc-list.has-news .pc-rows
+{
+    height: 54.4rem;
+}
+
+.pc-list.has-news.has-tabs .pc-rows
+{
+    height: 50.1rem;
+}
+
+.pc-row
+{
+    position: relative;
+    height: 5.4rem;
+    margin: 0 0.5rem 0.3rem 0;
+    cursor: pointer;
+    white-space: nowrap;
+    background: url("coui://gfx/ui/skin/list_item_03.png") center / 100% 100% no-repeat;
+}
+
+.pc-row:hover,
+.pc-row.is-on
+{
+    background-image: url("coui://gfx/ui/skin/list_item_03_hovered.png");
+}
+
+.pc-row.is-on
+{
+    box-shadow: inset 0 0 0 0.1rem #6fc9ba, inset 0 0 1.8rem rgba(80, 210, 190, 0.22);
+}
+
+.pc-row img
+{
+    position: absolute;
+    left: 0.9rem;
+    top: 0.5rem;
+    width: 4.4rem;
+    height: 4.4rem;
+    object-fit: contain;
+}
+
+.pc-row b
+{
+    position: absolute;
+    left: 6.3rem;
+    right: 12.5rem;
+    top: 0.55rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    line-height: 2.3rem;
+    font-size: 1.62rem;
+    color: #f4e6c0;
+}
+
+.pc-row span
+{
+    position: absolute;
+    left: 6.3rem;
+    right: 12.5rem;
+    top: 2.85rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    line-height: 1.9rem;
+    font-size: 1.28rem;
+    color: #a3977f;
+}
+
+.pc-row i
+{
+    position: absolute;
+    right: 1.4rem;
+    top: 0;
+    line-height: 5.3rem;
+    font-style: normal;
+    font-size: 1.36rem;
+    color: #8fe0d0;
+}
+
+.pc-row.is-off img
+{
+    -webkit-filter: grayscale(0.75) brightness(0.72);
+}
+
+.pc-row.is-off b
+{
+    color: #b3a78f;
+}
+
+.pc-row.is-off span
+{
+    color: #867c69;
+}
+
+.pc-row.is-lack i,
+.pc-row.is-off i
+{
+    color: #c98f73;
+}
+
+.pc-card
+{
+    position: absolute;
+    left: 52.4rem;
+    right: 0;
+    top: 0;
+    bottom: 0;
+    padding: 1.0rem;
+    display: -webkit-flex;
+    display: flex;
+    -webkit-flex-direction: column;
+    flex-direction: column;
+}
+
+.pc-head
+{
+    position: relative;
+    -webkit-flex: none;
+    flex: none;
+    min-height: 13.0rem;
+    padding: 1.3rem 1.8rem 1.1rem 14.0rem;
+    background-color: #140e0a;
+    background-size: cover;
+    background-position: center 35%;
+    border-bottom: 0.1rem solid #6d5836;
+}
+
+.pc-icon
+{
+    position: absolute;
+    left: 1.5rem;
+    top: 1.4rem;
+    width: 11.0rem;
+    height: 10.2rem;
+    background: url("coui://gfx/ui/skin/inventory_slot.png") center / 100% 100% no-repeat, rgba(10, 8, 6, 0.55);
+    border: 0.1rem solid #7d6a48;
+    box-shadow: inset 0 0 2.4rem rgba(70, 200, 180, 0.22);
+}
+
+.pc-icon img
+{
+    position: absolute;
+    left: 0.7rem;
+    top: 0.5rem;
+    width: 9.4rem;
+    height: 9.0rem;
+    object-fit: contain;
+}
+
+.pc-head b
+{
+    display: block;
+    line-height: 3.2rem;
+    font-size: 2.5rem;
+    color: #f6dfa4;
+    text-shadow: 0 0.2rem 0.4rem #000, 0 0 1.6rem rgba(110, 230, 210, 0.28);
+}
+
+.pc-head s
+{
+    display: block;
+    margin-bottom: 0.4rem;
+    text-decoration: none;
+    line-height: 2.1rem;
+    font-size: 1.42rem;
+    color: #8fe0d0;
+    text-shadow: 0 0.1rem 0.3rem #000;
+}
+
+.pc-head p
+{
+    margin: 0;
+    line-height: 2.1rem;
+    font-size: 1.4rem;
+    color: #d2c6ab;
+    text-shadow: 0 0.1rem 0.3rem #000, 0 0 0.6rem #000;
+}
+
+.pc-stats
+{
+    -webkit-flex: none;
+    flex: none;
+    padding: 0.8rem 0.6rem 0.2rem;
+    font-size: 0;
+}
+
+.pc-stats > div
+{
+    position: relative;
+    display: inline-block;
+    vertical-align: top;
+    width: 32.4%;
+    height: 3.2rem;
+    margin: 0 0.45% 0.4rem;
+    background: url("coui://gfx/ui/skin/list_item_02.png") center / 100% 100% no-repeat;
+}
+
+.pc-stats img
+{
+    position: absolute;
+    left: 0.9rem;
+    top: 0.65rem;
+    width: 1.9rem;
+    height: 1.9rem;
+    object-fit: contain;
+}
+
+.pc-stats span
+{
+    position: absolute;
+    left: 3.3rem;
+    line-height: 3.1rem;
+    font-size: 1.32rem;
+    color: #b8ac94;
+    white-space: nowrap;
+}
+
+.pc-stats b
+{
+    position: absolute;
+    right: 1.1rem;
+    line-height: 3.1rem;
+    font-size: 1.56rem;
+    color: #f4e6c0;
+    white-space: nowrap;
+}
+
+.pc-traits
+{
+    -webkit-flex: 1 1 0;
+    flex: 1 1 0;
+    min-height: 0;
+    margin: 0.4rem 0.6rem 0.6rem;
+    padding: 0 0.6rem;
+}
+
+.pc-traits.is-short
+{
+    -webkit-flex: 0 0 auto;
+    flex: 0 0 auto;
+    max-height: 14.0rem;
+}
+
+.pc-art
+{
+    -webkit-flex: 1 1 0;
+    flex: 1 1 0;
+    position: relative;
+    min-height: 0;
+    margin: 0.9rem 0.6rem;
+    overflow: hidden;
+    background-color: #0e0a07;
+    border: 0.1rem solid #57462c;
+}
+
+.pc-art img
+{
+    position: absolute;
+    top: 0;
+    left: 0;
+    opacity: 0.82;
+}
+
+.pc-traits p
+{
+    margin: 0;
+    padding: 0.42rem 0.4rem;
+    line-height: 2.05rem;
+    font-size: 1.42rem;
+    color: #cfc4ab;
+    border-bottom: 0.1rem solid rgba(125, 106, 72, 0.28);
+}
+
+.pc-traits p:last-child
+{
+    border-bottom: none;
+}
+
+.pc-traits b
+{
+    margin-right: 0.9rem;
+    color: #e9c879;
+}
+
+.pc-traits p.is-weak b
+{
+    color: #e0907a;
+}
+
+.pc-foot
+{
+    -webkit-flex: none;
+    flex: none;
+    padding: 0.8rem 0.6rem 0.4rem;
+    border-top: 0.1rem solid #6d5836;
+    background: rgba(10, 7, 5, 0.42);
+}
+
+.pc-cost
+{
+    font-size: 0;
+    white-space: nowrap;
+}
+
+.pc-pay
+{
+    position: relative;
+    display: inline-block;
+    vertical-align: top;
+    min-width: 12.6rem;
+    height: 5.0rem;
+    margin: 0 0.6rem 0.7rem 0;
+    padding: 0.35rem 1.2rem 0 5.2rem;
+    background: url("coui://gfx/ui/skin/list_item_02.png") center / 100% 100% no-repeat;
+}
+
+.pc-pay img
+{
+    position: absolute;
+    left: 0.8rem;
+    top: 0.6rem;
+    width: 3.8rem;
+    height: 3.8rem;
+    object-fit: contain;
+}
+
+.pc-pay b
+{
+    line-height: 2.3rem;
+    font-size: 1.7rem;
+    color: #a9f2e3;
+}
+
+.pc-pay i
+{
+    font-style: normal;
+    font-size: 1.28rem;
+    color: #9c917b;
+}
+
+.pc-pay span
+{
+    display: block;
+    line-height: 1.8rem;
+    font-size: 1.24rem;
+    color: #bdb19a;
+}
+
+.pc-pay.is-short b
+{
+    color: #f0887a;
+}
+
+.pc-pay.is-short
+{
+    box-shadow: inset 0 0 0 0.1rem rgba(200, 90, 70, 0.55);
+}
+
+.pc-do
+{
+    position: relative;
+    min-height: 4.4rem;
+    padding-right: 21.0rem;
+}
+
+.pc-needs i
+{
+    display: inline-block;
+    margin-right: 1.8rem;
+    padding-left: 1.9rem;
+    line-height: 2.2rem;
+    font-style: normal;
+    font-size: 1.4rem;
+    color: #8fe0d0;
+    background: url("coui://gfx/ui/icons/unlocked_small.png") left center / 1.4rem 1.6rem no-repeat;
+}
+
+.pc-needs i.is-no
+{
+    color: #f0887a;
+    background-image: url("coui://gfx/ui/icons/locked_small.png");
+}
+
+.pc-needs i.is-time
+{
+    color: #cfc4ab;
+    background-image: url("coui://gfx/ui/icons/action_points.png");
+    background-size: 1.6rem 1.6rem;
+}
+
+.pc-needs p
+{
+    margin: 0.2rem 0 0;
+    line-height: 2.0rem;
+    font-size: 1.34rem;
+    color: #e0a07c;
+}
+
+.pc-do .pl-act
+{
+    position: absolute;
+    right: 0;
+    bottom: 0.2rem;
+    width: 20.0rem;
+    height: 4.2rem;
+    line-height: 4.0rem;
+    font-size: 1.62rem;
+}
+
+.pc-empty
+{
+    position: absolute;
+    left: 20.0rem;
+    right: 20.0rem;
+    top: 2.0rem;
+    text-align: center;
+}
+
+.pc-empty img
+{
+    width: 100%;
+    border: 0.1rem solid #7d6a48;
+    box-shadow: 0 0.4rem 1.6rem rgba(0, 0, 0, 0.8);
+}
+
+.pc-empty p
+{
+    margin: 2.4rem 0 0;
+    line-height: 2.8rem;
+    font-size: 1.8rem;
+    color: #e6d9ba;
+}

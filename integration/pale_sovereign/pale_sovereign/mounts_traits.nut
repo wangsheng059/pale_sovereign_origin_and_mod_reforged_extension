@@ -15,7 +15,7 @@ local function define(key, pool, name, side, text, training, stats, deadName=nul
 define("living_nimble","living","矫健",0,"主动值 +5、坐骑疲劳值上限 +6",0,{Ini=5,Max=6});
 define("living_longwind","living","长气",0,"坐骑疲劳每回合恢复 +1、移动坐骑疲劳消耗 −8%",0,{Rec=1,Move=-8});
 define("living_stout","living","厚身板",1,"坐骑最大耐久 +8%、实体质量 +6。主动值 −5",0,{Dur=8,Mass=6,Ini=-5});
-define("living_fiery","living","烈性",1,"冲锋撞击伤害 +7%。骑乘远程命中额外 −3%、遭钩拉/击退稳住门槛 +8 个百分点（默认 50%→58%）",0,{Ram=7,Jolt=-3,Pull=8});
+define("living_fiery","living","烈性",1,"冲锋撞击伤害 +7%。骑乘远程命中额外 −3%、被钩拉或击退时稳住的概率 50% → 58%",0,{Ram=7,Jolt=-3,Pull=8});
 define("living_skittish","living","怯阵",2,"骑手决心 −3。坐骑耐久 <50% 时主动值 −6",1,{Resolve=-3});
 define("living_glutton","living","大胃口",2,"每日食物消耗 +1",0,{Food=1});
 define("living_old_wound","living","带旧伤",2,"主动值 −6、冲锋坐骑疲劳消耗 +2",0,{Ini=-6,Charge=2});
@@ -76,9 +76,9 @@ define("raptor_ground_shy","raptor","厌地",2,"落地状态下骑手近战防�
 define("pegasus_cloud_step","pegasus","踏云",0,"起飞坐骑疲劳消耗 −2，落地冲锋撞击倍率由 ×0.65 提升至 ×0.72",0,{Lift=-2});
 define("pegasus_ward_wing","pegasus","护主翼",0,"活体：骑手决心 +4。亡灵：相邻非亡灵敌人决心 −2",0,{},"阴风翼");
 define("pegasus_sky_lance","pegasus","飞枪势",1,"俯冲与骑枪冲锋的武器段伤害 +6%。滞空费 +1",0,{Hover=1});
-define("pegasus_delicate","pegasus","娇贵",2,"坐骑受到的穿甲直接伤害 +6%、每日自然/防腐修复效率 −4%",0,{Direct=6,Repair=-4});
+define("pegasus_delicate","pegasus","娇贵",2,"坐骑受到的穿甲伤害 +6%、每日自然/防腐修复效率 −4%",0,{Direct=6,Repair=-4});
 define("gryphon_king_aura","gryphon","兽王气",0,"实体质量 +8、俯冲落点 1 格内非亡灵敌人触发 −2 决心士气检定",0,{Mass=8});
-define("gryphon_armor_bearer","gryphon","能驮甲",0,"披挂中/重型翼鞍时，鞍甲对主动值与坐骑疲劳上限的惩罚减轻 25%（向下取整）",0,{});
+define("gryphon_armor_bearer","gryphon","能驮甲",0,"披挂中/重型翼鞍时，鞍甲对主动值与坐骑疲劳值上限的惩罚减轻 25%（向下取整）",0,{});
 define("gryphon_giant_slayer","gryphon","好斗大物",1,"对大型/巨型目标（体型 ≥7，含骑兵、飞兽、巨魔、林德蠕龙等）伤害 +6%。骑手近战防御 −2",0,{Def=-2});
 define("gryphon_heavy_frame","gryphon","笨重",2,"滞空费 +1、主动值 −4",0,{Hover=1,Ini=-4});
 define("wyvern_old_scales","wyvern","老龙鳞",0,"坐骑受到的物理伤害 −5%，骑手受到的毒液与酸液伤害 −20%",0,{Physical=-5});

@@ -22,7 +22,7 @@ this.perk_bp_aug_ghost_step <- this.inherit("scripts/skills/skill", {
 	{
 		this.m.ID          = "perk.bp_aug.ghost_step";
 		this.m.Name        = "幽灵步";
-		this.m.Description = "\"世间皆为幻象，战斗不过是影之舞。\" "
+		this.m.Description = "“世间皆为幻象，战斗不过是影之舞。” "
 			+ "你的师父总爱这样说——直到他在某一天永远消失，"
 			+ "从那间上锁的牢房中不见踪影。\n\n"
 			+ "掌握幽灵步后，你如同烟雾般穿行于战场，"
@@ -34,7 +34,7 @@ this.perk_bp_aug_ghost_step <- this.inherit("scripts/skills/skill", {
 			+ " - [color=" + ::Const.UI.Color.PositiveValue + "]旋身[/color]和"
 			+ "[color=" + ::Const.UI.Color.PositiveValue + "]步法[/color]消耗"
 			+ "[color=" + ::Const.UI.Color.PositiveValue + "]0 点疲劳[/color]和"
-			+ "[color=" + ::Const.UI.Color.PositiveValue + "]2 点行动力[/color]。\n"
+			+ "[color=" + ::Const.UI.Color.PositiveValue + "]2 点行动点[/color]。\n"
 			+ " - 获得相当于当前主动值[color=" + ::Const.UI.Color.PositiveValue + "]5%[/color]的近战防御与"
 			+ "远程防御。";
 		this.m.Icon         = "ui/perks/BP_Augmenteds/perk_570.png";

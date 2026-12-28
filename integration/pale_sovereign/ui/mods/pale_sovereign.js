@@ -269,42 +269,6 @@
     var PALE_COST_HINT_RE = /(点|枚|条|金|克朗|工具|铜锭|金锭|恢复|移除|注入|换取|换\s*\d|伤势|封存|经验|生命|伤害|单名|全队|全体|物品栏|急修|拆解)/;
     var PALE_PAGE_SIZE = 9;
 
-    var PALE_HOVER_KB = {
-        "踏入古堡工事": { shortLabel: "踏入古堡工事", cost: "驻地设施", desc: "进入当前驻扎的亡灵古堡，调度魂炉、盐窖秘仪、缚魂锻台、勇士陵寝、亡者兵营与献祭深坑。" },
-        "亡者之城 · 检阅死卒": { shortLabel: "亡者之城 · 检阅死卒", cost: "防腐尸骸", desc: "检阅当前受统治亡者之城的待选死卒名册，从中征召常驻亡灵入列；亡灵驻军达 3 级及以上时直接刷新中阶常驻亡灵。" },
-        "处置营中异事": { shortLabel: "处置营中异事", cost: "营地事件", desc: "处理当前营地中待决的誓约、法杖蜕变、旧棺或古墓异动。" },
-        "让候补换到导师身边": { shortLabel: "切换候补勇士出战", cost: "无消耗", desc: "将仓库中的候补棺椁换至导师饰品栏随军出战，原出战棺椁转入候补。" },
-        "常驻亡灵升阶 · 重铸形骸": { shortLabel: "常驻亡灵升阶", cost: "魂玉 / 防腐尸骸", desc: "将达到 7 级的常驻骷髅、缝合行尸与无根幽魂送入重铸法阵，晋升中阶与高阶精锐分支。" },
-        "坐骑整备": { shortLabel: "坐骑整备", cost: "名册 / 棺椁 / 仓库", desc: "打开「坐骑整备」独立面板：统一管理名册坐骑、亡灵棺椁配骑、仓库坐骑与鞍甲、步战/骑战切换，支持预览校验与「应用 / 取消」事务回滚。" },
-        "检阅亡灵勇士 · 吞魂与装备": { shortLabel: "检阅亡灵勇士 · 吞魂与装备", cost: "只读查看", desc: "打开专属检阅界面，只读查看战团全部亡灵宠物的基础属性、已吞噬魂质、装备详情以及 完整的可缚之魂图鉴（不可替换装备）。" },
-        "检阅锁魂者 · 职业与破限": { shortLabel: "检阅锁魂者 · 职业与破限", cost: "只读查看", desc: "打开锁魂者专属档案，只读查看战团锁魂者属性、天赋星、生前特技、破限与镣铐联动、穿戴装备，以及 5 职业完整特技树与可锁敌种表。" },
-        "冥府总览 · 看板、图谱与军情": { shortLabel: "冥府总览 · 看板、图谱与军情", cost: "只读查看", desc: "打开统一只读典籍，按当前路线查看战团全局看板、专精图谱与圣教军情传奇清单。" },
-        "魂玉铭刻与灵阶突破": { shortLabel: "魂玉铭刻与灵阶突破", cost: "古代魂玉", desc: "为出战亡灵勇士铭刻魂玉词条，或进行一阶玉髓重铸与二阶不朽玉壳突破。" },
-        "册封魂玉统领": { shortLabel: "册封魂玉统领", cost: "古代魂玉", desc: "在亡灵天灾路线下册封高阶常驻亡灵为魂玉统领，赋予或切换军团统御光环。" },
-        "锁魂者破限": { shortLabel: "锁魂者破限", cost: "1–2 枚古代魂玉", desc: "消耗古代魂玉为锁魂者补充魂火，或开启【玉魂不灭】破限强化。" },
-        "打造缚魂镣铐": { shortLabel: "打造缚魂镣铐", cost: "战利品材料", desc: "利用特定怪物战利品锻造缚魂镣铐，用于在战场捕获强敌残魂与收编锁魂者。" },
-        "炼化常驻亡灵 · 换取古代魂玉": { shortLabel: "炼化换玉", cost: "7 级以上常驻亡灵", desc: "将达到 7 级的常驻亡灵炼化凝结为古代魂玉。" },
-        "双生魂链": { shortLabel: "双生魂链", cost: "缚魂锁链", desc: "以缚魂锁链锚定勇士与候补棺椁，开启借魂属性联动或危急替战。" },
-        "生前契约仪式": { shortLabel: "生前契约仪式", cost: "受伤活人弟兄", desc: "与活人弟兄缔结【生前死契】（军饷减半、免疫亡灵恐慌），或将其直接转化为【旧日同袍】常驻亡灵。" },
-        "魂炉": { shortLabel: "魂炉", cost: "魂玉 / 锭材", desc: "熔铸具名武器、传承候补棺椁灵魂、淬炼术法魂玉、镀铸亡灵骨甲、亵渎圣器，以及亡灵坐骑锻造升级、缚骨与冥铁骑枪（耗时 5 天，离城照常运转，随古堡等级支持 1–4 槽并行）。" },
-        "盐窖": { shortLabel: "盐窖秘仪", cost: "2–8 尸骸 + 1–2 矿盐", desc: "防腐尸骸上限 +20，每 5 天产出 1 袋矿盐；停留古堡时每日免费修补全体常驻亡灵，并可施加六种防腐秘仪（5 场）。" },
-        "勇士陵寝": { shortLabel: "勇士陵寝", cost: "免费寄存", desc: "妥善封存与领回多余的亡灵勇士棺椁，不占用战团随车仓库空间。" },
-        "亡者兵营": { shortLabel: "亡者兵营", cost: "3 点防腐尸骸", desc: "勇士与天灾路线均可建造；每 7 天提供一批待选常驻亡灵名册，古堡升至 3 级及以上后直接刷新中阶常驻亡灵；升级兵营后新征召亡灵起始等级 +2。" },
-        "献祭坑": { shortLabel: "献祭深坑", cost: "仓库俘虏", desc: "每日自动产出 2 点防腐尸骸；亦可将捕获的活人俘虏投入深坑献祭，封存防腐尸骸或为导师汲取实战经验。" },
-        "厚骨覆甲": { shortLabel: "厚骨覆甲", cost: "", desc: "开局头、身各 +40 临时护甲；受到攻击的穿甲比例 −15%；免疫爆头额外伤害（5 场）。" },
-        "死气灌注": { shortLabel: "死气灌注", cost: "", desc: "开局获 3 层充盈死气；攻击命中消耗 1 层追加无视护甲伤害、目标疲劳 +10 并触发士气检定（持续 5 场）。" },
-        "恶臭涂抹": { shortLabel: "恶臭涂抹", cost: "", desc: "攻击命中非亡灵敌人附加 2 回合【尸毒】：行动点 −2，每回合疲劳恢复 −5（持续 5 场）。" },
-        "残忆拓印": { shortLabel: "残忆拓印", cost: "", desc: "战斗经验 +40%；1–6 级常驻亡灵额外 +20%，合计 +60%（持续 5 场）。" },
-        "尸脂熏蒸": { shortLabel: "尸脂熏蒸", cost: "", desc: "远程防御 +15，免疫火焰与酸液，并在相邻非亡灵敌人脚下铺开【苍白冷焰】（持续 5 场）。" },
-        "韧筋接驳": { shortLabel: "韧筋接驳", cost: "", desc: "获得探路者地形减耗（已有则再减 AP 与疲劳）、免疫击退抓取，挣脱网蔓 AP 减半（持续 5 场）。" }
-    };
-
-    // 「只读查看」一类说明不是消耗，不加「消耗：」前缀
-    function paleCostLine(cost) {
-        if (!cost) return "";
-        return /^(只读查看|无消耗|驻地设施|营地事件|免费寄存)$/.test(cost) ? cost : "消耗：" + cost;
-    }
-
     function paleStripBBCode(s) {
         if (!s) return "";
         return String(s).replace(/\[\/?[a-zA-Z0-9_=,#\s]+\]/g, "").replace(/^\s+|\s+$/g, "");
@@ -332,23 +296,6 @@
             return clean.split("").join(" ");
         }
         return str;
-    }
-
-    function paleExtractCandidateInfo(rawBody, idxNum) {
-        if (!rawBody) return null;
-        var re = new RegExp("(?:^|\\n)" + idxNum + "\\.\\s*([^\\n]+)\\n([\\s\\S]*?)(?=\\n\\n\\d+\\.\\s|$)");
-        var m = rawBody.match(re);
-        if (!m) return null;
-        var lines = m[2].split(/\r?\n/);
-        var compact = [];
-        for (var i = 0; i < lines.length; ++i) {
-            var ln = paleStripBBCode(lines[i]);
-            if (ln) compact.push(ln);
-        }
-        return {
-            header: paleStripBBCode(m[1]),
-            summary: compact.join(" ｜ ")
-        };
     }
 
     function paleExtractBranchInfo(rawBody, branchName) {
@@ -388,85 +335,7 @@
         }
         var plain = paleStripBBCode(text);
 
-        // 1) Exact match in knowledge base
-        if (PALE_HOVER_KB.hasOwnProperty(plain)) {
-            var kb = PALE_HOVER_KB[plain];
-            return {
-                shortLabel: kb.shortLabel,
-                title: kb.shortLabel,
-                cost: paleCostLine(kb.cost),
-                desc: explicitDesc || kb.desc
-            };
-        }
-
-        // 2) Special long camp buttons
-        if (plain.indexOf("坐骑整备") === 0) {
-            return {
-                shortLabel: plain,
-                title: "坐骑整备",
-                cost: "名册 / 棺椁 / 仓库",
-                desc: explicitDesc || "打开「坐骑整备」独立面板：统一管理名册坐骑、亡灵棺椁配骑、仓库坐骑与鞍甲、步战/骑战切换，支持预览校验与「应用 / 取消」事务回滚。"
-            };
-        }
-        if (plain.indexOf("尸骸工坊") === 0) {
-            var subIdx = plain.indexOf(" · ");
-            return {
-                shortLabel: "尸骸工坊",
-                title: "尸骸工坊",
-                cost: "消耗：防腐尸骸 / 工具",
-                desc: explicitDesc || (subIdx !== -1 ? ("包含项目：" + plain.slice(subIdx + 3) + "。") : "集中处理战地急修、特质拆解重组、急救骨髓膏、拆骨充备、加固尸车与宰杀俘虏。")
-            };
-        }
-        if (plain.indexOf("用 2 枚古代魂玉将荒坟守卫晋升为尸妖王") === 0) {
-            return {
-                shortLabel: "晋升荒坟守卫为尸妖王",
-                title: "晋升荒坟守卫为尸妖王",
-                cost: "消耗：2 枚古代魂玉",
-                desc: "荒坟守卫已达成并肩胜场，推入两枚古代魂玉晋升为【尸妖王】，大幅提升基础属性并获得【号令亡魂】【冢王威压】与护主减伤。"
-            };
-        }
-        var petCureM = plain.match(/^宠物祛伤\s*·\s*(\d+\s*点防腐尸骸)移除宠物永久伤（(\d+)）$/);
-        if (petCureM) {
-            return {
-                shortLabel: "宠物祛伤（" + petCureM[2] + "）",
-                title: "宠物祛伤",
-                cost: "消耗：" + petCureM[1],
-                desc: "消耗防腐尸骸移除宠物 1 处永久伤。"
-            };
-        }
-        // 三种拆骨充备只差换来的东西，名称里要写明
-        var salvM = plain.match(/^拆骨充备\s*·\s*(.+?)换\s*(.+)$/);
-        if (salvM) {
-            return {
-                shortLabel: "拆骨充备 · 换 " + salvM[2],
-                title: "拆骨充备 · 换 " + salvM[2],
-                cost: "消耗：" + salvM[1].replace(/\s+$/, "") + "防腐尸骸",
-                desc: explicitDesc || ("把防腐尸骸拆成 " + salvM[2] + "。")
-            };
-        }
-        var mendM = plain.match(/^战地急修\s*·\s*(单名|全队)\s*(\d+\s*点)[，,]\s*(.+)$/);
-        if (mendM) {
-            return {
-                shortLabel: "战地急修（" + mendM[1] + "）",
-                title: "战地急修 · " + mendM[1],
-                cost: "消耗：" + mendM[2] + "防腐尸骸",
-                desc: mendM[3] + "。"
-            };
-        }
-
-        // 3) Recruit pool candidate ("征召 1 号 · 骷髅（3 点尸骸）")
-        var recM = plain.match(/^征召\s*(\d+)\s*号\s*·\s*([^（(]+)(?:[（(]([^）)]+)[）)])?$/);
-        if (recM) {
-            var cand = paleExtractCandidateInfo(rawBodyText, recM[1]);
-            return {
-                shortLabel: "征召 " + recM[1] + " 号 · " + recM[2].replace(/\s+$/g, ""),
-                title: cand ? (recM[1] + " 号 · " + cand.header) : ("征召 " + recM[1] + " 号 · " + recM[2]),
-                cost: recM[3] ? ("消耗：" + recM[3]) : "",
-                desc: explicitDesc || (cand ? cand.summary : "从待选名册中征召该常驻亡灵加入战团。")
-            };
-        }
-
-        // 4) Ascension branch ("选择古墓禁卫")
+        // 升阶分支 ("选择古墓禁卫")
         var brM = plain.match(/^选择(.+)$/);
         if (brM && hallName === "升阶秘仪") {
             var bName = brM[1];
@@ -479,20 +348,11 @@
             };
         }
 
-        // 5) "Prefix · Cost/Effect" pattern (preserve unit names like "老哈肯 · 骷髅卫士（7 级）")
+        // “名称 · 花费” (preserve unit names like "老哈肯 · 骷髅卫士（7 级）")
         var dotIdx = plain.lastIndexOf(" · ");
         if (dotIdx !== -1) {
             var leftPart = plain.slice(0, dotIdx);
             var rightPart = plain.slice(dotIdx + 3);
-            if (PALE_HOVER_KB.hasOwnProperty(leftPart)) {
-                var kb2 = PALE_HOVER_KB[leftPart];
-                return {
-                    shortLabel: kb2.shortLabel,
-                    title: kb2.shortLabel,
-                    cost: "消耗：" + rightPart,
-                    desc: explicitDesc || kb2.desc
-                };
-            }
             if (PALE_COST_HINT_RE.test(rightPart) && !/（\d+\s*级[^）]*）$/.test(rightPart)) {
                 var colonIdx = rightPart.indexOf("：");
                 if (colonIdx === -1) colonIdx = rightPart.indexOf("，");
@@ -503,7 +363,7 @@
                     descStr = rightPart.slice(colonIdx + 1);
                 } else if (/^[\d\s点枚条金克朗工具铜锭块+、\/单名全体]+$/.test(rightPart) || rightPart.length <= 18 || explicitDesc) {
                     costStr = "消耗：" + rightPart;
-                    descStr = "执行「" + leftPart + "」（" + rightPart + "）。";
+                    descStr = "";
                 }
                 return {
                     shortLabel: leftPart,
@@ -514,38 +374,18 @@
             }
         }
 
-        // 6) Trailing parentheses with cost (e.g. "征召常驻亡灵（6 点防腐尸骸）", "为全体 5 名常驻亡灵施加（6 点）")
+        // 末尾括号写花费 (e.g. "征召常驻亡灵（6 点防腐尸骸）", "为全体 5 名常驻亡灵施加（6 点）")
         var parM = plain.match(/^(.+?)（([^）]+)）$/);
         if (parM && /(点|枚|条|金|克朗|现有)/.test(parM[2])) {
             return {
                 shortLabel: parM[1],
                 title: parM[1],
                 cost: "消耗：" + parM[2],
-                desc: explicitDesc || ("执行「" + parM[1] + "」，详情参见左侧账簿说明。")
+                desc: explicitDesc
             };
         }
 
-        // 7) Clean default (unit roster items, pending counts like "锁魂召返（2）", etc.)
-        var fallbackDesc = explicitDesc;
-        if (!fallbackDesc) {
-            if (plain.indexOf("锁魂者待收编") === 0) {
-                fallbackDesc = "审阅并收编战后由缚魂镣铐捕获的强敌锁魂者入列。";
-            } else if (plain.indexOf("锁魂召返") === 0) {
-                fallbackDesc = "使用缚魂锁链将刚阵亡的常驻亡灵残魂强行拽回躯壳复生。";
-            } else if (plain.indexOf("阵亡回收") === 0) {
-                fallbackDesc = "回收刚阵亡的活人弟兄遗体，转化为保留等级与特质的常驻亡灵。";
-            } else if (hallName === "升阶秘仪") {
-                fallbackDesc = "选定该常驻亡灵，查看可选中阶/高阶晋升分支、属性区间与专属技能。";
-            } else {
-                fallbackDesc = "选定并执行「" + plain + "」，具体规则与数值见上方账簿正文。";
-            }
-        }
-        return {
-            shortLabel: plain,
-            title: plain,
-            cost: "",
-            desc: fallbackDesc
-        };
+        return { shortLabel: plain, title: plain, cost: "", desc: explicitDesc };
     }
 
     WorldEventScreen.prototype.ensurePaleCampUI = function () {
@@ -660,8 +500,7 @@
 
         var topbar = $('<div class="pale-inspect-topbar"/>');
         var topTitle = $('<div class="pale-inspect-title title-font-big">亡 者 营 地   ·   勇 士 检 阅</div>');
-        var topBadge = $('<div class="pale-inspect-ro-badge">只读检阅 · 不可替换装备</div>');
-        topbar.append(topTitle).append(topBadge);
+        topbar.append(topTitle);
 
         var tabsBar = $('<div class="pale-inspect-tabs"/>');
 
@@ -671,7 +510,7 @@
         body.append(leftCol).append(rightCol);
 
         var footer = $('<div class="pale-inspect-footer"/>');
-        var footHint = $('<div class="pale-inspect-foot-hint">仅用于检阅亡灵宠物基础属性、已吞噬魂质效果及穿戴装备详情，无法替换或卸下装备。</div>');
+        var footHint = $('<div class="pale-inspect-foot-hint"></div>');
         var backBtn = $('<div class="ui-control button pale-camp-btn pale-inspect-back-btn">返回营地</div>');
         footer.append(footHint).append(backBtn);
 
@@ -720,8 +559,8 @@
 
         var attrs = pet.attrs || {};
         var statRows = [
-            ["生命", attrs.Hitpoints || 0],
-            ["疲劳", attrs.Stamina || 0],
+            ["生命值", attrs.Hitpoints || 0],
+            ["疲劳值上限", attrs.Stamina || 0],
             ["决心", attrs.Bravery || 0],
             ["主动值", attrs.Initiative || 0],
             ["近战技能", attrs.MeleeSkill || 0],
@@ -899,7 +738,6 @@
         var rightHtml =
             '<div class="pale-inspect-right-head">' +
                 '<span class="pale-inspect-sec-title" style="margin:0;border:none;padding:0;">穿戴装备情况</span>' +
-                '<span class="pale-inspect-lock-hint">只读 · 不可替换</span>' +
             '</div>' +
             '<div class="pale-inspect-gear-scroll">' +
                 gearCards.join("") +
@@ -1098,7 +936,7 @@
         function setPreview(metaObj) {
             if (!metaObj) {
                 ui.previewTitle.text("· 当前无可执行项目");
-                ui.previewDesc.text("请查阅上方账簿条件说明，或点击右下角返回。");
+                ui.previewDesc.text("");
                 ui.previewCost.text("").hide();
                 return;
             }
@@ -1875,7 +1713,7 @@
                 wTags.push('<span class="pale-charge-tag">贯阵 +' + act.spectralWeaponBonus + '</span>');
             }
             if (_data.armorDmgBonusPct > 0) {
-                wTags.push('<span class="pale-charge-tag is-gold">破甲 +' + _data.armorDmgBonusPct + '%</span>');
+                wTags.push('<span class="pale-charge-tag is-gold">护甲伤害 +' + _data.armorDmgBonusPct + '%</span>');
             }
             if (act.pincerTier > 0) {
                 var pTagCls = act.pincerTier === 2 ? "pale-charge-tag is-gold" : "pale-charge-tag";
@@ -1900,7 +1738,7 @@
                 ? ("陷阵" + bogLv + "级" + (bogDef < 0 ? ("(" + bogDef + "防)") : ""))
                 : ("邻敌 " + (act.landingHostiles || 0) + " · 无陷阵");
             var m3Cls = bogLv >= 2 ? " is-danger" : (bogLv === 1 ? " is-caution" : "");
-            var reachTxt = act.ignoreReach ? "无视触及" : ("触及 +" + (act.appliedReach || 0));
+            var reachTxt = act.ignoreReach ? "无视触及距离" : ("触及距离 +" + (act.appliedReach || 0));
             var m3Sub = (bogLv > 0 ? ("邻敌 " + (act.landingHostiles || 0) + " · ") : "") + reachTxt + (act.startled ? " · 惊马" : "");
 
             hud.append(
@@ -1973,7 +1811,7 @@
                 alerts.push('<div class="pale-charge-alert is-danger">⚠ 落点 ' + act.hazard + ' 道矛墙拦截' + (act.ignorePushback ? (act.chargeMode === 'dive' ? '（2.00 倍伤害，不会被逼退）' : '（受伤但不会被逼退）') : '') + paleEscapeHtml(hSrc) + '</div>');
             }
             if (act.startled) {
-                alerts.push('<div class="pale-charge-alert is-caution">⚠ 骆驼惊马：距离伤害减半，骑乘触及 −1</div>');
+                alerts.push('<div class="pale-charge-alert is-caution">⚠ 骆驼惊马：距离伤害减半，骑乘触及距离 −1</div>');
             }
             if (act.zones > 0) {
                 alerts.push('<div class="pale-charge-alert is-caution">⚠ 途经 ' + act.zones + ' 格敌方控制区</div>');
@@ -1982,12 +1820,12 @@
                 alerts.push('<div class="pale-charge-alert is-caution">⚠ 地形风险：' + paleEscapeHtml(act.terrainHazards.join("；")) + '</div>');
             }
             if (act.trampleMax > 0) {
-                alerts.push('<div class="pale-charge-alert is-pos">✓ 践踏附加 ' + act.trampleMin + '–' + act.trampleMax + '（30% 穿甲）</div>');
+                alerts.push('<div class="pale-charge-alert is-pos">✓ 践踏附加 ' + act.trampleMin + '–' + act.trampleMax + '（穿甲伤害比例 30%）</div>');
             }
             if (act.hitEffects && act.hitEffects.length > 0) {
                 var nonDupEffects = [];
                 for (var he = 0; he < act.hitEffects.length; ++he) {
-                    if (_data.armorDmgBonusPct > 0 && act.hitEffects[he].indexOf("破甲") === 0) continue;
+                    if (_data.armorDmgBonusPct > 0 && act.hitEffects[he].indexOf("护甲伤害") === 0) continue;
                     if (act.hitEffects[he].indexOf("流血") === 0 && act.inflictsBleed === false) continue;
                     nonDupEffects.push(act.hitEffects[he]);
                 }

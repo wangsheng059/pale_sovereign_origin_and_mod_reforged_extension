@@ -67,7 +67,7 @@ this.perk_bp_aug_last_chance <- this.inherit("scripts/skills/skill", {
 	{
 		this.m.ID          = "perk.bp_aug.last_chance";
 		this.m.Name        = "最后机会";
-		this.m.Description = "\"活得最久的人，并非那个死得最多的人。\"\n\n"
+		this.m.Description = "“活得最久的人，并非那个死得最多的人。”\n\n"
 			+ "多年挨过醉汉斗殴者的拳头、刀战幸存者的利刃，以及兽人棍棒的重击，"
 			+ "反而赋予你一种奇异的天赋：处境越糟，你就越冷静。"
 			+ "当大多数人视野收窄、双手颤抖时，你却稳住了心神，甚至能提前一瞬看清"

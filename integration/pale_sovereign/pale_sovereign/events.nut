@@ -482,7 +482,7 @@ S.campPanel <- function( _event, _screen )
             for (local i = 0; i < 2; ++i)
                 S.removeMaterial("jade");
             S.promoteGuard(pet);
-            return "导师将两枚魂玉依次推入守卫的胸腔。碧光沿着肋骨爬满全身，它稳稳立起崭新的战矛，向你致礼。\n\n（晋升为尸妖王：基础生命 150、决心 150、主动值 150、近战技能 80、近战防御 20，之前的成长保留；主手武器自动升级为 3 阶单手矛「战矛」；获得【号令亡魂】【冢王威压】和换位，在场时导师每回合首次受击生命与护甲伤害各 −20，并免疫爆头额外伤害与击退、抓取）";
+            return "导师将两枚古代魂玉依次推入守卫的胸腔。碧光沿着肋骨爬满全身，它稳稳立起崭新的战矛，向你致礼。\n\n（晋升为尸妖王：基础生命值 150、决心 150、主动值 150、近战技能 80、近战防御 20，之前的成长保留；主手武器自动升级为 3 阶单手矛「战矛」；获得【号令亡魂】【冢王威压】和换位，在场时导师每回合首次受击生命值与护甲伤害各 −20，并免疫爆头额外伤害与击退、抓取）";
         });
     if (this.get("BannerReward") != 0 && pet != null && pet.m.PaleID == this.get("StarterID"))
         this.option(_screen, "授予荒坟守卫第三面残旗", function()
@@ -490,7 +490,7 @@ S.campPanel <- function( _event, _screen )
             S.set("BannerReward", 0);
             S.petSet(pet, "Species.4", 1);
             S.setPetTitle(pet, "执旗者");
-            return "卫士将残旗系在矛杆上，眼中的魂火骤然明亮了几分。\n\n（获得专属称号与【护驾遗志】：每战首次在导师身旁遭受敌方攻击时，生命与护甲伤害减半）";
+            return "卫士将残旗系在矛杆上，眼中的魂火骤然明亮了几分。\n\n（获得专属称号与【护驾遗志】：每战首次在导师身旁遭受敌方攻击时，生命值与护甲伤害减半）";
         });
     if (oath == this.Oath.Champion && this.undead().len() > 0)
         this.option(_screen, "常驻亡灵升阶 · 重铸形骸", function() { _event.m.TierPage = 0; return "@tier_roster"; });
@@ -556,7 +556,7 @@ S.campPanel <- function( _event, _screen )
 };
 
 // 登记地点的说明（营地账簿、征召页和读档提示共用）
-S.SiteRule <- "登记地点：打赢一仗的战场会自动登记（就是交战的那一格，地图上没有标记）；清剿过的古代遗址、亡灵墓地，以及随从、野心和事件给出的遗址线索也会登记。站在登记地点 2 格以内打开账簿，可以征召常驻亡灵，每处只能征召一次；古代遗址与普通野外营地的宝物、锁链、魂玉与封魂灵匣会在攻破后自动结算并弹出事件说明。";
+S.SiteRule <- "登记地点：打赢一仗的战场会自动登记（就是交战的那一格，地图上没有标记）；清剿过的古代遗址、亡灵墓地，以及随从、野心和事件给出的遗址线索也会登记。站在登记地点 2 格以内打开账簿，可以征召常驻亡灵，每处只能征召一次；古代遗址与普通野外营地的宝物、缚魂锁链、古代魂玉与封魂灵匣会在攻破后自动结算并弹出事件说明。";
 
 S.adjustTownRelation <- function( _town, _delta, _reason )
 {
@@ -705,7 +705,7 @@ S.renderEvent <- function( _event, _screen )
                 title = "天灾之誓";
                 art = "oath_scourge";
                 _screen.Text = "你把法杖插进营地边的冻土，对着荒野里看不见尽头的黑暗低声立誓。没有勇士，没有王座，也不需要谁来替你挡刀——你要的是数量，是潮水，是让每一片战场都在你身后重新站起来的死者。\n\n誓词出口时，四周的风忽然停了。盗墓贼放下铲子，不安地望向远处的坟岗；马车里的盐封裹尸布轻轻鼓动，像是底下有什么东西翻了个身。你知道，从这一夜起，你走过的每一处战场都会成为你的兵源，而另一条路已经永远关上了门。"
-                    + "\n\n（立下【亡灵天灾】誓约，另一条路线的独有特技永久封闭。名册上限 " + ::World.Assets.getBrothersMax() + " 人、每场部署 " + ::World.Assets.getBrothersMaxInCombat() + " 人；全队可投掷防腐尸骸作尸弹；常驻亡灵数量只受名册限制（不可升阶）；古代魂玉可册封魂玉统领、为锁魂者破限、晋升荒坟守卫，营地可炼化 7 级以上常驻亡灵换取魂玉；学会第 6 阶路线特技后，初生骷髅法杖将蜕变为千魂法杖。）";
+                    + "\n\n（立下【亡灵天灾】誓约，另一条路线的独有特技永久封闭。名册上限 " + ::World.Assets.getBrothersMax() + " 人、每场部署 " + ::World.Assets.getBrothersMaxInCombat() + " 人；全队可投掷防腐尸骸作尸弹；常驻亡灵数量只受名册限制（不可升阶）；古代魂玉可册封魂玉统领、为锁魂者破限、晋升荒坟守卫，营地可炼化 7 级以上常驻亡灵换取古代魂玉；学会第 6 阶路线特技后，初生骷髅法杖将蜕变为千魂法杖。）";
                 this.option(_screen, "“让死者涨潮。”", @() null);
             }
             break;
@@ -763,7 +763,7 @@ S.renderEvent <- function( _event, _screen )
             }
             local species = this.get("SoulSpecies");
             local soul = species > 0 && species < this.Souls.len() ? this.Souls[species] : null;
-            _screen.Text = "硝烟尚未散尽，" + flags.get("Pale.SoulName") + " 残破的遗骸仍躺在血泊之中，缠绕其上的黄铜锁链正发出急促而尖锐的嗡鸣。马车里的旧棺随之剧烈震颤，" + pet.m.Name + " 仿佛闻到了某种令它渴望已久的古老气息。\n\n趁这缕残魂尚未彻底消散，你握紧法杖，决定如何将其彻底榨干并注入勇士体内。（选定注魂方式后消耗 1 条缚魂锁链）";
+            _screen.Text = "硝烟尚未散尽，" + flags.get("Pale.SoulName") + " 残破的遗骸仍躺在血泊之中，缠绕其上的黄铜锁链正发出急促而尖锐的嗡鸣。马车里的旧棺随之剧烈震颤，" + pet.m.Name + " 仿佛闻到了某种令它渴望已久的古老气息。\n\n趁这缕残魂尚未彻底消散，你握紧法杖，决定如何将其彻底榨干并注入勇士体内。（选定注魂方式后消耗 1 根缚魂锁链）";
             this.option(_screen, "强化躯体 · " + S.soulBodyText(), @() S.resolveSoul("body") ? "勇士的骸骨又紧实了几分。" : "这次注魂未完成。");
             if (soul != null && this.canDevour(pet))
                 this.option(_screen, "吞魂 · 获得【" + soul.Name + "】：" + soul.Desc, @() S.resolveSoul("soul") ? "一缕残魂沉入勇士的躯体。（获得【" + soul.Name + "】）" : "这次注魂未完成。");
@@ -780,7 +780,7 @@ S.renderEvent <- function( _event, _screen )
                 this.option(_screen, "承誓 · 继承" + inheritText, @() S.resolveSoul("inherit") ? "勇士接过亡者的誓言与武艺。（继承" + inheritText + "）" : "这次注魂未完成。");
             }
             else
-                _screen.Text += "\n\n它既没有冠军加成可传（或勇士已经有了），也没有具名武器，无可承誓。";
+                _screen.Text += "\n\n它既没有冠军加成可传（或勇士已经有了），也没有名器，无可承誓。";
             this.option(_screen, "放走残魂，保留锁链", function() { S.set("PendingSoul", 0); return null; });
             break;
 
@@ -858,7 +858,7 @@ S.renderEvent <- function( _event, _screen )
             }
             _screen.Text = "深夜，守夜的兄弟轻手轻脚地叫醒了你。顺着他颤抖的手指望去，月光下的营地边缘，" + pet.m.Name + " 正独自站在一块空地上，手中握着兵刃，一遍又一遍地演练着一套早已被世人遗忘的皇家战技。\n\n它的动作起初僵硬生涩，随着每一次劈砍与转身，那具枯骨却仿佛重新找回了昔日驰骋沙场的韵律。你走近几步，清晰地感觉到一缕残存的王室武艺记忆正盘踞在它的颅骨深处，蠢蠢欲动。";
             if (assets.getMoney() >= 400)
-                this.option(_screen, "“以我的魂火，为你重铸昔日的战意。”（400 金币，导师 2 天内全属性 −15%）", function()
+                this.option(_screen, "“以我的魂火，为你重铸昔日的战意。”（400 克朗，导师 2 天内全属性 −15%）", function()
                 {
                     assets.addMoney(-400);
                     S.set("Crown", 1);
@@ -892,14 +892,14 @@ S.renderEvent <- function( _event, _screen )
             title = "空棺回营";
             _screen.Text = "两名盗墓贼垂头丧气地把那具沉重的旧棺抬回了营地。棺盖大敞着，里面空空如也，只剩下几片碎裂的骨渣和一缕尚未散尽的青烟。\n\n曾经替你挡下无数刀锋的勇士已经彻底化作尘埃。矮个子盗墓贼抹了把脸上的灰，小心翼翼地问你：是花钱去黑市打听另一处藏着古代精锐的古墓，还是干脆就地唤醒一具普通的卫士，先填上身边的空缺。";
             if (assets.getMoney() >= 250)
-                this.option(_screen, "“花 250 金，去买一处古墓精锐的线索。”", function()
+                this.option(_screen, "“花 250 克朗，去买一处古墓精锐的线索。”", function()
                 {
                     local name = S.revealAncient();
                     if (name == null)
-                        return "盗墓贼在黑市转了一夜，这一带却无人知道可用的遗址。（未花费金币）";
+                        return "盗墓贼在黑市转了一夜，这一带却无人知道可用的遗址。（未花费克朗）";
                     assets.addMoney(-250);
                     S.set("EmptyCoffin", 1);
-                    return "盗墓贼揣上钱袋钻进夜色，天亮前带回了一张画满红叉的旧地图，上面标着一处据说沉睡着古代悍将的遗址。\n\n（消耗 250 金币，地图上标出了 " + name + "）";
+                    return "盗墓贼揣上钱袋钻进夜色，天亮前带回了一张画满红叉的旧地图，上面标着一处据说沉睡着古代悍将的遗址。\n\n（消耗 250 克朗，地图上标出了 " + name + "）";
                 });
             this.option(_screen, "“先唤醒一具普通的卫士顶上。”", function()
             {
@@ -923,7 +923,7 @@ S.renderEvent <- function( _event, _screen )
             _screen.Text = "镇上的铁匠蹲在马车旁敲了敲旧棺上的铜箍，浑浊的眼睛里闪过一丝精明。他没有多问车厢里运的究竟是死人还是货物，只是吐了口唾沫，低声说这种老式封魂箍配的锁链如今市面上不好找，但他炉子里正好还有几块掺了墓土的黄铜，愿意私下替你铸几条。\n\n话音未落，他又瞥了眼你腰间隐约泛着碧光的布袋，显然是个识货的老手。";
             local price = this.ambitionDone("first_soul_theft") ? 250 : 350;
             if (assets.getMoney() >= price && assets.getArmorParts() >= 10)
-                this.option(_screen, "“" + price + " 克朗再加 10 点工具，给我打一条结实的。”", function()
+                this.option(_screen, "“" + price + " 克朗再加 10 点工具，给我打一根结实的。”", function()
                 {
                     if (!S.addMaterials("chain", 1))
                         return "仓库没有空位。";
@@ -931,7 +931,7 @@ S.renderEvent <- function( _event, _screen )
                     assets.addArmorParts(-10);
                     local cooldownHours = S.smithCooldownHours();
                     S.set("SmithAfter", S.worldHours() + cooldownHours);
-                    return "铁匠拉上铺门，叮叮当当忙活了半宿。天亮时，一条沉重冰冷的黄铜锁链被油布包着塞进了你的马车。\n\n（消耗 " + price + " 克朗与 10 点工具，获得 1 条缚魂锁链；墓土黄铜用完了，" + (cooldownHours / 24) + " 天内不会再有铁匠接这种活）";
+                    return "铁匠拉上铺门，叮叮当当忙活了半宿。天亮时，一根沉重冰冷的黄铜锁链被油布包着塞进了你的马车。\n\n（消耗 " + price + " 克朗与 10 点工具，获得 1 根缚魂锁链；墓土黄铜用完了，" + (cooldownHours / 24) + " 天内不会再有铁匠接这种活）";
                 });
             this.option(_screen, "“太贵了，我还不缺这东西。”", function()
             {
@@ -961,7 +961,7 @@ S.renderEvent <- function( _event, _screen )
             });
             this.option(_screen, "“随它们去，让更强的那个吞掉弱者。”", function()
             {
-                local names = { Hitpoints = "生命", Stamina = "疲劳", Bravery = "决心", Initiative = "主动值", MeleeSkill = "近战技能", RangedSkill = "远程技能", MeleeDefense = "近战防御", RangedDefense = "远程防御" };
+                local names = { Hitpoints = "生命值", Stamina = "疲劳值上限", Bravery = "决心", Initiative = "主动值", MeleeSkill = "近战技能", RangedSkill = "远程技能", MeleeDefense = "近战防御", RangedDefense = "远程防御" };
                 local stats = clone S.Attributes;
                 local up = stats.remove(::Math.rand(0, stats.len() - 1));
                 local down = stats[::Math.rand(0, stats.len() - 1)];
@@ -1021,7 +1021,7 @@ S.renderEvent <- function( _event, _screen )
                     bro.getBaseProperties().MeleeDefense += 5;
                 bro.getSkills().update();
                 S.set("Parts", 1);
-                return "你耗费了不少库存，用双层骨板与浸盐筋腱彻底重塑了 " + bro.getName() + " 的胸膛，它如今站起来像堵移动的石墙。\n\n（" + bro.getName() + (hp ? " 永久 +15 生命）" : " 永久 +5 近战防御）");
+                return "你耗费了不少库存，用双层骨板与浸盐筋腱彻底重塑了 " + bro.getName() + " 的胸膛，它如今站起来像堵移动的石墙。\n\n（" + bro.getName() + (hp ? " 永久 +15 生命值）" : " 永久 +5 近战防御）");
             });
             this.option(_screen, "“用边角料把所有伤员都补一补。”", function()
             {
@@ -1031,7 +1031,7 @@ S.renderEvent <- function( _event, _screen )
                     S.undeadMood(bro, 0.75, "受不了缝合台的气味");
                 S.set("StenchUntil", S.worldHours() + 48);
                 S.set("Parts", 1);
-                return "你动作麻利地替所有受损的亡灵缝合了裂口，省下了珍贵的储备，代价是整座营地接下来两天都弥漫着令人作呕的酸臭味。\n\n（不消耗储备，常驻亡灵的生命全部补满；活人兄弟 2 天内心情下降）";
+                return "你动作麻利地替所有受损的亡灵缝合了裂口，省下了珍贵的储备，代价是整座营地接下来两天都弥漫着令人作呕的酸臭味。\n\n（不消耗储备，常驻亡灵的生命值全部补满；活人兄弟 2 天内心情下降）";
             });
             this.option(_screen, "“算了，把这些都封回去，留着上战场用。”", function()
             {
@@ -1071,7 +1071,7 @@ S.renderEvent <- function( _event, _screen )
                 return "你冷哼一声，亲自挑出一具尸骸，当场演示了如何借力扛肩、如何攥紧衣领抛出最远的弧线。两人看得目瞪口呆，吵架的火气顿时消了大半，顺便还学到了几分实打实的发力窍门。\n\n（" + lines[0] + "；" + lines[1] + "）";
             });
             if (assets.getMoney() >= 100)
-                this.option(_screen, "“一人五十金，拿了钱就闭嘴干活。”（100 金币）", function()
+                this.option(_screen, "“一人五十金，拿了钱就闭嘴干活。”（100 克朗）", function()
                 {
                     assets.addMoney(-100);
                     foreach (bro in S.humans())
@@ -1097,7 +1097,7 @@ S.renderEvent <- function( _event, _screen )
                 return "你低喝一声，借着自己远胜常人的夜间视力，领着车队猛然拐进一条漆黑的林间小道。巡逻兵举着提灯在泥泞里徒劳地追了几十步，只能对着黑暗破口大骂。\n\n（无损脱身，与最近城镇的关系微降）";
             });
             if (assets.getMoney() >= 200)
-                this.option(_screen, "“夜路难走，这点茶水钱请诸位行个方便。”（200 金币）", function()
+                this.option(_screen, "“夜路难走，这点茶水钱请诸位行个方便。”（200 克朗）", function()
                 {
                     assets.addMoney(-200);
                     S.set("Lantern", 1);
@@ -1135,7 +1135,7 @@ S.renderEvent <- function( _event, _screen )
             title = "握灯的人";
             _screen.Text = "今夜寒风刺骨，你身上的旧伤隐隐作痛。就在营火快要燃尽时，一个提着幽绿油灯的瘦削身影穿过警戒线，安静地停在了火光边缘。\n\n来人穿着一件沾满泥浆的旧黑袍，眼神里既没有圣职的狂热，也没有常人的恐惧。他盯着你身旁的骷髅法杖看了许久，低声道出你早已失传的旧名，并表示自己慕名寻了很久——哪怕只替你打下手、看管盐袋与召唤杂兵，也愿追随你见识真正的死灵秘术。";
             if (assets.getMoney() >= 250 && ::World.getPlayerRoster().getSize() < assets.getBrothersMax())
-                this.option(_screen, "“付你一笔安家费。拿好提灯，替我分担些杂活。”（250 金币）", function()
+                this.option(_screen, "“付你一笔安家费。拿好提灯，替我分担些杂活。”（250 克朗）", function()
                 {
                     if (S.get("Apprentice") != 0 || assets.getMoney() < 250 || ::World.getPlayerRoster().getSize() >= assets.getBrothersMax())
                         return null;
@@ -1148,13 +1148,13 @@ S.renderEvent <- function( _event, _screen )
                     return "流浪亡灵法师深深鞠了一躬，熄灭了旧灯，安静地站到了战团队列之中。多一双懂行的手，战场上的死人也能听话几分。\n\n（招募 1 名亡灵法师，占 1 个编制位）";
                 });
             if (assets.getMoney() >= 75)
-                this.option(_screen, "“我不需要学徒。拿上盘缠，把你知道的遗址消息留下。”（75 金币）", function()
+                this.option(_screen, "“我不需要学徒。拿上盘缠，把你知道的遗址消息留下。”（75 克朗）", function()
                 {
                     if (S.get("Apprentice") != 0 || assets.getMoney() < 75)
                         return null;
                     local lead = S.revealAncient();
                     if (lead == null)
-                        return "他想了很久，却没能指出一处新的遗址。（未花费金币）";
+                        return "他想了很久，却没能指出一处新的遗址。（未花费克朗）";
                     assets.addMoney(-75);
                     S.set("Apprentice", 1);
                     return "他略显失落地收下金币，临行前在地图上为你标出了一处人迹罕至的古墓位置，随后重新消失在苍茫的夜色中。\n\n（地图上标出了 " + lead + "）";
@@ -1188,9 +1188,9 @@ S.renderEvent <- function( _event, _screen )
                 if ("syncAllScourgeUndeadEffects" in S)
                     S.syncAllScourgeUndeadEffects();
                 local route = S.oath() == S.Oath.Champion
-                    ? "勇士吞魂上限 +1、魂玉铭刻上限 +1，缚魂锁链可标记生命不高于 50% 的目标，「强化躯体」改为固定 3 项属性各 +4，防腐尸骸上限提至 " + S.reserveLimit()
+                    ? "勇士吞魂上限 +1、魂玉铭刻上限 +1，缚魂锁链可标记生命值不高于 50% 的目标，「强化躯体」改为固定 3 项属性各 +4，防腐尸骸上限提至 " + S.reserveLimit()
                     : S.oath() == S.Oath.Scourge
-                        ? "所有常驻亡灵 +25 生命、+5 近/远攻、+4 近战防御、+10% 伤害（复活单位 +20 生命、+10% 伤害），防腐尸骸上限提至 " + S.reserveLimit() + "，每场最多部署 16 人；上阵锁魂者不再占用导师疲劳值上限，魂玉统领上限 5 名，死灵精炼可直接开放 3 阶，术法淬玉可同时 2 种，炼化不再虚弱"
+                        ? "所有常驻亡灵 +25 生命值、+5 近/远攻、+4 近战防御、+10% 伤害（复活单位 +20 生命值、+10% 伤害），防腐尸骸上限提至 " + S.reserveLimit() + "，每场最多部署 16 人；上阵锁魂者不再占用导师疲劳值上限，魂玉统领上限 5 名，死灵精炼可直接开放 3 阶，术法淬玉可同时 2 种，炼化不再虚弱"
                         : "尚未立誓，路线加成在立誓后生效";
                 return "你没有念出那句彻底割裂尘世的真名。相反，在法阵的光芒攀升至顶峰的刹那，你猛然收紧五指，将那股足以让寻常凡人瞬间化作飞灰的磅礴神性洪流，硬生生压回了这具残破却熟悉的躯壳之中。狂暴的幽蓝魂火顺着你的血脉疯狂奔涌，骨骼在令人牙酸的脆响中重铸，衰老与疲惫被彻底逐出体外，原本跳动的心脏在胸腔里归于死一般的沉寂，取而代之的是一团永不熄灭的苍白冷焰。法阵渐渐暗淡，群星重新浮现，而你依然稳稳立在这片沾满泥泞与血污的大地之上。你亲手推开了触手可及的神座，只因尘世的清算尚未结束，那些高傲的领主、伪善的圣职与隐匿在暗处的强敌，还配不上你仓促离场。自今夜起，你不再是凡人，而是行走于人间的【苍白主宰】。\n\n（导师获得称号【苍白主宰】，永久 +10 决心、每回合额外恢复 3 点疲劳；" + route + "）";
             });

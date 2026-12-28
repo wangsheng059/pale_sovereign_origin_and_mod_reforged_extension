@@ -58,7 +58,7 @@ this.uc_form_mummy_effect <- this.inherit("scripts/skills/effects/uc_form_effect
 		ret.push({ id = 21, type = "text", icon = "ui/icons/special.png",
 			text = ::UndeadCurse.L("Hit on a wrapped part: damage taken ×", "Удар по забинтованной части: получаемый урон ×", "命中裹布覆盖部位：所受伤害 ×") + ::UndeadCurse.Const.Mummy.DamageReceivedMult });
 		ret.push({ id = 23, type = "text", icon = "ui/perks/perk_598.png",
-			text = ::UndeadCurse.L("Grave Miasma: ", "Могильные миазмы: ", "墓穴瘴气：") + this.getMiasmaChance() + ::UndeadCurse.L("% to release a cloud when the mummy is hit", "% выпустить облако после попадания по мумии", "% 的几率在木乃伊受到攻击时释放一团瘴气") });
+			text = ::UndeadCurse.L("Grave Miasma: ", "Могильные миазмы: ", "墓穴瘴气：") + this.getMiasmaChance() + ::UndeadCurse.L("% to release a cloud when the mummy is hit", "% выпустить облако после попадания по мумии", "% 的概率在木乃伊受到攻击时释放一团瘴气") });
 		ret.push({ id = 22, type = "text", icon = "ui/icons/special.png",
 			text = ::UndeadCurse.L("No dodging in wraps: Nimble does not apply to hits on wrapped parts. Battle Forged counts the wraps as armor", "В бинтах не увернёшься: Ловкач не действует на удары по забинтованным частям. Боевая закалка считает бинты бронёй", "裹布限制闪避：灵巧不适用于命中裹布覆盖部位的攻击。钢铁之躯会将裹布视为护甲。") });
 		return ret;

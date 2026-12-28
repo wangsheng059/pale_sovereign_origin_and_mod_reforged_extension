@@ -39,7 +39,7 @@ this.sacrificed_effect_enemy <- this.inherit("scripts/skills/skill", {
 				id = 12,
 				type = "text",
 				icon = "ui/icons/vision.png",
-				text = "[color=" + this.Const.UI.Color.NegativeValue + "]失明（视野-5）[/color]"
+				text = "[color=" + this.Const.UI.Color.NegativeValue + "]失明（视野−5）[/color]"
 			},	
 			{
 				id = 10,

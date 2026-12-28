@@ -79,13 +79,13 @@ this.pale_sb_perk <- ::inherit("scripts/skills/skill", {
                     ret.push({ id = 10, type = "text", icon = "ui/icons/regular_damage.png", text = "本场已叠加 " + this.m.Stacks + " 层：伤害 " + ::MSU.Text.colorPositive("+" + (this.m.Stacks * 4) + "%") + "，主动值 " + ::MSU.Text.colorPositive("+" + (this.m.Stacks * 10)) });
                 break;
             case "barrow_lord":
-                ret.push({ id = 10, type = "text", icon = "ui/icons/health.png", text = "每回合开始恢复 " + ::MSU.Text.colorPositive("+12") + " 点生命" });
+                ret.push({ id = 10, type = "text", icon = "ui/icons/health.png", text = "每回合开始恢复 " + ::MSU.Text.colorPositive("+12") + " 点生命值" });
                 if (isRealActor)
                 {
                     local lost = 1.0 - actor.getHitpoints().tofloat() / ::Math.max(1, actor.getHitpointsMax());
                     local pct = 5 * ::Math.floor(::Math.maxf(0.0, lost) * 10.0);
                     if (pct > 0)
-                        ret.push({ id = 11, type = "text", icon = "ui/icons/regular_damage.png", text = "当前生命缺失：造成的伤害 " + ::MSU.Text.colorPositive("+" + pct + "%") });
+                        ret.push({ id = 11, type = "text", icon = "ui/icons/regular_damage.png", text = "当前生命值缺失：造成的伤害 " + ::MSU.Text.colorPositive("+" + pct + "%") });
                 }
                 break;
             case "eternal_legion":
@@ -102,10 +102,10 @@ this.pale_sb_perk <- ::inherit("scripts/skills/skill", {
                     ret.push({ id = 10, type = "text", icon = "ui/icons/initiative.png", text = "夜战加成：主动值 " + ::MSU.Text.colorPositive("+20") });
                 break;
             case "blood_thirst":
-                ret.push({ id = 10, type = "text", icon = "ui/icons/health.png", text = "攻击造成生命伤害时恢复 " + ::MSU.Text.colorPositive("20%（最多 15 点）") + " 生命" });
+                ret.push({ id = 10, type = "text", icon = "ui/icons/health.png", text = "攻击造成生命伤害时恢复 " + ::MSU.Text.colorPositive("20%（最多 15 点）") + " 生命值" });
                 break;
             case "necro_attune":
-                ret.push({ id = 10, type = "text", icon = "ui/icons/health.png", text = "在场光环：「复活死者」复活的亡灵生命上限 " + ::MSU.Text.colorPositive("+10") });
+                ret.push({ id = 10, type = "text", icon = "ui/icons/health.png", text = "在场光环：「复活死者」复活的亡灵最大生命值 " + ::MSU.Text.colorPositive("+10") });
                 break;
         }
         return ret;

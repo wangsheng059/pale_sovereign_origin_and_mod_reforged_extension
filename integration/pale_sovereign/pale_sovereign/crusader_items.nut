@@ -372,14 +372,14 @@ if ("CastleJobs" in S)
         S.CastleJobs.push({
             Key = "desecrate",
             Name = "亵渎重铸",
-            Cost = "具名：2 魂玉 + 2 金锭 + 25 尸骸 + 8000 克朗；传奇：2 魂玉 + 3 金锭 + 30 尸骸 + 12000 克朗（耗时 5 天）",
+            Cost = "1 件圣器 + 古代魂玉、金锭、防腐尸骸与克朗",
             Items = [["misc.pale_jade", 2], ["loot.pale_gold_ingot", 2]],
             Reserve = 25,
             Hours = 120,
             Pet = false,
             Unit = false,
             Route = 0,
-            Desc = "将仓库中的具名或传奇圣教祝圣装备转为「堕圣」形态：亡灵与亡灵法师可穿戴，也可熔入勇士棺椁；堕圣武器对圣教军单位伤害 +20%；决心加成折损，承受的圣火伤害 +10%。亵渎传奇圣器会令全队活人兄弟心情下降。"
+            Desc = "把仓库里的名器或传奇祝圣装备转为堕圣形态，供亡灵与亡灵法师穿戴，也可熔入勇士棺椁。"
         });
     }
 
@@ -481,53 +481,20 @@ if ("CastleJobs" in S)
             && this.CastleJobs[this.ForgeJob].Key == "desecrate")
         {
             local job = this.ForgeJob;
-            local recipe = this.CastleJobs[job];
-            local discountNote = this.ambitionDone("avenge_sanctum") ? "\n（野心【报仇雪恨】生效：全部亵渎重铸材料与克朗消耗已减半）" : "";
-            _screen.Text = "【" + recipe.Name + "】" + recipe.Desc + discountNote + "\n\n" + this.resourceLine()
-                + "　金锭 " + this.countItems("loot.pale_gold_ingot") + "　克朗 " + ::World.Assets.getMoney();
             local candidates = this.desecratableStashItems().filter(@(_, it) !S.isForgeTargetBusy(town, job, null, false, it.getInstanceID() + ""));
-            if (candidates.len() == 0)
-            {
-                _screen.Text += "\n\n仓库里没有可亵渎重铸的具名或传奇圣教祝圣装备（已穿戴的装备请先卸回仓库，正在炉槽淬炼的圣器不重复列出）。";
-                return "fort_forge";
-            }
+            this.craftPage(_screen, this.CastleJobs[job].Desc + (this.ambitionDone("avenge_sanctum") ? "【报仇雪恨】使材料减半。" : ""),
+                candidates.len() == 0 ? "仓库里没有名器或传奇祝圣装备，穿在身上的要先卸下。" : "");
             foreach (it in candidates)
             {
-                local targetItem = it;
-                local spec = this.desecrateCostSpec(targetItem);
-                local tag = spec.IsLegendary ? "传奇" : "具名";
-                local daysTxt = ::Math.round((("forgeHours" in this) ? this.forgeHours(120) : 120) / 24.0) + " 天";
-                local costStr = spec.Jade + " 魂玉 + " + spec.Gold + " 金锭 + " + spec.Reserve + " 尸骸 + " + spec.Money + " 克朗（" + daysTxt + "）";
-                if (this.canAffordDesecrateItem(targetItem))
-                {
-                    this.option(_screen, "亵渎【" + targetItem.getName() + "】（" + tag + " · " + costStr + "）",
-                        @() S.queueCastleForge(town, job, null, false, targetItem.getInstanceID() + ""));
-                }
-                else
-                {
-                    _screen.Text += "\n· 【" + targetItem.getName() + "】（" + tag + "）材料不足，需：" + costStr;
-                }
+                local target = it, spec = this.desecrateCostSpec(target), rank = spec.IsLegendary ? "传奇圣器" : "祝圣名器";
+                local traits = target.isItemType(::Const.Items.ItemType.Weapon) ? ["堕圣武器：对圣教军伤害 +20%"] : [];
+                traits.extend(["堕圣：亡灵与亡灵法师可以穿戴，决心加成降低", "忌圣火：承受的圣火伤害 +10%"]);
+                this.craftRow(_screen, { verb = "亵渎重铸", name = target.getName(), sub = rank, icon = "ui/items/" + target.getIcon(), kind = rank, time = this.forgeDays(), need = [this.forgeSlotNeed(town)],
+                    traits = traits.map(@(line) S.craftTrait(line, line.find("忌圣火") == 0)), cost = this.craftCost(spec.Reserve, spec.Money, spec.Jade, spec.Gold), warn = spec.IsLegendary ? "全队活人兄弟的心情会下降。" : "" },
+                    @() S.queueCastleForge(town, job, null, false, target.getInstanceID() + ""));
             }
             return "fort_forge";
         }
         return baseForgeJobPanel.call(this, _event, _screen);
-    };
-
-    // Allow opening the desecrate sub-page when free forge slots exist and player has consecrated items in stash.
-    local baseForgeMenuPanel = S.forgeMenuPanel;
-    S.forgeMenuPanel = function( _screen, _town )
-    {
-        baseForgeMenuPanel.call(this, _screen, _town);
-        if (this.firstFreeCastleForgeSlot(_town) < 0)
-            return;
-        local dIdx = -1;
-        foreach (i, r in this.CastleJobs)
-            if (r.Key == "desecrate")
-                dIdx = i;
-        if (dIdx >= 0 && !this.jobAffordable(dIdx) && this.desecratableStashItems().len() > 0)
-        {
-            local job = dIdx;
-            this.option(_screen, "查看【亵渎重铸】候选圣器与所需材料", function() { S.ForgeJob = job; S.EmbalmPage = 0; return "@x_forge_job"; });
-        }
     };
 }

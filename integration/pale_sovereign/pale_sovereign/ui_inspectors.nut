@@ -453,7 +453,7 @@ S.buildTierAtlasData <- function()
             name = "常驻骷髅 · 近战",
             t1Name = "常驻骷髅（T1 起点）",
             t1Icon = "ui/backgrounds/pale_skeleton.png",
-            costText = "常规：" + costJade + " 魂玉 + " + costReserve + " 尸骸 + " + costMoney + " 克朗 ｜ 死亡骑士：2 魂玉 + 20 尸骸 + 1200 克朗 ｜ 墓地骑士：2 魂玉 + 22 尸骸 + 1500 克朗",
+            costText = "常规：" + costJade + " 魂玉 + " + costReserve + " 尸骸 + " + costMoney + " 克朗 ｜ 死亡骑士：2 古代魂玉 + 20 防腐尸骸 + 1200 克朗 ｜ 墓地骑士：2 古代魂玉 + 22 防腐尸骸 + 1500 克朗",
             ruleText = "T1 达 7 级可任选 3 个 T2 分支；T2 达 7 级可任选 4 个 T3 分支（含死亡骑士、墓地骑士两个骑兵分支，必得骑术并赠裸骑）。T3 保留原 T2 专属技能并免费获【恐惧之容】；【枯骨本能】已学特技升阶永久保留。",
             t1Stats = { hp = "38–52", sta = "75–90", matk = "46–56", ratk = "30–40", mdef = "0–5", rdef = "0–8", init = "95–110", brv = "75–85", ap = 9 },
             t2Keys = this.TierChoices[1][0],
@@ -481,7 +481,7 @@ S.buildTierAtlasData <- function()
             name = "缝合行尸",
             t1Name = "缝合行尸（T1 起点）",
             t1Icon = "ui/backgrounds/pale_zombie.png",
-            costText = "常规：" + costJade + " 魂玉 + " + costReserve + " 尸骸 + " + costMoney + " 克朗 ｜ 无头骑士：2 魂玉 + 20 尸骸 + 1200 克朗",
+            costText = "常规：" + costJade + " 魂玉 + " + costReserve + " 尸骸 + " + costMoney + " 克朗 ｜ 无头骑士：2 古代魂玉 + 20 防腐尸骸 + 1200 克朗",
             ruleText = "行动点随阶位逐级跃升（T1 7 AP → T2 8 AP → T3 9 AP）；T2 达 7 级可任选 4 个 T3 分支（含无头骑士骑兵分支，必得骑术并赠腐尸战马）。T3 保留原 T2 专属技能并免费获【恐惧之容】；【腐尸本能】已学特技升阶永久保留。",
             t1Stats = { hp = "75–95", sta = "90–105", matk = "43–54", ratk = "30–40", mdef = "-3–5", rdef = "-3–5", init = "70–90", brv = "75–85", ap = 7 },
             t2Keys = this.TierChoices[0][0],
@@ -495,7 +495,7 @@ S.buildTierAtlasData <- function()
             name = "无根幽魂",
             t1Name = "无根幽魂（T1 起点）",
             t1Icon = "ui/backgrounds/pale_ghost.png",
-            costText = "常规：" + costJade + " 魂玉 + 1 幽灵之泪 + " + costMoney + " 克朗 ｜ 缚灵骑士：2 魂玉 + 1 幽灵之泪 + 8 尸骸 + 1200 克朗",
+            costText = "常规：" + costJade + " 魂玉 + 1 幽灵之泪 + " + costMoney + " 克朗 ｜ 缚灵骑士：2 古代魂玉 + 1 幽灵之泪 + 8 防腐尸骸 + 1200 克朗",
             ruleText = "远程防御恒定 999，无法穿戴头盔、身甲与副手，自带物理护盾与 50% 物理抗性；T3 含缚灵骑士骑兵分支（必得骑术并赠骸骨战马）。T3 保留原 T2 专属技能并免费获【恐惧之容】；【幽冥本能】已学特技升阶永久保留。",
             t1Stats = { hp = "35–45", sta = "90–100", matk = "45–57", ratk = "—", mdef = "2–12", rdef = "999", init = "85–95", brv = "75–85", ap = 9 },
             t2Keys = this.GhostTierChoices[0],
@@ -582,8 +582,8 @@ S.buildDashboardData <- function()
     // 1. Ascension & 3 Major Legends
     local majorLegends = [
         { key = "Hunt", name = "冰原狩猎场 · 伊吉罗克", done = (this.get("Legend.Hunt") != 0) },
-        { key = "Goblin", name = "哥布林之城", done = (this.get("Legend.Goblin") != 0) },
-        { key = "Monolith", name = "黑色方尖碑", done = (this.get("Legend.Monolith") != 0) }
+        { key = "Goblin", name = "地精王城", done = (this.get("Legend.Goblin") != 0) },
+        { key = "Monolith", name = "黑色巨石", done = (this.get("Legend.Monolith") != 0) }
     ];
     local majorDone = 0;
     foreach (lg in majorLegends)
@@ -897,7 +897,7 @@ S.buildDashboardData <- function()
     {
         local smh = smithAfter - nowHours;
         mentorTimers.push({
-            label = "城镇铁匠代铸锁链冷却",
+            label = "城镇铁匠代铸缚魂锁链冷却",
             desc = "冷却结束后方可再请活人城镇铁匠代铸缚魂锁链。",
             hoursLeft = smh,
             value = "剩余 " + this.uiFormatHoursLeft(smh),
@@ -927,10 +927,10 @@ S.buildDashboardData <- function()
 
     // 7. Scourge Refine (死灵精炼) by kind & per unit
     local refineKinds = [
-        { key = "zombie", label = "常驻行尸", gainText = "每阶 生命+10 / 近攻+2 / 近防+2 / 疲劳+5（3 阶 AP 7→8）", total = 0, s0 = 0, s1 = 0, s2 = 0, s3 = 0, ready = 0 },
-        { key = "skeleton", label = "常驻骷髅", gainText = "每阶 生命+5 / 近攻+4 / 近防+3 / 疲劳+4", total = 0, s0 = 0, s1 = 0, s2 = 0, s3 = 0, ready = 0 },
-        { key = "archer", label = "常驻骷髅弓手", gainText = "每阶 生命+5 / 远攻+5 / 近防+2 / 疲劳+4", total = 0, s0 = 0, s1 = 0, s2 = 0, s3 = 0, ready = 0 },
-        { key = "ghost", label = "无根幽魂", gainText = "每阶 生命+5 / 近攻+4 / 近防+3 / 疲劳+4", total = 0, s0 = 0, s1 = 0, s2 = 0, s3 = 0, ready = 0 }
+        { key = "zombie", label = "常驻行尸", gainText = "每阶 生命值 +10，近战技能 +2，近战防御 +2，疲劳值上限 +5（3 阶 行动点 7 → 8）", total = 0, s0 = 0, s1 = 0, s2 = 0, s3 = 0, ready = 0 },
+        { key = "skeleton", label = "常驻骷髅", gainText = "每阶 生命值 +5，近战技能 +4，近战防御 +3，疲劳值上限 +4", total = 0, s0 = 0, s1 = 0, s2 = 0, s3 = 0, ready = 0 },
+        { key = "archer", label = "常驻骷髅弓手", gainText = "每阶 生命值 +5，远程技能 +5，近战防御 +2，疲劳值上限 +4", total = 0, s0 = 0, s1 = 0, s2 = 0, s3 = 0, ready = 0 },
+        { key = "ghost", label = "无根幽魂", gainText = "每阶 生命值 +5，近战技能 +4，近战防御 +3，疲劳值上限 +4", total = 0, s0 = 0, s1 = 0, s2 = 0, s3 = 0, ready = 0 }
     ];
     local kindIdx = { zombie = 0, skeleton = 1, archer = 2, ghost = 3 };
     local refineUnits = [];
@@ -1118,7 +1118,7 @@ S.buildDashboardData <- function()
         },
         scourgeRefine = {
             maxStage = ("ScourgeRefineMax" in this) ? this.ScourgeRefineMax : 3,
-            costText = "1 魂玉 + 300 克朗 + 8 防腐尸骸（解锁：5 / 8 / 11 级或飞升）",
+            costText = "1 古代魂玉 + 300 克朗 + 8 防腐尸骸（解锁：5 / 8 / 11 级或飞升）",
             byKind = refineKinds,
             units = refineUnits
         },
@@ -1338,7 +1338,7 @@ S.buildSoulboundArchiveData <- function()
                         else if (it.isItemType(::Const.Items.ItemType.Legendary))
                             srcTag = "传奇";
                         else if (it.isItemType(::Const.Items.ItemType.Named))
-                            srcTag = "具名";
+                            srcTag = "名器";
                     }
                     catch (e) {}
                     gearSlots.push(this.inspectGearItem(it, sd[1], sd[2], srcTag, false, 0));
@@ -1459,12 +1459,12 @@ S.buildSoulboundArchiveData <- function()
             desc = cDef.Description,
             rosterCount = classRosterCounts[ck],
             statRule = isBlood
-                ? "生前属性 80% 浮动，生命 −15、近战技能 −2、近战防御 −5、主动值 +18，疲劳 ≥ 95（常规 95–120），决心 85–105；天生自带主动技【暗夜飞行】。"
+                ? "生前属性 80% 浮动，生命值 −15、近战技能 −2、近战防御 −5、主动值 +18，疲劳 ≥ 95（常规 95–120），决心 85–105；天生自带主动技【暗夜飞行】。"
                 : (ck == "hex"
-                    ? "生前属性 80% 浮动，额外生命 +10、近战技能 +6，疲劳 ≥ 95（常规 95–120），决心 85–105。"
+                    ? "生前属性 80% 浮动，额外生命值 +10、近战技能 +6，疲劳 ≥ 95（常规 95–120），决心 85–105。"
                     : ((ck == "knight" || ck == "barrow")
-                        ? "生前属性 80% 浮动，生命 −5、近战技能 +6、主动值 +12，疲劳 ≥ 95（常规 95–120），决心 85–105。"
-                        : "生前属性 80% 浮动，生命 −5、近战技能 +6，疲劳 ≥ 95（常规 95–120），决心 85–105。")),
+                        ? "生前属性 80% 浮动，生命值 −5、近战技能 +6、主动值 +12，疲劳 ≥ 95（常规 95–120），决心 85–105。"
+                        : "生前属性 80% 浮动，生命值 −5、近战技能 +6，疲劳 ≥ 95（常规 95–120），决心 85–105。")),
             innateSkill = isBlood ? "暗夜飞行（Darkflight）" : "",
             enemies = this.enemyLabelsForScripts(cDef.Scripts),
             tree = treeOut
@@ -1506,7 +1506,7 @@ S.CrusaderLegendaryCatalog <- [
                 slot = "主手双手剑",
                 name = "净世晨星",
                 icon = "ui/items/pale/pc_dawnstar_sword_70.png",
-                stats = "伤害 105–130 ｜ 穿甲 42% ｜ 破甲 130% ｜ 命中 +10 ｜ 疲劳 −14",
+                stats = "伤害 105–130 ｜ 穿甲伤害比例 42% ｜ 护甲伤害 130% ｜ 命中 +10 ｜ 疲劳值上限 −14",
                 effect = "击杀敌人恢复 10 点疲劳并提振士气；堕圣重铸后对圣教军伤害 +20%，亡灵可佩戴或熔入勇士主手。"
             },
             {
@@ -1515,7 +1515,7 @@ S.CrusaderLegendaryCatalog <- [
                 slot = "身甲",
                 name = "圣廷永昼板甲",
                 icon = "ui/items/pale/pc_eternal_plate_70.png",
-                stats = "护甲 425 ｜ 疲劳 −35",
+                stats = "护甲 425 ｜ 疲劳值上限 −35",
                 effect = "免疫毒素；每回合首次受到攻击的总伤害 −15%。"
             },
             {
@@ -1524,7 +1524,7 @@ S.CrusaderLegendaryCatalog <- [
                 slot = "头盔",
                 name = "永昼炽翼圣盔",
                 icon = "ui/items/pale/pc_eternal_helm_70.png",
-                stats = "护甲 400 ｜ 疲劳 −20 ｜ 视野 −1",
+                stats = "护甲 400 ｜ 疲劳值上限 −20 ｜ 视野 −1",
                 effect = "免疫眩晕；头部受到的总伤害 −15%。"
             }
         ]
@@ -1540,7 +1540,7 @@ S.CrusaderLegendaryCatalog <- [
                 slot = "双手长柄权杖",
                 name = "圣廷辉耀大权杖",
                 icon = "ui/items/pale/pc_radiant_scepter_70.png",
-                stats = "伤害 76–99 ｜ 穿甲 50% ｜ 破甲 145% ｜ 远防 +8 ｜ 疲劳 −12",
+                stats = "伤害 76–99 ｜ 穿甲伤害比例 50% ｜ 护甲伤害 145% ｜ 远程防御 +8 ｜ 疲劳值上限 −12",
                 effect = "回合开始令自身及 2 格内友军回复 3 疲劳，4 格内友军决心 +6；堕圣重铸后对圣教军伤害 +20%。"
             },
             {
@@ -1549,7 +1549,7 @@ S.CrusaderLegendaryCatalog <- [
                 slot = "身甲",
                 name = "枢机圣焰金袍",
                 icon = "ui/items/pale/pc_cardinal_vestment_70.png",
-                stats = "护甲 255 ｜ 疲劳 −11",
+                stats = "护甲 255 ｜ 疲劳值上限 −11",
                 effect = "远程受击伤害 −20%；回合开始回复 4 疲劳并净化 1 个流血/中毒/灼烧。"
             },
             {
@@ -1558,7 +1558,7 @@ S.CrusaderLegendaryCatalog <- [
                 slot = "头盔",
                 name = "净世至高冠冕",
                 icon = "ui/items/pale/pc_cardinal_tiara_70.png",
-                stats = "护甲 225 ｜ 疲劳 −5",
+                stats = "护甲 225 ｜ 疲劳值上限 −5",
                 effect = "士气检定决心 +10；回合开始士气低于沉着时恢复 1 级士气。"
             }
         ]
@@ -1574,8 +1574,8 @@ S.CrusaderLegendaryCatalog <- [
                 slot = "重弩",
                 name = "终焉审判银弩",
                 icon = "ui/items/pale/pc_judgement_crossbow_70.png",
-                stats = "伤害 80–102 ｜ 穿甲 80% ｜ 破甲 130% ｜ 命中 +8 ｜ 射程 7",
-                effect = "解锁主动技【诉罪】：标记目标使其近/远防 −22（每场 2 次）；堕圣重铸后对圣教军伤害 +20%。"
+                stats = "伤害 80–102 ｜ 穿甲伤害比例 80% ｜ 护甲伤害 130% ｜ 命中 +8 ｜ 射程 7",
+                effect = "解锁主动技【诉罪】：标记目标使其近战与远程防御 −22（每场 2 次）；堕圣重铸后对圣教军伤害 +20%。"
             },
             {
                 id = "armor.pale_crusader_judgement_coat",
@@ -1583,8 +1583,8 @@ S.CrusaderLegendaryCatalog <- [
                 slot = "身甲",
                 name = "断罪银扣猎魔风衣",
                 icon = "ui/items/pale/pc_judgement_coat_70.png",
-                stats = "护甲 265 ｜ 疲劳 −11",
-                effect = "远程攻击带负面状态的目标时，总伤害与穿甲各 +10%。"
+                stats = "护甲 265 ｜ 疲劳值上限 −11",
+                effect = "远程攻击带负面状态的目标时，总伤害与穿甲伤害比例各 +10%。"
             },
             {
                 id = "helmet.pale_crusader_judgement_hat",
@@ -1592,7 +1592,7 @@ S.CrusaderLegendaryCatalog <- [
                 slot = "头盔",
                 name = "破妄鹰眼审判帽",
                 icon = "ui/items/pale/pc_judgement_hat_70.png",
-                stats = "护甲 220 ｜ 疲劳 −4 ｜ 视野 +2",
+                stats = "护甲 220 ｜ 疲劳值上限 −4 ｜ 视野 +2",
                 effect = "免疫夜战视野与命中惩罚；目标掩体阻挡 −25%；爆头率 +10%。"
             }
         ]
@@ -2170,14 +2170,14 @@ S.buildMilitaryIntelData <- function()
 S.soulboundInspectorPanel <- function( _event, _screen )
 {
     this.LastPageHint = "INSPECT:soulbound:" + this.oath();
-    _screen.Text = "正在只读检阅战团锁魂者档案、破限状态与五职业专属特技树。";
+    _screen.Text = "锁魂者的属性、破限状态与五职业特技树。";
     return "camp";
 };
 
 S.paleHubPanel <- function( _event, _screen )
 {
     this.LastPageHint = "INSPECT:dashboard:" + this.oath();
-    _screen.Text = "正在打开冥府总览看板、专精图谱与圣教军情传奇清单。";
+    _screen.Text = "战团状态、升阶图谱与圣教军情。";
     return "camp";
 };
 
@@ -2192,18 +2192,18 @@ S.campPanel = function( _event, _screen )
     if (o == this.Oath.Champion)
     {
         this.option(_screen, "检阅亡灵勇士 · 吞魂与装备", @() "@x_pet_inspect",
-            "只读查看战团所有亡灵宠物的基础属性、已吞噬魂质、装备详情以及 完整的可缚之魂图鉴（不可替换装备）。");
+            "全部亡灵宠物的属性、已吞魂质与装备，以及完整的可缚之魂图鉴。");
     }
     if (o == this.Oath.Scourge)
     {
         this.option(_screen, "检阅锁魂者 · 职业与破限", @() "@x_sb_inspect",
-            "只读查看战团全部锁魂者属性、天赋星、生前特技、破限状态、装备详情，以及 5 职业完整特技树与可锁敌种表。");
+            "全部锁魂者的属性、天赋星、破限状态与装备，以及 5 职业完整特技树。");
     }
     local hubDesc = o == this.Oath.Champion
-        ? "只读查看战团全局状态看板（防腐秘仪/魂炉队列/倒计时/专属随从）、27 升阶分支图谱、古堡亡城驻防与净世圣教军情传奇图鉴。"
+        ? "战团状态看板（防腐秘仪/魂炉队列/倒计时/专属随从）、27 升阶分支图谱、古堡亡城驻防与净世圣教军情传奇图鉴。"
         : (o == this.Oath.Scourge
-            ? "只读查看战团全局状态看板（防腐秘仪/魂炉队列/倒计时/术法/精炼/统领/专属随从）、古堡亡城驻防与净世圣教军情传奇图鉴。"
-            : "只读查看战团全局状态看板（防腐秘仪/魂炉队列/倒计时/专属随从）、古堡亡城驻防与净世圣教军情传奇图鉴。");
+            ? "战团状态看板（防腐秘仪/魂炉队列/倒计时/术法/精炼/统领/专属随从）、古堡亡城驻防与净世圣教军情传奇图鉴。"
+            : "战团状态看板（防腐秘仪/魂炉队列/倒计时/专属随从）、古堡亡城驻防与净世圣教军情传奇图鉴。");
     this.option(_screen, "冥府总览 · 看板、图谱与军情", @() "@x_pale_hub", hubDesc);
     campPanelHub.call(this, _event, _screen);
 };

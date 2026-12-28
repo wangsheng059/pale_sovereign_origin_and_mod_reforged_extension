@@ -244,24 +244,6 @@ if (!("FlightShareWrapped" in M))
             return "需要 4 阶以上的飞行坐骑才能披挂重型翼鞍";
         return null;
     };
-
-    local origMountSpec = MC.mountSpec;
-    MC.mountSpec = function( _mountID )
-    {
-        local text = origMountSpec.call(this, _mountID);
-        if (_mountID in M.Mounts)
-        {
-            local def = M.Mounts[_mountID], fam = M.Families[def.Family];
-            if (("Share" in def) && def.Share != null && def.Share != fam.Share)
-            {
-                local needle = "替骑手挡 " + fam.Share + "% 伤";
-                local pos = text.find(needle);
-                if (pos != null)
-                    text = text.slice(0, pos) + "替骑手挡 " + def.Share + "% 伤" + text.slice(pos + needle.len());
-            }
-        }
-        return text;
-    };
 }
 
 // ───────────────────────── 1. Wyvern Family (§3.2) ─────────────────────────
@@ -306,7 +288,7 @@ FC.registerFlyingMount("wyvern_young", {
     Icon = "mounts/pale_mount_wyvern_young_70x70.png",
     Description = "自沼泽岩巢驯养的年幼双足飞龙，骨翼初成却已能驮人腾空，喉底毒囊可向地面喷吐腥绿毒液。",
     TraitText = [
-        "喷吐毒液：4 行动点 / 坐骑 14 疲劳（1 回合冷却），空中射程 3 格、落地 2 格，造成 26–36 点伤害并施加飞龙毒液"
+        "喷吐毒液：4 行动点、坐骑疲劳 14，空中射程 3 格、落地 2 格，造成 26–36 点伤害并施加「双足飞龙剧毒」（冷却 1 回合）"
     ]
 }, ["暗绿幼鳞", "沼褐幼鳞", "灰岩幼鳞", "赭斑幼鳞"]);
 
@@ -322,9 +304,9 @@ FC.registerFlyingMount("wyvern_tamed", {
     Icon = "mounts/pale_mount_wyvern_tamed_70x70.png",
     Description = "体格庞大的成年双足飞龙，厚鳞巨翼足以冲破高地防线，俯冲扑击时尾刺与毒牙会一并注入剧毒。",
     TraitText = [
-        "巨型坐骑：体型过大，免疫投网、吐网与一网打尽",
-        "喷吐毒液：4 行动点 / 坐骑 14 疲劳（1 回合冷却），空中射程 3 格、落地 2 格，造成 32–44 点伤害并施加飞龙毒液",
-        "毒尾俯冲：空中俯冲命中目标时额外施加「飞龙剧毒」"
+        "巨型：免疫投网、吐网与一网打尽",
+        "喷吐毒液：4 行动点、坐骑疲劳 14，空中射程 3 格、落地 2 格，造成 32–44 点伤害并施加「双足飞龙剧毒」（冷却 1 回合）",
+        "毒尾俯冲：俯冲命中时附加「双足飞龙剧毒」"
     ]
 }, ["翠鳞巨翼", "苍岩巨翼", "毒沼巨翼", "赤棘巨翼"]);
 
@@ -341,8 +323,8 @@ FC.registerFlyingMount("undead_wyvern_young", {
     Icon = "mounts/pale_mount_undead_wyvern_young_70x70.png",
     Description = "以魂炉死气与铁线缀合的幼龙骨躯，破损翼膜在冷风中猎猎作响，仍可喷吐腐化尸毒。",
     TraitText = [
-        "枯骨：坐骑承担的近战穿刺伤害 −50%、远程穿刺伤害 −66%",
-        "喷吐毒液：4 行动点 / 坐骑 14 疲劳（1 回合冷却），空中射程 3 格、落地 2 格，造成 26–36 点伤害并施加飞龙毒液"
+        "枯骨：近战穿刺伤害 −50%，远程穿刺伤害 −66%",
+        "喷吐毒液：4 行动点、坐骑疲劳 14，空中射程 3 格、落地 2 格，造成 26–36 点伤害并施加「双足飞龙剧毒」（冷却 1 回合）"
     ]
 }, ["青骨裂膜", "沼泥枯骨", "苍白幼骨", "焦灰骨翼"]);
 
@@ -359,10 +341,10 @@ FC.registerFlyingMount("undead_wyvern", {
     Icon = "mounts/pale_mount_undead_wyvern_70x70.png",
     Description = "在死灵秘术下重展巨翼的成年骸骨飞龙，肋骨间涌动着阴冷尸瘴，箭矢穿肋而过亦难伤其骨梁。",
     TraitText = [
-        "巨型坐骑：体型过大，免疫投网、吐网与一网打尽",
-        "枯骨：坐骑承担的近战穿刺伤害 −50%、远程穿刺伤害 −66%",
-        "喷吐毒液：4 行动点 / 坐骑 14 疲劳（1 回合冷却），空中射程 3 格、落地 2 格，造成 32–44 点伤害并施加飞龙毒液",
-        "毒尾俯冲：空中俯冲命中目标时额外施加「飞龙剧毒」"
+        "巨型：免疫投网、吐网与一网打尽",
+        "枯骨：近战穿刺伤害 −50%，远程穿刺伤害 −66%",
+        "喷吐毒液：4 行动点、坐骑疲劳 14，空中射程 3 格、落地 2 格，造成 32–44 点伤害并施加「双足飞龙剧毒」（冷却 1 回合）",
+        "毒尾俯冲：俯冲命中时附加「双足飞龙剧毒」"
     ]
 }, ["苍骨腐翼", "冥火枯龙", "毒瘴黑骨", "霜白龙骸"]);
 
@@ -380,14 +362,14 @@ FC.registerFlyingMount("nether_bone_wyvern", {
     NoDaze = true,
     KeepAP = true,
     Icon = "mounts/pale_mount_nether_bone_wyvern_70x70.png",
-    Description = "以黑金字塔炎翼双足飞龙的传奇龙骸在 4 级魂炉中重铸而成的死界巨兽，翼骨镶满森寒冥铁，威压冠绝苍穹。",
+    Description = "以黑色金字塔炎翼双足飞龙的龙骸重铸而成的死界巨兽，翼骨镶满森寒冥铁，威压冠绝苍穹。",
     TraitText = [
-        "传奇龙骸：坐骑疲劳基数提升至 108（额外 +12），可披挂 4 阶重型冥铁龙铠",
-        "巨型坐骑：体型过大，免疫投网、吐网与一网打尽",
-        "枯骨：坐骑承担的近战穿刺伤害 −50%、远程穿刺伤害 −66%",
-        "驯熟：坠马时不陷入「茫然」，且骑手保留剩余行动点",
-        "喷吐毒液：4 行动点 / 坐骑 14 疲劳（1 回合冷却），空中射程 3 格、落地 2 格，造成 38–52 点伤害并施加飞龙毒液",
-        "破甲毒俯冲：空中俯冲武器段护甲伤害 +15%，命中额外施加「双足飞龙剧毒」"
+        "传奇龙骸：可披挂「冥铁龙铠」",
+        "巨型：免疫投网、吐网与一网打尽",
+        "枯骨：近战穿刺伤害 −50%，远程穿刺伤害 −66%",
+        "驯熟：坠马时免疫「茫然」，骑手保留剩余行动点",
+        "喷吐毒液：4 行动点、坐骑疲劳 14，空中射程 3 格、落地 2 格，造成 38–52 点伤害并施加「双足飞龙剧毒」（冷却 1 回合）",
+        "破甲毒俯冲：俯冲武器段护甲伤害 +15%，命中附加「双足飞龙剧毒」"
     ]
 }, ["冥铁幽蓝", "炎骸焦铁", "苍冥寒骨", "黑曜魂焰"]);
 
@@ -405,15 +387,15 @@ FC.registerFlyingMount("bone_dragon", {
     NoDaze = true,
     KeepAP = true,
     Icon = "mounts/pale_mount_bone_dragon_70x70.png",
-    Description = "唯有登阶尸妖王之主方能在 4 级魂炉中合炼两具冥铁骸骨飞龙而成的五阶传奇真龙骨躯，四肢具备、龙角冲霄，每一次振翼与吐息皆令生者肝胆俱裂。",
+    Description = "以两具冥铁骸骨飞龙合铸而成的真龙骨躯，四肢具备、龙角冲霄，每一次振翼与吐息皆令生者肝胆俱裂。",
     TraitText = [
-        "五阶冥渊真龙：替骑手分担 40% 伤害，空载坐骑疲劳值上限高达 235（额外 +14），可披挂 4 阶重型冥铁龙铠",
-        "超巨型坐骑：体型值 11（超巨型），全姿态免疫投网、吐网与一网打尽；俯冲冲撞段倍率 ×1.20、落地 ×0.65",
-        "枯骨：坐骑承担的近战穿刺伤害 −50%、远程穿刺伤害 −66%",
-        "驯熟：坠马时不陷入「茫然」，且骑手保留剩余行动点",
-        "冥焰龙息：4 行动点 / 坐骑 20 疲劳（2 回合冷却），空中射程 3 格、落地 2 格三格锥形吐息（免伤己方亡灵，无视毒免与火免，命中非亡灵敌人触发 −10 士气检定并施加 2 回合「衰弱」）",
-        "振翼起飞：4 行动点 / 坐骑 26 疲劳（3 回合冷却），击退并踉跄邻格地面敌军，无视 3 人围堵且零借机攻击直接升空",
-        "冥渊俯冲（龙威震慑）：空中俯冲武器段护甲伤害 +20%，命中非亡灵敌人额外触发 −15 士气检定"
+        "五阶真龙：可披挂「冥铁龙铠」",
+        "超巨型：免疫投网、吐网与一网打尽；俯冲冲撞倍率 ×1.20，落地 ×0.65",
+        "枯骨：近战穿刺伤害 −50%，远程穿刺伤害 −66%",
+        "驯熟：坠马时免疫「茫然」，骑手保留剩余行动点",
+        "冥焰龙息：4 行动点、坐骑疲劳 20，空中射程 3 格、落地 2 格的锥形吐息，无视毒免与火免，不伤己方亡灵；非亡灵敌人进行 −10 士气检定并「衰弱」2 回合（冷却 2 回合）",
+        "振翼起飞：4 行动点、坐骑疲劳 26，击退邻格地面敌人并使其踉跄，被 3 人围堵也能升空，免借机攻击（冷却 3 回合）",
+        "冥渊俯冲：俯冲武器段护甲伤害 +20%，命中非亡灵敌人触发 −15 士气检定"
     ]
 }, ["冥渊玄骨", "寒狱苍骸", "焦冥黑龙", "暗渊幽焰"]);
 
@@ -426,7 +408,7 @@ FC.registerWingArmor("wyvern_hide_saddle", {
     MinTier = 1,
     Value = 380,
     Icon = "mounts/armor/pale_marmor_wyvern_hide_saddle.png",
-    Description = "以韧性兽皮与飞龙软鳞裁成的通用轻便翼鞍，留出充足肩翼活动空当，丝毫不增加滞空负担。",
+    Description = "以韧性兽皮与飞龙软鳞裁成的通用轻便翼鞍，肩翼处留足活动空当。",
     TraitText = []
 });
 
@@ -441,7 +423,7 @@ FC.registerWingArmor("crude_wyvern_barding", {
     DiveOnlySpearResist = true,
     Icon = "mounts/armor/pale_marmor_crude_wyvern_barding.png",
     Description = "兽人铁匠以粗铁板与厚龙鳞铆接的飞龙胸翼护甲，俯冲撞向枪阵时能卸去部分矛尖攒刺。",
-    TraitText = ["俯冲挡矛：空中俯冲被矛墙或迎刺命中的直接伤害 −15%"]
+    TraitText = ["挡矛：俯冲时被矛墙或迎刺命中的伤害 −15%"]
 });
 
 FC.registerWingArmor("bone_wyvern_barding", {
@@ -457,8 +439,8 @@ FC.registerWingArmor("bone_wyvern_barding", {
     Icon = "mounts/armor/pale_marmor_bone_wyvern_barding.png",
     Description = "由飞龙骨片与厚鳞层叠缀合的亡灵飞兽中铠，兼顾防矛与每日防腐骨修。",
     TraitText = [
-        "挡矛：冲锋或俯冲时被矛墙或迎刺命中的直接伤害 −20%",
-        "骨修：装在亡灵坐骑上时由每日防腐顺带修复，不耗工具"
+        "挡矛：冲锋或俯冲时被矛墙或迎刺命中的伤害 −20%",
+        "骨修：装在亡灵坐骑上时随每日防腐自动修复"
     ]
 });
 
@@ -474,10 +456,10 @@ FC.registerWingArmor("nether_wyvern_barding", {
     ChargeRange = -1,
     Value = 2400,
     Icon = "mounts/armor/pale_marmor_nether_wyvern_barding.png",
-    Description = "专为 4 阶冥铁骸骨飞龙量身铸造的翼切重铠，冥铁胸甲与骨刺护翼足以正面撞碎枪林。",
+    Description = "专为冥铁骸骨飞龙量身铸造的翼切重铠，冥铁胸甲与骨刺护翼足以正面撞碎枪林。",
     TraitText = [
-        "挡矛：冲锋或俯冲时被矛墙或迎刺命中的直接伤害 −25%",
-        "骨修：装在亡灵坐骑上时由每日防腐顺带修复，不耗工具"
+        "挡矛：冲锋或俯冲时被矛墙或迎刺命中的伤害 −25%",
+        "骨修：装在亡灵坐骑上时随每日防腐自动修复"
     ]
 });
 
@@ -1377,7 +1359,7 @@ FC.trySpawnFlamewingRoamer <- function( _faction, _tile, _days = null, _forceRol
     if (party == null)
         return null;
     try { party.getSprite("body").setBrush(spec.Figure); } catch (eSpr) {}
-    party.setDescription("自黑金字塔焦土远行觅食的传奇炎翼双足飞龙，炽红巨翼掠过之处焦烟弥漫。");
+    party.setDescription("自黑色金字塔焦土远行觅食的传奇炎翼双足飞龙，炽红巨翼掠过之处焦烟弥漫。");
     party.setFootprintType(::Const.World.FootprintsType.None);
     party.getFlags().set("IsRandomlySpawned", true);
     party.getFlags().set("PaleFlightSpawnInjected", true);

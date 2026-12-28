@@ -73,7 +73,7 @@ this.effect_bp_aug_two_weapon_stance <- this.inherit("scripts/skills/skill", {
 
 	function getDescription()
 	{
-		return "该角色正在双持武器作战。双手攻击都更具威力，每次使用主手进行普通攻击后，都有几率立即追加一次副手攻击。\n\n触及距离仅由主手（右手）武器决定。";
+		return "该角色正在双持武器作战。双手攻击都更具威力，每次使用主手进行普通攻击后，都有概率立即追加一次副手攻击。\n\n触及距离仅由主手（右手）武器决定。";
 	}
 
 	function getTooltip()
@@ -124,7 +124,7 @@ this.effect_bp_aug_two_weapon_stance <- this.inherit("scripts/skills/skill", {
 			id = 12,
 			type = "text",
 			icon = "ui/icons/special.png",
-			text = "普通主手攻击后，有[color=" + ::Const.UI.Color.PositiveValue + "]" + pct + "%[/color]几率追加一次副手武器攻击"
+			text = "普通主手攻击后，有[color=" + ::Const.UI.Color.PositiveValue + "]" + pct + "%[/color]概率追加一次副手武器攻击"
 		});
 		tooltip.push({
 			id = 13,

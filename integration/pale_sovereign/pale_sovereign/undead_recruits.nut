@@ -156,16 +156,16 @@ S.UndeadNegativeTraits <- ["trait.clumsy", "trait.dumb", "trait.fat", "trait.clu
 S.UndeadTraits <- {
     salted = { Name = "盐腌尸", Excluded = ["trait.fragile", "trait.pale_putrid", "trait.pale_maggot_ridden", "trait.pale_zombie_seeping_ichor"],
         Description = "这具尸身在盐坑里泡了整整一个冬天，皮肉硬得像腌过的皮革。",
-        Effects = [["ui/icons/health.png", "生命 +7"]] },
+        Effects = [["ui/icons/health.png", "生命值 +7"]] },
     gnawing = { Name = "嗜咬", Excluded = ["trait.pale_broken_fingers"],
         Description = "它的牙齿从没停止过咬合，每一次得手都像是在进食。",
-        Effects = [["ui/icons/health.png", "近战攻击命中后恢复 3 点生命"]] },
+        Effects = [["ui/icons/health.png", "近战攻击命中后恢复 3 点生命值"]] },
     deathgrip = { Name = "死攥", Excluded = [],
         Description = "僵直的十指一旦扣进泥土，就再也扳不开。",
         Effects = [["ui/icons/special.png", "免疫击退与抓取"]] },
     putrid = { Name = "烂肉", Excluded = ["trait.tough", "trait.huge", "trait.pale_salted", "trait.pale_embalmed", "trait.pale_maggot_ridden", "trait.pale_zombie_charred_crust"],
         Description = "盐没能留住这具身体，腐肉一碰就往下掉。",
-        Effects = [["ui/icons/health.png", "生命 " + ::MSU.Text.colorNegative("−7")]] },
+        Effects = [["ui/icons/health.png", "生命值 " + ::MSU.Text.colorNegative("−7")]] },
     dense_bone = { Name = "石骨", Excluded = ["trait.fragile", "trait.pale_brittle", "trait.pale_frail_bone", "trait.pale_cracked_ribs", "trait.pale_sb_cracked_shackle"],
         Description = "这副骨架沉得出奇，像是在墓土里慢慢长成了石头。",
         Effects = [["ui/icons/armor_body.png", "受到的伤害 −6%"]] },
@@ -187,7 +187,7 @@ S.UndeadTraits <- {
         Effects = [["ui/icons/fatigue.png", "每回合疲劳恢复 +2"]] },
     grudge = { Name = "死恨", Excluded = [],
         Description = "生前的某桩恨意仍旧缠着它，越是残破越是凶狠。",
-        Effects = [["ui/icons/regular_damage.png", "生命低于 50% 时造成的伤害 +8%"]] },
+        Effects = [["ui/icons/regular_damage.png", "生命值低于 50% 时造成的伤害 +8%"]] },
     embalmed = { Name = "精腌", Excluded = ["trait.pale_putrid", "trait.pale_maggot_ridden", "trait.pale_zombie_seeping_ichor"],
         Description = "缝合它的人用足了药草和松脂，这具身体几乎看不出腐坏的痕迹。",
         Effects = [["ui/icons/health.png", "每日修补额外恢复 6% 最大生命值"], ["ui/icons/health.png", "战斗中受到死灵技能的治疗 +15%"]] },
@@ -202,11 +202,11 @@ S.UndeadTraits <- {
         Effects = [["ui/icons/fatigue.png", "疲劳值上限 +6，每回合疲劳恢复 +1"]] },
     tall_frame = { Name = "大骨架", Excluded = ["trait.tiny", "trait.pale_skel_duelist_wrist"],
         Description = "这副骨架生前属于一个异常高大的人，挥起兵器来分量十足，却也更容易被打中。",
-        Effects = [["ui/icons/regular_damage.png", "近战伤害 +6%"], ["ui/icons/health.png", "生命 +5"],
+        Effects = [["ui/icons/regular_damage.png", "近战伤害 +6%"], ["ui/icons/health.png", "生命值 +5"],
             ["ui/icons/melee_defense.png", "近战防御 " + ::MSU.Text.colorNegative("−3")], ["ui/icons/ranged_defense.png", "远程防御 " + ::MSU.Text.colorNegative("−3")]] },
     frail_bone = { Name = "脆骨", Excluded = ["trait.pale_dense_bone", "trait.pale_cracked_ribs", "trait.pale_skel_armor_breaker"],
         Description = "骨头在墓里放得太久，已经发酥发脆，一锤下去就是一片裂纹。",
-        Effects = [["ui/icons/health.png", "生命 " + ::MSU.Text.colorNegative("−6")], ["ui/icons/armor_body.png", "受到的钝击伤害 " + ::MSU.Text.colorNegative("+6%")]] },
+        Effects = [["ui/icons/health.png", "生命值 " + ::MSU.Text.colorNegative("−6")], ["ui/icons/armor_body.png", "受到的钝击伤害 " + ::MSU.Text.colorNegative("+6%")]] },
     soulfire = { Name = "旺魂火", Excluded = ["trait.hesitant", "trait.pale_brittle", "trait.pale_stiff_corpse", "trait.pale_dim_soulfire", "trait.pale_zombie_leaden_gait"],
         Description = "眼窝里的魂火烧得比同类更旺，总是第一个动起来。",
         Effects = [["ui/icons/initiative.png", "主动值 +6"]] },
@@ -219,7 +219,7 @@ S.UndeadTraits <- {
         Effects = [["ui/icons/regular_damage.png", "近战伤害 " + ::MSU.Text.colorNegative("−6%")]] },
     maggot_ridden = { Name = "生蛆", Excluded = ["trait.tough", "trait.pale_salted", "trait.pale_embalmed", "trait.pale_putrid", "trait.pale_zombie_bulwark_mass", "trait.pale_zombie_charred_crust", "trait.pale_zombie_dead_weight"],
         Description = "蛆虫在它的腹腔里筑了巢，皮肉底下空了一大块，一刀就能捅穿。",
-        Effects = [["ui/icons/health.png", "生命上限 " + ::MSU.Text.colorNegative("−6%")]] },
+        Effects = [["ui/icons/health.png", "最大生命值 " + ::MSU.Text.colorNegative("−6%")]] },
     loose_skull = { Name = "晃脑壳", Excluded = ["trait.iron_jaw", "trait.pale_hollow_skull", "trait.pale_zombie_crooked_neck"],
         Description = "连着颈骨的铜丝早就锈断了，颅骨只是搁在上面，一碰就晃。",
         Effects = [["ui/icons/armor_head.png", "头部受到的伤害 " + ::MSU.Text.colorNegative("+9%")]] },
@@ -268,13 +268,13 @@ S.UndeadTraits <- {
         Effects = [["ui/icons/melee_skill.png", "夜战时近战技能 +4、近战防御 +4、伤害 +5%"]] },
     ghost_condensed = { Name = "厚雾", Excluded = ["trait.pale_ghost_frayed", "trait.pale_ghost_sanctum_burn", "trait.pale_ghost_storm_rift"],
         Description = "这缕游魂的执念格外厚重，寻常兵刃很难将它的魂火彻底打散。",
-        Effects = [["ui/icons/health.png", "生命上限 +6"], ["ui/icons/armor_body.png", "受到的所有伤害 −6%"]] },
+        Effects = [["ui/icons/health.png", "最大生命值 +6"], ["ui/icons/armor_body.png", "受到的所有伤害 −6%"]] },
     ghost_silent_glide = { Name = "轻掠", Excluded = ["trait.pale_ghost_stagnant"],
         Description = "它贴着草尖滑过，不留脚印，也从不为奔袭感到疲惫。",
         Effects = [["ui/icons/fatigue.png", "每回合疲劳恢复 +2，移动疲劳消耗 −30%"]] },
     ghost_frayed = { Name = "散雾", Excluded = ["trait.pale_ghost_ethereal", "trait.pale_ghost_condensed", "trait.pale_ghost_mist_shield", "trait.pale_ghost_ice_shroud"],
         Description = "它边缘的幽雾一直在细细剥落，稍受震荡便摇晃欲散。",
-        Effects = [["ui/icons/health.png", "生命上限 " + ::MSU.Text.colorNegative("−5")], ["ui/icons/melee_defense.png", "近战防御 " + ::MSU.Text.colorNegative("−2")]] },
+        Effects = [["ui/icons/health.png", "最大生命值 " + ::MSU.Text.colorNegative("−5")], ["ui/icons/melee_defense.png", "近战防御 " + ::MSU.Text.colorNegative("−2")]] },
     ghost_faint_echo = { Name = "淡怨", Excluded = ["trait.pale_ghost_wailing", "trait.pale_ghost_flaw_gaze", "trait.pale_ghost_dread_flute"],
         Description = "它几乎快忘了自己为何停留人间，挥刃与哀嚎都少了半分狠劲。",
         Effects = [["ui/icons/bravery.png", "决心 " + ::MSU.Text.colorNegative("−12")], ["ui/icons/regular_damage.png", "近战伤害 " + ::MSU.Text.colorNegative("−6%")]] },
@@ -302,7 +302,7 @@ S.UndeadTraits <- {
         Effects = [["ui/icons/fatigue.png", "移动疲劳消耗 " + ::MSU.Text.colorNegative("+20%")], ["ui/icons/initiative.png", "主动值 " + ::MSU.Text.colorNegative("−6")]] },
     zombie_seeping_ichor = { Name = "渗腐水", Excluded = ["trait.tough", "trait.pale_salted", "trait.pale_embalmed", "trait.pale_zombie_charred_crust"],
         Description = "旧缝线底下不停渗出浑浊腐水，利刃一挑便容易扯开大口。",
-        Effects = [["ui/icons/health.png", "生命 " + ::MSU.Text.colorNegative("−4")], ["ui/icons/armor_body.png", "受到的穿刺与劈砍伤害 " + ::MSU.Text.colorNegative("+6%")]] },
+        Effects = [["ui/icons/health.png", "生命值 " + ::MSU.Text.colorNegative("−4")], ["ui/icons/armor_body.png", "受到的穿刺与劈砍伤害 " + ::MSU.Text.colorNegative("+6%")]] },
     skel_shield_lock = { Name = "铁盾臂", Excluded = ["trait.pale_brittle", "trait.pale_forgotten_drill", "trait.pale_skel_duelist_wrist"],
         Description = "即便血肉消尽，左臂骨节仍死死记着顶盾架枪的古军团角度。",
         Effects = [["ui/icons/melee_defense.png", "装备盾牌时，近战防御额外 +2、远程防御额外 +2"]] },
@@ -332,7 +332,7 @@ S.UndeadTraits <- {
         Effects = [["ui/icons/fatigue.png", "远程技能疲劳消耗 −12%"]] },
     archer_venom_bodkin = { Name = "毒箭簇", Excluded = ["trait.pale_archer_damp_string"],
         Description = "它习惯在箭簇倒刺上抹一层腐泥尸毒，见血便顺着伤口往里钻。",
-        Effects = [["ui/icons/special.png", "远程攻击造成至少 6 点生命伤害时，35% 概率使非亡灵目标中尸毒"], ["ui/icons/regular_damage.png", "攻击已中毒的目标时远程伤害 +6%"]] },
+        Effects = [["ui/icons/special.png", "远程攻击造成至少 6 点生命值伤害时，35% 概率使非亡灵目标中尸毒"], ["ui/icons/regular_damage.png", "攻击已中毒的目标时远程伤害 +6%"]] },
     archer_damp_string = { Name = "潮弦", Excluded = ["trait.pale_archer_slit_aim", "trait.pale_archer_venom_bodkin", "trait.pale_archer_wing_clipper"],
         Description = "久受海盐与湿气浸润的旧筋弦弹性大减，射出的箭矢少了几分力道。",
         Effects = [["ui/icons/regular_damage.png", "远程伤害 " + ::MSU.Text.colorNegative("−6%")]] },
@@ -356,7 +356,7 @@ S.UndeadTraits <- {
         Effects = [["ui/icons/melee_defense.png", "近战防御 " + ::MSU.Text.colorNegative("−2")], ["ui/icons/armor_body.png", "受到的近战伤害 " + ::MSU.Text.colorNegative("+6%")]] },
     ghost_storm_rift = { Name = "雷裂雾", Excluded = ["trait.pale_ghost_condensed", "trait.pale_ghost_ice_shroud"],
         Description = "雷劈留下的躁动裂痕让它的雾躯极不稳当，一旦受创便摇晃欲散。",
-        Effects = [["ui/icons/health.png", "生命上限 " + ::MSU.Text.colorNegative("−4")], ["ui/icons/warning.png", "生命低于 75% 时，近战防御 " + ::MSU.Text.colorNegative("−2") + "、主动值 " + ::MSU.Text.colorNegative("−6")]] },
+        Effects = [["ui/icons/health.png", "最大生命值 " + ::MSU.Text.colorNegative("−4")], ["ui/icons/warning.png", "生命值低于 75% 时，近战防御 " + ::MSU.Text.colorNegative("−2") + "、主动值 " + ::MSU.Text.colorNegative("−6")]] },
     // 2.1.2 Soulbound exclusive traits (6 positive, 2 negative)
     sb_chain_resonator = { Name = "随链旺", Excluded = ["trait.pale_sb_chain_backlash", "trait.pale_sb_soul_burn"],
         Description = "缠在脊骨上的黄铜缚魂链与导师法杖同频震颤，离导师越近魂火越炽盛。",
@@ -366,10 +366,10 @@ S.UndeadTraits <- {
         Effects = [["ui/icons/melee_defense.png", "近战防御 +2"], ["ui/icons/special.png", "免疫击退与抓取，被击中头部时的额外暴击伤害降低 20%"]] },
     sb_rusted_caparison = { Name = "锈焊骨", Excluded = ["trait.pale_sb_cracked_shackle"],
         Description = "百年血锈早已把重甲内衬与枯骨死死焊成一体，重锤与穿刺皆难撼分毫。",
-        Effects = [["ui/icons/armor_body.png", "受到的对护甲伤害 −8%，受到的穿甲直接伤害 −8%"]] },
+        Effects = [["ui/icons/armor_body.png", "受到的对护甲伤害 −8%，受到的穿甲伤害 −8%"]] },
     sb_barrow_frostbite = { Name = "霜冢魄", Excluded = [],
         Description = "北境古冢深处的严霜封住了它的痛觉与狂怒，每斩倒一敌便愈发不知疲惫。",
-        Effects = [["ui/icons/health.png", "生命 +7"], ["ui/icons/regular_damage.png", "近战伤害 +5%"], ["ui/icons/fatigue.png", "击杀敌人时恢复 5 点疲劳"]] },
+        Effects = [["ui/icons/health.png", "生命值 +7"], ["ui/icons/regular_damage.png", "近战伤害 +5%"], ["ui/icons/fatigue.png", "击杀敌人时恢复 5 点疲劳"]] },
     sb_cursed_scripture = { Name = "刻骨咒", Excluded = [],
         Description = "颅骨与指节上密密麻麻刻满古祭司咒言，靠近它的活人无不心惊肉跳。",
         Effects = [["ui/icons/bravery.png", "决心 +7"], ["ui/icons/ranged_defense.png", "远程防御 +3"], ["ui/icons/special.png", "施加士气检定与相邻威胁时额外 −3 决心惩罚"]] },
@@ -381,10 +381,10 @@ S.UndeadTraits <- {
         Effects = [["ui/icons/fatigue.png", "疲劳值上限 " + ::MSU.Text.colorNegative("−6") + "，每回合疲劳恢复 " + ::MSU.Text.colorNegative("−1")]] },
     sb_cracked_shackle = { Name = "裂魂环", Excluded = ["trait.pale_dense_bone", "trait.pale_sb_rusted_caparison"],
         Description = "锁住脊骨的符环留有一道暗裂，受创时魂火便顺着裂口丝丝外泄。",
-        Effects = [["ui/icons/health.png", "生命上限 " + ::MSU.Text.colorNegative("−6")], ["ui/icons/armor_body.png", "受到的所有伤害 " + ::MSU.Text.colorNegative("+5%")]] },
+        Effects = [["ui/icons/health.png", "最大生命值 " + ::MSU.Text.colorNegative("−6")], ["ui/icons/armor_body.png", "受到的所有伤害 " + ::MSU.Text.colorNegative("+5%")]] },
     old_saddle = { Name = "老鞍骨", Excluded = ["trait.pale_vertigo"],
         Description = "它落座时仍会伸手去摸半截缰绳。两腿早没了肉，夹住马腹的力道倒一点没少。",
-        Effects = [["ui/icons/special.png", "骑乘时近战技能与远程技能各 +2，颠簸造成的命中惩罚减轻 2 个百分点"],
+        Effects = [["ui/icons/special.png", "骑乘时近战技能与远程技能各 +2，颠簸造成的命中惩罚减轻 2%"],
             ["ui/icons/regular_damage.png", "步行时对骑兵和飞行单位造成的伤害 +4%"]] },
     sky_watcher = { Name = "盯空眼", Excluded = ["trait.pale_dim_soulfire"],
         Description = "箭雨从城垛上落下那一刻，它记住了仰头看天。如今哪怕一片羽毛掠过头顶，它也会抬起武器。",
@@ -1326,12 +1326,11 @@ S.recruitPanel <- function( _screen )
         this.option(_screen, "返回营地", @() "@camp");
         return;
     }
-    _screen.Text = "在 " + site.Name + " 征召一具亡灵，花费 " + this.recruitCost() + " 点防腐尸骸，每处限一次。"
-        + (this.undeadTraitsPurified() ? "亡灵法术精通已生效：负面特质有 50% 概率被剔除。" : "等级最高的亡灵法师掌握亡灵法术精通后，负面特质有 50% 概率被剔除。");
+    this.craftPage(_screen, "在 " + site.Name + " 征召一具常驻亡灵，每处限一次。" + (this.undeadTraitsPurified() ? "亡灵法术精通已生效：负面特质有 50% 概率被剔除。" : ""));
     foreach (kind in this.UndeadKindOrder)
     {
-        local recruitKind = kind;
-        this.option(_screen, "征召常驻" + this.UndeadKinds[recruitKind].Name, function()
+        local recruitKind = kind, icon = "ui/backgrounds/pale_" + (kind == "archer" ? "skeleton_archer" : kind) + ".png";
+        this.craftRow(_screen, { verb = "征召", name = "常驻" + this.UndeadKinds[recruitKind].Name, icon = icon, sub = "低阶常驻亡灵", kind = "低阶常驻亡灵", cost = this.craftCost(this.recruitCost()) }, function()
         {
             S.RecruitSite = null;
             return S.recruitUndead(site, recruitKind) ? "一具" + S.UndeadKinds[recruitKind].Name + "从盐封棺中站起，加入了战团。" : "无法征召。";
@@ -1343,11 +1342,9 @@ S.recruitPanel <- function( _screen )
 // 1.6.12 亡者之城和古堡兵营的待选名单：每处 8 名（尸妖王侍卫长 2 级时 16 名），每 7 天刷新，征召后从名单移除。
 // 待选亡灵放在每处地点自己的花名册里（编号存在城镇标记 PaleRecruitRoster），和要塞模组存放本地花名册的做法相同。
 S.RecruitPoolDays <- 7;
-S.RecruitPerPage <- 8;
-S.RecruitPage <- 0;
 S.RecruitTalentNames <- [
-    ["Hitpoints", "生命"], ["Bravery", "决心"], ["Fatigue", "疲劳值"], ["Initiative", "主动值"],
-    ["MeleeSkill", "近战"], ["RangedSkill", "远程"], ["MeleeDefense", "近战防御"], ["RangedDefense", "远程防御"]
+    ["Hitpoints", "生命值", "health"], ["Bravery", "决心", "bravery"], ["Fatigue", "疲劳值上限", "fatigue"], ["Initiative", "主动值", "initiative"],
+    ["MeleeSkill", "近战技能", "melee_skill"], ["RangedSkill", "远程技能", "ranged_skill"], ["MeleeDefense", "近战防御", "melee_defense"], ["RangedDefense", "远程防御", "ranged_defense"]
 ];
 
 S.recruitPoolSize <- function()
@@ -1609,7 +1606,7 @@ S.recruitCandidateUnitLabel <- function( _bro )
             if (name == null || name == "")
                 try { name = bg.getName(); } catch (e) { name = ""; }
             if (name != null && name != "")
-                return "中阶·" + name;
+                return "中阶 · " + name;
         }
     }
     return this.UndeadKinds[this.undeadKindOf(_bro.getFlags().get("PaleUndeadKind"))].Name;
@@ -1646,49 +1643,28 @@ S.joinRecruitText <- function( _parts )
     return text;
 };
 
-S.recruitCandidateText <- function( _bro, _index )
+// 待选亡灵：当前属性带天赋星级，专长与特质列在下面
+S.recruitRow <- function( _screen, _bro, _price, _verb, _apply )
 {
-    local unitLabel = this.recruitCandidateUnitLabel(_bro);
-    local eliteTag = _bro.getFlags().get("PaleTombElite") == true ? "【古冢奇才·九星】" : "";
-    local text = _index + ". " + eliteTag + _bro.getName() + "（" + unitLabel + "）";
-    try
+    local p = _bro.getCurrentProperties(), label = this.recruitCandidateUnitLabel(_bro), elite = _bro.getFlags().get("PaleTombElite") == true, talents = [], stats = [], traits = [], names = [];
+    try { talents = _bro.getTalents(); } catch (e) {}
+    local values = [_bro.getHitpointsMax(), p.getBravery(), _bro.getFatigueMax(), p.getInitiative(), p.getMeleeSkill(), p.getRangedSkill(), p.getMeleeDefense(), p.getRangedDefense()];
+    foreach (i, entry in this.RecruitTalentNames)
     {
-        local p = _bro.getCurrentProperties();
-        text += "\n生命 " + _bro.getHitpointsMax() + "　决心 " + p.getBravery() + "　疲劳值 " + _bro.getFatigueMax() + "　主动值 " + p.getInitiative()
-            + "\n近战 " + p.getMeleeSkill() + "　远程 " + p.getRangedSkill() + "　近战防御 " + p.getMeleeDefense() + "　远程防御 " + p.getRangedDefense();
+        local index = ::Const.Attributes[entry[0]], mark = "";
+        for (local n = index < talents.len() ? talents[index] : 0; n > 0; --n)
+            mark += "★";
+        stats.push({ icon = "ui/icons/" + entry[2] + ".png", name = entry[1], value = (mark == "" ? "" : mark + " ") + values[i] });
     }
-    catch (e)
-    {
-    }
-    local skillText = this.recruitCandidateTierSkillText(_bro);
-    if (skillText != "")
-        text += "\n专长：" + skillText;
-    local stars = [];
-    try
-    {
-        local talents = _bro.getTalents();
-        foreach (entry in this.RecruitTalentNames)
-        {
-            local index = ::Const.Attributes[entry[0]];
-            if (index < talents.len() && talents[index] > 0)
-            {
-                local mark = "";
-                for (local i = 0; i < talents[index]; ++i)
-                    mark += "★";
-                stars.push(entry[1] + mark);
-            }
-        }
-    }
-    catch (e)
-    {
-    }
-    text += "\n天赋：" + this.joinRecruitText(stars);
-    local traits = [];
+    local skill = this.recruitCandidateTierSkillText(_bro);
+    if (skill != "")
+        traits.push({ name = "专长", desc = skill, bad = false });
     foreach (trait in this.pureTraits(_bro, false))
         if (!trait.isHidden())
-            traits.push(trait.getName());
-    text += "\n特质：" + this.joinRecruitText(traits);
-    return text;
+            traits.push({ name = trait.getName(), desc = this.stripBBCodeSimple(trait.getDescription()), bad = this.isNegativeUndeadTrait(trait.getID()) });
+    local limit = this.permanentUndeadLimit();
+    this.craftRow(_screen, { verb = _verb, name = _bro.getName(), icon = this.ledgerUnit(_bro).icon, sub = label + (elite ? " · 古冢奇才" : ""), kind = label + (elite ? " · 古冢奇才，九星天赋" : ""), stats = stats, traits = traits, cost = this.craftCost(_price),
+        need = [{ text = limit != null && this.undead().len() >= limit ? "常驻亡灵少于 " + limit + " 名" : "名册空位", short = "名册已满", ok = this.get("Reserve") < _price || this.canRecruitUndead(null, _price) }] }, _apply);
 };
 
 S.recruitCandidate <- function( _town, _bro, _price, _levels )
@@ -1716,50 +1692,12 @@ S.recruitPoolPanel <- function( _screen, _town, _price, _levels )
 {
     local bonusLv = _town.getFlags().getAsInt("PaleRecruitBonusLv");
     local totalLevels = _levels + ::Math.max(0, bonusLv);
-    local list = this.recruitPool(_town);
-    local per = this.RecruitPerPage;
-    local totalPages = ::Math.max(1, (list.len() + per - 1) / per);
-    local page = ::Math.max(0, ::Math.min(this.RecruitPage, totalPages - 1));
-    this.LastPageHint = totalPages > 1 ? ((page + 1) + " / " + totalPages) : "";
-    local tierUnlocked = this.isTownTier2RecruitUnlocked(_town);
-    local nextDay = _town.getFlags().getAsInt("PaleRecruitDay") + this.RecruitPoolDays;
-    _screen.Text += "\n\n待选亡灵 " + list.len() + " 名，每名 " + _price + " 点防腐尸骸（现有 " + this.get("Reserve") + " 点）"
-        + (totalLevels > 0 ? "，征召后起始等级 +" + totalLevels : "") + "。名单每 " + this.RecruitPoolDays + " 天刷新，还有 " + ::Math.max(1, nextDay - ::World.getTime().Days) + " 天。"
-        + (tierUnlocked ? "（当前已达 3 级及以上，名册直接刷新中阶常驻亡灵）" : "（古堡或亡者之城驻军升至 3 级后，名册将直接刷新中阶常驻亡灵）")
-        + (this.followerLevel("wight_captain") >= 2 ? "尸妖王侍卫长在场，名单扩充到 16 名。" : "");
-    if (list.len() == 0)
+    local list = this.recruitPool(_town), left = ::Math.max(1, _town.getFlags().getAsInt("PaleRecruitDay") + this.RecruitPoolDays - ::World.getTime().Days);
+    this.craftPage(_screen, "名单每 " + this.RecruitPoolDays + " 天刷新，还有 " + left + " 天。" + (totalLevels > 0 ? "新兵起始等级 +" + totalLevels + "。" : "")
+        + (this.isTownTier2RecruitUnlocked(_town) ? "" : (this.isCastle(_town) ? "古堡升到 3 级后改为中阶亡灵。" : "驻军升到 3 级后改为中阶亡灵。")), list.len() == 0 ? "这一期名单已经征召完了。" : "");
+    foreach (entry in list)
     {
-        _screen.Text += "\n\n本期名单已经征召完了。";
-        return;
+        local bro = entry;
+        this.recruitRow(_screen, bro, _price, "征召", @() S.recruitCandidate(_town, bro, _price, totalLevels) ? bro.getName() + " 从盐封棺中站起，加入了战团。" : "无法征召。");
     }
-    local canRecruit = this.canRecruitUndead(null, _price);
-    if (!canRecruit)
-    {
-        local limit = this.permanentUndeadLimit();
-        if (this.get("Reserve") < _price)
-            _screen.Text += "\n\n防腐尸骸不足，无法征召。";
-        else if (limit != null && this.undead().len() >= limit)
-            _screen.Text += "\n\n常驻亡灵已达上限（" + limit + " 名），无法征召。";
-        else
-            _screen.Text += "\n\n战团已满，无法征召。";
-    }
-    local pageID = _screen.ID;
-    for (local i = page * per; i < ::Math.min(list.len(), (page + 1) * per); ++i)
-    {
-        local bro = list[i];
-        _screen.Text += "\n\n" + this.recruitCandidateText(bro, i + 1);
-        if (!canRecruit)
-            continue;
-        local unitLabel = this.recruitCandidateUnitLabel(bro);
-        local tag = bro.getFlags().get("PaleTombElite") == true ? "【古冢奇才】" : "";
-        this.option(_screen, "征召 " + (i + 1) + " 号 · " + tag + unitLabel + "（" + _price + " 点尸骸）", function()
-        {
-            local name = bro.getName();
-            return S.recruitCandidate(_town, bro, _price, totalLevels) ? name + " 从盐封棺中站起，加入了战团。" : "无法征召。";
-        });
-    }
-    if (page > 0)
-        this.option(_screen, "上一页", function() { S.RecruitPage = page - 1; return "@" + pageID; });
-    if ((page + 1) * per < list.len())
-        this.option(_screen, "下一页", function() { S.RecruitPage = page + 1; return "@" + pageID; });
 };

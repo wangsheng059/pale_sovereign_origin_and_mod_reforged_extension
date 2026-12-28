@@ -58,8 +58,3 @@ S.renderEvent = function( _event, _screen )
 };
 
 // 资源一行摘要
-S.resourceLine <- function()
-{
-    return "防腐尸骸 " + this.get("Reserve") + " / " + this.reserveLimit() + "　古代魂玉 " + this.countItems("misc.pale_jade")
-        + "　缚魂锁链 " + this.countItems("misc.pale_chain");
-};

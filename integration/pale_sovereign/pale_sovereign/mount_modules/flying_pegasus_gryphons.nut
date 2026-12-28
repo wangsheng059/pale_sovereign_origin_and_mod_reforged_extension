@@ -84,8 +84,8 @@ FC.registerFlyingMount("pegasus", {
     Icon = "mounts/pale_mount_pegasus_70x70.png",
     Description = "北方高地血统驯育的白翼骏马，轻盈迅捷、通晓号令，适合斥候与枪骑掠过泥沼直插侧翼。",
     TraitText = [
-        "训练有素：坠马时不陷入「茫然」",
-        "飞马枪冲：空中俯冲最远 4 格（落地限 3 格），命中附带踉跄与击退 1 格"
+        "训练有素：坠马时免疫「茫然」",
+        "飞马枪冲：俯冲最远 4 格（落地 3 格），命中附带踉跄并击退 1 格"
     ]
 }, ["雪白银翼", "骝鬃灰翼", "晨金暖白", "青灰霜翼"]);
 
@@ -102,10 +102,10 @@ FC.registerFlyingMount("royal_pegasus", {
     KeepAP = true,
     ExtraRam = 24,
     Icon = "mounts/pale_mount_royal_pegasus_70x70.png",
-    Description = "王室御厩百里挑一的纯血神骏，双翼宽阔有力，可自五格之外携长枪贯阵俯冲。",
+    Description = "王室御厩百里挑一的纯血神骏，双翼宽阔有力，驮着枪骑自高空贯阵而下。",
     TraitText = [
-        "驯熟：坠马时不陷入「茫然」，且骑手保留剩余行动点",
-        "长距俯冲：空中俯冲最远提升至 5 格（落地仍限 3 格），命中附带踉跄与击退 1 格"
+        "驯熟：坠马时免疫「茫然」，骑手保留剩余行动点",
+        "长距俯冲：俯冲最远 5 格（落地 3 格），命中附带踉跄并击退 1 格"
     ]
 }, ["珠白金鬃", "皇家银骝", "赤金雪翼", "铁灰霜翎"]);
 
@@ -125,9 +125,9 @@ FC.registerFlyingMount("sanctum_pegasus", {
     Icon = "mounts/pale_mount_sanctum_pegasus_70x70.png",
     Description = "经净世圣廷祝圣洗礼的纯白无角飞马，双翼掠过之处圣焰微明，专为自高空猎杀邪祟亡灵而生。",
     TraitText = [
-        "圣教祝圣：亡灵与亡灵法师不可骑乘，须缚骨转化为「骸骨飞马」",
-        "驯熟：坠马时不陷入「茫然」，且骑手保留剩余行动点",
-        "长距净邪：空中俯冲最远 5 格，对亡灵目标俯冲武器伤害额外 +10%"
+        "圣教祝圣：排斥亡灵与亡灵法师，缚骨后转化为「骸骨飞马」",
+        "驯熟：坠马时免疫「茫然」，骑手保留剩余行动点",
+        "长距净邪：俯冲最远 5 格，对亡灵的俯冲武器伤害 +10%"
     ]
 }, ["圣洁纯白", "金红圣绶", "晨曦象牙", "月辉银白"]);
 
@@ -144,8 +144,8 @@ FC.registerFlyingMount("undead_pegasus", {
     Icon = "mounts/pale_mount_undead_pegasus_70x70.png",
     Description = "褪尽血肉却仍留残羽骨翼的亡灵飞马，踏空疾驰时唯有翎骨摩挲的凄厉冷风。",
     TraitText = [
-        "枯骨：坐骑承担的近战穿刺伤害 −50%、远程穿刺伤害 −66%",
-        "飞马枪冲：空中俯冲最远 4 格（落地限 3 格），命中附带踉跄与击退 1 格"
+        "枯骨：近战穿刺伤害 −50%，远程穿刺伤害 −66%",
+        "飞马枪冲：俯冲最远 4 格（落地 3 格），命中附带踉跄并击退 1 格"
     ]
 }, ["苍骨残羽", "墓灰白骨", "幽蓝冥翼", "焦铁枯翎"]);
 
@@ -161,10 +161,10 @@ FC.registerFlyingMount("bone_pegasus", {
     SkeletalPiercingResist = true,
     ExtraRam = 24,
     Icon = "mounts/pale_mount_bone_pegasus_70x70.png",
-    Description = "以魂炉冥铁加固翼梁的高阶骸骨飞马，五格长距俯冲如阴雷贯阵，令生者防线瞬间崩解。",
+    Description = "以魂炉冥铁加固翼梁的高阶骸骨飞马，俯冲如阴雷贯阵，令生者防线瞬间崩解。",
     TraitText = [
-        "枯骨：坐骑承担的近战穿刺伤害 −50%、远程穿刺伤害 −66%",
-        "长距俯冲：空中俯冲最远提升至 5 格（落地仍限 3 格），命中附带踉跄与击退 1 格"
+        "枯骨：近战穿刺伤害 −50%，远程穿刺伤害 −66%",
+        "长距俯冲：俯冲最远 5 格（落地 3 格），命中附带踉跄并击退 1 格"
     ]
 }, ["冥铜白骨", "冰蓝灵骨", "古金骨翼", "黑曜苍骨"]);
 
@@ -181,8 +181,8 @@ FC.registerFlyingMount("tamed_gryphon", {
     Icon = "mounts/pale_mount_tamed_gryphon_70x70.png",
     Description = "自险峻雪山鹰狮巢穴自幼驯育的凶猛巨兽，鹰首狮躯，高空扑击时利爪足以撕开重甲。",
     TraitText = [
-        "巨型坐骑：体型过大，免疫投网、吐网与一网打尽",
-        "裂甲猛扑：空中俯冲武器段护甲伤害 +15%"
+        "巨型：免疫投网、吐网与一网打尽",
+        "裂甲猛扑：俯冲武器段护甲伤害 +15%"
     ]
 }, ["金羽黄狮", "褐羽山狮", "灰白雪狮", "黑翼铜狮"]);
 
@@ -200,9 +200,9 @@ FC.registerFlyingMount("royal_gryphon", {
     Icon = "mounts/pale_mount_royal_gryphon_70x70.png",
     Description = "北方大公倾尽重金豢养的王室霸主级巨型狮鹫，可披挂全套纹章板甲重铠，驮着重装骑士君临天际。",
     TraitText = [
-        "巨型重骑：体型过大免疫投网/吐网，可披挂 4 阶重型狮鹫铠",
-        "驯熟：坠马时不陷入「茫然」，且骑手保留剩余行动点",
-        "裂甲猛扑：空中俯冲武器段护甲伤害 +15%"
+        "巨型：免疫投网、吐网与一网打尽，可披挂重型狮鹫铠",
+        "驯熟：坠马时免疫「茫然」，骑手保留剩余行动点",
+        "裂甲猛扑：俯冲武器段护甲伤害 +15%"
     ]
 }, ["皇金白首", "银羽黑狮", "赤金王狮", "霜银苍狮"]);
 
@@ -223,13 +223,12 @@ FC.registerFlyingMount("sanctum_gryphon", {
     Icon = "mounts/pale_mount_sanctum_gryphon_70x70.png",
     Description = "净世圣廷大团长瓦勒里安专属的传奇祝圣圣兽，雪白双翼沐浴长明圣火，耐力与威压远超凡俗狮鹫。",
     TraitText = [
-        "圣廷调训：坐骑疲劳值上限 +10",
-        "出厂配甲：首次生成时附带「祝圣狮鹫铠」",
-        "圣教祝圣：亡灵与亡灵法师不可骑乘，须魂炉缚骨转化为「冥骸狮鹫」",
-        "巨型重骑：体型过大免疫投网/吐网，可披挂 4 阶重型狮鹫铠",
-        "驯熟：坠马时不陷入「茫然」，且骑手保留剩余行动点",
-        "圣羽涤秽：回合开始时清除骑手自身 1 项负面状态",
-        "圣裁天降：空中俯冲武器段护甲伤害 +15%，落点 1 格内敌方亡灵近战与远程技能 −10（1 回合）"
+        "出厂配甲：附带「祝圣狮鹫铠」",
+        "圣教祝圣：排斥亡灵与亡灵法师，缚骨后转化为「冥骸狮鹫」",
+        "巨型：免疫投网、吐网与一网打尽，可披挂重型狮鹫铠",
+        "驯熟：坠马时免疫「茫然」，骑手保留剩余行动点",
+        "圣羽涤秽：回合开始时清除骑手 1 项负面状态",
+        "圣裁天降：俯冲武器段护甲伤害 +15%，落点 1 格内敌方亡灵近战与远程技能 −10（1 回合）"
     ]
 }, ["净世雪白", "圣金象牙", "晨辉银翎", "绯绶白金"]);
 
@@ -246,9 +245,9 @@ FC.registerFlyingMount("undead_gryphon", {
     Icon = "mounts/pale_mount_undead_gryphon_70x70.png",
     Description = "以粗铁骨钉与死灵咒火重塑的狮鹫骨躯，鹰喙与狮爪寒光凛冽，无视寻常羽箭攒射。",
     TraitText = [
-        "巨型坐骑：体型过大，免疫投网、吐网与一网打尽",
-        "枯骨：坐骑承担的近战穿刺伤害 −50%、远程穿刺伤害 −66%",
-        "裂甲猛扑：空中俯冲武器段护甲伤害 +15%"
+        "巨型：免疫投网、吐网与一网打尽",
+        "枯骨：近战穿刺伤害 −50%，远程穿刺伤害 −66%",
+        "裂甲猛扑：俯冲武器段护甲伤害 +15%"
     ]
 }, ["苍骨灰羽", "冥蓝裂骨", "冻土白骸", "暗金残骨"]);
 
@@ -265,12 +264,12 @@ FC.registerFlyingMount("dread_gryphon", {
     NoDaze = true,
     KeepAP = true,
     Icon = "mounts/pale_mount_dread_gryphon_70x70.png",
-    Description = "在 4 级魂炉深处浇铸冥铁而成的恐怖死界狮鹫霸主，眼窝幽焰吞吐，足以披挂重铠撕碎一切高空强敌。",
+    Description = "在魂炉深处浇铸冥铁而成的死界狮鹫霸主，眼窝幽焰吞吐，振翼时冷风压得火把齐齐低头。",
     TraitText = [
-        "巨型重骑：体型过大免疫投网/吐网，可披挂 4 阶重型冥铁狮鹫铠",
-        "枯骨：坐骑承担的近战穿刺伤害 −50%、远程穿刺伤害 −66%",
-        "驯熟：坠马时不陷入「茫然」，且骑手保留剩余行动点",
-        "裂甲猛扑：空中俯冲武器段护甲伤害 +15%"
+        "巨型：免疫投网、吐网与一网打尽，可披挂「冥铁狮鹫铠」",
+        "枯骨：近战穿刺伤害 −50%，远程穿刺伤害 −66%",
+        "驯熟：坠马时免疫「茫然」，骑手保留剩余行动点",
+        "裂甲猛扑：俯冲武器段护甲伤害 +15%"
     ]
 }, ["冥铁苍焰", "黑曜紫火", "寒霜死骨", "古铜幽火"]);
 
@@ -290,8 +289,8 @@ FC.registerWingArmor("gryphon_mail_barding", {
     Value = 1350,
     SpearDamageMult = 0.85,
     Icon = "mounts/armor/pale_marmor_gryphon_mail_barding.png",
-    Description = "以细密精钢锁链与钢鳞编缀的 3 阶狮鹫胸颈护甲，兼顾机动滞空与防矛护翼。",
-    TraitText = ["挡矛：冲锋或俯冲时被矛墙或迎刺命中的直接伤害 −15%"]
+    Description = "以细密精钢锁链与钢鳞编缀的狮鹫胸颈护甲，翼根处留了活缝。",
+    TraitText = ["挡矛：冲锋或俯冲时被矛墙或迎刺命中的伤害 −15%"]
 });
 
 FC.registerWingArmor("gryphon_plate_barding", {
@@ -304,8 +303,8 @@ FC.registerWingArmor("gryphon_plate_barding", {
     ChargeRange = -1,
     Value = 2800,
     Icon = "mounts/armor/pale_marmor_gryphon_plate_barding.png",
-    Description = "北方名门专为 4 阶皇家狮鹫锻造的翼切重板铠，厚实胸甲绘有家族纹章，可迎着密集矛林强行俯冲。",
-    TraitText = ["挡矛：冲锋或俯冲时被矛墙或迎刺命中的直接伤害 −25%"]
+    Description = "北方名门为皇家狮鹫锻造的翼切重板铠，厚实胸甲绘有家族纹章。",
+    TraitText = ["挡矛：冲锋或俯冲时被矛墙或迎刺命中的伤害 −25%"]
 });
 
 FC.registerWingArmor("blessed_gryphon_barding", {
@@ -319,11 +318,11 @@ FC.registerWingArmor("blessed_gryphon_barding", {
     ChargeRange = -1,
     Value = 3100,
     Icon = "mounts/armor/pale_marmor_blessed_gryphon_barding.png",
-    Description = "净世圣廷主祭坛祝圣的白金绯绶重型狮鹫铠，圣徽熠熠生辉，亡灵坐骑不可近身，可在古堡 4 级魂炉堕圣重铸。",
+    Description = "净世圣廷主祭坛祝圣的白金绯绶重型狮鹫铠，圣徽熠熠生辉。可在古堡 4 级魂炉中堕圣重铸为「冥铁狮鹫铠」。",
     TraitText = [
         "圣徽护佑：鞍甲有效时骑手决心 +10",
-        "挡矛：冲锋或俯冲时被矛墙或迎刺命中的直接伤害 −25%",
-        "圣教祝圣：亡灵坐骑不可披挂（古堡 4 级魂炉可堕圣重铸为「冥铁狮鹫铠」）"
+        "挡矛：冲锋或俯冲时被矛墙或迎刺命中的伤害 −25%",
+        "圣教祝圣：只能给活坐骑披挂"
     ]
 });
 
@@ -339,10 +338,10 @@ FC.registerWingArmor("nether_gryphon_barding", {
     ChargeRange = -1,
     Value = 1950,
     Icon = "mounts/armor/pale_marmor_nether_gryphon_barding.png",
-    Description = "由祝圣狮鹫铠在 4 级魂炉寒焰中堕圣重铸、或以冥铁骨板直接锻打而成的 4 阶冥骸狮鹫重铠。",
+    Description = "以冥铁骨板锻打、或由祝圣狮鹫铠在魂炉寒焰中堕圣重铸而成的狮鹫重铠。",
     TraitText = [
-        "挡矛：冲锋或俯冲时被矛墙或迎刺命中的直接伤害 −25%",
-        "骨修：装在亡灵坐骑上时由每日防腐顺带修复，不耗工具"
+        "挡矛：冲锋或俯冲时被矛墙或迎刺命中的伤害 −25%",
+        "骨修：装在亡灵坐骑上时随每日防腐自动修复"
     ]
 });
 
@@ -646,6 +645,6 @@ M.on("rider.dismounted", function( _context )
     if (_context.State.Mount.ID == "sanctum_gryphon" && _context.Reason == "destroyed")
     {
         _context.State.NoCorpseDecal <- true;
-        M.log(_context.Actor, "的圣廷狮鹫振翼化作圣火退回高坛，未留尸骸");
+        M.log(_context.Actor, "的圣廷狮鹫振翼化作圣火退回高坛，未留尸体");
     }
 });

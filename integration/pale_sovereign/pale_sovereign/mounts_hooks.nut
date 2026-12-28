@@ -499,7 +499,7 @@ M.extendHitFactors <- function( _skill, _targetTile, _factors )
     if (!state.Turn.HuntUsed && target.getMoraleState() == ::Const.MoraleState.Fleeing)
         add(positive, ::MSU.Text.colorPositive("+5%") + " 追猎");
     if (attack.Slot == "main" && attack.Melee && this.isBracing(target))
-        add(negative, "对方拒马，骑乘触及无效");
+        add(negative, "对方拒马，骑乘触及距离无效");
 };
 
 mod.hook("scripts/skills/skill_container", function(q)

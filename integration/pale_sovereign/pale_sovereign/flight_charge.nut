@@ -117,6 +117,9 @@ F.decorateChargePlan <- function( _actor, _state, _plan, _mode, _isSpectral = fa
 };
 
 // ───────────────────────── Charge Range, Cost, Block & Ram Extensions ─────────────────────────
+F.airChargeRange <- @(_mountID) _mountID == "royal_pegasus" || _mountID == "sanctum_pegasus" || _mountID == "bone_pegasus" ? 5 : 4;
+F.AirChargeFatigue <- 20;
+
 local origChargeRange = M.chargeRange;
 M.chargeRange = function( _state, _actor = null )
 {
@@ -135,8 +138,7 @@ M.chargeRange = function( _state, _actor = null )
 
     if (rider != null && F.isAirborne(rider))
     {
-        local mid = _state.Mount.ID;
-        local baseAir = (mid == "royal_pegasus" || mid == "sanctum_pegasus" || mid == "bone_pegasus") ? 5 : 4;
+        local baseAir = F.airChargeRange(_state.Mount.ID);
         local wingPen = F.hasWingInjury(rider) ? -1 : 0;
         return ::Math.max(2, baseAir + heavyPen + wingPen);
     }
@@ -161,7 +163,7 @@ M.chargeCost = function( _state, _actor = null, _swingAP = 4 )
     {
         // Airborne charge: +1 AP (6-8 AP), base mount fatigue 20 + barding (2/3/6) (§2.5).
         cost.AP = ::Math.min(this.ChargeAPMax + 1, cost.AP + 1);
-        local airMountFat = ::Math.max(0, 20 + armorFat + M.Traits.sumStat(_state.Record,"Charge"));
+        local airMountFat = ::Math.max(0, F.AirChargeFatigue + armorFat + M.Traits.sumStat(_state.Record,"Charge"));
         cost.Fatigue = airMountFat;
         cost.MountFatigue = airMountFat;
     }

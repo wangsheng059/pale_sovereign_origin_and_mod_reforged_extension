@@ -374,24 +374,24 @@ S.rewardAmbition <- function( _ambition, _key )
         case "first_soul_theft":
             this.pendingItem("misc/pale_chain_item");
             local lead = this.revealAncient(true);
-            this.amReward(_ambition, "返还 1 条缚魂锁链。此后铁匠私铸缚魂锁链只收 250 克朗");
+            this.amReward(_ambition, "返还 1 根缚魂锁链。此后铁匠私铸缚魂锁链只收 250 克朗");
             if (lead != null)
                 this.amReward(_ambition, "已在地图上标出古代遗址 " + lead);
             break;
         case "immortal_guard":
             this.pendingItem("misc/pale_jade_item");
             this.pendingItem("misc/pale_chain_item");
-            this.amReward(_ambition, "获得 1 枚魂玉、1 条锁链。勇士获得首次受击护盾，棺椁自然恢复翻倍，贴身护卫使导师近战防御、远程防御各 +5");
+            this.amReward(_ambition, "获得 1 枚古代魂玉、1 根缚魂锁链。勇士获得首次受击护盾，棺椁自然恢复翻倍，贴身护卫使导师近战防御、远程防御各 +5");
             break;
         case "laden_cart":
             this.changeReserve(6);
             this.growStash(9);
-            this.amReward(_ambition, "防腐尸骸上限 +25，补充 6 点尸骸。仓库 +9 格，尸弹疲劳消耗 20 → 16");
+            this.amReward(_ambition, "防腐尸骸上限 +25，补充 6 点防腐尸骸。仓库 +9 格，尸弹疲劳消耗 20 → 16");
             break;
         case "ranks_of_dead":
             this.changeReserve(4);
             ::World.Assets.addArmorParts(10);
-            this.amReward(_ambition, "修补恢复量提高至 35%，征召消耗降为 3 点尸骸。补充 4 点尸骸、10 点工具");
+            this.amReward(_ambition, "修补恢复量提高至 35%，征召消耗降为 3 点防腐尸骸。补充 4 点防腐尸骸、10 点工具");
             break;
         case "forbidden_glimpse":
             this.pendingItem("accessory/pale_signet");
@@ -401,7 +401,7 @@ S.rewardAmbition <- function( _ambition, _key )
             {
                 this.pendingItem("misc/pale_chain_item", 2);
                 this.pendingItem("misc/pale_jade_item");
-                this.amReward(_ambition, "获得 2 条缚魂锁链与 1 枚古代魂玉");
+                this.amReward(_ambition, "获得 2 根缚魂锁链与 1 枚古代魂玉");
             }
             else if (oath == this.Oath.Scourge)
             {
@@ -414,7 +414,7 @@ S.rewardAmbition <- function( _ambition, _key )
             ::World.Assets.addMoney(600);
             this.pendingItem("misc/pale_jade_item", 2);
             this.pendingItem("misc/pale_chain_item", 2);
-            this.amReward(_ambition, "获得 600 克朗、2 枚古代魂玉和 2 条缚魂锁链。此后每座统治或屠城的城堡防腐尸骸上限再 +30");
+            this.amReward(_ambition, "获得 600 克朗、2 枚古代魂玉和 2 根缚魂锁链。此后每座统治或屠城的城堡防腐尸骸上限再 +30");
             local labels = ["名器双手武器", "名器头盔", "名器护甲"];
             foreach (i, path in [this.randomNamed(this.namedTwoHanded()), this.randomNamed(::Const.Items.NamedHelmets), this.randomNamed(::Const.Items.NamedArmors)])
             {
@@ -436,7 +436,7 @@ S.rewardAmbition <- function( _ambition, _key )
             this.pendingItem("misc/pale_jade_item", 2);
             this.pendingItem("misc/pale_chain_item", 2);
             this.changeReserve(15);
-            this.amReward(_ambition, "获得 3000 克朗、2 块金锭、2 枚古代魂玉和 2 条缚魂锁链");
+            this.amReward(_ambition, "获得 3000 克朗、2 块金锭、2 枚古代魂玉和 2 根缚魂锁链");
             this.amReward(_ambition, "防腐尸骸上限 +30 并补充 15 点；古堡魂炉【亵渎重铸】全部材料与克朗消耗减半");
             this.amReward(_ambition, "复仇余威：战团全员对圣教军伤害 +10%，承受圣火与祝圣伤害 −15%");
             break;

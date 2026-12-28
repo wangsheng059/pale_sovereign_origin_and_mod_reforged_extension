@@ -22,7 +22,7 @@ this.perk_bp_aug_close_combat_archer <- this.inherit("scripts/skills/skill", {
 		this.m.Name = "近战弓手";
 		this.m.Description = "作为一名技艺娴熟的弓手，即使陷入近身混战，你也能闪避攻击并用弓反击。\n\n[color="
 			+ ::Const.UI.Color.PositiveValue + "]弓[/color]在陷入近战时仍可使用，但不适用于弩。\n\n当手持近战武器的敌人相邻并对你构成威胁时，你的瞄准会受到影响：[color="
-			+ ::Const.UI.Color.NegativeValue + "]远程技能 -10[/color]，直到威胁解除（敌人被击晕、逃跑或以其他方式无法攻击时也会解除）。";
+			+ ::Const.UI.Color.NegativeValue + "]远程技能 −10[/color]，直到威胁解除（敌人被击晕、逃跑或以其他方式无法攻击时也会解除）。";
 		this.m.Icon = "ui/perks/BP_Augmenteds/perk_564.png";
 		this.m.IconDisabled = "ui/perks/BP_Augmenteds/perk_564_sw.png";
 		this.m.IconMini = "perk_bp_close_combat_archer_mini";

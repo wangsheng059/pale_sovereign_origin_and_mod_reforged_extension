@@ -9,7 +9,7 @@
         return String(s === undefined || s === null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
     }
     function pic(path, cls) { return path ? '<img class="' + (cls || "") + '" src="' + Path.GFX + path + '"/>' : ""; }
-    function plain(t) { return String(t || "").replace(/\[\[DESC:[\s\S]*$/, "").replace(/\[\/?[^\]]*\]/g, ""); }
+    function plain(t) { return String(t || "").replace(/\[\[(DESC|ICON|OFF):[\s\S]*$/, "").replace(/\[\/?[^\]]*\]/g, ""); }
     function spaced(s) { s = String(s || ""); return s.length <= 6 ? s.split("").join(" ") : s; }
     function range(r) { return r[0] === r[1] ? String(r[0]) : r[0] + "–" + r[1]; }
 
@@ -78,7 +78,12 @@
             ui.buttons = this.mButtons;
             ui.text = "";
             var parts = (_data && _data.content) || [];
-            for (var i = 0; i < parts.length; ++i) if (parts[i] && typeof parts[i].text === "string") ui.text += parts[i].text.replace(/\[img\][^\[]*\[\/img\]/, "");
+            ui.art = "";
+            for (var i = 0; i < parts.length; ++i) {
+                if (!parts[i]) continue;
+                if (parts[i].type === "image" && parts[i].image) ui.art = parts[i].image;
+                if (typeof parts[i].text === "string") ui.text += parts[i].text.replace(/\[img\]([^\[]*)\[\/img\]/, function (_all, path) { ui.art = path; return ""; });
+            }
             this.bindPaleLedgerBack(ui);
             if (ui.view !== hint) ui.main.empty();
             ui.view = hint;
@@ -289,7 +294,7 @@
                 var goal = u.status === "level", pct = goal ? Math.round(((u.level - 1) + u.xp / 100) / (r.need - 1) * 100) : u.status === "ready" || u.status === "short" ? 100 : u.xp;
                 html += '<div class="pl-unit" data-id="' + u.id + '">' + face(u, "pl-uface") + "<b>" + esc(u.name) + (u.fielded ? '<i>出战</i>' : "") + "</b><s>" + kind(u) + "</s>" +
                     '<div class="pl-bar is-xp' + (goal || u.status === "none" || u.status === "max" ? "" : " is-full") + '"><u style="width:' + pct + '%"></u></div><div class="pl-lv">' + u.level + " 级" + (goal ? " → " + r.need + " 级" : "") + "</div>" +
-                    '<div class="pl-uhp' + (u.hp < u.hpMax ? " is-hurt" : "") + '">生命<br/><b>' + u.hp + " / " + u.hpMax + "</b></div>" +
+                    '<div class="pl-uhp' + (u.hp < u.hpMax ? " is-hurt" : "") + '">生命值<br/><b>' + u.hp + " / " + u.hpMax + "</b></div>" +
                     '<div class="pl-ur">秘仪<br/>' + (rites || "<b>无</b>") + "</div>" +
                     '<div class="pl-um">坐骑<br/>' + (u.mount ? '<img src="' + Path.GFX + u.mount.icon + '" data-tip="' + esc(u.mount.name) + '"/>' : "<b>步战</b>") + "</div>" +
                     '<div class="pl-st is-' + u.status + '">' + esc(u.note) + "</div></div>";
@@ -408,7 +413,7 @@
             if (r.Lost) brief+="<br/>另有 "+r.Lost+" 人未能收容。";
             var rule = key==="human" ? (board.suspended?"已向贵族许诺收手，目前暂停捕俘。":"普通击杀 "+board.regular+"%，网中击杀 "+board.net+"%，每战至多 "+board.max+" 人。")+
                 "<br/>使用遗骸后不再获得同一人的俘虏。净世圣廷俘虏不能招募为活人。" :
-                "只有活人能驯兽。目标剩四分之一生命时，导师的成功率为 "+esc(board.chance)+"，定身后为 "+esc(board.rooted)+"。<br/>"+
+                "只有活人能驯兽。目标剩四分之一生命值时，导师的成功率为 "+esc(board.chance)+"，定身后为 "+esc(board.rooted)+"。<br/>"+
                 (board.grand?"导师已掌握亡灵法术大师，可以驯服亡灵。":"掌握亡灵法术大师后才可驯服敌方亡灵。")+"上鞍的伙伴仍占同类名额。";
             panel.html('<div class="pl-h">上次胜仗<small>仓库余 '+board.slots+' 格</small></div><p>'+brief+'</p><div class="pl-h">'+
                 (key==="human"?"俘虏去向":"驯兽与驱役")+'</div><p>'+rule+'</p><div class="pl-go">坐骑整备</div>');
@@ -479,7 +484,7 @@
     // ---------------- 升阶对比 ----------------
 
     VIEWS.BRANCH = function (ui, d) {
-        var self = this, b = d.branch, i, k, html, ok = false, ways = [];
+        var self = this, b = d.branch, i, k, html, ok = false, mixed = false, ways = [];
         if (!b) return;
         var u = b.unit;
         for (i = 0; i < u.choices.length; ++i) if (!b.chosen || u.choices[i].key === b.chosen) ways.push(u.choices[i]);
@@ -491,16 +496,19 @@
             }
             return h;
         }
-        for (i = 0; i < ways.length; ++i) if (ways[i].affordable !== false) ok = true;
-        html = '<div class="pl-box pl-bl"><div class="pl-big">' + face(u, "pl-bface") + "<b>" + esc(u.name) + "</b><p>" + kind(u) + "<br/>" + u.level + ' 级 → <i class="is-good">' + u.newLevel + ' 级</i></p></div><div class="pl-h">消耗<small class="pl-pay-tag">' + (b.chosen && ways.length ? esc(ways[0].name) : "悬停分支核对") + '</small></div><div class="pl-pays">' + payHtml(b.cost) + '</div>';
+        for (i = 0; i < ways.length; ++i) {
+            if (ways[i].affordable !== false) ok = true;
+            if (ways[i].costText !== ways[0].costText) mixed = true;
+        }
+        html = '<div class="pl-box pl-bl"><div class="pl-big">' + face(u, "pl-bface") + "<b>" + esc(u.name) + "</b><p>" + kind(u) + "<br/>" + u.level + ' 级 → <i class="is-good">' + u.newLevel + ' 级</i></p></div><div class="pl-h">消耗<small class="pl-pay-tag">' + (b.chosen && ways.length ? esc(ways[0].name) : mixed ? "悬停分支核对" : "") + '</small></div><div class="pl-pays">' + payHtml(b.cost) + '</div>';
         html += '<div class="pl-h">说明</div><p class="pl-note">重置基础属性与特技，按新等级返还属性点和特技点。<br/><br/>保留：天赋星、特质、已学的常驻亡灵专属特技、装备、中阶专长。<br/><br/>镀金骨甲会清空，升阶后可再次镀金。' +
             (b.ranged ? "<br/><br/>武器不合用时配发新武器与弹药，换下的装备送入仓库。" : "") + '</p></div><div class="pl-br is-' + ways.length + '">';
         for (i = 0; i < ways.length; ++i) {
             var w = ways[i];
-            // 骑兵分支的赠礼与各分支的花费都钉在按钮上方，技能说明从同一行开始，几张卡能横着比
+            // 骑兵分支的赠礼钉在按钮上方；左边已列出花费，只有各分支花费不同时才在卡上再写
             var gName = w.cavalry && w.giftMount ? " · 赠【" + w.giftMount.name + "】" : "";
             var foot = '<div class="pl-cfoot">' + (w.cavalry ? '<div class="pl-cav-badge">必得骑术' + esc(gName) + "</div>" : "") +
-                (w.costText ? '<div class="pl-bcost' + (w.affordable === false ? " is-short" : "") + '">' + esc(w.costText) + "</div>" : "") + "</div>";
+                (mixed && w.costText ? '<div class="pl-bcost' + (w.affordable === false ? " is-short" : "") + '">' + esc(w.costText) + "</div>" : "") + "</div>";
             html += '<div class="pl-box pl-col" data-wi="' + i + '"><div class="pl-chead">' + pic(w.icon) + "<b>" + esc(w.name) + "</b><s>" + RANK[w.tier] + "</s><p>" + esc(w.desc) + '</p></div><div class="pl-cstats">';
             for (k = 0; k < u.stats.length; ++k) html += "<div><span>" + b.labels[k] + "</span><b>" + u.stats[k] + "</b>" + change(u.stats[k], w.stats[k]) + "</div>";
             html += "</div>";
@@ -522,8 +530,12 @@
             });
         }
         ui.main.find(".pl-col .pl-act").on("click", function () { var id = $(this).attr("data-b"); if (id !== "") self.pressPaleLedger(+id); });
-        ui.hint.html(b.chosen ? "<b>确认升阶</b>点下确认就开始仪式，消耗左边的材料，不能反悔。<br/>Esc 回到分支选择。" : "<b>升阶对比</b>白字是现在的基础属性，箭头后是升阶后的区间：绿色变高，红色变低；悬停分支卡片可在左侧核对对应消耗。" + (ok ? "" : "材料还不够，可以先看看。") + "<br/>Esc 返回。");
+        ui.hint.html(b.chosen ? "<b>确认升阶</b>点下确认就开始仪式，消耗左边的材料，不能反悔。<br/>Esc 回到分支选择。" : "<b>升阶对比</b>白字是现在的基础属性，箭头后是升阶后的区间：绿色变高，红色变低。" + (ok ? "" : "材料还不够，可以先看看。") + "<br/>Esc 返回。");
     };
+
+    // 其他文件里的视图（pale_craft.js）登记到同一张表
+    P.paleViews = VIEWS;
+    P.paleTools = { esc: esc, pic: pic, plain: plain };
 
     // 镜头移到登记地点后，在屏幕中央圈出那一格
     P.markPaleSite = function (name) {

@@ -134,8 +134,8 @@ this.pale_lance_thrust <- ::inherit("scripts/skills/skill", {
             type = "text",
             icon = "ui/icons/special.png",
             text = "冲锋武器段（夹枪冲刺）：每跑 1 格额外伤害 " + ::MSU.Text.colorPositive("+" + M.LanceChargeDmgPerTile + "%")
-                + "、穿甲 " + ::MSU.Text.colorPositive("+" + M.LanceChargeDirectPerTile + "%")
-                + "、破甲 " + ::MSU.Text.colorPositive("+" + M.LanceChargeArmorPerTile + "%")
+                + "、穿甲伤害比例 " + ::MSU.Text.colorPositive("+" + M.LanceChargeDirectPerTile + "%")
+                + "、护甲伤害 " + ::MSU.Text.colorPositive("+" + M.LanceChargeArmorPerTile + "%")
         });
         ret.push({
             id = 8,

@@ -309,38 +309,12 @@ S.castleTombRecruitsPanel <- function( _event, _screen )
             if (bro != null && bro.getFlags().get("PaleTombElite") == true)
                 elites.push(bro);
     }
-    _screen.Text = "从封存古冢深处抬回的铅封石棺就停在古堡偏殿。棺中沉睡着骨相完好、战意凝练的九星中阶古亡灵，只需注入 3 点防腐尸骸即可当场唤起入列。\n\n"
-        + "防腐尸骸　" + this.get("Reserve") + " / " + this.reserveLimit();
-    if (elites.len() == 0)
-    {
-        _screen.Text += "\n\n偏殿里的古冢石棺已尽数启封。";
-        return "fort_barracks";
-    }
-    local price = 3;
     local bonusLv = town.getFlags().get("PaleBarracksUpgraded") == true ? 2 : 0;
-    local canRecruit = this.canRecruitUndead(null, price);
-    if (!canRecruit)
-    {
-        local limit = this.permanentUndeadLimit();
-        if (this.get("Reserve") < price)
-            _screen.Text += "\n\n防腐尸骸不足（每名需 3 点）。";
-        else if (limit != null && this.undead().len() >= limit)
-            _screen.Text += "\n\n常驻亡灵已达当前誓约上限（" + limit + " 名）。";
-        else
-            _screen.Text += "\n\n战团名册已满。";
-    }
-    foreach (idx, bro in elites)
+    this.craftPage(_screen, "从古冢抬回的石棺里沉睡着九星中阶亡灵。" + (bonusLv > 0 ? "起始等级 +" + bonusLv + "。" : ""), elites.len() == 0 ? "偏殿里的石棺已全部启封。" : "");
+    foreach (bro in elites)
     {
         local candidate = bro;
-        _screen.Text += "\n\n" + this.recruitCandidateText(candidate, idx + 1);
-        if (!canRecruit)
-            continue;
-        local unitLabel = ("recruitCandidateUnitLabel" in this) ? this.recruitCandidateUnitLabel(candidate) : this.UndeadKinds[this.undeadKindOf(candidate.getFlags().get("PaleUndeadKind"))].Name;
-        this.option(_screen, "启封唤起 " + (idx + 1) + " 号 · 【古冢奇才】" + unitLabel + "（" + price + " 点尸骸）", function()
-        {
-            local nm = candidate.getName();
-            return S.recruitCandidate(town, candidate, price, bonusLv) ? (nm + " 震碎铅封站起身来，向导师俯首入列。") : "无法唤起。";
-        });
+        this.recruitRow(_screen, candidate, 3, "启封唤起", @() S.recruitCandidate(town, candidate, 3, bonusLv) ? (candidate.getName() + " 震碎铅封站起身来，向导师俯首入列。") : "无法唤起。");
     }
     return "fort_barracks";
 };

@@ -105,16 +105,18 @@ S.mendUndead <- function( _units, _pct )
 
 S.reserveWorkshopPanel <- function( _event, _screen )
 {
-    local assets = ::World.Assets;
-    local reserve = this.get("Reserve");
-    _screen.Text = "盐袋、骨锯与熬骨髓的铁锅都摊在火堆旁。防腐尸骸不只是填补兵员的料子，也能拆成战团处处用得上的东西。\n\n" + this.resourceLine();
-    local injured = this.injuredUndead();
-    local singleCost = this.mendSingleCost();
-    local allCost = this.mendAllCost();
-    if (injured.len() > 0 && reserve >= singleCost)
-        this.option(_screen, "战地急修 · 单名 " + singleCost + " 点，恢复 45% 生命", function() { S.EmbalmPage = 0; return "@x_mend"; });
-    if (injured.len() > 0 && reserve >= allCost)
-        this.option(_screen, "战地急修 · 全队 " + allCost + " 点，受伤的常驻亡灵各恢复 35% 生命", function()
+    local assets = ::World.Assets, injured = this.injuredUndead(), hurt = [{ text = "受伤的常驻亡灵", short = "无人受伤", ok = injured.len() > 0 }], pet = this.mainPet(), captives = this.slaughterableCaptives();
+    local work = @(_row, _apply) S.craftRow(_screen, _row, _apply), sheet = @(_name, _icon, _kind, _lore) { name = _name, icon = _icon, kind = _kind, sub = _kind, lore = _lore };
+    local go = function( _page ) { return function() { return "@" + _page; }; };
+    local add = function( _card, _more, _apply )
+    {
+        foreach (key, value in _more)
+            _card[key] <- value;
+        work(_card, _apply);
+    };
+    this.craftPage(_screen, "防腐尸骸能修补亡灵、熬成膏药，也能拆作战团的给养。");
+    add(sheet("战地急修 · 单名", "skills/pale_rot_regen.png", "恢复 45% 生命值", "挑一名受伤的常驻亡灵，恢复 45% 最大生命值。"), { verb = "挑选亡灵", need = hurt, cost = this.craftCost(this.mendSingleCost()) }, go("x_mend"));
+    add(sheet("战地急修 · 全队", "skills/pale_rot_regen.png", "各恢复 35% 生命值", "受伤的 " + injured.len() + " 名常驻亡灵各恢复 35% 最大生命值。"), { verb = "全队急修", need = hurt, cost = this.craftCost(this.mendAllCost()) }, function()
         {
             local c = S.mendAllCost();
             if (!S.changeReserve(-c))
@@ -122,11 +124,10 @@ S.reserveWorkshopPanel <- function( _event, _screen )
             local units = S.injuredUndead();
             S.mendUndead(units, S.MendAll.Pct);
             S.followerAwardXP("embalmer", 2);
-            return "防腐师连夜把盐浆与筋线分给每一具受损的躯壳。\n\n（" + units.len() + " 名常驻亡灵各恢复 35% 最大生命值，防腐尸骸剩余 " + S.get("Reserve") + " 点）";
+            return "防腐师连夜把盐浆与筋线分给每一具受损的躯壳。\n\n（" + units.len() + " 名常驻亡灵各恢复 35% 最大生命值）";
         });
-    local pet = this.mainPet();
-    if (this.oath() == this.Oath.Champion && pet != null && pet.m.Wounds > 0 && reserve >= this.CoffinMendCost)
-        this.option(_screen, "棺椁抢修 · " + this.CoffinMendCost + " 点，" + pet.m.Name + " 的伤势减少 50 点", function()
+    if (this.oath() == this.Oath.Champion && pet != null)
+        add(sheet("棺椁抢修", "ui/perk_groups/pale_undead_skeleton.png", "勇士伤势 −50%", pet.m.Name + " 当前伤势 " + ::Math.round(pet.m.Wounds) + "%。"), { verb = "抢修", need = [{ text = "受伤的勇士", short = "勇士无伤", ok = pet.m.Wounds > 0 }], cost = this.craftCost(this.CoffinMendCost) }, function()
         {
             if (!S.changeReserve(-S.CoffinMendCost))
                 return null;
@@ -134,11 +135,8 @@ S.reserveWorkshopPanel <- function( _event, _screen )
             pet.updateCompanion();
             return "你撬开棺盖，把熬好的骨髓膏一层层抹进勇士的裂骨。\n\n（" + pet.m.Name + " 的伤势降到 " + pet.m.Wounds + "%）";
         });
-    if (this.undead().filter(@(_, bro) S.stripCount(bro) < S.StripLimit && S.strippableTraits(bro).len() > 0).len() > 0 && reserve >= this.StripCost)
-        this.option(_screen, "拆解重组 · " + this.StripCost + " 点，移除常驻亡灵的 1 个特质", function() { S.EmbalmPage = 0; return "@x_strip"; });
-    local pasteQty = this.pasteYield();
-    if (reserve >= this.PasteCost && assets.getStash().hasEmptySlot())
-        this.option(_screen, "熬制急救骨髓膏 · " + this.PasteCost + " 点得 " + pasteQty + " 罐（现有 " + this.countItems("misc.pale_marrow_paste") + "）", function()
+    add(sheet("拆解重组", "skills/pale_bone_break.png", "移除 1 个特质", "拆掉常驻亡灵的 1 个任意特质，每名限 " + this.StripLimit + " 次。"), { verb = "挑选亡灵", cost = this.craftCost(this.StripCost), need = [{ text = "可拆解的常驻亡灵", short = "无可拆解", ok = this.stripTargets().len() > 0 }] }, go("x_strip"));
+    add(sheet("急救骨髓膏", "skills/pale_marrow_paste.png", "战斗中使用的药膏", "每次熬 " + this.pasteYield() + " 罐，放进背包即可在战斗中使用。现有 " + this.countItems("misc.pale_marrow_paste") + " 罐。"), { verb = "熬制", cost = this.craftCost(this.PasteCost), need = [{ text = "仓库空位", short = "仓库已满", ok = assets.getStash().hasEmptySlot() }] }, function()
         {
             local qty = S.pasteYield();
             if (!::World.Assets.getStash().hasEmptySlot() || !S.changeReserve(-S.PasteCost))
@@ -154,30 +152,26 @@ S.reserveWorkshopPanel <- function( _event, _screen )
             S.followerAwardXP("embalmer", 2);
             S.followerAwardXP("blood_steward", 2);
             local bonusNote = qty > 1 ? "（解剖师改良配方，额外多得 1 罐）" : "";
-            return "铁锅里的骨髓熬成了黑亮的膏子，盛进小陶罐，封上蜡。\n\n（获得 " + qty + " 罐急救骨髓膏" + bonusNote + "，放进背包即可在战斗中使用。防腐尸骸剩余 " + S.get("Reserve") + " 点）";
+            return "铁锅里的骨髓熬成了黑亮的膏子，盛进小陶罐，封上蜡。\n\n（获得 " + qty + " 罐急救骨髓膏" + bonusNote + "）";
         });
-    if (this.worldHours() >= this.get("SalvageAfter") && reserve >= this.SalvageCost)
+    local cool = this.get("SalvageAfter"), rest = this.worldHours() < cool, icons = { ["工具"] = "ui/icons/asset_supplies.png", ["弹药"] = "ui/icons/asset_ammo.png", ["医药"] = "ui/icons/asset_medicine.png" };
+    foreach (entry in this.Salvage)
     {
-        foreach (entry in this.Salvage)
+        local salvage = entry;
+        add(sheet("拆骨充备 · " + salvage.Name, salvage.Name in icons ? icons[salvage.Name] : "skills/pale_bone_break.png", "换取 " + salvage.Amount + " " + salvage.Name, "三种给养共用 3 天冷却。"), { verb = "拆骨", cost = this.craftCost(this.SalvageCost), need = rest ? [{ text = "冷却到第 " + (cool / 24 + 1) + " 天", short = "冷却中", ok = false }] : [] }, function()
         {
-            local salvage = entry;
-            this.option(_screen, "拆骨充备 · " + this.SalvageCost + " 点换 " + salvage.Amount + " " + salvage.Name, function()
-            {
-                if (!S.changeReserve(-S.SalvageCost))
-                    return null;
-                salvage.Apply(salvage.Amount);
-                S.followerAwardXP("embalmer", 2);
-                S.set("SalvageAfter", S.worldHours() + S.SalvageCooldownHours);
-                ::World.State.updateTopbarAssets();
-                return "骨片磨成补甲的碎铁和骨镞，骨髓熬成药膏，连最后一点渣都派上了用场。\n\n（消耗 " + S.SalvageCost + " 点防腐尸骸，获得 " + salvage.Amount + " " + salvage.Name + "。3 天后可再次拆骨充备）";
-            });
-        }
+            if (!S.changeReserve(-S.SalvageCost))
+                return null;
+            salvage.Apply(salvage.Amount);
+            S.followerAwardXP("embalmer", 2);
+            S.set("SalvageAfter", S.worldHours() + S.SalvageCooldownHours);
+            ::World.State.updateTopbarAssets();
+            return "骨片磨成补甲的碎铁和骨镞，骨髓熬成药膏，连最后一点渣都派上了用场。\n\n（获得 " + salvage.Amount + " " + salvage.Name + "，3 天后可再次拆骨充备）";
+        });
     }
-    else if (this.worldHours() < this.get("SalvageAfter"))
-        _screen.Text += "\n\n拆骨充备冷却到战役第 " + (this.get("SalvageAfter") / 24 + 1) + " 天。";
-    local cart = this.get("CartUpgrades");
-    if (cart < this.CartCost.Limit && reserve >= this.CartCost.Reserve && assets.getMoney() >= this.CartCost.Money && assets.getArmorParts() >= this.CartCost.Tools)
-        this.option(_screen, "加固尸车（" + cart + " / " + this.CartCost.Limit + "）· 6 点、500 克朗、15 工具，物品栏 +15", function()
+    local cart = this.get("CartUpgrades"), full = cart >= this.CartCost.Limit, pay = this.craftCost(this.CartCost.Reserve, this.CartCost.Money);
+    pay.push({ icon = "ui/icons/asset_supplies.png", name = "工具", need = this.CartCost.Tools, have = assets.getArmorParts(), tip = "" });
+    add(sheet("加固尸车", "ui/icons/bag.png", "物品栏 +" + this.CartCost.Slots + " 格", "用长骨给尸车加一层骨架，已加固 " + cart + " / " + this.CartCost.Limit + " 次。"), { verb = "加固", cost = pay, state = full ? "已满" : "", off = full ? "加固次数已满" : "" }, function()
         {
             if (!S.changeReserve(-S.CartCost.Reserve))
                 return null;
@@ -188,15 +182,11 @@ S.reserveWorkshopPanel <- function( _event, _screen )
             ::World.State.updateTopbarAssets();
             return "你用尸骸里拆出的长骨给尸车加了一层骨架，又钉上新的挡板。\n\n（物品栏 +15 格，已加固 " + S.get("CartUpgrades") + " / " + S.CartCost.Limit + " 次）";
         });
-    else if (cart < this.CartCost.Limit)
-        _screen.Text += "\n\n加固尸车需要 6 点防腐尸骸、500 克朗和 15 工具（已加固 " + cart + " / " + this.CartCost.Limit + "）。";
-    local captives = this.slaughterableCaptives();
-    local sGain = this.slaughterGain();
-    if (captives.len() > 0 && reserve < this.reserveLimit())
-        this.option(_screen, "宰杀俘虏 · 每名防腐尸骸 +" + sGain + "（仓库里有 " + captives.len() + " 名）", function() { S.EmbalmPage = 0; return "@x_slaughter"; });
-    else if (captives.len() > 0)
-        _screen.Text += "\n\n防腐尸骸已满，暂时不能宰杀俘虏。";
+    add(sheet("宰杀俘虏", "skills/pale_flesh_frenzy.png", "每名防腐尸骸 +" + this.slaughterGain(), "仓库里有 " + captives.len() + " 名俘虏。"), { verb = "挑选俘虏", need = [{ text = "仓库里的俘虏", short = "没有俘虏", ok = captives.len() > 0 }, this.reserveRoomNeed()] }, go("x_slaughter"));
 };
+
+S.reserveRoomNeed <- @() { text = "防腐尸骸低于上限", short = "尸骸已满", ok = this.get("Reserve") < this.reserveLimit() };
+S.stripTargets <- @() this.undead().filter(@(_, bro) S.stripCount(bro) < S.StripLimit && S.strippableTraits(bro).len() > 0);
 
 // 1.7.5 宰杀俘虏（捕奴 mod 的 misc.hsc_captive）：任意地点，每名 +1 点防腐尸骸；古堡献祭坑仍是 2 点
 S.SlaughterGain <- 1;
@@ -220,59 +210,61 @@ S.captiveLabel <- function( _item )
     return champion && name.find("冠军") == null ? name + "（冠军）" : name;
 };
 
+S.captiveCard <- function( _item, _more )
+{
+    local card = { name = this.captiveLabel(_item), icon = "ui/items/" + _item.getIcon(), sub = "俘虏", kind = "俘虏" };
+    foreach (key, value in _more)
+        card[key] <- value;
+    return card;
+};
+
 S.slaughterPanel <- function( _event, _screen )
 {
-    local gain = this.slaughterGain();
-    _screen.Text = "俘虏被拖到盐袋旁，绳子还没解开。盗墓贼已经磨好了刀，只等你点头。宰下的血肉会和战场上收来的遗骸一起封进盐里。\n\n（选一名俘虏，防腐尸骸 +"
-        + gain + (gain > this.SlaughterGain ? "，含屠夫专长 +1" : "") + "。" + this.resourceLine() + "）";
-    local captives = this.slaughterableCaptives();
-    if (captives.len() == 0)
+    local gain = this.slaughterGain(), captives = this.slaughterableCaptives();
+    this.craftPage(_screen, "每名俘虏换得 " + gain + " 点防腐尸骸" + (gain > this.SlaughterGain ? "，含屠夫专长 +1" : "") + "。", captives.len() == 0 ? "仓库里没有俘虏。" : "");
+    foreach (captive in captives)
     {
-        _screen.Text += "\n\n仓库里没有俘虏了。";
-        return;
+        local item = captive;
+        this.craftRow(_screen, this.captiveCard(item, { verb = "宰杀", state = "+" + gain + " 尸骸", need = [this.reserveRoomNeed()] }), function()
+        {
+            local stash = ::World.Assets.getStash();
+            if (stash.getItems().find(item) == null || S.get("Reserve") >= S.reserveLimit())
+                return "这名俘虏已经不在仓库里，或者防腐尸骸已满。";
+            local name = item.getName(), before = S.get("Reserve");
+            stash.remove(item);
+            S.changeReserve(S.slaughterGain());
+            ::World.State.updateTopbarAssets();
+            return "刀起刀落，没有多余的声响。盗墓贼把尸身抬进盐桶，压上石板。\n\n（" + name + " 被宰杀，防腐尸骸 +" + (S.get("Reserve") - before) + "）";
+        });
     }
-    if (this.get("Reserve") >= this.reserveLimit())
-    {
-        _screen.Text += "\n\n防腐尸骸已满。";
-        return;
-    }
-    this.pagedUnits(_screen, captives, this.EmbalmPage, @(item) S.captiveLabel(item), function( item )
-    {
-        local stash = ::World.Assets.getStash();
-        if (stash.getItems().find(item) == null || S.get("Reserve") >= S.reserveLimit())
-            return "这名俘虏已经不在仓库里，或者防腐尸骸已满。";
-        local name = item.getName();
-        local before = S.get("Reserve");
-        local g = S.slaughterGain();
-        stash.remove(item);
-        S.changeReserve(g);
-        ::World.State.updateTopbarAssets();
-        return "刀起刀落，没有多余的声响。盗墓贼把尸身抬进盐桶，压上石板。\n\n（" + name + " 被宰杀，防腐尸骸 +" + (S.get("Reserve") - before) + "，现有 " + S.get("Reserve") + " / " + S.reserveLimit() + " 点）";
-    });
 };
 
 S.mendPanel <- function( _event, _screen )
 {
-    local singleCost = this.mendSingleCost();
-    _screen.Text = "选一名受损的常驻亡灵，立刻替它填补伤口。\n\n（消耗 " + singleCost + " 点防腐尸骸，恢复 45% 最大生命值。" + this.resourceLine() + "）";
-    this.pagedUnits(_screen, this.injuredUndead(), this.EmbalmPage,
-        @(bro) bro.getName() + "（生命 " + bro.getHitpoints() + " / " + bro.getHitpointsMax() + "）",
-        function( bro )
+    local units = this.injuredUndead();
+    this.craftPage(_screen, "挑一名受伤的常驻亡灵，恢复 45% 最大生命值。", units.len() == 0 ? "没有受伤的常驻亡灵。" : "");
+    foreach (unit in units)
+    {
+        local bro = unit;
+        this.unitRow(_screen, bro, { verb = "急修", sub = "生命值 " + bro.getHitpoints() + " / " + bro.getHitpointsMax(), cost = this.craftCost(this.mendSingleCost()) }, function()
         {
             if (!S.changeReserve(-S.mendSingleCost()))
                 return null;
             S.mendUndead([bro], S.MendSingle.Pct);
-            return bro.getName() + " 的裂口被新的骨肉填满。\n\n（生命 " + bro.getHitpoints() + " / " + bro.getHitpointsMax() + "，防腐尸骸剩余 " + S.get("Reserve") + " 点）";
+            return bro.getName() + " 的裂口被新的骨肉填满。\n\n（生命 " + bro.getHitpoints() + " / " + bro.getHitpointsMax() + "）";
         });
+    }
 };
 
 S.stripPanel <- function( _event, _screen )
 {
-    _screen.Text = "拆掉那些让你不满意的旧零件，腾出地方以后再拼新的。\n\n（选一名常驻亡灵，消耗 " + this.StripCost + " 点防腐尸骸移除 1 个任意特质。每名限 " + this.StripLimit + " 次）";
-    local units = this.undead().filter(@(_, bro) S.stripCount(bro) < S.StripLimit && S.strippableTraits(bro).len() > 0);
-    this.pagedUnits(_screen, units, this.EmbalmPage,
-        @(bro) bro.getName() + "（已拆解 " + S.stripCount(bro) + " / " + S.StripLimit + "）",
-        function( bro ) { S.PickUnitID = bro.getID(); return "@x_strip_pick"; });
+    local units = this.stripTargets();
+    this.craftPage(_screen, "拆掉常驻亡灵的 1 个任意特质，每名限 " + this.StripLimit + " 次。", units.len() == 0 ? "没有可以拆解的常驻亡灵。" : "");
+    foreach (unit in units)
+    {
+        local bro = unit;
+        this.unitRow(_screen, bro, { verb = "挑选特质", state = "已拆 " + this.stripCount(bro) + " / " + this.StripLimit, cost = this.craftCost(this.StripCost) }, function() { S.PickUnitID = bro.getID(); return "@x_strip_pick"; });
+    }
 };
 
 S.stripPickPanel <- function( _event, _screen )
@@ -280,15 +272,16 @@ S.stripPickPanel <- function( _event, _screen )
     local bro = this.findUndeadByID(this.PickUnitID);
     if (bro == null)
     {
-        _screen.Text = "这名常驻亡灵已经不在了。";
+        this.craftPage(_screen, "挑一个要拆掉的特质。", "这名常驻亡灵已经不在了。");
         return;
     }
-    _screen.Text = "要从 " + bro.getName() + " 身上拆掉哪一部分？\n\n（消耗 " + this.StripCost + " 点防腐尸骸，" + this.resourceLine() + "）";
+    this.craftPage(_screen, "从 " + bro.getName() + " 身上拆掉一个特质。");
     foreach (trait in this.strippableTraits(bro))
     {
         local id = trait.getID();
         local name = trait.getName();
-        this.option(_screen, "拆掉【" + name + "】", function()
+        local bad = this.isNegativeUndeadTrait(id);
+        this.craftRow(_screen, { verb = "拆解", name = name, icon = trait.getIcon(), sub = bad ? "负面特质" : "正面特质", kind = bad ? "负面特质" : "正面特质", lore = this.stripBBCodeSimple(trait.getDescription()), cost = this.craftCost(this.StripCost) }, function()
         {
             if (!bro.getSkills().hasSkill(id) || S.stripCount(bro) >= S.StripLimit || !S.changeReserve(-S.StripCost))
                 return "防腐尸骸不足，或这个特质已经不在了。";
@@ -312,7 +305,6 @@ S.addPage("x_slaughter", "宰杀俘虏", "reserve_workshop", @(_event, _screen) 
 
 // ---------------- 宠物祛伤：花费 8 点防腐尸骸移除野兽/亡灵宠物永久伤 ----------------
 S.PetInjuryCureCost <- 8;
-S.PickPetEntry <- null;
 
 S.isPetPermanentInjuryScript <- function( _q )
 {
@@ -414,69 +406,32 @@ S.applyPetInjuryCure <- function( _item, _script, _injName )
     try { _item.updateCompanion(); } catch (e) {}
     ::World.State.updateTopbarAssets();
     return "防腐师掀开兽笼与棺盖，把熬稠的骨髓膏与粗盐筋线一点点缝进旧伤深处。黑气散尽后，残缺的部位重新生合，再不见往日的暗伤。\n\n（"
-        + _item.m.Name + " 永久移除【" + _injName + "】。消耗 " + this.PetInjuryCureCost + " 点防腐尸骸，剩余 " + this.get("Reserve") + " 点）";
+        + _item.m.Name + " 永久移除【" + _injName + "】）";
 };
 
 S.petCurePanel <- function( _event, _screen )
 {
     local pets = this.injuredCompanionPets();
-    _screen.Text = "无论是野兽还是亡灵宠物，驯服或驱役时留下的永久暗伤都能靠精炼的尸骸骨髓修补。防腐师已把骨锯、粗盐与缝合针摊在油布上。\n\n"
-        + "（选一只宠物，消耗 " + this.PetInjuryCureCost + " 点防腐尸骸移除 1 处永久伤。" + this.resourceLine() + "）";
-    if (pets.len() == 0)
-    {
-        _screen.Text += "\n\n目前没有带永久伤的野兽或亡灵宠物。";
-        return;
-    }
-    if (this.get("Reserve") < this.PetInjuryCureCost)
-    {
-        _screen.Text += "\n\n防腐尸骸不足（需要 " + this.PetInjuryCureCost + " 点，库存 " + this.get("Reserve") + " 点）。";
-        return;
-    }
-    this.pagedUnits(_screen, pets, this.EmbalmPage,
-        function( entry )
+    this.craftPage(_screen, "用精炼的骨髓修补野兽与亡灵宠物的旧伤，每次移除 1 处永久伤。", pets.len() == 0 ? "没有带永久伤的宠物。" : "");
+    foreach (entry in pets)
+        foreach (injury in entry.Injuries)
         {
-            local names = "";
-            foreach (i, inj in entry.Injuries)
-                names += (i == 0 ? "" : "、") + inj.Name;
-            return entry.Item.m.Name + "（" + entry.Location + "，永久伤：" + names + "）";
-        },
-        function( entry )
-        {
-            if (entry.Injuries.len() == 1)
-                return S.applyPetInjuryCure(entry.Item, entry.Injuries[0].Script, entry.Injuries[0].Name);
-            S.PickPetEntry = entry;
-            return "@x_pet_cure_pick";
-        });
+            local item = entry.Item, script = injury.Script, name = injury.Name;
+            this.craftRow(_screen, { verb = "祛伤", name = item.m.Name, icon = "ui/items/" + item.getIcon(), sub = "移除「" + name + "」", kind = entry.Location, traits = [{ name = "永久伤", desc = name, bad = true }],
+                cost = this.craftCost(this.PetInjuryCureCost) }, @() S.applyPetInjuryCure(item, script, name));
+        }
 };
 
-S.petCurePickPanel <- function( _event, _screen )
-{
-    local entry = this.PickPetEntry;
-    local injs = entry != null ? this.petPermanentInjuries(entry.Item) : [];
-    if (entry == null || injs.len() == 0)
-    {
-        _screen.Text = "这只宠物已经没有需要处理的永久伤了。";
-        return;
-    }
-    _screen.Text = "要为 " + entry.Item.m.Name + "（" + entry.Location + "）移除哪一处永久伤？\n\n（消耗 " + this.PetInjuryCureCost + " 点防腐尸骸，" + this.resourceLine() + "）";
-    foreach (inj in injs)
-    {
-        (function( _item, _script, _name )
-        {
-            S.option(_screen, "移除【" + _name + "】· " + S.PetInjuryCureCost + " 点防腐尸骸", @() S.applyPetInjuryCure(_item, _script, _name));
-        })(entry.Item, inj.Script, inj.Name);
-    }
-};
+
 
 S.addPage("x_pet_cure", "宠物祛伤", "reserve_workshop", @(_event, _screen) S.petCurePanel(_event, _screen));
-S.addPage("x_pet_cure_pick", "宠物祛伤", "reserve_workshop", @(_event, _screen) S.petCurePickPanel(_event, _screen), "@x_pet_cure");
 
 local campPanelReserve = S.campPanel;
 S.campPanel = function( _event, _screen )
 {
     local injuredPets = this.injuredCompanionPets();
     if (injuredPets.len() > 0)
-        this.option(_screen, "宠物祛伤 · " + this.PetInjuryCureCost + " 点防腐尸骸移除宠物永久伤（" + injuredPets.len() + "）", function() { S.EmbalmPage = 0; return "@x_pet_cure"; });
+        this.option(_screen, "宠物祛伤（" + injuredPets.len() + "）", function() { return "@x_pet_cure"; });
     if (this.oath() != this.Oath.None)
         this.option(_screen, "尸骸工坊", @() "@x_reserve");
     return campPanelReserve.call(this, _event, _screen);

@@ -22,7 +22,7 @@ this.perk_pale_crusader_undying_saint <- ::inherit("scripts/skills/skill", {
             { id = 1, type = "title", text = this.getName() },
             { id = 2, type = "description", text = this.getDescription() },
             { id = 10, type = "text", icon = "ui/icons/special.png", text = "当前所受总伤害减免 [color=" + ::Const.UI.Color.PositiveValue + "]−" + pct + "%[/color]（当前决心 × 0.1%，上限 20%）" },
-            { id = 11, type = "text", icon = "ui/icons/health.png", text = this.m.IsSpent ? ::MSU.Text.colorNegative("本场免死狂热已触发") : "首次致命伤保留 1 点生命并进入持续 1 回合的【圣教不灭狂热】" }
+            { id = 11, type = "text", icon = "ui/icons/health.png", text = this.m.IsSpent ? ::MSU.Text.colorNegative("本场免死狂热已触发") : "首次致命伤保留 1 点生命值并进入持续 1 回合的【圣教不灭狂热】" }
         ];
     }
 

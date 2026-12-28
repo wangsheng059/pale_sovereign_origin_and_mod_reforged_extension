@@ -73,7 +73,7 @@ this.bgp_devastating_blow_skill <- ::inherit("scripts/skills/skill", {
 	{
 		local ret = this.getDefaultTooltip();
 		ret.extend([
-			{ id = 10, type = "text", icon = "ui/icons/regular_damage.png", text = "总伤害 " + ::MSU.Text.colorPositive("+15%") + "，穿甲伤害比例 " + ::MSU.Text.colorPositive("+15%") + "，命中头部几率 " + ::MSU.Text.colorPositive("+15%") },
+			{ id = 10, type = "text", icon = "ui/icons/regular_damage.png", text = "总伤害 " + ::MSU.Text.colorPositive("+15%") + "，穿甲伤害比例 " + ::MSU.Text.colorPositive("+15%") + "，命中头部概率 " + ::MSU.Text.colorPositive("+15%") },
 			{ id = 11, type = "text", icon = "ui/icons/special.png", text = "震荡波：至少命中一名敌人后，主目标和它身后 1 格内的敌人被震退 1 格，并随机陷入眩晕或踉跄（免疫眩晕的改为踉跄）" },
 			{ id = 12, type = "text", icon = "ui/icons/special.png", text = "需要双手近战武器；和另一种毁灭技能共用冷却，每 3 回合可用一次" }
 		]);

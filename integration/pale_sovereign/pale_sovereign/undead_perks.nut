@@ -5,7 +5,7 @@ S.UndeadPerks <- {
     healthy = {
         Name = "强韧腐躯",
         Icon = "ui/perks/pale_ud_healthy",
-        Description = "盐痂与腐肉层层叠压，比常人更经得住劈砍。生命上限 +25。"
+        Description = "盐痂与腐肉层层叠压，比常人更经得住劈砍。最大生命值 +25。"
     },
     rot_stench = {
         Name = "腐臭",
@@ -35,7 +35,7 @@ S.UndeadPerks <- {
     soul_siphon = {
         Name = "灵魂虹吸",
         Icon = "ui/perks/bgp_quirk_soul_siphon",
-        Description = "每夺走一条性命，魂火就更炽烈一分。击杀敌人时回复 20 点生命与 10 点疲劳（每回合最多触发 1 次）。"
+        Description = "每夺走一条性命，魂火就更炽烈一分。击杀敌人时回复 20 点生命值与 10 点疲劳（每回合最多触发 1 次）。"
     },
     necro_pact = {
         Name = "死灵契约",
@@ -45,7 +45,7 @@ S.UndeadPerks <- {
     unlife = {
         Name = "死而复生",
         Icon = "ui/perks/bgp_quirk_unlife",
-        Description = "已经死过一次的东西，很难再死第二次。每场战斗一次：受到致命伤害时不死，生命回到上限的 20%，并清除所有持续伤害效果（如流血、中毒）。"
+        Description = "已经死过一次的东西，很难再死第二次。每场战斗一次：受到致命伤害时不死，生命值回到上限的 20%，并清除所有持续伤害效果（如流血、中毒）。"
     },
     ghastly_edge = {
         Name = "蚀魂寒刃",
@@ -80,7 +80,7 @@ S.UndeadPerks <- {
     ghost_reform = {
         Name = "魂散重聚",
         Icon = "ui/perks/pale_ud_ghost_reform",
-        Description = "每场战斗一次：受到致命伤害时不死，生命回到上限的 15%、清除持续伤害效果，并立刻刷新 1 层「物理护盾」。"
+        Description = "每场战斗一次：受到致命伤害时不死，生命值回到上限的 15%、清除持续伤害效果，并立刻刷新 1 层「物理护盾」。"
     }
 };
 

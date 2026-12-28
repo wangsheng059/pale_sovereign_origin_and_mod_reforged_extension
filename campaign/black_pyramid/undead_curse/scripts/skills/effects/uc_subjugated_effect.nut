@@ -16,7 +16,7 @@ this.uc_subjugated_effect <- this.inherit("scripts/skills/effects/charmed_effect
 	function getDescription()
 	{
 		return ::UndeadCurse.L("A necrosavant has sunk its fangs in and bent this fighter to its will. He fights for the dead, against his own wishes. Wears off in [color=", "Некросавант вонзил клыки и подчинил этого бойца своей воле. Он сражается на стороне мертвеца, сам того не желая. Пройдёт через [color=", "死灵吸血鬼将獠牙刺入这名战士体内，并使其屈从于自己的意志。他违背本心为死者而战。效果将在[color=")
-			+ ::Const.UI.Color.NegativeValue + "]" + this.m.TurnsLeft + ::UndeadCurse.L("[/color] turn(s).\n\nThe higher the Resolve, the better the chance to resist.", "[/color] ход(а).\n\nЧем выше решимость, тем выше шанс устоять.", "[/color]回合后结束。\n\n决心越高，抵抗成功的几率越大。");
+			+ ::Const.UI.Color.NegativeValue + "]" + this.m.TurnsLeft + ::UndeadCurse.L("[/color] turn(s).\n\nThe higher the Resolve, the better the chance to resist.", "[/color] ход(а).\n\nЧем выше решимость, тем выше шанс устоять.", "[/color]回合后结束。\n\n决心越高，抵抗成功的概率越大。");
 	}
 
 	// Как у ванили, но без облака сердечек.

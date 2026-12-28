@@ -6,7 +6,7 @@ this.pale_crusader_penitent_resolve_trait <- ::inherit("scripts/skills/traits/ch
         this.character_trait.create();
         this.m.ID = "trait.pale_crusader_penitent_resolve";
         this.m.Name = "苦修铁心";
-        this.m.Description = "在生死边缘磨砺出的苦修圣心：每一次闪避刀锋或浴血受创都会凝聚苦修印记，贴身闪避更能以圣戒震麻对手；生命跌破半数后死战不退。";
+        this.m.Description = "在生死边缘磨砺出的苦修圣心：每一次闪避刀锋或浴血受创都会凝聚苦修印记，贴身闪避更能以圣戒震麻对手；生命值跌破半数后死战不退。";
         this.m.Icon = "ui/traits/pale_crusader_penitent.png";
     }
 
@@ -15,9 +15,9 @@ this.pale_crusader_penitent_resolve_trait <- ::inherit("scripts/skills/traits/ch
         return [
             { id = 1, type = "title", text = this.getName() },
             { id = 2, type = "description", text = this.getDescription() },
-            { id = 10, type = "text", icon = "ui/icons/special.png", text = "受难蓄势：每闪避 1 次近战攻击或承受 1 次生命伤害叠 1 层【苦修印记】（上限 4 层：每层受伤 −3%、近战穿甲 +3%、近战伤害 +4%）" },
+            { id = 10, type = "text", icon = "ui/icons/special.png", text = "受难蓄势：每闪避 1 次近战攻击或承受 1 次生命伤害叠 1 层【苦修印记】（上限 4 层：每层受伤 −3%、近战穿甲伤害比例 +3%、近战伤害 +4%）" },
             { id = 11, type = "text", icon = "ui/icons/melee_defense.png", text = "圣戒反震：闪避相邻 1 格敌人的近战攻击时，令攻击者承受 +4 疲劳且下一次攻击前近战技能 −5" },
-            { id = 12, type = "text", icon = "ui/icons/bravery.png", text = "殉道死战：生命低于 50% 时免疫溃逃且近战伤害 +12%" }
+            { id = 12, type = "text", icon = "ui/icons/bravery.png", text = "殉道死战：生命值低于 50% 时免疫溃逃且近战伤害 +12%" }
         ];
     }
 

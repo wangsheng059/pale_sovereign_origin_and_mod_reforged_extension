@@ -267,7 +267,7 @@
                 var m3 = metrics.eq(2);
                 var airCnt = typeof act.airAdjacentEnemies === "number" ? act.airAdjacentEnemies : 0;
                 m3.find(".pale-charge-mv").removeClass("is-danger is-caution").text("同层敌 " + airCnt + " · 无陷阵");
-                var reachTxt = act.ignoreReach ? "无视触及" : ("触及 +" + (act.appliedReach || 0));
+                var reachTxt = act.ignoreReach ? "无视触及距离" : ("触及距离 +" + (act.appliedReach || 0));
                 m3.find(".pale-charge-ms").text("保持腾空 · " + reachTxt);
             }
 

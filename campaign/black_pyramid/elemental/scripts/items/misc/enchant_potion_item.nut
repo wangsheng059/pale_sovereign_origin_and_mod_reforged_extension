@@ -127,7 +127,7 @@ this.enchant_potion_item <- this.inherit("scripts/items/item", {
         if(result == "head")
         {
         local head =this.Math.rand(1,10);
-        item.m.Description +="\n命中头部几率 +" + (head)+"%";
+        item.m.Description +="\n命中头部概率 +" + (head)+"%";
         item.m.ChanceToHitHead += head;
         }
         if(result == "accuracy")

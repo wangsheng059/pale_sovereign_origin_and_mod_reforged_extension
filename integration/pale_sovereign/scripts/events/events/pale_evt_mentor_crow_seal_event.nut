@@ -26,7 +26,7 @@ this.pale_evt_mentor_crow_seal_event <- ::inherit("pale_sovereign/classes/pale_f
                     if (S != null && ("isAscended" in S) && S.isAscended())
                     {
                         _event.giveItem("loot/ancient_gold_coins_item");
-                        _event.m.Message = "幽青冷火舔净残蜡，尸妖王的灵觉瞬间穿透百年岁月，不仅将旧军团调兵暗语尽数纳入记忆，更顺着残魂感应命群鸦从塌墓石缝里刨出了一袋陪葬古币。";
+                        _event.m.Message = "幽青冷火舔净残蜡，苍白主宰的灵觉瞬间穿透百年岁月，不仅将旧军团调兵暗语尽数纳入记忆，更顺着残魂感应命群鸦从塌墓石缝里刨出了一袋陪葬古币。";
                     }
                     else
                     {

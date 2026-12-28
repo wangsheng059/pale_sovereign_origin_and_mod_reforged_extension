@@ -123,7 +123,7 @@ this.pale_mount_devour <- ::inherit("scripts/skills/skill", {
             text = "吞食脚下或相邻格尸体，恢复 [color=" + ::Const.UI.Color.PositiveValue + "]" + heal + "[/color] 点坐骑耐久（移除尸体，不可再起尸或引爆）"
         });
         if (state != null && state.Mount.ID == "frenzied_rotten_hyena")
-            ret.push({ id = 11, type = "text", icon = "ui/icons/health.png", text = "同时恢复骑手 15 点生命" });
+            ret.push({ id = 11, type = "text", icon = "ui/icons/health.png", text = "同时恢复骑手 15 点生命值" });
         local actor = this.getRider();
         if (actor != null && !this.hasValidCorpseNearby(actor))
             ret.push({ id = 12, type = "text", icon = "ui/tooltips/warning.png", text = ::MSU.Text.colorNegative("周围没有可吞食的尸体") });
@@ -179,7 +179,7 @@ this.pale_mount_devour <- ::inherit("scripts/skills/skill", {
             _user.setHitpoints(::Math.min(_user.getHitpointsMax(), hpBefore + 15));
             local hpGained = _user.getHitpoints() - hpBefore;
             if (hpGained > 0)
-                riderHealText = "，骑手恢复 [b]" + hpGained + "[/b] 点生命";
+                riderHealText = "，骑手恢复 [b]" + hpGained + "[/b] 点生命值";
         }
 
         if ("PaleSovereign" in ::getroottable() && "playFlightSkillFX" in ::PaleSovereign)

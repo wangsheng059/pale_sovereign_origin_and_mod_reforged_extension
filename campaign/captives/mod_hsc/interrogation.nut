@@ -295,7 +295,7 @@
 		{ Path = "scripts/entity/world/locations/bandit_camp_location", Faction = "Bandits",
 		  ZH = "强盗营地", EN = "Bandit camp" },
 		{ Path = "scripts/entity/world/locations/goblin_camp_location", Faction = "Goblins",
-		  ZH = "哥布林营地", EN = "Goblin camp" },
+		  ZH = "地精营地", EN = "Goblin camp" },
 		{ Path = "scripts/entity/world/locations/orc_camp_location", Faction = "Orcs",
 		  ZH = "兽人营地", EN = "Orc camp" },
 		{ Path = "scripts/entity/world/locations/undead_crypt_location", Faction = "Undead",

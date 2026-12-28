@@ -6,7 +6,7 @@ this.pale_vulture_scavenge <- ::inherit("scripts/skills/skill", {
     {
         this.m.ID = "actives.pale_vulture_scavenge";
         this.m.Name = "掠食";
-        this.m.Description = "仅在地面可用。啄食脚下或相邻 1 格的真实尸骸，销毁尸体并恢复 15% 最大坐骑耐久（或独立飞行单位最大生命值），单场战斗限用 2 次。";
+        this.m.Description = "仅在地面可用。啄食脚下或相邻 1 格的真实尸体，将其销毁并恢复 15% 最大坐骑耐久（或独立飞行单位最大生命值），单场战斗限用 2 次。";
         this.m.Icon = "skills/pale_vulture_scavenge.png";
         this.m.IconDisabled = "skills/pale_vulture_scavenge_sw.png";
         this.m.Overlay = "pale_vulture_scavenge";
@@ -221,7 +221,7 @@ this.pale_vulture_scavenge <- ::inherit("scripts/skills/skill", {
             mState.Record.Dur = ::Math.min(mState.Record.DurMax, before + heal);
             gained = mState.Record.Dur - before;
             if (!_user.isHiddenToPlayer())
-                ::Tactical.EventLog.log(::Const.UI.getColorizedEntityName(_user) + " 的" + mState.Mount.Name + "掠食尸骸，恢复 [b]" + gained + "[/b] 点坐骑耐久（" + mState.Record.Dur + " / " + mState.Record.DurMax + "）");
+                ::Tactical.EventLog.log(::Const.UI.getColorizedEntityName(_user) + " 的" + mState.Mount.Name + "掠食尸体，恢复 [b]" + gained + "[/b] 点坐骑耐久（" + mState.Record.Dur + " / " + mState.Record.DurMax + "）");
         }
         else
         {
@@ -229,7 +229,7 @@ this.pale_vulture_scavenge <- ::inherit("scripts/skills/skill", {
             _user.setHitpoints(::Math.min(_user.getHitpointsMax(), before + heal));
             gained = _user.getHitpoints() - before;
             if (!_user.isHiddenToPlayer())
-                ::Tactical.EventLog.log(::Const.UI.getColorizedEntityName(_user) + " 掠食尸骸，恢复 [b]" + gained + "[/b] 点生命值");
+                ::Tactical.EventLog.log(::Const.UI.getColorizedEntityName(_user) + " 掠食尸体，恢复 [b]" + gained + "[/b] 点生命值");
         }
 
         if ("PaleSovereign" in ::getroottable() && "playFlightSkillFX" in ::PaleSovereign)

@@ -1557,12 +1557,12 @@ R.appendTilePreviewRows <- function( _skill, _tile, _tooltip, _isSoulBind )
 
     local ap = _skill.getActionPointCost();
     local fat = _skill.getFatigueCost();
-    local costText = ap + " 行动点，" + fat + " 疲劳" + (_isSoulBind ? "，1 条缚魂锁链（成功才扣链）" : "（沿用原技能费用）");
+    local costText = ap + " 行动点，" + fat + " 疲劳" + (_isSoulBind ? "，1 根缚魂锁链（成功才扣链）" : "（沿用原技能费用）");
 
     if (preview.Mounted)
     {
         local armorText = preview.ArmorName != "" ? ("，镜像鞍甲 " + preview.ArmorName + " " + preview.ArmorVal + " / " + preview.ArmorMax) : "";
-        local riderNote = _isSoulBind ? "骑手满生命，战胜后仅收编骑手；" : "";
+        local riderNote = _isSoulBind ? "骑手满生命值，战胜后仅收编骑手；" : "";
         _tooltip.push({
             id = 91,
             type = "text",
@@ -1589,7 +1589,7 @@ R.appendTilePreviewRows <- function( _skill, _tile, _tooltip, _isSoulBind )
             id = 91,
             type = "text",
             icon = "ui/icons/special.png",
-            text = (_isSoulBind ? "锁魂复生形态：" : "复活形态：") + "步行" + (_isSoulBind ? "（骑手满生命）" : "") + "；消耗：" + costText
+            text = (_isSoulBind ? "锁魂复生形态：" : "复活形态：") + "步行" + (_isSoulBind ? "（骑手满生命值）" : "") + "；消耗：" + costText
         });
     }
 };
@@ -1698,7 +1698,7 @@ mod.hook("scripts/skills/actives/pale_soul_bind", function(q)
                 id = 14,
                 type = "text",
                 icon = "ui/icons/special.png",
-                text = "若原配人马同击同格双亡，坐骑以 45% 临时耐久与镜像残甲随同出战（起身当轮禁冲，消耗坐骑与鞍甲掉落资格）；骑手仍满生命，战胜后仅收编骑手"
+                text = "若原配人马同击同格双亡，坐骑以 45% 临时耐久与镜像残甲随同出战（起身当轮禁冲，消耗坐骑与鞍甲掉落资格）；骑手仍满生命值，战胜后仅收编骑手"
             });
         }
         return ret;

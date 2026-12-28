@@ -50,7 +50,7 @@
 				ret.push({ id = 10, type = "text", icon = "ui/icons/vision.png", text = visionText });
 
 			ret.push({ id = 11, type = "text", icon = "ui/icons/ranged_skill.png", text = "[color=" + pos + "]+" + c.RangedSkill + "[/color] 远程技能" });
-			ret.push({ id = 12, type = "text", icon = "ui/icons/chance_to_hit_head.png", text = "命中头部的几率 [color=" + pos + "]+" + c.HeadHitChance + "%[/color]" });
+			ret.push({ id = 12, type = "text", icon = "ui/icons/chance_to_hit_head.png", text = "命中头部的概率 [color=" + pos + "]+" + c.HeadHitChance + "%[/color]" });
 			return ret;
 		};
 	});

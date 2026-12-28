@@ -266,7 +266,7 @@ U.collectAllCoffinItems <- function()
                             seenItems.push(it);
                             local loc = (typeof entry == "table" && "Location" in entry) ? entry.Location : "";
                             local role = (typeof entry == "table" && "Role" in entry) ? entry.Role
-                                : (loc == "main" ? "出战主勇士" : (loc == "reserve" ? "已登记候补" : (loc == "stash" ? "战团仓库" : "随队佩戴")));
+                                : (loc == "main" ? "勇士" : (loc == "reserve" ? "已登记候补" : (loc == "stash" ? "战团仓库" : "随队佩戴")));
                             local roleKey = (typeof entry == "table" && "RoleKey" in entry) ? entry.RoleKey : (loc != "" ? loc : "stash");
                             local holderID = 0;
                             if (typeof entry == "table" && "HolderBroID" in entry)
@@ -368,7 +368,7 @@ U.collectAllCoffinItems <- function()
         local main = ("mainPet" in S) ? S.mainPet() : null;
         local chief = ("chief" in S) ? S.chief() : null;
         if (main != null)
-            pushUnique(main, "出战主勇士", "main", chief != null ? chief.getID() : 0);
+            pushUnique(main, "勇士", "main", chief != null ? chief.getID() : 0);
         local reserve = ("reservePet" in S) ? S.reservePet() : null;
         if (reserve != null)
             pushUnique(reserve, "已登记候补", "reserve", 0);
@@ -707,7 +707,7 @@ U.queryCoffinMountInfo <- function( _item, _fallbackIdx, _holderBroID = 0, _role
                     local parts = [];
                     if ("Money" in cost && cost.Money > 0) parts.push(cost.Money + " 克朗");
                     if ("Reserve" in cost && cost.Reserve > 0) parts.push(cost.Reserve + " 尸骸");
-                    if ("Jade" in cost && cost.Jade > 0) parts.push(cost.Jade + " 魂玉");
+                    if ("Jade" in cost && cost.Jade > 0) parts.push(cost.Jade + " 古代魂玉");
                     info.saddleCostText = parts.len() > 0 ? this.joinArr(parts, " + ") : "免费（已付过同阶上鞍费）";
                 }
                 local holderBro = _holderBroID > 0 ? this.findBroByID(_holderBroID) : null;
@@ -957,7 +957,7 @@ U.computeRidePreview <- function( _riderInfo, _mountRec, _armorRec, _rides, _act
     local aim = _riderInfo.hasArchery ? M.ArcheryHit : 0;
     note("射击命中 " + (M.Traits.jolt(_mountRec,fam,false) + aim) + "，这回合走动过就是 " + (M.Traits.jolt(_mountRec,fam,true) + aim) + "；射击疲劳 +" + M.ShotFatigue + "%", _riderInfo.weapon == "ranged" ? "bad" : "");
     local two = M.bog(fam.Reach, 2, def.BogTolerance, _riderInfo.hasCombat,_mountRec), three = M.bog(fam.Reach, 3, def.BogTolerance, _riderInfo.hasCombat,_mountRec);
-    note("远防 −10；被 2 人贴身近防 " + two.Defense + "，被 3 人贴身 " + three.Defense + (fam.Reach > 0 ? "、触及加成失效" : ""), "bad");
+    note("远程防御 −10；被 2 人贴身时近战防御 " + two.Defense + "，被 3 人贴身 " + three.Defense + (fam.Reach > 0 ? "、触及加成失效" : ""), "bad");
     if (_riderInfo.isGhost && !_riderInfo.isSpectral)
         note("骑着实体坐骑时不能穿人过墙，坠马后恢复", "bad");
     // 养护、口粮、骨修、出厂配甲跟骑上去无关，留在物品说明里
@@ -977,7 +977,7 @@ U.computeRidePreview <- function( _riderInfo, _mountRec, _armorRec, _rides, _act
             can("pale_spectral_charge", "灵体贯阵", "能穿过 2 名敌人，坐骑疲劳 " + M.MountFatSpectralCharge + riderCost + "，和骑兵冲锋共用冷却");
     }
     if (def.Family == "wolf")
-        can("pale_mount_bite", "撕咬", "3 行动点、坐骑疲劳 " + M.MountFatBite + "，不看触及");
+        can("pale_mount_bite", "撕咬", "3 行动点、坐骑疲劳 " + M.MountFatBite + "，不看触及距离");
     else if (def.Family == "serpent")
         can("pale_mount_serpent_bite", "毒牙突咬", "3 行动点、坐骑疲劳 " + M.MountFatSerpentBite + "，1–2 格造成伤害并施加 2 回合「冥蛇蚀毒」");
     else if (def.Family == "hyena")
@@ -3150,7 +3150,7 @@ U.buildChargePreview <- function( _actor, _targetTile, _skill = null )
         if (rules.Push == 2) hitEffects.push("击退 2 格（撞停击晕）");
         if (rules.Bleed) hitEffects.push("流血 " + M.WolfBleed[tier] + "/回合×2");
         if (rules.Chill) hitEffects.push("墓森骨寒");
-        if (rules.ArmorDamageMult > 1.0) hitEffects.push("破甲 +30%");
+        if (rules.ArmorDamageMult > 1.0) hitEffects.push("护甲伤害 +30%");
 
         plansOut.push({
             index = idx,

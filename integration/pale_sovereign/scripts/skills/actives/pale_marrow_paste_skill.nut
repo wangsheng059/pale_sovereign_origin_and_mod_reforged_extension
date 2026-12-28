@@ -68,7 +68,7 @@ this.pale_marrow_paste_skill <- ::inherit("scripts/skills/actives/bandage_ally_s
         target.setDirty(true);
         ::PaleSovereign.playActorArt("marrow", target, 24, 0.95);
         if (!_user.isHiddenToPlayer())
-            ::Tactical.EventLog.log(::Const.UI.getColorizedEntityName(_user) + " 给 " + ::Const.UI.getColorizedEntityName(target) + " 敷上骨髓膏，恢复 " + heal + " 点生命");
+            ::Tactical.EventLog.log(::Const.UI.getColorizedEntityName(_user) + " 给 " + ::Const.UI.getColorizedEntityName(target) + " 敷上骨髓膏，恢复 " + heal + " 点生命值");
         local item = this.m.Item;
         if (!::MSU.isNull(item))
         {

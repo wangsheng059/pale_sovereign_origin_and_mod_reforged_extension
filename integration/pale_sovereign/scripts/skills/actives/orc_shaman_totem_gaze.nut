@@ -84,7 +84,7 @@ this.orc_shaman_totem_gaze <- ::inherit("scripts/skills/skill", {
             id = 8,
             type = "text",
             icon = "ui/icons/special.png",
-            text = "连续发射 " + ::MSU.Text.colorPositive("2") + " 枚图腾灵弹（每枚 " + ::MSU.Text.colorDamage("24 – 36") + " 伤害，40% 穿甲，100% 护甲伤害），命中施加 1 回合【踉跄】"
+            text = "连续发射 " + ::MSU.Text.colorPositive("2") + " 枚图腾灵弹（每枚 " + ::MSU.Text.colorDamage("24 – 36") + " 伤害，穿甲伤害比例 40%，100% 护甲伤害），命中施加 1 回合【踉跄】"
         });
         if (this.m.CooldownLeft > 0)
         {

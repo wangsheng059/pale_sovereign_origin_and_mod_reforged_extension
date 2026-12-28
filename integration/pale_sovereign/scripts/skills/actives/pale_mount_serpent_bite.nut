@@ -134,7 +134,7 @@ this.pale_mount_serpent_bite <- ::inherit("scripts/skills/skill", {
             id = 10,
             type = "text",
             icon = "ui/icons/regular_damage.png",
-            text = "1–2 格造成 [color=" + ::Const.UI.Color.DamageValue + "]" + bounds.Min + " - " + bounds.Max + "[/color] 点伤害（护甲伤害 90%，穿甲 35%）"
+            text = "1–2 格造成 [color=" + ::Const.UI.Color.DamageValue + "]" + bounds.Min + " - " + bounds.Max + "[/color] 点伤害（护甲伤害 90%，穿甲伤害比例 35%）"
         });
         ret.push({
             id = 11,
@@ -146,7 +146,7 @@ this.pale_mount_serpent_bite <- ::inherit("scripts/skills/skill", {
             id = 12,
             type = "text",
             icon = "ui/icons/special.png",
-            text = "每回合限 1 次（剩余 " + left + " 次），不吃骑乘触及与行动点加价"
+            text = "每回合限 1 次（剩余 " + left + " 次），不受骑乘触及距离与行动点加价影响"
         });
         local actor = this.getRider();
         if (actor != null && ::PaleSovereign.Mounts.getMountFatigueAvailable(actor) < mFat)

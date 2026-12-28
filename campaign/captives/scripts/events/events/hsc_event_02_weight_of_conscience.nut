@@ -191,7 +191,7 @@ this.hsc_event_02_weight_of_conscience <- this.inherit("scripts/events/event", {
 						this.List.push({
 							id = 10,
 							icon = "ui/traits/trait_icon_87.png",
-							text = L(bro.getName() + " 获得了状态「内疚」（决心 -10，10 天）", bro.getName() + " gains \"Guilt\" (Resolve -10, 10 days)")
+							text = L(bro.getName() + " 获得了状态「内疚」（决心 −10，10 天）", bro.getName() + " gains \"Guilt\" (Resolve -10, 10 days)")
 						});
 					}
 				}

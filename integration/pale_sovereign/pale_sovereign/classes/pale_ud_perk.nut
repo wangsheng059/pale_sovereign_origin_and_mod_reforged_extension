@@ -95,7 +95,7 @@ this.pale_ud_perk <- ::inherit("scripts/skills/skill", {
                 {
                     local heal = ::Math.max(1, ::Math.floor(actor.getHitpointsMax() * 0.05));
                     ret.push({ id = 10, type = "text", icon = "ui/icons/health.png",
-                        text = "每回合开始回复 " + ::MSU.Text.colorPositive("" + heal) + " 点生命（5% 最大生命值）" });
+                        text = "每回合开始回复 " + ::MSU.Text.colorPositive("" + heal) + " 点生命值（5% 最大生命值）" });
                 }
                 break;
             case "soften_blows":
@@ -109,7 +109,7 @@ this.pale_ud_perk <- ::inherit("scripts/skills/skill", {
                 if (this.m.IsSpent)
                     ret.push({ id = 10, type = "text", icon = "ui/icons/warning.png", text = ::MSU.Text.colorNegative("本场已经用过") });
                 else
-                    ret.push({ id = 10, type = "text", icon = "ui/icons/health.png", text = ::MSU.Text.colorPositive("本场免死就绪") + "：致命伤回到 " + (this.m.PaleKey=="ghost_reform"?"15%":"20%") + " 生命并清除持续伤害" });
+                    ret.push({ id = 10, type = "text", icon = "ui/icons/health.png", text = ::MSU.Text.colorPositive("本场免死就绪") + "：致命伤回到 " + (this.m.PaleKey=="ghost_reform"?"15%":"20%") + " 生命值并清除持续伤害" });
                 break;
             case "ghastly_edge":
                 if (isRealActor)
@@ -140,7 +140,7 @@ this.pale_ud_perk <- ::inherit("scripts/skills/skill", {
             case "soul_rend":
                 local lvlR = isRealActor ? ::Math.min(11,actor.getLevel()) : 1;
                 ret.push({ id = 10, type = "text", icon = "ui/icons/regular_damage.png",
-                    text = "当前最小伤害 " + ::MSU.Text.colorPositive("+" + (lvlR / 3)) + "、最大伤害 " + ::MSU.Text.colorPositive("+" + (lvlR / 2)) + "；对动摇以下目标穿甲 +8%" });
+                    text = "当前最小伤害 " + ::MSU.Text.colorPositive("+" + (lvlR / 3)) + "、最大伤害 " + ::MSU.Text.colorPositive("+" + (lvlR / 2)) + "；对动摇以下目标穿甲伤害比例 +8%" });
                 break;
         }
         return ret;
@@ -368,7 +368,7 @@ this.pale_ud_perk <- ::inherit("scripts/skills/skill", {
                 if (!actor.isHiddenToPlayer())
                 {
                     try { this.spawnIcon("status_effect_79", actor.getTile()); } catch (e) {}
-                    ::Tactical.EventLog.log(::Const.UI.getColorizedEntityName(actor) + " 恢复了 " + heal + " 点生命（骨髓再生）");
+                    ::Tactical.EventLog.log(::Const.UI.getColorizedEntityName(actor) + " 恢复了 " + heal + " 点生命值（骨髓再生）");
                 }
                 break;
         }
@@ -446,7 +446,7 @@ this.pale_ud_perk <- ::inherit("scripts/skills/skill", {
         if (heal > 0)
         {
             ::BGP.heal(actor, heal);
-            parts.push(heal + " 点生命");
+            parts.push(heal + " 点生命值");
         }
         try
         {

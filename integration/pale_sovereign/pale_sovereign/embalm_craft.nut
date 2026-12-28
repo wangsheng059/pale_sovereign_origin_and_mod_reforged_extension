@@ -8,14 +8,12 @@ S.GraftLimit <- 2;
 S.limbCost <- @() ::Math.max(2, this.LimbCost - this.anatomistDiscount());
 S.graftCost <- @() ::Math.max(2, this.GraftCost - this.anatomistDiscount());
 S.anatomistDiscount <- @() 0;
-S.EmbalmPageSize <- 9;
-S.EmbalmPage <- 0;
 S.EmbalmUnit <- 0;
 
 // 临时秘仪：Single / All 为指定 1 名 / 全体常驻亡灵的防腐尸骸花费，SingleSalt / AllSalt 为矿盐（misc.salt）花费，Battles 为参战场数
 S.Rites <- [
     { Key = "armor", Icon = "skills/pale_rite_armor.png", Name = "厚骨覆甲", Single = 3, All = 6, SingleSalt = 1, AllSalt = 2, Battles = 5,
-        Effect = "开局头部与身体各 +40 临时护甲；受到攻击的穿甲比例 −15%；免疫爆头额外伤害" },
+        Effect = "开局头部与身体各 +40 临时护甲；受到攻击的穿甲伤害比例 −15%；免疫爆头额外伤害" },
     { Key = "infuse", Icon = "skills/pale_rite_infuse.png", Name = "死气灌注", Single = 4, All = 8, SingleSalt = 1, AllSalt = 2, Battles = 5,
         Effect = "开局获得 3 层【充盈死气】。近战或远程攻击命中敌人时消耗 1 层，额外造成 8 + 导师决心 × 10% 点无视护甲伤害，目标疲劳 +10 并进行一次低难度士气检定" },
     { Key = "poison", Icon = "skills/pale_rite_poison.png", Name = "恶臭涂抹", Single = 3, All = 6, SingleSalt = 1, AllSalt = 2, Battles = 5,
@@ -95,7 +93,7 @@ S.applyRite <- function( _index, _target, _free = false )
     return this.RiteFlavor[_index] + "\n\n（"
         + (isAll ? "全体 " + units.len() + " 名常驻亡灵" : _target.getName())
         + "获得【" + rite.Name + "】（" + rite.Battles + " 场）。"
-        + (_free ? "本次秘仪免耗材。" : ("消耗 " + cost + " 点尸骸与 " + saltCost + " 袋矿盐，尸骸剩余 " + this.get("Reserve") + " 点、矿盐剩余 " + this.countItems("misc.salt") + " 袋。")) + "）";
+        + (_free ? "本次秘仪免耗材。" : ("消耗 " + cost + " 点防腐尸骸与 " + saltCost + " 袋矿盐，防腐尸骸剩余 " + this.get("Reserve") + " 点、矿盐剩余 " + this.countItems("misc.salt") + " 袋。")) + "）";
 };
 
 // ---------------- 营地：肢体替换 / 优质拼装 ----------------
@@ -156,61 +154,43 @@ S.findUndeadByID <- function( _id )
     return null;
 };
 
-S.pagedUnits <- function( _screen, _units, _page, _label, _pick )
+
+
+// 一名亡灵的每个负面特质各占一条
+S.limbRows <- function( _screen, _units )
 {
-    for (local i = 0; i < _units.len(); ++i)
-    {
-        local target = _units[i];
-        this.option(_screen, _label(target), @() _pick(target));
-    }
+    local empty = _units.len() == 0 ? "没有带负面特质的常驻亡灵。" : "";
+    this.craftPage(_screen, "用库存里完好的骨肉换掉朽坏的部位，永久移除 1 个负面特质。", empty);
+    foreach (unit in _units)
+        foreach (trait in this.negativeTraitsOf(unit))
+        {
+            local bro = unit, id = trait.getID(), name = trait.getName();
+            this.unitRow(_screen, bro, { verb = "替换", sub = "移除「" + name + "」", cost = this.craftCost(this.limbCost()) }, function()
+            {
+                if (!bro.getSkills().hasSkill(id) || !S.changeReserve(-S.limbCost()))
+                    return "防腐尸骸不足，或这个特质已经不在了。";
+                local skills = bro.getSkills(), flags = bro.getFlags();
+                skills.removeByID(id);
+                skills.collectGarbage();
+                if (flags.has("PaleTitleTrait") && flags.get("PaleTitleTrait") == id)
+                    S.assignUndeadTitle(bro);
+                skills.update();
+                ::World.State.updateTopbarAssets();
+                return "防腐师剜掉朽坏的部分，把从尸骸上取下的骨肉嵌了进去，用浸过松脂的麻线一圈圈缝牢。魂火在新换的部位上停留了片刻，便接纳了它。\n\n（" + bro.getName() + " 永久失去【" + name + "】）";
+            });
+        }
 };
 
 S.limbRosterPanel <- function( _screen )
 {
-    local units = this.limbTargets();
-    _screen.Text = "防腐师把几具保存最好的尸骸摊在油布上，挑出完整的指骨、肋骨与筋肉，等着替换常驻亡灵身上那些早已朽坏的部分。"
-        + "\n\n（选一名常驻亡灵，消耗 " + this.limbCost() + " 点防腐尸骸，永久移除它的 1 个负面特质。防腐尸骸 " + this.get("Reserve") + " / " + this.reserveLimit() + "）";
-    if (units.len() == 0)
-        _screen.Text += "\n\n目前没有带负面特质的常驻亡灵。";
-    else if (this.get("Reserve") < this.limbCost())
-        _screen.Text += "\n\n防腐尸骸不足。";
-    else
-        this.pagedUnits(_screen, units, this.EmbalmPage,
-            @(bro) bro.getName() + "（" + bro.getLevel() + " 级，负面特质 " + S.negativeTraitsOf(bro).len() + " 个）",
-            function( bro ) { S.EmbalmUnit = bro.getID(); return "@limb_pick"; });
+    this.limbRows(_screen, this.limbTargets());
     this.option(_screen, "合上油布", @() "@camp");
 };
 
 S.limbPickPanel <- function( _screen )
 {
     local bro = this.findUndeadByID(this.EmbalmUnit);
-    if (bro == null || this.negativeTraitsOf(bro).len() == 0)
-    {
-        _screen.Text = "这名常驻亡灵已经没有需要替换的部位。";
-        this.option(_screen, "返回选择亡灵", @() "@limb_roster");
-        return;
-    }
-    _screen.Text = bro.getName() + " 静静躺在油布上，任由防腐师拆开它的躯壳。要替换掉哪一处朽坏？\n\n（消耗 " + this.limbCost() + " 点防腐尸骸，防腐尸骸 " + this.get("Reserve") + " 点）";
-    foreach (trait in this.negativeTraitsOf(bro))
-    {
-        local id = trait.getID();
-        local name = trait.getName();
-        this.option(_screen, "替换【" + name + "】", function()
-        {
-            if (!bro.getSkills().hasSkill(id) || !S.changeReserve(-S.limbCost()))
-                return "防腐尸骸不足，或这个特质已经不在了。";
-            local skills = bro.getSkills();
-            skills.removeByID(id);
-            skills.collectGarbage();
-            local flags = bro.getFlags();
-            if (flags.has("PaleTitleTrait") && flags.get("PaleTitleTrait") == id)
-                S.assignUndeadTitle(bro);
-            skills.update();
-            ::World.State.updateTopbarAssets();
-            return "防腐师剜掉朽坏的部分，把从尸骸上取下的骨肉嵌了进去，用浸过松脂的麻线一圈圈缝牢。魂火在新换的部位上停留了片刻，便接纳了它。\n\n（"
-                + bro.getName() + " 永久失去【" + name + "】。防腐尸骸剩余 " + S.get("Reserve") + " 点）";
-        });
-    }
+    this.limbRows(_screen, bro == null || this.negativeTraitsOf(bro).len() == 0 ? [] : [bro]);
     this.option(_screen, "返回选择亡灵", @() "@limb_roster");
 };
 
@@ -225,22 +205,23 @@ S.graftUnit <- function( _bro )
     _bro.getSkills().update();
     ::World.State.updateTopbarAssets();
     return "拆下的骨节与筋肉被一件件嵌进它的躯壳，防腐师用铜丝和松脂把接缝封死。魂火沿着新拼上的部位烧了一圈，像是在辨认，又像是在吞咽。\n\n（"
-        + _bro.getName() + " 获得【" + trait.getName() + "】。已拼装 " + this.graftCount(_bro) + " / " + this.GraftLimit + " 次。防腐尸骸剩余 " + this.get("Reserve") + " 点）";
+        + _bro.getName() + " 获得【" + trait.getName() + "】，已拼装 " + this.graftCount(_bro) + " / " + this.GraftLimit + " 次）";
+};
+
+S.graftPage <- function( _screen, _units )
+{
+    this.craftPage(_screen, "从最完好的尸骸上拆下骨肉拼进躯壳，随机获得 1 个本族正面特质，每名限 " + this.GraftLimit + " 次。", _units.len() == 0 ? "没有还能拼装的常驻亡灵。" : "");
+    foreach (unit in _units)
+    {
+        local bro = unit, done = this.graftCount(bro), full = done >= this.GraftLimit;
+        this.unitRow(_screen, bro, { verb = "拼装", cost = this.craftCost(this.graftCost()), time = "已拼装 " + done + " / " + this.GraftLimit,
+            state = full ? "次数已满" : "", off = full ? "拼装次数已满" : (this.graftCandidates(bro).len() == 0 ? "没有可注入的特质" : "") }, @() S.graftUnit(bro));
+    }
 };
 
 S.graftRosterPanel <- function( _screen )
 {
-    local units = this.graftTargets();
-    _screen.Text = "最好的料子从不拿去填坑。防腐师从库存里翻出几具骨相端正、筋肉完整的尸骸，打算拆下来，拼进一名常驻亡灵的躯壳。"
-        + "\n\n（选一名常驻亡灵，消耗 " + this.graftCost() + " 点防腐尸骸，随机获得 1 个正面亡灵特质。每名限 " + this.GraftLimit + " 次。防腐尸骸 " + this.get("Reserve") + " / " + this.reserveLimit() + "）";
-    if (units.len() == 0)
-        _screen.Text += "\n\n目前没有还能拼装的常驻亡灵。";
-    else if (this.get("Reserve") < this.graftCost())
-        _screen.Text += "\n\n防腐尸骸不足。";
-    else
-        this.pagedUnits(_screen, units, this.EmbalmPage,
-            @(bro) bro.getName() + "（" + bro.getLevel() + " 级，已拼装 " + S.graftCount(bro) + " / " + S.GraftLimit + "）",
-            @(bro) S.graftUnit(bro));
+    this.graftPage(_screen, this.graftTargets());
     this.option(_screen, "合上油布", @() "@camp");
 };
 
@@ -249,8 +230,8 @@ S.campPanel = function( _event, _screen )
 {
     if (this.undead().len() > 0)
     {
-        this.option(_screen, "肢体替换 · " + this.limbCost() + " 点防腐尸骸移除 1 个负面特质", function() { S.EmbalmPage = 0; return "@limb_roster"; });
-        this.option(_screen, "优质拼装 · " + this.graftCost() + " 点防腐尸骸注入 1 个正面特质", function() { S.EmbalmPage = 0; return "@graft_roster"; });
+        this.option(_screen, "肢体替换", function() { return "@limb_roster"; });
+        this.option(_screen, "优质拼装", function() { return "@graft_roster"; });
     }
     return campPanelEmbalm.call(this, _event, _screen);
 };

@@ -114,7 +114,7 @@
 			"解锁“血肉重铸”技能：消耗 " + ::MSU.Text.colorNegative("4") + " 行动点数、" + ::MSU.Text.colorNegative("15") + " 疲劳，施法距离 5 格，目标为你的亡灵（复活的单位、亡灵宠物、永恒禁卫）。",
 			"摧毁目标所在格或相邻 1 格内的一具尸体（含即将自行爬起的尸体，不含永恒禁卫残骸），将骨骼和肌腱嫁接到目标身上；每名单位每场最多嫁接 2 次。",
 			"第 1 次 骨刺外甲：获得 " + ::MSU.Text.colorPositive("40 + W/2") + " 点独立骨甲（先于护甲吸收伤害）；骨甲未碎时，每次受近战攻击对攻击者造成 " + ::MSU.Text.colorPositive("5 + W/4") + " 点无视护甲的穿刺伤害（W = 施放时当前决心 − 20）。",
-			"第 2 次 畸变肌腱：行动点上限 " + ::MSU.Text.colorPositive("+2") + "，每格移动行动点 " + ::MSU.Text.colorPositive("-1") + "（最少 1），所有攻击命中头部几率 " + ::MSU.Text.colorPositive("+15%") + "。"
+			"第 2 次 畸变肌腱：行动点上限 " + ::MSU.Text.colorPositive("+2") + "，每格移动行动点 " + ::MSU.Text.colorPositive("-1") + "（最少 1），所有攻击命中头部概率 " + ::MSU.Text.colorPositive("+15%") + "。"
 		]
 	}]
 });

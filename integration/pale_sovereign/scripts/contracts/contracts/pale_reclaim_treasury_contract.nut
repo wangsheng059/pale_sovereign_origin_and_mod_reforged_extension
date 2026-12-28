@@ -47,7 +47,7 @@ this.pale_reclaim_treasury_contract <- this.inherit("scripts/contracts/pale_neth
                     ];
                     this.Contract.m.BulletpointsPayment = [
                         "基础赏金 %payment% 克朗",
-                        "裁决二选一：追缴重税（额外 +450 克朗、城镇繁荣度 +1、+4 尸骸）或屠庄腌存（+12 点防腐尸骸、+1 袋矿盐）"
+                        "裁决二选一：追缴重税（额外 +450 克朗、城镇繁荣度 +1、+4 防腐尸骸）或屠庄腌存（+12 点防腐尸骸、+1 袋矿盐）"
                     ];
                 }
                 else
@@ -227,7 +227,7 @@ this.pale_reclaim_treasury_contract <- this.inherit("scripts/contracts/pale_neth
             List = [],
             Options = [
                 {
-                    Text = "严征罚银，留作税户（额外 +450 克朗、繁荣度 +1、+4 尸骸）",
+                    Text = "严征罚银，留作税户（额外 +450 克朗、繁荣度 +1、+4 防腐尸骸）",
                     function getResult()
                     {
                         this.Contract.m.Flags.set("RuleRaze", false);

@@ -179,7 +179,7 @@ this.pale_mount_bite <- ::inherit("scripts/skills/skill", {
             id = 11,
             type = "text",
             icon = "ui/icons/special.png",
-            text = "每回合限 " + maxUses + " 次（剩余 " + leftNormal + " 次），不吃骑乘触及与行动点加价"
+            text = "每回合限 " + maxUses + " 次（剩余 " + leftNormal + " 次），不受骑乘触及距离与行动点加价影响"
         });
         if (state != null)
         {

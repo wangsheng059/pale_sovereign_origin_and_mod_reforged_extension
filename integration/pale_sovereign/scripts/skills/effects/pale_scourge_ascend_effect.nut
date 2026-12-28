@@ -43,7 +43,7 @@ this.pale_scourge_ascend_effect <- ::inherit("scripts/skills/skill", {
     function getTooltip()
     {
         local ret = this.skill.getTooltip();
-        ret.push({ id = 10, type = "text", icon = "ui/icons/health.png", text = "生命上限 [color=" + ::Const.UI.Color.PositiveValue + "]+25[/color]" });
+        ret.push({ id = 10, type = "text", icon = "ui/icons/health.png", text = "最大生命值 [color=" + ::Const.UI.Color.PositiveValue + "]+25[/color]" });
         ret.push({ id = 11, type = "text", icon = "ui/icons/melee_skill.png", text = "近战技能 [color=" + ::Const.UI.Color.PositiveValue + "]+5[/color]" });
         ret.push({ id = 12, type = "text", icon = "ui/icons/ranged_skill.png", text = "远程技能 [color=" + ::Const.UI.Color.PositiveValue + "]+5[/color]" });
         ret.push({ id = 13, type = "text", icon = "ui/icons/melee_defense.png", text = "近战防御 [color=" + ::Const.UI.Color.PositiveValue + "]+4[/color]" });

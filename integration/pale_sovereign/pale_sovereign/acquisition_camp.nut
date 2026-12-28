@@ -68,7 +68,7 @@ B.data <- function()
         if (!(group in tally)) tally[group] <- 0;
         ++tally[group];
         rows.push({kind=kind, name=name, icon=icon, type=t, id=group, note=where + " · " + level + " 级" + (champion ? " · 冠军" : ""),
-            info=(kind=="saddle" ? "耐久 " : "生命 ") + hp + "%", cap=P.getPetCap(t)});
+            info=(kind=="saddle" ? "耐久 " : "生命值 ") + hp + "%", cap=P.getPetCap(t)});
     };
     foreach (entry in M.UI.collectAllCoffinItems())
     {

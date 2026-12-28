@@ -69,7 +69,7 @@ this.perk_bp_aug_monk_training <- this.inherit("scripts/skills/skill", {
 	{
 		this.m.ID          = "perk.bp_aug.monk_training";
 		this.m.Name        = "修道院训练";
-		this.m.Description = "\"我的血肉是神殿，我的双拳便是支柱。\"\n\n"
+		this.m.Description = "“我的血肉是神殿，我的双拳便是支柱。”\n\n"
 			+ "多年抄写布满尘埃的古老手稿，磨硬了你的指节；"
 			+ "无数个静默冥想的时辰，则教会你将精神的力量"
 			+ "凝聚于指尖。僧侣何必挥舞会生锈的钢铁，"
@@ -93,7 +93,7 @@ this.perk_bp_aug_monk_training <- this.inherit("scripts/skills/skill", {
 			+ " - 每次追加的徒手攻击都有[color=" + ::Const.UI.Color.PositiveValue + "]15%[/color]概率"
 			+ "使目标陷入晕眩。\n"
 			+ " - 僧侣架势下，基础触及距离固定为[color=" + ::Const.UI.Color.PositiveValue + "]1[/color]"
-			+ "（忽略微型体型-1、巨型体型+1及其他修正，最低始终为1）。\n"
+			+ "（忽略微型体型−1、巨型体型+1及其他修正，最低始终为1）。\n"
 			+ " - 每次徒手攻击命中（包括普通攻击和追加攻击）都会额外增加[color="
 			+ ::Const.UI.Color.PositiveValue + "]+1触及距离[/color]，叠加于基础值之上，"
 			+ "最多叠加[color=" + ::Const.UI.Color.PositiveValue + "]+5[/color]（实际触及距离最高为6）。"

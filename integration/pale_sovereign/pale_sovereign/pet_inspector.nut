@@ -454,12 +454,12 @@ S.inspectGearItem <- function( _item, _slotName, _slotKey, _source, _isNamed = f
         try { direct = _item.m.DirectDamageMult; } catch (e) {}
         try { direct += _item.m.DirectDamageAdd; } catch (e) {}
         if (direct > 0.0)
-            tags.push("穿甲 " + ::Math.round(direct * 100.0) + "%");
+            tags.push("穿甲伤害比例 " + ::Math.round(direct * 100.0) + "%");
 
         local armorMult = 0.0;
         try { armorMult = _item.m.ArmorDamageMult; } catch (e) {}
         if (armorMult > 0.0)
-            tags.push("破甲 " + ::Math.round(armorMult * 100.0) + "%");
+            tags.push("护甲伤害 " + ::Math.round(armorMult * 100.0) + "%");
 
         local headChance = 0;
         try { headChance = ::Math.round(_item.m.ChanceToHitHead); } catch (e) {}
@@ -649,7 +649,7 @@ S.buildPetGearList <- function( _pet )
 
             if (weapon != null)
             {
-                local wInfo = this.inspectGearItem(weapon, "主手", "mainhand", "承誓 / 魂炉具名", true, 0);
+                local wInfo = this.inspectGearItem(weapon, "主手", "mainhand", "承誓 / 魂炉名器", true, 0);
                 slotMap.mainhand = wInfo;
                 if (wInfo != null && wInfo.isTwoHanded)
                 {
@@ -662,7 +662,7 @@ S.buildPetGearList <- function( _pet )
                         isNamed = false,
                         isTwoHanded = false,
                         empty = true,
-                        occupiedNote = "主手为双手具名武器，出战时自动卸下副手。",
+                        occupiedNote = "主手为双手名器，出战时自动卸下副手。",
                         tags = []
                     };
                 }
@@ -766,14 +766,14 @@ S.buildPetGearList <- function( _pet )
 S.PetQuirkMechanicDesc <- {
     ["quirk.berserker_rage"] = "每次命中叠加 +2 层狂怒（击杀/受击继续叠加，每回合初 −1 层）；每层伤害 +1、决心 +1、主动值 +1、受到的伤害 −2%（减伤上限 −70%）。",
     ["quirk.good_boy"] = "11 级起随等级提高基础伤害：每超过 10 级 1 级，最小伤害 +0.5（向下取整）、最大伤害 +1。",
-    ["quirk.healthy"] = "生命上限永久 +25。",
+    ["quirk.healthy"] = "最大生命值永久 +25。",
     ["quirk.poison_coat"] = "攻击对非亡灵敌人造成足够生命伤害时，使目标陷入中毒状态（持续受到毒素伤害；免疫中毒者无效）。",
     ["quirk.regenerative"] = "每回合开始时恢复最大生命值的 10%（部分高血量野兽/首领恢复比例减半）。",
     ["quirk.soften_blows"] = "每回合首次受到攻击时，受到的伤害 −25%（处于眩晕或溃逃状态时失效）。",
     ["quirk.bgp_necro_pact"] = "按宠物自身等级提高武器基础伤害：最小伤害 +⌊(等级 + 1) ÷ 2⌋、最大伤害 +等级。",
     ["quirk.bgp_plague"] = "攻击命中敌人后，使其陷入【尸毒】：行动点 −1、造成的伤害 −10%，持续 2 回合（不叠加不刷新；免疫中毒的敌人不受影响）。",
     ["quirk.bgp_rot_stench"] = "自己回合开始时，相邻的每个敌人疲劳 +5。",
-    ["quirk.bgp_soul_siphon"] = "击杀敌人时回复 20 点生命与 20 点疲劳。",
+    ["quirk.bgp_soul_siphon"] = "击杀敌人时回复 20 点生命值与 20 点疲劳。",
     ["quirk.bgp_undying_flesh"] = "受到的所有伤害 −10%。",
     ["quirk.bgp_unlife"] = "每场战斗一次：受到致命伤害时不死，生命值回到最大生命值的 30%（普通亡灵宠物旧档保留者为 15%，已移出普通升级池），并清除所有持续伤害效果（流血、中毒等；与「不灭勇士」下回合复活不叠加）。"
 };
@@ -982,7 +982,7 @@ S.EnemyScriptLabels <- {
     vampire = "死灵学者",
     vampire_low = "死灵学者",
     rf_vampire_lord = "死灵领主",
-    black_pyramid_mummy = "黑金字塔木乃伊",
+    black_pyramid_mummy = "黑色金字塔木乃伊",
     // #5 Legate
     rf_skeleton_legatus = "古代军团长",
     skeleton_boss = "征服者",
@@ -1035,7 +1035,7 @@ S.EnemyScriptLabels <- {
     rf_bandit_baron = "强盗男爵",
     // #16 Wolf
     direwolf_high = "狂暴恐狼",
-    black_pyramid_direwolf_champion = "黑金字塔狼王",
+    black_pyramid_direwolf_champion = "黑色金字塔狼王",
     rf_hollenhund = "地狱犬",
     hyena_high = "狂暴鬣狗",
     // #17 Ancient Beast
@@ -1092,8 +1092,8 @@ S.EnemyScriptLabels <- {
     vampiric_bat = "吸血巨蝠",
     rf_draugr_frost_raven = "霜翼渡鸦",
     pale_barrow_crows = "荒坟鸦群",
-    bp_mummy_champion = "黑金字塔木乃伊冠军",
-    bp_direwolf_champion = "黑金字塔狼王",
+    bp_mummy_champion = "黑色金字塔木乃伊冠军",
+    bp_direwolf_champion = "黑色金字塔狼王",
     bgp_undead_orc_shaman = "兽人萨满死灵",
     bgp_undead_orc_sky_raider = "兽人翼袭手死灵",
     bgp_undead_orc_wyvern_rider = "兽人飞龙骑手死灵",
@@ -1204,7 +1204,7 @@ S.buildSoulCodexData <- function( _companyPets, _mainPet, _reservePet )
         if (sp == 1) wildcardNote = "（含其他模组重/中甲古帝禁卫）";
         else if (sp == 2) wildcardNote = "（含其他模组堕落英雄/骑士）";
         else if (sp == 3) wildcardNote = "（含其他模组死灵学者同类单位）";
-        else if (sp == 4) wildcardNote = "事件「第三面残旗」专属授予荒坟守卫，不可锁链标记";
+        else if (sp == 4) wildcardNote = "事件「第三面残旗」专属授予荒坟守卫，不可用缚魂锁链标记";
 
         codex.push({
             id = sp,
@@ -1369,8 +1369,8 @@ S.buildPetInspectorData <- function()
         local isHighDef = (attrs.MeleeDefense >= 20 || attrs.RangedDefense >= 20 || (attrs.MeleeDefense >= 15 && attrs.RangedDefense >= 15));
         local champRacialDesc = isChampRacial
             ? (isHighDef
-                ? "承誓冠军（高防档）：生命上限 ×1.15、近战/远程防御 ×1.3225，且保留冠军词条。"
-                : "承誓冠军（常规档）：生命上限 ×1.3225、近战/远程防御 ×1.15，且保留冠军词条。")
+                ? "承誓冠军（高防档）：最大生命值 ×1.15、近战/远程防御 ×1.3225，且保留冠军词条。"
+                : "承誓冠军（常规档）：最大生命值 ×1.3225、近战/远程防御 ×1.15，且保留冠军词条。")
             : "";
 
         local breakthrough = pid != 0 ? this.petGet(pet, "Breakthrough") : 0;
@@ -1460,8 +1460,8 @@ S.petInspectorPanel <- function( _event, _screen )
     this.LastPageHint = "INSPECT:pet:" + this.oath();
     local main = this.mainPet();
     _screen.Text = main == null
-        ? "当前导师身旁未装备出战亡灵棺椁。"
-        : ("正在只读检阅 " + main.m.Name + " 及战团全部亡灵宠物的吞魂效果与装备情况。");
+        ? "导师身旁没有勇士。"
+        : (main.m.Name + "与其余亡灵宠物的吞魂与装备。");
     return "camp";
 };
 

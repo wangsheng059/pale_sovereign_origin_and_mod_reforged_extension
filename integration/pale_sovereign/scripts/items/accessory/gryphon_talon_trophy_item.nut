@@ -7,7 +7,7 @@ this.gryphon_talon_trophy_item <- ::inherit("scripts/items/accessory/accessory",
         this.accessory.create();
         this.m.ID = "accessory.gryphon_talon_trophy";
         this.m.Name = "狮鹫猎空爪坠";
-        this.m.Description = "以皮绳串联狮鹫弯爪与巨鹰飞羽制成的猎空者战利挂饰。佩戴者在仰射或迎击盘旋高空的猎物时眼神格外沉着凶狠。";
+        this.m.Description = "以皮绳串联狮鹫弯爪与巨鹰羽毛制成的猎空者战利挂饰。佩戴者在仰射或迎击盘旋高空的猎物时眼神格外沉着凶狠。";
         this.m.SlotType = ::Const.ItemSlot.Accessory;
         this.m.IsDroppedAsLoot = true;
         this.m.ShowOnCharacter = false;

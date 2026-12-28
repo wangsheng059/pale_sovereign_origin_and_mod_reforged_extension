@@ -48,7 +48,7 @@ this.pale_nether_step <- ::inherit("scripts/skills/skill", {
     function getTooltip()
     {
         local ret = this.getDefaultUtilityTooltip();
-        ret.push({ id = 10, type = "text", icon = "ui/icons/direct_damage.png", text = "距离 1–2 格，冷却 1 回合。无视控制区滑行至目标相邻空格，立刻以主手近战武器攻击，穿甲 +15%。" });
+        ret.push({ id = 10, type = "text", icon = "ui/icons/direct_damage.png", text = "距离 1–2 格，冷却 1 回合。无视控制区滑行至目标相邻空格，立刻以主手近战武器攻击，穿甲伤害比例 +15%。" });
         ret.push({ id = 11, type = "text", icon = "ui/icons/special.png", text = "击杀目标时，若「物理护盾」已耗尽则恢复 1 层。" });
         if (::Tactical.isActive() && this.m.UsedRound + 1 >= ::Time.getRound())
             ret.push({ id = 12, type = "text", icon = "ui/icons/warning.png", text = ::MSU.Text.colorNegative("冷却中，下次可在第 " + (this.m.UsedRound + 2) + " 回合使用。") });

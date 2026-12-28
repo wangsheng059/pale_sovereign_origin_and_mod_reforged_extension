@@ -17,20 +17,20 @@ S.ForgeRefundPaths <- {
     ["misc.gemstones"] = "loot/gemstones_item"
 };
 S.CastleJobs <- [
-    { Key = "wash", Name = "魂玉洗骨", Cost = "1 枚魂玉、2 点防腐尸骸", Items = [["misc.pale_jade", 1]], Reserve = 2, Pet = false, Unit = true, Route = 0,
-      Desc = "从常驻亡灵所属种类的正面专属特质中随机注入 1 个。每名限 2 次。" },
-    { Key = "named", Name = "名器熔铸", Cost = "1 枚魂玉 + 1 件名器（或 1 枚魂玉 + 1 块金锭重铸承誓武器）", Items = [["misc.pale_jade", 1]], Reserve = 0, Pet = true, Unit = false, Route = 1,
-      Desc = "勇士独占。把仓库里的一件名器武器、头盔或护甲熔进勇士对应的栏位（保留名器基础属性）；或重随勇士承誓武器的两项属性（只升不降，每项至多 +5%）。" },
-    { Key = "inherit", Name = "棺魂传承", Cost = "1 枚魂玉", Items = [["misc.pale_jade", 1]], Reserve = 0, Pet = true, Unit = false, Route = 1,
-      Desc = "勇士独占。把勇士陵寝里一口候补棺椁的吞魂特质转给勇士（受吞魂上限约束，不含护驾遗志），那口棺椁随之销毁。" },
-    { Key = "enchant", Name = "术法淬玉", Cost = "2 枚魂玉（切换 1 枚）", Items = [["misc.pale_jade", 2]], Reserve = 0, Pet = false, Unit = false, Route = 2,
-      Desc = "天灾独占。为整个战团附上一种死灵术法（同时生效 1 种，飞升后 2 种）。" },
-    { Key = "coin", Name = "古币灌注", Cost = "1 枚古代金币", Items = [["misc.ancient_gold_coins", 1]], Reserve = 0, Pet = false, Unit = true, Route = 0,
-      Desc = "选定的常驻亡灵立即升 1 级。" },
-    { Key = "gild", Name = "镀金骨甲", Cost = "1 块金锭", Items = [["loot.pale_gold_ingot", 1]], Reserve = 0, Pet = true, Unit = true, Route = 0,
-      Desc = "头盔与护甲最大耐久永久 +20（勇士棺椁自带的护甲也可以）。每名限 1 次。" },
-    { Key = "gem", Name = "宝石眼窝", Cost = "1 颗宝石", Items = [["misc.gemstones", 1]], Reserve = 0, Pet = true, Unit = true, Route = 0,
-      Desc = "赋予永久特质【宝石眼窝】：主动值 +6、远程防御 +3、视野 +2。每名限 1 次。" }
+    { Key = "wash", Name = "魂玉洗骨", Cost = "1 古代魂玉 + 2 防腐尸骸", Items = [["misc.pale_jade", 1]], Reserve = 2, Pet = false, Unit = true, Route = 0,
+      Desc = "为一名常驻亡灵随机注入 1 个本族正面特质，每名限 2 次。" },
+    { Key = "named", Name = "名器熔铸", Cost = "1 古代魂玉 + 1 件名器（重铸承誓武器用 1 金锭）", Items = [["misc.pale_jade", 1]], Reserve = 0, Pet = true, Unit = false, Route = 1,
+      Desc = "把仓库里的名器熔进勇士对应的栏位，或重铸勇士的承誓武器。" },
+    { Key = "inherit", Name = "棺魂传承", Cost = "1 古代魂玉 + 1 口候补棺椁", Items = [["misc.pale_jade", 1]], Reserve = 0, Pet = true, Unit = false, Route = 1,
+      Desc = "把陵寝里一口候补棺椁吞过的魂质转给勇士，计入吞魂次数，「护驾遗志」除外。" },
+    { Key = "enchant", Name = "术法淬玉", Cost = "2 古代魂玉（改换 1 古代魂玉）", Items = [["misc.pale_jade", 2]], Reserve = 0, Pet = false, Unit = false, Route = 2,
+      Desc = "为整个战团附上一种死灵术法，同时生效 1 种，导师飞升后 2 种。" },
+    { Key = "coin", Name = "古币灌注", Cost = "1 古代金币", Items = [["misc.ancient_gold_coins", 1]], Reserve = 0, Pet = false, Unit = true, Route = 0,
+      Desc = "使一名常驻亡灵升 1 级。" },
+    { Key = "gild", Name = "镀金骨甲", Cost = "1 金锭", Items = [["loot.pale_gold_ingot", 1]], Reserve = 0, Pet = true, Unit = true, Route = 0,
+      Desc = "头盔与护甲最大耐久永久 +20，勇士棺椁也可以。每名限 1 次。" },
+    { Key = "gem", Name = "宝石眼窝", Cost = "1 宝石", Items = [["misc.gemstones", 1]], Reserve = 0, Pet = true, Unit = true, Route = 0,
+      Desc = "永久获得【宝石眼窝】：主动值 +6，远程防御 +3，视野 +2。每名限 1 次。" }
 ];
 S.Enchants <- [
     { Key = "miasma", Name = "玉毒尸弹", Desc = "尸弹落地时在目标格及周围 1 格生成 2 回合苍白尸瘴：非亡灵敌人进入或在其中结束回合时受到 10–15 点无视护甲伤害，近战防御 −5。" },
@@ -712,54 +712,59 @@ S.completeAllCastleForgeJobs <- function( _town )
 // ---------------- 魂炉页面 ----------------
 S.ForgeJob <- 0;
 
+S.ForgeMaterials <- {
+    ["misc.pale_jade"] = ["古代魂玉", "misc/pale_jade_item"],
+    ["loot.pale_gold_ingot"] = ["金锭", "loot/pale_gold_ingot_item"],
+    ["misc.ancient_gold_coins"] = ["古代金币", "loot/ancient_gold_coins_item"],
+    ["misc.gemstones"] = ["宝石", "loot/gemstones_item"]
+};
+S.ForgeJobIcons <- {
+    wash = "skills/pale_jade_undying_status.png", named = "skills/pale_inscription_status.png", inherit = "skills/pale_soul_bind.png", enchant = "skills/pale_jade_miasma_status.png",
+    coin = "ui/icons/xp_received.png", gild = "skills/pale_rite_armor.png", gem = "skills/pale_mark_soul_elite.png", desecrate = "skills/pale_crusader_bane_undead.png",
+    mount_craft = "skills/pale_mounted_status.png", mount_desecrate = "ui/items/mounts/armor/pale_marmor_nether_iron_barding.png", mount_bind = "skills/pale_soulfire_lock.png", pale_barrow_crows = "skills/pale_barrow_crows.png"
+};
+
+S.forgeDays <- @() ::Math.round(this.forgeHours(this.ForgeHours) / 24.0) + " 天";
+
+S.forgeJobCost <- function( _job, _gold = 0 )
+{
+    local job = this.CastleJobs[_job], out = [];
+    foreach (pair in job.Items)
+        out.push({ icon = this.ledgerItemIcon(this.ForgeMaterials[pair[0]][1]), name = this.ForgeMaterials[pair[0]][0], need = pair[1], have = this.countItems(pair[0]), tip = "" });
+    out.extend(this.craftCost(job.Reserve, 0, 0, _gold));
+    return out;
+};
+
+// 炉槽满了照样能看配方，条件里写明
+S.forgeSlotNeed <- @(_town) { text = "空余炉槽", short = "炉槽已满", ok = this.firstFreeCastleForgeSlot(_town) >= 0 };
+
 S.forgeMenuPanel <- function( _screen, _town )
 {
-    local active = this.activeCastleForgeSlots(_town);
-    local cap = this.castleForgeCap(_town);
-    local tier = ("effectiveCastleTier" in this) ? this.effectiveCastleTier(_town) : cap;
-    _screen.Text += "\n\n魂炉接引古堡地脉寒气，所有配方耗时 5 天（" + this.ForgeHours + " 小时），离城出征期间炉火照常运转。"
-        + "\n当前并行炉槽：" + active.len() + " / " + cap + "（古堡 Lv." + tier + "，随古堡等级最高可解锁 4 槽）\n"
-        + this.resourceLine();
-
-    if (active.len() > 0)
+    local active = this.activeCastleForgeSlots(_town), cap = this.castleForgeCap(_town), flags = _town.getFlags(), news = flags.get("PaleForgeNotice");
+    this.craftPage(_screen, "炉槽 " + active.len() + " / " + cap + (cap < this.MaxForgeSlots ? "，古堡每升 1 级多开 1 槽" : "") + "。每项委托耗时 " + this.forgeDays() + "，离城期间照常进行。");
+    if (typeof news == "string")
+        this.CraftPage.news = news;
+    foreach (entry in active)
     {
-        _screen.Text += "\n\n【淬炼中的委托】";
-        foreach (entry in active)
-        {
-            local slotIdx = entry.Slot;
-            local label = entry.Recipe.Name + (entry.TargetName != "" ? " · " + entry.TargetName : "");
-            local finishDay = entry.End / 24 + 1;
-            local finishHour = entry.End % 24;
-            _screen.Text += "\n· " + (slotIdx + 1) + " 号槽：【" + label + "】预计战役第 " + finishDay + " 天 " + finishHour + " 时成器";
-            this.option(_screen, "熄火撤回 " + (slotIdx + 1) + " 号槽【" + label + "】", @() S.cancelCastleForgeSlot(_town, slotIdx));
-        }
+        local slot = entry.Slot, done = "第 " + (entry.End / 24 + 1) + " 天 " + (entry.End % 24) + " 时成器";
+        this.craftRow(_screen, { group = "slot", verb = "熄火撤回", name = entry.TargetName != "" ? entry.TargetName : entry.Recipe.Name, sub = (slot + 1) + " 号槽 · " + entry.Recipe.Name, state = done,
+            icon = this.ForgeJobIcons[entry.Recipe.Key], kind = entry.Recipe.Name + " · " + (slot + 1) + " 号槽", lore = entry.Recipe.Desc, time = done, warn = "撤回后退还全部材料，已烧的天数作废。" },
+            @() S.cancelCastleForgeSlot(_town, slot));
     }
-
-    if (this.oath() == this.Oath.Scourge && this.activeEnchants().len() > 0)
-    {
-        local names = "";
-        foreach (i, e in this.activeEnchants())
-            names += (i == 0 ? "" : "、") + e.Name;
-        _screen.Text += "\n当前术法：" + names;
-    }
-
-    if (active.len() >= cap)
-    {
-        _screen.Text += "\n\n（当前 " + cap + " 座炉膛均在淬炼中；待任一委托成器、撤回委托或升级古堡后可继续投入新配方。）";
-        return;
-    }
-
     foreach (i, recipe in this.CastleJobs)
     {
         if (!this.jobRouteOK(i))
             continue;
-        _screen.Text += "\n\n【" + recipe.Name + "】" + recipe.Cost + "：" + recipe.Desc;
-        local job = i;
-        local canOpen = this.jobAffordable(i)
-            || (recipe.Key == "named" && this.countItems("misc.pale_jade") >= 1)
-            || (recipe.Key == "enchant" && this.activeEnchants().len() >= this.enchantCap() && this.countItems("misc.pale_jade") >= 1);
-        if (canOpen)
-            this.option(_screen, recipe.Name + " · " + recipe.Cost, function() { S.ForgeJob = job; S.EmbalmPage = 0; return "@x_forge_job"; });
+        local job = i, lack = "";
+        if (recipe.Key == "named" && this.namedStashItems().len() == 0)
+            lack = "缺少名器";
+        else if (recipe.Key == "inherit" && this.castleTombs(_town).len() == 0)
+            lack = "缺少候补棺椁";
+        else if (!this.jobAffordable(i))
+            lack = "材料不足";
+        this.craftRow(_screen, { group = "job", verb = "查看配方", name = recipe.Name, sub = recipe.Cost, state = lack != "" ? lack : "材料齐全", lack = lack != "", open = true,
+            icon = this.ForgeJobIcons[recipe.Key], kind = recipe.Cost, lore = recipe.Desc, time = this.forgeDays() },
+            function() { S.ForgeJob = job; return "@x_forge_job"; });
     }
 };
 
@@ -771,41 +776,40 @@ S.forgeJobPanel <- function( _event, _screen )
         _screen.Text = "这里没有魂炉。";
         return "fort_forge";
     }
-    local job = this.ForgeJob;
-    local recipe = this.CastleJobs[job];
-    _screen.Text = "【" + recipe.Name + "】" + recipe.Desc + "\n\n" + this.resourceLine();
-    local pet = this.mainPet();
+    local job = this.ForgeJob, recipe = this.CastleJobs[job], pet = this.mainPet(), slot = [this.forgeSlotNeed(town)], days = this.forgeDays();
+    local page = @(_empty = "") S.craftPage(_screen, recipe.Desc, _empty);
+    local noPet = "先把勇士的棺椁装进导师的饰品栏。";
     switch (recipe.Key)
     {
         case "named":
+            page(pet == null ? noPet : "");
             if (pet == null)
-            {
-                _screen.Text += "\n\n先把勇士的棺椁装进导师的饰品栏。";
                 break;
-            }
             foreach (item in this.namedStashItems())
             {
                 if (this.isForgeTargetBusy(town, job, pet, true, item.getInstanceID() + ""))
                     continue;
-                local named = item;
-                this.option(_screen, "熔入 " + named.getName() + " · 1 枚魂玉", @() S.queueCastleForge(town, job, pet, true, named.getInstanceID() + ""));
+                local named = item, types = ::Const.Items.ItemType;
+                local place = named.isItemType(types.Weapon) ? "武器" : (named.isItemType(types.Helmet) ? "头盔" : "护甲");
+                this.craftRow(_screen, { verb = "熔入", name = named.getName(), sub = "名器 · " + place, icon = "ui/items/" + named.getIcon(), kind = "名器 · " + place, need = slot, cost = this.forgeJobCost(job), time = days,
+                    traits = [this.craftTrait("熔入勇士：替换勇士的" + place + "，保留名器的基础属性")], warn = "这件名器会在炉中熔去。" }, @() S.queueCastleForge(town, job, pet, true, named.getInstanceID() + ""));
             }
             local weaponFlag = ::World.Flags.get("Pale." + this.petKey(pet.m.PaleID, "Weapon"));
-            if (typeof weaponFlag == "string" && weaponFlag.len() > 0 && this.countItems("loot.pale_gold_ingot") >= 1)
-                this.option(_screen, "重铸承誓武器 · 1 枚魂玉 + 1 块金锭", @() S.queueCastleForge(town, job, pet, true, "gold"));
+            if (typeof weaponFlag == "string" && weaponFlag.len() > 0)
+                this.craftRow(_screen, { verb = "重铸", name = "承誓武器", sub = "重随两项属性", icon = this.ForgeJobIcons.named, kind = "勇士的武器", need = slot, cost = this.forgeJobCost(job, 1), time = days,
+                    traits = [this.craftTrait("重铸：重随两项属性，只升不降，每项至多 +5%")] }, @() S.queueCastleForge(town, job, pet, true, "gold"));
+            if (this.CraftPage.rows.len() == 0)
+                page("仓库里没有名器。");
             break;
         case "inherit":
+            page(pet == null ? noPet : "");
             if (pet == null)
-            {
-                _screen.Text += "\n\n先把勇士的棺椁装进导师的饰品栏。";
                 break;
-            }
             if (this.petGet(pet, "Devours") >= this.devourCap(pet))
             {
-                _screen.Text += "\n\n勇士的吞魂次数已满（" + this.petGet(pet, "Devours") + " / " + this.devourCap(pet) + "），无法再承接残魂。";
+                page("勇士的吞魂次数已满（" + this.petGet(pet, "Devours") + " / " + this.devourCap(pet) + "）。");
                 break;
             }
-            local shown = 0;
             foreach (source in this.castleTombs(town))
             {
                 if (this.isForgeTargetBusy(town, job, pet, true, source.m.PaleID + ""))
@@ -814,70 +818,69 @@ S.forgeJobPanel <- function( _event, _screen )
                 if (picks.len() == 0)
                     continue;
                 local coffin = source;
-                local names = "";
-                foreach (idx, sp in picks)
-                    names += (idx == 0 ? "" : "、") + this.Souls[sp].Name;
-                this.option(_screen, "传承 " + coffin.m.Name + "（可转入：" + names + "）", @() S.queueCastleForge(town, job, pet, true, coffin.m.PaleID + ""));
-                ++shown;
+                this.craftRow(_screen, { verb = "传承", name = coffin.m.Name, sub = "可转入 " + picks.len() + " 条魂质", icon = "ui/items/" + coffin.getIcon(), kind = "候补棺椁", need = slot, cost = this.forgeJobCost(job), time = days,
+                    traits = picks.map(@(sp) { name = S.Souls[sp].Name, desc = S.stripBBCodeSimple(S.Souls[sp].Desc), bad = false }), warn = "这口棺椁随之销毁。" },
+                    @() S.queueCastleForge(town, job, pet, true, coffin.m.PaleID + ""));
             }
-            if (shown == 0)
-                _screen.Text += "\n\n陵寝里没有可传承新吞魂特质的候补棺椁。";
+            if (this.CraftPage.rows.len() == 0)
+                page("陵寝里没有能转入新魂质的候补棺椁。");
             break;
         case "enchant":
-            local active = this.activeEnchants();
-            local switching = active.len() >= this.enchantCap();
+            page();
+            local active = this.activeEnchants(), switching = active.len() >= this.enchantCap();
             foreach (e in this.Enchants)
             {
-                local enchant = e;
-                _screen.Text += "\n\n【" + e.Name + "】" + e.Desc;
-                if (this.get("Enchant." + e.Key) != 0)
-                    continue;
-                if (switching && this.countItems("misc.pale_jade") >= 1)
+                local enchant = e, row = @(_more, _apply) S.craftRow(_screen, (function()
                 {
-                    if (active.len() == 1)
+                    local out = { name = enchant.Name, icon = S.ForgeJobIcons.enchant, kind = "死灵术法 · 作用于全团", traits = [{ name = "", desc = enchant.Desc, bad = false }] };
+                    foreach (key, value in _more)
+                        out[key] <- value;
+                    return out;
+                })(), _apply);
+                if (this.get("Enchant." + e.Key) != 0)
+                    row({ verb = "淬炼", sub = "正在生效", state = "生效中", off = "这种术法已经生效" }, @() null);
+                else if (switching)
+                    foreach (cur in active)
                     {
-                        local prev = active[0];
-                        this.option(_screen, "改为【" + e.Name + "】· 1 枚魂玉", function()
+                        local prev = cur;
+                        row({ verb = "改换", sub = "替换" + prev.Name, cost = this.craftCost(0, 0, 1), time = "立即生效" }, function()
                         {
-                            if (!S.removeMaterial("jade"))
+                            if (S.get("Enchant." + prev.Key) == 0 || !S.removeMaterial("jade"))
                                 return null;
                             S.set("Enchant." + prev.Key, 0);
                             S.set("Enchant." + enchant.Key, 1);
-                            return "魂炉里的碧火换了颜色，新的铭文沿着炉壁亮起。\n\n（术法改为【" + enchant.Name + "】）";
+                            return "魂炉里的碧火换了颜色，旧铭文隐去，新铭文沿着炉壁亮起。\n\n（【" + prev.Name + "】已改为【" + enchant.Name + "】）";
                         });
                     }
-                    else
-                    {
-                        foreach (cur in active)
-                        {
-                            local prev = cur;
-                            this.option(_screen, "用【" + e.Name + "】替换【" + prev.Name + "】· 1 枚魂玉", function()
-                            {
-                                if (S.get("Enchant." + prev.Key) == 0 || !S.removeMaterial("jade"))
-                                    return null;
-                                S.set("Enchant." + prev.Key, 0);
-                                S.set("Enchant." + enchant.Key, 1);
-                                return "魂炉里的碧火换了颜色，旧铭文隐去，新铭文随之亮起。\n\n（【" + prev.Name + "】已替换为【" + enchant.Name + "】）";
-                            });
-                        }
-                    }
+                else
+                {
+                    local busy = this.isForgeTargetBusy(town, job, null, false, e.Key);
+                    row({ verb = "淬炼", sub = "同时生效 " + this.enchantCap() + " 种", need = slot, cost = this.forgeJobCost(job), time = days, state = busy ? "淬炼中" : "", off = busy ? "正在炉中淬炼" : "" },
+                        @() S.queueCastleForge(town, job, null, false, enchant.Key));
                 }
-                else if (!switching && this.countItems("misc.pale_jade") >= 2 && !this.isForgeTargetBusy(town, job, null, false, e.Key))
-                    this.option(_screen, "淬炼【" + e.Name + "】· 2 枚魂玉", @() S.queueCastleForge(town, job, null, false, enchant.Key));
             }
             break;
         default:
+            page();
             if (recipe.Pet)
                 foreach (coffin in this.companyCoffins())
                 {
                     if (!this.castleCanForge(job, coffin, true) || this.isForgeTargetBusy(town, job, coffin, true))
                         continue;
                     local target = coffin;
-                    this.option(_screen, target.m.Name, @() S.queueCastleForge(town, job, target, true));
+                    this.craftRow(_screen, { verb = recipe.Name, name = target.m.Name, sub = "勇士棺椁", icon = "ui/items/" + target.getIcon(), kind = "勇士棺椁", need = slot, cost = this.forgeJobCost(job), time = days },
+                        @() S.queueCastleForge(town, job, target, true));
                 }
             if (recipe.Unit)
-                this.pagedUnits(_screen, this.undead().filter(@(_, bro) S.castleCanForge(job, bro, false) && !S.isForgeTargetBusy(town, job, bro, false)), this.EmbalmPage,
-                    @(bro) bro.getName() + "（" + bro.getLevel() + " 级）", @(bro) S.queueCastleForge(town, job, bro, false));
+                foreach (bro in this.undead())
+                {
+                    if (!this.castleCanForge(job, bro, false) || this.isForgeTargetBusy(town, job, bro, false))
+                        continue;
+                    local target = bro;
+                    this.unitRow(_screen, target, { verb = recipe.Name, need = slot, cost = this.forgeJobCost(job), time = days }, @() S.queueCastleForge(town, job, target, false));
+                }
+            if (this.CraftPage.rows.len() == 0)
+                page("没有符合条件的亡灵。");
             break;
     }
     return "fort_forge";
@@ -891,19 +894,12 @@ S.castlePanel = function( _screen )
     if (_screen.ID != "castle_forge")
         return castlePanelForge.call(this, _screen);
     local town = this.castleHere();
-    _screen.Text = this.CastleIntro;
-    foreach (data in this.CastleBuildings)
-        if (data.Page == "castle_forge")
-            _screen.Text = data.Flavor;
     if (town == null || !this.castleHas(town, "pale_soul_furnace"))
     {
         _screen.Text = "这里没有魂炉。";
         this.option(_screen, "回到亡灵古堡", @() "@castle");
         return;
     }
-    local flags = town.getFlags();
-    if (flags.get("PaleForgeNotice") != false && flags.get("PaleForgeNotice") != "")
-        _screen.Text += "\n\n" + flags.get("PaleForgeNotice");
     this.forgeMenuPanel(_screen, town);
     this.option(_screen, "回到亡灵古堡", @() "@castle");
 };

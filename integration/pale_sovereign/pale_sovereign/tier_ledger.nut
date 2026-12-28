@@ -69,7 +69,7 @@ S.tierBranchPanel <- function( _event, _screen )
             extraNote += "\n\n骑兵专享：必得【骑术】特技组，并自动获赠 " + mDef.Tier + " 阶【" + mDef.Name + "】（不带马甲；若已有绑定坐骑则原坐骑保留、新坐骑存入仓库）。";
         }
         if ("Headless" in branch && branch.Headless)
-            extraNote += "\n\n无首特性：升阶后无法佩戴头盔，当前佩戴的头盔将自动卸下并存入仓库。";
+            extraNote += "\n\n无首特性：升阶后无法佩戴头盔，现有头盔自动存入仓库。";
         _screen.Text += "\n\n" + this.tierBranchSummary(chosen)
             + "\n\n升阶会重置基础属性与特技，按新等级返还属性点与特技点；保留天赋星、特质、已学的常驻亡灵专属特技、装备与中阶专长。镀金骨甲清空，升阶后可再次进行。"
             + (background.m.PaleRanged ? "\n\n武器不合用时配发分支武器与弹药，换下的装备送入仓库。" : "")
@@ -112,7 +112,7 @@ S.tierBranchSummary <- function( _key )
     local ini = this.branchStatRange(branch, "Initiative", 4, sp.Initiative, 1);
     local brv = this.statRange("Bravery" in branch ? branch.Bravery : (branch.Tier == 2 ? 90 : 100), sp.Bravery, 1);
     local text = "【" + branch.Name + "】" + branch.Description
-        + "\n生命 " + fmt(hp) + "　疲劳 " + fmt(sta) + "　近战 " + fmt(ms)
+        + "\n生命值 " + fmt(hp) + "　疲劳 " + fmt(sta) + "　近战 " + fmt(ms)
         + ("RangedSkill" in branch ? "　远程 " + fmt(this.statRange(branch.RangedSkill, sp.RangedSkill, 1)) : "")
         + "　近战防御 " + fmt(md) + "　远程防御 " + rdText + "　主动值 " + fmt(ini)
         + "　决心 " + fmt(brv) + "　行动点 " + stats[5];

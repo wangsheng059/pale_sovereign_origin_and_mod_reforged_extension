@@ -60,7 +60,7 @@ S.conquestChoices <- function( _screen, _town )
     {
         local decision = mode;
         _screen.Options.push({
-            Text = decision == 1 ? "统治 · 恐惧税 +25%，每周繁荣度 −1，防腐尸骸上限 +" + cap : "屠城 · 建立亡者之城，" + (first ? "收集 20 点尸骸，" : "") + "防腐尸骸上限 +" + cap,
+            Text = decision == 1 ? "统治 · 恐惧税 +25%，每周繁荣度 −1，防腐尸骸上限 +" + cap : "屠城 · 建立亡者之城，" + (first ? "收集 20 点防腐尸骸，" : "") + "防腐尸骸上限 +" + cap,
             function getResult( _event )
             {
                 local text = S.conquestChoose(_town, decision);
@@ -251,7 +251,7 @@ C.hireGarrison = function( _town )
 
     local flags = _town.getFlags();
     flags.set("ConquestGarrison", level + 1);
-    flags.set("ConquestLastResult", "已消耗 " + undeadHireCosts[level] + " 点尸骸，亡灵驻军升至 " + (level + 1) + " 级。");
+    flags.set("ConquestLastResult", "已消耗 " + undeadHireCosts[level] + " 点防腐尸骸，亡灵驻军升至 " + (level + 1) + " 级。");
     return true;
 };
 
@@ -979,7 +979,7 @@ S.Mod.hook("scripts/events/events/conquest_manage_event", function(q)
                 if (spec.Governed && level < maxGarrison)
                 {
                     local price = undeadHireCosts[level];
-                    local text = "增编至 " + (level + 1) + " 级（" + price + " 点尸骸）";
+                    local text = "增编至 " + (level + 1) + " 级（" + price + " 点防腐尸骸）";
                     if (S.get("Reserve") >= price)
                     {
                         this.Options.push({

@@ -13,7 +13,7 @@ this.uc_form_skeleton_effect <- this.inherit("scripts/skills/effects/uc_form_eff
 	{
 		local ret = this.uc_form_effect.getFeatureLines();
 		ret.push({ id = 20, type = "text", icon = "ui/icons/fatigue.png",
-			text = ::UndeadCurse.L("Death Feeds the Bones: at the end of its turn — [color=", "Смерть питает кости: в конце хода — [color=", "死亡滋养骸骨：在其回合结束时——[color=") + ::Const.UI.Color.PositiveValue + "]+" + ::Math.round(::UndeadCurse.Const.Skeleton.CorpseRestorePct * 100) + ::UndeadCurse.L("%[/color] of its maximum fatigue for every corpse adjacent to it and on its own tile", "%[/color] от своей максимальной выносливости за каждый труп рядом с собой и на своей клетке", "%[/color]最大疲劳值，附近及所在格每有一具尸体便恢复一次") });
+			text = ::UndeadCurse.L("Death Feeds the Bones: at the end of its turn — [color=", "Смерть питает кости: в конце хода — [color=", "死亡滋养骸骨：在其回合结束时——[color=") + ::Const.UI.Color.PositiveValue + "]+" + ::Math.round(::UndeadCurse.Const.Skeleton.CorpseRestorePct * 100) + ::UndeadCurse.L("%[/color] of its maximum fatigue for every corpse adjacent to it and on its own tile", "%[/color] от своей максимальной выносливости за каждый труп рядом с собой и на своей клетке", "%[/color]疲劳值上限，附近及所在格每有一具尸体便恢复一次") });
 		return ret;
 	}
 

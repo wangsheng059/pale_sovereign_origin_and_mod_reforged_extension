@@ -17,7 +17,7 @@ this.pale_dominion_effect <- ::inherit("scripts/skills/skill", {
     function getTooltip()
     {
         local ret = this.skill.getTooltip();
-        ret.push({ id = 10, type = "text", icon = "ui/icons/health.png", text = ::MSU.Text.colorPositive("+20") + " 生命" });
+        ret.push({ id = 10, type = "text", icon = "ui/icons/health.png", text = ::MSU.Text.colorPositive("+20") + " 生命值" });
         ret.push({ id = 11, type = "text", icon = "ui/icons/regular_damage.png", text = ::MSU.Text.colorPositive("+10%") + " 伤害" });
         return ret;
     }

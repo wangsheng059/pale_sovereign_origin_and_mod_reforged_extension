@@ -140,7 +140,7 @@ this.bp_ring <- this.inherit("scripts/items/accessory/accessory", {
 
     // Name suffixes ("Ring ___") — synonym list per StatID.
     StatSuffix = [
-        [ "灵魂", "意志", "决心", "坚韧", "勇气", "勇敢", "胆魄", "坚定" ],
+        [ "灵魂", "意志", "决心", "坚韧", "无惧", "勇敢", "胆魄", "坚定" ],
         [ "耐力", "不倦", "活力", "再起之风", "体能", "悠长气息", "钢铁筋骨" ],
         [ "生命", "生命", "强健", "坚韧血肉", "生命之血", "强健体魄", "长寿" ],
         [ "敏捷", "迅捷", "灵巧", "速度", "迅疾", "先发优势", "先发制人" ],
@@ -240,10 +240,10 @@ this.bp_ring <- this.inherit("scripts/items/accessory/accessory", {
         "ui/icons/regular_damage.png"
     ],
     StatLabel = [
-        "决心", "最大疲劳", "生命值", "主动值",
+        "决心", "疲劳值上限", "生命值", "主动值",
         "近战技能", "近战防御",
         "远程技能", "远程防御",
-        "命中头部几率", "最小伤害", "最大伤害",
+        "命中头部概率", "最小伤害", "最大伤害",
         "技能疲劳消耗", "每回合疲劳恢复",
         "触及距离", "物理护甲", "行动点", "视野",
         "移动疲劳消耗",
@@ -894,7 +894,7 @@ this.bp_ring <- this.inherit("scripts/items/accessory/accessory", {
                     id   = lineID,
                     type = "text",
                     icon = this.StatIcon[id],
-                    text = "每次武器攻击有 " + pos + val + "%" + close + " 的几率触发："
+                    text = "每次武器攻击有 " + pos + val + "%" + close + " 的概率触发："
                            + "[color=#ffd87a]粉碎重击[/color]——这一击额外造成相当于目标当前生命值 "
                            + pos + "10%" + close + " 的武器伤害。未命中时失效。不与其他粉碎重击来源叠加。"
                 });

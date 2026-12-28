@@ -55,8 +55,8 @@ FC.registerFlyingMount("cave_bat", {
     Icon = "mounts/pale_mount_cave_bat_70x70.png",
     Description = "地精自幽深钟乳石窟捕获驯养的轻巧夜蝠，虽骨脆皮薄，却在黑夜中耳目通明、滞空不倦。",
     TraitText = [
-        "夜视：骑手免疫夜战视野与远程命中惩罚",
-        "夜行轻翼：夜战每回合滞空疲劳消耗 −3（最低 0）"
+        "夜视：骑手免疫夜战的视野与远程命中惩罚",
+        "夜行轻翼：夜战滞空费 −3"
     ]
 }, ["灰褐岩蝠", "炭黑洞蝠", "苍灰苔蝠", "棕斑耳蝠"]);
 
@@ -71,9 +71,9 @@ FC.registerFlyingMount("sky_hunter_bat", {
     Icon = "mounts/pale_mount_sky_hunter_bat_70x70.png",
     Description = "翼钩锋利、听觉敏锐的精锐猎蝠，极擅在夜幕高空紧咬并截杀盘旋的敌方飞兽。",
     TraitText = [
-        "夜视：骑手免疫夜战视野与远程命中惩罚",
-        "夜行轻翼：夜战每回合滞空疲劳消耗 −3（最低 0）",
-        "猎空扑翼：空对空近战攻击命中 +5"
+        "夜视：骑手免疫夜战的视野与远程命中惩罚",
+        "夜行轻翼：夜战滞空费 −3",
+        "猎空扑翼：空对空近战命中 +5"
     ]
 }, ["深紫夜蝠", "玄黑猎蝠", "赤耳灰蝠", "霜纹暗蝠"]);
 
@@ -89,10 +89,10 @@ FC.registerFlyingMount("vampiric_bat_mount", {
     Icon = "mounts/pale_mount_vampiric_bat_mount_70x70.png",
     Description = "浸染古墓死灵学者嗜血咒力的亡灵巨蝠，枯骨翼膜间暗红血雾缭绕，俯冲撕咬猎物时可将鲜血精气反哺骑手。",
     TraitText = [
-        "枯骨：坐骑承担的近战穿刺伤害 −50%、远程穿刺伤害 −66%",
-        "夜视：骑手免疫夜战视野与远程命中惩罚",
-        "夜行轻翼：夜战每回合滞空疲劳消耗 −3（最低 0）",
-        "嗜血反哺：空中俯冲武器命中目标时为骑手恢复 10 点生命值"
+        "枯骨：近战穿刺伤害 −50%，远程穿刺伤害 −66%",
+        "夜视：骑手免疫夜战的视野与远程命中惩罚",
+        "夜行轻翼：夜战滞空费 −3",
+        "嗜血反哺：俯冲武器命中时为骑手恢复 10 点生命值"
     ]
 }, ["暗红血膜", "苍骨紫翼", "焦黑赤脉", "墓白霜膜"]);
 
@@ -104,7 +104,7 @@ FC.registerWingArmor("bat_leather_harness", {
     MinTier = 1,
     Value = 260,
     Icon = "mounts/armor/pale_marmor_bat_leather_harness.png",
-    Description = "贴合巨蝠纤薄胸背的软革绑带轻鞍，毫不妨碍夜间声呐与高空急转。",
+    Description = "贴合巨蝠纤薄胸背的软革绑带轻鞍，夜里急转时也勒得住。",
     TraitText = []
 });
 
@@ -118,8 +118,8 @@ FC.registerWingArmor("bone_bat_harness", {
     BoneRepair = true,
     Value = 450,
     Icon = "mounts/armor/pale_marmor_bone_bat_harness.png",
-    Description = "以细薄肋骨片与黑筋编缀的血翼巨蝠专用轻甲，不增滞空负担且享每日防腐骨修。",
-    TraitText = ["骨修：装在亡灵坐骑上时由每日防腐顺带修复，不耗工具"]
+    Description = "以细薄肋骨片与黑筋编缀的轻甲，专为血翼巨蝠裁制。",
+    TraitText = ["骨修：装在亡灵坐骑上时随每日防腐自动修复"]
 });
 
 // Giant Bat combat specials: Night-vision immunity, sky_hunter_bat +5 air-to-air melee hit, vampiric_bat_mount +10 HP dive heal.
@@ -167,7 +167,7 @@ M.on("charge.hit", function( _context )
         rider.setHitpoints(::Math.min(rider.getHitpointsMax(), before + 10));
         local healed = rider.getHitpoints() - before;
         if (healed > 0)
-            M.log(rider, "的血翼巨蝠汲取鲜血反哺，恢复 [b]" + healed + "[/b] 点生命");
+            M.log(rider, "的血翼巨蝠汲取鲜血反哺，恢复 [b]" + healed + "[/b] 点生命值");
     }
 });
 
@@ -593,18 +593,8 @@ MC.countCompanyBarrowCrows <- function()
 if ("CastleJobs" in S)
 {
     MC.ForgeJobKeys.pale_barrow_crows <- true;
-    S.CastleJobs.push({
-        Key = "pale_barrow_crows",
-        Name = "魂炉铸鸦（荒坟鸦群）",
-        Cost = "6 尸骸 + 950 克朗（需古堡 2 级，战团上限 2 群，耗时 5 天）",
-        Items = [],
-        Reserve = 0,
-        Hours = S.ForgeHours,
-        Pet = false,
-        Unit = false,
-        Route = 0,
-        Desc = "在 2 级古堡魂炉中以墓土阴火聚拢死鸦残骸，炼成可放入饰品栏的侦察飞宠「荒坟鸦群」（不可作为坐骑上鞍，战团最多持有 2 群）。"
-    });
+    S.CastleJobs.push({ Key = "pale_barrow_crows", Name = "魂炉铸鸦", Cost = "6 防腐尸骸 + 950 克朗", Items = [], Reserve = 0, Hours = S.ForgeHours, Pet = false, Unit = false, Route = 0,
+        Desc = "以墓土阴火聚拢死鸦残骸，炼成放进饰品栏的侦察飞宠「荒坟鸦群」，战团最多持有 2 群。" });
 
     local origPayMountForge = MC.payMountForgeUpfront;
     MC.payMountForgeUpfront = function( _town, _slot, _job, _extra )
@@ -736,45 +726,19 @@ if ("CastleJobs" in S)
         local town = this.castleHere();
         if (town != null && this.castleHas(town, "pale_soul_furnace") && MC.isMountForgeJob(this.ForgeJob))
         {
-            local job = this.ForgeJob;
-            local recipe = this.CastleJobs[job];
-            local tier = MC.castleTierOf(town);
-            if (recipe.Key == "pale_barrow_crows")
+            local job = this.ForgeJob, tier = MC.castleTierOf(town), castle = @(_level) { text = "古堡 " + _level + " 级", short = "需古堡 " + _level + " 级", ok = tier >= _level };
+            if (this.CastleJobs[job].Key == "pale_barrow_crows")
             {
-                _screen.Text = "【" + recipe.Name + "】" + recipe.Desc + "\n\n当前古堡等级：Lv." + tier
-                    + "　现有荒坟鸦群：" + MC.countCompanyBarrowCrows() + " / 2\n"
-                    + this.resourceLine() + "　资金 " + ::World.Assets.getMoney() + " 克朗";
-                local block = tier < 2 ? "需要古堡 2 级" : (MC.countCompanyBarrowCrows() >= 2 ? "已达战团持有上限（2 群）" : "");
-                if (block == "" && MC.canAffordCost(6, 950, []))
-                    this.option(_screen, "铸造【荒坟鸦群】· 6 尸骸 + 950 克朗（5 天）", @() S.queueCastleForge(town, job, null, false, "crows"));
-                else
-                    _screen.Text += "\n\n无法铸造：" + (block != "" ? block : MC.missingText(6, 950, []));
+                local owned = MC.countCompanyBarrowCrows();
+                this.craftPage(_screen, this.CastleJobs[job].Desc);
+                this.craftRow(_screen, { verb = "铸造", name = "荒坟鸦群", sub = "侦察飞宠 · 现有 " + owned + " / 2", kind = "饰品栏飞宠 · 现有 " + owned + " / 2 群", icon = "ui/items/accessory/companions/pale_pet_barrow_crows_70x70.png", time = this.forgeDays(),
+                    need = [castle(2), { text = "鸦群少于 2 群", short = "已达上限", ok = owned < 2 }, this.forgeSlotNeed(town)], cost = this.craftCost(6, 950) }, @() S.queueCastleForge(town, job, null, false, "crows"));
                 return "fort_forge";
             }
-            if (recipe.Key == "mount_desecrate")
+            if (this.CastleJobs[job].Key == "mount_desecrate")
             {
                 local ret = origForgeJobPanelBats.call(this, _event, _screen);
-                local gBardings = MC.stashArmorItems("blessed_gryphon_barding");
-                if (gBardings.len() > 0)
-                {
-                    local gCost = MC.getGryphonBardingDesecrateCost();
-                    local gCostText = gCost.Reserve + " 尸骸 + " + gCost.Money + " 克朗（0 魂玉 0 金锭，5 天）";
-                    if (tier < 4)
-                        _screen.Text += "\n\n· 【祝圣狮鹫铠】需要古堡 4 级才能堕圣重铸为冥铁狮鹫铠。";
-                    else
-                    {
-                        local gMax = M.Armors["blessed_gryphon_barding"].Armor;
-                        foreach (gb in gBardings)
-                        {
-                            local uid = gb.Record.UID;
-                            local val = gb.Record.Val;
-                            if (MC.canAffordCost(gCost.Reserve, gCost.Money, []))
-                                this.option(_screen, "堕圣重铸【祝圣狮鹫铠】（" + val + " / " + gMax + "）→ 冥铁狮鹫铠 · " + gCostText, @() S.queueCastleForge(town, job, null, false, uid));
-                            else
-                                _screen.Text += "\n· 【祝圣狮鹫铠】（" + val + " / " + gMax + "）资源不足，需：" + gCostText;
-                        }
-                    }
-                }
+                MC.desecrateRows(_screen, town, job, "blessed_gryphon_barding", "nether_gryphon_barding", castle(4), MC.getGryphonBardingDesecrateCost());
                 return ret;
             }
         }
@@ -804,12 +768,12 @@ if ("Coffins" in M && M.Coffins != null)
     PR.orc_wyvern_rider  <- { Role = "rider", Group = "orc_wyvern",       Category = "orc" };
     PR.goblin_bat_rider  <- { Role = "rider", Group = "goblin",           Category = "goblin" };
     PR.goblin_sky_hunter <- { Role = "rider", Group = "goblin",           Category = "goblin" };
-    PR.wild_wyvern_young <- { Role = "mount", Group = "", Category = "beast", Reason = "亡灵双足飞龙幼龙本身可上鞍作为亡灵飞行坐骑，不可再配骑" };
-    PR.wild_wyvern       <- { Role = "mount", Group = "", Category = "beast", Reason = "亡灵双足飞龙本身可上鞍作为亡灵飞行坐骑，不可再配骑" };
-    PR.wild_gryphon      <- { Role = "mount", Group = "", Category = "beast", Reason = "亡灵狮鹫本身可上鞍作为亡灵飞行坐骑，不可再配骑" };
-    PR.wild_eagle        <- { Role = "mount", Group = "", Category = "beast", Reason = "亡灵巨鹰本身可上鞍作为亡灵飞行坐骑，不可再配骑" };
-    PR.frost_eagle       <- { Role = "mount", Group = "", Category = "beast", Reason = "亡灵寒岭巨鹰本身可上鞍作为亡灵飞行坐骑，不可再配骑" };
-    PR.bp_ash_vulture    <- { Role = "mount", Group = "", Category = "beast", Reason = "亡灵腐鹫本身可上鞍作为亡灵飞行坐骑，不可再配骑" };
+    PR.wild_wyvern_young <- { Role = "mount", Group = "", Category = "beast", Reason = "亡灵双足飞龙幼龙可上鞍当坐骑，自身不再配骑" };
+    PR.wild_wyvern       <- { Role = "mount", Group = "", Category = "beast", Reason = "亡灵双足飞龙可上鞍当坐骑，自身不再配骑" };
+    PR.wild_gryphon      <- { Role = "mount", Group = "", Category = "beast", Reason = "亡灵狮鹫可上鞍当坐骑，自身不再配骑" };
+    PR.wild_eagle        <- { Role = "mount", Group = "", Category = "beast", Reason = "亡灵巨鹰可上鞍当坐骑，自身不再配骑" };
+    PR.frost_eagle       <- { Role = "mount", Group = "", Category = "beast", Reason = "亡灵寒岭巨鹰可上鞍当坐骑，自身不再配骑" };
+    PR.bp_ash_vulture    <- { Role = "mount", Group = "", Category = "beast", Reason = "亡灵腐鹫可上鞍当坐骑，自身不再配骑" };
 }
 
 // ───────────────────────── 5. Pet 95+ 1:1 Saddling Rules, §3.4 Flight Saddling Fees & Variant 0..3 Roundtrip ─────────────────────────

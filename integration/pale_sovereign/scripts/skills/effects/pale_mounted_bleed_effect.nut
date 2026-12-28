@@ -32,7 +32,7 @@ this.pale_mounted_bleed_effect <- ::inherit("scripts/skills/skill", {
     function getTooltip()
     {
         local ret = this.skill.getTooltip();
-        ret.push({ id = 10, type = "text", icon = "ui/icons/health.png", text = "每回合失去 " + ::MSU.Text.colorNegative("" + this.m.Damage) + " 点生命（余 " + this.m.TurnsLeft + " 回合）" });
+        ret.push({ id = 10, type = "text", icon = "ui/icons/health.png", text = "每回合失去 " + ::MSU.Text.colorNegative("" + this.m.Damage) + " 点生命值（余 " + this.m.TurnsLeft + " 回合）" });
         return ret;
     }
 

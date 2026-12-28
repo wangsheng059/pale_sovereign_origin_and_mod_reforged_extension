@@ -860,9 +860,9 @@ S.UndeadEvents.living_morgue_vault <- {
                 if (::Math.rand(1, 100) <= 20)
                 {
                     S.uevtItem(_event, "misc/pale_bound_ghost_item");
-                    return "%robber%手脚麻利地撬开砖缝，除了几具保存完好的干尸与一条旧锁链，竟还在夹层里摸出一只寒气森森的拘魂匣——里面封着一缕尚未散尽的无根幽魂！";
+                    return "%robber%手脚麻利地撬开砖缝，除了几具保存完好的干尸与一根旧锁链，竟还在夹层里摸出一只寒气森森的拘魂匣——里面封着一缕尚未散尽的无根幽魂！";
                 }
-                return "%robber%三下五除二撬开暗格，熟门熟路地拖出几具风干完好的尸骸，还顺手从石棺铆钉里拆下一条成色尚佳的缚魂锁链。";
+                return "%robber%三下五除二撬开暗格，熟门熟路地拖出几具风干完好的尸骸，还顺手从石棺铆钉里拆下一根成色尚佳的缚魂锁链。";
             }
         },
         {
@@ -883,7 +883,7 @@ S.UndeadEvents.living_morgue_vault <- {
                     S.uevtItem(_event, "misc/pale_chain_item");
                     S.uevtAsset(_event, "reserve", 3);
                     S.uevtXP(_event, robber, 200);
-                    return "石匣里的幽魂早已消散殆尽，只剩一条沉重的旧锁链与外室收拢的几具干尸——虽未撞见大运，也算满载而归。";
+                    return "石匣里的幽魂早已消散殆尽，只剩一根沉重的旧锁链与外室收拢的几具干尸——虽未撞见大运，也算满载而归。";
                 }
                 S.uevtHurt(_event, robber, 0.25);
                 robber.worsenMood(1.0, "撬暗格时被腐气呛得半死");

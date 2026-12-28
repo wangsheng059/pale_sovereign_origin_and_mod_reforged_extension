@@ -34,7 +34,7 @@ this.pale_mounted_bogged_effect <- ::inherit("scripts/skills/skill", {
         local ret = this.skill.getTooltip(), bog = this.getBog();
         if (bog == null)
             return ret;
-        ret.push({ id = 10, type = "text", icon = "ui/icons/rf_reach.png", text = bog.Level == 1 ? "骑乘触及减半" : "骑乘触及" + ::MSU.Text.colorNegative("清零") });
+        ret.push({ id = 10, type = "text", icon = "ui/icons/rf_reach.png", text = bog.Level == 1 ? "骑乘触及距离减半" : "骑乘触及距离" + ::MSU.Text.colorNegative("清零") });
         ret.push({ id = 11, type = "text", icon = "ui/icons/melee_defense.png", text = ::MSU.Text.colorNegative("" + bog.Defense) + " 近战防御" });
         if (bog.Enemies >= 4)
             ret.push({ id = 12, type = "text", icon = "ui/tooltips/warning.png", text = "不能使用回马" });

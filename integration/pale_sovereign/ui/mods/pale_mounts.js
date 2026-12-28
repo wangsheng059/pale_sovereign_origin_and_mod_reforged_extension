@@ -499,7 +499,7 @@
         for (i = 0; i < list.length; ++i) { html += (i ? "；" : "") + (list[i].bad ? '<i class="is-bad">' + esc(list[i].text) + "</i>" : esc(list[i].text)); tip.push(list[i].text); }
         html = any ? '<p data-tip="' + esc(tip.join("；")) + '"><b>要改动</b>' + html + "</p>" : "<p><b>坐骑整备</b>选人后试配坐骑或鞍甲，点「确定」生效。</p>";
         var cost = [];
-        if (c && c.cost.chains) cost.push(c.cost.chains + " 条缚魂锁链");
+        if (c && c.cost.chains) cost.push(c.cost.chains + " 根缚魂锁链");
         if (c && c.cost.jade) cost.push(c.cost.jade + " 枚古代魂玉");
         if (c && c.cost.money) cost.push(c.cost.money + " 克朗");
         html += "<p>" + (ui.say1 ? '<i class="' + (ui.sayBad ? "is-bad" : "is-good") + '">' + esc(ui.say1) + "</i>" : bad ? '<i class="is-bad">' + esc(c.errors[0]) + "</i>" :
@@ -520,7 +520,7 @@
         ["坐骑冲锋疲劳", function (p) { return p.chargeFatigue || null; }, -1, String],
         ["主动值", function (p) { return p.initDelta; }, 1, signed],
         ["坐骑疲劳值上限", function (p) { return p.riding ? p.mountFatMax : null; }, 1, String],
-        ["触及", function (p) { return p.reachBonus; }, 1, signed]
+        ["触及距离", function (p) { return p.reachBonus; }, 1, signed]
     ];
 
     function compare(now, next) {

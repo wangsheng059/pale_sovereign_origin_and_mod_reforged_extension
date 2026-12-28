@@ -509,11 +509,11 @@
             "взрыв [color=" + c + "]" + d.CenterDmg + "[/color] урона в центре, [color=" + c + "]" + d.AdjacentDmg
                 + "[/color] соседям, " + d.BurnChance + "% шанс поджечь их",
             "爆炸中心造成 [color=" + c + "]" + d.CenterDmg + "[/color] 点伤害，相邻目标 [color=" + c + "]" + d.AdjacentDmg
-                + "[/color] 点，并有 " + d.BurnChance + "% 的几率将其点燃");
+                + "[/color] 点，并有 " + d.BurnChance + "% 的概率将其点燃");
         team = ::Elemental.L(
             "Each Burning stack above 3 at that moment: +" + d.BonusPerStack + " center / +" + d.AdjBonusPerStack + " neighbour damage, +" + d.BurnChanceBonusPerSt + "% ignite chance.",
             "Каждый стак Горения сверх 3 в этот момент: +" + d.BonusPerStack + " урона в центр / +" + d.AdjBonusPerStack + " соседям, +" + d.BurnChanceBonusPerSt + "% к шансу поджога.",
-            "此刻每多出3层以上的燃烧：中心伤害+" + d.BonusPerStack + " / 相邻伤害+" + d.AdjBonusPerStack + "，点燃几率+" + d.BurnChanceBonusPerSt + "%。");
+            "此刻每多出3层以上的燃烧：中心伤害+" + d.BonusPerStack + " / 相邻伤害+" + d.AdjBonusPerStack + "，点燃概率+" + d.BurnChanceBonusPerSt + "%。");
     }
     else if (_eType == "Ice")
     {
@@ -590,7 +590,7 @@
             + "[color=#C9C901]Командная игра.[/color] Одно оружие вешает на цель максимум 3 стака. Если на цели 4+ стака (вместе с другими бойцами той же стихии), разрядка сильнее: "
             + "Цепная молния перескакивает на союзников цели (" + t.ChainDmg + " урона, по отскоку за каждый стак сверх 3), Самовозгорание наносит +" + d.BonusPerStack + "/+" + d.AdjBonusPerStack
             + " урона за каждый лишний стак, Оцепенение добавляет Ледяной Ужас (−15% к навыкам и защитам за каждый лишний стак).",
-        "每次用协同元素命中，都会把造成的元素伤害计入武器的充能（无需判定几率，对任何目标都有效）。未命中只是不增加；已获得的充能在战斗中不会丢失。"
+        "每次用协同元素命中，都会把造成的元素伤害计入武器的充能（无需判定概率，对任何目标都有效）。未命中只是不增加；已获得的充能在战斗中不会丢失。"
             + "每造成 " + ::Elemental.Charge.thresholdsText("#C9C901") + " 点伤害获得 +1 充能（上限 " + C.MaxCharges + "），并给目标叠加一层该元素的效果。"
             + "充能会提高协同元素的伤害：1 / 2 / 3 点充能时分别为 " + ::Elemental.Charge.stepsText("#C9C901") + "（仅有协同时只会消除对基础元素伤害的削减）。"
             + "快速武器：主要攻击 ≤ " + C.FastWeaponMaxAP + " 行动点；重型武器：≥ " + C.HeavyWeaponMinAP + " 行动点。\n"

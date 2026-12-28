@@ -6,9 +6,9 @@ local S = ::PaleSovereign;
 S.InscriptionOrder <- ["dread", "resonance", "pact", "edge"];
 S.Inscriptions <- {
     dread = { Name = "玉骨威压", Desc = "勇士出棺或击杀敌人时，2 格内的非亡灵敌人做一次 −10 的士气检定（导师在 4 格内时 −15），失败者 2 回合内造成的伤害 −50%。" },
-    resonance = { Name = "苍白共鸣", Desc = "勇士每回合第一次攻击【勇士猎物】时命中 +15、穿甲 +15%，命中后返还 2 行动点。" },
+    resonance = { Name = "苍白共鸣", Desc = "勇士每回合第一次攻击【勇士猎物】时命中 +15、穿甲伤害比例 +15%，命中后返还 2 行动点。" },
     pact = { Name = "守墓死契", Desc = "勇士在导师 2 格内时，导师受到的生命伤害有 35% 转由勇士承受；每替导师分担一次，勇士获得 1 层护主之怒（伤害 +10%、近战技能 +5，最多 3 层，持续到战斗结束）。" },
-    edge = { Name = "裂魂锋芒", Desc = "勇士攻击生命不高于 50% 或带【勇士猎物】标记的目标时穿甲 +15%；击杀敌人时恢复 15% 最大生命值，头、身护甲各修复 25 点。" }
+    edge = { Name = "裂魂锋芒", Desc = "勇士攻击生命值不高于 50% 或带【勇士猎物】标记的目标时穿甲伤害比例 +15%；击杀敌人时恢复 15% 最大生命值，头、身护甲各修复 25 点。" }
 };
 S.inscriptionCap <- @() this.isAscended() ? 4 : 3;
 S.inscriptionCount <- function( _pet )
@@ -60,69 +60,48 @@ S.migrateBreakthrough <- function( _pet )
 S.jadeChampionPanel <- function( _event, _screen )
 {
     local pet = this.mainPet();
-    local jade = this.countItems("misc.pale_jade");
     if (pet == null)
-    {
-        _screen.Text = "先把勇士的棺椁装进导师的饰品栏。";
-        return;
-    }
+        return this.craftPage(_screen, "为勇士铭刻古代魂玉、突破灵阶。", "先把勇士的棺椁装进导师的饰品栏。");
     this.migrateBreakthrough(pet);
-    _screen.Text = "魂玉不再只是磨成粉抹进骨缝。把它刻进勇士的骨头，它会记住一种杀戮的方式；把它熔进骨髓，它会跨过生前的极限。\n\n"
-        + pet.m.Name + "　铭刻 " + this.inscriptionCount(pet) + " / " + this.inscriptionCap()
-        + "　玉髓重铸 " + this.petGet(pet, "Breakthrough") + " / " + this.BreakCost.MarrowLimit
-        + "　不朽玉壳 " + (this.petGet(pet, "JadeShell") != 0 ? "已成" : "未成") + "\n" + this.resourceLine();
-    if (this.inscriptionCount(pet) < this.inscriptionCap())
-        foreach (key in this.InscriptionOrder)
-        {
-            if (this.petGet(pet, "Inscribe." + key) != 0)
-                continue;
-            local inscription = key;
-            local def = this.Inscriptions[key];
-            _screen.Text += "\n\n【" + def.Name + "】" + def.Desc;
-            if (jade >= 1)
-                this.option(_screen, "铭刻【" + def.Name + "】· 1 枚魂玉", function()
-                {
-                    if (S.inscriptionCount(pet) >= S.inscriptionCap() || !S.removeMaterial("jade"))
-                        return null;
-                    S.petSet(pet, "Inscribe." + inscription, 1);
-                    return "你用骨针把魂玉的碎屑一点点刻进勇士的颅骨。碧光沿着刻痕亮了一夜才慢慢沉下去。\n\n（" + pet.m.Name + " 获得铭刻【" + S.Inscriptions[inscription].Name + "】）";
-                });
-        }
-    if (!this.canBreakthrough(pet))
-        _screen.Text += "\n\n灵阶突破需要勇士已晋升尸妖王，或至少吞魂 1 次。";
-    else
+    local cut = this.inscriptionCount(pet), cap = this.inscriptionCap(), marrow = this.petGet(pet, "Breakthrough"), limit = this.BreakCost.MarrowLimit, shell = this.petGet(pet, "JadeShell") != 0;
+    this.craftPage(_screen, pet.m.Name + "：铭刻 " + cut + " / " + cap + "，玉髓重铸 " + marrow + " / " + limit + "，不朽玉壳" + (shell ? "已成" : "未成") + "。");
+    local ready = [{ text = "勇士晋升尸妖王或吞魂 1 次", short = "勇士未突破", ok = this.canBreakthrough(pet) }];
+    foreach (key in this.InscriptionOrder)
     {
-        local marrow = this.petGet(pet, "Breakthrough");
-        if (marrow < this.BreakCost.MarrowLimit && jade >= this.BreakCost.Marrow)
-            this.option(_screen, "一阶·玉髓重铸（" + marrow + " / " + this.BreakCost.MarrowLimit + "）· 2 枚魂玉：行动点 +1、疲劳值上限 +5", function()
-            {
-                if (S.petGet(pet, "Breakthrough") >= S.BreakCost.MarrowLimit || S.countItems("misc.pale_jade") < S.BreakCost.Marrow)
-                    return null;
-                for (local i = 0; i < S.BreakCost.Marrow; ++i)
-                    S.removeMaterial("jade");
-                S.migrateBreakthrough(pet);
-                S.petSet(pet, "BreakthroughV2", 1);
-                S.petSet(pet, "Breakthrough", S.petGet(pet, "Breakthrough") + 1);
-                pet.m.Attributes.Stamina += 5;
-                pet.updateCompanion();
-                return "两枚魂玉在铁钵里熔成碧色的浆，顺着骨缝灌进勇士的髓腔。它的骨头发出一阵低沉的鸣响。\n\n（永久行动点 +1、疲劳值上限 +5，已重铸 " + S.petGet(pet, "Breakthrough") + " / " + S.BreakCost.MarrowLimit + " 次）";
-            });
-        if (this.petGet(pet, "JadeShell") == 0)
+        local inscription = key, def = this.Inscriptions[key], done = this.petGet(pet, "Inscribe." + key) != 0;
+        this.craftRow(_screen, { verb = "铭刻", name = def.Name, icon = "skills/pale_inscription_status.png", sub = "魂玉铭刻", kind = "魂玉铭刻 · " + cut + " / " + cap, traits = [{ name = "", desc = def.Desc, bad = false }], cost = this.craftCost(0, 0, 1),
+            need = done ? [] : [{ text = "空余铭刻位", short = "铭刻已满", ok = cut < cap }], state = done ? "已铭刻" : "", off = done ? "已经铭刻" : "" }, function()
         {
-            if (!this.canJadeShell(pet))
-                _screen.Text += "\n\n二阶·不朽玉壳需要勇士至少吞魂 2 次，或导师已飞升。";
-            else if (jade >= this.BreakCost.Shell)
-                this.option(_screen, "二阶·不朽玉壳 · 3 枚魂玉：每场首次受到致命伤害时免死，生命锁定为 20%，清除眩晕、定身、流血，1 回合内受到的伤害 −50%", function()
-                {
-                    if (S.countItems("misc.pale_jade") < S.BreakCost.Shell)
-                        return null;
-                    for (local i = 0; i < S.BreakCost.Shell; ++i)
-                        S.removeMaterial("jade");
-                    S.petSet(pet, "JadeShell", 1);
-                    return "魂玉碾成的碧粉在勇士的骨架外结了一层薄壳，摸上去像冷玉。\n\n（" + pet.m.Name + " 获得【不朽玉壳】）";
-                });
-        }
+            if (S.inscriptionCount(pet) >= S.inscriptionCap() || !S.removeMaterial("jade"))
+                return null;
+            S.petSet(pet, "Inscribe." + inscription, 1);
+            return "你用骨针把魂玉的碎屑一点点刻进勇士的颅骨。碧光沿着刻痕亮了一夜才慢慢沉下去。\n\n（" + pet.m.Name + " 获得铭刻【" + S.Inscriptions[inscription].Name + "】）";
+        });
     }
+    this.craftRow(_screen, { verb = "重铸", name = "玉髓重铸", icon = "skills/pale_jade_undying_status.png", sub = "灵阶一阶 · " + marrow + " / " + limit, kind = "灵阶一阶 · 已重铸 " + marrow + " / " + limit + " 次", traits = [this.craftTrait("每次重铸：行动点 +1，疲劳值上限 +5")],
+        cost = this.craftCost(0, 0, this.BreakCost.Marrow), need = ready, state = marrow >= limit ? "已满" : "", off = marrow >= limit ? "重铸次数已满" : "" }, function()
+    {
+        if (S.petGet(pet, "Breakthrough") >= S.BreakCost.MarrowLimit || S.countItems("misc.pale_jade") < S.BreakCost.Marrow)
+            return null;
+        for (local i = 0; i < S.BreakCost.Marrow; ++i)
+            S.removeMaterial("jade");
+        S.migrateBreakthrough(pet);
+        S.petSet(pet, "BreakthroughV2", 1);
+        S.petSet(pet, "Breakthrough", S.petGet(pet, "Breakthrough") + 1);
+        pet.m.Attributes.Stamina += 5;
+        pet.updateCompanion();
+        return "两枚古代魂玉在铁钵里熔成碧色的浆，顺着骨缝灌进勇士的髓腔。它的骨头发出一阵低沉的鸣响。\n\n（永久行动点 +1、疲劳值上限 +5，已重铸 " + S.petGet(pet, "Breakthrough") + " / " + S.BreakCost.MarrowLimit + " 次）";
+    });
+    this.craftRow(_screen, { verb = "结壳", name = "不朽玉壳", icon = "skills/pale_jade_shell_status.png", sub = "灵阶二阶", kind = "灵阶二阶", traits = [this.craftTrait("免死：每场首次受到致命伤害时，生命锁定为 20%，清除眩晕、定身与流血"), this.craftTrait("玉壳：触发后 1 回合内受到的伤害 −50%")],
+        cost = this.craftCost(0, 0, this.BreakCost.Shell), need = [ready[0], { text = "吞魂 2 次或导师飞升", short = "吞魂不足", ok = this.canJadeShell(pet) }], state = shell ? "已成" : "", off = shell ? "玉壳已成" : "" }, function()
+    {
+        if (S.countItems("misc.pale_jade") < S.BreakCost.Shell)
+            return null;
+        for (local i = 0; i < S.BreakCost.Shell; ++i)
+            S.removeMaterial("jade");
+        S.petSet(pet, "JadeShell", 1);
+        return "魂玉碾成的碧粉在勇士的骨架外结了一层薄壳，摸上去像冷玉。\n\n（" + pet.m.Name + " 获得【不朽玉壳】）";
+    });
 };
 
 // 放出冠军时挂上铭刻与突破效果
@@ -179,7 +158,7 @@ S.LeaderLevel <- 7;
 S.LeaderAuras <- [
     null,
     { Name = "执念共鸣", Desc = "2 格内的友方常驻亡灵共享统领的第 1 个正面亡灵专属特质；已拥有或互斥时改为伤害 +8%。" },
-    { Name = "噬生回流", Desc = "2 格内的友方常驻亡灵与召唤物每击杀一名敌人，击杀者恢复 12 生命、统领恢复 8 生命；范围内常驻亡灵受到的死灵治疗 +25%。" },
+    { Name = "噬生回流", Desc = "2 格内的友方常驻亡灵与召唤物每击杀一名敌人，击杀者恢复 12 点生命值、统领恢复 8 点生命值；范围内常驻亡灵受到的死灵治疗 +25%。" },
     { Name = "死兆导引", Desc = "统领 3 格内被尸弹命中、或处于衰弱术 / 尸毒 / 岁月诅咒的敌人，受到友方亡灵的伤害 +15%，受到尸爆的伤害 +25%。" }
 ];
 S.leaderCap <- @() this.isAscended() ? 5 : 3;
@@ -210,38 +189,22 @@ S.migrateLegacyLeader <- function( _bro )
 
 S.leaderPanel <- function( _event, _screen )
 {
-    local jade = this.countItems("misc.pale_jade");
-    local crowns = ::World.Assets.getMoney();
-    _screen.Text = "把两枚魂玉嵌进一名老练亡灵的胸腔，它就成了亡者队列里的一枚灵核，身边的同类会跟着它的魂火一起燃烧。\n\n"
-        + "册封条件：" + this.LeaderCost + " 枚魂玉 + " + this.LeaderCrownCost + " 克朗，" + this.LeaderLevel + " 级以上常驻亡灵（含无根幽魂，不含锁魂者）。\n"
-        + "统领效果：8 项属性各 +3，生命再 +20。\n"
-        + "数量：全团最多 " + this.leaderCap() + " 名，当前 " + this.leaders().len() + " 名；切换光环需 1 枚魂玉。\n"
-        + "【共通光环】2 格内友方常驻亡灵近战技能 +4、远程技能 +4、近战防御 +3（多名统领不叠加）。\n"
-        + this.resourceLine() + "　资金 " + crowns + " 克朗";
+    local count = this.leaders().len(), cap = this.leaderCap(), aura = [{ name = "统领", desc = "8 项属性各 +3，生命值再 +20", bad = false }, { name = "共通光环", desc = "2 格内友方常驻亡灵近战技能 +4、远程技能 +4、近战防御 +3，多名统领取一份", bad = false }];
     for (local i = 1; i < this.LeaderAuras.len(); ++i)
-        _screen.Text += "\n\n【" + this.LeaderAuras[i].Name + "】" + this.LeaderAuras[i].Desc;
+        aura.push({ name = this.LeaderAuras[i].Name, desc = this.LeaderAuras[i].Desc, bad = false });
+    local units = this.undead().filter(@(_, bro) S.leaderAura(bro) == 0 && bro.getLevel() >= S.LeaderLevel && !S.isSoulbound(bro));
+    this.craftPage(_screen, "册封 " + this.LeaderLevel + " 级以上的常驻亡灵或无根幽魂为统领，每名统领从三种光环里选一种。现有 " + count + " / " + cap + " 名。",
+        units.len() + count == 0 ? "没有 " + this.LeaderLevel + " 级以上的常驻亡灵或无根幽魂。" : "");
     foreach (bro in this.leaders())
     {
-        local leader = bro;
-        _screen.Text += "\n\n统领：" + leader.getName() + "（" + this.LeaderAuras[this.leaderAura(leader)].Name + "）";
-        if (jade >= 1)
-            this.option(_screen, "为 " + leader.getName() + " 切换光环 · 1 枚魂玉", function() { S.PickUnitID = leader.getID(); S.PickValue = "switch"; return "@x_leader_aura"; });
+        local leader = bro, name = this.LeaderAuras[this.leaderAura(leader)].Name;
+        this.unitRow(_screen, leader, { verb = "切换光环", sub = "统领 · " + name, state = "已册封", traits = aura, cost = this.craftCost(0, 0, 1) }, function() { S.PickUnitID = leader.getID(); S.PickValue = "switch"; return "@x_leader_aura"; });
     }
-    if (this.leaders().len() < this.leaderCap())
+    foreach (bro in units)
     {
-        if (jade >= this.LeaderCost && crowns >= this.LeaderCrownCost)
-        {
-            local units = this.undead().filter(@(_, bro) S.leaderAura(bro) == 0 && bro.getLevel() >= S.LeaderLevel && !S.isSoulbound(bro));
-            this.pagedUnits(_screen, units, this.EmbalmPage, function( _bro )
-            {
-                local kindLabel = ("undeadDisplayKindLabel" in S)
-                    ? "，" + S.undeadDisplayKindLabel(_bro)
-                    : (("scourgeRefineKindLabel" in S && "scourgeRefineKind" in S) ? "，" + S.scourgeRefineKindLabel(S.scourgeRefineKind(_bro)) : "");
-                return "册封 " + _bro.getName() + "（" + _bro.getLevel() + " 级" + kindLabel + "）";
-            }, function( bro ) { S.PickUnitID = bro.getID(); S.PickValue = "crown"; return "@x_leader_aura"; });
-        }
-        else if (jade >= this.LeaderCost && crowns < this.LeaderCrownCost)
-            _screen.Text += "\n\n资金不足 " + this.LeaderCrownCost + " 克朗，暂无法册封。";
+        local target = bro;
+        this.unitRow(_screen, target, { verb = "册封", traits = aura, cost = this.craftCost(0, this.LeaderCrownCost, this.LeaderCost), need = [{ text = "空余统领名额", short = "名额已满", ok = count < cap }] },
+            function() { S.PickUnitID = target.getID(); S.PickValue = "crown"; return "@x_leader_aura"; });
     }
 };
 
@@ -250,17 +213,16 @@ S.leaderAuraPanel <- function( _event, _screen )
     local bro = this.findUndeadByID(this.PickUnitID);
     if (bro == null)
     {
-        _screen.Text = "人选已经不在了。";
+        this.craftPage(_screen, "选定统领的光环。", "人选已经不在了。");
         return;
     }
     local crown = this.PickValue == "crown";
-    _screen.Text = "为 " + bro.getName() + " 选定光环。" + (crown ? "（册封消耗 " + this.LeaderCost + " 枚魂玉 + " + this.LeaderCrownCost + " 克朗）" : "（切换消耗 1 枚魂玉）");
+    this.craftPage(_screen, "为 " + bro.getName() + " 选定一种光环。");
     for (local i = 1; i < this.LeaderAuras.len(); ++i)
     {
-        if (!crown && this.leaderAura(bro) == i)
-            continue;
-        local aura = i;
-        this.option(_screen, "【" + this.LeaderAuras[i].Name + "】", function()
+        local aura = i, active = !crown && this.leaderAura(bro) == i;
+        this.craftRow(_screen, { verb = crown ? "册封" : "切换", name = this.LeaderAuras[i].Name, icon = "skills/pale_dead_command.png", sub = "统领光环", kind = "统领光环", traits = [{ name = "", desc = this.LeaderAuras[i].Desc, bad = false }],
+            cost = this.craftCost(0, crown ? this.LeaderCrownCost : 0, crown ? this.LeaderCost : 1), state = active ? "使用中" : "", off = active ? "正在使用这种光环" : "" }, function()
         {
             local cost = crown ? S.LeaderCost : 1;
             if (S.countItems("misc.pale_jade") < cost || (crown && (::World.Assets.getMoney() < S.LeaderCrownCost || S.leaders().len() >= S.leaderCap() || S.leaderAura(bro) != 0)))
@@ -283,7 +245,7 @@ S.leaderAuraPanel <- function( _event, _screen )
                 bro.setHitpoints(::Math.min(bro.getHitpointsMax(), bro.getHitpoints() + 23));
             }
             bro.getFlags().set("PaleLeader", aura);
-            return (crown ? "两枚魂玉被嵌进 " + bro.getName() + " 的胸腔，它的魂火变成了碧色。\n\n（" + bro.getName() + " 成为魂玉统领，光环【" : "统领胸腔里的魂玉换了颜色。\n\n（光环改为【")
+            return (crown ? "两枚古代魂玉被嵌进 " + bro.getName() + " 的胸腔，它的魂火变成了碧色。\n\n（" + bro.getName() + " 成为魂玉统领，光环【" : "统领胸腔里的魂玉换了颜色。\n\n（光环改为【")
                 + S.LeaderAuras[aura].Name + "】）";
         });
     }
@@ -297,19 +259,13 @@ S.limitBreaks <- function( _bro )
 
 S.limitPanel <- function( _event, _screen )
 {
-    local jade = this.countItems("misc.pale_jade");
-    _screen.Text = "锁魂者只带着生前八成的力量回来。用魂玉补上缺掉的那一截残魂，它们还能再往前走一步。\n\n"
-        + "一阶·补魂（1 枚魂玉）：8 项属性各 +3、生命再 +15，获得 1 个特技点。\n"
-        + "二阶·玉魂不灭（2 枚魂玉，需 9 级）：获得 1 个特技点；每场首次被击倒时，若导师在场，以 35% 生命站起。\n"
-        + "佩戴缚魂镣铐且其复起未用掉时：改为 50% 生命站起、恢复 25 疲劳，2 回合内受到的伤害 −50%。\n" + this.resourceLine();
-    foreach (bro in this.undead())
+    local units = this.undead().filter(@(_, bro) S.isSoulbound(bro));
+    this.craftPage(_screen, "用古代魂玉补上锁魂者缺掉的残魂，每名可破限两阶。", units.len() == 0 ? "战团里没有锁魂者。" : "");
+    foreach (bro in units)
     {
-        if (!this.isSoulbound(bro))
-            continue;
-        local unit = bro;
-        local stage = this.limitBreaks(unit);
-        if (stage == 0 && jade >= 1)
-            this.option(_screen, unit.getName() + " · 补魂（1 枚魂玉）", function()
+        local unit = bro, stage = this.limitBreaks(unit);
+        if (stage == 0)
+            this.unitRow(_screen, unit, { verb = "补魂", sub = "一阶 · 补魂", cost = this.craftCost(0, 0, 1), traits = [{ name = "补魂", desc = "8 项属性各 +3，生命值再 +15，获得 1 个特技点", bad = false }] }, function()
             {
                 if (S.limitBreaks(unit) != 0 || !S.removeMaterial("jade"))
                     return null;
@@ -322,8 +278,10 @@ S.limitPanel <- function( _event, _screen )
                 unit.getSkills().update();
                 return "魂玉碎在锁魂者的胸骨上，缺掉的残魂一点点补了回来。\n\n（" + unit.getName() + " 完成补魂）";
             });
-        else if (stage == 1 && jade >= 2 && unit.getLevel() >= 9)
-            this.option(_screen, unit.getName() + " · 玉魂不灭（2 枚魂玉）", function()
+        else
+            this.unitRow(_screen, unit, { verb = "玉魂不灭", sub = "二阶 · 玉魂不灭", cost = this.craftCost(0, 0, 2), need = stage > 1 ? [] : [{ text = "9 级", short = "需 9 级", ok = unit.getLevel() >= 9 }],
+                state = stage > 1 ? "已破限" : "", off = stage > 1 ? "两阶破限都已完成" : "", traits = [{ name = "玉魂不灭", desc = "获得 1 个特技点；每场首次被击倒时，若导师在场，以 35% 生命值站起", bad = false },
+                    { name = "配合镣铐", desc = "佩戴缚魂镣铐且其复起未用掉时，改为以 50% 生命值站起、恢复 25 疲劳，2 回合内受到的伤害 −50%", bad = false }] }, function()
             {
                 if (S.limitBreaks(unit) != 1 || S.countItems("misc.pale_jade") < 2)
                     return null;
@@ -332,10 +290,8 @@ S.limitPanel <- function( _event, _screen )
                 unit.m.PerkPoints += 1;
                 unit.getFlags().set("PaleLimitBreak", 2);
                 unit.getSkills().update();
-                return "两枚魂玉沉进锁魂者的颅腔，它眼里的魂火再也不会被一刀砍灭。\n\n（" + unit.getName() + " 获得【玉魂不灭】）";
+                return "两枚古代魂玉沉进锁魂者的颅腔，它眼里的魂火再也不会被一刀砍灭。\n\n（" + unit.getName() + " 获得【玉魂不灭】）";
             });
-        else if (stage == 1 && unit.getLevel() < 9)
-            _screen.Text += "\n\n" + unit.getName() + " 需要 9 级才能二阶破限。";
     }
 };
 
@@ -350,7 +306,7 @@ S.campPanel = function( _event, _screen )
     if (this.oath() == this.Oath.Champion && this.mainPet() != null)
         this.option(_screen, "魂玉铭刻与灵阶突破", @() "@x_jade_champion");
     if (this.oath() == this.Oath.Scourge && this.undead().len() > 0)
-        this.option(_screen, "册封魂玉统领", function() { S.EmbalmPage = 0; return "@x_leader"; });
+        this.option(_screen, "册封魂玉统领", function() { return "@x_leader"; });
     if (this.oath() == this.Oath.Scourge && this.undead().filter(@(_, bro) S.isSoulbound(bro)).len() > 0)
         this.option(_screen, "锁魂者破限", @() "@x_limit");
     return campPanelJade.call(this, _event, _screen);

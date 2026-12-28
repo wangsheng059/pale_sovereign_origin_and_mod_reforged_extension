@@ -84,7 +84,7 @@ this.pale_crusader_indictment_skill <- ::inherit("scripts/skills/skill", {
                 id = 12,
                 type = "text",
                 icon = "ui/icons/warning.png",
-                text = "[color=" + ::Const.UI.Color.NegativeValue + "]堕圣反噬：施放时额外消耗 12 点疲劳并自损 4 点生命[/color]"
+                text = "[color=" + ::Const.UI.Color.NegativeValue + "]堕圣反噬：施放时额外消耗 12 点疲劳并自损 4 点生命值[/color]"
             });
         }
         return ret;

@@ -61,7 +61,7 @@ this.pale_nether_lance <- ::inherit("scripts/items/weapons/weapon", {
             id = 55,
             type = "text",
             icon = "ui/icons/special.png",
-            text = "骑枪冲锋：每跑 1 格使武器段伤害 +" + M.LanceChargeDmgPerTile + "%、穿甲 +" + M.LanceChargeDirectPerTile + "%、破甲 +" + M.LanceChargeArmorPerTile + "%，武器命中附加「墓森骨寒」"
+            text = "骑枪冲锋：每跑 1 格使武器段伤害 +" + M.LanceChargeDmgPerTile + "%、穿甲伤害比例 +" + M.LanceChargeDirectPerTile + "%、护甲伤害 +" + M.LanceChargeArmorPerTile + "%，武器命中附加「墓森骨寒」"
         });
         ret.push({
             id = 56,

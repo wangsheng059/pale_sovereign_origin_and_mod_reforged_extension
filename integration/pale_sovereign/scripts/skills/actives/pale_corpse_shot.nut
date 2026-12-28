@@ -36,7 +36,7 @@ this.pale_corpse_shot <- ::inherit("scripts/skills/skill", {
         local costNote = freeNow
             ? "解剖师专长生效：本场首次投掷免消耗防腐尸骸（库存 " + s.get("Reserve") + " 点）。"
             : "消耗 1 点防腐尸骸（剩余 " + s.get("Reserve") + " 点）。";
-        ret.push({ id = 10, type = "text", icon = "ui/icons/special.png", text = costNote + "命中时尸体落在受击者脚下，未命中则落在目标格；用「复活死者」复活该尸骸时保持满生命。" });
+        ret.push({ id = 10, type = "text", icon = "ui/icons/special.png", text = costNote + "命中时尸体落在受击者脚下，未命中则落在目标格；用「复活死者」复活这具尸体时保持满生命值。" });
         return ret;
     }
 

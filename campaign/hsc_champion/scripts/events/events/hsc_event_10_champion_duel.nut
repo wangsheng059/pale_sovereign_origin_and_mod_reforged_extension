@@ -497,7 +497,7 @@ this.hsc_event_10_champion_duel <- this.inherit("scripts/events/event", {
 				this.List.push({
 					id = 24,
 					icon = "ui/traits/trait_icon_87.png",
-					text = L("全队活人成员获得「内疚」状态（持续 5 天，决心 -10）", "All living brothers suffer Guilt (5 days, -10 Resolve)")
+					text = L("全队活人成员获得「内疚」状态（持续 5 天，决心 −10）", "All living brothers suffer Guilt (5 days, -10 Resolve)")
 				});
 
 				this.List.push({

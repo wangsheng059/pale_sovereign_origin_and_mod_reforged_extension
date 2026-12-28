@@ -159,7 +159,7 @@ S.uevtHurt <- function( _event, _bro, _pct )
     local loss = ::Math.max(1, ::Math.floor(_bro.getHitpoints() * _pct));
     _bro.setHitpoints(::Math.max(1, _bro.getHitpoints() - loss));
     _event.m.Effects.push({ id = 16, icon = "ui/icons/days_wounded.png",
-        text = _bro.getName() + " 损失 [color=" + ::Const.UI.Color.NegativeEventValue + "]" + loss + "[/color] 点生命" });
+        text = _bro.getName() + " 损失 [color=" + ::Const.UI.Color.NegativeEventValue + "]" + loss + "[/color] 点生命值" });
 };
 
 S.uevtMood <- function( _event, _bro, _good, _reason )
@@ -752,7 +752,7 @@ S.UndeadEvents.ghost_mirror_echo <- {
     },
     Options = [
         {
-            Text = "以一枚幽灵之泪重凝它的灵核。（1 幽灵之泪）",
+            Text = "以一颗幽灵之泪重凝它的灵核。（1 幽灵之泪）",
             Usable = @(_event) S.countItems("misc.rf_geist_tear") >= 1,
             Apply = function( _event )
             {
@@ -1104,7 +1104,7 @@ S.UndeadEvents.ghost_shattered_bell <- {
     },
     Options = [
         {
-            Text = "以一枚幽灵之泪收束失稳的灵核。（1 幽灵之泪）",
+            Text = "以一颗幽灵之泪收束失稳的灵核。（1 幽灵之泪）",
             Usable = @(_event) S.countItems("misc.rf_geist_tear") >= 1,
             Apply = function( _event )
             {
@@ -1258,7 +1258,7 @@ S.UndeadEvents.sb_straining_chains <- {
             }
         },
         {
-            Text = "取一条新的缚魂锁链烙入双层主仆契印。（1 条缚魂锁链）",
+            Text = "取一根新的缚魂锁链烙入双层主仆契印。（1 根缚魂锁链）",
             Usable = @(_event) S.countItems("misc.pale_chain") >= 1,
             Apply = function( _event )
             {

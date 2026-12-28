@@ -10,7 +10,7 @@ this.pale_crusader_redemption_skill <- ::inherit("scripts/skills/skill", {
     {
         this.m.ID = "actives.pale_crusader_redemption";
         this.m.Name = "救赎圣言";
-        this.m.Description = "以圣廷至高圣言抚平重创盟友的伤口：为生命低于 65% 的友军恢复 35–48 点生命值、12 点疲劳并清除流血与中毒（大审判官每场 2 次，红衣主教每场 3 次）。";
+        this.m.Description = "以圣廷至高圣言抚平重创盟友的伤口：为生命值低于 65% 的友军恢复 35–48 点生命值、12 点疲劳并清除流血与中毒（大审判官每场 2 次，红衣主教每场 3 次）。";
         this.m.Icon = "skills/pale_crusader_redemption.png";
         this.m.IconDisabled = "skills/pale_crusader_redemption_sw.png";
         this.m.Overlay = "pale_crusader_redemption";

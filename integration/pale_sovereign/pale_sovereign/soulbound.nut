@@ -93,7 +93,7 @@ S.SoulboundClasses <- {
 };
 S.SoulboundOrder <- ["legion", "knight", "barrow", "hex", "blood"];
 S.SoulboundStatKeys <- ["Hitpoints", "MeleeSkill", "MeleeDefense", "RangedDefense", "Initiative", "Stamina", "RangedSkill", "Bravery"];
-S.SoulboundStatNames <- ["生命", "近战技能", "近战防御", "远程防御", "主动值", "疲劳值", "远程技能", "决心"];
+S.SoulboundStatNames <- ["生命值", "近战技能", "近战防御", "远程防御", "主动值", "疲劳值上限", "远程技能", "决心"];
 S.SoulboundStatMult <- 0.8;
 S.SoulboundBraveryRange <- [85, 105];
 
@@ -153,7 +153,7 @@ S.SoulPerks <- {
     death_ride = { Name = "亡骑冲阵", Icon = "skills/pale_sb_death_ride",
         Description = "每场战斗的第一次攻击伤害 +30%；命中时目标进行难度 −15 的士气检定。" },
     barrow_lord = { Name = "墓穴之主", Icon = "skills/pale_sb_barrow_lord",
-        Description = "每回合开始时恢复 12 点生命。生命每比上限低 10%，造成的伤害 +5%。" },
+        Description = "每回合开始时恢复 12 点生命值。生命值每比上限低 10%，造成的伤害 +5%。" },
     hex_domain = { Name = "禁咒领域", Icon = "skills/pale_sb_hex_domain",
         Description = "每回合开始时，2 格内所有敌人的近战技能、远程技能、决心各 −6，持续到它们下一回合结束。" },
     blood_feast = { Name = "血宴", Icon = "skills/pale_sb_blood_feast",
@@ -161,11 +161,11 @@ S.SoulPerks <- {
     barrow_chant = { Name = "墓穴挽歌", Icon = "skills/pale_sb_barrow_chant",
         Description = "每回合开始时，2 格内的敌人受挽歌影响直到其下一回合结束：士气每低于稳定一级，造成的伤害 −10%。" },
     necro_attune = { Name = "死灵共鸣", Icon = "skills/pale_sb_necro_attune",
-        Description = "在场时，「复活死者」复活的亡灵生命上限 +10（不叠加）。" },
+        Description = "在场时，「复活死者」复活的亡灵最大生命值 +10（不叠加）。" },
     blinding_hex = { Name = "致盲禁咒", Icon = "skills/pale_sb_blinding_hex",
-        Description = "攻击造成至少 1 点生命或护甲伤害后，目标陷入致盲：近战技能、远程技能 −8，持续到其下一回合结束。" },
+        Description = "攻击造成至少 1 点生命值或护甲伤害后，目标陷入致盲：近战技能、远程技能 −8，持续到其下一回合结束。" },
     blood_thirst = { Name = "血之渴", Icon = "skills/pale_sb_blood_thirst",
-        Description = "攻击造成生命伤害时，恢复造成伤害 20% 的生命，单次最多 15 点。" },
+        Description = "攻击造成生命伤害时，恢复造成伤害 20% 的生命值，单次最多 15 点。" },
     night_walker = { Name = "夜行", Icon = "skills/pale_sb_night_walker",
         Description = "夜战时主动值 +20。" }
 };
@@ -647,40 +647,26 @@ S.repairSoulboundRoster <- function()
 
 S.soulboundPanel <- function( _screen )
 {
-    local list = this.soulboundPending();
-    if (list.len() == 0)
-    {
-        _screen.Text = "锁链都已收起，没有等待收编的亡魂。";
-        this.option(_screen, "翻阅亡者账簿", @() "@camp");
-        return;
-    }
-    _screen.Text = "战场上被锁链拴住的亡魂没有散去，它们跟在马车后面，等待导师的裁决。收编后以生前属性的 80% 为基准随机浮动（疲劳值至少 95），并保留 1 个生前特技。"
-        + "\n战团编制　" + ::World.getPlayerRoster().getSize() + " / " + ::World.Assets.getBrothersMax();
+    local list = this.soulboundPending(), size = ::World.getPlayerRoster().getSize(), cap = ::World.Assets.getBrothersMax(), icons = ["health", "melee_skill", "melee_defense", "ranged_defense", "initiative", "fatigue", "ranged_skill", "bravery"];
+    this.craftPage(_screen, "锁魂者以生前属性的 80% 为基准随机浮动，疲劳值上限至少 95，保留 1 个生前特技。战团编制 " + size + " / " + cap + "。", list.len() == 0 ? "没有等待收编的亡魂。" : "");
     foreach (i, rec in list)
     {
-        if (i >= 4)
-            break;
-        local index = i;
-        local entry = rec;
-        local className = entry.Class in this.SoulboundClasses ? this.SoulboundClasses[entry.Class].Name : "?";
-        local stats = "";
+        local index = i, entry = rec, cls = entry.Class in this.SoulboundClasses ? this.SoulboundClasses[entry.Class] : null, title = "锁魂者" + (cls == null ? "" : " · " + cls.Name), stats = [];
         foreach (j, value in entry.Stats)
             if (j < this.SoulboundStatNames.len())
-                stats += (j == 0 ? "" : "　") + this.SoulboundStatNames[j] + " " + value;
-        _screen.Text += "\n\n" + entry.Name + "（" + className + "）\n" + stats
-            + (entry.LegacyName != "" ? "\n生前特技　" + entry.LegacyName : "");
-        this.option(_screen, "收编 " + entry.Name + "（" + className + "）", @() S.recruitSoulbound(index));
+                stats.push({ icon = "ui/icons/" + icons[j] + ".png", name = this.SoulboundStatNames[j], value = value + "" });
+        this.craftRow(_screen, { verb = "收编", name = entry.Name, icon = "ui/backgrounds/pale_sb_" + entry.Class + ".png", sub = title, kind = title, lore = cls == null ? "" : cls.Description, stats = stats,
+            traits = entry.LegacyName != "" ? [{ name = "生前特技", desc = entry.LegacyName, bad = false }] : [], need = [{ text = "名册空位", short = "名册已满", ok = size < cap }] }, @() S.recruitSoulbound(index));
     }
-    if (list.len() > 4)
-        _screen.Text += "\n\n另有 " + (list.len() - 4) + " 名锁魂者排在后面。";
-    this.option(_screen, "放走 " + list[0].Name, @() S.dropSoulbound(0));
-    this.option(_screen, "稍后再决定", @() "@camp");
+    if (list.len() > 0)
+        this.option(_screen, "放走 " + list[0].Name, @() S.dropSoulbound(0));
+    this.option(_screen, list.len() > 0 ? "稍后再决定" : "翻阅亡者账簿", @() "@camp");
 };
 
 // ---------------------------------------------------------------------------
 // 缚魂镣铐
 // ---------------------------------------------------------------------------
-// 固定 1 条缚魂锁链，另从下面七种里任选一种
+// 固定 1 根缚魂锁链，另从下面七种里任选一种
 S.ShackleMaterials <- [
     { ID = "misc.golden_chalice", Name = "黄金餐杯", Count = 1 },
     { ID = "misc.ancient_gold_coins", Name = "古代金币", Count = 1 },
@@ -717,22 +703,19 @@ S.forgeShackle <- function( _material )
         return "材料已经不够了。";
     }
     stash.add(::new(this.ItemDir + "accessory/pale_soul_shackle"));
-    return "你把锁链截成几段，与" + _material.Name + "一同投进营火。熔化的金子渗进链环，冷却后成了一副刻满符文的镣铐。\n\n（消耗 1 条缚魂锁链、" + _material.Count + " 件" + _material.Name + "，获得【缚魂镣铐】）";
+    return "你把锁链截成几段，与" + _material.Name + "一同投进营火。熔化的金子渗进链环，冷却后成了一副刻满符文的镣铐。\n\n（消耗 1 根缚魂锁链、" + _material.Count + " 件" + _material.Name + "，获得【缚魂镣铐】）";
 };
 
 S.shacklePanel <- function( _screen )
 {
-    _screen.Text = "打造缚魂镣铐需要 1 条缚魂锁链，另加下列材料中的一种：黄金餐杯、古代金币、宝石王冠、宝石、蠕龙珍宝各 1 件，金质军阶徽章 2 枚，或纹章戒指 3 枚。\n\n缚魂锁链　" + this.countItems("misc.pale_chain");
-    if (this.canForgeShackle())
+    this.craftPage(_screen, "用 1 根缚魂锁链和任意一种贵重材料打造【缚魂镣铐】。");
+    local traits = [{ name = "缚魂镣铐", desc = "常驻亡灵的饰品，每场首次被击倒时以 30% 生命值站起", bad = false }];
+    foreach (mat in this.ShackleMaterials)
     {
-        foreach (mat in this.shackleMaterialsAvailable())
-        {
-            local material = mat;
-            this.option(_screen, "用 " + material.Count + " 件" + material.Name + "打造（现有 " + this.countItems(material.ID) + "）", @() S.forgeShackle(material));
-        }
+        local material = mat, icon = this.ledgerItemIcon("loot/" + mat.ID.slice(5) + "_item");
+        this.craftRow(_screen, { verb = "打造", name = "用" + material.Name + "打造", icon = icon, sub = material.Count + " 件" + material.Name, kind = "缚魂镣铐", traits = traits,
+            cost = [this.craftChain(1), { icon = icon, name = material.Name, need = material.Count, have = this.countItems(material.ID), tip = "" }] }, @() S.forgeShackle(material));
     }
-    else
-        _screen.Text += "\n\n材料不足，暂时无法打造。";
     this.option(_screen, "翻阅亡者账簿", @() "@camp");
 };
 
@@ -873,7 +856,7 @@ S.refineUndead <- function( _bro )
     local stash = ::World.Assets.getStash();
     local need = 1 + _bro.getItems().getAllItems().len();
     if (stash.getNumberOfEmptySlots() < need)
-        return "仓库需空出 " + need + " 格（存放魂玉与卸下的装备）。";
+        return "仓库需空出 " + need + " 格（存放古代魂玉与卸下的装备）。";
     local name = _bro.getName();
     local level = _bro.getLevel();
     stash.add(::new(this.ItemDir + "misc/pale_jade_item"));
@@ -886,27 +869,20 @@ S.refineUndead <- function( _bro )
 
 S.refinePanel <- function( _screen )
 {
-    _screen.Text = "炼化会把一名常驻亡灵的魂火凝成古代魂玉，躯壳随之化为骨渣，无法挽回。只有 " + this.RefineLevel + " 级以上的常驻亡灵才有足够的魂火。";
-    if ("isRefineWeak" in this && this.isRefineWeak())
+    local weak = "isRefineWeak" in this && this.isRefineWeak(), units = this.canRefine() ? this.refineTargets() : [], empty = "";
+    if (weak)
+        empty = "导师虚弱中，约 " + ::Math.max(1, ::Math.ceil((::World.Flags.getAsFloat("Pale.RefineWeakUntil") - (::World.getTime().Days + ::World.getTime().Hours / 24.0)) * 24.0)) + " 小时后可再次炼化。";
+    else if (units.len() == 0)
+        empty = "没有 " + this.RefineLevel + " 级以上的常驻亡灵。";
+    this.craftPage(_screen, "把 " + this.RefineLevel + " 级以上常驻亡灵的魂火凝成 1 枚古代魂玉，躯壳化为骨渣。", empty);
+    foreach (bro in units)
     {
-        local left = ::Math.max(1, ::Math.ceil((::World.Flags.getAsFloat("Pale.RefineWeakUntil") - (::World.getTime().Days + ::World.getTime().Hours / 24.0)) * 24.0));
-        _screen.Text += "\n\n导师虚弱中，约 " + left + " 小时后可再次炼化。";
-    }
-    else if (!this.canRefine())
-        _screen.Text += "\n\n目前没有达到 " + this.RefineLevel + " 级、可供炼化的常驻亡灵。";
-    else
-    {
-        foreach (i, bro in this.refineTargets())
+        local target = bro;
+        this.unitRow(_screen, target, { verb = "炼化", state = "+1 古代魂玉", warn = "它将永久离开战团，装备放回仓库。" + (this.isAscended() ? "" : "导师虚弱 2 天。") }, function()
         {
-            if (i >= 5)
-                break;
-            local target = bro;
-            this.option(_screen, "炼化 " + target.getName() + "（" + target.getLevel() + " 级）", function()
-            {
-                S.RefineTarget = ::MSU.asWeakTableRef(target);
-                return "@refine_confirm";
-            });
-        }
+            S.RefineTarget = ::MSU.asWeakTableRef(target);
+            return "@refine_confirm";
+        });
     }
     this.option(_screen, "翻阅亡者账簿", @() "@camp");
 };
@@ -928,7 +904,7 @@ S.refineConfirmPanel <- function( _screen )
         + background.m.Name + "　" + target.getLevel() + " 级"
         + (::PaleSovereign.isSoulbound(target) ? "　锁魂者" : "")
         + "\n\n炼化后它将永久离开战团，无法复活或召回。身上的装备会放回仓库，你获得 1 枚古代魂玉。"
-        + (this.isAscended() ? "" : "\n\n注意：抽取魂火会令导师虚弱 2 天（决心与疲劳值上限 −15%），虚弱结束前不能再次炼化。");
+        + (this.isAscended() ? "" : "\n\n抽取魂火会令导师虚弱 2 天（决心与疲劳值上限 −15%），虚弱结束前不能再次炼化。");
     this.option(_screen, "确认炼化 " + target.getName(), function()
     {
         S.RefineTarget = null;

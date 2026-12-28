@@ -138,7 +138,7 @@ F.uiEntrant <- function( m,w,a,n )
 {
     local id=a.getID(), picks=w.Picks, checked=picks.find(id)!=null, b=a.getCurrentProperties();
     local r=this.uiLine(m,"bro."+id,(checked?"✓ ":"")+a.getName(),a.getLevel()+" 级 · "+(M.isMounted(a)?"骑乘":"步战"),
-        "生命　"+a.getHitpoints()+" / "+a.getHitpointsMax()+"\n近战技能　"+b.MeleeSkill+"\n远程技能　"+b.RangedSkill+"\n决心　"+b.Bravery,"teams");
+        "生命值　"+a.getHitpoints()+" / "+a.getHitpointsMax()+"\n近战技能　"+b.MeleeSkill+"\n远程技能　"+b.RangedSkill+"\n决心　"+b.Bravery,"teams");
     this.uiButton(r,checked?"移出队列":"加入队列",function()
     {
         if (F.traveller(id)==null) return false;
@@ -199,7 +199,7 @@ B.order <- function( m,w )
     }
     local status=F.Houses[c.Faction], text="当权派系　"+status+"\n"+(h.State in F.CourtState?F.CourtState[h.State]:"三巢休整")+"\n";
     foreach (k in F.Pools.court) if (k!="") text+="\n"+F.PoolTitles[k]+"　"+F.uiAmount(k,h.Balance[k])+" / "+F.uiAmount(k,h.Cap[k]);
-    text+="\n\n"+(F.hasAdvisor()?"暗洞蝠语者已驻营。夜间我方飞骑滞空消耗额外减 1，毒坊八折，每 5 天获一张加强投网。":"信用度或威慑度达到 90 可请来暗洞蝠语者。");
+    text+="\n\n"+(F.hasAdvisor()?"暗洞蝠语者已驻营。夜间我方飞行骑兵的滞空消耗额外减 1，毒坊八折，每 5 天获一张加强投网。":"信用度或威慑度达到 90 可请来暗洞蝠语者。");
     if (c.Notice!="") text+="\n"+c.Notice;
     local r=F.uiLine(m,"hall","暗影议事厅",status+" · "+(F.submission()?"威慑附庸":"暗夜密约"),text,"advisor");
     r.bars.push(["信用度  "+c.Trust+"　"+F.threshold(c.Trust,[40,50,60,70,80,90]),c.Trust,false]);

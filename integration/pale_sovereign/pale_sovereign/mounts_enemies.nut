@@ -2335,7 +2335,7 @@ M.on("rider.dismounted", function( _context )
     if (_context.State.Mount.ID == "unicorn" && _context.Reason == "destroyed")
     {
         _context.State.NoCorpseDecal <- true;
-        M.log(_context.Actor, "的独角兽化作圣光退回主祭坛，未留尸骸");
+        M.log(_context.Actor, "的独角兽化作圣光退回主祭坛，未留尸体");
     }
 });
 

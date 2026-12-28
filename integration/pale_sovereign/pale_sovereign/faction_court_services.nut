@@ -116,7 +116,7 @@ B.houseService <- function( m,w )
     }
     if (F.canCourt("monopoly","bat"))
     {
-        local row=F.uiLine(m,"bat","夜蝠派","斥候与翼膜","在军情页共享飞骑目击。离开视野后只保留最后一次报告。","party_bat");
+        local row=F.uiLine(m,"bat","夜蝠派","斥候与翼膜","在军情页共享飞行骑兵的目击报告。离开视野后保留最后一次记录。","party_bat");
         F.uiLink(row,"购买翼膜","bazaar",h.UID,h);
         F.uiLink(row,"查看目击","units");
     }

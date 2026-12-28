@@ -150,14 +150,74 @@ S.castleAnvil <- function( _town )
     assets.addMoney(-200);
     assets.addArmorParts(-10);
     flags.set("PaleAnvilAfter", this.worldHours() + this.smithCooldownHours());
-    return "消耗 200 克朗、10 工具和 1 块铜锭，打出一条缚魂锁链。";
+    return "消耗 200 克朗、10 工具和 1 块铜锭，铸出 1 根缚魂锁链。";
+};
+
+// 古堡中庭：每处设施一条，右侧写当前状态
+S.castleHallPanel <- function( _screen, _town )
+{
+    local flags = _town.getFlags(), today = ::World.getTime().Days, news = flags.get("PaleForgeNotice"), immune = flags.getAsInt("PaleRaidImmuneUntil");
+    local due = function( _key, _period )
+    {
+        if (flags.getAsInt(_key) == 0)
+            flags.set(_key, today + _period);
+        return "第 " + flags.getAsInt(_key) + " 天";
+    };
+    local jade = ("castleJadePeriodDays" in this) ? this.castleJadePeriodDays() : 10, salt = ("saltCellarPeriodDays" in this) ? this.saltCellarPeriodDays() : this.SaltCellarPeriodDays;
+    this.craftPage(_screen, "每座古堡使防腐尸骸上限 +30。地窖每 " + jade + " 天凝出 1 枚古代魂玉，下一枚在" + due("PaleJadeDay", jade) + "。"
+        + (immune > today ? "前哨已拔除，第 " + immune + " 天前敌营不会袭扰古堡。" : ""));
+    if (typeof news == "string")
+        this.CraftPage.news = news;
+    foreach (key in ["pale_soul_furnace", "pale_salt_cellar", "pale_mausoleum", "pale_dead_barracks", "pale_sacrifice_pit"])
+    {
+        if (!this.castleHas(_town, key))
+            continue;
+        local data = this.CastleBuildings[key], page = data.Page, sub = "", state = "";
+        if (key == "pale_soul_furnace")
+        {
+            sub = "名器、骨甲、坐骑与骑枪";
+            state = "炉槽 " + this.activeCastleForgeSlots(_town).len() + " / " + this.castleForgeCap(_town);
+        }
+        else if (key == "pale_salt_cellar")
+        {
+            sub = "六种防腐秘仪";
+            state = "矿盐 " + due("PaleSaltDay", salt);
+        }
+        else if (key == "pale_mausoleum")
+        {
+            sub = "寄存候补棺椁";
+            state = "墓室 " + this.castleTombs(_town).len() + " / 3";
+        }
+        else if (key == "pale_dead_barracks")
+            sub = "征召常驻亡灵";
+        else
+        {
+            sub = "俘虏换防腐尸骸或经验";
+            state = "俘虏 " + this.slaughterableCaptives().len() + " 名";
+        }
+        this.craftRow(_screen, { verb = "进入", open = true, name = data.Name, icon = data.Badge, sub = sub, state = state, kind = sub, lore = data.Flavor, traits = [{ name = "用途", desc = data.Effect, bad = false }] }, @() "@" + page);
+    }
+    if (this.castleHas(_town, "pale_soul_anvil"))
+    {
+        local data = this.CastleBuildings.pale_soul_anvil, wait = flags.getAsInt("PaleAnvilAfter") - this.worldHours(), cost = this.craftCost(0, 200);
+        cost.push({ icon = "ui/icons/asset_supplies.png", name = "工具", need = 10, have = ::World.Assets.getArmorParts().tointeger(), tip = "" });
+        cost.push({ icon = this.ledgerItemIcon("trade/copper_ingots_item"), name = "铜锭", need = 1, have = this.countItems("misc.copper_ingots"), tip = "" });
+        this.craftRow(_screen, { verb = "打造", name = data.Name, icon = data.Badge, sub = "铸 1 根缚魂锁链", kind = "缚魂锁链 +1", lore = data.Flavor, traits = [{ name = "用途", desc = data.Effect, bad = false }], cost = cost,
+            need = [{ text = "锻台冷却完毕" + (wait > 0 ? "（还有 " + ::Math.ceil(wait / 24.0).tointeger() + " 天）" : ""), short = "锻台冷却中", ok = wait <= 0 }], time = "立即完成" }, @() S.castleAnvil(_town));
+    }
+    if (!this.castleHas(_town, "pale_dead_barracks") && ("countTombEliteCandidates" in this))
+    {
+        local found = this.countTombEliteCandidates(_town);
+        if (found > 0)
+            this.craftRow(_screen, { verb = "查看", open = true, name = "古冢亡灵候补", icon = "skills/pale_grave_pact_status.png", sub = "从古冢带回的精锐", state = found + " 名", kind = "常驻亡灵", lore = "石棺撬开后，它们一直站在地窖里等候发落。" }, @() "@x_castle_tomb_recruits");
+    }
 };
 
 S.castlePanel <- function( _screen )
 {
     local town = this.castleHere();
     local page = _screen.ID.find("castle_forge") == 0 ? "castle_forge" : _screen.ID;
-    _screen.Text = this.CastleIntro;
+    this.craftPage(_screen, "", "这座古堡还没有这处设施。");
     if (page != "castle")
         foreach (data in this.CastleBuildings)
             if (data.Page == page)
@@ -168,63 +228,25 @@ S.castlePanel <- function( _screen )
         return;
     }
     local flags = town.getFlags();
-    if (flags.get("PaleForgeNotice") != false && flags.get("PaleForgeNotice") != "")
-        _screen.Text += "\n\n" + flags.get("PaleForgeNotice");
-
     switch (_screen.ID)
     {
         case "castle":
-            foreach (key, data in this.CastleBuildings)
-            {
-                if (data.Page == "castle" || !this.castleHas(town, key))
-                    continue;
-                local page = data.Page;
-                this.option(_screen, data.Name, function() { S.EmbalmPage = 0; return "@" + page; });
-            }
-            if (this.castleHas(town, "pale_soul_anvil"))
-                this.option(_screen, "缚魂锻台 · 200 克朗、10 工具、1 块铜锭", @() S.castleAnvil(town));
-            if (!this.castleHas(town, "pale_dead_barracks") && ("countTombEliteCandidates" in this) && this.countTombEliteCandidates(town) > 0)
-                this.option(_screen, "古冢出土亡灵候补（" + this.countTombEliteCandidates(town) + " 名）", function() { S.RecruitPage = 0; return "@x_castle_tomb_recruits"; });
-            _screen.Text += "\n\n每座古堡使防腐尸骸上限 +30（当前上限 " + this.reserveLimit() + "）。";
-            local jadePeriod = ("castleJadePeriodDays" in this) ? this.castleJadePeriodDays() : 10;
-            local saltPeriod = ("saltCellarPeriodDays" in this) ? this.saltCellarPeriodDays() : this.SaltCellarPeriodDays;
-            if (town.getFlags().getAsInt("PaleJadeDay") == 0)
-                town.getFlags().set("PaleJadeDay", ::World.getTime().Days + jadePeriod);
-            local jadeDay = town.getFlags().getAsInt("PaleJadeDay");
-            _screen.Text += "\n\n古堡地窖每 " + jadePeriod + " 天凝出 1 枚古代魂玉" + (jadeDay > 0 ? "，下一枚在战役第 " + jadeDay + " 天。" : "。");
-            if (this.castleHas(town, "pale_salt_cellar"))
-            {
-                if (town.getFlags().getAsInt("PaleSaltDay") == 0)
-                    town.getFlags().set("PaleSaltDay", ::World.getTime().Days + saltPeriod);
-                local saltDay = town.getFlags().getAsInt("PaleSaltDay");
-                _screen.Text += "\n\n盐窖使防腐尸骸上限 +20，每 " + saltPeriod + " 天凝集产出 1 袋矿盐"
-                    + (saltDay > 0 ? "（下一袋在战役第 " + saltDay + " 天）" : "") + "；留在古堡时，每日免费修补常驻亡灵。";
-            }
-            if (this.castleHas(town, "pale_sacrifice_pit"))
-                _screen.Text += "\n\n献祭坑每日自动封存 " + this.SacrificePitDailyCorpse + " 点防腐尸骸；亦可将俘虏投入深坑换取尸骸或导师经验。";
-            local immuneUntil = town.getFlags().getAsInt("PaleRaidImmuneUntil");
-            if (immuneUntil > ::World.getTime().Days)
-                _screen.Text += "\n\n前哨已拔除：古堡在战役第 " + immuneUntil + " 天前免受周边敌营日常袭扰。";
+            this.castleHallPanel(_screen, town);
             break;
         case "castle_tombs":
             if (!this.castleHas(town, "pale_mausoleum"))
                 break;
-            local coffins = this.castleTombs(town);
-            _screen.Text += "\n\n陵寝已停放 " + coffins.len() + " / 3 口棺椁。";
+            local coffins = this.castleTombs(town), spare = ::World.Assets.getStash().getItems().filter(@(_, item) S.isCoffin(item));
+            this.craftPage(_screen, "寄存的棺椁每天恢复 10% 最大生命值并获得 10 经验。墓室 " + coffins.len() + " / 3。", coffins.len() + spare.len() == 0 ? "陵寝空着，仓库里也没有棺椁。" : "");
             foreach (pet in coffins)
             {
                 local coffin = pet;
-                this.option(_screen, "领回 " + coffin.m.Name, @() S.storeCastleCoffin(town, coffin, false));
+                this.craftRow(_screen, this.coffinCard(coffin, { verb = "领回", state = "寄存中" }), @() S.storeCastleCoffin(town, coffin, false));
             }
-            if (coffins.len() < 3)
+            foreach (pet in spare)
             {
-                foreach (pet in ::World.Assets.getStash().getItems())
-                {
-                    if (!this.isCoffin(pet))
-                        continue;
-                    local coffin = pet;
-                    this.option(_screen, "寄存 " + coffin.m.Name, @() S.storeCastleCoffin(town, coffin, true));
-                }
+                local coffin = pet;
+                this.craftRow(_screen, this.coffinCard(coffin, { verb = "寄存", need = [{ text = "空余墓室", short = "墓室已满", ok = coffins.len() < 3 }] }), @() S.storeCastleCoffin(town, coffin, true));
             }
             break;
         case "castle_barracks":
@@ -232,29 +254,26 @@ S.castlePanel <- function( _screen )
                 break;
             local trained = flags.get("PaleBarracksUpgraded") == true;
             this.recruitPoolPanel(_screen, town, 3, trained ? 2 : 0);
+            if (trained)
+                break;
             local upgCost = ::Math.round(1000 * (("masonBuildCostMult" in this) ? this.masonBuildCostMult() : 1.0)).tointeger();
-            if (!trained && ::World.Assets.getMoney() >= upgCost)
-                this.option(_screen, "升级亡者兵营（" + upgCost + " 克朗）", function()
-                {
-                    ::World.Assets.addMoney(-upgCost);
-                    flags.set("PaleBarracksUpgraded", true);
-                    return "此后新征召的亡灵起始等级提高 2 级。";
-                });
+            this.craftRow(_screen, { verb = "升级", name = "升级亡者兵营", icon = "ui/icons/asset_supplies.png", sub = "新兵起始等级 +2", kind = "永久扩建", lore = "此后新征召的亡灵起始等级 +2。", cost = this.craftCost(0, upgCost) }, function()
+            {
+                ::World.Assets.addMoney(-upgCost);
+                flags.set("PaleBarracksUpgraded", true);
+                return "此后新征召的亡灵起始等级提高 2 级。";
+            });
             break;
         case "castle_sacrifice":
             if (!this.castleHas(town, "pale_sacrifice_pit"))
                 break;
-            local captives = this.slaughterableCaptives();
-            local pitGain = this.sacrificeCorpseGain();
-            _screen.Text += "\n\n献祭坑每日自动封存 " + this.SacrificePitDailyCorpse + " 点防腐尸骸。挑选一名仓库里的俘虏推入献祭坑：每名可额外封存 " + pitGain + " 点防腐尸骸" + (pitGain > 2 ? "（含屠夫专长 +1）" : "") + "，或为导师换取 200 点经验。\n" + this.resourceLine();
-            if (captives.len() == 0)
-                _screen.Text += "\n\n仓库里没有可以献祭的俘虏。";
-            else
-                this.pagedUnits(_screen, captives, this.EmbalmPage, @(item) S.captiveLabel(item), function( item )
-                {
-                    S.SacrificeItemID = item.getInstanceID();
-                    return "@x_castle_sacrifice_pick";
-                });
+            local captives = this.slaughterableCaptives(), pitGain = this.sacrificeCorpseGain();
+            this.craftPage(_screen, "每日封存 " + this.SacrificePitDailyCorpse + " 点防腐尸骸。每名俘虏可换 " + pitGain + " 点防腐尸骸" + (pitGain > 2 ? "（含屠夫专长 +1）" : "") + "，或 200 点导师经验。", captives.len() == 0 ? "仓库里没有可以献祭的俘虏。" : "");
+            foreach (captive in captives)
+            {
+                local item = captive;
+                this.craftRow(_screen, this.captiveCard(item, { verb = "押到坑沿" }), function() { S.SacrificeItemID = item.getInstanceID(); return "@x_castle_sacrifice_pick"; });
+            }
             break;
     }
     if (_screen.ID != "castle")
@@ -268,7 +287,7 @@ S.castleSacrificePickPanel <- function( _event, _screen )
     local town = this.castleHere();
     if (town == null || !this.castleHas(town, "pale_sacrifice_pit"))
     {
-        _screen.Text = "这里没有献祭坑。";
+        this.craftPage(_screen, "献祭坑", "这里没有献祭坑。");
         return "fort_pit";
     }
     local target = null;
@@ -280,15 +299,12 @@ S.castleSacrificePickPanel <- function( _event, _screen )
         }
     if (target == null)
     {
-        _screen.Text = "这名俘虏已经不在仓库里了。";
+        this.craftPage(_screen, "献祭坑", "这名俘虏已经不在仓库里了。");
         return "fort_pit";
     }
-    local label = this.captiveLabel(target);
-    _screen.Text = "献祭坑底的泥土泛着暗红。" + label + " 已被押到坑沿，你要怎么处置？\n\n" + this.resourceLine();
-    if (this.get("Reserve") < this.reserveLimit())
-    {
-        local pitGain = this.sacrificeCorpseGain();
-        this.option(_screen, "献祭 " + label + " · 封存 " + pitGain + " 点防腐尸骸", function()
+    local label = this.captiveLabel(target), pitGain = this.sacrificeCorpseGain();
+    this.craftPage(_screen, label + " 已被押到坑沿。");
+    this.craftRow(_screen, { verb = "献祭", name = "封存防腐尸骸", icon = "skills/pale_corpse_shot.png", sub = "防腐尸骸 +" + pitGain, kind = "防腐尸骸 +" + pitGain, need = [this.reserveRoomNeed()] }, function()
         {
             local stash = ::World.Assets.getStash();
             if (stash.getItems().find(target) == null || S.get("Reserve") >= S.reserveLimit())
@@ -300,12 +316,7 @@ S.castleSacrificePickPanel <- function( _event, _screen )
             ::World.State.updateTopbarAssets();
             return "一声闷响落进坑底。盐袋很快合拢，" + label + " 化作了战团的储备。\n\n（防腐尸骸 +" + (S.get("Reserve") - before) + "，现有 " + S.get("Reserve") + " / " + S.reserveLimit() + " 点）";
         });
-    }
-    else
-        _screen.Text += "\n\n防腐尸骸已满，无法献祭换取尸骸。";
-    if (this.chief() != null)
-    {
-        this.option(_screen, "献祭 " + label + " · 导师获得 200 经验", function()
+    this.craftRow(_screen, { verb = "献祭", name = "导师经验", icon = "ui/icons/xp_received.png", sub = "导师经验 +200", kind = "导师经验 +200", need = [{ text = "导师在队中", short = "导师不在", ok = this.chief() != null }] }, function()
         {
             local stash = ::World.Assets.getStash();
             local chief = S.chief();
@@ -316,7 +327,6 @@ S.castleSacrificePickPanel <- function( _event, _screen )
             chief.updateLevel();
             return "幽绿的魂火从坑底卷起，将 " + label + " 最后的生机尽数抽入法杖。\n\n（导师获得 200 经验）";
         });
-    }
     return "fort_pit";
 };
 

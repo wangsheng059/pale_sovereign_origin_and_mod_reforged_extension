@@ -60,7 +60,7 @@
 		Type = ::UPD.EffectType.Active,
 		Description = [
 			"解锁“毁灭一击”（单体）和“毁灭横扫”（前方扇形 3 格，不伤友军）两个技能，两者共用冷却：消耗 " + ::MSU.Text.colorNegative("6") + " 行动点数、" + ::MSU.Text.colorNegative("35") + " 疲劳，每 3 回合可用一次，需要装备双手近战武器。",
-			"本次攻击总伤害 " + ::MSU.Text.colorPositive("+15%") + "，穿甲伤害比例 " + ::MSU.Text.colorPositive("+15%") + "，命中头部几率 " + ::MSU.Text.colorPositive("+15%") + "。",
+			"本次攻击总伤害 " + ::MSU.Text.colorPositive("+15%") + "，穿甲伤害比例 " + ::MSU.Text.colorPositive("+15%") + "，命中头部概率 " + ::MSU.Text.colorPositive("+15%") + "。",
 			"震荡波：至少命中一名敌人后，主目标和它身后 1 格内的所有敌人被震退 1 格，并随机陷入眩晕或踉跄（免疫眩晕的改为踉跄）。"
 		]
 	}]

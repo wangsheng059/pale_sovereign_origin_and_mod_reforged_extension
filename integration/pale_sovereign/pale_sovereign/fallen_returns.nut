@@ -109,25 +109,26 @@ S.returnedSkeleton <- function( source, roster )
 
 S.convertPanel <- function( event, screen )
 {
-    local list = this.pendingList("Convert");
-    screen.Text = "战死的旧日同袍可以带着自己的名字回到队伍。第一次转为行尸，再次阵亡后转为骷髅，此后仍为骷髅。重伤生还者不会被重复转化。\n\n"
-        + "首次转化清除永久伤，等级约为生前的 70%，继承 1 个生前特质，获得【旧日同袍】。后续转化保留等级与已学特技。"
-        + "每人消耗 " + this.ConvertCost.Reserve + " 点防腐尸骸和 1 枚魂玉或 1 条锁链。生前死契首次转化只需 "
-        + this.ConvertCost.Indenture + " 点防腐尸骸。\n" + this.resourceLine();
+    local list = this.pendingList("Convert"), room = [{ text = "名册空位", short = "名册已满", ok = ::World.getPlayerRoster().getSize() < ::World.Assets.getBrothersMax() }];
+    this.craftPage(screen, "战死的同袍先转为行尸，再次阵亡后转为骷髅。", list.len() == 0 ? "没有等待转化的同袍。" : "");
     foreach (i, rec in list)
     {
         if (this.fallenSourcePresent(rec)) continue;
-        local index = i, ticket = rec.DeathTicket;
-        local stage = rec.FallenStage == "" ? 0 : rec.FallenStage.tointeger();
-        local label = rec.Name + "（" + rec.Level + " 级 → " + (stage == 0 ? "行尸" : "骷髅") + "）";
+        local index = i, ticket = rec.DeathTicket, first = rec.FallenStage == "" || rec.FallenStage.tointeger() == 0, form = first ? "行尸" : "骷髅";
+        local traits = first ? [{ name = "旧日同袍", desc = "继承 1 个生前特质，清除永久伤，等级约为生前的 70%", bad = false }] : [{ name = "旧日同袍", desc = "保留等级与已学特技", bad = false }];
+        local row = function( _pay, _cost, _sub )
+        {
+            this.craftRow(screen, { verb = "转化", name = rec.Name, icon = "ui/backgrounds/pale_" + (first ? "zombie" : "skeleton") + ".png", sub = rec.Level + " 级 → " + form + " · " + _sub, kind = rec.Level + " 级 · 转为" + form, traits = traits, cost = _cost, need = room },
+                @() S.convertPending(index, _pay, ticket));
+        }.bindenv(this);
         if (this.splitList(rec.Flags, ";").find("Indenture=1") != null || rec.Flags.find(",Indenture=1") != null)
-            this.option(screen, "转化 " + label + " · " + this.ConvertCost.Indenture + " 点尸骸（生前死契）", @() S.convertPending(index, "indenture", ticket));
+            row("indenture", this.craftCost(this.ConvertCost.Indenture), "生前死契");
         else
         {
-            if (this.countItems("misc.pale_jade") > 0)
-                this.option(screen, "转化 " + label + " · " + this.ConvertCost.Reserve + " 点尸骸 + 1 枚魂玉", @() S.convertPending(index, "jade", ticket));
-            if (this.countItems("misc.pale_chain") > 0)
-                this.option(screen, "转化 " + label + " · " + this.ConvertCost.Reserve + " 点尸骸 + 1 条锁链", @() S.convertPending(index, "chain", ticket));
+            local chain = this.craftCost(this.ConvertCost.Reserve);
+            chain.push(this.craftChain(1));
+            row("jade", this.craftCost(this.ConvertCost.Reserve, 0, 1), "用古代魂玉");
+            row("chain", chain, "用缚魂锁链");
         }
     }
     if (list.len() > 0)

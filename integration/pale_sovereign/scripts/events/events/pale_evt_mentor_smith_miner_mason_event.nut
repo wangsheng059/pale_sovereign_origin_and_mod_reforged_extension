@@ -3,7 +3,7 @@ this.pale_evt_mentor_smith_miner_mason_event <- ::inherit("pale_sovereign/classe
     function create()
     {
         this.m.ID = "event.pale_evt_mentor_smith_miner_mason";
-        this.m.Title = "铁砧上的锁魂链与矿盐窖";
+        this.m.Title = "铁砧上的缚魂锁链与矿盐窖";
         this.m.Cooldown = 32.0 * ::World.getTime().SecondsPerDay;
         this.m.Banner = "evt_mentor_smith_miner.jpg";
         this.initFlightScreens();
@@ -62,7 +62,7 @@ this.pale_evt_mentor_smith_miner_mason_event <- ::inherit("pale_sovereign/classe
 
     function getMainText()
     {
-        return "宿营地角落的随军行炉烧得通红，风箱呼呼作响。出身苦力匠行的【%bro2%】正赤着满是汗灰的臂膀，用长铁钳从炭火里夹出一截锻打成型的黄铜锁魂链坯，铁砧边还码着一木箱色泽青白的高纯岩盐晶块与打磨规整的嵌符青石条。\n\n听见你的脚步停在炉边，他抹了一把额头黑汗，拿铁锤敲了敲发暗的链环直叹气：“大人，凡间木炭火力终归差了一口气！打出来的铁扣锁锁普通行尸还行，真套上飞龙、巨兽那号大家伙的硬骨头，冷热一激就容易崩裂。若是能借您指尖那股不灭冷火往矿盐水里走上一遭淬火，这批链甲包管十年不锈，连带着修补鞍甲的备件也能多打出好几副！”炉膛里的红炭映着他满脸期盼的汗光，风箱余风吹得铁砧旁的盐晶簌簌发亮。";
+        return "宿营地角落的随军行炉烧得通红，风箱呼呼作响。出身苦力匠行的【%bro2%】正赤着满是汗灰的臂膀，用长铁钳从炭火里夹出一截锻打成型的黄铜缚魂锁链坯，铁砧边还码着一木箱色泽青白的高纯岩盐晶块与打磨规整的嵌符青石条。\n\n听见你的脚步停在炉边，他抹了一把额头黑汗，拿铁锤敲了敲发暗的链环直叹气：“大人，凡间木炭火力终归差了一口气！打出来的铁扣锁锁普通行尸还行，真套上飞龙、巨兽那号大家伙的硬骨头，冷热一激就容易崩裂。若是能借您指尖那股不灭冷火往矿盐水里走上一遭淬火，这批链甲包管十年不锈，连带着修补鞍甲的备件也能多打出好几副！”炉膛里的红炭映着他满脸期盼的汗光，风箱余风吹得铁砧旁的盐晶簌簌发亮。";
     }
 
     function onUpdateScore()

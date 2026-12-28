@@ -185,7 +185,7 @@ this.pale_mount_bone_dragon_breath <- ::inherit("scripts/skills/skill", {
             id = 8,
             type = "text",
             icon = "ui/icons/regular_damage.png",
-            text = "造成 " + ::MSU.Text.colorDamage("42 – 58") + " 点基础冥焰伤害" + (::PaleSovereign.Mounts.Traits.of(this.getRider(),"wyvern_boiler_gland")?"，特性另加 5%":"") + "（40% 穿甲，115% 护甲伤害，基础命中 +15%，无视火焰与毒素免疫）"
+            text = "造成 " + ::MSU.Text.colorDamage("42 – 58") + " 点基础冥焰伤害" + (::PaleSovereign.Mounts.Traits.of(this.getRider(),"wyvern_boiler_gland")?"，特性另加 5%":"") + "（穿甲伤害比例 40%，115% 护甲伤害，基础命中 +15%，无视火焰与毒素免疫）"
         });
         ret.push({
             id = 9,

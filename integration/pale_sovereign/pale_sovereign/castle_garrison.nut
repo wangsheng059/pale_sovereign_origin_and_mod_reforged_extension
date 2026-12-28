@@ -87,7 +87,7 @@ S.OverlordTitles <- {
     snow = "霜冢领主"
 };
 
-S.CastleRelicMummyTitle <- "黑金字塔圣王";
+S.CastleRelicMummyTitle <- "黑色金字塔圣王";
 
 // Register dedicated World.Spawn.Troops entries for Pale ally mummies so saves
 // serialize cleanly without ever mutating global Troops.Vampire.
@@ -2244,7 +2244,7 @@ S.buildPatrolCommandScreen <- function( _screen, _event )
             }
             local champTag = champNames.len() > 0 ? ("｜冠军：" + champNames.reduce(@(a, b) a + "、" + b)) : "";
             local stateStr = p.getFlags().get("PalePatrolFollowing") == true
-                ? "随军出征中（每日 1 尸骸 + 300 克朗）"
+                ? "随军出征中（每日 1 防腐尸骸 + 300 克朗）"
                 : (p.getFlags().get("Stronghold_Mercenaries") == true
                     ? "冥卫团奉诏随军中"
                     : (p.getFlags().get("PaleReturning") == true ? "返回" + cName + "归建中" : "沿道巡视领地中"));

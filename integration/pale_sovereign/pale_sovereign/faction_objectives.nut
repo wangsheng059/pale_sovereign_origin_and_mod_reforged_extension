@@ -1,7 +1,7 @@
 local S=::PaleSovereign,F=S.FH;
 F.ObjectiveDefs <- {
     banner=["家族战旗","守军及后续援军各进行一次决心 −15 的士气检定。","fh_staff"],
-    roost=["鹰巢信标","后续飞骑推迟两回合入场。","fh_beacon_north"],
+    roost=["鹰巢信标","后续飞行骑兵推迟两回合入场。","fh_beacon_north"],
     powder=["火药车","迫击炮停止新一轮射击。相邻所有单位承受 15–25 点爆炸伤害。","fh_powder"],
     brood=["育卵巢","阻止大萨满召唤蝠群，后续蝠骑推迟两回合入场。","fh_brood"],
     altar=["圣火主祭坛","圣域不再提供对亡灵的额外伤害。","fh_altar"]

@@ -25,7 +25,7 @@ local function reason(a, mode)
     local st = M.getState(a);
     if (st == null || !st.Riding || st.Record.Dur <= 0) return "已下马";
     if (F.isFlyingMount(st.Mount.ID) != (mode != "ground") || F.isAirborne(a) != (mode != "ground"))
-        return "地骑与空骑须分队，落地飞骑仅可单骑";
+        return "地骑与飞行骑兵要分开编队，落地的飞行骑兵只能单骑冲锋";
     if (mode == "dive" && !F.canDiveChargeThisTurn(a)) return "本回合不可俯冲";
     local sk = a.getSkills().getSkillByID(M.ChargeID);
     if (sk == null || sk.m.SpectralPhase) return "缺少实体冲锋";

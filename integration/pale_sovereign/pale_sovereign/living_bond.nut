@@ -89,7 +89,7 @@ S.LivingCraftDefs <- [
     {
         Key = "anatomist", Name = "解剖师 / 炼金术士", Cap = 1,
         Backgrounds = ["background.anatomist", "background.alchemist"],
-        EffectFn = @(n) "工坊肢体替换/拼装 −1 尸骸；熬制骨髓膏每次 +1 份；天灾每场首次尸弹免费"
+        EffectFn = @(n) "工坊肢体替换/拼装 −1 防腐尸骸；熬制骨髓膏每次 +1 份；天灾每场首次尸弹免费"
     },
     {
         Key = "smith", Name = "铁匠 / 学徒", Cap = 1,
@@ -109,12 +109,12 @@ S.LivingCraftDefs <- [
     {
         Key = "tailor", Name = "裁缝", Cap = 1,
         Backgrounds = ["background.tailor"],
-        EffectFn = @(n) "常驻亡灵每日自动修补 30% 概率免扣尸骸；战地急修消费 −1（最低 1）"
+        EffectFn = @(n) "常驻亡灵每日自动修补 30% 概率免扣防腐尸骸；战地急修消费 −1（最低 1）"
     },
     {
         Key = "historian", Name = "历史学家", Cap = 1,
         Backgrounds = ["background.historian"],
-        EffectFn = @(n) "古代遗址「遗址古藏」额外 +1 枚古代金币且魂玉掉率 +5%；古堡魂炉耗时 5 天 → 4 天"
+        EffectFn = @(n) "古代遗址「遗址古藏」额外 +1 枚古代金币且古代魂玉掉率 +5%；古堡魂炉耗时 5 天 → 4 天"
     },
     {
         Key = "miner", Name = "矿工", Cap = 1,
@@ -124,7 +124,7 @@ S.LivingCraftDefs <- [
     {
         Key = "mason", Name = "石匠", Cap = 1,
         Backgrounds = ["background.mason"],
-        EffectFn = @(n) "修建/升级古堡设施费用 −15%；古堡地窖产魂玉周期缩短为 9 天（原 10 天）"
+        EffectFn = @(n) "修建/升级古堡设施费用 −15%；古堡地窖产古代魂玉周期缩短为 9 天（原 10 天）"
     },
     {
         Key = "peddler", Name = "行商", Cap = 1,
@@ -144,12 +144,12 @@ S.LivingCraftDefs <- [
     {
         Key = "manhunter", Name = "捕奴人", Cap = 1,
         Backgrounds = ["background.manhunter"],
-        EffectFn = @(n) "战中俘虏捕获几率 +5%；免除仓库俘虏暴动与破枷逃跑负面事件"
+        EffectFn = @(n) "战中俘虏捕获概率 +5%；免除仓库俘虏暴动与破枷逃跑负面事件"
     },
     {
         Key = "groom", Name = "马夫 / 商队护卫 / 游牧民", Cap = 1,
         Backgrounds = ["background.caravan_hand", "background.nomad", "background.nomad_ranged", "background.messenger"],
-        EffectFn = @(n) "亡灵坐骑与骨修鞍甲每日修补 30% 概率免扣尸骸；常规坐骑鞍甲修理速度 +25%"
+        EffectFn = @(n) "亡灵坐骑与骨修鞍甲每日修补 30% 概率免扣防腐尸骸；常规坐骑鞍甲修理速度 +25%"
     }
 ];
 
@@ -361,7 +361,7 @@ S.executionerCaptiveLevelBonus <- function()
     return this.hasCraft("executioner") ? 1 : 0;
 };
 
-// 捕奴人：捕获几率 +5%，免除仓库俘虏暴动/逃跑负面事件
+// 捕奴人：捕获概率 +5%，免除仓库俘虏暴动/逃跑负面事件
 S.manhunterCaptureBonus <- function()
 {
     return this.hasCraft("manhunter") ? 5 : 0;
@@ -659,21 +659,19 @@ S.injuredLiving <- function()
 
 S.ritualPanel <- function( _event, _screen )
 {
-    _screen.Text = "有些伤一辈子也好不了。导师可以替愿意的人了结这副残躯，让他换一副不会疼的身体，继续跟着老弟兄们走。\n\n"
-        + "（仅限带永久伤且击杀数大于 " + this.RitualMinKills + " 的活人兄弟。转为低阶常驻亡灵：清除全部永久伤，等级约为生前的 70%，继承 1 个生前特质，获得【旧日同袍】。"
-        + "每名花费 " + this.ConvertCost.Ritual + " 点防腐尸骸，装备放回仓库）\n" + this.resourceLine();
-    if (this.get("Reserve") < this.ConvertCost.Ritual)
-        return;
-    this.pagedUnits(_screen, this.injuredLiving(), this.EmbalmPage,
-        @(bro) bro.getName() + "（" + bro.getLevel() + " 级，击杀 " + S.broKills(bro) + "，永久伤 " + bro.getSkills().query(::Const.SkillType.PermanentInjury).len() + " 处）",
-        function( bro )
+    local units = this.injuredLiving(), stash = ::World.Assets.getStash();
+    this.craftPage(_screen, "带永久伤、击杀数大于 " + this.RitualMinKills + " 的弟兄可以转为低阶常驻亡灵。", units.len() == 0 ? "没有符合条件的弟兄。" : "");
+    foreach (unit in units)
+    {
+        local bro = unit, need = bro.getItems().getAllItems().len(), info = bro.getLevel() + " 级 · 击杀 " + this.broKills(bro) + " · 永久伤 " + bro.getSkills().query(::Const.SkillType.PermanentInjury).len() + " 处";
+        this.craftRow(_screen, { verb = "转化", name = bro.getName(), icon = bro.getBackground().getIcon(), sub = info, kind = info, cost = this.craftCost(this.ConvertCost.Ritual), need = [{ text = "仓库空位 " + need + " 格", short = "仓库已满", ok = stash.getNumberOfEmptySlots() >= need }],
+            traits = [{ name = "旧日同袍", desc = "继承 1 个生前特质，清除全部永久伤，等级约为生前的 70%", bad = false }], warn = "装备放回仓库，生者无法复原。" }, function()
         {
             if (bro == null || ::MSU.isNull(bro) || ::World.getPlayerRoster().getAll().find(bro) == null)
                 return "此人已不在队列之中。";
             if (S.broKills(bro) <= S.RitualMinKills)
                 return "击杀数需超过 " + S.RitualMinKills + "。";
-            local stash = ::World.Assets.getStash();
-            local need = bro.getItems().getAllItems().len();
+            local stash = ::World.Assets.getStash(), need = bro.getItems().getAllItems().len();
             if (stash.getNumberOfEmptySlots() < need)
                 return "仓库需空出 " + need + " 格。";
             if (!S.changeReserve(-S.ConvertCost.Ritual))
@@ -684,6 +682,7 @@ S.ritualPanel <- function( _event, _screen )
             local undead = S.convertToUndead(rec, false);
             return "他躺上油布时没有出声。黑气退去以后，" + undead.getName() + " 坐了起来，不再瘸，也不再咳。\n\n（" + undead.getName() + " 转为常驻亡灵，" + undead.getLevel() + " 级，获得【旧日同袍】）";
         });
+    }
 };
 
 S.addPage("x_convert", "阵亡回收", "soul_muster", @(_event, _screen) S.convertPanel(_event, _screen));
@@ -696,7 +695,7 @@ S.campPanel = function( _event, _screen )
     if (pending > 0)
         this.option(_screen, "阵亡回收（" + pending + "）", @() "@x_convert");
     if (this.oath() != this.Oath.None && this.injuredLiving().len() > 0)
-        this.option(_screen, "生前契约仪式", function() { S.EmbalmPage = 0; return "@x_ritual"; });
+        this.option(_screen, "生前契约仪式", function() { return "@x_ritual"; });
     return campPanelBond.call(this, _event, _screen);
 };
 

@@ -485,7 +485,7 @@ S.queuePostCampLoot <- function( _location )
         if ("hasCraft" in this && this.hasCraft("historian"))
         {
             this.pendingItem("loot/ancient_gold_coins_item");
-            lines.push("· 历史学家辨识密藏：额外古代金币 ×1（古代遗址魂玉掉率 +5%）");
+            lines.push("· 历史学家辨识密藏：额外古代金币 ×1（古代遗址古代魂玉掉率 +5%）");
         }
         if (this.oath() == this.Oath.Scourge)
         {
@@ -549,7 +549,7 @@ S.queuePostCampLoot <- function( _location )
 // Deprecated: ancient ruins now auto-scavenge via post-battle popup events.
 S.inspectAncient <- function( _site )
 {
-    return "古代遗址将在攻破后自动搜刮，无需手动勘察。";
+    return "古代遗址攻破后自动搜刮。";
 };
 
 // 1.6.21 头衔各扩充到 15 个以上；现结合形貌与营地习性各扩充至 32 个

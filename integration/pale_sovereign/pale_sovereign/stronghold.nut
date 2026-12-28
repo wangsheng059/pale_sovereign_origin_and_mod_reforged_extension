@@ -1,24 +1,22 @@
 local S = ::PaleSovereign;
 
 S.CastleBuildings <- {
-    pale_soul_furnace = { Name = "魂炉", Cost = 1500, Icon = "pale_soul_furnace", Page = "castle_forge",
-        Flavor = "炉膛里烧的不是木炭，而是碾碎的骨粉和魂玉残渣，火苗是冷的。", Effect = "提供 11 种古堡独占配方（勇士 10 种 / 天灾 9 种），耗时 5 天（120 小时，离城照常运转），可同时淬炼 1–4 项（随古堡等级提升）。" },
-    pale_salt_cellar = { Name = "盐窖", Cost = 850, Icon = "pale_salt_cellar", Page = "castle",
-        Flavor = "盐桶一直堆到拱顶，腌好的尸骸在这里能放上许多年。", Effect = "防腐尸骸上限 +20，每 5 天产出 1 袋矿盐。在古堡停留时，每天免费修补全体常驻亡灵；可消耗防腐尸骸与矿盐施加防腐秘仪（5 场）。" },
-    pale_soul_anvil = { Name = "缚魂锻台", Cost = 1200, Icon = "pale_soul_anvil", Page = "castle",
-        Flavor = "这座黄铜锻台取自古帝国的刑场，铸在上面的每一环铜链都缠着死者的哀嚎。", Effect = "每 10 天可用 200 克朗、10 工具和 1 块铜锭铸一条缚魂锁链（队里有学徒或铁匠时冷却缩短 2 天）。" },
-    pale_mausoleum = { Name = "勇士陵寝", Cost = 1300, Icon = "pale_mausoleum", Page = "castle_tombs",
-        Flavor = "三座墓室的棺盖上刻着勇士的名字，它们在长眠中也不会停止变强。", Effect = "可寄存 3 口候补棺椁。每口棺椁每日恢复 10% 最大生命值并获得 10 经验。" },
-    pale_dead_barracks = { Name = "亡者兵营", Cost = 1200, Icon = "pale_dead_barracks", Page = "castle_barracks",
-        Flavor = "这里没有床铺，也没有伙房，只有一排排等着被唤起的尸体。", Effect = "从待选名单征召常驻亡灵，每名 3 点防腐尸骸；名单 8 名，每 7 天刷新。古堡升至 3 级及以上后直接刷新中阶常驻亡灵（勇士与天灾路线均生效）。升级兵营需 1000 克朗，之后新兵起始等级 +2。" },
-    pale_sacrifice_pit = { Name = "献祭坑", Cost = 700, Icon = "pale_sacrifice_pit", Page = "castle_sacrifice",
-        Flavor = "坑底的泥土从来没有干过。", Effect = "每日自动产出 2 点防腐尸骸；此外每名俘虏可换取 2 点防腐尸骸，或为导师提供 200 经验。" }
+    pale_soul_furnace = { Name = "魂炉", Cost = 1500, Icon = "pale_soul_furnace", Badge = "skills/pale_soulfire_lock.png", Page = "castle_forge",
+        Flavor = "炉膛里烧的不是木炭，而是碾碎的骨粉和魂玉残渣，火苗是冷的。", Effect = "11 种古堡独占配方（勇士路线 10 种，天灾路线 9 种），每项 5 天，离城照常进行。炉槽 1–4 个，随古堡等级增加。" },
+    pale_salt_cellar = { Name = "盐窖", Cost = 850, Icon = "pale_salt_cellar", Badge = "skills/pale_rite_fumigate.png", Page = "castle",
+        Flavor = "盐桶一直堆到拱顶，腌好的尸骸在这里能放上许多年。", Effect = "防腐尸骸上限 +20，每 5 天产出 1 袋矿盐。停留古堡时每天免费修补全体常驻亡灵，并可施加防腐秘仪（5 场）。" },
+    pale_soul_anvil = { Name = "缚魂锻台", Cost = 1200, Icon = "pale_soul_anvil", Badge = "skills/pale_chain.png", Page = "castle",
+        Flavor = "这座黄铜锻台取自古帝国的刑场，铸在上面的每一环铜链都缠着死者的哀嚎。", Effect = "每 10 天可用 200 克朗、10 工具和 1 块铜锭铸 1 根缚魂锁链。队里有学徒或铁匠时缩短 2 天。" },
+    pale_mausoleum = { Name = "勇士陵寝", Cost = 1300, Icon = "pale_mausoleum", Badge = "skills/pale_barrow_dread_status.png", Page = "castle_tombs",
+        Flavor = "三座墓室的棺盖上刻着勇士的名字，它们在长眠中也不会停止变强。", Effect = "寄存 3 口候补棺椁，每口每天恢复 10% 最大生命值并获得 10 经验。" },
+    pale_dead_barracks = { Name = "亡者兵营", Cost = 1200, Icon = "pale_dead_barracks", Badge = "skills/pale_sb_eternal_legion.png", Page = "castle_barracks",
+        Flavor = "这里没有床铺，也没有伙房，只有一排排等着被唤起的尸体。", Effect = "从 8 人名单里征召常驻亡灵，每名 3 点防腐尸骸，名单每 7 天刷新。古堡 3 级起改为中阶常驻亡灵。花 1000 克朗升级后，新兵起始等级 +2。" },
+    pale_sacrifice_pit = { Name = "献祭坑", Cost = 700, Icon = "pale_sacrifice_pit", Badge = "skills/pale_sb_blood_feast.png", Page = "castle_sacrifice",
+        Flavor = "坑底的泥土从来没有干过。", Effect = "每天产出 2 点防腐尸骸。每名俘虏可换 2 点防腐尸骸，或 200 点导师经验。" }
 };
 
 foreach (definition in S.CastleBuildings)
     definition.Description <- definition.Flavor + definition.Effect;
-
-S.CastleIntro <- "古堡的石门在雾中敞开，铰链发出一声干涩的长鸣。守门的骷髅仍穿着生前那副锈透的鳞甲，听见脚步声便垂下长戟，让出通道。庭院里铺满了从旧墓里撬来的墓碑，碑文一律朝下，被往来的脚步磨得发亮。大厅的长桌旁没有一把椅子，这里的住客从来不需要坐下。墙上挂着从讨伐者手里缴来的旗帜，有几面还沾着没洗掉的血，烛台上燃着掺了骨油的蜡，火光幽绿，照不出任何人的影子。地窖深处隐约传来锻台的敲击声和盐袋落地的闷响，那是亡灵们在替战团日夜干着永远干不完的活计。盗墓贼们一进门就钻进了厨房，那是整座古堡里唯一还烧着寻常炉火的地方，也是唯一闻不到腐味的地方。导师踏上台阶，满堂的魂火都朝着导师的方向低伏下去，像是在迎接它们归来的主人。";
 
 S.isCastle <- function( _town )
 {

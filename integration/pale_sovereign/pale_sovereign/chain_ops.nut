@@ -102,22 +102,12 @@ S.StripSoulCost <- 500;
 
 S.stripSoulPanel <- function( _event, _screen )
 {
-    local pet = this.mainPet();
-    _screen.Text = "锁链缠住勇士体内的一缕残魂，硬生生把它扯出来，腾出位置给更好的灵魂。\n\n（消耗 " + this.StripSoulCost + " 克朗，移除 1 个吞魂特质并返还 1 次吞魂次数。现有 " + ::World.Assets.getMoney() + " 克朗）";
-    if (pet == null)
-        return;
-    if (::World.Assets.getMoney() < this.StripSoulCost)
+    local pet = this.mainPet(), souls = pet == null ? [] : this.petSouls(pet).filter(@(_, i) i != 4);
+    this.craftPage(_screen, "剥离勇士吞下的 1 条魂质，返还 1 次吞魂次数。", souls.len() == 0 ? "勇士身上没有可剥离的魂质。" : "");
+    foreach (species in souls)
     {
-        _screen.Text += "\n\n克朗不足。";
-        return;
-    }
-    foreach (species in this.petSouls(pet))
-    {
-        if (species == 4)
-            continue;
-        local index = species;
-        local soul = this.Souls[species];
-        this.option(_screen, "剥离【" + soul.Name + "】", function()
+        local index = species, soul = this.Souls[species];
+        this.craftRow(_screen, { verb = "剥离", name = soul.Name, icon = soul.Icon + ".png", sub = "吞魂特质", kind = "吞魂特质", traits = [{ name = "剥离后失去", desc = this.stripBBCodeSimple(soul.Desc), bad = true }], cost = this.craftCost(0, this.StripSoulCost) }, function()
         {
             if (S.petGet(pet, "Species." + index) == 0 || ::World.Assets.getMoney() < S.StripSoulCost)
                 return null;
@@ -142,29 +132,17 @@ S.twinPet <- function()
 
 S.twinPanel <- function( _event, _screen )
 {
-    local pet = this.mainPet();
-    local reserve = this.reservePet();
-    local chains = this.countItems("misc.pale_chain");
-    local twin = this.twinPet();
-    local mode = this.get("TwinMode");
-    _screen.Text = "两口棺椁之间缠上一条锁链，候补棺椁里的残魂便能借给勇士，或在勇士倒下时立刻接替它。\n\n"
-        + "【借魂】勇士额外获得候补棺椁的第 1 个吞魂特质，不占吞魂上限。\n【替战】勇士阵亡后，候补棺椁立刻挂上导师的饰品栏，导师可当场放出它接战（每场 1 次）。\n\n"
-        + "锚定消耗 2 条锁链；切换效果或改换候补消耗 1 条。\n" + this.resourceLine();
-    if (pet == null || reserve == null)
-    {
-        _screen.Text += "\n\n需要将勇士的棺椁装在导师饰品栏，并在营地账簿登记 1 口候补棺椁。";
+    local pet = this.mainPet(), reserve = this.reservePet(), twin = this.twinPet(), mode = this.get("TwinMode"), ready = pet != null && reserve != null;
+    this.craftPage(_screen, "首次锚定 2 根缚魂锁链，之后切换效果或改换候补 1 条。" + (twin != null ? "当前锚定：" + twin.m.Name + "（" + (mode == 1 ? "借魂" : "替战") + "）。" : ""),
+        ready ? "" : "先把勇士的棺椁装进导师的饰品栏，再登记 1 口候补棺椁。");
+    if (!ready)
         return;
-    }
-    if (twin != null)
-        _screen.Text += "\n\n当前锚定：" + twin.m.Name + "（" + (mode == 1 ? "借魂" : "替战") + "）";
     foreach (choice in [1, 2])
     {
-        if (twin != null && mode == choice)
-            continue;
-        local value = choice;
-        local cost = twin == null && this.get("TwinID") == 0 ? 2 : 1;
-        if (chains >= cost)
-            this.option(_screen, (value == 1 ? "借魂" : "替战") + " · 锚定 " + reserve.m.Name + "（" + cost + " 条锁链）", function()
+        local value = choice, active = twin != null && mode == choice, cost = twin == null && this.get("TwinID") == 0 ? 2 : 1;
+        this.craftRow(_screen, { verb = "锚定", name = value == 1 ? "借魂" : "替战", icon = value == 1 ? "skills/pale_soul_bind.png" : "skills/pale_summon_skeleton.png", sub = "候补 · " + reserve.m.Name, kind = "双生魂链 · 候补 " + reserve.m.Name, cost = [this.craftChain(cost)],
+            traits = [{ name = "", desc = value == 1 ? "勇士额外获得候补棺椁的第 1 个吞魂特质，这一条单独计算，吞魂上限照旧。" : "勇士阵亡后，候补棺椁立刻挂上导师的饰品栏，导师可当场放出它接战，每场 1 次。", bad = false }],
+            state = active ? "使用中" : "", off = active ? "正在使用这种锚定" : "" }, function()
             {
                 if (S.countItems("misc.pale_chain") < cost)
                     return null;
@@ -676,19 +654,19 @@ S.VictoryHooks.push(function()
 
 S.recallPanel <- function( _event, _screen )
 {
-    local list = this.pendingList("Recall");
-    _screen.Text = "锁链还能够到那几缕没散尽的魂火。现在拘回来，它们能带着生前的一切回到队列里；等下一场仗开打，就来不及了。\n\n"
-        + "（每名消耗 " + this.RecallCost.Chain + " 条缚魂锁链、" + this.RecallCost.Reserve + " 点防腐尸骸。召返者以 10% 生命归队，保留全部成长，装备遗失；获得【裂魂印记】，不可再次召返）\n" + this.resourceLine();
+    local list = this.pendingList("Recall"), cost = [this.craftChain(this.RecallCost.Chain)];
+    cost.extend(this.craftCost(this.RecallCost.Reserve));
+    this.craftPage(_screen, "把阵亡亡灵的魂火拘回来，下一场战斗开始前有效。", list.len() == 0 ? "没有可以召返的残魂。" : "");
     foreach (i, rec in list)
     {
-        local index = i;
-        local entry = rec;
-        this.option(_screen, "召返 " + entry.Name + "（" + entry.Level + " 级）", function()
+        local index = i, entry = rec;
+        this.craftRow(_screen, { verb = "召返", name = entry.Name, icon = "skills/pale_chain.png", sub = entry.Level + " 级", kind = "残魂 · " + entry.Level + " 级", cost = cost, need = [{ text = "名册空位", short = "名册已满", ok = ::World.getPlayerRoster().getSize() < ::World.Assets.getBrothersMax() }],
+            traits = [{ name = "归队", desc = "生命值 10%，保留全部成长，装备遗失", bad = false }, { name = "裂魂印记", desc = "每名亡灵一生只能召返 1 次", bad = true }] }, function()
         {
             local pending = S.pendingList("Recall");
             if (index >= pending.len() || S.countItems("misc.pale_chain") < S.RecallCost.Chain || S.get("Reserve") < S.RecallCost.Reserve
                 || ::World.getPlayerRoster().getSize() >= ::World.Assets.getBrothersMax())
-                return "锁链或尸骸不够，或者名册已满。";
+                return "缚魂锁链或防腐尸骸不够，或者名册已满。";
             S.removeMaterial("chain");
             S.changeReserve(-S.RecallCost.Reserve);
             local rec = pending.remove(index);
@@ -697,7 +675,7 @@ S.recallPanel <- function( _event, _screen )
             bro.getSkills().add(::new("scripts/skills/traits/pale_undead_soul_scar_trait"));
             bro.getSkills().update();
             bro.setHitpointsPct(0.1);
-            return "锁链收紧，那缕魂火被硬生生拖回一副新拼的骨架里。" + bro.getName() + " 晃了晃，重新站进队列。\n\n（" + bro.getName() + " 回到名册，生命 10%，获得【裂魂印记】）";
+            return "锁链收紧，那缕魂火被硬生生拖回一副新拼的骨架里。" + bro.getName() + " 晃了晃，重新站进队列。\n\n（" + bro.getName() + " 回到名册，生命值 10%，获得【裂魂印记】）";
         });
     }
     if (list.len() > 0)
@@ -763,7 +741,7 @@ S.inheritPreview <- function( _actor )
         parts.push("冠军加成");
     local weapon = _actor.getItems().getItemAtSlot(::Const.ItemSlot.Mainhand);
     if (weapon != null && weapon.isItemType(::Const.Items.ItemType.Named))
-        parts.push("具名武器【" + weapon.getName() + "】");
+        parts.push("名器【" + weapon.getName() + "】");
     local text = "";
     foreach (i, part in parts)
         text += (i == 0 ? "" : "、") + part;
@@ -782,7 +760,7 @@ S.hintSoulElite <- function( _actor )
     ::Tactical.EventLog.log("[color=#bcad8c]可缚之魂：[/color]" + ::Const.UI.getColorizedEntityName(_actor)
         + (this.canMarkWithoutLowHP(_actor)
             ? "，导师可直接对其使用「缚魂锁链」。"
-            : "，生命不高于 " + this.markThreshold() + "% 时，导师可对其使用「缚魂锁链」。"));
+            : "，生命值不高于 " + this.markThreshold() + "% 时，导师可对其使用「缚魂锁链」。"));
 };
 
 S.Mod.hook("scripts/entity/tactical/actor", function(q)

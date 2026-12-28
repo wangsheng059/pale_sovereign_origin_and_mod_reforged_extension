@@ -10,7 +10,7 @@ this.sling_heavy_stone_skill <- this.inherit("scripts/skills/actives/sling_stone
 		this.sling_stone_skill.create()
 		this.m.ID = "actives.sling_heavy_stone";
 		this.m.Name = "投掷重石";
-		this.m.Description = "用投石索将一块沉重的石头掷向目标，破坏其护甲并使其茫然。命中时会损伤盾牌。致命一击时有很高几率将敌人砸得粉碎。";
+		this.m.Description = "用投石索将一块沉重的石头掷向目标，破坏其护甲并使其茫然。命中时会损伤盾牌。致命一击时有很高概率将敌人砸得粉碎。";
 		this.m.Icon = "skills/sling_heavy_stone.png";
 		this.m.IconDisabled = "skills/sling_heavy_stone_sw.png";
 		this.m.Overlay = "active_12";
@@ -91,7 +91,7 @@ this.sling_heavy_stone_skill <- this.inherit("scripts/skills/actives/sling_stone
 			id = 7,
 			type = "text",
 			icon = "ui/icons/special.png",
-			text = "有[color=" + this.Const.UI.Color.PositiveValue + "]100%[/color]几率在命中时使目标茫然"
+			text = "有[color=" + this.Const.UI.Color.PositiveValue + "]100%[/color]概率在命中时使目标茫然"
 		});
 		ret.push({
 			id = 7,

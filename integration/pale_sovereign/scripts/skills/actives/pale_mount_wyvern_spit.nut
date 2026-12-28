@@ -169,7 +169,7 @@ this.pale_mount_wyvern_spit <- ::inherit("scripts/skills/skill", {
             id = 8,
             type = "text",
             icon = "ui/icons/regular_damage.png",
-            text = "造成 " + ::MSU.Text.colorDamage(bounds.Min + " – " + bounds.Max) + " 点基础毒液伤害" + (::PaleSovereign.Mounts.Traits.of(this.getRider(),"wyvern_boiler_gland")?"，特性另加 5%":"") + "（32% 穿甲，95% 护甲伤害，基础命中 +10%）"
+            text = "造成 " + ::MSU.Text.colorDamage(bounds.Min + " – " + bounds.Max) + " 点基础毒液伤害" + (::PaleSovereign.Mounts.Traits.of(this.getRider(),"wyvern_boiler_gland")?"，特性另加 5%":"") + "（穿甲伤害比例 32%，95% 护甲伤害，基础命中 +10%）"
         });
         ret.push({
             id = 9,

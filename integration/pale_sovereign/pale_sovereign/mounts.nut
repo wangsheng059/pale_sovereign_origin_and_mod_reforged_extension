@@ -2296,7 +2296,7 @@ M.armorTooltip <- function( _armorID, _value )
         ret.push({ id = 6, type = "text", icon = "ui/icons/fatigue.png", text = cost });
     foreach (text in def.TraitText)
         ret.push({ id = 7, type = "text", icon = "ui/icons/special.png", text = text + (_value <= 0 && !def.BoneRepair ? "（已失效）" : "") });
-    ret.push({ id = 8, type = "text", icon = "ui/icons/special.png", text = "分担身甲磨损，优先承受坐骑伤害。不可融合" });
+    ret.push({ id = 8, type = "text", icon = "ui/icons/special.png", text = "分担骑手身甲磨损，并优先承受坐骑伤害" });
     return ret;
 };
 
@@ -2308,7 +2308,7 @@ M.recordTooltip <- function( _record )
     local ret = [
         { id = 4, type = "progressbar", icon = "ui/icons/health.png", value = _record.Dur, valueMax = _record.DurMax, text = "" + _record.Dur + " / " + _record.DurMax, style = "hitpoints-slim" },
         { id = 5, type = "text", icon = "ui/icons/special.png", text = (def.Undead ? "亡灵" : "活物") + "坐骑　" + family.Name + "　" + def.Tier + " 阶" + (varLabel != "" ? ("　外观：" + varLabel) : "") },
-        { id = 5, type = "text", icon = "ui/icons/rf_reach.png", text = "骑乘触及 +" + family.Reach + "，坐骑分担身体伤害 " + this.shareOf(def.Family, "normal", _record.Mount,_record) + "%" }
+        { id = 5, type = "text", icon = "ui/icons/rf_reach.png", text = "骑乘触及距离 +" + family.Reach + "，坐骑分担身体伤害 " + this.shareOf(def.Family, "normal", _record.Mount,_record) + "%" }
     ];
     if (isChamp)
         ret.push({ id = 5, type = "text", icon = "ui/icons/special.png", text = this.champBloodlineText(_record.Mount, true) });
@@ -2405,7 +2405,7 @@ M.registerPerks <- function()
     local defs = [
         ["Combat", "perk_pale_mounted_combat", "骑战", "ui/perks/pale_mounted_combat", "骑乘时主手近战技能免除 +1 行动点加价，骑兵冲锋冷却 −1 回合（每 2 回合可用一次）；没被包围时近战防御 +3，被 2 名及以上敌人贴身时，骑乘带来的近战防御惩罚减半。"],
         ["Archery", "perk_pale_mounted_archery", "骑射", "ui/perks/pale_mounted_archery", "骑乘时主手远程技能免除 +1 行动点加价，远程命中 +5；本回合离开起点 ≥ 2 格后，第一次弓、弩或投掷攻击伤害 +20%。"],
-        ["Trample", "perk_pale_trample", "践踏", "ui/perks/pale_trample", "冲锋跨过至少 3 格（战猪 2 格）且武器命中时，追加 15–40 点冲击伤害（随坐骑阶位提升，30% 穿甲），身后受阻则茫然 1 回合。冲锋击杀回复 2 行动点。"],
+        ["Trample", "perk_pale_trample", "践踏", "ui/perks/pale_trample", "冲锋跨过至少 3 格（战猪 2 格）且武器命中时，追加 15–40 点冲击伤害（随坐骑阶位提升，穿甲伤害比例 30%），身后受阻则茫然 1 回合。冲锋击杀回复 2 行动点。"],
         ["Wheel", "perk_pale_wheel_about", "回马", "ui/perks/pale_wheel_about", "解锁「回马」：轻骑 3 行动点、坐骑疲劳 18，重骑 4 行动点、坐骑疲劳 22；无视借机攻击脱离 1–2 格至控制区外，下回合结束前下次冲锋按 +1 格计。"],
         ["Hooves", "perk_pale_iron_hooves", "铁蹄冲阵", "ui/perks/pale_iron_hooves", "冲撞计入的实体总质量由 23% 提高至 33%；冲锋可穿 1 格敌方控制区；武器命中令落点邻敌做 −10 士气检定（背冲主目标加深至 −18 / −22）；坐骑耐久上限 +15%，坠马免茫然。"]
     ];

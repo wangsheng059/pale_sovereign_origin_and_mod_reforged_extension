@@ -104,7 +104,7 @@ S.undeadDisplayKindLabel <- function( _bro )
             if (bgName == null || bgName == "")
                 try { bgName = _bro.getBackground().getNameOnly(); } catch (e) { bgName = ""; }
             if (bgName != null && bgName != "")
-                return (tier >= 3 ? "高阶·" : "中阶·") + bgName;
+                return (tier >= 3 ? "高阶 · " : "中阶 · ") + bgName;
         }
     }
     return this.scourgeRefineKindLabel(this.scourgeRefineKind(_bro));
@@ -223,7 +223,7 @@ S.applyScourgeRefine <- function( _bro )
     local nextStage = check.NextStage;
     local props = _bro.getBaseProperties();
     props.Hitpoints += gains.Hitpoints;
-    local statText = "生命上限 +" + gains.Hitpoints;
+    local statText = "最大生命值 +" + gains.Hitpoints;
     if ("MeleeSkill" in gains && gains.MeleeSkill > 0)
     {
         props.MeleeSkill += gains.MeleeSkill;
@@ -259,69 +259,18 @@ S.applyScourgeRefine <- function( _bro )
 
 S.scourgeRefinePanel <- function( _event, _screen )
 {
-    local cost = this.ScourgeRefineCost;
-    local jade = this.countItems("misc.pale_jade");
-    local crowns = ::World.Assets.getMoney();
-    local reserve = this.get("Reserve");
-    local canAfford = jade >= cost.Jade && crowns >= cost.Crowns && reserve >= cost.Reserve;
-
-    _screen.Text = "在天灾军团的防腐工坊中，可用古代魂玉与防腐尸骸逐阶重塑常驻亡灵的筋骨（不含锁魂者），每名最多精炼 " + this.ScourgeRefineMax + " 阶。\n\n"
-        + "（每阶消耗：" + cost.Jade + " 枚古代魂玉 + " + cost.Crowns + " 克朗 + " + cost.Reserve + " 点防腐尸骸；解锁等级：1 阶 5 级 / 2 阶 8 级 / 3 阶 11 级或导师飞升）\n"
-        + "· 常驻行尸：每阶 生命 +10、近攻 +2、近战防御 +2、疲劳 +5；3 阶行动点 7 → 8\n"
-        + "· 常驻骷髅：每阶 生命 +5、近攻 +4、近战防御 +3、疲劳 +4\n"
-        + "· 常驻骷髅弓手：每阶 生命 +5、远攻 +5、近战防御 +2、疲劳 +4\n"
-        + "· 无根幽魂：每阶 生命 +5、近攻 +4、近战防御 +3、疲劳 +4\n\n"
-        + this.resourceLine() + "　资金 " + crowns + " 克朗";
-
-    local ready = [];
-    local needLevel = 0;
-    local maxed = 0;
-    foreach (bro in this.undead())
+    local units = this.undead().filter(@(_, bro) !S.isSoulbound(bro)), cost = this.ScourgeRefineCost, names = { Hitpoints = "生命值", MeleeSkill = "近战技能", RangedSkill = "远程技能", MeleeDefense = "近战防御", Stamina = "疲劳值上限" };
+    this.craftPage(_screen, "用古代魂玉与防腐尸骸逐阶重塑常驻亡灵的筋骨，每名最多 " + this.ScourgeRefineMax + " 阶。", units.len() == 0 ? "没有可精炼的常驻亡灵。" : "");
+    units.sort(@(a, b) b.getLevel() <=> a.getLevel());
+    foreach (unit in units)
     {
-        if (this.isSoulbound(bro))
-            continue;
-        local stage = this.scourgeRefineStage(bro);
-        if (stage >= this.ScourgeRefineMax)
-        {
-            ++maxed;
-            continue;
-        }
-        local check = this.canScourgeRefineUnit(bro);
-        if (check.Ok)
-            ready.push(bro);
-        else
-            ++needLevel;
-    }
-
-    if (!canAfford)
-    {
-        local missing = [];
-        if (jade < cost.Jade) missing.push("古代魂玉不足 " + cost.Jade + " 枚");
-        if (crowns < cost.Crowns) missing.push("资金不足 " + cost.Crowns + " 克朗");
-        if (reserve < cost.Reserve) missing.push("防腐尸骸不足 " + cost.Reserve + " 点");
-        local missingText = "";
-        foreach (i, item in missing)
-            missingText += (i == 0 ? "" : "、") + item;
-        _screen.Text += "\n\n资源不足（" + missingText + "）。";
-    }
-    if (needLevel > 0)
-        _screen.Text += "\n\n另有 " + needLevel + " 名常驻亡灵等级尚不足以开启下一阶精炼。";
-    if (maxed > 0)
-        _screen.Text += "\n\n已有 " + maxed + " 名常驻亡灵完成全部 3 阶精炼。";
-    if (ready.len() == 0 && needLevel == 0 && maxed == 0)
-        _screen.Text += "\n\n当前没有可精炼的常驻亡灵。";
-
-    if (canAfford && ready.len() > 0)
-    {
-        this.pagedUnits(_screen, ready, this.EmbalmPage, function( _bro )
-        {
-            local kindLabel = S.undeadDisplayKindLabel(_bro);
-            local stage = S.scourgeRefineStage(_bro);
-            return "精炼 " + _bro.getName() + "（" + kindLabel + "，" + stage + "→" + (stage + 1) + " 阶，" + _bro.getLevel() + " 级）";
-        }, function( _bro )
-        {
-            return S.applyScourgeRefine(_bro);
-        });
+        local bro = unit, stage = this.scourgeRefineStage(bro), check = this.canScourgeRefineUnit(bro), done = stage >= this.ScourgeRefineMax, kind = this.scourgeRefineKind(bro), gains = this.ScourgeRefineGains[kind], text = "";
+        foreach (key in ["Hitpoints", "MeleeSkill", "RangedSkill", "MeleeDefense", "Stamina"])
+            if (key in gains)
+                text += (text == "" ? "" : "，") + names[key] + " +" + gains[key];
+        local traits = done ? [] : [{ name = "精炼 " + (stage + 1) + " 阶", desc = text + (kind == "zombie" && stage == 2 ? "，行动点 7 → 8" : ""), bad = false }];
+        this.unitRow(_screen, bro, { verb = "精炼", traits = traits, cost = this.craftCost(cost.Reserve, cost.Crowns, cost.Jade), time = "已精炼 " + stage + " / " + this.ScourgeRefineMax + " 阶",
+            need = done ? [] : [{ text = check.ReqLevel + " 级" + (stage == 2 ? "或导师飞升" : ""), short = "需 " + check.ReqLevel + " 级", ok = check.Ok }], state = done ? "已满阶" : "", off = done ? "已完成全部精炼" : "" }, @() S.applyScourgeRefine(bro));
     }
 };
 
@@ -331,6 +280,6 @@ local campPanelScourgeRefine = S.campPanel;
 S.campPanel = function( _event, _screen )
 {
     if (this.oath() == this.Oath.Scourge && this.undead().filter(@(_, bro) !S.isSoulbound(bro)).len() > 0)
-        this.option(_screen, "死灵精炼", function() { S.EmbalmPage = 0; return "@x_scourge_refine"; });
+        this.option(_screen, "死灵精炼", function() { return "@x_scourge_refine"; });
     return campPanelScourgeRefine.call(this, _event, _screen);
 };

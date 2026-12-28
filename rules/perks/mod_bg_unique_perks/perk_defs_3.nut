@@ -13,7 +13,7 @@
 		Description = [
 			"解锁“识骨相人”技能：消耗 " + ::MSU.Text.colorNegative("3") + " 行动点数、" + ::MSU.Text.colorNegative("8") + " 疲劳，目标为 4 格内的一名战团成员（不能选自己）。每场战斗最多 3 人，每人 1 次，效果持续整场战斗。",
 			"按目标天赋星级最高的属性下达指令（星级并列时取基础数值相对更突出的一项）：",
-			"生命 / 疲劳 → 苦行之躯：使用技能与受击产生的疲劳 " + ::MSU.Text.colorPositive("-20%") + "；达库尔信徒每阶受到伤害 " + ::MSU.Text.colorPositive("-2%") + "（最多 -12%）。",
+			"生命 / 疲劳 → 苦行之躯：使用技能与受击产生的疲劳 " + ::MSU.Text.colorPositive("−20%") + "；达库尔信徒每阶受到伤害 " + ::MSU.Text.colorPositive("−2%") + "（最多 −12%）。",
 			"主动值 / 远程技能 / 远程防御 → 无声巡猎：免疫控制区，穿甲伤害比例 " + ::MSU.Text.colorPositive("+8%") + "。",
 			"近战技能 / 近战防御 / 决心 → 血祭处决：攻击时相邻敌人每比相邻友军多 1 名，伤害 " + ::MSU.Text.colorPositive("+5%") + "（最多 +15%）；达库尔信徒造成生命伤害的 " + ::MSU.Text.colorPositive("8%") + " 回复自身生命。"
 		]
@@ -28,7 +28,7 @@
 			"只要你在场上，全体战团成员（包括你自己）按自身的特质和伤势获得：",
 			"愚笨、脑损伤、悲喜无常：士气不会降到崩溃或溃逃；精神攻击的决心检定 " + ::MSU.Text.colorPositive("+20") + "；近战攻击无视目标盾牌提供的近战防御（盾墙额外防御按一半计算）。",
 			"永久伤：每处近战伤害 " + ::MSU.Text.colorPositive("+8%") + "、决心 " + ::MSU.Text.colorPositive("+4") + "，最多 3 处。",
-			"懦夫、畏缩、懦弱、犹豫、不安：本回合用过“等待”后，下一次攻击命中 " + ::MSU.Text.colorPositive("+15") + "、命中头部几率 " + ::MSU.Text.colorPositive("+15%") + "。",
+			"懦夫、畏缩、懦弱、犹豫、不安：本回合用过“等待”后，下一次攻击命中 " + ::MSU.Text.colorPositive("+15") + "、命中头部概率 " + ::MSU.Text.colorPositive("+15%") + "。",
 			"哮喘：每回合疲劳恢复 " + ::MSU.Text.colorPositive("+3") + "。",
 			"近视、夜盲：对 3 格内目标的远程伤害 " + ::MSU.Text.colorPositive("+20%") + "。",
 			"贪婪、急躁、嗜血：每回合第一次击杀回复 " + ::MSU.Text.colorPositive("2") + " 行动点。"

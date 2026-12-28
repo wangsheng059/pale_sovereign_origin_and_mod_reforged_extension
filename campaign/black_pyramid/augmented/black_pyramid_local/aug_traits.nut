@@ -122,7 +122,7 @@
 			id = 61,
 			type = "text",
 			icon = "ui/icons/ranged_skill.png",
-			text = "装备轻型远程武器（轻弩、短弓、猎弓、哥布林弓）时获得[color=" + ::Const.UI.Color.PositiveValue + "]+5远程技能[/color]。"
+			text = "装备轻型远程武器（轻弩、短弓、猎弓、地精弓）时获得[color=" + ::Const.UI.Color.PositiveValue + "]+5远程技能[/color]。"
 		});
 		return ret;
 	}

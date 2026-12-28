@@ -381,13 +381,13 @@ M.registerMount("bone_nag", {
     Name = "骸骨驽马", Family = "horse", Tier = 1, Undead = true, Durability = 35, Value = 600,
     SkeletalPiercingResist = true, Icon = "mounts/pale_mount_bone_nag_70x70.png",
     Description = "勉强拼合起来的枯骨瘦马，动作僵硬却不知疲倦。",
-    TraitText = ["枯骨：坐骑承担的近战穿刺伤害 −50%、远程穿刺伤害 −66%"]
+    TraitText = ["枯骨：近战穿刺伤害 −50%，远程穿刺伤害 −66%"]
 });
 M.registerMount("bone_warhorse", {
     Name = "骸骨战马", Family = "horse", Tier = 2, Undead = true, Durability = 50, Value = 1100,
     SkeletalPiercingResist = true, Icon = "mounts/pale_mount_bone_warhorse_70x70.png",
     Description = "以旧日战马的骸骨重新缀合而成，奔跑时听不见喘息，只有骨节相叩。",
-    TraitText = ["枯骨：坐骑承担的近战穿刺伤害 −50%、远程穿刺伤害 −66%"]
+    TraitText = ["枯骨：近战穿刺伤害 −50%，远程穿刺伤害 −66%"]
 });
 M.registerMount("rotten_warhorse", {
     Name = "腐尸战马", Family = "horse", Tier = 2, Undead = true, Durability = 54, Value = 1000,
@@ -398,23 +398,23 @@ M.registerMount("rotten_warhorse", {
 M.registerMount("hellfire_destrier", {
     Name = "冥火重骑马", Family = "horse", Tier = 3, Undead = true, Durability = 81, Value = 2200,
     SkeletalPiercingResist = true, FactoryArmor = "bone_barding", Icon = "mounts/pale_mount_hellfire_destrier_70x70.png",
-    Description = "肋骨缝隙间跃动着冷冽冥火的高大亡灵战马，出厂即披挂骸骨马甲。",
+    Description = "肋骨缝隙间跃动着冷冽冥火的高大亡灵战马，每次踏地都溅起幽蓝火星。",
     TraitText = [
-        "出厂配甲：首次生成时附带「骸骨马甲」",
-        "枯骨：坐骑承担的近战穿刺伤害 −50%、远程穿刺伤害 −66%",
+        "出厂配甲：附带「骸骨马甲」",
+        "枯骨：近战穿刺伤害 −50%，远程穿刺伤害 −66%",
         "冥火：近战命中骑手身体的敌人受到 10–18 点火焰伤害"
     ]
 });
 M.registerMount("nightmare", {
     Name = "梦魇兽", Family = "horse", Tier = 4, Undead = true, Durability = 127, Value = 3800,
     SkeletalPiercingResist = true, FactoryArmor = "nether_iron_barding", ExtraRam = 26, Icon = "mounts/pale_mount_nightmare_70x70.png",
-    Description = "骸骨战马的最高阶形态，眼窝与四蹄燃烧着摄人心魄的死界幽焰（与异兽梦魇 Alp 及梦魇之魂无关）。",
+    Description = "骸骨战马的最高阶形态，眼窝与四蹄燃烧着摄人心魄的死界幽焰。",
     TraitText = [
-        "出厂配甲：首次生成时附带「冥铁重铠」",
-        "枯骨：坐骑承担的近战穿刺伤害 −50%、远程穿刺伤害 −66%",
-        "噩梦缠身：冲锋命中使目标决心 −15（2 回合），每回合开始强制士气检定（仅刷新时长，无士气与祝圣者免疫）",
-        "夜行：夜战最远冲锋距离 +1，5 格档冲撞伤害 26",
-        "驭主限制：仅 3 阶常驻亡灵、11 级以上锁魂者、导师或尸妖王可骑"
+        "出厂配甲：附带「冥铁重铠」",
+        "枯骨：近战穿刺伤害 −50%，远程穿刺伤害 −66%",
+        "噩梦缠身：冲锋命中使目标决心 −15，每回合开始强制士气检定，持续 2 回合（无士气与祝圣者免疫）",
+        "夜行：夜战冲锋最远 +1 格，5 格冲撞伤害 26",
+        "驭主：3 阶常驻亡灵、11 级以上锁魂者、导师或尸妖王"
     ]
 });
 M.registerMount("rotten_wolf", {
@@ -428,7 +428,7 @@ M.registerMount("undead_direwolf", {
     SkeletalPiercingResist = true, Icon = "mounts/pale_mount_undead_direwolf_70x70.png",
     Description = "高大凶戾的死灵恐狼，利齿间渗出令人血脉凝滞的墓地寒霜。",
     TraitText = [
-        "枯骨：坐骑承担的近战穿刺伤害 −50%、远程穿刺伤害 −66%",
+        "枯骨：近战穿刺伤害 −50%，远程穿刺伤害 −66%",
         "寒牙：「撕咬」命中使目标主动值 −20，持续 1 回合"
     ]
 });
@@ -437,9 +437,9 @@ M.registerMount("frenzied_hellwolf", {
     SkeletalPiercingResist = true, FactoryArmor = "bone_plate_beast_armor", Icon = "mounts/pale_mount_frenzied_hellwolf_70x70.png",
     Description = "在魂炉烈焰中重塑的凶暴冥狼，一旦见血便会顺势扑咬下一个猎物。",
     TraitText = [
-        "出厂配甲：首次生成时附带「骨片兽甲」",
-        "枯骨：坐骑承担的近战穿刺伤害 −50%、远程穿刺伤害 −66%",
-        "狂猎冥牙：冲锋或撕咬击杀敌人后，本回合额外获得 1 次 0 行动点免费撕咬（仍耗疲劳，不可连锁）"
+        "出厂配甲：附带「骨片兽甲」",
+        "枯骨：近战穿刺伤害 −50%，远程穿刺伤害 −66%",
+        "狂猎冥牙：冲锋或撕咬击杀敌人后，本回合可再撕咬 1 次，不耗行动点（每回合限 1 次）"
     ]
 });
 M.registerMount("hellwolf_king", {
@@ -447,9 +447,9 @@ M.registerMount("hellwolf_king", {
     SkeletalPiercingResist = true, FactoryArmor = "bone_plate_beast_armor", PassZones = 1, Icon = "mounts/pale_mount_hellwolf_king_70x70.png",
     Description = "堪比战马体格的冥府巨狼，在刀枪林立的敌阵间隙中肆意纵跃。",
     TraitText = [
-        "出厂配甲：首次生成时附带「骨片兽甲」",
-        "枯骨：坐骑承担的近战穿刺伤害 −50%、远程穿刺伤害 −66%",
-        "狼王突进：冲锋可额外穿过 1 格敌方控制区（与「铁蹄冲阵」叠加为 2 格）"
+        "出厂配甲：附带「骨片兽甲」",
+        "枯骨：近战穿刺伤害 −50%，远程穿刺伤害 −66%",
+        "狼王突进：冲锋可多穿过 1 格敌方控制区（与「铁蹄冲阵」叠加为 2 格）"
     ]
 });
 M.registerMount("rotten_hyena", {
@@ -461,8 +461,8 @@ M.registerMount("rotten_hyena", {
 M.registerMount("frenzied_rotten_hyena", {
     Name = "狂暴腐尸鬣狗", Family = "hyena", Tier = 2, Undead = true, Durability = 49, Value = 1000,
     Icon = "mounts/pale_mount_frenzied_rotten_hyena_70x70.png",
-    Description = "被魂炉死气催至狂躁的巨型腐尸鬣狗，吞食尸骸时连骑手也会受其死气反哺。",
-    TraitText = ["反哺：「食腐」同时为骑手恢复 15 点生命"]
+    Description = "被魂炉死气催至狂躁的巨型腐尸鬣狗，吞食尸体时连骑手也会受其死气反哺。",
+    TraitText = ["反哺：「食腐」同时为骑手恢复 15 点生命值"]
 });
 M.registerMount("rotten_boar", {
     Name = "腐尸战猪", Family = "boar", Tier = 2, Undead = true, Durability = 65, Value = 1000,
@@ -480,27 +480,27 @@ M.registerMount("bone_camel", {
     Name = "骸骨骆驼", Family = "camel", Tier = 1, Undead = true, Durability = 40, Value = 600,
     SkeletalPiercingResist = true, Icon = "mounts/pale_mount_bone_camel_70x70.png",
     Description = "沙海死气拼凑出的枯骨骆驼，行过流沙如履平地，令生马惊惧。",
-    TraitText = ["枯骨：坐骑承担的近战穿刺伤害 −50%、远程穿刺伤害 −66%"]
+    TraitText = ["枯骨：近战穿刺伤害 −50%，远程穿刺伤害 −66%"]
 });
 M.registerMount("bone_war_camel", {
     Name = "骸骨战驼", Family = "camel", Tier = 2, Undead = true, Durability = 55, Value = 1100,
     SkeletalPiercingResist = true, Icon = "mounts/pale_mount_bone_war_camel_70x70.png",
     Description = "高大沉稳的枯骨战驼，肋骨间隙任凭羽箭穿过而难伤筋骨。",
-    TraitText = ["枯骨：坐骑承担的近战穿刺伤害 −50%、远程穿刺伤害 −66%"]
+    TraitText = ["枯骨：近战穿刺伤害 −50%，远程穿刺伤害 −66%"]
 });
 M.registerMount("rotten_spider", {
     Name = "腐尸蛛魔", Family = "spider", Tier = 1, Undead = true, Durability = 33, Value = 500,
     Icon = "mounts/pale_mount_rotten_spider_70x70.png",
     Description = "八足在死气驱动下重新爬行的亡灵蛛魔，能翻越高坡与密林。",
-    TraitText = ["畏火：实际受到火焰伤害时额外损失 5 点坐骑耐久"]
+    TraitText = ["畏火：受到火焰伤害时额外损失 5 点耐久"]
 });
 M.registerMount("undead_spider", {
     Name = "亡灵蛛魔", Family = "spider", Tier = 2, Undead = true, Durability = 40, Value = 1050,
     SkeletalPiercingResist = true, Icon = "mounts/pale_mount_undead_spider_70x70.png",
     Description = "魂炉强化的高阶亡灵蛛魔，每场战斗可喷吐两次黏网封锁敌阵。",
     TraitText = [
-        "枯骨：坐骑承担的近战穿刺伤害 −50%、远程穿刺伤害 −66%",
-        "畏火：实际受到火焰伤害时额外损失 5 点坐骑耐久"
+        "枯骨：近战穿刺伤害 −50%，远程穿刺伤害 −66%",
+        "畏火：受到火焰伤害时额外损失 5 点耐久"
     ]
 });
 M.registerMount("hellhound", {
@@ -508,7 +508,7 @@ M.registerMount("hellhound", {
     SkeletalPiercingResist = true, Icon = "mounts/pale_mount_hellhound_70x70.png",
     Description = "由死界冥犬骸骨重塑的幽冥猎犬，能径直掠过敌方控制区与矛墙直扑后排。",
     TraitText = [
-        "枯骨：坐骑承担的近战穿刺伤害 −50%、远程穿刺伤害 −66%",
+        "枯骨：近战穿刺伤害 −50%，远程穿刺伤害 −66%",
         "幽冥穿行：冲锋无视控制区与矛墙，命中附带「墓森骨寒」"
     ]
 });
@@ -517,20 +517,20 @@ M.registerMount("necroserpent", {
     SkeletalPiercingResist = true, Icon = "mounts/pale_mount_necroserpent_70x70.png",
     Description = "以黑曜骨片与古沙冢亡灵大蛇重塑的巨型蛇骑，兜帽展张时透出森寒冥光，游弋沙地与乱石如履平地。",
     TraitText = [
-        "枯骨：坐骑承担的近战穿刺伤害 −50%、远程穿刺伤害 −66%",
+        "枯骨：近战穿刺伤害 −50%，远程穿刺伤害 −66%",
         "沙岩游行：沙地与崎岖地形按平地计移动消耗",
-        "毒牙突咬：3 行动点 / 坐骑 12 疲劳，1–2 格造成 35–55 伤害并施加 2 回合「冥蛇蚀毒」"
+        "毒牙突咬：3 行动点、坐骑疲劳 12，射程 1–2 格，造成 35–55 点伤害并施加 2 回合「冥蛇蚀毒」"
     ]
 });
 M.registerMount("gilded_necroserpent", {
     Name = "鎏金墓蛇", Family = "serpent", Tier = 3, Undead = true, Durability = 100, Value = 2400,
     SkeletalPiercingResist = true, FactoryArmor = "bone_scale_serpent_armor", Icon = "mounts/pale_mount_gilded_necroserpent_70x70.png",
-    Description = "在魂炉烈焰中镀上古墓暗金与绿松石徽纹的高阶亡灵大蛇，出厂即覆挂骨鳞蛇甲，威压堪比古代沙冢卫队座驾。",
+    Description = "在魂炉烈焰中镀上古墓暗金与绿松石徽纹的高阶亡灵大蛇，威压堪比古代沙冢卫队座驾。",
     TraitText = [
-        "出厂配甲：首次生成时附带「骨鳞蛇甲」",
-        "枯骨：坐骑承担的近战穿刺伤害 −50%、远程穿刺伤害 −66%",
+        "出厂配甲：附带「骨鳞蛇甲」",
+        "枯骨：近战穿刺伤害 −50%，远程穿刺伤害 −66%",
         "沙岩游行：沙地与崎岖地形按平地计移动消耗",
-        "毒牙突咬：3 行动点 / 坐骑 12 疲劳，1–2 格造成 45–65 伤害并施加 2 回合「冥蛇蚀毒」"
+        "毒牙突咬：3 行动点、坐骑疲劳 12，射程 1–2 格，造成 45–65 点伤害并施加 2 回合「冥蛇蚀毒」"
     ]
 });
 
@@ -545,27 +545,27 @@ M.registerMount("warhorse", {
     Name = "军马", Family = "horse", Tier = 2, Undead = false, Durability = 59, Value = 800,
     NoDaze = true, Icon = "mounts/pale_mount_warhorse_70x70.png",
     Description = "受过战阵训练的坐骑，听得懂号角，也不怕刀剑相击的声响。",
-    TraitText = ["训练有素：坠马时不陷入「茫然」"]
+    TraitText = ["训练有素：坠马时免疫「茫然」"]
 });
 M.registerMount("knight_warhorse", {
     Name = "骑士战马", Family = "horse", Tier = 3, Undead = false, Durability = 95, Value = 1600,
     NoDaze = true, KeepAP = true, Icon = "mounts/pale_mount_knight_warhorse_70x70.png",
     Description = "领主马厩里精心挑选的高大战马，足以驮着全身板甲的骑士冲锋。",
-    TraitText = ["驯熟：坠马时不陷入「茫然」，且骑手保留剩余行动点"]
+    TraitText = ["驯熟：坠马时免疫「茫然」，骑手保留剩余行动点"]
 });
 M.registerMount("sanctum_warhorse", {
     Name = "圣廷战马", Family = "horse", Tier = 3, Undead = false, Consecrated = true, Durability = 95, Value = 1800,
     Icon = "mounts/pale_mount_sanctum_warhorse_70x70.png",
     Description = "沐浴过圣廷净世祝圣仪式的白色骏马，周身散溢着令亡灵畏缩的微光。",
-    TraitText = ["圣教祝圣：亡灵与亡灵法师不可骑乘，须缚骨转化", "圣辉：相邻亡灵的近战技能 −5"]
+    TraitText = ["圣教祝圣：排斥亡灵与亡灵法师，可缚骨转化", "圣辉：相邻亡灵的近战技能 −5"]
 });
 M.registerMount("unicorn", {
     Name = "独角兽", Family = "horse", Tier = 4, Undead = false, Consecrated = true, Durability = 150, Value = 3600,
     FactoryArmor = "blessed_barding", Icon = "mounts/pale_mount_unicorn_70x70.png",
     Description = "圣廷大团长所骑乘的传奇净世圣兽，额间螺旋圣角足以涤荡一切污秽死气。",
     TraitText = [
-        "圣教祝圣：亡灵与亡灵法师不可骑乘，须缚骨转化为「梦魇兽」",
-        "出厂配甲：首次生成时附带「祝圣马铠」",
+        "圣教祝圣：排斥亡灵与亡灵法师，缚骨后转化为「梦魇兽」",
+        "出厂配甲：附带「祝圣马铠」",
         "圣角净化：回合开始时清除自身及 1 名相邻友军各 1 项负面状态",
         "圣辉冲锋：冲锋落点 1 格内亡灵近战技能 −10（1 回合）"
     ]
@@ -579,7 +579,7 @@ M.registerMount("war_boar", {
 M.registerMount("ironmane_boar", {
     Name = "铁鬃战猪", Family = "boar", Tier = 3, Undead = false, Durability = 118, Value = 1700,
     Icon = "mounts/pale_mount_ironmane_boar_70x70.png",
-    Description = "兽人军阀坐下的庞然巨猪，受伤越重越是狂怒难当。",
+    Description = "兽人军阀座下的庞然巨猪，受伤越重越是狂怒难当。",
     TraitText = ["垂死狂怒：坐骑耐久低于 50% 时，骑手近战伤害 +10%"]
 });
 M.registerMount("camel", {
@@ -610,7 +610,7 @@ M.registerMount("frenzied_direwolf", {
     Name = "狂暴恐狼", Family = "wolf", Tier = 3, Undead = false, Durability = 80, Value = 1450,
     Icon = "mounts/pale_mount_frenzied_direwolf_70x70.png",
     Description = "百战余生的凶暴恐狼坐骑，凶性难驯却能在瞬息间连续撕咬猎物。",
-    TraitText = ["狂猎：「撕咬」每回合可使用 2 次（每次仍耗 3 行动点）"]
+    TraitText = ["狂猎：「撕咬」每回合可使用 2 次"]
 });
 M.registerMount("tamed_hyena", {
     Name = "驯化鬣狗", Family = "hyena", Tier = 1, Undead = false, Durability = 35, Value = 300,
@@ -628,7 +628,7 @@ M.registerMount("spider", {
     Name = "蛛魔", Family = "spider", Tier = 1, Undead = false, Durability = 35, Value = 320,
     Icon = "mounts/pale_mount_spider_70x70.png",
     Description = "被地精套上缰绳的巨型织网蛛魔，善于在密林与高坡间吐网猎敌。",
-    TraitText = ["畏火：实际受到火焰伤害时额外损失 5 点坐骑耐久"]
+    TraitText = ["畏火：受到火焰伤害时额外损失 5 点耐久"]
 });
 M.registerMount("venomfang_spider", {
     Name = "毒牙蛛魔", Family = "spider", Tier = 2, Undead = false, Durability = 47, Value = 820,
@@ -636,7 +636,7 @@ M.registerMount("venomfang_spider", {
     Description = "毒腺充盈的高阶织网蛛魔，喷出的黏网间混杂着致命毒液。",
     TraitText = [
         "毒牙：「吐网」定住的目标同时感染蛛毒",
-        "畏火：实际受到火焰伤害时额外损失 5 点坐骑耐久"
+        "畏火：受到火焰伤害时额外损失 5 点耐久"
     ]
 });
 M.registerMount("serpent_mount", {
@@ -645,7 +645,7 @@ M.registerMount("serpent_mount", {
     Description = "被南方城邦精锐与荒漠游牧头目驯服的巨型荒漠毒蛇，体格粗壮矫健，穿梭沙丘与乱石毫不减速。",
     TraitText = [
         "沙岩游行：沙地与崎岖地形按平地计移动消耗",
-        "毒牙突咬：3 行动点 / 坐骑 12 疲劳，1–2 格造成 35–55 伤害并施加 2 回合「冥蛇蚀毒」"
+        "毒牙突咬：3 行动点、坐骑疲劳 12，射程 1–2 格，造成 35–55 点伤害并施加 2 回合「冥蛇蚀毒」"
     ]
 });
 
@@ -669,20 +669,20 @@ M.registerArmor("knight_barding", {
 M.registerArmor("blessed_barding", {
     Name = "祝圣马铠", Families = ["horse"], Class = "heavy", Armor = 150, MinTier = 3, Consecrated = true, Value = 2420,
     Icon = "mounts/armor/pale_marmor_blessed_barding.png",
-    Description = "刻满净世圣徽的精钢重马铠，圣光令亡灵坐骑无法近身，只能在古堡魂炉中堕圣重铸。",
-    TraitText = ["圣徽护佑：鞍甲有效时骑手决心 +10", "圣教祝圣：亡灵坐骑不可披挂"]
+    Description = "刻满净世圣徽的精钢重马铠，圣光灼得亡灵坐骑不敢近身。可在古堡 3 级魂炉中堕圣重铸为「冥铁重铠」。",
+    TraitText = ["圣徽护佑：鞍甲有效时骑手决心 +10", "圣教祝圣：只能给活坐骑披挂"]
 });
 M.registerArmor("bone_barding", {
     Name = "骸骨马甲", Families = ["horse"], Class = "medium", Armor = 65, MinTier = 2, UndeadOnly = true, BoneRepair = true, Value = 570,
     Icon = "mounts/armor/pale_marmor_bone_barding.png",
     Description = "由肋骨与肩胛叠缀成的马甲，只有不会疼痛的亡灵战马才肯披上。",
-    TraitText = ["骨修：装在亡灵坐骑上时由每日防腐顺带修复，不耗工具"]
+    TraitText = ["骨修：装在亡灵坐骑上时随每日防腐自动修复"]
 });
 M.registerArmor("nether_iron_barding", {
     Name = "冥铁重铠", Families = ["horse"], Class = "heavy", Armor = 160, MinTier = 3, UndeadOnly = true, BoneRepair = true,
     BlocksSpears = true, Value = 1450, Icon = "mounts/armor/pale_marmor_nether_iron_barding.png",
-    Description = "以魂炉冥铁与兽骨叠铸的森寒重铠，兼具挡矛之坚与骨修之便。",
-    TraitText = ["挡矛：冲锋时被矛墙或迎刺命中的伤害 −25%", "骨修：装在亡灵坐骑上时由每日防腐顺带修复，不耗工具"]
+    Description = "以魂炉冥铁与兽骨叠铸的森寒重铠，胸甲正中压着一道死灵铭文。",
+    TraitText = ["挡矛：冲锋时被矛墙或迎刺命中的伤害 −25%", "骨修：装在亡灵坐骑上时随每日防腐自动修复"]
 });
 M.registerArmor("leather_beast_armor", {
     Name = "皮革兽甲", Families = ["wolf", "hyena", "hellhound"], Class = "light", Armor = 35, MinTier = 1, Value = 230,
@@ -693,13 +693,13 @@ M.registerArmor("spiked_beast_armor", {
     Name = "刺钉兽甲", Families = ["wolf", "hyena", "hellhound"], Class = "light", Armor = 30, MinTier = 1,
     PullThreshold = 25, PullLoss = 5, Value = 200, Icon = "mounts/armor/pale_marmor_spiked_beast.png",
     Description = "钉满倒刺与铁环的轻兽甲，令敌方长钩难以拉动坐骑。",
-    TraitText = ["防抓：被钩拉或击退时坐骑只损 5 耐久，坠马门槛降至 25%"]
+    TraitText = ["防抓：被钩拉或击退时坐骑只损 5 点耐久，坠马门槛降至 25%"]
 });
 M.registerArmor("bone_plate_beast_armor", {
     Name = "骨片兽甲", Families = ["wolf", "hyena", "hellhound"], Class = "medium", Armor = 60, MinTier = 2,
     BoneRepair = false, BoneRepairIfUndead = true, Value = 530, Icon = "mounts/armor/pale_marmor_bone_plate_beast.png",
     Description = "紧密拼合的硬骨片护甲，护住狼犬与鬣狗的颈腹要害。",
-    TraitText = ["骨修（亡灵）：装在亡灵坐骑上时走每日防腐，装在活物坐骑上时按工具修理"]
+    TraitText = ["骨修：装在亡灵坐骑上时随每日防腐自动修复，装在活坐骑上时用工具修理"]
 });
 M.registerArmor("crude_boar_armor", {
     Name = "粗铁猪铠", Families = ["boar"], Class = "medium", Armor = 80, MinTier = 2, Value = 1280,
@@ -710,36 +710,36 @@ M.registerArmor("ironmane_boar_armor", {
     Name = "铁鬃重铠", Families = ["boar"], Class = "heavy", Armor = 170, MinTier = 3,
     ChargeRange = 0, Value = 2860, Icon = "mounts/armor/pale_marmor_ironmane_boar.png",
     Description = "覆满獠牙铁板与撞角的巨型战猪重铠，令战猪全速碾撞时更具毁灭性。",
-    TraitText = ["负重：鞍甲有效时不减少最远冲锋距离", "猛撞：战猪冲锋撞停目标时额外造成 20–35 点冲击伤害"]
+    TraitText = ["全距：鞍甲有效时保持最远冲锋距离", "猛撞：战猪冲锋撞停目标时额外造成 20–35 点冲击伤害"]
 });
 M.registerArmor("carpet_saddle", {
     Name = "织毯鞍衣", Families = ["camel"], Class = "light", Armor = 40, MinTier = 1,
     ChargeFatigue = -2, Value = 480, Icon = "mounts/armor/pale_marmor_carpet_saddle.png",
-    Description = "南方巧匠以厚实绒毯与软革缝制的华丽鞍衣，大幅减轻冲锋时的颠簸耗力。",
+    Description = "南方巧匠以厚实绒毯与软革缝制的华丽鞍衣，冲锋时坐得更稳。",
     TraitText = ["稳鞍：鞍甲有效时冲锋疲劳消耗 −2"]
 });
 M.registerArmor("scale_camel_barding", {
     Name = "鳞甲驼铠", Families = ["camel"], Class = "medium", Armor = 75, MinTier = 2, Value = 1200,
     Icon = "mounts/armor/pale_marmor_scale_camel.png",
-    Description = "南方城邦制式青铜鳞甲驼铠，为高大战驼提供稳固防护，不削弱惊马威慑。"
+    Description = "南方城邦制式青铜鳞甲驼铠，甲片间隙垂着铜铃，走动时叮当作响。"
 });
 M.registerArmor("spider_carapace", {
     Name = "蛛甲壳片", Families = ["spider"], Class = "medium", Armor = 50, MinTier = 2,
     BoneRepair = false, BoneRepairIfUndead = true, Value = 440, Icon = "mounts/armor/pale_marmor_spider_carapace.png",
-    Description = "贴合蛛魔节肢与甲壳的轻巧骨甲片，丝毫不阻碍攀爬与全地形穿行。",
-    TraitText = ["轻巧贴合：不影响蛛魔全地形移动", "骨修（亡灵）：装在亡灵蛛魔上时走每日防腐，活物蛛魔按工具修理"]
+    Description = "贴合蛛魔节肢与甲壳的轻巧骨甲片，攀爬高坡时仍能随关节开合。",
+    TraitText = ["轻巧贴合：保留蛛魔全地形移动", "骨修：装在亡灵蛛魔上时随每日防腐自动修复，装在活蛛魔上时用工具修理"]
 });
 M.registerArmor("bone_scale_serpent_armor", {
     Name = "骨鳞蛇甲", Families = ["serpent"], Class = "medium", Armor = 75, MinTier = 2,
     UndeadOnly = false, BoneRepair = false, BoneRepairIfUndead = true, Value = 650, Icon = "mounts/armor/pale_marmor_bone_scale_serpent.png",
-    Description = "以打磨过的兽骨鳞片与青铜扣环串联而成的蛇颈蛇腹护甲，南方行刑官与墓地骑士皆乐于披挂。",
-    TraitText = ["骨修（亡灵）：装在亡灵大蛇上时走每日防腐，装在活物大蛇上时按工具修理"]
+    Description = "以打磨过的兽骨鳞片与青铜扣环串联而成的蛇颈蛇腹护甲，南方行刑官与墓地骑士都爱用它。",
+    TraitText = ["骨修：装在亡灵大蛇上时随每日防腐自动修复，装在活大蛇上时用工具修理"]
 });
 M.registerArmor("nether_gold_serpent_armor", {
     Name = "冥金圣棺蛇铠", Families = ["serpent"], Class = "heavy", Armor = 155, MinTier = 3,
     UndeadOnly = true, BoneRepair = true, BlocksSpears = true, ChargeRange = 0, Value = 1550, Icon = "mounts/armor/pale_marmor_nether_gold_serpent.png",
-    Description = "以魂炉冥金与古沙冢圣棺护板重铸的巨蛇重铠，既能抵御枪林迎刺，又不阻碍巨蛇全距扑击。",
-    TraitText = ["负重：鞍甲有效时不减少最远冲锋距离", "挡矛：冲锋时被矛墙或迎刺命中的伤害 −25%", "骨修：装在亡灵坐骑上时由每日防腐顺带修复，不耗工具"]
+    Description = "以魂炉冥金与古沙冢圣棺护板重铸的巨蛇重铠，甲片随蛇身屈伸，扑击时听得见金铁相磨。",
+    TraitText = ["全距：鞍甲有效时保持最远冲锋距离", "挡矛：冲锋时被矛墙或迎刺命中的伤害 −25%", "骨修：装在亡灵坐骑上时随每日防腐自动修复"]
 });
 
 // Helper for daily maintenance modules: returns true iff this armor uses Bone Repair on the given mount.
@@ -2608,8 +2608,20 @@ MC.ForgeRecipes <- [
     { Key = "hellhound", Kind = "mount", Output = "hellhound", MinCastle = 3, ReqMount = null, Reserve = 10, Money = 2400, Items = [["hollenhund_bones", 2], ["pale_jade", 1]] },
     { Key = "nether_iron_barding", Kind = "armor", Output = "nether_iron_barding", MinCastle = 3, ReqMount = null, Reserve = 10, Money = 1450, Items = [] },
     { Key = "nether_gold_serpent_armor", Kind = "armor", Output = "nether_gold_serpent_armor", MinCastle = 3, ReqMount = null, Reserve = 10, Money = 1450, Items = [] },
-    { Key = "pale_nether_lance", Kind = "weapon", Output = "scripts/items/weapons/pale_nether_lance", Name = "冥铁骑枪", Icon = "pale/pale_nether_lance_70.png",
-      Spec = "3 阶亡灵重骑枪，单手可配盾，伤害 38–46、穿甲 30%、破甲 105%、耐久 56、负重 −12、触及 6。冲锋每跑 1 格 +15% 伤 / +5% 穿甲 / +10% 破甲并附加「墓森骨寒」；被盾牌格挡砸盾 55–75；亡灵持有时每日防腐顺带修复。",
+    { Key = "pale_nether_lance", Kind = "weapon", Output = "scripts/items/weapons/pale_nether_lance", Card = {
+          group = "gear", name = "冥铁骑枪", icon = "ui/items/pale/pale_nether_lance_70.png", kind = "3 阶重骑枪 · 单手，可配盾",
+          lore = "以魂炉冥铁与古冢兽骨合铸的重骑枪，锯棱血槽间透出森寒死界霜纹。",
+          stats = [
+              { icon = "ui/icons/regular_damage.png", name = "伤害", value = "38–46" }, { icon = "ui/icons/direct_damage.png", name = "穿甲伤害比例", value = "30%" },
+              { icon = "ui/icons/armor_damage.png", name = "护甲伤害", value = "105%" }, { icon = "ui/icons/rf_reach.png", name = "触及距离", value = "6" },
+              { icon = "ui/icons/repair_item.png", name = "耐久", value = "56" }, { icon = "ui/icons/bag.png", name = "负重", value = "−12" }
+          ],
+          traits = [
+              { name = "骑枪冲锋", desc = "每跑 1 格伤害 +15%、穿甲伤害比例 +5%、护甲伤害 +10%，命中附加「墓森骨寒」", bad = false },
+              { name = "砸盾", desc = "冲锋被盾牌格挡时造成 55–75 点盾牌破坏", bad = false },
+              { name = "骨修", desc = "亡灵持有时随每日防腐自动修复", bad = false }
+          ]
+      },
       MinCastle = 3, ReqMount = null, Reserve = 8, Money = 1450, Items = [["pale_jade", 1]] },
     { Key = "hellwolf_king", Kind = "mount", Output = "hellwolf_king", MinCastle = 4, ReqMount = null, Reserve = 20, Money = 4000, Items = [["pale_jade", 2]] },
     { Key = "nightmare", Kind = "mount", Output = "nightmare", MinCastle = 4, ReqMount = "hellfire_destrier", Reserve = 20, Money = 4000, Items = [["pale_jade", 2]] }
@@ -2792,61 +2804,125 @@ MC.canAffordCost <- function( _res, _money, _items )
     return true;
 };
 
-MC.missingText <- function( _res, _money, _items )
-{
-    local items = [];
-    foreach (pair in _items)
-        items.push([pair[0], pair[1] - this.countKeyItems(pair[0])]);
-    local text = this.formatCost(_res - S.get("Reserve"), _money - ::World.Assets.getMoney(), items);
-    return text == "" ? "" : "还缺 " + text;
-};
+// ---------------- 配方详情卡（工坊、魂炉共用） ----------------
 
-// 工坊、魂炉里悬停看的属性说明
-MC.mountSpec <- function( _mountID )
-{
-    local def = M.Mounts[_mountID], fam = M.Families[def.Family];
-    local text = def.Tier + " 阶" + fam.Name + "，耐久 " + def.Durability + "，替骑手挡 " + fam.Share + "% 伤；坐骑疲劳值上限 " + M.calcMountFatigueMax(_mountID) + "，每回合恢复 " + M.calcMountFatigueRec(_mountID) + "；";
-    text += fam.Charge == null ? "不能冲锋" : "冲锋最远 " + (fam.Charge.Max + def.ExtraChargeRange) + " 格，每次坐骑疲劳 " + fam.Charge.Fatigue;
-    text += "；触及 +" + fam.Reach + "，主动值 " + (fam.Initiative > 0 ? "+" : "") + fam.Initiative + "。";
-    foreach (trait in def.TraitText)
-        text += trait + "。";
-    return text;
-};
+MC.ItemSources <- { flamewing_wyvern_remains = "击败炎翼双足飞龙取得" };
+MC.isFlying <- @(_mountID) M.UI.Flight.isCatalogFlyingMount(_mountID);
+MC.isWingArmor <- @(_armorID) M.UI.Flight.isCatalogWingArmor(_armorID);
+MC.signed <- @(_n) (_n > 0 ? "+" : (_n < 0 ? "−" : "")) + ::Math.abs(_n);
 
-MC.armorSpec <- function( _armorID )
+// 材料条目：先列要投进去的坐骑或鞍甲（_feed），再列材料、尸骸、克朗
+MC.costList <- function( _cost, _feed = null )
 {
-    local def = M.Armors[_armorID], names = "", penalty = M.ArmorClasses[def.Class].MountFatPenalty;
-    foreach (family in def.Families)
-        names += (names == "" ? "" : "、") + M.Families[family].Name;
-    local text = M.ArmorClasses[def.Class].Name + "甲，给" + (def.UndeadOnly ? "亡灵" : "") + names + "披" + (def.MinTier > 1 ? "（" + def.MinTier + " 阶以上）" : "") + "，甲值 " + def.Armor;
-    if (penalty > 0)
-        text += "；坐骑疲劳值上限 −" + penalty + "，冲撞重量 +" + penalty;
-    if (def.ChargeFatigue != 0)
-        text += "；坐骑冲锋疲劳 " + (def.ChargeFatigue > 0 ? "+" : "") + def.ChargeFatigue;
-    if (def.Initiative != 0)
-        text += "；主动值 " + def.Initiative;
-    if (def.ChargeRange != 0)
-        text += "；冲锋最远 " + def.ChargeRange + " 格";
-    text += "。";
-    foreach (trait in def.TraitText)
-        text += trait + "。";
-    return text;
-};
-
-// 一条配方：做不了的也列出来，写明原因或缺什么。_block 是材料以外的原因
-MC.recipeOption <- function( _screen, _label, _cost, _out, _apply, _block = "", _note = "" )
-{
-    local off = _block != "" ? _block : this.missingText(_cost.Reserve, _cost.Money, _cost.Items);
-    if (typeof _cost == "table" && ("Kind" in _cost) && _cost.Kind == "weapon")
+    local out = _feed == null ? [] : clone _feed, jade = 0;
+    foreach (pair in _cost.Items)
     {
-        local spec = "Spec" in _cost ? _cost.Spec : "";
-        local icon = "Icon" in _cost ? ("ui/items/" + _cost.Icon) : "";
-        S.option(_screen, _label + " · " + this.formatCost(_cost.Reserve, _cost.Money, _cost.Items) + _note, _apply, spec, icon, off);
-        return;
+        if (pair[0] == "pale_jade")
+            jade += pair[1];
+        else if (pair[1] > 0)
+            out.push({ icon = S.ledgerItemIcon(this.ItemRelPaths[pair[0]]), name = this.ItemNames[pair[0]], need = pair[1], have = this.countKeyItems(pair[0]),
+                tip = pair[0] in this.ItemSources ? this.ItemSources[pair[0]] : "" });
     }
-    local isArmor = _out in M.Armors;
-    S.option(_screen, _label + " · " + this.formatCost(_cost.Reserve, _cost.Money, _cost.Items) + _note, _apply, isArmor ? this.armorSpec(_out) : this.mountSpec(_out),
-        "ui/items/" + (isArmor ? M.Armors[_out] : M.Mounts[_out]).Icon, off);
+    out.extend(S.craftCost(_cost.Reserve, _cost.Money, jade));
+    return out;
+};
+
+MC.feedMount <- @(_mountID, _need, _have, _name = null, _tip = "") { icon = "ui/items/" + M.Mounts[_mountID].Icon, name = _name != null ? _name : M.Mounts[_mountID].Name, need = _need, have = _have, tip = _tip };
+MC.feedArmor <- @(_armorID, _need, _have) { icon = "ui/items/" + M.Armors[_armorID].Icon, name = M.Armors[_armorID].Name, need = _need, have = _have, tip = "" };
+
+MC.cardTraits <- function( _lines )
+{
+    local good = [], bad = [];
+    foreach (line in _lines)
+    {
+        local weak = line.find("易燃") == 0 || line.find("畏火") == 0 || line.find("畏圣") == 0;
+        (weak ? bad : good).push(S.craftTrait(line, weak));
+    }
+    good.extend(bad);
+    return good;
+};
+
+MC.mountCard <- function( _mountID )
+{
+    local def = M.Mounts[_mountID], fam = M.Families[def.Family], fly = this.isFlying(_mountID), size = M.UI.Flight.mountSizeOf(_mountID);
+    local stats = [
+        { icon = "ui/icons/health.png", name = "耐久", value = "" + def.Durability },
+        { icon = "ui/icons/sturdiness.png", name = "分担伤害", value = M.shareOf(def.Family, "normal", _mountID) + "%" },
+        { icon = "ui/icons/fatigue.png", name = "坐骑疲劳值上限", value = "" + M.calcMountFatigueMax(_mountID) },
+        { icon = "ui/icons/fatigue.png", name = "每回合恢复", value = "" + M.calcMountFatigueRec(_mountID) },
+        { icon = "ui/icons/rf_reach.png", name = "触及距离", value = this.signed(fam.Reach) },
+        { icon = "ui/icons/initiative.png", name = "主动值", value = this.signed(fam.Initiative) }
+    ];
+    if (fly)
+    {
+        stats.push({ icon = "ui/icons/action_points.png", name = "冲锋 空中 / 落地", value = S.Flight.airChargeRange(_mountID) + " / 3 格" });
+        stats.push({ icon = "ui/icons/fatigue.png", name = "冲锋疲劳", value = S.Flight.AirChargeFatigue + " / " + fam.Charge.Fatigue });
+        stats.push({ icon = "ui/icons/vision.png", name = "空载滞空费", value = "" + S.Flight.getHoverFatigue(0, _mountID, "", false, false) });
+    }
+    else
+    {
+        if (fam.Charge != null)
+        {
+            stats.push({ icon = "ui/icons/action_points.png", name = "冲锋距离", value = (fam.Charge.Max + def.ExtraChargeRange) + " 格" });
+            stats.push({ icon = "ui/icons/fatigue.png", name = "冲锋疲劳", value = "" + fam.Charge.Fatigue });
+        }
+        stats.push({ icon = "ui/icons/bag.png", name = "坐骑底重", value = "" + M.sizeMass(size) });
+    }
+    return {
+        group = fly ? "fly" : "ground", icon = "ui/items/" + def.Icon, name = def.Name, lore = def.Description,
+        kind = def.Tier + " 阶" + fam.Name + " · " + M.UI.Flight.mountSizeLabelOf(_mountID) + (fly ? " · 会飞" : ""),
+        stats = stats, traits = this.cardTraits(def.TraitText)
+    };
+};
+
+MC.armorCard <- function( _armorID )
+{
+    local def = M.Armors[_armorID], fits = "", penalty = M.ArmorClasses[def.Class].MountFatPenalty, wing = this.isWingArmor(_armorID);
+    foreach (family in def.Families)
+        fits += (fits == "" ? "" : "、") + M.Families[family].Name;
+    local stats = [{ icon = "ui/icons/armor_body.png", name = "甲值", value = "" + def.Armor }];
+    if (penalty > 0)
+    {
+        stats.push({ icon = "ui/icons/fatigue.png", name = "坐骑疲劳值上限", value = "−" + penalty });
+        stats.push({ icon = "ui/icons/bag.png", name = "冲撞重量", value = "+" + penalty });
+    }
+    if (def.ChargeFatigue != 0)
+        stats.push({ icon = "ui/icons/fatigue.png", name = "冲锋疲劳", value = this.signed(def.ChargeFatigue) });
+    if (def.Initiative != 0)
+        stats.push({ icon = "ui/icons/initiative.png", name = "主动值", value = this.signed(def.Initiative) });
+    if (def.ChargeRange != 0)
+        stats.push({ icon = "ui/icons/action_points.png", name = "冲锋距离", value = this.signed(def.ChargeRange) + " 格" });
+    if (wing && M.floor(penalty * 0.15) > 0)
+        stats.push({ icon = "ui/icons/vision.png", name = "滞空费", value = "+" + M.floor(penalty * 0.15).tointeger() });
+    return {
+        group = "gear", icon = "ui/items/" + def.Icon, name = def.Name, lore = def.Description,
+        kind = M.ArmorClasses[def.Class].Name + "型" + (wing ? "翼鞍" : "鞍甲") + " · " + (def.MinTier > 1 ? def.MinTier + " 阶以上" : "") + (def.UndeadOnly ? "亡灵" : "") + fits,
+        stats = stats, traits = this.cardTraits(def.TraitText.filter(@(_, line) line.find("翼鞍：") != 0))
+    };
+};
+
+// 祝圣鞍甲 → 冥铁鞍甲；仓库里一件都没有时也列出一条，写明缺什么
+MC.desecrateRows <- function( _screen, _town, _job, _from, _to, _castle, _cost )
+{
+    local list = this.stashArmorItems(_from), pay = S.craftCost(_cost.Reserve, _cost.Money), full = M.Armors[_from].Armor;
+    if (list.len() == 0)
+        list.push(null);
+    foreach (entry in list)
+    {
+        local uid = entry == null ? "" : entry.Record.UID, cost = [this.feedArmor(_from, 1, entry == null ? 0 : 1)];
+        cost.extend(pay);
+        this.recipeRow(_screen, _to, { verb = "重铸", sub = "由" + M.Armors[_from].Name + (entry == null ? "重铸" : "（甲值 " + entry.Record.Val + " / " + full + "）重铸"),
+            need = [_castle, S.forgeSlotNeed(_town)], cost = cost, time = S.forgeDays() }, @() S.queueCastleForge(_town, _job, null, false, uid));
+    }
+};
+
+// 登记一条配方。_out 是产物标识（坐骑、鞍甲或配方自带的 Card），_more 覆盖卡片上的字段
+MC.recipeRow <- function( _screen, _out, _more, _apply )
+{
+    local row = _out in M.Armors ? this.armorCard(_out) : (_out in M.Mounts ? this.mountCard(_out) : {});
+    foreach (key, value in _more)
+        row[key] <- value;
+    S.craftRow(_screen, row, _apply);
 };
 
 MC.payCost <- function( _res, _money, _items )
@@ -3329,143 +3405,117 @@ MC.workshopHubPanel <- function( _event, _screen )
 {
     if ("flushPendingMountUpgradeAnim" in S)
         S.flushPendingMountUpgradeAnim();
-    local carrion = M.getCarrion();
-    local wrecks = this.stashMountItems(@(it, r) r.Wreck && M.Mounts[r.Mount].Undead);
-    _screen.Text = "营地外缘搭起了简陋的骨架棚，防腐师与盗墓贼正在整理鞍具、残骨与粗盐。\n\n"
-        + S.resourceLine() + "　资金 " + ::World.Assets.getMoney() + " 克朗　矿盐 " + this.countKeyItems("salt");
-    S.option(_screen, "制作 1 阶坐骑与鞍甲", function() { S.EmbalmPage = 0; return "@x_mount_craft"; });
-    if (S.oath() != S.Oath.None)
-        S.option(_screen, "营地缚骨（燃魂 / 盐封）", function() { S.EmbalmPage = 0; return "@x_mount_bind"; });
-    if (wrecks.len() > 0)
-        S.option(_screen, "修复亡灵坐骑残骸（" + wrecks.len() + "）", function() { S.EmbalmPage = 0; return "@x_mount_repair"; });
-    if (carrion.len() > 0)
-        S.option(_screen, "战后收殓阵亡活坐骑（" + carrion.len() + "）", function() { S.EmbalmPage = 0; return "@x_mount_carrion"; });
-    S.option(_screen, "宰杀活坐骑换取防腐尸骸", function() { S.EmbalmPage = 0; return "@x_mount_slaughter"; });
+    local carrion = M.getCarrion().len(), wrecks = this.stashMountItems(@(it, r) r.Wreck && M.Mounts[r.Mount].Undead).len();
+    local living = this.stashMountItems(@(it, r) !M.Mounts[r.Mount].Undead && r.Mount != "unicorn").len(), cooldown = this.workshopMountCooldownLeftHours();
+    S.craftPage(_screen, "造骑、缚骨、修补与收殓都在这里办。高阶坐骑在古堡魂炉锻造。");
+    local page = @(_id, _row) S.craftRow(_screen, _row, function() { return "@" + _id; });
+    page("x_mount_craft", { verb = "进入", open = true, name = "制作坐骑与鞍甲", icon = "skills/pale_mounted_status.png", sub = "1 阶亡灵坐骑、鞍甲与翼鞍", kind = "坐骑与鞍甲", state = cooldown > 0 ? this.formatWorkshopCooldown(cooldown) : "工坊空闲",
+        lore = "骨架棚下吊着拆散的马骨，防腐师正按长短一根根排好。", traits = [{ name = "工期", desc = "每 5 天可造 1 匹坐骑，鞍甲随时能做。", bad = false }] });
+    page("x_mount_bind", { verb = "进入", name = "营地缚骨", icon = "skills/pale_soul_bind.png", sub = "活坐骑转为同阶亡灵坐骑", kind = "缚骨", state = living + " 匹活坐骑",
+        lore = "黑线穿过皮肉，活物的心跳停下，骨头却还记得怎么跑。", traits = [{ name = "燃魂", desc = "导师陷入虚弱。", bad = false }, { name = "盐封", desc = "消耗矿盐，导师不受影响。", bad = false }], need = [{ text = "立下誓约", short = "未立誓", ok = S.oath() != S.Oath.None }] });
+    page("x_mount_repair", { verb = "进入", name = "修复残骸", icon = "skills/pale_rot_regen.png", sub = "用一半材料修好残骸", kind = "亡灵坐骑残骸", state = wrecks > 0 ? wrecks + " 具" : "",
+        lore = "散架的骨头还认得原来的位置，缺的只是几颗钉子。", need = [{ text = "仓库里有亡灵坐骑残骸", short = "没有残骸", ok = wrecks > 0 }] });
+    page("x_mount_carrion", { verb = "进入", name = "战后收殓", icon = "skills/pale_barrow_dread_status.png", sub = "阵亡活坐骑制成残骸", kind = "坐骑遗骸 · 保留 3 天", state = carrion > 0 ? carrion + " 具" : "",
+        lore = "倒在战场上的坐骑被拖回营地，撒上粗盐，等待处置。", need = [{ text = "有待收殓的坐骑遗骸", short = "没有遗骸", ok = carrion > 0 }] });
+    page("x_mount_slaughter", { verb = "进入", name = "宰杀活坐骑", icon = "skills/pale_flesh_frenzy.png", sub = "换 2–4 点防腐尸骸", kind = "防腐尸骸 +2–4", state = living > 0 ? living + " 匹" : "",
+        lore = "屠刀磨了两遍，马槽已经提前冲洗干净。", need = [{ text = "仓库里有活坐骑", short = "没有活坐骑", ok = living > 0 }] });
 };
 
 MC.workshopCraftPanel <- function( _event, _screen )
 {
-    local cdLeft = this.workshopMountCooldownLeftHours(), resting = cdLeft > 0 ? "工坊歇工中，" + this.formatWorkshopCooldown(cdLeft) : "", sworn = S.oath() != S.Oath.None;
-    _screen.Text = "在尸骸工坊打造基础 1 阶亡灵坐骑（每 5 天限造 1 匹）或拼制兽甲与骸骨马甲（2 阶骸骨战马及升级请前往古堡 1 级魂炉）。鼠标移到条目上看属性；灰色条目现在做不了，会写明缺什么。\n\n"
-        + S.resourceLine() + "　资金 " + ::World.Assets.getMoney() + " 克朗　造骑工坊：" + (cdLeft > 0 ? resting : "可以开工");
-
+    local cdLeft = this.workshopMountCooldownLeftHours(), sworn = S.oath() != S.Oath.None;
+    S.craftPage(_screen, "工坊每 5 天可造 1 匹坐骑，鞍甲随时能做。高阶坐骑在古堡魂炉锻造。");
+    local oath = @(_r) _r.RequireOath ? [{ text = "立下誓约", short = "未立誓", ok = sworn }] : [];
     foreach (r in this.WorkshopMountRecipes)
     {
-        local recipe = r;
-        this.recipeOption(_screen, "制作【" + M.Mounts[recipe.ID].Name + "】", recipe, recipe.ID, @() MC.craftWorkshopMount(recipe), recipe.RequireOath && !sworn ? "要先立下誓约" : resting);
+        local recipe = r, need = oath(recipe);
+        need.push({ text = "工坊空闲" + (cdLeft > 0 ? "（" + this.formatWorkshopCooldown(cdLeft) + "）" : ""), short = "工坊歇工", ok = cdLeft <= 0 });
+        this.recipeRow(_screen, recipe.ID, { verb = "制作", sub = "1 阶坐骑", need = need, cost = this.costList(recipe), time = "立即完成" }, @() MC.craftWorkshopMount(recipe));
     }
     foreach (u in this.WorkshopUpgradeRecipes)
     {
-        local up = u, from = M.Mounts[up.From].Name;
-        local mats = this.stashMountItems(@(it, rec) rec.Mount == up.From && !rec.Wreck), uid = mats.len() > 0 ? mats[0].Record.UID : "";
-        this.recipeOption(_screen, "升级【" + from + " → " + M.Mounts[up.To].Name + "】", up, up.To, @() MC.upgradeWorkshopMount(up, uid),
-            up.RequireOath && !sworn ? "要先立下誓约" : (uid == "" ? "仓库里没有完好的" + from : ""));
+        local up = u, mats = this.stashMountItems(@(it, rec) rec.Mount == up.From && !rec.Wreck), uid = mats.len() > 0 ? mats[0].Record.UID : "";
+        this.recipeRow(_screen, up.To, { verb = "升级", sub = "由" + M.Mounts[up.From].Name + "升级", need = oath(up), cost = this.costList(up, [this.feedMount(up.From, 1, mats.len())]), time = "立即完成" },
+            @() MC.upgradeWorkshopMount(up, uid));
     }
     foreach (a in this.WorkshopArmorRecipes)
     {
-        local recipe = a;
-        this.recipeOption(_screen, "制作【" + M.Armors[recipe.ID].Name + "】", recipe, recipe.ID, @() MC.craftWorkshopArmor(recipe), recipe.RequireOath && !sworn ? "要先立下誓约" : "");
+        local recipe = a, card = this.armorCard(recipe.ID);
+        this.recipeRow(_screen, recipe.ID, { verb = "制作", sub = card.kind, need = oath(recipe), cost = this.costList(recipe), time = "立即完成" }, @() MC.craftWorkshopArmor(recipe));
     }
 };
 
 MC.workshopSlaughterPanel <- function( _event, _screen )
 {
-    _screen.Text = "宰杀仓库中的活物坐骑可封存防腐尸骸（1 / 2 / 3 阶分别得 2 / 3 / 4 点，独角兽不可宰杀）。随附鞍甲将先退回仓库。\n\n" + S.resourceLine();
     local living = this.stashMountItems(@(it, r) !M.Mounts[r.Mount].Undead && r.Mount != "unicorn");
-    if (living.len() == 0)
-    {
-        _screen.Text += "\n\n仓库里没有可宰杀的活物坐骑。";
-        return;
-    }
+    S.craftPage(_screen, "宰杀仓库里的活坐骑换取防腐尸骸，鞍甲退回仓库。", living.len() == 0 ? "仓库里没有可宰杀的活坐骑。" : "");
+    local full = S.get("Reserve") >= S.reserveLimit();
     foreach (entry in living)
     {
-        local uid = entry.Record.UID;
-        local def = M.Mounts[entry.Record.Mount];
-        local gain = def.Tier == 1 ? 2 : (def.Tier == 2 ? 3 : 4);
-        local petWarn = entry.Record.Source == "pet" ? "（宠物来源，宰杀不可逆）" : "";
-        S.option(_screen, "宰杀【" + def.Name + "】· 尸骸 +" + gain + petWarn, @() MC.slaughterLivingMount(uid));
+        local uid = entry.Record.UID, def = M.Mounts[entry.Record.Mount], gain = def.Tier == 1 ? 2 : (def.Tier == 2 ? 3 : 4);
+        this.recipeRow(_screen, def.ID, { verb = "宰杀", name = M.nameOf(entry.Record), sub = "防腐尸骸 +" + gain, state = full ? "" : "防腐尸骸 +" + gain, time = "得 " + gain + " 点防腐尸骸",
+            need = full ? [{ text = "防腐尸骸低于上限", short = "防腐尸骸已满", ok = false }] : [],
+            warn = entry.Record.Source == "pet" ? "这匹坐骑由宠物上鞍而来，宰杀后宠物一并失去。" : "" }, @() MC.slaughterLivingMount(uid));
     }
 };
 
 MC.workshopRepairPanel <- function( _event, _screen )
 {
-    _screen.Text = "修复亡灵坐骑残骸按原配方材料的 50% 收费（不可分材料向上取整），不重复收前置坐骑，修后恢复至 50% 耐久。\n\n"
-        + S.resourceLine() + "　资金 " + ::World.Assets.getMoney() + " 克朗";
     local wrecks = this.stashMountItems(@(it, r) r.Wreck && M.Mounts[r.Mount].Undead);
-    if (wrecks.len() == 0)
-    {
-        _screen.Text += "\n\n仓库里没有待修复的亡灵坐骑残骸。";
-        return;
-    }
+    S.craftPage(_screen, "收取原配方一半的材料，修好后恢复到 50% 耐久。", wrecks.len() == 0 ? "仓库里没有待修复的亡灵坐骑残骸。" : "");
     foreach (entry in wrecks)
     {
-        local uid = entry.Record.UID;
-        local def = M.Mounts[entry.Record.Mount];
-        this.recipeOption(_screen, "修复【" + def.Name + "残骸】", this.getWreckRepairCost(def.ID), def.ID, @() MC.repairWreckMount(uid));
+        local uid = entry.Record.UID, def = M.Mounts[entry.Record.Mount];
+        this.recipeRow(_screen, def.ID, { verb = "修复", name = M.nameOf(entry.Record), sub = def.Tier + " 阶残骸", cost = this.costList(this.getWreckRepairCost(def.ID)), time = "立即完成" }, @() MC.repairWreckMount(uid));
     }
 };
 
 MC.workshopBindPanel <- function( _event, _screen )
 {
-    local chief = S.chief();
-    local weak = this.isMentorWeak();
-    _screen.Text = "营地缚骨可立即将活坐骑转化为同阶亡灵坐骑（保留原耐久比例，最低 50%，原鞍甲退回仓库；活人骑手自动解绑，导师保持绑定）。\n"
-        + "· 燃魂缚骨：令导师陷入虚弱（与炼化魂玉互斥）\n"
-        + "· 盐封缚骨：以矿盐代替虚弱，但压不住祝圣坐骑\n\n"
-        + S.resourceLine() + "　资金 " + ::World.Assets.getMoney() + " 克朗　矿盐 " + this.countKeyItems("salt");
-    if (chief == null)
-        _screen.Text += "\n（导师不在队中：燃魂缚骨不可用）";
-    else if (weak)
-        _screen.Text += "\n（导师正处于虚弱期：燃魂缚骨不可用）";
-
-    local candidates = [];
+    local chief = S.chief(), weak = this.isMentorWeak(), candidates = [];
     foreach (entry in this.stashMountItems(@(it, r) !M.Mounts[r.Mount].Undead && (r.Mount in MC.BoneBindMap)))
-        candidates.push({ Kind = "stash", Ref = entry.Record.UID, Record = entry.Record, Label = M.Mounts[entry.Record.Mount].Name + "（仓库）" });
+        candidates.push({ Kind = "stash", Ref = entry.Record.UID, Record = entry.Record, Owner = "" });
     foreach (bro in ::World.getPlayerRoster().getAll())
     {
         local rec = M.getBoundRecord(bro);
         if (rec != null && !M.Mounts[rec.Mount].Undead && (rec.Mount in this.BoneBindMap))
-            candidates.push({ Kind = "bound", Ref = bro.getID(), Record = rec, Label = M.Mounts[rec.Mount].Name + "（" + bro.getName() + " 绑定）" });
+            candidates.push({ Kind = "bound", Ref = bro.getID(), Record = rec, Owner = bro.getName() });
     }
-    if (candidates.len() == 0)
-    {
-        _screen.Text += "\n\n当前没有可缚骨的活物坐骑。";
-        return;
-    }
+    S.craftPage(_screen, "把活坐骑就地转化为同阶亡灵坐骑：沿用原耐久比例，至少 50%，鞍甲退回仓库。", candidates.len() == 0 ? "没有可缚骨的活坐骑。" : "");
     foreach (c in candidates)
     {
-        local cand = c, out = this.BoneBindMap[cand.Record.Mount], tail = cand.Label + " → " + M.Mounts[out].Name;
-        local petWarn = cand.Record.Source == "pet" ? "（宠物转化后变不回来）" : "";
-        local sb = this.getBoneBindCost(cand.Record.Mount, "soulburn"), ss = this.getBoneBindCost(cand.Record.Mount, "saltseal");
-        this.recipeOption(_screen, "燃魂：" + tail, { Reserve = sb.Reserve, Money = sb.Money, Items = [["pale_jade", sb.Jade]] }, out,
-            @() MC.executeCampBoneBind(cand.Kind, cand.Ref, "soulburn"), chief == null ? "导师不在队中" : (weak ? "导师还在虚弱" : ""), petWarn);
+        local cand = c, id = cand.Record.Mount, out = this.BoneBindMap[id], where = cand.Owner == "" ? "" : " · " + cand.Owner + "的坐骑";
+        local warn = cand.Record.Source == "pet" ? "这匹坐骑由宠物上鞍而来，缚骨后无法变回宠物。" : "";
+        if (cand.Owner != "" && !M.isMentor(S.findBroByID(cand.Ref)))
+            warn += "缚骨后与" + cand.Owner + "解绑，存入仓库。";
+        local sb = this.getBoneBindCost(id, "soulburn"), ss = this.getBoneBindCost(id, "saltseal"), feed = [this.feedMount(id, 1, 1)];
+        this.recipeRow(_screen, out, { verb = "燃魂缚骨", sub = "燃魂 · 由" + M.Mounts[id].Name + "转化" + where,
+            cost = this.costList({ Reserve = sb.Reserve, Money = sb.Money, Items = [["pale_jade", sb.Jade]] }, feed), time = "立即完成",
+            need = [{ text = chief == null ? "导师在队中" : "导师摆脱虚弱", short = chief == null ? "导师不在" : "导师虚弱", ok = chief != null && !weak }],
+            warn = (S.isAscended() ? "" : "导师" + (sb.WeakKind == "heavy" ? "重度" : "轻度") + "虚弱 " + sb.WeakDays + " 天，期间不能炼化古代魂玉。") + warn },
+            @() MC.executeCampBoneBind(cand.Kind, cand.Ref, "soulburn"));
         if (ss != null && ss.Allowed)
-            this.recipeOption(_screen, "盐封：" + tail, { Reserve = ss.Reserve, Money = ss.Money, Items = [["salt", ss.Salt]] }, out,
-                @() MC.executeCampBoneBind(cand.Kind, cand.Ref, "saltseal"), "", petWarn);
+            this.recipeRow(_screen, out, { verb = "盐封缚骨", sub = "盐封 · 由" + M.Mounts[id].Name + "转化" + where,
+                cost = this.costList({ Reserve = ss.Reserve, Money = ss.Money, Items = [["salt", ss.Salt]] }, feed), time = "立即完成", warn = warn },
+                @() MC.executeCampBoneBind(cand.Kind, cand.Ref, "saltseal"));
     }
 };
 
 MC.workshopCarrionPanel <- function( _event, _screen )
 {
     local list = M.getCarrion();
-    _screen.Text = "战斗胜利后阵亡的己方活坐骑可保留 3 天等待收殓：收殓可转化为同阶亡灵残骸（无虚弱），放弃或过期将自动折算为防腐尸骸。\n\n"
-        + S.resourceLine() + "　资金 " + ::World.Assets.getMoney() + " 克朗";
-    if (list.len() == 0)
-    {
-        _screen.Text += "\n\n当前没有待收殓的活坐骑遗骸。";
-        return;
-    }
+    S.craftPage(_screen, "阵亡的活坐骑可收殓为同阶亡灵残骸。放弃或过期会折算成防腐尸骸。", list.len() == 0 ? "没有待收殓的坐骑遗骸。" : "");
     foreach (e in list)
     {
-        local uid = e.Record.UID;
-        local def = M.Mounts[e.Record.Mount];
-        local cost = this.getBoneBindCost(e.Record.Mount, "carrion");
-        if (cost != null && e.Record.Mount in this.BoneBindMap)
+        local uid = e.Record.UID, def = M.Mounts[e.Record.Mount], name = M.nameOf(e.Record), left = "留到第 " + e.Expires + " 天", gain = M.Families[def.Family].Remains;
+        local cost = this.getBoneBindCost(def.ID, "carrion");
+        if (cost != null && def.ID in this.BoneBindMap)
         {
-            local out = this.BoneBindMap[e.Record.Mount];
-            this.recipeOption(_screen, "收殓【" + def.Name + "】→ " + M.Mounts[out].Name + "残骸（留到第 " + e.Expires + " 天）", { Reserve = cost.Reserve, Money = cost.Money, Items = [["pale_jade", cost.Jade]] }, out, @() MC.buryCarrion(uid));
+            local out = this.BoneBindMap[def.ID];
+            this.recipeRow(_screen, out, { verb = "收殓", name = M.Mounts[out].Name + "残骸", sub = "由" + name + "收殓 · " + left,
+                cost = this.costList({ Reserve = cost.Reserve, Money = cost.Money, Items = [["pale_jade", cost.Jade]] }), time = "修复后可骑乘" }, @() MC.buryCarrion(uid));
         }
-        S.option(_screen, "放弃【" + def.Name + "】· 折算 " + M.Families[def.Family].Remains + " 尸骸", @() MC.abandonCarrion(uid));
+        this.recipeRow(_screen, def.ID, { verb = "放弃", name = name, sub = "折算 " + gain + " 点防腐尸骸 · " + left, state = "防腐尸骸 +" + gain, time = "得 " + gain + " 点防腐尸骸" }, @() MC.abandonCarrion(uid));
     }
 };
 
@@ -3488,8 +3538,8 @@ if ("reserveWorkshopPanel" in S)
             this.flushPendingMountUpgradeAnim();
         origWorkshopPanel.call(this, _event, _screen);
         local carrionCnt = M.getCarrion().len();
-        local label = "坐骑工坊（造骑、制甲、残骸修复与缚骨）" + (carrionCnt > 0 ? " [待收殓 " + carrionCnt + "]" : "");
-        this.option(_screen, label, function() { S.EmbalmPage = 0; return "@x_mount_workshop"; });
+        this.craftRow(_screen, { verb = "进入工坊", open = true, name = "坐骑工坊", icon = "skills/pale_mounted_status.png", sub = "造骑、制甲、修残骸、缚骨", state = carrionCnt > 0 ? "待收殓 " + carrionCnt : " ", kind = "坐骑与鞍甲",
+            lore = "制作亡灵坐骑与鞍甲，修复残骸，就地缚骨。" }, @() "@x_mount_workshop");
     };
 }
 
@@ -3827,7 +3877,7 @@ MC.completeMountForgeSlot <- function( _town, _slot, _job )
                 S.pendingItem(rel, 1);
             }
             S.followerAwardXP("embalmer", 2);
-            return "魂炉寒焰散尽，【" + recipe.Name + "】已淬炼成器！";
+            return "魂炉寒焰散尽，【" + recipe.Card.name + "】已淬炼成器！";
         }
         if (recipe.Kind == "armor")
         {
@@ -3994,26 +4044,10 @@ MC.isMountForgeJobAffordable <- function( _key, _town = null )
 
 if ("CastleJobs" in S)
 {
-    S.CastleJobs.push({
-        Key = "mount_craft", Name = "魂炉造骑与铸铠",
-        Cost = "按古堡 1–4 级配方扣料（耗时 5 天）", Items = [], Reserve = 0, Hours = S.ForgeHours,
-        Pet = false, Unit = false, Route = 0,
-        Desc = "在古堡魂炉中锻造中高阶亡灵坐骑（骸骨战马及骨骑升级、亡灵恐狼、亡灵大蛇、冥火重骑马、鎏金墓蛇、狂暴冥狼、地狱犬、冥府狼王、梦魇兽等）、高阶鞍甲（蛛甲壳片、冥铁重铠、冥金圣棺蛇铠）与 3 阶武器「冥铁骑枪」，全部耗时 5 天。"
-    });
-    S.CastleJobs.push({
-        Key = "mount_desecrate", Name = "祝圣马铠堕圣重铸",
-        Cost = "1 件祝圣马铠 + 5 尸骸 + 700 克朗（报仇雪恨后 2 尸骸 + 350 克朗，0 魂玉 0 金锭，耗时 5 天）",
-        Items = [], Reserve = 0, Hours = S.ForgeHours,
-        Pet = false, Unit = false, Route = 0,
-        Desc = "需古堡 3 级。将仓库中已卸下的祝圣马铠堕圣重铸为「冥铁重铠」。下单时预扣原甲，撤回或失败按原损伤全额退还。"
-    });
-    S.CastleJobs.push({
-        Key = "mount_bind", Name = "魂炉缚骨",
-        Cost = "1 匹活物坐骑 + 同阶魂炉材料（耗时 5 天，无虚弱，满耐久成器）",
-        Items = [], Reserve = 0, Hours = S.ForgeHours,
-        Pet = false, Unit = false, Route = 0,
-        Desc = "任意古堡等级可用。将仓库中的活物坐骑（含圣廷战马、独角兽）无副作用转化为满耐久同阶亡灵坐骑，原有鞍甲退回仓库。"
-    });
+    local addJob = @(_key, _name, _cost, _desc) S.CastleJobs.push({ Key = _key, Name = _name, Cost = _cost, Items = [], Reserve = 0, Hours = S.ForgeHours, Pet = false, Unit = false, Route = 0, Desc = _desc });
+    addJob("mount_craft", "造骑与铸铠", "亡灵坐骑、鞍甲与冥铁骑枪", "锻造和升级亡灵坐骑，铸造鞍甲、翼鞍与冥铁骑枪。");
+    addJob("mount_desecrate", "祝圣鞍甲重铸", "1 件祝圣鞍甲 + 防腐尸骸与克朗", "把卸下的祝圣鞍甲堕圣重铸为冥铁鞍甲。");
+    addJob("mount_bind", "魂炉缚骨", "1 匹活坐骑 + 防腐尸骸与克朗", "把仓库里的活坐骑转化为满耐久的同阶亡灵坐骑，鞍甲退回仓库。");
 
     local origCastleCanForge = S.castleCanForge;
     S.castleCanForge = function( _job, _target, _isPet )
@@ -4054,18 +4088,6 @@ if ("CastleJobs" in S)
         if ("flushPendingMountUpgradeAnim" in this)
             this.flushPendingMountUpgradeAnim();
         origForgeMenuPanel.call(this, _screen, _town);
-        if (this.firstFreeCastleForgeSlot(_town) < 0)
-            return;
-        foreach (i, r in this.CastleJobs)
-        {
-            if (!(r.Key in MC.ForgeJobKeys))
-                continue;
-            if (!this.jobAffordable(i))
-            {
-                local job = i;
-                this.option(_screen, "查看【" + r.Name + "】配方与材料要求", function() { S.ForgeJob = job; S.EmbalmPage = 0; return "@x_forge_job"; });
-            }
-        }
     };
 
     local origForgeCustomPay = ("forgeCustomPayUpfront" in S) ? S.forgeCustomPayUpfront : null;
@@ -4108,7 +4130,7 @@ if ("CastleJobs" in S)
                 if (recipe != null)
                 {
                     if (recipe.Kind == "weapon")
-                        return recipe.Name;
+                        return recipe.Card.name;
                     return recipe.Kind == "armor" ? M.Armors[recipe.Output].Name : M.Mounts[recipe.Output].Name;
                 }
                 return "坐骑/鞍甲";
@@ -4191,85 +4213,56 @@ if ("CastleJobs" in S)
         local town = this.castleHere();
         if (town != null && this.castleHas(town, "pale_soul_furnace") && MC.isMountForgeJob(this.ForgeJob))
         {
-            local job = this.ForgeJob;
-            local recipe = this.CastleJobs[job];
-            local tier = MC.castleTierOf(town);
-            _screen.Text = "【" + recipe.Name + "】" + recipe.Desc + "\n\n当前古堡等级：Lv." + tier + "\n"
-                + this.resourceLine() + "　资金 " + ::World.Assets.getMoney() + " 克朗";
-
-            if (recipe.Key == "mount_craft")
+            local job = this.ForgeJob, tier = MC.castleTierOf(town), days = this.forgeDays(), slot = this.forgeSlotNeed(town);
+            local castle = @(_level) { text = "古堡 " + _level + " 级", short = "需古堡 " + _level + " 级", ok = tier >= _level };
+            switch (this.CastleJobs[job].Key)
             {
-                foreach (fr in MC.ForgeRecipes)
-                {
-                    local r = fr;
-                    local extra = r.Key, block = tier < r.MinCastle ? "需要古堡 " + r.MinCastle + " 级" : "", need = "";
-                    if (block == "" && ("ReqAscended" in r) && r.ReqAscended && !("isAscended" in S && S.isAscended()))
-                        block = "需要导师登阶尸妖王";
-                    local reqCnt = ("ReqMountCount" in r && r.ReqMountCount != null) ? r.ReqMountCount.tointeger() : (r.ReqMount != null ? 1 : 0);
-                    if (r.ReqMount != null && reqCnt > 0)
+                case "mount_craft":
+                    this.craftPage(_screen, this.CastleJobs[job].Desc + "本堡 " + tier + " 级。");
+                    foreach (fr in MC.ForgeRecipes)
                     {
-                        need = "ReqLabel" in r && r.ReqLabel != null ? r.ReqLabel : M.Mounts[r.ReqMount].Name + ("ReqWreck" in r && r.ReqWreck ? "残骸" : "");
-                        local mats = MC.stashMountItems(@(it, rec) MC.matchesForgeReqMount(r, rec));
-                        if (mats.len() >= reqCnt)
-                            extra = reqCnt >= 2 ? (r.Key + ":" + mats[0].Record.UID + "," + mats[1].Record.UID) : (r.Key + ":" + mats[0].Record.UID);
-                        else if (block == "")
-                            block = reqCnt >= 2 ? ("需要 " + reqCnt + " 具" + need + "（当前 " + mats.len() + "/" + reqCnt + "）") : ("仓库里没有" + need);
-                    }
-                    local outName = r.Kind == "weapon" ? r.Name : (r.Kind == "armor" ? M.Armors : M.Mounts)[r.Output].Name;
-                    local label = (("IsUpgrade" in r) && r.IsUpgrade && r.ReqMount != null && r.ReqMount in M.Mounts)
-                        ? ("升级【" + (reqCnt >= 2 ? (reqCnt + " 具") : "") + M.Mounts[r.ReqMount].Name + " → " + outName + "】")
-                        : ("淬炼【" + outName + "】");
-                    MC.recipeOption(_screen, label, r, r.Output,
-                        @() S.queueCastleForge(town, job, null, false, extra), block, (need == "" ? "" : " + " + reqCnt + " 具" + need) + "（5 天）");
-                }
-            }
-            else if (recipe.Key == "mount_desecrate")
-            {
-                local cost = MC.getBardingDesecrateCost();
-                local costText = cost.Reserve + " 尸骸 + " + cost.Money + " 克朗（0 魂玉 0 金锭，5 天）";
-                if (tier < 3)
-                    _screen.Text += "\n\n需要古堡 3 级才能堕圣重铸祝圣马铠。";
-                else
-                {
-                    local bardings = MC.stashArmorItems("blessed_barding");
-                    if (bardings.len() == 0)
-                        _screen.Text += "\n\n仓库里没有已卸下的祝圣马铠。";
-                    else
-                    {
-                        local bMax = M.Armors["blessed_barding"].Armor;
-                        foreach (b in bardings)
+                        local r = fr, extra = r.Key, feed = [], need = [castle(r.MinCastle)];
+                        if ("ReqAscended" in r && r.ReqAscended)
+                            need.push({ text = "导师飞升", short = "需导师飞升", ok = S.isAscended() });
+                        need.push(slot);
+                        local name = "", count = "ReqMountCount" in r ? r.ReqMountCount : 1;
+                        if (r.ReqMount != null)
                         {
-                            local uid = b.Record.UID;
-                            local val = b.Record.Val;
-                            if (MC.canAffordCost(cost.Reserve, cost.Money, []))
-                                this.option(_screen, "堕圣重铸【祝圣马铠】（" + val + " / " + bMax + "）→ 冥铁重铠 · " + costText, @() S.queueCastleForge(town, job, null, false, uid));
-                            else
-                                _screen.Text += "\n· 【祝圣马铠】（" + val + " / " + bMax + "）资源不足，需：" + costText;
+                            // 同一匹坐骑只算一次
+                            local uids = [];
+                            foreach (mat in MC.stashMountItems(@(it, rec) MC.matchesForgeReqMount(r, rec)))
+                                if (mat.Record.UID != "" && uids.find(mat.Record.UID) == null)
+                                    uids.push(mat.Record.UID);
+                            local wreck = "ReqWreck" in r && r.ReqWreck, src = r.ReqMount in M.Mounts ? r.ReqMount : "undead_direwolf";
+                            name = "ReqLabel" in r ? r.ReqLabel : M.Mounts[src].Name + (wreck ? "残骸" : "");
+                            feed.push(MC.feedMount(src, count, uids.len(), name));
+                            if (uids.len() >= count)
+                                extra += ":" + uids.slice(0, count).reduce(@(a, b) a + "," + b);
                         }
+                        local upgrade = "IsUpgrade" in r && r.IsUpgrade, more = { verb = upgrade ? "升级" : "淬炼", need = need, cost = MC.costList(r, feed), time = days };
+                        if ("Card" in r)
+                            foreach (key, value in r.Card)
+                                more[key] <- value;
+                        local card = "Card" in r ? r.Card : (r.Kind == "armor" ? MC.armorCard(r.Output) : MC.mountCard(r.Output));
+                        more.sub <- name == "" ? card.kind : "由" + (count > 1 ? " " + count + " 匹" : "") + name + (upgrade ? "升级" : "淬炼");
+                        MC.recipeRow(_screen, r.Output, more, @() S.queueCastleForge(town, job, null, false, extra));
                     }
-                }
-            }
-            else if (recipe.Key == "mount_bind")
-            {
-                local living = MC.stashMountItems(@(it, r) !M.Mounts[r.Mount].Undead && (r.Mount in MC.BoneBindMap));
-                if (living.len() == 0)
-                    _screen.Text += "\n\n仓库里没有可缚骨的活物坐骑（请先从骑手身上卸下）。";
-                else
-                {
+                    break;
+                case "mount_desecrate":
+                    this.craftPage(_screen, this.CastleJobs[job].Desc + "「报仇雪恨」达成后材料减半。");
+                    MC.desecrateRows(_screen, town, job, "blessed_barding", "nether_iron_barding", castle(3), MC.getBardingDesecrateCost());
+                    break;
+                case "mount_bind":
+                    local living = MC.stashMountItems(@(it, r) !M.Mounts[r.Mount].Undead && (r.Mount in MC.BoneBindMap));
+                    this.craftPage(_screen, this.CastleJobs[job].Desc, living.len() == 0 ? "仓库里没有可缚骨的活坐骑，先从骑手身上卸下。" : "");
                     foreach (entry in living)
                     {
-                        local uid = entry.Record.UID;
-                        local def = M.Mounts[entry.Record.Mount];
-                        local outName = M.Mounts[MC.BoneBindMap[def.ID]].Name;
-                        local cost = MC.getBoneBindCost(def.ID, "furnace");
-                        local itemsNeeded = cost.Jade > 0 ? [["pale_jade", cost.Jade]] : [];
-                        local costText = MC.formatCost(cost.Reserve, cost.Money, itemsNeeded);
-                        if (MC.canAffordCost(cost.Reserve, cost.Money, itemsNeeded))
-                            this.option(_screen, "魂炉缚骨【" + def.Name + " → " + outName + "】· " + costText + "（5 天）", @() S.queueCastleForge(town, job, null, false, uid));
-                        else
-                            _screen.Text += "\n· 【" + def.Name + " → " + outName + "】资源不足，需：" + costText;
+                        local uid = entry.Record.UID, id = entry.Record.Mount, cost = MC.getBoneBindCost(id, "furnace");
+                        MC.recipeRow(_screen, MC.BoneBindMap[id], { verb = "缚骨", sub = "由" + M.nameOf(entry.Record) + "转化", need = [slot], time = days,
+                            cost = MC.costList({ Reserve = cost.Reserve, Money = cost.Money, Items = [["pale_jade", cost.Jade]] }, [MC.feedMount(id, 1, 1)]),
+                            warn = entry.Record.Source == "pet" ? "这匹坐骑由宠物上鞍而来，缚骨后无法变回宠物。" : "" }, @() S.queueCastleForge(town, job, null, false, uid));
                     }
-                }
+                    break;
             }
             return "fort_forge";
         }
@@ -4328,7 +4321,7 @@ MC.refundTeach <- function( _reason )
     if (money > 0)
         ::World.Assets.addMoney(money);
     this.clearTeach();
-    ::World.Flags.set("Pale.MountTeach.Notice", _reason + "（预付的 1 枚魂玉与 1000 克朗已退还）。");
+    ::World.Flags.set("Pale.MountTeach.Notice", _reason + "（预付的 1 枚古代魂玉与 1000 克朗已退还）。");
     ::World.State.updateTopbarAssets();
 };
 
@@ -4401,58 +4394,43 @@ MC.tickHorsemanshipTeach <- function()
 
 MC.teachPanel <- function( _event, _screen )
 {
-    local notice = ::World.Flags.get("Pale.MountTeach.Notice");
-    _screen.Text = "古堡校场足够宽阔，精熟骑战的老手可以把控马、破阵与回马的法门传给其他可骑乘的成员。\n\n"
-        + "条件：教官已学至少 3 项骑术特技；受训者 7 级以上且尚未拥有骑术特技组。\n"
-        + "费用：1 枚古代魂玉 + 1000 克朗，耗时 3 天（72 小时）。结业仅解锁特技组，仍需正常花费特技点。\n"
-        + S.resourceLine() + "　资金 " + ::World.Assets.getMoney() + " 克朗";
-    if (typeof notice == "string" && notice != "")
-        _screen.Text += "\n\n" + notice;
-    _screen.Text += "\n\n【能学到的特技】";
+    local notice = ::World.Flags.get("Pale.MountTeach.Notice"), roster = ::World.getPlayerRoster().getAll(), traits = [];
     foreach (key in ["Combat", "Archery", "Trample", "Wheel", "Hooves"])
     {
         local perk = ::Const.Perks.findById(M.Perk[key]);
-        _screen.Text += "\n· " + perk.Name + "：" + perk.Tooltip;
+        traits.push({ name = perk.Name, desc = S.stripBBCodeSimple(perk.Tooltip), bad = false });
     }
-    _screen.Text += "\n· 骑乘时走路只累坐骑，冲锋消耗坐骑疲劳与骑手「10 + 主手 1 技能」疲劳；骑手全身装备、背包与饰品栏宠物的总负重会压低坐骑疲劳值上限，太累就走不动、冲不了。";
-
-    if (this.teachActive())
-    {
-        local inst = S.findBroByID(::World.Flags.getAsInt("Pale.MountTeach.Instructor"));
-        local tr = S.findBroByID(::World.Flags.getAsInt("Pale.MountTeach.Trainee"));
-        local endHour = ::World.Flags.getAsInt("Pale.MountTeach.End");
-        _screen.Text += "\n\n【进行中】教官 " + (inst != null ? inst.getName() : "?") + " → 受训者 " + (tr != null ? tr.getName() : "?")
-            + "，预计战役第 " + (endHour / 24 + 1) + " 天 " + (endHour % 24) + " 时结业。";
-        S.option(_screen, "中止传授并全额退款", function() { MC.refundTeach("你中止了本次骑术传授"); return "已中止骑术传授并退还全部费用。"; });
-        return "mounts_drill";
-    }
-
-    local roster = ::World.getPlayerRoster().getAll();
-    local instructors = roster.filter(@(_, b) b.isAlive() && MC.countHorsemanshipPerks(b) >= 3);
+    local instructors = roster.filter(@(_, b) b.isAlive() && MC.countHorsemanshipPerks(b) >= 3), active = this.teachActive();
     local trainees = roster.filter(@(_, b) b.isAlive() && b.getLevel() >= 7 && !MC.hasHorsemanshipGroup(b));
-
-    if (instructors.len() == 0)
+    S.craftPage(_screen, "学会 3 项骑术特技的教官，可以给 7 级以上的弟兄解锁骑术特技组。",
+        active ? "" : (instructors.len() == 0 ? "队中没有学会 3 项骑术特技的教官。" : (trainees.len() == 0 ? "队中没有 7 级以上、尚未解锁骑术的弟兄。" : "")));
+    if (typeof notice == "string")
+        S.CraftPage.news = notice;
+    local card = { icon = "ui/perks/pale_mounted_combat.png", kind = "解锁骑术特技组，特技点另算", traits = traits };
+    local row = function( _more, _apply )
     {
-        _screen.Text += "\n\n队中还没有已学至少 3 项骑术特技的教官。";
+        foreach (key, value in card)
+            if (!(key in _more))
+                _more[key] <- value;
+        S.craftRow(_screen, _more, _apply);
+    };
+    if (active)
+    {
+        local inst = S.findBroByID(::World.Flags.getAsInt("Pale.MountTeach.Instructor")), tr = S.findBroByID(::World.Flags.getAsInt("Pale.MountTeach.Trainee")), end = ::World.Flags.getAsInt("Pale.MountTeach.End");
+        local done = "第 " + (end / 24 + 1) + " 天 " + (end % 24) + " 时结业";
+        row({ verb = "中止传授", name = tr != null ? tr.getName() : "受训者", sub = "教官 " + (inst != null ? inst.getName() : "已离队"), state = done, time = done, warn = "中止后退还全部费用。" },
+            function() { MC.refundTeach("你中止了本次骑术传授"); return "已中止骑术传授并退还全部费用。"; });
         return "mounts_drill";
     }
-    if (trainees.len() == 0)
-    {
-        _screen.Text += "\n\n队中没有符合条件的 7 级以上无骑术受训者。";
-        return "mounts_drill";
-    }
-    local missing = this.missingText(0, this.TeachMoney, [["pale_jade", this.TeachJade]]);
+    local cost = S.craftCost(0, this.TeachMoney, this.TeachJade), days = (this.TeachHours / 24) + " 天";
     foreach (inst in instructors)
-    {
         foreach (t in trainees)
         {
             if (t.getID() == inst.getID())
                 continue;
             local instID = inst.getID(), trID = t.getID();
-            S.option(_screen, "教官 " + inst.getName() + " → " + t.getName() + "（Lv." + t.getLevel() + "）· 1 魂玉 + 1000 克朗",
-                @() MC.startHorsemanshipTeach(instID, trID), t.getName() + "跟着" + inst.getName() + "学 3 天，结业后开通骑术特技组，五项特技要自己花特技点学。", "ui/perks/pale_mounted_combat.png", missing);
+            row({ verb = "传授骑术", name = t.getName(), sub = t.getLevel() + " 级 · 教官 " + inst.getName(), cost = cost, time = days }, @() MC.startHorsemanshipTeach(instID, trID));
         }
-    }
     return "mounts_drill";
 };
 
@@ -4476,6 +4454,7 @@ if ("castlePanel" in S)
     {
         origCastlePanel.call(this, _screen);
         if (_screen.ID == "castle" && this.castleHere() != null)
-            this.option(_screen, "校场 · 骑术传授（1 魂玉 + 1000 克朗，3 天）", @() "@x_mount_teach");
+            this.craftRow(_screen, { verb = "进入", open = true, name = "校场", icon = "skills/pale_unyielding.png", sub = "传授骑术特技", state = MC.teachActive() ? "传授中" : "", kind = "骑术传授",
+                lore = "骸骨靶场上插满折断的骑枪，马蹄印一层叠着一层。", traits = [{ name = "用途", desc = "由学会 3 项骑术特技的教官，给 7 级以上的弟兄解锁骑术特技组。", bad = false }], cost = this.craftCost(0, MC.TeachMoney, MC.TeachJade), time = (MC.TeachHours / 24) + " 天" }, @() "@x_mount_teach");
     };
 }

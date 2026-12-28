@@ -12,9 +12,9 @@ S.Souls <- [
       Scripts = ["rf_skeleton_heavy_elite", "rf_skeleton_heavy_elite_bodyguard", "rf_skeleton_medium_elite", "rf_skeleton_medium_elite_polearm", "skeleton_heavy_bodyguard", "rf_skeleton_centurion", "rf_skeleton_decanus"] },
     { Name = "堕落英雄之魂", Icon = "skills/pale_fallen", Desc = "旧日悍将死后留下的蛮劲，挥起兵器又沉又狠。近战技能 +5，近战伤害 +10%。",
       Scripts = ["zombie_knight", "zombie_knight_bodyguard", "rf_zombie_hero", "rf_zombie_hero_bodyguard", "zombie_betrayer", "zombie_boss", "rf_draugr_hero", "rf_draugr_huskarl", "rf_draugr_huskarl_bodyguard", "rr_skeleton_berserker", "uc_grave_revenant"] },
-    { Name = "血族之魂", Icon = "skills/pale_vampire", Desc = "暗夜猎手对鲜血的渴求渗进枯骨，见血就能续命。攻击造成生命伤害时，恢复所造成生命伤害 25% 的生命。",
+    { Name = "血族之魂", Icon = "skills/pale_vampire", Desc = "暗夜猎手对鲜血的渴求渗进枯骨，见血就能续命。攻击造成生命伤害时，恢复所造成生命伤害 25% 的生命值。",
       Scripts = ["vampire", "vampire_low", "rf_vampire_lord", "black_pyramid_mummy"] },
-    { Name = "护驾遗志", Icon = "skills/pale_soul_guard", Desc = "哪怕身躯化作枯骨，它依然记得自己曾立在君王身前。每场战斗首次在导师身旁遭受敌方攻击时，生命与护甲伤害减半。",
+    { Name = "护驾遗志", Icon = "skills/pale_soul_guard", Desc = "哪怕身躯化作枯骨，它依然记得自己曾立在君王身前。每场战斗首次在导师身旁遭受敌方攻击时，生命值与护甲伤害减半。",
       Scripts = [] },
     { Name = "军团统帅之魂", Icon = "skills/pale_soul_legate", Desc = "旧帝国军团长临阵的章法还在骨头里，进退都稳。近战技能 +5，近战防御 +5，决心 +10。",
       Scripts = ["rf_skeleton_legatus", "skeleton_boss"] },
@@ -22,13 +22,13 @@ S.Souls <- [
       Scripts = ["skeleton_priest", "skeleton_lich", "rf_draugr_shaman"] },
     { Name = "督军之魂", Icon = "skills/pale_soul_warlord", Desc = "绿皮督军砍翻敌阵后的狂躁战意未曾消散，每斩一人便迫不及待扑向下一个猎物。击杀敌人后，立刻恢复 3 点行动点数。",
       Scripts = ["orc_warlord", "orc_berserker", "rf_zombie_orc_warlord", "rf_zombie_orc_berserker"] },
-    { Name = "天选者之魂", Icon = "skills/pale_soul_chosen", Desc = "北地天选战士越是重伤越是凶狠，枯骨开裂之时反而杀性大炽。生命低于 50% 时，近战伤害 +25%。",
+    { Name = "天选者之魂", Icon = "skills/pale_soul_chosen", Desc = "北地天选战士越是重伤越是凶狠，枯骨开裂之时反而杀性大炽。生命值低于 50% 时，近战伤害 +25%。",
       Scripts = ["barbarian_chosen", "barbarian_champion"] },
-    { Name = "古龙之魂", Icon = "skills/pale_soul_lindwurm", Desc = "林德蠕龙沉重如山的庞然筋骨烙进了这具躯壳，任凭冲撞也难以撼动分毫。生命 +30，免疫击退与抓取。",
+    { Name = "古龙之魂", Icon = "skills/pale_soul_lindwurm", Desc = "林德蠕龙沉重如山的庞然筋骨烙进了这具躯壳，任凭冲撞也难以撼动分毫。生命值 +30，免疫击退与抓取。",
       Scripts = ["lindwurm", "wild_wyvern", "bp_flamewing_wyvern_boss"] },
     { Name = "巨魔之魂", Icon = "skills/pale_soul_unhold", Desc = "巨魔狂野不绝的再生本能附着于骨肉之间，崩裂的残躯总在悄然愈合。每回合开始时恢复 10% 最大生命值。",
       Scripts = ["unhold", "unhold_frost", "unhold_bog", "unhold_armored", "unhold_frost_armored"] },
-    { Name = "古树之魂", Icon = "skills/pale_soul_schrat", Desc = "古树人盘根错节的木质铁皮覆上骨铠，寻常矢石难伤其根本。受到的远程伤害 −25%，生命 +15。",
+    { Name = "古树之魂", Icon = "skills/pale_soul_schrat", Desc = "古树人盘根错节的木质铁皮覆上骨铠，寻常矢石难伤其根本。受到的远程伤害 −25%，生命值 +15。",
       Scripts = ["schrat"] },
     { Name = "梦魇之魂", Icon = "skills/pale_soul_alp", Desc = "梦魇与女巫游走于虚实之间的诡影绕身不散，让敌人的兵刃与箭矢屡屡落空。近战防御、远程防御 +7。",
       Scripts = ["alp", "hexe"] },
@@ -46,17 +46,17 @@ S.Souls <- [
       Scripts = ["pale_crusader_paladin", "pale_crusader_paladin_exemplar", "pale_crusader_oathbringer", "pale_crusader_boss_grandmaster"] },
     { Name = "圣职裁决之魂", Icon = "skills/pale_soul_crusader_cleric", Desc = "往昔诵唱净世圣典的喉舌如今只能吐出冰冷死寂的回响。决心 +20；周围 3 格内的友方亡灵近战技能 +5、受到的总伤害 −5%。",
       Scripts = ["pale_crusader_priest", "pale_crusader_high_priest", "pale_crusader_boss_cardinal"] },
-    { Name = "猎巫冠军之魂", Icon = "skills/pale_soul_crusader_hunter", Desc = "专司猎杀异端的鹰眼与冷血准星被永远钉进了空洞眼眶。远程技能 +10，穿甲 +10%，攻击处于负面状态的敌人时伤害 +15%。",
+    { Name = "猎巫冠军之魂", Icon = "skills/pale_soul_crusader_hunter", Desc = "专司猎杀异端的鹰眼与冷血准星被永远钉进了空洞眼眶。远程技能 +10，穿甲伤害比例 +10%，攻击处于负面状态的敌人时伤害 +15%。",
       Scripts = ["pale_crusader_witch_hunter_champion", "pale_crusader_boss_chief_witch_hunter"] },
     { Name = "达库尔大祭司之魂", Icon = "skills/pale_soul_davkul_priest", Desc = "献祭万灵侍奉黑暗古神的狂热残魂，如今反沦为不朽勇士的食粮。决心 +20；本场每击杀 1 名敌人伤害 +8%（最多 4 层）；攻击造成生命伤害时，目标进行一次 −10 的士气检定。",
       Scripts = ["mod_cultist_high_priest", "mod_cultist_prophet"] },
     { Name = "哀伤之母之魂", Icon = "skills/pale_soul_banshee", Desc = "凄厉不散的怨灵尖啸锁进了这具枯骨，凡近其身者皆心神动摇。主动值 +15，决心 +15；周围 3 格内敌人决心 −10；攻击造成生命伤害或遭受近战命中时，使目标进行一次 −10 的士气检定。",
       Scripts = ["rf_banshee"] },
-    { Name = "虚手暗僧之魂", Icon = "skills/pale_soul_dark_prior", Desc = "虚手教团苦修的沉静气劲与冷酷裁决融入骨髓。决心 +15，近战防御 +5；每回合开始恢复 5% 最大生命值；攻击士气低于稳定或生命低于 50% 的敌人时，造成的伤害 +15%。",
+    { Name = "虚手暗僧之魂", Icon = "skills/pale_soul_dark_prior", Desc = "虚手教团苦修的沉静气劲与冷酷裁决融入骨髓。决心 +15，近战防御 +5；每回合开始恢复 5% 最大生命值；攻击士气低于稳定或生命值低于 50% 的敌人时，造成的伤害 +15%。",
       Scripts = ["rr_dark_prior", "rr_hand_of_mercy"] },
-    { Name = "北境破铁者之魂", Icon = "skills/pale_soul_ironbreaker", Desc = "极北破铁者迎着刀锋硬扛重甲、专劈铁皮的蛮横气魄刻入骸骨。生命 +20，疲劳 +10；战斗前 2 回合受到的总伤害 −15%；近战命中时额外摧毁目标命中部位 10% 当前护甲耐久（上限 30 点）。",
+    { Name = "北境破铁者之魂", Icon = "skills/pale_soul_ironbreaker", Desc = "极北破铁者迎着刀锋硬扛重甲、专劈铁皮的蛮横气魄刻入骸骨。生命值 +20，疲劳值上限 +10；战斗前 2 回合受到的总伤害 −15%；近战命中时额外摧毁目标命中部位 10% 当前护甲耐久（上限 30 点）。",
       Scripts = ["rr_barbarian_ironbreaker", "barbarian_firstborn"] },
-    { Name = "古墓处决者之魂", Icon = "skills/pale_soul_tomb_executioner", Desc = "焦黑古墓中执掌斩首与焦骨重刃的死灵杀意寄宿其间。爆头概率 +15%，爆头伤害 +20%；攻击生命低于 50% 的敌人时，穿甲 +10%、造成的伤害 +15%。",
+    { Name = "古墓处决者之魂", Icon = "skills/pale_soul_tomb_executioner", Desc = "焦黑古墓中执掌斩首与焦骨重刃的死灵杀意寄宿其间。爆头概率 +15%，爆头伤害 +20%；攻击生命值低于 50% 的敌人时，穿甲伤害比例 +10%、造成的伤害 +15%。",
       Scripts = ["rr_skeleton_chief", "rr_skeleton_executioner", "rr_skeleton_ancient"] },
     { Name = "飞龙骑手之魂", Icon = "skills/pale_soul_wyvern_rider", Desc = "绿皮飞龙骑手挟毒俯冲、重刃破甲的凶戾本能烙进白骨。最大生命值 +15，对护甲伤害 +15%，穿甲伤害比例 +8%；近战攻击造成生命伤害时，使目标染上 2 回合【双足飞龙剧毒】（每回合 10 点毒素伤害，主动值 −10）。",
       Scripts = ["orc_wyvern_rider", "orc_sky_raider"] },
@@ -338,7 +338,7 @@ S.inheritParts <- function( _pet )
     local script = ::World.Flags.get("Pale.Soul.Weapon");
     if (typeof script == "string" && script.len() > 0)
     {
-        local text = "具名武器【" + ::World.Flags.get("Pale.Soul.WeaponName") + "】";
+        local text = "名器【" + ::World.Flags.get("Pale.Soul.WeaponName") + "】";
         local old = ::World.Flags.get("Pale." + this.petKey(_pet.m.PaleID, "WeaponName"));
         if (typeof old == "string" && old.len() > 0)
             text += "（替换现有的【" + old + "】）";
@@ -742,7 +742,7 @@ S.isLich <- function( _pet )
     return _pet != null && _pet.m.PaleID != 0 && this.petGet(_pet, "Promoted") != 0;
 };
 
-S.AttributeNames <- { Hitpoints = "生命", Stamina = "疲劳值", Bravery = "决心", Initiative = "主动值",
+S.AttributeNames <- { Hitpoints = "生命值", Stamina = "疲劳值上限", Bravery = "决心", Initiative = "主动值",
     MeleeSkill = "近战技能", RangedSkill = "远程技能", MeleeDefense = "近战防御", RangedDefense = "远程防御" };
 
 // 从 8 项属性里随机抽 _count 项各加 _gain，返回抽中的属性名（中文，顿号分隔）

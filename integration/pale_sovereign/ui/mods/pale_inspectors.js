@@ -64,12 +64,12 @@
 
     function getDashboardFooterHint(oath) {
         if (oath === 1) {
-            return "战团全局状态看板：防腐秘仪、魂炉并行队列、周期倒计时与专属随从。";
+            return "防腐秘仪、魂炉队列、倒计时与专属随从。";
         }
         if (oath === 2) {
-            return "战团全局状态看板：防腐秘仪、魂炉并行队列、周期倒计时、术法淬玉、死灵精炼、魂玉统领与专属随从。";
+            return "防腐秘仪、魂炉队列、倒计时、术法淬玉、死灵精炼、魂玉统领与专属随从。";
         }
-        return "战团全局状态看板：防腐秘仪、魂炉并行队列、周期倒计时与专属随从。";
+        return "防腐秘仪、魂炉队列、倒计时与专属随从。";
     }
 
     function renderGearCard(g) {
@@ -123,9 +123,9 @@
             var bIcon = b.icon ? resolveGfx(b.icon) : "";
             var st = b.stats || {};
             var msList = [
-                ["生命", st.hp], ["疲劳", st.sta], ["行动点", st.ap],
-                ["近攻", st.matk], ["远攻", st.ratk], ["近防", st.mdef],
-                ["远防", st.rdef], ["主动", st.init], ["决心", st.brv]
+                ["生命值", st.hp], ["疲劳值上限", st.sta], ["行动点", st.ap],
+                ["近战技能", st.matk], ["远程技能", st.ratk], ["近战防御", st.mdef],
+                ["远程防御", st.rdef], ["主动值", st.init], ["决心", st.brv]
             ];
             var msHtml = [];
             for (var m = 0; m < msList.length; ++m) {
@@ -183,11 +183,11 @@
     }
 
     var PRIMARY_TABS = [
-        { key: "dashboard", label: "冥府总览", sq: "onPaleGetDashboard", hint: "战团全局状态看板：防腐秘仪、魂炉并行队列、周期倒计时与专属随从。" },
-        { key: "pet", label: "勇士与魂典", sq: "onPaleGetPetInspector", hint: "只读检阅战团全部亡灵宠物基础属性、已吞噬魂质与装备（特质/伤势可悬停查看效果），以及 完整的可缚之魂图鉴。" },
-        { key: "tier", label: "升阶图谱", sq: "onPaleGetTierAtlas", hint: "常驻亡灵 4 系 27 升阶分支总览、属性浮动区间、专属技能、定向路径与升阶保留专属特技组。" },
-        { key: "soulbound", label: "锁魂档案", sq: "onPaleGetSoulboundArchive", hint: "天灾路线锁魂者档案、导师疲劳占用、破限与缚魂镣铐联动、只读装备（特质/特技可悬停查看效果）及 5 职业完整树与敌种表。" },
-        { key: "intel", label: "军情传奇", sq: "onPaleGetMilitaryIntel", hint: "古堡与亡城驻防实况、随军部队状态、净世圣教军全局态势及 3 大 Boss × 9 件传奇圣器收集清单。" }
+        { key: "dashboard", label: "冥府总览", sq: "onPaleGetDashboard", hint: "防腐秘仪、魂炉队列、倒计时与专属随从。" },
+        { key: "pet", label: "勇士与魂典", sq: "onPaleGetPetInspector", hint: "全部亡灵宠物的属性、已吞魂质与装备，以及完整的可缚之魂图鉴。悬停特质与伤势可看效果。" },
+        { key: "tier", label: "升阶图谱", sq: "onPaleGetTierAtlas", hint: "常驻亡灵 4 系 27 个升阶分支：属性区间、专属技能与升阶路径。" },
+        { key: "soulbound", label: "锁魂档案", sq: "onPaleGetSoulboundArchive", hint: "锁魂者的属性、破限与装备，以及 5 职业完整特技树。悬停特质与特技可看效果。" },
+        { key: "intel", label: "军情传奇", sq: "onPaleGetMilitaryIntel", hint: "古堡与亡者之城的驻防、随军部队、净世圣教军动向与 9 件传奇圣器。" }
     ];
 
     WorldEventScreen.prototype.hidePaleHubTooltip = function () {
@@ -256,8 +256,7 @@
         var topbar = $('<div class="pale-hub-topbar"/>');
         var brand = $('<div class="pale-hub-brand title-font-big">亡者营地 · 冥府典籍</div>');
         var mainTabs = $('<div class="pale-hub-main-tabs"/>');
-        var roBadge = $('<div class="pale-hub-ro-badge">只读 · 不可修改</div>');
-        topbar.append(brand).append(mainTabs).append(roBadge);
+        topbar.append(brand).append(mainTabs);
 
         for (var i = 0; i < PRIMARY_TABS.length; ++i) {
             (function (tabDef) {
@@ -569,8 +568,8 @@
 
         var attrs = pet.attrs || {};
         var statRows = [
-            ["生命", attrs.Hitpoints || 0],
-            ["疲劳", attrs.Stamina || 0],
+            ["生命值", attrs.Hitpoints || 0],
+            ["疲劳值上限", attrs.Stamina || 0],
             ["决心", attrs.Bravery || 0],
             ["主动值", attrs.Initiative || 0],
             ["近战技能", attrs.MeleeSkill || 0],
@@ -686,7 +685,7 @@
             '<div class="pale-hub-col-scroll">' +
                 flyerHtml +
                 soulSectionHtml +
-                (progRows.length > 0 ? ('<div class="pale-inspect-sec-title">魂玉养成与强化 <span class="pale-inspect-sec-sub">（铭刻 ' + inscs.length + " / " + (pet.inscriptionCap || 3) + "）</span></div>" + progRows.join("")) : "") +
+                (progRows.length > 0 ? ('<div class="pale-inspect-sec-title">古代魂玉养成与强化 <span class="pale-inspect-sec-sub">（铭刻 ' + inscs.length + " / " + (pet.inscriptionCap || 3) + "）</span></div>" + progRows.join("")) : "") +
                 (quirkPills.length > 0 ? ('<div class="pale-inspect-sec-title">成长特质与伤势 <span class="pale-inspect-sec-sub">（鼠标悬停查看效果）</span></div><div class="pale-inspect-quirk-wrap">' + quirkPills.join("") + "</div>") : "") +
             "</div>"
         );
@@ -705,7 +704,6 @@
         rightCol.html(
             '<div class="pale-inspect-right-head">' +
                 '<span class="pale-inspect-sec-title" style="margin:0;border:none;padding:0;">穿戴装备情况</span>' +
-                '<span class="pale-inspect-lock-hint">只读 · 不可替换</span>' +
             "</div>" +
             '<div class="pale-hub-col-scroll is-high">' + gearHtml.join("") + extraHtml + "</div>"
         );
@@ -834,7 +832,7 @@
         }
 
         var stock = _data.stock || {};
-        var kpiTxt = (_data.costLevel || 7) + "级→" + (_data.startLevelAfter || 1) + "级 · 玉" + (stock.jade || 0) + " · 骸" + (stock.reserve || 0) + " · 泪" + (stock.geistTear || 0);
+        var kpiTxt = (_data.costLevel || 7) + "级→" + (_data.startLevelAfter || 1) + "级";
 
         this.setHubSubtabs(_ui, "tier", subItems, sub, kpiTxt);
 
@@ -855,8 +853,8 @@
                             (activeFam.readyCount > 0 ? pill("可立即升阶 " + activeFam.readyCount + " 名", "is-green") : "") +
                         "</div>" +
                         '<div class="pale-card-text is-cyan" style="margin-bottom:0.35rem;">' +
-                            "T1 基础区间：生命 <b>" + esc(t1s.hp) + "</b> ｜ 疲劳 <b>" + esc(t1s.sta) + "</b> ｜ 近攻 <b>" + esc(t1s.matk) +
-                            "</b> ｜ 远攻 <b>" + esc(t1s.ratk) + "</b> ｜ 近防 <b>" + esc(t1s.mdef) + "</b> ｜ 远防 <b>" + esc(t1s.rdef) +
+                            "T1 基础区间：生命值 <b>" + esc(t1s.hp) + "</b> ｜ 疲劳 <b>" + esc(t1s.sta) + "</b> ｜ 近攻 <b>" + esc(t1s.matk) +
+                            "</b> ｜ 远攻 <b>" + esc(t1s.ratk) + "</b> ｜ 近战防御 <b>" + esc(t1s.mdef) + "</b> ｜ 远程防御 <b>" + esc(t1s.rdef) +
                             "</b> ｜ 主动 <b>" + esc(t1s.init) + "</b> ｜ 决心 <b>" + esc(t1s.brv) + "</b> ｜ AP <b>" + esc(t1s.ap) + "</b>" +
                         "</div>" +
                         '<div class="pale-card-text is-gold" style="margin-bottom:0.25rem;">升阶消耗（每次）：' + esc(activeFam.costText) + "</div>" +
@@ -929,7 +927,7 @@
         }
 
         var routeShort = isChampion ? "勇士路线" : (isScourge ? "天灾路线" : "未立誓");
-        var kpiStr = "第" + (_data.day || 1) + "天 · " + routeShort + " · 骸" + (res.reserve || 0) + "/" + (res.reserveCap || 0) + " · 玉" + (res.jade || 0);
+        var kpiStr = "第" + (_data.day || 1) + "天 · " + routeShort;
         this.setHubSubtabs(_ui, "dashboard", subItems, sub, kpiStr);
 
         var scroll = $('<div class="pale-hub-scroll"/>');
@@ -982,7 +980,7 @@
             var mTimers = jQuery.isArray(_data.mentorTimers) ? _data.mentorTimers : [];
             var mtHtml = [];
             if (mTimers.length === 0) {
-                mtHtml.push('<div class="pale-row-item is-green">当前无导师虚弱期、缝合台腐臭或代铸冷却。</div>');
+                mtHtml.push('<div class="pale-row-item is-green">没有进行中的倒计时。</div>');
             } else {
                 for (var mt = 0; mt < mTimers.length; ++mt) {
                     var tObj = mTimers[mt];
@@ -1146,7 +1144,7 @@
             html.push('<div class="pale-hub-sec">当前携带秘仪的常驻亡灵明细（' + (rites.coveredCount || 0) + " / " + (rites.totalUndead || 0) + " 名）</div>");
             var rUnits = jQuery.isArray(rites.units) ? rites.units : [];
             if (rUnits.length === 0) {
-                html.push('<div class="pale-inspect-empty">当前没有任何常驻亡灵携带防腐秘仪。在建有【盐窖】的亡灵古堡中可消耗尸骸与矿盐施加（持续 5 场战斗）。</div>');
+                html.push('<div class="pale-inspect-empty">当前没有任何常驻亡灵携带防腐秘仪。在建有【盐窖】的亡灵古堡中可消耗防腐尸骸与矿盐施加（持续 5 场战斗）。</div>');
             } else {
                 var uRows = [];
                 for (var u = 0; u < rUnits.length; ++u) {
@@ -1170,7 +1168,7 @@
             var castles = jQuery.isArray(_data.castles) ? _data.castles : [];
             html.push('<div class="pale-hub-sec is-first">亡灵古堡 · 魂炉队列与周期倒计时（' + castles.length + " 座）</div>");
             if (castles.length === 0) {
-                html.push('<div class="pale-inspect-empty">当前尚未建成任何亡灵古堡。建造要塞（Stronghold）后，可在此追踪 1–4 槽魂炉队列、地窖魂玉、盐窖矿盐、缚魂锻台与兵营刷新倒计时。</div>');
+                html.push('<div class="pale-inspect-empty">当前尚未建成任何亡灵古堡。建造要塞（Stronghold）后，可在此追踪 1–4 槽魂炉队列、地窖古代魂玉、盐窖矿盐、缚魂锻台与兵营刷新倒计时。</div>');
             } else {
                 for (var c = 0; c < castles.length; ++c) {
                     var ca = castles[c];
@@ -1248,7 +1246,7 @@
                                 (ct.siegeDelayDays > 0 ? pill("缓围免扰剩 " + ct.siegeDelayDays + " 天", "is-cyan") : "") +
                             "</div>" +
                             '<div class="pale-card-text">' +
-                                "附属墓园：<b>" + ct.cemeteries + "</b> 处（每处每日 +4 尸骸" + (isScourge ? "、10% 产 1 魂玉" : "") + "）" +
+                                "附属墓园：<b>" + ct.cemeteries + "</b> 处（每处每日 +4 防腐尸骸" + (isScourge ? "、10% 产 1 古代魂玉" : "") + "）" +
                                 (ct.mode === 2 ? ("\n待选死卒名单：" + (ct.recruitRefreshDays > 0 ? ("剩 " + ct.recruitRefreshDays + " 天刷新（第 " + ct.recruitRefreshDay + " 天）") : "可随时刷新")) : "") +
                             "</div>" +
                         "</div>"
@@ -1275,7 +1273,7 @@
             var ldrData = _data.leaders || { cap: 3, count: 0, commonAura: "", list: [] };
             html.push('<div class="pale-hub-sec">天灾 · 魂玉统领（' + ldrData.count + " / " + ldrData.cap + ' 名）<span class="pale-hub-sec-note">' + esc(ldrData.commonAura) + "</span></div>");
             if (ldrData.list.length === 0) {
-                html.push('<div class="pale-inspect-empty">当前尚未册封任何魂玉统领（需 7 级以上非锁魂常驻亡灵，2 枚魂玉 + 300 克朗）。</div>');
+                html.push('<div class="pale-inspect-empty">当前尚未册封任何魂玉统领（需 7 级以上非锁魂常驻亡灵，2 枚古代魂玉 + 300 克朗）。</div>');
             } else {
                 var ldCards = [];
                 for (var li = 0; li < ldrData.list.length; ++li) {
@@ -1352,7 +1350,7 @@
 
         var perFatTop = (typeof _data.fatigueCostPerUnit === "number") ? _data.fatigueCostPerUnit : 10;
         var drainTopTxt = perFatTop <= 0 ? "飞升免疲" : ("疲−" + (_data.totalFatigueDrain || 0));
-        var kpiTxt = "上阵" + (_data.deployedCount || 0) + "名(" + drainTopTxt + ") · 待编" + (_data.pendingCount || 0) + " · 玉" + (_data.jadeCount || 0) + " · 镣铐" + (_data.shackleInStash || 0);
+        var kpiTxt = "上阵" + (_data.deployedCount || 0) + "名(" + drainTopTxt + ") · 待编" + (_data.pendingCount || 0) + " · 镣铐" + (_data.shackleInStash || 0);
 
         this.setHubSubtabs(_ui, "soulbound", [
             { key: "roster", label: "战团锁魂者 (" + units.length + ")" },
@@ -1377,7 +1375,7 @@
                 : "";
             _ui.body.html(
                 '<div class="pale-hub-scroll">' +
-                    '<div class="pale-inspect-empty">当前战团名册中没有已收编的锁魂者。' + pendMsg + "<br/>天灾导师在战斗中对强敌尸体施放【锁魂复生】（消耗 1 条缚魂锁链）并携其取胜，即可在战后收编入列。</div>" +
+                    '<div class="pale-inspect-empty">当前战团名册中没有已收编的锁魂者。' + pendMsg + "<br/>天灾导师在战斗中对强敌尸体施放【锁魂复生】（消耗 1 根缚魂锁链）并携其取胜，即可在战后收编入列。</div>" +
                 "</div>"
             );
             return;
@@ -1415,8 +1413,8 @@
         var st = u.stats || {};
         var stars = u.stars || {};
         var statRows = [
-            ["生命", st.Hitpoints || 0, stars.Hitpoints],
-            ["疲劳", st.Stamina || 0, stars.Stamina],
+            ["生命值", st.Hitpoints || 0, stars.Hitpoints],
+            ["疲劳值上限", st.Stamina || 0, stars.Stamina],
             ["决心", st.Bravery || 0, stars.Bravery],
             ["主动值", st.Initiative || 0, stars.Initiative],
             ["近战技能", st.MeleeSkill || 0, stars.MeleeSkill],
@@ -1437,14 +1435,14 @@
 
         var lbText = "";
         if (u.limitBreak === 0) {
-            lbText = '<div class="pale-inspect-prog-row"><span class="pale-inspect-prog-tag">破限 0 / 2</span><br/><span class="pale-inspect-prog-txt">一阶【补魂】需 1 魂玉（8 属性 +3、生命再 +15、特技点 +1）；二阶【玉魂不灭】需 9 级 + 2 魂玉。</span></div>';
+            lbText = '<div class="pale-inspect-prog-row"><span class="pale-inspect-prog-tag">破限 0 / 2</span><br/><span class="pale-inspect-prog-txt">一阶【补魂】需 1 古代魂玉（8 属性 +3、生命值再 +15、特技点 +1）；二阶【玉魂不灭】需 9 级 + 2 古代魂玉。</span></div>';
         } else if (u.limitBreak === 1) {
-            lbText = '<div class="pale-inspect-prog-row"><span class="pale-inspect-prog-tag is-cyan">破限 1 / 2 · 已补魂</span><br/><span class="pale-inspect-prog-txt">已完成一阶补魂；达 9 级后可消耗 2 枚魂玉开启二阶【玉魂不灭】。</span></div>';
+            lbText = '<div class="pale-inspect-prog-row"><span class="pale-inspect-prog-tag is-cyan">破限 1 / 2 · 已补魂</span><br/><span class="pale-inspect-prog-txt">已完成一阶补魂；达 9 级后可消耗 2 枚古代魂玉开启二阶【玉魂不灭】。</span></div>';
         } else {
             lbText = '<div class="pale-inspect-prog-row"><span class="pale-inspect-prog-tag is-gold">破限 2 / 2 · 玉魂不灭</span><br/><span class="pale-inspect-prog-txt">' +
                 (u.shackleMergeActive
-                    ? "已佩戴【缚魂镣铐】触发融合强化：首次被击倒且导师在场时以 50% 生命复起、回 25 疲劳、2 回合受伤害 −50%！"
-                    : "首次被击倒且导师在场时以 35% 生命复起（若同时佩戴【缚魂镣铐】可升级为 50% 生命 + 回 25 疲劳 + 2 回合 −50% 伤害）。") +
+                    ? "已佩戴【缚魂镣铐】触发融合强化：首次被击倒且导师在场时以 50% 生命值复起、回 25 疲劳、2 回合受伤害 −50%！"
+                    : "首次被击倒且导师在场时以 35% 生命值复起（若同时佩戴【缚魂镣铐】可升级为 50% 生命值 + 回 25 疲劳 + 2 回合 −50% 伤害）。") +
                 "</span></div>";
         }
         var extraProg = "";
@@ -1509,7 +1507,7 @@
                     '<div class="pale-inspect-pet-sub">' +
                         pill(u.className + " · " + u.level + " 级", "is-violet") +
                         pill(deployPillTxt, deployPillTone) +
-                        pill("生命 " + u.hp + "/" + u.hpMax, u.hp < u.hpMax ? "is-red" : "is-green") +
+                        pill("生命值 " + u.hp + "/" + u.hpMax, u.hp < u.hpMax ? "is-red" : "is-green") +
                         (u.perkPoints > 0 ? pill("待分配特技点 " + u.perkPoints, "is-cyan") : "") +
                     "</div>" +
                 "</div>" +
@@ -1540,7 +1538,6 @@
         rightCol.html(
             '<div class="pale-inspect-right-head">' +
                 '<span class="pale-inspect-sec-title" style="margin:0;border:none;padding:0;">穿戴装备情况</span>' +
-                '<span class="pale-inspect-lock-hint">只读 · 不可替换</span>' +
             "</div>" +
             '<div class="pale-hub-col-scroll is-high">' + gCards.join("") + bagHtml + "</div>"
         );

@@ -40,7 +40,7 @@
                 cavalry = "骑兵 " + (m[1] || "1") + (m[2] || "");
             } else if (r.id === 27 && /^有飞行骑兵|^有飞兽/.test(text)) {
                 flyers = i;
-                air = text.replace("有飞行骑兵 ", "飞骑 ").replace("有飞兽 ", "飞兽 ").replace(/ [名头]/g, "").replace("、", " · ");
+                air = text.replace("有飞行骑兵 ", "飞行骑兵 ").replace("有飞兽 ", "飞兽 ").replace(/ [名头]/g, "").replace("、", " · ");
             } else if (r.id === 26 && /^编队倾向[：:]/.test(text)) {
                 theme = i;
                 tactic = text.slice(5).replace(" — ", " · ");

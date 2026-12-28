@@ -51,7 +51,7 @@ this.pale_eagle_peck <- ::inherit("scripts/skills/skill", {
             id = 7,
             type = "text",
             icon = "ui/icons/chance_to_hit_head.png",
-            text = "命中头部几率 " + ::MSU.Text.colorPositive("+15%")
+            text = "命中头部概率 " + ::MSU.Text.colorPositive("+15%")
         });
         return ret;
     }

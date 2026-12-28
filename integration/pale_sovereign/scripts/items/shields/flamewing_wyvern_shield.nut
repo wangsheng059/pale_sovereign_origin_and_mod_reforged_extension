@@ -7,7 +7,7 @@ this.flamewing_wyvern_shield <- ::inherit("scripts/items/shields/shield", {
         this.shield.create();
         this.m.ID = "shield.flamewing_wyvern_shield";
         this.m.Name = "炎翼龙鳞大盾";
-        this.m.Description = "以黑金字塔炎翼双足飞龙焦红不灭的胸骨为龙骨、外覆赤鳞重甲锻成的巨型塔盾。烈火与燃烧箭簇撞在盾面上如泥牛入海，架起盾墙时更令持盾者稳如山岳。";
+        this.m.Description = "以黑色金字塔炎翼双足飞龙焦红不灭的胸骨为龙骨、外覆赤鳞重甲锻成的巨型塔盾。烈火与燃烧箭簇撞在盾面上如泥牛入海，架起盾墙时更令持盾者稳如山岳。";
         this.m.AddGenericSkill = true;
         this.m.ShowOnCharacter = true;
         this.m.Value = 4800;
