@@ -55,6 +55,11 @@ mod.queue([">mod_msu",">mod_reforged",">mod_pale_sovereign",">mod_conquest",">mo
                     {
                         D.Court.Invited=true;D.Court.Proof="头目";
                         c.ok(F.signPact(),"pact");
+                        W.State.getPlayer().setPos(F.site(court).getPos());
+                        F.opinion("save.hire","test",[55,55]);
+                        local escort=F.hireEscort("wolf");
+                        c.ok(escort!=null,"paid force");
+                        before.Hire <- [escort.UID,W.Flags.getAsInt("PaleNextRetinueHireDay"),D.Retinue[escort.UID].Until,S.get("Reserve")];
                     }
                     if (route=="necropolis")
                     {
@@ -136,6 +141,14 @@ mod.queue([">mod_msu",">mod_reforged",">mod_pale_sovereign",">mod_conquest",">mo
                 if (D==null) throw "missing state";
                 local court=F.getHub("court"),n=F.getHub(before.North[0]);
                 c.eq(court.Route,route,"route");
+                if (route=="pact")
+                {
+                    local q=before.Hire, r=D.Retinue[q[0]], p=F.entity(r.ID);
+                    c.eq(W.Flags.getAsInt("PaleNextRetinueHireDay"),q[1],"same hire cooldown");
+                    c.ok(p!=null && r.Until==q[2] && p.getFlags().getAsInt("PalePaidRetinueEnd")==q[2],"same term");
+                    c.ok(S.retinueHireWait()>0 && F.hireEscort("spider")==null,"cooldown after reload");
+                    c.eq(S.get("Reserve"),q[3],"not paid twice");
+                }
                 c.eq(court.Epoch,before.Epoch,"epoch");
                 local same=0;
                 foreach (fort in F.hubs()) foreach (u in fort.Roster)

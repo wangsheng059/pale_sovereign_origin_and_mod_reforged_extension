@@ -405,15 +405,24 @@ F.uiPatrol <- function( m,p )
     local free=r!=null && r.Mode=="tribute",h=r==null?null:this.getHub(r.Source);
     local desc="来源　"+(h==null?"玩家领地":this.uiOrigin(h))+"\n"+(free?"军事贡赋 · 今日 0，维持 0，仍占 1 队。\n到期日　第 "+r.Until+" 天。":
         "每日维持　300 克朗、1 防腐尸骸。\n"+(isFollowing?"已随军，归建后不再扣款。":"征调预付首日维持费。"));
+    if (p.getFlags().get("Stronghold_Mercenaries")==true)
+    {
+        local finish=p.getFlags().getAsInt("PalePaidRetinueEnd");
+        desc="来源　亡灵古堡冥卫团\n按要塞价格一次付清。"+(finish>0?"\n预计第 "+finish+" 天归建。":"");
+    }
+    if (isFollowing && p.getFlags().get("PalePatrolFollowing")==true && !free && p.getFlags().getAsInt("PalePaidRetinueEnd")>0)
+        desc+="\n第 "+p.getFlags().getAsInt("PalePaidRetinueEnd")+" 天归建。";
+    local hire=S.retinueHireStatus();
+    desc+="\n"+S.retinueHireText(hire);
     desc+="\n当前名额　"+this.RetinueRegistry.list().len()+" / "+this.RetinueRegistry.limit();
-    local row=this.uiLine(m,"ret."+id,p.getName(),"随军 · "+d+" 格 · "+(isFollowing?"已出征":"可征调"),desc,"military",d,free?r.Until:99999,"随军");
-    local block=d>2?"请靠近队伍至 2 格内。":!isFollowing && this.RetinueRegistry.full()?"随军名额已满。":!isFollowing && (S.get("Reserve")<1 || ::World.Assets.getMoney()<300)?"需要 300 克朗和 1 防腐尸骸。":"";
+    local row=this.uiLine(m,"ret."+id,p.getName(),"随军 · "+d+" 格 · "+(isFollowing?"已出征":S.retinueHireWait()>0?"冷却中":"可征调"),desc,"military",d,free?r.Until:99999,"随军");
+    local block=d>2?"请靠近队伍至 2 格内。":!isFollowing && hire.Block!=""?hire.Block:!isFollowing && (S.get("Reserve")<1 || ::World.Assets.getMoney()<300)?"需要 300 克朗和 1 防腐尸骸。":"";
     this.uiButton(row,isFollowing?"归建":"随军出征",function()
     {
         local a=F.entity(id);
         if (a==null || F.travelDist(a)>2 || isFollowing!=S.isPaleRetinueParty(a)) return false;
         return isFollowing?S.releasePatrolToCastle(a):S.requisitionPatrol(a);
-    },isFollowing?"遣返这支队伍，释放 1 个随军名额。":this.uiCash(300,"防腐尸骸　"+S.get("Reserve")+" → "+(S.get("Reserve")-1)+"\n此后每日收取相同费用。"),block,h);
+    },isFollowing?"遣返这支队伍，释放 1 个随军名额。":this.uiCash(300,"防腐尸骸　"+S.get("Reserve")+" → "+(S.get("Reserve")-1)+"\n此后每日收取相同费用。"+S.retinueHireText(hire)),block,h);
     this.uiLocate(row,p.getTile(),p.getName(),false);
 };
 B["local"] <- function( m,w )

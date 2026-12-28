@@ -1662,6 +1662,7 @@
                 retHtml = '<div class="pale-hub-banner">随军部队：当前无古堡巡逻队/冥卫团随军（上限 ' + ret.cap + " 队，靠近友军巡逻队按 <b>" + esc(ret.hotkey) + "</b> 可就地征调或归建，维持 " + esc(ret.dailyCost) + "）。</div>";
             }
             html.push(retHtml);
+            if (ret.hireText) html.push('<div class="pale-hub-banner">' + esc(ret.hireText) + '</div>');
 
             html.push('<div class="pale-hub-sec is-first">亡灵古堡驻防与外勤部队（Stronghold · ' + castles.length + " 座）</div>");
             if (castles.length === 0) {

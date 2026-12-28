@@ -186,10 +186,10 @@ mod.queue([">mod_msu",">mod_reforged",">mod_pale_sovereign",">mod_conquest",">mo
                                 ::World.Events.processInput(ev.getID().find("event.fr_")==0?a.len()-1:0);
                             }
                         }
-                        if (ev==null && ws.DialogScreen.isVisible() && !ws.DialogScreen.isAnimating())
+                        if (ev==null && "DialogScreen" in ::getroottable() && ::DialogScreen!=null && ::DialogScreen.isVisible() && !::DialogScreen.isAnimating())
                         {
                             ++events;
-                            ws.onDialogHidden();
+                            ws.m.MenuStack.pop(true);
                         }
                         else if (ev==null && ws.m.CombatDialog.isVisible() && !ws.m.CombatDialog.isAnimating())
                         {
@@ -217,9 +217,9 @@ mod.queue([">mod_msu",">mod_reforged",">mod_pale_sovereign",">mod_conquest",">mo
                             local open="";
                             foreach (k,m in ws.m)
                                 if ((k.find("Screen")!=null || k.find("Dialog")!=null) && m!=null) try { if (m.isVisible()) open+=k+","; } catch(ignore) {}
-                            T.logPair("clock_modal",{day=day,stack=ws.m.MenuStack.m.Stack.len(),panels=open==""?"global":open,cancel=ws.m.MenuStack.isAllowingCancel()?1:0});
+                            T.logPair("clock_modal",{day=day,stack=ws.m.MenuStack.hasBacksteps()?1:0,panels=open==""?"global":open,cancel=ws.m.MenuStack.isAllowingCancel()?1:0});
                             // Close only test-campaign global announcements without an active event.
-                            if (ws.m.CombatProperties==null && !ws.m.IsGameOver && !ws.m.WorldGameFinishScreen.isVisible())
+                            if (ws.m.CombatProperties==null && !ws.m.IsGameOver)
                             {
                                 ++closed;
                                 ws.m.MenuStack.pop(true);

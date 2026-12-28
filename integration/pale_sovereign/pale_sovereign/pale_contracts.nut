@@ -1015,7 +1015,7 @@ if ("Stronghold" in ::getroottable())
                 else if (sc.ID == "TalkingToTheSurvivors")
                     sc.Text = "[img]gfx/ui/events/pale/fort_barracks.jpg[/img]押运车队已被尽数歼灭。撬开钉满驱魔铜钉的木箱后，一具具披着旧日重甲的枯骨在导师杖下缓缓起身，沉默地排成整齐的冥卫队列，静候归入古堡听调。";
                 else if (sc.ID == "Success1")
-                    sc.Text = "[img]gfx/ui/events/pale/fort_barracks.jpg[/img]这支重获魂火的覆灭军团已编入古堡外围卫戍。今后你随时可在古堡要塞界面征调【冥卫团】随军出征！";
+                    sc.Text = "[img]gfx/ui/events/pale/fort_barracks.jpg[/img]这支重获魂火的覆灭军团已编入古堡外围卫戍。今后可在古堡征调【冥卫团】随军出征，与其他付费分队共用雇佣冷却。";
             }
         };
     });

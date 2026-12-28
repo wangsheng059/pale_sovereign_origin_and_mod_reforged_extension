@@ -2136,9 +2136,10 @@ S.buildMilitaryIntelData <- function()
     return {
         oath = oathVal,
         retinue = {
-            cap = 1,
-            hotkey = "Ctrl + K",
-            dailyCost = "每日 1 点防腐尸骸 + 300 克朗",
+            cap = this.retinueLimit(),
+            hotkey = this.getPatrolCommandKeyLabel(),
+            dailyCost = "巡逻队及王庭分队每日 1 点防腐尸骸 + 300 克朗",
+            hireText = this.retinueHireText(),
             active = retinueActive
         },
         castles = castlesOut,

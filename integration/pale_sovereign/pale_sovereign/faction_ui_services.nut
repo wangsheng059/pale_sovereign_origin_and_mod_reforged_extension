@@ -248,7 +248,7 @@ F.uiDetachment <- function( m,h,key,free )
 {
     local c=this.D.Court,d=this.D.Day,count=0,tag=this.Detachment[key];
     for (local i=1;i<tag.len();++i) count+=tag[i][2];
-    local text=free?"七天免维持，仍占 1 个名额，到期归建，阵亡不补。":"预付首日，随后每天 300 克朗和 1 防腐尸骸。阵亡不补。";
+    local text=free?"七天免维持，仍占 1 个名额，到期归建，阵亡不补。":"预付首日，随后每天 300 克朗和 1 防腐尸骸。阵亡不补。\n"+S.retinueHireText();
     local row=this.uiLine(m,"aux."+key,tag[0],count+" 人 · "+(free?"协防七天":"付费随军"),text,"party_"+(key=="vanguard"?"wolf":key));
     local why=this.retinueQuote(key,free);
     if (why=="" && free && (d<c.Suspension || d<c.NextTribute || c.TributePaid==d)) why="本期贡赋尚不可领。";

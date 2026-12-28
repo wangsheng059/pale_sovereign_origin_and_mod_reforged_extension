@@ -606,7 +606,7 @@ S.rollUndeadChampionName <- function( _unitKey, _biome = "heartland", _presetNam
     local bKey = (_biome in this.ChampionBiomeNames) ? _biome : "heartland";
     local nPool = this.ChampionBiomeNames[bKey];
     local baseName = nPool[::Math.rand(0, nPool.len() - 1)];
-    local title = (_unitKey in this.ChampionUnitTitles) ? this.ChampionUnitTitles[_unitKey] : "苍白冠军";
+    local title = (_unitKey in this.ChampionUnitTitles) ? this.ChampionUnitTitles[_unitKey] : "白骨骁将";
     return baseName + "·" + title;
 };
 
@@ -1494,8 +1494,13 @@ S.Mod.hook("scripts/ui/screens/stronghold/modules/stronghold_screen_misc_module"
         local ret = __original();
         if (S.isActive() && S.isCastle(this.getTown()) && ret != null && ("Requirements" in ret))
         {
-            if (S.getActiveRetinueParties().len() >= S.retinueLimit())
-                ret.Requirements.NoMercenaries = false;
+            local state=S.retinueHireStatus();
+            if (state.Replaces!=null) ret.Requirements.NoMercenaries=true;
+            if (state.Free>=S.retinueLimit()) ret.Requirements.NoMercenaries=false;
+            ret.Duration=S.retinueHireTerm();
+            ret.PaleHireText <- S.retinueHireText(state);
+            ret.PaleHireBlocked <- state.Block!="";
+            ret.PaleReplace <- state.Replaces!=null;
         }
         return ret;
     };
@@ -1532,15 +1537,19 @@ S.Mod.hook("scripts/ui/screens/stronghold/modules/stronghold_screen_misc_module"
     q.onHireMercenaries = @(__original) function()
     {
         local castle = this.getTown();
-        if (S.isActive() && S.isCastle(castle) && S.getActiveRetinueParties().len() >= S.retinueLimit())
+        if (S.isActive() && S.isCastle(castle))
         {
-            this.updateData(["Assets", "MiscModule"]);
-            return;
+            local data=this.getMercenariesUIData();
+            if (data.PaleHireBlocked || !data.Requirements.Unlocked || !data.Requirements.NoMercenaries || ::World.Assets.getMoney()<data.Price)
+            {
+                this.updateData(["Assets", "MiscModule"]);
+                return;
+            }
         }
         local playerFaction = ::Stronghold.getPlayerFaction();
         local preUnits = [];
         if (S.isActive() && S.isCastle(castle) && playerFaction != null)
-            foreach (u in playerFaction.m.Units)
+            foreach (u in clone playerFaction.m.Units)
                 if (u != null && !::MSU.isNull(u))
                     preUnits.push(u.getID());
 
@@ -1548,18 +1557,28 @@ S.Mod.hook("scripts/ui/screens/stronghold/modules/stronghold_screen_misc_module"
         if (!S.isActive() || !S.isCastle(castle) || playerFaction == null)
             return result;
 
-        foreach (u in playerFaction.m.Units)
+        foreach (u in clone playerFaction.m.Units)
         {
             if (u == null || ::MSU.isNull(u) || !u.isAlive() || preUnits.find(u.getID()) != null)
                 continue;
             if (!u.getFlags().get("Stronghold_Mercenaries"))
                 continue;
             S.populateCastleUndeadParty(u, castle, 200, "mercenaries");
+            local controller=u.getController();
+            if (controller!=null)
+            {
+                controller.clearOrders();
+                local follow=::new("scripts/ai/world/orders/stronghold_follow_order");
+                follow.setDuration(S.retinueHireTerm());
+                controller.addOrder(follow);
+            }
+            S.recordRetinueHire(u);
             u.setName(castle.getName() + "冥卫团");
             u.setDescription("一队奉导师诏令随军出征的古堡亡灵精锐。");
             u.setFootprintType(::Const.World.FootprintsType.Undead);
             u.getSprite("body").setBrush(castle.m.TroopSprites);
         }
+        this.updateData(["Assets", "MiscModule"]);
         return result;
     };
 });
@@ -1822,6 +1841,67 @@ S.getPlayerStrongholdUnits <- function()
     return null;
 };
 
+// The next paid detachment belongs to the company, not its source or surviving party.
+S.retinueHireDay <- function()
+{
+    local day=::World.getTime().Days;
+    if ("FH" in this && this.FH.Enabled && this.FH.D!=null) day=::Math.max(day,this.FH.D.Day);
+    return day;
+};
+S.retinueHireInterval <- function()
+{
+    return ::Math.max(10,this.MSU.ModSettings.getSetting("PaleRetinueHireDays").getValue().tointeger());
+};
+S.retinueHireWait <- function()
+{
+    return ::Math.max(0,::World.Flags.getAsInt("PaleNextRetinueHireDay")-this.retinueHireDay());
+};
+// A paid contract has a term independent of the shared hire interval.
+S.retinueHireTerm <- function()
+{
+    return ::Math.max(1,this.MSU.ModSettings.getSetting("PaleRetinueHireTerm").getValue().tointeger());
+};
+S.retinueHireStatus <- function()
+{
+    local state={ Wait=this.retinueHireWait(), Block="", Replaces=null, Free=0 };
+    foreach (p in this.getActiveRetinueParties())
+    {
+        if (p.getFlags().getAsInt("PalePaidRetinueEnd")>0) state.Replaces=p;
+        else ++state.Free;
+    }
+    if (state.Wait>0) state.Block="下次可雇佣或征调　·　第 "+::World.Flags.getAsInt("PaleNextRetinueHireDay")+" 天（还需 "+state.Wait+" 天）。";
+    else if (state.Replaces!=null && state.Replaces.isInCombat()) state.Block="现有随军部队正在交战，战后方可换队。";
+    else if (state.Free>=this.retinueLimit()) state.Block="全团随军名额已满。";
+    return state;
+};
+S.retinueHireText <- function( state=null )
+{
+    if (state==null) state=this.retinueHireStatus();
+    if (state.Block!="") return state.Block;
+    local label="付费随军 "+this.retinueHireTerm()+" 天，共用 "+this.retinueHireInterval()+" 天雇佣冷却。";
+    if (state.Replaces!=null) label+="新队入列后，「"+state.Replaces.getName()+"」自动归建。";
+    return label;
+};
+S.recordRetinueHire <- function( party )
+{
+    local day=this.retinueHireDay(), end=day+this.retinueHireTerm();
+    party.getFlags().set("PalePaidRetinueEnd",end);
+    ::World.Flags.set("PaleNextRetinueHireDay",day+this.retinueHireInterval());
+    foreach (old in this.getActiveRetinueParties())
+    {
+        if (old.getID()==party.getID() || old.getFlags().getAsInt("PalePaidRetinueEnd")<=0) continue;
+        this.releasePatrolToCastle(old);
+    }
+    return end;
+};
+S.expireRetinue <- function( party, day )
+{
+    if (party==null || ::MSU.isNull(party) || !party.isAlive() || party.isInCombat()) return false;
+    local end=party.getFlags().getAsInt("PalePaidRetinueEnd");
+    if (end<=0 || day<end) return false;
+    this.releasePatrolToCastle(party);
+    return true;
+};
 S.retinueLimit <- function()
 {
     return "FH" in this && "RetinueRegistry" in this.FH ? this.FH.RetinueRegistry.limit() : 1;
@@ -1880,11 +1960,11 @@ S.requisitionPatrol <- function( _party )
         return "这支部队已不在附近，无法传令。";
     if (this.isPaleRetinueParty(_party))
         return "「" + _party.getName() + "」已在随军序列之中。";
+    local hire=this.retinueHireStatus();
+    if (hire.Block!="") return hire.Block;
+    if (_party.getTile().getDistanceTo(::World.State.getPlayer().getTile())>this.PatrolCommandRadius) return "请靠近巡逻队后再传令。";
     if (_party.getFlags().has("FH_Retinue"))
         return this.FH.activateEscort(_party) ? "已征调「"+_party.getName()+"」，预付首日军资。" : "征调失败，请检查名额、距离与军资。";
-    local active = this.getActiveRetinueParties();
-    if (active.len() >= this.retinueLimit())
-        return "麾下已有「" + active[0].getName() + "」随军出征（最多征调 " + this.retinueLimit() + " 队，含冥卫团和贡赋），需先命其归建后方可征调新巡逻队。";
     if (this.get("Reserve") < this.PatrolDailyCorpseCost || ::World.Assets.getMoney() < this.PatrolDailyMoneyCost)
         return "军资不足：征调巡逻队随军需预付首日维持（1 点防腐尸骸与 300 克朗）。";
 
@@ -1925,6 +2005,7 @@ S.requisitionPatrol <- function( _party )
         c.addOrder(follow);
     }
 
+    this.recordRetinueHire(_party);
     local count = _party.getTroops().len();
     return "导师举起法杖，幽绿魂火在路旁列阵的枯骨眼眶中骤然齐亮。「" + _party.getName() + "」（共 " + count + " 具亡灵）已脱离原定巡道，并入战团随军出征！\n\n（已预付今日维持：防腐尸骸 −1、克朗 −300；此后每日消耗 1 点防腐尸骸与 300 克朗，剩余防腐尸骸 " + this.get("Reserve") + " / " + this.reserveLimit() + "，克朗 " + ::World.Assets.getMoney() + "）";
 };
@@ -1942,6 +2023,7 @@ S.releasePatrolToCastle <- function( _party, _autoUnpaid = false )
     local castleName = castle != null ? castle.getName() : "亡灵古堡";
     local flags = _party.getFlags();
     local wasMerc = flags.get("Stronghold_Mercenaries") == true;
+    flags.remove("PalePaidRetinueEnd");
 
     flags.set("PalePatrolFollowing", false);
     if (wasMerc)
@@ -2008,14 +2090,14 @@ S.upkeepFollowingPatrols <- function()
     local units = this.getPlayerStrongholdUnits();
     if (units == null)
         return;
-    local today = ::World.getTime().Days;
+    local today = this.retinueHireDay();
     local list = clone units;
     foreach (u in list)
     {
         if (u == null || ::MSU.isNull(u) || !u.isAlive())
             continue;
         local flags = u.getFlags();
-        if (flags.has("FH_Retinue") || flags.get("PalePatrolFollowing") != true)
+        if (flags.has("FH_Retinue") || this.expireRetinue(u,today) || flags.get("PalePatrolFollowing") != true)
             continue;
         if (today <= flags.getAsInt("PaleFollowPaidDay"))
             continue;
@@ -2187,7 +2269,10 @@ S.buildPatrolCommandScreen <- function( _screen, _event )
     }
 
     local canAfford = reserve >= this.PatrolDailyCorpseCost && money >= this.PatrolDailyMoneyCost;
-    local capFull = activeRetinues.len() >= this.retinueLimit();
+    local hire=this.retinueHireStatus();
+    local capFull=hire.Free>=this.retinueLimit();
+    local blockedByTime=!capFull && hire.Block!="";
+    lines.push(this.retinueHireText(hire));
     local blockedByCap = false;
     local blockedByCost = false;
 
@@ -2207,6 +2292,7 @@ S.buildPatrolCommandScreen <- function( _screen, _event )
         }
         else
         {
+            if (blockedByTime) continue;
             if (capFull)
             {
                 blockedByCap = true;
@@ -2306,13 +2392,13 @@ S.Mod.hook("scripts/entity/world/party", function(q)
                 id = 60,
                 type = "hint",
                 icon = "ui/icons/special.png",
-                text = "归建返城中：靠近（2 格内）按 [" + keyLabel + "] 可重新征调随军"
+                text = S.retinueHireWait()>0 ? S.retinueHireText() : "归建返城中，靠近至 2 格内按 [" + keyLabel + "] 可重新征调随军"
             });
             ret.push({
                 id = 61,
                 type = "hint",
                 icon = "ui/icons/asset_daily_money.png",
-                text = "随军维持：每日 1 点防腐尸骸 + 300 克朗（上限 1 队，与冥卫团共用）"
+                text = "随军维持　每日 1 点防腐尸骸 + 300 克朗"
             });
         }
         else
@@ -2321,7 +2407,7 @@ S.Mod.hook("scripts/entity/world/party", function(q)
                 id = 60,
                 type = "hint",
                 icon = "ui/icons/special.png",
-                text = "靠近（2 格内）按 [" + keyLabel + "] 可征调随军出征（上限 1 队，与冥卫团共用）"
+                text = S.retinueHireWait()>0 ? S.retinueHireText() : "靠近至 2 格内按 [" + keyLabel + "] 可征调随军出征（上限 " + S.retinueLimit()+" 队）"
             });
             ret.push({
                 id = 61,

@@ -64,6 +64,9 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                 c.ok(!F.upkeepEscort(r,++D.Day),"unpaid");
                 c.eq(S.getActiveRetinueParties().len(),0,"clear unpaid");
                 S.changeReserve(15);
+                c.eq(S.retinueHireWait(),8,"released on day two");
+                c.ok(F.hireEscort("wolf")==null,"unpaid does not bypass cooldown");
+                D.Day+=8;
                 g=F.hireEscort("wolf");
                 c.ok(g!=null,"rehire");
                 c.ok(F.breakPact(),"breach");

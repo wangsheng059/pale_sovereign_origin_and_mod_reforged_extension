@@ -86,7 +86,12 @@ F.retinueQuote <- function( key, free )
     if (key=="vanguard" && (free || !this.canCourt("monopoly","wolf"))) return "仅限当权的狼骑派雇佣。";
     if (free && !this.canCourt("tribute")) return "军事贡赋需要信用度达到 70。";
     if (!free && !this.canCourt("market")) return "王庭暂不接受雇佣。";
-    if (this.RetinueRegistry.full()) return "全团随军名额已满。";
+    if (free && this.RetinueRegistry.full()) return "全团随军名额已满。";
+    if (!free)
+    {
+        local state=S.retinueHireStatus();
+        if (state.Block!="") return state.Block;
+    }
     if (!free && (S.get("Reserve")<1 || ::World.Assets.getMoney()<300)) return "首日需 1 点防腐尸骸和 300 克朗。";
     if (key=="bat" && !S.Flight.isEnabled()) return "飞行未启用。";
     local h=this.getHub("court"), index=key=="bat"?0:key=="wolf" || key=="vanguard"?1:2;
@@ -104,6 +109,7 @@ F.createEscort <- function( h, members, label, mode, key )
 {
     local player=::World.State.getPlayer(), home=this.site(h);
     if (player==null || home==null || mode!="local" && player.getTile().getDistanceTo(home.getTile())>1) return null;
+    if (mode=="paid" && (S.retinueHireStatus().Block!="" || S.get("Reserve")<1 || ::World.Assets.getMoney()<300)) return null;
     local id=this.next("escort");
     foreach (u in members) u.Friendly <- true;
     local price=mode=="local"?{}:this.listCost(members,h);
@@ -121,6 +127,7 @@ F.createEscort <- function( h, members, label, mode, key )
     if (mode=="paid") { S.changeReserve(-1); ::World.Assets.addMoney(-300); }
     if (mode=="local") p.getFlags().set("PaleUndeadParty",true);
     this.followPlayer(r,p);
+    if (mode=="paid") r.Until=S.recordRetinueHire(p);
     return group;
 };
 F.hireEscort <- function( key, free=false )
@@ -158,18 +165,22 @@ F.sendUndeadPatrol <- function( town, key )
 F.activateEscort <- function( p )
 {
     local id=p.getFlags().get("FH_Retinue");
-    if (!(id in this.D.Retinue) || this.RetinueRegistry.full() || !S.isActive()) return false;
+    if (!(id in this.D.Retinue) || !S.isActive() || S.retinueHireStatus().Block!="") return false;
     local r=this.D.Retinue[id], player=::World.State.getPlayer();
+    local h=this.getHub(r.Source);
+    if (h==null || r.ID!=p.getID() || h.Epoch!=r.Epoch || h.Destroyed || !S.conquestSpec(this.site(h)).Capital) return false;
     if (r.Mode!="local" || p.getTile().getDistanceTo(player.getTile())>2 || ::World.Assets.getMoney()<300 || !S.changeReserve(-1)) return false;
     ::World.Assets.addMoney(-300);
     r.Mode="paid";
     r.Paid=this.D.Day;
     this.followPlayer(r,p);
+    r.Until=S.recordRetinueHire(p);
     return true;
 };
 F.upkeepEscort <- function( r, d )
 {
     local p=this.entity(r.ID), h=this.getHub(r.Source);
+    if (p!=null && p.isInCombat() && r.Until>0 && d>=r.Until) return true;
     if (p==null || h==null || h.Destroyed || h.Epoch!=r.Epoch || r.Treaty && !this.signed() ||
         !r.Treaty && (this.site(h)==null || !S.conquestSpec(this.site(h)).Capital) || r.Until>0 && d>=r.Until)
     {

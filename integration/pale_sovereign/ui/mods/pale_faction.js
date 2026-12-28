@@ -19,7 +19,25 @@
             $(this).off("error.fh").attr("src", Path.GFX + "ui/fh/unknown.png");
         });
     }
+    function patchRetinue() {
+        if (typeof StrongholdScreenMiscModule === "undefined") return;
+        var module = StrongholdScreenMiscModule.prototype;
+        if (module.paleRetinueInstalled) return;
+        var load = module.loadHireMercenariesData;
+        module.paleRetinueInstalled = true;
+        module.loadHireMercenariesData = function () {
+            load.apply(this, arguments);
+            var d = this.mModuleData.HireMercenaries;
+            if (!d || !d.PaleHireText) return;
+            this.addRequirementRow(this.mHireMercenariesRequirementsTable, d.PaleHireText, !d.PaleHireBlocked);
+            if (d.PaleHireBlocked) this.mHireMercenariesConfirmButton.attr("disabled", true);
+            if (d.PaleReplace && !d.PaleHireBlocked) {
+                this.mHireMercenariesDescriptionText.append("<br/>签约成功后，原付费队自动归建。");
+            }
+        };
+    }
     T.createDIV = function (parent) {
+        patchRetinue();
         options.call(this, parent);
         var bar = this;
         this.mFHButton = this.mContainer.createTextButton("战区军情", function () {
