@@ -122,6 +122,10 @@ F.roleCap <- function( h, k, tier, share, cost, field=100 )
         if (pool=="BatBrood" || pool=="SanctumAerie") limit*=2;
         else if (i>=2 && (h.Kind=="north" || h.Kind=="south")) limit=limit*3/2;
         if (i<2) limit=limit*(100+5*tier)*field/10000;
+        // A mounted raid needs room for a rider's equipment as well as its beast.
+        // Reserve only the two-quarter foot-to-knight difference. All costs are paid.
+        if (i<2 && k==2 && (h.Kind=="north" || h.Kind=="south") &&
+            ((pools[2] in cost && cost[pools[2]]>0) || (pools[3] in cost && cost[pools[3]]>0))) limit+=2;
         if (cost[pool]>limit) return false;
     }
     local mountedAllowance=k==2?72:48;
