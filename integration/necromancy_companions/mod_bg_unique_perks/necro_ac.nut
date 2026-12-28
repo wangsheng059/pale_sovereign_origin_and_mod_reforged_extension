@@ -73,6 +73,12 @@
 			"injury.maimed_foot",
 			"injury.missing_eye"
 		],
+		winged = [
+			"injury.broken_knee",
+			"injury.broken_elbow_joint",
+			"injury.maimed_foot",
+			"injury.missing_eye"
+		],
 		serpent = [
 			"injury.missing_eye",
 			"injury.brain_damage"
@@ -321,7 +327,58 @@
 	return true;
 }
 
-// Map all 72 undead pet short names to one of the 7 anatomical injury pools (covers vanilla, Reforged, Black Pyramid, and all 8 rr_skeleton_* skeletons via "skeleton").
+// Direct-tamed undead pets stored outside BGP.NecroPet.OwnTypes so they keep their own item naming/tame flow
+// while still sharing the undead anatomical permanent-injury pools.
+::BGP.NecroPet.DirectUndeadInjuryShorts <- {
+	VampiricBat = "vampiric_bat",
+	RFDraugrFrostRaven = "rf_draugr_frost_raven",
+	PaleBarrowCrows = "pale_barrow_crows",
+	Hollenhund = "rf_hollenhund"
+};
+
+::BGP.NecroPet.getUndeadInjuryShort <- function( _type )
+{
+	if (_type == null)
+		return null;
+	if (_type in ::BGP.NecroPet.TypeDefs)
+		return ::BGP.NecroPet.TypeDefs[_type].Short;
+	try
+	{
+		if ("Companions" in ::Const && "TypeList" in ::Const.Companions)
+		{
+			local TL = ::Const.Companions.TypeList;
+			foreach (key, shortName in ::BGP.NecroPet.DirectUndeadInjuryShorts)
+			{
+				if ((key in TL) && TL[key] == _type)
+					return shortName;
+			}
+		}
+	}
+	catch (e) {}
+	return null;
+}
+
+::BGP.NecroPet.usesUndeadInjuryPool <- function( _type )
+{
+	if (_type == null)
+		return false;
+	if (::BGP.NecroPet.isOwnType(_type))
+		return true;
+	if (::BGP.NecroPet.getUndeadInjuryShort(_type) != null)
+		return true;
+	try
+	{
+		if (("AC_PH_Compat" in ::getroottable()) && ::AC_PH_Compat != null
+			&& ("FlightBoundPetTypes" in ::AC_PH_Compat) && (_type in ::AC_PH_Compat.FlightBoundPetTypes))
+			return true;
+	}
+	catch (e) {}
+	return false;
+}
+
+// Map all undead pet short names (vanilla, Reforged, Black Pyramid, rr_skeleton_*,
+// 95+ bound flyers / giant spider, greenskin coffins, and direct-tamed undead flyers/Hollenhund)
+// to anatomically sensible permanent injury pools.
 ::BGP.NecroPet.getAnatomyGroup <- function( _short )
 {
 	if (_short == null || typeof _short != "string")
@@ -330,16 +387,20 @@
 		return "skeleton";
 	if (_short == "serpent")
 		return "serpent";
-	if (_short == "spider")
+	if (_short.find("spider") != null)
 		return "spider";
 	if (_short == "schrat")
 		return "schrat";
 	if (_short == "vampire" || _short == "rf_vampire_lord" || _short == "alp")
 		return "sentient";
-	if (_short.find("goblin") != null)
+	if (_short.find("goblin") != null || _short.find("orc") != null)
 		return "corpse";
-	if (_short.find("wolf") != null || _short.find("hyena") != null || _short == "rf_hollenhund" || _short == "wardog" || _short == "warhound")
+	if (_short == "vampiric_bat" || _short.find("wolf") != null || _short.find("hyena") != null
+		|| _short == "rf_hollenhund" || _short == "wardog" || _short == "warhound")
 		return "quadruped";
+	if (_short.find("wyvern") != null || _short.find("eagle") != null || _short.find("vulture") != null
+		|| _short.find("gryphon") != null || _short.find("raven") != null || _short.find("crow") != null)
+		return "winged";
 	return "corpse";
 }
 
@@ -348,12 +409,8 @@
 	local shortName = null;
 	try
 	{
-		if (_item != null && ("getType" in _item))
-		{
-			local t = _item.getType();
-			if (t != null && (t in ::BGP.NecroPet.TypeDefs))
-				shortName = ::BGP.NecroPet.TypeDefs[t].Short;
-		}
+		if (_item != null)
+			shortName = ::BGP.NecroPet.getUndeadInjuryShort(_item.getType());
 	}
 	catch (e) {}
 

@@ -145,8 +145,9 @@
 		return null;
 	local list = ::AC_PH_Compat.PermanentInjuries;
 	if (("BGP" in ::getroottable()) && ::BGP != null && ("NecroPet" in ::BGP) && ::BGP.NecroPet != null
-		&& ("isOwnType" in ::BGP.NecroPet) && ::BGP.NecroPet.isOwnType(t)
-		&& ("getValidPermanentInjuries" in ::BGP.NecroPet))
+		&& ("getValidPermanentInjuries" in ::BGP.NecroPet)
+		&& ((("usesUndeadInjuryPool" in ::BGP.NecroPet) && ::BGP.NecroPet.usesUndeadInjuryPool(t))
+			|| (("isOwnType" in ::BGP.NecroPet) && ::BGP.NecroPet.isOwnType(t))))
 	{
 		local filtered = ::BGP.NecroPet.getValidPermanentInjuries(_item);
 		if (filtered != null && filtered.len() > 0)

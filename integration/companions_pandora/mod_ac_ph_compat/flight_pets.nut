@@ -617,8 +617,9 @@
     };
 };
 
-// Apply effects.bgp_bound_restraint on undead/soulbound 95+ flying pets when unleashed,
-// and preserve exact flyer Variant (0..3 -> 1..4) when tamed!
+// Apply effects.bgp_bound_restraint and Reforged undead temporary-injury support
+// on undead/soulbound 95+ flying pets (including direct-tamed VampiricBat,
+// RFDraugrFrostRaven, and PaleBarrowCrows) when unleashed!
 ::AC_PH_Compat.applyFlightBoundRestraint <- function( _actor )
 {
     if (_actor == null || ::MSU.isNull(_actor))
@@ -640,6 +641,11 @@
         local skills = _actor.getSkills();
         if (skills != null && !skills.hasSkill("effects.bgp_bound_restraint"))
             skills.add(::new("scripts/skills/effects/bgp_bound_restraint_effect"));
+        if (("BGP" in ::getroottable()) && ::BGP != null && ("NecroPet" in ::BGP) && ::BGP.NecroPet != null
+            && ("ensureInjurySupport" in ::BGP.NecroPet))
+        {
+            ::BGP.NecroPet.ensureInjurySupport(_actor);
+        }
     }
     catch (e2) {}
 };
