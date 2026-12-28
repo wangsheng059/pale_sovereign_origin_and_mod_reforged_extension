@@ -39,7 +39,7 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                             local kit = F.Kits[who], d = F.BossData[who], p = a.getBaseProperties();
                             c.eq(a.m.PaleApprovedMountID,t.FH_Profile.Mount,"mounted "+who);
                             local st = M.getState(a);
-                            c.ok(st != null && st.Riding && !st.Record.Champ,"non-bloodline");
+                            c.ok(st != null && st.Riding && st.Record.Champ,"fixed boss bloodline");
                             if (st != null) c.eq(st.Record.Armor,t.FH_Profile.Armor,"barding");
                             c.ok(a.m.IsMiniboss && a.getFlags().get("PaleLegendaryChampion") && !a.makeMiniboss(),"boss");
                             c.ok(!a.getSkills().hasSkill("racial.champion"),"no second champion");

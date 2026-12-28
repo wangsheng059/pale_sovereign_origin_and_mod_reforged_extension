@@ -213,7 +213,7 @@ this.orc_wyvern_rider <- ::inherit("scripts/entity/tactical/actor", {
                 this.m.Skills.add(sk);
         }
 
-        local rec = M.newRecord("wyvern_tamed", { Source = "enemy", FactoryGiven = true, TraitChampion=this.m.IsMiniboss, Variant = this.m.PaleRiderVariant });
+        local rec = M.newRecord("wyvern_tamed", { Source = "enemy", FactoryGiven = true, Champ=M.Enemies.bloodlineFor(this,"orc_wyvern_rider"), TraitChampion=M.Enemies.isActorChampion(this), Variant = this.m.PaleRiderVariant });
         if ("crude_wyvern_barding" in M.Armors)
         {
             M.putArmor(rec, M.newArmorRecord("crude_wyvern_barding", { Source = "enemy", Variant = this.m.PaleRiderVariant }));

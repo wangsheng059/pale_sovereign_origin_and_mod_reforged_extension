@@ -91,7 +91,7 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                         seen[row.ActorID] <- true;
                         local a=battle.Actors[unit].get();
                         c.ok(a!=null && a.isPlacedOnMap() && a.getFlags().get("FH_UnitUID")==unit,"approved");
-                        if (row.Boss) { ++n; c.ok(!M.isMounted(a) || !M.getState(a).Record.Champ,"no elite blood"); }
+                        if (row.Boss) { ++n; c.ok(!M.isMounted(a) || M.getState(a).Record.Champ,"fixed mounted boss bloodline"); }
                         if (S.Flight.isFlyingMount(row.Mount)) ++sky;
                     }
                     c.eq(n,3,"all bosses");

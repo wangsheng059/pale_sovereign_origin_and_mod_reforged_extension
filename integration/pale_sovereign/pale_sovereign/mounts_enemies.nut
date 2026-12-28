@@ -1718,6 +1718,71 @@ E.isActorChampion <- function( _actor )
     return false;
 };
 
+// A fixed encounter leader always has a champion mount. An ordinary
+// champion has a one-in-four chance, independently of mount availability.
+E.rollBloodline <- function(boss, champion, mount)
+{
+    if (mount=="" || !(mount in M.Mounts)) return false;
+    return boss || (champion && ::Math.rand(1,4)==1);
+};
+
+// Native troops persist Name, Script, Variant and party identity, but discard
+// custom table fields when serialized. Derive a stable quartile for that pair.
+E.namedBloodline <- function(seed, party, name, script, variant)
+{
+    local token=seed+"|"+party+"|"+name+"|"+script+"|"+variant, v=731;
+    for (local i=0; i<token.len(); ++i) v=(v*131+token[i])&0x7fffffff;
+    v=(v*1664525+1013904223)&0x7fffffff;
+    return (v/8192)%4==0;
+};
+
+E.bloodlineFor <- function(actor, unit, profile=null)
+{
+    local t=actor.getWorldTroop(), flags=actor.getFlags();
+    if (profile==null && t!=null && "FH_Profile" in t) profile=t.FH_Profile;
+    if (profile!=null)
+    {
+        if (profile.Boss) return true;
+        if ("Bloodline" in profile && profile.Champion) return profile.Bloodline;
+    }
+    if (unit=="pale_crusader_boss_grandmaster" || flags.has("FH_Boss") || flags.has("FH_PatrolBoss")
+        || flags.has("PaleCrusaderBoss") || flags.has("PaleLegendaryChampion")) return true;
+    local script=S.scriptBase(::IO.scriptFilenameByHash(actor.ClassNameHash));
+    if (S.ChampionNames.fixed(script)) return true;
+    if (!this.isActorChampion(actor)) return false;
+    if (flags.has("PaleMountLineage")) return flags.getAsInt("PaleMountLineage")==1;
+    local result=false;
+    if (t!=null && "PaleMountLineage" in t) result=t.PaleMountLineage;
+    else
+    {
+        local name=t!=null && "Name" in t?t.Name:"";
+        if (!S.ChampionNames.valid(name,actor.getType())) name=flags.get("PaleChampionName");
+        if (t!=null && S.ChampionNames.valid(name,actor.getType()))
+        {
+            local party="Party" in t && t.Party!=null && !::MSU.isNull(t.Party) ? t.Party.getID() : 0;
+            result=this.namedBloodline(::World.Assets.getSeedString(),party,name,script,"Variant" in t?t.Variant:0);
+        }
+        else result=::Math.rand(1,4)==1;
+        if (t!=null) t.PaleMountLineage <- result;
+    }
+    flags.set("PaleMountLineage",result?1:2);
+    return result;
+};
+
+// Some flying units attach in onSpawned before setupEntity assigns the
+// world troop or calls makeMiniboss. Reconcile without recreating the mount.
+E.syncBloodline <- function(actor, profile=null)
+{
+    local st=M.getState(actor);
+    if (st==null || !st.Riding || !("IsEnemyMount" in st) || !st.IsEnemyMount || st.Temporary) return;
+    local champ=this.bloodlineFor(actor,st.Unit,profile);
+    if (M.isChampRecord(st.Record)==champ) return;
+    st.Record.Champ=champ;
+    M.refreshDurabilityMax(actor);
+    M.refreshMountFatigue(actor);
+    actor.getSkills().update();
+};
+
 // ───────────────────────── Enemy Mounted Lance Distribution ─────────────────────────
 // Only eligible mounted units on horse/camel roll a chance to carry a Lance (never foot, never everyone).
 // Preserves Champion named/legendary rolls, equips faction shield when replacing a 2H weapon, and always
@@ -2045,7 +2110,7 @@ E.activateActor <- function( _actor )
     }
 
     // 2. Build mount record and fixed enemy saddle armor (FactoryGiven = true prevents duplicate factory armor)
-    local rec = M.newRecord(cand.Mount, { Source = "enemy", FactoryGiven = true, TraitChampion=actor.m.IsMiniboss });
+    local rec = M.newRecord(cand.Mount, { Source = "enemy", FactoryGiven = true, Champ = this.bloodlineFor(actor,cand.Unit), TraitChampion=isChamp });
     local armorID = this.getArmorFor(cand.Unit, cand.Mount);
     if (armorID != "" && (armorID in M.Armors) && M.checkArmor(cand.Mount, armorID) == null)
         M.putArmor(rec, M.newArmorRecord(armorID, { Source = "enemy" }));
@@ -2417,6 +2482,7 @@ mod.hook("scripts/entity/tactical/tactical_entity_manager", function(q)
             E.activateActor(_e);
             if ("FH" in S && "lockOrdinaryMount" in S.FH) S.FH.lockOrdinaryMount(_e);
         }
+        E.syncBloodline(_e);
         if ("FH" in S && "encounterActor" in S.FH)
         {
             S.FH.encounterActor(_e,_t);

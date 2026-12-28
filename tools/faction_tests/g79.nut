@@ -71,8 +71,12 @@ mod.queue([">mod_msu",">mod_reforged",">mod_pale_sovereign",">mod_conquest",">mo
                     }
                     before.Epoch <- court.Epoch;
                     before.ChampionNames <- {};
+                    before.Lineages <- {};
                     foreach (fort in F.hubs()) foreach (u in fort.Roster)
+                    {
                         if (u.Champion && !u.Boss) before.ChampionNames[u.UID] <- F.troop(fort,u,::Const.Faction.Enemy).Name;
+                        if (u.Mount!="" && (u.Champion || u.Boss)) before.Lineages[u.UID] <- u.Bloodline;
+                    }
                     before.Seal <- D.Court.EverPacted;
                     before.Jobs <- {};
                     foreach (state in ["outbound","returning","delivered","returned","captured","lost"])
@@ -159,6 +163,14 @@ mod.queue([">mod_msu",">mod_reforged",">mod_pale_sovereign",">mod_conquest",">mo
                         ++same;
                     }
                 c.eq(same,before.ChampionNames.len(),"all names restored");
+                local stored=0;
+                foreach (fort in F.hubs()) foreach (u in fort.Roster)
+                    if (u.UID in before.Lineages)
+                    {
+                        c.eq(u.Bloodline,before.Lineages[u.UID],"lineage on disk "+u.Role);
+                        ++stored;
+                    }
+                c.ok(stored>=8 && stored==before.Lineages.len(),"all mounted bosses and champions restored");
                 c.eq(D.Court.EverPacted,before.Seal,"sign");
                 c.eq(F.site(court).isAttackable(),route=="hostile","attackability");
                 if (route=="necropolis") c.ok(S.hasCapitalUpgrade("spider"),"upgrade preserved");

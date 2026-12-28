@@ -161,7 +161,11 @@ S.Mod.hook("scripts/entity/tactical/actor",function(q)
     q.makeMiniboss = @(__original) function()
     {
         local result=__original();
-        if (result && this.m.IsMiniboss) N.nameActor(this);
+        if (result && this.m.IsMiniboss)
+        {
+            N.nameActor(this);
+            S.Mounts.Enemies.syncBloodline(this);
+        }
         return result;
     };
 });

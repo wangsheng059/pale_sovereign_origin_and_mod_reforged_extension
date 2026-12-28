@@ -275,7 +275,7 @@ this.noble_pegasus_knight <- ::inherit("scripts/entity/tactical/human", {
                 this.m.Skills.add(sk);
         }
 
-        local rec = M.newRecord("royal_pegasus", { Source = "enemy", FactoryGiven = true, TraitChampion=this.m.IsMiniboss, Variant = this.m.PaleRiderVariant });
+        local rec = M.newRecord("royal_pegasus", { Source = "enemy", FactoryGiven = true, Champ=M.Enemies.bloodlineFor(this,"noble_pegasus_knight"), TraitChampion=M.Enemies.isActorChampion(this), Variant = this.m.PaleRiderVariant });
         local barding = (this.m.HasLanceLoadout && ::Math.rand(1, 100) <= 50) ? "linen_caparison" : "mail_barding";
         if (barding in M.Armors)
         {

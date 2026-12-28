@@ -161,7 +161,8 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 c.eq(act.OK, true, "Grandmaster activates on " + expMountID);
                 local st = M.getState(gm);
                 c.ok(st != null && st.Mount.ID == expMountID, "Grandmaster rides " + expMountID);
-                local expDur = M.floor(M.Mounts[expMountID].Durability * 1.15).tointeger();
+                c.ok(st.Record.Champ, "Grandmaster mount has champion bloodline");
+                local expDur = M.floor(M.floor(M.Mounts[expMountID].Durability * 1.20) * 1.15).tointeger();
                 c.eq(st.Record.DurMax, expDur, expMountID + " + Iron Hooves 15% = " + expDur + " DurMax");
                 c.eq(st.Record.Dur, expDur, "Grandmaster starts at full " + expDur + " Dur");
                 c.eq(M.hasPerk(gm, "Hooves"), true, "Grandmaster granted Iron Hooves");

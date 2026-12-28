@@ -194,7 +194,7 @@ F.approveActor <- function( actor, d )
     if (st != null && st.Riding && st.Mount.ID != m) { M.detach(a); st = null; }
     if (m != "" && (st == null || !st.Riding))
     {
-        local opts={Source="enemy",FactoryGiven=true,Champ=!d.Boss && unit!=null && unit.Bloodline,
+        local opts={Source="enemy",FactoryGiven=true,Champ=M.Enemies.bloodlineFor(a,d.Role,d),
             TraitChampion=d.Champion || a.m.IsMiniboss};
         if (unit!=null && "MountTraits" in unit && m in unit.MountTraits) opts.Traits <- unit.MountTraits[m];
         local rec = M.newRecord(m,opts);
@@ -203,6 +203,7 @@ F.approveActor <- function( actor, d )
             this.giveSkill(a,"perks/perk_pale_mounted_combat");
         st = M.attach(a,rec,{ Unit = d.Role, IsEnemyMount = true });
     }
+    M.Enemies.syncBloodline(a,d);
     local approved = st != null && st.Riding ? st.Mount.ID : "";
     if (unit!=null && approved!="")
     {
