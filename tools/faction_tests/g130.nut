@@ -124,9 +124,16 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                         if (champ && (u.Boss || row[1]=="witch_master" || row[1]=="hunter_champ")) continue;
                         local t=F.troop(home,u,enemy), a=newActor(t), w=a.getMainhandItem(), q=a.getItems().getItemAtSlot(slot.Ammo);
                         local ok=q!=null && q.getAmmoType()==row[3] && q.getAmmo()>0 && q.getAmmo()<=q.getAmmoMax();
-                        T.logPair("ammo_kit",{unit=row[0]+"_"+row[1],mount=row[2]==""?"foot":row[2],champion=champ,weapon=w==null?"none":w.getID(),quiver=q==null?"none":q.getID(),n=q==null?0:q.getAmmo(),capacity=q==null?0:q.getAmmoMax(),ok=ok});
+                        T.logPair("ammo_kit",{faction=a.getFaction(),initial=enemy,allied=a.isAlliedWithPlayer(),hostile=S.isHostileAmmoUser(a),unit=row[0]+"_"+row[1],mount=row[2]==""?"foot":row[2],champion=champ,weapon=w==null?"none":w.getID(),quiver=q==null?"none":q.getID(),n=q==null?0:q.getAmmo(),capacity=q==null?0:q.getAmmoMax(),ok=ok});
                         c.ok(w!=null && ok,row[0]+" "+row[1]+" "+champ);
-                        if (q!=null) c.eq(q.getAmmo(),q.getAmmoMax(),"kit starts stocked "+row[1]);
+                        c.ok(a.getFaction()==enemy && !("FH_EquipmentTeam" in t),"original allegiance restored");
+                        if (q!=null)
+                        {
+                            local count=q.getAmmo();
+                            c.eq(count,q.getAmmoMax(),"kit starts stocked "+row[1]);
+                            q.consumeAmmo();
+                            c.eq(q.getAmmo(),count-1,"real unit consumes ammo "+row[1]);
+                        }
                         T.despawnUnit(a);
                     }
                     foreach (key in ["OrcSkyRaider","OrcWyvernRider"])
@@ -167,6 +174,7 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                             c.ok(!w.isLoaded() && q.getAmmo()==0,"no free shot when empty");
                             q.setAmmo(2);
                             trait.onTargetKilled(null,shot);
+                            T.logPair("kill_result",{type=role,last=trait.m.LastReloadRound,loaded=w.isLoaded(),remain=q.getAmmo()});
                             c.ok(w.isLoaded() && q.getAmmo()==1,"kill loads exactly one bolt "+role);
                             c.ok(!skills.hasSkill("actives.reload_bolt"),"no stale reload");
                             w.setLoaded(false);

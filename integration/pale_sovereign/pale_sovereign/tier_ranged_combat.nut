@@ -4,7 +4,13 @@ local S = ::PaleSovereign;
 // holds its first shot. Arrows are paid on release, bolts and powder on reload.
 S.isHostileAmmoUser <- function(actor)
 {
-    return actor!=null && !::MSU.isNull(actor) && !actor.isPlayerControlled() && !actor.isAlliedWithPlayer();
+    if (actor==null || ::MSU.isNull(actor) || actor.isPlayerControlled()) return false;
+    // Noble equipment temporarily borrows a banner owner's faction. Use the
+    // actual combat team even if that house is politically friendly.
+    local troop=actor.getWorldTroop();
+    if (troop!=null && "FH_EquipmentTeam" in troop)
+        return !::World.FactionManager.isAlliedWithPlayer(troop.FH_EquipmentTeam);
+    return !actor.isAlliedWithPlayer();
 };
 local function isHostileSupply(item)
 {

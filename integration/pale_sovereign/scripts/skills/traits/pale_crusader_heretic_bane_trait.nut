@@ -80,7 +80,7 @@ this.pale_crusader_heretic_bane_trait <- ::inherit("scripts/skills/traits/charac
         if (actor == null || ::MSU.isNull(actor) || !actor.isAlive())
             return;
         local w = actor.getMainhandItem();
-        if (w != null && w.isWeaponType(::Const.Items.WeaponType.Crossbow) && ("isLoaded" in w) && !w.isLoaded())
+        if (w != null && w.isWeaponType(::Const.Items.WeaponType.Crossbow) && w.getAmmoID()=="ammo.bolts" && !w.isLoaded())
         {
             if (::PaleSovereign.isHostileAmmoUser(actor))
             {
