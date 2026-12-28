@@ -2699,7 +2699,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 c.approx(pDummy.getCurrentProperties().DamageTotalMult / dmg0, 0.9, 0.005, "bgp_undead_poison_effect reduces DamageTotalMult by 10%");
             }
 
-            // HSC Duel of Champions victor awakening: doubles Tarnished Champion bonuses (+10%, +4 fat rec, +10% pen) and removes -25% Resolve.
+            // HSC Duel of Champions victor awakening: raises Tarnished Champion bonuses to +7% and +6 armor penetration, keeps +2 fatigue recovery and removes -25% Resolve.
             if ("HSC_ChampionRules" in ::getroottable() && ::HSC_ChampionRules != null && "HumanSlaveCapture" in ::getroottable())
             {
                 local hTile = ::Tactical.getTileSquare(_arena.X + 8, _arena.Y + 5);
@@ -2721,15 +2721,15 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 c.eq(duelEv.grantDuelVictorAwakening(champBro), true, "first grantDuelVictorAwakening returns true");
                 c.eq(duelEv.grantDuelVictorAwakening(champBro), false, "second grantDuelVictorAwakening is idempotent (no 4x stacking)");
                 local pPost = champBro.getCurrentProperties();
-                c.approx(pPost.HitpointsMult, 1.10, 0.002, "Duel Victor Tarnished Champion HitpointsMult == 1.10 (+10%)");
-                c.approx(pPost.StaminaMult, 1.10, 0.002, "Duel Victor Tarnished Champion StaminaMult == 1.10 (+10%)");
-                c.approx(pPost.MeleeSkillMult, 1.10, 0.002, "Duel Victor Tarnished Champion MeleeSkillMult == 1.10 (+10%)");
-                c.approx(pPost.RangedSkillMult, 1.10, 0.002, "Duel Victor Tarnished Champion RangedSkillMult == 1.10 (+10%)");
-                c.approx(pPost.MeleeDefenseMult, 1.10, 0.002, "Duel Victor Tarnished Champion MeleeDefenseMult == 1.10 (+10%)");
-                c.approx(pPost.RangedDefenseMult, 1.10, 0.002, "Duel Victor Tarnished Champion RangedDefenseMult == 1.10 (+10%)");
+                c.approx(pPost.HitpointsMult, 1.07, 0.002, "Duel Victor Tarnished Champion HitpointsMult == 1.07 (+7%)");
+                c.approx(pPost.StaminaMult, 1.07, 0.002, "Duel Victor Tarnished Champion StaminaMult == 1.07 (+7%)");
+                c.approx(pPost.MeleeSkillMult, 1.07, 0.002, "Duel Victor Tarnished Champion MeleeSkillMult == 1.07 (+7%)");
+                c.approx(pPost.RangedSkillMult, 1.07, 0.002, "Duel Victor Tarnished Champion RangedSkillMult == 1.07 (+7%)");
+                c.approx(pPost.MeleeDefenseMult, 1.07, 0.002, "Duel Victor Tarnished Champion MeleeDefenseMult == 1.07 (+7%)");
+                c.approx(pPost.RangedDefenseMult, 1.07, 0.002, "Duel Victor Tarnished Champion RangedDefenseMult == 1.07 (+7%)");
                 c.approx(pPost.BraveryMult, 1.00, 0.002, "Duel Victor Tarnished Champion BraveryMult == 1.00 (0% penalty)");
-                c.eq(pPost.FatigueRecoveryRate, 19, "Duel Victor Tarnished Champion FatigueRecoveryRate == 15 + 4");
-                c.approx(pPost.DamageDirectAdd, 0.10, 0.002, "Duel Victor Tarnished Champion DamageDirectAdd == +0.10");
+                c.eq(pPost.FatigueRecoveryRate, 17, "Duel Victor Tarnished Champion FatigueRecoveryRate == 15 + 2");
+                c.approx(pPost.DamageDirectAdd, 0.06, 0.002, "Duel Victor Tarnished Champion DamageDirectAdd == +0.06");
             }
         }
         catch (eP) { c.ok(false, "pet restraint test exception: " + eP); }

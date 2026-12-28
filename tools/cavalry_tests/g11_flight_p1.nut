@@ -484,7 +484,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 c.ok(tooltipHasText(tipRecM, "会飞") && tooltipHasText(tipRecM, "空载滞空费"), "flying mount tooltip shows 会飞 & 空载滞空费");
                 local recSanctum = M.newRecord("sanctum_gryphon", { SkipTraits = true, Source = "test" });
                 local tipSanctum = M.recordTooltip(recSanctum);
-                c.ok(tooltipHasText(tipSanctum, "坐骑疲劳值上限 " + M.calcMountFatigueMax("sanctum_gryphon")), "sanctum_gryphon tooltip total already holds its +10 mount fatigue");
+                c.ok(tooltipHasText(tipSanctum, "坐骑疲劳值上限 " + M.calcMountFatigueMax("sanctum_gryphon", recSanctum.Armor, 0, false, false, recSanctum) + "，"), "sanctum_gryphon tooltip total already holds its +10 mount fatigue");
                 local tipWingH = M.armorTooltip("test_wing_barding_heavy", 115);
                 c.ok(tooltipHasText(tipWingH, "只有会飞的坐骑能披") && tooltipHasText(tipWingH, "鞍甲重量 12"), "heavy wing barding tooltip shows flying-only & weight 12");
             }

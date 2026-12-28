@@ -686,7 +686,9 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 if (totalMounted >= 80)
                 {
                     local flyPct = flyMounted * 100.0 / totalMounted;
-                    c.inRange(flyPct, 24.0, 46.0, unitKey + " mixed pool ~35% flying share (got " + flyPct + "%)");
+                    // 圣教军野战飞骑权重翻倍：70 / (65 + 70) = 52%
+                    local want = unitKey == "pale_crusader_paladin_exemplar" ? 52 : 35;
+                    c.inRange(flyPct, want - 11.0, want + 11.0, unitKey + " mixed pool ~" + want + "% flying share (got " + flyPct + "%)");
                 }
             }
 
@@ -1265,7 +1267,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 ["bp_ash_vulture",          185,  10, 125, 20,  5,    5,     false],
                 ["vampiric_bat",            95,   10, 130, 22,  5,    5,     false],
                 ["rf_draugr_frost_raven",   120,  10, 120, 20,  3,    3,     false],
-                ["pale_barrow_crows",       115,  10, 120, 20,  3,    3,     false],
+                ["pale_barrow_crows",       115,  10, 120, 20,  3,    3,     true ],   // 散影鸦群：免疫定身
                 ["bp_flamewing_wyvern_boss",1150, 9,  220, 35,  11,   11,    true ]
             ];
             local netter = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Player, ox + 1, oy + 2, false);
@@ -2743,8 +2745,9 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         c.eq(missingSheetFlag, 0, "all 27 flying mounts mark hasFlightPreviewSheet == true in Camp snapshot");
 
         // Item tooltip checks (§7.7.4 #13 + Spec Addendum 2 unified ground & flying 体型 labels):
-        local sgTip = M.recordTooltip(M.newRecord("sanctum_gryphon", { SkipTraits = true }));
-        c.eq(tooltipHasText(sgTip, "+10"), true, "sanctum_gryphon tooltip mentions +10 MountFatBonus");
+        local sgRec = M.newRecord("sanctum_gryphon", { SkipTraits = true });
+        local sgTip = M.recordTooltip(sgRec);
+        c.eq(tooltipHasText(sgTip, "坐骑疲劳值上限 " + M.calcMountFatigueMax("sanctum_gryphon", sgRec.Armor, 0, false, false, sgRec) + "，"), true, "sanctum_gryphon tooltip total already holds its +10 mount fatigue");
         c.eq(tooltipHasText(sgTip, "巨型") || tooltipHasText(sgTip, "体型"), true, "sanctum_gryphon tooltip shows 体型 label");
         local geTip = M.recordTooltip(M.newRecord("golden_eagle", { SkipTraits = true }));
         c.eq(tooltipHasText(geTip, "大型"), true, "golden_eagle (Size 7) tooltip shows 大型");

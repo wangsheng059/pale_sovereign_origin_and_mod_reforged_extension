@@ -1082,7 +1082,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
     {
         T.caseRun(138, "test_138_skill_particle_vfx_and_92_mount_barding_lore_descriptions", function(c)
         {
-            // 1. Audit all 64 mounts + 28 bardings (92 definitions) for rich 2-3 sentence Chinese lore descriptions (#196):
+            // 1. Audit all 64 mounts + 28 bardings (92 definitions) for a short one or two sentence description (long lore removed 2026-12-28):
             c.eq(M.Mounts.len(), 66, "M.Mounts contains all 66 mounts (39 ground + 27 flying)");
             c.eq(M.Armors.len(), 29, "M.Armors contains all 29 bardings (17 ground + 12 flying)");
             foreach (mid, mdef in M.Mounts)
@@ -1090,7 +1090,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 local desc = ("Description" in mdef && typeof mdef.Description == "string") ? mdef.Description : "";
                 local cjk = countChineseChars(desc);
                 local periods = countPeriods(desc);
-                c.ok(cjk >= 55 && periods >= 2, "Mount " + mid + " has 2-3 sentence rich lore description (cjk=" + cjk + " periods=" + periods + ")");
+                c.ok(cjk >= 12 && cjk <= 70 && periods >= 1, "Mount " + mid + " has a short description (cjk=" + cjk + " periods=" + periods + ")");
                 c.eq(hasBannedTerm(desc), null, "Mount " + mid + " description has 0 banned #142 terms");
             }
             foreach (aid, adef in M.Armors)
@@ -1098,7 +1098,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 local desc = ("Description" in adef && typeof adef.Description == "string") ? adef.Description : "";
                 local cjk = countChineseChars(desc);
                 local periods = countPeriods(desc);
-                c.ok(cjk >= 55 && periods >= 2, "Barding " + aid + " has 2-3 sentence rich lore description (cjk=" + cjk + " periods=" + periods + ")");
+                c.ok(cjk >= 12 && cjk <= 70 && periods >= 1, "Barding " + aid + " has a short description (cjk=" + cjk + " periods=" + periods + ")");
                 c.eq(hasBannedTerm(desc), null, "Barding " + aid + " description has 0 banned #142 terms");
             }
 
@@ -1106,14 +1106,14 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             local wreckIt = ::new("scripts/items/misc/pale_mount_item");
             local wreckRec = M.newRecord("bone_warhorse", { SkipTraits = true, Wreck = true, Dur = 0 });
             wreckIt.setRecord(wreckRec);
-            c.ok(wreckIt.getDescription().find("损毁") != null && wreckIt.getDescription().find("修复") != null,
-                "Wreck pale_mount_item appends broken wreck repair lore sentence");
+            c.ok(wreckIt.getName().find("残骸") != null && wreckIt.getDescription().find("修复") != null,
+                "Wreck pale_mount_item is named as a wreck and says where to repair it");
             if ("UI" in M && "formatRecordSummary" in M.UI)
             {
                 local sumRec = M.UI.formatRecordSummary(M.newRecord("warhorse", { SkipTraits = true, Armor = "knight_barding", ArmorVal = 120 }));
-                c.ok(("description" in sumRec) && typeof sumRec.description == "string" && countChineseChars(sumRec.description) >= 55,
+                c.ok(("description" in sumRec) && typeof sumRec.description == "string" && countChineseChars(sumRec.description) >= 12,
                     "M.UI.formatRecordSummary exposes mount description to Mount Management Panel");
-                c.ok(("armorDescription" in sumRec) && typeof sumRec.armorDescription == "string" && countChineseChars(sumRec.armorDescription) >= 55,
+                c.ok(("armorDescription" in sumRec) && typeof sumRec.armorDescription == "string" && countChineseChars(sumRec.armorDescription) >= 12,
                     "M.UI.formatRecordSummary exposes armorDescription to Mount Management Panel");
             }
 
