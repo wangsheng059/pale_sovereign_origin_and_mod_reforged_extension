@@ -23,7 +23,10 @@ mod.queue([">mod_msu",">mod_reforged",">mod_pale_sovereign",">mod_conquest",">mo
                     old=::Math.maxf(value,::Math.minf(category=="camp"?1500:1100,old<=900?old:900+0.4*(old-900)));
                     local grown=D.applySoftCap(value,value*D.getExtraMult(category,100),category,100);
                     c.ok(grown.Effective>=value && grown.Effective<=grown.Raw+0.01,"bounded "+category+" "+value);
-                    if (value<=950) c.ok(grown.Effective/old>=1.499 && grown.Effective/old<=2.001,"anchor "+category+" "+value);
+                    if (value<=600) c.approx(grown.Effective/old,category=="contract"?1.7125/1.225:1.50,0.001,"anchor "+category+" "+value);
+                    local prior=value*(category=="contract"?1.9075:2.21);
+                    prior=::Math.maxf(value,::Math.minf(category=="camp"?2250:1650,prior<=1350?prior:1350+0.4*(prior-1350)));
+                    c.ok(grown.Effective>=prior*0.80 && grown.Effective<=prior*0.901,"10 to 20 percent below first candidate "+category+" "+value);
                     T.logPair("power_curve",{family=category,raw=value,before=old,after=grown.Effective,overflow=grown.Overflow});
                 }
                 foreach (kind in ["north","south","court","holy"])
@@ -59,7 +62,7 @@ mod.queue([">mod_msu",">mod_reforged",">mod_pale_sovereign",">mod_conquest",">mo
                             }
                         }
                         if (n>0) T.logPair("power_line",{kind=kind,day=day,mission=role,count=n,before=sum,after=power,ratio=power/sum,oldSize=oldCount,size=total});
-                        if (day==100 && role=="patrol") c.ok(n>0 && power>=sum*1.49 && power<=sum*2.01,"patrol target "+kind);
+                        if (day==100 && role=="patrol") c.ok(n>0 && power>=sum*1.35 && power<=sum*1.501,"patrol target "+kind);
                     }
                 }
                 F.D.Day=d0;

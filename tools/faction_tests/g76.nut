@@ -19,7 +19,9 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
             T.caseRun(760,"test_760_budget_equivalence",function(c)
             {
                 local price=F.priceUnit,chooser=F.chooseRider,rng=null, prices=0;
-                local dawn=D.Day, serial=D.Serial;
+                local dawn=D.Day, serial=D.Serial, getDays=S.Difficulty.getWorldDays;
+                // Price the historical and current templates on the same campaign day.
+                S.Difficulty.getWorldDays=@() D.Day;
                 local before=0.0,after=0.0,n=0,success=0,thin=0,bPrice=0,aPrice=0;
                 local stamp=function(row)
                 {
@@ -82,6 +84,7 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                 F.priceUnit=price;
                 D.Serial=serial;
                 D.Day=dawn;
+                S.Difficulty.getWorldDays=getDays;
                 c.ok(thin>0 && success>0 && aPrice<bPrice,"coverage");
                 T.logPair("budget",{attempts=n,valid=success,rejected=thin,beforePrice=bPrice,afterPrice=aPrice,
                     beforeMs=(before*1000).tointeger(),afterMs=(after*1000).tointeger()});

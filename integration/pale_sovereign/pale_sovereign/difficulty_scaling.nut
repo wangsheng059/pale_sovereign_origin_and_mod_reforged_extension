@@ -1,7 +1,7 @@
 // Pale Sovereign origin-exclusive day-based difficulty scaling:
 // - Strictly active only when Pale Sovereign origin is active (S.isActive()).
-// - Day 1..30 early-game protection (1.00x); scales to 2.21x @ Day 100, 2.65x @ Day 200, 3.00x @ Day 350+ ("标准强化").
-// - Soft-caps effective spawn resources above a moving knee (900 to 1350; 40% slope, never below baseBudget).
+// - Day 1..30 early-game protection (1.00x); scales to 1.95x @ Day 100, 2.33x @ Day 200, 2.64x @ Day 350+ ("标准强化").
+// - Soft-caps effective spawn resources above a moving knee (900 to 1188; 40% slope, never below baseBudget).
 // - Converts overflow resources into extra champion chance (+4% per 120 overflow, max +24%; beasts excluded)
 //   and late-game non-boss enemy stat tempering (Tier 1..5: +3%..+15% HP, +1..+5 MAtk/RAtk/MDef/RDef).
 // - Contracts scale at 75% of the extra increment; Pale Crusaders use max(crusaderLate, extra) without double-dipping;
@@ -136,8 +136,8 @@ D.isEnabled <- function()
     return this.getIntensityScalar() > 0.0001;
 };
 
-// Keep the original curve through day 49. Reach 1.70 times the old day-100
-// budget on day 100, then ease towards 1.50 times the old late-game ceiling.
+// Keep the original curve through day 49. Reach 1.50 times the old day-100
+// budget on day 100, then slow the growth rate toward the late-game ceiling.
 D.midgameRamp <- function( day )
 {
     return ::Math.maxf(0.0,::Math.minf(1.0,(day-49.0)/51.0));
@@ -152,10 +152,10 @@ D.getBaseExtraMult <- function( _days = null )
     local d = _days != null ? _days.tofloat() : this.getWorldDays().tofloat();
     if (d <= this.ProtectionDays) return 1.0;
     if (d <= 100.0)
-        return 1.0 + 0.30 * ((d - this.ProtectionDays) / (100.0 - this.ProtectionDays)) + 0.91 * this.midgameRamp(d);
-    if (d <= 200.0) return 2.21 + 0.44 * ((d - 100.0) / 100.0);
-    if (d < 350.0) return 2.65 + 0.35 * ((d - 200.0) / 150.0);
-    return 3.0;
+        return 1.0 + 0.30 * ((d - this.ProtectionDays) / (100.0 - this.ProtectionDays)) + 0.65 * this.midgameRamp(d);
+    if (d <= 200.0) return 1.95 + 0.38 * ((d - 100.0) / 100.0);
+    if (d < 350.0) return 2.33 + 0.31 * ((d - 200.0) / 150.0);
+    return 2.64;
 };
 
 // Category: "camp" (100%), "roamer" (100%), "contract" (75% of increment when PaleDiff_ContractScaling is on)
@@ -210,7 +210,7 @@ D.applySoftCap <- function( _baseBudget, _rawBudget, _category = "camp", _days =
         };
     }
 
-    local room = 1.0 + 0.50 * this.fieldPressure(_days==null ? this.getWorldDays() : _days);
+    local room = 1.0 + 0.32 * this.fieldPressure(_days==null ? this.getWorldDays() : _days);
     local knee = this.SoftCapStart * room;
     local cfgHardCap = (_category == "camp") ? this.CampHardCap : this.PartyHardCap;
     local hardCap = ::Math.maxf(cfgHardCap * room, baseVal);

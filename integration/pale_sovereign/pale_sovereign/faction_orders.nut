@@ -315,10 +315,10 @@ F.reinforceLine <- function(h,kind,q,share=100)
     local d=this.D.Day, ramp=S.Difficulty.fieldPressure(d);
     if (q==null || ramp<=0 || kind=="tide" || kind=="scout" || kind=="wing_raid" || kind=="wolves") return q;
     local k=this.missionClass(kind), n=q.Count, owner=this;
-    local ceiling=::Math.minf(q.Budget,q.Power*(1.0+0.70*ramp));
+    local ceiling=::Math.minf(q.Budget,q.Power*(1.0+0.50*ramp));
     if (ceiling<=q.Power+1.0) return q;
-    local cap=::Math.min((k==1?28:k==2?34:42)*share/100,n+::Math.ceil(n*ramp*0.70).tointeger());
-    local field=100+::Math.round(110*ramp).tointeger();
+    local cap=::Math.min((k==1?28:k==2?34:42)*share/100,n+::Math.ceil(n*ramp*0.50).tointeger());
+    local field=100+::Math.round(85*ramp).tointeger();
     local line=this.FieldLine[h.Kind], upgrades=this.EliteLine[h.Kind], changes=0, commanders=0;
     foreach (u in q.Members) if (u.Role=="officer" || u.Role=="overseer" || u.Role=="judge") ++commanders;
     local offer=function(index,role)
@@ -343,7 +343,7 @@ F.reinforceLine <- function(h,kind,q,share=100)
         if (senior) ++commanders;
         return true;
     };
-    local limit=::Math.ceil(0.40*n*ramp).tointeger();
+    local limit=::Math.ceil(0.35*n*ramp).tointeger();
     for (local i=n-1;i>=0 && changes<limit;--i)
     {
         local u=q.Members[i];
