@@ -79,13 +79,13 @@
     local diffPage = ::PaleSovereign.MSU.ModSettings.addPage("Difficulty", "起源难度");
     diffPage.addEnumSetting("PaleDiff_Preset", "标准强化", ["关闭", "温和", "标准强化", "高难灾厄", "自定义"],
         "天数递增难度档位",
-        "仅「亡灵主宰」起源生效。前 30 天不变，第 31 天起随天数持续提高野怪与营地资源，至第 350 天封顶。\n\n「标准强化」：第 100 / 200 / 350 天起分别为 +30% / +65% / +100%；「温和」取 65%，「高难灾厄」取 150%。净世圣教军取自身后期增幅与本项的较高值，不叠加。修改后对新生成部队与重刷营地生效。");
+        "仅「亡灵主宰」起源生效。前 30 天保护，第 31 天起缓增，第 50 至 100 天加速，之后放缓，至第 350 天封顶。\n\n「标准强化」：第 100 / 200 / 350 天分别为 +121% / +165% / +200%；「温和」取 65%，「高难灾厄」取 150%。净世圣教军取自身后期增幅与本项的较高值，不叠加。修改后对新生成部队与重刷营地生效。");
     diffPage.addRangeSetting("PaleDiff_CustomIntensity", 100, 0, 200, 5,
         "自定义额外增幅强度",
         "仅当难度档位选为「自定义」时生效。100% 等同「标准强化」，150% 等同「高难灾厄」，0% 等同「关闭」。");
     diffPage.addBooleanSetting("PaleDiff_SoftCapOverflow", true,
         "敌军规模上限与溢出转冠军",
-        "单场资源超过 900 后按 40% 折算进兵力（营地封顶 1500，游荡与合同 1100）；超出部分按每 120 点 +4% 转为额外冠军几率（上限 +24%，不含野兽）。");
+        "标准强化下，第 50 至 100 天折算起点由 900 渐升至 1350，超出部分按 40% 计入兵力。营地上限由 1500 渐升至 2250，游荡与合同由 1100 渐升至 1650。溢出每 30 点增加 1 个百分点的冠军率（上限 24 个百分点，野兽除外）。");
     diffPage.addBooleanSetting("PaleDiff_LateStatTemper", true,
         "极后期溢出单体属性微增",
         "溢出资源达到 100 起，常规敌军（不含首领）按溢出量获得 1–5 阶「苍白宿敌淬炼」：每阶最大生命值 +3%，近/远攻、近战防御与远程防御各 +1。");
@@ -222,7 +222,7 @@
     ::include("pale_sovereign/faction_story_data");
     if ("Conquest" in ::getroottable()) ::include("pale_sovereign/faction_governance");
     if (::PaleSovereign.FH.Ready)
-        foreach (file in ["faction_economy", "faction_hub_core", "faction_facilities", "faction_rosters", "faction_logistics", "faction_tactical", "faction_bosses", "faction_magic", "faction_battles", "faction_rewards", "faction_intel", "faction_orders", "faction_power", "faction_crisis", "faction_war", "faction_border", "faction_court", "faction_retinue", "faction_shop", "faction_recruits", "faction_goblins", "faction_heraldry", "faction_targets", "faction_encounters", "faction_stories", "faction_job_targets", "faction_contracts", "faction_job_battles", "faction_bids", "faction_sabotage", "faction_market", "faction_games", "davkul_hub_link", "faction_ui", "faction_ui_map", "faction_ui_jobs", "faction_ui_services", "faction_court_services"])
+        foreach (file in ["faction_economy", "faction_hub_core", "faction_facilities", "faction_rosters", "faction_logistics", "faction_tactical", "faction_bosses", "faction_magic", "faction_battles", "faction_rewards", "faction_intel", "faction_orders", "faction_field_watch", "faction_power", "faction_crisis", "faction_war", "faction_border", "faction_court", "faction_retinue", "faction_shop", "faction_recruits", "faction_goblins", "faction_heraldry", "faction_targets", "faction_encounters", "faction_stories", "faction_job_targets", "faction_contracts", "faction_job_battles", "faction_bids", "faction_sabotage", "faction_market", "faction_games", "davkul_hub_link", "faction_ui", "faction_ui_map", "faction_ui_jobs", "faction_ui_services", "faction_court_services"])
             ::include("pale_sovereign/" + file);
     ::include("pale_sovereign/difficulty_scaling");
     ::include("pale_sovereign/ui_inspectors");

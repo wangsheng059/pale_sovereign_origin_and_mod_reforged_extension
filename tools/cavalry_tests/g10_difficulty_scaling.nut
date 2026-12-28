@@ -68,7 +68,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         T.caseRun(67, "test_67_curve_and_gates", function(c)
         {
             c.ok(S.isActive(), "origin active");
-            foreach (row in [[1, 1.0, 1.0], [30, 1.0, 1.0], [65, 1.15, 1.1125], [100, 1.30, 1.225], [200, 1.65, 1.4875], [350, 2.0, 1.75], [900, 2.0, 1.75]])
+            foreach (row in [[1, 1.0, 1.0], [30, 1.0, 1.0], [49,1.08143,1.06107], [50,1.10356,1.07767], [65,1.43549,1.32662], [100,2.21,1.9075], [200,2.65,2.2375], [350,3.0,2.5], [900,3.0,2.5]])
             {
                 setDay(row[0]);
                 c.eq(::World.getTime().Days, row[0], "test day " + row[0]);
@@ -80,7 +80,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             c.eq(D.getExtraMult("camp", 350), 1.0, "other origins are not scaled");
             S.isActive = real;
             local preset = S.MSU.ModSettings.getSetting("PaleDiff_Preset");
-            foreach (row in [["关闭", 1.0], ["温和", 1.65], ["高难灾厄", 2.5], ["标准强化", 2.0]])
+            foreach (row in [["关闭", 1.0], ["温和", 2.30], ["高难灾厄", 4.0], ["标准强化", 3.0]])
             {
                 preset.set(row[0]);
                 c.approx(D.getExtraMult("camp", 350), row[1], 0.001, "preset " + row[0]);

@@ -77,6 +77,48 @@ mod.queue([">mod_msu",">mod_reforged",">mod_pale_sovereign",">mod_conquest",">mo
                     p99=percentile(r,99),peak=r.Max.tointeger(),frames33=r.Spikes,frames50=r.Long,dates=r.Dates,datePeak=r.DateMax.tointeger(),
                     parties=r.Units/r.Frames,peakParties=r.MaxUnits,tracked10=r.Groups*10/r.Frames,updates=calls,taskUs=calls>0?(elapsed/calls).tointeger():-1,topUs=topWorld });
             }
+            local function recordRoster(o,kind,day,fac)
+            {
+                local roster=o.getTroops();
+                if (roster==null || roster.len()==0) return;
+                local all={}, strength=0, champs=0;
+                foreach (u in roster)
+                {
+                    local key="Script" in u && u.Script!=null?::split(u.Script,"/").top():"unknown";
+                    if ("FH_Profile" in u && u.FH_Profile!=null && u.FH_Profile.Mount!="") key+="@"+u.FH_Profile.Mount;
+                    if ("Variant" in u && u.Variant!=null && u.Variant>0) ++champs;
+                    all[key] <- (key in all ? all[key] : 0)+1;
+                    if ("Strength" in u && u.Strength!=null) strength+=u.Strength;
+                }
+                local tags="";
+                foreach (key,n in all) tags+=key+":"+n+",";
+                T.logPair("formation",{day=day,fac=fac,mode=kind,id=o.getID(),n=roster.len(),power=strength,champ=champs,roster=tags});
+            }
+            local function recordFront(day)
+            {
+                local seen={}, names={};
+                foreach (k,v in ::Const.FactionType) if (typeof v=="integer" && k!="COUNT") names[v] <- k;
+                foreach (f in ::World.FactionManager.getFactions())
+                {
+                    if (f==null || ::MSU.isNull(f)) continue;
+                    local ft=f.getType(), name=ft in names?names[ft]:"other";
+                    foreach (o in f.getUnits())
+                    {
+                        if (o==null || ::MSU.isNull(o) || !o.isAlive() || !o.isParty() || o.getID() in seen) continue;
+                        seen[o.getID()] <- true;
+                        local flags=o.getFlags();
+                        recordRoster(o,flags.has("FH_FieldHome")?"band":flags.has("FH_Group")?"ordered":o.isAlliedWithPlayer()?"friendly":"field",day,name);
+                    }
+                }
+                foreach (o in ::World.EntityManager.getLocations())
+                {
+                    if (o==null || ::MSU.isNull(o) || !o.isAlive() || !S.Difficulty.isEligibleScalingCamp(o)) continue;
+                    local f=::World.FactionManager.getFaction(o.getFaction());
+                    if (f==null || ::MSU.isNull(f)) continue;
+                    local ft=f.getType();
+                    recordRoster(o,"camp",day,ft in names?names[ft]:"other");
+                }
+            }
             local function takeCount(day)
             {
                 local units={}, num=0, nearby=0, ownedNow=0, edge={},pt=player.getTile();
@@ -250,6 +292,11 @@ mod.queue([">mod_msu",">mod_reforged",">mod_pale_sovereign",">mod_conquest",">mo
                     }
                     if (!change) return;
                     lastDay=day;
+                    if (day==100 || day==125 || day==150)
+                    {
+                        try { recordFront(day); } catch(err) { T.logPair("formation_failed",{day=day,message=err}); }
+                        prev=0.0;
+                    }
                     if (w.getFood()<60)
                         for (local i=0;i<7 && stock.hasEmptySlot();++i) stock.add(::new("scripts/items/supplies/ground_grains_item"));
                     if (w.getMoney()<10000) w.addMoney(50000);

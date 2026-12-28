@@ -106,7 +106,7 @@ F.formationPower <- function( members )
     foreach (u in members) if (u.Alive) total+=this.rolePower(this.getHub(u.SourceHubUID),u);
     return total;
 };
-F.roleCap <- function( h, k, tier, share, cost )
+F.roleCap <- function( h, k, tier, share, cost, field=100 )
 {
     if (cost==null) return false;
     local row=this.FieldCaps[h.Kind][k>=3?1:0], pools=this.Pools[h.Kind], mounts=0;
@@ -115,7 +115,7 @@ F.roleCap <- function( h, k, tier, share, cost )
         if (pool=="" || !(pool in cost)) continue;
         if (i>=2 && k<3) { mounts+=cost[pool]; continue; }
         local limit=row[i]*share*(k==2?150:100)/10000;
-        if (i<2) limit=limit*(100+5*tier)/100;
+        if (i<2) limit=limit*(100+5*tier)*field/10000;
         if (cost[pool]>limit) return false;
     }
     if (k<3 && mounts>(k==2?72:48)) return false;
@@ -268,7 +268,7 @@ F.template <- function( h, kind, n, tier = 0, share = 100 )
     local power = this.formationPower(members);
     local mult = S.isActive() ? S.Difficulty.getExtraMult("party",d) : 1.0;
     local raw = power * mult + power * tier * 0.05;
-    local scaled = S.isActive() ? S.Difficulty.applySoftCap(power,raw,"party") : { Effective=raw, BonusChamp=0, TemperTier=0 };
+    local scaled = S.isActive() ? S.Difficulty.applySoftCap(power,raw,"party",d) : { Effective=raw, BonusChamp=0, TemperTier=0 };
     local upgrades=this.EliteLine[h.Kind], changes=0, promoted=false;
     local powers=[];
     if (tier>0) foreach (u in members) powers.push(this.rolePower(h,u));
@@ -302,6 +302,62 @@ F.template <- function( h, kind, n, tier = 0, share = 100 )
     return { Members=members, Cost=cost, Power=this.formationPower(members), Raw=power, Budget=scaled.Effective,
         Count=n, Riders=riders, Air=air, Ground=grounded, Changes=changes, Counter=wanted, Tier=tier };
 };
+// Spend the extra day budget on actual line troops. Existing mounts, named leaders,
+// specialist operations and funded mobilization slots keep their original rolls.
+F.FieldLine <- {
+    north = ["heavy","heavy_bill","arbalest","foot","heavy","bill","sergeant","crossbow"],
+    south = ["polearm","gunner","conscript","officer","conscript","polearm","assassin","conscript"],
+    court = ["ambusher","skirmisher","guerrilla","skirmisher","ambusher","skirmisher","overseer","skirmisher"],
+    holy = ["oath","monk","hunter","penitent","templar","monk","hunter","penitent"]
+};
+F.reinforceLine <- function(h,kind,q,share=100)
+{
+    local d=this.D.Day, ramp=S.Difficulty.fieldPressure(d);
+    if (q==null || ramp<=0 || kind=="tide" || kind=="scout" || kind=="wing_raid" || kind=="wolves") return q;
+    local k=this.missionClass(kind), n=q.Count, owner=this;
+    local ceiling=::Math.minf(q.Budget,q.Power*(1.0+0.70*ramp));
+    if (ceiling<=q.Power+1.0) return q;
+    local cap=::Math.min((k==1?28:k==2?34:42)*share/100,n+::Math.ceil(n*ramp*0.70).tointeger());
+    local field=100+::Math.round(110*ramp).tointeger();
+    local line=this.FieldLine[h.Kind], upgrades=this.EliteLine[h.Kind], changes=0, commanders=0;
+    foreach (u in q.Members) if (u.Role=="officer" || u.Role=="overseer" || u.Role=="judge") ++commanders;
+    local offer=function(index,role)
+    {
+        local senior=role=="officer" || role=="overseer" || role=="judge";
+        if (senior && commanders>=::Math.max(1,n/6)) return false;
+        local old=index<n?q.Members[index]:null, recruit=owner.unit(h,role);
+        if (!owner.readyRole(h,recruit)) return false;
+        local gain=owner.rolePower(h,recruit)-(old==null?0.0:owner.rolePower(h,old));
+        if (gain<=0 || q.Power+gain>ceiling+0.01) return false;
+        local price=owner.priceUnit(h,role);
+        if (price==null) return false;
+        local cost=clone q.Cost;
+        if (old!=null) foreach (pool,value in old.Paid) cost[pool]-=value;
+        owner.plus(cost,price.Cost);
+        if (!owner.roleCap(h,k,q.Tier,share,cost,field)) return false;
+        owner.chargeUnit(h,recruit,price);
+        if (old!=null) q.Members[index]=recruit;
+        else { q.Members.push(recruit); ++q.Count; }
+        q.Cost=cost;
+        q.Power+=gain;
+        if (senior) ++commanders;
+        return true;
+    };
+    local limit=::Math.ceil(0.40*n*ramp).tointeger();
+    for (local i=n-1;i>=0 && changes<limit;--i)
+    {
+        local u=q.Members[i];
+        if (u.Mount!="" || u.Champion || u.Boss || !(u.Role in upgrades)) continue;
+        // A bat rider cannot be bought as dismounted infantry.
+        if (h.Kind=="court" && u.Role=="guerrilla") continue;
+        if (offer(i,upgrades[u.Role])) ++changes;
+    }
+    local missed=0;
+    for (local j=0;q.Count<cap && missed<line.len();++j)
+        if (offer(n,line[j%line.len()])) missed=0; else ++missed;
+    q.Power=this.formationPower(q.Members);
+    return q;
+};
 F.jointShare <- function( main, aux )
 {
     local total=main.Power+aux.Power;
@@ -323,10 +379,12 @@ F.buildOperation <- function( h, kind, target, ally=null, crisis=false )
     {
         local n1=team ? (n*60+50)/100 : n, main=this.template(h,kind,n1,tier,team?60:100);
         if (main==null) continue;
+        this.reinforceLine(h,kind,main,team?60:100);
         local payers = [h], quotes=[main], source=[h.UID];
         if (team)
         {
             local second=this.template(ally,kind,n-n1,tier,40);
+            this.reinforceLine(ally,kind,second,40);
             if (second==null || !this.jointShare(main,second)) continue;
             payers.push(ally); quotes.push(second); source.push(ally.UID);
         }
