@@ -779,7 +779,8 @@ F.serializeActorCoreJson <- function( _ctx )
         } catch (ePSd) {}
     }
     if (uSk.hasSkill("actives.throw_dirt")) s += ",\"canDirt\":true";
-    if (uSk.hasSkill("actives.rf_passing_step") || uSk.hasSkill("actives.rf_gain_ground") || uSk.hasSkill("actives.rf_move_under_cover")) s += ",\"canPass\":true";
+    local mountedStep="PaleSovereign" in ::getroottable() && "Mounts" in ::PaleSovereign && ::PaleSovereign.Mounts.isCavalry(u);
+    if (!mountedStep && uSk.hasSkill("actives.rf_passing_step") || uSk.hasSkill("actives.rf_gain_ground") || uSk.hasSkill("actives.rf_move_under_cover")) s += ",\"canPass\":true";
     if (uSk.hasSkill("actives.rf_hold_steady"))
     {
         s += ",\"canHold\":true";
@@ -798,7 +799,7 @@ F.serializeActorCoreJson <- function( _ctx )
     } catch (eONU) {}
     try {
         local psSk1 = uSk.getSkillByID("actives.rf_passing_step");
-        if (psSk1 != null)
+        if (!mountedStep && psSk1 != null)
         {
             if (!psSk1.isHidden() && psSk1.isUsable() && psSk1.isAffordable())
                 s += ",\"psRdy\":1";

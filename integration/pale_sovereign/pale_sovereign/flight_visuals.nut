@@ -1205,6 +1205,21 @@ FV.isFlyingMountState <- function( _actor, _mState )
     return ::doesBrushExist("pale_mount_back_" + mid + "_air");
 };
 
+// Standalone wyverns, raptors, bats and birds use left-facing enemy art.
+// A released companion inherits the same layers. Mounts, hands and giant spiders
+// have their own right-facing art and must never receive this flip.
+FV.syncSoloFacing <- function( _actor )
+{
+    if (!_actor.getFlags().has("pale_wild_flyer")) return;
+    local flip = _actor.isAlliedWithPlayer();
+    foreach (layer in ["body", "injury", "body_blood"])
+    {
+        if (!_actor.hasSprite(layer)) continue;
+        local sprite = _actor.getSprite(layer);
+        if (sprite.isFlippedHorizontally() != flip) sprite.setHorizontalFlipping(flip);
+    }
+};
+
 FV.isSoloFlyerActor <- function( _actor )
 {
     try
@@ -1504,6 +1519,7 @@ FV.applyActor <- function( _actor, _animate = false, _setDirty = true )
             if (::doesBrushExist(injCand))
                 this.setBrushIfChanged(_actor.getSprite("injury"), injCand);
         }
+        this.syncSoloFacing(_actor);
 
         if (_actor.hasSprite(this.ShadowSpriteID))
         {
@@ -2113,6 +2129,8 @@ mod.hook("scripts/entity/tactical/actor", function(q)
         local mSt = M.getState(this);
         if ((fvis != null && fvis.Active) || FV.isFlyingMountState(this, mSt) || FV.isSoloFlyerActor(this))
             FV.refreshActor(this);
+        else
+            FV.syncSoloFacing(this); // Before flight state is attached, or with flight disabled.
     };
 
     q.onUpdateInjuryLayer = @(__original) function()

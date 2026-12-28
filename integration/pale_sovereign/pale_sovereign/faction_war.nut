@@ -185,6 +185,7 @@ F.assaultTarget <- function( h, g, p, victim )
     {
         local damaged=false;
         if (g.Facility!="") damaged=this.damageManagedFacility(g.Facility,"raid");
+        if (damaged && g.Kind=="purge") this.resolveDuty(g.UID,"neglect");
         if (!damaged)
             foreach (a in victim.Children)
                 if (a.Active && this.damageManagedFacility(a.UID,"raid")) { damaged=true; break; }
@@ -343,7 +344,8 @@ F.militaryDay <- function( h, d )
     if (d>=h.Due.Supply && h.Kind!="court")
     {
         h.Due.Supply=d+10;
-        local mate=this.nearHub(h,true,50,h.Kind);
+        local reroute=h.Kind=="south" && "ShortageUntil" in h && d<h.ShortageUntil;
+        local mate=this.nearHub(h,true,reroute?80:50,h.Kind);
         if (mate!=null && h.State!="embargo")
         {
             local pool=h.Kind=="north"?"Armory":h.Kind=="south"?"SpiceGold":"SanctifiedArmory";

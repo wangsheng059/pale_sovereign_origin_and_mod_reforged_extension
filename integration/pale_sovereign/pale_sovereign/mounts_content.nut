@@ -3153,6 +3153,7 @@ MC.repairWreckMount <- function( _mountUID )
         return "修复所需材料或克朗不足。";
 
     rec.Wreck = false;
+    rec.Repairs <- ("Repairs" in rec?rec.Repairs:0)+1;
     local scar=M.Traits.scar(rec);
     rec.OwnershipState <- "saddled";
     rec.Dur = ::Math.max(1, M.floor(rec.DurMax * 0.50).tointeger());

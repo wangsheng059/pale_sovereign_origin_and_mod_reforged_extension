@@ -120,6 +120,7 @@ this.tactical_pale_crusader_hq <- ::inherit("scripts/mapgen/tactical_template", 
             altarTile.clear();
             altarTile.Level = 2;
             altarTile.spawnObject("entity/tactical/objects/tactical_pale_crusader_altar");
+            if ("FH" in ::PaleSovereign && ::PaleSovereign.FH.Active!=null) ::PaleSovereign.FH.Active.AltarTile <- altarTile;
         }
     }
 });

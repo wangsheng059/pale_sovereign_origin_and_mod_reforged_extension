@@ -538,6 +538,12 @@
     function individualInfo(rec) {
         if (!rec || !rec.individualTraits) return "";
         var out = '<div class="pm-story"><div class="pm-history">个体特性　' + esc(rec.history) + '</div>';
+        if (rec.career) {
+            out += '<div class="pm-career-button">查看履历与命名</div><div class="pm-career" style="display:none">';
+            out += '<div class="pm-naming"><input type="text" maxlength="10" /><span>保存名字</span><div>最多 10 个字，留空恢复原名</div></div>';
+            for (var j = 0; j < rec.career.length; ++j) out += '<div class="pm-fact">' + esc(rec.career[j]) + '</div>';
+            out += '</div>';
+        }
         if (!rec.individualTraits.length) out += '<div class="pm-character">尚无个体特性</div>';
         for (var i = 0; i < rec.individualTraits.length; ++i) {
             var d = rec.individualTraits[i], label = d.train === 2 ? "魂炉重塑" : "调训";
@@ -586,6 +592,17 @@
         if (d.rec) {
             var holder = ui.card.find(".pm-notes");
             holder.prepend(individualInfo(d.rec));
+            holder.find(".pm-career-button").on("click", function () {
+                var box = holder.find(".pm-career");
+                box.toggle();
+                $(this).text(box.is(":visible") ? "收起履历" : "查看履历与命名");
+            });
+            var input = holder.find(".pm-naming input").val(d.rec.givenName || "");
+            input.on("keypress keydown keyup", function (e) { e.stopPropagation(); });
+            holder.find(".pm-naming span").on("click", function () {
+                if (ui.applying) return;
+                self.runPaleMounts(ui, "onPaleMountsRename", {uid:d.rec.uid, name:input.val(), epoch:ui.snapshot.epoch});
+            });
             holder.find(".pm-train").on("click", function () {
                 var key = $(this).attr("data-train"), rec = d.rec, opt;
                 for (var j = 0; j < rec.individualTraits.length; ++j)

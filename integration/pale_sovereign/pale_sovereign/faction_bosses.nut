@@ -65,7 +65,7 @@ F.initUnit <- function( a, id )
         order.configure(i==3);
         a.getSkills().add(order);
     }
-    if (i==0 || i==1 || i==3 || i==5) this.addBehavior(a);
+    if (boss) this.addBehavior(a);
     a.getSkills().update();
     a.setHitpoints(a.getHitpointsMax());
 };
@@ -114,45 +114,85 @@ F.equipUnit <- function( a, id )
             break;
         case 8: this.give(a,"weapons/pickaxe",false,false); break;
     }
+    if (boss) foreach (it in a.getItems().getAllItems())
+    {
+        local slot=it.getSlotType();
+        if (slot!=::Const.ItemSlot.Mainhand && slot!=::Const.ItemSlot.Offhand) continue;
+        local key=slot==::Const.ItemSlot.Offhand?"FH_Aux":it.getCurrentSlotType()==::Const.ItemSlot.Bag?"FH_Close":"FH_Far";
+        a.getFlags().set(key,it.getInstanceID());
+    }
     this.face(a,i);
     a.getSkills().update();
 };
-F.switchBossWeapon <- function( a, close )
+F.bossSwap <- function(a,close)
 {
-    if (a == null || ::MSU.isNull(a) || a.getFlags().get("FH_Boss") != true) return false;
-    local id = a.getFlags().get("FH_Unique");
-    if (id == null || !(id in this.Kits)) return false;
-    local i = this.Kits[id].Face, items = a.getItems(), slots = ::Const.ItemSlot;
-    if ([0,2,3,4,6].find(i) == null) return false;
-    local main = items.getItemAtSlot(slots.Mainhand), off = items.getItemAtSlot(slots.Offhand);
-    local alt = null, aux = null;
-    foreach (it in items.getAllItems())
+    if (a==null || ::MSU.isNull(a) || !a.getFlags().has("FH_Boss")) return null;
+    local flags=a.getFlags(), inv=a.getItems(), slots=::Const.ItemSlot;
+    if (!flags.has("FH_Close")) return null;
+    local main=inv.getItemAtSlot(slots.Mainhand), off=inv.getItemAtSlot(slots.Offhand), alt=null, aux=null;
+    foreach (it in inv.getAllItems())
     {
-        if (it == null || ::MSU.isNull(it) || it.getCurrentSlotType() != slots.Bag) continue;
-        if (it.getSlotType() == slots.Mainhand) alt = it;
-        if (it.getSlotType() == slots.Offhand) aux = it;
+        if (it.getCurrentSlotType()!=slots.Bag) continue;
+        if (it.getInstanceID()==flags.get(close?"FH_Close":"FH_Far")) alt=it;
+        if (flags.has("FH_Aux") && it.getInstanceID()==flags.get("FH_Aux")) aux=it;
     }
-    if (alt == null) return false;
-    local hasCore = main != null && main.getID().find("weapon.pale_fh_") == 0;
-    if (hasCore == (i == 3 ? close : !close)) return false;
-    local freeShield = alt.getBlockedSlotType() == slots.Offhand && off != null;
-    if (!items.removeFromBag(alt)) return false;
-    if (freeShield) items.unequip(off);
-    if (main != null) items.unequip(main);
-    if (!items.equip(alt))
+    if (alt==null || alt.getCondition()<=0 || main!=null && !main.isAllowedInBag()) return null;
+    local drop=alt.getBlockedSlotType()==slots.Offhand && off!=null;
+    if (drop && (!off.isAllowedInBag() || main!=null && !inv.hasEmptySlot(slots.Bag))) return null;
+    if (off!=null || alt.getBlockedSlotType()==slots.Offhand) aux=null;
+    return {Alt=alt, Main=main, Off=drop?off:null, Aux=aux, Cost=[alt,main,drop?off:aux]};
+};
+F.switchBossWeapon <- function(a,close,pay=false)
+{
+    local p=this.bossSwap(a,close);
+    if (p==null) return false;
+    local items=a.getItems(), slots=::Const.ItemSlot;
+    if (pay && !items.isActionAffordable(p.Cost)) return false;
+    local recover=function(it,slot)
     {
-        if (main != null) items.equip(main);
-        if (freeShield) items.equip(off);
-        items.addToBag(alt);
-        return false;
-    }
-    if (main != null) items.addToBag(main);
-    if (freeShield) items.addToBag(off);
-    else if (aux != null && alt.getBlockedSlotType() != slots.Offhand && items.getItemAtSlot(slots.Offhand) == null)
+        if (it==null || it.getCurrentSlotType()==slot) return;
+        if (it.getCurrentSlotType()==slots.Bag) items.removeFromBag(it);
+        else if (it.getCurrentSlotType()!=slots.None) items.unequip(it);
+    };
+    local ok=false;
+    try
     {
-        items.removeFromBag(aux);
-        if (!items.equip(aux)) items.addToBag(aux);
+        if (!items.removeFromBag(p.Alt)) return false;
+        if (p.Off!=null) items.unequip(p.Off);
+        if (p.Main!=null) items.unequip(p.Main);
+        ok=items.equip(p.Alt) && (p.Main==null || items.addToBag(p.Main)) &&
+            (p.Off==null || items.addToBag(p.Off)) &&
+            (p.Aux==null || items.removeFromBag(p.Aux) && items.equip(p.Aux));
     }
+    catch(e) { ok=false; }
+    if (!ok)
+    {
+        recover(p.Alt,slots.Bag); recover(p.Aux,slots.Bag);
+        recover(p.Main,slots.Mainhand); recover(p.Off,slots.Offhand);
+        foreach (it in [p.Main,p.Off]) if (it!=null && it.getCurrentSlotType()==slots.None) items.equip(it);
+        foreach (it in [p.Alt,p.Aux]) if (it!=null && it.getCurrentSlotType()==slots.None) items.addToBag(it);
+    }
+    else if (pay) items.payForAction(p.Cost);
     a.getSkills().update();
-    return true;
+    return ok;
+};
+F.planBossSwap <- function(a,opponents)
+{
+    local flags=a.getFlags();
+    if (!flags.has("FH_Close") || flags.get("FH_SwapRound")==::Time.getRound()) return null;
+    local id=flags.get("FH_Unique"), i=this.Kits[id].Face, dist=999;
+    foreach (r in opponents)
+    {
+        local e=r.Actor;
+        if (e!=null && !::MSU.isNull(e) && e.isAlive() && e.isPlacedOnMap())
+            dist=::Math.min(dist,a.getTile().getDistanceTo(e.getTile()));
+    }
+    if (dist==999) return null;
+    local inv=a.getItems(), ammo=inv.getItemAtSlot(::Const.ItemSlot.Ammo), main=inv.getItemAtSlot(::Const.ItemSlot.Mainhand);
+    local close=dist<=1 || (i==2 || i==6) && (ammo==null || ammo.getAmmo()<=0) ||
+        (i==3 || i==4) && !S.Mounts.isMounted(a);
+    if (main==null || main.getCondition()<=0) close=this.bossSwap(a,true)!=null;
+    local p=this.bossSwap(a,close);
+    if (p==null || !inv.isActionAffordable(p.Cost)) return null;
+    return {Swap=close,Score=close?205:145};
 };

@@ -148,7 +148,7 @@ B.help <- function( m,w )
     F.uiLine(m,"night","设施与夜袭","据点与设施 → 设施 → 地图定位","先找出设施，再靠近目标。夜袭和破坏受昼夜、距离、起源及委托限制。离开城镇前检查装备和粮食。","cut");
     F.uiLine(m,"shortcuts","返回与改键","Esc 退一级，右上角 × 关闭","确认框默认取消。可在模组设置的「亡灵主宰」和「征战与攻城」页修改快捷键。输入文字和其他剧情中不响应。","returning");
 };
-F.NewsText <- { warning="远征预警", distress="限时求援", escape="败逃消息", tournament="皇家比武", relief="增援到达", restore="复国动向", supply="调拨在途",
+F.NewsText <- { vengeance="复仇战报", change="战后余波", trader="行商来访", warning="远征预警", distress="限时求援", escape="败逃消息", tournament="皇家比武", relief="增援到达", restore="复国动向", supply="调拨在途",
     loss="战损", crisis="天灾动向", captured="领地易主", formation="大军集结", mobilized="动员", army="部队出动", raid="设施遇袭", war="战争动向" };
 F.addSignal <- function( m,n )
 {
@@ -158,6 +158,7 @@ F.addSignal <- function( m,n )
     local who=n.Source, where=known?n.Target:"边境";
     local body="来源　"+who+"，第 "+n.Day+" 天\n"+(stale?"已过期":"已确认")+"　"+where+"\n";
     if (n.Key=="warning") body+="预计第 "+n.Until+" 天出发。警戒补给线，考虑先袭击军械或空骑设施。";
+    else if (n.Key=="vengeance" || n.Key=="change" || n.Key=="trader") body+=n.Mission;
     else if (n.Key=="distress") body+="求援截止第 "+n.Until+" 天。可在合同页核对目标。";
     else if (n.Key=="tournament") body+="第 "+n.Until+" 天换届，可在主办地登记出战名单。";
     else body+="消息有效至第 "+n.Until+" 天。请核对战报与最近一次目击。";
@@ -255,10 +256,22 @@ F.uiSitesRow <- function( m,h )
         if (own) desc+="\n战略储备与战团钱袋分账，冻结资金不可领取。";
         else desc+="\n已知动向　"+(h.Plan==null?"未见集结":"正在集结");
     }
+    if ("ShortageUntil" in h && this.D.Day<h.ShortageUntil) desc+="\n军械与鞍甲涨价 10%，第 "+h.ShortageUntil+" 天恢复。";
+    if ("RefugeUntil" in h && this.D.Day<h.RefugeUntil) desc+="\n圣廷余部协防至第 "+h.RefugeUntil+" 天。";
+    local trader=s.getFlags().getAsInt("FH_TraderUntil");
+    if (own && S.conquestSpec(s).Capital && s.getFlags().has("FH_StableFrom") && this.D.Day>=s.getFlags().getAsInt("FH_StableFrom")+10)
+        desc+=h.Kind=="court"?"\n巢都已稳固。":"\n亡灵驻防　守城战增援 2 名古代亡灵。";
+    desc+=this.commanderInfo(h);
     local loc=this.travelDist(s), row=this.uiLine(m,h.UID,h.Name,state+" · 距离 "+loc+" 格",desc,this.siteIcon(h),loc,99999,this.SideNames[h.Kind]);
     if (h.Kind!="holy") row.art=this.uiArt(h.Kind+(::World.getTime().IsDaytime?"_day":"_night"));
     this.uiLocate(row,s.getTile());
     this.uiLink(row,"设施","facilities",h.UID,h);
+    if (own && trader>this.D.Day && s.getFlags().get("FH_TradeUsed")!=true && h.Kind in this.traderStock && S.conquestSpec(s).Capital)
+    {
+        local stock=this.traderStock[h.Kind];
+        this.uiButton(row,"行商交易",@() F.capitalTrade(h,s,trader),stock[1]+" ×"+stock[2]+"，350 克朗。第 "+trader+" 天离开。",
+            h.Siege?"围城中无法交易。":loc>1?"请靠近至 1 格。" : ::World.Assets.getMoney()<350?"克朗不足。":"",h);
+    }
     if (own) this.uiLink(row,"资源与预留","balances",h.UID,h);
     if (!this.isLocation(h))
     {

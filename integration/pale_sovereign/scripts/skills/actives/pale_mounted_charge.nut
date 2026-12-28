@@ -152,7 +152,7 @@ this.pale_mounted_charge <- ::inherit("scripts/skills/skill", {
         line("ui/icons/fatigue.png", "消耗坐骑疲劳 " + ::MSU.Text.colorNegative("" + mountFatCost) + " 点（骑手另耗 10 + 主手 1 技能疲劳）");
         line("ui/icons/regular_damage.png", "冲撞必中身体：" + parts + " 点伤害" + (speedVal > 0 ? ("（跑满时含冲速 +" + speedVal + "）") : ""));
         line("ui/icons/special.png", "实体总质量 " + M.getEntityMass(actor) + "（人马、装备与鞍甲），按 " + M.RamMassPct[M.hasPerk(actor,"Hooves") ? 1 : 0] + "% 计入冲撞。质量项与冲速按跑动格数占最远距离的比例计算。");
-        line("ui/icons/special.png", "撞击重目标会触发冲锋抗性，侧背减半，正背消除。轻目标承受完整基础冲撞伤害。战斗锻造使自身头甲与身甲在冲锋质量中额外 +35%，攻守均生效。盾墙或稳住阵线使守方有效质量 +35%。");
+        line("ui/icons/special.png", "正面冲撞保留攻方有效质量占双方总有效质量的比例，等质量时为 50%。侧背冲锋时抗性减半，正背冲锋时忽略抗性。武器伤害另算。战斗锻造使自身头甲与身甲在冲锋质量中额外 +35%，攻守均生效。盾墙或稳住阵线使守方有效质量 +35%。");
         if (M.hasWheelBonus(state))
             line("ui/icons/special.png", "回马：本次冲锋距离按 +1 格计");
         line("ui/icons/melee_skill.png", "落点后免费衔接一次主手攻击");

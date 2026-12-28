@@ -119,6 +119,7 @@ S.conquestDay = function()
     {
         local f = town.getFlags(), spec = S.conquestSpec(town);
         if (f.getAsInt("FH_GovernanceDay") == today) continue;
+        if (spec.Capital && F.Enabled && "capitalDay" in F) F.capitalDay(town,today);
         local active = spec.Capital;
         if (!active)
             foreach (a in town.getActiveAttachedLocations())

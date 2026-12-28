@@ -238,10 +238,11 @@ B.order <- function( m,w )
 F.uiTribute <- function( m,h,key,name,body,icon )
 {
     local c=this.D.Court,d=this.D.Day,force=c.NextTribute>d && this.canCourt("forced") && key!="military";
-    local why=!this.atCourt()?"需前往王庭。":d<c.Suspension?"贡赋暂停至第 "+c.Suspension+" 天。":d==c.TributePaid?"今天已经领过。":!force && d<c.NextTribute?"下次贡赋在第 "+c.NextTribute+" 天。":"";
-    local r=this.uiLine(m,key,name,(force?"强制索取":this.uiWhen(c.NextTribute)),body,icon);
+    local waiting=force && "NextForced" in c && d<c.NextForced;
+    local why=!this.atCourt()?"需前往王庭。":waiting?"下次强制索取在第 "+c.NextForced+" 天，普通贡赋照常。":d<c.Suspension?"贡赋暂停至第 "+c.Suspension+" 天。":d==c.TributePaid?"今天已经领过。":!force && d<c.NextTribute?"下次贡赋在第 "+c.NextTribute+" 天。":"";
+    local r=this.uiLine(m,key,name,(waiting?this.uiWhen(c.NextTribute):force?"强制索取":this.uiWhen(c.NextTribute)),body,icon);
     this.uiButton(r,force?"强制索取":"领取贡赋",@() F.atCourt() && F.tribute(key,"",force),
-        body+(force?"\n信用度 −8，威慑度 +10。":"\n下一次贡赋推迟至第 "+(d+15)+" 天。"),why,h);
+        body+(force?"\n信用度 −8，威慑度 +10。强制索取冷却 15 天。":"\n下一次贡赋推迟至第 "+(d+15)+" 天。"),why,h);
 };
 F.uiDetachment <- function( m,h,key,free )
 {

@@ -273,7 +273,7 @@ F.specialTemplate <- function(h,kind,n,tier=0,share=100)
     local counter=this.counterChoices(h,d), wanted=0;
     foreach (change in counter)
     {
-        local add=::Math.min(n*change.Percent/100,n/4-wanted);
+        local add=::Math.min(n*change.Percent/100,n*(d<=150?15:20)/100-wanted);
         for (local j=0;j<add && first<n;++j)
         {
             local spec=this.counterUnit(h,change.Key,j,kind), u=this.unit(h,spec[0],spec[1]);
@@ -368,6 +368,7 @@ F.specialTemplate <- function(h,kind,n,tier=0,share=100)
         ++changes;
     }
     if (changes<tier) return null;
+    if (tier>=2 && h.Kind=="north") this.scoutCommand(h,members,scaled.Effective,::Math.rand(0,799));
     cost=this.listCost(members,h);
     return { Members=members, Cost=cost, Power=this.formationPower(members), Raw=power, Budget=scaled.Effective,
         Count=n, Riders=riders, Air=air, Ground=grounded, Changes=changes, Counter=wanted, Tier=tier };

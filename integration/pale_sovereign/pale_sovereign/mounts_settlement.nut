@@ -120,6 +120,7 @@ M.decideOutcome <- function( _entry, _victory, _riderAlive )
 
 M.makeWreck <- function( _record )
 {
+    _record.Breaks <- ("Breaks" in _record?_record.Breaks:0)+1;
     _record.Wreck = true;
     _record.OwnershipState <- "wreck_dropped";
     _record.Dur = ::Math.max(1, _record.DurMax * this.Settlement.WreckDurability / 100);
@@ -185,6 +186,7 @@ M.applyOutcome <- function( _entry, _outcome, _owner, _loot )
                 if (!record.Wreck)
                     record.Dur = ::Math.max(1, record.DurMax * ::Math.rand(this.Settlement.CaptureMin, this.Settlement.CaptureMax) / 100);
                 record.Source = "loot";
+                this.rememberRider(record);
                 _loot(this.makeMountItem(record));
             }
             break;

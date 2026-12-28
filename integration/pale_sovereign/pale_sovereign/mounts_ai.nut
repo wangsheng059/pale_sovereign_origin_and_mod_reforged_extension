@@ -3006,6 +3006,7 @@ AI.findIntactBagLance <- function( _actor )
 
 AI.evaluateLanceSwitch <- function( _behavior, _actor, _role, _enemies, _failedKeys )
 {
+    if (_actor.getFlags().has("FH_Close")) return null;
     local id = _actor.getID(), round = ::Time.getRound();
     if ((id in this.LanceSwitchRound) && this.LanceSwitchRound[id] == round)
         return null;

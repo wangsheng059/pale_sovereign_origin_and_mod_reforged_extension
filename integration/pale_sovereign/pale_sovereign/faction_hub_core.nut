@@ -306,6 +306,8 @@ F.tick <- function()
             h.LastDay = this.D.Day;
             if (!this.reconcile(h)) throw "FH ledger mismatch at " + h.UID;
         }
+        this.regionDay(this.D.Day);
+        if (this.D.Day%10==0) this.archiveOrders(this.D.Day);
         this.D.LastDay = this.D.Day;
     }
     local hour=this.D.Day*24+::World.getTime().Hours;

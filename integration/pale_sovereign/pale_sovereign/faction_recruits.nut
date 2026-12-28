@@ -97,6 +97,7 @@ F.authorizeRecruits <- function( ctx, input, tracked=[] )
         if (u.Mount!="" && (ground+air>=limits[2] || (flying?air>=limits[1]:ground>=limits[0])))
             u=this.nativeMember(h,t,false);
         if (u==null) return false;
+        if (u.Role=="scout" && u.Champion) this.royalScout(h,u,cost,::Math.rand(1,100));
         local sub=this.listCost([u],h);
         if (sub==null) return false;
         local next=clone cost;

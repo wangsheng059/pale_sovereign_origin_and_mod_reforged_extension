@@ -228,7 +228,7 @@ F.commit <- function( h, id, actual = null, product = "", reason = "Spent" )
         h.Balance[k] -= n;
         h.Flow[k][reason] += n;
     }
-    local receipt = { Hub = h.UID, Owner = h.Owner, Epoch = h.Epoch, Day = this.D.Day, Paid = clone cost, Product = product };
+    local receipt = { Reason=reason, Hub = h.UID, Owner = h.Owner, Epoch = h.Epoch, Day = this.D.Day, Paid = clone cost, Product = product };
     this.D.Receipts[id] <- receipt;
     return receipt;
 };

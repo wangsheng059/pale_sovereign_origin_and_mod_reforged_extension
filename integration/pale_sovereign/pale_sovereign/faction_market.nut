@@ -453,6 +453,8 @@ F.fieldOutcome <- function( g, won, uid )
 {
     if (g==null || uid=="" || ("field."+uid+"."+g.UID) in this.D.History) return;
     this.D.History["field."+uid+"."+g.UID] <- { Won=won, Day=this.D.Day };
+    if (won && g.Kind=="purge" && g.Source=="holy" && (this.D.Encounter==null || this.D.Encounter.Key!="E10"))
+        this.resolveDuty(g.UID,"rescue");
     if (g.Kind=="auction")
     {
         if (won) this.auctionLotLost(g,true);

@@ -27,6 +27,44 @@ F.Defense <- {
     ]
 };
 F.isBoss <- @(role) role.find("_boss") != null || role == "grandmaster" || role == "cardinal" || role == "witch_master";
+F.royalScout <- function(h,u,cost,roll)
+{
+    if (h.Kind!="north" || u.Role!="scout" || !u.Champion || u.Mount!="pegasus" ||
+        this.D.Day<100 || roll>(this.D.Day<150?25:40) || !S.Flight.isEnabled() || !this.operating(h,0)) return false;
+    local price=this.priceUnit(h,"scout","royal_pegasus",true,u.Bloodline);
+    if (price==null || !this.quote(h,this.plus(clone cost,price.Cost))) return false;
+    u.Mount="royal_pegasus";
+    return true;
+};
+// Reassign one existing champion seat, never create an extra champion.
+F.scoutCommand <- function(h,members,budget,seed)
+{
+    if (h.Kind!="north" || this.D.Day<100 || !this.operating(h,0)) return false;
+    seed=::Math.abs(seed);
+    local leader=null, scout=null;
+    foreach (u in members)
+    {
+        if (u.Champion && !u.Boss && u.Mount=="" && !("OriginalName" in u)) leader=u;
+        if (u.Role=="scout" && u.Mount=="pegasus" && !u.Champion) scout=u;
+    }
+    if (leader==null || scout==null || seed%2==0) return false;
+    leader.Champion=false;
+    scout.Champion=true;
+    scout.Bloodline=(seed/2)%4==0;
+    local others={};
+    foreach(u in members) if(u!=scout && u!=leader) this.plus(others,u.Paid);
+    this.plus(others,this.priceUnit(h,leader.Role).Cost);
+    this.royalScout(h,scout,others,(seed/8)%100+1);
+    local affordable=function() { return F.formationPower(members)<=budget+0.01 && F.quote(h,F.listCost(members,h)); };
+    if (affordable()) return true;
+    scout.Mount="pegasus";
+    if (affordable()) return true;
+    leader.Champion=true;
+    scout.Champion=false;
+    scout.Bloodline=false;
+    this.listCost(members,h);
+    return false;
+};
 F.unit <- function( h, role, mount = "", champ = false, token = "", index = 0, gate = -1, bloodline = null )
 {
     local id = this.next("u"), boss = this.isBoss(role);
@@ -101,7 +139,7 @@ F.replenish <- function( h, day )
     local changed = false;
     foreach (i,u in h.Roster)
     {
-        if (u.Facility >= 0 && !this.operating(h,u.Facility) || u.Role in h.Away) continue;
+        if ("HolyRefuge" in u || u.Facility >= 0 && !this.operating(h,u.Facility) || u.Role in h.Away) continue;
         if (u.Alive && u.InService)
         {
             if(count<cap && this.trainGuard(h,i,u,day)) { ++count; changed=true; continue; }
@@ -114,6 +152,7 @@ F.replenish <- function( h, day )
                 u.ArmorHP = ::Math.min(1000,u.ArmorHP+150);
             }
             local pool = this.beastPool(h,u.Mount);
+            if (u.Boss && u.Durability==0) { if (this.rearmBoss(h,u,day)) changed=true; continue; }
             if (pool != null && h.Balance[pool] > 0 && this.supplied(h,pool)) u.Durability = ::Math.min(1000,u.Durability+150);
             continue;
         }

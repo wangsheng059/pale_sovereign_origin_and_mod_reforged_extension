@@ -1,6 +1,6 @@
 local S = ::PaleSovereign, F = S.FH;
 F.CounterMarks <- [
-    ["air",35,15],["heavy",35,15],["ranged",40,15],["undead",60,15],["giant",25,10],["spirit",25,10]
+    ["air",35,15],["heavy",35,15],["ranged",40,15],["undead",60,15],["giant",25,10],["spirit",25,10],["armor",40,15],["pets",35,15]
 ];
 F.Anti <- {
     north = { air=["arbalest",""], heavy=["heavy_bill",""], ranged=["heavy",""], undead=["sword",""], giant=["arbalest",""], spirit=["sergeant",""] },
@@ -13,6 +13,8 @@ F.counterUnit <- function( h, key, i, kind="" )
     if (key=="air" && h.Kind=="south" && i%2==1 && S.Flight.isEnabled() && this.operating(h,0)) return ["eagle","golden_eagle"];
     if (key=="air" && h.Kind=="north" && i%2==1 && S.Flight.isEnabled() && this.operating(h,0)) return ["pegasus","royal_pegasus"];
     if (key=="heavy" && h.Kind=="court" && kind!="tide" && this.missionClass(kind)>=2 && i%2==1 && this.operating(h,2)) return ["spider","wild_giant_spider"];
+    if (key=="pets") return ({north=["heavy_bill",""],south=["gunner",""],holy=["templar",""],court=["ambusher",""]})[h.Kind];
+    if (key=="armor") return ({north=["heavy_bill",""],south=["polearm",""],holy=["judge",""],court=["overseer",""]})[h.Kind];
     return this.Anti[h.Kind][key];
 };
 F.counterChoices <- function( h, day )
@@ -21,6 +23,7 @@ F.counterChoices <- function( h, day )
     local choices=[];
     foreach (r in this.CounterMarks)
     {
+        if (!(r[0] in h.Profile.Ratios)) continue;
         local score = h.Profile.Ratios[r[0]]-r[1];
         if (score>=0) choices.push({ Key=r[0], Percent=r[2], Over=score, Day=h.Profile.Seen });
     }
@@ -30,7 +33,7 @@ F.counterChoices <- function( h, day )
 };
 F.takeSample <- function( witnesses = null )
 {
-    local ratios={air=0,heavy=0,ranged=0,undead=0,giant=0,spirit=0}, n=0;
+    local ratios={air=0,heavy=0,ranged=0,undead=0,giant=0,spirit=0,armor=0,pets=0}, n=0;
     local list=witnesses==null ? ::World.getPlayerRoster().getAll() : witnesses;
     foreach (a in list)
     {
@@ -45,7 +48,10 @@ F.takeSample <- function( witnesses = null )
             else if (S.Mounts.getWeight(a)>30 || rec.Armor in S.Mounts.Armors && S.Mounts.Armors[rec.Armor].Class=="heavy") ++ratios.heavy;
             if (S.Flight.getMountSizeValue(rec.Mount)>=9) ++ratios.giant;
         }
-        local w=a.getItems().getItemAtSlot(::Const.ItemSlot.Mainhand);
+        local gear=a.getItems(), armor=gear.getItemAtSlot(::Const.ItemSlot.Body), pet=gear.getItemAtSlot(::Const.ItemSlot.Accessory);
+        if (rec==null && armor!=null && armor.getCondition()>=200) ++ratios.armor;
+        if (a.getFaction()==::Const.Faction.PlayerAnimals || pet!=null && (S.Mounts.Pets.isCompanionItem(pet) || pet.getID().find("coffin")!=null)) ++ratios.pets;
+        local w=gear.getItemAtSlot(::Const.ItemSlot.Mainhand);
         if (w!=null && w.isItemType(::Const.Items.ItemType.RangedWeapon)) ++ratios.ranged;
         if (S.isUndeadTarget(a)) ++ratios.undead;
         if (a.getSkills().hasSkill("racial.pale_ghost") || a.getFlags().has("ghost")) ++ratios.spirit;
@@ -56,7 +62,8 @@ F.takeSample <- function( witnesses = null )
 };
 F.observe <- function( h, sample )
 {
-    if (sample==null || h==null || h.Frozen || h.Profile!=null && sample.Seen-h.Profile.Seen<15 || this.D.Day-sample.Seen>30) return false;
+    if (sample==null || h==null || h.Frozen || this.D.Day-sample.Seen>15) return false;
+    if (h.Profile!=null && (sample.Seen<=h.Profile.Seen || this.D.Day<=h.Profile.Seen+30)) return false;
     h.Profile=clone sample;
     h.Profile.Ready=::Math.max(sample.Ready,this.D.Day+15);
     return true;

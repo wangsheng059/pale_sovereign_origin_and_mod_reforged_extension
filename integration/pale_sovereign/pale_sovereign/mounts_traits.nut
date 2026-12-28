@@ -271,7 +271,9 @@ T.win <- function(rec)
 {
     if (!M.isKnown(rec) || rec.Wreck || rec.Dur<=0 || rec.Source=="raised_temp" || rec.Source=="spectral_recondense") return false;
     rec.Victories+=1;
-    return rec.Victories>=15 && !this.hasTrait(rec,"acq_veteran") && this.learn(rec,"acq_veteran");
+    if (rec.Victories<15 || this.hasTrait(rec,"acq_veteran") || !this.learn(rec,"acq_veteran")) return false;
+    rec.VeteranDay <- ::World.getTime().Days;
+    return true;
 };
 T.scar <- function(rec)
 {
@@ -348,6 +350,9 @@ T.petMeta <- function(rec,meta)
     meta.tt <- rec.Trained?"1":"0";
     meta.td <- ""+rec.LastTraitDay;
     meta.tu <- rec.UID;
+    local history={Mount=rec.Mount,UID=rec.UID};
+    M.copyCareer(rec,history);
+    meta.career <- M.pack(history);
 };
 
 T.name <- function(rec,key)

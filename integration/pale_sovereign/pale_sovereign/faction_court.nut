@@ -13,7 +13,7 @@ F.initCourt <- function( h )
     local c=this.D.Court;
     foreach (name,value in {
         EverPacted=false, Invited=false, RefuseUntil=0, Proof="", Notice="", AlertUntil=0, OpenDay=0, Patron="",
-        Tribute="", NextTribute=0, TributePaid=-1, Duty=null, NextDuty=0, Suspension=0, Warned=false, Epoch=0,
+        Tribute="", NextTribute=0, TributePaid=-1, Duty=null, NextForced=0, Suspension=0, Warned=false, Epoch=0,
         Advisor=false, NextNet=0, Orders={}, Cooldown={}, Captives=0, Auction=null, Intel={}, Ambush=null, Offer=[],
         NextHire=0, Fallen="", Pending=false, Outcome="", Paid={}, LastTalk="", Recruits=[], LastStock=-1, Inventory={},
         Strike="", Raised=-1, NextYield=0, Assisted=false, Alarm=null, Renown=1000, NextAuction=0, Claims=[]
@@ -103,7 +103,7 @@ F.signPact <- function()
     ++c.Epoch;
     c.OpenDay=this.D.Day;
     c.NextTribute=::Math.max(c.NextTribute,this.D.Day);
-    c.NextDuty=this.D.Day+25;
+
     c.NextNet=this.D.Day+5;
     c.NextAuction=::Math.max(c.NextAuction,this.D.Day+18);
     c.Notice="";
@@ -192,6 +192,7 @@ F.neededForCourt <- function()
 F.retireSite <- function( h, s )
 {
     if (s==null || h.Destroyed || h.Route=="necropolis") return false;
+    this.regionalLoss(h,s);
     h.Destroyed=true;
     h.Frozen=true;
     this.dropCampaignPlan(h);
@@ -309,6 +310,8 @@ F.resolveDuty <- function( key, outcome )
     if (!this.signed() || c.Duty==null || c.Duty.UID!=key) return false;
     if (outcome=="waive" && c.TributePaid==this.D.Day) return false;
     c.Duty=null;
+    for(local i=this.D.News.len()-1;i>=0;--i)
+        if (this.D.News[i].Key=="distress" && this.D.News[i].ActionUID==key) this.D.News.remove(i);
     if (outcome=="rescue" || outcome=="purge_rescue") return this.opinion(key,outcome);
     if (outcome=="waive")
     {
@@ -316,19 +319,26 @@ F.resolveDuty <- function( key, outcome )
         c.Paid[key] <- { Day=this.D.Day, Action=outcome };
         return true;
     }
-    if (outcome=="invalid") return true;
+    if (outcome=="invalid") { c.Paid[key] <- { Day=this.D.Day,Action=outcome }; return true; }
     c.Suspension=this.D.Day+15;
     return this.opinion(key,"neglect");
+};
+F.checkProtection <- function(d)
+{
+    if (!this.signed() || this.D.Court.Duty==null || this.D.Encounter!=null || this.Active!=null) return;
+    local duty=this.D.Court.Duty, id=duty.UID, h=this.getHub("court");
+    local a=h==null?null:this.findChild(h,duty.Target), g=id in this.D.Parties?this.D.Parties[id]:null;
+    local party=this.liveGroup(id);
+    if (party!=null && party.isInCombat() || this.locked(id)) return;
+    if (a==null || g==null || g.Facility!=duty.Target || g.ID!=duty.ID || g.State=="returning" || g.Recall || party==null)
+        this.resolveDuty(id,"invalid");
+    else if (!a.Active || d>=duty.Deadline) this.resolveDuty(id,"neglect");
 };
 F.courtDay <- function( h, d )
 {
     local c=this.D.Court;
     if (!this.signed()) return;
-    if (d>=c.NextDuty)
-    {
-        c.NextDuty+=25;
-        if (c.Duty!=null && d>c.Duty.Day) this.resolveDuty(c.Duty.UID,"neglect");
-    }
+    this.checkProtection(d);
     if (this.hasAdvisor() && d>=c.NextNet)
     {
         S.pendingItem("tools/reinforced_throwing_net");

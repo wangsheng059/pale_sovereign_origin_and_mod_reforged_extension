@@ -1805,7 +1805,22 @@ E.syncBloodline <- function(actor, profile=null)
     local st=M.getState(actor);
     if (st==null || !st.Riding || !("IsEnemyMount" in st) || !st.IsEnemyMount || st.Temporary) return;
     local champ=this.bloodlineFor(actor,st.Unit,profile);
-    if (M.isChampRecord(st.Record)==champ) return;
+    local upgrade=!("ChampionQuality" in st.Record) && (champ || this.isActorChampion(actor) ||
+        (profile!=null && (profile.Champion || profile.Boss)));
+    if (upgrade)
+    {
+        local r=st.Record, traits=M.Traits, def=M.Mounts[r.Mount], previous=traits.index(r).Keys;
+        local rolled=traits.index({Traits=traits.roll(def,r,{TraitChampion=true})}).Keys;
+        local keep=[];
+        foreach (key in previous)
+            if (traits.Registry[key].Polarity==0 && traits.Registry[key].Pool==def.Family) { keep.push(key); break; }
+        if (keep.len()==0 && rolled.len()>0) keep.push(rolled[0]);
+        foreach (pool in [previous,rolled]) foreach (key in pool)
+            if (keep.len()<rolled.len() && traits.Registry[key].Polarity!=2 && traits.canAdd(def,keep,key)) keep.push(key);
+        traits.replaceKeys(r,keep);
+        r.ChampionQuality <- true;
+    }
+    if (!upgrade && M.isChampRecord(st.Record)==champ) return;
     st.Record.Champ=champ;
     M.refreshDurabilityMax(actor);
     M.refreshMountFatigue(actor);
@@ -2536,6 +2551,11 @@ mod.hook("scripts/entity/tactical/tactical_entity_manager", function(q)
             S.FH.encounterActor(_e,_t);
             if (!E.DeferringSpawn) S.FH.actionGear(_e);
         }
+        if (!_e.isAlliedWithPlayer() && _e.isPlacedOnMap() && S.Flight.isFlyer(_e))
+        {
+            S.Flight.grantFlightSkills(_e);
+            S.Flight.startEntryFlight(_e);
+        }
         return ret;
     };
 });
@@ -2557,6 +2577,7 @@ mod.hook("scripts/states/tactical_state", function(q)
         E.activateAllCandidates();
         if ("FH" in S && S.FH.Enabled && "actionGear" in S.FH)
             foreach (unit in ::Tactical.Entities.getAllInstancesAsArray()) S.FH.actionGear(unit);
+        if ("FH" in S && S.FH.Enabled && S.FH.Active!=null) S.FH.installObjectives(S.FH.Active);
         return ret;
     };
 });

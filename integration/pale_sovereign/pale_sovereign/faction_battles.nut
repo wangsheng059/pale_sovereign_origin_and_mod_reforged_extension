@@ -217,6 +217,12 @@ F.approveActor <- function( actor, d )
             M.refreshMountFatigue(a);
         }
     }
+    if (d.Boss)
+    {
+        local h=this.getHub(d.SourceHubUID);
+        if (h!=null && "Commanders" in h && d.Role in h.Commanders && h.Commanders[d.Role].Title!="")
+            a.setName(a.getName()+"「"+h.Commanders[d.Role].Title+"」");
+    }
     a.m.PaleApprovedMountID = approved;
     a.getFlags().set("FH_Approved",approved);
     if ("Friendly" in d)
@@ -238,6 +244,11 @@ F.approveActor <- function( actor, d )
     }
     if (unit!=null && !unit.Boss && unit.Allocation=="allocated" && d.Mount!="" && approved=="") this.refundMount(unit);
     this.applyRecord(a,unit,d,st);
+    if (!a.isAlliedWithPlayer() && a.isPlacedOnMap() && S.Flight.isFlyer(a))
+    {
+        S.Flight.grantFlightSkills(a);
+        S.Flight.startEntryFlight(a);
+    }
     local b = this.Active;
     if (b != null && d.UnitUID in b.Enlisted)
     {
@@ -248,7 +259,7 @@ F.approveActor <- function( actor, d )
         }
         b.Started = true;
         b.Actors[d.UnitUID] <- ::WeakTableRef(a);
-        b.Outcomes[d.UnitUID] <- { ActorID = a.getID(), Role = d.Role, Boss = d.Boss, Mount = approved, Expected = d.Mount, Dead = false,
+        b.Outcomes[d.UnitUID] <- { ActorID = a.getID(), Name=a.getName(), Role = d.Role, Boss = d.Boss, Mount = approved, Expected = d.Mount, Dead = false,
             HP = 1000, Head = 1000, Body = 1000, Durability = 1000, ArmorHP = 1000, WoundedWing = false, Source = d.SourceHubUID };
         if (d.UnitUID in b.Waiting) delete b.Waiting[d.UnitUID];
     }
@@ -269,6 +280,7 @@ F.snapActor <- function( a, dead = false )
     local o = b.Outcomes[key];
     if (o.ActorID != a.getID() || o.Dead) return;
     local pct = @(n,denom) denom <= 0 ? 0 : ::Math.max(0,::Math.min(1000,::Math.floor(n * 1000.0 / denom).tointeger()));
+    if (a.getFlags().has("FH_Escaped")) o.Escaped <- true;
     o.Dead = dead || !a.isAlive() || a.isDying();
     o.HP = o.Dead ? 0 : pct(a.getHitpoints(),a.getHitpointsMax());
     foreach (entry in [["Head",::Const.ItemSlot.Head],["Body",::Const.ItemSlot.Body]])
@@ -306,6 +318,7 @@ F.beginWave <- function( b, round, force = false )
             local tile = seats.remove(0);
             if (!this.openTile(tile)) continue;
             local t = b.PendingWaves[0];
+            if (!force && "DelayUntil" in b && round<b.DelayUntil && this.delayAir(t)) break;
             b.Reserved[tile.ID] <- true;
             local a = ::Tactical.spawnEntity(t.Script,tile.Coords.X,tile.Coords.Y);
             delete b.Reserved[tile.ID];
@@ -314,6 +327,7 @@ F.beginWave <- function( b, round, force = false )
             this.approveActor(a,t.FH_Profile);
             b.PendingWaves.remove(0);
             a.getSkills().onCombatStarted();
+            if (this.brokenObjective("banner")) this.shakeGuard(a);
             a.setActionPoints(0);
             a.setDirty(true);
             ++entered;
@@ -366,6 +380,7 @@ F.settleRoster <- function( b, result )
         if (out.Dead)
         {
             result.Dead.push(key);
+            if ("Escaped" in out && out.Mount!="" && out.Durability==0) u.Durability=0;
             if (out.Boss && out.Role in this.BossData && (b.Kind == "location" || b.Kind == "assault"))
                 h.FirstKills[out.Role] <- b.UID;
             u.Alive = false;
@@ -398,6 +413,8 @@ F.settleRoster <- function( b, result )
     result.Bosses <- [];
     foreach (key,o in b.Outcomes)
         if (o.Boss && o.Dead) result.Bosses.push(o.Role);
+    this.rememberCommanders(b,result);
+    result.Day <- this.D.Day;
     this.D.History[b.UID] <- result;
     if ("rewardBattle" in this && result.Valid) this.rewardBattle(h,b,result);
     foreach (member in this.D.Parties)
@@ -522,6 +539,7 @@ S.Mod.hook("scripts/entity/tactical/actor", function(q)
     {
         local r = __original();
         local b = F.Active;
+        if (b!=null && b.Started && !("Objectives" in b) && ::Time.getRound()<=1) F.installObjectives(b);
         if (b != null && b.Started && !b.Completed && b.PendingWaves.len() > 0 && ::Time.getRound() >= b.Next)
             F.beginWave(b,::Time.getRound());
         return r;
@@ -534,6 +552,7 @@ S.Mod.hook("scripts/entity/tactical/actor", function(q)
         local r = __original.acall(args);
         if (!this.isAlive() && F.Enabled)
         {
+            F.recordKill(this,vargv.len()>0?vargv[0]:null);
             F.actorResult(this,true);
             F.courtProof(this,vargv.len()>0?vargv[0]:null);
         }

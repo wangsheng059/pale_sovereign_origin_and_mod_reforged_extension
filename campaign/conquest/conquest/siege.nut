@@ -274,6 +274,8 @@
 		local garrisonTemplate = _s.isMilitary() ? ::Const.World.Spawn.Noble : ::Const.World.Spawn.Militia;
 		::Const.World.Common.addUnitsToCombat(p.Entities, garrisonTemplate, res, _s.getFaction());
 	}
+	if ("PaleSovereign" in ::getroottable() && "FH" in ::PaleSovereign && "capitalGuard" in ::PaleSovereign.FH)
+		::PaleSovereign.FH.capitalGuard(_s,p.Entities);
 
 	return ::World.State.startScriptedCombat(p, false, false, true);
 }

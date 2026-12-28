@@ -932,6 +932,7 @@ M.newRecord <- function( _mountID, _options = null )
         foreach (key, value in _options)
             if (key!="SkipTraits" && key!="TraitChampion" && key!="ForgeTier") record[key] <- value;
     record.Traits=this.Traits.roll(def,record,_options);
+    if (record.Source=="enemy" && this.Traits.quality(def,record,_options)=="champion") record.ChampionQuality <- true;
     if (!hasExplicitDurMax) record.DurMax=this.getMaxDurability(record);
     if (!hasExplicitDur) record.Dur=record.DurMax;
     record.Variant = this.clampVariant(_mountID, record.Variant);
@@ -943,15 +944,33 @@ M.newRecord <- function( _mountID, _options = null )
 
 M.deriveMount <- function( _from, _to, _source, forgeTier=0 )
 {
-    return this.newRecord(_to, {
+    local result=this.newRecord(_to, {
         UID = _from.UID, Variant = this.clampVariant(_to, _from.Variant),
         Traits = this.Traits.derive(_from,_to,forgeTier), Victories = _from.Victories,
         Trained = _from.Trained, LastTraitDay = _from.LastTraitDay,
         Champ = this.isChampRecord(_from), FactoryGiven = true, Source = _source,
         OwnershipState = _source == "carrion" ? "wreck_dropped" : "saddled"
     });
+    this.copyCareer(_from,result);
+    return result;
 };
-
+M.copyCareer <- function(src,dest)
+{
+    foreach(k in ["GivenName","FirstDay","FirstSource","FirstRider","LastRider","Charges","DiveKills","Breaks","Repairs","VeteranDay"])
+        if (k in src) dest[k] <- src[k];
+};
+M.rememberRider <- function(rec,bro=null)
+{
+    if (!("FirstDay" in rec))
+    {
+        rec.FirstDay <- ::World.getTime().Days;
+        rec.FirstSource <- rec.Source;
+    }
+    if (bro==null) return;
+    local name=bro.getName();
+    if (!("FirstRider" in rec)) rec.FirstRider <- name;
+    rec.LastRider <- name;
+};
 M.newUID <- function( _prefix )
 {
     local number = 0;
@@ -1133,6 +1152,7 @@ M.nameOf <- function( _record )
     if (!this.isKnown(_record))
         return "未知坐骑";
     local prefix = this.isChampRecord(_record) ? "★ 冠军·" : "";
+    if ("GivenName" in _record && _record.GivenName!="") prefix+="「"+_record.GivenName+"」";
     return prefix + this.Mounts[_record.Mount].Name + (_record.Wreck ? "残骸" : "");
 };
 
@@ -2112,6 +2132,7 @@ M.bind <- function( _bro, _record )
 {
     if (this.getBoundRecord(_bro) != null || _record.Wreck || _record.Dur <= 0 || !this.checkRide(_bro, _record.Mount).OK)
         return false;
+    this.rememberRider(_record,_bro);
     this.updateBoundRecord(_bro, _record);
     this.emit("mount.bound", { Actor = _bro, Record = _record });
     return true;
@@ -2162,6 +2183,7 @@ M.makeArmorItem <- function( _record )
 // 入库；满仓时写入待领取列表，不丢失也不重复发放
 M.storeRecord <- function( _record, _isArmor = false )
 {
+    if (!_isArmor) this.rememberRider(_record);
     local stash = ::World.Assets.getStash();
     if (stash.hasEmptySlot())
     {

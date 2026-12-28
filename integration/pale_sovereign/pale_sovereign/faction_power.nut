@@ -103,7 +103,7 @@ F.rollLoss <- function( record, army, pct, protected )
 F.offscreen <- function( id, attackers, defenders, env, fort=1.0, hunger=0, protect=false, seed=null )
 {
     if (id in this.D.History) return this.D.History[id];
-    local r={ BattleUID=id, Authority="managed", State="proposed", Cursor=seed==null?::Math.rand(1,32748):seed, AttackerWins=false,
+    local r={ Day=this.D.Day,BattleUID=id, Authority="managed", State="proposed", Cursor=seed==null?::Math.rand(1,32748):seed, AttackerWins=false,
         AttackLoss=[], DefenseLoss=[], AttackPct=0, DefensePct=0, AttackScore=0.0, DefenseScore=0.0, Fort=fort, Ground=env.Ground, Night=env.Night };
     r.Seed <- r.Cursor;
     local attack=this.powerScan(attackers,env,false), defense=this.powerScan(defenders,env,true);

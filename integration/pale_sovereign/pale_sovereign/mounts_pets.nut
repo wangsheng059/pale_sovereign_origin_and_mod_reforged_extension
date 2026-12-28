@@ -710,6 +710,12 @@ P.packPetItem <- function( _petItem, _mountID, _paidTier )
     if (prevSVarStr != "")
         try { opts.SpectralVariant <- prevSVarStr.tointeger(); } catch (e) {}
     local rec = M.newRecord(_mountID, opts);
+    if ("career" in meta)
+    {
+        local history=M.unpack(meta.career);
+        if (history!=null) M.copyCareer(history,rec);
+    }
+    M.rememberRider(rec);
     M.Traits.petMeta(rec,meta);
     this.setPetMeta(_petItem,meta);
     return rec;

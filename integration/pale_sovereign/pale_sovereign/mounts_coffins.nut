@@ -1326,6 +1326,7 @@ C.equipMount <- function( _coffin, _mountItemOrRecord, _options = null )
             oldSelf = oldActive;
     }
 
+    M.rememberRider(newRec);
     data.SelfRec = M.pack(newRec);
     data.Mode = "self";
     data.Rides = true;
@@ -1808,6 +1809,7 @@ C.syncBackFromEntity <- function( _entity, _reason = "sync" )
     if (state.Dismounted && rec.Dur * 2 < rec.DurMax)
         data.BrokenLock = true;
 
+    if (state.Record.UID==rec.UID) M.copyCareer(state.Record,rec);
     data[slotKey] = M.pack(rec);
     this.writeData(item, data);
     return true;
@@ -2162,6 +2164,7 @@ C.creditMountVictories <- function()
         local entry=M.Battle.Ledger[rec.UID], st=entry.State;
         if (st==null || !("IsCoffinPet" in st) || !st.IsCoffinPet || st.CoffinKey!=key || entry.RiderDead ||
             st.Destroyed || st.Dismounted || st.Record.Dur<=0 || rec.Dur<=0 || rec.Wreck) continue;
+        M.copyCareer(st.Record,rec);
         if (M.Traits.win(rec))
         {
             M.Traits.logVeteran(item.getName(),rec);
@@ -2174,6 +2177,7 @@ C.creditMountVictories <- function()
             st.DeployedScaledDur=M.rescale(st.DeployedScaledDur,st.DeployedScaledMax,scaled).tointeger();
             st.DeployedScaledMax=scaled;
         }
+        M.copyCareer(rec,st.Record);
         st.Record.Victories=rec.Victories;
         data[slot]=M.pack(rec);
         this.writeData(item,data);

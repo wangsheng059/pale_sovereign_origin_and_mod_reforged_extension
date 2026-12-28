@@ -28,6 +28,7 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                 local after=A.owned(r.UID).Record;
                 c.ok(after.Trained && after.Traits=="living_nimble","executed via detail");
                 c.eq(after.Victories,9,"history");
+                c.eq(after.GivenName,"追风","rename via UI");
                 c.eq(w.getMoney(),money-300*M.Mounts.warhorse.Tier,"paid once");
                 if (S.inLedger()) S.closeLedger();
                 T.finishCase(1091,"test_1091_detail_ui",c);
@@ -42,7 +43,7 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                     ::Time.scheduleEvent(::TimeUnit.Real,1750,function(_)
                     {
                         T.logPair("screen_capture",{page="traits"});
-                        ::Time.scheduleEvent(::TimeUnit.Real,4300,function(_)
+                        ::Time.scheduleEvent(::TimeUnit.Real,5900,function(_)
                         {
                             T.logPair("screen_capture",{page="trained"});
                             ::Time.scheduleEvent(::TimeUnit.Real,1750,finish,null);

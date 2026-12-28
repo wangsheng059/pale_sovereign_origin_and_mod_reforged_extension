@@ -515,6 +515,12 @@ M.startCharge <- function( _skill, _rider, _plan )
     state.Exposed = true;
     this.spendFirstSkill(_rider);
     this.Battle.Charge = charge;
+    if (!state.Temporary && _rider.isAlliedWithPlayer() && !("FH" in S && "inContest" in S.FH && S.FH.inContest()))
+    {
+        this.rememberRider(state.Record,_rider);
+        state.Record.Charges <- ("Charges" in state.Record?state.Record.Charges:0)+1;
+        charge.Career <- state.Record;
+    }
     charge.Container.setBusy(true);
     this.emit("charge.start", { Charge = charge });
     this.log(_rider, "策马冲向" + ::Const.UI.getColorizedEntityName(_plan.Target));
@@ -947,6 +953,12 @@ M.endCharge <- function( _charge )
         rider.setFatigue(::Math.max(0, rider.getFatigue() - refundFat));
     }
     _charge.Killed = ::MSU.isNull(target) || !target.isAlive() || target.isDying();
+    if ("Career" in _charge && _charge.ChargeMode=="dive" && _charge.Killed && (_charge.Ram!=null || _charge.WeaponHit))
+    {
+        local rec=_charge.Career;
+        rec.DiveKills <- ("DiveKills" in rec?rec.DiveKills:0)+1;
+        delete _charge.Career;
+    }
     // 任何一段致死都算实体冲锋击杀，只发一次；与同次击杀的其他返还取高
     if (_charge.Killed && _charge.Ram != null && this.isChargerFit(_charge) && this.hasPerk(rider, "Trample"))
     {

@@ -143,8 +143,8 @@ F.shipInMotion <- function( v, both=false )
 F.requestRelief <- function( h, a, group )
 {
     if (h.Kind!="court" || !this.signed() || group==null) return;
-    this.requestProtection(a,group.UID,group.ID);
-    this.report("distress",h,this.entity(a.ID),this.D.Day+5,group.ID,"relief",group.UID);
+    if (!this.requestProtection(a,group.UID,group.ID)) return;
+    this.report("distress",h,this.entity(a.ID),this.D.Court.Duty.Deadline,group.ID,"relief",group.UID);
 };
 F.frEventID <- function( key )
 {
@@ -241,7 +241,8 @@ F.worldStory <- function( k )
         local a=this.child(court,0);
         if (a==null) return null;
         foreach (g in this.D.Parties)
-            if (g.Source=="holy" && g.Kind=="purge" && g.Target==a.ID && g.State!="returning" && !this.locked(g.UID))
+            if (g.Source=="holy" && g.Kind=="purge" && g.Target==a.ID && g.State!="returning" && !g.Recall &&
+                !(g.UID in this.D.Court.Paid) && !this.locked(g.UID))
             {
                 local p=this.liveGroup(g.UID);
                 if (p!=null) return this.link(k,court,a,p,g);

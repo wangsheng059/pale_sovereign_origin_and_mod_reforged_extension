@@ -1277,8 +1277,7 @@ E.activateActor = function( _actor )
     if (res != null && res.OK && actor != null && F.isEnabled() && F.isFlyingRider(actor))
     {
         F.grantFlightSkills(actor);
-        if (!F.isAirborne(actor))
-            F.enterAirborne(actor, { Instant = true, IsTakeOff = false, CooldownTurns = 0, Reason = "battle_start" });
+        F.startEntryFlight(actor);
     }
     return res;
 };

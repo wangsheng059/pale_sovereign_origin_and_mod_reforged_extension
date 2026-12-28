@@ -726,3 +726,18 @@
     border: .1rem solid #976435; background: #492c1d; color: #f4cf83; cursor: pointer;
 }
 .pm-train:hover { border-color: #efb453; background: #704022; color: #ffdf8e; }
+
+.pm-career-button, .pm-naming span { display:inline-block; color:#efc67e; background:#452918; padding:0 .7rem; border: .1rem solid #ae8145; cursor:pointer; }
+.pm-career-button:hover, .pm-naming span:hover { color:#ffe9b0; background:#714321; }
+.pm-career { line-height:2.2rem; color:#e0d0b4; font-size:1.45rem; overflow-wrap:break-word; }
+.pm-shell .pm-naming { position:relative; height:3.45rem; margin-top:.5rem; }
+.pm-shell .pm-naming input, .pm-shell .pm-naming span, .pm-shell .pm-naming div {
+    display:block; position:absolute; top:0; height:2.85rem; line-height:2.7rem; font-size:1.42rem;
+}
+.pm-shell .pm-naming input {
+    left:0; width:18rem; background:#ebd4a2; color:#311a0d; -webkit-text-fill-color:#311a0d;
+    border:.1rem solid #754923; padding:0 .55rem; margin:0; -webkit-user-select:text; cursor:text;
+}
+.pm-shell .pm-naming span { left:18.6rem; width:8.5rem; text-align:center; }
+.pm-shell .pm-naming div { left:28rem; right:0; color:#c7ae85; font-size:1.3rem; }
+.pm-career .pm-fact { display:inline-block; vertical-align:top; width:49%; padding-right:.6rem; word-wrap:break-word; }

@@ -55,7 +55,7 @@ F.canInvoke <- function( a, key )
     if (key == "court_mist") return !a.getSkills().hasSkill("effects.pale_court_mist");
     if (key != "bat_tide") return true;
     local b = this.Active;
-    if (b == null || b.Completed || b.BatUsed >= b.BatReserve || !S.Flight.isEnabled() || a.getFlags().get("FH_NoBats") == true) return false;
+    if (b == null || b.Completed || this.brokenObjective("brood") || b.BatUsed >= b.BatReserve || !S.Flight.isEnabled() || a.getFlags().get("FH_NoBats") == true) return false;
     local h = this.getHub(b.Hub);
     return h != null && this.operating(h,0) && this.batCount()<4 && this.activeCount()<64 && this.summonTiles(a).len()>0;
 };

@@ -1386,6 +1386,7 @@ F.serializeActorSkillsJson <- function( _ctx )
         {
             if (ask0 == null) continue;
             local asid0 = ask0.getID();
+            if (asid0=="actives.rf_passing_step" && "PaleSovereign" in ::getroottable() && "Mounts" in ::PaleSovereign && ::PaleSovereign.Mounts.isCavalry(u)) continue;
             // A rider thrown off mid-search can slay mounts on foot, so the skill the saddle hides is sent too.
             if (ask0.isHidden() && !(asid0 == "actives.pale_slay_mount" && ::PaleSovereign.Mounts.isMounted(u))) continue;
             // Bare fists count where they are all an enemy has: monks, the sacrifice, the grave revenant.

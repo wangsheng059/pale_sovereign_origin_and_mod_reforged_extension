@@ -123,7 +123,7 @@ F.lineTemplate <- function(h,kind,n,tier,share,choice,index,requested=0)
     local fallback={north="foot",south="conscript",court="skirmisher",holy="penitent"};
     local fixed=[];
     if(!rare) foreach(r in this.counterChoices(h,d))
-        for(local j=0;j<seats*r.Percent/100 && fixed.len()<seats/4;++j)
+        for(local j=0;j<seats*r.Percent/100 && fixed.len()<seats*(d<=150?15:20)/100;++j)
             fixed.push(this.counterUnit(h,r.Key,j,kind));
     local nUp=::Math.floor(n*pressure*(d>150?0.3:0.15)).tointeger()+tier;
     local pace=[25,60,85,100,100,100][this.lineEra(d)]*S.Mounts.Enemies.getEnemyRateMult();
@@ -193,6 +193,11 @@ F.lineTemplate <- function(h,kind,n,tier,share,choice,index,requested=0)
         }
     }
     if(power>budget+0.01 || pure && (ground+air!=n || !ground || !air)) return null;
+    if (tier>=2 && this.scoutCommand(h,members,budget,choice.Seed))
+    {
+        power=this.formationPower(members);
+        costs=this.listCost(members,h);
+    }
     return {Members=members,Cost=costs,Power=power,Raw=raw,Budget=budget,Count=members.len(),Riders=ground+air,
         Air=air,Ground=ground,Changes=changes,Counter=counter,Tier=tier,Line=index,Pure=pure};
 };

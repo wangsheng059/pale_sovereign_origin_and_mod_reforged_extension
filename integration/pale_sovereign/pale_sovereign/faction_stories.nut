@@ -313,7 +313,7 @@ F.Hooks.Day.push(function(h,d)
     if (h.Kind=="court" && F.signed())
         foreach (g in F.D.Parties)
         {
-            if (g.Source=="holy" && g.Kind=="purge" && g.Facility!="" && g.State!="returning")
+            if (g.Source=="holy" && g.Kind=="purge" && g.Facility!="" && g.State!="returning" && !g.Recall)
                 F.requestRelief(h,F.findChild(h,g.Facility),g);
         }
 });
@@ -323,10 +323,7 @@ F.Hooks.Ownership.push(function(h,tx)
 });
 F.Hooks.Update.push(function()
 {
-    if (!F.on("CrisisLink") || !F.signed() || !("Duty" in F.D.Court) || F.D.Court.Duty==null) return;
-    local duty=F.D.Court.Duty;
-    if (F.liveGroup(duty.UID)==null && F.D.Encounter==null && F.operating(F.getHub("court"),0))
-        F.resolveDuty(duty.UID,"invalid");
+    if (F.signed() && "Duty" in F.D.Court && F.D.Court.Duty!=null) F.checkProtection(F.D.Day);
 });
 F.oilActive <- false;
 S.Mod.hook("scripts/skills/backgrounds/character_background",function(q)

@@ -73,9 +73,11 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                 c.eq(r.Traits,"wolf_pack_bond,undead_salted","two mapped");
                 c.eq(P.getPetMetaField(pet,"tr",""),r.Traits,"written at first saddle");
                 r.Traits="";r.Trained=true;r.Victories=11;r.LastTraitDay=10;
+                r.GivenName <- "追风"; r.Charges <- 9;
                 local copy=P.unpackPetItem(r);
                 local after=P.packPetItem(copy,mapping.MountID,1);
                 c.ok(after.UID==r.UID && after.Trained && after.Victories==11 && after.LastTraitDay==10 && after.Traits=="","no reroll");
+                c.ok(after.GivenName=="追风" && after.Charges==9,"pet career");
                 c.eq(after.PetQuirks,r.PetQuirks,"quirks not consumed");
             });
             done();

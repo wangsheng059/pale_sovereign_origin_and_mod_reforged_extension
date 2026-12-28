@@ -595,7 +595,18 @@ mod.hook("scripts/states/tactical_state", function(q)
     };
 });
 
-// ───────────────────────── Actor & SkillContainer Lifecycle, Upkeep, Backfill & Surround Hooks ─────────────────────────
+F.startEntryFlight <- function(actor)
+{
+    if (!this.isEnabled() || !actor.isAlive() || !this.isFlyer(actor)) return;
+    local flags=actor.getFlags(), state=M.getState(actor);
+    if (flags.has("FH_FirstRoundGround") || flags.has("PaleForceStartGrounded") || flags.has("PaleAutoResurrected") ||
+        ("Raise" in M && M.Raise.InPlayerRaise) || (state!=null && "Overweight" in state && state.Overweight) || this.refreshWingInjury(actor,true))
+    {
+        if (this.isAirborne(actor)) this.landActor(actor,"reset",null,0);
+        return;
+    }
+    if (!this.isAirborne(actor)) this.enterAirborne(actor,{ Instant=true, IsTakeOff=false, CooldownTurns=0, Reason="battle_start" });
+};
 mod.hook("scripts/skills/skill_container", function(q)
 {
     q.onCombatStarted = @(__original) function()
@@ -606,18 +617,7 @@ mod.hook("scripts/skills/skill_container", function(q)
             return;
         F.ensureEnemyGhostWard(actor);
         F.grantFlightSkills(actor);
-        if (actor.getFlags().has("FH_FirstRoundGround") && F.isFlyingRider(actor))
-            return;
-        if (!F.isEnabled() || !F.isFlyer(actor) || !actor.isAlive())
-            return;
-
-        local mState = M.getState(actor);
-        local overweight = mState != null && ("Overweight" in mState) && mState.Overweight;
-        local wingInj = F.refreshWingInjury(actor, true);
-        if (wingInj || overweight)
-            F.landActor(actor, "reset", null, 0);
-        else
-            F.enterAirborne(actor, { Instant = true, IsTakeOff = false, CooldownTurns = 0, Reason = "battle_start" });
+        F.startEntryFlight(actor);
     };
 
     // High-angle shot +5 accuracy air-to-ground, Raptor +5% bow/throwing dmg, and Gryphon Talon Trophy +5/+10% vs airborne.
@@ -714,13 +714,7 @@ mod.hook("scripts/entity/tactical/actor", function(q)
             {
                 st = F.ensureState(this);
                 st.InitializedOnMap <- true;
-                local mState = M.getState(this);
-                local overweight = mState != null && ("Overweight" in mState) && mState.Overweight;
-                local wingInj = F.refreshWingInjury(this, true);
-                if (wingInj || overweight)
-                    F.landActor(this, "reset", null, 0);
-                else if (st.Stance != "airborne")
-                    F.enterAirborne(this, { Instant = true, IsTakeOff = false, CooldownTurns = 0, Reason = "placed" });
+                F.startEntryFlight(this);
             }
             F.syncTileOccupationAndBush(this);
             F.refreshAirborneVisibilityFor(this);

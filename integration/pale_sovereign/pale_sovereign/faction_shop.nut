@@ -54,6 +54,7 @@ F.goodInfo <- function( h, key )
     }
     else return null;
     local cost=this.priceGood(h,kind,pool);
+    if (h.Kind=="south" && type!="mount" && "ShortageUntil" in h && this.D.Day<h.ShortageUntil) money=(money*110+99)/100;
     if (cost==null) return null;
     return { Key=key, Label=label, Type=type, Cost=cost, Tier=n, Price=money, Air=air, Pool=pool, Kind=kind };
 };

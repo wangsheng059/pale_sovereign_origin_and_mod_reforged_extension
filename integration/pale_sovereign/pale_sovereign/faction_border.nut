@@ -129,8 +129,11 @@ F.endPatrol <- function( group, lost, notify, victor="敌军" )
                 u.HP=1000;
                 u.Head=1000;
                 u.Body=1000;
-                u.Durability=1000;
-                u.ArmorHP=1000;
+                local lostMount=false;
+                foreach (member in group.Members)
+                    if (member.Role==role && member.Mount!="" && member.Durability==0) lostMount=true;
+                if (lostMount) { u.LastHit=this.D.Day; u.Durability=0; u.ArmorHP=0; }
+                else if (u.Durability>0) { u.Durability=1000; u.ArmorHP=1000; }
             }
         if (notify && lost)
             r.EscapeNotice.push({ ID=key, Role=role, Name=this.Border[role].Name, Victor=victor, Day=this.D.Day });

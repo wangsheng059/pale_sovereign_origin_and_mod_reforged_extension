@@ -7,9 +7,9 @@ local S = ::PaleSovereign, M = S.Mounts, mod = S.Mod;
 // 技能 ID → 限制。Mounted 骑乘时禁用；Locked 冲锋锁期间禁用；
 // Disengage 属于主动脱离（与回马互斥，用过后本回合不能冲锋）；MountedText 为灰显原因
 M.SkillRules <- {};
-foreach (id in ["actives.spearwall", "actives.lunge", "actives.rf_swordmaster_charge", "actives.rf_sprint", "actives.darkflight", "actives.pale_rending_pounce", "actives.pale_nether_step"])
+foreach (id in ["actives.rf_passing_step", "actives.spearwall", "actives.lunge", "actives.rf_swordmaster_charge", "actives.rf_sprint", "actives.darkflight", "actives.pale_rending_pounce", "actives.pale_nether_step"])
     M.SkillRules[id] <- { Mounted = true, Locked = true, Disengage = false };
-foreach (id in ["actives.rotation", "actives.footwork", "actives.rf_passing_step", "actives.sb_backstab_skill", "actives.sb_shadowwalk_skill", "actives.sb_swap_skill", "actives.rf_dynamic_duo_shuffle"])
+foreach (id in ["actives.rotation", "actives.footwork", "actives.sb_backstab_skill", "actives.sb_shadowwalk_skill", "actives.sb_swap_skill", "actives.rf_dynamic_duo_shuffle"])
     M.SkillRules[id] <- { Mounted = false, Locked = true, Disengage = true };
 foreach (id in ["actives.rf_line_breaker", "actives.rf_line_breaker_onslaught", "actives.line_breaker", "actives.rf_move_under_cover",
     "actives.rf_swordmaster_push_through", "actives.rf_swordmaster_tackle", "actives.rf_gain_ground", "actives.rf_pummel", "actives.charge", "actives.unstoppable_charge",
@@ -99,6 +99,7 @@ M.getSkillBlock <- function( _skill )
     local container = _skill.getContainer();
     if (container == null || ::MSU.isNull(container))
         return null;
+    if (_skill.getID()=="actives.rf_passing_step" && this.isVanillaWolfrider(container.getActor())) return "骑乘时不能使用";
     local state = this.getState(container.getActor());
     if (state == null)
         return null;
@@ -131,6 +132,24 @@ M.ignoresCloseRange <- function( _skill, _actor )
     local attack = this.describeAttack(_skill, _actor);
     return attack.Melee && (attack.Polearm || _skill.getMaxRange() == 2);
 };
+
+mod.hook("scripts/skills/actives/rf_passing_step_skill", function(q)
+{
+    q.getTooltip = @(__original) function()
+    {
+        local ret = __original(), reason = M.getSkillBlock(this);
+        if (reason != null) ret.push({ id = 902, type = "text", icon = "ui/icons/warning.png", text = "[color=#8c2415]" + reason + "[/color]" });
+        return ret;
+    };
+    q.onVerifyTarget = @(__original) function(origin, target)
+    {
+        return M.getSkillBlock(this) == null && __original(origin, target);
+    };
+    q.onUse = @(__original) function(user, target)
+    {
+        return M.getSkillBlock(this) == null && __original(user, target);
+    };
+});
 
 mod.hook("scripts/skills/skill", function(q)
 {

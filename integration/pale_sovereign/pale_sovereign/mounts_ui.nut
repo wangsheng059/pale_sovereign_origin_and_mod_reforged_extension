@@ -771,6 +771,8 @@ U.formatRecordSummary <- function( _rec )
         variantName = M.variantLabel(_rec.Mount, varIdx, false),
         spectralVariantName = M.variantLabel("spectral_warhorse", specVarIdx, true),
         name = M.nameOf(_rec),
+        givenName = "GivenName" in _rec?_rec.GivenName:"",
+        career = this.careerSummary(_rec),
         baseName = def.Name,
         family = def.Family,
         familyName = fam.Name,
@@ -2562,6 +2564,51 @@ U.commitDraft <- function( _draft )
 // 6. Immediate Contextual Actions (Pending Claim / Lich Recall / Pet Saddle / Carrion)
 // ---------------------------------------------------------------------------
 
+U.careerSummary <- function(r)
+{
+    local source="FirstSource" in r?r.FirstSource:r.Source;
+    local names={shop="商店购得",factory="配发",craft="工坊制备",forge="魂炉锻造",loot="战场缴获",tribute="王庭贡赋",
+        pet="驯兽转化",native="原配",lich_steed="尸妖王战马",tamed_native="驯服",hq_reward="攻城战利品",promotion_gift="晋升赠礼",desecrate="亵渎转化"};
+    local rows=[("FirstDay" in r?"第 "+r.FirstDay+" 天登记　":"")+(source in names?names[source]:"战团收录")];
+    if ("FirstRider" in r) rows.push("首任骑手　"+r.FirstRider);
+    if ("LastRider" in r && r.LastRider!=r.FirstRider) rows.push("最近骑手　"+r.LastRider);
+    rows.push("冲锋 "+("Charges" in r?r.Charges:0)+"　俯冲击杀 "+("DiveKills" in r?r.DiveKills:0));
+    rows.push("损毁 "+("Breaks" in r?r.Breaks:0)+"　残骸修复 "+("Repairs" in r?r.Repairs:0));
+    if ("VeteranDay" in r) rows.push("第 "+r.VeteranDay+" 天成为老战骑");
+    return rows;
+};
+U.renameMount <- function(data)
+{
+    if (this.isInCombat() || data==null || !("epoch" in data) || data.epoch!=this.TxEpoch || !("uid" in data) ||
+        !("name" in data) || typeof data.name!="string") return {ok=false,error="请重新打开坐骑整备。"};
+    local name=::strip(data.name), n=0;
+    foreach (ch in name)
+    {
+        local code=ch & 255;
+        if (code<32 || code==127 || [60,62,91,93,124,37,38,34,39].find(code)!=null)
+            return {ok=false,error="名字中不能使用格式符号。"};
+        if ((code & 192)!=128) ++n;
+    }
+    if (n>10) return {ok=false,error="名字最多 10 个字。"};
+    local owner=M.Traits.owned(data.uid);
+    if (owner==null) return {ok=false,error="坐骑已离开战团。"};
+    local rec=clone owner.Record;
+    rec.GivenName <- name;
+    M.rememberRider(rec,owner.Bro);
+    try
+    {
+        M.Traits.writeOwned(owner,rec);
+        local check=M.Traits.owned(data.uid);
+        if (check==null || check.Record.GivenName!=name) throw "name mismatch";
+    }
+    catch(e)
+    {
+        M.Traits.writeOwned(owner,owner.Record);
+        return {ok=false,error="未能保存名字，已恢复原记录。"};
+    }
+    ++this.TxEpoch;
+    return {ok=true,message=name==""?"已恢复原名。":"已命名为「"+name+"」。",snapshot=this.buildSnapshot()};
+};
 U.trainAction <- function(data)
 {
     if (this.isInCombat()) return {ok=false,error="战斗中不能调训或重塑。"};
@@ -3732,6 +3779,7 @@ mod.hook("scripts/ui/screens/world/world_event_screen", function(q)
         }
     };
 
+    q.onPaleMountsRename <- function(data) { return U.renameMount(data); };
     q.onPaleMountsTrain <- function(data)
     {
         try { return U.trainAction(data); }

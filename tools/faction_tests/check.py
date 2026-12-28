@@ -99,10 +99,13 @@ def capture_group(group, timeout):
         var train=$('.pm-train[data-train=horse_spear_shy]');
         if (!train.length) return;
         clearInterval(scan);
+        $('.pm-career-button').trigger("click");
+        $('.pm-naming input').val("追风");
+        setTimeout(function(){ $('.pm-naming span').trigger("click"); },3000);
         setTimeout(function(){
             $('.pm-train[data-train=horse_spear_shy]').trigger("click");
             setTimeout(function(){ $('.pm-train[data-train=horse_spear_shy]').trigger("click"); },650);
-        },3200);
+        },4800);
     },100);
 }());
 """
@@ -305,7 +308,7 @@ def run():
             print("Candidate", suite.digest(before), flush=True)
             if name in {"g79", "g79h", "g79n", "g79b", "g79o"}:
                 verdict = disk_group(name, path, output, args.timeout)
-            elif name in {"g77", "g87", "g99", "g104","g109"}:
+            elif name in {"g77", "g87", "g99", "g104","g109","g156","g161"}:
                 verdict = capture_group(name, args.timeout)
             else:
                 verdict = suite.run_live_once(name, args.timeout, min(args.timeout, 115))

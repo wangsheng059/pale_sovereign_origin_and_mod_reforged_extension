@@ -232,7 +232,7 @@ F.tribute <- function( kind, key="", force=false )
 {
     if (!this.signed() || ["poison","beast","military"].find(kind)==null) return false;
     local c=this.D.Court, h=this.getHub("court"), d=this.D.Day, id="tribute."+c.Epoch+"."+d;
-    if (c.Suspension>d || c.TributePaid==d || !force && c.NextTribute>d || force && (!this.canCourt("forced") || c.NextTribute<=d || kind=="military")) return false;
+    if (c.Suspension>d || c.TributePaid==d || !force && c.NextTribute>d || force && (("NextForced" in c && d<c.NextForced) || !this.canCourt("forced") || c.NextTribute<=d || kind=="military")) return false;
     if (kind=="military")
     {
         if (this.hireEscort(key,true)==null) return false;
@@ -264,6 +264,6 @@ F.tribute <- function( kind, key="", force=false )
     c.TributePaid=d;
     c.Tribute=kind;
     if (!force) c.NextTribute=d+15;
-    else this.opinion(id,"extort");
+    else { c.NextForced <- d+15; this.opinion(id,"extort"); }
     return true;
 };
