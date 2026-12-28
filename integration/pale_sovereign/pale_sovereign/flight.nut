@@ -985,9 +985,9 @@ F.registerSkillLayerRule <- function( _skillID, _rule )
 
 // Wrap M.calcMountFatigueMax & M.calcMountFatigueRec externally to apply FlightFatTierGrowth, MountFatBonus & 12-16 base ground recovery (§2.4 & #152).
 local origCalcMountFatigueMax = M.calcMountFatigueMax;
-M.calcMountFatigueMax = function( _mountID, _armorID = "", _riderWeight = 0, _isSpectral = false, _isChamp = false )
+M.calcMountFatigueMax = function( _mountID, _armorID = "", _riderWeight = 0, _isSpectral = false, _isChamp = false, rec=null )
 {
-    local baseVal = origCalcMountFatigueMax.call(this, _mountID, _armorID, _riderWeight, _isSpectral, _isChamp);
+    local baseVal = origCalcMountFatigueMax.call(this, _mountID, _armorID, _riderWeight, _isSpectral, _isChamp,rec);
     if (!(_mountID in this.Mounts) || !F.isFlyingMount(_mountID))
         return baseVal;
 
@@ -1001,21 +1001,23 @@ M.calcMountFatigueMax = function( _mountID, _armorID = "", _riderWeight = 0, _is
     local champBonus = _isChamp ? this.ChampFatMaxBonus : 0;
     local baseMax = fam.MountFatMax + F.FlightFatTierGrowth[tierIdx] + (isUndead ? this.MountFatUndeadMaxBonus : 0) + bonus + champBonus;
     local armorPen = (_armorID != null && _armorID in this.Armors) ? this.ArmorClasses[this.Armors[_armorID].Class].MountFatPenalty : 0;
-    local coeff = isUndead ? this.MountFatWeightCoeffUndead : this.MountFatWeightCoeffLiving;
+    local coeff = this.Traits.weightCoeff(rec,isUndead);
+    armorPen-=this.Traits.armorRelief(rec,_armorID,armorPen);
+    baseMax+=this.Traits.sumStat(rec,"Max");
     local weightPen = this.floor(::Math.max(0, _riderWeight) * coeff).tointeger();
     return ::Math.max(this.MountFatMinMax, baseMax - armorPen - weightPen);
 };
 
 local origCalcMountFatigueRec = M.calcMountFatigueRec;
-M.calcMountFatigueRec = function( _mountID, _isSpectral = false, _isChamp = false )
+M.calcMountFatigueRec = function( _mountID, _isSpectral = false, _isChamp = false, rec=null, actor=null )
 {
-    local baseRec = origCalcMountFatigueRec.call(this, _mountID, _isSpectral, _isChamp);
+    local baseRec = origCalcMountFatigueRec.call(this, _mountID, _isSpectral, _isChamp,rec,actor);
     if (!(_mountID in this.Mounts) || !F.isFlyingMount(_mountID))
         return baseRec;
     local def = this.Mounts[_mountID];
     local fam = this.Families[def.Family];
     local isUndead = def.Undead || _isSpectral;
-    return fam.MountFatRec + (isUndead ? this.MountFatUndeadRecBonus : 0) + (_isChamp ? this.ChampFatRecBonus : 0);
+    return fam.MountFatRec + (isUndead ? this.MountFatUndeadRecBonus : 0) + (_isChamp ? this.ChampFatRecBonus : 0) + this.Traits.recovery(rec,actor);
 };
 
 // ───────────────────────── Identity & Actor Flight State ─────────────────────────
@@ -1284,7 +1286,7 @@ F.highAngleHit <- function( actor, target, skill )
     if (!this.isEnabled() || target==null || actor==null || skill==null || !skill.isAttack() || !skill.isRanged() ||
         !this.isAirborne(actor) || this.isAirborne(target) || skill.getID() in this.NoHighAngleShotBonusSkills) return 0;
     if (!this.isFlyingRider(actor)) return 5;
-    return this.getFlyerFamilyID(actor)=="raptor"?-5:-10;
+    return (this.getFlyerFamilyID(actor)=="raptor"?-5:-10)+M.Traits.costDelta(actor,"Angle");
 };
 
 F.getFlyerFamilyID <- function( _actor )
@@ -1441,7 +1443,7 @@ F.isRecordWingInjured <- function( _record )
         return false;
     if ("Mount" in _record && !this.isFlyingMount(_record.Mount))
         return false;
-    return _record.Dur > 0 && (_record.Dur * 100 <= _record.DurMax * 35);
+    return _record.Dur > 0 && (_record.Dur * 100 <= _record.DurMax * M.Traits.wingPct(_record));
 };
 
 F.getWingInjuryThreshold <- function( _actor )
@@ -1452,7 +1454,7 @@ F.getWingInjuryThreshold <- function( _actor )
     if (this.isFlyingRider(_actor))
     {
         local mState = M.getState(_actor);
-        return mState != null ? ::Math.floor(mState.Record.DurMax * 0.35).tointeger() : 0;
+        return mState != null ? mState.Record.DurMax * M.Traits.wingPct(mState.Record) / 100 : 0;
     }
     if (this.isSoloFlyer(_actor))
         return ::Math.floor(_actor.getHitpointsMax() * 0.30).tointeger();
@@ -1855,6 +1857,12 @@ F.getHoverFatigue <- function( _actor, _mountID = null, _armorID = null, _wingIn
     if (night && actor != null && (this.isFlyingRider(actor) || _mountID != null && this.isFlyingMount(_mountID))
         && "FH" in S && "hasAdvisor" in S.FH && S.FH.hasAdvisor() && actor.getFaction() == ::Const.Faction.Player)
         cost -= 1;
+    local rec=M.Traits.previewRecord(_actor,actor,_mountID);
+    if (rec!=null)
+    {
+        local delta=M.Traits.hoverDelta(rec,night);
+        if (delta!=0) return ::Math.max(night?1:2,cost+delta);
+    }
     return ::Math.max(0, cost);
 };
 
@@ -1876,7 +1884,7 @@ F.getTakeOffFatigue <- function( _actor, _mountID = null, _armorID = null )
         local aid = _armorID != null ? _armorID : (mState != null && mState.Record.ArmorVal > 0 ? mState.Record.Armor : "");
         local load = info.LoadWeight;
         local saddle = this.getSaddleWeight(aid);
-        return 10 + M.floor((load + saddle) * 0.10).tointeger();
+        return 10 + M.floor((load + saddle) * 0.10).tointeger() + M.Traits.sumStat(M.Traits.previewRecord(_actor,actor,_mountID),"Lift");
     }
     local sz = actor != null ? this.getSizeValue(actor) : 5;
     local sw = actor != null ? this.getSelfWeight(actor) : 0;
@@ -1924,14 +1932,14 @@ F.getOpenBattleHoverTurns <- function( _actor, _mountID = null, _armorID = null,
 {
     local info = this.parseActorOrPreviewArg(_actor);
     local actor = info.Actor;
-    local record = (actor != null && _mountID == null) ? M.getBoundRecord(actor) : null;
+    local record = M.Traits.previewRecord(_actor,actor,_mountID);
     local mid = _mountID != null ? _mountID : (record != null ? record.Mount : "");
     if (mid == "" || !this.isFlyingMount(mid))
         return 0;
     local aid = _armorID != null ? _armorID : (record != null && record.ArmorVal > 0 ? record.Armor : "");
     local load = info.LoadWeight;
     local isChamp = _isChamp != null ? (_isChamp == true) : (record != null ? M.isChampRecord(record) : false);
-    local fatMax = M.calcMountFatigueMax(mid, aid, load, _isSpectral || info.IsSpectral, isChamp);
+    local fatMax = M.calcMountFatigueMax(mid, aid, load, _isSpectral || info.IsSpectral, isChamp,record);
     local wingInj = record != null ? this.isRecordWingInjured(record) : false;
     local hoverArg = (_isSpectral && actor == null && typeof _actor != "table")
         ? { loadWeight = load, isSpectral = true, riderSelfWeight = 0 }
@@ -2966,7 +2974,9 @@ F.calcFullFallDamage <- function( _actor, _mountID = null, _armorID = null )
 {
     if (_actor == null && _mountID == null)
         return 30;
-    return 24 + this.getBaseHoverWeight(_actor, _mountID, _armorID) * 2;
+    local raw=24+this.getBaseHoverWeight(_actor,_mountID,_armorID)*2;
+    local rec=M.Traits.previewRecord(_actor,this.parseActorOrPreviewArg(_actor).Actor,_mountID);
+    return raw*(100+M.Traits.sumStat(rec,"Fall"))/100;
 };
 
 // ───────────────────────── All-Origin Ghost Physical Ward Helpers (#119 Rule C) ─────────────────────────
@@ -3505,12 +3515,13 @@ F.getMaxDivePreviewDamage <- function( _actor, _mountID, _armorID = "" )
     local tierBonus = M.Tiers[def.Tier];
     local load = info.LoadWeight;
     local saddle = this.getSaddleWeight(_armorID);
-    local mass = M.previewMountedMass(info.Actor, _actor, _mountID, load, saddle);
+    local rec=M.Traits.previewRecord(_actor,info.Actor,_mountID);
+    local mass = M.previewMountedMass(info.Actor, _actor, _mountID, load, saddle,rec)+M.Traits.sumStat(rec,"DiveMass");
     local weightBonus = mass.tointeger() * M.RamMassPct[info.HasHooves ? 1 : 0] / 100;
     local ini = info.Initiative;
     local speedBonus = M.floor(ini * M.RamInitPct * 0.01).tointeger();
     local raw = distBase + tierBonus + weightBonus + speedBonus;
-    return ::Math.max(1, raw.tointeger() * this.ramStancePct(_mountID, "dive") / 100);
+    return ::Math.max(1, raw.tointeger() * this.ramStancePct(_mountID, "dive") / 100 * M.Traits.ramPct(rec,"dive",false) / 100);
 };
 
 // Shared ranged hitchance check for nets / spider web thrown at an Airborne target (§2.8 & flight-ui #9).

@@ -779,7 +779,7 @@ U.formatRecordSummary <- function( _rec )
         consecrated = def.Consecrated,
         dur = _rec.Dur,
         durMax = _rec.DurMax,
-        baseDurMax = M.maxDurabilityOf(_rec.Mount, false, isChamp),
+        baseDurMax = M.getMaxDurability(_rec),
         rides = _rec.Rides,
         wreck = _rec.Wreck,
         source = _rec.Source,
@@ -788,6 +788,8 @@ U.formatRecordSummary <- function( _rec )
         description = def.Description + (_rec.Wreck ? "\n这具亡灵坐骑的骨架已在恶战中散裂损毁，需送回营地或古堡耗材修复后方可再度披挂出战。" : ""),
         value = def.Value + (armorDef != null ? armorDef.Value : 0),
         traits = trList,
+        individualTraits=M.Traits.rows(_rec), traitTags=M.Traits.tags(_rec), history=M.Traits.history(_rec),
+        victories=_rec.Victories,trained=_rec.Trained,trainingCost=M.Traits.tuition(_rec).label,
         armorID = _rec.Armor,
         armorUID = _rec.ArmorUID,
         armorShortUid = this.shortUID(_rec.ArmorUID),
@@ -867,11 +869,11 @@ U.computeRidePreview <- function( _riderInfo, _mountRec, _armorRec, _rides, _act
     local armorVal = _armorRec != null ? _armorRec.Val : _mountRec.ArmorVal;
     local armorDef = armorID in M.Armors ? M.Armors[armorID] : null;
     local isChamp = M.isChampRecord(_mountRec);
-    local rawBaseDur = M.maxDurabilityOf(_mountRec.Mount, false, isChamp);
+    local rawBaseDur = M.getMaxDurability(_mountRec);
 
     out.hasMount = true;
     out.isChamp <- isChamp;
-    out.durMax = isCoffin ? ::Math.max(1, M.floor(rawBaseDur * 0.6).tointeger()) : M.maxDurabilityOf(_mountRec.Mount, _riderInfo.hasHooves, isChamp);
+    out.durMax = isCoffin ? ::Math.max(1, M.floor(rawBaseDur * 0.6).tointeger()) : M.getMaxDurability(_mountRec,_riderInfo.hasHooves);
     out.dur = M.rescale(_mountRec.Dur, _mountRec.DurMax > 0 ? _mountRec.DurMax : rawBaseDur, out.durMax);
     if (armorDef != null)
     {
@@ -894,7 +896,7 @@ U.computeRidePreview <- function( _riderInfo, _mountRec, _armorRec, _rides, _act
     }
 
     local state = {
-        Record = { Mount = _mountRec.Mount, Dur = out.dur, DurMax = out.durMax, Armor = armorID, ArmorVal = armorVal },
+        Record = { Mount = _mountRec.Mount, Traits=_mountRec.Traits, Dur = out.dur, DurMax = out.durMax, Armor = armorID, ArmorVal = armorVal },
         Mount = def,
         Family = fam
     };
@@ -902,17 +904,17 @@ U.computeRidePreview <- function( _riderInfo, _mountRec, _armorRec, _rides, _act
     out.riding = true;
     out.light = M.getEffectiveMountProps(_mountRec.Mount).Light == "always" || M.getEffectiveMountProps(_mountRec.Mount).Light != "never" && (armorDef == null || armorDef.Class == "light") && weight <= M.WeightLimit;
     out.mode = out.light ? "轻骑" : "重骑";
-    out.share = M.shareOf(def.Family, _riderInfo.isSpectral ? "spectral" : (_riderInfo.isGhost ? "ghost" : "normal"), _mountRec.Mount);
+    out.share = M.shareOf(def.Family, _riderInfo.isSpectral ? "spectral" : (_riderInfo.isGhost ? "ghost" : "normal"), _mountRec.Mount,_mountRec);
     out.reachBonus = fam.Reach;
-    out.initDelta = fam.Initiative + (armorDef != null ? armorDef.Initiative : 0);
-    out.mountFatMax = M.calcMountFatigueMax(_mountRec.Mount, armorID, loadWeight, _riderInfo.isSpectral, isChamp);
-    out.mountFatRec = M.calcMountFatigueRec(_mountRec.Mount, _riderInfo.isSpectral, isChamp);
+    out.initDelta = fam.Initiative + (armorDef != null ? armorDef.Initiative : 0)+M.Traits.initiative(_mountRec,armorDef);
+    out.mountFatMax = M.calcMountFatigueMax(_mountRec.Mount, armorID, loadWeight, _riderInfo.isSpectral, isChamp,_mountRec);
+    out.mountFatRec = M.calcMountFatigueRec(_mountRec.Mount, _riderInfo.isSpectral, isChamp,_mountRec);
     out.staminaDelta = 0;
     out.fatRecDelta = 0;
     out.meleeSkillDelta <- isChamp ? M.ChampRiderMeleeSkill : 0;
-    out.meleeDefDelta <- isChamp ? M.ChampRiderDefense : 0;
-    out.rangedDefDelta <- -10 + (isChamp ? M.ChampRiderDefense : 0);
-    out.braveryDelta <- isChamp ? M.ChampRiderBravery : 0;
+    out.meleeDefDelta <- (isChamp ? M.ChampRiderDefense : 0)+M.Traits.sumStat(_mountRec,"Def")-(M.Traits.hasTrait(_mountRec,"raptor_ground_shy")?2:0);
+    out.rangedDefDelta <- -10 + (isChamp ? M.ChampRiderDefense : 0)+M.Traits.sumStat(_mountRec,"RangeDef");
+    out.braveryDelta <- (isChamp ? M.ChampRiderBravery : 0)+M.Traits.sumStat(_mountRec,"Resolve")+(!def.Undead && M.Traits.hasTrait(_mountRec,"pegasus_ward_wing")?4:0);
     if (cost != null)
     {
         out.chargeRange = M.chargeRange(state);
@@ -921,11 +923,11 @@ U.computeRidePreview <- function( _riderInfo, _mountRec, _armorRec, _rides, _act
         out.chargeRiderFatigue = ("chargeAttackFatigue" in _riderInfo) ? _riderInfo.chargeAttackFatigue : 0;
         // 冲速按付清骑手武器 1 技能疲劳后的主动值算，开战初坐骑疲劳为 0
         local init = _riderInfo.initiative > 0 ? ::Math.max(0, _riderInfo.initiative + out.initDelta - out.chargeRiderFatigue * _riderInfo.initiativeRate) : 0;
-        local mass = M.previewMountedMass(_actor, _riderInfo, _mountRec.Mount, loadWeight, S.Flight.getSaddleWeight(armorID));
+        local mass = M.previewMountedMass(_actor, _riderInfo, _mountRec.Mount, loadWeight, S.Flight.getSaddleWeight(armorID),_mountRec);
         for (local d = 2; d <= out.chargeRange; ++d)
         {
             out.ramMax = M.ram({
-                MountID = _mountRec.Mount, AttackerMass = mass,
+                MountID = _mountRec.Mount, AttackerMass = mass,TraitRecord=_mountRec,
                 Family = def.Family, Tier = def.Tier, Distance = d, WheelBonus = false,
                 Turned = false, Startled = false, Hooves = _riderInfo.hasHooves, Weight = loadWeight,
                 Range = out.chargeRange, SaddleWeight = armorDef != null ? M.ArmorClasses[armorDef.Class].MountFatPenalty : 0,
@@ -951,8 +953,8 @@ U.computeRidePreview <- function( _riderInfo, _mountRec, _armorRec, _rides, _act
     if (_riderInfo.offhandTax)
         note("副手武器和投网多花 1 行动点", "bad");
     local aim = _riderInfo.hasArchery ? M.ArcheryHit : 0;
-    note("射击命中 " + (M.StillJolt + aim) + "，这回合走动过就是 " + (fam.Jolt + aim) + "；射击疲劳 +" + M.ShotFatigue + "%", _riderInfo.weapon == "ranged" ? "bad" : "");
-    local two = M.bog(fam.Reach, 2, def.BogTolerance, _riderInfo.hasCombat), three = M.bog(fam.Reach, 3, def.BogTolerance, _riderInfo.hasCombat);
+    note("射击命中 " + (M.Traits.jolt(_mountRec,fam,false) + aim) + "，这回合走动过就是 " + (M.Traits.jolt(_mountRec,fam,true) + aim) + "；射击疲劳 +" + M.ShotFatigue + "%", _riderInfo.weapon == "ranged" ? "bad" : "");
+    local two = M.bog(fam.Reach, 2, def.BogTolerance, _riderInfo.hasCombat,_mountRec), three = M.bog(fam.Reach, 3, def.BogTolerance, _riderInfo.hasCombat,_mountRec);
     note("远防 −10；被 2 人贴身近防 " + two.Defense + "，被 3 人贴身 " + three.Defense + (fam.Reach > 0 ? "、触及加成失效" : ""), "bad");
     if (_riderInfo.isGhost && !_riderInfo.isSpectral)
         note("骑着实体坐骑时不能穿人过墙，坠马后恢复", "bad");
@@ -2341,7 +2343,7 @@ U.applyTransaction <- function( _payload )
                 rec.Rides = true;
                 if (M.isKnown(rec))
                 {
-                    local baseMax = M.maxDurabilityOf(rec.Mount, false, M.isChampRecord(rec));
+                    local baseMax = M.getMaxDurability(rec);
                     if (rec.DurMax != baseMax)
                     {
                         rec.Dur = M.rescale(rec.Dur, rec.DurMax, baseMax);
@@ -2559,6 +2561,21 @@ U.commitDraft <- function( _draft )
 // ---------------------------------------------------------------------------
 // 6. Immediate Contextual Actions (Pending Claim / Lich Recall / Pet Saddle / Carrion)
 // ---------------------------------------------------------------------------
+
+U.trainAction <- function(data)
+{
+    if (this.isInCombat()) return {ok=false,error="战斗中不能调训或重塑。"};
+    if (data==null || !("epoch" in data) || data.epoch!=this.TxEpoch || !("uid" in data) || !("key" in data))
+        return {ok=false,error="整备记录有变化，请重新选择。",snapshot=this.buildSnapshot()};
+    local res=M.Traits.train(data.uid,data.key);
+    if (res.ok)
+    {
+        ++this.TxEpoch;
+        ::World.State.updateTopbarAssets();
+        res.snapshot <- this.buildSnapshot();
+    }
+    return res;
+};
 
 U.claimPendingAction <- function()
 {
@@ -3021,7 +3038,7 @@ U.buildChargePreview <- function( _actor, _targetTile, _skill = null )
         local pEstHitChance = M.getChargeWeaponHitchance(actor, target, p);
         local hInfo = this.inspectPathHazards(actor, p);
         local hostilesAtLanding = M.countHostilesAround(actor, p.Landing);
-        local bogAtLanding = M.bog(state.Family.Reach, hostilesAtLanding, state.Mount.BogTolerance, hasCombat);
+        local bogAtLanding = M.bog(state.Family.Reach, hostilesAtLanding, state.Mount.BogTolerance, hasCombat,state.Record);
         local ignoreReach = (attack != null) && M.ignoresMountReach(attack, actor, target);
         local appliedReach = ignoreReach ? 0 : (bogAtLanding.Reach - (p.Startled && bogAtLanding.Reach > 0 ? 1 : 0));
         if (appliedReach < 0) appliedReach = 0;
@@ -3064,7 +3081,7 @@ U.buildChargePreview <- function( _actor, _targetTile, _skill = null )
         local mayDismountOnRam = false;
         if (!isSpectralPhase && targetMounted && targetState != null && ramObj.Total > 0)
         {
-            local sharePct = M.shareOf(targetState.Family.ID, targetState.Rider, targetState.Record.Mount);
+            local sharePct = M.shareOf(targetState.Family.ID, targetState.Rider, targetState.Record.Mount,targetState.Record);
             local estShare = M.floor(ramObj.Total * sharePct * 0.01);
             if (estShare >= targetState.Record.Dur)
                 mayDismountOnRam = true;
@@ -3229,7 +3246,7 @@ U.StepMarks <- { clear = "clear", turn = "clear", zoc = "caution", danger = "dan
 U.markPlan <- function( _actor, _plan, _isActive )
 {
     local state = M.getState(_actor), info = this.inspectPathHazards(_actor, _plan), skill = _actor.getSkills().getSkillByID(M.ChargeID);
-    local bog = M.bog(state.Family.Reach, M.countHostilesAround(_actor, _plan.Landing), state.Mount.BogTolerance, M.hasPerk(_actor, "Combat"));
+    local bog = M.bog(state.Family.Reach, M.countHostilesAround(_actor, _plan.Landing), state.Mount.BogTolerance, M.hasPerk(_actor, "Combat"),state.Record);
     local risk = this.planRisk(_plan, info, !skill.m.SpectralPhase && _plan.Turned && state.Family.Charge.TurnDowngrades, bog.Level);
     local mark = function( _kind, _tier, _tile )
     {
@@ -3712,6 +3729,16 @@ mod.hook("scripts/ui/screens/world/world_event_screen", function(q)
         {
             ::logError("[PaleSovereign][MountsUI] onPaleMountsSaddlePet: " + e);
             return { ok = false, error = "宠物上鞍异常：" + e };
+        }
+    };
+
+    q.onPaleMountsTrain <- function(data)
+    {
+        try { return U.trainAction(data); }
+        catch(e)
+        {
+            ::logError("[PaleSovereign][MountsUI] training failed "+e);
+            return {ok=false,error="调训中断，请重新打开整备页。"};
         }
     };
 

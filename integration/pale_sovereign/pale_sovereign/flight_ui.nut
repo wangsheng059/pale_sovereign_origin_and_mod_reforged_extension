@@ -809,7 +809,7 @@ mod.hook("scripts/skills/actives/pale_mounted_charge", function(q)
         }
         else if (!isSpectral)
         {
-            local grdMult = ("getRamMult" in F) ? F.getRamMult(mountKey, "grounded") : 0.65;
+            local grdMult = M.Traits.hasTrait(state.Record,"pegasus_cloud_step") ? 0.72 : F.getRamMult(mountKey, "grounded");
             if (!FU.tooltipContains(ret, "落地冲撞"))
                 ret.push({ id = 85, type = "text", icon = "ui/icons/special.png", text = "落地冲撞段倍率 " + ::MSU.Text.colorNegative(format("×%.2f", grdMult)) + "（最远 3 格，落地后不能冲锋空中目标）" });
         }
@@ -2876,9 +2876,12 @@ U.computeRidePreview = function( _riderInfo, _mountRec, _armorRec, _rides )
         return out;
 
     local armorID = _armorRec != null ? _armorRec.Armor : _mountRec.Armor;
-    local wingInj = out.durMax > 0 && (out.dur * 100 <= 35 * out.durMax);
+    local wingInj = out.durMax > 0 && (out.dur * 100 <= M.Traits.wingPct(_mountRec) * out.durMax);
     local isSpec = (_riderInfo != null && ("isSpectral" in _riderInfo) && _riderInfo.isSpectral) || (rsw == 0);
-    local riderArg = bro != null ? bro : _riderInfo;
+    local riderArg=clone _riderInfo;
+    if (bro!=null) riderArg.actor <- bro;
+    riderArg.traitRecord <- _mountRec;
+    riderArg.initiative <- ::Math.max(0,_riderInfo.initiative+out.initDelta);
 
     if ("getHoverFatigue" in F)
         out.hoverFatigue = F.getHoverFatigue(riderArg, _mountRec.Mount, armorID, wingInj, false);
@@ -2899,11 +2902,11 @@ U.computeRidePreview = function( _riderInfo, _mountRec, _armorRec, _rides )
     if (wingInj)
     {
         out.notes.insert(0, { text = "背包和饰品栏的宠物也算滞空重量", kind = "" });
-        out.notes.insert(0, { text = "带翼伤进场只能落地，修好前不能起飞（当前耐久 ≤ 35%）", kind = "bad" });
+        out.notes.insert(0, { text = "带翼伤进场只能落地，修好前不能起飞（当前耐久 ≤ "+M.Traits.wingPct(_mountRec)+"%）", kind = "bad" });
     }
     else if (out.hoverFatigue != null && out.openHoverTurns != null)
     {
-        out.notes.insert(0, { text = "带翼伤（耐久 ≤ 35%）进场只能落地；背包和饰品栏的宠物也算滞空重量", kind = "" });
+        out.notes.insert(0, { text = "带翼伤（耐久 ≤ "+M.Traits.wingPct(_mountRec)+"%）进场只能落地；背包和饰品栏的宠物也算滞空重量", kind = "" });
         out.notes.insert(0, { text = "开战即腾空：每回合滞空费 " + out.hoverFatigue + "，约能滞空 " + out.openHoverTurns + " 回合", kind = "good" });
     }
 
@@ -2970,7 +2973,7 @@ M.recordTooltip = function( _record, _selectedBro = null )
 
     local F = FU.F();
     local emptyHover = (F != null && "getHoverFatigue" in F)
-        ? F.getHoverFatigue(0, _record.Mount, _record.Armor, false, false)
+        ? F.getHoverFatigue({loadWeight=0,traitRecord=_record}, _record.Mount, _record.Armor, false, false)
         : (sizeVal + 4);
 
     ret.insert(2, {
@@ -2994,8 +2997,10 @@ M.recordTooltip = function( _record, _selectedBro = null )
         if (bro != null && !::MSU.isNull(bro) && this.checkRide(bro, _record.Mount).OK)
         {
             local isSpecBro = this.isGhostRider(bro) || (FU.resolveActorSelfWeight(bro) == 0);
-            local broHover = ("getHoverFatigue" in F) ? F.getHoverFatigue(bro, _record.Mount, _record.Armor, false, false) : emptyHover;
-            local broTurns = ("getOpenBattleHoverTurns" in F) ? F.getOpenBattleHoverTurns(bro, _record.Mount, _record.Armor, isSpecBro, this.isChampRecord(_record)) : 0;
+            local data=F.parseActorOrPreviewArg(bro);
+            local preview={actor=bro,loadWeight=data.LoadWeight,weight=data.ArmorWeight,riderSelfWeight=data.RiderSelfWeight,traitRecord=_record};
+            local broHover = ("getHoverFatigue" in F) ? F.getHoverFatigue(preview, _record.Mount, _record.Armor, false, false) : emptyHover;
+            local broTurns = ("getOpenBattleHoverTurns" in F) ? F.getOpenBattleHoverTurns(preview, _record.Mount, _record.Armor, isSpecBro, this.isChampRecord(_record)) : 0;
             ret.push({
                 id = 63,
                 type = "text",

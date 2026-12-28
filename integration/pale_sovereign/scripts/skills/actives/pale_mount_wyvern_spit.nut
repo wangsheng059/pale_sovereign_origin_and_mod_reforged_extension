@@ -92,7 +92,7 @@ this.pale_mount_wyvern_spit <- ::inherit("scripts/skills/skill", {
 
     function getMountFatigueCost()
     {
-        return 14;
+        return 14 + ::PaleSovereign.Mounts.Traits.costDelta(this.getRider(),"Breath");
     }
 
     function getFatigueCost()
@@ -169,7 +169,7 @@ this.pale_mount_wyvern_spit <- ::inherit("scripts/skills/skill", {
             id = 8,
             type = "text",
             icon = "ui/icons/regular_damage.png",
-            text = "造成 " + ::MSU.Text.colorDamage(bounds.Min + " – " + bounds.Max) + " 点毒液伤害（32% 穿甲，95% 护甲伤害，基础命中 +10%）"
+            text = "造成 " + ::MSU.Text.colorDamage(bounds.Min + " – " + bounds.Max) + " 点基础毒液伤害" + (::PaleSovereign.Mounts.Traits.of(this.getRider(),"wyvern_boiler_gland")?"，特性另加 5%":"") + "（32% 穿甲，95% 护甲伤害，基础命中 +10%）"
         });
         ret.push({
             id = 9,
@@ -207,6 +207,7 @@ this.pale_mount_wyvern_spit <- ::inherit("scripts/skills/skill", {
         _properties.DamageRegularMin += bounds.Min;
         _properties.DamageRegularMax += bounds.Max;
         _properties.DamageArmorMult *= 0.95;
+        if (::PaleSovereign.Mounts.Traits.of(this.getRider(),"wyvern_boiler_gland")) _properties.DamageTotalMult*=1.05;
         _properties.RangedSkill += 10;
     }
 

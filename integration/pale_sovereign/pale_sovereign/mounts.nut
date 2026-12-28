@@ -341,10 +341,10 @@ M.getEffectiveMountProps <- function( _mountID )
     return effective;
 };
 
-M.shareOf <- function( _family, _rider = "normal", _mountID = null )
+M.shareOf <- function( _family, _rider = "normal", _mountID = null, rec=null )
 {
     local def = _mountID != null && _mountID in this.Mounts ? this.Mounts[_mountID] : null;
-    local share = (def != null && "Share" in def && def.Share != null ? def.Share : this.Families[_family].Share) * 1.0;
+    local share = (def != null && "Share" in def && def.Share != null ? def.Share : this.Families[_family].Share) * 1.0 + this.Traits.sumStat(rec,"Share");
     if (_rider == "ghost")
         return share * 0.5;
     if (_rider == "spectral" && share > 30)
@@ -566,7 +566,7 @@ M.getEntityMass <- function(a, load = null, onFoot = false, previewMountMass = n
             local st = this.getState(a);
             if (st != null && st.Riding)
             {
-                local mass = body + this.sizeMass(S.Flight.getMountSizeValue(st.Mount.ID)) + load;
+                local mass = body + this.sizeMass(S.Flight.getMountSizeValue(st.Mount.ID)) + this.Traits.massBonus(st.Record) + load;
                 try
                 {
                     local armor = this.getArmorDef(st);
@@ -580,9 +580,9 @@ M.getEntityMass <- function(a, load = null, onFoot = false, previewMountMass = n
     }
     return body == 0 ? 0 : (body + load).tointeger();
 };
-M.previewMountedMass <- function(a, info, mountID, load, saddle)
+M.previewMountedMass <- function(a, info, mountID, load, saddle, rec=null)
 {
-    local mountMass = this.sizeMass(S.Flight.getMountSizeValue(mountID)) + saddle;
+    local mountMass = this.sizeMass(S.Flight.getMountSizeValue(mountID)) + saddle + this.Traits.massBonus(rec);
     if (a != null) return this.getEntityMass(a, load, false, mountMass);
     return this.previewBodyMass(info) + load + mountMass;
 };
@@ -656,6 +656,8 @@ M.ram <- function( _in )
     local range = ::Math.max(1, "Range" in _in ? _in.Range : charge.Max), run = ::Math.min(_in.Distance, range);
     local mass = "AttackerMass" in _in ? _in.AttackerMass.tointeger()
         : (("SaddleWeight" in _in ? _in.SaddleWeight : 0) + ("Weight" in _in ? _in.Weight : 0)).tointeger();
+    local traitRec="TraitRecord" in _in ? _in.TraitRecord : null;
+    if (mode=="dive") mass+=this.Traits.sumStat(traitRec,"DiveMass");
     out.Weight = mass * this.RamMassPct["Hooves" in _in && _in.Hooves ? 1 : 0] * run / (100 * range);
     local init = ("Initiative" in _in && _in.Initiative != null) ? _in.Initiative.tointeger() : 0;
     local mountFat = ("MountFatigue" in _in && _in.MountFatigue != null) ? _in.MountFatigue.tointeger() : 0;
@@ -669,13 +671,19 @@ M.ram <- function( _in )
     }
     local key = "MountID" in _in ? _in.MountID : _in.Family;
     local stance = flyer ? flight.ramStancePct(key, mode) : 100;
+    if (mode=="ground" && this.Traits.hasTrait(traitRec,"pegasus_cloud_step")) stance=72;
     local result = this.finishImpact(out, _in, mass, stance);
+    if (traitRec!=null)
+    {
+        local pct=this.Traits.ramPct(traitRec,mode,_in.Turned,"TargetHpPct" in _in?_in.TargetHpPct:0.0);
+        if (pct!=100) result.Total=::Math.max(0,result.Total*pct/100);
+    }
     if ("SoulImpact" in _in && _in.SoulImpact > 1.0) result.Total = ::Math.floor(result.Total * _in.SoulImpact).tointeger();
     return result;
 };
 
 // §3.1 陷阵。返回剩余骑乘触及与近防修正。
-M.bog <- function( _reach, _enemies, _tolerance = 0, _mountedCombat = false )
+M.bog <- function( _reach, _enemies, _tolerance = 0, _mountedCombat = false, rec=null )
 {
     local count = _enemies;
     if (_tolerance > 0 && count == 2)
@@ -683,6 +691,7 @@ M.bog <- function( _reach, _enemies, _tolerance = 0, _mountedCombat = false )
     // 2 人 −5，此后每多 1 人再 −5，6 人 −25。「骑战」：没被围时 +3，被围时惩罚减半，零头算进惩罚（−2.5 → −3）
     local penalty = count <= 1 ? 0 : 5 * (count - 1);
     local defense = penalty == 0 ? (_mountedCombat ? 3 : 0) : -(_mountedCombat ? (penalty + 1) / 2 : penalty);
+    if (count==2 && this.Traits.hasTrait(rec,"serpent_coiled")) defense=::Math.min(0,defense+2);
     if (count <= 1)
         return { Enemies = _enemies, Level = 0, Reach = _reach, Defense = defense };
     if (count == 2)
@@ -693,7 +702,7 @@ M.bog <- function( _reach, _enemies, _tolerance = 0, _mountedCombat = false )
 // 骑乘时的远程命中修正：本回合移动过按种类颠簸，站着射也比步行差
 M.getShotJolt <- function( _state )
 {
-    return _state.Turn.Moved ? _state.Family.Jolt : this.StillJolt;
+    return this.Traits.jolt(this.Traits.recordOf(_state),_state.Family,_state.Turn.Moved);
 };
 
 // §3.7 武器反骑倍率。矛与长柄：穿刺 1.5，其他 1.25；不带这两种标签的射程 2 双手武器：一律 1.25。
@@ -1396,7 +1405,7 @@ M.getMountDurability <- @(_actor) this.isMounted(_actor) ? this.getState(_actor)
 M.getMountDurabilityMax <- @(_actor) this.isMounted(_actor) ? this.getState(_actor).Record.DurMax : 0;
 
 // ───────────────────────── 坐骑独立疲劳池 ─────────────────────────
-M.calcMountFatigueMax <- function( _mountID, _armorID = "", _riderWeight = 0, _isSpectral = false, _isChamp = false )
+M.calcMountFatigueMax <- function( _mountID, _armorID = "", _riderWeight = 0, _isSpectral = false, _isChamp = false, rec=null )
 {
     if (!(_mountID in this.Mounts))
         return this.MountFatMinMax;
@@ -1406,12 +1415,14 @@ M.calcMountFatigueMax <- function( _mountID, _armorID = "", _riderWeight = 0, _i
     local baseMax = ("BaseMountFatigue" in def ? def.BaseMountFatigue
         : fam.MountFatMax + this.MountFatTierGrowth[tierIdx] + (isUndead ? this.MountFatUndeadMaxBonus : 0)) + (_isChamp ? this.ChampFatMaxBonus : 0);
     local armorPen = (_armorID != null && _armorID in this.Armors) ? this.ArmorClasses[this.Armors[_armorID].Class].MountFatPenalty : 0;
-    local coeff = isUndead ? this.MountFatWeightCoeffUndead : this.MountFatWeightCoeffLiving;
+    local coeff = this.Traits.weightCoeff(rec,isUndead);
+    armorPen-=this.Traits.armorRelief(rec,_armorID,armorPen);
+    baseMax+=this.Traits.sumStat(rec,"Max");
     local weightPen = this.floor(::Math.max(0, _riderWeight) * coeff).tointeger();
     return ::Math.max(this.MountFatMinMax, baseMax - armorPen - weightPen);
 };
 
-M.calcMountFatigueRec <- function( _mountID, _isSpectral = false, _isChamp = false )
+M.calcMountFatigueRec <- function( _mountID, _isSpectral = false, _isChamp = false, rec=null, actor=null )
 {
     if (!(_mountID in this.Mounts))
         return 10;
@@ -1419,7 +1430,7 @@ M.calcMountFatigueRec <- function( _mountID, _isSpectral = false, _isChamp = fal
     local tierIdx = ::Math.max(1, ::Math.min(5, def.Tier));
     local isUndead = def.Undead || _isSpectral;
     return ("BaseMountRecovery" in def ? def.BaseMountRecovery
-        : fam.MountFatRec + this.MountFatRecTierGrowth[tierIdx] + (isUndead ? this.MountFatUndeadRecBonus : 0)) + (_isChamp ? this.ChampFatRecBonus : 0);
+        : fam.MountFatRec + this.MountFatRecTierGrowth[tierIdx] + (isUndead ? this.MountFatUndeadRecBonus : 0)) + (_isChamp ? this.ChampFatRecBonus : 0) + this.Traits.recovery(rec,actor);
 };
 
 M.refreshMountFatigue <- function( _actor )
@@ -1430,8 +1441,8 @@ M.refreshMountFatigue <- function( _actor )
     local isSpectral = state.Rider == "spectral";
     local isChamp = this.isChampRecord(state.Record);
     state.HasCombat = this.hasPerk(_actor, "Combat");
-    state.MountFatMax = this.calcMountFatigueMax(state.Record.Mount, state.Record.Armor, this.getLoadWeight(_actor), isSpectral, isChamp);
-    state.MountFatRec = this.calcMountFatigueRec(state.Record.Mount, isSpectral, isChamp);
+    state.MountFatMax = this.calcMountFatigueMax(state.Record.Mount, state.Record.Armor, this.getLoadWeight(_actor), isSpectral, isChamp,state.Record);
+    state.MountFatRec = this.calcMountFatigueRec(state.Record.Mount, isSpectral, isChamp,state.Record,_actor);
     if (state.MountFat < 0)
         state.MountFat = 0;
     else if (state.MountFat > state.MountFatMax)
@@ -1503,7 +1514,7 @@ M.riderLine <- function( _actor )
     local bar = this.mountBarData(_actor);
     if (bar == null)
         return null;
-    local text = "坐骑耐久 " + bar.dur + " / " + bar.durMax + "，疲劳 " + bar.fatigue + " / " + bar.fatigueMax;
+    local text = this.Traits.tags(this.getState(_actor).Record)+"坐骑耐久 " + bar.dur + " / " + bar.durMax + "，疲劳 " + bar.fatigue + " / " + bar.fatigueMax;
     if (bar.charge > 0)
         text += "，" + bar.charge + " 回合后可冲锋";
     else if (bar.charge == 0)
@@ -1535,6 +1546,7 @@ M.recoverMountFatigue <- function( _actor )
     local state = this.getState(_actor);
     if (state == null || !state.Riding)
         return;
+    this.refreshMountFatigue(_actor);
     state.MountFat = ::Math.max(0, state.MountFat - state.MountFatRec);
 };
 
@@ -1806,6 +1818,8 @@ M.isStartledAt <- function( _actor, _tile )
 {
     if (!this.Battle.HasStartler)
         return false;
+    local selfState=this.getState(_actor);
+    if (selfState!=null && selfState.Turn.Charged && this.Traits.hasTrait(selfState.Record,"horse_steady_ranks")) return false;
     foreach (faction in ::Tactical.Entities.getAllInstances())
         foreach (other in faction)
         {
@@ -1822,7 +1836,7 @@ M.getMountedBonus <- function( _actor, _ignoreReach = false )
 {
     local state = this.getState(_actor);
     local combat = this.hasPerk(_actor, "Combat");
-    local bog = this.bog(state.Family.Reach, this.countAdjacentEnemies(_actor), state.Mount.BogTolerance, combat);
+    local bog = this.bog(state.Family.Reach, this.countAdjacentEnemies(_actor), state.Mount.BogTolerance, combat,state.Record);
     if (_ignoreReach)
         bog.Reach = 0;
     else if (bog.Reach > 0 && this.isStartled(_actor))
@@ -1835,8 +1849,8 @@ M.pullRule <- function( _state )
 {
     local armor = this.getActiveArmor(_state);
     return {
-        Threshold = armor != null && armor.PullThreshold != null ? armor.PullThreshold : this.PullThreshold,
-        Loss = armor != null && armor.PullLoss != null ? armor.PullLoss : this.PullLoss
+        Threshold = ::Math.max(0,(armor != null && armor.PullThreshold != null ? armor.PullThreshold : this.PullThreshold)+this.Traits.sumStat(_state.Record,"Pull")),
+        Loss = ::Math.max(0,(armor != null && armor.PullLoss != null ? armor.PullLoss : this.PullLoss)+this.Traits.sumStat(_state.Record,"PullLoss"))
     };
 };
 
@@ -1853,7 +1867,7 @@ M.calcChargeRiderFatigue <- function( _skillFatigue, _actor = null )
         local soul = S.soulStride(_actor);
         if (soul != null && soul.stride() > 0) baseFat = ::Math.round(baseFat * 0.8).tointeger();
     }
-    return ::Math.max(0, baseFat + _skillFatigue.tointeger());
+    return ::Math.max(0, baseFat + _skillFatigue.tointeger() + this.Traits.costDelta(_actor,"RiderCharge"));
 };
 
 // 武器技能不含骑乘 +1 的行动点。矛精通等让下一击免费时，冲锋仍按武器原价
@@ -1878,7 +1892,7 @@ M.chargeCost <- function( _state, _actor = null, _swingAP = 4 )
     local armor = this.getArmorDef(_state), active = this.getActiveArmor(_state), mountFat = charge.Fatigue;
     if (armor != null && (armor.ChargeFatigue > 0 || active != null))
         mountFat += armor.ChargeFatigue;
-    mountFat = ::Math.max(0, mountFat);
+    mountFat = ::Math.max(0, mountFat+this.Traits.sumStat(_state.Record,"Charge"));
     local riderFat = 0;
     if (_actor != null && !::MSU.isNull(_actor) && "getChargeAttack" in this)
     {
@@ -1999,6 +2013,7 @@ M.detach <- function( _actor )
     if (state == null)
         return null;
     state.Riding = false;
+    this.Traits.refreshAura(_actor,state);
     this.restoreMovement(_actor, state);
     _actor.getSkills().removeByID(this.BoggedID);
     _actor.getSkills().removeByID(this.RacialID);
@@ -2013,7 +2028,7 @@ M.refreshDurabilityMax <- function( _actor, _hooves = null )
     local state = this.getState(_actor);
     if (state == null)
         return;
-    local maximum = this.maxDurabilityOf(state.Record.Mount, _hooves == null ? this.hasPerk(_actor, "Hooves") : _hooves, this.isChampRecord(state.Record));
+    local maximum = this.maxDurabilityOf(state.Record.Mount, _hooves == null ? this.hasPerk(_actor, "Hooves") : _hooves, this.isChampRecord(state.Record),state.Record);
     if (state.Record.DurMax == maximum)
         return;
     state.Record.Dur = this.rescale(state.Record.Dur, state.Record.DurMax, maximum);
@@ -2244,15 +2259,16 @@ M.recordTooltip <- function( _record )
     local ret = [
         { id = 4, type = "progressbar", icon = "ui/icons/health.png", value = _record.Dur, valueMax = _record.DurMax, text = "" + _record.Dur + " / " + _record.DurMax, style = "hitpoints-slim" },
         { id = 5, type = "text", icon = "ui/icons/special.png", text = (isChamp ? "[color=#d8a848]★ 冠军[/color] · " : "") + (def.Undead ? "亡灵" : "活物") + "坐骑　" + family.Name + "　" + def.Tier + " 阶" + (varLabel != "" ? ("　外观：" + varLabel) : "") },
-        { id = 5, type = "text", icon = "ui/icons/rf_reach.png", text = "骑乘触及 +" + family.Reach + "，坐骑分担身体伤害 " + this.shareOf(def.Family, "normal", _record.Mount) + "%" }
+        { id = 5, type = "text", icon = "ui/icons/rf_reach.png", text = "骑乘触及 +" + family.Reach + "，坐骑分担身体伤害 " + this.shareOf(def.Family, "normal", _record.Mount,_record) + "%" }
     ];
     if (isChamp)
         ret.push({ id = 5, type = "text", icon = "ui/icons/special.png", text = this.champBloodlineText(_record.Mount, true) });
     if (family.Charge != null)
-        ret.push({ id = 5, type = "text", icon = "ui/icons/action_points.png", text = "冲锋：主手 1 技能行动点 +1（" + family.Charge.AP + "–" + this.ChargeAPMax + "），坐骑疲劳 " + family.Charge.Fatigue + "，最远 " + family.Charge.Max + " 格" });
-    ret.push({ id = 5, type = "text", icon = "ui/icons/fatigue.png", text = "坐骑疲劳值上限 " + this.calcMountFatigueMax(_record.Mount, "", 0, false, isChamp) + "，每回合恢复 " + this.calcMountFatigueRec(_record.Mount, false, isChamp) + "；骑手总负重（装备、背包与饰品栏宠物）和鞍甲会压低上限" });
+        ret.push({ id = 5, type = "text", icon = "ui/icons/action_points.png", text = "冲锋：主手 1 技能行动点 +1（" + family.Charge.AP + "–" + this.ChargeAPMax + "），坐骑疲劳 " + (family.Charge.Fatigue+this.Traits.sumStat(_record,"Charge")) + "，最远 " + family.Charge.Max + " 格" });
+    ret.push({ id = 5, type = "text", icon = "ui/icons/fatigue.png", text = "坐骑疲劳值上限 " + this.calcMountFatigueMax(_record.Mount, _record.Armor, 0, false, isChamp,_record) + "，每回合恢复 " + this.calcMountFatigueRec(_record.Mount, false, isChamp,_record) + "；骑手总负重（装备、背包与饰品栏宠物）和鞍甲会压低上限" });
     if (this.getEffectiveMountProps(_record.Mount).LimitWeight)
         ret.push({ id = 5, type = "text", icon = "ui/icons/bag.png", text = "骑手头盔与身甲的疲劳消耗合计不得超过 " + this.WeightLimit });
+    this.Traits.appendTooltip(_record,ret);
     foreach (text in def.TraitText)
         ret.push({ id = 6, type = "text", icon = "ui/icons/special.png", text = text });
     if (_record.Armor in this.Armors)

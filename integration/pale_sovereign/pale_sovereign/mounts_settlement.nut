@@ -127,6 +127,15 @@ M.makeWreck <- function( _record )
 };
 
 // _loot：战利品收集函数，只接收敌方来源；我方坐骑直接回仓库（满仓进待领取）
+M.creditMountVictory <- function(entry,owner,outcome)
+{
+    if (entry.Side!="ours" || !entry.InBattle || entry.State==null || entry.RiderDead || owner==null || outcome.Result!="kept") return false;
+    local st=entry.State, rec=entry.Record;
+    if (!st.Riding || st.Temporary || st.Destroyed || st.Dismounted || st.PendingDismount!=null || !rec.Rides || rec.Dur<=0 || rec.Wreck) return false;
+    if (this.Traits.win(rec)) this.Traits.logVeteran(owner.getName(),rec);
+    return true;
+};
+
 M.settleBattle <- function( _victory, _loot )
 {
     if (this.Battle.IsSettled || "FH" in S && "inContest" in S.FH && S.FH.inContest())
@@ -144,6 +153,7 @@ M.settleBattle <- function( _victory, _loot )
         local owner = entry.OwnerID in owners ? owners[entry.OwnerID] : null;
         local outcome = this.decideOutcome(entry, _victory, entry.Side == "ours" && owner != null);
         this.emit("settle.before", { Entry = entry, Victory = _victory, Owner = owner, Outcome = outcome });
+        if (_victory) this.creditMountVictory(entry,owner,outcome);
         this.Battle.Settled[uid] <- outcome.Result;
         this.applyOutcome(entry, outcome, owner, _loot);
         this.emit("settle.outcome", { Entry = entry, Victory = _victory, Owner = owner, Outcome = outcome });

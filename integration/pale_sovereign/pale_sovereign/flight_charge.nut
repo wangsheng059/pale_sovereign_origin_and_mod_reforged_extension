@@ -100,6 +100,7 @@ F.decorateChargePlan <- function( _actor, _state, _plan, _mode, _isSpectral = fa
 
     _plan.ChargeMode <- _mode;
     _plan.IgnorePushback <- F.resistsWallRepel(_actor,_mode) || (_state != null && _state.Family.Charge != null && _state.Family.Charge.IgnorePushback);
+    if (isFlyer && _state!=null && _mode=="ground" && M.Traits.hasTrait(_state.Record,"pegasus_cloud_step")) ramMult=0.72;
     _plan.RamMult <- ramMult;
     _plan.FlyOverObstacles <- (_mode == "dive" || _mode == "air") ? F.scanFlyOverObstacles(_plan.Path) : { ObstacleCount = 0, Trees = 0, Walls = 0, Rocks = 0, Water = 0, Units = 0, Tiles = [] };
     _plan.SpearwallMult <- _mode == "dive" ? F.DiveSpearwallMult : M.SpearwallMult;
@@ -160,7 +161,7 @@ M.chargeCost = function( _state, _actor = null, _swingAP = 4 )
     {
         // Airborne charge: +1 AP (6-8 AP), base mount fatigue 20 + barding (2/3/6) (§2.5).
         cost.AP = ::Math.min(this.ChargeAPMax + 1, cost.AP + 1);
-        local airMountFat = ::Math.max(0, 20 + armorFat);
+        local airMountFat = ::Math.max(0, 20 + armorFat + M.Traits.sumStat(_state.Record,"Charge"));
         cost.Fatigue = airMountFat;
         cost.MountFatigue = airMountFat;
     }
@@ -169,7 +170,7 @@ M.chargeCost = function( _state, _actor = null, _swingAP = 4 )
         // Grounded flying mount: 25 (light flying rider) or 29 (heavy/T4 gryphon rider) + barding (2/3/6).
         local isHeavyFlyer = (_state.Family.ID == "gryphon" && _state.Mount.Tier >= 4) || (rider != null && !this.isLight(rider));
         local groundBaseFat = isHeavyFlyer ? 29 : 25;
-        local gFat = ::Math.max(0, groundBaseFat + armorFat);
+        local gFat = ::Math.max(0, groundBaseFat + armorFat + M.Traits.sumStat(_state.Record,"Charge"));
         cost.Fatigue = gFat;
         cost.MountFatigue = gFat;
     }

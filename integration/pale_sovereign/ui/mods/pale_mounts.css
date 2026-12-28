@@ -714,3 +714,15 @@
     font-size: 1.55rem;
     white-space: nowrap;
 }
+
+/* Individual mount history and one-off training stay inside the scrollable detail area. */
+.pm-story { border-bottom: .1rem solid rgba(187,151,87,.4); padding: .18rem .5rem .52rem; margin-bottom: .45rem; }
+.pm-history { font-size: 1.45rem; color: #e4c17c; line-height: 2.2rem; }
+.pm-character { font-size: 1.34rem; line-height: 2.05rem; color: #e1d3b5; margin: .2rem 0; overflow: hidden; }
+.pm-character b { font-weight: bold; }
+.pm-train {
+    float: right; min-width: 5.2rem; height: 2.35rem; line-height: 2.25rem;
+    margin: 0 .3rem .18rem .6rem; padding: 0 .75rem; text-align: center;
+    border: .1rem solid #976435; background: #492c1d; color: #f4cf83; cursor: pointer;
+}
+.pm-train:hover { border-color: #efb453; background: #704022; color: #ffdf8e; }

@@ -173,7 +173,7 @@ this.pale_mount_bite <- ::inherit("scripts/skills/skill", {
             id = 10,
             type = "text",
             icon = "ui/icons/regular_damage.png",
-            text = "造成 [color=" + ::Const.UI.Color.DamageValue + "]" + bounds.Min + " - " + bounds.Max + "[/color] 点伤害（护甲伤害 70%，穿甲 25%）"
+            text = "造成 [color=" + ::Const.UI.Color.DamageValue + "]" + bounds.Min + " - " + bounds.Max + "[/color] 点伤害（护甲伤害 70%，穿甲 " + (::PaleSovereign.Mounts.Traits.of(this.getRider(),"wolf_rabid_fangs")?"31%":"25%") + "）"
         });
         ret.push({
             id = 11,
@@ -240,6 +240,13 @@ this.pale_mount_bite <- ::inherit("scripts/skills/skill", {
         _properties.DamageRegularMin += bounds.Min;
         _properties.DamageRegularMax += bounds.Max;
         _properties.DamageArmorMult *= 0.7;
+        local tr=::PaleSovereign.Mounts.Traits, a=this.getRider();
+        if (tr.of(a,"wolf_pack_bond") && tr.withPack(a)) _properties.DamageTotalMult*=1.08;
+        if (tr.of(a,"wolf_rabid_fangs"))
+        {
+            _properties.DamageDirectAdd+=0.06;
+            if (_targetEntity!=null && (tr.bleeding(_targetEntity) || _targetEntity.getSkills().hasSkill("effects.pale_mounted_bleed"))) _properties.DamageTotalMult*=1.06;
+        }
 
         local state = this.getState();
         if (state != null && state.Mount.ID == "tamed_direwolf" && _targetEntity != null && !::MSU.isNull(_targetEntity))

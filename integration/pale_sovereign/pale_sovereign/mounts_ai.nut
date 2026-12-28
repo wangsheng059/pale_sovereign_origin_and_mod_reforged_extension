@@ -846,7 +846,7 @@ AI.estimateChargeOutcome <- function( _actor, _state, _plan )
         local splitRes = M.split({
             HP = M.floor(ramRiderHP),
             Wear = M.floor(ramWear),
-            Share = M.shareOf(tState.Family.ID, tState.Rider, tState.Record.Mount),
+            Share = M.shareOf(tState.Family.ID, tState.Rider, tState.Record.Mount,tState.Record),
             Durability = tState.Record.Dur,
             Saddle = tState.Record.ArmorVal,
             Direct = 0.2,
@@ -1131,7 +1131,7 @@ AI.scoreChargePlan <- function( _behavior, _actor, _plan, _stepAP, _stepFat, _ro
 
     // Landing bogging & encirclement evaluation via P1 M.bog().
     local hasCombat = M.hasPerk(_actor, "Combat");
-    local bogInfo = M.bog(family.Reach, adjEnemies, state.Mount.BogTolerance, hasCombat);
+    local bogInfo = M.bog(family.Reach, adjEnemies, state.Mount.BogTolerance, hasCombat,state.Record);
     local durPct = state.Record.DurMax > 0 ? (state.Record.Dur * 1.0 / state.Record.DurMax) : 1.0;
     local pullRule = M.pullRule(state);
     local lowMountDur = state.Record.Dur * 100 < pullRule.Threshold * state.Record.DurMax;
@@ -2524,7 +2524,7 @@ AI.findBestSlayMountOption <- function( _behavior, _actor, _role, _masterCtx, _b
         local slaySplit = M.split({
             HP = rawHP,
             Wear = rawWear,
-            Share = M.shareOf(fState.Family.ID, fState.Rider, fState.Record.Mount),
+            Share = M.shareOf(fState.Family.ID, fState.Rider, fState.Record.Mount,fState.Record),
             Durability = fState.Record.Dur,
             Saddle = fState.Record.ArmorVal,
             Direct = direct,
@@ -2776,7 +2776,7 @@ AI.findBestPositioningOption <- function( _behavior, _actor, _role, _masterCtx, 
             // 站着就射得到人：一回合能射两箭时先射，再用剩下的行动点撤（findArcherRetreat）。
             // 只射得出一箭时，驰射的伤害加成要抵得过移动后扣掉的命中，才值得先跑位
             local standing = !state.Turn.Moved && _baseline != null && _baseline.BestSkill != null && _baseline.BestSkill.isRanged() && _baseline.HitChance >= 25;
-            if (standing && (curAP >= shotAP * 2 || (_baseline.HitChance + state.Family.Jolt - M.StillJolt) * (1.0 + M.RunningShotDamage * 0.01) <= _baseline.HitChance || !M.isRunningShotWeapon(_actor.getMainhandItem())))
+            if (standing && (curAP >= shotAP * 2 || (_baseline.HitChance + M.Traits.jolt(state.Record,state.Family,true,S.Flight.isAirborne(_actor)) - M.Traits.jolt(state.Record,state.Family,false)) * (1.0 + M.RunningShotDamage * 0.01) <= _baseline.HitChance || !M.isRunningShotWeapon(_actor.getMainhandItem())))
                 return null;
             local foesNow = this.profileFoes(_behavior, _actor, _role), harmHere = this.getArcherHarm(_actor, foesNow, origin);
             if (shotAP <= 6)

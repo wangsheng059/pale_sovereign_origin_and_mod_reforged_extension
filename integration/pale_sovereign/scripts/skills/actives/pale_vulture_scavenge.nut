@@ -215,6 +215,8 @@ this.pale_vulture_scavenge <- ::inherit("scripts/skills/skill", {
         if (M.isMounted(_user))
         {
             local mState = M.getState(_user);
+            local tr=::PaleSovereign.Mounts.Traits;
+            if (tr.hasTrait(mState.Record,"vulture_carrion_nose")) tr.fatigue(_user,-5);
             local before = mState.Record.Dur;
             mState.Record.Dur = ::Math.min(mState.Record.DurMax, before + heal);
             gained = mState.Record.Dur - before;

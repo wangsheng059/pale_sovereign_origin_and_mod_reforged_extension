@@ -2125,6 +2125,7 @@ mod.hook("scripts/states/tactical_state", function(q)
             return;
         local result = ::Tactical.Entities.getCombatResult();
         local victory = result == ::Const.Tactical.CombatResult.EnemyDestroyed || result == ::Const.Tactical.CombatResult.EnemyRetreated;
+        if (victory && !("FH" in S && "inContest" in S.FH && S.FH.inContest())) C.creditMountVictories();
         try { C.settlePendingLosses(victory); }
         catch (e) { ::logError("[亡灵主宰·骑兵] 棺椁自备坐骑战后结算失败：" + e); }
     };
@@ -2144,6 +2145,41 @@ mod.hook("scripts/states/world_state", function(q)
 // ───────────────────────── Unified Daily Undead Embalming (§4.5) ─────────────────────────
 // Shared candidate queue and ratio function for permanent undead brothers + ALL undead mounts + attached bone-repair armor.
 // Note: Embalmer follower Lv 3 == Rank 2 in the 6-level/3-rank retinue curve (company.nut:172, followers.nut:95, context.md:205).
+C.creditMountVictories <- function()
+{
+    if (M.Battle==null || "CoffinWins" in M.Battle || this.BattleStates.len()==0) return;
+    M.Battle.CoffinWins <- true;
+    foreach (item in this.collectCoffinItems())
+    {
+        local key=this.getCoffinKey(item);
+        if (!(key in this.BattleStates)) continue;
+        local deploy=this.BattleStates[key];
+        if (deploy.Dismounted || deploy.Destroyed || deploy.Dur<=0) continue;
+        local data=this.readData(item), slot=resolveTargetSlotKey(data,"active");
+        if (slot==null || data[slot]=="") continue;
+        local rec=M.unpack(data[slot]);
+        if (!M.isKnown(rec) || !(rec.UID in M.Battle.Ledger)) continue;
+        local entry=M.Battle.Ledger[rec.UID], st=entry.State;
+        if (st==null || !("IsCoffinPet" in st) || !st.IsCoffinPet || st.CoffinKey!=key || entry.RiderDead ||
+            st.Destroyed || st.Dismounted || st.Record.Dur<=0 || rec.Dur<=0 || rec.Wreck) continue;
+        if (M.Traits.win(rec))
+        {
+            M.Traits.logVeteran(item.getName(),rec);
+            local scaled=this.scaledDurMax(rec.Mount,rec);
+            st.Record.Dur=M.rescale(st.Record.Dur,st.Record.DurMax,scaled).tointeger();
+            st.Record.DurMax=scaled;
+            st.Record.Traits=rec.Traits;
+            st.DeployedRawDur=M.rescale(st.DeployedRawDur,st.DeployedRawMax,rec.DurMax).tointeger();
+            st.DeployedRawMax=rec.DurMax;
+            st.DeployedScaledDur=M.rescale(st.DeployedScaledDur,st.DeployedScaledMax,scaled).tointeger();
+            st.DeployedScaledMax=scaled;
+        }
+        st.Record.Victories=rec.Victories;
+        data[slot]=M.pack(rec);
+        this.writeData(item,data);
+    }
+};
+
 C.getUndeadRepairRatio <- function()
 {
     local baseRatio = ("ambitionDone" in S && S.ambitionDone("ranks_of_dead")) ? 0.35 : 0.30;
@@ -2322,7 +2358,7 @@ C.repairAllUndead <- function( _free = false, _today = null )
             local rec = cand.Record;
             if (cand.MountNeeds)
             {
-                local gain = ::Math.max(1, M.floor(rec.DurMax * ratio).tointeger());
+                local gain = ::Math.max(1, M.floor(rec.DurMax * M.Traits.healRatio(rec,ratio)).tointeger());
                 rec.Dur = ::Math.min(rec.DurMax, rec.Dur + gain).tointeger();
                 rec.CareDay = day;
                 M.Pets.markCaredToday(rec.UID, day);

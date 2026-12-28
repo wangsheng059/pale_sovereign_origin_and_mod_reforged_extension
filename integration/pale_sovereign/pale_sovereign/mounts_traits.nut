@@ -372,7 +372,7 @@ T.rows <- function(rec)
         local train=rec.Trained ? 0 : (d.Train==(dead?2:1)?d.Train:0);
         local suffix=train==1?"（可调训）":(train==2?"（可重塑）":"");
         local color=d.Polarity==0?::Const.UI.Color.PositiveValue:(d.Polarity==1?"#d8a848": ::Const.UI.Color.NegativeValue);
-        out.push({key=key,name=this.name(rec,key),color=color,text=text+suffix,train=train});
+        out.push({key=key,name=this.name(rec,key),color=color,polarity=d.Polarity,text=text+suffix,train=train});
     }
     return out;
 };
@@ -388,4 +388,129 @@ T.appendTooltip <- function(rec,ret)
         ret.push({ id=505, type="text",icon="ui/icons/special.png",text="[color="+row.color+"]【"+row.name+"】[/color]"+row.text });
     if ("Victories" in rec && rec.Source!="enemy" && rec.Source!="raised_temp" && rec.Source!="spectral_recondense")
         ret.push({ id=506,type="text",icon="ui/icons/kills.png",text=this.history(rec) });
+};
+
+T.healRatio <- function(rec,ratio)
+{
+    local balm=M.Mounts[rec.Mount].Undead?this.sumStat(rec,"Balm"):0;
+    return (ratio+balm*0.01)*(100+this.sumStat(rec,"Repair"))*0.01;
+};
+T.logVeteran <- function(owner,rec)
+{
+    local msg=owner+"的"+M.nameOf(rec)+"随军赢得了 15 场战斗，领悟了【老战骑】。";
+    ::logInfo("[PaleSovereign] "+msg);
+    if (::Tactical!=null && ::Tactical.isActive()) ::Tactical.EventLog.log(msg);
+};
+
+// Re-resolve the physical owner at the instant a transaction commits. Never trust
+// a displayed row, price, copied mount or the current sort order in the UI.
+T.owned <- function(uid)
+{
+    if (typeof uid!="string" || uid=="") return null;
+    local found=null;
+    foreach (bro in ::World.getPlayerRoster().getAll())
+    {
+        local r=M.getBoundRecord(bro);
+        if (r==null || r.UID!=uid) continue;
+        if (found!=null) return null;
+        found={Record=r,Bro=bro,Item=null,Slot=""};
+    }
+    foreach (entry in M.Content.stashMountItems())
+    {
+        if (entry.Record.UID!=uid) continue;
+        if (found!=null) return null;
+        found={Record=entry.Record,Bro=null,Item=entry.Item,Slot=""};
+    }
+    if ("Coffins" in M) foreach (it in M.Coffins.collectCoffinItems())
+    {
+        local data=M.Coffins.readData(it);
+        foreach (slot in ["LichRec","SelfRec","NativeRec"]) if (data[slot]!="")
+        {
+            local r=M.unpack(data[slot]);
+            if (r==null || r.UID!=uid) continue;
+            if (found!=null) return null;
+            found={Record=r,Bro=null,Item=it,Slot=slot};
+        }
+    }
+    return found;
+};
+T.writeOwned <- function(owner,rec)
+{
+    if (owner.Bro!=null) M.updateBoundRecord(owner.Bro,rec);
+    else if (owner.Slot=="") owner.Item.setRecord(rec);
+    else
+    {
+        local data=M.Coffins.readData(owner.Item), old=M.unpack(data[owner.Slot]);
+        if (old==null || old.UID!=rec.UID) throw "mount moved";
+        data[owner.Slot]=M.pack(rec);
+        M.Coffins.writeData(owner.Item,data);
+    }
+};
+T.station <- function()
+{
+    local town=::World.State.getCurrentTown();
+    if (town!=null && !::MSU.isNull(town)) return town;
+    local here=::World.State.getPlayer().getTile();
+    foreach (s in ::World.EntityManager.getSettlements())
+        if (s!=null && !::MSU.isNull(s) && s.isAlive() && s.getTile().ID==here.ID) return s;
+    return null;
+};
+T.hasHandler <- function()
+{
+    if (S.isActive() && S.hasCraft("groom")) return true;
+    local ids=["background.houndmaster","background.companions_beastmaster","background.groom"];
+    if ("LivingCraftByKey" in S && "groom" in S.LivingCraftByKey) ids.extend(S.LivingCraftByKey.groom.Backgrounds);
+    foreach (b in ::World.getPlayerRoster().getAll())
+    {
+        if (b==null || !b.isAlive() || b.getFlags().has("undead") || b.getFlags().has("PaleSoulbound")) continue;
+        local bg=b.getBackground();
+        if (bg!=null && ids.find(bg.getID())!=null) return true;
+    }
+    return false;
+};
+T.trainingBlock <- function(dead)
+{
+    local town=this.station();
+    if (dead)
+    {
+        if (!S.isActive()) return "只有亡灵主宰能在魂炉中重塑坐骑。";
+        if (S.followerLevel("embalmer")>=3 || (town!=null && M.Content.castleTierOf(town)>=2)) return "";
+        return "请停驻在至少 2 级的亡灵古堡，或带上至少 3 级的防腐师。";
+    }
+    if (this.hasHandler() || (town!=null && town.isAlliedWithPlayer() && (town.getSize()>=3 || town.isMilitary()))) return "";
+    return "请停驻在友好的大型城镇或军事城堡，或让马夫、驯犬师或驯兽师随军。";
+};
+T.tuition <- function(rec)
+{
+    local def=M.Mounts[rec.Mount], reserve=def.Undead?2*def.Tier:0, money=(def.Undead?250:300)*def.Tier;
+    return {money=money,reserve=reserve,label=""+money+" 克朗"+(reserve>0?"、"+reserve+" 点防腐尸骸":"")};
+};
+T.train <- function(uid,key)
+{
+    local owner=this.owned(uid);
+    if (owner==null) return {ok=false,error="找不到这匹坐骑，请刷新整备页。"};
+    local rec=owner.Record, dead=M.Mounts[rec.Mount].Undead;
+    if (rec.Trained) return {ok=false,error="这匹坐骑已完成过一次调训或重塑。"};
+    if (rec.Wreck || rec.Dur<=0) return {ok=false,error="先修复坐骑残骸。"};
+    if (typeof key!="string" || !(key in this.Registry) || this.Registry[key].Train!=(dead?2:1) ||
+        this.Registry[key].Polarity!=2 || !this.hasTrait(rec,key)) return {ok=false,error="这项特性不能通过调训或重塑祛除。"};
+    local block=this.trainingBlock(dead);
+    if (block!="") return {ok=false,error=block};
+    local fee=this.tuition(rec), updated=M.cloneRecord(rec);
+    if (!this.remove(updated,key)) return {ok=false,error="特性已经发生变化。"};
+    updated.Trained=true;
+    if (!M.Content.payCost(fee.reserve,fee.money,[])) return {ok=false,error="所需资源不足，需要 "+fee.label+"。"};
+    try
+    {
+        this.writeOwned(owner,updated);
+        local check=this.owned(uid);
+        if (check==null || !check.Record.Trained || check.Record.Traits!=updated.Traits) throw "mount training readback failed";
+    }
+    catch(e)
+    {
+        M.Content.refundCost(fee.reserve,fee.money,[]);
+        this.writeOwned(owner,rec);
+        return {ok=false,error="整备中断，费用和原特性已恢复。"};
+    }
+    return {ok=true,message=M.nameOf(updated)+"完成"+(dead?"魂炉重塑":"调训")+"，祛除了【"+this.name(rec,key)+"】，花费 "+fee.label+"。"};
 };

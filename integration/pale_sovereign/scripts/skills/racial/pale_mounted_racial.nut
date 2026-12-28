@@ -76,18 +76,19 @@ this.pale_mounted_racial <- ::inherit("scripts/skills/skill", {
         line("ui/icons/rf_reach.png", "主手近战触及 " + ::MSU.Text.colorPositive("+" + this.m.AppliedReach));
         if (state.Enemies >= 2 && this.m.AppliedDefense != 0 || this.m.AppliedDefense > 0)
             line("ui/icons/melee_defense.png", (state.Enemies >= 2 ? "陷阵（" + state.Enemies + " 邻敌）：近战防御 " : "近战防御 ") + (this.m.AppliedDefense > 0 ? ::MSU.Text.colorPositive("+" + this.m.AppliedDefense) : ::MSU.Text.colorNegative("" + this.m.AppliedDefense)));
-        line("ui/icons/ranged_defense.png", "远程防御 " + ::MSU.Text.colorNegative("-10") + "，移动仅耗坐骑疲劳（骑手 0 耗）");
+        line("ui/icons/ranged_defense.png", "远程防御 " + ::MSU.Text.colorNegative(""+(-10+M.Traits.sumStat(record,"RangeDef"))) + "，移动仅耗坐骑疲劳（骑手 0 耗）");
+        M.Traits.appendTooltip(record,ret);
         local loadWeight = M.getLoadWeight(actor);
-        local initDelta = state.Family.Initiative + (armor == null ? 0 : armor.Initiative);
+        local initDelta = state.Family.Initiative + (armor == null ? 0 : armor.Initiative)+M.Traits.initiative(record,armor);
         line("ui/icons/fatigue.png", "坐骑疲劳恢复 " + ::MSU.Text.colorPositive("" + state.MountFatRec) + "/回合（总负重 " + loadWeight + "；使用「深呼吸」时人马疲劳同减半）");
         if (initDelta != 0)
             line("ui/icons/initiative.png", "主动值 " + (initDelta > 0 ? ::MSU.Text.colorPositive("+" + initDelta) : ::MSU.Text.colorNegative("" + initDelta)));
         line("ui/icons/action_points.png", "武器技能 " + ::MSU.Text.colorNegative("+1") + " 行动点" + (M.hasPerk(actor, "Combat") ? "（骑战免主手近战）" : "") + (state.Family.RangedTaxFree ? "（远程免除）" : (M.hasPerk(actor, "Archery") ? "（骑射免主手远程）" : "")));
         if (M.hasPerk(actor, "Archery"))
             line("ui/icons/ranged_skill.png", "远程命中 " + ::MSU.Text.colorPositive("+" + M.ArcheryHit) + "%（骑射）");
-        line("ui/icons/ranged_skill.png", "骑乘远程命中 " + ::MSU.Text.colorNegative("" + M.StillJolt) + "%，本回合移动后改为 " + ::MSU.Text.colorNegative("" + state.Family.Jolt) + "%");
+        line("ui/icons/ranged_skill.png", "骑乘远程命中 " + ::MSU.Text.colorNegative("" + M.Traits.jolt(record,state.Family,false)) + "%，本回合移动后改为 " + ::MSU.Text.colorNegative("" + M.Traits.jolt(record,state.Family,true,::PaleSovereign.Flight.isAirborne(actor))) + "%");
         line("ui/icons/fatigue.png", "主手远程攻击疲劳消耗 " + ::MSU.Text.colorNegative("+" + M.ShotFatigue + "%"));
-        line("ui/icons/health.png", "身体物理伤害 " + ::MSU.Text.colorPositive("" + M.shareOf(state.Family.ID, state.Rider, state.Record.Mount) + "%") + " 由坐骑分担");
+        line("ui/icons/health.png", "身体物理伤害 " + ::MSU.Text.colorPositive("" + M.shareOf(state.Family.ID, state.Rider, state.Record.Mount,state.Record) + "%") + " 由坐骑分担");
         local pull = M.pullRule(state);
         line("ui/icons/special.png", "遭钩拉/击退：耐久 ≥ " + pull.Threshold + "% 稳住并损 " + pull.Loss + " 耐久，否则坠马");
         foreach (text in state.Mount.TraitText)
@@ -169,6 +170,7 @@ this.pale_mounted_racial <- ::inherit("scripts/skills/skill", {
         M.refreshMountFatigue(actor);
         local armor = M.getArmorDef(state);
         _properties.Initiative += state.Family.Initiative + (armor == null ? 0 : armor.Initiative);
+        M.Traits.rider(actor,state,_properties,armor);
         if (state.Rider == "spectral")
             _properties.IsImmuneToKnockBackAndGrab = true;
     }
@@ -216,8 +218,15 @@ this.pale_mounted_racial <- ::inherit("scripts/skills/skill", {
             state.Turn.Disengaged = true;
     }
 
+    function onBeforeDamageReceived(_attacker,_skill,_hitInfo,_properties)
+    {
+        local st=this.getRide();
+        if (st!=null) ::PaleSovereign.Mounts.Traits.statusDamage(st.Record,_skill,_properties);
+    }
+
     function onTargetHit( _skill, _targetEntity, _bodyPart, _damageInflictedHitpoints, _damageInflictedArmor )
     {
+        ::PaleSovereign.Mounts.Traits.onHit(this.getRider(),_skill,_targetEntity);
         local charge = ::PaleSovereign.Mounts.Battle.Charge;
         if (charge != null && charge.Phase == "weapon" && ::MSU.isEqual(charge.Rider, this.getRider()) && ::MSU.isEqual(charge.Target, _targetEntity))
             charge.WeaponHit = true;

@@ -535,6 +535,19 @@
         return '<div class="pm-cmp' + (next ? " is-two" : "") + (shown > 10 ? " is-flight-cmp" : (shown > 9 ? " is-size-cmp" : "")) + '">' + rowsHtml + "<p>" + (next ? "左边是现在，右边是换后" : "") + "</p></div>";
     }
 
+    function individualInfo(rec) {
+        if (!rec || !rec.individualTraits) return "";
+        var out = '<div class="pm-story"><div class="pm-history">个体特性　' + esc(rec.history) + '</div>';
+        if (!rec.individualTraits.length) out += '<div class="pm-character">尚无个体特性</div>';
+        for (var i = 0; i < rec.individualTraits.length; ++i) {
+            var d = rec.individualTraits[i], label = d.train === 2 ? "魂炉重塑" : "调训";
+            out += '<div class="pm-character">';
+            if (d.train && !rec.wreck) out += '<div class="pm-train" data-train="' + esc(d.key) + '" data-tip="' +
+                esc(label + "祛除「" + d.name + "」，花费 " + rec.trainingCost + "。每匹限一次，祛除后不补抽。") + '">' + label + '</div>';
+            out += '<b style="color:' + (["#95e8a6", "#e7bb67", "#ff9180"][d.polarity] || "#ead7a9") + '">【' + esc(d.name) + '】</b>' + esc(d.text) + '</div>';
+        }
+        return out + "</div>";
+    }
     function mountDescOf(ui, rec) {
         return !rec ? "" : (rec.description || (ui.snapshot && ui.snapshot.mountCatalog && ui.snapshot.mountCatalog[rec.mountID] ? ui.snapshot.mountCatalog[rec.mountID].description : "") || "");
     }
@@ -570,6 +583,21 @@
     P.fillPaleMountsCard = function (ui, d) {
         var self = this, html = '<div class="pm-show"><div class="pale-m-card"><div class="pale-m-head"><div class="pale-m-portrait">' + d.face + '</div></div></div></div><div class="pm-who"><b>' + esc(d.name) + "</b><s>" + d.sub + "</s>" + (d.slots || "") + "</div>" + d.table + '<div class="pm-about">' + d.about + '</div><div class="pm-pickbar"></div><div class="pm-picks"></div><div class="pm-acts"></div>';
         ui.card.html(html);
+        if (d.rec) {
+            var holder = ui.card.find(".pm-notes");
+            holder.prepend(individualInfo(d.rec));
+            holder.find(".pm-train").on("click", function () {
+                var key = $(this).attr("data-train"), rec = d.rec, opt;
+                for (var j = 0; j < rec.individualTraits.length; ++j)
+                    if (rec.individualTraits[j].key === key) opt = rec.individualTraits[j];
+                if (!opt || !opt.train || ui.applying) return;
+                if (dirty(ui)) { self.sayPaleMounts(ui, "请先确定或撤销整备改动。", true); return; }
+                self.armPaleMounts(ui, "train|" + rec.uid + "|" + key, "花费 " + rec.trainingCost +
+                    " 祛除「" + opt.name + "」，每匹限一次。再点一次确认。", function () {
+                        self.runPaleMounts(ui, "onPaleMountsTrain", { uid: rec.uid, key: key, epoch: ui.snapshot.epoch });
+                    });
+            });
+        }
         if (d.rec || d.portrait) this.mpShowcase(ui.card.find(".pale-m-card"), ui.snapshot, d.rec, d.armor, d.rides, d.portrait, !!d.spectral, d.hand, d.lift, d.pose, ui);
         ui.card.find(".pm-slot").on("click", function () {
             if ($(this).hasClass("is-off")) return;
@@ -625,7 +653,7 @@
     function mountPicks(ui, r) {
         var m = ui.m, out = [], fit = m.fit[r.key];
         function add(uid) {
-            var rec = m.mounts[uid].rec, holder = m.riderOf[uid], mDesc = mountDescOf(ui, rec), hTip = holder && uid !== fit.uid ? m.byKey[holder].who.name + "骑着，换过来以后对方改为步战" : "";
+            var rec = m.mounts[uid].rec, holder = m.riderOf[uid], mDesc = (rec.traitTags ? rec.traitTags + "\n" : "") + mountDescOf(ui, rec), hTip = holder && uid !== fit.uid ? m.byKey[holder].who.name + "骑着，换过来以后对方改为步战" : "";
             out.push({ id: uid, icon: pic(rec.icon, rec.wreck ? "is-dead" : ""), name: rec.name, sub: (rec.variantName ? rec.variantName + " · " : "") + RANK[rec.tier] + " · " + rec.dur + "/" + rec.durMax, rank: rec.tier * 1000 + rec.durMax, on: uid === fit.uid,
                 foot: uid === fit.uid ? (uid === ui.now.fit[r.key].uid ? "现在骑着" : "换成它") : holder ? short(m.byKey[holder].who.name) + "骑着" : "仓库", tip: hTip && mDesc ? hTip + "\n" + mDesc : (hTip || mDesc), taken: holder && uid !== fit.uid,
                 block: uid === fit.uid ? "" : rideBlock(r, rec), go: function () { giveMount(ui, r.key, uid); } });

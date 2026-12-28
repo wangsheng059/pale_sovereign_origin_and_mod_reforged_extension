@@ -101,6 +101,7 @@
 {
     ::include("pale_sovereign/mounts");
     ::include("pale_sovereign/mounts_traits");
+    ::include("pale_sovereign/mounts_trait_combat");
     ::PaleSovereign.Mounts.registerPerks();
     ::include("pale_sovereign/flight");
 });

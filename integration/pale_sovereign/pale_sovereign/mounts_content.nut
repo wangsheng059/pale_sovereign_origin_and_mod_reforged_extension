@@ -1082,6 +1082,7 @@ M.on("rider.dismounted", function( _context )
 mod.hook("scripts/skills/effects/pale_tier_status", function(q)
 {
     q.m.VenomRound <- -1;
+    q.m.StrongVenom <- false;
 
     q.configure = @(__original) function( _kind )
     {
@@ -1151,7 +1152,7 @@ mod.hook("scripts/skills/effects/pale_tier_status", function(q)
                 _properties.MeleeSkill -= 10;
                 break;
             case "mount_serpent_venom":
-                _properties.Initiative -= 15;
+                _properties.Initiative -= this.m.StrongVenom?19:15;
                 break;
         }
     };
@@ -1193,7 +1194,7 @@ mod.hook("scripts/skills/effects/pale_tier_status", function(q)
         if (actor == null || !actor.isAlive() || actor.isDying() || actor.getCurrentProperties().IsImmuneToPoison)
             return;
         local hit = clone ::Const.Tactical.HitInfo;
-        hit.DamageRegular = 10;
+        hit.DamageRegular = this.m.StrongVenom?12:10;
         hit.DamageArmor = 0;
         hit.DamageDirect = 1.0;
         hit.DamageFatigue = 0;
@@ -1232,16 +1233,26 @@ mod.hook("scripts/skills/effects/pale_tier_status", function(q)
     };
 });
 
-MC.applyMountStatus <- function( _target, _kind )
+MC.applyMountStatus <- function( _target, _kind, strong=false )
 {
     _target = this.unwrap(_target);
     if (_target == null || !_target.isAlive() || _target.isDying())
         return false;
     local skills = _target.getSkills();
     local id = "effects.pale_" + (_kind == "mount_holy_dive" ? "mount_holy_charge" : _kind) + "_status";
+    local function enhance(eff)
+    {
+        if (strong && _kind=="mount_serpent_venom")
+        {
+            eff.m.StrongVenom=true;
+            eff.m.Description="巨蛇的鼓毒囊使毒性增强。每回合结束或等待时受到 12 点无视护甲的毒伤，主动值 −19。";
+        }
+    }
     local existing = skills.getSkillByID(id);
     if (existing != null)
     {
+        enhance(existing);
+        if (strong) skills.update();
         if (_kind == "mount_holy_dive" && existing.m.Kind == "mount_holy_charge")
         {
             existing.configure(_kind);
@@ -1252,6 +1263,7 @@ MC.applyMountStatus <- function( _target, _kind )
     }
     local eff = ::new("scripts/skills/effects/pale_tier_status");
     eff.configure(_kind);
+    enhance(eff);
     skills.add(eff);
     return true;
 };
@@ -1602,7 +1614,7 @@ mod.hook("scripts/entity/tactical/actor", function(q)
         if (!shell && state.Riding && state.Family.ID == "spider" && actualDmg > 0
             && !this.getCurrentProperties().IsImmuneToFire && MC.isFireDamageHit(_skill, _hitInfo))
         {
-            local loss = ::Math.min(state.Record.Dur, 5);
+            local loss = ::Math.min(state.Record.Dur, M.Traits.hasTrait(state.Record,"spider_dry_shell")?8:5);
             if (loss > 0)
             {
                 state.Record.Dur -= loss;
@@ -3139,13 +3151,14 @@ MC.repairWreckMount <- function( _mountUID )
         return "修复所需材料或克朗不足。";
 
     rec.Wreck = false;
+    local scar=M.Traits.scar(rec);
     rec.OwnershipState <- "saddled";
     rec.Dur = ::Math.max(1, M.floor(rec.DurMax * 0.50).tointeger());
     rec.FactoryGiven = true;
     item.setRecord(rec);
     S.followerAwardXP("embalmer", 2);
     ::World.State.updateTopbarAssets();
-    return "断骨接续、魂火重燃，【" + M.Mounts[rec.Mount].Name + "】已修复至 50% 耐久（" + rec.Dur + " / " + rec.DurMax + "），可重新绑定出战。";
+    return "断骨接续、魂火重燃，【" + M.Mounts[rec.Mount].Name + "】已修复至 50% 耐久（" + rec.Dur + " / " + rec.DurMax + "），可重新绑定出战。" + (scar?"断骨包上了铁箍，留下了【铁箍骨】。":"");
 };
 
 // Perform Camp Bone-Binding (Soul-Burn or Salt-Seal) on a stash or bound living mount (§5.2).
@@ -3837,7 +3850,7 @@ MC.completeMountForgeSlot <- function( _town, _slot, _job )
         local outDef = M.Mounts[recipe.Output];
         local reused = this.claimMatchingOwnedFactoryArmor(oldMountRec, oldArmor, outDef.FactoryArmor);
         local upgrade=oldRecSnap!=null && M.Mounts[oldRecSnap.Mount].Family==outDef.Family && (typeof packedMount2!="string" || packedMount2=="");
-    local newRec = upgrade ? M.deriveMount(oldRecSnap,recipe.Output,"upgrade",this.castleTierOf(_town))
+    local newRec = upgrade ? M.deriveMount(oldRecSnap,recipe.Output,"forge",this.castleTierOf(_town))
         : M.newRecord(recipe.Output, { FactoryGiven = true, Source = "forge", ForgeTier=this.castleTierOf(_town) });
         if (reused != null)
         {

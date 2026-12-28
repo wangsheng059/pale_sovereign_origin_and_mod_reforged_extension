@@ -312,19 +312,18 @@ M.getShotJolt = function( _state )
     {
         local rider = F.findRiderOfMountState(_state);
         if (rider != null && F.isAirborne(rider))
-            return -15;
+            return this.Traits.jolt(_state.Record,_state.Family,true,true);
     }
     return jolt;
 };
 
 local origCalcStepMountFat = M.calcStepMountFatigue;
-M.calcStepMountFatigue = function( _actor, _tile, _levelDifference = 0 )
+M.calcStepMountFatigue = function( _actor, _tile, _levelDifference = 0, details=null )
 {
     if (F.InBackfillSteps)
         return 0;
-    if (F.isAirborne(_actor))
-        return 3;
-    return origCalcStepMountFat.call(this, _actor, _tile, _levelDifference);
+    local raw=F.isAirborne(_actor)?3:origCalcStepMountFat.call(this, _actor, _tile, _levelDifference);
+    return this.Traits.step(_actor,this.getState(_actor),_tile,raw,details);
 };
 
 // Same-layer countAdjacentEnemies: isolates airborne riders from ground bogging & ground wheel-about lock.

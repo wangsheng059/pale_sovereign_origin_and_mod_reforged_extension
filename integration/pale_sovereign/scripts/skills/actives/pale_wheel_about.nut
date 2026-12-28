@@ -80,7 +80,7 @@ this.pale_wheel_about <- ::inherit("scripts/skills/skill", {
     function getMountFatigueCost()
     {
         local M = ::PaleSovereign.Mounts;
-        return this.isLight() ? M.MountFatWheelLight : M.MountFatWheelHeavy;
+        return (this.isLight() ? M.MountFatWheelLight : M.MountFatWheelHeavy)+M.Traits.costDelta(this.getRider(),"Wheel");
     }
 
     function getMaxRange()

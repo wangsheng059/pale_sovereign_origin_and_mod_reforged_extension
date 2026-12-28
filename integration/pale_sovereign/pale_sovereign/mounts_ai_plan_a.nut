@@ -452,7 +452,7 @@ P.targetFactor <- function( actor, target, skill )
             value -= 0.12;
         if (F.isAirborne(target))
         {
-            local margin = d - (state.Record.DurMax * 35 / 100);
+            local margin = d - (state.Record.DurMax * M.Traits.wingPct(state.Record) / 100);
             if (margin > 0 && margin <= 10) value += 0.18;
         }
         if (d <= 12 && state.Record.ArmorVal <= 10) value += 0.16;

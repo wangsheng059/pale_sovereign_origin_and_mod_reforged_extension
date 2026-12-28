@@ -220,6 +220,7 @@ M.ramInput <- function( _actor, _state, _distance, _turned, _startled, _pincerTi
     local saddle = this.getArmorDef(_state), load = this.getLoadWeight(_actor);
     return this.collisionTarget({
         ChargeMode = S.Flight.isAirborne(_actor) ? "air" : "ground",
+        TraitRecord = _state.Record, TargetHpPct = _target==null ? 0.0 : _target.getHitpointsPct(),
         SoulImpact = bonus, MountID = _state.Mount.ID, AttackerMass = this.getEntityMass(_actor,load),
         Range = this.chargeRange(_state, _actor), SaddleWeight = saddle != null ? this.ArmorClasses[saddle.Class].MountFatPenalty : 0,
         Family = _state.Mount.Family, Tier = _state.Mount.Tier, Distance = _distance, WheelBonus = this.hasWheelBonus(_state),
@@ -578,6 +579,7 @@ M.arriveCharge <- function( _charge )
     if (!this.isChargerFit(_charge))
         return this.endCharge(_charge);
     // 踏入控制区：矛墙先反应
+    this.Traits.arrival(_charge,index);
     local stride = "soulStride" in S ? S.soulStride(rider) : null;
     if (stride != null)
     {
@@ -699,6 +701,7 @@ M.ramCharge <- function( _charge )
         local pDesc = _charge.Ram.PincerTier > 0 ? ("，" + this.PincerRules[_charge.Ram.PincerTier].Label + " +" + (_charge.Ram.PincerTier == 2 ? "50%" : "25%")) : "";
         this.log(rider, "冲撞" + ::Const.UI.getColorizedEntityName(target) + "，造成 [b]" + _charge.Ram.Total + "[/b] 点冲击（距离 " + _charge.Ram.Distance + "、坐骑 " + _charge.Ram.Tier + "、质量 " + _charge.Ram.Weight + "、冲速 " + _charge.Ram.Speed + (_charge.Ram.MassModPct >= 0 ? "" : "，" + this.collisionText(_charge.Ram.MassModPct)) + pDesc + "）");
         local hit = this.makeHit(_charge.Ram.Total, 0.2);
+        this.Traits.impact(_charge,hit);
         hit.Injuries = ::Const.Injury.BluntBody;
         hit.InjuryThresholdMult = 1.0;
         target.onDamageReceived(rider, _charge.Skill, hit);
@@ -955,6 +958,7 @@ M.endCharge <- function( _charge )
         local stride = S.soulStride(rider);
         if (stride != null) stride.m.StrideSteps = 0;
     }
+    this.Traits.finishCharge(_charge);
     this.emit("charge.end", { Charge = _charge });
     this.Battle.Charge = null;
     this.Battle.FreeMove = null;
@@ -1018,7 +1022,7 @@ M.getChargeWeaponHitchance <- function( _actor, _targetEntity, _plan = null )
             local ignores = this.ignoresMountReach(attack, _actor, _targetEntity);
             local originMountReach = ignores ? 0 : this.getMountedBonus(_actor).Reach;
             local hostilesAtLanding = this.countHostilesAround(_actor, landing);
-            local bogAtLanding = this.bog(state.Family.Reach, hostilesAtLanding, state.Mount.BogTolerance, this.hasPerk(_actor, "Combat"));
+            local bogAtLanding = this.bog(state.Family.Reach, hostilesAtLanding, state.Mount.BogTolerance, this.hasPerk(_actor, "Combat"),state.Record);
             local startled = ("Startled" in _plan) && _plan.Startled;
             local landingMountReach = ignores ? 0 : ::Math.max(0, bogAtLanding.Reach - (startled && bogAtLanding.Reach > 0 ? 1 : 0));
             propsUse.Reach += (landingMountReach - originMountReach);

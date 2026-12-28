@@ -76,7 +76,7 @@ F.estimate <- function( _skill, _target )
         if (mult > 1.0)
         {
             // 纯火焰整份 ×1.5 烧坐骑，鞍甲挡九成；带火的武器打击只多出那半份
-            local part = M.shareOf(state.Family.ID, state.Rider, state.Record.Mount) * 0.01, scorch = this.Burn * burns * part * mult;
+            local part = M.shareOf(state.Family.ID, state.Rider, state.Record.Mount,state.Record) * 0.01, scorch = this.Burn * burns * part * mult;
             local blocked = ::Math.minf(state.Record.ArmorVal, scorch * 0.9);
             loss += scorch - blocked + normal * share * part * (mult - 1.0);
             out.Extra += blocked * this.ArmorWorth;

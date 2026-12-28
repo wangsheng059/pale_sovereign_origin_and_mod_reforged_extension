@@ -101,7 +101,7 @@ this.pale_mount_web <- ::inherit("scripts/skills/skill", {
 
     function getMountFatigueCost()
     {
-        return ::PaleSovereign.Mounts.MountFatWeb;
+        return ::PaleSovereign.Mounts.MountFatWeb + ::PaleSovereign.Mounts.Traits.costDelta(this.getRider(),"Net");
     }
 
     function getBlockReason()
@@ -247,6 +247,7 @@ this.pale_mount_web <- ::inherit("scripts/skills/skill", {
         skills.add(::new("scripts/skills/effects/web_effect"));
 
         local breakFree = ::new("scripts/skills/actives/break_free_skill");
+        if (::PaleSovereign.Mounts.Traits.of(_user,"spider_sticky_silk")) breakFree.m.FatigueCost+=5;
         breakFree.m.Icon = "skills/active_113.png";
         breakFree.m.IconDisabled = "skills/active_113_sw.png";
         breakFree.m.Overlay = "active_113";

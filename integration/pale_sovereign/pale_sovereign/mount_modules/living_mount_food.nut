@@ -23,7 +23,7 @@ M.getLivingDailyFoodCost <- function()
 {
     local food = 0;
     foreach (uid, rec in this.collectMountsBy(false))
-        food += this.livingMountDailyFood(this.Mounts[rec.Mount]);
+        food += this.livingMountDailyFood(this.Mounts[rec.Mount])+this.Traits.sumStat(rec,"Food");
     return food;
 };
 

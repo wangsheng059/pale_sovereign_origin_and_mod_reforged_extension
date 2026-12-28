@@ -69,6 +69,7 @@ M.registerRider <- function( _actor )
     if (state.Family.StartlesHorses)
         this.Battle.HasStartler = true;
     this.trackMount(_actor, state);
+    this.Traits.refreshAura(_actor,state);
     foreach (rider in this.Battle.Riders)
         if (!::MSU.isNull(rider) && rider.getID() == id)
             return;
@@ -82,7 +83,11 @@ M.refreshRiders <- function()
         if (::MSU.isNull(rider) || !rider.isAlive() || rider.isDying() || !rider.isPlacedOnMap())
             continue;
         local state = this.getState(rider);
-        if (state != null && state.Riding && state.Enemies != this.countAdjacentEnemies(rider))
+        if (state==null || !state.Riding) continue;
+        this.Traits.refreshAura(rider,state);
+        local traits=this.Traits.index(state.Record).Has;
+        if (state.Enemies!=this.countAdjacentEnemies(rider) || "wolf_pack_bond" in traits ||
+            "hyena_blood_laugh" in traits || (state.Family.IsHorse && this.Battle.HasStartler))
             rider.getSkills().update();
     }
 };
@@ -353,6 +358,7 @@ M.applyAttackModifiers <- function( _attacker, _skill, _target, _properties )
 
     if (!riding)
         return;
+    this.Traits.attack(_attacker,riderState,_skill,_target,attack,_properties);
     local turn = riderState.Turn, archery = this.hasPerk(_attacker, "Archery");
     if (attack.Ranged)
     {
@@ -647,7 +653,7 @@ M.applySplit <- function( _actor, _skill, _hitInfo )
     local flight = S.Flight.getState(_actor);
     if (flight != null && flight.SuppressDismountFall) return;
     local shell = this.giantShellIntact(state);
-    local fire = (state.Mount.FireLossMult > 1.0 || state.Mount.ID == "giant_spider" || state.Mount.ID == "undead_giant_spider")
+    local fire = (this.Traits.sumStat(state.Record,"Fire")!=0 || state.Mount.FireLossMult > 1.0 || state.Mount.ID == "giant_spider" || state.Mount.ID == "undead_giant_spider")
         && this.isFireHit(_skill, _hitInfo), physical = this.isPhysicalHit(_skill, _hitInfo);
     if (!physical && !fire) return;
     local hitpoints = _hitInfo.DamageInflictedHitpoints.tointeger(), wear = _hitInfo.DamageInflictedArmor.tointeger();
@@ -660,12 +666,13 @@ M.applySplit <- function( _actor, _skill, _hitInfo )
     if (absorbed && projectile == null) return;
     if (!physical)
         raw = { HP = this.getRawFire(_skill, _hitInfo), Wear = 0 };
+    local kind=physical?this.getHitKind(_skill,_actor):"normal";
     local result = this.split({
-        HP = hitpoints, Wear = wear, RawHP = raw.HP, RawWear = raw.Wear, Share = this.shareOf(state.Family.ID, state.Rider, record.Mount),
+        HP = hitpoints, Wear = wear, RawHP = raw.HP, RawWear = raw.Wear, Share = this.shareOf(state.Family.ID, state.Rider, record.Mount,record),
         AirborneProjectile = projectile,
         Durability = record.Dur, Saddle = record.ArmorVal, Direct = _hitInfo.DamageDirect,
-        Kind = physical ? this.getHitKind(_skill, _actor) : "normal",
-        LossMult = (ranged ? state.Mount.RangedLossMult : 1.0)
+        Kind = kind,
+        LossMult = (ranged ? state.Mount.RangedLossMult : 1.0) * this.Traits.damageMult(record,physical,fire,_hitInfo,kind)
             * (physical ? this.getSkeletalPiercingMult(state.Mount, _skill, _hitInfo) * this.getHolyMountMult(_actor, state, _skill, _hitInfo) : 1.0)
             * (fire && !shell ? state.Mount.FireLossMult : 1.0)
     });
@@ -679,6 +686,7 @@ M.applySplit <- function( _actor, _skill, _hitInfo )
         result.SaddleBlock = this.floor(result.SaddleBlock * 0.90).tointeger();
     }
     if (fire && shell) result.DurabilityLoss = this.floor(result.DurabilityLoss * 0.75).tointeger();
+    this.Traits.afterSplit(record,fire,result);
     if (absorbed && result.DurabilityLoss <= 0 && result.SaddleBlock <= 0) return;
     if (!physical)
     {
@@ -742,6 +750,7 @@ M.dismount <- function( _actor, _reason )
     if (context.Cancel)
         return false;
     state.Riding = false;
+    this.Traits.refreshAura(_actor,state);
     state.Dismounted = true;
     state.DismountReason = _reason;
     this.restoreMovement(_actor, state);
@@ -1096,6 +1105,11 @@ mod.hook("scripts/skills/actives/throw_spear_skill", function(q)
 mod.hook("scripts/entity/tactical/actor", function(q)
 {
     q.m.PaleMountState <- null;
+    q.setCurrentProperties = @(__original) function(p)
+    {
+        if (p!=null && M.Battle!=null && "TraitAura" in M.Battle) M.Traits.presence(this,p);
+        return __original(p);
+    };
 
     q.MV_calcHitpointsDamageReceived = @(__original) function( _skill, _hitInfo )
     {
@@ -1113,6 +1127,9 @@ mod.hook("scripts/entity/tactical/actor", function(q)
         if (state == null || !state.Riding)
             return __original(_attacker, _skill, _hitInfo);
         local ret = __original(_attacker, _skill, _hitInfo);
+        if (_attacker!=null && !::MSU.isNull(_attacker) && _attacker.getID()!=this.getID() && _skill!=null &&
+            _skill.isAttack() && !_skill.isRanged() && _hitInfo.BodyPart==::Const.BodyPart.Body && M.Traits.hasTrait(state.Record,"undead_miasma"))
+            M.Traits.fatigue(_attacker,2);
         M.afterDamage(this, state);
         return ret;
     };
@@ -1141,8 +1158,8 @@ mod.hook("scripts/entity/tactical/actor", function(q)
         if (state == null || !state.Riding)
             return __original();
         local costs = [];
-        foreach (cost in this.m.FatigueCosts)
-            costs.push(M.calcTerrainMountFatigue(this, cost));
+        foreach (type,cost in this.m.FatigueCosts)
+            costs.push(M.Traits.step(this,state,{Type=type,Subtype=0},M.calcTerrainMountFatigue(this, cost)));
         return costs;
     };
 
@@ -1151,7 +1168,7 @@ mod.hook("scripts/entity/tactical/actor", function(q)
         local state = this.m.PaleMountState;
         if (state == null || !state.Riding)
             return __original(_tile, _levelDifference);
-        local stepFat = M.calcStepMountFatigue(this, _tile, _levelDifference);
+        local frac={}, stepFat = M.calcStepMountFatigue(this, _tile, _levelDifference,frac);
         if (state.MountFat + stepFat > state.MountFatMax)
             return false;
         local actionPoints = this.m.ActionPoints;
@@ -1187,6 +1204,11 @@ mod.hook("scripts/entity/tactical/actor", function(q)
         {
             state.MountFat = ::Math.min(state.MountFatMax, state.MountFat + stepFat);
             M.onStep(this, state, _tile, actionPoints - this.m.ActionPoints, stepFat);
+            if ("Next" in frac)
+            {
+                state.StepRemainder <- frac.Next;
+                state.Turn.Steps.top().PriorRemainder <- frac.Prev;
+            }
         }
         return ret;
     };
@@ -1242,6 +1264,16 @@ mod.hook("scripts/entity/tactical/actor", function(q)
 
     q.onAttackOfOpportunity = @(__original) function( _entity, _isOnEnter )
     {
+        local st=this.m.PaleMountState;
+        if (!_isOnEnter && _entity!=null && st!=null && st.Riding && M.Traits.hasTrait(st.Record,"serpent_coiled"))
+        {
+            st.TraitOpportunity <- _entity.getID();
+            local result=null;
+            try { result=__original(_entity,_isOnEnter); }
+            catch (e) { delete st.TraitOpportunity; throw e; }
+            delete st.TraitOpportunity;
+            return result;
+        }
         if (!_isOnEnter || M.Battle == null || !M.isCavalry(_entity) || !this.m.Skills.hasSkill("effects.spearwall"))
             return __original(_entity, _isOnEnter);
         local previous = M.Battle.Reaction;
@@ -1259,6 +1291,7 @@ mod.hook("scripts/entity/tactical/actor", function(q)
         if (state != null)
             M.emit("rider.killed", { Actor = this, State = state, Mounted = state.Riding, Killer = _killer, Fatality = _fatalityType });
         __original(_killer, _skill, _fatalityType, _silent);
+        if (state!=null) M.Traits.refreshAura(this,state);
         if (M.Battle.HasRiders)
             M.refreshRiders();
     };
@@ -1278,6 +1311,7 @@ M.onStepUndone <- function( _actor, _state )
     if (steps.len() == 0)
         return;
     local step = steps.pop();
+    if ("PriorRemainder" in step) _state.StepRemainder <- step.PriorRemainder;
     if ("MountFat" in step && step.MountFat > 0)
         _state.MountFat = ::Math.max(0, _state.MountFat - step.MountFat);
     if (_state.Turn.Refunded > steps.len())

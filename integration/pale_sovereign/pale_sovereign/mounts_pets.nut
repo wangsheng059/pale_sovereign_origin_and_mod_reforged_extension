@@ -1537,7 +1537,7 @@ P.hourlyPetAndArmorTick <- function( _hours = 1 )
         local wBp = "PetWounds" in _rec ? _rec.PetWounds.tointeger() : 0;
         if (wBp <= 0 && _rec.Dur >= _rec.DurMax)
             return false;
-        local nextW = ::Math.max(0, wBp - 200 * _hours).tointeger();
+        local nextW = ::Math.max(0, wBp - 2*(100+M.Traits.sumStat(_rec,"Repair"))*_hours).tointeger();
         local nextDur = M.rescale(10000 - nextW, 10000, _rec.DurMax).tointeger();
         _rec.PetWounds = nextW;
         _rec.Dur = nextDur;
@@ -1665,7 +1665,7 @@ P.dailyLivingMaintenance <- function( _today = null )
         seen[_rec.UID] <- true;
         if (_rec.CareDay == day || _rec.UID in cared)
             return false;
-        local gain = ::Math.max(1, M.floor(_rec.DurMax * 0.35).tointeger());
+        local gain = ::Math.max(1, M.floor(_rec.DurMax * M.Traits.healRatio(_rec,0.35)).tointeger());
         _rec.Dur = ::Math.min(_rec.DurMax, _rec.Dur + gain).tointeger();
         _rec.CareDay = day;
         P.markCaredToday(_rec.UID, day);

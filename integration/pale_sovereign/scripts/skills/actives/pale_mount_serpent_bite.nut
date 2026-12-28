@@ -140,7 +140,7 @@ this.pale_mount_serpent_bite <- ::inherit("scripts/skills/skill", {
             id = 11,
             type = "text",
             icon = "ui/icons/special.png",
-            text = "命中非毒免目标施加 2 回合【冥蛇蚀毒】（每回合 10 点毒伤，主动值 −15）"
+            text = "命中非毒免目标施加 2 回合【冥蛇蚀毒】（每回合 " + (::PaleSovereign.Mounts.Traits.of(this.getRider(),"serpent_full_gland")?"12 点毒伤，主动值 −19":"10 点毒伤，主动值 −15") + "）"
         });
         ret.push({
             id = 12,
@@ -199,7 +199,7 @@ this.pale_mount_serpent_bite <- ::inherit("scripts/skills/skill", {
         if (_targetEntity.getCurrentProperties().IsImmuneToPoison)
             return;
         if ("Content" in ::PaleSovereign.Mounts && "applyMountStatus" in ::PaleSovereign.Mounts.Content)
-            ::PaleSovereign.Mounts.Content.applyMountStatus(_targetEntity, "mount_serpent_venom");
+            ::PaleSovereign.Mounts.Content.applyMountStatus(_targetEntity, "mount_serpent_venom",::PaleSovereign.Mounts.Traits.of(this.getRider(),"serpent_full_gland"));
     }
 
     function onUse( _user, _targetTile )

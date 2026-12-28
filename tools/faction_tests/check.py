@@ -73,7 +73,7 @@ def capture_group(group, timeout):
     original_ui = suite.build_fast_ui_js
     if group == "g104":
         suite.build_fast_ui_js = lambda: Path(__file__).with_name("settings_check.js").read_text(encoding="utf8")
-    if group in {"g87","g99"}:
+    if group in {"g87","g99","g109"}:
         # Only the screenshot group loads this script. No preference is written to the game.
         suite.build_fast_ui_js = lambda: """
 (function () {
@@ -83,6 +83,25 @@ def capture_group(group, timeout):
             MSU.Popup.setState(MSU.Popup.mState.Small);
         if (++ticks > 400) clearInterval(timer);
     }, 250);
+}());
+"""
+    if group=="g109":
+        quiet = suite.build_fast_ui_js()
+        suite.build_fast_ui_js = lambda: quiet + """
+(function(){
+    var tick=0, scan=setInterval(function(){
+        if(++tick>900) clearInterval(scan);
+        var tab=$('.pale-mounts-mode .pm-tabs [data-t=mount]');
+        if (!tab.length) return;
+        if(!tab.hasClass("is-on")) tab.trigger("click");
+        var train=$('.pm-train[data-train=horse_spear_shy]');
+        if (!train.length) return;
+        clearInterval(scan);
+        setTimeout(function(){
+            $('.pm-train[data-train=horse_spear_shy]').trigger("click");
+            setTimeout(function(){ $('.pm-train[data-train=horse_spear_shy]').trigger("click"); },650);
+        },3200);
+    },100);
 }());
 """
     try:
@@ -222,7 +241,7 @@ def run():
             print("Candidate", suite.digest(before), flush=True)
             if name in {"g79", "g79h", "g79n", "g79b", "g79o"}:
                 verdict = disk_group(name, path, output, args.timeout)
-            elif name in {"g77", "g87", "g99", "g104"}:
+            elif name in {"g77", "g87", "g99", "g104","g109"}:
                 verdict = capture_group(name, args.timeout)
             else:
                 verdict = suite.run_live_once(name, args.timeout, min(args.timeout, 115))

@@ -64,7 +64,7 @@ this.pale_mount_devour <- ::inherit("scripts/skills/skill", {
     {
         local state = this.getState();
         local tier = state != null ? state.Mount.Tier : 1;
-        return 20 + tier * 10;
+        return 20 + tier * 10 + (state!=null && ::PaleSovereign.Mounts.Traits.hasTrait(state.Record,"hyena_greedy_feast")?5:0);
     }
 
     function isHidden()
@@ -167,6 +167,7 @@ this.pale_mount_devour <- ::inherit("scripts/skills/skill", {
         }
 
         local heal = this.getHealAmount();
+        if (::PaleSovereign.Mounts.Traits.hasTrait(state.Record,"hyena_greedy_feast")) ::PaleSovereign.Mounts.addMountFatigue(_user,-6);
         local before = state.Record.Dur;
         state.Record.Dur = ::Math.min(state.Record.DurMax, state.Record.Dur + heal);
         local gained = state.Record.Dur - before;
