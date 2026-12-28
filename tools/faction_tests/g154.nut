@@ -81,6 +81,65 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                     foreach(k,v in ::Const.Tactical.TerrainSubtype) tt+=k+"_"+v+",";
                     T.logPair("subtype",{tags=tt});
                 });
+                T.caseRun(1543,"test_1543_undead_pet_injuries",function(c)
+                {
+                    local TL=::Const.Companions.TypeList, N=::BGP.NecroPet, C=::AC_PH_Compat;
+                    local badUndead=["injury.missing_nose","injury.traumatized","injury.weakened_heart","injury.collapsed_lung_part"];
+                    local checkPool=function(key,expectedGrp,extraBad)
+                    {
+                        local t=TL[key], it=::new("scripts/items/accessory/wardog_item");
+                        it.setType(t);
+                        c.ok(N.usesUndeadInjuryPool(t),key+" uses undead pool");
+                        c.eq(N.getAnatomyGroup(N.getUndeadInjuryShort(t)),expectedGrp,key+" group");
+                        local list=N.getValidPermanentInjuries(it);
+                        c.ok(list.len()>0,key+" non-empty pool");
+                        local ids=[];
+                        foreach(p in list)
+                        {
+                            ids.push(p[0]);
+                            foreach(b in badUndead) c.ok(p[0]!=b,key+" excludes "+b);
+                            foreach(eb in extraBad) c.ok(p[0]!=eb,key+" excludes "+eb);
+                        }
+                        local rolled=C.grantRandomPermanentInjury(it);
+                        c.ok(rolled!=null && ids.find(rolled.ID)!=null,key+" rolled valid permanent injury");
+                    };
+                    checkPool("VampiricBat","quadruped",["injury.missing_finger"]);
+                    checkPool("RFDraugrFrostRaven","winged",["injury.missing_finger","injury.missing_ear"]);
+                    checkPool("PaleBarrowCrows","winged",["injury.missing_finger","injury.missing_ear"]);
+                    checkPool("Hollenhund","quadruped",["injury.missing_finger"]);
+                    foreach(k in ["BGP_wild_wyvern_young","BGP_wild_wyvern","BGP_wild_gryphon","BGP_wild_eagle","BGP_frost_eagle","BGP_bp_ash_vulture"])
+                        checkPool(k,"winged",["injury.missing_finger","injury.missing_ear"]);
+                    checkPool("BGP_wild_giant_spider","spider",["injury.missing_finger","injury.missing_ear"]);
+                    foreach(k in ["BGP_orc_shaman","BGP_orc_sky_raider","BGP_orc_wyvern_rider","BGP_goblin_bat_rider","BGP_goblin_sky_hunter"])
+                        checkPool(k,"corpse",[]);
+                    c.ok(!N.usesUndeadInjuryPool(TL.WildWyvern),"living WildWyvern stays living pool");
+                    c.ok(!N.usesUndeadInjuryPool(TL.WildGiantSpider),"living WildGiantSpider stays living pool");
+
+                    foreach(pair in [["VampiricBat","pale_vampiric_bat"],["RFDraugrFrostRaven","pale_rf_draugr_frost_raven"],["PaleBarrowCrows","pale_pale_barrow_crows"]])
+                    {
+                        local it=::new("scripts/items/accessory/wardog_item");
+                        it.setType(TL[pair[0]]);
+                        local inj=C.grantRandomPermanentInjury(it);
+                        c.ok(inj!=null,pair[0]+" granted permanent injury");
+                        local a=spawn("companions/types/companions_"+pair[1],pets);
+                        a.setItem(it);
+                        a.applyCompanionScaling();
+                        local sk=a.getSkills(), rec=sk.getSkillByID("special.rf_undead_injury_receiver");
+                        c.ok(a.getFlags().has("undead"),pair[0]+" undead flag");
+                        c.ok(sk.hasSkill("effects.bgp_bound_restraint"),pair[0]+" bound restraint");
+                        c.ok(a.getBaseProperties().IsAffectedByInjuries && a.getBaseProperties().IsAffectedByFreshInjuries,pair[0]+" base injury flags");
+                        c.ok(a.getCurrentProperties().IsAffectedByInjuries && a.getCurrentProperties().IsAffectedByFreshInjuries,pair[0]+" current injury flags");
+                        c.ok(rec!=null && rec.m.ThresholdToReceiveInjuryMult==1.0,pair[0]+" rf_undead_injury_receiver");
+                        c.ok(a.m.ExcludedInjuries.len()>0,pair[0]+" ExcludedInjuries populated");
+                        if (inj!=null) c.ok(sk.hasSkill(inj.ID),pair[0]+" permanent injury skill active");
+                    }
+                    local eagleIt=::new("scripts/items/accessory/wardog_item");
+                    eagleIt.setType(TL.WildEagle);
+                    local eagle=spawn("companions/types/companions_pale_wild_eagle",pets);
+                    eagle.setItem(eagleIt);
+                    eagle.applyCompanionScaling();
+                    c.ok(!eagle.getFlags().has("undead") && !eagle.getSkills().hasSkill("special.rf_undead_injury_receiver"),"living eagle unaffected");
+                });
                 T.waitUntilIdle(function()
                 {
                     ::Time.scheduleEvent(::TimeUnit.Real,150,function(end){ T.CombatLockEnd=false; done(ts); },null);
