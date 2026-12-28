@@ -1077,6 +1077,15 @@ S.EnemyScriptLabels <- {
     frost_eagle = "荒野寒岭巨鹰",
     goblin_bat_rider = "地精暗洞蝠骑手",
     noble_pegasus_scout = "贵族飞马斥候",
+    southern_eagle_archer = "城邦巨鹰射手",
+    goblin_king_boss = "地精国王",
+    goblin_arch_shaman_boss = "地精大萨满",
+    goblin_marshal_boss = "地精元帅",
+    noble_citadel_marshal_boss = "家族大元帅（皇家狮鹫）",
+    noble_aerie_commander_boss = "皇家飞马骑士团团长（皇家飞马）",
+    southern_vizier_general_boss = "镀金大维齐尔",
+    southern_golden_eagle_captain_boss = "黄金巨鹰御林统领",
+    wild_giant_spider = "暗洞巨蛛（仅冠军）",
     wild_wyvern_young = "荒野双足飞龙幼龙",
     bp_ash_vulture = "荒野腐鹫",
     bp_gargoyle = "石像鬼",
@@ -1110,6 +1119,8 @@ S.enemyLabelsForScripts <- function( _scripts )
         if (out.find(label) == null)
             out.push(label);
     }
+    if (_scripts.find("noble_pegasus_knight") != null)
+        out.push("贵族飞马斥候（仅冠军且入场骑皇家飞马）");
     return out;
 };
 

@@ -170,6 +170,21 @@ def run():
             path = Path(__file__).with_name(name + ".nut")
             if group in ("g79h", "g79n", "g79b", "g79o"):
                 path = path.with_name("g79.nut")
+            if group.startswith("g100") and len(group) == 5:
+                profiles = [
+                    ("goblin_king_boss",31), ("goblin_arch_shaman_boss",32), ("goblin_marshal_boss",31),
+                    ("noble_citadel_marshal_boss",33), ("noble_aerie_commander_boss",34),
+                    ("southern_vizier_general_boss",35), ("southern_golden_eagle_captain_boss",35),
+                    ("eagle",30), ("scout",34),
+                ]
+                role, soul = profiles["abcdefghi".index(group[-1])]
+                template = path.with_name("g100.nut").read_text(encoding="utf8")
+                marker = 'role="goblin_king_boss", expected=31'
+                assert template.count(marker) == 1
+                template = template.replace(marker, f'role="{role}", expected={soul}')
+                path = output / "generated" / path.name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(template.replace("g100", group), encoding="utf8")
             if group == "g76":
                 revision = "b265ea74:integration/pale_sovereign/pale_sovereign/faction_orders.nut"
                 old = subprocess.check_output(["git", "show", revision], cwd=ROOT).decode("utf8")

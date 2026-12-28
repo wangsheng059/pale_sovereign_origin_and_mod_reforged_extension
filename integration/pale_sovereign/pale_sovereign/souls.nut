@@ -67,7 +67,7 @@ S.Souls <- [
     { Name = "猎空蝠骑之魂", Icon = "skills/pale_soul_sky_hunter", Desc = "暗洞猎空蝠骑在幽夜高空追网猎杀的狡诈凶性刻入枯骨。不受夜间视野与命中惩罚影响，视野 +1，远程防御 +6，造成临时伤所需的伤害阈值 −25%；攻击处于腾空、被网住或定身、或已带有临时伤的敌人时，命中率 +10、造成的伤害 +15%。",
       Scripts = ["goblin_sky_hunter"] },
     { Name = "巨鹰之魂", Icon = "skills/pale_soul_eagle", Desc = "荒野巨鹰盘旋高天、俯冲撕扯猎物防线的锐利本能凝入躯壳。视野 +2，主动值 +15，近战防御 +5；处于更高地势或攻击腾空目标时，造成的伤害 +10%；攻击命中后，目标陷入【鹰爪失衡】（近战技能 −10，远程防御 −10，主动值 −15，持续到它的下一回合结束）。",
-      Scripts = ["wild_eagle", "frost_eagle"] },
+      Scripts = ["wild_eagle", "frost_eagle", "southern_eagle_archer"] },
     { Name = "地精王庭之魂", Icon = "skills/pale_soul_goblin_court", Desc = "主动值 +12，近战防御、远程防御各 +5。森林与沼泽额外移动消耗减半。攻击已经中毒的目标时伤害 +12%。命中单个敌人后有 40% 概率施加 2 回合王庭麻痹毒，使行动点数 −1、主动值 −10，对亡灵和毒免疫者无效。",
       Scripts = ["goblin_king_boss", "goblin_marshal_boss", "wild_giant_spider"] },
     { Name = "暗洞大萨满之魂", Icon = "skills/pale_soul_arch_shaman", Desc = "免受夜间视野与命中惩罚，决心 +15，远程防御 +6。每场战斗首次命中敌人或被近战命中时，令对方及相邻的非亡灵敌人受虫群缠扰 1 回合。攻击处于负面状态的敌人时，穿甲伤害比例 +10%。",

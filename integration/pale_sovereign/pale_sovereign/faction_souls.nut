@@ -7,6 +7,17 @@ S.soulSpeciesOfActor <- function( a )
     local f = a.getFlags();
     if (f.get("FH_NoSoul") == true || f.has("FH_PatrolBoss") || f.get("FH_Summoned") == true) return 0;
     local file = this.scriptBase(::IO.scriptFilenameByHash(a.ClassNameHash));
+    if (file == "noble_pegasus_scout")
+    {
+        // A royal mount alone does not make the scout a champion. Lock the mount at entry.
+        local champion = a.m.IsMiniboss || a.getSkills().hasSkill("racial.champion") || f.get("PaleWasChampion") == true;
+        return champion && a.m.PaleApprovedMountID == "royal_pegasus" ? 34 : 0;
+    }
+    if (file == "southern_eagle_archer")
+    {
+        // The conscript fallback uses this archer model too. Only the eagle role awards a soul.
+        return f.has("FH_Role") && f.get("FH_Role") != "eagle" ? 0 : 30;
+    }
     if (["noble_pegasus_knight","noble_gryphon_knight","noble_citadel_marshal_boss","noble_aerie_commander_boss","knight","rf_knight_anointed","rf_marshal"].find(file) != null)
     {
         local id = null;

@@ -184,7 +184,7 @@
 
     var PRIMARY_TABS = [
         { key: "dashboard", label: "冥府总览", sq: "onPaleGetDashboard", hint: "战团全局状态看板：防腐秘仪、魂炉并行队列、周期倒计时与专属随从。" },
-        { key: "pet", label: "勇士与魂典", sq: "onPaleGetPetInspector", hint: "只读检阅战团全部亡灵宠物基础属性、已吞噬魂质与装备（特质/伤势可悬停查看效果），以及 30 项可缚之魂图鉴。" },
+        { key: "pet", label: "勇士与魂典", sq: "onPaleGetPetInspector", hint: "只读检阅战团全部亡灵宠物基础属性、已吞噬魂质与装备（特质/伤势可悬停查看效果），以及 完整的可缚之魂图鉴。" },
         { key: "tier", label: "升阶图谱", sq: "onPaleGetTierAtlas", hint: "常驻亡灵 4 系 27 升阶分支总览、属性浮动区间、专属技能、定向路径与升阶保留专属特技组。" },
         { key: "soulbound", label: "锁魂档案", sq: "onPaleGetSoulboundArchive", hint: "天灾路线锁魂者档案、导师疲劳占用、破限与缚魂镣铐联动、只读装备（特质/特技可悬停查看效果）及 5 职业完整树与敌种表。" },
         { key: "intel", label: "军情传奇", sq: "onPaleGetMilitaryIntel", hint: "古堡与亡城驻防实况、随军部队状态、净世圣教军全局态势及 3 大 Boss × 9 件传奇圣器收集清单。" }
@@ -528,7 +528,7 @@
         if (_pets.length === 0) {
             _ui.body.html(
                 '<div class="pale-hub-scroll">' +
-                    '<div class="pale-inspect-empty">当前战团内没有任何亡灵宠物棺椁。<br/>将亡灵棺椁装备至导师饰品栏或收入仓库后，即可在此检阅其基础属性、吞魂效果与穿戴装备；您也可以点击上方【可缚之魂图鉴】浏览全部 30 项可缚魂质。</div>' +
+                    '<div class="pale-inspect-empty">当前战团内没有任何亡灵宠物棺椁。<br/>将亡灵棺椁装备至导师饰品栏或收入仓库后，即可在此检阅其基础属性、吞魂效果与穿戴装备；您也可以点击上方【可缚之魂图鉴】浏览全部可缚魂质。</div>' +
                 "</div>"
             );
             return;
