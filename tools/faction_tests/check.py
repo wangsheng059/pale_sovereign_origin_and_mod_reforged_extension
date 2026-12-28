@@ -206,6 +206,32 @@ def run():
                 path = output / "generated" / path.name
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_text(template.replace("g100", group), encoding="utf8")
+            if group in ("g113", "g114", "g115"):
+                # Replay the whole raise -> bind -> next fight sequence for each roster.
+                profiles = {
+                    "g113": [
+                        ["south", "eagle", "golden_eagle", True], ["north", "scout", "royal_pegasus", True],
+                        ["north", "pegasus", "royal_pegasus", True], ["north", "gryphon", "royal_gryphon", True],
+                    ],
+                    "g114": [
+                        ["court", "sapper", "", False], ["court", "bat_rider", "cave_bat", False],
+                        ["court", "hunter", "sky_hunter_bat", True], ["raw", "orc_shaman", "", False],
+                        ["raw", "orc_sky_raider", "", False], ["raw", "orc_wyvern_rider", "", False],
+                        ["court", "spider", "", False],
+                    ],
+                    "g115": [["raw", key, "", False] for key in (
+                        "wild_wyvern_young", "wild_wyvern", "wild_gryphon", "wild_eagle",
+                        "frost_eagle", "bp_ash_vulture", "bp_flamewing_wyvern_boss",
+                    )],
+                }
+                template = path.with_name("g112.nut").read_text(encoding="utf8")
+                start = template.index("local specs=") + len("local specs=")
+                end = template.index(", owners=[]", start)
+                specs = json.dumps(profiles[group], separators=(",", ":"))
+                template = template[:start] + specs + ", together=" + json.dumps(group == "g113") + template[end:]
+                path = output / "generated" / path.name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(template.replace("112", group[1:]), encoding="utf8")
             if group == "g76":
                 revision = "b265ea74:integration/pale_sovereign/pale_sovereign/faction_orders.nut"
                 old = subprocess.check_output(["git", "show", revision], cwd=ROOT).decode("utf8")

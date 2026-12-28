@@ -42,6 +42,7 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                             local st=M.getState(a),tile=a.getTile(),role=u.Role,species=S.soulSpeciesOfActor(a), label=a.getName();
                             c.ok(a.getFlags().has("PaleNoResurrection") && a.getFlags().has("PaleLegendaryChampion"),"fixed");
                             c.ok(species>=31 && species<=35,"retains living soul mark eligibility");
+                            c.ok(!::HumanSlaveCapture.isCapturable(a,necro) && !::AC.Acquire.eligible(necro,a,"bind"),"sealed acquisition");
                             if (st!=null && st.Riding)
                             {
                                 local snap=clone st;
