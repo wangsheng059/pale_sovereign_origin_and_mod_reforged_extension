@@ -7,18 +7,19 @@ local covers = [
     },
     {
         Image = "pale_sovereign_champion_loading.jpg",
-        Opening = "旧棺的缝隙里透出幽蓝魂火。残破的荒坟守卫握紧锈蚀的长矛与木盾，静候你的第一道号令。"
+        Opening = "冰河上空，元帅的剑锋迎着朝阳一闪。皇家狮鹫收拢双翼，锁魂者举起了盾。"
     },
     {
         Image = "pale_sovereign_scourge_loading.jpg",
-        Opening = "晨雾尚未散去，焦土上的死寂已经苏醒。倒下的生者正在路边缓缓起身，等你领他们上路。"
+        Opening = "炎翼双足飞龙的吐息照亮了黑金字塔。你举起枯骨法杖，身旁的亡者迎着火光向前一步。"
     },
     {
         Image = "pale_sovereign_camp_loading.jpg",
-        Opening = "粗盐、黄铜锁链与一本染血的账簿。天亮之前，你还得为这支亡者战团补齐名册。"
+        Opening = "王庭的木门在雨夜里缓缓升起。地精王胯下的巨蛛踏入浅滩，蝠骑已越过了树梢。"
     }
 ];
 local lastCover = null;
+local unseen = [];
 local tips = [
     "学会首个路线独有特技时即永久立誓，另一条路线独有特技随之锁定，立誓前请先想清楚。",
     "攻破任意普通野外营地时，缚魂锁链、古代魂玉与「封魂灵匣（无根幽魂）」均按该营地红装出现概率各自独立掉落；攻破古代遗址后会自动弹出「遗址古藏」结算战利品。",
@@ -46,9 +47,13 @@ local tips = [
 
 local function loadingData( _newCampaign )
 {
-    local options = covers.filter(@(_, cover) cover != lastCover);
-    local cover = options[::Math.rand(0, options.len() - 1)];
-    lastCover = cover;
+    // Lead with the Flamewing on a fresh campaign. Draw without replacement
+    // on reload and never repeat the previous image across deck boundaries.
+    if (_newCampaign || unseen.len()==0) unseen=clone covers;
+    local options=unseen.filter(@(_,entry) entry!=lastCover);
+    local cover=_newCampaign?covers[2]:options[::Math.rand(0,options.len()-1)];
+    unseen.remove(unseen.find(cover));
+    lastCover=cover;
     return {
         imagePath = "ui/screens/" + cover.Image,
         text = _newCampaign ? cover.Opening : tips[::Math.rand(0, tips.len() - 1)],

@@ -27,7 +27,7 @@ METRIC = {k: fitz.Font(fontfile=v) for k, v in FONTS.items()}
 
 # Chapter, section, number of columns, number of rows.
 SECTIONS = {
-    "start": ("战役画卷", "导师、营地与两条誓约", 1, 1),
+    "start": ("战役画卷", "亡灵法师导师与三大强敌", 1, 1),
     "faction": ("战役画卷", "边境、主堡与阵营攻防", 2, 2),
     "sky": ("战役画卷", "巡空、猛扑与巨兽", 2, 2),
     "load": ("战役画卷", "大地图与战场载入图", 2, 2),
@@ -67,8 +67,8 @@ ATLAS = {
     "mounts_armors_atlas": "地面坐骑鞍甲", "mounts_atlas": "地面坐骑本体", "mounts_spectral_atlas": "灵体战马",
     "mounts_t5_dragon": "冥渊骨龙", "lich_atlas": "导师与巫妖", "castle_world": "亡灵古堡",
 }
-START = {"pale_sovereign_loading": "亡灵主宰", "pale_sovereign_camp_loading": "亡者营地",
-         "pale_sovereign_champion_loading": "勇士之誓", "pale_sovereign_scourge_loading": "天灾之誓"}
+START = {"pale_sovereign_loading": "亡灵主宰", "pale_sovereign_camp_loading": "地精王与巨蛛",
+         "pale_sovereign_champion_loading": "皇家狮鹫与元帅", "pale_sovereign_scourge_loading": "炎翼双足飞龙"}
 
 
 def group(p, width):

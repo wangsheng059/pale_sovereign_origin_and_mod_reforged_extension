@@ -384,6 +384,14 @@ def export_illustration(stem, folder, dest, size):
         assert decoded.mode=='RGB' and decoded.size==size and decoded.info.get('progressive')
         assert all(s[1:3]==(1,1) for s in decoded.layer)
 
+def campaign():
+    for stem,slot in (("wyvern","scourge"),("court","camp"),("gryphon","champion")):
+        src = ART / "masters_campaign" / (stem + ".png")
+        INDEX[src.relative_to(ART).as_posix()] = hashlib.sha256(src.read_bytes()).hexdigest()
+        sigma = {"wyvern":24.0, "court":48.0, "gryphon":40.0}[stem]
+        print(stem, B.calibrate_2k_loading_jpg(src, UI/"screens"/f"pale_sovereign_{slot}_loading.jpg", range_sigma=sigma), flush=True)
+
+
 def refresh():
     banners=sorted((ART/'masters_refresh_events').glob('*.png'))
     loads=sorted((ART/'masters_refresh_loading').glob('*.png'))

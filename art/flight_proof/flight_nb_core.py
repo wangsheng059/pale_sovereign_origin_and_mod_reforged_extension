@@ -1295,7 +1295,7 @@ def apply_black_point_softening_curve(
     return out
 
 
-def calibrate_2k_loading_jpg(src_path: Path, dst_jpg: Path) -> dict:
+def calibrate_2k_loading_jpg(src_path: Path, dst_jpg: Path, *, range_sigma: float = 24.0) -> dict:
     im2k = crop_to_aspect_lanczos(Image.open(src_path), 2560, 1440)
     rgb_base = apply_black_point_softening_curve(np.asarray(im2k, dtype=np.float32), (71.4, 73.8), (80.0, 116.0))
 
@@ -1313,7 +1313,7 @@ def calibrate_2k_loading_jpg(src_path: Path, dst_jpg: Path) -> dict:
         chain = [rgb_base]
         cur = rgb_base
         for pi in range(6):
-            cur = C.bilateral_approx_rgb(cur, spatial_radius=2 if pi >= 2 else 1, range_sigma=24.0, strength=0.58)
+            cur = C.bilateral_approx_rgb(cur, spatial_radius=2 if pi >= 2 else 1, range_sigma=range_sigma, strength=0.58)
             chain.append(cur)
         lo, hi = 0.0, float(len(chain) - 1)
         best = (abs(m["lap_rms"] - 12.6), raw_b, m)
