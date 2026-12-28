@@ -216,6 +216,8 @@
         ::include("pale_sovereign/followers");
     if ("HumanSlaveCapture" in ::getroottable())
         ::include("pale_sovereign/captives");
+    if (::Hooks.hasMod("mod_pale_soundtrack"))
+        ::include("pale_soundtrack/activate");
     foreach (file in ["crusader_config", "crusader_items", "crusader_fx", "crusader_world", "crusader_events", "crusader_davkul_buff"])
         ::include("pale_sovereign/" + file);
     ::include("pale_sovereign/faction_bridge");
@@ -237,6 +239,8 @@
 {
     if ("installHeadlessRiderHooks" in ::PaleSovereign)
         ::PaleSovereign.installHeadlessRiderHooks();
+    if ("applyVanillaReforgedMusic" in ::PaleSovereign)
+        ::PaleSovereign.applyVanillaReforgedMusic();
     if ("Difficulty" in ::PaleSovereign && ::PaleSovereign.Difficulty != null && "installVeryLateHooks" in ::PaleSovereign.Difficulty)
         ::PaleSovereign.Difficulty.installVeryLateHooks();
 }, ::Hooks.QueueBucket.VeryLate);

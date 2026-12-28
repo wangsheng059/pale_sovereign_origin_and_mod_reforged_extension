@@ -258,7 +258,7 @@ if (!("PaleCrusaders" in ::Const.FactionType))
         "scripts/factions/actions/pale_crusader_send_inquisition_action"
     ];
 
-    ::Const.Music.BattleTracks.push(::Const.Music.NobleTracks);
+    ::Const.Music.BattleTracks.push("PaleCrusaderTracks" in ::Const.Music ? ::Const.Music.PaleCrusaderTracks : ::Const.Music.NobleTracks);
 }
 
 if (::Const.FactionBase.find("bust_base_pale_crusader") == null)

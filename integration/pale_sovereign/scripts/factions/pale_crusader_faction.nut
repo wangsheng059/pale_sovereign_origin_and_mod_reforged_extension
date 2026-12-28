@@ -10,7 +10,7 @@ this.pale_crusader_faction <- ::inherit("scripts/factions/faction", {
         this.m.Type = ::Const.FactionType.PaleCrusaders;
         this.m.Base = "world_base_pale_crusader";
         this.m.TacticalBase = "bust_base_pale_crusader";
-        this.m.CombatMusic = ::Const.Music.NobleTracks;
+        this.m.CombatMusic = ("PaleCrusaderTracks" in ::Const.Music) ? ::Const.Music.PaleCrusaderTracks : ::Const.Music.NobleTracks;
         this.m.PlayerRelation = 0.0;
         this.m.IsHidden = true;
         this.m.IsRelationDecaying = false;

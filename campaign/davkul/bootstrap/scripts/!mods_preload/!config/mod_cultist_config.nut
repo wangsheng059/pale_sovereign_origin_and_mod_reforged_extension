@@ -67,7 +67,7 @@ if (::Const.FactionBase.find("bust_base_mod_cultist") == null)
 
 if (!("CultistTracks" in ::Const.Music))
 {
-	::Const.Music.CultistTracks <- ["music/bensound-instinct.ogg", "music/band_of_drums.ogg"];
+    ::Const.Music.CultistTracks <- ["music/bensound-instinct.ogg", "music/band_of_drums.ogg"];
 }
 
 // ---- FactionTrait actions ----------------------------------------------

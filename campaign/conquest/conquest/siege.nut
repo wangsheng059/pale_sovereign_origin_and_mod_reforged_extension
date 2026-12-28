@@ -249,7 +249,14 @@
 	p.PlayerDeploymentType = ::Const.Tactical.DeploymentType.Line;
 	p.EnemyDeploymentType = ::Const.Tactical.DeploymentType.Line;
 	p.IsAutoAssigningBases = false;
-	p.Music = ::isKindOf(_s, "city_state") ? ::Const.Music.OrientalCityStateTracks : ::Const.Music.NobleTracks;
+	local isSouth = ::isKindOf(_s, "city_state");
+	local hasBoss = "FactionBossTracks" in ::Const.Music;
+	if ("PaleSovereign" in ::getroottable() && ::PaleSovereign.isActive() && hasBoss && "NecropolisDefense" in ::Const.Music.FactionBossTracks)
+		p.Music = ::Const.Music.FactionBossTracks.NecropolisDefense;
+	else if (isSouth)
+		p.Music = hasBoss && "SouthernCity" in ::Const.Music.FactionBossTracks ? ::Const.Music.FactionBossTracks.SouthernCity : ::Const.Music.OrientalCityStateTracks;
+	else
+		p.Music = hasBoss && "NobleCitadel" in ::Const.Music.FactionBossTracks ? ::Const.Music.FactionBossTracks.NobleCitadel : ::Const.Music.NobleTracks;
 	p.EnemyBanners = [ f != null ? f.getBannerSmall() : "banner_noble_11" ];
 	p.AllyBanners = [ ::World.Assets.getBanner() ];
 	local template = ::isKindOf(_s, "city_state") ? ::Const.World.Spawn.Southern : ::Const.World.Spawn.Noble;

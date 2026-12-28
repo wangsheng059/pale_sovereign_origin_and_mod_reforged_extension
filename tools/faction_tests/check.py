@@ -166,6 +166,7 @@ def run():
     parser.add_argument("groups", nargs="+")
     parser.add_argument("--build", action="store_true")
     parser.add_argument("--installed-baseline", action="store_true")
+    parser.add_argument("--share", choices=("main","music"), help="Mirror the distributed package with or without the optional soundtrack")
     parser.add_argument("--timeout", type=int, default=210)
     args = parser.parse_args()
     if deploy.game_running():
@@ -175,12 +176,22 @@ def run():
         snapshot = ROOT.parent / manifest["snapshot"]
         if args.installed_baseline:
             paths = sorted((ROOT.parent / "data").glob("*.zip"))
-            assert len(paths) == 19 and all("_tmp_" not in p.name for p in paths)
+            assert len(paths) == suite.expected_package_count(ROOT.parent / "data") and all("_tmp_" not in p.name for p in paths)
             files = {p.name: (p, build.file_sha(p)) for p in paths}
         else:
             if args.build:
                 build.run_build(profile="modular")
             files = deploy.desired_files(manifest, snapshot, "modular", None)
+        if args.share:
+            files = {name: item for name, item in files.items() if not name.startswith("Historical_Music_and_Audio_")}
+            if args.share == "main":
+                files.pop("zz_local_soundtrack.zip", None)
+            elif "zz_local_soundtrack.zip" not in files:
+                separate = ROOT / "dist/modular/zz_local_soundtrack.zip"
+                if not separate.is_file():
+                    raise ValueError("Optional soundtrack package is missing")
+                files[separate.name] = (separate, build.file_sha(separate))
+            assert len(files) == (18 if args.share == "main" else 19)
         game = candidate.make_game(files, suite.move_to_recycle_bin)
         suite.use_game(game)
         before = suite.package_hashes()
@@ -298,6 +309,15 @@ def run():
                 verdict = capture_group(name, args.timeout)
             else:
                 verdict = suite.run_live_once(name, args.timeout, min(args.timeout, 115))
+            if group == "g131":
+                found = {row["file"] for row in verdict["pairs"] if row["scenario"] == "track"}
+                expected = {"music/" + p.name for p in (ROOT / "integration/optional_soundtrack/music").glob("*.ogg")}
+                enabled = "zz_local_soundtrack.zip" in files
+                coverage = found & expected
+                print(f"Registered soundtrack files: {len(coverage)} of {len(expected)}, enabled={enabled}")
+                if (enabled and not expected) or coverage != (expected if enabled else set()):
+                    print("Unexpected or missing music", sorted(coverage ^ (expected if enabled else set())))
+                    verdict["rc"] = 1
             if group == "g103":
                 import re
                 rows = verdict.get("pairs", [])

@@ -8,7 +8,7 @@ Safety Redlines:
   3. During real-game runs (--group / --all), snapshots SHA-256 of Documents\\Battle Brothers\\savegames\\*.sav
      (ignoring MSU#mod_msu#StoredModUpdates.sav) and config.cfg before each group and verifies zero drift after.
   4. Moves temporary data\\z_tmp_cavalry_test_*.zip archives to the Windows Recycle Bin in try...finally
-     (never hard-deletes) and verifies data\\ strictly returns to the 19 official ZIP packages.
+     (never hard-deletes) and verifies data\\ strictly returns to the original package set.
 
 A watchdog interruption can retry once. Script and assertion failures are final. Each verdict is
 kept in dist/cavalry_tests.json with the commit and packages it belongs to (--status prints it).
@@ -51,7 +51,13 @@ RESULTS_PATH = MOD_SRC / "dist" / "cavalry_tests.json"
 DEFAULT_TIMEOUT = 420
 
 IGNORED_SAVE_NAMES = {"MSU#mod_msu#StoredModUpdates.sav"}
-EXPECTED_OFFICIAL_ZIP_COUNT = 19
+def expected_package_count(data):
+    # The distributed game has 18 required ZIPs and two independent music options.
+    legacy = "Historical_Music_and_Audio_v1.4-史诗感音乐包.zip"
+    return 18 + sum((data / name).is_file() for name in (legacy, "zz_local_soundtrack.zip"))
+
+
+EXPECTED_OFFICIAL_ZIP_COUNT = expected_package_count(DATA_DIR)
 
 GROUPS = {
     "g1a": {
@@ -2301,8 +2307,9 @@ def cmd_status() -> int:
 
 def use_game(game_dir: pathlib.Path, tests_dir: pathlib.Path | None = None) -> None:
     """Test the packages of another game folder. The launcher stays the one in the real game folder."""
-    global DATA_DIR, TESTS_DIR
+    global DATA_DIR, TESTS_DIR, EXPECTED_OFFICIAL_ZIP_COUNT
     DATA_DIR = pathlib.Path(game_dir).resolve() / "data"
+    EXPECTED_OFFICIAL_ZIP_COUNT = expected_package_count(DATA_DIR)
     if tests_dir:
         TESTS_DIR = pathlib.Path(tests_dir).resolve()
 
