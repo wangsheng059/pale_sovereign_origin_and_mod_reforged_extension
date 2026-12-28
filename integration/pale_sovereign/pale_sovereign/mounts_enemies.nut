@@ -1237,7 +1237,7 @@ E.setBaseStrength <- function( _troop, _baseStrength )
 };
 
 // Roll a single candidate unit using a deterministic RNG (10,000-scale bps to avoid integer truncation).
-E.rollUnitMount <- function( _unitKey, _isChamp, _rng, _days = null, _rateMult = null, _hasMountedKnight = false )
+E.rollUnitMount <- function( _unitKey, _isChamp, _rng, _days = null, _rateMult = null, _hasMountedKnight = false, _garrison=false )
 {
     if (!(_unitKey in this.Units))
         return null;
@@ -1381,7 +1381,7 @@ E.rollTroopArray <- function( _troops, _options = null )
 
         ++summary.Eligible;
         local isChamp = this.isTroopChampion(tr);
-        local rolled = this.rollUnitMount(unitKey, isChamp, rng, days, rateMult, hasMountedKnight);
+        local rolled = this.rollUnitMount(unitKey, isChamp, rng, days, rateMult, hasMountedKnight, "Garrison" in opts && opts.Garrison);
         tr.PaleMountDecided <- true;
         if (rolled != null)
         {
@@ -1500,6 +1500,7 @@ E.finalizeWorldEntity <- function( _entity, _options = null )
         Days = days,
         RateMult = "RateMult" in opts ? opts.RateMult : null,
         Rng = rng,
+        Garrison = "Garrison" in opts && opts.Garrison,
         Force = force
     });
 
@@ -2455,7 +2456,7 @@ mod.hook("scripts/entity/world/location", function(q)
         }
         catch (e5) {}
 
-        E.finalizeWorldEntity(this, { SpawnListID = spawnListID, Seed = seed });
+        E.finalizeWorldEntity(this, { SpawnListID = spawnListID, Seed = seed, Garrison=true });
         return ret;
     };
 });

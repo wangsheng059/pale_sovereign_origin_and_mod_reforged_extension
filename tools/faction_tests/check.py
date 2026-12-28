@@ -243,7 +243,26 @@ def run():
                 method = method.replace("this.limits(n,d)", "this.limits(n,d,h.Kind,kind)")
                 method = method.replace('if (kind=="scout" || kind=="wing_raid") limits=[0,::Math.min(n,4),::Math.min(n,4)];', "")
                 method = method.replace("grounded>=limits[0] || riders%2==0",
-                                        'grounded>=limits[0] || (h.Kind=="court" && d>=45?riders%3<2:riders%2==0)')
+                                        'grounded>=limits[0] || ((h.Kind=="court" && d>=45 || h.Kind=="holy" && d>=65)?riders%3<2:riders%2==0)')
+                marker = '    if ((kind=="scout" || kind=="wing_raid") && air==0'
+                # Recreate the added scout slot with the original full-roster quote.
+                wing = """    if (h.Kind=="north" && air>0)
+    {
+        local extra=0;
+        foreach (u in members) if (u.Role=="scout" && u.Mount=="pegasus") ++extra;
+        for (local i=n-1;i>=first && extra>0 && riders<n/2;--i)
+        {
+            if (members[i].Mount!="" || members[i].Champion || members[i].Boss) continue;
+            local old=members[i], u=this.unit(h,"scout","pegasus");
+            if (!this.readyRole(h,u)) continue;
+            members[i]=u;
+            if (!this.roleCap(h,k,tier,share,this.listCost(members,h))) {members[i]=old;continue;}
+            ++air; ++riders; --extra;
+        }
+    }
+"""
+                assert method.count(marker) == 1
+                method = method.replace(marker, wing + marker)
                 text = path.read_text(encoding="utf8").replace("local baseline=null;", "local baseline=" + method)
                 path = output / "generated" / path.name
                 path.parent.mkdir(parents=True, exist_ok=True)

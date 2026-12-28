@@ -5,8 +5,8 @@ F.Defense <- {
     north = [
         ["noble_citadel_marshal_boss",1,"royal_gryphon"], ["noble_aerie_commander_boss",1,"royal_pegasus"],
         ["heavy",8,"",0,3,4], ["heavy_bill",4,"",0,3,1], ["arbalest",4,"",1], ["sword",2,"",1],
-        ["knight",2,"knight_warhorse"], ["paladin",1,"knight_warhorse",1], ["squire",4,"",0,1,2],
-        ["pegasus",3,"royal_pegasus",0,0,2], ["scout",2,"pegasus",0,0,1], ["gryphon",1,"royal_gryphon",1,0,1],
+        ["knight",2,"knight_warhorse"], ["paladin",1,"knight_warhorse",1], ["pegasus",4,"royal_pegasus",0,0,2],
+        ["pegasus",3,"royal_pegasus",0,0,2], ["pegasus",2,"royal_pegasus",0,0,1], ["gryphon",1,"royal_gryphon",1,0,1],
         ["sergeant",1],["standard",1],["fencer",1]
     ],
     south = [

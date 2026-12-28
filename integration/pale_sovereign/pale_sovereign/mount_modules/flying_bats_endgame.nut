@@ -1142,7 +1142,7 @@ local isCatalogFlyingMountID = function( _mid )
 };
 
 local origRollUnitMount = E.rollUnitMount;
-E.rollUnitMount = function( _unitKey, _isChamp, _rng, _days = null, _rateMult = null, _hasMountedKnight = false )
+E.rollUnitMount = function( _unitKey, _isChamp, _rng, _days = null, _rateMult = null, _hasMountedKnight = false, _garrison=false )
 {
     if (!(_unitKey in this.Units))
         return null;
@@ -1187,6 +1187,15 @@ E.rollUnitMount = function( _unitKey, _isChamp, _rng, _days = null, _rateMult = 
         def.BaseMountWeights = fWeights;
     }
 
+    // Increase only the flying outcome, preserving the original probability of a ground horse.
+    if (!needFilter && savedMounts.len()==2 && savedMounts[1]=="sanctum_pegasus" && savedWeights!=null)
+    {
+        local scale=_garrison?3:2;
+        local weights=[savedWeights[0],savedWeights[1]*scale];
+        local rate=_rateMult==null ? (this.isEnemyMountsEnabled()?this.getEnemyRateMult():0.0) : _rateMult;
+        _rateMult=rate*(weights[0]+weights[1]).tofloat()/(savedWeights[0]+savedWeights[1]);
+        def.BaseMountWeights=weights;
+    }
     local rolled = null, caught = null;
     try { rolled = origRollUnitMount.call(this, _unitKey, _isChamp, _rng, _days, _rateMult, _hasMountedKnight); }
     catch (e) { caught = e; }

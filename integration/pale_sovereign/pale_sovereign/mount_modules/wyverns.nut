@@ -840,10 +840,18 @@ FC.bloodGuard <- function( tr )
     return vampire && (!("Variant" in tr) || tr.Variant==0) && (!("BPChampion" in tr) || !tr.BPChampion) &&
         (!("PaleFlightInjectedTroop" in tr) || !tr.PaleFlightInjectedTroop);
 };
-FC.orcSupportSlots <- function( strength )
+FC.shamanLimit <- @(size,authorized) !authorized || size<15 ? 0 : size<30 ? 1 : 2;
+FC.orcExpedition <- function(list,flags)
+{
+    if (flags!=null && (flags.get("IsPatrol")==true || flags.has("FH_FieldHome"))) return false;
+    if (flags!=null && flags.get("IsCrisisArmy")==true) return true;
+    return ["OrcRaiders","OrcArmy","OrcInvasion","GreenskinHorde","GreenskinArmy","GreenskinInvasion",
+        "expedition","joint","counter","reconquest"].find(list)!=null;
+};
+FC.orcSupportSlots <- function( strength, size=0, authorized=false )
 {
     return { All=::Math.max(2,(strength/150).tointeger()), Elite=::Math.max(1,(strength/250).tointeger()),
-        Shamans=::Math.min(3,::Math.max(1,(strength/250).tointeger())) };
+        Shamans=FC.shamanLimit(size,authorized) };
 };
 FC.airProposals <- function( rng, days, strength, counts )
 {
@@ -855,7 +863,7 @@ FC.airProposals <- function( rng, days, strength, counts )
     local s=strength;
     if (counts.Orc>=3 && counts.Zombie==0)
     {
-        local cap=FC.orcSupportSlots(s), shamans=0, beasts=0, riders=0;
+        local cap=FC.orcSupportSlots(s,"Size" in counts?counts.Size:counts.Orc,"ShamanDuty" in counts && counts.ShamanDuty), shamans=0, beasts=0, riders=0;
         if (days>=45 && s>=250)
             for (local i=0;i<cap.Shamans;++i) if (roll(days<60?40:60)) ++shamans;
         if (days>=30 && s>=160 && roll(days>=45 && s>=300?75:60))
@@ -929,7 +937,7 @@ FC.airProposals <- function( rng, days, strength, counts )
 
 // Post-spawn ecological & faction party injection with Budget-Equivalent Strength Replacement:
 // removes regular low/mid-tier foot units matching added Strength while keeping >= max(4, ceil(origFootCount * 0.50)) original foot units.
-FC.injectFactionAirSupport <- function( _party, _spawnListID = "" )
+FC.injectFactionAirSupport <- function( _party, _spawnListID = "", garrison = false )
 {
     if (_party == null || ::MSU.isNull(_party) || !F.isEnabled())
         return;
@@ -992,6 +1000,7 @@ FC.injectFactionAirSupport <- function( _party, _spawnListID = "" )
         ReplacedCount = 0
     };
 
+    local shamanDuty=garrison || FC.orcExpedition(_spawnListID,flags);
     local rng = E.makeRng(E.getOrCreateSeed(_party) + 7919);
     local replaceFootWithTroop = function( _troopKey, _allowChamp = false )
     {
@@ -1022,6 +1031,11 @@ FC.injectFactionAirSupport <- function( _party, _spawnListID = "" )
             return _a.Idx < _b.Idx ? -1 : (_a.Idx > _b.Idx ? 1 : 0);
         });
 
+        // Spend from the strongest eligible line soldiers first for these
+        // reinforcements. A pile of cheap thralls would exhaust the infantry
+        // floor even when enough value remains in the same formation.
+        if (_troopKey=="FrostEagle" || _troopKey=="RFDraugrFrostRaven" ||
+            _troopKey=="OrcSkyRaider" || _troopKey=="OrcWyvernRider") candidates.reverse();
         local maxRemovable = ::Math.max(0,candidates.len() - minFootFloor);
         // A bat detail can replace non-champion blood guards when no
         // expendable infantry remain. Other support cannot spend these slots.
@@ -1049,6 +1063,10 @@ FC.injectFactionAirSupport <- function( _party, _spawnListID = "" )
             }
         }
 
+        // Recheck the final headcount, including later replacements of multiple
+        // infantry by a single rider. Do not let a 15/30-man force slip below its gate.
+        local shamansAfter=existingShamans+(_troopKey=="OrcShaman"?1:0);
+        if (shamansAfter>0 && shamansAfter>FC.shamanLimit(curTroops.len()-pickedIdx.len()+1,shamanDuty)) return false;
         local minRequiredBudget = ::Math.floor(uStr * 0.75).tointeger();
         if ((repState.RemovedStr + batchStr) < (repState.AddedStr + minRequiredBudget))
             return false;
@@ -1077,8 +1095,57 @@ FC.injectFactionAirSupport <- function( _party, _spawnListID = "" )
     };
 
     local counts={ Orc=hasOrc, Goblin=hasGoblin, Noble=hasNoble, Zombie=hasZombie, Blood=hasVampire, Ancient=hasAncient };
-    local cap=FC.orcSupportSlots(totalStr);
+    counts.Size <- troops.len();
+    counts.ShamanDuty <- shamanDuty;
+    local cap=FC.orcSupportSlots(totalStr,counts.Size,shamanDuty);
     local plan=FC.airProposals(rng,days,totalStr,counts);
+    local scale=garrison?3:2, originalSize=troops.len();
+    // Use the pre-recruitment roster as the denominator. Fractional slots are
+    // randomized, never rounded up on every small party. Strength is still paid.
+    local target=function(rate)
+    {
+        local points=originalSize*rate*scale;
+        return points/1000+(rng.nextInt(1,1000)<=points%1000?1:0);
+    };
+    if (hasOrc>=3 && hasZombie==0 && days>=50 && totalStr>=210 && E.isEnemyMountsEnabled())
+    {
+        local n=target(59), current=0;
+        foreach (tr in troops) if (tr!=null && "Script" in tr && typeof tr.Script=="string" &&
+            (tr.Script.find("/orc_wyvern_rider")!=null || tr.Script.find("/orc_sky_raider")!=null)) ++current;
+        local riders=plan.filter(@(_,v) v.Key=="OrcSkyRaider" || v.Key=="OrcWyvernRider");
+        local others=plan.filter(@(_,v) v.Key!="OrcSkyRaider" && v.Key!="OrcWyvernRider");
+        local active=riders.len()>0;
+        for (local j=1;j<scale && !active;++j) active=rng.nextInt(1,100)<=(days>=100?75:45);
+        local count=active?::Math.max(0,n-current):0;
+        local extra=::Math.max(0,count-(n+scale-1)/scale);
+        cap.All+=extra;
+        cap.Elite+=(extra+1)/2;
+        plan=[];
+        for (local i=0;i<count;++i)
+        {
+            if (i<riders.len()) plan.push(riders[i]);
+            else
+            {
+                local adult=days>=85 && totalStr>=300 && rng.nextInt(1,100)<=(days>=150?40:35);
+                plan.push({Key=adult?"OrcWyvernRider":"OrcSkyRaider",Champ=adult || days>=90,
+                    Fallback=adult?"OrcSkyRaider":"",Orc=true,Elite=adult});
+            }
+        }
+        // Give a support specialist a chance before the last rider spends
+        // the remainder. Smaller formations still keep their original infantry.
+        if (count>=2 && others.len()>0 && totalStr>=400) plan.insert(1,others.remove(0));
+        plan.extend(others);
+    }
+    if (hasNoble>=5)
+    {
+        local extra=[];
+        foreach (v in plan) if (v.Key=="NoblePegasusScout")
+        {
+            if (garrison) { v.Key="NoblePegasusKnight"; v.Champ=true; }
+            for (local j=1;j<scale;++j) extra.push(clone v);
+        }
+        plan.extend(extra);
+    }
     foreach (proposal in plan)
     {
         local key=proposal.Key, champ=proposal.Champ, elite=proposal.Elite;
@@ -1102,27 +1169,22 @@ FC.injectFactionAirSupport <- function( _party, _spawnListID = "" )
         }
     }
 
-    // 4. Barbarian parties (§5.1): Wild Frost Eagle 60%, count = max(2, floor(totalStr / 160)) (Barbarians themselves never ride!)
-    if (hasBarbarian >= 5 && days >= 50 && totalStr >= 200)
+    // Separate beasts never turn their handlers into riders. Multiple chances
+    // preserve some variety while the common replacement floor protects infantry.
+    local flock=function(key,rate,chance)
     {
-        if (rng.nextInt(1, 100) <= 60)
-        {
-            local feCnt = ::Math.max(2, ::Math.floor(totalStr / 160.0).tointeger());
-            for (local fi = 0; fi < feCnt; ++fi)
-                replaceFootWithTroop("FrostEagle", false);
-        }
-    }
-
-    // 5. Draugr / Vampire / Graveyard / Ancient Ruins companions (§5.1):
-    if (hasDraugr >= 4 && days >= 50 && totalStr >= 160)
-    {
-        if (rng.nextInt(1, 100) <= 65)
-        {
-            local frCnt = ::Math.max(2, ::Math.floor(totalStr / 120.0).tointeger());
-            for (local ri = 0; ri < frCnt; ++ri)
-                replaceFootWithTroop("RFDraugrFrostRaven", false);
-        }
-    }
+        local rounding=rng.nextInt(0,999), allowed=false, present=0;
+        for (local i=0;i<scale;++i) if (rng.nextInt(1,100)<=chance) allowed=true;
+        if (!allowed || !(key in ::Const.World.Spawn.Troops)) return;
+        local script=::Const.World.Spawn.Troops[key].Script;
+        foreach (tr in troops) if (tr!=null && "Script" in tr && tr.Script==script) ++present;
+        // A low-cost raven can replace a fraction of a warrior. Follow the
+        // final headcount while respecting unspent strength, never add free units.
+        while (present<(troops.len()*rate*scale+rounding)/1000 && troops.len()<64 &&
+               replaceFootWithTroop(key,false)) ++present;
+    };
+    if (hasBarbarian>=5 && days>=50 && totalStr>=200) flock("FrostEagle",36,60);
+    if (hasDraugr>=4 && days>=50 && totalStr>=160) flock("RFDraugrFrostRaven",191,65);
     if (hasZombie >= 5 && hasOrc == 0 && days >= 35 && totalStr >= 140)
     {
         if (rng.nextInt(1, 100) <= 55)
@@ -1175,7 +1237,7 @@ if (!("FlightFinalizeWrapped" in E))
             if (!this.hasFlagTruthy(flags, this.FlagDone))
             {
                 this.BatchDepth += 1;
-                try { FC.injectFactionAirSupport(_entity, "SpawnListID" in opts ? opts.SpawnListID : ""); }
+                try { FC.injectFactionAirSupport(_entity, "SpawnListID" in opts ? opts.SpawnListID : "", "Garrison" in opts && opts.Garrison); }
                 catch (eInj) { ::logWarning("[PaleSovereign.Flight] injectFactionAirSupport error: " + eInj); }
                 this.BatchDepth = ::Math.max(0, this.BatchDepth - 1);
             }

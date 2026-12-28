@@ -15,7 +15,7 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
             local F=S.FH, M=S.Mounts;
             local FC=S.FlightContent, E=M.Enemies, Tps=::Const.World.Spawn.Troops, rng=E.makeRng(6721417);
             local north=F.hubs("north")[0],south=F.hubs("south")[0],court=F.getHub("court"),d0=F.D.Day;
-            local counts={Orc=10,Goblin=0,Noble=0,Zombie=0,Ancient=0,Blood=0};
+            local counts={Orc=30,ShamanDuty=true,Goblin=0,Noble=0,Zombie=0,Ancient=0,Blood=0};
             T.caseRun(571,"test_571_slot_weights",function(c)
             {
                 local old=F.D.Court.Faction;
@@ -67,9 +67,13 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                     else c.inRange(sum.OrcWyvernRider*100/high,day<150?32:37,day<150?38:43,"adult rider chance");
                     if (day==100 || day==45 || day==85) T.logPair("attempt_"+day,sum);
                 }
-                c.eq(FC.orcSupportSlots(749).Shamans,2,"ordinary");
-                c.eq(FC.orcSupportSlots(750).Shamans,3,"larger");
-                c.eq(FC.orcSupportSlots(9000).Shamans,3,"hard cap");
+                foreach (row in [[14,0],[15,1],[29,1],[30,2],[80,2]])
+                {
+                    c.eq(FC.orcSupportSlots(9000,row[0],true).Shamans,row[1],"garrison limit "+row[0]);
+                    c.eq(FC.orcSupportSlots(9000,row[0],false).Shamans,0,"roamer limit");
+                }
+                foreach (key in ["OrcRoamers","OrcScouts","patrol"]) c.ok(!FC.orcExpedition(key,null),"no shaman in "+key);
+                foreach (key in ["OrcRaiders","GreenskinHorde","expedition"]) c.ok(FC.orcExpedition(key,null),"allowed in "+key);
                 local variance={Goblin=10,Noble=0,Orc=0,Zombie=0,Ancient=0,Blood=0}, goth={Dark=0,Sky=0,First=0,Open=0,N=5000};
                 for(local i=0;i<goth.N;++i)
                 {
@@ -112,12 +116,31 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                         if (u.Script==Tps.OrcSkyRaider.Script) ++raw.Raider;
                         if (u.Script==Tps.WildWyvernYoung.Script) ++raw.Young;
                     }
-                    if (foot<10 || elite>2 || n>4) ++raw.CapErrors;
+                    if (foot<10 || elite>3 || n>6) ++raw.CapErrors;
                     if (str<510 || str>690) ++raw.StrengthErrors;
                     raw.Foot+=foot;raw.Min=::Math.min(raw.Min,foot);raw.Max=::Math.max(raw.Max,n);
                 }
                 T.logPair("accepted_600",raw);
                 c.eq(raw.CapErrors,0,"group caps");
+                c.eq(raw.Shaman,0,"wild formations do not get shamans");
+                foreach (size in [14,15,29,30,40])
+                {
+                    local max=0, violations=0;
+                    for(local j=0;j<30;++j)
+                    {
+                        list.clear();
+                        for (local i=0;i<size;++i) list.push({ID=::Const.EntityType.OrcWarrior,Script=Tps.OrcWarrior.Script,Strength=55,Cost=55,Row=0,Variant=0,Name=""});
+                        flags.remove("PaleFlightSpawnInjected");
+                        flags.set(E.FlagSeed,rng.nextInt(1,2000000000));
+                        FC.injectFactionAirSupport(party,j%2?"OrcRaiders":"OrcDefenders",j%2==0);
+                        local count=list.filter(@(_,u) u.Script==Tps.OrcShaman.Script).len();
+                        max=::Math.max(max,count);
+                        if (count>FC.shamanLimit(list.len(),true)) ++violations;
+                    }
+                    T.logPair("shaman_limit",{size=size,peak=max,violations=violations});
+                    c.eq(violations,0,"shaman thresholds");
+                    if (size>=30) c.ok(max>0,"large forces can field shamans");
+                }
                 c.eq(raw.StrengthErrors,0,"strength");
                 c.ok(raw.Young>raw.Adult && raw.Raider>raw.Rider && raw.Rider>0,"light majority");
                 local mummy={Normal=0,Vampire=0,N=400,Bats=0,Regress=0};

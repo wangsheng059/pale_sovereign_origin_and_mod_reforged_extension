@@ -109,14 +109,17 @@ F.formationPower <- function( members )
 F.roleCap <- function( h, k, tier, share, cost, field=100 )
 {
     if (cost==null) return false;
+    // A regular noble or city patrol pays the real ledger cost. A static per-party
+    // quota would be lower than the minimum infantry cost from day 151 onward.
+    if (k==1 && (h.Kind=="north" || h.Kind=="south")) return this.quote(h,cost);
     local row=this.FieldCaps[h.Kind][k>=3?1:0], pools=this.Pools[h.Kind], mounts=0;
     foreach (i,pool in pools)
     {
         if (pool=="" || !(pool in cost)) continue;
-        // Only bat slots double. The ledger still charges each mount in full.
-        if (i>=2 && k<3) { mounts+=pool=="BatBrood"?(cost[pool]+1)/2:cost[pool]; continue; }
+        // Bat and Sanctum flight slots double. The ledger still charges each mount in full.
+        if (i>=2 && k<3) { mounts+=(pool=="BatBrood" || pool=="SanctumAerie")?(cost[pool]+1)/2:cost[pool]; continue; }
         local limit=row[i]*share*(k==2?150:100)/10000;
-        if (pool=="BatBrood") limit*=2;
+        if (pool=="BatBrood" || pool=="SanctumAerie") limit*=2;
         if (i<2) limit=limit*(100+5*tier)*field/10000;
         if (cost[pool]>limit) return false;
     }
@@ -177,15 +180,20 @@ F.chooseRider <- function( h, air, i, strength, day, kind="patrol", rng=null )
 };
 F.limits <- function( n, day, house="", mission="" )
 {
-    local r=this.period(day)[5], bat=house=="court" && day>=45;
+    local r=this.period(day)[5], paired=(house=="court" && day>=45) || (house=="holy" && day>=65);
     if (mission=="scout" || mission=="wing_raid")
     {
-        local wing=::Math.min(n,bat?8:4);
+        local wing=::Math.min(n,paired?8:4);
         return [0,wing,wing];
     }
     if (mission=="wolves") return [::Math.min(n,6),0,::Math.min(n,6)];
     local air=n*r[1]/100, total=n*r[2]/100;
-    if (bat) { total=::Math.min(n,total+air); air*=2; }
+    if (paired) { total=::Math.min(n,total+air); air*=2; }
+    if (mission=="patrol" && ((house=="north" && day>=50) || (house=="south" && day>=60)))
+    {
+        air=::Math.min(n,air+1);
+        total=::Math.min(n,total+1);
+    }
     return [n*r[0]/100,air,total];
 };
 F.template <- function( h, kind, n, tier = 0, share = 100 )
@@ -244,7 +252,7 @@ F.template <- function( h, kind, n, tier = 0, share = 100 )
     }
     for (local i=first;i<n && riders<limits[2];++i)
     {
-        local fly=air<limits[1] && (grounded>=limits[0] || (h.Kind=="court" && d>=45?riders%3<2:riders%2==0));
+        local fly=air<limits[1] && (grounded>=limits[0] || ((h.Kind=="court" && d>=45 || h.Kind=="holy" && d>=65)?riders%3<2:riders%2==0));
         if (!fly && grounded>=limits[0]) break;
         local spec=this.chooseRider(h,fly,fly?air:grounded,force,d,kind);
         if (spec==null && fly && grounded<limits[0]) { spec=this.chooseRider(h,false,grounded,force,d); fly=false; }
@@ -262,6 +270,20 @@ F.template <- function( h, kind, n, tier = 0, share = 100 )
         }
         ++riders;
         if (fly) ++air; else ++grounded;
+    }
+    // Each ordinary Pegasus scout is eligible for a wingmate. Do not roll a
+    // second knight or gryphon, and keep the same inventory and facility checks.
+    if (h.Kind=="north" && air>0)
+    {
+        local extra=0;
+        foreach (u in members) if (u.Role=="scout" && u.Mount=="pegasus") ++extra;
+        for (local i=n-1;i>=first && extra>0 && riders<n/2;--i)
+        {
+            if (members[i].Mount!="" || members[i].Champion || members[i].Boss) continue;
+            local u=this.unit(h,"scout","pegasus");
+            if (!this.readyRole(h,u) || !accept(i,u)) continue;
+            ++air; ++riders; --extra;
+        }
     }
     if ((kind=="scout" || kind=="wing_raid") && air==0 || kind=="wolves" && grounded==0) return null;
     if (h.Kind=="south" && !this.roleCap(h,k,tier,share,cost))

@@ -28,15 +28,11 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                         if (h==null) continue;
                         D.Day=r[0];
                         local rows=F.template(h,"patrol",p[1][0]);
-                        if (h.Kind=="north" && p[1][0]*2>F.FieldCaps.north[0][0])
-                        {
-                            c.ok(rows==null,"mandatory defer: minimum exceeds unboosted armory");
-                            continue;
-                        }
                         c.ok(rows!=null,"formation "+h.Kind+" day="+D.Day);
                         if (rows==null) continue;
-                        local limits=F.limits(rows.Count,D.Day,h.Kind);
-                        c.ok(rows.Air<=limits[1] && rows.Ground<=limits[0] && rows.Riders<=limits[2],"ratio");
+                        local limits=F.limits(rows.Count,D.Day,h.Kind,"patrol");
+                        local extras=h.Kind=="north"?rows.Members.filter(@(_,u) u.Role=="scout").len()/2:0;
+                        c.ok(rows.Air<=limits[1]+extras && rows.Ground<=limits[0] && rows.Riders<=limits[2]+extras,"ratio");
                         c.ok(F.quote(h,rows.Cost),"covered");
                     }
                 }

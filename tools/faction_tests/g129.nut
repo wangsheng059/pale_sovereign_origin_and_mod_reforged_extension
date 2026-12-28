@@ -18,6 +18,12 @@ mod.queue([">mod_msu",">mod_reforged",">mod_pale_sovereign",">mod_conquest",">mo
                 foreach (house in ["north","south","court","holy"])
                 {
                     local h=F.hubs(house)[0], load=clone h.Balance;
+                    if (house=="north")
+                    {
+                        c.eq(h.Roster.filter(@(_,u) u.Role=="scout").len(),0,"no scouts among castle defenders");
+                        c.eq(h.Roster.filter(@(_,u) u.Role=="pegasus").len(),9,"castle Pegasus knights");
+                        c.eq(h.Roster.filter(@(_,u) u.Role=="gryphon").len(),1,"royal gryphon unchanged");
+                    }
                     foreach (d in [100,125,150,151,201])
                     foreach (kind in ["patrol","raid","expedition"])
                     {
@@ -50,6 +56,11 @@ mod.queue([">mod_msu",">mod_reforged",">mod_pale_sovereign",">mod_conquest",">mo
                                 if (u.Mount=="cave_bat") ++stats.bats;
                             }
                             c.ok(F.quote(h,q.Cost) && q.Count==q.Members.len(),"real inventory "+house+" "+d);
+                        }
+                        if (kind=="patrol" && (house=="north" || house=="south"))
+                        {
+                            c.eq(stats.eligible,stats.trials,"late patrols use available stores");
+                            c.ok(stats.withAir>0,"air slot available");
                         }
                         T.logPair("companies",stats);
                     }
