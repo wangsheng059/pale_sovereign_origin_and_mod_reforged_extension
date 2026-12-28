@@ -89,7 +89,9 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                 c.inRange(goth.Dark+goth.Sky,38200,39800,"two flights of six attempts at 65 percent");
                 c.eq(F.limits(20,100,"court")[1],6,"two normal court flights");
                 c.eq(F.limits(20,100,"court","wing_raid")[1],8,"two specialist flights");
-                c.eq(F.limits(20,100,"north")[1],3,"other flying units unchanged");
+                c.eq(F.limits(20,100,"north")[1],5,"noble flight slots");
+                c.eq(F.limits(20,100,"north","patrol")[2],11,"combined patrol slots");
+                c.eq(F.limits(20,100,"south","patrol")[2],11,"southern patrol slots");
             });
             local ticks=FC.getWorldDays, party=null, fac=::World.FactionManager.getFactionOfType(::Const.FactionType.Beasts);
             T.caseRun(573,"test_573_live_budget",function(c)

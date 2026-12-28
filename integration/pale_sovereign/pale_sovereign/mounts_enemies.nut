@@ -1454,6 +1454,24 @@ E.countCavalryInTroops <- function( _troops )
     return n;
 };
 
+// Apply the dispatch bonus by the actual owner. Nomads can use the same
+// base human scripts but do not belong to a city-state regular army.
+E.fieldMountRate <- function(party,rate=null)
+{
+    if (party==null || ::MSU.isNull(party) || !this.isEnemyMountsEnabled()) return rate;
+    local faction=null;
+    try
+    {
+        if (!party.isParty()) return rate;
+        faction=::World.FactionManager.getFaction(party.getFaction());
+    }
+    catch (e) { return rate; }
+    if (faction==null || ::MSU.isNull(faction)) return rate;
+    local t=faction.getType();
+    if (t!=::Const.FactionType.NobleHouse && t!=::Const.FactionType.OrientalCityState) return rate;
+    return (rate==null?this.getEnemyRateMult():rate)*1.5;
+};
+
 // Main world-entity finalizer: idempotent, persistent, S/L-safe.
 E.finalizeWorldEntity <- function( _entity, _options = null )
 {
@@ -1501,9 +1519,11 @@ E.finalizeWorldEntity <- function( _entity, _options = null )
         themeID = this.readFlagString(flags, this.FlagTheme, "");
     }
 
+    local rate="RateMult" in opts ? opts.RateMult : null;
+    if (!("Garrison" in opts && opts.Garrison)) rate=this.fieldMountRate(_entity,rate);
     local summary = this.rollTroopArray(troops, {
         Days = days,
-        RateMult = "RateMult" in opts ? opts.RateMult : null,
+        RateMult = rate,
         Rng = rng,
         Garrison = "Garrison" in opts && opts.Garrison,
         Force = force
