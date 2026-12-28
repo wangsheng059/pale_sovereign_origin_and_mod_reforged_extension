@@ -114,7 +114,7 @@
     }
     function status(u, custom) {
         var row = u.selected, m = u.model;
-        var msg = custom || m.status || (row && row.note) || m.hint || "地图定位只移动视角。按 Esc 返回。";
+        var msg = custom || m.status || (row && row.note) || m.hint || "";
         u.root.find(".fh-line").text(msg).toggleClass("fh-alert", !!custom);
     }
     function save(u) {

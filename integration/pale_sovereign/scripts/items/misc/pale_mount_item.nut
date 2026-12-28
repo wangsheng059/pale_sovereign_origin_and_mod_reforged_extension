@@ -47,7 +47,7 @@ this.pale_mount_item <- ::inherit("scripts/items/item", {
         this.m.Name = M.nameOf(record);
         this.m.Description = def.Description;
         if (record.Wreck)
-            this.m.Description += "\n这具亡灵坐骑的骨架已在恶战中散裂损毁，需送回营地或古堡耗材修复后方可再度披挂出战。";
+            this.m.Description += "\n可在营地或古堡修复。";
         this.m.Icon = M.mountIconOf(record);
         this.m.IconLarge = this.m.Icon;
         this.m.Value = def.Value;
@@ -79,10 +79,10 @@ this.pale_mount_item <- ::inherit("scripts/items/item", {
                     ret.push({ id = 64, type = "text", icon = "ui/tooltips/warning.png", text = ::MSU.Text.colorNegative("当前选中角色无法骑乘：" + chk.Reason) });
             }
         }
-        ret.push({ id = 65, type = "text", icon = "ui/icons/special.png", text = "右键使用：配给当前选中的兄弟；已有的坐骑退回仓库" });
-        ret.push({ id = 68, type = "text", icon = "ui/icons/special.png", text = "配给后获得战场「骑乘 / 骑兵冲锋」动作；特技树【骑术】在招募、升阶或古堡传授时先天决定，与装备坐骑无关" });
+        if (!record.Wreck && record.Dur > 0)
+            ret.push({ id = 65, type = "text", icon = "ui/icons/special.png", text = "右键配给选中角色，原坐骑退回仓库" });
         if (!::PaleSovereign.isActive())
-            ret.push({ id = 67, type = "text", icon = "ui/icons/special.png", text = "大地图顶栏「坐骑整备」（B 键）里可以改步战、卸马卸甲、领出仓库满时没放下的坐骑" });
+            ret.push({ id = 67, type = "text", icon = "ui/icons/special.png", text = "坐骑整备（B）可切换步战、卸装和领取待领坐骑" });
         return ret;
     }
 

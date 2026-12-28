@@ -1794,7 +1794,7 @@ mod.hook("scripts/items/misc/pale_mount_item", function(q)
         if (P.isPetMountRecord(rec))
         {
             local sum = P.getPetSummary(rec);
-            local champTag = M.isChampRecord(rec) ? "[color=#d8a848]★ 冠军[/color]·" : "";
+            local champTag = M.isChampRecord(rec) ? "[color=#613603]★ 冠军[/color]·" : "";
             ret.push({
                 id = 64,
                 type = "text",

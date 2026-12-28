@@ -46,7 +46,6 @@ F.uiProduct <- function( m,h,k,marks=false )
         if ("Description" in def) body+="\n"+def.Description;
     }
     if (item!=null) body+="\n\n本批实物\n"+this.plainItem(item);
-    else body+="\n下单时从当地库存调配。";
     if (marks)
     {
         body+="\n持有凭证　"+t.Marks+" 枚";
@@ -126,7 +125,7 @@ B.games <- function( m,w )
         if ((h.Kind!="north" && h.Kind!="south") || !F.uiKnown(h) || !F.tolerates(h)) continue;
         local north=h.Kind=="north",s=F.site(h),dist=F.travelDist(s);
         local row=F.uiLine(m,h.UID,h.Name,(north?"军械与凭证":"皇家御苑")+" · "+dist+" 格",
-            north?"现有 "+t.Marks+" 枚比武凭证。皇家狮鹫仅可兑换一次。":"御苑出售坐骑和翼鞍。竞技场只检查入场资格，不动用御苑库存。",north?"ticket":"EaglePool",dist,99999,F.SideNames[h.Kind]);
+            north?"现有 "+t.Marks+" 枚比武凭证。皇家狮鹫仅可兑换一次。":"御苑出售坐骑和翼鞍。",north?"ticket":"EaglePool",dist,99999,F.SideNames[h.Kind]);
         if (!north) row.art=F.uiArt("gardens");
         local block=dist>1?"请先靠近城镇至 1 格内。":h.Siege?"城镇被围困。":"";
         F.uiLink(row,north?"查看货架":"南方御苑","store",h.UID,h,block);
@@ -286,7 +285,7 @@ B.hires <- function( m,w )
     if (!F.signed() || !F.atCourt() || !F.canCourt("brother") || F.rollHires()==null) return;
     m.banner=F.uiArt("hall");
     foreach (offer in F.D.Court.Recruits) F.hireRow(m,F.getHub("court"),offer);
-    m.hint="下次招募　第 "+F.D.Court.NextHire+" 天。关闭窗口不会更换名册。";
+    m.hint="第 "+F.D.Court.NextHire+" 天更新招募名册。";
 };
 F.uiBazaarRow <- function( m,h,key )
 {

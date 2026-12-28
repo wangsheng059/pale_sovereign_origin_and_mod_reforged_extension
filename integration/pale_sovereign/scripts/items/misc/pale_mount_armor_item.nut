@@ -88,9 +88,9 @@ this.pale_mount_armor_item <- ::inherit("scripts/items/item", {
         if (record == null || !(record.Armor in M.Armors))
             return ret;
         ret.extend(M.armorTooltip(record.Armor, record.Val));
-        ret.push({ id = 65, type = "text", icon = "ui/icons/special.png", text = "右键使用：装到当前选中兄弟的坐骑上；换下的鞍甲退回仓库" });
+        ret.push({ id = 65, type = "text", icon = "ui/icons/special.png", text = "右键给选中角色的坐骑披甲，原鞍甲退回仓库" });
         if (!::PaleSovereign.isActive())
-            ret.push({ id = 67, type = "text", icon = "ui/icons/special.png", text = "大地图顶栏「坐骑整备」（B 键）里可以改步战、卸马卸甲、领出仓库满时没放下的坐骑" });
+            ret.push({ id = 67, type = "text", icon = "ui/icons/special.png", text = "坐骑整备（B）可切换步战、卸装和领取待领坐骑" });
         return ret;
     }
 

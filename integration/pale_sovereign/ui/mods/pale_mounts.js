@@ -497,7 +497,7 @@
         if (!ui.snapshot) return;
         var c = ui.check, res = ui.snapshot.resources, any = dirty(ui), bad = c && !c.ok, list = any ? changes(ui) : [], html = "", tip = [], i;
         for (i = 0; i < list.length; ++i) { html += (i ? "；" : "") + (list[i].bad ? '<i class="is-bad">' + esc(list[i].text) + "</i>" : esc(list[i].text)); tip.push(list[i].text); }
-        html = any ? '<p data-tip="' + esc(tip.join("；")) + '"><b>要改动</b>' + html + "</p>" : "<p><b>坐骑整备</b>点左边选人，再点右边的坐骑或鞍甲先看对比，点「确定」才生效。</p>";
+        html = any ? '<p data-tip="' + esc(tip.join("；")) + '"><b>要改动</b>' + html + "</p>" : "<p><b>坐骑整备</b>选人后试配坐骑或鞍甲，点「确定」生效。</p>";
         var cost = [];
         if (c && c.cost.chains) cost.push(c.cost.chains + " 条缚魂锁链");
         if (c && c.cost.jade) cost.push(c.cost.jade + " 枚古代魂玉");
@@ -622,7 +622,7 @@
         var pages = Math.max(1, Math.ceil(list.length / PER));
         if (ui.page < 0) for (i = ui.page = 0; i < list.length; ++i) if (list[i].on) ui.page = Math.floor(i / PER);
         ui.page = Math.min(ui.page, pages - 1);
-        barEl.html("<b>" + title + "</b><span>点一下先看对比，不会马上生效</span>" + (off ? '<div class="pm-chip' + (ui.blocked ? " is-on" : "") + '">' + (ui.blocked ? "收起不能用的" : "显示不能用的 " + off) + "</div>" : "") +
+        barEl.html("<b>" + title + "</b>" + (off ? '<div class="pm-chip' + (ui.blocked ? " is-on" : "") + '">' + (ui.blocked ? "收起不能用的" : "显示不能用的 " + off) + "</div>" : "") +
             (pages > 1 ? '<em><i class="pm-turn is-back"></i>' + (ui.page + 1) + " / " + pages + '<i class="pm-turn"></i></em>' : ""));
         ui.turnPage = function (n) { var to = Math.max(0, Math.min(pages - 1, ui.page + n)); if (to !== ui.page) { ui.page = to; ui.armed = ""; ui.say1 = ""; ui.leaving = false; self.drawPaleMountsCard(ui); self.drawPaleMountsFoot(ui); } };
         barEl.find(".pm-chip").on("click", function () { ui.blocked = !ui.blocked; ui.page = 0; ui.armed = ""; ui.say1 = ""; ui.leaving = false; self.drawPaleMountsCard(ui); self.drawPaleMountsFoot(ui); });

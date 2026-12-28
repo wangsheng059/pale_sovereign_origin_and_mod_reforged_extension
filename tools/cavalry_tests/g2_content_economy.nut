@@ -892,7 +892,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             c.ok(M.unbind(bOldSave) != null, "M.unbind detaches bound warhorse");
             c.eq(bOldSave.getPerkTree().hasPerkGroup(M.PerkGroupID), false, "M.unbind leaves PerkTree without Horsemanship");
 
-            // Verify pale_mount_item.getTooltip() perk-tree independence rule line & CharacterScreen ride-rejection warning.
+            // Keep the item tooltip focused on equipment actions and current ride eligibility.
             local hasTipSubstr = function( _tips, _needle )
             {
                 if (typeof _tips != "array")
@@ -914,7 +914,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 cs.m.PaleSelectedBrotherID = bKnight.getID();
             }
             local hiddenTips = livingItem.getTooltip();
-            c.eq(hasTipSubstr(hiddenTips, "与装备坐骑无关"), true, "mount tooltip includes perk-tree independence hint");
+            c.eq(hasTipSubstr(hiddenTips, "特技树【骑术】"), false, "mount tooltip omits recruitment rules");
             c.eq(hasTipSubstr(hiddenTips, "当前选中角色无法骑乘："), false, "hidden CharacterScreen (Shop/World) suppresses selected-bro ride warning");
             if (cs != null)
             {

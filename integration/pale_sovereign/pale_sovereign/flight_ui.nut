@@ -3420,7 +3420,7 @@ mod.hookTree("scripts/items/accessory/accessory", function(q)
                 if (smap.IsChampion)
                 {
                     if (!FU.tooltipContains(ret, "可上鞍转化为"))
-                        ret.push({ id = 64, type = "text", icon = "ui/icons/special.png", text = "[color=#d8a848]可上鞍转化为【★ 冠军·" + mName + "】（" + smap.Tier + " 阶）[/color]" });
+                        ret.push({ id = 64, type = "text", icon = "ui/icons/special.png", text = "[color=#613603]可上鞍转化为【★ 冠军·" + mName + "】（" + smap.Tier + " 阶）[/color]" });
                     if (!FU.tooltipContains(ret, "冠军血统"))
                         ret.push({ id = 65, type = "text", icon = "ui/icons/special.png", text = M.champBloodlineText(smap.MountID, true) });
                 }
