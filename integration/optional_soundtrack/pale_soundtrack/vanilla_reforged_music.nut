@@ -4,10 +4,14 @@
 
 local function setPool( _key, _tracks )
 {
-    if (!(_key in ::Const.Music))
-        ::Const.Music[_key] <- clone _tracks;
-    else
-        ::Const.Music[_key] = clone _tracks;
+    // Registered battle/faction lists can retain the existing array reference.
+    if (_key in ::Const.Music && typeof ::Const.Music[_key]=="array")
+    {
+        local pool=::Const.Music[_key];
+        pool.clear();
+        foreach (track in _tracks) pool.push(track);
+    }
+    else ::Const.Music[_key] <- clone _tracks;
 }
 
 local function appendUnique( _key, _tracks )

@@ -175,7 +175,7 @@ def run():
         snapshot = ROOT.parent / manifest["snapshot"]
         if args.installed_baseline:
             paths = sorted((ROOT.parent / "data").glob("*.zip"))
-            assert len(paths) == 19 and all("_tmp_" not in p.name for p in paths)
+            assert len(paths) == suite.expected_package_count(ROOT.parent / "data") and all("_tmp_" not in p.name for p in paths)
             files = {p.name: (p, build.file_sha(p)) for p in paths}
         else:
             if args.build:

@@ -216,7 +216,9 @@
         ::include("pale_sovereign/followers");
     if ("HumanSlaveCapture" in ::getroottable())
         ::include("pale_sovereign/captives");
-    foreach (file in ["crusader_config", "crusader_items", "crusader_fx", "crusader_world", "crusader_events", "crusader_davkul_buff", "siege_music", "vanilla_reforged_music"])
+    if (::Hooks.hasMod("mod_pale_soundtrack"))
+        ::include("pale_soundtrack/activate");
+    foreach (file in ["crusader_config", "crusader_items", "crusader_fx", "crusader_world", "crusader_events", "crusader_davkul_buff"])
         ::include("pale_sovereign/" + file);
     ::include("pale_sovereign/faction_bridge");
     ::include("pale_sovereign/faction_story_data");
