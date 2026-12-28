@@ -84,7 +84,7 @@ this.pale_banshee_wail <- ::inherit("scripts/skills/skill", {
         if (_user.getSkills().hasSkill("perk.fearsome"))
             extra += ::Math.max(0, ::Math.floor((bravery - 15) * 0.15));
         if (_user.getSkills().hasSkill("trait.pale_ghost_wailing"))
-            extra += 5;
+            extra += 3;
 
         local grief = _user.getSkills().getSkillByID("effects.pale_grief_echo");
         local targets = [];
@@ -139,7 +139,7 @@ this.pale_banshee_wail <- ::inherit("scripts/skills/skill", {
         this.m.VeilUsedRound = ::Time.getRound();
         local diff = ::Const.Morale.RallyBaseDifficulty;
         if (this.getContainer() != null && this.getContainer().hasSkill("trait.pale_ghost_wailing"))
-            diff -= 5;
+            diff -= 3;
         if (!_attacker.checkMorale(0, diff))
         {
             _properties.DamageReceivedTotalMult = 0.0;

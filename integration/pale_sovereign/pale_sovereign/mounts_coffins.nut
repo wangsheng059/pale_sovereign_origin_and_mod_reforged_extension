@@ -2349,7 +2349,7 @@ C.repairAllUndead <- function( _free = false, _today = null )
         if (cand.Kind == "bro")
         {
             local bro = cand.Bro;
-            local bonus = bro.getSkills().hasSkill("trait.pale_embalmed") ? 0.10 : 0.0;
+            local bonus = bro.getSkills().hasSkill("trait.pale_embalmed") ? 0.06 : 0.0;
             bro.setHitpoints(::Math.minf(bro.getHitpointsMax(), bro.getHitpoints() + bro.getHitpointsMax() * (ratio + bonus)));
             ++summary.BrothersHealed;
         }

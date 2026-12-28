@@ -105,6 +105,11 @@ impl FlightState {
         if self.giant_bat() || self.size_value <= 3 { 100 } else { 120 }
     }
 
+    #[inline]
+    pub const fn stance_ground_pct(&self, pegasus: bool) -> u8 {
+        if pegasus && !self.is_solo() && self.ground_ram_pct == 72 { 72 } else { 65 }
+    }
+
     pub fn from_json(v: &Value) -> Self {
         let mut s = Self::default();
         if !v.is_object() {

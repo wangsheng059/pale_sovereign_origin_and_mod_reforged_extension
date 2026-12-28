@@ -89,6 +89,7 @@ this.pale_ghost_ward_effect <- ::inherit("scripts/skills/skill", {
         local actor = this.getContainer() != null ? this.getContainer().getActor() : null;
         if (actor != null && !::MSU.isNull(actor) && actor.isPlacedOnMap())
         {
+            if (actor.getSkills().hasSkill("trait.pale_ghost_mist_shield")) actor.getSkills().update();
             actor.setDirty(true);
             if (!actor.isHiddenToPlayer())
                 ::Tactical.EventLog.log(::Const.UI.getColorizedEntityName(actor) + " 凝结了 1 层【物理抗性】（当前 " + this.m.Charges + " 层）");
@@ -186,6 +187,7 @@ this.pale_ghost_ward_effect <- ::inherit("scripts/skills/skill", {
         local actor = this.getContainer() != null ? this.getContainer().getActor() : null;
         if (actor == null || ::MSU.isNull(actor))
             return;
+        if (this.m.Charges==0 && actor.getSkills().hasSkill("trait.pale_ghost_mist_shield")) actor.getSkills().update();
         actor.setDirty(true);
         if (!actor.isHiddenToPlayer())
         {

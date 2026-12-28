@@ -1,5 +1,5 @@
 // 1.7.0 活人与亡灵的战场联动（隐藏效果，开战时加给玩家阵营的每名成员）
-// 活人：紧贴常驻亡灵时远程防御 +5；与【旧日同袍】相邻时近战防御 +3、决心 +5；
+// Living allies benefit from a nearby former comrade once, regardless of their number.
 //       亲死背景每 3 名在场常驻亡灵决心 +2；凡人背景未适应时，身边只有亡灵会心悸（决心 −2）
 // 常驻亡灵：相邻活人处于士气高涨时近战技能 +5
 // 导师：每名邪教徒决心 +2，最多 +6
@@ -72,8 +72,8 @@ this.pale_living_bond_effect <- ::inherit("scripts/skills/skill", {
         }
         if (comrade)
         {
-            _properties.MeleeDefense += 3;
-            _properties.Bravery += 5;
+            _properties.MeleeDefense += 2;
+            _properties.Bravery += 3;
         }
         if (undeadOnly && !S.isAcclimated(actor))
             _properties.Bravery -= 2;

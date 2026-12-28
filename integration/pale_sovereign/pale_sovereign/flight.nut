@@ -1852,6 +1852,8 @@ F.getHoverFatigue <- function( _actor, _mountID = null, _armorID = null, _wingIn
     }
 
     local cost = baseW + wingPen;
+    if (famID!="" && actor!=null && actor.getSkills().hasSkill("trait.pale_vertigo")
+        && (this.isFlyingRider(actor) || (_mountID!=null && this.isFlyingMount(_mountID)))) ++cost;
     local night = _isNight != null ? _isNight : this.isNightBattle();
     if (famID == "giant_bat" && night) cost -= 3;
     if (night && actor != null && (this.isFlyingRider(actor) || _mountID != null && this.isFlyingMount(_mountID))

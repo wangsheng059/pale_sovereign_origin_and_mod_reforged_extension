@@ -637,7 +637,7 @@
             progRows.push('<div class="pale-inspect-prog-row"><span class="pale-inspect-prog-tag is-gold">骨甲镀铸</span><br/><span class="pale-inspect-prog-txt">头、身护甲耐久各 +20（空槽出战自动补镀金骸骨壳）。</span></div>');
         }
         if (pet.gemEyes) {
-            progRows.push('<div class="pale-inspect-prog-row"><span class="pale-inspect-prog-tag is-violet">宝石眼窝</span><br/><span class="pale-inspect-prog-txt">视野 +3（主动值与远程防御加成已计入基础属性）。</span></div>');
+            progRows.push('<div class="pale-inspect-prog-row"><span class="pale-inspect-prog-tag is-violet">宝石眼窝</span><br/><span class="pale-inspect-prog-txt">视野 +2（主动值 +6、远程防御 +3 已计入基础属性）。</span></div>');
         }
         if (pet.twinMode === 1) {
             progRows.push('<div class="pale-inspect-prog-row"><span class="pale-inspect-prog-tag is-violet">双生魂链 · 借魂</span><br/><span class="pale-inspect-prog-txt">出战时共享候补棺椁（' + esc(_data.reserveName || "候补") + "）的已吞魂质。</span></div>");

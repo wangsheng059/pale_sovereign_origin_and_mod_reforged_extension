@@ -221,6 +221,8 @@ M.ramInput <- function( _actor, _state, _distance, _turned, _startled, _pincerTi
     return this.collisionTarget({
         ChargeMode = S.Flight.isAirborne(_actor) ? "air" : "ground",
         TraitRecord = _state.Record, TargetHpPct = _target==null ? 0.0 : _target.getHitpointsPct(),
+        RideImpact = (_actor.getSkills().hasSkill("trait.pale_skel_tight_rein")?5:0)
+            + (_actor.getSkills().hasSkill("trait.pale_sb_knight_old_steed")?6:0),
         SoulImpact = bonus, MountID = _state.Mount.ID, AttackerMass = this.getEntityMass(_actor,load),
         Range = this.chargeRange(_state, _actor), SaddleWeight = saddle != null ? this.ArmorClasses[saddle.Class].MountFatPenalty : 0,
         Family = _state.Mount.Family, Tier = _state.Mount.Tier, Distance = _distance, WheelBonus = this.hasWheelBonus(_state),

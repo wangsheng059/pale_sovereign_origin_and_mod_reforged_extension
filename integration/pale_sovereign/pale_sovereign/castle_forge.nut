@@ -30,7 +30,7 @@ S.CastleJobs <- [
     { Key = "gild", Name = "镀金骨甲", Cost = "1 块金锭", Items = [["loot.pale_gold_ingot", 1]], Reserve = 0, Pet = true, Unit = true, Route = 0,
       Desc = "头盔与护甲最大耐久永久 +20（勇士棺椁自带的护甲也可以）。每名限 1 次。" },
     { Key = "gem", Name = "宝石眼窝", Cost = "1 颗宝石", Items = [["misc.gemstones", 1]], Reserve = 0, Pet = true, Unit = true, Route = 0,
-      Desc = "赋予永久特质【宝石眼窝】：主动值 +10、远程防御 +5、视野 +3。每名限 1 次。" }
+      Desc = "赋予永久特质【宝石眼窝】：主动值 +6、远程防御 +3、视野 +2。每名限 1 次。" }
 ];
 S.Enchants <- [
     { Key = "miasma", Name = "玉毒尸弹", Desc = "尸弹落地时在目标格及周围 1 格生成 2 回合苍白尸瘴：非亡灵敌人进入或在其中结束回合时受到 10–15 点无视护甲伤害，近战防御 −5。" },
@@ -572,8 +572,9 @@ S.forgeApply <- function( _job, _target, _isPet, _extra = "" )
                 this.petSet(_target, "Gilded", 1);
                 break;
             case "gem":
-                _target.m.Attributes.Initiative += 10;
-                _target.m.Attributes.RangedDefense += 5;
+                if (this.petGet(_target,"GemEyes")!=0) return false;
+                _target.m.Attributes.Initiative += 6;
+                _target.m.Attributes.RangedDefense += 3;
                 this.petSet(_target, "GemEyes", 1);
                 break;
         }
@@ -907,7 +908,7 @@ S.castlePanel = function( _screen )
     this.option(_screen, "回到亡灵古堡", @() "@castle");
 };
 
-// 宝石眼窝（冠军）：挂上宝石眼窝特质（仅补视野 +3，主动值与远程防御已在棺椁属性中）；名器头盔 / 护甲按记录生成
+// Pet records already contain initiative and ranged defense. The trait grants vision once.
 local applyJadePetForge = S.applyJadePet;
 S.applyJadePet = function( _pet, _entity )
 {

@@ -1696,14 +1696,16 @@ MC.spectralPassDamage <- function( _actor )
 {
     local bravery = 0;
     try { bravery = _actor.getCurrentProperties().getBravery(); } catch (e) { bravery = _actor.getBaseProperties().Bravery; }
-    return ::Math.max(0, M.floor(bravery * 0.15).tointeger());   // 不设上限
+    local phase=M.isMounted(_actor) && _actor.getSkills().hasSkill("trait.pale_ghost_phase_ride");
+    return ::Math.max(0, M.floor(bravery * 0.15 * (phase?1.05:1.0)).tointeger());
 };
 
 MC.spectralSoulImpact <- function( _actor )
 {
     local bravery = 0;
     try { bravery = _actor.getCurrentProperties().getBravery(); } catch (e) { bravery = _actor.getBaseProperties().Bravery; }
-    return ::Math.max(0, M.floor(bravery * (M.hasPerk(_actor, "Hooves") ? 0.20 : 0.15)).tointeger());   // 不设上限
+    local phase=M.isMounted(_actor) && _actor.getSkills().hasSkill("trait.pale_ghost_phase_ride");
+    return ::Math.max(0, M.floor(bravery * (M.hasPerk(_actor, "Hooves") ? 0.20 : 0.15) * (phase?1.05:1.0)).tointeger());
 };
 
 MC.planSpectralCharge <- function( _actor, _targetTile, _origin = null )

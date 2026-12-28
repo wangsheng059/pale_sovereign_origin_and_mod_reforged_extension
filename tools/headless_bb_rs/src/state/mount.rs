@@ -181,6 +181,8 @@ pub struct FootState {
 /// Ground charge fatigue and moving jolt arrive with their deltas already applied.
 #[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
 pub struct MountTraits {
+    /// Undead rider traits. These can affect an unmounted defender as well.
+    pub rider: u8,
     pub still_jolt: i8,
     pub charge: i8,
     pub rider_charge: i8,
@@ -199,9 +201,15 @@ pub struct MountTraits {
 }
 
 impl MountTraits {
+    pub const TIGHT_REIN: u8 = 1;
+    pub const OLD_STEED: u8 = 2;
+    pub const BULWARK: u8 = 4;
+    pub const PHASE_RIDE: u8 = 8;
+
     fn from_json(v: &Value) -> Self {
         let delta = |k: &str| v.get(k).and_then(Value::as_i64).unwrap_or(0).clamp(-100, 100) as i8;
         Self {
+            rider: v.get("uRide").and_then(Value::as_u64).unwrap_or(0) as u8,
             still_jolt: delta("tJolt"),
             charge: delta("tCharge"),
             rider_charge: delta("tRiderCharge"),
@@ -844,6 +852,8 @@ pub struct RamInput {
     pub target_mass: i16,
     pub stance: bool,
     pub stance_pct: i32,
+    pub rider_bonus: i8,
+    pub resist_impact: bool,
     pub beast_size: u8,
     /// A spectral charge: no body behind the impact.
     pub spectral: bool,
@@ -930,6 +940,11 @@ pub fn ram(m: &MountState, charge: &RamInput) -> RamOutput {
     if out.base_impact > 0 {
         out.after_mass = (out.base_impact * (100 + out.mass_mod_pct) / 100).max(1);
     }
+    let rider_impact = |amount: i32| {
+        let boosted = if charge.rider_bonus != 0 { amount * (100 + i32::from(charge.rider_bonus)) / 100 } else { amount };
+        if charge.resist_impact { boosted * 90 / 100 } else { boosted }
+    };
+    out.after_mass = rider_impact(out.after_mass);
     out.total = out.after_mass * (4 + i32::from(pincer)) / 4;
     if charge.braced {
         out.braced_total = out.total;
@@ -937,7 +952,7 @@ pub fn ram(m: &MountState, charge: &RamInput) -> RamOutput {
         let residual = out.weight / 2 * stance / 100;
         if residual > 0 {
             let pct = mass_collision_mod(charge.mass, charge.target_mass, charge.stance, 0);
-            out.braced_total = (residual * (100 + pct) / 100).max(1);
+            out.braced_total = rider_impact((residual * (100 + pct) / 100).max(1));
         }
     }
     out

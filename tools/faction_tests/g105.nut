@@ -63,10 +63,10 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                 foreach (row in [["warhorse",{},"ordinary"],["royal_pegasus",{},"high"],["bone_warhorse",{Source="forge",ForgeTier=3},"forge"],["warhorse",{Champ=true},"champion"],["bone_dragon",{},"elite"]])
                 {
                     local id=row[0],opts=row[1],cat=row[2],def=M.Mounts[id],q=A.Quality[cat];
-                    local nums=[0,0,0],bad=0,invalid=0,mask={Source="shop",Champ=false},fam=0;
+                    local nums=[0,0,0],bad=0,mixed=0,positive=0,invalid=0,mask={Source="shop",Champ=false},fam=0;
                     foreach(k,v in opts) mask[k] <- v;
                     c.eq(A.quality(def,mask,opts),cat,cat+" tier");
-                    for (local i=0;i<4000;i++)
+                    for (local i=0;i<10000;i++)
                     {
                         local text=A.roll(def,mask,opts), keys=A.index({Traits=text}).Keys;
                         nums[keys.len()]++;
@@ -74,13 +74,18 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                         local first=A.Registry[keys[0]];
                         if (keys.len()==1 && first.Pool==def.Family) ++fam;
                         if ((q[5] && (first.Polarity!=0 || first.Pool!=def.Family)) || (keys.len()==2 && (first.Pool!=def.Family || A.Registry[keys[1]].Pool==def.Family))) ++invalid;
-                        foreach (k in keys) if (A.Registry[k].Polarity==2) ++bad;
+                        foreach (k in keys)
+                        {
+                            if (A.Registry[k].Polarity==2) ++bad;
+                            else if (A.Registry[k].Polarity==1) ++mixed;
+                            else ++positive;
+                        }
                         if (A.clean(def,text)!=text) ++invalid;
                     }
                     c.ok(invalid==0 && (!q[5] || bad+nums[0]==0),cat+" selection "+invalid);
-                    c.ok(::Math.abs(nums[0]-40*q[0])<160 && ::Math.abs(nums[2]-40*(100-q[1]))<160,cat+" weights");
+                    c.ok(::Math.abs(nums[0]-100*q[0])<250 && ::Math.abs(nums[2]-100*(100-q[1]))<250,cat+" weights");
                     if (!q[5]) c.ok(::Math.abs(fam*10-nums[1]*7)<nums[1]/2,cat+" family");
-                    T.logPair("trait_counts",{kind=cat,zero=nums[0],one=nums[1],two=nums[2],negative=bad,own=fam});
+                    T.logPair("trait_counts",{kind=cat,zero=nums[0],one=nums[1],two=nums[2],positive=positive,mixed=mixed,negative=bad,own=fam});
                 }
             });
             done();

@@ -95,6 +95,11 @@ F.captureMountMarks <- function( _actor, _skills, _graveKnight, _out )
         _out.blT <- bleed.m.TurnsLeft;
         _out.blR <- bleed.m.LastRound;
     }
+    // Rider-only collision traits must survive a dismount, including a defender on foot.
+    local rider = 0;
+    foreach (bit, key in ["skel_tight_rein", "sb_knight_old_steed", "zombie_bulwark_mass", "ghost_phase_ride"])
+        if (_skills.hasSkill("trait.pale_"+key)) rider = rider | (1 << bit);
+    if (rider != 0) _out.uRide <- rider;
     if (_skills.hasSkill("effects.pale_mount_holy_aura_status"))
         _out.hol <- true;
     if (_skills.hasSkill("effects.pale_necropolis_ride"))
@@ -181,11 +186,13 @@ F.captureMount <- function( _m, _actor, _state, _out )
     _out.skP <- mount.SkeletalPiercingResist;
     _out.fL <- mount.FireLossMult * (1.0 + traits.sumStat(record, "Fire") * 0.01);
     _out.rch <- family.Reach;
-    _out.jolt <- traits.jolt(record, family, true);
+    local seat = _m.oldSaddle(_actor);
+    _out.jolt <- traits.jolt(record, family, true) + seat;
     // Send only nonzero deltas needed when the preview changes layer, direction or barding.
     foreach (key in ["Jolt", "Charge", "RiderCharge", "Ram", "Straight", "AirRam", "Dive", "DiveMass",
                      "Physical", "Slash", "Intercept", "Wear", "Direct", "Pull", "PullLoss"])
         if (key in stats && stats[key] != 0) _out["t"+key] <- stats[key];
+    if (seat!=0) _out.tJolt <- traits.sumStat(record,"Jolt") + seat;
     _out.rtf <- family.RangedTaxFree;
     _out.bog <- mount.BogTolerance > 0;
     _out.wR <- family.WheelRange;
@@ -311,7 +318,8 @@ F.captureOtherFooting <- function( _m, _actor, _state, _properties, _out )
     for (local i = 0; i < count; ++i)
     {
         types.push(::Math.max(1, (ap[i] + _properties.MovementAPCostAdditional) * _properties.MovementAPCostMult).tointeger());
-        types.push(::Math.max(0, ::Math.round((fatigue[i] + _properties.MovementFatigueCostAdditional + shift) * _properties.MovementFatigueCostMult).tointeger()));
+        local mult=_properties.MovementFatigueCostMult*(_m.duneStep(_actor,i)?0.8:1.0);
+        types.push(::Math.max(0, ::Math.round((fatigue[i] + _properties.MovementFatigueCostAdditional + shift) * mult).tointeger()));
     }
     if (count < 7)
         return;

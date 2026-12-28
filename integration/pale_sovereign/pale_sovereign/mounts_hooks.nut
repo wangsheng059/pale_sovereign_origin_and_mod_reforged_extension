@@ -362,7 +362,7 @@ M.applyAttackModifiers <- function( _attacker, _skill, _target, _properties )
     local turn = riderState.Turn, archery = this.hasPerk(_attacker, "Archery");
     if (attack.Ranged)
     {
-        this.addHitChance(_properties, this.getShotJolt(riderState), true);
+        this.addHitChance(_properties, this.getShotJolt(riderState,_attacker), true);
         if (archery)
             this.addHitChance(_properties, this.ArcheryHit, true);
         if (archery && !turn.ShotUsed && attack.Weapon != null && this.isRunningShotWeapon(attack.Weapon) && this.isRunningShot(_attacker, riderState))
@@ -474,7 +474,7 @@ M.extendHitFactors <- function( _skill, _targetTile, _factors )
     if (!riding)
         return;
     if (attack.Ranged)
-        add(negative, ::MSU.Text.colorNegative(this.getShotJolt(state) + "%") + (state.Turn.Moved ? " 颠簸" : " 骑乘射击"));
+        add(negative, ::MSU.Text.colorNegative(this.getShotJolt(state,actor) + "%") + (state.Turn.Moved ? " 颠簸" : " 骑乘射击"));
     if (attack.Ranged && this.hasPerk(actor, "Archery"))
         add(positive, ::MSU.Text.colorPositive("+" + this.ArcheryHit + "%") + " 骑射");
     if (!state.Turn.HuntUsed && target.getMoraleState() == ::Const.MoraleState.Fleeing)
@@ -1156,10 +1156,17 @@ mod.hook("scripts/entity/tactical/actor", function(q)
     {
         local state = this.m.PaleMountState;
         if (state == null || !state.Riding)
-            return __original();
+        {
+            local costs=__original();
+            if (!this.getSkills().hasSkill("trait.pale_skel_dune_marrow")) return costs;
+            local tt=::Const.Tactical.TerrainType, props=this.m.CurrentProperties;
+            foreach (terrain in [tt.Sand,tt.RoughGround])
+                costs[terrain]=::Math.round((this.m.FatigueCosts[terrain]+props.MovementFatigueCostAdditional)*props.MovementFatigueCostMult*0.80);
+            return costs;
+        }
         local costs = [];
         foreach (type,cost in this.m.FatigueCosts)
-            costs.push(M.Traits.step(this,state,{Type=type,Subtype=0},M.calcTerrainMountFatigue(this, cost)));
+            costs.push(M.Traits.step(this,state,{Type=type,Subtype=0},M.calcTerrainMountFatigue(this, cost,type)));
         return costs;
     };
 
@@ -1167,7 +1174,7 @@ mod.hook("scripts/entity/tactical/actor", function(q)
     {
         local state = this.m.PaleMountState;
         if (state == null || !state.Riding)
-            return __original(_tile, _levelDifference);
+            return M.footStep(this,_tile,_levelDifference,__original);
         local frac={}, stepFat = M.calcStepMountFatigue(this, _tile, _levelDifference,frac);
         if (state.MountFat + stepFat > state.MountFatMax)
             return false;
@@ -1217,7 +1224,7 @@ mod.hook("scripts/entity/tactical/actor", function(q)
     {
         local state = this.m.PaleMountState;
         if (state == null || !state.Riding)
-            return __original(_tile, _levelDifference);
+            return M.footStep(this,_tile,_levelDifference,__original);
         local props = this.m.CurrentProperties;
         local savedMult = props != null ? props.FatigueEffectMult : 1.0;
         if (props != null)
@@ -1265,14 +1272,25 @@ mod.hook("scripts/entity/tactical/actor", function(q)
     q.onAttackOfOpportunity = @(__original) function( _entity, _isOnEnter )
     {
         local st=this.m.PaleMountState;
-        if (!_isOnEnter && _entity!=null && st!=null && st.Riding && M.Traits.hasTrait(st.Record,"serpent_coiled"))
+        if (!_isOnEnter && _entity!=null)
         {
-            st.TraitOpportunity <- _entity.getID();
-            local result=null;
-            try { result=__original(_entity,_isOnEnter); }
-            catch (e) { delete st.TraitOpportunity; throw e; }
-            delete st.TraitOpportunity;
-            return result;
+            local phase=_entity.getSkills().getSkillByID("trait.pale_ghost_phase_ride");
+            local coil=st!=null && st.Riding && M.Traits.hasTrait(st.Record,"serpent_coiled");
+            if (phase!=null || coil)
+            {
+                local previous=phase!=null?phase.m.Opportunity:-1;
+                if (phase!=null) phase.m.Opportunity=this.getID();
+                if (coil) st.TraitOpportunity <- _entity.getID();
+                local reset=function(){
+                    if (phase!=null) phase.m.Opportunity=previous;
+                    if (coil) delete st.TraitOpportunity;
+                };
+                local result=null;
+                try { result=__original(_entity,_isOnEnter); }
+                catch (e) { reset(); throw e; }
+                reset();
+                return result;
+            }
         }
         if (!_isOnEnter || M.Battle == null || !M.isCavalry(_entity) || !this.m.Skills.hasSkill("effects.spearwall"))
             return __original(_entity, _isOnEnter);

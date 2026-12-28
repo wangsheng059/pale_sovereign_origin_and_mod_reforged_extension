@@ -303,18 +303,12 @@ M.halveMountFatigue = function( _actor )
 
 // Raptor family airborne steady-shot: moved Jolt is -15% aloft (falls back to grounded Family.Jolt -20% when grounded).
 local origGetShotJolt = M.getShotJolt;
-M.getShotJolt = function( _state )
+M.getShotJolt = function( _state, rider=null )
 {
-    local jolt = origGetShotJolt.call(this, _state);
-    if (_state != null && ("Riding" in _state) && _state.Riding && ("Turn" in _state) && _state.Turn != null
-        && ("Moved" in _state.Turn) && _state.Turn.Moved
-        && ("Family" in _state) && _state.Family != null && ("ID" in _state.Family) && _state.Family.ID == "raptor")
-    {
-        local rider = F.findRiderOfMountState(_state);
-        if (rider != null && F.isAirborne(rider))
-            return this.Traits.jolt(_state.Record,_state.Family,true,true);
-    }
-    return jolt;
+    if (rider==null && _state!=null && "Riding" in _state && _state.Riding) rider=F.findRiderOfMountState(_state);
+    if (_state!=null && "Riding" in _state && _state.Riding && _state.Turn.Moved && _state.Family.ID=="raptor" && rider!=null && F.isAirborne(rider))
+        return this.Traits.jolt(_state.Record,_state.Family,true,true) + this.oldSaddle(rider);
+    return origGetShotJolt.call(this,_state,rider);
 };
 
 local origCalcStepMountFat = M.calcStepMountFatigue;

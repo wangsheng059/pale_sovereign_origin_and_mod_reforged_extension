@@ -190,9 +190,16 @@ fn collision(a: &FlatActor, target: &FlatActor, m: &MountState, mode: ChargeMode
             input.mass = input.mass.saturating_add(i16::from(m.traits.dive_mass));
         }
         input.target_mass = target.mass;
+        if a.mount.riding {
+            let rider = a.mount.traits.rider;
+            input.rider_bonus = 5 * i8::from(rider & MountTraits::TIGHT_REIN != 0)
+                + 6 * i8::from(rider & MountTraits::OLD_STEED != 0);
+        }
+        input.resist_impact = target.mount.traits.rider & MountTraits::BULWARK != 0
+            || (!target.mount.riding && target.mount.traits.rider & MountTraits::OLD_STEED != 0);
         input.stance = target.effects & (EFF_SHIELDWALL | EFF_HOLD_STEADY) != 0;
         input.stance_pct = match mode {
-            ChargeMode::Ground if a.is_flyer() => i32::from(a.flight.ground_ram_pct),
+            ChargeMode::Ground if a.is_flyer() => i32::from(a.flight.stance_ground_pct(a.mount.family == MountFamily::Pegasus)),
             ChargeMode::Dive => a.flight.stance_dive_pct() as _,
             _ => 100,
         };
@@ -699,7 +706,9 @@ fn trace(
 pub(crate) fn spectral_damage(b: &FlatBattleState, uid: usize) -> (i32, i32) {
     let resolve = b.actor_effective_bravery(uid);
     let impact = if b.actors[uid].mount.has_perk(HORSE_HOOVES) { 0.20 } else { 0.15 };
-    (mount_floor(resolve * 0.15).max(0), mount_floor(resolve * impact).max(0))
+    let m = &b.actors[uid].mount;
+    let phase = if m.riding && m.traits.rider & MountTraits::PHASE_RIDE != 0 { 1.05 } else { 1.0 };
+    (mount_floor(resolve * 0.15 * phase).max(0), mount_floor(resolve * impact * phase).max(0))
 }
 
 fn place(b: &mut FlatBattleState, uid: usize, tile: i16) {

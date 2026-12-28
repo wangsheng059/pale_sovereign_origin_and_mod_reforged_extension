@@ -94,7 +94,7 @@ pub(super) fn block_ghost_hit(b: &mut FlatBattleState, uid: usize, target: usize
         || a.pale.banshee_veil_round == b.round as i16 || !low_morale(&b.actors[uid]) {
         return false;
     }
-    let difficulty = if b.actors[target].pale.traits & GHOST_WAILING != 0 { -5 } else { 0 };
+    let difficulty = if b.actors[target].pale.traits & GHOST_WAILING != 0 { -3 } else { 0 };
     b.actors[target].pale.banshee_veil_round = b.round as i16;
     !roll_morale_check(b, uid, difficulty)
 }

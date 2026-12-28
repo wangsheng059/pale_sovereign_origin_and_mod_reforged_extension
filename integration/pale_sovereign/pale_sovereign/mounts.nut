@@ -407,6 +407,8 @@ M.EntityMassOverrides <- {};
 M.TraitMassBonus <- {
     ["trait.huge"] = 5, ["trait.fat"] = 4, ["trait.strong"] = 2, ["trait.tough"] = 1,
     ["trait.tiny"] = -2, ["trait.fragile"] = -2, ["trait.ailing"] = -1, ["trait.old"] = -1,
+    ["trait.pale_zombie_bulwark_mass"] = 4, ["trait.pale_zombie_crooked_neck"] = 3,
+    ["trait.pale_skel_tight_rein"] = 3, ["trait.pale_sb_knight_old_steed"] = 4,
     ["trait.pale_tall_frame"] = 4, ["trait.pale_skel_heavy_frame"] = 4, ["trait.pale_zombie_dead_weight"] = 3,
     ["trait.pale_sb_rusted_caparison"] = 3, ["trait.pale_dense_bone"] = 2, ["trait.pale_zombie_charred_crust"] = 2,
     ["trait.pale_frail_bone"] = -2, ["trait.pale_skel_duelist_wrist"] = -2, ["trait.pale_maggot_ridden"] = -3
@@ -602,6 +604,8 @@ M.collisionTarget <- function(input, target)
         local sk = null;
         try { sk = target.getSkills(); } catch (e) {}
         input.TargetMass <- this.getEntityMass(target);
+        if (massHas(sk,"trait.pale_zombie_bulwark_mass") || (massHas(sk,"trait.pale_sb_knight_old_steed") && !this.isMounted(target)))
+            input.ResistImpact <- true;
         input.TargetBracedStance <- massHas(sk,"effects.shieldwall") || massHas(sk,"effects.rf_hold_steady");
     }
     return input;
@@ -622,6 +626,10 @@ M.finishImpact <- function(out, input, mass, stance)
     out.MassModPct <- this.calcMassCollisionMod(mass, "TargetMass" in input ? input.TargetMass : 0,
         "TargetBracedStance" in input && input.TargetBracedStance, p);
     out.AfterMass <- out.BaseImpact > 0 ? ::Math.max(1,out.BaseImpact * (100 + out.MassModPct) / 100) : 0;
+    if ("RideImpact" in input && input.RideImpact!=0)
+        out.AfterMass = out.AfterMass*(100+input.RideImpact)/100;
+    if ("ResistImpact" in input && input.ResistImpact)
+        out.AfterMass = out.AfterMass*90/100;
     out.BaseTotal <- out.AfterMass;
     out.Total <- out.AfterMass * (4 + p) / 4;
     out.PincerBonus <- out.Total - out.AfterMass;
@@ -700,9 +708,13 @@ M.bog <- function( _reach, _enemies, _tolerance = 0, _mountedCombat = false, rec
 };
 
 // 骑乘时的远程命中修正：本回合移动过按种类颠簸，站着射也比步行差
-M.getShotJolt <- function( _state )
+M.oldSaddle <- function(rider)
 {
-    return this.Traits.jolt(this.Traits.recordOf(_state),_state.Family,_state.Turn.Moved);
+    return rider!=null && !::MSU.isNull(rider) && rider.getSkills().hasSkill("trait.pale_old_saddle") ? 2 : 0;
+};
+M.getShotJolt <- function( _state, rider=null )
+{
+    return this.Traits.jolt(this.Traits.recordOf(_state),_state.Family,_state.Turn.Moved)+this.oldSaddle(rider);
 };
 
 // §3.7 武器反骑倍率。矛与长柄：穿刺 1.5，其他 1.25；不带这两种标签的射程 2 双手武器：一律 1.25。
@@ -1559,20 +1571,36 @@ M.halveMountFatigue <- function( _actor )
 };
 
 // 平走一格的坐骑疲劳。骑乘的 −1 由骑乘特性写进 MovementFatigueCostAdditional；和「运动健将」等叠加时每格至少 1，寻路表不能出现 0 或负数
-M.calcTerrainMountFatigue <- function( _actor, _terrainFat )
+M.duneStep <- function(actor, terrain)
+{
+    local tt=::Const.Tactical.TerrainType;
+    return (terrain==tt.Sand || terrain==tt.RoughGround) && actor.getSkills().hasSkill("trait.pale_skel_dune_marrow");
+};
+M.footStep <- function(actor,tile,diff,callback)
+{
+    if (!this.duneStep(actor,tile.Type)) return callback.call(actor,tile,diff);
+    local props=actor.m.CurrentProperties, saved=props.MovementFatigueCostMult, result=null;
+    props.MovementFatigueCostMult*=0.8;
+    try { result=callback.call(actor,tile,diff); }
+    catch (e) { props.MovementFatigueCostMult=saved; throw e; }
+    props.MovementFatigueCostMult=saved;
+    return result;
+};
+M.calcTerrainMountFatigue <- function( _actor, _terrainFat, terrain=null )
 {
     if (_terrainFat <= 0)
         return _terrainFat;
     local props = _actor.m.CurrentProperties;
     if (props == null)
         return _terrainFat;
-    return ::Math.max(1, ::Math.round((_terrainFat + props.MovementFatigueCostAdditional) * props.MovementFatigueCostMult).tointeger());
+    local mult=props.MovementFatigueCostMult*(this.duneStep(_actor,terrain)?0.80:1.0);
+    return ::Math.max(1, ::Math.round((_terrainFat + props.MovementFatigueCostAdditional) * mult).tointeger());
 };
 
 // Matches TacticalNavigator's fatigue cost per step (uses mount terrain table & Pathfinder, independent of rider FatigueEffectMult).
 M.calcStepMountFatigue <- function( _actor, _tile, _levelDifference )
 {
-    local cost = this.calcTerrainMountFatigue(_actor, _actor.m.FatigueCosts[_tile.Type]);
+    local cost = this.calcTerrainMountFatigue(_actor, _actor.m.FatigueCosts[_tile.Type], _tile.Type);
     if (_levelDifference != 0)
     {
         cost += _actor.m.LevelFatigueCost;

@@ -82,7 +82,7 @@ pub fn execute_ghost_skill(b: &mut FlatBattleState, uid: usize, kind: u8, target
         b.actors[uid].spend_skill_fat(a.active_skill_fat_cost(22));
         b.actors[uid].used_skill = 1;
         let extra = if a.perks & PERK_FEARSOME != 0 { ((b.actor_effective_bravery(uid) - 15.0) * 0.15).floor().max(0.0) as i32 } else { 0 }
-            + if a.pale.traits & GHOST_WAILING != 0 { 5 } else { 0 };
+            + if a.pale.traits & GHOST_WAILING != 0 { 3 } else { 0 };
         for ti in 0..b.n_actors {
             let e = b.actors[ti];
             if !is_morale_target(&e) || e.side == a.side || e.crus_zeal_turns > 0 { continue; }
@@ -138,7 +138,7 @@ pub fn execute_ghost_skill(b: &mut FlatBattleState, uid: usize, kind: u8, target
             let extra = if a.perks & PERK_FEARSOME != 0 {
                 ((brav - 15.0) * 0.20).floor().max(0.0) as i32
             } else { ((brav - 100.0) * 0.15).floor().max(0.0) as i32 }
-                + if a.pale.traits & GHOST_WAILING != 0 { 5 } else { 0 };
+                + if a.pale.traits & GHOST_WAILING != 0 { 3 } else { 0 };
             for _ in 0..2 {
                 if !b.actors[target].alive() || b.actors[target].crus_zeal_turns > 0 { break; }
                 let previous = b.actors[target].morale;

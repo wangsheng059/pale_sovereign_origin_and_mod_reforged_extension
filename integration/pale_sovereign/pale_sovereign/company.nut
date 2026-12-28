@@ -183,7 +183,7 @@ S.repairUndead <- function( _free = false )
         local waived = _free || (tailorChance > 0 && ::Math.rand(1, 100) <= tailorChance);
         if (!waived && !this.changeReserve(-1))
             break;
-        local bonus = bro.getSkills().hasSkill("trait.pale_embalmed") ? 0.10 : 0.0;
+        local bonus = bro.getSkills().hasSkill("trait.pale_embalmed") ? 0.06 : 0.0;
         bro.setHitpoints(::Math.minf(bro.getHitpointsMax(), bro.getHitpoints() + bro.getHitpointsMax() * (ratio + bonus)));
     }
 };

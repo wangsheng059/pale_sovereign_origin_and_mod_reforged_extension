@@ -1331,15 +1331,16 @@ F.resolveBeastChargeLanding <- function( _skill, _beast, _plan, _tiles, _mode )
     // 4. Free natural primary melee claw/bite strike (or built-in claw fallback for minimal test dummies).
     if (_beast.isAlive() && !_beast.isDying() && target.isAlive() && !target.isDying())
     {
-        local atk = F.getBeastPrimaryAttack(_beast);
-        if (atk != null)
+        local previous="SoloDiver" in F?F.SoloDiver:null;
+        F.SoloDiver <- _mode=="dive"?_beast.getID():null;
+        try
         {
-            atk.useForFree(target.getTile());
+            local atk = F.getBeastPrimaryAttack(_beast);
+            if (atk != null) atk.useForFree(target.getTile());
+            else if (_skill != null) _skill.attackEntity(_beast, target);
         }
-        else if (_skill != null)
-        {
-            _skill.attackEntity(_beast, target);
-        }
+        catch (e) { F.SoloDiver=previous; throw e; }
+        F.SoloDiver=previous;
     }
 
     // Gargoyle airborne pounce 45% 1T stun (§6.3).

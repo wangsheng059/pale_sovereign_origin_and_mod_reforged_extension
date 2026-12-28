@@ -42,7 +42,7 @@ this.pale_horrific_wail <- ::inherit("scripts/skills/skill", {
         else if (bravery > 100)
             penalty += ::Math.floor((bravery - 100) * 0.15);
         if (_user != null && _user.getSkills().hasSkill("trait.pale_ghost_wailing"))
-            penalty += 5;
+            penalty += 3;
         return -penalty;
     }
 
