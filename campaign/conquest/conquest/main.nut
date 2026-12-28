@@ -157,11 +157,20 @@
 	p.IsFleeingProhibited = false;
 
 	local defender = ::Conquest.getDefenderFaction(_s);
-	p.Music = _s.isMilitary() ? ::Const.Music.NobleTracks : ::Const.Music.CivilianTracks;
+	local hasBoss = "FactionBossTracks" in ::Const.Music;
+	local isFort = _s.isMilitary() || _s.getFlags().get("FH_Kind") == "north";
 
 	if (::isKindOf(_s, "city_state"))
 	{
-		p.Music = ::Const.Music.OrientalCityStateTracks;
+		p.Music = hasBoss && "SouthernCity" in ::Const.Music.FactionBossTracks ? ::Const.Music.FactionBossTracks.SouthernCity : ::Const.Music.OrientalCityStateTracks;
+	}
+	else if (isFort)
+	{
+		p.Music = hasBoss && "NobleCitadel" in ::Const.Music.FactionBossTracks ? ::Const.Music.FactionBossTracks.NobleCitadel : ::Const.Music.NobleTracks;
+	}
+	else
+	{
+		p.Music = "TownRaidTracks" in ::Const.Music ? ::Const.Music.TownRaidTracks : ::Const.Music.CivilianTracks;
 	}
 
 	local banner = defender != null ? defender.getBannerSmall() : "";
