@@ -258,7 +258,21 @@ if (!("PaleCrusaders" in ::Const.FactionType))
         "scripts/factions/actions/pale_crusader_send_inquisition_action"
     ];
 
-    ::Const.Music.BattleTracks.push(::Const.Music.NobleTracks);
+    if (!("PaleCrusaderTracks" in ::Const.Music))
+    {
+        ::Const.Music.PaleCrusaderTracks <- [
+            "music/pale_crusader_battle_01.ogg",
+            "music/pale_crusader_battle_02.ogg"
+        ];
+    }
+    if (!("PaleCrusaderBossTracks" in ::Const.Music))
+    {
+        ::Const.Music.PaleCrusaderBossTracks <- [
+            "music/pale_crusader_hq_boss.ogg"
+        ];
+    }
+
+    ::Const.Music.BattleTracks.push(::Const.Music.PaleCrusaderTracks);
 }
 
 if (::Const.FactionBase.find("bust_base_pale_crusader") == null)

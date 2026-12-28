@@ -65,9 +65,23 @@ if (::Const.FactionBase.find("bust_base_mod_cultist") == null)
 	::Const.FactionBase.push("bust_base_mod_cultist");
 }
 
+local _davkulTracks = [
+	"music/davkul_battle_01.ogg",
+	"music/davkul_battle_02.ogg"
+];
 if (!("CultistTracks" in ::Const.Music))
 {
-	::Const.Music.CultistTracks <- ["music/bensound-instinct.ogg", "music/band_of_drums.ogg"];
+	::Const.Music.CultistTracks <- _davkulTracks;
+}
+else
+{
+	::Const.Music.CultistTracks = _davkulTracks;
+}
+if (!("CultistBossTracks" in ::Const.Music))
+{
+	::Const.Music.CultistBossTracks <- [
+		"music/davkul_legendary_boss.ogg"
+	];
 }
 
 // ---- FactionTrait actions ----------------------------------------------

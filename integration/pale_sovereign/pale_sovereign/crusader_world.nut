@@ -1489,6 +1489,14 @@ mod.hook("scripts/states/world_state", function(q)
                 if (town != null)
                     S.injectCrusaderDetachmentIntoAssaultEntities(_properties.Entities, town);
             }
+            if (_properties != null && ("LocationTemplate" in _properties) && _properties.LocationTemplate != null
+                && ("Template" in _properties.LocationTemplate) && _properties.LocationTemplate.Template != null
+                && _properties.LocationTemplate.Template.len() > 0
+                && _properties.LocationTemplate.Template[0] == "tactical.pale_crusader_hq"
+                && ("PaleCrusaderBossTracks" in ::Const.Music))
+            {
+                _properties.Music = ::Const.Music.PaleCrusaderBossTracks;
+            }
         }
         catch (e) {}
         return __original(_properties, _isPlayerInitiated, _isCombatantsVisible, _allowFormationPicking);
@@ -1517,8 +1525,20 @@ mod.hook("scripts/states/world_state", function(q)
                 }
                 if (hasInq)
                     props.PaleInquisitionFight <- true;
-                if (hasCrusader && (props.Music == null || props.Music.len() == 0))
-                    props.Music = ::Const.Music.NobleTracks;
+                local isHQ = false;
+                try
+                {
+                    if (("LocationTemplate" in props) && props.LocationTemplate != null
+                        && ("Template" in props.LocationTemplate) && props.LocationTemplate.Template != null
+                        && props.LocationTemplate.Template.len() > 0
+                        && props.LocationTemplate.Template[0] == "tactical.pale_crusader_hq")
+                        isHQ = true;
+                }
+                catch (eHQ) {}
+                if (isHQ && ("PaleCrusaderBossTracks" in ::Const.Music))
+                    props.Music = ::Const.Music.PaleCrusaderBossTracks;
+                else if (hasCrusader && (props.Music == null || props.Music.len() == 0))
+                    props.Music = ("PaleCrusaderTracks" in ::Const.Music) ? ::Const.Music.PaleCrusaderTracks : ::Const.Music.NobleTracks;
             }
         }
         return props;
