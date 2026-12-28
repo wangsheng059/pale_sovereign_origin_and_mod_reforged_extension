@@ -1,5 +1,6 @@
-// Unified faction stronghold, legendary location, and Necropolis defense boss music routing.
-// Routes 7 dedicated 3:30 instrumental boss tracks + 1 town raid track registered under ::Const.Music.
+// Unified faction stronghold, legendary location, special monster, Inquisition chase,
+// and Necropolis defense boss music routing (optional standalone soundtrack package).
+// Routes 12 dedicated boss/special tracks + 1 town raid track + 1 Inquisition chase track.
 
 local function registerTrack( _table, _key, _path )
 {
@@ -18,13 +19,23 @@ registerTrack(B, "SouthernCity", "music/southern_city_siege_boss.ogg");
 registerTrack(B, "GoblinCourt", "music/goblin_court_boss.ogg");
 registerTrack(B, "OrcStronghold", "music/orc_stronghold_boss.ogg");
 registerTrack(B, "UndeadCitadel", "music/undead_citadel_boss.ogg");
+registerTrack(B, "SunkenLibrary", "music/sunken_library_boss.ogg");
 registerTrack(B, "BarbarianStronghold", "music/barbarian_stronghold_boss.ogg");
 registerTrack(B, "NecropolisDefense", "music/necropolis_defense_boss.ogg");
+registerTrack(B, "Kraken", "music/boss_kraken.ogg");
+registerTrack(B, "Ijirok", "music/boss_ijirok.ogg");
+registerTrack(B, "WitchHut", "music/boss_witch_hut.ogg");
+registerTrack(B, "Lindwurm", "music/boss_lindwurm.ogg");
 
 if (!("TownRaidTracks" in ::Const.Music))
     ::Const.Music.TownRaidTracks <- ["music/town_raid_battle.ogg"];
 else
     ::Const.Music.TownRaidTracks = ["music/town_raid_battle.ogg"];
+
+if (!("PaleInquisitionTracks" in ::Const.Music))
+    ::Const.Music.PaleInquisitionTracks <- ["music/pale_inquisition_chase.ogg"];
+else
+    ::Const.Music.PaleInquisitionTracks = ["music/pale_inquisition_chase.ogg"];
 
 local function classifyLocationMusic( _loc )
 {
@@ -37,17 +48,27 @@ local function classifyLocationMusic( _loc )
     if (tid == "location.pale_crusader_hq" || tid == "location.cultist_legendary_camp")
         return null;
 
+    // Special legendary beast & horror sites.
+    if (tid.find("kraken") != null)
+        return B.Kraken;
+    if (tid.find("ijirok") != null || tid.find("hunting_ground") != null)
+        return B.Ijirok;
+    if (tid.find("witch_hut") != null)
+        return B.WitchHut;
+
     // Goblin Court (unique goblin city / managed court).
     try {
         if (tid.find("goblin_city") != null || ::isKindOf(_loc, "unique_goblin_city_location"))
             return B.GoblinCourt;
     } catch (e1) {}
 
-    // Ancient Undead / Black Pyramid / Sunken Library / Black Monolith.
-    if (tid.find("black_pyramid") != null || tid.find("sunken_library") != null || tid.find("monolith") != null || tid.find("undead_necropolis") != null)
+    // Split Sunken Library out from Black Pyramid / Black Monolith / Ancient Undead Citadels.
+    if (tid.find("sunken_library") != null)
+        return B.SunkenLibrary;
+    if (tid.find("black_pyramid") != null || tid.find("monolith") != null || tid.find("undead_necropolis") != null)
         return B.UndeadCitadel;
 
-    // Orc unique stronghold / sea city / major camp.
+    // Orc unique stronghold / sea city.
     if (tid.find("orc_sea_city") != null)
         return B.OrcStronghold;
 
@@ -74,6 +95,57 @@ local function classifyLocationMusic( _loc )
     return null;
 }
 
+local function isInquisitionFight( _props )
+{
+    if (_props == null) return false;
+    try {
+        if (("PaleInquisitionFight" in _props) && _props.PaleInquisitionFight)
+            return true;
+    } catch (eF) {}
+    try {
+        if (("Parties" in _props) && _props.Parties != null)
+        {
+            foreach (p in _props.Parties)
+            {
+                if (p == null || ::MSU.isNull(p)) continue;
+                try {
+                    if (p.getFlags().has("PaleInquisitionSquad"))
+                        return true;
+                } catch (ePF) {}
+            }
+        }
+    } catch (eP) {}
+    return false;
+}
+
+local function classifyEntityMusic( _props )
+{
+    if (_props == null || !("Entities" in _props) || _props.Entities == null) return null;
+    local hasHexen = false;
+    local hasLindwurm = false;
+    try {
+        foreach (e in _props.Entities)
+        {
+            if (e == null) continue;
+            local s = "";
+            if (("Template" in e) && e.Template != null) s = e.Template;
+            else if (("Script" in e) && e.Script != null) s = e.Script;
+            if (s == "") continue;
+            if (s.find("kraken") != null)
+                return B.Kraken;
+            if (s.find("ijirok") != null || s.find("trickster_god") != null)
+                return B.Ijirok;
+            if (s.find("hexen") != null || s.find("hexe") != null)
+                hasHexen = true;
+            if (s.find("lindwurm") != null)
+                hasLindwurm = true;
+        }
+    } catch (eE) {}
+    if (hasHexen) return B.WitchHut;
+    if (hasLindwurm) return B.Lindwurm;
+    return null;
+}
+
 local function resolveBossMusic( _props )
 {
     if (_props == null) return null;
@@ -90,8 +162,11 @@ local function resolveBossMusic( _props )
     }
     if (combatID == "GoblinCity")
         return B.GoblinCourt;
+    if (combatID == "Kraken")
+        return B.Kraken;
 
     // Template fallback for legendary tactical maps.
+    local isCrusaderHQ = false;
     try {
         if (("LocationTemplate" in _props) && _props.LocationTemplate != null
             && ("Template" in _props.LocationTemplate) && _props.LocationTemplate.Template != null
@@ -99,13 +174,28 @@ local function resolveBossMusic( _props )
         {
             local tpl = _props.LocationTemplate.Template[0];
             if (tpl == "tactical.pale_crusader_hq")
+            {
+                isCrusaderHQ = true;
                 return null;
+            }
+            if (tpl.find("kraken") != null)
+                return B.Kraken;
+            if (tpl.find("ijirok") != null)
+                return B.Ijirok;
+            if (tpl.find("witch_hut") != null)
+                return B.WitchHut;
             if (tpl.find("goblin_city") != null)
                 return B.GoblinCourt;
-            if (tpl.find("sunken_library") != null || tpl.find("black_monolith") != null || tpl.find("black_pyramid") != null)
+            if (tpl.find("sunken_library") != null)
+                return B.SunkenLibrary;
+            if (tpl.find("black_monolith") != null || tpl.find("black_pyramid") != null)
                 return B.UndeadCitadel;
         }
     } catch (eT) {}
+
+    // Pale Inquisition chase squad music (kept inside optional soundtrack package).
+    if (!isCrusaderHQ && isInquisitionFight(_props) && ("PaleInquisitionTracks" in ::Const.Music))
+        return ::Const.Music.PaleInquisitionTracks;
 
     // Direct location check across Parties.
     try {
@@ -133,6 +223,10 @@ local function resolveBossMusic( _props )
             }
         }
     } catch (eL) {}
+
+    // Special monster entity scan (Kraken, Ijirok, Hexen, Lindwurm packs).
+    local entHit = classifyEntityMusic(_props);
+    if (entHit != null) return entHit;
 
     return null;
 }

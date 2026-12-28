@@ -1,13 +1,13 @@
-// Vanilla and Reforged music refresh (all 30 instrumental Lyria 4 tracks).
-// Replaces repetitive small pools and misassigned OrientalCityStateTracks;
-// idempotently mixes new tracks into larger battle, worldmap, and settlement pools.
+// Vanilla, Reforged, and Tier 1-3 special music refresh (optional standalone soundtrack package).
+// Replaces repetitive small pools and misassigned battle music in-place;
+// idempotently mixes new tracks into larger battle, worldmap, retirement, and town pools.
 
 local function setPool( _key, _tracks )
 {
     // Registered battle/faction lists can retain the existing array reference.
-    if (_key in ::Const.Music && typeof ::Const.Music[_key]=="array")
+    if (_key in ::Const.Music && typeof ::Const.Music[_key] == "array")
     {
-        local pool=::Const.Music[_key];
+        local pool = ::Const.Music[_key];
         pool.clear();
         foreach (track in _tracks) pool.push(track);
     }
@@ -31,7 +31,7 @@ local function appendUnique( _key, _tracks )
 
 ::PaleSovereign.applyVanillaReforgedMusic <- function()
 {
-    // Direct replacements for tiny/repetitive pools and misassigned city-state battle music.
+    // Direct replacements for tiny/repetitive pools and misassigned music.
     setPool("MenuTracks", [
         "music/menu_theme_01.ogg",
         "music/menu_theme_02.ogg"
@@ -51,12 +51,50 @@ local function appendUnique( _key, _tracks )
         "music/beasts_new_01.ogg",
         "music/beasts_new_02.ogg"
     ]);
+    setPool("BeastsTracksSouth", [
+        "music/beasts_south_new_01.ogg",
+        "music/beasts_south_new_02.ogg"
+    ]);
     setPool("OrientalCityStateTracks", [
         "music/oriental_battle_new_01.ogg",
         "music/oriental_battle_new_02.ogg"
     ]);
+    setPool("IntroTracks", [
+        "music/intro_north_new.ogg"
+    ]);
+    setPool("SouthernIntroTracks", [
+        "music/intro_south_new.ogg"
+    ]);
+    setPool("PaleSovereignIntroTracks", [
+        "music/intro_pale_sovereign.ogg"
+    ]);
+    setPool("CreditsTracks", [
+        "music/credits_new.ogg"
+    ]);
+    setPool("Retirement3Tracks", [
+        "music/retirement_triumph_new.ogg"
+    ]);
+    setPool("Retirement4Tracks", [
+        "music/retirement_bleak_new.ogg"
+    ]);
+    setPool("CampfireTracks", [
+        "music/campfire_new_01.ogg",
+        "music/campfire_new_02.ogg"
+    ]);
+    setPool("PaleInquisitionTracks", [
+        "music/pale_inquisition_chase.ogg"
+    ]);
+    setPool("NecropolisInteriorTracks", [
+        "music/necropolis_interior.ogg"
+    ]);
 
-    // Mix-ins to freshen high-frequency combat, overworld, and town pools.
+    // Mix-ins to freshen high-frequency combat, overworld, retirement, and town pools.
+    appendUnique("Retirement1Tracks", [
+        "music/retirement_triumph_new.ogg"
+    ]);
+    appendUnique("Retirement2Tracks", [
+        "music/retirement_bleak_new.ogg"
+    ]);
     appendUnique("ArenaTracks", [
         "music/arena_new_01.ogg",
         "music/arena_new_02.ogg"
@@ -80,6 +118,16 @@ local function appendUnique( _key, _tracks )
     ]);
     appendUnique("GoblinsTracks", [
         "music/goblins_new_01.ogg"
+    ]);
+    appendUnique("BarbarianTracks", [
+        "music/barbarians_new_01.ogg",
+        "music/barbarians_new_02.ogg"
+    ]);
+    appendUnique("CivilianTracks", [
+        "music/civilian_new_01.ogg"
+    ]);
+    appendUnique("CityStateTracks", [
+        "music/city_state_new_01.ogg"
     ]);
     appendUnique("WorldmapTracks", [
         "music/worldmap_north_new_01.ogg",
@@ -117,3 +165,31 @@ local function appendUnique( _key, _tracks )
         }
     } catch (e) {}
 };
+
+// Dedicated Pale Sovereign campaign opening track.
+::PaleSovereign.Mod.hook("scripts/scenarios/world/pale_sovereign_scenario", function(q)
+{
+    q.onSpawnPlayer = @(__original) function()
+    {
+        local ret = __original();
+        try {
+            if ("PaleSovereignIntroTracks" in ::Const.Music && "Music" in ::getroottable())
+                ::Music.setTrackList(::Const.Music.PaleSovereignIntroTracks, ::Const.Music.CrossFadeTime);
+        } catch (e) {}
+        return ret;
+    };
+});
+
+// Dedicated Necropolis interior theme when entering the player Stronghold as Pale Sovereign.
+::PaleSovereign.Mod.hook("scripts/entity/world/settlements/stronghold_player_base", function(q)
+{
+    q.onEnter = @(__original) function()
+    {
+        local ret = __original();
+        try {
+            if (::PaleSovereign.isActive() && "NecropolisInteriorTracks" in ::Const.Music && "Music" in ::getroottable())
+                ::Music.setTrackList(::Const.Music.NecropolisInteriorTracks, ::Const.Music.CrossFadeTime);
+        } catch (e) {}
+        return ret;
+    };
+});
