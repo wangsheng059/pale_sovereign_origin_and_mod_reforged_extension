@@ -1504,8 +1504,8 @@ mod.hook("scripts/skills/skill_container", function(q)
         }
         else if (_skill.isAttack() && !_skill.isRanged() && !FU.isCrossLayerCapableMeleeOrUtility(_skill))
         {
-            if (!FU.tooltipContains(_tooltip, "现在在空中：只能打空中的目标"))
-                _tooltip.push({ id = 96, type = "text", icon = "ui/icons/special.png", text = FU.colorWarn("现在在空中：只能打空中的目标") });
+            if (!FU.tooltipContains(_tooltip, "当前在空中：只能打空中的目标"))
+                _tooltip.push({ id = 96, type = "text", icon = "ui/icons/special.png", text = FU.colorWarn("当前在空中：只能打空中的目标") });
         }
     };
 });

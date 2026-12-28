@@ -631,7 +631,7 @@ S.ledgerBranch <- function( _key )
         if (c.have < c.need)
             affordable = false;
         local shortName = c.name == "古代魂玉" ? "古代魂玉" : (c.name == "防腐尸骸" ? "防腐尸骸" : c.name);
-        costText += (costText == "" ? "" : " + ") + c.need + shortName;
+        costText += (costText == "" ? "" : " + ") + c.need + " " + shortName;
     }
     local giftMount = null;
     local M = this.mountKeeper();
@@ -648,6 +648,20 @@ S.ledgerBranch <- function( _key )
     };
 };
 
+// 特质的效果文字；没有写数值的特质用描述代替
+S.traitText <- function( _trait )
+{
+    local out = "";
+    try
+    {
+        foreach (line in _trait.getTooltip())
+            if (line.id >= 10 && line.type == "text" && typeof line.text == "string")
+                out += (out == "" ? "" : "；") + this.stripBBCodeSimple(line.text);
+    }
+    catch (e) { out = ""; }
+    return out == "" ? this.stripBBCodeSimple(_trait.getDescription()) : out;
+};
+
 S.ledgerUnit <- function( _bro )
 {
     local bg = this.getUndeadBackground(_bro), flags = _bro.getFlags(), M = this.mountKeeper(), level = _bro.getLevel(), base_ = _bro.getBaseProperties();
@@ -655,7 +669,7 @@ S.ledgerUnit <- function( _bro )
         id = _bro.getID(), name = this.stripBBCodeSimple(_bro.getName()), kind = "", family = "zombie", tier = 0, level = level, xp = 0, portrait = "", icon = "ui/backgrounds/pale_zombie.png",
         hp = _bro.getHitpoints(), hpMax = _bro.getHitpointsMax(), fielded = false, rites = [], mount = null,
         status = "none", note = "", lacks = [], choices = [], stats = [], newLevel = 0,
-        bad = [], good = [], grafts = this.graftCount(_bro), graftCap = this.GraftLimit, canGraft = false
+        bad = [], good = [], traits = [], grafts = this.graftCount(_bro), graftCap = this.GraftLimit, canGraft = false
     };
     try { local place = _bro.getPlaceInFormation(); unit.fielded = place >= 0 && place < 18; } catch (e) {}
     try { unit.portrait = _bro.getImagePath(); } catch (e) {}
@@ -667,7 +681,11 @@ S.ledgerUnit <- function( _bro )
         if (this.riteCharges(_bro, rite.Key) > 0)
             unit.rites.push({ name = rite.Name, icon = rite.Icon, left = this.riteCharges(_bro, rite.Key) });
     foreach (trait in this.pureTraits(_bro))
-        (this.isNegativeUndeadTrait(trait.getID()) ? unit.bad : unit.good).push(trait.getName());
+    {
+        local bad = this.isNegativeUndeadTrait(trait.getID());
+        (bad ? unit.bad : unit.good).push(trait.getName());
+        unit.traits.push({ name = trait.getName(), icon = trait.getIcon(), desc = this.traitText(trait), bad = bad });
+    }
     unit.canGraft = unit.grafts < this.GraftLimit && this.graftCandidates(_bro).len() > 0;
     if (M != null)
     {
@@ -736,7 +754,7 @@ S.buildLedgerRoster <- function()
 {
     local units = this.undead().map(@(b) S.ledgerUnit(b)), rank = { ready = 0, short = 1, level = 2, none = 3, max = 4 };
     units.sort(@(a, b) rank[a.status] != rank[b.status] ? rank[a.status] <=> rank[b.status] : b.level <=> a.level);
-    return { units = units, need = this.TierCost.Level, view = this.LedgerView, pick = this.RosterUnit, labels = this.LedgerStats.map(@(r) r[1]),
+    return { units = units, need = this.TierCost.Level, view = this.LedgerView, pick = this.RosterUnit, labels = this.LedgerStats.map(@(r) r[1]), icons = this.LedgerStats.map(@(r) r[2]),
         limbCost = this.limbCost(), graftCost = this.graftCost(), champion = this.canUseTierSystem(), refine = this.canRefine(), reserve = this.get("Reserve") };
 };
 

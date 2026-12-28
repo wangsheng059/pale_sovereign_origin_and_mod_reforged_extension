@@ -53,7 +53,7 @@ this.fh_goblin_veteran <- ::inherit("scripts/skills/backgrounds/character_backgr
     function getTooltip()
     {
         local ret=this.character_background.getTooltip();
-        ret.push({ id=94,type="text",icon="ui/icons/food.png",text="活体地精，每日消耗 2 份食物。骑手自重为 3。" });
+        ret.push({ id=94,type="text",icon="ui/icons/asset_food.png",text="活体地精，每日消耗 2 份食物。骑手自重为 3。" });
         ret.push({ id=95,type="text",icon="ui/icons/warning.png",text="[color="+::Const.UI.Color.NegativeValue+"]只能穿戴地精轻甲和轻盔，无法穿戴人类甲胄。[/color]" });
         return ret;
     }

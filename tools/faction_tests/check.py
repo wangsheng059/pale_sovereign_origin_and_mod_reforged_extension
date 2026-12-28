@@ -120,6 +120,12 @@ def capture_group(group, timeout):
         clearInterval(scan);
         row.first().trigger('click');
     },100);
+    var turns=0, pager=setInterval(function(){
+        var next=$('.pl-pager i').last();
+        if(!next.length) return;
+        if(++turns===34 || turns===69) next.trigger('click');
+        if(turns>70) clearInterval(pager);
+    },100);
 }());
 """
     try:

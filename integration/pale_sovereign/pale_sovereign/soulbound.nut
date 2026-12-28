@@ -659,7 +659,7 @@ S.soulboundPanel <- function( _screen )
             traits = entry.LegacyName != "" ? [{ name = "生前特技", desc = entry.LegacyName, bad = false }] : [], need = [{ text = "名册空位", short = "名册已满", ok = size < cap }] }, @() S.recruitSoulbound(index));
     }
     if (list.len() > 0)
-        this.option(_screen, "放走 " + list[0].Name, @() S.dropSoulbound(0));
+        this.option(_screen, "放走" + list[0].Name, @() S.dropSoulbound(0));
     this.option(_screen, list.len() > 0 ? "稍后再决定" : "翻阅亡者账簿", @() "@camp");
 };
 

@@ -1661,7 +1661,7 @@ S.recruitRow <- function( _screen, _bro, _price, _verb, _apply )
         traits.push({ name = "专长", desc = skill, bad = false });
     foreach (trait in this.pureTraits(_bro, false))
         if (!trait.isHidden())
-            traits.push({ name = trait.getName(), desc = this.stripBBCodeSimple(trait.getDescription()), bad = this.isNegativeUndeadTrait(trait.getID()) });
+            traits.push({ name = trait.getName(), desc = this.traitText(trait), bad = this.isNegativeUndeadTrait(trait.getID()) });
     local limit = this.permanentUndeadLimit();
     this.craftRow(_screen, { verb = _verb, name = _bro.getName(), icon = this.ledgerUnit(_bro).icon, sub = label + (elite ? " · 古冢奇才" : ""), kind = label + (elite ? " · 古冢奇才，九星天赋" : ""), stats = stats, traits = traits, cost = this.craftCost(_price),
         need = [{ text = limit != null && this.undead().len() >= limit ? "常驻亡灵少于 " + limit + " 名" : "名册空位", short = "名册已满", ok = this.get("Reserve") < _price || this.canRecruitUndead(null, _price) }] }, _apply);

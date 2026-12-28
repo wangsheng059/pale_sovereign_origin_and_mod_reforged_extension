@@ -264,6 +264,7 @@
         var self = this, r = d.roster, filter = ui.rosterFilter || "", shown = [], pick = 0, choice = "", i;
         if (!r) return;
         if (r.view) filter = r.view;
+        if (r.view === "ready") ui.rosterPage = "way";
         function match(u, f) { return f === "" || (f === "ready" ? u.status === "ready" || u.status === "short" : u.family === f); }
         function count(f) { var n = 0; for (var k = 0; k < r.units.length; ++k) if (match(r.units[k], f)) ++n; return n; }
         if (!count(filter)) filter = "";
@@ -311,37 +312,61 @@
             drawCard();
         }
 
-        function statRows(u, to) {
-            for (var k = 0, html = ""; k < u.stats.length; ++k) html += "<div>" + r.labels[k] + "<b>" + u.stats[k] + "</b>" + (to ? change(u.stats[k], to.stats[k]) : "") + "</div>";
-            return html;
-        }
-        // 悬停升阶去向时只换数值，不重画整张卡，悬停提示才不会丢
-        function peek(key) {
-            var u = unit();
-            for (var k = 0; k < u.choices.length; ++k) if (u.choices[k].key === key) {
-                choice = key;
-                card.find(".pl-way").each(function () { $(this).toggleClass("is-on", $(this).attr("data-c") === key); });
-                card.find(".pl-stats").html(statRows(u, u.choices[k]));
-                card.find(".pl-to").text("箭头后：升阶为「" + u.choices[k].name + "」后的区间");
+        // 详情卡分页：每页只放一类内容，要加内容就在这里多推一页
+        function pagesOf(u) {
+            var out = [{ key: "stats", name: "基础属性", note: "不含装备加成", html: attrHtml }], group = [], room = 0, cut = [], k;
+            for (k = 0; k < u.traits.length; ++k) {
+                var size = 3.4 + Math.ceil(u.traits[k].desc.length / 24) * 2.2;
+                if (group.length && room + size > 34) { cut.push(group); group = []; room = 0; }
+                group.push(u.traits[k]);
+                room += size;
             }
+            if (group.length || !cut.length) cut.push(group);
+            for (k = 0; k < cut.length; ++k) out.push(traitPage(cut[k], k));
+            if (u.choices.length) out.push({ key: "way", name: RANK[u.tier + 1] + "去向", note: u.status === "ready" ? "材料齐全，选一条路" : u.lacks.length ? "还缺" + u.lacks.join("、") : u.note, html: wayHtml });
+            return out;
+        }
+        function attrHtml(u) {
+            for (var k = 0, html = '<div class="pl-attr">'; k < u.stats.length; ++k) html += "<div>" + pic("ui/icons/" + r.icons[k] + ".png") + "<span>" + r.labels[k] + "</span><b>" + u.stats[k] + "</b></div>";
+            return html + "</div>";
+        }
+        function traitPage(list, at) {
+            return { key: "trait" + at, name: "特质", note: "", html: function () {
+                for (var k = 0, html = ""; k < list.length; ++k) html += '<div class="pl-trait' + (list[k].bad ? " is-bad" : "") + '">' + pic(list[k].icon) + "<b>" + esc(list[k].name) + "</b><p>" + esc(list[k].desc) + "</p></div>";
+                return html || '<div class="pl-none">这名亡灵没有特质。</div>';
+            } };
+        }
+        function chosen(u) { for (var k = 0; k < u.choices.length; ++k) if (u.choices[k].key === choice) return u.choices[k]; return u.choices[0]; }
+        function compareHtml(u) {
+            var to = chosen(u), html = '<div class="pl-stats">', k;
+            for (k = 0; k < u.stats.length; ++k) html += "<div>" + r.labels[k] + "<b>" + u.stats[k] + "</b>" + change(u.stats[k], to.stats[k]) + "</div>";
+            return html + '</div><div class="pl-gain"><b>' + esc(to.skills.length ? to.skills[0].name : to.name) + "</b><p>" + esc(to.skills.length ? to.skills[0].desc : to.desc) + "</p></div>";
+        }
+        function wayHtml(u) {
+            for (var k = 0, html = '<div class="pl-ways">'; k < u.choices.length; ++k) html += '<div class="pl-way is-' + u.choices.length + (u.choices[k].key === choice ? " is-on" : "") + '" data-c="' + u.choices[k].key + '">' + pic(u.choices[k].icon) + "<b>" + esc(u.choices[k].name) + "</b></div>";
+            return html + '</div><div class="pl-compare">' + compareHtml(u) + "</div>";
+        }
+        // 玩家没翻过页时，能升阶的先看去向，其余先看属性
+        function pageAt(u, pages) {
+            var want = ui.rosterPage || (u.choices.length && u.status !== "level" ? "way" : "stats"), k;
+            for (k = 0; k < pages.length; ++k) if (pages[k].key === want) return k;
+            return want.indexOf("trait") === 0 ? 1 : 0;
+        }
+        function flip(step) {
+            var u = unit();
+            if (!u) return;
+            var pages = pagesOf(u), at = (pageAt(u, pages) + step + pages.length) % pages.length;
+            ui.rosterPage = pages[at].key;
+            drawCard();
         }
 
         function drawCard() {
-            var u = unit(), html, k, to = null;
+            var u = unit(), html, k;
             if (!u) { card.html('<div class="pl-none">左边选一名亡灵。</div>'); return; }
-            for (k = 0; k < u.choices.length; ++k) if (u.choices[k].key === choice) to = u.choices[k];
-            html = '<div class="pl-big">' + face(u, "pl-bface") + "<b>" + esc(u.name) + "</b><p>" + kind(u) + " · " + u.level + " 级<br/>坐骑：" + esc(u.mount ? u.mount.name : "步战") +
-                '<br/>负面特质：<i class="' + (u.bad.length ? "is-bad" : "") + '">' + esc(u.bad.join("、") || "无") + "</i><br/>正面特质：" + esc(u.good.join("、") || "无") + "</p></div>" +
-                '<div class="pl-h">基础属性<small class="pl-to">' + (to ? "箭头后：升阶为「" + esc(to.name) + "」后的区间" : "不含装备加成") + '</small></div><div class="pl-stats">';
-            html += statRows(u, to) + "</div>";
-            if (u.choices.length) {
-                html += '<div class="pl-h">' + RANK[u.tier + 1] + "去向<small>" + (u.status === "ready" ? "材料齐全，选一条路" : u.lacks.length ? "还缺" + esc(u.lacks.join("、")) : "") + "</small></div>";
-                for (k = 0; k < u.choices.length; ++k) {
-                    var c = u.choices[k];
-                    html += '<div class="pl-way' + (c.key === choice ? " is-on" : "") + (u.choices.length > 3 ? " is-dense" : "") + '" data-c="' + c.key + '" data-tip="' + esc(c.skills.length ? c.skills[0].desc : c.desc) + '">' + pic(c.icon) + "<b>" + esc(c.name) + "</b><span>" +
-                        esc(c.skills.length ? "【" + c.skills[0].name + "】" + c.skills[0].desc : c.desc) + "</span></div>";
-                }
-            } else html += '<div class="pl-none">' + esc(u.note || "没有可走的升阶路线。") + "</div>";
+            var pages = pagesOf(u), at = pageAt(u, pages), page = pages[at];
+            html = '<div class="pl-big">' + face(u, "pl-bface") + "<b>" + esc(u.name) + "</b><p>" + kind(u) + "<br/>" + u.level + " 级</p></div>" +
+                '<div class="pl-pager"><i class="is-back"></i><b>' + esc(page.name) + "</b><s>" + (at + 1) + " / " + pages.length + "</s><i></i></div>" +
+                '<div class="pl-sheet">' + (page.note ? "<small>" + esc(page.note) + "</small>" : "") + page.html(u) + "</div>";
             var acts = [];
             if (u.choices.length) acts.push(["升阶对比", u.status !== "level", "差 " + (r.need - u.level) + " 级", function () { self.goPaleLedger("tier_branch", u.id); }, true]);
             else if (r.refine && u.level >= r.need) acts.push(["炼化换玉", true, "", function () { self.goPaleLedger("refine", u.id); }, true]);
@@ -351,8 +376,14 @@
             html += '<div class="pl-acts">';
             for (k = 0; k < acts.length; ++k) html += '<div class="pl-act is-' + acts.length + (acts[k][4] ? " is-main" : "") + (acts[k][1] ? "" : " is-off") + '" data-a="' + k + '"' + (acts[k][1] ? "" : ' data-tip="' + esc(acts[k][2]) + '"') + ">" + acts[k][0] + "</div>";
             card.html(html + "</div>");
-            card.find(".pl-way").on("mouseenter", function () { var key = $(this).attr("data-c"); if (key !== choice) peek(key); })
-                .on("click", function () { if (u.status !== "level") self.goPaleLedger("tier_confirm", u.id, $(this).attr("data-c")); });
+            card.find(".pl-pager i").on("click", function () { flip($(this).hasClass("is-back") ? -1 : 1); });
+            card.find(".pl-way").on("mouseenter", function () {
+                var key = $(this).attr("data-c");
+                if (key === choice) return;
+                choice = key;
+                card.find(".pl-way").each(function () { $(this).toggleClass("is-on", $(this).attr("data-c") === key); });
+                card.find(".pl-compare").html(compareHtml(u));
+            }).on("click", function () { if (u.status !== "level") self.goPaleLedger("tier_confirm", u.id, $(this).attr("data-c")); });
             card.find(".pl-act").on("click", function () { var a = acts[+$(this).attr("data-a")]; if (a[1]) a[3](); });
         }
 
@@ -367,11 +398,12 @@
         }
         ui.rosterFilter = filter;
         drawAll();
-        ui.hint.html(r.champion ? "<b>亡灵名册</b>点左边选亡灵，把鼠标移到升阶去向上看属性变化，点一下进入确认页。<br/>方向键切换亡灵，Esc 返回。" : "<b>亡灵名册</b>点左边选亡灵，右边直接办理。<br/>方向键切换亡灵，Esc 返回。");
+        ui.hint.html("<b>亡灵名册</b>左边选亡灵，右边翻页看属性、特质" + (r.champion ? "与升阶去向" : "") + "。<br/>↑ ↓ 换亡灵，← → 翻页，Esc 返回。");
         ui.onArrow = function (code) {
+            if (code === 37 || code === 39) { flip(code === 39 ? 1 : -1); return; }
             var n = 0;
             for (var k = 0; k < shown.length; ++k) if (shown[k].id === pick) n = k;
-            n = Math.max(0, Math.min(shown.length - 1, n + (code === 39 || code === 40 ? 1 : -1)));
+            n = Math.max(0, Math.min(shown.length - 1, n + (code === 40 ? 1 : -1)));
             if (!shown.length) return;
             select(shown[n].id);
             var el = list.find(".pl-unit.is-on")[0], top = el.offsetTop, view = list.scrollTop();

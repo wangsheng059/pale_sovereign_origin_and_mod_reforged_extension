@@ -87,7 +87,7 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                 ["castle","castle",null], ["castle_forge","forge",null],
                 ["x_forge_job","craft",@() S.ForgeJob=job("mount_craft")], ["","dragon",null],
                 ["x_mount_workshop","workshop",null], ["x_reserve","reserve",null], ["x_jade_champion","jade",null],
-                ["castle_salt","salt",null], ["castle_barracks","barracks",null], ["castle_tombs","tombs",null], ["x_recall","recall",null], ["soulbound","soulbound",null], ["x_roster","roster",null], ["tier_branch","branch",null],
+                ["castle_salt","salt",null], ["castle_barracks","barracks",null], ["castle_tombs","tombs",null], ["x_recall","recall",null], ["soulbound","soulbound",null], ["x_roster","roster",null], ["","roster_2",null], ["","roster_3",null], ["tier_branch","branch",null],
                 ["x_leader","leader",@() S.set("Oath",S.Oath.Scourge)], ["x_pale_hub","hub",null], ["x_mounts_prep","prep",null]
             ];
             local pages=["castle","castle_forge","castle_salt","castle_rite_0","castle_tombs","castle_barracks","castle_sacrifice","x_castle_sacrifice_pick","x_castle_tomb_recruits","x_reserve","x_mend","x_strip","x_strip_pick","x_slaughter","x_pet_cure",

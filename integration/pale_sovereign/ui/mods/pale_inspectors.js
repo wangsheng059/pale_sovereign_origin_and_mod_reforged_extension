@@ -934,20 +934,20 @@
         var html = [];
 
         if (sub === "overview") {
-            var undeadTileLabel = isScourge ? "常驻亡灵 / 锁魂" : "常驻亡灵";
+            var undeadTileLabel = isScourge ? "常驻亡灵 / 锁魂者" : "常驻亡灵";
             var undeadTileVal = isScourge
                 ? ((_data.undeadCount || 0) + " / " + (_data.soulboundCount || 0))
                 : String(_data.undeadCount || 0);
 
             // 尸骸、魂玉、锁链这些材料顶上的铁条已经写着，这里只列铁条上没有的
             var tiles = [
-                ["名册 / 出战上限", (_data.rosterSize || 0) + "/" + (_data.rosterMax || 24) + " · 战" + (_data.combatMax || 12), ""],
+                ["名册人数", (_data.rosterSize || 0) + " / " + (_data.rosterMax || 24), ""],
+                ["出战上限", (_data.combatMax || 12) + "", ""],
                 [undeadTileLabel, undeadTileVal, "is-cyan"],
                 ["活人弟兄", _data.humanCount || 0, ""],
                 ["秘仪生效人数", (rites.coveredCount || 0) + " / " + (rites.totalUndead || 0), "is-green"],
                 ["古堡魂炉槽位", (ft.active || 0) + " / " + (ft.cap || 0), ft.active > 0 ? "is-gold" : ""],
                 ["活人专长", lcOn + " / " + lcList.length, lcOn > 0 ? "is-green" : ""],
-                ["工具", res.tools || 0, ""],
                 ["飞升状态", _data.ascended ? "已飞升" : "未飞升", _data.ascended ? "is-gold" : ""]
             ];
             var tHtml = [];
