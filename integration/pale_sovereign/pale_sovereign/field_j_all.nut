@@ -151,6 +151,10 @@ A.apply <- function(a,key)
             if(mid!="" && actor.H>107) ry-=6;
             if(mid!="" && actor.H<100) ry+=5;
             if(mid!="" && (role=="knight" || role=="rf_draugr_hero"))ry-=4;
+            // Leave the far eye clear of the bat ear. Move the rider, collar and hands
+            // together because the jaw extends across the head and armour masks.
+            if((mid=="sky_hunter_bat" || mid=="cave_bat") && role.find("goblin_")==0)
+                rx-=role=="goblin_arch_shaman_boss"?7:6;
             foreach(id in ["body","armor","head"])
                 this.put(a,id,actor.Name+"_"+id,flip,rx*k,ry*k,k,dead);
         }
@@ -164,6 +168,7 @@ A.apply <- function(a,key)
             local x=rx+(mid==""?0:(ground?-2:3))+(shield?-1:pole?5:0);
             local y=ry-(mid==""?(bow?11:9):(shield?15:pole?24:bow?15:10));
             if (role=="goblin_infantry_sapper") y-=5;
+            if (role=="goblin_marshal_boss" && mid=="" && bow) y-=8;
             if(mid!="" && !shield)
             {
                 local lance=t.Name.find("lance")!=null;

@@ -26,9 +26,18 @@ def profiles():
 def coordinates(name, i, xy):
     scale = WIDTH[i] / 79
     # Fallen heads and detached helmets are registered on their own ground plane.
-    pivot_y = -12 if name.endswith("_dead") else 5
+    dead = name.endswith("_dead")
+    pivot_y = -12 if dead else 5
+    dx = dy = 0
+    if not dead:
+        if "wolf_helm" in name:
+            # The black lining is opaque. Keep its lower edge above the eyebrow.
+            dx, dy = -2, 7
+        elif "goblin_cap" in name:
+            dx, dy = (-4 if "_player_" in name else 4), -1.5
     x0, x1, y0, y1 = xy
-    return (x0 * scale, x1 * scale, pivot_y + (y0 - pivot_y) * scale, pivot_y + (y1 - pivot_y) * scale)
+    dy += pivot_y * (1 - scale)
+    return (x0 * scale + dx, x1 * scale + dx, y0 * scale + dy, y1 * scale + dy)
 
 
 def register(sprites):
@@ -61,5 +70,12 @@ def remap(data):
 
 
 if __name__ == "__main__":
+    import subprocess
     target = Path(__file__).resolve().parents[2] / "integration/pale_sovereign/brushes/pale_fh_people.brush"
-    target.write_bytes(remap(target.read_bytes()))
+    original = subprocess.check_output(["git", "show", "1fe45c06:integration/pale_sovereign/brushes/pale_fh_people.brush"],
+                                       cwd=target.parents[3])
+    fitted = remap(original)
+    current = target.read_bytes()
+    if fitted != current:
+        assert hashlib.sha256(current).hexdigest() in {BASE, "17ccfa7fa77cfb4157f5289e1edd44b7f79d859a8fdd080b95580673e83f14d5"}
+        target.write_bytes(fitted)
