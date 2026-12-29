@@ -1,0 +1,16 @@
+{
+  "generator": "imagegen",
+  "prompt": "Create a NEW original grim northern TUNDRA WOOLLY MAMMOTH EMPTY RIDING MOUNT. One single transparent PNG master for our hand-painted tactical board game, landscape 3:2. The three attached horse, boar and snake are our existing game sprites. They are references for the exact cut shape of the lower edge, perspective, seat, light and illustrative material treatment. Paint an entirely different animal.\nA stout adult woolly mammoth in the exact same legless tabletop chess-piece BUST format. Frame the complete mount, generous 8 percent transparent margins. The warm dark chestnut and muted ash-brown, shaggy oval body runs horizontally from its rounded rump on image left to a proud high dome and enormous furred head on image right, shoulders under a sloping hump. The round face looks outward toward us and a little towards screen right, a near frontal three-quarter view (yaw only 25 degrees). Make BOTH fierce, intelligent amber eyes distinct and clearly seen, with the animal's own right eye on the near side fully visible, the far eye on the viewer's right 3/4 visible beyond the trunk bridge. Do not make a side profile. Short furry ears drooping by cheeks, a tufted topknot, draping wool in broad groups. Exactly TWO spectacular long ivory tusks sweep forwards and upwards to separate tips below eye level with aged ochre bases and dark iron bands. ONE clearly distinct big wrinkled trunk flowing DOWN at the far right then curling outward and upward at the tip, above the lowest edge. Leave one side of the trunk unobscured by the tusks. Enough visible anatomy to read at 148 pixels wide.\nLarge rider-free, hollow concave walnut brown saddle at 36% of subject width with cantle and pommel. Dark leather diamond-quilted square saddle pad, vertical belly girth, dull brass buckles and a diagonal breast strap across the thick shoulder. Open transparent area over saddle, wide enough for a full rider. No armor, no rider. Bottom silhouette extremely important: draw a single wide smooth deep convex elliptical sweep from upturned rear left, through ONE round lowest point at belly center, curving UP to the front right, with a continuous dark brown ink outline. As if a curved boat hull, like the reference snake. Keep fur tips neatly within that curve. NO legs, NO feet, NO pedestal, NO flat cut, NO shadow, NO background. \nEmulate reference brushwork: traditional muted stained pigments, soft warm upper-left daylight, large readable matte midtones, deep umber shadow under chest and under chin, thin dark brown contour, quiet painterly interior linework, simplified planes and broad locks, low-frequency texture even on hair. Avoid glossy highlights, black cartoon cel shading, photorealism, elaborate engraving or fine scratchy lines. No text, no grid, no UI, no border, isolated on transparent.",
+  "references": [
+    "art/cavalry_p3/masters_v4/master_boar_bare_v4.png",
+    "art/cavalry_p3/masters_v4/master_warhorse_bare_v4.png",
+    "art/cavalry_p3/masters_v4/master_serpent_mount_v4.png"
+  ],
+  "original": "exec-9491e777-d3c4-4b8e-929c-fb05cdbc5960.png",
+  "sha256": "4fd4a903020479f436df5fac7c3ff17b6a6f89dd57881e9ead1c6c14b79a23cf",
+  "size": [
+    1536,
+    1024
+  ],
+  "mode": "RGBA"
+}

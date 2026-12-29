@@ -1,0 +1,15 @@
+{
+  "generator": "imagegen",
+  "prompt": "Create the resurrected UNDEAD version of our first supplied beast, a furred mammoth in red-brown war harness without a saddle. Render the whole body with a faded dark iron-red war covering, the fur edging, ivory tusk glyph, leather plates, bone and tattered strap exactly the same design as original including the small red-brown forehead plate. This is the same battle beast AFTER it is revived as an undead. Replace the FACE and exposed ribs of original with the very specific dry bone skull, exposed bones and glowing small restrained blue eyes of our second, unsaddled undead reference, preserve the woolly deep umber legless body and round convex arc at bottom and short trunk and identical rising tusks. Same short low back height and scale, exactly same silhouette and canvas. NEW hand painted strategy pawn artwork faithful to both. Empty clear transparent alpha PNG background. No feet, shadow, ground, text, pedestal, saddle or rider. Controlled matte paint, no glare. Both eyes distinct and directed slightly to the right like both references.",
+  "references": [
+    "art/frontier_v46/masters_units/barbarian_tundra_mammoth.png",
+    "art/frontier_v46/masters_units/wild_undead_mammoth.png"
+  ],
+  "original": "exec-32a904a2-9ed9-40b6-96bd-628c391a71e9.png",
+  "sha256": "d3b14c4b48166211a68cc43c3b8f30c07f6874496714ddd6cc40e8a88481a364",
+  "size": [
+    1536,
+    1024
+  ],
+  "mode": "RGBA"
+}

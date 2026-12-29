@@ -1,0 +1,14 @@
+{
+  "generator": "imagegen",
+  "prompt": "Edit this exact single approved transparent game puppet. Same pose, same crooked nose and ears, same facial features and both clearly visible eyes, same widely curved smooth convex lower edge of the oval body as the reference. Do not move the animal or shift its outline at all. Same size and placement on same canvas, transparent alpha. Legless and armless. One complete head and both round shoulders, no plinth, no arms, no hands, no legs. Do not add separate objects, cast shadows, magical glow outside the body or labels. Maintain its fantasy matte gouache shading, legible large planes and warm diffuse light from the upper left, fine dark brown ink. No glossy flares or noise. Changes confined within the original silhouette. Create an UNDEAD risen version of this exact troll, same form and bulk. The living face and chest are now sickly ash-gray desiccated hide over cheekbones, cool putty-gray tattered dry flesh in the ear, and dimly luminous tiny cold turquoise spirit pupils glowing from deeply shadowed eye sockets. Both eyes clearly visible! A broad strip of ancient ivory bone along the nose bridge, near jaw and brow, chipped yellow teeth, two or three areas of exposed PALE RIBS below the collarbones in the lower chest, pronounced folds of shrunken sinew and gray skin, a crude short suture with three black iron staples in one cheek. No gore, no blood, no armor. A formidable massive corpse magically raised. REPEAT: SAME shape, same brow, same nose and both eyes. Keep the giant natural granite slab shoulders and entire convex underside precisely positioned.",
+  "references": [
+    "art/frontier_v46/masters_studies/rock_unhold.png"
+  ],
+  "original": "exec-e32f1ec4-3775-4be8-98df-f8af733199e0.png",
+  "sha256": "eee25b68ed9e6aa6efe95664a4fd3336b664c7ffb52b9d9532c5c88a6a20d917",
+  "size": [
+    1312,
+    1199
+  ],
+  "mode": "RGBA"
+}

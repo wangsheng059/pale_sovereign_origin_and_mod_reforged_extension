@@ -1,0 +1,14 @@
+{
+  "generator": "imagegen",
+  "prompt": "Create an original sprite of the attached war beast in a new pose. It has fallen, a DEFEATED creature on its side, same brown mummified hide, empty skull sockets with eyes closed, red banner and tusk sigil, red and brown scale-covered caparison and forehead guard, trunk limp on the ground, long ivory tusks to either side with chips. Head on the right and rear on the left. Matte hand-painted illustration only, dark ink visible at small scale. It is well and truly DOWN, the cheek flattened on the ground and fallen head on the same level as the rump. Heavy rounded horizontal heap of fur and leather. No arms, legs, pedestal, shadow, debris, rider, saddle, text or ground plane. One isolated tabletop game asset on a 1536x1024 horizontal transparent PNG. Empty padding on all sides.",
+  "references": [
+    "art/frontier_v46/masters_units/barbarian_undead_mammoth.png"
+  ],
+  "original": "exec-5396e100-8731-483f-a93d-d6d2182520dd.png",
+  "sha256": "973f323f462f364cbf53d0f763600ed6e19ce172513b5b7748edf04c5c29125b",
+  "size": [
+    1536,
+    1024
+  ],
+  "mode": "RGBA"
+}

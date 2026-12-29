@@ -1,0 +1,14 @@
+{
+  "generator": "imagegen",
+  "prompt": "Redraw this exact original hand-painted tactical mount as the independent UNSADDLED creature on a perfectly transparent background. Remove absolutely every saddle, saddle cloth, tack, leather strap, brass, harness, collar, buckle and tusk band. Fill with its own natural anatomy. Same proportions, huge thickness and belly size. Lock the precise empty space above the left third of the back, the same high head, same near-frontal angle and expressions, visible full right eye and far eye 75 percent visible on viewer right, curled trunk and dramatic rising tusks. Rounded legless pawn BUST, bottom silhouette a single smoothly curved convex ellipse like a boat hull; like reference with only one low center point and both ends raised, same perspective. No legs or feet, no body below the belly, no pedestal, no ground shadow. No rider, no other elements. Clean dark umber outline, subdued illustrative fantasy paint, cold umber deep creases and warm daylight from top left. Broad matte locks, simple dark shadow shapes, no noisy texture, no glare, no text or UI, clear padding. Keep this a HORIZONTAL wide single game piece at the same 3:2 canvas, transparent outer margins. This is the undead resurrection of a wild mammoth. Maintain the ossified skull, tiny cold spirit-blue eyes, ivory tusks, exposed ribs, and ash-black fur of our undead reference. No rider or saddle.",
+  "references": [
+    "art/frontier_v46/masters_units/undead_mammoth.png"
+  ],
+  "original": "exec-ab5dc9a2-79d4-47b4-a666-6532d36ee09e.png",
+  "sha256": "72a2b887cdc98c088793f53df20d5aa58a84d1ba1e13f6cdaf5016a7d4867443",
+  "size": [
+    1536,
+    1024
+  ],
+  "mode": "RGBA"
+}

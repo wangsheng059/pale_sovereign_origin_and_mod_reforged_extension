@@ -201,6 +201,29 @@
         }
 
         var cw = 172, ch = 148;
+        if (vis.kind === "ground" && /^(tundra|war|undead|dread_war)_mammoth$/.test(vis.mountID)) {
+            var mammoth = root + "fh_" + vis.mountID + "_v" + (+vis.variant || 0);
+            var kit = vis.armorID && !vis.armorGone && /^[a-z0-9_]+$/.test(vis.armorID) ? root + vis.armorID : "";
+            var damage = vis.armorDamaged ? "_damaged.png" : ".png";
+            var layers = [mammoth + "_back.png", kit && kit + "_back" + damage, mammoth + "_front.png",
+                kit && kit + "_front" + damage, vis.injured && mammoth + "_inj.png", root + "fh_" + vis.mountID + "_tack.png"];
+            var parts = [], waiting = layers.length;
+            var complete = function () {
+                if (--waiting) return;
+                if (!parts[0] || !parts[2]) { fallback(); return; }
+                var cv = document.createElement("canvas");
+                cv.width = cw;
+                cv.height = ch;
+                var ctx = cv.getContext("2d");
+                for (var i = 0; i < parts.length; ++i) if (parts[i]) ctx.drawImage(parts[i], 0, 0);
+                cb(makeCanvasPairFrom(cv));
+            };
+            $.each(layers, function (i, url) {
+                if (!url) { complete(); return; }
+                loadImage(url, 1400, function (im) { parts[i] = im; complete(); });
+            });
+            return;
+        }
         if (vis.kind === "ground" && typeof vis.giantSpider === "number" && vis.giantSpider >= 0) {
             var skin = vis.giantSpider + (+vis.variant || 0);
             var url = root + "fh_sp_" + skin + "_" + (vis.armorID === "giant_spider_chitin_armor" ? 1 : 0);

@@ -1,0 +1,17 @@
+{
+  "generator": "imagegen",
+  "prompt": "Paint one original game sprite. The first three tiny references explain the biological family of the game, not patterns to duplicate. Study their steep high hunched arched back, raised head, animal-like flat NOSE high over the teeth, narrow red-rimmed eyes, very massive open-jawed ape bear snarl with MANY massive crooked lower tusks, wedge-shaped pointy little ears and dangling jowls. Please take that anatomy VERY seriously and make a new creature from it. The fourth larger picture is OUR current custom painted version. RETAIN its colors, materials and finish but COMPLETELY REDRAW its proportions, eyes, snout, neck and teeth in the biological family of the first three miniature samples. Particularly now it must be TALLER AND MORE UPRIGHT than our previous very wide design and look like a charging ferocious beast, NOT A GOBLIN or orc or humanoid person. A mountain of flesh rising in a very steep hunched curve on the left, its enormous lanky leaning head upright on the upper RIGHT. The nostrils are up high on a very short recessed beast's nose like a gorilla. Mouth gaping angrily UPWARDS toward the right, the jaw is the largest feature; no human lips, no long nose, no braids, no beard. VERY LITTLE forehead with fierce close-set small angry eyes shaded by a heavy brow. Head looks to our RIGHT, three quarter view halfway between front and side (25-30 degrees). Its near eye is fully visible and far eye beyond nose is 75 percent visible. Clearly show both eyes. Very deep shadows on the flanks, three-tone earthy gouache with controlled dark brown ink contour. Use strong light-dark separation of planes, matte, no shiny CG highlights or fine texture. One new fantasy tabletop pawn token, no pedestal, no background, no cast shadow, no label. Transparent PNG, square canvas 1024x1024, subject nearly as tall as wide, or slightly taller. An armless, legless BUST to mid chest, broad voluminous shoulders swooping smoothly into chest. Both outer sides of the bottom outline of the pawn curve UP sharply like a bowl emerging into view, just one central lowest point, NO FLAT CUT and no stray details below. No arms, no hands, no legs. Empty space around all sides. No full body or pose on ground. Our NEW species: a very TALL UNARMORED WILD ROCK GIANT with slanted red-orange eyes, earthy umber granite NATURAL shell in dark slate gray and black jagged overlapping boulder plates running over the humped back, from above the eyes on the crown down the left shoulder, leaving the chest and the lower face a fleshy slate and dusky russet. A little golden lichen on those rocks. The outer edge of the shoulder has angular spiky stone outcroppings. No fur, no armor or restraint. Keep visible growth of oversize tusks from both sides of the lower jaw, irregular broken yellow teeth and large warm red gums. Not a stone golem. Dark broad shadow treatment and a very nasty, exaggerated upward facing gaping mouth.",
+  "references": [
+    "dist/v46/ref_troll_2.png",
+    "dist/v46/ref_troll_1.png",
+    "dist/v46/ref_troll_3.png",
+    "art/frontier_v46/masters_studies/rock_unhold.png"
+  ],
+  "original": "exec-6e37b4ae-fb85-4f2a-ad21-586dc953da67.png",
+  "sha256": "1fc97e2e9c5890adf3c585b9b7d3004145a96ff430fb596991572e9c5950c1fe",
+  "size": [
+    1254,
+    1254
+  ],
+  "mode": "RGBA"
+}

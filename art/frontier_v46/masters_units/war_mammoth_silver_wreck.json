@@ -1,0 +1,14 @@
+{
+  "generator": "imagegen",
+  "prompt": "Render the attached original game token in one new state: a single DEFEATED side-lying battlefield token on a transparent 1536x1024 canvas, horizontal. The white-braided war mammoth lies collapsed heavily on its right side on the ground, head slumped low flat on the RIGHT, both eyes shut, trunk spread limp over one tusk on the floor, cheek nearing ground and ear flopped, legs tucked and hidden, broken or chipped tusks. Rear and collapsed harness on the left. Its distinctive ivory-white locks and gold hair rings against smoky brown hide, brown leather saddle and BLACK pad with pale blue edges stay on the side of the back, loosened straps, golden badge at chest. Top down by 35 degrees, readable compact horizontal pile of fur, disrupted saddle and two white tusks with broad shapes. No legs reaching out. Lifeless and subtle. No pedestal, no living mounted pose, no ground, no shadow, no external debris, no rider, no blood pool. Same colors and pigment and individual markings as the reference, same painterly fantasy miniature style, earthy diffuse gouache, dark fine outer outline, flat dark spaces inside, soft top left light. No writing or grid.",
+  "references": [
+    "art/frontier_v46/masters_units/war_mammoth_silver.png"
+  ],
+  "original": "exec-679d4100-6c00-4727-93c0-367fda603d65.png",
+  "sha256": "6ac8097f07c133bcca262112781585d7bdb4520fd7641bf4a1ceef57eff2324e",
+  "size": [
+    1536,
+    1024
+  ],
+  "mode": "RGBA"
+}

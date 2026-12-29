@@ -28,6 +28,7 @@ E.stripArmor <- function(t,part,n,a)
         if (loss>intrinsic)
             t.getItems().onDamageReceived(loss-intrinsic,::Const.FatalityType.None,part==::Const.BodyPart.Head ? ::Const.ItemSlot.Head : ::Const.ItemSlot.Body,a);
         t.getSkills().update();
+        if (t.getFlags().has("FH_Species")) ::PaleSovereign.FH.paintBeast(t);
         t.setDirty(true);
     }
     return before-t.getArmor(part);

@@ -1,0 +1,17 @@
+{
+  "generator": "imagegen",
+  "prompt": "Design our new SWAMP GIANT in the exact same family of fantasy beasts as the first three supplied tiny game specimens. Use them as biological and stylistic inspiration. The flatter simian nose, small pointed ears, mass of outsized tusks, strong underbite, maroon shadow markings around the eyes and high humped back are very important. Near vertical body on the left of picture, huge head in the upper half offset to the RIGHT, short neck, looking upwards and right into battle. Our FOURTH reference is our own sister species, the new Granite Giant. Match its overall size, upright pose and clean modern painterly fidelity, but make this a distinctly amphibian mud green creature with design features of the third tiny reference: completely remove stone slabs, replace with massive warty shoulders, grey-olive skin, irregular flexible mossy hide ridges and dark drooping clumps of lakeweed, black-green reeds and torn leaflike algae dangling from the hump, large yellow-orange eyes with black rims, tiny rat-like pointy ears. Swollen fleshy clay-colored chest and jaw, bunches of crooked fangs nearly meeting. Long row of tall irregular yellow-brown tusks, teeth visible from both jaws like a pike, short nose with two HIGH flared nostrils, no human-like nose. Make sure two very visible angry amber eyes are present, full near eye on screen left, at least 75% visible distant one beyond nose on the viewer's right. Upper daylight from left. Dark umber contour and warm muted tones, painterly broad matte gouache shapes, legible at 130px, no noise, no gloss. \nLegless and armless bust, shoulder and chest only. Very ROUNDED convex lowermost outline like an egg, with both sides rising steeply, at least as curved as the reference granite giant, only one central lowest point. NO STRAIGHT EDGES. Fill one square canvas with about 6% transparent padding on each side. Taller than wide. Clear transparent PNG. No stone, no chains or costume yet. Absolutely no legs, arms, ground, shadow, pedestal or lettering.",
+  "references": [
+    "dist/v46/ref_troll_2.png",
+    "dist/v46/ref_troll_1.png",
+    "dist/v46/ref_troll_3.png",
+    "art/frontier_v46/masters_studies/granite_giant.png"
+  ],
+  "original": "exec-3172f9ef-56b5-46bd-95dc-e77a59771918.png",
+  "sha256": "9e3e621dfbb0c883d2fdf2600148c32a29ccbdf68cb387a1ce38a9a7cf7095b5",
+  "size": [
+    1216,
+    1294
+  ],
+  "mode": "RGBA"
+}

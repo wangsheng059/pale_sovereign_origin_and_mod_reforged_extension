@@ -1,0 +1,14 @@
+{
+  "generator": "imagegen",
+  "prompt": "Edit this single exact tactical game asset. Return an identically registered transparent PNG as a WOUNDED but still standing combat state. Preserve its exact position on the 1536x1024 canvas, identical pose, dark outline, visible eyes and scale, including each hair lock and saddle. Change just these three disconnected small areas without moving any pixels elsewhere: (1) on the outer upper shoulder in front of the saddle in the middle of the picture, above the chest strap add a group of three very visible fresh, dark carmine scratch marks slanting diagonally, thickest mark around 20 pixels wide. (2) On the near cheek just below the eye on viewer's left, add a dark reddish streak from a nick down toward the near tusk. (3) Put a short dark red scuff on the end of the trunk near tip. Clearly delineated small skin marks only, no gore, no splatter, no open wounds, nothing outside of the contour, no rider, no background, no shadows or lettering. Crisp medieval illustration, graphic dark wine colored paint with dark umber outline. Focus on perfectly replicating the original.",
+  "references": [
+    "art/frontier_v46/masters_units/tundra_mammoth.png"
+  ],
+  "original": "exec-c69dccbb-9e3b-4f40-b2f2-3f469c18aa1c.png",
+  "sha256": "1ec6e9acbeebb2a269f0a473e2ef0fc3ab742bb59ced9d42094f5d37fdbb8ad1",
+  "size": [
+    1536,
+    1024
+  ],
+  "mode": "RGBA"
+}

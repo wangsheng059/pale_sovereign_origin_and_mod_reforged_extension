@@ -1,0 +1,297 @@
+{
+  "masters": {
+    "wild_tundra_mammoth": "0decfad0f0ffcdefacc82e3faf4dad1c137f01399a63faaf8cf940a0bc0d99e5",
+    "tundra_mammoth_injured": "1ec6e9acbeebb2a269f0a473e2ef0fc3ab742bb59ced9d42094f5d37fdbb8ad1",
+    "tundra_mammoth": "4fd4a903020479f436df5fac7c3ff17b6a6f89dd57881e9ead1c6c14b79a23cf",
+    "wild_mammoth_wrecks": "4dbc60078a467f8a572be86675376473312afee02527f3d42f1785a881a4eb74",
+    "impact_layers": "110c86de59ca7031fef5fcd86c257f150c2566a7ede64a4bf9ab804bd8c73c49",
+    "barbarian_tundra_mammoth": "e550b0c1b6d8fdff994d93fc54f99f4b6d90e6e7941c4a0aec7456c6de9c02ea",
+    "wild_undead_mammoth": "72a2b887cdc98c088793f53df20d5aa58a84d1ba1e13f6cdaf5016a7d4867443",
+    "undead_mammoth_injured": "b3d4b9683ea7534a2608d857a1afec841ea389c86bf9dcffca1e00111feecb1f",
+    "undead_mammoth": "17b1f3182a553a7641eb21ee9695f86dbc6a82cb4b6e0a6f1eb39f3ccf8a4381",
+    "barbarian_undead_mammoth": "d3b14c4b48166211a68cc43c3b8f30c07f6874496714ddd6cc40e8a88481a364",
+    "barbarian_undead_mammoth_down": "973f323f462f364cbf53d0f763600ed6e19ce172513b5b7748edf04c5c29125b",
+    "granite_unhold_chains": "6e292c8f09dba038da51a0b783950d8435346b5367ee50073cd9af8688669302",
+    "granite_unhold": "470d60312fb1f6f170f62a0dcb95248e3bba527afa0bae94bc10af98a8add70d",
+    "granite_unhold_worn": "89b0762cd860c043e4417d6fb10b657447a608eccd100f24c0e3ac661675bf67",
+    "granite_unhold_fractured": "f21e4e92c524a22308600448308251db8fac0a295f90710b4f35fa58a591cad1",
+    "granite_unhold_slain": "fac85ffff51c1317ffa7a7be36efe756bc01601125605cec897de49bd0a37219",
+    "granite_unhold_undead": "7910f06e60038a86676a8591f9b924fe98c2079b66cc269b2dfe87be98be0650",
+    "mire_unhold_chains": "44d9ae767947fe0b9723f9ca72487726f5035f9adf5200b080d6a020f921a612",
+    "mire_unhold": "0fd5aef68fd1e7ad47a3f87327508785daac11d16ebdad478a154e6d70718ffb",
+    "mire_unhold_worn": "66b4e5eb13800a3e3be9e0bb7941b0cb447a837532b920a10cb40947913c0000",
+    "mire_unhold_slain": "3159580ae11f1dfbc2c3666be9aa336de6630a7b40255608bd55e05faf4f6a76",
+    "mire_unhold_undead": "16af664c839b2e3071465a7d2a0951acc2369d1eb2f1f317c0598e87dec4aaf3"
+  },
+  "atlas": {
+    "brush": "pale_frontier_animals.brush",
+    "sheet": "gfx/pale_frontier_animals.png",
+    "atlas_wh": [
+      1024,
+      1024
+    ],
+    "sprite_count": 112
+  },
+  "png": "b23b57c4a20fb6908952519f3abad0f168d25c7bf18594af3d6b8b6ee709b56c",
+  "brushes": [
+    "fh_barbarian_tundra_mammoth_orientation",
+    "fh_orc_bog_unhold_orientation",
+    "fh_orc_rock_unhold_orientation",
+    "fh_unit_barbarian_tundra_mammoth",
+    "fh_unit_barbarian_tundra_mammoth_dead",
+    "fh_unit_barbarian_tundra_mammoth_dead_arrows",
+    "fh_unit_barbarian_tundra_mammoth_dead_javelin",
+    "fh_unit_barbarian_tundra_mammoth_head",
+    "fh_unit_barbarian_tundra_mammoth_head_dead",
+    "fh_unit_barbarian_tundra_mammoth_head_dead_bloodpool",
+    "fh_unit_barbarian_tundra_mammoth_injured",
+    "fh_unit_barbarian_tundra_mammoth_injured_face",
+    "fh_unit_barbarian_undead_mammoth",
+    "fh_unit_barbarian_undead_mammoth_dead",
+    "fh_unit_barbarian_undead_mammoth_dead_arrows",
+    "fh_unit_barbarian_undead_mammoth_dead_javelin",
+    "fh_unit_barbarian_undead_mammoth_head",
+    "fh_unit_barbarian_undead_mammoth_head_dead",
+    "fh_unit_barbarian_undead_mammoth_head_dead_bloodpool",
+    "fh_unit_barbarian_undead_mammoth_injured",
+    "fh_unit_barbarian_undead_mammoth_injured_face",
+    "fh_unit_granite_unhold",
+    "fh_unit_granite_unhold_bound",
+    "fh_unit_granite_unhold_bound_dead",
+    "fh_unit_granite_unhold_bound_dead_arrows",
+    "fh_unit_granite_unhold_bound_dead_javelin",
+    "fh_unit_granite_unhold_bound_head",
+    "fh_unit_granite_unhold_bound_head_dead",
+    "fh_unit_granite_unhold_bound_head_dead_bloodpool",
+    "fh_unit_granite_unhold_bound_injured",
+    "fh_unit_granite_unhold_chains",
+    "fh_unit_granite_unhold_dead",
+    "fh_unit_granite_unhold_dead_arrows",
+    "fh_unit_granite_unhold_dead_javelin",
+    "fh_unit_granite_unhold_fractured",
+    "fh_unit_granite_unhold_fractured_chains",
+    "fh_unit_granite_unhold_fractured_worn",
+    "fh_unit_granite_unhold_head",
+    "fh_unit_granite_unhold_head_dead",
+    "fh_unit_granite_unhold_head_dead_bloodpool",
+    "fh_unit_granite_unhold_injured",
+    "fh_unit_granite_unhold_undead",
+    "fh_unit_granite_unhold_undead_bound",
+    "fh_unit_granite_unhold_undead_bound_dead",
+    "fh_unit_granite_unhold_undead_bound_dead_arrows",
+    "fh_unit_granite_unhold_undead_bound_dead_javelin",
+    "fh_unit_granite_unhold_undead_bound_head",
+    "fh_unit_granite_unhold_undead_bound_head_dead",
+    "fh_unit_granite_unhold_undead_bound_head_dead_bloodpool",
+    "fh_unit_granite_unhold_undead_bound_injured",
+    "fh_unit_granite_unhold_undead_dead",
+    "fh_unit_granite_unhold_undead_dead_arrows",
+    "fh_unit_granite_unhold_undead_dead_javelin",
+    "fh_unit_granite_unhold_undead_head",
+    "fh_unit_granite_unhold_undead_head_dead",
+    "fh_unit_granite_unhold_undead_head_dead_bloodpool",
+    "fh_unit_granite_unhold_undead_injured",
+    "fh_unit_granite_unhold_worn",
+    "fh_unit_mire_unhold",
+    "fh_unit_mire_unhold_bound",
+    "fh_unit_mire_unhold_bound_dead",
+    "fh_unit_mire_unhold_bound_dead_arrows",
+    "fh_unit_mire_unhold_bound_dead_javelin",
+    "fh_unit_mire_unhold_bound_head",
+    "fh_unit_mire_unhold_bound_head_dead",
+    "fh_unit_mire_unhold_bound_head_dead_bloodpool",
+    "fh_unit_mire_unhold_bound_injured",
+    "fh_unit_mire_unhold_chains",
+    "fh_unit_mire_unhold_dead",
+    "fh_unit_mire_unhold_dead_arrows",
+    "fh_unit_mire_unhold_dead_javelin",
+    "fh_unit_mire_unhold_head",
+    "fh_unit_mire_unhold_head_dead",
+    "fh_unit_mire_unhold_head_dead_bloodpool",
+    "fh_unit_mire_unhold_injured",
+    "fh_unit_mire_unhold_undead",
+    "fh_unit_mire_unhold_undead_bound",
+    "fh_unit_mire_unhold_undead_bound_dead",
+    "fh_unit_mire_unhold_undead_bound_dead_arrows",
+    "fh_unit_mire_unhold_undead_bound_dead_javelin",
+    "fh_unit_mire_unhold_undead_bound_head",
+    "fh_unit_mire_unhold_undead_bound_head_dead",
+    "fh_unit_mire_unhold_undead_bound_head_dead_bloodpool",
+    "fh_unit_mire_unhold_undead_bound_injured",
+    "fh_unit_mire_unhold_undead_dead",
+    "fh_unit_mire_unhold_undead_dead_arrows",
+    "fh_unit_mire_unhold_undead_dead_javelin",
+    "fh_unit_mire_unhold_undead_head",
+    "fh_unit_mire_unhold_undead_head_dead",
+    "fh_unit_mire_unhold_undead_head_dead_bloodpool",
+    "fh_unit_mire_unhold_undead_injured",
+    "fh_unit_mire_unhold_worn",
+    "fh_unit_wild_tundra_mammoth",
+    "fh_unit_wild_tundra_mammoth_dead",
+    "fh_unit_wild_tundra_mammoth_dead_arrows",
+    "fh_unit_wild_tundra_mammoth_dead_javelin",
+    "fh_unit_wild_tundra_mammoth_head",
+    "fh_unit_wild_tundra_mammoth_head_dead",
+    "fh_unit_wild_tundra_mammoth_head_dead_bloodpool",
+    "fh_unit_wild_tundra_mammoth_injured",
+    "fh_unit_wild_tundra_mammoth_injured_face",
+    "fh_unit_wild_undead_mammoth",
+    "fh_unit_wild_undead_mammoth_dead",
+    "fh_unit_wild_undead_mammoth_dead_arrows",
+    "fh_unit_wild_undead_mammoth_dead_javelin",
+    "fh_unit_wild_undead_mammoth_head",
+    "fh_unit_wild_undead_mammoth_head_dead",
+    "fh_unit_wild_undead_mammoth_head_dead_bloodpool",
+    "fh_unit_wild_undead_mammoth_injured",
+    "fh_unit_wild_undead_mammoth_injured_face",
+    "fh_wild_rock_unhold_orientation",
+    "fh_wild_tundra_mammoth_orientation"
+  ],
+  "metrics": {
+    "wild_tundra_mammoth": {
+      "wh": [
+        162,
+        111
+      ],
+      "med": 69.7,
+      "p90": 127.7,
+      "texture": 52.2,
+      "flat_frac": 0.2469,
+      "source_flat": 0.2303
+    },
+    "barbarian_tundra_mammoth": {
+      "wh": [
+        162,
+        111
+      ],
+      "med": 74.9,
+      "p90": 152.5,
+      "texture": 54.3,
+      "flat_frac": 0.2469,
+      "source_flat": 0.2387
+    },
+    "wild_undead_mammoth": {
+      "wh": [
+        162,
+        111
+      ],
+      "med": 63.4,
+      "p90": 131.3,
+      "texture": 52.6,
+      "flat_frac": 0.2531,
+      "source_flat": 0.238
+    },
+    "barbarian_undead_mammoth": {
+      "wh": [
+        162,
+        111
+      ],
+      "med": 71.0,
+      "p90": 155.5,
+      "texture": 54.6,
+      "flat_frac": 0.2654,
+      "source_flat": 0.2535
+    },
+    "granite_unhold_chains": {
+      "body_iou": 0.99237
+    },
+    "granite_unhold_worn": {
+      "body_iou": 0.98691
+    },
+    "granite_unhold_fractured": {
+      "body_iou": 0.99431
+    },
+    "granite_unhold": {
+      "wh": [
+        130,
+        128
+      ],
+      "med": 83.7,
+      "p90": 126.6,
+      "texture": 52.9,
+      "flat_frac": 0.1692,
+      "source_flat": 0.1791
+    },
+    "granite_unhold_undead": {
+      "wh": [
+        130,
+        128
+      ],
+      "med": 91.5,
+      "p90": 138.3,
+      "texture": 54.4,
+      "flat_frac": 0.1692,
+      "source_flat": 0.1782
+    },
+    "mire_unhold_chains": {
+      "body_iou": 0.98204
+    },
+    "mire_unhold_worn": {
+      "body_iou": 0.98083
+    },
+    "mire_unhold": {
+      "wh": [
+        130,
+        122
+      ],
+      "med": 82.5,
+      "p90": 125.3,
+      "texture": 52.8,
+      "flat_frac": 0.2154,
+      "source_flat": 0.2173
+    },
+    "mire_unhold_undead": {
+      "wh": [
+        130,
+        122
+      ],
+      "med": 80.4,
+      "p90": 122.2,
+      "texture": 53.2,
+      "flat_frac": 0.2154,
+      "source_flat": 0.218
+    }
+  },
+  "paths": {
+    "items/pale/pet_barbarian_tundra_mammoth.png": [
+      70,
+      70
+    ],
+    "items/pale/pet_orc_bog_unhold.png": [
+      70,
+      70
+    ],
+    "items/pale/pet_orc_rock_unhold.png": [
+      70,
+      70
+    ],
+    "items/pale/pet_wild_rock_unhold.png": [
+      70,
+      70
+    ],
+    "items/pale/pet_wild_tundra_mammoth.png": [
+      70,
+      70
+    ],
+    "orientation/fh_barbarian_tundra_mammoth_orientation.png": [
+      46,
+      46
+    ],
+    "orientation/fh_orc_bog_unhold_orientation.png": [
+      46,
+      46
+    ],
+    "orientation/fh_orc_rock_unhold_orientation.png": [
+      46,
+      46
+    ],
+    "orientation/fh_wild_rock_unhold_orientation.png": [
+      46,
+      46
+    ],
+    "orientation/fh_wild_tundra_mammoth_orientation.png": [
+      46,
+      46
+    ]
+  }
+}

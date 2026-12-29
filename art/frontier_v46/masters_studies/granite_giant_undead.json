@@ -1,0 +1,17 @@
+{
+  "generator": "imagegen",
+  "prompt": "Edit this exact single approved transparent game puppet. Same pose, same crooked nose and ears, same facial features and both clearly visible eyes, same widely curved smooth convex lower edge of the oval body as the reference. Do not move the animal or shift its outline at all. Same size and placement on same canvas, transparent alpha. Legless and armless. One complete head and both round shoulders, no plinth, no arms, no hands, no legs. Do not add separate objects, cast shadows, magical glow outside the body or labels. Maintain its fantasy matte gouache shading, legible large planes and warm diffuse light from the upper left, fine dark brown ink. No glossy flares or noise. Changes confined within the original silhouette.  The first supplied image is our original locked game asset. It has already been sculpted to the correct proportions. Do not change its shape, angle or lower arc. The three small secondary images are only a guide to the low, bristly animal brow, huge irregular yellow tusks and short high nose of our fantasy game species. Preserve the first painting exactly. Create an UNDEAD risen version of this exact troll, same form and bulk. The living face and chest are now sickly ash-gray desiccated hide over cheekbones, cool putty-gray tattered dry flesh in the ear, and dimly luminous tiny cold turquoise spirit pupils glowing from deeply shadowed eye sockets. Both eyes clearly visible! A broad strip of ancient ivory bone along the nose bridge, near jaw and brow, chipped yellow teeth, two or three areas of exposed PALE RIBS below the collarbones in the lower chest, pronounced folds of shrunken sinew and gray skin, a crude short suture with three black iron staples in one cheek. No gore, no blood, no armor. A formidable massive corpse magically raised. REPEAT: SAME shape, same brow, same nose and both eyes. Keep the giant natural granite slab shoulders and entire convex underside precisely positioned. Ignore any call for a differently positioned face or chin. Do not remove any of the outer padding. Transparent PNG, one single subject exactly matching the first reference.",
+  "references": [
+    "art/frontier_v46/masters_studies/granite_giant.png",
+    "dist/v46/ref_troll_2.png",
+    "dist/v46/ref_troll_1.png",
+    "dist/v46/ref_troll_3.png"
+  ],
+  "original": "exec-bcb8cf38-4654-4b3d-8df8-bbd663354b9e.png",
+  "sha256": "caf63a7bd15bab983ed75c679853334cb9abfcfe10a4b948f8fe3aa4af3bf742",
+  "size": [
+    1216,
+    1294
+  ],
+  "mode": "RGBA"
+}

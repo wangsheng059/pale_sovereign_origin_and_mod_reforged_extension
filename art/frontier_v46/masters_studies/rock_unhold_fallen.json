@@ -1,0 +1,17 @@
+{
+  "generator": "imagegen",
+  "prompt": "Create a single-pass sheet of FOUR isolated battlefield sprites in an exact evenly spaced 2 by 2 grid, each item entirely inside its quadrant with 7% transparent empty space on all four sides, 1536x1024 wide transparent PNG. Use the four supplied reference images in order. This is ONE creature in four forms. All four must be DEFEATED lying flat and limp on their right sides, eyes fully shut (including the undead), cheek resting on ground to the RIGHT of the picture with the body to the left, a wide and low horizontal heap like a toppled chesspiece. Tilt the whole head 60 degrees onto its ear and relax its facial muscles, tusks and lips slack and shut. Face still visible. Original character and colors, oblique top-down view at a shallow angle. Mass of the torso with the near shoulder the high point on the LEFT, tucked underside completely hidden. Only torso shoulders and head. Absolutely NO hands, no arms, no feet, no loose parts, no pedestal, shadow, blood, injuries or gore. A graphic matte medieval hand-painted fantasy strategy piece. Warm diffuse daylight, broad shadow planes, restrained dark contour. No ground or extra items or weapons or text or dividers. Same proportions in all four. Great earthen rock giant with angular granite slabs all over the back, sparse orange lichen, oversized crooked nose, lower tusks. Top left: defeated first reference, HEAVY GRANITE SHELL. Top right: defeated second reference with RED LEATHER BAND AND HEAVY CHAIN & FANG MEDALLION OVER SHOULDER. Bottom left: defeated third reference, ASH MUMMIFIED UNDEAD ROCK GIANT with extinguished eyes, rib cage. Bottom right: the same fallen UNDEAD version but with the red harness of the last reference still over the shoulder and loosely hanging iron chain.",
+  "references": [
+    "art/frontier_v46/masters_studies/rock_unhold.png",
+    "art/frontier_v46/masters_studies/rock_unhold_chains.png",
+    "art/frontier_v46/masters_studies/rock_unhold_undead.png",
+    "art/frontier_v46/masters_studies/rock_unhold_chains.png"
+  ],
+  "original": "exec-25be5fbf-a7b7-4495-adf8-8b4eb9427574.png",
+  "sha256": "7ab6603bf10e1d01b0a507bf2ea7d24ca2255de3502349793a295554bdefb7c3",
+  "size": [
+    1536,
+    1024
+  ],
+  "mode": "RGBA"
+}

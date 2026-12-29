@@ -200,6 +200,7 @@
         if (psFiles == null || (path in psSet))
             ::include(path);
     }
+    if ("FH" in ::PaleSovereign && ::PaleSovereign.FH.Ready) ::include("pale_sovereign/frontier_visuals");
 }, ::Hooks.QueueBucket.Late);
 
 ::PaleSovereign.Mod.queue([">mod_dynamic_perks", ">mod_reforged"], function()

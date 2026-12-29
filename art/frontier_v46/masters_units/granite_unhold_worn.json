@@ -1,0 +1,17 @@
+{
+  "generator": "imagegen",
+  "prompt": "Edit this exact single approved transparent game puppet. Same pose, same crooked nose and ears, same facial features and both clearly visible eyes, same moderately shallow organic lower edge of the oval body as the reference. Do not move the animal or shift its outline at all. Same size and placement on same canvas, transparent alpha. Legless and armless. One complete head and both round shoulders, no plinth, no arms, no hands, no legs. Do not add separate objects, cast shadows, magical glow outside the body or labels. Maintain its fantasy matte gouache shading, legible large planes and warm diffuse light from the upper left, fine dark brown ink. No glossy flares or noise. Changes confined within the original silhouette.  The first supplied image is our original locked game asset. It has already been sculpted to the correct proportions. Do not change its shape, angle or lower arc. The three small secondary images are only a guide to the low, bristly animal brow, huge irregular yellow tusks and short high nose of our fantasy game species. Preserve the first painting exactly. Produce the battle-damaged state of the same heavy chain harness, armored on red leather. The same design and exactly the same location, but its huge red leather sash and grisly chain are now slashed, torn, missing two links near top left of shoulder. One prominent irregular missing corner on the iron buckle showing red leather underneath and a snapped tusk emblem. Keep both eyes untouched, don't damage any flesh or granite. No extra items. Keep the very short, broad and shallow central chest edge completely stationary. NEVER elongate the chest, keep its broad shallow contour. Ignore any call for a differently positioned face or chin. Do not remove any of the outer padding. Transparent PNG, one single subject exactly matching the first reference.",
+  "references": [
+    "art/frontier_v46/masters_units/granite_unhold_chains.png",
+    "dist/v46/ref_troll_2.png",
+    "dist/v46/ref_troll_1.png",
+    "dist/v46/ref_troll_3.png"
+  ],
+  "original": "exec-53c59fda-9b24-4b9f-a4f4-664b59c730ac.png",
+  "sha256": "89b0762cd860c043e4417d6fb10b657447a608eccd100f24c0e3ac661675bf67",
+  "size": [
+    1254,
+    1254
+  ],
+  "mode": "RGBA"
+}

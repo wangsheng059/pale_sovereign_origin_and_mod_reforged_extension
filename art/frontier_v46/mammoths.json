@@ -1,0 +1,779 @@
+{
+  "masters": {
+    "tundra_mammoth": "4fd4a903020479f436df5fac7c3ff17b6a6f89dd57881e9ead1c6c14b79a23cf",
+    "tundra_mammoth_injured": "1ec6e9acbeebb2a269f0a473e2ef0fc3ab742bb59ced9d42094f5d37fdbb8ad1",
+    "tundra_mammoth_wrecks": "149c7fbf56a758c608f37fc9764158ea7f492f813e7c436aa3ea5902b9f099ad",
+    "tundra_mammoth_v1": "d133ae29d90ea19ac99de1d6a166d2e13669a2be67424731152b8d0eecce5599",
+    "tundra_mammoth_v2": "17223e7c558fef02569334c7cb4a5be63c20983d46eeabd1f7159414d7a232a8",
+    "tundra_mammoth_v3": "37af5440bbed22e090897c5bbfefbf57e22076cbe184e5948b3e4b5347427071",
+    "war_mammoth": "23c52800197598c8f11dc533dc9866735af1ba32e38775f350997738e3506de0",
+    "war_mammoth_wrecks": "43b088c3ea38efe3fba28776c622a294fdd5bd9b96eff5fa05ee3140063cd4a3",
+    "war_mammoth_v1": "cfd077a83e68d185468f96b3f89504f056020aa5539142be8d6f5406cb4cbb38",
+    "war_mammoth_v2": "c1690537f908c97bd2f919e0b57214809650dcedd21544dd43eb6595feefd615",
+    "war_mammoth_silver": "0e56e45831879d6a0d03a2612358d8edeae46baaaae70cb53983033c7fdf3ba2",
+    "war_mammoth_silver_wreck": "6ac8097f07c133bcca262112781585d7bdb4520fd7641bf4a1ceef57eff2324e",
+    "undead_mammoth": "17b1f3182a553a7641eb21ee9695f86dbc6a82cb4b6e0a6f1eb39f3ccf8a4381",
+    "undead_mammoth_injured": "b3d4b9683ea7534a2608d857a1afec841ea389c86bf9dcffca1e00111feecb1f",
+    "undead_mammoth_wrecks": "e4ae1408cda46fa60af09c2c6516b273f0315587a05358109bd409d532ca13f0",
+    "undead_mammoth_v1": "22c483f8668ed976e9ae21c87f8843c30e34112778a19f864e67f2db30b6780e",
+    "undead_mammoth_v2": "5ec8b0fd70d6c206d0747953343df72496002758cf9d9b1cd18a29b89315b5cb",
+    "undead_mammoth_v3": "968bdfeeedc556a3f9c087fe98be9baee6dcfdc691a03b7cbf8a11d2dbf375cb",
+    "dread_war_mammoth": "cf2b48087159fefa4f99fe0552ddd333598dd9ad982cccc7e61c7c59f139a8a6",
+    "dread_war_mammoth_wrecks": "fb22c8b222186cd0746ae93582bdcb2f80226dbf7779a02d8afa615265c93d6a",
+    "dread_war_mammoth_v1": "80d1d3f77293ad596cf2a04ab9c9c073e4ab4c2e38e957d560f3fcd44f810db5",
+    "dread_war_mammoth_v2": "de174fd0725aa70bd891edf5a39c43912f2aaed5b7d258bb4ede025a9db2ecee",
+    "dread_war_mammoth_v3": "085f5607fa91cf603cc30a6f45846e25be2536f0166665651120b6decbdd8879",
+    "tundra_mammoth_hide_armor": "26de76e833db81f1675b07526ffe5ce930e6ba5124f8d3825c7c6f2d9e4d9666",
+    "tundra_mammoth_hide_damaged": "1a02745aa0ce690244887ba099057ebda41d6838c3c8febbf26f93b44e8a2e0b",
+    "war_mammoth_iron_armor": "cfcc8e4a1bec00633c30bcca352ed5e370ba689b3d7ec37406dcab9abe378138",
+    "war_mammoth_iron_damaged": "007e8d5189c79027592baf3abd536751e6c04ec4b143bc6927d35b485933d961",
+    "undead_mammoth_bone_armor": "a8f87b6da41ccde01c4b619dd32b2e36f5886d655ef6db66e4f270152a446cc5",
+    "undead_mammoth_bone_damaged": "fd3fe93e9a57177a21be3ca62c8e944d81c3d01685f1667153b39d491029a75f",
+    "bone_spike_boar_saddle_armor": "e49ec5d1d0498b65753fa4f9973f315b53ad8dedf38f5b47f7442a342134e87f",
+    "bone_spike_boar_saddle_damaged": "005646fe0a9152afaf464f2b852e521ff34577bac1862bca281256e22c0b6626",
+    "blackstone_imperial_barding_armor": "f10e6c599df2896c18f759aa5902076ee1362198d0ebfa598c0e6281d596e084",
+    "blackstone_imperial_barding_broken": "b8668e69bff546f89ebb194e5e44b0d6f5948044c8fbcdc81aabcba16a66002d"
+  },
+  "atlas": {
+    "brush": "pale_frontier_mammoths.brush",
+    "sheet": "gfx/pale_frontier_mammoths.png",
+    "atlas_wh": [
+      1024,
+      1024
+    ],
+    "sprite_count": 104
+  },
+  "png": "e429b51295c130d662d5ad293f666e2197cac4a4a0230fa05bdb32e6c24fb5e6",
+  "brushes": [
+    "pale_marmor_back_blackstone_imperial_barding",
+    "pale_marmor_back_blackstone_imperial_barding_damaged",
+    "pale_marmor_back_bone_spike_boar_saddle",
+    "pale_marmor_back_bone_spike_boar_saddle_damaged",
+    "pale_marmor_back_mammoth_hide_war_harness",
+    "pale_marmor_back_mammoth_hide_war_harness_damaged",
+    "pale_marmor_back_mammoth_iron_spiked_barding",
+    "pale_marmor_back_mammoth_iron_spiked_barding_damaged",
+    "pale_marmor_back_nether_bone_mammoth_barding",
+    "pale_marmor_back_nether_bone_mammoth_barding_damaged",
+    "pale_marmor_front_blackstone_imperial_barding",
+    "pale_marmor_front_blackstone_imperial_barding_damaged",
+    "pale_marmor_front_bone_spike_boar_saddle",
+    "pale_marmor_front_bone_spike_boar_saddle_damaged",
+    "pale_marmor_front_mammoth_hide_war_harness",
+    "pale_marmor_front_mammoth_hide_war_harness_damaged",
+    "pale_marmor_front_mammoth_iron_spiked_barding",
+    "pale_marmor_front_mammoth_iron_spiked_barding_damaged",
+    "pale_marmor_front_nether_bone_mammoth_barding",
+    "pale_marmor_front_nether_bone_mammoth_barding_damaged",
+    "pale_mount_back_dread_war_mammoth",
+    "pale_mount_back_dread_war_mammoth_v1",
+    "pale_mount_back_dread_war_mammoth_v2",
+    "pale_mount_back_dread_war_mammoth_v3",
+    "pale_mount_back_tundra_mammoth",
+    "pale_mount_back_tundra_mammoth_v1",
+    "pale_mount_back_tundra_mammoth_v2",
+    "pale_mount_back_tundra_mammoth_v3",
+    "pale_mount_back_undead_mammoth",
+    "pale_mount_back_undead_mammoth_v1",
+    "pale_mount_back_undead_mammoth_v2",
+    "pale_mount_back_undead_mammoth_v3",
+    "pale_mount_back_war_mammoth",
+    "pale_mount_back_war_mammoth_v1",
+    "pale_mount_back_war_mammoth_v2",
+    "pale_mount_back_war_mammoth_v3",
+    "pale_mount_front_dread_war_mammoth",
+    "pale_mount_front_dread_war_mammoth_v1",
+    "pale_mount_front_dread_war_mammoth_v2",
+    "pale_mount_front_dread_war_mammoth_v3",
+    "pale_mount_front_tundra_mammoth",
+    "pale_mount_front_tundra_mammoth_v1",
+    "pale_mount_front_tundra_mammoth_v2",
+    "pale_mount_front_tundra_mammoth_v3",
+    "pale_mount_front_undead_mammoth",
+    "pale_mount_front_undead_mammoth_v1",
+    "pale_mount_front_undead_mammoth_v2",
+    "pale_mount_front_undead_mammoth_v3",
+    "pale_mount_front_war_mammoth",
+    "pale_mount_front_war_mammoth_v1",
+    "pale_mount_front_war_mammoth_v2",
+    "pale_mount_front_war_mammoth_v3",
+    "pale_mount_inj_dread_war_mammoth",
+    "pale_mount_inj_dread_war_mammoth_v1",
+    "pale_mount_inj_dread_war_mammoth_v2",
+    "pale_mount_inj_dread_war_mammoth_v3",
+    "pale_mount_inj_tundra_mammoth",
+    "pale_mount_inj_tundra_mammoth_v1",
+    "pale_mount_inj_tundra_mammoth_v2",
+    "pale_mount_inj_tundra_mammoth_v3",
+    "pale_mount_inj_undead_mammoth",
+    "pale_mount_inj_undead_mammoth_v1",
+    "pale_mount_inj_undead_mammoth_v2",
+    "pale_mount_inj_undead_mammoth_v3",
+    "pale_mount_inj_war_mammoth",
+    "pale_mount_inj_war_mammoth_v1",
+    "pale_mount_inj_war_mammoth_v2",
+    "pale_mount_inj_war_mammoth_v3",
+    "pale_mount_saddle_dread_war_mammoth",
+    "pale_mount_saddle_dread_war_mammoth_v1",
+    "pale_mount_saddle_dread_war_mammoth_v2",
+    "pale_mount_saddle_dread_war_mammoth_v3",
+    "pale_mount_saddle_tundra_mammoth",
+    "pale_mount_saddle_tundra_mammoth_v1",
+    "pale_mount_saddle_tundra_mammoth_v2",
+    "pale_mount_saddle_tundra_mammoth_v3",
+    "pale_mount_saddle_undead_mammoth",
+    "pale_mount_saddle_undead_mammoth_v1",
+    "pale_mount_saddle_undead_mammoth_v2",
+    "pale_mount_saddle_undead_mammoth_v3",
+    "pale_mount_saddle_war_mammoth",
+    "pale_mount_saddle_war_mammoth_v1",
+    "pale_mount_saddle_war_mammoth_v2",
+    "pale_mount_saddle_war_mammoth_v3",
+    "pale_mount_wreck_dread_war_mammoth_v0",
+    "pale_mount_wreck_dread_war_mammoth_v1",
+    "pale_mount_wreck_dread_war_mammoth_v2",
+    "pale_mount_wreck_dread_war_mammoth_v3",
+    "pale_mount_wreck_tundra_mammoth_v0",
+    "pale_mount_wreck_tundra_mammoth_v1",
+    "pale_mount_wreck_tundra_mammoth_v2",
+    "pale_mount_wreck_tundra_mammoth_v3",
+    "pale_mount_wreck_undead_mammoth_v0",
+    "pale_mount_wreck_undead_mammoth_v1",
+    "pale_mount_wreck_undead_mammoth_v2",
+    "pale_mount_wreck_undead_mammoth_v3",
+    "pale_mount_wreck_war_mammoth_v0",
+    "pale_mount_wreck_war_mammoth_v1",
+    "pale_mount_wreck_war_mammoth_v2",
+    "pale_mount_wreck_war_mammoth_v3",
+    "pale_tack_dread_war_mammoth",
+    "pale_tack_tundra_mammoth",
+    "pale_tack_undead_mammoth",
+    "pale_tack_war_mammoth"
+  ],
+  "metrics": {
+    "tundra_mammoth": {
+      "wh": [
+        162,
+        111
+      ],
+      "med": 57.8,
+      "p90": 107.2,
+      "texture": 46.1,
+      "flat_frac": 0.2407,
+      "source_flat": 0.2272
+    },
+    "tundra_mammoth_v1": {
+      "wh": [
+        162,
+        111
+      ],
+      "med": 68.0,
+      "p90": 145.7,
+      "texture": 52.6,
+      "flat_frac": 0.2346,
+      "source_flat": 0.2204
+    },
+    "tundra_mammoth_v2": {
+      "wh": [
+        162,
+        111
+      ],
+      "med": 92.8,
+      "p90": 172.6,
+      "texture": 54.2,
+      "flat_frac": 0.2407,
+      "source_flat": 0.2236
+    },
+    "tundra_mammoth_v3": {
+      "wh": [
+        162,
+        111
+      ],
+      "med": 42.4,
+      "p90": 92.5,
+      "texture": 47.9,
+      "flat_frac": 0.2407,
+      "source_flat": 0.2253
+    },
+    "war_mammoth": {
+      "wh": [
+        162,
+        111
+      ],
+      "med": 64.3,
+      "p90": 124.9,
+      "texture": 54.4,
+      "flat_frac": 0.2284,
+      "source_flat": 0.2235
+    },
+    "war_mammoth_v1": {
+      "wh": [
+        162,
+        111
+      ],
+      "med": 53.3,
+      "p90": 101.9,
+      "texture": 54.0,
+      "flat_frac": 0.2346,
+      "source_flat": 0.2291
+    },
+    "war_mammoth_v2": {
+      "wh": [
+        162,
+        111
+      ],
+      "med": 62.5,
+      "p90": 112.7,
+      "texture": 52.4,
+      "flat_frac": 0.2346,
+      "source_flat": 0.2231
+    },
+    "war_mammoth_v3": {
+      "wh": [
+        162,
+        111
+      ],
+      "med": 63.7,
+      "p90": 131.7,
+      "texture": 54.7,
+      "flat_frac": 0.2222,
+      "source_flat": 0.2176
+    },
+    "undead_mammoth": {
+      "wh": [
+        162,
+        111
+      ],
+      "med": 55.8,
+      "p90": 115.4,
+      "texture": 52.0,
+      "flat_frac": 0.2469,
+      "source_flat": 0.2266
+    },
+    "undead_mammoth_v1": {
+      "wh": [
+        162,
+        111
+      ],
+      "med": 50.3,
+      "p90": 101.5,
+      "texture": 52.9,
+      "flat_frac": 0.2284,
+      "source_flat": 0.2148
+    },
+    "undead_mammoth_v2": {
+      "wh": [
+        162,
+        111
+      ],
+      "med": 69.4,
+      "p90": 146.4,
+      "texture": 54.2,
+      "flat_frac": 0.2346,
+      "source_flat": 0.2281
+    },
+    "undead_mammoth_v3": {
+      "wh": [
+        162,
+        111
+      ],
+      "med": 89.7,
+      "p90": 169.2,
+      "texture": 53.8,
+      "flat_frac": 0.2284,
+      "source_flat": 0.2135
+    },
+    "dread_war_mammoth": {
+      "wh": [
+        162,
+        111
+      ],
+      "med": 70.1,
+      "p90": 142.9,
+      "texture": 54.4,
+      "flat_frac": 0.2284,
+      "source_flat": 0.2176
+    },
+    "dread_war_mammoth_v1": {
+      "wh": [
+        162,
+        111
+      ],
+      "med": 78.8,
+      "p90": 148.1,
+      "texture": 52.7,
+      "flat_frac": 0.236,
+      "source_flat": 0.2185
+    },
+    "dread_war_mammoth_v2": {
+      "wh": [
+        162,
+        111
+      ],
+      "med": 59.8,
+      "p90": 124.5,
+      "texture": 53.9,
+      "flat_frac": 0.2346,
+      "source_flat": 0.2205
+    },
+    "dread_war_mammoth_v3": {
+      "wh": [
+        162,
+        111
+      ],
+      "med": 60.5,
+      "p90": 159.2,
+      "texture": 53.5,
+      "flat_frac": 0.2346,
+      "source_flat": 0.2219
+    },
+    "mammoth_hide_war_harness": {
+      "body_iou": 0.9851
+    },
+    "mammoth_hide_war_harness_damaged": {
+      "body_iou": 0.98443
+    },
+    "mammoth_iron_spiked_barding": {
+      "body_iou": 0.97601
+    },
+    "mammoth_iron_spiked_barding_damaged": {
+      "body_iou": 0.97274
+    },
+    "nether_bone_mammoth_barding": {
+      "body_iou": 0.98048
+    },
+    "nether_bone_mammoth_barding_damaged": {
+      "body_iou": 0.97858
+    },
+    "bone_spike_boar_saddle": {
+      "body_iou": 0.99019
+    },
+    "bone_spike_boar_saddle_damaged": {
+      "body_iou": 0.98054
+    },
+    "blackstone_imperial_barding": {
+      "body_iou": 0.9735
+    },
+    "blackstone_imperial_barding_damaged": {
+      "body_iou": 0.9893
+    }
+  },
+  "paths": {
+    "items/mounts/pale_mount_dread_war_mammoth_70x140.png": [
+      70,
+      140
+    ],
+    "items/mounts/pale_mount_dread_war_mammoth_70x70.png": [
+      70,
+      70
+    ],
+    "items/mounts/pale_mount_dread_war_mammoth_v1_70x140.png": [
+      70,
+      140
+    ],
+    "items/mounts/pale_mount_dread_war_mammoth_v1_70x70.png": [
+      70,
+      70
+    ],
+    "items/mounts/pale_mount_dread_war_mammoth_v2_70x140.png": [
+      70,
+      140
+    ],
+    "items/mounts/pale_mount_dread_war_mammoth_v2_70x70.png": [
+      70,
+      70
+    ],
+    "items/mounts/pale_mount_dread_war_mammoth_v3_70x140.png": [
+      70,
+      140
+    ],
+    "items/mounts/pale_mount_dread_war_mammoth_v3_70x70.png": [
+      70,
+      70
+    ],
+    "items/mounts/pale_mount_tundra_mammoth_70x140.png": [
+      70,
+      140
+    ],
+    "items/mounts/pale_mount_tundra_mammoth_70x70.png": [
+      70,
+      70
+    ],
+    "items/mounts/pale_mount_tundra_mammoth_v1_70x140.png": [
+      70,
+      140
+    ],
+    "items/mounts/pale_mount_tundra_mammoth_v1_70x70.png": [
+      70,
+      70
+    ],
+    "items/mounts/pale_mount_tundra_mammoth_v2_70x140.png": [
+      70,
+      140
+    ],
+    "items/mounts/pale_mount_tundra_mammoth_v2_70x70.png": [
+      70,
+      70
+    ],
+    "items/mounts/pale_mount_tundra_mammoth_v3_70x140.png": [
+      70,
+      140
+    ],
+    "items/mounts/pale_mount_tundra_mammoth_v3_70x70.png": [
+      70,
+      70
+    ],
+    "items/mounts/pale_mount_undead_mammoth_70x140.png": [
+      70,
+      140
+    ],
+    "items/mounts/pale_mount_undead_mammoth_70x70.png": [
+      70,
+      70
+    ],
+    "items/mounts/pale_mount_undead_mammoth_v1_70x140.png": [
+      70,
+      140
+    ],
+    "items/mounts/pale_mount_undead_mammoth_v1_70x70.png": [
+      70,
+      70
+    ],
+    "items/mounts/pale_mount_undead_mammoth_v2_70x140.png": [
+      70,
+      140
+    ],
+    "items/mounts/pale_mount_undead_mammoth_v2_70x70.png": [
+      70,
+      70
+    ],
+    "items/mounts/pale_mount_undead_mammoth_v3_70x140.png": [
+      70,
+      140
+    ],
+    "items/mounts/pale_mount_undead_mammoth_v3_70x70.png": [
+      70,
+      70
+    ],
+    "items/mounts/pale_mount_war_mammoth_70x140.png": [
+      70,
+      140
+    ],
+    "items/mounts/pale_mount_war_mammoth_70x70.png": [
+      70,
+      70
+    ],
+    "items/mounts/pale_mount_war_mammoth_v1_70x140.png": [
+      70,
+      140
+    ],
+    "items/mounts/pale_mount_war_mammoth_v1_70x70.png": [
+      70,
+      70
+    ],
+    "items/mounts/pale_mount_war_mammoth_v2_70x140.png": [
+      70,
+      140
+    ],
+    "items/mounts/pale_mount_war_mammoth_v2_70x70.png": [
+      70,
+      70
+    ],
+    "items/mounts/pale_mount_war_mammoth_v3_70x140.png": [
+      70,
+      140
+    ],
+    "items/mounts/pale_mount_war_mammoth_v3_70x70.png": [
+      70,
+      70
+    ],
+    "mounts/preview/blackstone_imperial_barding_back.png": [
+      172,
+      148
+    ],
+    "mounts/preview/blackstone_imperial_barding_back_damaged.png": [
+      172,
+      148
+    ],
+    "mounts/preview/blackstone_imperial_barding_front.png": [
+      172,
+      148
+    ],
+    "mounts/preview/blackstone_imperial_barding_front_damaged.png": [
+      172,
+      148
+    ],
+    "mounts/preview/bone_spike_boar_saddle_back.png": [
+      172,
+      148
+    ],
+    "mounts/preview/bone_spike_boar_saddle_back_damaged.png": [
+      172,
+      148
+    ],
+    "mounts/preview/bone_spike_boar_saddle_front.png": [
+      172,
+      148
+    ],
+    "mounts/preview/bone_spike_boar_saddle_front_damaged.png": [
+      172,
+      148
+    ],
+    "mounts/preview/fh_dread_war_mammoth_tack.png": [
+      172,
+      148
+    ],
+    "mounts/preview/fh_dread_war_mammoth_v0_back.png": [
+      172,
+      148
+    ],
+    "mounts/preview/fh_dread_war_mammoth_v0_front.png": [
+      172,
+      148
+    ],
+    "mounts/preview/fh_dread_war_mammoth_v0_inj.png": [
+      172,
+      148
+    ],
+    "mounts/preview/fh_dread_war_mammoth_v1_back.png": [
+      172,
+      148
+    ],
+    "mounts/preview/fh_dread_war_mammoth_v1_front.png": [
+      172,
+      148
+    ],
+    "mounts/preview/fh_dread_war_mammoth_v1_inj.png": [
+      172,
+      148
+    ],
+    "mounts/preview/fh_dread_war_mammoth_v2_back.png": [
+      172,
+      148
+    ],
+    "mounts/preview/fh_dread_war_mammoth_v2_front.png": [
+      172,
+      148
+    ],
+    "mounts/preview/fh_dread_war_mammoth_v2_inj.png": [
+      172,
+      148
+    ],
+    "mounts/preview/fh_dread_war_mammoth_v3_back.png": [
+      172,
+      148
+    ],
+    "mounts/preview/fh_dread_war_mammoth_v3_front.png": [
+      172,
+      148
+    ],
+    "mounts/preview/fh_dread_war_mammoth_v3_inj.png": [
+      172,
+      148
+    ],
+    "mounts/preview/fh_tundra_mammoth_tack.png": [
+      172,
+      148
+    ],
+    "mounts/preview/fh_tundra_mammoth_v0_back.png": [
+      172,
+      148
+    ],
+    "mounts/preview/fh_tundra_mammoth_v0_front.png": [
+      172,
+      148
+    ],
+    "mounts/preview/fh_tundra_mammoth_v0_inj.png": [
+      172,
+      148
+    ],
+    "mounts/preview/fh_tundra_mammoth_v1_back.png": [
+      172,
+      148
+    ],
+    "mounts/preview/fh_tundra_mammoth_v1_front.png": [
+      172,
+      148
+    ],
+    "mounts/preview/fh_tundra_mammoth_v1_inj.png": [
+      172,
+      148
+    ],
+    "mounts/preview/fh_tundra_mammoth_v2_back.png": [
+      172,
+      148
+    ],
+    "mounts/preview/fh_tundra_mammoth_v2_front.png": [
+      172,
+      148
+    ],
+    "mounts/preview/fh_tundra_mammoth_v2_inj.png": [
+      172,
+      148
+    ],
+    "mounts/preview/fh_tundra_mammoth_v3_back.png": [
+      172,
+      148
+    ],
+    "mounts/preview/fh_tundra_mammoth_v3_front.png": [
+      172,
+      148
+    ],
+    "mounts/preview/fh_tundra_mammoth_v3_inj.png": [
+      172,
+      148
+    ],
+    "mounts/preview/fh_undead_mammoth_tack.png": [
+      172,
+      148
+    ],
+    "mounts/preview/fh_undead_mammoth_v0_back.png": [
+      172,
+      148
+    ],
+    "mounts/preview/fh_undead_mammoth_v0_front.png": [
+      172,
+      148
+    ],
+    "mounts/preview/fh_undead_mammoth_v0_inj.png": [
+      172,
+      148
+    ],
+    "mounts/preview/fh_undead_mammoth_v1_back.png": [
+      172,
+      148
+    ],
+    "mounts/preview/fh_undead_mammoth_v1_front.png": [
+      172,
+      148
+    ],
+    "mounts/preview/fh_undead_mammoth_v1_inj.png": [
+      172,
+      148
+    ],
+    "mounts/preview/fh_undead_mammoth_v2_back.png": [
+      172,
+      148
+    ],
+    "mounts/preview/fh_undead_mammoth_v2_front.png": [
+      172,
+      148
+    ],
+    "mounts/preview/fh_undead_mammoth_v2_inj.png": [
+      172,
+      148
+    ],
+    "mounts/preview/fh_undead_mammoth_v3_back.png": [
+      172,
+      148
+    ],
+    "mounts/preview/fh_undead_mammoth_v3_front.png": [
+      172,
+      148
+    ],
+    "mounts/preview/fh_undead_mammoth_v3_inj.png": [
+      172,
+      148
+    ],
+    "mounts/preview/fh_war_mammoth_tack.png": [
+      172,
+      148
+    ],
+    "mounts/preview/fh_war_mammoth_v0_back.png": [
+      172,
+      148
+    ],
+    "mounts/preview/fh_war_mammoth_v0_front.png": [
+      172,
+      148
+    ],
+    "mounts/preview/fh_war_mammoth_v0_inj.png": [
+      172,
+      148
+    ],
+    "mounts/preview/fh_war_mammoth_v1_back.png": [
+      172,
+      148
+    ],
+    "mounts/preview/fh_war_mammoth_v1_front.png": [
+      172,
+      148
+    ],
+    "mounts/preview/fh_war_mammoth_v1_inj.png": [
+      172,
+      148
+    ],
+    "mounts/preview/fh_war_mammoth_v2_back.png": [
+      172,
+      148
+    ],
+    "mounts/preview/fh_war_mammoth_v2_front.png": [
+      172,
+      148
+    ],
+    "mounts/preview/fh_war_mammoth_v2_inj.png": [
+      172,
+      148
+    ],
+    "mounts/preview/fh_war_mammoth_v3_back.png": [
+      172,
+      148
+    ],
+    "mounts/preview/fh_war_mammoth_v3_front.png": [
+      172,
+      148
+    ],
+    "mounts/preview/fh_war_mammoth_v3_inj.png": [
+      172,
+      148
+    ],
+    "mounts/preview/mammoth_hide_war_harness_back.png": [
+      172,
+      148
+    ],
+    "mounts/preview/mammoth_hide_war_harness_back_damaged.png": [
+      172,
+      148
+    ],
+    "mounts/preview/mammoth_hide_war_harness_front.png": [
+      172,
+      148
+    ],
+    "mounts/preview/mammoth_hide_war_harness_front_damaged.png": [
+      172,
+      148
+    ],
+    "mounts/preview/mammoth_iron_spiked_barding_back.png": [
+      172,
+      148
+    ],
+    "mounts/preview/mammoth_iron_spiked_barding_back_damaged.png": [
+      172,
+      148
+    ],
+    "mounts/preview/mammoth_iron_spiked_barding_front.png": [
+      172,
+      148
+    ],
+    "mounts/preview/mammoth_iron_spiked_barding_front_damaged.png": [
+      172,
+      148
+    ],
+    "mounts/preview/nether_bone_mammoth_barding_back.png": [
+      172,
+      148
+    ],
+    "mounts/preview/nether_bone_mammoth_barding_back_damaged.png": [
+      172,
+      148
+    ],
+    "mounts/preview/nether_bone_mammoth_barding_front.png": [
+      172,
+      148
+    ],
+    "mounts/preview/nether_bone_mammoth_barding_front_damaged.png": [
+      172,
+      148
+    ]
+  }
+}

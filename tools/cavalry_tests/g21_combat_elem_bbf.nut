@@ -418,6 +418,89 @@ local function frontier(c)
             T.despawnUnit(u);actors.pop();
         }
     }
+    local function animalLayers(c)
+    {
+        foreach (k,art in F.AnimalSkins)
+        {
+            c.ok(::doesBrushExist("fh_"+k+"_orientation"),"minimap "+k);
+            foreach (dead in [false,true])
+            {
+                local u=actor(4,4,(dead?"bgp_undead/bgp_undead_":"enemies/")+k);
+                local stem="fh_unit_"+art[dead?1:0]+(art[3]?"_bound":"");
+                local frame=@(id) u.getSprite(id).getBrush().Name;
+                local head=u.getSprite("head"), body=u.getSprite("body");
+                c.eq(frame("body"),stem,"body "+k);
+                c.eq(frame("head"),stem+"_head","head "+k);
+                c.ok(head.isFlippedHorizontally() && body.isFlippedHorizontally(),"enemy facing "+k);
+                c.ok(!u.getSprite("injury").Visible,"healthy "+k);
+                u.setFaction(player);
+                c.ok(!body.isFlippedHorizontally() && !head.isFlippedHorizontally(),"released facing "+k);
+                u.setHitpoints(u.getHitpointsMax()/2);
+                c.ok(u.getSprite("injury").Visible && !u.getSprite("injury").isFlippedHorizontally(),"wound direction "+k);
+                c.eq(frame("injury"),stem+"_injured","wound "+k);
+                if (art[2]) c.ok(u.getSprite("helmet").Visible && frame("helmet")==stem+"_injured_face","trunk "+k);
+                foreach (suffix in ["_dead","_head_dead","_head_dead_bloodpool","_dead_javelin","_dead_arrows"])
+                    c.ok(::doesBrushExist(stem+suffix),"corpse "+stem+suffix);
+                local part=::Const.BodyPart.Body;
+                if (art[3])
+                {
+                    local full="fh_unit_"+art[0];
+                    c.eq(frame("armor"),full+"_chains","chain "+k);
+                    E.stripArmor(u,part,(u.getArmorMax(part)+1)/2,u);
+                    c.eq(frame("armor"),full+"_worn","broken chain "+k);
+                    E.stripArmor(u,part,1000,u);
+                    c.ok(!u.getSprite("armor").Visible,"no chain "+k);
+                    F.repairHide(u,500);
+                    c.eq(frame("armor"),full+"_chains","repaired "+k);
+                }
+                if (art[0]=="granite_unhold")
+                {
+                    E.counter(u,"fh_rock_fracture","rock");
+                    c.ok(u.getSprite("helmet").Visible && frame("helmet")=="fh_unit_granite_unhold_fractured"+(art[3]?"_chains":""),"cracks "+k);
+                    u.getSkills().removeByID("effects.fh_rock_fracture");
+                    c.ok(!u.getSprite("helmet").Visible,"clear cracks "+k);
+                }
+                u.setHitpoints(u.getHitpointsMax());
+                c.ok(!u.getSprite("injury").Visible,"clear wound "+k);
+                T.logPair("species_"+stem,{head=frame("head"),body=frame("body"),flip=body.isFlippedHorizontally(),size=u.getSprite("socket").Scale});
+                T.despawnUnit(u);actors.pop();
+            }
+        }
+    }
+    local function ridingLayers(c)
+    {
+        local v=M.Visuals, u=actor(2,2,"humans/barbarian_chosen");
+        foreach (id in M.MammothIDs) for (local i=0;i<4;++i)
+        {
+            local dead=M.Mounts[id].Undead, armor=dead?"nether_bone_mammoth_barding":id=="tundra_mammoth"?"mammoth_hide_war_harness":"mammoth_iron_spiked_barding";
+            local r=M.newRecord(id,{SkipTraits=true,Armor=armor,ArmorVal=M.Armors[armor].Armor,Variant=i});
+            r.Variant=i;
+            M.attach(u,r,{Unit="",IsEnemyMount=true});
+            local state=M.getState(u), profile=S.buildMountPreviewVisual(state.Record);
+            local suffix=i?"_v"+i:"";
+            c.ok(profile!=null && profile.mountID==id && profile.variant==i,"variant preview "+id+suffix);
+            local brush=@(part) u.getSprite("pale_mount_"+part).getBrush().Name;
+            foreach (part in ["front","back","saddle"]) c.eq(brush(part),"pale_mount_"+part+"_"+id+suffix,"ride "+part);
+            c.eq(brush("armor_front"),"pale_marmor_front_"+armor,"active barding");
+            c.ok(::doesBrushExist("pale_mount_wreck_"+id+"_v"+i),"wreck");
+            c.ok(!u.getSprite("pale_mount_injury").Visible,"healthy");
+            local anchor=u.getSpriteOffset("body");
+            state.Record.ArmorVal=M.Armors[armor].Armor/2;state.Record.Dur=state.Record.DurMax/2;
+            v.refreshInjuryAndArmor(u);
+            local worn=S.buildMountPreviewVisual(state.Record);
+            c.ok(worn.armorDamaged && worn.injured,"wear preview");
+            c.eq(brush("armor_front"),"pale_marmor_front_"+armor+"_damaged","worn barding");
+            c.eq(brush("injury"),"pale_mount_inj_"+id+suffix,"wounded mount");
+            c.eq(u.getSpriteOffset("body").Y,anchor.Y,"stable seat");
+            state.Record.ArmorVal=0;
+            v.refreshInjuryAndArmor(u);
+            c.ok(!u.getSprite("pale_mount_armor_front").Visible && !u.getSprite("pale_mount_armor_back").Visible,"gone");
+            c.ok(S.buildMountPreviewVisual(state.Record).armorGone,"preview hidden");
+            T.logPair("riding_"+id+"_v"+i,{x=anchor.X,y=anchor.Y,size=u.getSprite("pale_mount_front").Scale,socket=u.getSprite("socket").Scale});
+            M.detach(u);
+        }
+        c.ok(S.buildMountPreviewVisual(M.newRecord("warhorse",{SkipTraits=true})).sheetIndex>=0,"legacy sheet addresses");
+    }
     local function stacks(c)
     {
         local a=actor(3,3,"enemies/bandit_thug",player);
@@ -462,6 +545,8 @@ local function frontier(c)
                 T.caseRun(2109,"resistance_equipment_and_breakage",gear);clear();
                 T.caseRun(2110,"new_troops_regeneration_iron_ire",frontier);clear();
                 T.caseRun(2111,"six_status_bursts",stacks);clear();
+                T.caseRun(2113,"animals_alive_raised_and_hurt",animalLayers);clear();
+                T.caseRun(2114,"mammoth_skin_rider_and_barding",ridingLayers);clear();
                 T.setRandomAffixes(true);
                 T.caseRun(2112,"quality_weights_and_negative_rolls",tiers);clear();
                 T.CombatLockEnd=false;

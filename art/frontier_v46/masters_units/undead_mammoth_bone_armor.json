@@ -1,0 +1,14 @@
+{
+  "generator": "imagegen",
+  "prompt": "Edit the supplied new tactical board-game creature portrait only by fitting the equipment specified below. Absolutely lock the geometry: same canvas and clear alpha, exact silhouette, position of eyes, muzzle, ears, seat, head and tusks, same outline at top and bottom and left and right. Keep the face, expression and exposed hair and anatomy UNCHANGED and leave the eyes entirely visible, including the far left eye. Do not move the subject at all. Fit layered equipment to the existing surface curves. This is one complete legless tabletop piece with a broad closed smooth CONVEX ELLIPTICAL bottom edge exactly as in the original. Plain transparent PNG background, no feet, no ground, no rider, no shadow. Muted medieval hand-painted game sprite, warm upper-left daylight, dark thin outside contour, broad matte colors and subdued worn materials. No shiny CG reflection or fine etched noise. Everything inside existing silhouette, no straps hanging down beyond the bottom. Return one single intact bust in original framing, no other items or text. No changes to scale or rotation. The wearer is the exact supplied mammoth, preserve its proportions, trunk, ivory tusks, brow, hair locks, ears and both eyes. Keep the warm varnished carved WOODEN SADDLE COMPLETELY UNCHANGED and visible at its same exact position at upper left of center. Empty concave rider seat and both saddle peaks are entirely untouched, clear space above the seat stays transparent. Metal armor plates must lie over the curve of the muscles, leaving a band of original fur along the very bottom. No armor floats away. 1536 x 1024 horizontal transparent PNG. NECROMANTIC BONE CARAPACE. Massive ivory rib-shaped overlapping dark-stained bone scales and a few low broken angular spikes curve across the torso and neck. Barding is kept under and behind the saddle, with a wide dark blackened iron and ivory layered breastplate in front below the near tusk. Give it a bold funerary motif with three broad, curved ivory bones, a central angular rhomboid-shaped cool blue-green stone set in a weathered dark bronze boss and deep dusty green fabric scallops at bottom of the rib armor. A small embossed black and tarnished gold crown armor on the top of the skull above the eyes. Regal dark and pale contrast with fine cyan cut marks. Retain legibility at 120px, no green glow or wispy effects.",
+  "references": [
+    "art/frontier_v46/masters_units/undead_mammoth.png"
+  ],
+  "original": "exec-3e8abe61-69dc-442f-b6cc-e620f19e7608.png",
+  "sha256": "a8f87b6da41ccde01c4b619dd32b2e36f5886d655ef6db66e4f270152a446cc5",
+  "size": [
+    1536,
+    1024
+  ],
+  "mode": "RGBA"
+}

@@ -1,0 +1,15 @@
+{
+  "generator": "imagegen",
+  "prompt": "This is a precise correction to the first transparent original rock troll sprite. Preserve every part of this creature, its silhouette, pose, broad granite shoulders, rounded bottom edge, tawny lichen, coloring, chin, expression, proportions, and alpha. The essential change is to turn only the troll's FACE toward the viewer slightly more (about 12 degrees) so that the FAR EYE on the RIGHT SIDE OF THE IMAGE is clearly much more visible. Reveal that eye to 75-80 percent of the visible area of the near eye. Both angry amber eyes, dark pupils and the white catchlights should be distinct from each other beyond a narrower nose bridge at small size. The head remains right of the center of the shoulders. It should look very slightly to screen right instead of directly forward. Natural anatomy, NOT a side view. Maintain asymmetric ears and fangs. Reduce the tiny speckled highlights on rock and skin. Broad matte hand-painted brush planes with thin dark umber defining lines and warm shadows, matching the illustrative treatment and restraint of the second image of a beast, without any of its anatomy or tack. Same giant. No hands, no base, no other subjects. One isolated intact bust in exactly the same framing, with a clear transparent margin on all sides.",
+  "references": [
+    "art/frontier_v46/masters_studies/rock_unhold_eye_study.png",
+    "art/frontier_v46/masters_units/tundra_mammoth.png"
+  ],
+  "original": "exec-d3125e0c-a9e9-4738-843a-0650ac3c7f77.png",
+  "sha256": "f932c61ae5bdd91a96b2d0261cf439263dc2b81b0891c5ad3364944c7ea20f3a",
+  "size": [
+    1312,
+    1199
+  ],
+  "mode": "RGBA"
+}

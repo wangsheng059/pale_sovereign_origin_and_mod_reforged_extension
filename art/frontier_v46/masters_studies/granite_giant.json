@@ -1,0 +1,16 @@
+{
+  "generator": "imagegen",
+  "prompt": "This is a design correction to our first large transparent original troll. Keep its savage animal nature and steeply hunched rocky back, craggy dusky reddish facial skin, colors, natural armor plates, marks of orange lichen, ear and outline style. Keep it distinctly tall and upright. The next two tiny references are only proportions of older members of its fantasy species. Make three very specific corrections:\n1. Bend the head DOWN just slightly so its muzzle points to the horizon and the lower pointed tusks are almost meshing into the upper teeth in an angry snarl. HALF CLOSE THE JAWS! Mouth opening much smaller than the first reference. Keep that short, flat high nose and fierce eyes. Rotate the head about 12 degrees slightly MORE TOWARD THE VIEWER to reveal the far eye, the beast’s own left eye, on the viewer’s RIGHT. It must be VERY VISIBLE, at least three quarters the width and the height of the near eye, with same glowing reddish amber iris and black pupil catchlight. The head remains right of center in the upper half, looking screen right, BOTH eyes clearly visible. \n2. IMPORTANT! The bottom 25 percent of the bust ends in a MUCH MORE ROUNDED tapered convex curve. Almost a spherical belly, with only its CENTER as lowest point. The bottom at one-quarter and three-quarters width should be far ABOVE center. Picture an egg. Raise the left and right bottom corners considerably. Do not flatten or truncate the bottom. No platform. \n3. Zoom out and leave 5% transparent empty space absolutely all around the creature including top and bottom. No shadow. Clean matte gouache and fine ink. Please simplify the folds in the shoulder very slightly. One single image, same upright proportions height slightly greater than width. Armless and legless bust only. No accessories or text.",
+  "references": [
+    "art/frontier_v46/masters_studies/rock_unhold_high.png",
+    "dist/v46/ref_troll_2.png",
+    "dist/v46/ref_troll_1.png"
+  ],
+  "original": "exec-2ad64032-d868-49ec-b0de-e0d80fcee88e.png",
+  "sha256": "c23c34dde13f19112b7fe030a98c480c75556333a7062a294bf8d996fc17e5b7",
+  "size": [
+    1216,
+    1293
+  ],
+  "mode": "RGBA"
+}

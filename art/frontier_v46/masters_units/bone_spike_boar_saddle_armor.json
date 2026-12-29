@@ -1,0 +1,14 @@
+{
+  "generator": "imagegen",
+  "prompt": "Edit the supplied new tactical board-game creature portrait only by fitting the equipment specified below. Absolutely lock the geometry: same canvas and clear alpha, exact silhouette, position of eyes, muzzle, ears, seat, head and tusks, same outline at top and bottom and left and right. Keep the face, expression and exposed hair and anatomy UNCHANGED and leave the eyes entirely visible, including the far left eye. Do not move the subject at all. Fit layered equipment to the existing surface curves. This is one complete legless tabletop piece with a broad closed smooth CONVEX ELLIPTICAL bottom edge exactly as in the original. Plain transparent PNG background, no feet, no ground, no rider, no shadow. Muted medieval hand-painted game sprite, warm upper-left daylight, dark thin outside contour, broad matte colors and subdued worn materials. No shiny CG reflection or fine etched noise. Everything inside existing silhouette, no straps hanging down beyond the bottom. Return one single intact bust in original framing, no other items or text. No changes to scale or rotation. Fit the orc bone-spike light boar saddle. Retain the entire bare BROWN smooth leather saddle with its pommel unmodified. Fit a dark red leather half skirt to the flank just below and left of it and a dark red broad curved breast strap to the chest from the saddle to the bridle ring. Each set with a row of several old ivory wedge-shaped short sharp horn spikes and bronze rivets, with 2 large off-white rough harvested bone plates protecting the side. Compact and light, all within the contour of the original boar, NO helmet. Do not change the boar's head, snout, tusks, eye or mane. Preserve exactly the mass and the position of its seat and chest and convex boat hull bottom.  EXACTLY same size, square canvas and position as source. The green screen from the original must be fully replaced by transparency. Transparent background.",
+  "references": [
+    "art/faction_rework/masters_tactical/master_boar_bare_v4.png"
+  ],
+  "original": "exec-dc9a63eb-d8df-4b83-880e-93051475ed56.png",
+  "sha256": "e49ec5d1d0498b65753fa4f9973f315b53ad8dedf38f5b47f7442a342134e87f",
+  "size": [
+    1254,
+    1254
+  ],
+  "mode": "RGBA"
+}

@@ -1,0 +1,14 @@
+{
+  "generator": "imagegen",
+  "prompt": "Create the following species variant from the supplied single approved mammoth mounted-unit master. This must be a precise redraw in color of the SAME locked game asset skeleton. Exactly match the reference canvas 1536x1024, aspect ratio, silhouette, outline all the way around, bottom arc, position, angle and width of seat (saddle center x560 y340), ears, muzzle and eyes, trunk and both sweeping tusks including their exact position and shape. Preserve both eyes with the far eye on the viewer's right three quarters visible. Leave the concave high saddle empty. The art will be cut into registered layers for a strategy board game. No legs, feet, pedestal, base, ground shadow, fade, label, background, rider or floating elements. Keep the convex smooth oval lower outline, one low midpoint and both ends raised like the curved hull of a boat. Return one single transparent PNG image, background alpha zero. Never a grid. Remain faithful to our dark matte hand-painted ink and gouache style. Warm upper-left diffuse daylight and cool muted dark shadows, low-frequency broad strokes of color, thin dark ink around outside, small number of decisive painterly grooves. No glitter, glossy CG rendering or hairline scratches. Leave transparent room around all edges.\n\nSKELETAL MAMMOTH, risen by necromancy. This mount is genuinely UNDEAD, standing strong. Replace most fur with a large weathered ivory mammoth skull wearing a ragged dark umber mane, broad cheekbones, worn nasal ridge and a few cold dim cyan cracks. Its two eyes clearly visible with tiny icy-blue soul sparks in the recessed sockets (both eyes vital). Patches of brown-black desiccated skin, a few broad clearly discernible pale rib arcs exposed on the left and chest, an intact dry leathery charcoal-grey elephant trunk with bony, ridged wrinkled segments, two old cracked ivory tusks with iron bands. Keep the outline, curled trunk, the two ears and tusks unchanged, and enough desiccated hide behind the skeleton for a solid, legible silhouette with no long holes. Blackened leather straps, weathered dark walnut saddle and a muted dusty blue-black diamond-quilted saddle pad with dull grey bronze rivets. No metal barding or helmet, no gore or loose bones. It is a single compact undead mount, NO rider.",
+  "references": [
+    "art/frontier_v46/masters_units/tundra_mammoth.png"
+  ],
+  "original": "exec-48b0a820-4c09-4b3f-b5de-930107b903ea.png",
+  "sha256": "17b1f3182a553a7641eb21ee9695f86dbc6a82cb4b6e0a6f1eb39f3ccf8a4381",
+  "size": [
+    1536,
+    1024
+  ],
+  "mode": "RGBA"
+}

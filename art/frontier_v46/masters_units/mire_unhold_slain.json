@@ -1,0 +1,18 @@
+{
+  "generator": "imagegen",
+  "prompt": "Create a single-pass sheet of FOUR isolated battlefield sprites in an exact evenly spaced 2 by 2 grid, each item entirely inside its quadrant with 7% transparent empty space on all four sides, 1536x1024 wide transparent PNG. Use the four supplied reference images in order. This is ONE creature in four forms. All four must be DEFEATED lying flat and limp on their right sides, eyes fully shut (including the undead), cheek resting on ground to the RIGHT of the picture with the body to the left, a wide and low horizontal heap like a toppled chesspiece. Tilt the whole head 60 degrees onto its ear and relax its facial muscles, tusks and lips slack and shut. Face still visible. Original character and colors, oblique top-down view at a shallow angle. Mass of the torso with the near shoulder the high point on the LEFT, tucked underside completely hidden. Only torso shoulders and head. Absolutely NO hands, no arms, no feet, no loose parts, no pedestal, shadow, blood, injuries or gore. A graphic matte medieval hand-painted fantasy strategy piece. Warm diffuse daylight, broad shadow planes, restrained dark contour. No ground or extra items or weapons or text or dividers. Same proportions in all four. A huge warted olive-green swamp giant with draping lakeweed. Our final three tiny references are guides to the anatomy of these large creatures in the game. The main three originals are your clothing/color designs. Draw each of these beasts with its OWN very short gorilla nose, huge broad flaring cheekbones, wide dark angry mouth and many long protruding yellowed tusks. The three quarters head is always at the very right, tipped over cheek on the invisible floor, clearly distinct from its hunched body on the left. The big heel of the near shoulder is visible at left. Order: TOP LEFT unarmored (first reference), TOP RIGHT with the second reference's rusted strap and copper scale shoulder-plate, triangular tooth-crest chest medallion and heavy chains, BOTTOM LEFT risen desiccated grey hide and exposed ribs like third source, both eyes fully shut, extinguished sockets, no armor. BOTTOM RIGHT the same fallen undead creature wearing the equipment of the second. All 4 head right, no separate weapons, no arrows.",
+  "references": [
+    "art/frontier_v46/masters_units/mire_unhold.png",
+    "art/frontier_v46/masters_units/mire_unhold_chains.png",
+    "art/frontier_v46/masters_units/mire_unhold_undead.png",
+    "dist/v46/ref_troll_2.png",
+    "dist/v46/ref_troll_1.png"
+  ],
+  "original": "exec-d7a8940b-d52a-48cc-b3ae-1fe7d1e3d4ad.png",
+  "sha256": "3159580ae11f1dfbc2c3666be9aa336de6630a7b40255608bd55e05faf4f6a76",
+  "size": [
+    1536,
+    1024
+  ],
+  "mode": "RGBA"
+}

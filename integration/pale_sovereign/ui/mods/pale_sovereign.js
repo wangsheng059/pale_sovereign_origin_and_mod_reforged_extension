@@ -1401,7 +1401,7 @@
         var spirit = mounted && spectral && rec.family === "horse";
         var ids = [];
         for (var mk in cat) {
-            if (cat.hasOwnProperty(mk) && !cat[mk].flying && mk !== "giant_spider" && mk !== "undead_giant_spider") {
+            if (cat.hasOwnProperty(mk) && !cat[mk].flying && !/_mammoth$/.test(mk) && mk !== "giant_spider" && mk !== "undead_giant_spider") {
                 ids.push(mk);
             }
         }
@@ -1474,7 +1474,17 @@
             var broken = armor.maxVal > 0 && armor.val * 2 <= armor.maxVal;
             image(root + id + "_" + side + (broken ? "_damaged" : "") + ".png", "fit-armor", true);
         }
-        if (mounted && (rec.mountID === "giant_spider" || rec.mountID === "undead_giant_spider")) {
+        if (mounted && !spirit && /^(tundra|war|undead|dread_war)_mammoth$/.test(rec.mountID)) {
+            var mammoth = root + "fh_" + rec.mountID + "_v" + (+varIdx || 0);
+            image(mammoth + "_back.png", "fit-armor", true);
+            barding("back");
+            image(portrait, "fit-rider");
+            image(mammoth + "_front.png", "fit-armor", true);
+            barding("front");
+            if (rec.dur * 2 <= rec.durMax) image(mammoth + "_inj.png", "fit-armor", true);
+            image(root + "fh_" + rec.mountID + "_tack.png", "fit-armor", true);
+            if (portrait && !spectral && hand >= 0 && hand < 8) tack(38 + hand, -5);
+        } else if (mounted && (rec.mountID === "giant_spider" || rec.mountID === "undead_giant_spider")) {
             var skin = (rec.mountID === "giant_spider" ? 0 : 4) + (+varIdx || 0);
             var shell = armor && armor.armorID === "giant_spider_chitin_armor" && armor.val > 0;
             var wounded = rec.dur * 2 <= rec.durMax;

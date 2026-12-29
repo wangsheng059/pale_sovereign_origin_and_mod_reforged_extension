@@ -1,0 +1,17 @@
+{
+  "generator": "imagegen",
+  "prompt": "Create a single-pass sheet of FOUR isolated battlefield sprites in an exact evenly spaced 2 by 2 grid, each item entirely inside its quadrant with 7% transparent empty space on all four sides, 1536x1024 wide transparent PNG. Use the four supplied reference images in order. This is ONE creature in four forms. All four must be DEFEATED lying flat and limp on their right sides, eyes fully shut (including the undead), cheek resting on ground to the RIGHT of the picture with the body to the left, a wide and low horizontal heap like a toppled chesspiece. Tilt the whole head 60 degrees onto its ear and relax its facial muscles, tusks and lips slack and shut. Face still visible. Original character and colors, oblique top-down view at a shallow angle. Mass of the torso with the near shoulder the high point on the LEFT, tucked underside completely hidden. Only torso shoulders and head. Absolutely NO hands, no arms, no feet, no loose parts, no pedestal, shadow, blood, injuries or gore. A graphic matte medieval hand-painted fantasy strategy piece. Warm diffuse daylight, broad shadow planes, restrained dark contour. No ground or extra items or weapons or text or dividers. Same proportions in all four. A great olive warty swamp troll with dark moss and gold lichen covering the top of its back. Upper left: first reference, fallen bare green swamp troll. Upper right: second reference the fallen armored green swamp troll with copper scale guards and SERPENT TOOTH medallion on iron chain. Bottom left: third reference the fallen mummy swamp giant, faded and dessicated, eye sockets completely dark, ribs exposed. Bottom right: the same fallen mummy swamp giant but equipped with the same heavy chains and bronze serpent medallion from the last supplied reference. Preserve fine dark outlines and transparent alpha.",
+  "references": [
+    "art/frontier_v46/masters_studies/bog_unhold.png",
+    "art/frontier_v46/masters_studies/bog_unhold_chains.png",
+    "art/frontier_v46/masters_studies/bog_unhold_undead.png",
+    "art/frontier_v46/masters_studies/bog_unhold_chains.png"
+  ],
+  "original": "exec-dfc063ab-2e31-4105-b93f-c0f52e60e2fd.png",
+  "sha256": "adb2ad2c7b024e547f1fd25663a2e130202e967d15feced6e9e2add5b39eaa93",
+  "size": [
+    1536,
+    1024
+  ],
+  "mode": "RGBA"
+}

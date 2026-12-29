@@ -62,6 +62,14 @@ this.fh_element_status <- ::inherit("scripts/skills/skill", {
         if (c==7) { p.Bravery-=8*n; p.DamageTotalMult*=1.0-0.06*n; }
         if (this.m.ID=="effects.fh_frozen" && ::Time.getRound()>this.m.StartRound) p.ActionPoints-=this.m.Strength;
     }
+    function onAdded()
+    {
+        if (this.m.ID=="effects.fh_rock_fracture") ::PaleSovereign.FH.paintBeast(this.getContainer().getActor(),true);
+    }
+    function onRemoved()
+    {
+        if (this.m.ID=="effects.fh_rock_fracture") ::PaleSovereign.FH.paintBeast(this.getContainer().getActor(),false);
+    }
     function tick()
     {
         if (this.m.TickRound==::Time.getRound()) return;

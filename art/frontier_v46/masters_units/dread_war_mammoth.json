@@ -1,0 +1,14 @@
+{
+  "generator": "imagegen",
+  "prompt": "Create the following species variant from the supplied single approved mammoth mounted-unit master. This must be a precise redraw in color of the SAME locked game asset skeleton. Exactly match the reference canvas 1536x1024, aspect ratio, silhouette, outline all the way around, bottom arc, position, angle and width of seat (saddle center x560 y340), ears, muzzle and eyes, trunk and both sweeping tusks including their exact position and shape. Preserve both BIG azure soul eyes with the far eye on the viewer's right three quarters visible. Leave the concave high saddle empty. The art will be cut into registered layers for a strategy board game. No legs, feet, pedestal, base, ground shadow, fade, label, background, rider or floating elements. Keep the convex smooth oval lower outline, one low midpoint and both ends raised like the curved hull of a boat. Return one single transparent PNG image, background alpha zero. Never a grid. Remain faithful to our dark matte hand-painted ink and gouache style. Warm upper-left diffuse daylight and cool muted dark shadows, low-frequency broad strokes of color, thin dark ink around outside, small number of decisive painterly grooves. No glitter, glossy CG rendering or hairline scratches. Leave transparent room around all edges.\n\nDREAD BONE WAR ELEPHANT, the risen warlord's war-bred enormous undead woolly mammoth. A massive menacing weathered ivory and obsidian-stained bone mammoth skull, angular and ornamental with a sweeping high crest of soot-grey shaggy locks and faded imperial violet cloth braids. Broad cheekbones and a chiseled brow, fine chips in bone, etched with a few simple dull gold ritual slashes; two clearly separated intense small azure cyan eyes with black cores in the sockets. Withered cool charcoal belly and trunk, ribbed and plated with ancient overlapping ashen bony scutes, several huge rib bones on the flank, two thick soot-stained ivory tusks wrapped in broad old gilded bands. Thin gold accents, warm walnut seat, dark purple diamond quilting and a bronze funerary skull breast clasp make it feel royal, sinister and distinct. Keep the exact crest silhouette, dark curled leathery wrinkled trunk, ears, saddle center and tusk curves. No metal barding, no head armor, no gore. Only basic tack.",
+  "references": [
+    "art/frontier_v46/masters_units/war_mammoth.png"
+  ],
+  "original": "exec-cf08dbe7-503f-4006-8919-aebae0759158.png",
+  "sha256": "cf2b48087159fefa4f99fe0552ddd333598dd9ad982cccc7e61c7c59f139a8a6",
+  "size": [
+    1536,
+    1024
+  ],
+  "mode": "RGBA"
+}

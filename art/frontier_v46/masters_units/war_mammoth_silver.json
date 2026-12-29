@@ -1,0 +1,14 @@
+{
+  "generator": "imagegen",
+  "prompt": "Create the following species variant from the supplied single approved mammoth mounted-unit master. This must be a precise redraw in color of the SAME locked game asset skeleton. Exactly match the reference canvas 1536x1024, aspect ratio, silhouette, outline all the way around, bottom arc, position, angle and width of seat (saddle center x560 y340), ears, muzzle and eyes, trunk and both sweeping tusks including their exact position and shape. Preserve both amber eyes with the far eye on the viewer's right three quarters visible. Leave the concave high saddle empty. The art will be cut into registered layers for a strategy board game. No legs, feet, pedestal, base, ground shadow, fade, label, background, rider or floating elements. Keep the convex smooth oval lower outline, one low midpoint and both ends raised like the curved hull of a boat. Return one single transparent PNG image, background alpha zero. Never a grid. Remain faithful to our dark matte hand-painted ink and gouache style. Warm upper-left diffuse daylight and cool muted dark shadows, low-frequency broad strokes of color, thin dark ink around outside, small number of decisive painterly grooves. No glitter, glossy CG rendering or hairline scratches. Leave transparent room around all edges. Repaint the coat as cold WEATHERED ASH-GRAY AND SABLE WOOL with small ivory highlights. The BODY MUST REMAIN DARK smoked gray umber and charcoal gray, the face remains dark elephant-gray with some buff brown, very legible black shadows. Only the two braids and the tuft on the brow are moonlight SILVERY WHITE and sharply distinguish this war mammoth, both locks of white hair draping across the high forehead tied with golden rings. Black diamond-quilted saddle pad with slate blue edge trim. Eyes amber, dark saddle. Leave both ivory tusks and ochre-gold caps as in reference. Muted midtones, no white patches of fur along chest or flanks, no high-key lighting. Craft as a warm matte miniature gouache painting. No reflective highlights, no backdrop.",
+  "references": [
+    "art/frontier_v46/masters_units/war_mammoth.png"
+  ],
+  "original": "exec-a804cec4-3efd-446a-8381-a1a3ab258211.png",
+  "sha256": "0e56e45831879d6a0d03a2612358d8edeae46baaaae70cb53983033c7fdf3ba2",
+  "size": [
+    1536,
+    1024
+  ],
+  "mode": "RGBA"
+}

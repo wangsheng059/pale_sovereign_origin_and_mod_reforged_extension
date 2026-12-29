@@ -1,0 +1,14 @@
+{
+  "generator": "imagegen",
+  "prompt": "Create the following species variant from the supplied single approved mammoth mounted-unit master. This must be a precise redraw in color of the SAME locked game asset skeleton. Exactly match the reference canvas 1536x1024, aspect ratio, silhouette, outline all the way around, bottom arc, position, angle and width of seat (saddle center x560 y340), ears, muzzle and eyes, trunk and both sweeping tusks including their exact position and shape. Preserve both amber eyes with the far eye on the viewer's right three quarters visible. Leave the concave high saddle empty. The art will be cut into registered layers for a strategy board game. No legs, feet, pedestal, base, ground shadow, fade, label, background, rider or floating elements. Keep the convex smooth oval lower outline, one low midpoint and both ends raised like the curved hull of a boat. Return one single transparent PNG image, background alpha zero. Never a grid. Remain faithful to our dark matte hand-painted ink and gouache style. Warm upper-left diffuse daylight and cool muted dark shadows, low-frequency broad strokes of color, thin dark ink around outside, small number of decisive painterly grooves. No glitter, glossy CG rendering or hairline scratches. Leave transparent room around all edges.\n\nWAR MAMMOTH. A heavy ancient, immense war-bred woolly mammoth with dark smoked walnut-brown body fur, ash-grey shoulder mane, dense pale wheat and silver forehead crest braided with two large tarnished gold rings and matte muted teal bands. Give him one old narrow diagonal scar across his brow without touching the eyes. Two broad dark riveted forged-iron bands with dull brass trim reinforce each tusk base. Natural ivory tusks, dark ochre wrinkled trunk, distinctive regal russet red quilted square saddlecloth under the exact same empty carved walnut saddle, a bright old brass mammoth clasp on the leather diagonal breast strap. The harness is simple riding tack ONLY. No barding, no plate armor or helmet.",
+  "references": [
+    "art/frontier_v46/masters_units/tundra_mammoth.png"
+  ],
+  "original": "exec-6740c324-1b5a-4d32-97dc-ba59ac59bbd5.png",
+  "sha256": "23c52800197598c8f11dc533dc9866735af1ba32e38775f350997738e3506de0",
+  "size": [
+    1536,
+    1024
+  ],
+  "mode": "RGBA"
+}

@@ -1,0 +1,12 @@
+{
+  "generator": "imagegen",
+  "prompt": "A single production sheet of neatly isolated small overlay sprites for a medieval illustrated tabletop tactical game. Arrange EXACTLY six symbols in an even 3 column x 2 row grid on fully TRANSPARENT background, 1536x1024. Every cell the same square size. Each separate isolated clean symbol occupies the central 75% of its own cell only, lots of transparent padding between the symbols. No dividers, no captions, no tiles or background. Warm natural hand-painted gouache and fine dark brown ink outlines, strong broad simple forms, matte, suitable for reduction to tiny sprites.\nTOP ROW of three individual projectile impact markers:\nTop-left: TWO wooden medieval arrow shafts with cream-and-brown fletchings at upper left, shafts running diagonally down to lower right, protruding from tiny dark impact holes at their lower right ends. The tips are hidden, as if embedded. \nTop-middle: ONE heavy ashwood throwing javelin shaft dark ferrule at the butt, bound in red cloth near butt at upper left, slants down to lower right and ends abruptly in a small dark impact hole. FORESHORTENED stuck into invisible surface. No feathers, no spearhead.\nTop-right: THREE compact short crossbow bolts with ochre fin shaped feathers, fletching at the top, shafts pointing downward with heads embedded, isolated, grouped.\nBOTTOM ROW of three painted damage marks to apply on invisible surface:\nBottom-left: three irregular ragged diagonal dark wine-red cuts, a few crimson drops, broad at middle, thin at each end on translucent ground.\nBottom-middle: a single long rugged dark maroon scrape with a short streak of dripping red paint.\nBottom-right: a group of charcoal black broken jagged cracks in bone, three big branches and a few ivory edge chips. \nDo not draw any surface behind the marks. Draw no characters, no skin, no ground or wall. No weapon held by anyone, no frames or text. This is a transparent sprite atlas with six separate unconnected decal icons. No black silhouettes. Only the painted marks and shafts themselves on perfectly transparent background.",
+  "references": [],
+  "original": "exec-d4f8370c-df34-4ece-8be2-18b667966082.png",
+  "sha256": "110c86de59ca7031fef5fcd86c257f150c2566a7ede64a4bf9ab804bd8c73c49",
+  "size": [
+    1536,
+    1024
+  ],
+  "mode": "RGBA"
+}

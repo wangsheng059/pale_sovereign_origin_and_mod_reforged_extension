@@ -1,0 +1,16 @@
+{
+  "generator": "imagegen",
+  "prompt": "Paint one original wild granite troll, an enormous northern stone-skinned brute, as a clean single isolated PNG tactical chesspiece bust on a transparent canvas. The mammoth is our established style and colors reference ONLY and must not appear. Two tiny images show the generic biological troll family and how our tabletop game depicts a head and a legless body. Paint one complete, new, living rock troll with head and torso joined. \nA broad hunched mountain of a humanoid, shoulder mass towering up on screen left, its thick squat neck, enormous brutish head forward to screen RIGHT of center, head nestled low between rocky shoulders. The head is three-quarters toward the viewer looking to the right (yaw 25–30 degrees). Show two very legible, tiny glaring orange-brown eyes on either side of the flattened crooked nose, the creature's own right eye fully visible and its far left eye on image-right about three quarters visible beyond nose bridge. Heavy forehead and beetle brow ridges, a few dark stony nubs, pointy protruding ears with a torn notch, a broad underslung drooping fleshy jaw with an asymmetric snarl, large uneven ochre broken teeth and two upward lower fangs. Real fleshy troll face with character, weathered dusk reddish-brown skin and blue grey shadows mottled with rock. Not a plain golem. Thick knobby natural granite carapace as grown interlocking overlapping LARGE slate-gray and warm charcoal-brown boulder plates down the crown, humped back and the giant massive shoulders. A few rusty ochre lichen spots. Heavy earthen chest muscle shows between slabs. No armor, chain, accessories, rider, saddle, metal, weapons, ice, magic, glow or vegetation. \nShape: ONLY a legless, armless tabletop BUST, very thick shoulders and upper chest fused into a single raised oval with an unbroken, continuous deep CONVEX ELLIPTICAL bottom edge, like the hull of a round boat. The sides curve up dramatically from the single lowest point at the middle. NO flat bottom cut. No hanging arms, hands, legs, pedestal, base, framing, drop shadow or floor. A compact almost square silhouette fractionally wider than tall, isolated and completely visible with 10 percent clear alpha margin everywhere. \nHand-painted late medieval dark fantasy tactical sprite, look like matte gouache and restrained fine dark umber ink contour, warm low-contrast daylight from upper left, dark saturated umber recesses, restrained highlights on matte stone, chunky hand-shaped forms, a few large expressive creases. Strong readable detail at 128 pixels. No glossy CG rim lights, no engraving, no fine speckle or texture noise, no thick internal cartoon lines, no black void or lettering.",
+  "references": [
+    "art/frontier_v46/masters_units/tundra_mammoth.png",
+    "dist/frontier_checks/bust_unhold_body_02.png",
+    "dist/frontier_checks/bust_unhold_head_02.png"
+  ],
+  "original": "exec-01e1d7fd-ef18-4492-b254-10aab2eb63fe.png",
+  "sha256": "5f00c046c2867769d4199efa1ae5a3d8c788353a382908913bdcfa68d0042af0",
+  "size": [
+    1312,
+    1199
+  ],
+  "mode": "RGBA"
+}

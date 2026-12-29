@@ -14,7 +14,7 @@ foreach (row in [
     M.registerMount(row[0],{
         Name=row[1],Family="mammoth",Tier=row[2],Undead=row[3],Durability=row[4],BaseMountFatigue=row[5],BaseMountRecovery=row[6],Value=row[7],
         Share=high?40:35,Initiative=high?-25:-20,SizeClass=high?11:9,SkeletalPiercingResist=row[3],
-        Icon=row[3]?"mounts/pale_mount_ironmane_rotten_boar_70x70.png":"mounts/pale_mount_ironmane_boar_70x70.png",
+        Icon="mounts/pale_mount_"+row[0]+"_70x70.png",
         Description=row[3]?"霜土之下的巨骨由魂火重新牵引。":"冻河与长夜养出的巨兽。它的长牙足以撞开盾阵。",
         TraitText=["无负重上限，骑手负重按四分之一折算。远程防御 −5。","允许雪原直线冲锋，能以巨牙横扫前方三格。","冰霜抗性 +40%，火焰抗性 "+(row[3]?"−50%，圣光抗性 −25%。":"−25%。")]
     });
@@ -32,18 +32,40 @@ foreach (r in [
         BoneRepair=r[6],MinTier=r[2]=="mammoth"?3:1,ChargeFatigue=0,ChargeRange=0,Initiative=0,Value=r[7],
         Icon="mounts/armor/pale_marmor_"+r[0]+".png",Description=r[8],TraitText=[r[8]]});
 }
-// Use complete, existing ride layers during phase one. No new tactical bodies or rider composites.
-V.SeatDrop.mammoth <- V.SeatDrop.boar;
-V.Profiles.mammoth <- V.Profiles.boar;
-local artID=function(id)
+// Each skin has a complete aligned mount, preview, injury and wreck. Keep vanilla sheet indices stable.
+M.MountVariantNames.tundra_mammoth <- ["棕褐厚绒","霜灰银鬃","褐金长毛","乌黑白额"];
+M.MountVariantNames.war_mammoth <- ["银鬃赤毡","乌金铁辫","赤鬃蓝毡","白鬃玄毡"];
+M.MountVariantNames.undead_mammoth <- ["枯骨蓝火","铁灰幽碧","古骨紫焰","寒骨冰白"];
+M.MountVariantNames.dread_war_mammoth <- ["紫毡冥金","玄甲青冥","赤铜余焰","苍骨寒银"];
+V.SeatDrop.mammoth <- -5;
+V.Profiles.mammoth <- {};
+foreach (arch,row in V.Profiles.boar)
 {
-    if (M.MammothIDs.find(id)==null) return id;
-    return M.Mounts[id].Undead?"ironmane_rotten_boar":"ironmane_boar";
+    local p=clone row;
+    p.Rider=[-13,34];p.Shield=[-14,29];p.Arms=[-14,31];p.Status=[-13,38];
+    p.Mount=[0,0];p.MountScale=1.0;p.MountScaleGain=0.0;p.MountScaleMax=1.0;
+    p.SocketScale=1.24;p.SocketOffset=[0,4];
+    V.Profiles.mammoth[arch] <- p;
+}
+V.SeatRadius.mammoth <- 34;
+foreach (id in M.MammothIDs)
+{
+    V.MountTierScale[id] <- M.Mounts[id].Tier==4?1.055:1.0;
+    if (V.AllMountIDs.find(id)==null) V.AllMountIDs.push(id);
+}
+foreach(k in ["mammoth_hide_war_harness","mammoth_iron_spiked_barding","nether_bone_mammoth_barding","bone_spike_boar_saddle","blackstone_imperial_barding"])
+    if (V.AllArmorIDs.find(k)==null) V.AllArmorIDs.push(k);
+local baseLayout=V.layoutFor;
+V.layoutFor=function(arch,scale,family,flip,id="")
+{
+    local q=baseLayout.call(this,arch,scale,family,flip,id);
+    if (family=="mammoth")
+    {
+        q.SocketScale=1.32;
+        q.Mount.Y=::Math.round((q.MountScale-1.0)*74).tointeger();
+    }
+    return q;
 };
-local hasArt=V.hasMountArt, resolveLayer=V.resolveMountLayerBrush;
-V.hasMountArt = function(id) {return hasArt.call(this,artID(id));};
-V.resolveMountLayerBrush = function(id,part,variant=0) {return resolveLayer.call(this,artID(id),part,variant);};
-foreach (id in M.MammothIDs) V.MountTierScale[id] <- M.Mounts[id].Tier==4?1.19:1.11;
 M.saddlePenalty <- @(def) def==null?0:"MountFatPenalty" in def?def.MountFatPenalty:M.ArmorClasses[def.Class].MountFatPenalty;
 M.mammothSnow <- function(tile)
 {

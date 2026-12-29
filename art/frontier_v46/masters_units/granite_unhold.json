@@ -1,0 +1,17 @@
+{
+  "generator": "imagegen",
+  "prompt": "Illustrate a very precise correction of this painted beast's lower contour. Keep the entire upper two thirds, the three-quarter face, layered rock hump, nostrils and teeth including both clear bright reddish amber eyes exactly as shown in the first full resolution source. The second, third and fourth small specimens show the shape of an armless body in this family. No new material on the crown. Leave almost all of the lower outline as is, especially the short broad overall length. Change the lower edge of the pectorals ONLY. The highest points on the outward edges should stay. The very center of the chest at the bottom should be a little more rounded. Give the two pecs clearly overlapping round forms: the big heavy near pectoral bulge immediately left of the center line on the chest reaches 65 pixels LOWER than before, a rounded oval lobe, leading up again on either side into the shoulder and far pec. The small near shoulder on image LEFT hangs low next to this, but still sits a little higher. The chest on the image RIGHT, below the chin, turns upward SOONER to rise to meet the jaw like original small reference specimens. A natural ASYMMETRICAL shallow BOWL BASE matching the three tiny species references, NO flat horizontal part at the middle, no point or taper. No arms, no hands or legs. Reduce a little of the noise of the skin and the bright tiny highlights near the gumline. This is a compact, dark hand-painted fantasy pawn. Diffuse ambient earth tones with purple slate shadows. ONE transparent new game asset on same square format. Leave generous clear padding on all sides. No stand, ground shadow or text.",
+  "references": [
+    "art/frontier_v46/masters_studies/rock_troll.png",
+    "dist/v46/ref_troll_2.png",
+    "dist/v46/ref_troll_1.png",
+    "dist/v46/ref_troll_3.png"
+  ],
+  "original": "exec-12e89618-c5e1-4365-a6ca-0ce53385464b.png",
+  "sha256": "470d60312fb1f6f170f62a0dcb95248e3bba527afa0bae94bc10af98a8add70d",
+  "size": [
+    1254,
+    1254
+  ],
+  "mode": "RGBA"
+}

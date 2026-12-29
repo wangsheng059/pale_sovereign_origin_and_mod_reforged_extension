@@ -1,0 +1,17 @@
+{
+  "generator": "imagegen",
+  "prompt": "Edit our supplied painted custom monster to correct ONLY the lower silhouette of this armless bust. Keep the high humped back and head, short nose, severe eyes, teeth, ear, existing colors, textures and lighting as they are. It is essential to PRESERVE the large upper face, both eyes and the exact same yaw in the first illustration. Instead of the original deep and swollen egg-belly, make the lower contour match the SHALLOW UNDERSIDE on the 3 much smaller anatomical game references supplied after the big one. It is not meant to look like an egg or a sphere. REDUCE THE DEPTH OF THE CHEST AND BOTTOM ARC BY AT LEAST ONE HALF. End the chest just below the heavy upper pectoral folds. Make the upper body brawny, a SQUAT HEAVY shape of roughly EQUAL width and height. At bottom LEFT the fleshy shoulder hangs down very low, almost as low as the chest, with a separate rounded bump. It meets the pectoral in a small soft notch. The pectoral curve reaches its lowest point a little right of center, then scoops upwards gradually and more noticeably at the right end. The underside is gently curved over the full width, no straight cut, no horizontal line. Far side beneath the chin curving up higher, near side shoulder on the left low, angular and heavy. A slight asymmetry like the three small specimens. Clear fine dark rim on the entire underside. Shorten the bust from below without distorting or squashing the head or top. No lower body, tails, added hair, arms or hands, no fur on the chest. Main silhouette should be an upright steep rounded TRIANGLE with a shallow curved bottom, humped peak at top, head on right, not an egg. No plinth, no circle or frame, no ground shadow, no background, no words. Hand-painted tactical game sprite. Single large isolated subject on transparent background, 5% clear padding.",
+  "references": [
+    "art/frontier_v46/masters_studies/granite_giant.png",
+    "dist/v46/ref_troll_2.png",
+    "dist/v46/ref_troll_1.png",
+    "dist/v46/ref_troll_3.png"
+  ],
+  "original": "exec-bfb5311c-add3-4f37-9bf0-e7d6efd789d5.png",
+  "sha256": "60d20ba61b027254fa080a537f4813e56214caf5061238bf5ce629e930ceb928",
+  "size": [
+    1286,
+    1223
+  ],
+  "mode": "RGBA"
+}

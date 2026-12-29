@@ -1,0 +1,17 @@
+{
+  "generator": "imagegen",
+  "prompt": "Create one clean single-pass production contact sheet of FOUR isolated tactical game sprites in an exact evenly spaced 2 by 2 grid, transparent true alpha PNG, horizontal wide canvas 1536 x 1024. It is four *coat variants of the same toppled mounted mammoth*. Each one completely separate with ample clear 6% transparent margin all around, no intersections, no dividers or writing. TOP LEFT use first reference, TOP RIGHT second reference, BOTTOM LEFT third reference, BOTTOM RIGHT fourth reference. Render each individual quite exactly in this NEW pose, a DEFEATED side-lying battlefield token. All four lie collapsed heavily on their right sides on the ground, head slumped low flat on the RIGHT, both eyes shut, trunk spread limp over one tusk on the floor, cheek nearing ground and ear flopped, legs tucked and hidden, broken or chipped tusks. Rear and collapsed harness on the left. The characteristic leather saddle and colored pad stay on the side of the back, loosened straps. Top down by 35 degrees, readable compact horizontal piles of fur, disrupted saddle and two white tusks with broad shapes. No legs reaching out. Dramatic, lifeless and subtle. No pedestal, no living mounted pose, no ground, no shadow, no external debris, no rider, no blood pool or gore. Same individual pigments and distinct marking for each of our four references, same painterly fantasy miniature style, earthy diffuse gouache, dark fine outer outline, flat dark spaces inside, soft top left light, no extraneous embellishments. All four must be horizontal and facing to the right. Preserve all the distinctive mane locks, harness, hair colors of each.",
+  "references": [
+    "art/frontier_v46/masters_units/tundra_mammoth.png",
+    "art/frontier_v46/masters_units/tundra_mammoth_v1.png",
+    "art/frontier_v46/masters_units/tundra_mammoth_v2.png",
+    "art/frontier_v46/masters_units/tundra_mammoth_v3.png"
+  ],
+  "original": "exec-7c5ecd9f-9b95-4b2b-8214-569e2a0e434b.png",
+  "sha256": "149c7fbf56a758c608f37fc9764158ea7f492f813e7c436aa3ea5902b9f099ad",
+  "size": [
+    1536,
+    1024
+  ],
+  "mode": "RGBA"
+}

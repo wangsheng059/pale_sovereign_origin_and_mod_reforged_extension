@@ -1,0 +1,14 @@
+{
+  "generator": "imagegen",
+  "prompt": "This is a very strict matching skin variant edit for our own transparent tactical sprite. Change only pigments, markings, hair textures and details within the body. Keep identical silhouette, saddle, mane length and anatomical shape, visual weight of paint, exact same animal and material condition as reference. Create the following species variant from the supplied single approved mammoth mounted-unit master. This must be a precise redraw in color of the SAME locked game asset skeleton. Exactly match the reference canvas 1536x1024, aspect ratio, silhouette, outline all the way around, bottom arc, position, angle and width of seat (saddle center x560 y340), ears, muzzle and eyes, trunk and both sweeping tusks including their exact position and shape. Preserve both eyes with the far eye on the viewer's right three quarters visible. Leave the concave high saddle empty. The art will be cut into registered layers for a strategy board game. No legs, feet, pedestal, base, ground shadow, fade, label, background, rider or floating elements. Keep the convex smooth oval lower outline, one low midpoint and both ends raised like the curved hull of a boat. Return one single transparent PNG image, background alpha zero. Never a grid. Remain faithful to our dark matte hand-painted ink and gouache style. Warm upper-left diffuse daylight and cool muted dark shadows, low-frequency broad strokes of color, thin dark ink around outside, small number of decisive painterly grooves. No glitter, glossy CG rendering or hairline scratches. Leave transparent room around all edges. Only change the skin to the following natural individual variant within this one species. moonlight-white skull with inlaid antique silver slashes, fine dark fracture on one cheek. Black mantle with rich silver braids at the base of the ears, tiny glowing ice-blue spirit pupils, faded indigo quilting. The attached image is the locked geometry standard. No extra armor. Return a SINGLE animal. Preserve its exact same silhouette, scale and placement on the transparent canvas.",
+  "references": [
+    "art/frontier_v46/masters_units/dread_war_mammoth.png"
+  ],
+  "original": "exec-1ec5e7da-9fcc-4251-a9b5-cb32a0993aa5.png",
+  "sha256": "085f5607fa91cf603cc30a6f45846e25be2536f0166665651120b6decbdd8879",
+  "size": [
+    1536,
+    1024
+  ],
+  "mode": "RGBA"
+}

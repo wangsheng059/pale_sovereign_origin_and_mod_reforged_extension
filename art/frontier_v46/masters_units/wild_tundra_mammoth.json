@@ -1,0 +1,14 @@
+{
+  "generator": "imagegen",
+  "prompt": "Redraw this exact original hand-painted tactical mount as the independent UNSADDLED creature on a perfectly transparent background. Remove absolutely every saddle, saddle cloth, tack, leather strap, brass, harness, collar, buckle and tusk band. Fill with its own natural anatomy. Same proportions, huge thickness and belly size. Lock the precise empty space above the left third of the back, the same high head, same near-frontal angle and expressions, visible full right eye and far eye 75 percent visible on viewer right, curled trunk and dramatic rising tusks. Rounded legless pawn BUST, bottom silhouette a single smoothly curved convex ellipse like a boat hull; like reference with only one low center point and both ends raised, same perspective. No legs or feet, no body below the belly, no pedestal, no ground shadow. No rider, no other elements. Clean dark umber outline, subdued illustrative fantasy paint, cold umber deep creases and warm daylight from top left. Broad matte locks, simple dark shadow shapes, no noisy texture, no glare, no text or UI, clear padding. Keep this a HORIZONTAL wide single game piece at the same 3:2 canvas, transparent outer margins. A wild TUNDRA MAMMOTH: rounded sloping shoulder and domed spine, uninterrupted heavy shaggy warm russet and deep walnut brown coat with a tuft of muted pale hair, tiny cream frost streaks in the brown mane, and bare ivory tusks with a few old dark age rings near roots. Wild and free.",
+  "references": [
+    "art/frontier_v46/masters_units/tundra_mammoth.png"
+  ],
+  "original": "exec-66cb5b1e-3743-42ef-84eb-8a97ee443139.png",
+  "sha256": "0decfad0f0ffcdefacc82e3faf4dad1c137f01399a63faaf8cf940a0bc0d99e5",
+  "size": [
+    1536,
+    1024
+  ],
+  "mode": "RGBA"
+}

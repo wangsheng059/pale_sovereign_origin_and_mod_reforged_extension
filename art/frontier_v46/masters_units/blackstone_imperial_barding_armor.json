@@ -1,0 +1,14 @@
+{
+  "generator": "imagegen",
+  "prompt": "Edit the supplied new tactical board-game creature portrait only by fitting the equipment specified below. Absolutely lock the geometry: same canvas and clear alpha, exact silhouette, position of eyes, muzzle, ears, seat, head and tusks, same outline at top and bottom and left and right. Keep the face, expression and exposed hair and anatomy UNCHANGED and leave the eyes entirely visible, including the far left eye. Do not move the subject at all. Fit layered equipment to the existing surface curves. This is one complete legless tabletop piece with a broad closed smooth CONVEX ELLIPTICAL bottom edge exactly as in the original. Plain transparent PNG background, no feet, no ground, no rider, no shadow. Muted medieval hand-painted game sprite, warm upper-left daylight, dark thin outside contour, broad matte colors and subdued worn materials. No shiny CG reflection or fine etched noise. Everything inside existing silhouette, no straps hanging down beyond the bottom. Return one single intact bust in original framing, no other items or text. No changes to scale or rotation. Fit a full set of ancient emperor's Blackstone Imperial heavy horse barding to the supplied nightmare. Keep the entire leather saddle free and clearly visible for the rider. Dark anthracite layered scales radiating down over the rump, a broad segmented band of black steel crossing over the lower chest around the chest strap and up over the lower neck, a short split skirt in muted imperial aubergine, all with fine worn old-gold bands and bronze rivets. Center of the chest is a large polished rhombus of amethyst set into a muted golden sun disk. A small V-shaped dull gold and black steel coronet that comes to an amethyst point at the center of the brow ABOVE both blue eye openings. Keep the muzzle, both eyes, harness around the face, ears and mane unchanged. Follow exactly the shape of each muscle.  EXACTLY same size, square canvas and position as source. The green screen from the original must be fully replaced by transparency. Transparent background.",
+  "references": [
+    "art/faction_rework/masters_tactical/master_nightmare_v4.png"
+  ],
+  "original": "exec-8a228c9f-fc5b-4737-a11d-a4c51a43cfed.png",
+  "sha256": "f10e6c599df2896c18f759aa5902076ee1362198d0ebfa598c0e6281d596e084",
+  "size": [
+    1254,
+    1254
+  ],
+  "mode": "RGBA"
+}

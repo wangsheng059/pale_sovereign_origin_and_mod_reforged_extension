@@ -1,0 +1,16 @@
+{
+  "generator": "imagegen",
+  "prompt": "Create 4 brand new illustrations on a single transparent sheet laid out in evenly spaced 2 x 2 grid, wide 1536x1024. NO TEXT. These are isolated separate DEFEATED battlefield icons of a giant mammoth in four circumstances. The animal has collapsed heavily on its side, eyes shut and head slumped on its side with the cheek and tusks flat on the floor on the right and the trunk lying limp across. Bulky rear and upper chest on left, shoulders and fur surround lowered head. No legs, no pet owner, no saddle, no rider or perch. No ground, no base, no debris, no light effects, no shadow, no gore. High oblique angle with clean ink outline. Each must have 6% empty transparent margin all around, no touching, no overlap. Match the colors of our three source animals EXACTLY, same clean dark outline and hand painted matte daylight shading. TOP LEFT reference 1 brown wild mammoth ordinary fallen without tack, TOP RIGHT reference 2 war beast fallen with RED fur-trimmed leather armor and white tusk sigil still on and iron helmet. BOTTOM LEFT reference 3 fallen skeletal undead mammoth, empty skull with extinguished eyes, exposed ribs and tattered fur; no tack. BOTTOM RIGHT reference 1 fallen brown wild mammoth again but this time with three fletched arrows sunk in the upper flank and a snapped tusk. This is the arrow defeat state. All four creatures head right.",
+  "references": [
+    "art/frontier_v46/masters_units/wild_tundra_mammoth.png",
+    "art/frontier_v46/masters_units/barbarian_tundra_mammoth.png",
+    "art/frontier_v46/masters_units/wild_undead_mammoth.png"
+  ],
+  "original": "exec-fecf2ff9-a964-4963-923d-e49b6f29db2b.png",
+  "sha256": "4dbc60078a467f8a572be86675376473312afee02527f3d42f1785a881a4eb74",
+  "size": [
+    1536,
+    1024
+  ],
+  "mode": "RGBA"
+}

@@ -1,0 +1,17 @@
+{
+  "generator": "imagegen",
+  "prompt": "Produce a faithful NEW bog monster of our game. Use the FIRST painting, the granite giant, as a LOCKED shape for the entire chest, shoulder and jaw. This must have a bottom contour just as wide and SHALLOW as the first painting, the same shallow central pectoral, the shoulder low on the viewer's left, right edge rising to the jaw. Preserve the exact same overall proportions W = 1.02 x H and placement. Transform only the species from stone to swamp in the manner of the SECOND painting: bare olive-green warty shoulders in place of ALL stone slabs. Clumps of dark moss and ripped, drooping swamp leaves on shoulders and hair, short pointy ears, small fierce gold eyes in reddish dark rings, very short broad upturned snout, and several very tall lower fangs emerging from the large toothy maw. Natural dim green-brown daylight. Keep its orange eyes both visible, near eye full and far eye on image right 75 percent exposed. Tiny specimens 3 and 4 are our older game relatives, the original bog giant and original ice giant, for anatomical guidance. Do not trace or copy their pixels. The entire underside should match our FIRST GRANITE PAINTING from the ice giant family. Do NOT use longer deep round belly of the second. No extra shoulder spikes, no chain or armor, no robe or embellishment. No legs, no arms, no hands, no stand, no shadows or ground. One isolated fully visible pawn on a square transparent PNG canvas with generous padding around all sides, restrained subtle thin dark ink, low-frequency hand-painted shadows and matte textures like the first reference. Not plastic or 3D. No other objects.",
+  "references": [
+    "art/frontier_v46/masters_units/granite_unhold.png",
+    "art/frontier_v46/masters_studies/mire_giant.png",
+    "dist/v46/ref_troll_3.png",
+    "dist/v46/ref_troll_1.png"
+  ],
+  "original": "exec-80d3ed1d-e726-48fb-960f-de47f4d75518.png",
+  "sha256": "0fd5aef68fd1e7ad47a3f87327508785daac11d16ebdad478a154e6d70718ffb",
+  "size": [
+    1254,
+    1254
+  ],
+  "mode": "RGBA"
+}

@@ -1,0 +1,14 @@
+{
+  "generator": "imagegen",
+  "prompt": "Revise my original mounted chieftain game piece on a transparent canvas. Preserve his exact identity, strong face with both blue eyes clearly seen, friendly-to-read broad, quiet hand-painted planes, open iron helmet, ivory horns, chest strap, blue woad, aged fair skin, little bronze mammoth on the large shoulder brooch, wolf pelt and braid. Keep the gaze to screen right. This is a technical revision of the very bottom of the torso: give it a MUCH MORE rounded, deep bowl-shaped silhouette beneath the mantle. Bring the lower edge up substantially at both sides and curve down into a single unambiguous low point at the very center. It must look like the lower half of a circle, an unbroken rounded sweep with NO flat segment at the bottom. The sides should roll smoothly and evenly inward from the high shoulder caps. The chest may be a little taller below the white fur to achieve this. Keep the thin dark brown edge completely closed. No geometric base, pointed tip, arm stumps or dropped corners. Do not add a border. \nRemove busy grain in armor, hair and facial textures, painted matte gouache with large strokes at miniature game scale. Render the bust about 80 percent of the canvas width and height, fully within frame, **real transparent padding left, right, top and bottom**. Same handcrafted semi-realistic medieval game style, no outline effects, no glossy rendering. No hands, weapons, rider, animals (other than his brooch), scenery, labels or text. Only this single human bust.",
+  "references": [
+    "art/frontier_v46/masters_studies/barbarian_khan_boss.png"
+  ],
+  "original": "exec-86f24b2e-24b4-4fc1-9498-6716cc0de92c.png",
+  "sha256": "62a10b9a14f66df215497f532fa36a745123177acf9d37b05c8d32962a1c2899",
+  "size": [
+    1254,
+    1254
+  ],
+  "mode": "RGBA"
+}

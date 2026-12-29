@@ -20,6 +20,7 @@ this.fh_frontier_racial <- ::inherit("scripts/skills/skill",{
     {
         this.m.Ire=0;this.m.Pain=-1;this.m.Steps=0;this.m.Defied=false;this.m.Recover=-1;
         this.m.LastMorale=this.getContainer().getActor().getMoraleState();
+        ::PaleSovereign.FH.paintBeast(this.getContainer().getActor());
     }
     function onCombatFinished() { this.m.Ire=0;this.m.Pain=-1;this.m.Steps=0; }
     function onMovementStep(tile,level)

@@ -1,0 +1,14 @@
+{
+  "generator": "imagegen",
+  "prompt": "Edit this exact single approved transparent game puppet. Same pose, same crooked nose and ears, same facial features and both clearly visible eyes, same widely curved smooth convex lower edge of the oval body as the reference. Do not move the animal or shift its outline at all. Same size and placement on same canvas, transparent alpha. Legless and armless. One complete head and both round shoulders, no plinth, no arms, no hands, no legs. Do not add separate objects, cast shadows, magical glow outside the body or labels. Maintain its fantasy matte gouache shading, legible large planes and warm diffuse light from the upper left, fine dark brown ink. No glossy flares or noise. Changes confined within the original silhouette. Redesign this huge rock troll as its different biological cousin, an amphibious SWAMP TROLL. Same compact hunched anatomy and rump and eyes, everything fully inside the same contour of the bust. IMPORTANT: remove every single stone slab and rock texture, replacing every last plate with heavy MUSCULAR sagging warted olive drab skin in wide clearly modeled planes, smoother mossy folds, a few hanging tufts of swamp reeds, matted knotty black-green moss on the top and splotches of warm yellow lichen, large dull dark olive shoulders. Dark bottle-green shadows across upper back. Bulbous moist snub nose, sagging broad yellow-green cheeks and gullet believably set in the neck, new crooked tusks and spaced old ivory teeth, deep amber eyes. No cranial horns, armor, chains, skulls, moss dangling under the bust, no extra objects. Distinguish clearly from its dry stone cousin. This is the unarmored living state. Matte oil and gouache, bright readable expression and BOTH EYES. Maintain the convex curved, smoothly rounded bottom arc throughout.",
+  "references": [
+    "art/frontier_v46/masters_studies/rock_unhold.png"
+  ],
+  "original": "exec-50614845-c533-49ac-98ee-a1b14f3cf573.png",
+  "sha256": "7bd5ed5a4f3b858237cf4603a3e38a5fa14f87d565f53ac12aeb0dee6b993450",
+  "size": [
+    1312,
+    1199
+  ],
+  "mode": "RGBA"
+}

@@ -1,0 +1,14 @@
+{
+  "generator": "imagegen",
+  "prompt": "Edit this exact single approved transparent game puppet. Same pose, same crooked nose and ears, same facial features and both clearly visible eyes, same widely curved smooth convex lower edge of the oval body as the reference. Do not move the animal or shift its outline at all. Same size and placement on same canvas, transparent alpha. Legless and armless. One complete head and both round shoulders, no plinth, no arms, no hands, no legs. Do not add separate objects, cast shadows, magical glow outside the body or labels. Maintain its fantasy matte gouache shading, legible large planes and warm diffuse light from the upper left, fine dark brown ink. No glossy flares or noise. Changes confined within the original silhouette. Design the severely fractured rock shell state. The reddish face, chest, small ear, orange amber eyes and lower jaw are untouched and exactly fixed. Put large and clearly visible branching dark jagged cracks on the several big granite shell plates of the humped shoulder ON THE LEFT OF THE IMAGE. Pale ashy grey rock dust and flaked off edges collect along the edges of these cracks. About one quarter of these great stone plates have split away exposing weatherbeaten brick-umber hide and dark gaps. The cracks on the dark gray plates are the focus of this image. Add a crack in the central forehead knob and a nick in the stone over its near temple. No additional chains, no armor, no blood, no floating or flying fragments. Its natural shell is broken, with a few white-gray mineral fracture scars across it. Do not significantly change overall brightness.",
+  "references": [
+    "art/frontier_v46/masters_studies/rock_unhold.png"
+  ],
+  "original": "exec-63911313-cd04-4b91-9725-06a1176c3c05.png",
+  "sha256": "e22661c1de7187bb8c0578f576b38f7c88a3af15df2a9afde8fa7ff288c4dded",
+  "size": [
+    1312,
+    1199
+  ],
+  "mode": "RGBA"
+}

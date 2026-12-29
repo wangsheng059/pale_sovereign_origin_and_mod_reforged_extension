@@ -34,7 +34,7 @@
       2048,
       1024
     ],
-    "sprite_count": 204
+    "sprite_count": 184
   },
   "paths": {
     "skills/fh_acid_burst.png": [
@@ -1105,7 +1105,23 @@
       70,
       70
     ],
+    "ui/items/mounts/armor/pale_marmor_blackstone_imperial_barding_70x140.png": [
+      70,
+      140
+    ],
     "ui/items/mounts/armor/pale_marmor_blackstone_imperial_barding_70x70.png": [
+      70,
+      70
+    ],
+    "ui/items/mounts/armor/pale_marmor_blackstone_imperial_barding_damaged.png": [
+      70,
+      70
+    ],
+    "ui/items/mounts/armor/pale_marmor_blackstone_imperial_barding_damaged_70x140.png": [
+      70,
+      140
+    ],
+    "ui/items/mounts/armor/pale_marmor_blackstone_imperial_barding_damaged_70x70.png": [
       70,
       70
     ],
@@ -1113,7 +1129,23 @@
       70,
       70
     ],
+    "ui/items/mounts/armor/pale_marmor_bone_spike_boar_saddle_70x140.png": [
+      70,
+      140
+    ],
     "ui/items/mounts/armor/pale_marmor_bone_spike_boar_saddle_70x70.png": [
+      70,
+      70
+    ],
+    "ui/items/mounts/armor/pale_marmor_bone_spike_boar_saddle_damaged.png": [
+      70,
+      70
+    ],
+    "ui/items/mounts/armor/pale_marmor_bone_spike_boar_saddle_damaged_70x140.png": [
+      70,
+      140
+    ],
+    "ui/items/mounts/armor/pale_marmor_bone_spike_boar_saddle_damaged_70x70.png": [
       70,
       70
     ],
@@ -1121,7 +1153,23 @@
       70,
       70
     ],
+    "ui/items/mounts/armor/pale_marmor_mammoth_hide_war_harness_70x140.png": [
+      70,
+      140
+    ],
     "ui/items/mounts/armor/pale_marmor_mammoth_hide_war_harness_70x70.png": [
+      70,
+      70
+    ],
+    "ui/items/mounts/armor/pale_marmor_mammoth_hide_war_harness_damaged.png": [
+      70,
+      70
+    ],
+    "ui/items/mounts/armor/pale_marmor_mammoth_hide_war_harness_damaged_70x140.png": [
+      70,
+      140
+    ],
+    "ui/items/mounts/armor/pale_marmor_mammoth_hide_war_harness_damaged_70x70.png": [
       70,
       70
     ],
@@ -1129,7 +1177,23 @@
       70,
       70
     ],
+    "ui/items/mounts/armor/pale_marmor_mammoth_iron_spiked_barding_70x140.png": [
+      70,
+      140
+    ],
     "ui/items/mounts/armor/pale_marmor_mammoth_iron_spiked_barding_70x70.png": [
+      70,
+      70
+    ],
+    "ui/items/mounts/armor/pale_marmor_mammoth_iron_spiked_barding_damaged.png": [
+      70,
+      70
+    ],
+    "ui/items/mounts/armor/pale_marmor_mammoth_iron_spiked_barding_damaged_70x140.png": [
+      70,
+      140
+    ],
+    "ui/items/mounts/armor/pale_marmor_mammoth_iron_spiked_barding_damaged_70x70.png": [
       70,
       70
     ],
@@ -1137,7 +1201,23 @@
       70,
       70
     ],
+    "ui/items/mounts/armor/pale_marmor_nether_bone_mammoth_barding_70x140.png": [
+      70,
+      140
+    ],
     "ui/items/mounts/armor/pale_marmor_nether_bone_mammoth_barding_70x70.png": [
+      70,
+      70
+    ],
+    "ui/items/mounts/armor/pale_marmor_nether_bone_mammoth_barding_damaged.png": [
+      70,
+      70
+    ],
+    "ui/items/mounts/armor/pale_marmor_nether_bone_mammoth_barding_damaged_70x140.png": [
+      70,
+      140
+    ],
+    "ui/items/mounts/armor/pale_marmor_nether_bone_mammoth_barding_damaged_70x70.png": [
       70,
       70
     ],
@@ -1186,26 +1266,6 @@
       140
     ],
     "ui/items/pale/pale_fh_skullsplitter_hammer_70.png": [
-      70,
-      70
-    ],
-    "ui/items/pale/pet_barbarian_tundra_mammoth.png": [
-      70,
-      70
-    ],
-    "ui/items/pale/pet_orc_bog_unhold.png": [
-      70,
-      70
-    ],
-    "ui/items/pale/pet_orc_rock_unhold.png": [
-      70,
-      70
-    ],
-    "ui/items/pale/pet_wild_rock_unhold.png": [
-      70,
-      70
-    ],
-    "ui/items/pale/pet_wild_tundra_mammoth.png": [
       70,
       70
     ],
@@ -1464,26 +1524,6 @@
     "icon_pale_fh_mirefang_axe_bloodied",
     "icon_pale_fh_skullsplitter_hammer",
     "icon_pale_fh_skullsplitter_hammer_bloodied",
-    "pale_marmor_back_blackstone_imperial_barding",
-    "pale_marmor_back_blackstone_imperial_barding_damaged",
-    "pale_marmor_back_bone_spike_boar_saddle",
-    "pale_marmor_back_bone_spike_boar_saddle_damaged",
-    "pale_marmor_back_mammoth_hide_war_harness",
-    "pale_marmor_back_mammoth_hide_war_harness_damaged",
-    "pale_marmor_back_mammoth_iron_spiked_barding",
-    "pale_marmor_back_mammoth_iron_spiked_barding_damaged",
-    "pale_marmor_back_nether_bone_mammoth_barding",
-    "pale_marmor_back_nether_bone_mammoth_barding_damaged",
-    "pale_marmor_front_blackstone_imperial_barding",
-    "pale_marmor_front_blackstone_imperial_barding_damaged",
-    "pale_marmor_front_bone_spike_boar_saddle",
-    "pale_marmor_front_bone_spike_boar_saddle_damaged",
-    "pale_marmor_front_mammoth_hide_war_harness",
-    "pale_marmor_front_mammoth_hide_war_harness_damaged",
-    "pale_marmor_front_mammoth_iron_spiked_barding",
-    "pale_marmor_front_mammoth_iron_spiked_barding_damaged",
-    "pale_marmor_front_nether_bone_mammoth_barding",
-    "pale_marmor_front_nether_bone_mammoth_barding_damaged",
     "pale_soul_conqueror",
     "pale_soul_mammoth_king",
     "pale_soul_orc_chief",

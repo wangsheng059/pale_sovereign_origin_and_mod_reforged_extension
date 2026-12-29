@@ -123,6 +123,7 @@ F.repairHide <- function(a,n)
     local b=a.getBaseProperties();
     foreach (part in [::Const.BodyPart.Body,::Const.BodyPart.Head]) b.Armor[part]=::Math.min(b.ArmorMax[part],b.Armor[part]+n);
     a.getSkills().update();
+    this.paintBeast(a);
     a.setDirty(true);
 };
 F.frontCallTargets <- function(a,key)

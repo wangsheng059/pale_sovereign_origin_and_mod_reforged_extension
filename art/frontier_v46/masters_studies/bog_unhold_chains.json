@@ -1,0 +1,14 @@
+{
+  "generator": "imagegen",
+  "prompt": "Edit this exact single approved transparent game puppet. Same pose, same crooked nose and ears, same facial features and both clearly visible eyes, same widely curved smooth convex lower edge of the oval body as the reference. Do not move the animal or shift its outline at all. Same size and placement on same canvas, transparent alpha. Legless and armless. One complete head and both round shoulders, no plinth, no arms, no hands, no legs. Do not add separate objects, cast shadows, magical glow outside the body or labels. Maintain its fantasy matte gouache shading, legible large planes and warm diffuse light from the upper left, fine dark brown ink. No glossy flares or noise. Changes confined within the original silhouette. Fit a distinct orc marsh-clan restraint and the battle armor it holds. Completely unchanged head, bulging eyes, ears, moss and warty skin. On the viewer's left shoulder a small overlapping pair of curved dark teal BRONZE fish scale plates, pockmarked with rust and patina, bound by a thick heavy rusted chain that leads to a massive flat round iron bolted ring at the center of the exposed upper chest, on which sits a blunt triangular bronze plaque stamped with a pale stylized crossed serpent tooth sigil. A second uneven short chain goes under the chin toward a small bronze fastening on the opposite shoulder. Leathery dark green aquatic color palette. Worn and dull metal, clearly visible broad interlocking links. Only shoulder and chest, leave much naked green skin visible. No helmet, no spikes, no loose dangling chains or padlock. Keep all armor inside the current shape, do not change outline.",
+  "references": [
+    "art/frontier_v46/masters_studies/bog_unhold.png"
+  ],
+  "original": "exec-defb861b-31f4-41ec-a82c-22470e8c5057.png",
+  "sha256": "b7fbfda957fe1c7414c3596e75e0df46370ba7853eff53d791d1379d676d3845",
+  "size": [
+    1312,
+    1199
+  ],
+  "mode": "RGBA"
+}

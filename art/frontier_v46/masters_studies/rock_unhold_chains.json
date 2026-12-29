@@ -1,0 +1,14 @@
+{
+  "generator": "imagegen",
+  "prompt": "Edit this exact single approved transparent game puppet. Same pose, same crooked nose and ears, same facial features and both clearly visible eyes, same widely curved smooth convex lower edge of the oval body as the reference. Do not move the animal or shift its outline at all. Same size and placement on same canvas, transparent alpha. Legless and armless. One complete head and both round shoulders, no plinth, no arms, no hands, no legs. Do not add separate objects, cast shadows, magical glow outside the body or labels. Maintain its fantasy matte gouache shading, legible large planes and warm diffuse light from the upper left, fine dark brown ink. No glossy flares or noise. Changes confined within the original silhouette. This is the iron-chained version of a rock giant serving a brutal tusk clan. The rock shoulders of this beast must remain very visible. Outfit with a SINGLE broad diagonal sash of dirty dark red leather running from the summit of the rock shoulder on viewer left straight down over exposed stone, the sash wraps just above the bottom curve at the middle of its chest. Over the sash run oversized interwoven dull iron square chain links of an ancient stone quarry, attached via a large hammered iron plate with two curved bone-white tusk insignia and bronze bolts above its lower chest. A second much shorter heavy chain goes from that iron plate across the sternum just under the chin towards its OTHER shoulder. Obey gravity, large clear chain links, worn dull matt steel reflections. The armor is inset, no spikes or chains extend the outer contour at all. No helmet. Don't cover its head or ears. The shackles are its armor. Leave plenty of granite visible between chains.",
+  "references": [
+    "art/frontier_v46/masters_studies/rock_unhold.png"
+  ],
+  "original": "exec-0cd928c0-c625-448d-8da5-cf8cd7252bb7.png",
+  "sha256": "a71c3bf02ae5a0ed4238abda21447df550aa90d49070a529c1014701e0b00c31",
+  "size": [
+    1312,
+    1199
+  ],
+  "mode": "RGBA"
+}

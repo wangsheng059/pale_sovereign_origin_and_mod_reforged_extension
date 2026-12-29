@@ -241,7 +241,7 @@ S.buildMountPreviewVisual <- function( _rec, _preferAir = false )
         {
             if (k.find("test_") == 0)
                 continue;
-            if (k != "giant_spider" && k != "undead_giant_spider" && !this.isMountFlyingForPromo(k))
+            if (_d.Family != "mammoth" && k != "giant_spider" && k != "undead_giant_spider" && !this.isMountFlyingForPromo(k))
                 groundIds.push(k);
         }
         groundIds.sort();
@@ -251,6 +251,9 @@ S.buildMountPreviewVisual <- function( _rec, _preferAir = false )
             mountID = mid,
             family = def.Family,
             variant = varIdx,
+            injured = ("Dur" in _rec && "DurMax" in _rec && _rec.Dur*2<=_rec.DurMax),
+            armorDamaged = armorID!="" && "ArmorVal" in _rec && _rec.ArmorVal>0 && _rec.ArmorVal*2<=M.Armors[armorID].Armor,
+            armorGone = "ArmorVal" in _rec && _rec.ArmorVal<=0,
             sheetIndex = (sIdx != null && groundIds.len() == 37) ? sIdx : -1,
             giantSpider = mid == "giant_spider" ? 0 : (mid == "undead_giant_spider" ? 4 : -1),
             armorID = armorID,

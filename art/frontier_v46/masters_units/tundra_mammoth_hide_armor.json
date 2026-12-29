@@ -1,0 +1,14 @@
+{
+  "generator": "imagegen",
+  "prompt": "Edit the supplied new tactical board-game creature portrait only by fitting the equipment specified below. Absolutely lock the geometry: same canvas and clear alpha, exact silhouette, position of eyes, muzzle, ears, seat, head and tusks, same outline at top and bottom and left and right. Keep the face, expression and exposed hair and anatomy UNCHANGED and leave the eyes entirely visible, including the far left eye. Do not move the subject at all. Fit layered equipment to the existing surface curves. This is one complete legless tabletop piece with a broad closed smooth CONVEX ELLIPTICAL bottom edge exactly as in the original. Plain transparent PNG background, no feet, no ground, no rider, no shadow. Muted medieval hand-painted game sprite, warm upper-left daylight, dark thin outside contour, broad matte colors and subdued worn materials. No shiny CG reflection or fine etched noise. Everything inside existing silhouette, no straps hanging down beyond the bottom. Return one single intact bust in original framing, no other items or text. No changes to scale or rotation. The wearer is the exact supplied mammoth, preserve its proportions, trunk, ivory tusks, brow, hair locks, ears and both eyes. Keep the warm varnished carved WOODEN SADDLE COMPLETELY UNCHANGED and visible at its same exact position at upper left of center. Empty concave rider seat and both saddle peaks are entirely untouched, clear space above the seat stays transparent. Metal armor plates must lie over the curve of the muscles, leaving a band of original fur along the very bottom. No armor floats away. 1536 x 1024 horizontal transparent PNG. FROST PELT WAR HARNESS. Add a distinctive matched set of snow-pale cream sheepskin edging on deep russet-red thick leather armor. An asymmetrical fur-trimmed red hide blanket with three iron riveted vertical strips drapes the flank behind and below the seat on the left, replacing the thin pad only at its edges. A wide fitted diagonal hide and fur collar across the chest sweeps down and ends under the nearer huge tusk with a large dull round brass stud, and a small fur-lined leather forehead guard with a simple ivory angular tusk mark above the brows. Use muted straw, red leather, soft charcoal steel. Remains light and sturdy, no large metal plates.",
+  "references": [
+    "art/frontier_v46/masters_units/tundra_mammoth.png"
+  ],
+  "original": "exec-56253bb8-d0e6-49d8-8d36-cd97b6ea4c64.png",
+  "sha256": "26de76e833db81f1675b07526ffe5ce930e6ba5124f8d3825c7c6f2d9e4d9666",
+  "size": [
+    1536,
+    1024
+  ],
+  "mode": "RGBA"
+}

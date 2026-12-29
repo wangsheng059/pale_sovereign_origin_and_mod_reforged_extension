@@ -35,7 +35,7 @@ foreach (key,v in F.FrontierSpecies)
     local beast=v[11]=="tundra_mammoth" || v[11]=="rock_unhold" || v[11]=="bog_unhold", orc=v[2]=="Orcs";
     local ts=v[7], figure=orc?"figure_orc_04":v[2]=="Barbarians"?"figure_barbarian_01":"figure_unhold_01";
     local path="scripts/entity/tactical/"+(key=="barbarian_wolf_marauder"?"humans/":"enemies/")+key;
-    FC.registerEntity(v[0],v[1],v[1],beast?"unhold_01_orientation":orc?"orc_01_orientation":"wildman_01_orientation",::Const.FactionType[v[2]],
+    FC.registerEntity(v[0],v[1],v[1],beast?"fh_"+key+"_orientation":orc?"orc_01_orientation":"wildman_01_orientation",::Const.FactionType[v[2]],
         { Unit={ID="Unit.FH."+v[0],Troop=v[0],Figure=figure},Strength=v[3],Cost=v[4],StartingResourceMin=v[5],Row=key=="orc_crimson_chanter" || key=="wildman_skald"?2:1,
           Script=path,Variant=1,NameList=null,TitleList=null },
         { XP=v[6],ActionPoints=ts[8],Hitpoints=ts[0],Stamina=ts[1],Bravery=ts[2],Initiative=ts[3],MeleeSkill=ts[4],RangedSkill=ts[5],
@@ -102,6 +102,7 @@ F.frontAttributes <- function(a,id)
     if (id=="barbarian_khan_boss" || id=="orc_feral_boar_reaver" || boss) this.giveSkill(a,"perks/perk_pale_mounted_combat");
     a.getSkills().update();
     a.setHitpoints(a.getHitpointsMax());
+    if (beast) this.paintBeast(a);
 };
 F.kitArmor <- function(a,path,hp,fatigue,label,boss)
 {
@@ -215,6 +216,7 @@ F.restoreFrontierHide <- function(a,id)
     this.giveSkill(a,"racial/fh_"+r);
     this.addFrontierActions(a,r);
     a.getSkills().update();
+    this.paintBeast(a);
 };
 F.inheritFrontier <- function(a,info)
 {
@@ -223,6 +225,7 @@ F.inheritFrontier <- function(a,info)
     local id=a.getFlags().get("FH_Species");
     if (id==null || !(id in this.FrontierSpecies)) return;
     a.getFlags().set("FH_NoSoul",true);
+    if ("FH_Raised" in info && info.FH_Raised.tostring()=="1") a.getFlags().set("FH_Raised",true);
     local d=this.FrontierSpecies[id];
     this.restoreFrontierHide(a,id);
     if (d[2]=="Orcs") { a.getFlags().set("orc",true);a.getFlags().set("greenskin",true); }

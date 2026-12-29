@@ -1,0 +1,17 @@
+{
+  "generator": "imagegen",
+  "prompt": "Precisely revise ONLY the bottom silhouette of this first original painted portrait. The three small game figures show its biological family as anatomy references. KEEP the first beast's head, humped shoulders, angle, short snub nose, orange eyes complete with both pupils and red-rimmed asymmetric snarl, ears, lichen, silhouette and color composition faithfully. Do not enlarge the head. Keep its proportions close to square, height exactly equal to width of subject. Narrow, dark contour. No flat cutoff. The left low shoulder, right edge and chest underside need this single small change: Lift the lowest point of the LITTLE LOBE OF SHOULDER at the BOTTOM LEFT by about 60 pixels so it is appreciably HIGHER than the belly. Bring its bottom up to meet the large central chest. The center of chest at bottom stays exactly where it is, and sweep its outer edges GENTLY UP, even on the viewer's right, a very SHALLOW arc with a single low center. Imagine a very broad shallow saucer, its bottom edge gently rounded. NOT like a deep bowl or egg. No hard cut corners or horizontal lines. Base follows 3 native anatomical refs. Near-side shoulder still ends LOW, not raised, just a little higher than in image 1. The center of the chest is the only low point. No hands, no arms, no shoulders hanging off the body. Whole pawn legless and armless. Keep high humped back and head. Use slightly softer rock texture, cut back the little white flecks. The warm umber chest should be in muted shadow. Color and clear painting style as the first reference. Large isolated single transparent PNG with generous padding. No added objects or text.",
+  "references": [
+    "art/frontier_v46/masters_studies/granite_hulk.png",
+    "dist/v46/ref_troll_2.png",
+    "dist/v46/ref_troll_1.png",
+    "dist/v46/ref_troll_3.png"
+  ],
+  "original": "exec-a575b480-8efc-40e2-898a-ec3c988e9cea.png",
+  "sha256": "62d9b9caaf2d31e8257ea575c6e83c0623099c036445e7796ac114324df88e3a",
+  "size": [
+    1286,
+    1223
+  ],
+  "mode": "RGBA"
+}

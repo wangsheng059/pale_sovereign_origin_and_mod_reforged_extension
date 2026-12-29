@@ -1,0 +1,14 @@
+{
+  "generator": "imagegen",
+  "prompt": "This is a very strict matching skin variant edit for our own transparent tactical sprite. Change only pigments, markings, hair textures and details within the body. Keep identical silhouette, saddle, mane length and anatomical shape, visual weight of paint, exact same animal and material condition as reference. Create the following species variant from the supplied single approved mammoth mounted-unit master. This must be a precise redraw in color of the SAME locked game asset skeleton. Exactly match the reference canvas 1536x1024, aspect ratio, silhouette, outline all the way around, bottom arc, position, angle and width of seat (saddle center x560 y340), ears, muzzle and eyes, trunk and both sweeping tusks including their exact position and shape. Preserve both eyes with the far eye on the viewer's right three quarters visible. Leave the concave high saddle empty. The art will be cut into registered layers for a strategy board game. No legs, feet, pedestal, base, ground shadow, fade, label, background, rider or floating elements. Keep the convex smooth oval lower outline, one low midpoint and both ends raised like the curved hull of a boat. Return one single transparent PNG image, background alpha zero. Never a grid. Remain faithful to our dark matte hand-painted ink and gouache style. Warm upper-left diffuse daylight and cool muted dark shadows, low-frequency broad strokes of color, thin dark ink around outside, small number of decisive painterly grooves. No glitter, glossy CG rendering or hairline scratches. Leave transparent room around all edges. Only change the skin to the following natural individual variant within this one species. red-brown chestnut mane, long rust-braided forelocks with two sky-blue bronze beads, broad cobalt-blue diamond quilted pad. Maintain large tusks and warm brown trunk. The attached image is the locked geometry standard. No extra armor. Return a SINGLE animal. Preserve its exact same silhouette, scale and placement on the transparent canvas.",
+  "references": [
+    "art/frontier_v46/masters_units/war_mammoth.png"
+  ],
+  "original": "exec-e1f450d4-bebf-43c6-b90f-b662eacd5c43.png",
+  "sha256": "c1690537f908c97bd2f919e0b57214809650dcedd21544dd43eb6595feefd615",
+  "size": [
+    1536,
+    1024
+  ],
+  "mode": "RGBA"
+}

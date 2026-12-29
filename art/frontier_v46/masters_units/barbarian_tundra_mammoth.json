@@ -1,0 +1,14 @@
+{
+  "generator": "imagegen",
+  "prompt": "Edit the supplied new tactical board-game creature portrait only by fitting the equipment specified below. Absolutely lock the geometry: same canvas and clear alpha, exact silhouette, position of eyes, muzzle, ears, seat, head and tusks, same outline at top and bottom and left and right. Keep the face, expression and exposed hair and anatomy UNCHANGED and leave the eyes entirely visible, including the far left eye. Do not move the subject at all. Fit layered equipment to the existing surface curves. This is one complete legless tabletop piece with a broad closed smooth CONVEX ELLIPTICAL bottom edge exactly as in the original. Plain transparent PNG background, no feet, no ground, no rider, no shadow. Muted medieval hand-painted game sprite, warm upper-left daylight, dark thin outside contour, broad matte colors and subdued worn materials. No shiny CG reflection or fine etched noise. Everything inside existing silhouette, no straps hanging down beyond the bottom. Return one single intact bust in original framing, no other items or text. No changes to scale or rotation. This is a trained independent northern WAR BEAST, absolutely NO SADDLE, NO RIDING SEAT or rider, no platform or howdah. Add a deep oxblood red leather and iron lamellar caparison across the hump, on its hanging part over the left flank a large simple off-white painted angular mammoth tusk emblem. An ivory-colored shearling fur trim, a heavy iron buckle on the wide diagonal russet leather breast band, a pair of iron strengthening collars at each tusk root and a compact iron forehead plate with the same off-white insignia at the top of the forehead, above the eyes. Broad proportions and earthy subdued matte dark iron with russet leather and little bone details. Keep the magnificent trunk, tusk tips, bare eyes and bottom of the brown fur intact.",
+  "references": [
+    "art/frontier_v46/masters_units/wild_tundra_mammoth.png"
+  ],
+  "original": "exec-4f9c4ba3-be82-40dd-bf9c-a5070abb20f0.png",
+  "sha256": "e550b0c1b6d8fdff994d93fc54f99f4b6d90e6e7941c4a0aec7456c6de9c02ea",
+  "size": [
+    1536,
+    1024
+  ],
+  "mode": "RGBA"
+}

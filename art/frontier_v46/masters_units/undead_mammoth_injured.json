@@ -1,0 +1,14 @@
+{
+  "generator": "imagegen",
+  "prompt": "A strict in-place overlay edit for an illustrated tactical game. This is our UNDEAD mammoth. Render the same creature in a damaged state. Return exactly the original transparent 1536x1024 canvas, original pose, proportions, angle, skin and dark inky brush style unchanged. Keep saddle, tusks, skull and both eyes EXACTLY unchanged. Add three areas of clearly legible necromantic combat damage to the creature: THREE wide diagonal tears on the animal’s shoulder just in front of the saddle with sharp BLACK edges and clearly visible pale turquoise spectral light peeking from each torn seam; a NEW branching fracture spreading across the near-side cheekbone BELOW the near eye, to the left of its nearer tusk, a deep black broken line illuminated within by turquoise magic. A final wider jagged black fracture and bright blue-green fissure near end of trunk. No other change. Keep the breaches clear; design the marks for legibility at small size. Only a few strokes of blue/cyan, NO bloom, light halos, wisps, smoke or particles. These are internal cracks in bone, NOT blood. No rider, background or lettering.",
+  "references": [
+    "art/frontier_v46/masters_units/undead_mammoth.png"
+  ],
+  "original": "exec-b7256464-88f1-4cf4-b250-4e5be02ff93a.png",
+  "sha256": "b3d4b9683ea7534a2608d857a1afec841ea389c86bf9dcffca1e00111feecb1f",
+  "size": [
+    1536,
+    1024
+  ],
+  "mode": "RGBA"
+}

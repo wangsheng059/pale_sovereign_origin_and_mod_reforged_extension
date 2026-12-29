@@ -179,15 +179,13 @@ def gear():
             "bone_spike_boar_saddle","blackstone_imperial_barding")):
         for j,suffix in enumerate(("","_damaged")):
             item=cells("barding")[i+5*j]
-            if not j:
-                save("ui/items/mounts/armor/pale_marmor_"+id_+".png",item,(70,70),2)
-                save("ui/items/mounts/armor/pale_marmor_"+id_+"_70x70.png",item,(70,70),2)
-            fit=art.scaled(item,[(114,64),(118,71),(118,71),(88,53),(97,64)][i])
-            x,y=-fit.width//2,9
-            cut=round(fit.height*.55)
-            for part,top,bottom in (("back",0,cut),("front",cut,fit.height)):
-                add(f"pale_marmor_{part}_{id_}{suffix}",art.spr(fit.crop((0,top,fit.width,bottom)),x,y-top,(184,148)))
-            PREVIEW["equipment"].append(fit)
+            state="_damaged" if j else ""
+            stem="ui/items/mounts/armor/pale_marmor_"+id_+state
+            for tail,size in [("",(70,70)),("_70x70",(70,70)),("_70x140",(70,140))]:
+                save(stem+tail+".png",item,size,2)
+            # Tactical layers are fitted to their own species in pack_units.py.
+            PREVIEW["equipment"].append(art.scaled(item,(88,53)))
+
 
 def world():
     hubs={"frost":"barbarian","blood":"orc_bloodfang","mire":"orc_mirefang","scar":"orc_skullsplitter","black":"undead"}
@@ -272,9 +270,7 @@ def icons():
     for key,src in {"fh_wyvern_egg":"egg","fh_treasure_key":"black_key"}.items():
         save(f"ui/items/misc/{key}.png",all_cells[src],(70,70),1)
     save("ui/settlement_status/fh_occupied.png",all_cells["occupied"],(56,56),1)
-    for name,key in {"wild_tundra_mammoth":"mammoth_body","barbarian_tundra_mammoth":"battle_tried","wild_rock_unhold":"rock_body",
-                     "orc_rock_unhold":"ram","orc_bog_unhold":"bog_body"}.items():
-        save("ui/items/pale/pet_"+name+".png",all_cells[key],(70,70),2)
+    # Animal item portraits and native orientation layers come from pack_beasts.py.
     pools={"TribalWarband":"ancestor","MammothHerd":"mammoth_body","FrostEaglePool":"diver","BoarHerd":"boar","RockTrollCage":"rock_body",
            "BogTrollCage":"bog_body","ShamanTotem":"ward_totem","WarbandStock":"blood_lord","WyvernBrood":"egg","BerserkFury":"pain",
            "LegionCohort":"tower","SoulEssence":"soul_fire","NecroSteedPool":"massive_frame","NecroAirPool":"eclipse"}
