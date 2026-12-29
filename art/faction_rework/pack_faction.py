@@ -332,10 +332,10 @@ def apparel():
         for j,im in enumerate(variants):
             tag="bust_fh_face_"+str(i)+("","_injured","_dead")[j]
             if native_left: im=ImageOps.mirror(im)
-            width,height=(79,63) if is_goblin else (51,65)
+            width,height=(79,63) if is_goblin else (49,60)
             fitted=scaled(im,(width,height))
             if j==2: sprites[tag]=spr(fitted,-width//2,18,(124,152),20,True)
-            else: sprites[tag]=spr(fitted,(-41 if native_left else -37) if is_goblin else -21,39 if is_goblin else 46,(104,142))
+            else: sprites[tag]=spr(fitted,(-41 if native_left else -37) if is_goblin else -20,39 if is_goblin else 47,(104,142))
             if j==0:
                 if i>=9:
                     base=("goblin_beast_scout","goblin_poisoner","goblin_bat_tamer")[i-9]
