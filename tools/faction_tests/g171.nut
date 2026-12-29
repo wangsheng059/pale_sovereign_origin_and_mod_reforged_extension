@@ -186,7 +186,7 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                     catch(e) { c.ok(false,"render "+p+" "+e); finish(); }
                 };
                 ::Time.scheduleEvent(::TimeUnit.Real,1200,render,0);
-            }, null, "tactical.desert");
+            }, null, "tactical.plains");
         }
     });
 }, ::Hooks.QueueBucket.VeryLate);
