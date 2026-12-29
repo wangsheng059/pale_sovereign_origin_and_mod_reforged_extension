@@ -1,0 +1,8 @@
+{
+  "name": "flat_fold_seat3",
+  "prompt": "Very precise local inpainting on an original transparent 2D game sprite. Change just the small tail on the bottom LEFT, preserve the entire existing body and face 1:1. The little tufted lion tail should now come from the bottom of the rump, HANGING LOW AND FLAT toward the LEFT. Extend it HORIZONTALLY in free space to the left so the ochre brown tuft points left almost flat, almost level with the bottom of the belly. No upward curl, loop or vertical dangling. A LONGER shallow sweep following gravity, very close to horizontal with a subtle sag. The tip may project a little farther out to the left than before, about 10% of the original body width more than the previous tip. Allow enough transparent margin on the left, do not crop any tips, no other changes. BE VERY STRICT about preserving the rest of the image, including relative coordinates and proportions of all the body, face, colors and saddle. Keep saddle EMPTY, no rider, preserve open space. No extra objects or shadow, single sprite with real alpha transparency.",
+  "refs": [
+    "low_fold_seat3.png"
+  ],
+  "result": "exec-5595853f-5b06-4e4d-9d55-844ab41db769.png"
+}

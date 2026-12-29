@@ -1,0 +1,8 @@
+{
+  "name": "flat_wild_free",
+  "prompt": "Make a tiny correction of the low tail position on this transparent 3 columns by 2 rows atlas of six separate game tokens. Retain the SAME six figures with IDENTICAL bodies, same light, faces, directions, both eyes visible, colors, contrast. ONLY the tail silhouette needs to change. All three spiked wyvern tails in the top row should EXTEND FLAT TOWARD THE LEFT, near the belly's LOWEST point instead of at wing height. Lower the golden star-tip along a natural gently downward line to a height only about 5% up from the bottom of the sprite. The tufted tail of the lion gryphon at bottom left should trail out straight to the left along the bottom of the belly, almost touching the ground. Leave the bottom middle and bottom right eagles alone. NO saddles, no riders, wild beasts. Tails and tufts must NEVER curl back and never rise. Natural gravity. Allow more clear alpha space around all tokens to make room for their extending little tails. No additional length beyond one sixth the body's width. Preserve the unusually high level of detail. Individual separate, complete, NO touching or clipping, real transparent background including margins, no pedestal or captions.",
+  "refs": [
+    "wild_free.png"
+  ],
+  "result": "exec-ae3c1084-663e-4e37-b8ae-602bbdeb0500.png"
+}

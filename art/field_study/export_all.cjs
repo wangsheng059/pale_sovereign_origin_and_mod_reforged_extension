@@ -11,6 +11,7 @@ const catalog=json(path.join(__dirname,"all_sources.json")), overrides=json(path
 const size=json(path.join(temp,"../sizes.json")).mounts;
 const roster=json(path.resolve(__dirname,"../../tools/faction_tests/j_all_roster.json"));
 const sha=b=>crypto.createHash("sha256").update(b).digest("hex");
+const {applyShade,stats}=require("./field_shadows.cjs");
 const all=[],labels={},beasts={},seats={},actors={},report={sources:{},pieces:{},roster:{}};
 const partial=process.argv.includes("--inspect");
 fs.mkdirSync(temp,{recursive:true});
@@ -64,8 +65,8 @@ function fitMount(id,s){
     id==="bone_dragon"?[169,161,-21,47]:[Math.min(w+4,160),Math.min(Math.round(145*Math.sqrt(s/7)),161),-18,s>=9?49:45];
   return overrides.seats[id]||v;
 }
-const natural={wild_wyvern_young:[139,138],wild_wyvern:[157,158],bp_flamewing_wyvern_boss:[165,160],
- bp_flamewing_wyvern_boss_p2:[165,160],wild_gryphon:[156,151],wild_eagle:[138,133],frost_eagle:[141,136],
+const natural={wild_wyvern_young:[147,138],wild_wyvern:[165,158],bp_flamewing_wyvern_boss:[170,158],
+ bp_flamewing_wyvern_boss_p2:[165,160],wild_gryphon:[162,151],wild_eagle:[138,133],frost_eagle:[141,136],
  bp_ash_vulture:[122,126],vampiric_bat:[121,116],bp_gargoyle:[126,135],pale_barrow_crows:[119,101],
  rf_draugr_frost_raven:[110,111],wild_giant_spider:[154,134],undead_spider:[154,134],fh_temporary_bat:[114,109]};
 const rtab=new Set(["carrion_vulture","giant_spider","undead_giant_spider"]);
@@ -85,8 +86,9 @@ async function emit(sheet,id,kind,entry,i){
     const b=y+(y-72)*(contrast-1)*Math.min(1,y/40,(255-y)/115),ch=1+(sat-1)*Math.min(1,y/32,(255-y)/60);
     for(let k=p;k<p+3;k++)d[k]=Math.max(0,Math.min(255,Math.round(b+(d[k]-y)*ch)));
   }
+  applyShade(graded,id);
   const name="ja_"+id,brace=seat?60:59;
-  const x=-Math.round(W/2),y=H-brace;
+  const x=-Math.round(W/2)-(overrides.tailOffset[id]||0),y=H-brace;
   const preview=PNG.sync.write(graded);fs.writeFileSync(path.join(temp,id+".png"),preview);
   let cuts={};
   if(seat){
@@ -143,7 +145,7 @@ async function main(){
    lines.push("::PaleSovereign.FieldJAll."+key+" <- {",Object.entries(items).map(([k,v])=>"    "+k+" = "+sq(v)).join(",\n"),"};");
  }
  fs.writeFileSync(path.join(game,"pale_sovereign/field_j_all_slots.nut"),lines.join("\n")+"\n");
- Object.assign(report,{atlas,atlasSHA:sha(fs.readFileSync(path.join(game,atlas.sheet))),brushSHA:sha(fs.readFileSync(path.join(game,'brushes',atlas.brush)))});
+ Object.assign(report,{shade:stats,atlas,atlasSHA:sha(fs.readFileSync(path.join(game,atlas.sheet))),brushSHA:sha(fs.readFileSync(path.join(game,'brushes',atlas.brush)))});
  fs.writeFileSync(path.join(__dirname,"all_layers.json"),JSON.stringify(report,null,2)+"\n");
  console.log("Roster",Object.keys(labels).length,"sprite count",atlas.sprite_count,atlas.atlas_wh);
 }

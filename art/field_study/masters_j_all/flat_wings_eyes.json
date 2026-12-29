@@ -1,0 +1,8 @@
+{
+  "name": "flat_wings_eyes",
+  "prompt": "Make a tiny correction of the low tail position on this transparent 3 columns by 2 rows atlas of six separate game tokens. Retain the SAME six figures with IDENTICAL bodies, same light, faces, directions, both eyes visible, colors, contrast. ONLY the tail silhouette needs to change. ONLY THE BOTTOM RIGHT gryphon lion tail needs to be lowered, almost resting on the ground, extending nearly HORIZONTALLY straight out of the bottom of the rump, project a little more to LEFT but keep the tail as low as the very bottom of the belly with a slight sag. Preserve all five winged horses as they are, no lion tails on horses. Keep all seats empty, no rider. Tails and tufts must NEVER curl back and never rise. Natural gravity. Allow more clear alpha space around all tokens to make room for their extending little tails. No additional length beyond one sixth the body's width. Preserve the unusually high level of detail. Individual separate, complete, NO touching or clipping, real transparent background including margins, no pedestal or captions.",
+  "refs": [
+    "wings_eyes.png"
+  ],
+  "result": "exec-85667bca-9622-431b-81eb-4d590e8367a3.png"
+}

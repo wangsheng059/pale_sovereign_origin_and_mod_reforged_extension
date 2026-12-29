@@ -8,12 +8,12 @@
     "soldiers_eyes": "676f8b9a8ca6777dba9abf9b6b60f2aceb3b03e28158ae40679510ee721f6515",
     "barrow_eyes": "0cbf2491f8345b150b6f2736adfc7ab667a60104fd72c9daa4373cdbbe51d2c8",
     "legion_eyes": "ba79077d052624b375636136afc83327db525d75f6ac9743fdd572ad71a22bba",
-    "wings_eyes": "46fa349196bdb4d27751189c79eef6ef10a62abd973427e914ce5ff2b596114b",
-    "griffins_eyes": "36997a176a92cc90a015f1f000c54517e4953ee9fd9d6221a29cc1f8adc88f7c",
+    "flat_wings_eyes": "8b01212c88ef29675cd6431a3783d7ef12dd306cacf7def2ad5f2f25bede5bce",
+    "flat_griffins_eyes": "75d83fb8968e4e31ce36f9d3455c3778df9546eceaf9db21fd58ab0b11d7669d",
     "raptors_feathers": "68d48eb6d67f639aa896122bca4b9cf81cdad80d28c57ed03c5cea414753ed95",
-    "dragons_eyes": "7142ff50e4a9ba28f6f24ecefcf79c2a75f3df575ec3c3ba5ad407896ff5fd07",
+    "flat_dragons_eyes": "2ee38a3b356c4546b9b33746ada9e64a75586be029b9778fc01335347f77c394",
     "spiders_eyes": "c7ac96818f09acfa8345b78546c665b3998f64a0aca17d051049f910d94284a6",
-    "wild_free": "c914182f5166011aca48763d28f1ee9c0c33672d39b2caaccd0154cecaf98708",
+    "flat_wild_free": "7d5b4e6010676539f8a0af149425f8ece9c7ee6b375316c34b1bcbc6abbc6267",
     "swarm_eyes": "95d21d4a2742ab6f7025c1efc774facaf3b60e3224945e632e0ca7f6a0579219"
   },
   "pieces": {
@@ -35,11 +35,11 @@
         104
       ],
       "size": null,
-      "sha": "ae8a38432d9a4b72b42d6e7f6e7a77c72a7ee8e8b5662a55cb1bb5da0859ad9e",
+      "sha": "fe7ec3839d3bef514642bbc9bfb868cd65622458e38d77da6f0af665ea77b973",
       "hashes": {
-        "head": "24c4febf48fb745ffc6bc98afcb99cff1eceb9b3331392591ca7872bc9d0cfd5",
-        "armor": "f15da5a616ed1a06fdcddbff4d987ca08af4587570c4ef515f136dc079832a9e",
-        "body": "bca8f72df5d8001730c4a5af55600204160d303f14c85ec95821451ef4038051"
+        "head": "343a8a07fb769b0523f95eea3743165f39022c764ffe544695aebf6a99ed4fa5",
+        "armor": "ff81fe01275b230dfd8f51f7df815f2c6333a99cff1b5095b0dec3a46cf3b7e4",
+        "body": "b5fc1cf9d684c5d520426270465a1b9597772153f8efa55d922c65f8d4df7dde"
       }
     },
     "noble_pegasus_knight": {
@@ -60,11 +60,11 @@
         104
       ],
       "size": null,
-      "sha": "08ba845b099d8bcfc6341c1875c96410f650bddf2f890e6227242b221dc34420",
+      "sha": "623312991418d4692393645bfacbc9aeaece852100d8148eb19856d703860b78",
       "hashes": {
-        "head": "9436f658b9fe52076c3c326db2d79a7153e7afad160d1211f2d7b16e5ab6038c",
-        "armor": "03896c304ab0f7f22b7ef304048cf7742bc9d178916fa46ccd2f78ed1ac3b499",
-        "body": "ddd62e979368c9422cebbdc7621c807e172479b2427c1afaf93319dd832e2838"
+        "head": "ff262336a7ed18e098a6eb618d77959b39758870c67b1ff59c4a3763008b3c80",
+        "armor": "b3bc66707bcf1db0bc779455cc7a585e2b6328c4407ca543b5d3515b26d1ca0a",
+        "body": "990d37a96990e07f4a1823c26e6a8c7a2f680b45f579f6decd1e9aede0f93bb9"
       }
     },
     "noble_aerie_commander_boss": {
@@ -85,11 +85,11 @@
         113
       ],
       "size": null,
-      "sha": "04442b968fd29eb893d180912418eb87eb435b221863496a718cc87c4394e559",
+      "sha": "789b39ca2026c4d2b28ac47a1cce488a46c6a1a35db2347a90b2d36a43b0ef9d",
       "hashes": {
-        "head": "9b021263bdbec1c7d68bb399b1db51f8cb16c31bdbf552d2e3605f053cca9607",
-        "armor": "c89b7930ae82ee2c162fccea3e332a73ef5cf63807c2daf28c0bd1e53da4341c",
-        "body": "fbd5b8c7ccb30690a37d8ed42f6898facf20501a5b53dadff38fafa22223bfe5"
+        "head": "ed9d11c46e230c12c6535c4a9f3348e00acf1a18edc22c4c2f9f5eeb8a77c5b4",
+        "armor": "9a0d7d06e48bbc860f92b69a139f7514329a4b8b7fbbfa092129f29dd8a97bf9",
+        "body": "fc91bec2b4e0f2d2ad1c9d6f42d097cd78fd80320b35d6997f3a5ca960db09c9"
       }
     },
     "pale_siege_rf_man_at_arms": {
@@ -110,11 +110,11 @@
         104
       ],
       "size": null,
-      "sha": "88987d2e91f74de5627c75d48b65dc59d37e153645bc24e73cddc71d146358f0",
+      "sha": "cae1d813baedad3b55af53c5c285a681e786e3823d488301066d31645df77d87",
       "hashes": {
-        "head": "f88053c4be9ef4f8c3d237f5b88c2acc11228b7bbd86c41a098e0f7ac72d1e88",
-        "armor": "03a38e04b125ef37488b1157dc54e7fb48cc0efb4771d459e7befc5a92b04900",
-        "body": "a3177ea475de88ea2d9f866724aa4c587cda6e50ac605dc572d621a957a42ae9"
+        "head": "0d5adee89355f9906fcfca7a9e5b82c52c50cdb1fa66ce7a535f1693aff5ab6f",
+        "armor": "cc83fb3e5594c73a75c357490089bce40e706e58a6fe17c851ae32ebe286a920",
+        "body": "1b5fcd4b0cd5398e6f527e5693079c57d6e3e922c8087b4c97612001251c3aa4"
       }
     },
     "knight": {
@@ -135,11 +135,11 @@
         104
       ],
       "size": null,
-      "sha": "36be86e8538d724d6d001b23c6b1073717340d6bade5fbd17526a1b0e3d6f49c",
+      "sha": "a7f51967dae5a4a584d6dd5ecf55a3548f0a3e5a357fed5ed3666b8738b95652",
       "hashes": {
-        "head": "ce13f65d2765739dbae1f763401d127587cef0c3146ff03845b4f1c90df21848",
-        "armor": "061322c80a9ead08f210b99045026ce4e9a0fd5398101e7e87254d640dd85603",
-        "body": "8b4e74c03bb4638ad4601084eb20cfe004ed03b2c16efdd56dc9682d3b797115"
+        "head": "39aa3234877d8881f147842b97831d88ee1e0782c436bb9b06bfdfeb81e8dbf7",
+        "armor": "7e58b30e54717892f9911cc40b90066cc13c21a159c2e4b5c131632dcb0e3f31",
+        "body": "584924cf4bded4b3b3b1a0c36574ddedf994efd7d38a6917dabd8666d6d5dd49"
       }
     },
     "rf_knight_anointed": {
@@ -160,11 +160,11 @@
         104
       ],
       "size": null,
-      "sha": "3c7cad4be4e4d9b80b32e15008f29fdc9580a31cde01d333f3d5852791da661e",
+      "sha": "992a68b408280d0b6a85f6e045810594bb1e83c8df9b91062415c37ceebb9d35",
       "hashes": {
-        "head": "d9cc9c656899ca5922cfb57790ac05e4fe776bf564379320d5d1fd42d5c4cae7",
-        "armor": "ebe10e9c0bcb5f4f3d871c8d254f84a314db226fafe1519112413b7bc90139ff",
-        "body": "2c11d8568c9d95310e8f57e2c8ba260c22c4b01d284ebd4f59dba8e2e847d378"
+        "head": "437db8b828c1b166b64dafc832e4316df51d068cf41ebd55192f291fec81d567",
+        "armor": "ae3ecfd9a48aefb7f39f661be8eae621208d100bae14efbf3411069bd7959633",
+        "body": "6a1fa65104062792ca68dd5e371ee200b05e344eb99d3018b618ca3e3a8ab2cc"
       }
     },
     "southern_eagle_archer": {
@@ -185,11 +185,11 @@
         104
       ],
       "size": null,
-      "sha": "6573086c452eb54ef0da661f1085e6393fa570b8a702526dd62ba976f9b13d95",
+      "sha": "ec60d4d0d4ff1d188ea40335d8d7f7530131f898da4678a54d69e79e5a6f44db",
       "hashes": {
-        "head": "ef912e9a2c348e5eda058f5352d3de2055fd3e64fcbc24476cc7c85b4698150b",
-        "armor": "2bcd29f8b314b2ec11c4533e4b73146db4d43e8ece5bcca506dd9e8f8fc94cfa",
-        "body": "5236f14137fc70cf6299c021ed7857d8f794878a67981268449b88c4c3c0c1f9"
+        "head": "44a305c41fcfbe648192819c0af0e247dc17f0e688b7facfbb8e61d99cd9065d",
+        "armor": "3d911733bb2be382e5650d5e989e240e70eb226d08f16dd1d55096c9bf6d0905",
+        "body": "696145d068966e7da483ed74b4ed796922a876218b24c42f17d8ad7e23eed346"
       }
     },
     "southern_vizier_general_boss": {
@@ -210,11 +210,11 @@
         113
       ],
       "size": null,
-      "sha": "a69033fa3c7fe8a3128afc8202a0a0598e4a1620630ec75379ab0812356f1231",
+      "sha": "2b9e40d9ba20a91fdfd966f835087263a73a8adf2e53d4180156080e23e6e171",
       "hashes": {
-        "head": "2c369598085130a52e2589aa5b031ef6e2cf8cc39e24c4c396274703c3c38495",
-        "armor": "fa153f8f7c4a26d7e17f8be378cfb645f2ee1c18f6db6003faab340430bbd7b6",
-        "body": "b79f4f248fcadbe12de66f09351330989175aa22e9fb15fe974f39d247092024"
+        "head": "005ff1ae5351ea44be13f979f5cbae054d2cd806cc91df212fe585a987c074a1",
+        "armor": "352a79f3f1ac410cf2a26eafc56d6004d67bf3485f74382438e1e5aeca700a3a",
+        "body": "e756ee27237c5c6d094eeca457e2902936278e9d7f3c7e0ba724b6e6523bacac"
       }
     },
     "southern_golden_eagle_captain_boss": {
@@ -235,11 +235,11 @@
         113
       ],
       "size": null,
-      "sha": "28d7b544b994e13a2f0b4e6885be0f779dfb8063ee9b51dc71338c2c3170377c",
+      "sha": "3aba5e266a2c3bcd827a0aa509962ed0d840ff450ee1f41692c9ad622ff77cde",
       "hashes": {
-        "head": "3cb8157625fc082e067fe68e25b486e5d5f056ecc28ad865ea01bd871a8a28dc",
-        "armor": "2a6b332bdd191cac5d7f80e5caa6a7272ad943a86e26b0696b36510a39f25111",
-        "body": "31c2987cf64a6ada3b81fcb7f32b99a21ba73def83e8c32094db6c0c7fb6aaa7"
+        "head": "fa61125ee18a421cd33b2acc5d9b74f03432a55b41424567c80534628734e283",
+        "armor": "9106825c4f7c6760031db40f2745e3be291b0c36031b8ccbce24a4fe6d9484ab",
+        "body": "9b73b463cbcc0ca8c8fe67473ab246d59f46c0ea75d5fb577f3e68d91cd88e8d"
       }
     },
     "nomad_archer": {
@@ -260,11 +260,11 @@
         104
       ],
       "size": null,
-      "sha": "251021f51e2c2855ca18d666500a80ab60eff19f3fa4039faa39df537a0623f3",
+      "sha": "b071a9fc3da0dc89d434568e9272c2002a659a39b53cd8c0db7ca826b3a0f115",
       "hashes": {
-        "head": "a6528fcec2054edd4b9c46afcadcb6c7409b1bb6b042154d5bfa9864526b6fba",
-        "armor": "459339c1b41435ad8968d8b5846f3ae815350b432550fec000585d71424d77cf",
-        "body": "e861566e21bfb28917dabac819aace455db82f3af99ce7e7ad88b97473c9b9e6"
+        "head": "a3b4448260a80e117ace1e2380a42da6cf3246fea98c6498f74601d21add8633",
+        "armor": "8410114a1a7e1e5c50ea497012cf7b4bbe50f99c71a519adb026185ef7bc6125",
+        "body": "e55279b5c4088100578873962e4337ac216dc5fcd6a9b1d627b426cf84b908e5"
       }
     },
     "rr_nomad_desert_hawk": {
@@ -285,11 +285,11 @@
         104
       ],
       "size": null,
-      "sha": "03b20954ad44084c985d0e04ea75f024728887f970db58a349eb87d74a953d20",
+      "sha": "d77388c8a79a42dd6fbcb46234a93a041868fe7ecc2242689f4c6554fa6689df",
       "hashes": {
-        "head": "9eea9486916b5852d1790db86cb3e55556e2b1fbccc8493e78d1a256d1cde62f",
-        "armor": "47fea886a831f88fa89bfb5771ae9d1b9d19183783e958a8bebfd5d1806e128d",
-        "body": "a8418728249240d8d81324ef8a322a6cd760bf60b06d706a479339c34e6823e2"
+        "head": "94142638ab2d7d145fce436ab718af46a0a9f85913d03f636c491fa1d0601277",
+        "armor": "b7007ffadf2aa8633af9bc90f2d1fdb585a33fb3827848310c13141eb3cde55d",
+        "body": "12d458c04479a5b5226c7e318e72128fc677cd1661c00ebb079697d763c3114e"
       }
     },
     "rr_nomad_sand_stalker": {
@@ -310,11 +310,11 @@
         104
       ],
       "size": null,
-      "sha": "ee6741526839d04dce6699de3bc9392369a12662f87154cc515ff06a08bfdeff",
+      "sha": "e0834dff1d35d75dffa9daf06b2c6021c2b694b4367d4a34794233f0a2d74c46",
       "hashes": {
-        "head": "7cc59864e1ae793d82ad403b68aceafbad7349bf9d67cd530b24257fe6a4b896",
-        "armor": "af5195d8654d94ad01d691e6eb5983f375878d6c0bb943282d069fc22c2163ff",
-        "body": "c436851bb1f1a832ed91d5fdfed0be8573f3a489b2104b6386f1ee67dd3e9ad5"
+        "head": "2b47e48b0317c2a5080d36b3a0899c37e9255dde3078c9ab7206c75fe3612a50",
+        "armor": "4326987d0f6f46ee04946a762fbf4719e198ef9c74d1672a0e2ee982781b300f",
+        "body": "5510a8aaeb68c7c354c5960de5fd66af53192e9f1e4126d56ecd43177717ec1b"
       }
     },
     "goblin_bat_rider": {
@@ -335,11 +335,11 @@
         95
       ],
       "size": null,
-      "sha": "65b76dbd24296d25c0678ff39d67b59fe8139f8c25b637c90a5bd1fe5bc5825b",
+      "sha": "1dc204750dfe734250d0061b383a6d2d0bf38c6dd62e184469044428dc2e5c29",
       "hashes": {
-        "head": "2c674b76bfa9b68cf51d414ff9960407ec519fe7357a5e5f6eae74b21b908bcb",
-        "armor": "4d944460a9382a8763915f2829b7d1e3daa17b65ff7af294f5df07e47624c67c",
-        "body": "9ff0aad579462b88e178ec7a02ba00974d51dec904184401e6971d6b8fa61b24"
+        "head": "7c81958e10f8791d8d52671b3ac652047b09f33f5aebe1443a4dc46ff5b00f39",
+        "armor": "163367be4a52faea739ba22ba604be3d12026f926230b14699e538753ca3df6d",
+        "body": "4a6994800d3eaca08bca62ebfb64c23988929ed1f113e6243dc1fc9d7d2668c3"
       }
     },
     "goblin_sky_hunter": {
@@ -360,11 +360,11 @@
         95
       ],
       "size": null,
-      "sha": "658c8281cdc52ab52d9f9cb488426c3fd47e4a57f0b26203878891e1d506eac6",
+      "sha": "61a8c11f181f5ab424b502b3ee639e4c18e3c43610550f2878e98a43a9850888",
       "hashes": {
-        "head": "736ca8e58a211078788b676770691a3c0b21ba87cb174026a35943a0954bca82",
-        "armor": "83ff9a47d200a6366d1c19b610c9ed6be7df310174e7c1888332aa4de638c56e",
-        "body": "70f6739af0031a1be29e79a16a24b0ee492a79a55486d9120e623c1b6c5785b6"
+        "head": "0fdf9d474b09db9c147af0e4a7ff0683542d7fc90c2a5e7dba7eb728cb7d9747",
+        "armor": "01c1deb0e9fac26884b149f08c45f02b73c3eb84932a264083e6f4108c6ebca1",
+        "body": "45df0c85298cfa37ea0aaff34ac52d1bd7bd4c9956de277b542e416a679d0599"
       }
     },
     "goblin_infantry_sapper": {
@@ -385,11 +385,11 @@
         95
       ],
       "size": null,
-      "sha": "bede8e585f27d3cc5d4584e79da5931273210ecf0388a609c389de3663a0184c",
+      "sha": "f1616b54469c63250ae3deacaebd660d0f92f552c420ba1036d89b4f449dc436",
       "hashes": {
-        "head": "e7955022730a4a28afbcaa002922736f657310153d1137df6acf3343ae636f08",
-        "armor": "2ed7dbe8754496c6edb941207d067031927dab924326b4cf0cb900a342997588",
-        "body": "2e3be666a1d9706506d8c24740c313cd1752e243d45752bb8720e7e1b9736037"
+        "head": "9d51a903036f333c84e9d978911b558c9ca9b8e75f35eb84b6b28bedf6ece0a9",
+        "armor": "fc3ebeb65cb101e3a80924bfaa519aaa7ffca3e6ac8b1d0cf73b907af3d3c077",
+        "body": "35ab3be6fe3e102acfa55584568c8702250d22aeada15158317cf216b24439dd"
       }
     },
     "goblin_king_boss": {
@@ -410,11 +410,11 @@
         107
       ],
       "size": null,
-      "sha": "c0e18eeec78f8f63d620cdecd1a44028797ef921e36e74e5d47c5f52a1819ba4",
+      "sha": "4cc77c4a7a470b755b72d324280cae9bb60814deb717fb2f2e856228e7c5b785",
       "hashes": {
-        "head": "584e1bbea53d3ba4d9debc329cf6102c09d1be2316e91dfc1b3b9c222e61055a",
-        "armor": "a529acdfcf7c8acaf9dfe75077527413b14b2a17bd86b84ccc823b247a9911ce",
-        "body": "97cb23b341139cad0b23742075bfb3b4952b9f69e8368128887c3fd278816107"
+        "head": "c4df91ae6caa6d1414c454b2ec2c547408a97ab72e4d70b272cbdab36b430d89",
+        "armor": "9fa180e976040053053ae847bbb59d9848cac0cee3f32f9ba0b58ffb60d2e99c",
+        "body": "03859395cefdd26989067acfde0963bcb7b7a9974cfe30384994ee3dadabf2fc"
       }
     },
     "goblin_arch_shaman_boss": {
@@ -435,11 +435,11 @@
         107
       ],
       "size": null,
-      "sha": "e26e3615d0b487abb4b31b1376e24c947a866cbd056471d77c3624a537c5fdb6",
+      "sha": "ecf67219d838a8636093e3400a3fd5c2c918324755cec3009e38fbeace1184b0",
       "hashes": {
-        "head": "5fee43c1bc395887c1067899bbe328bee40c887d046cbe7a407e3fa3a185c5c7",
-        "armor": "4badf8b832ab9c4eff90043c3b4c80fc22582c490c316800082ec73f6e759a99",
-        "body": "9ba5fdf200dbc1642595cf7f91ca51f92843b1f2a7a0b789daeb224af4a1378b"
+        "head": "bd5e88dc60ea8e24c773929dc67ad81b47f87e2174715590e2db1c4cbb617f08",
+        "armor": "2fab2ce0bebdff2904b242a15e4da0649adc9088940e977dd6503ed9d8a996fb",
+        "body": "25cc8e65b5be7aaf77f572c8f1b01d964c842416d681f40e9a867316c2639f47"
       }
     },
     "goblin_marshal_boss": {
@@ -460,11 +460,11 @@
         107
       ],
       "size": null,
-      "sha": "1d9aa82017c13bb25f3bfca8d5db7ed712f17b5e50f383c5d536a785e2dc973e",
+      "sha": "9d5b30faa34dd04153fb2adfd3896647209d622a98d1f6f7df0731313c3d6c71",
       "hashes": {
-        "head": "355770b49fe47f2af131230a7799fdedcfed52e1cfce12ee47e7b109d2cfab7b",
-        "armor": "17181ce7c3a6e35941a4193034979bb966c57f0a67a81a2ea96873d076c909dd",
-        "body": "e7beb0353e020f69139dac08650b8bd9d74cefee85c3ba2e9b0ac4da19d8bbec"
+        "head": "455e25c417964308ce78dd4469f442994b8341ba5280045a99c4fbd984d55c94",
+        "armor": "b5b241bb9412f83e43e961826cf5dbc548eb0e468c0f03d61c2ff0657150ef42",
+        "body": "153f5b346c527fcb86b1a91ed99d0ba89683b15141ed22ab6655ff9f6e1faa97"
       }
     },
     "goblin_bat_tamer": {
@@ -485,11 +485,11 @@
         95
       ],
       "size": null,
-      "sha": "ed636a26f7a92684fa1e1e6482228d87e4589e718d6b1c5907629e997cdc3ce4",
+      "sha": "d755dd4578c1da36fbbeb7064ed3e8227bae93c499343e708d5a871ffb01b268",
       "hashes": {
-        "head": "e463468b746af6f77db3011715863f98c692c5801b52fd85a61990e799605a6c",
-        "armor": "027d2bfe565f6bc2b182e437e6ff5da4c1a5e9a1f8305d292cad5a4a8c3894e4",
-        "body": "71906db65033274a9a858556c8a6930ca7994cd612d296d1c555d605391cbf11"
+        "head": "5284d0d2e75e0c32a0db9e38b4b3709039419cea4af9be6a4bcb1d96060e0fbd",
+        "armor": "25634edf95a3426d26a843fe5a7a67a459b03587fde1b2293eb1d15e227959a5",
+        "body": "f24b6edfb113d145f6e43c01905fb57aa465f9d9c793942c60a26400164d2ab7"
       }
     },
     "goblin_poisoner": {
@@ -510,11 +510,11 @@
         95
       ],
       "size": null,
-      "sha": "c95d68656c652164cc6f88406652c383e836312df99c0d2ff237fbe387c656b1",
+      "sha": "ec23dc0ee13b277538a33a117e7da610e7cec03b0d4e24eb3646c3fb8acbba3a",
       "hashes": {
-        "head": "ee91eaee1d93b27149d3f6fe5c69ea014ae07e1d89008e77ab6896dc32e657bd",
-        "armor": "e7cd3e10d1a4a91204c233f5b94aea170bd2d8d65c223c1d32997f4536241e70",
-        "body": "9dc7e5013662adacdf106a27dfb163f42f1927431f0325f98f2998060a22c975"
+        "head": "97457732e7e80f9de6968d430b29e38b6ef094e1d28db7c93f5e9df9e787495a",
+        "armor": "630626013e048baaaf23b8a4d791baf7a836f0cfffe2459b2e408055f353f2bf",
+        "body": "361dd1bcb7fe40fa050e838a06b85b1187196dbf4b44d707a8895ade72992ba4"
       }
     },
     "goblin_beast_scout": {
@@ -535,11 +535,11 @@
         95
       ],
       "size": null,
-      "sha": "e12261cc08f1011f04867bc378b988948251a504c3126a703db1de2fd245be9f",
+      "sha": "52d2914c248f8e79798314cde35a6f7a3e00f378cfce8bc5ba7371a47e6be1d8",
       "hashes": {
-        "head": "95307317115529901a604d8b893ed8d347297120609b768da3ea309a4ec3cfa5",
-        "armor": "d4aca7230d6b315fa715209008cd43354bbd1b0a9de43a9e88c64accfb9c5e7f",
-        "body": "2efe34d597ad6f591e08352c795ef3880d1c0c25602b2518d2b805fecbb83213"
+        "head": "d93454a1dfd72b37136a1bb8e801673a1257f20e882da1a07cd45f7ef0a47539",
+        "armor": "57fd93493254aca4181d821fdbebb9c3a91ccf12998d08c834a95fb60f8222fc",
+        "body": "837e9cfde7ef2a54dbb2f1a3fe6cf6a56fb85bacb058dae3d5bbdf67ce965372"
       }
     },
     "goblin_shaman": {
@@ -560,11 +560,11 @@
         95
       ],
       "size": null,
-      "sha": "c6f540869b5372feeb3c05fdddc7745539d03cf12c1ce94f5b230a2a3b4edf26",
+      "sha": "3bb7f1d12445a1cfefc1fa76b97f63dbb0ecd7c25b16d76279b1461c2d4377cc",
       "hashes": {
-        "head": "a2b3b168908413fd25e2a01964efb1188256617273965f3ac227856643016d4d",
-        "armor": "104766fffa9d996697cee990d930796493f254e02ebf785178e7310a29870bf3",
-        "body": "5dee4b57fe67a0cbab8cc28d61783fdadf45b1f62f3ffe5dc3d9329e931e4c0c"
+        "head": "a8ef0f5d2f1f0cf5402b7422a54932dfdcafc225b924f541a364f2812b9557c3",
+        "armor": "0ef390013cf28e24b767b9676f08282d8a223b33e1e3f3c087350380884484f3",
+        "body": "bb92d4045b433d1417758ec70bcab8028e8e995b20235294107f9617a82ca2f1"
       }
     },
     "orc_shaman": {
@@ -585,11 +585,11 @@
         112
       ],
       "size": null,
-      "sha": "203384683399379a0456306390821dbb6902dde8899cc33409c8ee5256bc4438",
+      "sha": "115253338ffabccd23037c05ecbb6e06475a5a1bf5b635c73dad7eaacb40fea2",
       "hashes": {
-        "head": "1d1a02ff800f31a42dd2559e6e7c3ef8f8fc1eff642c67c947ad1e08be26cbdd",
-        "armor": "61d01289167a78633894a0104d1fbc424838198ef05eff7d4ebe2cb4bb85f077",
-        "body": "a47448a550ca0f38e488a3de1a2bf5b0125bdfd1be403e299fbf68b0798b885f"
+        "head": "84ba820c842d2dc09e9ab1ea34c530dd130d0ae831908703394188273a6df653",
+        "armor": "ffa0dcd74a821ebec52e73a59288ba5f87c551623ca51b6ab072de8e9f22b739",
+        "body": "e41f4ef3c87bf725114b83b8639984ba1fd0fc84f0286c6e008e423e40fa5186"
       }
     },
     "orc_sky_raider": {
@@ -610,11 +610,11 @@
         112
       ],
       "size": null,
-      "sha": "2376bf9eebbe52d6b58bee664d11a3fb5471d31e34584af35a1624f336c30e77",
+      "sha": "5e41ba5d2a1aba04298e0e5babb930fa6d767ff181e0705bcae8bbad4e2c5ac8",
       "hashes": {
-        "head": "62b3dad346a799b3f00a417a70389c071bea6d3853cb54e1495681d7f884ab70",
-        "armor": "4739c6db4f1f190bc99af170d22140fcb504756fd855a30db23aac30a12e12b6",
-        "body": "b161d023634823162bf1403081a5e5dbaa4f219c866bc003aa1adbee86164414"
+        "head": "aeb9bd9d292539b8562d0449086606882934e48d8224651710e7fa48f57caac3",
+        "armor": "39bd0b340ddece046df8391896c3852af065c099449f141555d185463cdaf53f",
+        "body": "1478d7eb8683f16b1b1796828fdad580aa16a51a4fe00dbbee77c43dbc74c710"
       }
     },
     "grandmaster": {
@@ -635,11 +635,11 @@
         113
       ],
       "size": null,
-      "sha": "f6aca2a37750ec383e73290dbf791c00530466f115d5c571fd85867eeba4a60b",
+      "sha": "fa52da9e6536160dec2e32f1c5915fb560ea1bda992598f93e52b1748e70bbe6",
       "hashes": {
-        "head": "a51c27f70040832f623dba9405d80a661fe1c1c3349cddb17f274418d46b042d",
-        "armor": "91cb7f4263e9c3eb5191560171ac1054b4fdb7ea15b95c79a3a3b308bfbb7a6f",
-        "body": "a168acaa71a314ed3f32543722681be7b7340b04dd37bb2d584bf2e4ffefb6ee"
+        "head": "6e208a9b1fb0d4bbf0f1ebe5105ce1052ab6fd5f6afe9a48029731a10bcc59ad",
+        "armor": "fa1e80140e63d3c6724cb06455df65c020680733866977c7a8d1f509b06da132",
+        "body": "7ca83afd0628853c46ce85d9c4daaa5b7cdb5d0e830a0c136118709ba446c457"
       }
     },
     "cardinal": {
@@ -660,11 +660,11 @@
         104
       ],
       "size": null,
-      "sha": "79c77aec22b6891c2567d18f18344b4b0ebafc4e0c3fe9c1941faae87cc20c10",
+      "sha": "a8915acd5734e0394fa5298e73bc7db974f46eb674062549a43d7836745d8d50",
       "hashes": {
-        "head": "3aef2c5bb792a0e38b755cda3972bfc893cee92ead4f5e18684dbb0d500b09e8",
-        "armor": "09f85a0380d3d6a42e99496c444c2fac6fcddce2e56e061b199f8bd4cf5e5822",
-        "body": "76b483b84068816fd5d1ac1b8f8c3a48b7a45406041d3fef8ce0e12da7954d20"
+        "head": "9b1968895b628ed196851441b3bcd6b6ed439e9ec67bcb5f96a53c3b1a8daa3a",
+        "armor": "861e258e4b4f17932bd3606c0044ba9aab56186133be0a66ac96e3dea92b62a7",
+        "body": "bc3b0a0157d9d38a887aba1fccbffd21ebc5c3f78baaa0cb0c4b22ed8f9bf2c2"
       }
     },
     "witch_master": {
@@ -685,11 +685,11 @@
         104
       ],
       "size": null,
-      "sha": "1f5b77638a096903e052a0dea7a9a026ddda13cd3a81701beeb588b23d267dae",
+      "sha": "b9e5a430819dfcf827fb247bf5116f8e8127bd20e4fa28d8caed36b7ff5f54b9",
       "hashes": {
-        "head": "f9cefef089b753b2476ec0e205d997c7020ad4761f17680b2723cf26271cd6d7",
-        "armor": "5a5e169f914a8c65e825746d079456e8adc423ca2ab4f49948915f1568d7d6a7",
-        "body": "ab723fda112fff45c1e256525060812dee90d75f121e6e2cc9ff44b3973f6d1c"
+        "head": "2e1e259ad7b714dae12029fdd0ec43e4b6871ce682dd5613ed91f2b521cd25bc",
+        "armor": "c6013c54f92f391b761a7a77aa60674996946678fec58ee83138fece577112f2",
+        "body": "123b0438b2236af55dd29ad851c0438953e669e524fd2b4690db1595c3e41e5b"
       }
     },
     "pale_crusader_oathbringer": {
@@ -710,11 +710,11 @@
         104
       ],
       "size": null,
-      "sha": "1c05807e1773636819559cdf06dcd9444315818c7a5a2bfdd1c3072dcffa673b",
+      "sha": "c6fe53365da3c5a011a982421ecdaf956d2cbf78aa15021ea1556430f0720805",
       "hashes": {
-        "head": "b3384764aedab419cd4e38ce4703bec466896443a2cb49daa8ff10ff66a2e8a7",
-        "armor": "ba7913bb606f366ddbe5c1dd4b8135188286ea1b6aa164ff9a3fd500c8135e7f",
-        "body": "7aab65eaa61b3e9660963b754c2b1c75c174d974e9338bc0f443f82575f7fbf0"
+        "head": "b244108a6b9223a77a6cf094a9b4d774b341984b6e62a532d03bc5bc3ae4d276",
+        "armor": "5b7a7c6733e6067f07d17d09cab1884c989ca848a9ac9f6aa5c9f42a1c893635",
+        "body": "3076b11f9ba975da61eaef602d0615cfe585253b40f89230fd0d673320f50865"
       }
     },
     "pale_crusader_paladin_exemplar": {
@@ -735,11 +735,11 @@
         104
       ],
       "size": null,
-      "sha": "457b57971bc6cac9fe82378fd824363486b1f1b0fd3ca03dc4ba2054d50d2400",
+      "sha": "33ec3bce5013d29f96260e719a55bf2db7a985eb94e3637f230f2d8ec8b82a42",
       "hashes": {
-        "head": "89857a12e7ad5a0338184d1eb76607408fe2aaedac279b717a5b7a8fc7966ef4",
-        "armor": "ab768e4f09cfef75eb61632b818c0b1401b5345bafcdd57b311092d06ee08efe",
-        "body": "9fe4595021185b8d75a10e080f3d0d01ae92b040e2e5d33692d0673a7ce4ed45"
+        "head": "fc94f99b73c64b73aa66e57df3f62934a238be21567d84ba4505980039b36d9b",
+        "armor": "f6a33ac3bc8f46bdd630bd8c6f4c6f063060a884fed05c0fb71c3b77a6b2c3e1",
+        "body": "47962d8d68275b4dd8cfaeb7929263f647eb8b28d069d0a0aceaa92925dd5308"
       }
     },
     "pale_crusader_paladin": {
@@ -760,11 +760,11 @@
         104
       ],
       "size": null,
-      "sha": "b0251f5c4e918381d0c7ec918b5948bf3330878b16de6bdae0cc740843cdf74b",
+      "sha": "94aeff3de0c8555bcd522e4d0c73949306a4db845cfea55c7e847dc5333bd0c6",
       "hashes": {
-        "head": "db8ce3da8aa2d48242099ac1e62dab1226f9534914b7561b8e7b0a1b7523437d",
-        "armor": "aa619a08d5a93f50163ae06cc5ab1d1d86d18d20d302b54ce8b4dcddad2def49",
-        "body": "3497a6c55e9d698973cb52154aaa317af0f7c8e52b6a9b0b4201815f30a83da0"
+        "head": "42a497f83d6d2cfcc275bd4521ed8d7ff9311feb8d18c25d4c8ba69249d77319",
+        "armor": "1e6327111081740de6e4ae9affec730e6328d326fa2e2f66a997f9b63338c8d6",
+        "body": "a7bfae9c5188d9ca270be789d10e146a86843390ac9ea7a246dd39b923b3457d"
       }
     },
     "bounty_hunter_ranged": {
@@ -785,11 +785,11 @@
         104
       ],
       "size": null,
-      "sha": "435f952924f50e9b2b9584f014e72eb6e6cbb4a140c1656cc114a4a3f880a22b",
+      "sha": "3e43bf6836a5f46aeedf18bad0b0c167109cf5e7d6f53ab47f517d3b69d9c1f4",
       "hashes": {
-        "head": "af728a184959162bdb42ce3c2c87a38b7ea444c248e9f6e1f9714b8b19352657",
-        "armor": "ef56bb9cc692c2db8617693898f1f39ee99aff1c1968a1904df0a544efce2ec5",
-        "body": "4f31d5b4bb4e76d1c384cbd49c15d9733fd30fb5bcf55a480f56dab65e9946d1"
+        "head": "9825b202dbeefbe67df24d9fd483835595c46dcae1cd92d360db725c108b2f63",
+        "armor": "0735274d60ba3b682faa46e07ff9ad887664a751b89d382aaa87c2c4ea5f68ec",
+        "body": "462e4ea4e9eef0dfece628b55b11ffe731e5ea044f1cf72b35812d5fb6af84fb"
       }
     },
     "desert_stalker": {
@@ -810,11 +810,11 @@
         104
       ],
       "size": null,
-      "sha": "e2d4331280f7887ad7048a75af154319ffa432e52b8929a16c23b477110cdba1",
+      "sha": "39a47a34278ae27ff27a2a4b6f2fa56a564ae96f191f50fe78b675ec3a046425",
       "hashes": {
-        "head": "36c8c35bba144806bcc60a2028fbf5d94bbc19720569eaefce0f0c4544378f3c",
-        "armor": "7a3055a60b047cd1c83eaf63f566837ea77ee329ea07f8c3ea5637f8b708d544",
-        "body": "b9a57ae0bcf603bd0c8ef4361500c5215307f268cd69dc19611f5d4e48a5e4a4"
+        "head": "661364b90cb32eebf9cf953ee336bc480d33edbfbb9740e9b677ffaaa89123d6",
+        "armor": "821659b00878f741722ce5ce66d5666b214ad5b083f7b859d8e334637957fdc5",
+        "body": "2eaa7620c31119fc53d75e6e3f7d7cb022a4d3f6e18634b233ee56e46a34faac"
       }
     },
     "master_archer": {
@@ -835,11 +835,11 @@
         104
       ],
       "size": null,
-      "sha": "7fc57d90e21260dd84dcd9ea180e9fb8813816aca2a4b323c155b2b2a2a26f77",
+      "sha": "55ac2367f25061f0d552284fec0791d4d757dea8af786a784589d6e25467e17f",
       "hashes": {
-        "head": "0df39ec2fd6dcac0b0c61ab5e77ab48b2a001ea000e78108c968199423dd7dcf",
-        "armor": "58e2fd8916977a751a5bf9750cb7fc024eb04c395f41752eaa97cc0fe2dc8ccf",
-        "body": "a4e7da8b89725eccb88f15bb32939408d096c2d47dc0fdd6a0479388de3f7c04"
+        "head": "1930db81c62501a9633f9356dac469f6ede892cbc3f4cfe309b47755c57b2ef7",
+        "armor": "044f23ff0d171e7d516e38d7efde93fda862e4fb32cd4b89f25c5a6d6b125437",
+        "body": "d176f0e5bd14e3ed3ff29eaec92320c858874f65c438a2c7b3aefbafd40596d6"
       }
     },
     "rf_fencer": {
@@ -860,11 +860,11 @@
         104
       ],
       "size": null,
-      "sha": "2a8de6ab6bea47fbc852a327f5af9825915ad94ee532e82827b3279a475b56fb",
+      "sha": "0ccc2bcae3301b3e1b84ab836fc2d68d4a86f1ed73dfececc12b64554568ea0c",
       "hashes": {
-        "head": "19012c63761d5c0b502f374f60fe45d8837cc0a6bc7bdf8d073e7d33d69ec679",
-        "armor": "74575e7a1b01f3ed9c9df7235cb799dbf7805a00c207a5819bd3e1fc29219668",
-        "body": "80a04a425e36c554345eb63eeaa0ca9bdceba157414655ac76803ed80d7660a6"
+        "head": "02fe23564f88b3ec61268d490b5e077bee40b3ccb462787eb90328eff81a08ab",
+        "armor": "28e8688997bc5ea170cbeac2474b8734655c562aa6837090415eb33ef3b5669c",
+        "body": "232ee560f67b528127d42882d4aef3444b0ed3ead73d0545a7aabacbbcafeab0"
       }
     },
     "rf_marshal": {
@@ -885,11 +885,11 @@
         104
       ],
       "size": null,
-      "sha": "a0c10e039fd1b2dbf2200c5ed799f0e2798207dd4d81f8d87a3fcb2a8a717d61",
+      "sha": "801049c22051a8bc67fa083e32dd013197a36da79443410607991da6e480dc38",
       "hashes": {
-        "head": "1e2c3ee4256f71e8c08294a4261594162d58503361792895f96ea6261ed2d7b2",
-        "armor": "9f1206165ebfe80c084f93febb5072ccbeab0d4d782e9de44d4a6d5a7142cb0f",
-        "body": "b1a930e1973653a14aa295dfd0a370067379a35e6bc17de109f76593641f5f37"
+        "head": "54f51dc722ce1af81bcdd64b15cfd8f504ffd9acd00dc06be93258ca06422b02",
+        "armor": "7a163561cd44c8f3156ee36985f5396fcc85ac326c2f947085c7acff5b678eb9",
+        "body": "f4a1f9147a9514d69e29d6bbc7c50f6d619e2cedb0191a5dfb6df4afe692d8b3"
       }
     },
     "rf_squire": {
@@ -910,11 +910,11 @@
         104
       ],
       "size": null,
-      "sha": "64c3180bee768bac045fe30843bd8af81778bbd128c664d92e8bbd3949c91341",
+      "sha": "9246a0500e8d66658f49fb84c74100e0778321e49d23b657cf0dc612362e7a75",
       "hashes": {
-        "head": "de38b785fe04366144a6bfcda7b1b7dc8380a11ccd350e41665c753f7bdd7a7c",
-        "armor": "1f15586e6b94d77a506eb952262d55f37085b700b31f06625c5e8553472b763a",
-        "body": "a89db486b65e173c539a4236b339c6ce6c834feb5e4369a27b5e25eba74416bf"
+        "head": "9f6c10642b591a8b21fdfc1937db8220e67d3b50153424c9da8bb5f76ad3f75b",
+        "armor": "a5a468e564d782d6c80d4101288dec56600432d5098b8e78a1c783a6a3721fbe",
+        "body": "b2234b1af0b38aa8b820f77e9a775131b0b259e47f3d072a389dc62acbccfd26"
       }
     },
     "rf_draugr_hero": {
@@ -935,11 +935,11 @@
         113
       ],
       "size": null,
-      "sha": "dd254fd91c7e8879122a3b087f326cec095ccd3187cd18f6f1997a225ccc7711",
+      "sha": "857edb64202395bce203d2047e84010ef7ff015baca9c47b8c8eb628244feee1",
       "hashes": {
-        "head": "e741030503f65ed85a531b5e1b6a2d4b62d41efc5ff9188583a24be0bb26a9f3",
-        "armor": "d5a3b482ad260bc280295da129ca6a6652031215615fd3879c4da80ca7be0b8b",
-        "body": "38279bd305b6cc6d0b76d1c771ef596925585c6cc8c2db23d907d90c15a23fbd"
+        "head": "713b86ebde7bce6795f10cb4c08f76a901fc2d9dcd3fe3eca83029f251545af2",
+        "armor": "406924f016223e1f49c12562dc08be7c36f0e9a1ff5eec8b8417fc01ae4625ba",
+        "body": "5779b9616ba9a7e8eb94e6de200c0861f1be44112445bd89d4c4527e5bc26d52"
       }
     },
     "rf_draugr_huskarl": {
@@ -960,11 +960,11 @@
         104
       ],
       "size": null,
-      "sha": "ae936f27d67274eb9ab2bdbc4ef3e51a56759abca2d3a78eeab2469957146de1",
+      "sha": "37fc988cd31eb5e6a85c4801a47ab61efa8bc8ec9be4048b934b2fb50b651d48",
       "hashes": {
-        "head": "a6d09424692d39a4c430527affd2d10c4a73eb8305d2f7c0c224fcd248f6df72",
-        "armor": "19d0ae377ea218362333d5451ddc229ab29e60331ec9e7a4e228b7462d6f0b22",
-        "body": "3c783bbfb8593be717fbf31aef9cfb52350bea69b5d297739d48d24875581da8"
+        "head": "b4a6be4a690c9298b21175f414ad723800d9c70eb0fff90101fef0625ae13761",
+        "armor": "43babca05d199b91cefe4553499157385ed327013577d5f9dc98c83820f7519d",
+        "body": "eaf9cd1894298e50d912b3c1ed203b6267f405dfd208aa2cf36ee7c18f80bc84"
       }
     },
     "rf_draugr_shaman": {
@@ -985,11 +985,11 @@
         104
       ],
       "size": null,
-      "sha": "6acc03272f5edde17acd082891d9880a6e979694ccbd9511b66c8830e957b3c9",
+      "sha": "e3a35dfdb94351773cc94de51e910c34174f7cfa6ed42279196706772d2c35c8",
       "hashes": {
-        "head": "687b40b446879d043c5b822274a17bf30a2d44224d7af25254647fdbe53242fc",
-        "armor": "b9e8d01650fdb8033962bb1386717784f84418db63c78d4f06d3ce923a27cbcb",
-        "body": "50a7a6bb287eef9a9b522c1470a511aa90d18271f11b22caa9233dc439f0c1ba"
+        "head": "021142d2471ceaaca8c8adfa891929a196e023047814cb409a503fc273bea1ac",
+        "armor": "5ffddf2f1e3eee4d2e517204d7d06db5c2fe223c54a87972a798665b6c562862",
+        "body": "d3bd0f58bc887b4433d90da1be304149a8e2f10b5a00a10c20f3ff0326970f95"
       }
     },
     "rf_zombie_hero": {
@@ -1010,11 +1010,11 @@
         113
       ],
       "size": null,
-      "sha": "99716beb86d9217842d0f9450fc6b520eb72666bf2744c47908af84986b08efc",
+      "sha": "7b7795f99a73af19ab5d2c475a29cdcdf1a0e55716cafb8621ca6e0d517aa18c",
       "hashes": {
-        "head": "65d876df2d1afc5a24a9a12e5e2cc14240a44895f09c5fea430905a54c8cd35b",
-        "armor": "efab1fdcdb1ca3a5e42048c4c2c913333938c4cb8f5b8ba0e4f0d2297b632b2e",
-        "body": "d7f6106bfc628b75b981c42c95e468e985a21fc87060c8ea9d5ea20e08936a07"
+        "head": "7f335a54246d11363b2bd26b9d1e3a22c4b28af83e47b3785dc41a8ff3beb5e7",
+        "armor": "7a84532606b69a8fae328cfe8957c0b10a5cd7d7a407feefd49bf536b7dca0d0",
+        "body": "e3a9cc86aef7b908ba636a0e83a6eabdeb675a50633d28c6fdcdcc0e00d6d9de"
       }
     },
     "rr_skeleton_chief": {
@@ -1035,11 +1035,11 @@
         104
       ],
       "size": null,
-      "sha": "a295b901c85c8c6041027d5b2c15a3db133fb4626a2dbf79a6a22eda6487f52b",
+      "sha": "085ed1c26a4f918ed7384f4b2509372b443c85956e6bd06aa7476b2ddd8249af",
       "hashes": {
-        "head": "7a994c5884a2b5c1822a0f949c21238af9df5f18b8bbe02034429e143e61f201",
-        "armor": "11cd95603b8f535c57fabfa136154721e530fa75ade310bbf6ba44464b955833",
-        "body": "a6180f7235c8854dd14c9cceef37da601ba974cf24d4303f48e0432b84646ab5"
+        "head": "6e4b31e9810ab721338114a77b96dfdd062860c81f89c5b2fe10e114c2deab86",
+        "armor": "5648752beab473e5a7db1fbfcad41aff1fdd15402650e092c6bd91b1be09d0b1",
+        "body": "b20ca852a7a664edca84df44bd2c8d78a6447eae0272ecd2ce11c3b192cb8633"
       }
     },
     "rr_skeleton_executioner": {
@@ -1060,11 +1060,11 @@
         104
       ],
       "size": null,
-      "sha": "2b0254616a1dd5f8d17b56d947b8576b9c1ed6c711814e70dc4ab0bd789a95c1",
+      "sha": "8f9230d6866c508a5337c690176e8ee6f4fa9a919f88348768fea78ef8d942f0",
       "hashes": {
-        "head": "05a06e258efa21b98e4e9f88c4130b6232b00746ca19b93ac9652ff7665dac72",
-        "armor": "0ea9fb68ae8ba07604e7d7a746599ca34c9a08138905c879e44e193895bad9f6",
-        "body": "2725672e10e1a403e0591154aed9108c8b4968b86046599a3f6fa1aa5b22368d"
+        "head": "69ba1075443cd5c8dc2dd03029038ac2c98e16cbddbdb79e0bc0979a9691c5a6",
+        "armor": "cce22820a855d3a15f07fb2c7301717f912e9780187bf39f8fcee8a64302dd67",
+        "body": "fe690a27652d9c156f70a2f6d265bf9fd8c719cfd58a5003714bc33ee3793bce"
       }
     },
     "rf_skeleton_centurion": {
@@ -1085,11 +1085,11 @@
         104
       ],
       "size": null,
-      "sha": "cd607e2800dbcd1971ac9485ecc67347d08b18a85e97b87b2ffb6cf51e0bef73",
+      "sha": "a23736de2b49d97ac127f92c8515021e7ca076e5e179198466816e477fb6f00c",
       "hashes": {
-        "head": "79f0fdd8cc461765bac93c00bfb5d27c180ab5386bbe69d04d4424dace50aab0",
-        "armor": "7016dafadf95175534de546da1b25297bc96f6cf25f23c5707d16967a44ee381",
-        "body": "34161e46fd50c9197d342a2620cd57d7cd8d662af6f1184184184b869ce41b08"
+        "head": "03cac504786b84f643db5c449e2477076c6f9ee6f6642e253b2f94f2370d25bb",
+        "armor": "1d09456009ba7c76c3f6e188e361a4e3d694777df0b2719aab9abf87e4dc3920",
+        "body": "f42c07cbcf1aa230e661aeaa862162d4e41cb1e3cadb7b358d7a7079471909c7"
       }
     },
     "rf_skeleton_legatus": {
@@ -1110,11 +1110,11 @@
         104
       ],
       "size": null,
-      "sha": "8f3a29d6f38519d3f049087b58c841194bf02fd2df9b06c43dfe1e3ae6199e46",
+      "sha": "518d8606391c094d664f890e9d49abe1cead4612f747be08038b8aaedd6c8fb6",
       "hashes": {
-        "head": "badb6c427c650b4b92f51e4f128ef583ba0b4c65e3cbce1db11558dc2a285845",
-        "armor": "1f5050ede41458c1bdccebe0eebbd4451456346ac93021b5f3dc478751e6b17a",
-        "body": "30f11027c0360147169024b419194ba5820990355bfe3ffe19a204c0a40ef924"
+        "head": "dd5a91f6a42e8707ab4b60b092dbcfa19a38dbdf091eeef3f1181d6204f5bb48",
+        "armor": "c267f46d91f169aa261130043a85396082981e602784b295db9931198a993107",
+        "body": "1ca430a35ad6ff1ad0b1d55fceb2525cf7f47807dec8b90b08dc6c98477ee0de"
       }
     },
     "rr_skeleton_archer": {
@@ -1135,11 +1135,11 @@
         104
       ],
       "size": null,
-      "sha": "1f139e8014372a5a7b83d6d6a6c545d081c599242857a6b466714ba5571c2bab",
+      "sha": "6dabf09077aee44b85f48c3e5580144211f1d5bf041b7547eaedb5411ea5bf81",
       "hashes": {
-        "head": "518537822d3d27cc003a4609adb35d6e1fabb32834c2e525082f01a9f0af7506",
-        "armor": "6df63aebd3c472b5e07cba2c2a1eb2fc8c636c6f55e11b512dc4ff01751749e0",
-        "body": "5cd57b355796739e6e6d7553f07c92d0cc658f82b69c92636fd3baa4120b9c6f"
+        "head": "e855424f9830fb0f45ac182420c7636ad7f63409f11b1c6eba65775c9a0e0b19",
+        "armor": "9c8dec5721cc46c4ec826b86cb9b9f4301084ebf3a721fb56354c8a6f50c0ff8",
+        "body": "b07519fa458251e0a36b15239ff9fde33bd03d337f4426d0d9268d766d82c357"
       }
     },
     "rr_skeleton_ash": {
@@ -1160,11 +1160,11 @@
         104
       ],
       "size": null,
-      "sha": "4f367ae308f77f9f95676c6f73847db9deb85b8c0bd3db77f78db7077dc67dbe",
+      "sha": "74dfde0390a5f1d6b51f243c57086fd9e72d44f9d31c4a2be60d20abf0053844",
       "hashes": {
-        "head": "40f30c4bfab419357d1630b1c21a92230486b5ff708eae1b60479ef26df1b9fe",
-        "armor": "41a1757e5aaacc7a2d4a26390b1b71d86452b790205292c327ea286cfdf78bd0",
-        "body": "d46affdb08a92288f346ee060389857309582b51689881a5ec5db1f1c9ca723a"
+        "head": "c93779389a841105d5d256a1cfe9f4ca577bc624a7a1517d996fea53a6869e62",
+        "armor": "e7f5e047d5e538fbee8c58c065ee2142ed281695a19de122850b8ebce4d7889b",
+        "body": "ece11d6c580fc46f4581dc7cd53383ac760a35ab1638f3066eff7926690f51df"
       }
     },
     "orc_wyvern_rider": {
@@ -1185,11 +1185,11 @@
         112
       ],
       "size": null,
-      "sha": "06c64b4d008223e4e6bc5993aa970ce6d8883a40c7d2cd9a0b8b0ebd028ad610",
+      "sha": "e82be3a0f36c12a0f2915a9494cfa2a23e154199e8236ac54d12917bf847dca7",
       "hashes": {
-        "head": "e55a584ce62294770c071e6b8f3fe36d7a219c2d2dd2a043aeabae79ec66dc9e",
-        "armor": "b6268b7f20b75842217a544422821c241501cd47710e560d3703bb5fafd01ab9",
-        "body": "00275c055d6909017138f27d07e2b6a7ecee703e0df41d3ba633095eb444981d"
+        "head": "00546cc7a69e576acaaf61d41f1ee162b7a7e58ed49b052258aa8bf81871363d",
+        "armor": "daf0f9a0ceccecb187d9d874316f29ac53529722c3ca7ef0ee6b96dc1676373e",
+        "body": "684963f183d64f897f33288bfdf03a8f8399b3bd2ed68a18bef321bb6db1228b"
       }
     },
     "noble_gryphon_knight": {
@@ -1210,11 +1210,11 @@
         104
       ],
       "size": null,
-      "sha": "7030add126d7d96a7f3a956fb1ba602ca39d95a2f429cf8191c0a8ee3273be7f",
+      "sha": "d97c3c15b951347e6dcc263a3b94482c0536c807e4eb237b0c24a134bca74c5e",
       "hashes": {
-        "head": "e92650a16556704395ea41c5b21219182afbe44a5de7934f6055f8bf21bb65b7",
-        "armor": "855f1963b09a0ea143afc8a3285d8146a4fb42c797b97f3b70b3489217a76f0b",
-        "body": "8246f5d30eb7b56b813a1038dc337bbc4d0c420c73d200ccd7b75b700b1f6f3d"
+        "head": "119880a2e20653957099d8f0cccfdabc1dd81536c282203e9eb985955fd21f2b",
+        "armor": "a981f4211b73dc87de6c41ccebcde61e30251128908d4cdfc7142e4976e17d1d",
+        "body": "4b230ea40811a34d494a4e3a1a089d0cd6b74c6a2ca2a82099ea6b7b6fd6d629"
       }
     },
     "pegasus": {
@@ -1223,7 +1223,32 @@
       "kind": "mount",
       "box": [
         17,
-        11,
+        10,
+        459,
+        484
+      ],
+      "components": 1,
+      "world": [
+        -71,
+        85,
+        141,
+        145
+      ],
+      "size": 7,
+      "sha": "e3814b951e9a4202e813aacbd8abc26ec7ee9d5648ae219601b653e8e6c9ad72",
+      "hashes": {
+        "front": "cc38626d24c46fe9b2503a5b7d58058d7d3a7d980bac3a1a888ea48781a634a5",
+        "saddle": "f497e1ba6d65965d58a4a0c504b9bdb540c0ff6d6a2b2e25d768532db861ac1f",
+        "back": "d1721c7df4f106539d22a33f94f312a3a14fd93965453537e4875f61b7767b7d"
+      }
+    },
+    "royal_pegasus": {
+      "sheet": "wings",
+      "cell": 1,
+      "kind": "mount",
+      "box": [
+        530,
+        10,
         459,
         483
       ],
@@ -1235,21 +1260,21 @@
         145
       ],
       "size": 7,
-      "sha": "acbc9fb6449a628271bdc2c924fb337b2e9bf97532e788793fc332bdcca51db6",
+      "sha": "b7245b340524ae9d009d762914dcb451aaecad7cf57072052d4c97abc6a75ed6",
       "hashes": {
-        "front": "8377d5176899ca16d9e0713c752fac66496c65eaec3276bff61e3f9b448c38fa",
-        "saddle": "89e7440de0afd61b48aaaee75b4e1fc8de527d30a74bf38643219b6766f31d18",
-        "back": "3fa487649f0af8bb25700208f859168f63222054ff48d897666d97de87b64714"
+        "front": "f387f203e15d831a63bfe9a5c377e6334a18d7170b3e7667b3f2791090b96e67",
+        "saddle": "3264665eecb878abb9dd3af6a11e036d5bd30a9cdea81a58c7a6b02edab03bc8",
+        "back": "0546e70e3cb2419545fd03de0bafc22612a41b6ad4e32d0b0d5c4afde3b86752"
       }
     },
-    "royal_pegasus": {
+    "sanctum_pegasus": {
       "sheet": "wings",
-      "cell": 1,
+      "cell": 2,
       "kind": "mount",
       "box": [
-        530,
+        1043,
         10,
-        460,
+        459,
         483
       ],
       "components": 1,
@@ -1260,36 +1285,11 @@
         145
       ],
       "size": 7,
-      "sha": "30cdced3a20e756001f623549a3bf4354dcc36125650c55c46c1f65e95abc182",
+      "sha": "897ca487126f3762dd95635e1336cf8878644a7dccdc20edc53ed655d2571dc2",
       "hashes": {
-        "front": "69bfc212b1e3904e12d6b3ff3bba03ef9b9639d6fee446fdf2855f2446f01561",
-        "saddle": "2d79a9198530d374db066c28893c08248bf1d14273af59b351729b7e8234dba5",
-        "back": "7549047402141df0d932ec88374afedbead64f619696bb14a4c87c8dbfa4f93e"
-      }
-    },
-    "sanctum_pegasus": {
-      "sheet": "wings",
-      "cell": 2,
-      "kind": "mount",
-      "box": [
-        1043,
-        11,
-        460,
-        482
-      ],
-      "components": 1,
-      "world": [
-        -71,
-        85,
-        141,
-        145
-      ],
-      "size": 7,
-      "sha": "a845f959d54a787ae220f5eb61b4d30f34ae18592dd12d73bc26d69a23d80f39",
-      "hashes": {
-        "front": "b912de926d031f64a4214684e1ca00ec6986fe439c798311dfc5089f00589e86",
-        "saddle": "575ad10ec5fcc5d769948796be382532f87340253f583b73a3815a17afead9df",
-        "back": "0168851de347e00c6c916db6a87bb3fb9cc84fffe942ce45c5dea26d2d461c19"
+        "front": "2dd8f85592819c758dcced258f0f1eeaf9c28eaec931c1a57293d625d2a9179d",
+        "saddle": "07287dc6165bc7c1314a0130a249cbba028bc4bc355f85a30dfd5818307a3a5e",
+        "back": "a901f2b77f573905aca460ee3b66d1e3070dfe3ad0350e75db85d6e4493931a5"
       }
     },
     "undead_pegasus": {
@@ -1310,11 +1310,11 @@
         145
       ],
       "size": 7,
-      "sha": "454ea1fb6150a05b540f306383959b7082879641a72684a469383438ced8244f",
+      "sha": "faa79ab6c495d2dd1b55b53575efc929843b0343225b6a4ab6cd100d4bb9499a",
       "hashes": {
-        "front": "51dc3303d4d3932c38b460c0569145d60566ea4072a08f23f951e3cab256f3cc",
-        "saddle": "18d5f8c9f7ccf3860f9c579a366705e8777be77375a696d6a0f1eae8678df800",
-        "back": "3e7b0d4c2440a8be767a49d7f0823e0e3ab61995deb410111121c65ce2dab00f"
+        "front": "5b5c46f67d6a2690a44da07bb968799df2a3db82595e2d374d3d32e8ba721469",
+        "saddle": "9b3719206037f7e3ce57e926b952f146b93f65865ffd357fd06714a6e0a14855",
+        "back": "7976ae2db98cab1e1954b2027a250488574db25e02c6c8955ce921ceaea9462d"
       }
     },
     "bone_pegasus": {
@@ -1325,7 +1325,7 @@
         529,
         525,
         457,
-        481
+        482
       ],
       "components": 1,
       "world": [
@@ -1335,11 +1335,11 @@
         145
       ],
       "size": 7,
-      "sha": "5436a9b9cb9d3a46f7d94d6eabc3966e5275d4e40de184964d30fc39bf26270c",
+      "sha": "b03a7f7e13f50026abb460eb98e5316efc9c9f78a449b53ad8b4844a5b951990",
       "hashes": {
-        "front": "e6cc4abc237d6cddce751f62f7eb1e82f1a5cc51a18cc98d73d67b5a018925bd",
-        "saddle": "b88f34eec1c6c94296ebb641900bba1dc071b7a94fc665c58a3b73d49186e4f7",
-        "back": "8883188c4a2e156fcfbe2ae43d1f790144e3882406b1009196999b3e832cfc6b"
+        "front": "0f929a825ad0e3d81357b3273f55ea564ac5f404197ce444d6ed35122e2b8088",
+        "saddle": "a1d53bec1934c06171e5e8adca22960cb04cfe75cd38d6e2c910398ae13d934e",
+        "back": "0fd5641d8e4c6b0020c22e2c0f62223ed5d6e31123a163efbeb81a75c7cf1206"
       }
     },
     "tamed_gryphon": {
@@ -1347,9 +1347,9 @@
       "cell": 5,
       "kind": "mount",
       "box": [
-        1040,
-        527,
-        481,
+        992,
+        526,
+        529,
         480
       ],
       "components": 1,
@@ -1360,11 +1360,11 @@
         161
       ],
       "size": 9,
-      "sha": "185e11632848572db543310c0d735eae8c8df24e9742a57d5c2363d6b42ea7b7",
+      "sha": "3ac5a5ac9b79cbe86bcdd645ce367853ac7985b1ea04b2690c3d33b39ffbd82f",
       "hashes": {
-        "front": "374a5077f5f9f513d23d3ac1ff2fd70555e31749f36a5fed534a5e2d79d309f2",
-        "saddle": "51af89c7381470aa51d4567be3d51b1f75133ac4f476ab2efebe458a950dfb20",
-        "back": "cd57e69134afb196d89415b6668081c2e3b52d4c05d775ba973ececef13d8235"
+        "front": "85be3947c6935d3ac1661216af4b3f3cba4873cbe537de6e2d0218251240783d",
+        "saddle": "afac99858d7025cc5dc37394f5e4856f58ca44fd1f42fadc523bb529e4d710dd",
+        "back": "ed66acdcf3c84d2db55157a68c9866ed9f38c3043cbd2c6cc4d3cfa630e66767"
       }
     },
     "sanctum_gryphon": {
@@ -1372,10 +1372,10 @@
       "cell": 0,
       "kind": "mount",
       "box": [
-        57,
+        21,
         11,
-        441,
-        486
+        479,
+        482
       ],
       "components": 1,
       "world": [
@@ -1385,11 +1385,11 @@
         161
       ],
       "size": 9,
-      "sha": "5fff73d89f1b863f9e862209d5d82650177055a93706772a960ef03d67cd461f",
+      "sha": "cb0d0a86eecdfdaf619dc082ca69dd32ba80c619425e05526b80a0c9c37c9f66",
       "hashes": {
-        "front": "99e16911e854707403ac85beffd34b6f317020a1a99a3847b99f3c54ada32e88",
-        "saddle": "a16548741a15195c33aa951e66ec479eccdb70c7b3b4e30ac904838698ccb27d",
-        "back": "bb53429804e0b2e6c13fe66a4b31c8b04255c5ad65f1b6463c5c0a913d50fd94"
+        "front": "60a7737226b70059abfb1dd31440c008df5a58cfe4a527b221295fd7eccae3a7",
+        "saddle": "ab67c78d48463678ead25d71ae379558a629666e5ccf16b6a2948a6b00cd9e9e",
+        "back": "f5faebcc5aeb03b3b9328e0c7bdd784812f7d5356ba6214ce9e74467b2cd19c3"
       }
     },
     "undead_gryphon": {
@@ -1397,10 +1397,10 @@
       "cell": 1,
       "kind": "mount",
       "box": [
-        542,
+        506,
         11,
-        452,
-        487
+        489,
+        484
       ],
       "components": 1,
       "world": [
@@ -1410,11 +1410,11 @@
         161
       ],
       "size": 9,
-      "sha": "cb87ec25947133154a8a03625b72846a33bd83ef425290a3ec2401e0cf9d43fb",
+      "sha": "9b9fff1641354c79a9651ce350343e9928a176462be4329c1972db8c23621ed9",
       "hashes": {
-        "front": "6b014f4b171e043d43391c88471956a802e2a01f149366d878bb2ac6268d623e",
-        "saddle": "7dbcea45a6e6768e093c02f62df273c514e5d12c614f731d3b74befd5d1c2cb5",
-        "back": "1b68b699a0afb9a33c7b33669bd131b80da081cc81d04f1081dea7987364a419"
+        "front": "f24619f32b9626f8f62a0ab6aff64da8f0b93aad083a09fa614a49953bff26da",
+        "saddle": "529b3e5dbf6c5eb35bbc053294193619304ad9cebe9fca4f55c37bd9c1790c11",
+        "back": "0259d7912635e3cc8318a3e7afc98524c7adc1004479631f49edaa9091d68403"
       }
     },
     "dread_gryphon": {
@@ -1422,10 +1422,10 @@
       "cell": 2,
       "kind": "mount",
       "box": [
-        1031,
+        1009,
         11,
-        447,
-        487
+        471,
+        485
       ],
       "components": 1,
       "world": [
@@ -1435,11 +1435,11 @@
         161
       ],
       "size": 9,
-      "sha": "e701abd648f6d76b6701b7ea773d29011bd5403ca7729ffa554dc965952217b3",
+      "sha": "ec220de76ef7c952856967d6979975be17f1db79e69d2a3f65f39abd9fb3eb95",
       "hashes": {
-        "front": "d78a780e1c258a48bc316e274e68564460eceacff737b5954a21bef01b5bd22c",
-        "saddle": "21440445fe37c4ec73ba27903309364be3f58d0cdb64868d0098bf92fb82286f",
-        "back": "3659ef53c2d6ecbd47b6a8d387109eadac659d8ee7bc23ac4c81d86e3e4ccf6f"
+        "front": "8464f86634fb012bb7cce012933a5ec2f4970ddc39893ae13d74a8d08cc49207",
+        "saddle": "ed3e7f22001ed749ff37f5e363ae41476a2462ab7915ea622f7949f80ca3d133",
+        "back": "bf7b5dd89ae9977b7933ae64113e2cd854738d02405ea1ab8395a891316a6857"
       }
     },
     "cave_bat": {
@@ -1449,32 +1449,7 @@
       "box": [
         40,
         522,
-        470,
-        488
-      ],
-      "components": 1,
-      "world": [
-        -62,
-        61,
-        123,
-        121
-      ],
-      "size": 5,
-      "sha": "88147af8aa4025b05c3d9c5d66da0a5077e385a5e0bbf6af3bde9e013efe8e6c",
-      "hashes": {
-        "front": "65a9a919306fcff7f5cb41817da3122ac09b45c4fd96c2e89ec5007ca61ae63c",
-        "saddle": "9202669fc836c277d7e52300083fff37a79d2ce5c472414b5ee93038ff8286ad",
-        "back": "1bd101617ffb47204c2a812254db7290f4ee1c6081ae29e798667bd7bb5d1e9a"
-      }
-    },
-    "sky_hunter_bat": {
-      "sheet": "griffins",
-      "cell": 4,
-      "kind": "mount",
-      "box": [
-        530,
-        523,
-        464,
+        471,
         487
       ],
       "components": 1,
@@ -1485,11 +1460,36 @@
         121
       ],
       "size": 5,
-      "sha": "440a106639a244dc7362ed92553ff16597ec8afbba71f1d9bb8fb8f42790a4d6",
+      "sha": "19fa4d41e3d7610c8df6b82b9d25848961c284aba812bfcbfb2facdbaade8b39",
       "hashes": {
-        "front": "de940a24b616f510bf419e564aca982615178e48a1866315fe1e454a76788451",
-        "saddle": "0e044acdd75014291b6f77dbcc700284190ff6288fd06a1d9a6bdc9287458bc2",
-        "back": "ca9b9cdd7ad614a38001ee60b00d816e794f9cfd36bc3ea7aaed973b153dd4f5"
+        "front": "616a1b000e4bc858f8e61c4f3b1abbcd63365dba81db79c67374928b316871f2",
+        "saddle": "08ba2491d4e6f49dbf71c200c25b4ba7a2c1494ab3fa0b1b76c62b96f7e98156",
+        "back": "1663670264b7363232531fff4e2da11c776187295e0e0bc278e7c3dec8760ea0"
+      }
+    },
+    "sky_hunter_bat": {
+      "sheet": "griffins",
+      "cell": 4,
+      "kind": "mount",
+      "box": [
+        529,
+        522,
+        466,
+        487
+      ],
+      "components": 1,
+      "world": [
+        -62,
+        61,
+        123,
+        121
+      ],
+      "size": 5,
+      "sha": "ea09497e6edc10e5819f1a6090c10da6418ba71f560ce50e9f0ee78a0d6a1c71",
+      "hashes": {
+        "front": "508d1014ed75ef5585196974baefcddb85210dd9bdd2436d5803d7c07f478b81",
+        "saddle": "28eabd968e231cbd6bfa79fe2831f981edde8b5c8f71e5e047f39e779b869ec1",
+        "back": "95b2467fcf3a7a628f4ea43ab2c834213b21880a603c0d1e91784a0665f2bf4e"
       }
     },
     "vampiric_bat_mount": {
@@ -1497,9 +1497,9 @@
       "cell": 5,
       "kind": "mount",
       "box": [
-        1020,
+        1019,
         522,
-        475,
+        478,
         488
       ],
       "components": 1,
@@ -1510,11 +1510,11 @@
         121
       ],
       "size": 5,
-      "sha": "267b2319dcb6dce245b58834018df42beb796647a5cc1703bd1000e2267465aa",
+      "sha": "b09f484d8eb22c79ff358fc374609487043d60ed49e4c5f50f39cd0e9074df27",
       "hashes": {
-        "front": "63d49a88932ce93916479ac3cdf3145264c5127d7c8bb20655ae479dec7f785d",
-        "saddle": "1ff7701f82ac2c25e3358d90c65f3161a31278bfb8a23c2371a299c4bfb71a51",
-        "back": "70aec560d5c98c97b488ed360aa467f8d9b6f4ce873868225d630989e9e352ff"
+        "front": "14dc1248489d9c2e0043c288ef2bf0be574b516042d27200a30984713fa11f08",
+        "saddle": "2aa5031b6de2ed3a363f86b272166e802c992a77e6eb2d12bc27e1d27418e8c6",
+        "back": "b6ea96027bed2be246b7a556e2b6a61632784758fb6e92c72b5bf354217e885c"
       }
     },
     "desert_eagle": {
@@ -1535,11 +1535,11 @@
         145
       ],
       "size": 7,
-      "sha": "4f0320f8b058d058cc196563732e7ec1a5fcd6ced4fe7cc5f6847072fe7feae8",
+      "sha": "88debe22addd1f312754be2b548f3f8bc9bc00f9f58c3c226b2fbf86d79ff292",
       "hashes": {
-        "front": "e1ed9a408977ca064514b31a26e52fa8c69b5e316c5c0bfead87a9a0b842a308",
-        "saddle": "86701a677fe1869f7f27c56d54db922431dd59d7d31566bd0021ed9aa86ff28e",
-        "back": "7dbc275ea4da37f8ef2951edcb6c1ef57968fd700558f88e7aba29aeae31ba31"
+        "front": "314e57478507e2e625da5c740265da3093cd0103a632987b48b19716bffd62ea",
+        "saddle": "9c5a4d870506511bb5e388daf540ae9aee5d47f7676f890ff133abaf4262130e",
+        "back": "40e0210426988c91e6db3152bb53cad72b86c41171db8e2786761f9b4e4e1f85"
       }
     },
     "tamed_eagle": {
@@ -1560,11 +1560,11 @@
         145
       ],
       "size": 7,
-      "sha": "939a84682ac456810abceb286341d78d09c834b7b6adc4997c4e80dd4858ab75",
+      "sha": "0744030d5456e0fb6d2758eb6fda36a07c01dcb95e18dbecf266ef26068a259b",
       "hashes": {
-        "front": "b36ceee2b500aa44430822149b67404e40aaf129c07952d6fbeff49ab8b00e78",
-        "saddle": "a489a543af8190fd1f124a2f6fe443f90a3919600c3a99a84a0c448b2867dda1",
-        "back": "67f3cb782d37f30c23c28b729fb9cf18f198aba2e902bfdc3820aecc4b6d7875"
+        "front": "e689dc11926000891c21e6a29e9772e41d3a986387dae4a3025d7d2737e57fbe",
+        "saddle": "4a8ef10263c10f7aac31ddfd51dc01a425fcf45973d6fb0110e5fd0c56947192",
+        "back": "8f3165c08307fcf6d46a5e18ebdaeb4847eec5d5ecad916f53e7364cc32ca8b9"
       }
     },
     "frost_eagle_mount": {
@@ -1585,11 +1585,11 @@
         145
       ],
       "size": 7,
-      "sha": "89289fdff51358d72ab7c4aceca5ff497bcb3c7804271e52a070be861092eb7d",
+      "sha": "87548df8f51f7e9effc008ee12c87da08e4fbde038707e9a99f094799be376e7",
       "hashes": {
-        "front": "3ea6e627408f6af9e4f0671a9eea93da805fb2fe1829bb3f150dbf400ea09084",
-        "saddle": "f7611f6e4bc671b6b63e8de6eae281094231e20eab53e4159579b6ea3d0d04f4",
-        "back": "54178e3f5b74f6485bb49e2922fe0c7f16a715d41d5b0e432659a2cc024be5a0"
+        "front": "09fbc830b1ef7570fd671aae6a6a9bccc1bfd84753012a827fb89a3c4fe55f7c",
+        "saddle": "98710e9fd1f36cfd4d39f0cb003f4eeb2af93ae8f6b3afa0b56ba6a41e1e5330",
+        "back": "03c72155a9114947c5789ff453bb65b66e9493068064b925807a2a07e4b0f4fa"
       }
     },
     "golden_eagle": {
@@ -1610,11 +1610,11 @@
         145
       ],
       "size": 7,
-      "sha": "6d64d26981914f1211cd7945ae85152c05cc67cb3642e0808d5edb09181577b8",
+      "sha": "8f7d016fa8e4a78a0ad5486c931ea475db4415fa75bc46a989afdaba1d01fe18",
       "hashes": {
-        "front": "84795f1fdc1029af9fce2e298e65663d43af91334d5ed15ec611e668fcc5ac70",
-        "saddle": "08263d966ef585b0d50af1e86a0986ef1aeb18e2cdec16393191a8800a941787",
-        "back": "a3971575cf813ebda1489fbee72ea5ae6a360d03f33fed3a4060c0d070720bd4"
+        "front": "d8c5a755537389f5303a822b780ec757eda4d6a9be0c46d474dc16b24d642490",
+        "saddle": "9d91ed659747407f4ebc39d8f330e5f3b879d5fa58a87b1b7b9db48d346909d0",
+        "back": "fe8a3e3c5acf9677ee4e3544ef9233f5724a032d67f4ff79d240487d3f50735c"
       }
     },
     "undead_eagle": {
@@ -1635,11 +1635,11 @@
         145
       ],
       "size": 7,
-      "sha": "9d32870a4caf1c0720576ac75fca86690296383dee6ebc8639ecfb8ea4027835",
+      "sha": "9af19cce76e5e2c7bf98b221f1f911743e21d23bfaabd308348dffde180e3156",
       "hashes": {
-        "front": "2bb347421ea3c41e7e2dc4d187d0ebc7e293e97b11b089188ce45061ce240efe",
-        "saddle": "4398f45237e8122a4e34b295adc51ffd8a6837466ba2bdb4d0c0cf34353b5b7e",
-        "back": "32ae0e31794f7c5142672cc8a8f9315a3200d2ab1b13cff4f3a8c9a3b2aaca9a"
+        "front": "36c6f3617dd02defd110b83a8098dda6d055edf60ab8feeb9521ee3b560ef395",
+        "saddle": "4ee895d6a6ed387e948631f18337f77b7b4010ba4b2eaf770de599d9bd7017cc",
+        "back": "a49357bfad021b98a8b3f1fdfce488f505f990259685f7681ba2705cabafb1f3"
       }
     },
     "bone_eagle": {
@@ -1660,11 +1660,11 @@
         145
       ],
       "size": 7,
-      "sha": "81bfecbe7cbb60e4de2b23cd1e1dac7f2cde535a9fecf004a1840902b055779d",
+      "sha": "4cefcc6febbb0c56997b7ad6ceedec8943025ff588d8522809e31da9714cfbb8",
       "hashes": {
-        "front": "262ad73bcf3320dc37fb810a7f48565ef99f40e93f7955ea503d336056ea8f8a",
-        "saddle": "be02bdb36ffde8680f146fe8e068e185b726a3641aebd14da698b179acc5c2c5",
-        "back": "1b73c89c6cbfb816b555d7ff4f3fe42c2975f5ead25d998fc26f8cafbbcde071"
+        "front": "4a4838d22aa8c61e5592e096535119d89ae980cb3ecc1c4fa0fec3622bea477e",
+        "saddle": "926963f61adee05ff94dd91e96a3222680ba7b1e10bda225121dddf2f205bcd3",
+        "back": "0afc591b27fc03f6acada427e3e056c5933b7f03e6a40331a7176bd9ef1619f3"
       }
     },
     "wyvern_young": {
@@ -1672,9 +1672,34 @@
       "cell": 0,
       "kind": "mount",
       "box": [
-        46,
-        6,
-        421,
+        41,
+        7,
+        422,
+        475
+      ],
+      "components": 1,
+      "world": [
+        -71,
+        85,
+        141,
+        145
+      ],
+      "size": 7,
+      "sha": "d9d423e20721f4b2a9411071aba84fbcc29699a9bd90169747c35f957d5609d2",
+      "hashes": {
+        "front": "0c316020c459a37fb19bf9218c1861b6d550743107f161762ba0f9994410dc46",
+        "saddle": "bb341b5fad167c920fd0c388053aab076016bb57ab4a8863f269e3e8908c905f",
+        "back": "899d3c244c95ac6914de65ba6bb9185b9a3d025cc4ec63d2953151fc3fea542b"
+      }
+    },
+    "undead_wyvern_young": {
+      "sheet": "dragons",
+      "cell": 1,
+      "kind": "mount",
+      "box": [
+        530,
+        5,
+        435,
         480
       ],
       "components": 1,
@@ -1685,36 +1710,11 @@
         145
       ],
       "size": 7,
-      "sha": "fe00a93ed914d30727c3ec5e15542ce31840a16c45968a0acfba18700b42ce5d",
+      "sha": "09c787547818cf46bc03408db555230a088a45de6559ead4e56e8999d264eb23",
       "hashes": {
-        "front": "9f2d8eed6113c27973033eded94b4b90e13d2a2c927665c0467bacb29849f35a",
-        "saddle": "23e942a517a0dbc8c12221a15c8e88f6c6492a974e185261e5de633c19a52b30",
-        "back": "9ca591ee4604a7f5d5d7b312e19f1abaf0e3f7ff33242c840dda8537bf1244e9"
-      }
-    },
-    "undead_wyvern_young": {
-      "sheet": "dragons",
-      "cell": 1,
-      "kind": "mount",
-      "box": [
-        533,
-        6,
-        430,
-        481
-      ],
-      "components": 1,
-      "world": [
-        -71,
-        85,
-        141,
-        145
-      ],
-      "size": 7,
-      "sha": "74c7f5aff671aa41660484058f764af226181ebf9c87927b0219e787af6dbe4f",
-      "hashes": {
-        "front": "d1cf21c8f31d24a1f87381d1c8c79d40d34b3a07e9d6af9244bc865fed6f6d97",
-        "saddle": "6b249e89dc3630d1b8d43916ed554cd8285d13928e6a50338e92da06df47cd6c",
-        "back": "4430bd8a467a92af7aee2c60de63b044c308f2e59737b1b8c615dadf080c8ef6"
+        "front": "3236666d26e094b85cf2bca1093b09d2f6d8c119ef6fa44ed300af044d46165f",
+        "saddle": "f85b152c265a1f6f125ff84512eb22a640051b647cbc78a74b5249a593e243e0",
+        "back": "f6fcd507ce7e3d5a97c637419b872ad27f8e734569f80a04504bb94632140b0f"
       }
     },
     "undead_wyvern": {
@@ -1722,10 +1722,10 @@
       "cell": 2,
       "kind": "mount",
       "box": [
-        1036,
+        1035,
         6,
-        445,
-        483
+        446,
+        480
       ],
       "components": 1,
       "world": [
@@ -1735,11 +1735,11 @@
         161
       ],
       "size": 9,
-      "sha": "5efb779ef584df31f9c1d0c274aa280eee2b13cd89a93ab1d55233c00792c031",
+      "sha": "48b1100185eb121cca0e2575fae0e8ef620b70de7968e8f16bf4379f9bde440d",
       "hashes": {
-        "front": "c662349efce118f3a8fe583fa520b49bf5bb526d49857d42b54f156e88c2f527",
-        "saddle": "0c2179a0769711b883289cee2754414e9b471b5e63f74d2139e277d9d1d3bce3",
-        "back": "047127b7316135d14658411853301fa94cae2d8e095cf4b8bb0c69d3ff0dba5e"
+        "front": "fbf6375c10356f21dca9836b15e5d77a64d008c49e7fefd2f36b522053944916",
+        "saddle": "5831310567f8a40fa187c9fcf48916a7985aece4d515263de44073a37b00d525",
+        "back": "86babada4b09236c866917a1defa79d9ace1d299e7268d0aa90039620ec4f44b"
       }
     },
     "nether_bone_wyvern": {
@@ -1747,9 +1747,9 @@
       "cell": 3,
       "kind": "mount",
       "box": [
-        42,
-        511,
-        418,
+        30,
+        508,
+        433,
         493
       ],
       "components": 1,
@@ -1760,11 +1760,11 @@
         161
       ],
       "size": 9,
-      "sha": "0231690a87469e834f568fdedbd22d315f8c5e5e2bd6f59de72433c5857fb6f3",
+      "sha": "0c859d462364a9450ff75a48674d0ba1e9cfad244f78c70ac6b6558d0113cb86",
       "hashes": {
-        "front": "22606fa23fcdc483756907b97cd06f968aa567ff0401e6353bed5f8852f60049",
-        "saddle": "505e7c7905dbc0497e0c37bf7c6b2f613083a449e565c6d1dda6c692b5a4cd0a",
-        "back": "9b602afcc87b71cf0288d32241e7330f71a7e59ff8be0414285bc3b857a9bd1c"
+        "front": "fe1e0c6154c6090011ec2d87d6e92c0a700986169c7a2081118c91ed8f67b762",
+        "saddle": "51e82921306f84c2f9bef90f5d69149e1b52d0650b98c25fb5d833dbdf4644de",
+        "back": "751bbd985ebd23c29abf132c7f17bb97500e2f4aa44099b227b9427613ce7ce9"
       }
     },
     "bone_dragon": {
@@ -1772,10 +1772,10 @@
       "cell": 4,
       "kind": "mount",
       "box": [
-        520,
-        493,
-        458,
-        514
+        511,
+        494,
+        469,
+        510
       ],
       "components": 1,
       "world": [
@@ -1785,11 +1785,11 @@
         161
       ],
       "size": 11,
-      "sha": "14e1a90ba6c0a3a4211b60aecf9e0131f52eaf18d028ceb15cc758c323292ca9",
+      "sha": "90ce9477b6baf6580f70c4dbe8b1732ad1511255b0efb6281c96d008df9190e3",
       "hashes": {
-        "front": "c520f89b5dd0b47c0d9682e9a7bbc565077bc89791c63c17ff16b9d1ce7d744e",
-        "saddle": "883f22f0640b923d512062331fdc71bab31bec3a16c3c1b9fc1688b80f1bc57d",
-        "back": "6a471d5bb1198c7e822c31a5c9fea9007bc19f6b88dfdd55bb1d6813ae0fab3b"
+        "front": "3f1fe8e9ee90a83525e33d102c65a124540315d71e88a01eed982e89a7d49e9f",
+        "saddle": "f115a358291badc5453c2d78c4edd3bf426f489df12bd581a8b46f75265614c1",
+        "back": "9d1ee9526b46360bff97e5d2e895b585aa61b5ebb018cf68f869e937994c8de0"
       }
     },
     "ash_vulture": {
@@ -1797,10 +1797,10 @@
       "cell": 5,
       "kind": "mount",
       "box": [
-        1040,
-        508,
-        453,
-        499
+        1036,
+        507,
+        462,
+        497
       ],
       "components": 1,
       "world": [
@@ -1810,11 +1810,11 @@
         123
       ],
       "size": 5,
-      "sha": "1fd60b1421fe0cd5bda3044c434e04ac8f3ca7a98593a18662a7610bba6fae7c",
+      "sha": "8bfdcd879adc70187bebb5c6c12d7f3dc2965e4a79a850d82b54bcf08640d517",
       "hashes": {
-        "front": "f972991f4b177e501e63b48dcd908f535093d62850ecc5d741b3790bffe0bdff",
-        "saddle": "91d2eadc95d94edcf608ab2ee033ad2511da80350e79cd32a5fab0dd64171725",
-        "back": "8a99b33035ff3a844fa003194164f9e8fa6bdf469e808adb00ee3b6a0f8fd670"
+        "front": "e0a9029405ca72434f5c88422acd2681621e7e8078ef2b84671b33937bc499ce",
+        "saddle": "111890dfc207513cb1ba387f8c278dea10de8d220716ae0f076035827bbded50",
+        "back": "9e6eba2197ee1eb06fa7803313afd656c50085553c54777826c02eaaa8718eea"
       }
     },
     "carrion_vulture": {
@@ -1835,11 +1835,11 @@
         123
       ],
       "size": 5,
-      "sha": "2f8b692e547128231721138b8e7e87b8e0617b3973d7544d45bc15feada140e3",
+      "sha": "12985621de308e48f723e3388c1a026d9b30cc3e5c6139b592c2f8b89cfc9e42",
       "hashes": {
-        "front": "49cfab1ed57c0b76c992e624fd82959d316c29e4ebcc0af3488243561f80167c",
-        "saddle": "d25914afdc4ffde93be7a6315c3991dd46277fe12e88360bedef1143d94ef61f",
-        "back": "3fd3d15008536e055f3b2ab62dd7f9dd67688e014c8b66594c7c29196b33af76"
+        "front": "97da8e46520b45b06fab3937db734ceaf40db8230cad6f52d6e43542ce088a0a",
+        "saddle": "be7c77dfdb1e26f7a10e0296ea5a17a85ac6d352b074bf74bf838bf6748476fe",
+        "back": "983bf3ed1d0e973152bc96ee2954c779d3b55f051bf9f44e2a0014a220fbe6d6"
       }
     },
     "giant_spider": {
@@ -1860,11 +1860,11 @@
         130
       ],
       "size": 7,
-      "sha": "bddd7f19f6a08969cb4926c21de52dd8b36121aa1c5a404d0beb2660e7592a03",
+      "sha": "029fc98de52d77411dd340a0d1f6bf8fd9158b1cd47e80fc9e28329089b7b994",
       "hashes": {
-        "front": "fb1961a2777a8dedc65e7fa1bb4f1bd280144d0b195274a0f73f684001975507",
-        "saddle": "4e8768c183749ba97d53e9f247482b5fb3cd542da57353e3b8a3dc968f026171",
-        "back": "8334df5aafc51038122c01932e37a56f28b2778db6ab095ba16386a691271dd4"
+        "front": "af578da002731c331a0ab78f582e9f1ce61b53054a43c64cb4632c4307a43b4a",
+        "saddle": "b4a74f82f8d9052c691be451e0594c3975eaee27fa7fa3166a822b98722b78e0",
+        "back": "37f3d8c854738d2862f6b338872222c288c60afa92f5db21a818042a927c2f7d"
       }
     },
     "undead_giant_spider": {
@@ -1885,11 +1885,11 @@
         130
       ],
       "size": 7,
-      "sha": "2ae33897206676b2dab20d62ba1ebb4ef191b6e4bc95cf8c746773ae62a4302c",
+      "sha": "8c83b974964d9c7d2f4300c8106c005903d5c340e3d0749edc393d0c441f8e89",
       "hashes": {
-        "front": "1f37bbcf9f93edc3b5da6d3587b185174ae40adc144a54c3d93d28788bbf9644",
-        "saddle": "319f5556a738c0328f837bf603fb181f25567b5978d65334002a1d85567339ae",
-        "back": "52f676d27d7ce270429c04a9732d5945dd4d93b715e61e7cbc1a8b61e525631c"
+        "front": "8a15deaf25db04dd4282ae5e5bb26a5de856980eae833797ec5838339be31e8b",
+        "saddle": "58bcb9c93015e9b5136a9f1282162fe5ebe9aa01a2d5c58e6afee45d58902255",
+        "back": "001d837aa8f88f512fc619888ddce1e689851bb71f04f29109dd89fe6b1a8fcb"
       }
     },
     "wild_giant_spider": {
@@ -1910,9 +1910,9 @@
         134
       ],
       "size": null,
-      "sha": "e77d57ced9b3131b067f43e525b79962a645f3d5ef1ed1f073c9987317751d49",
+      "sha": "5a0a44a4efe6a6c31187f1129eab2edf63cc86fcf7e6abe27becedc1060c74fc",
       "hashes": {
-        "body": "e77d57ced9b3131b067f43e525b79962a645f3d5ef1ed1f073c9987317751d49"
+        "body": "5a0a44a4efe6a6c31187f1129eab2edf63cc86fcf7e6abe27becedc1060c74fc"
       }
     },
     "fh_temporary_bat": {
@@ -1933,9 +1933,9 @@
         109
       ],
       "size": null,
-      "sha": "e6b4b6cd6d5c299f4636e11db94772ec703421c7f1c10db8911b202dfe93de59",
+      "sha": "b83c338de52fa68ebfbb2e06a884903161e5e3961b90b5351c82c9f5dfdd488b",
       "hashes": {
-        "body": "e6b4b6cd6d5c299f4636e11db94772ec703421c7f1c10db8911b202dfe93de59"
+        "body": "b83c338de52fa68ebfbb2e06a884903161e5e3961b90b5351c82c9f5dfdd488b"
       }
     },
     "bp_flamewing_wyvern_boss_p2": {
@@ -1956,9 +1956,9 @@
         160
       ],
       "size": null,
-      "sha": "6518a6c1aa6a75c5910dcd8d3dc80673f37e69d044485d200646c24f0c50a5b4",
+      "sha": "1966e599b21c8957288cd49c494ce6d108a2208e70eaddf6562f1e3895d4bd68",
       "hashes": {
-        "body": "6518a6c1aa6a75c5910dcd8d3dc80673f37e69d044485d200646c24f0c50a5b4"
+        "body": "1966e599b21c8957288cd49c494ce6d108a2208e70eaddf6562f1e3895d4bd68"
       }
     },
     "wild_wyvern_young": {
@@ -1966,22 +1966,22 @@
       "cell": 0,
       "kind": "beast",
       "box": [
-        20,
-        11,
-        452,
-        477
+        30,
+        12,
+        444,
+        475
       ],
       "components": 1,
       "world": [
-        -70,
+        -78,
         79,
-        139,
+        147,
         138
       ],
       "size": null,
-      "sha": "83f8339868701d6249331b68491ac3051349f19eefd4427c1acd667a30b60cf7",
+      "sha": "fcc2a5995525e12a17f77f46907c474f18086443da4e7e81a528ee62d7ed3cb5",
       "hashes": {
-        "body": "83f8339868701d6249331b68491ac3051349f19eefd4427c1acd667a30b60cf7"
+        "body": "fcc2a5995525e12a17f77f46907c474f18086443da4e7e81a528ee62d7ed3cb5"
       }
     },
     "wild_wyvern": {
@@ -1990,21 +1990,21 @@
       "kind": "beast",
       "box": [
         516,
-        8,
-        457,
-        480
+        9,
+        460,
+        477
       ],
       "components": 1,
       "world": [
-        -79,
+        -88,
         99,
-        157,
+        165,
         158
       ],
       "size": null,
-      "sha": "fc2a89f268a9a6a42e3f0ac79b30608bab1f67313da5759e737b365ce9429922",
+      "sha": "dde580f39b3405e9501af69d6718231fda4534a9bdd69b7df0fb3575f593b372",
       "hashes": {
-        "body": "fc2a89f268a9a6a42e3f0ac79b30608bab1f67313da5759e737b365ce9429922"
+        "body": "dde580f39b3405e9501af69d6718231fda4534a9bdd69b7df0fb3575f593b372"
       }
     },
     "bp_flamewing_wyvern_boss": {
@@ -2012,22 +2012,22 @@
       "cell": 2,
       "kind": "beast",
       "box": [
-        1022,
+        1018,
         9,
-        473,
-        479
+        475,
+        478
       ],
       "components": 1,
       "world": [
-        -83,
-        101,
-        165,
-        160
+        -89,
+        99,
+        170,
+        158
       ],
       "size": null,
-      "sha": "0f261140608968d4b1dedd298be837a56003494dbe0db0df6ba8a9410324382c",
+      "sha": "5a882a6996f5d3debad3967210e1eab9b63ddc89ab39c36525c399d2fc19cf1c",
       "hashes": {
-        "body": "0f261140608968d4b1dedd298be837a56003494dbe0db0df6ba8a9410324382c"
+        "body": "5a882a6996f5d3debad3967210e1eab9b63ddc89ab39c36525c399d2fc19cf1c"
       }
     },
     "wild_gryphon": {
@@ -2035,22 +2035,22 @@
       "cell": 3,
       "kind": "beast",
       "box": [
-        20,
+        13,
         500,
-        479,
-        514
+        491,
+        496
       ],
       "components": 1,
       "world": [
-        -78,
+        -84,
         92,
-        156,
+        162,
         151
       ],
       "size": null,
-      "sha": "b6e7fbeb02879690a86ece32dffff33494be725ae0d32f2909869289dd9c7559",
+      "sha": "c9f6c27e8a759eab69cf16117a7adcb723516170ae4d55309e9bfa8f7bed6e0f",
       "hashes": {
-        "body": "b6e7fbeb02879690a86ece32dffff33494be725ae0d32f2909869289dd9c7559"
+        "body": "c9f6c27e8a759eab69cf16117a7adcb723516170ae4d55309e9bfa8f7bed6e0f"
       }
     },
     "wild_eagle": {
@@ -2059,9 +2059,9 @@
       "kind": "beast",
       "box": [
         531,
-        503,
+        502,
         475,
-        496
+        495
       ],
       "components": 1,
       "world": [
@@ -2071,9 +2071,9 @@
         133
       ],
       "size": null,
-      "sha": "72bf2b418fb76700b19a5a141bbb5fc5beb4302a2fddb2bf70ddb295b3966e05",
+      "sha": "f5ba3db3f6f0eddfa5a769e4c80a3a70318e4c4b9a3dc7c463cd90f139125b30",
       "hashes": {
-        "body": "72bf2b418fb76700b19a5a141bbb5fc5beb4302a2fddb2bf70ddb295b3966e05"
+        "body": "f5ba3db3f6f0eddfa5a769e4c80a3a70318e4c4b9a3dc7c463cd90f139125b30"
       }
     },
     "frost_eagle": {
@@ -2081,10 +2081,10 @@
       "cell": 5,
       "kind": "beast",
       "box": [
-        1040,
-        503,
-        477,
-        496
+        1039,
+        502,
+        479,
+        495
       ],
       "components": 1,
       "world": [
@@ -2094,9 +2094,9 @@
         136
       ],
       "size": null,
-      "sha": "483b41c6157e7e26252451cd2674ece9f744cc09d6318a4063d597a029ea590d",
+      "sha": "93e6e81f131ad1e7a446a838e8e954a6407bc9c4454576706be9c413f349998e",
       "hashes": {
-        "body": "483b41c6157e7e26252451cd2674ece9f744cc09d6318a4063d597a029ea590d"
+        "body": "93e6e81f131ad1e7a446a838e8e954a6407bc9c4454576706be9c413f349998e"
       }
     },
     "bp_ash_vulture": {
@@ -2117,9 +2117,9 @@
         126
       ],
       "size": null,
-      "sha": "6c66c1d53213188d8d7f5de95e3e7183e8d994fe3b0f5c33406bee394c78c922",
+      "sha": "4c9313d3dd8c4c7132d06aa991ee86fb7fff6e17287d667887b1316d36d17b43",
       "hashes": {
-        "body": "6c66c1d53213188d8d7f5de95e3e7183e8d994fe3b0f5c33406bee394c78c922"
+        "body": "4c9313d3dd8c4c7132d06aa991ee86fb7fff6e17287d667887b1316d36d17b43"
       }
     },
     "vampiric_bat": {
@@ -2140,9 +2140,9 @@
         116
       ],
       "size": null,
-      "sha": "a0a04a0a5331d823f42d933a38c32a2fbb8e8bb3e9d731f2a8e896c40bebf6cd",
+      "sha": "9a0f83b05767ca94fae94faa5b7b88a53274a08b485f11c21e0c6ecfc7db490c",
       "hashes": {
-        "body": "a0a04a0a5331d823f42d933a38c32a2fbb8e8bb3e9d731f2a8e896c40bebf6cd"
+        "body": "9a0f83b05767ca94fae94faa5b7b88a53274a08b485f11c21e0c6ecfc7db490c"
       }
     },
     "bp_gargoyle": {
@@ -2163,9 +2163,9 @@
         135
       ],
       "size": null,
-      "sha": "bb4e8e6b16d7b5998059d70788eadf7189769990578e6460982726e40fcddd4b",
+      "sha": "f784ad04e89ea79ac0dc89f7c33b5af573ea9e3d85381f448769c84fa8fe6161",
       "hashes": {
-        "body": "bb4e8e6b16d7b5998059d70788eadf7189769990578e6460982726e40fcddd4b"
+        "body": "f784ad04e89ea79ac0dc89f7c33b5af573ea9e3d85381f448769c84fa8fe6161"
       }
     },
     "pale_barrow_crows": {
@@ -2186,9 +2186,9 @@
         101
       ],
       "size": null,
-      "sha": "e03c4b6d229eaf906e83720b8f22a786b32019cfb2459685c3a765ecfc098594",
+      "sha": "0c4d381dab13513de8675ed66cf806892409ec182de0b24feb3afdd621b10184",
       "hashes": {
-        "body": "e03c4b6d229eaf906e83720b8f22a786b32019cfb2459685c3a765ecfc098594"
+        "body": "0c4d381dab13513de8675ed66cf806892409ec182de0b24feb3afdd621b10184"
       }
     },
     "rf_draugr_frost_raven": {
@@ -2209,9 +2209,9 @@
         111
       ],
       "size": null,
-      "sha": "a705a0e8af6004e6fb2ffc79f011b52df49c7daf40b2d4c2feb3295a71d6af82",
+      "sha": "8c5a61f0186be473d13d2f495fc7624ba95ff7179d620e304bde16a4479f7aff",
       "hashes": {
-        "body": "a705a0e8af6004e6fb2ffc79f011b52df49c7daf40b2d4c2feb3295a71d6af82"
+        "body": "8c5a61f0186be473d13d2f495fc7624ba95ff7179d620e304bde16a4479f7aff"
       }
     },
     "undead_spider": {
@@ -2232,9 +2232,9 @@
         134
       ],
       "size": null,
-      "sha": "4934f24e3d9c547c73de63bb087f9fac994b8e0bebaac47f9459deef31f6d591",
+      "sha": "ea8c0dd3bc62c1ee2a2d7fe95ae449367b906ac90a57e04df617149b9c05dc36",
       "hashes": {
-        "body": "4934f24e3d9c547c73de63bb087f9fac994b8e0bebaac47f9459deef31f6d591"
+        "body": "ea8c0dd3bc62c1ee2a2d7fe95ae449367b906ac90a57e04df617149b9c05dc36"
       }
     }
   },
@@ -2875,6 +2875,728 @@
       "mount": null
     }
   },
+  "shade": {
+    "noble_pegasus_scout": {
+      "samples": 21651,
+      "shadowPixels": 12570,
+      "shadowIn": 561257.8830000027,
+      "shadowOut": 446526.2113999997,
+      "litPixels": 1293,
+      "litDiffMax": 0
+    },
+    "noble_pegasus_knight": {
+      "samples": 23230,
+      "shadowPixels": 11316,
+      "shadowIn": 522694.0660000027,
+      "shadowOut": 417076.2049999999,
+      "litPixels": 2918,
+      "litDiffMax": 0
+    },
+    "noble_aerie_commander_boss": {
+      "samples": 27937,
+      "shadowPixels": 13466,
+      "shadowIn": 595331.9534000021,
+      "shadowOut": 473750.9502000009,
+      "litPixels": 2274,
+      "litDiffMax": 0
+    },
+    "pale_siege_rf_man_at_arms": {
+      "samples": 21990,
+      "shadowPixels": 11869,
+      "shadowIn": 557201.5178000011,
+      "shadowOut": 446313.0062000018,
+      "litPixels": 865,
+      "litDiffMax": 0
+    },
+    "knight": {
+      "samples": 21905,
+      "shadowPixels": 11105,
+      "shadowIn": 533003.6258000016,
+      "shadowOut": 428030.13780000265,
+      "litPixels": 981,
+      "litDiffMax": 0
+    },
+    "rf_knight_anointed": {
+      "samples": 21489,
+      "shadowPixels": 6096,
+      "shadowIn": 297514.5247999993,
+      "shadowOut": 239148.7753999987,
+      "litPixels": 4953,
+      "litDiffMax": 0
+    },
+    "southern_eagle_archer": {
+      "samples": 22223,
+      "shadowPixels": 10092,
+      "shadowIn": 458048.2814000033,
+      "shadowOut": 365593.7868000045,
+      "litPixels": 2187,
+      "litDiffMax": 0
+    },
+    "southern_vizier_general_boss": {
+      "samples": 25788,
+      "shadowPixels": 9276,
+      "shadowIn": 427575.09119999723,
+      "shadowOut": 341414.35099999845,
+      "litPixels": 2615,
+      "litDiffMax": 0
+    },
+    "southern_golden_eagle_captain_boss": {
+      "samples": 22847,
+      "shadowPixels": 10694,
+      "shadowIn": 494041.74940000067,
+      "shadowOut": 394995.15399999695,
+      "litPixels": 1416,
+      "litDiffMax": 0
+    },
+    "nomad_archer": {
+      "samples": 23050,
+      "shadowPixels": 8598,
+      "shadowIn": 407268.2716000019,
+      "shadowOut": 326317.87820000236,
+      "litPixels": 4388,
+      "litDiffMax": 0
+    },
+    "rr_nomad_desert_hawk": {
+      "samples": 22281,
+      "shadowPixels": 10513,
+      "shadowIn": 465124.8370000024,
+      "shadowOut": 370285.7921999987,
+      "litPixels": 511,
+      "litDiffMax": 0
+    },
+    "rr_nomad_sand_stalker": {
+      "samples": 23045,
+      "shadowPixels": 11545,
+      "shadowIn": 498735.2355999984,
+      "shadowOut": 396170.4304000021,
+      "litPixels": 724,
+      "litDiffMax": 0
+    },
+    "goblin_bat_rider": {
+      "samples": 21105,
+      "shadowPixels": 10953,
+      "shadowIn": 515005.85939999635,
+      "shadowOut": 411985.5014000003,
+      "litPixels": 674,
+      "litDiffMax": 0
+    },
+    "goblin_sky_hunter": {
+      "samples": 19935,
+      "shadowPixels": 11197,
+      "shadowIn": 501591.77559999307,
+      "shadowOut": 399886.73939999833,
+      "litPixels": 683,
+      "litDiffMax": 0
+    },
+    "goblin_infantry_sapper": {
+      "samples": 21109,
+      "shadowPixels": 11425,
+      "shadowIn": 542869.174599993,
+      "shadowOut": 435215.1967999968,
+      "litPixels": 674,
+      "litDiffMax": 0
+    },
+    "goblin_king_boss": {
+      "samples": 23726,
+      "shadowPixels": 9887,
+      "shadowIn": 458933.1491999992,
+      "shadowOut": 366769.76680000074,
+      "litPixels": 2916,
+      "litDiffMax": 0
+    },
+    "goblin_arch_shaman_boss": {
+      "samples": 23782,
+      "shadowPixels": 11101,
+      "shadowIn": 500061.7335999977,
+      "shadowOut": 398583.4422000009,
+      "litPixels": 2586,
+      "litDiffMax": 0
+    },
+    "goblin_marshal_boss": {
+      "samples": 23903,
+      "shadowPixels": 11169,
+      "shadowIn": 499819.84219999856,
+      "shadowOut": 398765.17460000084,
+      "litPixels": 1341,
+      "litDiffMax": 0
+    },
+    "goblin_bat_tamer": {
+      "samples": 20474,
+      "shadowPixels": 8570,
+      "shadowIn": 402673.08380000194,
+      "shadowOut": 322754.78520000074,
+      "litPixels": 2012,
+      "litDiffMax": 0
+    },
+    "goblin_poisoner": {
+      "samples": 20291,
+      "shadowPixels": 10027,
+      "shadowIn": 452443.9294000014,
+      "shadowOut": 361192.0269999983,
+      "litPixels": 428,
+      "litDiffMax": 0
+    },
+    "goblin_beast_scout": {
+      "samples": 20676,
+      "shadowPixels": 9560,
+      "shadowIn": 437258.2435999996,
+      "shadowOut": 349257.89740000013,
+      "litPixels": 1647,
+      "litDiffMax": 0
+    },
+    "goblin_shaman": {
+      "samples": 21302,
+      "shadowPixels": 12030,
+      "shadowIn": 551068.1128000008,
+      "shadowOut": 439995.50920000096,
+      "litPixels": 1476,
+      "litDiffMax": 0
+    },
+    "orc_shaman": {
+      "samples": 30143,
+      "shadowPixels": 13417,
+      "shadowIn": 631264.8867999999,
+      "shadowOut": 505567.8226000053,
+      "litPixels": 2908,
+      "litDiffMax": 0
+    },
+    "orc_sky_raider": {
+      "samples": 28650,
+      "shadowPixels": 11606,
+      "shadowIn": 522060.5020000001,
+      "shadowOut": 416966.1418000002,
+      "litPixels": 873,
+      "litDiffMax": 0
+    },
+    "grandmaster": {
+      "samples": 25786,
+      "shadowPixels": 8297,
+      "shadowIn": 375250.72340000025,
+      "shadowOut": 299405.4724000013,
+      "litPixels": 5111,
+      "litDiffMax": 0
+    },
+    "cardinal": {
+      "samples": 20798,
+      "shadowPixels": 10877,
+      "shadowIn": 483006.34279999946,
+      "shadowOut": 383516.94979999977,
+      "litPixels": 1708,
+      "litDiffMax": 0
+    },
+    "witch_master": {
+      "samples": 22323,
+      "shadowPixels": 13101,
+      "shadowIn": 554553.4698000002,
+      "shadowOut": 439375.27919999906,
+      "litPixels": 835,
+      "litDiffMax": 0
+    },
+    "pale_crusader_oathbringer": {
+      "samples": 23491,
+      "shadowPixels": 9212,
+      "shadowIn": 412852.037999999,
+      "shadowOut": 328899.5119999967,
+      "litPixels": 3676,
+      "litDiffMax": 0
+    },
+    "pale_crusader_paladin_exemplar": {
+      "samples": 23315,
+      "shadowPixels": 5140,
+      "shadowIn": 228895.29500000016,
+      "shadowOut": 182432.5096000029,
+      "litPixels": 5448,
+      "litDiffMax": 0
+    },
+    "pale_crusader_paladin": {
+      "samples": 21621,
+      "shadowPixels": 6344,
+      "shadowIn": 276415.16179999965,
+      "shadowOut": 220119.8416000057,
+      "litPixels": 5899,
+      "litDiffMax": 0
+    },
+    "bounty_hunter_ranged": {
+      "samples": 22881,
+      "shadowPixels": 14210,
+      "shadowIn": 636770.3416000076,
+      "shadowOut": 507535.8653999971,
+      "litPixels": 310,
+      "litDiffMax": 0
+    },
+    "desert_stalker": {
+      "samples": 22818,
+      "shadowPixels": 8800,
+      "shadowIn": 404189.3320000001,
+      "shadowOut": 323136.0808000011,
+      "litPixels": 2362,
+      "litDiffMax": 0
+    },
+    "master_archer": {
+      "samples": 23897,
+      "shadowPixels": 12321,
+      "shadowIn": 559520.8912000001,
+      "shadowOut": 446448.78940000257,
+      "litPixels": 284,
+      "litDiffMax": 0
+    },
+    "rf_fencer": {
+      "samples": 23272,
+      "shadowPixels": 12421,
+      "shadowIn": 589812.8970000033,
+      "shadowOut": 471804.4530000036,
+      "litPixels": 2720,
+      "litDiffMax": 0
+    },
+    "rf_marshal": {
+      "samples": 22580,
+      "shadowPixels": 7686,
+      "shadowIn": 353260.76599999965,
+      "shadowOut": 283036.8604000005,
+      "litPixels": 2378,
+      "litDiffMax": 0
+    },
+    "rf_squire": {
+      "samples": 21188,
+      "shadowPixels": 11312,
+      "shadowIn": 556652.2292000005,
+      "shadowOut": 448059.00079999946,
+      "litPixels": 750,
+      "litDiffMax": 0
+    },
+    "rf_draugr_hero": {
+      "samples": 26512,
+      "shadowPixels": 11213,
+      "shadowIn": 523695.09799999674,
+      "shadowOut": 419291.97679999995,
+      "litPixels": 1573,
+      "litDiffMax": 0
+    },
+    "rf_draugr_huskarl": {
+      "samples": 22408,
+      "shadowPixels": 10914,
+      "shadowIn": 501582.5464000012,
+      "shadowOut": 401591.57380000176,
+      "litPixels": 323,
+      "litDiffMax": 0
+    },
+    "rf_draugr_shaman": {
+      "samples": 24195,
+      "shadowPixels": 13421,
+      "shadowIn": 600875.849600001,
+      "shadowOut": 479290.40380000585,
+      "litPixels": 1289,
+      "litDiffMax": 0
+    },
+    "rf_zombie_hero": {
+      "samples": 27186,
+      "shadowPixels": 12018,
+      "shadowIn": 548881.8632000025,
+      "shadowOut": 439385.0792000015,
+      "litPixels": 1132,
+      "litDiffMax": 0
+    },
+    "rr_skeleton_chief": {
+      "samples": 24308,
+      "shadowPixels": 7788,
+      "shadowIn": 372912.08379999717,
+      "shadowOut": 299446.7760000002,
+      "litPixels": 3595,
+      "litDiffMax": 0
+    },
+    "rr_skeleton_executioner": {
+      "samples": 24578,
+      "shadowPixels": 11646,
+      "shadowIn": 503393.4102000001,
+      "shadowOut": 400747.27539999975,
+      "litPixels": 539,
+      "litDiffMax": 0
+    },
+    "rf_skeleton_centurion": {
+      "samples": 22797,
+      "shadowPixels": 13404,
+      "shadowIn": 573072.4986000023,
+      "shadowOut": 454297.70840000064,
+      "litPixels": 747,
+      "litDiffMax": 0
+    },
+    "rf_skeleton_legatus": {
+      "samples": 22596,
+      "shadowPixels": 13417,
+      "shadowIn": 546499.1522000004,
+      "shadowOut": 431592.7516000025,
+      "litPixels": 711,
+      "litDiffMax": 0
+    },
+    "rr_skeleton_archer": {
+      "samples": 22828,
+      "shadowPixels": 7381,
+      "shadowIn": 329260.63040000113,
+      "shadowOut": 262309.3479999986,
+      "litPixels": 3792,
+      "litDiffMax": 0
+    },
+    "rr_skeleton_ash": {
+      "samples": 22576,
+      "shadowPixels": 10154,
+      "shadowIn": 448607.64099999866,
+      "shadowOut": 357718.8203999976,
+      "litPixels": 664,
+      "litDiffMax": 0
+    },
+    "orc_wyvern_rider": {
+      "samples": 28095,
+      "shadowPixels": 11459,
+      "shadowIn": 499916.67839999497,
+      "shadowOut": 398358.4712000004,
+      "litPixels": 1501,
+      "litDiffMax": 0
+    },
+    "noble_gryphon_knight": {
+      "samples": 22872,
+      "shadowPixels": 12348,
+      "shadowIn": 557198.2231999977,
+      "shadowOut": 444301.80039999884,
+      "litPixels": 1666,
+      "litDiffMax": 0
+    },
+    "pegasus": {
+      "samples": 55080,
+      "shadowPixels": 22950,
+      "shadowIn": 1084283.1683999961,
+      "shadowOut": 868074.8358000065,
+      "litPixels": 9305,
+      "litDiffMax": 0
+    },
+    "royal_pegasus": {
+      "samples": 56625,
+      "shadowPixels": 9234,
+      "shadowIn": 462956.1500000003,
+      "shadowOut": 373481.7354000014,
+      "litPixels": 22571,
+      "litDiffMax": 0
+    },
+    "sanctum_pegasus": {
+      "samples": 56540,
+      "shadowPixels": 10450,
+      "shadowIn": 503770.947600001,
+      "shadowOut": 403390.55700000114,
+      "litPixels": 22285,
+      "litDiffMax": 0
+    },
+    "undead_pegasus": {
+      "samples": 53501,
+      "shadowPixels": 19184,
+      "shadowIn": 861244.3148000031,
+      "shadowOut": 686572.5812000008,
+      "litPixels": 9362,
+      "litDiffMax": 0
+    },
+    "bone_pegasus": {
+      "samples": 53903,
+      "shadowPixels": 16321,
+      "shadowIn": 707100.8220000024,
+      "shadowOut": 562199.862199998,
+      "litPixels": 17173,
+      "litDiffMax": 0
+    },
+    "tamed_gryphon": {
+      "samples": 64961,
+      "shadowPixels": 13150,
+      "shadowIn": 667206.4504000033,
+      "shadowOut": 537838.6478000013,
+      "litPixels": 25407,
+      "litDiffMax": 0
+    },
+    "sanctum_gryphon": {
+      "samples": 60068,
+      "shadowPixels": 14194,
+      "shadowIn": 695267.828199994,
+      "shadowOut": 558394.2748000011,
+      "litPixels": 23480,
+      "litDiffMax": 0
+    },
+    "undead_gryphon": {
+      "samples": 60437,
+      "shadowPixels": 24451,
+      "shadowIn": 1080932.9242000047,
+      "shadowOut": 860235.7373999994,
+      "litPixels": 9985,
+      "litDiffMax": 0
+    },
+    "dread_gryphon": {
+      "samples": 62406,
+      "shadowPixels": 30877,
+      "shadowIn": 1302746.1837999783,
+      "shadowOut": 1033229.2399999914,
+      "litPixels": 3788,
+      "litDiffMax": 0
+    },
+    "cave_bat": {
+      "samples": 39974,
+      "shadowPixels": 17380,
+      "shadowIn": 836495.7239999941,
+      "shadowOut": 670400.8363999998,
+      "litPixels": 1516,
+      "litDiffMax": 0
+    },
+    "sky_hunter_bat": {
+      "samples": 39500,
+      "shadowPixels": 16423,
+      "shadowIn": 763617.3005999957,
+      "shadowOut": 611291.0671999892,
+      "litPixels": 3008,
+      "litDiffMax": 0
+    },
+    "vampiric_bat_mount": {
+      "samples": 39857,
+      "shadowPixels": 23398,
+      "shadowIn": 1047245.0421999932,
+      "shadowOut": 834046.6790000047,
+      "litPixels": 479,
+      "litDiffMax": 0
+    },
+    "desert_eagle": {
+      "samples": 51958,
+      "shadowPixels": 17719,
+      "shadowIn": 864577.5052000048,
+      "shadowOut": 693204.1956000009,
+      "litPixels": 13356,
+      "litDiffMax": 0
+    },
+    "tamed_eagle": {
+      "samples": 51412,
+      "shadowPixels": 24774,
+      "shadowIn": 1097985.3588000135,
+      "shadowOut": 872598.8231999903,
+      "litPixels": 6226,
+      "litDiffMax": 0
+    },
+    "frost_eagle_mount": {
+      "samples": 50996,
+      "shadowPixels": 11897,
+      "shadowIn": 589347.8486000089,
+      "shadowOut": 472689.4076000119,
+      "litPixels": 18438,
+      "litDiffMax": 0
+    },
+    "golden_eagle": {
+      "samples": 51932,
+      "shadowPixels": 24530,
+      "shadowIn": 1097859.1151999847,
+      "shadowOut": 874201.0031999889,
+      "litPixels": 5468,
+      "litDiffMax": 0
+    },
+    "undead_eagle": {
+      "samples": 52118,
+      "shadowPixels": 21532,
+      "shadowIn": 962185.0920000036,
+      "shadowOut": 766223.9773999874,
+      "litPixels": 6632,
+      "litDiffMax": 0
+    },
+    "bone_eagle": {
+      "samples": 50113,
+      "shadowPixels": 19975,
+      "shadowIn": 841356.0084000027,
+      "shadowOut": 667394.2073999955,
+      "litPixels": 7936,
+      "litDiffMax": 0
+    },
+    "wyvern_young": {
+      "samples": 52639,
+      "shadowPixels": 19801,
+      "shadowIn": 845183.0054000005,
+      "shadowOut": 671294.1931999966,
+      "litPixels": 7782,
+      "litDiffMax": 0
+    },
+    "undead_wyvern_young": {
+      "samples": 52413,
+      "shadowPixels": 18765,
+      "shadowIn": 802919.6120000014,
+      "shadowOut": 637508.6408000023,
+      "litPixels": 7699,
+      "litDiffMax": 0
+    },
+    "undead_wyvern": {
+      "samples": 65804,
+      "shadowPixels": 22501,
+      "shadowIn": 967222.866199996,
+      "shadowOut": 768958.6207999912,
+      "litPixels": 9986,
+      "litDiffMax": 0
+    },
+    "nether_bone_wyvern": {
+      "samples": 63063,
+      "shadowPixels": 19853,
+      "shadowIn": 867114.2898000008,
+      "shadowOut": 690060.0885999982,
+      "litPixels": 13813,
+      "litDiffMax": 0
+    },
+    "bone_dragon": {
+      "samples": 68736,
+      "shadowPixels": 23602,
+      "shadowIn": 1041369.5232000046,
+      "shadowOut": 829260.0394000029,
+      "litPixels": 12689,
+      "litDiffMax": 0
+    },
+    "ash_vulture": {
+      "samples": 37432,
+      "shadowPixels": 13228,
+      "shadowIn": 580613.5117999981,
+      "shadowOut": 462310.38500000176,
+      "litPixels": 4470,
+      "litDiffMax": 0
+    },
+    "carrion_vulture": {
+      "samples": 40504,
+      "shadowPixels": 23497,
+      "shadowIn": 1008163.4235999833,
+      "shadowOut": 799367.5595999679,
+      "litPixels": 3533,
+      "litDiffMax": 0
+    },
+    "giant_spider": {
+      "samples": 53097,
+      "shadowPixels": 32817,
+      "shadowIn": 1436456.587200022,
+      "shadowOut": 1142189.8557999758,
+      "litPixels": 2930,
+      "litDiffMax": 0
+    },
+    "undead_giant_spider": {
+      "samples": 53034,
+      "shadowPixels": 29313,
+      "shadowIn": 1276909.6076,
+      "shadowOut": 1015283.6917999819,
+      "litPixels": 4930,
+      "litDiffMax": 0
+    },
+    "wild_giant_spider": {
+      "samples": 56042,
+      "shadowPixels": 31132,
+      "shadowIn": 1360988.4366000295,
+      "shadowOut": 1083664.5533999794,
+      "litPixels": 5049,
+      "litDiffMax": 0
+    },
+    "fh_temporary_bat": {
+      "samples": 35482,
+      "shadowPixels": 9155,
+      "shadowIn": 489190.4475999992,
+      "shadowOut": 395842.06820000295,
+      "litPixels": 7710,
+      "litDiffMax": 0
+    },
+    "bp_flamewing_wyvern_boss_p2": {
+      "samples": 76307,
+      "shadowPixels": 42778,
+      "shadowIn": 1962481.0381999917,
+      "shadowOut": 1566745.4792000158,
+      "litPixels": 3500,
+      "litDiffMax": 0
+    },
+    "wild_wyvern_young": {
+      "samples": 51272,
+      "shadowPixels": 22804,
+      "shadowIn": 983545.794600007,
+      "shadowOut": 781011.3853999976,
+      "litPixels": 6635,
+      "litDiffMax": 0
+    },
+    "wild_wyvern": {
+      "samples": 66625,
+      "shadowPixels": 29425,
+      "shadowIn": 1258341.1576000024,
+      "shadowOut": 998751.0533999959,
+      "litPixels": 9979,
+      "litDiffMax": 0
+    },
+    "bp_flamewing_wyvern_boss": {
+      "samples": 68751,
+      "shadowPixels": 33770,
+      "shadowIn": 1409947.4181999872,
+      "shadowOut": 1116669.9161999947,
+      "litPixels": 5874,
+      "litDiffMax": 0
+    },
+    "wild_gryphon": {
+      "samples": 68211,
+      "shadowPixels": 19044,
+      "shadowIn": 864760.9316000013,
+      "shadowOut": 689393.0469999991,
+      "litPixels": 20217,
+      "litDiffMax": 0
+    },
+    "wild_eagle": {
+      "samples": 53151,
+      "shadowPixels": 18335,
+      "shadowIn": 796229.8450000028,
+      "shadowOut": 632930.1619999976,
+      "litPixels": 9377,
+      "litDiffMax": 0
+    },
+    "frost_eagle": {
+      "samples": 54604,
+      "shadowPixels": 7304,
+      "shadowIn": 360800.8193999982,
+      "shadowOut": 290050.58519999846,
+      "litPixels": 30690,
+      "litDiffMax": 0
+    },
+    "bp_ash_vulture": {
+      "samples": 43741,
+      "shadowPixels": 21559,
+      "shadowIn": 901355.8704000004,
+      "shadowOut": 713951.4360000002,
+      "litPixels": 4826,
+      "litDiffMax": 0
+    },
+    "vampiric_bat": {
+      "samples": 38763,
+      "shadowPixels": 28793,
+      "shadowIn": 1181224.3098000092,
+      "shadowOut": 932857.8490000193,
+      "litPixels": 176,
+      "litDiffMax": 0
+    },
+    "bp_gargoyle": {
+      "samples": 48746,
+      "shadowPixels": 22905,
+      "shadowIn": 981885.6859999978,
+      "shadowOut": 777210.1729999946,
+      "litPixels": 4521,
+      "litDiffMax": 0
+    },
+    "pale_barrow_crows": {
+      "samples": 35899,
+      "shadowPixels": 21168,
+      "shadowIn": 874767.2484000198,
+      "shadowOut": 692294.4482000248,
+      "litPixels": 473,
+      "litDiffMax": 0
+    },
+    "rf_draugr_frost_raven": {
+      "samples": 35275,
+      "shadowPixels": 18413,
+      "shadowIn": 746558.0466000153,
+      "shadowOut": 589213.8552000204,
+      "litPixels": 3785,
+      "litDiffMax": 0
+    },
+    "undead_spider": {
+      "samples": 55762,
+      "shadowPixels": 29327,
+      "shadowIn": 1206864.2898000255,
+      "shadowOut": 953710.4987999821,
+      "litPixels": 7183,
+      "litDiffMax": 0
+    }
+  },
   "atlas": {
     "brush": "pale_field_j_all.brush",
     "sheet": "gfx/pale_field_j_all.png",
@@ -2892,8 +3614,8 @@
           61
         ],
         "uv": [
-          0.02783203125,
-          0.064453125,
+          0.0009765625,
+          0.03759765625,
           0.4111328125,
           0.4755859375
         ]
@@ -2920,22 +3642,22 @@
           29
         ],
         "uv": [
-          0.044921875,
-          0.07275390625,
-          0.130859375,
-          0.1708984375
+          0.0009765625,
+          0.02880859375,
+          0.146484375,
+          0.1865234375
         ]
       },
       "ja_bone_dragon_back": {
         "xy": [
-          -82,
+          -83,
           23,
           12,
           101
         ],
         "uv": [
           0.0703125,
-          0.12158203125,
+          0.1220703125,
           0.482421875,
           0.5693359375
         ]
@@ -2959,13 +3681,13 @@
           -57,
           23,
           2,
-          57
+          56
         ],
         "uv": [
-          0.22998046875,
-          0.26904296875,
-          0.2236328125,
-          0.27734375
+          0.2294921875,
+          0.2685546875,
+          0.2373046875,
+          0.2900390625
         ]
       },
       "ja_bone_eagle_back": {
@@ -2976,8 +3698,8 @@
           85
         ],
         "uv": [
-          0.9345703125,
-          0.9638671875,
+          0.89990234375,
+          0.92919921875,
           0.494140625,
           0.5693359375
         ]
@@ -2990,8 +3712,8 @@
           70
         ],
         "uv": [
-          0.79833984375,
-          0.8671875,
+          0.80224609375,
+          0.87109375,
           0.7119140625,
           0.8388671875
         ]
@@ -3004,10 +3726,10 @@
           45
         ],
         "uv": [
-          0.77734375,
-          0.80224609375,
-          0.1767578125,
-          0.2197265625
+          0.7470703125,
+          0.77197265625,
+          0.189453125,
+          0.232421875
         ]
       },
       "ja_bone_pegasus_back": {
@@ -3018,8 +3740,8 @@
           85
         ],
         "uv": [
-          0.63232421875,
-          0.67041015625,
+          0.59765625,
+          0.6357421875,
           0.4931640625,
           0.5693359375
         ]
@@ -3032,8 +3754,8 @@
           85
         ],
         "uv": [
-          0.6376953125,
-          0.70654296875,
+          0.6474609375,
+          0.71630859375,
           0.8564453125,
           0.998046875
         ]
@@ -3046,10 +3768,10 @@
           45
         ],
         "uv": [
-          0.53564453125,
-          0.5615234375,
-          0.1767578125,
-          0.2197265625
+          0.50537109375,
+          0.53125,
+          0.189453125,
+          0.232421875
         ]
       },
       "ja_bounty_hunter_ranged_armor": {
@@ -3060,10 +3782,10 @@
           -9
         ],
         "uv": [
-          0.07373046875,
-          0.11669921875,
-          0.1318359375,
-          0.1708984375
+          0.02978515625,
+          0.07275390625,
+          0.1474609375,
+          0.1865234375
         ]
       },
       "ja_bounty_hunter_ranged_body": {
@@ -3074,10 +3796,10 @@
           -2
         ],
         "uv": [
-          0.75146484375,
-          0.7890625,
-          0.28125,
-          0.3369140625
+          0.69970703125,
+          0.7373046875,
+          0.2939453125,
+          0.349609375
         ]
       },
       "ja_bounty_hunter_ranged_head": {
@@ -3088,10 +3810,10 @@
           45
         ],
         "uv": [
-          0.693359375,
-          0.72314453125,
-          0.3408203125,
-          0.3984375
+          0.65966796875,
+          0.689453125,
+          0.3515625,
+          0.4091796875
         ]
       },
       "ja_bp_ash_vulture_body": {
@@ -3110,15 +3832,15 @@
       },
       "ja_bp_flamewing_wyvern_boss_body": {
         "xy": [
-          -83,
-          82,
+          -89,
+          81,
           -59,
-          101
+          99
         ],
         "uv": [
-          0.2412109375,
-          0.32177734375,
-          0.841796875,
+          0.40185546875,
+          0.48486328125,
+          0.84375,
           0.998046875
         ]
       },
@@ -3130,8 +3852,8 @@
           101
         ],
         "uv": [
-          0.32275390625,
-          0.4033203125,
+          0.24169921875,
+          0.322265625,
           0.841796875,
           0.998046875
         ]
@@ -3144,8 +3866,8 @@
           76
         ],
         "uv": [
-          0.51513671875,
-          0.57666015625,
+          0.51904296875,
+          0.58056640625,
           0.70703125,
           0.8388671875
         ]
@@ -3158,10 +3880,10 @@
           -9
         ],
         "uv": [
-          0.11767578125,
-          0.16064453125,
-          0.1318359375,
-          0.1708984375
+          0.07373046875,
+          0.11669921875,
+          0.1474609375,
+          0.1865234375
         ]
       },
       "ja_cardinal_body": {
@@ -3172,10 +3894,10 @@
           -2
         ],
         "uv": [
-          0.1142578125,
-          0.150390625,
-          0.2216796875,
-          0.27734375
+          0.076171875,
+          0.1123046875,
+          0.234375,
+          0.2900390625
         ]
       },
       "ja_cardinal_head": {
@@ -3186,10 +3908,10 @@
           45
         ],
         "uv": [
-          0.95556640625,
-          0.98046875,
-          0.3408203125,
-          0.3984375
+          0.921875,
+          0.94677734375,
+          0.3515625,
+          0.4091796875
         ]
       },
       "ja_carrion_vulture_back": {
@@ -3200,8 +3922,8 @@
           63
         ],
         "uv": [
-          0.0654296875,
-          0.091796875,
+          0.03857421875,
+          0.06494140625,
           0.4111328125,
           0.4755859375
         ]
@@ -3228,23 +3950,23 @@
           29
         ],
         "uv": [
-          0.619140625,
-          0.64111328125,
-          0.0927734375,
-          0.12890625
+          0.59912109375,
+          0.62109375,
+          0.1083984375,
+          0.14453125
         ]
       },
       "ja_cave_bat_back": {
         "xy": [
           -62,
           6,
-          -3,
+          -4,
           61
         ],
         "uv": [
-          0.359375,
-          0.392578125,
-          0.4130859375,
+          0.06591796875,
+          0.09912109375,
+          0.412109375,
           0.4755859375
         ]
       },
@@ -3270,10 +3992,10 @@
           28
         ],
         "uv": [
-          0.595703125,
-          0.6181640625,
-          0.0927734375,
-          0.12890625
+          0.57568359375,
+          0.59814453125,
+          0.1083984375,
+          0.14453125
         ]
       },
       "ja_desert_eagle_back": {
@@ -3284,8 +4006,8 @@
           85
         ],
         "uv": [
-          0.96484375,
-          0.99169921875,
+          0.93017578125,
+          0.95703125,
           0.494140625,
           0.5693359375
         ]
@@ -3312,10 +4034,10 @@
           45
         ],
         "uv": [
-          0.5625,
-          0.58837890625,
-          0.1767578125,
-          0.2197265625
+          0.5322265625,
+          0.55810546875,
+          0.189453125,
+          0.232421875
         ]
       },
       "ja_desert_stalker_armor": {
@@ -3326,10 +4048,10 @@
           -9
         ],
         "uv": [
-          0.16162109375,
-          0.20458984375,
-          0.1318359375,
-          0.1708984375
+          0.11767578125,
+          0.16064453125,
+          0.1474609375,
+          0.1865234375
         ]
       },
       "ja_desert_stalker_body": {
@@ -3340,10 +4062,10 @@
           -2
         ],
         "uv": [
-          0.55615234375,
-          0.59423828125,
-          0.28125,
-          0.3369140625
+          0.50439453125,
+          0.54248046875,
+          0.2939453125,
+          0.349609375
         ]
       },
       "ja_desert_stalker_head": {
@@ -3354,22 +4076,22 @@
           45
         ],
         "uv": [
-          0.75439453125,
-          0.783203125,
-          0.3408203125,
-          0.3984375
+          0.720703125,
+          0.74951171875,
+          0.3515625,
+          0.4091796875
         ]
       },
       "ja_dread_gryphon_back": {
         "xy": [
-          -80,
-          8,
+          -74,
+          7,
           15,
           101
         ],
         "uv": [
-          0.22412109375,
-          0.26708984375,
+          0.2236328125,
+          0.26318359375,
           0.4853515625,
           0.5693359375
         ]
@@ -3393,13 +4115,13 @@
           -53,
           7,
           8,
-          57
+          56
         ],
         "uv": [
-          0.89892578125,
-          0.92822265625,
-          0.2294921875,
-          0.27734375
+          0.94970703125,
+          0.97900390625,
+          0.2431640625,
+          0.2900390625
         ]
       },
       "ja_fh_temporary_bat_body": {
@@ -3424,8 +4146,8 @@
           77
         ],
         "uv": [
-          0.4453125,
-          0.51416015625,
+          0.44921875,
+          0.51806640625,
           0.7060546875,
           0.8388671875
         ]
@@ -3438,10 +4160,10 @@
           85
         ],
         "uv": [
-          0.0009765625,
-          0.02685546875,
-          0.400390625,
-          0.4755859375
+          0.9580078125,
+          0.98388671875,
+          0.494140625,
+          0.5693359375
         ]
       },
       "ja_frost_eagle_mount_front": {
@@ -3466,10 +4188,10 @@
           45
         ],
         "uv": [
-          0.58935546875,
-          0.615234375,
-          0.1767578125,
-          0.2197265625
+          0.55908203125,
+          0.5849609375,
+          0.189453125,
+          0.232421875
         ]
       },
       "ja_giant_spider_back": {
@@ -3480,8 +4202,8 @@
           70
         ],
         "uv": [
-          0.47119140625,
-          0.54150390625,
+          0.4365234375,
+          0.5068359375,
           0.4873046875,
           0.5693359375
         ]
@@ -3508,10 +4230,10 @@
           34
         ],
         "uv": [
-          0.03125,
-          0.06787109375,
-          0.17578125,
-          0.2197265625
+          0.0009765625,
+          0.03759765625,
+          0.1884765625,
+          0.232421875
         ]
       },
       "ja_goblin_arch_shaman_boss_armor": {
@@ -3522,10 +4244,10 @@
           -7
         ],
         "uv": [
-          0.8291015625,
-          0.8720703125,
-          0.1787109375,
-          0.2197265625
+          0.798828125,
+          0.841796875,
+          0.19140625,
+          0.232421875
         ]
       },
       "ja_goblin_arch_shaman_boss_body": {
@@ -3536,10 +4258,10 @@
           0
         ],
         "uv": [
-          0.22607421875,
-          0.26123046875,
-          0.3408203125,
-          0.3984375
+          0.1923828125,
+          0.2275390625,
+          0.3515625,
+          0.4091796875
         ]
       },
       "ja_goblin_arch_shaman_boss_head": {
@@ -3550,8 +4272,8 @@
           48
         ],
         "uv": [
-          0.94580078125,
-          0.982421875,
+          0.9189453125,
+          0.95556640625,
           0.416015625,
           0.4755859375
         ]
@@ -3564,10 +4286,10 @@
           -13
         ],
         "uv": [
-          0.30859375,
-          0.3486328125,
-          0.0927734375,
-          0.12890625
+          0.2646484375,
+          0.3046875,
+          0.1083984375,
+          0.14453125
         ]
       },
       "ja_goblin_bat_rider_body": {
@@ -3578,10 +4300,10 @@
           -7
         ],
         "uv": [
-          0.69189453125,
-          0.72705078125,
-          0.2265625,
-          0.27734375
+          0.6533203125,
+          0.6884765625,
+          0.2392578125,
+          0.2900390625
         ]
       },
       "ja_goblin_bat_rider_head": {
@@ -3592,10 +4314,10 @@
           36
         ],
         "uv": [
-          0.345703125,
-          0.3818359375,
-          0.224609375,
-          0.27734375
+          0.30712890625,
+          0.34326171875,
+          0.2373046875,
+          0.2900390625
         ]
       },
       "ja_goblin_bat_tamer_armor": {
@@ -3606,10 +4328,10 @@
           -13
         ],
         "uv": [
-          0.349609375,
-          0.3896484375,
-          0.0927734375,
-          0.12890625
+          0.3056640625,
+          0.345703125,
+          0.1083984375,
+          0.14453125
         ]
       },
       "ja_goblin_bat_tamer_body": {
@@ -3620,10 +4342,10 @@
           -7
         ],
         "uv": [
-          0.763671875,
-          0.79736328125,
-          0.2265625,
-          0.27734375
+          0.72509765625,
+          0.7587890625,
+          0.2392578125,
+          0.2900390625
         ]
       },
       "ja_goblin_bat_tamer_head": {
@@ -3634,10 +4356,10 @@
           36
         ],
         "uv": [
-          0.55078125,
-          0.57958984375,
-          0.224609375,
-          0.27734375
+          0.51220703125,
+          0.541015625,
+          0.2373046875,
+          0.2900390625
         ]
       },
       "ja_goblin_beast_scout_armor": {
@@ -3648,10 +4370,10 @@
           -13
         ],
         "uv": [
-          0.390625,
-          0.4306640625,
-          0.0927734375,
-          0.12890625
+          0.3466796875,
+          0.38671875,
+          0.1083984375,
+          0.14453125
         ]
       },
       "ja_goblin_beast_scout_body": {
@@ -3662,10 +4384,10 @@
           -7
         ],
         "uv": [
-          0.72802734375,
-          0.7626953125,
-          0.2265625,
-          0.27734375
+          0.689453125,
+          0.72412109375,
+          0.2392578125,
+          0.2900390625
         ]
       },
       "ja_goblin_beast_scout_head": {
@@ -3676,10 +4398,10 @@
           36
         ],
         "uv": [
-          0.48779296875,
-          0.5185546875,
-          0.224609375,
-          0.27734375
+          0.44921875,
+          0.47998046875,
+          0.2373046875,
+          0.2900390625
         ]
       },
       "ja_goblin_infantry_sapper_armor": {
@@ -3690,10 +4412,10 @@
           -13
         ],
         "uv": [
-          0.431640625,
-          0.4716796875,
-          0.0927734375,
-          0.12890625
+          0.3876953125,
+          0.427734375,
+          0.1083984375,
+          0.14453125
         ]
       },
       "ja_goblin_infantry_sapper_body": {
@@ -3704,10 +4426,10 @@
           -7
         ],
         "uv": [
-          0.6552734375,
-          0.69091796875,
-          0.2265625,
-          0.27734375
+          0.61669921875,
+          0.65234375,
+          0.2392578125,
+          0.2900390625
         ]
       },
       "ja_goblin_infantry_sapper_head": {
@@ -3718,10 +4440,10 @@
           36
         ],
         "uv": [
-          0.45361328125,
-          0.48681640625,
-          0.224609375,
-          0.27734375
+          0.4150390625,
+          0.4482421875,
+          0.2373046875,
+          0.2900390625
         ]
       },
       "ja_goblin_king_boss_armor": {
@@ -3732,10 +4454,10 @@
           -7
         ],
         "uv": [
-          0.873046875,
-          0.916015625,
-          0.1787109375,
-          0.2197265625
+          0.8427734375,
+          0.8857421875,
+          0.19140625,
+          0.232421875
         ]
       },
       "ja_goblin_king_boss_body": {
@@ -3746,10 +4468,10 @@
           0
         ],
         "uv": [
-          0.03466796875,
-          0.07275390625,
-          0.3408203125,
-          0.3984375
+          0.0009765625,
+          0.0390625,
+          0.3515625,
+          0.4091796875
         ]
       },
       "ja_goblin_king_boss_head": {
@@ -3760,8 +4482,8 @@
           48
         ],
         "uv": [
-          0.90576171875,
-          0.94482421875,
+          0.87890625,
+          0.91796875,
           0.416015625,
           0.4755859375
         ]
@@ -3774,10 +4496,10 @@
           -7
         ],
         "uv": [
-          0.9169921875,
-          0.9599609375,
-          0.1787109375,
-          0.2197265625
+          0.88671875,
+          0.9296875,
+          0.19140625,
+          0.232421875
         ]
       },
       "ja_goblin_marshal_boss_body": {
@@ -3788,10 +4510,10 @@
           0
         ],
         "uv": [
-          0.11279296875,
-          0.150390625,
-          0.3408203125,
-          0.3984375
+          0.0791015625,
+          0.11669921875,
+          0.3515625,
+          0.4091796875
         ]
       },
       "ja_goblin_marshal_boss_head": {
@@ -3802,10 +4524,10 @@
           48
         ],
         "uv": [
-          0.0009765625,
-          0.03369140625,
-          0.3388671875,
-          0.3984375
+          0.95654296875,
+          0.9892578125,
+          0.416015625,
+          0.4755859375
         ]
       },
       "ja_goblin_poisoner_armor": {
@@ -3816,10 +4538,10 @@
           -13
         ],
         "uv": [
-          0.47265625,
-          0.5126953125,
-          0.0927734375,
-          0.12890625
+          0.4287109375,
+          0.46875,
+          0.1083984375,
+          0.14453125
         ]
       },
       "ja_goblin_poisoner_body": {
@@ -3830,10 +4552,10 @@
           -7
         ],
         "uv": [
-          0.79833984375,
-          0.83154296875,
-          0.2265625,
-          0.27734375
+          0.759765625,
+          0.79296875,
+          0.2392578125,
+          0.2900390625
         ]
       },
       "ja_goblin_poisoner_head": {
@@ -3844,10 +4566,10 @@
           36
         ],
         "uv": [
-          0.51953125,
-          0.5498046875,
-          0.224609375,
-          0.27734375
+          0.48095703125,
+          0.51123046875,
+          0.2373046875,
+          0.2900390625
         ]
       },
       "ja_goblin_shaman_armor": {
@@ -3858,10 +4580,10 @@
           -13
         ],
         "uv": [
-          0.513671875,
-          0.5537109375,
-          0.0927734375,
-          0.12890625
+          0.4697265625,
+          0.509765625,
+          0.1083984375,
+          0.14453125
         ]
       },
       "ja_goblin_shaman_body": {
@@ -3872,10 +4594,10 @@
           -7
         ],
         "uv": [
-          0.6171875,
-          0.654296875,
-          0.2265625,
-          0.27734375
+          0.57861328125,
+          0.61572265625,
+          0.2392578125,
+          0.2900390625
         ]
       },
       "ja_goblin_shaman_head": {
@@ -3886,10 +4608,10 @@
           36
         ],
         "uv": [
-          0.41845703125,
-          0.45263671875,
-          0.224609375,
-          0.27734375
+          0.3798828125,
+          0.4140625,
+          0.2373046875,
+          0.2900390625
         ]
       },
       "ja_goblin_sky_hunter_armor": {
@@ -3900,10 +4622,10 @@
           -13
         ],
         "uv": [
-          0.5546875,
-          0.5947265625,
-          0.0927734375,
-          0.12890625
+          0.5107421875,
+          0.55078125,
+          0.1083984375,
+          0.14453125
         ]
       },
       "ja_goblin_sky_hunter_body": {
@@ -3914,10 +4636,10 @@
           -6
         ],
         "uv": [
-          0.58056640625,
-          0.6162109375,
-          0.2255859375,
-          0.27734375
+          0.5419921875,
+          0.57763671875,
+          0.23828125,
+          0.2900390625
         ]
       },
       "ja_goblin_sky_hunter_head": {
@@ -3928,10 +4650,10 @@
           36
         ],
         "uv": [
-          0.3828125,
-          0.41748046875,
-          0.224609375,
-          0.27734375
+          0.34423828125,
+          0.37890625,
+          0.2373046875,
+          0.2900390625
         ]
       },
       "ja_golden_eagle_back": {
@@ -3942,8 +4664,8 @@
           85
         ],
         "uv": [
-          0.8271484375,
-          0.8623046875,
+          0.79248046875,
+          0.82763671875,
           0.494140625,
           0.5693359375
         ]
@@ -3970,10 +4692,10 @@
           45
         ],
         "uv": [
-          0.6162109375,
-          0.64208984375,
-          0.1767578125,
-          0.2197265625
+          0.5859375,
+          0.61181640625,
+          0.189453125,
+          0.232421875
         ]
       },
       "ja_grandmaster_armor": {
@@ -3984,10 +4706,10 @@
           -4
         ],
         "uv": [
-          0.25439453125,
-          0.30029296875,
-          0.1767578125,
-          0.2197265625
+          0.22412109375,
+          0.27001953125,
+          0.189453125,
+          0.232421875
         ]
       },
       "ja_grandmaster_body": {
@@ -3998,8 +4720,8 @@
           3
         ],
         "uv": [
-          0.8662109375,
-          0.90478515625,
+          0.83935546875,
+          0.8779296875,
           0.4150390625,
           0.4755859375
         ]
@@ -4012,8 +4734,8 @@
           54
         ],
         "uv": [
-          0.427734375,
-          0.458984375,
+          0.40087890625,
+          0.43212890625,
           0.4130859375,
           0.4755859375
         ]
@@ -4026,10 +4748,10 @@
           -9
         ],
         "uv": [
-          0.20556640625,
-          0.24853515625,
-          0.1318359375,
-          0.1708984375
+          0.16162109375,
+          0.20458984375,
+          0.1474609375,
+          0.1865234375
         ]
       },
       "ja_knight_body": {
@@ -4040,10 +4762,10 @@
           -1
         ],
         "uv": [
-          0.119140625,
-          0.15673828125,
-          0.2802734375,
-          0.3369140625
+          0.0673828125,
+          0.10498046875,
+          0.29296875,
+          0.349609375
         ]
       },
       "ja_knight_head": {
@@ -4054,10 +4776,10 @@
           45
         ],
         "uv": [
-          0.84326171875,
-          0.87109375,
-          0.3408203125,
-          0.3984375
+          0.8095703125,
+          0.83740234375,
+          0.3515625,
+          0.4091796875
         ]
       },
       "ja_master_archer_armor": {
@@ -4068,10 +4790,10 @@
           -9
         ],
         "uv": [
-          0.24951171875,
-          0.29248046875,
-          0.1318359375,
-          0.1708984375
+          0.20556640625,
+          0.24853515625,
+          0.1474609375,
+          0.1865234375
         ]
       },
       "ja_master_archer_body": {
@@ -4082,10 +4804,10 @@
           -2
         ],
         "uv": [
-          0.4375,
-          0.47607421875,
-          0.28125,
-          0.3369140625
+          0.3857421875,
+          0.42431640625,
+          0.2939453125,
+          0.349609375
         ]
       },
       "ja_master_archer_head": {
@@ -4096,52 +4818,52 @@
           45
         ],
         "uv": [
-          0.72412109375,
-          0.75341796875,
-          0.3408203125,
-          0.3984375
+          0.6904296875,
+          0.7197265625,
+          0.3515625,
+          0.4091796875
         ]
       },
       "ja_nether_bone_wyvern_back": {
         "xy": [
-          -80,
+          -78,
           22,
           12,
-          100
+          101
         ],
         "uv": [
-          0.12255859375,
-          0.17236328125,
-          0.4833984375,
+          0.173828125,
+          0.22265625,
+          0.482421875,
           0.5693359375
         ]
       },
       "ja_nether_bone_wyvern_front": {
         "xy": [
-          -79,
+          -80,
           79,
           -60,
           101
         ],
         "uv": [
-          0.1630859375,
-          0.240234375,
+          0.08447265625,
+          0.162109375,
           0.8408203125,
           0.998046875
         ]
       },
       "ja_nether_bone_wyvern_saddle": {
         "xy": [
-          -54,
+          -53,
           22,
           2,
           57
         ],
         "uv": [
-          0.27001953125,
-          0.30712890625,
-          0.2236328125,
-          0.27734375
+          0.19189453125,
+          0.228515625,
+          0.236328125,
+          0.2900390625
         ]
       },
       "ja_noble_aerie_commander_boss_armor": {
@@ -4152,10 +4874,10 @@
           -4
         ],
         "uv": [
-          0.30126953125,
-          0.34716796875,
-          0.1767578125,
-          0.2197265625
+          0.27099609375,
+          0.31689453125,
+          0.189453125,
+          0.232421875
         ]
       },
       "ja_noble_aerie_commander_boss_body": {
@@ -4166,8 +4888,8 @@
           3
         ],
         "uv": [
-          0.6962890625,
-          0.73876953125,
+          0.66943359375,
+          0.7119140625,
           0.4150390625,
           0.4755859375
         ]
@@ -4180,8 +4902,8 @@
           54
         ],
         "uv": [
-          0.28955078125,
-          0.32373046875,
+          0.296875,
+          0.3310546875,
           0.4130859375,
           0.4755859375
         ]
@@ -4194,10 +4916,10 @@
           -9
         ],
         "uv": [
-          0.29345703125,
-          0.33642578125,
-          0.1318359375,
-          0.1708984375
+          0.24951171875,
+          0.29248046875,
+          0.1474609375,
+          0.1865234375
         ]
       },
       "ja_noble_gryphon_knight_body": {
@@ -4208,10 +4930,10 @@
           -3
         ],
         "uv": [
-          0.1513671875,
-          0.19091796875,
-          0.22265625,
-          0.27734375
+          0.11328125,
+          0.15283203125,
+          0.2353515625,
+          0.2900390625
         ]
       },
       "ja_noble_gryphon_knight_head": {
@@ -4222,10 +4944,10 @@
           45
         ],
         "uv": [
-          0.26220703125,
-          0.296875,
-          0.3408203125,
-          0.3984375
+          0.228515625,
+          0.26318359375,
+          0.3515625,
+          0.4091796875
         ]
       },
       "ja_noble_pegasus_knight_armor": {
@@ -4236,10 +4958,10 @@
           -9
         ],
         "uv": [
-          0.33740234375,
-          0.38037109375,
-          0.1318359375,
-          0.1708984375
+          0.29345703125,
+          0.33642578125,
+          0.1474609375,
+          0.1865234375
         ]
       },
       "ja_noble_pegasus_knight_body": {
@@ -4250,10 +4972,10 @@
           -2
         ],
         "uv": [
-          0.2744140625,
-          0.314453125,
-          0.28125,
-          0.3369140625
+          0.22265625,
+          0.2626953125,
+          0.2939453125,
+          0.349609375
         ]
       },
       "ja_noble_pegasus_knight_head": {
@@ -4264,10 +4986,10 @@
           45
         ],
         "uv": [
-          0.2978515625,
-          0.33203125,
-          0.3408203125,
-          0.3984375
+          0.26416015625,
+          0.29833984375,
+          0.3515625,
+          0.4091796875
         ]
       },
       "ja_noble_pegasus_scout_armor": {
@@ -4278,10 +5000,10 @@
           -9
         ],
         "uv": [
-          0.38134765625,
-          0.42431640625,
-          0.1318359375,
-          0.1708984375
+          0.33740234375,
+          0.38037109375,
+          0.1474609375,
+          0.1865234375
         ]
       },
       "ja_noble_pegasus_scout_body": {
@@ -4292,10 +5014,10 @@
           -2
         ],
         "uv": [
-          0.59521484375,
-          0.63330078125,
-          0.28125,
-          0.3369140625
+          0.54345703125,
+          0.58154296875,
+          0.2939453125,
+          0.349609375
         ]
       },
       "ja_noble_pegasus_scout_head": {
@@ -4306,10 +5028,10 @@
           45
         ],
         "uv": [
-          0.630859375,
-          0.6611328125,
-          0.3408203125,
-          0.3984375
+          0.59716796875,
+          0.62744140625,
+          0.3515625,
+          0.4091796875
         ]
       },
       "ja_nomad_archer_armor": {
@@ -4320,10 +5042,10 @@
           -9
         ],
         "uv": [
-          0.42529296875,
-          0.46826171875,
-          0.1318359375,
-          0.1708984375
+          0.38134765625,
+          0.42431640625,
+          0.1474609375,
+          0.1865234375
         ]
       },
       "ja_nomad_archer_body": {
@@ -4334,10 +5056,10 @@
           -2
         ],
         "uv": [
-          0.0390625,
-          0.07568359375,
-          0.2216796875,
-          0.27734375
+          0.0009765625,
+          0.03759765625,
+          0.234375,
+          0.2900390625
         ]
       },
       "ja_nomad_archer_head": {
@@ -4348,10 +5070,10 @@
           45
         ],
         "uv": [
-          0.53466796875,
-          0.56591796875,
-          0.3408203125,
-          0.3984375
+          0.5009765625,
+          0.5322265625,
+          0.3515625,
+          0.4091796875
         ]
       },
       "ja_orc_shaman_armor": {
@@ -4362,10 +5084,10 @@
           -5
         ],
         "uv": [
-          0.1064453125,
-          0.15478515625,
-          0.1767578125,
-          0.2197265625
+          0.076171875,
+          0.12451171875,
+          0.189453125,
+          0.232421875
         ]
       },
       "ja_orc_shaman_body": {
@@ -4376,8 +5098,8 @@
           3
         ],
         "uv": [
-          0.51611328125,
-          0.56201171875,
+          0.4892578125,
+          0.53515625,
           0.4150390625,
           0.4755859375
         ]
@@ -4390,8 +5112,8 @@
           53
         ],
         "uv": [
-          0.126953125,
-          0.16943359375,
+          0.13427734375,
+          0.1767578125,
           0.4130859375,
           0.4755859375
         ]
@@ -4404,10 +5126,10 @@
           -5
         ],
         "uv": [
-          0.15576171875,
-          0.2041015625,
-          0.1767578125,
-          0.2197265625
+          0.12548828125,
+          0.173828125,
+          0.189453125,
+          0.232421875
         ]
       },
       "ja_orc_sky_raider_body": {
@@ -4418,8 +5140,8 @@
           3
         ],
         "uv": [
-          0.65234375,
-          0.6953125,
+          0.62548828125,
+          0.66845703125,
           0.4150390625,
           0.4755859375
         ]
@@ -4432,8 +5154,8 @@
           53
         ],
         "uv": [
-          0.21240234375,
-          0.25048828125,
+          0.2197265625,
+          0.2578125,
           0.4130859375,
           0.4755859375
         ]
@@ -4446,10 +5168,10 @@
           -5
         ],
         "uv": [
-          0.205078125,
-          0.25341796875,
-          0.1767578125,
-          0.2197265625
+          0.1748046875,
+          0.22314453125,
+          0.189453125,
+          0.232421875
         ]
       },
       "ja_orc_wyvern_rider_body": {
@@ -4460,8 +5182,8 @@
           3
         ],
         "uv": [
-          0.73974609375,
-          0.78173828125,
+          0.712890625,
+          0.7548828125,
           0.4150390625,
           0.4755859375
         ]
@@ -4474,8 +5196,8 @@
           53
         ],
         "uv": [
-          0.32470703125,
-          0.3583984375,
+          0.33203125,
+          0.36572265625,
           0.4130859375,
           0.4755859375
         ]
@@ -4502,10 +5224,10 @@
           -9
         ],
         "uv": [
-          0.46923828125,
-          0.51220703125,
-          0.1318359375,
-          0.1708984375
+          0.42529296875,
+          0.46826171875,
+          0.1474609375,
+          0.1865234375
         ]
       },
       "ja_pale_crusader_oathbringer_body": {
@@ -4516,10 +5238,10 @@
           -2
         ],
         "uv": [
-          0.7900390625,
-          0.82763671875,
-          0.28125,
-          0.3369140625
+          0.73828125,
+          0.77587890625,
+          0.2939453125,
+          0.349609375
         ]
       },
       "ja_pale_crusader_oathbringer_head": {
@@ -4530,10 +5252,10 @@
           45
         ],
         "uv": [
-          0.46923828125,
-          0.5009765625,
-          0.3408203125,
-          0.3984375
+          0.435546875,
+          0.46728515625,
+          0.3515625,
+          0.4091796875
         ]
       },
       "ja_pale_crusader_paladin_armor": {
@@ -4544,10 +5266,10 @@
           -9
         ],
         "uv": [
-          0.51318359375,
-          0.55615234375,
-          0.1318359375,
-          0.1708984375
+          0.46923828125,
+          0.51220703125,
+          0.1474609375,
+          0.1865234375
         ]
       },
       "ja_pale_crusader_paladin_body": {
@@ -4558,10 +5280,10 @@
           -1
         ],
         "uv": [
-          0.1953125,
-          0.2314453125,
-          0.2802734375,
-          0.3369140625
+          0.1435546875,
+          0.1796875,
+          0.29296875,
+          0.349609375
         ]
       },
       "ja_pale_crusader_paladin_exemplar_armor": {
@@ -4572,10 +5294,10 @@
           -8
         ],
         "uv": [
-          0.0009765625,
-          0.0439453125,
-          0.130859375,
-          0.1708984375
+          0.9306640625,
+          0.9736328125,
+          0.1923828125,
+          0.232421875
         ]
       },
       "ja_pale_crusader_paladin_exemplar_body": {
@@ -4586,10 +5308,10 @@
           -2
         ],
         "uv": [
-          0.3154296875,
-          0.35546875,
-          0.28125,
-          0.3369140625
+          0.263671875,
+          0.3037109375,
+          0.2939453125,
+          0.349609375
         ]
       },
       "ja_pale_crusader_paladin_exemplar_head": {
@@ -4600,10 +5322,10 @@
           45
         ],
         "uv": [
-          0.43603515625,
-          0.46826171875,
-          0.3408203125,
-          0.3984375
+          0.40234375,
+          0.4345703125,
+          0.3515625,
+          0.4091796875
         ]
       },
       "ja_pale_crusader_paladin_head": {
@@ -4614,10 +5336,10 @@
           45
         ],
         "uv": [
-          0.052734375,
-          0.0771484375,
-          0.279296875,
-          0.3369140625
+          0.0009765625,
+          0.025390625,
+          0.2919921875,
+          0.349609375
         ]
       },
       "ja_pale_siege_rf_man_at_arms_armor": {
@@ -4628,10 +5350,10 @@
           -9
         ],
         "uv": [
-          0.55712890625,
-          0.60009765625,
-          0.1318359375,
-          0.1708984375
+          0.51318359375,
+          0.55615234375,
+          0.1474609375,
+          0.1865234375
         ]
       },
       "ja_pale_siege_rf_man_at_arms_body": {
@@ -4642,10 +5364,10 @@
           -2
         ],
         "uv": [
-          0.63427734375,
-          0.67236328125,
-          0.28125,
-          0.3369140625
+          0.58251953125,
+          0.62060546875,
+          0.2939453125,
+          0.349609375
         ]
       },
       "ja_pale_siege_rf_man_at_arms_head": {
@@ -4656,10 +5378,10 @@
           45
         ],
         "uv": [
-          0.0009765625,
-          0.02587890625,
-          0.279296875,
-          0.3369140625
+          0.94775390625,
+          0.97265625,
+          0.3515625,
+          0.4091796875
         ]
       },
       "ja_pegasus_back": {
@@ -4670,8 +5392,8 @@
           85
         ],
         "uv": [
-          0.78857421875,
-          0.826171875,
+          0.75390625,
+          0.79150390625,
           0.494140625,
           0.5693359375
         ]
@@ -4684,8 +5406,8 @@
           83
         ],
         "uv": [
-          0.23681640625,
-          0.3056640625,
+          0.07958984375,
+          0.1484375,
           0.69921875,
           0.8388671875
         ]
@@ -4698,10 +5420,10 @@
           45
         ],
         "uv": [
-          0.64306640625,
-          0.6689453125,
-          0.1767578125,
-          0.2197265625
+          0.61279296875,
+          0.638671875,
+          0.189453125,
+          0.232421875
         ]
       },
       "ja_rf_draugr_frost_raven_body": {
@@ -4726,10 +5448,10 @@
           -4
         ],
         "uv": [
-          0.34814453125,
-          0.39404296875,
-          0.1767578125,
-          0.2197265625
+          0.31787109375,
+          0.36376953125,
+          0.189453125,
+          0.232421875
         ]
       },
       "ja_rf_draugr_hero_body": {
@@ -4740,8 +5462,8 @@
           3
         ],
         "uv": [
-          0.60791015625,
-          0.6513671875,
+          0.5810546875,
+          0.62451171875,
           0.4150390625,
           0.4755859375
         ]
@@ -4754,8 +5476,8 @@
           54
         ],
         "uv": [
-          0.17041015625,
-          0.21142578125,
+          0.177734375,
+          0.21875,
           0.4130859375,
           0.4755859375
         ]
@@ -4768,10 +5490,10 @@
           -9
         ],
         "uv": [
-          0.60107421875,
-          0.64404296875,
-          0.1318359375,
-          0.1708984375
+          0.55712890625,
+          0.60009765625,
+          0.1474609375,
+          0.1865234375
         ]
       },
       "ja_rf_draugr_huskarl_body": {
@@ -4782,10 +5504,10 @@
           -2
         ],
         "uv": [
-          0.3564453125,
-          0.39599609375,
-          0.28125,
-          0.3369140625
+          0.3046875,
+          0.34423828125,
+          0.2939453125,
+          0.349609375
         ]
       },
       "ja_rf_draugr_huskarl_head": {
@@ -4796,10 +5518,10 @@
           45
         ],
         "uv": [
-          0.3681640625,
-          0.4013671875,
-          0.3408203125,
-          0.3984375
+          0.33447265625,
+          0.36767578125,
+          0.3515625,
+          0.4091796875
         ]
       },
       "ja_rf_draugr_shaman_armor": {
@@ -4810,10 +5532,10 @@
           -9
         ],
         "uv": [
-          0.64501953125,
-          0.68798828125,
-          0.1318359375,
-          0.1708984375
+          0.60107421875,
+          0.64404296875,
+          0.1474609375,
+          0.1865234375
         ]
       },
       "ja_rf_draugr_shaman_body": {
@@ -4824,10 +5546,10 @@
           -2
         ],
         "uv": [
-          0.39697265625,
-          0.4365234375,
-          0.28125,
-          0.3369140625
+          0.34521484375,
+          0.384765625,
+          0.2939453125,
+          0.349609375
         ]
       },
       "ja_rf_draugr_shaman_head": {
@@ -4838,10 +5560,10 @@
           45
         ],
         "uv": [
-          0.07373046875,
-          0.11181640625,
-          0.3408203125,
-          0.3984375
+          0.0400390625,
+          0.078125,
+          0.3515625,
+          0.4091796875
         ]
       },
       "ja_rf_fencer_armor": {
@@ -4852,10 +5574,10 @@
           -9
         ],
         "uv": [
-          0.68896484375,
-          0.73193359375,
-          0.1318359375,
-          0.1708984375
+          0.64501953125,
+          0.68798828125,
+          0.1474609375,
+          0.1865234375
         ]
       },
       "ja_rf_fencer_body": {
@@ -4866,10 +5588,10 @@
           -3
         ],
         "uv": [
-          0.19189453125,
-          0.22900390625,
-          0.22265625,
-          0.27734375
+          0.15380859375,
+          0.19091796875,
+          0.2353515625,
+          0.2900390625
         ]
       },
       "ja_rf_fencer_head": {
@@ -4880,10 +5602,10 @@
           45
         ],
         "uv": [
-          0.189453125,
-          0.22509765625,
-          0.3408203125,
-          0.3984375
+          0.15576171875,
+          0.19140625,
+          0.3515625,
+          0.4091796875
         ]
       },
       "ja_rf_knight_anointed_armor": {
@@ -4894,10 +5616,10 @@
           -9
         ],
         "uv": [
-          0.73291015625,
-          0.77587890625,
-          0.1318359375,
-          0.1708984375
+          0.68896484375,
+          0.73193359375,
+          0.1474609375,
+          0.1865234375
         ]
       },
       "ja_rf_knight_anointed_body": {
@@ -4908,10 +5630,10 @@
           -2
         ],
         "uv": [
-          0.82861328125,
-          0.8662109375,
-          0.28125,
-          0.3369140625
+          0.77685546875,
+          0.814453125,
+          0.2939453125,
+          0.349609375
         ]
       },
       "ja_rf_knight_anointed_head": {
@@ -4922,10 +5644,10 @@
           45
         ],
         "uv": [
-          0.9287109375,
-          0.95458984375,
-          0.3408203125,
-          0.3984375
+          0.89501953125,
+          0.9208984375,
+          0.3515625,
+          0.4091796875
         ]
       },
       "ja_rf_marshal_armor": {
@@ -4936,10 +5658,10 @@
           -9
         ],
         "uv": [
-          0.77685546875,
-          0.81982421875,
-          0.1318359375,
-          0.1708984375
+          0.73291015625,
+          0.77587890625,
+          0.1474609375,
+          0.1865234375
         ]
       },
       "ja_rf_marshal_body": {
@@ -4950,10 +5672,10 @@
           -2
         ],
         "uv": [
-          0.07666015625,
-          0.11328125,
-          0.2216796875,
-          0.27734375
+          0.03857421875,
+          0.0751953125,
+          0.234375,
+          0.2900390625
         ]
       },
       "ja_rf_marshal_head": {
@@ -4964,10 +5686,10 @@
           45
         ],
         "uv": [
-          0.7841796875,
-          0.81298828125,
-          0.3408203125,
-          0.3984375
+          0.75048828125,
+          0.779296875,
+          0.3515625,
+          0.4091796875
         ]
       },
       "ja_rf_skeleton_centurion_armor": {
@@ -4978,10 +5700,10 @@
           -9
         ],
         "uv": [
-          0.82080078125,
-          0.86376953125,
-          0.1318359375,
-          0.1708984375
+          0.77685546875,
+          0.81982421875,
+          0.1474609375,
+          0.1865234375
         ]
       },
       "ja_rf_skeleton_centurion_body": {
@@ -4992,10 +5714,10 @@
           -1
         ],
         "uv": [
-          0.078125,
-          0.1181640625,
-          0.2802734375,
-          0.3369140625
+          0.0263671875,
+          0.06640625,
+          0.29296875,
+          0.349609375
         ]
       },
       "ja_rf_skeleton_centurion_head": {
@@ -5006,10 +5728,10 @@
           45
         ],
         "uv": [
-          0.56689453125,
-          0.59814453125,
-          0.3408203125,
-          0.3984375
+          0.533203125,
+          0.564453125,
+          0.3515625,
+          0.4091796875
         ]
       },
       "ja_rf_skeleton_legatus_armor": {
@@ -5020,10 +5742,10 @@
           -9
         ],
         "uv": [
-          0.86474609375,
-          0.90771484375,
-          0.1318359375,
-          0.1708984375
+          0.82080078125,
+          0.86376953125,
+          0.1474609375,
+          0.1865234375
         ]
       },
       "ja_rf_skeleton_legatus_body": {
@@ -5034,10 +5756,10 @@
           -2
         ],
         "uv": [
-          0.232421875,
-          0.2734375,
-          0.28125,
-          0.3369140625
+          0.1806640625,
+          0.2216796875,
+          0.2939453125,
+          0.349609375
         ]
       },
       "ja_rf_skeleton_legatus_head": {
@@ -5048,10 +5770,10 @@
           45
         ],
         "uv": [
-          0.90087890625,
-          0.927734375,
-          0.3408203125,
-          0.3984375
+          0.8671875,
+          0.89404296875,
+          0.3515625,
+          0.4091796875
         ]
       },
       "ja_rf_squire_armor": {
@@ -5062,10 +5784,10 @@
           -9
         ],
         "uv": [
-          0.90869140625,
-          0.95166015625,
-          0.1318359375,
-          0.1708984375
+          0.86474609375,
+          0.90771484375,
+          0.1474609375,
+          0.1865234375
         ]
       },
       "ja_rf_squire_body": {
@@ -5076,10 +5798,10 @@
           -2
         ],
         "uv": [
-          0.8671875,
-          0.90478515625,
-          0.28125,
-          0.3369140625
+          0.8154296875,
+          0.85302734375,
+          0.2939453125,
+          0.349609375
         ]
       },
       "ja_rf_squire_head": {
@@ -5090,10 +5812,10 @@
           45
         ],
         "uv": [
-          0.02685546875,
-          0.0517578125,
-          0.279296875,
-          0.3369140625
+          0.9736328125,
+          0.99853515625,
+          0.3515625,
+          0.4091796875
         ]
       },
       "ja_rf_zombie_hero_armor": {
@@ -5104,10 +5826,10 @@
           -4
         ],
         "uv": [
-          0.39501953125,
-          0.44091796875,
-          0.1767578125,
-          0.2197265625
+          0.36474609375,
+          0.41064453125,
+          0.189453125,
+          0.232421875
         ]
       },
       "ja_rf_zombie_hero_body": {
@@ -5118,8 +5840,8 @@
           3
         ],
         "uv": [
-          0.56298828125,
-          0.60693359375,
+          0.5361328125,
+          0.580078125,
           0.4150390625,
           0.4755859375
         ]
@@ -5132,8 +5854,8 @@
           54
         ],
         "uv": [
-          0.25146484375,
-          0.28857421875,
+          0.2587890625,
+          0.2958984375,
           0.4130859375,
           0.4755859375
         ]
@@ -5146,8 +5868,8 @@
           85
         ],
         "uv": [
-          0.67138671875,
-          0.70947265625,
+          0.63671875,
+          0.6748046875,
           0.494140625,
           0.5693359375
         ]
@@ -5174,10 +5896,10 @@
           45
         ],
         "uv": [
-          0.669921875,
-          0.69580078125,
-          0.1767578125,
-          0.2197265625
+          0.6396484375,
+          0.66552734375,
+          0.189453125,
+          0.232421875
         ]
       },
       "ja_rr_nomad_desert_hawk_armor": {
@@ -5188,10 +5910,10 @@
           -9
         ],
         "uv": [
-          0.95263671875,
-          0.99560546875,
-          0.1318359375,
-          0.1708984375
+          0.90869140625,
+          0.95166015625,
+          0.1474609375,
+          0.1865234375
         ]
       },
       "ja_rr_nomad_desert_hawk_body": {
@@ -5202,10 +5924,10 @@
           -2
         ],
         "uv": [
-          0.9443359375,
-          0.9814453125,
-          0.28125,
-          0.3369140625
+          0.892578125,
+          0.9296875,
+          0.2939453125,
+          0.349609375
         ]
       },
       "ja_rr_nomad_desert_hawk_head": {
@@ -5216,10 +5938,10 @@
           45
         ],
         "uv": [
-          0.59912109375,
-          0.6298828125,
-          0.3408203125,
-          0.3984375
+          0.5654296875,
+          0.59619140625,
+          0.3515625,
+          0.4091796875
         ]
       },
       "ja_rr_nomad_sand_stalker_armor": {
@@ -5230,10 +5952,10 @@
           -9
         ],
         "uv": [
-          0.0009765625,
-          0.0439453125,
-          0.08984375,
-          0.12890625
+          0.95263671875,
+          0.99560546875,
+          0.1474609375,
+          0.1865234375
         ]
       },
       "ja_rr_nomad_sand_stalker_body": {
@@ -5244,10 +5966,10 @@
           -2
         ],
         "uv": [
-          0.0009765625,
-          0.0380859375,
-          0.2216796875,
-          0.27734375
+          0.9306640625,
+          0.9677734375,
+          0.2939453125,
+          0.349609375
         ]
       },
       "ja_rr_nomad_sand_stalker_head": {
@@ -5258,10 +5980,10 @@
           45
         ],
         "uv": [
-          0.662109375,
-          0.6923828125,
-          0.3408203125,
-          0.3984375
+          0.62841796875,
+          0.65869140625,
+          0.3515625,
+          0.4091796875
         ]
       },
       "ja_rr_skeleton_archer_armor": {
@@ -5272,10 +5994,10 @@
           -9
         ],
         "uv": [
-          0.044921875,
-          0.087890625,
-          0.08984375,
-          0.12890625
+          0.0009765625,
+          0.0439453125,
+          0.10546875,
+          0.14453125
         ]
       },
       "ja_rr_skeleton_archer_body": {
@@ -5286,10 +6008,10 @@
           -2
         ],
         "uv": [
-          0.47705078125,
-          0.515625,
-          0.28125,
-          0.3369140625
+          0.42529296875,
+          0.4638671875,
+          0.2939453125,
+          0.349609375
         ]
       },
       "ja_rr_skeleton_archer_head": {
@@ -5300,10 +6022,10 @@
           45
         ],
         "uv": [
-          0.501953125,
-          0.53369140625,
-          0.3408203125,
-          0.3984375
+          0.46826171875,
+          0.5,
+          0.3515625,
+          0.4091796875
         ]
       },
       "ja_rr_skeleton_ash_armor": {
@@ -5314,10 +6036,10 @@
           -9
         ],
         "uv": [
-          0.0888671875,
-          0.1318359375,
-          0.08984375,
-          0.12890625
+          0.044921875,
+          0.087890625,
+          0.10546875,
+          0.14453125
         ]
       },
       "ja_rr_skeleton_ash_body": {
@@ -5328,10 +6050,10 @@
           -2
         ],
         "uv": [
-          0.67333984375,
-          0.71142578125,
-          0.28125,
-          0.3369140625
+          0.62158203125,
+          0.65966796875,
+          0.2939453125,
+          0.349609375
         ]
       },
       "ja_rr_skeleton_ash_head": {
@@ -5342,10 +6064,10 @@
           45
         ],
         "uv": [
-          0.8720703125,
-          0.89990234375,
-          0.3408203125,
-          0.3984375
+          0.83837890625,
+          0.8662109375,
+          0.3515625,
+          0.4091796875
         ]
       },
       "ja_rr_skeleton_chief_armor": {
@@ -5356,10 +6078,10 @@
           -9
         ],
         "uv": [
-          0.1328125,
-          0.17578125,
-          0.08984375,
-          0.12890625
+          0.0888671875,
+          0.1318359375,
+          0.10546875,
+          0.14453125
         ]
       },
       "ja_rr_skeleton_chief_body": {
@@ -5370,10 +6092,10 @@
           -2
         ],
         "uv": [
-          0.71240234375,
-          0.75048828125,
-          0.28125,
-          0.3369140625
+          0.66064453125,
+          0.69873046875,
+          0.2939453125,
+          0.349609375
         ]
       },
       "ja_rr_skeleton_chief_head": {
@@ -5384,10 +6106,10 @@
           45
         ],
         "uv": [
-          0.40234375,
-          0.43505859375,
-          0.3408203125,
-          0.3984375
+          0.36865234375,
+          0.4013671875,
+          0.3515625,
+          0.4091796875
         ]
       },
       "ja_rr_skeleton_executioner_armor": {
@@ -5398,10 +6120,10 @@
           -9
         ],
         "uv": [
-          0.1767578125,
-          0.2197265625,
-          0.08984375,
-          0.12890625
+          0.1328125,
+          0.17578125,
+          0.10546875,
+          0.14453125
         ]
       },
       "ja_rr_skeleton_executioner_body": {
@@ -5412,10 +6134,10 @@
           -2
         ],
         "uv": [
-          0.5166015625,
-          0.55517578125,
-          0.28125,
-          0.3369140625
+          0.46484375,
+          0.50341796875,
+          0.2939453125,
+          0.349609375
         ]
       },
       "ja_rr_skeleton_executioner_head": {
@@ -5426,22 +6148,22 @@
           45
         ],
         "uv": [
-          0.3330078125,
-          0.3671875,
-          0.3408203125,
-          0.3984375
+          0.29931640625,
+          0.33349609375,
+          0.3515625,
+          0.4091796875
         ]
       },
       "ja_sanctum_gryphon_back": {
         "xy": [
-          -80,
-          8,
+          -69,
+          7,
           15,
           101
         ],
         "uv": [
-          0.26806640625,
-          0.31103515625,
+          0.26416015625,
+          0.30126953125,
           0.4853515625,
           0.5693359375
         ]
@@ -5451,12 +6173,12 @@
           -80,
           79,
           -60,
-          83
+          82
         ],
         "uv": [
-          0.07958984375,
-          0.1572265625,
-          0.69921875,
+          0.1494140625,
+          0.22705078125,
+          0.7001953125,
           0.8388671875
         ]
       },
@@ -5468,10 +6190,10 @@
           57
         ],
         "uv": [
-          0.92919921875,
-          0.95849609375,
-          0.2294921875,
-          0.27734375
+          0.8603515625,
+          0.8896484375,
+          0.2421875,
+          0.2900390625
         ]
       },
       "ja_sanctum_pegasus_back": {
@@ -5482,8 +6204,8 @@
           85
         ],
         "uv": [
-          0.71044921875,
-          0.74853515625,
+          0.67578125,
+          0.7138671875,
           0.494140625,
           0.5693359375
         ]
@@ -5496,8 +6218,8 @@
           84
         ],
         "uv": [
-          0.9169921875,
-          0.98583984375,
+          0.9267578125,
+          0.99560546875,
           0.857421875,
           0.998046875
         ]
@@ -5510,10 +6232,10 @@
           45
         ],
         "uv": [
-          0.69677734375,
-          0.72265625,
-          0.1767578125,
-          0.2197265625
+          0.66650390625,
+          0.6923828125,
+          0.189453125,
+          0.232421875
         ]
       },
       "ja_sky_hunter_bat_back": {
@@ -5524,8 +6246,8 @@
           61
         ],
         "uv": [
-          0.3935546875,
-          0.4267578125,
+          0.36669921875,
+          0.39990234375,
           0.4130859375,
           0.4755859375
         ]
@@ -5552,10 +6274,10 @@
           27
         ],
         "uv": [
-          0.64208984375,
-          0.66455078125,
-          0.09375,
-          0.12890625
+          0.6220703125,
+          0.64453125,
+          0.109375,
+          0.14453125
         ]
       },
       "ja_southern_eagle_archer_armor": {
@@ -5566,10 +6288,10 @@
           -9
         ],
         "uv": [
-          0.220703125,
-          0.263671875,
-          0.08984375,
-          0.12890625
+          0.1767578125,
+          0.2197265625,
+          0.10546875,
+          0.14453125
         ]
       },
       "ja_southern_eagle_archer_body": {
@@ -5580,10 +6302,10 @@
           -2
         ],
         "uv": [
-          0.90576171875,
-          0.943359375,
-          0.28125,
-          0.3369140625
+          0.85400390625,
+          0.8916015625,
+          0.2939453125,
+          0.349609375
         ]
       },
       "ja_southern_eagle_archer_head": {
@@ -5594,10 +6316,10 @@
           45
         ],
         "uv": [
-          0.81396484375,
-          0.84228515625,
-          0.3408203125,
-          0.3984375
+          0.7802734375,
+          0.80859375,
+          0.3515625,
+          0.4091796875
         ]
       },
       "ja_southern_golden_eagle_captain_boss_armor": {
@@ -5608,10 +6330,10 @@
           -4
         ],
         "uv": [
-          0.44189453125,
-          0.48779296875,
-          0.1767578125,
-          0.2197265625
+          0.41162109375,
+          0.45751953125,
+          0.189453125,
+          0.232421875
         ]
       },
       "ja_southern_golden_eagle_captain_boss_body": {
@@ -5622,8 +6344,8 @@
           3
         ],
         "uv": [
-          0.78271484375,
-          0.82373046875,
+          0.755859375,
+          0.796875,
           0.4150390625,
           0.4755859375
         ]
@@ -5636,8 +6358,8 @@
           54
         ],
         "uv": [
-          0.4912109375,
-          0.51513671875,
+          0.46435546875,
+          0.48828125,
           0.4130859375,
           0.4755859375
         ]
@@ -5650,10 +6372,10 @@
           -4
         ],
         "uv": [
-          0.48876953125,
-          0.53466796875,
-          0.1767578125,
-          0.2197265625
+          0.45849609375,
+          0.50439453125,
+          0.189453125,
+          0.232421875
         ]
       },
       "ja_southern_vizier_general_boss_body": {
@@ -5664,8 +6386,8 @@
           3
         ],
         "uv": [
-          0.82470703125,
-          0.865234375,
+          0.7978515625,
+          0.83837890625,
           0.4150390625,
           0.4755859375
         ]
@@ -5678,8 +6400,8 @@
           54
         ],
         "uv": [
-          0.4599609375,
-          0.490234375,
+          0.43310546875,
+          0.46337890625,
           0.4130859375,
           0.4755859375
         ]
@@ -5692,8 +6414,8 @@
           85
         ],
         "uv": [
+          0.82861328125,
           0.86328125,
-          0.89794921875,
           0.494140625,
           0.5693359375
         ]
@@ -5720,22 +6442,22 @@
           45
         ],
         "uv": [
-          0.7236328125,
-          0.74951171875,
-          0.1767578125,
-          0.2197265625
+          0.693359375,
+          0.71923828125,
+          0.189453125,
+          0.232421875
         ]
       },
       "ja_tamed_gryphon_back": {
         "xy": [
-          -80,
-          8,
+          -66,
+          -8,
           15,
           101
         ],
         "uv": [
-          0.31201171875,
-          0.35498046875,
+          0.33544921875,
+          0.36376953125,
           0.4853515625,
           0.5693359375
         ]
@@ -5748,8 +6470,8 @@
           99
         ],
         "uv": [
-          0.404296875,
-          0.48193359375,
+          0.3232421875,
+          0.40087890625,
           0.8427734375,
           0.998046875
         ]
@@ -5757,15 +6479,15 @@
       "ja_tamed_gryphon_saddle": {
         "xy": [
           -53,
-          7,
+          5,
           8,
           57
         ],
         "uv": [
-          0.95947265625,
-          0.98876953125,
-          0.2294921875,
-          0.27734375
+          0.92041015625,
+          0.94873046875,
+          0.2421875,
+          0.2900390625
         ]
       },
       "ja_undead_eagle_back": {
@@ -5776,8 +6498,8 @@
           85
         ],
         "uv": [
+          0.8642578125,
           0.89892578125,
-          0.93359375,
           0.494140625,
           0.5693359375
         ]
@@ -5790,8 +6512,8 @@
           70
         ],
         "uv": [
-          0.8681640625,
-          0.93701171875,
+          0.8720703125,
+          0.94091796875,
           0.7119140625,
           0.8388671875
         ]
@@ -5804,10 +6526,10 @@
           45
         ],
         "uv": [
-          0.75048828125,
-          0.7763671875,
-          0.1767578125,
-          0.2197265625
+          0.72021484375,
+          0.74609375,
+          0.189453125,
+          0.232421875
         ]
       },
       "ja_undead_giant_spider_back": {
@@ -5818,8 +6540,8 @@
           70
         ],
         "uv": [
-          0.3994140625,
-          0.47021484375,
+          0.36474609375,
+          0.435546875,
           0.4873046875,
           0.5693359375
         ]
@@ -5846,22 +6568,22 @@
           34
         ],
         "uv": [
-          0.06884765625,
-          0.10546875,
-          0.17578125,
-          0.2197265625
+          0.03857421875,
+          0.0751953125,
+          0.1884765625,
+          0.232421875
         ]
       },
       "ja_undead_gryphon_back": {
         "xy": [
-          -80,
-          7,
+          -70,
+          -4,
           15,
           101
         ],
         "uv": [
-          0.35595703125,
-          0.3984375,
+          0.30224609375,
+          0.33447265625,
           0.4853515625,
           0.5693359375
         ]
@@ -5871,27 +6593,27 @@
           -80,
           79,
           -60,
-          83
+          82
         ],
         "uv": [
-          0.158203125,
-          0.23583984375,
-          0.69921875,
+          0.22802734375,
+          0.3056640625,
+          0.7001953125,
           0.8388671875
         ]
       },
       "ja_undead_gryphon_saddle": {
         "xy": [
           -53,
-          7,
+          6,
           8,
-          56
+          57
         ],
         "uv": [
-          0.0009765625,
-          0.0302734375,
-          0.1728515625,
-          0.2197265625
+          0.890625,
+          0.91943359375,
+          0.2421875,
+          0.2900390625
         ]
       },
       "ja_undead_pegasus_back": {
@@ -5902,8 +6624,8 @@
           85
         ],
         "uv": [
-          0.74951171875,
-          0.78759765625,
+          0.71484375,
+          0.7529296875,
           0.494140625,
           0.5693359375
         ]
@@ -5916,8 +6638,8 @@
           85
         ],
         "uv": [
-          0.70751953125,
-          0.7763671875,
+          0.71728515625,
+          0.7861328125,
           0.8564453125,
           0.998046875
         ]
@@ -5930,10 +6652,10 @@
           45
         ],
         "uv": [
-          0.80322265625,
-          0.828125,
-          0.1767578125,
-          0.2197265625
+          0.77294921875,
+          0.7978515625,
+          0.189453125,
+          0.232421875
         ]
       },
       "ja_undead_spider_body": {
@@ -5944,8 +6666,8 @@
           75
         ],
         "uv": [
-          0.57763671875,
-          0.65283203125,
+          0.58154296875,
+          0.65673828125,
           0.7080078125,
           0.8388671875
         ]
@@ -5955,12 +6677,12 @@
           -80,
           22,
           12,
-          100
+          101
         ],
         "uv": [
-          0.17333984375,
-          0.22314453125,
-          0.4833984375,
+          0.123046875,
+          0.1728515625,
+          0.482421875,
           0.5693359375
         ]
       },
@@ -5972,8 +6694,8 @@
           101
         ],
         "uv": [
-          0.08447265625,
-          0.162109375,
+          0.1630859375,
+          0.24072265625,
           0.8408203125,
           0.998046875
         ]
@@ -5986,10 +6708,10 @@
           56
         ],
         "uv": [
-          0.30810546875,
-          0.3447265625,
-          0.224609375,
-          0.27734375
+          0.26953125,
+          0.30615234375,
+          0.2373046875,
+          0.2900390625
         ]
       },
       "ja_undead_wyvern_young_back": {
@@ -6000,8 +6722,8 @@
           85
         ],
         "uv": [
-          0.54248046875,
-          0.58642578125,
+          0.5078125,
+          0.5517578125,
           0.4912109375,
           0.5693359375
         ]
@@ -6014,8 +6736,8 @@
           85
         ],
         "uv": [
-          0.77734375,
-          0.84619140625,
+          0.787109375,
+          0.85595703125,
           0.8564453125,
           0.998046875
         ]
@@ -6028,10 +6750,10 @@
           45
         ],
         "uv": [
-          0.83251953125,
-          0.86474609375,
-          0.2294921875,
-          0.27734375
+          0.7939453125,
+          0.826171875,
+          0.2421875,
+          0.2900390625
         ]
       },
       "ja_vampiric_bat_body": {
@@ -6056,8 +6778,8 @@
           61
         ],
         "uv": [
-          0.0927734375,
-          0.1259765625,
+          0.10009765625,
+          0.13330078125,
           0.412109375,
           0.4755859375
         ]
@@ -6079,15 +6801,15 @@
       "ja_vampiric_bat_mount_saddle": {
         "xy": [
           -41,
-          5,
+          6,
           -9,
-          27
+          28
         ],
         "uv": [
-          0.66552734375,
-          0.68798828125,
-          0.09375,
-          0.12890625
+          0.5517578125,
+          0.57470703125,
+          0.1083984375,
+          0.14453125
         ]
       },
       "ja_wild_eagle_body": {
@@ -6098,8 +6820,8 @@
           74
         ],
         "uv": [
-          0.72998046875,
-          0.79736328125,
+          0.73388671875,
+          0.80126953125,
           0.708984375,
           0.8388671875
         ]
@@ -6112,50 +6834,50 @@
           75
         ],
         "uv": [
-          0.65380859375,
-          0.72900390625,
+          0.65771484375,
+          0.73291015625,
           0.7080078125,
           0.8388671875
         ]
       },
       "ja_wild_gryphon_body": {
         "xy": [
-          -78,
+          -84,
           78,
           -59,
           92
         ],
         "uv": [
-          0.560546875,
-          0.63671875,
+          0.5673828125,
+          0.646484375,
           0.8505859375,
           0.998046875
         ]
       },
       "ja_wild_wyvern_body": {
         "xy": [
-          -79,
-          78,
+          -88,
+          77,
           -59,
           99
         ],
         "uv": [
-          0.48291015625,
-          0.5595703125,
+          0.48583984375,
+          0.56640625,
           0.84375,
           0.998046875
         ]
       },
       "ja_wild_wyvern_young_body": {
         "xy": [
-          -70,
+          -78,
           69,
           -59,
           79
         ],
         "uv": [
           0.37646484375,
-          0.4443359375,
+          0.4482421875,
           0.7041015625,
           0.8388671875
         ]
@@ -6168,10 +6890,10 @@
           -9
         ],
         "uv": [
-          0.2646484375,
-          0.3076171875,
-          0.08984375,
-          0.12890625
+          0.220703125,
+          0.263671875,
+          0.10546875,
+          0.14453125
         ]
       },
       "ja_witch_master_body": {
@@ -6182,10 +6904,10 @@
           -1
         ],
         "uv": [
-          0.15771484375,
-          0.1943359375,
-          0.2802734375,
-          0.3369140625
+          0.10595703125,
+          0.142578125,
+          0.29296875,
+          0.349609375
         ]
       },
       "ja_witch_master_head": {
@@ -6196,10 +6918,10 @@
           45
         ],
         "uv": [
-          0.1513671875,
-          0.1884765625,
-          0.3408203125,
-          0.3984375
+          0.11767578125,
+          0.15478515625,
+          0.3515625,
+          0.4091796875
         ]
       },
       "ja_wyvern_young_back": {
@@ -6207,12 +6929,12 @@
           -71,
           19,
           5,
-          84
+          85
         ],
         "uv": [
-          0.58740234375,
-          0.63134765625,
-          0.4921875,
+          0.552734375,
+          0.5966796875,
+          0.4912109375,
           0.5693359375
         ]
       },
@@ -6224,8 +6946,8 @@
           85
         ],
         "uv": [
-          0.84716796875,
-          0.916015625,
+          0.85693359375,
+          0.92578125,
           0.8564453125,
           0.998046875
         ]
@@ -6238,14 +6960,14 @@
           45
         ],
         "uv": [
-          0.86572265625,
-          0.89794921875,
-          0.2294921875,
-          0.27734375
+          0.8271484375,
+          0.859375,
+          0.2421875,
+          0.2900390625
         ]
       }
     }
   },
-  "atlasSHA": "5e870475e769e22328ef4a4272d74080afa79e2e657f4c207b9004c1aea26f8f",
-  "brushSHA": "0c05cdae31a698371de2c771fe4901615c8d53c789d35dc46cdee08076128a6c"
+  "atlasSHA": "18d4376e94e738b363e37923e7223e8bfc5b30725db1a1c1283cfc7ef501e686",
+  "brushSHA": "77fade508cc4fd1c7daaf557b55287818e5b527510099f013b1df12fa6e72505"
 }

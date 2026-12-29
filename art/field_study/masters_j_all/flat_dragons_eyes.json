@@ -1,0 +1,8 @@
+{
+  "name": "flat_dragons_eyes",
+  "prompt": "Make a tiny correction of the low tail position on this transparent 3 columns by 2 rows atlas of six separate game tokens. Retain the SAME six figures with IDENTICAL bodies, same light, faces, directions, both eyes visible, colors, contrast. ONLY the tail silhouette needs to change. On the five wyverns and skeletal dragons, straighten their tiny tails so the thin scaly or bony tip projects FLAT TO THE LEFT LOW ALONG THE BASE, only 5% of sprite height above the bottom of the belly. No curl or rise. The sixth token is a vulture, so NO such tail on the lower right. Keep their empty leather saddles, no human. Tails and tufts must NEVER curl back and never rise. Natural gravity. Allow more clear alpha space around all tokens to make room for their extending little tails. No additional length beyond one sixth the body's width. Preserve the unusually high level of detail. Individual separate, complete, NO touching or clipping, real transparent background including margins, no pedestal or captions.",
+  "refs": [
+    "dragons_eyes.png"
+  ],
+  "result": "exec-edb56df5-f585-4de1-a908-6b8ac23a2e9d.png"
+}

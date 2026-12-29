@@ -36,6 +36,21 @@ A.rim <- function(a,amount,y)
         a.setSpriteOffset(id,::createVec(0,y));
     }
 };
+// Keep the engine's shield-return and weapon-reset anchors registered to the new seat.
+// Preserve the actor's own saved offsets and existing steady shield pose.
+A.anchorHand <- function(a,v,id)
+{
+    if(v==null || !v.Active || !a.hasSprite(id) || !a.getSprite(id).HasBrush || !a.getSprite(id).Visible) return;
+    local cur=a.getSpriteOffset(id), saved=id in v.SavedOffsets?v.SavedOffsets[id]:{X=0,Y=0};
+    if(cur==null || saved==null) return;
+    if (id=="shield_icon")
+    {
+        local raised=MV.getShieldPose(a);
+        v.ShieldDelta={X=cur.X-saved.X-raised.X,Y=cur.Y-saved.Y-raised.Y};
+        v.ShieldMotion=null;
+    }
+    else v.ArmsDelta={X=cur.X-saved.X,Y=cur.Y-saved.Y};
+};
 A.apply <- function(a,key)
 {
     if(!(key in this.Rows)) throw "Unregistered J role "+key;
@@ -74,6 +89,7 @@ A.apply <- function(a,key)
     if(stock>=0)
     {
         J.apply(a,stock);
+        foreach(id in ["arms_icon","shield_icon"])this.anchorHand(a,v,id);
         return;
     }
     local groups=[MV.RiderBodyLayers,["background","pale_fly_shadow","pale_fly_canvas","pale_mount_canvas",
@@ -123,6 +139,7 @@ A.apply <- function(a,key)
         else this.rim(a,1.0,-2);
         if (role=="noble_citadel_marshal_boss")
         {
+            if (mid=="royal_gryphon") ry-=5;
             foreach(id in J.Rows[7].Slots)this.put(a,id,"j7_08_"+id,flip,rx*k,ry*k,k,dead);
         }
         else
@@ -131,6 +148,7 @@ A.apply <- function(a,key)
             local actor=this.Actors[role=="militia"?"pale_siege_rf_man_at_arms":role];
             if(mid!="" && actor.H>107) ry-=6;
             if(mid!="" && actor.H<100) ry+=5;
+            if(mid!="" && (role=="knight" || role=="rf_draugr_hero"))ry-=4;
             foreach(id in ["body","armor","head"])
                 this.put(a,id,actor.Name+"_"+id,flip,rx*k,ry*k,k,dead);
         }
@@ -143,8 +161,26 @@ A.apply <- function(a,key)
             local x=rx+(mid==""?0:(ground?-2:3))+(shield?-1:pole?5:0);
             local y=ry-(mid==""?(bow?11:9):(shield?15:pole?24:bow?15:10));
             if (role=="goblin_infantry_sapper") y-=5;
+            if(mid!="" && !shield)
+            {
+                local lance=t.Name.find("lance")!=null;
+                if(lance || t.Name.find("halberd")!=null)
+                {
+                    x-=4;
+                    y-=mid=="royal_gryphon" || mid=="sanctum_gryphon" ? 21 : 17;
+                    if(mid=="knight_warhorse") y-=7;
+                }
+                if(t.Name=="icon_pc_dawnstar_sword"){x-=3;y-=24;}
+                if(t.Name=="icon_pale_fh_bat_staff"){x-=7;y-=15;}
+                if(t.Name=="icon_gatssword_01"){x+=9;y-=21;}
+                if(t.Name=="icon_pale_fh_gilded_scimitar"){x-=12;y-=8;}
+                if(t.Name=="icon_pale_fh_sun_bow"){x-=9;y-=8;}
+                if(t.Name=="icon_pale_fh_tide_crossbow")y-=5;
+            }
+            if(ground && shield)x-=6;
             // Preserve the right-hand native icon. Only the facing is mirrored.
             this.put(a,t.ID,t.Name,flip,x*k,y*k,t.K*k);
+            this.anchorHand(a,v,t.ID);
         }
     }
     if(v!=null && v.Active)v.AppliedBodyScale=MV.getBodyScale(a);

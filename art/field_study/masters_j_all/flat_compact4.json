@@ -1,0 +1,8 @@
+{
+  "name": "flat_compact4",
+  "prompt": "Very precise local inpainting on an original transparent 2D game sprite. Change just the small tail on the bottom LEFT, preserve the entire existing body and face 1:1. The scale-covered tail is presently curling UP at the tip. Straighten it out, lower it SIGNIFICANTLY and lay it FLAT along an almost HORIZONTAL line very close to the bottom of the oval belly. The tapering end with the single small metal star mace should now point directly WEST to the left, at 93-96 percent of total height from the top, in free space almost level with the underside of the belly and BELOW the wing. Convey gravity. No loop, no rising end, no upward curl, NO hook. Keep the scale patterns and reflected light and the star mace intact, ONE mace tip only. The tip may project a little farther out to the left than before, about 10% of the original body width more than the previous tip. Allow enough transparent margin on the left, do not crop any tips, no other changes. BE VERY STRICT about preserving the rest of the image, including relative coordinates and proportions of all the body, face, colors and saddle. Same orc with the same diagonal short throwing spear. No extra objects or shadow, single sprite with real alpha transparency.",
+  "refs": [
+    "sweep_compact4.png"
+  ],
+  "result": "exec-4458c963-aece-40ac-8941-38efc68c03e8.png"
+}
