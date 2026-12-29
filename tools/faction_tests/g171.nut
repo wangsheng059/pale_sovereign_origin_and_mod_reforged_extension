@@ -24,12 +24,12 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
             T.startFlatCombat(world,"FH_Check_171",[dummy],function(ts)
             {
                 local ar = T.prepareFlatArena(14,9), x = ar.X+7, y = ar.Y+4;
-                local c = T.newChecker(), cam = ::Tactical.getCamera(), center = ::Tactical.getTileSquare(x+2,y-3);
+                local c = T.newChecker(), cam = ::Tactical.getCamera();
                 local ids = ["hedge_knight","knight","noble_pegasus_knight","noble_gryphon_knight",
                     "orc_wyvern_rider","goblin_bat_rider","wild_giant_spider","noble_citadel_marshal_boss"];
                 local mounts = ["warhorse","knight_warhorse","royal_pegasus","royal_gryphon",
                     "wyvern_tamed","cave_bat","none","none"];
-                local pages = ["normal","mirror","equip","double_01_02","double_03_04","double_05_06","double_07_08"];
+                local pages = ["normal","detail","mirror","equip","double_01_02","double_03_04","double_05_06","double_07_08"];
                 local actors = [], controls = {}, render = null;
                 // No dynamic hover offsets in a fixed pose comparison.
                 F.Visuals.isBobAllowed = function() { return false; };
@@ -102,7 +102,7 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                     }
                     local baseSprite = a.getSprite("socket"), off = a.getSpriteOffset("socket");
                     local cx = zoom>1 ? (i%2==0?-325:325) : 0;
-                    local cy = zoom>1 ? 208 : 0;
+                    local cy = page=="normal" ? 0 : 208;
                     c.ok(baseSprite.HasBrush && baseSprite.Visible,ids[i]+" socket");
                     c.eq(baseSprite.getBrush().Name,"bust_base_"+H.SocketBrush[i],ids[i]+" base brush");
                     c.approx(baseSprite.Scale,H.SocketScale[i]*zoom,0.001,ids[i]+" base scale");
@@ -125,13 +125,13 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                     {
                         if (p==pages.len()) { finish(); return; }
                         local page = pages[p];
-                        local focus = p >= 3 ? ::Tactical.getTileSquare(x,y+3) : center;
+                        local focus = ::Tactical.getTileSquare(x, p==0 ? y : y+3);
                         local first = 0;
                         local zoom = 1.0;
                         local count = 8;
-                        if (p >= 3)
+                        if (p >= 4)
                         {
-                            first = 2 * (p - 3);
+                            first = 2 * (p - 4);
                             zoom = 2.0;
                             count = 2;
                             foreach (a in actors) { H.release(a); if (M.isMounted(a)) M.detach(a); T.despawnUnit(a); }
@@ -140,16 +140,16 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                         for (local j=0; j<count; ++j)
                         {
                             local i=first+j;
-                            if (p==0 || p>=3)
+                            if (p==0 || p>=4)
                             {
-                                local px=x+(p>=3?2*j-1:3*(j%4)-3);
-                                local py=y+(p>=3?0:-1-4*(j/4));
+                                local px=x+(p>=4?2*j-1:3*(j%4)-5);
+                                local py=y+(p>=4?0:2-4*(j/4));
                                 actors.push(spawn(i,px,py));
                             }
                             local a=actors[j];
                             H.release(a);
-                            a.setFaction(p==1?enemy:friendly);
-                            if (p==2 && i<6) equip(a,i);
+                            a.setFaction(p==2?enemy:friendly);
+                            if (p==3 && i<6) equip(a,i);
                             local state=M.getState(a);
                             c.eq(state!=null && state.Riding?state.Record.Mount:"none",mounts[i],"mount "+ids[i]);
                             if (i>=2 && i<=5)
@@ -161,10 +161,10 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                             T.ensureVisible(a,a.getTile());
                             // Keep the close-up away from the fixed, screen-size overhead HUD.
                             // Translate the whole presentation rig; never move actors or alter combat tiles.
-                            local ox=p>=3?(j==0?-325:325):0;
-                            local oy=p>=3?208:0;
-                            H.apply(a,i,zoom,p==2 && i<6,ox,oy);
-                            c.eq(a.isAlliedWithPlayer(),p!=1,"facing "+ids[i]);
+                            local ox=p>=4?(j==0?-325:325):0;
+                            local oy=p==0?0:208;
+                            H.apply(a,i,zoom,p==3 && i<6,ox,oy);
+                            c.eq(a.isAlliedWithPlayer(),p!=2,"facing "+ids[i]);
                         }
                         T.lightArena();
                         if (p==0) cam.zoomTo(1.03,2.0);
@@ -173,8 +173,8 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                         {
                             try
                             {
-                                c.eq(actors.len(),p>=3?2:8,"complete page "+page);
-                                c.eq(zoom,p>=3?2.0:1.0,"capture scale "+page);
+                                c.eq(actors.len(),p>=4?2:8,"complete page "+page);
+                                c.eq(zoom,p>=4?2.0:1.0,"capture scale "+page);
                                 foreach (j,a in actors) inspect(a,first+j,page,zoom);
                                 cam.setPos(focus.Pos);
                                 T.logPair("screen_capture",{page=page});
