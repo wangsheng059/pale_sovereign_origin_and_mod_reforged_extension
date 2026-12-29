@@ -259,7 +259,9 @@
             var fbId = (typeof vis.armorID === "string" && /^[a-z0-9_]+$/.test(vis.armorID)) ? vis.armorID : "";
             var sharedH = fbId === "linen_caparison" || fbId === "mail_barding" || fbId === "bone_barding";
             var aSuf = isAir ? "_air" : "", aVar = vis.armorVariant || 0;
-            var fSheetImg = null, fbBack = null, fbFront = null, fLeft = 1 + (fbId ? 2 : 0);
+            var fitted = PaleWyvernTack(vis.mountID, fbId, aVar, isAir, vis.armorCondition === 1);
+            if (fitted && vis.armorCondition === 0) { fbId = ""; fitted = null; }
+            var fSheetImg = null, fbBack = null, fbFront = null, overlay = null, fLeft = 1 + (fitted ? 1 : (fbId ? 2 : 0));
             var finishFlight = function () {
                 if (--fLeft > 0) return;
                 if (!fSheetImg) { fallback(); return; }
@@ -274,13 +276,17 @@
                 };
                 drawFlightCell(0);
                 if (isAir) drawFlightCell(1);
+                if (overlay) ctx.drawImage(overlay, fitted.col * cw, fitted.row * ch, cw, ch, 0, 0, cw, ch);
                 if (fbBack) ctx.drawImage(fbBack, 0, 0, cw, ch);
                 drawFlightCell(isAir ? 2 : 1);
+                if (overlay) ctx.drawImage(overlay, (fitted.col + 1) * cw, fitted.row * ch, cw, ch, 0, 0, cw, ch);
                 if (fbFront) ctx.drawImage(fbFront, 0, 0, cw, ch);
                 cb(makeCanvasPairFrom(cv));
             };
             loadImage(fSheetUrl, 1600, function (im) { fSheetImg = im; finishFlight(); });
-            if (fbId) {
+            if (fitted) {
+                loadImage(root + fitted.file, 1600, function (im) { overlay = im; finishFlight(); });
+            } else if (fbId) {
                 var baseB = root + fbId + "_" + vis.family + "_back" + aSuf + ".png";
                 var baseF = root + fbId + "_" + vis.family + "_front" + aSuf + ".png";
                 var varB = sharedH ? baseB : (root + fbId + "_" + vis.family + "_back" + aSuf + "_v" + aVar + ".png");

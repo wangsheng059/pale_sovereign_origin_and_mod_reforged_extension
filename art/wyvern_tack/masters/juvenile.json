@@ -1,0 +1,10 @@
+{
+  "name": "juvenile",
+  "prompt": "Production 2D game asset for the player's own game mod, exactly ONE transparent 3-column by 2-row sprite sheet. Create exactly six isolated small medieval wyvern tack parts in even cells, no text or labels, no ground shadow. REF 1 and 2 show the creature for placement and angle only. REF 3 for material only. EQUIPMENT ONLY. NO ANIMAL PARTS, no heads, faces, scales of a creature, wings, limbs or rider. Top row = three individual empty compact side-view RIDING SADDLES all facing RIGHT, pommel right, padded seat and small hanging side flap, short girth only, wide squat shape width:height 1.5. Bottom row = three separate curved armored BREASTBAND overlays for lower neck and shoulder, diagonal from upper left towards lower right, visible short undercurved trailing hook right, overall wide aspect 1.55. No tall vertical spikes and no closed rings. Columns matching materials left to right: thin russet tanned hide brass rivets, rough charcoal iron scale plates over black leather, yellowed cracked carved bone plates with dark leather bindings. Limited chunky detail, chipped edges, old brown black thin ink outlines with strong small top-left glints, rich near-black occlusion, exact source style. Keep objects fully within their cells with very generous transparent space and clear horizontal and vertical alpha gutters. A 3-across by 2-down collection of separate wearable saddle and chest strap items only.",
+  "refs": [
+    "fit_wyvern_young.png",
+    "fit_wyvern_young_air.png",
+    "fit_crude_wyvern_barding_wyvern.png"
+  ],
+  "result": "exec-10ebc1a2-9e2e-442b-842f-0543c23bc2d7.png"
+}

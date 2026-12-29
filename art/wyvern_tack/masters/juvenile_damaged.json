@@ -1,0 +1,8 @@
+{
+  "name": "juvenile_damaged",
+  "prompt": "Damage state of these exact six game equipment items. Retain all 6 silhouettes and positions precisely with the SAME composition and transparent gutters. Show visible cracks, several chipped edges, a split strap, a missing iron scale in the overlapping plates, broken rivets and a split through cracked bone; dark worn gouges on the leather. This is a 50 percent durability overlay, so keep items functional but clearly damaged and distinguishable at tiny scale. Maintain an identical distance between elements. Same three distinct materials across three columns, same two rows of compact isolated saddles and separate curved breastbands. Same local highlights, high contrast and detail. No text, creatures, extra items, blood, debris, floor or backdrop. True alpha transparent PNG.",
+  "refs": [
+    "juvenile.png"
+  ],
+  "result": "exec-a363c0dd-f8d3-4516-8705-cab28b51b3de.png"
+}

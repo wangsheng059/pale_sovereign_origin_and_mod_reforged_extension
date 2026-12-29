@@ -277,6 +277,7 @@ S.buildMountPreviewVisual <- function( _rec, _preferAir = false )
         familyPreviewIndex = fIdx != null ? fIdx : -1,
         familyPreviewCount = famIds.len(),
         stance = _preferAir ? "spread" : "folded",
+        armorCondition = armorID != "" && "ArmorVal" in _rec ? (_rec.ArmorVal <= 0 ? 0 : (_rec.ArmorVal * 2 <= M.Armors[armorID].Armor ? 1 : 2)) : 2,
         armorID = armorID,
         armorVariant = armorVar,
         fallbackIcon = fallbackIcon

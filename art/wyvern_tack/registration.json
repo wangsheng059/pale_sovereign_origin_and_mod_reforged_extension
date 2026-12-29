@@ -1,0 +1,1451 @@
+{
+  "masters": {
+    "juvenile": {
+      "hash": "54fcf1c675cf5dce8017e755cffbb21d4d351cdd93a01b344b9e4460154db964",
+      "file": "exec-10ebc1a2-9e2e-442b-842f-0543c23bc2d7.png",
+      "boxes": [
+        {
+          "left": 59,
+          "top": 156,
+          "width": 399,
+          "height": 284
+        },
+        {
+          "left": 573,
+          "top": 156,
+          "width": 389,
+          "height": 281
+        },
+        {
+          "left": 1078,
+          "top": 156,
+          "width": 396,
+          "height": 286
+        },
+        {
+          "left": 52,
+          "top": 639,
+          "width": 408,
+          "height": 254
+        },
+        {
+          "left": 562,
+          "top": 639,
+          "width": 407,
+          "height": 258
+        },
+        {
+          "left": 1073,
+          "top": 638,
+          "width": 410,
+          "height": 254
+        }
+      ]
+    },
+    "juvenile_damaged": {
+      "hash": "519446350412b342a2ecc6fd0c05bf818b134befab3fdbe844f33bd6e9c9ac74",
+      "file": "exec-a363c0dd-f8d3-4516-8705-cab28b51b3de.png",
+      "boxes": [
+        {
+          "left": 54,
+          "top": 154,
+          "width": 407,
+          "height": 291
+        },
+        {
+          "left": 567,
+          "top": 152,
+          "width": 400,
+          "height": 294
+        },
+        {
+          "left": 1074,
+          "top": 152,
+          "width": 405,
+          "height": 293
+        },
+        {
+          "left": 50,
+          "top": 634,
+          "width": 411,
+          "height": 260
+        },
+        {
+          "left": 558,
+          "top": 635,
+          "width": 415,
+          "height": 262
+        },
+        {
+          "left": 1071,
+          "top": 634,
+          "width": 414,
+          "height": 261
+        }
+      ]
+    }
+  },
+  "fits": {
+    "wyvern_young": {
+      "ids": [
+        0,
+        1
+      ],
+      "poses": [
+        [
+          [
+            -28,
+            10,
+            44,
+            34
+          ],
+          [
+            4,
+            -13,
+            46,
+            32
+          ]
+        ],
+        [
+          [
+            -26,
+            7,
+            41,
+            28
+          ],
+          [
+            5,
+            -15,
+            44,
+            31
+          ]
+        ],
+        [
+          [
+            -26,
+            22,
+            47,
+            31
+          ],
+          [
+            -2,
+            4,
+            62,
+            35
+          ]
+        ]
+      ]
+    },
+    "undead_wyvern_young": {
+      "ids": [
+        0,
+        1,
+        2
+      ],
+      "poses": [
+        [
+          [
+            -29,
+            12,
+            45,
+            34
+          ],
+          [
+            3,
+            -10,
+            50,
+            34
+          ]
+        ],
+        [
+          [
+            -28,
+            13,
+            44,
+            29
+          ],
+          [
+            5,
+            -11,
+            47,
+            33
+          ]
+        ],
+        [
+          [
+            -26,
+            22,
+            47,
+            31
+          ],
+          [
+            -2,
+            4,
+            62,
+            35
+          ]
+        ]
+      ]
+    },
+    "undead_wyvern": {
+      "ids": [
+        0,
+        1
+      ],
+      "poses": [
+        [
+          [
+            -66,
+            37,
+            72,
+            57
+          ],
+          [
+            -9,
+            1,
+            68,
+            44
+          ]
+        ],
+        [
+          [
+            -60,
+            37,
+            66,
+            53
+          ],
+          [
+            -8,
+            1,
+            67,
+            44
+          ]
+        ]
+      ]
+    },
+    "nether_bone_wyvern": {
+      "ids": [
+        0,
+        1,
+        2
+      ],
+      "poses": [
+        [
+          [
+            -66,
+            37,
+            72,
+            57
+          ],
+          [
+            -9,
+            2,
+            69,
+            44
+          ]
+        ],
+        [
+          [
+            -60,
+            37,
+            66,
+            53
+          ],
+          [
+            -8,
+            2,
+            68,
+            44
+          ]
+        ]
+      ]
+    },
+    "bone_dragon": {
+      "ids": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "poses": [
+        [
+          [
+            -52,
+            25,
+            62,
+            39
+          ],
+          [
+            -4,
+            -2,
+            62,
+            45
+          ]
+        ],
+        [
+          [
+            -45,
+            25,
+            55,
+            37
+          ],
+          [
+            -4,
+            -2,
+            62,
+            45
+          ]
+        ]
+      ]
+    }
+  },
+  "gear": [
+    "wyvern_hide_saddle",
+    "crude_wyvern_barding",
+    "bone_wyvern_barding",
+    "nether_wyvern_barding"
+  ],
+  "previews": {
+    "gfx/ui/mounts/preview/wyvern_tack_v0.png": "9c12d609d7578164609e07d55b09ea714bf687b6494e6ff317cf4362307e206d",
+    "gfx/ui/mounts/preview/wyvern_tack_v1.png": "b9f912b05a4a4f6ba15a9c06772980e305adfd0ee2f0e93fcb28a6bc796dc5ca",
+    "gfx/ui/mounts/preview/wyvern_tack_v2.png": "0aa7d395516b83c93b032070f16ca91a964339a6bf55085124472040a0eb2af4",
+    "gfx/ui/mounts/preview/wyvern_tack_v3.png": "2025ffaab9d6a9a7a50f75c603a3e9098fd3be0b5294df14bfe3677bc374d4ff"
+  },
+  "rows": [
+    [
+      "wyvern_young",
+      "wyvern_hide_saddle"
+    ],
+    [
+      "wyvern_young",
+      "crude_wyvern_barding"
+    ],
+    [
+      "undead_wyvern_young",
+      "wyvern_hide_saddle"
+    ],
+    [
+      "undead_wyvern_young",
+      "crude_wyvern_barding"
+    ],
+    [
+      "undead_wyvern_young",
+      "bone_wyvern_barding"
+    ],
+    [
+      "undead_wyvern",
+      "wyvern_hide_saddle"
+    ],
+    [
+      "undead_wyvern",
+      "crude_wyvern_barding"
+    ],
+    [
+      "nether_bone_wyvern",
+      "wyvern_hide_saddle"
+    ],
+    [
+      "nether_bone_wyvern",
+      "crude_wyvern_barding"
+    ],
+    [
+      "nether_bone_wyvern",
+      "bone_wyvern_barding"
+    ],
+    [
+      "bone_dragon",
+      "wyvern_hide_saddle"
+    ],
+    [
+      "bone_dragon",
+      "crude_wyvern_barding"
+    ],
+    [
+      "bone_dragon",
+      "bone_wyvern_barding"
+    ],
+    [
+      "bone_dragon",
+      "nether_wyvern_barding"
+    ]
+  ],
+  "samples": {
+    "wt_wyvern_young_wyvern_hide_saddle_back_v0_folded": {
+      "x": -28,
+      "y": 10,
+      "w": 44,
+      "h": 34,
+      "sha": "e13d1b5b8f126a7a90fe33720dfb965d3791199080965e7ed3e3f28c1c8e2fbd"
+    },
+    "wt_wyvern_young_wyvern_hide_saddle_back_v0_damaged_folded": {
+      "x": -28,
+      "y": 10,
+      "w": 44,
+      "h": 34,
+      "sha": "6c9196212440bf0b57b73cb35eb2c758f63b2719d107dcb9f42194b6c12acc07"
+    },
+    "wt_wyvern_young_wyvern_hide_saddle_front_v0_folded": {
+      "x": 4,
+      "y": -13,
+      "w": 46,
+      "h": 32,
+      "sha": "745d6116d0d274df0f8ba609e41c823d163de8cb64e84d11816a452cc4ec5fda"
+    },
+    "wt_wyvern_young_wyvern_hide_saddle_front_v0_damaged_folded": {
+      "x": 4,
+      "y": -13,
+      "w": 46,
+      "h": 32,
+      "sha": "2c69dbf1827161f528892111e95c95c7a9cc7ee00789ffb4190f5bf95e4c830a"
+    },
+    "wt_wyvern_young_wyvern_hide_saddle_back_v0_spread": {
+      "x": -26,
+      "y": 7,
+      "w": 41,
+      "h": 28,
+      "sha": "c60ffed2a83aa5c6e7835b58aa2014adfd423a5dbc6f9f4179c9e020d34b2aee"
+    },
+    "wt_wyvern_young_wyvern_hide_saddle_back_v0_damaged_spread": {
+      "x": -26,
+      "y": 7,
+      "w": 41,
+      "h": 28,
+      "sha": "2ade05e18ea7f1aa8ff9a6af861e5db5e54fe0515d5be1999a821751a5589aff"
+    },
+    "wt_wyvern_young_wyvern_hide_saddle_front_v0_spread": {
+      "x": 5,
+      "y": -15,
+      "w": 44,
+      "h": 31,
+      "sha": "94ea126ebd6f81957ef08efbec64e08f38e359ef9b371181655e1a4cce44ef57"
+    },
+    "wt_wyvern_young_wyvern_hide_saddle_front_v0_damaged_spread": {
+      "x": 5,
+      "y": -15,
+      "w": 44,
+      "h": 31,
+      "sha": "a6cf8f516b9e5e5c48aac032b7325b4a6519990a2d3ed50213bb1e94d94d6782"
+    },
+    "wt_wyvern_young_wyvern_hide_saddle_back_v0_study": {
+      "x": -26,
+      "y": 22,
+      "w": 47,
+      "h": 31,
+      "sha": "4f375d18b8110b58c62327670f022b841dd50b51f2866bde614e71fd9f5889b6"
+    },
+    "wt_wyvern_young_wyvern_hide_saddle_back_v0_damaged_study": {
+      "x": -26,
+      "y": 22,
+      "w": 47,
+      "h": 31,
+      "sha": "5ae8b8c7e98563b750d96451419af0f573b7f3237d2c15919c8137bed95cd8b9"
+    },
+    "wt_wyvern_young_wyvern_hide_saddle_front_v0_study": {
+      "x": -2,
+      "y": 4,
+      "w": 62,
+      "h": 35,
+      "sha": "b7a5024fef8da5f7fa9b87e78029da7f0b4873885ccab2aa6fecbd579b869286"
+    },
+    "wt_wyvern_young_wyvern_hide_saddle_front_v0_damaged_study": {
+      "x": -2,
+      "y": 4,
+      "w": 62,
+      "h": 35,
+      "sha": "fc97545accf10a2c1f34166ed5c4cd6a1fbcabc650ffc8218ea4f01d8efb164d"
+    },
+    "wt_wyvern_young_crude_wyvern_barding_back_v0_folded": {
+      "x": -28,
+      "y": 10,
+      "w": 44,
+      "h": 34,
+      "sha": "c5841cfdd2e2813e51be23628975788bda49ec46a24295c44d8f45ca77ba46c7"
+    },
+    "wt_wyvern_young_crude_wyvern_barding_back_v0_damaged_folded": {
+      "x": -28,
+      "y": 10,
+      "w": 44,
+      "h": 34,
+      "sha": "774c8e01c6e6ae75db31b9fad40d189532ddaa0a9da1cba3fe2e3b60afe74ab0"
+    },
+    "wt_wyvern_young_crude_wyvern_barding_front_v0_folded": {
+      "x": 4,
+      "y": -13,
+      "w": 46,
+      "h": 32,
+      "sha": "b5e7b146e4321653bca6dd792614baa0ba4a6dad0eb6f00793b8b751580381e2"
+    },
+    "wt_wyvern_young_crude_wyvern_barding_front_v0_damaged_folded": {
+      "x": 4,
+      "y": -13,
+      "w": 46,
+      "h": 32,
+      "sha": "f1264be06c6bc4677259c010388cc2e5d1e2e2a6d69af3a1244495bd7e5217cb"
+    },
+    "wt_wyvern_young_crude_wyvern_barding_back_v0_spread": {
+      "x": -26,
+      "y": 7,
+      "w": 41,
+      "h": 28,
+      "sha": "72dccc7cf9e430fc545ded7ebc0fc63df158db6c70eba0a4e53743173ac53039"
+    },
+    "wt_wyvern_young_crude_wyvern_barding_back_v0_damaged_spread": {
+      "x": -26,
+      "y": 7,
+      "w": 41,
+      "h": 28,
+      "sha": "b749af6ca61ebd0b0b09e477cff08644ed0bbb45b9185650c982e863a34d2ca7"
+    },
+    "wt_wyvern_young_crude_wyvern_barding_front_v0_spread": {
+      "x": 5,
+      "y": -15,
+      "w": 44,
+      "h": 31,
+      "sha": "e48fa4937b6d9d122e3e14566e778350614038d8eb56d6283b7f5e5171cdecb6"
+    },
+    "wt_wyvern_young_crude_wyvern_barding_front_v0_damaged_spread": {
+      "x": 5,
+      "y": -15,
+      "w": 44,
+      "h": 31,
+      "sha": "67f7ff7d499a4722dc5bb152de5a8f856a8bf8b1d0ad2ef4b1908c266a1aa87f"
+    },
+    "wt_wyvern_young_crude_wyvern_barding_back_v0_study": {
+      "x": -26,
+      "y": 22,
+      "w": 47,
+      "h": 31,
+      "sha": "d792fc00705f139617f55c03baaeedd5bce5e91213554b31c2d1c63dc0eb30f0"
+    },
+    "wt_wyvern_young_crude_wyvern_barding_back_v0_damaged_study": {
+      "x": -26,
+      "y": 22,
+      "w": 47,
+      "h": 31,
+      "sha": "95f1333d2c53d7ef740197ffaff317f9b8afcdeb4f377e8e1786e0eb9c0eaaae"
+    },
+    "wt_wyvern_young_crude_wyvern_barding_front_v0_study": {
+      "x": -2,
+      "y": 4,
+      "w": 62,
+      "h": 35,
+      "sha": "e70a42bc8dff944d0f369edd3e14e47f9fa4f7e6a2f7c0deacb608253945d39c"
+    },
+    "wt_wyvern_young_crude_wyvern_barding_front_v0_damaged_study": {
+      "x": -2,
+      "y": 4,
+      "w": 62,
+      "h": 35,
+      "sha": "884e1648912880a0dc957f53f0d817986a8628647953023749d5b465a5b1cdd9"
+    },
+    "wt_undead_wyvern_young_wyvern_hide_saddle_back_v0_folded": {
+      "x": -29,
+      "y": 12,
+      "w": 45,
+      "h": 34,
+      "sha": "78a9c86bb195e3874176c4ca7b74710c9d2bb4c8d8a23fe6532c1881ced08bcf"
+    },
+    "wt_undead_wyvern_young_wyvern_hide_saddle_back_v0_damaged_folded": {
+      "x": -29,
+      "y": 12,
+      "w": 45,
+      "h": 34,
+      "sha": "db59c10d995bada378d2edeb8fc59308e7b32b18ad7a4c54bea21a3cb469fb5f"
+    },
+    "wt_undead_wyvern_young_wyvern_hide_saddle_front_v0_folded": {
+      "x": 3,
+      "y": -10,
+      "w": 50,
+      "h": 34,
+      "sha": "1b6d31e859651c42b2d569c150dd48c86ec276bbf48d37a1322e6145051f9fce"
+    },
+    "wt_undead_wyvern_young_wyvern_hide_saddle_front_v0_damaged_folded": {
+      "x": 3,
+      "y": -10,
+      "w": 50,
+      "h": 34,
+      "sha": "db68444d481f622376cd208c70fb071caf719b662ec315742dcac799e172da86"
+    },
+    "wt_undead_wyvern_young_wyvern_hide_saddle_back_v0_spread": {
+      "x": -28,
+      "y": 13,
+      "w": 44,
+      "h": 29,
+      "sha": "91f5422971f4a4a7ca645ba58c5942bcdb3e27a68ba56c81589ef473e7a38c6f"
+    },
+    "wt_undead_wyvern_young_wyvern_hide_saddle_back_v0_damaged_spread": {
+      "x": -28,
+      "y": 13,
+      "w": 44,
+      "h": 29,
+      "sha": "3b636ed12b5fb9aea23c862ac43bb05e2c01cac2269f07057c5af974744f4b93"
+    },
+    "wt_undead_wyvern_young_wyvern_hide_saddle_front_v0_spread": {
+      "x": 5,
+      "y": -11,
+      "w": 47,
+      "h": 33,
+      "sha": "600ea3ece64d9aadc192329ddc4e01fed807fb4dbaddaf409aefbc619831b25e"
+    },
+    "wt_undead_wyvern_young_wyvern_hide_saddle_front_v0_damaged_spread": {
+      "x": 5,
+      "y": -11,
+      "w": 47,
+      "h": 33,
+      "sha": "3d61649c9995a162ae49e635b487a730537e837dd4234da36dd9228c253ec315"
+    },
+    "wt_undead_wyvern_young_wyvern_hide_saddle_back_v0_study": {
+      "x": -26,
+      "y": 22,
+      "w": 47,
+      "h": 31,
+      "sha": "4f375d18b8110b58c62327670f022b841dd50b51f2866bde614e71fd9f5889b6"
+    },
+    "wt_undead_wyvern_young_wyvern_hide_saddle_back_v0_damaged_study": {
+      "x": -26,
+      "y": 22,
+      "w": 47,
+      "h": 31,
+      "sha": "5ae8b8c7e98563b750d96451419af0f573b7f3237d2c15919c8137bed95cd8b9"
+    },
+    "wt_undead_wyvern_young_wyvern_hide_saddle_front_v0_study": {
+      "x": -2,
+      "y": 4,
+      "w": 62,
+      "h": 35,
+      "sha": "b7a5024fef8da5f7fa9b87e78029da7f0b4873885ccab2aa6fecbd579b869286"
+    },
+    "wt_undead_wyvern_young_wyvern_hide_saddle_front_v0_damaged_study": {
+      "x": -2,
+      "y": 4,
+      "w": 62,
+      "h": 35,
+      "sha": "fc97545accf10a2c1f34166ed5c4cd6a1fbcabc650ffc8218ea4f01d8efb164d"
+    },
+    "wt_undead_wyvern_young_crude_wyvern_barding_back_v0_folded": {
+      "x": -29,
+      "y": 12,
+      "w": 45,
+      "h": 34,
+      "sha": "e8c3322823a0ff142a43e7544ba4c4b911cea35b4fc236420625c0c0b2f92122"
+    },
+    "wt_undead_wyvern_young_crude_wyvern_barding_back_v0_damaged_folded": {
+      "x": -29,
+      "y": 12,
+      "w": 45,
+      "h": 34,
+      "sha": "ab8286640a5a58cc8bf7aacf20959262e19cb6ee3391252aa99b983b8147253c"
+    },
+    "wt_undead_wyvern_young_crude_wyvern_barding_front_v0_folded": {
+      "x": 3,
+      "y": -10,
+      "w": 50,
+      "h": 34,
+      "sha": "5358d3c5fc5e748f554d57f36b9ea322ea73507ea2863ce3140cc6e552939a42"
+    },
+    "wt_undead_wyvern_young_crude_wyvern_barding_front_v0_damaged_folded": {
+      "x": 3,
+      "y": -10,
+      "w": 50,
+      "h": 34,
+      "sha": "e7ade6712f2d21dc245701c31bde98bf63c2b4bd4d7976e8bd802d49431be954"
+    },
+    "wt_undead_wyvern_young_crude_wyvern_barding_back_v0_spread": {
+      "x": -28,
+      "y": 13,
+      "w": 44,
+      "h": 29,
+      "sha": "2e55a2388d57eea3b72ab3be2b66970852fa2c9253f7200ef585609aa9ef7b89"
+    },
+    "wt_undead_wyvern_young_crude_wyvern_barding_back_v0_damaged_spread": {
+      "x": -28,
+      "y": 13,
+      "w": 44,
+      "h": 29,
+      "sha": "dfdcf8bcaba1b5f5fd33be5a2df928d6f163f4354c40ede32c0bd933c08a8b41"
+    },
+    "wt_undead_wyvern_young_crude_wyvern_barding_front_v0_spread": {
+      "x": 5,
+      "y": -11,
+      "w": 47,
+      "h": 33,
+      "sha": "d7d03b3a170a0a4722cd0d0b0780d1ba22d50f7ac7a0432bf5c3b814997f4031"
+    },
+    "wt_undead_wyvern_young_crude_wyvern_barding_front_v0_damaged_spread": {
+      "x": 5,
+      "y": -11,
+      "w": 47,
+      "h": 33,
+      "sha": "f7b2a94f6b8bdd167ac6892b4f5e7b2f5c204e927602ea6e4850b36d7a8017b2"
+    },
+    "wt_undead_wyvern_young_crude_wyvern_barding_back_v0_study": {
+      "x": -26,
+      "y": 22,
+      "w": 47,
+      "h": 31,
+      "sha": "d792fc00705f139617f55c03baaeedd5bce5e91213554b31c2d1c63dc0eb30f0"
+    },
+    "wt_undead_wyvern_young_crude_wyvern_barding_back_v0_damaged_study": {
+      "x": -26,
+      "y": 22,
+      "w": 47,
+      "h": 31,
+      "sha": "95f1333d2c53d7ef740197ffaff317f9b8afcdeb4f377e8e1786e0eb9c0eaaae"
+    },
+    "wt_undead_wyvern_young_crude_wyvern_barding_front_v0_study": {
+      "x": -2,
+      "y": 4,
+      "w": 62,
+      "h": 35,
+      "sha": "e70a42bc8dff944d0f369edd3e14e47f9fa4f7e6a2f7c0deacb608253945d39c"
+    },
+    "wt_undead_wyvern_young_crude_wyvern_barding_front_v0_damaged_study": {
+      "x": -2,
+      "y": 4,
+      "w": 62,
+      "h": 35,
+      "sha": "884e1648912880a0dc957f53f0d817986a8628647953023749d5b465a5b1cdd9"
+    },
+    "wt_undead_wyvern_young_bone_wyvern_barding_back_v0_folded": {
+      "x": -29,
+      "y": 12,
+      "w": 45,
+      "h": 34,
+      "sha": "bcef0362d7b4dd511beb7914239e3c696a33bb2d14689d01f68eb5e0569287f6"
+    },
+    "wt_undead_wyvern_young_bone_wyvern_barding_back_v0_damaged_folded": {
+      "x": -29,
+      "y": 12,
+      "w": 45,
+      "h": 34,
+      "sha": "b0ee0b0af81dd3b2af831483b9bd7b493d6b0caf67fe05a6ab90386742bc55b2"
+    },
+    "wt_undead_wyvern_young_bone_wyvern_barding_front_v0_folded": {
+      "x": 3,
+      "y": -10,
+      "w": 50,
+      "h": 34,
+      "sha": "e686c4822d846543d9782561d074eca5b8f48bb28ffdd7d4225cf302feacd56f"
+    },
+    "wt_undead_wyvern_young_bone_wyvern_barding_front_v0_damaged_folded": {
+      "x": 3,
+      "y": -10,
+      "w": 50,
+      "h": 34,
+      "sha": "d43cfc7b1dd54fd1c505e73ce1284bad3d67b3ce28155646aaec859204a2cbb7"
+    },
+    "wt_undead_wyvern_young_bone_wyvern_barding_back_v0_spread": {
+      "x": -28,
+      "y": 13,
+      "w": 44,
+      "h": 29,
+      "sha": "3312d736663ab2f8543b5be7473b81ad96b1f63c41df860edde12f3a1c8681a0"
+    },
+    "wt_undead_wyvern_young_bone_wyvern_barding_back_v0_damaged_spread": {
+      "x": -28,
+      "y": 13,
+      "w": 44,
+      "h": 29,
+      "sha": "4dedf8e4e6a6d1078a7a4797dd990d171bb353a2efa92f968ae12d8d0d07b744"
+    },
+    "wt_undead_wyvern_young_bone_wyvern_barding_front_v0_spread": {
+      "x": 5,
+      "y": -11,
+      "w": 47,
+      "h": 33,
+      "sha": "58f81da149b429195d96b6561ac98ae49944e1715ff502ad83347ed9bf7d84d1"
+    },
+    "wt_undead_wyvern_young_bone_wyvern_barding_front_v0_damaged_spread": {
+      "x": 5,
+      "y": -11,
+      "w": 47,
+      "h": 33,
+      "sha": "5a9bfd8595769dcc9eda9e2b76f8d119b3fc0ffcb9f73b38de65cf899f7c2f75"
+    },
+    "wt_undead_wyvern_young_bone_wyvern_barding_back_v0_study": {
+      "x": -26,
+      "y": 22,
+      "w": 47,
+      "h": 31,
+      "sha": "57a2df270f7bc1e8ddbd19ac5db3c3b9b308f20ce094dd4f07f161a3e6ca38eb"
+    },
+    "wt_undead_wyvern_young_bone_wyvern_barding_back_v0_damaged_study": {
+      "x": -26,
+      "y": 22,
+      "w": 47,
+      "h": 31,
+      "sha": "a1963dbc92bf3e6033ac9ffe1ce170f979944f4196b93d1beb9b02d70ac89882"
+    },
+    "wt_undead_wyvern_young_bone_wyvern_barding_front_v0_study": {
+      "x": -2,
+      "y": 4,
+      "w": 62,
+      "h": 35,
+      "sha": "bbbe49846cd445e051f4d643de4d35264748371f9261527a37c945616f7c0122"
+    },
+    "wt_undead_wyvern_young_bone_wyvern_barding_front_v0_damaged_study": {
+      "x": -2,
+      "y": 4,
+      "w": 62,
+      "h": 35,
+      "sha": "9b275c26ef7db676b2e85a4a5ddb179ee7a5d62fa1d1c122343f3b69c5bc8bff"
+    },
+    "wt_undead_wyvern_wyvern_hide_saddle_back_v0_folded": {
+      "x": -66,
+      "y": 37,
+      "w": 72,
+      "h": 57,
+      "sha": "b5ec94263582cf0c43dd931d1f3ed0315e3742191f693f3832b7b226d62cc141"
+    },
+    "wt_undead_wyvern_wyvern_hide_saddle_back_v0_damaged_folded": {
+      "x": -66,
+      "y": 37,
+      "w": 72,
+      "h": 57,
+      "sha": "53800c4a90a5b0c90f2e42d2b0c78995fcac58ef8edf6396c440d4f75919d91d"
+    },
+    "wt_undead_wyvern_wyvern_hide_saddle_front_v0_folded": {
+      "x": -9,
+      "y": 1,
+      "w": 68,
+      "h": 44,
+      "sha": "f237125dcc317edaecc9496839b23f4ad0b124d535fd0cff0fd03f023eccde58"
+    },
+    "wt_undead_wyvern_wyvern_hide_saddle_front_v0_damaged_folded": {
+      "x": -9,
+      "y": 1,
+      "w": 68,
+      "h": 44,
+      "sha": "b8139d7f1b151ab5e585124d0ece51ba64d71ef0da3be231f7e07543ad65fb9e"
+    },
+    "wt_undead_wyvern_wyvern_hide_saddle_back_v0_spread": {
+      "x": -60,
+      "y": 37,
+      "w": 66,
+      "h": 53,
+      "sha": "b199031d28fc60bfadfaaa84e87354753d0cd136e2d5237babcce91b0de00650"
+    },
+    "wt_undead_wyvern_wyvern_hide_saddle_back_v0_damaged_spread": {
+      "x": -60,
+      "y": 37,
+      "w": 66,
+      "h": 53,
+      "sha": "e0f9d88be367bcc342319a44d329a36d429a634a9043fa682c27e0e36f9a1db8"
+    },
+    "wt_undead_wyvern_wyvern_hide_saddle_front_v0_spread": {
+      "x": -8,
+      "y": 1,
+      "w": 67,
+      "h": 44,
+      "sha": "23f2dc751ebdc6bd2e9a15ef46df891524a5afe8f0fd65b136f5e771534d1da2"
+    },
+    "wt_undead_wyvern_wyvern_hide_saddle_front_v0_damaged_spread": {
+      "x": -8,
+      "y": 1,
+      "w": 67,
+      "h": 44,
+      "sha": "b8237e36f6cb140d4964c90e3d98589641c96706d8b6715d290df87fa9e70192"
+    },
+    "wt_undead_wyvern_crude_wyvern_barding_back_v0_folded": {
+      "x": -66,
+      "y": 37,
+      "w": 72,
+      "h": 57,
+      "sha": "54f7293fc1ad8ad2e42afd11bc97cf06d8ac42fb97b44cc96424c08cee982c96"
+    },
+    "wt_undead_wyvern_crude_wyvern_barding_back_v0_damaged_folded": {
+      "x": -66,
+      "y": 37,
+      "w": 72,
+      "h": 57,
+      "sha": "258dda0e386887a1e0881a3fecdff5dc984abc6cc6f9fb4e2b3d149bd35c3d73"
+    },
+    "wt_undead_wyvern_crude_wyvern_barding_front_v0_folded": {
+      "x": -9,
+      "y": 1,
+      "w": 68,
+      "h": 44,
+      "sha": "25755d6dfa49bb190263e521803a252689af5e871cf0433ff8f7ac9f9a2d9ea1"
+    },
+    "wt_undead_wyvern_crude_wyvern_barding_front_v0_damaged_folded": {
+      "x": -9,
+      "y": 1,
+      "w": 68,
+      "h": 44,
+      "sha": "b8e8c6f317f01dbd066ec3e60d8881cb66f050cbb6d9cc518eeec50464c30790"
+    },
+    "wt_undead_wyvern_crude_wyvern_barding_back_v0_spread": {
+      "x": -60,
+      "y": 37,
+      "w": 66,
+      "h": 53,
+      "sha": "f5c39a0344c406262b9409186f732b50e1f63d52c3d413b02735b4b25e9482d1"
+    },
+    "wt_undead_wyvern_crude_wyvern_barding_back_v0_damaged_spread": {
+      "x": -60,
+      "y": 37,
+      "w": 66,
+      "h": 53,
+      "sha": "b0fdb07c6df9af5179f320c8a0a4c390a53ef38305e3d1924992d04797750d32"
+    },
+    "wt_undead_wyvern_crude_wyvern_barding_front_v0_spread": {
+      "x": -8,
+      "y": 1,
+      "w": 67,
+      "h": 44,
+      "sha": "c1f42a6355d3f584f33bb12fa7926a2cb6e1bbfc574daabf8da12fc220a92ec3"
+    },
+    "wt_undead_wyvern_crude_wyvern_barding_front_v0_damaged_spread": {
+      "x": -8,
+      "y": 1,
+      "w": 67,
+      "h": 44,
+      "sha": "e0ccbc32940a2dcafa8698bfe0b78e78e0e5551827555e25784591bc58aca0c0"
+    },
+    "wt_nether_bone_wyvern_wyvern_hide_saddle_back_v0_folded": {
+      "x": -66,
+      "y": 37,
+      "w": 72,
+      "h": 57,
+      "sha": "b5ec94263582cf0c43dd931d1f3ed0315e3742191f693f3832b7b226d62cc141"
+    },
+    "wt_nether_bone_wyvern_wyvern_hide_saddle_back_v0_damaged_folded": {
+      "x": -66,
+      "y": 37,
+      "w": 72,
+      "h": 57,
+      "sha": "53800c4a90a5b0c90f2e42d2b0c78995fcac58ef8edf6396c440d4f75919d91d"
+    },
+    "wt_nether_bone_wyvern_wyvern_hide_saddle_front_v0_folded": {
+      "x": -9,
+      "y": 2,
+      "w": 69,
+      "h": 44,
+      "sha": "dd13b9b6cbb0006314aa2ee75888251740aca76ea6a3e62645410c3418aab2c5"
+    },
+    "wt_nether_bone_wyvern_wyvern_hide_saddle_front_v0_damaged_folded": {
+      "x": -9,
+      "y": 2,
+      "w": 69,
+      "h": 44,
+      "sha": "47e89bbffc2a13616df9ff1808d8253d30f828a2c412240073553b8353a55e2a"
+    },
+    "wt_nether_bone_wyvern_wyvern_hide_saddle_back_v0_spread": {
+      "x": -60,
+      "y": 37,
+      "w": 66,
+      "h": 53,
+      "sha": "b199031d28fc60bfadfaaa84e87354753d0cd136e2d5237babcce91b0de00650"
+    },
+    "wt_nether_bone_wyvern_wyvern_hide_saddle_back_v0_damaged_spread": {
+      "x": -60,
+      "y": 37,
+      "w": 66,
+      "h": 53,
+      "sha": "e0f9d88be367bcc342319a44d329a36d429a634a9043fa682c27e0e36f9a1db8"
+    },
+    "wt_nether_bone_wyvern_wyvern_hide_saddle_front_v0_spread": {
+      "x": -8,
+      "y": 2,
+      "w": 68,
+      "h": 44,
+      "sha": "f237125dcc317edaecc9496839b23f4ad0b124d535fd0cff0fd03f023eccde58"
+    },
+    "wt_nether_bone_wyvern_wyvern_hide_saddle_front_v0_damaged_spread": {
+      "x": -8,
+      "y": 2,
+      "w": 68,
+      "h": 44,
+      "sha": "b8139d7f1b151ab5e585124d0ece51ba64d71ef0da3be231f7e07543ad65fb9e"
+    },
+    "wt_nether_bone_wyvern_crude_wyvern_barding_back_v0_folded": {
+      "x": -66,
+      "y": 37,
+      "w": 72,
+      "h": 57,
+      "sha": "54f7293fc1ad8ad2e42afd11bc97cf06d8ac42fb97b44cc96424c08cee982c96"
+    },
+    "wt_nether_bone_wyvern_crude_wyvern_barding_back_v0_damaged_folded": {
+      "x": -66,
+      "y": 37,
+      "w": 72,
+      "h": 57,
+      "sha": "258dda0e386887a1e0881a3fecdff5dc984abc6cc6f9fb4e2b3d149bd35c3d73"
+    },
+    "wt_nether_bone_wyvern_crude_wyvern_barding_front_v0_folded": {
+      "x": -9,
+      "y": 2,
+      "w": 69,
+      "h": 44,
+      "sha": "9a6a548bbd81fcced0f00a4f18d9a149d96d3fd7a0d5fc2aa3b8edacd98697bf"
+    },
+    "wt_nether_bone_wyvern_crude_wyvern_barding_front_v0_damaged_folded": {
+      "x": -9,
+      "y": 2,
+      "w": 69,
+      "h": 44,
+      "sha": "eed50a65edc53d2b61ab9c965fac7fb9f210e2a5f9d93fdecb363cb900c2c664"
+    },
+    "wt_nether_bone_wyvern_crude_wyvern_barding_back_v0_spread": {
+      "x": -60,
+      "y": 37,
+      "w": 66,
+      "h": 53,
+      "sha": "f5c39a0344c406262b9409186f732b50e1f63d52c3d413b02735b4b25e9482d1"
+    },
+    "wt_nether_bone_wyvern_crude_wyvern_barding_back_v0_damaged_spread": {
+      "x": -60,
+      "y": 37,
+      "w": 66,
+      "h": 53,
+      "sha": "b0fdb07c6df9af5179f320c8a0a4c390a53ef38305e3d1924992d04797750d32"
+    },
+    "wt_nether_bone_wyvern_crude_wyvern_barding_front_v0_spread": {
+      "x": -8,
+      "y": 2,
+      "w": 68,
+      "h": 44,
+      "sha": "25755d6dfa49bb190263e521803a252689af5e871cf0433ff8f7ac9f9a2d9ea1"
+    },
+    "wt_nether_bone_wyvern_crude_wyvern_barding_front_v0_damaged_spread": {
+      "x": -8,
+      "y": 2,
+      "w": 68,
+      "h": 44,
+      "sha": "b8e8c6f317f01dbd066ec3e60d8881cb66f050cbb6d9cc518eeec50464c30790"
+    },
+    "wt_nether_bone_wyvern_bone_wyvern_barding_back_v0_folded": {
+      "x": -66,
+      "y": 37,
+      "w": 72,
+      "h": 57,
+      "sha": "ef72e4be9df8f2a9dfcb1b58fa3e06bdd41ebc02e4db79148a7f58ed10e08a09"
+    },
+    "wt_nether_bone_wyvern_bone_wyvern_barding_back_v0_damaged_folded": {
+      "x": -66,
+      "y": 37,
+      "w": 72,
+      "h": 57,
+      "sha": "2a6fe6e951f7cf89594bbb7b30bb890300579c3b5fe220cf711d07cc7d3e489d"
+    },
+    "wt_nether_bone_wyvern_bone_wyvern_barding_front_v0_folded": {
+      "x": -9,
+      "y": 2,
+      "w": 69,
+      "h": 44,
+      "sha": "2f68070d6ef298d0fc52333835616590e048496e8da3e9533d4c853454dab832"
+    },
+    "wt_nether_bone_wyvern_bone_wyvern_barding_front_v0_damaged_folded": {
+      "x": -9,
+      "y": 2,
+      "w": 69,
+      "h": 44,
+      "sha": "31adb8f54762e397290aebcfb3623fcb69b4e040ffda7ac2a5cbceb892fd2052"
+    },
+    "wt_nether_bone_wyvern_bone_wyvern_barding_back_v0_spread": {
+      "x": -60,
+      "y": 37,
+      "w": 66,
+      "h": 53,
+      "sha": "d440917f99f3fec155a9c12f008f7167091fdf451401fcb69ab3285f48283a90"
+    },
+    "wt_nether_bone_wyvern_bone_wyvern_barding_back_v0_damaged_spread": {
+      "x": -60,
+      "y": 37,
+      "w": 66,
+      "h": 53,
+      "sha": "deecbc6c9ca461121d399725e25d463f6f4c29d101929223385fe77092396a4e"
+    },
+    "wt_nether_bone_wyvern_bone_wyvern_barding_front_v0_spread": {
+      "x": -8,
+      "y": 2,
+      "w": 68,
+      "h": 44,
+      "sha": "e2334b7d28e241ce18b751913686fe64058635967f319a936f66f5893d699aac"
+    },
+    "wt_nether_bone_wyvern_bone_wyvern_barding_front_v0_damaged_spread": {
+      "x": -8,
+      "y": 2,
+      "w": 68,
+      "h": 44,
+      "sha": "1d995d85b9e17dd0cc2675d5f89a3892015ae199433856369674d3df48ed2ee7"
+    },
+    "wt_bone_dragon_wyvern_hide_saddle_back_v0_folded": {
+      "x": -52,
+      "y": 25,
+      "w": 62,
+      "h": 39,
+      "sha": "452e246d64f1b97f8882889b42b8011e82875088ea8a51b5358242ad775787de"
+    },
+    "wt_bone_dragon_wyvern_hide_saddle_back_v0_damaged_folded": {
+      "x": -52,
+      "y": 25,
+      "w": 62,
+      "h": 39,
+      "sha": "ce5d66cb91cd975dc54d71e155384f512efbb0e365badfb267b2311e4e414a2f"
+    },
+    "wt_bone_dragon_wyvern_hide_saddle_front_v0_folded": {
+      "x": -4,
+      "y": -2,
+      "w": 62,
+      "h": 45,
+      "sha": "5529c0841c9c0a25b010f81e6a1a0e65f564c8f5434bb58c09997f1097b8406f"
+    },
+    "wt_bone_dragon_wyvern_hide_saddle_front_v0_damaged_folded": {
+      "x": -4,
+      "y": -2,
+      "w": 62,
+      "h": 45,
+      "sha": "9118cb48a6e571a01533075727beeb9e4fa00964c6292be1112affb367546b2b"
+    },
+    "wt_bone_dragon_wyvern_hide_saddle_back_v0_spread": {
+      "x": -45,
+      "y": 25,
+      "w": 55,
+      "h": 37,
+      "sha": "1327ecc7459a099873ce0bb64d510b18928dd4bd0d41c5e9b0babd7d542d5a67"
+    },
+    "wt_bone_dragon_wyvern_hide_saddle_back_v0_damaged_spread": {
+      "x": -45,
+      "y": 25,
+      "w": 55,
+      "h": 37,
+      "sha": "83465063bfa6cee0d017ad4f62df554dcaf085d4e65cf162137a02b4b6421bad"
+    },
+    "wt_bone_dragon_wyvern_hide_saddle_front_v0_spread": {
+      "x": -4,
+      "y": -2,
+      "w": 62,
+      "h": 45,
+      "sha": "5529c0841c9c0a25b010f81e6a1a0e65f564c8f5434bb58c09997f1097b8406f"
+    },
+    "wt_bone_dragon_wyvern_hide_saddle_front_v0_damaged_spread": {
+      "x": -4,
+      "y": -2,
+      "w": 62,
+      "h": 45,
+      "sha": "9118cb48a6e571a01533075727beeb9e4fa00964c6292be1112affb367546b2b"
+    },
+    "wt_bone_dragon_crude_wyvern_barding_back_v0_folded": {
+      "x": -52,
+      "y": 25,
+      "w": 62,
+      "h": 39,
+      "sha": "f3a8fb5e8ed14af56d6ed6c7ef951df215d331084e50fc353f4e9378165c7df8"
+    },
+    "wt_bone_dragon_crude_wyvern_barding_back_v0_damaged_folded": {
+      "x": -52,
+      "y": 25,
+      "w": 62,
+      "h": 39,
+      "sha": "9e78b06899a4a6f75cd27a265baae0196739f64a3dee31324ab62ba77a258c42"
+    },
+    "wt_bone_dragon_crude_wyvern_barding_front_v0_folded": {
+      "x": -4,
+      "y": -2,
+      "w": 62,
+      "h": 45,
+      "sha": "df145fccb018272091bc88cb4fd06dfa15fc89f6992a9c8bb00c6dc00b80eec8"
+    },
+    "wt_bone_dragon_crude_wyvern_barding_front_v0_damaged_folded": {
+      "x": -4,
+      "y": -2,
+      "w": 62,
+      "h": 45,
+      "sha": "8711658cfffb8dbe638b7ff688456772fcc6ceed75f1a1cc09b5d43cd40194d0"
+    },
+    "wt_bone_dragon_crude_wyvern_barding_back_v0_spread": {
+      "x": -45,
+      "y": 25,
+      "w": 55,
+      "h": 37,
+      "sha": "670fcf1971faf1c7e42ccb1fa6a43ae82f24b593b1fa6d6c9b440c9aad47cbf5"
+    },
+    "wt_bone_dragon_crude_wyvern_barding_back_v0_damaged_spread": {
+      "x": -45,
+      "y": 25,
+      "w": 55,
+      "h": 37,
+      "sha": "8ca0ee0002f8d8140c14ba5b4c273607e256f9ae426b747d9254ac940426ff56"
+    },
+    "wt_bone_dragon_crude_wyvern_barding_front_v0_spread": {
+      "x": -4,
+      "y": -2,
+      "w": 62,
+      "h": 45,
+      "sha": "df145fccb018272091bc88cb4fd06dfa15fc89f6992a9c8bb00c6dc00b80eec8"
+    },
+    "wt_bone_dragon_crude_wyvern_barding_front_v0_damaged_spread": {
+      "x": -4,
+      "y": -2,
+      "w": 62,
+      "h": 45,
+      "sha": "8711658cfffb8dbe638b7ff688456772fcc6ceed75f1a1cc09b5d43cd40194d0"
+    },
+    "wt_bone_dragon_bone_wyvern_barding_back_v0_folded": {
+      "x": -52,
+      "y": 25,
+      "w": 62,
+      "h": 39,
+      "sha": "110688166e6ca39580df4643b5377231f477be12fa2ce39077c0407bd69dd30c"
+    },
+    "wt_bone_dragon_bone_wyvern_barding_back_v0_damaged_folded": {
+      "x": -52,
+      "y": 25,
+      "w": 62,
+      "h": 39,
+      "sha": "99b7803a5ba1b74e370965e8f5618f7168500a2660ba7e69a9286587535978e9"
+    },
+    "wt_bone_dragon_bone_wyvern_barding_front_v0_folded": {
+      "x": -4,
+      "y": -2,
+      "w": 62,
+      "h": 45,
+      "sha": "9ca184686ac89b91e806db5a231858a75d1a4514e56775bda43036c0eb8c94a6"
+    },
+    "wt_bone_dragon_bone_wyvern_barding_front_v0_damaged_folded": {
+      "x": -4,
+      "y": -2,
+      "w": 62,
+      "h": 45,
+      "sha": "2277c14bb0d8a7652ab9a4a2c6e21379de2d2e4bf37b20c4f3f8ca1d58134216"
+    },
+    "wt_bone_dragon_bone_wyvern_barding_back_v0_spread": {
+      "x": -45,
+      "y": 25,
+      "w": 55,
+      "h": 37,
+      "sha": "8168d69d1b048d1b6446b5b098fdb4f74946a39a80b904bf66c9715455811bdc"
+    },
+    "wt_bone_dragon_bone_wyvern_barding_back_v0_damaged_spread": {
+      "x": -45,
+      "y": 25,
+      "w": 55,
+      "h": 37,
+      "sha": "d96b6e2734cf73934f5b295a105b73e941780361122ede0bc419f201178ed6c0"
+    },
+    "wt_bone_dragon_bone_wyvern_barding_front_v0_spread": {
+      "x": -4,
+      "y": -2,
+      "w": 62,
+      "h": 45,
+      "sha": "9ca184686ac89b91e806db5a231858a75d1a4514e56775bda43036c0eb8c94a6"
+    },
+    "wt_bone_dragon_bone_wyvern_barding_front_v0_damaged_spread": {
+      "x": -4,
+      "y": -2,
+      "w": 62,
+      "h": 45,
+      "sha": "2277c14bb0d8a7652ab9a4a2c6e21379de2d2e4bf37b20c4f3f8ca1d58134216"
+    },
+    "wt_bone_dragon_nether_wyvern_barding_back_v0_folded": {
+      "x": -52,
+      "y": 25,
+      "w": 62,
+      "h": 39,
+      "sha": "05f5e4d2114463269878b551346e211c3d96902681dcb2839d5a913ef42f64f7"
+    },
+    "wt_bone_dragon_nether_wyvern_barding_back_v0_damaged_folded": {
+      "x": -52,
+      "y": 25,
+      "w": 62,
+      "h": 39,
+      "sha": "0e5e166dddf6e168972b855bd418f34d0a7ecfe9e062a44cd7ca79dc48c7e14f"
+    },
+    "wt_bone_dragon_nether_wyvern_barding_front_v0_folded": {
+      "x": -4,
+      "y": -2,
+      "w": 62,
+      "h": 45,
+      "sha": "89dcdac6c4e2bbfa000e8fef53761393ec20c6ba2c75fa69c7f74dac36f08666"
+    },
+    "wt_bone_dragon_nether_wyvern_barding_front_v0_damaged_folded": {
+      "x": -4,
+      "y": -2,
+      "w": 62,
+      "h": 45,
+      "sha": "0eea66e21c280af2cdea27f389ca4ffbf8ba61a686cafacd9117cddb4260240e"
+    },
+    "wt_bone_dragon_nether_wyvern_barding_back_v0_spread": {
+      "x": -45,
+      "y": 25,
+      "w": 55,
+      "h": 37,
+      "sha": "8210c85f093fb634396524b965fe34b8342417477d7c586570e9dbb72e298425"
+    },
+    "wt_bone_dragon_nether_wyvern_barding_back_v0_damaged_spread": {
+      "x": -45,
+      "y": 25,
+      "w": 55,
+      "h": 37,
+      "sha": "51010b2c4c61dfadcc9c7442d0eaf6b1b715418c1eca39975bb40be2d2fc1f64"
+    },
+    "wt_bone_dragon_nether_wyvern_barding_front_v0_spread": {
+      "x": -4,
+      "y": -2,
+      "w": 62,
+      "h": 45,
+      "sha": "89dcdac6c4e2bbfa000e8fef53761393ec20c6ba2c75fa69c7f74dac36f08666"
+    },
+    "wt_bone_dragon_nether_wyvern_barding_front_v0_damaged_spread": {
+      "x": -4,
+      "y": -2,
+      "w": 62,
+      "h": 45,
+      "sha": "0eea66e21c280af2cdea27f389ca4ffbf8ba61a686cafacd9117cddb4260240e"
+    }
+  },
+  "duplicateFrontLayers": [
+    [
+      "pale_tack_wyvern_tamed",
+      "pale_mount_front_wyvern_tamed"
+    ],
+    [
+      "pale_tack_wyvern_tamed_v1",
+      "pale_mount_front_wyvern_tamed_v1"
+    ],
+    [
+      "pale_tack_wyvern_tamed_v2",
+      "pale_mount_front_wyvern_tamed_v2"
+    ],
+    [
+      "pale_tack_wyvern_tamed_v3",
+      "pale_mount_front_wyvern_tamed_v3"
+    ],
+    [
+      "pale_mount_inj_wyvern_tamed_air",
+      "pale_mount_front_wyvern_tamed_air"
+    ],
+    [
+      "pale_mount_inj_wyvern_tamed",
+      "pale_mount_front_wyvern_tamed"
+    ],
+    [
+      "pale_tack_wyvern_young",
+      "pale_mount_front_wyvern_young"
+    ],
+    [
+      "pale_tack_wyvern_young_v1",
+      "pale_mount_front_wyvern_young_v1"
+    ],
+    [
+      "pale_tack_wyvern_young_v2",
+      "pale_mount_front_wyvern_young_v2"
+    ],
+    [
+      "pale_tack_wyvern_young_v3",
+      "pale_mount_front_wyvern_young_v3"
+    ],
+    [
+      "pale_mount_inj_wyvern_young_air",
+      "pale_mount_front_wyvern_young_air"
+    ],
+    [
+      "pale_mount_inj_wyvern_young",
+      "pale_mount_front_wyvern_young"
+    ],
+    [
+      "pale_tack_undead_wyvern_young",
+      "pale_mount_front_undead_wyvern_young"
+    ],
+    [
+      "pale_tack_undead_wyvern_young_v1",
+      "pale_mount_front_undead_wyvern_young_v1"
+    ],
+    [
+      "pale_tack_undead_wyvern_young_v2",
+      "pale_mount_front_undead_wyvern_young_v2"
+    ],
+    [
+      "pale_tack_undead_wyvern_young_v3",
+      "pale_mount_front_undead_wyvern_young_v3"
+    ],
+    [
+      "pale_mount_inj_undead_wyvern_young_air",
+      "pale_mount_front_undead_wyvern_young_air"
+    ],
+    [
+      "pale_mount_inj_undead_wyvern_young",
+      "pale_mount_front_undead_wyvern_young"
+    ],
+    [
+      "pale_tack_undead_wyvern",
+      "pale_mount_front_undead_wyvern"
+    ],
+    [
+      "pale_tack_undead_wyvern_v1",
+      "pale_mount_front_undead_wyvern_v1"
+    ],
+    [
+      "pale_tack_undead_wyvern_v2",
+      "pale_mount_front_undead_wyvern_v2"
+    ],
+    [
+      "pale_tack_undead_wyvern_v3",
+      "pale_mount_front_undead_wyvern_v3"
+    ],
+    [
+      "pale_mount_inj_undead_wyvern_air",
+      "pale_mount_front_undead_wyvern_air"
+    ],
+    [
+      "pale_mount_inj_undead_wyvern",
+      "pale_mount_front_undead_wyvern"
+    ],
+    [
+      "pale_tack_nether_bone_wyvern",
+      "pale_mount_front_nether_bone_wyvern"
+    ],
+    [
+      "pale_tack_nether_bone_wyvern_v1",
+      "pale_mount_front_nether_bone_wyvern_v1"
+    ],
+    [
+      "pale_tack_nether_bone_wyvern_v2",
+      "pale_mount_front_nether_bone_wyvern_v2"
+    ],
+    [
+      "pale_tack_nether_bone_wyvern_v3",
+      "pale_mount_front_nether_bone_wyvern_v3"
+    ],
+    [
+      "pale_mount_inj_nether_bone_wyvern_air",
+      "pale_mount_front_nether_bone_wyvern_air"
+    ],
+    [
+      "pale_mount_inj_nether_bone_wyvern",
+      "pale_mount_front_nether_bone_wyvern"
+    ],
+    [
+      "pale_tack_bone_dragon",
+      "pale_mount_front_bone_dragon"
+    ],
+    [
+      "pale_tack_bone_dragon_v1",
+      "pale_mount_front_bone_dragon_v1"
+    ],
+    [
+      "pale_tack_bone_dragon_v2",
+      "pale_mount_front_bone_dragon_v2"
+    ],
+    [
+      "pale_tack_bone_dragon_v3",
+      "pale_mount_front_bone_dragon_v3"
+    ],
+    [
+      "pale_mount_inj_bone_dragon_air",
+      "pale_mount_front_bone_dragon_air"
+    ],
+    [
+      "pale_mount_inj_bone_dragon",
+      "pale_mount_front_bone_dragon"
+    ]
+  ],
+  "atlas": {
+    "w": 4096,
+    "h": 2048,
+    "sprites": 528,
+    "sheet": "25d1acd915117fb58f5ad3d0d7069e99f7a8341144481e21ccbc3bb8a9cc7971",
+    "brush": "846fc83dcd54567d2c5d8fcc19d7c507968e84456272a9bff4d4ea6c03b1507c"
+  }
+}

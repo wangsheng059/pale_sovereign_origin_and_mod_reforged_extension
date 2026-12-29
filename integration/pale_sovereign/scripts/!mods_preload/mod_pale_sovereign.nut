@@ -26,6 +26,7 @@
 ::PaleSovereign.Mod.require("mod_local_rules >= 1.6.9");
 ::Hooks.registerJS("ui/mods/pale_sovereign.js");
 ::Hooks.registerCSS("ui/mods/pale_sovereign.css");
+::Hooks.registerJS("ui/mods/pale_wyvern_tack.js");
 ::Hooks.registerJS("ui/mods/pale_promotion.js");
 ::Hooks.registerCSS("ui/mods/pale_promotion.css");
 ::Hooks.registerJS("ui/mods/pale_inspectors.js");
@@ -179,6 +180,8 @@
         "flight_charge",
         "flight_ai",
         "flight_visuals",
+        "flight_juvenile_tack",
+        "flight_wyvern_body",
         "flight_skill_fx",
         "flight_ui",
         "mounts_formation_charge"

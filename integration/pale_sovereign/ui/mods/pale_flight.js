@@ -441,7 +441,17 @@
                     var baseUrl = root + armor.armorID + "_" + rec.family + "_" + side + suffix + ".png";
                     var sharedHorse = armor.armorID === "linen_caparison" || armor.armorID === "mail_barding" || armor.armorID === "bone_barding";
                     var aVar = (typeof armor.variant === "number" && armor.variant >= 0) ? armor.variant : 0;
-                    if (!sharedHorse) {
+                    var fitted = PaleWyvernTack(rec.mountID, armor.armorID, aVar, isAir, broken);
+                    if (fitted) {
+                        var column = fitted.col + (side === "front" ? 1 : 0);
+                        $('<div class="fit-piece"/>').css({
+                            "background-image": 'url("' + root + fitted.file + '")',
+                            "background-size": "800% " + (fitted.rows * 100) + "%",
+                            "background-position": (column * 100 / 7) + "% " + (fitted.row * 100 / (fitted.rows - 1)) + "%",
+                            "-webkit-transform": "scale(" + mScale.toFixed(4) + ")",
+                            "-webkit-transform-origin": "8.0rem 7.4rem"
+                        }).appendTo(art);
+                    } else if (!sharedHorse) {
                         var varUrl = root + armor.armorID + "_" + rec.family + "_" + side + suffix + "_v" + aVar + ".png";
                         addImg(varUrl, "fit-armor", true, baseUrl);
                     } else {
