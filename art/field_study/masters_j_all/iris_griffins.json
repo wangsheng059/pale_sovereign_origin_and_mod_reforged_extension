@@ -1,0 +1,8 @@
+{
+  "name": "iris_griffins",
+  "prompt": "Precision face-only edit of our supplied transparent tactical game artwork. The FIRST reference is the exact edit target. Edit the three BATS across the entire lower row so they have THREE clearly distinct snarling faces with their narrow pink noses pointing only a bit to the right and BOTH EARS VISIBLE with TWO WIDELY SPACED, CLEAR AMBER EYES, one on either side of each bat’s muzzle, where the far eye now barely shows. Make the head direction MORE FORWARD than before. On the top three birds reveal BOTH eyes in the same way. Keep all 6 creatures arranged as before, 3 across by 2 rows, each one completely isolated by a transparent margin. No rider. Tiny-size readability is crucial. The subject’s own LEFT eye is the FAR eye on the viewer’s RIGHT. Make that far eye clearly readable with a distinct dark upper eyelid and lit iris, a tiny hard light catch and clear contrast, as a foreshortened almond about 75% of the apparent width of its nearer eye. Both eyes gaze to screen RIGHT. Keep the three-quarter expression facing right with natural perspective. Avoid a direct front view. No cartoon eyes, no extra eyes, no neon glow.  Lock everything outside the face(s) EXACTLY: same positions and silhouettes, shoulders, worn and chipped armor, hand-rendered materials, accessories, body, tail position, restrained dark outlines, value, palette and light as the first image. Preserve the canvas layout and all margins with a small clear margin around the artwork, do not cut off anything. This is a precise retouch, not a redesign. No text or shadow. Transparent PNG with real alpha.",
+  "refs": [
+    "gaze_griffins.png"
+  ],
+  "result": "exec-c5fe3ec3-3390-410b-94a7-0cfe3bd58122.png"
+}

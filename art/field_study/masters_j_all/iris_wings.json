@@ -1,0 +1,8 @@
+{
+  "name": "iris_wings",
+  "prompt": "Precision face-only edit of our supplied transparent tactical game artwork. The FIRST reference is the exact edit target. Six isolated winged mounts, three columns x two rows. Orient ALL horse faces very slightly MORE TOWARDS THE VIEWER, so both eyes stay visible on either side of the tapering nosebridge, both at the same horizontal level, the muscles behind the far eye visible. The lower right gryphon also shows its pair of two clearly separated golden eyes. Examine that the two lower-left undead Pegasus steeds have both their eerie turquoise eyes visible. Maintain all low natural tails, folded wings and saddles and all transparent margins exactly. Tiny-size readability is crucial. The subject’s own LEFT eye is the FAR eye on the viewer’s RIGHT. Make that far eye clearly readable with a distinct dark upper eyelid and lit iris, a tiny hard light catch and clear contrast, as a foreshortened almond about 75% of the apparent width of its nearer eye. Both eyes gaze to screen RIGHT. Keep the three-quarter expression facing right with natural perspective. Avoid a direct front view. No cartoon eyes, no extra eyes, no neon glow.  Lock everything outside the face(s) EXACTLY: same positions and silhouettes, shoulders, worn and chipped armor, hand-rendered materials, accessories, body, tail position, restrained dark outlines, value, palette and light as the first image. Preserve the canvas layout and all margins with a small clear margin around the artwork, do not cut off anything. This is a precise retouch, not a redesign. No text or shadow. Transparent PNG with real alpha.",
+  "refs": [
+    "flat_wings_eyes.png"
+  ],
+  "result": "exec-8f548038-bef8-4d7e-98b7-8c633ab4ece9.png"
+}

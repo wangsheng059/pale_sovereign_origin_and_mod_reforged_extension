@@ -1,0 +1,8 @@
+{
+  "name": "iris_dragons_clear",
+  "prompt": "Remove the entire white background and contact shadows completely. Transparent PNG with true alpha between and around the six game sprites. Keep EVERY sprite itself intact and unchanged, exactly 3 columns by 2 rows of separated figures, keeping the layout, positions, contrast, eyes, colors, line art and identical low straight horizontal tails. All six figures completely inside canvas with enough transparent margin, NO white backdrop, NO floor, diffuse shadows, text or grey halos.",
+  "refs": [
+    "iris_dragons.png"
+  ],
+  "result": "exec-b2a151c4-5122-47ec-b419-cdc4fabb62fd.png"
+}

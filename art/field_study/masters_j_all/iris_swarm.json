@@ -1,0 +1,8 @@
+{
+  "name": "iris_swarm",
+  "prompt": "Precision face-only edit of our supplied transparent tactical game artwork. The FIRST reference is the exact edit target. On this 3x2 sheet of 6 beasts, the bat, three crows and raven all have one-eyed faces. Turn only their heads almost twenty degrees MORE TOWARDS THE VIEWER and give each face TWO distinct SHARP eyes on either side of the beak. Each crow has two sharp eyes. Keep the eyes intense but SMALL, fierce, realistic, keep all the details of the vulture feathers and the runic raven. Keep the excellent spider. Six distinct sprites with transparent spacing throughout, identical position, exactly 3 crows in lower left. Tiny-size readability is crucial. The subject’s own LEFT eye is the FAR eye on the viewer’s RIGHT. Make that far eye clearly readable with a distinct dark upper eyelid and lit iris, a tiny hard light catch and clear contrast, as a foreshortened almond about 75% of the apparent width of its nearer eye. Both eyes gaze to screen RIGHT. Keep the three-quarter expression facing right with natural perspective. Avoid a direct front view. No cartoon eyes, no extra eyes, no neon glow.  Lock everything outside the face(s) EXACTLY: same positions and silhouettes, shoulders, worn and chipped armor, hand-rendered materials, accessories, body, tail position, restrained dark outlines, value, palette and light as the first image. Preserve the canvas layout and all margins with a small clear margin around the artwork, do not cut off anything. This is a precise retouch, not a redesign. No text or shadow. Transparent PNG with real alpha.",
+  "refs": [
+    "gaze_swarm.png"
+  ],
+  "result": "exec-136cf5ce-8413-4261-bac9-7c9565eb3d66.png"
+}

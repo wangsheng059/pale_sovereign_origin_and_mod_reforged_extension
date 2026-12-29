@@ -1,0 +1,8 @@
+{
+  "name": "gaze_wyrms",
+  "prompt": "Retouch this transparent 3 by 2 cutout sprite sheet, keep layout of six dark medieval mounts spread over three columns and two rows with large empty transparent gutters. Change only faces. For all six heads rotate the face 15 degrees further toward the camera, particularly bring the grey vulture at bottom right and skull dragons in the bottom row into the direction of both eyes equally lit, 75% visibility of the subject's left eye, the far eye to the right side of image. Keep gazes to the right. No outlines added, no weapons or riders. Identical low straight tapering tails pointing left, ancient bronze harnesses, whitish half-point glints on the overlapping scales, realistic worn leather, shadows. Maintain all contours of chest, tails, folded wings and saddles. 100% TRANSPARENT background, no floor or cast shadows, no gradient, all six independent portraits isolated with a small empty margin on ALL sides. No clipping. No text.",
+  "refs": [
+    "gaze_dragons.png"
+  ],
+  "result": "exec-3c1ff43c-4a65-4c85-aa85-8c13bc35a73f.png"
+}

@@ -1,0 +1,8 @@
+{
+  "name": "gaze_seat4",
+  "prompt": "Precision face-only edit of our supplied transparent tactical game artwork. The FIRST reference is the exact edit target. Empty saddle, gold wyvern. Turn ONLY the wyvern's skull toward us until both eyes are clearly visible on either side of the brow ridge. The amber eyes look to the RIGHT. Keep the muzzle aimed to the right. Two identical tusks framing the muzzle. Identical small bronze star on the tip of the long straight tail, no rider. Tiny-size readability is crucial. The subject’s own LEFT eye is the FAR eye on the viewer’s RIGHT. Make that far eye clearly readable with a distinct dark upper eyelid and lit iris, a tiny hard light catch and clear contrast, as a foreshortened almond about 75% of the apparent width of its nearer eye. Both eyes gaze to screen RIGHT. Keep the three-quarter expression facing right with natural perspective. Avoid a direct front view. No cartoon eyes, no extra eyes, no neon glow.  Lock everything outside the face(s) EXACTLY: same positions and silhouettes, shoulders, worn and chipped armor, hand-rendered materials, accessories, body, tail position, restrained dark outlines, value, palette and light as the first image. Preserve the canvas layout and all margins with a small clear margin around the artwork, do not cut off anything. This is a precise retouch, not a redesign. No text or shadow. Transparent PNG with real alpha.",
+  "refs": [
+    "flat_fold_seat4.png"
+  ],
+  "result": "exec-cd1fb109-33e5-4b3b-b407-d1906d3ef73d.png"
+}

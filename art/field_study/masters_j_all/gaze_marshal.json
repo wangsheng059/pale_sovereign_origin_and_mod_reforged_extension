@@ -1,0 +1,8 @@
+{
+  "name": "gaze_marshal",
+  "prompt": "Precision face-only edit of our supplied transparent tactical game artwork. The FIRST reference is the exact edit target. Single elderly marshal. Slightly rotate his face a few degrees toward the viewer so the far eye is more visible past the nose. Both eyes should still look sternly to the RIGHT. The far brow remains dark and strong while the eye itself is out of shadow. Keep his identity exactly: scalp scar, grey forked beard, heavy weathered brows and asymmetric face. Tiny-size readability is crucial. The subject’s own LEFT eye is the FAR eye on the viewer’s RIGHT. Make that far eye clearly readable with a distinct dark upper eyelid and lit iris, a tiny hard light catch and clear contrast, as a foreshortened almond about 75% of the apparent width of its nearer eye. Both eyes gaze to screen RIGHT. Keep the three-quarter expression facing right with natural perspective. Avoid a direct front view. No cartoon eyes, no extra eyes, no neon glow. Keep the shape and size of the entire oval bust, faded red lion cloak and blue shield on the breastplate. Lock everything outside the face(s) EXACTLY: same positions and silhouettes, shoulders, worn and chipped armor, hand-rendered materials, accessories, body, tail position, restrained dark outlines, value, palette and light as the first image. Preserve the canvas layout and all margins with a small clear margin around the artwork, do not cut off anything. This is a precise retouch, not a redesign. No text or shadow. Transparent PNG with real alpha.",
+  "refs": [
+    "marshal.png"
+  ],
+  "result": "exec-e3c0320f-58c9-4852-a365-b74fc29661dc.png"
+}

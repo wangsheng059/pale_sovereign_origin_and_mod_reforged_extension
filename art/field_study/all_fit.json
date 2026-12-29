@@ -1,20 +1,20 @@
 {
   "sheets": {
-    "court": "court_eyes",
-    "tribe": "tribe_eyes",
-    "legion": "legion_eyes",
-    "north": "north_eyes",
-    "south": "south_eyes",
+    "court": "gaze_court",
+    "tribe": "gaze_tribe",
+    "legion": "gaze_legion",
+    "north": "gaze_north",
+    "south": "gaze_south",
     "raptors": "raptors_feathers",
-    "barrow": "barrow_eyes",
-    "soldiers": "soldiers_eyes",
+    "barrow": "gaze_barrow",
+    "soldiers": "gaze_soldiers",
     "wild": "flat_wild_free",
-    "griffins": "flat_griffins_eyes",
-    "swarm": "swarm_eyes",
-    "wings": "flat_wings_eyes",
-    "holy": "holy_split",
-    "dragons": "flat_dragons_eyes",
-    "spiders": "spiders_eyes"
+    "griffins": "iris_griffins",
+    "swarm": "gaze_birds",
+    "wings": "iris_wings",
+    "holy": "iris_holy",
+    "dragons": "gaze_wyrms",
+    "spiders": "gaze_spiders"
   },
   "cuts": {},
   "seats": {

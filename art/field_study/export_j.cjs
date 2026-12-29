@@ -85,16 +85,16 @@ async function run(row){
   const control=await prepare(i,load(sheet),box,2*cw,2*ch);
   assert.equal(sha(control),row.J.hash,"Changed J master: "+sheet);
   const extension=i===4?68:i===3?88:0;
-  const prefixPath=folded?"masters_j_all/flat_":"masters_j_layers/";
-  const revised=folded?load(prefixPath+"compact"+i+".png"):null;
+  const prefixPath=folded?(i===3?"masters_j_all/iris_":"masters_j_all/gaze_"):"masters_j_layers/";
+  const revised=folded?load(prefixPath+"compact"+i+".png"):i===7?load("masters_j_all/gaze_marshal.png"):null;
   const bytes=revised?registered(await prepare(i,revised,await crop(revised,i,false),w,h,i===3?.199:0),"rider"):
     (i===6?await prepare(i,load(sheet),box,w,h):control);
   const hash=sha(bytes);
   if(revised)fs.writeFileSync(path.join(dir,"prior.png"),control);
   const master=decode(bytes).data;
   async function variant(key, prior=false) {
-    const b=load((prior?"masters_j_layers/":prefixPath)+(folded&&!prior?"fold_":"")+key+i+".png");
-    const buf=await prepare(i,b,await crop(b,i,false),prior?2*cw:w,prior?2*ch:h,i===3&&!prior?(key==="off"?.133:.041):0);
+    const b=load((prior?"masters_j_layers/":prefixPath)+key+i+".png");
+    const buf=await prepare(i,b,await crop(b,i,false),prior?2*cw:w,prior?2*ch:h,i===3&&!prior?.199:0);
     return decode(!prior&&key==="bare"?registered(buf,key):buf).data;
   }
   const bare=i<6?await variant("bare"):null;
@@ -128,7 +128,7 @@ async function run(row){
   if(free)fs.writeFileSync(path.join(dir,"swap.png"),encode(free.whole));
   if(i<6){
     const seat=seats[i];
-    const b=load(prefixPath+(folded?"fold_":"")+"seat"+i+".png"),bounds=await crop(b,i,false);
+    const b=load(prefixPath+"seat"+i+".png"),bounds=await crop(b,i,false);
     const height=seat.height*2;
     const p=decode(registered(await prepare(i,b,bounds,w,height,i===3?.045:0),"seat"));
     const m=Object.fromEntries(seat.cuts.map(([key,d])=>[key,getMask(w,height,d,1,1,extension)]));

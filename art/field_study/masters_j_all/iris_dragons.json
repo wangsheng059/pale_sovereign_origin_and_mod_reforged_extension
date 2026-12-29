@@ -1,0 +1,8 @@
+{
+  "name": "iris_dragons",
+  "prompt": "Precision face-only edit of our supplied transparent tactical game artwork. The FIRST reference is the exact edit target. 3x2 sprite sheet. Turn the heads of all six creatures about 15 degrees MORE TOWARDS THE VIEWER. The vulture on bottom right in particular must have two visible eyes on either side of a narrow beak bridge. Reorient the two skeletal dragon heads to see BOTH turquoise eyes and sockets sharply. Preserve all details of their skulls, wings, and the full extent of the straight slender tails pointing left. Three columns and two rows of separate cutouts, clear transparent spacing. Tiny-size readability is crucial. The subject’s own LEFT eye is the FAR eye on the viewer’s RIGHT. Make that far eye clearly readable with a distinct dark upper eyelid and lit iris, a tiny hard light catch and clear contrast, as a foreshortened almond about 75% of the apparent width of its nearer eye. Both eyes gaze to screen RIGHT. Keep the three-quarter expression facing right with natural perspective. Avoid a direct front view. No cartoon eyes, no extra eyes, no neon glow.  Lock everything outside the face(s) EXACTLY: same positions and silhouettes, shoulders, worn and chipped armor, hand-rendered materials, accessories, body, tail position, restrained dark outlines, value, palette and light as the first image. Preserve the canvas layout and all margins with a small clear margin around the artwork, do not cut off anything. This is a precise retouch, not a redesign. No text or shadow. Transparent PNG with real alpha.",
+  "refs": [
+    "gaze_dragons.png"
+  ],
+  "result": "exec-866c2c19-fa1f-4b73-99c0-088e496e611e.png"
+}

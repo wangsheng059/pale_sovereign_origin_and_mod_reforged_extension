@@ -1,0 +1,8 @@
+{
+  "name": "gaze_bare4",
+  "prompt": "Edit the supplied game sprite. Remove ONLY the small diagonal spear. Restore the worn armor and leather straps under it. Do not add a weapon or hands, retain the wyvern’s PAIR of clearly visible golden eyes and both eyes of rider exactly as in the reference. Maintain the whole composition, the exact same natural low slender horizontal straight tail, same dramatic facial angle and eyes, same texture sharpness and restrained material colors. Exact matching silhouette to the reference. No other visual change, no extra person, no backdrop, transparent alpha. Ensure a narrow alpha margin all around the image and all body parts complete.",
+  "refs": [
+    "gaze_compact4.png"
+  ],
+  "result": "exec-b0a2b1d2-e7f9-46bc-b92c-a742ced9323c.png"
+}

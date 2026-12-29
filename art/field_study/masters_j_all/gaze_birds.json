@@ -1,0 +1,8 @@
+{
+  "name": "gaze_birds",
+  "prompt": "Edit the dark gothic, noncartoon, high contrast art of the 6 isolated sprites on alpha. We need an entire new head composition in the lower left crow flock. In the LOWER LEFT square make all three black crows turn their faces together at the viewer, looking out with fierce pairs of golden eyes, faces cocked a little to our RIGHT. All three blue-black crows have a short dark central beak below their paired dark amber eyes that are BOTH visible in near-frontal view each. Redraw these heads from scratch to make them seen from a different angle. The hooded rune raven also needs TWO distinct blue eyes but keep its 3/4 right facing gaze. Preserve the top row of the 3x2 exactly and the lower right spider. Maintain three columns and two rows, all silhouettes, same lighting, entire busts and transparent margins. No environmental shadows or letters; no labels. Alpha transparency.",
+  "refs": [
+    "iris_swarm.png"
+  ],
+  "result": "exec-bc5749d7-4ba0-4af6-836f-b9d77716fd80.png"
+}

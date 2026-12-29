@@ -1,0 +1,8 @@
+{
+  "name": "gaze_compact3",
+  "prompt": "Precision face-only edit of our supplied transparent tactical game artwork. The FIRST reference is the exact edit target. Single mounted figure. Change ONLY the two faces. Slightly turn the white griffin’s eagle face with the beak still pointing right so that the second amber eye is clearly visible on the far side of the beak, visibly larger than presently, not in shadow. Broaden the far eye slit of the mounted gold-helmed knight a little and let the light catch his eyes through two separate eye openings. Red crest and faceplate otherwise identical. Tiny-size readability is crucial. The subject’s own LEFT eye is the FAR eye on the viewer’s RIGHT. Make that far eye clearly readable with a distinct dark upper eyelid and lit iris, a tiny hard light catch and clear contrast, as a foreshortened almond about 75% of the apparent width of its nearer eye. Both eyes gaze to screen RIGHT. Keep the three-quarter expression facing right with natural perspective. Avoid a direct front view. No cartoon eyes, no extra eyes, no neon glow. Do not change the shield, sword or low horizontal tail with brown tuft. Lock everything outside the face(s) EXACTLY: same positions and silhouettes, shoulders, worn and chipped armor, hand-rendered materials, accessories, body, tail position, restrained dark outlines, value, palette and light as the first image. Preserve the canvas layout and all margins with a small clear margin around the artwork, do not cut off anything. This is a precise retouch, not a redesign. No text or shadow. Transparent PNG with real alpha.",
+  "refs": [
+    "flat_compact3.png"
+  ],
+  "result": "exec-bfde0166-ffb8-463e-94c7-1e39ca3727d5.png"
+}

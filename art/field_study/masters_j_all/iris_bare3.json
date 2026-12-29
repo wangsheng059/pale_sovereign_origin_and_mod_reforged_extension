@@ -1,0 +1,8 @@
+{
+  "name": "iris_bare3",
+  "prompt": "Edit the supplied game sprite. Remove ONLY the foreground sword and shield, show unobstructed chest feathers and armor underneath, no hand, no shield, no weapons. Keep BOTH eyes of rider and both eyes of gryphon precisely as now in reference. Maintain the whole composition, the exact same natural low slender horizontal straight tail, same dramatic facial angle and eyes, same texture sharpness and restrained material colors. Exact matching silhouette to the reference. No other visual change, no extra person, no backdrop, transparent alpha. Ensure a narrow alpha margin all around the image and all body parts complete.",
+  "refs": [
+    "iris_compact3.png"
+  ],
+  "result": "exec-6400c307-3aa0-47e5-8fa0-344f7f3ba98d.png"
+}

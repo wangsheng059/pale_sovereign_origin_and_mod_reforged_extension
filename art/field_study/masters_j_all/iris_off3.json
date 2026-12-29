@@ -1,0 +1,8 @@
+{
+  "name": "iris_off3",
+  "prompt": "Edit the supplied game sprite. Remove ONLY the foreground sword, keep the entire heraldic shield precisely in position. Show uninterrupted shield paint beneath and no sword, no hand. Keep both eyes of both subjects exactly intact. Maintain the whole composition, the exact same natural low slender horizontal straight tail, same dramatic facial angle and eyes, same texture sharpness and restrained material colors. Exact matching silhouette to the reference. No other visual change, no extra person, no backdrop, transparent alpha. Ensure a narrow alpha margin all around the image and all body parts complete.",
+  "refs": [
+    "iris_compact3.png"
+  ],
+  "result": "exec-a8d0d576-2bd6-4494-9aac-d771f7c4a22f.png"
+}

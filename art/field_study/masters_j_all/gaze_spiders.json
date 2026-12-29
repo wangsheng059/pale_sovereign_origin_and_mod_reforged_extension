@@ -1,0 +1,8 @@
+{
+  "name": "gaze_spiders",
+  "prompt": "Precision face-only edit of our supplied transparent tactical game artwork. The FIRST reference is the exact edit target. Retouch only the three NON-spider faces on this sprite sheet of 6 figures laid out in 3 columns by 2 rows. Change the upper left carrion vulture, lower middle white bat and lower right dragon so each has both eyes clearly visible, the far one 75% of the inner eye. Slightly rotate ONLY their faces toward the viewer, gaze still to the right. Keep the three many-eyed spiders EXACTLY AS IS. Tiny-size readability is crucial. The subject’s own LEFT eye is the FAR eye on the viewer’s RIGHT. Make that far eye clearly readable with a distinct dark upper eyelid and lit iris, a tiny hard light catch and clear contrast, as a foreshortened almond about 75% of the apparent width of its nearer eye. Both eyes gaze to screen RIGHT. Keep the three-quarter expression facing right with natural perspective. Avoid a direct front view. No cartoon eyes, no extra eyes, no neon glow. Maintain this exact grid and layout including isolated busts, same dark plumage and thin spider claws. Clear empty gutters, no overlap. Lock everything outside the face(s) EXACTLY: same positions and silhouettes, shoulders, worn and chipped armor, hand-rendered materials, accessories, body, tail position, restrained dark outlines, value, palette and light as the first image. Preserve the canvas layout and all margins with a small clear margin around the artwork, do not cut off anything. This is a precise retouch, not a redesign. No text or shadow. Transparent PNG with real alpha.",
+  "refs": [
+    "spiders_eyes.png"
+  ],
+  "result": "exec-b5d0d1ad-5515-4975-881d-36835f0417b8.png"
+}
