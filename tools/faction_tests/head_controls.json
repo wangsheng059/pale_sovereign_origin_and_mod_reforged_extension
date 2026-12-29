@@ -1,0 +1,18 @@
+[
+  {"key":"ref_bandit_thug","role":"bandit_thug","kind":"foot","path":"scripts/entity/tactical/enemies/bandit_thug"},
+  {"key":"ref_nomad_cutthroat","role":"nomad_cutthroat","kind":"foot","path":"scripts/entity/tactical/humans/nomad_cutthroat"},
+  {"key":"ref_mercenary","role":"mercenary","kind":"foot","path":"scripts/entity/tactical/humans/mercenary"},
+  {"key":"ref_goblin_fighter","role":"goblin_fighter","kind":"foot","path":"scripts/entity/tactical/enemies/goblin_fighter"},
+  {"key":"ref_goblin_shaman","role":"goblin_shaman","kind":"foot","path":"scripts/entity/tactical/enemies/goblin_shaman"},
+  {"key":"ref_goblin_leader","role":"goblin_leader","kind":"foot","path":"scripts/entity/tactical/enemies/goblin_leader"},
+  {"key":"ref_orc_young","role":"orc_young","kind":"foot","path":"scripts/entity/tactical/enemies/orc_young"},
+  {"key":"ref_orc_warrior","role":"orc_warrior","kind":"foot","path":"scripts/entity/tactical/enemies/orc_warrior"},
+  {"key":"ref_skeleton_light","role":"skeleton_light","kind":"foot","path":"scripts/entity/tactical/enemies/skeleton_light"},
+  {"key":"ref_skeleton_heavy","role":"skeleton_heavy","kind":"foot","path":"scripts/entity/tactical/enemies/skeleton_heavy"},
+  {"key":"ref_rf_skeleton_centurion","role":"rf_skeleton_centurion","kind":"foot","path":"scripts/entity/tactical/enemies/rf_skeleton_centurion"},
+  {"key":"ref_rf_draugr_warrior","role":"rf_draugr_warrior","kind":"foot","path":"scripts/entity/tactical/enemies/rf_draugr_warrior"},
+  {"key":"ref_rf_draugr_huskarl","role":"rf_draugr_huskarl","kind":"foot","path":"scripts/entity/tactical/enemies/rf_draugr_huskarl"},
+  {"key":"ref_rf_draugr_shaman","role":"rf_draugr_shaman","kind":"foot","path":"scripts/entity/tactical/enemies/rf_draugr_shaman"},
+  {"key":"ref_zombie","role":"zombie","kind":"foot","path":"scripts/entity/tactical/enemies/zombie"},
+  {"key":"ref_rf_zombie_hero","role":"rf_zombie_hero","kind":"foot","path":"scripts/entity/tactical/enemies/rf_zombie_hero"}
+]
