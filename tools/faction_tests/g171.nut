@@ -116,7 +116,7 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                             first = 2 * (p - 3);
                             zoom = 2.0;
                             count = 2;
-                            foreach (a in actors) { if (M.isMounted(a)) M.detach(a); T.despawnUnit(a); }
+                            foreach (a in actors) { H.release(a); if (M.isMounted(a)) M.detach(a); T.despawnUnit(a); }
                             actors.clear();
                         }
                         for (local j=0; j<count; ++j)
@@ -124,11 +124,12 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                             local i=first+j;
                             if (p==0 || p>=3)
                             {
-                                local px=x+(p>=3?6*j-3:3*(j%4)-5);
+                                local px=x+(p>=3?2*j-1:3*(j%4)-5);
                                 local py=y+(p>=3?0:2-4*(j/4));
                                 actors.push(spawn(i,px,py));
                             }
                             local a=actors[j];
+                            H.release(a);
                             a.setFaction(p==1?enemy:friendly);
                             if (p==2 && i<6) equip(a,i);
                             local state=M.getState(a);
@@ -140,7 +141,11 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                             }
                             else if (i<2) M.Visuals.refreshActor(a);
                             T.ensureVisible(a,a.getTile());
-                            H.apply(a,i,zoom,p==2 && i<6);
+                            // Keep the close-up away from the fixed, screen-size overhead HUD.
+                            // Translate the whole presentation rig; never move actors or alter combat tiles.
+                            local ox=p>=3?(j==0?-325:325):0;
+                            local oy=p>=3?112:0;
+                            H.apply(a,i,zoom,p==2 && i<6,ox,oy);
                             c.eq(a.isAlliedWithPlayer(),p!=1,"facing "+ids[i]);
                         }
                         T.lightArena();

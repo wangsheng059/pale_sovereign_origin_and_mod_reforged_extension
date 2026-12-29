@@ -1,5 +1,5 @@
 // Opt-in H artwork profiles. The gallery explicitly binds a profile to its actor.
-// No changes to game data, loadouts, save values or the ordinary appearance hooks.
+// No changes to game data, loadouts or save values.
 local S = ::PaleSovereign;
 S.FieldStudyH <- {
     SocketBrush = ["military","military","military","military","orcs","goblins","beasts","military"],
@@ -13,12 +13,17 @@ H.slots <- function( _index )
     return this.Rows[_index].Slots;
 };
 
-H.apply <- function( _actor, _index, _zoom = 1.0, _useItems = false )
+H.release <- function( _actor )
+{
+    local v = S.Mounts.Visuals.getVis(_actor);
+    if (v != null && "StudyH" in v) delete v.StudyH;
+};
+
+H.apply <- function( _actor, _index, _zoom = 1.0, _useItems = false, _cameraX = 0, _cameraY = 0 )
 {
     local row = this.Rows[_index];
     local flip = !_actor.isAlliedWithPlayer(), sign = flip ? -1 : 1;
     local prefix = "h5_0" + (_index+1) + "_";
-    local translateY = -126 * (_zoom-1.0);
     local visual = S.Mounts.Visuals;
     local white = ::createColor("#ffffff");
     local socketName = "bust_base_" + this.SocketBrush[_index];
@@ -39,6 +44,9 @@ H.apply <- function( _actor, _index, _zoom = 1.0, _useItems = false )
         ready.push({Slot=id,Name=name,Item=item});
     }
     if (!::doesBrushExist(socketName)) throw "Missing game base " + socketName;
+    local state = visual.getVis(_actor);
+    if (state != null && state.Active)
+        state.StudyH <- true;
     foreach (group in [visual.RiderBodyLayers,visual.AllMountSpriteIDs,visual.ArmsLayers,visual.ShieldLayers,
         ["background","pale_fly_shadow","pale_fly_canvas","pale_mount_canvas","body_detail","rf_helmet_adornment","head_detail"]])
     {
@@ -51,7 +59,7 @@ H.apply <- function( _actor, _index, _zoom = 1.0, _useItems = false )
     socket.Color = white;
     socket.Saturation = 1.0;
     socket.Visible = true;
-    _actor.setSpriteOffset("socket",::createVec(0,translateY+(_index==7?0:4)*_zoom));
+    _actor.setSpriteOffset("socket",::createVec(_cameraX,_cameraY+(_index==7?0:4)*_zoom));
     foreach (slot in ready)
     {
         local id=slot.Slot;
@@ -68,13 +76,30 @@ H.apply <- function( _actor, _index, _zoom = 1.0, _useItems = false )
             x = shield ? -3 : -5;
             y = [24,28,36,40,42,31][_index] + (shield?-3:0);
         }
-        _actor.setSpriteOffset(id,::createVec(x*sign*_zoom,y*_zoom+translateY));
+        _actor.setSpriteOffset(id,::createVec(x*sign*_zoom+_cameraX,y*_zoom+_cameraY));
         spr.Visible = true;
     }
     // Record the scale actually installed on this rig. The normal mounted-dirty
     // handler would otherwise detect a scale change and restore the default mount.
-    local state = visual.getVis(_actor);
     if (state != null && state.Active)
         state.AppliedBodyScale = visual.getBodyScale(_actor);
     _actor.setDirty(true);
+};
+
+// Late spawn callbacks may otherwise re-install the ordinary mount between frames.
+// The gallery alone opts into these bindings, and releases them before any re-equip.
+local MV = S.Mounts.Visuals, FV = S.Flight.Visuals;
+local originalGround = MV.applyMounted;
+local originalFlight = FV.applyActor;
+MV.applyMounted = function( _actor, _state, _setDirty = true )
+{
+    local v = MV.getVis(_actor);
+    if (v != null && "StudyH" in v && _state != null && _state.Riding) return true;
+    return originalGround.call(this,_actor,_state,_setDirty);
+};
+FV.applyActor = function( _actor, _animate = false, _setDirty = true )
+{
+    local v = MV.getVis(_actor);
+    if (v != null && "StudyH" in v) return true;
+    return originalFlight.call(this,_actor,_animate,_setDirty);
 };
