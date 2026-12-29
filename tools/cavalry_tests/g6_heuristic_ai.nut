@@ -735,10 +735,81 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         c.note("roster=" + count + " charges=" + charges + "/" + lanes);
     };
 
-    local function test_10_ai_charge_scoring_and_safety( _arena, _next )
+    local function checkRotation( arena, mounted, c, next )
+    {
+        local tiles = T.findStraightLine(arena, 2).Tiles;
+        local spawn = function(i, side)
+        {
+            local pos = tiles[i].SquareCoords;
+            local unit = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", side, pos.X, pos.Y);
+            T.equipLoadout(unit, "scripts/items/weapons/arming_sword", "scripts/items/shields/kite_shield", "scripts/items/armor/mail_hauberk", null);
+            return unit;
+        };
+        local actor = spawn(0, ::Const.Faction.Enemy), ally = spawn(1, ::Const.Faction.Enemy), foe = spawn(2, ::Const.Faction.Player);
+        if (mounted) M.attach(actor, M.newRecord("knight_warhorse", { SkipTraits = true }));
+        ally.setHitpoints(4);
+        T.lightArena();
+        T.ensureVisible(actor, tiles[1]);
+        actor.setActionPoints(9);
+        actor.setFatigue(0);
+        T.waitUntilIdle(function()
+        {
+            try
+            {
+                local agent = actor.getAIAgent(), skill = actor.getSkills().getSkillByID("actives.rotation");
+                agent.onTurnStarted();
+                local behavior = agent.getBehavior(::Const.AI.Behavior.ID.Rotation);
+                c.ok(skill.isUsable() && skill.onVerifyTarget(tiles[0], tiles[1]), "legal rescue");
+                behavior.m.Skill = skill;
+                behavior.m.TargetTile = tiles[1];
+                behavior.onBeforeExecute(actor);
+                local complete = false;
+                for (local i = 0; i < 5 && !complete && actor.isPlacedOnMap(); ++i)
+                    complete = behavior.onExecute(actor);
+                c.ok(!actor.isPlacedOnMap() && !ally.isPlacedOnMap(), "both detached in rotation");
+                c.eq(actor.getActionPoints(), 6, "one rotation paid");
+                foreach (unit in [actor, ally])
+                {
+                    // Catch a regression before a native call can dereference tile zero.
+                    local saved = unit.getTile, ai = unit.getAIAgent(), reads = 0;
+                    unit.getTile <- function()
+                    {
+                        if (!this.isPlacedOnMap()) { ++reads; return tiles[0]; }
+                        return saved.call(this);
+                    };
+                    ai.m.NextBehaviorToEvaluate = -3;
+                    ai.think(true);
+                    for (local tick = 0; tick < 4; ++tick) ai.evaluate(unit);
+                    unit.getTile = saved;
+                    c.eq(reads, 0, "no detached tile reads");
+                    c.eq(ai.m.NextBehaviorToEvaluate, -3, "no evaluation during swap");
+                }
+            }
+            catch (err) { c.ok(false, "rotation execution: " + err); }
+            T.waitUntilIdle(function()
+            {
+                try
+                {
+                    c.ok(tiles[1].getEntity() == actor && tiles[0].getEntity() == ally, "both arrived");
+                    c.eq(actor.getSkills().getSkillByID("actives.rotation").m.RF_Schedules.len(), 0, "rotation completed");
+                    foreach (unit in [actor, ally])
+                        c.eq(unit.m.RF_switchEntitiesCallbacks.len(), 0, "swap callback drained");
+                    actor.getAIAgent().evaluate(actor);
+                    c.ok(actor.getAIAgent().m.NextBehaviorToEvaluate != -3, "AI resumes after arrival");
+                }
+                catch (err) { c.ok(false, "rotation settlement: " + err); }
+                foreach (unit in [actor, ally, foe]) T.despawnUnit(unit);
+                next();
+            });
+        });
+    }
+
+    local function test_10_ai_charge_scoring_and_safety( _arena, _next, rotation )
     {
         T.caseRun(10, "test_10_ai_charge_scoring_and_safety", function(c)
         {
+            c.Checks += rotation.Checks;
+            c.Fails.extend(rotation.Fails);
             c.ok("AI" in M && M.AI != null, "M.AI namespace loaded");
             if (!("AI" in M) || M.AI == null)
                 return;
@@ -1002,8 +1073,11 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                     return original.acall(vargv);
                 };
             }
+            local rotation = T.newChecker();
             T.runSeq([
-                function(next) { test_10_ai_charge_scoring_and_safety(_arena, next); },
+                function(next) { checkRotation(_arena, false, rotation, next); },
+                function(next) { checkRotation(_arena, true, rotation, next); },
+                function(next) { test_10_ai_charge_scoring_and_safety(_arena, next, rotation); },
                 function(next) { test_40_lich_bodyguard_and_family_ai(_arena, next); }
             ], function()
             {

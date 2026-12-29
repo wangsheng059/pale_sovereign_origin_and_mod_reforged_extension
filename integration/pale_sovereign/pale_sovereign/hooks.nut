@@ -209,8 +209,13 @@ mod.hook("scripts/ui/screens/character/character_screen", function(q)
     q.onDismissCharacter = @(__original) function( _data )
     {
         local bro = ::Tactical.getEntityByID(_data[0]);
-        if (S.isActive() && S.isChief(bro))
-            return null;
+        if (S.isActive() && !::MSU.isNull(bro))
+        {
+            if (S.isChief(bro))
+                return null;
+            // Vanilla records the background ID before removing the brother.
+            S.repairMissingBackgrounds(bro);
+        }
         return __original(_data);
     };
 });
@@ -637,6 +642,10 @@ mod.hook("scripts/states/tactical_state", function(q)
 {
     q.setStrategicProperties = @(__original) function( _properties )
     {
+        // A background can disappear during the current campaign session too.
+        // Repair before deployment, never rebuild a skill container inside kill().
+        if (_properties != null && S.isActive())
+            S.repairMissingBackgrounds();
         local ret = __original(_properties);
         if (S.isActive() && _properties != null)
         {
@@ -1372,14 +1381,14 @@ S.isUndeadBrother <- function( _bro )
 
 // Save-load self-heal: recover brothers whose m.Background became null or a dangling WeakTableRef
 // (e.g. from an interrupted background-swap event such as cultist_vs_uneducated_event).
-S.repairMissingBackgrounds <- function()
+S.repairMissingBackgrounds <- function( _only = null )
 {
     local roster = null;
     try { roster = ::World.getPlayerRoster(); } catch (e) { roster = null; }
     if (roster == null)
         return 0;
     local fixed = 0;
-    foreach (bro in roster.getAll())
+    foreach (bro in (_only == null ? roster.getAll() : [_only]))
     {
         if (bro == null || ::MSU.isNull(bro))
             continue;
@@ -1415,7 +1424,7 @@ S.repairMissingBackgrounds <- function()
         {
             bro.m.Background = existing;
             ++fixed;
-            try { ::logWarning("[PaleSovereign] 读档自愈：已为 " + bro.getName() + " 重新关联背景 " + existing.getID()); } catch (eLog1) {}
+            try { ::logWarning("[PaleSovereign] 已为 " + bro.getName() + " 重新关联背景 " + existing.getID()); } catch (eLog1) {}
             continue;
         }
         if (this.isUndeadBrother(bro))
@@ -1428,11 +1437,11 @@ S.repairMissingBackgrounds <- function()
             fallback.buildDescription();
             skills.update();
             ++fixed;
-            ::logWarning("[PaleSovereign] 读档自愈：检测到 " + bro.getName() + " 背景缺失，已自动补回 converted_cultist_background");
+            ::logWarning("[PaleSovereign] 检测到 " + bro.getName() + " 背景缺失，已自动补回 converted_cultist_background");
         }
         catch (eFix)
         {
-            ::logError("[PaleSovereign] 读档自愈补回背景失败: " + eFix);
+            ::logError("[PaleSovereign] 补回背景失败: " + eFix);
         }
     }
     return fixed;

@@ -650,6 +650,12 @@ mod.hook("scripts/ai/tactical/agent", function(q)
             q[fnKey] = @(__original) function( ... )
             {
                 local actor = unwrap(this.getActor());
+                // Rotation detaches both actors. Reforged can still request evaluation
+                // while the navigator is busy. Leave the agent's cursor untouched until
+                // onMovementFinish puts this actor back and drains its swap callback.
+                if (actor != null && actor.isAlive() && !actor.isDying() && !actor.isPlacedOnMap()
+                    && actor.m.RF_switchEntitiesCallbacks.len() != 0 && ::Tactical.getNavigator().IsTravelling)
+                    return;
                 local riderHeadStun = F.isEnabled() && AI.isEntityValid(actor) && actor.getSkills().hasSkill(F.RiderStunnedAloftID);
                 if (!riderHeadStun)
                 {

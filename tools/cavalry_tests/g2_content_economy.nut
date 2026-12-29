@@ -2945,6 +2945,13 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 twins.push(bro);
             }
             local survivorID = twins[0].getID(), casualtyID = twins[1].getID();
+            // Both death paths read the background ID. Simulate a failed event
+            // for one brother and a lost pointer with an intact skill for the other.
+            twins[0].m.Background = ::WeakTableRef(twins[0].getBackground());
+            twins[0].getSkills().removeByID("background.sellsword");
+            twinCheck.ok(::MSU.isNull(twins[0].getBackground()), "dangling background before battle");
+            local intact = twins[1].getBackground();
+            twins[1].m.Background = null;
             local guaranteed = ::World.Assets.m.IsSurvivalGuaranteed;
             T.startFlatCombat(_ws, "CavTest_G2", [dummySpec], function( _ts )
             {
@@ -2974,6 +2981,8 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                         local foe = T.spawnUnit("scripts/entity/tactical/enemies/bandit_thug", ::Const.Faction.Enemy, arena.X + 8, arena.Y + 4, false);
                         T.equipLoadout(foe, "scripts/items/weapons/arming_sword", null, null, null);
                         local attack = foe.getSkills().getSkillByID("actives.slash");
+                        twinCheck.eq(twins[0].getBackground().getID(), "background.converted_cultist", "missing skill repaired at entry");
+                        twinCheck.ok(::MSU.isEqual(twins[1].getBackground(), intact), "original skill rebound at entry");
                         foreach (i, bro in twins)
                         {
                             twinCheck.ok(bro.isPlacedOnMap(), "both namesakes on field");
@@ -3026,6 +3035,20 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                     }
                 }
                 catch (err) { twinCheck.ok(false, "namesake settlement " + err); }
+                try
+                {
+                    local team = ::World.getPlayerRoster(), before = team.getSize();
+                    local dismiss = team.create("scripts/entity/tactical/player");
+                    dismiss.setStartValuesEx(["farmhand_background"]);
+                    local id = dismiss.getID();
+                    dismiss.m.Background = ::WeakTableRef(dismiss.getBackground());
+                    dismiss.getSkills().removeByID("background.farmhand");
+                    twinCheck.ok(::MSU.isNull(dismiss.getBackground()), "dangling background before paid dismissal");
+                    _ws.m.CharacterScreen.onDismissCharacter([id, true]);
+                    twinCheck.eq(team.getSize(), before, "paid dismissal completes");
+                    twinCheck.eq(team.getAll().find(dismiss), null, "only the specified brother left");
+                }
+                catch (err) { twinCheck.ok(false, "paid dismissal " + err); }
                 T.finishCase(212, "one_hp_survivor_and_real_conversion", twinCheck);
                 T.caseRun(211, "fallen_comrade_single_identity", function(c)
                 {
