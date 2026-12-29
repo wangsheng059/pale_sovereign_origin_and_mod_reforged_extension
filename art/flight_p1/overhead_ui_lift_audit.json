@@ -1,6 +1,6 @@
 {
   "status": "OVERHEAD_UI_LIFT_ALL_PASS",
-  "lift_px": 43.0,
+  "lift_px": 32.0,
   "target_a_vanilla_ui": {
     "brush": "brushes/ui.brush",
     "sheet": "gfx/ui.png",
@@ -12,7 +12,7 @@
     "entityoverlay_lifted": 26,
     "mini_lifted": 150,
     "bytes": 90585,
-    "sha256_16": "0f3396c09ec13de5"
+    "sha256_16": "7ecc78d8d3d9ad7f"
   },
   "target_b_external_mods": [
     {
@@ -31,7 +31,7 @@
         "pale_lift_perk_rf_decisive_mini",
         "pale_lift_perk_rf_dynamic_duo_mini"
       ],
-      "sha256_16": "4e9bfe72d08cf3f6"
+      "sha256_16": "2417c6a9e2f81e6a"
     },
     {
       "source_zip": "zz_local_campaign.zip",
@@ -49,7 +49,7 @@
         "pale_lift_frenzied_effect_mini",
         "pale_lift_blinded_effect_mini"
       ],
-      "sha256_16": "0481b420d0ee6894"
+      "sha256_16": "3fbf8d14583ff9b1"
     },
     {
       "source_zip": "zz_local_campaign.zip",
@@ -64,7 +64,7 @@
       "sample_ids": [
         "pale_lift_druid_regrowth_mini"
       ],
-      "sha256_16": "af3742cbfb032a3f"
+      "sha256_16": "77bbe85a0eb98012"
     },
     {
       "source_zip": "zz_local_campaign.zip",
@@ -82,7 +82,7 @@
         "pale_lift_perk_bp_camouflage_mini",
         "pale_lift_perk_bp_shadow_reaper_mini"
       ],
-      "sha256_16": "ff0f2556fffa7bc6"
+      "sha256_16": "a730767e3c8f0018"
     },
     {
       "source_zip": "zz_local_campaign.zip",
@@ -100,7 +100,7 @@
         "pale_lift_perk_uc_subject_to_anothers_will_mini",
         "pale_lift_perk_uc_decrepitude_mini"
       ],
-      "sha256_16": "5e5df6198ad4634a"
+      "sha256_16": "7f440f441c60313d"
     },
     {
       "source_zip": "zz_local_campaign.zip",
@@ -115,7 +115,7 @@
       "sample_ids": [
         "pale_lift_ph_potion_barb_effect_mini"
       ],
-      "sha256_16": "65fedb28b0b18af5"
+      "sha256_16": "2a2042339bd6210b"
     }
   ],
   "target_c_mod_src_own": {
@@ -130,7 +130,7 @@
           "mini_pale_fh_vizier_decree",
           "mini_pale_flamewing_phase2"
         ],
-        "sha256_16": "885f7feba7861b80"
+        "sha256_16": "22521723ad3672f9"
       },
       "pale_cavalry_icons.brush": {
         "sheet": "gfx/pale_cavalry_icons.png",
@@ -138,7 +138,7 @@
         "sprites": [
           "pale_mounted_bleed_mini"
         ],
-        "sha256_16": "891afb0ae97b959d"
+        "sha256_16": "14abcd035cadc634"
       },
       "pale_crusader_mini.brush": {
         "sheet": "gfx/pale_crusader_mini.png",
@@ -146,7 +146,7 @@
         "sprites": [
           "pale_crusader_indicted_mini"
         ],
-        "sha256_16": "6898e4383c737ab7"
+        "sha256_16": "329d968f675672dd"
       },
       "pale_fh_skills.brush": {
         "sheet": "gfx/pale_fh_skills.png",
@@ -177,7 +177,7 @@
           "mini_pale_spider_shell",
           "mini_pale_spider_walker"
         ],
-        "sha256_16": "9eecc17ac524f345"
+        "sha256_16": "79969696ab830819"
       },
       "pale_field_art.brush": {
         "sheet": "gfx/pale_field_art.png",
@@ -197,7 +197,7 @@
           "pale_mark_flies",
           "pale_mark_venom"
         ],
-        "sha256_16": "2839076c4075276f"
+        "sha256_16": "e6ee85527ed885a7"
       },
       "pale_flight_p3_icons.brush": {
         "sheet": "gfx/ui/pale_flight_p3_icons.png",
@@ -212,7 +212,7 @@
           "pale_wing_injury_mini",
           "pale_wyvern_poison_mini"
         ],
-        "sha256_16": "0d367365de7b032f"
+        "sha256_16": "120dd0c712b6507d"
       },
       "pale_flight_p4_1_icons.brush": {
         "sheet": "gfx/ui/pale_flight_p4_1_icons.png",
@@ -220,7 +220,7 @@
         "sprites": [
           "pale_frost_unbalance_mini"
         ],
-        "sha256_16": "b67657e7e838d609"
+        "sha256_16": "7e02500ea47f1b48"
       },
       "pale_flight_p4_34_icons.brush": {
         "sheet": "gfx/ui/pale_flight_p4_34_icons.png",
@@ -230,7 +230,7 @@
           "pale_crow_blinded_mini",
           "pale_gargoyle_petrified_mini"
         ],
-        "sha256_16": "4e8ef8ae6013879c"
+        "sha256_16": "596ee612a5fe70e4"
       },
       "pale_ghost_ward.brush": {
         "sheet": "gfx/pale_ghost_ward_mini.png",
@@ -238,7 +238,7 @@
         "sprites": [
           "pale_ghost_ward_mini"
         ],
-        "sha256_16": "4b61c0a10654c26b"
+        "sha256_16": "f91c9221858467a3"
       },
       "pale_status_art.brush": {
         "sheet": "gfx/pale_status_art.png",
@@ -254,7 +254,7 @@
           "pale_mark_bone_ward",
           "pale_mark_shot_mark"
         ],
-        "sha256_16": "2903261672087700"
+        "sha256_16": "636e2ced23ac0241"
       },
       "pale_unbreakable.brush": {
         "sheet": "gfx/pale_unbreakable_mini.png",
@@ -262,7 +262,7 @@
         "sprites": [
           "pale_unbreakable_mini"
         ],
-        "sha256_16": "7291ac41416796f5"
+        "sha256_16": "8e272d1b713f0249"
       }
     }
   }

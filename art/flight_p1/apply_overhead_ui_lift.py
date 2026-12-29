@@ -26,7 +26,9 @@ HERE = Path(__file__).resolve().parent
 BASELINE_JSON = HERE / "overhead_ui_lift_baseline.json"
 MOD_SRC = ROOT / "mod_src"
 INTEG_BRUSHES = MOD_SRC / r"integration\pale_sovereign\brushes"
-LIFT_PX = 43.0
+# Shared by the engine's health, armour and miniature effect layers. Lower the
+# strip into the crest margin without moving the actor or its animation origin.
+LIFT_PX = 32.0
 
 
 def parse_brush_v17_exact(b: bytes) -> Tuple[bytes, str, Tuple[int, int], bytes, List[dict]]:
