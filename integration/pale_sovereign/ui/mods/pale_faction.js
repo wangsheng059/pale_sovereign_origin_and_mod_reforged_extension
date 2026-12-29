@@ -27,8 +27,8 @@
         }
         return out;
     }
-    function paragraph(value) {
-        return text(wrapLines(value, 18).map(function (r) { return r.line; }).join("\n"));
+    function paragraph(value, limit) {
+        return text(wrapLines(value, limit || 18).map(function (r) { return r.line; }).join("\n"));
     }
     // The old overlay sized itself to CJK fallback metrics. Allow room for the
     // actual glyphs, two wood rails and the icon, including on scaled displays.
@@ -248,7 +248,7 @@
             for (i = 0; i < row.cmds.length; ++i) {
                 b = row.cmds[i];
                 buttons += '<div data-do="act" data-arg="' + i + '" data-why="' + text(b.disabled) +
-                    '" class="fh-command' + (b.disabled ? " fh-disabled" : b.ask ? " fh-asks" : "") + '">' + text(b.label) + "</div>";
+                    '" class="fh-command' + (wrapLines(b.label, 8).length > 1 ? " fh-command-full" : "") + (b.disabled ? " fh-disabled" : b.ask ? " fh-asks" : "") + '">' + text(b.label) + "</div>";
             }
         }
         u.root.find(".fh-details").html(html).scrollTop(s.scrollText || 0);
@@ -284,7 +284,7 @@
             r = kept[i];
             html += '<div data-do="pick" data-arg="' + i + '" class="fh-row' + (i === index ? " fh-on" : "") +
                 (r.highlight ? " fh-hot" : "") + '">' + icon(r.icon) + '<div class="fh-summary"><b>' + (r.tagged ? "◆ " : "") +
-                text(r.label) + "</b><span>" + text(r.sub) + "</span></div></div>";
+                paragraph(r.label, r.tagged ? 17 : 19) + "</b><span>" + paragraph(r.sub, 22) + "</span></div></div>";
         }
         u.root.find(".fh-list").html(html || '<div class="fh-blank">' + text(m.empty) + "</div>").scrollTop(s.scroll || 0);
         drawDetails(u);

@@ -67,7 +67,7 @@ DuelCircleScreen.prototype.createDIV = function(_parentDiv)
     // create: containers (init hidden!)
     var dialogLayout = $('<div class="l-hire-dialog-container"/>');
     this.mContainer.append(dialogLayout);
-    this.mDialogContainer = dialogLayout.createDialog('Dueling Circle', '', '', true, 'dialog-1024-768');
+    this.mDialogContainer = dialogLayout.createDialog('荣耀决斗圈', '', '', true, 'dialog-1024-768');
 
 
     this.mIsVisible = false;
@@ -149,7 +149,7 @@ DuelCircleScreen.prototype.createDIV = function(_parentDiv)
 
 
 
-    this.mDetailsPanel.OpponentName = $('<div class="title-font-very-big font-bold font-color-brother-name">VS</div>');
+    this.mDetailsPanel.OpponentName = $('<div class="title-font-very-big font-bold font-color-brother-name">对决</div>');
     opponentRow.append(this.mDetailsPanel.OpponentName);
 
     //Opponent
@@ -227,6 +227,8 @@ DuelCircleScreen.prototype.show = function (_data)
 
     if(_data.Opponent == null)
     {
+        this.mDetailsPanel.OpponentName.empty();
+        this.mDetailsPanel.OpponentImage.empty();
         this.mDescriptionLabel.removeClass("description-duel").addClass("empty-duel");
         this.mDetailsPanel.FightButton.enableButton(false);
     }
@@ -241,7 +243,7 @@ DuelCircleScreen.prototype.show = function (_data)
 
         this.mDetailsPanel.OpponentImage.append(image);
         //this.mDetailsPanel.OpponentImage.centerImageWithinParent(0, 0, 1.0);
-        this.mDetailsPanel.OpponentName.html(_data.Opponent);
+        this.mDetailsPanel.OpponentName.text(_data.Opponent);
     }
 
 }
@@ -287,7 +289,7 @@ DuelCircleScreen.prototype.addListEntry = function(_entity)
     // bind tooltip
 	image.bindTooltip({ contentType: 'ui-element', elementId: TooltipIdentifier.CharacterBackgrounds.Generic, elementOwner: TooltipIdentifier.ElementOwner.HireScreen, entityId: _entity.ID });
 
-    var name = $('<div class="name title-font-normal font-bold font-color-title">' + _entity.Name + '</div>');
+    var name = $('<div class="name title-font-normal font-bold font-color-title"></div>').text(_entity.Name);
     row.append(name);
 
     var levelContainer = $('<div class="l-level-container"/>');
@@ -342,10 +344,10 @@ DuelCircleScreen.prototype.updateDetailsPanel = function(_element)
         var _entity = _element.data('entry');
         this.mDetailsPanel.CharacterImage.attr('src', Path.PROCEDURAL + _entity['ImagePath']);
 
-        // retarded JS calls load callback after a significant delay only - so we call this here manually to position/resize an image that is completely loaded already anyway
+        // Recenter immediately when the portrait is already cached.
         this.mDetailsPanel.CharacterImage.centerImageWithinParent(0, 0, 1.0);
 
-        this.mDetailsPanel.CharacterName.html(_entity['Name']);
+        this.mDetailsPanel.CharacterName.text(_entity['Name']);
         this.mDetailsPanel.CharacterBackgroundImage.attr('src', Path.GFX + _entity['BackgroundImagePath']);
 
         this.mDetailsPanel.CharacterTraitsContainer.empty();

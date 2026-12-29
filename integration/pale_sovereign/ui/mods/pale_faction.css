@@ -48,7 +48,7 @@
 .fh-head .fh-day { min-width: 14rem; text-align: left; color: #d6bd85; font-size: 2.1rem; }
 .fh-title { flex: 1; color: #ffde95; font-size: 2.65rem; font-weight: bold; }
 .fh-total { flex: 0 0 26rem; text-align: center; white-space: nowrap; margin: 0 1.7rem; color: #dfcc9e; font-size: 1.7rem; }
-.fh-title, .fh-line, .fh-summary b, .fh-summary span, .fh-tab span, .fh-key {
+.fh-title, .fh-tab span {
     white-space: nowrap; text-overflow: ellipsis; overflow: hidden; min-width: 0;
 }
 .fh-helper { flex: 0 0 13rem; text-align: center; padding: 0.7rem; margin-right: 1rem; color: #e2c289; }
@@ -95,9 +95,9 @@
 .fh-scroll::-webkit-scrollbar { width: 0.8rem; background: rgba(0,0,0,0.3); }
 .fh-scroll::-webkit-scrollbar-thumb { background: #877052; border: 1px solid #392c1f; }
 .fh-list, .fh-details, .fh-controls { position: absolute; top: 6.5rem; bottom: 1.35rem; left: 1.35rem; right: 1.35rem; }
-.fh-row { height: 7.3rem; margin-bottom: 0.45rem; }
+.fh-row { min-height: 6.75rem; padding: .55rem 1.2rem; margin-bottom: .45rem; }
 .fh-summary { min-width: 0; flex: 1; }
-.fh-summary b, .fh-summary span { display: block; }
+.fh-summary b, .fh-summary span { display: block; white-space: pre-wrap; word-break: break-all; word-wrap: break-word; }
 .fh-summary b { font-size: 1.95rem; line-height: 2.9rem; font-weight: normal; }
 .fh-hot b { color: #ffad79; }
 .fh-summary span { color: #ccbda5; font-size: 1.62rem; }
@@ -129,9 +129,13 @@
 .fh-command:hover, .fh-back:hover, .fh-refresh:hover, .fh-cancel:hover, .fh-accept:hover, .fh-cancel:focus {
     background-image: url("coui://gfx/ui/skin/button_04_hovered.png"); color: #fff3c8; outline: 0;
 }
+.fh-command.fh-command-full { width: 99%; height: auto; min-height: 4.2rem; line-height: 2.2rem; padding: 1rem; word-break: break-all; }
 .fh-command.fh-asks { color: #ffcb86; }
 .fh-command.fh-disabled { background-image: url("coui://gfx/ui/skin/button_01_inactive.png"); color: #ae9f8a; }
-.fh-line { flex: 1; padding: 0.1rem 1.8rem; white-space: normal; line-height: 2.4rem; max-height: 5rem; font-size: 1.66rem; }
+.fh-line {
+    flex: 1; min-width: 0; padding: .1rem 1.8rem; white-space: normal; line-height: 2.4rem;
+    max-height: 5.25rem; font-size: 1.66rem; word-break: break-all; overflow-y: auto; overflow-x: hidden;
+}
 .fh-alert { color: #f6b387; }
 .fh-prompt { display: none; position: absolute; top: 0; right: 0; bottom: 0; left: 0; background: rgba(8,6,4,0.73); }
 .fh-dialog { width: 69rem; height: auto; padding: 3.6rem 3.8rem 10rem; }

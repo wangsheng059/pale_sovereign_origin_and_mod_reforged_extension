@@ -62,9 +62,12 @@ F.uiNorthOffer <- function(m,site,key,row,hiring)
 {
     local amount=this.northPrice(row), detail=this.PoolTitles[row[5]]+" −"+row[6]+"，"+row[7]+" 天后补货。";
     if (hiring && row.len()>10) detail+="\n基础日薪 "+row[10]+" 克朗。";
+    local icon="capital_barbarian";
+    if (row[2]=="mount" && row[3] in M.Mounts) icon="ui/items/"+M.Mounts[row[3]].Icon;
+    if (row[2]=="armor" && row[3] in M.Armors) icon="ui/items/"+M.Armors[row[3]].Icon;
+    if (row[2]=="item") icon="ui/items/"+row[3]+".png";
     local r=this.uiLine(m,"trade."+key,row[0],amount+" 克朗 · 关系 "+row[1],detail+(!hiring && amount!=row[4]?"\n入侵预警期涨价 35%。":""),
-        row[2]=="mount" && row[3] in M.Mounts?"ui/items/"+M.Mounts[row[3]].Icon:
-        row[2]=="armor" && row[3] in M.Armors?"ui/items/"+M.Armors[row[3]].Icon:"capital_barbarian");
+        icon);
     this.uiButton(r,hiring?"招募":"换购",@() F.northTrade(site,key,hiring,amount),this.uiCash(amount,detail),
         this.northBlock(site,key,row),this.getHub("barbarian"),false,key+"."+amount);
 };

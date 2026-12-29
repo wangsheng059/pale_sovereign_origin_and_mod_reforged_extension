@@ -15,6 +15,12 @@
 {
     position:absolute;
     top: 20rem;
+    left: 0;
+    right: 0;
+    bottom: 6rem;
+    overflow-y: auto;
+    overflow-x: hidden;
+    word-break: break-all;
 }
 
 .empty-duel
@@ -29,7 +35,8 @@
 
     margin-top: 17rem;
     margin-left: 4rem;
-    margin-right: 3rem;
+    margin-right: 4rem;
+    line-height: 2.15rem;
 }
 
 .conflict-container

@@ -121,6 +121,7 @@ F.openPanel <- function( site=null, mode="news", source="", anchor="" )
     local page=(mode=="court" || mode=="audience")?"order":mode;
     local h=site==null?null:this.of(site);
     if (!(page in this.WindowBuilders)) return false;
+    ::Tooltip.hide();
     local w={ Token=++this.WindowNumber, Version=0, Seq=0, Ops={}, Page="", Label="", Object="", Focus="", Stack=[], Prompt=null,
         Receipt="", Ledger=ledger, Source=source, Locked=false, Paused=false, Busy=false, Picks=[], Form="", Temp=null, Model=null };
     this.Window=w;

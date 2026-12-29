@@ -72,6 +72,7 @@ mod.queue([">mod_msu",">mod_reforged",">mod_pale_sovereign",">mod_conquest",">mo
                 c.ok(data.nodes>0 && data.error=="","layout "+page+" "+data.error);
                 T.logPair("fh_metrics",{view=page,rows=data.rows,nodes=data.nodes,clip=data.clip,short=data.short,missing=data.missing,types=data.types});
                 if (data.sample!="") ::logInfo("[FH_BOUNDS] "+page+" "+data.sample);
+                c.eq(data.short,0,"truncated labels "+page+" "+data.types);
                 c.eq(data.missing,0,"unavailable artwork "+page);
                 c.eq(data.clip,0,"clipped controls "+page+" "+data.types);
                 ++seen; ++index;

@@ -170,6 +170,7 @@ this.barbarian_dueling_circle_event <- this.inherit("scripts/events/event", {
 			],
 			function start( _event )
 			{
+				local defeatedLevel = _event.getChampion().Level;
 				_event.m.DuelingCircle.setCooldown(5);
 				_event.m.DuelingCircle.championDefeated();
                 ::PaleSovereign.FH.northChange("duel."+_event.m.Home.getID()+"."+::World.getTime().Days,10,"荣耀决斗");
@@ -186,7 +187,7 @@ this.barbarian_dueling_circle_event <- this.inherit("scripts/events/event", {
 				}
 
 
-				if(_event.getChampion().Level >= 4 && noChampion)
+				if(defeatedLevel >= 4 && noChampion)
 				{
 
 					local trait = this.new("scripts/skills/traits/champion_trait");
@@ -214,7 +215,7 @@ this.barbarian_dueling_circle_event <- this.inherit("scripts/events/event", {
 					if(duelExperience == null)
 					{
 						duelExperience = this.new("scripts/skills/effects/duel_experience_effect");
-						duelExperience.updateExperienceLevel(_event.getChampion().Level);
+						duelExperience.updateExperienceLevel(defeatedLevel);
 						_event.m.ChampionBro.getSkills().add(duelExperience);
 
 						this.List.push({
@@ -225,7 +226,7 @@ this.barbarian_dueling_circle_event <- this.inherit("scripts/events/event", {
 					}
 					else
 					{
-						duelExperience.updateExperienceLevel(_event.getChampion().Level);
+						duelExperience.updateExperienceLevel(defeatedLevel);
 					}
 
 
@@ -242,7 +243,7 @@ this.barbarian_dueling_circle_event <- this.inherit("scripts/events/event", {
 						text = _event.m.ChampionBro.getName() + " 现在是 " + duelFighter.getName()
 					});
 				}
-				duelFighter.updateStatistics(_event.getChampion().Level);
+				duelFighter.updateStatistics(defeatedLevel);
 
 				return 0;
 			}

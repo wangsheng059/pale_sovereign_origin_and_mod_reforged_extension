@@ -181,6 +181,7 @@ this.barbarian_duel_building <- this.inherit("scripts/entity/world/settlements/b
 		}
 
 		this.m.Champion = null;
+		this.m.ChampionName = null;
 		this.m.Settlement.getFlags().set("NEM_duel_champion", 0);
 		if(this.m.Settlement.getFlags().has("NEM_duel_champion_name"))
 		{
@@ -223,7 +224,7 @@ this.barbarian_duel_building <- this.inherit("scripts/entity/world/settlements/b
 				minPartyLevel = bro.m.Level;
 			}
 		}
-		if (this.m.Champion != null && this.m.Champion.MaxBroLevel < minPartyLevel)
+		if (this.m.Champion == null || this.m.Champion.MaxBroLevel < minPartyLevel)
 		{
 			this.m.Champion = null;
 			return;
@@ -251,8 +252,13 @@ this.barbarian_duel_building <- this.inherit("scripts/entity/world/settlements/b
 
 	function championDefeated()
 	{
+		if (this.m.Champion == null) return;
 		this.m.Level += this.m.Champion.Level;
-		this.m.Champion == null;
+		this.m.Champion = null;
+		this.m.ChampionName = null;
+		local flags = this.m.Settlement.getFlags();
+		flags.set("NEM_duel_champion", 0);
+		if (flags.has("NEM_duel_champion_name")) flags.remove("NEM_duel_champion_name");
 		this.m.Settlement.getFlags().set("NEM_duel_level", this.m.Level);
 	}
 

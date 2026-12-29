@@ -8,7 +8,11 @@ N.stone <- function()
 N.duelCircle <- function(site)
 {
     if (site==null || !site.isAlive()) return null;
-    if (this.Circle!=null && !::MSU.isNull(this.Circle.m.Settlement) && this.Circle.m.Settlement.getID()==site.getID()) return this.Circle;
+    if (this.Circle!=null && !::MSU.isNull(this.Circle.m.Settlement) && this.Circle.m.Settlement.getID()==site.getID())
+    {
+        if (!this.Circle.isClosed()) this.Circle.findChampion();
+        return this.Circle;
+    }
     local c=::new("scripts/entity/world/settlements/buildings/barbarian_duel_building"), flags=site.getFlags();
     c.m.Settlement=::WeakTableRef(site);
     c.m.CooldownUntil=flags.getAsInt("NEM_duel_cooldown");
@@ -17,7 +21,7 @@ N.duelCircle <- function(site)
     local level=flags.getAsInt("NEM_duel_champion");
     if (level>0 && level<=this.Const.DuelChampions.len()) c.m.Champion=this.Const.DuelChampions[level-1];
     c.m.ChampionName=flags.get("NEM_duel_champion_name");
-    c.findChampion();
+    if (!c.isClosed()) c.findChampion();
     this.Circle=c;
     return c;
 };
