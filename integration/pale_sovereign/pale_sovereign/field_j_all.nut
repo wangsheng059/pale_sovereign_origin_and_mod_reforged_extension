@@ -141,7 +141,7 @@ A.apply <- function(a,key)
         else this.rim(a,1.0,-2);
         if (role=="noble_citadel_marshal_boss")
         {
-            if (mid=="royal_gryphon") ry-=5;
+            if (mid=="royal_gryphon") ry-=8;
             foreach(id in J.Rows[7].Slots)this.put(a,id,"j7_08_"+id,flip,rx*k,ry*k,k,dead);
         }
         else
@@ -189,7 +189,9 @@ A.apply <- function(a,key)
                     if(mid=="sky_hunter_bat"){x-=18;y+=3;}
                     else {x-=7;y-=15;}
                 }
-                if(t.Name=="icon_gatssword_01"){x+=9;y-=21;}
+                // The wide blades extend toward the left neighbour. Keep the tip under its eyes.
+                if(t.Name=="icon_gatssword_01" || t.Name=="icon_gatssword_02"){x+=12;y-=36;}
+                if(mid=="ash_vulture" && bow){x-=2;y-=6;}
                 if(t.Name=="icon_pale_fh_gilded_scimitar"){x-=22;y-=2;}
                 if(t.Name=="icon_pale_fh_sun_bow"){x-=9;y-=8;}
                 if(t.Name=="icon_pale_fh_tide_crossbow")y-=5;

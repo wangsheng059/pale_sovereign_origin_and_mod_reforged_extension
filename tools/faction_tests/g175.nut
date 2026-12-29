@@ -107,7 +107,8 @@ mod.queue([">mod_msu",">mod_reforged",">mod_pale_sovereign",">mod_conquest",">mo
                     {
                         local raised=key.find("bgp_undead_")==0,rider=i==3 || i==7;
                         local script="scripts/entity/tactical/"+(raised?"bgp_undead/":"enemies/")+key;
-                        local a=T.spawnUnit(script,raised?friendly:enemy,cx-5+3*(i%4),cy+(i<4?2:-2),false);
+                        // Put the two ridden subjects one column farther from the wild group.
+                        local a=T.spawnUnit(script,raised?friendly:enemy,cx-5+3*(i%4)+(rider?1:0),cy+(i<4?2:-2),false);
                         if(a==null)throw "failed spawn "+key;
                         if(rider)
                         {

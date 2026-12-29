@@ -5,6 +5,7 @@ local explicitJ = false; // J_ALL_EXPLICIT
 local keepEnemy = false; // J_ALL_ENEMY
 local doubles = false; // J_ALL_DOUBLE
 local compareLight = false; // J_ALL_LIGHTING
+local closedRing = false; // J_ALL_RING
 local mod = ::Hooks.register("z_tmp_cavalry_test_g174", "1.0.0", "Study J full roster");
 mod.hook("scripts/states/world_state", function(q)
 {
@@ -441,7 +442,16 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                             {
                                 // Leave the centre cursor on clear ground below the adjacent row.
                                 local px=x+i-list.len()/2, py=shot.Mode=="adjacent"?y+1:y-7;
+                                if(closedRing && shot.Mode=="adjacent")
+                                {
+                                    local center=::Tactical.getTileSquare(x,y);
+                                    local dest=i==0?center:center.getNextTile(i-1);
+                                    px=dest.SquareCoords.X;
+                                    py=dest.SquareCoords.Y;
+                                }
                                 requireOK(T.placeAt(u.Actor,px,py)!=null,"place "+u.Spec.key);
+                                if(closedRing && i>0)
+                                    c.eq(u.Actor.getTile().getDistanceTo(actors[0].Actor.getTile()),1,"adjacent to centre "+u.Spec.key);
                                 u.Col=px;
                                 u.Row=py;
                             }

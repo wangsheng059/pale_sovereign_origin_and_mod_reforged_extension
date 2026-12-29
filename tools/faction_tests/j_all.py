@@ -174,6 +174,7 @@ def render(name, section, args):
         "local keepEnemy = false; // J_ALL_ENEMY": f"local keepEnemy = {json.dumps(args.enemy)};",
         "local doubles = false; // J_ALL_DOUBLE": f"local doubles = {json.dumps(args.double)};",
         "local compareLight = false; // J_ALL_LIGHTING": f"local compareLight = {json.dumps(args.lighting)};",
+        "local closedRing = false; // J_ALL_RING": f"local closedRing = {json.dumps(args.ring)};",
     }
     for marker, value in changes.items():
         if text.count(marker) != 1:
@@ -245,6 +246,7 @@ def main():
     p.add_argument("--plan", action="store_true", help="Prepare, compile and inspect generated probes only")
     p.add_argument("--candidate", action="store_true", help="Explicitly load pale_sovereign/field_j_all")
     p.add_argument("--obs", action="store_true", help="Use the local OBS 27.2 Game Capture plugin")
+    p.add_argument("--ring", action="store_true", help="Stage seven subjects in a central hex and its six neighbours")
     p.add_argument("--double", action="store_true", help="Also capture twice-size groups of four")
     p.add_argument("--lighting", action="store_true",
                    help="Compare clear daylight and night lighting on the same field without changing gameplay time")
@@ -257,6 +259,10 @@ def main():
     args = p.parse_args()
     if not re.fullmatch(r"[A-Za-z0-9]*", args.tag):
         p.error("Invalid group tag")
+    if args.ring:
+        if args.double or len(rows_for(args)) % 7 or not args.tag:
+            p.error("--ring requires a separate tag, full groups of seven and the normal camera")
+        args.page_size = 7
     groups = plans(args)
     generated = OUT / "generated"
     generated.mkdir(parents=True, exist_ok=True)

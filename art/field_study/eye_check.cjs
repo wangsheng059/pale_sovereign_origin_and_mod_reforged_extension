@@ -122,8 +122,8 @@ async function main(){
     list.push({role,file,sheet,scope,cell,box,uses:forRole(role)});
   }
   for(const role of ['flat_compact3','flat_compact4','flat_fold_seat3','flat_fold_seat4','marshal','spider']){
-    const current=({flat_compact3:'iris_compact3',flat_compact4:'gaze_compact4',flat_fold_seat3:'iris_seat3',
-      flat_fold_seat4:'gaze_seat4',marshal:'gaze_marshal'})[role]||role;
+    const current=({flat_compact3:'iris_compact3',flat_compact4:'iris_compact4',flat_fold_seat3:'iris_seat3',
+      flat_fold_seat4:'iris_seat4',marshal:'gaze_marshal'})[role]||role;
     const file=Object.keys(original.sources).find(f=>path.basename(f,'.png')===current);
     const data=checked(file,original.sources[file]);
     const {width,height}=await sharp(data).metadata();
