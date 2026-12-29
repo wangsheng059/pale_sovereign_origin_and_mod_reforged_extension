@@ -7,7 +7,7 @@ this.fh_frontier_hold_location <- ::inherit("scripts/entity/world/locations/fh_f
         this.m.Name = "部族大营";
         this.m.IsAttackable = true;
         this.m.IsShowingDefenders = true;
-        this.m.IsUnique = true;
+        this.m.LocationType = ::Const.World.LocationType.Lair | ::Const.World.LocationType.Unique;
     }
     function onBeforeCombatStarted()
     {

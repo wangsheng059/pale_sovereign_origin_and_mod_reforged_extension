@@ -8,7 +8,7 @@ this.fh_frontier_racial <- ::inherit("scripts/skills/skill",{
         this.m.Name=spec[0];this.m.Description=spec[1];
         this.m.Icon="skills/fh_"+spec[2]+".png";
         this.m.Type=::Const.SkillType.Racial;
-        this.m.Order=::Const.SkillOrder.Racial;
+        this.m.Order=::Const.SkillOrder.First+5;
         this.m.IsActive=false;
         this.m.IsStacking=false;
         this.m.IsRemovedAfterBattle=false;

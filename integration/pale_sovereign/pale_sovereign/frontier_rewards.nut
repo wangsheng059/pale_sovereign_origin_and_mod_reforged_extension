@@ -2,7 +2,7 @@ local S=::PaleSovereign,F=S.FH,M=S.Mounts;
 F.UndeadPatrol.mammoth_bones <- ["骸骨猛犸巡逻队","undead_mammoth","bone_warhorse"];
 F.UndeadPatrol.frost_wings <- ["寒翼冻原巡逻队","bone_eagle","undead_direwolf"];
 F.UndeadPatrol.rock_pit <- ["冥骸重骑队","ironmane_rotten_boar","bone_warhorse"];
-F.UndeadPatrol.dragon_bones <- ["腐鳞骨翼巡军","bone_wyvern","rotten_boar"];
+F.UndeadPatrol.dragon_bones <- ["腐鳞骨翼巡军","undead_wyvern","rotten_boar"];
 F.UndeadPatrol.blood_furnace <- ["铁疤血骑队","rotten_boar","rotten_wolf"];
 F.UndeadPatrol.imperial_foundry <- ["古帝铁卫队","bone_warhorse","gilded_necroserpent"];
 F.UndeadPatrol.nether_dragon <- ["冥渊巡猎队","undead_gryphon","bone_warhorse"];

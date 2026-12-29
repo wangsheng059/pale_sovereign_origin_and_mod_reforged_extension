@@ -27,8 +27,10 @@ mod.queue([">mod_msu",">mod_reforged",">mod_pale_sovereign",">mod_conquest",">mo
     local function roundtrip(c)
     {
         local saved=::MSU.Class.SerializationEmulator(::MSU.System.Serialization.SerializationMetaData);
-        F.save(saved);
-        c.ok(F.load(::MSU.Class.DeserializationEmulator(saved.getMetaData(),saved.getData())),"deserialize world ledger");
+        F.save(saved);F.writePhysical(saved);
+        local restored=::MSU.Class.DeserializationEmulator(saved.getMetaData(),saved.getData());
+        c.ok(F.load(restored),"deserialize world ledger");
+        F.readPhysical(restored);
         F.rebind();
     }
     local function boundaries(c)
@@ -233,12 +235,118 @@ local function liveCrises(c)
         c.eq(S.conquestReserveBonus(),before,"loss");
     }
 
+    local function captives(c)
+    {
+        local H=::HumanSlaveCapture, ids={}, stash=::World.Assets.getStash();
+        foreach(pair in [
+            ["hsc_eightfold_trial_event", "event.hsc_eightfold_trial"],
+            ["hsc_event_01_fodder_and_chains", "event.hsc_fodder_and_chains"],
+            ["hsc_event_02_weight_of_conscience", "event.hsc_weight_of_conscience"],
+            ["hsc_event_03_night_of_riot", "event.hsc_night_of_riot"],
+            ["hsc_event_04_wounds_have_voices", "event.hsc_wounds_have_voices"],
+            ["hsc_event_05_noble_gaze", "event.hsc_noble_gaze"],
+            ["hsc_event_06_old_master_revenge", "event.hsc_old_master_revenge"],
+            ["hsc_event_07_call_of_eightfold", "event.hsc_call_of_eightfold"],
+            ["hsc_event_08_torn_shackles", "event.hsc_torn_shackles"],
+            ["hsc_event_09_interrogation", "event.hsc_interrogation"],
+            ["hsc_front_broker_event", "event.hsc_front_broker"],
+            ["hsc_front_key_event", "event.hsc_front_key"],
+            ["hsc_front_ransom_event", "event.hsc_front_ransom"],
+            ["hsc_front_rescue_event", "event.hsc_front_rescue"],
+            ["hsc_front_scroll_event", "event.hsc_front_scroll"],
+            ["hsc_front_snow_event", "event.hsc_front_snow"],
+            ["hsc_event_10_champion_duel", "event.hsc_champion_duel"]])
+        {
+            local entry=::new("scripts/events/events/"+pair[0]);
+            c.eq(entry.m.ID,pair[1],"native event ID "+pair[0]);
+            c.ok(!(entry.m.ID in ids),"unique event "+pair[0]);ids[entry.m.ID] <- true;
+            c.ok(entry.m.Screens.len()>0,"event screens "+pair[0]);
+            local pages={};
+            foreach(page in entry.m.Screens)
+            {
+                c.ok(!(page.ID in pages),"no clashing screen "+pair[0]+"/"+page.ID);
+                pages[page.ID] <- true;
+            }
+            if (pair[0].find("hsc_front_")==0) c.ok("A" in pages && "FH_Resolution" in pages,"entry and resolution");
+        }
+        c.eq(ids.len(),17,"all events");c.eq(H.FrontStories.len(),6,"new stories");
+        c.eq(H.trialName(),"冥府献祭坑","origin label");
+        local path="scripts/items/misc/hsc_captive_item";
+        local make=function(uid,script,origin)
+        {
+            local obj=::new(path);
+            obj.HSC_setup("raider_background","试验俘虏",5,0,true,
+                {__origin_uid=uid,__origin_script=script,__origin_faction=origin,__captured_day="1",__origin_tribe="orc_mirefang"},200);
+            return obj;
+        };
+        local item=make("g20.1","necromancer","north"),fake=make("g20.2","zombie_treasure_hunter","holy");
+        local saved=::MSU.Class.SerializationEmulator(::MSU.System.Serialization.SerializationMetaData);
+        item.onSerialize(saved);
+        local copy=::new(path);copy.onDeserialize(::MSU.Class.DeserializationEmulator(saved.getMetaData(),saved.getData()));
+        c.ok(H.isOrigin(copy,"north") && !H.isOrigin(copy,"holy"),"mother identity");
+        c.eq(H.captiveField(copy,"origin_tribe"),"orc_mirefang","tribe readback");
+        c.ok(H.isScholar(copy,true) && !H.isScholar(fake,true),"living scholar and invalid treasure captive");
+        c.ok(copy.m.HSC_Champion && !copy.m.HSC_Used,"captive status");
+        stash.add(copy);stash.add(fake);
+        c.ok(H.frontPrisoner("g20.1")!=null,"exact captive lookup");
+        c.ok(!H.consumeExact([copy,copy]) && H.frontPrisoner("g20.1")!=null,"invalid double selection is atomic");
+        c.ok(H.consumeExact([copy]) && !H.consumeExact([copy]),"only one handover");
+        c.ok(H.frontPrisoner("g20.1")==null && H.frontPrisoner("g20.2")!=null,"same background unaffected");
+        stash.remove(fake);
+        local names={};
+        foreach(k,spec in F.FrontSpecs)
+        {
+            local job=::new("scripts/contracts/contracts/"+spec.Script+"_contract");
+            c.eq(job.m.FH_Key,k,"correct contract "+k);
+            c.eq(job.m.Type,"contract."+spec.Script,"native type "+k);
+            c.eq(job.m.Name,spec.Name,"title "+k);
+            c.ok(!(job.m.Type in names),"distinct contract "+k);names[job.m.Type] <- true;
+        }
+        c.eq(names.len(),33,"contract templates");
+    }
+    local function fullStash(c)
+    {
+        local bag=::World.Assets.getStash(), extra=[],key="g20.unique",trophy="g20.tribute";
+        local path="weapons/legendary/pale_fh_bloodfang_cleaver";
+        while (bag.hasEmptySlot() && extra.len()<800)
+        {
+            local item=::new("scripts/items/weapons/shortsword");
+            bag.add(item);
+            if (bag.getItems().find(item)==null) break;
+            extra.push(item);
+        }
+        c.ok(!bag.hasEmptySlot() && extra.len()>2,"stash filled");
+        c.ok(F.frontierAsset(key,path),"reserve first clear");
+        c.ok(!F.frontierAsset(key,path),"no duplicate reservation");
+        c.ok(F.orcTrophy("orc_bloodfang",trophy),"reserve tribute");
+        foreach(id in [key,trophy])
+        {
+            local r=F.D.Rewards[id];
+            c.eq(r.State,"reserved_pending","pending "+id);
+            c.ok(r.Parts[0].UID in F.Physical,"physical held "+id);
+        }
+        roundtrip(c);
+        foreach(id in [key,trophy])
+        {
+            local r=F.D.Rewards[id];
+            c.eq(F.claimItems(r),0,"full after reload");
+            bag.remove(extra.pop());
+            c.eq(F.claimItems(r),1,"released once "+id);
+            c.eq(F.claimItems(r),0,"no replay "+id);
+            c.eq(r.State,"delivered","receipt "+id);
+            c.ok(!(r.Parts[0].UID in F.Physical),"no clone in reserve");
+        }
+        foreach(item in extra) bag.remove(item);
+        c.ok(!F.orcTrophy("orc_bloodfang",trophy),"no repeat tribute");
+    }
     T.registerGroup(mod,"g20",{
         Title="Frontier supply pressure, events and two rotations",Kind="world",Affixes=false,Scenario="scenario.pale_sovereign",Seed="CAVTESTG15",
         OnWorld=function(ws,done)
         {
             T.caseRun(2001,"capital_waves_rotation",boundaries);
             T.caseRun(2002,"operating_ruined_and_shared_accounts",accounts);
+            T.caseRun(2006,"events_contracts_and_captive_identity",captives);
+            T.caseRun(2007,"full_stash_save_and_claim",fullStash);
             T.caseRun(2003,"three_tribe_score_and_identity",scores);
             T.caseRun(2004,"crisis_transitions_and_siphon",liveCrises);
             T.caseRun(2005,"economy_202_days",function(c)

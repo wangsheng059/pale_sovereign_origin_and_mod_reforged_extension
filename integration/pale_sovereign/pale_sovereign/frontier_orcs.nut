@@ -7,7 +7,9 @@ F.TribalLoot <- {
 F.orcTrophy <- function(k,key,rare=false)
 {
     if (!this.isTribe(k)) return false;
-    return this.fixedPrize(key,this.TribalLoot[k][rare?4:1]);
+    if (key in this.D.Rewards && this.D.Rewards[key].State!="unclaimed") return false;
+    local item=::new("scripts/items/"+this.TribalLoot[k][rare?4:1]);
+    return this.holdItem(key,[item]);
 };
 F.tribalCost <- function(h)
 {
