@@ -178,7 +178,11 @@ function render(i, k, z, adjusted = false, replacement = null) {
   const ox = ax + x,
     oy = ay + y - lift;
   if (ox < 0 || oy < 0 || ox + W > unitWidth || oy + H > unitHeight) throw Error("Cut off " + i);
-  g.drawImage(unit, ox * z, oy * z, W * z, H * z);
+  // Scaling around the seat line leaves the independent pedestal untouched.
+  const ratio = replacement?.scale ?? 1;
+  const w = Math.round(W * ratio), h = Math.round(H * ratio);
+  const dx = Math.round((W - w) / 2), dyUnit = H - h;
+  g.drawImage(unit, (ox + dx) * z, (oy + dyUnit) * z, w * z, h * z);
   return c;
 }
 async function loadSprites() {

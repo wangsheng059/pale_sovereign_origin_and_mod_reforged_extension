@@ -1,0 +1,42 @@
+{
+  "tool": "Built-in ImageGen",
+  "source": "First input is the matching masters_classic PNG. Reference numbers are zero-based vanilla ref indices in prepare.cjs, enlarged with nearest-neighbour for inspection.",
+  "base": "Edit my transparent hand-drawn miniature in image 1. This is a deliberate RE-LIGHT, with significantly different light shapes, NOT just an adjustment of overall contrast. STRONGLY match the bold lights and darks in the tiny classic game sprites in images 2 and 3. Those are material and lighting guides only. Never include the guide objects, no pixelation at master resolution. Preserve the design, restrained local colors, clean dark brown contours, right-facing direction, foreshortening and exact anatomy in 1. Whole bust, smooth curved lower cut, no legs, no added hands, floating weapons still point up-right. Large crisp PNG with transparent background, no base, no halo, no text, no cast shadow outside the silhouette. Leave margin so all tips are intact. Readable at 140 pixels.\nLighting is the whole point. Image 1 is uniformly mid-brown, underlit and visually flat. Resculpt the forms with ONE strong natural off-white daylight source from ABOVE AND TO THE VIEWER'S LEFT (10 o'clock), slightly toward camera. Group the values like the references. Large connected planes catching daylight on the crown and near shoulder; a crisp terminator rounding into deep cool, dark, rich form shadows toward lower right. Real, very dark occlusion directly under the overlaps, strong directional cast shadows, very little fill. Retain colored mids in the lit areas. CURVED steel has a prominent small broad pale silver sky reflection that turns into a near-black band, like the helmet in the references. Bronze flashes pale straw. Wear on selected exposed edges only. Cloth and leather get softer and wider light, faces get light along brow, nose and cheekbone with eye sockets and the far cheek in deep shadow. Avoid an evenly bright outline or highlighting every tiny rivet. No sepia or colored filter. Do not brighten the entire figure, do not add rim light, sparkle, vignette, heavy brush strokes, photo textures, glowy fantasy CGI, oversharpening, plastic airbrush or flat cartoon cel shading. Use confident hand-inked economical strokes of varying width, gritty medieval weathering with smooth underlying relief.",
+  "D": {
+    "armour": [
+      [
+        1,
+        7
+      ],
+      "Wide landscape 2:1. Preserve EXACTLY TWO discrete separate sprites side by side from the first image, same size, generous gap of transparent background. LEFT: mounted knight with red castle crest, hammer, and red/blue shield. Position rider high enough for the red chest and chain mail under the gorget to be clearly visible above the saddle. Light should travel around his polished iron perforated visor, segmented shoulder, and the curved bridge of the horse's faceplate with deep shadow by the eye and below the overlapping plates. RIGHT: bald white-bearded marshal on foot, curved mail hem. Keep his red cloak, blue heraldry and old dark steel plate. Make the light on the bald dome and nose clearly asymmetric, and focus one bold sky reflection high left on the convex chestplate directly beneath the strap, with a large dark area under beard and towards edges. Light should be visible even when thumbnail-sized. Do not turn the whole breastplate white."
+    ],
+    "gryphon": [
+      [
+        3,
+        0
+      ],
+      "Wide 1.6:1. ONE large-headed white gryphon with curved tufted lion tail, striped lion belly and entire raised wings. Retain the red-crested knight and castle shield, seated a little higher so his crimson tunic, breast and brass gorget can be read above the wing. A broad patch of pale daylight rakes across top-left of near wing and white eagle brow. Wing feathers are IN GROUPS, deep shadow across lower and receding rows. The head is the lightest part, with the hooked ochre bill casting a sharp shadow on the breast. A broad glint on the brass helmet and left shoulder in contrast to a dark visor. Preserve the dignified large white head and ALL feather tips."
+    ],
+    "wyvern": [
+      [
+        4,
+        3
+      ],
+      "Wide 1.6:1. ONE long-necked olive-umber wyvern with raised tusked crocodilian head and a spiked barbed tail. Keep the bulky orc seated high, showing his broad chest in dark overlapping iron plates all the way to the diagonal belt. Keep the spear. Light the left side of the orc's rounded iron skullcap, pauldron and cheek, with most of his metal in shadow. Wyvern has clear bright dorsal planes, top of brow and forward-facing upper neck; the high jaw and two long ivory cheek tusks must cast SHADOW onto neck. Curved scalloped throat has one broad plane of light across several plates, underside turns into dark overlap. Outer wing ridges catch a little soft slanting light, the recessed membranes in deep cool darks. Keep tips intact."
+    ],
+    "bat": [
+      [
+        5,
+        4
+      ],
+      "Wide 1.8:1. ONE dark giant bat with a masked goblin riding higher; his cheek and chest in dark iron scales visible above the near wing. His crossbow stays diagonal. Make a broad light pattern over the top of the raised bat's rounded brow and short muzzle, top of one ear, cheek and near wing spar. A bright spot on the nose and subtly protruding wet eye. Clearly defined deep shadow below nose and jaw, the far ear much dimmer, deepest recesses of the wing in dark cool hue. Use grouped locks of dark fur with a soft band of light across their surface. A visible but small flash of bone on the goblin mask and steel on the near shoulder, dark chest armour. Preserve ears, fangs and claws."
+    ],
+    "spider": [
+      [
+        6,
+        0
+      ],
+      "Nearly square. ONE complete bulky dark cave spider with high swollen abdomen and ochre markings. Pay special attention to reference 2, how bright light on the upper left curve reveals its roundness, the right contour sinks into deep chocolate-black and the light links several plates. The broad, broken patch of warm grey daylight on the upper left quarter of the abdomen has one small concentrated reflection. Diffuse fur falloff around it. Deep occlusion where the abdomen meets the thorax. Front chitinous carapace and the tops of the articulated legs reflect stronger narrow buff-colored light, deep shadows underneath segments, eight discrete amber eyes, fangs. Preserve accurate anatomy and keep all legs inside frame. Do not add a knight."
+    ]
+  }
+}

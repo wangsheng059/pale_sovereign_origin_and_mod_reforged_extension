@@ -1,0 +1,36 @@
+{
+  "workflow": "Built-in ImageGen with transparent output. New masters are separate from live art. Each directory includes prompts.json.",
+  "reference_notes": {
+    "light": "Study III masters_classic and enlarged vanilla guides from prepare.cjs.",
+    "turn": "face0,face2 are isolated approved subjects from Study II. Other face inputs are reduced light studies. slimKnight and slimMarshal are individual proportion trials from facearmour.",
+    "final": "q files are resized from turn; face files refer to light or the two approved subjects; nearhorse and nearpegasus use the turn masters.",
+    "gaze": "Image input is the matching turn sheet, except knight uses slimKnight.",
+    "guides": "lightN refers to enlarged native reference N, indexed from zero."
+  },
+  "sha256": {
+    "masters_light/armour.png": "993ea325625ad0858f2eb0aed197c237d20e6641d438516d9855f9ab15688ad3",
+    "masters_light/bat.png": "0a18661e9f07472cf43551e90462195eefa6f7ea9b005b89cbff3259058ce56f",
+    "masters_light/gryphon.png": "815b4d5bfab1b1ac41bf740c576e0320fafbf105fb2c2699730fdaa7417dbb73",
+    "masters_light/spider.png": "ecf13740ee01561d88acbb438e81552329dd8e62cdf114311c1c4eb6df267515",
+    "masters_light/wyvern.png": "ab65d22a973d8ffaf362fa6ae13883c331bb865779888283c48de353674831df",
+    "masters_turn/armour.png": "d3690024aef87689fb17a9aa382ff13065ddcc7644b2cdf85ef93bffea0ccc79",
+    "masters_turn/bat.png": "3c621e201fe7a5bcbfc5f27fbe4867203968de90b0cfb50ab8a0cf5d3d9dc81f",
+    "masters_turn/gryphon.png": "70aba8cf0cf60ad14042f10060e6f1dc345df358ebb949ccef4d453bb923f2ae",
+    "masters_turn/horse.png": "863b945570a23384778542e4244e1ed07f7dce8fa1209fea1318b6b0052006ba",
+    "masters_turn/pegasus.png": "e3a480014785ee1e1a8fee06cc3daa74c3752686f5065b80909e831337cd8fe9",
+    "masters_turn/slimKnight.png": "8cccd9e5872f46768fb9ce9871e1eba80022fd8da5b540230cf7f1bd9157f493",
+    "masters_turn/slimMarshal.png": "fd519e4ebe85c30e8fb0c46c8c771d3c0266a6a3bbd643541455b77908a5ff2d",
+    "masters_turn/wyvern.png": "8daa4de55310cb5a26af7ce3b907c00ff5d8e54be1c54642add8950ee3f135d9",
+    "masters_final/bat.png": "21eb5c7c5d4062cd239d24965dc640fa3af33574fc564ceae3289fc3151b82a5",
+    "masters_final/horse.png": "f65f0baa5f30dfe1263d50ac5af650a0b12d77983ce21c868906bdf75bc43afa",
+    "masters_final/knight.png": "a3b13d2361ba78cc3d3310d165a21a8997f9117ae64cbd77152aaf4f9427fd96",
+    "masters_final/marshal.png": "47744ace20d119585ec05c783769bb05275cefffda2ca3222ff2cb8c8a1903ff",
+    "masters_final/pegasus.png": "3505fdac465cda823724068fb8eb459dca28ec9be532c06b6186359da6aa2004",
+    "masters_final/wyvern.png": "a646419f51d27fbb8520f68d8b985b607120835fbec7c46178d200c32f5867d9",
+    "masters_gaze/bat.png": "33a45075dbc0088b24bcde5cd89bed0b2eddaafe921f85ce691029842145160e",
+    "masters_gaze/horse.png": "36a9dcdf6d1b8827a877de1bb43354c76a04325e8c52a521771d7fd18382eca9",
+    "masters_gaze/knight.png": "fd70498b2b489021f1913e5af52ff768ef0341e12b07b4ed3b4b7a13ac11baba",
+    "masters_gaze/pegasus.png": "d84bfacf417eecfb321f57b9a1f6e4925dfa3ef3fffa0a9565de3275ced2f660",
+    "masters_gaze/wyvern.png": "86585c26fbd23881d79b8066ea70620bc65b8eefe49495085e306d5fe49b6932"
+  }
+}

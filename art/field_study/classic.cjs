@@ -40,7 +40,7 @@ const recipe = {
   riderGain: [1, 0.93, 1, 0.93, 0.87, 0.87, 1, 0.9],
   soften: [0, 0.34, 0, 0.45, 0.35, 0.36, 0.4, 0.32],
 };
-async function crop(bytes, i) {
+async function crop(bytes, i, splitPair = ids[i] === "armour") {
   const {
     data,
     info: { width: w, height: h },
@@ -52,7 +52,7 @@ async function crop(bytes, i) {
     bottom = -1;
   for (let j = 3; j < data.length; j += 4) if (data[j] >= 70) cols[(j >> 2) % w]++;
   let cut = Math.floor(w / 2);
-  if (ids[i] === "armour") {
+  if (splitPair) {
     let gap = 0;
     for (let a = 0; a < w; a++) {
       if (cols[a]) continue;
@@ -67,7 +67,7 @@ async function crop(bytes, i) {
     assert.ok(gap >= 4, "Missing space between figures");
   }
   for (let y = 0; y < h; y++)
-    for (let x = i === 7 ? cut : 0; x < (i === 1 ? cut : w); x++) {
+    for (let x = splitPair && i === 7 ? cut : 0; x < (splitPair && i === 1 ? cut : w); x++) {
       if (data[(y * w + x) * 4 + 3] < 70) continue;
       left = Math.min(left, x);
       top = Math.min(top, y);
@@ -180,7 +180,8 @@ async function main() {
   fs.copyFileSync(f("sizes.json"), path.join(dest, "sizes.json"));
   console.log(checks, Object.keys(hashes).length);
 }
-main().catch((e) => {
+module.exports = { crop, ids, recipe };
+if (require.main === module) main().catch((e) => {
   console.error(e);
   process.exitCode = 1;
 });

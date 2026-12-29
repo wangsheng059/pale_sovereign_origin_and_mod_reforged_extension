@@ -30,14 +30,41 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                     ["Knight","knight",null],["OrcWarrior","orc_warrior",null],["BanditThug","bandit_thug",null],
                     ["Conscript","conscript",null],["BanditRaider","bandit_raider",null]
                 ];
-                // Freeze the idle bob in the probe so that all three exposures use one pose.
+                // Freeze the idle bob in the probe so that every exposure uses one pose.
                 S.Flight.Visuals.isBobAllowed = function() { return false; };
-                local layers = [], fixed = [], actors = [], render = null, steps = [100,94,94,94,90,90,94,94], rises = [0,0,4,7,0,6,10,14];
-                // For the last two saddle-only comparisons keep unmounted figures at the +4 reference.
+                local layers = [], fixed = [], actors = [], render = null, steps = [100,94,94,94,90,90,94,94,94,94,94,94,94], rises = [0,0,4,7,0,6,10,14,"prior","chest","limit","back","fit"];
+                // Follow the order of rows above. The last five foot soldiers stay at +4.
+                local seats = {
+                    prior = [4,4,4,4,4,7,7,7,4,4],
+                    chest = [7,8,10,10,12,14,15,13,7,7],
+                    limit = [12,13,16,16,18,20,21,19,12,12],
+                    back = [7,8,10,9,10,12,15,13,7,7],
+                    fit = [7,7,9,8,9,13,15,13,7,7]
+                };
+                // Never add the character lift to a mount or its equipment.
                 local function lift(s,rise)
                 {
                     if (!s.Person) return 0;
+                    if (typeof rise=="string")
+                    {
+                        if (s.Index>=10) return 4;
+                        local rank=seats[rise][s.Index];
+                        if (rise=="fit" && s.Actor.hasSprite("helmet"))
+                        {
+                            local hat=s.Actor.getSprite("helmet");
+                            if (hat.HasBrush && hat.Visible && hat.getBrush().Name.find("faction_helmet_")==0)
+                                rank=::Math.min(6,rank);
+                        }
+                        return rank;
+                    }
                     return rise>=10 && s.Index>=10 ? 4 : rise;
+                }
+                // Test whether a little rearward travel clears the actual wyvern neck without raising helmets.
+                local function rear(s,rise)
+                {
+                    if (!s.Person || (rise!="back" && rise!="fit") || (s.Index!=3 && s.Index!=4)) return 0;
+                    local delta=rise=="fit"?5:7;
+                    return s.Actor.isAlliedWithPlayer()?-delta:delta;
                 }
                 local finish = function()
                 {
@@ -107,7 +134,7 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                             // The near hand belongs to the character. Tack, barding, wounds and mount keep their anchor.
                             local foot=s.Index<10?-54.0:-46.0;
                             s.Actor.getSprite(s.Key).Scale=s.Scale*k;
-                            s.Actor.setSpriteOffset(s.Key,::createVec(::Math.round(s.X*k),::Math.round(foot+(s.Y-foot)*k)+lift(s,rise)));
+                            s.Actor.setSpriteOffset(s.Key,::createVec(::Math.round(s.X*k)+rear(s,rise),::Math.round(foot+(s.Y-foot)*k)+lift(s,rise)));
                         }
                         cam.setPos(center.Pos);
                         ::Time.scheduleEvent(::TimeUnit.Real,1450,function(_)
@@ -121,11 +148,21 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                                     c.ok(::Math.abs(spr.Scale-s.Scale*k)<0.001,"scale "+s.Index+" "+s.Key);
                                     local foot=s.Index<10?-54.0:-46.0;
                                     local off=s.Actor.getSpriteOffset(s.Key);
+                                    c.ok(::Math.abs(off.X-::Math.round(s.X*k)-rear(s,rise))<1.0,"horizontal "+s.Index+" "+s.Key);
                                     c.ok(::Math.abs(off.Y-::Math.round(foot+(s.Y-foot)*k)-lift(s,rise))<1.0,"lift "+s.Index+" "+s.Key);
                                     c.ok(spr.HasBrush && spr.Visible && spr.getBrush().Name==s.Brush,"same pose "+s.Index+" "+s.Key);
                                 }
                                 cam.setPos(center.Pos);
-                                T.logPair("screen_capture",{page="scale_"+steps[idx]+(rise>0?"_rider"+rise:"")});
+                                local page=typeof rise=="string"?"seat_"+rise:"scale_"+steps[idx]+(rise>0?"_rider"+rise:"");
+                                if (typeof rise=="string")
+                                {
+                                    foreach (i,a in actors)
+                                    {
+                                        local sample={Actor=a,Index=i,Person=true}, hat=a.hasSprite("helmet")?a.getSprite("helmet"):null;
+                                        T.logPair("seat",{page=page,slot=i,lift=lift(sample,rise),mountLift=0,rearward=::Math.abs(rear(sample,rise)),helmet=hat!=null && hat.HasBrush?hat.getBrush().Name:"none"});
+                                    }
+                                }
+                                T.logPair("screen_capture",{page=page});
                                 ::Time.scheduleEvent(::TimeUnit.Real,2250,render,idx+1);
                             } catch(e) { c.ok(false,"check "+e); finish(); }
                         },null);

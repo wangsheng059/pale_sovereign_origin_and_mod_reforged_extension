@@ -1,0 +1,49 @@
+{
+  "base": "I am refining the proportions and face angles of the SAME small game figurine shown in these two source studies. Draw the carefully judged INTERMEDIATE pose and build between them. The first has been turned toward us too much, the second turned too far into profile. Strictly a RIGHT-FACING THREE-QUARTER VIEW. Turn the head and gaze decisively toward the RIGHT EDGE of the picture, approximately 35 degrees away from the camera, eyes looking to the RIGHT, not at the viewer. Nose distinctly offset to the right of the center of the face. One prominent ear on the viewer's left; the far ear may be partially hidden. On BOTH the character AND animal the far eye (character's own LEFT, at image right) should be about THREE QUARTERS visible. Hide a quarter of that eye behind the nose bridge or far socket, the eye still distinctly visible. Near eye fully visible. NO symmetrical frontal faces, NO full profile. The body is a right-facing tactical bust as before. \nBuild: physically robust, well-proportioned natural soldiers, barrel chest has dimension, shoulders fitted, waist slightly tapered. Use the middle between a flat wide dwarf and a thin elongated mannequin. Distinct room between chin and chest, compact upright upper torso. No new arms, hands or legs. The legless lower edge must end in a smooth, shallow elliptical arc at the waist of a half-length game pawn. Nothing below it. Keep the equipment design. Dramatic but natural directional light from upper LEFT, soft sloping lights around the metal and flesh, much darker far side, deeply recessed seams and cast shadows, concentrated reflection on upper left of curved chest shell, subdued dark, worn surfaces. Muted colored hand ink, fine economical outlines. No airbrushed CGI, painterly smears, sepia glaze or oversharp noise. Preserve silhouette extremities. Empty transparent background, 5% margin. No labels, bases, scenery, other characters or shadow below.",
+  "R": {
+    "marshal": [
+      [
+        "qslimMarshal",
+        "facearmour",
+        "light7"
+      ],
+      "A single figure of ONLY the bald veteran on the RIGHT in reference 2. No horse, no second figure. His build must be halfway between the SKINNY one in picture 1 and WIDE one in picture 2. Third reference is an example of the native game face DIRECTION and head-to-bust proportions only. Make a stocky, fit old soldier, with WIDTH across the shoulders about 78% of total height including the head. Head is nearly half overall width of the bust. Shorten the torso substantially from the first source. Keep the upper chest and a single horizontal waist belt JUST ABOVE a short hem, remove the excess torso below the belt. Give the lower edge a width about 80% of shoulder width, no pinched waist. Keep bald domed head, scar, grizzled white forked beard, extended moustache, side cheek visible. Turn his face clearly further toward SCREEN RIGHT than picture 1, gaze rightward, 3/4 of his far eye visible. Keep the red cloak with yellow fleur-de-lis, chainmail collar, dark steel breastplate picking up well shaped silver reflections, blue lion crest, low curved hem. A solid authoritative officer, not thin or obese."
+    ],
+    "knight": [
+      [
+        "qslimKnight",
+        "facearmour",
+        "light1"
+      ],
+      "Single unit of ONLY the mounted knight on the LEFT of reference 2. No old man. Third reference is a guide to helmet pose. Find the middle build of the first two designs. The rider in 1 is too tall and narrow below the chest; the mounted knight in 2 is too wide and squat. Compact knight and horse. Mounted unit width is about 74% of its height. Crop the lower shape at the saddle, dark short curved hem, no long human belt line below the horse. Retain the knight's red castle, blue crest trim, silver perforated closed greathelm with two slits and dark eye holes, chain mail collar, clearly visible red upper chest, compact red and blue shield, diagonal hammer aiming up right; horse shoulder with overlapping plates. Turn BOTH the helmet and the horse head to the right, NOT straight ahead. Horse muzzle points down and RIGHT, one large near eye in a golden rim on the left and a second smaller, 3/4 visible far eye beyond the ridge of the iron faceplate. Two nostrils."
+    ],
+    "wyvern": [
+      [
+        "qwyvern",
+        "facewyvern"
+      ],
+      "Wide landscape. One green grey orc mounted on one wyvern. Match the distinctive long crocodilian head of image TWO. Turn the dragon's head, forehead, eyes and snout significantly farther to the right than in the first image, halfway to the position in image 2. Keep the snout oblique and elongated, two asymmetric tusks, two eyes, ridge above the second eye. Slightly lifted dragon chin. The orc's own tusked green face turned to the right with a readable far eye, maintain his high seat, dark iron armor, chest, diagonal spear, long dragon neck, ribbed throat, both uncut leather wings and the spike at the curled tail. Keep lots of shadow beneath the chin and the armor."
+    ],
+    "bat": [
+      [
+        "qbat",
+        "facebat"
+      ],
+      "One mounted bat and its goblin archer, wide landscape. Place BOTH their face angles midway between image 1 and image 2. Ears asymmetric. Snarling bat's nose AND goblin's skull mask both clearly point to the RIGHT of canvas. We should still see three quarters of each far eye through the distant side of its face. Preserve the large dark ears, warm dark brown fur, readable goblin chest, crossbow, thick dark armor, swept wings with complete tips."
+    ],
+    "horse": [
+      [
+        "nearhorse",
+        "face0"
+      ],
+      "One brown warhorse and a mail-armoured ordinary soldier with green and white shield and sword as shown. The face of the horse in picture 1 stares at viewer. Rotate both heads and gaze to the right toward pose 2, but show about 75% of the rightmost eye. Foreshorten bridle correctly. Horse's muzzle offset noticeably right and no face-on stare. Helmet with a single straight nasal, partially visible human left eye on the far side of the nasal. Keep the body of picture 2, mount and shield shape, chest visible. Keep the sword to upper right."
+    ],
+    "pegasus": [
+      [
+        "nearpegasus",
+        "face2"
+      ],
+      "Wide landscape. One white pegasus knight. Both the helmet and the horse should face RIGHT. Reposition horse head halfway between image 1 and 2, nose obliquely pointing to the right, two nostrils. Retain the two visible eyes but a quarter of the more distant one hidden, one far ear. Distinct double eye slits in knight's winged visor, never expose his face. Same metalwork, full layered white wings, chest, shield, rightward lance."
+    ]
+  }
+}

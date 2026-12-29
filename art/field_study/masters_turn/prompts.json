@@ -1,0 +1,51 @@
+{
+  "tools": "ImageGen",
+  "turn": {
+    "base": "RE-POSE THE HEADS in my existing medieval tactical figurine. **Most important change: EVERY head, animal AND human, MUST have TWO clearly distinct visible eyes.** Currently you can see only one eye on the animal. Turn the skull and muzzle of the animal almost straight toward the viewer. Also turn the rider's head almost straight toward the viewer. Nose points slightly to the RIGHT of the canvas, roughly 12–18 degrees off frontal. NOT a full side view, not a conventional strong three-quarter view. Show BOTH eyes, BOTH ears or horns and two sides of the muzzle. Image-right eye (the character's anatomical LEFT eye) is the far eye; expose about 75% of it. Viewer-left eye fully visible, image-right eye clearly readable with its pupil and subtle pinpoint of reflected light, not just a sliver. The nose bridge must NOT cover this second eye. Shorten muzzle by correct foreshortening. Head-only turn, leave the BODY pointing toward screen RIGHT. Keep the body layout, proportions, pose, sizes of heads, colors, armor, and full curved legless lower silhouette. Keep the rider seated high, visibly show upper chest. Do NOT invent arms, hands, legs or hooves. Preserve the floating equipment exactly in place. Image 2 is only a style and lighting reference, do not copy its objects or pixels.\nMaintain the original's distinctly directional forms. Neutral daylight from the TOP LEFT strikes the brow, curves around the cheek and the upper left-facing shoulder in a concentrated band of reflected light; receding side is dark, but every far eye must remain legible. A broad light plane turning into deep charcoal shadow, very dark occlusion at overlaps. Steely glints on curved metal plates only. Muted local colors, detailed rugged dark outlines, medieval graphic ink illustration. Not a photo, not cartoon, no oil paint, no smooth plastic, no sepia overlay. Keep it legible at small tactical size. Fully transparent background, leave ample transparent margin around EVERY extremity, no labels or base. Never crop.",
+    "D": {
+      "horse": [
+        0,
+        0,
+        "ONE brown warhorse with black mane, leather tack, mail-armoured man, simple steel helmet with a narrow nasal, green and white striped shield, sword inclined up-right. Keep exact design. Make sure both eyes of the horse are seen on either side of the bridge of its nearly frontal nose. Both human eyes are clearly visible either side of the nasal."
+      ],
+      "pegasus": [
+        2,
+        3,
+        "ONE white winged horse and a knight in a silver winged helmet. Same wide landscape, both fully spread wings and plume tips intact, red and blue shield and diagonal lance unchanged. The horse's blaze between its two dark eyes is seen almost head on, both nostrils. Keep armored visor CLOSED, show TWO visor slots either side of the central ridge, the viewer-right one 3/4 as wide as viewer-left. No human skin through helmet."
+      ],
+      "armour": [
+        "armour",
+        1,
+        "Two SEPARATE complete sprites on extra wide 2:1 landscape transparent canvas with a clear gap as in example 1. LEFT knight and armoured horse WITH TWO dark eyes visible through the two eye holes in the horse's silver face plate, both nostrils visible. Rider's iron greathelm has a perforated visor, two eye slits and the exact red castle crest and the hammer from example 1. RIGHT is a separate bald marshal, pale scar, wizened stern expression and silver beard, show BOTH human eyes clearly looking forward with a slight glance toward image right. Keep both outfits, armours and poses. Do not crop or connect."
+      ],
+      "gryphon": [
+        "gryphon",
+        3,
+        "ONE knight on a large white gryphon. WIDE landscape. Preserve the white raised wings, plume tips, striped rump and lion tail. A proud nearly FRONTAL EAGLE with TWO visible amber eyes, one on either side of the golden curved beak. Head facing toward us just a little right, do not render eagle in profile. The armored knight's brass faceplate should have both eye slits visible either side of nose fin. No exposed human face. Keep the shield and sword."
+      ],
+      "wyvern": [
+        "wyvern",
+        4,
+        "One olive wyvern and orc rider. Wide landscape. Keep the orc high on the left with chest visible, and wyvern head high on the right, long curved neck. See BOTH dark amber reptile eyes above TWO ivory tusks, both nostrils, a broad scaly narrowing crocodilian snout foreshortened and coming TOWARD us. The orc scowls with both small eyes visible and his own two lower tusks. Keep wings and stinger. Distinct deep shadow under the wyvern's chin, warm neutral reflections on the olive neck scutes, dark iron chest armour, weapon unchanged."
+      ],
+      "bat": [
+        "bat",
+        5,
+        "ONE huge bat and goblin archer. Wide landscape. Bat head angled almost directly toward camera on right with BOTH dark beady eyes visible and two long pointed ears, open ferocious fanged mouth. Goblin's bone mask turned forward so we see BOTH goblin eyes through its two sockets. Keep the dark medieval armor, the crossbow, all wing tips and ears clear of the frame."
+      ]
+    }
+  },
+  "proportions": {
+    "common": "Redesign the silhouette and proportions of ONE of my two figurines in image 1. Produce ONE single transparent PNG of ONLY the specified figure. The other figure must not appear. Image 2 is a native tactical game reference to STUDY, not an extra object. The original subject in 1 looks short, flat and too fat. Redraw a TALLER, SLIM, VERTICAL silhouette. Strongly REDUCE perceived width of shoulders and waist, visibly LENGTHEN the torso vertically from chin to waist. Show a little neck above the collar and visible chest, and a downward taper to waist, without reducing the size of head. Preserve the distinctive large head of these half-length tabletop soldiers. No heavy rounded potbelly, bodybuilder shoulders, no chunky shoulder pads, no broad flared cloak. This is NOT a realistic whole person. Still a legless and armless tactical token with a smoothly rounded lower cut at the waist, nothing below, no pedestal. No ground, no environment, no text, transparent background, clean unbroken dark contours, intact tips, 6 percent padding. High-quality graphic illustration, economical medieval hand ink, nuanced muted local color, well-worn steel. Keep solid volume via daylight from upper left; selective pale reflections on curving armor, deep near-black contact shadows and darker planes receding to the right. Keep fine practical trim details. No uniform brown wash, oil paint or plastic cuteness.\nEye direction rule is CRITICAL for every living head. Almost face the viewer with just a slight turn toward IMAGE RIGHT, about 15 degrees from straight frontal. We must see both eye shapes distinctly. The subject's own LEFT eye, which is the eye on the viewer's RIGHT, must have roughly THREE QUARTERS of its natural width exposed; the other eye fully visible. No side profiles.",
+    "subjects": {
+      "marshal": [
+        7,
+        "ONLY THE RIGHT-HAND CHARACTER of image 1. ONE slim veteran house marshal, WITHOUT any mount. His portrait should be about 1.32 times as HIGH as it is wide. A lean stern, angular face, bald crown, diagonal old scar, grey eyebrows, deep-set eyes, white moustache and neatly tapered slightly shorter forked silver beard. Both eyes clearly visible. Retain head size so that head is about half the width of the entire figure. Make the shoulder line slope away from the head, a slim chain mail neck collar, modest close-fitting worn red mantle trimmed with small fleur-de-lis motifs, an aged blue badge with small heraldic golden lion on one side. The dark steel breastplate is VERTICAL with a clearly defined narrow waist. It is lit on the upper left curve, with a distinct shadow cast by the beard and cloak. A slim dark horizontal strap with off-center bronze buckle, curved row of rivets, short chain mail lower hem inscribed in a shallow ellipse so the bust rests snugly on its game base. Do not draw the base. No arms, cape tails or below-belt anatomy."
+      ],
+      "knight": [
+        1,
+        "ONLY THE LEFT-HAND UNIT of image 1. One knight mounted on one armoured horse, not the old man. Both knight and horse must be part of the ONE token. Overall silhouette 1.3 times as high as wide. Horse remains on image-right just as large, knight on left. Give the upright SLIM rider slightly narrower layered shoulder plates, compact red castle crest atop the tall perforated silver greathelm, and significantly more vertical room from visor to belt, visible chain collar and red cloth chest fully ABOVE the saddle. Clear separation between his head and the horse head. Heraldic red/blue shield kept relatively narrow and lower, hammer floats diagonally up toward viewer's right across the shield as in input. NO HANDS, no legs. Horse's almond-shaped dark brown eyes with glints must BOTH be visible, one through EACH side opening of a correctly foreshortened silver faceplate, a nose pointing almost at the viewer with two nostrils. Tilt the helmet the same way, two visible sight slits and no exposed face. Keep the natural scale of the horse's head; slim down the human, not the animal."
+      ]
+    }
+  }
+}

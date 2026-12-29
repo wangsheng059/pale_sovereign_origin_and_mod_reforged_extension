@@ -1,0 +1,377 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Light & form | Field studies IV</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      color: #f6f1df;
+      background: #131c19;
+      font:
+        15px/1.4 "Segoe UI",
+        sans-serif;
+      margin: 0 auto;
+      padding: 26px clamp(12px, 3vw, 54px);
+      max-width: 2100px;
+      --gold: #edc889;
+      --dim: #b2c5ba;
+    }
+    header,
+    nav,
+    .line,
+    .toolbar,
+    .right,
+    .key {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+    header,
+    .line {
+      justify-content: space-between;
+    }
+    h1,
+    h2 {
+      font-family: Georgia, serif;
+      font-weight: 400;
+      margin: 3px 0 9px;
+    }
+    h1 {
+      font-size: 37px;
+    }
+    h2 {
+      font-size: 24px;
+    }
+    small {
+      color: var(--gold);
+      letter-spacing: 2px;
+      font-weight: 600;
+    }
+    a {
+      color: var(--gold);
+      text-underline-offset: 4px;
+    }
+    .right {
+      gap: 20px;
+      padding: 5px 0;
+    }
+    button {
+      background: #24312c;
+      border: 1px solid #3e5148;
+      font: inherit;
+      padding: 7px 11px;
+      color: inherit;
+      cursor: pointer;
+      border-radius: 4px;
+    }
+    button:hover {
+      border-color: var(--gold);
+    }
+    button.on {
+      color: #131c19;
+      background: var(--gold);
+      border-color: var(--gold);
+    }
+    button:disabled {
+      opacity: 0.38;
+      cursor: default;
+    }
+    nav {
+      margin: 22px 0 14px;
+    }
+    nav b {
+      margin-right: 7px;
+      font-size: 13px;
+      opacity: 0.8;
+    }
+    #titles {
+      margin: 20px 0 5px;
+    }
+    #view {
+      overflow: auto;
+    }
+    #grid {
+      display: flex;
+      justify-content: center;
+      gap: 6px;
+      min-width: max-content;
+    }
+    .panel {
+      background: #222e29;
+      flex: 1;
+    }
+    .panel > div {
+      height: 42px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 9px;
+    }
+    .frame {
+      min-width: var(--w);
+      height: var(--h) !important;
+      background: url(__GRASS__) center;
+      background-size: var(--w) var(--h);
+      isolation: isolate;
+    }
+    .frame img {
+      width: var(--w);
+      height: var(--h);
+    }
+    .panel b {
+      font: 600 22px Georgia;
+      color: var(--gold);
+    }
+    .panel span,
+    .help,
+    p {
+      color: var(--dim);
+    }
+    .row {
+      display: flex;
+      gap: 5px;
+    }
+    .toolbar {
+      gap: 16px;
+    }
+    #wipe {
+      align-items: center;
+      justify-content: center;
+      color: var(--gold);
+      gap: 12px;
+      margin: 14px auto;
+    }
+    input {
+      width: min(480px, 55vw);
+      accent-color: var(--gold);
+    }
+    .wipe .frame {
+      display: grid;
+      place-content: center;
+    }
+    .wipe img {
+      grid-area: 1/1;
+    }
+    #caption {
+      font-size: 16px;
+    }
+    .grey .frame {
+      background: #55544c;
+    }
+    .paper .frame {
+      background: #c6b491;
+    }
+    .mono .frame {
+      filter: grayscale(1);
+    }
+    footer {
+      border-top: 1px solid #3e5148;
+      margin: 24px 0 0;
+      padding: 15px 0;
+      font-size: 14px;
+    }
+    kbd {
+      color: #ded4bc;
+      background: #24312c;
+      padding: 2px 6px;
+      border-radius: 3px;
+    }
+    #read {
+      color: var(--dim);
+    }
+    @media (max-width: 800px) {
+      h1 {
+        font-size: 30px;
+      }
+      .toolbar {
+        gap: 8px;
+      }
+      button {
+        font-size: 13px;
+        padding: 6px 8px;
+      }
+    }
+  </style>
+  <header>
+    <div>
+      <small>TACTICAL ART &nbsp; / &nbsp; STUDY IV</small>
+      <h1>Light &amp; form</h1>
+    </div>
+    <div class="right">
+      <a href="seats/index.html">In-game seating ↗</a><a href="01-normal.png">Roster 1×</a
+      ><a href="02-double.png">Roster 2×</a><a id="detail">Unit sheet</a>
+    </div>
+  </header>
+  <nav id="tabs"></nav>
+  <div class="toolbar">
+    <div class="row"><button data-z="1">1×</button><button data-z="2">2×</button></div>
+    <div class="row"><button data-k="0">94%</button><button data-k="3">100%</button></div>
+    <div class="row">
+      <button data-m="all">Vanilla / F / G</button><button data-m="pair">F / G</button
+      ><button data-m="wipe">Wipe</button><button data-m="light">Direct light</button
+      ><button data-m="shape" id="shape">Proportions</button>
+    </div>
+    <div class="row">
+      <button data-bg="grass">Field</button><button data-bg="grey">Grey</button
+      ><button data-bg="paper">Paper</button><button data-bg="mono">Values</button>
+    </div>
+  </div>
+  <div class="line" id="titles">
+    <h2 id="name"></h2>
+    <span id="read"></span>
+  </div>
+  <div id="view"><div id="grid"></div></div>
+  <div id="wipe" hidden>
+    F<input type="range" min="0" max="100" value="50" id="slider" aria-label="Reveal F" />G
+  </div>
+  <p id="caption"></p>
+  <footer>
+    <small>VIEWING NOTES</small>
+    <p class="help">
+      The left column shows the original game as a style guide. F is the previous plate. G uses directional
+      daylight with controlled reflections. The approved F art stays available at 100%. Direct light compares
+      the same new drawing before and after field calibration. Values isolates light and shade. Proportions is
+      available for the knight and the marshal at 94%.
+    </p>
+    <p class="help">
+      Static studies only. The <a href="seats/index.html">controlled combat photos</a> show the existing game
+      sprites at 94% with the rider moved independently. Use <kbd>←</kbd> <kbd>→</kbd> to switch units,
+      <kbd>1</kbd> <kbd>2</kbd> for zoom and <kbd>Esc</kbd> for all three columns.
+    </p>
+  </footer>
+  <script>
+    const frames = __DATA__,
+      meta = __INFO__,
+      names = [
+        "Warhorse",
+        "Plate barding",
+        "Pegasus knight",
+        "Royal gryphon",
+        "Orc wyvern rider",
+        "Goblin bat rider",
+        "Cave spider",
+        "House marshal",
+      ],
+      notes = [
+        "Check the nasal, the far eye and the broken highlights on mail.",
+        "The folded cloth and mail separate the helmet and saddle. Compare the two eye openings and the curve of the steel.",
+        "Look at the line of the muzzle, the two visor slots and the feather groups.",
+        "Compare the near wing and the recessed far wing. Look for the cast shadow from the beak.",
+        "Check the rider’s dark breastplate, tusks, cheek, and the transition from the upper neck into shadow.",
+        "The mask, ear and muzzle catch light. The recessed membrane stays dark.",
+        "The left shoulder of the abdomen is lit. The facets of the feet and dark folds beneath the joints give depth.",
+        "Check the cheek, exposed far eye, gap between beard and buckle, shoulder span and the lower rim.",
+      ];
+    const $ = (k) => document.getElementById(k);
+    let i = 7,
+      z = 1,
+      k = 0,
+      m = "all",
+      bg = "grass";
+    function resize() {
+      let d = window.devicePixelRatio || 1;
+      document.documentElement.style.setProperty("--w", (304 * z) / d + "px");
+      document.documentElement.style.setProperty("--h", (202 * z) / d + "px");
+    }
+    function wipe() {
+      if ($("under")) $("under").style.clipPath = "inset(0 " + (100 - Number($("slider").value)) + "% 0 0)";
+    }
+    function draw() {
+      let has = frames[i][0].length > 9;
+      if (!has && m === "shape") m = "all";
+      if (m === "shape") k = 0;
+      $("shape").disabled = !has;
+      resize();
+      $("name").textContent =
+        String(i + 1).padStart(2, "0") +
+        " / " +
+        names[i] +
+        (meta[i].size ? "   ·   Size " + meta[i].size : "");
+      $("read").textContent =
+        (k ? "100%" : "94%") + "   /   " + z + "×   ·   " + 304 * z + " × " + 202 * z + " px";
+      $("detail").href = "units/0" + (i + 1) + ".png";
+      $("grid").replaceChildren();
+      $("grid").className = bg + " " + m;
+      let panels = {
+        all: [
+          [k, "Vanilla", "Reference"],
+          [1 + k, "F", "Earlier study"],
+          [2 + k, "G", "Revised"],
+        ],
+        pair: [
+          [1 + k, "F", "Earlier study"],
+          [2 + k, "G", "Revised"],
+        ],
+        wipe: [[2 + k, "F / G", "Slide to compare"]],
+        light: [
+          [k ? 7 : 6, "G", "Stronger light"],
+          [2 + k, "G", "Field response"],
+        ],
+        shape: [
+          [8, "I", "Wide draft"],
+          [9, "II", "Slim draft"],
+          [2, "G", "Revised"],
+        ],
+      }[m];
+      for (const [n, tag, sub] of panels) {
+        let e = document.createElement("section");
+        e.className = "panel";
+        e.innerHTML = "<div><b>" + tag + "</b><span>" + sub + '</span></div><div class="frame"></div>';
+        const add = (idx, id) => {
+          let img = new Image();
+          img.src = frames[i][z - 1][idx];
+          img.alt = names[i] + " " + sub;
+          if (id) img.id = id;
+          e.lastChild.append(img);
+        };
+        add(n);
+        if (m === "wipe") add(1 + k, "under");
+        $("grid").append(e);
+      }
+      $("wipe").style.display = m === "wipe" ? "flex" : "none";
+      wipe();
+      $("caption").textContent = notes[i];
+      $("view").scrollLeft = 0;
+      document.querySelectorAll("button").forEach((b) => {
+        for (let [key, val] of Object.entries({ i, z, k, m, bg }))
+          if (key in b.dataset) b.classList.toggle("on", b.dataset[key] === String(val));
+      });
+    }
+    names.forEach((n, j) => {
+      let b = document.createElement("button");
+      b.innerHTML = "<b>0" + (j + 1) + "</b>" + n;
+      b.dataset.i = j;
+      $("tabs").append(b);
+    });
+    document.querySelectorAll("button").forEach(
+      (b) =>
+        (b.onclick = () => {
+          let a = b.dataset;
+          if ("i" in a) i = +a.i;
+          if ("z" in a) z = +a.z;
+          if ("m" in a) m = a.m;
+          if ("k" in a) {
+            k = +a.k;
+            if (k && m === "shape") m = "all";
+          }
+          if (a.bg) bg = a.bg;
+          draw();
+        }),
+    );
+    $("slider").oninput = wipe;
+    onkeydown = (e) => {
+      if (e.key === "Escape") m = "all";
+      else if (e.target.id === "slider") return;
+      else if (e.key === "ArrowRight") i = (i + 1) % 8;
+      else if (e.key === "ArrowLeft") i = (i + 7) % 8;
+      else if (["1", "2"].includes(e.key)) z = +e.key;
+      else return;
+      draw();
+    };
+    onresize = resize;
+    draw();
+  </script>
+</html>

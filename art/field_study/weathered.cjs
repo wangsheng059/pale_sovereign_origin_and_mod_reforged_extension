@@ -282,7 +282,9 @@ function sheets({ dest, head, captions, meta, frames, edition, overview }) {
       meta[i].heading +
         "    /    " +
         captions[i] +
-        (i === 4 ? "。两版都使用上提 14 像素的兽人坐姿。" : "。两版采用相同纹理密度。"),
+        (edition === "IV"
+          ? "。F 与 G 采用同一底座和 94% 显示比例。"
+          : i === 4 ? "。两版都使用上提 14 像素的兽人坐姿。" : "。两版采用相同纹理密度。"),
       "STUDY  " + edition + "    /    1×   +   2×",
     );
     titleStrip(g, W, 88, 2, refs[i]);
