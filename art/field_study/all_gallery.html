@@ -47,6 +47,17 @@ select{font-size:14px}
 #zoomed{max-width:100%;min-width:0;overflow:auto;background:var(--bg)}
 #zoomed img,#line img{display:block}
 #zoomed img{margin:auto}
+#lighting{display:flex;gap:7px;flex-wrap:wrap;align-items:center;margin-bottom:12px}
+#lighting p{flex:1 0 250px}
+#zoomed{display:flex;align-items:center;gap:10px;justify-content:safe center}
+#zoomed a{flex:0 0 auto}
+#zoomed span{display:block;color:var(--muted);text-align:center;font-size:13px;line-height:1.9}
+#plate.comparing{grid-template-columns:minmax(0,1fr)}
+#plate.comparing #zoomed{background:transparent}
+#plate.comparing #facts h3{display:none}
+#plate.comparing #facts{padding:0 6px}
+#plate.comparing .facts{display:flex;gap:4px 12px;flex-wrap:wrap;margin-bottom:8px}
+@media(max-width:810px){#zoomed{flex-wrap:wrap}#lighting p{flex-basis:100%}}
 img.px{image-rendering:pixelated}
 #facts{padding:7px 10px;min-width:0}
 #facts h3{margin-bottom:7px}
@@ -77,7 +88,7 @@ kbd{font:inherit;background:var(--bar);padding:1px 5px;border-radius:3px;color:v
 <body>
 <header>
 <div><small>BATTLE BROTHERS &nbsp; / &nbsp; V5.0 + V6.0</small><h1>Field atlas · Study J</h1></div>
-<nav aria-label="Downloads"><a href="01-overview.png" target="_blank" rel="noopener">All units ↗</a><a href="02-adjacent.png" target="_blank" rel="noopener">All lineups ↗</a><a href="checks.json" target="_blank" rel="noopener">Capture records ↗</a></nav>
+<nav aria-label="Downloads"><a href="01-overview.png" target="_blank" rel="noopener">All units ↗</a><a id="nightBook" hidden target="_blank" rel="noopener">Night lighting ↗</a><a href="02-adjacent.png" target="_blank" rel="noopener">All lineups ↗</a><a href="checks.json" target="_blank" rel="noopener">Capture records ↗</a></nav>
 </header>
 <main>
 <aside>
@@ -99,8 +110,15 @@ kbd{font:inherit;background:var(--bar);padding:1px 5px;border-radius:3px;color:v
 </div>
 <div class="pager"><button id="prev" aria-label="Previous unit">←</button><button id="next" aria-label="Next unit">→</button></div>
 </div>
+<div id="lighting" hidden>
+<button id="day" aria-pressed="true">Day</button><button id="night" aria-pressed="false">Night</button><button id="compare" aria-pressed="false">Compare</button>
+<p>Same battle and camera. The game changes ambient light and saturation only. Night penalties are inactive.</p>
+</div>
 <div id="plate">
-<div id="zoomed"><a target="_blank" rel="noopener" id="original"><img id="portrait" alt=""></a></div>
+<div id="zoomed">
+<a target="_blank" rel="noopener" id="original"><img id="portrait" alt=""><span id="dayLabel" hidden>Day</span></a>
+<a target="_blank" rel="noopener" id="moon" hidden><img id="lit" alt=""><span>Night lighting</span></a>
+</div>
 <div id="facts">
 <h3>Field position</h3><dl class="facts" id="stats"></dl>
 <div class="tools"><button id="one" aria-pressed="true">1× native</button><button id="two" aria-pressed="false">2× pixels</button></div>
@@ -112,7 +130,7 @@ kbd{font:inherit;background:var(--bar);padding:1px 5px;border-radius:3px;color:v
 <div class="row"><h3 id="batch"></h3><div class="tools"><button id="fit" aria-pressed="true">Fit row</button><button id="actual" aria-pressed="false">Native pixels</button></div></div>
 <div id="line" tabindex="0"><div id="strip"><img id="adj" alt="Adjacent formation"><div id="pick"></div></div></div>
 <p id="note">Select a number below the line to inspect that unit. The indicator is outside the screenshot.</p>
-<nav aria-label="Originals"><a id="board" target="_blank" rel="noopener">Group sheet ↗</a><a id="normal" target="_blank" rel="noopener">Full field · 1920 × 1080 ↗</a><a id="adjacent" target="_blank" rel="noopener">Full lineup · 1920 × 1080 ↗</a></nav>
+<nav aria-label="Originals"><a id="board" target="_blank" rel="noopener">Group sheet ↗</a><a id="normal" target="_blank" rel="noopener">Full field · 1920 × 1080 ↗</a><a id="nightFull" hidden target="_blank" rel="noopener">Full night view ↗</a><a id="adjacent" target="_blank" rel="noopener">Full lineup · 1920 × 1080 ↗</a></nav>
 </section>
 <details><summary>Visible J brushes</summary><div id="layers"></div></details>
 </article>
@@ -124,7 +142,11 @@ const pages=/*CAPTURES*/[];
 const byId=id=>document.getElementById(id);
 const all=pages.flatMap(page=>page.units.map(u=>({...u,page}))).sort((a,b)=>a.id.localeCompare(b.id));
 const list=byId('roster'),search=byId('search'),category=byId('category');
-let active=all[0],filtered=all,zoom=1,actual=false;
+let active=all[0],filtered=all,zoom=1,actual=false,mode='day';
+if(pages.some(p=>p.night)){
+  byId('nightBook').href='03-night.png';byId('nightBook').hidden=false;
+}
+for(const key of ['day','night','compare'])byId(key).onclick=()=>{mode=key;layout()};
 for(const k of new Set(all.map(u=>u.kind))){
   const rows=all.filter(u=>u.kind===k);
   category.add(new Option(rows[0].label+' · '+rows.length,k));
@@ -155,8 +177,15 @@ function filter(prefer=active){
 function layout(){
   if(!filtered.length)return;
   const {page:p}=active,scale=window.devicePixelRatio||1;
+  const light=p.night?mode:'day';
+  for(const key of ['day','night','compare'])byId(key).setAttribute('aria-pressed',key===light);
+  byId('original').hidden=light==='night';
+  byId('moon').hidden=light==='day';
+  byId('dayLabel').hidden=light!=='compare';
+  byId('plate').classList.toggle('comparing',light==='compare');
   const port=byId('portrait'),line=byId('line'),strip=byId('strip');
   port.style.width=230*zoom/scale+'px';port.classList.toggle('px',zoom===2);
+  byId('lit').style.width=port.style.width;byId('lit').classList.toggle('px',zoom===2);
   const view=byId('zoomed');
   view.scrollLeft=(view.scrollWidth-view.clientWidth)/2;
   const rowWidth=actual?p.width/scale:Math.max(Math.min(p.width,line.clientWidth),p.units.length*54);
@@ -178,6 +207,14 @@ function render(){
   byId('mount').textContent=u.category+(u.key.endsWith('_backup')?' · 备选':'')+(u.mountName?'   /   '+u.mountName+'   ·   体型 '+u.size:'');
   byId('original').href=byId('portrait').src='units/'+u.id+'.png';
   byId('portrait').alt=u.name+' '+u.mountName;
+  byId('lighting').hidden=byId('nightFull').hidden=!p.night;
+  if(p.night){
+    byId('moon').href=byId('lit').src='night/'+u.id+'.png';
+    byId('lit').alt=byId('portrait').alt+' · Night lighting';
+    byId('nightFull').href='frames/'+p.night;
+  }else{
+    byId('moon').removeAttribute('href');byId('lit').removeAttribute('src');byId('nightFull').removeAttribute('href');
+  }
   byId('batch').textContent='Adjacent hexes · Group '+p.id;
   byId('adj').src=p.line;
   byId('board').href='boards/'+p.id+'.png';
@@ -209,7 +246,7 @@ byId('prev').onclick=()=>navigate(-1);byId('next').onclick=()=>navigate(1);
 byId('one').onclick=()=>{zoom=1;layout()};byId('two').onclick=()=>{zoom=2;layout()};
 byId('fit').onclick=()=>{actual=false;layout()};byId('actual').onclick=()=>{actual=true;layout()};
 byId('reset').onclick=()=>{search.value='';category.value='';filter()};
-byId('adj').onload=byId('portrait').onload=layout;
+byId('adj').onload=byId('portrait').onload=byId('lit').onload=layout;
 search.oninput=category.onchange=()=>filter();
 document.addEventListener('keydown',e=>{
   if(e.metaKey||e.ctrlKey||e.altKey)return;

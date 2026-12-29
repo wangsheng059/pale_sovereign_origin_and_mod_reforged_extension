@@ -116,6 +116,24 @@ function compareLine(first,second,page){
     }
   }
 }
+function compareLight(day,night,page){
+  assert.deepEqual(day.map(r=>r.key),night.map(r=>r.key),page+' lighting roster changed');
+  for(const [i,normal] of day.entries()){
+    const alt=night[i],label=page+' '+normal.key;
+    for(const key of ['actor','mount','role','worldX','worldY','focusX','focusY','weapon','shield','socket'])
+      assert.equal(normal.pose[key],alt.pose[key],label+' changed '+key);
+    assert.deepEqual(normal.center,alt.center,label+' camera drift');
+    const layers=u=>u.layers.slice().sort((a,b)=>a.layer.localeCompare(b.layer));
+    const base=layers(normal),other=layers(alt);
+    assert.equal(base.length,other.length,label+' changed layer count');
+    for(const [slot,layer] of base.entries()){
+      const next=other[slot];
+      for(const k of ['layer','brush','flip'])assert.equal(layer[k],next[k],label+' changed '+k);
+      assert(Math.abs(layer.scale-next.scale)<=0.003&&Math.abs(layer.x-next.x)<=0.1&&Math.abs(layer.y-next.y)<=0.1,
+        label+' offset or scale drift on '+layer.layer);
+    }
+  }
+}
 function getReports(){
   const base=args.archived?output('reports'):path.join(mod,'dist/faction_runs');
   const refs=args.archived?output('frames'):path.join(mod,'dist/faction_refs');
@@ -164,15 +182,42 @@ function getReports(){
       compareLine(normal,line,page);
       assert.deepEqual(normal.map(u=>u.key),manifest.pages[page],page);
       assert.deepEqual(line.map(u=>u.key),manifest.pages[adj],adj);
+      const nightPage=page.replace(/^normal_/,'night_');
+      const night=v.captures.includes(nightPage)?audit(nightPage):null;
+      let lighting;
+      if(night){
+        compareLight(normal,night,nightPage);
+        assert.deepEqual(night.map(u=>u.key),manifest.pages[nightPage],nightPage);
+        const state=name=>v.pairs.find(r=>r.scenario==='field_light'&&r.page===name);
+        lighting={day:state(page),night:state(nightPage)};
+        for(const [k,record] of Object.entries(lighting)){
+          assert(record && String(record.comparison)==='true' && String(record.gameplayNight)==='false',k+' lighting context');
+          assert.equal(String(record.nightSample),String(k==='night'),k+' lighting state');
+        }
+        assert.notEqual(lighting.day.light,lighting.night.light,'Identical lighting on '+nightPage);
+        for(const [i,n] of normal.entries()){
+          const loadout=name=>{
+            const rec=v.pairs.find(r=>r.scenario==='field_loadout'&&r.key===n.key&&r.page===name);
+            assert(rec,'Missing gear on '+n.key+' '+name);
+            const {page:unused,...gear}=rec;
+            return gear;
+          };
+          n.loadout=loadout(page);
+          night[i].loadout=loadout(nightPage);
+          assert.deepEqual(n.loadout,night[i].loadout,'Equipment mismatch on '+n.key);
+        }
+      }
       const units=normal.map((n,i)=>{
         assert(!used.has(n.key),'Repeated key across pages '+n.key);
         used.add(n.key);
         const u=lookup.get(n.key);
         const mount=sizes[n.mount];
         return {...u,mount:n.mount||'',mountName:mount?.name||'',size:mount?.size||null,
-          crop:'units/'+u.id+'.png',normal:n,adjacent:line[i]};
+          crop:'units/'+u.id+'.png',normal:n,adjacent:line[i],
+          night:night?.[i],nightCrop:night?'night/'+u.id+'.png':undefined};
       });
-      jobs.push({id:pad(jobs.length+1,2),normal:g+'_'+page+'.png',adjacent:g+'_'+adj+'.png',units});
+      jobs.push({id:pad(jobs.length+1,2),normal:g+'_'+page+'.png',adjacent:g+'_'+adj+'.png',units,
+        night:night?g+'_'+nightPage+'.png':undefined,lighting});
     }
   }
   if(!args.partial)assert.deepEqual([...used].sort(),[...lookup.keys()].sort(),'Incomplete roster');
@@ -231,10 +276,15 @@ async function crop(src,box,name){
 }
 async function writePages(job){
   const src=read(output('frames',job.normal)),adj=read(output('frames',job.adjacent));
+  const night=job.night&&read(output('frames',job.night));
   for(const u of job.units){
     const {x,y}=u.normal.center;
     u.box=rect(x-CW/2,y-190,CW,CH);
     u.sha256=await crop(src,u.box,u.crop);
+    if(night){
+      u.nightSha256=await crop(night,u.box,u.nightCrop);
+      assert.notEqual(u.nightSha256,u.sha256,'Identical day and night crops for '+u.key);
+    }
   }
   const xs=job.units.map(u=>u.adjacent.center.x),ys=job.units.map(u=>u.adjacent.center.y);
   const l=Math.min(...xs),r=Math.max(...xs),t=Math.min(...ys),b=Math.max(...ys);
@@ -258,6 +308,14 @@ async function books(jobs,units){
     '按清单编号展示，每格为客户端的原始像素裁图。相邻站位、原始战场和逐项记录见离线图册。');
   units.forEach((u,i)=>tile(grid,20+i%cols*STEP,HEADER+Math.floor(i/cols)*TILE,u));
   await grid.save('01-overview.png');
+  const night=units.filter(u=>u.nightCrop);
+  if(night.length){
+    const book=createBoard(cols*STEP+32,HEADER+Math.ceil(night.length/cols)*TILE+12,
+      'J 版夜光对照   /   '+night.length+' 个出场组合',
+      '同一战斗中对相同单位切换游戏引擎的环境光与饱和度。截图未调色，本页未测试夜战机制。');
+    night.forEach((u,i)=>tile(book,20+i%cols*STEP,HEADER+Math.floor(i/cols)*TILE,{...u,crop:u.nightCrop}));
+    await book.save('03-night.png');
+  }
   const height=jobs.reduce((n,j)=>n+j.lineBox.height+106,HEADER);
   const line=createBoard(WIDTH,height,'J 版战场实机   /   相邻站位',
     '每排按真实战场的相邻六边形布阵。下方编号对应单独站位图，画面未变更比例。');
@@ -271,6 +329,7 @@ async function books(jobs,units){
 async function exportAll(){
   const {jobs,packages,reports,frames,sourceFiles}=getReports();
   const dirs=['units','lines','boards','reports','frames'];
+  if(jobs.some(j=>j.night))dirs.push('night');
   for(const dir of dirs)fs.mkdirSync(output(dir),{recursive:true});
   for(const [src,file,sha] of [...sourceFiles,[rosterPath,'reports/roster.json'],[sizesPath,'reports/sizes.json']]){
     const data=read(src);
@@ -291,7 +350,7 @@ async function exportAll(){
     jBrushes:[...new Set(units.flatMap(u=>u.normal.art))].sort(),camera:1.03,
     rosterSha256:hash(read(rosterPath)),sizesSha256:hash(read(sizesPath)),jobs};
   const compact=jobs.map(j=>({
-    id:j.id,line:j.strip,width:j.lineBox.width,height:j.lineBox.height,normal:j.normal,adjacent:j.adjacent,
+    id:j.id,line:j.strip,width:j.lineBox.width,height:j.lineBox.height,normal:j.normal,adjacent:j.adjacent,night:j.night,
     units:j.units.map(u=>({id:u.id,key:u.key,name:u.name,label:u.label,kind:u.kind,category:u.category,
       x:u.adjacent.center.x-j.lineBox.left,art:u.normal.art,mount:u.mount,mountName:u.mountName,
       size:u.size,weapon:u.normal.pose.weapon,shield:u.normal.pose.shield,air:u.normal.pose.air,
@@ -321,13 +380,19 @@ async function verify(){
       const {visited,links}=await page.evaluate(async()=>{
         const links=new Set(),visited=[];
         const check=async()=>{
-          await Promise.all(Array.from(document.images,im=>im.decode()));
+          await Promise.all(Array.from(document.images).filter(im=>im.hasAttribute('src')).map(im=>im.decode()));
           const current=document.querySelector('#roster [aria-current=true]').dataset.id;
           if(current!==location.hash.slice(1)||current!==document.querySelector('#pick [aria-pressed=true]').textContent)
             throw Error('Selection mismatch '+current);
           if(!document.querySelector('#portrait').src.endsWith('/'+current+'.png'))
             throw Error('Wrong field view '+current);
-          for(const a of document.links)links.add(a.getAttribute('href'));
+          if(!document.querySelector('#lighting').hidden){
+            if(!document.querySelector('#lit').src.endsWith('/night/'+current+'.png'))throw Error('Wrong night view '+current);
+            document.querySelector('#compare').click();
+            if(!document.querySelector('#lit').offsetWidth||!document.querySelector('#portrait').offsetWidth)
+              throw Error('Comparison hidden '+current);
+          }
+          for(const a of document.links)if(!a.hidden)links.add(a.getAttribute('href'));
           if(document.documentElement.scrollWidth>innerWidth+1)throw Error('Viewport overflow '+current);
           visited.push(current);
         };
