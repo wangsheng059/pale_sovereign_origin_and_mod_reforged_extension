@@ -2301,23 +2301,20 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             }
             return n;
         };
-        local toSk = visRider.getSkills().getSkillByID(F.TakeOffID);
-        local toTip = toSk != null ? toSk.getTooltip() : [];
+        local toTip = querySkillTooltip(visRider, F.TakeOffID);
         c.eq(countTipLines(toTip, ["可滞空", "能滞空"]), 1, "pale_take_off tooltip states hover turns exactly once");
         c.eq(countTipLines(toTip, ["主动落地"]), 1, "pale_take_off tooltip states 2-turn land lock exactly once");
         c.eq(countTipLines(toTip, ["俯冲"]), 1, "pale_take_off tooltip states no-dive-this-turn exactly once");
-        local landSk = visRider.getSkills().getSkillByID(F.LandID);
-        local landTip = landSk != null ? landSk.getTooltip() : [];
-        c.eq(countTipLines(landTip, ["姿态冷却", "不能再起飞", "姿态切换冷却"]), 1, "pale_land tooltip states 2-turn cooldown once");
-        local foSk = visRider.getSkills().getSkillByID(F.FlyOverID);
-        local foTip = foSk != null ? foSk.getTooltip() : [];
+        local landTip = querySkillTooltip(visRider, F.LandID);
+        c.eq(countTipLines(landTip, ["姿态冷却", "不能再起飞"]), 1, "pale_land tooltip states 2-turn cooldown once");
+        local foTip = querySkillTooltip(visRider, F.FlyOverID);
         c.eq(countTipLines(foTip, ["每格消耗", "每格坐骑疲劳", "每格疲劳"]), 1, "pale_fly_over tooltip states per-tile cost once");
-        local puSk = bowBro.getSkills().getSkillByID(F.PassUnderID);
-        local puTip = puSk != null ? puSk.getTooltip() : [];
+        local puTip = querySkillTooltip(bowBro, F.PassUnderID);
         c.eq(countTipLines(puTip, ["行动点与疲劳"]), 1, "pale_pass_under tooltip states AP/fatigue calculation once");
-        local airSoloSk = visSolo.getSkills().getSkillByID(F.AirborneID);
-        local airSoloTip = airSoloSk != null ? airSoloSk.getTooltip() : [];
+        local airSoloCheck = spawnSoloPlaceholder("pale_test_flyer_medium", ::Const.Faction.Enemy, ox + 5, oy);
+        local airSoloTip = querySkillTooltip(airSoloCheck, F.AirborneID);
         c.eq(countTipLines(airSoloTip, ["不会因疲劳迫降", "不会力竭"]), 1, "solo flyer pale_airborne tooltip states no-exhaustion once");
+        T.despawnUnit(airSoloCheck);
 
         // 3. Live Coherent UI JS DOM Geometry Probe at 1280x720, 1920x1080, and 2560x1440!
         T.LastFlightHudReport <- null;
