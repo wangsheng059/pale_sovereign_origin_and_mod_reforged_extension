@@ -1,0 +1,32 @@
+{
+  "tool": "Built-in ImageGen",
+  "references": {
+    "E": "bee39dab27cd224fcd88bd736d1240712ec601e0a81e8f2e3dbb1bac28fe21cd",
+    "wyvern": "84d167ce67629c5a42bb326ffcd57ad387cc291a3d0db07f66f66515dc17528",
+    "gryphon": "54928d28b1b724abb32a81be5257a18cb9c1e9be83445167a000b878a43ab892"
+  },
+  "classic_style_inputs": {
+    "art/cavalry_p3/masters_v4/master_horse_armor_knight_v4.png": "c04ffb634da255fe597fed0dcef381de4f8ced26d536f733e172f03f8326bde0",
+    "art/cavalry_p3/masters_v4/master_serpent_mount_v4.png": "310f1278d21a71ab81fa9e025888cd705c2ad74e8ffe32cc5d9f7ed86d3bcdaa",
+    "art/cavalry_p3/masters_v4/master_spider_bare_v4.png": "6f5f14e4c108d3d99aa00f4c66395a0a12a3c7c3f3aab617abee517a698fccd0",
+    "art/cavalry_p3/masters_v4/master_warhorse_bare_v4.png": "be7774bb4f6cc2f4101d3b220a7cca72fc853990c39339058ecb6fcba8bcbaf0",
+    "art/cavalry_p3/masters_v4/master_wolf_bare_v4.png": "8884b507aea2434c44390f1d150309f5edd8e55ccf97d953a1f0ad0fab505fa8"
+  },
+  "masters": {
+    "masters_classic/armour.png": "c34523d22b9279772dea9990aa2b49e2cd24c42aca285c6f45a41cfa8742ee5b",
+    "masters_detail/armour.png": "8d29afa4a9109781e16351faf05cf23a37e0464de04ad68d39107684b34fee32",
+    "masters_classic/gryphon.png": "93d89c873f19cdf8692f737d404d2bb29b553294ac07fe8e1667efa79a32de03",
+    "masters_detail/gryphon.png": "055ea1cd77c1f4272ccbf89aa634b80794c59eb324ac1dba58cb52a9518fe22b",
+    "masters_classic/wyvern.png": "b8f59a4889fe8d444d95afa7e546aa380c74bd5a1f619a681180332acdd89bd4",
+    "masters_detail/wyvern.png": "5850266fc9bacffad84e0d83ce4c80d737e4a44201055fd8f9929ffa87bc6237",
+    "masters_classic/bat.png": "4ffcac33b2e9068b4b5e3c938017b94d48111499f74a5fbfe4e5e64bc5b1282b",
+    "masters_detail/bat.png": "25b507bffb47697f95682dbd31288568544db941f71d19b38f413e25aba9a2dd",
+    "masters_classic/spider.png": "4a55232aed409f4c8874a14a72e572954053afa9eb90f47cf2d1a0c6c1ab300b",
+    "masters_detail/spider.png": "7f4e0febfa40d34367bf74030b55642968f0fc1df341340d260af7c623a1f38e"
+  },
+  "stages": [
+    "E and supplied references to masters_detail",
+    "masters_detail with V4.4 / V5.0 mount references to masters_classic"
+  ],
+  "use": "Study III only. Plates 01 and 03 use unmodified E frames. See masters_detail/prompts.json and masters_classic/prompts.json."
+}

@@ -34,6 +34,7 @@ const {
 const dest = review + "第二轮",
   masterDir = path.join(__dirname, "masters_volume");
 const recipe = JSON.parse(fs.readFileSync(path.join(masterDir, "registration.json")));
+const baseRecipe = recipe;
 const hashes = {},
   meta = {},
   frames = [],
@@ -72,7 +73,7 @@ function position(i, box, prior) {
 // within materials. A feathered window keeps the rider's metal and face more reflective.
 const { PNG } = require("pngjs");
 const clamp = (x) => Math.max(0, Math.min(1, x));
-function displayPass(buf, i) {
+function displayPass(buf, i, recipe = baseRecipe) {
   const png = PNG.sync.read(buf),
     { width: w, height: h, data: d } = png,
     o = Buffer.from(d),
@@ -105,7 +106,7 @@ function displayPass(buf, i) {
         }
       const strength = recipe.soften[i] * (1 - 0.53 * r);
       const lit = l + strength * (mean / total - l);
-      const gain = recipe.exposure[i] + (0.965 - recipe.exposure[i]) * r;
+      const gain = recipe.exposure[i] + ((recipe.riderGain?.[i] ?? 0.965) - recipe.exposure[i]) * r;
       const intensity =
         lit * (1 - (1 - gain) * clamp((lit - 13) / 80)) -
         Math.max(0, lit - 170) * (1 - r) * (i === 7 ? 0.08 : 0.19);
@@ -221,82 +222,94 @@ function comparePrior() {
   console.log(count, "previous PNG frames match exactly. Orc reference lift = 14.");
   return { matched: count, referenceSHA256: digest(page), orcLift: 14, flightLower: recipe.lower };
 }
-function titleStrip(g, w, y, s, first = head[0]) {
-  for (let col = 0; col < 3; col++) {
-    const left = 16 + (s * unitWidth + 8) * col,
-      cw = s * unitWidth;
-    fill(g, left, y, cw, 42, "#2a3531");
-    label(
+function sheets({ dest, head, captions, meta, frames, edition, overview }) {
+  function titleStrip(g, w, y, s, first = head[0]) {
+    for (let col = 0; col < 3; col++) {
+      const left = 16 + (s * unitWidth + 8) * col,
+        cw = s * unitWidth;
+      fill(g, left, y, cw, 42, "#2a3531");
+      label(
+        g,
+        col ? head[col] : first,
+        left + cw / 2,
+        y + 21,
+        s === 1 ? 17 : 19,
+        col === 0 ? sub : brass,
+        true,
+        "center",
+      );
+    }
+  }
+  function board(group, z, name) {
+    const cw = unitWidth * z,
+      h = unitHeight * z,
+      W = cw * 3 + 48,
+      pitch = h + 45,
+      H = 136 + pitch * group.length + 42;
+    const c = createCanvas(W, H),
+      g = c.getContext("2d");
+    fill(g, 0, 0, W, H, ink);
+    banner(
       g,
-      col ? head[col] : first,
-      left + cw / 2,
-      y + 21,
-      s === 1 ? 17 : 19,
-      col === 0 ? sub : brass,
-      true,
-      "center",
+      W,
+      "战场单位画风    /    " + (z === 1 ? "正常尺寸" : "放大两倍"),
+      overview,
+      "STUDY  " + edition + "     /     " + z + "×",
     );
+    titleStrip(g, W, 88, z);
+    group.forEach((i, n) => {
+      const y = 136 + pitch * n;
+      fill(g, 16, y, W - 32, 37, "#202a26");
+      label(g, "0" + (i + 1), 31, y + 18, 16, brass, true, "left", "Georgia");
+      label(g, sampleNames[i], 65, y + 18, 17, paper, true);
+      label(g, captions[i], W / 2, y + 18, 15, sub, false, "center");
+      label(g, meta[i].heading, W - 28, y + 18, 15, sub, false, "right");
+      frames[i][z - 1].slice(0, 3).forEach((sprite, k) => tile(g, sprite, 16 + (cw + 8) * k, y + 37, z));
+    });
+    label(g, "静态预览    /    请以原图 100% 查看像素细节", 20, H - 22, 14, sub);
+    save(path.join(dest, name + ".png"), c);
   }
-}
-function board(group, z, name) {
-  const cw = unitWidth * z,
-    h = unitHeight * z,
-    W = cw * 3 + 48,
-    pitch = h + 45,
-    H = 136 + pitch * group.length + 42;
-  const c = createCanvas(W, H),
-    g = c.getContext("2d");
-  fill(g, 0, 0, W, H, ink);
-  banner(
-    g,
-    W,
-    "战场单位画风    /    " + (z === 1 ? "正常尺寸" : "放大两倍"),
-    "两版均使用双倍纹理。兽人保持上提 14 像素，E 版飞骑整体降低 6 像素。",
-    "STUDY  II     /     " + z + "×",
-  );
-  titleStrip(g, W, 88, z);
-  group.forEach((i, n) => {
-    const y = 136 + pitch * n;
-    fill(g, 16, y, W - 32, 37, "#202a26");
-    label(g, "0" + (i + 1), 31, y + 18, 16, brass, true, "left", "Georgia");
-    label(g, sampleNames[i], 65, y + 18, 17, paper, true);
-    label(g, captions[i], W / 2, y + 18, 15, sub, false, "center");
-    label(g, meta[i].heading, W - 28, y + 18, 15, sub, false, "right");
-    frames[i][z - 1].slice(0, 3).forEach((sprite, k) => tile(g, sprite, 16 + (cw + 8) * k, y + 37, z));
-  });
-  label(g, "静态预览    /    请以原图 100% 查看像素细节", 20, H - 22, 14, sub);
-  save(path.join(dest, name + ".png"), c);
-}
-function individual(i) {
-  const W = 1872,
-    H = 832,
-    c = createCanvas(W, H),
-    g = c.getContext("2d");
-  fill(g, 0, 0, W, H, ink);
-  banner(
-    g,
-    W,
-    "0" + (i + 1) + "    /    " + sampleNames[i],
-    meta[i].heading +
-      "    /    " +
-      captions[i] +
-      (i === 4 ? "。两版都使用上提 14 像素的兽人坐姿。" : "。D 与 E 两版采用相同纹理密度。"),
-    "STUDY  II    /    1×   +   2×",
-  );
-  titleStrip(g, W, 88, 2, refs[i]);
-  for (let k = 0; k < 3; k++) {
-    const x = 16 + 616 * k;
-    for (let j = 0; j < 2; j++) g.drawImage(all.grass, x + j * 304, 130);
-    g.drawImage(frames[i][0][k], x + 152, 130);
-    fill(g, x, 340, 608, 40, "#2a3531");
-    label(g, head[k], x + 16, 360, 17, k ? brass : sub, true);
-    label(g, "2×", x + 590, 360, 17, paper, true, "right", "Georgia");
-    tile(g, frames[i][1][k], x, 380, 2);
+  function individual(i) {
+    const W = 1872,
+      H = 832,
+      c = createCanvas(W, H),
+      g = c.getContext("2d");
+    fill(g, 0, 0, W, H, ink);
+    banner(
+      g,
+      W,
+      "0" + (i + 1) + "    /    " + sampleNames[i],
+      meta[i].heading +
+        "    /    " +
+        captions[i] +
+        (i === 4 ? "。两版都使用上提 14 像素的兽人坐姿。" : "。两版采用相同纹理密度。"),
+      "STUDY  " + edition + "    /    1×   +   2×",
+    );
+    titleStrip(g, W, 88, 2, refs[i]);
+    for (let k = 0; k < 3; k++) {
+      const x = 16 + 616 * k;
+      for (let j = 0; j < 2; j++) g.drawImage(all.grass, x + j * 304, 130);
+      g.drawImage(frames[i][0][k], x + 152, 130);
+      fill(g, x, 340, 608, 40, "#2a3531");
+      label(g, head[k], x + 16, 360, 17, k ? brass : sub, true);
+      label(g, "2×", x + 590, 360, 17, paper, true, "right", "Georgia");
+      tile(g, frames[i][1][k], x, 380, 2);
+    }
+    label(g, "静态预览    /    上排为正常尺寸，下排放大两倍。", 20, 807, 15, sub);
+    save(path.join(dest, "units", "0" + (i + 1) + ".png"), c);
   }
-  label(g, "静态预览    /    上排为正常尺寸，下排放大两倍。", 20, 807, 15, sub);
-  save(path.join(dest, "units", "0" + (i + 1) + ".png"), c);
-}
 
+  return { board, individual };
+}
+const { board, individual } = sheets({
+  dest,
+  head,
+  captions,
+  meta,
+  frames,
+  edition: "II",
+  overview: "两版均使用双倍纹理。兽人保持上提 14 像素，E 版飞骑整体降低 6 像素。",
+});
 function elevation() {
   const W = 1256,
     H = 90 + 4 * 454 + 28,
@@ -422,7 +435,9 @@ async function main() {
     ),
   );
 }
-main().catch((e) => {
-  console.error(e);
-  process.exitCode = 1;
-});
+module.exports = { sheets, displayPass };
+if (require.main === module)
+  main().catch((e) => {
+    console.error(e);
+    process.exitCode = 1;
+  });

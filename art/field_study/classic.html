@@ -1,0 +1,301 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Field miniatures · Study III</title>
+  <style>
+    /*SHARED_STYLES*/
+    #reveal {
+      accent-color: var(--gold);
+      width: min(400px, 58vw);
+    }
+    [hidden] {
+      display: none !important;
+    }
+    .overlap {
+      display: grid;
+      place-content: center;
+      isolation: isolate;
+    }
+    .overlap img {
+      grid-row: 1;
+      grid-column: 1;
+    }
+    #seam {
+      grid-row: 1;
+      grid-column: 1;
+      height: 100%;
+      width: 1px;
+      background: var(--gold);
+      position: relative;
+    }
+    #rangebox {
+      justify-content: center;
+      margin: 16px 0;
+    }
+    button[disabled] {
+      opacity: 0.35;
+      cursor: default;
+    }
+    #strip {
+      gap: 5px;
+    }
+    .slate .frame {
+      background: #343538;
+    }
+  </style>
+  <main>
+    <header>
+      <div>
+        <div class="eyebrow">Tactical art review &nbsp;/&nbsp; Study III</div>
+        <h1>Field miniatures</h1>
+      </div>
+      <div class="right">
+        <a href="01-normal.png" target="_blank">Roster 1×</a
+        ><a href="02-double.png" target="_blank">Roster 2×</a>
+        <a href="实机截图/index.html" target="_blank">24 game captures ↗</a
+        ><a href="wyvern-before-after.wav" target="_blank">Wyvern audio</a
+        ><a id="detail" target="_blank">Unit sheet</a>
+      </div>
+    </header>
+    <nav id="units" aria-label="Choose a unit"></nav>
+    <div class="tools">
+      <div class="set">
+        <span>Zoom</span><button id="one">1× field</button><button id="two">2× close-up</button>
+      </div>
+      <div class="set" id="modes">
+        <button data-mode="all">Vanilla / E / F</button> <button data-mode="pair">E / F</button
+        ><button data-mode="wipe">Wipe</button><button data-mode="blink">Blink E / F</button>
+        <button data-mode="light">Alternate draft</button
+        ><button
+          data-mode="height"
+          id="hover"
+          title="Compare original height with 6 px lower on the same F artwork"
+        >
+          Flight −6 px
+        </button>
+      </div>
+      <div class="set">
+        <button data-bg="grass">Grass</button><button data-bg="slate">Art book gray</button
+        ><button data-bg="paper">Parchment</button><button data-bg="night">Night study</button>
+      </div>
+    </div>
+    <section>
+      <div class="scale">
+        <button class="arrow" id="prev" aria-label="Previous">←</button
+        ><button class="arrow" id="next" aria-label="Next">→</button>
+        <h2 id="title"></h2>
+      </div>
+      <div id="meta"></div>
+    </section>
+    <div class="scroll" id="scroll"><div id="strip" class="strip grass"></div></div>
+    <div id="rangebox" class="set" hidden>
+      <b>E</b
+      ><input type="range" id="reveal" min="0" max="100" value="50" aria-label="Reveal previous version" /><b
+        >F</b
+      >
+    </div>
+    <div class="foot">
+      <p id="focus"></p>
+      <p id="widthHint"></p>
+    </div>
+    <div class="note">
+      <p>
+        <strong>E</strong> &nbsp;Art book study &nbsp; · &nbsp; <strong>F</strong> &nbsp;New drawings guided
+        by the V4.4 / V5.0 mount masters. The approved warhorse and pegasus use the exact E frames. Choose
+        Alternate draft to compare the first detail pass to the old-style pass.
+      </p>
+      <p>
+        Both studies use the same size table, raised orc seat reference (+14 px) and flight offset (−6 px).
+        These are static studies. See the separate in-game gallery for the restored bodies and current
+        barding. Night is simulated.
+      </p>
+      <p>
+        <span class="kbd">←</span> <span class="kbd">→</span> change unit &nbsp; <span class="kbd">1</span>
+        <span class="kbd">2</span> change zoom &nbsp; <span class="kbd">Space</span> alternate between E and F
+        &nbsp; <span class="kbd">Esc</span> restore the three columns
+      </p>
+    </div>
+  </main>
+  <script>
+    const frames = __DATA__,
+      sizes = __SIZES__;
+    const names = [
+        "Warhorse",
+        "Plate barding",
+        "Pegasus knight",
+        "Royal gryphon",
+        "Orc wyvern rider",
+        "Goblin bat rider",
+        "Cave spider",
+        "House marshal",
+      ],
+      references = [
+        "Mail swordsman",
+        "Knight",
+        "Spearman",
+        "Heavy swordsman",
+        "Orc warrior",
+        "Goblin archer",
+        "Webknecht",
+        "Northern soldier",
+      ],
+      notes = [
+        "Approved E frame, unchanged.",
+        "Check the fittings around the horse’s eye, overlapping lames, mail and worn edges.",
+        "Approved E frame, unchanged.",
+        "Compare the white head, hooked beak and layered flight feathers.",
+        "Look at the long neck, high brow, tusks, tail barb and subdued iron lamellae.",
+        "Check the dark armour, fur, ears and wing ribs.",
+        "Check the layered leg joints, fangs and markings on the raised abdomen.",
+        "Compare the lower mail edge against the base, the darkened breastplate and the small rivets.",
+      ];
+    let idx = 4,
+      mode = "all",
+      zoom = 1,
+      bg = "grass",
+      which = 2;
+    const $ = (id) => document.getElementById(id),
+      num = (i) => String(i + 1).padStart(2, "0"),
+      pressed = (b, state) => b.setAttribute("aria-pressed", String(state));
+    function setMode(m) {
+      if (m === "blink") which = mode === "blink" && which === 2 ? 1 : 2;
+      mode = m;
+      paint();
+    }
+    function select(i) {
+      idx = (i + names.length) % names.length;
+      if ((mode === "height" && !frames[idx][0][3]) || (mode === "light" && !frames[idx][0][4])) mode = "all";
+      paint();
+    }
+    function setZoom(z) {
+      zoom = z;
+      paint();
+    }
+    function size() {
+      const r = window.devicePixelRatio || 1;
+      document.documentElement.style.setProperty("--cell", (304 * zoom) / r + "px");
+      document.documentElement.style.setProperty("--height", (202 * zoom) / r + "px");
+      $("meta").textContent = zoom + "×   /   " + 304 * zoom + " × " + 202 * zoom + " px per field window";
+      $("widthHint").textContent =
+        $("scroll").scrollWidth > $("scroll").clientWidth + 1
+          ? "Scroll horizontally for the next column."
+          : "Native pixel display";
+    }
+    function photo(j) {
+      const img = new Image();
+      img.src = frames[idx][zoom - 1][j];
+      img.alt = names[idx] + " · " + ["Vanilla", "E", "F", "F, prior height", "Detail draft"][j];
+      return img;
+    }
+    function wipe() {
+      if (mode !== "wipe") return;
+      const p = Number($("reveal").value);
+      $("first").style.clipPath = "inset(0 " + (100 - p) + "% 0 0)";
+      $("seam").style.left = p + "%";
+    }
+    function paint() {
+      const group = {
+        all: [0, 1, 2],
+        pair: [1, 2],
+        light: [4, 2],
+        height: [3, 2],
+        blink: [which],
+        wipe: [2],
+      }[mode];
+      $("strip").className = "strip " + bg;
+      $("strip").replaceChildren();
+      $("title").textContent =
+        num(idx) + "  /  " + names[idx] + (sizes[idx] ? "   ·   Size " + sizes[idx] : "");
+      $("focus").textContent =
+        mode === "light"
+          ? "Compare the first detail draft on the left with the V5-inspired pass on the right."
+          : mode === "height"
+            ? "Only the flight offset changes. The ground pedestal is fixed."
+            : notes[idx];
+      $("detail").href = "units/" + num(idx) + ".png";
+      $("hover").disabled = !frames[idx][0][3];
+      document.querySelector('[data-mode="light"]').disabled = !frames[idx][0][4];
+      for (let j of group) {
+        const card = document.createElement("div");
+        card.className = "panel";
+        const title = mode === "wipe" ? "E / F" : ["Vanilla", "E", "F", "F", "Draft"][j];
+        const subtitle =
+          mode === "wipe"
+            ? "Slide to compare"
+            : mode === "light"
+              ? j === 4
+                ? "First detail pass"
+                : "V5 reference pass"
+              : mode === "height"
+                ? j === 3
+                  ? "Prior height"
+                  : "6 px lower"
+                : [
+                    references[idx],
+                    "Art book · 2× texture",
+                    [0, 2].includes(idx) ? "Approved E · unchanged" : "V5 reference · 2× texture",
+                  ][j];
+        card.innerHTML =
+          '<div class="tag"><b>' + title + "</b><span>" + subtitle + '</span></div><div class="frame"></div>';
+        const box = card.lastElementChild;
+        box.append(photo(j));
+        if (mode === "wipe") {
+          box.classList.add("overlap");
+          const d = photo(1);
+          d.id = "first";
+          const s = document.createElement("div");
+          s.id = "seam";
+          box.append(d, s);
+          box.onpointermove = (event) => {
+            if (!(event.buttons & 1)) return;
+            const b = d.getBoundingClientRect();
+            $("reveal").value = String((100 * (event.clientX - b.left)) / b.width);
+            wipe();
+          };
+        }
+        $("strip").append(card);
+      }
+      $("rangebox").hidden = mode !== "wipe";
+      wipe();
+      size();
+      [...$("units").children].forEach((b, i) => pressed(b, i === idx));
+      pressed($("one"), zoom === 1);
+      pressed($("two"), zoom === 2);
+      document.querySelectorAll("[data-mode]").forEach((b) => pressed(b, b.dataset.mode === mode));
+      document.querySelectorAll("[data-bg]").forEach((b) => pressed(b, b.dataset.bg === bg));
+      $("scroll").scrollLeft = 0;
+    }
+    names.forEach((name, i) => {
+      const b = document.createElement("button");
+      b.innerHTML = "<b>" + num(i) + "</b>" + name;
+      b.onclick = () => select(i);
+      $("units").append(b);
+    });
+    $("one").onclick = () => setZoom(1);
+    $("two").onclick = () => setZoom(2);
+    $("prev").onclick = () => select(idx - 1);
+    $("next").onclick = () => select(idx + 1);
+    document.querySelectorAll("[data-mode]").forEach((b) => (b.onclick = () => setMode(b.dataset.mode)));
+    document.querySelectorAll("[data-bg]").forEach(
+      (b) =>
+        (b.onclick = () => {
+          bg = b.dataset.bg;
+          paint();
+        }),
+    );
+    $("reveal").oninput = wipe;
+    window.addEventListener("keydown", (e) => {
+      if (e.code === "Space") {
+        e.preventDefault();
+        setMode("blink");
+      }
+      if (e.key === "Escape") setMode("all");
+      if (e.target.id === "reveal") return;
+      if (e.key === "ArrowLeft") select(idx - 1);
+      if (e.key === "ArrowRight") select(idx + 1);
+      if (e.key === "1" || e.key === "2") setZoom(+e.key);
+    });
+    window.addEventListener("resize", size);
+    paint();
+  </script>
+</html>
