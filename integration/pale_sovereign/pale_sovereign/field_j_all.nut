@@ -170,17 +170,27 @@ A.apply <- function(a,key)
                 {
                     x-=4;
                     y-=mid=="royal_gryphon" || mid=="sanctum_gryphon" ? 21 : 17;
-                    if(mid=="knight_warhorse") y-=7;
+                    if(mid=="knight_warhorse")
+                    {
+                        // The marshal's pennant projects behind the lance point, over the chamfron.
+                        if(t.Name=="icon_named_pale_heavy_lance"){x-=21;y+=9;}
+                        else y-=7;
+                    }
                 }
-                if(t.Name=="icon_pc_dawnstar_sword"){x-=3;y-=24;}
-                if(t.Name=="icon_pc_great_hammer"){x-=14;y-=23;}
-                if(t.Name=="icon_pc_greatsword"){x-=7;y-=22;}
+                // Run the long blades between the rider's jaw and the mount's near eye.
+                if(t.Name=="icon_pc_dawnstar_sword"){x-=20;y-=10;}
+                if(t.Name=="icon_pc_great_hammer"){x-=20;y-=23;}
+                if(t.Name=="icon_pc_greatsword"){x-=19;y-=9;}
                 if(t.Name=="icon_pc_sword" || t.Name=="icon_rf_draugr_sword_01"){x-=6;y-=10;}
                 if(t.Name=="icon_qatal_dagger" || t.Name.find("icon_dagger")==0){x-=9;y-=7;}
                 if(t.Name=="icon_pale_nether_lance")y-=7;
-                if(t.Name=="icon_pale_fh_bat_staff"){x-=7;y-=15;}
+                if(t.Name=="icon_pale_fh_bat_staff")
+                {
+                    if(mid=="sky_hunter_bat"){x-=18;y+=3;}
+                    else {x-=7;y-=15;}
+                }
                 if(t.Name=="icon_gatssword_01"){x+=9;y-=21;}
-                if(t.Name=="icon_pale_fh_gilded_scimitar"){x-=12;y-=8;}
+                if(t.Name=="icon_pale_fh_gilded_scimitar"){x-=22;y-=2;}
                 if(t.Name=="icon_pale_fh_sun_bow"){x-=9;y-=8;}
                 if(t.Name=="icon_pale_fh_tide_crossbow")y-=5;
             }
