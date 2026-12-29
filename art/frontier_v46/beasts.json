@@ -30,10 +30,12 @@
       1024,
       1024
     ],
-    "sprite_count": 112
+    "sprite_count": 114
   },
-  "png": "b23b57c4a20fb6908952519f3abad0f168d25c7bf18594af3d6b8b6ee709b56c",
+  "png": "595a7adc04b2bb4919f5fe7afa9fb11d4717344d6d7c4b15e36ae1d25ce518d1",
   "brushes": [
+    "bust_pale_ancient_obelisk_plate_dead_arrows",
+    "bust_pale_ancient_obelisk_plate_dead_javelin",
     "fh_barbarian_tundra_mammoth_orientation",
     "fh_orc_bog_unhold_orientation",
     "fh_orc_rock_unhold_orientation",

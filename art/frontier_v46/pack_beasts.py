@@ -156,6 +156,9 @@ def main():
     beast()
     giant(0)
     giant(1)
+    # This armor has a 140x150 custom canvas, unlike the native corpse sheets.
+    for i, suffix in enumerate(("arrows","javelin")):
+        add("bust_pale_ancient_obelisk_plate_dead_"+suffix,mark(i,33+i*6),(-39,23+i*3),(140,150),20,True)
     include(SHEET,ART,"beasts.json")
 
 

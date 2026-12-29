@@ -374,7 +374,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 local tt = it.getTooltip();
                 c.ok(tt != null && tt.len() >= 4, "mount tooltip valid for " + id);
             }
-            c.eq(mountCount, 66, "all 66 mounts (39 ground + 27 flying) registered");
+            c.eq(mountCount, 70, "all 70 mounts (43 ground + 27 flying) registered");
             c.eq(badIcons, 0, "all registered mounts have non-empty icon paths");
             c.eq(placeholderIcons, 0, "all 64 mounts use formal mounts/pale_mount_*_70x70.png icons");
 
@@ -391,9 +391,9 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 local tt = it.getTooltip();
                 c.ok(tt != null && tt.len() >= 4, "armor tooltip valid for " + id);
             }
-            c.eq(armorCount, 29, "all 29 armors (17 ground + 12 wing) registered");
+            c.eq(armorCount, 34, "all 34 armors (22 ground + 12 wing) registered");
             c.eq(badIcons, 0, "all registered armors have non-empty icon paths");
-            c.eq(placeholderArmors, 0, "all 29 armors use formal mounts/armor/pale_marmor_*.png icons");
+            c.eq(placeholderArmors, 0, "all 34 armors use formal mounts/armor/pale_marmor_*.png icons");
 
             // 1b. Formal Phase-2 Tactical Brushes, 4-Layer Sprites, Flip, Zero-Drift Roundtrip & Wreck Decals (#52).
             c.ok("Visuals" in M && M.Visuals != null, "M.Visuals loaded");
@@ -401,8 +401,8 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             {
                 local V = M.Visuals;
                 local probe = V.probeAllBrushes();
-                c.eq(probe.Total, 967, "ground catalog including both giant spider mounts and shell");
-                c.eq(probe.MissingCount, 0, "all cavalry atlases loaded (" + probe.PresentCount + "/967)");
+                c.eq(probe.Total, 1071, "ground catalog including giant spiders, 16 mammoth skins and five new bardings");
+                c.eq(probe.MissingCount, 0, "all cavalry atlases loaded (" + probe.PresentCount + "/1071)");
 
                 // Verify variant rolling, persistence, legacy compatibility, clamping, icons, UI summary & visual switching (151 variants + 144 wrecks).
                 local seenVars = {};
@@ -527,10 +527,13 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 c.ok(::doesBrushExist("rf_between_the_eyes_effect"), "local effect alias uses its matching ability art");
                 c.ok(::doesBrushExist("bust_miniboss_beast_x"), "registered beast champion pedestal");
                 T.equipLoadout(visActor, "scripts/items/weapons/named/fathers_sword", null, null, null);
-                local slash = visActor.getSkills().getSkillByID("actives.slash"), stock = ::new("scripts/skills/actives/slash");
-                c.ok(slash != null && slash.m.Icon == stock.m.Icon && slash.m.IconDisabled == stock.m.IconDisabled
-                    && slash.m.Overlay == stock.m.Overlay && ::doesBrushExist(slash.m.Overlay),
-                    "equipped northern sword retains valid slash art");
+                // The 0.7.3 heirloom is a two-handed longsword.
+                foreach (key in ["overhead_strike","split","swing","split_shield"])
+                {
+                    local stock=::new("scripts/skills/actives/"+key), active=visActor.getSkills().getSkillByID(stock.getID());
+                    c.ok(active!=null && active.m.Icon==stock.m.Icon && active.m.IconDisabled==stock.m.IconDisabled
+                        && active.m.Overlay==stock.m.Overlay && ::doesBrushExist(active.m.Overlay),"heirloom art "+key);
+                }
                 local held = visActor.getMainhandItem();
                 foreach (bloody in [true, false])
                 {
@@ -544,7 +547,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                     local rt = V.verifyRoundTrip(visActor, pair[0], pair[1]);
                     c.eq(rt.MaxDrift, 0, pair[0] + "+" + pair[1] + " mount->dismount offset drift == 0");
                 }
-                // Verify all 48 profiles x 38 tiered mounts obey SocketScale <= 1.32 and MountScaleMax >= MountScale.
+                // Check socket and tier bounds for every registered mount and rider profile.
                 local badProfileBounds = 0;
                 foreach (famID, famTbl in V.Profiles)
                 {
@@ -586,7 +589,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                         own.Status.Y-ref.Status.Y!=own.SeatAdjust || own.SocketScale>1.3201) ++bad;
                     T.logPair("rider_fit",{mount=mid,seat=own.Rider.Y,rise=own.SeatAdjust});
                 }
-                c.eq(seen,66,"all production mounts have calibrated support");
+                c.eq(seen,70,"all production mounts have calibrated support");
                 c.eq(bad,0,"camp, enemy and handheld anchor agreement");
                 foreach(pair in [["nag","knight_warhorse"],["spider","giant_spider"],["dire_mount_wolf","hellwolf_king"],
                     ["wyvern_young","wyvern_tamed"],["cave_bat","sky_hunter_bat"],["desert_eagle","golden_eagle"]])
