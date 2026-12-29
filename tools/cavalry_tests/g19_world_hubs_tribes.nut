@@ -5,6 +5,16 @@ if (!("CavTestFastUIRegistered" in ::getroottable()))
     ::CavTestFastUIRegistered <- true;
     ::Hooks.registerJS("ui/mods/z_tmp_cavalry_fast_ui.js");
 }
+local observeBuild=null;
+mod.hook("scripts/factions/actions/build_orc_camp_action",function(q)
+{
+    q.onExecute = @(__original) function(_faction)
+    {
+        local out=__original(_faction);
+        if (observeBuild!=null) observeBuild(_faction);
+        return out;
+    };
+});
 mod.hook("scripts/states/world_state",function(q)
 {
     q.autosave = @(__original) function() {};
@@ -16,6 +26,32 @@ mod.queue([">mod_msu",">mod_reforged",">mod_pale_sovereign",">mod_conquest",">mo
     local T=::CavTest,S=::PaleSovereign,F=S.FH,M=S.Mounts,E=::Elemental,B=::BBFusion;
     local player=::Const.Faction.Player,enemy=::Const.Faction.Enemy;
 
+    // The first unpaused simulation tick can already execute a native build action.
+    // Snapshot the setup boundary, then account for actual new sites by world entity ID.
+    local snapshots={}, populate=F.populateTribeCamps;
+    F.populateTribeCamps=function()
+    {
+        local result=populate.call(this);
+        if (!this.on("OrcHub") || T.PlanIndex in snapshots || this.minorOrcs()==null) return result;
+        local snap={Initial={},Added={}};
+        foreach (camp in this.minorOrcs().getSettlements())
+            if (this.ordinaryCamp(camp,true)) snap.Initial[camp.getID()] <- true;
+        snapshots[T.PlanIndex] <- snap;
+        return result;
+    };
+    observeBuild=function(fac)
+    {
+        if (!(T.PlanIndex in snapshots) || F.IsPreSim || F.Loading || !F.on("OrcHub") || fac!=F.minorOrcs()) return;
+        local snap=snapshots[T.PlanIndex];
+        foreach (camp in fac.getSettlements())
+        {
+            if (!F.ordinaryCamp(camp,true)) continue;
+            local id=camp.getID();
+            if (id in snap.Initial || id in snap.Added) continue;
+            snap.Added[id] <- true;
+            T.logPair("native_expansion",{index=T.PlanIndex,day=::World.getTime().Days,site=id,type=camp.getTypeID()});
+        }
+    };
     local normalize=F.normalize;
     local count=30, maps=0, sites=0, routes=0;
     F.normalize=function(raw,pale)
@@ -116,7 +152,9 @@ mod.queue([">mod_msu",">mod_reforged",">mod_pale_sovereign",">mod_conquest",">mo
             c.eq(census.len(),plan.Total,"active ordinary total");
             local minor=F.minorOrcs(), nativeCount=0, guards=0;
             c.eq(F.campLimit(minor),null,"native expansion score");
+            local snap=snapshots[index];
             c.eq(plan.MinorInitial+plan.MinorAdded,8,"native population at start");
+            c.eq(snap.Initial.len(),8,"actual independent sites immediately after generation");
             foreach (camp in minor.getSettlements())
             {
                 if (!F.ordinaryCamp(camp,true)) continue;
@@ -126,7 +164,8 @@ mod.queue([">mod_msu",">mod_reforged",">mod_pale_sovereign",">mod_conquest",">mo
                 c.ok(F.nativeOrcBand(camp) && !flags.has("FH_Tribe") && !flags.has("OrcBiome") && !flags.has("FH_AddedCamp"),"independent camp");
                 c.ok(camp.getBanner()!=null && camp.getBanner()!="" && camp.getBanner().find("fh_")!=0,"original banner");
                 locations.push(camp);
-                if (!plan.MinorInitial) extra.push(camp);
+                c.ok(camp.getID() in snap.Initial || camp.getID() in snap.Added,"site has a generation or native action receipt");
+                if (!plan.MinorInitial && camp.getID() in snap.Initial) extra.push(camp);
                 if (index==0 || plan.MinorAdded>0)
                 {
                     camp.createDefenders();
@@ -140,8 +179,8 @@ mod.queue([">mod_msu",">mod_reforged",">mod_pale_sovereign",">mod_conquest",">mo
                 }
             }
             c.eq(nativeCount,F.activeCamps(minor),"native census");
-            c.eq(nativeCount,8,"independent camps");
-            T.logPair("minor_census",{index=index,initial=plan.MinorInitial,added=plan.MinorAdded,total=nativeCount,guards=guards});
+            c.eq(nativeCount,snap.Initial.len()+snap.Added.len(),"native settlements after action ticks");
+            T.logPair("minor_census",{index=index,initial=plan.MinorInitial,added=plan.MinorAdded,built=snap.Added.len(),total=nativeCount,guards=guards});
             c.eq(extra.len(),plan.Added+(plan.MinorInitial?0:plan.MinorAdded),"saved supplements");
             foreach (x in extra)
             {
@@ -211,7 +250,7 @@ mod.queue([">mod_msu",">mod_reforged",">mod_pale_sovereign",">mod_conquest",">mo
     {
         local mgr=::World.FactionManager,z=F.frontierState();
         verifyAllies(c,mgr);
-        local tableID=clone z.Tribes, nativeID=F.minorOrcs().getID(), quote=F.northPrice(F.NorthHearth.skald);
+        local tableID=clone z.Tribes, nativeID=F.minorOrcs().getID(), n=F.activeCamps(F.minorOrcs()), quote=F.northPrice(F.NorthHearth.skald);
         local fields=::MSU.Class.SerializationEmulator(::MSU.System.Serialization.SerializationMetaData);
         F.save(fields);
         local factionStream=::MSU.Class.SerializationEmulator(::MSU.System.Serialization.SerializationMetaData);
@@ -224,7 +263,7 @@ mod.queue([">mod_msu",">mod_reforged",">mod_pale_sovereign",">mod_conquest",">mo
         F.rebind();
         c.ok(F.splitTribes(),"reuse existing identities");
         c.eq(F.minorOrcs().getID(),nativeID,"minor ID stream");
-        c.eq(F.activeCamps(F.minorOrcs()),8,"native sites on reload");
+        c.eq(F.activeCamps(F.minorOrcs()),n,"native sites on reload");
         foreach (k,id in tableID) c.eq(F.tribeFaction(k).getID(),id,"preserve IDs "+k);
         c.eq(F.northPrice(F.NorthHearth.skald),quote,"shop readback");
         verifyAllies(c,mgr);
