@@ -54,26 +54,29 @@ async function run(row){
   fs.mkdirSync(dir,{recursive:true});
   [light.exposure[i],light.riderGain[i]]=book.exposure[i];
   // Keep the seat baseline constant when the wings fold and the tail curls in.
-  const compact={3:[-75,-84,150,158],4:[-74,-94,148,171],6:[-76,-69,154,134]};
+  // The wyvern's new barb projects 12 logical pixels to the left. Its head and rider stay registered.
+  const compact={3:[-75,-84,150,158],4:[-86,-94,160,171],6:[-76,-69,154,134]};
   const {sheet,rect:oldRect,box}=row.J, [cx,cy,cw,ch]=oldRect;
   const rect=compact[i]||oldRect, [x,y,W,H]=rect, w=2*W,h=2*H;
   const folded=i===3||i===4;
   const control=await prepare(i,load(sheet),box,2*cw,2*ch);
   assert.equal(sha(control),row.J.hash,"Changed J master: "+sheet);
-  const revised=folded?load("masters_j_layers/compact"+i+".png"):null;
+  const extension=i===4?48:0;
+  const prefixPath="masters_j_layers/"+(i===4?"sweep_":"");
+  const revised=folded?load(prefixPath+"compact"+i+".png"):null;
   const bytes=revised?await prepare(i,revised,await crop(revised,i,false),w,h):
     (i===6?await prepare(i,load(sheet),box,w,h):control);
   const hash=sha(bytes);
   if(revised)fs.writeFileSync(path.join(dir,"prior.png"),control);
   const master=decode(bytes).data;
   async function variant(key, prior=false) {
-    const b=load("masters_j_layers/"+(folded&&!prior?"fold_":"")+key+i+".png");
+    const b=load((prior?"masters_j_layers/":prefixPath)+(folded&&!prior?"fold_":"")+key+i+".png");
     return decode(await prepare(i,b,await crop(b,i,false),prior?2*cw:w,prior?2*ch:h)).data;
   }
   const bare=i<6?await variant("bare"):null;
   const off=(i===1||i===3)?await variant("off"):null;
   const masks=Object.fromEntries((folded?cuts.compact[i]:cuts[i]).map(([id,d])=>
-    [id,getMask(w,h,d,i===6?cw/W:1,i===6?ch/H:1)]));
+    [id,getMask(w,h,d,i===6?cw/W:1,i===6?ch/H:1,extension)]));
   const split=sourceAt(i,masks,bare,off,master,w,h);
   const oldMasks=Object.fromEntries(cuts[i].map(([id,d])=>[id,getMask(2*cw,2*ch,d)]));
   const old=compact[i]?sourceAt(i,oldMasks,folded?await variant("bare",true):null,
@@ -100,10 +103,10 @@ async function run(row){
   if(free)fs.writeFileSync(path.join(dir,"swap.png"),encode(free.whole));
   if(i<6){
     const seat=seats[i];
-    const b=load("masters_j_layers/"+(folded?"fold_":"")+"seat"+i+".png"),bounds=await crop(b,i,false);
+    const b=load(prefixPath+(folded?"fold_":"")+"seat"+i+".png"),bounds=await crop(b,i,false);
     const height=seat.height*2;
     const p=decode(await prepare(i,b,bounds,w,height));
-    const m=Object.fromEntries(seat.cuts.map(([key,d])=>[key,getMask(w,height,d)]));
+    const m=Object.fromEntries(seat.cuts.map(([key,d])=>[key,getMask(w,height,d,1,1,extension)]));
     const parts=sourceAt(i,m,null,null,p.data,w,height,true);
     for(const [id,img] of Object.entries(parts.part))
       mount[id]=add("seat_"+id,mountLayer(i,img),2*(-y+lift[i]-H)+height);

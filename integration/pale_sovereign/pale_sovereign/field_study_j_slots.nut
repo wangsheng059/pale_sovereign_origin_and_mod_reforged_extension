@@ -4,7 +4,7 @@
     { X = -0.14, Y = -3.94, OldX = -0.14, OldY = -3.94, Slots = ["arms_icon","shield_icon","helmet","body","pale_mount_armor_front","pale_mount_front","armor","pale_mount_saddle","pale_mount_back"] },
     null,
     { X = 0.50, Y = -2.94, OldX = 0.32, OldY = -3.70, Slots = ["arms_icon","shield_icon","helmet","body","armor","pale_mount_armor_front","pale_mount_front","pale_mount_saddle","pale_mount_back"] },
-    { X = 0.56, Y = -3.82, OldX = -0.70, OldY = -4.34, Slots = ["arms_icon","helmet","head","body","armor","pale_mount_saddle","pale_mount_armor_front","pale_mount_front","pale_mount_back"] },
+    { X = -0.16, Y = -3.82, OldX = -0.70, OldY = -4.34, Slots = ["arms_icon","helmet","head","body","armor","pale_mount_saddle","pale_mount_armor_front","pale_mount_front","pale_mount_back"] },
     null,
     { X = 0.44, Y = -3.86, OldX = 0.20, OldY = -4.26, Slots = ["head","body_detail","body"] },
     { X = 0.24, Y = -3.12, OldX = 0.24, OldY = -3.12, Slots = ["head","body","surcoat","armor"] }
