@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Goblin head sizes · Battle Brothers</title>
+<style>
+:root{color-scheme:dark;--bg:#101a17;--card:#192922;--line:#344a40;--text:#f2ecdd;--gold:#edc182;--dim:#b3c8b9}
+*{box-sizing:border-box}body{background:var(--bg);color:var(--text);font:15px/1.5 "Segoe UI","Microsoft YaHei",sans-serif;margin:0 auto;padding:22px clamp(12px,2vw,36px);max-width:1990px}
+h1,h2,h3,p{margin:0}h1{font:normal clamp(29px,3vw,42px)/1.15 Georgia,serif;letter-spacing:-.55px;margin:5px 0}
+h2{font-size:24px;line-height:1.35;margin:5px 0 7px}h3{font-size:17px}p,footer{font-size:14px;color:var(--dim)}
+header,footer,.row,nav{display:flex;align-items:center;gap:12px;flex-wrap:wrap}header,footer,.row{justify-content:space-between}
+header,footer{border-bottom:1px solid var(--line);padding-bottom:18px}header p{max-width:86ch}footer{border-top:1px solid var(--line);border-bottom:0;padding-top:16px;margin-top:24px}
+small,.overline{color:var(--gold);text-transform:uppercase;font-weight:600;letter-spacing:1.65px;font-size:12px}
+a{color:var(--gold);text-decoration-color:#987955;text-underline-offset:4px}a:hover{color:white}
+button,input,select{font:inherit;color:var(--text);background:#20342c;border:1px solid #405c4e;border-radius:5px;padding:7px 12px;cursor:pointer;min-height:38px}input{cursor:text}button:hover{border-color:var(--gold)}
+button[aria-pressed=true],button[aria-current=true]{background:var(--gold);color:#17201a;border-color:var(--gold)}
+button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid #ffdea9;outline-offset:3px}
+main{display:grid;grid-template-columns:minmax(246px,285px) minmax(0,1fr);gap:clamp(18px,2vw,34px);padding-top:20px}
+aside{position:sticky;top:10px;align-self:start;min-width:0}aside input,aside select{width:100%;min-width:0}aside select{margin-top:7px}
+#matches{margin:8px 1px}#roster{display:block;overflow:auto;max-height:calc(100vh - 155px);scrollbar-color:#617e70 var(--card)}
+#roster button{display:block;width:100%;text-align:left;margin-bottom:4px;padding:7px 10px;line-height:1.45}
+#roster span{display:block;font-size:12px;opacity:.78;padding-left:29px}#roster b{display:inline-block;min-width:29px;font-size:14px;font-variant-numeric:tabular-nums}
+section{min-width:0}#modes{margin:14px 0 9px;gap:5px}#info{margin:6px 0 13px}
+.hbar{background:#192a24;padding:11px 15px;border-left:3px solid var(--gold);margin:14px 0;overflow-wrap:anywhere}#comparison,#lineups{overflow-x:auto;scrollbar-color:#6f8e7e var(--card);padding-bottom:7px;overscroll-behavior-x:contain}
+#comparison{display:flex;gap:10px;align-items:flex-start}article{background:var(--card);border:1px solid var(--line);padding:12px;flex:0 0 auto;border-radius:6px}
+article h3{line-height:1.5;min-height:28px;margin-top:4px}article p{font-size:13px}article strong{color:var(--gold);font-weight:600}
+img.native{display:block;max-width:none;max-height:none;width:auto;height:auto}article .image{display:block;width:fit-content;margin:13px auto;background:#0b1411;}
+.technical{overflow-wrap:anywhere;font:13px/1.55 Consolas,monospace;color:#c1d5c7;margin:5px 0 10px}article nav{font-size:13px;gap:6px 16px;border-top:1px solid var(--line);padding-top:9px}
+.extra{margin-top:18px;border-top:1px solid var(--line);padding-top:15px}#lineups .field{width:max-content;position:relative;border:1px solid var(--line);margin-top:10px}
+#lineups .field p{padding:8px 10px;color:#ebd7af;font-size:14px}#lineups .field a{display:block}
+#lineups .marks{height:25px;background:#1f312b;position:relative}#lineups button{position:absolute;transform:translateX(-50%);padding:0 9px;border:none;border-radius:0;font-size:14px;min-height:25px;line-height:25px}
+#sets{margin-top:9px;gap:10px 19px;font-size:14px}#sets a.current{color:white}kbd{padding:1px 5px;background:#243932;border-radius:3px}
+[hidden]{display:none!important}
+@media(max-width:860px){main{grid-template-columns:minmax(0,1fr)}aside{position:static;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:5px}aside select{margin:0}#roster,#matches{grid-column:1/-1}#roster{max-height:136px}#roster button{margin:0 0 3px}header{gap:8px}h2{font-size:20px}.row{gap:7px}#modes button{font-size:14px;padding:6px 9px}}
+</style>
+</head>
+<body>
+<header>
+<div><small>Battle Brothers &nbsp; / &nbsp; V5.0 + V6.0</small>
+<h1>Goblin head sizes</h1>
+<p>Each build is a separate game session. Bare and equipped subjects are separate spawns. Actor IDs identify units only within one run.</p></div>
+<nav><a href="checks.json" target="_blank" rel="noopener">Evidence &amp; coordinates ↗</a><a id="logOld" target="_blank" rel="noopener">Before log ↗</a><a id="logNew" target="_blank" rel="noopener">After log ↗</a></nav>
+</header>
+<main>
+<aside>
+<input type="search" id="search" placeholder="Find a name or ID" aria-label="Find a name or ID">
+<select id="filter" aria-label="Filter roster"><option value="all">All entries</option><option value="bare">Bare trials</option><option value="gear">Equipped trials</option><option value="control">Vanilla roles</option><option value="mounted">Mounted roles</option><option value="boss">Bosses</option></select>
+<p id="matches"></p><nav id="roster" aria-label="Roster"></nav>
+</aside>
+<section>
+<div class="row">
+<div><div class="overline" id="number"></div><h2 id="name" lang="zh-Hans" aria-live="polite"></h2></div>
+<nav><button id="prev" aria-label="Previous entry">←</button><button id="next" aria-label="Next entry">→</button><a target="_blank" rel="noopener" id="board">Head sheet ↗</a></nav>
+</div>
+<p id="relation"></p>
+<nav id="modes" aria-label="Camera and lighting"><button data-type="one">Field · 1×</button><button data-type="two">Engine · 2×</button><button data-type="face">Face · 2×</button><button data-type="night">Night light · 1×</button></nav>
+<p id="info"></p>
+<div id="comparison" tabindex="0" aria-label="Comparison. Scroll horizontally if needed."></div>
+<p class="hbar" id="changes"></p>
+<div class="extra"><div class="row"><h3>Adjacent tiles · 1×</h3><p>Select an ID below either lineup. Scroll sideways to see the full row.</p></div>
+<div id="lineups" tabindex="0" aria-label="Before and after formations"></div></div>
+<div class="extra"><h3>Head sheets · 8 entries each</h3><nav id="sets">
+<a target="_blank" rel="noopener" href="boards/01.png">01–08 · Field kits ↗</a>
+<a target="_blank" rel="noopener" href="boards/02.png">09–16 · Bare heads ↗</a>
+<a target="_blank" rel="noopener" href="boards/03.png">17–24 · Commanders ↗</a>
+<a target="_blank" rel="noopener" href="boards/04.png">25–32 · Bosses and riders ↗</a></nav>
+</div>
+</section>
+</main>
+<footer><p>Read from unmodified client frames. Night lighting uses the same actors and combat time. All images open at source resolution.</p>
+<p><kbd>←</kbd> <kbd>→</kbd> Browse &nbsp; <kbd>1</kbd>–<kbd>4</kbd> Change view &nbsp; <kbd>/</kbd> Find</p></footer>
+<script>
+'use strict';
+const data=/*CAPTURES*/null;
+const $=id=>document.getElementById(id),all=data.rows,find=id=>all.find(u=>u.id===id);
+const modes=['one','two','face','night'];
+const help={one:'Original battlefield pixels.',two:'The game rendered the same actors at twice their field scale.',face:'Close crops of the engine 2× frames. Framing follows the torso, so a change in head height remains visible.',night:'Engine night lighting on the same battlefield. Night effects are inactive.'};
+const el=(tag,text,cls)=>{const d=document.createElement(tag);if(text!==undefined)d.textContent=text;if(cls)d.className=cls;return d};
+function link(file,text){
+  const a=el('a',text);a.target='_blank';a.rel='noopener';a.href=file;return a;
+}
+function native(src,label){
+  const im=el('img',undefined,'native');im.alt=label;im.src=src;return im;
+}
+let active=find(location.hash.slice(1))||find('05')||all[0],mode='one',visible=all;
+$('logOld').href='reports/'+data.reports.before.filename;$('logNew').href='reports/'+data.reports.after.filename;
+function render(u){
+  active=u;history.replaceState(null,'','#'+u.id);$('number').textContent='Set '+u.batch+'   /   Entry '+u.id;
+  $('name').textContent=u.name;
+  $('relation').textContent=u.vanilla?'Vanilla control. Both captures show this role in separate sessions.':
+    'The reference is entry '+u.reference+' from the revised run, using its original game head. The two test runs can differ in gear or individual features.';
+  $('board').href='boards/'+u.batch+'.png';
+  $('info').textContent=help[mode]+' Scroll horizontally if necessary. Select any picture for the full field.';
+  for(const b of document.querySelectorAll('#modes button'))b.setAttribute('aria-pressed',b.dataset.type===mode);
+  for(const b of document.querySelectorAll('#roster button'))b.setAttribute('aria-current',b.dataset.id===u.id);
+  for(const b of document.querySelectorAll('#sets a'))b.classList.toggle('current',b.getAttribute('href')===$('board').getAttribute('href'));
+  const pane=$('comparison');pane.replaceChildren();pane.scrollLeft=0;
+  for(const [i,d] of u.columns.entries()){
+    if(!d)continue;
+    const item=i?u:find(u.reference),view=d[mode],card=el('article');
+    card.style.width=Math.max(view.box.width+26,284)+'px';
+    const title=['Vanilla reference','Before','After'][i];
+    const name=el('h3',item.name);name.lang='zh-Hans';
+    const p=el('p');p.append(el('strong',d.status),'  ·  '+(i===1?'Before':'After')+' / actor '+d.actor);
+    const a=link('frames/'+view.frame);a.className='image';a.append(native(view.file,title+' '+item.name));
+    const nav=el('nav');nav.append(link('frames/'+view.frame,'Full field ↗'),link(view.file,'Crop ↗'));
+    card.append(el('small',title),name,p,a,el('p','Head · helmet'),el('div',d.head+' / '+d.helmet,'technical'),nav);
+    pane.append(card);
+  }
+  const [ref,old,current]=u.columns;
+  const changed=['Head','Body','Mainhand','Offhand','Barding'].filter(k=>old.gear[k]!==current.gear[k]);
+  const gear=changed.length?'Different equipment rolls — '+changed.map(k=>k+' ('+old.gear[k]+' → '+current.gear[k]+')').join(', ')+'.':'Both runs have the same recorded equipment IDs.';
+  $('changes').textContent=(u.bare?'Both actors had their head gear removed. ':'')+gear+' Each run keeps its own actor across all four poses.';
+  const lines=$('lineups');lines.replaceChildren();
+  for(const [i,d] of [old,current].entries()){
+    const block=el('div',undefined,'field'),a=link('frames/'+d.line.frame);
+    a.append(native(d.line.file,(i?'After':'Before')+' lineup'));
+    const marks=el('div',undefined,'marks');
+    for(const row of all.filter(q=>q.batch===u.batch)){
+      const b=el('button',row.id);b.style.left=row.columns[i+1].lineX+'px';
+      b.setAttribute('aria-current',row.id===u.id);b.onclick=()=>pick(row);marks.append(b);
+    }
+    block.append(el('p',(i?'After':'Before')+'   /   '+d.line.frame+'   ↗'),a,marks);lines.append(block);
+  }
+  lines.scrollLeft=Math.max(0,current.lineX-lines.clientWidth/2);
+}
+function pick(row){
+  if(!visible.includes(row)){$('search').value='';$('filter').value='all';filter()}
+  render(row);
+  const b=document.querySelector('#roster [aria-current=true]');
+  if(b){const r=$('roster'),d=b.getBoundingClientRect(),p=r.getBoundingClientRect();if(d.top<p.top||d.bottom>p.bottom)r.scrollTop+=d.top-p.top-20}
+}
+function filter(){
+  const needle=$('search').value.toLowerCase().trim(),kind=$('filter').value;
+  visible=all.filter(u=>[u.id,u.name,u.key,u.role].join(' ').toLowerCase().includes(needle)&&
+    ({all:true,bare:u.bare,gear:!u.bare,control:u.vanilla,mounted:!!u.mount,boss:u.role.endsWith('_boss')})[kind]);
+  $('roster').replaceChildren();
+  for(const u of visible){
+    const b=el('button');b.dataset.id=u.id;
+    b.append(el('b',u.id),u.name,el('span',(u.vanilla?'Control · ':'')+(u.bare?'Bare trial':u.columns[2].status)+(u.mount?' · Mounted':'')));
+    b.onclick=()=>pick(u);$('roster').append(b);
+  }
+  $('matches').textContent=visible.length+' of '+all.length+' entries';
+  if(visible.length)render(visible.includes(active)?active:visible[0]);
+}
+function advance(n){if(visible.length)pick(visible[(visible.indexOf(active)+n+visible.length)%visible.length])}
+$('prev').onclick=()=>advance(-1);$('next').onclick=()=>advance(1);
+$('filter').onchange=filter;$('search').oninput=filter;
+for(const b of document.querySelectorAll('#modes button'))b.onclick=()=>{mode=b.dataset.type;render(active)};
+document.addEventListener('keydown',e=>{
+  if(e.altKey||e.ctrlKey||e.metaKey)return;
+  if(e.key==='Escape'){$('search').value='';$('search').blur();$('filter').value='all';filter();return}
+  if(['INPUT','SELECT'].includes(e.target.tagName))return;
+  if(e.key==='/'){e.preventDefault();$('search').focus();return}
+  if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();advance(e.key==='ArrowLeft'?-1:1)}
+  if(/^[1-4]$/.test(e.key)){mode=modes[+e.key-1];render(active)}
+});
+filter();pick(active);
+</script>
+</body>
+</html>
