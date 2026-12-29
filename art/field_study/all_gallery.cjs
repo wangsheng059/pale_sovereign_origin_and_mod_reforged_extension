@@ -11,7 +11,7 @@ const { createCanvas } = require('@napi-rs/canvas');
 const {parseArgs} = require('node:util');
 const {values:args}=parseArgs({options:{
   plan:{type:'boolean'},archived:{type:'boolean'},groups:{type:'string',default:'g174a,g174b'},
-  verify:{type:'boolean'},out:{type:'string'},partial:{type:'boolean'},review:{type:'boolean'}
+  verify:{type:'boolean'},out:{type:'string'},partial:{type:'boolean'},review:{type:'boolean'},heads:{type:'boolean'}
 }});
 const mod=path.resolve(__dirname,'../..');
 const archive=path.resolve(mod,'../claude_project/验收归档/V6.0');
@@ -385,6 +385,13 @@ async function exportAll(){
       .replace('<nav aria-label="Downloads">','<nav aria-label="Downloads"><a href="review.html">Inspection sheets ↗</a><a href="06-071-127.png">071–127 ↗</a>')
       .replace('</header>','<nav aria-label="Focus"><a href="wyverns/index.html">Wyvern transitions</a><a href="tack/index.html">Saddles &amp; damage</a><a href="05-height.png">Health bars</a><a href="07-cluster.png">Six neighbours</a><a href="tails.png">Tail details</a><a href="08-hands.png">Weapon grips</a></nav></header>');
   }
+  if(args.heads){
+    assert.equal(units.length,127);
+    html=html.replace('Field atlas · Study J','Head proportions · Study J')
+      .replace('<nav aria-label="Downloads">','<nav aria-label="Downloads"><a href="heads/index.html">Original units and changes ↗</a><a href="07-cluster.png">Six neighbours ↗</a><a href="tails.png">Tail close-ups ↗</a>')
+      .replace('<div id="id"></div>','<a id="engineDouble" href="optical/index.html">View in-game 2× ↗</a><div id="id"></div>')
+      .replace("byId('id').textContent=u.key;","byId('id').textContent=u.key;byId('engineDouble').href='optical/index.html#'+u.id;");
+  }
   fs.writeFileSync(output('index.html'),html,'utf8');
   fs.writeFileSync(output('checks.json'),JSON.stringify(checks,null,2)+'\n','utf8');
   console.log(JSON.stringify({dest,units:units.length,groups:Object.keys(reports),pages:jobs.length,
@@ -427,7 +434,7 @@ async function verify(){
         return {visited,links:Array.from(links)};
       });
       assert.equal(new Set(visited).size,meta.units);
-      for(const link of links)assert(fs.statSync(output(link)).size>0,link);
+      for(const link of links)assert(fs.statSync(output(link.split('#')[0])).size>0,link);
       for(const key of ['1','2','n','ArrowRight','ArrowLeft']){
         await page.keyboard.press(key);
         const pose=await page.evaluate(()=>({

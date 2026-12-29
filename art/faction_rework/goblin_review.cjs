@@ -7,7 +7,7 @@ const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypt
 const assert=require('node:assert/strict'),sharp=require('sharp');
 const {createCanvas}=require('@napi-rs/canvas');
 const {values:opt}=require('node:util').parseArgs({options:{
-  old:{type:'string',default:'g174agobold'},new:{type:'string',default:'g174agobnew'},
+  old:{type:'string',default:'g174agobold'},new:{type:'string',default:'g174agobfinal'},
   out:{type:'string'},archived:{type:'boolean'},plan:{type:'boolean'},audit:{type:'boolean'},verify:{type:'boolean'}
 }});
 const mod=path.resolve(__dirname,'../..');
@@ -16,7 +16,7 @@ const out=path.resolve(opt.out||path.join(root,'goblins')),dest=(...s)=>path.joi
 const read=file=>fs.readFileSync(file),parse=bytes=>JSON.parse(bytes.toString('utf8').replace(/^\uFEFF/,''));
 const sha=bytes=>crypto.createHash('sha256').update(bytes).digest('hex');
 const idx=n=>String(n).padStart(2,'0');
-const current=parse(read(path.join(root,'provenance.json')));
+const current=parse(read(fs.existsSync(dest('provenance.json'))?dest('provenance.json'):path.join(root,'provenance.json')));
 const priorPath=path.join(root,'previous_goblin.json'),hasPrior=fs.existsSync(priorPath);
 const original=hasPrior?parse(read(priorPath)):current;
 assert.match(original.candidate.commit,/^c6ce9c6e/,'Expected the c6ce9c6e baseline');

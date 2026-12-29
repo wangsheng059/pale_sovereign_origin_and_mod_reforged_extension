@@ -73,7 +73,11 @@ function observation(p,i){
       layers[name]={brush,scale:+k,x:+x,y:+y,flip:+flip};
     }
   }
-  assert.equal(Object.keys(layers).length,+p.layers);assert(layers.body&&layers.head&&layers.socket,key);
+  // Closed helmets can hide the stock head while keeping a skull or decay layer.
+  const skull=key==='ref_skeleton_heavy'&&layers.face?.brush.startsWith('bust_skeleton_face_');
+  const decay=key==='ref_rf_zombie_hero'&&layers.injury?.brush.startsWith('zombify_');
+  assert.equal(Object.keys(layers).length,+p.layers);
+  assert(layers.body&&layers.socket&&(layers.head||(layers.helmet&&(skull||decay))),key);
   const dx=zoom===2?(i-1.5)*430:(+p.worldX-p.focusX)/1.03,dy=zoom===2?35:(+p.focusY-p.worldY)/1.03;
   assert(Math.abs(+p.screenX-960-dx)<.04&&Math.abs(+p.screenY-540-dy)<.04,key+' origin');
   const x=Math.round(+p.screenX),y=Math.round(+p.screenY);

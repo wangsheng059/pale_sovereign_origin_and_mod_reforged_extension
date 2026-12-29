@@ -6,6 +6,43 @@ local J=S.FieldStudyJ;
 S.FieldJAll <- { Fixed={}, Shape={}, Scale=0.94 };
 ::include("pale_sovereign/field_j_all_slots");
 local A=S.FieldJAll;
+// Head-to-jaw measurements at the native camera, grouped by the matching stock
+// bust. Crowns and crests share the head layer. The last two values are local
+// pivots in non-mirrored brush coordinates, never tile or mount coordinates.
+A.HeadFit <- {
+    noble_pegasus_scout=[1.30,0,12], noble_pegasus_knight=[1.27,-2,32],
+    noble_aerie_commander_boss=[1.25,5,23], pale_siege_rf_man_at_arms=[1.32,6,14],
+    knight=[1.28,8,4], rf_knight_anointed=[1.28,-8,18],
+    southern_eagle_archer=[1.32,8,9], southern_vizier_general_boss=[1.29,8,16],
+    southern_golden_eagle_captain_boss=[1.29,-6,16], nomad_archer=[1.32,4,13],
+    rr_nomad_desert_hawk=[1.32,6,13], rr_nomad_sand_stalker=[1.32,2,13],
+    grandmaster=[1.26,7,15], cardinal=[1.26,8,4], witch_master=[1.26,8,10],
+    pale_crusader_oathbringer=[1.30,9,15], pale_crusader_paladin_exemplar=[1.30,8,15],
+    pale_crusader_paladin=[1.22,3,-3], bounty_hunter_ranged=[1.32,6,12],
+    desert_stalker=[1.32,8,8], master_archer=[1.32,8,14],
+    rf_fencer=[1.32,8,14], rf_marshal=[1.29,11,-2], rf_squire=[1.31,4,14],
+    orc_sky_raider=[1.20,17,8], orc_wyvern_rider=[1.31,7,7], orc_shaman=[1.24,8,15],
+    rf_draugr_hero=[1.31,11,17], rf_draugr_huskarl=[1.31,10,8],
+    rf_draugr_shaman=[1.35,10,15], rf_zombie_hero=[1.31,15,16],
+    rf_skeleton_centurion=[1.35,9,16], rf_skeleton_legatus=[1.30,9,16],
+    rr_skeleton_archer=[1.22,-7,28], rr_skeleton_ash=[1.30,8,6],
+    rr_skeleton_chief=[1.27,14,16], rr_skeleton_executioner=[1.30,10,14]
+};
+A.fitHead <- function(a,ids,profile)
+{
+    foreach(id in ids)
+    {
+        if(!a.hasSprite(id))continue;
+        local sprite=a.getSprite(id);
+        if(!sprite.Visible || !sprite.HasBrush)continue;
+        local before=a.getSpriteOffset(id), delta=sprite.Scale*(1.0-profile[0]);
+        local shift=sprite.isFlippedHorizontally()?-1:1;
+        sprite.Scale*=profile[0];
+        // pack_layers.cjs registers a 35-unit Y origin for every J brush.
+        // The renderer scales that offset as well as the visible rectangle.
+        a.setSpriteOffset(id,::createVec(before.X+shift*profile[1]*delta,before.Y+(profile[2]+35)*delta));
+    }
+};
 local refresh=FV.applyActor;
 FV.applyActor=function(a,animate=false,dirty=true)
 {
@@ -91,6 +128,9 @@ A.apply <- function(a,key)
     if(stock>=0)
     {
         J.apply(a,stock);
+        if(stock==3)this.fitHead(a,["helmet"],[1.24,-13,76]);
+        if(stock==4)this.fitHead(a,["head","helmet"],[1.30,5,78]);
+        if(stock==7)this.fitHead(a,["head"],[1.35,4,9]);
         foreach(id in ["arms_icon","shield_icon"])this.anchorHand(a,v,id);
         return;
     }
@@ -143,6 +183,7 @@ A.apply <- function(a,key)
         {
             if (mid=="royal_gryphon") ry-=8;
             foreach(id in J.Rows[7].Slots)this.put(a,id,"j7_08_"+id,flip,rx*k,ry*k,k,dead);
+            this.fitHead(a,["head"],[1.35,4,9]);
         }
         else
         {
@@ -157,6 +198,8 @@ A.apply <- function(a,key)
                 rx-=role=="goblin_arch_shaman_boss"?7:6;
             foreach(id in ["body","armor","head"])
                 this.put(a,id,actor.Name+"_"+id,flip,rx*k,ry*k,k,dead);
+            local face=role=="militia"?"pale_siege_rf_man_at_arms":role;
+            if(face in this.HeadFit)this.fitHead(a,["head"],this.HeadFit[face]);
         }
         foreach(t in rig.Arms)
         {

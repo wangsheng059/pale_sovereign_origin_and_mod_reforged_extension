@@ -44,6 +44,19 @@ for(const [key,run] of Object.entries(tack.runs)){
 const group=cluster.report.slice(16,-5);
 accept('cluster',group,cluster.report,cluster.checks,get('cluster/'+group+'.frames.json').frames);
 assert.equal(pictures.size,79);
+const enlarged=new Set();
+for(const g of ['g174aoptical','g174boptical']){
+  const m=get('optical/reports/'+g+'.frames.json'),r=get('optical/reports/'+m.report);
+  assert.equal(m.test,r.test);
+  assert.equal(Object.keys(m.frames).length,40);
+  for(const p of r.verdict.pairs.filter(p=>p.scenario==='field_pose'&&p.page.startsWith('double_'))){
+    assert.equal(+p.zoom,2);
+    assert(!enlarged.has(p.key));enlarged.add(p.key);
+  }
+  accept('optical/reports',g,m.report,r.verdict.checks,m.frames);
+}
+assert.deepEqual(enlarged,new Set(book.jobs.flatMap(j=>j.units.map(u=>u.key))));
+assert.equal(pictures.size,159);
 assert.equal(book.units,127);assert.equal(eyes.entries,book.units);
 assert.equal(eyes.galleryHash,hash(read(output('checks.json'))));
 assert.equal(bars.bar.filter(u=>u.now).length,127);
@@ -51,13 +64,14 @@ const measured=bars.bar.filter(u=>u.dy!==null);
 assert.equal(measured.length,70);
 assert(measured.every(r=>[10,11].includes(r.dy)));
 const active=runs.filter(r=>!r.old),checks=active.reduce((sum,r)=>sum+r.checks,0),frames=active.reduce((sum,r)=>sum+r.frames,0);
-assert.equal(frames,73);
+assert.equal(frames,153);
 const flight=wy.runs.map(x=>x.group);
 const record={commit:proof.candidate.commit,checks,frames,previous:pictures.size-frames,runs,flight,
-  overhead:bars.deltas,ground:proof.groundConfirmed,units:book.units,adjacent:cluster.sets.length,tailRecords:tails.entries.length};
+  overhead:bars.deltas,ground:proof.groundConfirmed,units:book.units,adjacent:cluster.sets.length,tailRecords:tails.entries.length,engineDouble:enlarged.size};
 const sheet=(name,title,description)=>'<a class="sheet" href="'+name+'"><strong>'+title+' ↗</strong><span>'+description+'</span></a>';
 const links=[
- ['index.html','Field atlas','127 looks, day and night, 1× and 2×'],
+ ['optical/index.html','1× and 2× in game','127 subjects rendered at both sizes in the client'],
+ ['index.html','Field atlas','Daylight, night lighting and adjacent lineups with pixel zoom'],
  ['index.html#071','071–127','Start at the mounted fencer'],
  ['06-071-127.png','The last 57','All six groups in daylight'],
  ['wyverns/index.html','Wyverns','Entry, reversal, landing, takeoff, injuries and phase two'],
@@ -70,6 +84,8 @@ const links=[
  ['01-overview.png','Daylight','Complete contact sheet'],
  ['03-night.png','Night lighting','Identical camera and equipment']
 ];
+if(fs.existsSync(output('goblins/index.html')))
+  links.unshift(['goblins/index.html','Goblin heads in regular play','Original units, prior equipment and the resized faces and helmets']);
 const cols=eyes.boards.map((e,i)=>{
   const a=e.entries[0].id,z=e.entries.at(-1).id,img='eyes/'+e.file;
   assert.equal(hash(read(output(img))),e.sha256);
@@ -93,20 +109,29 @@ table{border-collapse:collapse;font-size:14px}td,th{padding:7px clamp(4px,1.8vw,
 code{color:#eac58a}.scroll{max-width:100%;overflow:auto}
 </style></head><body>
 <small>BATTLE BROTHERS &nbsp; / &nbsp; V5.0 + V6.0</small><h1>Study J · Inspection sheets</h1>
-<p>All 127 appearances were captured on build <code>${record.commit.slice(0,8)}</code>. The 73 original frames include 39 roster views, 8 formation views, 12 wyvern transitions and 14 saddle tests. Six older frames are retained as a separate baseline.</p>
+<p>These 127 appearances precede head calibration. The ${frames} frames on build <code>${record.commit.slice(0,8)}</code> include 39 roster views, 80 paired size and lighting views, 8 formation views, 12 wyvern transitions and 14 saddle tests. Six earlier wyvern frames and a separate two-build goblin study provide comparisons.</p>
 <nav>${links.map(x=>sheet(...x)).join('')}</nav>
 <h2>What the pictures show</h2>
-<p>Game Capture recorded the local game renderer at 1920 × 1080. The roster uses the controlled J rig at 94% with matched daylight and night lighting. The 2× views enlarge capture pixels. The test changes lighting only, with no night combat penalties.</p>
-<p>The native rig retains changing equipment and wing poses. The study deliberately fixes some heads, armour and wing silhouettes for comparison. Player trials share one infantry portrait. Natural rolls can change the gear between tests. A tall crest, a weapon tip or grass may cross a silhouette in dense formations.</p>
+<p>Game Capture recorded the local game renderer at 1920 × 1080. Each size comparison follows the same actor. The client draws the unit at the 94% field scale, then doubles the sprite layers and base for detail, moving the bars out of the way. The field atlas also offers pixel zoom on the first run. Night views change ambient lighting without applying combat penalties.</p>
+<p>Regular play keeps the character's equipment, injury layers and wing poses. The J study fixes some heads, armour and wing silhouettes for comparison. Its eyes and low tails appear in controlled encounters. The six mount trials share one infantry portrait. Gear can differ across runs. A tall crest, a weapon tip or grass may cross a silhouette in dense formations.</p>
 <h2>Eyes and visors</h2>
-<p>Each sheet pairs day and night details from the same run. Check the far eye, helmet opening and weapon position together. Iron visors, beaks and shadows affect the visible aperture.</p><div class="rows">${cols.join('')}</div>
+<p>These sheets pair daylight and night details from the same run. Iron visors and deep shadows make an exact three-quarter measurement unreliable. Inspect the <a href="optical/index.html#007">orc and wyvern</a>, <a href="optical/index.html#040">bat rider</a>, <a href="optical/index.html#020">wild wyvern</a> and <a href="optical/index.html#072">royal gryphon</a> at double size. The <a href="goblins/index.html">goblin comparison</a> shows actual equipment and the original game heads as controls.</p><div class="rows">${cols.join('')}</div>
+<p>For comparison, these are details of the source illustrations before game scaling. <a href="masters/special.png">Named units</a> · <a href="masters/people-1.png">People I</a> · <a href="masters/people-2.png">People II</a> · <a href="masters/mounts.png">Mounts</a> · <a href="masters/beasts.png">Beasts</a></p>
 <h2>Six neighbours</h2><a href="07-cluster.png"><img src="07-cluster.png" alt="Four groups of seven units in adjacent hexes"></a>
 <h2>Capture records</h2>
 <p>The current build passed ${checks.toLocaleString('en-US')} checks in the runs below. Repeated pictures, blank frames, changing actors and mixed builds fail the archive checks. Individual links open the original test reports.</p>
 <div class="scroll"><table><thead><tr><th>Run</th><th>Build</th><th>Frames</th><th>Checks</th></tr></thead><tbody>${rows.join('')}</tbody></table></div>
 <p><a href="provenance.json">Source verification</a> · <a href="overhead.json">Overhead measurements</a> · <a href="cluster/measurements.json">Formation geometry</a> · <a href="review.json">Audit summary</a></p>
 </body></html>`;
+fs.writeFileSync(output('review.json'),JSON.stringify(record,null,2)+'\n');
 for(const m of html.matchAll(/(?:src|href)="([^"]+)"/g))assert(fs.statSync(output(m[1].split('#')[0])).size>0,m[1]);
 fs.writeFileSync(output('review.html'),html,'utf8');
-fs.writeFileSync(output('review.json'),JSON.stringify(record,null,2)+'\n');
+// Link the selected actor directly to its separate in-engine close-up.
+const atlas=output('index.html'),source=read(atlas).toString('utf8');
+if(!source.includes('id="engineDouble"')){
+  const linked=source.replace('<div id="id"></div>','<a id="engineDouble" href="optical/index.html">View in-game 2× ↗</a><div id="id"></div>')
+    .replace("byId('id').textContent=u.key;", "byId('id').textContent=u.key;byId('engineDouble').href='optical/index.html#'+u.id;");
+  assert(linked.includes('id="engineDouble"')&&linked.includes("optical/index.html#'+u.id"));
+  fs.writeFileSync(atlas,linked,'utf8');
+}
 console.log('Verified',record.commit,checks,frames,'current frames,',record.previous,'older frames');
