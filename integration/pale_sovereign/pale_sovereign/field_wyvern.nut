@@ -106,6 +106,15 @@ FV.applyActor=function(a,animate=false,dirty=true)
         w.Air=air;
         changed=true;
     }
+    if(w.Mount!="" && "JuvenileTack" in FV && FV.JuvenileTack.study(a))
+    {
+        // A repaired piece may become visible well after initial registration.
+        local vis=FV.getVis(a);
+        if(vis!=null && "pale_mount_front" in vis.TargetOffsets)
+            foreach(id in ["pale_mount_armor_back","pale_mount_armor_front"])
+                if(activeBrush(a,id)!="")vis.TargetOffsets[id] <- clone vis.TargetOffsets.pale_mount_front;
+        changed=true;
+    }
     if(changed && dirty)a.setDirty(true);
     return true;
 };
