@@ -41,7 +41,7 @@ H.apply <- function( _actor, _index, _zoom = 1.0, _useItems = false, _cameraX = 
     foreach (id in row.Slots)
     {
         local item = _useItems && (id=="arms_icon" || id=="shield_icon");
-        local name = prefix + id + (_useItems && _index<6 ? "_free" : (_control && _index<6 ? "_control" : ""));
+        local name = prefix + id + (_useItems && _index<6 ? "_free" : (_control && _index<=6 ? "_control" : ""));
         if (item)
         {
             if (!_actor.hasSprite(id) || !_actor.getSprite(id).HasBrush)
@@ -84,7 +84,8 @@ H.apply <- function( _actor, _index, _zoom = 1.0, _useItems = false, _cameraX = 
         spr.Color = white;
         spr.Saturation = 1.0;
         spr.Scale = this.Scale * _zoom;
-        local x = row.X, y = row.Y;
+        local x = _control ? row.OldX : row.X;
+        local y = _control ? row.OldY : row.Y;
         if (slot.Item)
         {
             local shield = id=="shield_icon";
@@ -124,8 +125,8 @@ FV.applyActor = function( _actor, _animate = false, _setDirty = true )
 H.Rigs <- {};
 H.Seats <- {
     knight_warhorse = {Index=1,X=-19,Y=25},
-    royal_gryphon = {Index=3,X=-8,Y=52},
-    wyvern_tamed = {Index=4,X=-12,Y=41}
+    royal_gryphon = {Index=3,X=-19,Y=53},
+    wyvern_tamed = {Index=4,X=-19,Y=43}
 };
 H.rider <- function(a, zoom = 1.0, ox = 0, oy = 0, useJ = false)
 {

@@ -40,7 +40,7 @@ async function resized(i, src, rect, box) {
     .toBuffer();
   return displayPass(raw, i, daylight).graded;
 }
-function getMask(w, h, d) {
+function getMask(w, h, d, sx = 1, sy = 1) {
   const mask = new Uint8Array(w * h);
   if (d === "*") return mask.fill(1);
   // Point containment only, no generated line work or replacement pixels.
@@ -48,7 +48,7 @@ function getMask(w, h, d) {
     shape = new Path2D(d);
   for (let y = 0; y < h; y++)
     for (let x = 0; x < w; x++)
-      if (query.isPointInPath(shape, x * 2 + 1, y * 2 + 1, "evenodd")) mask[y * w + x] = 1;
+      if (query.isPointInPath(shape, (x * 2 + 1)*sx, (y * 2 + 1)*sy, "evenodd")) mask[y * w + x] = 1;
   return mask;
 }
 function inflate(mask, w, h, r = 1) {

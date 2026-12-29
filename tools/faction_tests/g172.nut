@@ -75,6 +75,18 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
             dummy.Variant <- 0;
             local function shoot(ts)
             {
+                // Session-local display flags only. Do not save the player's options.
+                local view = ::Settings.getTempGameplaySettings();
+                view.HighlightBlockedTiles = false;
+                view.HideTrees = false;
+                ::Tactical.setBlockedTileHighlightsVisibility(false);
+                try
+                {
+                    local ob = ts.m.TacticalScreen.getTopbarOptionsModule();
+                    ob.setToggleHighlightBlockedTilesListenerButtonState(false);
+                    ob.setToggleTreesButtonState(true);
+                }
+                catch (ignored) {}
                 local c = T.newChecker(), cam = ::Tactical.getCamera();
                 local ar = stage(c), x = ar.X, y = ar.Y;
                 local now = ::World.getTime();
@@ -86,19 +98,54 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                 if (night) c.eq(now.TimeOfDay,::Const.World.TimeOfDay.Night,"night period");
                 T.logPair("field_light",{scene=scene,terrain=props.TerrainTemplate,hour=now.Hours,
                     minute=now.Minutes,daytime=now.IsDaytime,period=now.TimeOfDay,light=lighting.Color,
-                    saturation=lighting.Saturation,night=F.isNightBattle(),scenery=ar.Scenery});
+                    saturation=lighting.Saturation,night=F.isNightBattle(),scenery=ar.Scenery,
+                    hideTrees=view.HideTrees,blocked=view.HighlightBlockedTiles});
                 local ids = [null,"knight",null,"noble_gryphon_knight","orc_wyvern_rider",null,
                     "wild_giant_spider","noble_citadel_marshal_boss"];
                 local mounts = [null,"knight_warhorse",null,"royal_gryphon","wyvern_tamed",null,"none","none"];
                 local roster = [1,3,4,7,6], cols = [-4,0,4,-2,2];
-                local pages = ["normal","control","detail"];
-                if (scene=="plains") pages.extend(["mirror","equip"]);
+                local pages = ["normal"];
+                if (scene=="plains") pages.push("grid");
+                pages.extend(["control","detail"]);
+                if (scene=="plains") pages.extend(["mirror","equip","adjacent"]);
                 local start = pages.len();
                 pages.extend(["double_02_04","double_05_08","double_07"]);
                 local actors = [], controls = {}, render = null;
+                local marked = {};
+                local function clearGrid()
+                {
+                    foreach (key,tile in marked) tile.clear(::Const.Tactical.DetailFlag.SpecialOverlay);
+                    marked.clear();
+                }
+                local function markGrid()
+                {
+                    if (!::doesBrushExist("zone_selection_overlay")) throw "native hex brush missing";
+                    foreach (j,a in actors)
+                    {
+                        local t = a.getTile(), neighbours = 0;
+                        for (local d=0; d<6; ++d)
+                        {
+                            if (!t.hasNextTile(d)) continue;
+                            local n = t.getNextTile(d);
+                            // The native tile detail survives cursor changes until explicitly cleared.
+                            if (!(n.ID in marked))
+                            {
+                                n.spawnDetail("zone_selection_overlay",::Const.Tactical.DetailFlag.SpecialOverlay,false,true);
+                                marked[n.ID] <- n;
+                            }
+                            ++neighbours;
+                            T.logPair("field_hex",{page="grid",slot=roster[j],direction=d,
+                                center=t.ID,centerX=t.Pos.X,centerY=t.Pos.Y,neighbor=n.ID,
+                                x=n.Pos.X,y=n.Pos.Y,dx=n.Pos.X-t.Pos.X,dy=n.Pos.Y-t.Pos.Y,
+                                col=n.SquareCoords.X,row=n.SquareCoords.Y,level=n.Level});
+                        }
+                        c.eq(neighbours,6,"full hex ring "+roster[j]);
+                    }
+                }
                 F.Visuals.isBobAllowed = function() { return false; };
                 local function finish()
                 {
+                    clearGrid();
                     T.finishCase(1720,"test_1720_study_j_field",c);
                     render = null;
                     T.CombatLockEnd = false;
@@ -134,7 +181,7 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                     if (i<4) items.equip(::new("scripts/items/shields/heater_shield"));
                     a.getSkills().update();
                 }
-                local function inspect(a,i,page,zoom,cx)
+                local function inspect(a,i,page,zoom,col,row)
                 {
                     local swap = page=="equip" && i<6, fields = "", count = 0, seen = {};
                     foreach (id in H.slots(i))
@@ -145,7 +192,7 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                         local spr = a.getSprite(id);
                         if (!c.ok(spr.Visible && spr.HasBrush,ids[i]+" hidden "+id)) continue;
                         local name = spr.getBrush().Name;
-                        c.eq(name.find("_control")!=null,page=="control" && i<6,"colour comparison "+id);
+                        c.eq(name.find("_control")!=null,page=="control" && i<=6,"colour comparison "+id);
                         local hand = id=="arms_icon" || id=="shield_icon";
                         c.eq(name.find("j7_")==0,!(swap && hand),ids[i]+" brush "+id+" "+name);
                         c.approx(spr.Scale,0.94*zoom,0.001,ids[i]+" study scale "+id);
@@ -168,7 +215,11 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                     }
                     local baseSprite = a.getSprite("socket"), off = a.getSpriteOffset("socket");
 
-                    local cy = page=="normal" ? 0 : 208;
+                    local tile = a.getTile();
+                    c.eq(tile.SquareCoords.X,col,"actual column "+ids[i]);
+                    c.eq(tile.SquareCoords.Y,row,"actual row "+ids[i]);
+                    local cx = zoom==1.0 ? 0 : (i==6?339:(i==1 || i==4?-325:325));
+                    local cy = (page=="normal" || page=="grid" || page=="adjacent") ? 0 : 208;
                     c.ok(baseSprite.HasBrush && baseSprite.Visible,ids[i]+" socket");
                     c.eq(baseSprite.getBrush().Name,"bust_base_"+H.SocketBrush[i],ids[i]+" base brush");
                     c.approx(baseSprite.Scale,H.SocketScale[i]*zoom,0.001,ids[i]+" base scale");
@@ -185,6 +236,7 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                     local penalty = a.getSkills().hasSkill("special.night");
                     if (i==1) c.eq(penalty,night,"knight night effect");
                     T.logPair("field_art",{page=page,penalty=penalty,slot=i,id=ids[i],mount=mounts[i],layers=count,zoom=zoom,parts=fields,
+                        col=tile.SquareCoords.X,row=tile.SquareCoords.Y,worldX=tile.Pos.X,worldY=tile.Pos.Y,tile=tile.ID,
                         socket=baseSprite.getBrush().Name,socketScale=baseSprite.Scale,socketX=off.X,socketY=off.Y});
                 }
                 render = function(p)
@@ -193,7 +245,10 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                     {
                         if (p==pages.len()) { finish(); return; }
                         local page = pages[p];
-                        local focus = ::Tactical.getTileSquare(x,p==0?y:y+3);
+                        clearGrid();
+                        local adjacent = page=="adjacent";
+                        local atTile = page=="normal" || page=="grid" || adjacent;
+                        local focus = ::Tactical.getTileSquare(x,atTile?y:y+3);
                         local first = 0;
                         local zoom = 1.0;
                         local count = roster.len();
@@ -202,19 +257,20 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                             first = 2*(p-start);
                             zoom = 2.0;
                             count = ::Math.min(2,roster.len()-first);
+                        }
+                        if (adjacent || p>=start)
+                        {
                             foreach (a in actors) { H.release(a); if (M.isMounted(a)) M.detach(a); T.despawnUnit(a); }
                             actors.clear();
                         }
-                        local offsets = [];
+                        local positions = [];
                         for (local j=0; j<count; ++j)
                         {
                             local i = roster[first+j];
-                            if (p==0 || p>=start)
-                            {
-                                local px = x+(p>=start?(count==1?-3:2*j-1):cols[j]);
-                                local py = y+(p>=start?0:(j<3?2:-2));
-                                actors.push(spawn(i,px,py));
-                            }
+                            local px = x+(adjacent?j-2:(p>=start?(count==1?-3:2*j-1):cols[j]));
+                            local py = y+(adjacent || p>=start?0:(j<3?2:-2));
+                            positions.push({X=px,Y=py});
+                            if (p==0 || adjacent || p>=start) actors.push(spawn(i,px,py));
                             local a = actors[j];
                             H.release(a);
                             a.setFaction(page=="mirror"?enemy:friendly);
@@ -229,11 +285,11 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                             else if (i==1) M.Visuals.refreshActor(a);
                             T.ensureVisible(a,a.getTile());
                             local ox = p>=start?(count==1?339:(j==0?-325:325)):0;
-                            local oy = p==0?0:208;
-                            offsets.push(ox);
+                            local oy = atTile?0:208;
                             H.apply(a,i,zoom,page=="equip" && i<6,ox,oy,page=="control");
                             c.eq(a.isAlliedWithPlayer(),page!="mirror","facing "+ids[i]);
                         }
+                        if (page=="grid") markGrid();
                         T.lightArena();
                         if (p==0) cam.zoomTo(1.03,2.0);
                         cam.setPos(focus.Pos);
@@ -243,7 +299,11 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                             {
                                 c.eq(actors.len(),count,"complete page "+page);
                                 c.eq(zoom,p>=start?2.0:1.0,"capture scale "+page);
-                                foreach (j,a in actors) inspect(a,roster[first+j],page,zoom,offsets[j]);
+                                foreach (j,a in actors)
+                                {
+                                    inspect(a,roster[first+j],page,zoom,positions[j].X,positions[j].Y);
+                                    if (adjacent && j>0) c.eq(a.getTile().getDistanceTo(actors[j-1].getTile()),1,"adjacent pair "+j);
+                                }
                                 cam.setPos(focus.Pos);
                                 T.logPair("screen_capture",{page=page});
                                 ::Time.scheduleEvent(::TimeUnit.Real,2450,render,p+1);

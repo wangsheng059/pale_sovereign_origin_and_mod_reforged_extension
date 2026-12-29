@@ -146,9 +146,13 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
             dummy.Variant <- 0;
             T.startFlatCombat(world,"FH_Check_173",[dummy],function(ts)
             {
+                local view=::Settings.getTempGameplaySettings();
+                view.HighlightBlockedTiles=false;
+                view.HideTrees=false;
+                ::Tactical.setBlockedTileHighlightsVisibility(false);
                 local ar=T.prepareFlatArena(16,15), x=ar.X+8, y=ar.Y+7;
                 local cam=::Tactical.getCamera(),render=null;
-                local pages=["original","normal","detail","double_01_02","double_03_04","double_05_06","double_07_08"];
+                local pages=["original","native94","normal","grid","detail","double_01_02","double_03_04","double_05_06","double_07_08"];
                 F.Visuals.isBobAllowed=function(){return false;};
                 local function finish()
                 {
@@ -221,26 +225,26 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                         local ctrl=original[i], d=rows[i];
                         profile=d.Profile;
                         dx=d.DX; dy=d.DY;
-                        c.eq(profile,i==0 || i==1?1:i==2?3:i==3?4:-1,"profile "+label);
+                        c.eq(profile,p==1?-1:(i==0 || i==1?1:i==2?3:i==3?4:-1),"profile "+label);
                         c.eq(head,ctrl.Head,"native head "+label);
                         c.eq(gear,ctrl.Armor,"native armor "+label);
                         c.eq(brush(a,"body"),ctrl.Body,"native body "+label);
                         c.eq(brush(a,"arms_icon"),ctrl.Weapon,"native weapon "+label);
                         c.eq(brush(a,"shield_icon"),ctrl.Shield,"native shield "+label);
                         c.approx(body.Scale,ctrl.Scale*0.94*zoom,0.002,"native body ratio "+label);
-                        c.approx(fixed,(i<4?J.SocketScale[profile]:ctrl.Socket)*zoom,0.002,"pedestal ratio "+label);
-                        if (i<4)
+                        c.approx(fixed,(profile>=0?J.SocketScale[profile]:ctrl.Socket)*zoom,0.002,"pedestal ratio "+label);
+                        if (profile>=0)
                         {
                             local prefix="j7_0"+(profile+1)+"_seat_";
                             c.ok(front.find(prefix)==0 && back.find(prefix)==0,"J mount only "+label);
                         }
                         else
                         {
-                            c.eq(front,ctrl.Front,"native undead front "+label);
-                            c.eq(back,ctrl.Back,"native undead back "+label);
+                            c.eq(front,ctrl.Front,"native mount front "+label);
+                            c.eq(back,ctrl.Back,"native mount back "+label);
                         }
-                        if (p==1) candidate.push({Body=body.Scale,X=d.X,Y=d.Y,Front=front,Back=back});
-                        if (p>=3)
+                        if (p==2) candidate.push({Body=body.Scale,X=d.X,Y=d.Y,Front=front,Back=back});
+                        if (p>=5)
                         {
                             c.approx(body.Scale,candidate[i].Body*2.0,0.002,"double scale "+label);
                             c.eq(front,candidate[i].Front,"double front "+label);
@@ -253,18 +257,35 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                         shield=brush(a,"shield_icon"),front=front,back=back,saddle=brush(a,"pale_mount_saddle"),
                         bodyScale=body.Scale,socketScale=fixed,x=anchor.X,y=anchor.Y,dx=dx,dy=dy});
                 }
+                local highlights={};
                 render=function(p)
                 {
                     try
                     {
                         if (p>=pages.len()) {finish();return;}
+                        foreach (id,t in highlights) t.clear(::Const.Tactical.DetailFlag.SpecialOverlay);
+                        highlights.clear();
+                        if (pages[p]=="grid")
+                        {
+                            foreach(a in actors)
+                            {
+                                local t=a.getTile();
+                                for(local d=0;d<6;d++)
+                                {
+                                    local n=t.getNextTile(d);
+                                    if(n.ID in highlights) continue;
+                                    n.spawnDetail("zone_selection_overlay",::Const.Tactical.DetailFlag.SpecialOverlay,false,true);
+                                    highlights[n.ID] <- n;
+                                }
+                            }
+                        }
                         local first=0;
                         local count=8;
                         local zoom=1.0;
-                        local focus=::Tactical.getTileSquare(x,p>=2?y+3:y);
-                        if (p>=3)
+                        local focus=::Tactical.getTileSquare(x,p>=4?y+3:y);
+                        if (p>=5)
                         {
-                            first=2*(p-3);
+                            first=2*(p-5);
                             count=2;
                             zoom=2.0;
                             foreach(i,a in actors)
@@ -288,9 +309,9 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                                     for(local j=0;j<count;++j)
                                     {
                                         local i=first+j;
-                                        local ox=p>=3?(j==0?-325:325):0;
-                                        local oy=p>=2?208:0;
-                                        rows[i]=J.rider(actors[i],zoom,ox,oy,i<4);
+                                        local ox=p>=5?(j==0?-325:325):0;
+                                        local oy=p>=4?208:0;
+                                        rows[i]=J.rider(actors[i],zoom,ox,oy,p>1 && i<4);
                                     }
                                 }
                                 cam.setPos(focus.Pos);

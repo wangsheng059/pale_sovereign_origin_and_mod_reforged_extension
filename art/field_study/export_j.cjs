@@ -53,50 +53,54 @@ async function run(row){
   const i=+row.id-1, prefix="j7_"+row.id+"_", dir=path.join(temp,row.id);
   fs.mkdirSync(dir,{recursive:true});
   [light.exposure[i],light.riderGain[i]]=book.exposure[i];
-  const {sheet,rect,box}=row.J, [x,y,W,H]=rect, w=2*W,h=2*H;
-  const control=await prepare(i,load(sheet),box,w,h);
+  // Keep the seat baseline constant when the wings fold and the tail curls in.
+  const compact={3:[-75,-84,150,158],4:[-74,-94,148,171],6:[-76,-69,154,134]};
+  const {sheet,rect:oldRect,box}=row.J, [cx,cy,cw,ch]=oldRect;
+  const rect=compact[i]||oldRect, [x,y,W,H]=rect, w=2*W,h=2*H;
+  const folded=i===3||i===4;
+  const control=await prepare(i,load(sheet),box,2*cw,2*ch);
   assert.equal(sha(control),row.J.hash,"Changed J master: "+sheet);
-  const revised=i===4?load("masters_j_layers/contrast_wyvern.png"):null;
-  const bytes=revised?await prepare(i,revised,await crop(revised,i,false),w,h):control;
+  const revised=folded?load("masters_j_layers/compact"+i+".png"):null;
+  const bytes=revised?await prepare(i,revised,await crop(revised,i,false),w,h):
+    (i===6?await prepare(i,load(sheet),box,w,h):control);
   const hash=sha(bytes);
   if(revised)fs.writeFileSync(path.join(dir,"prior.png"),control);
   const master=decode(bytes).data;
-  async function variant(key) {
-    const b=load("masters_j_layers/"+(i===4?"contrast_":"")+key+i+".png");
-    return decode(await prepare(i,b,await crop(b,i,false),w,h)).data;
+  async function variant(key, prior=false) {
+    const b=load("masters_j_layers/"+(folded&&!prior?"fold_":"")+key+i+".png");
+    return decode(await prepare(i,b,await crop(b,i,false),prior?2*cw:w,prior?2*ch:h)).data;
   }
   const bare=i<6?await variant("bare"):null;
   const off=(i===1||i===3)?await variant("off"):null;
-  const masks=Object.fromEntries(cuts[i].map(([id,d])=>[id,getMask(w,h,d)]));
+  const masks=Object.fromEntries((folded?cuts.compact[i]:cuts[i]).map(([id,d])=>
+    [id,getMask(w,h,d,i===6?cw/W:1,i===6?ch/H:1)]));
   const split=sourceAt(i,masks,bare,off,master,w,h);
-  const old=revised ? sourceAt(i,masks,await variantOriginal(),null,decode(control).data,w,h) : split;
-  async function variantOriginal() {
-    const b=load("masters_j_layers/bare4.png");
-    return decode(await prepare(i,b,await crop(b,i,false),w,h)).data;
-  }
+  const oldMasks=Object.fromEntries(cuts[i].map(([id,d])=>[id,getMask(2*cw,2*ch,d)]));
+  const old=compact[i]?sourceAt(i,oldMasks,folded?await variant("bare",true):null,
+    i===3?await variant("off",true):null,decode(control).data,2*cw,2*ch):split;
   const free=bare?sourceAt(i,Object.fromEntries(Object.entries(masks).filter(([id])=>!id.endsWith("_icon"))),
                            null,null,bare,w,h,true):null;
   const slots={}, mount={};
-  const add=(key,img,top=2*(-y+lift[i]))=>{
+  const add=(key,img,top=2*(-y+lift[i]),left=2*x)=>{
     const buffer=encode(img),name=prefix+key;
     let opaque=0;
     for(let k=3;k<img.data.length;k+=4)opaque+=+(img.data[k]>127);
     assert(opaque>0,"Empty layer: "+name);
-    layers.push({name,buffer,x:2*x,y:top});
+    layers.push({name,buffer,x:left,y:top});
     fs.writeFileSync(path.join(dir,key+".png"),buffer);
     return {name,opaque,sha256:sha(buffer)};
   };
   for (const [id,img] of Object.entries(split.part)){
     const paint=img=>id.startsWith("pale_mount_")?mountLayer(i,img):img;
     slots[id]=add(id,paint(img));
-    if(i<6) slots[id].control=add(id+"_control",old.part[id]).name;
+    if(i<=6) slots[id].control=add(id+"_control",old.part[id],2*(-cy+lift[i]),2*cx).name;
     if(free&&!id.endsWith("_icon")) slots[id].swap=add(id+"_free",paint(free.part[id])).name;
   }
   fs.writeFileSync(path.join(dir,"assembled.png"),encode(split.whole));
   if(free)fs.writeFileSync(path.join(dir,"swap.png"),encode(free.whole));
   if(i<6){
     const seat=seats[i];
-    const b=load("masters_j_layers/"+(i===4?"contrast_":"")+"seat"+i+".png"),bounds=await crop(b,i,false);
+    const b=load("masters_j_layers/"+(folded?"fold_":"")+"seat"+i+".png"),bounds=await crop(b,i,false);
     const height=seat.height*2;
     const p=decode(await prepare(i,b,bounds,w,height));
     const m=Object.fromEntries(seat.cuts.map(([key,d])=>[key,getMask(w,height,d)]));
@@ -108,7 +112,9 @@ async function run(row){
   }
   const dx=Math.round((W-Math.round(0.94*W))/2)+x*0.06;
   const dy=-(H-Math.round(0.94*H))+(-y+lift[i])*0.06;
-  lines[i]="    { X = "+dx.toFixed(2)+", Y = "+dy.toFixed(2)+", Slots = "+JSON.stringify(Object.keys(slots))+" }";
+  const oldX=Math.round((cw-Math.round(0.94*cw))/2)+cx*0.06;
+  const oldY=-(ch-Math.round(0.94*ch))+(-cy+lift[i])*0.06;
+  lines[i]="    { X = "+dx.toFixed(2)+", Y = "+dy.toFixed(2)+", OldX = "+oldX.toFixed(2)+", OldY = "+oldY.toFixed(2)+", Slots = "+JSON.stringify(Object.keys(slots))+" }";
   units.push({id:row.id,i,hash,priorHash:row.J.hash,rect,slots,mount,visible:split.visible,difference:split.difference,opened:split.opened});
   console.log(row.id,Object.keys(slots).length,split.visible,split.difference,split.opened);
 }
