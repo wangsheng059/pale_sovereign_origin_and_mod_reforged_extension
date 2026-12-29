@@ -154,14 +154,14 @@ async function split(group) {
 }
 const unitWidth = 304,
   unitHeight = 202;
-function render(i, k, z, adjusted = false) {
+function render(i, k, z, adjusted = false, replacement = null) {
   const c = createCanvas(unitWidth * z, unitHeight * z),
     g = c.getContext("2d");
   const ref = k === 0,
     lifted = i === 4 && (adjusted || k >= 3),
-    unit = lifted && k === 1 ? all.raised : all[["ref", "a", "b", "c", "d"][k] + i],
+    unit = replacement?.image ?? (lifted && k === 1 ? all.raised : all[["ref", "a", "b", "c", "d"][k] + i]),
     base = all["foot" + i];
-  const [x, y, W, H] = layout[lifted ? "raised" : (ref ? "ref" : "a") + i].rect;
+  const [x, y, W, H] = replacement?.rect ?? layout[lifted ? "raised" : (ref ? "ref" : "a") + i].rect;
   if (unit.width !== W * (k === 4 ? 2 : 1) || unit.height !== H * (k === 4 ? 2 : 1))
     throw Error("Source density mismatch");
   const [sx, sy, sw, sh] = layout["foot" + i].rect;
@@ -425,7 +425,32 @@ async function main() {
   };
   fs.writeFileSync(path.join(review, "proof.json"), JSON.stringify(info, null, 2));
 }
-main().catch((e) => {
-  console.error(e);
-  process.exitCode = 1;
-});
+module.exports = {
+  review,
+  f,
+  all,
+  sampleNames,
+  refs,
+  rows,
+  layout,
+  save,
+  isolate,
+  split,
+  render,
+  loadSprites,
+  ink,
+  brass,
+  sub,
+  paper,
+  fill,
+  label,
+  tile,
+  banner,
+  unitWidth,
+  unitHeight,
+};
+if (require.main === module)
+  main().catch((e) => {
+    console.error(e);
+    process.exitCode = 1;
+  });

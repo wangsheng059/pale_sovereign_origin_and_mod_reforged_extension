@@ -1,0 +1,66 @@
+{
+  "tool": "Built-in ImageGen",
+  "format": "Archived PNG originals, unmodified alpha",
+  "references": "V6.0 c10986b3 installed art and first study c1484553",
+  "artBook": {
+    "file": "Lore & Art Book.pdf",
+    "sha256": "49eb537fbc8e4edb6a2e8904c1be5f7fd22ca0c4625d9279d4b582228c8f51a7",
+    "render": "pdftoppm at 875 px wide for pages 29, 39, 52 and 55 and 990 px wide for page 54"
+  },
+  "stages": [
+    {
+      "folder": "masters_weathered",
+      "inputs": [
+        "masters_smooth/air.png or ground.png",
+        "style.png"
+      ],
+      "use": "Early texture and posture trial"
+    },
+    {
+      "folder": "masters_ink",
+      "inputs": [
+        "masters_weathered/air.png or ground.png",
+        "style.png"
+      ],
+      "use": "Linework trial. The air sheet matches the user-specified image byte for byte."
+    },
+    {
+      "folder": "masters_volume",
+      "air": [
+        "masters_ink/air.png",
+        "pp. 54, 52, 29 and 39"
+      ],
+      "ground": [
+        "masters_ink/ground.png",
+        "pp. 54, 52 and 55"
+      ],
+      "use": "Selected E plates before the light adjustment. See registration.json and weathered.cjs for the final render."
+    }
+  ],
+  "files": [
+    {
+      "name": "masters_weathered/air.png",
+      "sha256": "869b2bd31cd2f88c6cfcf43f5b1dd6b09e0746f50f57d0cd95f136d0b0b1b95e"
+    },
+    {
+      "name": "masters_weathered/ground.png",
+      "sha256": "b79ff52e65cd0e0ca326f39616c9965885f5129ae05948a1ae087bb1dbf2ade4"
+    },
+    {
+      "name": "masters_ink/air.png",
+      "sha256": "7f74efd0f2ed924369780c65219b67bca49b3816c7fcc9f82cca660c2b827877"
+    },
+    {
+      "name": "masters_ink/ground.png",
+      "sha256": "37882ac441bd1b206463d1e60846db5e0f788cb58408efaf386bc2e897ccde1b"
+    },
+    {
+      "name": "masters_volume/air.png",
+      "sha256": "2fece4b5a71d59e1eb4ef35bcc0eca956eb16a9be3d3bfe4a1d4d4d0b20338ee"
+    },
+    {
+      "name": "masters_volume/ground.png",
+      "sha256": "57421872614b32f9b033c32856f0417f0d4a81e62630b460d529149ff58bae84"
+    }
+  ]
+}
