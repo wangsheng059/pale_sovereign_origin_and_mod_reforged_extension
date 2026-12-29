@@ -1,0 +1,14 @@
+{
+  "generator": "imagegen",
+  "prompt": "Create just ONE completely isolated, hand-painted BLUE MAGICAL DEFENSE symbol on a square transparent canvas. This standalone tiny game status icon represents MAGIC RESISTANCE as a protective arcane energy barrier. Not an orb, not a crystal ball, no pedestal, not physical metal or rivets. Take the small icon SHEET in the reference ONLY as a guide for artistic style and thick dark outlined clarity. New design. Silhouette: a broad, compact, upright SIX-SIDED FACETED SHIELD OF PURE DEEP ROYAL BLUE LIGHT, geometric flat wide top edge, angled corners, stout sides that taper into a short clear single central bottom point. Thick black ink edging tracing the simple overall silhouette, a brilliant icy sky-blue beveled, glowing inner energy rim across every edge and a second inset dark sapphire facet, a dark cobalt center. Large VERY SIMPLE white four-pointed diamond sparkle centered on the shield, emissive white core with pale blue edge, taller than wide and occupying more than half of the face. Around each side a second protective crescent arc of vivid electric blue light closely hugging the shape, also clearly edged in dark ink. Absolutely no more detail than this. Strong high contrast. Rich blue, saturated, clearly darker and deeper than an ice crystal. Bold medieval gouache style with hand-painted highlights. Outline approximately 4 percent symbol width in near-black dark navy, broad clean shapes, sparse brush strokes, optimized to be instantly readable at 25 pixels. One icon centered at 80% canvas size with real transparent margin on every side. No reflection, no smoke, no haze, no decorative pieces drifting out, no scenery, no words, no lettering, no other icons, no surrounding background of any kind. Entirely transparent PNG.",
+  "references": [
+    "art/maxi_tooltips/masters_resistance_v41/resistances_4x2.png"
+  ],
+  "original": "exec-37bd5d90-04b4-476c-860d-c2616ee8debe.png",
+  "sha256": "96dc5d2a594b6123cca29cf328d557116c943deddf76fad2715f0b290dc26e57",
+  "size": [
+    1254,
+    1254
+  ],
+  "mode": "RGBA"
+}

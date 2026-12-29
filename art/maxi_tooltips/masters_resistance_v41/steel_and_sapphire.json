@@ -1,0 +1,14 @@
+{
+  "generator": "imagegen",
+  "prompt": "Make just TWO completely separate status icons side by side, as a matching pair for the existing tiny medical and combat status icon style in the supplied image. No other icons. TRANSPARENT PNG. Wide 2:1 rectangular canvas, two equal square cells side-by-side with invisible boundaries. ONE centered graphic in EACH square; generous 9-10 percent clear margin in each cell and a CLEAR DIVIDE of transparent air. Nothing marked in the gap. All shapes stay fully contained. The two icons have identical apparent scale. Left image: a single simple steel-grey medieval SHIELD in FRONT VIEW, convex heater shield with two raised upper corners and a small central peak, curved edges taper into one bottom point. Medium neutral grey broad iron face, center fold/ridge with a lighter left facet, slate charcoal shadow on right, thick lighter silver gray raised rim with just four or five dark rivets. A clean medieval silhouette. A broad white glint on the top left edge. Entire shield in GRAYSCALE. No weapons, no swords, no gold, no crosses, no heraldry, no central motif or extra objects. Right image: the same magical round crystal orb as second icon of the reference. Keep its shape, little three claw bronze pedestal at the bottom and a SINGLE luminous icy-white four pointed star inside the orb, but replace the violet ball with a deep rich royal BLUE magical sphere. Pure sapphire, bright cobalt and midnight blue shadows, one white painted highlight near upper left, no purple fill, no cyan orb and no fireworks. Bold continuous dark, nearly black warm umber outlines as thick as the ones in the supplied picture (approximately 3.8 percent of the symbol width), slightly thickened for legibility at only 26 pixels. Strong hand-painted ink contour, large, clean facets in medieval painted gouache, sparse texture and no wisps. No backing plate, ground, shadow outside silhouette, no grid strokes, no letters or words. Do NOT reproduce any other items from the art reference. Exactly the TWO objects, shield left, blue orb right.",
+  "references": [
+    "art/maxi_tooltips/masters_resistance_v41/resistances_4x2.png"
+  ],
+  "original": "exec-80bced24-97ba-4b99-a2d0-989965f93807.png",
+  "sha256": "4c75142d1b8af7bccdd37c22cee92578ba396039e68b0e2795336ada83b7489b",
+  "size": [
+    1774,
+    887
+  ],
+  "mode": "RGBA"
+}
