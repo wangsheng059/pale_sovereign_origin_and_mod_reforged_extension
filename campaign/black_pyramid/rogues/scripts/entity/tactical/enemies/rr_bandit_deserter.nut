@@ -44,11 +44,6 @@ this.rr_bandit_deserter <- ::inherit("scripts/entity/tactical/human", {
 		// Thematically fits the "iron-willed old soldier" archetype.
 		if (::ReforgedRogues.HasAugmenteds)
 			::ReforgedRogues.tryAddPerk(this, "scripts/skills/perks/perk_bp_aug_doctrine_endurance");
-
-		// Survivor lore: he's walked through fire before. 20% fire resist.
-		// Only meaningful if the player has fire-damage sources (BP, spells, etc.).
-		if (::ReforgedRogues.HasElemental)
-			::ReforgedRogues.tryAddPerk(this, "scripts/skills/perks/perk_elem_fire_affinity");
 	}
 
 	function onAppearanceChanged( _appearance, _setDirty = true )

@@ -198,7 +198,14 @@ mod.queue([">mod_msu",">mod_reforged",">mod_pale_sovereign",">mod_conquest",">mo
         u.getSkills().update();
         c.eq(u.getCurrentProperties().RangedDefense,14,"mounted champion khan");
         c.eq(M.calcMountFatigueMax("war_mammoth","mammoth_iron_spiked_barding",48,false,true),112,"champion mount stamina");
-        c.eq(st.Family.Share,35,"mount share");
+        c.eq(st.Family.Share,40,"war mammoth riding share");
+        foreach (id in M.MammothIDs)
+        {
+            local share=(id=="war_mammoth" || id=="dread_war_mammoth")?40:35;
+            c.eq(M.shareOf("mammoth","normal",id),share,"base share "+id);
+            c.eq(M.shareOf("mammoth","ghost",id),share*0.5,"ghost share "+id);
+            c.eq(M.shareOf("mammoth","spectral",id),30,"spectral cap "+id);
+        }
         c.eq(st.Family.Charge.Ram[3],18,"raw ram");
         c.eq(st.Family.Charge.Ram[4],26,"extended ram");
         c.eq(E.mountSheet(st).Raw[4],E.MountRows.war_mammoth[4]-15,"active plate");

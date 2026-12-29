@@ -56,9 +56,21 @@ this.flamewing_wyvern_shield <- ::inherit("scripts/items/shields/shield", {
         this.addSkill(::new("scripts/skills/actives/knock_back"));
     }
 
+    function setCondition( _a )
+    {
+        local repairState = this.getCondition() > 0;
+        this.shield.setCondition(_a);
+        if (repairState == (this.getCondition() > 0) || !this.isEquipped()) return;
+        local bag = this.getContainer();
+        if (bag == null) return;
+        local owner = bag.getActor();
+        if (owner != null && !::MSU.isNull(owner)) owner.getSkills().update();
+    }
+
     function onUpdateProperties( _properties )
     {
         this.shield.onUpdateProperties(_properties);
+        if (this.getCondition() <= 0) return;
         _properties.IsImmuneToFire = true;
 
         local container = this.getContainer();
@@ -75,6 +87,7 @@ this.flamewing_wyvern_shield <- ::inherit("scripts/items/shields/shield", {
     function onBeforeDamageReceived( _attacker, _skill, _hitInfo, _properties )
     {
         this.shield.onBeforeDamageReceived(_attacker, _skill, _hitInfo, _properties);
+        if (this.getCondition() <= 0) return;
         if (_skill != null)
         {
             local sid = _skill.getID();

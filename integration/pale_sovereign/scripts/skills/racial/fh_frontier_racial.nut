@@ -57,7 +57,7 @@ this.fh_frontier_racial <- ::inherit("scripts/skills/skill",{
             p.IsImmuneToStun=true;
             if (a.getHitpointsPct()<0.5) {p.Initiative+=15;p.MeleeDamageMult*=1.2;}
         }
-        if (r=="orc_scarhide") p.InjuryThresholdMult*=1.25;
+        if (r=="orc_scarhide") p.ThresholdToReceiveInjuryMult*=1.25;
         if (r=="orc_ironscar_berserk" && this.m.Ire>0) p.MeleeDamageMult*=1.0+0.05*this.m.Ire;
         if (r=="orc_mirefang_lord") p.IsImmuneToPoison=true;
     }

@@ -46,7 +46,6 @@ try {
 // Mod detection flags — populated in the queued hook below.
 // ---------------------------------------------------------------------------
 ::ReforgedRogues.HasAugmenteds <- false;
-::ReforgedRogues.HasElemental  <- false;
 ::ReforgedRogues.HasHardened   <- false;
 
 // ---------------------------------------------------------------------------
@@ -276,11 +275,9 @@ try {
 ::ReforgedRogues.HooksMod.queue([">mod_reforged", ">mod_hardened"], function() {
 	local rt = ::getroottable();
 	::ReforgedRogues.HasAugmenteds = ("BP_Augmenteds_rf" in rt);
-	::ReforgedRogues.HasElemental  = ("Elemental" in rt);
 	::ReforgedRogues.HasHardened   = ("Hardened" in rt);
 
 	if (::ReforgedRogues.HasAugmenteds) ::logInfo("[Reforged Rogues] BP Augmenteds detected — integrating perks.");
-	if (::ReforgedRogues.HasElemental)  ::logInfo("[Reforged Rogues] Black Pyramid (Elemental) detected — integrating perks.");
 	::logInfo("[Reforged Rogues] Hardened " + (::ReforgedRogues.HasHardened ? "detected" : "NOT present — running on Reforged + Augmenteds"));
 
 	::include("mod_reforged_rogues/name_lists");

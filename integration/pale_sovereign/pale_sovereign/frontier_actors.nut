@@ -35,7 +35,7 @@ foreach (key,v in F.FrontierSpecies)
     local beast=v[11]=="tundra_mammoth" || v[11]=="rock_unhold" || v[11]=="bog_unhold", orc=v[2]=="Orcs";
     local ts=v[7], figure=orc?"figure_orc_04":v[2]=="Barbarians"?"figure_barbarian_01":"figure_unhold_01";
     local path="scripts/entity/tactical/"+(key=="barbarian_wolf_marauder"?"humans/":"enemies/")+key;
-    FC.registerEntity(v[0],v[1],v[1],beast?"unhold_01_orientation":orc?"orc_01_orientation":"barbarian_01_orientation",::Const.FactionType[v[2]],
+    FC.registerEntity(v[0],v[1],v[1],beast?"unhold_01_orientation":orc?"orc_01_orientation":"wildman_01_orientation",::Const.FactionType[v[2]],
         { Unit={ID="Unit.FH."+v[0],Troop=v[0],Figure=figure},Strength=v[3],Cost=v[4],StartingResourceMin=v[5],Row=key=="orc_crimson_chanter" || key=="wildman_skald"?2:1,
           Script=path,Variant=1,NameList=null,TitleList=null },
         { XP=v[6],ActionPoints=ts[8],Hitpoints=ts[0],Stamina=ts[1],Bravery=ts[2],Initiative=ts[3],MeleeSkill=ts[4],RangedSkill=ts[5],
