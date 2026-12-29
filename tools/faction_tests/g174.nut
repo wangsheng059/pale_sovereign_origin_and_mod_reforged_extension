@@ -4,18 +4,58 @@ local batches = []; // J_ALL_BATCHES
 local explicitJ = false; // J_ALL_EXPLICIT
 local keepEnemy = false; // J_ALL_ENEMY
 local doubles = false; // J_ALL_DOUBLE
+local compareLight = false; // J_ALL_LIGHTING
 local mod = ::Hooks.register("z_tmp_cavalry_test_g174", "1.0.0", "Study J full roster");
 mod.hook("scripts/states/world_state", function(q)
 {
     q.autosave = @(__original) function() {};
     q.saveCampaign = @(__original) function(...) {};
 });
+// The comparison reuses one live battle. It changes only the two weather
+// uniforms. The clock, night penalties and actor properties stay untouched.
+local function ambient(period)
+{
+    local weather=::Tactical.getWeather();
+    weather.setAmbientLightingColor(::createColor(::Const.Tactical.AmbientLightingColor.Time[period]));
+    weather.setAmbientLightingSaturation(::Const.Tactical.AmbientLightingSaturation.Time[period]);
+}
+if (compareLight)
+{
+    mod.hook("scripts/entity/tactical/tactical_entity_manager",function(q)
+    {
+        q.setupAmbience = @(__original) function(_worldTile)
+        {
+            ambient(::World.getTime().TimeOfDay);
+        };
+    });
+}
 mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", ">mod_stronghold"], function()
 {
     ::Hooks.registerJS("ui/mods/z_tmp_cavalry_fast_ui.js");
     ::include("cavalry_tests/common");
     if (explicitJ) ::include("pale_sovereign/field_j_all");
     local T=::CavTest, S=::PaleSovereign, M=S.Mounts, V=M.Visuals, F=S.Flight, H=S.FH;
+    local function stage()
+    {
+        if (!compareLight) return T.prepareFlatArena(16,15);
+        // Park campaign actors and clear foreground props around the subjects.
+        // Keep the map's original grass terrain and surrounding scenery as in g172.
+        local margin=T.Margin;
+        T.Margin=0;
+        local center=T.prepareFlatArena(1,1);
+        T.Margin=margin;
+        for (local dx=-6; dx<=6; ++dx)
+            for (local dy=doubles?-7:-4; dy<=4; ++dy)
+            {
+                local tile=::Tactical.getTileSquare(center.X+dx,center.Y+dy);
+                T.clearTile(tile);
+                tile.Level=0;
+            }
+        T.Arena={X=center.X-8,Y=center.Y-7,W=16,H=15};
+        T.revealArena(center.X,center.Y,13);
+        T.lightArena();
+        return T.Arena;
+    }
     T.registerGroup(mod,"g174",{
         Title="Study J roster and neighbours", Kind="world", Scenario="scenario.pale_sovereign",
         Seed="CAVTESTG15", Affixes=false,
@@ -31,15 +71,18 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                 local view=::Settings.getTempGameplaySettings();
                 view.HighlightBlockedTiles=false;
                 ::Tactical.setBlockedTileHighlightsVisibility(false);
-                local ar=T.prepareFlatArena(16,15), x=ar.X+8, y=ar.Y+7;
+                local ar=stage(), x=ar.X+8, y=ar.Y+7;
                 local cam=::Tactical.getCamera(), focus=::Tactical.getTileSquare(x,y);
                 local c=T.newChecker(), actors=[], shots=[], render=null, closed=false;
+                local worldPeriod=::World.getTime().TimeOfDay;
+                if (compareLight) c.ok(::World.getTime().IsDaytime,"daylight baseline");
                 F.Visuals.isBobAllowed=function(){return false;};
 
                 local function finish()
                 {
                     if (closed) return;
                     closed=true;
+                    if (compareLight) ambient(worldPeriod);
                     T.finishCase(1740,"test_1740_full_roster",c);
                     render=null;
                     T.CombatLockEnd=false;
@@ -193,6 +236,23 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                     requireOK(a!=null && !::MSU.isNull(a) && a.isAlive() && !a.isDying() && a.isPlacedOnMap(),"actor "+r.key);
                     local tile=a.getTile(), key=r.key, page=shot.Name, mid=mounted(a);
                     c.eq(a.getID(),u.ID,"same actor "+key);
+                    if (compareLight)
+                    {
+                        local gear=a.getItems(), state=M.getState(a);
+                        local equipped={};
+                        foreach (slot in ["Mainhand","Offhand","Head","Body"])
+                        {
+                            local item=gear==null?null:gear.getItemAtSlot(::Const.ItemSlot[slot]);
+                            equipped[slot] <- item==null || item==-1?"none":item.getID();
+                        }
+                        equipped.Barding <- mid=="none" || state.Record.Armor==null?"none":state.Record.Armor;
+                        equipped.NightEffect <- a.getSkills().hasSkill("special.night");
+                        if (shot.Mode=="normal") u.Equipment <- clone equipped;
+                        else foreach (slot,value in equipped) c.eq(value,u.Equipment[slot],"equipment "+slot+" "+key);
+                        equipped.page <- page;
+                        equipped.key <- key;
+                        T.logPair("field_loadout",equipped);
+                    }
                     c.eq(tile.SquareCoords.X,u.Col,"column "+key);
                     c.eq(tile.SquareCoords.Y,u.Row,"row "+key);
                     c.eq(mid,r.mount==""?"none":r.mount,"live mount "+key);
@@ -248,9 +308,33 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                     T.logPair("field_pose",summary);
                     c.ok(layers.len()>1,"visible layers "+key);
                     c.ok(out.socket!="none","pedestal "+key);
-                    if (shot.Mode=="normal") u.Before=out;
+                    if (shot.Mode=="normal")
+                    {
+                        u.Before=out;
+                        u.Sprites <- layers;
+                    }
                     else
                     {
+                        if (shot.Mode=="night")
+                        {
+                            c.eq(tile.ID,u.Before.tile,"same lighting tile "+key);
+                            c.eq(out.screenX,u.Before.screenX,"same lighting x "+key);
+                            c.eq(out.screenY,u.Before.screenY,"same lighting y "+key);
+                        }
+                        if (compareLight && shot.Zoom==1)
+                        {
+                            c.eq(layers.len(),u.Sprites.len(),"layer count "+key);
+                            foreach (s in u.Sprites)
+                            {
+                                if (!c.ok(s.ID in visible,"retained "+s.ID+" "+key)) continue;
+                                local now=visible[s.ID];
+                                c.eq(now.Brush,s.Brush,"brush "+s.ID+" "+key);
+                                c.eq(now.Flip,s.Flip,"facing "+s.ID+" "+key);
+                                c.approx(now.Scale,s.Scale,0.003,"layer scale "+s.ID+" "+key);
+                                c.approx(now.X,s.X,0.1,"layer x "+s.ID+" "+key);
+                                c.approx(now.Y,s.Y,0.1,"layer y "+s.ID+" "+key);
+                            }
+                        }
                         c.eq(mid,u.Before.mount,"unchanged mount "+key);
                         foreach (id in ["body","head","front","back","saddle","weapon","shield","socket"])
                         {
@@ -273,7 +357,7 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                 foreach (b,list in batches)
                 {
                     local count=list.len(), num=b+1, suffix=(num<10?"0":"")+num;
-                    foreach (mode in ["normal","adjacent"])
+                    foreach (mode in (compareLight?["normal","night","adjacent"]:["normal","adjacent"]))
                         shots.push({Name=mode+"_"+suffix,Mode=mode,First=0,Count=count,Zoom=1,Batch=b});
                     if (doubles)
                         for(local i=0;i<count;i+=4)
@@ -299,16 +383,30 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                         }
                         local shot=shots[p], list=batches[shot.Batch];
                         ::Tooltip.hide();
+                        if (compareLight)
+                        {
+                            local nightSample=shot.Mode=="night";
+                            local period=nightSample?::Const.World.TimeOfDay.Night:worldPeriod;
+                            ambient(period);
+                            c.eq(::World.getTime().TimeOfDay,worldPeriod,"unchanged world clock");
+                            c.eq(F.isNightBattle(),false,"no night gameplay effects");
+                            T.logPair("field_light",{page=shot.Name,comparison=true,nightSample=nightSample,
+                                worldPeriod=worldPeriod,period=period,gameplayNight=F.isNightBattle(),
+                                light=::Const.Tactical.AmbientLightingColor.Time[period],
+                                saturation=::Const.Tactical.AmbientLightingSaturation.Time[period]});
+                        }
                         if (shot.Mode=="normal")
                         {
                             removeActors();
                             foreach (i,r in list)
                             {
                                 local px=x+2*(i%5)-4, py=y+(i<5?2:-2);
+                                // Leave an open central aisle under the cursor without moving the mouse.
+                                if (compareLight && px>=x) ++px;
                                 actors.push(spawn(r,px,py));
                             }
                         }
-                        else if (shot.Mode=="adjacent" || shot.First==0)
+                        else if (shot.Mode=="adjacent" || (shot.Mode=="double" && shot.First==0))
                         {
                             // Both destinations use a fresh row so teleports cannot collide.
                             foreach (i,u in actors)
@@ -322,14 +420,15 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                         }
                         if (p==0) cam.zoomTo(1.03,2.0);
                         cam.setPos(focus.Pos);
-                        ::Time.scheduleEvent(::TimeUnit.Real,720,function(_)
+                        local delay=compareLight && shot.Mode=="normal"?1320:720;
+                        ::Time.scheduleEvent(::TimeUnit.Real,delay,function(_)
                         {
                             try
                             {
                                 for (local i=shot.First;i<shot.First+shot.Count;++i)
                                 {
                                     local u=actors[i];
-                                    pose(u);
+                                    if (shot.Mode!="night") pose(u);
                                     if (shot.Zoom==2)
                                     {
                                         // Park the bars off screen, then render the same rig at twice its field scale.

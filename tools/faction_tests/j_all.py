@@ -69,7 +69,7 @@ def plans(args):
         expected = {}
         for n, members in enumerate(section, 1):
             keys = [row["key"] for row in members]
-            for mode in ("normal", "adjacent"):
+            for mode in (("normal", "night", "adjacent") if args.lighting else ("normal", "adjacent")):
                 expected[f"{mode}_{n:02}"] = keys
             if args.double:
                 for i in range(0, len(keys), 4):
@@ -91,6 +91,7 @@ def render(name, section, args):
         "local explicitJ = false; // J_ALL_EXPLICIT": f"local explicitJ = {json.dumps(args.candidate)};",
         "local keepEnemy = false; // J_ALL_ENEMY": f"local keepEnemy = {json.dumps(args.enemy)};",
         "local doubles = false; // J_ALL_DOUBLE": f"local doubles = {json.dumps(args.double)};",
+        "local compareLight = false; // J_ALL_LIGHTING": f"local compareLight = {json.dumps(args.lighting)};",
     }
     for marker, value in changes.items():
         if text.count(marker) != 1:
@@ -111,6 +112,16 @@ def check_evidence(name, expected, old):
     if verdict["rc"] or verdict["capture_errors"] or verdict["captures"] != list(expected):
         raise ValueError(f"Missing or failed captures in {path}")
     poses = [row for row in verdict["pairs"] if row["scenario"] == "field_pose"]
+    if any(page.startswith("night_") for page in expected):
+        lights = [row for row in verdict["pairs"] if row["scenario"] == "field_light"]
+        if [row["page"] for row in lights] != list(expected):
+            raise ValueError(f"Incomplete same-battle lighting checks in {path}")
+        for row in lights:
+            sample = row["page"].startswith("night_")
+            if (row["comparison"] != "true" or row["gameplayNight"] != "false"
+                    or (row["nightSample"] == "true") != sample
+                    or (row["period"] != row["worldPeriod"]) != sample):
+                raise ValueError(f"Unexpected ambient light sample {row}")
     layers = {(row["page"], row["key"]) for row in verdict["pairs"] if row["scenario"] == "field_layers"}
     if len(poses) != sum(map(len, expected.values())):
         raise ValueError(f"Unexpected sample count in {path}")
@@ -147,6 +158,8 @@ def main():
     p.add_argument("--plan", action="store_true", help="Prepare, compile and inspect generated probes only")
     p.add_argument("--candidate", action="store_true", help="Explicitly load pale_sovereign/field_j_all")
     p.add_argument("--double", action="store_true", help="Also capture twice-size groups of four")
+    p.add_argument("--lighting", action="store_true",
+                   help="Compare clear daylight and night lighting on the same field without changing gameplay time")
     p.add_argument("--enemy", action="store_true", help="Retain native enemy allegiance")
     p.add_argument("--batch", choices=["a", "b"])
     p.add_argument("--tag", default="", help="Optional alphanumeric suffix for separate evidence")
