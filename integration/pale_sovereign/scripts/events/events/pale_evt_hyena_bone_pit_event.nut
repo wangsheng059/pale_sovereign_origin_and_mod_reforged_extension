@@ -58,7 +58,7 @@ this.pale_evt_hyena_bone_pit_event <- ::inherit("pale_sovereign/classes/pale_fli
                 {
                     _event.m.Effects=[];
                     if (dead) _event.addAsset("reserve",-1); else _event.takeFood(5);
-                    _event.trainMount(["hyena_bully"],["hyena_bone_jaw","hyena_greedy_feast"],35);
+                    _event.trainMount(["hyena_bully"],["hyena_bone_jaw","hyena_greedy_feast"],50);
                     _event.m.Message="你把骨头裹进厚牛皮里，悬在树梢下。它反复扑咬，直到把绷紧的皮绳咬成两段，才满意地趴了下去。";
                     return "B";
                 }
@@ -71,7 +71,7 @@ this.pale_evt_hyena_bone_pit_event <- ::inherit("pale_sovereign/classes/pale_fli
                     _event.m.Effects=[];
                     _event.addAsset("money",::Math.rand(100,170));
                     _event.addAsset("tools",5);
-                    _event.trainMount([],["hyena_blood_laugh"],25);
+                    _event.trainMount([],["hyena_blood_laugh"],40);
                     _event.m.Message="破护膝下面压着一只钱袋。等你把钱分好，鬣狗嘴里的咯咯声已经引来了半个营地的人。";
                     return "B";
                 }

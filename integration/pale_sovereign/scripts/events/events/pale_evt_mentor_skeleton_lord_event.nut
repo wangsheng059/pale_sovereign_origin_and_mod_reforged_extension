@@ -4,7 +4,7 @@ this.pale_evt_mentor_skeleton_lord_event <- ::inherit("pale_sovereign/classes/pa
     {
         this.m.ID = "event.pale_evt_mentor_skeleton_lord";
         this.m.Title = "骷髅王的旧冠与沉默";
-        this.m.Cooldown = 35.0 * ::World.getTime().SecondsPerDay;
+        this.m.Cooldown = 20.0 * ::World.getTime().SecondsPerDay;
         this.m.Banner = "evt_mentor_skeleton_lord.jpg";
         this.initFlightScreens();
     }
@@ -30,7 +30,7 @@ this.pale_evt_mentor_skeleton_lord_event <- ::inherit("pale_sovereign/classes/pa
                     {
                         local keys=["skel_pole_hand","old_saddle","skel_tight_rein"];
                         if (branch=="necropolis_knight" || branch=="barrow_knight") keys.push("skel_dune_marrow");
-                        ::PaleSovereign.uevtGiveTrait(_event,knight,keys,40);
+                        ::PaleSovereign.uevtGiveTrait(_event,knight,keys,65);
                     }
                     return "B";
                 }
@@ -48,7 +48,7 @@ this.pale_evt_mentor_skeleton_lord_event <- ::inherit("pale_sovereign/classes/pa
                     if (_event.chief() != null) _event.addXP(_event.chief(), 160);
                     _event.m.Message = "你在灰烬旁划出数道攻防阵线，%bro2%毫厘不差地以剑尖点出侧翼包抄与盾墙变阵关窍。全营骸骨卫士气机相连，进退攻守愈发默契森严。";
                     local e=_event, participants=_event.undeadBros().filter(@(_,b) e.isSkeletonBro(b));
-                    if (participants.len()) ::PaleSovereign.uevtGiveTrait(_event,::MSU.Array.rand(participants),["legion_discipline","skel_pole_hand"],30);
+                    if (participants.len()) ::PaleSovereign.uevtGiveTrait(_event,::MSU.Array.rand(participants),["legion_discipline","skel_pole_hand"],50);
                     return "B";
                 }
             });

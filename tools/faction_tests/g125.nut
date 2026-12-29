@@ -46,20 +46,24 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                 c.eq(orig.MeleeSkill,ms+1,"max one");
                 c.eq(G.points(a),2,"cost");
                 c.eq(S.uevtCount(a,"first"),1,"once");
-                day+=14;
+                day+=7;
                 local no=reward(a,"too_soon","Hitpoints",5);
-                c.eq(orig.Hitpoints,hp,"no day14");
+                c.eq(orig.Hitpoints,hp,"no day7");
                 c.eq(no.m.Effects.len(),1,"one fallback");
                 c.ok(no.m.Effects[0].text.find("180")!=null,"xp");
+                c.eq(S.uevtCount(a,"too_soon"),0,"cooldown miss unmarked");
                 ++day;
                 reward(a,"first","Hitpoints",5);
-                c.eq(orig.Hitpoints,hp,"same story day15");
-                reward(a,"second","Hitpoints",5);
-                c.eq(orig.Hitpoints,hp+3,"day15");
+                c.eq(orig.Hitpoints,hp,"same story day8");
+                c.eq(S.uevtCount(a,"first"),1,"no extra mark");
+                reward(a,"too_soon","Hitpoints",5);
+                c.eq(orig.Hitpoints,hp+3,"day8 retry");
                 c.eq(G.points(a),5,"soft cost");
-                day+=15;
+                c.eq(S.uevtCount(a,"too_soon"),1,"marked after gain");
+                day+=8;
                 reward(a,"overflow","MeleeSkill",3);
                 c.eq(G.points(a),5,"no partial spend");
+                c.eq(S.uevtCount(a,"overflow"),0,"overflow unmarked");
                 local e=fixture(a,"third");
                 G.resolve(e,function(ev){
                     S.uevtStat(ev,a,"Hitpoints",1);
@@ -67,33 +71,42 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                 });
                 c.eq(G.points(a),6,"hard cap");
                 c.eq(e.m.Effects.len(),1,"no pileup");
-                day+=25;
+                day+=12;
                 local full=reward(a,"full","Hitpoints",2);
                 c.eq(orig.Hitpoints,hp+4,"full");
                 c.ok(full.m.Effects[0].text.find("180")!=null,"full xp");
                 local snap=S.snapshotBro(a), revived=S.rebuildUndead(snap);
                 c.ok(revived!=null && G.points(revived)==6,"recall budget");
-                c.eq(S.uevtCount(revived,"first"),2,"recall participation");
-                c.eq(revived.getFlags().getAsInt("PaleEvt.LastGrowDay"),day-25,"recall cooldown");
+                c.eq(S.uevtCount(revived,"first"),1,"recall participation");
+                c.eq(revived.getFlags().getAsInt("PaleEvt.LastGrowDay"),day-12,"recall cooldown");
             });
             T.caseRun(1252,"test_1252_traits",function(c){
                 local a=unit(),ev=fixture(a,"cure"),skills=a.getSkills();
                 c.eq(S.uevtPositiveTraitCount(a),0,"clean");
-                foreach(key in ["gem_eyes","former_comrade","soul_scar"]) skills.add(::new(S.uevtTraitScript(key)));
-                c.eq(S.uevtPositiveTraitCount(a),0,"specials");
-                foreach (key in ["salted","gnawing","zombie_bulwark_mass"])
+                foreach(key in ["gem_eyes","former_comrade","soul_scar","tall_frame"]) skills.add(::new(S.uevtTraitScript(key)));
+                skills.add(::new("scripts/skills/traits/strong_trait"));
+                c.eq(S.uevtPositiveTraitCount(a),0,"specials base double exempt");
+                local missEv=fixture(a,"miss_retry");
+                G.roll=function(chance){return false;};
+                G.resolve(missEv,function(v){c.ok(!S.uevtGiveTrait(v,a,"salted",55),"miss roll");});
+                c.eq(S.uevtCount(a,"miss_retry"),0,"miss does not lock");
+                G.roll=function(chance){return true;};
+                G.resolve(missEv,function(v){c.ok(S.uevtGiveTrait(v,a,"salted",55),"retry succeeds");});
+                c.eq(S.uevtCount(a,"miss_retry"),1,"marked on learn");
+                day+=8;
+                foreach (key in ["gnawing","zombie_bulwark_mass"])
                 {
                     local e=fixture(a,key);
                     G.resolve(e,function(v){
-                        c.ok(S.uevtGiveTrait(v,a,key,35),"first "+key);
-                        c.ok(!S.uevtGiveTrait(v,a,"grudge",40),"no second");
+                        c.ok(S.uevtGiveTrait(v,a,key,55),"first "+key);
+                        c.ok(!S.uevtGiveTrait(v,a,"grudge",65),"no second");
                         S.uevtStat(v,a,"Hitpoints",1);
                     });
                     c.eq(e.m.Effects.len(),1,"one result");
                     c.eq(S.uevtCount(a,key),1,"one mark");
-                    day+=15;
+                    day+=8;
                 }
-                c.eq(S.uevtPositiveTraitCount(a),3,"three");
+                c.eq(S.uevtPositiveTraitCount(a),3,"three pure positive");
                 c.eq(G.points(a),0,"no points");
                 local e=fixture(a,"full");
                 G.resolve(e,function(v){c.ok(!S.uevtGiveTrait(v,a,"grudge"),"no fourth");});
@@ -101,12 +114,18 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                 skills.add(::new(S.uevtTraitScript("zombie_holy_dread")));
                 a.getFlags().set("PaleEvt.LastGrowDay",day);
                 local score=S.uevtWeight(ev,[a],8,["trait.pale_zombie_holy_dread"],2.5);
-                c.approx(score,6.5,0.01,"negative");
-                c.ok(S.uevtCleanseOrTeach(ev,a,["zombie_holy_dread"],["grudge"],35),"cleanse through cap and cooldown");
+                c.approx(score,12.0,0.01,"negative");
+                c.ok(S.uevtCleanseOrTeach(ev,a,["zombie_holy_dread"],["grudge"],55),"cleanse through cap and cooldown");
                 c.ok(!skills.hasSkill("trait.pale_zombie_holy_dread"),"removed");
-                c.approx(S.uevtWeight(ev,[a],8,["trait.pale_gnawing"],2.2),5,0.01,"no positive boost");
+                c.approx(S.uevtWeight(ev,[a],8,["trait.pale_gnawing"],2.2),4.0,0.01,"cooldown halving");
+                day+=8;
+                c.approx(S.uevtWeight(ev,[a],8,["trait.pale_gnawing"],2.2),8.0,0.01,"base score no positive boost");
                 a.getFlags().set("PaleEvt.StatPts",6);
-                c.approx(S.uevtWeight(ev,[a],8,["trait.pale_gnawing"],2.2),2.5,0.01,"full");
+                c.approx(S.uevtWeight(ev,[a],8,["trait.pale_gnawing"],2.2),4.0,0.01,"full");
+                local b=unit();
+                c.approx(S.uevtWeight(ev,[a,b],8,["trait.pale_gnawing"],2.2),8.0,0.01,"fresh unit keeps full score");
+                c.eq(ev.m.Candidates.len(),1,"candidate skips capped veteran");
+                c.eq(ev.m.Candidates[0].getID(),b.getID(),"fresh candidate picked");
             });
             T.caseRun(1253,"test_1253_story",function(c){
                 local a=unit(),ev=fixture(a,"zombie_rain_bloat");
@@ -120,7 +139,7 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                 day+=30;
                 scr.start(ev);
                 c.eq(scr.Options[0].getResult(ev),"B","replay");
-                c.eq(S.uevtCount(a,"zombie_rain_bloat"),2,"second");
+                c.eq(S.uevtCount(a,"zombie_rain_bloat"),1,"no extra mark on replay");
                 c.eq(S.uevtPositiveTraitCount(a),1,"no repeat");
             });
             G.day=oldDay;G.roll=oldRoll;

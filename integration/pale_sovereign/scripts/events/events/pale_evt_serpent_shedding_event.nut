@@ -56,7 +56,7 @@ this.pale_evt_serpent_shedding_event <- ::inherit("pale_sovereign/classes/pale_f
                     }
                     if (_event.m.MountEntry != null) _event.repairSingleMountAndArmor(_event.m.MountEntry, 40, 0);
                     _event.m.Message = "你抬手示意巡夜士卒绕道而行。%mountname%在静谧寒夜里彻底蜕尽旧皮，新鳞在晨光下紧密顺滑，驮着骑手行军时更添了几分迅捷凶悍。";
-                    _event.trainMount(["serpent_cold_blooded"],["serpent_old_scales", "serpent_coiled"],40);
+                    _event.trainMount(["serpent_cold_blooded"],["serpent_old_scales", "serpent_coiled"],55);
                     return "B";
                 }
             });

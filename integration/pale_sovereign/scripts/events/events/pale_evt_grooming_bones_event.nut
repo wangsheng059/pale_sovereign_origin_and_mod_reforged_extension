@@ -24,7 +24,7 @@ this.pale_evt_grooming_bones_event <- ::inherit("pale_sovereign/classes/pale_fli
                     _event.addStat(_event.m.Bro1, "Stamina", 2);
                     _event.giveAcclimated(_event.m.Bro1);
                     _event.m.Message = "%bro1%欢天喜地地领了油膏与熟皮条，连夜把营里每一副松脱的鞍甲扣环都重新铆紧。经他打理过的亡灵坐骑跑起来骨节顺畅，连半声杂响都听不见。";
-                    _event.trainMount(["undead_loose_joints", "undead_sluggish"],["undead_soulfire", "horse_draft_blood"],30);
+                    _event.trainMount(["undead_loose_joints", "undead_sluggish"],["undead_soulfire", "horse_draft_blood"],50);
                     return "B";
                 }
             });

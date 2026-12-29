@@ -4,7 +4,7 @@ this.pale_evt_mentor_ranged_skeleton_event <- ::inherit("pale_sovereign/classes/
     {
         this.m.ID = "event.pale_evt_mentor_ranged_skeleton";
         this.m.Title = "雾坡上的骨箭校准";
-        this.m.Cooldown = 30.0 * ::World.getTime().SecondsPerDay;
+        this.m.Cooldown = 20.0 * ::World.getTime().SecondsPerDay;
         this.m.Banner = "evt_mentor_ranged_skeleton.jpg";
         this.initFlightScreens();
     }
@@ -26,7 +26,7 @@ this.pale_evt_mentor_ranged_skeleton_event <- ::inherit("pale_sovereign/classes/
                     _event.m.Message = "涂满防潮油蜡的笔直重箭装满箭袋，弓弦与弩机亦被保养得滑顺无声。%bro2%抬手试射一箭，破雾钉入百步外的枯树树心，准头愈发骇人。";
                     local archer=_event.m.Bro2, rangedType=_event.undeadBranchOf(archer);
                     local heavy=["tomb_arbalest","barrow_skirmisher","nether_bombardier"].find(rangedType)!=null;
-                    ::PaleSovereign.uevtCleanseOrTeach(_event,archer,["archer_shaky_wrist","archer_damp_string"],[heavy?"archer_heavy_draw":"archer_wing_clipper"],40);
+                    ::PaleSovereign.uevtCleanseOrTeach(_event,archer,["archer_shaky_wrist","archer_damp_string"],[heavy?"archer_heavy_draw":"archer_wing_clipper"],65);
                     return "B";
                 }
             });
@@ -42,7 +42,7 @@ this.pale_evt_mentor_ranged_skeleton_event <- ::inherit("pale_sovereign/classes/
                     _event.addXP(_event.m.Bro2, 160);
                     _event.addAsset("money", ::Math.rand(135, 215));
                     _event.m.Message = "你顺着%bro2%骨指点出的雾中方位派人下坡搜寻，不仅摸清了前方山道并无伏兵，还在路边弃车草丛里捡回了一只慌乱遗落的商旅钱袋。";
-                    ::PaleSovereign.uevtGiveTrait(_event,_event.m.Bro2,"sky_watcher",30);
+                    ::PaleSovereign.uevtGiveTrait(_event,_event.m.Bro2,"sky_watcher",50);
                     return "B";
                 }
             });
@@ -78,7 +78,7 @@ this.pale_evt_mentor_ranged_skeleton_event <- ::inherit("pale_sovereign/classes/
             if (!this.isPaleActive()) return;
             local archers = this.undeadBros().filter(@(_, b) ["crypt_longbow", "tomb_arbalest", "barrow_skirmisher", "death_omen", "nether_bombardier", "arrow_rain_weaver"].find(self.undeadBranchOf(b)) != null || (self.isSkeletonBro(b) && b.getBaseProperties().RangedSkill >= 55));
             if (archers.len() == 0) return;
-            this.m.Score = this.growthWeight(archers,["trait.pale_archer_shaky_wrist", "trait.pale_archer_damp_string"],7);
+            this.m.Score = this.growthWeight(archers,["trait.pale_archer_shaky_wrist", "trait.pale_archer_damp_string"],8);
         }
         catch (e)
         {

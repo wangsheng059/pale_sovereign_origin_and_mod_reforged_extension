@@ -4,7 +4,7 @@ this.pale_evt_mentor_heavy_zombie_event <- ::inherit("pale_sovereign/classes/pal
     {
         this.m.ID = "event.pale_evt_mentor_heavy_zombie";
         this.m.Title = "尸山巨像与断轴大车";
-        this.m.Cooldown = 30.0 * ::World.getTime().SecondsPerDay;
+        this.m.Cooldown = 20.0 * ::World.getTime().SecondsPerDay;
         this.m.Banner = "evt_mentor_heavy_zombie.jpg";
         this.initFlightScreens();
     }
@@ -35,7 +35,7 @@ this.pale_evt_mentor_heavy_zombie_event <- ::inherit("pale_sovereign/classes/pal
                     {
                         _event.m.Message = "你命人填补新肌、引魂火锁紧双层防腐麻线。%bro2%满身黑泥地活动了一下重缝后的粗壮臂膀，皮肉骨骼较先前更加厚重结实。";
                     }
-                    ::PaleSovereign.uevtCleanseOrTeach(_event,u,["zombie_holy_dread","zombie_leaden_gait"],["zombie_bulwark_mass","zombie_crooked_neck"],40);
+                    ::PaleSovereign.uevtCleanseOrTeach(_event,u,["zombie_holy_dread","zombie_leaden_gait"],["zombie_bulwark_mass","zombie_crooked_neck"],65);
                     return "B";
                 }
             });
@@ -85,7 +85,7 @@ this.pale_evt_mentor_heavy_zombie_event <- ::inherit("pale_sovereign/classes/pal
             if (!this.isPaleActive()) return;
             local heavyZ = this.undeadBros().filter(@(_, b) ["bloated_corpse", "fallen_hero", "dread_corpse_lord", "corpse_colossus"].find(self.undeadBranchOf(b)) != null || (self.isPermanentZombieBro(b) && self.undeadTierOf(b) >= 2));
             if (heavyZ.len() == 0) return;
-            this.m.Score = this.growthWeight(heavyZ,["trait.pale_zombie_holy_dread", "trait.pale_zombie_leaden_gait"],7);
+            this.m.Score = this.growthWeight(heavyZ,["trait.pale_zombie_holy_dread", "trait.pale_zombie_leaden_gait"],8);
         }
         catch (e)
         {

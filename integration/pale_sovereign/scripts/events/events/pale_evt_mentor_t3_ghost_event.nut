@@ -4,7 +4,7 @@ this.pale_evt_mentor_t3_ghost_event <- ::inherit("pale_sovereign/classes/pale_fl
     {
         this.m.ID = "event.pale_evt_mentor_t3_ghost";
         this.m.Title = "冥镰与哀嚎的共鸣";
-        this.m.Cooldown = 35.0 * ::World.getTime().SecondsPerDay;
+        this.m.Cooldown = 22.0 * ::World.getTime().SecondsPerDay;
         this.m.Banner = "evt_mentor_t3_ghost.jpg";
         this.initFlightScreens();
     }
@@ -33,7 +33,7 @@ this.pale_evt_mentor_t3_ghost_event <- ::inherit("pale_sovereign/classes/pale_fl
                         _event.m.Message = "你以骨杖为引将漫坡霜气尽数压入%bro2%胸膛灵核。刺耳低鸣化作一声穿云清啸，待残月重现，它周身流转的幽冥锋芒已更上一层台阶。";
                     }
                     local spirit=_event.m.Bro2, phase=["spectral_knight","void_walker"].find(_event.undeadBranchOf(spirit))!=null;
-                    ::PaleSovereign.uevtCleanseOrTeach(_event,spirit,["ghost_sanctum_burn","vertigo"],[phase?"ghost_phase_ride":"ghost_mist_shield"],40);
+                    ::PaleSovereign.uevtCleanseOrTeach(_event,spirit,["ghost_sanctum_burn","vertigo"],[phase?"ghost_phase_ride":"ghost_mist_shield"],65);
                     return "B";
                 }
             });

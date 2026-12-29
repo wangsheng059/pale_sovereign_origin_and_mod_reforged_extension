@@ -75,7 +75,7 @@ this.pale_evt_gryphon_nest_pride_event <- ::inherit("pale_sovereign/classes/pale
                             spare.Item.setRecord(spare.Record);
                         }
                     }
-                    _event.trainMount(["gryphon_heavy_frame"],["gryphon_armor_bearer"],35);
+                    _event.trainMount(["gryphon_heavy_frame"],["gryphon_armor_bearer"],50);
                     _event.m.Message="新衬垫缝好，狮鹫终于肯拢住双翼。马夫把两只空水桶挂在鞍架两侧，横木稳稳当当地停在了正中。翼鞍已经修好。";
                     return "B";
                 }
@@ -88,7 +88,7 @@ this.pale_evt_gryphon_nest_pride_event <- ::inherit("pale_sovereign/classes/pale
                     _event.m.Effects=[];
                     if (dead) _event.addAsset("reserve",-1); else _event.takeFood(6);
                     _event.addXP(_event.m.Bro1,150);
-                    _event.trainMount([],["gryphon_king_aura","gryphon_giant_slayer"],35);
+                    _event.trainMount([],["gryphon_king_aura","gryphon_giant_slayer"],50);
                     _event.m.Message="一阵扑翅声越过山脊，随后谷底传来一声惨叫。它回来时颈羽高高竖着，先前那副坏脾气早已无影无踪。";
                     return "B";
                 }

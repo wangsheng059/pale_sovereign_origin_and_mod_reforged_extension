@@ -91,7 +91,7 @@ this.pale_undead_event <- ::inherit("scripts/events/event", {
                 if (role in this.m.Pools)
                 {
                     local units=this.m.Pools[role].filter(@(_,a) S.EventGrowth.undead(a));
-                    if (S.EventGrowth.allFull(units)) this.m.Score*=0.5;
+                    if (S.EventGrowth.allFull(units,this.m.PaleKey)) this.m.Score*=0.5;
                 }
             }
         }

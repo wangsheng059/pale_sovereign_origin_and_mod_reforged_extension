@@ -22,7 +22,7 @@ this.pale_evt_consecrated_refusal_event <- ::inherit("pale_sovereign/classes/pal
                     _event.addStat(_event.m.Bro1, "Bravery", 2);
                     _event.addMood(_event.m.Bro1, 2.0, "获准照料并驾驭祝圣灵兽");
                     _event.m.Message = "你淡淡点头，准许%bro1%接过那副镶金十字缰绳。活人骑手翻身抚平圣兽的颈鬃，原本紧绷的队伍气氛随之缓和，他望向主帐的眼神也多了几分死心塌地的敬畏。";
-                    _event.trainMount([],["pegasus_ward_wing", "gryphon_king_aura", "horse_steady_ranks"],30);
+                    _event.trainMount([],["pegasus_ward_wing", "gryphon_king_aura", "horse_steady_ranks"],50);
                     return "B";
                 }
             });

@@ -25,7 +25,7 @@ this.pale_evt_bone_wing_watch_event <- ::inherit("pale_sovereign/classes/pale_fl
                     _event.addMood(_event.m.Bro1, 1.0, "得骨翼暗哨救下一命");
                     _event.m.Message = "%bro1%咽了口唾沫，壮着胆子伸手替那具冰冷的骨翼摘去挂在羽架上的枯刺。发觉这头亡灵飞兽只是安静地偏过骨颅任他拾掇，他心底对死物的最后一丝寒意也随之烟消云散。";
                     local wing=_event.m.MountEntry;
-                    if (wing!=null) _event.trainMount(["undead_sluggish","fly_brittle_wings"],_event.mounts().Mounts[wing.Record.Mount].Family=="giant_bat"?["bat_silent_wings"]:["fly_broad_wings"],30);
+                    if (wing!=null) _event.trainMount(["undead_sluggish","fly_brittle_wings"],_event.mounts().Mounts[wing.Record.Mount].Family=="giant_bat"?["bat_silent_wings"]:["fly_broad_wings"],50);
                     return "B";
                 }
             });

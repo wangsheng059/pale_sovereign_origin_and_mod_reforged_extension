@@ -23,7 +23,7 @@ this.pale_evt_mentor_sky_gaze_event <- ::inherit("pale_sovereign/classes/pale_fl
                     _event.addStat(c, "Bravery", 2);
                     _event.addXP(c, 240);
                     _event.m.Message = "你悬停于云隙之间，将数十里内的险隘伏击点、水源渡口与商队车辙一一烙印入脑。待收翼落回阵前时，接下来半月的行军方略已成竹在胸。";
-                    _event.trainMount(["raptor_ground_shy"],["fly_tailwind", "fly_broad_wings"],35);
+                    _event.trainMount(["raptor_ground_shy"],["fly_tailwind", "fly_broad_wings"],50);
                     return "B";
                 }
             });

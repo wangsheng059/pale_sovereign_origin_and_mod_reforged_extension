@@ -1,9 +1,10 @@
 // Permanent progress is recorded on each character. Story cooldowns stay on their own event instances.
 local S = ::PaleSovereign;
-S.EventGrowth <- { TraitCap=3, Points=6, Interval=15, FallbackXP=180 };
+S.EventGrowth <- { TraitCap=3, Points=6, Interval=8, MountInterval=10, FallbackXP=180 };
 local G=S.EventGrowth;
 G.baseTraits <- ["trait.huge","trait.tough","trait.strong","trait.sure_footing","trait.brute","trait.dexterous","trait.quick"];
 G.special <- ["gem_eyes","former_comrade","soul_scar","acclimated","death_indenture","fallen_saint"];
+G.doubleEdged <- ["tall_frame","zombie_crooked_neck","skel_tight_rein","archer_heavy_draw"];
 G.undead <- function(bro)
 {
     if (bro==null || ::MSU.isNull(bro)) return false;
@@ -18,6 +19,12 @@ G.key <- function(ev)
 };
 G.cost <- @(attr) ["MeleeSkill","RangedSkill","MeleeDefense","RangedDefense"].find(attr)!=null?2:1;
 G.points <- @(bro) bro.getFlags().getAsInt("PaleEvt.StatPts");
+S.isCountedPositiveUndeadTrait <- function(id)
+{
+    if (id==null || id.find("trait.pale_")!=0) return false;
+    local key=id.slice(11);
+    return (key in this.UndeadTraits) && G.special.find(key)==null && G.doubleEdged.find(key)==null && !this.isNegativeUndeadTrait(id);
+};
 S.uevtPositiveTraitCount <- function(bro)
 {
     if (bro==null || ::MSU.isNull(bro)) return 0;
@@ -25,11 +32,7 @@ S.uevtPositiveTraitCount <- function(bro)
     foreach (sk in bro.getSkills().query(::Const.SkillType.Trait))
     {
         if (sk.isGarbage()) continue;
-        local id=sk.getID();
-        if (G.baseTraits.find(id)!=null) {++total;continue;}
-        if (id.find("trait.pale_")!=0) continue;
-        local key=id.slice(11);
-        if (key in this.UndeadTraits && G.special.find(key)==null && !this.isNegativeUndeadTrait(id)) ++total;
+        if (this.isCountedPositiveUndeadTrait(sk.getID())) ++total;
     }
     return total;
 };
@@ -39,11 +42,19 @@ S.uevtCanGrow <- function(bro,eventKey)
     local f=bro.getFlags();
     return !f.has("PaleEvt.LastGrowDay") || G.day()-f.getAsInt("PaleEvt.LastGrowDay")>=G.Interval;
 };
-G.allFull <- function(units)
+G.canUnitGrow <- function(bro,eventKey)
+{
+    if (!S.uevtCanGrow(bro,eventKey)) return false;
+    return this.points(bro)<this.Points || S.uevtPositiveTraitCount(bro)<this.TraitCap;
+};
+G.allFull <- function(units,eventKey=null)
 {
     if (units.len()==0) return false;
     foreach (a in units)
-        if (this.points(a)<this.Points || S.uevtPositiveTraitCount(a)<this.TraitCap) return false;
+    {
+        if (eventKey!=null) { if (this.canUnitGrow(a,eventKey)) return false; }
+        else if (this.points(a)<this.Points || S.uevtPositiveTraitCount(a)<this.TraitCap) return false;
+    }
     return true;
 };
 G.negativeMatches <- function(units,keys)
@@ -62,16 +73,28 @@ G.weight <- function(ev,units,score,keys,origins=null)
 {
     ev.m.Candidates=units;
     if (!units.len()) return 0;
+    local key=this.key(ev);
     local neg=keys!=null?this.negativeMatches(units,keys):[];
-    if (neg.len()) ev.m.Candidates=neg;
-    else
+    if (neg.len())
     {
-        local match=keys==null?[]:units.filter(@(_,a) S.uevtHasAny(a,keys));
-        if (!match.len() && origins!=null) match=units.filter(@(_,a) S.uevtHasOrigin(a,origins));
-        if (match.len()) ev.m.Candidates=match;
+        ev.m.Candidates=neg;
+        return score*1.5;
     }
-    local value=::Math.min(6,::Math.max(4,score-3));
-    return value*(neg.len()?1.3:1.0)*(this.allFull(units)?0.5:1.0);
+    local grow=units.filter(@(_,a) G.canUnitGrow(a,key));
+    if (grow.len())
+    {
+        local byOrigin=origins!=null?grow.filter(@(_,a) S.uevtHasOrigin(a,origins)):[];
+        if (byOrigin.len())
+        {
+            ev.m.Candidates=byOrigin;
+            return score*1.15;
+        }
+        ev.m.Candidates=grow;
+        return score;
+    }
+    local byOrigin=origins!=null?units.filter(@(_,a) S.uevtHasOrigin(a,origins)):[];
+    if (byOrigin.len()) ev.m.Candidates=byOrigin;
+    return score*0.5;
 };
 
 // Keep per-choice bookkeeping local. The result screen may contain several actors,
@@ -127,7 +150,6 @@ G.finish <- function(ev)
         if (a==null || ::MSU.isNull(a) || !a.isAlive()) continue;
         if (e.Pending!=null && !e.Awarded && !e.Paid)
             S.uevtStatCapped(ev,a,e.Pending.Key,e.Pending.Value,key);
-        if (!e.Marked) this.mark(ev,a,key);
     }
     ev.m.PaleGrowth=null;
 };
@@ -184,8 +206,10 @@ S.uevtStat <- function(ev,bro,key,value)
     if (e==null || value<0) { this.uevtStatCapped(ev,bro,key,value); return; }
     if (e.Pending==null) e.Pending={Key=key,Value=value};
 };
-G.roll <- @(chance) ::Math.rand(1,100)<=::Math.min(40,::Math.max(25,chance));
-S.uevtGiveTrait <- function(ev,bro,keys,chance=35,onMiss=null)
+G.roll <- @(chance) ::Math.rand(1,100)<=chance;
+G.rollUndead <- @(chance) this.roll(::Math.min(65,::Math.max(45,chance)));
+G.rollMount <- @(chance) this.roll(::Math.min(60,::Math.max(40,chance)));
+S.uevtGiveTrait <- function(ev,bro,keys,chance=55,onMiss=null)
 {
     if (bro==null || ::MSU.isNull(bro) || !bro.isAlive()) return false;
     local e=G.entry(ev,bro), eventKey=G.key(ev);
@@ -205,7 +229,7 @@ S.uevtGiveTrait <- function(ev,bro,keys,chance=35,onMiss=null)
         if (valid) options.push(trait);
     }
     if (!options.len()) return G.fallback(ev,bro);
-    if (!G.roll(chance))
+    if (!G.rollUndead(chance))
     {
         if (onMiss!=null) this.uevtStatCapped(ev,bro,onMiss[0],onMiss[1],eventKey);
         else G.fallback(ev,bro);
@@ -228,11 +252,11 @@ S.uevtCleanseOrTeach <- function(ev,bro,remove,keys,chance)
     if (ids.len() && this.uevtRemoveOne(ev,bro,ids)) return true;
     return keys.len()>0 && this.uevtGiveTrait(ev,bro,keys,chance);
 };
-S.uevtHolyCure <- function(ev,chance=35)
+S.uevtHolyCure <- function(ev,chance=55)
 {
     local ids=["trait.pale_zombie_holy_dread","trait.pale_ghost_sanctum_burn","trait.pale_sb_soul_burn"];
     local units=G.negativeMatches(this.undead(),ids);
-    if (!units.len() || !G.roll(chance)) return false;
+    if (!units.len() || !G.rollUndead(chance)) return false;
     local a=::MSU.Array.rand(units);
     G.entry(ev,a);
     return this.uevtRemoveOne(ev,a,ids);

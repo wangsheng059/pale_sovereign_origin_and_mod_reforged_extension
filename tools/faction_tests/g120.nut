@@ -85,17 +85,20 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                 {
                     local a=family=="ghost"?S.createGhost(false):S.createUndead(family,null,false);
                     c.ok(a!=null && a.getPerkTree().getPerkGroups().len()>0,"generated "+family);
-                    local left=3-S.uevtPositiveTraitCount(a), normal=S.addUndeadTraits(a,family,3,true,true);
-                    c.eq(normal.len(),left,"forced positive "+family);
-                    c.eq(S.uevtPositiveTraitCount(a),3,"positive cap "+family);
+                    local before=S.uevtPositiveTraitCount(a), normal=S.addUndeadTraits(a,family,3,true,true);
+                    local counted=normal.filter(@(_,sk) S.isCountedPositiveUndeadTrait(sk.getID())).len();
+                    c.ok(normal.len()>0 && normal.len()<=3,"forced positive "+family);
+                    c.eq(S.uevtPositiveTraitCount(a),before+counted,"positive count "+family);
+                    c.ok(S.uevtPositiveTraitCount(a)<=3,"positive cap "+family);
                     foreach(sk in normal) c.ok(!S.isNegativeUndeadTrait(sk.getID()),"excluded "+family);
                 }
                 foreach(cls in ["legion","knight","barrow","hex","blood"])
                 {
                     local a=S.createUndead("skeleton",null,false), sks=a.getSkills();
                     a.getFlags().set("PaleSoulbound",cls);
-                    local left=3-S.uevtPositiveTraitCount(a),traits=S.addUndeadTraits(a,"sb_"+cls,3,false,true);
-                    c.ok(traits.len()==left && S.uevtPositiveTraitCount(a)==3 && S.originBiasTraitsFor(a).len()==6,"generated "+cls);
+                    local before=S.uevtPositiveTraitCount(a),traits=S.addUndeadTraits(a,"sb_"+cls,3,false,true);
+                    local counted=traits.filter(@(_,sk) S.isCountedPositiveUndeadTrait(sk.getID())).len();
+                    c.ok(traits.len()>0 && traits.len()<=3 && S.uevtPositiveTraitCount(a)==before+counted && S.uevtPositiveTraitCount(a)<=3 && S.originBiasTraitsFor(a).len()==6,"generated "+cls);
                     foreach(sk in traits) c.ok(!S.isNegativeUndeadTrait(sk.getID()),"purged "+cls);
                 }
             });

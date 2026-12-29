@@ -4,7 +4,7 @@ this.pale_evt_mentor_t2_ghost_event <- ::inherit("pale_sovereign/classes/pale_fl
     {
         this.m.ID = "event.pale_evt_mentor_t2_ghost";
         this.m.Title = "镜中消散的幽刃";
-        this.m.Cooldown = 32.0 * ::World.getTime().SecondsPerDay;
+        this.m.Cooldown = 20.0 * ::World.getTime().SecondsPerDay;
         this.m.Banner = "evt_mentor_t2_ghost.jpg";
         this.initFlightScreens();
     }
@@ -24,7 +24,7 @@ this.pale_evt_mentor_t2_ghost_event <- ::inherit("pale_sovereign/classes/pale_fl
                     _event.addXP(_event.m.Bro2, 180);
                     _event.m.Message = "你割舍一缕精纯魂火点入铜盆水镜，%bro2%涣散的雾躯骤然向内收束，化作一道比先前更加迅捷凝练的寒影，虽叫你精神微倦，这柄幽冥利刃却已脱胎换骨。";
                     local spirit=_event.m.Bro2, phase=["spectral_knight","void_walker"].find(_event.undeadBranchOf(spirit))!=null;
-                    ::PaleSovereign.uevtCleanseOrTeach(_event,spirit,["ghost_sanctum_burn","vertigo"],[phase?"ghost_phase_ride":"ghost_mist_shield"],40);
+                    ::PaleSovereign.uevtCleanseOrTeach(_event,spirit,["ghost_sanctum_burn","vertigo"],[phase?"ghost_phase_ride":"ghost_mist_shield"],65);
                     return "B";
                 }
             });

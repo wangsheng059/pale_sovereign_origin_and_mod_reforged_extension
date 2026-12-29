@@ -749,7 +749,7 @@ S.addUndeadTraits <- function( _bro, _kindOrSkeleton, _count = null, _purify = t
             if (posValid.len() > 0)
                 picked = this.pickWeightedTrait(posValid);
         }
-        if (!this.isNegativeUndeadTrait(picked.Trait.getID())) --slots;
+        if (this.isCountedPositiveUndeadTrait(picked.Trait.getID())) --slots;
         skills.add(picked.Trait);
         added.push(picked.Trait);
         local idx = candidates.find(picked);

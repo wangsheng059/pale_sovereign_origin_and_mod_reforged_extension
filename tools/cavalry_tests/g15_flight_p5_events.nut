@@ -104,7 +104,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         { ID="event.pale_evt_hyena_bone_pit", Banner="evt_mount_hyena_bones.jpg", MinCD=28.0 },
         { ID="event.pale_evt_high_wind_trial", Banner="evt_flight_high_wind.jpg", MinCD=30.0 },
         { ID="event.pale_evt_cavalry_tilt_drill", Banner="evt_mount_tilt_drill.jpg", MinCD=32.0 },
-        { ID="event.pale_evt_ashen_shrine_test", Banner="evt_undead_ashen_shrine.jpg", MinCD=35.0 }
+        { ID="event.pale_evt_ashen_shrine_test", Banner="evt_undead_ashen_shrine.jpg", MinCD=20.0 }
     ]);
 
     local BANNED_TERMS = ["焰翼", "报丧女妖", "地狱灵犬", "幽灵骑士", "巫妖镜像", "北境墓穴巨汉", "亡灵地精", "干尸木乃伊", "冥铁骨龙"];

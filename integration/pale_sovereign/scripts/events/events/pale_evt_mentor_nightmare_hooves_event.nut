@@ -38,7 +38,7 @@ this.pale_evt_mentor_nightmare_hooves_event <- ::inherit("pale_sovereign/classes
                     {
                         _event.m.Message = "你徒手拔下烧变形的旧铁，以掌心魂火将新蹄铁淬出幽蓝冷泽，稳稳钉回坚硬蹄骨。%mountname%轻嘶一声踏灭火星，浑身披挂与脚力皆恢复至巅峰。";
                     }
-                    _event.trainMount(["undead_sluggish", "undead_loose_joints"],["horse_steady_ranks", "undead_soulfire"],40);
+                    _event.trainMount(["undead_sluggish", "undead_loose_joints"],["horse_steady_ranks", "undead_soulfire"],55);
                     return "B";
                 }
             });

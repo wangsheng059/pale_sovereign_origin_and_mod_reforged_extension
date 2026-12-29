@@ -62,10 +62,10 @@ this.pale_evt_cavalry_tilt_drill_event <- ::inherit("pale_sovereign/classes/pale
                 {
                     _event.m.Effects=[];
                     _event.addAsset("tools",-5);
-                    _event.trainMount(["horse_spear_shy","boar_reckless"],["boar_tusk_breaker","horse_steady_ranks","camel_steady_gait"],35);
+                    _event.trainMount(["horse_spear_shy","boar_reckless"],["boar_tusk_breaker","horse_steady_ranks","camel_steady_gait"],50);
                     local S=_event.ps();
                     foreach(r in [_event.m.Bro1,_event.m.Bro2]) if (S.EventGrowth.undead(r))
-                        S.uevtGiveTrait(_event,r,_event.isSkeletonBro(r)?["old_saddle","skel_pole_hand"]:["old_saddle"],30);
+                        S.uevtGiveTrait(_event,r,_event.isSkeletonBro(r)?["old_saddle","skel_pole_hand"]:["old_saddle"],50);
                     _event.m.Message="草枪一排排倒下。等到最后一趟，骑手已能压低枪杆，贴着彼此的马镫冲过窄窄的缺口。";
                     return "B";
                 }
@@ -77,7 +77,7 @@ this.pale_evt_cavalry_tilt_drill_event <- ::inherit("pale_sovereign/classes/pale
                 {
                     _event.m.Effects=[];
                     foreach(r in [_event.m.Bro1,_event.m.Bro2]) _event.addXP(r,150);
-                    _event.trainMount([],["horse_draft_blood","camel_desert_born","living_longwind","undead_leaden"],35);
+                    _event.trainMount([],["horse_draft_blood","camel_desert_born","living_longwind","undead_leaden"],50);
                     _event.m.Message="两人谁也不肯落后。你在天黑前叫停了这场比试，命人解下沙袋，给皮带和甲扣重新上油。";
                     return "B";
                 }

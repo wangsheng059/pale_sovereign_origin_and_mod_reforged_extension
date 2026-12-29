@@ -4,7 +4,7 @@ this.pale_evt_mentor_soulbound_ink_event <- ::inherit("pale_sovereign/classes/pa
     {
         this.m.ID = "event.pale_evt_mentor_soulbound_ink";
         this.m.Title = "认出旧主笔迹的锁魂者";
-        this.m.Cooldown = 35.0 * ::World.getTime().SecondsPerDay;
+        this.m.Cooldown = 20.0 * ::World.getTime().SecondsPerDay;
         this.m.Banner = "evt_mentor_soulbound_ink.jpg";
         this.initFlightScreens();
     }
@@ -27,7 +27,7 @@ this.pale_evt_mentor_soulbound_ink_event <- ::inherit("pale_sovereign/classes/pa
                         _event.addStat(u, "MeleeSkill", 1);
                     _event.m.Message = "当那个尘封已久的旧名讳从你唇间吐出时，%bro2%眼眶里的魂火猛地凝成两簇澄澈幽焰。它后退半步，以生前最标准的军中大礼单拳叩胸，握刃的姿态比往日更添几分凌厉杀气。";
                     local sig=::PaleSovereign.uevtSignature(u);
-                    if (sig!=null) ::PaleSovereign.uevtGiveTrait(_event,u,sig,40);
+                    if (sig!=null) ::PaleSovereign.uevtGiveTrait(_event,u,sig,65);
                     return "B";
                 }
             });
@@ -42,7 +42,7 @@ this.pale_evt_mentor_soulbound_ink_event <- ::inherit("pale_sovereign/classes/pa
                     _event.addStat(_event.chief(), "Bravery", 1);
                     _event.addXP(_event.m.Bro2, 220);
                     _event.m.Message = "火舌瞬间吞没了那行早已作古的番号。%bro2%眼中的波动随灰烬一同熄灭，重新化作一具纯粹而冷酷的杀戮兵刃，无声退回帐门阴影之中。";
-                    ::PaleSovereign.uevtCleanseOrTeach(_event,_event.m.Bro2,["sb_soul_burn"],[],30);
+                    ::PaleSovereign.uevtCleanseOrTeach(_event,_event.m.Bro2,["sb_soul_burn"],[],50);
                     return "B";
                 }
             });
@@ -79,7 +79,7 @@ this.pale_evt_mentor_soulbound_ink_event <- ::inherit("pale_sovereign/classes/pa
             if (!this.isPaleActive()) return;
             local sb = this.undeadBros().filter(@(_, b) b.getFlags().has("PaleSoulbound") || (self.isSkeletonBro(b) && self.undeadTierOf(b) >= 3));
             if (sb.len() == 0) return;
-            this.m.Score = this.growthWeight(sb,["trait.pale_sb_soul_burn"],7);
+            this.m.Score = this.growthWeight(sb,["trait.pale_sb_soul_burn"],8);
         }
         catch (e)
         {

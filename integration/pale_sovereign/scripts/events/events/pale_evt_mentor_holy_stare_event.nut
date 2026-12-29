@@ -33,7 +33,7 @@ this.pale_evt_mentor_holy_stare_event <- ::inherit("pale_sovereign/classes/pale_
                         _event.addXP(c, 160);
                         _event.m.Message = "两股截然相反的力量在尺许之间硬撼，残存的祝圣余威震得你腕骨微麻，而%mountname%也被死气逼退两步。虽未当场折服，它眼中的桀骜已消去了大半。";
                     }
-                    if (strong) S.uevtHolyCure(_event,35);
+                    if (strong) S.uevtHolyCure(_event,55);
                     return "B";
                 }
             });
@@ -84,7 +84,7 @@ this.pale_evt_mentor_holy_stare_event <- ::inherit("pale_sovereign/classes/pale_
             if (M == null) return;
             local holy = this.collectOwnedMountRecords(@(rec, b) ["sanctum_gryphon", "sanctum_pegasus", "unicorn"].find(rec.Mount) != null || (M.Mounts[rec.Mount].Consecrated && !M.Mounts[rec.Mount].Undead));
             if (holy.len() == 0) return;
-            this.m.Score = ::PaleSovereign.EventGrowth.negativeMatches(this.undeadBros(),["trait.pale_zombie_holy_dread","trait.pale_ghost_sanctum_burn"]).len()?9.1:7;
+            this.m.Score = ::PaleSovereign.EventGrowth.negativeMatches(this.undeadBros(),["trait.pale_zombie_holy_dread","trait.pale_ghost_sanctum_burn"]).len()?10.5:7;
         }
         catch (e)
         {

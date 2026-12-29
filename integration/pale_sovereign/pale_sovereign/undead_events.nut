@@ -287,7 +287,7 @@ S.isArcher <- function( _bro )
 S.UndeadEvents <- {};
 
 S.UndeadEvents.zombie_rain_bloat <- {
-    Title = "雨季的发胀", Image = "undead_rain_bloat", Cooldown = 5,
+    Title = "雨季的发胀", Image = "undead_rain_bloat", Cooldown = 8,
     Text = "连续几日的阴湿水汽像针一样扎进了骨缝里。行军停歇时，一股甜腻得令人反胃的酸腐味顺着风飘进营地，几名活人弟兄捂着口鼻骂骂咧咧地退到了上风口。你拎着骨杖走过去，只见%zombie%正僵立在泥泞里，原本靠粗盐和松脂绷紧的皮囊如今吸饱了湿气，肿得像一头在河底泡了半个月的死猪。\n\n它皮下的暗绿汁液正顺着旧缝线往外渗，肩窝和肘弯鼓起一个个透亮的水泡，随着僵硬的动作微微发颤。一群绿头苍蝇绕着它的下巴打转，一只肥硕的蛆虫甚至从它眼角慢吞吞地爬了出来。%zombie%对此毫无察觉，听见你的脚步声，便咔哒一声转过头，浑浊的眼珠直勾勾地等着号令。\n\n几名活人已经开始在树丛边干呕。再放任这身腐肉泡下去，不等上战场，它的胳膊怕是自己就得烂断在泥潭里。你掂了掂手里的工具袋，盘算着该拿这具发胀的尸体怎么办。",
     Score = function( _event )
     {
@@ -308,7 +308,7 @@ S.UndeadEvents.zombie_rain_bloat <- {
                 S.uevtAsset(_event, "money", -100);
                 if (!S.uevtRemoveOne(_event, bro, ["trait.pale_putrid", "trait.pale_maggot_ridden", "trait.pale_zombie_seeping_ichor"]))
                 {
-                    S.uevtGiveTrait(_event, bro, ["salted", "embalmed"], 35);
+                    S.uevtGiveTrait(_event, bro, ["salted", "embalmed"], 55);
                 }
                 return "你割开泡烂的皮肉，挤出黑水，用新备的尸骸碎片与粗盐重新填实缝合。天亮时恶臭散了大半，%zombie%的躯壳比发胀前更加紧实。";
             }
@@ -320,7 +320,7 @@ S.UndeadEvents.zombie_rain_bloat <- {
                 local bro = _event.m.Target;
                 S.uevtHurt(_event, bro, 0.25);
                 S.uevtMoodAll(_event, false, "受不了行尸的尸毒恶臭");
-                S.uevtGiveTrait(_event, bro, ["toxic_flesh", "zombie_charred_crust"], 35);
+                S.uevtGiveTrait(_event, bro, ["toxic_flesh", "zombie_charred_crust"], 55);
                 return "你拿短刀逐一划破水泡，暗绿色的尸毒瞬间糊满了它的双臂与胸口。营地里骂声一片，可但凡活人敢靠近它半步，光闻那股毒气就得腿软。";
             }
         },
@@ -354,7 +354,7 @@ S.UndeadEvents.zombie_endless_hunger <- {
                 local bro = _event.m.Target;
                 S.uevtTakeFood(_event, 15);
                 S.uevtAsset(_event, "reserve", -1);
-                S.uevtGiveTrait(_event, bro, ["gnawing", "zombie_slaughter_instinct"], 40);
+                S.uevtGiveTrait(_event, bro, ["gnawing", "zombie_slaughter_instinct"], 65);
                 return "你顺手丢过去一袋生肉，并以死灵黑气灌注它的颌骨。%zombie%喉间爆出一声低沉的嘶吼，咬合的凶性被彻底引了出来，以后对阵活人时它的牙口怕是比钝剑还利。";
             }
         },
@@ -366,7 +366,7 @@ S.UndeadEvents.zombie_endless_hunger <- {
                 local bro = _event.m.Target;
                 S.uevtAsset(_event, "tools", -4);
                 S.uevtMoodAll(_event, true, "再也听不见夜里的吞咽声");
-                S.uevtGiveTrait(_event, bro, ["thick_hide"], 35);
+                S.uevtGiveTrait(_event, bro, ["thick_hide"], 55);
                 return "你按下它僵硬的脑袋，用浸过油的麻绳把腹裂与下颌一道道勒紧锁死。营地里再不会响起那渗人的吞咽声，密实的缝线也替它护住了躯干要害。";
             }
         },
@@ -426,7 +426,7 @@ S.UndeadEvents.zombie_familiar_face <- {
                     S.uevtMood(_event, living, false, "认出了变成行尸的同乡");
                     S.uevtStat(_event, living, "Bravery", 2);
                 }
-                S.uevtGiveTrait(_event, _event.m.Target, ["deathgrip", "zombie_iron_sinew"], 30);
+                S.uevtGiveTrait(_event, _event.m.Target, ["deathgrip", "zombie_iron_sinew"], 50);
                 return "%living%咬着牙走上前，替那具浑身发臭的躯壳扣紧了松开的护肩皮带，低声说了句体面的告别。从此他再不畏惧死亡，而%zombie%在往后的厮杀中，似乎总下意识地挡在队列最前。";
             }
         }
@@ -454,7 +454,7 @@ S.UndeadEvents.zombie_spear_brace <- {
                 S.uevtAsset(_event, "reserve", -1);
                 if (!S.uevtRemoveOne(_event, bro, ["trait.pale_broken_fingers", "trait.pale_stiff_corpse", "trait.pale_zombie_leaden_gait"]))
                 {
-                    S.uevtGiveTrait(_event, bro, ["zombie_dead_weight", "zombie_iron_sinew"], 35);
+                    S.uevtGiveTrait(_event, bro, ["zombie_dead_weight", "zombie_iron_sinew"], 55);
                 }
                 return "你敲平尖锐的断口，用铁箍和防腐油布把这截矛头直接钉死在了肩骨上。虽然动作略显沉钝，但这一记铁骨支架让它的臂力与抗打能力凭空长了一截。";
             }
@@ -484,7 +484,7 @@ S.UndeadEvents.zombie_spear_brace <- {
 };
 
 S.UndeadEvents.skeleton_midnight_drill <- {
-    Title = "午夜的空队列", Image = "undead_midnight_drill", Cooldown = 3,
+    Title = "午夜的空队列", Image = "undead_midnight_drill", Cooldown = 8,
     Text = "子夜无风，林子外头连猫头鹰都不叫一声，营地边缘却突然传出一阵整齐得令人头皮发麻的脚步声。你披衣走出帐篷，只见月色冷冷洒在草地上，以%skeleton%为首的几具常驻骷髅不知何时自行起了身，正扛着兵器排成一道笔直的半月阵。\n\n没人下令，也没人击鼓，可它们迈步、顿足、横盾、出刺的节拍却分毫不差，骨节敲击甲片的咔哒声像一架上了发条的旧钟表。那套步法沉稳古拙，绝非如今各路领主惯用的野路子，分明是早被黄土埋进史书里的古帝国军团操典。它们空洞的眼窝里幽火明灭，死死盯着黑漆漆的荒野，仿佛正面对着一支看不见的千军万马。\n\n几个起夜的活人弟兄吓得缩在车辕后头不敢出声，生怕这群白骨突然调转矛头。你靠在骨杖上细细打量这幕跨越百年的幽灵操演，思忖着该如何借题发挥。",
     Score = function( _event )
     {
@@ -507,7 +507,7 @@ S.UndeadEvents.skeleton_midnight_drill <- {
                     S.uevtXP(_event, bro, 250);
                 local melee = drilled.filter(@(_, bro) !S.isArcher(bro));
                 if (melee.len()>0)
-                    S.uevtGiveTrait(_event, ::MSU.Array.rand(melee), ["legion_discipline","skel_shield_lock"],35);
+                    S.uevtGiveTrait(_event, ::MSU.Array.rand(melee), ["legion_discipline","skel_shield_lock"],55);
                 return "你没有打断这场跨越百年的夜训。直到天边泛白，它们才整齐划一地收刃归位，彼此结阵时的默契肉眼可见地深了几分。";
             }
         },
@@ -520,7 +520,7 @@ S.UndeadEvents.skeleton_midnight_drill <- {
                 local forgetful = S.uevtUnits(true).filter(@(_, bro) bro.getSkills().hasSkill("trait.pale_forgotten_drill"));
                 if (forgetful.len() > 0)
                     S.uevtRemoveOne(_event, forgetful[0], ["trait.pale_forgotten_drill"]);
-                else S.uevtGiveTrait(_event,_event.m.Target,"old_drill",35);
+                else S.uevtGiveTrait(_event,_event.m.Target,"old_drill",55);
                 return "你用骨杖敲出新的节拍，替它们拧紧磨松的扣带，强行把僵化的古步法掰向当下战场的节奏。%skeleton%的架势很快锋利起来，不再只是盲目重复旧梦。";
             }
         },
@@ -545,7 +545,7 @@ S.UndeadEvents.skeleton_midnight_drill <- {
 };
 
 S.UndeadEvents.skeleton_loose_pins <- {
-    Title = "松脱的骨钉", Image = "undead_loose_pins", Cooldown = 5,
+    Title = "松脱的骨钉", Image = "undead_loose_pins", Cooldown = 8,
     Text = "这一路行军，队列里总混着一阵刺耳的“咔哒”声，听起来比没上油的破驴车还要烦人。你勒住步子循声排查，最后把目光定格在%skeleton%身上。它每往前迈一步，左膝盖便不自然地向外撇开半寸，连带着下颌骨也一磕一磕地跟着打颤。\n\n你挥手令它站定，掀开它那件带着铜绿的旧护甲仔细端详，不由得皱起眉头。当年替它拼接骨节的细铁丝和木销早就锈蚀糟烂，肩胛与肘弯处的骨钉更是松脱了大半，全靠几缕稀薄的死灵黑气勉强吊着不散架。眼下只是走平路就晃成这样，若真在战场上硬吃一记战锤重击，怕是整条胳膊都得连着兵器一块儿甩飞出去。\n\n骷髅自己当然不会喊累，它只是安静地立在原地，空荡荡的眼眶倒映着灰蒙蒙的天色。你掂量着所剩不多的工具和尸车里的存货，盘算着怎么替它修补这副老骨头。",
     Score = function( _event )
     {
@@ -565,7 +565,7 @@ S.UndeadEvents.skeleton_loose_pins <- {
                 S.uevtAsset(_event, "money", -100);
                 if (!S.uevtRemoveOne(_event, bro, ["trait.pale_rusted_pins", "trait.pale_brittle", "trait.pale_loose_skull", "trait.pale_skel_heavy_frame", "trait.pale_skel_warped_hip"]))
                 {
-                    S.uevtGiveTrait(_event,bro,S.isArcher(bro)?["refined_joints"]:["refined_joints","skel_duelist_wrist"],35);
+                    S.uevtGiveTrait(_event,bro,S.isArcher(bro)?["refined_joints"]:["refined_joints","skel_duelist_wrist"],55);
                 }
                 return "你拆掉发黑的烂铁丝，按古帝国军械匠的手艺逐一打入新铜销。再起身时，%skeleton%关节咬合紧密无声，挥刃收势轻快得判若两具尸骨。";
             }
@@ -577,7 +577,7 @@ S.UndeadEvents.skeleton_loose_pins <- {
             {
                 local bro = _event.m.Target;
                 S.uevtAsset(_event, "reserve", -2);
-                if (S.uevtGiveTrait(_event,bro,"dense_bone",35)) S.uevtStat(_event,bro,"Initiative",-2);
+                if (S.uevtGiveTrait(_event,bro,"dense_bone",55)) S.uevtStat(_event,bro,"Initiative",-2);
                 return "你挑了几块格外厚实的胫骨片夹在关节外侧，死死捆紧并以死灵术粘合。这副骨架沉了不少，但以后再挨闷锤也绝不会轻易散架。";
             }
         },
@@ -617,7 +617,7 @@ S.UndeadEvents.skeleton_ferryman_coin <- {
             Apply = function( _event )
             {
                 local bro = _event.m.Target;
-                S.uevtGiveTrait(_event, bro, ["soulfire", "grudge"], 35);
+                S.uevtGiveTrait(_event, bro, ["soulfire", "grudge"], 55);
                 S.uevtStat(_event, S.chief(), "Bravery", 2);
                 return "你替它把渡资重新卡回颌骨深处，顺口念出一段古帝国的出征祷词。%skeleton%缓缓直起脊背，向你行了一个标准得令人发冷的帝国军礼，眼中的魂火骤然烧得雪亮。";
             }
@@ -629,7 +629,7 @@ S.UndeadEvents.skeleton_ferryman_coin <- {
             {
                 local bro = _event.m.Target;
                 S.uevtAsset(_event, "tools", -5);
-                S.uevtGiveTrait(_event,bro,S.isArcher(bro)?["hollow_skull"]:["hollow_skull","skel_frost_marrow"],35);
+                S.uevtGiveTrait(_event,bro,S.isArcher(bro)?["hollow_skull"]:["hollow_skull","skel_frost_marrow"],55);
                 return "既不愿离身，便让它派上实打实的用场。你把古币敲成弧片铆在它的眉心，残留的古帝国祈护铭文贴着苍白颅骨微微发烫，替它挡下了不少致命的劈砍。";
             }
         }
@@ -656,7 +656,7 @@ S.UndeadEvents.skeleton_picky_scavenger <- {
                 if (!S.uevtRemoveOne(_event, bro, ["trait.pale_cracked_ribs", "trait.pale_frail_bone", "trait.pale_skel_warped_hip", "trait.pale_archer_fractured_clavicle"]))
                 {
                     if (S.isArcher(bro)) S.uevtStat(_event,bro,"RangedSkill",1);
-                    else S.uevtGiveTrait(_event,bro,"tall_frame",35);
+                    else S.uevtGiveTrait(_event,bro,"tall_frame",55);
                 }
                 return "你顺了这具死人的意，替它拆掉发脆的旧骨，换上这几截粗壮的新骨并灌入黑气弥合。%skeleton%活动了一下变宽的肩背，骨节发出令人满意的沉闷轻响。";
             }
@@ -671,11 +671,11 @@ S.UndeadEvents.skeleton_picky_scavenger <- {
                 if (S.isArcher(bro))
                 {
                     S.uevtAsset(_event,"ammo",20);
-                    S.uevtGiveTrait(_event,bro,["archer_slit_aim","archer_swift_nock"],35);
+                    S.uevtGiveTrait(_event,bro,["archer_slit_aim","archer_swift_nock"],55);
                 }
                 else
                 {
-                    S.uevtGiveTrait(_event, bro, ["skel_armor_breaker"], 35);
+                    S.uevtGiveTrait(_event, bro, ["skel_armor_breaker"], 55);
                 }
                 return "好骨头用在杀敌上比装在自己身上更划算。你命人把这截硬骨削磨成型，添作兵器配重与尖锐骨镞，%skeleton%试了试手感，很快就安静地归了队。";
             }
@@ -712,7 +712,7 @@ S.UndeadEvents.ghost_frost_hearth <- {
                 local bro = _event.m.Target;
                 S.uevtAsset(_event, "tools", -3);
                 S.uevtAsset(_event, "money", -60);
-                S.uevtGiveTrait(_event, bro, ["ghost_cold_edge", "ghost_ice_shroud"], 35);
+                S.uevtGiveTrait(_event, bro, ["ghost_cold_edge", "ghost_ice_shroud"], 55);
                 return "你取来粗盐与磨石，将%ghost%散逸的阴寒死气一缕缕封进它的武器刃口。冰霜爬满冷铁的瞬间，营火虽彻底熄了，这缕游魂的杀意却比先前凌厉了数分。";
             }
         },
@@ -722,7 +722,7 @@ S.UndeadEvents.ghost_frost_hearth <- {
             {
                 local bro = _event.m.Target;
                 S.uevtMoodAll(_event, true, "喝上了重新烧热的肉汤");
-                S.uevtGiveTrait(_event, bro, ["ghost_nightmist"], 35);
+                S.uevtGiveTrait(_event, bro, ["ghost_nightmist"], 55);
                 return "你喝令%ghost%远离营火，独自游弋到林缘雾气深处警戒。活人们很快重燃干柴、喝上了滚烫的热汤，而重归夜色的%ghost%在黑雾里反而愈发如鱼得水。";
             }
         },
@@ -758,7 +758,7 @@ S.UndeadEvents.ghost_mirror_echo <- {
             {
                 local bro = _event.m.Target;
                 S.uevtConsumeItem(_event, "misc.rf_geist_tear");
-                S.uevtCleanseOrTeach(_event, bro, ["ghost_frayed", "ghost_faint_echo", "ghost_stagnant", "ghost_storm_rift"], ["ghost_condensed"], 40);
+                S.uevtCleanseOrTeach(_event, bro, ["ghost_frayed", "ghost_faint_echo", "ghost_stagnant", "ghost_storm_rift"], ["ghost_condensed"], 65);
                 return "你拔开瓶塞，将那滴冰冷晶莹的幽灵之泪倾入井水。幽蓝雾气骤然倒卷，尽数没入%ghost%的胸口；它涣散的轮廓瞬间收紧凝实，再无半分动摇之象。";
             }
         },
@@ -768,7 +768,7 @@ S.UndeadEvents.ghost_mirror_echo <- {
             {
                 local bro = _event.m.Target;
                 S.uevtMoodAll(_event, false, "听了一整晚古井边凄厉的幽魂哀嚎");
-                S.uevtCleanseOrTeach(_event, bro, ["ghost_faint_echo"], ["ghost_wailing", "ghost_dread_flute", "ghost_flaw_gaze"], 35);
+                S.uevtCleanseOrTeach(_event, bro, ["ghost_faint_echo"], ["ghost_wailing", "ghost_dread_flute", "ghost_flaw_gaze"], 55);
                 return "你反向拨动契约咒纹，将那缕悲恸尽数扭作狂怒。一声震得石砖簌簌落灰的凄厉尖啸冲井而出，活人弟兄们捂着耳朵脸色发青，而%ghost%的怨毒却愈发彻骨。";
             }
         },
@@ -808,7 +808,7 @@ S.UndeadEvents.ghost_noon_haze <- {
                 local bro = _event.m.Target;
                 S.uevtAsset(_event, "reserve", -2);
                 S.uevtAsset(_event, "money", -80);
-                S.uevtCleanseOrTeach(_event, bro, ["ghost_sun_shy", "ghost_frayed", "ghost_beacon_mist", "ghost_sanctum_burn"], ["ghost_ethereal", "ghost_mist_shield"], 35);
+                S.uevtCleanseOrTeach(_event, bro, ["ghost_sun_shy", "ghost_frayed", "ghost_beacon_mist", "ghost_sanctum_burn"], ["ghost_ethereal", "ghost_mist_shield"], 55);
                 return "你以粗盐黑布遮住骄阳，借防腐死气替%ghost%重新收束散逸的灵丝。待它再度飘出车影时，形体在日光下已不再发颤，飘忽难测的身法反倒更胜从前。";
             }
         },
@@ -859,7 +859,7 @@ S.UndeadEvents.ghost_silent_scout <- {
                     S.uevtItem(_event, "loot/rf_geist_tear_item");
                 else
                     S.uevtItem(_event, "loot/ancient_gold_coins_item");
-                S.uevtCleanseOrTeach(_event, bro, ["ghost_stagnant"], ["ghost_silent_glide"], 30);
+                S.uevtCleanseOrTeach(_event, bro, ["ghost_stagnant"], ["ghost_silent_glide"], 50);
                 return "借着%ghost%留下的淡淡光痕，你带着几名好手踩着暗石稳稳绕过烂泥，撬开了那只尘封已久的包铁旧箱。满载而归时，雾里窥视的暗影早已不知所踪。";
             }
         },
@@ -869,7 +869,7 @@ S.UndeadEvents.ghost_silent_scout <- {
             {
                 local bro = _event.m.Target;
                 S.uevtXP(_event, bro, 350);
-                S.uevtGiveTrait(_event, bro, ["ghost_shackle_breaker", "ghost_flaw_gaze", "ghost_silent_glide", "ghost_ethereal", "ghost_phase_ride"], 30);
+                S.uevtGiveTrait(_event, bro, ["ghost_shackle_breaker", "ghost_flaw_gaze", "ghost_silent_glide", "ghost_ethereal", "ghost_phase_ride"], 50);
                 return "%ghost%如冷风般扑进树影深处，雾中很快响起一阵惊慌失措的惨叫与杂乱脚步声。等它飘然归队时，前路已彻底清净，它的猎杀本能也在夜雾里愈发老练。";
             }
         },
@@ -910,7 +910,7 @@ S.UndeadEvents.archer_damp_bowstring <- {
                 local bro = _event.m.Target;
                 S.uevtAsset(_event, "tools", -4);
                 S.uevtAsset(_event, "money", -60);
-                S.uevtCleanseOrTeach(_event, bro, ["archer_damp_string", "archer_fractured_clavicle", "rusted_pins", "archer_shaky_wrist"], ["archer_swift_nock", "archer_heavy_draw"], 35);
+                S.uevtCleanseOrTeach(_event, bro, ["archer_damp_string", "archer_fractured_clavicle", "rusted_pins", "archer_shaky_wrist"], ["archer_swift_nock", "archer_heavy_draw"], 55);
                 return "你在灯火旁烤化松脂涂满新绞的牛筋弦，又替%archer%紧固了肩锁铜钉。它试拉一弦，箭羽贴指无声滑出，整副弓具利落得宛如脱胎换骨。";
             }
         },
@@ -922,7 +922,7 @@ S.UndeadEvents.archer_damp_bowstring <- {
                 local bro = _event.m.Target;
                 S.uevtAsset(_event, "reserve", -1);
                 S.uevtMoodAll(_event, false, "闻见营地里熬煮腐泥毒箭的恶臭");
-                if (!S.uevtGiveTrait(_event,bro,"archer_venom_bodkin",35)) S.uevtAsset(_event,"ammo",25);
+                if (!S.uevtGiveTrait(_event,bro,"archer_venom_bodkin",55)) S.uevtAsset(_event,"ammo",25);
                 return "弓弦略沉无妨，箭簇够毒便足以致命。你命人把尸骸黑水混着腐泥抹上箭尖，天明时%archer%背囊里的每支羽箭都泛起令人发寒的暗绿油光。";
             }
         },
@@ -960,7 +960,7 @@ S.UndeadEvents.archer_horizon_watch <- {
             {
                 local bro = _event.m.Target;
                 S.uevtAsset(_event, "ammo", -15);
-                S.uevtGiveTrait(_event, bro, ["archer_slit_aim", "archer_hollow_watch", "sky_watcher", "archer_wing_clipper"], 35);
+                S.uevtGiveTrait(_event, bro, ["archer_slit_aim", "archer_hollow_watch", "sky_watcher", "archer_wing_clipper"], 55);
                 return "你在山崖对面挂起几顶破铁盔充作远靶，放任%archer%一口气射空半囊羽箭。待队伍重新启程时，它瞄准甲缝与远距猎物的准头已愈发骇人。";
             }
         },
@@ -1012,7 +1012,7 @@ S.UndeadEvents.zombie_charred_oven <- {
                 local bro = _event.m.Target;
                 S.uevtAsset(_event, "reserve", -2);
                 S.uevtAsset(_event, "tools", -4);
-                S.uevtCleanseOrTeach(_event, bro, ["zombie_seeping_ichor", "zombie_leaden_gait", "zombie_holy_dread"], ["zombie_charred_crust", "zombie_iron_sinew", "zombie_bulwark_mass"], 35);
+                S.uevtCleanseOrTeach(_event, bro, ["zombie_seeping_ichor", "zombie_leaden_gait", "zombie_holy_dread"], ["zombie_charred_crust", "zombie_iron_sinew", "zombie_bulwark_mass"], 55);
                 return "你趁窑灰未冷，用松脂与粗盐替%zombie%焙硬表皮，再穿入铜线勒紧肩筋。再站起身时，它浑身漆黑如焦木，寻常刀火一时都难劈开半分。";
             }
         },
@@ -1024,7 +1024,7 @@ S.UndeadEvents.zombie_charred_oven <- {
                 local bro = _event.m.Target;
                 S.uevtTakeFood(_event, 15);
                 S.uevtHurt(_event, bro, 0.15);
-                S.uevtGiveTrait(_event, bro, ["zombie_slaughter_instinct", "zombie_dead_weight"], 35);
+                S.uevtGiveTrait(_event, bro, ["zombie_slaughter_instinct", "zombie_dead_weight"], 55);
                 return "炙热黑烟混着血腥味猛地刺激了它僵死的筋骨。%zombie%低吼着掰断一根铁钳，虽然皮肉被燎去一片，挥臂劈砍的狠劲却陡增一截。";
             }
         },
@@ -1063,7 +1063,7 @@ S.UndeadEvents.skeleton_broken_shieldwall <- {
                 local bro = _event.m.Target;
                 S.uevtAsset(_event, "tools", -6);
                 S.uevtAsset(_event, "money", -80);
-                S.uevtCleanseOrTeach(_event, bro, ["skel_heavy_frame", "skel_warped_hip"], ["skel_shield_lock", "skel_armor_breaker", "skel_pole_hand"], 35);
+                S.uevtCleanseOrTeach(_event, bro, ["skel_heavy_frame", "skel_warped_hip"], ["skel_shield_lock", "skel_armor_breaker", "skel_pole_hand"], 55);
                 return "你卸下残盾上尚未锈烂的精铜护条，替%skeleton%重新铆正肩肘与骨盆卡榫。待它再度立正举械，古军团严苛的守势与破甲章法仿佛尽数回到了骨节之中。";
             }
         },
@@ -1073,7 +1073,7 @@ S.UndeadEvents.skeleton_broken_shieldwall <- {
             {
                 local bro = _event.m.Target;
                 S.uevtXP(_event, S.chief(), 250);
-                S.uevtGiveTrait(_event, bro, ["skel_duelist_wrist", "skel_frost_marrow", "skel_dune_marrow"], 30);
+                S.uevtGiveTrait(_event, bro, ["skel_duelist_wrist", "skel_frost_marrow", "skel_dune_marrow"], 50);
                 return "你在碑前静静注视%skeleton%独自拆解了几套早已失传的步法与冷峭刺击。收剑那一刻，荒原寒风骤静，它的出手比先前更刁钻凌厉了几分。";
             }
         },
@@ -1112,7 +1112,7 @@ S.UndeadEvents.ghost_shattered_bell <- {
                 S.uevtConsumeItem(_event, "misc.rf_geist_tear");
                 if (!S.uevtRemoveOne(_event, bro, ["trait.pale_ghost_beacon_mist", "trait.pale_ghost_storm_rift"]))
                 {
-                    S.uevtGiveTrait(_event, bro, ["ghost_shackle_breaker", "ghost_ice_shroud"], 35);
+                    S.uevtGiveTrait(_event, bro, ["ghost_shackle_breaker", "ghost_ice_shroud"], 55);
                 }
                 return "晶莹冰冷的幽灵之泪落进雾心，失控的灵光顷刻敛回幽暗深处。%ghost%的轮廓变得沉静而凝实，宛如一片挣脱束缚的冬湖寒雾。";
             }
@@ -1127,7 +1127,7 @@ S.UndeadEvents.ghost_shattered_bell <- {
                 S.uevtAsset(_event, "money", -100);
                 if (!S.uevtRemoveOne(_event, bro, ["trait.pale_ghost_beacon_mist", "trait.pale_ghost_storm_rift"]))
                 {
-                    S.uevtGiveTrait(_event, bro, ["ghost_shackle_breaker", "ghost_ice_shroud"], 35);
+                    S.uevtGiveTrait(_event, bro, ["ghost_shackle_breaker", "ghost_ice_shroud"], 55);
                 }
                 return "你撒出粗盐符灰并引动尸车阴气，替%ghost%重新勒紧震荡的灵核。刺耳杂音戛然而止，它在夜雾里重新浮得轻盈而沉着。";
             }
@@ -1138,7 +1138,7 @@ S.UndeadEvents.ghost_shattered_bell <- {
             {
                 local bro = _event.m.Target;
                 S.uevtMoodAll(_event, false, "被雾夜里震碎铜铃的鬼啸吓得一夜难眠");
-                S.uevtGiveTrait(_event, bro, ["ghost_dread_flute", "ghost_flaw_gaze"], 35);
+                S.uevtGiveTrait(_event, bro, ["ghost_dread_flute", "ghost_flaw_gaze"], 55);
                 return "你非但没有压制，反手以咒文推高了那声撕裂夜雾的凄厉鸣啸。林子深处顿时传来野兽仓皇逃窜的枝叶声，而%ghost%的摄魂寒意愈发慑人。";
             }
         },
@@ -1171,18 +1171,25 @@ S.UndeadEvents.undead_origin_echo <- {
         });
         if (units.len() == 0)
             return 0;
-        local matched = units.filter(function( _, bro )
+        local key = "undead_origin_echo";
+        local grow = units.filter(@(_, bro) S.EventGrowth.canUnitGrow(bro, key));
+        if (grow.len() > 0)
         {
-            local bias = S.originBiasTraitsFor(bro);
-            return bias.len() > 0 && S.uevtHasAny(bro, bias);
-        });
-        if (matched.len() > 0)
-        {
-            _event.m.Candidates = matched;
-            return S.EventGrowth.allFull(units)?2.5:5;
+            local matched = grow.filter(function( _, bro )
+            {
+                local bias = S.originBiasTraitsFor(bro);
+                return bias.len() > 0 && S.uevtHasAny(bro, bias);
+            });
+            if (matched.len() > 0)
+            {
+                _event.m.Candidates = matched;
+                return 9.2;
+            }
+            _event.m.Candidates = grow;
+            return 8;
         }
         _event.m.Candidates = units;
-        return S.EventGrowth.allFull(units)?2.5:5;
+        return 4;
     },
     Options = [
         {
@@ -1197,7 +1204,7 @@ S.UndeadEvents.undead_origin_echo <- {
                 foreach (tid in bias)
                     if (!S.isNegativeUndeadTrait(tid) && tid.find("trait.pale_") == 0 && !bro.getSkills().hasSkill(tid))
                         posBias.push(tid.slice("trait.pale_".len()));
-                S.uevtGiveTrait(_event,bro,posBias,35);
+                S.uevtGiveTrait(_event,bro,posBias,55);
                 return "你顺着那缕微弱共鸣灌入防腐死气，将它生前打磨多年的本能重新钉回魂火深处。%undead%缓缓放下旧物起身归队，一举一动皆透出久违的老辣锋芒。";
             }
         },
@@ -1253,7 +1260,7 @@ S.UndeadEvents.sb_straining_chains <- {
                 local bro = _event.m.Target;
                 S.uevtAsset(_event, "reserve", -2);
                 S.uevtAsset(_event, "tools", -5);
-                S.uevtCleanseOrTeach(_event, bro, ["sb_chain_backlash", "sb_cracked_shackle", "sb_soul_burn"], ["sb_chain_resonator"], 35);
+                S.uevtCleanseOrTeach(_event, bro, ["sb_chain_backlash", "sb_cracked_shackle", "sb_soul_burn"], ["sb_chain_resonator"], 55);
                 return "你趁黄铜链环尚未冷却，用铁钳修平裂口并灌入死灵黑气。暗红灼光很快转作沉稳幽蓝，%soulbound%缓缓垂首，锁链反倒与你的法杖生出了几分微妙共鸣。";
             }
         },
@@ -1264,7 +1271,7 @@ S.UndeadEvents.sb_straining_chains <- {
             {
                 local bro = _event.m.Target;
                 S.uevtConsumeItem(_event, "misc.pale_chain");
-                S.uevtCleanseOrTeach(_event, bro, ["sb_chain_backlash", "sb_cracked_shackle", "sb_soul_burn"], ["sb_chain_resonator"], 40);
+                S.uevtCleanseOrTeach(_event, bro, ["sb_chain_backlash", "sb_cracked_shackle", "sb_soul_burn"], ["sb_chain_resonator"], 65);
                 S.uevtStat(_event, S.chief(), "Bravery", 2);
                 return "你干脆再套上一重铭文铜链，以双环锁死它的凶魂。%soulbound%发出一声低沉闷响后彻底臣服，从此只要站在你的法杖近侧，战意便稳如磐石。";
             }
@@ -1307,7 +1314,7 @@ S.UndeadEvents.sb_crimson_hunt <- {
                 S.uevtMoodAll(_event, false, "看见锁魂者在林边饮血猎兽");
                 local cls = bro.getFlags().get("PaleSoulbound");
                 if (cls!="blood" || !S.uevtRemoveOne(_event,bro,["trait.pale_ghost_sun_shy"]))
-                    S.uevtGiveTrait(_event,bro,[S.uevtSignature(bro),cls=="blood"?"sb_crimson_aristocrat":"sb_barrow_frostbite"],35);
+                    S.uevtGiveTrait(_event,bro,[S.uevtSignature(bro),cls=="blood"?"sb_crimson_aristocrat":"sb_barrow_frostbite"],55);
                 return "你默许这头暗夜猎手享用战利品，同时以死灵黑气稳住腕间铜链。活人弟兄看得脊背发凉，可%soulbound%抬起头时，那股嗜血冷酷的杀伐气势已凌厉得叫人不敢直视。";
             }
         },
@@ -1359,7 +1366,7 @@ S.UndeadEvents.sb_ancient_oath_echo <- {
                 {
                     local cls = bro.getFlags().get("PaleSoulbound");
                     local sig = cls == "legion" ? "sb_imperial_aegis" : (cls == "knight" ? "sb_rusted_caparison" : "sb_cursed_scripture");
-                    S.uevtGiveTrait(_event,bro,[sig,S.uevtSignature(bro)],35);
+                    S.uevtGiveTrait(_event,bro,[sig,S.uevtSignature(bro)],55);
                 }
                 return "你命人将那块古铜残章锤平铆进它的护胸与符环，顺带修补了多处暗裂。再站定列阵时，%soulbound%周身那股沉凝厚重的旧世威压仿佛彻底回到了巅峰。";
             }
@@ -1397,7 +1404,7 @@ S.UndeadEvents.sb_ancient_oath_echo <- {
 };
 
 S.UndeadEvents.evt_ashen_shrine_test <- {
-    Title="灰烬圣龛前的试胆", Image="evt_undead_ashen_shrine", Cooldown=35,
+    Title="灰烬圣龛前的试胆", Image="evt_undead_ashen_shrine", Cooldown=20,
     Text="荒道旁立着一座烧黑的圣龛。银灯早就灭了，几个死去的弟兄却齐齐停在了路边。%undead%后退一步，空荡的盔甲里发出锁链收紧的声音。\n\n上次和圣教军交手时，这样的灯照亮了整片战场。如今灯芯只剩一撮黑灰。要让它们亲眼看个明白吗？",
     Score=function(e)
     {
@@ -1417,7 +1424,7 @@ S.UndeadEvents.evt_ashen_shrine_test <- {
                 {
                     S.uevtXP(e,a,200);
                     local gift=S.isGhost(a)?"ghost_mist_shield":(S.isSoulbound(a)?"sb_hex_blight_gaze":null);
-                    if (gift!=null) S.uevtGiveTrait(e,a,gift,30,["Bravery",2]);
+                    if (gift!=null) S.uevtGiveTrait(e,a,gift,50,["Bravery",2]);
                     else S.uevtStat(e,a,"Bravery",2);
                 }
                 return "它一开始只敢用靴尖碰一碰灯座。银片在脚底折断，半点光也没冒出来。它又踩了一脚。队伍从灰烬上踏过，再没谁停下来。";

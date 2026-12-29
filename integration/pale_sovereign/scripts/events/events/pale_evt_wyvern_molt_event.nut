@@ -45,7 +45,7 @@ this.pale_evt_wyvern_molt_event <- ::inherit("pale_sovereign/classes/pale_flight
                         _event.addMood(_event.m.Bro1, 1.0, "悉心照料了褪鳞期的双足飞龙");
                     }
                     _event.m.Message = "温热兽油顺着新生的青黑鳞甲抹开，残余碎鳞纷纷自行剥落。双足飞龙舒服地眯起竖瞳伏在石边任人擦拭，新长出的密实鳞层在暮色下泛着铁器般的寒光。";
-                    _event.trainMount(["wyvern_slothful"],["wyvern_old_scales"],40);
+                    _event.trainMount(["wyvern_slothful"],["wyvern_old_scales"],55);
                     return "B";
                 }
             });

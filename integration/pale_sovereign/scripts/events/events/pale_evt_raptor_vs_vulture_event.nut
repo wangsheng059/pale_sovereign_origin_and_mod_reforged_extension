@@ -22,7 +22,7 @@ this.pale_evt_raptor_vs_vulture_event <- ::inherit("pale_sovereign/classes/pale_
                     _event.addXP(_event.m.Bro1, 200);
                     _event.addStat(_event.m.Bro1, "Initiative", 1);
                     _event.m.Message = "%bro1%吹响长短交替的骨哨，引导巨鹰在高处压迫盘旋、腐鹫在低空兜圈拦截。一轮演练下来，不仅两头猛禽各自归位，%bro1%对空中高速目标的起手时机也敏锐了一截。";
-                    _event.trainMount([],["raptor_hook_talons", "raptor_keen_eye", "vulture_thermal", "vulture_carrion_nose"],30);
+                    _event.trainMount([],["raptor_hook_talons", "raptor_keen_eye", "vulture_thermal", "vulture_carrion_nose"],50);
                     return "B";
                 }
             });

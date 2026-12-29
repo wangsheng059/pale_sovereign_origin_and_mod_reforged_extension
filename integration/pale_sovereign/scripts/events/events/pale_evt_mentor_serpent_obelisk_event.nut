@@ -33,10 +33,10 @@ this.pale_evt_mentor_serpent_obelisk_event <- ::inherit("pale_sovereign/classes/
                     {
                         _event.m.Message = "魂火顺着楔形凹槽游走一圈，封门的残咒应声瓦解。碑腹石匣内静静躺着一袋压手的古帝国金币，被你连同碑上记载的缚魂古诀一并收入囊中。";
                     }
-                    _event.trainMount([],["serpent_coiled","serpent_old_scales"],35);
+                    _event.trainMount([],["serpent_coiled","serpent_old_scales"],50);
                     local partner=_event.m.MountEntry!=null?_event.m.MountEntry.Rider:null;
                     if (partner!=null && (_event.isSkeletonBro(partner) || _event.undeadBranchOf(partner)=="necropolis_knight"))
-                        ::PaleSovereign.uevtGiveTrait(_event,partner,"skel_dune_marrow",30);
+                        ::PaleSovereign.uevtGiveTrait(_event,partner,"skel_dune_marrow",50);
                     return "B";
                 }
             });

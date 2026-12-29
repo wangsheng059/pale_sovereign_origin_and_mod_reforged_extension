@@ -23,7 +23,7 @@ this.pale_evt_wings_fright_event <- ::inherit("pale_sovereign/classes/pale_fligh
                     _event.addStat(_event.m.Bro1, "Bravery", bonus);
                     _event.addMood(_event.m.Bro1, 1.0, "稳妥安抚了受惊的飞行坐骑");
                     _event.m.Message = "%bro1%点燃混着松脂的干草堆在鞍棚上风处，等浓烈的松香压过尸臭，才一点点贴近%mountname%颤抖的颈侧低声安抚。半刻钟后，高扬的巨翼终于缓缓收拢贴回脊背。";
-                    _event.trainMount(["living_skittish", "vulture_timid"],["fly_tailwind"],30);
+                    _event.trainMount(["living_skittish", "vulture_timid"],["fly_tailwind"],50);
                     return "B";
                 }
             });

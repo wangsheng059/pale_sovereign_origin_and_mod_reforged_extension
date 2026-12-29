@@ -4,7 +4,7 @@ this.pale_evt_mentor_headless_oath_event <- ::inherit("pale_sovereign/classes/pa
     {
         this.m.ID = "event.pale_evt_mentor_headless_oath";
         this.m.Title = "无首鞍上的旧誓";
-        this.m.Cooldown = 35.0 * ::World.getTime().SecondsPerDay;
+        this.m.Cooldown = 20.0 * ::World.getTime().SecondsPerDay;
         this.m.Banner = "evt_mentor_headless_oath.jpg";
         this.initFlightScreens();
     }
@@ -26,7 +26,7 @@ this.pale_evt_mentor_headless_oath_event <- ::inherit("pale_sovereign/classes/pa
                     _event.addXP(u, 180);
                     _event.m.Message = "一缕温润而森冷的魂火顺着剑脊渡入鞍缰，将骑手与战驹的死气脉络严丝合缝地熔铸一处。%bro2%收剑归鞘翻身上鞍，人马气机浑然一体，锋芒更胜往昔。";
                     local veteran=u.getSkills().hasSkill("trait.pale_old_saddle");
-                    ::PaleSovereign.uevtGiveTrait(_event,u,veteran?"zombie_crooked_neck":"old_saddle",veteran?30:40);
+                    ::PaleSovereign.uevtGiveTrait(_event,u,veteran?"zombie_crooked_neck":"old_saddle",veteran?50:65);
                     _event.removeMountTrait(_event.m.MountEntry,["undead_loose_joints","undead_sluggish"]);
                     return "B";
                 }
@@ -43,7 +43,7 @@ this.pale_evt_mentor_headless_oath_event <- ::inherit("pale_sovereign/classes/pa
                     _event.addXP(_event.chief(), 220);
                     if (_event.m.Bro2 != null) _event.addXP(_event.m.Bro2, 120);
                     _event.m.Message = "你屈指轻弹剑刃，将那缕属于旧主的残余誓言生生震散吸收。%bro2%缓缓垂下阔剑，再无半分多余礼节，化作一具只听你一人号令的无声铁骑。";
-                    ::PaleSovereign.uevtCleanseOrTeach(_event,_event.m.Bro2,["vertigo","zombie_holy_dread"],[],30);
+                    ::PaleSovereign.uevtCleanseOrTeach(_event,_event.m.Bro2,["vertigo","zombie_holy_dread"],[],50);
                     return "B";
                 }
             });

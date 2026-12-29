@@ -25,7 +25,7 @@ this.pale_evt_mentor_groom_saddles_event <- ::inherit("pale_sovereign/classes/pa
                     _event.addStat(_event.m.Bro2, "Stamina", 2);
                     _event.addMood(_event.m.Bro2, 2.0, "改良亡骨鞍垫的手艺获主帅推广全军");
                     _event.m.Message = "%bro2%领着几名帮手忙活了大半宿，给营中所有坐骑鞍甲统统垫上耐磨厚毡并重紧铆扣，全团鞍具焕然一新，再无高速冲阵崩断肚带之虞。";
-                    _event.trainMount(["undead_loose_joints", "undead_sluggish"],["undead_soulfire", "horse_draft_blood"],30);
+                    _event.trainMount(["undead_loose_joints", "undead_sluggish"],["undead_soulfire", "horse_draft_blood"],50);
                     return "B";
                 }
             });

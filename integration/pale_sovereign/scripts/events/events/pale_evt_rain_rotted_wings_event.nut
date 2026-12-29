@@ -23,7 +23,7 @@ this.pale_evt_rain_rotted_wings_event <- ::inherit("pale_sovereign/classes/pale_
                     if (_event.m.MountEntry != null) _event.repairSingleMountAndArmor(_event.m.MountEntry, 25, 20);
                     _event.addMoodAllLiving(0.5, "腐臭翼膜被药烟封蜡压住");
                     _event.m.Message = "你命人支起炭盆熬化蜂蜡与苦艾，将发胀的翼膜接缝逐寸烘干涂封。苦涩的药烟很快压下了酸腐恶臭，加固后的革膜反倒比先前更耐雨水冲刷。";
-                    _event.trainMount(["fly_brittle_wings", "undead_loose_joints"],["undead_salted"],35);
+                    _event.trainMount(["fly_brittle_wings", "undead_loose_joints"],["undead_salted"],50);
                     return "B";
                 }
             });

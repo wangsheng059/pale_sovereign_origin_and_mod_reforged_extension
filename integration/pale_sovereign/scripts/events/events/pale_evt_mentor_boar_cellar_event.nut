@@ -50,7 +50,7 @@ this.pale_evt_mentor_boar_cellar_event <- ::inherit("pale_sovereign/classes/pale
                     if (_event.m.MountEntry != null) _event.repairSingleMountAndArmor(_event.m.MountEntry, 40, 999);
                     if (_event.m.Bro2 != null) _event.addMood(_event.m.Bro2, 1.0, "自家坐骑立功获赏，猪铠加固一新");
                     _event.m.Message = "铁匠把厚实的旧胸甲裁成弧形护板铆在%mountname%肩颈要害处。披上新甲片的巨猪得意地哼哼两声，下回冲阵撞盾只怕更加凶横。";
-                    _event.trainMount(["boar_reckless"],["boar_tusk_breaker", "boar_thick_hide"],35);
+                    _event.trainMount(["boar_reckless"],["boar_tusk_breaker", "boar_thick_hide"],50);
                     return "B";
                 }
             });

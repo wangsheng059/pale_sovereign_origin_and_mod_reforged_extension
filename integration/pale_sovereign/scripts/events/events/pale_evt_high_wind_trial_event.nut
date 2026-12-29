@@ -69,7 +69,7 @@ this.pale_evt_high_wind_trial_event <- ::inherit("pale_sovereign/classes/pale_fl
                     _event.addAsset("tools",-4);
                     local S=_event.ps(), rider=_event.m.Bro1;
                     if (!S.EventGrowth.undead(rider) || !S.uevtRemoveOne(_event,rider,["trait.pale_vertigo"])) _event.addXP(rider,180);
-                    _event.trainMount(["raptor_ground_shy","wyvern_slothful"],["fly_tailwind","fly_broad_wings"],35);
+                    _event.trainMount(["raptor_ground_shy","wyvern_slothful"],["fly_tailwind","fly_broad_wings"],50);
                     _event.m.Message="第一圈，骑手死死抓着鞍桥。第二圈，它已能迎风转身。第三圈归来时，翅尖贴着营旗掠过，风里只剩一道干净的弧线。";
                     return "B";
                 }
@@ -83,9 +83,9 @@ this.pale_evt_high_wind_trial_event <- ::inherit("pale_sovereign/classes/pale_fl
                     _event.addAsset("ammo",-10);
                     local S=_event.ps(), r=_event.m.Bro1;
                     if (S.EventGrowth.undead(r) && S.isArcher(r))
-                        S.uevtCleanseOrTeach(_event,r,["archer_shaky_wrist"],["archer_wing_clipper","sky_watcher"],35);
+                        S.uevtCleanseOrTeach(_event,r,["archer_shaky_wrist"],["archer_wing_clipper","sky_watcher"],55);
                     else _event.addXP(r,150);
-                    _event.trainMount([],["raptor_keen_eye","pegasus_cloud_step"],30);
+                    _event.trainMount([],["raptor_keen_eye","pegasus_cloud_step"],50);
                     _event.m.Message="第一箭偏了好几步。%bro1%等到坐骑收翼才再度放箭，草靶终于应声摇晃。";
                     return "B";
                 }

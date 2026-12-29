@@ -37,7 +37,7 @@ this.pale_evt_night_scavengers_event <- ::inherit("pale_sovereign/classes/pale_f
                     {
                         _event.m.Message = "借着巨蝠与寒鸦在头顶引路，几名好手摸黑潜入涧底，驱散了暗处窥伺的零星毛贼，从翻倒的车厢夹层里起出一袋沉甸甸的克朗与完好的商队货囊。";
                     }
-                    _event.trainMount([],["bat_silent_wings", "bat_sharp_ears"],30);
+                    _event.trainMount([],["bat_silent_wings", "bat_sharp_ears"],50);
                     return "B";
                 }
             });

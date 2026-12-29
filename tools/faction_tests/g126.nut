@@ -42,7 +42,7 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                 w.getStash().add(::new("scripts/items/supplies/bread_item"));
                 w.updateFood();
             }
-            local specs=[["gryphon_nest_pride",32],["hyena_bone_pit",28],["high_wind_trial",30],["cavalry_tilt_drill",32],["ashen_shrine_test",35]];
+            local specs=[["gryphon_nest_pride",32],["hyena_bone_pit",28],["high_wind_trial",30],["cavalry_tilt_drill",32],["ashen_shrine_test",20]];
             foreach(i,spec in specs) T.caseRun(1261+i,"test_"+(1261+i)+"_story",function(c){
                 local id="event.pale_evt_"+spec[0], e=::World.Events.getEvent(id);
                 c.ok(e!=null,"registered "+id);
@@ -64,7 +64,7 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                 for(local k=0;k<3;++k)
                 {
                     setup(); e.clear(); e.onUpdateScore();
-                    c.ok(e.m.Score>0 && e.m.Score<10,"positive "+id);
+                    c.ok(e.m.Score>0 && e.m.Score<=15,"positive "+id);
                     e.onPrepare();
                     local vars=[];e.onPrepareVariables(vars);
                     local intro=e.m.Screens[0], result=e.m.Screens[1];
@@ -105,20 +105,20 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                 c.approx(e.mountTraitWeight([entry],["horse_spear_shy"],7),9.1,0.01,"negative");
                 c.ok(e.removeMountTrait(entry,["horse_spear_shy"]),"clear trained");
                 c.ok(item.getRecord().Trained,"retains paid mark");
-                c.ok(e.giveMountTrait(entry,["horse_draft_blood"],35),"learn");
+                c.ok(e.giveMountTrait(entry,["horse_draft_blood"],50),"learn");
                 c.eq(item.getRecord().LastTraitDay,day,"date");
-                day+=14;
-                c.ok(!e.giveMountTrait(entry,["living_nimble"],40),"14 days blocked");
+                day+=9;
+                c.ok(!e.giveMountTrait(entry,["living_nimble"],50),"9 days blocked");
                 day++;
-                c.ok(e.giveMountTrait(entry,["living_nimble"],40),"day15");
+                c.ok(e.giveMountTrait(entry,["living_nimble"],50),"day10");
                 c.eq(e.regularMountTraits(entry),2,"veteran exempt");
                 c.approx(e.mountTraitWeight([entry],[],6),3.0,0.01,"full");
-                day+=15;
-                c.ok(!e.giveMountTrait(entry,["horse_steady_ranks"],40),"third blocked");
+                day+=10;
+                c.ok(!e.giveMountTrait(entry,["horse_steady_ranks"],50),"third blocked");
                 c.ok(e.removeMountTrait(entry,["living_nimble"])==false,"positive protected");
-                c.ok(!e.giveMountTrait(entry,["wyvern_old_scales"],35),"wrong species");
+                c.ok(!e.giveMountTrait(entry,["wyvern_old_scales"],50),"wrong species");
                 local copy=M.unpack(M.pack(item.getRecord()));
-                c.ok(copy.Traits==item.getRecord().Traits && copy.LastTraitDay==day-15,"persist");
+                c.ok(copy.Traits==item.getRecord().Traits && copy.LastTraitDay==day-10,"persist");
             });
             G.day=origDay;G.roll=origRoll;
             done();

@@ -24,7 +24,7 @@ this.pale_evt_mentor_bone_cracks_event <- ::inherit("pale_sovereign/classes/pale
                     if (_event.m.MountEntry != null) _event.repairSingleMountAndArmor(_event.m.MountEntry, 999, 999);
                     if (_event.chief() != null) _event.addXP(_event.chief(), 230);
                     _event.m.Message = "你将精纯骨粉填入暗裂，掌心幽蓝魂火灼烧而过，新旧骨质在低沉嗡鸣中熔铸如一。再用韧铁丝将翼鞍铆口逐一锁死，%mountname%振翅试扇之下，骨骼比初缚时更为坚不可摧。";
-                    _event.trainMount(["fly_brittle_wings", "undead_loose_joints"],["fly_broad_wings", "wyvern_old_scales", "wyvern_boiler_gland"],40);
+                    _event.trainMount(["fly_brittle_wings", "undead_loose_joints"],["fly_broad_wings", "wyvern_old_scales", "wyvern_boiler_gland"],55);
                     return "B";
                 }
             });

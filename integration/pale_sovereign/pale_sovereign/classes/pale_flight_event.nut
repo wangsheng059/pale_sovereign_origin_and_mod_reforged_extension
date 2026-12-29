@@ -232,40 +232,58 @@ this.pale_flight_event <- ::inherit("scripts/events/event", {
         return group;
     }
 
+    function canMountGrow(entry)
+    {
+        if (entry==null || entry.Record==null) return false;
+        local G=::PaleSovereign.EventGrowth;
+        return this.regularMountTraits(entry)<2 && G.day()-entry.Record.LastTraitDay>=G.MountInterval;
+    }
+
     function preferredMount(entries,keys)
     {
         if (!entries.len()) return null;
         local ev=this, picks=entries.filter(@(_,e) ev.matchingMount(e,keys));
-        return ::MSU.Array.rand(picks.len()?picks:entries);
+        if (picks.len()) return ::MSU.Array.rand(picks);
+        local grow=entries.filter(@(_,e) ev.canMountGrow(e));
+        return ::MSU.Array.rand(grow.len()?grow:entries);
     }
 
     function mountTraitWeight(entries,keys,score,mult=1.3)
     {
         if (!entries.len()) return 0;
-        local today=::PaleSovereign.EventGrowth.day(), full=true, first=null;
+        local first=null, grow=null;
         foreach (e in entries)
         {
             if (first==null && this.matchingMount(e,keys)) first=e;
-            if (this.regularMountTraits(e)<2 || today-e.Record.LastTraitDay>=15) full=false;
+            if (grow==null && this.canMountGrow(e)) grow=e;
         }
-        this.m.MountEntry=first==null?entries[0]:first;
-        if (full) return score*0.5;
-        return first==null?score:score*mult;
+        if (first!=null)
+        {
+            this.m.MountEntry=first;
+            return score*mult;
+        }
+        this.m.MountEntry=grow!=null?grow:entries[0];
+        return grow!=null?score:score*0.5;
     }
 
     function growthWeight(units,negative,score)
     {
         local G=::PaleSovereign.EventGrowth;
         if (units.len()==0) return 0;
-        if (G.allFull(units)) return score*0.5;
-        return G.negativeMatches(units,negative).len()>0?score*1.3:score;
+        if (G.negativeMatches(units,negative).len()>0) return score*1.5;
+        if (G.allFull(units,G.key(this))) return score*0.5;
+        return score;
     }
 
     function preferredBro(units,negative)
     {
         if (!units.len()) return null;
-        local pref=::PaleSovereign.EventGrowth.negativeMatches(units,negative);
-        return ::MSU.Array.rand(pref.len()?pref:units);
+        local G=::PaleSovereign.EventGrowth;
+        local pref=G.negativeMatches(units,negative);
+        if (pref.len()) return ::MSU.Array.rand(pref);
+        local key=G.key(this);
+        local grow=units.filter(@(_,a) G.canUnitGrow(a,key));
+        return ::MSU.Array.rand(grow.len()?grow:units);
     }
 
     function commitMountTrait(entry,keys,chance,clear)
@@ -275,7 +293,7 @@ this.pale_flight_event <- ::inherit("scripts/events/event", {
         local owner=T.owned(entry.Record.UID);
         if (owner==null || owner.Slot!="" || owner.Record.Mount!=entry.Record.Mount || owner.Record.Wreck || owner.Record.Dur<=0) return false;
         local r=owner.Record, options=[], current=T.index(r).Keys;
-        if (!clear && (this.regularMountTraits(owner)>=2 || G.day()-r.LastTraitDay<15)) return false;
+        if (!clear && (this.regularMountTraits(owner)>=2 || G.day()-r.LastTraitDay<G.MountInterval)) return false;
         foreach (key in keys)
         {
             if (!(key in T.Registry)) continue;
@@ -285,7 +303,7 @@ this.pale_flight_event <- ::inherit("scripts/events/event", {
             }
             else if (T.Registry[key].Polarity!=2 && T.canAdd(M.Mounts[r.Mount],current,key)) options.push(key);
         }
-        if (!options.len() || (!clear && !G.roll(chance))) return false;
+        if (!options.len() || (!clear && !G.rollMount(chance))) return false;
         local pick=::MSU.Array.rand(options);
         if (clear)
         {
@@ -325,7 +343,7 @@ this.pale_flight_event <- ::inherit("scripts/events/event", {
     {
         local M=this.mounts(), T=M.Traits, G=::PaleSovereign.EventGrowth, def=M.Mounts[rec.Mount];
         local original=T.index(rec).Keys, kept=[];
-        if (preferred.len() && G.roll(35))
+        if (preferred.len() && G.rollMount(50))
         {
             local candidates=preferred.filter(@(_,k) T.canAdd(def,[],k));
             if (candidates.len())

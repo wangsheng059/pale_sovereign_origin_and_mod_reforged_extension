@@ -83,7 +83,7 @@ S.UndeadEvents.living_borrow_lantern <- {
                 S.uevtStat(_event, rookie, "MeleeDefense", 2);
                 S.uevtStat(_event, rookie, "Bravery", 1);
                 local archer = S.isArcher(skeleton);
-                S.uevtGiveTrait(_event,skeleton,archer?"archer_hollow_watch":"legion_discipline",35);
+                S.uevtGiveTrait(_event,skeleton,archer?"archer_hollow_watch":"legion_discipline",55);
                 return "你在战阵图上把这两个名字划到了一处。活人提防冷箭、死人硬扛劈砍，往后的厮杀里，一活一死互相补位的架势竟意外地稳固。";
             }
         },
@@ -292,7 +292,7 @@ S.UndeadEvents.living_broken_prayer <- {
                 local zombie = _event.role("zombie");
                 zombie.setHitpoints(::Math.min(zombie.getHitpointsMax(), zombie.getHitpoints() + ::Math.floor(zombie.getHitpointsMax() * 0.25)));
                 _event.m.Effects.push({ id = 16, icon = "ui/icons/health.png", text = zombie.getName() + " 恢复 25% 最大生命值" });
-                S.uevtCleanseOrTeach(_event,zombie,["zombie_seeping_ichor"],["salted","zombie_charred_crust"],35);
+                S.uevtCleanseOrTeach(_event,zombie,["zombie_seeping_ichor"],["salted","zombie_charred_crust"],55);
                 local pious = _event.role("pious");
                 pious.worsenMood(0.5, "祷告被导师打断");
                 S.uevtXP(_event, pious, 80);
@@ -335,7 +335,7 @@ S.UndeadEvents.living_no_mercy_spar <- {
                 S.uevtStat(_event, fighter, "MeleeDefense", 1);
                 S.uevtXP(_event, fighter, 300);
                 S.uevtXP(_event,skeleton,200);
-                S.uevtGiveTrait(_event,skeleton,["old_drill","skel_duelist_wrist","skel_armor_breaker"],35);
+                S.uevtGiveTrait(_event,skeleton,["old_drill","skel_duelist_wrist","skel_armor_breaker"],55);
                 return "你挥手拦住想劝架的人，只等两人力竭停手才上前替骷髅粘合裂骨、重铆铁钉。%fighter%甩着发红的手腕哈哈大笑，这一场不留情面的死磕，抵得上半个月的寻常操练。";
             }
         },
@@ -410,7 +410,7 @@ S.UndeadEvents.living_ale_for_the_dead <- {
                 local undead = _event.role("undead");
                 S.uevtStat(_event, living, "Bravery", 2);
                 S.uevtStat(_event, living, "Hitpoints", 2);
-                S.uevtGiveTrait(_event,undead,"grudge",35);
+                S.uevtGiveTrait(_event,undead,"grudge",55);
                 return "你从辎重车里拎出一壶烈酒放下，说了句简短的祝词。陆续被酒香引来的几名老兵也默契地各倒了一口敬在地上，营地里那股生与死的隔阂，仿佛在酒气里悄然化开了几分。";
             }
         },
@@ -607,7 +607,7 @@ S.UndeadEvents.living_pyre_ledger <- {
                 if (campName != null)
                     _event.m.Effects.push({ id = 10, icon = "ui/icons/vision.png", text = "在地图上标出圣教据点【" + campName + "】" });
                 _event.m.Effects.push({ id = 10, icon = "ui/icons/bravery.png", text = "下场对阵净世圣廷战斗：全队决心 [color=" + ::Const.UI.Color.PositiveEventValue + "]+10[/color]" });
-                S.uevtHolyCure(_event,35);
+                S.uevtHolyCure(_event,55);
                 S.uevtStat(_event, avenger, "Bravery", 2);
                 S.uevtMood(_event, avenger, true, "即将向净世圣廷讨回旧账");
                 return campName != null
@@ -677,7 +677,7 @@ S.UndeadEvents.living_black_stitch <- {
                 {
                     local pool=S.isGhost(undead)?["ghost_condensed","ghost_ethereal","ghost_ice_shroud","ghost_nightmist"]
                         :["thick_hide","salted","zombie_iron_sinew","zombie_charred_crust"];
-                    if (::Math.rand(1,100)<=50) S.uevtGiveTrait(_event,undead,pool,40);
+                    if (::Math.rand(1,100)<=50) S.uevtGiveTrait(_event,undead,pool,65);
                     else if (::Math.rand(0,1)==0) S.uevtStat(_event,undead,"Hitpoints",6);
                     else S.uevtStat(_event,undead,"MeleeDefense",2);
                     S.uevtXP(_event, tailor, 250);
@@ -731,7 +731,7 @@ S.UndeadEvents.living_old_legion_horn <- {
             {
                 local historian = _event.role("historian");
                 local skeleton = _event.role("skeleton");
-                S.uevtGiveTrait(_event,skeleton,S.isSoulbound(skeleton)?"sb_legion_anti_cav":"skel_pole_hand",30);
+                S.uevtGiveTrait(_event,skeleton,S.isSoulbound(skeleton)?"sb_legion_anti_cav":"skel_pole_hand",50);
                 S.uevtXP(_event, historian, 250);
                 S.uevtMood(_event, historian, true, "亲眼印证了古帝国军团操典");
                 return "%historian%清了清嗓子，用晦涩的古语念出一串失传已久的列阵口令。%skeleton%空洞的眼眶骤然亮起幽火，骨臂本能地抬盾横戟，动作竟比先前利落稳健了许多。";
