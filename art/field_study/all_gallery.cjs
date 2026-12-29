@@ -328,7 +328,6 @@ async function books(jobs,units){
 }
 // Build a same-scale comparison only from archived game frames. No resampling or colour filters.
 async function compareTails(units){
-  if(args.partial)return;
   const old=path.join(archive,'J版分层与我方骑乘实机验收');
   const base=path.join(old,'g172_normal.png');
   const rows=[['003',960,'皇家狮鹫骑士'],['007',1426,'兽人飞龙骑手']];
@@ -453,4 +452,5 @@ async function main(){
   if(args.verify)return verify();
   await exportAll();
 }
-main().catch(e=>{console.error(e);process.exitCode=1});
+module.exports={lookup,sizes,createBoard,output,mod,parse,hash,read};
+if(require.main===module)main().catch(e=>{console.error(e);process.exitCode=1});

@@ -17,6 +17,18 @@ public static class FactionClient {
     [DllImport("user32.dll")] public static extern IntPtr SetThreadDpiAwarenessContext(IntPtr c);
 }
 '@
+function Test-BlankBattleFrame([Drawing.Bitmap]$Image) {
+    $lo=255
+    $hi=0
+    for($x=200;$x -lt $Image.Width-200;$x+=65){
+        for($y=110;$y -lt $Image.Height-110;$y+=55){
+            $c=[int]$Image.GetPixel($x,$y).G
+            $lo=[Math]::Min($lo,$c)
+            $hi=[Math]::Max($hi,$c)
+        }
+    }
+    return ($hi-$lo -lt 30)
+}
 $original=[FactionClient]::SetThreadDpiAwarenessContext([IntPtr](-4))
 try {
     $rect=New-Object 'FactionClient+Bounds'
@@ -28,6 +40,9 @@ try {
         $dc=$graphics.GetHdc()
         try {if (![FactionClient]::PrintWindow($window,$dc,3)){throw 'PrintWindow failed.'}}
         finally {$graphics.ReleaseHdc($dc);$graphics.Dispose()}
+        if ($Name.StartsWith('g174') -and (Test-BlankBattleFrame $bmp)) {
+            throw 'The isolated game client returned a blank frame.'
+        }
         $dir=[IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../../dist/faction_refs'))
         [IO.Directory]::CreateDirectory($dir) | Out-Null
         $file=Join-Path $dir ($Name+'.png')
