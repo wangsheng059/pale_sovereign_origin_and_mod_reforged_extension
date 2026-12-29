@@ -234,10 +234,45 @@ F.pitValid <- function(p,near=true)
     if (!near) return true;
     return this.travelDist(s)<=p.Radius && !::World.State.getPlayer().isInCombat() && this.Active==null && this.D.Encounter==null;
 };
+F.OrcCamps <- ["location.orc_cave","location.orc_hideout","location.orc_ruins","location.orc_fortress","location.orc_settlement"];
+F.ordinaryCamp <- function(site,orc)
+{
+    if (!this.campValid(site) || site.getFlags().has("IsContractLocation") || site.getFlags().has("IsQuestLocation")) return false;
+    return (orc ? this.OrcCamps : this.NorthCamps).find(site.getTypeID())!=null;
+};
+F.registerTribeCamp <- function(owner,site)
+{
+    if (!this.Enabled || this.Loading || this.IsPreSim || !("Front" in this.D) || this.D.Front.Tribes.len()!=3) return;
+    local k=this.tribeID(owner.getID());
+    if (k==null || !this.ordinaryCamp(site,true)) return;
+    local flags=site.getFlags();
+    flags.set("FH_Tribe",k);
+    this.scanOrcCampBiome(site);
+};
+S.Mod.hook("scripts/factions/orc_faction",function(q)
+{
+    q.addSettlement = @(__original) function(_s,_owner=false)
+    {
+        local value=__original(_s,_owner);
+        F.registerTribeCamp(this,_s);
+        return value;
+    }
+});
+F.tribeNormalLimit <- function(k)
+{
+    local record=this.tribeLedger(k);
+    return "CampLimit" in record ? record.CampLimit : 5+record.Seed%2;
+};
 F.activeCamps <- function(faction)
 {
     local count=0;
-    foreach (s in faction.getSettlements()) if (this.campValid(s) && (faction.getType()!=::Const.FactionType.Barbarians || this.NorthCamps.find(s.getTypeID())!=null)) ++count;
+    local seen={}, orc=faction.getType()==::Const.FactionType.Orcs;
+    foreach (s in faction.getSettlements())
+    {
+        if (!this.ordinaryCamp(s,orc) || s.getFaction()!=faction.getID() || s.getID() in seen) continue;
+        seen[s.getID()] <- true;
+        ++count;
+    }
     return count;
 };
 F.campLimit <- function(faction)
@@ -246,7 +281,7 @@ F.campLimit <- function(faction)
     if (faction.getType()==::Const.FactionType.Barbarians && this.on("BarbarianHub")) return this.isCrisis("barbarian")?20:14;
     local k=this.tribeID(faction.getID());
     if (k==null) return null;
-    return this.isCrisis("greenskins")?7:5+this.tribeLedger(k).Seed%2;
+    return this.isCrisis("greenskins")?7:this.tribeNormalLimit(k);
 };
 F.Hooks.Hour.push(function()
 {
@@ -292,6 +327,12 @@ foreach (path in ::IO.enumerateFiles("scripts/factions/actions/"))
             }
             if (F.tribeID(_faction.getID())==null) return __original(_faction);
             this.m.Score=F.tribalActionReady(_faction,name)?12:0;
+        }
+        if (!dispatch) q.onExecute = @(__original) function(_faction)
+        {
+            local limit=F.campLimit(_faction);
+            if (limit!=null && F.activeCamps(_faction)>=limit) return;
+            return __original(_faction);
         }
         if (dispatch) q.onExecute = @(__original) function(_faction)
         {

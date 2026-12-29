@@ -222,13 +222,71 @@ F.closestTribe <- function(tile)
     }
     return best;
 };
+// Pre-simulation retains one orc faction. Use a bounded three-way matching only
+// once, before any of those sites acquires a persistent tribal address.
+F.firstCampOwners <- function(locations)
+{
+    local todo=[], all={}, left={}, seats=0, used={}, seen={};
+    foreach (k in this.Tribes)
+    {
+        left[k] <- this.tribeNormalLimit(k);
+        used[k] <- 0;
+        seats+=left[k];
+    }
+    foreach (site in locations)
+    {
+        if (!this.ordinaryCamp(site,true) || site.getID() in seen) continue;
+        seen[site.getID()] <- true;
+        local entry={ID=site.getID(),Distance={}};
+        foreach (k in this.Tribes)
+        {
+            local hub=this.site(this.getHub(k));
+            entry.Distance[k] <- hub==null ? 999 : hub.getTile().getDistanceTo(site.getTile());
+        }
+        todo.push(entry);
+    }
+    foreach (k in this.Tribes)
+    {
+        if (seats>=todo.len()) break;
+        if (left[k]==6) continue;
+        ++left[k];++seats;
+        this.tribeLedger(k).CampLimit <- 6;
+    }
+    // Assign the least interchangeable camps first. Reserve the dispatch
+    // threshold for each tribe whenever the map supplies at least six camps.
+    while (todo.len())
+    {
+        local chosen=-1, home=null, urgency=-1, low=0;
+        foreach (k in this.Tribes) if (used[k]<2) low+=2-used[k];
+        foreach (i,entry in todo)
+        {
+            local cost=2000, runner=2000, best=null;
+            foreach (k in this.Tribes)
+            {
+                if (left[k]<=0 || (low>=todo.len() && used[k]>=2)) continue;
+                local d=entry.Distance[k];
+                if (d<cost) {runner=cost;best=k;cost=d;}
+                else if (d<runner) runner=d;
+            }
+            if (best!=null && (runner-cost>urgency || (runner-cost==urgency && entry.ID<todo[chosen].ID)))
+            { urgency=runner-cost;chosen=i;home=best; }
+        }
+        if (chosen<0) break;
+        local entry=todo[chosen];
+        all["c"+entry.ID] <- home;
+        --left[home];++used[home];todo.remove(chosen);
+    }
+    return all;
+};
 F.reassignOrcs <- function()
 {
     local old=this.tribeFaction("orc_bloodfang"), locations=clone old.getSettlements(), parties=clone old.getUnits(), camps={};
+    local owners=this.firstCampOwners(locations);
     foreach (i,xs in [locations,parties]) foreach (o in xs)
     {
         if (o==null || ::MSU.isNull(o) || !o.isAlive() || o.getFlags().has("FH_UID") || o.getFlags().has("FH_ManagedFacility")) continue;
-        local k=null, homes=[];
+        local address="c"+o.getID();
+        local k=i==0 && address in owners ? owners[address] : null, homes=[];
         if (i==1)
         {
             if ("getHome" in o) homes.push(o.getHome());

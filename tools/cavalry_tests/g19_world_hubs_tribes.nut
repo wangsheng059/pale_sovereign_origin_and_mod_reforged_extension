@@ -69,11 +69,23 @@ mod.queue([">mod_msu",">mod_reforged",">mod_pale_sovereign",">mod_conquest",">mo
         {
             verifyAllies(c,mgr);
             c.eq(F.campLimit(north),14,"north regular cap");
+            local census={};
             foreach (k in F.Tribes)
             {
-                local owner=F.tribeFaction(k), cap=F.campLimit(owner);
+                local owner=F.tribeFaction(k), cap=F.campLimit(owner), total=0;
+                foreach (camp in owner.getSettlements())
+                {
+                    if (!F.ordinaryCamp(camp,true)) continue;
+                    c.ok(!(camp.getID() in census),"one camp address "+camp.getID());
+                    census[camp.getID()] <- k;
+                    c.eq(camp.getFaction(),owner.getID(),"camp faction "+k);
+                    c.eq(camp.getFlags().get("FH_Tribe"),k,"camp affiliation "+k+" "+camp.getTypeID()+" #"+camp.getID());
+                    c.ok(camp.getFlags().has("OrcBiome"),"camp terrain "+k+" "+camp.getTypeID());
+                    ++total;
+                }
+                c.eq(total,F.activeCamps(owner),"active census "+k);
                 c.ok(cap==5 || cap==6,"independent camp cap "+k);
-                c.ok(F.activeCamps(owner)<=cap,"existing camp count "+k);
+                c.ok(total<=cap,"existing camp count "+k+" "+total+"/"+cap);
                 c.eq(F.tribeID(owner.getID()),k,"origin address");
             }
             if (index==count-3)
@@ -120,7 +132,10 @@ mod.queue([">mod_msu",">mod_reforged",">mod_pale_sovereign",">mod_conquest",">mo
         c.eq(localSites,index==count-1?0:5,"complete hub map");
         if (index!=count-1) c.ok(::NorthMod.stone()!=null,"stone heroes spawned");
         T.logPair("frontier_map",{seed=T.Plans[index].Seed,count=localSites,roads=roadCount,teams=factions,
-            index=index,degraded=F.D.Degraded.len(),camps=F.activeCamps(north),north=z.NorthRelation});
+            index=index,degraded=F.D.Degraded.len(),camps=F.activeCamps(north),north=z.NorthRelation,
+            blood=index==count-1?0:F.activeCamps(F.tribeFaction("orc_bloodfang")),
+            mire=index==count-1?0:F.activeCamps(F.tribeFaction("orc_mirefang")),
+            scar=index==count-1?0:F.activeCamps(F.tribeFaction("orc_skullsplitter"))});
         ++maps;sites+=localSites;routes+=roadCount;
     }
     local function firstWorld(c)
