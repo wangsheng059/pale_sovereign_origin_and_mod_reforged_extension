@@ -2901,6 +2901,29 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         Seed = "CAVTESTG2",
         OnWorld = function( _ws, _done )
         {
+            // Use the live world screen, before combat creates a second character screen.
+            local twinCheck = T.newChecker();
+            foreach (damaged in [false, true])
+            {
+                try
+                {
+                    local team = ::World.getPlayerRoster(), before = team.getSize();
+                    local dismiss = team.create("scripts/entity/tactical/player");
+                    dismiss.setStartValuesEx(["farmhand_background"]);
+                    local id = dismiss.getID();
+                    if (damaged)
+                    {
+                        dismiss.m.Background = ::WeakTableRef(dismiss.getBackground());
+                        dismiss.getSkills().removeByID("background.farmhand");
+                        twinCheck.ok(::MSU.isNull(dismiss.getBackground()), "dangling background before paid dismissal");
+                    }
+                    _ws.m.CharacterScreen.onDismissCharacter([id, true]);
+                    twinCheck.eq(team.getSize(), before, "paid dismissal completes");
+                    twinCheck.eq(team.getAll().find(dismiss), null, "only the specified brother left");
+                }
+                catch (err) { twinCheck.ok(false, "paid dismissal damaged=" + damaged + ": " + err); }
+            }
+
             // Phase 1: Synchronous world-layer tests (#08, #15, #23, #32, #44, #50, #51, #53, #54, #57).
             T.caseRun(178, "test_178_live_conquest_ownership", test_178_live_conquest_ownership);
             T.caseRun(177, "test_177_legacy_finance_history", test_177_legacy_finance_history);
@@ -2935,7 +2958,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             M.bind(onFoot, camp);
             M.bind(onHorse, deployed);
             // The same battle covers the real injury-survival route and one actual casualty.
-            local twins = [], twinCheck = T.newChecker(), oldFollower = S.followerLevel;
+            local twins = [], oldFollower = S.followerLevel;
             foreach (slot in [5, 6])
             {
                 local bro = S.spawnBrother("sellsword_background", [], slot, false);
@@ -3035,20 +3058,6 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                     }
                 }
                 catch (err) { twinCheck.ok(false, "namesake settlement " + err); }
-                try
-                {
-                    local team = ::World.getPlayerRoster(), before = team.getSize();
-                    local dismiss = team.create("scripts/entity/tactical/player");
-                    dismiss.setStartValuesEx(["farmhand_background"]);
-                    local id = dismiss.getID();
-                    dismiss.m.Background = ::WeakTableRef(dismiss.getBackground());
-                    dismiss.getSkills().removeByID("background.farmhand");
-                    twinCheck.ok(::MSU.isNull(dismiss.getBackground()), "dangling background before paid dismissal");
-                    _ws.m.CharacterScreen.onDismissCharacter([id, true]);
-                    twinCheck.eq(team.getSize(), before, "paid dismissal completes");
-                    twinCheck.eq(team.getAll().find(dismiss), null, "only the specified brother left");
-                }
-                catch (err) { twinCheck.ok(false, "paid dismissal " + err); }
                 T.finishCase(212, "one_hp_survivor_and_real_conversion", twinCheck);
                 T.caseRun(211, "fallen_comrade_single_identity", function(c)
                 {
