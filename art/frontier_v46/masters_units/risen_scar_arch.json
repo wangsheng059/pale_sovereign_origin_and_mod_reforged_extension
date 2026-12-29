@@ -1,0 +1,17 @@
+{
+  "generator": "imagegen",
+  "prompt": "New battle game sheet of FOUR isolated fantasy portrait bust tokens on a SQUARE TRANSPARENT PNG, two columns and two rows of identical sized square cells, upper left, upper right, lower left, lower right. Draw the supplied characters in identical order in their new resurrected UNDEAD forms. These are our original game art designs. Keep a slightly smaller, rounder, highly compact combat bust silhouette, the amount of turn towards the viewer RIGHT and handmade expressive painting style of each source image, dark outlined, rich gouache. EACH a separate framed-by-empty-space single heads-and-shoulders armless token, UPRIGHT AND ALERT, both eyes visible, their own left eye 75% visible. Large heads with both shoulders in view. Eyes now visible as two separate cold blue-white pinpoints inset within dark sunken eye sockets, facing the right. Dried cold stony ash-grey skin, gaunt cheeks, visible teeth, bony nose, desiccated torn ears and ancient stitches, dull bone at the temple and visible ribs on the bare chest or damaged parts of the tunic, battle-worn details and tattered gear, definitely reanimated without blood. Keep clothing details clear and similar to originals, but frayed, oxidized or subdued. No auras. Preserve one single, uninterrupted smoothly curving ROUND BOWL shaped lower edge on each bust rising at the sides. Each torso MUST have a deep round bottom EXACTLY like the lower half of a CIRCLE or the lower portion of a rounded egg. Substantially tuck in each side and curve it up towards its shoulder. Each subject MUST narrow continuously below the shoulders, curving symmetrically from both sides to a very small low point at center, like a deep bowl but rounded. No flat edge at all. The lowest point of the central belly sits much lower than either shoulder. The shape at bottom is a broad U. Leave a full HAND SPAN of blank space IN BETWEEN both rows or between any two subjects, to fit on a separate socket. NO flat crop, no elbow corners, no stands, no background, no loose parts, no weapons, no arms, no text or labels. About 12 percent of each cell must be blank transparent margin on ALL sides. NO touching the edges or each other. Four tusked orcs in order. Retain their chipped tusk pairs and one distinctive painted accent for each. 1 the red stripes on the cheek of a bare chested raider with dark ridge of hair and white handprint; 2 red bandanna with bone brow and rib plate; 3 iron skullcap with spikes and scapula pauldron; 4 pot helm bound with bone strips, red palm on cheek.",
+  "references": [
+    "art/frontier_v46/masters_units/green_snatcher.png",
+    "art/frontier_v46/masters_units/green_flayer.png",
+    "art/frontier_v46/masters_units/green_flayer_axe.png",
+    "art/frontier_v46/masters_units/orc_bone_flayer_shield.png"
+  ],
+  "original": "exec-6e0d73ce-befd-4e38-9b70-d5096a7054d9.png",
+  "sha256": "7706e04eb514c8b9331fb81138ab96d9d666cb17ebc86c9918f470a5327d7c9d",
+  "size": [
+    1254,
+    1254
+  ],
+  "mode": "RGBA"
+}

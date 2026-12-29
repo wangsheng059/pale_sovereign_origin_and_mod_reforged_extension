@@ -1,0 +1,17 @@
+{
+  "generator": "imagegen",
+  "prompt": "Create a single-pass sheet of FOUR isolated battlefield sprites in an exact evenly spaced 2 by 2 grid, each item entirely inside its quadrant with 7% transparent empty space on all four sides, 1536x1024 wide transparent PNG. Use the four supplied reference images in order. These are FOUR different fallen warband characters, one for each reference. Keep each face, headgear and chest design obvious and distinct. TOP LEFT the FIRST one, TOP RIGHT the SECOND, LOWER LEFT the THIRD, LOWER RIGHT the FOURTH. All four must be DEFEATED lying flat and limp on their right sides, eyes fully shut (including the undead), cheek resting on ground to the RIGHT of the picture with the body to the left, a wide and low horizontal heap like a toppled chesspiece. Tilt the whole head 60 degrees onto its ear and relax its facial muscles, jaws and lips slack and shut. Face still visible. Original character and colors, oblique top-down view at a shallow angle. Mass of the torso with the near shoulder the high point on the LEFT, tucked underside completely hidden. Only torso shoulders and head. Absolutely NO hands, no arms, no feet, no loose parts, no pedestal, shadow, blood, injuries or gore. A graphic matte medieval hand-painted fantasy strategy piece. Warm diffuse daylight, broad shadow planes, restrained dark contour. No ground or extra items or weapons or text or dividers. Same proportions in all four.  Give every fallen token a low, horizontal, compact silhouette. NEW relaxed postures, EYES CLOSED, each character's shoulder on the LEFT and cheek on the RIGHT distinctly pillowed against the ground. One head only per torso, NO limbs below shoulders, even if covered. Keep ample clear strips through both central axes and all page edges. Exactly 4 human-sized fallen busts, no scenery. Four northern human men. Top left redheaded singer with double plait and furs. Top right ram horn helmet in plate armor, black beard with a white streak. Lower left direwolf pelt covering dark curls, tooth necklace. Lower right young blond warrior with eagle feathers on cap and shoulders, blue scarf.",
+  "references": [
+    "art/frontier_v46/masters_units/wildman_skald.png",
+    "art/frontier_v46/masters_units/barbarian_firstborn.png",
+    "art/frontier_v46/masters_units/barbarian_wolf_marauder.png",
+    "art/frontier_v46/masters_units/barbarian_frost_eagle_rider.png"
+  ],
+  "original": "exec-b6668866-d12b-49fb-88f4-8fa80f1145b0.png",
+  "sha256": "ce7faedd38f38791c5fc7850b05c43722387077ad071fc8a64abe9056cdc80fb",
+  "size": [
+    1536,
+    1024
+  ],
+  "mode": "RGBA"
+}

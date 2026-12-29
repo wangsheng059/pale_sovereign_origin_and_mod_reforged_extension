@@ -1,0 +1,15 @@
+{
+  "generator": "imagegen",
+  "prompt": "Single-pass strategy tabletop tactical sprite sheet in a THREE columns, TWO rows exact equal grid on 1536x1024 transparent PNG. Exactly SIX completely isolated decals. No characters, no skin, no mouths, no head or other objects, ONLY the six pieces described here, each in its own cell with wide transparent margins, especially between neighboring cells. They are for equipping the warriors of two clans taken from the PALETTE and materials of the two reference orcs. Nothing but isolated painted pigment badges and shoulder guard cutouts. Painterly rough medieval fantasy, matte, bold large shapes to read when reduced to 30 px. There must be NO background and NO square patches of any color. Blank space between each shape. Top row is the Iron Jaw tribe. TOP LEFT a horizontal, curved, weathered streak of OXBLOOD RED war paint with three big downward zigzag triangles like three fangs, abraded open flecks and coarse brush ends as on the first orc's cheek. Just the ink. TOP MIDDLE an isolated SINGLE ORC SHOULDER CAP made of one heavy plate of black hammered iron, rusty riveted dark edge, three short, red, thick iron teeth on its ridge and a painted crimson serrated fang symbol, a convincing raised right shoulder pauldron. TOP RIGHT the same shoulder armor but broken off at the corner after battle, one red tooth snapped, cracked steel. LOWER LEFT a diagonal streak of war paint, interlocking lime green and poisonous mud yellow triangular scales from the second orc's cheek. With one sweeping band of deep forest green behind, its broken chiseled irregular ends follow the brush strokes. Only the colorful ink marks and no skin. LOWER MIDDLE an isolated SINGLE SHOULDER CAP of dark green wyvern scales sewn in two overlapping rows with three small pale ivory bone spikes, brass rivets and a toxin yellow scale mark, slightly domed over the shoulder. LOWER RIGHT that same green shoulder pauldron but chipped and split, an outer scale missing. Both garment rows depict the near shoulder on the viewer's LEFT of a warrior who faces the viewer's RIGHT. Clear centered, shoulder caps a little wider than tall, no hanging straps. No bodies, helmets, faces or arms. No typography, labels or scenery. No shadows. Entirely transparent.",
+  "references": [
+    "art/frontier_v46/masters_units/orc_bloodfang_boss.png",
+    "art/frontier_v46/masters_units/orc_mirefang_boss.png"
+  ],
+  "original": "exec-7c0146a2-a1ba-4bc0-9483-65e2f3df3a33.png",
+  "sha256": "85b0df596d6a56247293e0f9219fe3b38b4adad202f9b761380297dc41a2d20b",
+  "size": [
+    1536,
+    1024
+  ],
+  "mode": "RGBA"
+}

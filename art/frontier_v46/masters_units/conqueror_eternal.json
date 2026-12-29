@@ -1,0 +1,14 @@
+{
+  "generator": "imagegen",
+  "prompt": "Repaint the supplied original tactical game pawn as the same Conqueror after entering the second phase of his boss fight. It is the EXACT same skull, golden laurel crown with purple oval amethyst, eagle, plated imperial breastplate, brooch and wine-purple cloth, identical scale, angle, facing screen RIGHT and same unbroken rounded bowl-shaped bottom. ONLY make these changes: He raises his jaw and opens his skeletal humanoid mouth in an unmistakable battle cry (no tongue, no flesh). Twin deep violet SOUL FLAMES now burn from the eyes, two separate easily seen violet pupils inset in dark eye sockets. His amethyst brow stone is glowing violet, a deep purple emissive fissure cuts diagonally through the golden eagle on breastplate and spidery few cracks in the purple-blue metal gleam with soft dark violet light inside. The large folds of his dark purple mantle AND the tips of his golden laurels are just edged in cold violet light, sufficiently bright to read at a width of 95 pixels, yet not neon. A few angular thin dark violet magical fire tongues rise on either side just BEHIND the crown, slightly broadening the top silhouette. Keep the brushy hand-painted matte realistic gouache art treatment, strong contrast, dark closed outline on transparent background. Keep gold details warm and tarnished, golden sheen on the armor is now more subdued from the cold. No markings or runes beyond the cracks. No reflection below the subject. Absolutely no weapons, arms or pedestal, no background, no text. 1:1 square canvas, ample transparent margins on all sides. Bottom still sweeps fully round from shoulder to shoulder with a small curved low section in the center. Entirely transparent PNG of a SINGLE isolated character.",
+  "references": [
+    "art/frontier_v46/masters_units/conqueror_imperial.png"
+  ],
+  "original": "exec-edf54bd6-09de-4938-b13c-3b9fb119267f.png",
+  "sha256": "c2388b066d8cbc89c1cbb2cad3e8ef343e81d50e4a508fe92ed3d56615b9516a",
+  "size": [
+    1254,
+    1254
+  ],
+  "mode": "RGBA"
+}

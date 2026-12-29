@@ -1,0 +1,17 @@
+{
+  "generator": "imagegen",
+  "prompt": "Create a single-pass sheet of FOUR isolated battlefield sprites in an exact evenly spaced 2 by 2 grid, each item entirely inside its quadrant with 7% transparent empty space on all four sides, 1536x1024 wide transparent PNG. Use the four supplied reference images in order. These are FOUR different fallen warband characters, one for each reference. Keep each face, headgear and chest design obvious and distinct. TOP LEFT the FIRST one, TOP RIGHT the SECOND, LOWER LEFT the THIRD, LOWER RIGHT the FOURTH. All four must be DEFEATED lying flat and limp on their right sides, eyes fully shut (including the undead), cheek resting on ground to the RIGHT of the picture with the body to the left, a wide and low horizontal heap like a toppled chesspiece. Tilt the whole head 60 degrees onto its ear and relax its facial muscles, jaws and lips slack and shut. Face still visible. Original character and colors, oblique top-down view at a shallow angle. Mass of the torso with the near shoulder the high point on the LEFT, tucked underside completely hidden. Only torso shoulders and head. Absolutely NO hands, no arms, no feet, no loose parts, no pedestal, shadow, blood, injuries or gore. A graphic matte medieval hand-painted fantasy strategy piece. Warm diffuse daylight, broad shadow planes, restrained dark contour. No ground or extra items or weapons or text or dividers. Same proportions in all four.  Give every fallen token a low, horizontal, compact silhouette. NEW relaxed postures, EYES CLOSED, each character's shoulder on the LEFT and cheek on the RIGHT distinctly pillowed against the ground. One head only per torso, NO limbs below shoulders, even if covered. Keep ample clear strips through both central axes and all page edges. Exactly 4 human-sized fallen busts, no scenery. Four different strict olive green ORCS. Top left: young raider with dark crest, red streaks and white shoulder palm. Top right: bone bandana and rib pauldrons. Lower left: crest of thick splinters on skullcap, ivory buckle, chain and scapula pauldron. Lower right: weathered rimmed iron helmet with tooth decoration and white brow paint and red hand on cheek.",
+  "references": [
+    "art/frontier_v46/masters_units/green_snatcher.png",
+    "art/frontier_v46/masters_units/green_flayer.png",
+    "art/frontier_v46/masters_units/green_flayer_axe.png",
+    "art/frontier_v46/masters_units/orc_bone_flayer_shield.png"
+  ],
+  "original": "exec-aa35a094-0717-4aed-bd20-c527728fc185.png",
+  "sha256": "2471a525b9095cb88ce27acd171c55eae4063b4fa567eeda894893e5b55073e6",
+  "size": [
+    1536,
+    1024
+  ],
+  "mode": "RGBA"
+}

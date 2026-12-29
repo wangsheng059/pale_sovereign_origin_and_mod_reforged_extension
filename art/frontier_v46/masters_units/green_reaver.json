@@ -1,0 +1,18 @@
+{
+  "generator": "imagegen",
+  "prompt": "Correct a single tactical pawn based on the FIRST large supplied design. Keep this exact original character, face, head and all gear; revise just two things. 1) Give the skin the same dark mossy green as the SECOND large reference (the young orc with the bone necklace) and the three small game orcs. GREEN rather than golden or tan. Muted warm light. Let the heavy shadows be much darker. 2) Repaint the continuous lower silhouette of his chest with a slightly more rounded bottom center, while retaining the shallow rising outer shoulders. Use an elliptical curving bottom from side to side, no straight line or hard corner anywhere. At the very bottom 1% of height, only the central 20% of width must be occupied, gently rising outwards. Single isolated character, no base, legs, hands, or background. Square, one complete bust with 5% of CLEAR TRANSPARENT margins all around, do not touch a canvas edge. Match the organic, roughly painted warm shadows, angular faces and strong ink outline of the second. Two pupils must be clear, with far eye approx three quarters visible just like the second. Keep the boar-skin cap, leather snout and two ivory tusks, dark red bristly crest, staples, red stripes through his eye, dark fur and hoof clasp on the front of the first orc. Add about 10% more chest in the middle, giving the lower edge an obvious continuous convex curve, without allowing any V-shaped point or flat segment. Leave visibly empty transparent space below the chest and above the bristle crest.",
+  "references": [
+    "art/frontier_v46/masters_studies/orc_feral_boar_reaver.png",
+    "art/frontier_v46/masters_units/green_snatcher.png",
+    "dist/v46/native_orc_1.png",
+    "dist/v46/native_orc_2.png",
+    "dist/v46/native_orc_3.png"
+  ],
+  "original": "exec-cfc2ee94-b6f4-46b6-bf66-9bc61709c8f6.png",
+  "sha256": "dde93a9f0988b1506e84302191a5665b682246f15ba4926d5a9e61348cdda457",
+  "size": [
+    1254,
+    1254
+  ],
+  "mode": "RGBA"
+}

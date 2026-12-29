@@ -1,0 +1,18 @@
+{
+  "generator": "imagegen",
+  "prompt": "Generate one precise corrected transparent pawn from the first large supplied game portrait. Make the olive skin mossy GREEN like the attached small orcs. The character should now be in the same biological family and palette. Keep markings and jaw but DARKEN the shadows on the skin, especially the bottom of his neck. The skin must be more GREEN than yellow. Keep the crest, broad angular face with two eyes distinct, attitude, knuckle necklace, white painted hand print, scars and tattoos exactly as the large first reference. Slightly shorten the skinny neck and increase the weight of the shoulder muscles. Keep the original ink style, but FEWER fine details and muted highlights. Gently round the central bottom edge a little more so its low point is very clear, both sides sweeping steadily upwards in a natural continuous curve at the outer quarters, never a level straight segment. Legless armless bust only with no frame, no pedestal, no extra props and no letters. Leave empty margins on every side. This is exactly ONE new sprite, square crop, fully transparent PNG.",
+  "references": [
+    "art/frontier_v46/masters_studies/orc_scar_snatcher.png",
+    "dist/v46/native_orc_1.png",
+    "dist/v46/native_orc_2.png",
+    "dist/v46/native_orc_3.png",
+    "dist/v46/shaman_head.png"
+  ],
+  "original": "exec-aa873a67-21b4-441b-bd73-abb4f6695b07.png",
+  "sha256": "349184a347419df0ffea436f9b693b8339bb359ce07cb54d2ca7e5614ff47e8d",
+  "size": [
+    1254,
+    1254
+  ],
+  "mode": "RGBA"
+}

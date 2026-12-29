@@ -1,0 +1,16 @@
+{
+  "generator": "imagegen",
+  "prompt": "Create a single-pass sheet of FOUR isolated battlefield sprites in an exact evenly spaced 2 by 2 grid, each item entirely inside its quadrant with 7% transparent empty space on all four sides, 1536x1024 wide transparent PNG. Use the four supplied reference images in order. These are FOUR different fallen warband characters, one for each reference. These must be the FALLEN ZOMBIE FORMS of those warriors. ALL characters are ash-gray, with desiccated ANCIENT GREY deathly skin. Desaturated stone gray where flesh would have been green or pink, NEVER the living skin hue. Bone peeking through cheek, a few exposed old ivory ribs and dry tears in coarse skin and gear, withered nasal cavity, pale dry hair. Keep eyes shut and limp. No fresh wounds. Keep each face, headgear and chest design obvious and distinct. TOP LEFT the FIRST one, TOP RIGHT the SECOND, LOWER LEFT the THIRD, LOWER RIGHT the FOURTH. All four must be DEFEATED lying flat and limp on their right sides, eyes fully shut (including the undead), cheek resting on ground to the RIGHT of the picture with the body to the left, a wide and low horizontal heap like a toppled chesspiece. Tilt the whole head 60 degrees onto its ear and relax its facial muscles, jaws and lips slack and shut. Face still visible. Original character and colors, oblique top-down view at a shallow angle. Mass of the torso with the near shoulder the high point on the LEFT, tucked underside completely hidden. Only torso shoulders and head. Absolutely NO hands, no arms, no feet, no loose parts, no pedestal, shadow, blood, injuries or gore. A graphic matte medieval hand-painted fantasy strategy piece. Warm diffuse daylight, broad shadow planes, restrained dark contour. No ground or extra items or weapons or text or dividers. Same proportions in all four.  Give every fallen token a low, horizontal, compact silhouette. NEW relaxed postures, EYES CLOSED, each character's shoulder on the LEFT and cheek on the RIGHT distinctly pillowed against the ground. One head only per torso, NO limbs below shoulders, even if covered. Keep ample clear strips through both central axes and all page edges. Exactly 4 human-sized fallen busts, no scenery. Four grey stone-pale ZOMBIE ORCS. Top left bare bald iron-stapled giant with red shoulder stripes. Top right boarskin helm and little bone plates. Lower left bone-skull-capped old chanter with red rags. Lower right the same berserker as at left, with a massive white skeletal handprint over the shoulder.",
+  "references": [
+    "art/frontier_v46/masters_units/green_ravager.png",
+    "art/frontier_v46/masters_units/green_reaver.png",
+    "art/frontier_v46/masters_units/chanter_ritual.png"
+  ],
+  "original": "exec-48dddeb7-5625-49dd-a24d-286d2e7a9652.png",
+  "sha256": "f7d1a6622c0fffeab0cc00a60741d75e9229a8d972bfc4bb8411ccec3afabf4c",
+  "size": [
+    1536,
+    1024
+  ],
+  "mode": "RGBA"
+}

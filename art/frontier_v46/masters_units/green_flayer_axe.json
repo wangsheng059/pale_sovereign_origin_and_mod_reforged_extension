@@ -1,0 +1,18 @@
+{
+  "generator": "imagegen",
+  "prompt": "Correct a single tactical pawn based on the FIRST large supplied design. Keep this exact original character, face, head and all gear; revise just two things. 1) Give the skin the same dark mossy green as the SECOND large reference (the young orc with the bone necklace) and the three small game orcs. GREEN rather than golden or tan. Muted warm light. Let the heavy shadows be much darker. 2) Repaint the continuous lower silhouette of his chest with a slightly more rounded bottom center, while retaining the shallow rising outer shoulders. Use an elliptical curving bottom from side to side, no straight line or hard corner anywhere. At the very bottom 1% of height, only the central 20% of width must be occupied, gently rising outwards. Single isolated character, no base, legs, hands, or background. Square, one complete bust with 5% of CLEAR TRANSPARENT margins all around, do not touch a canvas edge. Match the organic, roughly painted warm shadows, angular faces and strong ink outline of the second. Two pupils must be clear, with far eye approx three quarters visible just like the second. Retain the distinctive dark iron low skullcap and ring brow, vertical red stripe on nose, burnt-iron scars, scapula pauldron with chain, single long angular ivory buckle next to leather harness straps, splinter crest and ferocious visage of the first game orc. BOTH EYES CLEAR including right edge of the iris on the far side. Wider stare. Repaint the earth-yellow flesh to the SECOND reference's moss GREEN skin. No extra markings.",
+  "references": [
+    "art/frontier_v46/masters_studies/orc_bone_flayer_axe.png",
+    "art/frontier_v46/masters_units/green_snatcher.png",
+    "dist/v46/native_orc_1.png",
+    "dist/v46/native_orc_2.png",
+    "dist/v46/native_orc_3.png"
+  ],
+  "original": "exec-66e5e56a-b69d-45a7-b358-bd395666f151.png",
+  "sha256": "8de9621e1856303d5a133ba976292b28e863acec7f09f7dfaee2ec7bfa3d1b9e",
+  "size": [
+    1254,
+    1254
+  ],
+  "mode": "RGBA"
+}

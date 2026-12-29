@@ -1,0 +1,17 @@
+{
+  "generator": "imagegen",
+  "prompt": "Create a single-pass sheet of FOUR isolated battlefield sprites in an exact evenly spaced 2 by 2 grid, each item entirely inside its quadrant with 7% transparent empty space on all four sides, 1536x1024 wide transparent PNG. Use the four supplied reference images in order. These are FOUR different fallen warband characters, one for each reference. Keep each face, headgear and chest design obvious and distinct. TOP LEFT the FIRST one, TOP RIGHT the SECOND, LOWER LEFT the THIRD, LOWER RIGHT the FOURTH. All four must be DEFEATED lying flat and limp on their right sides, eyes fully shut (including the undead), cheek resting on ground to the RIGHT of the picture with the body to the left, a wide and low horizontal heap like a toppled chesspiece. Tilt the whole head 60 degrees onto its ear and relax its facial muscles, jaws and lips slack and shut. Face still visible. Original character and colors, oblique top-down view at a shallow angle. Mass of the torso with the near shoulder the high point on the LEFT, tucked underside completely hidden. Only torso shoulders and head. Absolutely NO hands, no arms, no feet, no loose parts, no pedestal, shadow, blood, injuries or gore. A graphic matte medieval hand-painted fantasy strategy piece. Warm diffuse daylight, broad shadow planes, restrained dark contour. No ground or extra items or weapons or text or dividers. Same proportions in all four.  Give every fallen token a low, horizontal, compact silhouette. NEW relaxed postures, EYES CLOSED, each character's shoulder on the LEFT and cheek on the RIGHT distinctly pillowed against the ground. One head only per torso, NO limbs below shoulders, even if covered. Keep ample clear strips through both central axes and all page edges. Exactly 4 human-sized fallen busts, no scenery. Top left orc in black iron jacket red horn stubs and jaw plate. Top right orc in green and gold wyvern leaf scale armor and wing helmet. Bottom left HUMAN elder blond braided-beard chief, wolf fur, ivory horns and blue mantle. Bottom right SKELETON with golden laurel helmet and purple cloth. Skull's eye sockets are empty and extinguished.",
+  "references": [
+    "art/frontier_v46/masters_units/orc_bloodfang_boss.png",
+    "art/frontier_v46/masters_units/orc_mirefang_boss.png",
+    "art/frontier_v46/masters_units/frostmane_khan.png",
+    "art/frontier_v46/masters_units/conqueror_imperial.png"
+  ],
+  "original": "exec-16f33a55-17b2-4faa-a682-c7438ffad655.png",
+  "sha256": "81267055e38039ab65ba6636d3fd3ea2e8da12cbaeffc8c9b557ad08673bbd13",
+  "size": [
+    1536,
+    1024
+  ],
+  "mode": "RGBA"
+}

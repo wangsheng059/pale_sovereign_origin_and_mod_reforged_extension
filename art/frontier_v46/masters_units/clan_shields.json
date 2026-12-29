@@ -1,0 +1,18 @@
+{
+  "generator": "imagegen",
+  "prompt": "Generate a brand new tactical game asset sheet, single pass. Transparent square PNG of an EXACT 3 columns by 3 rows regular grid. Nine isolated separate medieval ORC shield sprites. Large transparent spaces between them and at all borders, every cell is a square with inner margin of 9 percent on EACH side. Nothing may cross between cells, NO frames or labels, no decorative dividers. First three references are OUR orc chieftains, ONLY the colors and crests from their respective clans. Tiny reference images are for the angle and proportions of the shields. DO NOT DRAW A PERSON, an orc or a weapon. Nine shields only. Hand-painted medieval strategy game inventory sprites. Broad readable shapes with rich matte pigment, thin dark contour, dents and thick primitive metal and hide construction like the references, under subdued daylight, high contrast within. Each shield is standing tall, width 58 percent of height, convex, held facing the viewer's upper RIGHT ↗ as though defending someone facing diagonally to image right; show its left rim, the LARGE painted FRONT face is visible TURNING TOWARDS RIGHT. No left-leaning shield. No hand grips. AN ENTIRE COLUMN IS THE SAME SHIELD in different conditions. FIRST COLUMN, for bloodfang: big curved shield made from chipped BLACKENED overlapping steel plates with rough crimson iron teeth on the rim, giant red painted angular SAWTOOTH fang emblem with a central ivory broken tooth. SECOND COLUMN, for mirefang: tapering dark green shield, thick green wyvern scales, bronze rim, serpent green and sulfur ochre-yellow twin wing and venomous fang icon, three tiny bone spikes on the top left. THIRD COLUMN for scar clan: iron-stapled rawhide and wooden round shield with one big BLOOD RED paint smear and a large chalky white skeletal palmprint in its middle. All three columns must be visually very different. TOP ROW: three pristine shields (black fang, green wyvern, red hand). MIDDLE ROW: exactly the same three shields, chipped bent and torn in battle with a big noticeable gouge or split and a small piece missing. BOTTOM ROW: three separate piles of splintered shields, a few recognizable jagged fragments collapsed together, viewed in a new pose LYING ON THE FLOOR foreshortened and wide. Same column order and symbols. Zero shadows, no ground, only the objects on transparent alpha. Serious gritty painterly ink, broad simple legible symbols for just 40x65 pixels each.",
+  "references": [
+    "art/frontier_v46/masters_units/orc_bloodfang_boss.png",
+    "art/frontier_v46/masters_units/orc_mirefang_boss.png",
+    "art/frontier_v46/masters_units/orc_skullsplitter_boss.png",
+    "dist/v46/shield_orc_01.png",
+    "dist/v46/shield_orc_02.png"
+  ],
+  "original": "exec-1516196f-0cc3-4e56-94af-fc61ffad9862.png",
+  "sha256": "be38e582a6a84eb888378c8266908234a1bfc0d185a14754641d4f7491559575",
+  "size": [
+    1254,
+    1254
+  ],
+  "mode": "RGBA"
+}

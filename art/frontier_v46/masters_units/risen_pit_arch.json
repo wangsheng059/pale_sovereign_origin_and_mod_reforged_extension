@@ -1,0 +1,16 @@
+{
+  "generator": "imagegen",
+  "prompt": "New battle game sheet of THREE isolated fantasy portrait tokens on a wide landscape TRANSPARENT PNG. One row of 3 equal squares, left, center, right. Draw the supplied characters in identical order in their new resurrected UNDEAD forms. These are our original game art designs. Keep a slightly smaller, rounder, highly compact combat bust silhouette, the amount of turn towards the viewer RIGHT and handmade expressive painting style of each source image, dark outlined, rich gouache. EACH a separate framed-by-empty-space single heads-and-shoulders armless token, UPRIGHT AND ALERT, both eyes visible, their own left eye 75% visible. Large heads with both shoulders in view. Eyes now visible as two separate cold blue-white pinpoints inset within dark sunken eye sockets, facing the right. Dried cold stony ash-grey skin, gaunt cheeks, visible teeth, bony nose, desiccated torn ears and ancient stitches, dull bone at the temple and visible ribs on the bare chest or damaged parts of the tunic, battle-worn details and tattered gear, definitely reanimated without blood. Keep clothing details clear and similar to originals, but frayed, oxidized or subdued. No auras. Preserve one single, uninterrupted smoothly curving ROUND BOWL shaped lower edge on each bust rising at the sides. Each torso MUST have a deep round bottom EXACTLY like the lower half of a CIRCLE or the lower portion of a rounded egg. Substantially tuck in each side and curve it up towards its shoulder. Each subject MUST narrow continuously below the shoulders, curving symmetrically from both sides to a very small low point at center, like a deep bowl but rounded. No flat edge at all. The lowest point of the central belly sits much lower than either shoulder. The shape at bottom is a broad U. Leave a full HAND SPAN of blank space IN BETWEEN both rows or between any two subjects, to fit on a separate socket. NO flat crop, no elbow corners, no stands, no background, no loose parts, no weapons, no arms, no text or labels. About 12 percent of each cell must be blank transparent margin on ALL sides. NO touching the edges or each other. Three giant tusked orcs in order. Left huge bare-chested with iron studs in his scarred flesh and red shoulder stripes. Middle orc boar pelt headdress with hooves and red crest. Right orc aged chanting priest with skull and black feathers, dark wine scarf.",
+  "references": [
+    "art/frontier_v46/masters_units/green_ravager.png",
+    "art/frontier_v46/masters_units/green_reaver.png",
+    "art/frontier_v46/masters_units/chanter_ritual.png"
+  ],
+  "original": "exec-5f4d8862-e22e-473f-9a49-b9aa8e1682e9.png",
+  "sha256": "8f08ca5c5073e503d88813343ab3f8e9d8fd6d121699ffab0ced1cd451567ab0",
+  "size": [
+    2172,
+    724
+  ],
+  "mode": "RGBA"
+}

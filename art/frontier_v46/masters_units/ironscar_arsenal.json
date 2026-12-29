@@ -1,0 +1,16 @@
+{
+  "generator": "imagegen",
+  "prompt": "THIS IS A TACTICAL GAME SPRITE SHEET. 3 columns x 2 rows of SIX ORIGINAL different held weapons of a single orc band. Large transparent rectangular PNG 1536x1024 with a 10 percent transparent margin around the inside of EVERY square cell, objects never touching each other, no grid lines, no fragments outside their cells. Transparent background. NO PEOPLE, NO hand, stump, character, blade sheath or insignia plate. ALL handles point down-left with their butt near lower left (about 30 percent of a cell across), ALL tips at upper RIGHT (around 73 percent of a cell across), so ALL six weapons form a STEEP DIAGONAL ↗. Angle is about 64 degrees from horizontal like the last tiny weapon reference. Each object centered in its own square. Hand-painted medieval low fantasy illustration, chunky readable forms for miniatures, dark ink contour, warm diffuse light and subdued shadows, worn surfaces, no 3D sheen or glow. Heavy chipped iron, rawhide, old ivory, red accents of the reference fighters. FIRST ROW: LEFT an improvised one-handed raiding axe with a chipped iron wedge on one side, strong recurved narrow BONE HOOK opposite, and blood-red leather wrapped stubby handle. MIDDLE a heavy serrated butcher's cleaver with an aggressively raked, broad pitted steel blade, primitive chipped saw cuts, several scar rivets, black spine, one broad ivory bone tooth along its back, crude short grip. RIGHT a second distinct and a little more slender serrated cleaver, arc-shaped with deep saw notches and two tiny pale bones tied on its back. SECOND ROW: LEFT a massive grim skull-splitting two-handed maul, very thick rectangular black iron mallet head with a crudely carved pale skull relief, spikes and iron staples on a dark oak haft. MIDDLE a long-hafted two-handed cavalry poleaxe with a large hooked crescent steel bearded blade and sweeping serrated ivory hook reaching down from the blade, for pulling a mounted victim, red binding. RIGHT one crooked long brown bone staff with a small horned animal skull bound to its top with wine red cloth, dark crimson stains and a few simple downward hanging bone beads. ONE object per cell. No letters, no scenery. Just the six items on TRUE transparent alpha. Straight-on SIDE view of each weapon with visually distinct blade end on top right. Do not show the reference heads.",
+  "references": [
+    "art/frontier_v46/masters_units/green_flayer.png",
+    "art/frontier_v46/masters_units/chanter_ritual.png",
+    "dist/v46/icon_orc_weapon_04.png"
+  ],
+  "original": "exec-f90171dc-a37a-407f-bcf9-d1166766634b.png",
+  "sha256": "b2b518aba88b6dbf53700281ae871361feee6e948c3ca5cb16d93d543d16ec76",
+  "size": [
+    1536,
+    1024
+  ],
+  "mode": "RGBA"
+}

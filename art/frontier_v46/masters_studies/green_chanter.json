@@ -1,0 +1,18 @@
+{
+  "generator": "imagegen",
+  "prompt": "Correct a single tactical pawn based on the FIRST large supplied design. Keep this exact original character, face, head and all gear; revise just two things. 1) Give the skin the same dark mossy green as the SECOND large reference (the young orc with the bone necklace) and the three small game orcs. GREEN rather than golden or tan. Muted warm light. Let the heavy shadows be much darker. 2) Repaint the continuous lower silhouette of his chest with a slightly more rounded bottom center, while retaining the shallow rising outer shoulders. Use an elliptical curving bottom from side to side, no straight line or hard corner anywhere. At the very bottom 1% of height, only the central 20% of width must be occupied, gently rising outwards. Single isolated character, no base, legs, hands, or background. Square, one complete bust with 5% of CLEAR TRANSPARENT margins all around, do not touch a canvas edge. Match the organic, roughly painted warm shadows, angular faces and strong ink outline of the second. Two pupils must be clear, with far eye approx three quarters visible just like the second. Keep the first image's elderly shouting incantation, BLACK feather shoulder mantle, bone skull, dark wine-red rag and dangling teeth under the skull. The beard hangs over the upper chest. Make the bottom about 12 percent deeper at center and keep both sides round rising to the high shoulders. Make a fully rounded bowl shape here, the bottom third cannot be flat or meet a corner.",
+  "references": [
+    "art/frontier_v46/masters_studies/orc_crimson_chanter.png",
+    "art/frontier_v46/masters_units/green_snatcher.png",
+    "dist/v46/native_orc_1.png",
+    "dist/v46/native_orc_2.png",
+    "dist/v46/native_orc_3.png"
+  ],
+  "original": "exec-9e5db827-c118-4b9e-b370-8a5304f41142.png",
+  "sha256": "2baf16b6513d0911e0956c3c8c6a6f35883b436863946e9754a4547545b3f3f5",
+  "size": [
+    1254,
+    1254
+  ],
+  "mode": "RGBA"
+}
