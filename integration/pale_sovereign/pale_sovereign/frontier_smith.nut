@@ -157,7 +157,8 @@ F.forgeAvailable <- function(town,row)
     if (town==null || !S.isActive() || !S.castleHas(town,"pale_soul_furnace") || S.effectiveCastleTier(town)<row.Tier) return false;
     if (row.FHProduct=="temper") return E.enabled();
     if (row.FHProduct=="imperial") return this.hasImperium(60);
-    if (row.FHProduct=="mount" || row.FHProduct=="saddle" || row.FHProduct=="ascend") return this.on("BarbarianHub") && M.isEnabled();
+    if (row.FHProduct=="mount" || row.FHProduct=="ascend") return this.on("BarbarianHub") && row.Output in M.Mounts;
+    if (row.FHProduct=="saddle") return this.on("BarbarianHub") && row.Output in M.Armors;
     return this.on("OrcHub");
 };
 F.forgeTarget <- function(row,item)

@@ -86,7 +86,7 @@ def capture_group(group, timeout):
     original_ui = suite.build_fast_ui_js
     if group == "g104":
         suite.build_fast_ui_js = lambda: Path(__file__).with_name("settings_check.js").read_text(encoding="utf8")
-    if group in FIELD_J_GROUPS or group in {"g87","g99","g109","g166","g167","g169","g170","g171","g179"}:
+    if group in FIELD_J_GROUPS or group in {"g87","g99","g109","g166","g167","g169","g170","g171","g179","g180"}:
         # Only the screenshot group loads this script. No preference is written to the game.
         suite.build_fast_ui_js = lambda: """
 (function () {
@@ -98,6 +98,9 @@ def capture_group(group, timeout):
     }, 250);
 }());
 """
+    if group == "g180":
+        ui = suite.build_fast_ui_js()
+        suite.build_fast_ui_js = lambda: ui + Path(__file__).with_name("layout_check.js").read_text(encoding="utf8")
     if group=="g171" or group in FIELD_J_GROUPS:
         gallery_ui = suite.build_fast_ui_js()
         suite.build_fast_ui_js = lambda: gallery_ui + """
@@ -382,7 +385,7 @@ def run():
             print("Candidate", suite.digest(before), flush=True)
             if name in {"g79", "g79h", "g79n", "g79b", "g79o"}:
                 verdict = disk_group(name, path, output, args.timeout)
-            elif name in FIELD_J_GROUPS or name in {"g77", "g87", "g99", "g104","g109","g156","g161","g162","g164","g166","g167","g169","g170","g171","g179"}:
+            elif name in FIELD_J_GROUPS or name in {"g77", "g87", "g99", "g104","g109","g156","g161","g162","g164","g166","g167","g169","g170","g171","g179","g180"}:
                 verdict = capture_group(name, args.timeout)
             else:
                 verdict = suite.run_live_once(name, args.timeout, min(args.timeout, 115))
