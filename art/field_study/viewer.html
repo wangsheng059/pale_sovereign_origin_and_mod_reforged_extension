@@ -1,0 +1,490 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>V6.0 · Field miniature study</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #121a18;
+      --cream: #f6f0dd;
+      --dim: #bac6bc;
+      --gold: #e7c78d;
+      --line: #3b4941;
+      --panel: #1c2925;
+      --cell: 304px;
+      --height: 202px;
+    }
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      color: var(--cream);
+      background: var(--bg);
+      font:
+        15px/1.5 "Segoe UI",
+        sans-serif;
+    }
+    main {
+      width: min(1940px, 100%);
+      padding: 28px clamp(12px, 1.5vw, 30px);
+      margin: auto;
+    }
+    header,
+    .tools,
+    nav,
+    .right,
+    .foot,
+    section,
+    .scale {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    header {
+      border-bottom: 1px solid var(--line);
+      padding-bottom: 20px;
+    }
+    h1,
+    h2 {
+      margin: 0;
+      font:
+        normal 36px Georgia,
+        serif;
+      letter-spacing: -0.02em;
+    }
+    h2 {
+      font-size: 26px;
+    }
+    small,
+    .eyebrow {
+      font:
+        bold 12px "Segoe UI",
+        sans-serif;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      color: var(--gold);
+    }
+    h1 {
+      margin-top: 6px;
+    }
+    p {
+      margin: 4px 0;
+      color: var(--dim);
+    }
+    .right {
+      justify-content: flex-end;
+    }
+    a {
+      color: var(--gold);
+      text-underline-offset: 4px;
+    }
+    button,
+    select {
+      color: var(--cream);
+      font:
+        600 14px "Segoe UI",
+        sans-serif;
+      background: transparent;
+      border: 1px solid var(--line);
+      min-height: 39px;
+      padding: 8px 15px;
+      border-radius: 5px;
+      cursor: pointer;
+    }
+    button:hover,
+    select:hover {
+      border-color: var(--gold);
+    }
+    :focus-visible {
+      outline: 2px solid var(--gold);
+      outline-offset: 3px;
+    }
+    select,
+    option {
+      background: #1e2d29;
+    }
+    button[aria-pressed="true"] {
+      background: var(--gold);
+      color: #151d18;
+      border-color: var(--gold);
+    }
+    nav {
+      margin: 20px 0;
+      justify-content: flex-start;
+      gap: 6px;
+    }
+    nav button {
+      padding: 7px 12px;
+    }
+    nav button b {
+      opacity: 0.65;
+      margin-right: 8px;
+      font:
+        12px Consolas,
+        monospace;
+    }
+    .tools {
+      border-top: 1px solid var(--line);
+      padding: 16px 0 22px;
+    }
+    .set {
+      display: flex;
+      gap: 5px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+    .set > span {
+      margin-right: 6px;
+      color: var(--dim);
+      font-size: 13px;
+    }
+    section {
+      margin-bottom: 14px;
+    }
+    .arrow {
+      font-size: 18px;
+      padding: 4px 14px;
+    }
+    .scroll {
+      overflow: auto;
+      max-width: 100%;
+      scrollbar-color: var(--gold) var(--panel);
+      padding-bottom: 6px;
+    }
+    .strip {
+      display: flex;
+      gap: 6px;
+      width: max-content;
+      min-width: 100%;
+      justify-content: center;
+    }
+    .panel {
+      flex: 1 0 var(--cell);
+      min-width: var(--cell);
+      background: var(--panel);
+      text-align: center;
+      overflow: hidden;
+    }
+    .tag {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      padding: 11px 6px;
+      min-height: 50px;
+    }
+    .tag b {
+      font:
+        bold 21px Georgia,
+        serif;
+      color: var(--gold);
+    }
+    .tag span {
+      color: var(--dim);
+      font-size: 14px;
+    }
+    .frame {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      min-width: var(--cell);
+      height: var(--height);
+      overflow: hidden;
+    }
+    .frame img {
+      display: block;
+      width: var(--cell);
+      height: var(--height);
+      max-width: none;
+      flex: none;
+    }
+    .grass .frame,
+    .night .frame {
+      background-image: url("__GRASS__");
+      background-size: var(--cell) var(--height);
+      background-position: center;
+    }
+    .night .frame {
+      filter: brightness(0.65) saturate(0.77) hue-rotate(22deg);
+    }
+    .paper .frame {
+      background: #d2c1a2;
+    }
+    .foot {
+      padding: 8px 0;
+      color: var(--dim);
+      font-size: 14px;
+    }
+    .note {
+      margin-top: 22px;
+      border-top: 1px solid var(--line);
+      padding-top: 15px;
+      font-size: 14px;
+    }
+    .note strong {
+      color: var(--gold);
+    }
+    #meta {
+      color: var(--dim);
+      font:
+        13px Consolas,
+        monospace;
+    }
+    #focus {
+      max-width: 900px;
+    }
+    .kbd {
+      padding: 0 6px;
+      border: 1px solid var(--line);
+      background: var(--panel);
+      color: var(--cream);
+      border-radius: 3px;
+      font: 13px monospace;
+    }
+    @media (max-width: 640px) {
+      h1 {
+        font-size: 28px;
+      }
+      .right {
+        justify-content: flex-start;
+      }
+      .tools {
+        gap: 10px;
+      }
+      button,
+      select {
+        font-size: 13px;
+        padding: 6px 9px;
+      }
+      .set > span {
+        display: none;
+      }
+      nav {
+        display: grid;
+        grid-template-columns: repeat(2, 1fr);
+      }
+      nav button {
+        text-align: left;
+      }
+      .tag {
+        flex-wrap: wrap;
+        gap: 5px;
+      }
+      .tag span {
+        font-size: 12px;
+      }
+    }
+  </style>
+  <main>
+    <header>
+      <div>
+        <div class="eyebrow">V6.0 &nbsp; / &nbsp; Tactical art review</div>
+        <h1>Field miniature study</h1>
+      </div>
+      <div class="right">
+        <a href="01-normal.png" target="_blank">Roster 1×</a
+        ><a href="04-double.png" target="_blank">Roster 2×</a
+        ><a href="02-orc-seat.png" target="_blank">Orc seat study</a
+        ><a id="detail" target="_blank">Unit sheet</a>
+      </div>
+    </header>
+    <nav id="units" aria-label="Select miniature"></nav>
+    <div class="tools">
+      <div class="set">
+        <span>View</span><button id="one">1× field</button><button id="two">2× close-up</button>
+      </div>
+      <div class="set">
+        <span>Compare</span
+        ><select id="group" aria-label="Comparison set">
+          <option value="01234">Vanilla + A B C D</option>
+          <option value="012">Vanilla + A B</option>
+          <option value="034">Vanilla + C D</option>
+          <option value="014">Vanilla + A D</option>
+          <option value="12">A / B</option>
+          <option value="34">C / D</option>
+          <option value="14">A / D</option>
+          <option value="24">B / D</option>
+          <option value="15">Orc seat +14 px</option>
+        </select>
+        <button id="flip" title="Switch between C and D in place">Blink C / D</button>
+      </div>
+      <div class="set">
+        <span>Surface</span><button data-bg="grass">Grass</button><button data-bg="paper">Parchment</button
+        ><button data-bg="night">Night study</button>
+      </div>
+    </div>
+    <section>
+      <div class="scale">
+        <button class="arrow" id="prev" aria-label="Previous unit">←</button
+        ><button class="arrow" id="next" aria-label="Next unit">→</button>
+        <h2 id="title"></h2>
+      </div>
+      <div id="meta"></div>
+    </section>
+    <div class="scroll" id="scroll"><div id="strip" class="strip grass"></div></div>
+    <div class="foot">
+      <p id="focus"></p>
+      <p id="widthHint"></p>
+    </div>
+    <div class="note">
+      <p>
+        <strong>Reading the plates</strong> &nbsp; Vanilla uses original game parts. A uses installed V6.0
+        art. B applies restrained color and texture corrections to A. C and D are independent exports from the
+        same redraw at standard and double texel density.
+      </p>
+      <p>
+        Each field pixel occupies one physical screen pixel at 1× and two at 2×. This static renderer enlarges
+        standard textures with bilinear filtering. Actual game filtering, lighting, animation and equipment
+        alignment may differ. Night is a viewing simulation.
+      </p>
+      <p>
+        <span class="kbd">←</span> <span class="kbd">→</span> change unit &nbsp; <span class="kbd">1</span>
+        <span class="kbd">2</span> change zoom &nbsp; <span class="kbd">Space</span> switch C / D in place
+        &nbsp; <span class="kbd">Esc</span> return to comparison
+      </p>
+    </div>
+  </main>
+  <script>
+    const frames = __DATA__,
+      names = [
+        "Warhorse",
+        "Plate barding",
+        "Pegasus knight",
+        "Royal gryphon",
+        "Orc wyvern rider",
+        "Goblin bat rider",
+        "Cave spider",
+        "House marshal",
+      ],
+      refs = [
+        "Mail swordsman",
+        "Knight",
+        "Spearman",
+        "Heavy swordsman",
+        "Orc warrior",
+        "Goblin archer",
+        "Webknecht",
+        "Northern soldier",
+      ],
+      notes = [
+        "Compare the horse’s muzzle, the mail and the shield stripes.",
+        "Watch the eye openings, plate joints and crest.",
+        "Compare the winged helmet, lance and feather groups.",
+        "Check the plume, beak silhouette, gold and dark feathers.",
+        "C and D use the higher riding pose. The seat study isolates the 14 px change using the original art.",
+        "Compare the mask, ears and wing membranes.",
+        "Check the legs, fangs and dark body against the ground.",
+        "The helmet is removed so the beard, brows and heraldry remain visible.",
+      ];
+    let idx = 2,
+      zoom = 1,
+      bg = "grass",
+      blink = 0;
+    const $ = (id) => document.getElementById(id),
+      pressed = (b, t) => b.setAttribute("aria-pressed", String(t)),
+      num = (i) => String(i + 1).padStart(2, "0");
+    names.forEach((name, i) => {
+      const b = document.createElement("button");
+      b.innerHTML = "<b>" + num(i) + "</b>" + name;
+      b.onclick = () => select(i);
+      $("units").append(b);
+    });
+    function select(i) {
+      idx = (i + 8) % 8;
+      blink = 0;
+      if ($("group").value === "15" && idx !== 4) $("group").value = "14";
+      paint();
+    }
+    function scale(z) {
+      zoom = z;
+      blink = 0;
+      $("group").value = z === 1 ? "01234" : window.innerWidth * devicePixelRatio >= 1900 ? "034" : "34";
+      paint();
+    }
+    function size() {
+      const r = window.devicePixelRatio || 1;
+      document.documentElement.style.setProperty("--cell", (304 * zoom) / r + "px");
+      document.documentElement.style.setProperty("--height", (202 * zoom) / r + "px");
+      $("meta").textContent = zoom + "×  /  " + 304 * zoom + " × " + 202 * zoom + " px per field window";
+      $("widthHint").textContent =
+        $("scroll").scrollWidth > $("scroll").clientWidth + 2
+          ? "Scroll horizontally to see all columns."
+          : "Native pixel display";
+    }
+    function paint() {
+      const group = blink ? String(blink) : $("group").value;
+      $("strip").className = "strip " + bg;
+      $("strip").replaceChildren();
+      $("title").textContent = num(idx) + "  /  " + names[idx];
+      $("focus").textContent = notes[idx];
+      $("detail").href = "units/" + num(idx) + ".png";
+      for (const char of group) {
+        const j = Number(char),
+          el = document.createElement("div");
+        el.className = "panel";
+        const label = ["Vanilla", "A", "B", "C", "D", "+14 px"][j],
+          hint = [
+            refs[idx],
+            "Installed",
+            "Color pass",
+            "Redraw · 1× texture",
+            "Redraw · 2× texture",
+            "Raised seat",
+          ][j];
+        el.innerHTML =
+          '<div class="tag"><b>' + label + "</b><span>" + hint + '</span></div><div class="frame"></div>';
+        const im = new Image();
+        im.src = frames[idx][zoom - 1][j];
+        im.alt = names[idx] + " " + label;
+        el.lastChild.append(im);
+        $("strip").append(el);
+      }
+      [...$("units").children].forEach((b, i) => pressed(b, i === idx));
+      pressed($("one"), zoom === 1);
+      pressed($("two"), zoom === 2);
+      pressed($("flip"), !!blink);
+      document.querySelectorAll("[data-bg]").forEach((b) => pressed(b, b.dataset.bg === bg));
+      $("scroll").scrollLeft = 0;
+      size();
+    }
+    $("one").onclick = () => scale(1);
+    $("two").onclick = () => scale(2);
+    $("group").onchange = () => {
+      blink = 0;
+      if ($("group").value === "15") idx = 4;
+      paint();
+    };
+    $("prev").onclick = () => select(idx - 1);
+    $("next").onclick = () => select(idx + 1);
+    $("flip").onclick = () => {
+      blink = blink === 3 ? 4 : 3;
+      paint();
+    };
+    document.querySelectorAll("[data-bg]").forEach(
+      (b) =>
+        (b.onclick = () => {
+          bg = b.dataset.bg;
+          paint();
+        }),
+    );
+    window.addEventListener("keydown", (e) => {
+      if (e.target.tagName === "SELECT" && e.code !== "Space" && e.key !== "Escape") return;
+      if (e.key === "ArrowLeft") select(idx - 1);
+      if (e.key === "ArrowRight") select(idx + 1);
+      if (e.key === "1" || e.key === "2") scale(Number(e.key));
+      if (e.code === "Space") {
+        e.preventDefault();
+        $("flip").click();
+      }
+      if (e.key === "Escape") {
+        blink = 0;
+        paint();
+      }
+    });
+    window.addEventListener("resize", size);
+    paint();
+  </script>
+</html>

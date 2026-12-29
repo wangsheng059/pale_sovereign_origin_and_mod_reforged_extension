@@ -1,0 +1,57 @@
+{
+  "tool": "Built-in ImageGen",
+  "format": "Lossless PNG, original alpha",
+  "input": "V6.0 c10986b3 installed art, mounted preview and vanilla style reference from prepare.cjs",
+  "stages": [
+    {
+      "folder": "masters_line_trial",
+      "inputs": [
+        "air.png or ground.png",
+        "style.png"
+      ],
+      "use": "Initial contour trial"
+    },
+    {
+      "folder": "masters",
+      "inputs": [
+        "highAir.png or ground.png",
+        "style.png"
+      ],
+      "use": "Material trial, raised orc"
+    },
+    {
+      "folder": "masters_smooth",
+      "inputs": [
+        "masters/air.png or masters/ground.png",
+        "style.png"
+      ],
+      "use": "Selected proof, standard and double-density export"
+    }
+  ],
+  "files": [
+    {
+      "name": "masters/air.png",
+      "sha256": "fd80512c70e9459ff5ee0c01fe647ff7f343c2867bd89a69078646105fd2963a"
+    },
+    {
+      "name": "masters/ground.png",
+      "sha256": "d304d1dceedbfac7676e44ace7ce6262fd5801e586b3c449ab1cb12c6a209d80"
+    },
+    {
+      "name": "masters_line_trial/air.png",
+      "sha256": "5e775293034ef8a92e7b41ac8955b4ab53aacb318717721aacf2fcdac8109640"
+    },
+    {
+      "name": "masters_line_trial/ground.png",
+      "sha256": "dbc197c050baabf2af55aa00e924aa13e79902db39390daaeb574a241d81d91d"
+    },
+    {
+      "name": "masters_smooth/air.png",
+      "sha256": "f53da46420e45b9675d099859f598823d125594d7d3102e44af9ac966dce528f"
+    },
+    {
+      "name": "masters_smooth/ground.png",
+      "sha256": "5a9f132bf8dced64ba6bbf551e7757b97a14a2958f843e91802ab1dff4aa45d4"
+    }
+  ]
+}
