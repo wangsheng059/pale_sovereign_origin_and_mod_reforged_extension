@@ -226,12 +226,11 @@ F.closestTribe <- function(tile)
 // once, before any of those sites acquires a persistent tribal address.
 F.firstCampOwners <- function(locations)
 {
-    local todo=[], all={}, left={}, seats=0, used={}, seen={};
+    local todo=[], all={}, left={}, used={}, seen={};
     foreach (k in this.Tribes)
     {
         left[k] <- this.tribeNormalLimit(k);
         used[k] <- 0;
-        seats+=left[k];
     }
     foreach (site in locations)
     {
@@ -244,13 +243,6 @@ F.firstCampOwners <- function(locations)
             entry.Distance[k] <- hub==null ? 999 : hub.getTile().getDistanceTo(site.getTile());
         }
         todo.push(entry);
-    }
-    foreach (k in this.Tribes)
-    {
-        if (seats>=todo.len()) break;
-        if (left[k]==6) continue;
-        ++left[k];++seats;
-        this.tribeLedger(k).CampLimit <- 6;
     }
     // Assign the least interchangeable camps first. Reserve the dispatch
     // threshold for each tribe whenever the map supplies at least six camps.
@@ -367,6 +359,96 @@ F.newFrontier <- function(k,t,owner)
     s.m.Name=this.Frontiers[k][0];
     s.onSpawned();
     return this.addHub(k,k,s,owner.getID());
+};
+// Never respawn cleared bases on load. Only fill a new map, after the three
+// native factions have valid homes and all first-stage buildings are placed.
+F.populateTribeCamps <- function()
+{
+    if (!this.on("OrcHub") || this.Loading || this.IsPreSim || this.frontierState().Tribes.len()!=3) return;
+    local plan=this.tribePlan();
+    if (plan.Filled) return;
+    local map=::World.getMapSize(), towns=[], avoid=[], active=[], homes={}, pools={}, need={};
+    foreach (s in ::World.EntityManager.getSettlements())
+        if (s!=null && !::MSU.isNull(s) && s.isAlive()) towns.push(s.getTile());
+    foreach (s in ::World.EntityManager.getLocations())
+        if (s!=null && !::MSU.isNull(s) && s.isAlive()) avoid.push(s.getTile());
+    foreach (k in this.Tribes)
+    {
+        local site=this.site(this.getHub(k)), owner=this.tribeFaction(k);
+        if (site==null || owner==null) return;
+        homes[k] <- site.getTile();
+        pools[k] <- [];
+        local count=this.activeCamps(owner);
+        plan.Initial+=count;
+        need[k] <- ::Math.max(0,plan.Limits[k]-count);
+        foreach (camp in owner.getSettlements()) if (this.ordinaryCamp(camp,true)) active.push(camp.getTile());
+    }
+    plan.Filled=true;
+    if (!need.orc_bloodfang && !need.orc_mirefang && !need.orc_skullsplitter) return;
+    local likes={orc_bloodfang=["Mountains","Hills","Highlands"],orc_mirefang=["Swamp","LeaveForest","Forest"],
+        orc_skullsplitter=["Plains","Steppe","LeaveForest"]};
+    local tt=::Const.World.TerrainType;
+    local seed=this.tribeLedger("orc_skullsplitter").Seed;
+    for (local y=5+(seed%2);y<map.Y-5;++y)
+    for (local x=5+(y+seed)%2;x<map.X-5;x+=2)
+    {
+        local tile=::World.getTileSquare(x,y);
+        if (!this.land(tile) || tile.Type==tt.Snow || y>map.Y*0.84) continue;
+        local near=999;
+        foreach (town in towns)
+        {
+            near=::Math.min(near,tile.getDistanceTo(town));
+            if (near<10) break;
+        }
+        if (near<10 || !this.safePlot(tile)) continue;
+        local empty=true;
+        foreach (p in avoid) if (tile.getDistanceTo(p)<5) { empty=false;break; }
+        if (!empty) continue;
+        local id=this.worldTileKey(tile), noise=(seed+37*x+59*y+x*y)%21;
+        foreach (k in this.Tribes)
+        {
+            if (!need[k]) continue;
+            local d=tile.getDistanceTo(homes[k]);
+            if (d<7) continue;
+            local rank=noise-::Math.abs(d-18)+(near>=15?8:0);
+            if (this.terrainIn(tile,likes[k])) rank+=20;
+            if (k!="orc_skullsplitter")
+                for (local j=0;j<6;++j) if (this.terrainIn(tile.getNextTile(j),likes[k])) rank+=4;
+            pools[k].push({Tile=tile,Rank=rank,ID=id});
+        }
+    }
+    foreach (k in this.Tribes) pools[k].sort(@(a,b) a.Rank!=b.Rank ? a.Rank<=>b.Rank : b.ID<=>a.ID);
+    local order=["orc_cave","orc_hideout","orc_camp","orc_cave","orc_settlement","orc_camp","orc_hideout","orc_cave","orc_camp","orc_settlement"];
+    local remaining=true;
+    while (remaining)
+    {
+        remaining=false;
+        foreach (i,key in this.Tribes)
+        {
+            local k=this.Tribes[(i+seed)%3];
+            if (need[k]<=0) continue;
+            local owner=this.tribeFaction(k), pool=pools[k];
+            while (pool.len())
+            {
+                local tile=pool.pop().Tile, free=true;
+                foreach (p in active) if (p.getDistanceTo(tile)<7) {free=false;break;}
+                if (!free || !this.safePlot(tile) || this.wildDistance(homes[k],tile)==null) continue;
+                local type=order[(this.tribeLedger(k).Seed+need[k])%order.len()];
+                local site=::World.spawnLocation("scripts/entity/world/locations/"+type+"_location",tile.Coords);
+                if (site==null) continue;
+                site.onSpawned();
+                site.getFlags().set("FH_AddedCamp",true);
+                site.setBanner("fh_"+k+"_flag");
+                owner.addSettlement(site,false);
+                this.registerTribeCamp(owner,site);
+                active.push(tile);
+                ++plan.Added;--need[k];
+                remaining=true;
+                break;
+            }
+        }
+    }
+    foreach (k,n in need) if (n>0) this.degraded(k,"no_legal_camp_plot_"+n);
 };
 F.setupFrontiers <- function()
 {

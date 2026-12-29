@@ -69,25 +69,60 @@ mod.queue([">mod_msu",">mod_reforged",">mod_pale_sovereign",">mod_conquest",">mo
         {
             verifyAllies(c,mgr);
             c.eq(F.campLimit(north),14,"north regular cap");
-            local census={};
+            local census={}, labels={}, locations=[], extra=[], plan=F.tribePlan();
+            F.populateTribeCamps();
+            c.ok(plan.Filled && plan.Total>=25 && plan.Total<=30,"map target");
+            c.eq(plan.Initial+plan.Added,plan.Total,"one-time deficit only");
+            c.ok(F.tentCity("location.orc_settlement") && !F.tentCity("location.orc_camp"),"native sea of tents");
             foreach (k in F.Tribes)
             {
                 local owner=F.tribeFaction(k), cap=F.campLimit(owner), total=0;
                 foreach (camp in owner.getSettlements())
                 {
+                    if (F.campValid(camp))
+                    {
+                        local type=camp.getTypeID();
+                        if (!(type in labels)) labels[type] <- 0;
+                        ++labels[type];
+                    }
                     if (!F.ordinaryCamp(camp,true)) continue;
                     c.ok(!(camp.getID() in census),"one camp address "+camp.getID());
                     census[camp.getID()] <- k;
                     c.eq(camp.getFaction(),owner.getID(),"camp faction "+k);
                     c.eq(camp.getFlags().get("FH_Tribe"),k,"camp affiliation "+k+" "+camp.getTypeID()+" #"+camp.getID());
                     c.ok(camp.getFlags().has("OrcBiome"),"camp terrain "+k+" "+camp.getTypeID());
+                    locations.push(camp);
+                    if (camp.getFlags().has("FH_AddedCamp"))
+                    {
+                        extra.push(camp);
+                        c.ok(!camp.getTile().HasRoad,"off roads "+k);
+                        c.ok(F.wildDistance(F.site(F.getHub(k)).getTile(),camp.getTile())!=null,"accessible "+k);
+                        c.ok(camp.getBanner()=="fh_"+k+"_flag","clan banner "+k);
+                        c.ok(camp.getResources()>0,"defenders have budget "+k);
+                    }
                     ++total;
                 }
                 c.eq(total,F.activeCamps(owner),"active census "+k);
-                c.ok(cap==5 || cap==6,"independent camp cap "+k);
-                c.ok(total<=cap,"existing camp count "+k+" "+total+"/"+cap);
+                c.ok(cap>=8 && cap<=10 && cap==plan.Limits[k],"independent camp cap "+k);
+                c.eq(total,cap,"active ordinary camps "+k);
+                c.ok(F.tribalActionReady(owner,"test.tribal.launch"),"two-camp dispatch threshold "+k);
                 c.eq(F.tribeID(owner.getID()),k,"origin address");
             }
+            c.eq(census.len(),plan.Total,"active ordinary total");
+            c.eq(extra.len(),plan.Added,"saved supplements");
+            foreach (x in extra)
+            {
+                local d=999;
+                foreach (s in locations) if (s.getID()!=x.getID()) d=::Math.min(d,s.getTile().getDistanceTo(x.getTile()));
+                c.ok(d>=7,"retained camp spacing #"+x.getID()+" d="+d);
+                d=999;
+                foreach (s in ::World.EntityManager.getSettlements())
+                    if (s!=null && !::MSU.isNull(s) && s.isAlive()) d=::Math.min(d,s.getTile().getDistanceTo(x.getTile()));
+                c.ok(d>=10,"civilian spacing #"+x.getID()+" d="+d);
+            }
+            local list="";
+            foreach (type,n in labels) list+=type+"="+n+",";
+            T.logPair("frontier_census",{index=index,total=census.len(),initial=plan.Initial,added=plan.Added,sites=list==""?"none":list});
             if (index==count-3)
             {
                 c.ok(F.getHub("court")==null && z.Road.len()==0 && z.ExtortRivalTribe=="","no-court fallback");
@@ -131,6 +166,7 @@ mod.queue([">mod_msu",">mod_reforged",">mod_pale_sovereign",">mod_conquest",">mo
         }
         c.eq(localSites,index==count-1?0:5,"complete hub map");
         if (index!=count-1) c.ok(::NorthMod.stone()!=null,"stone heroes spawned");
+        foreach (p in F.D.Degraded) T.logPair("frontier_fallback",{index=index,slot=p});
         T.logPair("frontier_map",{seed=T.Plans[index].Seed,count=localSites,roads=roadCount,teams=factions,
             index=index,degraded=F.D.Degraded.len(),camps=F.activeCamps(north),north=z.NorthRelation,
             blood=index==count-1?0:F.activeCamps(F.tribeFaction("orc_bloodfang")),
@@ -189,7 +225,7 @@ mod.queue([">mod_msu",">mod_reforged",">mod_pale_sovereign",">mod_conquest",">mo
         foreach(k in F.Tribes)
         {
             local a=F.tribeFaction(k);
-            c.eq(F.campLimit(a),7,"wartime tribe cap");
+            c.eq(F.campLimit(a),10,"wartime tribe cap");
             foreach (q in F.Tribes) if (q!=k) c.ok(a.isAlliedWith(F.tribeFaction(q).getID()),"shared oath");
         }
         F.D.Crises=oldC; z.NorthRelation=old;

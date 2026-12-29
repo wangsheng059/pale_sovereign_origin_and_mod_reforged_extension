@@ -234,7 +234,7 @@ F.pitValid <- function(p,near=true)
     if (!near) return true;
     return this.travelDist(s)<=p.Radius && !::World.State.getPlayer().isInCombat() && this.Active==null && this.D.Encounter==null;
 };
-F.OrcCamps <- ["location.orc_cave","location.orc_hideout","location.orc_ruins","location.orc_fortress","location.orc_settlement"];
+F.OrcCamps <- ["location.orc_camp","location.orc_sea_of_tents","location.orc_cave","location.orc_hideout","location.orc_ruins","location.orc_fortress","location.orc_settlement"];
 F.ordinaryCamp <- function(site,orc)
 {
     if (!this.campValid(site) || site.getFlags().has("IsContractLocation") || site.getFlags().has("IsQuestLocation")) return false;
@@ -258,10 +258,21 @@ S.Mod.hook("scripts/factions/orc_faction",function(q)
         return value;
     }
 });
+// Freeze a map-wide ordinary-camp target once. The remainder rotates by
+// campaign so that no tribe always wins the extra building slot.
+F.tribePlan <- function()
+{
+    local z=this.frontierState();
+    if ("CampPlan" in z) return z.CampPlan;
+    local seed=this.tribeLedger(this.Tribes[0]).Seed, rotate=this.tribeLedger(this.Tribes[1]).Seed%3;
+    local total=25+(seed%6), plan={Total=total,Limits={},Filled=false,Initial=0,Added=0};
+    foreach (i,k in this.Tribes) plan.Limits[k] <- total/3+(((i+3-rotate)%3)<(total%3)?1:0);
+    z.CampPlan <- plan;
+    return plan;
+};
 F.tribeNormalLimit <- function(k)
 {
-    local record=this.tribeLedger(k);
-    return "CampLimit" in record ? record.CampLimit : 5+record.Seed%2;
+    return this.tribePlan().Limits[k];
 };
 F.activeCamps <- function(faction)
 {
@@ -281,7 +292,7 @@ F.campLimit <- function(faction)
     if (faction.getType()==::Const.FactionType.Barbarians && this.on("BarbarianHub")) return this.isCrisis("barbarian")?20:14;
     local k=this.tribeID(faction.getID());
     if (k==null) return null;
-    return this.isCrisis("greenskins")?7:this.tribeNormalLimit(k);
+    return this.isCrisis("greenskins")?10:this.tribeNormalLimit(k);
 };
 F.Hooks.Hour.push(function()
 {

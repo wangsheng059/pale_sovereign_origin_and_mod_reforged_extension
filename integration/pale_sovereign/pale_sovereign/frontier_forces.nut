@@ -474,13 +474,14 @@ F.scanOrcCampBiome <- function(s)
     flags.set("OrcBiome",value);
     return value;
 };
+F.tentCity <- @(id) id=="location.orc_settlement" || id=="location.orc_sea_of_tents";
 F.biomeSlots <- function(h,site,budget,seed)
 {
     if (site==null || h.Kind=="orc_skullsplitter" || !this.isTribe(h.Kind)) return 0;
     local stone=h.Kind=="orc_bloodfang", required=stone?240:200, t=this.scanOrcCampBiome(site), hybrid=t=="hybrid";
     if (budget<required || !hybrid && t!=(stone?"mountain":"swamp") || !this.operating(h,1)) return 0;
-    local late=this.D.Day>=81 || this.isCrisis("greenskins"), size=site.getTypeID(), large=size.find("sea_of_tents")!=null;
-    if (size.find("camp")!=null && this.D.Day<=35 && !late) return 0;
+    local late=this.D.Day>=81 || this.isCrisis("greenskins"), size=site.getTypeID(), large=this.tentCity(size);
+    if (size=="location.orc_hideout" || size=="location.orc_camp" && this.D.Day<=35 && !late) return 0;
     local mid=this.D.Day>35, rate=hybrid?(late?100:mid?25:10):late?(large?75:55):mid?(large?50:35):15;
     if (this.frontRoll(seed,stone?0:1,23)>=rate) return 0;
     return late?(hybrid?1:2)+seed%2:mid && !hybrid?1+seed%2:1;
@@ -494,7 +495,7 @@ F.localFrontier <- function(p,type,guard,free,fixed,budget,list)
     local site=guard?p:null, seed=M.Enemies.getOrCreateSeed(p), n=free.len(), authorized=guard || S.FlightContent.orcExpedition(list,flags);
     if (!guard && "getHome" in p) site=p.getHome();
     if (site==null || ::MSU.isNull(site) || !("getTypeID" in site)) site=null;
-    local tall=guard && (site.getTypeID().find("cave")!=null || site.getTypeID().find("sanctuary")!=null || site.getTypeID().find("sea_of_tents")!=null);
+    local tall=guard && (site.getTypeID().find("cave")!=null || site.getTypeID().find("sanctuary")!=null || this.tentCity(site.getTypeID()));
     local idx=this.frontLine(h,authorized?"expedition":"patrol",false,seed), quota=this.biomeSlots(h,site,budget,seed);
     local floorN=::Math.max(3,(n+1)/2), chosen=null, troops=[], price=null;
     for (local count=n;count>=floorN && chosen==null;--count)

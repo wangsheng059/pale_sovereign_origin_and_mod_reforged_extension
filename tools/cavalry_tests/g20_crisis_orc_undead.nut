@@ -178,7 +178,7 @@ local function liveCrises(c)
         foreach(k in F.Tribes)
         {
             local a=F.tribeFaction(k);
-            c.eq(F.campLimit(a),7,"green crisis cap");
+            c.eq(F.campLimit(a),10,"green crisis cap");
             foreach(r in F.Tribes) if (k!=r) c.ok(a.isAlliedWith(F.tribeFaction(r).getID()),"joint ally "+r);
         }
         local h=F.getHub(F.Tribes[0]);

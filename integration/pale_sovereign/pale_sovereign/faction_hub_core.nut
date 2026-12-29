@@ -272,6 +272,7 @@ F.finishMap <- function()
     ::World.Flags.set("FH.InitStage1BDone", true);
     foreach (h in this.hubs()) foreach (fn in this.Hooks.Init) fn(h);
     this.ensureHoly();
+    this.populateTribeCamps();
 };
 F.ensureHoly <- function()
 {
