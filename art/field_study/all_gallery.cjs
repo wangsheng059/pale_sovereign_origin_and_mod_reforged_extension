@@ -11,7 +11,7 @@ const { createCanvas } = require('@napi-rs/canvas');
 const {parseArgs} = require('node:util');
 const {values:args}=parseArgs({options:{
   plan:{type:'boolean'},archived:{type:'boolean'},groups:{type:'string',default:'g174a,g174b'},
-  verify:{type:'boolean'},out:{type:'string'},partial:{type:'boolean'}
+  verify:{type:'boolean'},out:{type:'string'},partial:{type:'boolean'},review:{type:'boolean'}
 }});
 const mod=path.resolve(__dirname,'../..');
 const archive=path.resolve(mod,'../claude_project/验收归档/V6.0');
@@ -377,8 +377,14 @@ async function exportAll(){
       size:u.size,weapon:u.normal.pose.weapon,shield:u.normal.pose.shield,air:u.normal.pose.air,
       bodyX:u.normal.pose.bodyX,bodyY:u.normal.pose.bodyY,assisted:u.normal.pose.assisted}))
   }));
-  const html=read(path.join(__dirname,'all_gallery.html')).toString('utf8')
+  let html=read(path.join(__dirname,'all_gallery.html')).toString('utf8')
     .replace('/*CAPTURES*/[]',JSON.stringify(compact).replace(/</g,'\\u003c'));
+  if(args.review){
+    assert.equal(units.length,127);
+    html=html.replace('Field atlas · Study J','Study J · 127 field views')
+      .replace('<nav aria-label="Downloads">','<nav aria-label="Downloads"><a href="review.html">Inspection sheets ↗</a><a href="06-071-127.png">071–127 ↗</a>')
+      .replace('</header>','<nav aria-label="Focus"><a href="wyverns/index.html">Wyvern transitions</a><a href="tack/index.html">Saddles &amp; damage</a><a href="05-height.png">Health bars</a><a href="07-cluster.png">Six neighbours</a><a href="tails.png">Tail details</a><a href="08-hands.png">Weapon grips</a></nav></header>');
+  }
   fs.writeFileSync(output('index.html'),html,'utf8');
   fs.writeFileSync(output('checks.json'),JSON.stringify(checks,null,2)+'\n','utf8');
   console.log(JSON.stringify({dest,units:units.length,groups:Object.keys(reports),pages:jobs.length,
