@@ -1,0 +1,227 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Study J · Field atlas</title>
+<style>
+:root{color-scheme:dark;--bg:#101916;--paper:#f0eadb;--muted:#afc4b4;--gold:#e9c187;--edge:#374c42;--card:#1a2922;--bar:#22352c}
+*{box-sizing:border-box}
+body{margin:0 auto;max-width:1940px;background:var(--bg);color:var(--paper);font:15px/1.5 'Segoe UI','Microsoft YaHei',sans-serif}
+header,main,footer{margin:0 clamp(14px,2.7vw,44px)}
+header,.row,nav,.tools,.pager,.filters{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+header,.row{justify-content:space-between}
+header{margin-top:22px;padding-bottom:15px;border-bottom:1px solid var(--edge)}
+h1,h2,h3,p{margin:0}h1{font:normal 34px/1.15 Georgia,serif}small{color:var(--gold);font-size:12px;letter-spacing:2.3px;font-weight:600}
+h2{font-size:22px;line-height:1.4;overflow-wrap:anywhere}h3{font-size:16px}
+nav{font-size:14px;gap:15px}
+a{color:var(--gold);text-underline-offset:4px}
+a:hover{color:white}
+main{display:grid;grid-template-columns:clamp(260px,22vw,345px) minmax(0,1fr);gap:clamp(14px,2.5vw,40px);padding-top:18px}
+aside{position:sticky;top:10px;align-self:start}
+button,input,select,.value{font:inherit;color:var(--paper);background:var(--card);border:1px solid var(--edge);border-radius:5px;padding:7px 12px;min-height:38px}
+button,select{cursor:pointer}
+button:hover,select:hover{border-color:var(--gold)}
+button[aria-pressed=true]{background:var(--gold);border-color:var(--gold);color:var(--bg)}
+:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+input,select{width:100%;min-width:0;padding:7px 9px}
+select{font-size:14px}
+#count,#note,.sub,footer,p,summary,.mini{color:var(--muted);font-size:14px}
+#count{font-variant-numeric:tabular-nums}
+#count:empty{display:none}
+.filters{display:grid;grid-template-columns:1fr;gap:8px}
+#roster{display:block;margin-top:10px;overflow:auto;max-height:calc(100vh - 264px);min-height:180px;scrollbar-width:thin}
+#roster button{display:grid;grid-template-columns:33px 1fr;gap:9px;width:100%;text-align:left;align-items:start;background:transparent;border:0;border-bottom:1px solid var(--edge);border-radius:0;padding:9px 8px}
+#roster button:hover{background:var(--bar)}
+#roster button[aria-current=true]{box-shadow:inset 3px 0 var(--gold);background:var(--bar)}
+.num{font:13px/1.7 Consolas,monospace;color:var(--gold)}
+.name{min-width:0;font-weight:600}
+.sub{display:block;font-weight:400;font-size:13px}
+#result{min-width:0}
+.pager,.tools{gap:6px}.tools{font-size:14px}
+#entry{margin-bottom:12px}
+#identity{flex:1;min-width:210px}
+#mount{margin-top:3px;color:var(--muted)}
+#group{letter-spacing:1.6px}
+#plate{display:grid;grid-template-columns:auto 1fr;gap:24px;align-items:center;min-height:286px;background:var(--card);border:1px solid var(--edge);padding:12px;border-radius:6px}
+#zoomed{max-width:100%;min-width:0;overflow:auto;background:var(--bg)}
+#zoomed img,#line img{display:block}
+#zoomed img{margin:auto}
+img.px{image-rendering:pixelated}
+#facts{padding:7px 10px;min-width:0}
+#facts h3{margin-bottom:7px}
+.facts{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:4px 18px;margin:0 0 14px;font-size:14px}
+dt{color:var(--muted)}
+dd{margin:0;overflow-wrap:anywhere}
+#id{font:13px/1.5 Consolas,monospace;color:var(--muted);overflow-wrap:anywhere;padding-top:9px}
+#stage{margin:20px 0 12px}
+#line{margin-top:8px;overflow:auto;background:#0a110d;border:1px solid var(--edge);border-radius:5px}
+#strip{position:relative;min-width:0;margin:auto}
+#strip img{width:100%;height:auto}
+#pick{height:40px;background:var(--card)}
+#pick button{position:absolute;transform:translateX(-50%);font:14px Consolas,monospace;padding:7px 3px;border:none;background:none;color:var(--muted);border-radius:0;border-top:3px solid transparent}
+#pick button:hover{color:white}
+#pick button[aria-pressed=true]{border-color:var(--gold);color:var(--gold);font-weight:bold;background:var(--bar)}
+#note{margin-top:7px}
+#stage nav{margin-top:10px}
+summary{cursor:pointer;margin:12px 0 8px}
+#layers{white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.6 Consolas,monospace;color:var(--muted)}
+footer{margin-top:20px;border-top:1px solid var(--edge);padding:14px 0 30px}
+kbd{font:inherit;background:var(--bar);padding:1px 5px;border-radius:3px;color:var(--paper)}
+#empty{color:var(--gold);padding:18px 0}
+[hidden]{display:none!important}
+@media(max-width:1130px){#plate{grid-template-columns:1fr;gap:6px}#zoomed{background:transparent}#facts{padding:0}#facts h3{display:none}.facts{grid-template-columns:max-content 1fr max-content 1fr;gap:4px 10px;margin:8px 0}}
+@media(max-width:810px){header{margin-top:12px}h1{font-size:29px}h2{font-size:19px}main{grid-template-columns:minmax(0,1fr);gap:14px}aside{position:static}.filters{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:7px}#count{grid-column:1/-1}#roster{display:flex;flex-wrap:nowrap;min-height:0;max-height:118px;margin-top:5px}#roster button{flex:0 0 212px;font-size:13px;gap:4px;padding:6px}#roster button[aria-current=true]{box-shadow:inset 0 -3px var(--gold)}nav{gap:9px;font-size:13px}.row{gap:7px}#entry{margin-bottom:9px}#plate{min-height:0;padding:8px}#facts{font-size:13px}.facts{grid-template-columns:max-content 1fr}button{font-size:14px;padding:6px 9px}#stage{margin-top:14px}#stage nav{gap:9px}}
+</style>
+</head>
+<body>
+<header>
+<div><small>BATTLE BROTHERS &nbsp; / &nbsp; V5.0 + V6.0</small><h1>Field atlas · Study J</h1></div>
+<nav aria-label="Downloads"><a href="01-overview.png" target="_blank" rel="noopener">All units ↗</a><a href="02-adjacent.png" target="_blank" rel="noopener">All lineups ↗</a><a href="checks.json" target="_blank" rel="noopener">Capture records ↗</a></nav>
+</header>
+<main>
+<aside>
+<div class="filters">
+<input id="search" type="search" placeholder="Name, mount, ID…" aria-label="Find a unit or mount" autocomplete="off">
+<select id="category" aria-label="Type"><option value="">All categories</option></select>
+<span id="count" role="status"></span>
+</div>
+<nav id="roster" aria-label="Unit list"></nav>
+</aside>
+<div>
+<div id="empty" hidden>No matching units. <button id="reset">Clear filters</button></div>
+<article id="result">
+<div class="row" id="entry">
+<div id="identity">
+<small id="group"></small>
+<h2 lang="zh-Hans" id="name" aria-live="polite"></h2>
+<div lang="zh-Hans" id="mount"></div>
+</div>
+<div class="pager"><button id="prev" aria-label="Previous unit">←</button><button id="next" aria-label="Next unit">→</button></div>
+</div>
+<div id="plate">
+<div id="zoomed"><a target="_blank" rel="noopener" id="original"><img id="portrait" alt=""></a></div>
+<div id="facts">
+<h3>Field position</h3><dl class="facts" id="stats"></dl>
+<div class="tools"><button id="one" aria-pressed="true">1× native</button><button id="two" aria-pressed="false">2× pixels</button></div>
+<p style="margin-top:7px">2× magnifies the same screenshot. It does not change the game camera.</p>
+<div id="id"></div>
+</div>
+</div>
+<section id="stage">
+<div class="row"><h3 id="batch"></h3><div class="tools"><button id="fit" aria-pressed="true">Fit row</button><button id="actual" aria-pressed="false">Native pixels</button></div></div>
+<div id="line" tabindex="0"><div id="strip"><img id="adj" alt="Adjacent formation"><div id="pick"></div></div></div>
+<p id="note">Select a number below the line to inspect that unit. The indicator is outside the screenshot.</p>
+<nav aria-label="Originals"><a id="board" target="_blank" rel="noopener">Group sheet ↗</a><a id="normal" target="_blank" rel="noopener">Full field · 1920 × 1080 ↗</a><a id="adjacent" target="_blank" rel="noopener">Full lineup · 1920 × 1080 ↗</a></nav>
+</section>
+<details><summary>Visible J brushes</summary><div id="layers"></div></details>
+</article>
+</div>
+</main>
+<footer>Controlled client captures. Each entry is an appearance or riding combination. Staged mounts may differ from natural encounters.<br><kbd>←</kbd> <kbd>→</kbd> Browse the filtered list &nbsp; · &nbsp; <kbd>1</kbd> <kbd>2</kbd> Image scale &nbsp; · &nbsp; <kbd>N</kbd> Lineup scale &nbsp; · &nbsp; <kbd>/</kbd> Search</footer>
+<script>
+const pages=/*CAPTURES*/[];
+const byId=id=>document.getElementById(id);
+const all=pages.flatMap(page=>page.units.map(u=>({...u,page}))).sort((a,b)=>a.id.localeCompare(b.id));
+const list=byId('roster'),search=byId('search'),category=byId('category');
+let active=all[0],filtered=all,zoom=1,actual=false;
+for(const k of new Set(all.map(u=>u.kind))){
+  const rows=all.filter(u=>u.kind===k);
+  category.add(new Option(rows[0].label+' · '+rows.length,k));
+}
+function choose(u){
+  if(!filtered.includes(u)){search.value='';category.value='';filter(u)}
+  else{active=u;render()}
+}
+function navigate(offset){
+  if(filtered.length)choose(filtered[(filtered.indexOf(active)+offset+filtered.length)%filtered.length]);
+}
+function filter(prefer=active){
+  const key=search.value.toLowerCase().trim();
+  filtered=all.filter(u=>(!category.value||u.kind===category.value)&&[u.name,u.category,u.label,u.key,u.id,u.mount,u.mountName].join(' ').toLowerCase().includes(key));
+  byId('count').textContent=filtered.length+' / '+all.length+' entries';
+  byId('empty').hidden=filtered.length>0;
+  byId('result').hidden=!filtered.length;
+  list.replaceChildren();
+  for(const u of filtered){
+    const button=document.createElement('button'),num=document.createElement('span'),name=document.createElement('span'),sub=document.createElement('span');
+    num.className='num';num.textContent=u.id;
+    name.className='name';name.textContent=u.name;
+    sub.className='sub';sub.textContent=u.mountName||u.category;
+    name.append(sub);button.append(num,name);button.dataset.id=u.id;button.lang='zh-Hans';button.onclick=()=>choose(u);list.append(button);
+  }
+  if(filtered.length){active=filtered.includes(prefer)?prefer:filtered[0];render()}
+}
+function layout(){
+  if(!filtered.length)return;
+  const {page:p}=active,scale=window.devicePixelRatio||1;
+  const port=byId('portrait'),line=byId('line'),strip=byId('strip');
+  port.style.width=230*zoom/scale+'px';port.classList.toggle('px',zoom===2);
+  const view=byId('zoomed');
+  view.scrollLeft=(view.scrollWidth-view.clientWidth)/2;
+  const rowWidth=actual?p.width/scale:Math.max(Math.min(p.width,line.clientWidth),p.units.length*54);
+  strip.style.width=rowWidth+'px';
+  line.scrollLeft=rowWidth*active.x/p.width-line.clientWidth/2;
+  byId('one').setAttribute('aria-pressed',zoom===1);
+  byId('two').setAttribute('aria-pressed',zoom===2);
+  byId('fit').setAttribute('aria-pressed',!actual);
+  byId('actual').setAttribute('aria-pressed',actual);
+}
+function render(){
+  const u=active,p=u.page;
+  const selected=list.querySelector('[data-id="'+u.id+'"]');
+  for(const button of list.children)button.setAttribute('aria-current',button===selected);
+  if(selected){list.scrollTop=selected.offsetTop-list.firstElementChild.offsetTop-(list.clientHeight-selected.clientHeight)/2;
+    list.scrollLeft=selected.offsetLeft-list.firstElementChild.offsetLeft-(list.clientWidth-selected.clientWidth)/2}
+  byId('group').textContent=u.id+'  /  '+u.label.toUpperCase();
+  byId('name').textContent=u.name;
+  byId('mount').textContent=u.category+(u.key.endsWith('_backup')?' · 备选':'')+(u.mountName?'   /   '+u.mountName+'   ·   体型 '+u.size:'');
+  byId('original').href=byId('portrait').src='units/'+u.id+'.png';
+  byId('portrait').alt=u.name+' '+u.mountName;
+  byId('batch').textContent='Adjacent hexes · Group '+p.id;
+  byId('adj').src=p.line;
+  byId('board').href='boards/'+p.id+'.png';
+  byId('normal').href='frames/'+p.normal;
+  byId('adjacent').href='frames/'+p.adjacent;
+  const stats=byId('stats');
+  stats.replaceChildren();
+  for(const [label,v] of [['Pose',u.air==='true'?(u.assisted==='true'?'Airborne · staged':'Airborne'):'Grounded'],['Body offset',u.bodyX+' / '+u.bodyY],['Weapon',u.weapon],['Shield',u.shield]]){
+    const term=document.createElement('dt'),value=document.createElement('dd');
+    term.textContent=label;value.textContent=v==='none'?'—':v;stats.append(term,value);
+  }
+  byId('id').textContent=u.key;
+  byId('layers').textContent=u.art.join('\n');
+  const rail=byId('pick');rail.replaceChildren();
+  for(const a of p.units){
+    const b=document.createElement('button');b.title=a.name+' '+a.mountName;b.textContent=a.id;
+    b.style.left=a.x*100/p.width+'%';b.style.width=Math.min(22,10600/p.width)+'%';
+    b.setAttribute('aria-pressed',a.id===u.id);
+    b.onclick=()=>choose(all.find(t=>t.id===a.id));rail.append(b);
+  }
+  layout();
+  if(location.hash!=='#'+u.id)history.replaceState(null,'','#'+u.id);
+}
+function readRoute(){
+  const id=location.hash.slice(1);
+  filter(all.find(u=>u.id===id||u.key===id)||all.find(u=>u.key==='noble_gryphon_knight')||all[0]);
+}
+byId('prev').onclick=()=>navigate(-1);byId('next').onclick=()=>navigate(1);
+byId('one').onclick=()=>{zoom=1;layout()};byId('two').onclick=()=>{zoom=2;layout()};
+byId('fit').onclick=()=>{actual=false;layout()};byId('actual').onclick=()=>{actual=true;layout()};
+byId('reset').onclick=()=>{search.value='';category.value='';filter()};
+byId('adj').onload=byId('portrait').onload=layout;
+search.oninput=category.onchange=()=>filter();
+document.addEventListener('keydown',e=>{
+  if(e.metaKey||e.ctrlKey||e.altKey)return;
+  if(e.key==='Escape'){search.value='';category.value='';filter();search.blur();return}
+  if(e.target===search||e.target===category)return;
+  const k=e.key.toLowerCase();
+  if(k==='/'){e.preventDefault();search.focus();search.select();return}
+  if(k==='arrowright'||k==='arrowleft'){e.preventDefault();navigate(k==='arrowright'?1:-1);return}
+  if(k==='1'||k==='2'){zoom=Number(k);layout()}
+  if(k==='n'){actual=!actual;layout()}
+});
+window.addEventListener('hashchange',readRoute);window.addEventListener('resize',layout);readRoute();
+</script>
+</body>
+</html>
