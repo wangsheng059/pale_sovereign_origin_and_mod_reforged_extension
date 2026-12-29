@@ -6,7 +6,7 @@ this.pale_land <- ::inherit("scripts/skills/skill", {
     {
         this.m.ID = "actives.pale_land";
         this.m.Name = "落地";
-        this.m.Description = "收翼降落至当前地面格，恢复地面控制区、掩体收益与坐骑回气。主动落地后进入 2 回合姿态切换冷却。";
+        this.m.Description = "收翼降落至当前地面格，恢复地面控制区、掩体收益与坐骑回气。";
         this.m.Icon = "skills/pale_land.png";
         this.m.IconDisabled = "skills/pale_land_sw.png";
         this.m.Overlay = "pale_land";

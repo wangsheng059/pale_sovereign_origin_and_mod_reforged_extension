@@ -1021,12 +1021,12 @@ FU.installFlightSkillUIHooks <- function()
                 if (!FU.tooltipContains(ret, "坐骑疲劳"))
                     ret.push({ id = 59, type = "text", icon = "ui/icons/fatigue.png", text = "消耗坐骑疲劳 " + ::MSU.Text.colorNegative("" + takeOffFat) + " 点" });
                 local postTurns = ("getPostTakeOffHoverTurns" in F) ? F.getPostTakeOffHoverTurns(actor) : 0;
-                if (!FU.tooltipContains(ret, "起飞后约能滞空"))
+                if (!FU.tooltipContains(ret, "可滞空") && !FU.tooltipContains(ret, "能滞空"))
                     ret.push({ id = 60, type = "text", icon = "ui/icons/fatigue.png", text = "起飞后约能滞空 " + ::MSU.Text.colorPositive("" + postTurns) + " 回合" });
                 if (postTurns < 2 && !FU.tooltipContains(ret, "会力竭迫降"))
                     ret.push({ id = 64, type = "text", icon = "ui/tooltips/warning.png", text = FU.colorWarn("只够滞空 1 回合，会力竭迫降") });
             }
-            if (!FU.tooltipContains(ret, "2 回合内不能主动落地"))
+            if (!FU.tooltipContains(ret, "主动落地"))
                 ret.push({ id = 61, type = "text", icon = "ui/icons/special.png", text = "起飞后 2 回合内不能主动落地，本回合不能俯冲" });
 
             local block = FU.computeFirstTakeOffBlock(actor, this);
@@ -1038,7 +1038,7 @@ FU.installFlightSkillUIHooks <- function()
             else
             {
                 local zocCnt = FU.countGroundZoCEnemiesAdjacent(actor);
-                if (zocCnt >= 1 && zocCnt <= 2 && !FU.tooltipContains(ret, "起飞会挨一下"))
+                if (zocCnt >= 1 && zocCnt <= 2 && !FU.tooltipContains(ret, "借机攻击") && !FU.tooltipContains(ret, "起飞会挨一下"))
                     ret.push({ id = 65, type = "text", icon = "ui/tooltips/warning.png", text = FU.colorWarn("贴身有 " + zocCnt + " 名敌人，起飞会挨一下") });
             }
             return ret;
@@ -1056,7 +1056,7 @@ FU.installFlightSkillUIHooks <- function()
             local actor = (c != null && !::MSU.isNull(c)) ? FU.unwrap(c.getActor()) : null;
             if (actor == null) return ret;
 
-            if (!FU.tooltipContains(ret, "恢复控制区"))
+            if (!FU.tooltipContains(ret, "姿态冷却") && !FU.tooltipContains(ret, "恢复控制区"))
                 ret.push({ id = 60, type = "text", icon = "ui/icons/special.png", text = "恢复控制区，2 回合内不能再起飞" });
             if (!FU.tooltipContains(ret, "脚下的火焰或沼泽"))
                 ret.push({ id = 61, type = "text", icon = "ui/icons/special.png", text = "脚下的火焰或沼泽会马上生效" });
@@ -1080,7 +1080,7 @@ FU.installFlightSkillUIHooks <- function()
             if (actor == null) return ret;
 
             local isRider = FU.isFlyingRider(actor);
-            if (!FU.tooltipContains(ret, "疲劳 3"))
+            if (!FU.tooltipContains(ret, "疲劳 3") && !FU.tooltipContains(ret, "每格消耗"))
                 ret.push({ id = 60, type = "text", icon = "ui/icons/fatigue.png", text = (isRider ? "每格坐骑疲劳 3" : "每格疲劳 3") + "，最远 " + this.getMaxRange() + " 格" });
 
             if (!this.isUsable() && !FU.hasAnyRedBlockLine(ret))
@@ -1206,7 +1206,7 @@ FU.installFlightSkillUIHooks <- function()
             local actor = (c != null && !::MSU.isNull(c)) ? FU.unwrap(c.getActor()) : null;
             if (actor == null) return ret;
 
-            if (!FU.tooltipContains(ret, "脚下"))
+            if (!FU.tooltipContains(ret, "脚下") && !FU.tooltipContains(ret, "空中单位下方"))
                 ret.push({ id = 60, type = "text", icon = "ui/icons/special.png", text = "从相邻 1–2 名空中单位脚下穿过，落到同方向下一格（行动点与疲劳按途经各格普通移动之和计算）" });
 
             if (!this.isUsable() && !FU.hasAnyRedBlockLine(ret))
@@ -1430,7 +1430,7 @@ mod.hook("scripts/skills/skill_container", function(q)
                     if (!FU.tooltipContains(_tooltip, "滞空费"))
                         _tooltip.push({ id = 71, type = "text", icon = "ui/icons/fatigue.png", text = "每回合滞空费 " + ::MSU.Text.colorNegative("" + hov) + "，还能滞空 " + ::MSU.Text.colorPositive("" + (turns != null ? turns : 0)) + " 回合" });
                 }
-                else if (FU.isSoloFlyer(actor) && !FU.tooltipContains(_tooltip, "不会力竭"))
+                else if (FU.isSoloFlyer(actor) && !FU.tooltipContains(_tooltip, "不会力竭") && !FU.tooltipContains(_tooltip, "不会因疲劳迫降"))
                 {
                     _tooltip.push({ id = 71, type = "text", icon = "ui/icons/fatigue.png", text = "独立飞兽空中照常恢复疲劳（扣除滞空费），不会力竭" });
                 }

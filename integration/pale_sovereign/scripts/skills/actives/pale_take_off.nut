@@ -6,7 +6,7 @@ this.pale_take_off <- ::inherit("scripts/skills/skill", {
     {
         this.m.ID = "actives.pale_take_off";
         this.m.Name = "起飞";
-        this.m.Description = "振翼攀升至高空飞行姿态，脱离地面阻碍与控制区。起飞后 2 回合内不可主动落地，且起飞当回合不可发动高空俯冲。";
+        this.m.Description = "振翼攀升至高空飞行姿态，脱离地面阻碍与控制区。";
         this.m.Icon = "skills/pale_take_off.png";
         this.m.IconDisabled = "skills/pale_take_off_sw.png";
         this.m.Overlay = "pale_take_off";
