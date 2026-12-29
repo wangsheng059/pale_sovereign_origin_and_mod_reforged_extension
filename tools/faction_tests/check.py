@@ -87,6 +87,15 @@ def capture_group(group, timeout):
     }, 250);
 }());
 """
+    if group=="g171":
+        gallery_ui = suite.build_fast_ui_js()
+        suite.build_fast_ui_js = lambda: gallery_ui + """
+(function () {
+    var style = document.createElement("style");
+    style.textContent = ".tooltip-screen { visibility: hidden !important; opacity: 0 !important; }";
+    document.head.appendChild(style);
+}());
+"""
     if group=="g109":
         quiet = suite.build_fast_ui_js()
         suite.build_fast_ui_js = lambda: quiet + """

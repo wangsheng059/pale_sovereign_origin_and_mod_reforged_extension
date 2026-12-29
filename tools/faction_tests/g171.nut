@@ -24,7 +24,7 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
             T.startFlatCombat(world,"FH_Check_171",[dummy],function(ts)
             {
                 local ar = T.prepareFlatArena(14,9), x = ar.X+7, y = ar.Y+4;
-                local c = T.newChecker(), cam = ::Tactical.getCamera(), center = ::Tactical.getTileSquare(x,y);
+                local c = T.newChecker(), cam = ::Tactical.getCamera(), center = ::Tactical.getTileSquare(x+2,y);
                 local ids = ["hedge_knight","knight","noble_pegasus_knight","noble_gryphon_knight",
                     "orc_wyvern_rider","goblin_bat_rider","wild_giant_spider","noble_citadel_marshal_boss"];
                 local mounts = ["warhorse","knight_warhorse","royal_pegasus","royal_gryphon",
@@ -100,7 +100,16 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                         local visible = a.hasSprite(id) && a.getSprite(id).HasBrush && a.getSprite(id).Visible;
                         c.eq(visible,id=="arms_icon"?i<6:i<4,ids[i]+" active "+id);
                     }
-                    T.logPair("field_art",{page=page,slot=i,id=ids[i],mount=mounts[i],layers=count,zoom=zoom,parts=fields});
+                    local baseSprite = a.getSprite("socket"), off = a.getSpriteOffset("socket");
+                    local cx = zoom>1 ? (i%2==0?-325:325) : 0;
+                    local cy = zoom>1 ? 208 : 0;
+                    c.ok(baseSprite.HasBrush && baseSprite.Visible,ids[i]+" socket");
+                    c.eq(baseSprite.getBrush().Name,"bust_base_"+H.SocketBrush[i],ids[i]+" base brush");
+                    c.approx(baseSprite.Scale,H.SocketScale[i]*zoom,0.001,ids[i]+" base scale");
+                    c.approx(off.X,cx,0.1,ids[i]+" base x");
+                    c.approx(off.Y,cy+H.SocketY[i]*zoom,0.1,ids[i]+" base y");
+                    T.logPair("field_art",{page=page,slot=i,id=ids[i],mount=mounts[i],layers=count,zoom=zoom,parts=fields,
+                        socket=baseSprite.getBrush().Name,socketScale=baseSprite.Scale,socketX=off.X,socketY=off.Y});
                 }
                 render = function(p)
                 {
@@ -108,6 +117,7 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                     {
                         if (p==pages.len()) { finish(); return; }
                         local page = pages[p];
+                        local focus = p >= 3 ? ::Tactical.getTileSquare(x,y+3) : center;
                         local first = 0;
                         local zoom = 1.0;
                         local count = 8;
@@ -124,7 +134,7 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                             local i=first+j;
                             if (p==0 || p>=3)
                             {
-                                local px=x+(p>=3?2*j-1:3*(j%4)-5);
+                                local px=x+(p>=3?2*j-1:3*(j%4)-3);
                                 local py=y+(p>=3?0:2-4*(j/4));
                                 actors.push(spawn(i,px,py));
                             }
@@ -144,13 +154,13 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                             // Keep the close-up away from the fixed, screen-size overhead HUD.
                             // Translate the whole presentation rig; never move actors or alter combat tiles.
                             local ox=p>=3?(j==0?-325:325):0;
-                            local oy=p>=3?112:0;
+                            local oy=p>=3?208:0;
                             H.apply(a,i,zoom,p==2 && i<6,ox,oy);
                             c.eq(a.isAlliedWithPlayer(),p!=1,"facing "+ids[i]);
                         }
                         T.lightArena();
                         if (p==0) cam.zoomTo(1.03,2.0);
-                        cam.setPos(center.Pos);
+                        cam.setPos(focus.Pos);
                         ::Time.scheduleEvent(::TimeUnit.Real,1500,function(_)
                         {
                             try
@@ -158,7 +168,7 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                                 c.eq(actors.len(),p>=3?2:8,"complete page "+page);
                                 c.eq(zoom,p>=3?2.0:1.0,"capture scale "+page);
                                 foreach (j,a in actors) inspect(a,first+j,page,zoom);
-                                cam.setPos(center.Pos);
+                                cam.setPos(focus.Pos);
                                 T.logPair("screen_capture",{page=page});
                                 ::Time.scheduleEvent(::TimeUnit.Real,2450,render,p+1);
                             }

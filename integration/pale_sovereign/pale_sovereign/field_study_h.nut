@@ -4,6 +4,8 @@ local S = ::PaleSovereign;
 S.FieldStudyH <- {
     SocketBrush = ["military","military","military","military","orcs","goblins","beasts","military"],
     SocketScale = [1.26,1.30,1.16,1.16,1.15,1.08,1.18,1.00],
+    // Preserve the original pedestal size and expose its front rim below each bust.
+    SocketY = [-6,-6,-1,4,-2,4,4,0],
     Scale = 0.94
 };
 ::include("pale_sovereign/field_study_h_slots");
@@ -59,7 +61,7 @@ H.apply <- function( _actor, _index, _zoom = 1.0, _useItems = false, _cameraX = 
     socket.Color = white;
     socket.Saturation = 1.0;
     socket.Visible = true;
-    _actor.setSpriteOffset("socket",::createVec(_cameraX,_cameraY+(_index==7?0:4)*_zoom));
+    _actor.setSpriteOffset("socket",::createVec(_cameraX,_cameraY+this.SocketY[_index]*_zoom));
     foreach (slot in ready)
     {
         local id=slot.Slot;
