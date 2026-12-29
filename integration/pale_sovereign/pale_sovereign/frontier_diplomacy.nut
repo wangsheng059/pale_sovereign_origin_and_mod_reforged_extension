@@ -265,7 +265,7 @@ F.tribePlan <- function()
     local z=this.frontierState();
     if ("CampPlan" in z) return z.CampPlan;
     local seed=this.tribeLedger(this.Tribes[0]).Seed, rotate=this.tribeLedger(this.Tribes[1]).Seed%3;
-    local total=25+(seed%6), plan={Total=total,Limits={},Filled=false,Initial=0,Added=0};
+    local total=20+(seed%6), plan={Total=total,Limits={},Filled=false,Initial=0,Added=0};
     foreach (i,k in this.Tribes) plan.Limits[k] <- total/3+(((i+3-rotate)%3)<(total%3)?1:0);
     z.CampPlan <- plan;
     return plan;

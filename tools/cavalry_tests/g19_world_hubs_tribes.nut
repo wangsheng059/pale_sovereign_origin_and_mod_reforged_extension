@@ -112,7 +112,7 @@ mod.queue([">mod_msu",">mod_reforged",">mod_pale_sovereign",">mod_conquest",">mo
             c.eq(F.campLimit(north),14,"north regular cap");
             local census={}, labels={}, locations=[], extra=[], plan=F.tribePlan();
             F.populateTribeCamps();
-            c.ok(plan.Filled && plan.Total>=25 && plan.Total<=30,"map target");
+            c.ok(plan.Filled && plan.Total>=20 && plan.Total<=25,"map target");
             c.eq(plan.Initial+plan.Added,plan.Total,"one-time deficit only");
             c.ok(F.tentCity("location.orc_settlement") && !F.tentCity("location.orc_camp"),"native sea of tents");
             foreach (k in F.Tribes)
@@ -144,7 +144,7 @@ mod.queue([">mod_msu",">mod_reforged",">mod_pale_sovereign",">mod_conquest",">mo
                     ++total;
                 }
                 c.eq(total,F.activeCamps(owner),"active census "+k);
-                c.ok(cap>=8 && cap<=10 && cap==plan.Limits[k],"independent camp cap "+k);
+                c.ok(cap>=6 && cap<=9 && cap==plan.Limits[k],"independent camp cap "+k);
                 c.eq(total,cap,"active ordinary camps "+k);
                 c.ok(F.tribalActionReady(owner,"test.tribal.launch"),"two-camp dispatch threshold "+k);
                 c.eq(F.tribeID(owner.getID()),k,"origin address");
