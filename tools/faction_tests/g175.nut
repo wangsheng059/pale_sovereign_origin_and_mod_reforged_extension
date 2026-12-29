@@ -162,14 +162,15 @@ mod.queue([">mod_msu",">mod_reforged",">mod_pale_sovereign",">mod_conquest",">mo
                             T.lightArena();
                             cam.setPos(focus.Pos);
                             ::Tooltip.hide();
-                            ::Time.scheduleEvent(::TimeUnit.Real,n==0?1600:850,function(_)
+                            // Sample takeoff after the transient flight badge fades.
+                            ::Time.scheduleEvent(::TimeUnit.Real,n==0?1600:(page=="air"?1450:850),function(_)
                             {
                                 try
                                 {
                                     foreach(u in actors)inspect(u,page);
                                     ::Tooltip.hide();
                                     T.logPair("screen_capture",{page=page});
-                                    ::Time.scheduleEvent(::TimeUnit.Real,1650,step,n+1);
+                                    ::Time.scheduleEvent(::TimeUnit.Real,page=="land"?1050:1650,step,n+1);
                                 }
                                 catch(e){abort(e)}
                             },null);
