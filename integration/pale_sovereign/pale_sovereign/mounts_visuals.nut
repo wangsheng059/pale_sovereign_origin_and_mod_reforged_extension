@@ -1017,6 +1017,12 @@ V.fitHandhelds <- function( _actor, _layout, _familyID, _flip )
             local thrown = main.isWeaponType(::Const.Items.WeaponType.Throwing);
             _layout.Arms.X -= (thrown ? 21 : (broad ? 22 : 19)) * sign;
             _layout.Arms.Y += thrown ? 4 : -4;
+            // Leave the bat's ear clear without bringing the upper bow limb across the rider's mouth.
+            if (_familyID == "giant_bat" && main.isWeaponType(::Const.Items.WeaponType.Bow))
+            {
+                _layout.Arms.X += 3 * sign;
+                _layout.Arms.Y -= 6;
+            }
         }
         else if (main.isItemType(types.MeleeWeapon))
         {
