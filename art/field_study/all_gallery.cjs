@@ -326,6 +326,27 @@ async function books(jobs,units){
   }
   await line.save('02-adjacent.png');
 }
+// Build a same-scale comparison only from archived game frames. No resampling or colour filters.
+async function compareTails(units){
+  if(args.partial)return;
+  const old=path.join(archive,'J版分层与我方骑乘实机验收');
+  const base=path.join(old,'g172_normal.png');
+  const rows=[['003',960,'皇家狮鹫骑士'],['007',1426,'兽人飞龙骑手']];
+  if(!fs.existsSync(base)||!rows.every(([id])=>units.some(u=>u.id===id&&u.nightCrop)))return;
+  const before=read(base);
+  assert.equal(hash(before),parse(path.join(old,"checks.json")).frames['g172_normal.png']);
+  const b=createBoard(746,648,'尾形与暗部   /   游戏实拍','三列均为战场原始像素。末列使用本轮同场夜间光照。');
+  for(const [i,t] of ['上轮 J 版','本轮 · 日光','本轮 · 夜光'].entries())b.put(t,20+i*239,101,16,color.gold,true);
+  for(const [i,[id,cx,title]] of rows.entries()){
+    const unit=units.find(u=>u.id===id),top=113+261*i;
+    b.fill(18,top,708,30,color.bar);b.put(id+'     '+title,29,top+21,15,color.cream,true);
+    for(const [k,[img,x,y]] of [[before,cx,385],[read(output(unit.crop)),115,190],[read(output(unit.nightCrop)),115,190]].entries()){
+      const tile=await sharp(img).extract(rect(x-115,y-150,230,222)).png().toBuffer();
+      b.place(tile,18+k*239,top+30);
+    }
+  }
+  await b.save('04-tails.png');
+}
 async function exportAll(){
   const {jobs,packages,reports,frames,sourceFiles}=getReports();
   const dirs=['units','lines','boards','reports','frames'];
@@ -345,6 +366,7 @@ async function exportAll(){
   for(const j of jobs)await writePages(j);
   const units=jobs.flatMap(j=>j.units).sort((a,b)=>a.id.localeCompare(b.id));
   await books(jobs,units);
+  await compareTails(units);
   const checks={reports,frames,packages,units:units.length,
     totalChecks:Object.values(reports).reduce((n,r)=>n+Number(r.checks),0),
     jBrushes:[...new Set(units.flatMap(u=>u.normal.art))].sort(),camera:1.03,

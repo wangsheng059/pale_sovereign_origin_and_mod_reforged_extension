@@ -145,7 +145,12 @@ def check_evidence(name, expected, old):
             header = stream.read(24)
         if header[:8] != b"\x89PNG\r\n\x1a\n" or struct.unpack(">II", header[16:24]) != (1920, 1080):
             raise ValueError(f"Unexpected client dimensions {frame}")
-        hashes[frame.name] = check.build.file_sha(frame)
+        # PrintWindow can report success while still returning the last presented frame.
+        digest = check.build.file_sha(frame)
+        if digest in hashes.values():
+            previous = next(key for key, value in hashes.items() if value == digest)
+            raise ValueError(f"Repeated client frame: {frame.name} matches {previous}")
+        hashes[frame.name] = digest
     record = dict(report=path.name, test=report["test"], pages=expected, frames=hashes)
     dest = OUT / "generated" / f"{name}.frames.json"
     dest.write_text(json.dumps(record, indent=2) + "\n", encoding="utf8")
