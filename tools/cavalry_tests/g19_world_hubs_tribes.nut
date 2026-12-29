@@ -5,13 +5,14 @@ if (!("CavTestFastUIRegistered" in ::getroottable()))
     ::CavTestFastUIRegistered <- true;
     ::Hooks.registerJS("ui/mods/z_tmp_cavalry_fast_ui.js");
 }
-local observeBuild=null;
+local observing=0;
 mod.hook("scripts/factions/actions/build_orc_camp_action",function(q)
 {
     q.onExecute = @(__original) function(_faction)
     {
+        ++observing;
         local out=__original(_faction);
-        if (observeBuild!=null) observeBuild(_faction);
+        --observing;
         return out;
     };
 });
@@ -39,18 +40,26 @@ mod.queue([">mod_msu",">mod_reforged",">mod_pale_sovereign",">mod_conquest",">mo
         snapshots[T.PlanIndex] <- snap;
         return result;
     };
-    observeBuild=function(fac)
+    // Record the owner at addSettlement time. Action arguments may be weak references.
+    local registered=F.registerTribeCamp;
+    F.registerTribeCamp=function(fac,camp)
     {
-        if (!(T.PlanIndex in snapshots) || F.IsPreSim || F.Loading || !F.on("OrcHub") || fac!=F.minorOrcs()) return;
-        local snap=snapshots[T.PlanIndex];
-        foreach (camp in fac.getSettlements())
-        {
-            if (!F.ordinaryCamp(camp,true)) continue;
-            local id=camp.getID();
-            if (id in snap.Initial || id in snap.Added) continue;
-            snap.Added[id] <- true;
-            T.logPair("native_expansion",{index=T.PlanIndex,day=::World.getTime().Days,site=id,type=camp.getTypeID()});
-        }
+        local result=registered.call(this,fac,camp);
+        if (!(T.PlanIndex in snapshots) || this.IsPreSim || this.Loading || !this.on("OrcHub")) return result;
+        local minor=this.minorOrcs();
+        if (minor==null || fac.getID()!=minor.getID() || camp==null) return result;
+        local id=camp.getID(), snap=snapshots[T.PlanIndex];
+        if (id in snap.Initial || id in snap.Added || this.OrcCamps.find(camp.getTypeID())==null) return result;
+        if (observing>0) snap.Added[id] <- true;
+        T.logPair("native_expansion",{index=T.PlanIndex,day=::World.getTime().Days,site=id,type=camp.getTypeID(),native=observing});
+        if (observing<=0)
+            for (local i=1;i<12;++i)
+            {
+                local info=::getstackinfos(i);
+                if (info==null) break;
+                ::logInfo("[g19] "+i+" "+info.src+" "+info.func);
+            }
+        return result;
     };
     local normalize=F.normalize;
     local count=30, maps=0, sites=0, routes=0;
