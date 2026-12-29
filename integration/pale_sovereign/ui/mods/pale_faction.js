@@ -8,24 +8,43 @@
     }
     // Coherent measures CJK fallback glyphs more narrowly than it paints them.
     // Keep number groups intact and never insert a break inside escaped HTML.
-    function paragraph(value) {
+    function wrapLines(value, limit) {
         var lines = String(value || "").split("\n"), out = [];
         for (var i = 0; i < lines.length; ++i) {
             var units = lines[i].match(/[0-9]+(?:[.\/–-][0-9]+)*%?|[\uD800-\uDBFF][\uDC00-\uDFFF]|./g) || [];
             var line = "", width = 0;
             for (var j = 0; j < units.length; ++j) {
                 var token = units[j], cost = token.charCodeAt(0) > 255 ? 1 : token.length * 0.62;
-                if (width + cost > 18 && line && !/^[，。！？、）】」]/.test(token)) {
-                    out.push(line);
+                if (width + cost > limit && line && !/^[，。！？、）】」]/.test(token)) {
+                    out.push({ line: line, width: width });
                     line = ""; width = 0;
                     if (token === " ") continue;
                 }
                 line += token;
                 width += cost;
             }
-            out.push(line);
+            out.push({ line: line, width: width });
         }
-        return text(out.join("\n"));
+        return out;
+    }
+    function paragraph(value) {
+        return text(wrapLines(value, 18).map(function (r) { return r.line; }).join("\n"));
+    }
+    // The old overlay sized itself to CJK fallback metrics. Allow room for the
+    // actual glyphs, two wood rails and the icon, including on scaled displays.
+    function toastLayout(message) {
+        var rem = parseFloat($("html").css("font-size")) || 10;
+        var cap = Math.min(96, Math.max(16, $(window).width() / rem - 5));
+        var limit = Math.max(2, Math.floor((cap - 11) / 1.9) - 1);
+        var lines = wrapLines(message, limit);
+        if (lines.length > 1 && message.indexOf("，目标为") >= 0)
+            lines = wrapLines(message.replace("，目标为", "，\n目标为"), limit);
+        var longest = 0;
+        var copy = lines.map(function (r) {
+            longest = Math.max(longest, r.width);
+            return r.line;
+        });
+        return { width: Math.min(cap, Math.max(18, 11 + longest * 1.9)), copy: copy.join("\n") };
     }
     function src(p) { return text(Path.GFX + p); }
     function icon(p) {
@@ -82,8 +101,9 @@
     P.factionToast = function (message) {
         $(".fh-toast").remove();
         if (active) return;
-        var tip = $('<div class="fh-toast"/>').append(icon("intel")).append($("<span/>").text(message));
-        tip.appendTo(this.mContainer.parent());
+        var layout = toastLayout(String(message || ""));
+        var tip = $('<div class="fh-toast"/>').append(icon("intel")).append($("<span/>").text(layout.copy));
+        tip.css("width", layout.width + "rem").appendTo(this.mContainer.parent());
         setTimeout(function () { tip.remove(); }, 3900);
     };
     function make(screen, data) {

@@ -23,11 +23,16 @@
 }
 .fh-world-mode { top: 0; left: 0; width: 100%; height: 100%; background: rgba(10,8,6,0.64); pointer-events: auto; }
 .fh-toast {
-    top: 12rem; left: 50%; transform: translateX(-50%); max-width: 69rem; padding: 1.1rem 2.4rem;
-    text-align: center; background: #241b12 url("coui://gfx/ui/skin/dialog_panel_01.png") center / 100% 100%;
+    top: 12rem; left: 50%; transform: translateX(-50%); max-width: 96%; padding: 1.1rem 2.6rem;
+    box-sizing: border-box; display: flex; align-items: center; height: auto; text-align: left;
+    background: #241b12 url("coui://gfx/ui/skin/dialog_panel_01.png") center / 100% 100%;
     border: 0.15rem solid #92764d; box-shadow: 0 0.5rem 1.1rem #0a0806; pointer-events: none;
 }
-.fh-toast .fh-icon { width: 3rem; height: 3rem; vertical-align: middle; margin-right: 1.2rem; }
+.fh-toast .fh-icon { flex: 0 0 3rem; width: 3rem; height: 3rem; margin-right: 1.2rem; }
+.fh-toast > span {
+    display: block; flex: 1 1 auto; min-width: 0; height: auto; line-height: 1.5;
+    white-space: pre-wrap; word-wrap: break-word; word-break: break-all;
+}
 .fh-world-mode * { box-sizing: border-box; }
 .fh-frame, .fh-dialog {
     position: absolute; left: 50%; top: 50%; width: 126rem; height: 82.8rem; transform: translate(-50%, -50%);
