@@ -125,8 +125,10 @@ def impact(path: str) -> tuple[str, set[str]] | None:
                      "scripts/!mods_preload/mod_north_expansion", "pale_sovereign/mount_modules/mammoth",
                      "mod_hsc/frontier_", "scripts/events/events/hsc_front_")):
         return "frontier", {"g9", "g12", "g15", "g16", "g17", "g19", "g20", "g21"}
-    if p.startswith(("gfx/fh_", "brushes/fh_", "gfx/skills/fh_", "gfx/ui/perks/fh_", "ui/mods/fh_")):
-        return "frontier art", {"g7", "g11", "g15", "g19", "g20", "g21"}
+    if p.startswith(("gfx/fh_", "brushes/fh_", "gfx/skills/fh_", "gfx/ui/perks/fh_")) and p.endswith((".png", ".jpg", ".brush")):
+        return "frontier art", {"g7"}
+    if p.startswith("ui/mods/fh_"):
+        return "frontier UI", {"g7", "g15", "g19", "g20", "g21"}
     if p.startswith("scripts/entity/tactical/") and p.endswith((".nut", ".cnut")):
         return "unit scripts", {"g9"}
     if p.startswith(("pale_sovereign/mounts_ai", "pale_sovereign/flight_ai", "mod_bg_unique_perks/autopilot/",
@@ -139,10 +141,12 @@ def impact(path: str) -> tuple[str, set[str]] | None:
     if p.startswith(("pale_sovereign/mounts_visuals", "pale_sovereign/mounts_ui", "pale_sovereign/flight_ui",
                      "ui/mods/pale_mount", "ui/mods/pale_flight")):
         return "mount UI", {"g1a", "g1b", "g2", "g4", "g7", "g11", "g15"}
-    if p.startswith(("gfx/ui/", "gfx/skills/", "ui/mods/")) and p.endswith((".png", ".jpg", ".css")):
-        return "interface art", {"g7", "g11", "g15"}
-    if p.startswith(("brushes/pale_flight", "gfx/pale_flight", "sounds/pale_flight", "sounds/pale/flight/")):
-        return "flight art", {"g7", "g11", "g14", "g15"}
+    if p.startswith(("gfx/ui/", "gfx/skills/")) and p.endswith((".png", ".jpg")):
+        return "interface art", {"g7"}
+    if p.startswith("ui/mods/") and p.endswith((".png", ".jpg", ".css")):
+        return "interface style", {"g7", "g15"}
+    if p.startswith(("brushes/pale_", "gfx/pale_", "sounds/pale_", "sounds/pale/", "sounds/combat/")) and p.endswith((".brush", ".png", ".jpg", ".wav", ".ogg")):
+        return "tactical art/audio", {"g7"}
     if p in {"pale_sovereign/company.nut", "pale_sovereign/hooks.nut", "pale_sovereign/castle_services.nut",
              "scripts/states/world/asset_manager.nut", "scripts/scenarios/world/pale_sovereign_scenario.nut"}:
         return "campaign", {"g16"}
@@ -176,9 +180,12 @@ def auto_groups(data: Path, current: dict, desired: dict, bundles: set[str], rel
     if delta is None:
         delta = bundle_deltas(data, current, desired, bundles)
     for paths, structure_changed in delta.values():
-        if structure_changed:
+        non_media_struct = any(not path.lower().endswith((".png", ".jpg", ".jpeg", ".wav", ".ogg")) for path in paths)
+        if structure_changed and non_media_struct:
             broad = True
             counts["member list or order"] += 1
+        elif structure_changed:
+            counts["media member list"] += 1
         for path in sorted(paths):
             rule = impact(path)
             if rule is None:

@@ -115,6 +115,20 @@ class DeploymentTests(unittest.TestCase):
         self.assertEqual(self.select("scripts/new.nut"), self.release)
         self.assertEqual(self.select(fx, full=True), self.release)
 
+    def test_pure_tactical_and_ui_art_stays_on_fast_g7_gate(self):
+        art_files = (
+            "brushes/pale_mounts_wyvern.brush",
+            "gfx/pale_mounts_pegasus_gryphon.png",
+            "gfx/ui/mounts/preview/flight_wyvern_v0.png",
+            "gfx/fh_siege_props.png",
+        )
+        for member in art_files:
+            self.items[member] = "v1"
+        self.current = {self.name: make_bundle(self.a, self.items)}
+        self.assertEqual(set(self.select(*art_files)), {"g7"})
+        # Pure new media PNG addition must not force the 13-group release combat suite.
+        self.assertEqual(set(self.select("gfx/ui/mounts/preview/new_preview.png")), {"g7"})
+
     def test_changed_layout_keeps_unit_checks_without_requiring_the_old_server(self):
         unit = "scripts/entity/tactical/enemies/new_rider.nut"
         solver = "mod_bg_unique_perks/autopilot/planb_flight_serializer.nut"
