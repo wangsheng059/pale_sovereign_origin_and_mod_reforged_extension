@@ -86,7 +86,8 @@ function native(src,label){
 let active=find(location.hash.slice(1))||find('05')||all[0],mode='one',visible=all;
 $('logOld').href='reports/'+data.reports.before.filename;$('logNew').href='reports/'+data.reports.after.filename;
 function render(u){
-  active=u;history.replaceState(null,'','#'+u.id);$('number').textContent='Set '+u.batch+'   /   Entry '+u.id;
+  active=u;if(location.hash!=='#'+u.id)history.replaceState(null,'','#'+u.id);
+  $('number').textContent='Set '+u.batch+'   /   Entry '+u.id;
   $('name').textContent=u.name;
   $('relation').textContent=u.vanilla?'Vanilla control. Both captures show this role in separate sessions.':
     'The reference is entry '+u.reference+' from the revised run, using its original game head. The two test runs can differ in gear or individual features.';
