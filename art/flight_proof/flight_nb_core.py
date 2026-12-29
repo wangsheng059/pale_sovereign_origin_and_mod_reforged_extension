@@ -416,10 +416,10 @@ def split_mount_3layers_numpy(
 
     rx, ry = float(rider_seat[0]), float(rider_seat[1])
     # Piecewise-linear X boundary `wx_seam(wy)` in BB world coordinates:
-    # Below rider thigh (`wy <= ry - 16`): `wx >= rx - 24` wraps near wing shoulder/fender in front of rider hip;
-    # Above pommel (`wy >= ry + 2`): `wx >= rx + 21` keeps only forward neck/head in `front`.
-    wy_knots = np.array([ry - 90.0, ry - 16.0, ry - 10.0, ry - 6.0, ry + 2.0, ry + 120.0], dtype=np.float32)
-    wx_knots = np.array([rx - 14.0, rx - 24.0, rx - 6.0,  rx + 15.0, rx + 21.0, rx + 22.0], dtype=np.float32)
+    # Keep the entire saddle blanket, upper harness & flank BEHIND the rider's chest/waist (`wy >= ry - 36`);
+    # only wrap lower belly lip (`wy <= ry - 44`) and forward mount neck/head (`wx >= rx + 18`) into `front`.
+    wy_knots = np.array([ry - 90.0, ry - 44.0, ry - 36.0, ry - 26.0, ry + 2.0, ry + 120.0], dtype=np.float32)
+    wx_knots = np.array([rx - 14.0, rx - 18.0, rx + 8.0,  rx + 18.0, rx + 22.0, rx + 24.0], dtype=np.float32)
     wx_seam = np.interp(wy.ravel(), wy_knots, wx_knots).reshape(H, W).astype(np.float32)
 
     # Smooth anti-aliased signed distance mask (`~1.8 px` transition in master space)

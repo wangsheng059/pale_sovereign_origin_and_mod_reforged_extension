@@ -30,11 +30,14 @@ def coordinates(name, i, xy):
     pivot_y = -12 if dead else 5
     dx = dy = 0
     if not dead:
+        # Align goblin faces & crowns vertically with vanilla bust_goblin_01_head_01 (top y=+39)
+        # so the chin clears the chest armor collar instead of burying the torso.
+        dy += 6.0
         if "wolf_helm" in name:
-            # The black lining is opaque. Keep its lower edge above the eyebrow.
-            dx, dy = -2, 7
+            # Hollowed face arch sits cleanly over brow and ears with zero eye occlusion.
+            dx, dy = -1, dy + 3.5
         elif "goblin_cap" in name:
-            dx, dy = (-4 if "_player_" in name else 4), -1.5
+            dx, dy = (-4 if "_player_" in name else 4), dy + 3.0
     x0, x1, y0, y1 = xy
     dy += pivot_y * (1 - scale)
     return (x0 * scale + dx, x1 * scale + dx, y0 * scale + dy, y1 * scale + dy)

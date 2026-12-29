@@ -356,7 +356,7 @@ def apparel():
                 save(centered(im,(70,70),2),UI/f'items/{category}/icon_fh_{key}.png')
                 save(centered(im,(70,70) if kind=='head' else (70,140),2),UI/f'items/{category}/inventory_fh_{key}.png')
             if native_left: im=ImageOps.mirror(im)
-            width,height,x,y=(74,65,-38,18) if native_left else (86,70,-44,18)
+            width,height,x,y=(82,66,-42,18) if native_left else (86,70,-44,18)
             if kind=="head":
                 width,height,x,y=[(65,44,-29,60),(72,55,-32,62),(65,54,-30,60),(61,49,-31,59)][i]
             if j==2:
