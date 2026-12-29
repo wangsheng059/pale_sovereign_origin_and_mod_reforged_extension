@@ -71,5 +71,10 @@ H.apply <- function( _actor, _index, _zoom = 1.0, _useItems = false )
         _actor.setSpriteOffset(id,::createVec(x*sign*_zoom,y*_zoom+translateY));
         spr.Visible = true;
     }
+    // Record the scale actually installed on this rig. The normal mounted-dirty
+    // handler would otherwise detect a scale change and restore the default mount.
+    local state = visual.getVis(_actor);
+    if (state != null && state.Active)
+        state.AppliedBodyScale = visual.getBodyScale(_actor);
     _actor.setDirty(true);
 };

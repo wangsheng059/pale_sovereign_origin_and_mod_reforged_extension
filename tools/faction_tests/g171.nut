@@ -107,18 +107,25 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                     try
                     {
                         if (p==pages.len()) { finish(); return; }
-                        local page=pages[p], close=p>=3, first=close?2*(p-3):0, zoom=close?2.0:1.0;
-                        if (close)
+                        local page = pages[p];
+                        local first = 0;
+                        local zoom = 1.0;
+                        local count = 8;
+                        if (p >= 3)
                         {
+                            first = 2 * (p - 3);
+                            zoom = 2.0;
+                            count = 2;
                             foreach (a in actors) { if (M.isMounted(a)) M.detach(a); T.despawnUnit(a); }
                             actors.clear();
                         }
-                        for (local j=0; j<(close?2:8); ++j)
+                        for (local j=0; j<count; ++j)
                         {
                             local i=first+j;
-                            if (p==0 || close)
+                            if (p==0 || p>=3)
                             {
-                                local px=x+(close?6*j-3:3*(j%4)-5), py=y+(close?0:2-4*(j/4));
+                                local px=x+(p>=3?6*j-3:3*(j%4)-5);
+                                local py=y+(p>=3?0:2-4*(j/4));
                                 actors.push(spawn(i,px,py));
                             }
                             local a=actors[j];
@@ -143,6 +150,8 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                         {
                             try
                             {
+                                c.eq(actors.len(),p>=3?2:8,"complete page "+page);
+                                c.eq(zoom,p>=3?2.0:1.0,"capture scale "+page);
                                 foreach (j,a in actors) inspect(a,first+j,page,zoom);
                                 cam.setPos(center.Pos);
                                 T.logPair("screen_capture",{page=page});
