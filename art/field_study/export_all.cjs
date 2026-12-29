@@ -61,11 +61,11 @@ function fitActor(id){
 function fitMount(id,s){
   const f=size[id].family,w=Math.round(137*Math.sqrt(s/7));
   const v=f==="spider"?[150,131,-17,41]:f==="giant_bat"?[123,121,-18,40]:
-    id==="bone_dragon"?[169,167,-21,47]:[Math.min(w+4,160),Math.min(Math.round(145*Math.sqrt(s/7)),164),-18,s>=9?49:45];
+    id==="bone_dragon"?[169,161,-21,47]:[Math.min(w+4,160),Math.min(Math.round(145*Math.sqrt(s/7)),161),-18,s>=9?49:45];
   return overrides.seats[id]||v;
 }
-const natural={wild_wyvern_young:[139,138],wild_wyvern:[157,158],bp_flamewing_wyvern_boss:[165,165],
- bp_flamewing_wyvern_boss_p2:[165,165],wild_gryphon:[156,151],wild_eagle:[138,133],frost_eagle:[141,136],
+const natural={wild_wyvern_young:[139,138],wild_wyvern:[157,158],bp_flamewing_wyvern_boss:[165,160],
+ bp_flamewing_wyvern_boss_p2:[165,160],wild_gryphon:[156,151],wild_eagle:[138,133],frost_eagle:[141,136],
  bp_ash_vulture:[122,126],vampiric_bat:[121,116],bp_gargoyle:[126,135],pale_barrow_crows:[119,101],
  rf_draugr_frost_raven:[110,111],wild_giant_spider:[154,134],undead_spider:[154,134],fh_temporary_bat:[114,109]};
 const rtab=new Set(["carrion_vulture","giant_spider","undead_giant_spider"]);
@@ -85,7 +85,7 @@ async function emit(sheet,id,kind,entry,i){
     const b=y+(y-72)*(contrast-1)*Math.min(1,y/40,(255-y)/115),ch=1+(sat-1)*Math.min(1,y/32,(255-y)/60);
     for(let k=p;k<p+3;k++)d[k]=Math.max(0,Math.min(255,Math.round(b+(d[k]-y)*ch)));
   }
-  const name="ja_"+id,brace=seat?m.size===5?53:60:unit?59:59;
+  const name="ja_"+id,brace=seat?60:59;
   const x=-Math.round(W/2),y=H-brace;
   const preview=PNG.sync.write(graded);fs.writeFileSync(path.join(temp,id+".png"),preview);
   let cuts={};
@@ -95,7 +95,7 @@ async function emit(sheet,id,kind,entry,i){
       v?"M0 54L30 56Q42 65 56 58L64 41 64 24 59 0H100V100H0Z":
       "M0 53L18 53Q37 61 49 55L53 40 55 23 55 0H100V100H0Z");
     cuts={front:border,saddle:"M17 28H67V67H17Z",back:"*"};
-    seats[id]={Name:name,RX:sx,RY:sy,Size:m.size,Socket:+(m.size===5?1.09:m.size===11?1.24:f==="spider"?1.18:1.16).toFixed(3)};
+    seats[id]={Name:name,RX:sx,RY:sy,Size:m.size,Socket:+(m.size===5?1.055:m.size===11?1.24:f==="spider"?1.18:1.16).toFixed(3)};
   }else if(unit){
     cuts={head:"M0 0H100V55L83 52Q68 60 50 54L31 45 0 48Z",armor:"M0 56Q47 47 100 58V90H0Z",body:"*"};
     actors[id]={Name:name,H,W};

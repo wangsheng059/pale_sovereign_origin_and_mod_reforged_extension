@@ -1,0 +1,8 @@
+{
+  "name": "dragons_eyes",
+  "prompt": "Edit this entire atlas of 6 distinct sprites (3 columns x 2 rows) precisely. Keep every design, color, texture and framing. Turn ONLY the heads about 18 degrees more toward viewer for a convincing RIGHT facing three-quarter view showing BOTH EYES including approx 75 percent of the far eye. Let the gaze and noses continue to face noticeably screen RIGHT, faces NEVER frontal. The eye farthest from us must be visible beyond the nose bridge. Keep all sprites very separate (allow 4 percent transparent gap around each cell). Keep full tips. No titles or borders. Clear real transparent background. Keep the empty riding saddles with space above each seat, head high at upper right of each animal. Bright highlights on irregular scales. Keep folded wing at the left and avoid curling tail.",
+  "refs": [
+    "dragons.png"
+  ],
+  "result": "exec-0740e8bc-2ee3-4f09-8a1f-ed48c73d4490.png"
+}

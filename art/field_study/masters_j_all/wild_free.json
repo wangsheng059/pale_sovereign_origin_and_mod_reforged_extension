@@ -1,0 +1,9 @@
+{
+  "name": "wild_free",
+  "prompt": "An anatomical correction. Use the attached 3-column, 2-row sheet of SIX isolated transparent game tokens as the edit target, keep each of six animals. For the three wyverns across the TOP ROW remove every loop and kink from their tails. No spiral, no C shape. Instead a SHORT SIMPLE STRAIGHT tapering tail projects diagonally left from the lower flank, the naturally extended end terminates with one star shaped bony spike club just LEFT of the rear folded wing in clear air. This spike is the leftmost point. See second reference for this specific tail, do NOT include the tack or saddle. Maintain bright scattered glints on rough green, olive-gold and fiery scales, not uniformly reflective. Gryphon on bottom left has a short low lion tail hanging to left as it does now. The two eagles on lower row stay birds, no tails except their feathers. All six faces viewed from a second angle where you see BOTH eyes and the bridge of the nose between, almost looking to us though their gaze and beaks and bodies point right. No side profile. NO riders, no leather, no horse gear, no base, no extra shadows. Invisible transparency all around and between, leave clear margins between all cells. All tips inside the picture, fully transparent background, no text.",
+  "refs": [
+    "wild_eyes.png",
+    "sweep_fold_seat4.png"
+  ],
+  "result": "exec-f039c2d0-d750-4ee4-9479-518562e64b35.png"
+}

@@ -8,10 +8,39 @@
     "raptors": "raptors_feathers",
     "barrow": "barrow_eyes",
     "soldiers": "soldiers_eyes",
-    "wild": "wild_eyes",
+    "wild": "wild_free",
     "griffins": "griffins_eyes",
-    "swarm": "swarm_eyes"
+    "swarm": "swarm_eyes",
+    "wings": "wings_eyes",
+    "holy": "holy_split",
+    "dragons": "dragons_eyes",
+    "spiders": "spiders_eyes"
   },
   "cuts": {},
-  "seats": {}
+  "seats": {
+    "giant_spider": [
+      149,
+      130,
+      -13,
+      46
+    ],
+    "undead_giant_spider": [
+      149,
+      130,
+      -13,
+      46
+    ],
+    "wyvern_young": [
+      141,
+      145,
+      -19,
+      48
+    ],
+    "undead_wyvern_young": [
+      141,
+      145,
+      -19,
+      48
+    ]
+  }
 }

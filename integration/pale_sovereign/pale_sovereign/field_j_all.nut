@@ -138,7 +138,11 @@ A.apply <- function(a,key)
         {
             local shield=t.ID=="shield_icon";
             local bow=t.Name.find("bow")!=null || t.Name.find("sling")!=null;
-            local x=rx+(mid==""?0:6)+(shield?5:0),y=ry-(shield?6:bow?10:5);
+            local pole=t.Name.find("lance")!=null || t.Name.find("halberd")!=null ||
+                t.Name.find("pike")!=null || t.Name.find("staff")!=null || t.Name.find("spear")!=null;
+            local x=rx+(mid==""?0:(ground?-2:3))+(shield?-1:pole?5:0);
+            local y=ry-(mid==""?(bow?11:9):(shield?15:pole?24:bow?15:10));
+            if (role=="goblin_infantry_sapper") y-=5;
             // Preserve the right-hand native icon. Only the facing is mirrored.
             this.put(a,t.ID,t.Name,flip,x*k,y*k,t.K*k);
         }
