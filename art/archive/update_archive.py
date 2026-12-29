@@ -1,13 +1,18 @@
 """Rebuild the current game art archive from its three source trees.
-Usage: python art/archive/update_archive.py OUTPUT.pdf
+Usage: python art/archive/update_archive.py OUTPUT.pdf [--commit REV]
 The destination is staged for review. The existing reference PDF is never overwritten here.
 """
+import argparse
+from contextlib import contextmanager
 import datetime
 import hashlib
+import io
 import json
 from pathlib import Path
 import re
-import sys
+import subprocess
+import tempfile
+from zipfile import ZipFile
 
 import fitz
 from PIL import Image
@@ -18,6 +23,7 @@ MOD = ROOT / "mod_src" / "integration" / "pale_sovereign"
 GFX = MOD / "gfx"
 ARCHIVE = ROOT / "claude_project" / "亡灵主宰起源和重铸扩展美术总档案.pdf"
 OTHER = [MOD.parent / "necromancy_companions" / "gfx", ROOT / "mod_src/rules/perks/gfx"]
+SOURCE = ROOT / "mod_src"
 W, H = 1024, 720
 VERSION = "V6.0"
 rgb = lambda x: tuple((x >> s & 255) / 255 for s in (16, 8, 0))
@@ -51,9 +57,11 @@ SECTIONS = {
     "mount": ("骑兵与坐骑", "坐骑、变体与残骸", 7, 5),
     "saddle": ("骑兵与坐骑", "鞍甲、翼鞍与披挂", 7, 5),
     "preview": ("骑兵与坐骑", "整备预览与完整外观", 2, 2),
+    "wyvern_tack": ("骑兵与坐骑", "飞龙专用鞍面与胸带预览", 2, 1),
     "plate": ("骑兵与坐骑", "鞍具前后层、飞行与损伤状态", 6, 4),
     "atlas_f": ("原尺寸战场图集", "阵营首领、器械与王庭巨蛛", 1, 1),
     "atlas_m": ("原尺寸战场图集", "地面骑兵、飞骑与坐骑鞍甲", 1, 1),
+    "atlas_j": ("原尺寸战场图集", "J 版单位与坐骑分层样件", 1, 1),
     "atlas": ("原尺寸战场图集", "亡灵、敌军、装备与战场特效", 1, 1),
 }
 EVENT_TITLES = {
@@ -66,6 +74,9 @@ ATLAS = {
     "fh_sites": "战略据点与附属设施", "fh_skills": "战区技能", "fh_spiders": "暗洞巨蛛与亡灵巨蛛",
     "mounts_armors_atlas": "地面坐骑鞍甲", "mounts_atlas": "地面坐骑本体", "mounts_spectral_atlas": "灵体战马",
     "mounts_t5_dragon": "冥渊骨龙", "lich_atlas": "导师与巫妖", "castle_world": "亡灵古堡",
+    "wyvern_tack": "飞龙专用鞍面与胸带 · 完好和破损",
+    "study_j": "J 版分层样件 · 骑手、飞兽、巨蛛与大元帅",
+    "field_j_all": "J 版分层样件 · 各阵营新兵、骑手与坐骑",
 }
 START = {"pale_sovereign_loading": "亡灵主宰", "pale_sovereign_camp_loading": "地精王与巨蛛",
          "pale_sovereign_champion_loading": "皇家狮鹫与元帅", "pale_sovereign_scourge_loading": "炎翼双足飞龙"}
@@ -79,6 +90,8 @@ def group(p, width):
     folder = p.parent.relative_to(GFX).as_posix()
     n = p.stem
     if folder == ".":
+        if n in ("pale_study_j", "pale_field_j_all"):
+            return "atlas_j"
         if n.startswith("pale_fh_"):
             return "atlas_f"
         return "atlas_m" if re.search(r"mount|marmor|flight|rider|lance|gryphon|raptor|wyvern", n) else "atlas"
@@ -89,6 +102,8 @@ def group(p, width):
     if folder == "ui/fh":
         return "city" if width > 320 else "crest"
     if folder == "ui/mounts/preview":
+        if n.startswith("wyvern_tack_v"):
+            return "wyvern_tack"
         return "preview" if width > 320 else "plate"
     if folder == "ui/items/mounts":
         return "mount"
@@ -107,24 +122,61 @@ def group(p, width):
     return {"ui/traits": "trait", "ui/backgrounds": "portrait", "skills": "skills", "ui/events": "rite"}.get(folder, "perk")
 
 
-def names():
+@contextmanager
+def source_files(revision):
+    """Read a pinned source tree without modifying the worktree or the game's build mirror."""
+    if not revision:
+        yield None
+        return
+    git = ["git", "-C", str(SOURCE)]
+    commit = subprocess.check_output(
+        [*git, "rev-parse", "--verify", "--end-of-options", revision + "^{commit}"], text=True
+    ).strip()
+    roots = [GFX, *OTHER, MOD / "pale_sovereign", MOD / "scripts/events/events"]
+    # A single private stream avoids creating thousands of disposable files or
+    # depending on a candidate directory that a concurrent build can replace.
+    with tempfile.TemporaryFile() as stream:
+        subprocess.run([*git, "archive", "--format=zip", "-0", commit, "--",
+                        *(p.relative_to(SOURCE).as_posix() for p in roots)], stdout=stream, check=True)
+        stream.seek(0)
+        with ZipFile(stream) as archive:
+            print("Source commit", commit, flush=True)
+            yield archive
+
+
+def read_asset(p, source):
+    return p.read_bytes() if source is None else source.read(p.relative_to(SOURCE).as_posix())
+
+
+def list_assets(folder, source):
+    if source is None:
+        return sorted(p for p in folder.rglob("*") if p.is_file())
+    prefix = folder.relative_to(SOURCE).as_posix() + "/"
+    return sorted(SOURCE / name for name in source.namelist() if name.startswith(prefix) and not name.endswith("/"))
+
+
+def names(source):
     labels = dict(START)
+    for v in range(4):
+        labels[f"wyvern_tack_v{v}"] = f"飞龙鞍甲 · 配色 {v+1} · 收翼与展翼、完好与破损"
     ps = MOD / "pale_sovereign"
     for f in [ps / "undead_events.nut", ps / "living_events.nut"]:
-        txt = f.read_text(encoding="utf-8")
+        txt = read_asset(f, source).decode("utf-8")
         for title, name in re.findall(r'Title\s*=\s*"([^"]+)"\s*,\s*Image\s*=\s*"([^"]+)"', txt):
             labels[name] = title
-    for f in (MOD / "scripts/events/events").glob("pale_evt_*.nut"):
-        txt = f.read_text(encoding="utf-8")
+    for f in list_assets(MOD / "scripts/events/events", source):
+        if not f.match("pale_evt_*.nut"):
+            continue
+        txt = read_asset(f, source).decode("utf-8")
         title = re.search(r'this.m.Title\s*=\s*"([^"]+)"', txt)
         banner = re.search(r'this.m.Banner\s*=\s*"([^"]+).jpg"', txt)
         if title and banner:
             labels[banner[1]] = title[1]
-    txt = (ps / "undead_recruits.nut").read_text(encoding="utf-8")
+    txt = read_asset(ps / "undead_recruits.nut", source).decode("utf-8")
     labels.update({"pale_" + key: title for key, title in re.findall(r'^\s*(\w+)\s*=\s*\{\s*Name\s*=\s*"([^"]+)"',txt,re.M)})
     labels.update(EVENT_TITLES)
     labels["pale_balance"] = "纹章督阵、镀金号令与折翼狂暴"
-    for key, title in re.findall(r'^\s*(\w+)=\["([^"]+)"', (ps / "species_balance.nut").read_text(encoding="utf-8"), re.M):
+    for key, title in re.findall(r'^\s*(\w+)=\["([^"]+)"', read_asset(ps / "species_balance.nut", source).decode("utf-8"), re.M):
         stem = "pale_" + ("flamewing_scales" if key == "flamewing_boss" else key)
         labels[stem] = title
         labels[stem + "_sw"] = title + "（禁用）"
@@ -132,21 +184,23 @@ def names():
     return labels
 
 
-def inventory():
+def inventory(source):
     by = {k: [] for k in SECTIONS}
     rows = {}
     for folder in (GFX, *OTHER):
-        for path in sorted(folder.rglob("*")):
-            if not path.is_file() or path.suffix.lower() not in (".jpg", ".png", ".jpeg"):
+        for path in list_assets(folder, source):
+            if path.suffix.lower() not in (".jpg", ".png", ".jpeg"):
                 continue
-            with Image.open(path) as src:
+            data = read_asset(path, source)
+            with Image.open(io.BytesIO(data)) as src:
                 w, h = src.size
                 src.verify()
             k = group(path, w)
             by[k].append(path)
             rows[path] = dict(path=path.relative_to(ROOT).as_posix(), filename=path.name, width=w, height=h,
-                              bytes=path.stat().st_size, sha256=hashlib.sha256(path.read_bytes()).hexdigest(), section=SECTIONS[k][1])
-    assert all(by.values()), [k for k, v in by.items() if not v]
+                              bytes=len(data), sha256=hashlib.sha256(data).hexdigest(), section=SECTIONS[k][1])
+    missing = [k for k, v in by.items() if not v and k not in ("atlas_j", "wyvern_tack")]
+    assert not missing, missing
     by["start"].sort(key=lambda p: list(START).index(p.stem))
     return by, rows
 
@@ -184,14 +238,16 @@ class Sheet:
         self.p.draw_line((44, y), (980, y), color=LINE, width=0.7)
 
 
-    def asset(self, p, region, row, flip=False):
+    def asset(self, p, region, row, source, flip=False):
         # Preserve original pixels; world/tactical atlases use a bottom-up texture coordinate system.
         x, y, x1, y1 = region
         width, height = row["width"], row["height"]
         ratio = min((x1-x)/width, (y1-y)/height)
         dw, dh = width*ratio, height*ratio
         left, top = (x+x1-dw)/2, (y+y1-dh)/2
-        self.p.insert_image(fitz.Rect(left,top,left+dw,top+dh), stream=p.read_bytes())
+        data = read_asset(p, source)
+        assert hashlib.sha256(data).hexdigest() == row["sha256"], f"Source changed while rendering: {p}"
+        self.p.insert_image(fitz.Rect(left,top,left+dw,top+dh), stream=data)
         if flip:
             stream = self.p.get_contents()[-1]
             obj = self.p.parent
@@ -211,7 +267,7 @@ def captions(path, labels):
     return ATLAS.get(short, re.sub(r"_(70x70|56x56|48x48)$", "", short))
 
 
-def draw_section(doc, key, stack, rows, labels):
+def draw_section(doc, key, stack, rows, labels, source):
     chapter, title, cols, lines = SECTIONS[key]
     step = cols*lines
     total = len(stack)
@@ -223,6 +279,10 @@ def draw_section(doc, key, stack, rows, labels):
         label = captions(paths[0], labels) if leaf else title
         note = (paths[0].name + "    /    " + str(rows[paths[0]]["width"]) + " × " + str(rows[paths[0]]["height"]) +
                 " px") if leaf else f"{start+1:03d} – {start + len(paths):03d}    /    {total:03d} 项"
+        if key == "atlas_j":
+            note += "    /    仅在验收场景中指定装配"
+        if key == "wyvern_tack":
+            note += "    /    左四列收翼，右四列展翼。各组依次为完好鞍面、完好胸带、破损鞍面与破损胸带。"
         s = Sheet(doc, number, "重铸扩展    /    亡灵主宰    /    " + chapter, label, note)
         jump = fitz.Rect(881,22,980,47)
         s.text(980,38,"返回目录",10,MUTED,"r",right=True)
@@ -233,10 +293,10 @@ def draw_section(doc, key, stack, rows, labels):
             w, h = sx-6, sy-6
             row = rows[p]
             row.update(page=number, cell=j+1, chapter=chapter)
-            large = atlas or key in ("plate", "preview")
+            large = atlas or key in ("plate", "preview", "wyvern_tack")
             s.box((x,y,x+w,y+h), rgb(0x716A58) if large else PANEL)
             inset = 7 if leaf else 4
-            s.asset(p,(x+inset,y+inset,x+w-inset,y+h-(inset if leaf else 19)),row,flip=atlas)
+            s.asset(p,(x+inset,y+inset,x+w-inset,y+h-(inset if leaf else 19)),row,source,flip=atlas)
             if not leaf:
                 cap = captions(p,labels)
                 if key == "plate":
@@ -255,7 +315,7 @@ def draw_section(doc, key, stack, rows, labels):
                     s.text(x+w/2,y+h-6,cap,7.5 if cols>6 else 8.0,TEXT,center=True,width=w-9)
 
 
-def front_pages(doc, by, rows, sections, count):
+def front_pages(doc, by, rows, sections, count, source):
     art = GFX / "ui/screens/pale_sovereign_loading.jpg"
     s = Sheet(doc)
     s.text(44,46,"战场兄弟     /     BATTLE BROTHERS",11,GOLD,"b")
@@ -268,7 +328,7 @@ def front_pages(doc, by, rows, sections, count):
     s.text(44,323,"军械、鞍甲、亡灵与锁魂者特质",12,TEXT)
     s.text(44,405,"打开目录",12,GREEN,"b")
     s.box((400,103,980,439))
-    s.asset(art,(406,109,974,433),rows[art])
+    s.asset(art,(406,109,974,433),rows[art],source)
     s.text(400,457,"亡灵主宰    /    战役载入图",9.0,MUTED)
     s.rule(495)
     metrics = [(len(rows),"现行图片"), (sum(map(lambda k:len(by[k]),("start","faction","sky","load"))),"战役与战场载入图"),
@@ -279,7 +339,7 @@ def front_pages(doc, by, rows, sections, count):
         s.text(x,555,f"{n:,}",29,GOLD,"b")
         s.text(x,583,label,11,TEXT)
     s.rule(649)
-    s.text(44,681,"全册仅收录当前版本实装图像    /    逐项位置与 SHA-256 见内嵌索引",9.8,MUTED)
+    s.text(44,681,"收录当前版本随包图像    /    逐项位置与 SHA-256 见内嵌索引",9.8,MUTED)
     s.text(980,681,f"{count} 页",10.5,GOLD,"b",right=True)
     t = Sheet(doc)
     t.text(44,42,"重铸扩展    /    亡灵主宰    /    V6.0",10.5,GOLD,"b")
@@ -309,11 +369,20 @@ def front_pages(doc, by, rows, sections, count):
 
 
 def main():
-    out = Path(sys.argv[1]).resolve()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("output", type=Path)
+    parser.add_argument("--commit", help="Read art and captions from a single Git revision")
+    args = parser.parse_args()
+    out = args.output.resolve()
     if out == ARCHIVE.resolve():
         raise ValueError("Stage the new document separately and review before replacement")
-    by, rows = inventory()
-    labels = names()
+    with source_files(args.commit) as source:
+        build_archive(out, source)
+
+
+def build_archive(out, source):
+    by, rows = inventory(source)
+    labels = names(source)
     doc=fitz.open()
     doc.new_page(width=W,height=H)
     doc.new_page(width=W,height=H)
@@ -328,7 +397,7 @@ def main():
             sections.append((chapter,[]))
             toc.append([1,chapter,first])
         toc.append([2,title,first])
-        draw_section(doc,k,paths,rows,labels)
+        draw_section(doc,k,paths,rows,labels,source)
         sections[-1][1].append((title,first,doc.page_count))
         for p in paths:
             if rows[p]["cell"]==1:
@@ -336,7 +405,7 @@ def main():
         print(k,len(paths),first,doc.page_count,flush=True)
     # Draw the two opening pages before replacing their blank placeholders.
     count=doc.page_count
-    links=front_pages(doc,by,rows,sections,count)
+    links=front_pages(doc,by,rows,sections,count,source)
     doc.select([count,count+1]+list(range(2,count)))
     doc[0].insert_link({"kind":fitz.LINK_GOTO,"from":fitz.Rect(40,384,172,418),"page":1,"to":fitz.Point(0,0)})
     for area,num in links:
