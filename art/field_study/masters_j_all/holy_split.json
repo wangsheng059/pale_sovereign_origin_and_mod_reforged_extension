@@ -1,0 +1,8 @@
+{
+  "name": "holy_split",
+  "prompt": "Please reproduce this precise atlas of six game sprites as an edit for spacing. Same art and equipment, keep head angles with both eyes visible to the viewer but still looking to the right. Keep each subject separate and FULLY inside its own rectangle in this 3 column by 2 row grid, invisible background between every subject. Give each figure 10% padding all around, very important: leave a WIDE FULLY TRANSPARENT GAP between the red priest in the top middle and the helmet plume of the knight below him. Their silhouettes must not touch. Reduce all six sizes slightly within the frame to give space. Original transparent background, same six oval busts with NO base, legs, arms, label, frame or drop shadows. Absolutely no overlap.",
+  "refs": [
+    "holy_eyes.png"
+  ],
+  "result": "exec-7596b9be-a2de-41b2-a32d-a1355bcb0807.png"
+}

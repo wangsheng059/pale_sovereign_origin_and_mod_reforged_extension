@@ -1,0 +1,8 @@
+{
+  "name": "spiders_eyes",
+  "prompt": "Edit this entire atlas of 6 distinct sprites (3 columns x 2 rows) precisely. Keep every design, color, texture and framing. Turn ONLY the heads about 18 degrees more toward viewer for a convincing RIGHT facing three-quarter view showing BOTH EYES including approx 75 percent of the far eye. Let the gaze and noses continue to face noticeably screen RIGHT, faces NEVER frontal. The eye farthest from us must be visible beyond the nose bridge. Keep all sprites very separate (allow 4 percent transparent gap around each cell). Keep full tips. No titles or borders. Clear real transparent background. Important additional anatomical corrections. The top-left vulture is a BIRD so replace the thin tufted lion tail with short dark tail feathers. The TOP MIDDLE and TOP RIGHT are saddled terrestrial giant spiders with NO wings, NO TAIL, just a large high rounded abdomen on the left with patterned black chitin. Keep their open brown leather seats intact. Six to eight thin tapered downward bent spider legs visible. BOTTOM LEFT also a spider with NO wing and NO saddle. The bottom middle grey bat and bottom right fiery wyvern both unsaddled. Preserve the saddle notch in all three top cells for a rider.",
+  "refs": [
+    "spiders.png"
+  ],
+  "result": "exec-aa5e8fb2-cb63-4c0e-9616-0a9caef24c40.png"
+}

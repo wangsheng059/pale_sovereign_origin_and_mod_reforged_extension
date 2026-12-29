@@ -1,0 +1,8 @@
+{
+  "name": "wild_eyes",
+  "prompt": "Please correct this particular transparent game sprite atlas of 6 wild animals in two rows and three columns. First: turn the heads a little (20 degrees) toward us so BOTH eyes are visible on each of the six animals, the far eye visible about 75 percent. Keep gazes and beaks pointing decisively RIGHT, still 3/4 facing the right. Secondly, the little lion tail on the bottom left gryphon should point outward to LEFT and slant DOWN, nearly reaching the bottom of the belly, slender, pale with brown tuft, in free space just left of the rear flank, NEVER curling back. Same for the three wyverns, each separate tail with its small mace barb must extend out LOW to left gently and naturally, not curling up toward the wing, no tight curls or hooks, no tall coils at all. Add strong irregular glints to scattered upper-left facing facets of their warm golden or coppery scales. Maintain all six distinct species, original rich colors, rough realistic textures, proud necks and tightly tucked wings from input. NO saddles, straps, or humans. Leave enough clear margin to fit all tips and bodies in each cell, no clipping, do not touch borders. 3 columns and 2 rows, separate with full transparency. No text, no lines, no shadows or ground outside sprites.",
+  "refs": [
+    "wild.png"
+  ],
+  "result": "exec-46a5cc85-387e-48f2-a1ec-ff36d67cb2ee.png"
+}

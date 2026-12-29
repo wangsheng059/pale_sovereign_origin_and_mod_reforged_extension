@@ -1,0 +1,167 @@
+{
+  "north": {
+    "type": "rider",
+    "slots": [
+      "noble_pegasus_scout",
+      "noble_pegasus_knight",
+      "noble_aerie_commander_boss",
+      "pale_siege_rf_man_at_arms",
+      "knight",
+      "rf_knight_anointed"
+    ]
+  },
+  "south": {
+    "type": "rider",
+    "slots": [
+      "southern_eagle_archer",
+      "southern_vizier_general_boss",
+      "southern_golden_eagle_captain_boss",
+      "nomad_archer",
+      "rr_nomad_desert_hawk",
+      "rr_nomad_sand_stalker"
+    ]
+  },
+  "court": {
+    "type": "rider",
+    "slots": [
+      "goblin_bat_rider",
+      "goblin_sky_hunter",
+      "goblin_infantry_sapper",
+      "goblin_king_boss",
+      "goblin_arch_shaman_boss",
+      "goblin_marshal_boss"
+    ]
+  },
+  "tribe": {
+    "type": "rider",
+    "slots": [
+      "goblin_bat_tamer",
+      "goblin_poisoner",
+      "goblin_beast_scout",
+      "goblin_shaman",
+      "orc_shaman",
+      "orc_sky_raider"
+    ]
+  },
+  "holy": {
+    "type": "rider",
+    "slots": [
+      "grandmaster",
+      "cardinal",
+      "witch_master",
+      "pale_crusader_oathbringer",
+      "pale_crusader_paladin_exemplar",
+      "pale_crusader_paladin"
+    ]
+  },
+  "soldiers": {
+    "type": "rider",
+    "slots": [
+      "bounty_hunter_ranged",
+      "desert_stalker",
+      "master_archer",
+      "rf_fencer",
+      "rf_marshal",
+      "rf_squire"
+    ]
+  },
+  "barrow": {
+    "type": "rider",
+    "slots": [
+      "rf_draugr_hero",
+      "rf_draugr_huskarl",
+      "rf_draugr_shaman",
+      "rf_zombie_hero",
+      "rr_skeleton_chief",
+      "rr_skeleton_executioner"
+    ]
+  },
+  "legion": {
+    "type": "rider",
+    "slots": [
+      "rf_skeleton_centurion",
+      "rf_skeleton_legatus",
+      "rr_skeleton_archer",
+      "rr_skeleton_ash",
+      "orc_wyvern_rider",
+      "noble_gryphon_knight"
+    ]
+  },
+  "wings": {
+    "type": "mount",
+    "slots": [
+      "pegasus",
+      "royal_pegasus",
+      "sanctum_pegasus",
+      "undead_pegasus",
+      "bone_pegasus",
+      "tamed_gryphon"
+    ]
+  },
+  "griffins": {
+    "type": "mount",
+    "slots": [
+      "sanctum_gryphon",
+      "undead_gryphon",
+      "dread_gryphon",
+      "cave_bat",
+      "sky_hunter_bat",
+      "vampiric_bat_mount"
+    ]
+  },
+  "raptors": {
+    "type": "mount",
+    "slots": [
+      "desert_eagle",
+      "tamed_eagle",
+      "frost_eagle_mount",
+      "golden_eagle",
+      "undead_eagle",
+      "bone_eagle"
+    ]
+  },
+  "dragons": {
+    "type": "mount",
+    "slots": [
+      "wyvern_young",
+      "undead_wyvern_young",
+      "undead_wyvern",
+      "nether_bone_wyvern",
+      "bone_dragon",
+      "ash_vulture"
+    ]
+  },
+  "spiders": {
+    "type": "mount",
+    "slots": [
+      "carrion_vulture",
+      "giant_spider",
+      "undead_giant_spider",
+      "wild_giant_spider",
+      "fh_temporary_bat",
+      "bp_flamewing_wyvern_boss_p2"
+    ]
+  },
+  "wild": {
+    "type": "beast",
+    "slots": [
+      "wild_wyvern_young",
+      "wild_wyvern",
+      "bp_flamewing_wyvern_boss",
+      "wild_gryphon",
+      "wild_eagle",
+      "frost_eagle"
+    ]
+  },
+  "swarm": {
+    "type": "beast",
+    "slots": [
+      "bp_ash_vulture",
+      "vampiric_bat",
+      "bp_gargoyle",
+      "pale_barrow_crows",
+      "rf_draugr_frost_raven",
+      "undead_spider"
+    ]
+  }
+}

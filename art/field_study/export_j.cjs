@@ -62,7 +62,7 @@ async function run(row){
   const control=await prepare(i,load(sheet),box,2*cw,2*ch);
   assert.equal(sha(control),row.J.hash,"Changed J master: "+sheet);
   const extension=i===4?48:i===3?40:0;
-  const prefixPath="masters_j_layers/"+(folded?"sweep_":"");
+  const prefixPath=i===3?"masters_j_all/low_":"masters_j_layers/"+(folded?"sweep_":"");
   const revised=folded?load(prefixPath+"compact"+i+".png"):null;
   const bytes=revised?await prepare(i,revised,await crop(revised,i,false),w,h):
     (i===6?await prepare(i,load(sheet),box,w,h):control);

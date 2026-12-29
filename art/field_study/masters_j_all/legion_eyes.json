@@ -1,0 +1,8 @@
+{
+  "name": "legion_eyes",
+  "prompt": "Edit this entire atlas of 6 distinct sprites (3 columns x 2 rows) precisely. Keep every design, color, texture and framing. Turn ONLY the heads about 18 degrees more toward viewer for a convincing RIGHT facing three-quarter view showing BOTH EYES including approx 75 percent of the far eye. Let the gaze and noses continue to face noticeably screen RIGHT, faces NEVER frontal. The eye farthest from us must be visible beyond the nose bridge. Keep all sprites very separate (allow 4 percent transparent gap around each cell). Keep full tips. No titles or borders. Clear real transparent background. Preserve the headgear, skull sockets, silhouettes, and armor. No hands, no weapons.",
+  "refs": [
+    "legion.png"
+  ],
+  "result": "exec-4d64bc5d-a9d0-4b61-a5ea-654e60c711dd.png"
+}

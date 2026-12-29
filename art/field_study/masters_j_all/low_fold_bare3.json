@@ -1,0 +1,8 @@
+{
+  "name": "low_fold_bare3",
+  "prompt": "Make an extremely precise tiny edit to this ONE isolated transparent game sprite. ONLY lower the tawny lion tail on the LEFT of the rump a little: its base should attach slightly lower and the tail should slope gently downward to the left in a single graceful nearly straight curve. Bring the dark tuft tip nearly level with the bottom of the belly (only 2% of the entire image height above it, about 65 pixels lower than in input). Keep same left reach. Remove any elevated kink and do not curl it. The very bottom of the rounded belly should remain the lowest part. Preserve all the rest of the artwork as close to pixel-identical as possible, including exact framing, orientation, pose, wing shape, face, gaze, colors, local highlights, shadow and every other object. Do not add anything. Keep the rider and red tunic, NO sword or shield. Real transparent RGBA, no floor, ground or shadows outside.",
+  "refs": [
+    "sweep_fold_bare3.png"
+  ],
+  "result": "exec-6d9c0308-eeb5-4059-ac2c-3bff653c774a.png"
+}

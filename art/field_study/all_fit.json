@@ -1,0 +1,17 @@
+{
+  "sheets": {
+    "court": "court_eyes",
+    "tribe": "tribe_eyes",
+    "legion": "legion_eyes",
+    "north": "north_eyes",
+    "south": "south_eyes",
+    "raptors": "raptors_feathers",
+    "barrow": "barrow_eyes",
+    "soldiers": "soldiers_eyes",
+    "wild": "wild_eyes",
+    "griffins": "griffins_eyes",
+    "swarm": "swarm_eyes"
+  },
+  "cuts": {},
+  "seats": {}
+}

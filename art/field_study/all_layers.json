@@ -1,0 +1,6251 @@
+{
+  "sources": {
+    "north_eyes": "bd6393bb1608d20b8f8937b39ccfb8a283ff1451c66f050ca64816be40a8c952",
+    "south_eyes": "34d41337c94096286c3dac9f855b0f4826ca69d471ff805c70a53c058873e010",
+    "court_eyes": "02ec68e60608a865063ce376cbd73faee06190a5970ee12a8cb6c2d7f4026fed",
+    "tribe_eyes": "2ea71cfb742d6e3664c21bc8005bf22d85e9d16f156f53c162b977d3c7ce69ba",
+    "holy": "9460c00ffa9246e4521be5547bb0a3dd63778b85547e4d95f11e454fdf4b843d",
+    "soldiers_eyes": "676f8b9a8ca6777dba9abf9b6b60f2aceb3b03e28158ae40679510ee721f6515",
+    "barrow_eyes": "0cbf2491f8345b150b6f2736adfc7ab667a60104fd72c9daa4373cdbbe51d2c8",
+    "legion_eyes": "ba79077d052624b375636136afc83327db525d75f6ac9743fdd572ad71a22bba",
+    "wings": "26a650155e8d3adc00ad094f8fad6b1f9495215275b1f586bd0ec13e083ea4ed",
+    "griffins_eyes": "36997a176a92cc90a015f1f000c54517e4953ee9fd9d6221a29cc1f8adc88f7c",
+    "raptors_feathers": "68d48eb6d67f639aa896122bca4b9cf81cdad80d28c57ed03c5cea414753ed95",
+    "dragons": "681e10e7114883f72282b35303af197156f12e49166bea342d03105eea4a165d",
+    "spiders": "611d7febb090ac8e622f89e42b67a3d55968203d0254116e2f1b65908b9ae7c5",
+    "wild_eyes": "6958ab62d131427b739db92dd757b866ab16951e146c5dc6ad6c82e80e6951f2",
+    "swarm_eyes": "95d21d4a2742ab6f7025c1efc774facaf3b60e3224945e632e0ca7f6a0579219"
+  },
+  "pieces": {
+    "noble_pegasus_scout": {
+      "sheet": "north",
+      "cell": 0,
+      "kind": "rider",
+      "box": [
+        47,
+        9,
+        418,
+        486
+      ],
+      "components": 1,
+      "world": [
+        -44,
+        45,
+        88,
+        104
+      ],
+      "size": null,
+      "sha": "ae8a38432d9a4b72b42d6e7f6e7a77c72a7ee8e8b5662a55cb1bb5da0859ad9e",
+      "hashes": {
+        "head": "24c4febf48fb745ffc6bc98afcb99cff1eceb9b3331392591ca7872bc9d0cfd5",
+        "armor": "f15da5a616ed1a06fdcddbff4d987ca08af4587570c4ef515f136dc079832a9e",
+        "body": "bca8f72df5d8001730c4a5af55600204160d303f14c85ec95821451ef4038051"
+      }
+    },
+    "noble_pegasus_knight": {
+      "sheet": "north",
+      "cell": 1,
+      "kind": "rider",
+      "box": [
+        548,
+        5,
+        432,
+        490
+      ],
+      "components": 1,
+      "world": [
+        -44,
+        45,
+        88,
+        104
+      ],
+      "size": null,
+      "sha": "08ba845b099d8bcfc6341c1875c96410f650bddf2f890e6227242b221dc34420",
+      "hashes": {
+        "head": "9436f658b9fe52076c3c326db2d79a7153e7afad160d1211f2d7b16e5ab6038c",
+        "armor": "03896c304ab0f7f22b7ef304048cf7742bc9d178916fa46ccd2f78ed1ac3b499",
+        "body": "ddd62e979368c9422cebbdc7621c807e172479b2427c1afaf93319dd832e2838"
+      }
+    },
+    "noble_aerie_commander_boss": {
+      "sheet": "north",
+      "cell": 2,
+      "kind": "rider",
+      "box": [
+        1059,
+        1,
+        433,
+        494
+      ],
+      "components": 1,
+      "world": [
+        -47,
+        54,
+        94,
+        113
+      ],
+      "size": null,
+      "sha": "04442b968fd29eb893d180912418eb87eb435b221863496a718cc87c4394e559",
+      "hashes": {
+        "head": "9b021263bdbec1c7d68bb399b1db51f8cb16c31bdbf552d2e3605f053cca9607",
+        "armor": "c89b7930ae82ee2c162fccea3e332a73ef5cf63807c2daf28c0bd1e53da4341c",
+        "body": "fbd5b8c7ccb30690a37d8ed42f6898facf20501a5b53dadff38fafa22223bfe5"
+      }
+    },
+    "pale_siege_rf_man_at_arms": {
+      "sheet": "north",
+      "cell": 3,
+      "kind": "rider",
+      "box": [
+        40,
+        525,
+        431,
+        486
+      ],
+      "components": 1,
+      "world": [
+        -44,
+        45,
+        88,
+        104
+      ],
+      "size": null,
+      "sha": "88987d2e91f74de5627c75d48b65dc59d37e153645bc24e73cddc71d146358f0",
+      "hashes": {
+        "head": "f88053c4be9ef4f8c3d237f5b88c2acc11228b7bbd86c41a098e0f7ac72d1e88",
+        "armor": "03a38e04b125ef37488b1157dc54e7fb48cc0efb4771d459e7befc5a92b04900",
+        "body": "a3177ea475de88ea2d9f866724aa4c587cda6e50ac605dc572d621a957a42ae9"
+      }
+    },
+    "knight": {
+      "sheet": "north",
+      "cell": 4,
+      "kind": "rider",
+      "box": [
+        534,
+        511,
+        451,
+        501
+      ],
+      "components": 1,
+      "world": [
+        -44,
+        45,
+        88,
+        104
+      ],
+      "size": null,
+      "sha": "36be86e8538d724d6d001b23c6b1073717340d6bade5fbd17526a1b0e3d6f49c",
+      "hashes": {
+        "head": "ce13f65d2765739dbae1f763401d127587cef0c3146ff03845b4f1c90df21848",
+        "armor": "061322c80a9ead08f210b99045026ce4e9a0fd5398101e7e87254d640dd85603",
+        "body": "8b4e74c03bb4638ad4601084eb20cfe004ed03b2c16efdd56dc9682d3b797115"
+      }
+    },
+    "rf_knight_anointed": {
+      "sheet": "north",
+      "cell": 5,
+      "kind": "rider",
+      "box": [
+        1052,
+        517,
+        447,
+        495
+      ],
+      "components": 1,
+      "world": [
+        -44,
+        45,
+        88,
+        104
+      ],
+      "size": null,
+      "sha": "3c7cad4be4e4d9b80b32e15008f29fdc9580a31cde01d333f3d5852791da661e",
+      "hashes": {
+        "head": "d9cc9c656899ca5922cfb57790ac05e4fe776bf564379320d5d1fd42d5c4cae7",
+        "armor": "ebe10e9c0bcb5f4f3d871c8d254f84a314db226fafe1519112413b7bc90139ff",
+        "body": "2c11d8568c9d95310e8f57e2c8ba260c22c4b01d284ebd4f59dba8e2e847d378"
+      }
+    },
+    "southern_eagle_archer": {
+      "sheet": "south",
+      "cell": 0,
+      "kind": "rider",
+      "box": [
+        27,
+        28,
+        471,
+        472
+      ],
+      "components": 1,
+      "world": [
+        -44,
+        45,
+        88,
+        104
+      ],
+      "size": null,
+      "sha": "6573086c452eb54ef0da661f1085e6393fa570b8a702526dd62ba976f9b13d95",
+      "hashes": {
+        "head": "ef912e9a2c348e5eda058f5352d3de2055fd3e64fcbc24476cc7c85b4698150b",
+        "armor": "2bcd29f8b314b2ec11c4533e4b73146db4d43e8ece5bcca506dd9e8f8fc94cfa",
+        "body": "5236f14137fc70cf6299c021ed7857d8f794878a67981268449b88c4c3c0c1f9"
+      }
+    },
+    "southern_vizier_general_boss": {
+      "sheet": "south",
+      "cell": 1,
+      "kind": "rider",
+      "box": [
+        530,
+        5,
+        469,
+        495
+      ],
+      "components": 1,
+      "world": [
+        -47,
+        54,
+        94,
+        113
+      ],
+      "size": null,
+      "sha": "a69033fa3c7fe8a3128afc8202a0a0598e4a1620630ec75379ab0812356f1231",
+      "hashes": {
+        "head": "2c369598085130a52e2589aa5b031ef6e2cf8cc39e24c4c396274703c3c38495",
+        "armor": "fa153f8f7c4a26d7e17f8be378cfb645f2ee1c18f6db6003faab340430bbd7b6",
+        "body": "b79f4f248fcadbe12de66f09351330989175aa22e9fb15fe974f39d247092024"
+      }
+    },
+    "southern_golden_eagle_captain_boss": {
+      "sheet": "south",
+      "cell": 2,
+      "kind": "rider",
+      "box": [
+        1037,
+        3,
+        476,
+        499
+      ],
+      "components": 1,
+      "world": [
+        -47,
+        54,
+        94,
+        113
+      ],
+      "size": null,
+      "sha": "28d7b544b994e13a2f0b4e6885be0f779dfb8063ee9b51dc71338c2c3170377c",
+      "hashes": {
+        "head": "3cb8157625fc082e067fe68e25b486e5d5f056ecc28ad865ea01bd871a8a28dc",
+        "armor": "2a6b332bdd191cac5d7f80e5caa6a7272ad943a86e26b0696b36510a39f25111",
+        "body": "31c2987cf64a6ada3b81fcb7f32b99a21ba73def83e8c32094db6c0c7fb6aaa7"
+      }
+    },
+    "nomad_archer": {
+      "sheet": "south",
+      "cell": 3,
+      "kind": "rider",
+      "box": [
+        25,
+        521,
+        469,
+        480
+      ],
+      "components": 1,
+      "world": [
+        -44,
+        45,
+        88,
+        104
+      ],
+      "size": null,
+      "sha": "251021f51e2c2855ca18d666500a80ab60eff19f3fa4039faa39df537a0623f3",
+      "hashes": {
+        "head": "a6528fcec2054edd4b9c46afcadcb6c7409b1bb6b042154d5bfa9864526b6fba",
+        "armor": "459339c1b41435ad8968d8b5846f3ae815350b432550fec000585d71424d77cf",
+        "body": "e861566e21bfb28917dabac819aace455db82f3af99ce7e7ad88b97473c9b9e6"
+      }
+    },
+    "rr_nomad_desert_hawk": {
+      "sheet": "south",
+      "cell": 4,
+      "kind": "rider",
+      "box": [
+        527,
+        509,
+        471,
+        496
+      ],
+      "components": 1,
+      "world": [
+        -44,
+        45,
+        88,
+        104
+      ],
+      "size": null,
+      "sha": "03b20954ad44084c985d0e04ea75f024728887f970db58a349eb87d74a953d20",
+      "hashes": {
+        "head": "9eea9486916b5852d1790db86cb3e55556e2b1fbccc8493e78d1a256d1cde62f",
+        "armor": "47fea886a831f88fa89bfb5771ae9d1b9d19183783e958a8bebfd5d1806e128d",
+        "body": "a8418728249240d8d81324ef8a322a6cd760bf60b06d706a479339c34e6823e2"
+      }
+    },
+    "rr_nomad_sand_stalker": {
+      "sheet": "south",
+      "cell": 5,
+      "kind": "rider",
+      "box": [
+        1032,
+        521,
+        481,
+        484
+      ],
+      "components": 1,
+      "world": [
+        -44,
+        45,
+        88,
+        104
+      ],
+      "size": null,
+      "sha": "ee6741526839d04dce6699de3bc9392369a12662f87154cc515ff06a08bfdeff",
+      "hashes": {
+        "head": "7cc59864e1ae793d82ad403b68aceafbad7349bf9d67cd530b24257fe6a4b896",
+        "armor": "af5195d8654d94ad01d691e6eb5983f375878d6c0bb943282d069fc22c2163ff",
+        "body": "c436851bb1f1a832ed91d5fdfed0be8573f3a489b2104b6386f1ee67dd3e9ad5"
+      }
+    },
+    "goblin_bat_rider": {
+      "sheet": "court",
+      "cell": 0,
+      "kind": "rider",
+      "box": [
+        43,
+        12,
+        435,
+        481
+      ],
+      "components": 1,
+      "world": [
+        -41,
+        36,
+        82,
+        95
+      ],
+      "size": null,
+      "sha": "65b76dbd24296d25c0678ff39d67b59fe8139f8c25b637c90a5bd1fe5bc5825b",
+      "hashes": {
+        "head": "2c674b76bfa9b68cf51d414ff9960407ec519fe7357a5e5f6eae74b21b908bcb",
+        "armor": "4d944460a9382a8763915f2829b7d1e3daa17b65ff7af294f5df07e47624c67c",
+        "body": "9ff0aad579462b88e178ec7a02ba00974d51dec904184401e6971d6b8fa61b24"
+      }
+    },
+    "goblin_sky_hunter": {
+      "sheet": "court",
+      "cell": 1,
+      "kind": "rider",
+      "box": [
+        533,
+        6,
+        455,
+        490
+      ],
+      "components": 1,
+      "world": [
+        -41,
+        36,
+        82,
+        95
+      ],
+      "size": null,
+      "sha": "658c8281cdc52ab52d9f9cb488426c3fd47e4a57f0b26203878891e1d506eac6",
+      "hashes": {
+        "head": "736ca8e58a211078788b676770691a3c0b21ba87cb174026a35943a0954bca82",
+        "armor": "83ff9a47d200a6366d1c19b610c9ed6be7df310174e7c1888332aa4de638c56e",
+        "body": "70f6739af0031a1be29e79a16a24b0ee492a79a55486d9120e623c1b6c5785b6"
+      }
+    },
+    "goblin_infantry_sapper": {
+      "sheet": "court",
+      "cell": 2,
+      "kind": "rider",
+      "box": [
+        1038,
+        14,
+        453,
+        480
+      ],
+      "components": 1,
+      "world": [
+        -41,
+        36,
+        82,
+        95
+      ],
+      "size": null,
+      "sha": "bede8e585f27d3cc5d4584e79da5931273210ecf0388a609c389de3663a0184c",
+      "hashes": {
+        "head": "e7955022730a4a28afbcaa002922736f657310153d1137df6acf3343ae636f08",
+        "armor": "2ed7dbe8754496c6edb941207d067031927dab924326b4cf0cb900a342997588",
+        "body": "2e3be666a1d9706506d8c24740c313cd1752e243d45752bb8720e7e1b9736037"
+      }
+    },
+    "goblin_king_boss": {
+      "sheet": "court",
+      "cell": 3,
+      "kind": "rider",
+      "box": [
+        26,
+        495,
+        460,
+        516
+      ],
+      "components": 1,
+      "world": [
+        -44,
+        48,
+        88,
+        107
+      ],
+      "size": null,
+      "sha": "c0e18eeec78f8f63d620cdecd1a44028797ef921e36e74e5d47c5f52a1819ba4",
+      "hashes": {
+        "head": "584e1bbea53d3ba4d9debc329cf6102c09d1be2316e91dfc1b3b9c222e61055a",
+        "armor": "a529acdfcf7c8acaf9dfe75077527413b14b2a17bd86b84ccc823b247a9911ce",
+        "body": "97cb23b341139cad0b23742075bfb3b4952b9f69e8368128887c3fd278816107"
+      }
+    },
+    "goblin_arch_shaman_boss": {
+      "sheet": "court",
+      "cell": 4,
+      "kind": "rider",
+      "box": [
+        517,
+        512,
+        476,
+        498
+      ],
+      "components": 1,
+      "world": [
+        -44,
+        48,
+        88,
+        107
+      ],
+      "size": null,
+      "sha": "e26e3615d0b487abb4b31b1376e24c947a866cbd056471d77c3624a537c5fdb6",
+      "hashes": {
+        "head": "5fee43c1bc395887c1067899bbe328bee40c887d046cbe7a407e3fa3a185c5c7",
+        "armor": "4badf8b832ab9c4eff90043c3b4c80fc22582c490c316800082ec73f6e759a99",
+        "body": "9ba5fdf200dbc1642595cf7f91ca51f92843b1f2a7a0b789daeb224af4a1378b"
+      }
+    },
+    "goblin_marshal_boss": {
+      "sheet": "court",
+      "cell": 5,
+      "kind": "rider",
+      "box": [
+        1025,
+        497,
+        485,
+        513
+      ],
+      "components": 1,
+      "world": [
+        -44,
+        48,
+        88,
+        107
+      ],
+      "size": null,
+      "sha": "1d9aa82017c13bb25f3bfca8d5db7ed712f17b5e50f383c5d536a785e2dc973e",
+      "hashes": {
+        "head": "355770b49fe47f2af131230a7799fdedcfed52e1cfce12ee47e7b109d2cfab7b",
+        "armor": "17181ce7c3a6e35941a4193034979bb966c57f0a67a81a2ea96873d076c909dd",
+        "body": "e7beb0353e020f69139dac08650b8bd9d74cefee85c3ba2e9b0ac4da19d8bbec"
+      }
+    },
+    "goblin_bat_tamer": {
+      "sheet": "tribe",
+      "cell": 0,
+      "kind": "rider",
+      "box": [
+        36,
+        8,
+        453,
+        479
+      ],
+      "components": 1,
+      "world": [
+        -41,
+        36,
+        82,
+        95
+      ],
+      "size": null,
+      "sha": "ed636a26f7a92684fa1e1e6482228d87e4589e718d6b1c5907629e997cdc3ce4",
+      "hashes": {
+        "head": "e463468b746af6f77db3011715863f98c692c5801b52fd85a61990e799605a6c",
+        "armor": "027d2bfe565f6bc2b182e437e6ff5da4c1a5e9a1f8305d292cad5a4a8c3894e4",
+        "body": "71906db65033274a9a858556c8a6930ca7994cd612d296d1c555d605391cbf11"
+      }
+    },
+    "goblin_poisoner": {
+      "sheet": "tribe",
+      "cell": 1,
+      "kind": "rider",
+      "box": [
+        524,
+        4,
+        449,
+        482
+      ],
+      "components": 1,
+      "world": [
+        -41,
+        36,
+        82,
+        95
+      ],
+      "size": null,
+      "sha": "c95d68656c652164cc6f88406652c383e836312df99c0d2ff237fbe387c656b1",
+      "hashes": {
+        "head": "ee91eaee1d93b27149d3f6fe5c69ea014ae07e1d89008e77ab6896dc32e657bd",
+        "armor": "e7cd3e10d1a4a91204c233f5b94aea170bd2d8d65c223c1d32997f4536241e70",
+        "body": "9dc7e5013662adacdf106a27dfb163f42f1927431f0325f98f2998060a22c975"
+      }
+    },
+    "goblin_beast_scout": {
+      "sheet": "tribe",
+      "cell": 2,
+      "kind": "rider",
+      "box": [
+        1007,
+        2,
+        468,
+        486
+      ],
+      "components": 1,
+      "world": [
+        -41,
+        36,
+        82,
+        95
+      ],
+      "size": null,
+      "sha": "e12261cc08f1011f04867bc378b988948251a504c3126a703db1de2fd245be9f",
+      "hashes": {
+        "head": "95307317115529901a604d8b893ed8d347297120609b768da3ea309a4ec3cfa5",
+        "armor": "d4aca7230d6b315fa715209008cd43354bbd1b0a9de43a9e88c64accfb9c5e7f",
+        "body": "2efe34d597ad6f591e08352c795ef3880d1c0c25602b2518d2b805fecbb83213"
+      }
+    },
+    "goblin_shaman": {
+      "sheet": "tribe",
+      "cell": 3,
+      "kind": "rider",
+      "box": [
+        39,
+        494,
+        456,
+        512
+      ],
+      "components": 1,
+      "world": [
+        -41,
+        36,
+        82,
+        95
+      ],
+      "size": null,
+      "sha": "c6f540869b5372feeb3c05fdddc7745539d03cf12c1ce94f5b230a2a3b4edf26",
+      "hashes": {
+        "head": "a2b3b168908413fd25e2a01964efb1188256617273965f3ac227856643016d4d",
+        "armor": "104766fffa9d996697cee990d930796493f254e02ebf785178e7310a29870bf3",
+        "body": "5dee4b57fe67a0cbab8cc28d61783fdadf45b1f62f3ffe5dc3d9329e931e4c0c"
+      }
+    },
+    "orc_shaman": {
+      "sheet": "tribe",
+      "cell": 4,
+      "kind": "rider",
+      "box": [
+        509,
+        497,
+        500,
+        509
+      ],
+      "components": 1,
+      "world": [
+        -50,
+        53,
+        99,
+        112
+      ],
+      "size": null,
+      "sha": "203384683399379a0456306390821dbb6902dde8899cc33409c8ee5256bc4438",
+      "hashes": {
+        "head": "1d1a02ff800f31a42dd2559e6e7c3ef8f8fc1eff642c67c947ad1e08be26cbdd",
+        "armor": "61d01289167a78633894a0104d1fbc424838198ef05eff7d4ebe2cb4bb85f077",
+        "body": "a47448a550ca0f38e488a3de1a2bf5b0125bdfd1be403e299fbf68b0798b885f"
+      }
+    },
+    "orc_sky_raider": {
+      "sheet": "tribe",
+      "cell": 5,
+      "kind": "rider",
+      "box": [
+        1022,
+        500,
+        482,
+        506
+      ],
+      "components": 1,
+      "world": [
+        -50,
+        53,
+        99,
+        112
+      ],
+      "size": null,
+      "sha": "2376bf9eebbe52d6b58bee664d11a3fb5471d31e34584af35a1624f336c30e77",
+      "hashes": {
+        "head": "62b3dad346a799b3f00a417a70389c071bea6d3853cb54e1495681d7f884ab70",
+        "armor": "4739c6db4f1f190bc99af170d22140fcb504756fd855a30db23aac30a12e12b6",
+        "body": "b161d023634823162bf1403081a5e5dbaa4f219c866bc003aa1adbee86164414"
+      }
+    },
+    "grandmaster": {
+      "sheet": "holy",
+      "cell": 0,
+      "kind": "rider",
+      "box": [
+        47,
+        10,
+        449,
+        490
+      ],
+      "components": 1,
+      "world": [
+        -47,
+        54,
+        94,
+        113
+      ],
+      "size": null,
+      "sha": "7f3f439c95d502093c8953233fe8cd1eea584599a8a6f4e5a2efc413bd225e9e",
+      "hashes": {
+        "head": "b59050e55cbcadc9d175aa79648da7d0b33116dcda575c3a1fdf72b68d37ae39",
+        "armor": "9f931934fd1f1305d5bd852eeec4850cebfaacdf672b43db38979774cde5ef72",
+        "body": "59884bdf214b860a465c83fffc93517123e49e51ad3a0915e2021f33b79c8002"
+      }
+    },
+    "cardinal": {
+      "sheet": "holy",
+      "cell": 1,
+      "kind": "rider",
+      "box": [
+        538,
+        4,
+        428,
+        487
+      ],
+      "components": 1,
+      "world": [
+        -44,
+        45,
+        88,
+        104
+      ],
+      "size": null,
+      "sha": "dfda5fe49fda00244cee3087cf04dcdad0d49c48a2304edf7184c21472503594",
+      "hashes": {
+        "head": "4474dd33123e9731cbf5b919d6a23b4216a6480a50cccc707fa77cb51de4cf96",
+        "armor": "db6ae604c9b6d931ed0fac268e795446503547e5c8d3b82168b938a3c714f565",
+        "body": "0a066ff80e5696c63e72e121448b207c35a3e9562c5966af33fec116a41bb770"
+      }
+    },
+    "witch_master": {
+      "sheet": "holy",
+      "cell": 2,
+      "kind": "rider",
+      "box": [
+        1024,
+        7,
+        431,
+        486
+      ],
+      "components": 1,
+      "world": [
+        -44,
+        45,
+        88,
+        104
+      ],
+      "size": null,
+      "sha": "341de33cb58ed20fe33ba893b9c88572ab9e4d826da060d80b364cb99d92f3fb",
+      "hashes": {
+        "head": "18c9501b600f06b1e17732a893f55488fbf13cc8b493de0d4f18ffda2f412919",
+        "armor": "7697f5f918da8f42f0a3c1b66ce57a6531385d2e53eea9b1e2112259c3ce5197",
+        "body": "e31de236d02648dab8b3d2649f030cd8177258df0f8ad716b9d50e022035b4f8"
+      }
+    },
+    "pale_crusader_oathbringer": {
+      "sheet": "holy",
+      "cell": 3,
+      "kind": "rider",
+      "box": [
+        39,
+        524,
+        462,
+        485
+      ],
+      "components": 1,
+      "world": [
+        -44,
+        45,
+        88,
+        104
+      ],
+      "size": null,
+      "sha": "478134371bab9343d336a473b0e7bc31a0c9ae4d825e332600c2223327c6c9e4",
+      "hashes": {
+        "head": "cb9cf4f22387b597df69cc4cc43ec20f4c3e1a4d37ede92baf759f6e9f3c7d31",
+        "armor": "16c0136b4cdf51806e408e970d0f99a60a994dec430402ea6c21115bdc66b43a",
+        "body": "9e1485452e6b3b94dbe285ce9beec118c141c633eeee7fff8cd69504b95f529c"
+      }
+    },
+    "pale_crusader_paladin_exemplar": {
+      "sheet": "holy",
+      "cell": 4,
+      "kind": "rider",
+      "box": [
+        524,
+        491,
+        460,
+        519
+      ],
+      "components": 1,
+      "world": [
+        -44,
+        45,
+        88,
+        104
+      ],
+      "size": null,
+      "sha": "f61373856ff15eaae55b3777575e35177bb253ea56c2e1b11efb536bcfccc3d7",
+      "hashes": {
+        "head": "74b182237b4d1647f61864157d11602ac9128ca802c4d534d5991825656b4b28",
+        "armor": "0d9fc4ccb62ed9d5f378aae163e177fa63a3b92f7569888ab4a5389665130a52",
+        "body": "6ea9da99b95ad3470edfea06b90b2a5e1d1c364945922683147d850cbaceb411"
+      }
+    },
+    "pale_crusader_paladin": {
+      "sheet": "holy",
+      "cell": 5,
+      "kind": "rider",
+      "box": [
+        1020,
+        533,
+        467,
+        476
+      ],
+      "components": 1,
+      "world": [
+        -44,
+        45,
+        88,
+        104
+      ],
+      "size": null,
+      "sha": "6773218550c4670682a269a773a2271b5a76a7f39d297c098053b0708ca63aaa",
+      "hashes": {
+        "head": "40bd43f567aa7dd232e75751b6b92443ec8bc750c80a2c09d918f909c27566c9",
+        "armor": "6801c14a93f0967b0784700854ccc96a6a8409967365c02fad54d0c306db7739",
+        "body": "f4d93ca79fa59a7bbb3bfdccfb360ab3145bea711bb693d0d6c4522a0d016f77"
+      }
+    },
+    "bounty_hunter_ranged": {
+      "sheet": "soldiers",
+      "cell": 0,
+      "kind": "rider",
+      "box": [
+        19,
+        3,
+        476,
+        497
+      ],
+      "components": 1,
+      "world": [
+        -44,
+        45,
+        88,
+        104
+      ],
+      "size": null,
+      "sha": "435f952924f50e9b2b9584f014e72eb6e6cbb4a140c1656cc114a4a3f880a22b",
+      "hashes": {
+        "head": "af728a184959162bdb42ce3c2c87a38b7ea444c248e9f6e1f9714b8b19352657",
+        "armor": "ef56bb9cc692c2db8617693898f1f39ee99aff1c1968a1904df0a544efce2ec5",
+        "body": "4f31d5b4bb4e76d1c384cbd49c15d9733fd30fb5bcf55a480f56dab65e9946d1"
+      }
+    },
+    "desert_stalker": {
+      "sheet": "soldiers",
+      "cell": 1,
+      "kind": "rider",
+      "box": [
+        525,
+        4,
+        478,
+        495
+      ],
+      "components": 1,
+      "world": [
+        -44,
+        45,
+        88,
+        104
+      ],
+      "size": null,
+      "sha": "e2d4331280f7887ad7048a75af154319ffa432e52b8929a16c23b477110cdba1",
+      "hashes": {
+        "head": "36c8c35bba144806bcc60a2028fbf5d94bbc19720569eaefce0f0c4544378f3c",
+        "armor": "7a3055a60b047cd1c83eaf63f566837ea77ee329ea07f8c3ea5637f8b708d544",
+        "body": "b9a57ae0bcf603bd0c8ef4361500c5215307f268cd69dc19611f5d4e48a5e4a4"
+      }
+    },
+    "master_archer": {
+      "sheet": "soldiers",
+      "cell": 2,
+      "kind": "rider",
+      "box": [
+        1033,
+        5,
+        480,
+        495
+      ],
+      "components": 1,
+      "world": [
+        -44,
+        45,
+        88,
+        104
+      ],
+      "size": null,
+      "sha": "7fc57d90e21260dd84dcd9ea180e9fb8813816aca2a4b323c155b2b2a2a26f77",
+      "hashes": {
+        "head": "0df39ec2fd6dcac0b0c61ab5e77ab48b2a001ea000e78108c968199423dd7dcf",
+        "armor": "58e2fd8916977a751a5bf9750cb7fc024eb04c395f41752eaa97cc0fe2dc8ccf",
+        "body": "a4e7da8b89725eccb88f15bb32939408d096c2d47dc0fdd6a0479388de3f7c04"
+      }
+    },
+    "rf_fencer": {
+      "sheet": "soldiers",
+      "cell": 3,
+      "kind": "rider",
+      "box": [
+        25,
+        506,
+        457,
+        505
+      ],
+      "components": 1,
+      "world": [
+        -44,
+        45,
+        88,
+        104
+      ],
+      "size": null,
+      "sha": "2a8de6ab6bea47fbc852a327f5af9825915ad94ee532e82827b3279a475b56fb",
+      "hashes": {
+        "head": "19012c63761d5c0b502f374f60fe45d8837cc0a6bc7bdf8d073e7d33d69ec679",
+        "armor": "74575e7a1b01f3ed9c9df7235cb799dbf7805a00c207a5819bd3e1fc29219668",
+        "body": "80a04a425e36c554345eb63eeaa0ca9bdceba157414655ac76803ed80d7660a6"
+      }
+    },
+    "rf_marshal": {
+      "sheet": "soldiers",
+      "cell": 4,
+      "kind": "rider",
+      "box": [
+        514,
+        508,
+        499,
+        503
+      ],
+      "components": 1,
+      "world": [
+        -44,
+        45,
+        88,
+        104
+      ],
+      "size": null,
+      "sha": "a0c10e039fd1b2dbf2200c5ed799f0e2798207dd4d81f8d87a3fcb2a8a717d61",
+      "hashes": {
+        "head": "1e2c3ee4256f71e8c08294a4261594162d58503361792895f96ea6261ed2d7b2",
+        "armor": "9f1206165ebfe80c084f93febb5072ccbeab0d4d782e9de44d4a6d5a7142cb0f",
+        "body": "b1a930e1973653a14aa295dfd0a370067379a35e6bc17de109f76593641f5f37"
+      }
+    },
+    "rf_squire": {
+      "sheet": "soldiers",
+      "cell": 5,
+      "kind": "rider",
+      "box": [
+        1041,
+        513,
+        466,
+        498
+      ],
+      "components": 1,
+      "world": [
+        -44,
+        45,
+        88,
+        104
+      ],
+      "size": null,
+      "sha": "64c3180bee768bac045fe30843bd8af81778bbd128c664d92e8bbd3949c91341",
+      "hashes": {
+        "head": "de38b785fe04366144a6bfcda7b1b7dc8380a11ccd350e41665c753f7bdd7a7c",
+        "armor": "1f15586e6b94d77a506eb952262d55f37085b700b31f06625c5e8553472b763a",
+        "body": "a89db486b65e173c539a4236b339c6ce6c834feb5e4369a27b5e25eba74416bf"
+      }
+    },
+    "rf_draugr_hero": {
+      "sheet": "barrow",
+      "cell": 0,
+      "kind": "rider",
+      "box": [
+        33,
+        3,
+        455,
+        493
+      ],
+      "components": 1,
+      "world": [
+        -47,
+        54,
+        94,
+        113
+      ],
+      "size": null,
+      "sha": "dd254fd91c7e8879122a3b087f326cec095ccd3187cd18f6f1997a225ccc7711",
+      "hashes": {
+        "head": "e741030503f65ed85a531b5e1b6a2d4b62d41efc5ff9188583a24be0bb26a9f3",
+        "armor": "d5a3b482ad260bc280295da129ca6a6652031215615fd3879c4da80ca7be0b8b",
+        "body": "38279bd305b6cc6d0b76d1c771ef596925585c6cc8c2db23d907d90c15a23fbd"
+      }
+    },
+    "rf_draugr_huskarl": {
+      "sheet": "barrow",
+      "cell": 1,
+      "kind": "rider",
+      "box": [
+        523,
+        3,
+        459,
+        491
+      ],
+      "components": 1,
+      "world": [
+        -44,
+        45,
+        88,
+        104
+      ],
+      "size": null,
+      "sha": "ae936f27d67274eb9ab2bdbc4ef3e51a56759abca2d3a78eeab2469957146de1",
+      "hashes": {
+        "head": "a6d09424692d39a4c430527affd2d10c4a73eb8305d2f7c0c224fcd248f6df72",
+        "armor": "19d0ae377ea218362333d5451ddc229ab29e60331ec9e7a4e228b7462d6f0b22",
+        "body": "3c783bbfb8593be717fbf31aef9cfb52350bea69b5d297739d48d24875581da8"
+      }
+    },
+    "rf_draugr_shaman": {
+      "sheet": "barrow",
+      "cell": 2,
+      "kind": "rider",
+      "box": [
+        1023,
+        5,
+        464,
+        491
+      ],
+      "components": 1,
+      "world": [
+        -44,
+        45,
+        88,
+        104
+      ],
+      "size": null,
+      "sha": "6acc03272f5edde17acd082891d9880a6e979694ccbd9511b66c8830e957b3c9",
+      "hashes": {
+        "head": "687b40b446879d043c5b822274a17bf30a2d44224d7af25254647fdbe53242fc",
+        "armor": "b9e8d01650fdb8033962bb1386717784f84418db63c78d4f06d3ce923a27cbcb",
+        "body": "50a7a6bb287eef9a9b522c1470a511aa90d18271f11b22caa9233dc439f0c1ba"
+      }
+    },
+    "rf_zombie_hero": {
+      "sheet": "barrow",
+      "cell": 3,
+      "kind": "rider",
+      "box": [
+        36,
+        499,
+        463,
+        511
+      ],
+      "components": 1,
+      "world": [
+        -47,
+        54,
+        94,
+        113
+      ],
+      "size": null,
+      "sha": "99716beb86d9217842d0f9450fc6b520eb72666bf2744c47908af84986b08efc",
+      "hashes": {
+        "head": "65d876df2d1afc5a24a9a12e5e2cc14240a44895f09c5fea430905a54c8cd35b",
+        "armor": "efab1fdcdb1ca3a5e42048c4c2c913333938c4cb8f5b8ba0e4f0d2297b632b2e",
+        "body": "d7f6106bfc628b75b981c42c95e468e985a21fc87060c8ea9d5ea20e08936a07"
+      }
+    },
+    "rr_skeleton_chief": {
+      "sheet": "barrow",
+      "cell": 4,
+      "kind": "rider",
+      "box": [
+        524,
+        499,
+        468,
+        511
+      ],
+      "components": 1,
+      "world": [
+        -44,
+        45,
+        88,
+        104
+      ],
+      "size": null,
+      "sha": "a295b901c85c8c6041027d5b2c15a3db133fb4626a2dbf79a6a22eda6487f52b",
+      "hashes": {
+        "head": "7a994c5884a2b5c1822a0f949c21238af9df5f18b8bbe02034429e143e61f201",
+        "armor": "11cd95603b8f535c57fabfa136154721e530fa75ade310bbf6ba44464b955833",
+        "body": "a6180f7235c8854dd14c9cceef37da601ba974cf24d4303f48e0432b84646ab5"
+      }
+    },
+    "rr_skeleton_executioner": {
+      "sheet": "barrow",
+      "cell": 5,
+      "kind": "rider",
+      "box": [
+        1022,
+        505,
+        479,
+        505
+      ],
+      "components": 1,
+      "world": [
+        -44,
+        45,
+        88,
+        104
+      ],
+      "size": null,
+      "sha": "2b0254616a1dd5f8d17b56d947b8576b9c1ed6c711814e70dc4ab0bd789a95c1",
+      "hashes": {
+        "head": "05a06e258efa21b98e4e9f88c4130b6232b00746ca19b93ac9652ff7665dac72",
+        "armor": "0ea9fb68ae8ba07604e7d7a746599ca34c9a08138905c879e44e193895bad9f6",
+        "body": "2725672e10e1a403e0591154aed9108c8b4968b86046599a3f6fa1aa5b22368d"
+      }
+    },
+    "rf_skeleton_centurion": {
+      "sheet": "legion",
+      "cell": 0,
+      "kind": "rider",
+      "box": [
+        44,
+        7,
+        423,
+        487
+      ],
+      "components": 1,
+      "world": [
+        -44,
+        45,
+        88,
+        104
+      ],
+      "size": null,
+      "sha": "cd607e2800dbcd1971ac9485ecc67347d08b18a85e97b87b2ffb6cf51e0bef73",
+      "hashes": {
+        "head": "79f0fdd8cc461765bac93c00bfb5d27c180ab5386bbe69d04d4424dace50aab0",
+        "armor": "7016dafadf95175534de546da1b25297bc96f6cf25f23c5707d16967a44ee381",
+        "body": "34161e46fd50c9197d342a2620cd57d7cd8d662af6f1184184184b869ce41b08"
+      }
+    },
+    "rf_skeleton_legatus": {
+      "sheet": "legion",
+      "cell": 1,
+      "kind": "rider",
+      "box": [
+        537,
+        7,
+        438,
+        486
+      ],
+      "components": 1,
+      "world": [
+        -44,
+        45,
+        88,
+        104
+      ],
+      "size": null,
+      "sha": "8f3a29d6f38519d3f049087b58c841194bf02fd2df9b06c43dfe1e3ae6199e46",
+      "hashes": {
+        "head": "badb6c427c650b4b92f51e4f128ef583ba0b4c65e3cbce1db11558dc2a285845",
+        "armor": "1f5050ede41458c1bdccebe0eebbd4451456346ac93021b5f3dc478751e6b17a",
+        "body": "30f11027c0360147169024b419194ba5820990355bfe3ffe19a204c0a40ef924"
+      }
+    },
+    "rr_skeleton_archer": {
+      "sheet": "legion",
+      "cell": 2,
+      "kind": "rider",
+      "box": [
+        1043,
+        39,
+        447,
+        453
+      ],
+      "components": 1,
+      "world": [
+        -44,
+        45,
+        88,
+        104
+      ],
+      "size": null,
+      "sha": "1f139e8014372a5a7b83d6d6a6c545d081c599242857a6b466714ba5571c2bab",
+      "hashes": {
+        "head": "518537822d3d27cc003a4609adb35d6e1fabb32834c2e525082f01a9f0af7506",
+        "armor": "6df63aebd3c472b5e07cba2c2a1eb2fc8c636c6f55e11b512dc4ff01751749e0",
+        "body": "5cd57b355796739e6e6d7553f07c92d0cc658f82b69c92636fd3baa4120b9c6f"
+      }
+    },
+    "rr_skeleton_ash": {
+      "sheet": "legion",
+      "cell": 3,
+      "kind": "rider",
+      "box": [
+        29,
+        512,
+        446,
+        493
+      ],
+      "components": 1,
+      "world": [
+        -44,
+        45,
+        88,
+        104
+      ],
+      "size": null,
+      "sha": "4f367ae308f77f9f95676c6f73847db9deb85b8c0bd3db77f78db7077dc67dbe",
+      "hashes": {
+        "head": "40f30c4bfab419357d1630b1c21a92230486b5ff708eae1b60479ef26df1b9fe",
+        "armor": "41a1757e5aaacc7a2d4a26390b1b71d86452b790205292c327ea286cfdf78bd0",
+        "body": "d46affdb08a92288f346ee060389857309582b51689881a5ec5db1f1c9ca723a"
+      }
+    },
+    "orc_wyvern_rider": {
+      "sheet": "legion",
+      "cell": 4,
+      "kind": "rider",
+      "box": [
+        513,
+        510,
+        473,
+        496
+      ],
+      "components": 1,
+      "world": [
+        -50,
+        53,
+        99,
+        112
+      ],
+      "size": null,
+      "sha": "06c64b4d008223e4e6bc5993aa970ce6d8883a40c7d2cd9a0b8b0ebd028ad610",
+      "hashes": {
+        "head": "e55a584ce62294770c071e6b8f3fe36d7a219c2d2dd2a043aeabae79ec66dc9e",
+        "armor": "b6268b7f20b75842217a544422821c241501cd47710e560d3703bb5fafd01ab9",
+        "body": "00275c055d6909017138f27d07e2b6a7ecee703e0df41d3ba633095eb444981d"
+      }
+    },
+    "noble_gryphon_knight": {
+      "sheet": "legion",
+      "cell": 5,
+      "kind": "rider",
+      "box": [
+        1037,
+        497,
+        477,
+        507
+      ],
+      "components": 1,
+      "world": [
+        -44,
+        45,
+        88,
+        104
+      ],
+      "size": null,
+      "sha": "7030add126d7d96a7f3a956fb1ba602ca39d95a2f429cf8191c0a8ee3273be7f",
+      "hashes": {
+        "head": "e92650a16556704395ea41c5b21219182afbe44a5de7934f6055f8bf21bb65b7",
+        "armor": "855f1963b09a0ea143afc8a3285d8146a4fb42c797b97f3b70b3489217a76f0b",
+        "body": "8246f5d30eb7b56b813a1038dc337bbc4d0c420c73d200ccd7b75b700b1f6f3d"
+      }
+    },
+    "pegasus": {
+      "sheet": "wings",
+      "cell": 0,
+      "kind": "mount",
+      "box": [
+        21,
+        14,
+        476,
+        478
+      ],
+      "components": 1,
+      "world": [
+        -71,
+        85,
+        141,
+        145
+      ],
+      "size": 7,
+      "sha": "dc69bcaaa1fbab535523abd742e444101da0b86f19baf07449e5c5984ad455e4",
+      "hashes": {
+        "front": "91513e85681da891bc12b49d720398e04367ad3043cccce1180449e97c1bda31",
+        "saddle": "b4681c654dd46a2656d3d10ba56306aa09d16bb23eabfa60a7f7633763030f0d",
+        "back": "10be63ca27b78837c4f1f44735f2b0a620b18609d7a8144ade09698636b98adb"
+      }
+    },
+    "royal_pegasus": {
+      "sheet": "wings",
+      "cell": 1,
+      "kind": "mount",
+      "box": [
+        529,
+        14,
+        480,
+        478
+      ],
+      "components": 1,
+      "world": [
+        -71,
+        85,
+        141,
+        145
+      ],
+      "size": 7,
+      "sha": "f35fe6ca27c3509a69032915da98d212d5baeaa46b4c7cd2c7535d0dffd5a19f",
+      "hashes": {
+        "front": "5724d584256413fbfdfc383eae84779c21ca0e6aa58648d3aa3d8122a99e707b",
+        "saddle": "edd2220d13a9dce34fc7cef2c032114600edebd4d15944b87fbc655dd387176e",
+        "back": "2f6c9503829f1ef1f785689ed9db01df1b5985c2e2b1c293e6da8acd36dcc1b3"
+      }
+    },
+    "sanctum_pegasus": {
+      "sheet": "wings",
+      "cell": 2,
+      "kind": "mount",
+      "box": [
+        1041,
+        14,
+        480,
+        478
+      ],
+      "components": 1,
+      "world": [
+        -71,
+        85,
+        141,
+        145
+      ],
+      "size": 7,
+      "sha": "0f7602b99542fa2ebf844f43dbcb52fdfeb8415571e33b16b4d3f8755150782f",
+      "hashes": {
+        "front": "98e84cb33cfe4bd5c856a03c23cb34c7bbb6ef259e41c935bc66ec9d8dda44dc",
+        "saddle": "67e04fa214727088283aa3e06f80b95b18fdb50bd258ccaba5ecea3d2644f1f4",
+        "back": "e7fc1698715b24d138698b618da904d6ae2f67572cf9d5c90a2c7c3773b2cb89"
+      }
+    },
+    "undead_pegasus": {
+      "sheet": "wings",
+      "cell": 3,
+      "kind": "mount",
+      "box": [
+        17,
+        527,
+        480,
+        477
+      ],
+      "components": 1,
+      "world": [
+        -71,
+        85,
+        141,
+        145
+      ],
+      "size": 7,
+      "sha": "d39d2bbacb79fde7a7e77c0c74efd3f3515d5d3a2ec15585049d368da2a21199",
+      "hashes": {
+        "front": "68eea6ba14fa85fd9f897acec3e3ba4035ef61d8120afc825d3a27431474d3c5",
+        "saddle": "c2a738a0801f86be2e2d82fe2c2d0740c859d2cac3fdc40c55811a7e8a4fd5c1",
+        "back": "3706d2588f207b9c54b1f28c13c5ea62357287fd242bb7fd9367938cda7d5b04"
+      }
+    },
+    "bone_pegasus": {
+      "sheet": "wings",
+      "cell": 4,
+      "kind": "mount",
+      "box": [
+        532,
+        527,
+        476,
+        477
+      ],
+      "components": 1,
+      "world": [
+        -71,
+        85,
+        141,
+        145
+      ],
+      "size": 7,
+      "sha": "578c822b1347a2e22cb007b4e77933bb8fcd14e51b01ffaa6c35dd8212d5543f",
+      "hashes": {
+        "front": "a57d7d86fbb89981e814fca1361efb96a5617102e906c59b09bbe188fe114626",
+        "saddle": "9b28814d9012f14c0b5c5df13161aaa84cb09c9994f88e2d724fcf05b06b7505",
+        "back": "b214e16cfd2de65cfcd819e2119faf34a58652b2da03e3cc45889ddbb421bfca"
+      }
+    },
+    "tamed_gryphon": {
+      "sheet": "wings",
+      "cell": 5,
+      "kind": "mount",
+      "box": [
+        1040,
+        527,
+        479,
+        478
+      ],
+      "components": 1,
+      "world": [
+        -80,
+        104,
+        159,
+        164
+      ],
+      "size": 9,
+      "sha": "a2302d7d97a045eb6429b93ac71c5507c7fd6bfb727244715452cc86aa4206e7",
+      "hashes": {
+        "front": "da12a112a27f43d40f11e237312a09eed208a6bf76d2a29701e37fdd40f83e67",
+        "saddle": "cc8ade2d0826a08d233a34d1483e519459b7c8df278e042ff2f6eb763a28e77b",
+        "back": "e1e19f8864e730dd8c5368f5441522b9796852427432dfc6f96753ae98d3324b"
+      }
+    },
+    "sanctum_gryphon": {
+      "sheet": "griffins",
+      "cell": 0,
+      "kind": "mount",
+      "box": [
+        57,
+        11,
+        441,
+        486
+      ],
+      "components": 1,
+      "world": [
+        -80,
+        104,
+        159,
+        164
+      ],
+      "size": 9,
+      "sha": "2783a110ed5bcad6bed7e314f44280a1915cd20fcab43fa163affa840be9f958",
+      "hashes": {
+        "front": "4a3240bb1a7de41051fd604aa0a005137f393ac8b85882e17b6e17c4554953d6",
+        "saddle": "62771ccf9acf39e6ff50a5beb13deb53ca4534d90f023d27cbbc942749ae9eda",
+        "back": "8aedf8f0b4155019fd06cde2b468ff655e340e47dd32499abf3dbdbb2a09c945"
+      }
+    },
+    "undead_gryphon": {
+      "sheet": "griffins",
+      "cell": 1,
+      "kind": "mount",
+      "box": [
+        542,
+        11,
+        452,
+        487
+      ],
+      "components": 1,
+      "world": [
+        -80,
+        104,
+        159,
+        164
+      ],
+      "size": 9,
+      "sha": "f26ea6b647fb19bc7df5fb85a95f2a1a63738094d72c3956a16a5a0dbf2267aa",
+      "hashes": {
+        "front": "34e42cf866440addf93693138d4c50a2805a49476d7f3876024d0053aea37435",
+        "saddle": "052581423ba6f3e2a40e460e8c75e4b2b98bc65bb40f3ede2fc3aa26d03fafd8",
+        "back": "45043322f022354aa93734d76245ba1abebc99f5d4c54b08339d82191f5b8cad"
+      }
+    },
+    "dread_gryphon": {
+      "sheet": "griffins",
+      "cell": 2,
+      "kind": "mount",
+      "box": [
+        1031,
+        11,
+        447,
+        487
+      ],
+      "components": 1,
+      "world": [
+        -80,
+        104,
+        159,
+        164
+      ],
+      "size": 9,
+      "sha": "bf2d3412d49bdcc3fc9d5129db98c287a5ca6bbafe89e6eb3c5648059851b75e",
+      "hashes": {
+        "front": "0d906e2b45e21cd6d9a0df4a7480c63980cc0ca618259ca007c170840c4813fb",
+        "saddle": "9e1ab811f2f34ef08c9414a87cfe4bfbe7db2b872ddf344118a5c0d76a43e732",
+        "back": "651e4be4816baae489999b41346d9a8b7ec590ff01192f305489616242991ace"
+      }
+    },
+    "cave_bat": {
+      "sheet": "griffins",
+      "cell": 3,
+      "kind": "mount",
+      "box": [
+        40,
+        522,
+        470,
+        488
+      ],
+      "components": 1,
+      "world": [
+        -62,
+        68,
+        123,
+        121
+      ],
+      "size": 5,
+      "sha": "88147af8aa4025b05c3d9c5d66da0a5077e385a5e0bbf6af3bde9e013efe8e6c",
+      "hashes": {
+        "front": "65a9a919306fcff7f5cb41817da3122ac09b45c4fd96c2e89ec5007ca61ae63c",
+        "saddle": "9202669fc836c277d7e52300083fff37a79d2ce5c472414b5ee93038ff8286ad",
+        "back": "1bd101617ffb47204c2a812254db7290f4ee1c6081ae29e798667bd7bb5d1e9a"
+      }
+    },
+    "sky_hunter_bat": {
+      "sheet": "griffins",
+      "cell": 4,
+      "kind": "mount",
+      "box": [
+        530,
+        523,
+        464,
+        487
+      ],
+      "components": 1,
+      "world": [
+        -62,
+        68,
+        123,
+        121
+      ],
+      "size": 5,
+      "sha": "440a106639a244dc7362ed92553ff16597ec8afbba71f1d9bb8fb8f42790a4d6",
+      "hashes": {
+        "front": "de940a24b616f510bf419e564aca982615178e48a1866315fe1e454a76788451",
+        "saddle": "0e044acdd75014291b6f77dbcc700284190ff6288fd06a1d9a6bdc9287458bc2",
+        "back": "ca9b9cdd7ad614a38001ee60b00d816e794f9cfd36bc3ea7aaed973b153dd4f5"
+      }
+    },
+    "vampiric_bat_mount": {
+      "sheet": "griffins",
+      "cell": 5,
+      "kind": "mount",
+      "box": [
+        1020,
+        522,
+        475,
+        488
+      ],
+      "components": 1,
+      "world": [
+        -62,
+        68,
+        123,
+        121
+      ],
+      "size": 5,
+      "sha": "267b2319dcb6dce245b58834018df42beb796647a5cc1703bd1000e2267465aa",
+      "hashes": {
+        "front": "63d49a88932ce93916479ac3cdf3145264c5127d7c8bb20655ae479dec7f785d",
+        "saddle": "1ff7701f82ac2c25e3358d90c65f3161a31278bfb8a23c2371a299c4bfb71a51",
+        "back": "70aec560d5c98c97b488ed360aa467f8d9b6f4ce873868225d630989e9e352ff"
+      }
+    },
+    "desert_eagle": {
+      "sheet": "raptors",
+      "cell": 0,
+      "kind": "mount",
+      "box": [
+        13,
+        7,
+        472,
+        485
+      ],
+      "components": 1,
+      "world": [
+        -71,
+        85,
+        141,
+        145
+      ],
+      "size": 7,
+      "sha": "4f0320f8b058d058cc196563732e7ec1a5fcd6ced4fe7cc5f6847072fe7feae8",
+      "hashes": {
+        "front": "e1ed9a408977ca064514b31a26e52fa8c69b5e316c5c0bfead87a9a0b842a308",
+        "saddle": "86701a677fe1869f7f27c56d54db922431dd59d7d31566bd0021ed9aa86ff28e",
+        "back": "7dbc275ea4da37f8ef2951edcb6c1ef57968fd700558f88e7aba29aeae31ba31"
+      }
+    },
+    "tamed_eagle": {
+      "sheet": "raptors",
+      "cell": 1,
+      "kind": "mount",
+      "box": [
+        504,
+        6,
+        484,
+        485
+      ],
+      "components": 1,
+      "world": [
+        -71,
+        85,
+        141,
+        145
+      ],
+      "size": 7,
+      "sha": "939a84682ac456810abceb286341d78d09c834b7b6adc4997c4e80dd4858ab75",
+      "hashes": {
+        "front": "b36ceee2b500aa44430822149b67404e40aaf129c07952d6fbeff49ab8b00e78",
+        "saddle": "a489a543af8190fd1f124a2f6fe443f90a3919600c3a99a84a0c448b2867dda1",
+        "back": "67f3cb782d37f30c23c28b729fb9cf18f198aba2e902bfdc3820aecc4b6d7875"
+      }
+    },
+    "frost_eagle_mount": {
+      "sheet": "raptors",
+      "cell": 2,
+      "kind": "mount",
+      "box": [
+        997,
+        6,
+        503,
+        486
+      ],
+      "components": 1,
+      "world": [
+        -71,
+        85,
+        141,
+        145
+      ],
+      "size": 7,
+      "sha": "89289fdff51358d72ab7c4aceca5ff497bcb3c7804271e52a070be861092eb7d",
+      "hashes": {
+        "front": "3ea6e627408f6af9e4f0671a9eea93da805fb2fe1829bb3f150dbf400ea09084",
+        "saddle": "f7611f6e4bc671b6b63e8de6eae281094231e20eab53e4159579b6ea3d0d04f4",
+        "back": "54178e3f5b74f6485bb49e2922fe0c7f16a715d41d5b0e432659a2cc024be5a0"
+      }
+    },
+    "golden_eagle": {
+      "sheet": "raptors",
+      "cell": 3,
+      "kind": "mount",
+      "box": [
+        7,
+        516,
+        483,
+        488
+      ],
+      "components": 1,
+      "world": [
+        -71,
+        85,
+        141,
+        145
+      ],
+      "size": 7,
+      "sha": "6d64d26981914f1211cd7945ae85152c05cc67cb3642e0808d5edb09181577b8",
+      "hashes": {
+        "front": "84795f1fdc1029af9fce2e298e65663d43af91334d5ed15ec611e668fcc5ac70",
+        "saddle": "08263d966ef585b0d50af1e86a0986ef1aeb18e2cdec16393191a8800a941787",
+        "back": "a3971575cf813ebda1489fbee72ea5ae6a360d03f33fed3a4060c0d070720bd4"
+      }
+    },
+    "undead_eagle": {
+      "sheet": "raptors",
+      "cell": 4,
+      "kind": "mount",
+      "box": [
+        499,
+        516,
+        497,
+        489
+      ],
+      "components": 1,
+      "world": [
+        -71,
+        85,
+        141,
+        145
+      ],
+      "size": 7,
+      "sha": "9d32870a4caf1c0720576ac75fca86690296383dee6ebc8639ecfb8ea4027835",
+      "hashes": {
+        "front": "2bb347421ea3c41e7e2dc4d187d0ebc7e293e97b11b089188ce45061ce240efe",
+        "saddle": "4398f45237e8122a4e34b295adc51ffd8a6837466ba2bdb4d0c0cf34353b5b7e",
+        "back": "32ae0e31794f7c5142672cc8a8f9315a3200d2ab1b13cff4f3a8c9a3b2aaca9a"
+      }
+    },
+    "bone_eagle": {
+      "sheet": "raptors",
+      "cell": 5,
+      "kind": "mount",
+      "box": [
+        1006,
+        517,
+        482,
+        490
+      ],
+      "components": 1,
+      "world": [
+        -71,
+        85,
+        141,
+        145
+      ],
+      "size": 7,
+      "sha": "81bfecbe7cbb60e4de2b23cd1e1dac7f2cde535a9fecf004a1840902b055779d",
+      "hashes": {
+        "front": "262ad73bcf3320dc37fb810a7f48565ef99f40e93f7955ea503d336056ea8f8a",
+        "saddle": "be02bdb36ffde8680f146fe8e068e185b726a3641aebd14da698b179acc5c2c5",
+        "back": "1b73c89c6cbfb816b555d7ff4f3fe42c2975f5ead25d998fc26f8cafbbcde071"
+      }
+    },
+    "wyvern_young": {
+      "sheet": "dragons",
+      "cell": 0,
+      "kind": "mount",
+      "box": [
+        53,
+        11,
+        428,
+        474
+      ],
+      "components": 1,
+      "world": [
+        -71,
+        85,
+        141,
+        145
+      ],
+      "size": 7,
+      "sha": "43b1fcc360a2d5f5e7420799a0b095220a43ffa8e29f7a4babc3d993ed4476e7",
+      "hashes": {
+        "front": "d60df64842d4f94dc8776225a934ae992b998b6b7b2d468f1933f884c312256b",
+        "saddle": "f8ced0d0a97ed1270ce71465b1471bec5050981cfe199eb7b9367767ba26eeb9",
+        "back": "52259c74428cdca4952400b0f5eef918b2aec005096b22d45d8e08d9a31b1579"
+      }
+    },
+    "undead_wyvern_young": {
+      "sheet": "dragons",
+      "cell": 1,
+      "kind": "mount",
+      "box": [
+        546,
+        15,
+        422,
+        470
+      ],
+      "components": 1,
+      "world": [
+        -71,
+        85,
+        141,
+        145
+      ],
+      "size": 7,
+      "sha": "245964ae395d0f951d0f831827d757f1ba182c20ee0d28772a39f2f7b97b5af1",
+      "hashes": {
+        "front": "e9ce197640b20d3bd8135460fb49317c1e03b5bc7e0b61aeef4c9da42d2606af",
+        "saddle": "838599a31771c83e59fa6bdcce7788113195084cdc7794cefcbbb3679e37edbf",
+        "back": "990fe7631707b4b14f84ecc350bcf0cdf510bd7c2635747f64317267ba879834"
+      }
+    },
+    "undead_wyvern": {
+      "sheet": "dragons",
+      "cell": 2,
+      "kind": "mount",
+      "box": [
+        1050,
+        8,
+        444,
+        480
+      ],
+      "components": 1,
+      "world": [
+        -80,
+        104,
+        159,
+        164
+      ],
+      "size": 9,
+      "sha": "7569ddc02653ff5bb65cc202b88e8005f1310b7dbe4354370131d8f67a1075f4",
+      "hashes": {
+        "front": "43e3b36baf1f3e2f8f344daf1ce1306afa1c070ff6f001dbf450de4883baf7af",
+        "saddle": "c279643f42b96468937a535a77f3e24c666d72dd48d5fd9065e577373581a89c",
+        "back": "59a1c494b7456da586ab54cd71eec8e7ddd6d82ab2c52759f5c0509ae28def30"
+      }
+    },
+    "nether_bone_wyvern": {
+      "sheet": "dragons",
+      "cell": 3,
+      "kind": "mount",
+      "box": [
+        46,
+        524,
+        426,
+        479
+      ],
+      "components": 1,
+      "world": [
+        -80,
+        104,
+        159,
+        164
+      ],
+      "size": 9,
+      "sha": "a51421830b5476243a677c76afd1c113c23fcf72b221b8373f5cc0b294ee113e",
+      "hashes": {
+        "front": "a9c07f6fd05177a463e89e25ef47c9142f49597bd727473217e886458d5d489c",
+        "saddle": "5c019bad002cfb7624467edf131146ee567ea0e32c9c58968a01f2fe33ae7ed7",
+        "back": "5005b5e2a445cd8b0a1df9210f919866d667800c38ac14237fa23acab099bbf2"
+      }
+    },
+    "bone_dragon": {
+      "sheet": "dragons",
+      "cell": 4,
+      "kind": "mount",
+      "box": [
+        529,
+        495,
+        458,
+        510
+      ],
+      "components": 1,
+      "world": [
+        -85,
+        107,
+        169,
+        167
+      ],
+      "size": 11,
+      "sha": "33f56af338d6d0d186ccbb39ec342a1a9e85bb0767fd329337b54c279d09685f",
+      "hashes": {
+        "front": "183bde8b25f65d0d7f02c7737591302772ea74cd609bc5295b16f1dc03f8cf32",
+        "saddle": "2b77c1ff5196390ce47e9ed2fa4bdf586344df997637e08d7851aad9aa537403",
+        "back": "4641643d2c1fa1dec25ae91652ba04954718674f612c394f0d3c3a089d6d4832"
+      }
+    },
+    "ash_vulture": {
+      "sheet": "dragons",
+      "cell": 5,
+      "kind": "mount",
+      "box": [
+        1049,
+        518,
+        449,
+        487
+      ],
+      "components": 1,
+      "world": [
+        -60,
+        70,
+        120,
+        123
+      ],
+      "size": 5,
+      "sha": "c9fb991f382028a58e81108c5abaaabc7f0f47f8fa1209dfb25f16bce2ce434d",
+      "hashes": {
+        "front": "9b5ff85951b662a7189aaf9df3761c3a8bbf8ca83bc3766af1446d3eb0f96606",
+        "saddle": "bb680e4f976a9723cc305da00b5d368d69fcc8470bf63901e8074ef496310760",
+        "back": "0377cc99f3931d230cc7b4d9286a1b195cc70f825ec4bf0c74b24cbd9b8fea30"
+      }
+    },
+    "carrion_vulture": {
+      "sheet": "spiders",
+      "cell": 0,
+      "kind": "mount",
+      "box": [
+        14,
+        8,
+        481,
+        473
+      ],
+      "components": 1,
+      "world": [
+        -60,
+        70,
+        120,
+        123
+      ],
+      "size": 5,
+      "sha": "9695411d6e81b0b31f76ed248d4584d42ea659eb6627cce4f9e83575fa828f12",
+      "hashes": {
+        "front": "e3eb4d105b8f78a706a235df31a0f3bc8a17cb2dd5c06661955a4d1d6ffefaee",
+        "saddle": "7a10d7e4cbe424e1fb2956a293b076fe491f12b1fca9111bb7106969fb6dc360",
+        "back": "0ba32ad0299f62165f79d40131832cd8c95e50da5ebce66e0e31d185f60e6b2d"
+      }
+    },
+    "giant_spider": {
+      "sheet": "spiders",
+      "cell": 1,
+      "kind": "mount",
+      "box": [
+        530,
+        31,
+        466,
+        449
+      ],
+      "components": 1,
+      "world": [
+        -75,
+        71,
+        150,
+        131
+      ],
+      "size": 7,
+      "sha": "51829099c2a4f0e35a245f52ec1f5dcd49f35ddba1bb3669b153f60589b50737",
+      "hashes": {
+        "front": "a6fb47ae7dd658d51f1db2a9add1b096d58cf204272fb0593e672da9e89baf73",
+        "saddle": "ccd6aa967997afe2e64d32b678057878a6344a47153bc60e0837c3dafce1f98d",
+        "back": "973d929c54a28728f3c1df05f35df6ac5c6243dea80d7540b03d3d43b58bed18"
+      }
+    },
+    "undead_giant_spider": {
+      "sheet": "spiders",
+      "cell": 2,
+      "kind": "mount",
+      "box": [
+        1038,
+        31,
+        482,
+        445
+      ],
+      "components": 1,
+      "world": [
+        -75,
+        71,
+        150,
+        131
+      ],
+      "size": 7,
+      "sha": "530bffb413e965eebaade5d3508634b0a546ceaf3813b52f1f6ac6f1f5a623d6",
+      "hashes": {
+        "front": "88d507e7c3b46362bb392bf25c860af585250a32e2c74138bdb2c94fb4f32a33",
+        "saddle": "cec92ef4d68c353c82d4d9fb86e2ccb9e2ac609c476fdad8035d25c613cdf00b",
+        "back": "cb674a8377babb5ddc511c25fb36d6c67f827ec3b5e4951012f41d08cbb4488b"
+      }
+    },
+    "wild_giant_spider": {
+      "sheet": "spiders",
+      "cell": 3,
+      "kind": "beast",
+      "box": [
+        15,
+        538,
+        482,
+        453
+      ],
+      "components": 1,
+      "world": [
+        -77,
+        75,
+        154,
+        134
+      ],
+      "size": null,
+      "sha": "ed63eb5e3783c1a61d71c6be209d38e31434614ec76cb600130706f0711a2ea2",
+      "hashes": {
+        "body": "ed63eb5e3783c1a61d71c6be209d38e31434614ec76cb600130706f0711a2ea2"
+      }
+    },
+    "fh_temporary_bat": {
+      "sheet": "spiders",
+      "cell": 4,
+      "kind": "beast",
+      "box": [
+        533,
+        522,
+        457,
+        469
+      ],
+      "components": 1,
+      "world": [
+        -57,
+        50,
+        114,
+        109
+      ],
+      "size": null,
+      "sha": "4dec274750bcdf167301fc930a7cf272ccfac6186567167ad256eae34f86480b",
+      "hashes": {
+        "body": "4dec274750bcdf167301fc930a7cf272ccfac6186567167ad256eae34f86480b"
+      }
+    },
+    "bp_flamewing_wyvern_boss_p2": {
+      "sheet": "spiders",
+      "cell": 5,
+      "kind": "beast",
+      "box": [
+        1031,
+        519,
+        493,
+        474
+      ],
+      "components": 1,
+      "world": [
+        -83,
+        106,
+        165,
+        165
+      ],
+      "size": null,
+      "sha": "8d974940ba427b2ffb10f7ad4781a07cadb00684f812458e5ea424c67025b2a3",
+      "hashes": {
+        "body": "8d974940ba427b2ffb10f7ad4781a07cadb00684f812458e5ea424c67025b2a3"
+      }
+    },
+    "wild_wyvern_young": {
+      "sheet": "wild",
+      "cell": 0,
+      "kind": "beast",
+      "box": [
+        17,
+        28,
+        432,
+        462
+      ],
+      "components": 1,
+      "world": [
+        -70,
+        79,
+        139,
+        138
+      ],
+      "size": null,
+      "sha": "bb36bc91826e98c5184bb7cc3d321e09c0d827f4716b7a0aaaffa9c70c495541",
+      "hashes": {
+        "body": "bb36bc91826e98c5184bb7cc3d321e09c0d827f4716b7a0aaaffa9c70c495541"
+      }
+    },
+    "wild_wyvern": {
+      "sheet": "wild",
+      "cell": 1,
+      "kind": "beast",
+      "box": [
+        493,
+        10,
+        490,
+        500
+      ],
+      "components": 1,
+      "world": [
+        -79,
+        99,
+        157,
+        158
+      ],
+      "size": null,
+      "sha": "58e4f49a09e2b1b78b6af5f5e98cccf8101fd73fd8d15db207c476bd0ce91cd6",
+      "hashes": {
+        "body": "58e4f49a09e2b1b78b6af5f5e98cccf8101fd73fd8d15db207c476bd0ce91cd6"
+      }
+    },
+    "bp_flamewing_wyvern_boss": {
+      "sheet": "wild",
+      "cell": 2,
+      "kind": "beast",
+      "box": [
+        1009,
+        3,
+        488,
+        504
+      ],
+      "components": 1,
+      "world": [
+        -83,
+        106,
+        165,
+        165
+      ],
+      "size": null,
+      "sha": "551fba46712f732c88b16a3bad1ca701d79565319786ea06662a6f9867edadf3",
+      "hashes": {
+        "body": "551fba46712f732c88b16a3bad1ca701d79565319786ea06662a6f9867edadf3"
+      }
+    },
+    "wild_gryphon": {
+      "sheet": "wild",
+      "cell": 3,
+      "kind": "beast",
+      "box": [
+        18,
+        502,
+        474,
+        506
+      ],
+      "components": 1,
+      "world": [
+        -78,
+        92,
+        156,
+        151
+      ],
+      "size": null,
+      "sha": "9163b5d7aec4a5d5b7ac62e45489bb56fcdc2a9c2cce90d0e612883f213ff5d5",
+      "hashes": {
+        "body": "9163b5d7aec4a5d5b7ac62e45489bb56fcdc2a9c2cce90d0e612883f213ff5d5"
+      }
+    },
+    "wild_eagle": {
+      "sheet": "wild",
+      "cell": 4,
+      "kind": "beast",
+      "box": [
+        531,
+        509,
+        467,
+        485
+      ],
+      "components": 1,
+      "world": [
+        -69,
+        74,
+        138,
+        133
+      ],
+      "size": null,
+      "sha": "4531f5f98da49df20e4a6b261ec2b4bf7790ff1f8e852aed687cd0a946daa482",
+      "hashes": {
+        "body": "4531f5f98da49df20e4a6b261ec2b4bf7790ff1f8e852aed687cd0a946daa482"
+      }
+    },
+    "frost_eagle": {
+      "sheet": "wild",
+      "cell": 5,
+      "kind": "beast",
+      "box": [
+        1039,
+        506,
+        477,
+        488
+      ],
+      "components": 1,
+      "world": [
+        -71,
+        77,
+        141,
+        136
+      ],
+      "size": null,
+      "sha": "e0f59efcd3933571e219367445be9b9b29c07666f365496248701949b9c8f9e7",
+      "hashes": {
+        "body": "e0f59efcd3933571e219367445be9b9b29c07666f365496248701949b9c8f9e7"
+      }
+    },
+    "bp_ash_vulture": {
+      "sheet": "swarm",
+      "cell": 0,
+      "kind": "beast",
+      "box": [
+        26,
+        9,
+        449,
+        480
+      ],
+      "components": 1,
+      "world": [
+        -61,
+        67,
+        122,
+        126
+      ],
+      "size": null,
+      "sha": "6c66c1d53213188d8d7f5de95e3e7183e8d994fe3b0f5c33406bee394c78c922",
+      "hashes": {
+        "body": "6c66c1d53213188d8d7f5de95e3e7183e8d994fe3b0f5c33406bee394c78c922"
+      }
+    },
+    "vampiric_bat": {
+      "sheet": "swarm",
+      "cell": 1,
+      "kind": "beast",
+      "box": [
+        511,
+        6,
+        469,
+        494
+      ],
+      "components": 1,
+      "world": [
+        -61,
+        57,
+        121,
+        116
+      ],
+      "size": null,
+      "sha": "a0a04a0a5331d823f42d933a38c32a2fbb8e8bb3e9d731f2a8e896c40bebf6cd",
+      "hashes": {
+        "body": "a0a04a0a5331d823f42d933a38c32a2fbb8e8bb3e9d731f2a8e896c40bebf6cd"
+      }
+    },
+    "bp_gargoyle": {
+      "sheet": "swarm",
+      "cell": 2,
+      "kind": "beast",
+      "box": [
+        1028,
+        2,
+        480,
+        491
+      ],
+      "components": 1,
+      "world": [
+        -63,
+        76,
+        126,
+        135
+      ],
+      "size": null,
+      "sha": "bb4e8e6b16d7b5998059d70788eadf7189769990578e6460982726e40fcddd4b",
+      "hashes": {
+        "body": "bb4e8e6b16d7b5998059d70788eadf7189769990578e6460982726e40fcddd4b"
+      }
+    },
+    "pale_barrow_crows": {
+      "sheet": "swarm",
+      "cell": 3,
+      "kind": "beast",
+      "box": [
+        11,
+        520,
+        466,
+        488
+      ],
+      "components": 1,
+      "world": [
+        -60,
+        42,
+        119,
+        101
+      ],
+      "size": null,
+      "sha": "e03c4b6d229eaf906e83720b8f22a786b32019cfb2459685c3a765ecfc098594",
+      "hashes": {
+        "body": "e03c4b6d229eaf906e83720b8f22a786b32019cfb2459685c3a765ecfc098594"
+      }
+    },
+    "rf_draugr_frost_raven": {
+      "sheet": "swarm",
+      "cell": 4,
+      "kind": "beast",
+      "box": [
+        516,
+        513,
+        451,
+        495
+      ],
+      "components": 1,
+      "world": [
+        -55,
+        52,
+        110,
+        111
+      ],
+      "size": null,
+      "sha": "a705a0e8af6004e6fb2ffc79f011b52df49c7daf40b2d4c2feb3295a71d6af82",
+      "hashes": {
+        "body": "a705a0e8af6004e6fb2ffc79f011b52df49c7daf40b2d4c2feb3295a71d6af82"
+      }
+    },
+    "undead_spider": {
+      "sheet": "swarm",
+      "cell": 5,
+      "kind": "beast",
+      "box": [
+        1024,
+        513,
+        503,
+        505
+      ],
+      "components": 1,
+      "world": [
+        -77,
+        75,
+        154,
+        134
+      ],
+      "size": null,
+      "sha": "4934f24e3d9c547c73de63bb087f9fac994b8e0bebaac47f9459deef31f6d591",
+      "hashes": {
+        "body": "4934f24e3d9c547c73de63bb087f9fac994b8e0bebaac47f9459deef31f6d591"
+      }
+    }
+  },
+  "roster": {
+    "noble_pegasus_scout": {
+      "role": "noble_pegasus_scout",
+      "kind": "rider",
+      "mount": "pegasus"
+    },
+    "noble_pegasus_knight": {
+      "role": "noble_pegasus_knight",
+      "kind": "rider",
+      "mount": "royal_pegasus"
+    },
+    "noble_gryphon_knight": {
+      "role": "noble_gryphon_knight",
+      "kind": "rider",
+      "mount": "royal_gryphon"
+    },
+    "goblin_bat_rider": {
+      "role": "goblin_bat_rider",
+      "kind": "rider",
+      "mount": "cave_bat"
+    },
+    "goblin_sky_hunter": {
+      "role": "goblin_sky_hunter",
+      "kind": "rider",
+      "mount": "sky_hunter_bat"
+    },
+    "orc_sky_raider": {
+      "role": "orc_sky_raider",
+      "kind": "rider",
+      "mount": "wyvern_young"
+    },
+    "orc_wyvern_rider": {
+      "role": "orc_wyvern_rider",
+      "kind": "rider",
+      "mount": "wyvern_tamed"
+    },
+    "southern_eagle_archer": {
+      "role": "southern_eagle_archer",
+      "kind": "foot",
+      "mount": null
+    },
+    "goblin_infantry_sapper": {
+      "role": "goblin_infantry_sapper",
+      "kind": "foot",
+      "mount": null
+    },
+    "orc_shaman": {
+      "role": "orc_shaman",
+      "kind": "foot",
+      "mount": null
+    },
+    "noble_citadel_marshal_boss": {
+      "role": "noble_citadel_marshal_boss",
+      "kind": "foot",
+      "mount": null
+    },
+    "noble_aerie_commander_boss": {
+      "role": "noble_aerie_commander_boss",
+      "kind": "foot",
+      "mount": null
+    },
+    "southern_vizier_general_boss": {
+      "role": "southern_vizier_general_boss",
+      "kind": "foot",
+      "mount": null
+    },
+    "southern_golden_eagle_captain_boss": {
+      "role": "southern_golden_eagle_captain_boss",
+      "kind": "foot",
+      "mount": null
+    },
+    "goblin_king_boss": {
+      "role": "goblin_king_boss",
+      "kind": "foot",
+      "mount": null
+    },
+    "goblin_arch_shaman_boss": {
+      "role": "goblin_arch_shaman_boss",
+      "kind": "foot",
+      "mount": null
+    },
+    "goblin_marshal_boss": {
+      "role": "goblin_marshal_boss",
+      "kind": "foot",
+      "mount": null
+    },
+    "wild_giant_spider": {
+      "role": "wild_giant_spider",
+      "kind": "beast",
+      "mount": null
+    },
+    "wild_wyvern_young": {
+      "role": "wild_wyvern_young",
+      "kind": "beast",
+      "mount": null
+    },
+    "wild_wyvern": {
+      "role": "wild_wyvern",
+      "kind": "beast",
+      "mount": null
+    },
+    "bp_flamewing_wyvern_boss": {
+      "role": "bp_flamewing_wyvern_boss",
+      "kind": "beast",
+      "mount": null
+    },
+    "wild_gryphon": {
+      "role": "wild_gryphon",
+      "kind": "beast",
+      "mount": null
+    },
+    "wild_eagle": {
+      "role": "wild_eagle",
+      "kind": "beast",
+      "mount": null
+    },
+    "frost_eagle": {
+      "role": "frost_eagle",
+      "kind": "beast",
+      "mount": null
+    },
+    "bp_ash_vulture": {
+      "role": "bp_ash_vulture",
+      "kind": "beast",
+      "mount": null
+    },
+    "vampiric_bat": {
+      "role": "vampiric_bat",
+      "kind": "beast",
+      "mount": null
+    },
+    "bp_gargoyle": {
+      "role": "bp_gargoyle",
+      "kind": "beast",
+      "mount": null
+    },
+    "pale_barrow_crows": {
+      "role": "pale_barrow_crows",
+      "kind": "beast",
+      "mount": null
+    },
+    "rf_draugr_frost_raven": {
+      "role": "rf_draugr_frost_raven",
+      "kind": "beast",
+      "mount": null
+    },
+    "fh_temporary_bat": {
+      "role": "fh_temporary_bat",
+      "kind": "beast",
+      "mount": null
+    },
+    "pale_siege_rf_man_at_arms": {
+      "role": "pale_siege_rf_man_at_arms",
+      "kind": "foot",
+      "mount": null
+    },
+    "goblin_bat_tamer": {
+      "role": "goblin_bat_tamer",
+      "kind": "hire",
+      "mount": null
+    },
+    "goblin_poisoner": {
+      "role": "goblin_poisoner",
+      "kind": "hire",
+      "mount": null
+    },
+    "goblin_beast_scout": {
+      "role": "goblin_beast_scout",
+      "kind": "hire",
+      "mount": null
+    },
+    "guard_noble_citadel_marshal_boss": {
+      "role": "noble_citadel_marshal_boss",
+      "kind": "guard",
+      "mount": "royal_gryphon"
+    },
+    "guard_noble_aerie_commander_boss": {
+      "role": "noble_aerie_commander_boss",
+      "kind": "guard",
+      "mount": "royal_pegasus"
+    },
+    "guard_southern_vizier_general_boss": {
+      "role": "southern_vizier_general_boss",
+      "kind": "guard",
+      "mount": "serpent_mount"
+    },
+    "guard_southern_golden_eagle_captain_boss": {
+      "role": "southern_golden_eagle_captain_boss",
+      "kind": "guard",
+      "mount": "golden_eagle"
+    },
+    "guard_goblin_king_boss": {
+      "role": "goblin_king_boss",
+      "kind": "guard",
+      "mount": "giant_spider"
+    },
+    "guard_goblin_arch_shaman_boss": {
+      "role": "goblin_arch_shaman_boss",
+      "kind": "guard",
+      "mount": "sky_hunter_bat"
+    },
+    "guard_goblin_marshal_boss": {
+      "role": "goblin_marshal_boss",
+      "kind": "guard",
+      "mount": "frenzied_direwolf"
+    },
+    "guard_grandmaster": {
+      "role": "grandmaster",
+      "kind": "guard",
+      "mount": "sanctum_gryphon"
+    },
+    "guard_cardinal": {
+      "role": "cardinal",
+      "kind": "guard",
+      "mount": null
+    },
+    "guard_witch_master": {
+      "role": "witch_master",
+      "kind": "guard",
+      "mount": null
+    },
+    "guard_noble_citadel_marshal_boss_backup": {
+      "role": "noble_citadel_marshal_boss",
+      "kind": "guard",
+      "mount": "knight_warhorse"
+    },
+    "guard_southern_vizier_general_boss_backup": {
+      "role": "southern_vizier_general_boss",
+      "kind": "guard",
+      "mount": "war_camel"
+    },
+    "guard_goblin_arch_shaman_boss_backup": {
+      "role": "goblin_arch_shaman_boss",
+      "kind": "guard",
+      "mount": "venomfang_spider"
+    },
+    "guard_grandmaster_backup": {
+      "role": "grandmaster",
+      "kind": "guard",
+      "mount": "unicorn"
+    },
+    "pale_mounted_bounty_hunter_ranged_golden_eagle": {
+      "role": "bounty_hunter_ranged",
+      "kind": "mounted",
+      "mount": "golden_eagle"
+    },
+    "pale_mounted_bounty_hunter_ranged_tamed_eagle": {
+      "role": "bounty_hunter_ranged",
+      "kind": "mounted",
+      "mount": "tamed_eagle"
+    },
+    "pale_mounted_desert_stalker_desert_eagle": {
+      "role": "desert_stalker",
+      "kind": "mounted",
+      "mount": "desert_eagle"
+    },
+    "pale_mounted_desert_stalker_golden_eagle": {
+      "role": "desert_stalker",
+      "kind": "mounted",
+      "mount": "golden_eagle"
+    },
+    "pale_mounted_goblin_shaman_cave_bat": {
+      "role": "goblin_shaman",
+      "kind": "mounted",
+      "mount": "cave_bat"
+    },
+    "pale_mounted_goblin_shaman_sky_hunter_bat": {
+      "role": "goblin_shaman",
+      "kind": "mounted",
+      "mount": "sky_hunter_bat"
+    },
+    "pale_mounted_knight_royal_gryphon": {
+      "role": "knight",
+      "kind": "mounted",
+      "mount": "royal_gryphon"
+    },
+    "pale_mounted_knight_tamed_gryphon": {
+      "role": "knight",
+      "kind": "mounted",
+      "mount": "tamed_gryphon"
+    },
+    "pale_mounted_master_archer_golden_eagle": {
+      "role": "master_archer",
+      "kind": "mounted",
+      "mount": "golden_eagle"
+    },
+    "pale_mounted_master_archer_tamed_eagle": {
+      "role": "master_archer",
+      "kind": "mounted",
+      "mount": "tamed_eagle"
+    },
+    "pale_mounted_nomad_archer_desert_eagle": {
+      "role": "nomad_archer",
+      "kind": "mounted",
+      "mount": "desert_eagle"
+    },
+    "pale_mounted_nomad_archer_golden_eagle": {
+      "role": "nomad_archer",
+      "kind": "mounted",
+      "mount": "golden_eagle"
+    },
+    "pale_mounted_pale_crusader_oathbringer_sanctum_pegasus": {
+      "role": "pale_crusader_oathbringer",
+      "kind": "mounted",
+      "mount": "sanctum_pegasus"
+    },
+    "pale_mounted_pale_crusader_paladin_exemplar_sanctum_pegasus": {
+      "role": "pale_crusader_paladin_exemplar",
+      "kind": "mounted",
+      "mount": "sanctum_pegasus"
+    },
+    "pale_mounted_pale_crusader_paladin_sanctum_pegasus": {
+      "role": "pale_crusader_paladin",
+      "kind": "mounted",
+      "mount": "sanctum_pegasus"
+    },
+    "pale_mounted_rf_draugr_hero_bone_eagle": {
+      "role": "rf_draugr_hero",
+      "kind": "mounted",
+      "mount": "bone_eagle"
+    },
+    "pale_mounted_rf_draugr_hero_dread_gryphon": {
+      "role": "rf_draugr_hero",
+      "kind": "mounted",
+      "mount": "dread_gryphon"
+    },
+    "pale_mounted_rf_draugr_hero_undead_gryphon": {
+      "role": "rf_draugr_hero",
+      "kind": "mounted",
+      "mount": "undead_gryphon"
+    },
+    "pale_mounted_rf_draugr_huskarl_bone_eagle": {
+      "role": "rf_draugr_huskarl",
+      "kind": "mounted",
+      "mount": "bone_eagle"
+    },
+    "pale_mounted_rf_draugr_huskarl_undead_gryphon": {
+      "role": "rf_draugr_huskarl",
+      "kind": "mounted",
+      "mount": "undead_gryphon"
+    },
+    "pale_mounted_rf_draugr_shaman_bone_eagle": {
+      "role": "rf_draugr_shaman",
+      "kind": "mounted",
+      "mount": "bone_eagle"
+    },
+    "pale_mounted_rf_draugr_shaman_undead_eagle": {
+      "role": "rf_draugr_shaman",
+      "kind": "mounted",
+      "mount": "undead_eagle"
+    },
+    "pale_mounted_rf_fencer_pegasus": {
+      "role": "rf_fencer",
+      "kind": "mounted",
+      "mount": "pegasus"
+    },
+    "pale_mounted_rf_knight_anointed_royal_gryphon": {
+      "role": "rf_knight_anointed",
+      "kind": "mounted",
+      "mount": "royal_gryphon"
+    },
+    "pale_mounted_rf_knight_anointed_tamed_gryphon": {
+      "role": "rf_knight_anointed",
+      "kind": "mounted",
+      "mount": "tamed_gryphon"
+    },
+    "pale_mounted_rf_marshal_royal_pegasus": {
+      "role": "rf_marshal",
+      "kind": "mounted",
+      "mount": "royal_pegasus"
+    },
+    "pale_mounted_rf_marshal_tamed_gryphon": {
+      "role": "rf_marshal",
+      "kind": "mounted",
+      "mount": "tamed_gryphon"
+    },
+    "pale_mounted_rf_skeleton_centurion_bone_pegasus": {
+      "role": "rf_skeleton_centurion",
+      "kind": "mounted",
+      "mount": "bone_pegasus"
+    },
+    "pale_mounted_rf_skeleton_centurion_undead_pegasus": {
+      "role": "rf_skeleton_centurion",
+      "kind": "mounted",
+      "mount": "undead_pegasus"
+    },
+    "pale_mounted_rf_skeleton_legatus_bone_pegasus": {
+      "role": "rf_skeleton_legatus",
+      "kind": "mounted",
+      "mount": "bone_pegasus"
+    },
+    "pale_mounted_rf_skeleton_legatus_dread_gryphon": {
+      "role": "rf_skeleton_legatus",
+      "kind": "mounted",
+      "mount": "dread_gryphon"
+    },
+    "pale_mounted_rf_skeleton_legatus_undead_gryphon": {
+      "role": "rf_skeleton_legatus",
+      "kind": "mounted",
+      "mount": "undead_gryphon"
+    },
+    "pale_mounted_rf_squire_pegasus": {
+      "role": "rf_squire",
+      "kind": "mounted",
+      "mount": "pegasus"
+    },
+    "pale_mounted_rf_squire_royal_pegasus": {
+      "role": "rf_squire",
+      "kind": "mounted",
+      "mount": "royal_pegasus"
+    },
+    "pale_mounted_rf_zombie_hero_undead_wyvern": {
+      "role": "rf_zombie_hero",
+      "kind": "mounted",
+      "mount": "undead_wyvern"
+    },
+    "pale_mounted_rr_nomad_desert_hawk_desert_eagle": {
+      "role": "rr_nomad_desert_hawk",
+      "kind": "mounted",
+      "mount": "desert_eagle"
+    },
+    "pale_mounted_rr_nomad_desert_hawk_golden_eagle": {
+      "role": "rr_nomad_desert_hawk",
+      "kind": "mounted",
+      "mount": "golden_eagle"
+    },
+    "pale_mounted_rr_nomad_sand_stalker_carrion_vulture": {
+      "role": "rr_nomad_sand_stalker",
+      "kind": "mounted",
+      "mount": "carrion_vulture"
+    },
+    "pale_mounted_rr_nomad_sand_stalker_desert_eagle": {
+      "role": "rr_nomad_sand_stalker",
+      "kind": "mounted",
+      "mount": "desert_eagle"
+    },
+    "pale_mounted_rr_nomad_sand_stalker_golden_eagle": {
+      "role": "rr_nomad_sand_stalker",
+      "kind": "mounted",
+      "mount": "golden_eagle"
+    },
+    "pale_mounted_rr_skeleton_archer_ash_vulture": {
+      "role": "rr_skeleton_archer",
+      "kind": "mounted",
+      "mount": "ash_vulture"
+    },
+    "pale_mounted_rr_skeleton_archer_bone_eagle": {
+      "role": "rr_skeleton_archer",
+      "kind": "mounted",
+      "mount": "bone_eagle"
+    },
+    "pale_mounted_rr_skeleton_archer_undead_eagle": {
+      "role": "rr_skeleton_archer",
+      "kind": "mounted",
+      "mount": "undead_eagle"
+    },
+    "pale_mounted_rr_skeleton_ash_ash_vulture": {
+      "role": "rr_skeleton_ash",
+      "kind": "mounted",
+      "mount": "ash_vulture"
+    },
+    "pale_mounted_rr_skeleton_ash_bone_camel": {
+      "role": "rr_skeleton_ash",
+      "kind": "mounted",
+      "mount": "bone_camel"
+    },
+    "pale_mounted_rr_skeleton_ash_bone_nag": {
+      "role": "rr_skeleton_ash",
+      "kind": "mounted",
+      "mount": "bone_nag"
+    },
+    "pale_mounted_rr_skeleton_ash_bone_war_camel": {
+      "role": "rr_skeleton_ash",
+      "kind": "mounted",
+      "mount": "bone_war_camel"
+    },
+    "pale_mounted_rr_skeleton_ash_bone_warhorse": {
+      "role": "rr_skeleton_ash",
+      "kind": "mounted",
+      "mount": "bone_warhorse"
+    },
+    "pale_mounted_rr_skeleton_chief_bone_pegasus": {
+      "role": "rr_skeleton_chief",
+      "kind": "mounted",
+      "mount": "bone_pegasus"
+    },
+    "pale_mounted_rr_skeleton_chief_undead_wyvern": {
+      "role": "rr_skeleton_chief",
+      "kind": "mounted",
+      "mount": "undead_wyvern"
+    },
+    "pale_mounted_rr_skeleton_executioner_bone_pegasus": {
+      "role": "rr_skeleton_executioner",
+      "kind": "mounted",
+      "mount": "bone_pegasus"
+    },
+    "pale_mounted_rr_skeleton_executioner_undead_wyvern": {
+      "role": "rr_skeleton_executioner",
+      "kind": "mounted",
+      "mount": "undead_wyvern"
+    },
+    "pale_mounted_southern_eagle_archer_desert_eagle": {
+      "role": "southern_eagle_archer",
+      "kind": "mounted",
+      "mount": "desert_eagle"
+    },
+    "pale_mounted_southern_eagle_archer_golden_eagle": {
+      "role": "southern_eagle_archer",
+      "kind": "mounted",
+      "mount": "golden_eagle"
+    },
+    "trial_bone_dragon": {
+      "role": "militia",
+      "kind": "trial",
+      "mount": "bone_dragon"
+    },
+    "trial_frost_eagle_mount": {
+      "role": "militia",
+      "kind": "trial",
+      "mount": "frost_eagle_mount"
+    },
+    "trial_nether_bone_wyvern": {
+      "role": "militia",
+      "kind": "trial",
+      "mount": "nether_bone_wyvern"
+    },
+    "trial_undead_giant_spider": {
+      "role": "militia",
+      "kind": "trial",
+      "mount": "undead_giant_spider"
+    },
+    "trial_undead_wyvern_young": {
+      "role": "militia",
+      "kind": "trial",
+      "mount": "undead_wyvern_young"
+    },
+    "trial_vampiric_bat_mount": {
+      "role": "militia",
+      "kind": "trial",
+      "mount": "vampiric_bat_mount"
+    },
+    "bgp_pet_goblin_bat_rider": {
+      "role": "goblin_bat_rider",
+      "kind": "pet",
+      "mount": null
+    },
+    "bgp_pet_goblin_sky_hunter": {
+      "role": "goblin_sky_hunter",
+      "kind": "pet",
+      "mount": null
+    },
+    "bgp_pet_orc_shaman": {
+      "role": "orc_shaman",
+      "kind": "pet",
+      "mount": null
+    },
+    "bgp_pet_orc_sky_raider": {
+      "role": "orc_sky_raider",
+      "kind": "pet",
+      "mount": null
+    },
+    "bgp_pet_orc_wyvern_rider": {
+      "role": "orc_wyvern_rider",
+      "kind": "pet",
+      "mount": null
+    },
+    "bgp_pet_wild_giant_spider": {
+      "role": "wild_giant_spider",
+      "kind": "pet",
+      "mount": null
+    },
+    "bgp_undead_bp_ash_vulture": {
+      "role": "bp_ash_vulture",
+      "kind": "raised",
+      "mount": null
+    },
+    "bgp_undead_bp_flamewing_wyvern_boss": {
+      "role": "bp_flamewing_wyvern_boss",
+      "kind": "raised",
+      "mount": null
+    },
+    "bgp_undead_frost_eagle": {
+      "role": "frost_eagle",
+      "kind": "raised",
+      "mount": null
+    },
+    "bgp_undead_goblin_bat_rider": {
+      "role": "goblin_bat_rider",
+      "kind": "raised",
+      "mount": null
+    },
+    "bgp_undead_goblin_sky_hunter": {
+      "role": "goblin_sky_hunter",
+      "kind": "raised",
+      "mount": null
+    },
+    "bgp_undead_orc_shaman": {
+      "role": "orc_shaman",
+      "kind": "raised",
+      "mount": null
+    },
+    "bgp_undead_orc_sky_raider": {
+      "role": "orc_sky_raider",
+      "kind": "raised",
+      "mount": null
+    },
+    "bgp_undead_orc_wyvern_rider": {
+      "role": "orc_wyvern_rider",
+      "kind": "raised",
+      "mount": null
+    },
+    "bgp_undead_wild_eagle": {
+      "role": "wild_eagle",
+      "kind": "raised",
+      "mount": null
+    },
+    "bgp_undead_wild_giant_spider": {
+      "role": "wild_giant_spider",
+      "kind": "raised",
+      "mount": null
+    },
+    "bgp_undead_wild_gryphon": {
+      "role": "wild_gryphon",
+      "kind": "raised",
+      "mount": null
+    },
+    "bgp_undead_wild_wyvern": {
+      "role": "wild_wyvern",
+      "kind": "raised",
+      "mount": null
+    },
+    "bgp_undead_wild_wyvern_young": {
+      "role": "wild_wyvern_young",
+      "kind": "raised",
+      "mount": null
+    }
+  },
+  "atlas": {
+    "brush": "pale_field_j_all.brush",
+    "sheet": "gfx/pale_field_j_all.png",
+    "atlas_wh": [
+      4096,
+      2048
+    ],
+    "sprite_count": 240,
+    "entries": {
+      "ja_ash_vulture_back": {
+        "xy": [
+          -60,
+          17,
+          2,
+          66
+        ],
+        "uv": [
+          0.228515625,
+          0.26611328125,
+          0.404296875,
+          0.466796875
+        ]
+      },
+      "ja_ash_vulture_front": {
+        "xy": [
+          -60,
+          60,
+          -53,
+          70
+        ],
+        "uv": [
+          0.3408203125,
+          0.3994140625,
+          0.5693359375,
+          0.689453125
+        ]
+      },
+      "ja_ash_vulture_saddle": {
+        "xy": [
+          -40,
+          17,
+          -5,
+          36
+        ],
+        "uv": [
+          0.0009765625,
+          0.02880859375,
+          0.123046875,
+          0.1630859375
+        ]
+      },
+      "ja_bone_dragon_back": {
+        "xy": [
+          -82,
+          23,
+          15,
+          107
+        ],
+        "uv": [
+          0.07373046875,
+          0.125,
+          0.4716796875,
+          0.5615234375
+        ]
+      },
+      "ja_bone_dragon_front": {
+        "xy": [
+          -85,
+          84,
+          -60,
+          107
+        ],
+        "uv": [
+          0.0009765625,
+          0.08349609375,
+          0.8349609375,
+          0.998046875
+        ]
+      },
+      "ja_bone_dragon_saddle": {
+        "xy": [
+          -57,
+          23,
+          5,
+          60
+        ],
+        "uv": [
+          0.26904296875,
+          0.30810546875,
+          0.216796875,
+          0.2705078125
+        ]
+      },
+      "ja_bone_eagle_back": {
+        "xy": [
+          -66,
+          -6,
+          8,
+          85
+        ],
+        "uv": [
+          0.89111328125,
+          0.92041015625,
+          0.486328125,
+          0.5615234375
+        ]
+      },
+      "ja_bone_eagle_front": {
+        "xy": [
+          -71,
+          70,
+          -60,
+          70
+        ],
+        "uv": [
+          0.841796875,
+          0.91064453125,
+          0.7060546875,
+          0.8330078125
+        ]
+      },
+      "ja_bone_eagle_saddle": {
+        "xy": [
+          -47,
+          4,
+          1,
+          45
+        ],
+        "uv": [
+          0.83544921875,
+          0.8603515625,
+          0.169921875,
+          0.212890625
+        ]
+      },
+      "ja_bone_pegasus_back": {
+        "xy": [
+          -71,
+          7,
+          8,
+          85
+        ],
+        "uv": [
+          0.5888671875,
+          0.626953125,
+          0.486328125,
+          0.5615234375
+        ]
+      },
+      "ja_bone_pegasus_front": {
+        "xy": [
+          -71,
+          70,
+          -60,
+          83
+        ],
+        "uv": [
+          0.07080078125,
+          0.1396484375,
+          0.693359375,
+          0.8330078125
+        ]
+      },
+      "ja_bone_pegasus_saddle": {
+        "xy": [
+          -47,
+          6,
+          1,
+          45
+        ],
+        "uv": [
+          0.56689453125,
+          0.5927734375,
+          0.169921875,
+          0.212890625
+        ]
+      },
+      "ja_bounty_hunter_ranged_armor": {
+        "xy": [
+          -44,
+          44,
+          -49,
+          -9
+        ],
+        "uv": [
+          0.02978515625,
+          0.07275390625,
+          0.1240234375,
+          0.1630859375
+        ]
+      },
+      "ja_bounty_hunter_ranged_body": {
+        "xy": [
+          -38,
+          39,
+          -59,
+          -2
+        ],
+        "uv": [
+          0.78466796875,
+          0.822265625,
+          0.2744140625,
+          0.330078125
+        ]
+      },
+      "ja_bounty_hunter_ranged_head": {
+        "xy": [
+          -29,
+          32,
+          -14,
+          45
+        ],
+        "uv": [
+          0.734375,
+          0.76416015625,
+          0.333984375,
+          0.3916015625
+        ]
+      },
+      "ja_bp_ash_vulture_body": {
+        "xy": [
+          -61,
+          61,
+          -59,
+          67
+        ],
+        "uv": [
+          0.2802734375,
+          0.33984375,
+          0.56640625,
+          0.689453125
+        ]
+      },
+      "ja_bp_flamewing_wyvern_boss_body": {
+        "xy": [
+          -83,
+          82,
+          -59,
+          106
+        ],
+        "uv": [
+          0.08447265625,
+          0.1650390625,
+          0.8369140625,
+          0.998046875
+        ]
+      },
+      "ja_bp_flamewing_wyvern_boss_p2_body": {
+        "xy": [
+          -83,
+          82,
+          -59,
+          106
+        ],
+        "uv": [
+          0.166015625,
+          0.24658203125,
+          0.8369140625,
+          0.998046875
+        ]
+      },
+      "ja_bp_gargoyle_body": {
+        "xy": [
+          -63,
+          63,
+          -59,
+          76
+        ],
+        "uv": [
+          0.55859375,
+          0.6201171875,
+          0.701171875,
+          0.8330078125
+        ]
+      },
+      "ja_cardinal_armor": {
+        "xy": [
+          -44,
+          44,
+          -49,
+          -9
+        ],
+        "uv": [
+          0.07373046875,
+          0.11669921875,
+          0.1240234375,
+          0.1630859375
+        ]
+      },
+      "ja_cardinal_body": {
+        "xy": [
+          -37,
+          40,
+          -59,
+          -1
+        ],
+        "uv": [
+          0.1474609375,
+          0.18505859375,
+          0.2734375,
+          0.330078125
+        ]
+      },
+      "ja_cardinal_head": {
+        "xy": [
+          -29,
+          24,
+          -14,
+          45
+        ],
+        "uv": [
+          0.0009765625,
+          0.02685546875,
+          0.2724609375,
+          0.330078125
+        ]
+      },
+      "ja_carrion_vulture_back": {
+        "xy": [
+          -59,
+          -12,
+          5,
+          70
+        ],
+        "uv": [
+          0.080078125,
+          0.10302734375,
+          0.4033203125,
+          0.466796875
+        ]
+      },
+      "ja_carrion_vulture_front": {
+        "xy": [
+          -60,
+          60,
+          -53,
+          59
+        ],
+        "uv": [
+          0.64111328125,
+          0.69970703125,
+          0.580078125,
+          0.689453125
+        ]
+      },
+      "ja_carrion_vulture_saddle": {
+        "xy": [
+          -40,
+          5,
+          -1,
+          36
+        ],
+        "uv": [
+          0.619140625,
+          0.64111328125,
+          0.0849609375,
+          0.12109375
+        ]
+      },
+      "ja_cave_bat_back": {
+        "xy": [
+          -62,
+          6,
+          4,
+          68
+        ],
+        "uv": [
+          0.40966796875,
+          0.44287109375,
+          0.404296875,
+          0.466796875
+        ]
+      },
+      "ja_cave_bat_front": {
+        "xy": [
+          -59,
+          61,
+          -53,
+          66
+        ],
+        "uv": [
+          0.521484375,
+          0.580078125,
+          0.5732421875,
+          0.689453125
+        ]
+      },
+      "ja_cave_bat_saddle": {
+        "xy": [
+          -41,
+          5,
+          -2,
+          35
+        ],
+        "uv": [
+          0.595703125,
+          0.6181640625,
+          0.0849609375,
+          0.12109375
+        ]
+      },
+      "ja_desert_eagle_back": {
+        "xy": [
+          -67,
+          -12,
+          8,
+          85
+        ],
+        "uv": [
+          0.92138671875,
+          0.9482421875,
+          0.486328125,
+          0.5615234375
+        ]
+      },
+      "ja_desert_eagle_front": {
+        "xy": [
+          -71,
+          70,
+          -60,
+          68
+        ],
+        "uv": [
+          0.07080078125,
+          0.1396484375,
+          0.564453125,
+          0.689453125
+        ]
+      },
+      "ja_desert_eagle_saddle": {
+        "xy": [
+          -47,
+          6,
+          1,
+          45
+        ],
+        "uv": [
+          0.59375,
+          0.61962890625,
+          0.169921875,
+          0.212890625
+        ]
+      },
+      "ja_desert_stalker_armor": {
+        "xy": [
+          -44,
+          44,
+          -49,
+          -9
+        ],
+        "uv": [
+          0.11767578125,
+          0.16064453125,
+          0.1240234375,
+          0.1630859375
+        ]
+      },
+      "ja_desert_stalker_body": {
+        "xy": [
+          -39,
+          39,
+          -59,
+          -2
+        ],
+        "uv": [
+          0.58935546875,
+          0.62744140625,
+          0.2744140625,
+          0.330078125
+        ]
+      },
+      "ja_desert_stalker_head": {
+        "xy": [
+          -30,
+          29,
+          -14,
+          45
+        ],
+        "uv": [
+          0.79541015625,
+          0.82421875,
+          0.333984375,
+          0.3916015625
+        ]
+      },
+      "ja_dread_gryphon_back": {
+        "xy": [
+          -80,
+          8,
+          17,
+          104
+        ],
+        "uv": [
+          0.2275390625,
+          0.2705078125,
+          0.4765625,
+          0.5615234375
+        ]
+      },
+      "ja_dread_gryphon_front": {
+        "xy": [
+          -80,
+          79,
+          -60,
+          85
+        ],
+        "uv": [
+          0.6376953125,
+          0.71533203125,
+          0.8564453125,
+          0.998046875
+        ]
+      },
+      "ja_dread_gryphon_saddle": {
+        "xy": [
+          -53,
+          7,
+          9,
+          59
+        ],
+        "uv": [
+          0.87109375,
+          0.900390625,
+          0.2216796875,
+          0.2705078125
+        ]
+      },
+      "ja_fh_temporary_bat_body": {
+        "xy": [
+          -57,
+          57,
+          -59,
+          50
+        ],
+        "uv": [
+          0.75537109375,
+          0.81103515625,
+          0.5830078125,
+          0.689453125
+        ]
+      },
+      "ja_frost_eagle_body": {
+        "xy": [
+          -71,
+          70,
+          -59,
+          77
+        ],
+        "uv": [
+          0.48876953125,
+          0.5576171875,
+          0.7001953125,
+          0.8330078125
+        ]
+      },
+      "ja_frost_eagle_mount_back": {
+        "xy": [
+          -63,
+          -10,
+          8,
+          85
+        ],
+        "uv": [
+          0.94921875,
+          0.97509765625,
+          0.486328125,
+          0.5615234375
+        ]
+      },
+      "ja_frost_eagle_mount_front": {
+        "xy": [
+          -71,
+          70,
+          -60,
+          68
+        ],
+        "uv": [
+          0.140625,
+          0.20947265625,
+          0.564453125,
+          0.689453125
+        ]
+      },
+      "ja_frost_eagle_mount_saddle": {
+        "xy": [
+          -47,
+          6,
+          1,
+          45
+        ],
+        "uv": [
+          0.62060546875,
+          0.646484375,
+          0.169921875,
+          0.212890625
+        ]
+      },
+      "ja_giant_spider_back": {
+        "xy": [
+          -75,
+          67,
+          -14,
+          71
+        ],
+        "uv": [
+          0.4736328125,
+          0.54296875,
+          0.478515625,
+          0.5615234375
+        ]
+      },
+      "ja_giant_spider_front": {
+        "xy": [
+          -72,
+          75,
+          -60,
+          35
+        ],
+        "uv": [
+          0.87109375,
+          0.94287109375,
+          0.5966796875,
+          0.689453125
+        ]
+      },
+      "ja_giant_spider_saddle": {
+        "xy": [
+          -50,
+          26,
+          -11,
+          35
+        ],
+        "uv": [
+          0.0615234375,
+          0.0986328125,
+          0.16796875,
+          0.212890625
+        ]
+      },
+      "ja_goblin_arch_shaman_boss_armor": {
+        "xy": [
+          -44,
+          44,
+          -49,
+          -7
+        ],
+        "uv": [
+          0.861328125,
+          0.904296875,
+          0.171875,
+          0.212890625
+        ]
+      },
+      "ja_goblin_arch_shaman_boss_body": {
+        "xy": [
+          -35,
+          37,
+          -59,
+          0
+        ],
+        "uv": [
+          0.26513671875,
+          0.30029296875,
+          0.333984375,
+          0.3916015625
+        ]
+      },
+      "ja_goblin_arch_shaman_boss_head": {
+        "xy": [
+          -44,
+          31,
+          -13,
+          48
+        ],
+        "uv": [
+          0.0009765625,
+          0.03759765625,
+          0.33203125,
+          0.3916015625
+        ]
+      },
+      "ja_goblin_bat_rider_armor": {
+        "xy": [
+          -41,
+          41,
+          -50,
+          -13
+        ],
+        "uv": [
+          0.30859375,
+          0.3486328125,
+          0.0849609375,
+          0.12109375
+        ]
+      },
+      "ja_goblin_bat_rider_body": {
+        "xy": [
+          -35,
+          37,
+          -59,
+          -7
+        ],
+        "uv": [
+          0.73046875,
+          0.765625,
+          0.2197265625,
+          0.2705078125
+        ]
+      },
+      "ja_goblin_bat_rider_head": {
+        "xy": [
+          -39,
+          35,
+          -18,
+          36
+        ],
+        "uv": [
+          0.38427734375,
+          0.42041015625,
+          0.2177734375,
+          0.2705078125
+        ]
+      },
+      "ja_goblin_bat_tamer_armor": {
+        "xy": [
+          -41,
+          41,
+          -50,
+          -13
+        ],
+        "uv": [
+          0.349609375,
+          0.3896484375,
+          0.0849609375,
+          0.12109375
+        ]
+      },
+      "ja_goblin_bat_tamer_body": {
+        "xy": [
+          -35,
+          34,
+          -59,
+          -7
+        ],
+        "uv": [
+          0.80224609375,
+          0.8359375,
+          0.2197265625,
+          0.2705078125
+        ]
+      },
+      "ja_goblin_bat_tamer_head": {
+        "xy": [
+          -29,
+          30,
+          -18,
+          36
+        ],
+        "uv": [
+          0.58935546875,
+          0.6181640625,
+          0.2177734375,
+          0.2705078125
+        ]
+      },
+      "ja_goblin_beast_scout_armor": {
+        "xy": [
+          -41,
+          41,
+          -50,
+          -13
+        ],
+        "uv": [
+          0.390625,
+          0.4306640625,
+          0.0849609375,
+          0.12109375
+        ]
+      },
+      "ja_goblin_beast_scout_body": {
+        "xy": [
+          -35,
+          36,
+          -59,
+          -7
+        ],
+        "uv": [
+          0.7666015625,
+          0.80126953125,
+          0.2197265625,
+          0.2705078125
+        ]
+      },
+      "ja_goblin_beast_scout_head": {
+        "xy": [
+          -31,
+          32,
+          -18,
+          36
+        ],
+        "uv": [
+          0.5263671875,
+          0.55712890625,
+          0.2177734375,
+          0.2705078125
+        ]
+      },
+      "ja_goblin_infantry_sapper_armor": {
+        "xy": [
+          -41,
+          41,
+          -50,
+          -13
+        ],
+        "uv": [
+          0.431640625,
+          0.4716796875,
+          0.0849609375,
+          0.12109375
+        ]
+      },
+      "ja_goblin_infantry_sapper_body": {
+        "xy": [
+          -36,
+          37,
+          -59,
+          -7
+        ],
+        "uv": [
+          0.69384765625,
+          0.7294921875,
+          0.2197265625,
+          0.2705078125
+        ]
+      },
+      "ja_goblin_infantry_sapper_head": {
+        "xy": [
+          -38,
+          30,
+          -18,
+          36
+        ],
+        "uv": [
+          0.4921875,
+          0.525390625,
+          0.2177734375,
+          0.2705078125
+        ]
+      },
+      "ja_goblin_king_boss_armor": {
+        "xy": [
+          -44,
+          44,
+          -49,
+          -7
+        ],
+        "uv": [
+          0.9052734375,
+          0.9482421875,
+          0.171875,
+          0.212890625
+        ]
+      },
+      "ja_goblin_king_boss_body": {
+        "xy": [
+          -38,
+          40,
+          -59,
+          0
+        ],
+        "uv": [
+          0.11181640625,
+          0.14990234375,
+          0.333984375,
+          0.3916015625
+        ]
+      },
+      "ja_goblin_king_boss_head": {
+        "xy": [
+          -42,
+          38,
+          -13,
+          48
+        ],
+        "uv": [
+          0.92529296875,
+          0.96435546875,
+          0.4072265625,
+          0.466796875
+        ]
+      },
+      "ja_goblin_marshal_boss_armor": {
+        "xy": [
+          -44,
+          44,
+          -49,
+          -7
+        ],
+        "uv": [
+          0.94921875,
+          0.9921875,
+          0.171875,
+          0.212890625
+        ]
+      },
+      "ja_goblin_marshal_boss_body": {
+        "xy": [
+          -38,
+          39,
+          -59,
+          0
+        ],
+        "uv": [
+          0.18994140625,
+          0.2275390625,
+          0.333984375,
+          0.3916015625
+        ]
+      },
+      "ja_goblin_marshal_boss_head": {
+        "xy": [
+          -37,
+          30,
+          -13,
+          48
+        ],
+        "uv": [
+          0.03857421875,
+          0.0712890625,
+          0.33203125,
+          0.3916015625
+        ]
+      },
+      "ja_goblin_poisoner_armor": {
+        "xy": [
+          -41,
+          41,
+          -50,
+          -13
+        ],
+        "uv": [
+          0.47265625,
+          0.5126953125,
+          0.0849609375,
+          0.12109375
+        ]
+      },
+      "ja_goblin_poisoner_body": {
+        "xy": [
+          -33,
+          35,
+          -59,
+          -7
+        ],
+        "uv": [
+          0.8369140625,
+          0.8701171875,
+          0.2197265625,
+          0.2705078125
+        ]
+      },
+      "ja_goblin_poisoner_head": {
+        "xy": [
+          -33,
+          29,
+          -18,
+          36
+        ],
+        "uv": [
+          0.55810546875,
+          0.58837890625,
+          0.2177734375,
+          0.2705078125
+        ]
+      },
+      "ja_goblin_shaman_armor": {
+        "xy": [
+          -41,
+          41,
+          -50,
+          -13
+        ],
+        "uv": [
+          0.513671875,
+          0.5537109375,
+          0.0849609375,
+          0.12109375
+        ]
+      },
+      "ja_goblin_shaman_body": {
+        "xy": [
+          -41,
+          35,
+          -59,
+          -7
+        ],
+        "uv": [
+          0.65576171875,
+          0.69287109375,
+          0.2197265625,
+          0.2705078125
+        ]
+      },
+      "ja_goblin_shaman_head": {
+        "xy": [
+          -41,
+          29,
+          -18,
+          36
+        ],
+        "uv": [
+          0.45703125,
+          0.4912109375,
+          0.2177734375,
+          0.2705078125
+        ]
+      },
+      "ja_goblin_sky_hunter_armor": {
+        "xy": [
+          -41,
+          41,
+          -50,
+          -13
+        ],
+        "uv": [
+          0.5546875,
+          0.5947265625,
+          0.0849609375,
+          0.12109375
+        ]
+      },
+      "ja_goblin_sky_hunter_body": {
+        "xy": [
+          -36,
+          37,
+          -59,
+          -6
+        ],
+        "uv": [
+          0.619140625,
+          0.65478515625,
+          0.21875,
+          0.2705078125
+        ]
+      },
+      "ja_goblin_sky_hunter_head": {
+        "xy": [
+          -39,
+          32,
+          -18,
+          36
+        ],
+        "uv": [
+          0.42138671875,
+          0.4560546875,
+          0.2177734375,
+          0.2705078125
+        ]
+      },
+      "ja_golden_eagle_back": {
+        "xy": [
+          -66,
+          6,
+          8,
+          85
+        ],
+        "uv": [
+          0.78369140625,
+          0.81884765625,
+          0.486328125,
+          0.5615234375
+        ]
+      },
+      "ja_golden_eagle_front": {
+        "xy": [
+          -71,
+          70,
+          -60,
+          69
+        ],
+        "uv": [
+          0.0009765625,
+          0.06982421875,
+          0.5634765625,
+          0.689453125
+        ]
+      },
+      "ja_golden_eagle_saddle": {
+        "xy": [
+          -47,
+          6,
+          1,
+          45
+        ],
+        "uv": [
+          0.6474609375,
+          0.67333984375,
+          0.169921875,
+          0.212890625
+        ]
+      },
+      "ja_grandmaster_armor": {
+        "xy": [
+          -47,
+          47,
+          -48,
+          -4
+        ],
+        "uv": [
+          0.28564453125,
+          0.33154296875,
+          0.169921875,
+          0.212890625
+        ]
+      },
+      "ja_grandmaster_body": {
+        "xy": [
+          -41,
+          41,
+          -59,
+          3
+        ],
+        "uv": [
+          0.88427734375,
+          0.92431640625,
+          0.40625,
+          0.466796875
+        ]
+      },
+      "ja_grandmaster_head": {
+        "xy": [
+          -32,
+          37,
+          -10,
+          54
+        ],
+        "uv": [
+          0.34033203125,
+          0.3740234375,
+          0.404296875,
+          0.466796875
+        ]
+      },
+      "ja_knight_armor": {
+        "xy": [
+          -44,
+          44,
+          -49,
+          -9
+        ],
+        "uv": [
+          0.16162109375,
+          0.20458984375,
+          0.1240234375,
+          0.1630859375
+        ]
+      },
+      "ja_knight_body": {
+        "xy": [
+          -38,
+          39,
+          -59,
+          -1
+        ],
+        "uv": [
+          0.18603515625,
+          0.2236328125,
+          0.2734375,
+          0.330078125
+        ]
+      },
+      "ja_knight_head": {
+        "xy": [
+          -27,
+          30,
+          -14,
+          45
+        ],
+        "uv": [
+          0.9140625,
+          0.94189453125,
+          0.333984375,
+          0.3916015625
+        ]
+      },
+      "ja_master_archer_armor": {
+        "xy": [
+          -44,
+          44,
+          -49,
+          -9
+        ],
+        "uv": [
+          0.20556640625,
+          0.24853515625,
+          0.1240234375,
+          0.1630859375
+        ]
+      },
+      "ja_master_archer_body": {
+        "xy": [
+          -39,
+          40,
+          -59,
+          -2
+        ],
+        "uv": [
+          0.43115234375,
+          0.4697265625,
+          0.2744140625,
+          0.330078125
+        ]
+      },
+      "ja_master_archer_head": {
+        "xy": [
+          -30,
+          30,
+          -14,
+          45
+        ],
+        "uv": [
+          0.76513671875,
+          0.79443359375,
+          0.333984375,
+          0.3916015625
+        ]
+      },
+      "ja_nether_bone_wyvern_back": {
+        "xy": [
+          -80,
+          22,
+          13,
+          101
+        ],
+        "uv": [
+          0.1767578125,
+          0.2265625,
+          0.4755859375,
+          0.5615234375
+        ]
+      },
+      "ja_nether_bone_wyvern_front": {
+        "xy": [
+          -79,
+          79,
+          -60,
+          104
+        ],
+        "uv": [
+          0.326171875,
+          0.4033203125,
+          0.837890625,
+          0.998046875
+        ]
+      },
+      "ja_nether_bone_wyvern_saddle": {
+        "xy": [
+          -53,
+          22,
+          4,
+          58
+        ],
+        "uv": [
+          0.30908203125,
+          0.345703125,
+          0.2177734375,
+          0.2705078125
+        ]
+      },
+      "ja_noble_aerie_commander_boss_armor": {
+        "xy": [
+          -47,
+          47,
+          -48,
+          -4
+        ],
+        "uv": [
+          0.33251953125,
+          0.37841796875,
+          0.169921875,
+          0.212890625
+        ]
+      },
+      "ja_noble_aerie_commander_boss_body": {
+        "xy": [
+          -46,
+          41,
+          -59,
+          3
+        ],
+        "uv": [
+          0.71435546875,
+          0.7568359375,
+          0.40625,
+          0.466796875
+        ]
+      },
+      "ja_noble_aerie_commander_boss_head": {
+        "xy": [
+          -43,
+          27,
+          -10,
+          54
+        ],
+        "uv": [
+          0.30517578125,
+          0.33935546875,
+          0.404296875,
+          0.466796875
+        ]
+      },
+      "ja_noble_gryphon_knight_armor": {
+        "xy": [
+          -44,
+          44,
+          -49,
+          -9
+        ],
+        "uv": [
+          0.24951171875,
+          0.29248046875,
+          0.1240234375,
+          0.1630859375
+        ]
+      },
+      "ja_noble_gryphon_knight_body": {
+        "xy": [
+          -43,
+          38,
+          -59,
+          -3
+        ],
+        "uv": [
+          0.1904296875,
+          0.22998046875,
+          0.2158203125,
+          0.2705078125
+        ]
+      },
+      "ja_noble_gryphon_knight_head": {
+        "xy": [
+          -44,
+          27,
+          -14,
+          45
+        ],
+        "uv": [
+          0.30126953125,
+          0.3359375,
+          0.333984375,
+          0.3916015625
+        ]
+      },
+      "ja_noble_pegasus_knight_armor": {
+        "xy": [
+          -44,
+          44,
+          -49,
+          -9
+        ],
+        "uv": [
+          0.29345703125,
+          0.33642578125,
+          0.1240234375,
+          0.1630859375
+        ]
+      },
+      "ja_noble_pegasus_knight_body": {
+        "xy": [
+          -43,
+          39,
+          -59,
+          -2
+        ],
+        "uv": [
+          0.30908203125,
+          0.34912109375,
+          0.2744140625,
+          0.330078125
+        ]
+      },
+      "ja_noble_pegasus_knight_head": {
+        "xy": [
+          -43,
+          27,
+          -14,
+          45
+        ],
+        "uv": [
+          0.3369140625,
+          0.37109375,
+          0.333984375,
+          0.3916015625
+        ]
+      },
+      "ja_noble_pegasus_scout_armor": {
+        "xy": [
+          -44,
+          44,
+          -49,
+          -9
+        ],
+        "uv": [
+          0.33740234375,
+          0.38037109375,
+          0.1240234375,
+          0.1630859375
+        ]
+      },
+      "ja_noble_pegasus_scout_body": {
+        "xy": [
+          -39,
+          39,
+          -59,
+          -2
+        ],
+        "uv": [
+          0.62841796875,
+          0.66650390625,
+          0.2744140625,
+          0.330078125
+        ]
+      },
+      "ja_noble_pegasus_scout_head": {
+        "xy": [
+          -33,
+          29,
+          -14,
+          45
+        ],
+        "uv": [
+          0.671875,
+          0.7021484375,
+          0.333984375,
+          0.3916015625
+        ]
+      },
+      "ja_nomad_archer_armor": {
+        "xy": [
+          -44,
+          44,
+          -49,
+          -9
+        ],
+        "uv": [
+          0.38134765625,
+          0.42431640625,
+          0.1240234375,
+          0.1630859375
+        ]
+      },
+      "ja_nomad_archer_body": {
+        "xy": [
+          -37,
+          38,
+          -59,
+          -2
+        ],
+        "uv": [
+          0.115234375,
+          0.15185546875,
+          0.21484375,
+          0.2705078125
+        ]
+      },
+      "ja_nomad_archer_head": {
+        "xy": [
+          -32,
+          32,
+          -14,
+          45
+        ],
+        "uv": [
+          0.57568359375,
+          0.60693359375,
+          0.333984375,
+          0.3916015625
+        ]
+      },
+      "ja_orc_shaman_armor": {
+        "xy": [
+          -50,
+          49,
+          -49,
+          -5
+        ],
+        "uv": [
+          0.1376953125,
+          0.18603515625,
+          0.169921875,
+          0.212890625
+        ]
+      },
+      "ja_orc_shaman_body": {
+        "xy": [
+          -49,
+          45,
+          -59,
+          3
+        ],
+        "uv": [
+          0.5341796875,
+          0.580078125,
+          0.40625,
+          0.466796875
+        ]
+      },
+      "ja_orc_shaman_head": {
+        "xy": [
+          -45,
+          42,
+          -11,
+          53
+        ],
+        "uv": [
+          0.10400390625,
+          0.146484375,
+          0.404296875,
+          0.466796875
+        ]
+      },
+      "ja_orc_sky_raider_armor": {
+        "xy": [
+          -50,
+          49,
+          -49,
+          -5
+        ],
+        "uv": [
+          0.18701171875,
+          0.2353515625,
+          0.169921875,
+          0.212890625
+        ]
+      },
+      "ja_orc_sky_raider_body": {
+        "xy": [
+          -45,
+          43,
+          -59,
+          3
+        ],
+        "uv": [
+          0.67041015625,
+          0.71337890625,
+          0.40625,
+          0.466796875
+        ]
+      },
+      "ja_orc_sky_raider_head": {
+        "xy": [
+          -39,
+          39,
+          -11,
+          53
+        ],
+        "uv": [
+          0.189453125,
+          0.2275390625,
+          0.404296875,
+          0.466796875
+        ]
+      },
+      "ja_orc_wyvern_rider_armor": {
+        "xy": [
+          -50,
+          49,
+          -49,
+          -5
+        ],
+        "uv": [
+          0.236328125,
+          0.28466796875,
+          0.169921875,
+          0.212890625
+        ]
+      },
+      "ja_orc_wyvern_rider_body": {
+        "xy": [
+          -44,
+          42,
+          -59,
+          3
+        ],
+        "uv": [
+          0.7578125,
+          0.7998046875,
+          0.40625,
+          0.466796875
+        ]
+      },
+      "ja_orc_wyvern_rider_head": {
+        "xy": [
+          -36,
+          33,
+          -11,
+          53
+        ],
+        "uv": [
+          0.375,
+          0.40869140625,
+          0.404296875,
+          0.466796875
+        ]
+      },
+      "ja_pale_barrow_crows_body": {
+        "xy": [
+          -60,
+          59,
+          -59,
+          42
+        ],
+        "uv": [
+          0.81201171875,
+          0.8701171875,
+          0.5908203125,
+          0.689453125
+        ]
+      },
+      "ja_pale_crusader_oathbringer_armor": {
+        "xy": [
+          -44,
+          44,
+          -49,
+          -9
+        ],
+        "uv": [
+          0.42529296875,
+          0.46826171875,
+          0.1240234375,
+          0.1630859375
+        ]
+      },
+      "ja_pale_crusader_oathbringer_body": {
+        "xy": [
+          -41,
+          38,
+          -59,
+          -2
+        ],
+        "uv": [
+          0.470703125,
+          0.50927734375,
+          0.2744140625,
+          0.330078125
+        ]
+      },
+      "ja_pale_crusader_oathbringer_head": {
+        "xy": [
+          -34,
+          34,
+          -14,
+          45
+        ],
+        "uv": [
+          0.4072265625,
+          0.4404296875,
+          0.333984375,
+          0.3916015625
+        ]
+      },
+      "ja_pale_crusader_paladin_armor": {
+        "xy": [
+          -44,
+          44,
+          -49,
+          -9
+        ],
+        "uv": [
+          0.46923828125,
+          0.51220703125,
+          0.1240234375,
+          0.1630859375
+        ]
+      },
+      "ja_pale_crusader_paladin_body": {
+        "xy": [
+          -39,
+          38,
+          -59,
+          -2
+        ],
+        "uv": [
+          0.8232421875,
+          0.86083984375,
+          0.2744140625,
+          0.330078125
+        ]
+      },
+      "ja_pale_crusader_paladin_exemplar_armor": {
+        "xy": [
+          -44,
+          44,
+          -49,
+          -9
+        ],
+        "uv": [
+          0.51318359375,
+          0.55615234375,
+          0.1240234375,
+          0.1630859375
+        ]
+      },
+      "ja_pale_crusader_paladin_exemplar_body": {
+        "xy": [
+          -44,
+          41,
+          -59,
+          -2
+        ],
+        "uv": [
+          0.224609375,
+          0.26611328125,
+          0.2744140625,
+          0.330078125
+        ]
+      },
+      "ja_pale_crusader_paladin_exemplar_head": {
+        "xy": [
+          -41,
+          26,
+          -14,
+          45
+        ],
+        "uv": [
+          0.4755859375,
+          0.50830078125,
+          0.333984375,
+          0.3916015625
+        ]
+      },
+      "ja_pale_crusader_paladin_head": {
+        "xy": [
+          -31,
+          28,
+          -14,
+          45
+        ],
+        "uv": [
+          0.8251953125,
+          0.85400390625,
+          0.333984375,
+          0.3916015625
+        ]
+      },
+      "ja_pale_siege_rf_man_at_arms_armor": {
+        "xy": [
+          -44,
+          44,
+          -49,
+          -9
+        ],
+        "uv": [
+          0.55712890625,
+          0.60009765625,
+          0.1240234375,
+          0.1630859375
+        ]
+      },
+      "ja_pale_siege_rf_man_at_arms_body": {
+        "xy": [
+          -39,
+          39,
+          -59,
+          -2
+        ],
+        "uv": [
+          0.66748046875,
+          0.70556640625,
+          0.2744140625,
+          0.330078125
+        ]
+      },
+      "ja_pale_siege_rf_man_at_arms_head": {
+        "xy": [
+          -22,
+          29,
+          -14,
+          45
+        ],
+        "uv": [
+          0.0546875,
+          0.07958984375,
+          0.2724609375,
+          0.330078125
+        ]
+      },
+      "ja_pegasus_back": {
+        "xy": [
+          -71,
+          6,
+          8,
+          85
+        ],
+        "uv": [
+          0.7451171875,
+          0.78271484375,
+          0.486328125,
+          0.5615234375
+        ]
+      },
+      "ja_pegasus_front": {
+        "xy": [
+          -71,
+          70,
+          -60,
+          81
+        ],
+        "uv": [
+          0.35009765625,
+          0.4189453125,
+          0.6953125,
+          0.8330078125
+        ]
+      },
+      "ja_pegasus_saddle": {
+        "xy": [
+          -47,
+          6,
+          1,
+          45
+        ],
+        "uv": [
+          0.67431640625,
+          0.7001953125,
+          0.169921875,
+          0.212890625
+        ]
+      },
+      "ja_rf_draugr_frost_raven_body": {
+        "xy": [
+          -55,
+          55,
+          -59,
+          52
+        ],
+        "uv": [
+          0.70068359375,
+          0.75439453125,
+          0.5810546875,
+          0.689453125
+        ]
+      },
+      "ja_rf_draugr_hero_armor": {
+        "xy": [
+          -47,
+          47,
+          -48,
+          -4
+        ],
+        "uv": [
+          0.37939453125,
+          0.42529296875,
+          0.169921875,
+          0.212890625
+        ]
+      },
+      "ja_rf_draugr_hero_body": {
+        "xy": [
+          -44,
+          45,
+          -59,
+          3
+        ],
+        "uv": [
+          0.6259765625,
+          0.66943359375,
+          0.40625,
+          0.466796875
+        ]
+      },
+      "ja_rf_draugr_hero_head": {
+        "xy": [
+          -40,
+          44,
+          -10,
+          54
+        ],
+        "uv": [
+          0.1474609375,
+          0.1884765625,
+          0.404296875,
+          0.466796875
+        ]
+      },
+      "ja_rf_draugr_huskarl_armor": {
+        "xy": [
+          -44,
+          44,
+          -49,
+          -9
+        ],
+        "uv": [
+          0.60107421875,
+          0.64404296875,
+          0.1240234375,
+          0.1630859375
+        ]
+      },
+      "ja_rf_draugr_huskarl_body": {
+        "xy": [
+          -41,
+          40,
+          -59,
+          -2
+        ],
+        "uv": [
+          0.35009765625,
+          0.3896484375,
+          0.2744140625,
+          0.330078125
+        ]
+      },
+      "ja_rf_draugr_huskarl_head": {
+        "xy": [
+          -33,
+          35,
+          -14,
+          45
+        ],
+        "uv": [
+          0.44140625,
+          0.474609375,
+          0.333984375,
+          0.3916015625
+        ]
+      },
+      "ja_rf_draugr_shaman_armor": {
+        "xy": [
+          -44,
+          44,
+          -49,
+          -9
+        ],
+        "uv": [
+          0.64501953125,
+          0.68798828125,
+          0.1240234375,
+          0.1630859375
+        ]
+      },
+      "ja_rf_draugr_shaman_body": {
+        "xy": [
+          -42,
+          39,
+          -59,
+          -2
+        ],
+        "uv": [
+          0.390625,
+          0.43017578125,
+          0.2744140625,
+          0.330078125
+        ]
+      },
+      "ja_rf_draugr_shaman_head": {
+        "xy": [
+          -36,
+          42,
+          -14,
+          45
+        ],
+        "uv": [
+          0.15087890625,
+          0.18896484375,
+          0.333984375,
+          0.3916015625
+        ]
+      },
+      "ja_rf_fencer_armor": {
+        "xy": [
+          -44,
+          44,
+          -49,
+          -9
+        ],
+        "uv": [
+          0.68896484375,
+          0.73193359375,
+          0.1240234375,
+          0.1630859375
+        ]
+      },
+      "ja_rf_fencer_body": {
+        "xy": [
+          -37,
+          39,
+          -59,
+          -3
+        ],
+        "uv": [
+          0.23095703125,
+          0.26806640625,
+          0.2158203125,
+          0.2705078125
+        ]
+      },
+      "ja_rf_fencer_head": {
+        "xy": [
+          -42,
+          31,
+          -14,
+          45
+        ],
+        "uv": [
+          0.228515625,
+          0.26416015625,
+          0.333984375,
+          0.3916015625
+        ]
+      },
+      "ja_rf_knight_anointed_armor": {
+        "xy": [
+          -44,
+          44,
+          -49,
+          -9
+        ],
+        "uv": [
+          0.73291015625,
+          0.77587890625,
+          0.1240234375,
+          0.1630859375
+        ]
+      },
+      "ja_rf_knight_anointed_body": {
+        "xy": [
+          -38,
+          39,
+          -59,
+          -2
+        ],
+        "uv": [
+          0.86181640625,
+          0.8994140625,
+          0.2744140625,
+          0.330078125
+        ]
+      },
+      "ja_rf_knight_anointed_head": {
+        "xy": [
+          -22,
+          31,
+          -14,
+          45
+        ],
+        "uv": [
+          0.02783203125,
+          0.0537109375,
+          0.2724609375,
+          0.330078125
+        ]
+      },
+      "ja_rf_marshal_armor": {
+        "xy": [
+          -44,
+          44,
+          -49,
+          -9
+        ],
+        "uv": [
+          0.77685546875,
+          0.81982421875,
+          0.1240234375,
+          0.1630859375
+        ]
+      },
+      "ja_rf_marshal_body": {
+        "xy": [
+          -38,
+          37,
+          -59,
+          -2
+        ],
+        "uv": [
+          0.15283203125,
+          0.189453125,
+          0.21484375,
+          0.2705078125
+        ]
+      },
+      "ja_rf_marshal_head": {
+        "xy": [
+          -28,
+          31,
+          -14,
+          45
+        ],
+        "uv": [
+          0.85498046875,
+          0.8837890625,
+          0.333984375,
+          0.3916015625
+        ]
+      },
+      "ja_rf_skeleton_centurion_armor": {
+        "xy": [
+          -44,
+          44,
+          -49,
+          -9
+        ],
+        "uv": [
+          0.82080078125,
+          0.86376953125,
+          0.1240234375,
+          0.1630859375
+        ]
+      },
+      "ja_rf_skeleton_centurion_body": {
+        "xy": [
+          -41,
+          41,
+          -59,
+          -1
+        ],
+        "uv": [
+          0.1064453125,
+          0.146484375,
+          0.2734375,
+          0.330078125
+        ]
+      },
+      "ja_rf_skeleton_centurion_head": {
+        "xy": [
+          -32,
+          32,
+          -14,
+          45
+        ],
+        "uv": [
+          0.60791015625,
+          0.63916015625,
+          0.333984375,
+          0.3916015625
+        ]
+      },
+      "ja_rf_skeleton_legatus_armor": {
+        "xy": [
+          -44,
+          44,
+          -49,
+          -9
+        ],
+        "uv": [
+          0.86474609375,
+          0.90771484375,
+          0.1240234375,
+          0.1630859375
+        ]
+      },
+      "ja_rf_skeleton_legatus_body": {
+        "xy": [
+          -42,
+          42,
+          -59,
+          -2
+        ],
+        "uv": [
+          0.26708984375,
+          0.30810546875,
+          0.2744140625,
+          0.330078125
+        ]
+      },
+      "ja_rf_skeleton_legatus_head": {
+        "xy": [
+          -33,
+          22,
+          -14,
+          45
+        ],
+        "uv": [
+          0.9716796875,
+          0.99853515625,
+          0.333984375,
+          0.3916015625
+        ]
+      },
+      "ja_rf_squire_armor": {
+        "xy": [
+          -44,
+          44,
+          -49,
+          -9
+        ],
+        "uv": [
+          0.90869140625,
+          0.95166015625,
+          0.1240234375,
+          0.1630859375
+        ]
+      },
+      "ja_rf_squire_body": {
+        "xy": [
+          -37,
+          40,
+          -59,
+          -2
+        ],
+        "uv": [
+          0.900390625,
+          0.93798828125,
+          0.2744140625,
+          0.330078125
+        ]
+      },
+      "ja_rf_squire_head": {
+        "xy": [
+          -24,
+          27,
+          -14,
+          45
+        ],
+        "uv": [
+          0.08056640625,
+          0.10546875,
+          0.2724609375,
+          0.330078125
+        ]
+      },
+      "ja_rf_zombie_hero_armor": {
+        "xy": [
+          -47,
+          47,
+          -48,
+          -4
+        ],
+        "uv": [
+          0.42626953125,
+          0.47216796875,
+          0.169921875,
+          0.212890625
+        ]
+      },
+      "ja_rf_zombie_hero_body": {
+        "xy": [
+          -45,
+          45,
+          -59,
+          3
+        ],
+        "uv": [
+          0.5810546875,
+          0.625,
+          0.40625,
+          0.466796875
+        ]
+      },
+      "ja_rf_zombie_hero_head": {
+        "xy": [
+          -35,
+          41,
+          -10,
+          54
+        ],
+        "uv": [
+          0.26708984375,
+          0.30419921875,
+          0.404296875,
+          0.466796875
+        ]
+      },
+      "ja_royal_pegasus_back": {
+        "xy": [
+          -71,
+          7,
+          8,
+          85
+        ],
+        "uv": [
+          0.6279296875,
+          0.666015625,
+          0.486328125,
+          0.5615234375
+        ]
+      },
+      "ja_royal_pegasus_front": {
+        "xy": [
+          -71,
+          70,
+          -60,
+          83
+        ],
+        "uv": [
+          0.140625,
+          0.20947265625,
+          0.693359375,
+          0.8330078125
+        ]
+      },
+      "ja_royal_pegasus_saddle": {
+        "xy": [
+          -47,
+          6,
+          1,
+          45
+        ],
+        "uv": [
+          0.701171875,
+          0.72705078125,
+          0.169921875,
+          0.212890625
+        ]
+      },
+      "ja_rr_nomad_desert_hawk_armor": {
+        "xy": [
+          -44,
+          44,
+          -49,
+          -9
+        ],
+        "uv": [
+          0.95263671875,
+          0.99560546875,
+          0.1240234375,
+          0.1630859375
+        ]
+      },
+      "ja_rr_nomad_desert_hawk_body": {
+        "xy": [
+          -37,
+          39,
+          -59,
+          -2
+        ],
+        "uv": [
+          0.0009765625,
+          0.0380859375,
+          0.21484375,
+          0.2705078125
+        ]
+      },
+      "ja_rr_nomad_desert_hawk_head": {
+        "xy": [
+          -36,
+          27,
+          -14,
+          45
+        ],
+        "uv": [
+          0.64013671875,
+          0.6708984375,
+          0.333984375,
+          0.3916015625
+        ]
+      },
+      "ja_rr_nomad_sand_stalker_armor": {
+        "xy": [
+          -44,
+          44,
+          -49,
+          -9
+        ],
+        "uv": [
+          0.0009765625,
+          0.0439453125,
+          0.08203125,
+          0.12109375
+        ]
+      },
+      "ja_rr_nomad_sand_stalker_body": {
+        "xy": [
+          -38,
+          38,
+          -59,
+          -2
+        ],
+        "uv": [
+          0.0390625,
+          0.076171875,
+          0.21484375,
+          0.2705078125
+        ]
+      },
+      "ja_rr_nomad_sand_stalker_head": {
+        "xy": [
+          -28,
+          34,
+          -14,
+          45
+        ],
+        "uv": [
+          0.703125,
+          0.7333984375,
+          0.333984375,
+          0.3916015625
+        ]
+      },
+      "ja_rr_skeleton_archer_armor": {
+        "xy": [
+          -44,
+          44,
+          -49,
+          -9
+        ],
+        "uv": [
+          0.044921875,
+          0.087890625,
+          0.08203125,
+          0.12109375
+        ]
+      },
+      "ja_rr_skeleton_archer_body": {
+        "xy": [
+          -39,
+          40,
+          -59,
+          -2
+        ],
+        "uv": [
+          0.51025390625,
+          0.548828125,
+          0.2744140625,
+          0.330078125
+        ]
+      },
+      "ja_rr_skeleton_archer_head": {
+        "xy": [
+          -36,
+          29,
+          -14,
+          45
+        ],
+        "uv": [
+          0.54296875,
+          0.57470703125,
+          0.333984375,
+          0.3916015625
+        ]
+      },
+      "ja_rr_skeleton_ash_armor": {
+        "xy": [
+          -44,
+          44,
+          -49,
+          -9
+        ],
+        "uv": [
+          0.0888671875,
+          0.1318359375,
+          0.08203125,
+          0.12109375
+        ]
+      },
+      "ja_rr_skeleton_ash_body": {
+        "xy": [
+          -38,
+          40,
+          -59,
+          -2
+        ],
+        "uv": [
+          0.70654296875,
+          0.74462890625,
+          0.2744140625,
+          0.330078125
+        ]
+      },
+      "ja_rr_skeleton_ash_head": {
+        "xy": [
+          -29,
+          28,
+          -14,
+          45
+        ],
+        "uv": [
+          0.94287109375,
+          0.970703125,
+          0.333984375,
+          0.3916015625
+        ]
+      },
+      "ja_rr_skeleton_chief_armor": {
+        "xy": [
+          -44,
+          44,
+          -49,
+          -9
+        ],
+        "uv": [
+          0.1328125,
+          0.17578125,
+          0.08203125,
+          0.12109375
+        ]
+      },
+      "ja_rr_skeleton_chief_body": {
+        "xy": [
+          -39,
+          39,
+          -59,
+          -2
+        ],
+        "uv": [
+          0.74560546875,
+          0.78369140625,
+          0.2744140625,
+          0.330078125
+        ]
+      },
+      "ja_rr_skeleton_chief_head": {
+        "xy": [
+          -34,
+          33,
+          -14,
+          45
+        ],
+        "uv": [
+          0.50927734375,
+          0.5419921875,
+          0.333984375,
+          0.3916015625
+        ]
+      },
+      "ja_rr_skeleton_executioner_armor": {
+        "xy": [
+          -44,
+          44,
+          -49,
+          -9
+        ],
+        "uv": [
+          0.1767578125,
+          0.2197265625,
+          0.08203125,
+          0.12109375
+        ]
+      },
+      "ja_rr_skeleton_executioner_body": {
+        "xy": [
+          -41,
+          38,
+          -59,
+          -2
+        ],
+        "uv": [
+          0.5498046875,
+          0.58837890625,
+          0.2744140625,
+          0.330078125
+        ]
+      },
+      "ja_rr_skeleton_executioner_head": {
+        "xy": [
+          -35,
+          35,
+          -14,
+          45
+        ],
+        "uv": [
+          0.3720703125,
+          0.40625,
+          0.333984375,
+          0.3916015625
+        ]
+      },
+      "ja_sanctum_gryphon_back": {
+        "xy": [
+          -80,
+          8,
+          17,
+          104
+        ],
+        "uv": [
+          0.271484375,
+          0.314453125,
+          0.4765625,
+          0.5615234375
+        ]
+      },
+      "ja_sanctum_gryphon_front": {
+        "xy": [
+          -80,
+          79,
+          -60,
+          85
+        ],
+        "uv": [
+          0.71630859375,
+          0.7939453125,
+          0.8564453125,
+          0.998046875
+        ]
+      },
+      "ja_sanctum_gryphon_saddle": {
+        "xy": [
+          -53,
+          7,
+          9,
+          59
+        ],
+        "uv": [
+          0.9013671875,
+          0.9306640625,
+          0.2216796875,
+          0.2705078125
+        ]
+      },
+      "ja_sanctum_pegasus_back": {
+        "xy": [
+          -71,
+          7,
+          8,
+          85
+        ],
+        "uv": [
+          0.6669921875,
+          0.705078125,
+          0.486328125,
+          0.5615234375
+        ]
+      },
+      "ja_sanctum_pegasus_front": {
+        "xy": [
+          -71,
+          70,
+          -60,
+          83
+        ],
+        "uv": [
+          0.21044921875,
+          0.279296875,
+          0.693359375,
+          0.8330078125
+        ]
+      },
+      "ja_sanctum_pegasus_saddle": {
+        "xy": [
+          -47,
+          6,
+          1,
+          45
+        ],
+        "uv": [
+          0.72802734375,
+          0.75390625,
+          0.169921875,
+          0.212890625
+        ]
+      },
+      "ja_sky_hunter_bat_back": {
+        "xy": [
+          -62,
+          6,
+          4,
+          68
+        ],
+        "uv": [
+          0.44384765625,
+          0.47705078125,
+          0.404296875,
+          0.466796875
+        ]
+      },
+      "ja_sky_hunter_bat_front": {
+        "xy": [
+          -60,
+          61,
+          -53,
+          67
+        ],
+        "uv": [
+          0.46142578125,
+          0.5205078125,
+          0.572265625,
+          0.689453125
+        ]
+      },
+      "ja_sky_hunter_bat_saddle": {
+        "xy": [
+          -41,
+          5,
+          -2,
+          34
+        ],
+        "uv": [
+          0.64208984375,
+          0.66455078125,
+          0.0859375,
+          0.12109375
+        ]
+      },
+      "ja_southern_eagle_archer_armor": {
+        "xy": [
+          -44,
+          44,
+          -49,
+          -9
+        ],
+        "uv": [
+          0.220703125,
+          0.263671875,
+          0.08203125,
+          0.12109375
+        ]
+      },
+      "ja_southern_eagle_archer_body": {
+        "xy": [
+          -38,
+          39,
+          -59,
+          -2
+        ],
+        "uv": [
+          0.93896484375,
+          0.9765625,
+          0.2744140625,
+          0.330078125
+        ]
+      },
+      "ja_southern_eagle_archer_head": {
+        "xy": [
+          -26,
+          32,
+          -14,
+          45
+        ],
+        "uv": [
+          0.884765625,
+          0.9130859375,
+          0.333984375,
+          0.3916015625
+        ]
+      },
+      "ja_southern_golden_eagle_captain_boss_armor": {
+        "xy": [
+          -47,
+          47,
+          -48,
+          -4
+        ],
+        "uv": [
+          0.47314453125,
+          0.51904296875,
+          0.169921875,
+          0.212890625
+        ]
+      },
+      "ja_southern_golden_eagle_captain_boss_body": {
+        "xy": [
+          -43,
+          41,
+          -59,
+          3
+        ],
+        "uv": [
+          0.80078125,
+          0.841796875,
+          0.40625,
+          0.466796875
+        ]
+      },
+      "ja_southern_golden_eagle_captain_boss_head": {
+        "xy": [
+          -21,
+          28,
+          -10,
+          54
+        ],
+        "uv": [
+          0.50927734375,
+          0.533203125,
+          0.404296875,
+          0.466796875
+        ]
+      },
+      "ja_southern_vizier_general_boss_armor": {
+        "xy": [
+          -47,
+          47,
+          -48,
+          -4
+        ],
+        "uv": [
+          0.52001953125,
+          0.56591796875,
+          0.169921875,
+          0.212890625
+        ]
+      },
+      "ja_southern_vizier_general_boss_body": {
+        "xy": [
+          -41,
+          42,
+          -59,
+          3
+        ],
+        "uv": [
+          0.8427734375,
+          0.88330078125,
+          0.40625,
+          0.466796875
+        ]
+      },
+      "ja_southern_vizier_general_boss_head": {
+        "xy": [
+          -34,
+          28,
+          -10,
+          54
+        ],
+        "uv": [
+          0.47802734375,
+          0.50830078125,
+          0.404296875,
+          0.466796875
+        ]
+      },
+      "ja_tamed_eagle_back": {
+        "xy": [
+          -65,
+          6,
+          8,
+          85
+        ],
+        "uv": [
+          0.81982421875,
+          0.8544921875,
+          0.486328125,
+          0.5615234375
+        ]
+      },
+      "ja_tamed_eagle_front": {
+        "xy": [
+          -71,
+          70,
+          -60,
+          68
+        ],
+        "uv": [
+          0.21044921875,
+          0.279296875,
+          0.564453125,
+          0.689453125
+        ]
+      },
+      "ja_tamed_eagle_saddle": {
+        "xy": [
+          -47,
+          6,
+          1,
+          45
+        ],
+        "uv": [
+          0.7548828125,
+          0.78076171875,
+          0.169921875,
+          0.212890625
+        ]
+      },
+      "ja_tamed_gryphon_back": {
+        "xy": [
+          -79,
+          8,
+          17,
+          104
+        ],
+        "uv": [
+          0.3154296875,
+          0.35791015625,
+          0.4765625,
+          0.5615234375
+        ]
+      },
+      "ja_tamed_gryphon_front": {
+        "xy": [
+          -80,
+          79,
+          -60,
+          98
+        ],
+        "uv": [
+          0.404296875,
+          0.48193359375,
+          0.84375,
+          0.998046875
+        ]
+      },
+      "ja_tamed_gryphon_saddle": {
+        "xy": [
+          -53,
+          7,
+          9,
+          58
+        ],
+        "uv": [
+          0.0009765625,
+          0.0302734375,
+          0.1650390625,
+          0.212890625
+        ]
+      },
+      "ja_undead_eagle_back": {
+        "xy": [
+          -64,
+          7,
+          8,
+          85
+        ],
+        "uv": [
+          0.85546875,
+          0.89013671875,
+          0.486328125,
+          0.5615234375
+        ]
+      },
+      "ja_undead_eagle_front": {
+        "xy": [
+          -71,
+          70,
+          -60,
+          70
+        ],
+        "uv": [
+          0.91162109375,
+          0.98046875,
+          0.7060546875,
+          0.8330078125
+        ]
+      },
+      "ja_undead_eagle_saddle": {
+        "xy": [
+          -47,
+          6,
+          1,
+          45
+        ],
+        "uv": [
+          0.78173828125,
+          0.8076171875,
+          0.169921875,
+          0.212890625
+        ]
+      },
+      "ja_undead_giant_spider_back": {
+        "xy": [
+          -75,
+          69,
+          -14,
+          71
+        ],
+        "uv": [
+          0.40234375,
+          0.47265625,
+          0.478515625,
+          0.5615234375
+        ]
+      },
+      "ja_undead_giant_spider_front": {
+        "xy": [
+          -72,
+          75,
+          -60,
+          35
+        ],
+        "uv": [
+          0.0009765625,
+          0.07275390625,
+          0.46875,
+          0.5615234375
+        ]
+      },
+      "ja_undead_giant_spider_saddle": {
+        "xy": [
+          -50,
+          26,
+          -11,
+          35
+        ],
+        "uv": [
+          0.099609375,
+          0.13671875,
+          0.16796875,
+          0.212890625
+        ]
+      },
+      "ja_undead_gryphon_back": {
+        "xy": [
+          -80,
+          7,
+          17,
+          104
+        ],
+        "uv": [
+          0.35888671875,
+          0.4013671875,
+          0.4765625,
+          0.5615234375
+        ]
+      },
+      "ja_undead_gryphon_front": {
+        "xy": [
+          -80,
+          79,
+          -60,
+          85
+        ],
+        "uv": [
+          0.794921875,
+          0.87255859375,
+          0.8564453125,
+          0.998046875
+        ]
+      },
+      "ja_undead_gryphon_saddle": {
+        "xy": [
+          -53,
+          7,
+          9,
+          58
+        ],
+        "uv": [
+          0.03125,
+          0.060546875,
+          0.1650390625,
+          0.212890625
+        ]
+      },
+      "ja_undead_pegasus_back": {
+        "xy": [
+          -71,
+          7,
+          8,
+          85
+        ],
+        "uv": [
+          0.7060546875,
+          0.744140625,
+          0.486328125,
+          0.5615234375
+        ]
+      },
+      "ja_undead_pegasus_front": {
+        "xy": [
+          -71,
+          70,
+          -60,
+          83
+        ],
+        "uv": [
+          0.2802734375,
+          0.34912109375,
+          0.693359375,
+          0.8330078125
+        ]
+      },
+      "ja_undead_pegasus_saddle": {
+        "xy": [
+          -47,
+          6,
+          1,
+          45
+        ],
+        "uv": [
+          0.80859375,
+          0.83447265625,
+          0.169921875,
+          0.212890625
+        ]
+      },
+      "ja_undead_spider_body": {
+        "xy": [
+          -77,
+          77,
+          -59,
+          75
+        ],
+        "uv": [
+          0.62109375,
+          0.6962890625,
+          0.7021484375,
+          0.8330078125
+        ]
+      },
+      "ja_undead_wyvern_back": {
+        "xy": [
+          -80,
+          22,
+          13,
+          102
+        ],
+        "uv": [
+          0.1259765625,
+          0.17578125,
+          0.474609375,
+          0.5615234375
+        ]
+      },
+      "ja_undead_wyvern_front": {
+        "xy": [
+          -80,
+          79,
+          -60,
+          104
+        ],
+        "uv": [
+          0.24755859375,
+          0.3251953125,
+          0.837890625,
+          0.998046875
+        ]
+      },
+      "ja_undead_wyvern_saddle": {
+        "xy": [
+          -53,
+          22,
+          4,
+          58
+        ],
+        "uv": [
+          0.3466796875,
+          0.38330078125,
+          0.2177734375,
+          0.2705078125
+        ]
+      },
+      "ja_undead_wyvern_young_back": {
+        "xy": [
+          -71,
+          19,
+          5,
+          84
+        ],
+        "uv": [
+          0.5439453125,
+          0.587890625,
+          0.484375,
+          0.5615234375
+        ]
+      },
+      "ja_undead_wyvern_young_front": {
+        "xy": [
+          -71,
+          70,
+          -60,
+          85
+        ],
+        "uv": [
+          0.87353515625,
+          0.9423828125,
+          0.8564453125,
+          0.998046875
+        ]
+      },
+      "ja_undead_wyvern_young_saddle": {
+        "xy": [
+          -47,
+          19,
+          -4,
+          45
+        ],
+        "uv": [
+          0.931640625,
+          0.9638671875,
+          0.22265625,
+          0.2705078125
+        ]
+      },
+      "ja_vampiric_bat_body": {
+        "xy": [
+          -61,
+          60,
+          -59,
+          57
+        ],
+        "uv": [
+          0.5810546875,
+          0.64013671875,
+          0.576171875,
+          0.689453125
+        ]
+      },
+      "ja_vampiric_bat_mount_back": {
+        "xy": [
+          -62,
+          6,
+          3,
+          68
+        ],
+        "uv": [
+          0.0458984375,
+          0.0791015625,
+          0.4033203125,
+          0.466796875
+        ]
+      },
+      "ja_vampiric_bat_mount_front": {
+        "xy": [
+          -62,
+          61,
+          -53,
+          68
+        ],
+        "uv": [
+          0.400390625,
+          0.46044921875,
+          0.5712890625,
+          0.689453125
+        ]
+      },
+      "ja_vampiric_bat_mount_saddle": {
+        "xy": [
+          -41,
+          5,
+          -2,
+          34
+        ],
+        "uv": [
+          0.66552734375,
+          0.68798828125,
+          0.0859375,
+          0.12109375
+        ]
+      },
+      "ja_wild_eagle_body": {
+        "xy": [
+          -69,
+          69,
+          -59,
+          74
+        ],
+        "uv": [
+          0.7734375,
+          0.8408203125,
+          0.703125,
+          0.8330078125
+        ]
+      },
+      "ja_wild_giant_spider_body": {
+        "xy": [
+          -77,
+          77,
+          -59,
+          75
+        ],
+        "uv": [
+          0.697265625,
+          0.7724609375,
+          0.7021484375,
+          0.8330078125
+        ]
+      },
+      "ja_wild_gryphon_body": {
+        "xy": [
+          -78,
+          78,
+          -59,
+          92
+        ],
+        "uv": [
+          0.560546875,
+          0.63671875,
+          0.8505859375,
+          0.998046875
+        ]
+      },
+      "ja_wild_wyvern_body": {
+        "xy": [
+          -79,
+          78,
+          -59,
+          99
+        ],
+        "uv": [
+          0.48291015625,
+          0.5595703125,
+          0.84375,
+          0.998046875
+        ]
+      },
+      "ja_wild_wyvern_young_body": {
+        "xy": [
+          -70,
+          69,
+          -59,
+          79
+        ],
+        "uv": [
+          0.419921875,
+          0.48779296875,
+          0.6982421875,
+          0.8330078125
+        ]
+      },
+      "ja_witch_master_armor": {
+        "xy": [
+          -44,
+          44,
+          -49,
+          -9
+        ],
+        "uv": [
+          0.2646484375,
+          0.3076171875,
+          0.08203125,
+          0.12109375
+        ]
+      },
+      "ja_witch_master_body": {
+        "xy": [
+          -37,
+          39,
+          -59,
+          -2
+        ],
+        "uv": [
+          0.0771484375,
+          0.1142578125,
+          0.21484375,
+          0.2705078125
+        ]
+      },
+      "ja_witch_master_head": {
+        "xy": [
+          -38,
+          41,
+          -14,
+          45
+        ],
+        "uv": [
+          0.072265625,
+          0.11083984375,
+          0.333984375,
+          0.3916015625
+        ]
+      },
+      "ja_wyvern_young_back": {
+        "xy": [
+          -71,
+          19,
+          5,
+          80
+        ],
+        "uv": [
+          0.0009765625,
+          0.044921875,
+          0.3935546875,
+          0.466796875
+        ]
+      },
+      "ja_wyvern_young_front": {
+        "xy": [
+          -71,
+          70,
+          -60,
+          85
+        ],
+        "uv": [
+          0.0009765625,
+          0.06982421875,
+          0.69140625,
+          0.8330078125
+        ]
+      },
+      "ja_wyvern_young_saddle": {
+        "xy": [
+          -47,
+          19,
+          -4,
+          45
+        ],
+        "uv": [
+          0.96484375,
+          0.9970703125,
+          0.22265625,
+          0.2705078125
+        ]
+      }
+    }
+  },
+  "atlasSHA": "d59cb6c8372476c98c102ebc0902c165e1e7969cf8dcce0d327dc5c19637b1b3",
+  "brushSHA": "5b9db7e5b136c92d0e61cd1da3912dfb97d2cd0dd4697e181f231a89408ed789"
+}

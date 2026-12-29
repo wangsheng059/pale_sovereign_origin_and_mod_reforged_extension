@@ -1,0 +1,8 @@
+{
+  "name": "tribe_eyes",
+  "prompt": "Carefully edit this whole transparent 3 columns by 2 rows atlas. Keep six isolated tokens with EXACTLY same arrangement, clothing, color schemes, materials, distinctive individual identity and equipment and silhouette, same body proportions. The ONE artistic revision is FACIAL ANGLE. Rotate each head in 3D a little toward the viewer, so BOTH EYES are clearly visible. The subject's left eye (the eye at the right as viewed) should show 75 percent as much as the other eye. Still pointing to the RIGHT in a natural three quarter view. Both eyeballs visible and looking right, nose or beak projects to the right of the centreline, avoid exact front. No side profiles allowed. On masked figures the eye slits turn with head. Keep each head up high and clearly separate the shoulder from the neck. Do not change shoulder positions. Crisp, lived-in and dimensional, same rough grain and rich shadows as the reference, thin edges. Do not invent anything else. Full head and full lower ellipse with some invisible margin around each and between all six. All held equipment stays absent. Transparent background outside every sprite, no text, borders, bases, noise or stray pixels. No hands, weapons, shields, mounts or legs.",
+  "refs": [
+    "tribe.png"
+  ],
+  "result": "exec-dfa8bb9f-ce8c-44a3-a45e-af93cb339bcc.png"
+}

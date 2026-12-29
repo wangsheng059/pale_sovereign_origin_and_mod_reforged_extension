@@ -1,0 +1,8 @@
+{
+  "name": "raptors_feathers",
+  "prompt": "Edit this exact transparent atlas of SIX saddled EAGLE birds in two rows of three. Preserve the same pixel registration size, spacing and grid. Please correct anatomy on all six birds. Remove the little curly mammalian lion tail on each rear left, replace it with a short low horizontal layered fan of FOUR distinct short tapering avian tail feathers projecting from the rear to the left. Pure eagles with normal bird tails. Also turn only the heads just enough towards the viewer to see BOTH alert eyes around the beak, each head still looking towards the right. Include a clearly visible far eye, 3/4 as much as near eye, peeking beyond beak, especially the living birds. Preserve the colors, all six different patterns, exact shapes of wings, open space above each empty leather saddle, shading, rich steel and depth of all original materials. All six birds remain compact, no riders. TRANSPARENT background, fully transparent between each bird. No ground. No text. No clipping.",
+  "refs": [
+    "raptors.png"
+  ],
+  "result": "exec-ef0e60d3-875c-4c7a-a1be-d2fab9652e90.png"
+}
