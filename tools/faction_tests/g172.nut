@@ -218,7 +218,7 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                     local tile = a.getTile();
                     c.eq(tile.SquareCoords.X,col,"actual column "+ids[i]);
                     c.eq(tile.SquareCoords.Y,row,"actual row "+ids[i]);
-                    local cx = zoom==1.0 ? 0 : (i==6?339:(i==1 || i==4?-325:325));
+                    local cx = zoom==1.0 ? 0 : (i==6?46:(i==1 || i==4?-325:325));
                     local cy = (page=="normal" || page=="grid" || page=="adjacent") ? 0 : 208;
                     c.ok(baseSprite.HasBrush && baseSprite.Visible,ids[i]+" socket");
                     c.eq(baseSprite.getBrush().Name,"bust_base_"+H.SocketBrush[i],ids[i]+" base brush");
@@ -284,7 +284,7 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                             }
                             else if (i==1) M.Visuals.refreshActor(a);
                             T.ensureVisible(a,a.getTile());
-                            local ox = p>=start?(count==1?339:(j==0?-325:325)):0;
+                            local ox = p>=start?(count==1?46:(j==0?-325:325)):0;
                             local oy = atTile?0:208;
                             H.apply(a,i,zoom,page=="equip" && i<6,ox,oy,page=="control");
                             c.eq(a.isAlliedWithPlayer(),page!="mirror","facing "+ids[i]);

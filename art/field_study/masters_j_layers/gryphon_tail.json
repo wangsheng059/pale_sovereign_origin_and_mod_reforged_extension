@@ -1,0 +1,33 @@
+{
+  "tool": "OpenAI ImageGen, transparent PNG",
+  "purpose": "Release the small coiled tail on the folded gryphon in all loadouts.",
+  "data": [
+    {
+      "source": "compact3.png",
+      "file": "sweep_compact3",
+      "prompt": "Please make a very precise LOCAL anatomical edit of this transparent game sprite. Keep everything else in the image as close to the exact same pixels as possible. ONLY edit the tiny coiled tail at lower LEFT beside the tan striped rump. Replace this pig-like curl completely with a graceful natural short lion tail tapering into a small dark warm brown pointed fur tuft. From the left of the striped rump the slender ivory/tawny tail flows freely OUT towards the LEFT and gently downward, with a relaxed shallow curve, the little flowing umber tuft at the leftmost end. Tail extends just about ONE EIGHTH of the width of this full body beyond the left outline of the folded wing, leaving a sliver of air above it. End the tuft a little ABOVE the bottom of the oval body. No curling back, no up-hook, no spiral shape, no ring or kink, no drooping below the bottom of the body, no tiny pig nub. Keep the plume, all wings, ALL edges fully visible within the picture, allow transparent space on the left. KEEP folded wings, existing face direction, eyes, rough ivory feather texture, rich metallic highlights, anatomy, shadows, and exact same scale, proportions and position relative to one another, including the smooth oval bottom. Preserve the location and size of all body parts. Preserve the knight, dark red plume, exact diagonal sword and blue/red shield and armor, unchanged. Do not add a base, floor, words or markings. The silhouette should be about 1.04 times as wide as it is tall including the slight new tail extension. One subject only. Transparent PNG with full alpha outside the character, no border or background.",
+      "result": "exec-cbce7356-977a-4075-a2a6-babe45166a74.png"
+    },
+    {
+      "source": "fold_seat3.png",
+      "file": "sweep_fold_seat3",
+      "prompt": "The FIRST transparent image is exactly the sprite to edit. The SECOND image is a matching guide solely for the new TAIL at lower left. Please edit the FIRST image. Keep everything existing in the FIRST one as close to pixel-identical to that as possible, except for replacing the tiny pig-like curl with the second image's natural free tail hanging out to the left and slightly down. The slender tawny tail should taper into a short brushy brown tuft extending about 7% of the width beyond the left folded wing. Do not let the tail go below the belly. Copy the same tail shape and exact location relative to the striped rump as in the second image. Please keep the same overall framing, alpha margins, registration, scale as the second reference. Keep every other detail from the FIRST image, its entire body, coloring and worn original highlights exactly. Keep the saddle empty as in the FIRST image, leaving the wide notch above it entirely transparent. NO human, rider, helmet, sword or shield, just the animal, folded wings and saddle. Transparent PNG with real alpha, retain all tips with safe margins. Just a single sprite, do not put the two side by side, no duplicates, no added props, ground or base.",
+      "guide": "sweep_compact3.png",
+      "result": "exec-ca80c9e2-5de9-4f53-87ef-2c11b1782981.png"
+    },
+    {
+      "source": "fold_bare3.png",
+      "file": "sweep_fold_bare3",
+      "prompt": "The FIRST transparent image is exactly the sprite to edit. The SECOND image is a matching guide solely for the new TAIL at lower left. Please edit the FIRST image. Keep everything existing in the FIRST one as close to pixel-identical to that as possible, except for replacing the tiny pig-like curl with the second image's natural free tail hanging out to the left and slightly down. The slender tawny tail should taper into a short brushy brown tuft extending about 7% of the width beyond the left folded wing. Do not let the tail go below the belly. Copy the same tail shape and exact location relative to the striped rump as in the second image. Please keep the same overall framing, alpha margins, registration, scale as the second reference. Keep every other detail from the FIRST image, its entire body, coloring and worn original highlights exactly. KEEP the rider, its armor and red tunic and weapon-free torso, NO sword and absolutely NO shield. Preserve the bare red cloth and chest harness completely as in the first image. Transparent PNG with real alpha, retain all tips with safe margins. Just a single sprite, do not put the two side by side, no duplicates, no added props, ground or base.",
+      "guide": "sweep_compact3.png",
+      "result": "exec-62e0cff2-80de-4ca0-97af-733db195686b.png"
+    },
+    {
+      "source": "fold_off3.png",
+      "file": "sweep_fold_off3",
+      "prompt": "The FIRST transparent image is exactly the sprite to edit. The SECOND image is a matching guide solely for the new TAIL at lower left. Please edit the FIRST image. Keep everything existing in the FIRST one as close to pixel-identical to that as possible, except for replacing the tiny pig-like curl with the second image's natural free tail hanging out to the left and slightly down. The slender tawny tail should taper into a short brushy brown tuft extending about 7% of the width beyond the left folded wing. Do not let the tail go below the belly. Copy the same tail shape and exact location relative to the striped rump as in the second image. Please keep the same overall framing, alpha margins, registration, scale as the second reference. Keep every other detail from the FIRST image, its entire body, coloring and worn original highlights exactly. Keep the original rider with blue-red shield but WITHOUT a sword. Maintain the shield's exact heraldic castle pattern with no weapon or sword over it. No sword. Transparent PNG with real alpha, retain all tips with safe margins. Just a single sprite, do not put the two side by side, no duplicates, no added props, ground or base.",
+      "guide": "sweep_compact3.png",
+      "result": "exec-586c1144-97bf-479e-b5c0-c272436c20a1.png"
+    }
+  ]
+}

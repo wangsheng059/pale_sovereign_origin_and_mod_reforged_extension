@@ -4,6 +4,11 @@ const path = require("node:path");
 
 function writeGallery(dest) {
   const grids = [
+    ["01-field.png", "Field comparison ↗"],
+    ["02-detail.png", "2× scenes ↗"],
+    ["03-riders.png", "Riders ↗"],
+    ["04-roster.png", "100% vs 94% ↗"],
+    ["05-adjacent.png", "Adjacent lineup ↗"],
     ["g172_grid.png", "J · Highlighted adjacent hexes ↗"],
     ["g173_grid.png", "Company · Highlighted adjacent hexes ↗"],
   ].filter(([name]) => fs.existsSync(path.join(dest, name)))
@@ -77,7 +82,7 @@ kbd{background:#263a31;color:var(--paper);padding:1px 5px;border-radius:3px;font
 <p id="caption"></p>
 </main>
 <footer>
-<p>Still screenshots from controlled campaign battles. The 2× views use the same sprites rendered at twice the field scale by the game client. Detail views reposition the whole piece to clear the health bars. Recruitment rules limit which riders can join one company.</p>
+<p>Screenshots from controlled campaign battles. The 2× views use the same sprites rendered at twice the field scale by the game client. Detail views reposition the whole piece to clear the health bars. The company includes two mutually exclusive oaths for this test. Only its first four riders use the new mounts.</p>
 <p><kbd>←</kbd> <kbd>→</kbd> Browse captures or units &nbsp; · &nbsp; <kbd>A</kbd> Baseline &nbsp; <kbd>B</kbd> Revision &nbsp; · &nbsp; <kbd>N</kbd> Native pixels / Fit</p>
 </footer>
 <script>
@@ -103,7 +108,7 @@ const riders = {
 };
 const field = ["Field · 94%", "Natural battlefield positions with overhead health bars."];
 const previous = ["Previous J · 94%", "Earlier colours and fully spread wings. Switch to Revised J to compare the same positions."];
-const revised = ["Revised J · 94%", "Updated colours, folded wings and local highlights on the wyvern."];
+const revised = ["Revised J · 94%", "Folded wings, a gently extended tail and stronger reflections on the wyvern scales."];
 const state = {group:"g172",view:"normal",hero:"02",fullNative:false,cropNative:true};
 const company = () => state.group==="g173";
 const roster = () => company()?riders:study;

@@ -53,16 +53,16 @@ async function run(row){
   const i=+row.id-1, prefix="j7_"+row.id+"_", dir=path.join(temp,row.id);
   fs.mkdirSync(dir,{recursive:true});
   [light.exposure[i],light.riderGain[i]]=book.exposure[i];
-  // Keep the seat baseline constant when the wings fold and the tail curls in.
-  // The wyvern's new barb projects 12 logical pixels to the left. Its head and rider stay registered.
-  const compact={3:[-75,-84,150,158],4:[-86,-94,160,171],6:[-76,-69,154,134]};
+  // Keep the seat baseline constant when the wings fold and the tail extends.
+  // Allow 10 more logical pixels for the gryphon tail and 12 for the wyvern barb, on the left only.
+  const compact={3:[-85,-84,160,158],4:[-86,-94,160,171],6:[-76,-69,154,134]};
   const {sheet,rect:oldRect,box}=row.J, [cx,cy,cw,ch]=oldRect;
   const rect=compact[i]||oldRect, [x,y,W,H]=rect, w=2*W,h=2*H;
   const folded=i===3||i===4;
   const control=await prepare(i,load(sheet),box,2*cw,2*ch);
   assert.equal(sha(control),row.J.hash,"Changed J master: "+sheet);
-  const extension=i===4?48:0;
-  const prefixPath="masters_j_layers/"+(i===4?"sweep_":"");
+  const extension=i===4?48:i===3?40:0;
+  const prefixPath="masters_j_layers/"+(folded?"sweep_":"");
   const revised=folded?load(prefixPath+"compact"+i+".png"):null;
   const bytes=revised?await prepare(i,revised,await crop(revised,i,false),w,h):
     (i===6?await prepare(i,load(sheet),box,w,h):control);
