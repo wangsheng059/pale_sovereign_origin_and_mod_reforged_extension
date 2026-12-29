@@ -1,0 +1,8 @@
+{
+  "source": "zzz_mod_(暗黑破坏神风格)装备融合随机属性2.78汉化版.zip",
+  "member": "scripts/bbfusion/bbfusion_armor_random_stats.nut",
+  "before": "a81a10da2a2417bd8c6e77d8c8d546111200ba51f770c6a9bc1e5722781840b2",
+  "after": "0434be40ad0d30f82243c1b35dbe1e487fa9ceda4afa5c2d4cc342ba0b37d4d0",
+  "old": "\t\t\td.Cond = ::Math.round(_item.m.ConditionMax - prevC2).tointeger();",
+  "new": "\t\t\t// On load the serialized maximum includes ARM. Only a fresh attachment\r\n\t\t\t// can be measured against the bare base without counting ARM twice.\r\n\t\t\tif (!(\"__BBF_LoadedFromSave\" in _item && _item.__BBF_LoadedFromSave))\r\n\t\t\t\td.Cond = ::Math.round(_item.m.ConditionMax - prevC2).tointeger();"
+}

@@ -2464,6 +2464,8 @@
     "patches/vse/guard_delayed_sprite_removal.json",
     "patches/bbfusion/reuse_valid_roll_during_refresh.json",
     "patches/bbfusion/skip_attachment_probes_for_non_body_items.json",
+    "patches/bbfusion/restore_attachment_without_saved_base.json",
+    "patches/bbfusion/restore_attachment_without_affix.json",
     "patches/north_expansion/use_registered_father_slash.json",
     "patches/swordmaster/sb2_chokentoss_overlay.json",
     "patches/swordmaster/sb_acciattack_overlay.json",

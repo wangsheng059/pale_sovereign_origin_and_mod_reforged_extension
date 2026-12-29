@@ -1503,6 +1503,58 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
     // -------------------------------------------------------------------------
     // #140: BBFusion Random Affixes + Body Armor Upgrades (setUpgrade / Swap / Damaged / Pre-Upgraded / Save-Load) Live Compat (#304/#306)
     // -------------------------------------------------------------------------
+    local function checkArmorReloads(c)
+    {
+        foreach (path in ["armor/reinforced_mail_hauberk", "armor/named/named_noble_mail_armor", "helmets/full_helm", "helmets/named/wolf_helmet"])
+        {
+            local helmet = path.find("helmets/") == 0, script = "scripts/items/" + path;
+            foreach (upgrade in ["", "metal_pauldrons_upgrade", "light_padding_replacement_upgrade"])
+            {
+                if (helmet && upgrade != "") continue;
+                local item = ::new(script), bare = item.getConditionMax();
+                item.getTooltip();
+                local stats = item.BBFusionStats, field = helmet ? "HEAD" : "ARM";
+                stats[field] = helmet ? 19 : 22;
+                ::BBFusion.ApplyFusionArmorItem(item, stats, null);
+                if (upgrade != "") item.setUpgrade(::new("scripts/items/armor_upgrades/" + upgrade));
+                local delta = upgrade == "metal_pauldrons_upgrade" ? 40 : 0;
+                local expected = bare + delta + stats[field], stamina = item.getStaminaModifier();
+                local label = path + " " + upgrade;
+                c.eq(item.getConditionMax(), expected, label + " initial total");
+                item.setCondition(expected - 37);
+                for (local i = 0; i < 4; ++i)
+                {
+                    // Simulate an older save made after three duplicate applications.
+                    if (i == 3 && upgrade != "")
+                    {
+                        item.m.BBF_UpgCondDelta += 66;
+                        item.m.ConditionMax += 66;
+                    }
+                    local stream = T.newMemStream();
+                    item.onSerialize(stream);
+                    stream.resetRead();
+                    item = ::new(script);
+                    item.onDeserialize(stream);
+                    c.eq(stream.Pos, stream.Buf.len(), label + " stream fully consumed");
+                    c.eq(item.getConditionMax(), expected, label + " maximum on load " + i);
+                    item.getTooltip();
+                    item.getTooltip();
+                    c.eq(item.getCondition(), expected - 37, label + " damage retained");
+                    c.eq(item.getConditionMax(), expected, label + " maximum after hover");
+                    c.eq(item.getStaminaModifier(), stamina, label + " stamina retained");
+                    c.eq(item.m.BBF_BaseConditionMax, bare, label + " bare value retained");
+                    c.eq(item.BBFusionStats[field], stats[field], label + " same affix");
+                    if (!helmet) c.eq(item.m.BBF_UpgCondDelta, delta, label + " attachment only");
+                }
+                if (upgrade != "")
+                {
+                    item.setUpgrade(null);
+                    c.eq(item.getConditionMax(), bare + 22, label + " removal keeps one affix");
+                }
+            }
+        }
+    }
+
     local function test_140_bbfusion_armor_upgrade_affixes_compat_live( _arena )
     {
         T.caseRun(140, "test_140_bbfusion_armor_upgrade_affixes_compat_live", function(c)
@@ -1515,6 +1567,8 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             try
             {
                 ::BBFusion.Diablo.MSU.EnableRandomStats = true;
+
+                checkArmorReloads(c);
 
                 // 1) User screenshot exact repro: reinforced_mail_hauberk (210 / -26) hovered/equipped FIRST, then metal_pauldrons_upgrade attached!
                 local arm1 = ::new("scripts/items/armor/reinforced_mail_hauberk");
