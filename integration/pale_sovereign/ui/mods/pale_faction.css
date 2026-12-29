@@ -1,8 +1,11 @@
 /* World intelligence uses the native dark wood panels and the existing text button skins. */
 .world-screen .topbar-options-module > .fh-toggle {
-    position: absolute; top: 5.1rem; right: 0.2rem; width: 12.8rem; height: 3.6rem;
+    position: absolute; top: 0.8rem; right: 100%; margin-right: 13.4rem; width: 12.8rem; height: 3.5rem;
 }
-.world-screen .fh-toggle > .label { font-size: 1.55rem; white-space: nowrap; text-align: center; padding-top: 0.8rem; font-weight: bold; }
+.world-screen .topbar-options-module > .fh-toggle.fh-alone {
+    margin-right: 0.8rem;
+}
+.world-screen .fh-toggle > .label { font-size: 1.55rem; white-space: nowrap; text-align: center; padding-top: 0.65rem; font-weight: bold; }
 .world-screen .fh-toggle > .label:before {
     display: inline-block; content: ""; vertical-align: middle; width: 2.3rem; height: 2.3rem;
     margin-right: 0.45rem; background: url("coui://gfx/ui/fh/intel.png") center / contain no-repeat;

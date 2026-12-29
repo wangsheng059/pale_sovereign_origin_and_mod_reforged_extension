@@ -36,12 +36,20 @@
 }
 
 .pf-root,
-.pf-body,
-.pl-shell
+.pf-body
 {
     position: absolute;
     left: 0;
     top: 0;
+    right: 0;
+    bottom: 0;
+}
+
+.pl-shell
+{
+    position: absolute;
+    left: 0;
+    top: 13.7rem;
     right: 0;
     bottom: 0;
 }
@@ -139,6 +147,7 @@
 .pf-close
 {
     position: absolute;
+    z-index: 40;
     right: 1.9rem;
     top: 2.2rem;
     width: 5.2rem;
@@ -259,7 +268,7 @@
     position: absolute;
     left: 2.4rem;
     right: 2.4rem;
-    top: 13.7rem;
+    top: 0;
     height: 61.4rem;
 }
 

@@ -644,6 +644,59 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             prong.m.ActionPointCost = 0;
             c.eq(chargeSk.getActionPointCost(), ::Math.max(5, ::Math.min(7, fullPrice + 1)), "free spear thrust (base " + fullPrice + ") does not discount the charge");
             bro.getSkills().update();
+
+            // Dual-wielding (Huge 2H+2H, 2H+1H, or 1H+dagger where offhand has lower AP or precedes mainhand in m.Skills)
+            // must still resolve the mainhand melee charge attack instead of reporting "需要主手近战武器".
+            local hugeBro = T.spawnUnit("scripts/entity/tactical/player", ::Const.Faction.Player, _arena.X + 3, _arena.Y + 3);
+            hugeBro.setStartValuesEx(["sellsword_background"], false);
+            hugeBro.getSkills().add(::new("scripts/skills/traits/huge_trait"));
+            hugeBro.getSkills().add(::new("scripts/skills/perks/perk_bp_aug_two_weapon_fighter"));
+            hugeBro.getSkills().add(::new("scripts/skills/perks/perk_pale_mounted_combat"));
+            M.attach(hugeBro, M.newRecord("war_boar", { SkipTraits = true }));
+            hugeBro.setActionPoints(9);
+            hugeBro.setFatigue(0);
+            local dwCases = [
+                ["2hHammer_MH__armingSword_OH", "scripts/items/weapons/two_handed_hammer", "scripts/items/weapons/arming_sword", "actives.smite"],
+                ["skullHammer_MH__spikedMace_OH", "scripts/items/weapons/barbarians/skull_hammer", "scripts/items/weapons/barbarians/two_handed_spiked_mace", "actives.smite"],
+                ["armingSword_MH__dagger_OH", "scripts/items/weapons/arming_sword", "scripts/items/weapons/dagger", "actives.slash"]
+            ];
+            foreach (dc in dwCases)
+            {
+                local hInv = hugeBro.getItems();
+                local oldOh = hInv.getItemAtSlot(::Const.ItemSlot.Offhand);
+                if (oldOh != null && oldOh != -1) hInv.unequip(oldOh);
+                local oldMh = hInv.getItemAtSlot(::Const.ItemSlot.Mainhand);
+                if (oldMh != null && oldMh != -1) hInv.unequip(oldMh);
+                hInv.m.Items[::Const.ItemSlot.Offhand][0] = null;
+                hugeBro.getSkills().update();
+                hInv.equip(::new(dc[1]));
+                hInv.equip(::new(dc[2]));
+                hugeBro.getSkills().update();
+                // Also force offhand skills before mainhand skills to mirror post-swap / deserialized ordering.
+                local skArr = hugeBro.getSkills().m.Skills;
+                local ohIdx = -1, mhIdx = -1;
+                foreach (idx, sk in skArr)
+                {
+                    if (sk == null || sk.isGarbage() || !sk.isAttack()) continue;
+                    local d = M.describeAttack(sk, hugeBro);
+                    if (ohIdx == -1 && d.Slot == "off") ohIdx = idx;
+                    if (mhIdx == -1 && d.Slot == "main" && sk.getID() == dc[3]) mhIdx = idx;
+                }
+                if (ohIdx > mhIdx && mhIdx >= 0)
+                {
+                    local ohSk = skArr[ohIdx];
+                    skArr.remove(ohIdx);
+                    skArr.insert(mhIdx, ohSk);
+                }
+                local dwAtk = M.getChargeAttack(hugeBro);
+                local dwBlk = M.getChargeBlock(hugeBro);
+                local dwCost = M.chargeCost(M.getState(hugeBro), hugeBro);
+                c.ok(dwAtk != null && dwAtk.getID() == dc[3], dc[0] + ": charge resolves mainhand " + dc[3]);
+                c.eq(dwBlk, null, dc[0] + ": charge is NOT blocked");
+                c.ok(dwCost != null && dwCost.RiderFatigue > 0, dc[0] + ": charge rider fatigue > 0");
+            }
+            T.despawnUnit(hugeBro);
+
             c.note(report + "spetum base=" + fullPrice);
 
             T.despawnUnit(bro);

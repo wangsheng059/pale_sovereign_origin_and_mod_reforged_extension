@@ -23,10 +23,31 @@ M.getChargeAttack <- function( _actor )
     if (weapon.getID().find("weapon.pale_staff") == 0)
         return _actor.getSkills().getSkillByID("actives.pale_soul_strike");
     local skill = _actor.getSkills().getAttackOfOpportunity();
-    if (skill == null)
-        return null;
-    local attack = this.describeAttack(skill, _actor);
-    return attack.Slot == "main" && attack.Melee ? skill : null;
+    if (skill != null)
+    {
+        local attack = this.describeAttack(skill, _actor);
+        if (attack.Slot == "main" && attack.Melee)
+            return skill;
+    }
+    // Dual-wielding (including Huge 2H+2H or 2H+1H) can cause getAttackOfOpportunity() to return an
+    // offhand weapon skill when the offhand has lower AP or precedes the mainhand in m.Skills.
+    // Fall back to the cheapest valid mainhand melee AoO skill in container order.
+    local best = null, bestAP = 9999;
+    foreach (sk in _actor.getSkills().m.Skills)
+    {
+        if (sk == null || sk.isGarbage() || !sk.isAttack() || sk.isRanged() || sk.isIgnoredAsAOO() || !sk.isUsingHitchance() || !sk.isUsable())
+            continue;
+        local desc = this.describeAttack(sk, _actor);
+        if (desc.Slot != "main" || !desc.Melee)
+            continue;
+        local ap = sk.getActionPointCost();
+        if (best == null || ap < bestAP)
+        {
+            best = sk;
+            bestAP = ap;
+        }
+    }
+    return best;
 };
 
 // 返回不能冲锋的原因；null 表示可以
