@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Wyvern tack · Field review</title>
+<style>
+:root{color-scheme:dark;--paper:#efe8db;--muted:#b0c7ba;--tree:#101916;--gold:#e9c187;--panel:#1a2a23;--line:#364d41}
+*{box-sizing:border-box} body{background:var(--tree);color:var(--paper);font:16px/1.55 "Segoe UI","Microsoft YaHei",sans-serif;max-width:1590px;margin:28px auto;padding:0 clamp(14px,3vw,44px)}
+header,section,footer{padding:16px 0 26px;border-bottom:1px solid var(--line)}
+h1,h2{font:normal clamp(28px,4.1vw,48px)/1.1 Georgia,serif;margin:.3em 0}
+h2{font-size:31px} h3{font-size:18px;margin:10px 0}
+p{margin:.6em 0;max-width:90ch;color:var(--muted)}
+a,small{color:var(--gold);text-underline-offset:4px} a:hover{color:white}
+small{font-size:12px;font-weight:600;letter-spacing:2.4px}
+nav,.row{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;margin:12px 0}
+button,select{font:inherit;background:var(--panel);color:var(--paper);border:1px solid #587261;border-radius:4px;padding:8px 12px;max-width:100%}
+button{cursor:pointer}button[aria-pressed=true]{background:var(--gold);color:#101916;font-weight:600}
+:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+figure{background:var(--panel);margin:0;padding:10px;border:1px solid var(--line);width:fit-content;min-width:0;max-width:100%}
+figcaption{font-size:15px;font-weight:600;margin:0 0 8px}figure p{font-size:14px}
+figure div{overflow:auto}img{display:block;image-rendering:pixelated}
+.items{display:flex;flex-wrap:wrap;gap:12px}
+.mark{border-left:3px solid var(--gold);padding-left:15px;color:var(--paper)}
+[hidden]{display:none!important}
+.table{overflow:auto;max-width:100%}table{border-collapse:collapse}td,th{text-align:left;border-bottom:1px solid var(--line);padding:6px 20px 6px 0;white-space:nowrap}
+td{color:var(--muted)}th{color:var(--gold)}td:first-child{color:var(--paper)}
+</style>
+</head>
+<body>
+<header><small>BATTLE BROTHERS &nbsp; / &nbsp; V6.0 &nbsp; / &nbsp; FIELD STUDY</small>
+<h1>Wyvern saddles and breastbands</h1>
+<p>Controlled battles in the game client. The juvenile harness has separate saddle and chest pieces. The original adult head overlay has been removed from incompatible mounts.</p>
+<nav><a href="#riders">Rider comparison</a><a id="trialLink" href="#trials">Equipment trials</a><a href="#source">Layer diagnostics</a><a href="01-comparison.png">Comparison sheet ↗</a><a href="checks.json">Evidence ↗</a></nav>
+</header>
+<section id="riders"><small>01 &nbsp; / &nbsp; CLIENT CAPTURES</small><h2>Orc riders</h2>
+<p>Choose a stance to see the original rider, the corrected native rig and the J artwork. Each column comes from its own encounter. Skin, weather and equipment finishes can vary.</p>
+<div class="row"><label for="stance">Stance</label><select id="stance"></select><button data-k="1" aria-pressed="true">1×</button><button data-k="2" aria-pressed="false">2×</button></div>
+<div id="pairs"></div>
+<p>2× enlarges the same source pixels. Select an image to inspect its full 1920 × 1080 frame. The native adult rider's tall skull helmet intersects the health bar in this encounter. Grass in front of the J adult overlaps the base and tail tip.</p>
+</section>
+<section id="trials"><small>02 &nbsp; / &nbsp; CLIENT CAPTURES</small><h2>Loadout and damage checks</h2>
+<p>The first five slots show the two living and three undead juvenile loadouts. Slot 02 is a native orc enemy. The remaining slots use company riders. In the J test only the juveniles use J artwork. Adult controls use the same native rig in both tests. The compact J artwork keeps a single wing silhouette across stances. For actual wing opening and tears, use the native view.</p>
+<div class="row"><label for="unit">Unit</label><select id="unit"></select><button data-k="1" aria-pressed="true">1×</button><button data-k="2" aria-pressed="false">2×</button></div>
+<div id="equipment"></div>
+<p>Armor at or below half durability uses the damaged sprites. At zero it disappears and the original riding saddle stays in place. The wing check also reduces mount durability. The repair frame reverses the orc rider's facing. Slot 10 may show the game's hover highlight.</p>
+<nav id="sheets"></nav></section>
+<section id="source"><small>03 &nbsp; / &nbsp; STATIC ASSET REVIEW</small><h2>Registration and source checks</h2>
+<p class="mark">These links show artwork and off-screen layer assemblies. The client screenshots are in sections 01 and 02.</p>
+<nav><a href="diagnostics/fit-small.png">Juvenile fit ↗</a><a href="diagnostics/fit-adult.png">Adult fit ↗</a><a href="diagnostics/fit-camp.png">Camp layer test ↗</a><a href="diagnostics/wyvern_fit_all.png">Prior atlas pieces ↗</a><a href="registration.json">Atlas records ↗</a></nav>
+<p>The static comparisons check equipment anchors. The camp layer test reassembles preview textures off-screen. It does not verify every screen or promotion animation in a live campaign.</p>
+<div class="table"><table><thead><tr><th>Run</th><th>Game checks</th><th>Client frames</th><th>Report</th></tr></thead><tbody id="logs"></tbody></table></div></section>
+<footer><a href="#riders">Back to the riders ↑</a></footer>
+<script>
+const d=/*TACK_DATA*/null, el=id=>document.getElementById(id), labels={before:"Before",after:"Fitted · Native",compact:"Fitted · Study J",native:"Native",study:"Study J trial"};
+let scale=1;
+function option(target,val,label){const op=document.createElement('option');op.value=val;op.textContent=label;el(target).appendChild(op)}
+function cell(c,label){
+ return '<figure><figcaption>'+label+'</figcaption><div><a href="'+c.full+'" target="_blank" rel="noopener"><img alt="'+label+'" width="'+c.box.width*scale+'" height="'+c.box.height*scale+'" src="'+c.file+'"></a></div>'+
+ (c.remaining!==null?'<p>Armor remaining &nbsp; '+c.remaining+'</p>':'')+'</figure>';
+}
+function show(){
+ const pose=el('stance').value;
+ el('pairs').innerHTML=['兽人翼袭手 · 幼龙','兽人飞龙骑手 · 成龙'].map((name,i)=>'<h3 lang="zh-Hans">'+name+'</h3><div class="items">'+Object.keys(d.examples).map(k=>cell(d.examples[k][pose][i],labels[k])).join('')+'</div>').join('');
+ el('equipment').innerHTML=Object.keys(d.states).map(k=>'<h3>'+labels[k]+'</h3><div class="items">'+Object.keys(d.trials).map(t=>cell(d.states[k][t][+el('unit').value],d.trials[t])).join('')+'</div>').join('');
+}
+for(const [key,value]of Object.entries(d.poses))option('stance',key,value);
+d.names.forEach((s,i)=>option('unit',i,String(i+1).padStart(2,'0')+' · '+s));
+el('unit').value='1';
+el('trials').hidden=el('trialLink').hidden=!Object.keys(d.states).length;
+el('stance').onchange=el('unit').onchange=show;
+for(const b of document.querySelectorAll('[data-k]'))b.onclick=()=>{
+ scale=+b.dataset.k;
+ for(const x of document.querySelectorAll('[data-k]'))x.setAttribute('aria-pressed',String(+x.dataset.k===scale));
+ show();
+};
+el('logs').innerHTML=Object.entries(d.runs).map(([key,run])=>'<tr><td>'+labels[key]+'</td><td>'+run.checks+'</td><td>'+Object.keys(run.frames).length+'</td><td><a href="records/'+key+'.json">View log ↗</a></td></tr>').join('');
+el('sheets').innerHTML=Object.keys(d.states).map(k=>'<a href="'+k+'.png">'+labels[k]+' · sheet ↗</a>').join('');
+show();
+</script></body></html>
