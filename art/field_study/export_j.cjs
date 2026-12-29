@@ -5,6 +5,7 @@ const assert = require("node:assert/strict");
 const { PNG } = require("pngjs");
 const sharp = require("sharp");
 const {applyShade,stats}=require("./field_shadows.cjs");
+const {fitTail}=require("./tail_fit.cjs");
 const { getMask, sourceAt } = require("./export_layers.cjs");
 const { pack } = require("./pack_layers.cjs");
 const { daylight } = require("./light.cjs");
@@ -72,19 +73,29 @@ async function run(row){
   const {sheet,rect:oldRect,box}=row.J, [cx,cy,cw,ch]=oldRect;
   const rect=compact[i]||oldRect, [x,y,W,H]=rect, w=2*W,h=2*H;
   const folded=i===3||i===4;
+  const dx=Math.round((W-Math.round(0.94*W))/2)+x*0.06;
+  const dy=-(H-Math.round(0.94*H))+(-y+lift[i])*0.06;
+  const tails={};
+  function registered(buffer,pose){
+    if(!folded)return buffer;
+    const img=decode(buffer);
+    tails[pose]=fitTail(img,prefix+pose,x,-y+lift[i]-H+img.height/2,dx,dy);
+    return encode(img);
+  }
   const control=await prepare(i,load(sheet),box,2*cw,2*ch);
   assert.equal(sha(control),row.J.hash,"Changed J master: "+sheet);
   const extension=i===4?68:i===3?88:0;
   const prefixPath=folded?"masters_j_all/flat_":"masters_j_layers/";
   const revised=folded?load(prefixPath+"compact"+i+".png"):null;
-  const bytes=revised?await prepare(i,revised,await crop(revised,i,false),w,h,i===3?.199:0):
+  const bytes=revised?registered(await prepare(i,revised,await crop(revised,i,false),w,h,i===3?.199:0),"rider"):
     (i===6?await prepare(i,load(sheet),box,w,h):control);
   const hash=sha(bytes);
   if(revised)fs.writeFileSync(path.join(dir,"prior.png"),control);
   const master=decode(bytes).data;
   async function variant(key, prior=false) {
     const b=load((prior?"masters_j_layers/":prefixPath)+(folded&&!prior?"fold_":"")+key+i+".png");
-    return decode(await prepare(i,b,await crop(b,i,false),prior?2*cw:w,prior?2*ch:h,i===3&&!prior?(key==="off"?.133:.041):0)).data;
+    const buf=await prepare(i,b,await crop(b,i,false),prior?2*cw:w,prior?2*ch:h,i===3&&!prior?(key==="off"?.133:.041):0);
+    return decode(!prior&&key==="bare"?registered(buf,key):buf).data;
   }
   const bare=i<6?await variant("bare"):null;
   const off=(i===1||i===3)?await variant("off"):null;
@@ -119,7 +130,7 @@ async function run(row){
     const seat=seats[i];
     const b=load(prefixPath+(folded?"fold_":"")+"seat"+i+".png"),bounds=await crop(b,i,false);
     const height=seat.height*2;
-    const p=decode(await prepare(i,b,bounds,w,height,i===3?.045:0));
+    const p=decode(registered(await prepare(i,b,bounds,w,height,i===3?.045:0),"seat"));
     const m=Object.fromEntries(seat.cuts.map(([key,d])=>[key,getMask(w,height,d,1,1,extension)]));
     const parts=sourceAt(i,m,null,null,p.data,w,height,true);
     for(const [id,img] of Object.entries(parts.part))
@@ -127,12 +138,10 @@ async function run(row){
     fs.writeFileSync(path.join(dir,"empty.png"),encode(parts.whole));
     mount.height=height; mount.box=bounds; mount.difference=parts.difference;
   }
-  const dx=Math.round((W-Math.round(0.94*W))/2)+x*0.06;
-  const dy=-(H-Math.round(0.94*H))+(-y+lift[i])*0.06;
   const oldX=Math.round((cw-Math.round(0.94*cw))/2)+cx*0.06;
   const oldY=-(ch-Math.round(0.94*ch))+(-cy+lift[i])*0.06;
   lines[i]="    { X = "+dx.toFixed(2)+", Y = "+dy.toFixed(2)+", OldX = "+oldX.toFixed(2)+", OldY = "+oldY.toFixed(2)+", Slots = "+JSON.stringify(Object.keys(slots))+" }";
-  units.push({id:row.id,i,hash,priorHash:row.J.hash,rect,slots,mount,visible:split.visible,difference:split.difference,opened:split.opened});
+  units.push({id:row.id,i,hash,priorHash:row.J.hash,rect,slots,mount,tails:folded?tails:undefined,visible:split.visible,difference:split.difference,opened:split.opened});
   console.log(row.id,Object.keys(slots).length,split.visible,split.difference,split.opened);
 }
 async function main(){

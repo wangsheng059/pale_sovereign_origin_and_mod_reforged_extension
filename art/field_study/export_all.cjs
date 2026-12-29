@@ -12,6 +12,7 @@ const size=json(path.join(temp,"../sizes.json")).mounts;
 const roster=json(path.resolve(__dirname,"../../tools/faction_tests/j_all_roster.json"));
 const sha=b=>crypto.createHash("sha256").update(b).digest("hex");
 const {applyShade,stats}=require("./field_shadows.cjs");
+const {fitTail}=require("./tail_fit.cjs");
 const all=[],labels={},beasts={},seats={},actors={},report={sources:{},pieces:{},roster:{}};
 const partial=process.argv.includes("--inspect");
 fs.mkdirSync(temp,{recursive:true});
@@ -86,9 +87,10 @@ async function emit(sheet,id,kind,entry,i){
     const b=y+(y-72)*(contrast-1)*Math.min(1,y/40,(255-y)/115),ch=1+(sat-1)*Math.min(1,y/32,(255-y)/60);
     for(let k=p;k<p+3;k++)d[k]=Math.max(0,Math.min(255,Math.round(b+(d[k]-y)*ch)));
   }
-  applyShade(graded,id);
   const name="ja_"+id,brace=seat?60:59;
   const x=-Math.round(W/2)-(overrides.tailOffset[id]||0),y=H-brace;
+  const tail=unit?undefined:fitTail(graded,id,x,y);
+  applyShade(graded,id);
   const preview=PNG.sync.write(graded);fs.writeFileSync(path.join(temp,id+".png"),preview);
   let cuts={};
   if(seat){
@@ -111,7 +113,7 @@ async function emit(sheet,id,kind,entry,i){
     hashes[part]=add(name+"_"+part,piece,x,y);
     if(seat)fs.writeFileSync(path.join(temp,id+"_"+part+".png"),PNG.sync.write(piece));
   }
-  report.pieces[id]={sheet,cell:i,kind,box:entry.box,components:entry.components,world:[x,y,W,H],size:m?.size||null,sha:sha(preview),hashes};
+  report.pieces[id]={sheet,cell:i,kind,box:entry.box,components:entry.components,world:[x,y,W,H],size:m?.size||null,tail,sha:sha(preview),hashes};
 }
 async function main(){
  let failed=false;
