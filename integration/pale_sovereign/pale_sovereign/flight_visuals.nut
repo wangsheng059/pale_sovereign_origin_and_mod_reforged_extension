@@ -14,6 +14,12 @@ local unwrapActor = function( _actor )
     return _actor instanceof ::WeakTableRef ? _actor.get() : _actor;
 };
 
+local wyvernPain = [
+    "sounds/pale/flight/wyvern_hurt_01.wav",
+    "sounds/pale/flight/wyvern_hurt_02.wav",
+    "sounds/pale/flight/wyvern_hurt_03.wav"
+];
+
 local FV = {
     Version = 1,
 
@@ -174,6 +180,7 @@ local FV = {
 
     // §8.1.3 Event-Driven Flight Sound Table (91 Custom 16-bit 44.1 kHz Mono WAVs + Vanilla Wyvern/Fire/Stone).
     SoundTable = {
+        wyvern_hurt = { Files = wyvernPain, Volume = 0.83, Pitch = 1.08 },
         takeoff = {
             Files = [
                 "sounds/pale/flight/takeoff_light_01.wav",
@@ -450,21 +457,21 @@ local FV = {
         wyvern_young = {
             Pitch = 1.25,
             Idle = ["sounds/enemies/lindwurm_idle_01.wav", "sounds/enemies/lindwurm_idle_02.wav", "sounds/enemies/lindwurm_idle_03.wav"],
-            Hurt = ["sounds/enemies/lindwurm_hurt_01.wav", "sounds/enemies/lindwurm_hurt_02.wav", "sounds/enemies/lindwurm_hurt_03.wav", "sounds/enemies/lindwurm_hurt_04.wav"],
+            Hurt = wyvernPain,
             Death = ["sounds/enemies/lindwurm_death_01.wav", "sounds/enemies/lindwurm_death_02.wav", "sounds/enemies/lindwurm_death_03.wav", "sounds/enemies/lindwurm_death_04.wav"],
             Flee = ["sounds/enemies/lindwurm_flee_01.wav", "sounds/enemies/lindwurm_flee_02.wav", "sounds/enemies/lindwurm_flee_03.wav"]
         },
         wyvern = {
             Pitch = 1.10,
             Idle = ["sounds/enemies/lindwurm_idle_01.wav", "sounds/enemies/lindwurm_idle_02.wav", "sounds/enemies/lindwurm_idle_03.wav", "sounds/enemies/lindwurm_idle_04.wav"],
-            Hurt = ["sounds/enemies/lindwurm_hurt_01.wav", "sounds/enemies/lindwurm_hurt_02.wav", "sounds/enemies/lindwurm_hurt_03.wav", "sounds/enemies/lindwurm_hurt_04.wav"],
+            Hurt = wyvernPain,
             Death = ["sounds/enemies/lindwurm_death_01.wav", "sounds/enemies/lindwurm_death_02.wav", "sounds/enemies/lindwurm_death_03.wav", "sounds/enemies/lindwurm_death_04.wav"],
             Flee = ["sounds/enemies/lindwurm_flee_01.wav", "sounds/enemies/lindwurm_flee_02.wav", "sounds/enemies/lindwurm_flee_03.wav"]
         },
         flamewing_boss = {
             Pitch = 0.88,
             Idle = ["sounds/enemies/lindwurm_idle_01.wav", "sounds/enemies/lindwurm_idle_02.wav", "sounds/enemies/lindwurm_idle_03.wav", "sounds/enemies/lindwurm_idle_04.wav"],
-            Hurt = ["sounds/enemies/lindwurm_hurt_01.wav", "sounds/enemies/lindwurm_hurt_02.wav", "sounds/enemies/lindwurm_hurt_03.wav", "sounds/enemies/lindwurm_hurt_04.wav"],
+            Hurt = wyvernPain,
             Death = ["sounds/enemies/lindwurm_death_01.wav", "sounds/enemies/lindwurm_death_02.wav", "sounds/enemies/lindwurm_death_03.wav", "sounds/enemies/lindwurm_death_04.wav"],
             Flee = ["sounds/enemies/lindwurm_flee_01.wav", "sounds/enemies/lindwurm_flee_02.wav"]
         },
@@ -2046,10 +2053,22 @@ M.on("rider.killed", function( _ctx )
         FV.resetOnDeathOrEnd(_ctx.Actor, false);
 });
 
+FV.playWyvernPain <- function( _ctx )
+{
+    // An armor-only hit or a rider's own injury should not make the mount cry out.
+    if (_ctx == null || !("Durability" in _ctx) || _ctx.Durability <= 0 || !("State" in _ctx))
+        return false;
+    local st = _ctx.State;
+    if (st == null || !st.Riding || st.Mount == null || st.Mount.Family != "wyvern" || st.Mount.ID == "bone_dragon")
+        return false;
+    return this.playSound(_ctx.Actor, "wyvern_hurt");
+};
+
 M.on("mount.damaged", function( _ctx )
 {
-    if (_ctx != null && "Actor" in _ctx)
-        FV.refreshActor(_ctx.Actor);
+    if (_ctx == null || !("Actor" in _ctx)) return;
+    FV.refreshActor(_ctx.Actor);
+    FV.playWyvernPain(_ctx);
 });
 
 // ───────────────────────── Actor & Tactical State Visual Hooks ─────────────────────────

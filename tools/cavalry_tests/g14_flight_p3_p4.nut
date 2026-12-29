@@ -2079,6 +2079,24 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         // 4. Wing Buffet Takeoff: wild_wyvern has it, wild_wyvern_young does NOT!
         local wyvYoung = spawnFullEnemy("scripts/entity/tactical/enemies/wild_wyvern_young", ox + 5, oy);
         local wyvAdult = spawnFullEnemy("scripts/entity/tactical/enemies/wild_wyvern", ox + 5, oy + 2);
+        foreach (beast in [wyvYoung, wyvAdult])
+        {
+            local hurt = beast.m.Sound[::Const.Sound.ActorEvent.DamageReceived];
+            c.eq(hurt.len(), 3, "three species-specific wyvern hurt calls");
+            foreach (clip in hurt)
+                c.ok(clip.find("sounds/pale/flight/wyvern_hurt_") == 0, "wyvern pain voice " + clip);
+        }
+        local calls = [];
+        local listener = { playSound = function(a, key) { calls.push(key); return true; } };
+        local ctx = { Actor = orcAlly2, State = M.getState(orcAlly2), Durability = 0, Armor = 8 };
+        local pain = F.Visuals.playWyvernPain;
+        c.eq(pain.call(listener, ctx), false, "barding alone does not cause pain");
+        ctx.Durability = 1;
+        c.eq(pain.call(listener, ctx), true, "wyvern rider forwards durability loss");
+        ctx.State = M.getState(airTarget);
+        c.eq(pain.call(listener, ctx), false, "pegasus cannot trigger a wyvern call");
+        c.eq(calls.len(), 1, "one call for one wounded wyvern");
+        if (calls.len() == 1) c.eq(calls[0], "wyvern_hurt", "uses flight sound dispatcher");
         c.eq(wyvYoung.getSkills().hasSkill("actives.pale_wing_buffet_takeoff"), false, "wild_wyvern_young has NO wing_buffet_takeoff (§6.3)");
         c.eq(wyvAdult.getSkills().hasSkill("actives.pale_wing_buffet_takeoff"), true, "wild_wyvern HAS wing_buffet_takeoff (§6.3)");
         T.despawnUnit(wyvYoung);
@@ -2269,6 +2287,8 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             c.ok(boss != null, "bp_flamewing_wyvern_boss spawned");
             if (boss != null)
             {
+                foreach (clip in boss.m.Sound[::Const.Sound.ActorEvent.DamageReceived])
+                    c.ok(clip.find("sounds/pale/flight/wyvern_hurt_") == 0, "flamewing pain voice " + clip);
                 c.eq(F.isAirborne(boss), true, "Flamewing Boss Phase 1 (>40% HP) starts Airborne");
                 c.eq(F.getSizeClass(boss), 11, "Flamewing Boss SizeClass == 11");
                 c.eq(boss.getBaseProperties().Reach, 11, "Flamewing Boss base Reach == 11 (Phase 1)");

@@ -42,9 +42,9 @@ this.wild_wyvern <- ::inherit("scripts/entity/tactical/actor", {
         this.actor.create();
         this.m.Name = "荒野双足飞龙";
         this.m.Sound[::Const.Sound.ActorEvent.DamageReceived] = [
-            "sounds/enemies/lindwurm_hurt_01.wav",
-            "sounds/enemies/lindwurm_hurt_02.wav",
-            "sounds/enemies/lindwurm_hurt_03.wav"
+            "sounds/pale/flight/wyvern_hurt_01.wav",
+            "sounds/pale/flight/wyvern_hurt_02.wav",
+            "sounds/pale/flight/wyvern_hurt_03.wav"
         ];
         this.m.Sound[::Const.Sound.ActorEvent.Death] = [
             "sounds/enemies/lindwurm_death_01.wav",
