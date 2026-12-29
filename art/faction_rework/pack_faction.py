@@ -320,6 +320,44 @@ def gear():
 GEAR = [["thorn_crown","王庭金棘重盔",140,6,"head"],["bat_crown","蝠羽巫冠",95,4,"head"],["wolf_helm","督军狼首重盔",130,6,"head"],["goblin_cap","地精铆钉轻盔",75,4,"head"],["silk_coat","蛛丝嵌甲",150,10,"body"],["cave_robe","暗洞祭袍",100,6,"body"],["wolf_mail","督军铁片甲",145,10,"body"],["sapper_coat","地精工兵皮衣",80,7,"body"],["tamer_coat","驯蝠手皮衣",85,6,"body"],["poisoner_coat","毒匠短褂",80,5,"body"],["scout_coat","狼蛛斥候皮甲",90,7,"body"],["eagle_coat","御苑射手鳞甲",125,12,"body"],["marshal_mail","纹章衬链胸甲",290,32,"body"],["winged_plate","皇家羽纹胸甲",210,24,"body"]]
 FACES = ["goblin_king_boss","goblin_arch_shaman_boss","goblin_marshal_boss","noble_citadel_marshal_boss","noble_aerie_commander_boss","southern_vizier_general_boss","southern_golden_eagle_captain_boss","southern_eagle_archer","goblin_infantry_sapper","goblin_skirmisher","goblin_ambusher","goblin_herder"]
 
+# Normalized jawline curves (u in [0,1], v in [0,1]) in native right-facing master space.
+# Battle Brothers renders body -> armor -> head -> helmet, so bare neck stumps on head sprites
+# would float in front of the armor collar. Trim cleanly along the jawline without changing bbox size.
+JAW_CURVES = {
+    0: [(0.00, 1.00), (0.31, 1.00), (0.33, 0.72), (0.48, 0.84), (0.63, 0.96), (0.76, 0.99), (1.00, 1.00)],
+    1: [(0.00, 1.00), (0.34, 1.00), (0.36, 0.75), (0.50, 0.85), (0.64, 0.96), (0.76, 0.99), (1.00, 1.00)],
+    2: [(0.00, 1.00), (0.33, 1.00), (0.35, 0.79), (0.50, 0.87), (0.65, 0.92), (0.80, 0.93), (0.90, 0.91), (1.00, 1.00)],
+    4: [(0.00, 1.00), (0.14, 1.00), (0.17, 0.73), (0.34, 0.84), (0.56, 0.91), (0.72, 0.95), (0.84, 0.93), (1.00, 1.00)],
+    6: [(0.00, 1.00), (0.17, 1.00), (0.20, 0.75), (0.42, 0.83), (0.58, 0.89), (0.67, 0.96), (0.75, 1.00), (1.00, 1.00)],
+    7: [(0.00, 1.00), (0.15, 1.00), (0.18, 0.77), (0.40, 0.87), (0.60, 0.94), (0.76, 0.97), (0.90, 0.96), (1.00, 1.00)],
+    8: [(0.00, 1.00), (0.31, 1.00), (0.34, 0.77), (0.50, 0.86), (0.66, 0.93), (0.80, 0.96), (1.00, 1.00)],
+    9: [(0.00, 1.00), (0.28, 1.00), (0.31, 0.76), (0.50, 0.87), (0.66, 0.96), (0.78, 0.99), (1.00, 1.00)],
+    10: [(0.00, 1.00), (0.31, 1.00), (0.34, 0.77), (0.52, 0.87), (0.66, 0.95), (0.78, 0.98), (1.00, 1.00)],
+    11: [(0.00, 1.00), (0.27, 1.00), (0.30, 0.79), (0.48, 0.88), (0.66, 0.94), (0.82, 0.95), (1.00, 1.00)],
+}
+
+
+def trim_face_neck(im, face_idx):
+    pts = JAW_CURVES.get(face_idx)
+    if not pts:
+        return im
+    arr = np.array(im.convert("RGBA"), dtype=np.float32)
+    h, w = arr.shape[:2]
+    us = np.array([p[0] for p in pts], dtype=np.float32)
+    vs = np.array([p[1] for p in pts], dtype=np.float32)
+    y_cut = np.interp(np.linspace(0.0, 1.0, w, dtype=np.float32), us, vs) * h
+    y_cut = ndi.gaussian_filter1d(y_cut, sigma=max(1.5, w * 0.012))
+    dist = np.arange(h, dtype=np.float32)[:, None] - y_cut[None, :]
+    feather = max(4.0, h * 0.014)
+    keep = np.clip(1.0 - (dist + feather * 0.3) / feather, 0.0, 1.0)
+    cut_active = (y_cut < h * 0.985)[None, :]
+    rim = cut_active & (dist >= -feather * 2.4) & (dist <= feather * 0.7) & (arr[:, :, 3] > 80)
+    rim_w = np.clip(1.0 - np.abs(dist + feather * 0.7) / (feather * 1.6), 0.0, 1.0) * rim.astype(np.float32)
+    dark_col = np.array([36.0, 28.0, 20.0], dtype=np.float32)
+    arr[:, :, :3] = arr[:, :, :3] * (1.0 - 0.52 * rim_w[:, :, None]) + dark_col[None, None, :] * (0.52 * rim_w[:, :, None])
+    arr[:, :, 3] = arr[:, :, 3] * keep
+    return Image.fromarray(np.clip(arr, 0, 255).round().astype(np.uint8), "RGBA")
+
 
 def apparel():
     sprites,panels={},[]
@@ -331,6 +369,7 @@ def apparel():
         is_goblin = native_left or i>=9
         for j,im in enumerate(variants):
             tag="bust_fh_face_"+str(i)+("","_injured","_dead")[j]
+            if j<2: im=trim_face_neck(im,i)
             if native_left: im=ImageOps.mirror(im)
             width,height=(79,63) if is_goblin else (49,60)
             fitted=scaled(im,(width,height))
@@ -356,8 +395,11 @@ def apparel():
                 save(centered(im,(70,70),2),UI/f'items/{category}/icon_fh_{key}.png')
                 save(centered(im,(70,70) if kind=='head' else (70,140),2),UI/f'items/{category}/inventory_fh_{key}.png')
             if native_left: im=ImageOps.mirror(im)
-            width,height,x,y=(82,66,-42,18) if native_left else (86,70,-44,18)
-            if kind=="head":
+            if kind=="body":
+                if 4<=i<=7: width,height,x,y=(82,58,-42,10)
+                elif 8<=i<=10: width,height,x,y=(84,60,-43,10)
+                else: width,height,x,y=(88,65,-45,13)
+            else:
                 width,height,x,y=[(65,44,-29,60),(72,55,-32,62),(65,54,-30,60),(61,49,-31,59)][i]
             if j==2:
                 width,height,x,y=(56,40,-30,17) if kind=="head" else (94,59,-48,15)
