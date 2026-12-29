@@ -67,7 +67,7 @@ async function doubles(){
  await b.save('02-detail');
 }
 async function seats(){
- const b=board(1500,88+4*451,'我方骑乘   /   八组实机','左侧正常尺寸 94%，右侧两倍图。上四名使用独立 J 版坐骑，下四名按骑乘资格使用原有亡灵马。');
+ const b=board(1500,88+4*451,'我方骑乘   /   八组实机','左侧 94% 细节取景避开血条，右侧为两倍图。前四名用 J 版坐骑，后四名用原有亡灵马。');
  for(const [i,id] of roster("g173").entries()){
   const left=16+(i%2)*740,y=87+451*Math.floor(i/2);
   b.fill(left,y,732,35,"#23352c");b.put(id+'     '+troops[i],left+10,y+24,17,gold,700);
@@ -77,7 +77,7 @@ async function seats(){
 }
 async function comparison(){
  const b=board(962,108+8*287,'我方骑乘   /   同一名角色在三种装配下的实际站位','前两列用原有坐骑，第三列仅上四名换用 J 版坐骑。两条路线的单位在测试战场同屏展示。');
- ['原装配 · 100%','原装配 · 94%','本轮装配 · 94%'].forEach((n,k)=>b.put(n,19+k*314,96,16,gold,700));
+ ['原装配基准 · 100%','原装配 · 94%','本轮装配 · 94%'].forEach((n,k)=>b.put(n,19+k*314,96,16,gold,700));
  for(const [i,id] of roster("g173").entries()){
   const y=106+287*i;b.fill(16,y,928,29,"#24332b");b.put(id+'     '+troops[i],26,y+21,16);
   const x=[378,727,1077,1425][i%4],top=168+(i%2)*39+311*Math.floor(i/4);
@@ -86,6 +86,27 @@ async function comparison(){
   }
  }
  await b.save('04-roster');
+}
+async function tailBoard(){
+ const previous=path.join(root,"before","gryphon");
+ const {frames}=JSON.parse(fs.readFileSync(path.join(previous,"checks.json"),"utf8"));
+ const b=board(890,1251,'皇家狮鹫   /   尾部轮廓','左列为收翼后的卷尾，右列为自然下垂的狮尾。两次实拍的地面、我方骑手外貌和装备可能不同。');
+ ['调整前 · 卷尾','调整后 · 尾穗外伸'].forEach((n,k)=>b.put(n,19+k*434,96,16,gold,700));
+ for(const [g,i,z,y,title] of [
+   ['g172',1,1,107,'皇家狮鹫骑士    /    94%'],
+   ['g172',1,2,398,'皇家狮鹫骑士    /    两倍'],
+   ['g173',2,2,817,'我方冒险贵族    /    两倍']]){
+    const [page,r]=capture(g,i,z),name=g+'_'+page+'.png';
+    b.fill(16,y,858,29,'#24332b');b.put(title,26,y+21,16);
+    for(const [k,dir] of [previous,root].entries()){
+      const source=fs.readFileSync(path.join(dir,name));
+      if(!k)assert.equal(createHash('sha256').update(source).digest('hex'),frames[name]);
+      // Keep both client renderings at a 1:1 pixel ratio.
+      const box=z===2?{...r,top:r.top+10,height:378}:r;
+      b.place(await sharp(source).extract(box).png().toBuffer(),16+k*434+(424-r.width)/2,y+29);
+    }
+ }
+ await b.save('06-gryphon');
 }
 async function main(){
  const {frames}=JSON.parse(fs.readFileSync(path.join(root,"checks.json"),"utf8"));
@@ -104,7 +125,7 @@ async function main(){
  const adjacent=await sharp(input).extract(adj).png().toBuffer();
  assert((await sharp(input).extract(adj).raw().toBuffer()).equals(await sharp(adjacent).raw().toBuffer()));
  fs.writeFileSync(file("05-adjacent"),adjacent);
- await fieldBoard();await doubles();await seats();await comparison();
+ await fieldBoard();await doubles();await seats();await comparison();await tailBoard();
  require("./live_j_gallery.cjs")(root);
  console.log("Verified",Object.keys(refs).length,"native crops");
 }

@@ -315,6 +315,8 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                                     }
                                 }
                                 cam.setPos(focus.Pos);
+                                // The turn bar can leave a hover card over the centre after arranging the roster.
+                                ::Tooltip.hide();
                                 ::Time.scheduleEvent(::TimeUnit.Real,1350,function(_)
                                 {
                                     try

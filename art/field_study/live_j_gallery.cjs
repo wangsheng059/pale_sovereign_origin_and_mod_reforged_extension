@@ -4,6 +4,7 @@ const path = require("node:path");
 
 function writeGallery(dest) {
   const grids = [
+    ["06-gryphon.png", "Gryphon tail ↗"],
     ["01-field.png", "Field comparison ↗"],
     ["02-detail.png", "2× scenes ↗"],
     ["03-riders.png", "Riders ↗"],
