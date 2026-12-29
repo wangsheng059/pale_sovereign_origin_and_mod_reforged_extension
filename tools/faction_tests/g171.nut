@@ -24,7 +24,7 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
             T.startFlatCombat(world,"FH_Check_171",[dummy],function(ts)
             {
                 local ar = T.prepareFlatArena(14,9), x = ar.X+7, y = ar.Y+4;
-                local c = T.newChecker(), cam = ::Tactical.getCamera(), center = ::Tactical.getTileSquare(x+2,y);
+                local c = T.newChecker(), cam = ::Tactical.getCamera(), center = ::Tactical.getTileSquare(x+2,y-3);
                 local ids = ["hedge_knight","knight","noble_pegasus_knight","noble_gryphon_knight",
                     "orc_wyvern_rider","goblin_bat_rider","wild_giant_spider","noble_citadel_marshal_boss"];
                 local mounts = ["warhorse","knight_warhorse","royal_pegasus","royal_gryphon",
@@ -108,6 +108,14 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                     c.approx(baseSprite.Scale,H.SocketScale[i]*zoom,0.001,ids[i]+" base scale");
                     c.approx(off.X,cx,0.1,ids[i]+" base x");
                     c.approx(off.Y,cy+H.SocketY[i]*zoom,0.1,ids[i]+" base y");
+                    if (i==7)
+                    {
+                        local emblem = a.getSprite("miniboss"), pos = a.getSpriteOffset("miniboss");
+                        c.ok(emblem.Visible && emblem.HasBrush,"marshal emblem");
+                        c.approx(emblem.Scale,baseSprite.Scale,0.001,"emblem scale");
+                        c.approx(pos.X,off.X,0.1,"emblem x");
+                        c.approx(pos.Y,off.Y,0.1,"emblem y");
+                    }
                     T.logPair("field_art",{page=page,slot=i,id=ids[i],mount=mounts[i],layers=count,zoom=zoom,parts=fields,
                         socket=baseSprite.getBrush().Name,socketScale=baseSprite.Scale,socketX=off.X,socketY=off.Y});
                 }
@@ -135,7 +143,7 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                             if (p==0 || p>=3)
                             {
                                 local px=x+(p>=3?2*j-1:3*(j%4)-3);
-                                local py=y+(p>=3?0:2-4*(j/4));
+                                local py=y+(p>=3?0:-1-4*(j/4));
                                 actors.push(spawn(i,px,py));
                             }
                             local a=actors[j];
@@ -178,7 +186,7 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                     catch(e) { c.ok(false,"render "+p+" "+e); finish(); }
                 };
                 ::Time.scheduleEvent(::TimeUnit.Real,1200,render,0);
-            });
+            }, null, "tactical.desert");
         }
     });
 }, ::Hooks.QueueBucket.VeryLate);

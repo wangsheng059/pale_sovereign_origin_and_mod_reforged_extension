@@ -5,7 +5,7 @@ S.FieldStudyH <- {
     SocketBrush = ["military","military","military","military","orcs","goblins","beasts","military"],
     SocketScale = [1.26,1.30,1.16,1.16,1.15,1.08,1.18,1.00],
     // Preserve the original pedestal size and expose its front rim below each bust.
-    SocketY = [-6,-6,-1,4,-2,4,4,0],
+    SocketY = [-6,-6,-1,4,-2,4,-1,-2],
     Scale = 0.94
 };
 ::include("pale_sovereign/field_study_h_slots");
@@ -62,6 +62,12 @@ H.apply <- function( _actor, _index, _zoom = 1.0, _useItems = false, _cameraX = 
     socket.Saturation = 1.0;
     socket.Visible = true;
     _actor.setSpriteOffset("socket",::createVec(_cameraX,_cameraY+this.SocketY[_index]*_zoom));
+    // The marshal's skull is a separate engine sprite on the front of the socket.
+    if (_index==7 && _actor.hasSprite("miniboss"))
+    {
+        _actor.getSprite("miniboss").Scale = socket.Scale;
+        _actor.setSpriteOffset("miniboss",_actor.getSpriteOffset("socket"));
+    }
     foreach (slot in ready)
     {
         local id=slot.Slot;
