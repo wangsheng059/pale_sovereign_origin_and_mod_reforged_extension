@@ -91,7 +91,7 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                     "wild_giant_spider","noble_citadel_marshal_boss"];
                 local mounts = [null,"knight_warhorse",null,"royal_gryphon","wyvern_tamed",null,"none","none"];
                 local roster = [1,3,4,7,6], cols = [-4,0,4,-2,2];
-                local pages = ["normal","detail"];
+                local pages = ["normal","control","detail"];
                 if (scene=="plains") pages.extend(["mirror","equip"]);
                 local start = pages.len();
                 pages.extend(["double_02_04","double_05_08","double_07"]);
@@ -145,6 +145,7 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                         local spr = a.getSprite(id);
                         if (!c.ok(spr.Visible && spr.HasBrush,ids[i]+" hidden "+id)) continue;
                         local name = spr.getBrush().Name;
+                        c.eq(name.find("_control")!=null,page=="control" && i<6,"colour comparison "+id);
                         local hand = id=="arms_icon" || id=="shield_icon";
                         c.eq(name.find("j7_")==0,!(swap && hand),ids[i]+" brush "+id+" "+name);
                         c.approx(spr.Scale,0.94*zoom,0.001,ids[i]+" study scale "+id);
@@ -230,7 +231,7 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                             local ox = p>=start?(count==1?339:(j==0?-325:325)):0;
                             local oy = p==0?0:208;
                             offsets.push(ox);
-                            H.apply(a,i,zoom,page=="equip" && i<6,ox,oy);
+                            H.apply(a,i,zoom,page=="equip" && i<6,ox,oy,page=="control");
                             c.eq(a.isAlliedWithPlayer(),page!="mirror","facing "+ids[i]);
                         }
                         T.lightArena();

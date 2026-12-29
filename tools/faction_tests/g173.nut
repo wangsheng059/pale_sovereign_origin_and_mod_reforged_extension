@@ -6,6 +6,17 @@ mod.hook("scripts/states/world_state", function(q)
     q.autosave = @(__original) function() {};
     q.saveCampaign = @(__original) function(...) {};
 });
+// Use the same clear-weather lighting as the unit study.
+mod.hook("scripts/entity/tactical/tactical_entity_manager",function(q)
+{
+    q.setupAmbience = @(__original) function(_worldTile)
+    {
+        local t=::World.getTime().TimeOfDay;
+        local weather=::Tactical.getWeather();
+        weather.setAmbientLightingColor(::createColor(::Const.Tactical.AmbientLightingColor.Time[t]));
+        weather.setAmbientLightingSaturation(::Const.Tactical.AmbientLightingSaturation.Time[t]);
+    };
+});
 mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", ">mod_stronghold"], function()
 {
     ::Hooks.registerJS("ui/mods/z_tmp_cavalry_fast_ui.js");
@@ -257,7 +268,11 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                             count=2;
                             zoom=2.0;
                             foreach(i,a in actors)
-                                if (i<first || i>=first+count) show(a,x-6+3*(i%4),y-7-(i/4));
+                                if (i<first || i>=first+count)
+                                {
+                                    show(a,x-6+3*(i%4),y-7-(i/4));
+                                    J.rider(a,1.0,0,-460,i<4);
+                                }
                             for(local j=0;j<2;++j) show(actors[first+j],x+2*j-1,y);
                         }
                         if (p==0) cam.zoomTo(1.03,2.0);

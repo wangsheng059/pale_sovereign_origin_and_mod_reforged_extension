@@ -28,7 +28,7 @@ H.release <- function( _actor )
     }
 };
 
-H.apply <- function( _actor, _index, _zoom = 1.0, _useItems = false, _cameraX = 0, _cameraY = 0 )
+H.apply <- function( _actor, _index, _zoom = 1.0, _useItems = false, _cameraX = 0, _cameraY = 0, _control = false )
 {
     local row = this.Rows[_index];
     local flip = !_actor.isAlliedWithPlayer(), sign = flip ? -1 : 1;
@@ -41,7 +41,7 @@ H.apply <- function( _actor, _index, _zoom = 1.0, _useItems = false, _cameraX = 
     foreach (id in row.Slots)
     {
         local item = _useItems && (id=="arms_icon" || id=="shield_icon");
-        local name = prefix + id + (_useItems && _index<6 ? "_free" : "");
+        local name = prefix + id + (_useItems && _index<6 ? "_free" : (_control && _index<6 ? "_control" : ""));
         if (item)
         {
             if (!_actor.hasSprite(id) || !_actor.getSprite(id).HasBrush)

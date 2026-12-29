@@ -19,6 +19,26 @@ const light = {...daylight, exposure:[...daylight.exposure],riderGain:[...daylig
 const sha = b=>crypto.createHash("sha256").update(b).digest("hex");
 const encode=PNG.sync.write, decode=PNG.sync.read;
 const lift = [0,0,15,17,9,15,0,0];
+// Display calibration in the atlas only. Leave the undisturbed masters and controls available.
+// Contrast is centred on the body midtones with highlight and shadow roll-off.
+const display = {
+  1:{saturation:1.20,contrast:1.14,pivot:64},
+  3:{saturation:1.18,contrast:1.16,pivot:83},
+  4:{saturation:1.14,contrast:1.10,pivot:59}
+};
+function mountLayer(i,img) {
+  const {saturation,contrast,pivot}=display[i];
+  const out=decode(encode(img)), d=out.data;
+  for(let p=0;p<d.length;p+=4) {
+    if(!d[p+3])continue;
+    const y=0.2126*d[p]+0.7152*d[p+1]+0.0722*d[p+2];
+    const roll=Math.min(1,y/40,(255-y)/115);
+    const brightness=y+(y-pivot)*(contrast-1)*roll;
+    const chroma=1+(saturation-1)*Math.min(1,y/32,(255-y)/60);
+    for(let k=p;k<p+3;k++)d[k]=Math.max(0,Math.min(255,Math.round(brightness+(d[k]-y)*chroma)));
+  }
+  return out;
+}
 const layers=[], units=[], sources={}, lines=Array(8).fill("    null");
 function load(file) {
   const data=fs.readFileSync(path.join(__dirname,file));
@@ -33,18 +53,27 @@ async function run(row){
   const i=+row.id-1, prefix="j7_"+row.id+"_", dir=path.join(temp,row.id);
   fs.mkdirSync(dir,{recursive:true});
   [light.exposure[i],light.riderGain[i]]=book.exposure[i];
-  const {sheet,rect,box,hash}=row.J, [x,y,W,H]=rect, w=2*W,h=2*H;
-  const bytes=await prepare(i,load(sheet),box,w,h);
-  assert.equal(sha(bytes),hash,"Changed J master: "+sheet);
+  const {sheet,rect,box}=row.J, [x,y,W,H]=rect, w=2*W,h=2*H;
+  const control=await prepare(i,load(sheet),box,w,h);
+  assert.equal(sha(control),row.J.hash,"Changed J master: "+sheet);
+  const revised=i===4?load("masters_j_layers/contrast_wyvern.png"):null;
+  const bytes=revised?await prepare(i,revised,await crop(revised,i,false),w,h):control;
+  const hash=sha(bytes);
+  if(revised)fs.writeFileSync(path.join(dir,"prior.png"),control);
   const master=decode(bytes).data;
   async function variant(key) {
-    const b=load("masters_j_layers/"+key+i+".png");
+    const b=load("masters_j_layers/"+(i===4?"contrast_":"")+key+i+".png");
     return decode(await prepare(i,b,await crop(b,i,false),w,h)).data;
   }
   const bare=i<6?await variant("bare"):null;
   const off=(i===1||i===3)?await variant("off"):null;
   const masks=Object.fromEntries(cuts[i].map(([id,d])=>[id,getMask(w,h,d)]));
   const split=sourceAt(i,masks,bare,off,master,w,h);
+  const old=revised ? sourceAt(i,masks,await variantOriginal(),null,decode(control).data,w,h) : split;
+  async function variantOriginal() {
+    const b=load("masters_j_layers/bare4.png");
+    return decode(await prepare(i,b,await crop(b,i,false),w,h)).data;
+  }
   const free=bare?sourceAt(i,Object.fromEntries(Object.entries(masks).filter(([id])=>!id.endsWith("_icon"))),
                            null,null,bare,w,h,true):null;
   const slots={}, mount={};
@@ -58,27 +87,29 @@ async function run(row){
     return {name,opaque,sha256:sha(buffer)};
   };
   for (const [id,img] of Object.entries(split.part)){
-    slots[id]=add(id,img);
-    if(free&&!id.endsWith("_icon")) slots[id].swap=add(id+"_free",free.part[id]).name;
+    const paint=img=>id.startsWith("pale_mount_")?mountLayer(i,img):img;
+    slots[id]=add(id,paint(img));
+    if(i<6) slots[id].control=add(id+"_control",old.part[id]).name;
+    if(free&&!id.endsWith("_icon")) slots[id].swap=add(id+"_free",paint(free.part[id])).name;
   }
   fs.writeFileSync(path.join(dir,"assembled.png"),encode(split.whole));
   if(free)fs.writeFileSync(path.join(dir,"swap.png"),encode(free.whole));
   if(i<6){
     const seat=seats[i];
-    const b=load("masters_j_layers/seat"+i+".png"),bounds=await crop(b,i,false);
+    const b=load("masters_j_layers/"+(i===4?"contrast_":"")+"seat"+i+".png"),bounds=await crop(b,i,false);
     const height=seat.height*2;
     const p=decode(await prepare(i,b,bounds,w,height));
     const m=Object.fromEntries(seat.cuts.map(([key,d])=>[key,getMask(w,height,d)]));
     const parts=sourceAt(i,m,null,null,p.data,w,height,true);
     for(const [id,img] of Object.entries(parts.part))
-      mount[id]=add("seat_"+id,img,2*(-y+lift[i]-H)+height);
+      mount[id]=add("seat_"+id,mountLayer(i,img),2*(-y+lift[i]-H)+height);
     fs.writeFileSync(path.join(dir,"empty.png"),encode(parts.whole));
     mount.height=height; mount.box=bounds; mount.difference=parts.difference;
   }
   const dx=Math.round((W-Math.round(0.94*W))/2)+x*0.06;
   const dy=-(H-Math.round(0.94*H))+(-y+lift[i])*0.06;
   lines[i]="    { X = "+dx.toFixed(2)+", Y = "+dy.toFixed(2)+", Slots = "+JSON.stringify(Object.keys(slots))+" }";
-  units.push({id:row.id,i,hash,rect,slots,mount,visible:split.visible,difference:split.difference,opened:split.opened});
+  units.push({id:row.id,i,hash,priorHash:row.J.hash,rect,slots,mount,visible:split.visible,difference:split.difference,opened:split.opened});
   console.log(row.id,Object.keys(slots).length,split.visible,split.difference,split.opened);
 }
 async function main(){
@@ -86,7 +117,7 @@ async function main(){
   const proof=pack(layers,out,"pale_study_j");
   fs.writeFileSync(path.join(out,"pale_sovereign/field_study_j_slots.nut"),
     "// Generated by art/field_study/export_j.cjs from the approved J masters.\n::PaleSovereign.FieldStudyJ.Rows <- [\n"+lines.join(",\n")+"\n];\n");
-  const audit={sources,units,proof,atlasSHA256:sha(fs.readFileSync(path.join(out,proof.sheet))),
+  const audit={sources,units,display,proof,atlasSHA256:sha(fs.readFileSync(path.join(out,proof.sheet))),
     brushSHA256:sha(fs.readFileSync(path.join(out,"brushes",proof.brush)))};
   fs.writeFileSync(path.join(__dirname,"j_layers.json"),JSON.stringify(audit,null,2)+"\n");
   console.log("Verified atlas",proof.sprite_count,proof.atlas_wh);
