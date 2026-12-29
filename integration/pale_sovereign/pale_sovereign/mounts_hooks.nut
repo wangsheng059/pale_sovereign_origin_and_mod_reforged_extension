@@ -521,6 +521,7 @@ M.isPhysicalHit <- function( _skill, _hitInfo )
 {
     if ("PaleMountPhysical" in _hitInfo)
         return _hitInfo.PaleMountPhysical;
+    if ("FHHit" in _hitInfo) return _hitInfo.FHHit.Physical;
     if (_skill == null || !("MV_PropertiesForUse" in _hitInfo) || _hitInfo.MV_PropertiesForUse == null || _skill.getID() in this.NonPhysicalSkills)
         return false;
     local types = _skill.getDamageType(), all = types.toArray();
@@ -535,6 +536,7 @@ M.isPhysicalHit <- function( _skill, _hitInfo )
 // 重铸每次命中都会掷出本击的伤害类型，火铳可能掷到穿刺也可能掷到燃烧；没有类型的附伤再看技能与伤势
 M.isFireHit <- function( _skill, _hitInfo )
 {
+    if ("FHHit" in _hitInfo) return false;
     if ("DamageType" in _hitInfo && _hitInfo.DamageType != null)
         return _hitInfo.DamageType == ::Const.Damage.DamageType.Burning;
     return this.Content.isFireDamageHit(_skill, _hitInfo);
@@ -675,7 +677,8 @@ M.applySplit <- function( _actor, _skill, _hitInfo )
     local fire = (this.Traits.sumStat(state.Record,"Fire")!=0 || state.Mount.FireLossMult > 1.0 || state.Mount.ID == "giant_spider" || state.Mount.ID == "undead_giant_spider")
         && this.isFireHit(_skill, _hitInfo), physical = this.isPhysicalHit(_skill, _hitInfo);
     if (!physical && !fire) return;
-    local hitpoints = _hitInfo.DamageInflictedHitpoints.tointeger(), wear = _hitInfo.DamageInflictedArmor.tointeger();
+    local hitpoints = "RawPostArmorHP" in _hitInfo ? _hitInfo.RawPostArmorHP : _hitInfo.DamageInflictedHitpoints.tointeger();
+    local wear = _hitInfo.DamageInflictedArmor.tointeger();
     local record = state.Record, raw = this.getUnperkedHit(_hitInfo, hitpoints, wear);
     local ranged = physical && _skill != null && _skill.isRanged();
     local projectile = null;
@@ -761,7 +764,7 @@ M.afterDamage <- function( _actor, _state )
 M.dismount <- function( _actor, _reason )
 {
     local state = this.getState(_actor);
-    if (state == null || !state.Riding)
+    if (state == null || !state.Riding || _reason=="pulled" && "ImmuneToPull" in state.Family && state.Family.ImmuneToPull)
         return false;
     state.PendingDismount = null;
     local context = { Actor = _actor, State = state, Reason = _reason, Cancel = false };
@@ -808,6 +811,7 @@ M.dismount <- function( _actor, _reason )
 // 有效位移命中骑兵：人马都留在原格，扣 10 耐久或直接坠马
 M.resolvePull <- function( _actor )
 {
+    if (_actor.getFlags().has("FH_AscendedEmperor") || this.getState(_actor)!=null && "ImmuneToPull" in this.getState(_actor).Family && this.getState(_actor).Family.ImmuneToPull) return "resist";
     local state = this.getState(_actor), record = state.Record, rule = this.pullRule(state);
     if (record.Dur * 100 < rule.Threshold * record.DurMax)
     {
@@ -1132,20 +1136,30 @@ mod.hook("scripts/entity/tactical/actor", function(q)
 
     q.MV_calcHitpointsDamageReceived = @(__original) function( _skill, _hitInfo )
     {
+        local typed = "FHHit" in _hitInfo;
+        if (typed) _hitInfo.RawPostArmorHP <- ::Elemental.nativeRaw(_skill,_hitInfo);
         __original(_skill, _hitInfo);
         if ("PaleMountFixed" in _hitInfo)
             M.restoreFraction(_hitInfo);
-        if (this.m.PaleMountState != null)
+        if (this.m.PaleMountState != null && (!typed || _hitInfo.FHHit.Physical && !_hitInfo.FHHit.Block))
             M.applySplit(this, _skill, _hitInfo);
+        if (typed) ::Elemental.finishCalc(this,_skill,_hitInfo);
         return _hitInfo.DamageInflictedHitpoints;
     };
 
     q.onDamageReceived = @(__original) function( _attacker, _skill, _hitInfo )
     {
         local state = this.m.PaleMountState;
-        if (state == null || !state.Riding)
-            return __original(_attacker, _skill, _hitInfo);
+        if (::Elemental.enabled())
+        {
+            local origin=::Elemental.identifySource(this,_attacker,_skill,_hitInfo);
+            _attacker=origin.Attacker; _skill=origin.Skill;
+        }
+        local hitRecord = ::Elemental.record(this,_attacker,_skill,_hitInfo);
         local ret = __original(_attacker, _skill, _hitInfo);
+        ::Elemental.after(this,_attacker,_skill,_hitInfo,hitRecord);
+        if (this.getFlags().has("FH_AscendedEmperor") && (state==null || !state.Riding)) S.FH.checkEmperor(this);
+        if (state == null || !state.Riding) return ret;
         if (_attacker!=null && !::MSU.isNull(_attacker) && _attacker.getID()!=this.getID() && _skill!=null &&
             _skill.isAttack() && !_skill.isRanged() && _hitInfo.BodyPart==::Const.BodyPart.Body && M.Traits.hasTrait(state.Record,"undead_miasma"))
             M.Traits.fatigue(_attacker,2);
@@ -1212,7 +1226,7 @@ mod.hook("scripts/entity/tactical/actor", function(q)
         local ret = false;
         try
         {
-            ret = __original(_tile, _levelDifference);
+            ret = M.moveWithTerrain(this,_tile,_levelDifference,__original);
         }
         catch (e)
         {
@@ -1250,7 +1264,7 @@ mod.hook("scripts/entity/tactical/actor", function(q)
             props.FatigueEffectMult = 0.0;
         try
         {
-            __original(_tile, _levelDifference);
+            M.moveWithTerrain(this,_tile,_levelDifference,__original);
         }
         catch (e)
         {

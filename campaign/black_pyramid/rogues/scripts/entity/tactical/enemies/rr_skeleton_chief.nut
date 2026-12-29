@@ -12,7 +12,7 @@ this.rr_skeleton_chief <- ::inherit("scripts/entity/tactical/enemies/rr_charred_
 	{
 		this.rr_charred_skeleton.onInit();
 		local b = this.m.BaseProperties;
-		b.Hitpoints = 200;
+		b.Hitpoints = ::Elemental.enabled() ? 135 : 200;
 		b.MeleeSkill = 95;
 		b.RangedSkill = 20;
 		b.MeleeDefense = 45;

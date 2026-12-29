@@ -79,7 +79,8 @@ this.pale_weaken <- ::inherit("scripts/skills/skill", {
                 continue;
             local target = tile.getEntity();
             ::PaleSovereign.playBattleArt("curse", tile, 42, tile.ID == _tile.ID ? 1.0 : 0.66);
-            ::PaleSovereign.directDamage(_user, this, target, tile.ID == _tile.ID ? damage : damage * 0.5);
+            if (::Elemental.enabled()) ::Elemental.deal(target,_user,this,7,tile.ID==_tile.ID ? damage : ::Math.floor(damage*0.5),"direct",0,tile.ID==_tile.ID);
+                else ::PaleSovereign.directDamage(_user, this, target, tile.ID == _tile.ID ? damage : damage * 0.5);
             if (target == null || ::MSU.isNull(target) || !target.isAlive() || target.isDying())
                 continue;
             local skills = target.getSkills();

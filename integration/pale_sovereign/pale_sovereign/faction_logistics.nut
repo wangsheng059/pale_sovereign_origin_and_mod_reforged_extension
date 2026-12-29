@@ -28,6 +28,7 @@ F.roadQuote <- function( from, target, party, roads=false )
     settings.ActionPointCosts=::Const.World.TerrainTypeNavCost;
     settings.RoadMult=roads?0.2:1.0/cfg.RoadMult;
     settings.RoadOnly=roads;
+    ++this.Track.Calls;
     local path=nav.findPath(from,target,settings,0);
     if (path==null || path.isEmpty()) return null;
     // MSU redirects getBaseMovementSpeed() to the previous frame's fully modified speed.
@@ -438,8 +439,8 @@ F.sendRepair <- function( h, a )
 {
     if (a.Active || a.Job != null || a.Retry > this.D.Day || h.Siege || h.Destroyed) return false;
     local price = this.RepairPrice[h.Kind], id = this.next("repair");
-    if (!this.quote(h,price)) price = { EmergencyRepairFund = 80 };
-    if (!this.reserve(h,id,price)) return false;
+    if (!this.quote(h,price,this.isFrontier(h.Kind))) price = { EmergencyRepairFund = 80 };
+    if (!this.reserve(h,id,price,this.isFrontier(h.Kind))) return false;
     local members = this.makeFoot(h,4);
     if (h.Kind == "court") members[0].Role = "sapper";
     if (h.Kind == "south") members[0].Role = "engineer";
@@ -488,6 +489,7 @@ F.partyLost <- function( g, intercepted = true )
             a.Retry = this.D.Day + 5;
         }
     }
+    if ("lostFrontTask" in this) this.lostFrontTask(h,g,intercepted);
     if ("onGroupLost" in this) this.onGroupLost(g,intercepted);
     this.endParty(g);
 };

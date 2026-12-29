@@ -16,7 +16,8 @@ A.protectedTarget <- function(actor)
 {
     if (actor == null || ::MSU.isNull(actor)) return true;
     local f = actor.getFlags();
-    foreach (key in ["FH_NoCapture","FH_Boss","FH_PatrolBoss","FH_Contestant","FH_Summon",
+    foreach (key in ["FH_NoCapture","NoCapture","PaleLegendaryChampion","FH_Boss","FH_PatrolBoss","FH_Contestant","FH_Summon",
+        "FH_Summoned","FH_Defector","FH_DuelMirror","FH_StoryCopy","FH_Mechanism",
         "PaleCrusaderBoss","PaleSummoned","PaleFormationSummon","PaleAggressiveSummon"])
         if (f.has(key) && f.get(key) != false) return true;
     if ("PaleSovereign" in ::getroottable() && ::isKindOf(actor, "player"))

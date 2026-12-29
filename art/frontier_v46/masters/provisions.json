@@ -1,0 +1,11 @@
+{
+  "generator": "imagegen",
+  "prompt": "Transparent equipment sprite sheet for a medieval tactical RPG in a grounded hand-painted style like Battle Brothers. Clean ink lines and smooth painted shadows with a warm upper left key light. Gritty real hand-forged metal and weathered leather, restrained larger shapes, dark outline, easy to recognize at 70 pixels. Flat front-on inventory sprites, natural color, consistent length, completely separated without overlapping. No people, no hands, no type, glyphs, frames, grid or text. No backplate, shadow or ground. Real transparent alpha. Four columns and FOUR rows of distinct, equally sized isolated loot objects in a square 4 x 4 transparent inventory atlas, 16 total. Clear padding and spacing. ROW ONE: curved ivory mammoth tusk with a brass end band; folded shaggy brown mammoth hide; a jagged rock containing glowing violet crystals; obsidian chunk with raw gold veins. ROW TWO: rough black cast iron ingot; fractured gray stone plates sewn to a thick leather armor liner; snowy brown fur mantle; pair of heavy mammoth tusk shoulder pauldrons with spikes. ROW THREE: six-sided glass jar of fiery orange oil with a flaming stopper; blue icy ointment bowl with a white blue frost feather beside it; gold lightning mineral powder in a pouch; oozing lime green acidic dragon paste in a horn jar. ROW FOUR: consecrated golden oil in an ivory bottle with red cross; purple necrotic bone oil in a skull jar; a lone pale blue snow eagle feather; a bundle of thick rawhide straps with black iron rings. No environment. No secondary decorative symbols, no glow outside object.",
+  "original": "exec-c1da90a3-4be0-4708-aa34-db9055fdeba9.png",
+  "sha256": "6fb204145482e37d30d0a67174b14af592112fa450541271d948cf63d900bdc5",
+  "size": [
+    1261,
+    1247
+  ],
+  "mode": "RGBA"
+}

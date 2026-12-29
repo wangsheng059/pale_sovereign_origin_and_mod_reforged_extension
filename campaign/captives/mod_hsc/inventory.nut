@@ -61,8 +61,10 @@
 
 		if (stash == null) return false;
 
-		stash.remove(_item);
-		return true;
+        if (_item.m.HSC_Used || stash.getItems().find(_item)==null) return false;
+        _item.m.HSC_Used=true;
+        stash.remove(_item);
+        return stash.getItems().find(_item)==null;
 	}
 	catch (e)
 	{

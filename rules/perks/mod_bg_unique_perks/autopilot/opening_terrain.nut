@@ -221,7 +221,7 @@ foreach (_k, _v in {
         try { fatNow = _actor.getFatigue(); fatMax = _actor.getFatigueMax(); } catch (eFat) {}
         local apLeft = ::Math.max(0, curAp - _mvAp);
         local usesFat = true;
-        try { usesFat = this.planBUsesFatigue(_actor.getCurrentProperties()); } catch (eUF) {}
+        try { usesFat = _actor.getCurrentProperties().FatigueEffectMult > 0.0; } catch (eUF) {}
         local shMDefB = 0;
         local willSW = false;
         if (hasSh && sks != null && sks.hasSkill("actives.shieldwall") && !sks.hasSkill("effects.shieldwall") && apLeft >= 4
@@ -2022,17 +2022,10 @@ foreach (_k, _v in {
     },
 
     // Gen 70 (P6v3) + Gen 86.1: Flat-ground Round-1 squad-wide 2-tile retreat kite.
-    // Disabled when online Plan B is active (avoid Plan A/B tug-of-war); when offline, latched strictly ONCE at Round-1 start
     // so mid-round fog reveals can NEVER flip retreat ON halfway through Round 1!
     function isFlatRetreatKiteR1Active( _info )
     {
         local state = this.battleState();
-        if (this.Rollout.ServerOnline)
-        {
-            state.FlatRetreatR1Latched = false;
-            state.FlatRetreatR1Decided = true;
-            return false;
-        }
         if (!this.FeatureSwitches.G70FlatRetreatKite || _info == null || ::Time.getRound() != 1)
         {
             state.FlatRetreatR1Latched = false;

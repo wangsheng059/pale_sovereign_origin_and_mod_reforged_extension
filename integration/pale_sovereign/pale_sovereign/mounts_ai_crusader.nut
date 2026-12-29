@@ -37,6 +37,11 @@ AI.getSkillHurt <- function( _skill, _foe )
         armor = expected.ArmorDamage;
     }
     catch (e) {}
+    if (::Elemental.enabled())
+    {
+        local a=_skill.getContainer().getActor(), v=::Elemental.scoreBlow(a,_foe,_skill,raw,armor);
+        return { Hit=hit*0.01,Raw=v.HP,Damage=::Elemental.previewValue(v,_foe) };
+    }
     return { Hit = hit * 0.01, Raw = raw, Damage = ::Math.minf(raw, left) + armor * 0.35 };
 };
 
@@ -75,13 +80,13 @@ AI.scoreHolySmite <- function( _behavior, _actor, _enemies, _swing, _consider )
     {
         if (origin.getDistanceTo(foe.getTile()) != 1 || !skill.isUsableOn(foe.getTile()))
             continue;
-        local undead = S.isUndeadTarget(foe), holy = undead ? 35 : 28, blow = this.getSkillHurt(skill, foe), left = foe.getHitpoints();
+        local undead = S.isUndeadTarget(foe), holy = ::Elemental.enabled() ? 0 : 16, blow = this.getSkillHurt(skill, foe), left = foe.getHitpoints();
         local kills = blow.Raw + holy >= left && blow.Hit >= 0.45;
         if (both && !kills)
             continue;
         local dealt = blow.Damage + ::Math.maxf(0.0, ::Math.minf(holy, left - blow.Raw));
         if (undead && !kills && !foe.getSkills().hasSkill("effects.pale_crusader_baptism_burn"))
-            dealt += ::Math.minf(40.0, ::Math.maxf(0.0, left - blow.Raw - holy)) * 0.8;
+            dealt += ::Math.minf(20.0*(::Elemental.enabled()?1.0-::Elemental.sheet(foe).Values[6]*0.01:1.0),::Math.maxf(0.0,left-blow.Raw-holy))*0.8;
         local value = this.getDealtValue(_behavior, _actor, foe, _swing, dealt * blow.Hit) * (kills ? 1.35 : 1.0) + 0.10 * blow.Hit;
         _consider(this.makeCrusaderOption("crusader_strike", skill, foe, value - this.getFatiguePrice(_actor, skill.getFatigueCost())));
     }
@@ -222,7 +227,8 @@ AI.scoreMercy <- function( _behavior, _actor, _enemies, _swing, _consider )
         local tile = foe.getTile(), distance = origin.getDistanceTo(tile), left = foe.getHitpoints();
         if (distance < 1 || distance > skill.getMaxRange() || !S.isUndeadTarget(foe) || !this.isTileVisibleForAI(_actor, tile) || !skill.isUsableOn(tile))
             continue;
-        local dealt = ::Math.minf(left, foe.getSkills().hasSkill("effects.pale_crusader_baptism_burn") ? 25.0 : 13.0 + 40.0 * 0.85);
+        local mult=::Elemental.enabled()?1.0-::Elemental.sheet(foe).Values[6]*0.01:1.0;
+        local dealt=::Math.minf(left,(13.0+(foe.getSkills().hasSkill("effects.pale_crusader_baptism_burn")?0:20*0.85))*mult);
         _consider(this.makeCrusaderOption("crusader_strike", skill, foe, this.getDealtValue(_behavior, _actor, foe, _swing, dealt) * (left <= 13 ? 1.35 : left <= 33 ? 1.15 : 1.0) - price));
     }
 };

@@ -340,7 +340,8 @@
 {
 	if (_type == null)
 		return null;
-	if (_type in ::BGP.NecroPet.TypeDefs)
+	if ("FrontierAnatomy" in ::AC_PH_Compat && _type in ::AC_PH_Compat.FrontierAnatomy) return ::AC_PH_Compat.FrontierAnatomy[_type];
+    if (_type in ::BGP.NecroPet.TypeDefs)
 		return ::BGP.NecroPet.TypeDefs[_type].Short;
 	try
 	{
@@ -385,7 +386,8 @@
 		return "corpse";
 	if (_short.find("skeleton") != null || _short.find("mummy") != null)
 		return "skeleton";
-	if (_short == "serpent")
+	if (_short.find("mammoth")!=null) return "quadruped";
+    if (_short == "serpent")
 		return "serpent";
 	if (_short.find("spider") != null)
 		return "spider";
@@ -467,6 +469,14 @@
 	::Const.ItemSlot.Ammo
 ];
 
+::BGP.NecroPet.gearAllowed <- function(it)
+{
+    if (it == null || typeof it == "integer") return false;
+    try { if (it.m.NoSoulInheritClone) return false; } catch (e) {}
+    try { if (it.isItemType(::Const.Items.ItemType.Legendary)) return false; } catch (e) {}
+    return true;
+};
+
 ::BGP.NecroPet.captureGear <- function( _e )
 {
 	local parts = [];
@@ -477,7 +487,7 @@
 		try { it = items.getItemAtSlot(slot); } catch (e) { it = null; }
 		if (it == null || typeof it == "integer")
 			continue;
-		try { parts.push("S:" + ::IO.scriptFilenameByHash(it.ClassNameHash)); } catch (e) {}
+		if (::BGP.NecroPet.gearAllowed(it)) try { parts.push("S:" + ::IO.scriptFilenameByHash(it.ClassNameHash)); } catch (e) {}
 	}
 	try
 	{
@@ -485,7 +495,7 @@
 		{
 			if (it == null || typeof it == "integer")
 				continue;
-			try { parts.push("B:" + ::IO.scriptFilenameByHash(it.ClassNameHash)); } catch (e) {}
+			if (::BGP.NecroPet.gearAllowed(it)) try { parts.push("B:" + ::IO.scriptFilenameByHash(it.ClassNameHash)); } catch (e) {}
 		}
 	}
 	catch (e)
@@ -1046,6 +1056,8 @@
 		if (_e.m.Item != null && !_e.m.Item.isNull())
 		{
 			local item = _e.m.Item.get();
+            if ("PaleSovereign" in ::getroottable() && "FH" in ::PaleSovereign && "saveFrontierPet" in ::PaleSovereign.FH)
+                ::PaleSovereign.FH.saveFrontierPet(item,_e);
 			try { item.setEntity(null); } catch (e) {}
 			local c = null;
 			try { c = item.getContainer(); } catch (e) {}

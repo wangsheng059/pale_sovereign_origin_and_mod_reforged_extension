@@ -146,6 +146,7 @@ this.pale_crusader_indictment_skill <- ::inherit("scripts/skills/skill", {
             this.m.LastRoundUsed = ::Time.getRound();
 
         local eff = target.getSkills().getSkillByID("effects.pale_crusader_indicted");
+        local firstMark=eff==null && ::Elemental.enabled() && ::Elemental.holyTarget(target);
         if (eff != null)
             {
                 eff.m.Penalty = this.m.Penalty;
@@ -175,6 +176,7 @@ this.pale_crusader_indictment_skill <- ::inherit("scripts/skills/skill", {
         ::PaleSovereign.playCrusaderSkillFX("indictment", _user.isPlacedOnMap() ? _user.getTile() : null, _targetTile, {
             Desecrated = this.isDesecratedCrossbowCast()
         });
+        if (firstMark) ::Elemental.deal(target,_user,this,6,::Math.rand(8,12));
         return true;
     }
 });

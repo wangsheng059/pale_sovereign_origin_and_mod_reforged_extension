@@ -1,9 +1,9 @@
 // HSC Champion Rules Extension
 // 1. Captured champions recruited via Human Slave Capture receive trait.hsc_tarnished_champion
 //    ("蒙尘冠军") instead of vanilla/Reforged racial.champion (racial.champion is left untouched
-//    for enemies, Eightfold Trial rewards, and other mods).
+//    for enemies, Pit Fight rewards, and other mods).
 // 2. Recognizes both Tarnished Champion and human racial.champion across HSC events (06/07/08,
-//    Eightfold Trial eligibility, defeat penalty) and enables event.hsc_champion_duel to softly
+//    Pit Fight eligibility, defeat penalty) and enables event.hsc_champion_duel to softly
 //    limit the company to at most 1 living champion.
 
 ::HSC_ChampionRules <- {
@@ -49,7 +49,7 @@
 			true,
 			_H.L("俘虏冠军转为蒙尘冠军", "Convert Recruited Champions to Tarnished Champion"),
 			_H.L(
-				"开启时，通过捕奴招募的敌方冠军改为获得专属「蒙尘冠军」特质（不影响敌方冠军与八重试炼奖励）；关闭后保留原版「冠军」特质。",
+				"开启时，通过捕奴招募的敌方冠军改为获得专属「蒙尘冠军」特质（不影响敌方冠军与地下死斗奖励）；关闭后保留原版「冠军」特质。",
 				"When enabled, captured champions recruited via Slave Capture receive the Tarnished Champion trait instead of the full Champion trait."
 			)
 		);
@@ -72,7 +72,7 @@
 			{
 				sTarnished.setName(this.L("俘虏冠军转为蒙尘冠军", "Convert Recruited Champions to Tarnished Champion"));
 				sTarnished.setDescription(this.L(
-					"开启时，通过捕奴招募的敌方冠军改为获得专属「蒙尘冠军」特质（不影响敌方冠军与八重试炼奖励）；关闭后保留原版「冠军」特质。",
+					"开启时，通过捕奴招募的敌方冠军改为获得专属「蒙尘冠军」特质（不影响敌方冠军与地下死斗奖励）；关闭后保留原版「冠军」特质。",
 					"When enabled, captured champions recruited via Slave Capture receive the Tarnished Champion trait instead of the full Champion trait."
 				));
 				sDuel.setName(this.L("启用双冠死斗事件", "Enable Duel of Champions Soft Cap"));
@@ -190,7 +190,7 @@
 		catch (e)
 		{
 		}
-		if (this.isLivingUndead(_bro)) return false;
+		if (this.isLivingUndead(_bro) || !this.isHumanCandidate(_bro)) return false;
 		return this.safeHasSkill(_bro, this.TarnishedChampionID) || this.safeHasSkill(_bro, "racial.champion");
 	};
 
@@ -250,7 +250,7 @@
 	};
 
 	// Prevent brothers who already have Tarnished Champion (or racial.champion) from entering
-	// the Eightfold Trial and stacking two champion traits on one brother.
+	// the Pit Fight and stacking two champion traits on one brother.
 	H.getEligibleBrosForTrial = function()
 	{
 		local all = [];
@@ -262,7 +262,7 @@
 				local alive = true;
 				try { alive = bro.isAlive(); } catch (e) { alive = true; }
 				if (!alive) continue;
-				if (this.isChampionBro(bro) || this.safeHasSkill(bro, "racial.champion")) continue;
+				if (!this.isHumanCandidate(bro,true) || this.isChampionBro(bro) || this.safeHasSkill(bro, "racial.champion")) continue;
 				all.push(bro);
 			}
 		}
@@ -326,7 +326,7 @@
 		}
 
 		local victims = [];
-		foreach (bro in this.getAliveBrothers())
+		foreach (bro in this.getLivingHumanCandidates())
 		{
 			if (this.isChampionBro(bro)) continue;
 			victims.push(bro);
@@ -443,7 +443,7 @@
 
 			if (this.m.Bro == null)
 			{
-				local all = ::HumanSlaveCapture.getAliveBrothers();
+				local all = ::HumanSlaveCapture.getLivingHumanCandidates();
 				if (all.len() > 0) this.m.Bro = all[::Math.rand(0, all.len() - 1)];
 			}
 		};
@@ -453,7 +453,7 @@
 			this.m.Score = 0;
 
 			if (::HumanSlaveCapture == null) return;
-			this.m.Title = ::HumanSlaveCapture.L("八重之道的召唤", "The Call of the Eightfold Path");
+			this.m.Title = ::HumanSlaveCapture.L("血斗狂躁", "Pit Frenzy");
 			if (!::HumanSlaveCapture.canRunStoryEvents()) return;
 
 			foreach (bro in ::HumanSlaveCapture.getChampionBrothers())
@@ -498,7 +498,7 @@
 
 			if (this.m.Bro == null)
 			{
-				local all = ::HumanSlaveCapture.getAliveBrothers();
+				local all = ::HumanSlaveCapture.getLivingHumanCandidates();
 				if (all.len() > 0) this.m.Bro = all[::Math.rand(0, all.len() - 1)];
 			}
 		};
@@ -508,7 +508,7 @@
 			this.m.Score = 0;
 
 			if (::HumanSlaveCapture == null) return;
-			this.m.Title = ::HumanSlaveCapture.L("撕裂的枷锁", "The Torn Shackle");
+			this.m.Title = ::HumanSlaveCapture.L("裂枷嗜杀", "The Torn Shackle");
 			if (!::HumanSlaveCapture.canRunStoryEvents()) return;
 
 			foreach (bro in ::HumanSlaveCapture.getBrothersWithSkill("trait.hsc_flesh_tearer"))

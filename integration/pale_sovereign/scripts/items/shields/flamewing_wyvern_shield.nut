@@ -82,10 +82,8 @@ this.flamewing_wyvern_shield <- ::inherit("scripts/items/shields/shield", {
                 return;
             if (sid == "actives.rf_flaming_arrows" || sid == "actives.flaming_arrows")
             {
-                _properties.DamageDirectMult = 0.0;
                 if (_hitInfo != null)
                 {
-                    _hitInfo.DamageDirect = 0.0;
                     if (_hitInfo.Injuries == ::Const.Injury.BurningAndPiercingBody)
                         _hitInfo.Injuries = ::Const.Injury.PiercingBody;
                     else if (_hitInfo.Injuries == ::Const.Injury.BurningAndPiercingHead)
@@ -95,6 +93,7 @@ this.flamewing_wyvern_shield <- ::inherit("scripts/items/shields/shield", {
             }
         }
 
+        if (::Elemental.enabled()) return;
         if (_hitInfo != null)
         {
             local pureFire = _hitInfo.DamageType == ::Const.Damage.DamageType.Burning

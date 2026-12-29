@@ -1,0 +1,11 @@
+{
+  "generator": "imagegen",
+  "prompt": "One square transparent sprite atlas of small game icons, EXACTLY FOUR COLUMNS AND FOUR ROWS like a neat 4x4 inventory. Sixteen entries, each centered in its own square with 10 percent margin of clear alpha. Hand-painted gritty medieval fantasy, ink outlines and brushed gouache shapes, dark umber shadow, warm light, restrained saturated highlights. Each icon entirely INSIDE a matching narrow raised round hammered dark steel medallion rim with 4 small rivets, blackened background in circle, TRANSPARENT around the separate circles. Consistent size and border, strong central graphic, no tiny details, no lettering or numerals, readable at 56px. Top row left to right: one large moss-green leathery dragon egg with olive scales resting upright, bronze black key with small purple gemstone, iron-bound crossed broken slave chains, black leather scroll with a multicolored wax seal. Second row: young orc's thick green scarred hide, orc warrior holding two crossed sharp bone cleavers, crowned tusked fury spirit with four small red claw scars on shield, black boar skull with two big white tusks smashing a pillaged wagon wheel. Third row: a troop standard of purple and gold above stone wall, ancient priest's mouth sealed by glowing iron bar, a skull-topped shaman totem emanating turquoise runes, solitary broken red bronze keg with mushrooms and red spore cloud. Bottom row: snow tent with crossed spears and ice-blue flag, blacksmith's hammer and iron shavings under a fiery arch, silvery coins next to iron shackles, a violet orb of churning spectral flame. No text whatsoever.",
+  "original": "exec-8e0f8876-d764-45ae-a0d4-bd6bc105531d.png",
+  "sha256": "7dc2ea6515230b10911a4e25f85ebaf32ab513c9555aa59688c24b575276df00",
+  "size": [
+    1254,
+    1254
+  ],
+  "mode": "RGBA"
+}

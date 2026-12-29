@@ -2,9 +2,9 @@
 
 [中文说明](README.zh-CN.md)
 
-A **Battle Brothers** (`1.5.2.3` GOG) mod collection built around the **Pale Sovereign** necromancer origin, **Reforged 0.10.0** extensions, custom artwork, and a universal AlphaZero-style tactical Autopilot AI.
+A Battle Brothers GOG 1.5.2.3 mod collection built around the Pale Sovereign origin and Reforged 0.10.0. All origins support local tactical automation.
 
-**V6.0 requires a new campaign.** Use Battle Brothers GOG 1.5.2.3 with Reforged 0.10.0, MSU 1.9.0 and Modern Hooks 0.7.0. Download the complete pack from [GitHub Releases](https://github.com/wangsheng059/pale_sovereign_origin_and_mod_reforged_extension/releases). [Readme.txt](Readme.txt) contains the Chinese installation guide and changelog.
+**Start a new campaign with this development build.** Use GOG 1.5.2.3, Reforged 0.10.0, MSU 1.9.0 and Modern Hooks 0.7.0. Keep the matching release for older saves. Published downloads may predate this branch.
 
 ## Highlights
 
@@ -12,8 +12,8 @@ A **Battle Brothers** (`1.5.2.3` GOG) mod collection built around the **Pale Sov
 - **Town trade and sieges** reward completed caravan deliveries with two points and peasant arrivals with one. Six points earn one prosperity level per town, at most once every ten days. Castle upgrade assaults at tiers two and three gain stronger troops after day 100. The last tier-four wave includes shield breakers and polearms.
 - **Paid escorts** from factions and the undead stronghold serve for 15 days by default and share a cooldown of at least 10 days. A successful replacement sends the previous escort home. Early dismissal and losses preserve the cooldown.
 - **Pale Sovereign** lets the mentor take the Champion or Scourge oath, raise permanent undead and Soulbound, and run a fortress with a Soul Furnace. Press `B` to manage the undead camp, captives and animal pens. Raising a netted enemy prevents duplicate capture. Recruits roll background-specific perk trees and may lack their former riding perk.
-- **Soul binding** now covers 35 soul traits. The seven new fixed bosses resist resurrection but remain eligible for soul binding. City-state eagle archers yield the Giant Eagle soul. A noble Pegasus scout must be a champion riding a Royal Pegasus to yield its rider soul. The undead roster has 95 trait definitions, including 21 additions. Five new stories tie growth to camp events.
-- **Cavalry and flight** span 66 mounts in 14 families, 29 bardings and 75 individual mount traits. Ordinary mounts have a 20% / 60% / 20% chance of starting with zero, one or two traits. Training or reforging can remove a marked drawback. A mount earns Veteran after 15 battle victories. Mounted bosses receive Champion Bloodline, while other champion riders roll a 25% chance.
+- **Soul binding** now covers 38 soul traits. The seven new fixed bosses resist resurrection but remain eligible for soul binding. City-state eagle archers yield the Giant Eagle soul. A noble Pegasus scout must be a champion riding a Royal Pegasus to yield its rider soul. The undead roster has 95 trait definitions, including 21 additions. Five new stories tie growth to camp events.
+- **Cavalry and flight** span 70 mounts in 15 families, 34 bardings and 81 individual mount traits. Ordinary mounts have a 20% / 60% / 20% chance of starting with zero, one or two traits. Training or reforging can remove a marked drawback. A mount earns Veteran after 15 battle victories. Mounted bosses receive Champion Bloodline, while other champion riders roll a 25% chance.
   - Air-to-ground shots from flying mounts now apply −10, or −5 on giant eagles. Mounted Archery and movement penalties retain their previous values. Giant bats are size 5 and retain their ×1.00 dive impact multiplier. Giant spiders and their skeletal counterparts can wear obsidian chitin armor.
   - Mount Preparation has rider, mount and barding tabs. Pick a rider, then a mount or barding, to compare current and new values side by side; nothing changes until you confirm. If a swap takes someone else's mount, the footer names who will fight on foot. Other origins get the same button on the world map once they own a mount or barding.
   - Mounts have their own fatigue, spent by moving and charging. On a rider's turn, a strip at the bottom left shows mount durability, fatigue (with move and skill previews) and charge readiness; hovering any rider shows the same. Charge routes use boot and sword markers in green, yellow and red for safe, risky and dangerous.
@@ -22,19 +22,16 @@ A **Battle Brothers** (`1.5.2.3` GOG) mod collection built around the **Pale Sov
 - **Campaign scaling** starts after day 30 for the Pale Sovereign. The default curve accelerates on day 50. Normal enemy spawn budgets gain 95%, 133% and 164% on days 100, 200 and 350. Contracts use 75% of the increase. The soft cap moves from 900 to 1,188, with 40% of the excess retained. Factions draw on real supplies to strengthen the infantry line. Camps replenish local patrols towards a world target of 126 active parties by day 100.
 - **Art and interface** include revised cavalry, airborne beasts, barding and wrecks. The mentor, permanent undead and Soulbound now appear in origin-specific scenes. The archive includes 111 loading screens and 210 event banners. The MSU settings pages have expanded Chinese localization. Camp, workshop, soul furnace and castle pages list entries on the left and show costs and requirements on the right. The undead roster card flips between attributes, traits and promotion paths (`←` `→` to flip, `↑` `↓` to change unit).
 - **Bosses and pets**. Northern and southern commanders now have distinct battlefield orders. Watch for Flamewing’s adjacent burn and second phase. Tamed and soulbound pets keep their innate actions and earned traits while losing enemy perks.
-- **Tactical autopilot** supports every origin. Choose the built-in Plan A or the optional Plan B server. V6.0 keeps the Gen 92 model weights and updates simulation parameters for mount traits, wing injuries and aerial attacks. Earlier benchmark results apply to their original rulesets.
+- **Northern and orc factions.** Track the Frostmane camp, three rival orc strongholds and the Black Monolith from the campaign intelligence panel. Northern services depend on relations. Each orc tribe tracks intimidation separately. A barbarian invasion joins the crisis rotation.
+- **Resistances.** Hover over a unit for physical, magic, fire, ice, lightning, acid, holy and necrotic resistance. The last six values include magic resistance. Choose the combat rules before creating the campaign. You can toggle the source breakdown during play.
 
-## Autopilot AI (All Origins)
+## Local tactical automation
 
-| Mode | Requirements | How to Launch | Overview |
-| --- | --- | --- | --- |
-| **Built-in Plan A** | Bundled in `data\zz_local_rules.zip` (23 modular Squirrel scripts, zero external process) | Run `bb-launcher-gog.exe` | Public-observation squad tactics, high-ground/spearwall cohesion, ranged & caster discipline, and offline micro-rollout (`~1.8 ms` peak). |
-| **Plan B AI Backend (Gen 92)** | Standalone `plan_b_server.exe` + `onnxruntime.dll` + frozen Gen 88 ONNX weights (`Model Soup Blend` + `G88H`) + 45-Expert 2L MoE Enemy BC v6.1 (`enemy_bc_v6.1.bin`; **no Python, Rust, or PyTorch needed**) | Run `启动战场兄弟_含AI后端.bat` (auto-starts backend and cleans up on exit) | Zero-copy `PublicBoardView` 24-core Rust Belief-State IS-MCTS + `9.13M` antisymmetric True Afterstate neural net + L1d-resident 45-expert MoE opponent model + Gen 91 fort-choke/spearwall/elevation/safe-pet/Riposte/reach-2 LOS & Round 14 `#148–#163` parity + Scheme A live coordination + default tiered wide budget (`700/1450/2800–3400 ms`, `--standard-budget` opt-out) + live HUD + automatic GPU (**TensorRT FP16 / CUDA**) or **CPU** fallback. |
+Start `bb-launcher-gog.exe` from the game root and select the automatic combat control in battle. All decisions run locally and work offline. `client_release.json` lists the files intended for distribution.
 
-- **Health check**: Open `http://127.0.0.1:18765/health` after launching Plan B and verify `"ok": true`, `"enemy_bc_loaded": true`, and `"ranker_ready": true`.
 ### Earlier versions
 
-For current values, see the V6.0 highlights above. The following notes describe earlier releases.
+These notes document previous releases. Use the instructions and values above for this development build.
 
 - **Town recruitment**. New recruits now batch skill updates during setup and initial equipment selection. Recruitment multipliers and refresh intervals stay the same.
 - **V5.0 Formation Charges and Impact Damage**. Ground and flying riders can coordinate attacks through the existing Mounted Charge skill. Mounted and independent flyers of size 8 or greater retain their landing tile when a spearwall hits during a dive or grounded charge. They still take reaction damage. Plan B uses the same mass and stance rules.
@@ -64,7 +61,7 @@ For current values, see the V6.0 highlights above. The following notes describe 
 
 Prebuilt packages and the Art Archive PDF are published in [GitHub Releases](https://github.com/wangsheng059/pale_sovereign_origin_and_mod_reforged_extension/releases) (if you find this project useful, a GitHub star is much appreciated):
 
-- **V6.0 playable modpack** includes 18 mod ZIPs, the Chinese localization, launchers and the standalone backend. Move the previous mods aside and install the launchers and the full `plan_b_ai` folder together. Use `启动战场兄弟_含AI后端.bat` to start both programs or `bb-launcher-gog.exe` for the game alone. Start a new campaign.
+- **Launcher and mods.** The client list contains two launcher files and 18 mod ZIPs. Preserve the folder structure and run `bb-launcher-gog.exe` from the game root.
 - **Optional soundtrack** includes 107 tracks. Place `zz_local_soundtrack.zip` intact in the game's `data` folder alongside the 18 V6.0 packages. It works without the older music mod. To return to your previous music, exit the game and remove the soundtrack ZIP.
 - **Art Archive PDF** includes 3,552 assets across 273 pages with a clickable table of contents and an embedded file index. Feedback details are in `亡灵主宰mod反馈地址.txt` at the root of the package.
 - **AI Technical Reports (PDF)**: Earlier technical report PDFs remain available in previous GitHub Releases.
@@ -78,17 +75,17 @@ Prebuilt packages and the Art Archive PDF are published in [GitHub Releases](htt
 | `rules/` → `zz_local_rules.zip` | Gameplay rules, background perks, necromancy, and Autopilot client |
 | `campaign/` → `zz_local_campaign.zip` | Campaign extensions, sieges, strongholds, Legacy, Black Pyramid and Davkul Rising modules |
 | `interface/` → `zz_local_interface.zip` | UI helpers, tooltips, and quality-of-life utilities |
-| `tools/headless_bb/` & `tools/headless_bb_rs/` | Headless tactical simulator, training pipeline, and standalone Rust Plan B server |
+| `tools/headless_bb/` and `tools/headless_bb_rs/` | Archived development simulators and training tools |
 | `patches/`, `art/`, `manifest.json`, `build.py`, `candidate.py`, `deploy.py` | Build patches, artwork sources, and modular build/deploy tooling; `deploy.py modular --build` builds a commit and installs it only after the live tests pass in a mirrored game folder |
 
 ### Fallen comrades and ghosts
 
 - Only eligible comrades who actually die can be converted. Each death allows one return. The first produces a zombie and every subsequent return produces a skeleton. An injured survivor cannot also return as undead.
-- Reforged and Pale Sovereign ghosts retain 50% physical damage resistance after their ward runs out. The multiplier stacks with Nimble and Poise. Spells bypass this resistance.
+- Ghost wards stop physical hits separately. The eight permanent ghost backgrounds start with 50% physical resistance and can reach 60% through gear and effects. Fracture and penetration apply after the cap. Independent ghosts and spectral pets retain a 50% cap.
 
 ### Maintaining the integrated campaigns
 
-- Eight modules under `campaign/black_pyramid/` own 355 upstream scripts and interface files. Boss promotion preserves engine setup callbacks. Player garrisons, raised units and companions retain their own controllers and equipment rules. Camouflage reads the actual mount state, and follow-up attacks check the target again after travel.
+- Seven modules under `campaign/black_pyramid/` own 307 upstream scripts and interface files. Boss promotion preserves engine setup callbacks. Player garrisons, raised units and companions retain their own controllers and equipment rules. Camouflage reads the actual mount state, and follow-up attacks check the target again after travel. The elemental rules now live in `integration/pale_sovereign/pale_sovereign/elemental/`.
 - `campaign/davkul/` and `campaign/davkul_pace/` own all 107 Davkul Rising scripts. Rescues wait for the map and menu to be ready. Expired offers cannot start on entering town, and accepted contracts retain their return and payment steps.
 - Edit these modules at their existing virtual paths. The pinned archives supply the remaining assets. The 26 entries under `migrated_patches` record provenance and are excluded from patch application. The builder checks for missing, unclaimed and duplicate upstream scripts.
 
@@ -102,15 +99,9 @@ Prebuilt packages and the Art Archive PDF are published in [GitHub Releases](htt
   ```
 - Run one build or deployment at a time per checkout. These commands share the exported test scripts and candidate packages. A second writer exits before replacing either. Retry once the first command finishes. The lock is released automatically on exit.
 - **Local deployment** builds the committed sources. From `mod_src`, run `python deploy.py modular --build --test-plan` to preview the checks, use `--test-only` to test the candidate, or run `python deploy.py modular --build` to install. Before launching the mirror, the gate compiles the changed Squirrel and JavaScript files directly from the candidate ZIPs. Failed assertions, script errors, and missing cases or mirror battles block installation. Only interrupted or stalled runs retry automatically.
-- The default `--tests auto` selects checks from actual member changes. Shared changes and full rebuilds include the 13 `release` groups. The 11 `standard` groups include flight and events. Tactical units, Plan B, campaign upkeep and heuristic AI changes can add `g9`, `g13`, `g16` and `g17` respectively. The nine `g17` battles use mounted undead, walking guards and two coffin companions. They verify combat and companion activity with no solver calls. Davkul and camp changes select `g18` for prisoner rescues, pursuit, payment and post-battle town access. Use `--tests release,g16,g18,g9,g8,g17,g13` for all 19 groups. This includes 12 side-swapped ground battles in `g8` and the local Plan B server in `g13`.
+- The `frontier` suite covers world generation, crises and economy, combat and equipment. To test the committed build in the isolated game mirror, run `python deploy.py modular --build --full --test-only --tests standard,g9,g12,g14,g16,g17,g18,g19,g20,g21`.
 - For a verified install, run `python deploy.py modular --build --verify-install`. The installer checks the live ZIPs and the clean GOG main menu. With `--full`, it also checks every ZIP entry. A failed check rolls back the bundles and both ledgers if the game is closed and no files have changed since installation.
 - To inspect an existing installation, run `python tools/cavalry_tests/check_install.py` to verify the ZIPs, both deployment ledgers and the unchanged dependencies. Add `--launch` for a clean GOG main menu and module registration check that restores the previous log. Add `--deep` to decompress and verify every archive.
-- **Standalone Plan B server**: Run inside `tools/headless_bb_rs/`:
-  ```bash
-  cargo build --release --no-default-features --bin plan_b_server
-  ```
-  For offline regression checks run `python bench_planb_replay.py --output baseline.json` in the same folder. Use `--compare baseline.json --output candidate.json` to check a later build. The runner needs the local Gen 92 captures and TensorRT FP16 models. It feeds JSON lines to `--replay-stdin 448` without opening a port. Use `--cap 0` separately for timed runs.
-
 ## License and Third-Party Material
 
 Original material owned by the repository author is licensed under the [MIT License](LICENSE). Third-party mods and modified third-party assets remain subject to their respective authors' terms; see [THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt) and `manifest.json`.

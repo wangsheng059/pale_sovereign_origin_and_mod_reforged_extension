@@ -597,6 +597,7 @@
 	}
 
 	// 外貌
+	this.restoreOrigin(bro,_entry);
 	if (this.Config.CopyAppearance && _entry.Brushes != null) this.applyAppearance(bro, _entry.Brushes);
 
 	// 招募时的伤与“害怕”状态

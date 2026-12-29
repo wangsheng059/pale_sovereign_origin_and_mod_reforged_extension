@@ -73,8 +73,12 @@ this.hsc_event_05_noble_gaze <- this.inherit("scripts/events/event", {
 						return "Promise";
 					}
 				});
+                ::HumanSlaveCapture.oldOptions(5,this,_event);
 			}
 		});
+        ::HumanSlaveCapture.provideResolution(this);
+        this.m.Key <- "snow";this.m.Focus <- "";
+        ::HumanSlaveCapture.provideFrontOutcome(this);
 
 		// 贿赂
 		this.m.Screens.push({
@@ -408,7 +412,7 @@ this.hsc_event_05_noble_gaze <- this.inherit("scripts/events/event", {
 	function prepare()
 	{
 		this.m.Captives = ::HumanSlaveCapture.countCaptives();
-		this.m.Town = ::HumanSlaveCapture.getTown();
+		this.m.Town = ::HumanSlaveCapture.inspectionSite();
 	},
 
 	function isBigTown( _town )
@@ -504,7 +508,8 @@ this.hsc_event_05_noble_gaze <- this.inherit("scripts/events/event", {
 
 		if (::HumanSlaveCapture.countCaptives() < 3) return;
 
-		if (!this.isBigTown(::HumanSlaveCapture.getTown())) return;
+		local s=::HumanSlaveCapture.inspectionSite(), kind=::HumanSlaveCapture.inspection(s);
+        if (kind=="" || kind=="north" && !this.isBigTown(s)) return;
 
 		this.m.Score = 30;
 	},

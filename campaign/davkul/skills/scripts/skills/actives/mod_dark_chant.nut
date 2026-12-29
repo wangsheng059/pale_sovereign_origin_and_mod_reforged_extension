@@ -96,7 +96,8 @@ this.mod_dark_chant <- this.inherit("scripts/skills/skill", {
 
 			local myTile = _user.getTile();
 			local bravery = ::Math.floor(_user.getCurrentProperties().getBravery() * 0.4);
-			local actors = ::Tactical.Entities.getAllInstances();
+			local lifted=false, victims=[];
+            local actors = ::Tactical.Entities.getAllInstances();
 
 			foreach (i in actors)
 			{
@@ -127,13 +128,15 @@ this.mod_dark_chant <- this.inherit("scripts/skills/skill", {
 						// triggered abilities). Guard before touching skills.
 						if (!this.isValidActor(a)) continue;
 
-						if (morale != a.getMoraleState())
+						if (morale<a.getMoraleState()) lifted=true;
+                        if (morale != a.getMoraleState())
 						{
 							a.getSkills().add(::new("scripts/skills/effects/rallied_effect"));
 						}
 					}
 					else if (!a.isAlliedWith(_user))
 					{
+                        if (a.ClassName!="mod_cultist_sacrifice") victims.push(a);
 						local difficulty = ::Math.round(_user.getCurrentProperties().getBravery() * 0.1 + a.getTile().getDistanceTo(myTile));
 						if (::LocalDavkul.Debug) ::LocalDavkul.log(format("Difficulty of dark chant = %i", -difficulty), "mod_cultists");
 
@@ -144,7 +147,20 @@ this.mod_dark_chant <- this.inherit("scripts/skills/skill", {
 
 			// Self-rally. Priest may have died during the loop (rare but
 			// possible if a riposte/curse chain triggered above) -- check.
-			if (this.isValidActor(_user))
+			if (lifted && ::Elemental.enabled() && this.isValidActor(_user) && victims.len() && ::Elemental.once(_user,"chant",true))
+            {
+                victims.sort(function(a,b)
+                {
+                    local delta=myTile.getDistanceTo(a.getTile())<=>myTile.getDistanceTo(b.getTile());
+                    return delta==0 ? a.getID()<=>b.getID() : delta;
+                });
+                foreach (a in victims) if (this.isValidActor(a))
+                {
+                    ::Elemental.deal(a,_user,this,7,::Math.rand(5,8),"echo",-1,false);
+                    break;
+                }
+            }
+            if (this.isValidActor(_user))
 			{
 				_user.getSkills().add(::new("scripts/skills/effects/rallied_effect"));
 			}

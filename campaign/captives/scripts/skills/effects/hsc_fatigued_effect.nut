@@ -1,5 +1,5 @@
 // 临时状态：精疲力竭 / Exhausted
-// 由「八重之道的召唤 / 强行压制」与「撕裂的枷锁 / 宗教净化」给予。
+// 由「血斗狂躁 / 强行压制」与「裂枷嗜杀 / 宗教净化」给予。
 // 图标沿用原版疲劳图标。
 this.hsc_fatigued_effect <- this.inherit("scripts/skills/skill", {
 	m = {

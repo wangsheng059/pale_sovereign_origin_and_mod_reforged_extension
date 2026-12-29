@@ -12,6 +12,9 @@
 ::include("mod_hsc/inventory");
 ::include("mod_hsc/event_battles");
 ::include("mod_hsc/interrogation");
+::include("mod_hsc/frontier_identity");
+::include("mod_hsc/frontier_events");
+::include("mod_hsc/frontier_choices");
 ::include("mod_hsc/hooks");
 ::HumanSlaveCapture.Pending = ::AC.Claims.Pending;
 local H = ::HumanSlaveCapture;

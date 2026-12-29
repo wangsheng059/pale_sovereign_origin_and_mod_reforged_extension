@@ -32,16 +32,13 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         for (local sd = 1; sd <= 3; ++sd)
             jobs.push({ Form = form, Seed = 37000 + 100 * i + sd });
 
-    // Never let an online service change the player controller in these measurements.
     mod.hook("scripts/states/tactical_state", function(q)
     {
         q.onUpdate = @(__original) function()
         {
-            if (bench.Active) PF.Rollout.ServerOnline = false;
             __original();
             if (bench.Active)
             {
-                PF.Rollout.ServerOnline = false;
                 ::Time.setVirtualSpeed(50.0);
             }
         };
@@ -404,12 +401,8 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             F.resetBattleState();
             M.Battle = M.newBattle();
             M.Coffins.BattleStates = {};
-            PF.Rollout.ServerOnline = false;
             PF.resetState();
             PF.resetPerfStats();
-            PF.PlanB.InFlightKey = "";
-            PF.PlanB.DoneRound = -1;
-            PF.PlanB.DoneKeys = {};
             ::Math.seedRandom(job.Seed);
             bench.Start = origRound() + 1;
             ::Time.getRound = @() ::Math.max(1, origRound() - bench.Start + 1);
@@ -524,7 +517,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 stats.foeHP <- e.hp;
                 stats.mount <- p.mount;
                 stats.foeMount <- e.mount;
-                stats.pbCalls <- PF.Perf.PlanBCalls;
+                stats.pbCalls <- ("PlanB" in PF || "shouldQueryPlanB" in PF) ? 1 : 0;
                 stats.stall <- p.alive > 0 && e.alive > 0 && r <= 6 ? 1 : 0;
                 c.eq(stats.lateActions, 0, "no extra actions after the round cap");
                 c.eq(stats.stall, 0, "no watchdog stop");

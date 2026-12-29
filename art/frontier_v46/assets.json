@@ -1,0 +1,1503 @@
+{
+  "masters": {
+    "relics": "da6562013f317a31522181bc2bda838f348b0d63b9bfec77823f45ae0edc63d6",
+    "stained": "41faf655ea8c458e9a590a2461b6bc35c97e75e8c5cbc46449fd459ce8e6335f",
+    "regalia": "559ab9340cfe1fb1974a66106a75573201bebbe92dec4787dec735ac5cfd8adc",
+    "mantles": "36a61173eb728b8ad8ab9d1e4939dd515ae4bf8628ba4a8f6665d86e6b69d508",
+    "barding": "c8120bad4db6408435f669e227c313c5488e91519df30d1f80e1dd083ae4b84b",
+    "frost_hub": "5988e47a7d9f191ad902695cc24429159ee56d6ab9c5e3041eb53bcb8a4bed7d",
+    "blood_hub": "3e08af0c6f03218aa4bb1e42fbffb586010a2d27b01eba9685121aae01c3aa2c",
+    "mire_hub": "b424bfa52919710777c983ddbbe223d843d90a6f8c39530884ec4864cce1e44d",
+    "scar_hub": "c60e7504334ae50e0e669c416b2d152f8a1adf8deebd2120e0a325b1647d7298",
+    "black_hub": "12abba0965ea7af214aa1c47d131b8b4d18882cf3898e48e67f2f4e0fbb6c523",
+    "flags": "949b3630839ea370637a8b0d6e2905565927f6daa08f917a2d2ff9f284ac2109",
+    "siege": "3776625f24f53697f2b4162ea304a9821a53d32b363c17e938fc7866e3b19c44",
+    "impacts": "f3252b6725729d4d52ef2dc84a3c403736091a1dbea2d8b8bfd59ca1ae837034",
+    "winter_stories": "f296b019d143d2a4e36221cfeea9e7b75fcfcb63338a09fe51c140b5952c2ab2",
+    "imperial_stories": "83bbc8a7065845a55db6dd3fe19ddde8a6d5eeeb2db9d08cb853c4be668c260d",
+    "veteran_ransom": "8079b29eb8a65c97cc397f28a6eb5535a81c5743ce9e30f9d75cb0efb78249a9",
+    "captivity_stories": "977b036e1078e2ca800e0b2b437d49afca18f10608f7b47c3da848ae3c4d6300",
+    "orc_oath": "f15f0207e67d3a7680f1cbd2bc282ccbe4cb8fa7bccaa7cd3b9d5b0e658a86cd",
+    "orc_broker": "857e5e45054ca84c1a362fc3a1ed2ed3043a5e25d00b029037954a035f54df95",
+    "northern": "5215191b164e95da824a4814043aae7c9d956902e75809eeddad3c871ff8361e",
+    "frontier_status": "0489f577c11c0773a37a6c19de0527da02826ef7c9b4065cf4b6ab09fa50d812",
+    "combat_actions": "92c7e1a920de15cfd14d9e22bcd29d17340b1d9957655249e2b08ccc6e3b73f6",
+    "imperial_actions": "9894c636b16d1dc22bd023b0cc6b9c30b90f1aa5282860a674ad8beab36d65d8",
+    "elements": "01c510be083396a8f6eb1443925e31cbfed0e1ad34a8537edca4d62daea800ca",
+    "auxiliary": "7dc2ea6515230b10911a4e25f85ebaf32ab513c9555aa59688c24b575276df00",
+    "provisions": "6fb204145482e37d30d0a67174b14af592112fa450541271d948cf63d900bdc5"
+  },
+  "atlas": {
+    "brush": "pale_frontier_v46.brush",
+    "sheet": "gfx/pale_frontier_v46.png",
+    "atlas_wh": [
+      2048,
+      1024
+    ],
+    "sprite_count": 204
+  },
+  "paths": {
+    "skills/fh_acid_burst.png": [
+      56,
+      56
+    ],
+    "skills/fh_ambush.png": [
+      56,
+      56
+    ],
+    "skills/fh_ancestor.png": [
+      56,
+      56
+    ],
+    "skills/fh_battle_tried.png": [
+      56,
+      56
+    ],
+    "skills/fh_black_key.png": [
+      56,
+      56
+    ],
+    "skills/fh_blood_lord.png": [
+      56,
+      56
+    ],
+    "skills/fh_blood_lord_sw.png": [
+      56,
+      56
+    ],
+    "skills/fh_blood_roar.png": [
+      56,
+      56
+    ],
+    "skills/fh_blood_roar_sw.png": [
+      56,
+      56
+    ],
+    "skills/fh_bloodboil.png": [
+      56,
+      56
+    ],
+    "skills/fh_bloodboil_sw.png": [
+      56,
+      56
+    ],
+    "skills/fh_boar.png": [
+      56,
+      56
+    ],
+    "skills/fh_boar_crash.png": [
+      56,
+      56
+    ],
+    "skills/fh_boar_crash_sw.png": [
+      56,
+      56
+    ],
+    "skills/fh_bog_body.png": [
+      56,
+      56
+    ],
+    "skills/fh_boiling_blood.png": [
+      56,
+      56
+    ],
+    "skills/fh_chains.png": [
+      56,
+      56
+    ],
+    "skills/fh_charge.png": [
+      56,
+      56
+    ],
+    "skills/fh_charge_sw.png": [
+      56,
+      56
+    ],
+    "skills/fh_chop.png": [
+      56,
+      56
+    ],
+    "skills/fh_chop_sw.png": [
+      56,
+      56
+    ],
+    "skills/fh_cleave.png": [
+      56,
+      56
+    ],
+    "skills/fh_cleave_sw.png": [
+      56,
+      56
+    ],
+    "skills/fh_crush.png": [
+      56,
+      56
+    ],
+    "skills/fh_crush_sw.png": [
+      56,
+      56
+    ],
+    "skills/fh_dive.png": [
+      56,
+      56
+    ],
+    "skills/fh_dive_sw.png": [
+      56,
+      56
+    ],
+    "skills/fh_diver.png": [
+      56,
+      56
+    ],
+    "skills/fh_eclipse.png": [
+      56,
+      56
+    ],
+    "skills/fh_edict.png": [
+      56,
+      56
+    ],
+    "skills/fh_edict_sw.png": [
+      56,
+      56
+    ],
+    "skills/fh_egg.png": [
+      56,
+      56
+    ],
+    "skills/fh_elem_acid.png": [
+      56,
+      56
+    ],
+    "skills/fh_elem_burning.png": [
+      56,
+      56
+    ],
+    "skills/fh_elem_empower.png": [
+      56,
+      56
+    ],
+    "skills/fh_elem_frost.png": [
+      56,
+      56
+    ],
+    "skills/fh_elem_holy_burn.png": [
+      56,
+      56
+    ],
+    "skills/fh_elem_mastery.png": [
+      56,
+      56
+    ],
+    "skills/fh_elem_necro_blight.png": [
+      56,
+      56
+    ],
+    "skills/fh_elem_path.png": [
+      56,
+      56
+    ],
+    "skills/fh_elem_shock.png": [
+      56,
+      56
+    ],
+    "skills/fh_embers.png": [
+      56,
+      56
+    ],
+    "skills/fh_emperor.png": [
+      56,
+      56
+    ],
+    "skills/fh_emperor_sw.png": [
+      56,
+      56
+    ],
+    "skills/fh_fh_fracture.png": [
+      56,
+      56
+    ],
+    "skills/fh_fh_frozen.png": [
+      56,
+      56
+    ],
+    "skills/fh_fh_rock_fracture.png": [
+      56,
+      56
+    ],
+    "skills/fh_fire_burst.png": [
+      56,
+      56
+    ],
+    "skills/fh_fire_pole.png": [
+      56,
+      56
+    ],
+    "skills/fh_fire_pole_sw.png": [
+      56,
+      56
+    ],
+    "skills/fh_flayer.png": [
+      56,
+      56
+    ],
+    "skills/fh_forge.png": [
+      56,
+      56
+    ],
+    "skills/fh_holy_burst.png": [
+      56,
+      56
+    ],
+    "skills/fh_hook.png": [
+      56,
+      56
+    ],
+    "skills/fh_hook_sw.png": [
+      56,
+      56
+    ],
+    "skills/fh_howl.png": [
+      56,
+      56
+    ],
+    "skills/fh_howl_sw.png": [
+      56,
+      56
+    ],
+    "skills/fh_imperium.png": [
+      56,
+      56
+    ],
+    "skills/fh_ire.png": [
+      56,
+      56
+    ],
+    "skills/fh_ironscar.png": [
+      56,
+      56
+    ],
+    "skills/fh_mammoth_body.png": [
+      56,
+      56
+    ],
+    "skills/fh_massive_frame.png": [
+      56,
+      56
+    ],
+    "skills/fh_mire_lord.png": [
+      56,
+      56
+    ],
+    "skills/fh_mire_lord_sw.png": [
+      56,
+      56
+    ],
+    "skills/fh_mud.png": [
+      56,
+      56
+    ],
+    "skills/fh_mud_sw.png": [
+      56,
+      56
+    ],
+    "skills/fh_necro_burst.png": [
+      56,
+      56
+    ],
+    "skills/fh_occupied.png": [
+      56,
+      56
+    ],
+    "skills/fh_oil_acid.png": [
+      56,
+      56
+    ],
+    "skills/fh_oil_acid_sw.png": [
+      56,
+      56
+    ],
+    "skills/fh_oil_fire.png": [
+      56,
+      56
+    ],
+    "skills/fh_oil_fire_sw.png": [
+      56,
+      56
+    ],
+    "skills/fh_oil_holy.png": [
+      56,
+      56
+    ],
+    "skills/fh_oil_holy_sw.png": [
+      56,
+      56
+    ],
+    "skills/fh_oil_ice.png": [
+      56,
+      56
+    ],
+    "skills/fh_oil_ice_sw.png": [
+      56,
+      56
+    ],
+    "skills/fh_oil_necro.png": [
+      56,
+      56
+    ],
+    "skills/fh_oil_necro_sw.png": [
+      56,
+      56
+    ],
+    "skills/fh_oil_thunder.png": [
+      56,
+      56
+    ],
+    "skills/fh_oil_thunder_sw.png": [
+      56,
+      56
+    ],
+    "skills/fh_old_knee.png": [
+      56,
+      56
+    ],
+    "skills/fh_pack.png": [
+      56,
+      56
+    ],
+    "skills/fh_pain.png": [
+      56,
+      56
+    ],
+    "skills/fh_pounce.png": [
+      56,
+      56
+    ],
+    "skills/fh_pounce_sw.png": [
+      56,
+      56
+    ],
+    "skills/fh_puppet.png": [
+      56,
+      56
+    ],
+    "skills/fh_puppet_sw.png": [
+      56,
+      56
+    ],
+    "skills/fh_quake.png": [
+      56,
+      56
+    ],
+    "skills/fh_quake_sw.png": [
+      56,
+      56
+    ],
+    "skills/fh_ram.png": [
+      56,
+      56
+    ],
+    "skills/fh_ram_sw.png": [
+      56,
+      56
+    ],
+    "skills/fh_ransom.png": [
+      56,
+      56
+    ],
+    "skills/fh_red_eye.png": [
+      56,
+      56
+    ],
+    "skills/fh_rend.png": [
+      56,
+      56
+    ],
+    "skills/fh_rend_sw.png": [
+      56,
+      56
+    ],
+    "skills/fh_rock_body.png": [
+      56,
+      56
+    ],
+    "skills/fh_scar_lord.png": [
+      56,
+      56
+    ],
+    "skills/fh_scar_lord_sw.png": [
+      56,
+      56
+    ],
+    "skills/fh_scar_roar.png": [
+      56,
+      56
+    ],
+    "skills/fh_scar_roar_sw.png": [
+      56,
+      56
+    ],
+    "skills/fh_scar_skin.png": [
+      56,
+      56
+    ],
+    "skills/fh_scars.png": [
+      56,
+      56
+    ],
+    "skills/fh_scroll.png": [
+      56,
+      56
+    ],
+    "skills/fh_shaken.png": [
+      56,
+      56
+    ],
+    "skills/fh_shaman.png": [
+      56,
+      56
+    ],
+    "skills/fh_shard.png": [
+      56,
+      56
+    ],
+    "skills/fh_shard_sw.png": [
+      56,
+      56
+    ],
+    "skills/fh_siege_tusks.png": [
+      56,
+      56
+    ],
+    "skills/fh_silence.png": [
+      56,
+      56
+    ],
+    "skills/fh_slam.png": [
+      56,
+      56
+    ],
+    "skills/fh_slam_sw.png": [
+      56,
+      56
+    ],
+    "skills/fh_smash.png": [
+      56,
+      56
+    ],
+    "skills/fh_smash_sw.png": [
+      56,
+      56
+    ],
+    "skills/fh_song.png": [
+      56,
+      56
+    ],
+    "skills/fh_song_action.png": [
+      56,
+      56
+    ],
+    "skills/fh_song_action_sw.png": [
+      56,
+      56
+    ],
+    "skills/fh_soul_emperor.png": [
+      56,
+      56
+    ],
+    "skills/fh_soul_fire.png": [
+      56,
+      56
+    ],
+    "skills/fh_soul_mammoth.png": [
+      56,
+      56
+    ],
+    "skills/fh_soul_orc.png": [
+      56,
+      56
+    ],
+    "skills/fh_spirit_ire.png": [
+      56,
+      56
+    ],
+    "skills/fh_spores.png": [
+      56,
+      56
+    ],
+    "skills/fh_stomp.png": [
+      56,
+      56
+    ],
+    "skills/fh_stomp_sw.png": [
+      56,
+      56
+    ],
+    "skills/fh_sweep.png": [
+      56,
+      56
+    ],
+    "skills/fh_sweep_sw.png": [
+      56,
+      56
+    ],
+    "skills/fh_thunder_burst.png": [
+      56,
+      56
+    ],
+    "skills/fh_tower.png": [
+      56,
+      56
+    ],
+    "skills/fh_trophy.png": [
+      56,
+      56
+    ],
+    "skills/fh_trophy_sw.png": [
+      56,
+      56
+    ],
+    "skills/fh_venom.png": [
+      56,
+      56
+    ],
+    "skills/fh_venom_roar.png": [
+      56,
+      56
+    ],
+    "skills/fh_venom_roar_sw.png": [
+      56,
+      56
+    ],
+    "skills/fh_wake.png": [
+      56,
+      56
+    ],
+    "skills/fh_wake_sw.png": [
+      56,
+      56
+    ],
+    "skills/fh_warcry.png": [
+      56,
+      56
+    ],
+    "skills/fh_warcry_sw.png": [
+      56,
+      56
+    ],
+    "skills/fh_ward_totem.png": [
+      56,
+      56
+    ],
+    "skills/fh_wheel_flag.png": [
+      56,
+      56
+    ],
+    "skills/fh_winter_fleece.png": [
+      56,
+      56
+    ],
+    "skills/fh_worn_tusks.png": [
+      56,
+      56
+    ],
+    "skills/pale_soul_conqueror.png": [
+      56,
+      56
+    ],
+    "skills/pale_soul_conqueror_sw.png": [
+      56,
+      56
+    ],
+    "skills/pale_soul_mammoth_king.png": [
+      56,
+      56
+    ],
+    "skills/pale_soul_mammoth_king_sw.png": [
+      56,
+      56
+    ],
+    "skills/pale_soul_orc_chief.png": [
+      56,
+      56
+    ],
+    "skills/pale_soul_orc_chief_sw.png": [
+      56,
+      56
+    ],
+    "ui/events/pale/fh_decree.jpg": [
+      640,
+      256
+    ],
+    "ui/events/pale/fh_guide.jpg": [
+      640,
+      256
+    ],
+    "ui/events/pale/fh_iron_trade.jpg": [
+      640,
+      256
+    ],
+    "ui/events/pale/fh_night_market.jpg": [
+      640,
+      256
+    ],
+    "ui/events/pale/fh_obelisk.jpg": [
+      640,
+      256
+    ],
+    "ui/events/pale/fh_oil_merchant.jpg": [
+      640,
+      256
+    ],
+    "ui/events/pale/fh_orc_return.jpg": [
+      640,
+      256
+    ],
+    "ui/events/pale/fh_pit.jpg": [
+      640,
+      256
+    ],
+    "ui/events/pale/fh_pit_envoy.jpg": [
+      640,
+      256
+    ],
+    "ui/events/pale/fh_ransom.jpg": [
+      640,
+      256
+    ],
+    "ui/events/pale/fh_veteran.jpg": [
+      640,
+      256
+    ],
+    "ui/events/pale/fh_winter.jpg": [
+      640,
+      256
+    ],
+    "ui/fh/BerserkFury.png": [
+      56,
+      56
+    ],
+    "ui/fh/BoarHerd.png": [
+      56,
+      56
+    ],
+    "ui/fh/BogTrollCage.png": [
+      56,
+      56
+    ],
+    "ui/fh/FrostEaglePool.png": [
+      56,
+      56
+    ],
+    "ui/fh/LegionCohort.png": [
+      56,
+      56
+    ],
+    "ui/fh/MammothHerd.png": [
+      56,
+      56
+    ],
+    "ui/fh/NecroAirPool.png": [
+      56,
+      56
+    ],
+    "ui/fh/NecroSteedPool.png": [
+      56,
+      56
+    ],
+    "ui/fh/RockTrollCage.png": [
+      56,
+      56
+    ],
+    "ui/fh/ShamanTotem.png": [
+      56,
+      56
+    ],
+    "ui/fh/SoulEssence.png": [
+      56,
+      56
+    ],
+    "ui/fh/TribalWarband.png": [
+      56,
+      56
+    ],
+    "ui/fh/WarbandStock.png": [
+      56,
+      56
+    ],
+    "ui/fh/WyvernBrood.png": [
+      56,
+      56
+    ],
+    "ui/fh/blood_furnace.png": [
+      56,
+      56
+    ],
+    "ui/fh/capital_barbarian.png": [
+      64,
+      56
+    ],
+    "ui/fh/capital_orc_bloodfang.png": [
+      64,
+      56
+    ],
+    "ui/fh/capital_orc_mirefang.png": [
+      64,
+      56
+    ],
+    "ui/fh/capital_orc_skullsplitter.png": [
+      64,
+      56
+    ],
+    "ui/fh/capital_undead.png": [
+      64,
+      56
+    ],
+    "ui/fh/dragon_bones.png": [
+      56,
+      56
+    ],
+    "ui/fh/exile.png": [
+      56,
+      56
+    ],
+    "ui/fh/fh_barbarian_0.png": [
+      80,
+      70
+    ],
+    "ui/fh/fh_barbarian_0_ruins.png": [
+      80,
+      70
+    ],
+    "ui/fh/fh_barbarian_1.png": [
+      80,
+      70
+    ],
+    "ui/fh/fh_barbarian_1_ruins.png": [
+      80,
+      70
+    ],
+    "ui/fh/fh_barbarian_2.png": [
+      80,
+      70
+    ],
+    "ui/fh/fh_barbarian_2_ruins.png": [
+      80,
+      70
+    ],
+    "ui/fh/fh_barbarian_hub.png": [
+      80,
+      70
+    ],
+    "ui/fh/fh_barbarian_hub_ruins.png": [
+      80,
+      70
+    ],
+    "ui/fh/fh_orc_bloodfang_0.png": [
+      80,
+      70
+    ],
+    "ui/fh/fh_orc_bloodfang_0_ruins.png": [
+      80,
+      70
+    ],
+    "ui/fh/fh_orc_bloodfang_1.png": [
+      80,
+      70
+    ],
+    "ui/fh/fh_orc_bloodfang_1_ruins.png": [
+      80,
+      70
+    ],
+    "ui/fh/fh_orc_bloodfang_2.png": [
+      80,
+      70
+    ],
+    "ui/fh/fh_orc_bloodfang_2_ruins.png": [
+      80,
+      70
+    ],
+    "ui/fh/fh_orc_bloodfang_hub.png": [
+      80,
+      70
+    ],
+    "ui/fh/fh_orc_bloodfang_hub_ruins.png": [
+      80,
+      70
+    ],
+    "ui/fh/fh_orc_mirefang_0.png": [
+      80,
+      70
+    ],
+    "ui/fh/fh_orc_mirefang_0_ruins.png": [
+      80,
+      70
+    ],
+    "ui/fh/fh_orc_mirefang_1.png": [
+      80,
+      70
+    ],
+    "ui/fh/fh_orc_mirefang_1_ruins.png": [
+      80,
+      70
+    ],
+    "ui/fh/fh_orc_mirefang_2.png": [
+      80,
+      70
+    ],
+    "ui/fh/fh_orc_mirefang_2_ruins.png": [
+      80,
+      70
+    ],
+    "ui/fh/fh_orc_mirefang_hub.png": [
+      80,
+      70
+    ],
+    "ui/fh/fh_orc_mirefang_hub_ruins.png": [
+      80,
+      70
+    ],
+    "ui/fh/fh_orc_skullsplitter_0.png": [
+      80,
+      70
+    ],
+    "ui/fh/fh_orc_skullsplitter_0_ruins.png": [
+      80,
+      70
+    ],
+    "ui/fh/fh_orc_skullsplitter_1.png": [
+      80,
+      70
+    ],
+    "ui/fh/fh_orc_skullsplitter_1_ruins.png": [
+      80,
+      70
+    ],
+    "ui/fh/fh_orc_skullsplitter_2.png": [
+      80,
+      70
+    ],
+    "ui/fh/fh_orc_skullsplitter_2_ruins.png": [
+      80,
+      70
+    ],
+    "ui/fh/fh_orc_skullsplitter_hub.png": [
+      80,
+      70
+    ],
+    "ui/fh/fh_orc_skullsplitter_hub_ruins.png": [
+      80,
+      70
+    ],
+    "ui/fh/fh_undead_0.png": [
+      80,
+      70
+    ],
+    "ui/fh/fh_undead_0_ruins.png": [
+      80,
+      70
+    ],
+    "ui/fh/fh_undead_1.png": [
+      80,
+      70
+    ],
+    "ui/fh/fh_undead_1_ruins.png": [
+      80,
+      70
+    ],
+    "ui/fh/fh_undead_2.png": [
+      80,
+      70
+    ],
+    "ui/fh/fh_undead_2_ruins.png": [
+      80,
+      70
+    ],
+    "ui/fh/fh_undead_hub.png": [
+      80,
+      70
+    ],
+    "ui/fh/fh_undead_hub_ruins.png": [
+      80,
+      70
+    ],
+    "ui/fh/frost_wings.png": [
+      56,
+      56
+    ],
+    "ui/fh/imperial_foundry.png": [
+      56,
+      56
+    ],
+    "ui/fh/mammoth_bones.png": [
+      56,
+      56
+    ],
+    "ui/fh/mushroom.png": [
+      56,
+      56
+    ],
+    "ui/fh/mushroom_burst.png": [
+      56,
+      56
+    ],
+    "ui/fh/nether_dragon.png": [
+      56,
+      56
+    ],
+    "ui/fh/obelisk_active.png": [
+      56,
+      56
+    ],
+    "ui/fh/obelisk_broken.png": [
+      56,
+      56
+    ],
+    "ui/fh/obelisk_spent.png": [
+      56,
+      56
+    ],
+    "ui/fh/orc_bloodfang_flag.png": [
+      56,
+      56
+    ],
+    "ui/fh/orc_mirefang_flag.png": [
+      56,
+      56
+    ],
+    "ui/fh/orc_skullsplitter_flag.png": [
+      56,
+      56
+    ],
+    "ui/fh/revival.png": [
+      56,
+      56
+    ],
+    "ui/fh/rock_pit.png": [
+      56,
+      56
+    ],
+    "ui/fh/ruin_mushroom.png": [
+      56,
+      56
+    ],
+    "ui/fh/ruin_totem.png": [
+      56,
+      56
+    ],
+    "ui/fh/smuggler.png": [
+      56,
+      56
+    ],
+    "ui/fh/totem.png": [
+      56,
+      56
+    ],
+    "ui/fh/totem_damaged.png": [
+      56,
+      56
+    ],
+    "ui/items/armor/icon_pale_ancient_obelisk_plate.png": [
+      70,
+      70
+    ],
+    "ui/items/armor/inventory_pale_ancient_obelisk_plate.png": [
+      70,
+      140
+    ],
+    "ui/items/armor_upgrades/icon_mammoth_fur.png": [
+      70,
+      70
+    ],
+    "ui/items/armor_upgrades/icon_rock_shell_plate.png": [
+      70,
+      70
+    ],
+    "ui/items/armor_upgrades/icon_tusk_shoulders.png": [
+      70,
+      70
+    ],
+    "ui/items/armor_upgrades/inventory_mammoth_fur.png": [
+      70,
+      140
+    ],
+    "ui/items/armor_upgrades/inventory_rock_shell_plate.png": [
+      70,
+      140
+    ],
+    "ui/items/armor_upgrades/inventory_tusk_shoulders.png": [
+      70,
+      140
+    ],
+    "ui/items/armor_upgrades/mammoth_fur.png": [
+      70,
+      70
+    ],
+    "ui/items/armor_upgrades/rock_shell_plate.png": [
+      70,
+      70
+    ],
+    "ui/items/armor_upgrades/tusk_shoulders.png": [
+      70,
+      70
+    ],
+    "ui/items/helmets/icon_pale_conqueror_crown.png": [
+      70,
+      70
+    ],
+    "ui/items/helmets/inventory_pale_conqueror_crown.png": [
+      70,
+      70
+    ],
+    "ui/items/misc/ancient_obelisk_shard.png": [
+      70,
+      70
+    ],
+    "ui/items/misc/fh_oil_acid.png": [
+      70,
+      70
+    ],
+    "ui/items/misc/fh_oil_fire.png": [
+      70,
+      70
+    ],
+    "ui/items/misc/fh_oil_holy.png": [
+      70,
+      70
+    ],
+    "ui/items/misc/fh_oil_ice.png": [
+      70,
+      70
+    ],
+    "ui/items/misc/fh_oil_necro.png": [
+      70,
+      70
+    ],
+    "ui/items/misc/fh_oil_thunder.png": [
+      70,
+      70
+    ],
+    "ui/items/misc/fh_treasure_key.png": [
+      70,
+      70
+    ],
+    "ui/items/misc/fh_wyvern_egg.png": [
+      70,
+      70
+    ],
+    "ui/items/misc/mammoth_hide.png": [
+      70,
+      70
+    ],
+    "ui/items/misc/mammoth_tusk.png": [
+      70,
+      70
+    ],
+    "ui/items/misc/orc_black_iron_ingot.png": [
+      70,
+      70
+    ],
+    "ui/items/misc/rock_unhold_core.png": [
+      70,
+      70
+    ],
+    "ui/items/mounts/armor/pale_marmor_blackstone_imperial_barding.png": [
+      70,
+      70
+    ],
+    "ui/items/mounts/armor/pale_marmor_blackstone_imperial_barding_70x70.png": [
+      70,
+      70
+    ],
+    "ui/items/mounts/armor/pale_marmor_bone_spike_boar_saddle.png": [
+      70,
+      70
+    ],
+    "ui/items/mounts/armor/pale_marmor_bone_spike_boar_saddle_70x70.png": [
+      70,
+      70
+    ],
+    "ui/items/mounts/armor/pale_marmor_mammoth_hide_war_harness.png": [
+      70,
+      70
+    ],
+    "ui/items/mounts/armor/pale_marmor_mammoth_hide_war_harness_70x70.png": [
+      70,
+      70
+    ],
+    "ui/items/mounts/armor/pale_marmor_mammoth_iron_spiked_barding.png": [
+      70,
+      70
+    ],
+    "ui/items/mounts/armor/pale_marmor_mammoth_iron_spiked_barding_70x70.png": [
+      70,
+      70
+    ],
+    "ui/items/mounts/armor/pale_marmor_nether_bone_mammoth_barding.png": [
+      70,
+      70
+    ],
+    "ui/items/mounts/armor/pale_marmor_nether_bone_mammoth_barding_70x70.png": [
+      70,
+      70
+    ],
+    "ui/items/pale/pale_ancient_nether_polearm_140.png": [
+      70,
+      140
+    ],
+    "ui/items/pale/pale_ancient_nether_polearm_70.png": [
+      70,
+      70
+    ],
+    "ui/items/pale/pale_fh_bloodfang_cleaver_140.png": [
+      70,
+      140
+    ],
+    "ui/items/pale/pale_fh_bloodfang_cleaver_70.png": [
+      70,
+      70
+    ],
+    "ui/items/pale/pale_fh_conqueror_blade_140.png": [
+      70,
+      140
+    ],
+    "ui/items/pale/pale_fh_conqueror_blade_70.png": [
+      70,
+      70
+    ],
+    "ui/items/pale/pale_fh_khan_cleaver_140.png": [
+      70,
+      140
+    ],
+    "ui/items/pale/pale_fh_khan_cleaver_70.png": [
+      70,
+      70
+    ],
+    "ui/items/pale/pale_fh_mirefang_axe_140.png": [
+      70,
+      140
+    ],
+    "ui/items/pale/pale_fh_mirefang_axe_70.png": [
+      70,
+      70
+    ],
+    "ui/items/pale/pale_fh_skullsplitter_hammer_140.png": [
+      70,
+      140
+    ],
+    "ui/items/pale/pale_fh_skullsplitter_hammer_70.png": [
+      70,
+      70
+    ],
+    "ui/items/pale/pet_barbarian_tundra_mammoth.png": [
+      70,
+      70
+    ],
+    "ui/items/pale/pet_orc_bog_unhold.png": [
+      70,
+      70
+    ],
+    "ui/items/pale/pet_orc_rock_unhold.png": [
+      70,
+      70
+    ],
+    "ui/items/pale/pet_wild_rock_unhold.png": [
+      70,
+      70
+    ],
+    "ui/items/pale/pet_wild_tundra_mammoth.png": [
+      70,
+      70
+    ],
+    "ui/items/shields/icon_pale_ancient_well_shield.png": [
+      70,
+      70
+    ],
+    "ui/items/shields/inventory_pale_ancient_well_shield.png": [
+      70,
+      140
+    ],
+    "ui/perks/fh_elem_empower.png": [
+      56,
+      56
+    ],
+    "ui/perks/fh_elem_empower_sw.png": [
+      56,
+      56
+    ],
+    "ui/perks/fh_elem_mastery.png": [
+      56,
+      56
+    ],
+    "ui/perks/fh_elem_mastery_sw.png": [
+      56,
+      56
+    ],
+    "ui/perks/fh_elem_path.png": [
+      56,
+      56
+    ],
+    "ui/perks/fh_elem_path_sw.png": [
+      56,
+      56
+    ],
+    "ui/settlement_status/fh_occupied.png": [
+      56,
+      56
+    ],
+    "ui/traits/fh_elem_affinity_acid.png": [
+      56,
+      56
+    ],
+    "ui/traits/fh_elem_affinity_fire.png": [
+      56,
+      56
+    ],
+    "ui/traits/fh_elem_affinity_holy.png": [
+      56,
+      56
+    ],
+    "ui/traits/fh_elem_affinity_ice.png": [
+      56,
+      56
+    ],
+    "ui/traits/fh_elem_affinity_necro.png": [
+      56,
+      56
+    ],
+    "ui/traits/fh_elem_affinity_thunder.png": [
+      56,
+      56
+    ],
+    "ui/traits/fh_elem_fear_acid.png": [
+      56,
+      56
+    ],
+    "ui/traits/fh_elem_fear_fire.png": [
+      56,
+      56
+    ],
+    "ui/traits/fh_elem_fear_holy.png": [
+      56,
+      56
+    ],
+    "ui/traits/fh_elem_fear_ice.png": [
+      56,
+      56
+    ],
+    "ui/traits/fh_elem_fear_necro.png": [
+      56,
+      56
+    ],
+    "ui/traits/fh_elem_fear_thunder.png": [
+      56,
+      56
+    ]
+  },
+  "brushes": [
+    "bust_pale_ancient_obelisk_plate",
+    "bust_pale_ancient_obelisk_plate_damaged",
+    "bust_pale_ancient_obelisk_plate_dead",
+    "bust_pale_conqueror_crown",
+    "bust_pale_conqueror_crown_damaged",
+    "bust_pale_conqueror_crown_dead",
+    "fh_acid_burst",
+    "fh_ambush",
+    "fh_ancestor",
+    "fh_barbarian_0",
+    "fh_barbarian_0_ruins",
+    "fh_barbarian_1",
+    "fh_barbarian_1_ruins",
+    "fh_barbarian_2",
+    "fh_barbarian_2_ruins",
+    "fh_barbarian_hub",
+    "fh_barbarian_hub_ruins",
+    "fh_battle_tried",
+    "fh_blood_lord",
+    "fh_blood_roar",
+    "fh_bloodboil",
+    "fh_boar_crash",
+    "fh_bog_body",
+    "fh_boiling_blood",
+    "fh_charge",
+    "fh_chop",
+    "fh_cleave",
+    "fh_crush",
+    "fh_dive",
+    "fh_diver",
+    "fh_eclipse",
+    "fh_edict",
+    "fh_elem_acid",
+    "fh_elem_burning",
+    "fh_elem_empower",
+    "fh_elem_frost",
+    "fh_elem_holy_burn",
+    "fh_elem_mastery",
+    "fh_elem_necro_blight",
+    "fh_elem_path",
+    "fh_elem_shock",
+    "fh_embers",
+    "fh_emperor",
+    "fh_exile",
+    "fh_fh_fracture",
+    "fh_fh_frozen",
+    "fh_fh_rock_fracture",
+    "fh_fire_burst",
+    "fh_fire_pole",
+    "fh_fx_crack",
+    "fh_fx_edict_ring",
+    "fh_fx_granite",
+    "fh_fx_mushroom_burst",
+    "fh_fx_rivets",
+    "fh_fx_rock",
+    "fh_fx_rune",
+    "fh_fx_snow",
+    "fh_fx_soul_flame",
+    "fh_fx_spores",
+    "fh_holy_burst",
+    "fh_hook",
+    "fh_howl",
+    "fh_imperium",
+    "fh_ire",
+    "fh_ironscar",
+    "fh_mammoth_body",
+    "fh_massive_frame",
+    "fh_mire_lord",
+    "fh_mud",
+    "fh_mushroom",
+    "fh_mushroom_burst",
+    "fh_necro_burst",
+    "fh_obelisk_active",
+    "fh_obelisk_broken",
+    "fh_obelisk_spent",
+    "fh_oil_acid",
+    "fh_oil_fire",
+    "fh_oil_holy",
+    "fh_oil_ice",
+    "fh_oil_necro",
+    "fh_oil_thunder",
+    "fh_old_knee",
+    "fh_orc_bloodfang_0",
+    "fh_orc_bloodfang_0_ruins",
+    "fh_orc_bloodfang_1",
+    "fh_orc_bloodfang_1_ruins",
+    "fh_orc_bloodfang_2",
+    "fh_orc_bloodfang_2_ruins",
+    "fh_orc_bloodfang_flag",
+    "fh_orc_bloodfang_hub",
+    "fh_orc_bloodfang_hub_ruins",
+    "fh_orc_mirefang_0",
+    "fh_orc_mirefang_0_ruins",
+    "fh_orc_mirefang_1",
+    "fh_orc_mirefang_1_ruins",
+    "fh_orc_mirefang_2",
+    "fh_orc_mirefang_2_ruins",
+    "fh_orc_mirefang_flag",
+    "fh_orc_mirefang_hub",
+    "fh_orc_mirefang_hub_ruins",
+    "fh_orc_skullsplitter_0",
+    "fh_orc_skullsplitter_0_ruins",
+    "fh_orc_skullsplitter_1",
+    "fh_orc_skullsplitter_1_ruins",
+    "fh_orc_skullsplitter_2",
+    "fh_orc_skullsplitter_2_ruins",
+    "fh_orc_skullsplitter_flag",
+    "fh_orc_skullsplitter_hub",
+    "fh_orc_skullsplitter_hub_ruins",
+    "fh_pack",
+    "fh_pain",
+    "fh_pounce",
+    "fh_puppet",
+    "fh_quake",
+    "fh_ram",
+    "fh_red_eye",
+    "fh_rend",
+    "fh_revival",
+    "fh_rock_body",
+    "fh_ruin_mushroom",
+    "fh_ruin_totem",
+    "fh_scar_lord",
+    "fh_scar_roar",
+    "fh_scars",
+    "fh_shaken",
+    "fh_shaman",
+    "fh_shard",
+    "fh_siege_tusks",
+    "fh_slam",
+    "fh_smash",
+    "fh_smuggler",
+    "fh_song",
+    "fh_song_action",
+    "fh_soul_emperor",
+    "fh_soul_mammoth",
+    "fh_soul_orc",
+    "fh_stomp",
+    "fh_sweep",
+    "fh_thunder_burst",
+    "fh_totem",
+    "fh_totem_damaged",
+    "fh_tower",
+    "fh_trophy",
+    "fh_undead_0",
+    "fh_undead_0_ruins",
+    "fh_undead_1",
+    "fh_undead_1_ruins",
+    "fh_undead_2",
+    "fh_undead_2_ruins",
+    "fh_undead_hub",
+    "fh_undead_hub_ruins",
+    "fh_venom",
+    "fh_venom_roar",
+    "fh_wake",
+    "fh_warcry",
+    "fh_winter_fleece",
+    "fh_worn_tusks",
+    "icon_pale_ancient_nether_polearm",
+    "icon_pale_ancient_nether_polearm_bloodied",
+    "icon_pale_fh_bloodfang_cleaver",
+    "icon_pale_fh_bloodfang_cleaver_bloodied",
+    "icon_pale_fh_conqueror_blade",
+    "icon_pale_fh_conqueror_blade_bloodied",
+    "icon_pale_fh_khan_cleaver",
+    "icon_pale_fh_khan_cleaver_bloodied",
+    "icon_pale_fh_mirefang_axe",
+    "icon_pale_fh_mirefang_axe_bloodied",
+    "icon_pale_fh_skullsplitter_hammer",
+    "icon_pale_fh_skullsplitter_hammer_bloodied",
+    "pale_marmor_back_blackstone_imperial_barding",
+    "pale_marmor_back_blackstone_imperial_barding_damaged",
+    "pale_marmor_back_bone_spike_boar_saddle",
+    "pale_marmor_back_bone_spike_boar_saddle_damaged",
+    "pale_marmor_back_mammoth_hide_war_harness",
+    "pale_marmor_back_mammoth_hide_war_harness_damaged",
+    "pale_marmor_back_mammoth_iron_spiked_barding",
+    "pale_marmor_back_mammoth_iron_spiked_barding_damaged",
+    "pale_marmor_back_nether_bone_mammoth_barding",
+    "pale_marmor_back_nether_bone_mammoth_barding_damaged",
+    "pale_marmor_front_blackstone_imperial_barding",
+    "pale_marmor_front_blackstone_imperial_barding_damaged",
+    "pale_marmor_front_bone_spike_boar_saddle",
+    "pale_marmor_front_bone_spike_boar_saddle_damaged",
+    "pale_marmor_front_mammoth_hide_war_harness",
+    "pale_marmor_front_mammoth_hide_war_harness_damaged",
+    "pale_marmor_front_mammoth_iron_spiked_barding",
+    "pale_marmor_front_mammoth_iron_spiked_barding_damaged",
+    "pale_marmor_front_nether_bone_mammoth_barding",
+    "pale_marmor_front_nether_bone_mammoth_barding_damaged",
+    "pale_soul_conqueror",
+    "pale_soul_mammoth_king",
+    "pale_soul_orc_chief",
+    "shield_pale_ancient_well_shield",
+    "shield_pale_ancient_well_shield_damaged",
+    "shield_pale_ancient_well_shield_destroyed",
+    "upgrade_mammoth_fur_front",
+    "upgrade_mammoth_fur_front_damaged",
+    "upgrade_mammoth_fur_front_dead",
+    "upgrade_rock_shell_plate_front",
+    "upgrade_rock_shell_plate_front_damaged",
+    "upgrade_rock_shell_plate_front_dead",
+    "upgrade_tusk_shoulders_front",
+    "upgrade_tusk_shoulders_front_damaged",
+    "upgrade_tusk_shoulders_front_dead"
+  ]
+}

@@ -152,11 +152,9 @@ this.pale_crusader_sanctify_skill <- ::inherit("scripts/skills/skill", {
                 local lo = this.m.IsHighPriest ? 27 : this.m.DamageMin;
                 local hi = this.m.IsHighPriest ? 38 : this.m.DamageMax;
                 local mult = this.m.ExtraDamageMult * p.DamageTotalMult;
-                if (::PaleSovereign.isUndeadTarget(target) && _user.getSkills().hasSkill("racial.pale_crusader_bane_undead"))
-                    mult *= 1.25;
                 local aura = _user.getSkills().getSkillByID("effects.pale_crusader_aura_receiver");
                 if (aura != null && ::PaleSovereign.isUndeadTarget(target) && aura.m.ActiveTier > 0 && !aura.isAltarLost())
-                    mult *= (aura.m.ActiveTier == 4 ? 1.15 : 1.10);
+                    mult *= (aura.m.ActiveTier == 4 ? 1.08 : 1.05);
 
                 local hit = clone ::Const.Tactical.HitInfo;
                 hit.DamageRegular = ::Math.max(1, ::Math.round(::Math.rand(lo, hi) * mult));
@@ -175,6 +173,7 @@ this.pale_crusader_sanctify_skill <- ::inherit("scripts/skills/skill", {
                         burn.m.TurnsLeft = 2;
                     else
                         target.getSkills().add(::new("scripts/skills/effects/pale_crusader_sanctified_effect"));
+                ::Elemental.tagSource(target,_user,"effects.pale_crusader_sanctified");
                 }
             }
         }

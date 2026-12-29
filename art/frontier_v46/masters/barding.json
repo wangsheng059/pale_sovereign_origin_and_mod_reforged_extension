@@ -1,0 +1,11 @@
+{
+  "generator": "imagegen",
+  "prompt": "Transparent equipment sprite sheet for a medieval tactical RPG in a grounded hand-painted style like Battle Brothers. Clean ink lines and smooth painted shadows with a warm upper left key light. Gritty real hand-forged metal and weathered leather, restrained larger shapes, dark outline, easy to recognize at 70 pixels. Flat front-on inventory sprites, natural color, consistent length, completely separated without overlapping. No people, no hands, no type, glyphs, frames, grid or text. No backplate, shadow or ground. Real transparent alpha. WIDE 5:2 atlas 5 columns 2 rows of medieval saddle armor. Draw ONLY the gear, empty and facing to the upper right, visible from a slightly elevated near side view. No animals, no riders, no mannequins or stands. Exactly five separate saddles across the top and matching damaged states across bottom. TOP row (1) broad woolly mammoth war saddle, rough tundra brown furs and tusks, thick leather straps (2) huge elephant saddle in heavy segmented iron plate with rows of iron thorns, red fabric caparison (3) identical proportions to second but made of ancient ribs with black iron rivets, purple cloth, ivory bone spikes and skulls (4) a much smaller light boar saddle of dark bloody red hide, bone spikes and belt, (5) a horse's imperial black lamellar barding draped over purple saddle cloth, worn gold edging, golden eagle. BOTTOM row duplicate same five objects as badly damaged, slashed and battered armor after a battle. Strong count rule, 5 objects per row in a clean 5x2 layout, 12% transparent margin between the silhouettes.",
+  "original": "exec-8c340e55-ca10-4037-8190-81949efa5ee6.png",
+  "sha256": "c8120bad4db6408435f669e227c313c5488e91519df30d1f80e1dd083ae4b84b",
+  "size": [
+    1983,
+    793
+  ],
+  "mode": "RGBA"
+}

@@ -14,5 +14,8 @@
 ::LocalNecroAC.queue([">mod_local_rules", ">mod_AC", ">mod_ac_ph_compat"], function()
 {
 	if (::BGP.HasAC)
-		::include("mod_bg_unique_perks/necro_ac_library");
+		{
+        ::include("mod_bg_unique_perks/necro_ac_library");
+        ::include("mod_bg_unique_perks/frontier_pets");
+    }
 }, ::Hooks.QueueBucket.AfterHooks);

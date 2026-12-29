@@ -1,5 +1,5 @@
 // ============================================================================
-//  八重试炼 —— 恐虐八重之道 / The Eightfold Trial
+//  地下死斗 —— 死斗场地下死斗 / The Pit Fight
 //
 //  触发条件：
 //    * 仓库中至少有 8 名“被俘的奴隶”
@@ -9,7 +9,7 @@
 //  拒绝：战斗背景的兄弟不满；随机 1~8 名俘虏叛乱逃跑
 //  接受：从 6 名最高等级、无冠军特质的兄弟中最多选 3 人，
 //        与 8 名全副武装、士气自信的俘虏死斗
-//        胜利：对俘虏造成伤害最高的参战兄弟获得冠军特质（恐虐赐福）
+//        胜利：对俘虏造成伤害最高的参战兄弟获得冠军特质（死斗场赐福）
 //        无论胜负，参战的 8 名俘虏都会消失
 // ============================================================================
 
@@ -23,8 +23,8 @@ this.hsc_eightfold_trial_event <- this.inherit("scripts/events/event", {
 	function create()
 	{
 		this.m.ID = "event.hsc_eightfold_trial";
-		this.m.Title = "八重试炼";
-		this.m.Cooldown = 10.0 * this.World.getTime().SecondsPerDay;
+		this.m.Title = "地下死斗";
+		this.m.Cooldown = 0.0;
 
 		// ---------------------------------------------------------------
 		//  开场
@@ -41,12 +41,12 @@ this.hsc_eightfold_trial_event <- this.inherit("scripts/events/event", {
 			{
 				local L = ::HumanSlaveCapture.L;
 
-				this.Text = L("[img]gfx/ui/events/event_50.png[/img]{血神恐虐的八重之道在营地外回荡：一重鲜血，二重颅骨，三重战争，四重怒火，五重荣誉，六重力量，七重屠戮，八重试炼。\n\n八名俘虏被铁链串在一起，跪在泥地里。他们本该是货物、是奴隶、是换取克朗的筹码——但此刻，他们眼中燃烧着不属于囚徒的火焰。你听见血神在虚空中低语：用八条命，检验你最强的战士。\n\n%companyname% 的兄弟们都看向你。有人握紧了武器，有人舔了舔嘴唇。}",
-					"[img]gfx/ui/events/event_50.png[/img]{The eightfold path of Khorne, the Blood God, echoes beyond the camp: one for blood, two for skulls, three for war, four for fury, five for honour, six for strength, seven for slaughter, eight for the trial.\n\nEight captives are chained together, kneeling in the mud. They should be cargo, slaves, coin waiting to be spent — but there's a fire in their eyes that doesn't belong to prisoners. You hear the Blood God whispering out of the empty air: eight lives, to test your strongest.\n\nThe brothers of %companyname% look to you. One tightens his grip on his weapon. One licks his lips.}");
+                this.Text="[img]gfx/ui/events/pale/fh_pit.jpg[/img]"+"营墙背后的泥坑被火把照得通红。看守一刀割断绳索，把几把旧剑扔在俘虏脚下。一个老兵蹲在坑沿检查泥土，低声说，今夜只收活下来的那个人的赌金。\n\n"+::HumanSlaveCapture.trialTerms()+"参赛者徒步出战，不得带宠物和外援。真实伤亡会保留。";
+
 
 				this.Options = [
 					{
-						Text = L("让血神见证。", "Let the Blood God witness."),
+						Text = L("选人入坑。", "Choose the fighters."),
 						function getResult( _event )
 						{
 							return "Select1";
@@ -63,7 +63,7 @@ this.hsc_eightfold_trial_event <- this.inherit("scripts/events/event", {
 
 				_event.prepare();
 
-				if (_event.m.Captives.len() < 8 || _event.m.Eligible.len() == 0)
+				if (_event.m.Captives.len() < ::HumanSlaveCapture.trialCount() || _event.m.Eligible.len() == 0)
 				{
 					this.Options = [
 						{
@@ -93,8 +93,8 @@ this.hsc_eightfold_trial_event <- this.inherit("scripts/events/event", {
 			{
 				local L = ::HumanSlaveCapture.L;
 
-				this.Text = L("[img]gfx/ui/events/event_50.png[/img]{血神要看的是最强的战士，而不是人海。你可以在战团中挑选最多三人，与八名俘虏进行死斗。\n\n先选出第一位。}",
-					"[img]gfx/ui/events/event_50.png[/img]{The Blood God wants the strongest, not a crowd. You may pick up to three from the company to fight the eight captives to the death.\n\nChoose the first.}");
+                this.Text="[img]gfx/ui/events/pale/fh_pit.jpg[/img]"+"木栅栏已经拴好。选出第一个敢跳进泥坑的人。最多三人。";
+
 
 				this.Options = [];
 
@@ -120,8 +120,8 @@ this.hsc_eightfold_trial_event <- this.inherit("scripts/events/event", {
 			{
 				local L = ::HumanSlaveCapture.L;
 
-				this.Text = L("[img]gfx/ui/events/event_50.png[/img]{第一位战士已经出列。血神还没有满足——你可以再选一位，或者就让这一人独自面对八名俘虏。}",
-					"[img]gfx/ui/events/event_50.png[/img]{The first has stepped forward. The Blood God is not satisfied — name another, or let this one face all eight alone.}");
+                this.Text="[img]gfx/ui/events/pale/fh_pit.jpg[/img]"+"第一个人踩进烂泥，身后有人接过了他的缰绳。再挑一个人，或就此开战。";
+
 
 				this.Options = [];
 
@@ -157,8 +157,8 @@ this.hsc_eightfold_trial_event <- this.inherit("scripts/events/event", {
 			{
 				local L = ::HumanSlaveCapture.L;
 
-				this.Text = L("[img]gfx/ui/events/event_50.png[/img]{血神在等待。你还可以再选最后一位战士加入这场死斗，也可以就此收手。}",
-					"[img]gfx/ui/events/event_50.png[/img]{The Blood God waits. You may name one last fighter for the death-match, or stop here.}");
+                this.Text="[img]gfx/ui/events/pale/fh_pit.jpg[/img]"+"看守把门闩握在手里。还可以再选最后一人。";
+
 
 				this.Options = [];
 
@@ -190,7 +190,7 @@ this.hsc_eightfold_trial_event <- this.inherit("scripts/events/event", {
 			Characters = [],
 			Options = [
 				{
-					Text = "开始八重试炼。",
+					Text = "开始地下死斗。",
 					function getResult( _event )
 					{
 						_event.startTrial();
@@ -210,7 +210,7 @@ this.hsc_eightfold_trial_event <- this.inherit("scripts/events/event", {
 			{
 				local L = ::HumanSlaveCapture.L;
 
-				this.Options[0].Text = L("开始八重试炼。", "Begin the Eightfold Trial.");
+				this.Options[0].Text = L("开始地下死斗。", "Begin the Pit Fight.");
 				this.Options[1].Text = L("再考虑一下。", "Think again.");
 
 				local names = "";
@@ -229,8 +229,8 @@ this.hsc_eightfold_trial_event <- this.inherit("scripts/events/event", {
 					captiveNames += item.getName();
 				}
 
-				this.Text = L("[img]gfx/ui/events/event_50.png[/img]{出战：" + names + "。\n\n对手：" + captiveNames + "。\n\n这是一场死斗。血神不会接受投降，也没有战利品。八名俘虏必须死，或者逃跑——而你的人，要么带着恐虐的赐福回来，要么永远留在泥地里。}",
-					"[img]gfx/ui/events/event_50.png[/img]{Fighting: " + names + ".\n\nAgainst: " + captiveNames + ".\n\nThis is a fight to the death. The Blood God accepts no surrender and offers no spoils. Eight captives must die, or run — and your men either come back with Khorne's blessing, or stay in the mud.}");
+                this.Text="[img]gfx/ui/events/pale/fh_pit.jpg[/img]"+"出战者　"+names+"\n对手　"+captiveNames+"\n\n"+::HumanSlaveCapture.trialTerms()+"入坑后无法撤退。参战俘虏无论胜负都不会再回到仓库。";
+
 			}
 		});
 
@@ -259,8 +259,8 @@ this.hsc_eightfold_trial_event <- this.inherit("scripts/events/event", {
 
 				this.Options[0].Text = L("随他们去吧。", "Let them go.");
 
-				this.Text = L("[img]gfx/ui/events/event_50.png[/img]{你拒绝了试炼。血神没有愤怒，只是沉默——比愤怒更让人不安。\n\n以战斗为生的兄弟明显感到不满，有人低声咒骂，有人别过脸去。当天夜里，锁链断裂的声音从仓库方向传来：俘虏们趁乱逃散了。}",
-					"[img]gfx/ui/events/event_50.png[/img]{You refuse the trial. The Blood God doesn't rage. He goes silent — which is worse.\n\nThe men who live by the blade are plainly unhappy. Someone curses under his breath. Someone turns his face away. That night the sound of breaking chains comes from the storehouse: the captives scattered in the confusion.");
+                this.Text="[img]gfx/ui/events/pale/fh_pit.jpg[/img]"+"你让人熄了火把。看守从俘虏中穿过，发现松开的绳索已经被人藏进泥里。";
+
 
 				local result = _event.refuseTrial();
 
@@ -299,7 +299,7 @@ this.hsc_eightfold_trial_event <- this.inherit("scripts/events/event", {
 			Characters = [],
 			Options = [
 				{
-					Text = "血神满意了。",
+					Text = "让他们上来。",
 					function getResult( _event )
 					{
 						return 0;
@@ -311,10 +311,10 @@ this.hsc_eightfold_trial_event <- this.inherit("scripts/events/event", {
 			{
 				local L = ::HumanSlaveCapture.L;
 
-				this.Options[0].Text = L("血神满意了。", "The Blood God is satisfied.");
+				this.Options[0].Text = L("让他们上来。", "Lift the gate.");
 
-				this.Text = L("[img]gfx/ui/events/event_50.png[/img]{最后一名俘虏倒下了。八具尸体围成一圈，血渗进泥土，像某种古老的符文。\n\n空气突然变得滚烫。你听见颅骨王座在远方轰鸣，血神满意地咆哮——他认可了这场屠杀。一名兄弟的眼中燃起赤红的光，那是恐虐的赐福。}",
-					"[img]gfx/ui/events/event_50.png[/img]{The last captive goes down. Eight bodies lie in a rough circle, blood soaking into the earth like some old script.\n\nThe air turns hot. You hear the Skull Throne grinding somewhere far off, and the Blood God roars his approval — the slaughter is accepted. Red light kindles in one brother's eyes. That is Khorne's blessing.");
+                this.Text="[img]gfx/ui/events/pale/fh_pit.jpg[/img]"+"最后一个对手倒在栅栏旁。人群沉默了好一阵，才有人把胜者的名字喊出来。染血的旗帜在火光中升起。";
+
 
 				local winner = ::HumanSlaveCapture.finishTrial(true);
 
@@ -323,14 +323,14 @@ this.hsc_eightfold_trial_event <- this.inherit("scripts/events/event", {
 					this.List.push({
 						id = 10,
 						icon = "ui/icons/leveled_up.png",
-						text = L(winner.getName() + " 获得了恐虐的赐福（冠军特性）", winner.getName() + " receives Khorne's blessing (the Champion trait)")
+						text = L(winner.getName() + " 获得了死斗魁首（冠军特性）", winner.getName() + " receives the pit's blessing (the Champion trait)")
 					});
 				}
 
 				this.List.push({
 					id = 10,
 					icon = "ui/icons/asset_money.png",
-					text = L("8 名参战俘虏全部消失", "All 8 captives who fought are gone")
+					text = L("参战俘虏均已离开仓库", "All captives who fought are gone")
 				});
 			}
 		});
@@ -360,15 +360,15 @@ this.hsc_eightfold_trial_event <- this.inherit("scripts/events/event", {
 
 				this.Options[0].Text = L("至少他们自由了。", "At least they are free.");
 
-				this.Text = L("[img]gfx/ui/events/event_50.png[/img]{试炼失败了。八名俘虏有的倒在泥里，有的趁乱逃进了黑夜——他们再也不会回到仓库里了。\n\n血神没有赐福，只留下风穿过空荡的营地。以战斗为生的兄弟沉默地擦拭武器，没有人说话。}",
-					"[img]gfx/ui/events/event_50.png[/img]{The trial fails. Some of the eight lie in the mud; the rest slipped into the dark — none of them will ever return to the storehouse.\n\nNo blessing comes. Only wind moving through an empty camp. The fighting men wipe their weapons in silence. No one speaks.");
+                this.Text="[img]gfx/ui/events/pale/fh_pit.jpg[/img]"+"你的人败了。几名俘虏翻过栅栏，消失在黑夜里，剩下的已经没人能认出。你让军医清点生还者。";
+
 
 				::HumanSlaveCapture.finishTrial(false);
 
 				this.List.push({
 					id = 10,
 					icon = "ui/icons/asset_money.png",
-					text = L("8 名参战俘虏全部消失", "All 8 captives who fought are gone")
+					text = L("参战俘虏均已离开仓库", "All captives who fought are gone")
 				});
 			}
 		});
@@ -382,7 +382,7 @@ this.hsc_eightfold_trial_event <- this.inherit("scripts/events/event", {
 		this.m.Score = 0;
 
 		if (::HumanSlaveCapture == null) return;
-		this.m.Title = ::HumanSlaveCapture.L("八重试炼", "The Eightfold Trial");
+		this.m.Title = ::HumanSlaveCapture.trialName();
 		if (!::HumanSlaveCapture.canTriggerTrial()) return;
 
 		this.m.Score = 100;
@@ -393,7 +393,7 @@ this.hsc_eightfold_trial_event <- this.inherit("scripts/events/event", {
 	// ---------------------------------------------------------------------
 	function prepare()
 	{
-		this.m.Captives = ::HumanSlaveCapture.getTrialCaptives(::HumanSlaveCapture.Config.TrialCaptiveCount);
+		this.m.Captives = ::HumanSlaveCapture.getTrialCaptives(::HumanSlaveCapture.trialCount());
 		this.m.Eligible = ::HumanSlaveCapture.getEligibleBrosForTrial();
 		this.m.Selected = [];
 	},
@@ -438,7 +438,7 @@ this.hsc_eightfold_trial_event <- this.inherit("scripts/events/event", {
 				if (bro == null) continue;
 				if (!::HumanSlaveCapture.isCombatBackground(bro)) continue;
 
-				try { bro.worsenMood(1.5, "拒绝八重试炼"); } catch (e) {}
+				try { bro.worsenMood(1.5, "拒绝地下死斗"); } catch (e) {}
 
 				unhappy.push(bro);
 			}
@@ -491,16 +491,18 @@ this.hsc_eightfold_trial_event <- this.inherit("scripts/events/event", {
 		{
 			if (this.m.Selected.len() < 1) return false;
 
-			local count = ::HumanSlaveCapture.Config.TrialCaptiveCount;
+			local count = ::HumanSlaveCapture.trialCount();
 			local captives = ::HumanSlaveCapture.getTrialCaptives(count);
 
-			if (captives.len() < count) return false;
+			if (captives.len() < count || !::HumanSlaveCapture.canTriggerTrial()) return false;
 
 			local properties = this.World.State.getLocalCombatProperties(this.World.State.getPlayer().getPos());
 			properties.CombatID = "hsc_eightfold_trial";
 			properties.Entities = [];
 			properties.Music = this.Const.Music.NobleTracks;
 			properties.IsUsingSetPlayers = true;
+        properties.FH_FootDuel <- true;
+        properties.Players=[];
 			properties.IsFleeingProhibited = true;
 			properties.IsLootingProhibited = true;
 			properties.IsWithoutAmbience = true;
@@ -533,11 +535,17 @@ this.hsc_eightfold_trial_event <- this.inherit("scripts/events/event", {
 				::HumanSlaveCapture.setupTrialBattle(false);
 			};
 
-			::HumanSlaveCapture.beginTrial(this.m.Selected, captives, enemyDefs);
+			if (!::HumanSlaveCapture.prepareFoot(this.m.Selected,"hsc_pit")) return false;
+            ::HumanSlaveCapture.beginTrial(this.m.Selected, captives, enemyDefs);
 
 			this.registerToShowAfterCombat("HSC_TrialVictory", "HSC_TrialDefeat");
 
-			this.World.State.startScriptedCombat(properties, false, false, false);
+			if (!this.World.State.startScriptedCombat(properties,false,false,false))
+            {
+                ::HumanSlaveCapture.abortTrial();
+                return false;
+            }
+            ::HumanSlaveCapture.trialCommit();
 
 			return true;
 		}

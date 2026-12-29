@@ -106,7 +106,7 @@ S.castleDaily = function()
         foreach (pet in this.castleTombs(town))
         {
             pet.m.Wounds = ::Math.max(0, pet.m.Wounds - 10);
-            pet.addXP(10);
+            pet.addXP(this.oath()==this.Oath.Champion && "FH" in this && "siphoning" in this.FH && this.FH.siphoning()?15:10);
         }
     }
     if (present == null || !::World.Assets.getStash().hasEmptySlot())

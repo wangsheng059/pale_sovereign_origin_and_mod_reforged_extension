@@ -54,7 +54,9 @@ this.pale_species <- ::inherit("scripts/skills/skill",{
         local S=::PaleSovereign;
         switch(this.m.Key)
         {
-            case "wyvern_scales": if(S.hasVenom(t)) p.DamageTotalMult*=1.10;break;
+            case "wyvern_scales":
+                if (["actives.pale_wyvern_bite","actives.pale_wyvern_tail_sting","actives.pale_wyvern_spit"].find(s.getID())!=null && S.hasVenom(t)) p.DamageTotalMult*=1.10;
+                break;
             case "gryphon_apex":
                 if(t.getHitpointsPct()>0.75 || "SoloDiver" in S.Flight && S.Flight.SoloDiver==this.getContainer().getActor().getID())
                 {
@@ -95,7 +97,12 @@ this.pale_species <- ::inherit("scripts/skills/skill",{
             local t=next.getEntity();
             if(a.isAlliedWith(t) || !t.isAlive() || t.isDying() || t.getCurrentProperties().IsImmuneToFire) continue;
             ::PaleSovereign.playBalanceFX("burn",next);
-            ::PaleSovereign.directDamage(a,this,t,6);
+            if (::Elemental.enabled())
+            {
+                if (::Elemental.once(a,"scales."+t.getID(),true))
+                    ::Elemental.deal(t,a,this,2,6,"periodic",0,false);
+            }
+            else ::PaleSovereign.directDamage(a,this,t,6);
         }
     }
 });

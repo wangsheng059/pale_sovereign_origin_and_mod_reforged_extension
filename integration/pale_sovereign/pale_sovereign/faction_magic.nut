@@ -57,7 +57,7 @@ F.canInvoke <- function( a, key )
     local b = this.Active;
     if (b == null || b.Completed || this.brokenObjective("brood") || b.BatUsed >= b.BatReserve || !S.Flight.isEnabled() || a.getFlags().get("FH_NoBats") == true) return false;
     local h = this.getHub(b.Hub);
-    return h != null && this.operating(h,0) && this.batCount()<4 && this.activeCount()<64 && this.summonTiles(a).len()>0;
+    return h != null && this.operating(h,0) && this.batCount()<4 && this.optionalSeat() && this.summonTiles(a).len()>0;
 };
 F.invoke <- function( a, key, tile )
 {
@@ -74,7 +74,7 @@ F.invoke <- function( a, key, tile )
     local b = this.Active, count = 0, budget = ::Math.min(2,::Math.min(4-this.batCount(),b.BatReserve-b.BatUsed));
     foreach (t in this.summonTiles(a))
     {
-        if (count >= budget || this.activeCount() >= 64) break;
+        if (count >= budget || !this.optionalSeat()) break;
         if (!this.openTile(t)) continue;
         local bat = ::Tactical.spawnEntity("scripts/entity/tactical/enemies/fh_temporary_bat",t.Coords.X,t.Coords.Y);
         if (bat == null) continue;
@@ -223,6 +223,11 @@ F.commandPlan <- function(a,opponents)
 {
     local foes=this.bossThreats(a,opponents);
     if (!foes.len()) return null;
+    if (a.getFlags().has("FH_ProfileApplied") || a.getSkills().hasSkill("actives.pale_mount_mammoth_sweep") || a.getFlags().has("FH_KinActions"))
+    {
+        local action=this.frontierAI(a,foes);
+        if (action!=null || a.getFlags().has("FH_ProfileApplied")) return action;
+    }
     local skill=a.getActionPoints()>=4?this.bestSkill(a,opponents,foes):null;
     local swap=this.planBossSwap(a,foes);
     if (swap!=null && (skill==null || swap.Score>skill.Score)) return swap;

@@ -165,7 +165,7 @@ this.pale_mounted_racial <- ::inherit("scripts/skills/skill", {
         this.m.AppliedDefense = bonus.Defense;
         _properties.Reach += this.m.AppliedReach;
         _properties.MeleeDefense += this.m.AppliedDefense;
-        _properties.RangedDefense -= 10;
+        _properties.RangedDefense += "RangedDefense" in state.Family ? state.Family.RangedDefense : -10;
         _properties.MovementFatigueCostAdditional -= M.MountFatStepRelief;
         M.refreshMountFatigue(actor);
         local armor = M.getArmorDef(state);

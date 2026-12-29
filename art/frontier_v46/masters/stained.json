@@ -1,0 +1,11 @@
+{
+  "generator": "imagegen",
+  "prompt": "Make a very precise alternate state of this transparent sprite atlas. Preserve absolutely the layout and aspect ratio, shape, silhouette, size, scale, positions, orientation, and order of all six weapons in the provided reference. Everything remains in exactly the same 3 columns, 2 rows. Preserve transparent background and fully separated weapon sprites. ONLY change: add small brushed flecks of dark red dried blood along each weapon's striking blade or hammer edge, with chipped edges. No other changes, no new objects, exactly the same right-hand pose, same detailed ink and gouache. No captions, grid, borders, letters or shadows.",
+  "original": "exec-caf9b091-02f0-4f98-85f6-011bcbdb7cc4.png",
+  "sha256": "41faf655ea8c458e9a590a2461b6bc35c97e75e8c5cbc46449fd459ce8e6335f",
+  "size": [
+    1536,
+    1024
+  ],
+  "mode": "RGBA"
+}

@@ -1,4 +1,4 @@
-// 八重试炼伤害记录器 / Trial Tracker
+// 地下死斗伤害记录器 / Trial Tracker
 // 只在本 mod 的试炼战斗中生效，战斗结束后由 HumanSlaveCapture.finishTrial 移除。
 this.hsc_trial_tracker_effect <- this.inherit("scripts/skills/skill", {
 	m = {
@@ -9,8 +9,8 @@ this.hsc_trial_tracker_effect <- this.inherit("scripts/skills/skill", {
 	function create()
 	{
 		this.m.ID = "effects.hsc_trial_tracker";
-		this.m.Name = "八重试炼记录";
-		this.m.Description = "记录此角色在八重试炼中对俘虏造成的伤害。";
+		this.m.Name = "地下死斗记录";
+		this.m.Description = "记录此角色在地下死斗中对俘虏造成的伤害。";
 		this.m.Icon = "ui/icons/special.png";
 		this.m.Type = this.Const.SkillType.Special;
 		this.m.Order = this.Const.SkillOrder.Any;
@@ -22,12 +22,12 @@ this.hsc_trial_tracker_effect <- this.inherit("scripts/skills/skill", {
 
 	function getName()
 	{
-		return ::HumanSlaveCapture.L("八重试炼记录", "Trial Tracker");
+		return ::HumanSlaveCapture.L("地下死斗记录", "Trial Tracker");
 	},
 
 	function getDescription()
 	{
-		return ::HumanSlaveCapture.L("记录此角色在八重试炼中对俘虏造成的伤害。", "Records the damage this character deals to the captives during the Eightfold Trial.");
+		return ::HumanSlaveCapture.L("记录此角色在地下死斗中对俘虏造成的伤害。", "Records the damage this character deals to the captives during the Pit Fight.");
 	},
 
 	function onCombatStarted()

@@ -7,7 +7,7 @@ F.WindowDeferred <- null;
 F.WindowFeed <- [];
 F.WindowTabs <- [
     ["news","当前威胁","threat"],["sites","据点与设施","sites"],["units","运输与军队","supply"],
-    ["jobs","合同与求援","contracts"],["local","附近行动","nearby"],["allies","占领与随军","available"],
+    ["front","北境与冥界","threat"],["jobs","合同与求援","contracts"],["local","附近行动","nearby"],["allies","占领与随军","available"],
     ["order","王庭议事厅","capital_court"],["games","比武与御苑","champions"],["history","战报与回执","pending"]
 ];
 F.WindowBuilders <- {};
@@ -105,6 +105,7 @@ F.uiTabs <- function()
     {
         if (tab[0]=="order" && !this.signed() && !(this.on("GoblinPaleDiplomacy") && "Invited" in this.D.Court && this.D.Court.Invited)
             && (this.getHub("court")==null || this.getHub("court").Route!="necropolis")) continue;
+        if (tab[0]=="front" && !this.on("BarbarianHub") && !this.on("OrcHub") && !this.on("UndeadHub")) continue;
         if (tab[0]=="games" && !this.on("NobleCitadels") && !this.on("SouthernCities")) continue;
         if (tab[0]=="allies" && !S.isActive() && C.getOwnedSettlements().len()==0) continue;
         out.push(tab);

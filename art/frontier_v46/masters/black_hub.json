@@ -1,0 +1,11 @@
+{
+  "generator": "imagegen",
+  "prompt": "Original medieval low fantasy strategy game map sprite sheet, transparent background. A SINGLE ultra-wide 2:1 atlas precisely FOUR columns and TWO rows with invisible equal square cells. Exactly EIGHT separate sprites, perfectly isolated, ample transparent margin on all four sides of every sprite. Matching building above and ruined state directly below. Hand-painted traditional small ink and gouache miniatures, like a medieval illustrated travelogue and grounded Battle Brothers world map. Three-quarter perspective from above, warm daylight from upper left, dark sepia pen lines and chunky clear shapes readable at 85 px, muted earthy tones, parchment warm bone, stout timbers, rough natural stone, believable materials. No people or creatures, NO labels, NO grid, no panel frames, no scene background, no UI. Each building sits on a tiny irregular sliver of earth. TOP ROW left to right: Ancient undead imperial dynasty, dark basalt, worn gold bronze filigree, faded purple hanging cloth, low ghostly violet flames, classical late Roman architecture, no gothic spires. 1 singular imposing monumental smooth square black stone monolith with pyramid tip dominating a tiny stepped platform with gold eagles and skulls and ceremonial stairs, violet energy in fine cracks; 2 smaller dark four-sided siphoning obelisk with gold collar and three floating purple crystals; 3 armored legion's mausoleum smithy with gold-edged stone pediment, 4 columns and orange forge gate; 4 open-fronted stable of bones with great curving ribcage arches, skeletal horse skulls over a dark purple gateway. BOTTOM ROW exactly matching each structure above after a destructive siege; shattered cold ruins, torn fabric, toppled broken stone and burnt beams, no light, shorter silhouettes. Each in its own square centered, no clipping, plain transparent padding. No characters, no text. Genuine transparent alpha.",
+  "original": "exec-b9f1d92f-db58-4403-ab3d-8c910302b9cb.png",
+  "sha256": "12abba0965ea7af214aa1c47d131b8b4d18882cf3898e48e67f2f4e0fbb6c523",
+  "size": [
+    1774,
+    887
+  ],
+  "mode": "RGBA"
+}

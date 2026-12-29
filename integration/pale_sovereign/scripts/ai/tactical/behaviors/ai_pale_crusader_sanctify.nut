@@ -37,8 +37,15 @@ this.ai_pale_crusader_sanctify <- ::inherit("scripts/ai/tactical/behavior", {
             if (!this.m.Skill.isUsableOn(tile))
                 continue;
             local score = 60.0 + (1.0 - t.getHitpointsPct()) * 40.0;
-            if (::PaleSovereign.isUndeadTarget(t))
-                score += 45.0;
+            if (::Elemental.enabled())
+            {
+                local v=::Elemental.preview(_entity,t,this.m.Skill,0,0,t.getArmor(::Const.BodyPart.Body),28.5);
+                local worth=::Elemental.previewValue(v,t);
+                if (worth==0 && !this.m.Skill.isPurifiableCorpseTile(tile)) continue;
+                score=worth*1.6+(v.HP>=t.getHitpoints()?35.0:0.0);
+                if (!t.getSkills().hasSkill("effects.pale_crusader_sanctified")) score+=8;
+            }
+            else if (::PaleSovereign.isUndeadTarget(t)) score+=45.0;
             if (::PaleSovereign.isGhost(t) || t.getCurrentProperties().getMeleeDefense() >= 25)
                 score += 35.0;
             if (this.m.Skill.isPurifiableCorpseTile(tile))
@@ -58,6 +65,15 @@ this.ai_pale_crusader_sanctify <- ::inherit("scripts/ai/tactical/behavior", {
             }
         }
 
+        foreach (corpseTile in ::Tactical.Entities.getCorpses())
+        {
+            if (corpseTile==null || myTile.getDistanceTo(corpseTile)>this.m.Skill.getMaxRange() ||
+                !this.m.Skill.isPurifiableCorpseTile(corpseTile) || !this.m.Skill.isUsableOn(corpseTile)) continue;
+            local value=40.0;
+            if (this.m.Skill.m.IsHighPriest) for(local dir=0;dir<6;++dir)
+                if (corpseTile.hasNextTile(dir) && this.m.Skill.isPurifiableCorpseTile(corpseTile.getNextTile(dir))) value+=22;
+            if (value>bestScore) {bestScore=value;bestTile=corpseTile;}
+        }
         if (bestTile == null)
             return ::Const.AI.Behavior.Score.Zero;
 

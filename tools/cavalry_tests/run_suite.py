@@ -147,16 +147,24 @@ GROUPS = {
     },
 }
 
+# Long frontier campaigns are isolated from the shared tactical arena.
+GROUPS.update({
+    "g19": {"file": "g19_world_hubs_tribes.nut", "title": "Frontier generation, ownership and alliances", "timeout": 2400},
+    "g20": {"file": "g20_crisis_orc_undead.nut", "title": "Frontier economy, crises, governance and captives", "timeout": 3600},
+    "g21": {"file": "g21_combat_elem_bbf.nut", "title": "Post-armor damage, mammoths and real item lifecycle", "timeout": 1200},
+})
+
 GROUP_ALIASES = {
     "g1": ["g1a", "g1b"],
     # Standard includes the flight mechanics and event regression groups. Release
     # adds the flight AI and the content mirror battles. Long audits stay explicit.
     "standard": ["g1a", "g1b", "g2", "g3", "g4", "g5", "g6", "g7", "g10", "g11", "g15"],
-    "release": [g for g in GROUPS if g not in {"g8", "g9", "g13", "g16", "g17", "g18"}],
+    "release": [g for g in GROUPS if g not in {"g8", "g9", "g13", "g16", "g17", "g18", "g19", "g20", "g21"}],
+    "frontier": ["g19", "g20", "g21"],
     "p1": ["g1a", "g1b", "g2", "g3", "g4", "g5", "g6", "g7", "g10", "g11"],
-    "p2": ["g1a", "g1b", "g2", "g3", "g4", "g5", "g6", "g7", "g10", "g11", "g12", "g13"],
+    "p2": ["g1a", "g1b", "g2", "g3", "g4", "g5", "g6", "g7", "g10", "g11", "g12"],
     "p34": ["g1a", "g1b", "g2", "g3", "g4", "g5", "g6", "g7", "g10", "g11", "g12", "g14"],
-    "mega1": ["g1a", "g1b", "g2", "g3", "g4", "g5", "g6", "g7", "g9", "g10", "g11", "g12", "g14", "g13"],
+    "mega1": ["g1a", "g1b", "g2", "g3", "g4", "g5", "g6", "g7", "g9", "g10", "g11", "g12", "g14"],
     "mega2": ["g5", "g7", "g9", "g14", "g15"],
 }
 
@@ -167,7 +175,7 @@ GROUP_ALIASES = {
 # - Isolate the exhaustive death sweep and long combat/server benchmarks after quicker checks.
 TACTICAL_BATCH_ORDER = ["g1b", "g1a", "g3", "g6"]
 WORLD_GROUP_ORDER = ["g2", "g4", "g5", "g7", "g10", "g11", "g12", "g15", "g16", "g18", "g14"]
-STANDALONE_GROUPS = ("g9", "g8", "g17", "g13")
+STANDALONE_GROUPS = ("g19", "g20", "g21", "g9", "g8", "g17", "g13")
 GROUP_SEEDS = {
     "g1a": "CAVTESTG1A",
     "g1b": "CAVTESTG1B",
@@ -2338,7 +2346,7 @@ def main(argv: list[str] | None = None) -> int:
     mode.add_argument("--compile-check", action="store_true", help="Compile all test .nut files with sq.exe and verify save guards")
     mode.add_argument("--dry-run", action="store_true", help="Compile-check + in-memory ZIP packaging audit (zero data\\ writes, zero launches)")
     mode.add_argument("--group", metavar="ID", help="Run live test groups (comma-separated, e.g. g1a,g1b,g6 or standard) via bb-launcher-gog.exe")
-    mode.add_argument("--all", action="store_true", help="Run all live test groups in one batch plus standalone g9, g8, g17 and g13")
+    mode.add_argument("--all", action="store_true", help="Run all local client groups, including the frontier probes")
     mode.add_argument("--status", action="store_true", help="Show the last pass of each group and the commit it belongs to")
     ap.add_argument("--timeout", type=int, help=f"Wall timeout in seconds (default: auto for suite / {DEFAULT_TIMEOUT} per group, g8 1500)")
     ap.add_argument("--retries", type=int, default=1, help="Isolated retries for watchdog interruption only (default: 1)")
@@ -2355,7 +2363,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.status:
         return cmd_status()
 
-    group_list = sorted(GROUPS.keys()) if args.all else resolve_groups(args.group)
+    group_list = [g for g in GROUPS if g not in {"g8", "g13"}] if args.all else resolve_groups(args.group)
     if args.isolated:
         overall_rc = 0
         for gid in group_list:

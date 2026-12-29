@@ -115,16 +115,23 @@ class DeploymentTests(unittest.TestCase):
         self.assertEqual(self.select("scripts/new.nut"), self.release)
         self.assertEqual(self.select(fx, full=True), self.release)
 
-    def test_changed_layout_keeps_unit_and_plan_b_checks(self):
+    def test_changed_layout_keeps_unit_checks_without_requiring_the_old_server(self):
         unit = "scripts/entity/tactical/enemies/new_rider.nut"
         solver = "mod_bg_unique_perks/autopilot/planb_flight_serializer.nut"
-        expected = set(self.release) | {"g9", "g13"}
+        expected = set(self.release) | {"g9", "g17"}
         self.assertEqual(set(self.select(unit, solver)), expected)
         self.items[unit] = self.items[solver] = "v1"
         self.current[self.name] = make_bundle(self.a, self.items)
         self.assertEqual(set(self.select(unit)), set(self.release) | {"g9"})
         del self.items[unit]
         self.assertEqual(set(self.select(solver)), expected)
+
+    def test_frontier_groups_survive_shared_changes(self):
+        world = "pale_sovereign/frontier_invasion.nut"
+        combat = "pale_sovereign/elemental/damage.nut"
+        self.assertTrue({"g19", "g20", "g21"} <= set(self.select(world, combat)))
+        self.assertFalse({"g8", "g13"} & set(self.select(world, combat)))
+        self.assertIn("g21", self.select("mod_maxi_tooltips/resistance_rows.nut"))
 
     def test_campaign_modules_select_real_post_battle_scenarios(self):
         for member in ("scripts/contracts/contracts/drive_away_cultists_contract.nut",

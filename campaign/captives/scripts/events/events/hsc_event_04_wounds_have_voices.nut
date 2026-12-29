@@ -75,8 +75,10 @@ this.hsc_event_04_wounds_have_voices <- this.inherit("scripts/events/event", {
 						return "Gamble";
 					}
 				});
+                ::HumanSlaveCapture.oldOptions(4,this,_event);
 			}
 		});
+        ::HumanSlaveCapture.provideResolution(this);
 
 		// 找医生
 		this.m.Screens.push({
@@ -294,6 +296,8 @@ this.hsc_event_04_wounds_have_voices <- this.inherit("scripts/events/event", {
 						"[img]gfx/ui/events/event_34.png[/img]{You take him out past the camp and leave him sitting alone with the knife at his feet. \"Say what it wants to say,\" you tell him. \"Then come back.\"\n\nHe sits there all night. At dawn he walks back in, eyes red, stride steady. He says he knows what the voices are now, and what they want him to do.\n\nHe still hears them. He just isn't led by them anymore.}");
 
 					::HumanSlaveCapture.addMadTrait(bro);
+                    local insight=::HumanSlaveCapture.woundReward(bro);
+                    if (insight!="") this.Text+="\n\n"+insight;
 
 					this.List.push({
 						id = 10,

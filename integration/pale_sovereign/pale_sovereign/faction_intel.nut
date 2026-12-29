@@ -10,6 +10,7 @@ F.Anti <- {
 };
 F.counterUnit <- function( h, key, i, kind="" )
 {
+    if (this.isFrontier(h.Kind)) return [this.supplyRole[h.Kind],""];
     if (key=="air" && h.Kind=="south" && i%2==1 && S.Flight.isEnabled() && this.operating(h,0)) return ["eagle","golden_eagle"];
     if (key=="air" && h.Kind=="north" && i%2==1 && S.Flight.isEnabled() && this.operating(h,0)) return ["pegasus","royal_pegasus"];
     if (key=="heavy" && h.Kind=="court" && kind!="tide" && this.missionClass(kind)>=2 && i%2==1 && this.operating(h,2)) return ["spider","wild_giant_spider"];
@@ -78,7 +79,7 @@ F.report <- function( tag, h, target, day, party=0, mission="", ref="" )
         if (seen) { label=target.getName(); targetID=target.getID(); }
     }
     if (!known && !seen && tag!="warning" && tag!="distress" && tag!="escape") return;
-    local source=known?h.Name:({court="地精",north="北方",south="南方",holy="圣教军"})[h.Kind];
+    local source=known?h.Name:this.isFrontier(h.Kind)?this.SideNames[h.Kind]:({court="地精",north="北方",south="南方",holy="圣教军"})[h.Kind];
     local row={ UID=this.next("news"), Day=this.D.Day, Until=day, Key=tag, Source=source, Target=label, TargetID=targetID, Party=party,
         Mission=mission, ActionUID=ref, Hub=known?h.UID:"", Known=known, Seen=seen };
     this.D.News.push(row);

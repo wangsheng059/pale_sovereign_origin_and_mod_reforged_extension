@@ -1,0 +1,11 @@
+{
+  "generator": "imagegen",
+  "prompt": "One square transparent sprite atlas of small game icons, EXACTLY FOUR COLUMNS AND FOUR ROWS like a neat 4x4 inventory. Sixteen entries, each centered in its own square with 10 percent margin of clear alpha. Hand-painted gritty medieval fantasy, ink outlines and brushed gouache shapes, dark umber shadow, warm light, restrained saturated highlights. Each icon entirely INSIDE a matching narrow raised round hammered dark steel medallion rim with 4 small rivets, blackened background in circle, TRANSPARENT around the separate circles. Consistent size and border, strong central graphic, no tiny details, no lettering or numerals, readable at 56px. Row 1 left to right: spiked black iron orc helm shrieking with scarlet tusks; moss green poisonous wyvern head under a yellow shaman crest; white painted bone scar on a gigantic orc chest; black stone emperor's gilded skull with a dim purple corona. Row 2: crude iron war horn splitting a boulder; dragon wings edged in green flames; orc's roaring open mouth red teeth; a hammer shattering a stone skull. Row 3: a crowned purple greatsword cutting with a pale violet lance; two bony hands clawing upwards from a violet tomb; giant boulder shoulder with metal cuff in motion; granite fists pounding the ground. Row 4: a huge green fist slamming into brown bog mud; black bone shard fired through a crimson mist; burning skull on a pole surrounded by spikes; shadowy violet puppet strings above an ancient helmet. Strong shapes and no empty cells.",
+  "original": "exec-0f385efa-30a5-4e21-a151-e43fba487124.png",
+  "sha256": "9894c636b16d1dc22bd023b0cc6b9c30b90f1aa5282860a674ad8beab36d65d8",
+  "size": [
+    1254,
+    1254
+  ],
+  "mode": "RGBA"
+}

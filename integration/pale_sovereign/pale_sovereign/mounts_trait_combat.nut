@@ -157,6 +157,13 @@ T.step <- function(actor,st,tile,cost,output=null)
 {
     if (st==null || !st.Riding || cost<=0) return cost;
     local rec=st.Record, mod=this.sumStat(rec,"Move");
+    if (st.Family.ID=="mammoth")
+    {
+        local cold=M.mammothSnow(tile);
+        if (cold && this.hasTrait(rec,"winter_fleece")) cost=::Math.max(0,cost-2);
+        if (!cold && this.hasTrait(rec,"old_knee")) cost+=2;
+        if (!cost) return 0;
+    }
     if (this.hasTrait(rec,"wolf_wood_runner") && this.wood(tile)) mod-=15;
     if (this.hasTrait(rec,"raptor_ground_shy") && !S.Flight.isAirborne(actor)) mod+=15;
     if (mod==0) return cost;
@@ -337,6 +344,20 @@ T.arrival <- function(c,index)
 T.impact <- function(c,hit)
 {
     local r=c.State.Record, t=c.Target;
+    if (c.State.Family.ID=="mammoth")
+    {
+        hit.DamageArmor*=1.40;
+        if (this.hasTrait(r,"siege_tusks")) hit.DamageArmor*=1.15;
+        if (r.Armor=="mammoth_iron_spiked_barding" && r.ArmorVal>0 && !("SpikesApplied" in c))
+        {
+            c.SpikesApplied <- true;
+            ::Elemental.stripArmor(t,::Const.BodyPart.Body,20,c.Rider);
+        }
+        local point=t.getTile(), here=c.Rider.getTile();
+        local dx=point.Pos.X<here.Pos.X?-12:point.Pos.X>here.Pos.X?12:0;
+        local dy=point.Pos.Y<here.Pos.Y?-5:5;
+        S.FH.frontFX(point,"SpikesApplied" in c?"rivets":M.mammothSnow(point)?"snow":"granite",0.90,dx,dy);
+    }
     if (this.hasTrait(r,"hyena_bone_jaw"))
     {
         hit.DamageArmor*=1.06;

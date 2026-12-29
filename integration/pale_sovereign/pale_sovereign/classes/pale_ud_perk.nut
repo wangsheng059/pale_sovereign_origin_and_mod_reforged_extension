@@ -382,6 +382,9 @@ this.pale_ud_perk <- ::inherit("scripts/skills/skill", {
         if (actor == null || ::MSU.isNull(actor) || actor.getCurrentProperties().IsStunned
             || actor.getMoraleState() == ::Const.MoraleState.Fleeing)
             return;
+        if (_hitInfo==null || "FHNoGuard" in _hitInfo || ("FHHit" in _hitInfo && _hitInfo.FHHit.Block)
+            || ::PaleSovereign.Flight.InLiveDamageReceivedDepth<=0 || _hitInfo.DamageRegular+_hitInfo.DamageArmor<=0) return;
+        if ("FHHit" in _hitInfo) _hitInfo.FHHit.Mitigation*=0.75;
         this.m.IsUsed = true;
         _properties.DamageReceivedTotalMult *= 0.75;
     }
@@ -406,7 +409,7 @@ this.pale_ud_perk <- ::inherit("scripts/skills/skill", {
                 {
                     local bonus = ::Math.floor(actor.getBravery() * 0.05);
                     if (bonus > 0)
-                        ::PaleSovereign.directDamage(actor, this, _targetEntity, bonus);
+                        { if (::Elemental.enabled()) ::Elemental.deal(_targetEntity,actor,this,7,::Math.floor(bonus),"direct",0,true); else ::PaleSovereign.directDamage(actor, this, _targetEntity, bonus); }
                 }
             }
             return;

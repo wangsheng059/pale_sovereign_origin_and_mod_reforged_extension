@@ -1291,7 +1291,7 @@ foreach (_k, _v in {
                 }
             }
         }
-        if (bestTile != null && !F.Rollout.ServerOnline && ::Autopilot.conf("bgpMicroRollout") && !_actor.getFlags().has("zombie_minion") && dpsCands.len() >= 2)
+        if (bestTile != null && ::Autopilot.conf("bgpMicroRollout") && !_actor.getFlags().has("zombie_minion") && dpsCands.len() >= 2)
         {
             try {
                 dpsCands.sort(@(a, b) b.Score <=> a.Score);

@@ -116,7 +116,10 @@ this.pale_bat_blood_shriek <- ::inherit("scripts/skills/skill", {
         if ("PaleSovereign" in ::getroottable() && "playFlightSkillFX" in ::PaleSovereign)
             ::PaleSovereign.playFlightSkillFX("bat_shriek", _user.isPlacedOnMap() ? _user.getTile() : null, _targetTile);
         target.getSkills().add(::new("scripts/skills/effects/pale_bat_shrieked_effect"));
+        local before=target.getMoraleState();
         target.checkMorale(-1, -15, ::Const.MoraleCheckType.MentalAttack);
+        if (::Elemental.enabled() && ::Elemental.alive(target) && target.getMoraleState()<before)
+            ::Elemental.deal(target,_user,this,7,::Math.rand(4,6),"echo",-1,false);
         if (!target.isHiddenToPlayer())
         {
             this.spawnIcon("status_effect_81", _targetTile);

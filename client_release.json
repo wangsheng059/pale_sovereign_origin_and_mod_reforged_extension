@@ -1,0 +1,39 @@
+{
+  "files": [
+    "bb-launcher-gog.exe",
+    "awesome-battle-brothers/bb-launcher-gog.exe",
+    "Readme.txt",
+    "亡灵主宰mod反馈地址.txt",
+    "data/mod_reforged_core_0.10.0.zip",
+    "data/mod_reforged_assets-0.1.5.zip",
+    "data/mod_hooks_总前置.zip",
+    "data/mod_modern_hooks_总前置.zip",
+    "data/mod_msu_改版总前置.zip",
+    "data/stdlib_标准库.zip",
+    "data/mod_modular_vanilla_模块原版重铸前置.zip",
+    "data/mod_nested_tooltips_嵌套提示次级前置.zip",
+    "data/mod_dynamic_perks_动态特技重铸前置.zip",
+    "data/mod_dynamic_spawns_动态生成重铸前置.zip",
+    "data/mod_item_tables_物品列表重铸前置.zip",
+    "data/mod_stack_based_skills_堆叠技能重铸前置.zip",
+    "data/mod_unified_perk_descriptions_统一特技描述重铸前置.zip",
+    "data/zdata_cn.zip",
+    "data/zz_local_interface.zip",
+    "data/zz_local_campaign.zip",
+    "data/zz_local_rules.zip",
+    "data/zz_local_integration.zip"
+  ],
+  "excluded_module_files": [
+    "rules/perks/mod_bg_unique_perks/autopilot/frontline_planb_atomic_eval.nut",
+    "rules/perks/mod_bg_unique_perks/autopilot/planb_actor_serializer.nut",
+    "rules/perks/mod_bg_unique_perks/autopilot/planb_board_serializer.nut",
+    "rules/perks/mod_bg_unique_perks/autopilot/planb_client_and_hud.nut",
+    "rules/perks/mod_bg_unique_perks/autopilot/planb_flight_serializer.nut",
+    "rules/perks/mod_bg_unique_perks/autopilot/planb_gate_and_legal.nut",
+    "rules/perks/mod_bg_unique_perks/autopilot/planb_mount_serializer.nut",
+    "rules/perks/mod_bg_unique_perks/autopilot/planb_perks_serializer.nut",
+    "rules/perks/mod_bg_unique_perks/autopilot/planb_templates_and_probe.nut",
+    "rules/perks/ui/mods/bgp_rollout/rollout_bridge.js"
+  ],
+  "archive_name": "重铸扩展_亡灵主宰_本地自动战斗.zip"
+}

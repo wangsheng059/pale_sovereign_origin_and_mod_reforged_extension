@@ -5,6 +5,8 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack, contextmanager, nullcontext
 import errno
 import hashlib
+import io
+import re
 import json
 import os
 from pathlib import Path, PurePosixPath
@@ -221,6 +223,9 @@ def check_managed_sources(manifest, sources, tree=ROOT):
             continue
         expected = {e.filename for e in archive.infolist()
                     if not e.is_dir() and e.filename.lower().endswith(extensions)}
+        retired = {entry for rule in manifest.get("omissions", ()) if rule["source"] == source_name
+                   for entry in rule["members"] if entry.lower().endswith(extensions)}
+        expected -= retired
         seen = set()
         for module in manifest["modules"]:
             if module["source"] != source_name:
@@ -245,6 +250,7 @@ def module_collisions(manifest, sources, tree=ROOT):
     """Reject module files whose virtual path another ZIP or module also provides."""
     check_managed_sources(manifest, sources, tree)
     replaced = {(m["source"], member_key(name)) for m in manifest["modules"] for name in m["members"]}
+    replaced.update((rule["source"], member_key(n)) for rule in manifest.get("omissions", ()) for n in rule["members"])
     providers = defaultdict(list)
     for name, (_, z) in sources.items():
         for entry in z.infolist():
@@ -275,6 +281,43 @@ def validate_virtual_layout(source, name):
         raise ValueError(f"Unexpected reserved Reforged prefix: {name}")
 
 
+def client_policy(manifest, tree):
+    if "local_release" not in manifest:
+        return {}
+    policy = json.loads((tree / manifest["local_release"]).read_text(encoding="utf-8"))
+    for file in policy["excluded_module_files"]:
+        validate_path(file)
+        if not (tree / file).is_file():
+            raise ValueError(f"Missing development-only module: {file}")
+    return policy
+
+
+def check_client_member(name, data, origin="candidate"):
+    """Check actual ZIP payloads, including archives inside future release bundles."""
+    key = name.replace("\\", "/").casefold()
+    if re.search(r"(^|/)(plan_?b[_./]|frontline_planb_|bgp_rollout/|rollout_bridge\.js|onnxruntime|train[_/]|debug[_/])", key) or \
+            key.endswith((".onnx", ".safetensors", ".pt", ".pth", ".bat", ".cmd", ".lnk")):
+        raise ValueError(f"Backend or development component: {origin}/{name}")
+    if key.endswith((".nut", ".js")) and any(x in data for x in (
+            b"plan_b_decide", b"shouldQueryPlanB", b"bgpShowPlanBHud", b"bgpHudJson", b"rollout_bridge.js")):
+        raise ValueError(f"Remote combat reference: {origin}/{name}")
+    if data.startswith(b"PK\x03\x04") or key.endswith(".zip"):
+        with ZipFile(io.BytesIO(data)) as nested:
+            for entry in nested.infolist():
+                if not entry.is_dir():
+                    check_client_member(entry.filename, nested.read(entry), f"{origin}/{name}")
+
+
+def check_client_release(path, tree=ROOT):
+    policy = client_policy(json.loads((tree / MANIFEST.name).read_text(encoding="utf-8")), tree)
+    with ZipFile(path) as archive:
+        names = [entry.filename for entry in archive.infolist() if not entry.is_dir()]
+        if sorted(names) != sorted(policy["files"]):
+            raise ValueError(f"Release inventory mismatch: {set(names) ^ set(policy['files'])}")
+        for name in names:
+            check_client_member(name, archive.read(name), str(path))
+
+
 def collect(manifest, sources, exclusions, profile, individual, disabled, tree=ROOT):
     groups = {name: {} for name in manifest["outputs"] if not individual}
     omissions = {}
@@ -285,6 +328,8 @@ def collect(manifest, sources, exclusions, profile, individual, disabled, tree=R
     for module in modular:
         for member in module["members"]:
             replaced[(module["source"], member)] = module
+    policy = client_policy(manifest, tree) if modular else {}
+    development = set(policy.get("excluded_module_files", ()))
     unused = set(replaced)
     for name, (source, z) in sources.items():
         output = source["output"]
@@ -323,12 +368,16 @@ def collect(manifest, sources, exclusions, profile, individual, disabled, tree=R
         output = module.get("output") or source["output"]
         entries = groups.setdefault(module["source"] if individual else output, {})
         for file in sorted((tree / module["directory"]).rglob("*")):
-            if file.is_file():
+            if file.is_file() and file.relative_to(tree).as_posix() not in development:
                 name = file.relative_to(tree / module["directory"]).as_posix()
                 add_member(entries, name, (name.encode("utf-8"), 0 if name.isascii() else 0x800),
                            file.read_bytes(), module["directory"])
     if unused and not individual:
         raise ValueError(f"Replacement source members missing: {sorted(unused)}")
+    if policy:
+        for output, members in groups.items():
+            for name, _, payload, _, _ in members.values():
+                check_client_member(name, payload, output)
     return groups, omissions
 
 

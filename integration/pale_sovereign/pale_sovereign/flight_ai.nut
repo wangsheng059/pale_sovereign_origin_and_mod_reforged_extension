@@ -1,6 +1,4 @@
-// Pale Sovereign V4.0 Flight Tactical AI, Anti-Air AI & Plan B Capability Gate (Late Queue, §7.1–§7.6).
 // Covers:
-//   1. Plan B capability gate (`flight1` advertised -> query Plan B; missing `flight1` + `F.anyAirborne()` -> Plan A fallback).
 //   2. Wild / solo flyer No-Wait (`TurnSequenceBar.canEntityWait` & `entityWaitTurn` -> false) and 2-turn Anti-Kite (`NoMeleeTurns`).
 //   3. Universal flying rider AI (hover anti-forced-landing, wing-injury early landing, takeoff `>= takeOff + 2*hover` gate,
 //      round-1 airborne opening, head-stunned rider mount skills & landing, `F.executeFlyOver` obstacle vaulting,
@@ -437,7 +435,6 @@ FAI.isGoblinBatRider <- function( _actor, _role = null )
     return false;
 };
 
-// ───────────────────────── 2. Plan B Capability Gate & Plan A Frontline Hooks (§7.2 & §7.6) ─────────────────────────
 
 if ("BGP" in ::getroottable() && ::BGP != null && "Autopilot" in ::BGP && ::BGP.Autopilot != null && "Frontline" in ::BGP.Autopilot)
 {
@@ -447,24 +444,6 @@ if ("BGP" in ::getroottable() && ::BGP != null && "Autopilot" in ::BGP && ::BGP.
         if (_name in front)
             front[_name] = _make(front[_name]);
     };
-
-    // §7.2 & §7.6 Plan B Gate:
-    //   - Flying riders, ground riders, and solo flyers always use heuristic AI (`null`).
-    //   - Walking brothers query Plan B normally when server advertises `flight1` (or when no unit is airborne).
-    //   - When server lacks `flight1` AND `F.anyAirborne()` is true, return `null` so Plan A takes over until all flyers land.
-    wrapFront("shouldQueryPlanB", @(_original) function( _actor, _agent )
-    {
-        if (F.isEnabled())
-        {
-            if (F.isFlyer(_actor) || M.isMounted(_actor))
-                return null;
-            local hasFlight1 = ("PlanB" in this && this.PlanB != null && "HasFlight1" in this.PlanB && this.PlanB.HasFlight1 == true)
-                || ("Rollout" in this && this.Rollout != null && "HasFlight1" in this.Rollout && this.Rollout.HasFlight1 == true);
-            if (!hasFlight1 && F.anyAirborne())
-                return null;
-        }
-        return _original.call(this, _actor, _agent);
-    });
 
     wrapFront("canEnemyMeleeThreatenTile", @(_original) function( _foe, _tile )
     {
@@ -2518,7 +2497,7 @@ FAI.evaluateOrcShaman <- function( _behavior, _actor, _enemies, _failedKeys )
 
 FAI.evaluateGroundPassUnderAndAntiAir <- function( _behavior, _actor, _enemies, _failedKeys )
 {
-    if (F.isAirborne(_actor) || F.isSoloFlyer(_actor) || !_actor.isPlacedOnMap() || AI.isPlanBControlledWalker(_actor))
+    if (F.isAirborne(_actor) || F.isSoloFlyer(_actor) || !_actor.isPlacedOnMap())
         return null;
     if (!F.anyAirborne())
         return null;
@@ -2693,7 +2672,7 @@ AI.evaluateActor = function( _behavior, _entity, _failedKeys = null )
         return ret;
     }
 
-    if (actor.getCurrentProperties().IsStunned || this.isPlanBControlledWalker(actor))
+    if (actor.getCurrentProperties().IsStunned)
         return null;
 
     // 2. Wild / Tamed / Soulbound Solo Flyers.

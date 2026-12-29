@@ -36,7 +36,7 @@ F.addObjective <- function(b,key,tile,h,existing=false)
         obj.configure(row[0],row[1],brush);
     }
     local art=key=="roost"?(h.Kind=="south"?"beacon_south":"beacon_north"):key;
-    b.Objectives[key] <- {Key=key,Tile=tile,Broken=false,Brush=brush,Art=art};
+    b.Objectives[key] <- {Key=key,Tile=tile,Broken=false,Brush=brush,Art=art,HP=key=="totem"?110:1,Armor=key=="totem"?60:0};
     return true;
 };
 F.installObjectives <- function(b)
@@ -52,7 +52,7 @@ F.installObjectives <- function(b)
     }
     if (!guards.len()) return;
     b.Objectives <- {};
-    local keys=({north=["banner"],south=["powder"],court=["brood"],holy=["altar"]})[h.Kind];
+    local keys=this.isFrontier(h.Kind)?this.frontierObjectives(h):({north=["banner"],south=["powder"],court=["brood"],holy=["altar"]})[h.Kind];
     if ((h.Kind=="north" || h.Kind=="south") && S.Flight.isEnabled() && this.operating(h,0)) keys.push("roost");
     local names=[];
     foreach(key in keys)
@@ -99,6 +99,8 @@ F.objectiveDebris <- function(o)
 {
     local tile=o.Tile;
     tile.spawnDetail("fh_ruin_"+o.Art,0,false);
+    if (o.Key=="mushroom") { this.frontFX(tile,"mushroom_burst"); return; }
+    if (o.Key=="totem") return;
     if (!S.Flight.isFXEnabled() || !tile.IsVisibleForPlayer) return;
     local color=::createColor("ffffff");
     local flash=function(brush,y,scale,delay,life)
@@ -117,8 +119,8 @@ F.objectiveDebris <- function(o)
 F.breakObjective <- function(actor,tile,skill)
 {
     local o=this.objectiveAt(tile), b=this.Active;
-    if (o==null || actor.getFaction()!=::Const.Faction.Player || actor.getTile().getDistanceTo(tile)!=1 ||
-        ::Math.abs(actor.getTile().Level-tile.Level)>1) return false;
+    if (o==null || actor.getFaction()!=::Const.Faction.Player || !this.canSabotage(actor,actor.getTile(),tile)) return false;
+    if ((o.Key=="totem" || o.Key=="mushroom") && !this.damageMechanism(o,actor)) return true;
     o.Broken=true;
     tile.removeObject();
     this.objectiveDebris(o);

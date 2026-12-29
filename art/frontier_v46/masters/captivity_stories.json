@@ -1,0 +1,11 @@
+{
+  "generator": "imagegen",
+  "prompt": "High quality original medieval fantasy video game narrative illustrations, exactly TWO separate cinematic landscape paintings on one canvas. Overall aspect ratio 5:4. Stack TWO horizontal full-width 5:2 strips edge to edge, equal height, straight borderless clean division at exactly halfway. No white margins. Each scene entirely self-contained with heroes and key action along its own horizontal centerline, tiny expendable sky and ground at top and bottom. Old northern European oil paintings on rough canvas with bold dark brush contours, visibly worked heaps of paint, warm ochre lights against desaturated cold midtones and sooty browns. Strong readable silhouettes at small size, natural faces, accurate hands, human proportions and realistic props. Low fantasy, 12th century arms. Both eyes visible on foreground speakers, including most of the character's own left eye. No lettering or other symbols, no caption, no UI. UPPER PANEL: intimate night scene at a medieval mercenary encampment by lamplight, a short olive-green goblin black market broker with large pointy ears, beady yellow eyes, dusky violet hood, a bronze scale, belt pouches and a weathered purse of silver coins conspiring in whispers with a swarthy bearded captain. Two captive adult soldiers in tunics seen in the dim background behind palisade, a small glass vial of green acid on a table. LOWER PANEL: Interior of a dark ancient necromancer's castle with a ritual fighting pit, thick rough hewn blocks and iron grates below Gothic arches, ominous green copper fire in sconces. Two adult armored warriors on foot with a spear and axe measuring each other before single combat as silhouettes of spectating hooded skeletons with shields look down into the circular ash pit, sorcerer with a staff presides. No blood, no gore.",
+  "original": "exec-6579f103-6856-413f-949c-91557bb710e3.png",
+  "sha256": "977b036e1078e2ca800e0b2b437d49afca18f10608f7b47c3da848ae3c4d6300",
+  "size": [
+    1402,
+    1122
+  ],
+  "mode": "RGB"
+}

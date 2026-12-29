@@ -24,7 +24,7 @@
 
 			try { actorName = actor.getName(); } catch (e) { actorName = ""; }
 
-			if (actorName.find("恐虐试炼冠军") != null || actorName.find("Trial Champion") != null)
+			if (actorName.find("死斗冠军") != null || actorName.find("Trial Champion") != null)
 			{
 				foreach (def in this.Trial.EnemyDefs)
 				{
@@ -295,6 +295,7 @@
 // 试炼启动失败：只清理状态，不删除俘虏物品
 ::HumanSlaveCapture.abortTrial <- function()
 {
+    this.finishFoot();
 	if (this.Trial == null) return;
 
 	foreach (bro in this.Trial.Participants)
@@ -318,6 +319,8 @@
 // 结束试炼：结算伤害最高者，清理状态
 ::HumanSlaveCapture.finishTrial <- function( _victory )
 {
+    if (this.Trial==null || !this.Trial.Active) return null;
+    this.trialRecovery(_victory);
 	if (this.Trial == null) return null;
 
 	local winner = null;

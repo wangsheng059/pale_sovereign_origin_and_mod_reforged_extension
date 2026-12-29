@@ -1,0 +1,11 @@
+{
+  "generator": "imagegen",
+  "prompt": "Create a game VFX sprite sheet, THREE COLUMNS by THREE ROWS, nine very separate hand-painted transparent particle decals in a square image for a historical dark medieval tactical RPG. No text, no squares, no medallions, no border, no frames, no weapons, no characters, no scenic background. All floating fragments need generous clear alpha around each object. Make each action clearly centered inside its grid square covering just 65 percent of that square, evenly spaced. Muted painterly realism, visible thick gouache strokes and ink outline on solid fragments, subtle magical effects. Top row left: directional flying spray of crunchy blue white snow kicked upward; center: horizontal burst of flying granite chunks; right: spray of lead-grey chipped armor shards and small copper rivets. Middle row left: shattered granite flaking in chalk white dust; center: broken thin branching cracks over a flake of coarse slate; right: circular shockwave ring of very pale violet light in shallow perspective like a horizontal ellipse. Bottom row left: violet ancient primitive circular runic glyph with faded edges glowing dimly; center: short dusky purple spirit flame, almost out, strong bright small core; bottom right: three wisps of dark red mushroom spore cloud. Transparent background between and around all the effects, no drop shadows.",
+  "original": "exec-0a904d72-f193-4366-befa-d9d8d7e4a894.png",
+  "sha256": "f3252b6725729d4d52ef2dc84a3c403736091a1dbea2d8b8bfd59ca1ae837034",
+  "size": [
+    1254,
+    1254
+  ],
+  "mode": "RGBA"
+}

@@ -94,7 +94,7 @@ this.bp_flamewing_wyvern_boss <- ::inherit("scripts/entity/tactical/actor", {
     {
         this.actor.onInit();
         local b = this.m.BaseProperties;
-        b.Hitpoints = 1150;
+        b.Hitpoints = ::Const.Tactical.Actor.BPFlamewingWyvernBoss.Hitpoints;
         b.Bravery = 140;
         b.Stamina = 220;
         b.MeleeSkill = 76;

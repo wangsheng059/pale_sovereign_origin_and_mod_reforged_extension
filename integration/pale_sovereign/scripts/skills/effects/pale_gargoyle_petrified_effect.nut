@@ -35,7 +35,7 @@ this.pale_gargoyle_petrified_effect <- ::inherit("scripts/skills/skill", {
 
     function onUpdate( _properties )
     {
-        _properties.DamageReceivedTotalMult *= 0.75;
+        if (!::Elemental.enabled()) _properties.DamageReceivedTotalMult *= 0.75;
         _properties.IsImmuneToStun = true;
         _properties.IsImmuneToKnockBackAndGrab = true;
     }

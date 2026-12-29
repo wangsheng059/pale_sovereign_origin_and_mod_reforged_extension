@@ -62,6 +62,7 @@ this.ash_vulture_cloak_upgrade <- ::inherit("scripts/items/armor_upgrades/armor_
     function onBeforeDamageReceived( _attacker, _skill, _hitInfo, _properties )
     {
         this.armor_upgrade.onBeforeDamageReceived(_attacker, _skill, _hitInfo, _properties);
+        if (::Elemental.enabled()) return;
         if (_skill != null)
         {
             local sid = _skill.getID();

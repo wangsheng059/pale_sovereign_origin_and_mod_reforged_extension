@@ -77,9 +77,13 @@ this.pale_crusader_redemption_skill <- ::inherit("scripts/skills/skill", {
         this.m.UsesLeft = ::Math.max(0, this.m.UsesLeft - 1);
         this.m.CooldownLeft = 3; // 2 rounds cooldown
 
+        local oldHP=target.getHitpoints();
         local heal = ::Math.min(target.getHitpointsMax() - target.getHitpoints(), ::Math.rand(35, 48));
         if (heal > 0)
             target.setHitpoints(target.getHitpoints() + heal);
+        heal=::Math.max(0,target.getHitpoints()-oldHP);
+        local echo=::Math.min(12,::Math.floor(heal*0.30).tointeger());
+        if (echo) ::Elemental.support(_user,this,[target],2,echo,echo);
         target.setFatigue(::Math.max(0, target.getFatigue() - 12));
 
         local sk = target.getSkills();

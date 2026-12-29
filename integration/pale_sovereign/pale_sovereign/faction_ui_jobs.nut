@@ -63,6 +63,7 @@ F.uiClaimTamer <- function( m,j )
 };
 B.jobs <- function( m,w )
 {
+    if ("listFrontJobs" in F) F.listFrontJobs(m,w);
     local j=F.jobActive();
     if (j!=null) F.uiActiveJob(m,j);
     foreach (uid,rec in F.D.Contracts)

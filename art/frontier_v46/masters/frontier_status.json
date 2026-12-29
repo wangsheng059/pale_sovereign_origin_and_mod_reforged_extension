@@ -1,0 +1,11 @@
+{
+  "generator": "imagegen",
+  "prompt": "One square transparent sprite atlas of small game icons, EXACTLY FOUR COLUMNS AND FOUR ROWS like a neat 4x4 inventory. Sixteen entries, each centered in its own square with 10 percent margin of clear alpha. Hand-painted gritty medieval fantasy, ink outlines and brushed gouache shapes, dark umber shadow, warm light, restrained saturated highlights. Each icon entirely INSIDE a matching narrow raised round hammered dark steel medallion rim with 4 small rivets, blackened background in circle, TRANSPARENT around the separate circles. Consistent size and border, strong central graphic, no tiny details, no lettering or numerals, readable at 56px. First row: a cracked gray rock shell, a dented split steel armor plate, a thick battle-scarred green orc clenched fist with four iron rivets, a roaring red tusked orc face both eyes visible. Second row: bubbling dark blood spilling from a bone goblet, violet imperial skull in golden crown, faint green ghostly army banners torn and scattered, a bloodshot glaring scarlet eye. Third row: an ivory mammoth horn with ice crystals blowing snow, crossed tower shields marked with a bronze eagle, tightly bound spike-studded manacles, thick sea-green toxic droplets on a scale. Fourth row: three separate soul gems. First medallion blue wisp trapped in mammoth skull with curled tusks, second medallion green wisp trapped in a fierce orc skull, third medallion deep purple wisp trapped in an ancient golden laurel skull. Last medallion in bottom right a gray ominous eclipse.",
+  "original": "exec-cb5ff3b7-f853-4fbf-9a0c-642e66262892.png",
+  "sha256": "0489f577c11c0773a37a6c19de0527da02826ef7c9b4065cf4b6ab09fa50d812",
+  "size": [
+    1254,
+    1254
+  ],
+  "mode": "RGBA"
+}

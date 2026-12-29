@@ -76,6 +76,8 @@ this.pale_crusader_inspiration_skill <- ::inherit("scripts/skills/skill", {
             target.setActionPoints(::Math.min(target.getActionPointsMax(), target.getActionPoints() + 3));
         target.setDirty(true);
         ::PaleSovereign.playCrusaderSkillFX("inspiration", _user.isPlacedOnMap() ? _user.getTile() : null, _targetTile);
+        local bonus=target.getSkills().getSkillByID("effects.pale_crusader_holy_prayer");
+        if (bonus!=null) bonus.m.FHSpent <- false;
         return true;
     }
 });

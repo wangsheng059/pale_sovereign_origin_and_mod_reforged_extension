@@ -373,7 +373,7 @@ F.frontlineEvalStancesAndMovement <- function( _entity, F, agent, decision, info
                 this.m.Mode = "wait";
                 return 545.0;
             }
-            this.m.Mode = "planb_hold_pass";
+            this.m.Mode = "local_hold_pass";
             this.m.Skill = null;
             return 540.0;
         }

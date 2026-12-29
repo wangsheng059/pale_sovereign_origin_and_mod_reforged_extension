@@ -134,6 +134,15 @@ S.rollSoulboundStats <- function( _props, _class = "" )
         md -= 5;
         init += 18;
     }
+    if (::Elemental.enabled())
+    {
+        local health={legion=60,knight=157,barrow=151,blood=205,hex=62};
+        if (_class in health)
+        {
+            local center=::Math.floor(_props.Hitpoints*m)+(_class=="hex"?10:_class=="blood"?-15:-5);
+            hp=health[_class]+::Math.max(-7,::Math.min(7,hp-center));
+        }
+    }
     return [
         hp,
         ms,

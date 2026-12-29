@@ -60,7 +60,7 @@
 			ID = fallbackID,
 			Variant = 0,
 			Row = 0,
-			Script = "scripts/entity/tactical/humans/bandit_raider",
+			Script = "scripts/entity/tactical/enemies/bandit_raider",
 			Faction = ::Const.Faction.Enemy
 		};
 
@@ -104,7 +104,8 @@
 {
 	if (_actor == null || _def == null) return;
 
-	try { _actor.setMoraleState(::Const.MoraleState.Confident); } catch (e) {}
+	if (this.EventCombat.NoCapture) _actor.getFlags().set("FH_NoCapture",true);
+    try { _actor.setMoraleState(::Const.MoraleState.Confident); } catch (e) {}
 
 	if (_def.Champion != true) return;
 
@@ -196,6 +197,12 @@
 
 		local properties = this.World.State.getLocalCombatProperties(this.World.State.getPlayer().getPos());
 		properties.CombatID = combatID;
+        if (combatID=="hsc_snow_wager")
+        {
+            properties.FH_FootDuel <- true;
+            properties.IsArenaMode=true;
+            prohibitLoot=true;
+        }
 		properties.Entities = entities;
 		properties.Parties = [];
 		properties.IsLootingProhibited = prohibitLoot;
@@ -243,7 +250,11 @@
 
 		this.log("Event combat starting: " + properties.CombatID + " | entities=" + properties.Entities.len() + " | noCapture=" + this.EventCombat.NoCapture);
 
-		this.World.State.startScriptedCombat(properties, false, false, false);
+		if (!this.World.State.startScriptedCombat(properties,false,false,false))
+        {
+            this.EventCombat.Armed=false;this.EventCombat.NoCapture=false;
+            return false;
+        }
 
 		return true;
 	}

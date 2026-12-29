@@ -327,7 +327,20 @@ BP.upgrade <- function( _e, champion )
          {
            foreach (stat, value in set)
            {
-             stat.find("Mult") != null ? _e.getBaseProperties()[stat] *= value : _e.getBaseProperties()[stat] = value;
+             if (::Elemental.enabled())
+          {
+            local hp={Vampire=620,Lindwurm=1280,GhoulHIGH=420,Spider=320,DirewolfHIGH=340,Serpent=260};
+            if (stat=="Hitpoints" && champion in hp) value=hp[champion];
+            if (champion=="Vampire" && stat=="Armor")
+            {
+              value=clone value;
+              value[::Const.BodyPart.Head]=460;
+              value[::Const.BodyPart.Body]=480;
+              _e.getBaseProperties().ArmorMax=clone value;
+            }
+            if (champion=="Lindwurm" && stat=="DamageDirectMult") value=1.45;
+          }
+          stat.find("Mult") != null ? _e.getBaseProperties()[stat] *= value : _e.getBaseProperties()[stat] = value;
            }
          }
        }

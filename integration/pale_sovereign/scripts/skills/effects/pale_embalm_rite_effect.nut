@@ -176,6 +176,7 @@ this.pale_embalm_rite_effect <- ::inherit("scripts/skills/skill", {
         // 厚骨覆甲：受到攻击时穿甲比例 −15%（30% → 15%），本来无视护甲的伤害不变；爆头免疫在 onUpdate
         if (this.hasRite("armor") && _skill != null && _skill.isAttack() && _hitInfo.DamageDirect < 1.0)
             _hitInfo.DamageDirect = ::Math.maxf(0.0, _hitInfo.DamageDirect - 0.15);
+        if ("FHHit" in _hitInfo) return;
         if (!this.hasRite("fumigate"))
             return;
         local burning = false;
@@ -211,7 +212,7 @@ this.pale_embalm_rite_effect <- ::inherit("scripts/skills/skill", {
                     ::Tactical.EventLog.log(::Const.UI.getColorizedEntityName(actor) + " 灌注的死气涌入 " + ::Const.UI.getColorizedEntityName(_targetEntity)
                         + " 体内（额外 " + damage + " 点无视护甲伤害，剩余 " + this.m.Infusion + " 层）");
                 ::PaleSovereign.playActorArt("rite_infuse", _targetEntity, 20, 0.94);
-                ::PaleSovereign.directDamage(actor, this, _targetEntity, damage);
+                { if (::Elemental.enabled()) ::Elemental.deal(_targetEntity,actor,this,7,::Math.floor(damage),"direct",0,true); else ::PaleSovereign.directDamage(actor, this, _targetEntity, damage); }
                 if (_targetEntity.isAlive() && !_targetEntity.isDying())
                 {
                     _targetEntity.setFatigue(::Math.min(_targetEntity.getFatigueMax(), _targetEntity.getFatigue() + 10));

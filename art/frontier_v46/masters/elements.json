@@ -1,0 +1,11 @@
+{
+  "generator": "imagegen",
+  "prompt": "One square transparent sprite atlas of small game icons, EXACTLY FOUR COLUMNS AND FOUR ROWS like a neat 4x4 inventory. Sixteen entries, each centered in its own square with 10 percent margin of clear alpha. Hand-painted gritty medieval fantasy, ink outlines and brushed gouache shapes, dark umber shadow, warm light, restrained saturated highlights. Each icon entirely INSIDE a matching narrow raised round hammered dark steel medallion rim with 4 small rivets, blackened background in circle, TRANSPARENT around the separate circles. Consistent size and border, strong central graphic, no tiny details, no lettering or numerals, readable at 56px. Top row icons from left to right: orange burning log, frost-encrusted white snowflake, forked golden lightning on blue dark, lime acid dripping through steel. Second row: white winged holy cross burning with golden fire, spectral violet skull with soul leaving, orange inferno explosion, completely frozen blue ice crystal prison. Third row: chain lightning between two iron rings, a breastplate torn open by green acid, large holy sword stabbing down into golden light, skull dissolving in purple vortex. Bottom row: open leather spellbook marked with a multicolored jewel, two wizard hands channeling rainbow energy, golden bronze crowned six-pointed crystal, a blade coated in burning embers.",
+  "original": "exec-46747f97-5bec-4d15-908a-bc6bbb0eff21.png",
+  "sha256": "01c510be083396a8f6eb1443925e31cbfed0e1ad34a8537edca4d62daea800ca",
+  "size": [
+    1254,
+    1254
+  ],
+  "mode": "RGBA"
+}

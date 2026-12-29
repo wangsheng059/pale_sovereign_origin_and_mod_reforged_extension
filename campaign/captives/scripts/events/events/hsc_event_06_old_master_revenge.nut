@@ -453,67 +453,12 @@ this.hsc_event_06_old_master_revenge <- this.inherit("scripts/events/event", {
 		}
 	},
 
-	function startBattle()
-	{
-		try
-		{
-			local strength = ::HumanSlaveCapture.getCompanyStrength();
-			local baseCount = ::Math.round(strength / 200.0);
-
-			if (baseCount < 2) baseCount = 2;
-			if (baseCount > 12) baseCount = 12;
-
-			local elites = ::Math.rand(6, 12);
-			local championIndex = ::Math.rand(0, elites - 1);
-
-			local entities = [];
-			local defs = [];
-			local index = 0;
-
-			local baseKeys = ["Mercenary", "BanditRaider", "MilitiaVeteran", "NobleFootman"];
-
-			for (local i = 0; i < baseCount; i++)
-			{
-				local unit = ::HumanSlaveCapture.createEliteEnemy(baseKeys, index, false, "sellsword_background", ::HumanSlaveCapture.L("旧主的走狗", "Old Master's Hound"), defs);
-
-				if (unit != null) entities.push(unit);
-
-				index++;
-			}
-
-			local eliteKeys = ["HedgeKnight", "Swordmaster", "Knight", "NobleSergeant", "NobleManAtArms"];
-
-			for (local i = 0; i < elites; i++)
-			{
-				local champion = (i == championIndex);
-				local unit = ::HumanSlaveCapture.createEliteEnemy(eliteKeys, index, champion, "hedge_knight_background", ::HumanSlaveCapture.L("旧主的骑士", "Old Master's Knight"), defs);
-
-				if (unit != null) entities.push(unit);
-
-				index++;
-			}
-
-			if (entities.len() == 0) return false;
-
-			::HumanSlaveCapture.EventCombat.TargetBro = this.m.Bro;
-
-			this.registerToShowAfterCombat("Victory", "Defeat");
-
-			return ::HumanSlaveCapture.startEventCombat({
-				CombatID = "hsc_old_master_revenge",
-				Entities = entities,
-				Defs = defs,
-				ProhibitLoot = false,
-				ProhibitFlee = false,
-				NoCapture = false
-			});
-		}
-		catch (e)
-		{
-			::HumanSlaveCapture.logError("old master combat failed: " + e);
-			return false;
-		}
-	},
+    function startBattle()
+    {
+        local H=::HumanSlaveCapture;
+        H.EventCombat.TargetBro=this.m.Bro;
+        return H.launchRevenge(this,H.revengeParty(this.m.Bro),"hsc_old_master_revenge");
+    }
 
 	function onUpdateScore()
 	{

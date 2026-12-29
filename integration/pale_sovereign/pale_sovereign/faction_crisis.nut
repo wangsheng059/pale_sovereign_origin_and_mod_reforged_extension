@@ -36,7 +36,7 @@ F.startRift <- function( h, source )
 F.crisisName <- function( id )
 {
     local t=::Const.World.GreaterEvilType;
-    return id==t.CivilWar?"noble":id==t.Greenskins?"greenskins":id==t.Undead?"undead":id==t.HolyWar?"holy":"none";
+    return id==5?"barbarian":id==t.CivilWar?"noble":id==t.Greenskins?"greenskins":id==t.Undead?"undead":id==t.HolyWar?"holy":"none";
 };
 F.isCrisis <- function( key )
 {
@@ -48,16 +48,25 @@ F.crisisDebits <- function( remaining, target, vanilla )
 };
 F.milestone <- function( key, kind, before = null, vanilla = 0.0 )
 {
-    if (!this.isCrisis("greenskins")) return false;
+    local wild=kind=="pen" || kind=="vanguard" || kind=="siege" || kind=="khan";
+    local faction=wild?"barbarian":kind=="obelisk"?"undead":"greenskins";
+    if (!this.isCrisis(faction)) return false;
     local fm=::World.FactionManager, ge=fm.getGreaterEvil();
-    if (ge.Phase!=::Const.World.GreaterEvilPhase.Live || ge.Type!=::Const.World.GreaterEvilType.Greenskins) return false;
-    local c=this.D.Crises, id="CrisisMilestone."+c.Epoch+"."+key;
+    if (ge.Phase!=::Const.World.GreaterEvilPhase.Live || this.crisisName(ge.Type)!=faction) return false;
+    local c=this.D.Crises;
+    if (!( "Vanguards" in c)) c.Vanguards <- 0;
+    if (kind=="khan") key="BarbarianKhanFallen";
+    if (kind=="siege") key="BarbarianVanguardBroken";
+    local id="CrisisMilestone."+c.Epoch+"."+key;
     if (id in this.D.History) return false;
-    local pct=kind=="nest"?(c.Nests==2?4:8):kind=="pivot"?28:kind=="court"?40:0;
-    if (pct==0 || kind=="nest" && c.Nests>=3) return false;
+    local node=kind=="nest" || kind=="pen";
+    local pct=node?(c.Nests==2?4:8):kind=="pivot"?28:kind=="court" || kind=="khan"?40:kind=="tribe"?18:
+        kind=="siege"?22:kind=="vanguard" || kind=="obelisk"?12:0;
+    if (pct==0 || node && c.Nests>=3 || kind=="vanguard" && c.Vanguards>=2) return false;
+    if (kind=="vanguard") ++c.Vanguards;
     local old=before==null ? ge.Strength : before, delta=this.crisisDebits(old,pct,vanilla);
     if (delta>0) fm.addGreaterEvilStrength(-delta);
-    if (kind=="nest") ++c.Nests;
+    if (node) ++c.Nests;
     this.D.History[id] <- { Before=old, TargetPct=pct, Native=vanilla, Paid=delta, Day=this.D.Day };
     return true;
 };
@@ -66,6 +75,7 @@ F.demobilizeCrisisForces <- function( epoch )
     local key="Demobilized."+epoch;
     if (key in this.D.History) return false;
     this.D.History[key] <- { Day=this.D.Day };
+    if ("retireFront" in this) this.retireFront(epoch);
     foreach (id,op in clone this.D.Plans) if (op.Crisis) this.cancelPlan(op);
     foreach (g in clone this.D.Parties)
     {
@@ -84,6 +94,7 @@ F.crisisTick <- function()
     local counter=::World.Statistics.getFlags().getAsInt("GreaterEvilsDefeated");
     local active=ge.Phase==::Const.World.GreaterEvilPhase.Live;
     local next=active?this.crisisName(ge.Type):"none";
+    if (next=="barbarian" && !this.on("BarbarianCrisis")) next="none";
     if (!("Epoch" in c))
     {
         c.Epoch<-0; c.Live<-"none"; c.Defeated<-counter; c.Nests<-0; c.Pivot<-false; c.Warning<-"none";
@@ -100,9 +111,11 @@ F.crisisTick <- function()
         ++c.Epoch;
         c.Live=next;
         c.Nests=0;
+        c.Vanguards<-0;
         c.Pivot=false;
         c.Since<-this.D.Day;
         this.D.CrisisEpoch<-c.Epoch;
+        if ("frontCrisis" in this) this.frontCrisis(c);
     }
     c.Warning=ge.Phase==::Const.World.GreaterEvilPhase.Warning?this.crisisName(ge.Type):"none";
     c.Defeated=counter;
@@ -125,6 +138,7 @@ F.atomicGoblinCrisisPivot <- function( cause )
         if (idx!=null) gob.m.Allies.remove(idx);
     }
     this.D.Crises.Pivot=true;
+    if (this.on("OrcHub")) this.tribalWar(12,"弑龙篡权");
     this.dropCampaignPlan(h);
     foreach (g in actions)
     {

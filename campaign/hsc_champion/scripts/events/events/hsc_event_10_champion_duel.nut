@@ -69,7 +69,8 @@ this.hsc_event_10_champion_duel <- this.inherit("scripts/events/event", {
 					Text = L("清出空地，让他们决出胜负。", "Clear a ring and let steel decide."),
 					function getResult( _event )
 					{
-						return "Duel";
+						if (!::HumanSlaveCapture.prepareFoot([_event.m.ChampA,_event.m.ChampB],"champion_duel")) return 0;
+                        return "Duel";
 					}
 				});
 
@@ -112,8 +113,10 @@ this.hsc_event_10_champion_duel <- this.inherit("scripts/events/event", {
 						});
 					}
 				}
+                ::HumanSlaveCapture.oldOptions(10,this,_event);
 			}
 		});
+        ::HumanSlaveCapture.provideResolution(this);
 
 		// Screen Duel: Fair duel to the death, stat-weighted + random outcome
 		this.m.Screens.push({
@@ -534,7 +537,7 @@ this.hsc_event_10_champion_duel <- this.inherit("scripts/events/event", {
 			power += props.getMeleeDefense() * 1.8;
 			power += _bro.getHitpoints() * 0.6;
 
-			if (::HumanSlaveCapture.safeHasSkill(_bro, "racial.champion"))
+			if (::HumanSlaveCapture.isChampionBro(_bro))
 				power += 35.0;
 
 			local tempInj = _bro.getSkills().getSkillsByFunction(@( s ) s.isType(::Const.SkillType.TemporaryInjury)).len();
@@ -544,7 +547,12 @@ this.hsc_event_10_champion_duel <- this.inherit("scripts/events/event", {
 		catch (e)
 		{
 		}
-		return power;
+        if ("Elemental" in ::getroottable() && ::Elemental.enabled())
+        {
+            local resist=::Elemental.sheet(_bro).Values;
+            power/=::Math.maxf(0.25,(1.0-resist[0]*0.01)*(1.0-resist[1]*0.01));
+        }
+        return power;
 	},
 
 	function isPlayerAvatar( _bro )
@@ -841,6 +849,7 @@ this.hsc_event_10_champion_duel <- this.inherit("scripts/events/event", {
 
 	function onClear()
 	{
+        ::HumanSlaveCapture.finishFoot();
 		this.m.ChampA = null;
 		this.m.ChampB = null;
 		this.m.Others = [];

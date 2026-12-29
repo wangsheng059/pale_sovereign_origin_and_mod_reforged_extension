@@ -1430,6 +1430,7 @@ F.isGiantNetImmune <- function( _actor )
                 return true;
         }
     }
+    if (_actor.getFlags().getAsInt("FH_Size")>=9 || _actor.getSkills().hasSkill("racial.tundra_mammoth") || _actor.getSkills().hasSkill("racial.rock_unhold")) return true;
     if (this.isSoloFlyer(_actor) && this.getSizeValue(_actor) >= this.GiantNetImmuneReach)
         return true;
     local baseReach = 0;
@@ -3007,6 +3008,7 @@ F.bypassesGhostResistance <- function( _attacker, _id, _hitInfo = null )
 
 F.isGhostWardPhysicalHit <- function( _attacker, _skill, _hitInfo )
 {
+    if (_hitInfo!=null && "FHHit" in _hitInfo) return _hitInfo.FHHit.Physical;
     // A scripted ram can be explicitly physical without a weapon skill.
     // Prefer the rolled type over the weapon's list of possible damage types.
     if (_hitInfo != null)
@@ -3230,6 +3232,7 @@ F.forceSkillsUpdate <- function( _actor )
 // Enter Airborne stance cleanly (battle start, unleash, active takeoff, or wing-buffet takeoff).
 F.enterAirborne <- function( _actor, _opts = null )
 {
+    if (_actor!=null && _actor.getFlags().has("FH_FootDuel")) return false;
     _actor = unwrap(_actor);
     if (_actor!=null && _actor.getFlags().has("FH_FirstRoundGround") && this.getRound()<=1) return false;
     if (_actor == null || !this.isEnabled() || !this.isFlyer(_actor) || !_actor.isAlive())
@@ -3275,6 +3278,7 @@ F.enterAirborne <- function( _actor, _opts = null )
 
 F.performTakeOff <- function( _actor, _opts = null )
 {
+    if (_actor!=null && _actor.getFlags().has("FH_FootDuel")) return false;
     _actor = unwrap(_actor);
     if (_actor == null || !_actor.isAlive())
         return false;
@@ -3732,6 +3736,7 @@ F.isFlyingCompanionItem <- function( _item )
 
 F.resetBattleState <- function()
 {
+    if ("reset" in ::Elemental) ::Elemental.reset();
     this.restoreAllBushTiles();
     this.Aloft = {};
     this.PetBattleStates = {};

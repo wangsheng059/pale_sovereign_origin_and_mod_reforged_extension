@@ -67,7 +67,7 @@ this.bp_gargoyle <- ::inherit("scripts/entity/tactical/actor", {
     {
         this.actor.onInit();
         local b = this.m.BaseProperties;
-        b.Hitpoints = 165;
+        b.Hitpoints = ::Const.Tactical.Actor.BPGargoyle.Hitpoints;
         b.Bravery = 110;
         b.Stamina = 140;
         b.MeleeSkill = 70;
@@ -77,8 +77,8 @@ this.bp_gargoyle <- ::inherit("scripts/entity/tactical/actor", {
         b.Initiative = 95;
         b.FatigueEffectMult = 1.0;
         b.MoraleEffectMult = 0.0;
-        b.Armor = [140, 170];
-        b.ArmorMax = [140, 170];
+        b.Armor = ::Elemental.enabled() ? clone ::Const.Tactical.Actor.BPGargoyle.Armor : [140, 170];
+        b.ArmorMax = ::Elemental.enabled() ? clone ::Const.Tactical.Actor.BPGargoyle.Armor : [140, 170];
         b.ActionPoints = 9;
         b.FatigueRecoveryRate = 20;
         b.Vision = 8;

@@ -89,16 +89,7 @@ F.FieldCaps <- {
 };
 F.rolePower <- function( h, u )
 {
-    if (u.Role in this.BossData) return this.BossData[u.Role].Power;
-    local d=this.resolveUnit(h,u);
-    local troop=::Const.World.Spawn.Troops[d.Template];
-    local power = "BasePower" in u ? u.BasePower : d.Special=="wild_giant_spider" ? 58 : troop.Strength;
-    if (d.Mount!="" && u.Durability>0)
-    {
-        if (["knight","rider","camel","serpent","officer","shaman"].find(d.Role)!=null) power+=4+4*M.Mounts[d.Mount].Tier;
-        if (u.WoundedWing && S.Flight.isFlyingMount(d.Mount)) power*=0.85;
-    }
-    return ::Math.maxf(1.0,power*(d.Champion && !d.Boss ? 1.20 : 1.0));
+    return this.rosterPrice(h,u,this.resolveUnit(h,u)).Strength;
 };
 F.formationPower <- function( members )
 {
@@ -135,6 +126,7 @@ F.roleCap <- function( h, k, tier, share, cost, field=100 )
 };
 F.readyRole <- function( h, u )
 {
+    if (this.isFrontier(h.Kind)) return this.frontierReady(h,u);
     if (u.Mount!="")
     {
         local pool=this.beastPool(h,u.Mount);
@@ -218,14 +210,14 @@ F.template <- function( h, kind, n, tier = 0, share = 100, choice = null )
     {
         local result=this.lineTemplate(h,kind,n,tier,share,choice,choice.Index);
         if(result!=null) return result;
-        if(choice.Index==2 && tier>0) return null;
-        if(choice.Index==2)
+        if(choice.Index==this.LineID.Elite && tier>0) return null;
+        if(choice.Index==this.LineID.Elite || choice.Index==this.LineID.Counter)
         {
             // Reapportion a smaller specialist force without rolling a new doctrine.
             local least=(this.period(this.D.Day)[this.missionClass(kind)][0]*share+99)/100;
             for(local size=n-1;size>=::Math.max(5,least);--size)
             {
-                result=this.lineTemplate(h,kind,size,tier,share,choice,2,n);
+                result=this.lineTemplate(h,kind,size,tier,share,choice,choice.Index,n);
                 if(result!=null) return result;
             }
             result=this.lineTemplate(h,kind,n,tier,share,choice,1);
@@ -437,13 +429,14 @@ F.jointShare <- function( main, aux )
 };
 F.buildOperation <- function( h, kind, target, ally=null, crisis=false )
 {
+    if (this.isFrontier(h.Kind)) return this.frontierOrder(h,kind,target,crisis);
     local k=this.missionClass(kind), day=this.D.Day, band=this.period(day), team=ally!=null;
-    if (team!=(k==4) || !this.canDispatch(h,kind,target,crisis) || team && (!this.allied(h,ally) || !this.canDispatch(ally,kind,target,crisis))) return null;
+    if (team!=(k==4) || !this.canDispatch(h,kind,target,crisis) || team && (!this.allied(h,ally) || !this.canDispatch(ally,kind,target,crisis))) return this.deferredOrder(h,kind,"capacity");
     local highest=this.tier(h,day,k>=3);
     if (team) highest=::Math.min(highest,this.tier(ally,day,true));
     local lo=band[k][0], hi=band[k][1];
     if (kind=="tide") { lo=::Math.max(28,lo); hi=::Math.min(36,hi); }
-    if (lo>hi || lo<1) return null;
+    if (lo>hi || lo<1) return this.deferredOrder(h,kind,"day_band");
     local desired=::Math.rand(lo,hi), choice=this.pickLine(h,kind,crisis);
     local partner=team?this.pickLine(ally,kind,crisis):null;
     for (local n=desired;n>=lo;--n)
@@ -482,7 +475,7 @@ F.buildOperation <- function( h, kind, target, ally=null, crisis=false )
         if (warn) this.report("warning",h,target,plan.Day,0,plan.Kind,id);
         return plan;
     }
-    return null;
+    return this.deferredOrder(h,kind,"budget_or_stock");
 };
 F.cancelPlan <- function( plan )
 {
@@ -499,13 +492,15 @@ F.orderName <- function(h,key)
 {
     local dict={patrol="巡逻队",scout="空中巡哨",raid="突袭队",wing_raid="午夜黑潮",wolves="狼骑突击队",hunt="巡猎队",expedition="远征大军",joint="联合远征军",
         tide="地精潮大军",relief="驰援队",counter="反制军",purge="净世焚巢队",reconquest="复国军"};
-    return (h.Kind=="north"?h.Name:h.Kind=="south"?"城邦":h.Kind=="holy"?"圣廷":"王庭") + (key in dict?dict[key]:"行军队");
+    return (this.isFrontier(h.Kind)?this.SideNames[h.Kind]:h.Kind=="north"?h.Name:h.Kind=="south"?"城邦":h.Kind=="holy"?"圣廷":"王庭") + (key in dict?dict[key]:"行军队");
 };
 F.launchPlan <- function( plan )
 {
     if (plan==null || plan.State!="reserved" || plan.Day>this.D.Day) return null;
     local h=this.getHub(plan.Source), dest=this.entity(plan.Target), ok=h!=null && dest!=null && this.D.Day<=plan.Deadline;
     if (ok && dest.getFlags().getAsInt("FH_Epoch")!=plan.TargetEpoch) ok=false;
+    if (ok && "FrontTask" in plan && !this.validFrontTask(plan.FrontTask)) ok=false;
+    if (ok && "Frontier" in plan) ok=this.validateFrontierOrder(plan,h,dest);
     if (ok && "Treaty" in plan)
     {
         local target=this.getHub(dest.getFlags().get("FH_Parent")), slot=this.findChild(target,plan.RaidSlot);
@@ -544,8 +539,10 @@ F.launchPlan <- function( plan )
     }
     g.Pure <- "Pure" in plan && plan.Pure;
     g.Contributors=plan.Contributors;
+    if ("Frontier" in plan) this.launchFrontier(plan,g);
+    else if ("FrontTask" in plan) this.bindFrontTask(plan,g);
     this.markCompany(g,this.entity(g.ID));
-    g.Mission=plan.Kind;
+    g.Mission="SpecialOrder" in plan?plan.SpecialOrder:plan.Kind;
     g.CrisisEpoch <- plan.Crisis && "Epoch" in this.D.Crises ? this.D.Crises.Epoch : 0;
     g.StartPower=plan.Power;
     g.Power=plan.Power;
@@ -556,7 +553,7 @@ F.launchPlan <- function( plan )
     g.Contact <- null;
     g.Intel <- null;
     g.PlanBanned <- false;
-    g.Objective=plan.Kind;
+    g.Objective=g.Mission;
     g.Away <- 0;
     plan.State="sent";
     delete this.D.Plans[plan.UID];

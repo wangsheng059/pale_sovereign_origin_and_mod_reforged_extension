@@ -1,0 +1,8 @@
+{
+  "source": "mod_剑宗首徒起源2.0 (重铸专用).zip",
+  "member": "scripts/skills/actives/sb_electric_skill.nut",
+  "before": "cd0716e32e2da3c89d25867fd82d9f6cd99b1c56560c945e17699e66dd16f153",
+  "after": "9c6e29daee6632b9ae47c092d12fba932cef05bcc86159286073b0aaf7527e77",
+  "old": "\t\t\t\t\t\t\tlocal sdmg = this.Math.min(this.Math.floor(target.getFatigue() * 1), 300);\r\n\t\t\t\t\t\t\tactor.getCurrentProperties().MeleeSkill = 500;\r\n\t\t\t\t\t\t\tactor.getCurrentProperties().DamageRegularMin = 40 + sdmg;\r\n\t\t\t\t\t\t\tactor.getCurrentProperties().DamageRegularMax = 80 + sdmg;",
+  "new": "\t\t\t\t\t\t\tlocal sdmg = ::Elemental.enabled() ? ::Elemental.electricBonus(target) : this.Math.min(this.Math.floor(target.getFatigue() * 1), 300);\r\n\t\t\t\t\t\t\tactor.getCurrentProperties().MeleeSkill = 500;\r\n\t\t\t\t\t\t\tactor.getCurrentProperties().DamageRegularMin = 40 + sdmg;\r\n\t\t\t\t\t\t\tactor.getCurrentProperties().DamageRegularMax = (::Elemental.enabled() ? 70 : 80) + sdmg;"
+}

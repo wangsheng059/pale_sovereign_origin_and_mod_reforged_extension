@@ -626,10 +626,10 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 local id = magic.getID();
                 reset(1);
                 ghost.onDamageReceived(attacker, magic, clone hit);
-                c.eq(ghost.getHitpoints(), 60, id + " spell goes through");
+                local cv=::Elemental.Conversion;
+                local spellDamage=id in cv && cv[id].School=="Fire"?0:id in cv && cv[id].School=="Holy"?52:40;
+                c.eq(ghost.getHitpoints(), 100-spellDamage, id + " spell uses its own resistance");
                 c.eq(ward.m.Charges, 1, id + " does not use a physical ward");
-                local packet = B.probeAttackSkillMods(magic, id, attacker.getCurrentProperties(), 0, 40.0, 1.0, 1.0);
-                c.eq(packet.admg & 15, 1, id + " nonphysical metadata sent to solver");
                 skills.removeByID(id);
                 skills.collectGarbage();
             }
@@ -657,18 +657,18 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             {
                 reset(1);
                 ::Elemental.applyElementalEffect(ghost, attacker, slash, element, 20, ::Const.BodyPart.Body, false);
-                c.eq(ghost.getHitpoints(), 80, element + " direct packet keeps full damage");
+                c.eq(ghost.getHitpoints(), element=="Fire"?100:80, element + " direct packet respects immunity");
                 c.eq(ward.m.Charges, 1, element + " direct packet leaves the ward intact");
             }
             // An enchanted weapon deals a normal blow AND three independent elemental packets.
             local weapon = attacker.getMainhandItem();
-            ::Elemental.setWeaponElementalData(weapon, { Fire = 40, Ice = 40, Thunder = 40 });
-            c.eq(::Elemental.getWeaponElementalData(weapon).Damages.len(), 3, "three active enchantments");
+            ::Elemental.setWeaponElementalData(weapon, { Fire = 6, Ice = 6, Thunder = 6 });
+            c.eq(::Elemental.getWeaponElementalData(weapon).Damages.len(), 2, "only two active enchantments");
             foreach (n in [0, 2])
             {
                 reset(n);
                 ghost.onDamageReceived(attacker, slash, clone hit);
-                c.eq(ghost.getHitpoints(), n == 0 ? 62 : 82, "40 physical plus three 6-point elemental packets, wards=" + n);
+                c.eq(ghost.getHitpoints(), n == 0 ? 74 : 94, "40 physical plus fire immunity and one ice packet, wards=" + n);
                 c.eq(ward.m.Charges, n == 0 ? 0 : 1, "only the blade can consume a layer");
             }
             ::Elemental.setWeaponElementalData(weapon, {});
@@ -690,7 +690,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                     local arc = 100 - ghost.getHitpoints();
                     c.ok(arc >= 10 && arc <= 20, "real lightning arc applied after the physical strike, damage=" + arc);
                     c.eq(ward.m.Charges, 1, "delayed lightning cannot consume a physical ward");
-                    ::logInfo("[CAV_TEST][INFO] mixed weapon: physical 40, elemental 6+6+6, delayed arc=" + arc);
+                    ::logInfo("[CAV_TEST][INFO] mixed weapon: physical 40, fire immune, ice 6, delayed arc=" + arc);
                 }
                 catch (err) { c.ok(false, "lightning callback " + err); }
                 cleanup();

@@ -226,6 +226,7 @@ F.checkOffscreen <- function( g, p )
         {
             u.Alive=false;
             if (!u.Boss) this.refundMount(u,true);
+            else if (u.Role in this.FrontierLeaders) this.frontBossLost(this.getHub(u.SourceHubUID),u,g.UID);
         }
     if (g.PatrolRole in this.Border && !boss)
         this.endPatrol(g,true,left.len()==0,"Opponent" in g?g.Opponent:"一支来路不明的人马");

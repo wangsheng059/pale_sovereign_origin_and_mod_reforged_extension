@@ -144,7 +144,7 @@ F.closeAgreement <- function( j, reason, pct=0, relation=0, manual=false, extra=
         if (sh.State=="outbound" || sh.State=="returning") this.resolveShipment(sh,reason=="betray"?"captured":"lost");
     }
     if (j.Key=="C1" && "Creature" in v) v.Creature="";
-    if (j.Key=="C9" && success) this.D.History["Obelisk."+j.Crisis] <- { Day=this.D.Day, UID=j.UID };
+    if (j.Key=="C9" && success && !this.on("UndeadHub")) this.D.History["Obelisk."+j.Crisis] <- { Day=this.D.Day, UID=j.UID };
     if (j.Key=="C2" && success) this.D.History["C2."+j.Crisis] <- { Day=this.D.Day, UID=j.UID };
     this.D.Filed["next."+j.Key+"."+j.Home] <- this.D.Day+(success?7:1);
     if (m!=null && !manual) ::World.Contracts.finishActiveContract(!success);
@@ -196,7 +196,7 @@ F.jobState <- function( j,v )
     if (this.D.Day>=j.End) return "timeout";
     if (h.Kind=="court" && (!this.courtAlive() || !this.signed())) return "expired";
     if (h.Kind=="holy" && (!S.isActive() || !this.holyAlive() || !S.isCastle(this.entity(j.Issuer)))) return "expired";
-    if (["C1","G2","C9"].find(k)!=null && !this.holyAlive()) return "expired";
+    if ((["C1","G2"].find(k)!=null || k=="C9" && !this.on("UndeadHub")) && !this.holyAlive()) return "expired";
     if (k=="C4" && this.D.Crises.Pivot) return "scattered";
     if (k=="C2" || k=="C4")
     {
@@ -223,7 +223,8 @@ F.jobState <- function( j,v )
         if (q==null || q.getFaction()!=v.OtherFaction || ::World.FactionManager.isAllied(v.TargetFaction,v.OtherFaction)) return "expired";
     }
     if ((k=="C3" || k=="C7" || k=="G3") && !this.shipInMotion(v,k=="C7")) return "expired";
-    if ((k=="C9" || k=="C2") && (t==null || t.getFlags().get("FH_QuestID")!=v.Token)) return "expired";
+    if (k=="C9" && this.on("UndeadHub") && !this.managedObjective(v)) return "expired";
+    if ((k=="C9" && !this.on("UndeadHub") || k=="C2") && (t==null || t.getFlags().get("FH_QuestID")!=v.Token)) return "expired";
     if (!this.sameEnemy(v)) return k=="G1" || k=="G2" || k=="C4"?"other":"expired";
     if ((k=="C4" || k=="G2") && (this.D.Parties[v.Party].Recall || this.D.Parties[v.Party].State!="outbound")) return "expired";
     return "";

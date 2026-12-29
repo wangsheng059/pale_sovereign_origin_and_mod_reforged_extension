@@ -76,7 +76,14 @@ this.pale_bat_bite <- ::inherit("scripts/skills/skill", {
         if (actor == null || ::MSU.isNull(actor) || !actor.isAlive() || actor.isDying())
             return;
 
-        local heal = ::Math.max(1, ::Math.floor(_damageInflictedHitpoints * 0.40));
+        local amount=_damageInflictedHitpoints;
+        if (::Elemental.enabled() && ::Elemental.valid(_targetEntity))
+        {
+            local rec=::Elemental.forTarget(::Elemental.getAction(_skill),_targetEntity);
+            if ("PhysicalApplied" in rec) amount=rec.PhysicalApplied;
+        }
+        if (amount<=0) return;
+        local heal=::Math.max(1,::Math.floor(amount*0.40));
         local oldHP = actor.getHitpoints();
         if (oldHP < actor.getHitpointsMax())
         {

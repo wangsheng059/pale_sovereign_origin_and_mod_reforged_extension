@@ -1,0 +1,11 @@
+{
+  "generator": "imagegen",
+  "prompt": "Transparent equipment sprite sheet for a medieval tactical RPG in a grounded hand-painted style like Battle Brothers. Clean ink lines and smooth painted shadows with a warm upper left key light. Gritty real hand-forged metal and weathered leather, restrained larger shapes, dark outline, easy to recognize at 70 pixels. Flat front-on inventory sprites, natural color, consistent length, completely separated without overlapping. No people, no hands, no type, glyphs, frames, grid or text. No backplate, shadow or ground. Real transparent alpha. ONE transparent sprite sheet landscape ratio 3:2 with THREE equally spaced columns and TWO rows. Six isolated medieval strategy map heraldry props, clear padding. Top row: three sinister distinctive orc war banners on similarly sized vertical wood poles, T-shaped crossbars, torn cloth with prominent symbol. LEFT jagged black iron plates and two scarlet bloody fangs painted on black banner. CENTER carved wyvern head at peak, twin toxic yellow-green wyvern wings symbol on moss green hide banner. RIGHT crimson torn leather banner with oversized ivory handprint with visible five fingers over a black skull and a blood scar. Bottom row: LEFT tiny temporary exile shelter in snow, ragged brown low pup tent with snow and a broken tusk, no walls. CENTER small revived black stone fort, low ruined walls patched with logs and purple banners around ancient rebuilt black stone arch. RIGHT a small neutral traveling trader tent with casks and tiny anvil. Elevated 3/4 angle. Gritty original hand-painted game art no text.",
+  "original": "exec-10e1f1da-7483-440b-949f-e5c5c8e7aeae.png",
+  "sha256": "949b3630839ea370637a8b0d6e2905565927f6daa08f917a2d2ff9f284ac2109",
+  "size": [
+    1536,
+    1024
+  ],
+  "mode": "RGBA"
+}

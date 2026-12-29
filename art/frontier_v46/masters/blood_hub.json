@@ -1,0 +1,11 @@
+{
+  "generator": "imagegen",
+  "prompt": "Original medieval low fantasy strategy game map sprite sheet, transparent background. A SINGLE ultra-wide 2:1 atlas precisely FOUR columns and TWO rows with invisible equal square cells. Exactly EIGHT separate sprites, perfectly isolated, ample transparent margin on all four sides of every sprite. Matching building above and ruined state directly below. Hand-painted traditional small ink and gouache miniatures, like a medieval illustrated travelogue and grounded Battle Brothers world map. Three-quarter perspective from above, warm daylight from upper left, dark sepia pen lines and chunky clear shapes readable at 85 px, muted earthy tones, parchment warm bone, stout timbers, rough natural stone, believable materials. No people or creatures, NO labels, NO grid, no panel frames, no scene background, no UI. Each building sits on a tiny irregular sliver of earth. TOP ROW left to right: Bloodfang blacksmith orc tribe in rugged uplands, blackened iron plates, rivets, blood red fangs on soot black cloth. 1 massive black iron bastion of riveted gatehouses massive steel tusks and dark red jagged banners; 2 stout iron-braced circular war boar stockade with a boar skull over the gate; 3 open deep rocky troll pit with giant manacles and chains anchored to short standing rock pillars; 4 roaring crude dark iron blast furnace with two fat tall chimneys bellows and small ingots. BOTTOM ROW exactly matching each structure above after a destructive siege; shattered cold ruins, torn fabric, toppled broken stone and burnt beams, no light, shorter silhouettes. Each in its own square centered, no clipping, plain transparent padding. No characters, no text. Genuine transparent alpha.",
+  "original": "exec-8f30b6bb-01d1-4431-b1df-1e776d13794c.png",
+  "sha256": "3e08af0c6f03218aa4bb1e42fbffb586010a2d27b01eba9685121aae01c3aa2c",
+  "size": [
+    1774,
+    887
+  ],
+  "mode": "RGBA"
+}

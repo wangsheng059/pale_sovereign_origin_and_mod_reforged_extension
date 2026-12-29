@@ -1,8 +1,0 @@
-{
-  "source": "zzz_mod_(暗黑破坏神风格)装备融合随机属性2.78汉化版.zip",
-  "member": "scripts/bbfusion/bbfusion_armor_random_stats.nut",
-  "before": "90f575cb724d6b37ab215e21d10008ac890814ff7128b139a7f48c135e37a90d",
-  "after": "6ae59c1d233899c66c2f2ed38eed87e75af9d19b07627419381e2057d637af00",
-  "old": "\tlocal upgC = 0;\r\n\tlocal upgS = 0;\r\n\ttry { if (_item != null && _item.m != null && _item.m.BBF_UpgCondDelta != null) upgC = _item.m.BBF_UpgCondDelta; } catch (eUC) { upgC = 0; }\r\n\ttry { if (_item != null && _item.m != null && _item.m.BBF_UpgStamDelta != null) upgS = _item.m.BBF_UpgStamDelta; } catch (eUS) { upgS = 0; }\r\n",
-  "new": "\tlocal upgC = 0, upgS = 0;\r\n\t// Attachment deltas are local to a body armor instance. Shields and\r\n\t// helmets do not carry them and should not throw twice per stat update.\r\n\tif (_item != null && _item.m != null && (kind == \"armor\" || _item.m.rawin(\"BBF_UpgCondDelta\") || _item.m.rawin(\"BBF_UpgStamDelta\")))\r\n\t{\r\n\t\ttry { if (_item.m.BBF_UpgCondDelta != null) upgC = _item.m.BBF_UpgCondDelta; } catch (eUC) {}\r\n\t\ttry { if (_item.m.BBF_UpgStamDelta != null) upgS = _item.m.BBF_UpgStamDelta; } catch (eUS) {}\r\n\t}\r\n"
-}

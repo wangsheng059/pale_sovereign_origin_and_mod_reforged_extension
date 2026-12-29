@@ -218,7 +218,7 @@ local F = A.Frontline;
                         try { sbCost = this.m.Skill.getFatigueCost().tointeger(); } catch (eSBC) {}
                         local tMh = tgt.getMainhandItem();
                         local isHeavy2H = (tMh != null && tMh.isItemType(::Const.Items.ItemType.TwoHanded));
-                        local isHighThreat = F.isPlanBHighThreat(tgt) || isHeavy2H || tSk.hasSkill("racial.champion");
+                        local isHighThreat = F.isHighThreat(tgt) || isHeavy2H || tSk.hasSkill("racial.champion");
                         local weakAttack = false;
                         local myZocSB = _entity.getTile().getZoneOfControlCountOtherThan(_entity.getAlliedFactions());
                         if (F.FeatureSwitches.G82LivingTactics && isHighThreat && myZocSB == 1 && fatLeft >= sbCost && !tgt.isTurnDone())
@@ -572,7 +572,7 @@ local F = A.Frontline;
 // Gate ai_engage_melee during hold-line, shieldbearer yield, or suicidal unshielded dives into 3+ enemy surrounds.
 ::BGP.HooksMod.hook("scripts/ai/tactical/behaviors/ai_engage_melee", function(q) {
     q.evaluate = @(__original) function( _entity ) {
-        if (F.isPlanBParkedThisTurn(_entity) || F.shouldSuppressEngageMelee(_entity, this.getAgent()))
+        if (F.shouldSuppressEngageMelee(_entity, this.getAgent()))
         {
             this.m.Thread = null;
             this.m.TargetTile = null;
@@ -925,12 +925,11 @@ local F = A.Frontline;
                 this.m.Score = 0;
             }
             else if (stopTile.ID != myTile.ID && stopTile.ID == origTargetTileID
-                && !F.Rollout.ServerOnline && ::Autopilot.conf("bgpMicroRollout") && !_entity.getFlags().has("zombie_minion")
+                && ::Autopilot.conf("bgpMicroRollout") && !_entity.getFlags().has("zombie_minion")
                 && !F.isRangedRole(_entity) && !F.isCasterRole(_entity) && _entity.getIdealRange() == 1)
             {
                 // Gen 62 Universal 1-Tile Melee Engagement Rollout (`g62_universal_rollout`):
                 // When stepping directly into 1-tile melee engagement this turn, compare Top-4 safe reachable engagement tiles
-                // using zero-mean Bellman-clean continuation rollout (Plan A + optional Plan B Coprocessor)!
                 try {
                     local atkSk = atkEM != null ? atkEM : F.cheapestMeleeSkill(_entity, true);
                     if (atkSk != null && atkSk.getMaxRange() == 1)
@@ -1106,8 +1105,6 @@ local F = A.Frontline;
                             }
                             if (top4.len() >= 2)
                             {
-                                if (F.Rollout.ServerOnline)
-                                    F.requestCoprocessorRollout(_entity, top4, atkSk);
                                 local evs = [];
                                 local sumEV = 0.0;
                                 foreach (cp in top4)
@@ -1616,7 +1613,7 @@ local F = A.Frontline;
         }
         local erSk = null;
         try { erSk = this.m.Skill; } catch (eErSk) { erSk = null; }
-        if (done && this.m.Score > 0 && (F.isPlanBParkedThisTurn(_entity) || F.shouldSuppressEngageRanged(_entity, this.getAgent(), this.m.TargetTile, erSk)))
+        if (done && this.m.Score > 0 && (F.shouldSuppressEngageRanged(_entity, this.getAgent(), this.m.TargetTile, erSk)))
         {
             this.m.TargetTile = null;
             this.m.Score = 0;
@@ -1633,8 +1630,6 @@ local F = A.Frontline;
 ::BGP.HooksMod.hook("scripts/ai/autopilot_step_n_hit", function(q) {
     q.onEvaluate = @(__original) function( _entity ) {
         local smart = ::Autopilot.isUnderAIControl(_entity) && ::Autopilot.conf("bgpSmartFrontline");
-        if (smart && F.isPlanBParkedThisTurn(_entity))
-            return 0;
         local decision = null;
         if (smart && _entity.getTile().getZoneOfControlCountOtherThan(_entity.getAlliedFactions()) == 0)
         {
@@ -1655,7 +1650,7 @@ local F = A.Frontline;
         }
         F.Rollout.SNHCands = [];
         local score = __original(_entity);
-        if (smart && score > 0 && !F.Rollout.ServerOnline && ::Autopilot.conf("bgpMicroRollout") && !_entity.getFlags().has("zombie_minion") && F.Rollout.SNHCands.len() >= 2)
+        if (smart && score > 0 && ::Autopilot.conf("bgpMicroRollout") && !_entity.getFlags().has("zombie_minion") && F.Rollout.SNHCands.len() >= 2)
         {
             try {
                 F.Rollout.SNHCands.sort(@(a, b) b.Score <=> a.Score);
@@ -1846,7 +1841,7 @@ local F = A.Frontline;
             else if (aoeRisk >= 20.0) s *= 0.62;
         }
         if (_apCost == 0 && dZoc == 0) s *= 1.06;
-        if (s > 0.0 && dZoc <= 1 && !F.Rollout.ServerOnline && ::Autopilot.conf("bgpMicroRollout") && !_entity.getFlags().has("zombie_minion"))
+        if (s > 0.0 && dZoc <= 1 && ::Autopilot.conf("bgpMicroRollout") && !_entity.getFlags().has("zombie_minion"))
         {
             local skAP = ::Math.max(1, _skill.getActionPointCost());
             local remAP = ::Math.max(0, _entity.getActionPoints() - _apCost);

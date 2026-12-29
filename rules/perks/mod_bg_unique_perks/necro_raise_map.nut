@@ -173,3 +173,20 @@
 ::BGP.Necro.addRaise("bgp_undead/bgp_undead_frost_eagle", "bgp_undead_frost_eagle", "beast");
 ::BGP.Necro.addRaise("bgp_undead/bgp_undead_bp_ash_vulture", "bgp_undead_bp_ash_vulture", "beast");
 ::BGP.Necro.addRaise("bgp_undead/bgp_undead_bp_flamewing_wyvern_boss", "bgp_undead_bp_flamewing_wyvern_boss", "beast");
+
+// Append the frontier raisable prototypes. Fixed commanders never enter this table.
+::BGP.Necro.addRaise("enemies/wild_tundra_mammoth", "bgp_undead_wild_tundra_mammoth", "beast");
+::BGP.Necro.addRaise("scripts/companions/types/companions_pale_wild_tundra_mammoth", "bgp_undead_wild_tundra_mammoth", "beast");
+::BGP.Necro.addRaise("enemies/barbarian_tundra_mammoth", "bgp_undead_barbarian_tundra_mammoth", "beast");
+::BGP.Necro.addRaise("scripts/companions/types/companions_pale_barbarian_tundra_mammoth", "bgp_undead_barbarian_tundra_mammoth", "beast");
+::BGP.Necro.addRaise("enemies/wild_rock_unhold", "bgp_undead_wild_rock_unhold", "beast");
+::BGP.Necro.addRaise("scripts/companions/types/companions_pale_wild_rock_unhold", "bgp_undead_wild_rock_unhold", "beast");
+::BGP.Necro.addRaise("enemies/orc_rock_unhold", "bgp_undead_orc_rock_unhold", "beast");
+::BGP.Necro.addRaise("scripts/companions/types/companions_pale_orc_rock_unhold", "bgp_undead_orc_rock_unhold", "beast");
+::BGP.Necro.addRaise("enemies/orc_bog_unhold", "bgp_undead_orc_bog_unhold", "beast");
+::BGP.Necro.addRaise("scripts/companions/types/companions_pale_orc_bog_unhold", "bgp_undead_orc_bog_unhold", "beast");
+::BGP.Necro.addRaise("enemies/orc_scar_snatcher", "bgp_undead_orc_scar_snatcher", "orc");
+::BGP.Necro.addRaise("enemies/orc_bone_flayer", "bgp_undead_orc_bone_flayer", "orc");
+::BGP.Necro.addRaise("enemies/orc_ironscar_ravager", "bgp_undead_orc_ironscar_ravager", "orc");
+::BGP.Necro.addRaise("enemies/orc_feral_boar_reaver", "bgp_undead_orc_feral_boar_reaver", "orc");
+::BGP.Necro.addRaise("enemies/orc_crimson_chanter", "bgp_undead_orc_crimson_chanter", "orc");

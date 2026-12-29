@@ -80,44 +80,40 @@ F.localLine <- function(p,home,d,guard,rng,s)
     local high=t==tt.Mountains || t==tt.Hills, wet=t==tt.Swamp || t==tt.Forest || t==tt.AutumnForest || t==tt.LeaveForest;
     local fit=home=="court" || home=="orc"?wet:home=="barbarian" || home=="draugr" || home=="north"?high:
         home=="south" || home=="nomad"?t==tt.Oasis || t==tt.Desert:home=="blood" || home=="zombie"?night:home=="bandit"?p.getTile().HasRoad:false;
-    local era=this.lineEra(d), flight=S.Flight.isEnabled(), mounts=S.Mounts.Enemies.isEnemyMountsEnabled();
-    local b=guard?(fit?65:35):[10,25,30,35,40,40][era]+(fit?(d>150?20:10):0), c=0;
-    if(!guard && central && home!="holy")
+    local flight=S.Flight.isEnabled(), mounts=S.Mounts.Enemies.isEnemyMountsEnabled();
+    if (guard)
     {
-        c=[0,4,8,10,15,17][era];
-        if(home=="north" && (d<100 || s<420 || !flight || !mounts)) c=0;
-        if(home=="south") c=d<61 || s<300?0:c+5;
-        if(home=="court")
-        {
-            if(!flight || !mounts || d<60 || s<220) c=0;
-            else if(night && this.D.Court.Faction=="bat") c+=d>150?10:5;
-        }
-        if(c>0 && S.Difficulty.getIntensityScalar()>1.0) c+=5;
-        if(c>0 && flags.get("IsCrisisArmy")==true) c+=5;
-        c=::Math.min(flags.get("IsCrisisArmy")==true?25:20,c);
+        if (!central) return rng.nextInt(1,100)<=(fit?65:35)?3:2;
+        local post=home=="court"?night && flight && mounts:home=="holy"?this.isCrisis("undead"):high || home=="south" && t==tt.Desert;
+        if (post && rng.nextInt(1,100)<=(home=="holy"?90:45)) return this.LineID.Outpost;
+        if ((home=="court" && wet || flight && mounts) && rng.nextInt(1,100)<=(fit?65:35)) return this.LineID.Wing;
+        return this.LineID.Gate;
     }
-    if(!guard && !central && era>0)
+    local allow=[true,true,false,false];
+    if (central)
     {
-        if(S.Difficulty.getIntensityScalar()>1.0) b+=5;
-        if(flags.get("IsCrisisArmy")==true) b+=5;
+        allow[1]=mounts;
+        allow[2]=home=="north"?d>=100 && s>=420 && flight && mounts:
+            home=="south"?d>=61 && s>=300:home=="court" && d>=60 && s>=220 && flight && mounts && (night || this.D.Court.Faction=="bat");
+        allow[3]=this.counterLine(home,null,wet) && (home!="court" || s>=150 && mounts) && (home!="south" || d>=61 && s>=300);
     }
-    if(!guard && home=="orc" && (d<50 || s<210 || !flight || !mounts)) b=0;
-    if(!guard && home=="barbarian" && (d<61 || s<220)) b=0;
-    if(!guard && (home=="ancient" || home=="cult") && d<31) b=0;
-    local tag=home+"_"+p.getFaction(), prev=-1;
-    if(!guard && "PreviousLines" in this.D && tag in this.D.PreviousLines) prev=this.D.PreviousLines[tag];
-    return this.lineDraw(rng,b,c,prev)+(guard?(central?3:2):0);
+    if(home=="orc" && (d<50 || s<210 || !flight || !mounts)) allow[1]=false;
+    if(home=="barbarian" && (d<61 || s<220)) allow[1]=false;
+    if((home=="ancient" || home=="cult") && d<31) allow[1]=false;
+    return this.lineDraw(rng,d,allow);
 };
 F.localSpec <- function(home,key,ctx)
 {
-    local d=ctx.Day,s=ctx.Strength,rng=ctx.Rng,fly=ctx.Fly,ride=ctx.Ride,code=key, mount="";
+    local d=ctx.Day,s=ctx.Strength,rng=ctx.Rng,fly=ctx.Fly,ride=ctx.Ride,code=key, mount="", seat="";
     if(home in this.Lines && !(key in ::Const.World.Spawn.Troops))
     {
         local pair=this.lineSpec({Kind=home},key,0,s,d,"patrol",rng);
         if(pair==null) return null;
         code=this.Troop[home][pair[0]];
         mount=pair[1];
+        if (mount!="") seat=pair[0];
         if(mount!="" && (!ride || S.Flight.isFlyingMount(mount) && !fly)) return null;
+        if(key=="independent") {code="WildGiantSpider";mount="";seat="";}
         if(key=="wolf") {code="GoblinWolfrider";mount="";}
         if(key=="snake") code="Assassin";
         if(code=="GoblinBatRider" || code=="GoblinSkyHunter" || code=="NoblePegasusKnight" ||
@@ -140,9 +136,9 @@ F.localSpec <- function(home,key,ctx)
         case "WildWyvernYoung":
         {
             local rider=key!="dragon" && key!="WildWyvernYoung";
-            if(!fly || (rider?(!ride || d<50 || s<210):(d<30 || s<160)) || ctx.Support>=ctx.Cap.All) return null;
-            local adult=rider?(d>=85 && s>=300 && (key=="OrcWyvernRider" || key=="wyvern" && rng.nextInt(1,100)<=(d>=150?40:35))):
-                (key=="dragon" && d>=65 && rng.nextInt(1,100)<=(d>=100?45:25));
+            if(!fly || (rider?(!ride || d<50 || s<210):(d<30 || s<115)) || ctx.Support>=ctx.Cap.All) return null;
+            local adult=rider?(d>=85 && s>=300 && (rng.nextInt(1,100)<=(d>=150?40:35))):
+                (key=="dragon" && s>=160 && d>=65 && rng.nextInt(1,100)<=(d>=100?45:25));
             if(ctx.Elite>=ctx.Cap.Elite) adult=false;
             ++ctx.Support;
             if(adult) ++ctx.Elite;
@@ -177,7 +173,7 @@ F.localSpec <- function(home,key,ctx)
         script=E.mountedScriptOf(E.BaseToUnit[script],mount);
         if(!(script in E.MountedToMeta)) return null;
     }
-    return {Key=src,Script=script,Strength=mount==""?def.Strength : ::Math.round(def.Strength*E.StrengthMult).tointeger(),
+    return {Key=src,Script=script,Strength=this.mountedPrice(def.Strength,seat,mount),PurchasedSeat=seat,
         Mounted=mount!="",Pair=false};
 };
 F.prepareLocal <- function(home,line,n,guard,d,s,flags,list,rng,locked,minimum=0)
@@ -200,7 +196,9 @@ F.prepareLocal <- function(home,line,n,guard,d,s,flags,list,rng,locked,minimum=0
     local basics={bandit="BanditRaider",nomad="NomadOutlaw",orc="OrcWarrior",barbarian="BarbarianMarauder",
         zombie="ZombieYeoman",ancient="SkeletonMedium",draugr="RF_DraugrWarrior",cult="Cultist_Fanatic_Enlightened",
         north="RF_FootmanHeavy",south="ConscriptPolearm",holy="PaleCrusaderBattleMonk",court="GoblinAmbusher",blood="Vampire"};
-    local fallback=this.localSpec(home,poor,ctx);
+    local weakType={orc="young",barbarian="thrall",court="skirmisher",zombie="zombie",ancient="aux_light",draugr="draugr_thrall"};
+    local low=home in weakType ? this.weakMaximum(weakType[home],n,d,guard || flags.get("IsCrisisArmy")==true || fc.orcExpedition(list,flags)) : n;
+    local fallback=this.localSpec(home,low==0?basics[home]:poor,ctx);
     if(fallback==null) return null;
     local major=this.localSpec(home,basics[home],ctx);
     foreach(key in opts) if(key=="pack") ++pack;
@@ -251,6 +249,18 @@ F.prepareLocal <- function(home,line,n,guard,d,s,flags,list,rng,locked,minimum=0
     while(total>strength && slots.len()>floorSeats) total-=slots.pop().Strength;
     if(total>strength) return null;
     // Spend residual points on era-appropriate line upgrades, never on extra bodies.
+    if (home in weakType && major!=null)
+    {
+        local cap=::Math.min(low,this.weakMaximum(weakType[home],slots.len(),d,guard || flags.get("IsCrisisArmy")==true));
+        foreach (i,item in slots)
+        {
+            if (item.Key!=poor) continue;
+            if (cap>0) {--cap;continue;}
+            slots[i]=major; total+=major.Strength-item.Strength;
+        }
+        while (total>strength && slots.len()>floorSeats) total-=slots.pop().Strength;
+        if (total>strength) return null;
+    }
     local veteran={north="RF_FootmanHeavy",south="Assassin",holy="PaleCrusaderPaladin",court="GoblinAmbusher",
         bandit="RF_BanditMarauderTough",nomad="NomadOutlaw",barbarian="BarbarianChampion",orc="OrcWarrior",
         ancient="RF_SkeletonMediumElite",zombie="ZombieKnight",draugr="RF_DraugrHuskarl",cult="Cultist_Fanatic_Enlightened",blood="Vampire"};
@@ -306,12 +316,14 @@ F.arrangeLocal <- function(p,list,guard)
     if(home=="court" && !this.on("GoblinEcology") || home=="holy" && !this.on("CrusaderLink") ||
         home=="north" && !this.on("NobleCitadels") || home=="south" && !this.on("SouthernCities") ||
         home=="cult" && !this.on("DavkulLink")) return false;
+    if (home=="orc" && this.on("OrcHub") || home=="barbarian" && this.on("BarbarianHub"))
+        if (this.localFrontier(p,home,guard,free,fixed,budget,list)) return true;
     local d=E.getWorldDays(), rng=E.makeRng(E.getOrCreateSeed(p));
-    local index=this.localLine(p,home,d,guard,rng,budget), lines=home in this.Lines?this.Lines[home]:this.WildLines[home];
+    local index=this.localLine(p,home,d,guard,rng,budget), lines=home in this.Lines?(guard?this.Lines[home].Guard:this.Lines[home].Field):this.WildLines[home];
     if(mounted && home=="court" && !guard && index==1) index=0;
     local slots=this.prepareLocal(home,lines[index],free.len(),guard,d,budget,flags,list,rng,fixed.len());
     if(slots==null) return false;
-    local original=clone troops, spent=0;
+    local original=clone troops, spent=0, kit=this.lineEquipment(home,index,guard);
     try
     {
         troops.clear();troops.extend(fixed);
@@ -321,8 +333,10 @@ F.arrangeLocal <- function(p,list,guard)
             local t=::Const.World.Common.addTroop(p,{Type=def},false,0);
             if(t==null || troops.top()!=t) throw "unavailable troop "+u.Key;
             t.Script=u.Script;
+            if (kit!="") { this.lineKit(u,kit,rng);this.localKitCallback(t,u); }
             if(u.Mounted) { t.PaleMountBaseStrength <- def.Strength; t.PaleMountStrengthApplied <- true; }
             t.Strength=u.Strength;
+            if ("PurchasedSeat" in u) t.FH_PurchasedSeat <- u.PurchasedSeat;
             t.PaleMountDecided <- true;
             spent+=t.Strength;
         }
@@ -368,10 +382,10 @@ F.townDefense <- function(s,p)
         }
         local jobs=[];
         if(eligible>0 && (south || military))
-            jobs=this.prepareLocal(home,this.Lines[home][index],eligible,true,this.D.Day,s0,flags,"garrison",rng,fixed.len());
+            jobs=this.prepareLocal(home,this.Lines[home].Guard[index],eligible,true,this.D.Day,s0,flags,"garrison",rng,fixed.len());
         else if(eligible>0)
         {
-            local archers=eligible*(index==3?25:45)/100;
+            local archers=eligible*(index==this.LineID.Gate?25:45)/100;
             for(local i=0;i<eligible;++i)
             {
                 local key=i<archers?"MilitiaRanged":this.D.Day>60 && s0>=9*(eligible-i)+5?"MilitiaVeteran":"Militia";
@@ -381,6 +395,7 @@ F.townDefense <- function(s,p)
             }
         }
         if(jobs==null || jobs.len()+fixed.len()==0) { p.Entities=raw; return true; }
+        foreach (u in jobs) this.lineKit(u,this.lineEquipment(home,index,true),rng);
         fixed.extend(jobs);
         this.D.TownDefenses[id] <- fixed;
         flags.set("FH_Defense_"+home,index);
@@ -389,8 +404,10 @@ F.townDefense <- function(s,p)
     {
         local t=clone defs[u.Key];
         t.Script <- u.Script; t.Strength <- u.Strength;
+        if ("PurchasedSeat" in u) t.FH_PurchasedSeat <- u.PurchasedSeat;
         t.Name <- "Name" in u?u.Name:""; t.Variant <- "Variant" in u?u.Variant:0;
         t.PaleMountDecided <- true; t.Faction <- ::Const.Faction.Enemy;
+        this.localKitCallback(t,u);
         p.Entities.push(t);
     }
     return true;

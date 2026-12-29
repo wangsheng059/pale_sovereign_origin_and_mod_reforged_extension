@@ -555,6 +555,8 @@ M.getEntityMass <- function(a, load = null, onFoot = false, previewMountMass = n
     local body = this.effectiveBodyMass(a);
     if (onFoot && body == 0) return 0;
     if (load == null) load = this.getLoadWeight(a);
+    if ("FH" in S && "tuskPauldrons" in S.FH && S.FH.tuskPauldrons(a)) load+=25;
+    if ("getSkills" in a && a.getSkills().hasSkill("trait.pale_soul_36")) load+=40;
     // Only worn head and body armor gains mass. Physical load and fatigue stay unchanged.
     try
     {
@@ -573,7 +575,7 @@ M.getEntityMass <- function(a, load = null, onFoot = false, previewMountMass = n
                 try
                 {
                     local armor = this.getArmorDef(st);
-                    if (armor != null) mass += this.ArmorClasses[armor.Class].MountFatPenalty;
+                    if (armor != null) mass += this.saddlePenalty(armor);
                 }
                 catch (e) {}
                 return mass.tointeger();
@@ -687,6 +689,8 @@ M.ram <- function( _in )
         local pct=this.Traits.ramPct(traitRec,mode,_in.Turned,"TargetHpPct" in _in?_in.TargetHpPct:0.0);
         if (pct!=100) result.Total=::Math.max(0,result.Total*pct/100);
     }
+    if (_in.Family=="mammoth" && traitRec!=null && "Armor" in traitRec && traitRec.Armor=="mammoth_iron_spiked_barding" && traitRec.ArmorVal>0)
+        result.Total=::Math.floor(result.Total*1.15).tointeger();
     if ("SoulImpact" in _in && _in.SoulImpact > 1.0) result.Total = ::Math.floor(result.Total * _in.SoulImpact).tointeger();
     return result;
 };
@@ -1349,10 +1353,12 @@ M.newTurnState <- function()
 M.newState <- function( _record, _options = null )
 {
     local mount = this.Mounts[_record.Mount];
+    local family=this.Families[mount.Family];
+    if (mount.Family=="mammoth") { family=clone family;family.Initiative=mount.Initiative;family.Share=mount.Share; }
     local state = {
         Record = _record,
         Mount = mount,
-        Family = this.Families[mount.Family],
+        Family = family,
         Riding = true,
         Dismounted = false,
         DismountReason = "",
@@ -1447,8 +1453,8 @@ M.calcMountFatigueMax <- function( _mountID, _armorID = "", _riderWeight = 0, _i
     local isUndead = def.Undead || _isSpectral;
     local baseMax = ("BaseMountFatigue" in def ? def.BaseMountFatigue
         : fam.MountFatMax + this.MountFatTierGrowth[tierIdx] + (isUndead ? this.MountFatUndeadMaxBonus : 0)) + (_isChamp ? this.ChampFatMaxBonus : 0);
-    local armorPen = (_armorID != null && _armorID in this.Armors) ? this.ArmorClasses[this.Armors[_armorID].Class].MountFatPenalty : 0;
-    local coeff = this.Traits.weightCoeff(rec,isUndead);
+    local armorPen = (_armorID != null && _armorID in this.Armors) ? this.saddlePenalty(this.Armors[_armorID]) : 0;
+    local coeff = def.Family=="mammoth"?::Math.maxf(0.0,0.25+this.Traits.sumStat(rec,"Load")*0.01):this.Traits.weightCoeff(rec,isUndead);
     armorPen-=this.Traits.armorRelief(rec,_armorID,armorPen);
     baseMax+=this.Traits.sumStat(rec,"Max");
     local weightPen = this.floor(::Math.max(0, _riderWeight) * coeff).tointeger();
@@ -1599,7 +1605,7 @@ M.duneStep <- function(actor, terrain)
 };
 M.footStep <- function(actor,tile,diff,callback)
 {
-    if (!this.duneStep(actor,tile.Type)) return callback.call(actor,tile,diff);
+    if (!this.duneStep(actor,tile.Type)) return this.moveWithTerrain(actor,tile,diff,callback);
     local props=actor.m.CurrentProperties, saved=props.MovementFatigueCostMult, result=null;
     props.MovementFatigueCostMult*=0.8;
     try { result=callback.call(actor,tile,diff); }
@@ -1942,6 +1948,9 @@ M.chargeCost <- function( _state, _actor = null, _swingAP = 4 )
     if (armor != null && (armor.ChargeFatigue > 0 || active != null))
         mountFat += armor.ChargeFatigue;
     mountFat = ::Math.max(0, mountFat+this.Traits.sumStat(_state.Record,"Charge"));
+    if (_state.Family.ID=="mammoth" && active!=null && active.ID=="mammoth_hide_war_harness"
+        && _actor!=null && !::MSU.isNull(_actor) && _actor.isPlacedOnMap() && this.mammothSnow(_actor.getTile()))
+        mountFat=::Math.floor(mountFat*0.8).tointeger();
     local riderFat = 0;
     if (_actor != null && !::MSU.isNull(_actor) && "getChargeAttack" in this)
     {
@@ -2160,6 +2169,7 @@ M.unbind <- function( _bro )
 // 仅切换骑乘 / 步战，不移动物品
 M.setRiding <- function( _bro, _rides )
 {
+    if (_rides && _bro!=null && _bro.getFlags().has("FH_FootDuel")) return false;
     local record = this.getBoundRecord(_bro);
     if (record == null)
         return false;
@@ -2285,7 +2295,7 @@ M.armorTooltip <- function( _armorID, _value )
         { id = 5, type = "text", icon = "ui/icons/special.png", text = "适配：" + (def.UndeadOnly ? "亡灵" : "") + fits + (def.MinTier > 1 ? "，" + def.MinTier + " 阶以上" : "") + "　档位：" + this.ArmorClasses[def.Class].Name + "　状态：" + this.armorCondition(_armorID, _value) }
     ];
     local cost = "";
-    local fatPen = this.ArmorClasses[def.Class].MountFatPenalty;
+    local fatPen = this.saddlePenalty(def);
     if (fatPen > 0)
         cost += "坐骑疲劳值上限 −" + fatPen + "，冲撞重量 +" + fatPen;
     if (def.ChargeFatigue != 0)

@@ -70,13 +70,20 @@ this.pale_crusader_eternal_plate <- ::inherit("scripts/items/armor/armor", {
     {
         this.armor.onBeforeDamageReceived(_attacker, _skill, _hitInfo, _properties);
         if (("State" in ::Tactical) && ::Tactical.State != null && ::Time.getRound() != this.m.LastMitigatedRound)
+        {
+            if (_hitInfo!=null && "FHHit" in _hitInfo && !_hitInfo.FHHit.Block && !("FHNoGuard" in _hitInfo))
+            {
+                _hitInfo.FHHit.Mitigation*=0.85;
+                this.m.LastMitigatedRound=::Time.getRound();
+            }
             _properties.DamageReceivedTotalMult *= 0.85;
+        }
         ::PaleSovereign.applyDesecratedHolyPenalty(this, _skill, _properties);
     }
 
     function onDamageReceived( _damage, _fatalityType, _attacker )
     {
-        if (("State" in ::Tactical) && ::Tactical.State != null)
+        if (!::Elemental.enabled() && ("State" in ::Tactical) && ::Tactical.State != null)
             this.m.LastMitigatedRound = ::Time.getRound();
         return this.armor.onDamageReceived(_damage, _fatalityType, _attacker);
     }

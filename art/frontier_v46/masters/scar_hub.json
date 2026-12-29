@@ -1,0 +1,11 @@
+{
+  "generator": "imagegen",
+  "prompt": "Original medieval low fantasy strategy game map sprite sheet, transparent background. A SINGLE ultra-wide 2:1 atlas precisely FOUR columns and TWO rows with invisible equal square cells. Exactly EIGHT separate sprites, perfectly isolated, ample transparent margin on all four sides of every sprite. Matching building above and ruined state directly below. Hand-painted traditional small ink and gouache miniatures, like a medieval illustrated travelogue and grounded Battle Brothers world map. Three-quarter perspective from above, warm daylight from upper left, dark sepia pen lines and chunky clear shapes readable at 85 px, muted earthy tones, parchment warm bone, stout timbers, rough natural stone, believable materials. No people or creatures, NO labels, NO grid, no panel frames, no scene background, no UI. Each building sits on a tiny irregular sliver of earth. TOP ROW left to right: Redscar berserker tribe in dry badlands, cracked ochre earth, rusty wood, pale bone and skulls with bloody hand prints on rusty red hide. 1 Enormous savage war camp, a bone gate made from a gigantic beast's skull, long torn red pennants and a ragged central red tent; 2 open circular tiered earthen dueling pit with bloodied sand, wooden rail and two upright axes; 3 circular wild boar corral with haphazard timber fence, suspended hide gate and spiked posts; 4 busy raider slag camp consisting of an open-sided ochre awning shelter, slag mounds, small orange coal furnace and visible looted metal chests. BOTTOM ROW exactly matching each structure above after a destructive siege; shattered cold ruins, torn fabric, toppled broken stone and burnt beams, no light, shorter silhouettes. Each in its own square centered, no clipping, plain transparent padding. No characters, no text. Genuine transparent alpha.",
+  "original": "exec-692c1595-0692-4f78-87fa-a7dd53a917e7.png",
+  "sha256": "c60e7504334ae50e0e669c416b2d152f8a1adf8deebd2120e0a325b1647d7298",
+  "size": [
+    1774,
+    887
+  ],
+  "mode": "RGBA"
+}

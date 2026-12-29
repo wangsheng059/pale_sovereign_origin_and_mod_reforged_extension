@@ -84,13 +84,12 @@ F.applyStats <- function( a, stats )
 };
 F.spiderStats <- function( a )
 {
-    this.applyStats(a,[310,140,85,128,76,0,16,14,9]);
+    local p=::Const.Tactical.Actor.WildGiantSpider;
+    this.applyStats(a,[p.Hitpoints,140,85,128,p.MeleeSkill,0,p.MeleeDefense,14,9]);
     local b = a.getBaseProperties();
     b.Reach = 7;
-    b.Armor[::Const.BodyPart.Head] = 110;
-    b.Armor[::Const.BodyPart.Body] = 135;
-    b.ArmorMax[::Const.BodyPart.Head] = 110;
-    b.ArmorMax[::Const.BodyPart.Body] = 135;
+    b.Armor=clone p.Armor;
+    b.ArmorMax=clone p.Armor;
     b.IsImmuneToRoot = false;
     a.m.CurrentProperties = clone b;
     local t = ::Const.Tactical.TerrainType;

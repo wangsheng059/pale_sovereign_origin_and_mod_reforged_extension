@@ -17,7 +17,7 @@ this.pale_ghost_ward_effect <- ::inherit("scripts/skills/skill", {
     {
         this.m.ID = "effects.pale_ghost_ward";
         this.m.Name = "物理护盾";
-        this.m.Description = "物理伤害减半，与轻灵、稳健等减伤相乘。护盾耗尽后仍有 50% 物理抗性。法术、火焰、寒冰、雷电、精神与神圣伤害、药瓶爆炸和持续伤害不受这项抗性影响。附魔武器的物理和元素伤害分别结算。";
+        this.m.Description = "护盾只抵挡合格的物理攻击。法术、元素附伤和持续伤害不消耗护盾。护盾耗尽后，角色自身的物理抗性仍然生效。";
         this.m.Icon = "skills/pale_ghost_ward_status.png";
         this.m.IconDisabled = "skills/pale_ghost_ward_status_sw.png";
         this.m.IconMini = "pale_ghost_ward_mini";
@@ -72,10 +72,16 @@ this.pale_ghost_ward_effect <- ::inherit("scripts/skills/skill", {
     {
         local ret = this.skill.getTooltip();
         local cur = ::Tactical.isActive() ? this.m.Charges : this.computeStartingCharges();
+        local actor=this.getContainer()!=null?this.getContainer().getActor():null;
+        if (::Elemental.enabled() && ::Elemental.valid(actor))
+        {
+            local res=::Elemental.sheet(actor);
+            ret.push({id=11,type="text",icon="ui/fh/resist/physical.png",text="当前物理抗性 "+res.Values[0]+"%，上限 "+res.Cap+"%。"});
+        }
         if (cur > 0)
             ret.push({ id = 10, type = "text", icon = "ui/icons/special.png", text = "剩余 " + ::MSU.Text.colorPositive("" + cur) + " 层物理护盾。每层抵挡一次物理攻击，多段攻击仅抵挡首段。法术和元素附伤不消耗层数。" });
         else
-            ret.push({ id = 10, type = "text", icon = "ui/icons/warning.png", text = "护盾层数已耗尽，仍有 " + ::MSU.Text.colorPositive("50%") + " 物理抗性。" });
+            ret.push({ id = 10, type = "text", icon = "ui/icons/warning.png", text = "本场物理护盾已耗尽。" });
         return ret;
     }
 
@@ -129,10 +135,11 @@ this.pale_ghost_ward_effect <- ::inherit("scripts/skills/skill", {
     function onBeforeDamageReceived( _attacker, _skill, _hitInfo, _properties )
     {
         this.m.BlockingHit = false;
+        if (_hitInfo != null && ("FHNoGuard" in _hitInfo || ("FHHit" in _hitInfo && _hitInfo.FHHit.Block))) return;
         if (_hitInfo == null || !this.isPhysicalBlockCandidate(_attacker, _skill, _hitInfo)) return;
         // This transient property table is also used by damage previews.
         // A real charge may still negate this segment below.
-        _properties.DamageReceivedTotalMult *= 0.50;
+        if (!::Elemental.enabled()) _properties.DamageReceivedTotalMult *= 0.50;
         if (this.m.Charges <= 0) return;
 
         // Strict hover-preview guard: only engage while inside a real actor.onDamageReceived call!
@@ -171,6 +178,7 @@ this.pale_ghost_ward_effect <- ::inherit("scripts/skills/skill", {
             return;
 
         _properties.DamageReceivedTotalMult = 0.0;
+        _hitInfo.FHWard <- true;
         this.m.BlockingHit = true;
     }
 

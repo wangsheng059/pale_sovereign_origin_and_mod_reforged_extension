@@ -23,7 +23,7 @@ def git(*args, data=None, env=None):
 
 
 def deployable_paths(manifest):
-    return [MANIFEST.name, TESTS, *manifest["patches"], *(m["directory"] for m in manifest["modules"])]
+    return [MANIFEST.name, *([manifest["local_release"]] if "local_release" in manifest else []), TESTS, *manifest["patches"], *(m["directory"] for m in manifest["modules"])]
 
 
 def uncommitted(paths):

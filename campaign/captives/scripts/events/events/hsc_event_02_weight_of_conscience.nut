@@ -79,8 +79,10 @@ this.hsc_event_02_weight_of_conscience <- this.inherit("scripts/events/event", {
 						return "FreeOne";
 					}
 				});
+                ::HumanSlaveCapture.oldOptions(2,this,_event);
 			}
 		});
+        ::HumanSlaveCapture.provideResolution(this);
 
 		// 发饷安抚
 		this.m.Screens.push({
@@ -369,19 +371,8 @@ this.hsc_event_02_weight_of_conscience <- this.inherit("scripts/events/event", {
 	{
 		this.m.Captives = ::HumanSlaveCapture.countCaptives();
 
-		local candidates = this.getCandidates();
-
-		if (candidates.len() > 0)
-		{
-			this.m.Bro = candidates[::Math.rand(0, candidates.len() - 1)];
-		}
-		else
-		{
-			local all = ::HumanSlaveCapture.getAliveBrothers();
-
-			if (all.len() > 0) this.m.Bro = all[::Math.rand(0, all.len() - 1)];
-		}
-
+        local candidates=this.getCandidates();
+        this.m.Bro=candidates.len()?candidates[::Math.rand(0,candidates.len()-1)]:null;
 		local size = ::HumanSlaveCapture.getAliveBrothers().len();
 
 		this.m.Cost = size * 40;
@@ -389,16 +380,7 @@ this.hsc_event_02_weight_of_conscience <- this.inherit("scripts/events/event", {
 
 	function getCandidates()
 	{
-		return ::HumanSlaveCapture.getBrothersWithBackground([
-			"monk",
-			"priest",
-			"oath",
-			"crusader",
-			"historian",
-			"retired_soldier",
-			"noble",
-			"paladin"
-		]);
+        return ::HumanSlaveCapture.getLivingHumanCandidates(true);
 	},
 
 	function onUpdateScore()

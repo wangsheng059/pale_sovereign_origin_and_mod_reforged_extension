@@ -13,6 +13,6 @@ this.pale_giant_spider <- ::inherit("scripts/skills/skill", {
     }
     function onBeforeDamageReceived( attacker, skill, hit, p )
     {
-        if (::PaleSovereign.Mounts.isFireHit(skill,hit)) p.DamageReceivedTotalMult *= 1.25;
+        if (!::Elemental.enabled() && ::PaleSovereign.Mounts.isFireHit(skill,hit)) p.DamageReceivedTotalMult *= 1.25;
     }
 });

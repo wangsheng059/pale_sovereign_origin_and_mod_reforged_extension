@@ -1,5 +1,5 @@
 local S = ::PaleSovereign, F = S.FH, C = ::Conquest;
-F.Switches <- ["NobleCitadels", "SouthernCities", "GoblinEcology", "GoblinPaleDiplomacy", "CrusaderLink", "CrisisLink", "DavkulLink"];
+F.Switches <- ["NobleCitadels", "SouthernCities", "GoblinEcology", "GoblinPaleDiplomacy", "CrusaderLink", "CrisisLink", "DavkulLink", "BarbarianHub", "BarbarianCrisis", "OrcHub", "UndeadHub"];
 F.Version <- 1;
 F.D <- null;
 F.Loading <- false;
@@ -14,6 +14,12 @@ F.LiveHour <- -1;
 F.Hooks <- { Day = [], Hour = [], Update = [], Rebind = [], Ownership = [], Damage = [], Init = [] };
 F.reset <- function()
 {
+    if ("resetFieldStats" in this) this.resetFieldStats();
+    ::NorthMod.Circle=null;
+    ::NorthMod.Fixes.DuelBro=null;
+    ::NorthMod.Fixes.DuelPending=false;
+    ::NorthMod.Fixes.RetirePending=false;
+    ::NorthMod.Fixes.PendingStoneHeroesReward=false;
     this.Enabled = false;
     this.IsPreSim = false;
     this.Loading = false;
@@ -41,6 +47,9 @@ F.next <- function( key )
 F.normalize <- function( raw, pale )
 {
     local locked = clone raw;
+    foreach (key in ["BarbarianHub","BarbarianCrisis","OrcHub","UndeadHub","ElementalPhys"])
+        if (!(key in locked)) locked[key] <- false;
+    locked.BarbarianCrisis = locked.BarbarianHub && locked.CrisisLink && locked.BarbarianCrisis;
     locked.GoblinPaleDiplomacy = pale && raw.GoblinEcology && raw.GoblinPaleDiplomacy;
     return locked;
 };
@@ -49,9 +58,12 @@ F.unlock <- function()
     local raw = {};
     foreach (key in this.Switches)
         raw[key] <- S.MSU.ModSettings.getSetting("FactionRework_" + key).getValue() == true;
+    raw.ElementalPhys <- ::Elemental.Mod.ModSettings.getSetting("ElementalPhys_Enabled").getValue();
     local locked = this.normalize(raw, S.isActive());
     this.D = this.blank(locked, ::World.getTime().Days);
+    this.syncBalance();
     ::World.Flags.set("FH.Schema", this.Version);
+    this.Enabled = true;
     foreach (key, value in locked)
     {
         ::World.Flags.set("FH.Locked." + key, value);
@@ -95,7 +107,9 @@ F.hubs <- function( kind = null )
         }
     return list;
 };
-F.isLocation <- @(h) h.Kind == "court" || h.Kind == "holy";
+F.isFrontier <- @(kind) kind == "barbarian" || kind == "undead" || F.isTribe(kind);
+F.isTribe <- @(kind) kind == "orc_bloodfang" || kind == "orc_mirefang" || kind == "orc_skullsplitter";
+F.isLocation <- @(h) h.Kind == "court" || h.Kind == "holy" || F.isFrontier(h.Kind);
 F.describeLocation <- function( s )
 {
     local flags = s.getFlags();
@@ -129,6 +143,7 @@ F.ownerChanged <- function( town, tx, step )
 {
     local h = this.of(town);
     if (step!="orders") return;
+    this.invalidateRoads();
     if(h==null)
     {
         local id="t"+town.getID();
@@ -149,7 +164,7 @@ F.citadelName <- function( label )
         name=::strip(name.slice(0,name.len()-house.len()));
     return name+house+keep;
 };
-F.addHub <- function( kind, uid, s, owner )
+F.addHub <- function( kind, uid, s, owner, temporary = false )
 {
     if (this.getHub(uid) != null || s == null || s.getFlags().get("IsPlayerBase") == true) return null;
     local f = s.getFlags();
@@ -173,7 +188,8 @@ F.addHub <- function( kind, uid, s, owner )
     this.D.Hubs[uid] <- h;
     this.D.Order.push(uid);
     this.HubChildren[uid] <- h.Children;
-    this.installFacilities(h, s);
+    if (temporary) h.Transient <- true;
+    else this.installFacilities(h, s);
     this.bindSite(h, s);
     return h;
 };
@@ -195,6 +211,7 @@ F.bindSite <- function( h, s )
         s.m.OnEnterCallback = null;
         if ("bindCourt" in this) this.bindCourt(h, s);
     }
+    if (this.isFrontier(h.Kind)) this.bindFrontier(h,s);
     this.markCapital(h,s);
     foreach (slot in h.Children)
     {
@@ -250,6 +267,7 @@ F.finishMap <- function()
     }
     this.D.Day = ::World.getTime().Days;
     this.D.LastDay = this.D.Day;
+    this.setupFrontiers();
     this.D.Stages[1] = true;
     ::World.Flags.set("FH.InitStage1BDone", true);
     foreach (h in this.hubs()) foreach (fn in this.Hooks.Init) fn(h);
@@ -268,6 +286,7 @@ F.ensureHoly <- function()
 };
 F.rebind <- function()
 {
+    this.invalidateRoads();
     this.LiveHour=-1;
     this.HubChildren.clear();
     foreach (h in this.hubs())
@@ -290,6 +309,7 @@ F.tick <- function()
     local day = ::World.getTime().Days;
     while (this.D.LastDay < day)
     {
+        local started=::Time.getRealTimeF();
         this.D.Day = this.D.LastDay + 1;
         foreach (h in this.hubs())
         {
@@ -309,6 +329,7 @@ F.tick <- function()
         this.regionDay(this.D.Day);
         if (this.D.Day%10==0) this.archiveOrders(this.D.Day);
         this.D.LastDay = this.D.Day;
+        this.measureDay(this.D.Day,started);
     }
     local hour=this.D.Day*24+::World.getTime().Hours;
     if (this.LiveHour!=hour)
@@ -331,6 +352,7 @@ F.load <- function( stream )
     local state=::MSU.Serialization.deserialize(stream);
     if (state==null || state.Schema!=this.Version) throw "Invalid faction campaign stream";
     this.D=state;
+    this.syncBalance();
     this.Enabled=true;
     return true;
 };
@@ -382,6 +404,7 @@ S.Mod.hook("scripts/states/world_state", function(q)
         if (::World.Flags.get("FH.CampaignData")==true && F.load(_in))
         {
             F.readPhysical(_in);
+            ::NorthMod.endFoot();
             F.rebind();
         }
         return result;

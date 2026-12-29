@@ -565,6 +565,15 @@ Q.act <- function(cmd, value, revision)
 local function forecast(d, row)
 {
     local pick = row.Pick, t = actor(pick.Target), a = actor(row.ID);
+    if (M.getState(a).Family.ID=="mammoth")
+    {
+        local F=::PaleSovereign.FH, predicted=F.mammothLine(a,t,pick.Plan.Landing,true);
+        local note=F.mammothPreview(a,t,pick.Plan.Landing);
+        foreach (r in d.Rows)
+            if (r.Selected && !r.Skip && r.Number>row.Number && r.Pick!=null && (r.Pick.Path.find(predicted.End.ID)!=null || r.Pick.Target==pick.Target))
+                note+="，第 "+r.Number+" 骑需复核落点";
+        return "第 "+row.Number+" 骑　"+note;
+    }
     local n = M.getState(a).Family.Charge.Push, props = t.getCurrentProperties();
     if (n <= 0 || props.IsRooted || props.IsImmuneToKnockBackAndGrab || M.hasPhysicalMount(t)) return "";
     local start = t.getTile(), tile = start, dir = pick.Plan.Landing.getDirectionTo(start);

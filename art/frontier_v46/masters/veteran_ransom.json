@@ -1,0 +1,11 @@
+{
+  "generator": "imagegen",
+  "prompt": "High quality original medieval fantasy video game narrative illustrations, exactly TWO separate cinematic landscape paintings on one canvas. Overall aspect ratio 5:4. Stack TWO horizontal full-width 5:2 strips edge to edge, equal height, straight borderless clean division at exactly halfway. No white margins. Each scene entirely self-contained with heroes and key action along its own horizontal centerline, tiny expendable sky and ground at top and bottom. Old northern European oil paintings on rough canvas with bold dark brush contours, visibly worked heaps of paint, warm ochre lights against desaturated cold midtones and sooty browns. Strong readable silhouettes at small size, natural faces, accurate hands, human proportions and realistic props. Low fantasy, 12th century arms. Both eyes visible on foreground speakers, including most of the character's own left eye. No lettering or other symbols, no caption, no UI. UPPER PANEL: on a desolate battlefield before a shattered black obelisk, an antique Roman undead skeletal legionnaire in battered scaled bronze armor quietly lowers his bare skull and kneels on one knee, presenting his sheathed old short sword with both hands to the pale necromancer in a ragged charcoal cloak over chainmail. Sombre broken spear shafts at dusk in mist. LOWER PANEL: silver ransom in a dark age military encampment. A stern bearded knight in aged steel great helm with visor raised and white cloak with an antique gold sun emblem under a white banner offering an open chest of silver coins, behind him on the left an empty wooden punishment post above a pile of unlit logs, two sentries keeping watch, a chained fully clothed holy champion with expensive gilt armor guarded on the right near a tent.",
+  "original": "exec-52a00198-92c7-45a9-a6c8-0c49212d1fa3.png",
+  "sha256": "8079b29eb8a65c97cc397f28a6eb5535a81c5743ce9e30f9d75cb0efb78249a9",
+  "size": [
+    1402,
+    1122
+  ],
+  "mode": "RGB"
+}

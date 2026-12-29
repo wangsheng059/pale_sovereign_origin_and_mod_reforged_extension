@@ -105,6 +105,18 @@ this.sacrifice_ally_skill <- this.inherit("scripts/skills/skill", {
 		local target = _targetTile.getEntity();
 		this.spawnIcon("perk_55", target.getTile());
 		target.kill(_user, this)
+        if (::Elemental.enabled() && (!::Elemental.valid(target) || !target.isAlive() || target.isDying()))
+        {
+            local level=_user.m.Type==::Const.EntityType.Cultist_Prophet?2:_user.m.Type==::Const.EntityType.Cultist_High_Priest?1:0;
+            if (level>0 && ::Elemental.once(_user,"sacrifice",true))
+            {
+                foreach (i,t in ::Elemental.nearEnemies(_user,_targetTile,1))
+                {
+                    if (i>=level) break;
+                    ::Elemental.deal(t,_user,this,7,level==2 ? ::Math.rand(6,10) : ::Math.rand(5,8),"echo",-1,false);
+                }
+            }
+        }
 		local tag = {
 			User = _user,
 			Skill = this

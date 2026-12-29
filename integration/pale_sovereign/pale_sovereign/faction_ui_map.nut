@@ -260,7 +260,7 @@ F.uiSitesRow <- function( m,h )
     local own=h.Route=="necropolis" || !this.isLocation(h) && C.isOwnedByPlayer(s);
     if (own || this.uiVisible(s))
     {
-        if ("DefenseLine" in h) desc+="\n驻防　"+this.Lines[h.Kind][h.DefenseLine][0];
+        if ("DefenseLine" in h && h.Kind in this.Lines) desc+="\n驻防　"+this.Lines[h.Kind].Guard[h.DefenseLine][0];
         if (!own && !h.Frozen) desc+="\n"+this.assaultPreview(h);
         if (own) desc+="\n战略储备与战团钱袋分账，冻结资金不可领取。";
         else desc+="\n已知动向　"+(h.Plan==null?"未见集结":"正在集结");
@@ -273,7 +273,8 @@ F.uiSitesRow <- function( m,h )
     local commanders=this.commanderInfo(h);
     local loc=this.travelDist(s), row=this.uiLine(m,h.UID,h.Name,state+" · 距离 "+loc+" 格",desc,this.siteIcon(h),loc,99999,this.SideNames[h.Kind]);
     if (commanders!="") row.commanders <- commanders;
-    if (h.Kind!="holy") row.art=this.uiArt(h.Kind+(::World.getTime().IsDaytime?"_day":"_night"));
+    if (this.isFrontier(h.Kind)) this.frontierButtons(row,h,s,loc,own);
+        else if (h.Kind!="holy") row.art=this.uiArt(h.Kind+(::World.getTime().IsDaytime?"_day":"_night"));
     this.uiLocate(row,s.getTile());
     this.uiLink(row,"设施","facilities",h.UID,h);
     if (own && trader>this.D.Day && s.getFlags().get("FH_TradeUsed")!=true && h.Kind in this.traderStock && S.conquestSpec(s).Capital)
@@ -304,7 +305,7 @@ F.raidBlock <- function( h,a )
     if (h==null || !this.freshHome(h) || a==null || !a.Active || this.entity(a.ID)==null) return "这座设施现在不能攻击。";
     if (this.locked(a.UID)) return "已有委托或战事锁定了这里。";
     if (h.Kind=="court" && this.signed() || h.Kind=="holy" && !this.holyAlive()) return "当前关系不允许袭击。";
-    if (h.Kind!="court" && a.Index==0 && (!S.isActive() || ::World.getTime().IsDaytime)) return "需要亡灵主宰起源并在夜间动手。";
+    if (h.Kind!="court" && !this.isFrontier(h.Kind) && a.Index==0 && (!S.isActive() || ::World.getTime().IsDaytime)) return "需要亡灵主宰起源并在夜间动手。";
     if (this.travelDist(this.entity(a.ID))>1) return "需到达目标所在格或相邻格。";
     return "";
 };
@@ -312,6 +313,7 @@ F.uiChild <- function( m,h,a )
 {
     local p=this.entity(a.ID);
     if (p==null || !p.isDiscovered() && !this.uiVisible(p) && !(h.Kind=="court" && this.signed()) && !h.Frozen) return;
+    if (h.Kind=="undead" && this.obelisk(a.UID)!=null) return this.uiWell(m,this.obelisk(a.UID));
     local def=this.Facilities[h.Kind][a.Index], status=a.Active?"正常":a.Job==null?"等待工兵":a.Job.Due==0?"工兵在途":"施工至第 "+a.Job.Due+" 天";
     local body=h.Name+"\n"+status+"\n每日产出";
     foreach (key,n in def.Income) body+="\n"+this.PoolTitles[key]+"　"+this.uiAmount(key,n);
@@ -319,7 +321,7 @@ F.uiChild <- function( m,h,a )
     body+="\n\n"+(h.Kind=="court"?"物资送抵王庭后才可动用。":"失去此地会中断相应的产出与补员。")+"受损后只能由工兵修复。";
     local row=this.uiLine(m,a.UID,def.Name,status,body,a.Active?"sites":"construction",this.travelDist(p),a.Job==null?99999:a.Job.Due,this.SideNames[h.Kind]);
     this.uiLocate(row,p.getTile());
-    this.uiButton(row,h.Kind!="court" && a.Index==0?"夜袭":"攻击设施",@() F.raidBlock(h,a)=="" && F.startRaid(a.UID),
+    this.uiButton(row,h.Kind!="court" && !this.isFrontier(h.Kind) && a.Index==0?"夜袭":"攻击设施",@() F.raidBlock(h,a)=="" && F.startRaid(a.UID),
         "攻击"+def.Name+"会进入实战，可能招致报复。获胜后破坏设施，中断补给。",this.raidBlock(h,a),h,true);
 };
 B.facilities <- function( m,w )
@@ -358,7 +360,11 @@ F.uiMovement <- function( m,uid,obs )
     {
         local g=this.D.Parties[uid];
         local source=this.getHub(g.Source);
-        if (source!=null && "Line" in g) desc+="\n编制　"+this.Lines[source.Kind][g.Line][0];
+        if (source!=null && "Line" in g)
+        {
+            local lines=this.isFrontier(source.Kind)?this.FrontierLines[source.Kind]:this.Lines[source.Kind].Field;
+            if (g.Line>=0 && g.Line<lines.len()) desc+="\n编制　"+lines[g.Line][0];
+        }
         if (g.Cargo in this.D.Shipments)
         {
             local sh=this.D.Shipments[g.Cargo];
@@ -465,6 +471,7 @@ F.uiPatrol <- function( m,p )
 B["local"] <- function( m,w )
 {
     local towns=0,patrols=0, fromKey=w.Stack.len()==0;
+    if ("nearFrontier" in F) F.nearFrontier(m,w);
     if (w.Source!="command_patrol" || !fromKey)
     foreach (s in ::World.EntityManager.getSettlements())
     {
@@ -514,7 +521,7 @@ F.uiBranch <- function( m,h,s,key )
     local d=this.Upgrades[key],n=this.travelDist(s), block=n>1?"请先到达城下。":set?"当前正在使用这一专精。":old!=null && h.Kind!="court"?"此城已经选择专精。":cost>S.get("Reserve")?"防腐尸骸不足。":"";
     local row=this.uiLine(m,key,d[0],(set?"当前专精":"改造费　"+cost+" 防腐尸骸"),this.BranchBrief[key]+"\n巡逻队　"+this.UndeadPatrol[key][0]+"\n失守后停产，专精效果终止。",key,n);
     if (set) row.body+="\n下次交付　"+this.uiWhen(f.getAsInt("FH_NextWorkshop"));
-    row.art=this.uiArt(h.Kind+(::World.getTime().IsDaytime?"_day":"_night"));
+    row.art=this.isFrontier(h.Kind)?this.frontArt(h.Kind):this.uiArt(h.Kind+(::World.getTime().IsDaytime?"_day":"_night"));
     this.uiButton(row,"采用专精",@() F.travelDist(s)<=1 && f.get("ConquestUpgrade")==old && F.setUpgrade(s,key),
         d[0]+"\n防腐尸骸　"+S.get("Reserve")+" → "+(S.get("Reserve")-cost)+"\n"+(h.Kind=="court"?"下次改换消耗 20 防腐尸骸。":"本次选择无法撤回。"),block,h);
     this.uiLink(row,"首都储备","balances",h.UID,h);

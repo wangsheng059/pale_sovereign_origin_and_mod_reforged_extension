@@ -935,6 +935,7 @@ FC.injectFactionAirSupport <- function( _party, _spawnListID = "", garrison = fa
     try { troops = _party.getTroops(); } catch (e2) { troops = null; }
     if (troops == null || troops.len() == 0)
         return;
+    foreach (tr in troops) if (tr!=null && "FH_Profile" in tr) return;
     if (flags != null)
         flags.set("PaleFlightSpawnInjected", true);
 

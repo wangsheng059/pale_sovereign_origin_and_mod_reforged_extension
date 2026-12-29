@@ -1322,7 +1322,14 @@ if ("Necro" in ::BGP)
         }
         local actorID = R.getActorID(_actor);
         info.DeathActorID <- actorID;
-        if (R.hasFlag(_actor,"PaleNoResurrection")) info.PaleNoResurrection <- true;
+        if (R.hasFlag(_actor,"PaleNoResurrection") || R.hasFlag(_actor,"PaleLegendaryChampion") || R.hasFlag(_actor,"FH_Boss")
+            || R.hasFlag(_actor,"FH_DuelMirror") || R.hasFlag(_actor,"FH_Defector")) info.PaleNoResurrection <- true;
+        if (R.hasFlag(_actor,"FH_Tribe")) info.FH_Tribe <- _actor.getFlags().get("FH_Tribe");
+        if (R.hasFlag(_actor,"FH_OriginUID")) info.FH_OriginUID <- _actor.getFlags().get("FH_OriginUID");
+        if (R.hasFlag(_actor,"FH_ScarKit")) info.FH_ScarKit <- _actor.getFlags().get("FH_ScarKit");
+        if (R.hasFlag(_actor,"FH_Species")) info.FH_Species <- _actor.getFlags().get("FH_Species");
+        if (R.hasFlag(_actor,"FH_OriginRole")) info.FH_OriginRole <- _actor.getFlags().get("FH_OriginRole");
+        if (R.hasFlag(_actor,"FH_Mother")) info.FH_Mother <- _actor.getFlags().get("FH_Mother");
         info.WasSoulbound <- R.isPendingSoulboundActor(_actor);
         info.WasPlayerRaised <- R.isPlayerRaisedMinion(_actor);
         info.WasAutoResurrected <- R.hasFlag(_actor, "PaleAutoResurrected");
@@ -1337,7 +1344,7 @@ if ("Necro" in ::BGP)
     local origOnGenerateCorpse = ::BGP.Necro.onGenerateCorpse;
     ::BGP.Necro.onGenerateCorpse = function( _actor, _corpse, _fatalityType = null, _tile = null )
     {
-        if (_corpse!=null && R.hasFlag(_actor,"PaleNoResurrection"))
+        if (_corpse!=null && (R.hasFlag(_actor,"PaleNoResurrection") || R.hasFlag(_actor,"PaleLegendaryChampion") || R.hasFlag(_actor,"FH_Boss") || R.hasFlag(_actor,"FH_DuelMirror") || R.hasFlag(_actor,"FH_Defector")))
         {
             _corpse.PaleNoResurrection <- true;
             _corpse.IsResurrectable <- false;
@@ -1517,6 +1524,7 @@ if ("Necro" in ::BGP)
             catch (eFM) {}
         }
         R.tagRaisedEntity(entity, _user, protoScript, entry, mounted ? pair : null);
+        if ("FH" in S && "inheritFrontier" in S.FH && info!=null) S.FH.inheritFrontier(entity,info);
         ::AC.Claims.claimCorpse(corpse, entry, info);
         return entity;
     };
@@ -2250,6 +2258,7 @@ if (::BGP.HasAC && "NecroPet" in ::BGP)
     ::BGP.NecroPet.fillFromEntity = function( _item, _e )
     {
         origFillFromEntity.call(this, _item, _e);
+        if ("FH" in S && "saveFrontierPet" in S.FH) S.FH.saveFrontierPet(_item,R.unwrap(_e));
         local raw = R.unwrap(_e);
         if (raw == null || _item == null)
             return;
@@ -2271,6 +2280,7 @@ if (::BGP.HasAC && "NecroPet" in ::BGP)
     ::BGP.NecroPet.applyScaling = function( _e )
     {
         origApplyScaling.call(this, _e);
+        if ("FH" in S && "loadFrontierPet" in S.FH) S.FH.loadFrontierPet(R.unwrap(_e));
         if ("Coffins" in M && M.Coffins != null)
             return;
         local raw = R.unwrap(_e);

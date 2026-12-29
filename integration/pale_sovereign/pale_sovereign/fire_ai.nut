@@ -51,6 +51,15 @@ F.canIgnite <- function( _tile )
 };
 
 // 命中之后，火焰比同样一击的普通箭多出（或少掉）多少伤害。Base 是这一击本身的伤害
+F.groundValue <- function(t)
+{
+    if (!t.isPlacedOnMap() || S.Flight.isAirborne(t) || t.getCurrentProperties().IsImmuneToFire || !this.canIgnite(t.getTile())) return 0.0;
+    local sheet=::Elemental.sheet(t);
+    if (sheet.Immune[2]) return 0.0;
+    local raw=this.Burn*(100-::Elemental.percent(sheet,2,0,true))*0.01;
+    local wear=::Math.minf(t.getArmor(::Const.BodyPart.Body),this.Burn);
+    return (raw*0.1+::Math.maxf(0.0,raw*0.9-wear)+wear*this.ArmorWorth)*(t.getCurrentProperties().IsRooted?1.35:1.0);
+};
 F.estimate <- function( _skill, _target )
 {
     local expected = _skill.getExpectedDamage(_target), normal = expected.HitpointDamage + expected.DirectDamage;
@@ -106,8 +115,17 @@ S.Mod.hook("scripts/ai/tactical/behavior", function(q)
         try
         {
             local target = AI.unwrap(_target);
-            if (target != null && F.isFireSkill(_skill))
-                score *= F.getRatio(_skill, target);
+            if (::Elemental.enabled() && target!=null && _skill.isAttack() && _skill.getContainer()!=null)
+            {
+                local source=_skill.getContainer().getActor(), exp=_skill.getExpectedDamage(target);
+                local hp=exp.HitpointDamage+exp.DirectDamage, armor=exp.ArmorDamage;
+                local v=::Elemental.scoreBlow(source,target,_skill,hp,armor), prior=::Math.maxf(8.0,::Math.minf(hp,target.getHitpoints())+armor*0.35);
+                local actual=::Elemental.previewValue(v,target);
+                if (_skill.getID()==F.ArrowID) actual+=F.groundValue(target);
+                if (actual==0 && _skill.getID() in ::Elemental.Conversion) return 0.0;
+                score*=::Math.maxf(0.25,::Math.minf(2.5,actual/prior));
+            }
+            else if (target != null && F.isFireSkill(_skill)) score *= F.getRatio(_skill, target);
         }
         catch (e) { ::logError("[亡灵主宰·火焰AI] 估值失败：" + e); }
         return score;
@@ -172,7 +190,11 @@ AI.getSkillHurt = function( _skill, _foe )
     local blow = getSkillHurt.call(this, _skill, _foe);
     try
     {
-        if (F.isFireSkill(_skill))
+        if (::Elemental.enabled())
+        {
+            if (_skill.getID()==F.ArrowID) blow.Damage+=F.groundValue(_foe);
+        }
+        else if (F.isFireSkill(_skill))
             blow.Damage = ::Math.maxf(1.0, blow.Damage + F.estimate(_skill, _foe).Extra);
     }
     catch (e) { ::logError("[亡灵主宰·火焰AI] 骑射估值失败：" + e); }

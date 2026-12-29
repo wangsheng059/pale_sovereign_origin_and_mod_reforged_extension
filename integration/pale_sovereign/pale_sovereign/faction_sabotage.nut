@@ -68,6 +68,12 @@ F.payTrick <- function( p, key )
     else c.Ambush=r;
     c.Cooldown[key=="scout"?"Scout":"Ambush"] <- this.D.Day+def[2];
     ::World.Assets.addMoney(-r.Price);
+    if (key=="scout" && this.on("OrcHub"))
+    {
+        local z=this.frontierState();
+        if (!("Scout" in z)) z.Scout <- {};
+        z.Scout["s"+r.Target] <- r.Until;
+    }
     this.notice(def[0]+"已受理，目标为"+r.Name+"。有效至第 "+r.Until+" 天，花费 "+r.Price+" 克朗。",r.UID);
     return true;
 };

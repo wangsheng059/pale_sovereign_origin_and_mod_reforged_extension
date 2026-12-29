@@ -143,7 +143,7 @@ F.recordMountClaim <- function( uid )
 };
 F.rewardLegends <- function( h, id )
 {
-    if (!(id in this.BossData)) return;
+    if (this.isFrontier(h.Kind) || !(id in this.BossData)) return;
     local d = this.BossData[id], owner = h.Kind == "court" ? "GoblinCourt" : "" + h.Original;
     local key = "FirstLoot." + owner + "." + d.Loot;
     if (!(key in this.D.Rewards))
@@ -171,6 +171,7 @@ F.rewardLegends <- function( h, id )
 };
 F.rewardBattle <- function( h, b, receipt )
 {
+    if (this.isFrontier(h.Kind)) return this.rewardFrontier(h,b,receipt);
     if (b.Kind != "assault" && b.Kind != "location" || !receipt.Valid || receipt.Outcome != "victory" || b.Unresolved) return;
     foreach (id, _ in h.FirstKills) this.rewardLegends(h,id);
     h.FirstKills.clear();
@@ -205,6 +206,7 @@ F.rewardBattle <- function( h, b, receipt )
 };
 F.raidPrize <- function( h, a, playerVictory )
 {
+    if (this.isFrontier(h.Kind)) return this.frontierSpoils(h,a,playerVictory);
     if (!playerVictory || a.Active || a.Damage <= 0 || a.Index != 0 || h.Kind == "court" || !S.Flight.isEnabled()) return false;
     local generation = "Raid." + h.UID + "." + a.Slot + "." + a.Damage;
     if (generation in this.D.Rewards) return false;

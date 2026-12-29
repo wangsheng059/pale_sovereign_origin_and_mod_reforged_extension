@@ -78,6 +78,6 @@ this.pale_soul_strike <- ::inherit("scripts/skills/skill", {
         if (::PaleSovereign.isEnemy(_info.User, target.getTile()))
             ::PaleSovereign.markPrey(target, 2 + ::BGP.Necro.spellDurationBonus(_info.User));
         local spell = strike.getContainer().getSkillByID("actives.pale_weaken");
-        ::PaleSovereign.directDamage(_info.User, spell, target, ::BGP.Necro.getWill(_info.User) * 0.20);
+        if (!::Elemental.enabled()) ::PaleSovereign.directDamage(_info.User, spell, target, ::BGP.Necro.getWill(_info.User) * 0.20);
     }
 });

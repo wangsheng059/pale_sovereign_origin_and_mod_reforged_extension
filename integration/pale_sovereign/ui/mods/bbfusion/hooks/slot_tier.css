@@ -1,0 +1,43 @@
+/* BBFusion: coloured frame behind the item picture of a slot (see slot_tier.js).
+   Colours match the tier line of the tooltip: Magic green, Rare blue, Unique purple, Legendary gold.
+   Magic: green line. Rare: blue line. Unique: thick vivid purple double line. Legendary: thick deep-gold double line with a strong warm glow. */
+.bbf-slot-tier
+{
+    position: absolute;
+    left: 0.3rem;
+    top: 0.2rem;
+    right: 0.3rem;
+    bottom: 0.3rem;
+    border-radius: 0.5rem;
+    z-index: 0;
+    pointer-events: none;
+}
+
+.bbf-slot-tier-magic
+{
+    background-color: rgba(40, 210, 70, 0.06);
+    box-shadow: inset 0 0 0 0.16rem rgba(60, 230, 90, 0.55), inset 0 0 1.0rem rgba(40, 210, 70, 0.18);
+}
+
+.bbf-slot-tier-rare
+{
+    background-color: rgba(50, 130, 255, 0.20);
+    box-shadow: inset 0 0 0 0.24rem rgba(80, 160, 255, 1.0), inset 0 0 1.5rem rgba(50, 130, 255, 0.55);
+}
+
+.bbf-slot-tier-unique
+{
+    background-color: rgba(170, 60, 255, 0.28);
+    box-shadow: inset 0 0 0 0.15rem rgba(240, 210, 255, 1.0),
+                inset 0 0 0 0.38rem rgba(185, 70, 255, 1.0),
+                inset 0 0 2.0rem rgba(170, 50, 255, 0.80);
+}
+
+.bbf-slot-tier-legendary
+{
+    background-color: rgba(255, 140, 0, 0.30);
+    box-shadow: inset 0 0 0 0.15rem rgba(255, 250, 210, 1.0),
+                inset 0 0 0 0.45rem rgba(230, 145, 0, 1.0),
+                inset 0 0 0 0.55rem rgba(255, 215, 90, 0.9),
+                inset 0 0 2.4rem rgba(255, 120, 0, 0.85);
+}

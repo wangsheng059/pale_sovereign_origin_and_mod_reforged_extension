@@ -106,6 +106,7 @@ F.findPlot <- function( s, spec )
     foreach (v in candidates)
     {
         // Keep the five placement tiers intact. Avoid placing a satellite across an inlet.
+        ++this.Track.Calls;
         local path=nav.findPath(origin,v.T,settings,0);
         if (path==null || path.isEmpty()) continue;
         if (path.getSize()<=v.Range*2+2) return v.T;
@@ -147,7 +148,7 @@ F.installFacilities <- function( h, town )
             if (t == null) { this.degraded(h.UID,spec.Role); continue; }
             if (this.isLocation(h))
             {
-                local path = h.Kind == "court" ? spec.Role : "crusader_hub_" + ::split(spec.Role,".")[1];
+                local path = this.isFrontier(h.Kind) ? "fh_frontier_supply" : h.Kind == "court" ? spec.Role : "crusader_hub_" + ::split(spec.Role,".")[1];
                 loc = ::World.spawnLocation("scripts/entity/world/locations/" + path + "_location",t.Coords);
                 if (loc != null)
                 {
@@ -198,6 +199,12 @@ F.paintFacility <- function( h, a, loc )
     this.layer(loc,"fh_frame",a.Job!=null && a.Job.Due>0?"fh_state_scaffold":"");
     loc.m.Description = h.Name + "的附属设施。" + (a.Active ? "稳定供应本地守军和商队。" : a.Job == null ? "已被焚毁，等待工兵重建。" : "正在重建。");
     local id = "fh_" + h.Kind + "_" + a.Index, key = id + (a.Active ? "" : "_ruins");
+    if ("Obelisk" in a && a.Obelisk!="open")
+    {
+        if (a.Obelisk=="siphoning") key="fh_obelisk_active";
+        if (a.Obelisk=="depleted") key="fh_obelisk_spent";
+        if (a.Obelisk=="ruined") key="fh_obelisk_broken";
+    }
     if (::doesBrushExist(key))
     {
         if (!this.isLocation(h))
@@ -227,9 +234,11 @@ F.damageManagedFacility <- function( uid, cause )
     if (!this.Enabled || this.Loading || this.IsPreSim || typeof uid != "string") return false;
     local h = this.getHub(::split(uid,"/")[0]), a = this.findChild(h,uid);
     if (a == null || h.Destroyed || !a.Active && a.Job == null) return false;
+    if ("Obelisk" in a && (a.Obelisk=="siphoning" || a.Obelisk=="decision") && cause!="depleted") return false;
     local intact = a.Active, loc = this.entity(a.ID);
     a.Active = false;
     a.Job = null;
+    a.LastAttacker <- cause;
     a.DamagedDay = this.D.Day;
     a.Retry = this.D.Day + 1;
     ++a.Damage;
@@ -268,7 +277,8 @@ F.facilityDay <- function( h )
     local day = this.D.Day, damaged = null, nestCount = 0;
     foreach (a in h.Children)
     {
-        if (a.LastDay >= day) continue;
+        if ("Obelisk" in a && a.Obelisk!="open") continue;
+        if (a.LastDay >= day || ("Retired" in a && a.Retired)) continue;
         a.LastDay = day;
         if (a.Job != null && this.validJob(h,a)) this.finishRepair(h,a);
         if (!a.Active)
@@ -293,8 +303,8 @@ F.facilityDay <- function( h )
             this.credit(h,"StrategicCrowns",spec.Gold);
         }
     }
-    if (damaged == null || h.Siege || h.Kind == "court" && h.Frozen) return;
-    if (!this.quote(h, this.RepairPrice[h.Kind]) && day - h.LastEmergency >= 10)
+    if (damaged == null || h.Siege || (h.Kind=="court" || this.isFrontier(h.Kind)) && h.Frozen) return;
+    if (!this.quote(h, this.RepairPrice[h.Kind],this.isFrontier(h.Kind)) && day - h.LastEmergency >= 10)
     {
         this.credit(h,"EmergencyRepairFund",40,"Produced",false);
         h.LastEmergency = day;

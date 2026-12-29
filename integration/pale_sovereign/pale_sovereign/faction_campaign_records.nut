@@ -22,6 +22,7 @@ F.archiveOrders <- function(day)
     };
     foreach (obj in [d.Parties,d.Plans,d.Locks,d.ActiveContracts,d.Contracts,d.Events,d.Contacts,d.Cases,
         d.Requests,d.Rewards,d.Court,d.Patrols,d.Retinue,d.Aftermath,d.Shops,d.Filed,d.Tourney,d.QuestTargets,d.MissionLog]) visit(obj,7);
+    if ("Front" in d) visit(d.Front,6);
     foreach (h in d.Hubs)
     {
         foreach (key in ["Holds","Children","Plan","FirstKills","Away","Roster"]) if (key in h) visit(h[key],5);
@@ -97,7 +98,7 @@ F.rememberCommanders <- function(b,result)
         r.Dead=dead;
         if (escaped) ++r.Escapes;
         if (!dead && !escaped && (result.Outcome=="defeat" || result.Outcome=="retreat") && ++r.Wins>=2 && r.Title=="")
-            r.Title=({north="铁垒",south="沙海之刃",holy="圣火守望者",court="噬骨者"})[h.Kind];
+            r.Title=this.isFrontier(h.Kind)?this.SideNames[h.Kind]:({north="铁垒",south="沙海之刃",holy="圣火守望者",court="噬骨者"})[h.Kind];
         if (dead && r.Fallen!="" && !r.Avenged && "PlayerKill" in o && "Name" in o)
         {
             r.Avenged=true;
@@ -110,7 +111,7 @@ F.recordKill <- function(victim,killer)
     local b=this.Active;
     if (b==null || killer==null || ::MSU.isNull(killer)) return;
     local id=victim.getFlags().get("FH_UnitUID"), who=killer.getFlags().get("FH_UnitUID");
-    if (id!=null && id in b.Outcomes && b.Outcomes[id].Boss && killer.isAlliedWithPlayer()) b.Outcomes[id].PlayerKill <- true;
+    if (id!=null && id in b.Outcomes && b.Outcomes[id].Boss && this.realKiller(killer)) b.Outcomes[id].PlayerKill <- true;
     if (who!=null && who in b.Outcomes && b.Outcomes[who].Boss && victim.getFaction()==::Const.Faction.Player &&
         victim.isPlayerControlled() && !("Fallen" in b.Outcomes[who])) b.Outcomes[who].Fallen <- victim.getName();
 };
@@ -131,7 +132,7 @@ F.rearmBoss <- function(h,u,day)
     local pool=this.beastPool(h,u.Mount);
     if (pool==null || !this.supplied(h,pool)) return false;
     local cost={};
-    cost[pool] <- (this.BeastPrice[u.Mount][1]*3+1)/2;
+    cost[pool] <- ((this.isFrontier(h.Kind)?this.FrontierPrices[h.Kind][u.Mount][1]:this.BeastPrice[u.Mount][1])*3+1)/2;
     if (!this.debit(h,"remount."+u.UID+"."+u.LastHit,cost,true)) return false;
     u.Durability=1000; u.ArmorHP=1000; u.WoundedWing=false;
     if ("MountTraits" in u) u.MountTraits.clear();

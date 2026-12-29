@@ -53,6 +53,7 @@ this.pale_soul_chain <- ::inherit("scripts/skills/skill", {
         if (!this.onVerifyTarget(_user.getTile(), _tile) || !this.isUsable())
             return false;
         local marked = ::PaleSovereign.markSoul(_tile.getEntity());
+        if (marked) _tile.getEntity().getFlags().set("FH_SoulMark",true);
         if (marked)
             ::PaleSovereign.playBattleArt("chain", _tile, 30);
         return marked;

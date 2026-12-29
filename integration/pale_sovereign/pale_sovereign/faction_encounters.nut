@@ -39,7 +39,7 @@ F.altTerrain <- function( tile )
 F.raidPool <- @(h) h.Kind=="north"?"SkyAeriePool":h.Kind=="holy"?"SanctumAerie":"EaglePool";
 F.raidQuote <- function( h, a, count, uid )
 {
-    if (!this.freshHome(h) || a==null || !a.Active || a.Index!=0 || h.Kind=="court" || !S.Flight.isEnabled() || this.locked(a.UID,uid)) return null;
+    if (this.isFrontier(h.Kind) || !this.freshHome(h) || a==null || !a.Active || a.Index!=0 || h.Kind=="court" || !S.Flight.isEnabled() || this.locked(a.UID,uid)) return null;
     local first="FirstRaidWreck."+h.UID+"."+a.Slot, free=first in this.D.Rewards?0:a.InitialAwards;
     local missing=::Math.max(0,count-free), cost=missing==0?0:missing==1?100:240, pool=this.raidPool(h);
     local id="raidHold."+uid;
@@ -271,6 +271,7 @@ F.encounterProps <- function( b )
         p.Players=this.lightRiders();
         if (p.Players.len()==0) return null;
     }
+    if ("Duel" in b && !this.duelProps(b,p)) return null;
     if (b.Temp && !this.contestProps(b,p)) return null;
     return p;
 };
@@ -331,6 +332,7 @@ F.prepareAction <- function( v, choice )
         default:
             if ("jobBattle" in this) ok=this.jobBattle(v,b);
     }
+    if (ok && k=="Raid" && "HSC_Raid" in a && !::World.getTime().IsDaytime) this.reduceNightGuard(b,a);
     if (!ok || !this.assemble(b))
     {
         this.cancelUnspent(b);
@@ -343,7 +345,8 @@ F.facilityDefense <- function( b,h,a )
 {
     if (a==null || !a.Active || !this.freshHome(h)) return false;
     local enemy=::Const.Faction.Enemy, wing=a.Index==0 && S.Flight.isEnabled() && M.Enemies.isEnemyMountsEnabled();
-    local n=h.Kind=="north"?[["foot",4],["arbalest",2],["bill",2]]:h.Kind=="south"?[["conscript",4],["gunner",2],["polearm",2]]:
+    if (this.isFrontier(h.Kind)) return this.frontierGuards(b,h,a,enemy);
+        local n=h.Kind=="north"?[["foot",4],["arbalest",2],["bill",2]]:h.Kind=="south"?[["conscript",4],["gunner",2],["polearm",2]]:
         h.Kind=="court"?[["ambusher",3],["skirmisher",5]]:[["monk",3],["hunter",2],["priest",1],["oath",2]];
     if (wing)
     {
@@ -364,7 +367,7 @@ F.startRaid <- function( uid )
     local h=this.getHub(::split(uid,"/")[0]), a=this.findChild(h,uid);
     if (!this.freshHome(h) || a==null || !a.Active || this.locked(uid) || this.travelDist(this.entity(a.ID))>1 || h.Kind=="court" && this.signed()) return false;
     if (h.Kind=="holy" && !this.holyAlive()) return false;
-    if (h.Kind!="court" && a.Index==0 && (!S.isActive() || ::World.getTime().IsDaytime)) return false;
+    if (h.Kind!="court" && !this.isFrontier(h.Kind) && a.Index==0 && (!S.isActive() || ::World.getTime().IsDaytime)) return false;
     local v=this.link("Raid",h,a);
     v.UID=this.next("raid");
     this.D.Events[v.UID] <- v;
@@ -376,9 +379,12 @@ F.startRaid <- function( uid )
 };
 F.expeditionValid <- function( b )
 {
+    if ("CaptiveConvoy" in b) return this.rescueValid(b);
+    if ("Duel" in b) return this.duelValid(this.D.Front.Duel,true) && this.D.Front.Duel.Battle==b.UID;
     if (b.Temp) return this.validateContest(b);
     if (!(b.Link in this.D.Events)) return false;
     local v=this.D.Events[b.Link];
+    if (b.Key=="FrontWell" || b.Key=="TwinSiege") return this.validWellBattle(b,v);
     if (b.Key=="Raid") return this.stillOwned(v,"Home") && this.sameFacility(v);
     if ("SideAction" in b) return this.sideValid(b,v);
     if (b.Job!="" && (!(b.Job in this.D.Contracts) || this.D.Contracts[b.Job].State!="active")) return false;
@@ -415,6 +421,19 @@ F.encounterActor <- function( a, t )
     flags.set("FH_Combat",b.UID);
     b.Entered[id] <- a.getID();
     b.Started=true;
+    if ("RaidIntel" in b)
+    {
+        local a=this.findChild(this.getHub(b.RaidIntel.Home),b.Child);
+        if (a!=null && "HSC_Raid" in a && a.HSC_Raid==b.RaidIntel.ID) delete a.HSC_Raid;
+    }
+    if ("CaptiveConvoy" in b) {flags.set("FH_NoCapture",true);flags.set("NoCapture",true);}
+    if ("Duel" in b)
+    {
+        foreach (key in ["FH_DuelMirror","FH_NoCapture","FH_NoCredit","FH_NoSoul","PaleNoResurrection","FH_FootDuel"]) flags.set(key,true);
+        a.m.XP=0;
+        foreach (item in a.getItems().getAllItems()) item.m.IsDroppedAsLoot=false;
+    }
+    if ("PitRaid" in b && !a.isAlliedWithPlayer()) this.frontStatus(a,"ambush",2);
     if (b.Key=="C2" && b.Choice==0) flags.set("FH_FirstRoundGround",true);
     if (b.Percent<100) a.setHitpoints(::Math.max(1,a.getHitpoints()*b.Percent/100));
     if (b.Armor<100)
@@ -475,7 +494,7 @@ F.reinforceTenth <- function( b )
     local free=this.edgeSlots(true), sent=0;
     foreach (u in b.Units)
     {
-        if (!("Wave" in u) || u.Wave!=10 || free.len()==0 || this.activeCount()>=64) continue;
+        if (!("Wave" in u) || u.Wave!=10 || free.len()==0 || !this.optionalSeat()) continue;
         local tile=free.remove(0);
         if (!this.openTile(tile)) continue;
         local t=this.storyUnit(b,u);
@@ -550,10 +569,13 @@ F.finishEncounter <- function( b, result )
     this.D.History[b.UID] <- { Day=this.D.Day, Key=b.Key, Choice=b.Choice, Outcome=result, Entered=b.Entered.len(), Killed=b.Deaths.len() };
     this.D.Encounter=null;
     if (b.Started && !b.Temp) this.commitCasualties(b);
-    if (b.Temp) this.closeContest(b,won);
+    if ("CaptiveConvoy" in b) this.finishRescue(b,won);
+    else if ("Duel" in b) this.finishFootRound(b,won);
+    else if (b.Temp) this.closeContest(b,won);
     else if (v!=null)
     {
-        if ("SideAction" in b) this.closeSideAction(v,b,result);
+        if (b.Key=="FrontWell" || b.Key=="TwinSiege") this.finishWellBattle(b,v,result);
+        else if ("SideAction" in b) this.closeSideAction(v,b,result);
         else if (b.Job!="") this.finishJobBattle(v,b,result);
         else if (b.Key=="Raid" && won && this.sameFacility(v))
         {

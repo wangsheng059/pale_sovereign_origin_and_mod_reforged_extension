@@ -1,0 +1,11 @@
+{
+  "generator": "imagegen",
+  "prompt": "Transparent equipment sprite sheet for a medieval tactical RPG in a grounded hand-painted style like Battle Brothers. Clean ink lines and smooth painted shadows with a warm upper left key light. Gritty real hand-forged metal and weathered leather, restrained larger shapes, dark outline, easy to recognize at 70 pixels. Flat front-on inventory sprites, natural color, consistent length, completely separated without overlapping. No people, no hands, no type, glyphs, frames, grid or text. No backplate, shadow or ground. Real transparent alpha. A wide rectangular 3:2 sheet divided invisibly into exactly 3 columns and 2 rows. SIX full two-handed weapons only. ALL SIX shafts point diagonally from lower LEFT grip pommel to upper RIGHT tip or weapon head, a forward-facing right hand pose at 46 degrees like ↗. Broad axe edges face forward toward picture right. Center each entire weapon within its same-size square with 12% transparent margin on all sides; align rows. Large distinct silhouette for each. Top row left to right: (1) frost chieftain's massive bearded shield-splitting axe, chipped bright cold blue steel edge, aged pale mammoth tusk inlay, fur tuft and long leather-wrapped wood shaft. (2) orc warlord's thick black riveted two-handed single edged enormous cleaver blade shaped like a massive meat cleaver, crimson tooth decoration and short leather-wrapped handle. (3) sinister orc wyvern beheading greataxe, long warped bone haft, hooked asymmetric axe blade patinated dark moss green with winged rib spines. Bottom row: (4) red berserker two-handed colossal skull crusher sledgehammer with an iron cuboid head, embedded bone, blood red stripes and spikes. (5) ancient emperor's broad imperial late Roman longsword, ornate brass winged guard, long straight black polished basalt blade with a thin purple inset line. (6) matching ornate antique late Roman glaive halberd with polished obsidian spearhead and hooked crescent blade in rich antique gold, long black wood pole and purple tassel.",
+  "original": "exec-7e9cf47c-ee0f-493e-bea8-e0f8bd022353.png",
+  "sha256": "da6562013f317a31522181bc2bda838f348b0d63b9bfec77823f45ae0edc63d6",
+  "size": [
+    1536,
+    1024
+  ],
+  "mode": "RGBA"
+}

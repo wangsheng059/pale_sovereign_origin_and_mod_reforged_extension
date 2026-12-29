@@ -1,24 +1,45 @@
-// Plan A built-in continuation micro-rollout engine, coprocessor rollout hook, and standalone sq.exe loader.
+// Local continuation, threat classification and safe per-attack property snapshots.
 local A = ::BGP.Autopilot;
 local F = A.Frontline;
-if (!("include" in ::getroottable()) && !("shouldQueryPlanB" in F))
+F.Rollout <- { Gamma = 0.52, SNHCands = [] };
+F.isHighThreat <- function( _u )
 {
-    local _pfx = "";
-    try { local _pf = ::file("rules/perks/mod_bg_unique_perks/autopilot/planb_templates_and_probe.nut", "r"); _pf.close(); }
-    catch (_e) { _pfx = "../"; }
-    foreach (_sub in [
-        "planb_templates_and_probe.nut",
-        "planb_actor_serializer.nut",
-        "planb_perks_serializer.nut",
-        "planb_mount_serializer.nut",
-        "planb_flight_serializer.nut",
-        "planb_board_serializer.nut",
-        "planb_gate_and_legal.nut",
-        "planb_client_and_hud.nut"
-    ])
+    if (_u == null || ::MSU.isNull(_u)) return false;
+    try {
+        if (_u.getSkills().hasSkill("racial.champion")) return true;
+        local cn = _u.ClassName;
+        if (cn == "necromancer" || cn == "rf_banshee" || cn == "ghost" || cn == "executioner"
+            || cn == "desert_devil" || cn == "desert_stalker" || cn == "nomad_leader"
+            || cn == "rf_zombie_hero" || cn == "rf_zombie_hero_bodyguard" || cn == "unhold"
+            || cn == "knight" || cn == "rf_knight_anointed" || cn == "orc_warlord"
+            || cn == "orc_berserker" || cn == "barbarian_champion" || cn == "skeleton_priest"
+            || cn == "goblin_shaman" || cn == "goblin_overseer" || cn == "swordmaster"
+            || cn == "hedge_knight" || cn == "assassin" || cn == "lindwurm" || cn == "schrat")
+            return true;
+    } catch (e) {}
+    return false;
+};
+F.installSafeCharacterPropertiesClone <- function()
+{
+    if (!("Const" in ::getroottable()) || !("CharacterProperties" in ::Const))
+        return;
+    ::Const.CharacterProperties.getClone = function()
     {
-        dofile(_pfx + "rules/perks/mod_bg_unique_perks/autopilot/" + _sub);
-    }
+        local ret = clone this;
+        foreach (k, v in this)
+        {
+            if (typeof v == "array")
+                ret[k] = clone v;
+        }
+        return ret;
+    };
+};
+F.installSafeCharacterPropertiesClone();
+if ("BGP" in ::getroottable() && "HooksMod" in ::BGP)
+{
+    ::BGP.HooksMod.queue(">mod_msu, >mod_modular_vanilla, >mod_reforged", function() {
+        ::BGP.Autopilot.Frontline.installSafeCharacterPropertiesClone();
+    }, ::Hooks.QueueBucket.VeryLate);
 }
 
 F.primaryRolloutSkill <- function( _u )
@@ -535,18 +556,10 @@ F.evaluateMicroRollout <- function( _root, _candTile, _candTarget, _candSkill, _
     return netEV;
 };
 
-F.requestCoprocessorRollout <- function( _actor, _cands, _skill )
-{
-    // Superseded in Gen 77 by `requestPlanBDecide` (flat JSON string -> `/plan_b_decide`).
-    // Legacy nested Squirrel-table `asyncCall` disabled to prevent CoherentUI C++ marshaling crashes.
-    return;
-};
-
-// Top-3 melee & throwing/sling target rollout refinement in `ai_attack_default` (Plan A + optional Plan B Coprocessor).
 ::BGP.HooksMod.hook("scripts/ai/tactical/behaviors/ai_attack_default", function(q) {
     q.evaluate = @(__original) function( _entity ) {
         local done = __original(_entity);
-        if (!done || this.m.Score <= 0 || !::Autopilot.conf("bgpSmartFrontline") || F.Rollout.ServerOnline || !::Autopilot.conf("bgpMicroRollout"))
+        if (!done || this.m.Score <= 0 || !::Autopilot.conf("bgpSmartFrontline") || !::Autopilot.conf("bgpMicroRollout"))
             return done;
         local isChampGuard = ::BGP.Champion.isGuard(_entity);
         if (!::Autopilot.isUnderAIControl(_entity) && !isChampGuard)
@@ -595,31 +608,6 @@ F.requestCoprocessorRollout <- function( _actor, _cands, _skill )
             }
             if (top3.len() < 2)
                 return done;
-
-            // Check if Plan B local coprocessor delivered a fresh deep Monte-Carlo evaluation for this actor & round
-            local deliv = F.Rollout.CachedDeliver;
-            if (F.Rollout.ServerOnline && deliv != null && deliv.round == ::Time.getRound()
-                && deliv.actor_id == _entity.getID() && ("scores" in deliv) && deliv.scores.len() == top3.len())
-            {
-                local meanS = 0.0;
-                foreach (sv in deliv.scores) meanS += sv;
-                meanS /= deliv.scores.len().tofloat();
-                local bestIdx = 0;
-                local bestComb = -99999.0;
-                for (local i = 0; i < top3.len(); ++i)
-                {
-                    local multP = 1.0 + ::Math.maxf(-0.08, ::Math.minf(0.10, (deliv.scores[i] - meanS) * 0.005));
-                    local comb = top3[i].TV * multP;
-                    if (comb > bestComb) { bestComb = comb; bestIdx = i; }
-                }
-                this.m.TargetTile = top3[bestIdx].Tile;
-                F.Rollout.CachedDeliver = null;
-                return done;
-            }
-            if (F.Rollout.ServerOnline)
-                F.requestCoprocessorRollout(_entity, top3, sk);
-
-            // Plan A: Instant in-engine Bellman-clean continuation micro-rollout (gamma = 0.52)
             local skAP = ::Math.max(1, sk.getActionPointCost());
             local nSw = ::Math.min(2, ::Math.max(1, _entity.getActionPoints() / skAP));
             local evs = [];

@@ -53,10 +53,9 @@ local A = ::BGP.Autopilot <- {
 ::MSU.AI.addBehavior("BGP_Frontline", "BGP.Frontline", 43, 200);
 local page = ::Autopilot.msu.ModSettings.addPage("背景与亡灵");
 page.addElement(::MSU.Class.BooleanSetting("bgpAutoBind", false, "自动收服敌方亡灵", "有空位时用驱役亡灵收服合格的濒死敌人。我方仆从始终由你决定是否收回。"));
-page.addElement(::MSU.Class.BooleanSetting("bgpSmartFrontline", true, "远程评估等待与盾卫前顶", "战斗前期敌人无远程或远程弱于我方时原地等待，敌人进入 2 格内或同回合移动后即可攻击时再接敌，并优先由盾卫顶上举盾；本地 Plan B AI 后端在线时自动启用深层蒙特卡洛与神经网络推演。"));
+page.addElement(::MSU.Class.BooleanSetting("bgpSmartFrontline", true, "远程评估与盾卫前顶", "敌方远程火力较弱时守住阵形，进入接敌范围后让盾卫优先前顶。"));
 page.addElement(::MSU.Class.BooleanSetting("bgpAutoEquippedNet", true, "自动投掷已手持投网", "开启智能前线时，即使关闭自动掏网，已直接装备在副手的投网仍会择机投向精锐或高威胁敌人。"));
-page.addElement(::MSU.Class.BooleanSetting("bgpMicroRollout", true, "启用多步跨回合战局推演（离线）", "仅控制 AI 后端离线时的内置 Squirrel 跨回合衰减连续推演（γ=0.52，零延迟）；联机 Plan B 由后端在线状态与「远程评估等待与盾卫前顶」直接启用，不受此开关影响。"));
-page.addElement(::MSU.Class.BooleanSetting("bgpShowPlanBHud", true, "显示 AI 实时运算面板", "开启自动战斗后在左下角弹出实时运算面板，展示胜势评估、搜索次数、Top-3 候选评分与战术决策流。"));
+page.addElement(::MSU.Class.BooleanSetting("bgpMicroRollout", true, "本地多步推演", "综合本次行动和后续回合的收益，后续行动按 0.52 衰减。"));
 
 
 // Tactical ranged assessment, hold-line gating, and shieldbearer vanguard helpers for Autopilot.
@@ -110,19 +109,6 @@ local F = A.Frontline <- {
         G77LichSW = 0,
         G77PetHold = 0,
         G78ShieldBash = 0,
-        PlanBCalls = 0,
-        PlanBHits = 0,
-        PlanBTimeouts = 0,
-        PlanBStaleDrops = 0,
-        PlanBRegimeSwitches = 0,
-        PlanBAtomicOverrides = 0,
-        PlanBAtomicFallbacks = 0,
-        PlanBConsensusTop1 = 0,
-        PlanBBaseMaterialized = 0,
-        PlanBFollowUpHits = 0,
-        PlanBFollowUpDrops = 0,
-        PlanBMaxMs = 0.0,
-        PlanBSamplesMs = [],
         StepSamplesMs = [],
         SlotSamplesMs = [],
         WholeStepSamplesMs = []
@@ -151,19 +137,6 @@ local F = A.Frontline <- {
         this.Perf.G76BFWait = 0;
         this.Perf.G76Decap = 0;
         this.Perf.G78ShieldBash = 0;
-        this.Perf.PlanBCalls = 0;
-        this.Perf.PlanBHits = 0;
-        this.Perf.PlanBTimeouts = 0;
-        this.Perf.PlanBStaleDrops = 0;
-        this.Perf.PlanBRegimeSwitches = 0;
-        this.Perf.PlanBAtomicOverrides = 0;
-        this.Perf.PlanBAtomicFallbacks = 0;
-        this.Perf.PlanBConsensusTop1 = 0;
-        this.Perf.PlanBBaseMaterialized = 0;
-        this.Perf.PlanBFollowUpHits = 0;
-        this.Perf.PlanBFollowUpDrops = 0;
-        this.Perf.PlanBMaxMs = 0.0;
-        this.Perf.PlanBSamplesMs = [];
         this.Perf.StepSamplesMs = [];
         this.Perf.SlotSamplesMs = [];
         this.Perf.WholeStepSamplesMs = [];
@@ -274,22 +247,7 @@ local F = A.Frontline <- {
             BeliefCacheKey = null,
             SlotPlanRound = -1,
             SlotPlan = null,
-            StepStartTime = -1.0,
-            PlanBActiveRegime = "R0_gen75_default",
-            PlanBRegimeIdx = 0,
-            PlanBMacroRounds = {},
-            PlanBAtomicDone = {},
-            PlanBAtomicCmd = null,
-            PlanBFollowUp = null,
-            PlanBParked = {},
-            PlanBTurnTiles = {},
-            PlanBLastExecAudit = null,
-            PlanBRejectRetryKey = "",
-            PlanBRejectRetryCount = 0,
-            PlanBR1HadUndisc = false,
-            PlanBSquadFocusID = -1,
-            PlanBSquadLineAnchor = 0,
-            PlanBSquadRound = -1
+            StepStartTime = -1.0
         };
     },
 
@@ -344,16 +302,7 @@ local F = A.Frontline <- {
 ::include("mod_bg_unique_perks/autopilot/aoe_and_skill_ev");
 ::include("mod_bg_unique_perks/autopilot/hooks_movement_and_stance");
 ::include("mod_bg_unique_perks/autopilot/hooks_attacks_and_support");
-::include("mod_bg_unique_perks/autopilot/planb_templates_and_probe");
-::include("mod_bg_unique_perks/autopilot/planb_actor_serializer");
-::include("mod_bg_unique_perks/autopilot/planb_perks_serializer");
-::include("mod_bg_unique_perks/autopilot/planb_mount_serializer");
-::include("mod_bg_unique_perks/autopilot/planb_flight_serializer");
-::include("mod_bg_unique_perks/autopilot/planb_board_serializer");
-::include("mod_bg_unique_perks/autopilot/planb_gate_and_legal");
 ::include("mod_bg_unique_perks/autopilot/micro_rollout");
-::include("mod_bg_unique_perks/autopilot/planb_client_and_hud");
-::include("mod_bg_unique_perks/autopilot/frontline_planb_atomic_eval");
 ::include("mod_bg_unique_perks/autopilot/frontline_opening_and_rescue_eval");
 ::include("mod_bg_unique_perks/autopilot/frontline_stances_and_move_eval");
 ::include("mod_bg_unique_perks/autopilot/frontline_exec_modes");

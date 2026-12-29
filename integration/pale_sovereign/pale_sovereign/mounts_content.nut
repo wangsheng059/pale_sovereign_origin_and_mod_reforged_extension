@@ -1611,7 +1611,7 @@ mod.hook("scripts/entity/tactical/actor", function(q)
         local actualDmg = (_hitInfo.DamageInflictedHitpoints + _hitInfo.DamageInflictedArmor).tointeger();
 
         // Spider fire vulnerability: actual fire damage > 0 causes extra 5 mount durability loss (immune/0 skips).
-        if (!shell && state.Riding && state.Family.ID == "spider" && actualDmg > 0
+        if (!("FHHit" in _hitInfo) && !shell && state.Riding && state.Family.ID == "spider" && actualDmg > 0
             && !this.getCurrentProperties().IsImmuneToFire && MC.isFireDamageHit(_skill, _hitInfo))
         {
             local loss = ::Math.min(state.Record.Dur, M.Traits.hasTrait(state.Record,"spider_dry_shell")?8:5);
@@ -1653,7 +1653,8 @@ mod.hook("scripts/entity/tactical/actor", function(q)
             {
                 if (!this.isHiddenToPlayer() || !_attacker.isHiddenToPlayer())
                     ::Tactical.EventLog.log(::Const.UI.getColorizedEntityName(this) + " 的冥火重骑马冥火反噬，灼伤 " + ::Const.UI.getColorizedEntityName(_attacker));
-                _attacker.onDamageReceived(this, null, fireHit);
+                if (::Elemental.enabled()) ::Elemental.deal(_attacker,this,null,2,dmg,"reflect",-1,false);
+                else _attacker.onDamageReceived(this, null, fireHit);
             }
             catch (e) {}
             MC.ReflectingHellfire = false;
@@ -1882,7 +1883,7 @@ MC.startSpectralCharge <- function( _skill, _rider, _plan )
             continue;
         charge.PassDamaged[eid] <- true;
         if (passDmg > 0)
-            this.dealSoulDamage(_rider, _skill, enemy, passDmg);
+            this.dealSoulDamage(_rider, _skill, enemy, passDmg, false);
         if (enemy.isAlive() && !enemy.isDying() && enemy.getMoraleState() != ::Const.MoraleState.Ignore)
             enemy.checkMorale(-1, 0);
         M.log(_rider, "化雾穿过" + ::Const.UI.getColorizedEntityName(enemy) + "，造成 [b]" + passDmg + "[/b] 点魂伤");
@@ -1905,8 +1906,9 @@ MC.startSpectralCharge <- function( _skill, _rider, _plan )
     return true;
 };
 
-MC.dealSoulDamage <- function( _user, _skill, _target, _amount )
+MC.dealSoulDamage <- function( _user, _skill, _target, _amount, _impact=true )
 {
+    if (::Elemental.enabled()) return ::Elemental.deal(_target,_user,_skill,7,M.floor(_amount),_impact?"direct":"echo",0,_impact);
     local dmg = M.floor(_amount).tointeger();
     if (dmg <= 0 || _target == null || ::MSU.isNull(_target) || !_target.isAlive() || _target.isDying())
         return;
@@ -2877,7 +2879,7 @@ MC.mountCard <- function( _mountID )
 
 MC.armorCard <- function( _armorID )
 {
-    local def = M.Armors[_armorID], fits = "", penalty = M.ArmorClasses[def.Class].MountFatPenalty, wing = this.isWingArmor(_armorID);
+    local def = M.Armors[_armorID], fits = "", penalty = M.saddlePenalty(def), wing = this.isWingArmor(_armorID);
     foreach (family in def.Families)
         fits += (fits == "" ? "" : "、") + M.Families[family].Name;
     local stats = [{ icon = "ui/icons/armor_body.png", name = "甲值", value = "" + def.Armor }];

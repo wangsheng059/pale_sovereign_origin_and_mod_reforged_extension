@@ -436,7 +436,7 @@
 };
 
 // 生成据点；返回 { Location = 据点, Special = 特殊物品名或 null, TypeZH/TypeEN = 据点类型 }
-::HumanSlaveCapture.spawnTreasureCamp <- function()
+::HumanSlaveCapture.spawnTreasureCamp <- function(quality=0)
 {
 	local ret = {
 		Location = null,
@@ -531,9 +531,10 @@
 
 	try { loc.onSpawned(); } catch (e) { this.logError("onSpawned failed: " + e); }
 
-	this.ensureNamedLoot(loc);
-
-	local special = this.addSpecialLoot(loc);
+    local affixes="BBFusion" in ::getroottable() && ::BBFusion.Diablo.MSU.EnableRandomStats;
+    if (affixes && (quality>=2 || ::Math.rand(1,100)<=(quality==1?55:20))) this.ensureNamedLoot(loc);
+    else loc.getLoot().add(::new("scripts/items/weapons/arming_sword"));
+    local special=affixes && quality>=2?this.addSpecialLoot(loc):null;
 
 	if (special != null)
 	{

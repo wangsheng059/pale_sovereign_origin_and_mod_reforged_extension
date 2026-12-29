@@ -253,6 +253,7 @@ F.onLocationVictory <- function( h, result )
     if (h==null || h.Destroyed || h.Frozen || !result.Valid || result.Outcome!="victory" || result.SourceEpoch!=h.Epoch) return false;
     local s=this.site(h);
     if (s==null) return false;
+    if (this.isFrontier(h.Kind)) return this.frontierVictory(h,s,result);
     if (h.Kind=="holy")
     {
         this.opinion(result.BattleUID,"holy");

@@ -90,7 +90,9 @@ this.pale_crusader_blessing_skill <- ::inherit("scripts/skills/skill", {
         if (target == null || ::MSU.isNull(target) || !target.isAlive())
             return false;
         this.m.CooldownLeft = 3; // Two full intervening rounds.
+        local beforeCleanse=::Elemental.cleanCount(target);
         this.cleanseTarget(target);
+        local extra=beforeCleanse>::Elemental.cleanCount(target) ? 3 : 0;
 
         local eff = target.getSkills().getSkillByID("effects.pale_crusader_blessed");
         if (eff == null)
@@ -109,6 +111,7 @@ this.pale_crusader_blessing_skill <- ::inherit("scripts/skills/skill", {
 
         if (!_user.isHiddenToPlayer() || !target.isHiddenToPlayer())
             ::Tactical.EventLog.log(::Const.UI.getColorizedEntityName(_user) + " 向 " + ::Const.UI.getColorizedEntityName(target) + " 诵下【圣佑祷文】！");
+        ::Elemental.support(_user,this,[target],1,(this.m.IsHighPriest ? 8 : 6)+extra,(this.m.IsHighPriest ? 12 : 9)+extra);
         return true;
     }
 });

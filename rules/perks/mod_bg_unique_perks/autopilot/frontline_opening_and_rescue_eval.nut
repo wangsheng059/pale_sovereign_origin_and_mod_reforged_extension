@@ -105,7 +105,7 @@ F.frontlineEvalOpeningAndRescue <- function( _entity, F, agent, decision, info, 
 
         // 0b-flat. Gen 70 (P6v3) Flat-ground R1 squad-wide 2-tile retreat kite (pure melee confirmed, !HasUndiscovered, no Necromancer):
         // ranged units with ap >= shootAP + 4 shoot first then retreat 2 tiles; Mentor retreats keeping Unleash+Summon (or Free Summon) AP!
-        if (info.Enemies.len() > 0 && !F.Rollout.ServerOnline && F.FeatureSwitches.G70FlatRetreatKite && !inZoC && !_entity.getCurrentProperties().IsRooted
+        if (info.Enemies.len() > 0 && F.FeatureSwitches.G70FlatRetreatKite && !inZoC && !_entity.getCurrentProperties().IsRooted
             && ::Time.getRound() == 1 && this.m.FlatRetreatDoneRound != 1
             && this.m.BlockedRound != 1 && this.m.MovedTileID == -1
             && !_entity.getSkills().hasSkill("effects.shieldwall")
@@ -319,7 +319,7 @@ F.frontlineEvalOpeningAndRescue <- function( _entity, F, agent, decision, info, 
                 }
                 if (bestChgTile != null)
                 {
-                    this.m.Mode = "planb_skill_target";
+                    this.m.Mode = "local_skill_target";
                     this.m.Skill = chgSk;
                     this.m.TargetTile = bestChgTile;
                     return 940.0;
@@ -728,7 +728,7 @@ F.frontlineEvalOpeningAndRescue <- function( _entity, F, agent, decision, info, 
                 && ohStow != null && (ohStow.getID() == "tool.throwing_net" || ohStow.getID() == "tool.reinforced_throwing_net")
                 && F.emptyBagSlots(itStow) > 0 && itStow.getActionCost([ohStow]) == 0)
             {
-                this.m.Mode = "planb_stow_offhand";
+                this.m.Mode = "local_stow_offhand";
                 this.m.WeaponToEquip = ohStow;
                 return 895.0;
             }
@@ -871,7 +871,7 @@ F.frontlineEvalOpeningAndRescue <- function( _entity, F, agent, decision, info, 
                 if (relOut == null) relOut = _entity.getSkills().getSkillByID("actives.reload_handgonne");
                 if (relOut != null && !this.isSkillFailedThisRound(relOut) && !relOut.isHidden() && relOut.isUsable() && relOut.isAffordable())
                 {
-                    this.m.Mode = "planb_recover";
+                    this.m.Mode = "local_recover";
                     this.m.Skill = relOut;
                     return 785.0;
                 }

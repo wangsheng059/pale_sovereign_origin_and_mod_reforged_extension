@@ -1,7 +1,6 @@
 // Pale Sovereign Cavalry System: Tactical Heuristic AI (Section 6.4 & 10.3).
 // Campaign-wide for all factions (enemies, allies, pets, and heuristic Autopilot).
 // Never gate core cavalry or anti-cavalry AI logic behind ::PaleSovereign.isActive().
-// Plan B cavalry modeling is intentionally deferred (Section 10.3).
 local S = ::PaleSovereign, M = S.Mounts, mod = S.Mod;
 
 // Register the unified mounted/anti-cavalry tactical behavior idempotently.
@@ -114,28 +113,6 @@ AI.isFriendlyAIRider <- function( _actor )
     return false;
 };
 
-// Check whether a non-mounted walker has a pending Plan B atomic order so we never collide with Plan B.
-AI.isPlanBControlledWalker <- function( _actor )
-{
-    if (_actor == null || M.isMounted(_actor))
-        return false;
-    try
-    {
-        if ("BGP" in ::getroottable() && ::BGP != null && "Autopilot" in ::BGP
-            && ::BGP.Autopilot != null && "Frontline" in ::BGP.Autopilot)
-        {
-            local front = ::BGP.Autopilot.Frontline;
-            local st = front.battleState();
-            if (st != null && "PlanBAtomicCmd" in st && st.PlanBAtomicCmd != null
-                && st.PlanBAtomicCmd.ActorID == _actor.getID()
-                && st.PlanBAtomicCmd.Round == ::Time.getRound())
-                return true;
-        }
-    }
-    catch (e) {}
-    return false;
-};
-
 AI.getTileFireHazard <- function( _tile )
 {
     if (_tile == null)
@@ -202,12 +179,12 @@ AI.buildNavSettings <- function( _actor )
 
 // Compute single-step AP cost for BFS refund estimation (terrain cost + uphill level cost).
 // Returns 0 when terrain is marked impassable in _costs.
-AI.computeStepAP <- function( _fromTile, _toTile, _costs, _levelAP )
+AI.computeStepAP <- function( _fromTile, _toTile, _costs, _levelAP, walker=null )
 {
     local baseCost = 2;
     if (_costs != null && _toTile != null && _toTile.Type >= 0 && _toTile.Type < _costs.len())
     {
-        baseCost = _costs[_toTile.Type];
+        baseCost = walker==null ? _costs[_toTile.Type] : M.mammothStepAP(walker,_toTile,_costs[_toTile.Type]);
         if (baseCost <= 0)
             return 0;
     }
@@ -862,6 +839,11 @@ AI.estimateChargeOutcome <- function( _actor, _state, _plan )
         }
     }
 
+    if (::Elemental.enabled())
+    {
+        ramRiderHP*=1.0-::Elemental.sheet(target).Values[0]*0.01;
+        if (::Elemental.has(target,"effects.pale_guard_shield")) ramRiderHP=0.0;
+    }
     local ramKills = ramRiderHP >= tHP;
 
     // Stage 2: weapon attack using post-ram target identity (Section 3.4 & 12 #58).
@@ -912,6 +894,13 @@ AI.estimateChargeOutcome <- function( _actor, _state, _plan )
                 lanceShieldBreakBonus = blockProb * avgSh * 0.45 * shatterFactor;
             }
         }
+        if (::Elemental.enabled())
+        {
+            local estimateHit=::Elemental.preview(_actor,target,attackSkill,rawHP,rawArm,::Math.maxf(0.0,tBodyArmor-ramWear),rawHP+rawArm);
+            rawHP=estimateHit.HP;
+            rawArm=estimateHit.Wear;
+            lanceShieldBreakBonus+=(estimateHit.Extra+estimateHit.Mount*0.45)*weaponHitProb;
+        }
         weaponOnHit = rawHP + ::Math.minf(ramWear, rawArm) * 0.25; // the ram already stripped part of the armor in front of the weapon
         weaponExpDmg = (rawHP + rawArm * 0.35) * weaponHitProb + lanceShieldBreakBonus;
 
@@ -923,7 +912,14 @@ AI.estimateChargeOutcome <- function( _actor, _state, _plan )
         }
     }
 
-    local pushInfo = this.predictWallSlam(target, _plan.Landing, _plan.TargetTile, rules.Push);
+    local pushInfo;
+    if (_state.Family.ID=="mammoth")
+    {
+        local line=::PaleSovereign.FH.mammothLine(_actor,target,_plan.Landing,true);
+        pushInfo={CanPush=line.Steps>0,Blocked=line.Mode=="wall",FallLevels=line.Fall,
+            Friendly=line.Other!=null && _actor.isAlliedWith(line.Other),ActorHit=line.Mode=="actor",Steps=line.Steps};
+    }
+    else pushInfo=this.predictWallSlam(target, _plan.Landing, _plan.TargetTile, rules.Push);
     // Kill chance = P(weapon connects) x P(ram + on-hit damage covers the remaining hitpoints, +-25% roll spread).
     local lethal = 1.0;
     if (!ramKills)
@@ -933,7 +929,7 @@ AI.estimateChargeOutcome <- function( _actor, _state, _plan )
     }
     // Horse/boar pushes cannot move a rider, but resolvePull() costs him 10 durability or throws him off outright.
     local pullDismount = 0.0;
-    if (rules.Push > 0 && targetStaysMounted && !ramKills && M.hasPhysicalMount(target) && !target.getCurrentProperties().IsRooted)
+    if (_state.Family.ID!="mammoth" && rules.Push > 0 && targetStaysMounted && !ramKills && M.hasPhysicalMount(target) && !target.getCurrentProperties().IsRooted)
     {
         local tState = M.getState(target), pull = M.pullRule(tState);
         pullDismount = (mountDurLeft * 100 < pull.Threshold * tState.Record.DurMax || mountDurLeft <= pull.Loss) ? weaponHitProb : 0.0;
@@ -1287,6 +1283,11 @@ AI.scoreChargePlan <- function( _behavior, _actor, _plan, _stepAP, _stepFat, _ro
         if (adjEnemies >= 3)
             famBonus -= 0.35;
     }
+    else if (fid=="mammoth")
+    {
+        local info=outcome.PushInfo;
+        famBonus+=info.Friendly?-1.8:info.Blocked?1.1:info.ActorHit?0.8:info.Steps*0.2+info.FallLevels*0.4;
+    }
     else if (fid == "boar")
     {
         // Fearless of swamps, prioritizes wall-slam stun targets, lowers innate-immune targets (Section 6.4).
@@ -1614,7 +1615,7 @@ AI.findBestChargeOption <- function( _behavior, _actor, _role, _masterCtx, _base
                     continue;
                 if (nt.hasZoneOfControlOtherThan(allies) || this.hasNegativeTile(_behavior, nt, _actor))
                     continue;
-                local stepAP = this.computeStepAP(cur.Tile, nt, apCosts, lvlAP);
+                local stepAP = this.computeStepAP(cur.Tile, nt, apCosts, lvlAP, _actor);
                 if (stepAP <= 0)
                     continue;
                 local nextDepth = cur.Depth + 1;
@@ -2823,7 +2824,7 @@ AI.findBestPositioningOption <- function( _behavior, _actor, _role, _masterCtx, 
                             continue;
                         if (nt.hasZoneOfControlOtherThan(allies) || this.hasNegativeTile(_behavior, nt, _actor))
                             continue;
-                        local stepAP = this.computeStepAP(cur.Tile, nt, apCosts, lvlAP);
+                        local stepAP = this.computeStepAP(cur.Tile, nt, apCosts, lvlAP, _actor);
                         if (stepAP <= 0)
                             continue;
                         local nextDepth = cur.Depth + 1;
@@ -3144,8 +3145,6 @@ AI.evaluateActor <- function( _behavior, _entity, _failedKeys = null, _view = nu
     if (actor.getMoraleState() == ::Const.MoraleState.Fleeing || actor.getCurrentProperties().IsStunned)
         return null;
     if (::Tactical.State.isAutoRetreat())
-        return null;
-    if (this.isPlanBControlledWalker(actor))
         return null;
 
     local role = this.getRoleProfile(actor);

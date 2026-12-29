@@ -3,11 +3,23 @@ local S = ::PaleSovereign;
 S.soulSpeciesOfActor <- function( a )
 {
     if ("FH" in this && "inContest" in this.FH && this.FH.inContest()) return 0;
-    if (a == null || ::MSU.isNull(a) || a.isPlayerControlled() || a.getFaction() == ::Const.Faction.Player || a.getFaction() == ::Const.Faction.PlayerAnimals) return 0;
+    if (a==null || ::MSU.isNull(a)) return 0;
+    local stamp=a.getFlags();
+    foreach (k in ["FH_NoSoul","FH_NoCredit","FH_DuelMirror","FH_Defector","FH_Summoned","FH_StoryCopy","PaleTemporary"])
+        if (stamp.get(k)==true) return 0;
+    if (stamp.has("FH_PatrolBoss")) return 0;
+    if (stamp.has("FH_EntrySoul")) return stamp.getAsInt("FH_EntrySoul");
+    if (a.isPlayerControlled() || a.getFaction() == ::Const.Faction.Player || a.getFaction() == ::Const.Faction.PlayerAnimals) return 0;
     local f = a.getFlags();
     if (f.get("FH_NoSoul") == true || f.has("FH_PatrolBoss") || f.get("FH_Summoned") == true) return 0;
     local path=::IO.scriptFilenameByHash(a.ClassNameHash);
     local file=this.scriptBase(this.Mounts.Enemies.baseScriptOf(path));
+    local role=f.get("FH_Role");
+    if (role=="barbarian_khan_boss" && f.has("FH_Boss")) return 36;
+    if (["orc_bloodfang_boss","orc_mirefang_boss","orc_skullsplitter_boss"].find(role)!=null && f.has("FH_Boss")) return 37;
+    if (file=="skeleton_boss" && f.get("FH_AscendedEmperor")==true && f.get("FH_Source")=="undead") return 38;
+    if (file=="wild_tundra_mammoth" || file=="barbarian_tundra_mammoth")
+        return a.getSkills().hasSkill("racial.champion") || f.get("PaleWasChampion")==true?36:0;
     if (file == "noble_pegasus_scout")
     {
         // A royal mount alone does not make the scout a champion. Lock the mount at entry.
@@ -40,9 +52,12 @@ S.soulPoisoned <- function( a )
 S.soulGoldTarget <- function( a )
 {
     if (this.soulPoisoned(a)) return true;
-    foreach (id in ["effects.pale_eagle_marked","effects.pale_soul_eagle_offbalance","effects.burning","effects.on_fire","effects.pale_burning"])
+    foreach (id in ["effects.pale_eagle_marked","effects.pale_soul_eagle_offbalance","effects.elem_burning","effects.burning","effects.on_fire","effects.pale_burning"])
         if (a.getSkills().hasSkill(id)) return true;
-    return a.isPlacedOnMap() && a.getTile().Properties.Effect != null && a.getTile().Properties.Effect.Type == "fire";
+    if (!a.isPlacedOnMap() || this.Flight.isAirborne(a) || a.getCurrentProperties().IsImmuneToFire) return false;
+    local fx=a.getTile().Properties.Effect;
+    if (fx==null || ::Elemental.enabled() && ::Elemental.sheet(a).Immune[2]) return false;
+    return fx.Type=="fire" || fx.Type=="pale_coldfire" && this.coldfireCanBurn(a);
 };
 S.fhApplyStatus <- function( a, id, turns = 1 )
 {
@@ -114,6 +129,7 @@ S.Mod.hook("scripts/skills/skill", function(q)
     q.getFatigueCost = @(__original) function()
     {
         local n = __original();
+        if (n>0 && this.m.Container!=null && this.getContainer().hasSkill("trait.pale_soul_37")) n=::Math.round(n*0.85).tointeger();
         if (n <= 0 || this.m.Container == null || !this.isAttack() || this.getID() == "actives.pale_mounted_charge") return n;
         local s = S.soulStride(this.getContainer().getActor());
         return s != null && s.stride() > 0 ? ::Math.round(n * 0.8).tointeger() : n;
@@ -141,6 +157,8 @@ S.Mod.hook("scripts/skills/skill_container", function(q)
         {
             a.m.FH_LastMark = -10;
             a.m.FH_LastScimitar = -10;
+            if (!a.isPlayerControlled() && S.isActive() && !a.getFlags().has("FH_EntrySoul"))
+                a.getFlags().set("FH_EntrySoul",S.soulSpeciesOfActor(a));
         }
         return __original();
     };

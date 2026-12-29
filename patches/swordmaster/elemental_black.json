@@ -1,0 +1,8 @@
+{
+  "source": "mod_剑宗首徒起源2.0 (重铸专用).zip",
+  "member": "scripts/skills/actives/sb_blackbomb_skill.nut",
+  "before": "092cb3c4ffaef08a0f7e686e5e9fdf4f8baaabf2ac4d205d143ec51bb5ace6e7",
+  "after": "f59ed9a24c3d71e2a91406a5be9c23547c06b375f83836c6f1220540886a2188",
+  "old": "\t\t\t\t\t\t\tif (tg.getHitpoints() <= dmg)\r\n\t\t\t\t\t\t\t{\r\n\t\t\t\t\t\t\t\ttss.add(this.new(\"scripts/skills/effects/ai_stun_effect\"));\r\n\t\t\t\t\t\t\t\ttss.add(this.new(\"scripts/skills/effects/ai_mortalwound_effect\"));\r\n\t\t\t\t\t\t\t}\r\n\t\t\t\t\t\t\ttg.setHitpoints(this.Math.max(tg.getHitpoints() - dmg, 1));",
+  "new": "                            if (::Elemental.enabled())\r\n                                ::Elemental.nonlethalSpell(tg,_data.User,_data.Skill,1,dmg);\r\n                            else\r\n                            {\r\n\t\t\t\t\t\t\tif (tg.getHitpoints() <= dmg)\r\n\t\t\t\t\t\t\t{\r\n\t\t\t\t\t\t\t\ttss.add(this.new(\"scripts/skills/effects/ai_stun_effect\"));\r\n\t\t\t\t\t\t\t\ttss.add(this.new(\"scripts/skills/effects/ai_mortalwound_effect\"));\r\n\t\t\t\t\t\t\t}\r\n\t\t\t\t\t\t\ttg.setHitpoints(this.Math.max(tg.getHitpoints() - dmg, 1));\r\n                            }"
+}

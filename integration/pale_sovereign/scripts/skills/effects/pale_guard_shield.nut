@@ -12,6 +12,7 @@ this.pale_guard_shield <- ::inherit("scripts/skills/skill", {
 
     function onBeforeDamageReceived( _attacker, _skill, _hit, _properties )
     {
+        if ("FHNoGuard" in _hit || ::PaleSovereign.Flight.InLiveDamageReceivedDepth<=0) return;
         if (_skill == null || !_skill.isAttack() || (_hit.DamageRegular <= 0 && _hit.DamageArmor <= 0))
             return;
         _properties.DamageReceivedTotalMult = 0.0;

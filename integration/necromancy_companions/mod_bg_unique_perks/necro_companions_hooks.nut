@@ -20,6 +20,9 @@ if (::BGP.HasAC)
 			p.onCombatFinished <- function()
 			{
 				local down = this.m.BGP_GuardDown;
+                if ("PaleSovereign" in ::getroottable() && "FH" in ::PaleSovereign && "saveFrontierPet" in ::PaleSovereign.FH
+                    && ::BGP.NecroPet.isOwnType(this.m.Type) && !::MSU.isNull(this.m.Entity))
+                    ::PaleSovereign.FH.saveFrontierPet(this,this.m.Entity);
 				fin.call(this);
 				if (down)
 				{

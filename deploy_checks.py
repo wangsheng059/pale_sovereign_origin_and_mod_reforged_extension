@@ -118,12 +118,19 @@ def impact(path: str) -> tuple[str, set[str]] | None:
         return "Black Pyramid shared", {"g3", "g10"}
     if p in {"pale_sovereign/events.nut", "pale_sovereign/ledger_ui.nut"}:
         return "camp events", {"g2", "g7", "g15", "g18"}
+    if p.startswith(("pale_sovereign/elemental/", "pale_sovereign/bbfusion/", "mod_maxi_tooltips/",
+                     "scripts/!mods_preload/bbfusion_", "scripts/!mods_preload/mod_elemental_")):
+        return "resistance and gear", {"g3", "g11", "g14", "g15", "g17", "g21"}
+    if p.startswith(("pale_sovereign/frontier_", "pale_sovereign/faction_", "pale_sovereign/north_expansion/",
+                     "scripts/!mods_preload/mod_north_expansion", "pale_sovereign/mount_modules/mammoth",
+                     "mod_hsc/frontier_", "scripts/events/events/hsc_front_")):
+        return "frontier", {"g9", "g12", "g15", "g16", "g17", "g19", "g20", "g21"}
+    if p.startswith(("gfx/fh_", "brushes/fh_", "gfx/skills/fh_", "gfx/ui/perks/fh_", "ui/mods/fh_")):
+        return "frontier art", {"g7", "g11", "g15", "g19", "g20", "g21"}
     if p.startswith("scripts/entity/tactical/") and p.endswith((".nut", ".cnut")):
         return "unit scripts", {"g9"}
     if p.startswith(("pale_sovereign/mounts_ai", "pale_sovereign/flight_ai", "mod_bg_unique_perks/autopilot/",
                      "autopilot/", "scripts/ai/autopilot_", "scripts/ai/tactical/")):
-        if "planb" in p or "plan_b" in p:
-            return "Plan B", {"g1a", "g1b", "g3", "g4", "g6", "g11", "g12", "g13"}
         return "AI", {"g1a", "g1b", "g3", "g4", "g6", "g11", "g12", "g17"}
     if p.startswith(("pale_sovereign/classes/pale_flight_event.", "scripts/events/events/pale_evt_", "gfx/ui/events/evt_flight_")):
         return "events", {"g2", "g4", "g15"}
@@ -179,7 +186,7 @@ def auto_groups(data: Path, current: dict, desired: dict, bundles: set[str], rel
                 counts["shared or unknown"] += 1
             else:
                 label, groups = rule
-                if label in {"unit scripts", "campaign", "Davkul shared", "Black Pyramid shared"}:
+                if label in {"unit scripts", "campaign", "Davkul shared", "Black Pyramid shared", "frontier", "resistance and gear"}:
                     broad = True
                 counts[label] += 1
                 selected.update(groups)

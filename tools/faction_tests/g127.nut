@@ -15,8 +15,7 @@ mod.queue([">mod_msu",">mod_reforged",">mod_pale_sovereign",">mod_conquest",">mo
             local d0=F.D.Day;
             T.caseRun(1270,"test_1270_day100_budgets",function(c)
             {
-                c.eq(F.fieldTarget(49),0,"no early supplements");
-                c.eq(F.fieldTarget(100),126,"day 100 population");
+                c.ok(!("fieldTarget" in F),"no density-driven spawn target");
                 foreach (category in ["camp","contract","roamer"]) foreach (value in [180,300,450,600,800,950,1200])
                 {
                     local old=value*(category=="contract"?1.225:1.30);
@@ -85,7 +84,7 @@ mod.queue([">mod_msu",">mod_reforged",">mod_pale_sovereign",">mod_conquest",">mo
                     foreach (key in def[1]) if (key in ::Const.World.Spawn) list+=key+",";
                     T.logPair("field_source",{fac=def[0],lists=list!=""?list:"none",brush=::doesBrushExist(def[3])?1:0});
                 }
-                local created=0,seen={};
+                local initial=F.countWorldParties(),created=0,seen={};
                 for (local tick=0;tick<39;++tick) F.fieldWatch(100+tick/4,(tick%4)*6+2);
                 foreach (fac in ::World.FactionManager.getFactions())
                 {
@@ -104,7 +103,7 @@ mod.queue([">mod_msu",">mod_reforged",">mod_pale_sovereign",">mod_conquest",">mo
                     if (made) T.logPair("field_faction",{kind=fac.getType(),made=made});
                 }
                 T.logPair("field_count",{added=created,active=seen.len()});
-                c.ok(created>=42 && created<=92 && seen.len()<=126,"bounded supplements");
+                c.eq(F.countWorldParties(),initial,"observation never creates or culls a party");
                 F.D.Day=d0;
                 ::World.getTime=get;
             });

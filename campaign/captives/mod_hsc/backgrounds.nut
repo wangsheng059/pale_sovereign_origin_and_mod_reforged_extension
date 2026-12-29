@@ -297,6 +297,10 @@
 // 优先使用敌人自带的背景（某些 mod 会给敌人加背景），否则按单位类型推断
 ::HumanSlaveCapture.resolveBackground <- function( _actor )
 {
+    local scripts={rr_barbarian_ironbreaker="fh_ironbreaker_background",barbarian_firstborn="fh_firstborn_background",
+        wildman_skald="wildman_skald_background",barbarian_wolf_marauder="barbarian_background",
+        barbarian_frost_eagle_rider="barbarian_background",rr_barbarian_axe_hurler="barbarian_background"};
+    if (_actor!=null && _actor.ClassName in scripts) return scripts[_actor.ClassName];
 	local bg = null;
 
 	try { bg = _actor.getBackground(); } catch (e) { bg = null; }

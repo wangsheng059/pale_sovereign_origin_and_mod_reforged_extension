@@ -22,15 +22,6 @@ mod.hook("scripts/states/world_state", function(q)
     q.saveCampaign = @(__original) function(...) {};
 });
 
-mod.hook("scripts/ui/screens/tactical/tactical_screen", function(q)
-{
-    q.onCavTestPlanBHudResult <- function( _report )
-    {
-        if ("CavTest" in ::getroottable())
-            ::CavTest.LastPlanBHudReport <- _report;
-    };
-});
-
 mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforged", ">mod_pale_sovereign"], function()
 {
     ::include("cavalry_tests/common");
@@ -1442,147 +1433,16 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
     // -------------------------------------------------------------------------
     // #118: Plan B §7.6 Non-`flight1` Old-Engine Fallback & Live CoherentUI HUD Banner ("有单位在空中，暂用基础自动战斗")
     // -------------------------------------------------------------------------
-    local function test_118_planb_non_flight1_fallback_and_hud_banner( _ts, _arena, _next )
+    local function test_118_local_flight_control( _ts, _arena, _next )
     {
-        local c = T.newChecker();
-        local hasPlanB = ("BGP" in ::getroottable()) && ("Autopilot" in ::BGP) && ("Frontline" in ::BGP.Autopilot);
-        c.eq(hasPlanB, true, "BGP.Autopilot.Frontline loaded");
-        if (!hasPlanB)
+        T.caseRun(118, "local_flight_control", function(c)
         {
-            T.finishCase(118, "test_118_planb_non_flight1_fallback_and_hud_banner", c);
-            _next();
-            return;
-        }
-
-        local PF = ::BGP.Autopilot.Frontline;
-        local tscr = _ts.m.TacticalScreen;
-        local tsb = ::Tactical.TurnSequenceBar;
-        local savedOnline = PF.Rollout.ServerOnline;
-        local savedHasFl1A = ("HasFlight1" in PF.PlanB) ? PF.PlanB.HasFlight1 : false;
-        local savedHasFl1B = ("HasFlight1" in PF.Rollout) ? PF.Rollout.HasFlight1 : false;
-        local savedHudVis = PF.Hud.Visible;
-        local savedIsOnAI = ("IsOnAI" in tsb.m) ? tsb.m.IsOnAI : false;
-
-        local ox = _arena.X + 2, oy = _arena.Y + 2;
-        local walkerBro = T.spawnUnit("scripts/entity/tactical/player", ::Const.Faction.Player, ox, oy, false);
-        try { walkerBro.setStartValuesEx(["sellsword_background"], false); } catch (eBg) {}
-        T.equipLoadout(walkerBro, "scripts/items/weapons/arming_sword", "scripts/items/shields/heater_shield", "scripts/items/armor/mail_hauberk", "scripts/items/helmets/nasal_helmet");
-        walkerBro.setActionPoints(9);
-        walkerBro.setFatigue(0);
-        walkerBro.enableAIControl();
-        walkerBro.getAIAgent().onTurnStarted();
-
-        local flyingBro = T.spawnUnit("scripts/entity/tactical/player", ::Const.Faction.Player, ox, oy + 2, false);
-        try { flyingBro.setStartValuesEx(["sellsword_background"], false); } catch (eBg2) {}
-        T.equipLoadout(flyingBro, "scripts/items/weapons/arming_sword", null, "scripts/items/armor/linen_tunic", null);
-        T.setExactArmorWeight(flyingBro, 10);
-        M.attach(flyingBro, M.newRecord("test_fly_medium", { SkipTraits = true, Source = "test" }));
-        F.grantFlightSkills(flyingBro);
-        F.landActor(flyingBro, "reset", null, 0);
-        flyingBro.setActionPoints(9);
-        flyingBro.enableAIControl();
-        flyingBro.getAIAgent().onTurnStarted();
-
-        local airEnemy = spawnSoloPlaceholder("pale_test_flyer_medium", ::Const.Faction.Enemy, ox + 3, oy, true);
-        local grdEnemy = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Enemy, ox + 2, oy + 1, false);
-        T.equipLoadout(grdEnemy, "scripts/items/weapons/arming_sword", null, "scripts/items/armor/mail_shirt", null);
-        T.ensureVisible(walkerBro, airEnemy.getTile());
-        T.ensureVisible(walkerBro, grdEnemy.getTile());
-
-        // 1. Old server online WITHOUT `flight1` capability while `airEnemy` is Airborne:
-        tscr.bgpRolloutSetStatus({ online = true, audit_4table = false, wide_budget = false, cap_flight1 = false, caps_csv = "" });
-        PF.resetState();
-        c.eq(PF.Rollout.ServerOnline, true, "simulated old engine sets ServerOnline == true");
-        c.eq(PF.PlanB.HasFlight1, false, "simulated old engine sets PlanB.HasFlight1 == false");
-        c.eq(F.anyAirborne(), true, "airEnemy is currently Airborne on field");
-        c.eq(PF.isAirborneFallbackActive(), true, "isAirborneFallbackActive() == true when HasFlight1 == false & anyAirborne()");
-        c.eq(PF.shouldQueryPlanB(walkerBro, walkerBro.getAIAgent()), null, "shouldQueryPlanB returns null during non-flight1 airborne fallback");
-
-        // Drive Autopilot HUD visible with flightFallback = true and probe live CoherentUI DOM!
-        tsb.m.IsOnAI = true;
-        PF.Hud.Visible = false;
-        PF.Hud.LastTurnKey = "";
-        _ts.onUpdate();
-        T.LastPlanBHudReport <- null;
-        tscr.m.JSHandle.asyncCall("cavTestProbePlanBHud", { phase = "fallback_active" });
-
-        local function waitHudReport( _cb )
-        {
-            local tries = 0;
-            local poll = null;
-            poll = function( _tag )
-            {
-                if (T.LastPlanBHudReport != null || tries >= 40)
-                {
-                    _cb(T.LastPlanBHudReport);
-                    return;
-                }
-                tries += 1;
-                ::Time.scheduleEvent(::TimeUnit.Real, 35, poll, null);
-            };
-            ::Time.scheduleEvent(::TimeUnit.Real, 35, poll, null);
-        }
-
-        waitHudReport(function(rep1)
-        {
-            c.ok(rep1 != null && rep1.visible == true, "Autopilot Plan B HUD DOM rendered visible during fallback");
-            c.ok(rep1 != null && rep1.hasFallbackText == true,
-                "HUD displays '有单位在空中，暂用基础自动战斗' while non-flight1 fallback is active");
-
-            // 2. Land ALL airborne units -> fallback clears immediately and Plan B queries resume!
-            F.landActor(airEnemy, "active", null, 2);
-            c.eq(F.anyAirborne(), false, "all units on field are now Grounded");
-            c.eq(PF.isAirborneFallbackActive(), false, "isAirborneFallbackActive() clears immediately once all units land");
-            PF.resetState();
-            local qAfterLand = PF.shouldQueryPlanB(walkerBro, walkerBro.getAIAgent());
-            c.ok(qAfterLand == "macro" || qAfterLand == "atomic",
-                "shouldQueryPlanB resumes returning macro/atomic immediately after all flyers land (got " + qAfterLand + ")");
-
-            PF.Hud.LastTurnKey = "";
-            tscr.m.JSHandle.asyncCall("bgpHudJson", "{\"hudMethod\":\"bgpHudTurn\",\"round\":2,\"online\":true,\"flightFallback\":false,\"speed\":1.0,\"activeId\":" + walkerBro.getID() + ",\"aname\":\"Test\",\"side\":0,\"ap\":9,\"zoc\":1,\"pCalls\":1,\"pOverrides\":0,\"pFallbacks\":0,\"pAlive\":2,\"pMax\":2,\"eAlive\":2,\"eMax\":2,\"pHp\":200,\"pHpMax\":200,\"pArm\":200,\"pArmMax\":200,\"eHp\":200,\"eHpMax\":200,\"eArm\":100,\"eArmMax\":100}");
-            T.LastPlanBHudReport = null;
-            tscr.m.JSHandle.asyncCall("cavTestProbePlanBHud", { phase = "all_landed" });
-
-            waitHudReport(function(rep2)
-            {
-                c.ok(rep2 != null && rep2.hasFallbackText == false,
-                    "HUD clears '有单位在空中，暂用基础自动战斗' immediately once all units land");
-
-                // 3. Upgrade server status to `flight1` capability and re-launch `airEnemy` aloft -> walker queries Plan B, flying rider stays on heuristic AI!
-                tscr.bgpRolloutSetStatus({ online = true, audit_4table = false, wide_budget = false, cap_flight1 = true, caps_csv = "flight1" });
-                F.enterAirborne(airEnemy, { Instant = true, IsTakeOff = false, CooldownTurns = 0, Reason = "test" });
-                F.enterAirborne(flyingBro, { Instant = true, IsTakeOff = false, CooldownTurns = 0, Reason = "test" });
-                c.eq(PF.PlanB.HasFlight1, true, "flight1 capability parsed into PlanB.HasFlight1");
-                c.eq(PF.isAirborneFallbackActive(), false, "isAirborneFallbackActive() == false when server advertises flight1");
-                PF.resetState();
-                local qFlight1Walker = PF.shouldQueryPlanB(walkerBro, walkerBro.getAIAgent());
-                c.ok(qFlight1Walker == "macro" || qFlight1Walker == "atomic",
-                    "walker brother queries Plan B normally while flyers are aloft when server advertises flight1 (got " + qFlight1Walker + ")");
-                c.eq(PF.shouldQueryPlanB(flyingBro, flyingBro.getAIAgent()), null,
-                    "mounted flying brother always returns shouldQueryPlanB == null (uses heuristic flight AI per §7.6)");
-
-                // Clean up and restore Autopilot HUD & Rollout state!
-                try { walkerBro.cancelAIControl(); } catch (eC1) {}
-                try { flyingBro.cancelAIControl(); } catch (eC2) {}
-                try { M.detach(flyingBro); } catch (eD) {}
-                T.despawnUnit(walkerBro);
-                T.despawnUnit(flyingBro);
-                T.despawnUnit(airEnemy);
-                T.despawnUnit(grdEnemy);
-
-                tsb.m.IsOnAI = savedIsOnAI;
-                PF.Rollout.ServerOnline = savedOnline;
-                PF.PlanB.HasFlight1 = savedHasFl1A;
-                PF.Rollout.HasFlight1 = savedHasFl1B;
-                PF.Hud.Visible = savedHudVis;
-                PF.Hud.LastTurnKey = "";
-                PF.resetState();
-                tscr.m.JSHandle.asyncCall("bgpHudJson", "{\"hudMethod\":\"bgpHudAutopilotState\",\"visible\":false,\"reset\":true}");
-
-                T.finishCase(118, "test_118_planb_non_flight1_fallback_and_hud_banner", c);
-                _next();
-            });
+            local front = ::BGP.Autopilot.Frontline;
+            c.ok("evaluateMicroRollout" in front && "frontlineOnExecute" in front, "local evaluator and executor loaded");
+            c.ok(!("shouldQueryPlanB" in front) && !("PlanB" in front) && !("Hud" in front), "offline without network or HUD");
+            c.ok(!("ServerOnline" in front.Rollout) && front.Rollout.Gamma == 0.52, "local continuation needs no external state");
         });
+        _next();
     }
 
     local function testFlightChoices( arena, next )
@@ -2184,12 +2044,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             AI.closeCache();
             c.ok(picked != null && picked.TargetID == b.getID() && F.AI.canFlyerThreatenTile(b, u.getTile()), "ignore spent bait for a live dive");
             c.ok(decoy != null && use != null && use.Score > decoy.Score, "live dive wins equal hit odds");
-            local pf = ::BGP.Autopilot.Frontline;
-            local state = pf.battleState(), prev = "PlanBAtomicCmd" in state ? state.PlanBAtomicCmd : null;
-            state.PlanBAtomicCmd <- { ActorID = u.getID(), Round = ::Time.getRound() };
-            local excluded = !AI.PlanA.controls(u);
-            state.PlanBAtomicCmd = prev;
-            c.ok(excluded && AI.PlanA.controls(u), "no interference with an atomic Plan B command");
+            c.ok(AI.PlanA.controls(u), "local controller owns the on-foot response");
         });
         sweepArenaUnits();
         T.caseRun(192, "plan_a_bone_breath_empty_center", function(c)
@@ -2318,7 +2173,6 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 {
                     fl.m.Mode = "unbag_net";
                     fl.m.WeaponToEquip = plan.Net;
-                    fl.m.PlanBBagStep2 = null;
                     fl.onExecute(u);
                     local pick = pf.findBestNetTarget(u, info), thrown = u.getSkills().getSkillByID("actives.throw_net");
                     local safe = false;
@@ -2728,7 +2582,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                     function(next) { test_115_tamed_flying_pets_and_undead_flying_coffin_pets_ai(arena, next); },
                     function(next) { test_116_ground_antiair_pass_under_no_stall_and_net_fire_priority(arena, next); },
                     function(next) { testFlightChoices(arena, next); },
-                    function(next) { test_118_planb_non_flight1_fallback_and_hud_banner(_ts, arena, next); },
+                    function(next) { test_118_local_flight_control(_ts, arena, next); },
                     function(next) { restoreAILight(); test_117_placeholder_squad_mirror_battles_zero_deadlock(arena, next); }
                 ], function()
                 {

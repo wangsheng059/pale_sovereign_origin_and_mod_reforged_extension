@@ -85,6 +85,12 @@ define("wyvern_old_scales","wyvern","老龙鳞",0,"坐骑受到的物理伤害 �
 define("wyvern_boiler_gland","wyvern","沸毒腺",0,"「喷吐毒液 / 冥焰龙息」坐骑疲劳消耗 −3、伤害 +5%",0,{Breath=-3},"冥焰核");
 define("wyvern_savage","wyvern","凶龙性",1,"实体质量 +11、俯冲武器对护甲伤害 +8%。滞空费 +1，骑手决心 <60 时主动值 −4",0,{Mass=11,Hover=1});
 define("wyvern_slothful","wyvern","懒散",2,"主动值 −6、起飞坐骑疲劳消耗 +3",1,{Ini=-6,Lift=3});
+define("siege_tusks","mammoth","碎城巨牙",0,"冲撞护甲伤害 +15%，巨牙横扫破盾 +5",0,{});
+define("winter_fleece","mammoth","雪原厚绒",0,"冰霜抗性 +15%，雪原移动坐骑疲劳 −2",0,{IceRes=15});
+define("massive_frame","mammoth","千钧骨架",1,"实体质量 +20，主动值 −5",0,{Mass=20,Ini=-5});
+define("battle_tried","mammoth","久经战阵",1,"坐骑疲劳恢复 +2，最大耐久 −5%",0,{Rec=2,Dur=-5});
+define("old_knee","mammoth","老伤巨膝",2,"非雪地移动坐骑疲劳 +2",1,{});
+define("worn_tusks","mammoth","磨损象牙",2,"巨牙横扫护甲伤害 −15%",1,{});
 define("acq_veteran","acquired","老战骑",0,"坐骑最大耐久 +5%、骑手决心 +3、遭钩拉/击退稳住少损 1 点耐久",0,{Dur=5,Resolve=3,PullLoss=-1});
 define("acq_iron_band","acquired","铁箍骨",1,"坐骑最大耐久 −4%、实体质量 +5、遭钩拉/击退稳住少损 1 点耐久",0,{Dur=-4,Mass=5,PullLoss=-1});
 
@@ -102,6 +108,7 @@ exclude("fly_broad_wings",["fly_brittle_wings","fly_heavy_wings","gryphon_heavy_
 exclude("wolf_pack_bond",["wolf_loner"]);
 exclude("spider_sticky_silk",["spider_dry_gland"]);
 exclude("bat_silent_wings",["bat_day_blind"]);
+exclude("siege_tusks",["worn_tusks"]);
 exclude("acq_veteran",["living_skittish"]);
 T.FireWard <- { nightmare=true, hellfire_destrier=true, hellhound=true, ash_vulture=true };
 T.Flying <- {giant_bat=true,vulture=true,raptor=true,pegasus=true,gryphon=true,wyvern=true};
@@ -390,7 +397,7 @@ T.appendTooltip <- function(rec,ret)
 {
     if (!M.isKnown(rec)) return;
     foreach (row in this.rows(rec))
-        ret.push({ id=505, type="text",icon="ui/icons/special.png",text="[color="+row.color+"]【"+row.name+"】[/color]"+row.text });
+        ret.push({ id=505, type="text",icon=this.Registry[row.key].Pool=="mammoth"?"skills/fh_"+row.key+".png":"ui/icons/special.png",text="[color="+row.color+"]【"+row.name+"】[/color]"+row.text });
     if ("Victories" in rec && rec.Source!="enemy" && rec.Source!="raised_temp" && rec.Source!="spectral_recondense")
         ret.push({ id=506,type="text",icon="ui/icons/kills.png",text=this.history(rec) });
 };

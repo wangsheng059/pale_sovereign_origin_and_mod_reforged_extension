@@ -26,7 +26,8 @@ M.getChargeAttack <- function( _actor )
     if (skill != null)
     {
         local attack = this.describeAttack(skill, _actor);
-        if (attack.Slot == "main" && attack.Melee)
+        local offhand=_actor.getItems().getItemAtSlot(::Const.ItemSlot.Offhand);
+        if (attack.Slot == "main" && attack.Melee && (offhand==null || !offhand.isItemType(::Const.Items.ItemType.Weapon)))
             return skill;
     }
     // Dual-wielding (including Huge 2H+2H or 2H+1H) can cause getAttackOfOpportunity() to return an
@@ -92,7 +93,7 @@ M.canChargeInto <- function( _actor, _family, _from, _to )
     if (!_to.IsEmpty || ::Math.abs(_to.Level - _from.Level) > 1 || _actor.isPlayerControlled() && !_to.IsVisibleForPlayer)
         return false;
     local charge = _family.Charge, terrain = ::Const.Tactical.TerrainType;
-    return _to.Type in this.ChargeTerrain || _to.Type == terrain.Forest && charge.Forest || _to.Type == terrain.Swamp && charge.Swamp;
+    return _family.ID=="mammoth" && _to.Type!=terrain.Impassable && _to.Type!=terrain.DeepWater && this.mammothSnow(_to) || _to.Type in this.ChargeTerrain || _to.Type == terrain.Forest && charge.Forest || _to.Type == terrain.Swamp && charge.Swamp;
 };
 
 // 从 _origin 出发走一条线。_turnAt 为第几步（从 0 起）改用 _newDir，-1 表示不转
@@ -136,7 +137,7 @@ M.planCharge <- function( _actor, _targetTile, _origin = null )
     if (state == null || state.Family.Charge == null || !_targetTile.IsOccupiedByActor)
         return plans;
     local target = _targetTile.getEntity(), attack = this.getChargeAttack(_actor);
-    if (!target.isAlive() || !target.isAttackable() || target.isAlliedWith(_actor) || attack == null)
+    if (!target.isAlive() || !target.isAttackable() || target.isAlliedWith(_actor) || attack == null || state.Family.ID=="mammoth" && S.Flight.isAirborne(target))
         return plans;
     local origin = _origin == null ? _actor.getTile() : _origin;
     local family = state.Family, charge = family.Charge, range = this.chargeRange(state), allies = _actor.getAlliedFactions();
@@ -238,6 +239,7 @@ M.ramInput <- function( _actor, _state, _distance, _turned, _startled, _pincerTi
         local moved = this.Battle != null && this.Battle.Charge != null && this.Battle.Charge.Rider.getID() == _actor.getID();
         bonus *= 1.0 + 0.1 * ::Math.min(2, (soul.m.StrideSteps + (moved ? 0 : _distance)) / 2);
     }
+    if ("FH" in S && "tuskPauldrons" in S.FH && S.FH.tuskPauldrons(_actor)) bonus*=1.10;
     local saddle = this.getArmorDef(_state), load = this.getLoadWeight(_actor);
     return this.collisionTarget({
         ChargeMode = S.Flight.isAirborne(_actor) ? "air" : "ground",
@@ -245,7 +247,7 @@ M.ramInput <- function( _actor, _state, _distance, _turned, _startled, _pincerTi
         RideImpact = (_actor.getSkills().hasSkill("trait.pale_skel_tight_rein")?5:0)
             + (_actor.getSkills().hasSkill("trait.pale_sb_knight_old_steed")?6:0),
         SoulImpact = bonus, MountID = _state.Mount.ID, AttackerMass = this.getEntityMass(_actor,load),
-        Range = this.chargeRange(_state, _actor), SaddleWeight = saddle != null ? this.ArmorClasses[saddle.Class].MountFatPenalty : 0,
+        Range = this.chargeRange(_state, _actor), SaddleWeight = saddle != null ? this.saddlePenalty(saddle) : 0,
         Family = _state.Mount.Family, Tier = _state.Mount.Tier, Distance = _distance, WheelBonus = this.hasWheelBonus(_state),
         Turned = _turned, Startled = _startled, Hooves = this.hasPerk(_actor, "Hooves"), Weight = load, IsHeavy = !this.isLight(_actor), Braced = false,
         ExtraRam = _state.Mount.ExtraRam, Initiative = init, MountFatigue = mountFat, PincerTier = _pincerTier
@@ -730,6 +732,9 @@ M.ramCharge <- function( _charge )
         local pDesc = _charge.Ram.PincerTier > 0 ? ("，" + this.PincerRules[_charge.Ram.PincerTier].Label + " +" + (_charge.Ram.PincerTier == 2 ? "50%" : "25%")) : "";
         this.log(rider, "冲撞" + ::Const.UI.getColorizedEntityName(target) + "，造成 [b]" + _charge.Ram.Total + "[/b] 点冲击（距离 " + _charge.Ram.Distance + "、坐骑 " + _charge.Ram.Tier + "、质量 " + _charge.Ram.Weight + "、冲速 " + _charge.Ram.Speed + (_charge.Ram.MassModPct >= 0 ? "" : "，" + this.collisionText(_charge.Ram.MassModPct)) + pDesc + "）");
         local hit = this.makeHit(_charge.Ram.Total, 0.2);
+        hit.FH_Ram <- true;
+        hit.FH_HolyRam <- (_charge.State.Mount.ID=="unicorn" && !this.isDiveCharge(_charge)) ||
+            (_charge.State.Mount.ID=="sanctum_gryphon" && this.isDiveCharge(_charge));
         this.Traits.impact(_charge,hit);
         hit.Injuries = ::Const.Injury.BluntBody;
         hit.InjuryThresholdMult = 1.0;
@@ -807,7 +812,10 @@ M.applyChargeEffects <- function( _charge )
             skills.add(bleed);
         }
         if (!groundFlyer && rules.Push > 0)
-            push = this.planChargePush(_charge, rules.Push);
+        {
+            if (state.Family.ID=="mammoth") S.FH.mammothPush(rider,target,_charge.Skill,_charge);
+            else push = this.planChargePush(_charge, rules.Push);
+        }
     }
     // 践踏：附伤，不是第二次武器命中
     if (alive() && this.hasPerk(rider, "Trample") && _charge.Plan.Distance >= rules.TrampleMin)
@@ -963,6 +971,11 @@ M.endCharge <- function( _charge )
 {
     if (this.Battle.Charge != _charge)
         return;
+    if ("FH_Moving" in _charge && _charge.FH_Moving && ::Tactical.getNavigator().IsTravelling)
+    {
+        this.scheduleCharge(_charge, this.ChargeDelay.Finish, "endCharge");
+        return;
+    }
     _charge.Phase = "end";
     local rider = _charge.Rider, target = _charge.Target;
     // If the charge was aborted/repelled or ram-killed before the weapon swing occurred,

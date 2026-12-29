@@ -1,0 +1,11 @@
+{
+  "generator": "imagegen",
+  "prompt": "High quality original medieval fantasy video game narrative illustrations, exactly TWO separate cinematic landscape paintings on one canvas. Overall aspect ratio 5:4. Stack TWO horizontal full-width 5:2 strips edge to edge, equal height, straight borderless clean division at exactly halfway. No white margins. Each scene entirely self-contained with heroes and key action along its own horizontal centerline, tiny expendable sky and ground at top and bottom. Old northern European oil paintings on rough canvas with bold dark brush contours, visibly worked heaps of paint, warm ochre lights against desaturated cold midtones and sooty browns. Strong readable silhouettes at small size, natural faces, accurate hands, human proportions and realistic props. Low fantasy, 12th century arms. Both eyes visible on foreground speakers, including most of the character's own left eye. No lettering or other symbols, no caption, no UI. UPPER PANEL: illicit nighttime trading under truce outside a spiked orc fortress with CLOSED gate. A watchful baggy-eyed green tusked orc smith holding a stack of rectangular black iron ingots offers a craggy iron block to a hooded mercenary servant carrying heavy bundles of mammoth bones. Light from a tiny lantern, moon in mist, wary expressions and secrecy. LOWER PANEL: a grinning small green goblin scout with pointed ears and a quiver on his back crouches by two human mercenaries in rough mail and points out a trail over the rocky ridgeline towards a winding column of huge armed helmeted orcs, jagged cleavers and tribal banners filing along a valley road toward enemy ground, distant crags and pine trees picked out by bright morning mist. No civilian town or open fortress.",
+  "original": "exec-e6cc753f-e0e5-4eae-97b0-63c7fcda4d3e.png",
+  "sha256": "857e5e45054ca84c1a362fc3a1ed2ed3043a5e25d00b029037954a035f54df95",
+  "size": [
+    1402,
+    1122
+  ],
+  "mode": "RGB"
+}

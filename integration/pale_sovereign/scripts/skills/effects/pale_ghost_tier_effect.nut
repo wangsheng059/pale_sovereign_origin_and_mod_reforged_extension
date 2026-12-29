@@ -29,7 +29,7 @@ this.pale_ghost_tier_effect <- ::inherit("scripts/skills/effects/pale_tier_passi
         local actor = this.getContainer().getActor();
         if (actor == null || ::MSU.isNull(actor) || _target == null || ::MSU.isNull(_target) || !_target.isAlive() || _target.isDying())
             return;
-        ::PaleSovereign.directDamage(actor, this, _target, 12);
+        { if (::Elemental.enabled()) ::Elemental.deal(_target,actor,this,7,12,"echo",0,false); else ::PaleSovereign.directDamage(actor, this, _target, 12); }
     }
 
     // Spread Reforged Grieving Malaise to shaken/below enemies within 3 tiles.
@@ -77,7 +77,7 @@ this.pale_ghost_tier_effect <- ::inherit("scripts/skills/effects/pale_tier_passi
         local m = _targetEntity.getMoraleState();
         local shaken = m != ::Const.MoraleState.Ignore && m < ::Const.MoraleState.Steady;
         if (unacted || shaken)
-            ::PaleSovereign.directDamage(actor, this, _targetEntity, 6);
+            { if (::Elemental.enabled()) ::Elemental.deal(_targetEntity,actor,this,3,6,"direct",0,true); else ::PaleSovereign.directDamage(actor, this, _targetEntity, 6); }
     }
 
     function onTargetKilled( _targetEntity, _skill )

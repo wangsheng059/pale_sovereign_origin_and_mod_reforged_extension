@@ -1,0 +1,11 @@
+{
+  "generator": "imagegen",
+  "prompt": "Transparent equipment sprite sheet for a medieval tactical RPG in a grounded hand-painted style like Battle Brothers. Clean ink lines and smooth painted shadows with a warm upper left key light. Gritty real hand-forged metal and weathered leather, restrained larger shapes, dark outline, easy to recognize at 70 pixels. Flat front-on inventory sprites, natural color, consistent length, completely separated without overlapping. No people, no hands, no type, glyphs, frames, grid or text. No backplate, shadow or ground. Real transparent alpha. One square 3 by 3 grid atlas of the Blackstone Emperor's funeral armor. EXACTLY THREE COLUMNS THREE ROWS. Transparent gutter of 12% on all sides of each item. Soot-black ancient Roman imperial armor, ornate weathered brass laurel and eagle motifs, one dark amethyst gem, dark plum trailing straps. Top row: ONE Roman curved rectangular tall tower shield with gold rune carvings and pointed tip, facing upper RIGHT ↗, inner left edge visible; SECOND a headless armless front-facing black imperial segmented cuirass and golden scale pauldrons with a purple half-cape, cropped at waist; THIRD an empty imperial golden open crown-helmet with ornate black cheek guards and golden laurels, empty space where the face would be. Middle row: the same three objects with evident major battle damage; split shield, slashed and punctured chestplate, broken half crown. Bottom row: same three objects each lying flat broken discarded on the ground at a slight three-quarter overhead angle, no visible ground. No character, no mannequin, no face or shoulders beneath the equipment. Objects only on transparent alpha.",
+  "original": "exec-64c3922a-ecca-4bdb-bfc7-e03094576669.png",
+  "sha256": "559ab9340cfe1fb1974a66106a75573201bebbe92dec4787dec735ac5cfd8adc",
+  "size": [
+    1254,
+    1254
+  ],
+  "mode": "RGBA"
+}

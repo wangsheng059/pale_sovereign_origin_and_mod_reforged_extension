@@ -99,8 +99,11 @@ this.pale_crusader_cleanse_ally_skill <- ::inherit("scripts/skills/skill", {
         if (target == null || ::MSU.isNull(target) || !target.isAlive())
             return false;
         this.m.CooldownLeft = 3;
+        local beforeCleanse=::Elemental.cleanCount(_user)+::Elemental.cleanCount(target);
         this.purifyOne(_user);
         this.purifyOne(target);
+        if (beforeCleanse>::Elemental.cleanCount(_user)+::Elemental.cleanCount(target))
+            ::Elemental.support(_user,this,[_user,target],2,5,8);
         ::PaleSovereign.playCrusaderSkillFX("cleanse_ally", _user.isPlacedOnMap() ? _user.getTile() : null, _targetTile);
         return true;
     }

@@ -35,7 +35,7 @@ this.wild_wyvern_young <- ::inherit("scripts/entity/tactical/actor", {
     {
         this.m.Type = "WildWyvernYoung" in ::Const.EntityType ? ::Const.EntityType.WildWyvernYoung : ::Const.EntityType.Lindwurm;
         this.m.BloodType = ::Const.BloodType.Green;
-        this.m.XP = 360;
+        this.m.XP = ::Elemental.enabled() ? ::Const.Tactical.Actor.WildWyvernYoung.XP : 360;
         this.m.BloodSplatterOffset = ::createVec(0, 0);
         this.m.DecapitateSplatterOffset = ::createVec(-20, -20);
         this.m.DecapitateBloodAmount = 1.25;
@@ -76,7 +76,7 @@ this.wild_wyvern_young <- ::inherit("scripts/entity/tactical/actor", {
     {
         this.actor.onInit();
         local b = this.m.BaseProperties;
-        b.Hitpoints = 340;
+        b.Hitpoints = ::Const.Tactical.Actor.WildWyvernYoung.Hitpoints;
         b.Bravery = 80;
         b.Stamina = 145;
         b.MeleeSkill = 70;
@@ -86,8 +86,8 @@ this.wild_wyvern_young <- ::inherit("scripts/entity/tactical/actor", {
         b.Initiative = 125;
         b.FatigueEffectMult = 1.0;
         b.MoraleEffectMult = 1.0;
-        b.Armor = [80, 110];
-        b.ArmorMax = [80, 110];
+        b.Armor = ::Elemental.enabled() ? clone ::Const.Tactical.Actor.WildWyvernYoung.Armor : [80, 110];
+        b.ArmorMax = ::Elemental.enabled() ? clone ::Const.Tactical.Actor.WildWyvernYoung.Armor : [80, 110];
         b.ActionPoints = 9;
         b.FatigueRecoveryRate = 24;
         b.Vision = 8;

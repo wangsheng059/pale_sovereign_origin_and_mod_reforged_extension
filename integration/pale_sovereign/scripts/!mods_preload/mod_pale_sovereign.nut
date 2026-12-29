@@ -36,6 +36,7 @@
 ::Hooks.registerJS("ui/mods/pale_craft.js");
 ::Hooks.registerCSS("ui/mods/pale_craft.css");
 ::Hooks.registerJS("ui/mods/pale_faction.js");
+::Hooks.registerJS("ui/mods/fh_winter.js");
 ::Hooks.registerCSS("ui/mods/pale_faction.css");
 ::Hooks.registerJS("ui/mods/pale_mounts.js");
 ::Hooks.registerCSS("ui/mods/pale_mounts.css");
@@ -73,7 +74,11 @@
         ["GoblinEcology", "地精王庭三兽生态", "新战役开始即可攻打地精王庭。关闭后恢复原有解锁条件。"],
         ["GoblinPaleDiplomacy", "暗夜密约与暗影议事厅", "仅亡灵主宰起源且开启地精生态时可用。"],
         ["CrusaderLink", "净世圣廷联动", "圣廷出现后开放三类设施、巡边和联防，独立于圣教军原有开关。"],
-        ["CrisisLink", "天灾与事件联动", "启用四大天灾联动和新增战役事件与合同变数。"],
+        ["CrisisLink", "天灾与事件联动", "启用天灾联动、协防与军令。"],
+        ["BarbarianHub", "霜鬃大帐与北地部族", "开放北地营地服务、普通合同与猛犸。"],
+        ["BarbarianCrisis", "野蛮人入侵", "须同时开启天灾联动和霜鬃大帐。"],
+        ["OrcHub", "兽人三部", "血牙部、腐鳞毒沼氏族和赤疤狂战群分别建立巨垒和威慑记录。"],
+        ["UndeadHub", "黑石方尖碑", "启用古帝军团、黑石设施与升格征服者。"],
         ["DavkulLink", "达库尔村落与押运", "开启灯下点名、无灯夜和归来者的口供，保留原有的达库尔战役。"]
     ]) factionPage.addBooleanSetting("FactionRework_" + row[0], true, row[1], "新战役开始时锁定。" + row[2]);
     factionPage.addRangeSetting("PaleRetinueLimit", 1, 1, 6, 1, "全团随军上限", "要塞征调、冥卫团、首都巡逻队和地精军事贡赋共用。");
@@ -229,7 +234,7 @@
     ::include("pale_sovereign/faction_story_data");
     if ("Conquest" in ::getroottable()) ::include("pale_sovereign/faction_governance");
     if (::PaleSovereign.FH.Ready)
-        foreach (file in ["faction_economy", "faction_hub_core", "faction_facilities", "faction_rosters", "faction_logistics", "faction_tactical", "faction_bosses", "faction_magic", "faction_battles", "faction_rewards", "faction_intel", "faction_orders", "faction_formations", "faction_wild_rosters", "faction_field_watch", "faction_power", "faction_crisis", "faction_war", "faction_border", "faction_court", "faction_retinue", "faction_shop", "faction_recruits", "faction_goblins", "faction_heraldry", "faction_targets", "faction_encounters", "faction_stories", "faction_job_targets", "faction_contracts", "faction_job_battles", "faction_bids", "faction_sabotage", "faction_market", "faction_games", "davkul_hub_link", "faction_ui", "faction_ui_map", "faction_ui_jobs", "faction_ui_services", "faction_court_services","faction_campaign_records","faction_objectives","faction_regions"])
+        foreach (file in ["faction_economy", "faction_hub_core", "faction_facilities", "faction_rosters", "faction_logistics", "faction_tactical", "faction_bosses", "faction_magic", "faction_battles", "faction_rewards", "faction_intel", "faction_orders", "faction_formations", "faction_wild_rosters", "faction_field_watch", "faction_power", "faction_crisis", "faction_war", "faction_border", "faction_court", "faction_retinue", "faction_shop", "faction_recruits", "faction_goblins", "faction_heraldry", "faction_targets", "faction_encounters", "faction_stories", "faction_job_targets", "faction_contracts", "faction_job_battles", "faction_bids", "faction_sabotage", "faction_market", "faction_games", "davkul_hub_link", "faction_ui", "faction_ui_map", "faction_ui_jobs", "faction_ui_services", "faction_court_services","faction_campaign_records","faction_objectives","faction_regions","frontier_accounts","frontier_rosters","faction_barbarian_orc","frontier_diplomacy","frontier_forces","frontier_skills","frontier_actors","frontier_tactics","frontier_rewards","frontier_smith","frontier_invasion","faction_undead_crisis","frontier_contracts","frontier_stories","frontier_trade","frontier_pit","frontier_orcs","frontier_ui","frontier_tribal_ui","frontier_balance"])
             ::include("pale_sovereign/" + file);
     ::include("pale_sovereign/difficulty_scaling");
     ::include("pale_sovereign/ui_inspectors");
@@ -268,6 +273,7 @@
         ::PaleSovereign.Mounts.Enemies.installAfterHooks();
     if ("Flight" in ::PaleSovereign && ::PaleSovereign.Flight != null && "installWorldAfterHooks" in ::PaleSovereign.Flight)
         ::PaleSovereign.Flight.installWorldAfterHooks();
+    if ("syncBalance" in ::PaleSovereign.FH) ::PaleSovereign.FH.syncBalance();
     if ("Difficulty" in ::PaleSovereign && ::PaleSovereign.Difficulty != null && "installAfterHooks" in ::PaleSovereign.Difficulty)
         ::PaleSovereign.Difficulty.installAfterHooks();
 }, ::Hooks.QueueBucket.AfterHooks);
@@ -276,60 +282,4 @@
 {
     if (::BGP.HasAC && "Autopilot" in ::BGP)
         ::include("pale_sovereign/autopilot");
-});
-
-::PaleSovereign.Mod.queue(">bbfusion_framework", function()
-{
-    if (!("BBFusion" in ::getroottable()) || !("IsEligible" in ::BBFusion))
-        return;
-    local eligible = ::BBFusion.IsEligible;
-    ::BBFusion.IsEligible = function( _item )
-    {
-        if (_item != null)
-        {
-            local id = _item.getID();
-            // 1.6.15：只排除初生骷髅法杖；蜕变后的骸骨权杖 / 千魂法杖是红装，参与融合
-            if ("FH" in ::PaleSovereign && "MakingKit" in ::PaleSovereign.FH)
-            {
-                local f = ::PaleSovereign.FH;
-                if (f.MakingKit != null && ::IO.scriptFilenameByHash(_item.ClassNameHash) == f.MakingKit) return false;
-                if (f.isCopy(_item)) return false;
-            if ("goblinsAllowed" in f && ("FH_GoblinFit" in _item.m) && _item.m.FH_GoblinFit && !f.goblinsAllowed(_item)) return false;
-            }
-            if (id == "weapon.pale_staff")
-                return false;
-            if ("PaleReplica" in _item.m && _item.m.PaleReplica)
-                return false;
-            // 坐骑与坐骑护甲是固定属性
-            if ("Mounts" in ::PaleSovereign && ::PaleSovereign.Mounts.isMountGear(_item))
-                return false;
-        }
-        return eligible(_item);
-    };
-    if ("ApplyFusionArmorItem" in ::BBFusion)
-    {
-        local applyArmorStats = ::BBFusion.ApplyFusionArmorItem;
-        ::BBFusion.ApplyFusionArmorItem = function( _item, _stats, _properties = null )
-        {
-            if (_item == null || _stats == null || !("PaleGildedBonus" in _item.m) || !::BBFusion.IsEligible(_item))
-                return applyArmorStats(_item, _stats, _properties);
-            // Fusion rebuilds durability from its own base. Keep the soul furnace bonus outside that base.
-            local condition = _item.m.Condition;
-            local maximum = _item.m.ConditionMax;
-            local bonus = _item.m.PaleGildedBonus;
-            _item.m.ConditionMax -= bonus;
-            _item.m.Condition = ::Math.minf(condition, _item.m.ConditionMax);
-            local result;
-            try { result = applyArmorStats(_item, _stats, _properties); }
-            catch (e)
-            {
-                _item.m.ConditionMax = maximum;
-                _item.m.Condition = condition;
-                throw e;
-            }
-            _item.m.ConditionMax += bonus;
-            _item.m.Condition = ::Math.minf(condition, _item.m.ConditionMax);
-            return result;
-        };
-    }
 });

@@ -253,6 +253,7 @@ Q.complete <- function(t, actor, target)
     if (S != null)
     {
         if (t.Elite && t.Coffin && S.isChief(actor) && t.Proof == null) S.petSet(t.Item, "Elite", 1);
+        if (t.Kind=="tame" && "FH" in S && "frontContact" in S.FH) S.FH.frontContact(target,true);
         S.Mounts.Raise.finalizeCaptureSuccess(target, t.Kind, t.Mounted, t.MountUID, t.Proof);
     }
     if (t.Undead) N.applyTamingUndeadDebuff(actor);

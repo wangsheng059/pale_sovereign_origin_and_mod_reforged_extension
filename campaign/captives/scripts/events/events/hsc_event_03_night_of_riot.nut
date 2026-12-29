@@ -98,8 +98,10 @@ this.hsc_event_03_night_of_riot <- this.inherit("scripts/events/event", {
 						}
 					});
 				}
+                ::HumanSlaveCapture.oldOptions(3,this,_event);
 			}
 		});
+        ::HumanSlaveCapture.provideResolution(this);
 
 		// 选择出战的兄弟：分三步（Select1 → Select2 → Select3），凑满 3 人自动开战
 		for (local step = 1; step <= 3; step++)

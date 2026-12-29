@@ -75,7 +75,12 @@ A.innateValue <- function( actor, skill, foe, wild )
     {
         local spit = sid == "actives.pale_wyvern_spit" || sid == "actives.pale_mount_wyvern_spit";
         local blow = AI.getBlow(actor, skill, foe);
-        val = 0.55 + 0.85 * blow.Hit;
+        if (::Elemental.enabled())
+        {
+            if (blow.Damage<=0 && (!spit || !this.canPoison(foe))) return 0.0;
+            val=(0.15+::Math.minf(2.1,blow.Damage/23.0))*blow.Hit;
+        }
+        else val=0.55+0.85*blow.Hit;
         if (blow.Raw >= foe.getHitpoints()) val += blow.Hit * 1.15;
         if (spit && this.canPoison(foe))
         {
@@ -83,7 +88,7 @@ A.innateValue <- function( actor, skill, foe, wild )
             if (wild && F.isAirborne(actor) && F.getState(actor).NoMeleeTurns == 0 && blow.Hit >= 0.35)
                 val += 1.25;
         }
-        if (!spit && !F.isAirborne(foe) && !AI.getTileFireHazard(foe.getTile()))
+        if (!spit && !F.isAirborne(foe) && !AI.getTileFireHazard(foe.getTile()) && (!::Elemental.enabled() || S.FireAI.groundValue(foe)>0))
             val += foe.getCurrentProperties().IsRooted ? 0.65 : 0.32;
     }
     if (!wild)
@@ -683,8 +688,22 @@ A.flameCone <- function( actor, skill, origin, center )
         if (!tile.IsOccupiedByActor) continue;
         local u = AI.unwrap(tile.getEntity());
         if (!AI.isEntityValid(u) || u.getID() == actor.getID() || F.isAirborne(u) != air) continue;
+        if (!u.isAlliedWith(actor) && !AI.isTileVisibleForAI(actor,tile)) continue;
+        if (::Elemental.enabled())
+        {
+            local preview=::Elemental.preview(actor,u,skill,0,0,u.getArmor(::Const.BodyPart.Body),62);
+            local hit=::Math.max(5,::Math.min(95,skill.getHitchance(u)))*0.01;
+            local points=::Elemental.previewValue(preview,u)*hit;
+            if (!air && !AI.getTileFireHazard(tile)) points+=S.FireAI.groundValue(u);
+            if (points<=0) continue;
+            if (u.isAlliedWith(actor)) {value-=points/14.0;continue;}
+            value+=points/27.0;
+            if (!u.isTurnDone() && !u.getCurrentProperties().IsStunned) value+=0.12;
+            if (preview.HP>=u.getHitpoints()) value+=0.32;
+            continue;
+        }
         if (u.isAlliedWith(actor)) return 0.0;
-        if (!AI.isTileVisibleForAI(actor, tile) || u.getCurrentProperties().IsImmuneToFire) continue;
+        if (u.getCurrentProperties().IsImmuneToFire) continue;
         local actionable=!u.getCurrentProperties().IsStunned && u.getMoraleState()!=::Const.MoraleState.Fleeing;
         value += actionable?1.0:0.52;
         if (actionable && !u.isTurnDone()) value+=0.16;

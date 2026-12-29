@@ -1,0 +1,8 @@
+{
+  "source": "mod_剑宗首徒起源2.0 (重铸专用).zip",
+  "member": "scripts/skills/actives/sb_puri_skill.nut",
+  "before": "59bd3e0e749893c6b7ecd9d8b532f3302340b245245b30cfb772afbaa09db02f",
+  "after": "67b1bf947d1168031db70f1c612b05b81da9458f2b682a157964777399b1b139",
+  "old": "\t\t\ttarget.onDamageReceived(target, null, hitInfo);",
+  "new": "\t\t\ttarget.getSkills().update();"
+}

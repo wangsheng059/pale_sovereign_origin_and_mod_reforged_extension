@@ -1,0 +1,267 @@
+// Candidate-only probes. All campaign flags and equipment are confined to disposable worlds.
+local mod=::Hooks.register("z_tmp_cavalry_test_g19","1.0.0","Frontier acceptance 19");
+if (!("CavTestFastUIRegistered" in ::getroottable()))
+{
+    ::CavTestFastUIRegistered <- true;
+    ::Hooks.registerJS("ui/mods/z_tmp_cavalry_fast_ui.js");
+}
+mod.hook("scripts/states/world_state",function(q)
+{
+    q.autosave = @(__original) function() {};
+    q.saveCampaign = @(__original) function(...) {};
+});
+mod.queue([">mod_msu",">mod_reforged",">mod_pale_sovereign",">mod_conquest",">mod_stronghold",">mod_elemental_reforged",">bbfusion_framework"],function()
+{
+    ::include("cavalry_tests/common");
+    local T=::CavTest,S=::PaleSovereign,F=S.FH,M=S.Mounts,E=::Elemental,B=::BBFusion;
+    local player=::Const.Faction.Player,enemy=::Const.Faction.Enemy;
+
+    local normalize=F.normalize;
+    local count=30, maps=0, sites=0, routes=0;
+    F.normalize=function(raw,pale)
+    {
+        local settings=clone raw;
+        foreach (key in F.Switches) settings[key]=true;
+        settings.ElementalPhys=true;
+        if (T.PlanIndex==count-3) {settings.GoblinEcology=false;settings.CrusaderLink=false;}
+        if (T.PlanIndex==count-2) settings.CrisisLink=false;
+        if (T.PlanIndex==count-1) {settings.OrcHub=false;settings.BarbarianHub=false;settings.UndeadHub=false;settings.ElementalPhys=false;}
+        return normalize.call(this,settings,pale);
+    };
+    local start=T.logGroupStart, finish=T.logGroupDone;
+    T.logGroupStart=function(id,title) { if (!this.PlanIndex) start.call(this,id,title); };
+    T.logGroupDone=function(id) { if (this.Failed>0) this.Plans.resize(this.PlanIndex+1); if (this.PlanIndex+1==this.Plans.len()) finish.call(this,id); };
+    local function verifyAllies(c,mgr)
+    {
+        local list=mgr.getFactionsOfType(::Const.FactionType.Orcs), groups={};
+        c.eq(list.len(),3,"three factions");
+        c.ok(mgr.m.Factions.len()<256,"world serialization capacity");
+        foreach (k in F.Tribes)
+        {
+            local id=F.D.Front.Tribes[k], a=mgr.getFaction(id);
+            c.ok(a!=null && a.getID()==id && a.getType()==::Const.FactionType.Orcs,"actual indexed faction "+k);
+            c.ok(!(id in groups),"exclusive faction ID");groups[id] <- k;
+            c.ok(!a.isAlliedWith(player),"hostile to player");
+            foreach (b in list) if (a!=b) c.ok(!a.isAlliedWith(b.getID()),"truce initially off");
+            foreach (b in mgr.getFactionsOfType(::Const.FactionType.RF_Beckoned))
+                c.ok(a.isAlliedWith(b.getID()) && b.isAlliedWith(id),"beckoned bidirectional");
+        }
+    }
+    local function verifyMap(c,index)
+    {
+        local mgr=::World.FactionManager,z=F.frontierState(), ids={}, localSites=0, roadCount=0;
+        c.ok(F.Enabled && F.D.Stages[1] && !F.IsPreSim && !F.Creating && !F.Loading,"map complete");
+        local before=F.D.Order.len(), factions=mgr.m.Factions.len();
+        F.finishMap();
+        c.eq(F.D.Order.len(),before,"idempotent finish");
+        c.eq(mgr.m.Factions.len(),factions,"no second faction split");
+        c.eq(F.on("BarbarianCrisis"),index<count-2,"crisis dependencies");
+        c.eq(E.enabled(),index!=count-1,"locked combat setting");
+        local north=F.factionOf(["Barbarians"]);
+        if (index==count-1)
+        {
+            c.eq(mgr.getFactionsOfType(::Const.FactionType.Orcs).len(),1,"disabled single orc faction");
+            c.eq(F.campLimit(north),null,"native camp limit");
+            c.eq(::Const.Tactical.Actor.WildWyvern.Hitpoints,580,"disabled original health");
+            c.eq(::Const.World.Spawn.Troops.OrcSkyRaider.Strength,49,"disabled solo floor");
+        }
+        else
+        {
+            verifyAllies(c,mgr);
+            c.eq(F.campLimit(north),14,"north regular cap");
+            foreach (k in F.Tribes)
+            {
+                local owner=F.tribeFaction(k), cap=F.campLimit(owner);
+                c.ok(cap==5 || cap==6,"independent camp cap "+k);
+                c.ok(F.activeCamps(owner)<=cap,"existing camp count "+k);
+                c.eq(F.tribeID(owner.getID()),k,"origin address");
+            }
+            if (index==count-3)
+            {
+                c.ok(F.getHub("court")==null && z.Road.len()==0 && z.ExtortRivalTribe=="","no-court fallback");
+                c.ok(!F.on("CrusaderLink") && F.getHub("holy")==null,"no holy headquarters");
+            }
+            if (index==count-2) c.eq(F.northernKeys().len(),10,"ordinary contracts stay enabled");
+            if (F.getHub("court")!=null)
+            {
+                local last=0, court=F.site(F.getHub("court"));
+                foreach (r in z.Road)
+                {
+                    local s=F.site(F.getHub(r.Kind)), distance=F.wildDistance(court.getTile(),s.getTile());
+                    c.eq(r.Length,distance,"navigator road length "+r.Kind);
+                    c.ok(distance>0 && distance>=last,"reachable ordered routes");
+                    last=distance;++roadCount;
+                }
+                c.ok(roadCount>0 && z.ExtortRivalTribe==z.Road[0].Kind,"nearest campaign rival");
+                c.ok(z.Smuggler!=0 && F.entity(z.Smuggler)!=null,"mire trade endpoint");
+            }
+        }
+        foreach (k,v in F.Frontiers)
+        {
+            local h=F.getHub(k);
+            if (index==count-1) {c.ok(h==null,"hub disabled "+k);continue;}
+            c.ok(h!=null && F.isLocation(h) && F.freshHome(h),"legitimate location "+k);
+            if (h==null) continue;
+            local s=F.site(h);
+            c.ok(s!=null && s.getFaction()==h.Original && F.of(s)==h,"site owner "+k);
+            c.ok(!(h.ID in ids),"unique site");ids[h.ID] <- k;
+            c.eq(h.Children.len(),3,"three facilities "+k);
+            foreach (o in h.Children)
+            {
+                local e=F.entity(o.ID);
+                c.ok(e!=null && !(o.ID in ids),"distinct child "+o.UID);
+                ids[o.ID] <- o.UID;
+                if (e!=null) c.ok(F.wildDistance(s.getTile(),e.getTile())!=null,"connected child "+o.UID);
+            }
+            c.ok(h.Prepared && h.Roster.len()>0,"retained garrison "+k);
+            c.ok(F.reconcile(h),"balanced hub "+k);
+            ++localSites;
+        }
+        c.eq(localSites,index==count-1?0:5,"complete hub map");
+        if (index!=count-1) c.ok(::NorthMod.stone()!=null,"stone heroes spawned");
+        T.logPair("frontier_map",{seed=T.Plans[index].Seed,count=localSites,roads=roadCount,teams=factions,
+            index=index,degraded=F.D.Degraded.len(),camps=F.activeCamps(north),north=z.NorthRelation});
+        ++maps;sites+=localSites;routes+=roadCount;
+    }
+    local function firstWorld(c)
+    {
+        local mgr=::World.FactionManager,z=F.frontierState();
+        verifyAllies(c,mgr);
+        local tableID=clone z.Tribes, quote=F.northPrice(F.NorthHearth.skald);
+        local fields=::MSU.Class.SerializationEmulator(::MSU.System.Serialization.SerializationMetaData);
+        F.save(fields);
+        local factionStream=::MSU.Class.SerializationEmulator(::MSU.System.Serialization.SerializationMetaData);
+        mgr.onSerialize(factionStream);
+        local copy=::new("scripts/factions/faction_manager");
+        copy.onDeserialize(::MSU.Class.DeserializationEmulator(factionStream.getMetaData(),factionStream.getData()));
+        verifyAllies(c,copy);
+        F.reset();
+        c.ok(F.load(::MSU.Class.DeserializationEmulator(fields.getMetaData(),fields.getData())),"load hub stream");
+        F.rebind();
+        c.ok(F.splitTribes(),"reuse existing identities");
+        foreach (k,id in tableID) c.eq(F.tribeFaction(k).getID(),id,"preserve IDs "+k);
+        c.eq(F.northPrice(F.NorthHearth.skald),quote,"shop readback");
+        verifyAllies(c,mgr);
+        T.logPair("frontier_serial",{factions=factionStream.getData().len(),fields=fields.getData().len(),tribes=tableID.len()});
+    }
+    local function relations(c)
+    {
+        local z=F.frontierState(),old=z.NorthRelation,oldC=F.D.Crises;
+        foreach (row in [[0,14,"血仇"],[15,29,"戒备"],[30,49,"中立"],[50,69,"友好"],[70,84,"敬重"],[85,100,"血盟"]])
+            foreach (n in [row[0],row[1]])
+            {
+                z.NorthRelation=n;F.syncNorth();
+                c.eq(F.northStanding(n),row[2],"north tier "+n);
+                c.eq(F.northNeutral(),n>=15,"parley limit "+n);
+            }
+        z.NorthRelation=85;
+        F.D.Crises={Live="barbarian",Epoch=901,Pivot=false};
+        F.frontCrisis(F.D.Crises);
+        c.ok(z.BloodPact && F.northNeutral(),"blood pact does not force war");
+        c.eq(F.campLimit(F.factionOf(["Barbarians"])),20,"invasion camp cap");
+        c.ok(F.northChange("v46.raid",-15,"主动袭击"),"attack breaks oath");
+        c.ok(!z.BloodPact && !F.northNeutral(),"war after breach");
+        c.ok(!F.northChange("v46.raid",-10,"弃约"),"no duplicate penalty");
+        local town=null;
+        foreach (site in ::World.EntityManager.getSettlements())
+            if (F.occupyWinterVillage(site)) {town=site;break;}
+        c.ok(town!=null && town.getFlags().has("FH_WinterOccupation"),"temporary occupation");
+        F.retireFront(901);
+        if (town!=null) c.ok(!town.getFlags().has("FH_WinterOccupation"),"restore village");
+        c.eq(z.NorthRelation,70,"real penalty retained");
+        F.D.Crises={Live="greenskins",Epoch=902,Pivot=false};
+        F.syncTribes();
+        foreach(k in F.Tribes)
+        {
+            local a=F.tribeFaction(k);
+            c.eq(F.campLimit(a),7,"wartime tribe cap");
+            foreach (q in F.Tribes) if (q!=k) c.ok(a.isAlliedWith(F.tribeFaction(q).getID()),"shared oath");
+        }
+        F.D.Crises=oldC; z.NorthRelation=old;
+        F.syncNorth();F.syncTribes();
+        verifyAllies(c,::World.FactionManager);
+    }
+
+local function selection(c)
+    {
+        local w=::Const.World, b=w.GreaterEvilTypeBit;
+        c.eq(w.GreaterEvilType.BarbarianInvasion,5,"fifth crisis value");
+        c.ok(w.GreaterEvilType.None!=5 && w.GreaterEvilType.Random==0 && b.BarbarianInvasion==16,"no enum collision");
+        c.ok(::Const.Strings.RumorsGreaterEvil.len()>5 && ::Const.Strings.RumorsGreaterEvil[5].len()>0,"rumors");
+        local mask=0,last=0;
+        for (local cycle=0;cycle<2;++cycle)
+            for (local round=0;round<5;++round)
+            {
+                local result=F.crisisCandidates(mask,last,true,true,true);
+                c.ok(result.Pool.find(last)==null && result.Pool.len()>0,"no direct repetition");
+                if (result.Reset) mask=0;
+                local pick=result.Pool[0];
+                c.eq(mask & (1<<(pick-1)),0,"no reused crisis bit");
+                mask=mask | (1<<(pick-1));last=pick;
+                if (round==4) c.eq(mask,31,"all five used");
+            }
+        c.ok(F.crisisCandidates(0,0,false,false,false).Pool.find(5)==null,"winter opt-out");
+        foreach (d in [100,101,150,151])
+        {
+            local f=F.overseerSlots(d,700,true), g=F.overseerSlots(d,700,false);
+            c.eq(f[0],d<=100?5:d<=150?1:0,"C2 young limit");
+            c.eq(f[3]+f[4],4,"C2 riders");
+            c.eq(g[3]+g[4],0,"C2 grounded");
+            c.eq(g[0]+g[1]+g[2],12,"C2 no shaman");
+        }
+        c.eq(F.overseerFaction().getID(),F.tribeFaction("orc_mirefang").getID(),"C2 owner");
+        foreach(k,row in F.NorthHearth) if (row.len()>10)
+        {
+            local price=F.northPrice(row);
+            c.ok(price>=row[4] && price<=row[9],"hearth price "+k);
+            c.eq(F.northPrice(row),price,"same offer "+k);
+        }
+    }
+    T.registerGroup(mod,"g19",{
+        Title="Faction roundtrip before thirty fresh worlds",Kind="world",Affixes=false,
+        OnWorld=function(ws,done)
+        {
+            local idx=T.PlanIndex;
+            if (idx==0)
+            {
+                T.caseRun(1901,"three_faction_first_stream",firstWorld);
+                T.caseRun(1902,"winter_selection_and_c2",selection);
+                T.caseRun(1903,"north_services_occupation_oath",relations);
+            }
+            T.caseRun(1930+idx,"frontier_map_"+idx,function(c){verifyMap(c,idx);});
+            if (idx==count-1)
+                T.caseRun(1999,"seed_total",function(c)
+                {
+                    c.eq(maps,count,"all maps complete");c.eq(sites,5*(count-1),"all active sites complete");
+                    c.ok(routes>0,"route receipts");
+                });
+            if (idx>0 || T.Failed>0) {done();return;}
+            T.CombatLockEnd=true;
+            local dummy=clone ::Const.World.Spawn.Troops.BanditThug;
+            dummy.Faction <- enemy;dummy.Variant <- 0;
+            T.startFlatCombat(ws,"FrontierTeams",[dummy],function(ts)
+            {
+                T.caseRun(1904,"world_to_tactical_teams",function(c)
+                {
+                    local arena=T.prepareFlatArena(10,6),units=[];
+                    foreach(i,k in F.Tribes)
+                    {
+                        local id=F.tribeFaction(k).getID();
+                        local a=T.spawnUnit("scripts/entity/tactical/enemies/orc_young",id,arena.X+1+i*2,arena.Y+1);
+                        c.ok(a!=null && a.getFaction()==id,"mapping "+k);
+                        foreach (other in units) c.ok(!a.isAlliedWith(other) && !other.isAlliedWith(a),"three-sided combat");
+                        units.push(a);
+                    }
+                    local original=units[0].getFaction();
+                    units[0].setFaction(units[1].getFaction());c.ok(units[0].isAlliedWith(units[1]),"temporary charm");
+                    units[0].setFaction(original);c.ok(!units[0].isAlliedWith(units[1]),"restored team");
+                    foreach (u in units) T.despawnUnit(u);
+                });
+                T.CombatLockEnd=false;done(ts);
+            });
+        }
+    });
+    T.Plans=[];
+    for(local i=0;i<count;++i)
+        T.Plans.push({Kind="world",Groups=["g19"],Scenario="scenario.pale_sovereign",Seed=i==0?"CAVTESTG15":"VFRONT"+(1000+i),Affixes=false});
+},::Hooks.QueueBucket.VeryLate);

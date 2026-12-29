@@ -1,0 +1,120 @@
+local S=::PaleSovereign,F=S.FH,B=F.WindowBuilders;
+F.footSelector <- function(site,mode)
+{
+    if (site==null || ::MSU.isNull(site)) return false;
+    local w=this.Window;
+    w.Picks.clear();w.Form=mode;
+    return this.windowPage("footLineup","徒步应战",site.getID().tostring());
+};
+F.uiChallenge <- function(m,site)
+{
+    local z=this.frontierState();
+    if (z.War || z.NorthRelation>=15) return;
+    local r=this.uiLine(m,"parley.power","营外力量挑战","胜利后北地关系 +10","选一名弟兄徒步应战，保留真实战损。","champions");
+    this.uiButton(r,"选人",@() F.footSelector(site,"parley"));
+};
+B.footLineup <- function(m,w)
+{
+    local site=F.entity(w.Object.tointeger()), ids=clone w.Picks, mode=w.Form, cap=mode=="parley"?1:3;
+    if (site==null) return;
+    local r=F.uiLine(m,"register","徒步应战",ids.len()+" / "+cap+" 人","不允许骑乘、起飞、放宠和外援。"+
+        (mode=="pit"?"须连胜两轮，第二轮沿用第一轮存活者。":"战斗会产生真实伤亡。"),"champions");
+    m.banner="ui/events/pale/fh_pit.jpg";
+    F.uiButton(r,"开始挑战",@() F.openFootChallenge(site,mode,ids),"实际出战者可能受伤或死亡。",ids.len()==0?"请先选择战士。":"",null,true);
+    F.uiButton(r,"清空选择",function(){w.Picks.clear();return true;});
+    foreach (a in ::World.getPlayerRoster().getAll()) if (F.duelEligible(a)) F.uiEntrant(m,w,a,cap);
+};
+F.uiReturnWarlord <- function(m,h,it)
+{
+    local id=S.Mounts.Pets.getPetMetaField(it,"FH_OriginUID");
+    local r=this.uiLine(m,"return."+id,"死者归营",it.getName(),"旧日军阀的遗骸可能吓退巡逻，也可能引来带冠军的复仇队。每人只可展示一次。","champions");
+    r.art="ui/events/pale/fh_orc_return.jpg";
+    this.uiButton(r,"展示棺椁",@() F.tribalReturn(h,it),"追兵可能来夺回遗骸。宠物在实际战斗中仍有阵亡风险。","",h);
+};
+F.uiTribeOffer <- function(m,h,it)
+{
+    local name=this.TribalLoot[h.Kind][0], k=h.Kind, iron=k=="orc_bloodfang", acid=k=="orc_mirefang";
+    if (acid) name="强酸油膏";
+    local r=this.uiLine(m,this.nextWindowItem(it),iron && S.isActive()?"以骨换铁":"营外交换",it.getName(),
+        "交出这件物品，换取"+name+"。成交后有 20 天冷却。附近敌军仍会攻击。","Armory");
+    r.art=this.frontArt(k);
+    this.uiButton(r,name,@() F.tribalTrade(h,it,false),"交出 "+it.getName()+"，换取"+name+"。","",h);
+    if (!acid || this.operating(h,0))
+        this.uiButton(r,acid?"飞龙巢材":"绿皮重兵",@() F.tribalTrade(h,it,true),"交出 "+it.getName()+
+            (acid?"，换取飞龙毒腺，偶尔可得飞龙蛋。蛋只能作为材料。":"，换取一件兽人重型武器。"),"",h);
+};
+F.nextWindowItem <- function(item)
+{
+    return "item."+::World.Assets.getStash().getItems().find(item);
+};
+F.uiPitTarget <- function(m,p,h,a)
+{
+    local s=this.entity(a.ID);
+    if (s==null) return;
+    local r=this.uiLine(m,"pit."+a.UID,"趁乱奇袭",this.Facilities[h.Kind][a.Index].Name,
+        "外围可调守军减少 25%，前两回合主动值 −25。首领和本营守军不变。","construction",this.travelDist(s));
+    this.uiLocate(r,s.getTile());
+    this.uiButton(r,"趁乱出击",@() F.pitRaid(p,a),"只在本届血斗首次奇袭有效。",this.raidBlock(h,a),h,true);
+};
+F.uiPit <- function(m,h,p)
+{
+    if (!this.pitValid(p,false) || p.Home!=h.UID || p.Phase!=0) return;
+    local site=this.site(h), range=this.pitValid(p), warning="附近敌军仍会攻击。";
+    local r=this.uiLine(m,p.UID,"血斗坑夺位 · "+h.Name,"还有 "+(p.End-this.D.Day)+" 天 · 接触半径 "+p.Radius+" 格",
+        "选 1–3 名战士徒步连战两轮。两轮全胜获得重兵、黑铁、克朗、威慑 +20，普通巡逻避让 12 天。"+warning,"champions",this.travelDist(site),p.End);
+    r.art="ui/events/pale/fh_pit_envoy.jpg";r.highlight=true;
+    this.uiLocate(r,site.getTile());
+    this.uiButton(r,"让最强的出来",@() F.footSelector(site,"pit"),"",range?"":"请先靠近血斗坑。");
+    if (!range) return;
+    if (S.isActive() || this.signed())
+    {
+        local num=::Math.floor(this.available(h,"WarbandStock")*0.20).tointeger(), foe=this.neighborTribe(h);
+        this.uiButton(r,"给老大捎赤菇",@() F.pitReply(p,"poison"),"消耗本部可动用的 "+num+" 点部落战团，挑动真实血战。",
+            num<=0 || foe==null?"缺少可扣库存或没有可达的宿敌。":"",h);
+    }
+    this.uiButton(r,"我没兴趣",@() F.pitReply(p,"pass"));
+    this.uiButton(r,"斩杀使者",@() F.pitReply(p,"slay"),"终止本届接触，招致一次复仇行动。","",h);
+    foreach (a in h.Children) if (this.pitTarget(h,a)) this.uiPitTarget(m,p,h,a);
+};
+F.uiTribeGuide <- function(m,h,g,other)
+{
+    local party=this.liveGroup(g.UID);
+    if (party==null || !this.guideIntel(h,g)) return;
+    local r=this.uiLine(m,"guide."+g.UID,"驱虎吞狼",g.Name+" → "+other.Name,
+        "依据真实补给情报，诱导巡军袭击十四至三十二格路程内的宿敌，部落血战持续十五天。","supply");
+    r.art="ui/events/pale/fh_guide.jpg";
+    this.uiButton(r,"改道",@() F.dispatchTribalGuide(h,g,other),"接敌前若密约失效或目标消失，将解除诱导。","",h);
+};
+F.tribalPanel <- function(m,key)
+{
+    local z=this.frontierState();
+    foreach (k in this.Tribes)
+    {
+        if (key!="" && key!=k) continue;
+        local h=this.getHub(k), a=this.tribeLedger(k), score=this.intimidation(k), available=this.tribalAudience(h);
+        local row=this.uiLine(m,"tribe."+k,this.SideNames[k]+" · 敌对",score+" / 100 · "+this.tribeMood(score),
+            "最近变化　"+a.LastChange+"\n下次衰减　第 "+(a.Last+10)+" 天，威慑 −3\n普通巡逻避让　"+(a.Avoid>this.D.Day?"至第 "+a.Avoid+" 天":"无")+
+            "\n营外交换　"+(a.Trade>this.D.Day?"第 "+a.Trade+" 天恢复":score<60?"需威慑 60":"可向使者问价")+
+            "\n军阀挑战　"+(a.Challenge>this.D.Day?"第 "+a.Challenge+" 天后可再次发生":"威慑 80 以上可能发生")+
+            "\n威慑不会使部落结盟。附近敌军仍会攻击。","capital_"+k,9999,a.Last+10,"兽人部落");
+        row.art=this.frontArt(k);
+        if (h==null) continue;
+        if (key=="") this.uiLink(row,"部落往来","tribal",h.UID,h);
+        if (this.site(h)!=null && this.uiKnown(h)) this.uiLocate(row,this.site(h).getTile());
+        if ("Pit" in z && z.Pit!=null) this.uiPit(m,h,z.Pit);
+        if (key=="" || !available) continue;
+        if (a.Choice=="pending" || a.Choice=="tribute")
+        {
+            local r=this.uiLine(m,"first."+k,"部落梦魇","本战役仅此一次","专属挑战和索贡只能选一项。挑战落败也会消耗这次机会。","champions");
+            if (a.Choice=="pending") this.uiButton(r,"专属挑战",@() F.footSelector(F.site(h),"tribute"));
+            this.uiButton(r,"索取贡品",@() F.tribalTribute(h),"确认后锁定贡品。库存不足时保留领取资格。","",h);
+        }
+        foreach (it in this.tribalItems(h)) this.uiTribeOffer(m,h,it);
+        if (!S.isActive()) continue;
+        foreach (it in this.tribalCoffins(k)) this.uiReturnWarlord(m,h,it);
+        local target=this.neighborTribe(h,true);
+        if (target!=null && this.signed()) foreach (g in this.D.Parties)
+            if (g.Source==h.UID && g.Kind=="patrol" && g.State=="outbound") this.uiTribeGuide(m,h,g,target);
+    }
+};
+B.tribal <- function(m,w) { F.tribalPanel(m,w.Object); };

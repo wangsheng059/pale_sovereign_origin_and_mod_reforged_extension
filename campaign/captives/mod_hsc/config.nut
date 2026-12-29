@@ -56,11 +56,11 @@
 		FearChance = 60,
 		// 初始属性随机浮动范围（每项属性 ±该值）
 		AttributeVariance = 15,
-		// 八重试炼所需的最少俘虏数量
+		// 地下死斗所需的最少俘虏数量
 		TrialCaptiveCount = 8,
-		// 八重试炼可选兄弟的数量上限
+		// 地下死斗可选兄弟的数量上限
 		TrialMaxSelectable = 6,
-		// 八重试炼实际可派出的兄弟数量上限
+		// 地下死斗实际可派出的兄弟数量上限
 		TrialMaxParticipants = 3,
 
 		// v4：是否启用 8 个平衡事件
@@ -84,7 +84,7 @@
 	MSUSettingPage = null,
 	MSUSettingLang = null,
 
-	// 八重试炼的临时状态
+	// 地下死斗的临时状态
 	Trial =
 	{
 		Active = false,

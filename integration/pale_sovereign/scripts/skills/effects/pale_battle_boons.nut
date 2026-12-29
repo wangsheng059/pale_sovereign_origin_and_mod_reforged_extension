@@ -29,12 +29,4 @@ this.pale_battle_boons <- ::inherit("scripts/skills/skill", {
             _properties.DamageTotalMult *= 1.10;
     }
 
-    function onBeforeDamageReceived( _attacker, _skill, _hitInfo, _properties )
-    {
-        local S = ::PaleSovereign;
-        if (!S.isActive() || !S.ambitionDone("avenge_sanctum"))
-            return;
-        if ("isHolyDamageSkill" in S && S.isHolyDamageSkill(_skill))
-            _properties.DamageReceivedTotalMult *= 0.85;
-    }
 });

@@ -126,7 +126,10 @@ this.pale_frost_raven_cry <- ::inherit("scripts/skills/skill", {
             target.getSkills().add(::new("scripts/skills/effects/rf_grave_chill_effect"));
         }
         target.getSkills().add(::new("scripts/skills/effects/pale_frost_raven_chill_effect"));
+        local before=target.getMoraleState();
         target.checkMorale(-1, -5, ::Const.MoraleCheckType.MentalAttack);
+        if (::Elemental.enabled() && ::Elemental.alive(target) && target.getMoraleState()<before)
+            ::Elemental.deal(target,_user,this,3,::Math.rand(4,6),"echo",-1,false);
         return true;
     }
 });

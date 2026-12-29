@@ -487,10 +487,6 @@ this.pale_undead_trait <- ::inherit("scripts/skills/traits/character_trait", {
         }
         if (key=="zombie_crooked_neck" && _hitInfo.BodyPart==::Const.BodyPart.Head && _hitInfo.BodyDamageMult>1.0)
             _hitInfo.BodyDamageMult=1.0+(_hitInfo.BodyDamageMult-1.0)*0.80;
-        else if (key=="zombie_holy_dread" && (isFire(_skill,_hitInfo) || isHoly(_attacker,_skill)))
-            _properties.DamageReceivedTotalMult*=1.10;
-        else if ((key=="ghost_sanctum_burn" || key=="sb_soul_burn") && isHoly(_attacker,_skill))
-            _properties.DamageReceivedTotalMult*=key=="sb_soul_burn"?1.08:1.10;
         else if (key == "hollow_skull" && _hitInfo.BodyPart == ::Const.BodyPart.Head)
             _properties.DamageReceivedTotalMult *= 0.85;
         else if (key == "thick_hide" && _hitInfo.BodyPart == ::Const.BodyPart.Head && _hitInfo.BodyDamageMult > 1.0)
@@ -503,10 +499,7 @@ this.pale_undead_trait <- ::inherit("scripts/skills/traits/character_trait", {
             _properties.DamageReceivedTotalMult *= 1.06;
         else if (key == "zombie_charred_crust")
         {
-            local burning=isFire(_skill,_hitInfo);
-            if (burning)
-                _properties.DamageReceivedTotalMult *= 0.80;
-            else if (_hitInfo.DamageType == ::Const.Damage.DamageType.Cutting)
+            if (_hitInfo.DamageType == ::Const.Damage.DamageType.Cutting)
                 _properties.DamageReceivedTotalMult *= 0.94;
         }
         else if (key == "zombie_seeping_ichor"

@@ -34,7 +34,15 @@ this.ai_pale_crusader_redemption <- ::inherit("scripts/ai/tactical/behavior", {
             if (a.getHitpointsPct() >= 0.65 || !this.m.Skill.isUsableOn(tile))
                 continue;
             local missing = a.getHitpointsMax() - a.getHitpoints();
-            local score = missing * 1.5 + a.getXPValue() * 0.12;
+            local effective=::Math.minf(41.5,missing.tofloat());
+            if (::Elemental.enabled())
+            {
+                if (::Elemental.has(a,"effects.elem_holy_burn")) continue;
+                if (::Elemental.has(a,"effects.elem_burning")) effective*=0.40;
+            }
+            local score=effective*1.5+a.getXPValue()*0.12;
+            if (::Elemental.enabled())
+                score+=::Math.min(2,::Elemental.candidates(_entity,a,1,true,true).len())*::Math.minf(12.0,effective*0.3)*0.5;
             if (_entity.getFlags().has("PaleCrusaderBoss"))
             {
                 local exposed=tile.hasZoneOfControlOtherThan(a.getAlliedFactions());

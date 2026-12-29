@@ -60,7 +60,10 @@ this.pale_crusader_eternal_helm <- ::inherit("scripts/items/helmets/helmet", {
     {
         this.helmet.onBeforeDamageReceived(_attacker, _skill, _hitInfo, _properties);
         if (_hitInfo != null && _hitInfo.BodyPart == ::Const.BodyPart.Head)
+        {
+            if ("FHHit" in _hitInfo && _hitInfo.FHHit.Mode=="direct") _hitInfo.FHHit.Mitigation*=0.85;
             _properties.DamageReceivedTotalMult *= 0.85;
+        }
         ::PaleSovereign.applyDesecratedHolyPenalty(this, _skill, _properties);
     }
 

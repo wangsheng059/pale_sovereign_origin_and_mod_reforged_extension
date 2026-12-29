@@ -1,0 +1,44 @@
+// The smith depends on the registry and store even in campaigns without combat channels.
+::Elemental <- {
+    ID = "mod_elemental_reforged", Version = "1.0.0", Name = "元素与物理抗性", Lang = "zh",
+    Schools = ["Fire", "Ice", "Thunder", "Acid", "Holy", "Necro"],
+    Keys = ["Physical", "Magic", "Fire", "Ice", "Thunder", "Acid", "Holy", "Necro"],
+    Names = ["物理", "魔法", "火焰", "冰霜", "雷电", "强酸", "圣光", "死灵"],
+    function L(en, ru, zh = null)
+    {
+        if (zh != null) return zh;
+        for (local i = 0; i < ru.len(); ++i)
+            if ((ru[i] & 255) >= 227 && (ru[i] & 255) <= 233) return ru;
+        return en;
+    },
+    function enabled()
+    {
+        if ("PaleSovereign" in ::getroottable() && "FH" in ::PaleSovereign)
+        {
+            local f = ::PaleSovereign.FH;
+            if ("D" in f && f.D != null && "ElementalPhys" in f.D.Locked) return f.D.Locked.ElementalPhys;
+        }
+        return "Mod" in this && this.Mod.ModSettings.getSetting("ElementalPhys_Enabled").getValue();
+    },
+    function breakdown() { return this.Mod.ModSettings.getSetting("ElementalPhys_ShowBreakdown").getValue(); }
+};
+local E = ::Elemental;
+E.HooksMod <- ::Hooks.register(E.ID, E.Version, E.Name);
+E.HooksMod.require("mod_msu", "mod_reforged", "mod_dynamic_perks");
+::include("pale_sovereign/elemental/store");
+E.HooksMod.queue([">mod_msu", ">mod_reforged", ">mod_dynamic_perks"], function()
+{
+    E.Mod <- ::MSU.Class.Mod(E.ID, E.Version, E.Name);
+    local page = E.Mod.ModSettings.addPage("ElementalPhys", "元素与物理抗性");
+    page.addBooleanSetting("ElementalPhys_Enabled", true, "启用元素与物理抗性", "新战役开始时锁定。开启甲后物理抗性、魔法抗性、六系元素、油膏与特技。");
+    page.addBooleanSetting("ElementalPhys_ShowBreakdown", false, "展开抗性来源", "悬停抗性图标时列出先天、装备和临时效果。");
+    ::include("pale_sovereign/elemental/item_stream");
+    foreach (part in ["resistance_data", "resistance", "weapon", "channels", "effects", "damage", "perks", "sources", "estimate"])
+        ::include("pale_sovereign/elemental/" + part);
+});
+E.HooksMod.queue([">mod_dynamic_perks",">mod_reforged"],function()
+{
+    E.installSurfaces();
+    if (::DynamicPerks.PerkGroups.findById("pg.elem")==null)
+        ::DynamicPerks.PerkGroups.add(::new("pale_sovereign/elemental/pg_elem"));
+},::Hooks.QueueBucket.AfterHooks);

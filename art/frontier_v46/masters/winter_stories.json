@@ -1,0 +1,11 @@
+{
+  "generator": "imagegen",
+  "prompt": "High quality original medieval fantasy video game narrative illustrations, exactly TWO separate cinematic landscape paintings on one canvas. Overall aspect ratio 5:4. Stack TWO horizontal full-width 5:2 strips edge to edge, equal height, straight borderless clean division at exactly halfway. No white margins. Each scene entirely self-contained with heroes and key action along its own horizontal centerline, tiny expendable sky and ground at top and bottom. Old northern European oil paintings on rough canvas with bold dark brush contours, visibly worked heaps of paint, warm ochre lights against desaturated cold midtones and sooty browns. Strong readable silhouettes at small size, natural faces, accurate hands, human proportions and realistic props. Low fantasy, 12th century arms. Both eyes visible on foreground speakers, including most of the character's own left eye. No lettering or other symbols, no caption, no UI. UPPER PANEL: at winter twilight torch-lit northern warriors in furs marching over a frozen river as ice fractures, enormous long tusked woolly mammoth wearing spiked wrought iron armor breaking a frontier watchtower surrounded by red fire, mounted barbarian leader visible, eagle silhouettes in the slate sky, dynamic action and flurries of snow. LOWER PANEL: intimate gesture of a plump worried southern caravan trader wearing a gold and burgundy turban and thick fur mantle offering a small stoppered ochre clay fire oil bottle from a straw-lined crate to a grizzled northern sellsword in a chainmail coif. His wooden wagon with gold crescent pennant stuck in snow under pines at a wintry pass.",
+  "original": "exec-b205da39-2b2a-477f-83dd-0b7a41cae5af.png",
+  "sha256": "f296b019d143d2a4e36221cfeea9e7b75fcfcb63338a09fe51c140b5952c2ab2",
+  "size": [
+    1402,
+    1122
+  ],
+  "mode": "RGB"
+}

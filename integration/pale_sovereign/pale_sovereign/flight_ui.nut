@@ -2168,68 +2168,10 @@ mod.hook("scripts/skills/actives/pale_mount_web", function(q)
     };
 });
 
-// Patch ModMaxiTooltips.TacticalTooltip.hitChanceTooltip so:
-// 1) Cross-layer melee & giant net show red block reason WITHOUT hit% header;
-// 2) throw_net / pale_mount_web vs airborne enemy show hit% header + hit factors!
-FU.installFlightMaxiTooltipPatch <- function()
-{
-    try
-    {
-        if (!("ModMaxiTooltips" in ::getroottable()) || !("TacticalTooltip" in ::ModMaxiTooltips) || !("hitChanceTooltip" in ::ModMaxiTooltips.TacticalTooltip))
-            return;
-        local tt = ::ModMaxiTooltips.TacticalTooltip;
-        if ("_paleFlightHitWrapped" in tt && tt._paleFlightHitWrapped)
-            return;
-        local origHitChance = tt.hitChanceTooltip;
-        tt.hitChanceTooltip = function( _entity, _skill )
-        {
-            if (_entity != null && !_entity.isPlayerControlled() && _skill != null && ::isKindOf(_skill, "skill"))
-            {
-                local tile = _entity.getTile();
-                local c = _skill.getContainer();
-                local attacker = (c != null && !::MSU.isNull(c)) ? FU.unwrap(c.getActor()) : null;
-                if (tile != null && tile.IsVisibleForEntity && attacker != null)
-                {
-                    local blockReason = FU.getCrossLayerOrNetHitBlock(_skill, attacker, _entity);
-                    if (blockReason != null)
-                    {
-                        return [{
-                            id = 10,
-                            type = "text",
-                            icon = "ui/tooltips/negative.png",
-                            text = ::MSU.Text.colorNegative(blockReason)
-                        }];
-                    }
-                    if (FU.isEnabled() && FU.isNetOrWebSkill(_skill.getID()) && FU.isAirborne(_entity) && _skill.isUsableOn(tile))
-                    {
-                        local netPct = FU.getNetAirborneHitchance(attacker, _entity, _skill);
-                        local children = _skill.getHitFactors(tile);
-                        return [{
-                            id = 10,
-                            type = "headerText",
-                            icon = "ui/icons/hitchance.png",
-                            text = "[color=" + ::Const.UI.Color.PositiveValue + "]" + netPct + "%[/color] 概率命中",
-                            children = children
-                        }];
-                    }
-                }
-            }
-            return origHitChance.call(this, _entity, _skill);
-        };
-        tt._paleFlightHitWrapped <- true;
-    }
-    catch (e)
-    {
-        ::logWarning("[PaleSovereign][FlightUI] installFlightMaxiTooltipPatch error: " + e);
-    }
-};
-FU.installFlightMaxiTooltipPatch();
-
 mod.hook("scripts/states/tactical_state", function(q)
 {
     q.onInit = @(__original) function()
     {
-        FU.installFlightMaxiTooltipPatch();
         FU.LastInvalidChargePreviewTileID = -1;
         return __original();
     };

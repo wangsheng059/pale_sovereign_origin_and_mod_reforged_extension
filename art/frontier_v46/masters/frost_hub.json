@@ -1,0 +1,11 @@
+{
+  "generator": "imagegen",
+  "prompt": "Use case: stylized-concept. Deliver a single polished, game-ready transparent PNG sprite atlas of one original frost barbarian clan's map settlements, handmade painterly ink-and-gouache medieval cartography in the grounded illustrated style of Battle Brothers. Wide 2:1 canvas, EXACTLY four equal columns and two equal rows, aligned cuttable 4x2 grid, no visible grid or frames. Eight separate floating map sprites. Each silhouette including earth 82% of its own equal cell, all centered, at least 9% blank transparent padding on every cell edge. Elevated three-quarter view from slightly above facing front, warm daylight from upper left, restrained dark brown pen outlines around major forms, broad textured earthy fur, desaturated ochre, bone, dark pine beams and snow, subtle deep teal cloth and muted red pennants. Clear simple forms readable when shrunk to 80 pixels. TOP row: (1) Frostmane Great Hall, large round peaked shaggy hide yurt with double mammoth tusk arch, red felt door, a couple of low tents, snowy spiked timber palisade. (2) Mammoth stockade, stout circular log paddock with giant tusks as gateposts, stacked straw under snow, empty. (3) cliff-top giant eagle aerie, tall gray snow-capped rocky crag with a large twig nest and small rope ladder to wooden perch. (4) war drum altar, a huge ochre round hide drum with a red sun sigil lashed to a pair of logs with hanging bones and antlers, flaming brazier. BOTTOM row: precisely matching each structure above in its completely destroyed cold burnt-down ruin state with fallen beams, slashed hide, snapped tusks, shattered rock, collapsed nest, split drum, subdued charcoal hues and patches of snow, recognizable from the original silhouettes. Every building sits on a tiny irregular patch of snow and brown soil, no terrain beyond that. No humans or animals. No text, lettering, labels, borders, divider lines, scene background, glow, cast shadow, 3D render or photorealism. Actual transparent alpha around and between all eight sprites.",
+  "original": "exec-8011e31c-9410-4db1-879e-a387f1859ca7.png",
+  "sha256": "5988e47a7d9f191ad902695cc24429159ee56d6ab9c5e3041eb53bcb8a4bed7d",
+  "size": [
+    1774,
+    887
+  ],
+  "mode": "RGBA"
+}

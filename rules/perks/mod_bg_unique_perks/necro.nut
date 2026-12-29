@@ -238,6 +238,8 @@
 	if (script == null || script == "")
 		return null;
 
+	try { if (_item.m.NoSoulInheritClone) return null; } catch (e) {}
+	try { if (_item.isItemType(::Const.Items.ItemType.Legendary)) return null; } catch (e) {}
 	local snap = {
 		Script = script,
 		Variant = null,
@@ -719,7 +721,7 @@
 ::BGP.Necro.blocksResurrection <- function( _corpse )
 {
 	if (_corpse == null || typeof _corpse != "table") return false;
-	if (("PaleNoResurrection" in _corpse && _corpse.PaleNoResurrection) || ::BGP.Necro.isConsecratedCorpse(_corpse)) return true;
+	if (("FH_Reserved" in _corpse && _corpse.FH_Reserved) || ("PaleNoResurrection" in _corpse && _corpse.PaleNoResurrection) || ::BGP.Necro.isConsecratedCorpse(_corpse)) return true;
 	local i = ::BGP.Necro.getInfo(_corpse);
 	return i != null && "PaleNoResurrection" in i && i.PaleNoResurrection;
 }

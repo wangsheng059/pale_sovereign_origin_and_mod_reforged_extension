@@ -4,7 +4,7 @@ this.wild_giant_spider <- ::inherit("scripts/entity/tactical/actor", {
     {
         this.m.Type = ::Const.EntityType.WildGiantSpider;
         this.m.BloodType = ::Const.BloodType.Green;
-        this.m.XP = 420;
+        this.m.XP = ::Elemental.enabled() ? ::Const.Tactical.Actor.WildGiantSpider.XP : 420;
         this.m.BloodSplatterOffset = ::createVec(0,0);
         this.m.DecapitateSplatterOffset = ::createVec(-15,-15);
         this.actor.create();

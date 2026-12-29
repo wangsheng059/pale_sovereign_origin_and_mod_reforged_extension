@@ -1626,7 +1626,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         _next();
     };
 
-    // #68: Laying on Hands heals and cleanses, and Plan B is told how much a unit draws the enemy's blows.
+    // #68: Laying on Hands heals and cleanses, and dogs attract fewer attacks.
     local function test_68_laying_on_hands_and_attraction( _arena, _next )
     {
         T.caseRun(68, "test_68_laying_on_hands_and_attraction", function(c)
@@ -1651,17 +1651,9 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             skill.onUse(monk, hurt.getTile());
             c.eq(hurt.getHitpoints(), full, "never above the maximum");
 
-            local coreJson = function( u )
-            {
-                local F = ::BGP.Autopilot.Frontline, tile = u.getTile();
-                return F.serializeActorCoreJson({ u = u, ut = tile, tx = tile.SquareCoords.X, ty = tile.SquareCoords.Y, isAlly = false,
-                    uSk = u.getSkills(), uFlags = u.getFlags(), cp = u.getCurrentProperties(), actor = monk, agent = null,
-                    rootID = monk.getID(), visIds = {} });
-            };
             local dog = T.spawnUnit("scripts/entity/tactical/wardog", ::Const.Faction.Enemy, _arena.X + 5, _arena.Y + 3);
             c.approx(dog.getCurrentProperties().TargetAttractionMult, 0.1, 0.001, "a dog hardly draws a blow");
-            c.ok(coreJson(dog).find("\"tgtA\":10") != null, "the client says so");
-            c.ok(coreJson(hurt).find("\"tgtA\"") == null, "and is silent about ordinary men");
+            c.approx(hurt.getCurrentProperties().TargetAttractionMult, 1.0, 0.001, "ordinary men retain their threat");
             foreach (u in [monk, hurt, dog])
                 T.despawnUnit(u);
         });

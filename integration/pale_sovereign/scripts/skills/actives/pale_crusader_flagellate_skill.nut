@@ -76,6 +76,8 @@ this.pale_crusader_flagellate_skill <- ::inherit("scripts/skills/skill", {
             sk.add(::new("scripts/skills/effects/pale_crusader_flagellate_fervor_effect"));
         _user.setDirty(true);
         ::PaleSovereign.playCrusaderSkillFX("flagellate", _user.isPlacedOnMap() ? _user.getTile() : null);
+        local bonus=_user.getSkills().getSkillByID("effects.pale_crusader_flagellate_fervor");
+        if (bonus!=null) bonus.m.FHSpent <- false;
         return true;
     }
 });

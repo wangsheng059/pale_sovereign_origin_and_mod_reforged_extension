@@ -308,7 +308,12 @@
 	{
 		try
 		{
-			b[stat] += value;
+			if (stat=="Hitpoints" && ::Elemental.enabled())
+            {
+                if (_key=="unhold" || _key=="schrat") value=150;
+                if (_key=="lindwurm") value=75;
+            }
+            b[stat] += value;
 		}
 		catch (e) { ::logWarning("mod_ac_ph_compat: 冠军属性 " + stat + " 无法设置: " + e); }
 	}

@@ -1,0 +1,11 @@
+{
+  "generator": "imagegen",
+  "prompt": "One square transparent sprite atlas of small game icons, EXACTLY FOUR COLUMNS AND FOUR ROWS like a neat 4x4 inventory. Sixteen entries, each centered in its own square with 10 percent margin of clear alpha. Hand-painted gritty medieval fantasy, ink outlines and brushed gouache shapes, dark umber shadow, warm light, restrained saturated highlights. Each icon entirely INSIDE a matching narrow raised round hammered antique bronze medallion rim with 4 small rivets, blackened background in circle, TRANSPARENT around the separate circles. Consistent size and border, strong central graphic, no tiny details, no lettering or numerals, readable at 56px. First row: epic mammoth long white tusks hitting city wall; thick woolly mammoth reddish shaggy fur with snow flakes; heavy giant gray rib cage bones; battle-scarred iron war elephant helm. Second row: wounded elephant knee bandaged; worn cracked blunt ivory tusk; tusked mammoth head in snow, facing slightly right both eyes visible; big jagged gray rock fist. Third row: foul mossy bog fist in chains; Nordic wooden bard lyre; northern iron ancestor mask; two wolves howling at the moon. Fourth row: a white snowy eagle against blue sky; jagged orc iron scars on green skin; feathered blood shaman mask; angry orc berserker skull hanging on a chain.",
+  "original": "exec-5847c680-7b19-475a-995b-a07c9107c708.png",
+  "sha256": "5215191b164e95da824a4814043aae7c9d956902e75809eeddad3c871ff8361e",
+  "size": [
+    1254,
+    1254
+  ],
+  "mode": "RGBA"
+}

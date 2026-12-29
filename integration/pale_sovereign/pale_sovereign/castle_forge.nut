@@ -7,7 +7,9 @@ S.forgeHours <- function( _baseHours = 0 )
 {
     local rawHours = _baseHours > 0 ? _baseHours : this.ForgeHours;
     local disc = ("historianForgeHoursDiscount" in this) ? this.historianForgeHoursDiscount() : 0;
-    return ::Math.max(24, rawHours - disc);
+    rawHours-=disc;
+    if ("FH" in this && "siphoning" in this.FH && this.FH.siphoning()) rawHours=::Math.ceil(rawHours*0.70).tointeger();
+    return ::Math.max(24,rawHours);
 };
 S.MaxForgeSlots <- 4;
 S.ForgeRefundPaths <- {
@@ -33,6 +35,7 @@ S.CastleJobs <- [
       Desc = "永久获得【宝石眼窝】：主动值 +6，远程防御 +3，视野 +2。每名限 1 次。" }
 ];
 S.Enchants <- [
+    { Key = "imperial", Name = "古帝镇魂诏", Desc = "常驻亡灵与锁魂者物理抗性 +5%，武器命中追加本次常规伤害 10% 的死灵伤害。" },
     { Key = "miasma", Name = "玉毒尸弹", Desc = "尸弹落地时在目标格及周围 1 格生成 2 回合苍白尸瘴：非亡灵敌人进入或在其中结束回合时受到 10–15 点无视护甲伤害，近战防御 −5。" },
     { Key = "echo", Name = "千魂回响", Desc = "导师每场前 2 次复活或召唤的疲劳消耗 −50%；复活或召唤的临时亡灵带 3 回合玉骨盾：头、身各 +30 临时护甲，伤害 +15%。" },
     { Key = "tide", Name = "亡潮蓄能", Desc = "每场我方每累计击杀 4 名敌人，导师恢复 15 点疲劳，下一次衰弱术与岁月诅咒免费（每场最多 3 次）。" }
@@ -73,6 +76,7 @@ S.castleCanForge <- function( _job, _target, _isPet )
     if (!this.jobRouteOK(_job))
         return false;
     local key = this.CastleJobs[_job].Key;
+    if ("FHProduct" in this.CastleJobs[_job]) return !_isPet && _target==null;
     if (_isPet)
     {
         if (!this.isCoffin(_target) || !this.CastleJobs[_job].Pet)
@@ -191,6 +195,13 @@ S.isForgeTargetBusy <- function( _town, _job, _target, _isPet, _extra = "" )
         return true;
     local key = this.CastleJobs[_job].Key;
     local active = this.activeCastleForgeSlots(_town);
+    if ("FHProduct" in this.CastleJobs[_job])
+    {
+        if (!this.FH.forgeAvailable(_town,this.CastleJobs[_job])) return true;
+        if (_extra=="") return false;
+        foreach (slot in active) if (slot.Extra==_extra) return true;
+        return !this.FH.forgeTarget(this.CastleJobs[_job],this.FH.forgeItem(_extra));
+    }
     local targetID = 0;
     if (_target != null)
     {
@@ -389,7 +400,7 @@ S.queueCastleForge <- function( _town, _job, _target, _isPet, _extra = "" )
     local recipe = this.CastleJobs[_job];
     local rawHours = ("Hours" in recipe && recipe.Hours > 0) ? recipe.Hours : this.ForgeHours;
     local hours = this.forgeHours(rawHours);
-    local tName = this.resolveForgeTargetLabel(_job, _target, _isPet, _extra);
+    local tName = "FHProduct" in recipe ? recipe.Name : this.resolveForgeTargetLabel(_job, _target, _isPet, _extra);
     flags.set(this.forgeSlotFlag(slot, "Job"), _job + 1);
     flags.set(this.forgeSlotFlag(slot, "End"), this.worldHours() + hours);
     flags.set(this.forgeSlotFlag(slot, "IsCoffin"), _isPet);
@@ -518,6 +529,7 @@ S.forgeReroll <- function( _pet )
 
 S.forgeApply <- function( _job, _target, _isPet, _extra = "" )
 {
+    if ("FHProduct" in this.CastleJobs[_job]) return this.FH.forgeCraft(this.CastleJobs[_job],_extra);
     local key = this.CastleJobs[_job].Key;
     if (_isPet)
     {
@@ -657,14 +669,14 @@ S.castleForgeTick <- function( _town, _present, _now )
         local pet = flags.get(this.forgeSlotFlag(s, "IsCoffin")) == true;
         local paid = flags.getAsInt(this.forgeSlotFlag(s, "Paid")) == 1;
         local target = null;
-        if (recipe.Key != "enchant")
+        if (recipe.Key != "enchant" && !("FHProduct" in recipe))
         {
             foreach (candidate in pet ? this.companyCoffins() : this.undead())
                 if ((pet ? candidate.m.PaleID : candidate.getFlags().getAsInt("PaleUnitID")) == id)
                     target = candidate;
         }
         local ok = this.castleHas(_town, "pale_soul_furnace")
-            && (recipe.Key == "enchant" || target != null)
+            && (recipe.Key == "enchant" || target != null || "FHProduct" in recipe && this.FH.forgeAvailable(_town,recipe))
             && (recipe.Key == "enchant" || this.castleCanForge(job, target, pet));
         if (ok && recipe.Key == "named" && extra != "gold" && this.findStashItemByInstance(extra) == null)
             ok = false;
@@ -753,7 +765,7 @@ S.forgeMenuPanel <- function( _screen, _town )
     }
     foreach (i, recipe in this.CastleJobs)
     {
-        if (!this.jobRouteOK(i))
+        if (!this.jobRouteOK(i) || "FHProduct" in recipe && !this.FH.forgeAvailable(_town,recipe))
             continue;
         local job = i, lack = "";
         if (recipe.Key == "named" && this.namedStashItems().len() == 0)
@@ -777,6 +789,7 @@ S.forgeJobPanel <- function( _event, _screen )
         return "fort_forge";
     }
     local job = this.ForgeJob, recipe = this.CastleJobs[job], pet = this.mainPet(), slot = [this.forgeSlotNeed(town)], days = this.forgeDays();
+    if ("FHProduct" in recipe) return this.FH.showForgeLine(town,_screen,job);
     local page = @(_empty = "") S.craftPage(_screen, recipe.Desc, _empty);
     local noPet = "先把勇士的棺椁装进导师的饰品栏。";
     switch (recipe.Key)
@@ -975,6 +988,7 @@ S.onApplyJadeMiasma <- function( _tile, _entity )
     hit.FatalityChanceMult = 0.0;
     hit.Injuries = null;
     hit.IsPlayingArmorSound = false;
+    if (::Elemental.enabled()) hit.FHSurface <- "jade";
     _entity.onDamageReceived(_entity, null, hit);
     if (_entity.isAlive() && !_entity.getSkills().hasSkill("effects.pale_jade_miasma"))
         _entity.getSkills().add(::new("scripts/skills/effects/pale_jade_miasma_effect"));
@@ -1112,7 +1126,10 @@ foreach (script in ["scripts/skills/actives/pale_weaken", "scripts/skills/active
             local s = ::PaleSovereign;
             if (s.Battle != null && "TideFree" in s.Battle && s.Battle.TideFree && s.isChief(this.getContainer().getActor()))
                 return 0;
-            return __original();
+            local cost=__original();
+            if ("FH" in s && "hasImperium" in s.FH && s.FH.hasImperium(30) && s.isChief(this.getContainer().getActor()))
+                return ::Math.floor(cost*0.75).tointeger();
+            return cost;
         };
         q.onUse = @(__original) function( _user, _targetTile )
         {

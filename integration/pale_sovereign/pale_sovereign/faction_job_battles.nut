@@ -158,6 +158,14 @@ F.jobBattle <- function( v,b )
         }
         case "C9":
         {
+            if (this.on("UndeadHub"))
+            {
+                if (!this.managedObjective(v)) return false;
+                local aided=this.holyAlive() && this.on("CrusaderLink") && this.freshHome(holy);
+                if (aided && this.addSide(b,holy,S.isActive()?holy.Owner:ally,[["templar",3],["oath",2],["priest",1]],!S.isActive()))
+                    b.ThreeWay=S.isActive();
+                return this.frontierGuards(b,this.getHub(this.obelisk(v.Token).Source),{Index=0},b.ThreeWay?v.OtherFaction:enemy);
+            }
             b.ThreeWay=option==1;
             local faction=option==0?enemy:v.OtherFaction;
             return this.addFree(b,"RF_SkeletonLegatus",1,faction) && this.addFree(b,"SkeletonPriest",1,faction) &&
@@ -380,6 +388,12 @@ F.finishJobBattle <- function( v,b,result )
         case "C9":
         {
             if (!this.isCrisis("undead") || v.Epoch!=this.D.Crises.Epoch) return this.closeAgreement(j,"expired");
+            if (this.on("UndeadHub"))
+            {
+                if (!this.managedObjective(v) || !this.raidObelisk(v.Token)) return this.closeAgreement(j,"expired");
+                pct=0;relation=0;
+                break;
+            }
             local loc=this.entity(v.Target);
             if (loc==null || loc.getFlags().get("FH_QuestID")!=v.Token) return this.closeAgreement(j,"expired");
             loc.die();

@@ -381,7 +381,7 @@ AI.collectReachable <- function( _behavior, _actor, _maxDepth, _from = null, _ap
             local next = current.Tile.getNextTile(i);
             if (!next.IsEmpty || ::Math.abs(next.Level - current.Tile.Level) > levels || next.hasZoneOfControlOtherThan(allies))
                 continue;
-            local step = this.computeStepAP(current.Tile, next, costs, levelAP);
+            local step = this.computeStepAP(current.Tile, next, costs, levelAP, _actor);
             if (step <= 0)
                 continue;
             local totalAP = current.AP + step, totalFatigue = current.Fatigue + fatigues[next.Type] + ::Math.max(0, next.Level - current.Tile.Level) * levelFatigue;

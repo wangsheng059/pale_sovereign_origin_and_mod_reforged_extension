@@ -82,6 +82,7 @@ this.uc_aura_manager <- ::inherit("scripts/skills/skill", {
 			::Sound.play(::MSU.Array.rand(::UndeadCurse.Const.GraveColdSounds), ::Const.Sound.Volume.Actor, actor.getPos());
 			::Tactical.EventLog.logEx(::Const.UI.getColorizedEntityName(actor) + ::UndeadCurse.L(" freezes in the grave chill (", " мёрзнет от могильного холода (", "被墓穴寒气冻得发抖（") + dmg + ")");
 		}
-		actor.onDamageReceived(source, null, hitInfo);
+		if (::Elemental.enabled()) ::Elemental.deal(actor,source,this,3,dmg,"periodic",0,false);
+        else actor.onDamageReceived(source, null, hitInfo);
 	}
 });

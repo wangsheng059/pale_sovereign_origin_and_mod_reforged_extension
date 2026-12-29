@@ -111,10 +111,6 @@ if ("registerMount" in M)
                     if (def.TraitText.find(fireLine) == null)
                         def.TraitText.push(fireLine);
                 }
-                local holyMult = ("HolyMountMult" in this) ? this.HolyMountMult : 1.25;
-                local holyLine = "畏圣：祝圣武器与圣教军对坐骑造成的伤害 +" + ::Math.round((holyMult - 1.0) * 100) + "%";
-                if (def.TraitText.find(holyLine) == null)
-                    def.TraitText.push(holyLine);
             }
         }
         return ret;
@@ -440,6 +436,8 @@ F.igniteGround <- function( _tile, _user )
         return;
     local aloft = _tile.IsOccupiedByActor && F.isAirborne(_tile.getEntity());
     state.spawnFireOnTile(_tile, _user.isPlayerControlled(), !aloft);
+    if (_tile.Properties.Effect!=null && _tile.Properties.Effect.Type=="fire")
+        _tile.Properties.Effect.FHOwner <- _user.weakref();
 };
 
 // ───────────────────────── §2.9.5 ① Tile-Level ZoC & IsOccupiedByActor Override (::TacticalTile) ─────────────────────────
@@ -1326,6 +1324,7 @@ mod.hook("scripts/skills/skill", function(q)
         }
         F.ActiveLayerGate = gate;
         this.m.PaleLockedLayer = gate;
+        local previousAction = ::Elemental.enterAction(this,_targetTile,_forFree);
         try { ok = __original(_targetTile, _forFree); }
         catch (e) { error = e; }
         F.ActiveLayerGate = prevGate;
@@ -1333,6 +1332,7 @@ mod.hook("scripts/skills/skill", function(q)
         F.LastHitBodyPart = prevParts;
         F.ActiveHitSkill = prevSkill;
         if (!ok || error != null) this.m.PaleLockedLayer = prevLock;
+        ::Elemental.leaveAction(previousAction,this,actor,ok && error==null);
         if (error != null) throw error;
         return ok;
     };
@@ -1481,7 +1481,7 @@ hookIfExists("scripts/skills/racial/ghost_racial", function(q)
         local actor = c.getActor();
         if (actor == null || ::MSU.isNull(actor)) return;
         if (!F.hasGhostResistance(actor, c)) return;
-        if (F.isGhostWardPhysicalHit(_attacker, _skill, _hitInfo))
+        if (!::Elemental.enabled() && F.isGhostWardPhysicalHit(_attacker, _skill, _hitInfo))
             _properties.DamageReceivedTotalMult *= 0.50;
     };
 

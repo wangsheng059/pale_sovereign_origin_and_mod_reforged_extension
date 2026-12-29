@@ -1,4 +1,4 @@
-// 事件 8：撕裂的枷锁 / The Torn Shackle
+// 事件 8：裂枷嗜杀 / The Torn Shackle
 // 冷却 20 天；队内存在同时拥有冠军特质与「撕肉者」的兄弟。
 this.hsc_event_08_torn_shackles <- this.inherit("scripts/events/event", {
 	m = {
@@ -10,7 +10,7 @@ this.hsc_event_08_torn_shackles <- this.inherit("scripts/events/event", {
 	function create()
 	{
 		this.m.ID = "event.hsc_torn_shackles";
-		this.m.Title = "撕裂的枷锁";
+		this.m.Title = "裂枷嗜杀";
 		this.m.Cooldown = 20.0 * this.World.getTime().SecondsPerDay;
 
 		this.m.Screens.push({
@@ -30,7 +30,7 @@ this.hsc_event_08_torn_shackles <- this.inherit("scripts/events/event", {
 
 				try { this.Characters.push(bro.getImagePath()); } catch (e) {}
 
-				this.Text = L("[img]gfx/ui/events/event_87.png[/img]{那个在八重之道里活下来的冠军兄弟，最近越来越难控制。\n\n昨夜他又一次在睡梦中抓住身边兄弟的喉咙，被惊醒后茫然地看着自己沾血的手。天亮时他把手洗了三遍，指甲缝里还是红的。\n\n今天他找到你，眼神清醒了一瞬：「头儿……这东西在吃我。要么你帮我把它挖出来，要么……别让我再靠近任何人。」\n\n他说完就不说话了，好像已经把能说的话都用完了。}",
+				this.Text = L("[img]gfx/ui/events/event_87.png[/img]{那个在地下死斗里活下来的冠军兄弟，最近越来越难控制。\n\n昨夜他又一次在睡梦中抓住身边兄弟的喉咙，被惊醒后茫然地看着自己沾血的手。天亮时他把手洗了三遍，指甲缝里还是红的。\n\n今天他找到你，眼神清醒了一瞬：「头儿……这东西在吃我。要么你帮我把它挖出来，要么……别让我再靠近任何人。」\n\n他说完就不说话了，好像已经把能说的话都用完了。}",
 					"[img]gfx/ui/events/event_87.png[/img]{The champion who came out of the Eightfold Path alive has been getting harder to hold.\n\nLast night he had a brother by the throat in his sleep again. When they woke him he stared at his own bloody hands and didn't understand them. In the morning he washed them three times and there was still red under the nails.\n\nToday he finds you. For one moment his eyes are clear: \"Chief... this thing is eating me. Either you dig it out of me, or... don't let me near anyone again.\"\n\nThen he stops talking, as if he'd used up everything he had to say.}");
 
 				if (::HumanSlaveCapture.canAfford(800))
@@ -80,8 +80,10 @@ this.hsc_event_08_torn_shackles <- this.inherit("scripts/events/event", {
 						return "Ignore";
 					}
 				});
+                ::HumanSlaveCapture.oldOptions(8,this,_event);
 			}
 		});
+        ::HumanSlaveCapture.provideResolution(this);
 
 		// 重金求医
 		this.m.Screens.push({
@@ -421,7 +423,7 @@ this.hsc_event_08_torn_shackles <- this.inherit("scripts/events/event", {
 		this.m.Score = 0;
 
 		if (::HumanSlaveCapture == null) return;
-		this.m.Title = ::HumanSlaveCapture.L("撕裂的枷锁", "The Torn Shackle");
+		this.m.Title = ::HumanSlaveCapture.L("裂枷嗜杀", "The Torn Shackle");
 		if (!::HumanSlaveCapture.canRunStoryEvents()) return;
 
 		foreach (bro in ::HumanSlaveCapture.getBrothersWithSkill("trait.hsc_flesh_tearer"))

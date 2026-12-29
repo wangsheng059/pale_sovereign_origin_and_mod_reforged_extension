@@ -107,17 +107,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         c.ok(wall != null && wall.Mode == "spearwall", "ready charger in reach -> spearwall");
         c.ok(noWall == null, "charger on cooldown -> no spearwall");
 
-        // Autopilot: Plan B has no mount model, so mounted brothers are never sent to it.
-        if ("BGP" in ::getroottable() && "Autopilot" in ::BGP && "Frontline" in ::BGP.Autopilot && "shouldQueryPlanB" in ::BGP.Autopilot.Frontline)
-        {
-            local front = ::BGP.Autopilot.Frontline, online = front.Rollout.ServerOnline;
-            M.attach(foe, M.newRecord("warhorse", { SkipTraits = true }));
-            front.Rollout.ServerOnline = true;
-            local query = "error";
-            try { query = front.shouldQueryPlanB(foe, foe.getAIAgent()); } catch (e) {}
-            front.Rollout.ServerOnline = online;
-            c.ok(query == null, "mounted brother never queries Plan B");
-        }
+        c.ok(!("shouldQueryPlanB" in ::BGP.Autopilot.Frontline), "local combat has no service gate");
 
         // Every damage-over-time effect must expose getDamage(): vanilla ai_defend_riposte calls it and hangs the battle otherwise.
         hooker.getSkills().add(::new("scripts/skills/effects/pale_mounted_bleed_effect"));

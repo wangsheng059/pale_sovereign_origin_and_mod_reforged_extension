@@ -21,13 +21,13 @@ S.Souls <- [
     { Name = "古帝祭司之魂", Icon = "skills/pale_soul_priest", Desc = "古帝祭司与巫妖的失明禁咒仍烙在骨铭之中，落刃处总裹着阴寒咒雾。决心 +15；攻击命中后，目标陷入致盲（近战技能、远程技能 −15，持续到它的下一回合结束）。",
       Scripts = ["skeleton_priest", "skeleton_lich", "rf_draugr_shaman"] },
     { Name = "督军之魂", Icon = "skills/pale_soul_warlord", Desc = "绿皮督军砍翻敌阵后的狂躁战意未曾消散，每斩一人便迫不及待扑向下一个猎物。击杀敌人后，立刻恢复 3 点行动点数。",
-      Scripts = ["orc_warlord", "orc_berserker", "rf_zombie_orc_warlord", "rf_zombie_orc_berserker"] },
+      Scripts = ["orc_warlord", "orc_berserker", "rf_zombie_orc_warlord", "rf_zombie_orc_berserker", "orc_ironscar_ravager", "orc_bone_flayer", "orc_scar_snatcher", "orc_feral_boar_reaver", "orc_crimson_chanter"] },
     { Name = "天选者之魂", Icon = "skills/pale_soul_chosen", Desc = "北地天选战士越是重伤越是凶狠，枯骨开裂之时反而杀性大炽。生命值低于 50% 时，近战伤害 +25%。",
       Scripts = ["barbarian_chosen", "barbarian_champion"] },
     { Name = "古龙之魂", Icon = "skills/pale_soul_lindwurm", Desc = "林德蠕龙沉重如山的庞然筋骨烙进了这具躯壳，任凭冲撞也难以撼动分毫。生命值 +30，免疫击退与抓取。",
       Scripts = ["lindwurm", "wild_wyvern", "bp_flamewing_wyvern_boss"] },
     { Name = "巨魔之魂", Icon = "skills/pale_soul_unhold", Desc = "巨魔狂野不绝的再生本能附着于骨肉之间，崩裂的残躯总在悄然愈合。每回合开始时恢复 10% 最大生命值。",
-      Scripts = ["unhold", "unhold_frost", "unhold_bog", "unhold_armored", "unhold_frost_armored"] },
+      Scripts = ["unhold", "unhold_frost", "unhold_bog", "unhold_armored", "unhold_frost_armored", "wild_rock_unhold", "orc_rock_unhold", "orc_bog_unhold"] },
     { Name = "古树之魂", Icon = "skills/pale_soul_schrat", Desc = "古树人盘根错节的木质铁皮覆上骨铠，寻常矢石难伤其根本。受到的远程伤害 −25%，生命值 +15。",
       Scripts = ["schrat"] },
     { Name = "梦魇之魂", Icon = "skills/pale_soul_alp", Desc = "梦魇与女巫游走于虚实之间的诡影绕身不散，让敌人的兵刃与箭矢屡屡落空。近战防御、远程防御 +7。",
@@ -77,7 +77,10 @@ S.Souls <- [
     { Name = "皇家飞马骑手之魂", Icon = "skills/pale_soul_royal_pegasus", Desc = "主动值 +15，近战技能、近战防御各 +5。每主动前进 2 格，本回合下次攻击伤害 +10%（至多 +20%），骑手该次攻击疲劳值 −20%。对踉跄或士气低于稳定的敌人命中 +8。",
       Scripts = ["noble_aerie_commander_boss", "noble_pegasus_knight"] },
     { Name = "沙海鎏金之魂", Icon = "skills/pale_soul_southern_gold", Desc = "主动值 +15，远程技能 +8，近战防御 +5。在沙地和崎岖地形无额外移动消耗。攻击受巨鹰标记、中毒、燃烧或鹰爪失衡的敌人时伤害 +15%。每战首次直接击杀恢复 2 点行动点数。",
-      Scripts = ["southern_vizier_general_boss", "southern_golden_eagle_captain_boss"] }
+      Scripts = ["southern_vizier_general_boss", "southern_golden_eagle_captain_boss"] },
+    { Name="猛犸王之魂", Icon="skills/pale_soul_mammoth_king", Desc="最大生命值 +25，疲劳值上限 +15，实体质量 +40。免疫中小型和大型击退。直接击退或冲撞命中追加 15% 冰霜穿透伤害并施加一回合寒霜失衡。", Scripts=["barbarian_khan_boss"] },
+    { Name="绿皮大酋长之魂", Icon="skills/pale_soul_orc_chief", Desc="最大生命值 +20，疲劳值上限 +15，护甲伤害 +15%。攻击破甲或流血目标时伤害 +15%，技能疲劳降低 15%。", Scripts=["orc_bloodfang_boss","orc_mirefang_boss","orc_skullsplitter_boss"] },
+    { Name="征服者之魂", Icon="skills/pale_soul_conqueror", Desc="决心 +20，物理抗性 +10%。命中时追加 12% 死灵穿透伤害。每战首次生命降至 35% 以下时，对两格内敌人造成 20–30 点死灵伤害和致盲。", Scripts=[] }
 ];
 
 S.scriptBase <- function( _script )
@@ -272,7 +275,9 @@ S.markSoul <- function( _target )
     local kind = this.soulSpeciesOfActor(_target);
     local weapon = _target.getItems().getItemAtSlot(::Const.ItemSlot.Mainhand);
     local named = null;
-    if (weapon != null && !("NoSoulInheritClone" in weapon.m && weapon.m.NoSoulInheritClone) && weapon.isItemType(::Const.Items.ItemType.Named | ::Const.Items.ItemType.Weapon)
+    local restricted=false;
+    if (weapon!=null) try { restricted=weapon.m.NoSoulInheritClone==true; } catch (e) {}
+    if (weapon != null && !restricted && weapon.isItemType(::Const.Items.ItemType.Named | ::Const.Items.ItemType.Weapon)
         && weapon.isItemType(::Const.Items.ItemType.Named))
     {
         named = { Script = ::IO.scriptFilenameByHash(weapon.ClassNameHash), Name = weapon.getName(), Fields = {} };

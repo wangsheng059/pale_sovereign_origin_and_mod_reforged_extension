@@ -52,6 +52,8 @@ this.ai_pale_crusader_blessing <- ::inherit("scripts/ai/tactical/behavior", {
                 continue;
 
             local score = debuffs * 60.0 + zoc * 25.0 + a.getBaseProperties().MeleeSkill * 0.4;
+            if (::Elemental.enabled() && ::Elemental.candidates(_entity,a,1,true,true).len()>0)
+                score+=debuffs>0?9:6;
             if (hasBlessed)
                 score -= 40.0;
             if (score > bestScore)

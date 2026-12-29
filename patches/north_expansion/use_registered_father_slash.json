@@ -1,8 +1,0 @@
-{
-  "source": "north-expansion-mod(野蛮人扩张-汉化版1.0)_改3.zip",
-  "member": "scripts/items/weapons/named/fathers_sword.nut",
-  "before": "e4700d90c80294001c0261fc30a6f381d1a5b5e002329ba3624c6a15a6a7fcd8",
-  "after": "50db950e5c3ca3c42c10cccdaebbc9ea0ac5f28a60c6d896880e774843672ce6",
-  "old": "\t\tslash.m.Icon = \"skills/active_great_slash.png\";\r\n\t\tslash.m.IconDisabled = \"skills/active_great_slash_sw.png\";\r\n\t\tslash.m.Overlay = \"active_great_slash\";\r\n",
-  "new": "\t\t// Keep the native slash icons and overlay. The old overrides have no sprites.\r\n"
-}

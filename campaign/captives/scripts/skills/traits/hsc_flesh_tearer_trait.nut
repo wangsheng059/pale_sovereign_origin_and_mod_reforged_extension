@@ -1,4 +1,4 @@
-// 永久特质：撕肉者 / Flesh Tearer（恐虐赐福的副作用）
+// 永久特质：撕肉者 / Flesh Tearer（死斗场赐福的副作用）
 // 持有近战武器时，每回合结束有 Config.FleshTearerChance（默认 40%）概率对相邻 1 格内所有对象（无论敌友）
 // 各发动一次主手攻击。
 this.hsc_flesh_tearer_trait <- this.inherit("scripts/skills/traits/character_trait", {
@@ -12,7 +12,7 @@ this.hsc_flesh_tearer_trait <- this.inherit("scripts/skills/traits/character_tra
 		this.character_trait.create();
 		this.m.ID = "trait.hsc_flesh_tearer";
 		this.m.Name = "撕肉者";
-		this.m.Description = "血神在他耳边低语，于是他的手会自己动。每回合结束时，他会对相邻的所有人各挥出一刀——不分敌友。";
+		this.m.Description = "死斗留下的创伤让他在纷乱中压不住杀意。每回合结束时，他会对相邻的所有人各挥出一刀——不分敌友。";
 		this.m.Icon = "ui/traits/trait_icon_51.png";
 		this.m.Excluded = [];
 	},
@@ -45,8 +45,8 @@ this.hsc_flesh_tearer_trait <- this.inherit("scripts/skills/traits/character_tra
 	{
 		local c = this.getChance();
 
-		return ::HumanSlaveCapture.L("血神在他耳边低语，于是他的手会自己动。每回合结束时，有 " + c + "% 概率对相邻的所有人各挥出一刀——不分敌友。",
-			"The Blood God whispers, and his hands move on their own. At the end of each turn there is a " + c + "% chance he swings at everyone beside him — friend or foe.");
+		return ::HumanSlaveCapture.L("死斗留下的创伤让他在纷乱中压不住杀意。每回合结束时，有 " + c + "% 概率对相邻的所有人各挥出一刀——不分敌友。",
+			"The trauma of the pit clouds his judgment. At the end of each turn there is a " + c + "% chance he swings at everyone beside him — friend or foe.");
 	},
 
 	function setChance( _chance )

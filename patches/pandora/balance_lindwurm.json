@@ -1,0 +1,8 @@
+{
+  "source": "Pandoras_Hobby_汉化_1_2_18.zip",
+  "member": "mod_pandoras_hobby/hooks/entity/tactical/enemies/lindwurm.nut",
+  "before": "23c4cc009463a81123c02d74eed8051821b0c339387f0fc7b945741ce530f70b",
+  "after": "c3c8bebda30eea422dbd5a9115651276e5689866056d62d8de61dcb63d5daf52",
+  "old": "baseProperties.Hitpoints += 100;",
+  "new": "baseProperties.Hitpoints += ::Elemental.enabled() ? 75 : 100;"
+}

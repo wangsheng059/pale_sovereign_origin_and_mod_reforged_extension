@@ -22,6 +22,7 @@ F.enemyHub <- function( h, target )
         local own=::World.FactionManager.getFaction(h.Owner);
         return target.Original==h.Original || own!=null && !own.isAlliedWithPlayer();
     }
+    if (this.isFrontier(h.Kind) || this.isFrontier(target.Kind)) return this.frontierEnemy(h,target);
     if (h.Kind=="court" || target.Kind=="court")
     {
         if (h.Kind=="holy" && !this.D.Court.Exposed && !this.isCrisis("greenskins")) return false;
@@ -126,6 +127,7 @@ F.settleParty <- function( h, g, party )
 {
     if (g.Committed) return;
     g.Committed=true;
+    if (this.isFrontier(h.Kind)) this.frontierReturned(h,g);
     if ("Intel" in g && g.Intel!=null) this.observe(h,g.Intel);
     if ("Plunder" in g && g.Plunder!=null && h.Kind=="court")
     {
@@ -137,8 +139,9 @@ F.settleParty <- function( h, g, party )
     }
     foreach (u in g.Members)
     {
+        if (u.Boss && u.Role in this.FrontierLeaders) continue;
         if (!u.Alive) { this.refundMount(u,true); continue; }
-        if (u.Role=="spider") u.Allocation="returned";
+        if (u.Role=="spider" || u.Role in this.IndependentPrice) u.Allocation="returned";
         else this.refundMount(u,false);
         if (!u.Boss)
         {
@@ -179,10 +182,13 @@ F.assaultTarget <- function( h, g, p, victim )
     local r=this.offscreen(id,g.Members,defenders,this.environment(site.getTile()),this.wallFactor(victim),hunger,true);
     local joined=p.isInCombat() || site.isInCombat() || this.Active!=null && (this.Active.Group==g.UID || this.Active.Hub==victim.UID);
     if (!this.commitLoss(r,g.Members,defenders,joined)) return;
+    foreach (u in g.Members) if (!u.Alive && u.Boss && u.Role in this.FrontierLeaders) this.frontBossLost(h,u,id);
+    foreach (u in defenders) if (!u.Alive && u.Boss && u.Role in this.FrontierLeaders) this.frontBossLost(victim,u,id);
     if (watch!=null) this.updateWatch(watch);
     victim.LastBattle=this.D.Day;
     if (r.AttackerWins)
     {
+        if (this.isTribe(h.Kind) && (this.isTribe(victim.Kind) || victim.Kind=="north")) g.TribeVictory <- true;
         local damaged=false;
         if (g.Facility!="") damaged=this.damageManagedFacility(g.Facility,"raid");
         if (damaged && g.Kind=="purge") this.resolveDuty(g.UID,"neglect");
@@ -214,6 +220,9 @@ F.updateMilitary <- function( h, g, p, dest, near )
     if (g.Kind=="auction" && "updateAuction" in this) return this.updateAuction(h,g,p,dest,near);
     if (g.Kind=="escort" && "updateEscort" in this) return this.updateEscort(h,g,p,dest,near);
     if (g.State=="returning") { if (near) this.settleParty(h,g,p); return; }
+    if ("Guide" in g) return this.guideTick(h,g,p,dest,near);
+    if ("NorthEscort" in g) return this.northEscortTick(h,g,p,dest,near);
+    if ("specialMarch" in this && this.specialMarch(h,g,p,dest,near)) return;
     if ("Rescue" in g) return this.reliefTick(g,p,dest,near);
     if ("Treaty" in g && (!this.signed() || g.Treaty!=this.D.Court.Epoch)) return this.goHome(g,p);
     if (g.State=="holding" && "holdParty" in this) return this.holdParty(h,g,p,dest,near);
@@ -252,7 +261,7 @@ F.updateMilitary <- function( h, g, p, dest, near )
         if (origin==null || origin.getTile().getDistanceTo(p.getTile())>this.period(this.D.Day)[8]+1) { this.goHome(g,p); return; }
         if (this.D.Day>100 || h.IsAlert)
         {
-            local hostile=user.isAttackable() && user.isAttackableByAI() && !::World.FactionManager.getFaction(h.Owner).isAlliedWithPlayer();
+            local hostile=this.canHunt(h,g,user) && user.isAttackable() && user.isAttackableByAI() && !::World.FactionManager.getFaction(h.Owner).isAlliedWithPlayer();
             if (hostile && !(h.Kind=="court" && this.signed()) && distance<=4 && user.getVisibilityMult()>0.0 && distance<=p.getVisionRadius()*user.getVisibilityMult() && g.Chase==null && g.Kind!="border")
             {
                 g.Chase={ X=p.getTile().SquareCoords.X, Y=p.getTile().SquareCoords.Y, End=this.D.Day+2 };
@@ -325,6 +334,7 @@ F.prepareTreasury <- function( h, target, at )
 };
 F.militaryDay <- function( h, d )
 {
+    if (this.isFrontier(h.Kind)) return this.frontierDay(h,d);
     this.rotateState(h);
     if (h.Frozen || h.Destroyed || h.Siege || h.Suspended>d || this.IsPreSim) { this.dropCampaignPlan(h); return; }
     if (h.Kind=="holy" && S.crusaderStage()>=2) return;

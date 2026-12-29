@@ -1,0 +1,11 @@
+{
+  "generator": "imagegen",
+  "prompt": "One square transparent sprite atlas of small game icons, EXACTLY FOUR COLUMNS AND FOUR ROWS like a neat 4x4 inventory. Sixteen entries, each centered in its own square with 10 percent margin of clear alpha. Hand-painted gritty medieval fantasy, ink outlines and brushed gouache shapes, dark umber shadow, warm light, restrained saturated highlights. Each icon entirely INSIDE a matching narrow raised round hammered dark steel medallion rim with 4 small rivets, blackened background in circle, TRANSPARENT around the separate circles. Consistent size and border, strong central graphic, no tiny details, no lettering or numerals, readable at 56px. First row: northern war horn frosted at its mouth; downward cleaving two-handed iron axe over splintered wood; head of a dark gray howling direwolf under blue moon; two icy throwing axes swooping in a dive. Second row: orange charging mammoth head impact; curved mammoth tusks in a sweeping white arc; giant boot stomping cracks into snow; a great rock fist swinging sideways through rocks. Third row: small savage green orc leaping forward to claw; two serrated cleavers crossing; a boar tusk smashing through a shield; a giant iron-studded fist raised above a helmet. Fourth row: a red bone shaman rattle with scarlet wisps; an orc taking a trophy skull; chain flying in hook motion; tower shields overlapping, violet light. Make each emblem dramatically legible at small size.",
+  "original": "exec-d54939ab-7d54-4e7d-9998-7a762e3f2f24.png",
+  "sha256": "92c7e1a920de15cfd14d9e22bcd29d17340b1d9957655249e2b08ccc6e3b73f6",
+  "size": [
+    1254,
+    1254
+  ],
+  "mode": "RGBA"
+}

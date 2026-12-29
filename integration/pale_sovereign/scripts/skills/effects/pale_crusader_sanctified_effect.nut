@@ -40,7 +40,10 @@ this.pale_crusader_sanctified_effect <- ::inherit("scripts/skills/skill", {
     {
         local actor = this.getContainer().getActor();
         if (actor != null && !::MSU.isNull(actor) && actor.isAlive() && !actor.isDying())
-            ::PaleSovereign.directDamage(actor, this, actor, this.m.BurnDamage);
+        {
+            if (::Elemental.enabled()) ::Elemental.deal(actor,"FHSource" in this.m?this.m.FHSource:null,this,6,this.m.BurnDamage,"periodic",0,false);
+            else ::PaleSovereign.directDamage(actor, this, actor, this.m.BurnDamage);
+        }
         if (--this.m.TurnsLeft <= 0)
             this.removeSelf();
     }

@@ -15,7 +15,7 @@ this.rr_skeleton_archer <- ::inherit("scripts/entity/tactical/enemies/rr_skeleto
 	{
 		this.rr_skeleton_base.onInit();
 		local b = this.m.BaseProperties;
-		b.Hitpoints = 100;
+		b.Hitpoints = ::Elemental.enabled() ? 60 : 100;
 		b.MeleeSkill = 30;
 		b.RangedSkill = 80;
 		b.MeleeDefense = 10;

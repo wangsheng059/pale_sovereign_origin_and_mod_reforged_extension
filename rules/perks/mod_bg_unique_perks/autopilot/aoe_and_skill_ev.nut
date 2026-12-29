@@ -358,6 +358,8 @@ foreach (_k, _v in {
                 } catch (e2) { canInjure = false; }
 
                 // Helper: evaluate hitting one body part with live armor _partArm vs opposite bar _otherArm.
+                local channels="Elemental" in ::getroottable() && ::Elemental.enabled();
+                local resistance=channels ? ::Elemental.sheet(_target) : null;
                 local function evalPart( _partArm, _otherArm, _partMult, _scale, _isHead ) {
                     local r = regDmg * _scale;
                     local aRaw = armDmgRaw * _scale * armRecv;
@@ -367,6 +369,13 @@ foreach (_k, _v in {
                     local dirHP = ::Math.maxf(0.0, r * dirMult * dirRecv - 0.10 * armAfter);
                     local ovfHP = (_partArm <= 0.01) ? r : (armAfter <= 0.01 ? ::Math.maxf(0.0, r - armHit) : 0.0);
                     local rawHP = ::Math.maxf(dirHP, ovfHP) * _partMult * hpRecv;
+                    local effects=0.0;
+                    if (channels)
+                    {
+                        local v=::Elemental.preview(_actor,_target,_skill,rawHP,armHit,_partArm,r,_isHead,resistance,_scale<1.0);
+                        rawHP=v.HP; armHit=v.Wear; armAfter=::Math.maxf(0.0,_partArm-armHit);
+                        effects=v.Extra+v.Mount*0.45;
+                    }
                     local effHP = ::Math.minf(rawHP, hp * 1.05);
 
                     // Smart armor-strip weight: chipping an intact thick bar (e.g. 300 helm) while the opposite bar
@@ -405,7 +414,7 @@ foreach (_k, _v in {
                         ArmHit = armHit,
                         InjBonus = injBonus,
                         KillP = partKillP,
-                        Val = effHP + armHit * armW + injBonus
+                        Val = effHP + armHit * armW + injBonus + effects
                     };
                 };
 
@@ -455,6 +464,11 @@ foreach (_k, _v in {
                 expHP = dmg.HitpointDamage + dmg.DirectDamage;
                 expArm = dmg.ArmorDamage;
             } catch (e) {}
+            if ("Elemental" in ::getroottable() && ::Elemental.enabled())
+            {
+                local v=::Elemental.scoreBlow(_actor,_target,_skill,expHP,expArm);
+                expHP=v.HP;expArm=v.Wear;
+            }
             onHitRawHP = expHP;
             onHitHP = ::Math.minf(expHP, hp * 1.05);
             onHitArm = ::Math.minf(expArm, bodyArm + headArm);

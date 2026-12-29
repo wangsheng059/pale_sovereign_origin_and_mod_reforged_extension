@@ -1,0 +1,11 @@
+{
+  "generator": "imagegen",
+  "prompt": "High quality original medieval fantasy video game narrative illustrations, exactly TWO separate cinematic landscape paintings on one canvas. Overall aspect ratio 5:4. Stack TWO horizontal full-width 5:2 strips edge to edge, equal height, straight borderless clean division at exactly halfway. No white margins. Each scene entirely self-contained with heroes and key action along its own horizontal centerline, tiny expendable sky and ground at top and bottom. Old northern European oil paintings on rough canvas with bold dark brush contours, visibly worked heaps of paint, warm ochre lights against desaturated cold midtones and sooty browns. Strong readable silhouettes at small size, natural faces, accurate hands, human proportions and realistic props. Low fantasy, 12th century arms. Both eyes visible on foreground speakers, including most of the character's own left eye. No lettering or other symbols, no caption, no UI. UPPER PANEL: a lone ancient skeletal centurion on a lowered wooden drawbridge between a necromancer's keep and snow-blown open fields, full ruined green bronze lamellar armor trimmed with antique gold, holding NO sword, a vertical black stone scepter planted in frozen earth topped with a blaze of pale blue soul-fire, behind him an endless line of legionnaires with dull gold rectangular shields. LOWER PANEL: in a desolate late afternoon steppe, two armed travelers in dark cloaks, one pale necromancer holding bone talisman the other a bearded sellsword with a huge iron maul ponder a slender black basalt obelisk etched with glowing purple archaic patterns; a narrow ghostly purple stream siphoned into a sacrificial bronze bowl next to the military maul. Distant dead forest and dunes.",
+  "original": "exec-dc7f0865-5cde-4850-b04f-27b0474d7abf.png",
+  "sha256": "83bbc8a7065845a55db6dd3fe19ddde8a6d5eeeb2db9d08cb853c4be668c260d",
+  "size": [
+    1402,
+    1122
+  ],
+  "mode": "RGB"
+}

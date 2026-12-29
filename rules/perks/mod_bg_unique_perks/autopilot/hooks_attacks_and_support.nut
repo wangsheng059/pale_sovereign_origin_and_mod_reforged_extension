@@ -616,7 +616,7 @@ local function safeEmptyTileAoEExecute( _behavior, _entity )
             done = __original(_entity);
         }
 
-        if (done && this.m.Score > 0 && smart && !F.Rollout.ServerOnline && ::Autopilot.conf("bgpMicroRollout") && !_entity.getFlags().has("zombie_minion"))
+        if (done && this.m.Score > 0 && smart && ::Autopilot.conf("bgpMicroRollout") && !_entity.getFlags().has("zombie_minion"))
         {
             try {
                 local sk = null;
@@ -685,8 +685,6 @@ local function safeEmptyTileAoEExecute( _behavior, _entity )
                         }
                         if (top3.len() >= 2)
                         {
-                            if (F.Rollout.ServerOnline)
-                                F.requestCoprocessorRollout(_entity, top3, sk);
                             local nShots = (sk.getActionPointCost() <= 4 && _entity.getActionPoints() >= 8 && !isXbow) ? 2 : 1;
                             local evs = [];
                             local sumEV = 0.0;

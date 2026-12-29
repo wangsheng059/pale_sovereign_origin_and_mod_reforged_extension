@@ -18,7 +18,12 @@ local mod = ::BP_Augmenteds_rf <- {
 {
 	if (_target == null || _dmg <= 0) return false;
 	if (!_target.isAlive() || _target.isDying()) return false;
-	if (_fatality == null) _fatality = ::Const.FatalityType.None;
+	if (::Elemental.enabled() && _target.isPlacedOnMap())
+    {
+        ::Elemental.deal(_target,_killer,_skill,1,_dmg,"direct",0,false,null,false,_noKill);
+        return !::Elemental.alive(_target);
+    }
+    if (_fatality == null) _fatality = ::Const.FatalityType.None;
 
 	local hp = _target.getHitpoints() - _dmg;
 	if (hp > 0) { _target.setHitpoints(hp); return false; }

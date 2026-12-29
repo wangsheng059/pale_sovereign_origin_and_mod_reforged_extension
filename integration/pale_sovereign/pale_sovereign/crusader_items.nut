@@ -4,7 +4,7 @@ local S = ::PaleSovereign;
 local mod = S.Mod;
 
 S.ConsecratedTooltipText <- "[color=#d49b2a][圣教祝圣][/color] 散溢净世圣光：亡灵单位与亡灵法师（包括导师）无法穿戴或放入背包。";
-S.DesecratedTooltipText <- "[color=#8a5cc4][堕圣重铸][/color] 净世圣光已被古堡魂炉幽火侵蚀：亡灵单位与亡灵法师可穿戴，承受圣火与祝圣伤害 [color=" + ::Const.UI.Color.NegativeValue + "]+10%[/color]。";
+S.DesecratedTooltipText <- "[color=#8a5cc4][堕圣重铸][/color] 净世圣光已被古堡魂炉幽火侵蚀：亡灵单位与亡灵法师可穿戴，每件圣光抗性 −10%，合计最多 −25%。";
 
 S.unwrapItem <- function( _item )
 {
@@ -125,15 +125,6 @@ S.appendConsecratedTooltip <- function( _item, _ret, _braveryBonus = 0, _extraLi
     }
     else if (this.isConsecratedItem(_item))
     {
-        if (_item.isItemType(::Const.Items.ItemType.Weapon))
-        {
-            _ret.push({
-                id = 77,
-                type = "text",
-                icon = "ui/icons/regular_damage.png",
-                text = "对亡灵坐骑造成的伤害 [color=" + ::Const.UI.Color.PositiveValue + "]+25%[/color]"
-            });
-        }
         _ret.push({
             id = 78,
             type = "text",
@@ -159,8 +150,7 @@ S.isHolyDamageSkill <- function( _skill )
 
 S.applyDesecratedHolyPenalty <- function( _item, _skill, _properties )
 {
-    if (this.isDesecratedItem(_item) && this.isHolyDamageSkill(_skill))
-        _properties.DamageReceivedTotalMult *= 1.10;
+    // The common resistance sheet reads each active slot once.
 };
 
 S.applyDesecratedWeaponBonus <- function( _skill, _target, _properties )
@@ -488,7 +478,7 @@ if ("CastleJobs" in S)
             {
                 local target = it, spec = this.desecrateCostSpec(target), rank = spec.IsLegendary ? "传奇圣器" : "祝圣名器";
                 local traits = target.isItemType(::Const.Items.ItemType.Weapon) ? ["堕圣武器：对圣教军伤害 +20%"] : [];
-                traits.extend(["堕圣：亡灵与亡灵法师可以穿戴，决心加成降低", "忌圣火：承受的圣火伤害 +10%"]);
+                traits.extend(["堕圣：亡灵与亡灵法师可以穿戴，决心加成降低", "圣光抗性 −10%，堕圣装备合计最低 −25%"]);
                 this.craftRow(_screen, { verb = "亵渎重铸", name = target.getName(), sub = rank, icon = "ui/items/" + target.getIcon(), kind = rank, time = this.forgeDays(), need = [this.forgeSlotNeed(town)],
                     traits = traits.map(@(line) S.craftTrait(line, line.find("忌圣火") == 0)), cost = this.craftCost(spec.Reserve, spec.Money, spec.Jade, spec.Gold), warn = spec.IsLegendary ? "全队活人兄弟的心情会下降。" : "" },
                     @() S.queueCastleForge(town, job, null, false, target.getInstanceID() + ""));

@@ -17,7 +17,10 @@ foreach (key in [
     "pale_giant_spider_bite","pale_giant_spider_web","pale_gryphon_beak","pale_gryphon_claw",
     "pale_land","pale_pass_under","pale_take_off","pale_vulture_bite","pale_vulture_ember",
     "pale_vulture_scavenge","pale_wing_buffet_takeoff","pale_wyvern_bite","pale_wyvern_spit",
-    "pale_wyvern_tail_sting"
+    "pale_wyvern_tail_sting",
+    "mammoth_wild_charge","mammoth_wild_sweep","mammoth_stomp","rock_unhold_smash","rock_unhold_shoulder_ram",
+    "rock_unhold_quake","bog_unhold_mire_slam","fh_skald_song","fh_ancestor_chop","fh_wolf_howl","fh_eagle_dive",
+    "orc_scar_pounce","orc_flayer_rend","orc_ironscar_slam","orc_reaver_hook_slash","orc_scar_bloodboil","orc_scar_bone_shard"
 ]) native["scripts/skills/actives/"+key] <- true;
 foreach (key in ["gruesome_feast_effect","rf_ethereal_shroud_effect","mummy_miasma_aura_skill"])
     native["scripts/skills/effects/"+key] <- true;

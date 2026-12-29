@@ -92,6 +92,8 @@ this.bgp_necro_curse_of_ages_skill <- ::inherit("scripts/skills/skill", {
 					fx.m.Decay = decay;
 					fx.m.TurnsLeft = turns;
 					target.getSkills().add(fx);
+                if (::Elemental.enabled() && tile.ID==_targetTile.ID && !::Elemental.undead(target) && target.getSkills().hasSkill(fx.getID()))
+                    ::Elemental.deal(target,_user,this,7,::Math.rand(6,10));
 				}
 				target.getSkills().update();
 				target.setDirty(true);

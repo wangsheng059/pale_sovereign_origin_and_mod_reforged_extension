@@ -149,6 +149,7 @@ S.recordLegend <- function( _location )
 // 飞升要求的 3 处传奇地点（首次通关）固定得 2 枚古代魂玉
 S.markLegend <- function( _key, _courtVerified = false )
 {
+    if (_key=="Monolith" && !_courtVerified && "FH" in this && this.FH.Enabled && this.FH.on("UndeadHub") && this.FH.getHub("undead")!=null) return;
     local managed = _key == "Goblin" && "FH" in this && "courtLegendIsManaged" in this.FH && this.FH.courtLegendIsManaged();
     if (managed && !_courtVerified) return;
     if (!this.isActive() || this.get("Legend." + _key) != 0)

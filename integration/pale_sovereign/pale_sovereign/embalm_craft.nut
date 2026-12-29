@@ -317,6 +317,7 @@ S.coldfireCanBurn <- function( _entity )
     if (_entity == null || ::MSU.isNull(_entity) || !_entity.isAlive() || _entity.isDying() || _entity.getFlags().has("undead"))
         return false;
     // 不灼伤玩家一方的活人（冷焰只铺在敌人脚下，防止我方踩进去误伤）
+    if (::PaleSovereign.Flight.isAirborne(_entity)) return false;
     local faction = _entity.getFaction();
     if (faction == ::Const.Faction.Player || faction == ::Const.Faction.PlayerAnimals)
         return false;
@@ -330,6 +331,7 @@ S.onApplyColdfire <- function( _tile, _entity )
     ::PaleSovereign.playBattleArt("coldfire", _tile, 8, 1.0);
     local damage = ::Math.rand(15, 30);
     local hit = clone ::Const.Tactical.HitInfo;
+    if (::Elemental.enabled()) hit.FHSurface <- "coldfire";
     hit.DamageRegular = damage * _entity.getCurrentProperties().DamageReceivedFireMult;
     hit.DamageArmor = damage;
     hit.DamageDirect = 0.1;

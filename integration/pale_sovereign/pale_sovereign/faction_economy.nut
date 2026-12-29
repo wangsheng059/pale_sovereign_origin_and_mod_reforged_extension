@@ -71,7 +71,7 @@ F.initAccounts <- function( h )
     {
         if (key == "") continue;
         h.Balance[key] <- this.Seeds[h.Kind][i] * 4;
-        h.Cap[key] <- key == "Stockpile" ? 800 : 400;
+        h.Cap[key] <- ("FrontierCap" in this && h.Kind in this.FrontierCap) ? this.FrontierCap[h.Kind][key] : (key=="Stockpile" ? 800 : 400);
         h.Floor[key] <- i < 2 ? 60 : 40;
     }
     h.Balance.EmergencyRepairFund <- 0;
@@ -111,6 +111,15 @@ F.credit <- function( h, pool, n, source = "Produced", convert = true )
     if (!convert || overflow == 0 || source == "Refund" || source == "Converted" || pool == "StrategicCrowns" || pool == "EmergencyRepairFund") return accepted;
     local target = h.Kind == "holy" ? "SanctifiedArmory" : this.Pools[h.Kind][0];
     local quantity = overflow + h.Tails[pool];
+    if ("FrontierCap" in this && h.Kind in this.FrontierCap)
+    {
+        if (pool in this.Exchange)
+        {
+            this.credit(h,"StrategicCrowns",(quantity / 4)*6,"Converted",false);
+            h.Tails[pool]=quantity%4;
+        }
+        return accepted;
+    }
     if (pool in this.Exchange)
     {
         quantity = overflow * this.Exchange[pool] + h.Tails[pool];
@@ -149,6 +158,8 @@ F.plus <- function( dest, src )
 };
 F.beastPool <- function( h, key )
 {
+    if ("FrontierPrices" in this && h.Kind in this.FrontierPrices)
+        return key in this.FrontierPrices[h.Kind] ? this.FrontierPrices[h.Kind][key][0] : null;
     if (!(key in this.BeastPrice)) return null;
     local pool = this.BeastPrice[key][0];
     if (pool == "WarhorsePool" && h.Kind == "south") pool = "CamelSerpentPool";
@@ -160,11 +171,12 @@ F.priceUnit <- function( h, role, beast = "", champion = false, bloodline = fals
     local prices = this.Prices[h.Kind], pools = this.Pools[h.Kind], cost = {};
     if (!(role in prices)) return null;
     foreach (i, n in prices[role]) cost[pools[i]] <- n + (champion ? prices.champion[i] : 0);
+    if (beast == "" && "IndependentPrice" in this && role in this.IndependentPrice) beast=this.IndependentPrice[role];
     if (beast == "") return { Cost = cost, PoolID = "", PaidAmount = 0 };
     local pool = this.beastPool(h, beast);
     if (pool == null) return null;
-    local fee = this.BeastPrice[beast][1];
-    if (bloodline && beast != "wild_giant_spider" && beast != "vampire_bat" && beast != "summon_bat") fee = (3 * fee + 1) / 2;
+    local fee = "FrontierPrices" in this && h.Kind in this.FrontierPrices ? this.FrontierPrices[h.Kind][beast][1] : this.BeastPrice[beast][1];
+    if (bloodline && !("IndependentPrice" in this && role in this.IndependentPrice) && beast != "wild_giant_spider" && beast != "vampire_bat" && beast != "summon_bat") fee = (3 * fee + 1) / 2;
     cost[pool] <- (pool in cost ? cost[pool] : 0) + fee;
     return { Cost = cost, PoolID = pool, PaidAmount = fee };
 };
@@ -292,7 +304,7 @@ F.changeOwner <- function( h, tx )
         if (loc != null)
         {
             loc.getFlags().remove("FH_RepairVoucher");
-            if (h.Kind == "court" || h.Kind == "holy") loc.setFaction(h.Owner);
+            if (this.isLocation(h)) loc.setFaction(h.Owner);
         }
     }
     if ("recallOrders" in this) this.recallOrders(h);

@@ -15,7 +15,7 @@ this.rr_skeleton_executioner <- ::inherit("scripts/entity/tactical/enemies/rr_ch
 	{
 		this.rr_charred_skeleton.onInit();   // в т.ч. perk_rotation от базы
 		local b = this.m.BaseProperties;
-		b.Hitpoints = 100;          // ~на треть меньше Воина (150)
+		b.Hitpoints = ::Elemental.enabled() ? 95 : 100;          // ~на треть меньше Воина (150)
 		b.MeleeSkill = 80;          // как у Воина
 		b.MeleeDefense = 30;
 		b.RangedDefense = 10;

@@ -181,7 +181,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                     c.approx(F.FamilyDiveMult[fid], fspec.DiveMult, 0.001, fid + " FamilyDiveMult == " + fspec.DiveMult);
             }
 
-            // 2b. Spec Addendum 2: All 8 Ground Mount Families (39 mounts) SizeClass + hellwolf_king Size 7 override + Scheme 2 Ground Ram Mult + CartCost.Limit == 6!
+            // 2b. Spec Addendum 2: All 9 Ground Mount Families (43 mounts) SizeClass + hellwolf_king Size 7 override + Scheme 2 Ground Ram Mult + CartCost.Limit == 6!
             if ("CartCost" in S && S.CartCost != null && ("Limit" in S.CartCost))
                 c.eq(S.CartCost.Limit, 6, "corpse cart upgrade limit S.CartCost.Limit == 6 (+90 max slots)");
             local groundSizeChecks = [
@@ -207,12 +207,15 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                         c.eq(F.getMountSizeLabel(gs[0]), gs[2], gs[0] + " getMountSizeLabel == " + gs[2]);
                 }
             }
-            // Verify 0 of the 39 ground mounts have Size >= 9 (none become giant-net-immune)
-            local groundNetImmuneLeaks = 0;
+            // Mammoths are the only net-immune ground family.
+            local giantGroundMounts = 0;
             foreach (gmid, gmdef in M.Mounts)
                 if ((!("IsFlying" in gmdef) || !gmdef.IsFlying) && F.getMountSizeValue(gmid) >= 9)
-                    ++groundNetImmuneLeaks;
-            c.eq(groundNetImmuneLeaks, 0, "0 of 39 ground mounts exceed Size 7 (< 9, all remain nettable)");
+                    {
+                    c.eq(gmdef.Family,"mammoth","only mammoths have giant ground size "+gmid);
+                    ++giantGroundMounts;
+                }
+            c.eq(giantGroundMounts, 4, "four mammoths resist nets");
 
             // Equal mass means equal ram despite different mount sizes.
             local ramWolf = M.ram({ Family = "wolf", MountID = "dire_mount_wolf", Tier = 3, Distance = 4, Turned = false, WheelBonus = false, Startled = false, Weight = 20, Hooves = true, Braced = false, Initiative = 100 });
@@ -1258,17 +1261,17 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             // 2. 11 Solo Flyers (§6.3, §2.4 SizeClass & HoverFatigue, §2.9.1 #2 FatigueEffectMult == 1.0, §2.9.3 net immunity)
             local soloSpecs = [
                 // key,                     HP,   AP, Fat, Rec, Size, Hover, NetImmune
-                ["wild_wyvern_young",       340,  9,  145, 24,  7,    7,     false],
-                ["wild_wyvern",             580,  9,  175, 28,  9,    9,     true ],
-                ["wild_gryphon",            600,  9,  170, 26,  9,    9,     true ],
-                ["wild_eagle",              210,  10, 130, 22,  7,    7,     false],
-                ["frost_eagle",             240,  10, 140, 24,  7,    7,     false],
-                ["bp_gargoyle",             165,  9,  140, 20,  5,    19,    false],
-                ["bp_ash_vulture",          185,  10, 125, 20,  5,    5,     false],
+                ["wild_wyvern_young",       270,  9,  145, 24,  7,    7,     false],
+                ["wild_wyvern",             430,  9,  175, 28,  9,    9,     true ],
+                ["wild_gryphon",            450,  9,  170, 26,  9,    9,     true ],
+                ["wild_eagle",              180,  10, 130, 22,  7,    7,     false],
+                ["frost_eagle",             205,  10, 140, 24,  7,    7,     false],
+                ["bp_gargoyle",             140,  9,  140, 20,  5,    19,    false],
+                ["bp_ash_vulture",          160,  10, 125, 20,  5,    5,     false],
                 ["vampiric_bat",            95,   10, 130, 22,  5,    5,     false],
                 ["rf_draugr_frost_raven",   120,  10, 120, 20,  3,    3,     false],
                 ["pale_barrow_crows",       115,  10, 120, 20,  3,    3,     true ],   // 散影鸦群：免疫定身
-                ["bp_flamewing_wyvern_boss",1150, 9,  220, 35,  11,   11,    true ]
+                ["bp_flamewing_wyvern_boss",960, 9,  220, 35,  11,   11,    true ]
             ];
             local netter = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Player, ox + 1, oy + 2, false);
             disableAsyncVSE(netter);
@@ -2296,16 +2299,21 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 c.eq(boss.getActionPointsMax(), 9, "Flamewing Boss Phase 1 AP == 9");
                 c.eq(boss.getSkills().hasSkill("actives.pale_flamewing_breath"), true, "Flamewing Boss Phase 1 has pale_flamewing_breath");
 
-                // Trigger <= 40% HP damage (`1150 * 0.40 = 460` -> drop HP to 420 via onDamageReceived / setHitpoints + check)!
+                // Cross the 40% threshold on an actual hit, from one HP above the boundary.
                 local hitInfo = clone ::Const.Tactical.HitInfo;
-                hitInfo.DamageRegular = 740;
+                c.eq(boss.getHitpointsMax(),960,"rebalanced flamewing maximum");
+                boss.setHitpoints(385);
+                boss.getSkills().update();
+                c.ok(F.isAirborne(boss),"385 HP still airborne");
+                hitInfo.DamageRegular = 1;
+                hitInfo.PaleMountPhysical <- true;
                 hitInfo.DamageDirect = 1.0;
                 hitInfo.BodyPart = ::Const.BodyPart.Body;
                 hitInfo.BodyDamageMult = 1.0;
                 boss.onDamageReceived(boss, null, hitInfo);
                 boss.getSkills().update();
 
-                c.ok(boss.getHitpoints() <= 460 && boss.isAlive(), "Flamewing Boss dropped to <=40% HP (" + boss.getHitpoints() + ")");
+                c.ok(boss.getHitpoints() == 384 && boss.isAlive(), "Flamewing Boss dropped to <=40% HP (" + boss.getHitpoints() + ")");
                 c.eq(F.isAirborne(boss), false, "Flamewing Boss <=40% HP atomically transitions to permanent Grounded Phase 2");
                 c.eq(boss.getBaseProperties().Reach, 11, "Flamewing Boss base Reach stays locked at 11 in Phase 2");
                 c.ok(boss.getCurrentProperties().getReach() >= 11, "Flamewing Boss current Reach >= 11 when Grounded in Phase 2");
@@ -2695,10 +2703,6 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 control.PaleMountPhysical = false;
                 friendly.onDamageReceived(tester, slashSk, control);
                 c.eq(friendly.getHitpoints(), 40, "non-physical hit still deals all 40 damage");
-                local state = ::BGP.Autopilot.Frontline.capturePaleCombatState(friendly);
-                c.ok(state.gPhys == 1 && state.gWard == 0, "depleted player ward retains passive resistance in Plan B");
-                c.eq(::BGP.Autopilot.Frontline.capturePaleCombatState(testGhost).gPhys, 1,
-                    "enemy racial ghost sends resistance independently of charges");
                 // Deliver identical real damage packets with three actual spell skills.
                 foreach (id in ["orc_shaman_skull_crack", "pale_soul_strike", "pale_mount_bone_dragon_breath"])
                 {
@@ -2739,12 +2743,12 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
     // -------------------------------------------------------------------------
     // #129: Camp, Ledger/Soul-Furnace, Pet Inspector, World Intel, Arena, Loading & Gen 92 HUD UI (§7.7.4)
     // -------------------------------------------------------------------------
-    local function test_129_p34_camp_ledger_world_arena_loading_ui_and_gen92_hud( _ts, _arena, _next )
+    local function test_129_p34_camp_ledger_world_arena_loading_ui_offline( _ts, _arena, _next )
     {
         local c = T.newChecker();
         local tscr = _ts.m.TacticalScreen;
 
-        // 1. Squirrel-side Camp Snapshot check: 39 ground mounts isolated + all 26 flying mounts have hasFlightPreviewSheet == true!
+        // 1. Squirrel-side Camp Snapshot check: 43 ground mounts isolated + all 27 flying mounts have hasFlightPreviewSheet == true!
         local snap = U.buildSnapshot();
         local groundCnt = 0, flyCnt = 0, missingSheetFlag = 0;
         foreach (mid, entry in snap.mountCatalog)
@@ -2760,7 +2764,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 ++groundCnt;
             }
         }
-        c.eq(groundCnt, 39, "Camp snapshot keeps exact 39 ground mounts isolated");
+        c.eq(groundCnt, 43, "Camp snapshot keeps exact 43 ground mounts isolated");
         c.eq(flyCnt, 27, "Camp snapshot lists all 27 flying mounts (incl. T5 bone_dragon)");
         c.eq(missingSheetFlag, 0, "all 27 flying mounts mark hasFlightPreviewSheet == true in Camp snapshot");
 
@@ -2803,13 +2807,6 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             }
         }
 
-        // Trigger Plan B HUD once via bgpHudAutopilotState so #bgp-noble-hud DOM exists for Gen92 label check!
-        try
-        {
-            tscr.m.JSHandle.asyncCall("bgpHudAutopilotState", { reset = true, visible = true, online = true, round = 1 });
-        }
-        catch (eHud) {}
-
         // Build URL list for all 24 camp flight preview sheets + 5 2K loading JPGs + 2 world flight intel icons!
         local urls = [];
         foreach (fam in ["wyvern", "pegasus", "gryphon", "raptor", "vulture", "giant_bat"])
@@ -2849,11 +2846,9 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                     c.eq(rep.hasArmorFilter, true, "Camp Mount Panel registers 翼鞍 armor filter");
                     c.eq(rep.stanceBtnsOk, true, "Camp Mount Panel renders 3 stance buttons (收翼/展翼[default]/折翼)");
                     c.eq(rep.failedCount, 0, "all 24 camp flight preview PNGs + 5 2K flight loading JPGs decoded cleanly in CoherentUI (failed=" + rep.failedSample + ")");
-                    c.eq(rep.hudHasGen90, false, "Plan B HUD contains zero stale GEN 90 / Gen90 display labels");
-                    c.eq(rep.hudHasGen92, true, "Plan B HUD displays updated GEN 92 / Gen92 label");
+                    c.ok(!rep.hudHasGen90 && !rep.hudHasGen92, "no network HUD mounted");
                 }
-                try { tscr.m.JSHandle.asyncCall("bgpHudAutopilotState", { reset = true, visible = false, online = false }); } catch (eHudOff) {}
-                T.finishCase(129, "test_129_p34_camp_ledger_world_arena_loading_ui_and_gen92_hud", c);
+                T.finishCase(129, "test_129_p34_camp_ledger_world_arena_loading_ui_offline", c);
                 _next();
                 return;
             }
@@ -3411,7 +3406,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                     function(next) { test_126_all_19_new_entities_stats_perks_loadouts_and_variants(arena, next); },
                     function(next) { test_127_p3_orc_shaman_sorcery_and_wyvern_venom_spit(arena, next); },
                     function(next) { test_128_p4_species_mechanics(arena, next); },
-                    function(next) { test_129_p34_camp_ledger_world_arena_loading_ui_and_gen92_hud(_ts, arena, next); },
+                    function(next) { test_129_p34_camp_ledger_world_arena_loading_ui_offline(_ts, arena, next); },
                     function(next) { test_130_all_p34_brushes_and_91_flight_audio_wavs_audit(arena, next); },
                     function(next) { test_131_core_faction_balance_mirror_benchmarks(arena, next); }
                 ], function()

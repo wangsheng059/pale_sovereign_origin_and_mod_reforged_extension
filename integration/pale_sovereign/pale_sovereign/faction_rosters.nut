@@ -70,6 +70,7 @@ F.unit <- function( h, role, mount = "", champ = false, token = "", index = 0, g
     local id = this.next("u"), boss = this.isBoss(role);
     if (bloodline==null) bloodline=S.Mounts.Enemies.rollBloodline(boss,champ,mount);
     return { UID = id, UnitUID = id, Slot = token == "" ? id : token, Index = index, Facility = gate, Role = role, Mount = mount,
+        PurchasedSeat = mount!="" && !boss ? role : "",
         Armor = "", Boss = boss, Champion = champ, Bloodline = bloodline, Kind = h.Kind, Paid = {}, PaidAmount = 0, PoolID = "",
         SourceHubUID = h.UID, SourceOwnerUID = h.Owner, SourceEpoch = h.Epoch, Allocation = "stock", CavalryAllocationUID = "",
         HP = 1000, Body = 1000, Head = 1000, Durability = 1000, ArmorHP = 1000, Alive = true, InService = true, WoundedWing = false,
@@ -91,7 +92,9 @@ F.guardInit <- function( h )
 {
     if (h.Prepared) return;
     local n = 0;
-    foreach (row in this.Defense[h.Kind])
+    local rows="Transient" in h ? h.Kind=="barbarian"?[["lord",1],["chosen",4],["ironbreaker",3],["marauder",4]] :
+        [["legatus",1],["centurion",1],["honor_guard",4],["legion_med",6]] : this.Defense[h.Kind];
+    foreach (row in rows)
         for (local i = 0; i < row[1]; ++i)
         {
             local facility = row.len() > 4 && i < row[5] ? row[4] : -1;
@@ -99,7 +102,7 @@ F.guardInit <- function( h )
             u.InService = facility < 0 || this.operating(h,facility);
             h.Roster.push(u);
         }
-    this.guardLine(h);
+    if (!this.isFrontier(h.Kind)) this.guardLine(h);
     h.Prepared = true;
     h.Intercepted <- 0;
     h.MissingSince <- -1;
@@ -134,6 +137,7 @@ F.guardDamage <- function( h, a, cause )
 F.replenish <- function( h, day )
 {
     if (h.Frozen || h.Siege) return;
+    if ("Continuation" in h && h.Continuation.Epoch==h.Epoch && h.Continuation.Remaining.len()>0) return;
     local count = 0, cap = h.Kind == "court" ? 3 : h.Kind == "north" && !this.operating(h,3) ? 1 : 2;
     local interval = h.Kind == "court" ? 2 : h.Kind == "holy" ? 4 : 3;
     local changed = false;
@@ -158,7 +162,8 @@ F.replenish <- function( h, day )
         }
         if (day <= h.LastBattle + 2 || count >= cap || u.Boss || u.Elite && day < h.LastElite + interval || u.Champion && day < h.LastChampion + interval * 2 + 4) continue;
         if (u.Role == "mortar" && !this.operating(h,2) || u.Role == "paladin" && !this.operating(h,2)) continue;
-        local role = u.Role == "hunter_champ" ? "hunter" : u.Role;
+        local job=this.replacementJob(h,u,day);
+        local role = job == "hunter_champ" ? "hunter" : job;
         // Quote the replacement's own mount. An unaffordable quote must not reroll each day.
         if (!("ReplacementBloodline" in u))
             u.ReplacementBloodline <- S.Mounts.Enemies.rollBloodline(false,u.Champion,u.Mount);
@@ -166,7 +171,9 @@ F.replenish <- function( h, day )
         if (price == null || price.PoolID != "" && !this.supplied(h,price.PoolID)) continue;
         local id = "reinforce." + u.UID;
         if (!this.debit(h,id,price.Cost,true)) continue;
-        local replacement = this.unit(h,u.Role,u.Mount,u.Champion,u.Slot,u.Index,u.Facility,u.ReplacementBloodline);
+        local replacement = this.unit(h,job,u.Mount,u.Champion,u.Slot,u.Index,u.Facility,u.ReplacementBloodline);
+        if ("EquipmentMode" in u) replacement.EquipmentMode <- u.EquipmentMode;
+        if ("ScarKit" in u) replacement.ScarKit <- u.ScarKit;
         this.chargeUnit(h,replacement,price);
         if("Training" in u) replacement.Training <- u.Training;
         h.Roster[i] = replacement;
@@ -185,6 +192,11 @@ F.supplied <- function( h, pool )
     local gate = { SkyAeriePool = 0, WarhorsePool = 1, EaglePool = 0, CamelSerpentPool = 1,
         SanctumAerie = 0, SanctifiedArmory = 1, BatBrood = 0, WolfPack = 1, SpiderBrood = 2 };
     if (this.AirPools.find(pool) != null && !S.Flight.isEnabled()) return false;
+    if ("FrontierPrices" in this && h.Kind in this.FrontierPrices)
+    {
+        foreach (i,x in this.Facilities[h.Kind]) if (pool in x.Income) return this.operating(h,i);
+        return false;
+    }
     return !(pool in gate) || this.operating(h,gate[pool]);
 };
 F.BossData <- {
@@ -223,6 +235,7 @@ F.resolveUnit <- function( h, u, flight = null, riders = null )
     if (flight == null) flight = S.Flight.isEnabled();
     if (riders == null) riders = S.Mounts.Enemies.isEnemyMountsEnabled();
     local role = u.Role, mount = u.Mount, kind = u.Kind, champ = u.Champion, boss = u.Boss;
+    if (this.isFrontier(kind)) return this.frontierUnit(h,u,flight,riders);
     local special = "", armor = u.Armor, penalty = h.Intercepted >= 2 ? 100 : 0;
     local air = flight && this.operating(h,0);
     if (kind == "north")
@@ -279,6 +292,13 @@ F.resolveUnit <- function( h, u, flight = null, riders = null )
     if (!riders && role != "grandmaster" && role != "spider") mount = "";
     if (u.Durability == 0) mount = "";
     if (role == "spider" || role == "vampire") mount = "";
+    if (!boss && mount=="")
+    {
+        if (kind=="north" && (role=="gryphon" || role=="pegasus")) role="knight";
+        if (kind=="north" && role=="scout") role="squire";
+        if (kind=="court" && (role=="bat_rider" || role=="hunter")) role="ambusher";
+        if (kind=="south" && role=="eagle") { role="conscript"; special=""; }
+    }
     if (role in this.BossFallback) special = role;
     if (mount != u.Mount || armor == "") armor = mount in this.Barding ? this.Barding[mount] : "";
     local template = role in this.BossFallback ? this.BossFallback[role] : this.Troop[kind][role];
@@ -298,14 +318,19 @@ F.troop <- function( h, u, faction, party = null )
     if (!(d.Template in templates)) throw "Missing FH troop " + d.Template;
     local t = clone templates[d.Template];
     if (d.Special != "") t.Script <- "scripts/entity/tactical/enemies/" + d.Special;
-    if (d.Boss && d.Role in this.BossFallback) t.Strength <- this.BossData[d.Role].Power;
-    if (d.Special == "wild_giant_spider") { t.Strength <- 58; t.Cost <- 58; }
-    if ("BaseScript" in u && (u.Role==d.Role || "Friendly" in u))
+    if ("Script" in d) t.Script <- d.Script;
+    if ("BaseScript" in u && (u.Role==d.Role || "Friendly" in u && u.PurchasedSeat==""))
     {
         t.Script <- u.BaseScript;
-        t.Strength <- u.BasePower;
         if ("WorldID" in u) t.ID <- u.WorldID;
     }
+    local pricing=this.rosterPrice(h,u,d);
+    t.Strength <- pricing.Strength;
+    t.Cost <- pricing.Cost;
+    d.PriceSource <- pricing.Source;
+    d.PurchasedSeat <- "PurchasedSeat" in u ? u.PurchasedSeat : "";
+    if ("EquipmentMode" in u) d.EquipmentMode <- u.EquipmentMode;
+    if (d.Mount!="") t.PaleMountBaseStrength <- pricing.Foot;
     if ("PatrolID" in u) d.PatrolID <- u.PatrolID;
     t.Faction <- faction;
     t.Party <- party == null ? null : ::WeakTableRef(party);
@@ -329,6 +354,8 @@ F.troop <- function( h, u, faction, party = null )
         flags.set("FH_Kind",d.Kind);
         flags.set("FH_Approved",d.Mount);
         if (d.Boss) flags.set("FH_Boss",true);
+        if (F.isFrontier(h.Kind)) F.applyFrontierActor(actor,d,u);
+        if ("EquipmentMode" in d) F.applyLineKit(actor,d.EquipmentMode);
         if ("PatrolID" in d) flags.set("FH_PatrolBoss",d.PatrolID);
         if (d.Role == "goblin_arch_shaman_boss" && !F.operating(h,0)) flags.set("FH_NoBats",true);
         if (d.Role == "goblin_king_boss" && !F.operating(h,2)) flags.set("FH_ShortWeb",true);

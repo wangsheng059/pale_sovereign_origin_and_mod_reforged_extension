@@ -116,16 +116,16 @@ F.jobOpen <- function( k,h )
     if (h.Kind=="court" && (!this.courtAlive() || !this.canCourt("order"))) return false;
     if ((h.Kind=="north" || h.Kind=="south") && !this.tolerates(h)) return false;
     if (h.Kind=="holy" && (!this.holyAlive() || !S.isActive() || S.castleHere()==null)) return false;
-    if (["G1","G2","G4","C2","C3","C6","C7","C8"].find(k)!=null && !S.Flight.isEnabled()) return false;
-    if (["G1","G2","C2","C3","C6","C7","C8"].find(k)!=null && !M.Enemies.isEnemyMountsEnabled()) return false;
-    if (["G2","C1","C9"].find(k)!=null && !this.holyAlive()) return false;
+    if (["G1","G2","G4","C3","C6","C7","C8"].find(k)!=null && !S.Flight.isEnabled()) return false;
+    if (["G1","G2","C3","C6","C7","C8"].find(k)!=null && !M.Enemies.isEnemyMountsEnabled()) return false;
+    if ((["G2","C1"].find(k)!=null || k=="C9" && !this.on("UndeadHub")) && !this.holyAlive()) return false;
     local crisis=this.D.Crises;
     if (k=="C2" || k=="C4")
     {
         if (!this.isCrisis("greenskins") || crisis.Pivot || !this.courtAlive()) return false;
         if (k=="C2" && (!("Since" in crisis) || d-crisis.Since<10 || ("C2."+crisis.Epoch) in this.D.History)) return false;
     }
-    if (k=="C9" && (!this.isCrisis("undead") || ("Obelisk."+crisis.Epoch) in this.D.History)) return false;
+    if (k=="C9" && (!this.isCrisis("undead") || (this.on("UndeadHub")?this.nextObelisk()==null:("Obelisk."+crisis.Epoch) in this.D.History))) return false;
     if (k=="C6" && !this.isCrisis("holy")) return false;
     if (k=="G6" && "Coup" in this.D.Court && this.D.Court.Coup>d) return false;
     local stamp="next."+k+"."+h.UID;
@@ -198,7 +198,14 @@ F.jobTarget <- function( k, h )
         }
         case "C2": case "C9":
         {
-            local owner=this.factionOf(k=="C2"?["Orcs"]:["Undead","AncientDead"]);
+            if (k=="C9" && this.on("UndeadHub"))
+            {
+                local point=this.nextObelisk();
+                if (point==null) return null;
+                v.Token=point.UID;v.ManagedObelisk <- true;v.OtherFaction=point.Owner;
+                return this.linkTarget(v,this.entity(point.ID));
+            }
+            local owner=k=="C2"?this.overseerFaction():this.factionOf(["Undead","AncientDead"]);
             if (owner==null) return null;
             v.OtherFaction=owner.getID();
             v.Token=k+"."+v.Epoch;
@@ -245,6 +252,7 @@ F.jobTarget <- function( k, h )
 F.deployObjective <- function( v )
 {
     local k=v.Key,h=this.getHub(v.Home),s=this.site(h);
+    if (k=="C9" && this.on("UndeadHub")) return this.managedObjective(v);
     if (v.Target!=0) return this.sameEnemy(v);
     if (s==null) return false;
     if (k=="C3")
@@ -266,10 +274,9 @@ F.deployObjective <- function( v )
     if (tile==null) return false;
     if (k=="C2")
     {
-        p=this.questParty(tile,::World.FactionManager.getFaction(v.OtherFaction),"兽人飞龙督战队",
-            [["OrcWyvernRider",2],["OrcSkyRaider",2],["OrcWarrior",3],["OrcYoung",5]],"figure_orc_04",v.Token);
+        p=this.makeOverseer(tile,v);
     }
-    if (k=="C9")
+    if (k=="C9" && !this.on("UndeadHub"))
     {
         p=::World.spawnLocation("scripts/entity/world/locations/fh_siphon_obelisk_location",tile.Coords);
         if (p!=null)
@@ -292,10 +299,10 @@ F.deployObjective <- function( v )
 };
 F.ensureOverseer <- function()
 {
-    if (!this.isCrisis("greenskins") || this.D.Crises.Pivot || !this.courtAlive() || !S.Flight.isEnabled() || !M.Enemies.isEnemyMountsEnabled()) return;
+    if (!this.isCrisis("greenskins") || this.D.Crises.Pivot || !this.courtAlive()) return;
     local key="C2."+this.D.Crises.Epoch;
     if (key in this.D.QuestTargets || key in this.D.History) return;
-    local orc=this.factionOf(["Orcs"]);
+    local orc=this.overseerFaction();
     if (orc==null) return;
     local v=this.link("C2",this.getHub("court"));
     v.OtherFaction=orc.getID();

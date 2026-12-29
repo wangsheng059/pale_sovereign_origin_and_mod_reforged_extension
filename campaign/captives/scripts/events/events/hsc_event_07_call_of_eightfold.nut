@@ -1,4 +1,4 @@
-// 事件 7：八重之道的召唤 / The Call of the Eightfold Path
+// 事件 7：血斗狂躁 / Pit Frenzy
 // 冷却 16 天；队内存在拥有冠军特质、且尚未成为「撕肉者」的兄弟。
 this.hsc_event_07_call_of_eightfold <- this.inherit("scripts/events/event", {
 	m = {
@@ -8,7 +8,7 @@ this.hsc_event_07_call_of_eightfold <- this.inherit("scripts/events/event", {
 	function create()
 	{
 		this.m.ID = "event.hsc_call_of_eightfold";
-		this.m.Title = "八重之道的召唤";
+		this.m.Title = "血斗狂躁";
 		this.m.Cooldown = 16.0 * this.World.getTime().SecondsPerDay;
 
 		this.m.Screens.push({
@@ -75,8 +75,10 @@ this.hsc_event_07_call_of_eightfold <- this.inherit("scripts/events/event", {
 						return "Suppress";
 					}
 				});
+                ::HumanSlaveCapture.oldOptions(7,this,_event);
 			}
 		});
+        ::HumanSlaveCapture.provideResolution(this);
 
 		// 让他继续
 		this.m.Screens.push({
@@ -325,8 +327,8 @@ this.hsc_event_07_call_of_eightfold <- this.inherit("scripts/events/event", {
 				}
 				else
 				{
-					this.Text = L("[img]gfx/ui/events/event_82.png[/img]{你让人把他绑在木桩上，不给刀，也不给水。第四天早上，你走过去的时候，他抬头的眼神不对——太安静了，安静得像没有人住在里面。\n\n他还在呼吸，还会喊你的名字，只是那个让血神听过名字的人已经走了。\n\n你让人给他松绑。他去拿了刀，动作很熟，熟得让人害怕。}",
-						"[img]gfx/ui/events/event_82.png[/img]{You have him tied to a post. No blade. No water. On the fourth morning you walk over, and the look he lifts to you is wrong — too quiet, as if nobody's living behind it.\n\nHe still breathes. He still says your name. Only the man the Blood God knew the name of is gone.\n\nYou have him cut down. He goes for his blade, and the way he does it is practiced. Frighteningly so.}");
+					this.Text = L("[img]gfx/ui/events/event_82.png[/img]{你让人把他绑在木桩上，不给刀，也不给水。第四天早上，你走过去的时候，他抬头的眼神不对——太安静了，安静得像没有人住在里面。\n\n他还在呼吸，还会喊你的名字，只是那个让角斗场听过名字的人已经走了。\n\n你让人给他松绑。他去拿了刀，动作很熟，熟得让人害怕。}",
+						"[img]gfx/ui/events/event_82.png[/img]{You have him tied to a post. No blade. No water. On the fourth morning you walk over, and the look he lifts to you is wrong — too quiet, as if nobody's living behind it.\n\nHe still breathes. He still says your name. Only the man the pit knew the name of is gone.\n\nYou have him cut down. He goes for his blade, and the way he does it is practiced. Frighteningly so.}");
 
 					::HumanSlaveCapture.removeSkill(bro, "racial.champion");
 
@@ -393,7 +395,7 @@ this.hsc_event_07_call_of_eightfold <- this.inherit("scripts/events/event", {
 		this.m.Score = 0;
 
 		if (::HumanSlaveCapture == null) return;
-		this.m.Title = ::HumanSlaveCapture.L("八重之道的召唤", "The Call of the Eightfold Path");
+		this.m.Title = ::HumanSlaveCapture.L("血斗狂躁", "Pit Frenzy");
 		if (!::HumanSlaveCapture.canRunStoryEvents()) return;
 
 		foreach (bro in ::HumanSlaveCapture.getBrothersWithSkill("racial.champion"))

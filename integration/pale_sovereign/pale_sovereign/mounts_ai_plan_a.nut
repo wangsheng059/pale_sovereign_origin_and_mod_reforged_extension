@@ -12,7 +12,7 @@ P.controls <- function( actor )
     local fac = actor.getFaction();
     local active = (fac == ::Const.Faction.PlayerAnimals
         || (fac == ::Const.Faction.Player && AI.isUnderAutopilot(actor) && ::Autopilot.conf("bgpSmartFrontline")))
-        && !F.isSoloFlyer(actor) && !AI.isPlanBControlledWalker(actor);
+        && !F.isSoloFlyer(actor);
     if (cache != null) cache.PlayerTactics <- active;
     return active;
 };
@@ -493,7 +493,14 @@ P.boneCone <- function( actor, skill, center, from = null, survey = null )
         if (!u.isTurnDone() && !u.getCurrentProperties().IsStunned) extra += 0.20;
         if (u.getHitpoints() <= 22) extra += 0.32;
         if (AI.isHighValueBackliner(u)) extra += 0.16;
-        local weight = (0.50 + (0.98 + extra) * hit) * (u.getMoraleState() == ::Const.MoraleState.Fleeing ? 0.42 : 1.0);
+        local damage=0.98;
+        if (::Elemental.enabled())
+        {
+            local v=::Elemental.preview(actor,u,skill,0,0,u.getArmor(::Const.BodyPart.Body),50);
+            damage=::Elemental.previewValue(v,u)/46.0;
+            if (damage<=0 && extra<=0) continue;
+        }
+        local weight = (0.50 + (damage + extra) * hit) * (u.getMoraleState() == ::Const.MoraleState.Fleeing ? 0.42 : 1.0);
         if (survey != null) survey.Weights[id] <- weight;
         value += weight;
     }

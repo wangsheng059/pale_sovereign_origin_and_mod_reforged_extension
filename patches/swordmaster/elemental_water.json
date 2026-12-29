@@ -1,0 +1,8 @@
+{
+  "source": "mod_剑宗首徒起源2.0 (重铸专用).zip",
+  "member": "scripts/skills/actives/sb_waterbomb_skill.nut",
+  "before": "065039a3f45bc9b0b388ce87c8d83f0fe67e43bca4b83f211c9691199cf7c4a1",
+  "after": "715d04d4406bbd639431114d20da0113a5f4de03051088927b60b0530124ab27",
+  "old": "\t\t\t\t\t\t\thitInfo.DamageRegular = 0.00001;\r\n\t\t\t\t\t\t\thitInfo.DamageDirect = 1.0;\r\n\t\t\t\t\t\t\thitInfo.BodyPart = this.Const.BodyPart.Body;\r\n\t\t\t\t\t\t\thitInfo.BodyDamageMult = 1.0;\r\n\t\t\t\t\t\t\thitInfo.FatalityChanceMult = 0.0;\r\n\t\t\t\t\t\t\ttarget.onDamageReceived(target, null, hitInfo);",
+  "new": "                            target.setDirty(true);"
+}

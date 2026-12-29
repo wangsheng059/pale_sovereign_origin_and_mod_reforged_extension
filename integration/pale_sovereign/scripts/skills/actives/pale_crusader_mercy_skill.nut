@@ -83,12 +83,14 @@ this.pale_crusader_mercy_skill <- ::inherit("scripts/skills/skill", {
             else
                 sk.add(::new("scripts/skills/effects/pale_crusader_light_shield_effect"));
             target.setDirty(true);
+            ::Elemental.support(_user,this,[target],1,5,8);
             ::PaleSovereign.playCrusaderSkillFX("mercy_ally", _user.isPlacedOnMap() ? _user.getTile() : null, _targetTile);
         }
         else
         {
             ::PaleSovereign.playCrusaderSkillFX("mercy_undead", _user.isPlacedOnMap() ? _user.getTile() : null, _targetTile);
-            ::PaleSovereign.directDamage(_user, this, target, 13);
+            if (::Elemental.enabled()) ::Elemental.deal(target,_user,this,6,13,"direct",0,true);
+            else ::PaleSovereign.directDamage(_user, this, target, 13);
             if (!::MSU.isNull(target) && target.isAlive() && !target.isDying())
             {
                 local b = target.getSkills().getSkillByID("effects.pale_crusader_baptism_burn");
@@ -96,6 +98,7 @@ this.pale_crusader_mercy_skill <- ::inherit("scripts/skills/skill", {
                     b.m.TurnsLeft = 2;
                 else
                     target.getSkills().add(::new("scripts/skills/effects/pale_crusader_baptism_burn_effect"));
+                ::Elemental.tagSource(target,_user,"effects.pale_crusader_baptism_burn");
                 target.setDirty(true);
             }
         }

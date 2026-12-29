@@ -1,8 +1,0 @@
-{
-  "source": "zzz_mod_(暗黑破坏神风格)装备融合随机属性2.78汉化版.zip",
-  "member": "scripts/bbfusion/bbfusion_armor_random_stats.nut",
-  "before": "6ae59c1d233899c66c2f2ed38eed87e75af9d19b07627419381e2057d637af00",
-  "after": "a81a10da2a2417bd8c6e77d8c8d546111200ba51f770c6a9bc1e5722781840b2",
-  "old": "\t\t\t\tlocal pureCond = ::BBFusion.Armor._ClampMin0(prevC - _appliedBbfArm);\r\n\t\t\t\tlocal pureStam = (prevS != null) ? prevS : _item.m.StaminaModifier;\r\n\t\t\t\tlocal cDelta = ::Math.round(_item.m.ConditionMax - prevC).tointeger();",
-  "new": "\t\t\t\t// PreviousCondition stores the bare armor, even when the saved total has several copies of ARM.\r\n\t\t\t\tlocal loading = (\"__BBF_LoadedFromSave\" in _item) && _item.__BBF_LoadedFromSave;\r\n\t\t\t\tlocal pureCond = loading ? prevC : ::BBFusion.Armor._ClampMin0(prevC - _appliedBbfArm);\r\n\t\t\t\tlocal pureStam = (prevS != null) ? prevS : _item.m.StaminaModifier;\r\n\t\t\t\tlocal cDelta = loading ? ::BBFusion.Armor._ComputeBodyUpgradeDeltas(upg, pureCond, pureStam).Cond\r\n\t\t\t\t\t: ::Math.round(_item.m.ConditionMax - prevC).tointeger();"
-}

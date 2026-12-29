@@ -46,7 +46,12 @@ this.mummy_miasma_aura_skill <- this.inherit("scripts/skills/skill", {
 
     function onDamageReceived( _attacker, _damageHitpoints, _damageArmor )
     {
-        if (_damageHitpoints <= 0) return;
+        if (_damageHitpoints <= 0 || ::Elemental.enabled()) return;
+        this.countLoss(_damageHitpoints);
+    }
+
+    function countLoss(_damageHitpoints)
+    {
 
         this.m.DamageAccumulated += _damageHitpoints;
 

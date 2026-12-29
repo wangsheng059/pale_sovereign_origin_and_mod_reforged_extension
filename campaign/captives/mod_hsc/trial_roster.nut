@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-//  八重试炼
+//  地下死斗
 // ---------------------------------------------------------------------------
 // 仓库里的所有“被俘的奴隶”物品
 ::HumanSlaveCapture.getStashCaptives <- function()
@@ -106,34 +106,15 @@
 	return ret;
 };
 
-// 是否满足八重试炼的触发条件
+// 是否满足地下死斗的触发条件
 ::HumanSlaveCapture.canTriggerTrial <- function()
 {
 	if (this.Trial == null || this.Trial.Active == true) return false;
 
 	local captives = this.getStashCaptives();
 
-	if (captives.len() < this.Config.TrialCaptiveCount) return false;
-
-	local hasChampion = false;
-
-	foreach (item in captives)
-	{
-		try
-		{
-			if (item.m.HSC_Champion == true)
-			{
-				hasChampion = true;
-				break;
-			}
-		}
-		catch (e)
-		{
-		}
-	}
-
-	if (!hasChampion) return false;
-
+    if (captives.len()<this.trialCount() || !this.canRunStoryEvents()) return false;
+    if (::World.Flags.getAsInt("HSC.Pit.Next")>this.getDayCount()) return false;
 	return this.getEligibleBrosForTrial().len() >= 1;
 };
 
@@ -240,7 +221,7 @@
 };
 
 // 由俘虏物品生成一名试炼敌人
-// _namePrefix：冠军名字前缀，默认「恐虐试炼冠军·」（事件 3 用「叛乱奴隶·」）
+// _namePrefix：冠军名字前缀，默认「死斗冠军·」（事件 3 用「叛乱奴隶·」）
 ::HumanSlaveCapture.createTrialEnemy <- function( _item, _index, _defs, _namePrefix = null )
 {
 	local background = null;
@@ -269,7 +250,7 @@
 			ID = fallbackID,
 			Variant = 0,
 			Row = 0,
-			Script = "scripts/entity/tactical/humans/bandit_raider",
+			Script = "scripts/entity/tactical/enemies/bandit_raider",
 			Faction = ::Const.Faction.Enemy
 		};
 
@@ -299,7 +280,7 @@
 
 	local prefix = _namePrefix;
 
-	if (prefix == null) prefix = champion ? this.L("恐虐试炼冠军·", "Trial Champion ") : "";
+	if (prefix == null) prefix = champion ? this.L("死斗冠军·", "Trial Champion ") : "";
 
 	unit.Name <- (champion ? prefix : "") + label;
 
@@ -325,6 +306,7 @@
 {
 	if (_actor == null || _def == null) return;
 
+    this.assignOriginKit(_actor,_def);
 	if (_def.Spawned != true)
 	{
 		_def.Spawned = true;

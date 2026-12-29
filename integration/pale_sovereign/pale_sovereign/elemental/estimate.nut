@@ -1,0 +1,144 @@
+// Read-only scoring shared by ordinary enemies, mounted heuristics and the local client.
+local E=::Elemental;
+E.previewAction <- function(t)
+{
+    return {Serial=0,Primary=t.getID(),Targets={},Oil=null,OilParts=null,Spent=false,Drain=0,Restored=0,Extras={},Shock=false};
+};
+E.spellMean <- function(a,t,sk,fallback)
+{
+    local id=sk.getID();
+    if (id=="actives.sb_electric_skill") return 55+this.electricBonus(t);
+    if (id=="actives.sb_holyspear_skill") return 55+this.spearAllies(a)*20;
+    if (id=="actives.pale_crusader_sanctify")
+    {
+        local mult=sk.m.ExtraDamageMult*a.getCurrentProperties().DamageTotalMult;
+        local aura=a.getSkills().getSkillByID("effects.pale_crusader_aura_receiver");
+        if (this.valid(aura) && this.undead(t) && aura.m.ActiveTier>=3 && !aura.isAltarLost())
+            mult*=aura.m.ActiveTier==4?1.08:1.05;
+        return (sk.m.IsHighPriest?32.5:28.5)*mult;
+    }
+    if (id=="actives.pale_mount_wyvern_spit" || id=="actives.pale_mount_bone_dragon_breath")
+    {
+        local mean=50.0;
+        if (id=="actives.pale_mount_wyvern_spit")
+        {
+            local r=sk.getDamageBounds();
+            mean=(r.Min+r.Max)*0.5;
+        }
+        return mean*(::PaleSovereign.Mounts.Traits.of(a,"wyvern_boiler_gland")?1.05:1.0);
+    }
+    if (id=="actives.pale_flamewing_breath") return 62.0;
+    if (id=="actives.pale_wyvern_spit") return (this.keyOf(a)=="wild_wyvern_young"?30.0:42.0)*(::PaleSovereign.hasVenom(t)?1.10:1.0);
+    if (id=="actives.pale_mount_vulture_ember") return 30.0;
+    if (id=="actives.pale_vulture_ember") return 30.0*(t.getHitpointsPct()<0.5 || this.has(t,"effects.bleeding")?1.10:1.0);
+    if (id=="actives.pale_weaken") return 16.0;
+    if (id=="actives.pale_ghost_touch" || id=="actives.rf_ethereal_bite") return 20.0;
+    return fallback;
+};
+E.hasLinkCandidate <- function(t)
+{
+    if (!this.has(t,"perk.rf_soul_link") || !t.isPlacedOnMap()) return false;
+    local here=t.getTile();
+    for (local dir=0;dir<6;++dir)
+    {
+        if (!here.hasNextTile(dir) || !here.getNextTile(dir).IsOccupiedByActor) continue;
+        local other=here.getNextTile(dir).getEntity();
+        if (this.alive(other) && t.isAlliedWith(other) && !this.has(other,"perk.rf_soul_link")) return true;
+    }
+    return false;
+};
+E.preview <- function(a,t,sk,hp,wear,armor,raw,head=false,prepared=null,secondary=false)
+{
+    local out={HP=hp,Wear=wear,Extra=0.0,Mount=0.0};
+    if (!this.enabled() || !this.valid(t) || !this.valid(a) || !this.valid(sk)) return out;
+    local id=sk.getID(), sheet=prepared==null?this.sheet(t):prepared, action=this.previewAction(t);
+    if (this.has(t,"effects.pale_guard_shield") && sk.isAttack()) return {HP=0.0,Wear=0.0,Extra=0.0,Mount=0.0};
+    local parts=[], ward=t.getSkills().getSkillByID("effects.pale_ghost_ward");
+    local mount=::PaleSovereign.Mounts.getState(t), share=0, ms=null;
+    if (!head && mount!=null && mount.Riding && mount.Record.Dur>0)
+    {
+        share=::PaleSovereign.Mounts.shareOf(mount.Family.ID,mount.Rider,mount.Record.Mount,mount.Record);
+        ms=this.mountSheet(mount);
+    }
+    local full=id in this.Conversion;
+    if (full)
+    {
+        local conv=this.Conversion[id], value=this.spellMean(a,t,sk,raw);
+        parts.push(this.part(conv.School,value,value,id,0,conv.Armor!=100,conv.Armor));
+        hp=0.0;wear=0.0;
+    }
+    else
+    {
+        if (id in this.Partial && !(id=="actives.rf_vampire_bite" && this.keyOf(a)=="vampire_low"))
+        {
+            local x=this.Partial[id], n=::Math.floor(raw*x[1]*0.01);
+            hp*=(100-x[1])*0.01; wear*=(100-x[1])*0.01;
+            parts.push(this.part(x[0],n,n,id));
+        }
+        if (this.valid(ward) && ward.m.Charges>0 || !head && this.has(t,"effects.rf_bone_platings") && sk.m.DirectDamageMult<1.0)
+        {
+            hp=0.0;wear=0.0;
+        }
+        if (share)
+        {
+            out.Mount+=(hp+wear*0.35)*share*0.01;
+            hp*=1.0-share*0.01;
+            if (mount.Record.ArmorVal>0) wear-=::Math.minf(mount.Record.ArmorVal,wear*share*0.01);
+        }
+        hp*=1.0-this.percent(sheet,0,this.effectiveWeaponPierce(a,sk))*0.01;
+        if (!secondary) parts=this.validWeaponParts(a,sk,t,action,false);
+        if (!secondary) this.addNative(a,t,sk,action,parts,false);
+        if (id=="actives.pale_crusader_holy_smite") parts.push(this.part("Holy",16,16,id,0,true,0));
+        if (id=="actives.pale_soul_strike")
+        {
+            local n=::Math.floor(::BGP.Necro.getWill(a)*0.2);
+            parts.push(this.part("Necro",n,n,id,0,true,0));
+        }
+    }
+    armor=::Math.maxf(0.0,armor-wear);
+    local burst=false, threshold=this.has(a,"perk.elem_mastery")?2:3;
+    parts.sort(@(x,y) x.Col<=>y.Col);
+    foreach (p in parts)
+    {
+        local col=p.Col, n=(p.Lo+p.Hi)*0.5, pct=p.Armor<0?this.ArmorShare[col]:p.Armor;
+        local piece=::Math.floor(n*share*0.01), add=::Math.floor(p.Undead*share*0.01);
+        local bonus=1.0+this.bonus(a,t,col,"direct")*0.01;
+        if (share && !ms.Immune[col])
+            out.Mount+=::Math.minf(mount.Record.Dur,(piece+(mount.Mount.Undead?add:0))*bonus*(100-this.percent(ms,col))*0.01);
+        if (sheet.Immune[col]) continue;
+        n=n-piece+(this.undead(t)?p.Undead-add:0);
+        local pierce=full && (col==3 || col==7) && this.has(a,"perk.bgp_necro_grandmaster")?15:0;
+        local amount=n*bonus*(1.0-this.percent(sheet,col,pierce)*0.01);
+        if (this.has(t,"perk.pale_ud_undying_flesh")) amount*=0.90;
+        if (this.has(t,"effects.pale_crusader_light_shield")) amount*=0.85;
+        local x=this.distribute(amount,armor,pct,pct==100);
+        wear+=x.Wear;armor-=x.Wear;hp+=x.HP;
+        if (col<2 || !p.Stack || x.HP+x.Wear<=0 || col==6 && !this.holyTarget(t)
+            || col==2 && sheet.Key=="bp_ash_vulture" || col==3 && this.has(t,"effects.rf_warmth_potion")) continue;
+        local status=t.getSkills().getSkillByID("effects."+this.Status[col]);
+        local layers=this.valid(status)?status.m.Layers.len():0;
+        if (!burst && layers>=threshold-1)
+        {
+            burst=true;
+            local pair=this.BurstRolls[col];
+            local amt=(pair[0]+pair[1])*0.5*(1+this.bonus(a,t,col,"burst")*0.01)*(100-this.percent(sheet,col))*0.01;
+            out.Extra+=col==5 ? ::Math.minf(60.0,armor*0.25)*0.60:amt*0.82;
+            if (col==7) out.Extra+=::Math.minf(a.getHitpointsMax()-a.getHitpoints(),::Math.minf(15.0,0.4*amt));
+        }
+        else out.Extra+=[0,0,4,3,3,4,6,3][col];
+    }
+    if (hp>0 && this.hasLinkCandidate(t)) {out.Extra+=hp*0.25;hp*=0.6;}
+    out.HP=hp; out.Wear=wear;
+    return out;
+};
+E.scoreBlow <- function(a,t,sk,hp,wear)
+{
+    local raw=hp+wear;
+    if (sk.getID() in this.Conversion || sk.getID() in this.Partial)
+    {
+        local props=a.getSkills().buildPropertiesForUse(sk,t);
+        raw=(props.DamageRegularMin+props.DamageRegularMax)*0.5*props.DamageRegularMult*props.DamageTotalMult;
+    }
+    return this.preview(a,t,sk,hp,wear,t.getArmor(::Const.BodyPart.Body),raw);
+};
+E.previewValue <- @(v,t) ::Math.minf(v.HP,t.getHitpoints())+v.Wear*0.35+v.Mount*0.45+v.Extra;

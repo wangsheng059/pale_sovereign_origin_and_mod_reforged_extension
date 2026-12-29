@@ -1,6 +1,6 @@
 // 冠军吞魂特质，编号和说明见 pale_sovereign/souls.nut 的 S.Souls
 this.pale_pet_trait <- ::inherit("scripts/skills/skill", {
-    m = { Species = 0, Intercepted = false, PendingInterception = false, FirstHitRound = -1, DavkulKills = 0, PendingBansheeMelee = false,
+    m = { Eclipse=false, Species = 0, Intercepted = false, PendingInterception = false, FirstHitRound = -1, DavkulKills = 0, PendingBansheeMelee = false,
         SwarmTriggeredThisBattle = false, FirstKillAPUsed = false, StrideSteps = 0, StrideRound = -1, LastKillID = -1 },
     function create()
     {
@@ -211,6 +211,19 @@ this.pale_pet_trait <- ::inherit("scripts/skills/skill", {
                 _properties.MeleeSkill += 5;
                 _properties.MeleeDefense += 5;
                 break;
+            case 36:
+                _properties.Hitpoints+=25;
+                _properties.Stamina+=15;
+                _properties.IsImmuneToKnockBackAndGrab=true;
+                break;
+            case 37:
+                _properties.Hitpoints+=20;
+                _properties.Stamina+=15;
+                _properties.DamageArmorMult*=1.15;
+                break;
+            case 38:
+                _properties.Bravery+=20;
+                break;
             case 35:
                 _properties.Initiative += 15;
                 _properties.RangedSkill += 8;
@@ -241,6 +254,7 @@ this.pale_pet_trait <- ::inherit("scripts/skills/skill", {
 
     function onCombatStarted()
     {
+        this.m.Eclipse=false;
         this.m.Intercepted = false;
         this.m.PendingInterception = false;
         this.m.FirstHitRound = -1;
@@ -374,7 +388,8 @@ this.pale_pet_trait <- ::inherit("scripts/skills/skill", {
     {
         if (_skill == null || !_skill.isAttack() || _targetEntity == null || ::MSU.isNull(_targetEntity))
             return;
-        if (this.m.Species == 20 && this.hasNegativeEffectOnTarget(_targetEntity))
+        if (this.m.Species==37 && ::PaleSovereign.FH.openFlesh(_targetEntity)) _properties.DamageTotalMult*=1.15;
+        else if (this.m.Species == 20 && this.hasNegativeEffectOnTarget(_targetEntity))
             _properties.DamageTotalMult *= 1.15;
         else if (this.m.Species == 23)
         {
@@ -614,6 +629,20 @@ this.pale_pet_trait <- ::inherit("scripts/skills/skill", {
 
     function onDamageReceived( _attacker, _hp, _armor )
     {
+        if (this.m.Species==38 && !this.m.Eclipse && _hp>0 && ::Elemental.enabled())
+        {
+            local a=this.getContainer().getActor(),F=::PaleSovereign.FH;
+            if (F.frontLive(a) && a.getHitpointsPct()<0.35)
+            {
+                this.m.Eclipse=true;
+                F.frontFX(a.getTile(),"edict_ring",1.45);
+                foreach (target in F.nearbyActors(a,2,false))
+                {
+                    ::Elemental.deal(target,a,this,7,::Math.rand(20,30),"echo",-1,false);
+                    if (F.frontLive(target)) target.getSkills().add(::new("scripts/skills/effects/pale_blind_effect"));
+                }
+            }
+        }
         if (this.m.Species == 18 && ("State" in ::Tactical) && ::Tactical.State != null)
             this.m.FirstHitRound = ::Time.getRound();
         if (this.m.PendingBansheeMelee)

@@ -908,7 +908,7 @@ U.computeRidePreview <- function( _riderInfo, _mountRec, _armorRec, _rides, _act
     out.mode = out.light ? "轻骑" : "重骑";
     out.share = M.shareOf(def.Family, _riderInfo.isSpectral ? "spectral" : (_riderInfo.isGhost ? "ghost" : "normal"), _mountRec.Mount,_mountRec);
     out.reachBonus = fam.Reach;
-    out.initDelta = fam.Initiative + (armorDef != null ? armorDef.Initiative : 0)+M.Traits.initiative(_mountRec,armorDef);
+    out.initDelta = (def.Family=="mammoth"?def.Initiative:fam.Initiative) + (armorDef != null ? armorDef.Initiative : 0)+M.Traits.initiative(_mountRec,armorDef);
     out.mountFatMax = M.calcMountFatigueMax(_mountRec.Mount, armorID, loadWeight, _riderInfo.isSpectral, isChamp,_mountRec);
     out.mountFatRec = M.calcMountFatigueRec(_mountRec.Mount, _riderInfo.isSpectral, isChamp,_mountRec);
     out.staminaDelta = 0;
@@ -932,7 +932,7 @@ U.computeRidePreview <- function( _riderInfo, _mountRec, _armorRec, _rides, _act
                 MountID = _mountRec.Mount, AttackerMass = mass,TraitRecord=_mountRec,
                 Family = def.Family, Tier = def.Tier, Distance = d, WheelBonus = false,
                 Turned = false, Startled = false, Hooves = _riderInfo.hasHooves, Weight = loadWeight,
-                Range = out.chargeRange, SaddleWeight = armorDef != null ? M.ArmorClasses[armorDef.Class].MountFatPenalty : 0,
+                Range = out.chargeRange, SaddleWeight = armorDef != null ? M.saddlePenalty(armorDef) : 0,
                 IsHeavy = !out.light,
                 Braced = false, ExtraRam = def.ExtraRam, Initiative = init, MountFatigue = 0, PincerTier = 0
             }).Total;
@@ -1185,7 +1185,7 @@ U.buildSnapshot <- function()
             description = def.Description,
             value = def.Value,
             chargeFatigue = def.ChargeFatigue,
-            fatiguePenalty = M.ArmorClasses[def.Class].MountFatPenalty,
+            fatiguePenalty = M.saddlePenalty(def),
             chargeRange = def.ChargeRange,
             initiative = def.Initiative,
             traits = clone def.TraitText
@@ -3538,49 +3538,10 @@ mod.hook("scripts/skills/actives/pale_mounted_charge", function(q)
     };
 });
 
-// Strip ModMaxiTooltips attack_info_tooltip (maxi-damage-tooltip) and duplicate hit factors on charge skills,
-// keeping only the single clean "XX% 几率命中" header line on the right enemy tooltip.
-U.installMaxiTooltipPatch <- function()
-{
-    try
-    {
-        if (!("ModMaxiTooltips" in ::getroottable()) || !("TacticalTooltip" in ::ModMaxiTooltips) || !("hitChanceTooltip" in ::ModMaxiTooltips.TacticalTooltip))
-            return;
-        local tt = ::ModMaxiTooltips.TacticalTooltip;
-        if ("_paleChargeHitWrapped" in tt && tt._paleChargeHitWrapped)
-            return;
-        local origHitChance = tt.hitChanceTooltip;
-        tt.hitChanceTooltip = function( _entity, _skill )
-        {
-            local ret = origHitChance.call(this, _entity, _skill);
-            if (_skill != null && !::MSU.isNull(_skill))
-            {
-                local sid = "";
-                try { sid = _skill.getID(); } catch (eId) { sid = ""; }
-                if ((sid == M.ChargeID || sid == "actives.pale_spectral_charge") && typeof ret == "array")
-                {
-                    foreach (entry in ret)
-                    {
-                        if (typeof entry == "table" && (("id" in entry && entry.id == 10) || ("type" in entry && entry.type == "headerText")))
-                            entry.children <- [];
-                    }
-                }
-            }
-            return ret;
-        };
-        tt._paleChargeHitWrapped <- true;
-    }
-    catch (e)
-    {
-        ::logWarning("[PaleSovereign][MountsUI] installMaxiTooltipPatch error: " + e);
-    }
-};
-
 mod.hook("scripts/states/tactical_state", function(q)
 {
     q.onInit = @(__original) function()
     {
-        U.installMaxiTooltipPatch();
         U.clearChargeHover(false, false);
         return __original();
     };
@@ -3869,7 +3830,6 @@ U.registerCampPage <- function()
 };
 
 U.registerCampPage();
-U.installMaxiTooltipPatch();
 
 // ---------------------------------------------------------------------------
 // 10. CharacterScreen Selected-Brother Sync for Stash Mount Tooltip Warnings

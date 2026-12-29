@@ -5,12 +5,25 @@ F.waveBudget <- function( players, allies, pets, enemies, reserved = 8, legal = 
     local room = ::Math.max(0,56 - players - allies - pets - ::Math.max(8,reserved));
     local count = ::Math.max(0,::Math.min(32,::Math.min(legal,::Math.min(room,enemies))));
     local fallback = count < 8 && enemies > 0;
-    if (fallback) count = ::Math.max(0,::Math.min(legal,::Math.min(12,enemies)));
-    return { First = count, PlanA = fallback || count < enemies || players + allies + pets + enemies > 64, Soft = room };
+    if (fallback) count = ::Math.min(room,::Math.max(0,::Math.min(legal,::Math.min(12,enemies))));
+    return { First = count, PlanA = fallback || count < enemies || players + allies + pets + enemies > 57, Soft = room };
+};
+F.waveSeats <- function(live,reserve,waiting,open,empty)
+{
+    if (!empty && live>=46) return 0;
+    return ::Math.max(0,::Math.min(12,::Math.min(waiting,::Math.min(open,57-live-reserve))));
+};
+F.optionalSeat <- function(n=1)
+{
+    local b=this.Active;
+    if (b==null || b.Completed) return true;
+    local keep=b.PendingWaves.len()>0?1:0;
+    return this.activeCount()+b.Reserved.len()+keep+n<=57;
 };
 F.battleSession <- function( uid, h, role, team, group = null )
 {
     local scene = h.Kind == "court" ? "court" : (h.Kind == "north" ? "citadel" : (h.Kind == "south" ? "city" : "aerie"));
+    if (this.isFrontier(h.Kind)) scene=h.Kind;
     return { UID = uid, Hub = h.UID, Epoch = h.Epoch, Kind = role, Team = team, Group = group, Scene = scene,
         PendingWaves = [], Waiting = {}, Actors = {}, Outcomes = {}, Enlisted = {}, PlanA = false, Blocked = 0,
         Round = 0, Next = 2, Reserved = {}, InWave = false, Started = false, Completed = false, Unresolved = false, Disengaged = false,
@@ -58,10 +71,11 @@ F.closeBats <- function( b )
 };
 F.prepareWaves <- function( h, b, troops, players, allies, pets, legal = 32 )
 {
+    local frontier=h!=null && this.isFrontier(h.Kind) && ("Kind" in b && (b.Kind=="location" || b.Kind=="assault"));
+    if (frontier) legal=::Math.min(legal,this.Frontiers[h.Kind][5]);
     local plan = this.waveBudget(players,allies,pets,troops.len(),8,legal);
     b.PlanA = b.PlanA || plan.PlanA;
-    if (plan.First == 0) return [];
-    if (h!=null && "Kind" in b && b.Kind=="assault") this.orderReserve(h,troops,plan.First);
+    if (!frontier && h!=null && "Kind" in b && b.Kind=="assault") this.orderReserve(h,troops,plan.First);
     local ready = [];
     foreach (i,t in troops)
     {
@@ -71,7 +85,7 @@ F.prepareWaves <- function( h, b, troops, players, allies, pets, legal = 32 )
         else { b.PendingWaves.push(t); b.Waiting[key] <- true; }
     }
     foreach (t in troops)
-        if (t.FH_Profile.Role == "goblin_arch_shaman_boss") { this.lockBats(h,b); break; }
+        if (plan.First>0 && t.FH_Profile.Role == "goblin_arch_shaman_boss") { this.lockBats(h,b); break; }
     return ready;
 };
 F.deploy <- function( s, r, p )
@@ -98,6 +112,7 @@ F.deploy <- function( s, r, p )
     }
     p.Entities = this.prepareWaves(h,b,troops,this.playerCount(),0,0,"Insider" in b?24:32);
     // The hub already owns every slot. Never run legacy random substitutions after the wave split.
+    if (p.Entities.len()==0) { this.cancelBattle(r);return false; }
     p.FH_SiegeBossInjected <- true;
     p.FH_Scene <- b.Scene;
     return true;
@@ -125,9 +140,10 @@ F.openTile <- function( tile )
 F.edgeSlots <- function( expanded )
 {
     local size = ::Tactical.getMapSize(), seats = [], friends = ::Tactical.Entities.getInstancesOfFaction(::Const.Faction.Player);
-    for (local x = size.X - 2; x >= ::Math.max(1,size.X - (expanded ? 9 : 4)); --x)
+    for (local x = size.X - 2; x >= (expanded ? 1 : ::Math.max(1,size.X-4)); --x)
     for (local y = 1; y < size.Y-1; ++y)
     {
+        if (expanded && x>3 && x<size.X-4 && y>3 && y<size.Y-4) continue;
         local tile = ::Tactical.getTileSquare(x,y);
         if (!this.openTile(tile)) continue;
         local safe = false;
@@ -150,6 +166,8 @@ F.findUnit <- function( hubID, key, group = "" )
     if (group != "" && group in this.D.Parties)
         foreach (u in this.D.Parties[group].Members) if (u.UID == key) return u;
     foreach (u in h.Roster) if (u.UID == key) return u;
+    if ("Front" in this.D) foreach (r in this.D.Front.Camps)
+        if (r.Home==hubID) foreach (u in r.Members) if (u.UID==key) return u;
     foreach (g in this.D.Parties)
         foreach (u in g.Members) if (u.UID == key) return u;
     return null;
@@ -199,6 +217,7 @@ F.approveActor <- function( actor, d )
         local opts={Source="enemy",FactoryGiven=true,Champ=M.Enemies.bloodlineFor(a,d.Role,d),
             TraitChampion=d.Champion || a.m.IsMiniboss};
         if (unit!=null && "MountTraits" in unit && m in unit.MountTraits) opts.Traits <- unit.MountTraits[m];
+        if (d.Role=="barbarian_khan_boss" && m=="war_mammoth") opts.Traits <- "siege_tusks";
         local rec = M.newRecord(m,opts);
         if (armor != "" && armor in M.Armors && M.checkArmor(m,armor) == null) M.putArmor(rec,M.newArmorRecord(armor,{ Source = "enemy" }));
         if (!d.Boss && !a.getSkills().hasSkill("perk.pale_mounted_combat"))
@@ -282,6 +301,7 @@ F.snapActor <- function( a, dead = false )
     local pct = @(n,denom) denom <= 0 ? 0 : ::Math.max(0,::Math.min(1000,::Math.floor(n * 1000.0 / denom).tointeger()));
     if (a.getFlags().has("FH_Escaped")) o.Escaped <- true;
     o.Dead = dead || !a.isAlive() || a.isDying();
+    if (o.Role=="skeleton_boss") this.emperorSnapshot(a);
     o.HP = o.Dead ? 0 : pct(a.getHitpoints(),a.getHitpointsMax());
     foreach (entry in [["Head",::Const.ItemSlot.Head],["Body",::Const.ItemSlot.Body]])
     {
@@ -304,22 +324,29 @@ F.snapActor <- function( a, dead = false )
 };
 F.beginWave <- function( b, round, force = false )
 {
-    if (b == null || b.InWave || b.Completed || b.Disengaged || b.PendingWaves.len() == 0 || b.Round == round
+    if (b == null || b.InWave || b.Completed || b.Disengaged || b.PendingWaves.len() == 0 || !force && b.Round == round
         || !force && round < b.Next || ::Tactical.Entities.getInstancesOfFaction(::Const.Faction.Player).len() == 0) return 0;
+    local live=this.activeCount();
+    if (!force && live>=46) { b.Next=round+1;return 0; }
     b.InWave = true;
     b.Round = round;
     local entered = 0, failed = null;
     try
     {
-        local seats = this.edgeSlots(b.Blocked >= 2);
-        local budget = ::Math.max(0,::Math.min(12, 64 - this.activeCount()));
-        while (b.PendingWaves.len() > 0 && entered < budget && seats.len() > 0)
+        local seats = this.edgeSlots(force || b.Blocked >= 2);
+        local budget = this.waveSeats(live,b.Reserved.len(),b.PendingWaves.len(),seats.len(),force);
+        local selected=[];
+        while (selected.len()<budget && seats.len()>0)
         {
-            local tile = seats.remove(0);
-            if (!this.openTile(tile)) continue;
+            local tile=seats.remove(0);
+            if (this.openTile(tile)) { b.Reserved[tile.ID] <- true; selected.push(tile); }
+        }
+        while (b.PendingWaves.len() > 0 && entered < budget && selected.len() > 0)
+        {
+            local tile=selected.remove(0);
+            if (!tile.IsEmpty || tile.IsOccupiedByActor) { delete b.Reserved[tile.ID]; continue; }
             local t = b.PendingWaves[0];
             if (!force && "DelayUntil" in b && round<b.DelayUntil && this.delayAir(t)) break;
-            b.Reserved[tile.ID] <- true;
             local a = ::Tactical.spawnEntity(t.Script,tile.Coords.X,tile.Coords.Y);
             delete b.Reserved[tile.ID];
             if (a == null || ::MSU.isNull(a)) continue;
@@ -338,7 +365,7 @@ F.beginWave <- function( b, round, force = false )
     b.InWave = false;
     b.Next = round + (entered > 0 ? 2 : 1);
     b.Blocked = entered > 0 ? 0 : b.Blocked+1;
-    if (b.Blocked >= 3 || failed != null)
+    if (b.Blocked >= 3 || force && entered==0 || failed != null)
     {
         foreach (t in b.PendingWaves)
             if (t.FH_UnitUID in b.Waiting) b.Deferred.push(t.FH_UnitUID);
@@ -346,7 +373,7 @@ F.beginWave <- function( b, round, force = false )
         b.PendingWaves.clear();
         if (b.Unresolved) ::Tactical.EventLog.log("增援在战场外受阻，尚有 " + b.Deferred.len() + " 名守军退守内城。");
     }
-    if (failed != null) throw failed;
+    if (failed != null) ::logWarning("[FactionHub] wave deferred: "+failed);
     if (entered > 0) ::Tactical.EventLog.log("守军派出 " + entered + " 名增援。");
     return entered;
 };
@@ -363,6 +390,7 @@ F.settleRoster <- function( b, result )
     local h = this.getHub(b.Hub);
     if (h == null || h.Epoch != b.Epoch) { result.Valid = false; this.closeBats(b); return; }
     b.Exchanged = true;
+    ++this.Track.Managed;
     this.collectBattle(b);
     this.closeBats(b);
     foreach (key,_ in b.Enlisted)
@@ -377,6 +405,14 @@ F.settleRoster <- function( b, result )
         if (u == null) { b.Unresolved = true; continue; }
         result.Entered.push(key);
         u.LastHit = this.D.Day;
+        if ("Defector" in out && out.Defector)
+        {
+            if (!("Turncoats" in result)) result.Turncoats <- [];
+            result.Turncoats.push(key);
+            u.Alive=false;u.InService=false;u.HP=0;
+            if (u.Mount!="") this.refundMount(u,true);
+            continue;
+        }
         if (out.Dead)
         {
             result.Dead.push(key);
@@ -406,13 +442,20 @@ F.settleRoster <- function( b, result )
     {
         result.Valid = false;
         result.Outcome = b.Disengaged ? "retreat" : "partial";
+        if (b.Kind=="location" || b.Kind=="assault")
+        {
+            h.Continuation <- { Battle=b.UID, Epoch=h.Epoch, Remaining=[], Deferred=clone b.Deferred };
+            foreach (u in h.Roster) if (this.present(h,u)) h.Continuation.Remaining.push(u.UID);
+        }
     }
+    if (result.Valid && "Continuation" in h && (b.Kind=="location" || b.Kind=="assault")) delete h.Continuation;
     if ("Watch" in b && b.Watch in this.D.Parties) this.updateWatch(this.D.Parties[b.Watch]);
     h.LastBattle = this.D.Day;
     result.SourceEpoch <- b.Epoch;
     result.Bosses <- [];
     foreach (key,o in b.Outcomes)
         if (o.Boss && o.Dead) result.Bosses.push(o.Role);
+    this.finishScores(h,b,result);
     this.rememberCommanders(b,result);
     result.Day <- this.D.Day;
     this.D.History[b.UID] <- result;
@@ -480,7 +523,8 @@ F.directTroops <- function( p )
     }
     if (mine.len() == 0 || h == null) return;
     if (location != null) { h = location; group = null; }
-    local b = this.battleSession(this.next("field"),h,group == null ? "location" : "party",mine[0].Faction,group);
+    local b = this.battleSession(this.next("field"),h,location!=null ? "location" : "party",mine[0].Faction,group);
+    if (location==null && "LocalID" in mine[0].FH_Profile) b.LocalID <- mine[0].FH_Profile.LocalID;
     if (group != null)
     {
         b.Scene = "hunt";
@@ -494,6 +538,13 @@ F.directTroops <- function( p )
     if ("FH_ThreeWay" in p && p.FH_ThreeWay) { b.PlanA = true; b.ThreeWay = true; }
     this.observe(h,this.takeSample());
     local first = this.prepareWaves(h,b,mine,this.playerCount(),allies,pets);
+    if (first.len()==0)
+    {
+        p.FH_NoSpace <- true;
+        local ids=[]; foreach (id,_ in b.Enlisted) ids.push(id);
+        if (location!=null) location.Continuation <- {Battle=b.UID,Epoch=location.Epoch,Remaining=ids,Deferred=clone ids};
+        return;
+    }
     other.extend(first);
     this.Active = b;
     p.Entities = other;
@@ -516,6 +567,7 @@ S.Mod.hook("scripts/entity/tactical/tactical_entity_manager", function(q)
             encounter.Stage="running";
         }
         else F.directTroops(p);
+        if ("FH_NoSpace" in p) { ::logWarning("[FactionHub] no safe first wave");return false; }
         F.beginTrick(p);
         local result = __original(p);
         return result;
@@ -528,7 +580,7 @@ S.Mod.hook("scripts/entity/tactical/tactical_entity_manager", function(q)
             && this.getInstancesOfFaction(::Const.Faction.Player).len() > 0)
         {
             if (!b.InWave && this.getHostilesNum() == 0) F.beginWave(b,::Time.getRound(),true);
-            if (b.PendingWaves.len() > 0) return;
+            if (b.PendingWaves.len() > 0 || b.InWave) return;
         }
         return __original(_forceFinish);
     };
@@ -552,6 +604,9 @@ S.Mod.hook("scripts/entity/tactical/actor", function(q)
         local r = __original.acall(args);
         if (!this.isAlive() && F.Enabled)
         {
+            F.dropProof(this,vargv.len()>0?vargv[0]:null);
+            F.killCredit(this,vargv.len()>0?vargv[0]:null);
+            F.triumph(vargv.len()>0?vargv[0]:null,this);
             F.recordKill(this,vargv.len()>0?vargv[0]:null);
             F.actorResult(this,true);
             F.courtProof(this,vargv.len()>0?vargv[0]:null);
@@ -638,7 +693,9 @@ S.Mod.hook("scripts/states/world_state",function(q)
             if (h != null && result != null && result.Valid && result.Outcome == "victory" && b.Kind == "location" && "onLocationVictory" in F)
                 F.onLocationVictory(h,result);
         }
-        return __original();
+        local r=__original();
+        if ("checkFrontJobs" in F) F.checkFrontJobs();
+        return r;
     };
 });
 S.Mod.hook("scripts/skills/skill_container",function(q)

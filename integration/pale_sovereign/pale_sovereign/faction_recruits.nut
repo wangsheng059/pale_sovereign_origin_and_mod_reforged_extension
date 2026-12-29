@@ -74,6 +74,8 @@ F.nativeMember <- function( h, t, allowMount=true )
     if (mount!="" && !this.supplied(h,this.beastPool(h,mount))) return null;
     local u=this.unit(h,key,mount,E.isTroopChampion(t));
     u.BaseScript <- script;
+    u.PurchasedSeat=locked ? key : "";
+    if ("Cost" in t) u.BaseCost <- t.Cost;
     u.BasePower <- "PaleMountBaseStrength" in t?t.PaleMountBaseStrength:"Strength" in t?t.Strength:20;
     if ("ID" in t && typeof t.ID=="integer") u.WorldID <- t.ID;
     if ("Name" in t && typeof t.Name=="string") u.OriginalName <- t.Name;

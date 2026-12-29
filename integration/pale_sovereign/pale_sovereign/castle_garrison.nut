@@ -531,6 +531,15 @@ S.buildCastleUndeadSlots <- function( _castle, _role = "guard" )
 
     // Re-enforce global hard caps as a final invariant guarantee.
     slots = this.enforceTierCaps(slots, tier, true, biome, oathVal);
+    if (_role=="guard" && this.get("FH.BlackVeterans")>0)
+    {
+        local added=0;
+        foreach (u in slots) if (u.Tier<5 && added<2)
+        {
+            u.Key="RF_SkeletonHeavyElite";
+            ++added;
+        }
+    }
 
     if (_role == "caravan")
     {

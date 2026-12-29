@@ -310,23 +310,21 @@ this.pale_mount_bone_dragon_breath <- ::inherit("scripts/skills/skill", {
             ::PaleSovereign.playFlightSkillFX("bone_dragon_breath", originTile, _targetTile, { Tiles = tiles, TargetLayerAir = userAir });
         }
 
-        local anyHit = false;
-        foreach (t in tiles)
+        local anyHit=false, locked=[];
+        foreach (tile in tiles)
         {
-            if (t.IsOccupiedByActor)
-            {
-                local ent = t.getEntity();
-                if (ent != null && !::MSU.isNull(ent) && ent.isAlive() && !ent.isDying() && ent.getID() != _user.getID())
-                {
-                    local entAir = "PaleSovereign" in ::getroottable() && "Flight" in ::PaleSovereign && ::PaleSovereign.Flight.isAirborne(ent);
-                    if (entAir != userAir)
-                        continue;
-                    if (ent.isAlliedWith(_user) && this.isUndeadEntity(ent))
-                        continue;
-                    if (this.attackEntity(_user, ent))
-                        anyHit = true;
-                }
-            }
+            if (!tile.IsOccupiedByActor) continue;
+            local entity=tile.getEntity();
+            if (!::Elemental.alive(entity) || entity.getID()==_user.getID()) continue;
+            if (::PaleSovereign.Flight.isAirborne(entity)!=userAir) continue;
+            if (entity.isAlliedWith(_user) && this.isUndeadEntity(entity)) continue;
+            locked.push([entity,tile.ID]);
+        }
+        foreach (entry in locked)
+        {
+            local entity=entry[0];
+            if (!::Elemental.alive(_user)) break;
+            if (::Elemental.alive(entity) && entity.getTile().ID==entry[1] && this.attackEntity(_user,entity)) anyHit=true;
         }
         _user.getSkills().update();
         return anyHit || tiles.len() > 0;

@@ -72,6 +72,7 @@ H.onActorDeath <- function(victim, killer)
         if (typeof entry.Brushes != "table") entry.Brushes = {};
         entry.Brushes["_net"] <- "1";
     }
+    this.captureOrigin(victim,entry);
     if (!A.reserve(id, entry)) return false;
     local name = ::Const.UI.getColorizedEntityName(victim);
     ::Tactical.EventLog.log(this.L(name + (netted ? "被困在网中" : "已被制服") + "。若未使用遗骸，胜利后可带回俘虏。",

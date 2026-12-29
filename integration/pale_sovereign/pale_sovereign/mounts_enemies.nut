@@ -9,7 +9,7 @@ local E = {
     DayThresholdFull = 100,     // 50-99 days: half rate; >= 100 days: full rate
     MaxNormalChance = 30,       // Hard per-unit probability cap for regular units (%)
     MaxChampChance = 45,        // Hard per-unit probability cap for champions (%)
-    StrengthMult = 1.3,         // Applied once on final foot Strength
+    StrengthMult = 1.0,         // Ordinary mounts preserve the final foot price
     XPMult = 1.25,              // Applied once on final foot XP upon successful activation
 
     // Persistent flags on world_entity (party / location)
@@ -1228,10 +1228,11 @@ E.setBaseStrength <- function( _troop, _baseStrength )
 {
     if (_troop == null || typeof _troop != "table")
         return;
+    if ("FH_Profile" in _troop) return;
     _troop.PaleMountBaseStrength <- _baseStrength;
     if (("Script" in _troop) && this.isMountedScript(_troop.Script))
     {
-        _troop.Strength = ::Math.round(_baseStrength * this.StrengthMult);
+        _troop.Strength = _baseStrength;
         _troop.PaleMountStrengthApplied <- true;
     }
     else
@@ -1390,14 +1391,14 @@ E.rollTroopArray <- function( _troops, _options = null )
         tr.PaleMountDecided <- true;
         if (rolled != null)
         {
-            local footStr = ("PaleMountStrengthApplied" in tr && tr.PaleMountStrengthApplied && "PaleMountBaseStrength" in tr) ? tr.PaleMountBaseStrength : (("Strength" in tr) ? tr.Strength : 20);
+            local footStr = ("PaleMountBaseStrength" in tr) ? tr.PaleMountBaseStrength : (("Strength" in tr) ? tr.Strength : 20);
             tr.Script = rolled.Script;
             if ("Strength" in tr)
             {
                 tr.PaleMountBaseStrength <- footStr;
                 if (!("PaleMountStrengthApplied" in tr) || !tr.PaleMountStrengthApplied)
                 {
-                    tr.Strength = ::Math.round(footStr * this.StrengthMult);
+                    tr.Strength = footStr;
                     tr.PaleMountStrengthApplied <- true;
                 }
             }
@@ -1418,14 +1419,14 @@ E.rollTroopArray <- function( _troops, _options = null )
         sq.PaleMountDecided <- true;
         if (rolled != null)
         {
-            local footStr = ("PaleMountStrengthApplied" in sq && sq.PaleMountStrengthApplied && "PaleMountBaseStrength" in sq) ? sq.PaleMountBaseStrength : (("Strength" in sq) ? sq.Strength : 20);
+            local footStr = ("PaleMountBaseStrength" in sq) ? sq.PaleMountBaseStrength : (("Strength" in sq) ? sq.Strength : 20);
             sq.Script = rolled.Script;
             if ("Strength" in sq)
             {
                 sq.PaleMountBaseStrength <- footStr;
                 if (!("PaleMountStrengthApplied" in sq) || !sq.PaleMountStrengthApplied)
                 {
-                    sq.Strength = ::Math.round(footStr * this.StrengthMult);
+                    sq.Strength = footStr;
                     sq.PaleMountStrengthApplied <- true;
                 }
             }
@@ -2551,6 +2552,8 @@ mod.hook("scripts/entity/tactical/tactical_entity_manager", function(q)
             S.FH.encounterActor(_e,_t);
             if (!E.DeferringSpawn) S.FH.actionGear(_e);
         }
+        _e.m.FHSpawnTroop <- _t.weakref();
+        if (!E.DeferringSpawn && ::Elemental.enabled()) ::Elemental.equipEnemy(_e);
         if (!_e.isAlliedWithPlayer() && _e.isPlacedOnMap() && S.Flight.isFlyer(_e))
         {
             S.Flight.grantFlightSkills(_e);

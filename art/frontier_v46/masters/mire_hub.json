@@ -1,0 +1,11 @@
+{
+  "generator": "imagegen",
+  "prompt": "Original medieval low fantasy strategy game map sprite sheet, transparent background. A SINGLE ultra-wide 2:1 atlas precisely FOUR columns and TWO rows with invisible equal square cells. Exactly EIGHT separate sprites, perfectly isolated, ample transparent margin on all four sides of every sprite. Matching building above and ruined state directly below. Hand-painted traditional small ink and gouache miniatures, like a medieval illustrated travelogue and grounded Battle Brothers world map. Three-quarter perspective from above, warm daylight from upper left, dark sepia pen lines and chunky clear shapes readable at 85 px, muted earthy tones, parchment warm bone, stout timbers, rough natural stone, believable materials. No people or creatures, NO labels, NO grid, no panel frames, no scene background, no UI. Each building sits on a tiny irregular sliver of earth. TOP ROW left to right: Mirefang swamp orc tribe, wet dark wood, yellow green snake scales on mossy green cloth banners, bone, murky pools. 1 large stilt fortress of leaning log towers, a wyvern skull over an arch and splayed hides like green wings; 2 steep crag with a huge nest, scattered large green speckled eggs, and pennant; 3 round open muddy bright moss-green swamp troll pit ringed by stakes with a huge iron chain and wooden winch; 4 tall bone witch altar, three skulls with spiraling horns, strips of green cloth, verdigris rings and tiny pale green flames. BOTTOM ROW exactly matching each structure above after a destructive siege; shattered cold ruins, torn fabric, toppled broken stone and burnt beams, no light, shorter silhouettes. Each in its own square centered, no clipping, plain transparent padding. No characters, no text. Genuine transparent alpha.",
+  "original": "exec-24afbfb3-5942-4bc5-8575-6b26fee033d7.png",
+  "sha256": "b424bfa52919710777c983ddbbe223d843d90a6f8c39530884ec4864cce1e44d",
+  "size": [
+    1774,
+    887
+  ],
+  "mode": "RGBA"
+}

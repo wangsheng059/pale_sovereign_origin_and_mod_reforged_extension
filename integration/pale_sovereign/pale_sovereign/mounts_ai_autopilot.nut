@@ -1,7 +1,6 @@
 // 自动战斗（Plan A）接入骑兵：
 //   我方骑手与敌方骑手用同一套骑兵 AI，不再被当成步兵去抢地形、补位、压阵；
 //   步行弟兄按骑兵的冲锋距离估算威胁，被骑兵盯上时先架矛墙、拽马、斩马，再谈等待和走位。
-// Plan B（Rust 后端）会推演坐骑、冲锋与斩马，但没有替骑手选动作的候选；骑乘期间不为骑手请求它，下马后照旧。
 local S = ::PaleSovereign, M = S.Mounts, AI = M.AI;
 
 // 步兵阵型走位：骑手另有蓄势与冲锋的走法，跟着步兵抢坡、补位只会丢掉冲锋通道
@@ -10,7 +9,7 @@ foreach (mode in ["vanguard_move", "uphill_bait", "cohesive_advance", "ranged_ba
     AI.InfantryModes[mode] <- true;
 // 骑手原地蓄势时仍可执行的动作：离开火场毒雾、换回主武器、投网一类，都不会把他带进接战
 AI.HoldModes <- {};
-foreach (mode in ["hazard_step", "reequip_main", "switch_melee", "unbag_net", "throw_net", "planb_recover", "indomitable"])
+foreach (mode in ["hazard_step", "reequip_main", "switch_melee", "unbag_net", "throw_net", "local_recover", "indomitable"])
     AI.HoldModes[mode] <- true;
 // 反骑动作已选定时让路的步兵行为：等一等或换个位置，骑兵就冲过来了
 AI.YieldModes <- { wait = true };
@@ -73,11 +72,6 @@ if (AI.HasPlanA)
     };
     // 没有骑兵的战斗里原样返回，不增加开销
     local active = @() M.Battle != null && M.Battle.HasRiders;
-
-    wrap("shouldQueryPlanB", @(_original) function( _actor, _agent )
-    {
-        return M.isMounted(_actor) ? null : _original.call(this, _actor, _agent);
-    });
 
     // 站在这一格会不会被敌人打到：骑兵按冲锋距离算，不是按走两步算
     wrap("canEnemyMeleeThreatenTile", @(_original) function( _foe, _tile )

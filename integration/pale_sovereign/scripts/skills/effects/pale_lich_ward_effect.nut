@@ -49,6 +49,7 @@ this.pale_lich_ward_effect <- ::inherit("scripts/skills/skill", {
     function onBeforeDamageReceived( _attacker, _skill, _hitInfo, _properties )
     {
         this.m.Pending = false;
+        if (_hitInfo==null || "FHNoGuard" in _hitInfo || ("FHHit" in _hitInfo && _hitInfo.FHHit.Block)) return;
         if (!this.isLichPresent() || this.m.UsedRound == ::Time.getRound() || _skill == null || !_skill.isAttack())
             return;
         local actor = this.getContainer().getActor();
@@ -57,6 +58,7 @@ this.pale_lich_ward_effect <- ::inherit("scripts/skills/skill", {
         if (_hitInfo.DamageRegular <= 0 && _hitInfo.DamageArmor <= 0)
             return;
         local flat = ::PaleSovereign.LichWardFlat;
+        if ("FHHit" in _hitInfo) _hitInfo.FHHit.Flat=flat;
         if (_hitInfo.DamageRegular > 0)
             _hitInfo.DamageRegular = ::Math.max(1, _hitInfo.DamageRegular - flat);
         if (_hitInfo.DamageArmor > 0)

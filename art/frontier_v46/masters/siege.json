@@ -1,0 +1,11 @@
+{
+  "generator": "imagegen",
+  "prompt": "Transparent equipment sprite sheet for a medieval tactical RPG in a grounded hand-painted style like Battle Brothers. Clean ink lines and smooth painted shadows with a warm upper left key light. Gritty real hand-forged metal and weathered leather, restrained larger shapes, dark outline, easy to recognize at 70 pixels. Flat front-on inventory sprites, natural color, consistent length, completely separated without overlapping. No people, no hands, no type, glyphs, frames, grid or text. No backplate, shadow or ground. Real transparent alpha. SQUARE 3 x 3 grid, nine separate tactical obstacle props, viewed 3/4 from slightly above. Each row the same subject in three damage states from LEFT pristine, MIDDLE damaged, RIGHT destroyed. Easy to read silhouettes in separate cells with transparent margins, tiny rocky ground at base. TOP ROW a thick planted hardwood shaman totem pole with green leather bindings, antlers, horned beast skulls and a tiny green flame; then splintered damaged; then a stump, snapped bones scattered. MIDDLE ROW a squat coopered oak barrel filled with grotesque scarlet spotted mushrooms; then that very barrel bursting apart in a vivid cloud of red spores and bright embers; then its spent burnt-out flattened staves and a couple of red caps. BOTTOM ROW an ancient tall black four-sided obelisk with bronze collar on a tiny plinth, left version with active bright violet glowing aura of siphoned souls, middle dim and cracked powerless, right shattered into jagged crumbled rubble. Each isolated, no shared ground. 3 by 3 objects.",
+  "original": "exec-fbae005f-5e68-4bc9-b48b-2d83493dfd96.png",
+  "sha256": "3776625f24f53697f2b4162ea304a9821a53d32b363c17e938fc7866e3b19c44",
+  "size": [
+    1254,
+    1254
+  ],
+  "mode": "RGBA"
+}

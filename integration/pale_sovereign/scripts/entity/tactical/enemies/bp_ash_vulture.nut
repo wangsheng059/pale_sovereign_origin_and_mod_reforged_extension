@@ -35,7 +35,7 @@ this.bp_ash_vulture <- ::inherit("scripts/entity/tactical/actor", {
     {
         this.m.Type = "BPAshVulture" in ::Const.EntityType ? ::Const.EntityType.BPAshVulture : ::Const.EntityType.Hyena;
         this.m.BloodType = ::Const.BloodType.Red;
-        this.m.XP = 220;
+        this.m.XP = ::Elemental.enabled() ? ::Const.Tactical.Actor.BPAshVulture.XP : 220;
         this.m.BloodSplatterOffset = ::createVec(0, 0);
         this.m.DecapitateSplatterOffset = ::createVec(-15, -15);
         this.m.DecapitateBloodAmount = 1.0;
@@ -57,7 +57,7 @@ this.bp_ash_vulture <- ::inherit("scripts/entity/tactical/actor", {
     {
         this.actor.onInit();
         local b = this.m.BaseProperties;
-        b.Hitpoints = 185;
+        b.Hitpoints = ::Const.Tactical.Actor.BPAshVulture.Hitpoints;
         b.Bravery = 70;
         b.Stamina = 125;
         b.MeleeSkill = 64;

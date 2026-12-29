@@ -201,7 +201,7 @@ this.perk_bp_aug_qi_energy <- this.inherit("scripts/skills/skill", {
 
 		// Direct HP damage; Lorekeeper / Nine Lives / IsAbleToDie are respected
 		// (earlier setHitpoints + kill() skipped them and killed through Nine Lives).
-		::BP_applyDirectHPDamage(_targetEntity, bonus, this.getContainer().getActor(), null);
+		::BP_applyDirectHPDamage(_targetEntity, bonus, this.getContainer().getActor(), _skill);
 	}
 
 	// Apply the +3 fatigue surcharge to the actor's Hand-to-Hand attack while

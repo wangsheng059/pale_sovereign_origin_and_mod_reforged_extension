@@ -1083,8 +1083,8 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         T.caseRun(138, "test_138_skill_particle_vfx_and_92_mount_barding_lore_descriptions", function(c)
         {
             // 1. Audit all 64 mounts + 28 bardings (92 definitions) for a short one or two sentence description (long lore removed 2026-12-28):
-            c.eq(M.Mounts.len(), 66, "M.Mounts contains all 66 mounts (39 ground + 27 flying)");
-            c.eq(M.Armors.len(), 29, "M.Armors contains all 29 bardings (17 ground + 12 flying)");
+            c.eq(M.Mounts.len(), 70, "M.Mounts contains all 70 mounts (43 ground + 27 flying)");
+            c.eq(M.Armors.len(), 34, "M.Armors contains all 34 bardings (22 ground + 12 flying)");
             foreach (mid, mdef in M.Mounts)
             {
                 local desc = ("Description" in mdef && typeof mdef.Description == "string") ? mdef.Description : "";
@@ -1270,29 +1270,6 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
     }
 
     // -------------------------------------------------------------------------
-    // #139: mod_maxi_tooltips Scheme B Damage Preview Table Live Battle Verification (#238/#239/#240)
-    // -------------------------------------------------------------------------
-    local function joinTooltipHtml( _entries )
-    {
-        if (typeof _entries != "array")
-            return "";
-        local out = "";
-        foreach (e in _entries)
-        {
-            if (typeof e != "table")
-                continue;
-            if ("text" in e && typeof e.text == "string")
-                out += e.text + "\n";
-            if ("children" in e && typeof e.children == "array")
-            {
-                foreach (ch in e.children)
-                    if (typeof ch == "table" && "text" in ch && typeof ch.text == "string")
-                        out += ch.text + "\n";
-            }
-        }
-        return out;
-    }
-
     local function stripTargetArmor( _actor )
     {
         local items = _actor.getItems();
@@ -1318,18 +1295,14 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         _actor.getSkills().update();
     }
 
-    local function test_139_maxi_tooltips_scheme_b_damage_preview_live( _arena )
+    local function test_139_resistance_tooltip_live( _arena )
     {
-        T.caseRun(139, "test_139_maxi_tooltips_scheme_b_damage_preview_live", function(c)
+        T.caseRun(139, "test_139_resistance_tooltip_live", function(c)
         {
             c.eq("ModMaxiTooltips" in ::getroottable() && "TacticalTooltip" in ::ModMaxiTooltips, true, "ModMaxiTooltips.TacticalTooltip loaded");
             local mtt = ::ModMaxiTooltips.TacticalTooltip;
 
-            // Config bugfix check: hit_factors_title -> "命中系数"
-            local hfTitleSetting = ::ModMaxiTooltips.Mod.ModSettings.getSetting("hit_factors_title");
-            c.ok(hfTitleSetting != null && hfTitleSetting.getName() == "命中系数",
-                "zz_mod_config hit_factors_title fixed to 命中系数");
-
+            c.ok(!("attack_info_tooltip" in mtt) && !("hitChanceTooltip" in mtt), "no attack prediction entry");
             local ox = _arena.X + 2, oy = _arena.Y + 3;
             T.revealArena(ox + 1, oy, 6);
             local tAtk = ::Tactical.getTileSquare(ox + 1, oy);
@@ -1342,7 +1315,6 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             T.ensureVisible(attacker, tAtk);
             T.ensureVisible(attacker, tDef);
 
-            // 1) Unarmored single-hit (0/0 head & body armor, lethal range -> overview + header + 头/身 rows + '-' armor cells)
             stripTargetArmor(target);
             target.m.BaseProperties.Hitpoints = 45;
             target.setHitpoints(45);
@@ -1351,150 +1323,30 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             local slash = attacker.getSkills().getSkillByID("actives.slash");
             c.ok(slash != null, "attacker has actives.slash");
 
-            local rows1 = mtt.attack_info_tooltip(attacker, target, slash);
-            local html1 = joinTooltipHtml(rows1);
-            local idxActual1 = html1.find("实际击杀率");
-            local idxCond1 = html1.find("命中后致死率");
-            c.ok(idxActual1 != null && idxCond1 != null && idxActual1 < idxCond1,
-                "Scenario 1 unarmored: top overview row displays 实际击杀率 on left and 命中后致死率 on right");
-            c.ok(html1.find("maxi_tt_marginal_kill.png") != null && html1.find("maxi_tt_overall_kill_given_hit.png") != null
-                && html1.find("maxi_tt_head_hit_chance.png") != null && html1.find("maxi_tt_body_hit_chance.png") != null,
-                "Scenario 1 unarmored: embeds repainted marginal/conditional kill and head/body part icons");
-            c.eq(html1.find("总击杀率"), null, "Scenario 1 unarmored: deprecated 总击杀率 absent");
-            c.eq(html1.find("命中击杀率"), null, "Scenario 1 unarmored: deprecated 命中击杀率 absent");
-            c.ok(html1.find("maxi-tt-header") != null
-                && html1.find(">部位<") != null && html1.find(">概率<") != null
-                && html1.find(">伤害<") != null && html1.find(">头甲<") != null
-                && html1.find(">身甲<") != null && html1.find(">致死率<") != null,
-                "Scenario 1 unarmored: mini table header contains 部位 | 概率 | 伤害 | 头甲 | 身甲 | 致死率");
-            c.eq(html1.find(">几率<"), null, "Scenario 1 unarmored: unified 概率 terminology (no 几率 header)");
-            c.eq(html1.find(">击杀<"), null, "Scenario 1 unarmored: table header uses 致死率 instead of 击杀");
-            c.ok(html1.find(">头<") != null && html1.find(">身<") != null && html1.find("maxi-col--empty'>-<") != null,
-                "Scenario 1 unarmored: 头/身 rows and muted '-' placeholders for 0 armor damage");
-            local fullActorTT1 = joinTooltipHtml(target.getTooltip(slash));
-            c.ok(fullActorTT1.find("实际击杀率") != null && fullActorTT1.find("命中后致死率") != null && fullActorTT1.find(">致死率<") != null,
-                "Scenario 1 unarmored: full target.getTooltip(slash) embeds Scheme B/1 table");
-
-            // 2) Heavy-armored target with both head & body armor damage
-            target.getItems().equip(::new("scripts/items/helmets/full_helm"));
-            target.getItems().equip(::new("scripts/items/armor/coat_of_plates"));
-            target.m.BaseProperties.Hitpoints = 180;
-            target.setHitpoints(180);
-            target.getSkills().update();
-            local rows2 = mtt.attack_info_tooltip(attacker, target, slash);
-            local headRow2 = "", bodyRow2 = "";
-            foreach (r2 in rows2)
+            foreach (selected in [null,slash])
             {
-                if ("text" in r2 && r2.text.find(">头<") != null) headRow2 = r2.text;
-                if ("text" in r2 && r2.text.find(">身<") != null) bodyRow2 = r2.text;
-            }
-            c.ok(headRow2.find("maxi-col--armor'>") != null && bodyRow2.find("maxi-col--armor'>") != null,
-                "Scenario 2 heavy armor: 头 row shows head armor damage and 身 row shows body armor damage");
-
-            // 3) Split Man two-handed axe (actives.split_man -> 劈裂 tag + dual armor columns on each row)
-            equipMainWeapon(attacker, "weapons/greataxe");
-            local splitMan = attacker.getSkills().getSkillByID("actives.split_man");
-            c.ok(splitMan != null, "attacker equipped greataxe with actives.split_man");
-            local rows3 = mtt.attack_info_tooltip(attacker, target, splitMan);
-            local html3 = joinTooltipHtml(rows3);
-            c.ok(html3.find(">劈裂<") != null && html3.find("maxi_tt_split_man_tag.png") != null
-                && html3.find("maxi_tt_splitman_head_hit_chance.png") != null && html3.find("maxi_tt_splitman_body_hit_chance.png") != null,
-                "Scenario 3 split_man: annotates 劈裂 tag + splitman icons");
-            local headArmorCells3 = 0;
-            foreach (r3 in rows3)
-            {
-                if ("text" in r3 && r3.text.find(">头<") != null)
+                local rows=mtt.actorTooltipHook(target,selected), sections=0, defenses=::Elemental.sheet(target);
+                foreach (r in rows)
                 {
-                    local p0 = r3.text.find("maxi-col--armor'>");
-                    if (p0 != null && r3.text.find("maxi-col--armor'>", p0 + 10) != null)
-                        headArmorCells3 = 2;
+                    if ("text" in r && typeof r.text=="string")
+                        foreach (phrase in ["几率命中","实际击杀率","命中后致死率","maxi-damage-tooltip","maxi_tt_"])
+                            c.eq(r.text.find(phrase),null,"prediction retired "+phrase);
+                    if (!("fhResist" in r)) continue;
+                    ++sections;
+                    c.eq(r.fhResist.len(),8,"all eight channels");
+                    foreach (idx,cell in r.fhResist)
+                    {
+                        c.eq(cell.key,::Elemental.Keys[idx].tolower(),"ordered channel "+idx);
+                        c.eq(cell.value,mtt.signed(defenses.Values[idx]),"defender value "+idx);
+                        c.ok(cell.label.find(::Elemental.Names[idx])!=null,"localized hover "+idx);
+                    }
+                    c.eq(r.fhResist[0].selected,selected!=null,"selection decorates physical channel");
                 }
+                c.eq(sections,1,"one section per enemy inspection");
             }
-            c.eq(headArmorCells3, 2, "Scenario 3 split_man: primary+secondary splash populates both 头甲 and 身甲 columns");
-
-            // 4) Multi-hit 3-headed flail (actives.cascade primary 3-hit attack -> 1击头 / 1击身 / 2击 / 3击; use ~55% sub-strike hit chance so 1/2/3-hit rows are all >= 8%)
-            attacker.m.BaseProperties.MeleeSkill = 55;
-            equipMainWeapon(attacker, "weapons/three_headed_flail");
-            local multiSkill = attacker.getSkills().getSkillByID("actives.cascade");
-            if (multiSkill == null)
-                multiSkill = attacker.getSkills().getSkillByID("actives.hail");
-            c.ok(multiSkill != null, "attacker equipped three_headed_flail multi-hit skill");
-            local rows4 = mtt.attack_info_tooltip(attacker, target, multiSkill);
-            local html4 = joinTooltipHtml(rows4);
-            c.ok(html4.find(">1击头<") != null && html4.find(">1击身<") != null
-                && html4.find(">2击<") != null && html4.find(">3击<") != null
-                && html4.find("maxi_tt_multihit_head_hit_chance.png") != null && html4.find("maxi_tt_multihit_body_hit_chance.png") != null
-                && html4.find("maxi_tt_num_hits_2.png") != null && html4.find("maxi_tt_num_hits_3.png") != null,
-                "Scenario 4 multi-hit flail: renders 1击头, 1击身, 2击, 3击 row labels and multihit icons");
-            attacker.m.BaseProperties.MeleeSkill = 85;
-
-            // 5) Single-line merged '全部' mode (hit_chance tablesAreEqual bugfix on 0/0 headshot-immune target)
-            equipMainWeapon(attacker, "weapons/noble_sword");
-            slash = attacker.getSkills().getSkillByID("actives.slash");
-            stripTargetArmor(target);
-            target.m.BaseProperties.IsImmuneToHeadshots = true;
-            target.m.BaseProperties.Hitpoints = 180;
-            target.setHitpoints(180);
-            target.getSkills().update();
-            local rows5 = mtt.attack_info_tooltip(attacker, target, slash);
-            local dataRowCount5 = 0;
-            local mergedRow5 = "";
-            foreach (r5 in rows5)
-            {
-                if ("text" in r5 && r5.text.find("maxi-tt-row") != null)
-                {
-                    dataRowCount5 += 1;
-                    mergedRow5 = r5.text;
-                }
-            }
-            c.eq(dataRowCount5, 1, "Scenario 5 single-line merge: collapses equal head/body rows into 1 row despite 25/75 hit_chance");
-            c.ok(mergedRow5.find(">全部<") != null && mergedRow5.find(">100%<") != null && mergedRow5.find("maxi_tt_generic_hit_chance.png") != null,
-                "Scenario 5 single-line merge: merged row displays 全部, generic hit icon, and 100% combined probability");
-            target.m.BaseProperties.IsImmuneToHeadshots = false;
-
-            // 6) Nine Lives ('! 九命猫') compatibility without altering kill-probability math
-            target.m.BaseProperties.Hitpoints = 12;
-            target.setHitpoints(12);
-            target.getSkills().add(::new("scripts/skills/perks/perk_nine_lives"));
-            target.getSkills().update();
-            local rows6 = mtt.attack_info_tooltip(attacker, target, slash);
-            local html6 = joinTooltipHtml(rows6);
-            c.ok(html6.find("! 九命猫") != null && html6.find("maxi_tt_nine_lives_tag.png") != null
-                && html6.find("实际击杀率") != null && html6.find("命中后致死率") != null && html6.find(">100%<") != null,
-                "Scenario 6 Nine Lives: displays ! 九命猫 warning tag + icon while keeping pre-Nine-Lives kill% math intact");
-            local actorTT6 = target.getTooltip(slash);
-            local hasFactorWarn6 = false;
-            foreach (e6 in actorTT6)
-            {
-                if (typeof e6 == "table" && "children" in e6 && typeof e6.children == "array")
-                {
-                    foreach (ch6 in e6.children)
-                        if (typeof ch6 == "table" && ("icon" in ch6) && ch6.icon == "ui/tooltips/warning.png" && ("text" in ch6) && ch6.text.find("九命猫") != null)
-                            hasFactorWarn6 = true;
-                }
-            }
-            c.eq(hasFactorWarn6, true, "Scenario 6 Nine Lives: hit_factors warning icon 九命猫 entry also preserved");
-
-            // 7) show_calculation_time footer row
-            local calcSetting = ::ModMaxiTooltips.Mod.ModSettings.getSetting("show_calculation_time");
-            calcSetting.setPersistence(false);
-            local prevCalc = calcSetting.getValue();
-            try
-            {
-                calcSetting.set(true, false, false);
-                local rows7 = mtt.attack_info_tooltip(attacker, target, slash);
-                local lastHtml7 = rows7.len() > 0 && ("text" in rows7[rows7.len() - 1]) ? rows7[rows7.len() - 1].text : "";
-                c.ok(lastHtml7.find("maxi-tt-calc") != null && lastHtml7.find("maxi_tt_calculation_time.png") != null
-                    && lastHtml7.find("计算耗时") != null && lastHtml7.find("ms") != null,
-                    "Scenario 7 show_calculation_time: emits calculation-time footer row + hourglass icon at bottom");
-            }
-            catch (eCalc)
-            {
-                calcSetting.set(prevCalc, false, false);
-                throw eCalc;
-            }
-            calcSetting.set(prevCalc, false, false);
-
+            c.eq(mtt.signed(0),"0%","zero");
+            c.eq(mtt.signed(-15),"−15%","minus sign");
+            c.eq(mtt.signed(25),"+25%","positive sign");
             T.despawnUnit(target);
             T.despawnUnit(attacker);
         });
@@ -1655,7 +1507,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                     return s;
                 };
 
-                // 5a. Stash eager bake BEFORE any hover/tooltip call (Named items have NamedMinTierID >= 2 -> 100% affix roll):
+                // 5a. Eager bake happens even when a named item rolls common quality.
                 local stash = ::World.Assets.getStash();
                 local stashWep = ::new("scripts/items/weapons/named/named_sword");
                 stash.add(stashWep);
@@ -1674,7 +1526,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 c.eq(stashWep.m.BBF_BakedKey, bakedKeyW1, "BBF_BakedKey stays invariant across repeated hovers");
                 local originalRoll = stashWep.BBFusionStats;
                 ::BBFusion.Diablo.MSU.EnableRandomStats = false;
-                c.eq(::BBFusion.EnsureBakedOnce(stashWep, "weapon"), null, "disabled affixes do not apply even to a warm item");
+                c.eq(::BBFusion.EnsureBakedOnce(stashWep, "weapon"), null, "disabled generation never rolls again on a warm item");
                 local uiColdItem = ::new("scripts/items/armor/linen_tunic");
                 c.eq(::BBFusion.EnsureBakedOnce(uiColdItem, "armor"), null, "disabled affixes do not roll a new item");
                 c.ok(!("BBFusionStats" in uiColdItem) || uiColdItem.BBFusionStats == null, "cold item stayed unrolled");
@@ -1708,8 +1560,8 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 local uiArmDelta = ("BBFusionStats" in uiArm && uiArm.BBFusionStats != null && "ARM" in uiArm.BBFusionStats && uiArm.BBFusionStats.ARM != null) ? uiArm.BBFusionStats.ARM : 0;
                 c.ok(uiBakedKey != null && uiBakedKey != "" && uiArm.getArmorMax() == rawUiBase + uiArmDelta,
                     "convertItemToUIData eagerly bakes named armor durability before 1st hover (" + uiArm.getArmorMax() + " == " + rawUiBase + " + " + uiArmDelta + ")");
-                c.ok(uiData != null && ("bbfTier" in uiData) && typeof uiData.bbfTier == "string" && uiData.bbfTier != "" && uiData.bbfTier != "common",
-                    "convertItemToUIData exposes non-common bbfTier string on initial panel open (" + (uiData != null && "bbfTier" in uiData ? uiData.bbfTier : "null") + ")");
+                c.ok(uiData != null && (uiArm.BBFusionStats.TierID==0 ? !("bbfTier" in uiData) : (("bbfTier" in uiData) && uiData.bbfTier==uiArm.BBFusionStats.TierName.tolower())),
+                    "convertItemToUIData exposes only rolled non-common tiers on initial panel open (" + (uiData != null && "bbfTier" in uiData ? uiData.bbfTier : "null") + ")");
             }
             catch (eAff)
             {
@@ -1750,7 +1602,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                     test_137_undead_unhold_friendly_fire_and_greenskin_facing_regression(arena, function()
                     {
                         test_138_skill_particle_vfx_and_91_mount_barding_lore_descriptions(arena);
-                        test_139_maxi_tooltips_scheme_b_damage_preview_live(arena);
+                        test_139_resistance_tooltip_live(arena);
                         test_140_bbfusion_armor_upgrade_affixes_compat_live(arena);
                         T.disableTurbo50(_ts);
                         T.waitUntilIdle(function()

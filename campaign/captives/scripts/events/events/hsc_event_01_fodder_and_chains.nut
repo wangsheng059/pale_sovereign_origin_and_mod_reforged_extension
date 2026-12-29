@@ -75,8 +75,10 @@ this.hsc_event_01_fodder_and_chains <- this.inherit("scripts/events/event", {
 						return "ReleaseAll";
 					}
 				});
+                ::HumanSlaveCapture.oldOptions(1,this,_event);
 			}
 		});
+        ::HumanSlaveCapture.provideResolution(this);
 
 		// 按人头补给
 		this.m.Screens.push({

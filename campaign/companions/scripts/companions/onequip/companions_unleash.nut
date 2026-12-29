@@ -79,7 +79,8 @@ this.companions_unleash <- this.inherit("scripts/skills/skill", {
 	}
 
 	function isUsable()
-	{
+    {
+        if ("NorthMod" in ::getroottable() && "inFoot" in ::NorthMod && ::NorthMod.inFoot(this.getContainer().getActor())) return false;
 		if (this.m.Item.isUnleashed() || !this.skill.isUsable() || this.m.Item.getScript() == null || this.m.IsUsed == true)
 		{
 			return false;

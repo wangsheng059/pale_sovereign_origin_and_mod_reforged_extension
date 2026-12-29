@@ -1,0 +1,11 @@
+{
+  "generator": "imagegen",
+  "prompt": "High quality original medieval fantasy video game narrative illustrations, exactly TWO separate cinematic landscape paintings on one canvas. Overall aspect ratio 5:4. Stack TWO horizontal full-width 5:2 strips edge to edge, equal height, straight borderless clean division at exactly halfway. No white margins. Each scene entirely self-contained with heroes and key action along its own horizontal centerline, tiny expendable sky and ground at top and bottom. Old northern European oil paintings on rough canvas with bold dark brush contours, visibly worked heaps of paint, warm ochre lights against desaturated cold midtones and sooty browns. Strong readable silhouettes at small size, natural faces, accurate hands, human proportions and realistic props. Low fantasy, 12th century arms. Both eyes visible on foreground speakers, including most of the character's own left eye. No lettering or other symbols, no caption, no UI. UPPER PANEL: hostile orc stronghold still sealed behind spikes, far outside the walls a muscular green tusked orc emissary in rough leather with ritual red scars holds high a war standard made of bleached bones in one hand, offering a challenge to a group of wary human mercenaries standing on the other side of a circular dueling pit. Dusk, dusty steppe and torchlight, spiked gate. LOWER PANEL: outside a barricaded soot-black iron wilderness fortress on a freezing night a mighty fallen green gray orc warlord resurrected in ancient plate, opaque turquoise soul-glow in both eyes and bronze enchanted chains crossing his chest, his formerly loyal living green orc troops in the foreground stare back in fear, wonder and recognition. Their hands have lowered their axes as he approaches. Do not show any shops or settlement street.",
+  "original": "exec-7a15076e-8f45-42bf-9f1a-bcdb0ccb7271.png",
+  "sha256": "f15f0207e67d3a7680f1cbd2bc282ccbe4cb8fa7bccaa7cd3b9d5b0e658a86cd",
+  "size": [
+    1402,
+    1122
+  ],
+  "mode": "RGB"
+}

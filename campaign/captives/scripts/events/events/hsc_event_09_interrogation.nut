@@ -69,8 +69,10 @@ this.hsc_event_09_interrogation <- this.inherit("scripts/events/event", {
 						return "Spare";
 					}
 				});
+                ::HumanSlaveCapture.oldOptions(9,this,_event);
 			}
 		});
+        ::HumanSlaveCapture.provideResolution(this);
 
 		// 拷问出结果
 		this.m.Screens.push({
