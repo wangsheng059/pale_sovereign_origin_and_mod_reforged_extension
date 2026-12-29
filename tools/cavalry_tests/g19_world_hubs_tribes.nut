@@ -34,7 +34,11 @@ mod.queue([">mod_msu",">mod_reforged",">mod_pale_sovereign",">mod_conquest",">mo
     local function verifyAllies(c,mgr)
     {
         local list=mgr.getFactionsOfType(::Const.FactionType.Orcs), groups={};
-        c.eq(list.len(),3,"three factions");
+        c.eq(list.len(),4,"three warlords and the original orcs");
+        local minor=mgr.getFaction(F.D.Front.MinorOrcs);
+        c.ok(minor!=null && minor.getID()==mgr.getFactionOfType(::Const.FactionType.Orcs).getID(),"vanilla orcs remain first");
+        c.ok(!minor.isAlliedWith(player) && F.tribeID(minor.getID())==null,"independent original orcs");
+        groups[minor.getID()] <- "native";
         c.ok(mgr.m.Factions.len()<256,"world serialization capacity");
         foreach (k in F.Tribes)
         {
@@ -62,6 +66,7 @@ mod.queue([">mod_msu",">mod_reforged",">mod_pale_sovereign",">mod_conquest",">mo
         {
             c.eq(mgr.getFactionsOfType(::Const.FactionType.Orcs).len(),1,"disabled single orc faction");
             c.eq(F.campLimit(north),null,"native camp limit");
+            c.eq(F.minorOrcs(),null,"no separate minor system when disabled");
             c.eq(::Const.Tactical.Actor.WildWyvern.Hitpoints,580,"disabled original health");
             c.eq(::Const.World.Spawn.Troops.OrcSkyRaider.Strength,49,"disabled solo floor");
         }
@@ -109,7 +114,35 @@ mod.queue([">mod_msu",">mod_reforged",">mod_pale_sovereign",">mod_conquest",">mo
                 c.eq(F.tribeID(owner.getID()),k,"origin address");
             }
             c.eq(census.len(),plan.Total,"active ordinary total");
-            c.eq(extra.len(),plan.Added,"saved supplements");
+            local minor=F.minorOrcs(), nativeCount=0, guards=0;
+            c.eq(F.campLimit(minor),null,"native expansion score");
+            c.eq(plan.MinorInitial+plan.MinorAdded,8,"native population at start");
+            foreach (camp in minor.getSettlements())
+            {
+                if (!F.ordinaryCamp(camp,true)) continue;
+                local flags=camp.getFlags();
+                ++nativeCount;
+                c.ok(!(camp.getID() in census) && camp.getFaction()==minor.getID(),"native settlement unique");
+                c.ok(F.nativeOrcBand(camp) && !flags.has("FH_Tribe") && !flags.has("OrcBiome") && !flags.has("FH_AddedCamp"),"independent camp");
+                c.ok(camp.getBanner()!=null && camp.getBanner()!="" && camp.getBanner().find("fh_")!=0,"original banner");
+                locations.push(camp);
+                if (!plan.MinorInitial) extra.push(camp);
+                if (index==0 || plan.MinorAdded>0)
+                {
+                    camp.createDefenders();
+                    c.ok(camp.getTroops().len()>0 && !flags.has("FH_LocalLine") && !flags.has("PaleFlightSpawnInjected"),"native garrison");
+                    c.ok(!F.arrangeLocal(camp,"OrcDefenders",true),"skip frontier formations");
+                    foreach (t in camp.getTroops())
+                    {
+                        c.ok(!("FH_Profile" in t) && !("PaleMountDecided" in t && t.PaleMountDecided) && t.Script.find("orc_rock_unhold")==null && t.Script.find("orc_bog_unhold")==null,"no tribal troops "+t.Script);
+                        ++guards;
+                    }
+                }
+            }
+            c.eq(nativeCount,F.activeCamps(minor),"native census");
+            c.eq(nativeCount,8,"independent camps");
+            T.logPair("minor_census",{index=index,initial=plan.MinorInitial,added=plan.MinorAdded,total=nativeCount,guards=guards});
+            c.eq(extra.len(),plan.Added+(plan.MinorInitial?0:plan.MinorAdded),"saved supplements");
             foreach (x in extra)
             {
                 local d=999;
@@ -178,7 +211,7 @@ mod.queue([">mod_msu",">mod_reforged",">mod_pale_sovereign",">mod_conquest",">mo
     {
         local mgr=::World.FactionManager,z=F.frontierState();
         verifyAllies(c,mgr);
-        local tableID=clone z.Tribes, quote=F.northPrice(F.NorthHearth.skald);
+        local tableID=clone z.Tribes, nativeID=F.minorOrcs().getID(), quote=F.northPrice(F.NorthHearth.skald);
         local fields=::MSU.Class.SerializationEmulator(::MSU.System.Serialization.SerializationMetaData);
         F.save(fields);
         local factionStream=::MSU.Class.SerializationEmulator(::MSU.System.Serialization.SerializationMetaData);
@@ -190,10 +223,34 @@ mod.queue([">mod_msu",">mod_reforged",">mod_pale_sovereign",">mod_conquest",">mo
         c.ok(F.load(::MSU.Class.DeserializationEmulator(fields.getMetaData(),fields.getData())),"load hub stream");
         F.rebind();
         c.ok(F.splitTribes(),"reuse existing identities");
+        c.eq(F.minorOrcs().getID(),nativeID,"minor ID stream");
+        c.eq(F.activeCamps(F.minorOrcs()),8,"native sites on reload");
         foreach (k,id in tableID) c.eq(F.tribeFaction(k).getID(),id,"preserve IDs "+k);
         c.eq(F.northPrice(F.NorthHearth.skald),quote,"shop readback");
         verifyAllies(c,mgr);
         T.logPair("frontier_serial",{factions=factionStream.getData().len(),fields=fields.getData().len(),tribes=tableID.len()});
+    }
+    local function nativeHunt(c)
+    {
+        local nativeFaction=F.minorOrcs(), camp=nativeFaction.getSettlements()[0];
+        local party=nativeFaction.spawnEntity(camp.getTile(),"兽人猎队",false,::Const.World.Spawn.OrcRoamers,180);
+        c.ok(party!=null && party.getTroops().len()>0 && F.nativeOrcBand(party),"native roaming band");
+        local flags=party.getFlags();
+        c.ok(!flags.has("FH_Group") && !flags.has("FH_Tribe") && !flags.has("FH_LocalLine") && !flags.has("PaleFlightSpawnInjected"),"non-hub field party");
+        foreach (t in party.getTroops())
+            c.ok(!("FH_Profile" in t) && !M.Enemies.isMountedScript(t.Script),"vanilla hunter "+t.Script);
+        local ctl=party.getController(), order=::new("scripts/ai/world/orders/move_order"), tiles={};
+        order.setDestination(camp.getTile());
+        ctl.addOrder(::new("scripts/ai/world/orders/roam_order"));
+        ctl.addOrder(order);
+        ctl.addOrder(::new("scripts/ai/world/orders/despawn_order"));
+        local stamp=F.worldTileKey(camp.getTile());
+        tiles[stamp] <- "orc_mirefang";
+        c.eq(F.orcPartyCamp(party,{},tiles),"orc_mirefang","pre-sim return order identifies moved home");
+        tiles[stamp]=null;
+        c.eq(F.orcPartyCamp(party,{},tiles),null,"native return order preserved");
+        c.eq(ctl.getOrders().len(),3,"order queue unchanged");
+        party.die();
     }
     local function relations(c)
     {
@@ -226,6 +283,8 @@ mod.queue([">mod_msu",">mod_reforged",">mod_pale_sovereign",">mod_conquest",">mo
         {
             local a=F.tribeFaction(k);
             c.eq(F.campLimit(a),10,"wartime tribe cap");
+            c.eq(F.campLimit(F.minorOrcs()),null,"vanilla crisis actions");
+            c.ok(a.isAlliedWith(F.minorOrcs().getID()) && F.minorOrcs().isAlliedWith(a.getID()),"minor crisis truce");
             foreach (q in F.Tribes) if (q!=k) c.ok(a.isAlliedWith(F.tribeFaction(q).getID()),"shared oath");
         }
         F.D.Crises=oldC; z.NorthRelation=old;
@@ -275,9 +334,10 @@ local function selection(c)
             local idx=T.PlanIndex;
             if (idx==0)
             {
-                T.caseRun(1901,"three_faction_first_stream",firstWorld);
+                T.caseRun(1901,"four_faction_first_stream",firstWorld);
                 T.caseRun(1902,"winter_selection_and_c2",selection);
                 T.caseRun(1903,"north_services_occupation_oath",relations);
+                T.caseRun(1905,"native_orc_hunt_and_return",nativeHunt);
             }
             T.caseRun(1930+idx,"frontier_map_"+idx,function(c){verifyMap(c,idx);});
             if (idx==count-1)
@@ -303,6 +363,9 @@ local function selection(c)
                         foreach (other in units) c.ok(!a.isAlliedWith(other) && !other.isAlliedWith(a),"three-sided combat");
                         units.push(a);
                     }
+                    local nativeID=F.minorOrcs().getID(), nativeUnit=T.spawnUnit("scripts/entity/tactical/enemies/orc_young",nativeID,arena.X+7,arena.Y+1);
+                    c.ok(nativeUnit!=null && nativeUnit.getFaction()==nativeID && !nativeUnit.getFlags().has("FH_Tribe"),"independent native actor");
+                    foreach (other in units) c.ok(!nativeUnit.isAlliedWith(other) && !other.isAlliedWith(nativeUnit),"independent combat");
                     local original=units[0].getFaction();
                     units[0].setFaction(units[1].getFaction());c.ok(units[0].isAlliedWith(units[1]),"temporary charm");
                     units[0].setFaction(original);c.ok(!units[0].isAlliedWith(units[1]),"restored team");

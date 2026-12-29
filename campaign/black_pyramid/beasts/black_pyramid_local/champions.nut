@@ -301,7 +301,8 @@ foreach(c, r in allChampions)
 
 BP.upgrade <- function( _e, champion )
 {
-     local orc = _e.getFaction() == this.World.FactionManager.getFactionOfType(this.Const.FactionType.Orcs).getID();
+     local faction = this.World.FactionManager.getFaction(_e.getFaction());
+     local orc = faction != null && faction.getType() == this.Const.FactionType.Orcs;
      _e.getSprite("miniboss").setBrush(orc ? "bust_miniboss_greenskins" : "bust_miniboss");
 
      local numItems = 1;

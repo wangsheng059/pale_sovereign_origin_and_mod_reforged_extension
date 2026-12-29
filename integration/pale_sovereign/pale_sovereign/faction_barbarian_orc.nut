@@ -121,17 +121,38 @@ F.tribeFaction <- function(k)
     local t=this.frontierState().Tribes;
     return k in t ? ::World.FactionManager.getFaction(t[k]) : null;
 };
+// Keep the original faction first for vanilla events, contracts and faction actions.
+// Small clans share its native action deck. Only the three warlords use the hub ledger.
+F.MinorOrcStart <- 8;
+F.minorOrcs <- function()
+{
+    if (!this.on("OrcHub") || !("Front" in this.D) || !("MinorOrcs" in this.D.Front)) return null;
+    return ::World.FactionManager.getFaction(this.D.Front.MinorOrcs);
+};
+F.nativeOrcBand <- function(p)
+{
+    if (!this.on("OrcHub") || p==null || ::MSU.isNull(p)) return false;
+    local id=p.getFaction();
+    if ("Front" in this.D && this.D.Front.Tribes.len())
+        return "MinorOrcs" in this.D.Front && this.D.Front.MinorOrcs==id;
+    // During pre-simulation there is still just one orc faction.
+    if (typeof id!="integer" || id<0 || id>=::World.FactionManager.m.Factions.len()) return false;
+    local f=::World.FactionManager.getFaction(id);
+    return f!=null && f.getType()==::Const.FactionType.Orcs;
+};
 F.syncTribes <- function()
 {
     if (!this.on("OrcHub")) return;
     local z=this.frontierState(), truce=this.isCrisis("greenskins") && !this.D.Crises.Pivot;
     local beck=this.factionOf(["RF_Beckoned"]), player=::World.FactionManager.getFaction(::Const.Faction.Player);
+    local minor=this.minorOrcs();
     foreach (i,k in this.Tribes)
     {
         local a=this.tribeFaction(k);
         if (a==null) continue;
         this.factionPair(a,beck,true);
         this.factionPair(a,player,false);
+        this.factionPair(a,minor,truce);
         for (local j=i+1;j<this.Tribes.len();++j)
         {
             local r=this.Tribes[j], b=this.tribeFaction(r), key=k+"."+r;
@@ -160,21 +181,25 @@ F.splitTribes <- function()
     if (z.Tribes.len()==3)
     {
         foreach (k in this.Tribes) { local a=this.tribeFaction(k); if (a==null || a.getType()!=::Const.FactionType.Orcs) return false; }
+        if ("MinorOrcs" in z)
+        {
+            local minor=this.minorOrcs();
+            if (minor==null || minor.getType()!=::Const.FactionType.Orcs || this.tribeID(minor.getID())!=null) return false;
+        }
         this.syncTribes();
         return true;
     }
-    if (existing.len()!=1 && existing.len()!=3) return false;
-    local orig=existing[0], extra=[], ids={}, before=list.len(), n=before+3-existing.len();
+    if (existing.len()!=1) return false;
+    local orig=existing[0], extra=[], ids={}, before=list.len(), n=before+this.Tribes.len();
     if (n>255 || orig.getID()>=before || list[orig.getID()]!=orig) return false;
     // World IDs index the campaign's tactical teams. Standalone scenarios use Const.FactionAlliance instead.
     try
     {
-        if (existing.len()==1)
-        for (local i=0;i<2;++i)
+        foreach (i,k in this.Tribes)
         {
             local obj=::new("scripts/factions/"+orig.ClassName);
             obj.setID(before+i);
-            obj.setName(this.Frontiers[this.Tribes[i+1]][1]);
+            obj.setName(this.Frontiers[k][1]);
             obj.setDiscovered(true);
             if ("Orcs" in ::Const.FactionTrait) obj.addTrait(::Const.FactionTrait.Orcs);
             else foreach (trait in orig.m.Traits) obj.addTrait(trait);
@@ -183,12 +208,11 @@ F.splitTribes <- function()
         }
         foreach (a in extra) list.push(a);
         local all=mgr.getFactionsOfType(::Const.FactionType.Orcs);
-        if (all.len()!=3) throw "manager did not register three orcs";
-        foreach (i,a in all)
+        if (all.len()!=4 || all[0]!=orig) throw "manager lost the original orc faction";
+        foreach (i,a in extra)
         {
             local k=this.Tribes[i];
             ids[k] <- a.getID();
-            if (a==orig) continue;
             foreach (b in list)
             {
                 if (b==null || b.getType()==::Const.FactionType.Orcs) continue;
@@ -197,30 +221,19 @@ F.splitTribes <- function()
             }
         }
         z.Tribes=ids;
+        z.MinorOrcs <- orig.getID();
         this.syncTribes();
-        orig.setName(this.Frontiers.orc_bloodfang[1]);
     }
     catch (err)
     {
         foreach (a in extra) foreach (b in list) if (b!=null) this.directAlliance(b,a.getID(),false);
         while (list.len()>before) list.pop();
         z.Tribes.clear();
+        if ("MinorOrcs" in z) delete z.MinorOrcs;
         ::logWarning("[Frontier] orc registration rolled back: "+err);
         return false;
     }
     return true;
-};
-F.closestTribe <- function(tile)
-{
-    local best=null, distance=999;
-    foreach (k in this.Tribes)
-    {
-        local site=this.site(this.getHub(k));
-        if (site==null) continue;
-        local d=tile.getDistanceTo(site.getTile());
-        if (d<distance) { distance=d;best=k; }
-    }
-    return best;
 };
 // Pre-simulation retains one orc faction. Use a bounded three-way matching only
 // once, before any of those sites acquires a persistent tribal address.
@@ -236,16 +249,19 @@ F.firstCampOwners <- function(locations)
     {
         if (!this.ordinaryCamp(site,true) || site.getID() in seen) continue;
         seen[site.getID()] <- true;
-        local entry={ID=site.getID(),Distance={}};
+        local entry={ID=site.getID(),Distance={},Nearest=999};
         foreach (k in this.Tribes)
         {
             local hub=this.site(this.getHub(k));
             entry.Distance[k] <- hub==null ? 999 : hub.getTile().getDistanceTo(site.getTile());
+            entry.Nearest=::Math.min(entry.Nearest,entry.Distance[k]);
         }
         todo.push(entry);
     }
-    // Assign the least interchangeable camps first. Reserve the dispatch
-    // threshold for each tribe whenever the map supplies at least six camps.
+    // Leave distant ordinary camps in the original faction. Quest sites never enter this list.
+    todo.sort(@(a,b) a.Nearest!=b.Nearest ? a.Nearest<=>b.Nearest : a.ID<=>b.ID);
+    todo.resize(::Math.max(0,todo.len()-this.MinorOrcStart));
+    // Assign the least interchangeable camps first and reserve the two-camp threshold when possible.
     while (todo.len())
     {
         local chosen=-1, home=null, urgency=-1, low=0;
@@ -270,27 +286,53 @@ F.firstCampOwners <- function(locations)
     }
     return all;
 };
+F.orcPartyCamp <- function(p,owners,returnTiles)
+{
+    // Native hunters and marauders carry their home in the last move before despawn.
+    // Keep the existing order objects, including the activity preceding that return.
+    local home=null;
+    try { home=p.getHome(); } catch (noHome) {}
+    if (home!=null && !::MSU.isNull(home))
+    {
+        local key="c"+home.getID();
+        return key in owners?owners[key]:null;
+    }
+    if (p.isParty())
+    {
+        local orders=p.getController().getOrders();
+        for (local i=orders.len()-1;i>=0;--i)
+        {
+            local order=orders[i];
+            if (order==null || order.getID()!=::Const.World.AI.Behavior.ID.Move || order.m.TargetTile==null) continue;
+            local key=this.worldTileKey(order.m.TargetTile);
+            if (key in returnTiles) return returnTiles[key];
+        }
+    }
+    local target=null;
+    try { target=p.getTarget(); } catch (noTarget) {}
+    if (target!=null && !::MSU.isNull(target) && ("c"+target.getID()) in owners) return owners["c"+target.getID()];
+    return null;
+};
 F.reassignOrcs <- function()
 {
-    local old=this.tribeFaction("orc_bloodfang"), locations=clone old.getSettlements(), parties=clone old.getUnits(), camps={};
-    local owners=this.firstCampOwners(locations);
+    local old=this.minorOrcs(), locations=clone old.getSettlements(), parties=clone old.getUnits(), camps={};
+    local owners=this.firstCampOwners(locations), returnTiles={};
     foreach (i,xs in [locations,parties]) foreach (o in xs)
     {
         if (o==null || ::MSU.isNull(o) || !o.isAlive() || o.getFlags().has("FH_UID") || o.getFlags().has("FH_ManagedFacility")) continue;
         local address="c"+o.getID();
-        local k=i==0 && address in owners ? owners[address] : null, homes=[];
-        if (i==1)
+        local k=null;
+        if (i==0)
         {
-            if ("getHome" in o) homes.push(o.getHome());
-            if ("getTarget" in o) homes.push(o.getTarget());
-            foreach (s in homes) if (s!=null && !::MSU.isNull(s) && ("c"+s.getID()) in camps) { k=camps["c"+s.getID()];break; }
+            if (!this.ordinaryCamp(o,true)) continue;
+            k=address in owners?owners[address]:null;
+            returnTiles[this.worldTileKey(o.getTile())] <- k;
         }
-        if (k==null) k=this.closestTribe(o.getTile());
+        else k=this.orcPartyCamp(o,owners,returnTiles);
         if (k==null) continue;
-        if (i==0) { camps["c"+o.getID()] <- k;this.scanOrcCampBiome(o); }
+        if (i==0) { camps[address] <- k;this.scanOrcCampBiome(o); }
         o.getFlags().set("FH_Tribe",k);
         local a=this.tribeFaction(k);
-        if (a==old) continue;
         if (i==0) { old.removeSettlement(o); a.addSettlement(o,false); }
         else { old.removeUnit(o); a.addUnit(o); }
         o.setFaction(a.getID());
@@ -300,10 +342,11 @@ F.reassignOrcs <- function()
     local jobs="getContracts" in contracts ? contracts.getContracts() : ("Contracts" in contracts.m?contracts.m.Contracts:[]);
     foreach (c in jobs)
     {
-        if (c==null || typeof c!="table" || !("getHome" in c)) continue;
-        local home=c.getHome();
+        if (c==null) continue;
+        local home=null;
+        try { home=c.getHome(); } catch (notAContract) { continue; }
         if (home==null || ::MSU.isNull(home) || !(("c"+home.getID()) in camps)) continue;
-        if ("getFaction" in c && "setFaction" in c && c.getFaction()==old.getID()) c.setFaction(home.getFaction());
+        if (c.getFaction()==old.getID()) c.setFaction(home.getFaction());
     }
 };
 F.tribalRoads <- function(create=true)
@@ -367,7 +410,8 @@ F.populateTribeCamps <- function()
     if (!this.on("OrcHub") || this.Loading || this.IsPreSim || this.frontierState().Tribes.len()!=3) return;
     local plan=this.tribePlan();
     if (plan.Filled) return;
-    local map=::World.getMapSize(), towns=[], avoid=[], active=[], homes={}, pools={}, need={};
+    local map=::World.getMapSize(), towns=[], avoid=[], active=[], homes={}, pools={}, need={}, minor=this.minorOrcs();
+    local keys=clone this.Tribes;
     foreach (s in ::World.EntityManager.getSettlements())
         if (s!=null && !::MSU.isNull(s) && s.isAlive()) towns.push(s.getTile());
     foreach (s in ::World.EntityManager.getLocations())
@@ -383,8 +427,21 @@ F.populateTribeCamps <- function()
         need[k] <- ::Math.max(0,plan.Limits[k]-count);
         foreach (camp in owner.getSettlements()) if (this.ordinaryCamp(camp,true)) active.push(camp.getTile());
     }
+    plan.MinorInitial <- minor==null?0:this.activeCamps(minor);
+    plan.MinorAdded <- 0;
+    if (minor!=null)
+    {
+        foreach (camp in minor.getSettlements()) if (this.ordinaryCamp(camp,true)) active.push(camp.getTile());
+        if (plan.MinorInitial<this.MinorOrcStart && towns.len()>0)
+        {
+            homes.native <- towns[0];
+            pools.native <- [];
+            need.native <- this.MinorOrcStart-plan.MinorInitial;
+            keys.push("native");
+        }
+    }
     plan.Filled=true;
-    if (!need.orc_bloodfang && !need.orc_mirefang && !need.orc_skullsplitter) return;
+    if (!need.orc_bloodfang && !need.orc_mirefang && !need.orc_skullsplitter && !("native" in need)) return;
     local likes={orc_bloodfang=["Mountains","Hills","Highlands"],orc_mirefang=["Swamp","LeaveForest","Forest"],
         orc_skullsplitter=["Plains","Steppe","LeaveForest"]};
     local tt=::Const.World.TerrainType;
@@ -405,6 +462,12 @@ F.populateTribeCamps <- function()
         foreach (p in avoid) if (tile.getDistanceTo(p)<5) { empty=false;break; }
         if (!empty) continue;
         local id=this.worldTileKey(tile), noise=(seed+37*x+59*y+x*y)%21;
+        if ("native" in need)
+        {
+            local nearest=999;
+            foreach (k in this.Tribes) nearest=::Math.min(nearest,tile.getDistanceTo(homes[k]));
+            if (nearest>=10) pools.native.push({Tile=tile,Rank=noise+::Math.min(35,nearest)-::Math.abs(near-21),ID=id});
+        }
         foreach (k in this.Tribes)
         {
             if (!need[k]) continue;
@@ -417,32 +480,41 @@ F.populateTribeCamps <- function()
             pools[k].push({Tile=tile,Rank=rank,ID=id});
         }
     }
-    foreach (k in this.Tribes) pools[k].sort(@(a,b) a.Rank!=b.Rank ? a.Rank<=>b.Rank : b.ID<=>a.ID);
+    foreach (k in keys) pools[k].sort(@(a,b) a.Rank!=b.Rank ? a.Rank<=>b.Rank : b.ID<=>a.ID);
     local order=["orc_cave","orc_hideout","orc_camp","orc_cave","orc_settlement","orc_camp","orc_hideout","orc_cave","orc_camp","orc_settlement"];
+    local nativeAction="native" in need?::new("scripts/factions/actions/build_orc_camp_action"):null;
     local remaining=true;
     while (remaining)
     {
         remaining=false;
-        foreach (i,key in this.Tribes)
+        foreach (i,key in keys)
         {
-            local k=this.Tribes[(i+seed)%3];
+            local small=key=="native", k=small?key:this.Tribes[(i+seed)%3];
             if (need[k]<=0) continue;
-            local owner=this.tribeFaction(k), pool=pools[k];
+            local owner=small?minor:this.tribeFaction(k), pool=pools[k];
             while (pool.len())
             {
                 local tile=pool.pop().Tile, free=true;
                 foreach (p in active) if (p.getDistanceTo(tile)<7) {free=false;break;}
                 if (!free || !this.safePlot(tile) || this.wildDistance(homes[k],tile)==null) continue;
-                local type=order[(this.tribeLedger(k).Seed+need[k])%order.len()];
+                local type=order[((small?seed:this.tribeLedger(k).Seed)+need[k])%order.len()];
                 local site=::World.spawnLocation("scripts/entity/world/locations/"+type+"_location",tile.Coords);
                 if (site==null) continue;
                 site.onSpawned();
-                site.getFlags().set("FH_AddedCamp",true);
-                site.setBanner("fh_"+k+"_flag");
+                if (small)
+                {
+                    site.setBanner(nativeAction.getAppropriateBanner(site,owner.getSettlements(),15,::Const.OrcBanners));
+                    ++plan.MinorAdded;
+                }
+                else
+                {
+                    site.getFlags().set("FH_AddedCamp",true);
+                    site.setBanner("fh_"+k+"_flag");
+                    ++plan.Added;
+                }
                 owner.addSettlement(site,false);
-                this.registerTribeCamp(owner,site);
                 active.push(tile);
-                ++plan.Added;--need[k];
+                --need[k];
                 remaining=true;
                 break;
             }

@@ -338,6 +338,7 @@ F.nativeIncrement <- function( party )
 F.deferRoll <- function( party, options )
 {
     if (!this.Enabled || party==null || ::MSU.isNull(party)) return false;
+    if (this.nativeOrcBand(party)) return true;
     local flags=party.getFlags(), ctx=this.SpawnCtx;
     if (flags!=null && flags.has("FH_RosterID"))
     {

@@ -315,7 +315,8 @@ this.stronghold_defeat_assailant_contract <- this.inherit("scripts/contracts/con
 		local tile = playerBase.getTile();
 		local allSettlements = []
 		allSettlements.extend(this.World.FactionManager.getFactionOfType(this.Const.FactionType.Goblins).getSettlements())
-		allSettlements.extend(this.World.FactionManager.getFactionOfType(this.Const.FactionType.Orcs).getSettlements())
+		foreach (orc in this.World.FactionManager.getFactionsOfType(this.Const.FactionType.Orcs))
+			allSettlements.extend(orc.getSettlements())
 		if(this.Const.DLC.Wildmen) allSettlements.extend(this.World.FactionManager.getFactionOfType(this.Const.FactionType.Barbarians).getSettlements())
 		if(this.Const.DLC.Desert) allSettlements.extend(this.World.FactionManager.getFactionOfType(this.Const.FactionType.OrientalBandits).getSettlements())
 		allSettlements.extend(this.World.FactionManager.getFactionOfType(this.Const.FactionType.Zombies).getSettlements())

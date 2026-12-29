@@ -282,7 +282,7 @@ F.prepareLocal <- function(home,line,n,guard,d,s,flags,list,rng,locked,minimum=0
 F.arrangeLocal <- function(p,list,guard)
 {
     if(!this.Enabled || this.Loading || this.IsPreSim || this.D==null || this.SpawnCtx!=null || S.Difficulty.InContractDepth>0 ||
-        list in S.Difficulty.ExemptSpawnListKeys) return false;
+        list in S.Difficulty.ExemptSpawnListKeys || this.nativeOrcBand(p)) return false;
     try { if(p.isPlayerControlled()) return false; } catch(ignored) {}
     local flags=p.getFlags(), troops=p.getTroops(), E=S.Mounts.Enemies;
     if(flags==null || troops==null || troops.len()<5 || flags.has("PaleFlightSpawnInjected") || flags.has("FH_UID") ||
