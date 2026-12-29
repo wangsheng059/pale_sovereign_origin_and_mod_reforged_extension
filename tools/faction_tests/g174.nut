@@ -397,6 +397,10 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                         }
                         local shot=shots[p], list=batches[shot.Batch];
                         ::Tooltip.hide();
+                        // The origin introduction can finish opening after the tactical
+                        // scene has started. Do not take a picture through that dialog.
+                        if(world.m.EventScreen!=null && world.m.EventScreen.isVisible())
+                            world.m.EventScreen.hide();
                         if (compareLight)
                         {
                             local nightSample=shot.Mode=="night";

@@ -22,14 +22,21 @@ async function bar(buf){
   assert.deepEqual([info.width,info.height],[230,264]);
   const ys=[];
   for(let y=30;y<=105;y++){
-    let count=0;
+    let count=0,left=0,right=0;
     for(let x=75;x<=152;x++){
       const k=(y*230+x)*3,r=data[k],g=data[k+1],b=data[k+2];
-      if(r>=35&&g<30&&b<38&&r>3*g&&r>2*b)count++;
+      if(r>=35&&g<30&&b<38&&r>3*g&&r>2*b){
+        count++;
+        if(x<96)left++;
+        if(x>133)right++;
+      }
     }
-    if(count>60)ys.push(y);
+    // A transient skill badge may cover the middle of a bar. Require the two
+    // separate red runs at the same height when the full centre is unavailable.
+    if(count>60||(left>=18&&right>=18))ys.push(y);
   }
-  return ys.length?ys:null;
+  const stripe=ys.filter(y=>ys.includes(y-1)||ys.includes(y+1));
+  return stripe.length>=3?stripe:null;
 }
 const change=[['003','皇家狮鹫骑士'],['007','兽人飞龙骑手'],['020','野生双足飞龙'],['035','家族大元帅'],['042','圣廷大团长'],['061','圣教执誓者']];
 async function main(){
