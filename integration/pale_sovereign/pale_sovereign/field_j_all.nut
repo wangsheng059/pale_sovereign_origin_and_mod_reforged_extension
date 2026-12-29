@@ -203,3 +203,4 @@ A.apply <- function(a,key)
     if(v!=null && v.Active)v.AppliedBodyScale=MV.getBodyScale(a);
     a.setDirty(true);
 };
+::include("pale_sovereign/field_wyvern");

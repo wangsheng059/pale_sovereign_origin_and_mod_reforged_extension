@@ -47,7 +47,7 @@ mod.queue([">mod_msu",">mod_reforged",">mod_pale_sovereign",">mod_conquest",">mo
                 {
                     local ar=T.prepareFlatArena(16,15),cx=ar.X+8,cy=ar.Y+7;
                     local focus=::Tactical.getTileSquare(cx,cy),cam=::Tactical.getCamera();
-                    local ids=["body","head","helmet","armor","injury","injury_body","body_blood",
+                    local ids=["socket","body","head","helmet","armor","injury","injury_body","body_blood",
                         "body_detail","head_detail","surcoat","wing","wings","tail","hair_back","detail","pale_fly_shadow"];
                     foreach (id in M.Visuals.AllMountSpriteIDs) if(ids.find(id)==null) ids.push(id);
                     local function inspect(u,page)
@@ -69,7 +69,7 @@ mod.queue([">mod_msu",">mod_reforged",">mod_pale_sovereign",">mod_conquest",">mo
                             if(id=="head")head=brush;
                             if(id=="pale_mount_front")front=brush;
                             T.logPair("wyvern_layer",{key=key,page=page,id=id,brush=brush,flip=sp.isFlippedHorizontally(),
-                                alpha=sp.Alpha,scale=sp.Scale,x=off==null?0:off.X,y=off==null?0:off.Y});
+                                alpha=sp.Alpha,scale=sp.Scale,saturation=sp.Saturation,x=off==null?0:off.X,y=off==null?0:off.Y});
                             ++count;
                         }
                         T.logPair("wyvern_pose",{key=key,page=page,slot=u.Slot,actor=a.getID(),air=air,phase=phase,
@@ -78,6 +78,8 @@ mod.queue([">mod_msu",">mod_reforged",">mod_pale_sovereign",">mod_conquest",">mo
                             injury=injury==""?"none":injury,front=front==""?"none":front,
                             screenX=960+(t.Pos.X-focus.Pos.X)/1.03,screenY=540-(t.Pos.Y-focus.Pos.Y)/1.03});
                         c.ok(body!="","visible body "+key);
+                        c.ok(a.hasSprite("socket") && a.getSprite("socket").HasBrush && a.getSprite("socket").Visible,
+                            "visible pedestal "+key);
                         if(u.Riding)c.ok(front!="","mount front "+key);
                         if(page=="land")c.ok(!air,"grounded "+key);
                         if(page=="air")c.ok(air,"takeoff "+key);
@@ -89,6 +91,15 @@ mod.queue([">mod_msu",">mod_reforged",">mod_pale_sovereign",">mod_conquest",">mo
                             {
                                 c.ok(body.find("ja_")==0,"candidate survived "+page+" "+key);
                                 c.ok(injury.find("wyvern")==null,"no stock full injury on candidate "+key);
+                                if(u.Boss && phase)c.eq(body,"ja_bp_flamewing_wyvern_boss_p2_body","phase artwork "+key);
+                            }
+                            if(injury!="")
+                            {
+                                local baseLayer=a.getSprite("body"),wound=a.getSprite("injury");
+                                c.eq(wound.isFlippedHorizontally(),baseLayer.isFlippedHorizontally(),"wound facing "+key);
+                                c.ok(::fabs(wound.Scale-baseLayer.Scale)<0.001,"wound scale "+key);
+                                c.ok(::fabs(wound.Saturation-baseLayer.Saturation)<0.001,"wound colour "+key);
+                                c.ok(::fabs(a.getSpriteOffset("body").Y-a.getSpriteOffset("injury").Y)<0.1,"wound height "+key);
                             }
                         }
                     }

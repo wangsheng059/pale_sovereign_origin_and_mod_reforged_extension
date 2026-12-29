@@ -26,8 +26,8 @@ this.wild_wyvern <- ::inherit("scripts/entity/tactical/actor", {
             local st = ::PaleSovereign.Flight.getState(this);
             if (st != null)
                 st.BaseBrush = root;
-            if ("Visuals" in ::PaleSovereign.Flight && "syncActor" in ::PaleSovereign.Flight.Visuals)
-                ::PaleSovereign.Flight.Visuals.syncActor(this);
+            if (st != null && "Visuals" in ::PaleSovereign.Flight && "refreshActor" in ::PaleSovereign.Flight.Visuals)
+                ::PaleSovereign.Flight.Visuals.refreshActor(this);
         }
     }
 
