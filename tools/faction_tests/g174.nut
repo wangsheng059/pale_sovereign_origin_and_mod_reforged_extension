@@ -164,6 +164,14 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                         if (r.kind=="rider") a.attachFlightMountIfNeeded();
                         ::Tactical.Entities.setupEntity(a,spec);
                     }
+                    // Reference only: compare the face itself without crest or ear guards.
+                    if (!explicitJ && r.key.find("bare_goblin_")==0)
+                    {
+                        local gear=a.getItems(), helm=gear.getItemAtSlot(::Const.ItemSlot.Head);
+                        if (helm!=null && helm!=-1) gear.unequip(helm);
+                        local remaining=gear.getItemAtSlot(::Const.ItemSlot.Head);
+                        c.ok(remaining==null || remaining==-1,"bare face "+r.key);
+                    }
                     // Reproduce the two-handed silhouettes that previously covered the pegasus' eyes.
                     if (compareLight && (r.role=="pale_crusader_paladin_exemplar" || r.role=="pale_crusader_oathbringer"))
                     {

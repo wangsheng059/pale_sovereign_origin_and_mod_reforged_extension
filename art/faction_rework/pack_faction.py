@@ -372,6 +372,8 @@ def apparel():
             if i in [3,7]:
                 sprites["bust_fh_player_"+key+suffix]=spr(ImageOps.mirror(fitted),-x-width,y,(124,148) if j==2 else (104,142),20 if j==2 else 35,j==2)
     sheet(panels,9,(100,74),"faces_gear")
+    from goblin_fit import register
+    register(sprites)
     pack('pale_fh_people',sprites)
 
 
