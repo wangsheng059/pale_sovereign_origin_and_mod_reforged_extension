@@ -72,7 +72,13 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 note += " alive after " + stage;
         }
         catch (e) { note += " " + stage + ": " + e; }
-        try { if (unit != null && !::MSU.isNull(unit) && unit.isPlacedOnMap()) unit.removeFromMap(); } catch (e2) {}
+        // Successful deaths own their removal. Querying a retiring native actor again
+        // can crash the client before the next test starts. Clean up only live failures.
+        if (note != "")
+        {
+            try { if (T.isOnField(unit)) T.despawnUnit(unit); }
+            catch (e2) { note += " cleanup: " + e2; }
+        }
         return note;
     }
 
@@ -87,7 +93,9 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 local job = _jobs[at];
                 foreach (i, how in Deaths)
                 {
-                    local note = killOnce(job[0], _arena, at + i, how, job[1]);
+                    // Use 36 distinct tiles per batch on the 8 by 5 grid. A new spawn
+                    // must not evict a previous death before the next idle callback.
+                    local note = killOnce(job[0], _arena, at * Deaths.len() + i, how, job[1]);
                     c.ok(note == "", unitName(job[0]) + ":" + note);
                     if (note != "") { ::logInfo("[CAV_TEST][UNIT] " + unitName(job[0]) + (job[1] ? " (champion)" : "") + ":" + note); break; }
                 }
