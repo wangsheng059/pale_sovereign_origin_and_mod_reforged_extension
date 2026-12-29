@@ -416,7 +416,22 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                                 local px=x+2*(i%5)-4, py=y+(i<5?2:-2);
                                 // Leave an open central aisle under the cursor without moving the mouse.
                                 if (compareLight && px>=x) ++px;
-                                actors.push(spawn(r,px,py));
+                                local u=spawn(r,px,py);
+                                // An overweight random outfit legitimately produces an infantryman.
+                                // Only retry that case. Keep the same script, normal ride checks and
+                                // equipment rolls, and never replace an actor between captured views.
+                                for(local attempt=1;r.kind=="mounted" && u.Initial=="none" && attempt<=6;attempt++)
+                                {
+                                    local cand=u.Actor.m.PaleMountCandidate;
+                                    if(cand==null || !cand.Rejected || cand.Mount!=r.mount)break;
+                                    local eligibility=M.checkRide(u.Actor,r.mount);
+                                    if(!M.getEffectiveMountProps(r.mount).LimitWeight || eligibility.Weight<=M.WeightLimit)break;
+                                    T.logPair("field_overweight",{key=r.key,attempt=attempt,
+                                        weight=eligibility.Weight,limit=M.WeightLimit});
+                                    T.despawnUnit(u.Actor);
+                                    u=spawn(r,px,py);
+                                }
+                                actors.push(u);
                             }
                         }
                         else if (shot.Mode=="adjacent" || (shot.Mode=="double" && shot.First==0))
