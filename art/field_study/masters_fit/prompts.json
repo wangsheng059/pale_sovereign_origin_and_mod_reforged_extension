@@ -1,0 +1,51 @@
+{
+  "tool": "ImageGen, transparent PNG",
+  "references": "Numbers are zero-based unit indices from Study IV. The g references are the entire corresponding G masters downsampled to fit within 650 by 520. The wide references are the original left/right subjects from masters_light/armour.png at most 510 by 512.",
+  "common": "Precision art revision for our own medieval half-bust strategy game. Produce a single cohesive isolated PNG sprite, the pictured unit only. Study the attached artwork, keeping its equipment layout, individual identity, muted slightly worn colors and fine hand-inked tactical scale. NO new arms, hands or legs, no extra weapons. Retain floating weapons in exactly the existing direction. A clean, dark exterior silhouette on transparent background. Keep every extremity inside the frame with 5% transparent margins.\nVIEW: heads point obliquely to screen RIGHT in a shallow three-quarter view. Both rider AND mount must have two clearly recognizable eyes or eye openings. The near eye on image left is complete. The anatomical LEFT eye on image right should show about 75 percent of the near eye's width; bridge cuts only a quarter of it. The nose or muzzle is offset to the right of the middle of the face. Look toward screen RIGHT rather than straight at the player. No profile. \nANATOMY: the essential improvement is to make a distinct SHORT, THICK, believable neck. Retain the large head size, upright, well-fed broad chest, broad shoulders and wide waist of a sturdy fighting man. Lower the shoulder line slightly, slope it down on both sides, with the shoulder below the jaw line. Show a distinct sensible distance between the chin, the fitted neck, and where shoulder armor begins; a compact shadow immediately under the chin, the short neck lit along one side. That distance should read clearly at small game size. Don't expose the throat of an armored knight, show the fitted chainmail collar spanning it. Don't make a pencil neck, thin waist, elongated body, or skinny mannequin. \nFIT: a legless tactical pawn bust with a WIDE ROUNDED LOWER EDGE. Draw the lower contour as the continuous front half of a wide, horizontal ellipse seen from slightly above, with a broad arc dipped at center and curving upward and away on BOTH sides. No flat bottom, pointed tip, angular shoulders at the bottom, gaps or hanging objects under that arc. NO pedestal, no separate disc, no drop shadow, only the unit. \nLIGHTING: faithfully preserve the G reference's illumination, it defines the volume. Natural neutral upper-left light rolls into deep shaded planes on the right, under chin, below overlapping plates and inside the collar. A distinct small highlight on the convex metal, soft on skin, leather and fur. No uniform tint, no outline glow, no cartoon, no CGI or oil paint.",
+  "req": {
+    "marshal": [
+      [
+        "wide7",
+        "g7"
+      ],
+      "One solitary bald house marshal. The FIRST image is the APPROVED overall breadth, build and SHORT, BROAD proportions. Narrow it only about three percent, nobody should immediately notice any loss of mass. Keep almost that same wide torso with the rounded mail hem, the blue-and-gold lion badge and layered scarlet mantle of that FIRST image. The SECOND is the G LIGHTING, FACE ANGLE and neck guide only. Keep him robust and substantial, almost square bounding box about 0.86 width/height. Show a small but unmistakable wedge of human neck BELOW THE EAR on the side of the beard down to the chain mail collar. Turn his distinguished bald scarred face only a tiny bit toward us from the SECOND image, 3/4 of far eye visible. Beard shorter at sides beneath ear. Do not extend the torso: chest plate goes straight into the one low belt, broad curved chainmail hem, bottom completely rounded in a shallow ellipse. No rolled fabric rising behind the ear, the mantle begins lower. Preserve volume of skull and chest with the striking light of image 2."
+    ],
+    "knight": [
+      [
+        "wide1",
+        "g1"
+      ],
+      "A single composite knight mounted on an armored horse. FIRST reference is the correct broad compact build, only about 3 percent slimmer than that, little reduction. Almost the FIRST proportions and EXACT overall chest width. SECOND reference is the G LIGHTING and orientation guide. Use a distinct helmet-to-shoulder gap filled with a short cylinder of dark silver chainmail, with a narrow metallic edge visible at the top of the chest, separating the perforated helm and the torso. Keep the red castle crest and two slits in silver visor. Substantial full chest covered by red cloth high above the saddle, layered steel shoulder plates. Rider sturdy, not skinny. Hold the red and blue shield low enough to show mail and chest; warhammer remains angled up right. Armored horse shows two dark almond eyes through golden-rimmed apertures, brow like image 2. Keep horse on right. Wide elliptical lower hem is formed by horse barding and red cloth together with continuous rounded underside. Entire mounted silhouette about 0.80 width/height."
+    ],
+    "horse": [
+      [
+        "g0"
+      ],
+      "One mail knight on a chestnut horse with green striped shield and up-right sword. Preserve the approved horse, its saddle and tack, body size and silhouette as closely as possible. Especially retain the two lively horse eyes. The ONLY changes are to give the knight a readable short NECK covered in slightly narrower mail curving under the jaw and flaring to the shoulders, and turn his gaze and nose a fraction further right retaining both visible eyes. Preserve armor brightness from this G input, quiet dark shadows under his nasal and the mail. The lower edge should be a shallow ellipse."
+    ],
+    "pegasus": [
+      [
+        "g2"
+      ],
+      "One white pegasus knight with red blue shield and long up-right lance, silver winged visor. Preserve the approved white horse, wings, light and size with high fidelity. Make the neck under the tip of the helmet obvious by a short dark ring of chainmail and gorget, distinct from the upper chest and shoulder, keep head visibly separated above chest by the mail. Turn the visor and the pegasus muzzle just a hint towards the right allowing the horse's far eye to be more readable; full near eye and three quarters of its far eye. Both visor openings are distinct. Wide landscape. No clipped feathers."
+    ],
+    "gryphon": [
+      [
+        "g3"
+      ],
+      "One wide mounted gryphon knight. Match the red crest, golden visor, red and blue shield and short sword. The white eagle head must be proud with hooked beak pointing slightly towards the right and both eyes visible, one 75% as visible as the nearer eye. Turn the helmet and gaze just slightly toward the right as well. A defined short dark mail neck under the helmet with a neatly separated brass gorget below at the upper chest. Show the red upper chest. Maintain the bright near feathers and shaded far wing, tawny striped belly, curved lion tail, all tips intact."
+    ],
+    "wyvern": [
+      [
+        "g4"
+      ],
+      "Single mounted unit. Maintain the G version's strong orc head, angled long tusks, dark overlapping iron armour and single upward diagonal spear. Broad thick GREEN NECK visibly linking the orc's jaw to his mail collar, not a gap. Leave a short patch of green skin and a shaded iron collar between the side of the jaw and sloping shoulder. Preserve broad shoulders and chest. Raised long wyvern neck, both ivory tusks, leathery wings and tail spike. The dragon head should be a little less frontal. Aim the snout a little more to the right and retain BOTH separate amber eyes; far eye about 75 percent width. The orc looks to the same side, not at viewer. Wide silhouette."
+    ],
+    "bat": [
+      [
+        "g5"
+      ],
+      "One goblin archer mounted on a dark cave bat. Goblin shows a short visible olive green neck between bony jaw line and the lower chainmail neck opening, dark shoulder plates below it. The rider and bat both have two eyes, turned just a little more to the right so their noses are offset from center. Far eye mostly visible in the far socket of his bone mask. Retain the long ears, crossbow, wiry fur in clumps, intact full wing tips, original G highlights on ear, snout and near wing. Wide format."
+    ]
+  }
+}

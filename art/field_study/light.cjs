@@ -213,7 +213,8 @@ async function main() {
   };
   fs.writeFileSync(path.join(dest, "proof.json"), JSON.stringify(report, null, 2));
 }
-main().catch((e) => {
+module.exports = { daylight, unit, stats };
+if (require.main === module) main().catch((e) => {
   console.error(e.message?.slice(0, 130), e.stack?.split("\n").slice(-3));
   process.exitCode = 1;
 });

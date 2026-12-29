@@ -174,7 +174,8 @@ function render(i, k, z, adjusted = false, replacement = null) {
     floorY = Math.round(ay + sy * size - dy);
   g.imageSmoothingEnabled = true;
   g.imageSmoothingQuality = "low";
-  g.drawImage(base, floorX * z, floorY * z, Math.round(sw * size) * z, Math.round(sh * size) * z);
+  if (replacement?.isolate !== "figure")
+    g.drawImage(base, floorX * z, floorY * z, Math.round(sw * size) * z, Math.round(sh * size) * z);
   const ox = ax + x,
     oy = ay + y - lift;
   if (ox < 0 || oy < 0 || ox + W > unitWidth || oy + H > unitHeight) throw Error("Cut off " + i);
@@ -182,7 +183,8 @@ function render(i, k, z, adjusted = false, replacement = null) {
   const ratio = replacement?.scale ?? 1;
   const w = Math.round(W * ratio), h = Math.round(H * ratio);
   const dx = Math.round((W - w) / 2), dyUnit = H - h;
-  g.drawImage(unit, (ox + dx) * z, (oy + dyUnit) * z, w * z, h * z);
+  if (replacement?.isolate !== "pedestal")
+    g.drawImage(unit, (ox + dx) * z, (oy + dyUnit) * z, w * z, h * z);
   return c;
 }
 async function loadSprites() {

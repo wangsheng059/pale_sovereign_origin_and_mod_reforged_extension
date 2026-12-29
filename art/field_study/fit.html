@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Collars & contours | Field studies V</title>
+  <style>
+    /*BASE*/
+  </style>
+  <header>
+    <div>
+      <small>TACTICAL ART &nbsp; / &nbsp; STUDY V</small>
+      <h1>Collars &amp; contours</h1>
+    </div>
+    <div class="right">
+      <a href="03-fit.png">Shape comparison ↗</a><a href="04-collars.png">Neck details ↗</a
+      ><a href="01-normal.png">Roster 1×</a><a href="02-double.png">Roster 2×</a><a id="detail">Unit sheet</a>
+    </div>
+  </header>
+  <nav id="tabs"></nav>
+  <div class="toolbar">
+    <div class="row"><button data-z="1">1×</button><button data-z="2">2×</button></div>
+    <div class="row"><button data-k="0">94%</button><button data-k="3">100%</button></div>
+    <div class="row">
+      <button data-m="all">Vanilla / G / H</button><button data-m="pair">G / H</button
+      ><button data-m="wipe">Wipe</button><button data-m="shape" id="shape">Proportions</button>
+    </div>
+    <div class="row">
+      <button data-bg="grass">Field</button><button data-bg="grey">Grey</button
+      ><button data-bg="paper">Paper</button><button data-bg="mono">Values</button>
+    </div>
+  </div>
+  <div class="line" id="titles">
+    <h2 id="name"></h2>
+    <span id="read"></span>
+  </div>
+  <div id="view"><div id="grid"></div></div>
+  <div id="wipe" hidden>
+    G<input type="range" min="0" max="100" value="50" id="slider" aria-label="Reveal G" />H
+  </div>
+  <p id="caption"></p>
+  <footer>
+    <small>VIEWING NOTES</small>
+    <p class="help">
+      The reference, the previous G plate and the new H plate share the same display scale. The knight and the
+      marshal open with the original broad study in the first column. Switch to Vanilla for the native
+      reference. In Wipe mode, move the slider to compare G with H. Values removes color to isolate the light.
+    </p>
+    <p class="help">
+      These are static proofs with the original pedestal. Use <kbd>←</kbd> <kbd>→</kbd> to switch units,
+      <kbd>1</kbd> <kbd>2</kbd> to change zoom and <kbd>Esc</kbd> to show the original game comparison.
+      <a href="../单位画风打样第四轮/index.html">Open Study IV ↗</a>
+    </p>
+  </footer>
+  <script>
+    const frames = __DATA__,
+      meta = __INFO__,
+      names = [
+        "Warhorse",
+        "Plate barding",
+        "Pegasus knight",
+        "Royal gryphon",
+        "Orc wyvern rider",
+        "Goblin bat rider",
+        "Cave spider",
+        "House marshal",
+      ],
+      notes = [
+        "Check the narrow mail under the chin, how it broadens over the shoulder, and the far eye.",
+        "Compare the ring of mail between the visor and shoulder, then the curved edge of the horse armour.",
+        "Look for the shaded neck between the winged helm and steel collar.",
+        "Check the rider’s collar and the direction of the eagle’s beak.",
+        "Compare the short green neck and the shadow above the iron collar. Follow the gaze to the right.",
+        "Check the small exposed wedge below the jaw, the eye sockets and the shoulder.",
+        "The unchanged G spider serves as a lighting reference.",
+        "Look beneath the ear. Compare the side of the neck above the mail, the slope of the cloak and the curve along the front of the base.",
+      ];
+    const $ = (k) => document.getElementById(k);
+    let i = 7,
+      z = 1,
+      k = 0,
+      m = "shape",
+      bg = "grass";
+    function resize() {
+      let d = window.devicePixelRatio || 1;
+      document.documentElement.style.setProperty("--w", (304 * z) / d + "px");
+      document.documentElement.style.setProperty("--h", (202 * z) / d + "px");
+    }
+    function wipe() {
+      if ($("under")) $("under").style.clipPath = "inset(0 " + (100 - Number($("slider").value)) + "% 0 0)";
+    }
+    function draw() {
+      let has = frames[i][0].length > 6;
+      if (!has && m === "shape") m = "all";
+
+      $("shape").disabled = !has;
+      resize();
+      $("name").textContent =
+        String(i + 1).padStart(2, "0") +
+        " / " +
+        names[i] +
+        (meta[i].size ? "   ·   Size " + meta[i].size : "");
+      $("read").textContent =
+        (k ? "100%" : "94%") + "   /   " + z + "×   ·   " + 304 * z + " × " + 202 * z + " px";
+      $("detail").href = "units/0" + (i + 1) + ".png";
+      $("grid").replaceChildren();
+      $("grid").className = bg + " " + m;
+      let panels = {
+        all: [
+          [k, "Vanilla", "Reference"],
+          [1 + k, "G", "Previous"],
+          [2 + k, "H", i === 6 ? "Unchanged" : "Revised"],
+        ],
+        pair: [
+          [1 + k, "G", "Previous"],
+          [2 + k, "H", i === 6 ? "Unchanged" : "Revised"],
+        ],
+        wipe: [[2 + k, "G / H", "Slide to compare"]],
+        shape: [
+          [k ? 7 : 6, "First", "Build reference"],
+          [1 + k, "G", "Previous"],
+          [2 + k, "H", "Revised"],
+        ],
+      }[m];
+      for (const [n, tag, sub] of panels) {
+        let e = document.createElement("section");
+        e.className = "panel";
+        e.innerHTML = "<div><b>" + tag + "</b><span>" + sub + '</span></div><div class="frame"></div>';
+        const add = (idx, id) => {
+          let img = new Image();
+          img.src = frames[i][z - 1][idx];
+          img.alt = names[i] + " " + sub;
+          if (id) img.id = id;
+          e.lastChild.append(img);
+        };
+        add(n);
+        if (m === "wipe") add(1 + k, "under");
+        $("grid").append(e);
+      }
+      $("wipe").style.display = m === "wipe" ? "flex" : "none";
+      wipe();
+      $("caption").textContent = notes[i];
+      $("view").scrollLeft = 0;
+      document.querySelectorAll("button").forEach((b) => {
+        for (let [key, val] of Object.entries({ i, z, k, m, bg }))
+          if (key in b.dataset) b.classList.toggle("on", b.dataset[key] === String(val));
+      });
+    }
+    names.forEach((n, j) => {
+      let b = document.createElement("button");
+      b.innerHTML = "<b>0" + (j + 1) + "</b>" + n;
+      b.dataset.i = j;
+      $("tabs").append(b);
+    });
+    document.querySelectorAll("button").forEach(
+      (b) =>
+        (b.onclick = () => {
+          let a = b.dataset;
+          if ("i" in a) {
+            i = +a.i;
+            if (i === 1 || i === 7) m = "shape";
+          }
+          if ("z" in a) z = +a.z;
+          if ("m" in a) m = a.m;
+          if ("k" in a) {
+            k = +a.k;
+          }
+          if (a.bg) bg = a.bg;
+          draw();
+        }),
+    );
+    $("slider").oninput = wipe;
+    onkeydown = (e) => {
+      if (e.key === "Escape") m = "all";
+      else if (e.target.id === "slider") return;
+      else if (e.key === "ArrowRight") i = (i + 1) % 8;
+      else if (e.key === "ArrowLeft") i = (i + 7) % 8;
+      else if (["1", "2"].includes(e.key)) z = +e.key;
+      else return;
+      draw();
+    };
+    onresize = resize;
+    draw();
+  </script>
+</html>
