@@ -1,0 +1,1976 @@
+{
+  "sources": {
+    "masters_fit/horse.png": "f210615c53d713fd41dfc6f292149958b35bcfa191262153b3b2be4ce28692ae",
+    "masters_layers/bare0.png": "916cbdff07acb71be4ffab804712ba8353e250efcb77d91c1366e367a79b4050",
+    "masters_layers/off0.png": "3b8b7e17793b7cff60ba206d8d7244eadb938bbc6963b94f53bd52a266923390",
+    "masters_fit/knight.png": "54ab46ca4fef4fa00fac091464c6a0bf3a240ba2f0c2949845100625bb216e1b",
+    "masters_layers/bare1.png": "f063af74888198358e3b21f855e1ba683b169d762e33d112763af7d4322ddb4f",
+    "masters_layers/off1.png": "1c2e965c5f1d31ac6cfb0681b0795ac75bebf0a1395db68767b547bf5e2727be",
+    "masters_fit/pegasus.png": "770dd52fc9ed62ccd980339e63bc972084e3dcc71c360572244f830d69a0a77d",
+    "masters_layers/bare2.png": "035c2dd2cc6cf9a1c91a3ad8586735ba0f817e54b653f99fd7c54c90120cedda",
+    "masters_layers/off2.png": "6c280ba5cc6b5234aa00efd3a63927fbd11c2578739498eb4f75a617b57606ee",
+    "masters_fit/gryphon.png": "8ed0c469a4dbb1cafce140d1ea9ce374a5a6344a435671976a8cc6090feda34e",
+    "masters_layers/bare3.png": "21bd1cbf231562f1aacad246a74d0790bf228b7c0aca78707989a589a18292ea",
+    "masters_layers/off3.png": "e6c78face8ce9852f0cbbb7d4975c3b2822d9977a7cc63c7b8d59931dc7ed5c4",
+    "masters_fit/wyvern.png": "31637af2e46d076d6365547d31749f612ef0c1b46e53b7ab00921c718d6ef7df",
+    "masters_layers/bare4.png": "45605d170fe723509677e2ae6485e7825b9fec4e98e1f028d52df1772d565404",
+    "masters_fit/bat.png": "dde81f405c189df9b50097660e947da522c883a0feaa56a1b4a482f68927fa27",
+    "masters_layers/bare5.png": "ec738f449001eea5a87c21b2529e6e0c33e5fa172b06acd3182ddaa96a3c3c0c",
+    "masters_light/spider.png": "ecf13740ee01561d88acbb438e81552329dd8e62cdf114311c1c4eb6df267515",
+    "masters_fit/marshal.png": "ead3bfdbb94f4c3785d67789bccf531044719fcc47e805b44004d73b43e36d6d"
+  },
+  "results": [
+    {
+      "i": 0,
+      "slots": {
+        "arms_icon": {
+          "name": "h5_01_arms_icon",
+          "opaque": 2720,
+          "sha256": "538b9002ad2e0b0d3287f3c71b97e4bba51a45a7c3123b570936c7ca5d00520e"
+        },
+        "shield_icon": {
+          "name": "h5_01_shield_icon",
+          "opaque": 10464,
+          "sha256": "e6258ff489bdab32d023d48cee659b4a4d8b48723f99a3348abbddc9919f4868"
+        },
+        "helmet": {
+          "name": "h5_01_helmet",
+          "opaque": 5936,
+          "sha256": "65774f08c0c3b63eaa95efa6a48bafef17ce56ce8220125146550242e53fb324",
+          "swap": "h5_01_helmet_free"
+        },
+        "head": {
+          "name": "h5_01_head",
+          "opaque": 1252,
+          "sha256": "7b1f9285f966b95b697bf015653101d9c936825708821a79bb0c262448202c4d",
+          "swap": "h5_01_head_free"
+        },
+        "body": {
+          "name": "h5_01_body",
+          "opaque": 7010,
+          "sha256": "b4e8a4ae4c1d5c840b46484088cfba6d59b8f81fa3c55ea3b2c0271eff2d6975",
+          "swap": "h5_01_body_free"
+        },
+        "pale_mount_front": {
+          "name": "h5_01_pale_mount_front",
+          "opaque": 26231,
+          "sha256": "df6ac32d5fb32acb40b01b578e9481ba9f098714cb267453963ba9e13d15eb6d",
+          "swap": "h5_01_pale_mount_front_free"
+        },
+        "pale_mount_saddle": {
+          "name": "h5_01_pale_mount_saddle",
+          "opaque": 7548,
+          "sha256": "1a3bd62735cd8dd5c9fc5d9283863b8ea307107cbfcb32fadbaa51657a38ab16",
+          "swap": "h5_01_pale_mount_saddle_free"
+        },
+        "armor": {
+          "name": "h5_01_armor",
+          "opaque": 6325,
+          "sha256": "362e0f5935606539a22b3a1bbaf336ad6e7534c229f68e10f1fb95e812908dc9",
+          "swap": "h5_01_armor_free"
+        },
+        "pale_mount_back": {
+          "name": "h5_01_pale_mount_back",
+          "opaque": 2919,
+          "sha256": "d7c176ecee3803bfdeab2d50b6129f30811f07194388455ec6f091471ca0e036",
+          "swap": "h5_01_pale_mount_back_free"
+        }
+      },
+      "hash": "561c33bcfddd06de921c6eea2ae23d169b727cf8adf7224594d3f9c903f6734a",
+      "visible": 59152,
+      "opened": 11563,
+      "difference": 0,
+      "rect": [
+        -56,
+        -77,
+        139,
+        148
+      ]
+    },
+    {
+      "i": 1,
+      "slots": {
+        "arms_icon": {
+          "name": "h5_02_arms_icon",
+          "opaque": 2980,
+          "sha256": "a214e99f8e6a38b6aa1790d53443d1d011d82dcb89522eeb38f278ca4f562979"
+        },
+        "shield_icon": {
+          "name": "h5_02_shield_icon",
+          "opaque": 6659,
+          "sha256": "1e67a078d4d9d816921097295f70a6925631bc5c449e6438307d58c8dde38065"
+        },
+        "helmet": {
+          "name": "h5_02_helmet",
+          "opaque": 19468,
+          "sha256": "33d8f0a78b45f3fa8a5c418f631053f205a75db02aba82516a4d907e1d4f0091",
+          "swap": "h5_02_helmet_free"
+        },
+        "body": {
+          "name": "h5_02_body",
+          "opaque": 2028,
+          "sha256": "7f9779c229bc4a90ea0cf54fcc2e5ee34f77d885425632e9f5fe38bf73ce86c4",
+          "swap": "h5_02_body_free"
+        },
+        "pale_mount_armor_front": {
+          "name": "h5_02_pale_mount_armor_front",
+          "opaque": 23816,
+          "sha256": "46b17ed15db3ffd86bebb558ad660a728f48241a74f27f964ba985afb36aca27",
+          "swap": "h5_02_pale_mount_armor_front_free"
+        },
+        "pale_mount_front": {
+          "name": "h5_02_pale_mount_front",
+          "opaque": 1048,
+          "sha256": "d2a02d5aee26101d3688784e6f4edd639c533c52a92cb45112b8fc8fbb0c1a69",
+          "swap": "h5_02_pale_mount_front_free"
+        },
+        "armor": {
+          "name": "h5_02_armor",
+          "opaque": 14242,
+          "sha256": "8dce5c1371c9a9b334633a5a242c8956e9c8bd6fbbe25eeb012987a411d62bf8",
+          "swap": "h5_02_armor_free"
+        },
+        "pale_mount_saddle": {
+          "name": "h5_02_pale_mount_saddle",
+          "opaque": 1077,
+          "sha256": "e644751489a0088095a4df0ae7f3fcdcfc004dfe47cc2d7d73f88821407e9b6d",
+          "swap": "h5_02_pale_mount_saddle_free"
+        },
+        "pale_mount_back": {
+          "name": "h5_02_pale_mount_back",
+          "opaque": 7083,
+          "sha256": "8bb83e8d6950c249b43d13997f078bc8bcb51e5db97777b8897738104aedde27",
+          "swap": "h5_02_pale_mount_back_free"
+        }
+      },
+      "hash": "a3977964d19af9a6dc76a756cfd8380540f1c9b9729fe0801c467bdea2b2c0d4",
+      "visible": 70712,
+      "opened": 8792,
+      "difference": 0,
+      "rect": [
+        -69,
+        -101,
+        139,
+        173
+      ]
+    },
+    {
+      "i": 2,
+      "slots": {
+        "arms_icon": {
+          "name": "h5_03_arms_icon",
+          "opaque": 4902,
+          "sha256": "361b8807172136be8c91e589034fb9983f39443d29e870cdab69344c75924cc0"
+        },
+        "shield_icon": {
+          "name": "h5_03_shield_icon",
+          "opaque": 7712,
+          "sha256": "769abe3a442123ca9f012fdd169020a9ed9b1410ad80c229e2fbff209119f79e"
+        },
+        "helmet": {
+          "name": "h5_03_helmet",
+          "opaque": 9945,
+          "sha256": "3122fd28911f53ceb456e76362f4b0546a52063ba87c4a737c8256cac8dc41a3",
+          "swap": "h5_03_helmet_free"
+        },
+        "body": {
+          "name": "h5_03_body",
+          "opaque": 2663,
+          "sha256": "1611fce4ff628a46af6a58b0e3527135e3eee71a926ad5c637790053aafd2dfd",
+          "swap": "h5_03_body_free"
+        },
+        "armor": {
+          "name": "h5_03_armor",
+          "opaque": 3512,
+          "sha256": "b8a3a90a0071f4981ddb29389dfb23978af9d2119b11f695cf3ca02cc6bf0998",
+          "swap": "h5_03_armor_free"
+        },
+        "pale_mount_saddle": {
+          "name": "h5_03_pale_mount_saddle",
+          "opaque": 6093,
+          "sha256": "091ba2468f5e0977bc27b3d62dcdbdc0d379fb4e620e3fd5d7ca6bf718588c72",
+          "swap": "h5_03_pale_mount_saddle_free"
+        },
+        "pale_mount_front": {
+          "name": "h5_03_pale_mount_front",
+          "opaque": 16101,
+          "sha256": "433aade38b4b45aa12aa7755e1af4b0167619527a02f063bbf74f1548d56ee3a",
+          "swap": "h5_03_pale_mount_front_free"
+        },
+        "pale_mount_armor_front": {
+          "name": "h5_03_pale_mount_armor_front",
+          "opaque": 7141,
+          "sha256": "dd1bbc858b27bfef41585be55699e90600c3c98db1049e07969ee8927616f667",
+          "swap": "h5_03_pale_mount_armor_front_free"
+        },
+        "pale_mount_back": {
+          "name": "h5_03_pale_mount_back",
+          "opaque": 35904,
+          "sha256": "5bb200ad8eb723d7b6fa12c16bdcc698fab6b46284b4e7bacfc0e977f8d4544b",
+          "swap": "h5_03_pale_mount_back_free"
+        }
+      },
+      "hash": "eceeaff5d8cd261f7cedb8ed383317acd6e4602b24c187e16f1b005dea124608",
+      "visible": 87077,
+      "opened": 9894,
+      "difference": 0,
+      "rect": [
+        -99,
+        -70,
+        216,
+        147
+      ]
+    },
+    {
+      "i": 3,
+      "slots": {
+        "arms_icon": {
+          "name": "h5_04_arms_icon",
+          "opaque": 2575,
+          "sha256": "c1b8ae0d20968a81cb11fef413238b41e56e488198239e895147b77bd5535ee5"
+        },
+        "shield_icon": {
+          "name": "h5_04_shield_icon",
+          "opaque": 6903,
+          "sha256": "b0ba469e3bbe8cfa2a2542ad445a9b8808b7b9d81b2cbdf194602c6dd2c1b5bd"
+        },
+        "helmet": {
+          "name": "h5_04_helmet",
+          "opaque": 13143,
+          "sha256": "2585b77b266fa2a933df0e35718cf5abe079678ff33e0ba0401d1a8ff606d534",
+          "swap": "h5_04_helmet_free"
+        },
+        "body": {
+          "name": "h5_04_body",
+          "opaque": 2899,
+          "sha256": "c0b900b44acdfa5489406936d076af113eabea86d2649c501775a7972321ea37",
+          "swap": "h5_04_body_free"
+        },
+        "armor": {
+          "name": "h5_04_armor",
+          "opaque": 7411,
+          "sha256": "a7e3e21c25f08e056bf6ea2c69fe2fe378d6a53d3d864884ec41fce463d0f0fa",
+          "swap": "h5_04_armor_free"
+        },
+        "pale_mount_armor_front": {
+          "name": "h5_04_pale_mount_armor_front",
+          "opaque": 3870,
+          "sha256": "649b078825723c2c031d2911531f915193cc9affd58dd681692cb278f1e00cd2",
+          "swap": "h5_04_pale_mount_armor_front_free"
+        },
+        "pale_mount_front": {
+          "name": "h5_04_pale_mount_front",
+          "opaque": 36022,
+          "sha256": "a8716d5d598e4ca835129f97da206340052acb6949ea4e08f94771088be1d0e8",
+          "swap": "h5_04_pale_mount_front_free"
+        },
+        "pale_mount_saddle": {
+          "name": "h5_04_pale_mount_saddle",
+          "opaque": 3496,
+          "sha256": "be4f4d44b693c8aa62d56706ae1f98563387594c7ab670f22f04be5a67dd9998",
+          "swap": "h5_04_pale_mount_saddle_free"
+        },
+        "pale_mount_back": {
+          "name": "h5_04_pale_mount_back",
+          "opaque": 54400,
+          "sha256": "3dffe0240928e966b74e4e2212429154be5874485cafc549e54c280f89b8c788",
+          "swap": "h5_04_pale_mount_back_free"
+        }
+      },
+      "hash": "83cb24db0b29e5236c6f662d5d13ddec9ddd302b5b96b793693c10171a0fa64d",
+      "visible": 125492,
+      "opened": 8518,
+      "difference": 0,
+      "rect": [
+        -128,
+        -88,
+        259,
+        162
+      ]
+    },
+    {
+      "i": 4,
+      "slots": {
+        "arms_icon": {
+          "name": "h5_05_arms_icon",
+          "opaque": 3303,
+          "sha256": "172d457bee6ad3b6e2fc1a9eaf89ddc682be435ba2c5c004ebf61e711da4fbd6"
+        },
+        "helmet": {
+          "name": "h5_05_helmet",
+          "opaque": 5352,
+          "sha256": "f935defd607e0112bffb638821283c9cd341a00bfdd72003b441caace39d2e55",
+          "swap": "h5_05_helmet_free"
+        },
+        "head": {
+          "name": "h5_05_head",
+          "opaque": 5430,
+          "sha256": "52e793109e5d6eb1ba1ca6123f9dbbe5dc33f29938ac4761e910409c58af51d5",
+          "swap": "h5_05_head_free"
+        },
+        "body": {
+          "name": "h5_05_body",
+          "opaque": 2174,
+          "sha256": "9d89bb4966f1e524fcaaab6e6769ef8f235bba429466cdb02756d61dac61938d",
+          "swap": "h5_05_body_free"
+        },
+        "armor": {
+          "name": "h5_05_armor",
+          "opaque": 13014,
+          "sha256": "bc5b423aa377468fc7ce791c4df6c56a07667008dd75b3fcd2bf4aa5f0481811",
+          "swap": "h5_05_armor_free"
+        },
+        "pale_mount_saddle": {
+          "name": "h5_05_pale_mount_saddle",
+          "opaque": 469,
+          "sha256": "b178fd0cf834d1f3291ff60ce07392e98b14014c693c4dcd4f3b9886425d33b5",
+          "swap": "h5_05_pale_mount_saddle_free"
+        },
+        "pale_mount_armor_front": {
+          "name": "h5_05_pale_mount_armor_front",
+          "opaque": 4273,
+          "sha256": "2444915c64323f66a9922ebee35889c5090ee17df4f0d6d5a553c4804812264e",
+          "swap": "h5_05_pale_mount_armor_front_free"
+        },
+        "pale_mount_front": {
+          "name": "h5_05_pale_mount_front",
+          "opaque": 35569,
+          "sha256": "70f6da4a3c887214eb85d9ce1e63b46f92f954db0ccb5a3f8b4861ba13f20a85",
+          "swap": "h5_05_pale_mount_front_free"
+        },
+        "pale_mount_back": {
+          "name": "h5_05_pale_mount_back",
+          "opaque": 62769,
+          "sha256": "abbc3eb026e6be29bf23934e90e59ac4876d5b026882eb090df08849339b40ca",
+          "swap": "h5_05_pale_mount_back_free"
+        }
+      },
+      "hash": "bf7aa51c096dc1f92205c9447823560ada51c360031ab6736fc1b7f6ee305df2",
+      "visible": 134355,
+      "opened": 3303,
+      "difference": 0,
+      "rect": [
+        -145,
+        -102,
+        268,
+        179
+      ]
+    },
+    {
+      "i": 5,
+      "slots": {
+        "arms_icon": {
+          "name": "h5_06_arms_icon",
+          "opaque": 2819,
+          "sha256": "a927acbfc3496b010b546d1a12005de7c21bde2848b76bcaa74a23d07cabe718"
+        },
+        "helmet": {
+          "name": "h5_06_helmet",
+          "opaque": 1396,
+          "sha256": "a07fe862c8a66d6144799660713d8acce568bfff5ff603686af8f47384e63f7a",
+          "swap": "h5_06_helmet_free"
+        },
+        "head": {
+          "name": "h5_06_head",
+          "opaque": 4229,
+          "sha256": "e9da60ae30ee222ed3d15cadf5a6026272ea45e6f6214ac164a2e660341228e4",
+          "swap": "h5_06_head_free"
+        },
+        "body": {
+          "name": "h5_06_body",
+          "opaque": 706,
+          "sha256": "5a7d6838ca0602049d75c55b7ee60942ea10676651d3a2593681086f2182690a",
+          "swap": "h5_06_body_free"
+        },
+        "armor": {
+          "name": "h5_06_armor",
+          "opaque": 5056,
+          "sha256": "04f12043e00c01409c79eb349ad0985c20b4a37f90549131b27df934295acb93",
+          "swap": "h5_06_armor_free"
+        },
+        "pale_mount_armor_front": {
+          "name": "h5_06_pale_mount_armor_front",
+          "opaque": 3757,
+          "sha256": "c6ff2718276e5733d0aade81dc00374e830969b9997ae6f735282591d2d9393d",
+          "swap": "h5_06_pale_mount_armor_front_free"
+        },
+        "pale_mount_front": {
+          "name": "h5_06_pale_mount_front",
+          "opaque": 21533,
+          "sha256": "a8699f999ae68d055737015108869b281b7187ff92e1044cf4e992315925d353",
+          "swap": "h5_06_pale_mount_front_free"
+        },
+        "pale_mount_saddle": {
+          "name": "h5_06_pale_mount_saddle",
+          "opaque": 342,
+          "sha256": "a379a2ffc8438b842e1fc1c98e98a7224f552d0e792c11e086606eb940499de9",
+          "swap": "h5_06_pale_mount_saddle_free"
+        },
+        "pale_mount_back": {
+          "name": "h5_06_pale_mount_back",
+          "opaque": 28432,
+          "sha256": "1db7086bc7d1230fd611082da57faf76c625dfb2b31cf910c4e02dbe1a55dc2b",
+          "swap": "h5_06_pale_mount_back_free"
+        }
+      },
+      "hash": "7710e62a5835632c1ebb44020187260546b66ed16a12cc05a266022c5ef05bbe",
+      "visible": 68377,
+      "opened": 2819,
+      "difference": 0,
+      "rect": [
+        -103,
+        -50,
+        196,
+        117
+      ]
+    },
+    {
+      "i": 6,
+      "slots": {
+        "head": {
+          "name": "h5_07_head",
+          "opaque": 13975,
+          "sha256": "8f5b30002b15f399e47cd5bc8ac9eba15da632d7fe1feefb43c6bc0636eb6e61"
+        },
+        "body_detail": {
+          "name": "h5_07_body_detail",
+          "opaque": 23638,
+          "sha256": "c2cfe0c86693425b04c6f65b8d33f13dd146e9d7896b909f2689dcd1cd378509"
+        },
+        "body": {
+          "name": "h5_07_body",
+          "opaque": 27231,
+          "sha256": "0194697e9f2399904f2924c6fae301bd63e9f04322db8a84b1694c863885afa6"
+        }
+      },
+      "hash": "df4262d790ab114206e8a4f548edd69e58032d67a4eb3941cc09a467a6cfa8d0",
+      "visible": 67757,
+      "opened": 0,
+      "difference": 0,
+      "rect": [
+        -80,
+        -79,
+        165,
+        144
+      ]
+    },
+    {
+      "i": 7,
+      "slots": {
+        "head": {
+          "name": "h5_08_head",
+          "opaque": 6147,
+          "sha256": "ca0f20b5255bcf4b39106818ca0407e09d646276abec9228f5b4a385a466becb"
+        },
+        "body": {
+          "name": "h5_08_body",
+          "opaque": 571,
+          "sha256": "3f5f21a6250157f25415460fb59d283ca8160fe3a5e69c6e3bd6eb09083fa556"
+        },
+        "surcoat": {
+          "name": "h5_08_surcoat",
+          "opaque": 6417,
+          "sha256": "9ac9286e9da10edee79bb0d24331548ce1f43e355e5991844c30220a68d96f5d"
+        },
+        "armor": {
+          "name": "h5_08_armor",
+          "opaque": 12560,
+          "sha256": "4fbd0c9c7ea951e9e6459c63109f066d8e504c395cf463b39940e5f5766d1aa2"
+        }
+      },
+      "hash": "4de99183cfbabe608fd73881ef841f33166a6245f463a12dda2fead56c3cb1a7",
+      "visible": 26597,
+      "opened": 0,
+      "difference": 0,
+      "rect": [
+        -46,
+        -48,
+        92,
+        108
+      ]
+    }
+  ],
+  "proof": {
+    "brush": "pale_study_h.brush",
+    "sheet": "gfx/pale_study_h.png",
+    "atlas_wh": [
+      2048,
+      2048
+    ],
+    "sprite_count": 105,
+    "entries": {
+      "h5_01_armor": {
+        "xy": [
+          -56,
+          -13,
+          -71,
+          30
+        ],
+        "uv": [
+          0.884765625,
+          0.9267578125,
+          0.419921875,
+          0.5185546875
+        ]
+      },
+      "h5_01_armor_free": {
+        "xy": [
+          -56,
+          -13,
+          -71,
+          8
+        ],
+        "uv": [
+          0.8134765625,
+          0.85546875,
+          0.326171875,
+          0.4033203125
+        ]
+      },
+      "h5_01_arms_icon": {
+        "xy": [
+          -20,
+          27,
+          -45,
+          22
+        ],
+        "uv": [
+          0.2783203125,
+          0.32421875,
+          0.2451171875,
+          0.310546875
+        ]
+      },
+      "h5_01_body": {
+        "xy": [
+          -47,
+          27,
+          -8,
+          49
+        ],
+        "uv": [
+          0.9189453125,
+          0.9912109375,
+          0.2548828125,
+          0.310546875
+        ]
+      },
+      "h5_01_body_free": {
+        "xy": [
+          -47,
+          23,
+          -8,
+          49
+        ],
+        "uv": [
+          0.146484375,
+          0.21484375,
+          0.1845703125,
+          0.240234375
+        ]
+      },
+      "h5_01_head": {
+        "xy": [
+          -11,
+          20,
+          31,
+          50
+        ],
+        "uv": [
+          0.2998046875,
+          0.330078125,
+          0.1201171875,
+          0.138671875
+        ]
+      },
+      "h5_01_head_free": {
+        "xy": [
+          -11,
+          20,
+          31,
+          50
+        ],
+        "uv": [
+          0.33203125,
+          0.3623046875,
+          0.1201171875,
+          0.138671875
+        ]
+      },
+      "h5_01_helmet": {
+        "xy": [
+          -30,
+          23,
+          34,
+          77
+        ],
+        "uv": [
+          0.119140625,
+          0.1708984375,
+          0.140625,
+          0.1826171875
+        ]
+      },
+      "h5_01_helmet_free": {
+        "xy": [
+          -30,
+          24,
+          34,
+          77
+        ],
+        "uv": [
+          0.064453125,
+          0.1171875,
+          0.140625,
+          0.1826171875
+        ]
+      },
+      "h5_01_pale_mount_back": {
+        "xy": [
+          -32,
+          23,
+          -71,
+          21
+        ],
+        "uv": [
+          0.0537109375,
+          0.107421875,
+          0.3134765625,
+          0.4033203125
+        ]
+      },
+      "h5_01_pale_mount_back_free": {
+        "xy": [
+          -32,
+          23,
+          -71,
+          21
+        ],
+        "uv": [
+          0.109375,
+          0.1630859375,
+          0.3134765625,
+          0.4033203125
+        ]
+      },
+      "h5_01_pale_mount_front": {
+        "xy": [
+          7,
+          83,
+          -71,
+          74
+        ],
+        "uv": [
+          0.001953125,
+          0.076171875,
+          0.5205078125,
+          0.662109375
+        ]
+      },
+      "h5_01_pale_mount_front_free": {
+        "xy": [
+          7,
+          83,
+          -71,
+          75
+        ],
+        "uv": [
+          0.859375,
+          0.93359375,
+          0.6796875,
+          0.822265625
+        ]
+      },
+      "h5_01_pale_mount_saddle": {
+        "xy": [
+          -31,
+          14,
+          -71,
+          -1
+        ],
+        "uv": [
+          0.939453125,
+          0.9833984375,
+          0.3349609375,
+          0.4033203125
+        ]
+      },
+      "h5_01_pale_mount_saddle_free": {
+        "xy": [
+          -31,
+          14,
+          -71,
+          -1
+        ],
+        "uv": [
+          0.001953125,
+          0.0458984375,
+          0.2421875,
+          0.310546875
+        ]
+      },
+      "h5_01_shield_icon": {
+        "xy": [
+          -4,
+          41,
+          -63,
+          27
+        ],
+        "uv": [
+          0.1650390625,
+          0.208984375,
+          0.3154296875,
+          0.4033203125
+        ]
+      },
+      "h5_02_armor": {
+        "xy": [
+          -69,
+          2,
+          -44,
+          23
+        ],
+        "uv": [
+          0.1357421875,
+          0.205078125,
+          0.2451171875,
+          0.310546875
+        ]
+      },
+      "h5_02_armor_free": {
+        "xy": [
+          -69,
+          2,
+          -44,
+          23
+        ],
+        "uv": [
+          0.20703125,
+          0.2763671875,
+          0.2451171875,
+          0.310546875
+        ]
+      },
+      "h5_02_arms_icon": {
+        "xy": [
+          -34,
+          9,
+          -55,
+          13
+        ],
+        "uv": [
+          0.0478515625,
+          0.08984375,
+          0.244140625,
+          0.310546875
+        ]
+      },
+      "h5_02_body": {
+        "xy": [
+          -36,
+          12,
+          9,
+          30
+        ],
+        "uv": [
+          0.1083984375,
+          0.1552734375,
+          0.1181640625,
+          0.138671875
+        ]
+      },
+      "h5_02_body_free": {
+        "xy": [
+          -36,
+          12,
+          9,
+          30
+        ],
+        "uv": [
+          0.1572265625,
+          0.2041015625,
+          0.1181640625,
+          0.138671875
+        ]
+      },
+      "h5_02_helmet": {
+        "xy": [
+          -69,
+          27,
+          -15,
+          101
+        ],
+        "uv": [
+          0.001953125,
+          0.095703125,
+          0.4052734375,
+          0.5185546875
+        ]
+      },
+      "h5_02_helmet_free": {
+        "xy": [
+          -69,
+          27,
+          -15,
+          101
+        ],
+        "uv": [
+          0.09765625,
+          0.19140625,
+          0.4052734375,
+          0.5185546875
+        ]
+      },
+      "h5_02_pale_mount_armor_front": {
+        "xy": [
+          -7,
+          70,
+          -63,
+          45
+        ],
+        "uv": [
+          0.6689453125,
+          0.744140625,
+          0.4130859375,
+          0.5185546875
+        ]
+      },
+      "h5_02_pale_mount_armor_front_free": {
+        "xy": [
+          -7,
+          70,
+          -63,
+          45
+        ],
+        "uv": [
+          0.74609375,
+          0.8212890625,
+          0.4130859375,
+          0.5185546875
+        ]
+      },
+      "h5_02_pale_mount_back": {
+        "xy": [
+          -69,
+          66,
+          -72,
+          14
+        ],
+        "uv": [
+          0.271484375,
+          0.4033203125,
+          0.3193359375,
+          0.4033203125
+        ]
+      },
+      "h5_02_pale_mount_back_free": {
+        "xy": [
+          -69,
+          67,
+          -72,
+          84
+        ],
+        "uv": [
+          0.51171875,
+          0.64453125,
+          0.669921875,
+          0.822265625
+        ]
+      },
+      "h5_02_pale_mount_front": {
+        "xy": [
+          10,
+          70,
+          -34,
+          54
+        ],
+        "uv": [
+          0.2109375,
+          0.26953125,
+          0.3173828125,
+          0.4033203125
+        ]
+      },
+      "h5_02_pale_mount_front_free": {
+        "xy": [
+          10,
+          70,
+          -34,
+          60
+        ],
+        "uv": [
+          0.9287109375,
+          0.9873046875,
+          0.4267578125,
+          0.5185546875
+        ]
+      },
+      "h5_02_pale_mount_saddle": {
+        "xy": [
+          -14,
+          5,
+          -72,
+          -43
+        ],
+        "uv": [
+          0.708984375,
+          0.7275390625,
+          0.154296875,
+          0.1826171875
+        ]
+      },
+      "h5_02_pale_mount_saddle_free": {
+        "xy": [
+          -14,
+          5,
+          -72,
+          -43
+        ],
+        "uv": [
+          0.7294921875,
+          0.748046875,
+          0.154296875,
+          0.1826171875
+        ]
+      },
+      "h5_02_shield_icon": {
+        "xy": [
+          -11,
+          27,
+          -53,
+          11
+        ],
+        "uv": [
+          0.365234375,
+          0.40234375,
+          0.248046875,
+          0.310546875
+        ]
+      },
+      "h5_03_armor": {
+        "xy": [
+          -23,
+          28,
+          -15,
+          25
+        ],
+        "uv": [
+          0.287109375,
+          0.3369140625,
+          0.1435546875,
+          0.1826171875
+        ]
+      },
+      "h5_03_armor_free": {
+        "xy": [
+          -23,
+          28,
+          -15,
+          25
+        ],
+        "uv": [
+          0.3388671875,
+          0.388671875,
+          0.1435546875,
+          0.1826171875
+        ]
+      },
+      "h5_03_arms_icon": {
+        "xy": [
+          -26,
+          81,
+          -33,
+          75
+        ],
+        "uv": [
+          0.5625,
+          0.6669921875,
+          0.4130859375,
+          0.5185546875
+        ]
+      },
+      "h5_03_body": {
+        "xy": [
+          -25,
+          28,
+          10,
+          34
+        ],
+        "uv": [
+          0.001953125,
+          0.0537109375,
+          0.115234375,
+          0.138671875
+        ]
+      },
+      "h5_03_body_free": {
+        "xy": [
+          -24,
+          28,
+          10,
+          34
+        ],
+        "uv": [
+          0.0556640625,
+          0.1064453125,
+          0.115234375,
+          0.138671875
+        ]
+      },
+      "h5_03_helmet": {
+        "xy": [
+          -33,
+          39,
+          28,
+          85
+        ],
+        "uv": [
+          0.001953125,
+          0.072265625,
+          0.1845703125,
+          0.240234375
+        ]
+      },
+      "h5_03_helmet_free": {
+        "xy": [
+          -33,
+          39,
+          28,
+          85
+        ],
+        "uv": [
+          0.07421875,
+          0.14453125,
+          0.1845703125,
+          0.240234375
+        ]
+      },
+      "h5_03_pale_mount_armor_front": {
+        "xy": [
+          10,
+          88,
+          -61,
+          20
+        ],
+        "uv": [
+          0.646484375,
+          0.72265625,
+          0.32421875,
+          0.4033203125
+        ]
+      },
+      "h5_03_pale_mount_armor_front_free": {
+        "xy": [
+          10,
+          88,
+          -62,
+          20
+        ],
+        "uv": [
+          0.568359375,
+          0.64453125,
+          0.3232421875,
+          0.4033203125
+        ]
+      },
+      "h5_03_pale_mount_back": {
+        "xy": [
+          -99,
+          117,
+          -62,
+          84
+        ],
+        "uv": [
+          0.646484375,
+          0.857421875,
+          0.6796875,
+          0.822265625
+        ]
+      },
+      "h5_03_pale_mount_back_free": {
+        "xy": [
+          -99,
+          117,
+          -62,
+          65
+        ],
+        "uv": [
+          0.474609375,
+          0.685546875,
+          0.5380859375,
+          0.662109375
+        ]
+      },
+      "h5_03_pale_mount_front": {
+        "xy": [
+          29,
+          91,
+          -57,
+          63
+        ],
+        "uv": [
+          0.6875,
+          0.748046875,
+          0.544921875,
+          0.662109375
+        ]
+      },
+      "h5_03_pale_mount_front_free": {
+        "xy": [
+          29,
+          90,
+          -57,
+          48
+        ],
+        "uv": [
+          0.8232421875,
+          0.8828125,
+          0.416015625,
+          0.5185546875
+        ]
+      },
+      "h5_03_pale_mount_saddle": {
+        "xy": [
+          -38,
+          18,
+          -44,
+          -8
+        ],
+        "uv": [
+          0.595703125,
+          0.650390625,
+          0.1474609375,
+          0.1826171875
+        ]
+      },
+      "h5_03_pale_mount_saddle_free": {
+        "xy": [
+          -38,
+          18,
+          -44,
+          -8
+        ],
+        "uv": [
+          0.65234375,
+          0.70703125,
+          0.1474609375,
+          0.1826171875
+        ]
+      },
+      "h5_03_shield_icon": {
+        "xy": [
+          9,
+          52,
+          -46,
+          22
+        ],
+        "uv": [
+          0.091796875,
+          0.1337890625,
+          0.244140625,
+          0.310546875
+        ]
+      },
+      "h5_04_armor": {
+        "xy": [
+          -49,
+          19,
+          6,
+          55
+        ],
+        "uv": [
+          0.4296875,
+          0.49609375,
+          0.1923828125,
+          0.240234375
+        ]
+      },
+      "h5_04_armor_free": {
+        "xy": [
+          -49,
+          19,
+          6,
+          55
+        ],
+        "uv": [
+          0.498046875,
+          0.564453125,
+          0.1923828125,
+          0.240234375
+        ]
+      },
+      "h5_04_arms_icon": {
+        "xy": [
+          -20,
+          30,
+          -10,
+          41
+        ],
+        "uv": [
+          0.26171875,
+          0.310546875,
+          0.1904296875,
+          0.240234375
+        ]
+      },
+      "h5_04_body": {
+        "xy": [
+          -22,
+          29,
+          32,
+          58
+        ],
+        "uv": [
+          0.876953125,
+          0.9267578125,
+          0.1572265625,
+          0.1826171875
+        ]
+      },
+      "h5_04_body_free": {
+        "xy": [
+          -22,
+          29,
+          32,
+          58
+        ],
+        "uv": [
+          0.9287109375,
+          0.978515625,
+          0.1572265625,
+          0.1826171875
+        ]
+      },
+      "h5_04_helmet": {
+        "xy": [
+          -58,
+          24,
+          43,
+          105
+        ],
+        "uv": [
+          0.490234375,
+          0.5703125,
+          0.25,
+          0.310546875
+        ]
+      },
+      "h5_04_helmet_free": {
+        "xy": [
+          -58,
+          23,
+          43,
+          105
+        ],
+        "uv": [
+          0.572265625,
+          0.6513671875,
+          0.25,
+          0.310546875
+        ]
+      },
+      "h5_04_pale_mount_armor_front": {
+        "xy": [
+          16,
+          59,
+          -54,
+          6
+        ],
+        "uv": [
+          0.783203125,
+          0.8251953125,
+          0.251953125,
+          0.310546875
+        ]
+      },
+      "h5_04_pale_mount_armor_front_free": {
+        "xy": [
+          16,
+          59,
+          -55,
+          6
+        ],
+        "uv": [
+          0.7392578125,
+          0.78125,
+          0.2509765625,
+          0.310546875
+        ]
+      },
+      "h5_04_pale_mount_back": {
+        "xy": [
+          -128,
+          131,
+          -57,
+          105
+        ],
+        "uv": [
+          0.001953125,
+          0.2548828125,
+          0.6640625,
+          0.822265625
+        ]
+      },
+      "h5_04_pale_mount_back_free": {
+        "xy": [
+          -128,
+          131,
+          -57,
+          105
+        ],
+        "uv": [
+          0.2568359375,
+          0.509765625,
+          0.6640625,
+          0.822265625
+        ]
+      },
+      "h5_04_pale_mount_front": {
+        "xy": [
+          -35,
+          89,
+          -57,
+          75
+        ],
+        "uv": [
+          0.228515625,
+          0.349609375,
+          0.533203125,
+          0.662109375
+        ]
+      },
+      "h5_04_pale_mount_front_free": {
+        "xy": [
+          -35,
+          89,
+          -57,
+          75
+        ],
+        "uv": [
+          0.3515625,
+          0.47265625,
+          0.533203125,
+          0.662109375
+        ]
+      },
+      "h5_04_pale_mount_saddle": {
+        "xy": [
+          -63,
+          -20,
+          -22,
+          16
+        ],
+        "uv": [
+          0.390625,
+          0.4326171875,
+          0.1455078125,
+          0.1826171875
+        ]
+      },
+      "h5_04_pale_mount_saddle_free": {
+        "xy": [
+          -63,
+          -20,
+          -22,
+          16
+        ],
+        "uv": [
+          0.4345703125,
+          0.4765625,
+          0.1455078125,
+          0.1826171875
+        ]
+      },
+      "h5_04_shield_icon": {
+        "xy": [
+          7,
+          45,
+          -23,
+          44
+        ],
+        "uv": [
+          0.326171875,
+          0.36328125,
+          0.2451171875,
+          0.310546875
+        ]
+      },
+      "h5_05_armor": {
+        "xy": [
+          -60,
+          26,
+          2,
+          63
+        ],
+        "uv": [
+          0.6533203125,
+          0.7373046875,
+          0.2509765625,
+          0.310546875
+        ]
+      },
+      "h5_05_armor_free": {
+        "xy": [
+          -60,
+          26,
+          2,
+          64
+        ],
+        "uv": [
+          0.404296875,
+          0.48828125,
+          0.25,
+          0.310546875
+        ]
+      },
+      "h5_05_arms_icon": {
+        "xy": [
+          -57,
+          -6,
+          -39,
+          54
+        ],
+        "uv": [
+          0.001953125,
+          0.0517578125,
+          0.3125,
+          0.4033203125
+        ]
+      },
+      "h5_05_body": {
+        "xy": [
+          -45,
+          18,
+          36,
+          64
+        ],
+        "uv": [
+          0.75,
+          0.8115234375,
+          0.1552734375,
+          0.1826171875
+        ]
+      },
+      "h5_05_body_free": {
+        "xy": [
+          -45,
+          18,
+          36,
+          64
+        ],
+        "uv": [
+          0.8134765625,
+          0.875,
+          0.1552734375,
+          0.1826171875
+        ]
+      },
+      "h5_05_head": {
+        "xy": [
+          -40,
+          17,
+          47,
+          87
+        ],
+        "uv": [
+          0.1728515625,
+          0.228515625,
+          0.1435546875,
+          0.1826171875
+        ]
+      },
+      "h5_05_head_free": {
+        "xy": [
+          -40,
+          16,
+          47,
+          87
+        ],
+        "uv": [
+          0.23046875,
+          0.28515625,
+          0.1435546875,
+          0.1826171875
+        ]
+      },
+      "h5_05_helmet": {
+        "xy": [
+          -43,
+          15,
+          61,
+          111
+        ],
+        "uv": [
+          0.3125,
+          0.369140625,
+          0.19140625,
+          0.240234375
+        ]
+      },
+      "h5_05_helmet_free": {
+        "xy": [
+          -43,
+          15,
+          61,
+          111
+        ],
+        "uv": [
+          0.37109375,
+          0.427734375,
+          0.19140625,
+          0.240234375
+        ]
+      },
+      "h5_05_pale_mount_armor_front": {
+        "xy": [
+          -17,
+          54,
+          -40,
+          5
+        ],
+        "uv": [
+          0.740234375,
+          0.8095703125,
+          0.1962890625,
+          0.240234375
+        ]
+      },
+      "h5_05_pale_mount_armor_front_free": {
+        "xy": [
+          -17,
+          54,
+          -40,
+          5
+        ],
+        "uv": [
+          0.8115234375,
+          0.880859375,
+          0.1962890625,
+          0.240234375
+        ]
+      },
+      "h5_05_pale_mount_back": {
+        "xy": [
+          -145,
+          123,
+          -68,
+          110
+        ],
+        "uv": [
+          0.001953125,
+          0.263671875,
+          0.82421875,
+          0.998046875
+        ]
+      },
+      "h5_05_pale_mount_back_free": {
+        "xy": [
+          -145,
+          123,
+          -68,
+          105
+        ],
+        "uv": [
+          0.265625,
+          0.52734375,
+          0.8291015625,
+          0.998046875
+        ]
+      },
+      "h5_05_pale_mount_front": {
+        "xy": [
+          -49,
+          113,
+          -68,
+          100
+        ],
+        "uv": [
+          0.529296875,
+          0.6875,
+          0.833984375,
+          0.998046875
+        ]
+      },
+      "h5_05_pale_mount_front_free": {
+        "xy": [
+          -49,
+          113,
+          -68,
+          99
+        ],
+        "uv": [
+          0.689453125,
+          0.84765625,
+          0.8349609375,
+          0.998046875
+        ]
+      },
+      "h5_05_pale_mount_saddle": {
+        "xy": [
+          -39,
+          -2,
+          -3,
+          8
+        ],
+        "uv": [
+          0.4638671875,
+          0.5,
+          0.1279296875,
+          0.138671875
+        ]
+      },
+      "h5_05_pale_mount_saddle_free": {
+        "xy": [
+          -39,
+          -2,
+          -3,
+          8
+        ],
+        "uv": [
+          0.501953125,
+          0.5380859375,
+          0.1279296875,
+          0.138671875
+        ]
+      },
+      "h5_06_armor": {
+        "xy": [
+          -41,
+          17,
+          -6,
+          30
+        ],
+        "uv": [
+          0.478515625,
+          0.53515625,
+          0.1474609375,
+          0.1826171875
+        ]
+      },
+      "h5_06_armor_free": {
+        "xy": [
+          -41,
+          17,
+          -6,
+          30
+        ],
+        "uv": [
+          0.537109375,
+          0.59375,
+          0.1474609375,
+          0.1826171875
+        ]
+      },
+      "h5_06_arms_icon": {
+        "xy": [
+          -19,
+          29,
+          -26,
+          22
+        ],
+        "uv": [
+          0.69140625,
+          0.73828125,
+          0.193359375,
+          0.240234375
+        ]
+      },
+      "h5_06_body": {
+        "xy": [
+          -26,
+          9,
+          15,
+          33
+        ],
+        "uv": [
+          0.3642578125,
+          0.3984375,
+          0.12109375,
+          0.138671875
+        ]
+      },
+      "h5_06_body_free": {
+        "xy": [
+          -26,
+          9,
+          15,
+          33
+        ],
+        "uv": [
+          0.400390625,
+          0.4345703125,
+          0.12109375,
+          0.138671875
+        ]
+      },
+      "h5_06_head": {
+        "xy": [
+          -43,
+          19,
+          22,
+          65
+        ],
+        "uv": [
+          0.8828125,
+          0.943359375,
+          0.1982421875,
+          0.240234375
+        ]
+      },
+      "h5_06_head_free": {
+        "xy": [
+          -43,
+          19,
+          22,
+          65
+        ],
+        "uv": [
+          0.001953125,
+          0.0625,
+          0.140625,
+          0.1826171875
+        ]
+      },
+      "h5_06_helmet": {
+        "xy": [
+          -16,
+          12,
+          33,
+          53
+        ],
+        "uv": [
+          0.2060546875,
+          0.2333984375,
+          0.119140625,
+          0.138671875
+        ]
+      },
+      "h5_06_helmet_free": {
+        "xy": [
+          -16,
+          11,
+          33,
+          53
+        ],
+        "uv": [
+          0.2353515625,
+          0.26171875,
+          0.119140625,
+          0.138671875
+        ]
+      },
+      "h5_06_pale_mount_armor_front": {
+        "xy": [
+          -20,
+          42,
+          -52,
+          -4
+        ],
+        "uv": [
+          0.56640625,
+          0.626953125,
+          0.193359375,
+          0.240234375
+        ]
+      },
+      "h5_06_pale_mount_armor_front_free": {
+        "xy": [
+          -20,
+          42,
+          -52,
+          -4
+        ],
+        "uv": [
+          0.62890625,
+          0.689453125,
+          0.193359375,
+          0.240234375
+        ]
+      },
+      "h5_06_pale_mount_back": {
+        "xy": [
+          -103,
+          93,
+          -52,
+          63
+        ],
+        "uv": [
+          0.193359375,
+          0.384765625,
+          0.40625,
+          0.5185546875
+        ]
+      },
+      "h5_06_pale_mount_back_free": {
+        "xy": [
+          -103,
+          93,
+          -52,
+          64
+        ],
+        "uv": [
+          0.75,
+          0.94140625,
+          0.548828125,
+          0.662109375
+        ]
+      },
+      "h5_06_pale_mount_front": {
+        "xy": [
+          -18,
+          70,
+          -52,
+          63
+        ],
+        "uv": [
+          0.38671875,
+          0.47265625,
+          0.40625,
+          0.5185546875
+        ]
+      },
+      "h5_06_pale_mount_front_free": {
+        "xy": [
+          -18,
+          70,
+          -52,
+          63
+        ],
+        "uv": [
+          0.474609375,
+          0.560546875,
+          0.40625,
+          0.5185546875
+        ]
+      },
+      "h5_06_pale_mount_saddle": {
+        "xy": [
+          -28,
+          -16,
+          -15,
+          -2
+        ],
+        "uv": [
+          0.4365234375,
+          0.4482421875,
+          0.1259765625,
+          0.138671875
+        ]
+      },
+      "h5_06_pale_mount_saddle_free": {
+        "xy": [
+          -28,
+          -16,
+          -15,
+          -2
+        ],
+        "uv": [
+          0.4501953125,
+          0.4619140625,
+          0.1259765625,
+          0.138671875
+        ]
+      },
+      "h5_07_body": {
+        "xy": [
+          -80,
+          72,
+          -65,
+          79
+        ],
+        "uv": [
+          0.078125,
+          0.2265625,
+          0.521484375,
+          0.662109375
+        ]
+      },
+      "h5_07_body_detail": {
+        "xy": [
+          -80,
+          85,
+          -65,
+          20
+        ],
+        "uv": [
+          0.4052734375,
+          0.56640625,
+          0.3203125,
+          0.4033203125
+        ]
+      },
+      "h5_07_head": {
+        "xy": [
+          -19,
+          63,
+          -51,
+          27
+        ],
+        "uv": [
+          0.857421875,
+          0.9375,
+          0.3271484375,
+          0.4033203125
+        ]
+      },
+      "h5_08_armor": {
+        "xy": [
+          -46,
+          43,
+          -60,
+          19
+        ],
+        "uv": [
+          0.724609375,
+          0.8115234375,
+          0.326171875,
+          0.4033203125
+        ]
+      },
+      "h5_08_body": {
+        "xy": [
+          -17,
+          18,
+          -8,
+          11
+        ],
+        "uv": [
+          0.263671875,
+          0.2978515625,
+          0.1201171875,
+          0.138671875
+        ]
+      },
+      "h5_08_head": {
+        "xy": [
+          -19,
+          25,
+          -6,
+          48
+        ],
+        "uv": [
+          0.216796875,
+          0.259765625,
+          0.1875,
+          0.240234375
+        ]
+      },
+      "h5_08_surcoat": {
+        "xy": [
+          -46,
+          46,
+          -43,
+          14
+        ],
+        "uv": [
+          0.8271484375,
+          0.9169921875,
+          0.2548828125,
+          0.310546875
+        ]
+      }
+    }
+  },
+  "atlasSHA256": "775c5d1bc2da142c1c7fd71d996be8eaea676991d0ffc4c28fbdfa7ad1d8416a",
+  "brushSHA256": "615918f0d92bc4e029785034ef395ff48b70a30317dce9e12c15f7cf4064cab6"
+}

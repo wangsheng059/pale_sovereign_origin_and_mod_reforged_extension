@@ -1,0 +1,23 @@
+{
+  "source": "Study V master bounding box rendered at 4x, before tone calibration. Index is zero based. Only newly revealed pixels behind removed items are used by the exporter.",
+  "bare": {
+    "prompt": "This is a very precise tiny local erasure on my existing transparent 2D game sprite to provide a clean underlying layer behind removable equipment. Do not redesign, recolor, restyle, simplify, center, zoom, rescale, rotate, recrop or distort anything. Same whole image, same exact original aspect ratio, silhouette, registration, same pose, facial expression and lighting. The only modification is to REMOVE the specified floating weapon and shield in front of the chest. Paint the missing pixels behind those removed objects with uninterrupted, edge-matched continuations of the existing materials. Do not replace the removed objects with any ornament, emblem or hand. Do not add human arms or legs. Return all other pixels unchanged. Transparent RGBA PNG, same transparent background, no base, no captions. ",
+    "reqs": [
+      "Remove the entire small floating diagonal steel sword (blade, crossguard and red hilt) and ALL of the green and white striped kite shield including its gold trim. Continue underlying chain mail and leather collar, warm brown saddle and uninterrupted brown horse flank and horizontal harness.",
+      "Remove the entire diagonal hammer including head, grip and pommel and remove the entire red-and-blue shield, leave the rider’s red surcoat visible behind it. Reconstruct just the small hidden areas of red surcoat, red quilt and horse neck barding behind them. Keep helmet, look, symbols, horse, armor and everything else in place.",
+      "Remove the ENTIRE long wooden diagonal lance and both of its end pieces from foreground (including the spearhead that sticks up to the right). Also remove ENTIRE red blue shield. Behind the lance at top right is transparent sky where appropriate. Behind the other parts continue the existing overlapping white feathers, red tunic and leather harness over the white horse body. DO NOT add armor or objects.",
+      "Remove the floating diagonal sword completely and the entire blue and red tower shield from foreground. Behind them fill matching uncovered red cloak breast, overlapping feathers and leather strap. Keep original gryphon head, wings, pose and knight.",
+      "Remove the SINGLE floating spear in front of the left side of the orc chest, from point to pommel including all wooden shaft and metal tips. Behind it, continue the existing rows of worn iron scale mail, brown dragon wing membrane, scales and existing straps. Keep orc wearing his armor, dragon and background exactly intact.",
+      "Remove the ENTIRE crossbow with its frame, quarrel, bowstring, shaft, grip and tip located on the front of the goblin. Restore uninterrupted dark scale armor and the dark brown fur and leather harness behind. Do not add new straps or any weapons. Keep wings, the form, armor, and head of both rider and bat identical."
+    ]
+  },
+  "off": {
+    "prompt": "Inpaint a small removal in this provided transparent game miniature: ONLY erase the floating WEAPON IN FRONT OF THE SHIELD. Keep the shield intact, the exact shape, paint scheme, size and location of this existing shield. Continue the correct pre-existing colors and insignia of the shield underneath where the weapon has been, so the full shield can be seen. Keep every other pixel and composition unchanged. Output the same entire transparent PNG with the same size and pose as the input. No hands or extra limbs, no new furniture or weapons. Preserve the entire silhouette, transparent background, no base, no outline around the whole picture, no text. ",
+    "details": [
+      "Only erase the small diagonal sword with red grip and gold guard. Retain the whole green and white striped shield.",
+      "Only erase the hammer with its long brown grip. Retain the entire simple red and blue triangular shield.",
+      "Only erase the whole diagonal lance with silver tip and wooden shaft. Preserve the red and blue shield.",
+      "Only erase the diagonal sword with gold guard and pommel. Preserve the whole blue shield with red castle motif."
+    ]
+  }
+}
