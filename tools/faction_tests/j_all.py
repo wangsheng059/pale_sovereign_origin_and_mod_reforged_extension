@@ -8,6 +8,10 @@ From mod_src:
 Without --candidate, use only the visual changes already registered by the game.
 """
 import argparse
+from contextlib import contextmanager
+import ctypes
+import subprocess
+import time
 import json
 from pathlib import Path
 import re
@@ -21,6 +25,84 @@ OUT = check.ROOT / "dist/faction_runs"
 REF = check.ROOT / "dist/faction_refs"
 ROSTER = HERE / "j_all_roster.json"
 KINDS = {"beast", "foot", "guard", "hire", "mounted", "pet", "raised", "rider", "trial"}
+
+
+class FrameReader:
+    def __init__(self):
+        self.worker = None
+        self.log = None
+
+    def launch(self, hwnd):
+        self.close()
+        logs = check.ROOT / "dist/field_study"
+        logs.mkdir(exist_ok=True, parents=True)
+        self.log = (logs / f"obs-{hwnd}.txt").open("wb")
+        self.worker = subprocess.Popen(
+            [sys.executable, "-B", "-X", "utf8", "-u", str(HERE / "j_capture.py"), str(hwnd)],
+            stdin=subprocess.PIPE, stdout=self.log, stderr=subprocess.STDOUT,
+            creationflags=subprocess.CREATE_NO_WINDOW)
+
+    def capture(self, name):
+        if not self.worker or self.worker.poll() is not None:
+            raise RuntimeError("OBS game capture is not available for " + name)
+        path = REF / (name + ".png")
+        previous = path.stat().st_mtime_ns if path.exists() else None
+        self.worker.stdin.write((name + "\n").encode("ascii"))
+        self.worker.stdin.flush()
+        limit = time.monotonic() + 3.5
+        while time.monotonic() < limit:
+            if path.exists() and path.stat().st_mtime_ns != previous:
+                return
+            time.sleep(.05)
+        raise RuntimeError("No new game frame for " + name)
+
+    def close(self):
+        if self.worker:
+            try:
+                self.worker.communicate(b"close\n", timeout=6)
+            except subprocess.TimeoutExpired:
+                self.worker.terminate()
+                self.worker.wait()
+            finally:
+                self.log.close()
+                self.worker = None
+
+
+@contextmanager
+def active_display(use_obs=False):
+    """Keep the isolated renderer presenting for the duration of this capture only."""
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+    request = kernel.SetThreadExecutionState
+    request.argtypes = [ctypes.c_uint32]
+    request.restype = ctypes.c_uint32
+    previous = request(0x80000003)
+    if not previous:
+        raise ctypes.WinError(ctypes.get_last_error())
+    lower = check.suite.lower_sfml_window
+    reader = FrameReader() if use_obs else None
+    check.field_reader = reader
+    try:
+        # Avoid occluding the SFML window with the rest of the desktop.
+        def show_client(pids):
+            handle = check.suite.find_sfml_hwnd(pids)
+            if not handle:
+                return False
+            user = ctypes.WinDLL("user32")
+            window = ctypes.c_void_p(handle)
+            user.SetWindowPos(window, 0, 0, 0, 0, 0, 0x43)
+            active = user.SetForegroundWindow(window)
+            print(f"Isolated client {handle}, activated {active}", flush=True)
+            if reader:
+                reader.launch(handle)
+            return True
+        check.suite.lower_sfml_window = show_client
+        yield
+    finally:
+        check.suite.lower_sfml_window = lower
+        request(previous)
+        check.field_reader = None
+        if reader:
+            reader.close()
 
 
 def rows_for(args):
@@ -162,6 +244,7 @@ def main():
     p.add_argument("--roster", type=Path, default=ROSTER)
     p.add_argument("--plan", action="store_true", help="Prepare, compile and inspect generated probes only")
     p.add_argument("--candidate", action="store_true", help="Explicitly load pale_sovereign/field_j_all")
+    p.add_argument("--obs", action="store_true", help="Use the local OBS 27.2 Game Capture plugin")
     p.add_argument("--double", action="store_true", help="Also capture twice-size groups of four")
     p.add_argument("--lighting", action="store_true",
                    help="Compare clear daylight and night lighting on the same field without changing gameplay time")
@@ -196,7 +279,8 @@ def main():
     argv = sys.argv
     try:
         sys.argv = [str(HERE / "check.py"), *groups, "--timeout", str(limit)]
-        rc = check.run()
+        with active_display(args.obs):
+            rc = check.run()
     finally:
         sys.argv = argv
     for name, (_, expected) in groups.items():

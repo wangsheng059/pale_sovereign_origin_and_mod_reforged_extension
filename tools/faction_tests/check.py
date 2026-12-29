@@ -43,6 +43,9 @@ def map_plans(group):
     return ",\n".join(f'        {{Mask={mask},Scenario="{scenario}",Seed="{seed}"}}' for mask, scenario, seed in rows)
 
 
+field_reader = None
+
+
 def capture_group(group, timeout):
     """Capture only the isolated launcher client on explicit test markers."""
     import re
@@ -65,6 +68,13 @@ def capture_group(group, timeout):
                 if page in frames:
                     continue
                 frames.append(page)
+                if field_reader is not None:
+                    try:
+                        field_reader.capture(group + "_" + page)
+                    except (ValueError, OSError, RuntimeError) as exc:
+                        errors.append(str(exc))
+                        print("Frame error:", exc, flush=True)
+                    continue
                 cmd = ["pwsh", "-NoProfile", "-File", str(Path(__file__).with_name("capture_client.ps1")), "-Name", group + "_" + page]
                 try:
                     subprocess.run(cmd, check=True, creationflags=subprocess.CREATE_NO_WINDOW, timeout=8)

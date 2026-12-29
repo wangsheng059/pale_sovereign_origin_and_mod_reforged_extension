@@ -474,7 +474,7 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                     catch(e){ c.ok(false,"roster page "+p+" "+e); finish(); }
                 };
                 requireOK(shots.len()>0,"generate g174 with j_all.py");
-                ::Time.scheduleEvent(::TimeUnit.Real,1300,render,0);
+                ::Time.scheduleEvent(::TimeUnit.Real,13500,render,0);
             });
         }
     });
