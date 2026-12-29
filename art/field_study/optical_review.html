@@ -1,0 +1,270 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Field and engine detail · Study J</title>
+<style>
+:root{color-scheme:dark;--bg:#0f1917;--panel:#182823;--border:#364d44;--ink:#f3efe2;--muted:#b5c9bd;--accent:#ecc18a;--a:#224034;--unit:208px;--double:416px}
+*{box-sizing:border-box}
+html{background:var(--bg);color:var(--ink);font:15px/1.5 "Segoe UI","Microsoft YaHei",sans-serif}
+body{max-width:1510px;padding:0 clamp(12px,3vw,46px);margin:auto}
+a{color:var(--accent);text-decoration-thickness:1px;text-underline-offset:4px}
+a:hover{color:white}
+h1,h2,h3,p,figure{margin:0}
+h1{font:normal clamp(28px,2.55vw,41px)/1.2 Georgia,serif}
+h2{font-size:24px;line-height:1.35}
+h3{font-size:16px}
+small,.tag{font-size:12px;letter-spacing:1.8px;font-weight:600;color:var(--accent);text-transform:uppercase}
+button,input,select{border:1px solid var(--border);border-radius:5px;padding:8px 12px;min-height:38px;background:var(--panel);color:var(--ink);font:inherit}
+button{cursor:pointer}
+button:hover,select:hover{border-color:var(--accent)}
+button[aria-current="true"],button[aria-pressed="true"]{background:var(--accent);color:#152119;border-color:var(--accent)}
+button:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+[hidden]{display:none!important}
+header,footer,.bar,.buttons,.sources,.figuretop,.navlist{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+header,footer,.bar,.figuretop{justify-content:space-between}
+header{padding:25px 0 21px;border-bottom:1px solid var(--border)}
+header nav,footer{font-size:14px}
+header nav,.sources{column-gap:20px}
+main{display:grid;grid-template-columns:clamp(242px,21vw,303px) minmax(0,1fr);gap:clamp(19px,3vw,44px);margin:21px 0 26px}
+aside{position:sticky;top:15px;align-self:start;min-width:0}
+input,select{width:100%;margin-top:7px}
+#count,#note,#sub,.note,footer,.empty{color:var(--muted);font-size:14px}
+#count{margin:10px 0}
+#roster{max-height:calc(100vh - 240px);overflow-y:auto;scrollbar-color:#607e6d #182823;scrollbar-width:thin;padding:3px 6px 3px 3px}
+#roster button{display:grid;align-items:center;text-align:left;grid-template-columns:37px minmax(0,1fr);gap:0 5px;width:100%;margin:0 0 5px;padding:8px 9px}
+#roster .id{font-size:13px;font-weight:700;font-variant-numeric:tabular-nums;color:var(--accent);grid-row:1/3}
+#roster .desc{font-size:12px;color:var(--muted)}
+#roster button[aria-current=true] span{color:#163124}
+#roster button:not([aria-current=true]):hover{background:var(--a)}
+#content{min-width:0}
+.identity{display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+#serial{font:28px Georgia,serif;color:var(--accent);border-right:1px solid var(--border);padding-right:14px}
+#sub{margin-top:3px}
+#note{margin-top:13px;padding:10px 14px;background:var(--panel);border-left:3px solid var(--accent)}
+#views{display:grid;grid-template-columns:var(--unit) var(--double);align-items:start;justify-content:center;gap:16px;margin-top:12px}
+#views.preview{grid-template-columns:var(--unit)}
+#views.fit{grid-template-columns:minmax(0,1fr) minmax(0,2fr)}
+#smallViews{display:grid;gap:10px}
+#viewScroll{overflow-x:auto}
+figure{min-width:0}
+figcaption{font-size:13px;line-height:1.4;color:var(--muted);margin-bottom:5px}
+figcaption b{color:var(--ink);font-size:14px;margin-right:6px}
+figure img,#line{display:block;width:100%;height:auto}
+figure a{display:block;background:#0c1311;outline:1px solid var(--border)}
+figure a:hover{outline:1px solid var(--accent)}
+.figuretop{margin-top:16px}
+.figuretop .buttons{gap:4px}
+.figuretop button{font-size:13px;padding:5px 10px;min-height:33px}
+.sources{margin-top:14px;font-size:14px;row-gap:8px}
+#scene{padding-top:18px;margin-top:18px;border-top:1px solid var(--border)}
+#pick{display:flex;justify-content:center;flex-wrap:wrap;gap:5px;margin:14px auto 10px}
+#pick button{min-height:32px;font-size:14px;font-variant-numeric:tabular-nums;padding:4px 11px}
+#strip{max-width:100%;overflow:auto;margin:0 auto}
+#strip a{display:block}
+#line{margin:0 auto}
+details{margin-top:15px;background:var(--panel);padding:10px 15px;border-radius:3px}
+summary{cursor:pointer}
+dl{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:5px 18px;margin:12px 0 6px;font-size:14px}
+dt{color:var(--muted)}dd{margin:0;overflow-wrap:anywhere}
+footer{padding:18px 0 25px;border-top:1px solid var(--border)}
+kbd{background:var(--panel);font-family:inherit;padding:2px 7px;border:1px solid var(--border);border-radius:4px}
+#empty{padding:12px 3px}
+@media(max-width:1060px){main{grid-template-columns:minmax(0,1fr)}aside{position:static}#roster{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));max-height:145px;gap:0 5px}#filter{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:10px}#count{margin:6px 0}main{margin-top:12px}}
+@media(max-width:700px){
+  header{padding:15px 0}header nav,.sources{gap:9px 14px}#roster{grid-template-columns:repeat(2,minmax(0,1fr));max-height:83px}
+  #roster button{padding:7px;grid-template-columns:30px minmax(0,1fr);gap:3px;font-size:13px}
+  #roster .id,#roster .desc{font-size:12px}#filter{grid-template-columns:minmax(0,1fr) 112px}#filter input,#filter select{padding:7px}
+  #views{display:flex;align-items:center;flex-direction:column;min-width:fit-content}
+  #views.fit{min-width:0}
+  #smallViews{display:grid;grid-template-columns:var(--unit) var(--unit);gap:5px}
+  #detail{width:var(--double)}
+  #views.fit #smallViews{grid-template-columns:repeat(2,minmax(0,1fr));width:100%}
+  #views.fit #detail{width:100%}
+  h2{font-size:19px}#serial{font-size:22px}
+  .buttons{gap:5px}#pick button{padding:4px 7px}
+  .identity>div{min-width:0}
+}
+</style>
+</head>
+<body>
+<header>
+  <div><small>Battle Brothers &nbsp; / &nbsp; Study J</small><h1>Field and engine detail</h1></div>
+  <nav class="navlist"><a id="parent" href="../index.html">Field atlas ↗</a><a href="checks.json" target="_blank" rel="noopener">Capture records ↗</a></nav>
+</header>
+<main>
+  <aside>
+    <label for="search" class="tag">Jump to a unit</label>
+    <div id="filter"><input type="search" id="search" placeholder="001–127, name or mount" autocomplete="off"><select id="kind" aria-label="Filter by type"><option value="">All types</option></select></div>
+    <div id="count" aria-live="polite"></div>
+    <nav id="roster" aria-label="Roster"></nav>
+    <p id="empty" class="empty" hidden>No matches. <button id="clear">Clear filters</button></p>
+  </aside>
+  <section id="content">
+    <div class="bar">
+      <div class="identity"><span id="serial"></span><div><h2 id="name" lang="zh-Hans" aria-live="polite"></h2><p id="sub"></p></div></div>
+      <div class="buttons"><button id="prev" aria-label="Previous unit">← Prev</button><button id="next" aria-label="Next unit">Next →</button></div>
+    </div>
+    <p id="note">The same actor and equipment appear in all views. The game draws the sprite layers and base at twice their field scale for the daylight detail. Health bars stay behind on the original tiles.</p>
+    <div class="figuretop">
+      <h3>Client captures</h3>
+      <div class="buttons" aria-label="Display size">
+        <button id="native" aria-pressed="true">Actual pixels</button>
+        <button id="fit" aria-pressed="false">Fit to panel</button>
+      </div>
+    </div>
+    <div id="viewScroll">
+      <div id="views">
+        <div id="smallViews">
+          <figure><figcaption><b>Field · 1×</b> Day</figcaption><a id="dayCrop" target="_blank" rel="noopener"><img id="day" alt=""></a></figure>
+          <figure><figcaption><b>Field · 1×</b> Night light</figcaption><a id="nightCrop" target="_blank" rel="noopener"><img id="night" alt=""></a></figure>
+        </div>
+        <figure id="detail"><figcaption><b>Engine · 2×</b> Day · separate render</figcaption><a id="doubleCrop" target="_blank" rel="noopener"><img id="double" alt=""></a></figure>
+      </div>
+    </div>
+    <nav class="sources" aria-label="Full client images">
+      <a id="fieldFrame" target="_blank" rel="noopener">Full field ↗</a>
+      <a id="nightFrame" target="_blank" rel="noopener">Full night lighting ↗</a>
+      <a id="doubleFrame" target="_blank" rel="noopener">Full 2× frame ↗</a>
+      <a id="sheet" target="_blank" rel="noopener">2× contact sheet ↗</a>
+    </nav>
+    <div id="scene">
+      <div class="bar"><h3>Adjacent tiles</h3><a id="lineFrame" target="_blank" rel="noopener">Full lineup ↗</a></div>
+      <nav id="pick" aria-label="Units in this lineup"></nav>
+      <div id="strip"><a id="lineCrop" target="_blank" rel="noopener"><img id="line" alt=""></a></div>
+    </div>
+    <details>
+      <summary>Equipment and capture information</summary>
+      <dl id="stats"></dl>
+      <p class="note">The labels below the pictures link to untouched 1920 × 1080 frames. Night lighting changes ambient colour and saturation in the same battle, with night penalties off. The lineup uses occupied neighbouring tiles.</p>
+      <nav class="sources"><a id="report" target="_blank" rel="noopener">Run report ↗</a><a id="manifest" target="_blank" rel="noopener">Frame hashes ↗</a></nav>
+    </details>
+  </section>
+</main>
+<footer><span><kbd>←</kbd> <kbd>→</kbd> Browse &nbsp; <kbd>/</kbd> Search &nbsp; <kbd>Esc</kbd> Clear</span><span id="totals"></span></footer>
+<script>
+(()=>{
+'use strict';
+const book=/*EVIDENCE*/null;
+const $=id=>document.getElementById(id);
+const make=(tag,text,cls)=>{const e=document.createElement(tag);e.textContent=text;if(cls)e.className=cls;return e;};
+const all=book.jobs.flatMap(j=>j.units.map(u=>({...u,job:j})));
+const byId=new Map(all.map(u=>[u.id,u]));
+let current,rows=all,actual=true;
+for(const c of new Set(all.map(u=>u.label)))$('kind').add(new Option(c,c));
+$('totals').textContent=all.length+' appearances · '+book.frames+' source frames · '+book.jobs.length+' lineups';
+if(book.preview){
+  $('note').textContent='Layout check using the earlier 1× archive. Only field views are available in this preview.';
+  $('detail').hidden=$('doubleFrame').hidden=$('sheet').hidden=true;
+  $('views').classList.add('preview');
+  $('parent').href='index.html';
+}
+function setSize(value){
+  actual=value;
+  const ratio=window.devicePixelRatio||1;
+  document.documentElement.style.setProperty('--unit',(book.preview?230:208)/ratio+'px');
+  document.documentElement.style.setProperty('--double',416/ratio+'px');
+  $('views').classList.toggle('fit',!actual);
+  $('native').setAttribute('aria-pressed',String(actual));
+  $('fit').setAttribute('aria-pressed',String(!actual));
+  if(current){
+    const line=$('line'),strip=$('strip');
+    line.style.width=actual?current.job.lineWidth/ratio+'px':'100%';
+    strip.scrollLeft=actual?Math.max(0,current.center/ratio-strip.clientWidth/2):0;
+    $('viewScroll').scrollLeft=0;
+  }
+}
+$('native').onclick=()=>setSize(true);
+$('fit').onclick=()=>setSize(false);
+$('line').onload=()=>setSize(actual);
+window.addEventListener('resize',()=>setSize(actual));
+function showPicture(id,file,alt){
+  $(id).alt=alt;$(id).src=file;$(id+'Crop').href=file;
+}
+function markActive(){
+  for(const button of $('roster').children){
+    const active=button.dataset.id===current?.id;
+    button.setAttribute('aria-current',String(active));
+    if(active){
+      const outer=$('roster').getBoundingClientRect(),inner=button.getBoundingClientRect();
+      if(inner.top<outer.top||inner.bottom>outer.bottom)$('roster').scrollTop+=inner.top-outer.top-5;
+    }
+  }
+  $('prev').disabled=$('next').disabled=rows.length<2;
+}
+function filter(){
+  const q=$('search').value.trim().toLowerCase(),type=$('kind').value;
+  rows=all.filter(u=>(!type||u.label===type)&&(!q||[u.id,u.name,u.key,u.label,u.mount,u.mountName,u.category].join(' ').toLowerCase().includes(q)));
+  $('roster').replaceChildren();
+  for(const u of rows){
+    const b=make('button','');b.dataset.id=u.id;
+    b.append(make('span',u.id,'id'),make('span',u.name.split(' · ')[0]),make('span',u.mountName||u.label,'desc'));
+    b.onclick=()=>select(u);$('roster').append(b);
+  }
+  $('count').textContent=rows.length+' of '+all.length+' entries';
+  $('empty').hidden=rows.length>0;markActive();
+}
+function clear(){
+  $('kind').value=$('search').value='';filter();
+}
+$('clear').onclick=clear;
+$('search').oninput=filter;
+$('kind').onchange=()=>{filter();if(rows.length&&!rows.includes(current))select(rows[0]);};
+$('search').onkeydown=e=>{
+  if(e.key==='Enter'&&rows.length){
+    const request=$('search').value.trim().padStart(3,'0');
+    select(rows.find(u=>u.id===request)||rows[0]);$('search').blur();
+  }
+};
+function select(u){
+  if(!u)return;
+  if(!rows.includes(u))clear();
+  current=u;markActive();
+  const j=u.job;
+  if(location.hash!=='#'+u.id)history.replaceState(null,'','#'+u.id);
+  $('serial').textContent=u.id;$('name').textContent=u.name+(u.mountName?' / '+u.mountName:'');
+  $('sub').textContent=u.label+' · '+(u.air?'Airborne':'Grounded')+' · '+j.group+' / '+j.id;
+  showPicture('day',u.day,u.id+' '+u.name+' · field');
+  showPicture('night',u.night,u.id+' '+u.name+' · night lighting');
+  if(!book.preview){
+    showPicture('double',u.double,u.id+' '+u.name+' · 2× engine render');
+    $('doubleFrame').href='frames/'+u.full;$('sheet').href=j.board;
+  }
+  showPicture('line',j.line,'Adjacent lineup '+j.id);
+  $('lineFrame').href='frames/'+j.adjacent;
+  $('fieldFrame').href='frames/'+j.normal;$('nightFrame').href='frames/'+j.night;
+  $('report').href='reports/'+j.report;$('manifest').href='reports/'+j.manifest;
+  $('pick').replaceChildren();
+  for(const member of j.units){
+    const button=make('button',member.id);button.title=member.name;
+    button.setAttribute('aria-pressed',String(member.id===u.id));button.onclick=()=>select(byId.get(member.id));
+    $('pick').append(button);
+  }
+  const attrs={Actor:u.actor,'Unit key':u.key,'Body scale':u.scale,'Visible layers':u.layers,
+    'Main hand':u.gear.Mainhand,'Off hand':u.gear.Offhand,Helmet:u.gear.Head,Armour:u.gear.Body,Barding:u.gear.Barding};
+  $('stats').replaceChildren();
+  for(const [k,v] of Object.entries(attrs))$('stats').append(make('dt',k),make('dd',v||'—'));
+  setSize(actual);
+}
+function step(dir){
+  if(!rows.length)return;
+  const i=rows.indexOf(current);
+  select(rows[i<0?0:(i+dir+rows.length)%rows.length]);
+}
+$('next').onclick=()=>step(1);$('prev').onclick=()=>step(-1);
+window.addEventListener('keydown',e=>{
+  if(e.ctrlKey||e.altKey||e.metaKey)return;
+  if(e.key==='Escape'){clear();$('search').blur();return;}
+  if(['INPUT','SELECT'].includes(e.target.tagName))return;
+  if(e.key==='/'){e.preventDefault();$('search').focus();$('search').select();}
+  if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();step(e.key==='ArrowRight'?1:-1);}
+});
+function openHash(){select(byId.get(location.hash.slice(1).padStart(3,'0'))||all[0]);}
+window.addEventListener('hashchange',openHash);
+filter();openHash();
+})();
+</script>
+</body>
+</html>
