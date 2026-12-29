@@ -244,6 +244,33 @@ def run():
         for group in args.groups:
             name = group
             path = Path(__file__).with_name(name + ".nut")
+            if group in {"g178c","g178l","g178s"}:
+                source = path.with_name("g178.nut").read_text(encoding="utf8")
+                changes = {
+                    'local seeds=["CAVTESTG15","VFRONT1008","VFRONT1025"];': 'local seeds=["CAVTESTG15"];',
+                    "local horizon=21;": "local horizon=202;",
+                    "day%4==1 || first || day==horizon": "first || day!=lastDay && (day%5==1 || day==horizon)",
+                    'measure("s"+targetSpeed,': 'measure((day<=100?"d01_s":"d101_s")+targetSpeed,',
+                    "if (day==12)": "if (day==12 || day==125 || day==175)",
+                    'c.eq(perf.len(),2,"both speeds");': 'c.eq(perf.len(),4,"both speeds before and after day 100");',
+                }
+                if group == "g178s":
+                    changes = {}
+                elif group == "g178c":
+                    changes = {key: value for key, value in changes.items() if key.startswith("local seeds=")}
+                part = path.with_name("world_census.nut").read_text(encoding="utf8")
+                marker = "            local function survey(day)"
+                assert source.count(marker) == 1
+                source = source.replace(marker, "\n".join("            "+s if s else "" for s in part.splitlines()) + "\n" + marker)
+                marker = '                if (first) {c.eq(bosses'
+                assert source.count(marker) == 1
+                source = source.replace(marker, "                if (day!=lastDay && (day==21 || day==101 || day==151 || day==202)) census(day,all);\n"+marker)
+                for old, new in changes.items():
+                    assert source.count(old) == 1, old
+                    source = source.replace(old, new)
+                path = output / "generated" / path.name
+                path.parent.mkdir(exist_ok=True)
+                path.write_text(source.replace("g178", name), encoding="utf8")
             if group in {"g172f", "g172n"}:
                 source = path.with_name("g172.nut").read_text(encoding="utf8")
                 scene = "forest" if group == "g172f" else "night"
