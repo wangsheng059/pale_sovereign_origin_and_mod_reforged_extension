@@ -390,7 +390,9 @@ M.split <- function( _in )
     }
     local pool = projectile == null ? this.floor(rawHP * _in.Share * 0.01)
         : ::Math.max(this.floor(rawHP * _in.Share * 0.01 * 1.25), this.floor(projectile * _in.Share * 0.01 * 0.75));
-    out.MountDamage = this.floor(::Math.min(_in.Durability, pool) * mult * lossMult);
+    // Apply damage multipliers before capping final DurabilityLoss at remaining Durability,
+    // so mounts with lossMult < 1.0 (e.g. skeletal piercing resist or tough traits) cannot stall immortal at low HP.
+    out.MountDamage = this.floor(pool * mult * lossMult);
 
     local direct = ::Math.minf(1.0, ::Math.maxf(0.0, _in.Direct));
     if (_in.Kind == "slay")

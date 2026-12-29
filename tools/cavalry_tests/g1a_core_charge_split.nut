@@ -1794,6 +1794,13 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             c.eq(losses[2], 20, "slay strike 3 DurLoss=20");
             c.eq(dRem, 17, "after 3 slay strikes Dur remaining=17");
             c.eq(aRem, 0, "after 3 slay strikes Saddle remaining=0");
+
+            // Low-durability overkill with lossMult < 1.0 (e.g. skeletal piercing resist or tough traits) must still kill the mount.
+            local low5 = M.split({ HP = 1200, Wear = 0, Share = 30.0, Durability = 5, Saddle = 0, Direct = 1.0, Kind = "normal", LossMult = 0.85 });
+            c.eq(low5.DurabilityLoss, 5, "Dur=5 overkill with LossMult=0.85 kills mount");
+            local low1 = M.split({ HP = 100, Wear = 0, Share = 35.0, Durability = 1, Saddle = 0, Direct = 1.0, Kind = "normal", LossMult = 0.50 });
+            c.eq(low1.DurabilityLoss, 1, "Dur=1 hit with LossMult=0.50 kills mount instead of stalling at 0");
+            c.eq(low1.Share, 1, "rider still receives at most remaining mount durability as mitigation share");
         });
         _next();
     };
