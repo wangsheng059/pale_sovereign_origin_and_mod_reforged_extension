@@ -204,7 +204,8 @@ async function main() {
   fs.writeFileSync(path.join(__dirname, "layers.json"), JSON.stringify(audit, null, 2) + "\n");
   console.log("Readback OK", proof.sprite_count, proof.atlas_wh);
 }
-main().catch((e) => {
+module.exports = { getMask, sourceAt };
+if (require.main === module) main().catch((e) => {
   console.error(e);
   process.exitCode = 1;
 });

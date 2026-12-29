@@ -1,0 +1,62 @@
+{
+  "tool": "OpenAI ImageGen, transparent PNG",
+  "purpose": "J layer registration, off and bare hand occlusion plates, and independent rider-free variants of three mounts.",
+  "items": [
+    {
+      "file": "seat1.png",
+      "id": 1,
+      "source": "masters_edges/knight.png",
+      "generated": "exec-bb07db1c-232c-411a-8e44-1fcda9853243.png",
+      "prompt": "Precisely edit the attached existing transparent game sprite into a clean underlayer for on-screen equipment changes. Isolate ONLY the knight's armoured horse, including the same plate barding, chamfron, bridle, red quilted curved bottom, buckles and neck. Remove the knight entirely including red castle helmet, mail, mantle, shield, hammer and shoulder pauldrons. The space above the animal's back to the left of the ears must be TRANSPARENT and empty. Reveal a low empty dark-brown saddle with a dip at the centre of the horse's back and thin leather edge just above the red quilted caparison at mid-left. Preserve the same right-facing head, ears, neck tilt, head and mane position at right and EXACT same base width. Painted as an oval bust ending along the same lower ellipse. No full body, no legs, no rider, no human, no weapons. Keep the original image's identical scale, orientation, three-quarter viewing angle, unaltered colors, compact tactical anatomy, original centering, materials, directional light and all untouched pixels as close to original as possible. Do not restyle. No additions and no redesign. Keep the full lower silhouette at its exact width and height, with a concave empty seat to put another character into. Preserve alpha. Export one isolated transparent PNG, original canvas aspect and margins, no background, floor, shadow, pedestal, lettering or border."
+    },
+    {
+      "file": "bare1.png",
+      "id": 1,
+      "source": "masters_edges/knight.png",
+      "generated": "exec-8faddd41-6b5a-4ea7-bf63-b4137ccedf54.png",
+      "prompt": "Precisely edit the attached existing transparent game sprite into a clean underlayer for on-screen equipment changes. Erase just the complete floating hammer including the hammer head, leather grip and pommel, AND the full red and blue kite shield. Continue the worn red surcoat of the knight, the existing partially hidden horse armor and belts naturally under the two removed items. Preserve castle helm, visor, mail, horse head, shoulder armor and every single other shape. There must be no shield, weapon, handle or shadow of those two objects. Keep the original image's identical scale, orientation, three-quarter viewing angle, unaltered colors, compact tactical anatomy, original centering, materials, directional light and all untouched pixels as close to original as possible. Do not restyle. No additions and no redesign. Only fill where the requested object has been removed. Preserve alpha. Export one isolated transparent PNG, original canvas aspect and margins, no background, floor, shadow, pedestal, lettering or border."
+    },
+    {
+      "file": "off1.png",
+      "id": 1,
+      "source": "masters_edges/knight.png",
+      "generated": "exec-955fc97e-b510-475b-a44f-1a352030e71e.png",
+      "prompt": "Precisely edit the attached existing transparent game sprite into a clean underlayer for on-screen equipment changes. Remove ONLY the floating diagonal hammer with its entire head, haft and butt. Leave the red-blue kite shield intact in the exact location with every other part of the knight and his horse unchanged. Keep the original image's identical scale, orientation, three-quarter viewing angle, unaltered colors, compact tactical anatomy, original centering, materials, directional light and all untouched pixels as close to original as possible. Do not restyle. No additions and no redesign. Only fill where the requested object has been removed. Preserve alpha. Export one isolated transparent PNG, original canvas aspect and margins, no background, floor, shadow, pedestal, lettering or border."
+    },
+    {
+      "file": "seat3.png",
+      "id": 3,
+      "source": "masters_edges/gryphon_plumage.png",
+      "generated": "exec-bfc6d9de-0a79-4531-b454-f9d64d8f1935.png",
+      "prompt": "Precisely edit the attached existing transparent game sprite into a clean underlayer for on-screen equipment changes. Erase the entire rider: helmet, red plume, armor, red cloth, three hanging tubes, arms, sword and blue-and-red shield. Keep ONLY the unoccupied white gryphon with the exact original wings, fully spread and identical position including broader near wing at left, open beak and white crested eagle head on right, striped haunch, curled tail and saddle tack. Preserve ALL visible original feather positions, chest shape and elliptical underside. Expose the formerly hidden part of the mount. In the empty gap at top center between left wing and neck, reveal a recessed, low dark leather saddle and bordered harness, not protruding above the wing joint. Leave a transparent opening above seat for a separately rendered rider. No human in image. Keep the original image's identical scale, orientation, three-quarter viewing angle, unaltered colors, compact tactical anatomy, original centering, materials, directional light and all untouched pixels as close to original as possible. Do not restyle. No additions and no redesign. Keep the full lower silhouette at its exact width and height, with a concave empty seat to put another character into. Preserve alpha. Export one isolated transparent PNG, original canvas aspect and margins, no background, floor, shadow, pedestal, lettering or border."
+    },
+    {
+      "file": "bare3.png",
+      "id": 3,
+      "source": "masters_edges/gryphon_plumage.png",
+      "generated": "exec-6e9f2f27-ec70-42b8-b7ac-6a66dff499ec.png",
+      "prompt": "Precisely edit the attached existing transparent game sprite into a clean underlayer for on-screen equipment changes. Erase the whole floating diagonal sword, its blade guard grip pommel, AND the complete blue shield with the red castle emblem, no trace of them or their shadows. Continue the existing gold helmeted rider's dull red breast cloth, straps and cream gryphon feathers uninterrupted underneath, keep every other feature, especially crest plume, three metal tubes, beak and wings. No arm or hand or new ornament added. Keep the original image's identical scale, orientation, three-quarter viewing angle, unaltered colors, compact tactical anatomy, original centering, materials, directional light and all untouched pixels as close to original as possible. Do not restyle. No additions and no redesign. Only fill where the requested object has been removed. Preserve alpha. Export one isolated transparent PNG, original canvas aspect and margins, no background, floor, shadow, pedestal, lettering or border."
+    },
+    {
+      "file": "off3.png",
+      "id": 3,
+      "source": "masters_edges/gryphon_plumage.png",
+      "generated": "exec-3307c1d5-e7dc-4551-926a-9781ad6e52c8.png",
+      "prompt": "Precisely edit the attached existing transparent game sprite into a clean underlayer for on-screen equipment changes. Remove ONLY the complete floating diagonal sword, including its blade, guard, grip and pommel. Restore the rest of the SAME shield, with gold rim, faded blue surface and red double tower motif uninterrupted, exactly the same position. Do not remove or alter the knight, shield or gryphon. Keep the original image's identical scale, orientation, three-quarter viewing angle, unaltered colors, compact tactical anatomy, original centering, materials, directional light and all untouched pixels as close to original as possible. Do not restyle. No additions and no redesign. Only fill where the requested object has been removed. Preserve alpha. Export one isolated transparent PNG, original canvas aspect and margins, no background, floor, shadow, pedestal, lettering or border."
+    },
+    {
+      "file": "seat4.png",
+      "id": 4,
+      "source": "masters_edges/wyvern.png",
+      "generated": "exec-1b8d1c6b-094f-43f0-bf5f-5bb2acc278e3.png",
+      "prompt": "Precisely edit the attached existing transparent game sprite into a clean underlayer for on-screen equipment changes. Erase the entire orc including spear, helmet, his armor and clothing. Leave only this SAME riderless right-facing long-necked tusked brown-olive wyvern in its original pose. Keep BOTH membranous wings and identical unobscured tail curled at left, star-shaped tail club, jaw tusks, irregular scutes and every harness strap. Continue matching scales under the spear. Reveal a shallow unoccupied dark leather saddle with a small dip centered just above the wing joint on the back in the space between the left wing and the dragon's neck. The area ABOVE the empty saddle must be fully transparent, no figures. No legs. Do not change the silhouette of the creature. Keep the original image's identical scale, orientation, three-quarter viewing angle, unaltered colors, compact tactical anatomy, original centering, materials, directional light and all untouched pixels as close to original as possible. Do not restyle. No additions and no redesign. Keep the full lower silhouette at its exact width and height, with a concave empty seat to put another character into. Preserve alpha. Export one isolated transparent PNG, original canvas aspect and margins, no background, floor, shadow, pedestal, lettering or border."
+    },
+    {
+      "file": "bare4.png",
+      "id": 4,
+      "source": "masters_edges/wyvern.png",
+      "generated": "exec-a96a5435-787f-409c-afbe-9dc280869bea.png",
+      "prompt": "Precisely edit the attached existing transparent game sprite into a clean underlayer for on-screen equipment changes. Erase precisely the entire short diagonal spear, ALL wood shaft, steel point, grip, steel ferrule from the orc's chest down to the wyvern's flank. Continue the orc's existing worn metal plate and belt, and the wyvern's varied organic scales under the removed spear. The weapon and its shadow must vanish completely. No hand. Never remove the rider or the harness. Keep the original image's identical scale, orientation, three-quarter viewing angle, unaltered colors, compact tactical anatomy, original centering, materials, directional light and all untouched pixels as close to original as possible. Do not restyle. No additions and no redesign. Only fill where the requested object has been removed. Preserve alpha. Export one isolated transparent PNG, original canvas aspect and margins, no background, floor, shadow, pedestal, lettering or border."
+    }
+  ]
+}

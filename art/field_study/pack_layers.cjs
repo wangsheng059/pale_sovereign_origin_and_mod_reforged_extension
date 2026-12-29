@@ -5,8 +5,6 @@ const path = require("node:path");
 const assert = require("node:assert/strict");
 const { PNG } = require("pngjs");
 
-const sheet = "gfx/pale_study_h.png",
-  brush = "pale_study_h.brush";
 const bleed = 2,
   pad = 2 * bleed;
 
@@ -131,7 +129,7 @@ function copyLayer(atlas, s) {
   }
 }
 
-function encode(items, w, h) {
+function encode(items, w, h, sheet) {
   const head = Buffer.alloc(8 + sheet.length + 26);
   head.writeUInt32LE(0xbaadfaad);
   head.writeUInt16LE(17, 4);
@@ -173,7 +171,7 @@ function encode(items, w, h) {
 
 // Decode both written files. Check registration and the actual alpha and visible colors
 // against each input in upright order; ignore RGB only where the source is transparent.
-function verify(files, items) {
+function verify(files, items, sheet, brush) {
   const raw = fs.readFileSync(files.binary);
   const { data, width: w, height: h } = PNG.sync.read(fs.readFileSync(files.atlas));
   let pos = 0;
@@ -234,7 +232,9 @@ function verify(files, items) {
   return { brush, sheet, atlas_wh: [w, h], sprite_count: items.length, entries };
 }
 
-function pack(layers, outDir) {
+function pack(layers, outDir, stem = "pale_study_h") {
+  assert(/^[a-z0-9_]+$/.test(stem));
+  const sheet = "gfx/" + stem + ".png", brush = stem + ".brush";
   assert(
     layers.length && new Set(layers.map((s) => s.name)).size === layers.length,
     "Empty or duplicate layers",
@@ -245,9 +245,9 @@ function pack(layers, outDir) {
   for (const item of items) copyLayer(atlas, item);
   const files = { binary: path.join(outDir, "brushes", brush), atlas: path.join(outDir, sheet) };
   for (const file of Object.values(files)) fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(files.binary, encode(items, w, h));
+  fs.writeFileSync(files.binary, encode(items, w, h, sheet));
   fs.writeFileSync(files.atlas, PNG.sync.write(atlas));
-  return verify(files, items);
+  return verify(files, items, sheet, brush);
 }
 
 module.exports = { pack };
