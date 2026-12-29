@@ -2359,12 +2359,19 @@ M.PerkChances.Backgrounds[S.Chief] <- 100;
 
 M.getPerkChance <- function( _actor )
 {
-    local background = _actor.getBackground();
+    local bgID = null;
+    try
+    {
+        local background = _actor.getBackground();
+        if (background != null && !::MSU.isNull(background))
+            bgID = background.getID();
+    }
+    catch (e) { bgID = null; }
     local context = { Actor = _actor, Chance = this.PerkChances.Default };
     if (_actor.getFlags().has("PalePermanentUndead"))
         context.Chance = 15;   // 分支细表与半率补掷由 P2 监听 perk.chance 改写
-    else if (background != null && background.getID() in this.PerkChances.Backgrounds)
-        context.Chance = this.PerkChances.Backgrounds[background.getID()];
+    else if (bgID != null && bgID in this.PerkChances.Backgrounds)
+        context.Chance = this.PerkChances.Backgrounds[bgID];
     this.emit("perk.chance", context);
     return context.Chance;
 };

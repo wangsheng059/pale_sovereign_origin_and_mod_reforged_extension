@@ -112,7 +112,7 @@ S.uevtLiving <- function( _prefer = false )
         return null;
     if (_prefer)
     {
-        local others = living.filter(@(_, bro) bro.getBackground().getID() != "background.graverobber");
+        local others = living.filter(@(_, bro) bro.getBackground() == null || ::MSU.isNull(bro.getBackground()) || bro.getBackground().getID() != "background.graverobber");
         if (others.len() > 0)
             living = others;
     }
@@ -974,7 +974,8 @@ S.UndeadEvents.archer_horizon_watch <- {
                 S.uevtXP(_event, bro, 200);
                 foreach (h in S.humans())
                 {
-                    if (!S.isChief(h) && ["background.hunter", "background.poacher", "background.bowyer"].find(h.getBackground().getID()) != null)
+                    local hbg = h.getBackground();
+                    if (!S.isChief(h) && hbg != null && !::MSU.isNull(hbg) && ["background.hunter", "background.poacher", "background.bowyer"].find(hbg.getID()) != null)
                         S.uevtMood(_event, h, true, "赞叹骷髅弓手百步穿杨的箭术");
                 }
                 return "弟兄们摸进雾谷，从斥候仓皇丢弃的鞍囊里翻出一小袋银币与一捆新箭。队里几名活人射手啧啧称奇，看%archer%的眼神多了几分佩服。";

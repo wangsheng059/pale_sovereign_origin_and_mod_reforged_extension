@@ -2,7 +2,7 @@
 // Applies strictly while Pale Sovereign origin (S.isActive()) is active; other origins remain untouched.
 local S = ::PaleSovereign, mod = S.Mod;
 
-// Group A (16): Full block (m.Score = 0) in Pale Sovereign origin.
+// Group A (20): Full block (m.Score = 0) in Pale Sovereign origin.
 S.BlockedVanillaEvents <- [
     // Holy / crusade / piety clashes (7)
     "scripts/events/events/crisis/undead_crusader_event",
@@ -16,10 +16,14 @@ S.BlockedVanillaEvents <- [
     "scripts/events/events/dlc2/hate_undead_event",
     "scripts/events/events/dlc2/fear_undead_event",
     "scripts/events/events/dlc2/lose_fear_undead_event",
-    // Undead crisis / rival cult / burial clashes (4)
+    // Undead crisis / rival cult / Davkul conversion / burial clashes (8)
     "scripts/events/events/crisis/undead_zombie_in_granary_event",
     "scripts/events/events/dlc4/crisis/undead_boy_who_cried_event",
     "scripts/events/events/cultist_finale_event",
+    "scripts/events/events/cultist_vs_uneducated_event",
+    "scripts/events/events/cultist_vs_old_gods_event",
+    "scripts/events/events/dlc4/cultist_origin_vs_uneducated_event",
+    "scripts/events/events/dlc4/cultist_origin_vs_old_gods_event",
     "scripts/events/events/warriors_death_event",
     // Undignified sellsword tone clashes (2)
     "scripts/events/events/dlc2/brawl_event",

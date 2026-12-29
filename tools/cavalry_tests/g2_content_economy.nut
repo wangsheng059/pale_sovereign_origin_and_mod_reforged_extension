@@ -322,7 +322,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         c.eq(M.undeadMountHalfUnits(M.Mounts.bone_dragon), 4, "T5 bone dragon corpse half-units == 4");
         c.eq(M.Mounts.bone_dragon.TraitText.filter(@(_, line) line.find("每天消耗 2 点防腐尸骸") != null).len(), 1, "bone dragon trait text shows 2 corpses a day once");
         // Event filter & sacrifice pit passive constants + live execution sanity.
-        c.eq(S.BlockedVanillaEvents.len(), 16, "16 Group A blocked vanilla events registered");
+        c.eq(S.BlockedVanillaEvents.len(), 20, "20 Group A blocked vanilla events registered");
         c.eq(S.LivingOnlyVanillaEvents.len(), 13, "13 Group B1 living-only vanilla events registered");
         c.eq(S.FoodMoraleVanillaEvents.len(), 3, "3 Group B2 food-morale vanilla events registered");
         if ("SacrificePitDailyCorpse" in S)
@@ -336,11 +336,15 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             c.eq(seenDuringFilter.find(udProbe), null, "permanent undead absent inside withLivingRoster");
             c.eq(::World.getPlayerRoster().getAll().len(), rosterBefore + 1, "getPlayerRoster().getAll() fully restored after withLivingRoster");
 
-            // Group A live check: blocked event forces Score = 0 in Pale Sovereign.
+            // Group A live check: blocked events (including Davkul conversion) force Score = 0 in Pale Sovereign.
             local evA = ::new("scripts/events/events/dlc2/brawl_event");
             evA.m.Score = 500;
             evA.onUpdateScore();
             c.eq(evA.m.Score, 0, "Group A brawl_event onUpdateScore forced to 0 in Pale Sovereign");
+            local evConv = ::new("scripts/events/events/cultist_vs_uneducated_event");
+            evConv.m.Score = 500;
+            evConv.onUpdateScore();
+            c.eq(evConv.m.Score, 0, "Group A cultist_vs_uneducated_event onUpdateScore forced to 0 in Pale Sovereign");
 
             // Group B1 screen.start + dynamic option.getResult wrapper live check.
             local mockEv = {

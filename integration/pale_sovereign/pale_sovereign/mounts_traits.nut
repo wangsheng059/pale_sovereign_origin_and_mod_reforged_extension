@@ -469,7 +469,7 @@ T.hasHandler <- function()
     {
         if (b==null || !b.isAlive() || b.getFlags().has("undead") || b.getFlags().has("PaleSoulbound")) continue;
         local bg=b.getBackground();
-        if (bg!=null && ids.find(bg.getID())!=null) return true;
+        if (bg!=null && !::MSU.isNull(bg) && ids.find(bg.getID())!=null) return true;
     }
     return false;
 };

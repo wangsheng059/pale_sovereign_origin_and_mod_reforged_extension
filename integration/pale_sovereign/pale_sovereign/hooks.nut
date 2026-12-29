@@ -45,7 +45,10 @@ S.ensureUndeadInjurySupport <- function( _actor )
         return;
     local bg = null;
     try { bg = _actor.getBackground(); } catch (e) { bg = null; }
-    if (!this.isUndead(_actor) && (bg == null || !::isKindOf(bg, "pale_undead_background")))
+    local isPaleBg = false;
+    if (bg != null && !::MSU.isNull(bg))
+        try { isPaleBg = ::isKindOf(bg, "pale_undead_background"); } catch (eKind) { isPaleBg = false; }
+    if (!this.isUndead(_actor) && !isPaleBg)
         return;
     // Unrooted Ghosts are ethereal and strictly immune to temporary injuries.
     if (this.isGhost(_actor))
@@ -596,6 +599,8 @@ mod.hook("scripts/states/world_state", function(q)
         local args = [this];
         args.extend(vargv);
         local ret = __original.acall(args);
+        if ("repairMissingBackgrounds" in S)
+            S.repairMissingBackgrounds();
         S.applyPartyLook();
         if (S.isActive())
         {
@@ -1358,11 +1363,79 @@ S.isUndeadBrother <- function( _bro )
     try
     {
         local bg = _bro.getBackground();
-        if (bg != null && ::isKindOf(bg, "pale_undead_background"))
+        if (bg != null && !::MSU.isNull(bg) && ::isKindOf(bg, "pale_undead_background"))
             return true;
     }
     catch (e) {}
     return false;
+};
+
+// Save-load self-heal: recover brothers whose m.Background became null or a dangling WeakTableRef
+// (e.g. from an interrupted background-swap event such as cultist_vs_uneducated_event).
+S.repairMissingBackgrounds <- function()
+{
+    local roster = null;
+    try { roster = ::World.getPlayerRoster(); } catch (e) { roster = null; }
+    if (roster == null)
+        return 0;
+    local fixed = 0;
+    foreach (bro in roster.getAll())
+    {
+        if (bro == null || ::MSU.isNull(bro))
+            continue;
+        local hasValidBg = false;
+        try
+        {
+            local bg = bro.getBackground();
+            if (bg != null && !::MSU.isNull(bg) && !bg.isGarbage())
+            {
+                local bc = bg.getContainer();
+                if (bc != null && !::MSU.isNull(bc))
+                    hasValidBg = true;
+            }
+        }
+        catch (eBg) { hasValidBg = false; }
+        if (hasValidBg)
+            continue;
+        local skills = null;
+        try { skills = bro.getSkills(); } catch (eSk) { skills = null; }
+        if (skills == null)
+            continue;
+        // Rebind if a live background skill already exists inside m.Skills.
+        local existing = null;
+        foreach (sk in skills.m.Skills)
+        {
+            if (sk != null && !sk.isGarbage() && sk.isType(::Const.SkillType.Background))
+            {
+                existing = sk;
+                break;
+            }
+        }
+        if (existing != null)
+        {
+            bro.m.Background = existing;
+            ++fixed;
+            try { ::logWarning("[PaleSovereign] 读档自愈：已为 " + bro.getName() + " 重新关联背景 " + existing.getID()); } catch (eLog1) {}
+            continue;
+        }
+        if (this.isUndeadBrother(bro))
+            continue;
+        try
+        {
+            local fallback = ::new("scripts/skills/backgrounds/converted_cultist_background");
+            skills.add(fallback);
+            bro.m.Background = fallback;
+            fallback.buildDescription();
+            skills.update();
+            ++fixed;
+            ::logWarning("[PaleSovereign] 读档自愈：检测到 " + bro.getName() + " 背景缺失，已自动补回 converted_cultist_background");
+        }
+        catch (eFix)
+        {
+            ::logError("[PaleSovereign] 读档自愈补回背景失败: " + eFix);
+        }
+    }
+    return fixed;
 };
 
 foreach (evPath in [
@@ -1376,6 +1449,12 @@ foreach (evPath in [
     {
         q.onUpdateScore = @(__original) function()
         {
+            // Fully disable all 4 Davkul conversion events in Pale Sovereign origin.
+            if (S.isActive())
+            {
+                this.m.Score = 0;
+                return;
+            }
             local origGetRoster = ::World.getPlayerRoster;
             local origGetAll = null;
             local wrappedRoster = null;

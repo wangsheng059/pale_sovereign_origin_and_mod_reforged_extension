@@ -304,16 +304,22 @@ S.porters <- function()
 S.diceBrother <- function()
 {
     foreach (bro in this.porters())
-        if (["background.graverobber", "background.farmhand", "background.daytaler", "background.beggar"].find(bro.getBackground().getID()) != null)
+    {
+        local bg = bro.getBackground();
+        if (bg != null && !::MSU.isNull(bg) && ["background.graverobber", "background.farmhand", "background.daytaler", "background.beggar"].find(bg.getID()) != null)
             return bro;
+    }
     return null;
 };
 
 S.hasSkeleton <- function()
 {
     foreach (bro in this.undead())
-        if (this.getUndeadBackground(bro) != null && bro.getBackground().m.PaleSkeleton)
+    {
+        local bg = bro.getBackground();
+        if (this.getUndeadBackground(bro) != null && bg != null && !::MSU.isNull(bg) && bg.m.PaleSkeleton)
             return true;
+    }
     return false;
 };
 

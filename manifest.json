@@ -2414,6 +2414,7 @@
     "patches/bbforge/tactical_hotkey_toggle_gate.json",
     "patches/bbforge/console_hotkey_toggle_gate.json",
     "patches/background_bonuses/remove_gambler_levelup_dice.json",
+    "patches/background_bonuses/guard_weak_background_ref.json",
     "patches/bbfusion/fix_armor_condition_refill.json",
     "patches/bbfusion/halve_affix_chance.json",
     "patches/bbfusion/armor_reduce_and_shield_bands.json",

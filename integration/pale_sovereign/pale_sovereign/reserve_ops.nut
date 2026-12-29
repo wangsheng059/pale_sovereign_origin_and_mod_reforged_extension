@@ -44,9 +44,15 @@ S.isNecroHandler <- function( _actor )
 {
     if (_actor == null || ::MSU.isNull(_actor) || this.isUndead(_actor))
         return false;
-    local background = null;
-    try { background = _actor.getBackground(); } catch (e) { background = null; }
-    return background != null && this.NecroHandlerBackgrounds.find(background.getID()) != null;
+    local bgID = null;
+    try
+    {
+        local background = _actor.getBackground();
+        if (background != null && !::MSU.isNull(background))
+            bgID = background.getID();
+    }
+    catch (e) { bgID = null; }
+    return bgID != null && this.NecroHandlerBackgrounds.find(bgID) != null;
 };
 
 S.Mod.hook("scripts/skills/actives/pale_corpse_shot", function(q)

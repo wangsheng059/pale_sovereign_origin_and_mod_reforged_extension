@@ -1763,16 +1763,71 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                         c.eq(pot.canBecomeCultist(farmhand), true, "ph_cultist_potion_00 still accepts living farmhand");
                     }
 
-                    // With a living farmhand present alongside undead/soulbound at night, cultist_vs_uneducated_event fires and picks ONLY the living farmhand.
-                    local evLive = ::new("scripts/events/events/cultist_vs_uneducated_event");
-                    evLive.m.Score = 0;
-                    evLive.onUpdateScore();
-                    c.ok(evLive.m.Score > 0, "cultist_vs_uneducated_event still scores > 0 at night for living farmhand (score=" + evLive.m.Score + ")");
-                    local pickedUndead = false;
-                    foreach (k, v in evLive.m)
-                        if (v != null && (typeof v == "table" || v instanceof ::WeakTableRef) && S.isUndeadBrother(v))
-                            pickedUndead = true;
-                    c.eq(pickedUndead, false, "cultist_vs_uneducated_event never picks undead/soulbound");
+                    // In Pale Sovereign origin, all 4 Davkul conversion events are fully disabled (Score == 0) even with living farmhand + cultists at night.
+                    foreach (evPath in [
+                        "scripts/events/events/cultist_vs_uneducated_event",
+                        "scripts/events/events/cultist_vs_old_gods_event",
+                        "scripts/events/events/dlc4/cultist_origin_vs_uneducated_event",
+                        "scripts/events/events/dlc4/cultist_origin_vs_old_gods_event"
+                    ])
+                    {
+                        local evPS = ::new(evPath);
+                        evPS.m.Score = 500;
+                        evPS.onUpdateScore();
+                        c.eq(evPS.m.Score, 0, evPath + " fully disabled in Pale Sovereign even with living farmhand");
+                    }
+
+                    // In non-Pale origins, cultist_vs_uneducated_event still scores > 0 for a living farmhand and never picks undead/soulbound.
+                    local origIsActive = S.isActive;
+                    S.isActive = function() { return false; };
+                    local evLiveErr = null;
+                    try
+                    {
+                        local evLive = ::new("scripts/events/events/cultist_vs_uneducated_event");
+                        evLive.m.Score = 0;
+                        evLive.onUpdateScore();
+                        c.ok(evLive.m.Score > 0, "non-Pale cultist_vs_uneducated_event still scores > 0 at night for living farmhand (score=" + evLive.m.Score + ")");
+                        local pickedUndead = false;
+                        foreach (k, v in evLive.m)
+                            if (v != null && (typeof v == "table" || v instanceof ::WeakTableRef) && S.isUndeadBrother(v))
+                                pickedUndead = true;
+                        c.eq(pickedUndead, false, "non-Pale cultist_vs_uneducated_event never picks undead/soulbound");
+                    }
+                    catch (eNonPale) { evLiveErr = eNonPale; }
+                    S.isActive = origIsActive;
+                    if (evLiveErr != null)
+                        throw evLiveErr;
+
+                    // Regression for Downloads/log.html crash: removing background on a living brother holding pale_corpse_shot
+                    // after save/load (m.Background is a WeakTableRef) leaves a dangling WeakTableRef during skill_container.update()
+                    // and roster UI conversion; neither may throw, and S.repairMissingBackgrounds() must restore both dangling
+                    // WeakTableRef and stale garbage background references cleanly.
+                    farmhand.getSkills().add(::new("scripts/skills/actives/pale_corpse_shot"));
+                    farmhand.m.Background = ::WeakTableRef(farmhand.getBackground());
+                    local bgSwapErr = null;
+                    try
+                    {
+                        farmhand.getSkills().removeByID("background.farmhand");
+                        c.eq(::MSU.isNull(farmhand.getBackground()), true, "post-load WeakTableRef background is dangling after removeByID");
+                        c.eq(S.isNecroHandler(farmhand), false, "S.isNecroHandler safe on dangling WeakTableRef background");
+                        // Updating another brother's skills triggers mod_backgroundBonuses_reforged roster scan.
+                        S.chief().getSkills().update();
+                        local uiBeforeHeal = ::UIDataHelper.convertEntityToUIData(farmhand, null);
+                        c.ok(uiBeforeHeal != null, "convertEntityToUIData survives dangling WeakTableRef background");
+                        local healed = S.repairMissingBackgrounds();
+                        c.ok(healed >= 1, "S.repairMissingBackgrounds heals dangling WeakTableRef background (healed=" + healed + ")");
+                        local newBg = farmhand.getBackground();
+                        c.ok(newBg != null && !::MSU.isNull(newBg) && newBg.getID() == "background.converted_cultist", "repaired background is converted_cultist");
+                        local uiAfterHeal = ::UIDataHelper.convertEntityToUIData(farmhand, null);
+                        c.ok(uiAfterHeal != null, "convertEntityToUIData succeeds after repair");
+                        // Also verify stale strong reference to a removed (garbage) background heals cleanly.
+                        farmhand.getSkills().removeByID("background.converted_cultist");
+                        local healed2 = S.repairMissingBackgrounds();
+                        c.ok(healed2 >= 1, "S.repairMissingBackgrounds also heals stale garbage background ref (healed2=" + healed2 + ")");
+                    }
+                    catch (eBgSwap) { bgSwapErr = eBgSwap; }
+                    if (bgSwapErr != null)
+                        throw bgSwapErr;
                 }
                 catch (e65) { err = e65; }
 

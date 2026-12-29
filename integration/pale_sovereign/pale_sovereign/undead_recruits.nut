@@ -1619,7 +1619,7 @@ S.recruitCandidateTierSkillText <- function( _bro )
     if (!("TierBranches" in this) || !("TierTalents" in this))
         return "";
     local bg = _bro.getBackground();
-    if (bg == null || !("PaleBranch" in bg.m) || !(bg.m.PaleBranch in this.TierBranches))
+    if (bg == null || ::MSU.isNull(bg) || !("PaleBranch" in bg.m) || !(bg.m.PaleBranch in this.TierBranches))
         return "";
     local parts = [];
     foreach (skKey in this.TierBranches[bg.m.PaleBranch].Skills)
