@@ -56,7 +56,7 @@ mod.queue([">mod_msu",">mod_reforged",">mod_pale_sovereign",">mod_conquest",">mo
                         c.ok(a.isAlive() && a.isPlacedOnMap(),"live "+key);
                         local t=a.getTile(),s=M.getState(a),riding=s!=null && s.Riding && s.Record!=null;
                         c.eq(riding,u.Riding,"riding "+key);
-                        local state=F.getState(a),air=F.isAirborne(a),phase=a.getFlags().has("pale_flamewing_phase2");
+                        local air=F.isAirborne(a),phase=a.getFlags().has("pale_flamewing_phase2");
                         local body="",injury="",front="",head="",count=0;
                         foreach (id in ids)
                         {
@@ -151,21 +151,22 @@ mod.queue([">mod_msu",">mod_reforged",">mod_pale_sovereign",">mod_conquest",">mo
                             T.lightArena();
                             cam.setPos(focus.Pos);
                             ::Tooltip.hide();
-                            ::Time.scheduleEvent(::TimeUnit.Real,1590,function(_)
+                            ::Time.scheduleEvent(::TimeUnit.Real,n==0?1600:850,function(_)
                             {
                                 try
                                 {
                                     foreach(u in actors)inspect(u,page);
                                     ::Tooltip.hide();
                                     T.logPair("screen_capture",{page=page});
-                                    ::Time.scheduleEvent(::TimeUnit.Real,4900,step,n+1);
+                                    ::Time.scheduleEvent(::TimeUnit.Real,1650,step,n+1);
                                 }
                                 catch(e){abort(e)}
                             },null);
                         }
                         catch(e){abort(e)}
                     };
-                    ::Time.scheduleEvent(::TimeUnit.Real,1450,step,0);
+                    // Keep the native entry pose until the capture backend has the first tactical frame.
+                    ::Time.scheduleEvent(::TimeUnit.Real,11500,step,0);
                 }
                 catch(e){abort(e)}
             });
