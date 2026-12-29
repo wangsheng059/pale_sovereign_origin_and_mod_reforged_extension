@@ -163,6 +163,19 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                         if (r.kind=="rider") a.attachFlightMountIfNeeded();
                         ::Tactical.Entities.setupEntity(a,spec);
                     }
+                    // Reproduce the two-handed silhouettes that previously covered the pegasus' eyes.
+                    if (compareLight && (r.role=="pale_crusader_paladin_exemplar" || r.role=="pale_crusader_oathbringer"))
+                    {
+                        local bag=a.getItems(), hammer=r.role=="pale_crusader_paladin_exemplar";
+                        foreach(slot in [::Const.ItemSlot.Mainhand,::Const.ItemSlot.Offhand])
+                        {
+                            local current=bag.getItemAtSlot(slot);
+                            if (current!=null) bag.unequip(current);
+                        }
+                        local item=::new("scripts/items/weapons/pale_crusader_"+(hammer?"great_hammer":"greatsword"));
+                        bag.equip(item);
+                        requireOK(bag.getItemAtSlot(::Const.ItemSlot.Mainhand)!=null,"two handed pose "+r.key);
+                    }
                     a.getSkills().update();
                     a.getSkills().onCombatStarted();
                     local autoAir=F.isAirborne(a);

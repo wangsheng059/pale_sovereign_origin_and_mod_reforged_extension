@@ -46,8 +46,10 @@ A.anchorHand <- function(a,v,id)
     if (id=="shield_icon")
     {
         local raised=MV.getShieldPose(a);
-        v.ShieldDelta={X=cur.X-saved.X-raised.X,Y=cur.Y-saved.Y-raised.Y};
-        v.ShieldMotion=null;
+        // The authored hand position is the resting anchor. The engine adds
+        // RaiseShieldOffset on animation completion, including the mounted marshal.
+        v.ShieldDelta={X=cur.X-saved.X,Y=cur.Y-saved.Y};
+        a.setSpriteOffset(id,::createVec(cur.X+raised.X,cur.Y+raised.Y));
     }
     else v.ArmsDelta={X=cur.X-saved.X,Y=cur.Y-saved.Y};
 };
@@ -171,6 +173,11 @@ A.apply <- function(a,key)
                     if(mid=="knight_warhorse") y-=7;
                 }
                 if(t.Name=="icon_pc_dawnstar_sword"){x-=3;y-=24;}
+                if(t.Name=="icon_pc_great_hammer"){x-=14;y-=23;}
+                if(t.Name=="icon_pc_greatsword"){x-=7;y-=22;}
+                if(t.Name=="icon_pc_sword" || t.Name=="icon_rf_draugr_sword_01"){x-=6;y-=10;}
+                if(t.Name=="icon_qatal_dagger" || t.Name.find("icon_dagger")==0){x-=9;y-=7;}
+                if(t.Name=="icon_pale_nether_lance")y-=7;
                 if(t.Name=="icon_pale_fh_bat_staff"){x-=7;y-=15;}
                 if(t.Name=="icon_gatssword_01"){x+=9;y-=21;}
                 if(t.Name=="icon_pale_fh_gilded_scimitar"){x-=12;y-=8;}
