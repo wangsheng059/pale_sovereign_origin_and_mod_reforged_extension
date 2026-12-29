@@ -157,6 +157,7 @@ A.apply <- function(a,key)
         foreach(t in rig.Arms)
         {
             local shield=t.ID=="shield_icon";
+            local gripScale=t.K*k;
             local bow=t.Name.find("bow")!=null || t.Name.find("sling")!=null;
             local pole=t.Name.find("lance")!=null || t.Name.find("halberd")!=null ||
                 t.Name.find("pike")!=null || t.Name.find("staff")!=null || t.Name.find("spear")!=null;
@@ -190,7 +191,13 @@ A.apply <- function(a,key)
                     else {x-=7;y-=15;}
                 }
                 // The wide blades extend toward the left neighbour. Keep the tip under its eyes.
-                if(t.Name=="icon_gatssword_01" || t.Name=="icon_gatssword_02"){x+=12;y-=36;}
+                if(t.Name=="icon_gatssword_01" || t.Name=="icon_gatssword_02")
+                {
+                    // The alternate blade pokes past the previous tile's eye even at
+                    // the lowered grip. Contract only these two blades about the hand.
+                    x+=12;y-=36;
+                    gripScale*=0.86;
+                }
                 if(mid=="ash_vulture" && bow){x-=2;y-=6;}
                 if(t.Name=="icon_pale_fh_gilded_scimitar"){x-=22;y-=2;}
                 if(t.Name=="icon_pale_fh_sun_bow"){x-=9;y-=8;}
@@ -198,7 +205,7 @@ A.apply <- function(a,key)
             }
             if(ground && shield)x-=6;
             // Preserve the right-hand native icon. Only the facing is mirrored.
-            this.put(a,t.ID,t.Name,flip,x*k,y*k,t.K*k);
+            this.put(a,t.ID,t.Name,flip,x*k,y*k,gripScale);
             this.anchorHand(a,v,t.ID);
         }
     }
