@@ -1,4 +1,4 @@
-// Cavalry Test Group G14: Consolidated Phase P3 + P4-1..P4-4 Flight Content, Mechanics, Art, Audio, UI & Balance Suite (§8.2 P3/P4 & §7.7.5).
+// Cavalry Test Group G14: Consolidated Phase P3 + P4-1..P4-4 Flight Content, Mechanics, Art, Audio and UI Suite (§8.2 P3/P4 & §7.7.5).
 //   #122: P3+ default-on PaleFlight_Enabled, runtime disable toggle & save/load roundtrip, 6 flying families,
 //         26 flying mounts (15 living + 11 undead SkeletalPiercingResist, sanctum_gryphon +10 MountFatBonus,
 //         nether_bone_wyvern 108/128, 13 LivingToUndead pairs), 12 wing bardings + pegasus horse-barding fits,

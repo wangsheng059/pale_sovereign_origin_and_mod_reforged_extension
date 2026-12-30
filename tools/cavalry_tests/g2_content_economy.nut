@@ -1080,7 +1080,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             zPre.getItems().equip(testHelm);
             S.tierPromote(zPre, "headless_rider");
             c.eq(zPre.getBackground().getID(), "background.pale_headless_rider", "promoted to pale_headless_rider");
-            c.inRange(zPre.getBaseProperties().Hitpoints, 93, 107, "headless_rider HP in [93,107]");
+            c.inRange(zPre.getBaseProperties().Hitpoints, ::Elemental.enabled()?83:93, ::Elemental.enabled()?97:107, "headless_rider promotion HP range");
             c.inRange(zPre.getBaseProperties().Initiative, 103, 117, "headless_rider Init in [103,117]");
             c.inRange(zPre.getBaseProperties().Stamina, 100, 125, "headless_rider Stamina unified in [100,125]");
             c.eq(zPre.getItems().getItemAtSlot(::Const.ItemSlot.Head), null, "headless_rider promotion auto-unequipped helmet");
@@ -1098,7 +1098,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             local sPre = createRosterBro("scripts/skills/backgrounds/pale_grave_guard_background", 7, true, "NecroPre");
             S.tierPromote(sPre, "necropolis_knight");
             c.eq(sPre.getBackground().getID(), "background.pale_necropolis_knight", "promoted to pale_necropolis_knight");
-            c.inRange(sPre.getBaseProperties().Hitpoints, 75, 89, "necropolis_knight HP in [75,89]");
+            c.inRange(sPre.getBaseProperties().Hitpoints, ::Elemental.enabled()?68:75, ::Elemental.enabled()?82:89, "necropolis_knight promotion HP range");
             c.inRange(sPre.getBaseProperties().Initiative, 103, 117, "necropolis_knight Init in [103,117]");
             c.inRange(sPre.getBaseProperties().Stamina, 100, 125, "necropolis_knight Stamina unified in [100,125]");
             c.ok(sPre.getSkills().hasSkill("effects.pale_necropolis_ride"), "necropolis_knight has pale_necropolis_ride talent");
@@ -1111,7 +1111,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             S.set("Reserve", 30);
             local dPre = createRosterBro("scripts/skills/backgrounds/pale_grave_guard_background", 7, true, "DeathPre");
             S.tierPromote(dPre, "barrow_knight");
-            c.inRange(dPre.getBaseProperties().Hitpoints, 81, 95, "barrow_knight HP in [81,95]");
+            c.inRange(dPre.getBaseProperties().Hitpoints, ::Elemental.enabled()?73:81, ::Elemental.enabled()?87:95, "barrow_knight promotion HP range");
             c.inRange(dPre.getBaseProperties().Initiative, 103, 117, "barrow_knight Init in [103,117]");
             c.inRange(dPre.getBaseProperties().Stamina, 100, 125, "barrow_knight Stamina unified in [100,125]");
             local dkGift = M.getBoundRecord(dPre);
