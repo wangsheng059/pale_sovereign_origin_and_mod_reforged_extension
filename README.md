@@ -4,9 +4,11 @@
 
 A Battle Brothers GOG 1.5.2.3 mod collection built around the Pale Sovereign origin and Reforged 0.10.0. All origins support local tactical automation.
 
-**Start a new campaign with this development build.** Use GOG 1.5.2.3, Reforged 0.10.0, MSU 1.9.0 and Modern Hooks 0.7.0. Keep the matching release for older saves. Published downloads may predate this branch.
+**Start a new campaign with V6.1.** Use GOG 1.5.2.3, Reforged 0.10.0, MSU 1.9.0 and Modern Hooks 0.7.0. Keep the matching release for older saves. Published downloads may predate this branch.
 
 ## Highlights
+
+- **V6.1** adds the northern invasion, three major orc tribes alongside smaller native bands, the Black Obelisk, mammoths and eight resistance channels. Redscar warriors can dual-wield axes or cleavers with tiered training. Soul Shackles give permanent undead 20% magic resistance and protection from forced displacement. Use Bind Undead for undead companions, including Höllenhunds and three undead flyers.
 
 - **Faction intelligence** lets you track patrols, supplies and reinforcements from the world map. Inspect noble strongholds, southern city-states, the Goblin Court and the Crusader Sanctum. Scout sieges, sabotage facilities or repair them after conquest. Houses use the heraldry assigned in each campaign. Northern and southern patrols draw on available stores. Pegasus scouts ride in the field, while Pegasus knights defend the castles. The map keeps its 140×140 base and the southern expansion. Convoy deadlines account for traversable routes.
 - **Town trade and sieges** reward completed caravan deliveries with two points and peasant arrivals with one. Six points earn one prosperity level per town, at most once every ten days. Castle upgrade assaults at tiers two and three gain stronger troops after day 100. The last tier-four wave includes shield breakers and polearms.
@@ -31,7 +33,7 @@ Start `bb-launcher-gog.exe` from the game root and select the automatic combat c
 
 ### Earlier versions
 
-These notes document previous releases. Use the instructions and values above for this development build.
+These notes document previous releases. Use the instructions and values above for V6.1.
 
 - **Town recruitment**. New recruits now batch skill updates during setup and initial equipment selection. Recruitment multipliers and refresh intervals stay the same.
 - **V5.0 Formation Charges and Impact Damage**. Ground and flying riders can coordinate attacks through the existing Mounted Charge skill. Mounted and independent flyers of size 8 or greater retain their landing tile when a spearwall hits during a dive or grounded charge. They still take reaction damage. Plan B uses the same mass and stance rules.
@@ -62,8 +64,8 @@ These notes document previous releases. Use the instructions and values above fo
 Prebuilt packages and the Art Archive PDF are published in [GitHub Releases](https://github.com/wangsheng059/pale_sovereign_origin_and_mod_reforged_extension/releases) (if you find this project useful, a GitHub star is much appreciated):
 
 - **Launcher and mods.** The client list contains two launcher files and 18 mod ZIPs. Preserve the folder structure and run `bb-launcher-gog.exe` from the game root.
-- **Optional soundtrack** includes 107 tracks. Place `亡灵主宰音乐包.zip` intact in the game's `data` folder alongside the 18 V6.0 packages. It works without the older music mod. To return to your previous music, exit the game and remove the soundtrack ZIP.
-- **Art Archive PDF** includes 3,552 assets across 273 pages with a clickable table of contents and an embedded file index. Feedback details are in `亡灵主宰mod反馈地址.txt` at the root of the package.
+- **Optional soundtrack** includes 107 tracks. Place `亡灵主宰音乐包.zip` intact in the game's `data` folder alongside the 18 V6.1 packages. It works without the older music mod. To return to your previous music, exit the game and remove the soundtrack ZIP.
+- **V6.0 Art Archive PDF** includes 3,552 assets across 273 pages with a clickable table of contents and an embedded file index. Feedback details are in `亡灵主宰mod反馈地址.txt` at the root of the package.
 - **AI Technical Reports (PDF)**: Earlier technical report PDFs remain available in previous GitHub Releases.
 
 ## Repository Layout

@@ -38,7 +38,7 @@ local unit=function(key,dead)
         N.addDef(key,label,group,::Const.Attributes.MeleeSkill);
         local d=N.Defs.top();
         N.TypeDefs[id] <- d;N.Types[d.Wrapper] <- id;N.OwnTypes[id] <- true;
-        M.Coffins.PrototypeRules[key] <- {Role=mammoth?"mount":creature?"foot":key=="orc_feral_boar_reaver"?"rider":"foot",
+        M.Coffins.PrototypeRules[key] <- {Role=mammoth?"mount":key=="orc_feral_boar_reaver"?"rider":"none",
             Group=key=="orc_feral_boar_reaver"?"orc_boar":"",Category=group,Reason=creature?"大型战兽不再额外配骑。":"沿用该战士原有作战方式。"};
     }
     else

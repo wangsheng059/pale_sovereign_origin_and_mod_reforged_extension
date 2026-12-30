@@ -47,7 +47,8 @@ this.black_pyramid_direwolf_champion <- this.inherit("scripts/entity/tactical/en
         // Статы — применяются ровно один раз. После save/load BaseProperties
         // уже содержит баффы (они сериализуются), повторно сюда не попадаем.
         local b = this.m.BaseProperties;
-        b.Hitpoints    += 50;
+        // Elemental champion profiles already contain the final HP target.
+        if (!::Elemental.enabled()) b.Hitpoints += 50;
         b.MeleeSkill   += 12;
         b.Initiative   += 35;
         b.MeleeDefense += 8;

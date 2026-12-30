@@ -511,7 +511,10 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 else if (rule.Role == "mount") nMount += 1;
                 else if (rule.Role == "none") nNone += 1;
             }
-            c.ok(nTotal >= 72 && (nRider + nMount + nNone) == nTotal, "at least 72 pet prototypes mapped with exact role partition (got " + nTotal + ")");
+            foreach (key in ["wild_tundra_mammoth","barbarian_tundra_mammoth","wild_rock_unhold","orc_rock_unhold","orc_bog_unhold",
+                "orc_scar_snatcher","orc_bone_flayer","orc_ironscar_ravager","orc_feral_boar_reaver","orc_crimson_chanter"])
+                c.eq(C.PrototypeRules[key].Role,key.find("mammoth")!=null?"mount":key=="orc_feral_boar_reaver"?"rider":"none","coffin role "+key);
+            c.ok(nTotal >= 94 && (nRider + nMount + nNone) == nTotal, "at least 94 pet prototypes mapped with exact role partition (got " + nTotal + ")");
             c.ok(nRider >= 43, "at least 43 rider prototypes (got " + nRider + ")");
             c.ok(nMount >= 9, "at least 9 saddleable beast/undead prototypes incl. serpent & flyers (got " + nMount + ")");
             c.ok(nNone >= 20, "at least 20 foot-only/disallowed prototypes (got " + nNone + ")");

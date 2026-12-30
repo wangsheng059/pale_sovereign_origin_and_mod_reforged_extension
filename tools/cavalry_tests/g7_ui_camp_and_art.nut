@@ -744,7 +744,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                     // 悬停骑兵时的一行坐骑近况
                     M.attach(foe, M.newRecord("knight_warhorse", { SkipTraits = true }));
                     local line = M.riderLine(foe);
-                    c.ok(line != null && line.find("坐骑耐久 ") == 0 && line.find("冲锋就绪") != null, "enemy rider hover line: " + line);
+                    c.ok(line != null && line.find("骑士战马 95/95") == 0 && line.find("疲0/100") != null && line.find("可冲4格") != null, "enemy rider hover line: " + line);
                     c.ok(M.riderLine(rider) != null, "own rider hover line exists");
 
                     T.despawnUnit(rider);

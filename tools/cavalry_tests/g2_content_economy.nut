@@ -277,8 +277,8 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         foreach (mid, mdef in M.Mounts)
             if (!("IsFlying" in mdef) || !mdef.IsFlying)
                 ++groundMountCnt;
-        c.eq(groundMountCnt, 39, "total registered ground mounts == 39");
-        c.eq(M.Mounts.len(), 66, "total registered mounts == 66 (39 ground + 27 flying)");
+        c.eq(groundMountCnt, 43, "total registered ground mounts == 43");
+        c.eq(M.Mounts.len(), 70, "total registered mounts == 70 (43 ground + 27 flying)");
         local undeadCnt = 0, livingCnt = 0, skelCnt = 0;
         foreach (id, spec in expectedMounts)
         {
@@ -412,8 +412,8 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         foreach (gaid, gadef in M.Armors)
             if (!("IsWingArmor" in gadef) || !gadef.IsWingArmor)
                 ++groundArmorCnt;
-        c.eq(groundArmorCnt, 17, "total registered ground mount armors == 17");
-        c.eq(M.Armors.len(), 29, "total registered mount armors == 29 (17 ground + 12 wing)");
+        c.eq(groundArmorCnt, 22, "total registered ground mount armors == 22");
+        c.eq(M.Armors.len(), 34, "total registered mount armors == 34 (22 ground + 12 wing)");
         foreach (aid, aspec in expectedArmors)
         {
             c.ok(aid in M.Armors, "armor exists: " + aid);
@@ -1503,7 +1503,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             unicorn = "nightmare",
             serpent_mount = "necroserpent"
         };
-        c.eq(MC.BoneBindMap.len(), 33, "BoneBindMap has all 33 living mounts (18 ground + 15 flying)");
+        c.eq(MC.BoneBindMap.len(), 35, "BoneBindMap has all 35 living mounts (20 ground + 15 flying)");
         foreach (liv, und in expMap)
             c.eq(MC.BoneBindMap[liv], und, "BoneBindMap " + liv + " -> " + und);
 
@@ -2276,7 +2276,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             c.eq(loaded.m.Value, adef.Value, aid + " fixed value after save/load");
             ++armorsChecked;
         }
-        c.eq(armorsChecked, 29, "all 29 mount armors (17 ground + 12 wing) verified against BBFusion");
+        c.eq(armorsChecked, 34, "all 34 mount armors (22 ground + 12 wing) verified against BBFusion");
 
         local mountsChecked = 0;
         foreach (mid, mdef in M.Mounts)
@@ -2288,7 +2288,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 c.eq(::BBFusion.IsEligible(mItem), false, mid + " BBFusion.IsEligible == false");
             ++mountsChecked;
         }
-        c.eq(mountsChecked, 66, "all 66 mounts (39 ground + 27 flying) verified against BBFusion");
+        c.eq(mountsChecked, 70, "all 70 mounts (43 ground + 27 flying) verified against BBFusion");
 
         local ctrlScripts = [
             "scripts/items/weapons/arming_sword",

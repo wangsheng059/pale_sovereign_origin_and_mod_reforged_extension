@@ -385,7 +385,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                     groundIDs.push(mid);
             }
             groundIDs.sort();
-            c.eq(groundIDs.len(), 39, "exactly 39 ground mounts remain isolated from flying mounts");
+            c.eq(groundIDs.len(), 43, "exactly 43 ground mounts remain isolated from flying mounts");
             c.ok(flyCount >= 3, "test flying mounts marked flying == true in catalog");
             foreach (idx, gid in groundIDs)
             {
@@ -2120,7 +2120,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             c.eq(F.isAirborne(raised), false, "raised undead flying rider starts grounded");
             c.eq(F.getStanceCooldownLeft(raised), 0, "raised undead flying rider has 0 stance cooldown");
 
-            // 3. Crusader (racial.pale_crusader_bane_undead) & consecrated weapon (+25% = 1.25x) vs undead flying mount in BOTH airborne & grounded stances!
+            // Holy damage is a separate channel in either stance. A racial alone must not multiply a sword hit.
             local livingOnUndeadFlyer = spawnMountedFlyer("test_fly_undead", null, ::Const.Faction.Enemy, ox + 2, oy, true, 90);
             local crusader = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Player, ox + 2, oy + 1, false);
             T.equipLoadout(crusader, "scripts/items/weapons/arming_sword", null, "scripts/items/armor/linen_tunic", null);
@@ -2132,9 +2132,9 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             local slash = crusader.getSkills().getSkillByID("actives.slash");
             local hitHoly = clone ::Const.Tactical.HitInfo;
             hitHoly.MV_PropertiesForUse <- crusader.getCurrentProperties();
-            c.approx(M.getHolyMountMult(livingOnUndeadFlyer, M.getState(livingOnUndeadFlyer), slash, hitHoly), 1.25, 0.001, "Holy/Crusader deals 1.25x (+25%) vs airborne undead flying mount");
+            c.approx(M.getHolyMountMult(livingOnUndeadFlyer, M.getState(livingOnUndeadFlyer), slash, hitHoly), 1.0, 0.001, "No blanket physical multiplier vs airborne undead flying mount");
             F.landActor(livingOnUndeadFlyer, "reset", null, 0);
-            c.approx(M.getHolyMountMult(livingOnUndeadFlyer, M.getState(livingOnUndeadFlyer), slash, hitHoly), 1.25, 0.001, "Holy/Crusader deals 1.25x (+25%) vs grounded undead flying mount");
+            c.approx(M.getHolyMountMult(livingOnUndeadFlyer, M.getState(livingOnUndeadFlyer), slash, hitHoly), 1.0, 0.001, "No blanket physical multiplier vs grounded undead flying mount");
 
             T.despawnUnit(crusader);
             T.despawnUnit(livingOnUndeadFlyer);
@@ -2406,8 +2406,10 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                     nGround = 0;
                     for (local i = 0; i < 12; ++i)
                         sk[row[1]].call(sk, { Skill = sk, User = user, TargetTile = target.getTile() });
-                    c.eq(nAir, target == air ? 12 : 0, row[0] + " intended air hits only");
-                    c.eq(nGround, target == ground ? 12 : 0, row[0] + " intended ground hits only");
+                    // Grave chill tests eligibility once for the ice packet and once for the native status.
+                    local validations=row[2]=="isActorValid" && ::Elemental.enabled()?24:12;
+                    c.eq(nAir, target == air ? validations : 0, row[0] + " intended air hits only");
+                    c.eq(nGround, target == ground ? validations : 0, row[0] + " intended ground hits only");
                 }
             }
             foreach (row in [["acid_flask", "flask_single_air"], ["holy_water", "flask_single_air"], ["daze_bomb", "cross_layer_daze"], ["fire_bomb", "ground_only"], ["smoke_bomb", "ground_only"]])

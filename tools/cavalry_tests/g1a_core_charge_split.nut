@@ -129,7 +129,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                         ts.m.TacticalScreen.onPaleFormation({cmd = cmd, value = v, rev = d.Revision});
                     };
                     act("draft");
-                    if (mode == "dive") { act("mode"); d = M.Battle.Formation; }
+                    if (!ground && d.Mode != mode) { act("mode"); d = M.Battle.Formation; }
                     c.eq(d.Mode,ground ? "ground" : mode,"single layer");
                     act("toggle",riders[1].getID());
                     act("go");
@@ -1839,6 +1839,8 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 hit.MV_PropertiesForUse <- props;
                 local out = { Mult = M.getHolyMountMult(rider, M.getState(rider), slash, hit) };
                 rider.onDamageReceived(foe, slash, hit);
+                out.HolyHP <- "FHHit" in hit ? hit.FHHit.HP[6] : 0;
+                out.HolyDur <- "FHHit" in hit ? hit.FHHit.MountHP : 0;
                 out.Dur <- record.DurMax - record.Dur;
                 out.HP <- rider.getHitpointsMax() - rider.getHitpoints();
                 T.despawnUnit(rider);
@@ -1853,8 +1855,15 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 foreach (setup in [[holy, false], [plain, true], [holy, true]])
                 {
                     local res = wound("rotten_warhorse", undead, setup[0], setup[1]), what = who + ", " + setup[0] + ", crusader " + setup[1];
-                    c.approx(res.Dur * 1.0 / norm.Dur, 1.25, 0.09, what + ": mount loses " + norm.Dur + " -> " + res.Dur);
-                    c.approx(res.HP * 1.0 / norm.HP, undead && setup[1] ? 1.25 : 1.0, 0.05, what + ": rider loses " + norm.HP + " -> " + res.HP);
+                    c.approx(res.Mult,1.0,0.001,what+" no global holy multiplier");
+                    c.approx(res.Dur-res.HolyDur,norm.Dur,1.0,what+" mount physical share");
+                    c.approx(res.HP-res.HolyHP,norm.HP,1.0,what+" rider physical share");
+                    if (setup[0]==holy)
+                    {
+                        c.ok(res.HolyDur>0 && res.HolyDur<=12,what+" mount gets only the split holy packet");
+                        c.ok(res.HolyHP>=5 && res.HolyHP<=18,what+" rider gets the separate holy packet");
+                    }
+                    else c.ok(!res.HolyDur && !res.HolyHP,what+" racial alone adds no packet");
                 }
             }
             c.approx(wound("knight_warhorse", false, holy, true).Mult, 1.0, 0.001, "a living mount fears no holy weapon");
@@ -1869,13 +1878,14 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 local told = false;
                 foreach (line in def.TraitText)
                     if (line.find("畏圣") == 0) told = true;
-                c.eq(told, def.Undead, id + " tooltip names the weakness");
+                c.ok(!told, id + " legacy universal weakness removed");
+                c.ok(id in ::Elemental.MountRows && ::Elemental.MountRows[id].len()==8,id+" separate mount resistances");
                 if (def.Undead) ++count;
             }
             c.ok(count >= 17, count + " undead mounts");
             local shown = 0;
             foreach (line in ::new("scripts/items/weapons/pale_crusader_mace").getTooltip())
-                if ("text" in line && line.text.find("对亡灵坐骑造成的伤害") != null) ++shown;
+                if ("text" in line && line.text.find("圣光附伤 +10–14") != null && line.text.find("对亡灵另加 4") != null) ++shown;
             c.eq(shown, 1, "the weapon tooltip shows the bonus once");
             T.despawnUnit(foe);
         });

@@ -552,6 +552,7 @@ local F = {
         ["actives.rf_encouragement"] = "spell_cross_layer",
         ["actives.rf_hold_steady"] = "spell_cross_layer",
         ["actives.companions_tame"] = "ground_only",
+        ["actives.bgp_necro_bind"] = "spell_cross_layer",
         ["actives.leash_companion"] = "spell_cross_layer",
         ["actives.unleash_companion"] = "spell_cross_layer",
         ["actives.companions_leash"] = "spell_cross_layer",

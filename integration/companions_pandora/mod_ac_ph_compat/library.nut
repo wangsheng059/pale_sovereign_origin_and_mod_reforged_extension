@@ -64,7 +64,7 @@ if (!("Dreadwolf" in C.TypeList))
 	});
 }
 
-// ---------- 地狱犬（重铸）：新增宠物种类，并允许驯服 ----------
+// Keep the original Hollenhund collar ID for existing companions.
 if (!("Hollenhund" in C.TypeList) && ("RF_Hollenhund" in ::Const.EntityType) && ("RF_Hollenhund" in ::Const.Tactical.Actor))
 {
 	C.TypeList.Hollenhund <- C.Library.len();
@@ -76,7 +76,7 @@ if (!("Hollenhund" in C.TypeList) && ("RF_Hollenhund" in ::Const.EntityType) && 
 		Type = C.TypeList.Hollenhund,
 		Name = function() { return ::Const.Companions.CanineNames[::Math.rand(0, ::Const.Companions.CanineNames.len() - 1)]; },
 		NameUnleashed = "地狱犬项圈",
-		Description = "一只从古冢里爬出的幽魂猎犬，被驯服后为战团效力。它不知疲倦、不知恐惧。可在战斗中释放，用以侦查、追踪或猎杀逃跑的敌人。",
+		Description = "一只从古冢里爬出的幽魂猎犬，受缚后为战团效力。它不知疲倦、不知恐惧。可在战斗中释放，用以侦查、追踪或猎杀逃跑的敌人。",
 		DescriptionUnleashed = "一条项圈，它拴着的地狱犬已被放到了战场上。",
 		IconLeashed = function(variant) { return "loot/rf_hollenhund_bones.png"; },
 		IconUnleashed = "tools/hound_01_leash_70x70.png",

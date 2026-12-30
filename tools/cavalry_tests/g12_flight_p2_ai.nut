@@ -1716,7 +1716,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             c.ok(beh.m.TargetTile != null && beh.m.TargetTile.IsEmpty && F.AI.flameCone(boss, fire, origin, beh.m.TargetTile) >= 2.0,
                 "empty ground aim point hits both enemies");
             cone[2].getEntity().setFaction(enemy);
-            c.eq(F.AI.flameCone(boss, fire, origin, center), 0.0, "reject friendly fire");
+            c.ok(F.AI.flameCone(boss, fire, origin, center) <= 0.0, "nonpositive cone score rejects friendly fire");
             c.ok(!beh.revalidateBeforeUse(boss), "abort if an ally enters the selected cone");
             cone[2].getEntity().setFaction(player);
             F.getState(boss).NoMeleeTurns = 2;

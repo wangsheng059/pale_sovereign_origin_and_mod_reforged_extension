@@ -1,5 +1,5 @@
 this.pale_shackle_effect <- ::inherit("scripts/skills/skill", {
-    m = {   },
+    m = {},
     function create()
     {
         this.m.ID = "effects.pale_shackle";

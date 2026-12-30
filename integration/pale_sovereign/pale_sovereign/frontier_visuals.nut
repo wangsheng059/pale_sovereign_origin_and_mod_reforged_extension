@@ -313,7 +313,7 @@ F.syncClanGear <- function(a)
     {
         if (off != null && off.isItemType(::Const.Items.ItemType.MeleeWeapon) && (off.isWeaponType(::Const.Items.WeaponType.Cleaver) || off.isWeaponType(::Const.Items.WeaponType.Axe)))
         {
-            local icon = off.isWeaponType(::Const.Items.WeaponType.Axe) ? "icon_fh_hook_axe" : "icon_fh_second_cleaver";
+            local icon = off.isWeaponType(::Const.Items.WeaponType.Axe) ? off.m.ArmamentIcon : "icon_fh_second_cleaver";
             if (::doesBrushExist(icon))
             {
                 app.Shield = icon;

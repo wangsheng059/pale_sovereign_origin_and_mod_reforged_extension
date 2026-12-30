@@ -178,7 +178,7 @@
             SkillIconSW = "skills/pale_crow_blind_sw.png",
             Sounds = ["sounds/pale/flight/crow_swarm_idle_01.wav", "sounds/pale/flight/crow_swarm_idle_02.wav"],
             Fallback = [115, 120, 999, 138, 60, 0, 18, 18],
-            TameableUndead = true
+            TameableUndead = false
         },
         {
             TypeKey = "VampiricBat",
@@ -194,7 +194,7 @@
             SkillIconSW = "skills/pale_bat_bite_sw.png",
             Sounds = ["sounds/pale/flight/bat_idle_01.wav", "sounds/pale/flight/bat_idle_02.wav"],
             Fallback = [95, 130, 999, 145, 66, 0, 18, 15],
-            TameableUndead = true
+            TameableUndead = false
         },
         {
             TypeKey = "RFDraugrFrostRaven",
@@ -210,7 +210,7 @@
             SkillIconSW = "skills/pale_frost_raven_cry_sw.png",
             Sounds = ["sounds/pale/flight/raven_idle_01.wav", "sounds/pale/flight/raven_idle_02.wav"],
             Fallback = [120, 120, 999, 140, 64, 0, 16, 16],
-            TameableUndead = true
+            TameableUndead = false
         }
     ];
 

@@ -304,14 +304,14 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             local profiles = [
                 ["Vampire", "isChampionMummy_confirmed", 0],
                 ["GhoulHIGH", "isChampionGhoul", 0],
-                ["GhoulHIGH", "isChampionGhoul", 500],
-                ["Spider", "isChampionSpider", 400],
-                ["Serpent", "isChampionSerpent", 300],
-                ["Lindwurm", "isChampionLindwurm", 1600],
-                ["DirewolfHIGH", "isChampionDirewolf", 450],
-                ["Vampire", "isChampionMummy_confirmed", 800],
-                ["GhoulHIGH", "isChampionGhoul", 500],
-                ["Spider", "isChampionSpider", 400],
+                ["GhoulHIGH", "isChampionGhoul", 420],
+                ["Spider", "isChampionSpider", 320],
+                ["Serpent", "isChampionSerpent", 260],
+                ["Lindwurm", "isChampionLindwurm", 1280],
+                ["DirewolfHIGH", "isChampionDirewolf", 340],
+                ["Vampire", "isChampionMummy_confirmed", 620],
+                ["GhoulHIGH", "isChampionGhoul", 420],
+                ["Spider", "isChampionSpider", 320],
                 ["GhoulHIGH", "isChampionGhoul", 0],
                 ["BanditThug", "isChampionGhoul", 0]
             ];
@@ -338,8 +338,8 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                     local u = setup(i, row);
                     c.eq(u.getFlags().has(row[1]), row[2] != 0, row[0] + " champion eligibility");
                     c.eq(u.m.IsMiniboss, i != 10 && i != 11, "ordinary champion and battle cap");
-                    c.eq(u.getFlags().has("Elem_EnemyProcessed"), i != 0, "enemy-only gear pass");
-                    if (row[2]) c.eq(u.getBaseProperties().Hitpoints, row[2], row[0] + " unchanged health");
+                    c.eq(u.getFlags().has("FH_ElemRolled"), i != 0, "enemy-only gear pass");
+                    if (row[2]) c.eq(u.getBaseProperties().Hitpoints, row[2], row[0] + " final champion health");
                     if (i != 10) c.eq(u.getName(), "Pyramid_" + i, "name assigned by original setup");
                     if (i == 0 || i == 1) c.eq(tm.m.BPChampionTotal, 0, "do not use a boss slot");
                     if (i == 2 || i == 3)

@@ -738,20 +738,34 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             it.setType(NP.getTypeForScript(enemy + "rf_hollenhund", true));
             local wild = spawn(enemy + "rf_hollenhund", ::Const.Faction.Enemy);
             local bind=::new("scripts/skills/actives/bgp_necro_bind_skill"), types=::Const.Companions.TypeList;
-            local caster=T.spawnUnit(enemy+"bandit_thug",::Const.Faction.Player,arena.X+2,arena.Y+2);
+            local caster=T.spawnUnit("scripts/entity/tactical/player",::Const.Faction.Player,arena.X+2,arena.Y+2);
+            caster.setStartValuesEx(["sellsword_background"],false);
+            T.equipLoadout(caster,null,null,null,null);
             caster.getSkills().add(bind);
             foreach (key,kind in {vampiric_bat="VampiricBat",rf_draugr_frost_raven="RFDraugrFrostRaven",pale_barrow_crows="PaleBarrowCrows",rf_hollenhund="BGP_rf_hollenhund"})
             {
-                local t=key=="rf_hollenhund"?wild:T.spawnUnit(enemy+key,::Const.Faction.Enemy,arena.X+3,arena.Y+2);
+                local at=T.traceLine(caster.getTile(),1,6)[6];
+                local t=T.spawnUnit(enemy+key,::Const.Faction.Enemy,at.SquareCoords.X,at.SquareCoords.Y);
+                T.ensureVisible(caster,at);
+                if (key!="rf_hollenhund")
+                {
+                    if (!S.Flight.isAirborne(t)) S.Flight.enterAirborne(t,{Instant=true,IsTakeOff=false,CooldownTurns=0,Reason="battle_start"});
+                    c.ok(S.Flight.isAirborne(t),"wild airborne "+key);
+                }
                 c.eq(::Const.Companions.resolveTameType(t,caster),null,"living route closed "+key);
                 c.eq(NP.getTypeForEntity(t,false),types[kind],"bind type "+key);
                 c.eq(NP.getTypeForEntity(t,true),types[kind],"strict bind type "+key);
                 c.ok(!bind.canCommand(caster,t),"no full HP bind "+key);
-                local old=t.getHitpoints();
                 t.setHitpoints(1);
                 c.ok(bind.canCommand(caster,t),"low HP guaranteed "+key);
-                t.setHitpoints(old);
-                if (t!=wild) T.despawnUnit(t);
+                c.ok(caster.getTile().getDistanceTo(at)==6 && bind.verifyTargetAndRange(at,caster.getTile()),"six hex target "+key);
+                local itemSlot=::Const.ItemSlot.Accessory;
+                c.ok(bind.onUse(caster,at),"bind actually commits "+key);
+                local got=caster.getItems().getItemAtSlot(itemSlot);
+                c.ok(got!=null && got.getType()==types[kind] && !at.IsOccupiedByActor,"bind keeps original type "+key);
+                c.ok(caster.getSkills().hasSkill("effects.bgp_taming_undead"),"bind cost "+key);
+                if (got!=null) caster.getItems().unequip(got);
+                if (at.IsOccupiedByActor) T.despawnUnit(t);
             }
             T.despawnUnit(caster);
             c.eq(M.bodyMass(wild),30,"a physical hound keeps mass despite ghost resistance");
