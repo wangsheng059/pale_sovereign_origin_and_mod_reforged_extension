@@ -48,7 +48,7 @@ this.ai_sacrifice_ally <- this.inherit("scripts/ai/tactical/behavior", {
 
 		foreach (sac in this.getAgent().getKnownAllies())
 		{
-			if (sac.m.Type == this.Const.EntityType.Cultist_Sacrifice) sacrifices.push(sac)
+			if (this.m.Skill.liveSacrificeActor(sac) && sac.m.Type == this.Const.EntityType.Cultist_Sacrifice) sacrifices.push(sac)
 		}
 
 		if (sacrifices.len() == 0)
@@ -60,6 +60,7 @@ this.ai_sacrifice_ally <- this.inherit("scripts/ai/tactical/behavior", {
 		local potentialSacrifices = []
 		foreach( sac in sacrifices )
 		{
+			if (!this.m.Skill.liveSacrificeActor(sac)) continue;
 			local sacTile = sac.getTile()
 			if (!this.m.Skill.isInRange(sacTile))
 			{
@@ -292,7 +293,8 @@ this.ai_sacrifice_ally <- this.inherit("scripts/ai/tactical/behavior", {
 				this.logInfo("* " + _entity.getName() + ": Using Sacrifice!");
 			}
 
-			if (this.m.Skill.use(this.m.TargetTile))
+			if (this.m.TargetTile != null && this.m.TargetTile.IsOccupiedByActor && this.m.Skill.isUsableOn(this.m.TargetTile)
+				&& this.m.Skill.use(this.m.TargetTile))
 			{
 				if (!_entity.isHiddenToPlayer() || this.m.TargetTile.IsVisibleForPlayer)
 				{

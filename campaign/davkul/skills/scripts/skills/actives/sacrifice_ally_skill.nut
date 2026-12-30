@@ -50,7 +50,8 @@ this.sacrifice_ally_skill <- this.inherit("scripts/skills/skill", {
 			}
 		];
 
-		if (this.Tactical.isActive() && this.getContainer().getActor().getTile().hasZoneOfControlOtherThan(this.getContainer().getActor().getAlliedFactions()))
+		if (this.Tactical.isActive() && this.getContainer() != null && this.liveSacrificeActor(this.getContainer().getActor())
+			&& this.getContainer().getActor().getTile().hasZoneOfControlOtherThan(this.getContainer().getActor().getAlliedFactions()))
 		{
 			ret.push({
 				id = 5,
@@ -64,9 +65,14 @@ this.sacrifice_ally_skill <- this.inherit("scripts/skills/skill", {
 	}
 
 
+	function liveSacrificeActor( actor )
+	{
+		return actor != null && !::MSU.isNull(actor) && actor.isAlive() && !actor.isDying() && actor.isPlacedOnMap();
+	}
+
 	function isUsable()
 	{
-		if (!this.Tactical.isActive())
+		if (!this.Tactical.isActive() || this.getContainer() == null || !this.liveSacrificeActor(this.getContainer().getActor()))
 		{
 			return false;
 		}
@@ -89,20 +95,23 @@ this.sacrifice_ally_skill <- this.inherit("scripts/skills/skill", {
 
 		local target = _targetTile.getEntity();
 
-		if (target == null || target.m.Type != this.Const.EntityType.Cultist_Sacrifice) return false
+		if (!this.liveSacrificeActor(target) || target.m.Type != this.Const.EntityType.Cultist_Sacrifice) return false
 
 		return true;
 	}
 
 	function onUse( _user, _targetTile )
 	{
+		if (!this.liveSacrificeActor(_user) || _targetTile == null || !_targetTile.IsOccupiedByActor) return false;
+		local target = _targetTile.getEntity();
+		if (!this.liveSacrificeActor(target) || target.m.Type != this.Const.EntityType.Cultist_Sacrifice
+			|| !target.isAlliedWith(_user) || ::Tactical.getNavigator().isTravelling(target)) return false;
 		this.m.Cooldown = 3
 		if(_user.m.Type == this.Const.EntityType.Cultist_High_Priest) this.m.Cooldown = 2
 		if (!_user.isHiddenToPlayer() || _targetTile.IsVisibleForPlayer)
 		{
 			this.Tactical.EventLog.log(this.Const.UI.getColorizedEntityName(_user) + "以达库尔之名献祭了一名受害者！");
 		}
-		local target = _targetTile.getEntity();
 		this.spawnIcon("perk_55", target.getTile());
 		target.kill(_user, this)
         if (::Elemental.enabled() && (!::Elemental.valid(target) || !target.isAlive() || target.isDying()))
@@ -128,8 +137,8 @@ this.sacrifice_ally_skill <- this.inherit("scripts/skills/skill", {
 
 	function onDelayedEffect( _tag )
 	{
-		local _user = _tag.User
-		local mytile = _user.getTile();
+		local _user = _tag.User;
+		if (!this.Tactical.isActive() || !this.liveSacrificeActor(_user)) return;
 		local actors = this.Tactical.Entities.getAllInstances();
 		local acolytes = [], fanatics= [], defilers= [];
 
@@ -137,8 +146,14 @@ this.sacrifice_ally_skill <- this.inherit("scripts/skills/skill", {
 		{
 			foreach( a in i )
 			{
-				if ((a.getFaction() == _user.getFaction()) || a.isPlayerControlled() && (a.getBackground().getID() == "background.cultist" || a.getBackground().getID() == "background.converted_cultist"))
+				if (!this.liveSacrificeActor(a)) continue;
+				local bg = a.isPlayerControlled() && ::isKindOf(a, "player") ? a.getBackground() : null;
+				if (a.getFaction() == _user.getFaction() || bg != null && !::MSU.isNull(bg)
+					&& (bg.getID() == "background.cultist" || bg.getID() == "background.converted_cultist"))
 				{
+					if (a.m.Type == this.Const.EntityType.Cultist_Acolyte) acolytes.push(a);
+					else if (a.m.Type == this.Const.EntityType.Cultist_Fanatic) fanatics.push(a);
+					else if (a.m.Type == this.Const.EntityType.Cultist_Defiler) defilers.push(a);
 					a.getSkills().add(this.new("scripts/skills/effects/sacrificed_effect"));
 				}
 				else if (!a.isAlliedWith(_user))
@@ -153,28 +168,26 @@ this.sacrifice_ally_skill <- this.inherit("scripts/skills/skill", {
 					a.getSkills().add(sacEnemy)
 				}
 			}
-			acolytes.extend(i.filter(@(a, b) b != null && b.m.Type == this.Const.EntityType.Cultist_Acolyte))
-			fanatics.extend(i.filter(@(a, b) b != null && b.m.Type == this.Const.EntityType.Cultist_Fanatic))
-			defilers.extend(i.filter(@(a, b) b != null && b.m.Type == this.Const.EntityType.Cultist_Defiler))
 		}
 		if (::LocalDavkul.Debug) ::LocalDavkul.log(format("Acolytes: %i  Fanatics: %i Defilers: %i", acolytes.len(), fanatics.len(), defilers.len()), "mod_cultists");
 
 		local enlightened;
 		switch(_user.m.Type){
 			case this.Const.EntityType.Cultist_Preacher:
-				enlightened = findHealthiestUnit(acolytes);
+				enlightened = this.findHealthiestUnit(acolytes);
 				break;
 			case this.Const.EntityType.Cultist_Herald:
-				enlightened = findHealthiestUnit(fanatics);
-				if (enlightened==null) enlightened = findHealthiestUnit(acolytes);
+				enlightened = this.findHealthiestUnit(fanatics);
+				if (enlightened==null) enlightened = this.findHealthiestUnit(acolytes);
 				break;
 			case this.Const.EntityType.Cultist_Prophet:
-				enlightened = findHealthiestUnit(fanatics.extend(defilers.filter(@(a, b) this.Math.rand(0, 100)  < 10)));
-				if (enlightened==null) enlightened = findHealthiestUnit(acolytes);
+				fanatics.extend(defilers.filter(@(a, b) this.Math.rand(0, 100) < 10));
+				enlightened = this.findHealthiestUnit(fanatics);
+				if (enlightened==null) enlightened = this.findHealthiestUnit(acolytes);
 				break;
 			case this.Const.EntityType.Cultist_High_Priest:
-				enlightened = findHealthiestUnit(defilers);
-				if (enlightened==null) enlightened = findHealthiestUnit(fanatics);
+				enlightened = this.findHealthiestUnit(defilers);
+				if (enlightened==null) enlightened = this.findHealthiestUnit(fanatics);
 				break;
 			default:
 			    break;
@@ -188,20 +201,20 @@ this.sacrifice_ally_skill <- this.inherit("scripts/skills/skill", {
 
 	function findHealthiestUnit(_units)
 	{
-		if (_units == null || _units.len() == 0) return
-		local highest_score = 0.0
-		local chosen, score, armor, armorHead, armorBody;
-
-		foreach(unit in _units){
-			if (unit == null || !unit.isAlive()) continue
-			//get score combined out of health and armor %
-			armorHead = this.getContainer().getActor().getArmor(this.Const.BodyPart.Head) / this.getContainer().getActor().getArmorMax(this.Const.BodyPart.Head)
-			armorBody = this.getContainer().getActor().getArmor(this.Const.BodyPart.Body) / this.getContainer().getActor().getArmorMax(this.Const.BodyPart.Body)
-			armor = (armorHead + armorBody) / 2
-			score = (unit.getHitpointsPct() + armor) / 2
-			if (chosen == null || highest_score <= score) chosen = unit
+		if (_units == null) return null;
+		local chosen = null, best = -1.0;
+		foreach (unit in _units)
+		{
+			if (!this.liveSacrificeActor(unit)) continue;
+			// Empty armor slots contribute no protection and never divide by zero.
+			local score = unit.getHitpointsPct();
+			foreach (part in [::Const.BodyPart.Head, ::Const.BodyPart.Body])
+			{
+				local cap = unit.getArmorMax(part);
+				if (cap > 0) score += 0.5 * unit.getArmor(part) / cap;
+			}
+			if (score > best) { best = score; chosen = unit; }
 		}
-		return chosen
+		return chosen;
 	}
-
 });

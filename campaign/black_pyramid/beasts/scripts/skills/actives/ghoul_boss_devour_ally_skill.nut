@@ -116,8 +116,12 @@ this.ghoul_boss_devour_ally_skill <- this.inherit("scripts/skills/skill", {
         // краю не сработает — жертва просто останется обычным врагом на карте, а
         // не фантомом вне её.
         this.Time.scheduleEvent(this.TimeUnit.Virtual, 300, function(_tag) {
-            if (_tag.Victim != null && _tag.Victim.isAlive() && _tag.Victim.getTile() != null)
-                _tag.Victim.kill(_tag.Boss, null, this.Const.FatalityType.Disemboweled);
+            local v = _tag.Victim, boss = _tag.Boss;
+            if (!::Tactical.isActive() || v == null || ::MSU.isNull(v) || !v.isAlive() || v.isDying()
+                || !v.isPlacedOnMap() || ::Tactical.getNavigator().isTravelling(v)) return;
+            if (boss == null || ::MSU.isNull(boss) || !boss.isAlive() || boss.isDying() || !boss.isPlacedOnMap())
+                boss = null;
+            v.kill(boss, null, ::Const.FatalityType.Disemboweled);
         }, { Victim = victim, Boss = _user });
 
         // Heal boss to full, remove injuries

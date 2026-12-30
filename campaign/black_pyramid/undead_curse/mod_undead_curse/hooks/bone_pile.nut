@@ -16,6 +16,14 @@
 ::UndeadCurse.restorePile <- function( _pile, _addToTurnOrder )
 {
 	local actor = _pile.Actor;
+	// An actor waiting for a knockback animation still occupies its original turn slot.
+	if ("Pending" in _pile && _pile.Pending)
+	{
+		_pile.Pending = false;
+		_pile.Stay = true;
+		actor.restoreSpriteColors();
+		::Tactical.getTile(_pile.X, _pile.Y).clear(::Const.Tactical.DetailFlag.SpecialOverlay);
+	}
 	actor.m.IsDying = false;   // removeFromMap пометил его «умирающим» — возвращаем в строй
 	if (!_pile.Stay)
 	{

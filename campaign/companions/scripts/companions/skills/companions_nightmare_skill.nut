@@ -103,8 +103,10 @@ this.companions_nightmare_skill <- this.inherit("scripts/skills/skill", {
 
 	function onUse( _user, _targetTile )
 	{
+		if (_targetTile == null || !_targetTile.IsOccupiedByActor) return false;
 		local tag = {
 			User = _user,
+			TargetID = _targetTile.getEntity().getID(),
 			TargetTile = _targetTile
 		};
 
@@ -126,14 +128,16 @@ this.companions_nightmare_skill <- this.inherit("scripts/skills/skill", {
 		local user = _tag.User;
 
 		// 400ms is long enough for either side to die or be removed from the map.
-		if (user == null || !user.isAlive() || targetTile == null || targetTile.IsEmpty)
+		if (!::Tactical.isActive() || user == null || ::MSU.isNull(user) || !user.isAlive() || user.isDying()
+			|| !user.isPlacedOnMap() || targetTile == null || !targetTile.IsOccupiedByActor)
 		{
 			return;
 		}
 
 		local target = targetTile.getEntity();
 
-		if (target == null || !target.isAlive())
+		if (target == null || ::MSU.isNull(target) || !target.isAlive() || target.isDying() || !target.isPlacedOnMap()
+			|| target.getID() != _tag.TargetID || ::Tactical.getNavigator().isTravelling(target))
 		{
 			return;
 		}

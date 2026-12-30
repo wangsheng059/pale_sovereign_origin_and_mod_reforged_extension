@@ -30,7 +30,8 @@ this.fh_frontier_action <- ::inherit("scripts/skills/skill",{
     function getItem()
     {
         if (!this.m.IsWeaponSkill || this.getContainer()==null) return null;
-        return ::Elemental.equipped(this.getContainer().getActor(),::Const.ItemSlot.Mainhand);
+        local weapon=::Elemental.equipped(this.getContainer().getActor(),::Const.ItemSlot.Mainhand);
+        return weapon==null ? null : ::MSU.asWeakTableRef(weapon);
     }
     function getTooltip()
     {

@@ -195,6 +195,7 @@ this.orc_shaman_totem_gaze <- ::inherit("scripts/skills/skill", {
 
     function fireSecondShot( _tag )
     {
+        if (!::Tactical.isActive()) return;
         local user = _tag.User;
         if (user != null && user instanceof ::WeakTableRef)
             user = user.get();
@@ -214,6 +215,8 @@ this.orc_shaman_totem_gaze <- ::inherit("scripts/skills/skill", {
         if (target == null || ::MSU.isNull(target) || !target.isAlive() || target.isDying() || !target.isPlacedOnMap())
             return;
 
+        if (target.isAlliedWith(user) || ::Tactical.getNavigator().isTravelling(target)
+            || ::Tactical.getNavigator().isTravelling(user) || originTile.getDistanceTo(target.getTile()) > this.getMaxRange()) return;
         this.spawnTotemBolt(user, originTile, target.getTile());
         this.attackEntity(user, target);
     }
@@ -229,13 +232,13 @@ this.orc_shaman_totem_gaze <- ::inherit("scripts/skills/skill", {
         this.m.CooldownLeft = 1;
         local originTile = _user.getTile();
         this.spawnTotemBolt(_user, originTile, _targetTile);
-        local firstHit = this.attackEntity(_user, target);
-
+        // Hold weak references before the first bolt can kill or remove its target.
         local tag = {
             User = ::MSU.asWeakTableRef(_user),
             PrimaryTarget = ::MSU.asWeakTableRef(target),
             TargetTile = _targetTile
         };
+        local firstHit = this.attackEntity(_user, target);
         ::Time.scheduleEvent(::TimeUnit.Virtual, 200, this.fireSecondShot.bindenv(this), tag);
         return firstHit;
     }

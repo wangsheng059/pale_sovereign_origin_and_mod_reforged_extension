@@ -65,7 +65,7 @@ this.uc_bone_pile_effect <- ::inherit("scripts/skills/skill", {
 			actor.sinkIntoGround();
 			this.setUnattackable();
 			::Time.scheduleEvent(::TimeUnit.Virtual, ::Const.Combat.ResurrectAnimationTime * 1000 + 200, function( _skill ) {
-				if (!::MSU.isNull(_skill) && _skill.getContainer() != null) _skill.setUnattackable();
+				if (!::MSU.isNull(_skill) && !_skill.isGarbage() && _skill.getContainer() != null) _skill.setUnattackable();
 			}, ::MSU.asWeakTableRef(this));
 		}
 		else
@@ -79,13 +79,28 @@ this.uc_bone_pile_effect <- ::inherit("scripts/skills/skill", {
 			catch (err) { ::logWarning("[UC] кости на клетке: " + err); }
 			actor.storeSpriteColors();
 			actor.fadeTo(::createColor("00000000"), 0);
-			::Time.scheduleEvent(::TimeUnit.Virtual, 200, function( _skill ) {
-				if (::MSU.isNull(_skill) || _skill.getContainer() == null) return;
+			// A round transition or combat end can restore the actor before the timer fires.
+			pile.Pending <- true;
+			local retire = null, attempts = 0;
+			retire = function( _skill )
+			{
+				if (!::Tactical.isActive() || !pile.Pending || ::MSU.isNull(_skill) || _skill.isGarbage()
+					|| ::MSU.isNull(_skill.getContainer())) return;
 				local a = _skill.getContainer().getActor();
-				if (a == null || !a.isAlive() || !a.isPlacedOnMap()) return;
-				a.removeFromMap();   // как при отступлении: снимается с клетки, из очереди ходов и списков
-				::UndeadCurse.logBones(a.getName() + ": снят с поля");
-			}, ::MSU.asWeakTableRef(this));
+				if (a == null || ::MSU.isNull(a) || !a.isAlive() || a.isDying()) return;
+				if (::Tactical.getNavigator().isTravelling(a))
+				{
+					if (++attempts < 40) ::Time.scheduleEvent(::TimeUnit.Virtual, 50, retire, _skill);
+					else _skill.m.IsStaying = true;
+					return;
+				}
+				if (!a.isPlacedOnMap()) return;
+				pile.Pending = false;
+				local name = a.getName();
+				a.removeFromMap();
+				::UndeadCurse.logBones(name + ": снят с поля");
+			};
+			::Time.scheduleEvent(::TimeUnit.Virtual, 200, retire, ::MSU.asWeakTableRef(this));
 		}
 		::UndeadCurse.BonePiles[actor.getID()] <- pile;
 		::UndeadCurse.logBones(actor.getName() + ": груда костей в раунде " + this.m.StartRound + (pile.Stay ? " (остаётся на поле — последний боец)" : " (снимается с поля)") + ", клетка " + pile.X + "," + pile.Y);
