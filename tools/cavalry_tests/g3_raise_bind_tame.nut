@@ -603,7 +603,13 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             local ward = ghost.getSkills().getSkillByID("effects.pale_ghost_ward");
             local reset = function(charges)
             {
+                // A previous holy hit prevents healing. Clear the test packet's status before resetting HP.
+                foreach (status in ::Elemental.Status)
+                    if (status!="") ghost.getSkills().removeByID("effects."+status);
+                ghost.getSkills().collectGarbage();
+                ghost.getSkills().update();
                 ghost.setHitpoints(100);
+                if (!ghost.isAlive() || ghost.getHitpoints()!=100) throw "failed to reset ghost between packets";
                 ward.m.Charges = charges;
                 ward.m.LastBlockedUseSeq = -1;
                 ward.m.BlockingHit = false;
@@ -629,7 +635,6 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 ghost.onDamageReceived(attacker, magic, clone hit);
                 local cv=::Elemental.Conversion;
                 local spellDamage=id in cv && cv[id].School=="Fire"?0:id in cv && cv[id].School=="Holy"?52:40;
-                ::logInfo("[CAV_TEST][packet] "+id+" hp="+ghost.getHitpoints()+" ward="+ward.m.Charges);
                 c.eq(ghost.getHitpoints(), 100-spellDamage, id + " spell uses its own resistance");
                 c.eq(ward.m.Charges, 1, id + " does not use a physical ward");
                 skills.removeByID(id);
