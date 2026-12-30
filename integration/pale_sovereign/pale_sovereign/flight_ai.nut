@@ -157,6 +157,30 @@ local FAI = {
         ["actives.pale_frost_crow_caw"] = true,
         ["actives.pale_barrow_crows_blind"] = true
     },
+    // Some control spells do not set IsAttack. Support, summoning and leash
+    // skills share their layer classification but cannot deter an enemy flyer.
+    AntiAirControl = {
+        ["actives.pale_dark_swarm"] = true,
+        ["actives.pale_bat_tide"] = true,
+        ["actives.pale_crow_blind"] = true,
+        ["actives.pale_bat_shriek"] = true,
+        ["actives.orc_shaman_skull_crack"] = true,
+        ["actives.pale_orc_skull_crush"] = true,
+        ["actives.horrific_scream"] = true,
+        ["actives.banshee_scream"] = true,
+        ["actives.pale_horrific_wail"] = true,
+        ["actives.pale_banshee_wail"] = true,
+        ["actives.charm"] = true,
+        ["actives.hex"] = true,
+        ["actives.sleep"] = true,
+        ["actives.nightmare"] = true,
+        ["actives.insects"] = true,
+        ["actives.wither"] = true,
+        ["actives.pale_soul_strike"] = true,
+        ["actives.pale_weaken"] = true,
+        ["actives.pale_crusader_indictment"] = true,
+        ["actives.pale_crusader_indictment_skill"] = true
+    },
     FlightMoveWaitModes = {
         fly_over = true,
         pass_under = true,
@@ -324,7 +348,7 @@ FAI.hasEquippedAntiAirAction <- function( _actor, _airborneFoes = null )
             if (sk.isAttack() || id == "actives.throw_daze_bomb" || id == "actives.kraken_ensnare_skill" || id == "actives.kraken_ensnare")
                 return true;
         }
-        if (rule == "spell_cross_layer" && sk.isOffensive())
+        if (rule == "spell_cross_layer" && (sk.isAttack() || id in FAI.NonMeleeHarassSkills || id in FAI.AntiAirControl))
             return true;
     }
     return false;
@@ -1245,7 +1269,18 @@ FAI.findBestAirborneApproach <- function( _behavior, _actor, _enemies, _failedKe
 
     local focalTile = focalFoe.getTile();
     local curFocalDist = origin.getDistanceTo(focalTile);
-    local isRangedFlyer = _actor.isArmedWithRangedWeapon();
+    local caster=_opts!=null && "Caster" in _opts && _opts.Caster;
+    local isRangedFlyer = caster || _actor.isArmedWithRangedWeapon();
+    // A caster already in reach gains nothing by setting up a dive.
+    // Check the nearest threat as well as the distant focus target.
+    if (caster && curMinDist>=idealMin && curMinDist<=idealMax
+        && !AI.hasNegativeTile(_behavior,origin,_actor)) return null;
+    local keepsScreen=function(tile)
+    {
+        if (!caster) return true;
+        local gap=AI.Casters.nearest(_actor,tile,_enemies);
+        return curMinDist<idealMin ? gap>curMinDist && gap<=idealMax+1 : gap>=idealMin && gap<curMinDist;
+    };
     if (!mustClose && isRangedFlyer && curFocalDist >= idealMin && curFocalDist <= idealMax
         && origin.hasLineOfSightTo(focalTile, _actor.getCurrentProperties().getVision()))
         return null;
@@ -1316,6 +1351,7 @@ FAI.findBestAirborneApproach <- function( _behavior, _actor, _enemies, _failedKe
                 if (_failedKeys != null && (key in _failedKeys))
                     continue;
 
+                if (!keepsScreen(cur)) continue;
                 local newDist = cur.getDistanceTo(focalTile);
                 if ((mustClose || !isRider) && newDist >= curFocalDist)
                     continue;
@@ -1370,6 +1406,7 @@ FAI.findBestAirborneApproach <- function( _behavior, _actor, _enemies, _failedKe
         local key = "move_only:flight_approach:" + dest.ID;
         if (_failedKeys != null && (key in _failedKeys))
             continue;
+        if (!keepsScreen(dest)) continue;
         local newDist = dest.getDistanceTo(focalTile);
         if ((mustClose || !isRider) && newDist >= curFocalDist)
             continue;
@@ -1949,6 +1986,7 @@ FAI.evaluateFlyingRiderFlightLayer <- function( _behavior, _actor, _role, _curre
                 MustClose = false,
                 IdealMin = minR,
                 IdealMax = maxR,
+                Caster = _role.Caster!=null,
                 ReserveMountFat = hoverCost
             });
             if (approachOpt != null)

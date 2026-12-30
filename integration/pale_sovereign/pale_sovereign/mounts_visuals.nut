@@ -768,6 +768,7 @@ V.installSpectralKnightHooks();
 // ───────────────────────── Archetype & Anchor Math ─────────────────────────
 V.getBodyScale <- function( _actor )
 {
+    if (_actor==null || ::MSU.isNull(_actor) || !_actor.isAlive() || _actor.isDying()) return 1.0;
     try
     {
         if (_actor.hasSprite("body"))
@@ -2294,6 +2295,12 @@ mod.hook("scripts/entity/tactical/actor", function(q)
         local vis = V.getVis(this);
         if (vis != null && vis.Active)
         {
+            // Reforged can finish the original skill after a reaction has
+            // killed and removed this rider. Its native sprites no longer
+            // exist even if the mount record and the skill container do.
+            if (!this.isAlive()) return;
+            if (this.isDying() || (::Tactical.isActive() && !S.Flight.ownsMapTile(this)))
+                return __original(_value);
             if (!M.isMounted(this))
                 V.restoreUnmounted(this, false);
             else
