@@ -2583,7 +2583,11 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                     function(next) { test_116_ground_antiair_pass_under_no_stall_and_net_fire_priority(arena, next); },
                     function(next) { testFlightChoices(arena, next); },
                     function(next) { test_118_local_flight_control(_ts, arena, next); },
-                    function(next) { restoreAILight(); test_117_placeholder_squad_mirror_battles_zero_deadlock(arena, next); }
+                    function(next) {
+                        restoreAILight();
+                        if (T.Failed>0) { ::logInfo("[CAV_TEST][BLOCKED] g12 mirror requires flight checks"); next(); return; }
+                        test_117_placeholder_squad_mirror_battles_zero_deadlock(arena, next);
+                    }
                 ], function()
                 {
                     T.disableTurbo50(_ts);

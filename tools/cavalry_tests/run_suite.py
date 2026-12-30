@@ -123,7 +123,7 @@ GROUPS = {
     "g14": {
         "file": "g14_flight_p3_p4.nut",
         "title": "P3+P4 Consolidated Flight Content: 27 Mounts, 12 Wing Bardings, 19 Entities, Skills, Materials/Taxidermy, Taming 95+, Arena 1-8, UI, 91 WAVs & 3600+ Brushes",
-        "timeout": 540,
+        "timeout": 1800,  # 44 complete alternating flight battles; stall detection remains independent.
     },
     "g15": {
         "file": "g15_flight_p5_events.nut",

@@ -611,8 +611,8 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             foreach (pair in expectedIndices)
                 c.eq((pair[0] in TL) ? TL[pair[0]] : -1, pair[1], "Companions.TypeList." + pair[0] + " locked at index " + pair[1]);
 
-            c.eq(TL.WildGiantSpider,C.Library.len()-2,"living giant spider follows earlier flight pets");
-            c.eq(TL.BGP_wild_giant_spider,C.Library.len()-1,"undead giant spider closes the library");
+            c.eq(TL.WildGiantSpider,115,"living giant spider follows earlier flight pets");
+            c.eq(TL.BGP_wild_giant_spider,116,"undead giant spider keeps its existing index");
             c.eq(C.Library[TL.WildGiantSpider].ID,"accessory.pale_pet_wild_giant_spider","living spider identity");
             c.eq(C.Library[TL.BGP_wild_giant_spider].ID,"accessory.bgp_pet_wild_giant_spider","raised spider identity");
             local undeadFlySaddleExpect = [
@@ -721,13 +721,13 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             local FC = S.FlightContent;
             local expectedUnitCosts = {
                 OrcShaman = 55,
-                OrcSkyRaider = 54,
-                OrcWyvernRider = 84,
-                GoblinBatRider = 36,
-                GoblinSkyHunter = 48,
-                NoblePegasusScout = 48,
-                NoblePegasusKnight = 76,
-                NobleGryphonKnight = 96
+                OrcSkyRaider = 48,
+                OrcWyvernRider = 76,
+                GoblinBatRider = 32,
+                GoblinSkyHunter = 42,
+                NoblePegasusScout = 42,
+                NoblePegasusKnight = 68,
+                NobleGryphonKnight = 86
             };
             foreach (uk, expCost in expectedUnitCosts)
             {
@@ -1496,6 +1496,17 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 c.eq(foeR.isAlive(), false, mc[0] + " killed via same-hit double-death");
                 local death = M.Raise.getDeathLog(foeID);
                 local pair = M.Raise.getEligiblePair(necro, rTile);
+                if (pair==null)
+                {
+                    local raw=::BGP.Necro.getCorpse(rTile), state=M.Raise.battle();
+                    local p=uid in state.PairsByUID?state.PairsByUID[uid]:null;
+                    T.logPair("raise_missing_"+mc[0],{uid=uid,paired=p!=null,
+                        corpse=raw!=null,forbidden=M.Raise.isForbiddenCorpseForMountPair(raw),
+                        marker=raw!=null && "PaleMountPairSeq" in raw, consumed=M.Raise.isMountConsumed(uid),
+                        captured=M.Raise.isMountCaptured(uid), settled=uid in M.Battle.Settled,
+                        same=p!=null && p.CorpseRef==raw, info=p!=null && p.DeathInfo==::BGP.Necro.getInfo(raw),
+                        mount=p==null?"":p.RaisedMountID, sameTile=p!=null && p.CorpseTileID==rTile.ID});
+                }
                 local context = mc[0] + " death=" + (death == null ? "none" : death.Reason)
                     + " paired=" + (death != null && death.Paired)
                     + " control=" + necro.isPlayerControlled() + " caster=" + ::BGP.Necro.canRaiseAll(necro);
@@ -1793,7 +1804,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             {
                 // 3e. #328/#332/#333/#334: S.Souls[1..30] Save-Compat Invariance, 11-Script Mapping, Soul Traits #26..#30 Combat Mechanics,
                 //     and #331 Bespoke Bretonnian Pegasus Live Brush & Saddle-Bowl Seat-Delta Check!
-                c.eq(S.Souls.len(), 36, "S.Souls has 35 entries (indices 1..35)");
+                c.eq(S.Souls.len(), 39, "S.Souls has 38 entries (indices 1..38)");
                 c.eq(S.Souls[1].Name, "荣誉卫队之魂", "S.Souls[1] invariant");
                 c.eq(S.Souls[7].Name, "督军之魂", "S.Souls[7] invariant");
                 c.eq(S.Souls[9].Name, "古龙之魂", "S.Souls[9] invariant");
@@ -2713,6 +2724,13 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                     local packet = clone hit;
                     delete packet.PaleMountPhysical;
                     friendly.onDamageReceived(tester, magic, packet);
+                    if (id=="pale_soul_strike")
+                    {
+                        c.eq(friendly.getHitpoints(),100,"fixed blunt core blocked by ghost ward");
+                        c.eq(ward.m.Charges,0,"blunt core consumes one charge");
+                        tester.getSkills().removeByID(magic.getID());
+                        continue;
+                    }
                     c.eq(friendly.getHitpoints(), 60, id + " deals 40 of 40 through ghost resistance");
                     c.eq(ward.m.Charges, 1, id + " does not spend ward charges");
                     tester.getSkills().removeByID(magic.getID());
@@ -3408,7 +3426,11 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                     function(next) { test_128_p4_species_mechanics(arena, next); },
                     function(next) { test_129_p34_camp_ledger_world_arena_loading_ui_offline(_ts, arena, next); },
                     function(next) { test_130_all_p34_brushes_and_91_flight_audio_wavs_audit(arena, next); },
-                    function(next) { test_131_core_faction_balance_mirror_benchmarks(arena, next); }
+                    function(next) {
+                        // A failed prerequisite already blocks the build. Never cache an incomplete mirror run.
+                        if (T.Failed>0) { ::logInfo("[CAV_TEST][BLOCKED] g14 mirror requires cases 122-130"); next(); return; }
+                        test_131_core_faction_balance_mirror_benchmarks(arena, next);
+                    }
                 ], function()
                 {
                     T.disableTurbo50(_ts);
