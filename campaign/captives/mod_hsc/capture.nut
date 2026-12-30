@@ -79,3 +79,56 @@ H.onActorDeath <- function(victim, killer)
         name + " can be taken prisoner after victory unless the remains are used."));
     return true;
 };
+
+// Clear transient in-memory combat flags when starting a new campaign or loading a save,
+// preventing mid-trial / mid-event-combat S/L from permanently disabling capture.
+H.resetRuntimeCombatState <- function()
+{
+    if (this.Trial != null)
+    {
+        this.Trial.Active = false;
+        this.Trial.Participants = [];
+        this.Trial.Items = [];
+        this.Trial.LastWinner = null;
+        this.Trial.ChampionData = {};
+        this.Trial.EnemyDefs = [];
+        this.Trial.Spawned = 0;
+        this.Trial.Padded = false;
+        this.Trial.PadAttempts = 0;
+        this.Trial.ItemsRemoved = false;
+        if ("FrontPaid" in this.Trial) this.Trial.FrontPaid = false;
+        if ("FrontKills" in this.Trial) this.Trial.FrontKills = 0;
+    }
+    if (this.EventCombat != null)
+    {
+        this.EventCombat.Armed = false;
+        this.EventCombat.Active = false;
+        this.EventCombat.NoCapture = false;
+        this.EventCombat.CombatID = "";
+        this.EventCombat.Fought = [];
+        this.EventCombat.TargetBro = null;
+    }
+    this.CaptureSuspendedUntil = 0;
+    try { ::AC.Claims.reset(); } catch (e) {}
+};
+
+::mods_hookExactClass("states/world_state", function(o)
+{
+    local oldStart = o.startNewCampaign;
+    o.startNewCampaign = function(...)
+    {
+        ::HumanSlaveCapture.resetRuntimeCombatState();
+        local args = [this];
+        args.extend(vargv);
+        return oldStart.acall(args);
+    };
+
+    local oldDeser = o.onDeserialize;
+    o.onDeserialize = function(...)
+    {
+        ::HumanSlaveCapture.resetRuntimeCombatState();
+        local args = [this];
+        args.extend(vargv);
+        return oldDeser.acall(args);
+    };
+});

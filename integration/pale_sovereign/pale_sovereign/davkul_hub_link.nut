@@ -85,6 +85,7 @@ F.lampRecord <- function( party, camp, town, raid, count )
     l.Origin[id] <- d+4+camp.getSize();
     if (night) l.Night=uid;
     party.getFlags().set("FH_Lamp",uid);
+    this.lampPrune(d);
     return j;
 };
 F.lampParty <- function( j )
@@ -151,6 +152,7 @@ F.lampFinal <- function( j, result )
     j.Decision=result;
     j.ClosedDay=d;
     this.D.History[j.CaseUID] <- {Day=d, Outcome=j.Outcome, Choice=result, Count=j.Rescued, Paid=j.PaidMask, Reward=j.RewardUID};
+    this.lampPrune(d);
     return true;
 };
 F.lampResult <- function( j, outcome, success )
@@ -508,7 +510,48 @@ F.lampTick <- function()
         local visible=player.isAbleToSee(p);
         this.lampStep(j,p,t,camp,hour,elapsed,!::World.getTime().IsDaytime,::World.Assets.isCamping(),visible,this.travelDist(p),this.travelDist(t)<=2);
     }
+    local prevDay=l.Last<0 ? -1 : (l.Last/24).tointeger();
     l.Last=hour;
+    if (prevDay!=this.D.Day) this.lampPrune(this.D.Day);
+};
+F.LampTile <- -1;
+F.lampPrune <- function( d = null )
+{
+    if (d==null) d=this.D.Day;
+    if ("Lantern" in this.D && this.D.Lantern!=null)
+    {
+        local l=this.D.Lantern;
+        foreach (bucket in [l.Origin,l.Village,l.Cargo])
+        {
+            if (bucket==null) continue;
+            local stale=[];
+            foreach (k,until in bucket) if (until<=d) stale.push(k);
+            foreach (k in stale) delete bucket[k];
+        }
+    }
+    if ("History" in this.D && this.D.History!=null)
+    {
+        local lamps=[];
+        foreach (k,v in this.D.History)
+            if (typeof k=="string" && k.find("lamp")==0)
+                lamps.push({ Key=k, Day=(typeof v=="table" && "Day" in v) ? v.Day : 0 });
+        if (lamps.len()>64)
+        {
+            lamps.sort(function(a,b)
+            {
+                if (a.Day!=b.Day) return a.Day<=>b.Day;
+                return a.Key<=>b.Key;
+            });
+            for (local i=0;i<lamps.len()-64;++i) delete this.D.History[lamps[i].Key];
+        }
+    }
+};
+F.lampNeedsReceipt <- function()
+{
+    foreach (uid,j in this.D.Cases)
+        if (!j.Receipt && (j.Stage=="testimony" || (j.Stage=="closed" && (j.Active || j.Announced))))
+            return true;
+    return false;
 };
 F.lampOutcome <- function( j )
 {
@@ -517,9 +560,16 @@ F.lampOutcome <- function( j )
         no_survivor="无人幸存，无法取得口供。",source_lost="源头营地已被摧毁。",expired="追查时限已过。",invalid="这条路线已中断。"};
     return j.Outcome in messages?messages[j.Outcome]:"";
 };
+F.Hooks.Rebind.push(function() { F.LampTile=-1; });
 F.Hooks.Update.push(function()
 {
-    // Hours advance independently of frame rate. Allow nearby notices between hourly steps.
+    // Run only on hourly steps, player tile transitions, or pending receipt delivery (no per-12-frame polling).
     if (F.D.Cases.len()==0 || F.D.Day<31 || !F.lampsOn()) return;
-    if (!("Lantern" in F.D) || F.D.Lantern.Last!=F.lampHours() || ::Time.getFrame()%12==0) F.lampTick();
+    local hour=F.lampHours(), player=::World.State.getPlayer();
+    local tile=(player!=null && !::MSU.isNull(player) && player.getTile()!=null) ? player.getTile().ID : -1;
+    local hourly=!("Lantern" in F.D) || F.D.Lantern.Last!=hour;
+    local moved=tile!=-1 && tile!=F.LampTile;
+    if (!hourly && !moved && !(F.lampNeedsReceipt() && F.lampReady())) return;
+    F.LampTile=tile;
+    F.lampTick();
 });

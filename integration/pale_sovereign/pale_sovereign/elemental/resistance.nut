@@ -215,6 +215,36 @@ E.nearMaster <- function(a)
             && this.has(u,"perk.bgp_necro_mastery")) return true;
     return false;
 };
+E.followerResistance <- function(a,s)
+{
+    if (!("PaleSovereign" in ::getroottable()) || ::PaleSovereign == null || !::PaleSovereign.isActive())
+        return;
+    local S = ::PaleSovereign;
+    local inRoster = false;
+    try
+    {
+        if (::isKindOf(a, "player"))
+        {
+            if (a.isPlayerControlled()) inRoster = true;
+            else if ("World" in ::getroottable() && ::World != null && ::World.getPlayerRoster() != null)
+                inRoster = ::World.getPlayerRoster().getAll().find(a) != null;
+        }
+    }
+    catch (e) { inRoster = false; }
+    if (!inRoster)
+        return;
+    local emb = S.followerLevel("embalmer");
+    if (emb >= 1 && S.isZombieFamily(a))
+    {
+        this.add(s, "防腐师", 2, 15);
+        if (emb >= 5)
+            this.add(s, "防腐师", 0, 10);
+    }
+    if (S.followerLevel("blood_steward") >= 2)
+        this.add(s, "血宴管家", 6, 10);
+    if (S.followerLevel("banshee") >= 1 && S.isGhostFamily(a))
+        this.add(s, "女妖", 1, 10);
+};
 E.sheet <- function(a)
 {
     local key=this.keyOf(a), on=this.enabled(), sk=a.getSkills();
@@ -264,6 +294,7 @@ E.sheet <- function(a)
     this.equipment(a,s);
     if ("statusResistance" in this) this.statusResistance(a,s);
     if ("PaleSovereign" in ::getroottable() && "FH" in ::PaleSovereign && "frontierResistance" in ::PaleSovereign.FH) ::PaleSovereign.FH.frontierResistance(a,s);
+    this.followerResistance(a,s);
     return this.finalize(s);
 };
 E.mountSheet <- function(st)

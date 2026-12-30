@@ -14,8 +14,12 @@ F.orcTrophy <- function(k,key,rare=false)
 F.tribalCost <- function(h)
 {
     local data=this.TribalLoot[h.Kind], cost={};
-    cost[data[2]] <- data[3];
+    cost[data[2]] <- this.bloodStewardDiscount(data[3]);
     return cost;
+};
+F.tribalExchangeCooldown <- function()
+{
+    return this.bloodStewardDiscount(this.TribeRules.Exchange);
 };
 F.tribalTributeBrief <- function(k)
 {
@@ -123,7 +127,7 @@ F.tribalTrade <- function(h,item,alternate)
     try {ok=this.fixedPrize(id,out);} catch(e) {stash.add(item);this.cancel(h,id);throw e;}
     if (!ok) {stash.add(item);this.cancel(h,id);return false;}
     this.commit(h,id,null,id);
-    a.Trade=this.D.Day+this.TribeRules.Exchange;a.Last=this.D.Day;a.Seed=::Math.rand(0,1000000);
+    a.Trade=this.D.Day+this.tribalExchangeCooldown();a.Last=this.D.Day;a.Seed=::Math.rand(0,1000000);
     this.notice("交易已成，换得"+gotName+"。"+this.SideNames[k]+"仍与你敌对，附近敌军仍会攻击。",id);
     return true;
 };

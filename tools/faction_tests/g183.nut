@@ -4,10 +4,21 @@
 // Part B (Tactical): real Coherent GT resistance UI (wide 8-col, narrow 4+4 compact, icons, +/-/0%/immune,
 // hover hint & mouseleave hide, ShowBreakdown toggle without persistence, Enabled=false, mount row, player tooltip).
 local mod = ::Hooks.register("z_tmp_cavalry_test_g183", "1.0.0", "V4.6 UI and resistance acceptance");
+local tipPin = null;
 mod.hook("scripts/states/world_state", function(q)
 {
     q.autosave = @(__original) function() {};
     q.saveCampaign = @(__original) function(...) {};
+    q.onUpdate = @(__original) function()
+    {
+        local ret = __original();
+        if (tipPin != null && !this.isInputLocked())
+        {
+            this.m.LastTileHovered = tipPin.Tile;
+            this.m.LastEntityHovered = tipPin.Entity;
+        }
+        return ret;
+    };
 });
 mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", ">mod_stronghold", ">mod_elemental_reforged"], function()
 {
@@ -30,10 +41,10 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
 
             local function restoreAll()
             {
+                tipPin = null;
                 try
                 {
-                    bdSetting.setPersistence(false);
-                    bdSetting.setValue(origBreakdown);
+                    bdSetting.set(origBreakdown, true, false);
                 }
                 catch (e) {}
                 try { F.D.Locked.ElementalPhys = origLockedElem; } catch (e) {}
@@ -338,8 +349,7 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                             {
                                 if (rIdx >= cases.len()) { finishTac(); return; }
                                 local cur = cases[rIdx];
-                                bdSetting.setPersistence(false);
-                                bdSetting.setValue(cur.ShowBreakdown);
+                                bdSetting.set(cur.ShowBreakdown, true, false);
                                 F.D.Locked.ElementalPhys = cur.Enabled;
                                 local data = ::ModMaxiTooltips.TacticalTooltip.actorTooltipHook(cur.Actor, cur.Skill);
                                 c.ok(data != null && data.len() > 0, "built tooltip data " + cur.Tag);
@@ -583,7 +593,9 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                         {
                             F.uiFinish();
                             c.ok(!world.isInputLocked(), "world unlocked after closing intel");
-                            F.uiPush("fhWorldTipProbe", { mode = "show", tag = "world_tip_restored", entityId = camp.getID() });
+                            world.m.LastTileHovered = camp.getTile();
+                            world.m.LastEntityHovered = camp;
+                            F.uiPush("fhWorldTipProbe", { mode = "show", tag = "world_tip_restored" });
                         }, null);
                     }
                     else if (tipStage == 2)
@@ -593,6 +605,9 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                         tipStage = 3;
                         ::Time.scheduleEvent(::TimeUnit.Real, 1400, function(_)
                         {
+                            tipPin = null;
+                            world.m.LastTileHovered = null;
+                            world.m.LastEntityHovered = null;
                             F.uiPush("fhWorldTipProbe", { mode = "hide", tag = "world_tip_cleanup" });
                         }, null);
                     }
@@ -610,7 +625,11 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
 
             ::Time.scheduleEvent(::TimeUnit.Real, 1800, function(_)
             {
-                c.ok(F.uiPush("fhWorldTipProbe", { mode = "show", tag = "world_tip_before", entityId = camp.getID() }), "trigger initial world tooltip");
+                ::World.getCamera().setPos(camp.getPos());
+                tipPin = { Tile = camp.getTile(), Entity = camp };
+                world.m.LastTileHovered = camp.getTile();
+                world.m.LastEntityHovered = camp;
+                c.ok(F.uiPush("fhWorldTipProbe", { mode = "show", tag = "world_tip_before" }), "trigger initial world tooltip");
             }, null);
         }
     });

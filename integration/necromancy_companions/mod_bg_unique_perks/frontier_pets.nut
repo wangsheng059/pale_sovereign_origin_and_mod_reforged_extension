@@ -2,10 +2,11 @@
 local A=::AC_PH_Compat,N=::BGP.NecroPet,C=::Const.Companions,S=::PaleSovereign,F=S.FH,M=S.Mounts;
 if (!F.Ready || !("FrontierSpecies" in F)) return;
 A.registerFlightPets95Plus();
-A.FrontierAnatomy <- {};
-foreach (k,shortName in {WildWyvern="wild_wyvern",WildWyvernYoung="wild_wyvern_young",WildGryphon="wild_gryphon",
-    WildEagle="wild_eagle",FrostEagle="frost_eagle",BPAshVulture="bp_ash_vulture",WildGiantSpider="wild_giant_spider"})
-    if (k in C.TypeList) A.FrontierAnatomy[C.TypeList[k]] <- shortName;
+// Register living frontier/flight pets only into the decoupled living anatomy table (never undead pools).
+if (!("LivingAnatomy" in A)) A.LivingAnatomy <- {};
+foreach (k,groupName in {WildWyvern="winged",WildWyvernYoung="winged",WildGryphon="winged",
+    WildEagle="winged",FrostEagle="winged",BPAshVulture="winged",WildGiantSpider="spider"})
+    if (k in C.TypeList) A.LivingAnatomy[C.TypeList[k]] <- groupName;
 local slots=["wild_tundra_mammoth","barbarian_tundra_mammoth","wild_rock_unhold","orc_rock_unhold","orc_bog_unhold",
     "orc_scar_snatcher","orc_bone_flayer","orc_ironscar_ravager","orc_feral_boar_reaver","orc_crimson_chanter"];
 local nameOf=function(name) {return function(){return name;};};
@@ -43,7 +44,7 @@ local unit=function(key,dead)
     else
     {
         if (A.RestrainedBeastKeys.find(type)==null) A.RestrainedBeastKeys.push(type);
-        A.FrontierAnatomy[id] <- key;
+        A.LivingAnatomy[id] <- mammoth ? "quadruped" : "biped";
     }
     if (mammoth)
     {

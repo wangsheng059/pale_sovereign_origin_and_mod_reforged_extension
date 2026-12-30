@@ -760,6 +760,116 @@ local function liveCrises(c)
         ::World.Assets.addMoney(oldMoney-::World.Assets.getMoney());
         user.setPos(oldPos);
     }
+    local function v60Track2AAndFollowersCamp(c)
+    {
+        local H=::HumanSlaveCapture, stash=::World.Assets.getStash();
+        local origFL=S.followerLevel, mockFL={};
+        S.followerLevel=@(k) (k in mockFL)?mockFL[k]:0;
+        try
+        {
+
+        // 1. V7 castle_armor: empty slot serialize clears PaleGildedCondition, deserialize clamps stale oversized value.
+        local tmpRoster=::World.getTemporaryRoster();
+        local gBro=tmpRoster.create("scripts/entity/tactical/player");
+        gBro.setStartValuesEx(["daytaler_background"]);
+        gBro.getFlags().set("PalePermanentUndead",true);
+        gBro.getFlags().set("PaleGilded",1);
+        gBro.getFlags().set("PaleGildedTier",1);
+        local heavy=::new("scripts/items/armor/coat_of_plates");
+        gBro.getItems().equip(heavy);
+        S.gildArmor(gBro);
+        local bodyKey="PaleGildedCondition."+::Const.ItemSlot.Body;
+        local em1=::MSU.Class.SerializationEmulator(::MSU.System.Serialization.SerializationMetaData);
+        gBro.onSerialize(em1);
+        c.ok(gBro.getFlags().has(bodyKey),"V7 equipped gilded armor writes PaleGildedCondition");
+        gBro.getItems().unequip(heavy);
+        local em2=::MSU.Class.SerializationEmulator(::MSU.System.Serialization.SerializationMetaData);
+        gBro.onSerialize(em2);
+        c.ok(!gBro.getFlags().has(bodyKey),"V7 empty armor slot clears stale PaleGildedCondition on serialize");
+        // Simulate oversized stored condition > max and verify deserialize strictly clamps to getConditionMax().
+        local tunic=::new("scripts/items/armor/linen_tunic");
+        gBro.getItems().equip(tunic);
+        S.gildArmor(gBro);
+        tunic.m.Condition=320.0;
+        local em3=::MSU.Class.SerializationEmulator(::MSU.System.Serialization.SerializationMetaData);
+        gBro.onSerialize(em3);
+        local gCopy=tmpRoster.create("scripts/entity/tactical/player");
+        gCopy.setStartValuesEx(["daytaler_background"]);
+        gCopy.onDeserialize(::MSU.Class.DeserializationEmulator(em3.getMetaData(),em3.getData()));
+        local gArmor=gCopy.getItems().getItemAtSlot(::Const.ItemSlot.Body);
+        c.ok(gArmor!=null && gArmor.getCondition()<=gArmor.getConditionMax(),"V7 deserialize clamps gilded condition <= max");
+        tmpRoster.remove(gBro);tmpRoster.remove(gCopy);
+
+        // 2. M6 captives resetRuntimeCombatState clears Trial & EventCombat flags.
+        H.Trial.Active=true;H.EventCombat.Active=true;H.EventCombat.NoCapture=true;
+        H.resetRuntimeCombatState();
+        c.ok(!H.Trial.Active && !H.EventCombat.Active && !H.EventCombat.NoCapture,"M6 resetRuntimeCombatState clears all stuck combat flags");
+
+        // 3. M8 Tarnished Champion (duel victor) tooltip matches +7% / +6% (no stale '翻倍'/'doubled').
+        local tBro=tmpRoster.create("scripts/entity/tactical/player");
+        tBro.setStartValuesEx(["daytaler_background"]);
+        tBro.getFlags().set("HSC_DuelVictor",true);
+        local tr=::new("scripts/skills/traits/hsc_tarnished_champion_trait");
+        tBro.getSkills().add(tr);
+        local sawId18=false;
+        foreach (row in tr.getTooltip())
+        {
+            if ("id" in row && row.id==18 && "text" in row)
+            {
+                sawId18=true;
+                c.ok(row.text.find("翻倍")==null && row.text.find("doubled")==null,"M8 tarnished champion tooltip drops stale doubled copy");
+                c.ok(row.text.find("+7%")!=null && row.text.find("+6%")!=null,"M8 tarnished champion tooltip matches +7%/+6%");
+            }
+        }
+        c.ok(sawId18,"M8 tarnished champion tooltip contains id=18 duel victor line");
+        tmpRoster.remove(tBro);
+
+        // 4. Embalmer Lv6: Soul Furnace Reserve -25% on brew & saddle (wash unchanged) + repairAllUndead +25% bone & non-bone armor.
+        mockFL.embalmer <- 0;
+        local brewIdx=F.ForgeLine.fh_brew_necro, sadIdx=F.ForgeLine.fh_bone_barding, washIdx=0;
+        local baseBrew=S.forgeJobReserve(brewIdx), baseSad=S.forgeJobReserve(sadIdx), baseWash=S.forgeJobReserve(washIdx);
+        mockFL.embalmer <- 6;
+        c.eq(S.forgeJobReserve(brewIdx),::Math.max(1,::Math.floor(baseBrew*0.75).tointeger()),"Embalmer Lv6 brew Reserve -25%");
+        c.eq(S.forgeJobReserve(sadIdx),::Math.max(1,::Math.floor(baseSad*0.75).tointeger()),"Embalmer Lv6 saddle Reserve -25%");
+        c.eq(S.forgeJobReserve(washIdx),baseWash,"Embalmer Lv6 does not discount wash Reserve");
+
+        local rBone=M.newRecord("undead_mammoth",{SkipTraits=true,Source="g20_emb6",FactoryGiven=true});
+        c.ok(M.putArmor(rBone,M.newArmorRecord("nether_bone_mammoth_barding",{Source="g20_emb6"})),"attach bone mammoth barding");
+        rBone.Dur=10;rBone.ArmorVal=10;rBone.CareDay=0;rBone.ArmorCareDay=0;
+        local itBone=M.createMountItem(rBone);
+        local rNonBone=M.newRecord("undead_mammoth",{SkipTraits=true,Source="g20_emb6",FactoryGiven=true});
+        c.ok(M.putArmor(rNonBone,M.newArmorRecord("mammoth_iron_spiked_barding",{Source="g20_emb6"})),"attach non-bone mammoth barding");
+        rNonBone.Dur=10;rNonBone.ArmorVal=10;rNonBone.CareDay=0;rNonBone.ArmorCareDay=0;
+        local itNonBone=M.createMountItem(rNonBone);
+        stash.add(itBone);stash.add(itNonBone);
+        M.Coffins.repairAllUndead(true);
+        local boneRecAfter=itBone.getRecord(), nonBoneRecAfter=itNonBone.getRecord();
+        local boneMax=M.Armors.nether_bone_mammoth_barding.Armor, nonBoneMax=M.Armors.mammoth_iron_spiked_barding.Armor;
+        c.ok(boneRecAfter.ArmorVal>=10+::Math.floor(boneMax*0.35).tointeger(),"Embalmer Lv6 repairs bone barding by ratio+25% ("+boneRecAfter.ArmorVal+")");
+        c.ok(nonBoneRecAfter.ArmorVal>=10+::Math.floor(nonBoneMax*0.25).tointeger(),"Embalmer Lv6 piggybacks +25% on non-bone barding ("+nonBoneRecAfter.ArmorVal+")");
+        stash.remove(itBone);stash.remove(itNonBone);
+
+        // 5. Blood Steward Lv1: followerVictory heals living mounts (+20% DurMax) and living pets (-20 wounds), skips undead mounts.
+        mockFL.embalmer <- 0;mockFL.blood_steward <- 1;
+        local rLiv=M.newRecord("tundra_mammoth",{SkipTraits=true,Source="g20_bs1",FactoryGiven=true});
+        rLiv.Dur=10;
+        local itLiv=M.createMountItem(rLiv);
+        local rUnd=M.newRecord("undead_mammoth",{SkipTraits=true,Source="g20_bs1",FactoryGiven=true});
+        rUnd.Dur=10;
+        local itUnd=M.createMountItem(rUnd);
+        local itPet=::new("scripts/items/accessory/wardog_item");
+        itPet.setType(::Const.Companions.TypeList.WildTundraMammoth);
+        itPet.m.Wounds=50;
+        stash.add(itLiv);stash.add(itUnd);stash.add(itPet);
+        S.followerVictory();
+        c.eq(itLiv.getRecord().Dur,10+::Math.max(1,::Math.floor(rLiv.DurMax*0.20).tointeger()),"Blood Steward Lv1 heals living mount +20%");
+        c.eq(itPet.m.Wounds,30,"Blood Steward Lv1 heals living pet wounds -20");
+        c.eq(itUnd.getRecord().Dur,10,"Blood Steward Lv1 skips undead mount durability");
+        stash.remove(itLiv);stash.remove(itUnd);stash.remove(itPet);
+        }
+        catch (e) { S.followerLevel=origFL; throw e; }
+        S.followerLevel=origFL;
+    }
     T.registerGroup(mod,"g20",{
         Title="Frontier supply pressure, events and two rotations",Kind="world",Affixes=false,Scenario="scenario.pale_sovereign",Seed="CAVTESTG15",
         OnWorld=function(ws,done)
@@ -863,6 +973,7 @@ local function liveCrises(c)
             T.caseRun(2010,"feud_timestamps_capital_150_and_jade_daily_cap",feudCapitalAndJadeCap);
             T.caseRun(2011,"captives_17_triggers_tarnished_avatar_and_claims",captivesTriggersAndClaims);
             T.caseRun(2013,"polish_world_a3_a4_b4",polishWorldA3A4B4);
+            T.caseRun(2014,"v60_track2a_and_followers_camp",v60Track2AAndFollowersCamp);
 
             // Real tactical siege wave 45/46/47/56/57 cap + 3-round no-free-tile deferral + boss souls #5/#36/#37/#38 & Ascended P2.
             T.CombatLockEnd=true;

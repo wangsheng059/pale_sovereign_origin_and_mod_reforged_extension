@@ -92,7 +92,10 @@ this.pale_airborne_effect <- ::inherit("scripts/skills/skill", {
         local hoverCost = F.getHoverFatigue(actor);
         local nextID = 10;
         ret.push({ id = nextID++, type = "text", icon = "ui/icons/vision.png", text = ::MSU.Text.colorPositive("+3") + " 视野" });
-        ret.push({ id = nextID++, type = "text", icon = "ui/icons/ranged_defense.png", text = ::MSU.Text.colorNegative("−20") + " 远程防御" });
+        if (F.isFlyingRider(actor))
+            ret.push({ id = nextID++, type = "text", icon = "ui/icons/ranged_defense.png", text = "额外 " + ::MSU.Text.colorNegative("−10") + " 远程防御（含骑乘共 −20）" });
+        else
+            ret.push({ id = nextID++, type = "text", icon = "ui/icons/ranged_defense.png", text = ::MSU.Text.colorNegative("−20") + " 远程防御" });
         ret.push({ id = nextID++, type = "text", icon = "ui/icons/action_points.png", text = "空中移动每格固定 [b]2[/b] 行动点、[b]3[/b] 疲劳（无视地形与最多 3 层高差）" });
         if (F.isFlyingRider(actor))
         {

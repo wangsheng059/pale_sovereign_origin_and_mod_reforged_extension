@@ -252,7 +252,7 @@
 
 		if (!this.World.State.startScriptedCombat(properties,false,false,false))
         {
-            this.EventCombat.Armed=false;this.EventCombat.NoCapture=false;
+            this.EventCombat.Armed=false;this.EventCombat.Active=false;this.EventCombat.NoCapture=false;
             return false;
         }
 
@@ -262,6 +262,8 @@
 	{
 		this.logError("startEventCombat failed: " + e);
 		this.EventCombat.Armed = false;
+		this.EventCombat.Active = false;
+		this.EventCombat.NoCapture = false;
 		return false;
 	}
 };

@@ -128,6 +128,14 @@ local function refreshRow(r, mode, enemies)
     r.Options = r.Block == null ? options(a, mode, enemies) : [];
     if (r.Block == null && r.Options.len() == 0) r.Block = "没有本模式可冲的敌人";
 }
+local function defaultMode(a)
+{
+    if (!F.isAirborne(a)) return "ground";
+    local sk = a.getSkills().getSkillByID(M.ChargeID);
+    if (sk != null && !sk.m.SpectralPhase && options(a, "air", ::Tactical.Entities.getAllInstancesAsArray()).len() > 0)
+        return "air";
+    return F.canDiveChargeThisTurn(a) ? "dive" : "air";
+}
 Q.create <- function(a, mode)
 {
     local d = { Round = ::Time.getRound(), Leader = a.getID(), Mode = mode, Phase = "single", Rows = [],
@@ -509,7 +517,8 @@ Q.act <- function(cmd, value, revision)
     local r = findRow(d, d.Focus), row = findRow(d, value);
     if (cmd == "single" && !executing())
     {
-        d = Q.create(actor(d.Leader), F.isAirborne(actor(d.Leader)) ? "air" : "ground");
+        local leader = actor(d.Leader);
+        d = Q.create(leader, defaultMode(leader));
         M.Battle.Formation = d;
     }
     else if (cmd == "draft" && d.Phase == "single") d.Phase = "draft";
@@ -795,7 +804,7 @@ S.Mod.hook("scripts/states/tactical_state", function(q)
         local result = __original(a,sk);
         if (this.m.SelectedSkillID == M.ChargeID && sk.getID() == M.ChargeID && !sk.m.SpectralPhase && controlled(a))
             guard(function() {
-                local d = Q.create(a, F.isAirborne(a) ? "air" : "ground");
+                local d = Q.create(a, defaultMode(a));
                 M.Battle.Formation = d;
                 Q.show(d);
             });

@@ -341,7 +341,7 @@
 {
 	if (this.getCfg("EnableStoryEvents", this.Config.EnableStoryEvents) != true) return false;
 	if (this.Trial != null && this.Trial.Active == true) return false;
-	if (this.EventCombat != null && this.EventCombat.Armed == true) return false;
+	if (this.EventCombat != null && (this.EventCombat.Armed == true || this.EventCombat.Active == true)) return false;
 
 	try
 	{

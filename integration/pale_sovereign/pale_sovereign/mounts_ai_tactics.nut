@@ -1419,17 +1419,26 @@ AI.resolvePick <- function( _agent, _behavior, _saved )
                 changed = true;
             }
 
-    local top = 0.0;
+    local top = 0.0, protectedTop = 0.0;
     foreach (b in _agent.m.Behaviors)
         if (b != _behavior)
         {
             // 我方选定的动作已把“走过去接敌”比较在内，不再让它的虚高得分插队
             if (b.ClassName == "ai_engage_melee")
                 continue;
-            top = ::Math.maxf(top, b.m.Score * 1.0);
+            local sc = b.m.Score * 1.0;
+            top = ::Math.maxf(top, sc);
+            if (b.ClassName == "bgp_autopilot_frontline" && b.m.Mode != null && "ProtectedFrontlineModes" in this
+                && b.m.Mode in this.ProtectedFrontlineModes)
+                protectedTop = ::Math.maxf(protectedTop, sc);
         }
     if (own < top)
     {
+        if (isRiding && protectedTop > own)
+        {
+            _behavior.m.Score = 0;
+            return true;
+        }
         // 明显不如普通动作时退出抽签，免得低分动作被抽中。冲锋、切骑枪与出招除外
         if (isRiding && own < top * 0.9 && _behavior.m.Mode != "charge" && _behavior.m.Mode != "move_charge" && _behavior.m.Mode != "strike" && _behavior.m.Mode != "switch_lance")
         {

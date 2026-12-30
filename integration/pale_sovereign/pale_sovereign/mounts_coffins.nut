@@ -2345,6 +2345,7 @@ C.repairAllUndead <- function( _free = false, _today = null )
         return a.TieOrder <=> b.TieOrder;
     });
 
+    local emb6 = S.isActive() && S.followerLevel("embalmer") >= 6;
     foreach (cand in queue)
     {
         if (!_free && !M.payForDailyCare(summary, discounts[cand.Kind]))
@@ -2374,12 +2375,28 @@ C.repairAllUndead <- function( _free = false, _today = null )
             }
             if (cand.ArmorNeeds)
             {
-                local aGain = ::Math.max(1, M.floor(cand.ArmorMax * ratio).tointeger());
+                // Embalmer Lv 6 adds +25% saddle armor repair alongside undead mount daily maintenance.
+                local aRatio = ratio + (emb6 ? 0.25 : 0.0);
+                local aGain = ::Math.max(1, M.floor(cand.ArmorMax * aRatio).tointeger());
                 rec.ArmorVal = ::Math.min(cand.ArmorMax, rec.ArmorVal + aGain).tointeger();
                 rec.ArmorCareDay = day;
                 local aUID = rec.ArmorUID != "" ? rec.ArmorUID : (rec.UID + ":armor");
                 M.Pets.markCaredToday(aUID, day);
                 ++summary.ArmorsHealed;
+            }
+            else if (emb6 && cand.MountNeeds && rec.Armor != "" && rec.Armor in M.Armors)
+            {
+                // Piggyback +25% saddle armor repair onto non-bone barding worn by an undead mount during daily repair.
+                local aMax = M.Armors[rec.Armor].Armor.tointeger();
+                local aUID = rec.ArmorUID != "" ? rec.ArmorUID : (rec.UID + ":armor");
+                if (aMax > 0 && rec.ArmorVal < aMax && rec.ArmorCareDay != day && !(aUID in cared))
+                {
+                    local aGain = ::Math.max(1, M.floor(aMax * 0.25).tointeger());
+                    rec.ArmorVal = ::Math.min(aMax, rec.ArmorVal + aGain).tointeger();
+                    rec.ArmorCareDay = day;
+                    M.Pets.markCaredToday(aUID, day);
+                    ++summary.ArmorsHealed;
+                }
             }
             cand.SaveFn(rec);
         }

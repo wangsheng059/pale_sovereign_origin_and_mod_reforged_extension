@@ -133,6 +133,143 @@
 	return false;
 }
 
+// Decoupled anatomical permanent-injury pools for living wild beast pets (12 vanilla + 12 flight/frontier).
+// Never touches BGP.NecroPet.usesUndeadInjuryPool, so living beasts retain living-only injuries where anatomically valid.
+::AC_PH_Compat.LivingAnatomy <- {};
+::AC_PH_Compat.LivingAnatomyKeys <- {
+	Direwolf = "quadruped",
+	DirewolfFrenzied = "quadruped",
+	Hyena = "quadruped",
+	HyenaFrenzied = "quadruped",
+	Spider = "spider",
+	Snake = "serpent",
+	Nacho = "biped",
+	Alp = "biped",
+	Unhold = "biped",
+	UnholdArmor = "biped",
+	Schrat = "schrat",
+	Noodle = "drake",
+	WildWyvern = "winged",
+	WildWyvernYoung = "winged",
+	WildGryphon = "winged",
+	WildEagle = "winged",
+	FrostEagle = "winged",
+	BPAshVulture = "winged",
+	WildGiantSpider = "spider",
+	WildTundraMammoth = "quadruped",
+	BarbarianTundraMammoth = "quadruped",
+	WildRockUnhold = "biped",
+	OrcRockUnhold = "biped",
+	OrcBogUnhold = "biped"
+};
+::AC_PH_Compat.LivingInjuryPools <- {
+	biped = [
+		"injury.missing_nose",
+		"injury.missing_eye",
+		"injury.missing_ear",
+		"injury.brain_damage",
+		"injury.traumatized",
+		"injury.broken_knee",
+		"injury.weakened_heart",
+		"injury.collapsed_lung_part",
+		"injury.missing_finger",
+		"injury.maimed_foot",
+		"injury.broken_elbow_joint"
+	],
+	quadruped = [
+		"injury.missing_nose",
+		"injury.missing_eye",
+		"injury.missing_ear",
+		"injury.brain_damage",
+		"injury.traumatized",
+		"injury.broken_knee",
+		"injury.weakened_heart",
+		"injury.collapsed_lung_part",
+		"injury.maimed_foot",
+		"injury.broken_elbow_joint"
+	],
+	winged = [
+		"injury.missing_eye",
+		"injury.brain_damage",
+		"injury.traumatized",
+		"injury.broken_knee",
+		"injury.weakened_heart",
+		"injury.collapsed_lung_part",
+		"injury.maimed_foot",
+		"injury.broken_elbow_joint"
+	],
+	drake = [
+		"injury.missing_eye",
+		"injury.brain_damage",
+		"injury.traumatized",
+		"injury.broken_knee",
+		"injury.weakened_heart",
+		"injury.collapsed_lung_part",
+		"injury.maimed_foot",
+		"injury.broken_elbow_joint"
+	],
+	spider = [
+		"injury.missing_eye",
+		"injury.brain_damage",
+		"injury.broken_knee",
+		"injury.maimed_foot",
+		"injury.broken_elbow_joint"
+	],
+	serpent = [
+		"injury.missing_eye",
+		"injury.brain_damage",
+		"injury.traumatized",
+		"injury.weakened_heart",
+		"injury.collapsed_lung_part"
+	],
+	schrat = [
+		"injury.broken_knee",
+		"injury.broken_elbow_joint",
+		"injury.maimed_foot"
+	]
+};
+
+::AC_PH_Compat.getLivingAnatomyGroup <- function( _type )
+{
+	if (_type == null)
+		return null;
+	if ("LivingAnatomy" in ::AC_PH_Compat && _type in ::AC_PH_Compat.LivingAnatomy)
+	{
+		local g = ::AC_PH_Compat.LivingAnatomy[_type];
+		if (g in ::AC_PH_Compat.LivingInjuryPools)
+			return g;
+	}
+	try
+	{
+		if ("Companions" in ::Const && "TypeList" in ::Const.Companions)
+		{
+			local TL = ::Const.Companions.TypeList;
+			foreach (key, groupName in ::AC_PH_Compat.LivingAnatomyKeys)
+			{
+				if ((key in TL) && TL[key] == _type)
+					return groupName;
+			}
+		}
+	}
+	catch (e) {}
+	return null;
+}
+
+::AC_PH_Compat.getValidLivingPermanentInjuries <- function( _type )
+{
+	local group = ::AC_PH_Compat.getLivingAnatomyGroup(_type);
+	if (group == null || !(group in ::AC_PH_Compat.LivingInjuryPools))
+		return null;
+	local allowed = ::AC_PH_Compat.LivingInjuryPools[group];
+	local out = [];
+	foreach (pair in ::AC_PH_Compat.PermanentInjuries)
+	{
+		if (allowed.find(pair[0]) != null)
+			out.push(pair);
+	}
+	return out.len() > 0 ? out : null;
+}
+
 ::AC_PH_Compat.grantRandomPermanentInjury <- function( _item )
 {
 	if (!::AC_PH_Compat.isPetPermanentInjuryEnabled())
@@ -152,6 +289,12 @@
 		local filtered = ::BGP.NecroPet.getValidPermanentInjuries(_item);
 		if (filtered != null && filtered.len() > 0)
 			list = filtered;
+	}
+	else
+	{
+		local livingFiltered = ::AC_PH_Compat.getValidLivingPermanentInjuries(t);
+		if (livingFiltered != null && livingFiltered.len() > 0)
+			list = livingFiltered;
 	}
 	if (list == null || list.len() == 0)
 		return null;

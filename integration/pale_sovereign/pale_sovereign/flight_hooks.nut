@@ -133,8 +133,6 @@ if ("Raise" in M && M.Raise != null)
         royal_pegasus = "bone_pegasus",
         wyvern_young = "undead_wyvern_young",
         wyvern_tamed = "undead_wyvern",
-        tamed_young_wyvern = "undead_wyvern_young",
-        tamed_wyvern = "undead_wyvern",
         tamed_gryphon = "undead_gryphon",
         royal_gryphon = "dread_gryphon"
     };
@@ -151,8 +149,9 @@ if ("Raise" in M && M.Raise != null)
             local pair = this.getEligiblePair(_user, _tile);
             if (pair != null && ("OrigMountID" in pair) && (pair.OrigMountID in M.Mounts) && ("RaisedMountID" in pair) && (pair.RaisedMountID in M.Mounts))
             {
-                local origMax = M.Mounts[pair.OrigMountID].Durability;
-                local undeadMax = M.Mounts[pair.RaisedMountID].Durability;
+                local isChamp = "MountChamp" in pair && pair.MountChamp;
+                local origMax = M.maxDurabilityOf(pair.OrigMountID, false, isChamp, pair);
+                local undeadMax = M.maxDurabilityOf(pair.RaisedMountID, false, isChamp, pair);
                 local cappedMax = ::Math.min(origMax, undeadMax);
                 out.MountDurMax = cappedMax;
                 out.MountDur = ::Math.max(1, M.floor(cappedMax * this.MountRaisePct).tointeger());
@@ -171,7 +170,10 @@ if ("Raise" in M && M.Raise != null)
             local mState = M.getState(ent);
             if (mState != null && ("OrigMountID" in _pair) && (_pair.OrigMountID in M.Mounts) && ("RaisedMountID" in _pair) && (_pair.RaisedMountID in M.Mounts))
             {
-                local cappedMax = ::Math.min(M.Mounts[_pair.OrigMountID].Durability, M.Mounts[_pair.RaisedMountID].Durability);
+                local isChamp = "MountChamp" in _pair && _pair.MountChamp;
+                local origMax = M.maxDurabilityOf(_pair.OrigMountID, false, isChamp, _pair);
+                local undeadMax = M.maxDurabilityOf(_pair.RaisedMountID, false, isChamp, _pair);
+                local cappedMax = ::Math.min(origMax, undeadMax);
                 mState.Record.DurMax = cappedMax;
                 mState.Record.Dur = ::Math.max(1, M.floor(cappedMax * this.MountRaisePct).tointeger());
             }
@@ -935,7 +937,13 @@ mod.hook("scripts/entity/tactical/actor", function(q)
         local myID = this.getID();
         local airborne = F.isAirborne(this);
         // §2.9.1 #12: Airborne units knocked back across cliffs take zero terrain elevation-drop damage.
-        if (airborne && _attacker == null && _skill == null && !F.getState(this).SuppressDismountFall)
+        // Allow null-source elemental transfers (e.g. rf_soul_link / E.deal carrying FHElem / FHHit / FHSurface).
+        local isElementalHit = _hitInfo != null && (
+            ("FHElem" in _hitInfo && _hitInfo.FHElem != null)
+            || ("FHHit" in _hitInfo && _hitInfo.FHHit != null)
+            || ("FHSurface" in _hitInfo && _hitInfo.FHSurface != null)
+        );
+        if (airborne && _attacker == null && _skill == null && !isElementalHit && !F.getState(this).SuppressDismountFall)
             return 0;
         // §2.9.4 #2: Ground-only delayed/direct blasts (fire_mortar_skill, corpse_explosion, throw_fire_bomb) never hit Airborne units.
         if (airborne && _skill != null && F.classifySkill(_skill) == "ground_only")
@@ -1083,35 +1091,39 @@ mod.hook("scripts/entity/tactical/actor", function(q)
         return ::Math.max(0, total - 1 - startAt);
     };
 
-    // §2.9.4 #1: Same-layer adjacency morale check isolation (temporarily hide cross-layer adjacent actors' ZoO/presence is native,
-    // so compensate checkMorale difficulty by removing cross-layer enemy penalty & cross-layer ally bonus).
-    q.checkMorale = @(__original) function( _change, _difficulty, _type = ::Const.MoraleCheckType.Default, _showIconBeforeMoraleIcon = "", _noNewLine = false )
+    // §2.9.4 #1: Same-layer adjacency morale check isolation via Modular Vanilla threat/support hooks.
+    q.MV_getMoraleCheckThreat = @(__original) function( _change, _type )
     {
-        if (F.anyAirborne() && this.isPlacedOnMap())
-        {
-            local myTile = this.getTile();
-            local myAir = F.isAirborne(this);
-            local crossAllies = 0;
-            local crossEnemies = 0;
-            for (local d = 0; d < 6; ++d)
-            {
-                if (!myTile.hasNextTile(d))
-                    continue;
-                local nt = myTile.getNextTile(d);
-                if (!nt.IsOccupiedByActor || ::Math.abs(nt.Level - myTile.Level) > 1)
-                    continue;
-                local other = nt.getEntity();
-                if (other == null || ::MSU.isNull(other) || !other.isAlive() || F.isAirborne(other) == myAir)
-                    continue;
-                if (other.isAlliedWith(this))
-                    ++crossAllies;
-                else
-                    ++crossEnemies;
-            }
-            if (crossEnemies > 0 || crossAllies > 0)
-                _difficulty += crossEnemies * ::Const.Morale.OpponentsAdjacentMult - crossAllies * ::Const.Morale.AlliesAdjacentMult;
-        }
-        return __original(_change, _difficulty, _type, _showIconBeforeMoraleIcon, _noNewLine);
+        if (!F.anyAirborne() || !this.isPlacedOnMap())
+            return __original(_change, _type);
+
+        local self = this;
+        local myAir = F.isAirborne(this);
+        local adjacentOpponents = ::Tactical.Entities.getAdjacentActors(this.getTile()).filter(
+            @(_, _a) _a != null && !::MSU.isNull(_a) && _a.isAlive() && !_a.isAlliedWith(self)
+                && _a.getMoraleState() != ::Const.MoraleState.Fleeing && F.isAirborne(_a) == myAir
+        );
+
+        local threatBonus = 0;
+        foreach (o in adjacentOpponents)
+            threatBonus += o.getCurrentProperties().Threat;
+
+        return adjacentOpponents.len() * ::Const.Morale.OpponentsAdjacentMult + threatBonus;
+    };
+
+    q.MV_getMoraleCheckSupport = @(__original) function( _change, _type )
+    {
+        if (!F.anyAirborne() || !this.isPlacedOnMap())
+            return __original(_change, _type);
+        if (_change > 0)
+            return 0;
+
+        local self = this;
+        local myAir = F.isAirborne(this);
+        return ::Tactical.Entities.getAdjacentActors(this.getTile()).filter(
+            @(_, _a) _a != null && !::MSU.isNull(_a) && _a.isAlive() && _a.isAlliedWith(self)
+                && _a.getMoraleState() != ::Const.MoraleState.Fleeing && F.isAirborne(_a) == myAir
+        ).len() * ::Const.Morale.AlliesAdjacentMult;
     };
 });
 

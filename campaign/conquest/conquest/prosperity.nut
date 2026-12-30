@@ -71,14 +71,26 @@
 }
 
 // Civilian journeys grant credit only at the destination, once per party.
-// The six-point batch waits out the local cooldown; contracts stay independent.
+// The batch waits out the local cooldown without discarding overflow; contracts stay independent.
 local C = ::Conquest;
-C.tradeOpen <- function(town)
+C.tradeThreshold <- function()
 {
-    if (!this.canTarget(town) || this.isBesieged(town) || town.hasSituation("situation.besieged")) return false;
+    if ("PaleSovereign" in ::getroottable() && ::PaleSovereign != null
+        && "isActive" in ::PaleSovereign && ::PaleSovereign.isActive()
+        && "followerLevel" in ::PaleSovereign && ::PaleSovereign.followerLevel("blood_steward") >= 6)
+        return 5;
+    return 6;
+};
+C.tradeEligible <- function(town)
+{
+    if (!this.canTarget(town)) return false;
     local flags = town.getFlags();
     return flags.get("IsMainBase") != true && flags.get("PaleConquestPending") != true
         && ["undead_city","border_keep","gilded_necropolis","goblin_necropolis"].find(flags.get("ConquestRole")) == null;
+};
+C.tradeOpen <- function(town)
+{
+    return this.tradeEligible(town) && !this.isBesieged(town) && !town.hasSituation("situation.besieged");
 };
 C.tradeCredit <- function(town, amount, day)
 {
@@ -89,23 +101,42 @@ C.tradeCredit <- function(town, amount, day)
         flags.remove("ConquestTrade");
         return;
     }
+    if (!this.tradeEligible(town))
+    {
+        // Permanently closed settlements (undead cities, necropolises, main bases) never reschedule daily trade ticks.
+        flags.remove("ConquestTradeDue");
+        return;
+    }
     if (!this.tradeOpen(town))
     {
+        // Temporarily besieged settlements defer their due check by one day.
         if (flags.has("ConquestTradeDue")) flags.set("ConquestTradeDue", day + 1);
         return;
     }
+    local need = this.tradeThreshold();
     local balance = flags.getAsInt("ConquestTrade") + amount;
     local next = flags.getAsInt("ConquestNextTrade");
-    if (balance >= 6 && day >= next)
+    if (balance >= need && day >= next)
     {
         local prosperity = this.getProsperity(town) + 1;
         flags.set("ConquestProsperity", prosperity);
-        balance = prosperity == this.MaxProsperity ? 0 : balance - 6;
-        flags.set("ConquestNextTrade", day + 10);
+        balance = prosperity >= this.MaxProsperity ? 0 : ::Math.max(0, balance - need);
+        next = day + 10;
+        flags.set("ConquestNextTrade", next);
+        if (balance >= need)
+            flags.set("ConquestTradeDue", next);
+        else
+            flags.remove("ConquestTradeDue");
+    }
+    else if (balance >= need)
+    {
+        flags.set("ConquestTradeDue", next);
+    }
+    else
+    {
         flags.remove("ConquestTradeDue");
     }
-    else if (balance >= 6) flags.set("ConquestTradeDue", next);
-    flags.set("ConquestTrade", ::Math.min(6, balance));
+    flags.set("ConquestTrade", ::Math.min(need * 2, balance));
 };
 
 local function trackJourney(script, points)

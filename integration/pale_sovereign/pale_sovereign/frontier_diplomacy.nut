@@ -54,6 +54,23 @@ F.syncNorth <- function()
         p.setAlwaysAttackPlayer(!neutral);
     }
 };
+// Blood Steward Lv 5: -15% cost/stakes across North trade/hire/services, Orc trade, and Blood-Pact Arena.
+F.bloodStewardDiscount <- function(price)
+{
+    if (price <= 0) return 0;
+    if (S.isActive() && S.followerLevel("blood_steward") >= 5)
+        return ::Math.max(1, ::Math.round(price * 0.85).tointeger());
+    return price;
+};
+F.northParleyPrice <- function(gift)
+{
+    return this.bloodStewardDiscount(gift ? 300 : 500);
+};
+F.decayStepDays <- function()
+{
+    // Blood Steward Lv 4: -25% natural decay rate on Orc intimidation (10d -> 13d per 3-pt step).
+    return (S.isActive() && S.followerLevel("blood_steward") >= 4) ? 13 : this.TribeRules.DecayDays;
+};
 F.northChange <- function(uid,delta,why)
 {
     if (!this.on("BarbarianHub")) return false;
@@ -64,6 +81,8 @@ F.northChange <- function(uid,delta,why)
         if (delta>=0 || delta>=before) return false;
         delta-=before;
     }
+    if (delta>0 && S.isActive() && S.followerLevel("blood_steward")>=6)
+        delta=::Math.max(delta+1,::Math.round(delta*1.20).tointeger());
     local score=::Math.max(0,::Math.min(100,old+delta));
     if (old>=15 && score<15) z.TrucePaid=false;
     if (z.War && delta<0 && why!="弃约") z.BloodPact=false;
@@ -75,7 +94,7 @@ F.northChange <- function(uid,delta,why)
 };
 F.northParley <- function(s,gift)
 {
-    local z=this.frontierState(), price=gift?300:500, assets=::World.Assets;
+    local z=this.frontierState(), price=this.northParleyPrice(gift), assets=::World.Assets;
     if (!this.northService(s,0,true) || assets.getMoney()<price || z.War) return false;
     if (gift ? (z.NorthRelation<15 || z.NorthRelation>=100 || z.GiftDay+10>this.D.Day) : (z.TrucePaid || z.NorthRelation>=15)) return false;
     if (!this.northChange(this.next("parley"),gift?5:15-z.NorthRelation,gift?"献礼":"议和")) return false;
@@ -92,8 +111,10 @@ F.tribeLedger <- function(k)
 };
 F.decayScore <- function(value,start,day)
 {
-    local ticks=::Math.max(0,day-start)/this.TribeRules.DecayDays;
-    return {Score=::Math.max(0,value-ticks*this.TribeRules.DecayPoints),Since=start+ticks*this.TribeRules.DecayDays};
+    local step=("decayStepDays" in this) ? this.decayStepDays()
+        : (("isActive" in S && S.isActive() && "followerLevel" in S && S.followerLevel("blood_steward")>=4) ? 13 : this.TribeRules.DecayDays);
+    local ticks=::Math.max(0,day-start)/step;
+    return {Score=::Math.max(0,value-ticks*this.TribeRules.DecayPoints),Since=start+ticks*step};
 };
 F.intimidation <- function(k)
 {
@@ -108,6 +129,14 @@ F.tribeChange <- function(k,key,delta,reason,active=true)
     if (!this.on("OrcHub") || !this.isTribe(k)) return false;
     local a=this.tribeLedger(k);
     if (key in a.ScoreEvents) return false;
+    if (delta>0 && S.isActive() && S.followerLevel("blood_steward")>=6)
+    {
+        local boosted=::Math.max(delta+1,::Math.round(delta*1.15).tointeger());
+        // Preserve the single-battle field score ceiling (RoundLimit = 12).
+        if (typeof key=="string" && key.len()>=6 && key.slice(key.len()-6)==".field")
+            boosted=::Math.min(this.TribeRules.RoundLimit,boosted);
+        delta=boosted;
+    }
     local old=this.intimidation(k), v=::Math.max(0,::Math.min(100,old+delta));
     this.D.Front.Intimidation[k]=v;
     if (active) a.Last=this.D.Day;

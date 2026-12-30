@@ -138,25 +138,43 @@ E.effectiveWeaponPierce <- function(a,sk)
     local w=::Const.Items.WeaponType;
     return it.isWeaponType(w.Hammer) || it.isWeaponType(w.Mace) || it.isWeaponType(w.Flail) ? 8 : 0;
 };
-E.mountChannel <- function(t,r,p,amount,vs,pct)
+E.mountChannel <- function(t,r,p,amount,vs,pct,sk=null)
 {
     local st=r.State, m=r.MountSheet, c=p.Col;
-    if (m==null || m.Immune[c] || st.Record.Dur<=0) return;
+    if (m==null || m.Immune[c] || st.Record.Dur<=0) return {OverflowRatio=0.0};
     local raw=amount+(st.Mount.Undead ? vs : 0);
-    if (raw<=0) return;
+    if (raw<=0) return {OverflowRatio=0.0};
+    // E.mountSheet already folds M.Traits.sumStat(r, "Fire") into col 2 resistance; do not double-count fire traits here.
     local v=raw*(100-this.percent(m,c))*0.01;
     if (c==2 && r.Shell) v*=0.75;
+    local S=::PaleSovereign, M=S.Mounts, flight=S.Flight.getState(t);
+    local tideCrossbow=flight!=null && this.valid(sk) && sk.isRanged()
+        && sk.getItem()!=null && !::MSU.isNull(sk.getItem())
+        && sk.getItem().getID()=="weapon.pale_fh_tide_crossbow";
+    local soul33=this.has(t,"trait.pale_soul_33");
     local out=this.distribute(v,st.Record.ArmorVal,pct,pct==100);
-    local wear=::Math.min(st.Record.ArmorVal,::Math.ceil(out.Wear).tointeger()),hp=this.round(out.HP);
+    local wearF=out.Wear*(soul33 ? 0.90 : 1.0);
+    local hpF=out.HP*(tideCrossbow ? 1.15 : 1.0)*(soul33 ? 0.90 : 1.0);
+    local wear=::Math.min(st.Record.ArmorVal,::Math.ceil(wearF).tointeger());
+    local baseHP=this.round(hpF);
+    if (M.Traits.hasTrait(st.Record,"serpent_old_scales"))
+        wear=M.floor(wear*0.92).tointeger();
+    local pierce=pct<100 ? baseHP : 0;
+    if (M.Traits.hasTrait(st.Record,"pegasus_delicate") && pierce>0)
+        baseHP+=::Math.round(pierce*0.06).tointeger();
+    local spiderBonus=0;
     if (c==2 && !r.Shell && (m.Key=="giant_spider" || m.Key=="undead_giant_spider") && !("Spider" in r))
     {
         r.Spider <- true;
-        hp+=5+(::PaleSovereign.Mounts.Traits.hasTrait(st.Record,"spider_dry_shell") ? 3 : 0);
+        spiderBonus=5+(M.Traits.hasTrait(st.Record,"spider_dry_shell") ? 3 : 0);
     }
-    hp=::Math.min(st.Record.Dur,hp);
+    local overflow=::Math.max(0,baseHP-st.Record.Dur);
+    local overflowRatio=overflow>0 ? ::Math.minf(1.0,overflow.tofloat()/::Math.maxf(1.0,(wear+baseHP).tofloat())) : 0.0;
+    local hp=::Math.min(st.Record.Dur,baseHP+spiderBonus);
     st.Record.ArmorVal-=wear; st.Record.Dur-=hp; r.MountHP+=hp; r.MountArmor+=wear;
     if (st.Record.Dur<=0) { st.Destroyed=true; st.PendingDismount="destroyed"; }
-    else if (hp>0 && ::PaleSovereign.Flight.getState(t)!=null) ::PaleSovereign.Flight.refreshWingInjury(t);
+    else if (hp>0 && flight!=null) S.Flight.refreshWingInjury(t);
+    return {OverflowRatio=overflowRatio};
 };
 E.finishCalc <- function(t,sk,h)
 {
@@ -188,7 +206,7 @@ E.finishCalc <- function(t,sk,h)
             r.HP[c]=hp;
         }
         if (fire && r.Share>0)
-            this.mountChannel(t,r,this.part("Fire",val,val,"地火"),::Math.floor(val*r.Share*0.01),0,0);
+            this.mountChannel(t,r,this.part("Fire",val,val,"地火"),::Math.floor(val*r.Share*0.01),0,this.ArmorShare[2],sk);
     }
     if (r.Physical && !r.Block)
     {
@@ -225,9 +243,19 @@ E.finishCalc <- function(t,sk,h)
         local col=v.Col, pct=v.Armor<0 ? this.ArmorShare[col] : v.Armor;
         local raw=v.Lo==v.Hi ? v.Lo : ::Math.rand(v.Lo.tointeger(),v.Hi.tointeger());
         if (r.Full && r.Flat>0) raw=::Math.max(1,raw-r.Flat);
-        local mounted=::Math.floor(raw*r.Share*0.01),extra=::Math.floor(v.Undead*r.Share*0.01);
         local factor=1.0+this.bonus(a,t,col,r.Mode)*0.01;
-        if (r.Share) this.mountChannel(t,r,v,mounted*factor,extra*factor,pct);
+        local mounted=0,extra=0;
+        if (r.Share>0 && r.State!=null && r.State.Record.Dur>0)
+        {
+            mounted=::Math.floor(raw*r.Share*0.01);
+            extra=::Math.floor(v.Undead*r.Share*0.01);
+            local mRes=this.mountChannel(t,r,v,mounted*factor,extra*factor,pct,sk);
+            if (mRes!=null && mRes.OverflowRatio>0.0)
+            {
+                mounted=::Math.max(0,mounted-::Math.floor(mounted*mRes.OverflowRatio));
+                extra=::Math.max(0,extra-::Math.floor(extra*mRes.OverflowRatio));
+            }
+        }
         if (r.Sheet.Immune[col]) continue;
         raw=raw-mounted+(this.undead(t) ? v.Undead-extra : 0);
         local pen=(col==3 || col==7) && this.has(a,"perk.bgp_necro_grandmaster") && r.Full ? 15 : 0;
@@ -270,8 +298,8 @@ E.after <- function(t,a,sk,h,r)
     if (alive && r.Applied>0 && "onElementalLoss" in this) this.onElementalLoss(t,r);
     if (r.Transfer>0 && this.valid(r.Link) && r.Link.isAlive() && !r.Link.isDying())
         this.deal(r.Link,a,sk,1,r.Transfer,"transfer",0,false,r.Action);
+    if (this.valid(t) && r.State!=null && r.MountHP+r.MountArmor>0) ::PaleSovereign.Mounts.reportDamage(t,r.State,r.MountHP,r.MountArmor);
     if (!alive) return;
-    if (r.MountHP+r.MountArmor>0) ::PaleSovereign.Mounts.reportDamage(t,r.State,r.MountHP,r.MountArmor);
     if (r.Parts.len() && !t.isHiddenToPlayer() && (r.Applied || h.DamageInflictedArmor>0))
     {
         local text="";

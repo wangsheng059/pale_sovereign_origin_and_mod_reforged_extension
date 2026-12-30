@@ -53,11 +53,9 @@
             };
             try {
                 if (mode === "show" && tip) {
-                    var ev = { X: 820, Y: 420 };
-                    if (req && req.entityId !== null && typeof req.entityId !== "undefined") {
-                        ev.EntityId = req.entityId;
-                    }
-                    tip.mouseEnterTile(ev);
+                    // World-map entity/tile tooltips query onQueryTileTooltipData via contentType "tile"
+                    // (without EntityId, which triggers tactical-only onQueryEntityTooltipData).
+                    tip.mouseEnterTile({ X: 820, Y: 420 });
                     tip.showTileTooltip();
                     window.setTimeout(report, 450);
                     return;

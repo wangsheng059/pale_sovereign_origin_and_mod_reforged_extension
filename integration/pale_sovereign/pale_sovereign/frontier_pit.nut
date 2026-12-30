@@ -16,15 +16,20 @@ F.BloodArenaSpecs <- {
     blood_beast={Name="冻原巨兽试炼",Cap=3,Fee=1500,Cooldown=10,
         Desc="1–3 名弟兄徒步迎战冻原猛犸与冰霜巨魔，保留真实伤亡。获胜可得结晶巨魔岩核、猛犸象牙、猛犸厚绒皮各 1 份及 2 瓶寒羽冰霜膏。"}
 };
+F.bloodArenaFee <- function(mode)
+{
+    if (!(mode in this.BloodArenaSpecs)) return 0;
+    return this.bloodStewardDiscount(this.BloodArenaSpecs[mode].Fee);
+};
 F.bloodArenaBlock <- function(site,mode)
 {
     if (!(mode in this.BloodArenaSpecs)) return "未知的试炼档位。";
-    local spec=this.BloodArenaSpecs[mode], z=this.frontierState();
+    local spec=this.BloodArenaSpecs[mode], fee=this.bloodArenaFee(mode), z=this.frontierState();
     if (!this.northService(site,85)) return "需靠近北地营地，且北地关系达到 85（血盟）。";
     if (!::World.getTime().IsDaytime) return "只在白昼开放。";
     if ("Duel" in z && z.Duel!=null && !z.Duel.Done) return "已有进行中的徒步挑战。";
     if ("blood_arena" in z.Cooldowns && z.Cooldowns.blood_arena>this.D.Day) return "第 "+z.Cooldowns.blood_arena+" 天后可再次挑战。";
-    if (::World.Assets.getMoney()<spec.Fee) return "报名费不足（需要 "+spec.Fee+" 克朗）。";
+    if (::World.Assets.getMoney()<fee) return "报名费不足（需要 "+fee+" 克朗）。";
     return "";
 };
 F.duelValid <- function(d,queued=false)
@@ -67,10 +72,10 @@ F.openFootChallenge <- function(site,mode,seats)
     if (!this.queueFootRound(d)) {d.Done=true;N.endFoot();return false;}
     if (mode=="blood_champ" || mode=="blood_beast")
     {
-        local spec=this.BloodArenaSpecs[mode];
-        ::World.Assets.addMoney(-spec.Fee);
+        local spec=this.BloodArenaSpecs[mode], fee=this.bloodArenaFee(mode);
+        ::World.Assets.addMoney(-fee);
         local bh=this.getHub("barbarian");
-        if (bh!=null) this.credit(bh,"StrategicCrowns",spec.Fee);
+        if (bh!=null) this.credit(bh,"StrategicCrowns",fee);
         z.Cooldowns.blood_arena <- this.D.Day+spec.Cooldown;
     }
     if (mode=="pit") {pit.Phase=1;pit.Invited=true;}

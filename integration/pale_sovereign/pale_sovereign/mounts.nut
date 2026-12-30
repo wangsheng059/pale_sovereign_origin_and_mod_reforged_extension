@@ -359,6 +359,7 @@ M.shareOf <- function( _family, _rider = "normal", _mountID = null, rec=null )
 M.split <- function( _in )
 {
     local lossMult = "LossMult" in _in ? _in.LossMult : 1.0;
+    local saddleMult = "SaddleLossMult" in _in ? _in.SaddleLossMult : 1.0;
     local rawHP = "RawHP" in _in ? _in.RawHP : _in.HP, rawWear = "RawWear" in _in ? _in.RawWear : _in.Wear;
     local out = { RiderHP = _in.HP, RiderWear = _in.Wear, Share = 0, SaddleShare = 0, SaddleBlock = 0, MountDamage = 0, Pierce = 0, DurabilityLoss = 0 };
     // Only airborne physical ranged hits supply a projectile floor. It applies to
@@ -376,7 +377,7 @@ M.split <- function( _in )
     {
         local armorShare = _in.Share < this.ArmorShareCap ? _in.Share : this.ArmorShareCap;
         out.RiderWear = _in.Wear - ::Math.min(_in.Saddle, this.floor(_in.Wear * armorShare * 0.01));
-        out.SaddleShare = ::Math.min(_in.Saddle, this.floor(rawWear * armorShare * 0.01));
+        out.SaddleShare = ::Math.min(_in.Saddle, this.floor(rawWear * armorShare * 0.01 * saddleMult));
     }
 
     local mult = 1.0;

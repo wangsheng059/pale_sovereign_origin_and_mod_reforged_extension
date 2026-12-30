@@ -90,12 +90,12 @@ S.FollowerData <- {
         Description = "他身上的盐味和松脂味怎么也洗不掉。再破烂的尸体到了他手里，也能腌得整整齐齐，在车厢里码得严丝合缝。",
         XPHint = "每封存 3 点防腐尸骸 +1 经验；尸骸工坊、防腐秘仪与古堡魂炉操作每次 +2 经验；每日有概率 +1 经验（尸车加固次数越多，概率越高）。",
         Effects = [
-            "遗骸封存率提高（天灾 3:2、勇士 2:1）；僵尸系最大生命值 +10%",
+            "遗骸封存率提高（天灾 3:2、勇士 2:1）；僵尸系最大生命值 +10%、火焰抗性 +15%",
             "工具 +50、弹药 +100、医疗 +100；僵尸系受击重伤阈值 +10%",
-            "装备修理速度 +50%、常驻亡灵每日修补量 +10%；僵尸系疲劳值上限 +10",
+            "装备修理速度 +50%、常驻亡灵与亡灵坐骑每日修补量 +10%（含野性特质重塑）；僵尸系疲劳值上限 +10",
             "僵尸系每回合开始回复 4% 最大生命值",
-            "僵尸系受到总伤害 −5%；开局头身各 +15 临时护甲",
-            "勇士路线常驻亡灵升阶从 3 级起步（7 级升阶为 3 级）；僵尸系开局头身临时护甲升至 +30、近战伤害 +5%"
+            "僵尸系物理抗性 +10%（受 50% 上限约束）；开局头身各 +15 临时护甲",
+            "勇士路线常驻亡灵升阶从 3 级起步（7 级升阶为 3 级）；僵尸系开局头身临时护甲升至 +30、近战伤害 +5%；亡灵坐骑每日修补同步修补鞍甲 +25%；古堡魂炉炼制油膏与鞍甲防腐尸骸消耗 −25%"
         ]
     },
     gravekeeper = {
@@ -106,9 +106,9 @@ S.FollowerData <- {
         Effects = [
             "白天大地图移速 +15%、夜间 +35%；每 5 天标出 1 处未发现亡灵营地",
             "夜间大地图移速升至 +50%；攻破随从标记的亡灵营地触发「遗址古藏」时古币翻倍",
-            "亡灵营地标记冷却缩至 4 天；触发「遗址古藏」时额外必出 1 件高价值古董",
+            "亡灵营地标记冷却缩至 4 天；触发「遗址古藏」时额外必出 1 件高价值古董；摧毁任意敌对枢纽设施额外获得 1 份该阵营稀有材料",
             "清剿任意普通野外营地时，缚魂锁链与古代魂玉掉率各 +10%",
-            "清剿古代遗址额外获得 1 件古代武器或古代金币",
+            "清剿古代遗址额外获得 1 件古代武器或古代金币，摧毁黑石方尖碑设施、兽人三部设施/巨垒、北地核心设施额外获得 1 件高价值古董或名器；不良地形（雪地/沼泽/沙漠/森林/山地）大地图移速惩罚 −25%",
             "清剿任意普通野外营地时，缚魂锁链与古代魂玉掉率再各 +10%（合计各 +20%）"
         ]
     },
@@ -118,12 +118,12 @@ S.FollowerData <- {
         Description = "一个举止得体的吸血鬼，深谙如何让活人的血保持新鲜。战团接受了这个有些滑稽的安排，只是没人愿意和他单独吃饭。",
         XPHint = "击败人类部队 +2 经验；熬制急救骨髓膏 +2 经验；战后触发活人/亡灵伤势修补 +1 经验（每日上限 2）。",
         Effects = [
-            "活人回血 +50%，击倒必幸存且无永久伤；战后全系常驻亡灵（僵尸/骷髅/幽魂）恢复 20% 最大生命值",
-            "所有临时伤势恢复时间减少 1 天（最低 1 天）；大地图移速 +10%",
+            "活人回血 +50%，击倒必幸存且无永久伤；战后全系常驻亡灵（僵尸/骷髅/幽魂）、活体坐骑与驯化宠物恢复 20% 最大生命值",
+            "所有临时伤势恢复时间减少 1 天（最低 1 天）；大地图移速 +10%；战团食物保鲜期 +7 天（可与厨师叠加）；全战团（活人/常驻亡灵/锁魂者）圣光抗性 +10%",
             "大地图移速升至 +20%；全系常驻亡灵与锁魂者击杀敌人恢复 10 点生命值",
-            "血族锁魂者造成的伤害 +10%；酒馆花钱打听可标出 1 处未发现亡灵营地（冷却 7 天）",
-            "击败人类部队额外掠夺 30% 克朗，且 30% 概率额外搜刮 1 件珠宝/古董",
-            "合同谈判容忍度大幅提升（预付上限 75%）、友好关系衰减 −15%、敌对关系衰减加速 +50%、正面势力关系增幅 +15%、合同克朗报酬 +15%"
+            "血族锁魂者造成的伤害 +10%；酒馆花钱打听可标出 1 处未发现亡灵营地（冷却 7 天），并附带北地/兽人/地精/圣教军远征动向或血斗坑情报；北地关系与兽人三部威慑自然衰减速度 −25%",
+            "击败人类、北地、地精、兽人三部部队额外掠夺 +25% 克朗（击败人类部队仍保留 30% 概率额外搜刮 1 件珠宝/古董）；北地换物/招募/征召、兽人营外交易与血盟试炼费用 −15%",
+            "合同谈判容忍度大幅提升（预付上限 75%）、友好关系衰减 −15%、敌对关系衰减加速 +50%、正面势力关系增幅 +15%、合同克朗报酬 +15%；北地关系正向增幅 +20%、兽人三部威慑增幅 +15%（仍受单场上限 12 约束）；占领城镇贸易繁荣升级门槛由 6 点降至 5 点"
         ]
     },
     wight_captain = {
@@ -135,8 +135,8 @@ S.FollowerData <- {
             "勇士经验 +50%；骷髅系（近战骷髅/弓手 1–3 阶、古帝军团/禁咒师锁魂者）近战技能 +5、远程技能 +5、近战防御 +5",
             "亡者之城/古堡兵营待选名单扩至 16 名；全战团与宠物常规经验 +25%",
             "缚魂锁链标记生命值门槛 +5%；骷髅系每相邻 1 名友方亡灵，近战与远程防御 +2（上限 +6）",
-            "骷髅系攻击与防御时的触及忽略各 +1；骷髅弓手夜战惩罚全免",
-            "击杀敌方冠军得 250 克朗；骷髅系武器技能疲劳消耗 −2",
+            "骷髅系攻击与防御时的触及忽略各 +1；我方骑兵（地面与飞行骑兵）发起骑兵冲锋或编队冲锋时，己方冲锋有效质量 +10%",
+            "击杀敌方冠军得 250 克朗，击杀阵营固定首领额外得 1,500 克朗；骷髅系武器技能疲劳消耗 −2",
             "骷髅系造成的伤害 +10%"
         ]
     },
@@ -146,11 +146,11 @@ S.FollowerData <- {
         Description = "只有守夜的人听见过她的歌声。第二天早上，他们谁也不肯复述那首歌。",
         XPHint = "携无根幽魂出战取胜 +1 经验；夜战取胜 +1 经验；战中每令敌人崩溃/溃逃 3 人 +1 经验（单场上限 3）。",
         Effects = [
-            "战斗中所有非亡灵敌人决心 −5（夜战 −10）；幽灵系（无根幽魂 1–3 阶）最大生命值 +5、近战防御 +5、决心 +5",
+            "战斗中所有非亡灵敌人决心 −5（夜战 −10）；幽灵系（无根幽魂 1–3 阶）最大生命值 +5、近战防御 +5、决心 +5、魔法抗性 +10%",
             "夜间大地图视野 +50%；幽灵系近战穿甲伤害比例 +5%",
-            "幽灵系移动无视控制区（ZoC）；人类势力大地图警戒距离 −15%",
+            "幽灵系移动无视控制区（ZoC）；非同盟敌对势力巡逻队大地图警戒距离 −15%",
             "幽灵系攻击士气低于「稳定」的敌人时伤害 +10%",
-            "开局随机魅惑 1 名敌人 2 回合，为我方作战（人类、野蛮人、兽人、地精与狼、鬣狗、小食尸鬼等普通野兽；冠军无效）；人类势力大地图警戒距离增至 −30%",
+            "开局随机魅惑 1 名敌人 2 回合，为我方作战（人类、野蛮人、兽人、地精与狼、鬣狗、小食尸鬼等普通野兽；冠军无效）；非同盟敌对势力巡逻队大地图警戒距离增至 −30%",
             "幽灵系「物理护盾」每场首次受击免疫层数 +2"
         ]
     }
@@ -385,7 +385,7 @@ S.followerBloodHealXP <- function()
 
 S.followerVictory = function()
 {
-    // Blood Steward Lv 1: post-battle +20% max HP heal for all permanent undead (zombie/skeleton/ghost).
+    // Blood Steward Lv 1: post-battle +20% max HP heal for permanent undead, living mounts, and tamed living pets.
     local healedAny = false;
     if (this.followerLevel("blood_steward") >= 1)
     {
@@ -396,6 +396,89 @@ S.followerVictory = function()
                 bro.setHitpoints(::Math.minf(bro.getHitpointsMax(), bro.getHitpoints() + bro.getHitpointsMax() * 0.20));
                 healedAny = true;
             }
+        }
+        if ("Mounts" in this && this.Mounts != null)
+        {
+            local M = this.Mounts;
+            local seenMount = {};
+            local healLivingMount = function( _rec )
+            {
+                if (_rec == null || !M.isKnown(_rec) || _rec.Wreck || _rec.Dur <= 0 || _rec.Dur >= _rec.DurMax)
+                    return false;
+                if (M.Mounts[_rec.Mount].Undead || (_rec.UID in seenMount))
+                    return false;
+                seenMount[_rec.UID] <- true;
+                local gain = ::Math.max(1, ::Math.floor(_rec.DurMax * 0.20).tointeger());
+                _rec.Dur = ::Math.min(_rec.DurMax, _rec.Dur + gain).tointeger();
+                if ("Pets" in M && M.Pets != null && M.Pets.isPetMountRecord(_rec))
+                    M.Pets.syncPetMountWounds(_rec);
+                return true;
+            };
+            local seenPets = [];
+            local healLivingPet = function( _it )
+            {
+                if (_it == null || ::MSU.isNull(_it) || !("Pets" in M) || M.Pets == null)
+                    return false;
+                if (!M.Pets.isCompanionItem(_it) || M.Pets.isUndeadPetItem(_it) || S.isCoffin(_it))
+                    return false;
+                if (seenPets.find(_it) != null)
+                    return false;
+                seenPets.push(_it);
+                local w = 0;
+                try { w = _it.m.Wounds; } catch (e) { w = 0; }
+                if (w <= 0)
+                    return false;
+                _it.m.Wounds = ::Math.max(0, w - 20);
+                return true;
+            };
+            try
+            {
+                foreach (bro in ::World.getPlayerRoster().getAll())
+                {
+                    if (bro == null || ::MSU.isNull(bro))
+                        continue;
+                    local rec = M.getBoundRecord(bro);
+                    if (rec != null && healLivingMount(rec))
+                    {
+                        M.updateBoundRecord(bro, rec);
+                        healedAny = true;
+                    }
+                    local items = bro.getItems();
+                    if (items != null)
+                    {
+                        if (healLivingPet(items.getItemAtSlot(::Const.ItemSlot.Accessory)))
+                            healedAny = true;
+                        foreach (bi in items.getAllItemsAtSlot(::Const.ItemSlot.Bag))
+                            if (healLivingPet(bi))
+                                healedAny = true;
+                    }
+                }
+            }
+            catch (e) {}
+            try
+            {
+                foreach (it in ::World.Assets.getStash().getItems())
+                {
+                    if (it == null || ::MSU.isNull(it))
+                        continue;
+                    local itID = "";
+                    try { itID = it.getID(); } catch (e) { itID = ""; }
+                    if (itID == M.MountItemID)
+                    {
+                        local rec = it.getRecord();
+                        if (rec != null && healLivingMount(rec))
+                        {
+                            it.setRecord(rec);
+                            healedAny = true;
+                        }
+                    }
+                    else if (healLivingPet(it))
+                    {
+                        healedAny = true;
+                    }
+                }
+            }
+            catch (e) {}
         }
     }
     if (!healedAny)
@@ -478,6 +561,18 @@ S.followerAssets = function( _key, _level )
             ::World.Assets.m.RepairSpeedMult *= 1.5;
         }
     }
+    else if (_key == "gravekeeper" && _level >= 5)
+    {
+        // Reduce world-map bad-terrain movement speed penalty by 25%: target = 1 - (1 - base) * 0.75.
+        foreach (t, baseSpeed in ::Const.World.TerrainTypeSpeedMult)
+        {
+            if (baseSpeed > 0.0 && baseSpeed < 1.0 && t < ::World.Assets.m.TerrainTypeSpeedMult.len())
+            {
+                local target = 1.0 - (1.0 - baseSpeed) * 0.75;
+                ::World.Assets.m.TerrainTypeSpeedMult[t] *= (target / baseSpeed);
+            }
+        }
+    }
     else if (_key == "blood_steward" && _level >= 6)
     {
         // Reference vanilla Negotiator: higher negotiation patience & advance cap, slower good relation decay, faster bad relation decay.
@@ -511,12 +606,17 @@ S.followerMovementMult = function( _key )
     return 1.0;
 };
 
-// 血宴管家 5 级：击败人类部队后额外掠夺 30% 克朗，且 30% 概率额外搜刮 1 件珠宝或古董
+// Blood Steward Lv 5: +25% crown plunder vs Human, Barbarian, Goblin, and Three Orc Tribe forces
+// (still keeps 30% extra gem/antique roll when defeating Human enemies).
 S.ValuableLoot <- ["loot/gemstones_item", "loot/golden_chalice_item", "loot/jeweled_crown_item", "loot/ancient_gold_coins_item",
     "loot/signet_ring_item", "loot/silver_bowl_item", "loot/silverware_item", "loot/ornate_tome_item"];
 S.followerLoot = function( _loot )
 {
-    if (this.followerLevel("blood_steward") < 5 || this.Battle == null || this.Battle.HumanKills == 0)
+    if (this.followerLevel("blood_steward") < 5 || this.Battle == null)
+        return;
+    local humanKills = this.Battle.HumanKills;
+    local plunderKills = ("BloodPlunderKills" in this.Battle) ? this.Battle.BloodPlunderKills : 0;
+    if (humanKills <= 0 && plunderKills <= 0)
         return;
     local coins = 0;
     try
@@ -529,13 +629,13 @@ S.followerLoot = function( _loot )
     {
         ::logError("[PaleSovereign] 血宴管家清点金币: " + e);
     }
-    local bonus = ::Math.floor(coins * 0.30);
+    local bonus = ::Math.floor(coins * 0.25).tointeger();
     if (bonus > 0)
     {
         ::World.Assets.addMoney(bonus);
-        ::Tactical.EventLog.log("血宴管家从死者的钱袋里又刮出了 " + bonus + " 克朗。");
+        ::Tactical.EventLog.log("血宴管家从战利品中又刮出了 " + bonus + " 克朗。");
     }
-    if (::Math.rand(1, 100) > 30)
+    if (humanKills <= 0 || ::Math.rand(1, 100) > 30)
         return;
     local pool = clone this.ValuableLoot;
     while (pool.len() > 0)
@@ -554,7 +654,106 @@ S.followerLoot = function( _loot )
     }
 };
 
-// 血宴管家 4 级：在酒馆付钱打听消息时，可标出 1 处未发现的亡灵营地线索（7 天冷却，不附带随从必掉标记）
+// Blood Steward Lv 4: live faction/frontier expedition & Blood Pit intel appended to paid tavern rumors.
+S.bloodStewardIntelRumor <- function()
+{
+    if (!("FH" in this) || this.FH == null || !this.FH.Enabled || this.FH.D == null)
+        return "";
+    local F = this.FH;
+    local reports = [];
+    local player = ::World.State.getPlayer();
+    local pTile = player != null ? player.getTile() : null;
+    local dirText = function( _from, _to )
+    {
+        if (_from == null || _to == null)
+            return "";
+        local dx = _to.SquareCoords.X - _from.SquareCoords.X;
+        local dy = _to.SquareCoords.Y - _from.SquareCoords.Y;
+        local ns = dy > 3 ? "北方" : (dy < -3 ? "南方" : "");
+        local ew = dx > 3 ? "东方" : (dx < -3 ? "西方" : "");
+        return (ew + ns) != "" ? (ew + ns + "约 " + _from.getDistanceTo(_to) + " 格") : ("附近约 " + _from.getDistanceTo(_to) + " 格");
+    };
+
+    // 1. Active Blood Pit invitation.
+    if ("Front" in F.D && F.D.Front != null && "Pit" in F.D.Front && F.D.Front.Pit != null && F.pitValid(F.D.Front.Pit, false))
+    {
+        local pit = F.D.Front.Pit;
+        local h = F.getHub(pit.Home);
+        if (h != null)
+            reports.push(h.Name + "的血斗坑正立着骨旗，第 " + pit.End + " 天前可前往营外应约。");
+    }
+
+    // 2. Active expedition/warband movements from Crusader, North, Orc Tribes, or Goblin Court.
+    local watchKinds = { holy = "净世圣教军", barbarian = "北地部族", court = "地精王庭",
+        orc_bloodfang = "血牙部", orc_mirefang = "腐鳞毒沼氏族", orc_skullsplitter = "赤疤狂战群" };
+    local activeMoves = [];
+    if ("Parties" in F.D && F.D.Parties != null)
+    {
+        foreach (uid, g in F.D.Parties)
+        {
+            if (g == null || !("Source" in g) || !("ID" in g))
+                continue;
+            local h = F.getHub(g.Source);
+            if (h == null || !(h.Kind in watchKinds))
+                continue;
+            local party = F.entity(g.ID);
+            if (party == null)
+                continue;
+            local prio = ("Kind" in g && (g.Kind == "assault" || g.Kind == "raid" || g.Kind == "expedition" || g.Kind == "vanguard" || g.Kind == "hunt")) ? 0 : 1;
+            local where = dirText(pTile, party.getTile());
+            local dest = ("Destination" in g && g.Destination != null) ? F.entity(g.Destination) : null;
+            local destStr = dest != null ? ("，动向指向" + dest.getName()) : "";
+            activeMoves.push({ Prio = prio, Text = watchKinds[h.Kind] + "的「" + party.getName() + "」正在" + (where != "" ? where : "野外") + "活动" + destStr + "。" });
+        }
+    }
+    if (activeMoves.len() > 0)
+    {
+        activeMoves.sort(@(a, b) a.Prio <=> b.Prio);
+        reports.push(activeMoves[0].Text);
+    }
+
+    // 3. Active mobilization plans if no expedition was spotted on the map.
+    if (reports.len() == 0 && "Plans" in F.D && F.D.Plans != null)
+    {
+        foreach (uid, pl in F.D.Plans)
+        {
+            if (pl == null || !("Source" in pl))
+                continue;
+            local h = F.getHub(pl.Source);
+            if (h == null || !(h.Kind in watchKinds))
+                continue;
+            reports.push(watchKinds[h.Kind] + "（" + h.Name + "）近日正在集结人马，恐有远征动作。");
+            break;
+        }
+    }
+
+    // 4. Fallback live standing summary.
+    if (reports.len() == 0 && "Front" in F.D && F.D.Front != null)
+    {
+        local z = F.D.Front;
+        local bits = [];
+        if (F.on("BarbarianHub") && "NorthRelation" in z && z.NorthRelation >= 0)
+            bits.push("北地关系 " + z.NorthRelation + "（" + F.northStanding(z.NorthRelation) + "）");
+        if (F.on("OrcHub") && "Tribes" in F && F.Tribes.len() > 0)
+        {
+            local topK = F.Tribes[0], topV = F.intimidation(topK);
+            foreach (k in F.Tribes)
+            {
+                local v = F.intimidation(k);
+                if (v > topV) { topK = k; topV = v; }
+            }
+            bits.push(F.SideNames[topK] + "威慑 " + topV + "（" + F.tribeMood(topV) + "）");
+        }
+        if (bits.len() > 0)
+            reports.push("各方远征队暂未见大规模出动；当前边疆风向：" + bits.reduce(@(a, b) a + "，" + b) + "。");
+    }
+
+    if (reports.len() == 0)
+        return "";
+    return "血宴管家又压低声音递来一条边疆密报：“" + reports.reduce(@(a, b) a + " " + b) + "”";
+};
+
+// Blood Steward Lv 4: paid tavern rumors reveal 1 undiscovered undead camp (7d CD) and append live faction/Blood Pit intel.
 S.Mod.hook("scripts/entity/world/settlements/buildings/tavern_building", function(q)
 {
     q.getRumor = @(__original) function( _isPaidFor = false )
@@ -562,13 +761,23 @@ S.Mod.hook("scripts/entity/world/settlements/buildings/tavern_building", functio
         local ret = __original(_isPaidFor);
         if (!_isPaidFor || !S.isActive() || S.followerLevel("blood_steward") < 4 || ::World.State.getPlayer() == null)
             return ret;
-        if (S.worldHours() < S.get("BloodRumorAfter"))
-            return ret;
-        local lead = S.revealAncient(true, true, false, false);
-        if (lead != null)
+        local notes = [];
+        if (S.worldHours() >= S.get("BloodRumorAfter"))
         {
-            S.set("BloodRumorAfter", S.worldHours() + 7 * 24);
-            ret = (ret == null ? "" : ret + "\n\n") + "血宴管家端着酒杯回到桌边，低声补了一句：“" + lead + "那边，有人还守着没被撬开的墓。”（已在地图上标出位置）";
+            local lead = S.revealAncient(true, true, false, false);
+            if (lead != null)
+            {
+                S.set("BloodRumorAfter", S.worldHours() + 7 * 24);
+                notes.push("血宴管家端着酒杯回到桌边，低声补了一句：“" + lead + "那边，有人还守着没被撬开的墓。”（已在地图上标出位置）");
+            }
+        }
+        local intel = S.bloodStewardIntelRumor();
+        if (intel != "")
+            notes.push(intel);
+        if (notes.len() > 0)
+        {
+            local extra = notes.reduce(@(a, b) a + "\n\n" + b);
+            ret = (ret == null || ret == "") ? extra : (ret + "\n\n" + extra);
         }
         return ret;
     };
@@ -580,14 +789,17 @@ S.isAmbushSafe = function()
     return false;
 };
 
-// 女妖 3 级/5 级：这些人类势力的队伍发现战团的距离缩短 15% / 30%
+// Banshee Lv 3 / Lv 5: all non-allied hostile faction patrols spot the company at −15% / −30% distance.
 S.WaryFactionTypes <- [::Const.FactionType.NobleHouse, ::Const.FactionType.OrientalCityState, ::Const.FactionType.Settlement];
 S.isWaryHumanParty = function( _party )
 {
-    if (!this.isActive() || this.followerLevel("banshee") < 3 || _party.getFaction() == 0)
+    if (!this.isActive() || this.followerLevel("banshee") < 3 || _party == null || ::MSU.isNull(_party))
         return false;
-    local faction = ::World.FactionManager.getFaction(_party.getFaction());
-    if (faction == null || this.WaryFactionTypes.find(faction.getType()) == null)
+    local fid = _party.getFaction();
+    if (fid == 0 || fid == ::Const.Faction.Player)
+        return false;
+    local faction = ::World.FactionManager.getFaction(fid);
+    if (faction == null || faction.getType() == ::Const.FactionType.Player)
         return false;
     return !faction.isAlliedWithPlayer();
 };
@@ -877,6 +1089,36 @@ S.Mod.hook("scripts/skills/skill_container", function(q)
     };
 });
 
+// Identify faction fixed bosses for Wight Captain Lv 5 (+1,500 crowns total per boss kill).
+S.FactionFixedBossClasses <- {
+    pale_crusader_boss_grandmaster = true,
+    pale_crusader_boss_cardinal = true,
+    pale_crusader_boss_chief_witch_hunter = true
+};
+
+S.isFactionFixedBoss <- function( _actor )
+{
+    if (_actor == null || ::MSU.isNull(_actor))
+        return false;
+    local f = _actor.getFlags();
+    if (f.has("FH_PatrolBoss") || f.has("PaleRaised") || f.has("FH_DuelMirror") || f.has("FH_Defector"))
+        return false;
+    if (f.has("FH_Boss") || f.has("PaleCrusaderBoss"))
+        return true;
+    return _actor.ClassName in this.FactionFixedBossClasses;
+};
+
+S.isBloodPlunderEnemy <- function( _actor )
+{
+    if (_actor == null || ::MSU.isNull(_actor))
+        return false;
+    local f = _actor.getFlags();
+    if (f.has("human") || f.has("goblin") || f.has("orc") || f.has("FH_Tribe"))
+        return true;
+    local cn = _actor.ClassName;
+    return cn.find("goblin_") == 0 || cn.find("orc_") == 0 || cn.find("barbarian_") == 0;
+};
+
 S.Mod.hook("scripts/entity/tactical/actor", function(q)
 {
     q.onRoundStart = @(__original) function()
@@ -894,6 +1136,41 @@ S.Mod.hook("scripts/entity/tactical/actor", function(q)
         }
         if (::Time.getRound() == 1)
             S.followerBattleOpening(this);
+    };
+
+    q.kill = @(__original) function( _killer = null, _skill = null, _fatality = ::Const.FatalityType.None, _silent = false )
+    {
+        local wasAlive = this.isAlive();
+        local ret = __original(_killer, _skill, _fatality, _silent);
+        if (!wasAlive || this.isAlive() || S.Battle == null || !S.isActive())
+            return ret;
+        local chief = S.chief();
+        if (chief == null || this.isAlliedWith(chief) || this.getFaction() == ::Const.Faction.PlayerAnimals
+            || this.getFlags().has("PaleRaised"))
+            return ret;
+        if (S.isBloodPlunderEnemy(this))
+        {
+            if (!("BloodPlunderKills" in S.Battle))
+                S.Battle.BloodPlunderKills <- 0;
+            ++S.Battle.BloodPlunderKills;
+        }
+        if (S.followerLevel("wight_captain") >= 5 && S.isFactionFixedBoss(this)
+            && _killer != null && !::MSU.isNull(_killer) && _killer.isAlliedWith(chief))
+        {
+            if (!("WightBossPaid" in S.Battle))
+                S.Battle.WightBossPaid <- {};
+            local eid = this.getID();
+            if (!(eid in S.Battle.WightBossPaid))
+            {
+                S.Battle.WightBossPaid[eid] <- true;
+                // Cap total payout at 1,500 crowns even if the fixed boss also carries racial.champion.
+                local alreadyChamp = this.getSkills().hasSkill("racial.champion");
+                local reward = alreadyChamp ? 1250 : 1500;
+                ::World.Assets.addMoney(reward);
+                ::Tactical.EventLog.log("尸妖王侍卫长清点了敌军首领的遗物，战团" + (alreadyChamp ? "额外" : "") + "获得 " + reward + " 克朗。");
+            }
+        }
+        return ret;
     };
 
     q.setMoraleState = @(__original) function( _m )
@@ -917,6 +1194,115 @@ S.Mod.hook("scripts/entity/tactical/actor", function(q)
         }
     };
 });
+
+// Blood Steward Lv 2: +7 days food shelf life applied after resetToDefaults (which runs Retinue/Cook = 5),
+// so it stacks cleanly with Cook (+12 total) without double-stacking across saves.
+S.Mod.hook("scripts/states/world/asset_manager", function(q)
+{
+    q.resetToDefaults = @(__original) function()
+    {
+        local ret = __original();
+        if (S.isActive() && S.followerLevel("blood_steward") >= 2)
+            this.m.FoodAdditionalDays += 7;
+        return ret;
+    };
+});
+
+// Wight Captain Lv 4 replaced ranged skeleton night-penalty immunity with +10% cavalry charge mass;
+// re-apply night penalty for ranged skeletons when Wight Captain >= 4 unless carrying pale_lantern,
+// and keep background tooltip id=12 aligned without modifying pale_undead_background.nut.
+S.Mod.hook("scripts/skills/backgrounds/pale_undead_background", function(q)
+{
+    q.getTooltip = @(__original) function()
+    {
+        local ret = __original();
+        if (this.m.PaleRanged && ret != null)
+        {
+            foreach (entry in ret)
+            {
+                if (entry != null && typeof entry == "table" && "id" in entry && entry.id == 12)
+                {
+                    entry.text = "夜间视野 −1、远程技能 −15%，为通常惩罚的一半。装备守夜人的骨灯时免除此惩罚。";
+                    break;
+                }
+            }
+        }
+        return ret;
+    };
+
+    q.onUpdate = @(__original) function( _properties )
+    {
+        __original(_properties);
+        local battle = ::PaleSovereign.Battle;
+        if (this.m.PaleRanged && battle != null && battle.Night
+            && !this.getContainer().hasSkill("effects.pale_lantern")
+            && ::PaleSovereign.followerLevel("wight_captain") >= 4)
+        {
+            _properties.Vision -= 1;
+            _properties.RangedSkillMult *= 0.85;
+        }
+    };
+});
+
+// Wire Embalmer Lv 6 Soul Furnace Reserve -25% into Mounts.Content armor/barding recipes after Late load.
+S.Mod.queue([">mod_msu"], function()
+{
+    if (!("Mounts" in S) || S.Mounts == null || !("Content" in S.Mounts) || S.Mounts.Content == null)
+        return;
+    local MC = S.Mounts.Content;
+    if ("getBardingDesecrateCost" in MC)
+    {
+        local origDesecrateCost = MC.getBardingDesecrateCost;
+        MC.getBardingDesecrateCost = function()
+        {
+            local cost = origDesecrateCost.call(this);
+            if (cost != null && "Reserve" in cost && cost.Reserve > 0 && "forgeReserveDiscounted" in S)
+                cost.Reserve = S.forgeReserveDiscounted(cost.Reserve);
+            return cost;
+        };
+    }
+    if ("ForgeRecipes" in MC && "forgeReserveDiscounted" in S)
+    {
+        local syncArmorForgeReserve = function()
+        {
+            foreach (r in MC.ForgeRecipes)
+            {
+                if (r == null || !("Kind" in r) || r.Kind != "armor" || !("Reserve" in r))
+                    continue;
+                if (!("BaseReserve" in r))
+                    r.BaseReserve <- r.Reserve;
+                r.Reserve = S.forgeReserveDiscounted(r.BaseReserve);
+            }
+        };
+        if ("isMountForgeJobAffordable" in MC)
+        {
+            local origAff = MC.isMountForgeJobAffordable;
+            MC.isMountForgeJobAffordable = function( _key, _town = null )
+            {
+                syncArmorForgeReserve();
+                return origAff.call(this, _key, _town);
+            };
+        }
+        if ("payMountForgeUpfront" in MC)
+        {
+            local origPay = MC.payMountForgeUpfront;
+            MC.payMountForgeUpfront = function( _town, _slot, _job, _extra )
+            {
+                syncArmorForgeReserve();
+                return origPay.call(this, _town, _slot, _job, _extra);
+            };
+        }
+        if ("forgeJobPanel" in S)
+        {
+            local origPanel = S.forgeJobPanel;
+            S.forgeJobPanel = function( _event, _screen )
+            {
+                syncArmorForgeReserve();
+                return origPanel.call(this, _event, _screen);
+            };
+        }
+    }
+}, ::Hooks.QueueBucket.AfterHooks);
 
 S.Mod.rawHookTree("scripts/items/accessory/accessory", function(p)
 {

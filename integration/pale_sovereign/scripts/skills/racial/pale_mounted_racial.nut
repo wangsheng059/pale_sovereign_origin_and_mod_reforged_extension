@@ -76,11 +76,14 @@ this.pale_mounted_racial <- ::inherit("scripts/skills/skill", {
         line("ui/icons/rf_reach.png", "主手近战触及 " + ::MSU.Text.colorPositive("+" + this.m.AppliedReach));
         if (state.Enemies >= 2 && this.m.AppliedDefense != 0 || this.m.AppliedDefense > 0)
             line("ui/icons/melee_defense.png", (state.Enemies >= 2 ? "陷阵（" + state.Enemies + " 邻敌）：近战防御 " : "近战防御 ") + (this.m.AppliedDefense > 0 ? ::MSU.Text.colorPositive("+" + this.m.AppliedDefense) : ::MSU.Text.colorNegative("" + this.m.AppliedDefense)));
-        line("ui/icons/ranged_defense.png", "远程防御 " + ::MSU.Text.colorNegative(""+(-10+M.Traits.sumStat(record,"RangeDef"))) + "，移动仅耗坐骑疲劳（骑手 0 耗）");
+        local baseRDef = "RangedDefense" in state.Family ? state.Family.RangedDefense : -10;
+        local rDef = baseRDef + M.Traits.sumStat(record, "RangeDef");
+        line("ui/icons/ranged_defense.png", "远程防御 " + (rDef > 0 ? ::MSU.Text.colorPositive("+" + rDef) : ::MSU.Text.colorNegative("" + rDef)) + "，移动仅耗坐骑疲劳（骑手 0 耗）");
         M.Traits.appendTooltip(record,ret);
         local loadWeight = M.getLoadWeight(actor);
         local initDelta = state.Family.Initiative + (armor == null ? 0 : armor.Initiative)+M.Traits.initiative(record,armor);
-        line("ui/icons/fatigue.png", "坐骑疲劳恢复 " + ::MSU.Text.colorPositive("" + state.MountFatRec) + "/回合（总负重 " + loadWeight + "；使用「深呼吸」时人马疲劳同减半）");
+        local airborne = "Flight" in ::PaleSovereign && ::PaleSovereign.Flight.isAirborne(actor);
+        line("ui/icons/fatigue.png", "坐骑疲劳恢复 " + ::MSU.Text.colorPositive("" + state.MountFatRec) + "/回合（总负重 " + loadWeight + "；" + (airborne ? "空中「深呼吸」不回坐骑疲劳" : "使用「深呼吸」时人马疲劳同减半") + "）");
         if (initDelta != 0)
             line("ui/icons/initiative.png", "主动值 " + (initDelta > 0 ? ::MSU.Text.colorPositive("+" + initDelta) : ::MSU.Text.colorNegative("" + initDelta)));
         line("ui/icons/action_points.png", "武器技能 " + ::MSU.Text.colorNegative("+1") + " 行动点" + (M.hasPerk(actor, "Combat") ? "（骑战免主手近战）" : "") + (state.Family.RangedTaxFree ? "（远程免除）" : (M.hasPerk(actor, "Archery") ? "（骑射免主手远程）" : "")));

@@ -257,6 +257,38 @@ M.on("rider.dismounted",function(c)
     if (c.Actor.getFlags().has("FH_AscendedEmperor")) F.checkEmperor(c.Actor);
 });
 
+F.isFrontierActor <- function(a)
+{
+    if (a==null || ::MSU.isNull(a)) return false;
+    local fl=a.getFlags();
+    return fl.has("FH_Species") || fl.has("FH_Tribe") || a.getSkills().hasSkill("racial.bog_unhold") || a.ClassName=="orc_bog_unhold";
+};
+F.hasFrontierActorsOnField <- function()
+{
+    if (!("Tactical" in ::getroottable()) || ::Tactical==null || !::Tactical.isActive() || !("Entities" in ::Tactical) || ::Tactical.Entities==null)
+        return false;
+    foreach (fac, list in ::Tactical.Entities.getAllInstances())
+    {
+        if (list==null) continue;
+        foreach (u in list)
+            if (u!=null && !::MSU.isNull(u) && u.isAlive() && this.isFrontierActor(u)) return true;
+    }
+    return false;
+};
+F.ensurePlayerFrontierField <- function()
+{
+    if (!("Tactical" in ::getroottable()) || ::Tactical==null || !::Tactical.isActive() || !("Entities" in ::Tactical) || ::Tactical.Entities==null)
+        return;
+    foreach (fac in [::Const.Faction.Player, ::Const.Faction.PlayerAnimals])
+    {
+        local list=::Tactical.Entities.getInstancesOfFaction(fac);
+        if (list==null) continue;
+        foreach (u in list)
+            if (u!=null && !::MSU.isNull(u) && u.isAlive() && !u.getSkills().hasSkill("effects.fh_frontier_field"))
+                u.getSkills().add(::new("scripts/skills/effects/fh_frontier_field"));
+    }
+};
+
 S.Mod.hook("scripts/skills/skill_container",function(q)
 {
     q.onCombatStarted = @(__original) function()
@@ -264,8 +296,10 @@ S.Mod.hook("scripts/skills/skill_container",function(q)
         local a=this.getActor();
         if (F.Enabled && a!=null && !::MSU.isNull(a))
         {
-            if (!this.hasSkill("effects.fh_frontier_field") && (F.Active!=null || a.getFlags().has("FH_Species") || a.getFlags().has("FH_Tribe") || S.isActive()))
+            local isFront=F.isFrontierActor(a);
+            if (!this.hasSkill("effects.fh_frontier_field") && (F.Active!=null || isFront || S.isActive() || F.hasFrontierActorsOnField()))
                 this.add(::new("scripts/skills/effects/fh_frontier_field"));
+            if (isFront) F.ensurePlayerFrontierField();
             if (this.hasSkill("racial.orc_scarhide")) this.removeByID("special.rf_naked");
             if (this.hasSkill("racial.tundra_mammoth")) a.m.ActionPointCosts=M.mammothAP(a.m.ActionPointCosts);
             if (this.hasSkill("racial.bog_unhold"))
@@ -388,9 +422,16 @@ F.mammothPush <- function(a,t,sk,c,remaining=null,locked=null)
     if (plan.Mode=="giant" || plan.Mode=="rooted") return;
     local power=c!=null && c.Ram!=null?c.Ram.Total:50;
     if (plan.Mode=="resist") { this.crushHit(a,t,sk,::Math.max(1,::Math.round(power*0.15)));return; }
-    local settled=false;
+    local settled=false, prevFreeMove=null, freeOwned=false;
+    local clearFree=function()
+    {
+        if (freeOwned && M.Battle!=null && M.Battle.FreeMove==t.getID())
+            M.Battle.FreeMove=prevFreeMove;
+        freeOwned=false;
+    };
     local done=function()
     {
+        clearFree();
         if (c!=null) c.FH_Moving <- false;
     };
     local collide=function(moved,tag)
@@ -439,7 +480,23 @@ F.mammothPush <- function(a,t,sk,c,remaining=null,locked=null)
     if (plan.Steps==0) {collide(t,null);return;}
     foreach (id in ["effects.spearwall","effects.shieldwall","effects.riposte"]) t.getSkills().removeByID(id);
     t.setCurrentMovementType(::Const.Tactical.MovementType.Involuntary);
-    ::Tactical.getNavigator().teleport(t,plan.End,collide,null,true);
+    if (M.Battle!=null && M.hasPhysicalMount(t))
+    {
+        prevFreeMove=M.Battle.FreeMove;
+        M.Battle.FreeMove=t.getID();
+        freeOwned=true;
+    }
+    try
+    {
+        ::Tactical.getNavigator().teleport(t,plan.End,collide,null,true);
+    }
+    catch (e)
+    {
+        done();
+        throw e;
+    }
+    clearFree();
+    if (!settled && !::Tactical.getNavigator().IsTravelling) done();
 };
 F.mammothPreview <- function(a,t,landing)
 {

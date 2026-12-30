@@ -227,6 +227,25 @@ M.getChargeMountFatigueForRam <- function( _actor, _state )
     return _state != null && "MountFat" in _state ? _state.MountFat : 0;
 };
 
+M.hasWightCaptainChargeMass <- function( _actor )
+{
+    if (_actor == null || ::MSU.isNull(_actor))
+        return false;
+    if (!("isActive" in S) || !S.isActive() || !("followerLevel" in S) || S.followerLevel("wight_captain") < 4)
+        return false;
+    local faction = -1;
+    try { faction = _actor.getFaction(); } catch (e) {}
+    return _actor.isPlayerControlled() || faction == ::Const.Faction.Player || faction == ::Const.Faction.PlayerAnimals;
+};
+
+M.getChargeEffectiveMass <- function( _actor, _load = null )
+{
+    local mass = this.getEntityMass(_actor, _load);
+    if (mass > 0 && this.hasWightCaptainChargeMass(_actor))
+        mass = mass * 110 / 100;
+    return mass;
+};
+
 M.ramInput <- function( _actor, _state, _distance, _turned, _startled, _pincerTier = 0, _target = null )
 {
     local init = this.getChargeInitiative(_actor, _state);
@@ -246,7 +265,7 @@ M.ramInput <- function( _actor, _state, _distance, _turned, _startled, _pincerTi
         TraitRecord = _state.Record, TargetHpPct = _target==null ? 0.0 : _target.getHitpointsPct(),
         RideImpact = (_actor.getSkills().hasSkill("trait.pale_skel_tight_rein")?5:0)
             + (_actor.getSkills().hasSkill("trait.pale_sb_knight_old_steed")?6:0),
-        SoulImpact = bonus, MountID = _state.Mount.ID, AttackerMass = this.getEntityMass(_actor,load),
+        SoulImpact = bonus, MountID = _state.Mount.ID, AttackerMass = this.getChargeEffectiveMass(_actor,load),
         Range = this.chargeRange(_state, _actor), SaddleWeight = saddle != null ? this.saddlePenalty(saddle) : 0,
         Family = _state.Mount.Family, Tier = _state.Mount.Tier, Distance = _distance, WheelBonus = this.hasWheelBonus(_state),
         Turned = _turned, Startled = _startled, Hooves = this.hasPerk(_actor, "Hooves"), Weight = load, IsHeavy = !this.isLight(_actor), Braced = false,
@@ -455,7 +474,8 @@ M.canBrace <- function( _defender, _charger )
         if (!next.IsOccupiedByActor || ::Math.abs(next.Level - tile.Level) > 1)
             continue;
         local other = next.getEntity();
-        if (other.getID() != _charger.getID() && other.isAlive() && !other.isDying() && !other.isAlliedWith(_defender))
+        if (other.getID() != _charger.getID() && other.isAlive() && !other.isDying() && !other.isAlliedWith(_defender)
+            && (!("Flight" in S) || !S.Flight.isEnabled() || S.Flight.sameLayer(_defender, other)))
             return false;
     }
     return this.getBraceSkill(_defender) != null;
@@ -905,7 +925,8 @@ M.pushChargeTarget <- function( _charge, _tile )
     foreach (id in ["effects.shieldwall", "effects.spearwall", "effects.riposte"])
         skills.removeByID(id);
     this.log(rider, "撞退了" + ::Const.UI.getColorizedEntityName(target));
-    local fall = ::Math.max(0, ::Math.abs(_tile.Level - target.getTile().Level) - 1) * ::Const.Combat.FallingDamage, skill = _charge.Skill;
+    local fall = ("Flight" in S && S.Flight.isAirborne(target)) ? 0
+        : ::Math.max(0, ::Math.abs(_tile.Level - target.getTile().Level) - 1) * ::Const.Combat.FallingDamage, skill = _charge.Skill;
     target.setCurrentMovementType(::Const.Tactical.MovementType.Involuntary);
     ::Tactical.getNavigator().teleport(target, _tile, function( _entity, _tag )
     {

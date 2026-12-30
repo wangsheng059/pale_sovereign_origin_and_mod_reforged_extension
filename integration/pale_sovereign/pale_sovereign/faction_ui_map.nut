@@ -455,7 +455,7 @@ F.uiTown <- function( m,s,near )
         body+="\n繁荣度 "+C.getProsperity(s)+"/"+C.MaxProsperity;
         if (C.getProsperity(s)<C.MaxProsperity)
         {
-            body+="　贸易 "+f.getAsInt("ConquestTrade")+"/6";
+            body+="　贸易 "+f.getAsInt("ConquestTrade")+"/"+("tradeThreshold" in C ? C.tradeThreshold() : 6);
             if (f.getAsInt("ConquestNextTrade")>this.D.Day) body+="\n下次贸易提升最早第 "+f.getAsInt("ConquestNextTrade")+" 天";
         }
     }

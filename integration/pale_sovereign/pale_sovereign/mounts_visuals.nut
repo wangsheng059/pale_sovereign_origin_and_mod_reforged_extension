@@ -941,11 +941,20 @@ V.syncLeftNativeGreenskinFacing <- function( _actor )
         {
             local part = _actor.getSprite(layer);
             local nativeRight = false;
-            if (part.HasBrush && (layer=="helmet" || layer=="armor" || layer=="helmet_damage"))
+            if (part.HasBrush)
             {
                 local name = part.getBrush().Name;
-                nativeRight = name.find("bust_fh_goblin_cap")==0 || name.find("bust_fh_scout_coat")==0 ||
-                    name.find("bust_fh_tamer_coat")==0 || name.find("bust_fh_poisoner_coat")==0;
+                if (layer=="helmet" || layer=="armor" || layer=="helmet_damage")
+                {
+                    nativeRight = name.find("bust_fh_goblin_cap")==0 || name.find("bust_fh_scout_coat")==0 ||
+                        name.find("bust_fh_tamer_coat")==0 || name.find("bust_fh_poisoner_coat")==0;
+                }
+                else if (name.find("fh_unit_")==0 && name.find("fh_unit_orc_")!=0)
+                {
+                    // fh_unit_orc_* and fh_clan_* are left-native (mirrored at pack time);
+                    // all non-orc fh_unit_* portraits/beasts are right-native.
+                    nativeRight = true;
+                }
             }
             part.setHorizontalFlipping(nativeRight ? !flip : flip);
         }
@@ -1608,7 +1617,10 @@ V.applyMounted <- function( _actor, _state, _setDirty = true )
     local shieldExtra = this.getShieldPose(_actor);
 
     this.applyOffsetGroup(_actor, vis, this.RiderBodyLayers, layout.Rider);
-    local torsoFactor = layout.Archetype == "orc" ? 0.90 : (layout.Archetype == "human" ? 0.94 : 1.0);
+    // Frontier fh_unit_* portraits split head and body along a zero-overlap seam,
+    // so shrinking body relative to head opens a visible neck gap. Keep 1:1 scale on fh_unit_*.
+    local bodyBrush = _actor.hasSprite("body") && _actor.getSprite("body").HasBrush ? _actor.getSprite("body").getBrush().Name : "";
+    local torsoFactor = bodyBrush.find("fh_unit_") == 0 ? 1.0 : (layout.Archetype == "orc" ? 0.90 : (layout.Archetype == "human" ? 0.94 : 1.0));
     if (torsoFactor != 1.0 || vis.TorsoFactor != 1.0)
     {
         foreach (id in this.SeatedTorsoLayers)

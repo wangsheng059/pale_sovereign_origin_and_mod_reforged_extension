@@ -848,6 +848,7 @@ FV.ensureVis <- function( _actor )
         SavedSoloOffsets = {},
         TargetOffsets = {},
         LastBobY = 0.0,
+        BaseLift = 0.0,
         BobPhase = phaseSeed,
         Anim = null,
         MoveSoundSteps = 0
@@ -1186,6 +1187,7 @@ FV.resetSoloVisuals <- function( _actor, _setDirty = true )
     }
     fvis.Active = false;
     fvis.Airborne = false;
+    fvis.BaseLift = 0.0;
     fvis.VisualState = "walker";
     fvis.TargetOffsets = {};
     fvis.LastBobY = 0.0;
@@ -1240,15 +1242,23 @@ FV.isSoloFlyerActor <- function( _actor )
     return false;
 };
 
-// Y extents in brush coordinates. A crested helmet can sit much higher than
-// the skull. Keep the rider and the entire mount on one common vertical delta.
+// Y extents in brush coordinates. A crested helmet or full-portrait head can sit much higher
+// than a bare skull. Keep the rider and the entire mount on one common vertical delta.
 FV.HelmetTop <- {
     bust_pc_paladin_helm=51, bust_fh_bat_crown=62, bust_fh_thorn_crown=60, bust_fh_wolf_helm=60,
     bust_fh_goblin_cap=59, bust_goblin_01_helmet_02=34, bust_orc_01_helmet_02=47,
     bust_orc_03_helmet_04=67, bust_rf_conical_billed_helmet_01=61,
     bust_rf_half_closed_sallet_with_mail_01=59, bust_helmet_148=51,
     bust_helmet_southern_04=67, bust_helmet_southern_05=74, bust_helmet_southern_07=54,
-    bust_helmet_southern_08=54, bust_helmet_southern_12=51
+    bust_helmet_southern_08=54, bust_helmet_southern_12=51,
+    fh_unit_barbarian_firstborn_head=52, fh_unit_barbarian_frost_eagle_rider_head=53,
+    fh_unit_barbarian_khan_boss_head=56, fh_unit_barbarian_wolf_marauder_head=56,
+    fh_unit_wildman_skald_head=50, fh_unit_skeleton_boss_head=59, fh_unit_skeleton_boss_eternal_head=59,
+    fh_unit_orc_bloodfang_boss_head=54, fh_unit_orc_mirefang_boss_head=55,
+    fh_unit_orc_skullsplitter_boss_head=53, fh_unit_orc_feral_boar_reaver_head=55,
+    fh_unit_orc_crimson_chanter_head=54, fh_unit_orc_bone_flayer_head=50,
+    fh_unit_orc_bone_flayer_axe_head=50, fh_unit_orc_bone_flayer_shield_head=50,
+    fh_unit_orc_ironscar_ravager_head=49, fh_unit_orc_scar_snatcher_head=44
 };
 FV.riddenLift <- function(actor,layout)
 {
@@ -1261,13 +1271,17 @@ FV.riddenLift <- function(actor,layout)
         local name=spr.getBrush().Name;
         local damage=name.find("_damaged");
         if (damage!=null) name=name.slice(0,damage);
+        local risen=name.find("_risen_head");
+        if (risen!=null) name=name.slice(0,risen)+"_head";
         local height=id=="head" ? (gob?40:orc?62:48) : (gob?44:orc?66:60);
         if (name in this.HelmetTop) height=this.HelmetTop[name];
         else if (name.find("bust_noble_gryphon_helm_")==0) height=58;
         top=::Math.max(top,::Math.ceil(height*spr.Scale).tointeger());
     }
-    // HP strip begins at y=57.5+5+43. Reserve space for the high point of bobbing.
-    return ::Math.max(13,::Math.min(this.MountHoverLiftY,98-layout.Rider.Y-top));
+    // HP strip begins at y=57.5+5+32 (702f62f6, 11 px lower than old +43).
+    // Reserve space for bobbing within the [13, MountHoverLiftY] envelope.
+    local maxBase=::Math.max(13,this.MountHoverLiftY-::Math.ceil(this.RiderBobAmp).tointeger());
+    return ::Math.max(13,::Math.min(maxBase,87-layout.Rider.Y-top));
 };
 
 FV.applyActor <- function( _actor, _animate = false, _setDirty = true )
@@ -1468,6 +1482,7 @@ FV.applyActor <- function( _actor, _animate = false, _setDirty = true )
         fvis.IsSolo = false;
         fvis.Airborne = airborne;
         fvis.WingInjured = wingInjured;
+        fvis.BaseLift = mountLift;
         fvis.VisualState = wingInjured ? (airborne ? "airborne_wing_injured" : "wing_injured") : (airborne ? "airborne" : "grounded");
         fvis.TargetOffsets = targets;
         fvis.LastBobY = 0.0;
@@ -1598,6 +1613,7 @@ FV.applyActor <- function( _actor, _animate = false, _setDirty = true )
         fvis.IsSolo = true;
         fvis.Airborne = airborne;
         fvis.WingInjured = wingInjured;
+        fvis.BaseLift = 0.0;
         fvis.VisualState = wingInjured ? (airborne ? "airborne_wing_injured" : "wing_injured") : (airborne ? "airborne" : "grounded");
         fvis.TargetOffsets = targets;
         fvis.LastBobY = 0.0;
@@ -1639,6 +1655,7 @@ FV.applyActor <- function( _actor, _animate = false, _setDirty = true )
         {
             fvisOld.Active = false;
             fvisOld.Airborne = false;
+            fvisOld.BaseLift = 0.0;
             fvisOld.VisualState = "walker";
             fvisOld.TargetOffsets = {};
             fvisOld.LastBobY = 0.0;
@@ -1669,6 +1686,7 @@ FV.resetOnDeathOrEnd <- function( _actor, _setDirty = false )
     }
     fvis.Active = false;
     fvis.Airborne = false;
+    fvis.BaseLift = 0.0;
     fvis.VisualState = "walker";
     fvis.TargetOffsets = {};
     fvis.LastBobY = 0.0;
@@ -2303,6 +2321,13 @@ mod.hook("scripts/entity/tactical/actor", function(q)
 
         local amp = fvis.IsSolo ? FV.SoloBobAmp : FV.RiderBobAmp;
         local bobY = ::sin(FV.nowRealF() * FV.BobAngularSpeed + fvis.BobPhase) * amp;
+        if (!fvis.IsSolo && "BaseLift" in fvis && fvis.BaseLift > 0)
+        {
+            local lo = 13.0 - fvis.BaseLift;
+            local hi = FV.MountHoverLiftY - fvis.BaseLift;
+            if (bobY < lo) bobY = lo;
+            else if (bobY > hi) bobY = hi;
+        }
         if (::fabs(bobY - fvis.LastBobY) < 0.01)
             return;
         fvis.LastBobY = bobY;

@@ -340,8 +340,7 @@
 {
 	if (_type == null)
 		return null;
-	if ("FrontierAnatomy" in ::AC_PH_Compat && _type in ::AC_PH_Compat.FrontierAnatomy) return ::AC_PH_Compat.FrontierAnatomy[_type];
-    if (_type in ::BGP.NecroPet.TypeDefs)
+	if (_type in ::BGP.NecroPet.TypeDefs)
 		return ::BGP.NecroPet.TypeDefs[_type].Short;
 	try
 	{
@@ -1130,7 +1129,8 @@
 // keeping only species racial passives, innate natural attacks/auras/spells, gear skills, and level-up learned quirks.
 ::BGP.NecroPet.stripNonRacialSkills <- function( _e )
 {
-	if (_e != null) ::AC_PH_Compat.stripEnemySkills(_e);
+	if (_e != null && ("AC_PH_Compat" in ::getroottable()) && ::AC_PH_Compat != null && ("stripEnemySkills" in ::AC_PH_Compat))
+		::AC_PH_Compat.stripEnemySkills(_e);
 }
 
 // 放出时：基础属性换成配件里的（含升级成长），加特质和特质对应的 AI 行为；

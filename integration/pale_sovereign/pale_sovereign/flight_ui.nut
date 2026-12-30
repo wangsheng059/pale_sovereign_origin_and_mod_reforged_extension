@@ -446,7 +446,7 @@ M.previewMountFatigue = function( _actor, _costs )
                 else if (sid == "actives.pale_mount_bone_dragon_breath")
                     mCost = 20;
                 else if (sid == "actives.pale_mount_wyvern_spit")
-                    mCost = 15;
+                    mCost = 14;
                 else if (sid == "actives.pale_mount_vulture_ember")
                     mCost = 14;
                 else if (sid == "actives.pale_mount_bat_shriek")
@@ -703,11 +703,15 @@ mod.hook("scripts/skills/racial/pale_mounted_racial", function(q)
                 continue;
             if (entry.text.find("坐骑疲劳恢复") != null)
             {
-                entry.text = "坐骑在空中不恢复疲劳，每回合付滞空费 " + ::MSU.Text.colorNegative("" + hoverFat) + "（总负重 " + loadWeight + "）";
+                entry.text = "坐骑在空中不恢复疲劳，每回合付滞空费 " + ::MSU.Text.colorNegative("" + hoverFat) + "（总负重 " + loadWeight + "；空中「深呼吸」不回坐骑疲劳）";
             }
             else if (entry.text.find("远程防御 ") == 0)
             {
-                entry.text = "远程防御 " + ::MSU.Text.colorNegative("−20") + "（腾空展翼），移动仅耗坐骑疲劳（骑手 0 耗）";
+                local baseRDef = (state != null && state.Family != null && "RangedDefense" in state.Family) ? state.Family.RangedDefense : -10;
+                local traitRDef = (state != null && state.Record != null) ? M.Traits.sumStat(state.Record, "RangeDef") : 0;
+                local mountRDef = baseRDef + traitRDef;
+                local totalRDef = mountRDef - 10;
+                entry.text = "远程防御 " + (mountRDef > 0 ? ::MSU.Text.colorPositive("+" + mountRDef) : ::MSU.Text.colorNegative("" + mountRDef)) + "（含腾空展翼共 " + totalRDef + "），移动仅耗坐骑疲劳（骑手 0 耗）";
             }
         }
         return ret;

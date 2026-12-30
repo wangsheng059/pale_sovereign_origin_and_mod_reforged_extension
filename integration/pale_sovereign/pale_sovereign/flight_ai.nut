@@ -632,8 +632,13 @@ mod.hook("scripts/ai/tactical/agent", function(q)
                 // Rotation detaches both actors. Reforged can still request evaluation
                 // while the navigator is busy. Leave the agent's cursor untouched until
                 // onMovementFinish puts this actor back and drains its swap callback.
-                if (actor != null && actor.isAlive() && !actor.isDying() && !actor.isPlacedOnMap()
-                    && actor.m.RF_switchEntitiesCallbacks.len() != 0 && ::Tactical.getNavigator().IsTravelling)
+                local hasSwapCbs = false;
+                if (actor != null && actor.isAlive() && !actor.isDying() && !actor.isPlacedOnMap())
+                {
+                    try { hasSwapCbs = actor.m.RF_switchEntitiesCallbacks != null && actor.m.RF_switchEntitiesCallbacks.len() != 0; }
+                    catch (eSW) { hasSwapCbs = false; }
+                }
+                if (hasSwapCbs && ::Tactical.getNavigator().IsTravelling)
                     return;
                 local riderHeadStun = F.isEnabled() && AI.isEntityValid(actor) && actor.getSkills().hasSkill(F.RiderStunnedAloftID);
                 if (!riderHeadStun)
@@ -1750,9 +1755,11 @@ FAI.evaluateFlyingRiderFlightLayer <- function( _behavior, _actor, _role, _curre
         }
         local chargeR = M.chargeRange(mState, _actor);
 
+        local squadHold = AI.isSquadHolding(_actor);
+
         // When an airborne melee rider has `best == null` or `"wait"` while enemies are already within dive reach
         // (especially once allies are engaged or wait is spent), commit to the best non-hazard dive instead of hovering overhead!
-        if (!_role.IsRanged && !AI.isSquadHolding(_actor)
+        if (!_role.IsRanged && !squadHold
             && (best == null || (best.Mode == "wait" && (alliesEngaged || _actor.isWaitActionSpent()))))
         {
             local isDiveCand2 = function( _c )
@@ -1897,6 +1904,31 @@ FAI.evaluateFlyingRiderFlightLayer <- function( _behavior, _actor, _role, _curre
         }
 
         local allowReplaceWait = isOpeningRound || minFoeDist > (chargeR + 2) || _actor.isWaitActionSpent();
+
+        if (squadHold && !_role.IsRanged && (best == null || best.Mode == "wait")
+            && !AI.PlanA.keepAirContact(_actor, _role, _enemies))
+        {
+            // While holding the line, proactively land onto a safe hex to stop burning HoverFatigue instead of circling overhead.
+            if (F.canActiveLand(_actor) && !AI.hasNegativeTile(_behavior, origin, _actor)
+                && F.countSameLayerHostilesAtTile(_actor, origin, true) == 0
+                && F.countSameLayerHostilesAtTile(_actor, origin, false) == 0)
+            {
+                local holdLandSk = _actor.getSkills().getSkillByID(F.LandID);
+                local holdLandKey = "land:hold_line:" + origin.ID;
+                if (holdLandSk != null && !holdLandSk.isHidden() && holdLandSk.isUsable() && holdLandSk.isAffordable()
+                    && holdLandSk.isUsableOn(origin) && (_failedKeys == null || !(holdLandKey in _failedKeys)))
+                {
+                    if (_actor.getID() in AI.LastDecisions)
+                        AI.LastDecisions[_actor.getID()].Hold = false;
+                    return {
+                        Mode = "land", Key = holdLandKey, Skill = holdLandSk, SkillID = F.LandID,
+                        Target = null, TargetID = -1, TargetTile = origin, StepTile = null, LandingTile = origin,
+                        Plan = null, Score = scoreBase * 1.18, Priority = "normal", PaidAP = holdLandSk.getActionPointCost()
+                    };
+                }
+            }
+            return best;
+        }
 
         if ((best == null || (best.Mode == "wait" && allowReplaceWait))
             && !AI.PlanA.keepAirContact(_actor, _role, _enemies))
@@ -2877,9 +2909,17 @@ mod.hook("scripts/ai/tactical/behaviors/ai_pale_mounted_charge", function(q)
             return true;
         }
 
-        if (mode == "fly_over" || mode == "pass_under")
+        if (mode == "fly_over")
         {
             if (!F.canHoverAt(tile) || !skill.isUsableOn(tile))
+                return false;
+            this.m.Skill = skill;
+            return true;
+        }
+
+        if (mode == "pass_under")
+        {
+            if (!tile.IsEmpty || !skill.isUsableOn(tile))
                 return false;
             this.m.Skill = skill;
             return true;

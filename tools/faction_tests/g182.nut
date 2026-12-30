@@ -115,7 +115,7 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
 
                 local function attachMount(a, mountId, bardingId = "")
                 {
-                    local rec = M.newRecord(mountId, { SkipTraits = true, Source = "v46_test" });
+                    local rec = M.newRecord(mountId, { SkipTraits = true, Source = "v46_test", FactoryGiven = (bardingId != "") });
                     if (bardingId != "")
                     {
                         c.ok(M.checkArmor(mountId, bardingId) == null, "barding legal " + mountId + "+" + bardingId);
@@ -142,7 +142,7 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                         f.set("FH_AscendedEmperor", true);
                         f.set("FH_EmperorPhase", ("Phase" in spec) ? spec.Phase : 1);
                     }
-                    else if (folder == "enemies" && (spec.Script in F.FrontierSpecies || spec.Script in F.FrontierLeaders))
+                    else if (folder == "enemies" && !("ControlPlain" in spec && spec.ControlPlain) && (spec.Script in F.FrontierSpecies || spec.Script in F.FrontierLeaders))
                     {
                         F.frontAttributes(a, spec.Script);
                         F.frontEquipment(a, spec.Script, ("Variant" in spec) ? spec.Variant : "");
@@ -389,7 +389,8 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                                     if (st != null && st.Riding)
                                     {
                                         st.Record.Dur = ::Math.max(1, (st.Record.DurMax * 0.45).tointeger());
-                                        st.Record.ArmorVal = entry.WearMode == "zero" ? 0 : ::Math.max(1, (st.Record.ArmorValMax * 0.40).tointeger());
+                                        local maxArm = (st.Record.Armor != "" && st.Record.Armor in M.Armors) ? M.Armors[st.Record.Armor].Armor : 0;
+                                        st.Record.ArmorVal = entry.WearMode == "zero" ? 0 : ::Math.max(1, (maxArm * 0.40).tointeger());
                                     }
                                     a.setHitpoints(::Math.max(1, (a.getHitpointsMax() * 0.45).tointeger()));
                                     a.onUpdateInjuryLayer();

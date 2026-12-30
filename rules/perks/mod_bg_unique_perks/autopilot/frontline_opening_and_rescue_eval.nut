@@ -419,13 +419,15 @@ F.frontlineEvalOpeningAndRescue <- function( _entity, F, agent, decision, info, 
                     local dlT = ::Math.abs(_vTile.Level - ftT.Level);
                     if (!feT.isArmedWithRangedWeapon())
                     {
+                        if (!F.sameMeleeLayer(_victim, feT))
+                            continue;
                         local swingsT = 0.0;
                         local eR = ::Math.max(1, feT.getIdealRange());
                         if (dT == 1 && dlT <= 1) swingsT = 1.15;
                         else if (dT == 2 && dlT <= 1 && eR >= 2) swingsT = 1.0;
                         else if (dT == 2 && !feT.getCurrentProperties().IsRooted)
                         {
-                            local pinnedP = pHasZoc && _pTile != null && _pTile.getDistanceTo(ftT) == 1 && ::Math.abs(_pTile.Level - ftT.Level) <= 1;
+                            local pinnedP = pHasZoc && _pTile != null && F.sameMeleeLayer(_partner, feT) && _pTile.getDistanceTo(ftT) == 1 && ::Math.abs(_pTile.Level - ftT.Level) <= 1;
                             if (!pinnedP && ftT.getZoneOfControlCountOtherThan(feT.getAlliedFactions()) == 0)
                                 swingsT = 0.85;
                         }
@@ -465,7 +467,8 @@ F.frontlineEvalOpeningAndRescue <- function( _entity, F, agent, decision, info, 
                     local oS = nbS.getEntity();
                     if (oS == null || ::MSU.isNull(oS) || !oS.isAlive() || oS.isDying()
                         || oS.getID() == _resc.getID() || oS.getID() == _partner.getID()
-                        || !oS.isAlliedWith(_resc) || oS.isTurnDone() || oS.getActionPoints() < 4
+                        || !oS.isAlliedWith(_resc) || !F.sameMeleeLayer(_resc, oS)
+                        || oS.isTurnDone() || oS.getActionPoints() < 4
                         || oS.getCurrentProperties().IsStunned || oS.getCurrentProperties().IsRooted)
                         continue;
                     if (oS.getSkills().hasSkill("actives.rotation")
@@ -520,6 +523,23 @@ F.frontlineEvalOpeningAndRescue <- function( _entity, F, agent, decision, info, 
                             || hEnt.getID() == _entity.getID() || hEnt.getID() == ally.getID()
                             || hEnt.getFaction() != ::Const.Faction.Player)
                             continue;
+                        if (!F.sameMeleeLayer(_entity, hEnt) || hEnt.getCurrentProperties().IsRooted
+                            || this.hasNegativeTileEffect(ht, _entity))
+                            continue;
+                        local hChargeLocked = false;
+                        try
+                        {
+                            if ("PaleSovereign" in ::getroottable() && ::PaleSovereign != null && "Mounts" in ::PaleSovereign)
+                            {
+                                local hMSt = ::PaleSovereign.Mounts.getState(hEnt);
+                                if (hMSt != null && hMSt.Locked) hChargeLocked = true;
+                            }
+                        }
+                        catch (eHCL) {}
+                        if (hChargeLocked) continue;
+                        local hop2Usable = false;
+                        try { hop2Usable = rot.isUsableOn(ht, nt); } catch (eH2U) { hop2Usable = false; }
+                        if (!hop2Usable) continue;
                         local hz = ht.getZoneOfControlCountOtherThan(hEnt.getAlliedFactions());
                         local hBodyArm = 0;
                         try { hBodyArm = hEnt.getArmor(::Const.BodyPart.Body); } catch (eHA) {}

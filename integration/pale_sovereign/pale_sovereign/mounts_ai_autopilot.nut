@@ -7,10 +7,14 @@ local S = ::PaleSovereign, M = S.Mounts, AI = M.AI;
 AI.InfantryModes <- {};
 foreach (mode in ["vanguard_move", "uphill_bait", "cohesive_advance", "ranged_bait_step", "opening_terrain", "terrain_anchor", "polearm_row2", "reach2_pre_surround", "spearwall"])
     AI.InfantryModes[mode] <- true;
-// 骑手原地蓄势时仍可执行的动作：离开火场毒雾、换回主武器、投网一类，都不会把他带进接战
+// 骑手原地蓄势时仍可执行的动作：离开火场毒雾、换回主武器、投网、换位救人与保命架势，都不会把他盲目带进接战
 AI.HoldModes <- {};
-foreach (mode in ["hazard_step", "reequip_main", "switch_melee", "unbag_net", "throw_net", "local_recover", "indomitable"])
+foreach (mode in ["hazard_step", "reequip_main", "switch_melee", "unbag_net", "throw_net", "local_recover", "indomitable", "rotate_rescue", "shieldwall", "local_stow_offhand"])
     AI.HoldModes[mode] <- true;
+// 高优自救、换武、投网与换位救人模式：绝不能因骑兵 AI 给出任意低分正值动作就被无条件抹零
+AI.ProtectedFrontlineModes <- {};
+foreach (mode in ["throw_net", "rotate_rescue", "reequip_main", "hazard_step", "indomitable"])
+    AI.ProtectedFrontlineModes[mode] <- true;
 // 反骑动作已选定时让路的步兵行为：等一等或换个位置，骑兵就冲过来了
 AI.YieldModes <- { wait = true };
 foreach (mode, yes in AI.InfantryModes)
@@ -21,6 +25,8 @@ AI.isFrontlineBlocked <- function( _behavior, _hold, _own )
     local mode = _behavior.m.Mode;
     if (mode != null && mode in this.InfantryModes)
         return true;
+    if (mode != null && mode in this.ProtectedFrontlineModes)
+        return false;
     return _own > 0.0 || _hold && !(mode != null && mode in this.HoldModes);
 };
 

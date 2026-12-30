@@ -125,6 +125,8 @@ F.frontierVictory <- function(h,s,result)
     if (h.Kind=="undead") ::World.Flags.set("IsMonolithDestroyed",true);
     if (h.Kind=="barbarian" && "sackKhan" in this) this.sackKhan(h,"camp");
     if (!S.isActive()) return this.decideFrontier(h.UID,result.BattleUID,false);
+    if (S.followerLevel("gravekeeper")>=5 && this.isFrontier(h.Kind))
+        this.gravekeeperFrontierBonus("gk.lv5.hub."+h.UID+"."+h.Epoch,h.Name);
     return true;
 };
 F.pendingFrontier <- function()
@@ -194,6 +196,68 @@ F.Hooks.Ownership.push(function(h,tx)
     h.Route="hostile";h.Name=F.Frontiers[h.Kind][0];
     F.bindSite(h,s);
     F.refreshLocation(h);
+});
+// Gravekeeper Lv 3 deterministic facility-role & faction-fallback rare material tables.
+F.GravekeeperRoleMats <- {
+    bloodfang_rock_pit = ["misc/rock_unhold_core", "结晶巨魔岩核"],
+    bloodfang_forge = ["misc/orc_black_iron_ingot", "黑铁粗铸锭"],
+    barbarian_frost_aerie = ["misc/frost_eagle_plumes_item", "寒岭巨鹰羽毛"],
+    southern_serpent_menagerie = ["misc/serpent_skin_item", "大蛇皮"]
+};
+F.GravekeeperFacilityMats <- {
+    north = ["misc/gryphon_feathers_item", "狮鹫羽毛"],
+    south = ["misc/eagle_feathers_item", "巨鹰羽毛"],
+    court = ["misc/vampiric_bat_membrane_item", "巨蝠翼膜"],
+    holy = ["misc/pale_jade_item", "古代魂玉"],
+    barbarian = ["misc/mammoth_tusk", "冻原猛犸象牙"],
+    orc_bloodfang = ["misc/orc_black_iron_ingot", "黑铁粗铸锭"],
+    orc_mirefang = ["misc/wyvern_venom_gland_item", "飞龙毒腺"],
+    orc_skullsplitter = ["accessory/berserker_mushrooms_item", "狂战赤菇"],
+    undead = ["misc/ancient_obelisk_shard", "黑石冥金残片"]
+};
+F.gravekeeperFacilityMat <- function(h,a)
+{
+    if (a!=null && "Role" in a && a.Role in this.GravekeeperRoleMats)
+        return this.GravekeeperRoleMats[a.Role];
+    if (h!=null && "Kind" in h && h.Kind in this.GravekeeperFacilityMats)
+        return this.GravekeeperFacilityMats[h.Kind];
+    return null;
+};
+// Gravekeeper Lv 5 extra antique/named reward for frontier facilities & holds (full-stash safe via fixedPrize).
+F.gravekeeperFrontierBonus <- function(key,label)
+{
+    if (key in this.D.Rewards && this.D.Rewards[key].State!="unclaimed") return false;
+    if (::Math.rand(1,100)<=25 && "frontNamed" in this && this.frontNamed(key))
+    {
+        this.notice("掘墓人首领在"+label+"的瓦砾深处另起出一件名器（行囊满时已暂存）。",key);
+        return true;
+    }
+    local pool=("AncientHighTreasurePool" in S && S.AncientHighTreasurePool.len()>0)
+        ? S.AncientHighTreasurePool : [["loot/golden_chalice_item","黄金圣杯"],["loot/ancient_gold_coins_item","古代金币"]];
+    local pick=pool[::Math.rand(0,pool.len()-1)];
+    if (this.fixedPrize(key,pick[0],1))
+    {
+        this.notice("掘墓人首领在"+label+"的废墟中另搜出一件"+pick[1]+"（行囊满时已暂存）。",key);
+        return true;
+    }
+    return false;
+};
+F.Hooks.Damage.push(function(h,a,cause)
+{
+    if ((cause!="player" && cause!="sabotage") || !S.isActive() || h==null || a==null) return;
+    local gkLv=S.followerLevel("gravekeeper");
+    if (gkLv>=3)
+    {
+        local mat=F.gravekeeperFacilityMat(h,a);
+        if (mat!=null)
+        {
+            local key="gk.fac."+a.UID+"."+a.Damage;
+            if (F.fixedPrize(key,mat[0],1))
+                F.notice("掘墓人首领在"+h.Name+"的受损设施中另掘出 1 份"+mat[1]+"。",key);
+        }
+    }
+    if (gkLv>=5 && F.isFrontier(h.Kind))
+        F.gravekeeperFrontierBonus("gk.lv5."+a.UID+"."+a.Damage,h.Name);
 });
 F.Hooks.Update.push(function()
 {

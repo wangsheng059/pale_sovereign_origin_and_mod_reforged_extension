@@ -266,7 +266,7 @@ F.showForgeLine <- function(town,screen,id)
     {
         if (perItem && !this.forgeTarget(row,it)) continue;
         local item=it;
-        S.craftRow(screen,{verb="入炉",name=perItem?it.getName():row.Name,sub=row.Cost,kind=row.Name,
+        S.craftRow(screen,{verb="入炉",name=perItem?it.getName():row.Name,sub=S.forgeCostLabel(id),kind=row.Name,
             icon=perItem?"ui/items/"+it.getIcon():S.ForgeJobIcons[row.Key],need=[S.forgeSlotNeed(town)],cost=S.forgeJobCost(id),time=S.forgeHours(row.Hours)+" 小时",
             lore=row.Desc},function()
         {

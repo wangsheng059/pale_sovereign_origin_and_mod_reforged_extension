@@ -209,12 +209,13 @@ mod.hook("scripts/ui/screens/character/character_screen", function(q)
     q.onDismissCharacter = @(__original) function( _data )
     {
         local bro = ::Tactical.getEntityByID(_data[0]);
-        if (S.isActive() && !::MSU.isNull(bro))
+        if (!::MSU.isNull(bro))
         {
-            if (S.isChief(bro))
+            if (S.isActive() && S.isChief(bro))
                 return null;
             // Vanilla records the background ID before removing the brother.
-            S.repairMissingBackgrounds(bro);
+            if ("repairMissingBackgrounds" in S)
+                S.repairMissingBackgrounds(bro);
         }
         return __original(_data);
     };
@@ -644,7 +645,7 @@ mod.hook("scripts/states/tactical_state", function(q)
     {
         // A background can disappear during the current campaign session too.
         // Repair before deployment, never rebuild a skill container inside kill().
-        if (_properties != null && S.isActive())
+        if (_properties != null && "repairMissingBackgrounds" in S)
             S.repairMissingBackgrounds();
         local ret = __original(_properties);
         if (S.isActive() && _properties != null)

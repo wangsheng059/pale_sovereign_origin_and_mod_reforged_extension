@@ -32,9 +32,11 @@ this.pale_follower_buffs_effect <- ::inherit("scripts/skills/skill", {
         local ban = S.followerLevel("banshee");
         local blood = S.followerLevel("blood_steward");
 
+        local elemOn = ("Elemental" in ::getroottable()) && ::Elemental != null && ::Elemental.enabled();
+
         if (emb >= 1 && S.isZombieFamily(_actor))
         {
-            lines.push(["ui/icons/health.png", "防腐师（1 级）：最大生命值 +10%"]);
+            lines.push(["ui/icons/health.png", "防腐师（1 级）：最大生命值 +10%" + (elemOn ? "，火焰抗性 +15%" : "")]);
             if (emb >= 2)
                 lines.push(["ui/icons/special.png", "防腐师（2 级）：受击重伤阈值 +10%"]);
             if (emb >= 3)
@@ -42,9 +44,9 @@ this.pale_follower_buffs_effect <- ::inherit("scripts/skills/skill", {
             if (emb >= 4)
                 lines.push(["ui/icons/health.png", "防腐师（4 级）：每回合开始回复 4% 最大生命值"]);
             if (emb >= 6)
-                lines.push(["ui/icons/armor_body.png", "防腐师（5–6 级）：受到总伤害 −5%，开局头身各 +30 临时护甲，近战伤害 +5%"]);
+                lines.push(["ui/icons/armor_body.png", "防腐师（5–6 级）：" + (elemOn ? "物理抗性 +10%，" : "") + "开局头身各 +30 临时护甲，近战伤害 +5%"]);
             else if (emb >= 5)
-                lines.push(["ui/icons/armor_body.png", "防腐师（5 级）：受到总伤害 −5%，开局头身各 +15 临时护甲"]);
+                lines.push(["ui/icons/armor_body.png", "防腐师（5 级）：" + (elemOn ? "物理抗性 +10%，" : "") + "开局头身各 +15 临时护甲"]);
         }
 
         if (wight >= 1 && S.isSkeletonFamily(_actor))
@@ -56,7 +58,7 @@ this.pale_follower_buffs_effect <- ::inherit("scripts/skills/skill", {
                 lines.push(["ui/icons/melee_defense.png", "尸妖王侍卫长（3 级）：相邻友方亡灵每名使近战与远程防御 +2（当前 +" + (adj * 2) + "/+6 上限）"]);
             }
             if (wight >= 4)
-                lines.push(["ui/icons/special.png", "尸妖王侍卫长（4 级）：攻击与防御时的触及忽略各 +1" + (S.isRangedSkeleton(_actor) ? "，夜战惩罚全免" : "")]);
+                lines.push(["ui/icons/special.png", "尸妖王侍卫长（4 级）：攻击与防御时的触及忽略各 +1"]);
             if (wight >= 5)
                 lines.push(["ui/icons/fatigue.png", "尸妖王侍卫长（5 级）：武器技能疲劳消耗 −2"]);
             if (wight >= 6)
@@ -65,7 +67,7 @@ this.pale_follower_buffs_effect <- ::inherit("scripts/skills/skill", {
 
         if (ban >= 1 && S.isGhostFamily(_actor))
         {
-            lines.push(["ui/icons/melee_defense.png", "女妖（1 级）：最大生命值 +5，近战防御 +5，决心 +5"]);
+            lines.push(["ui/icons/melee_defense.png", "女妖（1 级）：最大生命值 +5，近战防御 +5，决心 +5" + (elemOn ? "，魔法抗性 +10%" : "")]);
             if (ban >= 2)
                 lines.push(["ui/icons/direct_damage.png", "女妖（2 级）：近战穿甲伤害比例 +5%"]);
             if (ban >= 3)
@@ -76,9 +78,12 @@ this.pale_follower_buffs_effect <- ::inherit("scripts/skills/skill", {
                 lines.push(["ui/icons/special.png", "女妖（6 级）：开局「物理护盾」受击免疫层数 +2"]);
         }
 
-        if (blood >= 3 && (S.isUndead(_actor) || S.isSoulbound(_actor)))
+        if (blood >= 2 && (S.isUndead(_actor) || S.isSoulbound(_actor)))
         {
-            lines.push(["ui/icons/health.png", "血宴管家（3 级）：击杀敌人恢复 10 点生命值"]);
+            if (elemOn)
+                lines.push(["ui/icons/special.png", "血宴管家（2 级）：圣光抗性 +10%"]);
+            if (blood >= 3)
+                lines.push(["ui/icons/health.png", "血宴管家（3 级）：击杀敌人恢复 10 点生命值"]);
             if (blood >= 4 && S.isBloodSoulbound(_actor))
                 lines.push(["ui/icons/regular_damage.png", "血宴管家（4 级·血族共鸣）：造成的伤害 +10%"]);
         }
@@ -204,8 +209,6 @@ this.pale_follower_buffs_effect <- ::inherit("scripts/skills/skill", {
                 _properties.ThresholdToReceiveInjuryMult *= 1.10;
             if (emb >= 3)
                 _properties.Stamina += 10;
-            if (emb >= 5)
-                _properties.DamageReceivedTotalMult *= 0.95;
             if (emb >= 6)
                 _properties.MeleeDamageMult *= 1.05;
         }

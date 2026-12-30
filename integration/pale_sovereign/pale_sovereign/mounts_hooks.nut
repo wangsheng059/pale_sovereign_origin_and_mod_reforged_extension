@@ -689,6 +689,10 @@ M.applySplit <- function( _actor, _skill, _hitInfo )
     if (!physical)
         raw = { HP = this.getRawFire(_skill, _hitInfo), Wear = 0 };
     local kind=physical?this.getHitKind(_skill,_actor):"normal";
+    local tideMult = (ranged && _skill != null && _skill.getItem() != null && !::MSU.isNull(_skill.getItem())
+        && _skill.getItem().getID() == "weapon.pale_fh_tide_crossbow" && flight != null) ? 1.15 : 1.0;
+    local soul33Mult = _actor.getSkills().hasSkill("trait.pale_soul_33") ? 0.90 : 1.0;
+    local fireMult = fire ? (shell ? 0.75 : state.Mount.FireLossMult) : 1.0;
     local result = this.split({
         HP = hitpoints, Wear = wear, RawHP = raw.HP, RawWear = raw.Wear, Share = this.shareOf(state.Family.ID, state.Rider, record.Mount,record),
         AirborneProjectile = projectile,
@@ -696,18 +700,9 @@ M.applySplit <- function( _actor, _skill, _hitInfo )
         Kind = kind,
         LossMult = (ranged ? state.Mount.RangedLossMult : 1.0) * this.Traits.damageMult(record,physical,fire,_hitInfo,kind)
             * (physical ? this.getSkeletalPiercingMult(state.Mount, _skill, _hitInfo) * this.getHolyMountMult(_actor, state, _skill, _hitInfo) : 1.0)
-            * (fire && !shell ? state.Mount.FireLossMult : 1.0)
+            * fireMult * tideMult * soul33Mult,
+        SaddleLossMult = soul33Mult
     });
-    if (ranged && _skill != null && _skill.getItem() != null && !::MSU.isNull(_skill.getItem())
-        && _skill.getItem().getID() == "weapon.pale_fh_tide_crossbow" && flight != null)
-        result.DurabilityLoss = this.floor(result.DurabilityLoss * 1.15).tointeger();
-    if (_actor.getSkills().hasSkill("trait.pale_soul_33"))
-    {
-        result.DurabilityLoss = this.floor(result.DurabilityLoss * 0.90).tointeger();
-        result.SaddleShare = this.floor(result.SaddleShare * 0.90).tointeger();
-        result.SaddleBlock = this.floor(result.SaddleBlock * 0.90).tointeger();
-    }
-    if (fire && shell) result.DurabilityLoss = this.floor(result.DurabilityLoss * 0.75).tointeger();
     this.Traits.afterSplit(record,fire,result);
     if (absorbed && result.DurabilityLoss <= 0 && result.SaddleBlock <= 0) return;
     if (!physical)
@@ -717,7 +712,7 @@ M.applySplit <- function( _actor, _skill, _hitInfo )
         result.Share = 0;
     }
     _hitInfo.DamageInflictedHitpoints = result.RiderHP;
-    if (result.SaddleShare > 0)
+    if (result.SaddleShare > 0 || result.RiderWear < wear)
     {
         _hitInfo.DamageArmor = result.RiderWear;
         _hitInfo.DamageInflictedArmor = result.RiderWear;

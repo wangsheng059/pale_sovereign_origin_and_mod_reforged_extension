@@ -32,13 +32,24 @@ F.NorthHearth <- {
 };
 F.northPrice <- function(row)
 {
+    local raw=row[4];
     if (row[2]=="hire" && row.len()>10)
     {
         local z=this.frontierState();
         if (!(row[3] in z.HearthPrices)) z.HearthPrices[row[3]] <- ::Math.rand(row[4],row[9]);
-        return z.HearthPrices[row[3]];
+        raw=z.HearthPrices[row[3]];
     }
-    return "Warning" in this.D.Crises && this.D.Crises.Warning=="barbarian"?::Math.ceil(row[4]*1.35).tointeger():row[4];
+    else if ("Warning" in this.D.Crises && this.D.Crises.Warning=="barbarian")
+        raw=::Math.ceil(row[4]*1.35).tointeger();
+    return this.bloodStewardDiscount(raw);
+};
+F.northCraftPrice <- function(bp)
+{
+    return bp==null ? 0 : this.bloodStewardDiscount(bp.getCost());
+};
+F.northInkPrice <- function()
+{
+    return this.bloodStewardDiscount(30);
 };
 F.NorthCapitalOnly <- { veteran=true, barding=true, named=true };
 F.isNorthCapital <- function(site)
@@ -120,7 +131,7 @@ F.northCraft <- function(site,key,cost)
 {
     if (!this.northService(site,30) || ::World.Assets.getMoney()<cost) return false;
     local bp=::World.Crafting.getBlueprint(key);
-    if (bp==null || bp.getCost()!=cost || !bp.isQualified() || !bp.isCraftable()) return false;
+    if (bp==null || this.northCraftPrice(bp)!=cost || !bp.isQualified() || !bp.isCraftable()) return false;
     bp.craft();
     ::World.Assets.addMoney(-cost);
     ::World.Statistics.getFlags().increment("ItemsCrafted");
@@ -129,7 +140,8 @@ F.northCraft <- function(site,key,cost)
 };
 F.northInk <- function(site,id,pattern)
 {
-    if (!this.northService(site,30) || ::World.Assets.getMoney()<30) return false;
+    local fee=this.northInkPrice();
+    if (!this.northService(site,30) || ::World.Assets.getMoney()<fee) return false;
     foreach (a in ::World.getPlayerRoster().getAll())
     {
         if (a.getID()!=id || !a.isAlive() || !a.hasSprite("tattoo_head") || !a.hasSprite("tattoo_body") || S.isUndead(a) || S.isSoulbound(a)) continue;
@@ -144,7 +156,7 @@ F.northInk <- function(site,id,pattern)
         }
         a.getFlags().set("FH_Ink",pattern);
         a.setDirty(true);
-        ::World.Assets.addMoney(-30);
+        ::World.Assets.addMoney(-fee);
         return true;
     }
     return false;
@@ -242,6 +254,11 @@ F.BloodPactSquads <- {
         Desc="征召 2 名寒岭巨鹰骑手、2 名恐狼掠夺者与 2 名野蛮人先裔随军协防 7 天（需启用飞行，可跨天灾生效，阵亡不补，到期归建）。",
         Rows=[["eagle_rider","frost_eagle_mount",2],["wolf_marauder","tamed_direwolf",2],["firstborn","",2]]}
 };
+F.bloodAidFee <- function(key)
+{
+    if (!(key in this.BloodPactSquads)) return 0;
+    return this.bloodStewardDiscount(this.BloodPactSquads[key].Fee);
+};
 F.bloodAidActive <- function()
 {
     if (!this.Enabled || this.D==null || !("Front" in this.D) || !("BloodAid" in this.D.Front) || this.D.Front.BloodAid==null) return null;
@@ -252,14 +269,14 @@ F.bloodAidActive <- function()
 F.bloodAidBlock <- function(site,key)
 {
     if (!(key in this.BloodPactSquads)) return "未知的血盟编制。";
-    local spec=this.BloodPactSquads[key], z=this.frontierState(), h=this.getHub("barbarian");
+    local spec=this.BloodPactSquads[key], fee=this.bloodAidFee(key), z=this.frontierState(), h=this.getHub("barbarian");
     if (!this.northService(site,85)) return "需靠近北地营地，且北地关系达到 85（血盟）。";
     if (!this.freshHome(h) || h.Siege) return "霜鬃大帐正受围困或已陷落。";
     if (this.bloodAidActive()!=null) return "已有血盟协防队正在随军。";
     if ("blood_aid" in z.Cooldowns && z.Cooldowns.blood_aid>this.D.Day) return "第 "+z.Cooldowns.blood_aid+" 天后可再次征召。";
     if (spec.Air && !S.Flight.isEnabled()) return "未启用飞行，无法征召寒岭鹰骑。";
     if (!this.operating(h,spec.Facility)) return spec.Facility==0?"冻原猛犸围栏停产。":"寒岭巨鹰峭壁停产。";
-    if (::World.Assets.getMoney()<spec.Fee) return "克朗不足（需要 "+spec.Fee+" 克朗）。";
+    if (::World.Assets.getMoney()<fee) return "克朗不足（需要 "+fee+" 克朗）。";
     local members=[];
     foreach (row in spec.Rows)
         for (local i=0;i<row[2];++i) members.push(this.unit(h,row[0],row[1]));
@@ -320,8 +337,9 @@ F.summonBloodPactAid <- function(site,key)
     local p=this.entity(group.ID);
     p.getFlags().set("FH_BloodAid",id);
     this.attachBloodAidOrder(p);
-    ::World.Assets.addMoney(-spec.Fee);
-    this.credit(h,"StrategicCrowns",spec.Fee);
+    local fee=this.bloodAidFee(key);
+    ::World.Assets.addMoney(-fee);
+    this.credit(h,"StrategicCrowns",fee);
     z.BloodAid <- {UID=id,ID=group.ID,Key=key,Name=spec.Name,Source=h.UID,Epoch=h.Epoch,Until=this.D.Day+spec.Days};
     z.Cooldowns.blood_aid <- this.D.Day+spec.Cooldown;
     this.notice("已征召"+spec.Name+"随军协防，持续至第 "+z.BloodAid.Until+" 天。",id);

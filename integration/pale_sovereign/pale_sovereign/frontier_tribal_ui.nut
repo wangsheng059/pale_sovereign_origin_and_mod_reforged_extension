@@ -19,13 +19,14 @@ B.footLineup <- function(m,w)
     local cap=mode=="parley"?1:mode=="blood_champ"?2:3;
     if (site==null) return;
     local modeSpec=("BloodArenaSpecs" in F && mode in F.BloodArenaSpecs) ? F.BloodArenaSpecs[mode] : null;
+    local arenaFee=modeSpec!=null && "bloodArenaFee" in F ? F.bloodArenaFee(mode) : (modeSpec!=null ? modeSpec.Fee : 0);
     local desc="不允许骑乘、起飞、放宠和外援。"+
-        (mode=="pit"?"须连胜两轮，第二轮沿用第一轮存活者。":modeSpec!=null?"报名费 "+modeSpec.Fee+" 克朗（"+modeSpec.Cooldown+" 天冷却）。"+modeSpec.Desc:"战斗会产生真实伤亡。");
+        (mode=="pit"?"须连胜两轮，第二轮沿用第一轮存活者。":modeSpec!=null?"报名费 "+arenaFee+" 克朗（"+modeSpec.Cooldown+" 天冷却）。"+modeSpec.Desc:"战斗会产生真实伤亡。");
     local block=ids.len()==0?"请先选择战士。":(modeSpec!=null && "bloodArenaBlock" in F ? F.bloodArenaBlock(site,mode) : "");
     local r=F.uiLine(m,"register",modeSpec!=null?modeSpec.Name:"徒步应战",ids.len()+" / "+cap+" 人",desc,"champions");
     m.banner="ui/events/pale/fh_pit.jpg";
     F.uiButton(r,"开始挑战",@() F.openFootChallenge(site,mode,ids),
-        modeSpec!=null?F.uiCash(modeSpec.Fee,"实际出战者可能受伤或死亡。"):"实际出战者可能受伤或死亡。",block,null,true);
+        modeSpec!=null?F.uiCash(arenaFee,"实际出战者可能受伤或死亡。"):"实际出战者可能受伤或死亡。",block,null,true);
     F.uiButton(r,"清空选择",function(){w.Picks.clear();return true;});
     foreach (a in ::World.getPlayerRoster().getAll()) if (F.duelEligible(a)) F.uiEntrant(m,w,a,cap);
 };
@@ -40,8 +41,9 @@ F.uiTribeOffer <- function(m,h,it)
 {
     local name=this.TribalLoot[h.Kind][0], k=h.Kind, iron=k=="orc_bloodfang", acid=k=="orc_mirefang";
     if (acid) name="强酸油膏";
+    local cdDays="tribalExchangeCooldown" in this ? this.tribalExchangeCooldown() : this.TribeRules.Exchange;
     local r=this.uiLine(m,this.nextWindowItem(it),iron && S.isActive()?"以骨换铁":"营外交换",it.getName(),
-        "交出这件物品，换取"+name+"。成交后有 20 天冷却。附近敌军仍会攻击。","Armory");
+        "交出这件物品，换取"+name+"。成交后有 "+cdDays+" 天冷却。附近敌军仍会攻击。","Armory");
     r.art=this.frontArt(k);
     this.uiButton(r,name,@() F.tribalTrade(h,it,false),"交出 "+it.getName()+"，换取"+name+"。","",h);
     if (!acid || this.operating(h,0))

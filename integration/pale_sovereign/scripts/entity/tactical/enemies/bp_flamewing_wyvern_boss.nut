@@ -180,6 +180,7 @@ this.bp_flamewing_wyvern_boss <- ::inherit("scripts/entity/tactical/actor", {
             if (st != null)
             {
                 st.PermanentGrounded = true;
+                st.WingInjured = false;
             }
             if (F.isAirborne(this))
             {
@@ -187,6 +188,7 @@ this.bp_flamewing_wyvern_boss <- ::inherit("scripts/entity/tactical/actor", {
             }
         }
 
+        this.m.Skills.removeByID("effects.pale_wing_injury_effect");
         this.m.Skills.removeByID("actives.pale_take_off");
         this.m.Skills.removeByID("actives.pale_wing_buffet_takeoff");
         this.m.Skills.removeByID("actives.pale_fly_over");

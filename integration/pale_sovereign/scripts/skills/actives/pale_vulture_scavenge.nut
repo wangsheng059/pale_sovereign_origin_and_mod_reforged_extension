@@ -81,11 +81,24 @@ this.pale_vulture_scavenge <- ::inherit("scripts/skills/skill", {
         if (_tile == null || !_tile.IsCorpseSpawned || !_tile.Properties.has("Corpse"))
             return false;
         local corpse = _tile.Properties.get("Corpse");
-        if (corpse == null || !("IsConsumable" in corpse) || !corpse.IsConsumable)
+        if (corpse == null || typeof corpse != "table" || !("IsConsumable" in corpse) || !corpse.IsConsumable)
             return false;
-        // Exclude Pale Guard corpses, non-consumable protected bodies, and mid-resurrection fake-death bodies.
-        if (("IsGuardCorpse" in corpse && corpse.IsGuardCorpse) || ("PaleNoConsume" in corpse && corpse.PaleNoConsume) || ("PaleGuardID" in corpse && corpse.PaleGuardID != null))
+        // Exclude Pale Guard corpses, unconscious/protected bodies, PaleShot/consumed corpses, and mid-resurrection fake-death bodies.
+        if (("IsGuardCorpse" in corpse && corpse.IsGuardCorpse)
+            || ("PaleNoConsume" in corpse && corpse.PaleNoConsume)
+            || ("PaleGuardID" in corpse && corpse.PaleGuardID != null)
+            || ("BGP_Guard" in corpse && corpse.BGP_Guard != null)
+            || ("BGP_Unconscious" in corpse && corpse.BGP_Unconscious)
+            || ("PaleShot" in corpse && corpse.PaleShot)
+            || ("BGP_Consumed" in corpse && corpse.BGP_Consumed))
             return false;
+        if ("BGP" in ::getroottable() && ::BGP != null && "Necro" in ::BGP && ::BGP.Necro != null)
+        {
+            if (("isUnconsciousCorpse" in ::BGP.Necro) && ::BGP.Necro.isUnconsciousCorpse(corpse))
+                return false;
+            if (("isGuardCorpse" in ::BGP.Necro) && ::BGP.Necro.isGuardCorpse(corpse))
+                return false;
+        }
         if ("IsResurrecting" in corpse && corpse.IsResurrecting)
             return false;
         if ("Actor" in corpse && corpse.Actor != null && !::MSU.isNull(corpse.Actor))

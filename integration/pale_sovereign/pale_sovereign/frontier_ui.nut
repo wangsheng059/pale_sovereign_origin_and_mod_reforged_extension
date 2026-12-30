@@ -78,7 +78,10 @@ F.uiNorthOffer <- function(m,site,key,row,hiring)
     if (row[2]=="mount" && row[3] in M.Mounts) icon="ui/items/"+M.Mounts[row[3]].Icon;
     if (row[2]=="armor" && row[3] in M.Armors) icon="ui/items/"+M.Armors[row[3]].Icon;
     if (row[2]=="item") icon="ui/items/"+row[3]+".png";
-    local r=this.uiLine(m,"trade."+key,row[0],amount+" 克朗 · 关系 "+row[1],detail+(!hiring && amount!=row[4]?"\n入侵预警期涨价 35%。":""),
+    local warnUp=!hiring && "Warning" in this.D.Crises && this.D.Crises.Warning=="barbarian";
+    local bloodDisc=S.isActive() && S.followerLevel("blood_steward")>=5;
+    local r=this.uiLine(m,"trade."+key,row[0],amount+" 克朗 · 关系 "+row[1],
+        detail+(warnUp?"\n入侵预警期涨价 35%。":"")+(bloodDisc?"\n血宴管家 5 级：费用 −15%。":""),
         icon);
     this.uiButton(r,hiring?"招募":"换购",@() F.northTrade(site,key,hiring,amount),this.uiCash(amount,detail),
         this.northBlock(site,key,row),this.getHub("barbarian"),false,key+"."+amount);
@@ -88,8 +91,8 @@ B.ironRefit <- function(m,w)
     local site=F.entity(w.Object.tointeger());
     if (site==null || !F.ironServiceReady(site)) { m.empty="当前地点无法提供黑铁削柄配重服务。"; return; }
     local ingots=S.countItems("misc.orc_black_iron_ingot"), shown=0;
-    m.title=site.getName()+" · 黑铁改兵";
-    m.hint="持有黑铁粗铸锭 "+ingots+" 块 · 每件兽人武器仅可改装一次（额外挥击疲劳 −40%，装备负重 −20%，伤害上限 −5%）。";
+    m.title="黑铁改兵";
+    m.hint=site.getName()+" · 持有黑铁粗铸锭 "+ingots+" 块 · 每件兽人武器仅可改装一次（额外挥击疲劳 −40%，装备负重 −20%，伤害上限 −5%）。";
     foreach (it in ::World.Assets.getStash().getItems())
     {
         if (!F.ironEligible(it)) continue;
@@ -109,7 +112,8 @@ B.northBlood <- function(m,w)
 {
     local site=F.entity(w.Object.tointeger());
     if (site==null || !F.northService(site,85)) { m.empty="需要靠近北地营地，且北地关系达到 85（血盟）。"; return; }
-    m.title=site.getName()+" · 血盟荣典";
+    m.title="血盟荣典";
+    m.hint=site.getName()+" · 北地血盟（关系 85+）专属协防征召与荣耀试炼。";
     m.banner=F.frontArt("barbarian");
     local active=F.bloodAidActive();
     if (active!=null)
@@ -120,15 +124,15 @@ B.northBlood <- function(m,w)
     }
     foreach (k in ["blood_mammoth","blood_eagle"])
     {
-        local squadKey=k, spec=F.BloodPactSquads[squadKey];
-        local row=F.uiLine(m,"aid."+squadKey,spec.Name,spec.Fee+" 克朗 · 随军 "+spec.Days+" 天 · 冷却 "+spec.Cooldown+" 天",spec.Desc,"military");
-        F.uiButton(row,"征召协防",@() F.summonBloodPactAid(site,squadKey),F.uiCash(spec.Fee,spec.Desc),
-            F.bloodAidBlock(site,squadKey),F.getHub("barbarian"),false,squadKey+"."+spec.Fee);
+        local squadKey=k, spec=F.BloodPactSquads[squadKey], fee=F.bloodAidFee(squadKey);
+        local row=F.uiLine(m,"aid."+squadKey,spec.Name,fee+" 克朗 · 随军 "+spec.Days+" 天 · 冷却 "+spec.Cooldown+" 天",spec.Desc,"military");
+        F.uiButton(row,"征召协防",@() F.summonBloodPactAid(site,squadKey),F.uiCash(fee,spec.Desc),
+            F.bloodAidBlock(site,squadKey),F.getHub("barbarian"),false,squadKey+"."+fee);
     }
     foreach (k in ["blood_champ","blood_beast"])
     {
-        local arenaKey=k, spec=F.BloodArenaSpecs[arenaKey];
-        local row=F.uiLine(m,"arena."+arenaKey,spec.Name,spec.Fee+" 克朗 · 1–"+spec.Cap+" 人 · 冷却 "+spec.Cooldown+" 天",spec.Desc,"champions");
+        local arenaKey=k, spec=F.BloodArenaSpecs[arenaKey], fee=F.bloodArenaFee(arenaKey);
+        local row=F.uiLine(m,"arena."+arenaKey,spec.Name,fee+" 克朗 · 1–"+spec.Cap+" 人 · 冷却 "+spec.Cooldown+" 天",spec.Desc,"champions");
         F.uiButton(row,"选人应战",@() F.footSelector(site,arenaKey),"",F.bloodArenaBlock(site,arenaKey));
     }
 };
@@ -140,8 +144,8 @@ B.northCamp <- function(m,w)
     local rep=n<15?"血仇":n<30?"戒备":n<50?"中立":n<70?"友好":n<85?"敬重":"血盟";
     local r=F.uiLine(m,"relation","营外交涉",rep+" · 北地关系 "+n+" / 100",
         "15 解除敌意并可接普通委托。30 开放换物（含黑铁改兵）、剥制和基础招募。50 开放战兽与资深战士。70 开放荣耀决斗、高级合同和名器。85 开放战争猛犸与血盟荣典（协防队与冠军/巨兽局）。","capital_barbarian");
-    if (n<15) F.uiButton(r,"议和",@() F.northParley(site,false),F.uiCash(500,"关系升至 15。每次血仇只可议和一次。"),z.TrucePaid || z.War?"当前不能议和。":"");
-    else F.uiButton(r,"献礼",@() F.northParley(site,true),F.uiCash(300,"北地关系 +5。"),F.D.Day<z.GiftDay+10?"第 "+(z.GiftDay+10)+" 天可再次献礼。":n>=100?"关系已经到顶。":"");
+    if (n<15) F.uiButton(r,"议和",@() F.northParley(site,false),F.uiCash(F.northParleyPrice(false),"关系升至 15。每次血仇只可议和一次。"),z.TrucePaid || z.War?"当前不能议和。":"");
+    else F.uiButton(r,"献礼",@() F.northParley(site,true),F.uiCash(F.northParleyPrice(true),"北地关系 +5。"),F.D.Day<z.GiftDay+10?"第 "+(z.GiftDay+10)+" 天可再次献礼。":n>=100?"关系已经到顶。":"");
     if ("uiNorthCaptive" in F) F.uiNorthCaptive(m,site,r);
     if ("uiChallenge" in F) F.uiChallenge(m,site);
     foreach (entry in [["northTrade","北地换物场",30],["northHire","部众火塘",30],["northCraft","北地剥制师",30],["northBarber","战纹理发师",30],["northJobs","部落委托",15],["northBlood","血盟荣典",85]])
@@ -174,7 +178,7 @@ B.northHire <- function(m,w)
 F.blueprintLine <- function(m,site,data)
 {
     if (!("ID" in data) || !("Name" in data)) return;
-    local key=data.ID, bp=::World.Crafting.getBlueprint(key), cost=bp.getCost(), items=[];
+    local key=data.ID, bp=::World.Crafting.getBlueprint(key), cost=this.northCraftPrice(bp), items=[];
     if ("Ingredients" in data) foreach (material in data.Ingredients)
         if ("Name" in material) items.push(material.Name+("Amount" in material?" ×"+material.Amount:""));
     local materials="";
@@ -194,12 +198,13 @@ F.inkRow <- function(m,p,a)
 {
     local f=a.getFlags(), id=a.getID(), n=f.getAsInt("FH_Ink");
     if (S.isUndead(a) || S.isSoulbound(a) || !a.hasSprite("tattoo_body") || !a.hasSprite("tattoo_head")) return;
-    local row=this.uiLine(m,"ink."+id,a.getName(),n==0?"未选北地战纹":"北地战纹 "+n,"头部和身体使用同组纹样，每次收费 30 克朗。","champions");
+    local inkFee=this.northInkPrice();
+    local row=this.uiLine(m,"ink."+id,a.getName(),n==0?"未选北地战纹":"北地战纹 "+n,"头部和身体使用同组纹样，每次收费 "+inkFee+" 克朗。","champions");
     for (local k=0;k<=9;++k)
     {
         local number=k;
         if (k>0 && (!::doesBrushExist("tattoo_0"+k+"_head") || !::doesBrushExist("tattoo_0"+k+"_"+a.getSprite("body").getBrush().Name))) continue;
-        this.uiButton(row,k==0?"清除战纹":"战纹 "+k,@() F.northInk(p,id,number),this.uiCash(30),k==n && k!=0?"正在使用。":"");
+        this.uiButton(row,k==0?"清除战纹":"战纹 "+k,@() F.northInk(p,id,number),this.uiCash(inkFee),k==n && k!=0?"正在使用。":"");
     }
 };
 B.northBarber <- function(m,w)

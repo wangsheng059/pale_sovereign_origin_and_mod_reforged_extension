@@ -436,7 +436,7 @@ local function selection(c)
         }
 
         // 1. Flight OFF + EnemyMounts ON
-        flSet.setPersistence(false);flSet.setValue(false);
+        flSet.set(false,true,false);
         c.ok(!S.Flight.isEnabled(),"flight toggled off in memory");
         local rNoAir=F.frontTemplate(mire,"raid",20,0,false,17,450);
         c.ok(rNoAir!=null,"mirefang roster valid without flight");
@@ -446,7 +446,7 @@ local function selection(c)
         z.NorthRelation=85;F.syncNorth();
         c.ok(F.northBlock(camp,"frost",F.NorthGoods.frost).find("飞行")!=null,"frost eagle mount blocked when flight off");
         z.NorthRelation=oldRel;F.syncNorth();
-        flSet.setValue(oldFl);
+        flSet.set(oldFl,true,false);
 
         // 2. Flight ON + EnemyMounts OFF
         M.Enemies.SettingsOverride={Enabled=false,RateMult=0.0};
@@ -813,6 +813,173 @@ local function selection(c)
         ::World.Assets.addMoney(oldMoney-::World.Assets.getMoney());
         user.setPos(oldPos);
     }
+    local function v60FollowersProsperityDavkul(c)
+    {
+        local z=F.frontierState(), C=::Conquest, origFL=S.followerLevel, mockFL={};
+        S.followerLevel=@(k) (k in mockFL)?mockFL[k]:0;
+        try
+        {
+
+        // 1. M8 Davkul lampPrune: expired cooldowns removed in F.D.Lantern, lamp* History capped at 64, non-lamp preserved.
+        local lan=F.lantern();
+        local oldLantern={Origin=clone lan.Origin, Village=clone lan.Village, Cargo=clone lan.Cargo};
+        local oldHist=clone F.D.History, dayNow=F.D.Day;
+        lan.Origin["g19.exp"] <- dayNow;
+        lan.Origin["g19.live"] <- dayNow+5;
+        lan.Village["g19.exp"] <- dayNow-1;
+        lan.Village["g19.live"] <- dayNow+3;
+        lan.Cargo["g19.exp"] <- dayNow;
+        lan.Cargo["g19.live"] <- dayNow+2;
+        F.D.History["Obelisk.keep.g19"] <- {Day=1};
+        for (local i=1;i<=70;++i) F.D.History["lamp.g19."+i] <- {Day=i};
+        F.lampPrune(dayNow);
+        c.ok(!("g19.exp" in lan.Origin) && ("g19.live" in lan.Origin),"lampPrune Origin expired vs live");
+        c.ok(!("g19.exp" in lan.Village) && ("g19.live" in lan.Village),"lampPrune Village expired vs live");
+        c.ok(!("g19.exp" in lan.Cargo) && ("g19.live" in lan.Cargo),"lampPrune Cargo expired vs live");
+        c.ok("Obelisk.keep.g19" in F.D.History,"lampPrune preserves non-lamp History key");
+        local lampCount=0;
+        foreach (hk,_ in F.D.History) if (hk.find("lamp")==0) ++lampCount;
+        c.ok(lampCount<=64,"lampPrune caps lamp* History entries <= 64 ("+lampCount+")");
+        lan.Origin=oldLantern.Origin; lan.Village=oldLantern.Village; lan.Cargo=oldLantern.Cargo;
+        F.D.History=oldHist;
+
+        // 2. M6 Conquest prosperity: cooldown overflow preservation, permanent close clears TradeDue, besieged defers +1, blood_steward Lv6 threshold 5.
+        mockFL.blood_steward <- 0;
+        c.eq(C.tradeThreshold(),6,"default Conquest tradeThreshold == 6");
+        mockFL.blood_steward <- 6;
+        c.eq(C.tradeThreshold(),5,"blood_steward Lv6 Conquest tradeThreshold == 5");
+        mockFL.blood_steward <- 0;
+        local town=null;
+        foreach (s in ::World.EntityManager.getSettlements())
+            if (s!=null && !::MSU.isNull(s) && s.isAlive() && C.tradeOpen(s)) { town=s; break; }
+        c.ok(town!=null,"found open Conquest-eligible settlement for prosperity check");
+        if (town!=null)
+        {
+            local tf=town.getFlags(), saveKeys=["ConquestProsperity","ConquestTrade","ConquestNextTrade","ConquestTradeDue","ConquestRole"];
+            local saved={};
+            foreach (sk in saveKeys) if (tf.has(sk)) saved[sk] <- tf.get(sk);
+            tf.set("ConquestProsperity",2);
+            tf.set("ConquestTrade",5);
+            tf.set("ConquestNextTrade",dayNow+5);
+            tf.remove("ConquestTradeDue");
+            C.tradeCredit(town,2,dayNow);
+            c.eq(tf.getAsInt("ConquestTrade"),7,"cooldown overflow preserves 7 trade points (no truncation to 6)");
+            c.eq(tf.getAsInt("ConquestTradeDue"),dayNow+5,"cooldown schedules TradeDue at NextTrade");
+            C.tradeCredit(town,0,dayNow+5);
+            c.eq(tf.getAsInt("ConquestProsperity"),3,"tradeCredit upgrades prosperity at NextTrade");
+            c.eq(tf.getAsInt("ConquestTrade"),1,"tradeCredit retains 1 remainder after upgrade");
+            // Blood steward Lv6 threshold 5 immediately upgrades at 5 points.
+            mockFL.blood_steward <- 6;
+            tf.set("ConquestTrade",5);
+            tf.set("ConquestNextTrade",dayNow+5);
+            C.tradeCredit(town,0,dayNow+5);
+            c.eq(tf.getAsInt("ConquestProsperity"),4,"blood_steward Lv6 upgrades prosperity at 5 points");
+            mockFL.blood_steward <- 0;
+            // Permanently closed undead_city clears ConquestTradeDue immediately.
+            tf.set("ConquestRole","undead_city");
+            tf.set("ConquestTradeDue",dayNow+1);
+            C.tradeCredit(town,0,dayNow+1);
+            c.ok(!tf.has("ConquestTradeDue"),"permanently closed undead_city clears ConquestTradeDue");
+            tf.remove("ConquestRole");
+            // Temporarily besieged defers ConquestTradeDue by +1 day.
+            local siegeSit=::new("scripts/entity/world/settlements/situations/besieged_situation");
+            town.addSituation(siegeSit);
+            tf.set("ConquestTradeDue",dayNow+2);
+            C.tradeCredit(town,0,dayNow+2);
+            c.eq(tf.getAsInt("ConquestTradeDue"),dayNow+3,"temporarily besieged town defers TradeDue to day+1");
+            town.removeSituationByID("situation.besieged");
+            foreach (sk in saveKeys)
+                if (sk in saved) tf.set(sk,saved[sk]); else tf.remove(sk);
+        }
+
+        // 3. Gravekeeper Lv3 facility-role & faction-fallback rare material table + Lv5 bad-terrain speed -25%.
+        c.eq(F.gravekeeperFacilityMat(F.getHub("orc_bloodfang"),{Role="bloodfang_rock_pit"})[0],"misc/rock_unhold_core","GK3 bloodfang_rock_pit -> rock_unhold_core");
+        c.eq(F.gravekeeperFacilityMat(F.getHub("orc_bloodfang"),{Role="bloodfang_forge"})[0],"misc/orc_black_iron_ingot","GK3 bloodfang_forge -> orc_black_iron_ingot");
+        c.eq(F.gravekeeperFacilityMat(F.getHub("barbarian"),{Role="barbarian_frost_aerie"})[0],"misc/frost_eagle_plumes_item","GK3 barbarian_frost_aerie -> frost_eagle_plumes_item");
+        c.eq(F.gravekeeperFacilityMat(F.getHub("south"),{Role="southern_serpent_menagerie"})[0],"misc/serpent_skin_item","GK3 southern_serpent_menagerie -> serpent_skin_item");
+        c.eq(F.gravekeeperFacilityMat(F.getHub("orc_mirefang"),{Role="generic"})[0],"misc/wyvern_venom_gland_item","GK3 orc_mirefang fallback -> wyvern_venom_gland_item");
+        foreach (hk in ["north","south","court","holy","barbarian","orc_bloodfang","orc_mirefang","orc_skullsplitter","undead"])
+            c.ok(hk in F.GravekeeperFacilityMats,"GK3 fallback defined for "+hk);
+        local oldTerrain=clone ::World.Assets.m.TerrainTypeSpeedMult;
+        foreach (ti,bv in ::Const.World.TerrainTypeSpeedMult)
+            if (ti<::World.Assets.m.TerrainTypeSpeedMult.len()) ::World.Assets.m.TerrainTypeSpeedMult[ti]=bv;
+        S.followerAssets("gravekeeper",5);
+        local checkedBad=0;
+        foreach (ti,bv in ::Const.World.TerrainTypeSpeedMult)
+        {
+            if (ti>=::World.Assets.m.TerrainTypeSpeedMult.len()) continue;
+            local cur=::World.Assets.m.TerrainTypeSpeedMult[ti];
+            if (bv>0.0 && bv<1.0)
+            {
+                local expected=1.0-(1.0-bv)*0.75;
+                c.ok(::Math.abs(cur-expected)<0.005,"GK5 bad terrain "+ti+" penalty -25%");
+                ++checkedBad;
+            }
+            else c.ok(::Math.abs(cur-bv)<0.001,"GK5 normal/impassable terrain "+ti+" unchanged");
+        }
+        c.ok(checkedBad>0,"GK5 verified bad-terrain speed reductions");
+        ::World.Assets.m.TerrainTypeSpeedMult=oldTerrain;
+
+        // 4. Blood Steward Lv2 food +7d (no double stack), Lv4 decay -25% & intel rumor, Lv5 -15% discount, Lv6 +20%/+15% (cap 12).
+        local oldFood=::World.Assets.m.FoodAdditionalDays;
+        mockFL.blood_steward <- 2;
+        ::World.Assets.resetToDefaults();
+        local fd1=::World.Assets.m.FoodAdditionalDays;
+        ::World.Assets.resetToDefaults();
+        local fd2=::World.Assets.m.FoodAdditionalDays;
+        c.ok(fd1>=7 && fd1==fd2,"blood_steward Lv2 adds +7 food days without double stacking ("+fd1+")");
+        mockFL.blood_steward <- 0;
+        ::World.Assets.resetToDefaults();
+        c.eq(::World.Assets.m.FoodAdditionalDays,fd1-7,"blood_steward Lv0 removes +7 food days");
+        ::World.Assets.m.FoodAdditionalDays=oldFood;
+
+        mockFL.blood_steward <- 0;
+        c.eq(F.decayScore(60,0,40).Score,48,"base tribe decay over 40d == 48");
+        mockFL.blood_steward <- 4;
+        c.eq(F.decayScore(60,0,40).Score,51,"blood_steward Lv4 tribe decay over 40d == 51 (-25%)");
+        local rumor=S.bloodStewardIntelRumor();
+        c.ok(typeof rumor=="string" && rumor.len()>0,"blood_steward Lv4 intel rumor non-empty");
+
+        mockFL.blood_steward <- 0;
+        local baseFur=F.northPrice(F.NorthGoods.fur), baseArena=F.bloodArenaFee("blood_champ");
+        mockFL.blood_steward <- 5;
+        c.eq(F.northPrice(F.NorthGoods.fur),::Math.round(baseFur*0.85).tointeger(),"blood_steward Lv5 northPrice -15%");
+        c.eq(F.bloodArenaFee("blood_champ"),1020,"blood_steward Lv5 blood_champ 1200->1020");
+        c.eq(F.bloodArenaFee("blood_beast"),1275,"blood_steward Lv5 blood_beast 1500->1275");
+
+        local oldNorthRel=z.NorthRelation, oldBloodInt=z.Intimidation.orc_bloodfang;
+        local bloodRec=F.tribeLedger("orc_bloodfang"), oldBloodLast=bloodRec.Last, oldBloodChange=bloodRec.LastChange;
+        mockFL.blood_steward <- 6;
+        z.NorthRelation=40;
+        c.ok(F.northChange("g19.bs6.north",5,"测试"),"blood_steward Lv6 northChange fires");
+        c.eq(z.NorthRelation,46,"blood_steward Lv6 north positive +20% (5->6)");
+        z.Intimidation.orc_bloodfang=20;bloodRec.Last=F.D.Day;
+        c.ok(F.tribeChange("orc_bloodfang","g19.bs6.tribe",10,"测试"),"blood_steward Lv6 tribeChange fires");
+        c.eq(z.Intimidation.orc_bloodfang,32,"blood_steward Lv6 tribe positive +15% (10->12)");
+        z.Intimidation.orc_bloodfang=20;
+        c.ok(F.tribeChange("orc_bloodfang","g19.bs6.cap.field",12,"测试"),"blood_steward Lv6 .field tribeChange fires");
+        c.eq(z.Intimidation.orc_bloodfang,32,"blood_steward Lv6 .field respects RoundLimit 12 cap");
+        z.NorthRelation=oldNorthRel;z.Intimidation.orc_bloodfang=oldBloodInt;
+        bloodRec.Last=oldBloodLast;bloodRec.LastChange=oldBloodChange;
+        foreach (ek in ["g19.bs6.tribe","g19.bs6.cap.field"]) if (ek in bloodRec.ScoreEvents) delete bloodRec.ScoreEvents[ek];
+        if ("Relations" in z && "g19.bs6.north" in z.Relations) delete z.Relations["g19.bs6.north"];
+        F.syncNorth();
+
+        // 5. Banshee Lv3/5 isWaryHumanParty covers all hostile factions (holy/barbarian/tribes/minor/court) and excludes player.
+        mockFL.banshee <- 3;
+        local testFactions=[F.tribeFaction("orc_bloodfang"),F.minorOrcs(),F.factionOf(["Barbarians"]),::World.FactionManager.getFaction(F.getHub("holy").Owner)];
+        foreach (tfac in testFactions)
+        {
+            if (tfac==null) continue;
+            local p=tfac.spawnEntity(F.site(F.getHub("barbarian")).getTile(),"警戒测试队",false,null,0);
+            c.ok(S.isWaryHumanParty(p),"banshee Lv3 wary covers hostile faction "+tfac.getID());
+            p.die();
+        }
+        c.ok(!S.isWaryHumanParty(::World.State.getPlayer()),"banshee Lv3 wary excludes player party");
+        }
+        catch (e) { S.followerLevel=origFL; throw e; }
+        S.followerLevel=origFL;
+    }
     T.registerGroup(mod,"g19",{
         Title="Faction roundtrip before thirty fresh worlds",Kind="world",Affixes=false,
         OnWorld=function(ws,done)
@@ -828,6 +995,7 @@ local function selection(c)
                 T.caseRun(1907,"switch_cross_matrix",switchCrossMatrix);
                 T.caseRun(1908,"roster_sampling_and_pricing_consistency",rosterSamplingAndPricing);
                 T.caseRun(1909,"polish_world_a2_b3_b4_c2",polishWorldA2B3B4C2);
+                T.caseRun(1910,"v60_followers_prosperity_davkul",v60FollowersProsperityDavkul);
             }
             T.caseRun(1930+idx,"frontier_map_"+idx,function(c){verifyMap(c,idx);});
             if (idx==count-1)

@@ -1085,6 +1085,226 @@ local function frontier(c)
             c.eq(afterOil.len(),3,"B4 2nd bottle seamlessly exposes remaining 3 oil skills");
         }
     }
+    local function v60CombatFixesAndFollowers(c)
+    {
+        local Fl=S.Flight, origFL=S.followerLevel, mockFL={};
+        S.followerLevel=@(k) (k in mockFL)?mockFL[k]:0;
+        try
+        {
+
+        // 1. V1: 1-durability mount & 1-armor barding with pale_soul_33 or spider fire resist never lock immortal.
+        local atk=put("scripts/entity/tactical/enemies/bandit_raider",7,2,player);
+        local rider1=put("scripts/entity/tactical/enemies/bandit_raider",2,2,enemy);
+        rider1.getBaseProperties().Hitpoints=200;rider1.getSkills().update();rider1.setHitpoints(200);
+        equipped(rider1,"scripts/items/armor/linen_tunic",::Const.ItemSlot.Body);
+        rider1.getSkills().add(::new("scripts/skills/traits/pale_soul_33_trait"));
+        local rHorse=M.newRecord("warhorse",{SkipTraits=true,Source="v1",FactoryGiven=true});
+        c.ok(M.putArmor(rHorse,M.newArmorRecord("mail_barding",{Source="v1"})),"V1 attach mail_barding");
+        rHorse.Dur=1;rHorse.ArmorVal=1;
+        local st1=M.attach(rider1,rHorse);
+        local h1=clone ::Const.Tactical.HitInfo;
+        h1.BodyPart=::Const.BodyPart.Body;h1.DamageRegular=80;h1.DamageArmor=60;h1.DamageDirect=0.25;h1.BodyDamageMult=1.0;h1.Tile=rider1.getTile();
+        rider1.onDamageReceived(atk,null,h1);
+        c.eq(st1.Record.Dur,0,"V1 1-durability mount with pale_soul_33 dies cleanly");
+        c.ok(st1.Destroyed,"V1 destroyed flag true on 1-durability mount");
+        c.eq(st1.Record.ArmorVal,0,"V1 1-armor barding with pale_soul_33 breaks cleanly");
+        local spSp=M.split({HP=30,Wear=0,Share=35,Durability=1,Saddle=0,Direct=0.0,Kind="normal",LossMult=0.75,SaddleLossMult=1.0});
+        c.eq(spSp.DurabilityLoss,1,"V1 1-durability spider under 0.75 mult dies cleanly");
+        local spTide=M.split({HP=40,Wear=0,Share=35,Durability=10,Saddle=0,Direct=0.0,Kind="normal",LossMult=1.15,SaddleLossMult=1.0});
+        c.eq(spTide.DurabilityLoss,10,"V1 tide crossbow x1.15 clamps cleanly to 10 without overflow");
+
+        // 2. V2: Cross-layer morale isolation (MV_getMoraleCheckSupport / Threat).
+        local gBro=put("scripts/entity/tactical/player",5,3,player);
+        local airAlly1=put("scripts/entity/tactical/enemies/frost_eagle",5,2,player);
+        local airAlly2=put("scripts/entity/tactical/enemies/frost_eagle",6,3,player);
+        local airFoe=put("scripts/entity/tactical/enemies/frost_eagle",4,3,enemy);
+        local fleeFoe=put("scripts/entity/tactical/enemies/bandit_thug",5,4,enemy);
+        Fl.enterAirborne(airAlly1,{Instant=true,IsTakeOff=false,CooldownTurns=0,Reason="v2"});
+        Fl.enterAirborne(airAlly2,{Instant=true,IsTakeOff=false,CooldownTurns=0,Reason="v2"});
+        Fl.enterAirborne(airFoe,{Instant=true,IsTakeOff=false,CooldownTurns=0,Reason="v2"});
+        fleeFoe.setMoraleState(::Const.MoraleState.Fleeing);
+        c.eq(gBro.MV_getMoraleCheckSupport(1,0),0,"V2 positive morale check support == 0 even with adjacent airborne allies");
+        c.eq(gBro.MV_getMoraleCheckThreat(-1,0),0,"V2 ground morale threat ignores airborne enemy and fleeing ground enemy");
+
+        // 3. V3 & M3: Ground fire uses 75% saddle armor share; dead mount zero phantom reduction; 1-dur overflow returns to rider; Flamewing P2 clears wing injury; null-source FHElem penetrates airborne.
+        local fireTarget=put("scripts/entity/tactical/enemies/bandit_raider",8,2,enemy);
+        local rArm=M.newRecord("warhorse",{SkipTraits=true,Source="v3",FactoryGiven=true});
+        c.ok(M.putArmor(rArm,M.newArmorRecord("mail_barding",{Source="v3"})),"V3 attach mail_barding");
+        local stArm=M.attach(fireTarget,rArm);
+        local armBefore=stArm.Record.ArmorVal;
+        local hSurf=clone ::Const.Tactical.HitInfo;
+        hSurf.BodyPart=::Const.BodyPart.Body;hSurf.DamageRegular=50;hSurf.DamageArmor=50;hSurf.DamageDirect=0.1;hSurf.BodyDamageMult=1.0;hSurf.Tile=fireTarget.getTile();
+        hSurf.FHSurface <- "fire";
+        fireTarget.onDamageReceived(atk,null,hSurf);
+        c.ok(stArm.Record.ArmorVal<armBefore,"V3 ground fire hits mount barding armor first (not bypassed)");
+        // Dead mount (Dur==0) with share=true gives zero phantom elemental reduction.
+        local deadMountRider=put("scripts/entity/tactical/enemies/bandit_raider",8,4,enemy);
+        local rDead=M.newRecord("tundra_mammoth",{SkipTraits=true,Source="v3dead",FactoryGiven=true});
+        local stDead=M.attach(deadMountRider,rDead);
+        stDead.Record.Dur=0;
+        local dealtDead=E.deal(deadMountRider,atk,null,4,40,"direct",0,false,null,true);
+        c.ok(dealtDead>=38,"V3 dead mount with share=true gives zero phantom elemental reduction (applied="+dealtDead+")");
+        // 1-durability mount with share=true dies and returns overflow elemental damage to rider.
+        local lowMountRider=put("scripts/entity/tactical/enemies/bandit_raider",2,4,enemy);
+        lowMountRider.getBaseProperties().Hitpoints=200;lowMountRider.getSkills().update();lowMountRider.setHitpoints(200);
+        local rLow=M.newRecord("tundra_mammoth",{SkipTraits=true,Source="v3low",FactoryGiven=true});
+        rLow.Dur=1;
+        local stLow=M.attach(lowMountRider,rLow);
+        local dealtLow=E.deal(lowMountRider,atk,null,4,60,"direct",0,false,null,true);
+        c.eq(stLow.Record.Dur,0,"V3 1-durability mount killed by split elemental hit");
+        c.ok(dealtLow>=55,"V3 overflow elemental damage returns to rider (applied="+dealtLow+")");
+        // Flamewing Boss P2 clears pale_wing_injury_effect & calcShouldHaveWingInjury skips PermanentGrounded.
+        local fw=put("scripts/entity/tactical/enemies/bp_flamewing_wyvern_boss",9,2,enemy);
+        fw.getSkills().add(::new("scripts/skills/effects/pale_wing_injury_effect"));
+        fw.setHitpoints(::Math.max(1,(fw.getHitpointsMax()*0.25).tointeger()));
+        fw.triggerEnragedPhase2();
+        c.ok(!fw.getSkills().hasSkill("effects.pale_wing_injury_effect"),"M3 Flamewing P2 removes pale_wing_injury_effect");
+        c.ok(!Fl.calcShouldHaveWingInjury(fw),"M3 calcShouldHaveWingInjury skips PermanentGrounded boss at 25% HP");
+        // Airborne null-source FHElem damage penetrates while pure cliff fall returns 0.
+        local hpAirBefore=airFoe.getHitpoints();
+        E.deal(airFoe,null,null,2,25,"direct",0,false);
+        c.ok(airFoe.getHitpoints()<hpAirBefore,"M3 airborne null-source FHElem damage penetrates");
+        local hpFallBefore=airFoe.getHitpoints();
+        airFoe.onDamageReceived(null,null,M.makeHit(30,1.0));
+        c.eq(airFoe.getHitpoints(),hpFallBefore,"M3 airborne pure cliff fall still returns 0");
+
+        // 4. V4, V5/O5, M1, M5, M8, O2: LivingToUndead, decoupled living anatomy pools, pet skill whitelist, canBrace, vulture scavenge, mammoth -5 RD, O2 take-off crowd check.
+        c.eq(M.Raise.LivingToUndead.tundra_mammoth,"undead_mammoth","V4 tundra_mammoth mapped in LivingToUndead");
+        c.eq(M.Raise.LivingToUndead.war_mammoth,"dread_war_mammoth","V4 war_mammoth mapped in LivingToUndead");
+        c.ok(!("tamed_young_wyvern" in M.Raise.LivingToUndead) && !("tamed_wyvern" in M.Raise.LivingToUndead),"V4 dead wyvern keys removed");
+        local TL=::Const.Companions.TypeList, AC=::AC_PH_Compat, NP=::BGP.NecroPet;
+        foreach (lk in ["Direwolf","Snake","Spider","Schrat","Noodle","WildWyvern","WildGiantSpider","WildTundraMammoth","WildRockUnhold","OrcBogUnhold"])
+            if (lk in TL) c.ok(!NP.usesUndeadInjuryPool(TL[lk]),"V5 living pet "+lk+" usesUndeadInjuryPool==false");
+        if ("BGP_wild_tundra_mammoth" in TL) c.ok(NP.usesUndeadInjuryPool(TL.BGP_wild_tundra_mammoth),"V5 undead mammoth uses undead injury pool");
+        local snakeIDs=AC.getValidLivingPermanentInjuries(TL.Snake).map(@(p) p[0]);
+        c.ok(snakeIDs.find("injury.missing_eye")!=null,"O5 living snake keeps eye injury");
+        foreach (badInj in ["injury.broken_knee","injury.broken_elbow_joint","injury.maimed_foot","injury.missing_finger","injury.missing_ear","injury.missing_nose"])
+            c.eq(snakeIDs.find(badInj),null,"O5 living snake excludes "+badInj);
+        c.eq(AC.getValidLivingPermanentInjuries(TL.Schrat).len(),3,"O5 living schrat has 3 limb injuries");
+        local wyvIDs=AC.getValidLivingPermanentInjuries(TL.WildWyvern).map(@(p) p[0]);
+        c.ok(wyvIDs.find("injury.missing_finger")==null && wyvIDs.find("injury.weakened_heart")!=null,"O5 living wyvern excludes finger and keeps weakened_heart");
+        local pDummy=put("scripts/entity/tactical/enemies/bandit_thug",3,6,player);
+        local keepPaths=[
+            "scripts/skills/effects/direwolf_resolve_effect",
+            "scripts/skills/actives/pale_flamewing_bite",
+            "scripts/skills/actives/pale_flamewing_breath",
+            "scripts/skills/actives/pale_flamewing_tail",
+            "scripts/skills/actives/pale_bat_tide",
+            "scripts/skills/actives/fh_wyvern_howl"
+        ];
+        local keepIDs=[];
+        foreach (sp in keepPaths) { local sk=::new(sp); pDummy.getSkills().add(sk); keepIDs.push(sk.getID()); }
+        AC.stripEnemySkills(pDummy);
+        foreach (kid in keepIDs) c.ok(pDummy.getSkills().hasSkill(kid),"M8 pet_skills whitelist preserves "+kid);
+        local spearman=put("scripts/entity/tactical/player",10,4,player);
+        spearman.getItems().equip(::new("scripts/items/weapons/fighting_spear"));
+        local hoverFoe=put("scripts/entity/tactical/enemies/frost_eagle",10,3,enemy);
+        Fl.enterAirborne(hoverFoe,{Instant=true,IsTakeOff=false,CooldownTurns=0,Reason="m1"});
+        c.ok(M.canBrace(spearman,atk),"M1 ground spearman canBrace ignores adjacent airborne enemy");
+        local vult=put("scripts/entity/tactical/enemies/bp_ash_vulture",10,6,player);
+        local scavSk=vult.getSkills().getSkillByID("actives.pale_vulture_scavenge");
+        if (scavSk!=null && "isValidScavengeCorpseTile" in scavSk)
+        {
+            local cTile=::Tactical.getTileSquare(arena.X+9,arena.Y+6);
+            local oldSpawned=cTile.IsCorpseSpawned;
+            local oldCorpse=cTile.Properties.has("Corpse")?cTile.Properties.get("Corpse"):null;
+            cTile.IsCorpseSpawned=true;
+            cTile.Properties.set("Corpse",{IsConsumable=true});
+            c.ok(scavSk.isValidScavengeCorpseTile(cTile),"M5 vulture scavenge allows clean consumable corpse");
+            foreach (flagKey in ["BGP_Unconscious","BGP_Guard","PaleShot","BGP_Consumed"])
+            {
+                local fakeCorpse={IsConsumable=true};
+                fakeCorpse[flagKey] <- true;
+                cTile.Properties.set("Corpse",fakeCorpse);
+                c.ok(!scavSk.isValidScavengeCorpseTile(cTile),"M5 vulture scavenge blocks "+flagKey);
+            }
+            cTile.IsCorpseSpawned=oldSpawned;
+            if (oldCorpse!=null) cTile.Properties.set("Corpse",oldCorpse); else cTile.Properties.remove("Corpse");
+        }
+        local mamBro=put("scripts/entity/tactical/player",1,1,player);
+        M.attach(mamBro,M.newRecord("tundra_mammoth",{SkipTraits=true,Source="m8",FactoryGiven=true}));
+        local mRacial=mamBro.getSkills().getSkillByID("racial.pale_mounted");
+        local sawMinus5=false;
+        if (mRacial!=null) foreach (row in mRacial.getTooltip()) if ("text" in row && row.text.find("远程防御")!=null && row.text.find("-5")!=null) sawMinus5=true;
+        c.ok(sawMinus5,"M8 mammoth pale_mounted_racial tooltip shows -5 RangedDefense");
+        local flyerGround=put("scripts/entity/tactical/enemies/frost_eagle",8,6,player);
+        local adj1=put("scripts/entity/tactical/enemies/bandit_thug",7,6,enemy);
+        local adj2=put("scripts/entity/tactical/enemies/bandit_thug",9,6,enemy);
+        local adj3=put("scripts/entity/tactical/enemies/bandit_thug",8,5,enemy);
+        adj3.getSkills().add(::new("scripts/skills/effects/stunned_effect"));
+        adj3.getSkills().update();
+        c.eq(Fl.getTakeOffBlock(flyerGround),null,"O2 stunned enemy excluded from 3-enemy take-off crowd block");
+
+        // 5. V6 mammothPush cavalry & M4 bog unhold frontier field + V8a Plan A AI arbitration tables.
+        local mamPushA=put("scripts/entity/tactical/enemies/wild_tundra_mammoth",4,6,player);
+        local cavVictim=put("scripts/entity/tactical/enemies/bandit_raider",5,6,enemy);
+        M.attach(cavVictim,M.newRecord("warhorse",{SkipTraits=true,Source="v6",FactoryGiven=true}));
+        local startTileID=cavVictim.getTile().ID, pushCtx={Ram={Total=60},Blocked=false};
+        F.mammothPush(mamPushA,cavVictim,null,pushCtx);
+        c.ok(cavVictim.getTile().ID!=startTileID,"V6 mammothPush displaces mounted cavalry 1 tile");
+        c.eq(M.Battle.FreeMove,null,"V6 mammothPush clears FreeMove synchronously");
+        if (!::Tactical.getNavigator().IsTravelling) c.ok(!pushCtx.FH_Moving,"V6 mammothPush clears FH_Moving when settled");
+        local bog=put("scripts/entity/tactical/enemies/orc_bog_unhold",11,5,enemy);
+        c.ok(F.hasFrontierActorsOnField(),"M4 hasFrontierActorsOnField detects orc_bog_unhold");
+        F.ensurePlayerFrontierField();
+        c.ok(gBro.getSkills().hasSkill("effects.fh_frontier_field"),"M4 ensurePlayerFrontierField attaches fh_frontier_field");
+        foreach (pm in ["throw_net","rotate_rescue","reequip_main","hazard_step","indomitable"])
+            c.ok(pm in M.AI.ProtectedFrontlineModes,"V8a ProtectedFrontlineModes has "+pm);
+        foreach (hm in ["rotate_rescue","shieldwall","local_stow_offhand"])
+            c.ok(hm in M.AI.HoldModes,"V8a HoldModes has "+hm);
+        c.ok(!M.AI.isFrontlineBlocked({m={Mode="rotate_rescue"}},true,100.0),"V8a isFrontlineBlocked never zeros rotate_rescue");
+
+        // 6. Track 1 + Track 3 Followers Combat: Embalmer 1/5, Blood Steward 2, Banshee 1, Wight Captain 4/5, Elemental off gate, mount zero follower resist.
+        local zBro=put("scripts/entity/tactical/player",1,5,player);
+        zBro.getFlags().set("undead",true);zBro.getFlags().set("PalePermanentUndead",true);
+        local ghBro=put("scripts/entity/tactical/player",1,6,player);
+        ghBro.getFlags().set("undead",true);ghBro.getFlags().set("PalePermanentUndead",true);ghBro.getFlags().set("PaleGhost",true);
+        c.ok(S.isZombieFamily(zBro) && S.isGhostFamily(ghBro),"follower lineage flags recognized for zombie & ghost");
+        local zBase=E.sheet(zBro), ghBase=E.sheet(ghBro), livBase=E.sheet(gBro);
+        mockFL.embalmer <- 5;mockFL.blood_steward <- 2;mockFL.banshee <- 1;mockFL.wight_captain <- 5;
+        local zBuff=E.sheet(zBro), ghBuff=E.sheet(ghBro), livBuff=E.sheet(gBro);
+        c.eq(zBuff.Values[2],::Math.min(60,zBase.Values[2]+15),"Embalmer Lv1 zombie Fire resist +15%");
+        c.eq(zBuff.Values[0],::Math.min(50,zBase.Values[0]+10),"Embalmer Lv5 zombie Physical resist +10% (cap 50%)");
+        c.eq(zBuff.Values[6],::Math.min(60,zBase.Values[6]+10),"Blood Steward Lv2 roster Holy resist +10% (zombie)");
+        c.eq(livBuff.Values[6],::Math.min(60,livBase.Values[6]+10),"Blood Steward Lv2 roster Holy resist +10% (living)");
+        c.eq(ghBuff.Values[1],ghBase.Values[1]+10,"Banshee Lv1 ghost Magic resist +10%");
+        c.eq(E.mountSheet(M.getState(mamBro)).Values[0],0,"Mount receives 0 physical resistance from followers");
+        local oldElemLock=F.D.Locked.ElementalPhys;
+        F.D.Locked.ElementalPhys=false;
+        local zOff=E.sheet(zBro);
+        c.eq(zOff.Values[2],0,"ElementalPhys=false safely disables follower Fire resist");
+        c.eq(zOff.Values[6],0,"ElementalPhys=false safely disables follower Holy resist");
+        F.D.Locked.ElementalPhys=oldElemLock;
+        // Embalmer Lv5 no longer applies 0.95 DamageReceivedTotalMult.
+        local pfBuff=::new("scripts/skills/effects/pale_follower_buffs_effect");
+        zBro.getSkills().add(pfBuff);
+        zBro.getSkills().update();
+        c.ok(::Math.abs(zBro.getCurrentProperties().DamageReceivedTotalMult-1.0)<0.001,"Embalmer Lv5 removed legacy 0.95 DamageReceivedTotalMult");
+        // Wight Captain Lv4: ranged skeleton background tooltip removes stale night immunity + friendly cavalry mass +10%.
+        local skBro=put("scripts/entity/tactical/player",1,3,player);
+        local skBg=::new("scripts/skills/backgrounds/pale_undead_background");
+        skBg.m.PaleRanged=true;
+        skBro.getSkills().add(skBg);
+        local sawStaleNight=false;
+        foreach (row in skBg.getTooltip()) if ("id" in row && row.id==12 && "text" in row && row.text.find("侍卫长")!=null) sawStaleNight=true;
+        c.ok(!sawStaleNight,"Wight Captain Lv4 removed stale night-immunity tooltip from pale_undead_background");
+        local stMam=M.getState(mamBro), loadMam=M.getLoadWeight(mamBro);
+        local baseMass=M.getEntityMass(mamBro,loadMam);
+        c.eq(M.ramInput(mamBro,stMam,2,false,false,0,null).AttackerMass,baseMass*110/100,"Wight Captain Lv4 friendly cavalry charge mass +10%");
+        mockFL.wight_captain <- 3;
+        c.eq(M.ramInput(mamBro,stMam,2,false,false,0,null).AttackerMass,baseMass,"Wight Captain Lv3 has no charge mass bonus");
+        mockFL.wight_captain <- 5;
+        local stCavFoe=M.getState(cavVictim), loadFoe=M.getLoadWeight(cavVictim);
+        c.eq(M.ramInput(cavVictim,stCavFoe,2,false,false,0,null).AttackerMass,M.getEntityMass(cavVictim,loadFoe),"Wight Captain Lv4 grants no mass bonus to enemy cavalry");
+        local khanBoss=put("scripts/entity/tactical/enemies/barbarian_khan_boss",11,2,enemy);
+        khanBoss.getFlags().set("FH_Boss",true);
+        c.ok(S.isFactionFixedBoss(khanBoss),"Wight Captain Lv5 recognizes FH_Boss fixed leader");
+        khanBoss.getFlags().set("FH_PatrolBoss","proxy");
+        c.ok(!S.isFactionFixedBoss(khanBoss),"Wight Captain Lv5 excludes FH_PatrolBoss patrol proxy");
+        }
+        catch (e) { S.followerLevel=origFL; throw e; }
+        S.followerLevel=origFL;
+    }
     local function runPlanABattle(c, onDone)
     {
         local PF=::BGP.Autopilot.Frontline, AI=M.AI;
@@ -1237,6 +1457,7 @@ local function frontier(c)
                 T.caseRun(2119,"flyers_special_wyvern_flamewing_vulture",flyersSpecial);clear();
                 T.caseRun(2122,"actor_gear_and_upgrades_affixes_off",function(c){actorGearChecks(c,false);});clear();
                 T.caseRun(2123,"polish_a5_b3_b4_combat_checks",polishA5B3B4);clear();
+                T.caseRun(2124,"v60_combat_fixes_and_follower_buffs",v60CombatFixesAndFollowers);clear();
                 T.setRandomAffixes(true);
                 T.caseRun(2112,"quality_weights_and_negative_rolls",tiers);clear();
                 local cPlanA=T.newChecker();

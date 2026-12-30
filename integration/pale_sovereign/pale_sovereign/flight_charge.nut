@@ -1179,6 +1179,7 @@ F.startBeastCharge <- function( _skill, _beast, _plan )
     st.NoMeleeTurns = 0;
 
     local mode = ("ChargeMode" in _plan) ? _plan.ChargeMode : (this.isAirborne(_beast) ? (this.isAirborne(_plan.Target) ? "air" : "dive") : "ground");
+    local walkers = M.getPincerWalkers(_beast, _plan.Target);
     local origin = _beast.getTile();
     local tiles = [origin];
     foreach (t in _plan.Path)
@@ -1200,12 +1201,12 @@ F.startBeastCharge <- function( _skill, _beast, _plan )
     {
         if (M.Battle != null)
             M.Battle.FreeMove = null;
-        F.resolveBeastChargeLanding(_skill, _entity, _plan, tiles, mode);
+        F.resolveBeastChargeLanding(_skill, _entity, _plan, tiles, mode, walkers);
     }, null, false, 2.2);
     return true;
 };
 
-F.resolveBeastChargeLanding <- function( _skill, _beast, _plan, _tiles, _mode )
+F.resolveBeastChargeLanding <- function( _skill, _beast, _plan, _tiles, _mode, _walkers = null )
 {
     _beast = unwrap(_beast);
     if (_beast == null)
@@ -1319,7 +1320,11 @@ F.resolveBeastChargeLanding <- function( _skill, _beast, _plan, _tiles, _mode )
     }
 
     // 3. Ram impact stage (100% hit to body).
-    local ram = this.calcBeastRamDamage(_beast,_plan.RamRun,_plan.RamRange,_mode,braced,_plan.PincerTier,target,_beast.getInitiative());
+    local walkers = _walkers != null ? _walkers : M.getPincerWalkers(_beast, target);
+    local pTier = braced ? 0 : M.getPincerTier(walkers, target, _beast.getTile());
+    if (pTier > 0 && M.Battle != null && "PincerRounds" in M.Battle)
+        M.Battle.PincerRounds[target.getID()] <- ::Time.getRound();
+    local ram = this.calcBeastRamDamage(_beast,_plan.RamRun,_plan.RamRange,_mode,braced,pTier,target,_beast.getInitiative());
     if (ram.MassModPct < 0) M.log(_beast,"猛扑 · " + M.collisionText(ram.MassModPct));
     if (ram != null && ram.Total > 0 && target.isAlive())
     {

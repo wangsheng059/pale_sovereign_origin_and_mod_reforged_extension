@@ -202,8 +202,8 @@ this.hsc_tarnished_champion_trait <- this.inherit("scripts/skills/traits/charact
 					type = "text",
 					icon = "ui/icons/bravery.png",
 					text = en
-						? ("[color=" + pos + "]Duel Victor[/color]: champion bonuses doubled and Resolve penalty removed")
-						: ("[color=" + pos + "]双冠死斗胜者[/color]：冠军属性加成翻倍，且不再降低决心")
+						? ("[color=" + pos + "]Duel Victor[/color]: champion stat bonuses raised to +7%, Armor Penetration to +6% (+2 Fatigue Recovery unchanged), and Resolve penalty removed")
+						: ("[color=" + pos + "]双冠死斗胜者[/color]：冠军六维加成提升至 +7%、穿甲伤害比例提升至 +6%（每回合疲劳恢复仍为 +2），且不再降低决心")
 				});
 			}
 			if (!("HSC_ChampionRules" in ::getroottable()) || ::HSC_ChampionRules.getSetting("ChampionDuelLimit", true))

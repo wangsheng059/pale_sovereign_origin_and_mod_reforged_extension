@@ -616,15 +616,10 @@ local F = {
 
         // --- Strictly Same-Layer Skills (Melee, Whip, Lance, Melee AoE, Taunt, Rotation, Hook/Push) ---
         ["actives.pale_wyvern_bite"] = "same_layer",
-        ["actives.pale_wyvern_tail"] = "same_layer",
         ["actives.pale_gryphon_claw"] = "same_layer",
-        ["actives.pale_gryphon_peck"] = "same_layer",
         ["actives.pale_eagle_peck"] = "same_layer",
-        ["actives.pale_eagle_slash"] = "same_layer",
         ["actives.pale_gargoyle_smash"] = "same_layer",
-        ["actives.pale_vulture_peck"] = "same_layer",
         ["actives.pale_bat_bite"] = "same_layer",
-        ["actives.pale_frost_raven_peck"] = "same_layer",
         ["actives.pale_crow_peck"] = "same_layer",
         ["actives.pale_flamewing_bite"] = "same_layer",
         ["actives.pale_flamewing_tail"] = "same_layer",
@@ -653,7 +648,6 @@ local F = {
         ["actives.rf_kata_step"] = "same_layer",
         ["actives.rf_offhand_strike"] = "same_layer",
         ["actives.rf_pommel_strike"] = "same_layer",
-        ["actives.rf_ flourish"] = "same_layer",
         ["actives.rf_flourish"] = "same_layer",
         ["actives.rf_cheap_shot"] = "same_layer",
         ["actives.rf_sweeping_strikes"] = "same_layer",
@@ -1468,7 +1462,7 @@ F.calcShouldHaveWingInjury <- function( _actor )
     if (_actor == null || !this.isFlyer(_actor))
         return false;
     local st = this.getState(_actor);
-    if (st != null && st.EtherealWingImmune)
+    if (st != null && (st.EtherealWingImmune || st.PermanentGrounded))
         return false;
     if (this.isFlyingRider(_actor))
     {
@@ -1493,6 +1487,8 @@ F.hasWingInjury <- function( _actor )
     if (_actor == null)
         return false;
     local st = this.getState(_actor);
+    if (st != null && st.PermanentGrounded)
+        return false;
     if (st != null && st.WingInjured)
         return true;
     return this.calcShouldHaveWingInjury(_actor);
@@ -2024,9 +2020,9 @@ F.countGroundAdjacentZoCEnemies <- function( _actor )
         if (!t.IsOccupiedByActor || ::Math.abs(t.Level - myTile.Level) > 1)
             continue;
         local e = t.getEntity();
-        if (e == null || ::MSU.isNull(e) || !e.isAlive() || e.isAlliedWith(_actor) || this.isAirborne(e))
+        if (e == null || ::MSU.isNull(e) || !e.isAlive() || e.isDying() || e.isAlliedWith(_actor) || this.isAirborne(e))
             continue;
-        if (e.hasZoneOfControl())
+        if (e.hasZoneOfControl() && e.getMoraleState() != ::Const.MoraleState.Fleeing && !e.getCurrentProperties().IsStunned)
             ++cnt;
     }
     return cnt;
@@ -2077,7 +2073,7 @@ F.getTakeOffBlock <- function( _actor )
     local cd = this.getStanceCooldownLeft(_actor);
     if (cd > 0)
         return "姿态切换冷却中（还剩 " + cd + " 回合）";
-    if (this.countGroundAdjacentEnemies(_actor) >= 3)
+    if (this.countGroundAdjacentZoCEnemies(_actor) >= 3)
         return "被 3 名以上地面敌军围堵，无法起飞";
     if (this.isFlyingRider(_actor))
     {

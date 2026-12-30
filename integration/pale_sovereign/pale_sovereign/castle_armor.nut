@@ -60,11 +60,16 @@ S.Mod.hook("scripts/entity/tactical/player", function(q)
         local restore = [];
         foreach (slot in [::Const.ItemSlot.Body, ::Const.ItemSlot.Head])
         {
+            local flagKey = "PaleGildedCondition." + slot;
             local item = this.getItems().getItemAtSlot(slot);
             if (item == null || !("PaleGildedBonus" in item.m))
+            {
+                if (this.getFlags().has(flagKey))
+                    this.getFlags().remove(flagKey);
                 continue;
+            }
             local condition = item.getCondition();
-            this.getFlags().set("PaleGildedCondition." + slot, condition);
+            this.getFlags().set(flagKey, condition);
             local bonus = item.m.PaleGildedBonus;
             restore.push({ Item = item, Condition = condition, Bonus = bonus });
             delete item.m.PaleGildedBonus;
@@ -102,8 +107,15 @@ S.Mod.hook("scripts/entity/tactical/player", function(q)
         {
             S.gildArmor(this);
             foreach (slot in [::Const.ItemSlot.Body, ::Const.ItemSlot.Head])
-                if (this.getFlags().has("PaleGildedCondition." + slot))
-                    this.getItems().getItemAtSlot(slot).setCondition(this.getFlags().getAsFloat("PaleGildedCondition." + slot));
+            {
+                local flagKey = "PaleGildedCondition." + slot;
+                if (this.getFlags().has(flagKey))
+                {
+                    local item = this.getItems().getItemAtSlot(slot);
+                    if (item != null)
+                        item.setCondition(::Math.minf(::Math.maxf(0.0, this.getFlags().getAsFloat(flagKey)), item.getConditionMax()));
+                }
+            }
         }
         return result;
     };

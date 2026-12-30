@@ -54,6 +54,51 @@ S.jobRouteOK <- function( _job )
     return route == 0 || (route == 1 && this.oath() == this.Oath.Champion) || (route == 2 && this.oath() == this.Oath.Scourge);
 };
 
+// Embalmer Lv 6 reduces Soul Furnace oil-brewing and armor/barding Reserve cost by 25%.
+S.forgeReserveDiscounted <- function( _baseReserve )
+{
+    if (_baseReserve <= 0)
+        return 0;
+    if (this.isActive() && this.followerLevel("embalmer") >= 6)
+        return ::Math.max(1, ::Math.floor(_baseReserve * 0.75).tointeger());
+    return _baseReserve;
+};
+
+S.isForgeEmbalmerDiscountJob <- function( _recipe )
+{
+    if (_recipe == null)
+        return false;
+    if ("FHProduct" in _recipe)
+        return _recipe.FHProduct == "brew" || _recipe.FHProduct == "saddle"
+            || _recipe.FHProduct == "armor_upgrade" || _recipe.FHProduct == "upgrade";
+    return false;
+};
+
+S.forgeJobReserve <- function( _job )
+{
+    local job = this.CastleJobs[_job];
+    local baseRes = job.Reserve;
+    return this.isForgeEmbalmerDiscountJob(job) ? this.forgeReserveDiscounted(baseRes) : baseRes;
+};
+
+S.forgeCostLabel <- function( _job )
+{
+    local job = this.CastleJobs[_job];
+    local res = this.forgeJobReserve(_job);
+    if (res == job.Reserve)
+        return job.Cost;
+    local parts = [];
+    if (res > 0)
+        parts.push(res + " 防腐尸骸");
+    foreach (pair in job.Items)
+        if (pair[0] in this.ForgeMaterials)
+            parts.push(this.ForgeMaterials[pair[0]][0] + " ×" + pair[1]);
+    local out = "";
+    foreach (i, p in parts)
+        out += (i == 0 ? "" : " + ") + p;
+    return out != "" ? out : job.Cost;
+};
+
 S.jobAffordable <- function( _job, _altGold = false )
 {
     local job = this.CastleJobs[_job];
@@ -62,7 +107,7 @@ S.jobAffordable <- function( _job, _altGold = false )
             return false;
     if (_altGold && this.countItems("loot.pale_gold_ingot") < 1)
         return false;
-    return this.get("Reserve") >= job.Reserve;
+    return this.get("Reserve") >= this.forgeJobReserve(_job);
 };
 
 S.namedStashItems <- function()
@@ -321,17 +366,18 @@ S.forgePayUpfront <- function( _town, _slot, _job, _extra = "" )
     foreach (itemID, cnt in paidItems)
         if (this.countItems(itemID) < cnt)
             return false;
-    if (this.get("Reserve") < job.Reserve)
+    local resCost = this.forgeJobReserve(_job);
+    if (this.get("Reserve") < resCost)
         return false;
     foreach (itemID, cnt in paidItems)
     {
         this.takeItems(itemID, cnt);
         flags.set(this.forgeSlotFlag(_slot, "Paid." + itemID), cnt);
     }
-    if (job.Reserve > 0)
+    if (resCost > 0)
     {
-        this.changeReserve(-job.Reserve);
-        flags.set(this.forgeSlotFlag(_slot, "PaidReserve"), job.Reserve);
+        this.changeReserve(-resCost);
+        flags.set(this.forgeSlotFlag(_slot, "PaidReserve"), resCost);
     }
     flags.set(this.forgeSlotFlag(_slot, "PaidMoney"), 0);
     flags.set(this.forgeSlotFlag(_slot, "Paid"), 1);
@@ -424,7 +470,8 @@ S.forgeConsume <- function( _job, _extra )
             return false;
     if (_extra == "gold" && !this.takeItems("loot.pale_gold_ingot", 1))
         return false;
-    if (job.Reserve > 0 && !this.changeReserve(-job.Reserve))
+    local resCost = this.forgeJobReserve(_job);
+    if (resCost > 0 && !this.changeReserve(-resCost))
         return false;
     this.followerAwardXP("embalmer", 2);
     return true;
@@ -743,7 +790,7 @@ S.forgeJobCost <- function( _job, _gold = 0 )
     local job = this.CastleJobs[_job], out = [];
     foreach (pair in job.Items)
         out.push({ icon = this.ledgerItemIcon(this.ForgeMaterials[pair[0]][1]), name = this.ForgeMaterials[pair[0]][0], need = pair[1], have = this.countItems(pair[0]), tip = "" });
-    out.extend(this.craftCost(job.Reserve, 0, 0, _gold));
+    out.extend(this.craftCost(this.forgeJobReserve(_job), 0, 0, _gold));
     return out;
 };
 
@@ -774,8 +821,9 @@ S.forgeMenuPanel <- function( _screen, _town )
             lack = "缺少候补棺椁";
         else if (!this.jobAffordable(i))
             lack = "材料不足";
-        this.craftRow(_screen, { group = "job", verb = "查看配方", name = recipe.Name, sub = recipe.Cost, state = lack != "" ? lack : "材料齐全", lack = lack != "", open = true,
-            icon = this.ForgeJobIcons[recipe.Key], kind = recipe.Cost, lore = recipe.Desc, time = this.forgeDays() },
+        local costText = this.forgeCostLabel(i);
+        this.craftRow(_screen, { group = "job", verb = "查看配方", name = recipe.Name, sub = costText, state = lack != "" ? lack : "材料齐全", lack = lack != "", open = true,
+            icon = this.ForgeJobIcons[recipe.Key], kind = costText, lore = recipe.Desc, time = this.forgeDays() },
             function() { S.ForgeJob = job; return "@x_forge_job"; });
     }
 };

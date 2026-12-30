@@ -314,6 +314,8 @@
 	this.Trial.PadAttempts = 0;
 	this.Trial.Padded = false;
 	this.Trial.ItemsRemoved = false;
+	if ("FrontPaid" in this.Trial) this.Trial.FrontPaid = false;
+	if ("FrontKills" in this.Trial) this.Trial.FrontKills = 0;
 };
 
 // 结束试炼：结算伤害最高者，清理状态
@@ -406,6 +408,8 @@
 	this.Trial.PadAttempts = 0;
 	this.Trial.Padded = false;
 	this.Trial.ItemsRemoved = false;
+	if ("FrontPaid" in this.Trial) this.Trial.FrontPaid = false;
+	if ("FrontKills" in this.Trial) this.Trial.FrontKills = 0;
 
 	return winner;
 };
