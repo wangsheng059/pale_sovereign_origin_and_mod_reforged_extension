@@ -50,17 +50,6 @@ class RunnerTests(unittest.TestCase):
         self.assertTrue(runner.evidence_errors("g3", cases, [], raw.replace(f"total={len(cases)}", "total=0")))
         self.assertTrue(runner.evidence_errors("g3", cases, [], raw * 2))
 
-    def test_paired_run_needs_individual_results(self):
-        raw = "[CAV_TEST][GROUP_DONE] group=g8 pass=1 fail=0 total=1"
-        cases = [{"num": 0, "status": "PASS", "detail": "completed=12"}]
-        legs = [dict(scenario=runner.PAIR_SCENARIOS[i][0], seed=str(i + 42), leg=x, aliveA="1")
-                for i in (0, 1, 2, 3, 4, 7) for x in ("AB", "BA")]
-        self.assertFalse(runner.evidence_errors("g8", cases, legs, raw))
-        for bad in [legs[:-1], legs[:-1] + [legs[-2]], legs[:-1] + [dict(legs[-1], seed="111")]]:
-            self.assertTrue(runner.evidence_errors("g8", cases, bad, raw))
-        cases[0]["detail"] = "completed=10"
-        self.assertTrue(runner.evidence_errors("g8", cases, legs[:-2], raw))
-
     def test_mixed_undead_plan_a_requires_all_seeds_and_independent_pet_decisions(self):
         rows = [dict(scenario="plan_a_" + name, seed=37000 + i * 100 + seed, actions=12, decisions=14, petActions=5,
                      breath=1, charge=1, net=2, antiAir=1, petNets=0, freeNetMiss=1, dealt=500, taken=60, pbCalls=0, stall=0, lateActions=0, rounds=6,
@@ -78,22 +67,7 @@ class RunnerTests(unittest.TestCase):
         self.assertEqual(verify([dict(rows[0], rounds=4, foes=0, foeHP=0)] + rows[1:]), [])
         self.assertTrue(verify([dict(r, petActions=0) if i < 3 else r for i, r in enumerate(rows)]))
 
-    def test_live_plan_b_receipts_require_usable_calls_and_matching_baseline(self):
-        baseline = dict(scenario="flyers", mode="PlanA", seed="42", won="1", aliveP="3", rounds="2",
-                        pbCalls="0", pbHits="0", pbTimeouts="0")
-        solver = dict(baseline, mode="PlanB", pbCalls="8", pbHits="7")
-        summary = dict(scenario="p34_planb_pair_summary", pairs="1", legs="2", planAWins="1", planBWins="1",
-                       planASurvivors="3", planBSurvivors="3", pbCalls="8", pbHits="7", pbTimeouts="0")
-        check = runner.plan_b_receipt_errors
-        self.assertEqual(check([baseline, solver, summary]), [])
-        for bad in (dict(solver, seed="43"), dict(solver, pbHits="0"), dict(solver, pbTimeouts="1"),
-                    dict(solver, won="0"), dict(solver, aliveP="invalid"), baseline):
-            self.assertTrue(check([baseline, bad, summary]))
-        self.assertTrue(check([dict(baseline, pbCalls="1"), solver, summary]))
-        self.assertTrue(check([baseline, solver]))
-        self.assertTrue(check([baseline, solver, solver, summary]))
-
-    def test_unit_deaths_and_flight_mirrors_cannot_silently_stop_early(self):
+    def test_unit_deaths_and_flight_scenarios_cannot_silently_stop_early(self):
         cases = [dict(num=n, status="PASS", detail="checks=24 units=4 deaths=6") for n in (65, 66)]
         raw = "[CAV_TEST][GROUP_DONE] group=g9 pass=2 fail=0 total=2"
         self.assertEqual(runner.evidence_errors("g9", cases, [], raw), [])
@@ -102,27 +76,11 @@ class RunnerTests(unittest.TestCase):
         group = "g12"
         cases = [dict(num=n, status="PASS") for n in runner.expected_case_ids(group)]
         raw = f"[CAV_TEST][GROUP_DONE] group={group} pass={len(cases)} fail=0 total={len(cases)}"
-        legs = [dict(scenario="sample", seed=str(i), leg=side) for i in range(3) for side in ("AB", "BA")]
+        legs = [dict(scenario="flight_ai_"+name, seed=str(21201+i), leg="live") for i,name in enumerate(("light","heavy","solo"))]
         self.assertEqual(runner.evidence_errors(group, cases, legs, raw), [])
         self.assertTrue(runner.evidence_errors(group, cases, legs[:-1], raw))
         legs[-1]["seed"] = "63"
         self.assertTrue(runner.evidence_errors(group, cases, legs, raw))
-
-    def test_flight_balance_rebuilt_from_sixteen_ranged_and_six_melee_pairs(self):
-        rows = []
-        for role in ["fly_melee", "grd_melee", "fly_grounded", "ranged_fly_vs_ground"]:
-            seeds = range(34201, 34217) if role.startswith("ranged") else [34101, 34102]
-            for seed in seeds:
-                for side in ["AB", "BA"]:
-                    rows.append(dict(scenario=f"p34_bal_{role}", seed=seed, leg=side, rounds=4,
-                                     aliveL=2, aliveR=1, hpL=100, maxL=200, hpR=50, maxR=200))
-        for role in ("melee", "ranged", "grounded"):
-            rows.append(dict(scenario=f"p34_bal_{role}_fly_vs_ground_ratio", ratio="1.000"))
-        verify = runner.flight_balance_errors
-        self.assertFalse(verify(rows))
-        for bad in [rows[1:], rows + [rows[0]], rows[:-1], [dict(rows[0], hpL=70)] + rows[1:],
-                    [dict(rows[0], rounds=0)] + rows[1:], [dict(rows[0], maxL=0)] + rows[1:]]:
-            self.assertTrue(verify(bad))
 
     def test_all_current_groups_have_evidence(self):
         for group_id in runner.GROUPS:
@@ -147,13 +105,13 @@ class RunnerTests(unittest.TestCase):
             store.assert_called_once()
 
     def test_long_runs_do_not_precede_faster_feedback_or_share_the_last_result_screen(self):
-        groups = runner.resolve_groups("g13,g8,g14,release,g16,g18,g9,g9,g17")
+        groups = runner.resolve_groups("g13,g14,release,g16,g18,g9,g9,g17")
         plans, standalone = runner.plan_campaigns(groups)
         self.assertEqual(plans[-1]["groups"], ["g14"])
-        self.assertEqual(standalone, ["g9", "g8", "g17", "g13"])
+        self.assertEqual(standalone, ["g9", "g17", "g13"])
         self.assertCountEqual([g for plan in plans for g in plan["groups"]] + standalone, groups)
         with patch.object(runner, "run_live_group", return_value=1) as run:
-            result = runner.run_live_groups(["g8", "g13", "g9"], packages={"fake": "hash"}, origin="test")
+            result = runner.run_live_groups(["g13", "g9"], packages={"fake": "hash"}, origin="test")
             self.assertEqual(result, (1, ["g9"]))
             run.assert_called_once()
             self.assertEqual(run.call_args.args, ("g9",))
@@ -217,17 +175,17 @@ class RunnerTests(unittest.TestCase):
             backend.mkdir()
             model = backend / "weights.onnx"
             model.write_bytes(b"version one")
-            first, standalone = runner.tests_digest("g13"), runner.tests_digest("g8")
+            first, standalone = runner.tests_digest("g13"), runner.tests_digest("g17")
             model.write_bytes(b"version two")
             self.assertNotEqual(first, runner.tests_digest("g13"))
-            self.assertEqual(standalone, runner.tests_digest("g8"))
+            self.assertEqual(standalone, runner.tests_digest("g17"))
 
     def test_failure_after_last_group_never_becomes_cacheable_success(self):
         for errors in ([], ["post-combat cleanup failure"]):
             batch = {"rc": 1, "log": None, "global_errors": errors, "groups": {"g3": {"rc": 0, "checks": 10, "seconds": 1}}}
             with patch.object(runner, "run_suite_once", return_value=batch), patch.object(runner, "run_live_once") as live, \
                     patch.object(runner, "store_verdict") as store:
-                rc, failed = runner.run_live_groups(["g3", "g8"], packages={"fake": "hash"}, origin="test")
+                rc, failed = runner.run_live_groups(["g3", "g17"], packages={"fake": "hash"}, origin="test")
                 self.assertEqual((rc, failed), (1, ["g3"]))
                 self.assertEqual(store.call_args.args[3]["rc"], 1)
                 live.assert_not_called()

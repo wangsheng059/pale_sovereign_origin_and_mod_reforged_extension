@@ -3,7 +3,7 @@ this.pale_bound_soul_effect <- ::inherit("scripts/skills/skill", {
     {
         this.m.ID = "effects.pale_bound_soul";
         this.m.Name = "缚魂锁链";
-        this.m.Description = "黄铜锁链已锚定这个灵魂。它的头颅若能保全，导师可以在胜利后把魂魄注入勇士。";
+        this.m.Description = "已被导师标记。击杀目标并获胜后，可在战后确认注魂或收编，放弃不消耗锁链。";
         this.m.Icon = "skills/pale_mark_bound.png";
         this.m.Type = ::Const.SkillType.StatusEffect;
         this.m.IsStacking = false;
@@ -11,11 +11,4 @@ this.pale_bound_soul_effect <- ::inherit("scripts/skills/skill", {
         this.m.IsRemovedAfterBattle = true;
     }
 
-    function getDescription()
-    {
-        local actor = this.getContainer() != null ? this.getContainer().getActor() : null;
-        if (actor != null && actor.getFlags().has("ghost"))
-            return "黄铜锁链已锚定这道怨灵。击杀它并赢得战斗后，导师可将其灵魂注入勇士。";
-        return this.m.Description;
-    }
 });

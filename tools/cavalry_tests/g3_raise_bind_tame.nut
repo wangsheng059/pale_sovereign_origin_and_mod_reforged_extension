@@ -744,6 +744,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             caster.getSkills().add(bind);
             foreach (key,kind in {vampiric_bat="VampiricBat",rf_draugr_frost_raven="RFDraugrFrostRaven",pale_barrow_crows="PaleBarrowCrows",rf_hollenhund="BGP_rf_hollenhund"})
             {
+                bind.onCombatStarted();
                 local at=T.traceLine(caster.getTile(),1,6)[6];
                 local t=T.spawnUnit(enemy+key,::Const.Faction.Enemy,at.SquareCoords.X,at.SquareCoords.Y);
                 T.ensureVisible(caster,at);
@@ -765,6 +766,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 c.ok(got!=null && got.getType()==types[kind] && !at.IsOccupiedByActor,"bind keeps original type "+key);
                 c.ok(caster.getSkills().hasSkill("effects.bgp_taming_undead"),"bind cost "+key);
                 if (got!=null) caster.getItems().unequip(got);
+                c.ok(bind.spent(caster) && !bind.isUsable(),"bind remains spent after removing pet "+key);
                 if (at.IsOccupiedByActor) T.despawnUnit(t);
             }
             T.despawnUnit(caster);

@@ -744,9 +744,7 @@ mod.hook("scripts/entity/tactical/actor", function(q)
             FileName = eligible ? S.scriptBase(info.Script) : "",
             Champion = eligible && this.getSkills().hasSkill("racial.champion"),
             Human = eligible && info.IsHuman,
-            Ghost = this.getFlags().has("ghost"),
-            SoulCorpseTagged = false,
-            HeadDestroyed = false
+            Ghost = this.getFlags().has("ghost")
         };
         battle.Death = death;
         try
@@ -777,31 +775,12 @@ mod.hook("scripts/entity/tactical/actor", function(q)
                     if (death.Human)
                         ++battle.HumanKills;
                 }
-                // Fallback soul capture for no-corpse enemies (e.g. Alp, 50% Hellhound) and stacked-corpse tiles.
-                local mark = battle.Mark;
-                if (mark != null && mark.Target == death.ID)
+                // Settle the actual kill even if the corpse was destroyed or decapitated.
+                local mark=battle.Mark;
+                if (mark!=null && mark.Target==death.ID && death.Fatality!=::Const.FatalityType.Unconscious)
                 {
-                    // Ghostly enemies (e.g. rf_banshee) have no physical skull; exempt them from Decapitated/Smashed head loss.
-                    local intact = death.Fatality != ::Const.FatalityType.Unconscious
-                        && (death.Ghost || (death.Fatality != ::Const.FatalityType.Decapitated
-                            && death.Fatality != ::Const.FatalityType.Smashed
-                            && !death.HeadDestroyed));
-                    if (intact)
-                    {
-                        if (!death.SoulCorpseTagged)
-                        {
-                            mark.Captured <- true;
-                            ::Tactical.EventLog.log("黄铜缚魂锁链已锁住 " + mark.Name + " 的残魂，战胜即可注魂。");
-                        }
-                        else
-                        {
-                            ::Tactical.EventLog.log("黄铜缚魂锁链已锁住 " + mark.Name + " 的遗骸，保全遗骸并战胜即可注魂。");
-                        }
-                    }
-                    else if (death.Fatality != ::Const.FatalityType.Unconscious)
-                    {
-                        ::Tactical.EventLog.log(mark.Name + " 的头颅已损毁，缚魂锁链未能锁住它的残魂。");
-                    }
+                    mark.Captured <- true;
+                    ::Tactical.EventLog.log(mark.Name+" 的残魂已被锁住，获胜后可决定去留。");
                 }
             }
             return result;

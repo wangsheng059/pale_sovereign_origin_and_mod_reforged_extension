@@ -1375,7 +1375,7 @@
                 : "";
             _ui.body.html(
                 '<div class="pale-hub-scroll">' +
-                    '<div class="pale-inspect-empty">当前战团名册中没有已收编的锁魂者。' + pendMsg + "<br/>天灾导师在战斗中对强敌尸体施放【锁魂复生】（消耗 1 根缚魂锁链）并携其取胜，即可在战后收编入列。</div>" +
+                    '<div class="pale-inspect-empty">当前战团名册中没有已收编的锁魂者。' + pendMsg + "<br/>天灾导师用【缚魂锁链】标记濒死的亡灵精锐。击杀并获胜后，确认收编才消耗 1 根锁链，放弃不扣链。</div>" +
                 "</div>"
             );
             return;
@@ -1591,7 +1591,7 @@
                 "</div>"
             );
 
-            html.push('<div class="pale-hub-sec">可锁魂复生敌种一览（' + enList.length + " 种）</div>");
+            html.push('<div class="pale-hub-sec">可标记收编敌种一览（' + enList.length + " 种）</div>");
             html.push('<div class="pale-hub-card-full"><div class="pale-card-pills is-flush">' + enemyPills.join("") + "</div></div>");
 
             html.push('<div class="pale-hub-sec">完整 7 阶职业特技树（金框为锁魂者专属特技）</div>');

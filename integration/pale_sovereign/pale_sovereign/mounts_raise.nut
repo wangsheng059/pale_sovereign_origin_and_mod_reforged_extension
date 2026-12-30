@@ -773,6 +773,7 @@ R.previewRaise <- function( _user, _tile, _isSoulBind = false )
         Signature = "",
         WarningText = ""
     };
+    if (_isSoulBind) return out;
     if (_user == null || _tile == null || !_tile.IsEmpty || !_tile.IsCorpseSpawned)
         return out;
     local corpse = ::BGP.Necro.getCorpse(_tile);
@@ -781,15 +782,6 @@ R.previewRaise <- function( _user, _tile, _isSoulBind = false )
     local plan = ::BGP.Necro.getRaisePlan(_user, corpse);
     if (plan == null)
         return out;
-    if (_isSoulBind)
-    {
-        if (S.Battle != null && "SoulUsed" in S.Battle && S.Battle.SoulUsed)
-            return out;
-        if ("countItems" in S && S.countItems("misc.pale_chain") <= 0)
-            return out;
-        if (!("soulClassOfCorpse" in S) || S.soulClassOfCorpse(corpse) == null)
-            return out;
-    }
 
     out.Valid = true;
     out.Mode = plan.Mode;
@@ -1565,17 +1557,17 @@ R.appendTilePreviewRows <- function( _skill, _tile, _tooltip, _isSoulBind )
 
     local ap = _skill.getActionPointCost();
     local fat = _skill.getFatigueCost();
-    local costText = ap + " 行动点，" + fat + " 疲劳" + (_isSoulBind ? "，1 根缚魂锁链（成功才扣链）" : "（沿用原技能费用）");
+    local costText = ap + " 行动点，" + fat + " 疲劳" + "（沿用原技能费用）";
 
     if (preview.Mounted)
     {
         local armorText = preview.ArmorName != "" ? ("，镜像鞍甲 " + preview.ArmorName + " " + preview.ArmorVal + " / " + preview.ArmorMax) : "";
-        local riderNote = _isSoulBind ? "骑手满生命值，战胜后仅收编骑手；" : "";
+        local riderNote = "";
         _tooltip.push({
             id = 91,
             type = "text",
             icon = "ui/icons/special.png",
-            text = (_isSoulBind ? "锁魂复生形态：" : "复活形态：") + ::MSU.Text.colorPositive("骑乘【" + preview.MountName + "】")
+            text = "复活形态：" + ::MSU.Text.colorPositive("骑乘【" + preview.MountName + "】")
                 + "（" + riderNote + "临时耐久 " + preview.MountDur + " / " + preview.MountDurMax + armorText + "，起身当轮禁冲）"
         });
         _tooltip.push({
@@ -1597,7 +1589,7 @@ R.appendTilePreviewRows <- function( _skill, _tile, _tooltip, _isSoulBind )
             id = 91,
             type = "text",
             icon = "ui/icons/special.png",
-            text = (_isSoulBind ? "锁魂复生形态：" : "复活形态：") + "步行" + (_isSoulBind ? "（骑手满生命值）" : "") + "；消耗：" + costText
+            text = "复活形态：" + "步行" + "；消耗：" + costText
         });
     }
 };
@@ -1694,79 +1686,6 @@ mod.hook("scripts/skills/actives/bgp_necro_raise_skill", function(q)
     };
 });
 
-// Hook Scourge soul bind skill (exists in pale_sovereign; checks origin/route via its own isHidden/isUsable).
-mod.hook("scripts/skills/actives/pale_soul_bind", function(q)
-{
-    q.getTooltip = @(__original) function()
-    {
-        local ret = __original();
-        if (ret != null)
-        {
-            ret.push({
-                id = 14,
-                type = "text",
-                icon = "ui/icons/special.png",
-                text = "若原配人马同击同格双亡，坐骑以 45% 临时耐久与镜像残甲随同出战（起身当轮禁冲，消耗坐骑与鞍甲掉落资格）；骑手仍满生命值，战胜后仅收编骑手"
-            });
-        }
-        return ret;
-    };
-
-    q.onQueryTileTooltip = @(__original) function( _tile, _tooltip )
-    {
-        if (__original != null)
-            __original(_tile, _tooltip);
-        R.appendTilePreviewRows(this, _tile, _tooltip, true);
-    };
-
-    q.getHitFactors = @(__original) function( _targetTile )
-    {
-        local ret = __original(_targetTile);
-        ret.extend(R.buildSkillHitFactors(this, _targetTile, true));
-        return ret;
-    };
-
-    q.use = @(__original) function( _targetTile, _forFree = false )
-    {
-        local actor = R.unwrap(this.getContainer().getActor());
-        local savedAP = actor != null ? actor.getActionPoints() : null;
-        local savedFat = actor != null ? actor.getFatigue() : null;
-        local ok = __original(_targetTile, _forFree);
-        if (!ok && actor != null && savedAP != null)
-        {
-            try
-            {
-                actor.setActionPoints(savedAP);
-                actor.setFatigue(savedFat);
-            }
-            catch (e) {}
-        }
-        return ok;
-    };
-
-    q.onUse = @(__original) function( _user, _targetTile )
-    {
-        if (!R.checkPreviewFresh(_user, this.getID(), _targetTile, true))
-            return false;
-        // Fail fast before consuming corpse or mount if no soul chain is available.
-        if ("countItems" in S && S.countItems("misc.pale_chain") <= 0)
-            return false;
-        local prevEntry = R.ActiveEntry;
-        R.ActiveEntry = "soul_bind";
-        local ok = false;
-        try
-        {
-            ok = __original(_user, _targetTile);
-        }
-        catch (err)
-        {
-            R.ActiveEntry = prevEntry;
-            throw err;
-        }
-        R.ActiveEntry = prevEntry;
-        return ok;
-    };
-});
 
 // ───────────────────────── Enemy Auto-Resurrect / Non-Player Resurrect Guard ─────────────────────────
 mod.hook("scripts/entity/tactical/tactical_entity_manager", function(q)
@@ -1835,50 +1754,6 @@ if ("soulClassOfCorpse" in S)
     };
 }
 
-if ("bindSoul" in S)
-{
-    local origBindSoul = S.bindSoul;
-    S.bindSoul = function( _entity, _class, _info )
-    {
-        local raw = R.unwrap(_entity);
-        local id = R.getActorID(raw);
-        local b = R.battle();
-        // Deduplicate Soulbound registration by entity ID.
-        if (id != null && this.Battle != null && "Soulbound" in this.Battle)
-        {
-            foreach (entry in this.Battle.Soulbound)
-                if (R.getActorID(entry.Entity) == id)
-                    return;
-        }
-        origBindSoul.call(this, _entity, _class, _info);
-        if (raw != null)
-        {
-            local flags = R.getFlags(raw);
-            if (flags != null)
-                flags.set("PalePendingSoulbound", true);
-            // Keep rising-turn charge lock and no-extra-horsemanship rule intact after bindSoul/makeMiniboss.
-            local st = M.getState(raw);
-            if (st != null && st.Temporary)
-            {
-                st.Turn.Charged = true;
-                try
-                {
-                    local sk = raw.getSkills();
-                    foreach (k, perkID in M.Perk)
-                        if (sk.hasSkill(perkID))
-                            sk.removeByID(perkID);
-                }
-                catch (e) {}
-            }
-            if (id != null)
-            {
-                b.SoulboundEntityIDs[id] <- true;
-                if (id in b.EntityMeta)
-                    b.EntityMeta[id].PendingSoulbound = true;
-            }
-        }
-    };
-}
 
 if ("soulSpecies" in S)
 {

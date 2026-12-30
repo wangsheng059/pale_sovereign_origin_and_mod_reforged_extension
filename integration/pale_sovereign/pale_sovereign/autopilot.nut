@@ -5,7 +5,7 @@ page.addElement(::MSU.Class.BooleanSetting("paleAutoChampion", true, "导师自�
 page.addElement(::MSU.Class.BooleanSetting("paleAutoExtraSummon", false, "导师自动耗骸续召", "允许导师在每场免费召唤用完后消耗防腐尸骸续召僵尸和骷髅。"));
 page.addElement(::MSU.Class.BooleanSetting("paleAutoCorpseShot", true, "自动投掷尸弹", "有防腐尸骸时向敌群投掷尸弹，优先利用战场已有的尸体。"));
 page.addRangeSetting("paleAutoCorpseShotLimit", 3, 0, 20, 1, "尸弹每场允许使用次数", "自动战斗中每场最多投掷尸弹的次数，0 为不投掷。");
-page.addElement(::MSU.Class.BooleanSetting("paleAutoChain", false, "自动使用缚魂锁链", "允许导师标记可吞魂的强敌，或用一根缚魂锁链复活可收编的亡灵强敌。"));
+page.addElement(::MSU.Class.BooleanSetting("paleAutoChain", false, "自动使用缚魂锁链", "两条誓约均可自动标记合格强敌，每场一次。战后由你决定是否消耗锁链。"));
 
 // Count Mentor's total remaining free summon charges across Skeleton & Zombie summons.
 local function totalFreeSummonsLeft( _actor ) {
@@ -456,8 +456,7 @@ A.add("pale_weaken", "Enemies", function(c, s, t) {
     }
     return total;
 });
-A.add("pale_soul_chain", "Enemies", @(c, s, t) ::Autopilot.conf("paleAutoChain") ? 8.5 + (t.getEntity().getSkills().hasSkill("racial.champion") ? 1 : 0) : 0);
-A.add("pale_soul_bind", "Corpses", @(c, s, t) ::Autopilot.conf("paleAutoChain") ? 8.0 + A.corpseValue(t) : 0);
+A.add("pale_soul_chain", "Enemies", @(c, s, t) ::Autopilot.conf("paleAutoChain") && ::PaleSovereign.canMarkSoul() && ::PaleSovereign.canMarkEnemy(t.getEntity()) ? 8.5 + (t.getEntity().getSkills().hasSkill("racial.champion") ? 1 : 0) : 0);
 A.add("pale_corpse_shot", "Enemies", function(c, s, t) {
     if (!::Autopilot.conf("paleAutoCorpseShot") || ::BGP.Necro.getCorpse(t) != null) return 0;
     local smart = ::Autopilot.conf("bgpSmartFrontline");

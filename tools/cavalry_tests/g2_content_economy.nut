@@ -859,7 +859,12 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                         suppressedCalls = 0;
                         try
                         {
+                            if (S.countItems("misc.pale_chain")==0) giveStashItems("scripts/items/misc/pale_chain_item",1);
+                            local beforePay=S.countItems("misc.pale_chain");
                             S.recruitSoulbound(testSB.len() - 1);
+                            c.eq(S.countItems("misc.pale_chain"),beforePay-1,"pay one chain only on recruitment");
+                            S.recruitSoulbound(testSB.len()-1);
+                            c.eq(S.countItems("misc.pale_chain"),beforePay-1,"no duplicate recruitment payment");
                             foreach (rb in ::World.getPlayerRoster().getAll())
                                 if (!(rb.getID() in beforeIDs))
                                     bSBSingle = rb;
@@ -2753,6 +2758,8 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         local savedOath = S.get("Oath");
         local savedPending = S.get("PendingSoul");
         local savedMark = S.Battle != null ? S.Battle.Mark : null;
+        local wasUsed=S.Battle.SoulUsed, wasWon=S.Battle.Won, oldList=S.soulboundPending(), oldNotice=S.get("SBNotice");
+        local oldLevel=S.followerLevel, oldAsc=S.isAscended;
         local pet = S.mainPet();
         local savedPetEntity = pet != null ? pet.m.Entity : null;
         try
@@ -2765,15 +2772,25 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             addedChains.extend(giveStashItems("scripts/items/misc/pale_chain_item", 1));
 
             c.ok(pet != null, "Pale Sovereign chief has mainPet Barrow Guard");
-            if (pet != null && !S.isDeployed(pet))
+            if (pet!=null) pet.m.Entity=null;
+            S.Battle.SoulUsed=false;
+            local initial=S.countItems("misc.pale_chain");
+            c.ok(S.canMarkSoul() && !S.isDeployed(pet),"equipped coffin alone permits marking");
+            local chain=S.chief().getSkills().getSkillByID("actives.pale_soul_chain");
+            c.ok(chain!=null && chain.m.ActionPointCost==4 && chain.m.FatigueCost==16 && chain.m.MinRange==1 && chain.m.MaxRange==6,"one chain action");
+            c.ok(!S.chief().getSkills().hasSkill("actives.pale_soul_bind"),"no obsolete corpse recruit");
+            foreach (asc in [false,true]) foreach (lvl in [2,3])
             {
-                local gTile = ::Tactical.getTileSquare(_arena.X + 2, _arena.Y + 4);
-                local gEnt = ::Tactical.spawnEntity("scripts/entity/tactical/bgp_pet/bgp_pet_skeleton_light", gTile.SquareCoords.X, gTile.SquareCoords.Y);
-                spawned.push(gEnt);
-                gEnt.setItem(pet);
-                gEnt.setFaction(::Const.Faction.PlayerAnimals);
-                pet.m.Entity = gEnt;
+                S.isAscended=function(){return asc;};
+                S.followerLevel=function(k){return k=="wight_captain"?lvl:0;};
+                foreach (oath in [S.Oath.Champion,S.Oath.Scourge])
+                {
+                    S.set("Oath",oath);
+                    c.eq(S.markThreshold(),(asc && oath==S.Oath.Champion?50:25)+(lvl==3?5:0),"oath threshold");
+                }
             }
+            S.set("Oath",S.Oath.Champion);
+            S.followerLevel=oldLevel; S.isAscended=oldAsc;
 
             // Control high-HP soul elite at 100% HP must still require <= markThreshold() HP.
             local ctrlTile = ::Tactical.getTileSquare(_arena.X + 4, _arena.Y + 4);
@@ -2807,16 +2824,41 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             banshee.kill(S.chief(), null, ::Const.FatalityType.Decapitated, true);
             c.eq(banshee.isAlive(), false, "rf_banshee killed by Decapitated fatality");
             c.ok(S.Battle != null && S.Battle.Mark != null && ("Captured" in S.Battle.Mark) && S.Battle.Mark.Captured, "ghostly rf_banshee soul captured despite no corpse and Decapitated fatality");
+            c.eq(S.countItems("misc.pale_chain"),initial,"champion mark never spends the chain");
+            c.ok(!S.canMarkSoul(),"no second mark");
+            S.Battle.Mark=null; S.Battle.SoulUsed=false;
+            S.set("Oath",S.Oath.Scourge);
+            c.ok(!chain.isHidden(),"same chain on scourge");
+            foreach (key in S.SoulboundOrder)
+                c.eq(S.soulClassOfScript("scripts/entity/tactical/enemies/"+S.SoulboundClasses[key].Scripts[0]),key,"recruit class "+key);
+            local cutoff=::Math.floor(ctrl.getHitpointsMax()*S.markThreshold()/100.0);
+            ctrl.setHitpoints(cutoff+1);
+            c.ok(!S.canMarkEnemy(ctrl),"just over threshold");
+            ctrl.setHitpoints(cutoff);
+            c.ok(S.markSoul(ctrl) && !S.canMarkSoul(),"scourge marks exactly at threshold");
+            c.eq(S.countItems("misc.pale_chain"),initial,"scourge mark free");
+            ctrl.kill(S.chief(),null,::Const.FatalityType.Decapitated,true);
+            local corpse=::BGP.Necro.getCorpse(ctrlTile);
+            c.ok(S.Battle.Mark.Captured && S.Battle.Mark.Recruit.Class=="hex","scourge decapitation keeps soul");
+            c.ok(corpse!=null && ::BGP.Necro.getRaisePlan(S.chief(),corpse)==null,"cannot raise marked corpse");
+            S.Battle.Won=false; S.captureSoulbound();
+            c.eq(S.soulboundPending().len(),oldList.len(),"no defeat reward");
+            S.Battle.Won=true; S.captureSoulbound(); S.captureSoulbound();
+            c.eq(S.soulboundPending().len(),oldList.len()+1,"pending once after victory");
+            S.dropSoulbound(oldList.len());
+            c.eq(S.countItems("misc.pale_chain"),initial,"release free");
         }
         catch (eB) { c.ok(false, "banshee soul chain test exception: " + eB); }
 
+        S.followerLevel=oldLevel; S.isAscended=oldAsc;
+        S.saveSoulboundPending(oldList); S.set("SBNotice",oldNotice);
         foreach (u in spawned)
             if (u != null && u.isAlive())
                 T.despawnUnit(u);
         if (pet != null)
             pet.m.Entity = savedPetEntity;
         if (S.Battle != null)
-            S.Battle.Mark = savedMark;
+        {S.Battle.Mark=savedMark; S.Battle.SoulUsed=wasUsed; S.Battle.Won=wasWon;}
         S.set("Oath", savedOath);
         S.set("PendingSoul", savedPending);
         removeStashItems(addedChains);

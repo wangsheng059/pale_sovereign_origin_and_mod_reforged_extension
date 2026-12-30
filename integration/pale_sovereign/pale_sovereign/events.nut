@@ -135,10 +135,14 @@ S.worldEvent <- function()
             this.set("IntroPending", 0);
         return;
     }
-    if (this.get("PendingSoul") != 0 && !this.canUseSoul())
-        this.set("PendingSoul", 0);
-    if (this.canUseSoul() && this.openEvent("soul"))
-        return;
+    if (this.get("PendingSoul")!=0 && (this.get("SoulNotice")!=0 || this.canUseSoul()))
+    {
+        if (this.openEvent("soul"))
+        {
+            this.set("SoulNotice",0);
+            return;
+        }
+    }
     // 1.6.19 立誓后弹出誓约事件（关掉角色界面、回到大地图时）
     if (this.get("OathNotice") != 0 && this.oath() != this.Oath.None && this.openEvent("oath"))
     {
@@ -769,7 +773,14 @@ S.renderEvent <- function( _event, _screen )
             }
             local species = this.get("SoulSpecies");
             local soul = species > 0 && species < this.Souls.len() ? this.Souls[species] : null;
-            _screen.Text = "硝烟尚未散尽，" + flags.get("Pale.SoulName") + " 残破的遗骸仍躺在血泊之中，缠绕其上的黄铜锁链正发出急促而尖锐的嗡鸣。马车里的旧棺随之剧烈震颤，" + pet.m.Name + " 仿佛闻到了某种令它渴望已久的古老气息。\n\n趁这缕残魂尚未彻底消散，你握紧法杖，决定如何将其彻底榨干并注入勇士体内。（选定注魂方式后消耗 1 根缚魂锁链）";
+            _screen.Text = "黄铜锁链中回荡着" + flags.get("Pale.SoulName") + "的余音。你可以将这缕残魂注入" + pet.m.Name + "。确认注魂消耗 1 根缚魂锁链，放走不消耗。";
+            if (!this.canUseSoul())
+            {
+                _screen.Text += "\n\n需要原来的主力棺椁和 1 根缚魂锁链。备齐后可继续注魂。";
+                this.option(_screen, "稍后再决定", @() null);
+                this.option(_screen, "放走残魂，不扣链", function() { S.set("PendingSoul",0); return null; });
+                break;
+            }
             this.option(_screen, "强化躯体 · " + S.soulBodyText(), @() S.resolveSoul("body") ? "勇士的骸骨又紧实了几分。" : "这次注魂未完成。");
             if (soul != null && this.canDevour(pet))
                 this.option(_screen, "吞魂 · 获得【" + soul.Name + "】：" + soul.Desc, @() S.resolveSoul("soul") ? "一缕残魂沉入勇士的躯体。（获得【" + soul.Name + "】）" : "这次注魂未完成。");

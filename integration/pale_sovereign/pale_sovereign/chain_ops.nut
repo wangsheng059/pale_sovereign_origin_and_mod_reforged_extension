@@ -70,9 +70,22 @@ S.markSoul = function( _target )
 {
     local ok = markSoulChain.call(this, _target);
     if (ok && !_target.getSkills().hasSkill("effects.pale_chain_hold"))
+    {
         _target.getSkills().add(::new(this.SkillDir + "effects/pale_chain_hold_effect"));
+        if (_target.getMoraleState()==::Const.MoraleState.Fleeing) _target.setMoraleState(::Const.MoraleState.Breaking);
+    }
     return ok;
 };
+
+S.Mod.hook("scripts/entity/tactical/actor",function(q)
+{
+    q.setMoraleState = @(__original) function(state)
+    {
+        if (state==::Const.MoraleState.Fleeing && this.getSkills().hasSkill("effects.pale_chain_hold"))
+            state=::Const.MoraleState.Breaking;
+        return __original(state);
+    };
+});
 
 S.KillHooks.push(function( _killer, _victim )
 {
@@ -750,11 +763,11 @@ S.inheritPreview <- function( _actor )
 
 S.hintSoulElite <- function( _actor )
 {
-    if (this.Battle == null || !this.isActive() || this.oath() != this.Oath.Champion || !_actor.isPlacedOnMap()
+    if (this.Battle == null || !this.isActive() || this.oath() == this.Oath.None || !_actor.isPlacedOnMap()
         || _actor.getSkills().hasSkill("effects.pale_soul_elite") || _actor.getSkills().hasSkill("effects.pale_bound_soul"))
         return;
     local chief = this.chief();
-    if (chief == null || _actor.isAlliedWith(chief) || this.soulSpeciesOfActor(_actor) == 0)
+    if (chief == null || _actor.isAlliedWith(chief) || this.chainClass(_actor)==null)
         return;
     _actor.getSkills().add(::new(this.SkillDir + "effects/pale_soul_elite_effect"));
     ::Tactical.EventLog.log("[color=#bcad8c]可缚之魂：[/color]" + ::Const.UI.getColorizedEntityName(_actor)

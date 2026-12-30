@@ -40,6 +40,7 @@ this.bgp_necro_bind_skill <- ::inherit("scripts/skills/skill", {
 	{
 		local ret = this.skill.getDefaultUtilityTooltip();
 		local user = this.getContainer().getActor();
+        ret.push({id=9,type="text",icon="ui/icons/special.png",text="每场战斗限成功驱役 1 次。"+(this.spent(user)?"本场已使用。":"")});
 		local pct = this.getEnemyHpThresholdPct(user);
 		local resolve = ::BGP.Necro.getResolve(user);
 		local injuryClause = ::BGP.NecroPet.isPermanentInjuryEnabled() ? ("，并随机获得 " + ::MSU.Text.colorNegative("1") + " 处永久伤") : "";
@@ -65,14 +66,25 @@ this.bgp_necro_bind_skill <- ::inherit("scripts/skills/skill", {
         return ::AC.Acquire.destination(_user, "bind") != "";
     }
 
+    function onCombatStarted()
+    {
+        local actor=this.getContainer().getActor();
+        actor.m.BGP_BindUsed <- false;
+    }
+
+    function spent(user)
+    {
+        return "BGP_BindUsed" in user.m && user.m.BGP_BindUsed;
+    }
+
 	function isUsable()
 	{
-		return this.skill.isUsable() && this.hasDestination(this.getContainer().getActor());
+		return !this.spent(this.getContainer().getActor()) && this.skill.isUsable() && this.hasDestination(this.getContainer().getActor());
 	}
 
 	function onVerifyTarget( _originTile, _targetTile )
 	{
-        if (_targetTile == null || !_targetTile.IsOccupiedByActor)
+        if (_originTile==null || _targetTile == null || !_targetTile.IsOccupiedByActor || _originTile.getDistanceTo(_targetTile)>6)
 			return false;
 		if (!this.skill.onVerifyTarget(_originTile, _targetTile))
 			return false;
@@ -81,7 +93,7 @@ this.bgp_necro_bind_skill <- ::inherit("scripts/skills/skill", {
 
 	function canCommand( user, target )
 	{
-        if (!::AC.Acquire.eligible(user,target,"bind") || user.getID() == target.getID()) return false;
+        if (this.spent(user) || target.getFlags().get("FH_SoulMark")==true || !::AC.Acquire.eligible(user,target,"bind") || user.getID() == target.getID()) return false;
 		// Temporary zombies/skeletons created by Summon Zombie / Summon Skeleton cannot be bound into coffins.
 		if (target.getFlags().has("PaleSummoned") || target.getFlags().has("PaleFormationSummon"))
 			return false;
@@ -114,6 +126,8 @@ this.bgp_necro_bind_skill <- ::inherit("scripts/skills/skill", {
             !this.hasDestination(_user) || !this.onVerifyTarget(_user.getTile(), _targetTile)) return false;
         local target = _targetTile.getEntity();
         local type = ::BGP.NecroPet.getTypeForEntity(target, false);
-        return type != null && ::AC.Acquire.commit(_user, target, type, "bind");
+        if (type == null || !::AC.Acquire.commit(_user, target, type, "bind")) return false;
+        _user.m.BGP_BindUsed <- true;
+        return true;
     }
 });

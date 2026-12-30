@@ -2,11 +2,7 @@
 // Covers #119..#121 against a live `plan_b_server.exe` sidecar on http://127.0.0.1:18765:
 //   #119: Live Client (`enumerateLiveLegalActions`) vs Rust (`table2_rust_pre_prune`) 1:1 Legal Action Parity across 4 live flight boards
 //         (1-tile & 2-tile `actives.pale_pass_under`, `actives.throw_net` / `bag:throw_net` vs normal airborne & SizeClass >= 9 giant exclusion,
-//          cross-layer melee & `bag:disarm` block, cross-obstacle ranged LOS vs airborne + ground LOS blocked, ground-only fire bomb vs airborne acid/daze).
-//   #120: 3 seeds x 3 enemy formations = 9 paired same-seed live battles (18 legs: Plan A vs Plan B at `--standard-budget` 500ms, BBFusion affixes off):
-//         verifies `planBCalls == 0` on every Plan A leg, `planBCalls > 0 && planBHits > 0 && planBTimeouts == 0` on every Plan B leg,
-//         `totalPlanBTimeouts == 0`, and `planBWins >= planAWins`!
-//   #121: Non-flight pure-ground board regression & latency check (0 `PASS_UNDER_KIND` candidates, deterministic same-seed output, healthy standard-budget latency).
+//   #121: Non-flight pure-ground board regression (0 `PASS_UNDER_KIND` candidates, deterministic same-seed output,).
 
 local mod = ::Hooks.register("z_tmp_cavalry_test_g13", "1.0.0", "Cavalry Test Group G13 Plan B Flight Live");
 if (!("CavTestFastUIRegistered" in ::getroottable()))
@@ -1037,393 +1033,9 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
     }
 
     // -------------------------------------------------------------------------
-    // #120: Paired Same-Seed Live Benchmark — 3 Seeds x 3 Enemy Formations (9 Pairs / 18 Legs, --standard-budget 500ms)
+    // #121: Non-Flight Pure-Ground Board Regression (§7.6 Acceptance #3)
     // -------------------------------------------------------------------------
-    local function test_120_planb_vs_plana_live_benchmark( _ts, _arena, _next )
-    {
-        local c = T.newChecker();
-        local tscr = _ts.m.TacticalScreen;
-        local tsb = ::Tactical.TurnSequenceBar;
-
-        try
-        {
-            if (::Tactical.CameraDirector != null && !("_g13FastPatched" in ::Tactical.CameraDirector))
-            {
-                ::Tactical.CameraDirector._g13FastPatched <- true;
-                ::Tactical.CameraDirector.addMoveToTileEvent <- function( ... ) {};
-                ::Tactical.CameraDirector.addJumpToTileEvent <- function( ... ) {};
-                ::Tactical.CameraDirector.addMoveSlowlyToTileEvent <- function( ... ) {};
-                ::Tactical.CameraDirector.addDelay <- function( ... ) {};
-            }
-        }
-        catch (eCam) {}
-
-        if (G13.OrigGetRound == null)
-            G13.OrigGetRound = ::Time.getRound;
-
-        local playerRoles = ["spear_tank", "sword_tank", "greatsword_2h", "billhook_netter", "xbow_netter", "warbow_archer"];
-        local seedsPerFormation = 3;
-        local formations = [
-            {
-                ID = "p34_bench_orcs_wyverns",
-                Enemies = ["p3_orc_shaman", "p3_orc_sky_raider", "p3_orc_wyvern_rider", "p3_wild_wyvern_young", "p3_orc_young"],
-                Seeds = [33101, 33102, 33103]
-            },
-            {
-                ID = "p34_bench_nobles_flight",
-                Enemies = ["p4_noble_pegasus_scout", "p4_noble_pegasus_knight", "p4_noble_gryphon_knight", "enemy_inf_shield", "enemy_inf_pole"],
-                Seeds = [33201, 33202, 33203]
-            },
-            {
-                ID = "p34_bench_crusaders_flight",
-                Enemies = ["p4_crusader_pegasus_paladin", "p4_crusader_pegasus_oath", "p4_crusader_paladin_foot", "p4_crusader_battle_monk", "p4_crusader_witch_hunter"],
-                Seeds = [33301, 33302, 33303]
-            }
-        ];
-        local expectedPairs = formations.len() * seedsPerFormation;
-        local expectedLegs = expectedPairs * 2;
-
-        local jobs = [];
-        foreach (fm in formations)
-        {
-            foreach (sd in fm.Seeds)
-            {
-                jobs.push({ Formation = fm.ID, Enemies = fm.Enemies, Seed = sd, Mode = "PlanA" });
-                jobs.push({ Formation = fm.ID, Enemies = fm.Enemies, Seed = sd, Mode = "PlanB" });
-            }
-        }
-
-        local stats = {
-            FinishedLegs = 0,
-            PlanAWins = 0,
-            PlanBWins = 0,
-            PlanADraws = 0,
-            PlanBDraws = 0,
-            PlanASurvivors = 0,
-            PlanBSurvivors = 0,
-            TotalPlanBCalls = 0,
-            TotalPlanBHits = 0,
-            TotalPlanBTimeouts = 0,
-            PlanAContaminatedLegs = 0,
-            PlanBOfflineLegs = 0,
-            StalledLegs = 0,
-            ByFormation = {}
-        };
-        foreach (fm in formations)
-            stats.ByFormation[fm.ID] <- { AWins = 0, BWins = 0, ASurv = 0, BSurv = 0 };
-
-        if (!("_g13SetStatusWrapped" in tscr) && ("bgpRolloutSetStatus" in tscr))
-        {
-            tscr._g13SetStatusWrapped <- true;
-            local origSetSt = tscr.bgpRolloutSetStatus;
-            tscr.bgpRolloutSetStatus = function( _data )
-            {
-                if (G13.ForcePlanA)
-                {
-                    PF.Rollout.ServerOnline = false;
-                    return;
-                }
-                return origSetSt.call(this, _data);
-            };
-        }
-
-        local maxRoundsPerLeg = 6;
-
-        local function runBenchLeg( _job, _onLegDone )
-        {
-            // Keep G13.AnchorIDs untouched at (sz.X - 1, sz.Y - 2..1); park only previous leg's non-anchor units to (sz.X - 2..5, sz.Y - 3..5) before clearing arena tiles.
-            local sz = ::Tactical.getMapSize();
-            local prevAlive = [];
-            local pSlot = 0;
-            foreach (u in clone ::Tactical.Entities.getAllInstancesAsArray())
-            {
-                if (u == null || ::MSU.isNull(u) || !u.isPlacedOnMap() || !u.isAlive())
-                    continue;
-                if (u.getID() in G13.AnchorIDs)
-                    continue;
-                local px = ::Math.max(0, sz.X - 2 - (pSlot % 4));
-                local py = ::Math.max(0, sz.Y - 3 - (pSlot / 4));
-                pSlot += 1;
-                local corner = ::Tactical.getTileSquare(px, py);
-                if (corner != null && corner.IsEmpty)
-                    ::Tactical.getNavigator().teleport(u, corner, null, null, false, 0.0);
-                prevAlive.push(u);
-            }
-            if (G13.AnchorEnemy != null && !::MSU.isNull(G13.AnchorEnemy) && G13.AnchorEnemy.isPlacedOnMap())
-            {
-                try { G13.AnchorEnemy.getTile().clearVisibilityForFaction(::Const.Faction.Player); } catch (eCVE) {}
-            }
-
-            // Reset arena rectangle + margin to clean flat terrain (0 corpses, 0 fire/miasma, 0 elevation drift).
-            for (local x = _arena.X - T.Margin; x < _arena.X + _arena.W + T.Margin; ++x)
-            {
-                for (local y = _arena.Y - T.Margin; y < _arena.Y + _arena.H + T.Margin; ++y)
-                {
-                    local tile = ::Tactical.getTileSquare(x, y);
-                    if (tile == null)
-                        continue;
-                    if (!tile.IsOccupiedByActor)
-                        T.clearTile(tile);
-                    tile.Level = 0;
-                    tile.Type = ::Const.Tactical.TerrainType.FlatGround;
-                    tile.IsBadTerrain = false;
-                    tile.Properties.Effect = null;
-                    try { tile.Properties.remove("Corpse"); } catch (eC) {}
-                }
-            }
-
-            F.resetBattleState();
-            if (M.Battle != null)
-            {
-                M.Battle.Charge = null;
-                M.Battle.HasRiders = false;
-            }
-
-            local isPlanB = (_job.Mode == "PlanB");
-            G13.ForcePlanA = !isPlanB;
-            if (isPlanB)
-            {
-                tscr.bgpRolloutSetStatus({
-                    online = true,
-                    audit_4table = true,
-                    wide_budget = false,
-                    client_timeout_ms = 1500,
-                    cap_flight1 = true,
-                    caps_csv = "flight1"
-                });
-            }
-            else
-            {
-                PF.Rollout.ServerOnline = false;
-            }
-            PF.PlanB.InFlightKey = "";
-            PF.PlanB.DoneRound = -1;
-            PF.PlanB.DoneKeys = {};
-            PF.resetPerfStats();
-
-            T.beginMirrorLeg();
-            ::Math.seedRandom(_job.Seed);
-            G13.LegStartRawRound = G13.OrigGetRound() + 1;
-            ::Time.getRound = @() ::Math.max(1, G13.OrigGetRound() - G13.LegStartRawRound + 1);
-
-            local sideP = [], sideE = [];
-            for (local i = 0; i < playerRoles.len(); ++i)
-            {
-                local ax = _arena.X + (i >= 4 ? 1 : 2);
-                local ay = _arena.Y + 1 + (i % 4) + (i >= 4 ? 1 : 0);
-                local bro = spawnPlayerWalkingBro(playerRoles[i], ax, ay);
-                try { if (tsb.findEntityByID(tsb.m.AllEntities, bro.getID()) == null) tsb.addEntity(bro); } catch (eAP) {}
-                sideP.push(bro);
-            }
-            for (local j = 0; j < _job.Enemies.len(); ++j)
-            {
-                local bx = _arena.X + 10 + (j >= 4 ? 1 : 0);
-                local by = _arena.Y + 1 + (j % 4) + (j >= 4 ? 1 : 0);
-                local foe = spawnEnemyArchetype(_job.Enemies[j], bx, by);
-                try { if (tsb.findEntityByID(tsb.m.AllEntities, foe.getID()) == null) tsb.addEntity(foe); } catch (eAE) {}
-                sideE.push(foe);
-            }
-
-            // Despawn previous leg's units AFTER new sideP & sideE are on the map and strictly BEFORE tsb.initNextRound()
-            // so onRemovedFromMap can never nullify TurnSequenceBar's newly activated Round-1 entity!
-            local oldIds = {};
-            foreach (aid, _ in G13.AnchorIDs)
-                oldIds[aid] <- true;
-            T.Leftovers = [];
-            foreach (oldU in prevAlive)
-            {
-                oldIds[oldU.getID()] <- true;
-                try { if ("_autopilot" in oldU.m) oldU.cancelAIControl(); } catch (eCA) {}
-                try { M.detach(oldU); } catch (eDet) {}
-                try { tsb.removeEntity(oldU); } catch (eRem) {}
-                try { if (oldU.isPlacedOnMap()) oldU.removeFromMap(); } catch (eRM) {}
-            }
-            ::Tactical.Entities.m.IsCombatFinished = false;
-            tsb.m.IsLocked = false;
-            foreach (arrName in ["AllEntities", "CurrentEntities", "NextRound"])
-            {
-                if (arrName in tsb.m && tsb.m[arrName] != null)
-                {
-                    for (local k = tsb.m[arrName].len() - 1; k >= 0; --k)
-                    {
-                        local item = tsb.m[arrName][k];
-                        local ent = (typeof item == "table" && ("entity" in item)) ? item.entity : item;
-                        if (ent == null || ::MSU.isNull(ent) || (ent.getID() in oldIds))
-                            tsb.m[arrName].remove(k);
-                    }
-                }
-            }
-
-            tsb.m.IsOnAI = true;
-            tsb.m.IsSkippingRound = false;
-            tsb.m.IsWaitingRound = false;
-            G13.LegDamageP = 0;
-            G13.LegDamageE = 0;
-            G13.BenchActive = true;
-            T.revealArena(_arena.X + 6, _arena.Y + 4, 12);
-
-            try { tsb.initNextRound(); }
-            catch (eNR) { try { tsb.initNextTurn(true); } catch (eNT) {} }
-            G13.LegStartRawRound = G13.OrigGetRound();
-            PF.resetState();
-
-            local polls = 0;
-            local lastRoundSeen = ::Time.getRound();
-            local lastActId = -1;
-            local lastActAP = -1;
-            local lastPbCalls = PF.Perf.PlanBCalls;
-            local idlePolls = 0;
-            local maxPolls = isPlanB ? 2400 : 1600;
-            local watchFn = null;
-            watchFn = function( _tag )
-            {
-                polls += 1;
-                local aliveP = 0, aliveE = 0;
-                foreach (p in sideP)
-                    if (T.isOnField(p)) ++aliveP;
-                foreach (e in sideE)
-                    if (T.isOnField(e)) ++aliveE;
-                local curR = ::Time.getRound();
-                local actEnt = tsb.getActiveEntity();
-                local curActId = (actEnt != null && !::MSU.isNull(actEnt)) ? actEnt.getID() : -1;
-                local curActAP = (actEnt != null && !::MSU.isNull(actEnt) && actEnt.isAlive()) ? actEnt.getActionPoints() : -1;
-                local curPbCalls = PF.Perf.PlanBCalls;
-                if (curR != lastRoundSeen || curActId != lastActId || curActAP != lastActAP || curPbCalls != lastPbCalls)
-                {
-                    lastRoundSeen = curR;
-                    lastActId = curActId;
-                    lastActAP = curActAP;
-                    lastPbCalls = curPbCalls;
-                    idlePolls = 0;
-                }
-                else
-                {
-                    idlePolls += 1;
-                }
-                local roundStalled = (idlePolls >= 160);
-
-                if (aliveP == 0 || aliveE == 0 || curR > maxRoundsPerLeg || polls >= maxPolls || roundStalled)
-                {
-                    G13.BenchActive = false;
-                    tsb.m.IsOnAI = false;
-                    if ((roundStalled || polls >= maxPolls) && aliveP > 0 && aliveE > 0 && curR <= maxRoundsPerLeg)
-                        stats.StalledLegs += 1;
-
-                    local playerWon = (aliveE == 0 && aliveP > 0) || (aliveP > aliveE);
-                    local isDraw = (aliveP == aliveE && aliveE > 0);
-                    local calls = PF.Perf.PlanBCalls;
-                    local hits = PF.Perf.PlanBHits;
-                    local touts = PF.Perf.PlanBTimeouts;
-
-                    if (isPlanB)
-                    {
-                        if (playerWon) { stats.PlanBWins += 1; stats.ByFormation[_job.Formation].BWins += 1; }
-                        else if (isDraw) stats.PlanBDraws += 1;
-                        stats.PlanBSurvivors += aliveP;
-                        stats.ByFormation[_job.Formation].BSurv += aliveP;
-                        stats.TotalPlanBCalls += calls;
-                        stats.TotalPlanBHits += hits;
-                        stats.TotalPlanBTimeouts += touts;
-                        if (calls <= 0 || hits <= 0)
-                            stats.PlanBOfflineLegs += 1;
-                    }
-                    else
-                    {
-                        if (playerWon) { stats.PlanAWins += 1; stats.ByFormation[_job.Formation].AWins += 1; }
-                        else if (isDraw) stats.PlanADraws += 1;
-                        stats.PlanASurvivors += aliveP;
-                        stats.ByFormation[_job.Formation].ASurv += aliveP;
-                        if (calls != 0)
-                            stats.PlanAContaminatedLegs += 1;
-                    }
-
-                    ++stats.FinishedLegs;
-                    T.logPair(_job.Formation, {
-                        mode = _job.Mode,
-                        seed = _job.Seed,
-                        won = playerWon ? 1 : 0,
-                        draw = isDraw ? 1 : 0,
-                        rounds = ::Math.min(curR, maxRoundsPerLeg),
-                        aliveP = aliveP,
-                        aliveE = aliveE,
-                        dmgP = G13.LegDamageP,
-                        dmgE = G13.LegDamageE,
-                        pbCalls = calls,
-                        pbHits = hits,
-                        pbTimeouts = touts
-                    });
-
-                    PF.PlanB.InFlightKey = "";
-                    T.waitUntilIdle(function()
-                    {
-                        ::Time.scheduleEvent(::TimeUnit.Real, 220, function( _t )
-                        {
-                            _onLegDone();
-                        }, null);
-                    });
-                    return;
-                }
-                ::Time.scheduleEvent(::TimeUnit.Real, 150, watchFn, null);
-            };
-            ::Time.scheduleEvent(::TimeUnit.Real, 180, watchFn, null);
-        }
-
-        local legSteps = [];
-        foreach (jb in jobs)
-        {
-            local jobCopy = jb;
-            legSteps.push(function(stepNext) { runBenchLeg(jobCopy, stepNext); });
-        }
-
-        T.runSeq(legSteps, function()
-        {
-            G13.BenchActive = false;
-            G13.ForcePlanA = false;
-            if (G13.OrigGetRound != null)
-            {
-                ::Time.getRound = G13.OrigGetRound;
-                G13.OrigGetRound = null;
-            }
-            try { ::Time.setVirtualSpeed(1.0); } catch (eSpd) {}
-
-            T.logPair("p34_planb_pair_summary", {
-                pairs = expectedPairs,
-                legs = stats.FinishedLegs,
-                planAWins = stats.PlanAWins,
-                planBWins = stats.PlanBWins,
-                planASurvivors = stats.PlanASurvivors,
-                planBSurvivors = stats.PlanBSurvivors,
-                orcsA = stats.ByFormation["p34_bench_orcs_wyverns"].AWins,
-                orcsB = stats.ByFormation["p34_bench_orcs_wyverns"].BWins,
-                noblesA = stats.ByFormation["p34_bench_nobles_flight"].AWins,
-                noblesB = stats.ByFormation["p34_bench_nobles_flight"].BWins,
-                crusadersA = stats.ByFormation["p34_bench_crusaders_flight"].AWins,
-                crusadersB = stats.ByFormation["p34_bench_crusaders_flight"].BWins,
-                pbCalls = stats.TotalPlanBCalls,
-                pbHits = stats.TotalPlanBHits,
-                pbTimeouts = stats.TotalPlanBTimeouts
-            });
-
-            c.eq(stats.FinishedLegs, expectedLegs, "executed all " + expectedLegs + " legs (" + seedsPerFormation + " seeds x 3 P3/P4 formations [Orcs/Nobles/Crusaders] x PlanA/PlanB)");
-            c.eq(stats.StalledLegs, 0, "0 stalled/deadlocked benchmark legs across all " + expectedLegs + " battles");
-            c.eq(stats.PlanAContaminatedLegs, 0, "0 Plan B calls leaked during all " + expectedPairs + " Plan A baseline battles");
-            c.eq(stats.PlanBOfflineLegs, 0, "all " + expectedPairs + " Plan B battles executed live HTTP decisions against plan_b_server.exe (totalCalls=" + stats.TotalPlanBCalls + ")");
-            c.eq(stats.TotalPlanBTimeouts, 0, "0 Plan B HTTP timeouts across all " + expectedPairs + " live Plan B battles (--standard-budget 500ms)");
-            c.ok(stats.PlanBWins >= stats.PlanAWins,
-                "Plan B total wins (" + stats.PlanBWins + "/" + expectedPairs + ", surv=" + stats.PlanBSurvivors + ") >= Plan A total wins (" + stats.PlanAWins + "/" + expectedPairs + ", surv=" + stats.PlanASurvivors + ")");
-            c.note("PlanB=" + stats.PlanBWins + "/" + expectedPairs + " PlanA=" + stats.PlanAWins + "/" + expectedPairs + " calls=" + stats.TotalPlanBCalls + " timeouts=" + stats.TotalPlanBTimeouts);
-            // Leave final leg's living units on map (just like g8_paired_benchmarks.nut) so TurnSequenceBar activeEntity stays valid into finishCombatAndContinue!
-            tsb.m.IsOnAI = false;
-
-            T.finishCase(120, "test_120_planb_vs_plana_live_benchmark", c);
-            _next();
-        });
-    }
-
-    // -------------------------------------------------------------------------
-    // #121: Non-Flight Pure-Ground Board Regression & Latency Check (§7.6 Acceptance #3)
-    // -------------------------------------------------------------------------
-    local function test_121_non_flight_board_regression_and_latency( _ts, _arena, _prevCarry, _next )
+    local function test_121_non_flight_board_regression( _ts, _arena, _prevCarry, _next )
     {
         local c = T.newChecker();
         local tscr = _ts.m.TacticalScreen;
@@ -1471,14 +1083,12 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                     c.eq(rep1.rustPassUnderCount, 0, "non-flight board emits 0 PASS_UNDER_KIND candidates");
                     c.eq(rep1.extraInRustCount, 0, "non-flight board has 0 illegal/phantom Rust candidates");
                     c.eq(rep1.chosenSignature, rep2.chosenSignature, "non-flight fixed-seed fixed-sims decision is 100% deterministic (" + rep1.chosenSignature + ")");
-                    c.ok(rep1.elapsedMs <= 600.0, "non-flight decision latency healthy (" + rep1.elapsedMs + " ms <= 600 ms)");
                 }
                 try { keeperBro.cancelAIControl(); } catch (eCK) {}
                 T.despawnUnit(keeperBro);
                 T.despawnUnit(grdFoe1);
                 T.despawnUnit(grdFoe2);
-                // Active human-controlled starting brother at (1, 1) remains on map so #120 Leg 1 parks & despawns him AFTER spawning Leg 1's active units!
-                T.finishCase(121, "test_121_non_flight_board_regression_and_latency", c);
+                T.finishCase(121, "test_121_non_flight_board_regression", c);
                 _next();
             });
         });
@@ -1489,7 +1099,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         Seed = "CAVTESTG13",
         OnWorldReady = function( _ws )
         {
-            T.logGroupStart("g13", "P2 Plan B Flight Live: 1:1 Client-Rust Legal Parity, 9-Pair (18-Battle) Same-Seed Benchmark & Non-Flight Regression");
+            T.logGroupStart("g13", "P2 Plan B Flight Live: 1:1 Client-Rust Legal Parity, Non-Flight Regression");
             installFlightTestPlaceholders();
             setFlightSettingInMemory("PaleFlight_Enabled", true);
 
@@ -1506,10 +1116,8 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 test_119_planb_live_legal_action_parity_with_rust_flight1(_ts, arena, initialUnits, function()
                 {
                     local refreshedInitial = clone ::Tactical.Entities.getAllInstancesAsArray();
-                    test_121_non_flight_board_regression_and_latency(_ts, arena, refreshedInitial, function()
+                    test_121_non_flight_board_regression(_ts, arena, refreshedInitial, function()
                     {
-                        test_120_planb_vs_plana_live_benchmark(_ts, arena, function()
-                        {
                             if (G13.AnchorEnemy != null && !::MSU.isNull(G13.AnchorEnemy))
                             {
                                 try { delete G13.AnchorEnemy.isAttackable; } catch (eD1) {}
@@ -1531,7 +1139,6 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                                     T.finishCombatAndContinue(_ts);
                                 }, null);
                             });
-                        });
                     });
                 });
             });

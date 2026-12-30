@@ -251,28 +251,38 @@ S.canMarkWithoutLowHP <- function( _actor )
     return maxHp > 0 && maxHp * this.markThreshold() < 100;
 };
 
+S.chainClass <- function(a)
+{
+    if (a==null || ::MSU.isNull(a) || !a.isAlive() || a.isDying() || !a.isPlacedOnMap()) return null;
+    local chief=this.chief(), flags=a.getFlags(), route=this.oath();
+    if (chief==null || a.isAlliedWith(chief) || a.isPlayerControlled() || this.Mounts.isArenaMode()) return null;
+    if ("FH" in this && "inContest" in this.FH && this.FH.inContest()) return null;
+    foreach(k in ["FH_PatrolBoss","FH_NoSoul","FH_NoCredit","FH_DuelMirror","FH_Defector","FH_Summoned","FH_StoryCopy",
+        "PaleTemporary","PaleSoulConsumed","PaleRaised","PaleSummoned","PaleFormationSummon","PaleAggressiveSummon","bgp_necro_minion"])
+        if (flags.has(k) && flags.get(k)!=false) return null;
+    if (route==this.Oath.Champion) return this.soulSpeciesOfActor(a)>0 ? "champion" : null;
+    if (route!=this.Oath.Scourge || !flags.has("undead") || ::AC.Claims.protectedTarget(a) || flags.has("PaleNoResurrection")) return null;
+    return this.soulClassOfScript(::IO.scriptFilenameByHash(a.ClassNameHash));
+};
+
 S.canMarkEnemy <- function( _actor )
 {
-    if (_actor != null && !::MSU.isNull(_actor) && _actor.getFlags().has("FH_PatrolBoss")) return false;
-    if (_actor == null || !_actor.isAlive() || _actor.isDying())
-        return false;
-    if (this.soulSpeciesOfActor(_actor) == 0)
-        return false;
-    return this.canMarkWithoutLowHP(_actor)
-        || _actor.getHitpoints() * 100 <= _actor.getHitpointsMax() * this.markThreshold();
+    return this.chainClass(_actor)!=null && (this.canMarkWithoutLowHP(_actor)
+        || _actor.getHitpoints()*100 <= _actor.getHitpointsMax()*this.markThreshold());
 };
 
 S.canMarkSoul <- function()
 {
-    return this.Battle != null && this.Battle.Mark == null && this.get("PendingSoul") == 0
-        && this.countItems("misc.pale_chain") > 0 && this.isDeployed(this.mainPet());
+    if (this.Battle==null || this.Battle.Mark!=null || this.Battle.SoulUsed || this.Mounts.isArenaMode()) return false;
+    return this.oath()==this.Oath.Scourge || (this.oath()==this.Oath.Champion && this.mainPet()!=null && this.get("PendingSoul")==0);
 };
 
 S.markSoul <- function( _target )
 {
-    if (!this.canMarkSoul() || !this.canMarkEnemy(_target))
-        return false;
-    local kind = this.soulSpeciesOfActor(_target);
+    if (!this.canMarkSoul() || !this.canMarkEnemy(_target)) return false;
+    local scourge=this.oath()==this.Oath.Scourge;
+    local kind=scourge?0:this.soulSpeciesOfActor(_target);
+    local recruit=scourge?this.snapshotSoulbound(_target,this.chainClass(_target)):null;
     local weapon = _target.getItems().getItemAtSlot(::Const.ItemSlot.Mainhand);
     local named = null;
     local restricted=false;
@@ -294,9 +304,12 @@ S.markSoul <- function( _target )
     }
     this.Battle.Mark = {
         Target = _target.getID(), Name = _target.getName(), Species = kind,
-        PetID = this.petID(this.mainPet()), Named = named,
+        PetID = scourge ? 0 : this.petID(this.mainPet()), Named = scourge ? null : named,
+        Recruit = recruit, Captured = false,
         Champion = _target.getSkills().hasSkill("racial.champion") || _target.getFlags().get("PaleLegendaryChampion") == true
     };
+    this.Battle.SoulUsed = true;
+    _target.getFlags().set("FH_SoulMark",true);
     _target.getSkills().add(::new("scripts/skills/effects/pale_bound_soul_effect"));
     ::Tactical.EventLog.log(::Const.UI.getColorizedEntityName(_target) + "已被黄铜缚魂锁链牢牢锚定。");
     return true;
@@ -305,6 +318,7 @@ S.markSoul <- function( _target )
 S.saveSoul <- function( _mark )
 {
     this.set("PendingSoul", _mark.PetID);
+    this.set("SoulNotice",1);
     this.set("SoulName", _mark.Name);
     this.set("SoulSpecies", _mark.Species);
     this.set("SoulChampion", _mark.Champion ? 1 : 0);

@@ -42,7 +42,7 @@ Q.eligible <- function(actor, target, method)
     if (actor == null || target == null || ::MSU.isNull(target) || ::MSU.isNull(actor) || A.protectedTarget(target)) return false;
     if (!actor.isAlive() || actor.isDying() || !target.isAlive() || target.isDying() || !target.isPlacedOnMap() ||
         target.getHitpoints() <= 0 || !A.canStart(target.getID())) return false;
-    if (method == "tame" && ::BGP.NecroPet.requiresBind(target)) return false;
+    if (target.getFlags().get("FH_SoulMark")==true || method == "tame" && ::BGP.NecroPet.requiresBind(target)) return false;
     local S = this.pale();
     if (S != null && "Mounts" in S)
     {

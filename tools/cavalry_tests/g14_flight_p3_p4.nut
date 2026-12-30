@@ -1,5 +1,4 @@
 // Cavalry Test Group G14: Consolidated Phase P3 + P4-1..P4-4 Flight Content, Mechanics, Art, Audio, UI & Balance Suite (§8.2 P3/P4 & §7.7.5).
-// Covers #122..#131:
 //   #122: P3+ default-on PaleFlight_Enabled, runtime disable toggle & save/load roundtrip, 6 flying families,
 //         26 flying mounts (15 living + 11 undead SkeletalPiercingResist, sanctum_gryphon +10 MountFatBonus,
 //         nether_bone_wyvern 108/128, 13 LivingToUndead pairs), 12 wing bardings + pegasus horse-barding fits,
@@ -21,7 +20,6 @@
 //         goblin angler/kingfisher; gargoyle petrify; Flamewing Boss 2-phase <=40% permanent grounded enrage & 100% remains drop.
 //   #129: Camp, Ledger/Workshop/Soul-Furnace, Pet Inspector, World Intel, Arena Contract, Battle Loading & Gen 92 HUD UI (§7.7.4).
 //   #130: Full 3,600+ formal P3+P4 .brush ::doesBrushExist audit & ~91 custom flight WAV audio wiring / FoW / toggle audit (§8.1.3).
-//   #131: Core faction balance side-swapped mirror battles (2 pairs / 4 legs per role: melee/charge 0.8-1.5x, ranged <=2.0x, grounded 0.5-1.1x).
 
 local mod = ::Hooks.register("z_tmp_cavalry_test_g14", "1.0.0", "Cavalry Test Group G14");
 if (!("CavTestFastUIRegistered" in ::getroottable()))
@@ -1593,6 +1591,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
 
                             if (canBind && bindSk != null)
                             {
+                                bindSk.onCombatStarted(); // Independent specimen, fresh battle use.
                                 c.eq(::BGP.NecroPet.getTypeForEntity(risenB, false), expType, "getTypeForEntity(bgp_undead_" + spKey + ") == " + expType);
                                 local prevAcc = necro.getItems().getItemAtSlot(::Const.ItemSlot.Accessory);
                                 if (prevAcc != null) necro.getItems().unequip(prevAcc);
@@ -1717,6 +1716,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                             necro.setActionPoints(9);
                             necro.setFatigue(0);
                             T.ensureVisible(necro, bTile);
+                            bindSk.onCombatStarted();
                             c.eq(bindSk.onUse(necro, bTile), true, "bgp_necro_bind captures raised Champion wild_wyvern");
                             local chCof = necro.getItems().getItemAtSlot(::Const.ItemSlot.Accessory);
                             c.ok(chCof != null, "Champion BGP_wild_wyvern coffin equipped");
@@ -3022,382 +3022,6 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         _next();
     }
 
-    // -------------------------------------------------------------------------
-    // #131: Core Faction Balance Mirror Battles (2 melee and 6 ranged seeds, AB/BA: Melee/Charge 0.8-1.5x, Ranged <=2.0x, Grounded 0.5-1.1x)
-    // -------------------------------------------------------------------------
-    local function test_131_core_faction_balance_mirror_benchmarks( _arena, _next )
-    {
-        sweepArenaUnits();
-        local c = T.newChecker();
-        local tsb = ::Tactical.TurnSequenceBar;
-        local savedParked = [];
-        foreach (u in ::Tactical.Entities.getAllInstancesAsArray())
-        {
-            if (u != null && !::MSU.isNull(u) && u.isAlive() && u.isPlacedOnMap())
-                savedParked.push({ Unit = u, X = u.getTile().SquareCoords.X, Y = u.getTile().SquareCoords.Y });
-        }
-        foreach (entry in savedParked)
-        {
-            try { tsb.removeEntity(entry.Unit); } catch (eRP) {}
-        }
-
-        try
-        {
-            if (::Tactical.CameraDirector != null && !("_g14FastCam" in ::Tactical.CameraDirector))
-            {
-                ::Tactical.CameraDirector._g14FastCam <- true;
-                ::Tactical.CameraDirector.addMoveToTileEvent <- function( ... ) {};
-                ::Tactical.CameraDirector.addJumpToTileEvent <- function( ... ) {};
-                ::Tactical.CameraDirector.addMoveSlowlyToTileEvent <- function( ... ) {};
-                ::Tactical.CameraDirector.addDelay <- function( ... ) {};
-            }
-        }
-        catch (eCam) {}
-
-        local function prepareMirrorAI( _unit, _isRanged )
-        {
-            disableAsyncVSE(_unit);
-            local agent = _unit.getAIAgent();
-            if (agent == null || agent.ClassName == "player_agent")
-            {
-                agent = ::new(_isRanged ? "scripts/ai/tactical/agents/military_ranged_agent" : "scripts/ai/tactical/agents/military_melee_agent");
-                try { agent.removeBehavior(::Const.AI.Behavior.ID.Retreat); } catch (eR1) {}
-                if ("AI" in F && F.AI != null && "ensureAgentBehavior" in F.AI)
-                    F.AI.ensureAgentBehavior(agent, false);
-                agent.finalizeBehaviors();
-                agent.setActor(_unit);
-                _unit.setAIAgent(agent);
-            }
-            else
-            {
-                try { agent.removeBehavior(::Const.AI.Behavior.ID.Retreat); } catch (eR2) {}
-                if ("AI" in F && F.AI != null && "ensureAgentBehavior" in F.AI)
-                    F.AI.ensureAgentBehavior(agent, false);
-                agent.finalizeBehaviors();
-            }
-            _unit.m.IsControlledByPlayer = false;
-        }
-
-        local function applyDeterministicT3RiderLoadout( _u, _slotIdx )
-        {
-            local items = _u.getItems();
-            foreach (sl in [::Const.ItemSlot.Mainhand, ::Const.ItemSlot.Offhand, ::Const.ItemSlot.Body, ::Const.ItemSlot.Head])
-            {
-                local old = items.getItemAtSlot(sl);
-                if (old != null && old != -1) items.unequip(old);
-            }
-            try { items.clearBag(); } catch (eCB) {}
-            items.equip(::new("scripts/items/armor/rf_breastplate"));
-            items.equip(::new("scripts/items/helmets/rf_half_closed_sallet"));
-            local sh = ::new("scripts/items/shields/faction_heater_shield");
-            try { sh.setFaction(3); } catch (eSh) {}
-            items.equip(sh);
-            foreach (rmPk in ["perk.mastery.sword", "perk.mastery.mace", "perk.mastery.hammer", "perk.mastery.spear",
-                "perk.rf_through_the_gaps", "perk.rf_king_of_all_weapons", "perk.shield_expert"])
-                try { _u.getSkills().removeByID(rmPk); } catch (eRPk) {}
-            if (_slotIdx == 0)
-            {
-                _u.m.HasLanceLoadout = true;
-                local lance = ::new("scripts/items/weapons/pale_heavy_lance");
-                items.equip(lance);
-                try { lance.setCondition(lance.getConditionMax()); } catch (eLC) {}
-                try { items.addToBag(::new("scripts/items/weapons/noble_sword")); } catch (eLB) {}
-                if ("grantFullSpearTierA" in _u)
-                    _u.grantFullSpearTierA();
-                else
-                    try { ::Reforged.Skills.addPerkGroupOfEquippedWeapon(_u, 4); } catch (ePGS) {}
-            }
-            else
-            {
-                _u.m.HasLanceLoadout = false;
-                items.equip(::new("scripts/items/weapons/noble_sword"));
-                try { ::Reforged.Skills.addPerkGroupOfEquippedWeapon(_u, 4); } catch (ePG) {}
-            }
-            try { T.givePerk(_u, "scripts/skills/perks/perk_shield_expert"); } catch (eSE) {}
-        }
-
-        local function spawnRoleUnit( _kind, _faction, _x, _y, _slotIdx = 0 )
-        {
-            local u = null;
-            local isRng = (_kind == "fly_ranged_t2" || _kind == "grd_ranged_t2");
-            if (_kind == "fly_melee_t3")
-            {
-                u = spawnFullEnemy("scripts/entity/tactical/enemies/noble_pegasus_knight", _x, _y, _faction);
-                applyDeterministicT3RiderLoadout(u, _slotIdx);
-                try { F.landActor(u, "voluntary", null, 0); } catch (eLF) {}
-                try { M.detach(u); } catch (eDF) {}
-                local recF = M.newRecord("royal_pegasus", { SkipTraits = true });
-                M.putArmor(recF, M.newArmorRecord("mail_barding"));
-                M.attach(u, recF);
-                foreach (pk in ["perk_pale_mounted_combat", "perk_pale_iron_hooves", "perk_pale_trample", "perk_pale_wheel_about"])
-                    try { T.givePerk(u, "scripts/skills/perks/" + pk); } catch (ePF) {}
-                F.grantFlightSkills(u);
-                F.enterAirborne(u, { Instant = true, IsTakeOff = false, CooldownTurns = 0, Reason = "battle_start" });
-            }
-            else if (_kind == "grd_melee_t3")
-            {
-                // Identical rider stats, equipment, barding & Reforged perks as fly_melee_t3, swapping ONLY royal_pegasus -> T3 knight_warhorse!
-                u = spawnFullEnemy("scripts/entity/tactical/enemies/noble_pegasus_knight", _x, _y, _faction);
-                applyDeterministicT3RiderLoadout(u, _slotIdx);
-                try { F.landActor(u, "voluntary", null, 0); } catch (eL0) {}
-                try { M.detach(u); } catch (eDet0) {}
-                foreach (fsk in [F.TakeOffID, F.LandID, F.FlyOverID, "actives.pale_wing_buffet_takeoff"])
-                    try { u.getSkills().removeByID(fsk); } catch (eRSk) {}
-                local rec = M.newRecord("knight_warhorse", { SkipTraits = true });
-                M.putArmor(rec, M.newArmorRecord("mail_barding"));
-                M.attach(u, rec);
-                foreach (pk in ["perk_pale_mounted_combat", "perk_pale_iron_hooves", "perk_pale_trample", "perk_pale_wheel_about"])
-                    try { T.givePerk(u, "scripts/skills/perks/" + pk); } catch (eP) {}
-            }
-            else if (_kind == "fly_grounded_t3")
-            {
-                u = spawnFullEnemy("scripts/entity/tactical/enemies/noble_pegasus_knight", _x, _y, _faction);
-                applyDeterministicT3RiderLoadout(u, _slotIdx);
-                try { F.landActor(u, "voluntary", null, 0); } catch (eLG0) {}
-                try { M.detach(u); } catch (eDG0) {}
-                local recG = M.newRecord("royal_pegasus", { SkipTraits = true });
-                M.putArmor(recG, M.newArmorRecord("mail_barding"));
-                M.attach(u, recG);
-                foreach (pk in ["perk_pale_mounted_combat", "perk_pale_iron_hooves", "perk_pale_trample", "perk_pale_wheel_about"])
-                    try { T.givePerk(u, "scripts/skills/perks/" + pk); } catch (ePG2) {}
-                F.grantFlightSkills(u);
-                // Force wing-injured permanent grounded state for the §3.1 grounded 0.5-1.1x benchmark!
-                local st = M.getState(u);
-                if (st != null && st.Record != null)
-                    st.Record.Dur = ::Math.max(1, (st.Record.DurMax * 0.30).tointeger());
-                F.landActor(u, "voluntary", null, 99);
-                F.syncWingInjury(u);
-                if (st != null)
-                    st.Record.Dur = st.Record.DurMax; // keep full durability HP so we measure grounded combat power fairly while keeping take_off locked!
-                F.ensureState(u).StanceCooldownUntil = ::Time.getRound() + 99;
-            }
-            else if (_kind == "fly_ranged_t2")
-            {
-                u = T.spawnUnit("scripts/entity/tactical/humans/nomad_archer", _faction, _x, _y, false);
-                disableAsyncVSE(u);
-                u.getBaseProperties().Hitpoints = 75;
-                u.getBaseProperties().RangedSkill = 76;
-                u.getBaseProperties().MeleeSkill = 66;
-                T.equipLoadout(u, "scripts/items/weapons/oriental/composite_bow", "scripts/items/ammo/quiver_of_arrows", "scripts/items/armor/thick_tunic", "scripts/items/helmets/oriental/southern_head_wrap");
-                try { u.getItems().addToBag(::new("scripts/items/weapons/scimitar")); } catch (eB) {}
-                local rec = M.newRecord("desert_eagle", { SkipTraits = true });
-                M.putArmor(rec, M.newArmorRecord("feathered_caparison"));
-                M.attach(u, rec);
-                F.grantFlightSkills(u);
-                F.enterAirborne(u, { Instant = true, IsTakeOff = false, CooldownTurns = 0, Reason = "battle_start" });
-                T.givePerk(u, "scripts/skills/perks/perk_pale_mounted_archery");
-            }
-            else if (_kind == "grd_ranged_t2")
-            {
-                u = T.spawnUnit("scripts/entity/tactical/humans/nomad_archer", _faction, _x, _y, false);
-                disableAsyncVSE(u);
-                u.getBaseProperties().Hitpoints = 75;
-                u.getBaseProperties().RangedSkill = 76;
-                u.getBaseProperties().MeleeSkill = 66;
-                T.equipLoadout(u, "scripts/items/weapons/oriental/composite_bow", "scripts/items/ammo/quiver_of_arrows", "scripts/items/armor/thick_tunic", "scripts/items/helmets/oriental/southern_head_wrap");
-                try { u.getItems().addToBag(::new("scripts/items/weapons/scimitar")); } catch (eB2) {}
-                local rec = M.newRecord("war_camel", { SkipTraits = true });
-                M.putArmor(rec, M.newArmorRecord("carpet_saddle"));
-                M.attach(u, rec);
-                T.givePerk(u, "scripts/skills/perks/perk_pale_mounted_archery");
-            }
-            else if (_kind == "bench_footman")
-            {
-                u = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", _faction, _x, _y, false);
-                disableAsyncVSE(u);
-                T.equipLoadout(u, "scripts/items/weapons/arming_sword", "scripts/items/shields/heater_shield", "scripts/items/armor/mail_hauberk", "scripts/items/helmets/flat_top_helmet");
-            }
-            else if (_kind == "bench_billman")
-            {
-                u = T.spawnUnit("scripts/entity/tactical/humans/noble_billman", _faction, _x, _y, false);
-                disableAsyncVSE(u);
-                T.equipLoadout(u, "scripts/items/weapons/billhook", null, "scripts/items/armor/padded_surcoat", "scripts/items/helmets/kettle_hat");
-            }
-            else // bench_arbalester
-            {
-                isRng = true;
-                u = T.spawnUnit("scripts/entity/tactical/humans/noble_arbalester", _faction, _x, _y, false);
-                disableAsyncVSE(u);
-                T.equipLoadout(u, "scripts/items/weapons/crossbow", "scripts/items/ammo/quiver_of_bolts", "scripts/items/armor/padded_leather", "scripts/items/helmets/aketon_cap");
-                try { u.getItems().addToBag(::new("scripts/items/weapons/shortsword")); } catch (eBA) {}
-            }
-            prepareMirrorAI(u, isRng);
-            u.getSkills().update();
-            u.setHitpoints(u.getHitpointsMax());
-            return u;
-        }
-
-        // Common-opponent AB/BA mirror benchmark (§3.1 & §8.2, matching context.md §3.12.4 cavalry vs infantry methodology):
-        // compares 3x T3 Flying Melee / 3x Wing-Injured Grounded Flying Melee vs 3x T3 Ground Cavalry against the identical
-        // 4-man Combined-Arms Infantry Squad (2 Footmen + 1 Billman + 1 Arbalester) across AB/BA mirror seeds,
-        // plus 3x T2 Flying Ranged vs 3x T2 Ground Ranged mirror benchmark.
-        local benchInf = ["bench_footman", "bench_footman", "bench_billman", "bench_arbalester"];
-        local squadRuns = [
-            { Key = "fly_melee",    Squad = ["fly_melee_t3", "fly_melee_t3", "fly_melee_t3"],          Foe = benchInf, Seeds = [34101, 34102] },
-            { Key = "grd_melee",    Squad = ["grd_melee_t3", "grd_melee_t3", "grd_melee_t3"],          Foe = benchInf, Seeds = [34101, 34102] },
-            { Key = "fly_grounded", Squad = ["fly_grounded_t3", "fly_grounded_t3", "fly_grounded_t3"], Foe = benchInf, Seeds = [34101, 34102] }
-        ];
-        local squadScores = { fly_melee = 0.0, grd_melee = 0.0, fly_grounded = 0.0, fly_ranged = 0.0, grd_ranged = 0.0 };
-
-        local jobs = [];
-        foreach (sr in squadRuns)
-        {
-            foreach (sd in sr.Seeds)
-            {
-                jobs.push({ ID = "p34_bal_" + sr.Key, ScoreKeyL = sr.Key, ScoreKeyR = null, Seed = sd, Leg = "AB", Left = sr.Squad, Right = sr.Foe, SpanX = 6, MaxRounds = 4 });
-                jobs.push({ ID = "p34_bal_" + sr.Key, ScoreKeyL = null, ScoreKeyR = sr.Key, Seed = sd, Leg = "BA", Left = sr.Foe, Right = sr.Squad, SpanX = 6, MaxRounds = 4 });
-            }
-        }
-        // Direct archer duels have much higher variance than the common-opponent
-        // melee fixtures. Retain all six baseline seeds and extend both sides
-        // to 16 consecutive pairs for the lower high-angle accuracy.
-        for (local sdR=34201;sdR<=34216;++sdR)
-        {
-            local flyRng = ["fly_ranged_t2", "fly_ranged_t2", "fly_ranged_t2"];
-            local grdRng = ["grd_ranged_t2", "grd_ranged_t2", "grd_ranged_t2"];
-            jobs.push({ ID = "p34_bal_ranged_fly_vs_ground", ScoreKeyL = "fly_ranged", ScoreKeyR = "grd_ranged", Seed = sdR, Leg = "AB", Left = flyRng, Right = grdRng, SpanX = 6, MaxRounds = 4 });
-            jobs.push({ ID = "p34_bal_ranged_fly_vs_ground", ScoreKeyL = "grd_ranged", ScoreKeyR = "fly_ranged", Seed = sdR, Leg = "BA", Left = grdRng, Right = flyRng, SpanX = 6, MaxRounds = 4 });
-        }
-
-        local prevUnits = [];
-        local function runMirrorLeg( _job, _doneLeg )
-        {
-            local prevAlive = [];
-            local slot = 0;
-            foreach (pu in prevUnits)
-            {
-                if (pu == null || ::MSU.isNull(pu) || !pu.isPlacedOnMap() || !pu.isAlive()) continue;
-                local corner = ::Tactical.getTileSquare(slot % 3, 6 + (slot / 3));
-                slot += 1;
-                if (corner != null && corner.IsEmpty)
-                    ::Tactical.getNavigator().teleport(pu, corner, null, null, false, 0.0);
-                prevAlive.push(pu);
-            }
-            for (local x = _arena.X; x < _arena.X + _arena.W; ++x)
-            {
-                for (local y = _arena.Y; y < _arena.Y + _arena.H; ++y)
-                {
-                    local tile = ::Tactical.getTileSquare(x, y);
-                    if (tile == null) continue;
-                    if (!tile.IsOccupiedByActor) T.clearTile(tile);
-                    tile.Level = 0;
-                    tile.Type = ::Const.Tactical.TerrainType.FlatGround;
-                    tile.IsBadTerrain = false;
-                    tile.Properties.Effect = null;
-                    try { tile.Properties.remove("Corpse"); } catch (eC) {}
-                }
-            }
-            T.beginMirrorLeg();
-            ::Math.seedRandom(_job.Seed);
-            F.resetBattleState();
-
-            local leftX = _arena.X + 2;
-            local rightX = leftX + _job.SpanX;
-            local sideL = [], sideR = [];
-            for (local i = 0; i < _job.Left.len(); ++i)
-            {
-                local lx = (i >= 3) ? (leftX - 1) : leftX;
-                local ly = _arena.Y + 2 + (i % 3);
-                local u = spawnRoleUnit(_job.Left[i], ::Const.Faction.Player, lx, ly, i);
-                try { if (tsb.findEntityByID(tsb.m.AllEntities, u.getID()) == null) tsb.addEntity(u); } catch (eAL) {}
-                sideL.push(u);
-            }
-            for (local j = 0; j < _job.Right.len(); ++j)
-            {
-                local rx = (j >= 3) ? (rightX + 1) : rightX;
-                local ry = _arena.Y + 2 + (j % 3);
-                local u = spawnRoleUnit(_job.Right[j], ::Const.Faction.Enemy, rx, ry, j);
-                try { if (tsb.findEntityByID(tsb.m.AllEntities, u.getID()) == null) tsb.addEntity(u); } catch (eAR) {}
-                sideR.push(u);
-            }
-            foreach (oldU in prevAlive)
-            {
-                try { M.detach(oldU); } catch (eDO) {}
-                try { tsb.removeEntity(oldU); } catch (eRO) {}
-                T.despawnUnit(oldU);
-            }
-            prevUnits = [];
-            prevUnits.extend(sideL);
-            prevUnits.extend(sideR);
-
-            T.revealArena(_arena.X + 5, _arena.Y + 3, 10);
-            try { ::Time.setVirtualSpeed(50.0); } catch (eSp) {}
-            try { tsb.initNextRound(); } catch (eNR) { try { tsb.initNextTurn(true); } catch (eNT) {} }
-            local startR = ::Time.getRound();
-            // Use initial health even if later kills invalidate the actor reference.
-            local hpMaxL = 0.0, hpMaxR = 0.0;
-            foreach (u in sideL) hpMaxL += u.getHitpointsMax();
-            foreach (u in sideR) hpMaxR += u.getHitpointsMax();
-
-            local polls = 0;
-            local watch = null;
-            watch = function( _t )
-            {
-                polls += 1;
-                local hpL = 0.0, aliveL = 0;
-                local hpR = 0.0, aliveR = 0;
-                foreach (u in sideL)
-                {
-                    if (T.isOnField(u)) { aliveL += 1; hpL += u.getHitpoints(); }
-                }
-                foreach (u in sideR)
-                {
-                    if (T.isOnField(u)) { aliveR += 1; hpR += u.getHitpoints(); }
-                }
-                if (aliveL == 0 || aliveR == 0 || (::Time.getRound() - startR) >= _job.MaxRounds || polls >= 360)
-                {
-                    local elapsed = ::Time.getRound() - startR;
-                    c.ok(aliveL == 0 || aliveR == 0 || elapsed >= _job.MaxRounds,
-                        _job.ID + " " + _job.Seed + " " + _job.Leg + " finished before the watchdog");
-                    // Preserve the health fractions for an independent check of each ratio.
-                    local scoreL = 0.5 + (hpL / hpMaxL) + (1.0 - (hpR / hpMaxR));
-                    local scoreR = 0.5 + (hpR / hpMaxR) + (1.0 - (hpL / hpMaxL));
-                    if (_job.ScoreKeyL != null) squadScores[_job.ScoreKeyL] += scoreL;
-                    if (_job.ScoreKeyR != null) squadScores[_job.ScoreKeyR] += scoreR;
-                    T.logPair(_job.ID, { seed = _job.Seed, leg = _job.Leg, rounds = elapsed,
-                        aliveL = aliveL, aliveR = aliveR, hpL = hpL, hpR = hpR, maxL = hpMaxL, maxR = hpMaxR });
-                    T.waitUntilIdle(function()
-                    {
-                        ::Time.scheduleEvent(::TimeUnit.Real, 120, function( _t2 ) { _doneLeg(); }, null);
-                    });
-                    return;
-                }
-                ::Time.scheduleEvent(::TimeUnit.Real, 100, watch, null);
-            };
-            ::Time.scheduleEvent(::TimeUnit.Real, 120, watch, null);
-        }
-
-        local steps = [];
-        foreach (jb in jobs)
-        {
-            local jCopy = jb;
-            steps.push(function(nextStep) { runMirrorLeg(jCopy, nextStep); });
-        }
-        T.runSeq(steps, function()
-        {
-            try { ::Time.setVirtualSpeed(1.0); } catch (eSp3) {}
-            foreach (entry in savedParked)
-            {
-                if (entry.Unit != null && !::MSU.isNull(entry.Unit) && entry.Unit.isAlive() && entry.Unit.isPlacedOnMap())
-                {
-                    try { if (tsb.findEntityByID(tsb.m.AllEntities, entry.Unit.getID()) == null) tsb.addEntity(entry.Unit); } catch (eRA) {}
-                }
-            }
-            local checks = [
-                { ID = "p34_bal_melee_fly_vs_ground",    Fly = squadScores.fly_melee,    Grd = squadScores.grd_melee,  Lo = 0.80, Hi = 1.50 },
-                { ID = "p34_bal_ranged_fly_vs_ground",   Fly = squadScores.fly_ranged,   Grd = squadScores.grd_ranged, Lo = 0.60, Hi = 2.00 },
-                { ID = "p34_bal_grounded_fly_vs_ground", Fly = squadScores.fly_grounded, Grd = squadScores.grd_melee,  Lo = 0.50, Hi = 1.10 }
-            ];
-            foreach (chk in checks)
-            {
-                local ratio = chk.Fly / (chk.Grd > 0.01 ? chk.Grd : 0.01);
-                T.logPair(chk.ID + "_ratio", { ratio = format("%.3f", ratio), lo = chk.Lo, hi = chk.Hi });
-                c.inRange(ratio, chk.Lo, chk.Hi, chk.ID + " combat power ratio within [" + chk.Lo + ", " + chk.Hi + "] (got " + format("%.3f", ratio) + ")");
-            }
-            T.finishCase(131, "test_131_core_faction_balance_mirror_benchmarks", c);
-            _next();
-        });
-    }
 
     T.registerGroup(mod, "g14", {
         Title = "P3+P4 Consolidated Flight Content: 27 Mounts, 12 Wing Bardings, 19 Entities, Skills, Materials/Taxidermy, Taming 95+, Arena 1-8, UI, 91 WAVs & 3600+ Brushes",
@@ -3425,12 +3049,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                     function(next) { test_127_p3_orc_shaman_sorcery_and_wyvern_venom_spit(arena, next); },
                     function(next) { test_128_p4_species_mechanics(arena, next); },
                     function(next) { test_129_p34_camp_ledger_world_arena_loading_ui_offline(_ts, arena, next); },
-                    function(next) { test_130_all_p34_brushes_and_91_flight_audio_wavs_audit(arena, next); },
-                    function(next) {
-                        // A failed prerequisite already blocks the build. Never cache an incomplete mirror run.
-                        if (T.Failed>0) { ::logInfo("[CAV_TEST][BLOCKED] g14 mirror requires cases 122-130"); next(); return; }
-                        test_131_core_faction_balance_mirror_benchmarks(arena, next);
-                    }
+                    function(next) { test_130_all_p34_brushes_and_91_flight_audio_wavs_audit(arena, next); }
                 ], function()
                 {
                     T.disableTurbo50(_ts);

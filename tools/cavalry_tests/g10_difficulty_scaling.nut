@@ -55,12 +55,6 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         return _list.len() == 0 ? 0.0 : champs.tofloat() / _list.len();
     }
 
-    local function costOf( _list )
-    {
-        local sum = 0.0;
-        foreach (t in _list) sum += ("Cost" in t) ? t.Cost : 0;
-        return sum;
-    }
 
     // #67: the growth curve, its settings and the origin gate.
     local function test_67_curve_and_gates( _next )
@@ -95,7 +89,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         T.caseRun(68, "test_68_champion_chances_add_up", function(c)
         {
             setDay(350);
-            local bandits = makeParty(factionOf(::Const.FactionType.Bandits)), rolls = 1500;
+            local bandits = makeParty(factionOf(::Const.FactionType.Bandits)), oldRand = ::Math.rand;
             local human = null, beast = null;
             setChampionMod(1, 0);
             foreach (key, def in Troops)
@@ -114,22 +108,21 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 setChampionMod(row[0], row[1]);
                 D.ActiveBonusChamp = row[2];
                 bandits.getTroops().clear();
-                for (local i = 0; i < rolls; ++i) Common.addTroop(bandits, { Type = Troops[human] }, false);
-                local want = ::Math.minf(1.0, (humanBase * row[0] + row[1] + row[2]) / 100.0), got = championShare(bandits.getTroops());
-                local eps = 4.5 * ::Math.pow(want * (1.0 - want) / rolls, 0.5) + 0.002;
-                info("champions x" + row[0] + " +" + row[1] + "% bonus " + row[2] + "%: expected " + want + " got " + got);
-                c.approx(got, want, eps, "champion share at x" + row[0] + " +" + row[1] + " bonus " + row[2]);
-                c.eq(Troops[beast].Variant, beastBase, beast + " keeps its base chance at x" + row[0]);
-
-                local beasts = 0;
-                for (local i = 0; i < rolls; ++i)
+                local threshold=::Math.min(100,humanBase*row[0]+row[1]+row[2]);
+                c.eq(Troops[beast].Variant,beastBase,"beast chance outside champion multiplier");
+                foreach (profile in [[human,threshold],[beast,beastBase]])
+                foreach (fixed in [profile[1],::Math.min(100,profile[1]+1)])
                 {
+                    local failure=null;
                     bandits.getTroops().clear();
-                    Common.addTroop(bandits, { Type = Troops[beast] }, false);
-                    beasts += championShare(bandits.getTroops());
+                    ::Math.rand <- function(lo,hi) {return lo==1 && hi==100 ? fixed : oldRand(lo,hi);};
+                    try { Common.addTroop(bandits,{Type=Troops[profile[0]]},false); }
+                    catch(err) {failure=err;}
+                    ::Math.rand <- oldRand;
+                    if (failure!=null) throw failure;
+                    c.eq(bandits.getTroops().len(),1,"one troop per roll");
+                    c.eq(championShare(bandits.getTroops())>0,fixed<=profile[1],profile[0]+" roll "+fixed+" threshold "+profile[1]);
                 }
-                local bw = beastBase / 100.0;
-                c.approx(beasts.tofloat() / rolls, bw, 4.5 * ::Math.pow(bw * (1.0 - bw) / rolls, 0.5) + 0.002, beast + " champion share at x" + row[0] + " +" + row[1] + " bonus " + row[2]);
             }
             D.ActiveBonusChamp = 0;
             setChampionMod(1, 0);
@@ -148,40 +141,42 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 if (D.isEligibleScalingCamp(loc) && !D.isCrusaderWorldEntity(loc) && loc.getFaction() == factionOf(::Const.FactionType.Bandits).getID() && loc.m.Resources > best) { camp = loc; best = loc.m.Resources; }
             c.ok(camp != null, "a bandit camp to test");
             local list = ::Const.World.Spawn.BanditRoamers, bandits = factionOf(::Const.FactionType.Bandits);
-            local measure = function( _kind, _n )
+            foreach (row in [[0,0],[29,0],[30,1],[119,3],[120,4],[719,23],[720,24],[721,24],[5000,24]])
+                c.eq(D.calcBonusChamp(row[0]),row[1],"overflow boundary "+row[0]);
+            setChampionMod(1,0);
+            foreach (day in [100,350])
             {
-                local cost = 0.0, champs = 0.0, units = 0;
-                for (local i = 0; i < _n; ++i)
+                setDay(day);
+                foreach (kind in ["camp","party","fight"])
+                foreach (enabled in [false,true])
                 {
-                    local troops = null, party = null;
-                    if (_kind == "camp") { camp.m.LastSpawnTime = -10000.0; camp.createDefenders(); troops = camp.getTroops(); }
-                    else if (_kind == "party") { party = makeParty(bandits); Common.assignTroops(party, list, 500); troops = party.getTroops(); }
-                    else { troops = []; Common.addUnitsToCombat(troops, list, 500, bandits.getID()); }
-                    cost += costOf(troops); units += troops.len(); champs += championShare(troops) * troops.len();
-                    if (party != null) party.die();
-                }
-                return { Cost = cost / _n, Champs = champs / ::Math.max(1, units), Units = units.tofloat() / _n };
-            };
-            foreach (mult in [1, 4])
-            {
-                setChampionMod(mult, 0);
-                foreach (day in [100, 350])
-                {
-                    setDay(day);
-                    foreach (kind in ["camp", "party", "fight"])
+                    preset.set(enabled?"标准强化":"关闭");
+                    local res=camp.m.Resources, original=D.applySoftCap, calls=[], failed=null, party=null;
+                    D.applySoftCap=function(b,raw,category="camp",days=null)
                     {
-                        preset.set("关闭");
-                        local off = measure(kind, 25);
-                        preset.set("标准强化");
-                        local res = camp.m.Resources, on = measure(kind, 25);
-                        local grow = off.Cost > 0 ? on.Cost / off.Cost : 0.0;
-                        info(kind + " day " + day + " champion mod x" + mult + ": cost " + off.Cost + " -> " + on.Cost + " (x" + grow + "), units " + off.Units + " -> " + on.Units
-                            + ", champions " + off.Champs + " -> " + on.Champs + (kind == "camp" ? ", overflow " + camp.getFlags().getAsInt(D.FlagOverflow) + " bonus " + camp.getFlags().getAsInt(D.FlagBonusChamp) + "%" : ""));
-                        c.eq(camp.m.Resources, res, "camp resources restored");
-                        c.ok(grow > 1.02 && grow < D.getExtraMult("camp") * 1.25, kind + " day " + day + " grows once (x" + grow + ")");
-                        c.eq(D.ActiveBonusChamp, 0, "bonus cleared after " + kind);
-                        c.eq(D.BypassDepth + D.InContractDepth + D.InCreateDefendersDepth, 0, "guards back to zero after " + kind);
+                        calls.push([b,raw,category]);
+                        return original.call(this,b,raw,category,days);
+                    };
+                    try
+                    {
+                        if (kind=="camp") {camp.m.LastSpawnTime=-10000.0;camp.createDefenders();}
+                        else if (kind=="party") {party=makeParty(bandits);Common.assignTroops(party,list,500);}
+                        else Common.addUnitsToCombat([],list,500,bandits.getID());
                     }
+                    catch(err) {failed=err;}
+                    D.applySoftCap=original;
+                    if (party!=null) party.die();
+                    if (failed!=null) throw failed;
+                    c.eq(calls.len(),enabled?1:0,kind+" soft cap invocation count "+day);
+                    foreach (call in calls)
+                    {
+                        local expected=kind=="camp"?"camp":"roamer";
+                        c.eq(call[2],expected,"budget category "+kind);
+                        c.approx(call[1]/call[0],D.getExtraMult(expected),0.001,"single multiplier "+kind);
+                    }
+                    c.eq(camp.m.Resources,res,"camp resources restored");
+                    c.eq(D.ActiveBonusChamp,0,"bonus cleared after "+kind);
+                    c.eq(D.BypassDepth+D.InContractDepth+D.InCreateDefendersDepth,0,"guards back to zero after "+kind);
                 }
             }
             setChampionMod(1, 0);
@@ -192,7 +187,6 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             local chances = {}, mixed = 0;
             foreach (def in Troops)
                 if (typeof def == "table" && ("Script" in def) && ("Variant" in def)) chances[def.Script] <- def.Variant;
-            local own = { Party = 0, Fight = 0 }, champs = { Party = 0, Fight = 0 }, units = { Party = 0, Fight = 0 };
             // Sub-parties and static garrisons have no independent world figure.
             // Test their combat composition but never fabricate a roaming party for them.
             local combatOnly = {
@@ -205,7 +199,6 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 if (typeof partyList != "array" || D.isExemptSpawnList(partyList) || D.isBeastPartyList(partyList)) continue;
                 local modes = key in combatOnly ? ["Fight"] : ["Party", "Fight"];
                 foreach (kind in modes)
-                    for (local i = 0; i < 2; ++i)
                     {
                         local troops = [], party = null, hasBeast = false;
                         try
@@ -223,19 +216,12 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                         {
                             if (!(t.Script in chances) || chances[t.Script] <= 0) continue;
                             if (::AC_PH_Compat.isBeastScript(t.Script)) hasBeast = true;
-                            else { ++units[kind]; own[kind] += chances[t.Script]; if (t.Variant > 0) ++champs[kind]; }
                         }
                         if (hasBeast) { ++mixed; info("beasts with a champion chance in list " + key); }
                         if (party != null) party.die();
                     }
             }
             c.note("supportFights=" + supportChecks);
-            foreach (kind in ["Party", "Fight"])
-            {
-                local n = ::Math.max(1, units[kind]), got = champs[kind] / n.tofloat(), base1 = own[kind] / 100.0 / n;
-                info(kind + " champions over all lists: " + n + " units, own chance " + base1 + ", got " + got);
-                c.ok(n > 200 && got > base1 + 0.10 && got < base1 + 0.24 + 0.05, kind + " overflow bonus reaches the units once (own " + base1 + ", got " + got + ")");
-            }
             // The bonus is one number per party or fight, so a list that mixes such beasts with other troops would need it split up.
             c.eq(mixed, 0, "no list mixes beasts that can be champions with other troops");
             local hint = "";

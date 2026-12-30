@@ -2,7 +2,7 @@ local S = ::PaleSovereign;
 
 S.beginBattle <- function( _night )
 {
-    this.Battle = { CompanyContact = false, Mark = null, Prey = null, QueuedShots = {}, CorpseShots = 0, Uncollected = 0, Decayed = {}, Night = _night, SiegeFight = false, Death = null, Champions = 0, UndeadDeployed = 0, SoulboundDeployed = -1, AncientCleared = false, Won = false, BloodFeast = false, FollowerOpening = false, BoneRound = -1, Governor = null, DefenseDead = 0, Soulbound = [], SoulUsed = false, HumanKills = 0, UndeadCampLooted = false, CampLooted = false, ClearedCamp = false, ClearedFollowerMarked = false, ClearedLegend = false, FledEnemies = 0, GhostDeployed = false, SkeletonDeployed = false, RaisedHarvest = 0, CrusaderEnemySeen = false };
+    this.Battle = { CompanyContact = false, Mark = null, Prey = null, QueuedShots = {}, CorpseShots = 0, Uncollected = 0, Decayed = {}, Night = _night, SiegeFight = false, Death = null, Champions = 0, UndeadDeployed = 0, SoulboundDeployed = -1, AncientCleared = false, Won = false, BloodFeast = false, FollowerOpening = false, BoneRound = -1, Governor = null, DefenseDead = 0, SoulUsed = false, HumanKills = 0, UndeadCampLooted = false, CampLooted = false, ClearedCamp = false, ClearedFollowerMarked = false, ClearedLegend = false, FledEnemies = 0, GhostDeployed = false, SkeletonDeployed = false, RaisedHarvest = 0, CrusaderEnemySeen = false };
 };
 
 // 净世圣教军的敌人：脚本名或种族技能认得出来，且与战团为敌
@@ -134,15 +134,12 @@ S.recordCorpse <- function( _corpse )
     local mark = this.Battle.Mark;
     if (mark != null && mark.Target == death.ID)
     {
-        if (_corpse.IsHeadAttached && death.Fatality != ::Const.FatalityType.Decapitated
-            && death.Fatality != ::Const.FatalityType.Smashed)
+        _corpse.PaleSoul <- mark.Target;
+        if ("Recruit" in mark && mark.Recruit!=null)
         {
-            _corpse.PaleSoul <- mark.Target;
-            death.SoulCorpseTagged = true;
-        }
-        else
-        {
-            death.HeadDestroyed = true;
+            _corpse.PaleNoResurrection <- true;
+            _corpse.IsResurrectable=false;
+            _corpse.Type="";
         }
     }
     if (!death.Eligible)
@@ -251,8 +248,6 @@ S.onVictory <- function( _loot )
         }
         else
             ++stats[reason];
-        if (mark != null && "PaleSoul" in corpse && corpse.PaleSoul == mark.Target && corpse.IsHeadAttached)
-            soulFound = true;
     }
     this.set("LastVictoryHumanoid", humanoid ? 1 : 0);
     if (!this.castleDefenseLoot(strategic, this.Battle.DefenseDead))
@@ -306,7 +301,7 @@ S.onVictory <- function( _loot )
         if (this.get("BannerTrials") == 0 && this.get("BannerSuccess") >= 2)
             this.set("BannerReward", 1);
     }
-    if (soulFound && mark != null && pet != null && pet.m.PaleID == mark.PetID)
+    if (soulFound && mark != null && this.oath()==this.Oath.Champion && pet != null && pet.m.PaleID == mark.PetID)
         this.saveSoul(mark);
     if (this.hasCrusaderEnemyOnMap())
     {

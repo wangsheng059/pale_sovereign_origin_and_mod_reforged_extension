@@ -1091,7 +1091,7 @@ S.placeShot = function( _tile )
 S.isRaiseSkill <- function( _skill )
 {
     local id = _skill.getID();
-    return id == "actives.pale_summon_zombie" || id == "actives.pale_summon_skeleton" || id == "actives.bgp_necro_raise" || id == "actives.pale_soul_bind";
+    return id == "actives.pale_summon_zombie" || id == "actives.pale_summon_skeleton" || id == "actives.bgp_necro_raise";
 };
 
 S.Mod.hook("scripts/skills/skill", function(q)

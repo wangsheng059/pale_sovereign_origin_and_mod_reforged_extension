@@ -1,4 +1,3 @@
-// 锁魂者：亡灵天灾用缚魂锁链复活亡灵强敌，战后收编进名册；缚魂镣铐
 local S = ::PaleSovereign;
 
 // 五类锁魂者。Scripts 是死者类名（复活后的 bgp_undead_ 类会去掉前缀再比对）
@@ -242,34 +241,6 @@ S.isSoulbound <- function( _bro )
     return _bro != null && _bro.getFlags().has("PaleSoulbound");
 };
 
-// 死亡记录里加上是否冠军，锁魂复生时据此恢复冠军词条
-local makeDeathInfo = ::BGP.Necro.makeDeathInfo;
-::BGP.Necro.makeDeathInfo = function( _actor )
-{
-    local info = makeDeathInfo(_actor);
-    try { info.IsChampion <- _actor.getSkills().hasSkill("racial.champion"); } catch (e) { info.IsChampion <- false; }
-    return info;
-};
-
-// ---------------------------------------------------------------------------
-// 战斗中：锁魂复生
-// ---------------------------------------------------------------------------
-S.bindSoul <- function( _entity, _class, _info )
-{
-    _entity.getFlags().set("PaleSoulbound", _class);
-    if (_info != null && "IsChampion" in _info && _info.IsChampion)
-    {
-        try { _entity.makeMiniboss(); } catch (e) {}
-    }
-    ::BGP.NecroPet.restoreGear(_entity);
-    _entity.getSkills().update();
-    _entity.setHitpoints(_entity.getHitpointsMax());
-    if (this.Battle != null)
-    {
-        this.Battle.SoulUsed = true;
-        this.Battle.Soulbound.push({ Entity = _entity, Class = _class });
-    }
-};
 
 S.hasAttunedSoul <- function()
 {
@@ -311,39 +282,34 @@ S.pickLegacyPerk <- function( _entity )
     return options.len() == 0 ? { Script = "", Name = "" } : options[::Math.rand(0, options.len() - 1)];
 };
 
+// Capture immutable recruitment data while the target still owns its gear and perks.
+S.snapshotSoulbound <- function(entity,cls)
+{
+    local items=[], legacy=this.pickLegacyPerk(entity);
+    foreach (slot in [::Const.ItemSlot.Mainhand,::Const.ItemSlot.Offhand,::Const.ItemSlot.Head,::Const.ItemSlot.Body])
+    {
+        local it=entity.getItems().getItemAtSlot(slot);
+        if (it==null || typeof it=="integer" || ::MSU.isNull(it) || this.FH.isCopy(it)) continue;
+        if (it.isItemType(::Const.Items.ItemType.Named) || it.isItemType(::Const.Items.ItemType.Legendary)) continue;
+        local path=::IO.scriptFilenameByHash(it.ClassNameHash);
+        if (path!=null && path.find("scripts/items/")==0) items.push(path);
+    }
+    return {Class=cls, Name=entity.getName(), Stats=this.rollSoulboundStats(entity.getBaseProperties(),cls),
+        Legacy=legacy.Script, LegacyName=legacy.Name, Items=items};
+};
+
 S.captureSoulbound <- function()
 {
-    if (this.Battle == null || !("Soulbound" in this.Battle))
-        return;
-    local list = this.soulboundPending();
-    local added = 0;
-    foreach (entry in this.Battle.Soulbound)
-    {
-        local entity = entry.Entity;
-        if (entity == null || ::MSU.isNull(entity) || !entity.isAlive() || entity.isDying())
-            continue;
-        local props = entity.getBaseProperties();
-        local stats = this.rollSoulboundStats(props, entry.Class);
-        local items = [];
-        foreach (slot in [::Const.ItemSlot.Mainhand, ::Const.ItemSlot.Offhand, ::Const.ItemSlot.Head, ::Const.ItemSlot.Body])
-        {
-            local item = entity.getItems().getItemAtSlot(slot);
-            if (item == null)
-                continue;
-            try { items.push(::IO.scriptFilenameByHash(item.ClassNameHash)); } catch (e) {}
-        }
-        local legacy = this.pickLegacyPerk(entity);
-        list.push({ Class = entry.Class, Name = entity.getName(), Stats = stats,
-            Legacy = legacy.Script, LegacyName = legacy.Name, Items = items });
-        ++added;
-    }
-    this.Battle.Soulbound = [];
-    if (added > 0)
-    {
-        this.saveSoulboundPending(list);
-        this.set("SBNotice", 1);
-    }
+    if (this.Battle==null || !this.Battle.Won || this.oath()!=this.Oath.Scourge) return;
+    local mark=this.Battle.Mark;
+    if (mark==null || !("Recruit" in mark) || mark.Recruit==null || !mark.Captured) return;
+    local list=this.soulboundPending();
+    list.push(mark.Recruit);
+    this.saveSoulboundPending(list);
+    mark.Recruit=null;
+    this.set("SBNotice",1);
 };
+
 
 // ---------------------------------------------------------------------------
 // 待收编记录（存在 World.Flags 里，跟随存档）
@@ -416,8 +382,10 @@ S.recruitSoulbound <- function( _index )
     local rec = list[_index];
     if (!(rec.Class in this.SoulboundClasses))
         return "这份记录已损坏。";
+    if (this.countItems("misc.pale_chain")<1) return "还缺 1 根缚魂锁链，亡魂仍在等待收编。";
     local def = this.SoulboundClasses[rec.Class];
     local bro = this.spawnBrother("pale_sb_" + rec.Class + "_background", null, -1, false, null, true);
+    if (bro==null || ::MSU.isNull(bro)) return "收编失败，未消耗锁链。";
     local flags = bro.getFlags();
     flags.set("PalePermanentUndead", true);
     flags.set("undead", true);
@@ -487,12 +455,18 @@ S.recruitSoulbound <- function( _index )
         this.markFollowerHPApplied(bro);
     this.applyUndeadLook(bro);
     ::World.Assets.updateFormation(true);
+    if (!this.removeMaterial("chain"))
+    {
+        ::World.getPlayerRoster().remove(bro);
+        ::World.Assets.updateFormation(true);
+        return "缺少缚魂锁链，未完成收编。";
+    }
     list.remove(_index);
     this.saveSoulboundPending(list);
     local traitNames = "";
     foreach (i, tr in addedTraits)
         traitNames += (i == 0 ? "" : "、") + tr.getName();
-    return "锁链在 " + rec.Name + " 的脊骨上收紧最后一圈。它跪下，又站起，成了战团的一员。\n\n（加入战团：" + def.Name
+    return "锁链在 " + rec.Name + " 的脊骨上收紧最后一圈。它跪下，又站起，成了战团的一员。\n\n（消耗 1 根缚魂锁链，加入战团：" + def.Name
         + (rec.LegacyName != "" ? "，保留生前特技【" + rec.LegacyName + "】" : "")
         + (traitNames != "" ? "，获得特质【" + traitNames + "】" : "") + "）";
 };
@@ -657,7 +631,7 @@ S.repairSoulboundRoster <- function()
 S.soulboundPanel <- function( _screen )
 {
     local list = this.soulboundPending(), size = ::World.getPlayerRoster().getSize(), cap = ::World.Assets.getBrothersMax(), icons = ["health", "melee_skill", "melee_defense", "ranged_defense", "initiative", "fatigue", "ranged_skill", "bravery"];
-    this.craftPage(_screen, "锁魂者以生前属性的 80% 为基准随机浮动，疲劳值上限至少 95，保留 1 个生前特技。战团编制 " + size + " / " + cap + "。", list.len() == 0 ? "没有等待收编的亡魂。" : "");
+    this.craftPage(_screen, "确认收编每人消耗 1 根缚魂锁链，放走不消耗。锁魂者以生前属性的 80% 为基准随机浮动，疲劳值上限至少 95，保留 1 个生前特技。战团编制 " + size + " / " + cap + "。", list.len() == 0 ? "没有等待收编的亡魂。" : "");
     foreach (i, rec in list)
     {
         local index = i, entry = rec, cls = entry.Class in this.SoulboundClasses ? this.SoulboundClasses[entry.Class] : null, title = "锁魂者" + (cls == null ? "" : " · " + cls.Name), stats = [];
@@ -665,10 +639,10 @@ S.soulboundPanel <- function( _screen )
             if (j < this.SoulboundStatNames.len())
                 stats.push({ icon = "ui/icons/" + icons[j] + ".png", name = this.SoulboundStatNames[j], value = value + "" });
         this.craftRow(_screen, { verb = "收编", name = entry.Name, icon = "ui/backgrounds/pale_sb_" + entry.Class + ".png", sub = title, kind = title, lore = cls == null ? "" : cls.Description, stats = stats,
-            traits = entry.LegacyName != "" ? [{ name = "生前特技", desc = entry.LegacyName, bad = false }] : [], need = [{ text = "名册空位", short = "名册已满", ok = size < cap }] }, @() S.recruitSoulbound(index));
+            traits = entry.LegacyName != "" ? [{ name = "生前特技", desc = entry.LegacyName, bad = false }] : [], cost = [this.craftChain(1)], need = [{ text = "名册空位", short = "名册已满", ok = size < cap }, {text="缚魂锁链",short="缺锁链",ok=this.countItems("misc.pale_chain")>0}] }, @() S.recruitSoulbound(index));
     }
     if (list.len() > 0)
-        this.option(_screen, "放走" + list[0].Name, @() S.dropSoulbound(0));
+        this.option(_screen, "放走" + list[0].Name + "（不扣链）", @() S.dropSoulbound(0));
     this.option(_screen, list.len() > 0 ? "稍后再决定" : "翻阅亡者账簿", @() "@camp");
 };
 
@@ -755,8 +729,8 @@ S.Mod.hook("scripts/skills/skill_container", function(q)
     q.onCombatStarted = @(__original) function()
     {
         local actor = this.getActor();
-        if (S.Battle != null && S.isChief(actor) && S.oath() == S.Oath.Scourge && !this.hasSkill("actives.pale_soul_bind"))
-            this.add(::new(S.SkillDir + "actives/pale_soul_bind"));
+        if (S.Battle!=null && S.isChief(actor) && !this.hasSkill("actives.pale_soul_chain"))
+            this.add(::new(S.SkillDir+"actives/pale_soul_chain"));
         __original();
         if (S.Battle != null && S.isActive() && S.isChief(actor))
             S.lockBattleSoulboundDeployed();

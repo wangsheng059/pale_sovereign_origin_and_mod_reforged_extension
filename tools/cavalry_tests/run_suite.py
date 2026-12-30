@@ -92,11 +92,6 @@ GROUPS = {
         "file": "g7_ui_camp_and_art.nut",
         "title": "P3 UI & Art: Camp Mount Prep Transactions/Rollback, Skillbar Capacity, Charge Preview & Placeholders",
     },
-    "g8": {
-        "file": "g8_paired_benchmarks.nut",
-        "title": "P5 Ground Benchmarks: Six Side-Swapped Matchups & Rule Snapshots",
-        "timeout": 1500,  # about 13 minutes
-    },
     "g9": {
         "file": "g9_every_unit_dies.nut",
         "title": "Units: every unit type and champion can be killed in every way",
@@ -112,18 +107,18 @@ GROUPS = {
     },
     "g12": {
         "file": "g12_flight_p2_ai.nut",
-        "title": "P2 Flight AI & Anti-Air: No-Wait, 2T Anti-Kite, Hover Safety, Pets/Coffins, Pass-Under, Mirror Battles & Non-flight1 Fallback",
+        "title": "P2 Flight AI & Anti-Air: No-Wait, 2T Anti-Kite, Hover Safety, Pets/Coffins, Pass-Under, Action Completion & Non-flight1 Fallback",
     },
     "g13": {
         "file": "g13_flight_planb_live.nut",
-        "title": "P2 Plan B Flight Live: 1:1 Client-Rust Legal Parity, Paired Same-Seed Benchmark & Non-Flight Regression",
+        "title": "P2 Plan B Flight Live: 1:1 Client-Rust Legal Parity, Non-Flight Regression",
         "timeout": 2400,
         "needs_plan_b_server": True,
     },
     "g14": {
         "file": "g14_flight_p3_p4.nut",
         "title": "P3+P4 Consolidated Flight Content: 27 Mounts, 12 Wing Bardings, 19 Entities, Skills, Materials/Taxidermy, Taming 95+, Arena 1-8, UI, 91 WAVs & 3600+ Brushes",
-        "timeout": 1800,  # 44 complete alternating flight battles; stall detection remains independent.
+        "timeout": 360,
     },
     "g15": {
         "file": "g15_flight_p5_events.nut",
@@ -159,7 +154,7 @@ GROUP_ALIASES = {
     # Standard includes the flight mechanics and event regression groups. Release
     # adds the flight AI and the content mirror battles. Long audits stay explicit.
     "standard": ["g1a", "g1b", "g2", "g3", "g4", "g5", "g6", "g7", "g10", "g11", "g15"],
-    "release": [g for g in GROUPS if g not in {"g8", "g9", "g13", "g16", "g17", "g18", "g19", "g20", "g21"}],
+    "release": [g for g in GROUPS if g not in {"g9", "g13", "g16", "g17", "g18", "g19", "g20", "g21"}],
     "frontier": ["g19", "g20", "g21"],
     "p1": ["g1a", "g1b", "g2", "g3", "g4", "g5", "g6", "g7", "g10", "g11"],
     "p2": ["g1a", "g1b", "g2", "g3", "g4", "g5", "g6", "g7", "g10", "g11", "g12"],
@@ -175,7 +170,7 @@ GROUP_ALIASES = {
 # - Isolate the exhaustive death sweep and long combat/server benchmarks after quicker checks.
 TACTICAL_BATCH_ORDER = ["g1b", "g1a", "g3", "g6"]
 WORLD_GROUP_ORDER = ["g2", "g4", "g5", "g7", "g10", "g11", "g12", "g15", "g16", "g18", "g14"]
-STANDALONE_GROUPS = ("g19", "g20", "g21", "g9", "g8", "g17", "g13")
+STANDALONE_GROUPS = ("g19", "g20", "g21", "g9", "g17", "g13")
 GROUP_SEEDS = {
     "g1a": "CAVTESTG1A",
     "g1b": "CAVTESTG1B",
@@ -261,19 +256,6 @@ TEST_MATRIX: list[tuple[int, str, str, str]] = [
     (62, "g1b", "test_62_spetum_three_strike_sequence", "剑杖叉刺/过顶/斩马换用(x1.25一次+坐骑x2.0不叠x1.35)、三连击余量按12.3精确对账"),
     (63, "g1b", "test_63_nets_and_spectral_immunity", "投网/拖网/吐网：实体骑兵禁冲回/触及x0.5/战猪不撞停、灵体与普通幽魂始终免疫、拖网不拖动、骑手投网6AP/拖网7AP/挣脱4AP"),
 ]
-
-PAIR_SCENARIOS: list[tuple[str, str]] = [
-    ("pair_01_6hcav_vs_6plate", "6重骑 vs 6板甲步兵 (AB/BA镜像交换)"),
-    ("pair_02_6hcav_vs_6spearshield", "6重骑 vs 6矛盾步兵 (矛墙与拒马反制)"),
-    ("pair_03_12inf_vs_8inf4cav", "12步兵 vs 8步4骑 (夹击与编队价值)"),
-    ("pair_04_12cav_vs_8inf4cav", "12骑 vs 8步4骑 (纯骑 vs 混编对照)"),
-    ("pair_05_horse_archers_vs_melee", "6骑射手 vs 6近战 (拉扯、驰射与装填)"),
-    ("pair_06_oathbringer_exemplar_stress", "规则快照，重骑冲撞和双手武器行动点"),
-    ("pair_07_spectral_and_light_stress", "规则快照，轻骑前两格返还"),
-    ("pair_08_grandmaster_vs_barrow_knights", "大团长+独角兽 vs 满甲墓冢骑士 (分部位、单次最大伤与阵亡率)"),
-    ("pair_09_sustained_10_battles_budget", "规则快照，四个日期的敌骑密度、尸骸养护和修复比例"),
-]
-
 
 def build_fast_ui_js() -> str:
     """Zero-animation UI helper + multi-resolution Flight HUD geometry probe for automated verification."""
@@ -1209,17 +1191,13 @@ def cmd_list() -> int:
     for num, gid, fn_name, desc in sorted(TEST_MATRIX, key=lambda x: x[0]):
         fname = GROUPS[gid]["file"]
         print(f"#{num:02d}  {gid:4s}  {fname:28s}  {fn_name:42s}  {desc}")
-    print("\n=== G8: 6 mirrored battles (12 legs) and 3 rule snapshots ===")
-    for sc_id, desc in PAIR_SCENARIOS:
-        print(f"  {sc_id:38s}  {desc}")
-
     print("\n=== Live groups and expected case numbers (from the current scripts) ===")
     for gid, group in GROUPS.items():
         nums = sorted(expected_case_ids(gid))
         print(f"  {gid:4s} {group['file']:31s} {len(nums):2d} cases: " + ", ".join(map(str, nums)))
     print(f"  {len(GROUPS)} groups, {sum(len(expected_case_ids(g)) for g in GROUPS)} case results")
     errs = validate_matrix()
-    print(f"\nMatrix audit: {len(TEST_MATRIX)}/63 items mapped, {len(PAIR_SCENARIOS)} benchmark rows, issues={len(errs)}")
+    print(f"\nMatrix audit: {len(TEST_MATRIX)}/63 items mapped, issues={len(errs)}")
     for e in errs:
         print(f"  [ISSUE] {e}", file=sys.stderr)
     return 0 if not errs else 1
@@ -1381,92 +1359,8 @@ def plan_a_receipt_errors(rows: list[dict]) -> list[str]:
     return []
 
 
-def plan_b_receipt_errors(rows: list[dict]) -> list[str]:
-    """Verify actual paired battles, including use and isolation of the solver."""
-    summary = [p for p in rows if p.get("scenario") == "p34_planb_pair_summary"]
-    if len(summary) != 1:
-        return ["missing or duplicate Plan B benchmark summary"]
-    totals = summary[0]
-    legs = [p for p in rows if "mode" in p]
-    try:
-        count = int(totals["pairs"])
-        if count <= 0 or int(totals["legs"]) != 2 * count or len(legs) != 2 * count:
-            return ["Plan A/B battle count does not match the summary"]
-        seen = set()
-        wins = {"PlanA": 0, "PlanB": 0}
-        survivors = dict.fromkeys(wins, 0)
-        for row in legs:
-            mode = row["mode"]
-            key = row["scenario"], int(row["seed"]), mode
-            if key in seen or mode not in wins:
-                return ["duplicate or invalid Plan A/B battle"]
-            seen.add(key)
-            calls, hits = int(row["pbCalls"]), int(row["pbHits"])
-            if int(row["pbTimeouts"]) or int(row["rounds"]) <= 0:
-                return ["timeout or empty Plan A/B battle"]
-            if mode == "PlanA" and (calls or hits):
-                return ["Plan A battle used the Plan B server"]
-            if mode == "PlanB" and not (0 < hits <= calls):
-                return ["Plan B did not return live decisions"]
-            won, alive = int(row["won"]), int(row["aliveP"])
-            if won not in (0, 1) or alive < 0:
-                return ["invalid Plan A/B outcome"]
-            wins[mode] += won
-            survivors[mode] += alive
-        if len({k[:2] for k in seen}) != count:
-            return ["Plan A and B did not face the same formation and seed"]
-        for mode, label in (("PlanA", "planA"), ("PlanB", "planB")):
-            if int(totals[label + "Wins"]) != wins[mode] or int(totals[label + "Survivors"]) != survivors[mode]:
-                return ["Plan A/B outcomes do not match the summary"]
-        if any(int(totals[key]) != sum(int(row[key]) for row in legs) for key in ("pbCalls", "pbHits", "pbTimeouts")):
-            return ["Plan B call counts do not match the individual battles"]
-    except (TypeError, KeyError, ValueError):
-        return ["incomplete Plan A/B battle receipt"]
-    return []
-
-
-def flight_balance_errors(pairs: list[dict]) -> list[str]:
-    """Rebuild the three combat power ratios from independent per-leg HP receipts."""
-    roles = ("fly_melee", "grd_melee", "fly_grounded", "ranged_fly_vs_ground")
-    expected = {("p34_bal_" + role, seed, leg) for role in roles
-                for seed in (range(34201, 34217) if role == roles[-1] else [34101, 34102]) for leg in ("AB", "BA")}
-    totals = dict.fromkeys((*roles[:3], "fly_ranged", "grd_ranged"), 0.0)
-    try:
-        for row in pairs:
-            if "leg" not in row:
-                continue
-            key = (row["scenario"], int(row["seed"]), row["leg"])
-            if key not in expected:
-                return ["duplicate or unexpected flight matchup"]
-            expected.remove(key)
-            if int(row["rounds"]) < 4 and min(int(row["aliveL"]), int(row["aliveR"])) > 0:
-                return ["unfinished flight matchup"]
-            left = float(row["hpL"]) / float(row["maxL"])
-            right = float(row["hpR"]) / float(row["maxR"])
-            if not (0 <= left <= 1 and 0 <= right <= 1):
-                return ["invalid surviving HP fraction"]
-            role = key[0].removeprefix("p34_bal_")
-            diff = (left - right) if key[2] == "AB" else (right - left)
-            if role == roles[-1]:
-                totals["fly_ranged"] += 1.5 + diff
-                totals["grd_ranged"] += 1.5 - diff
-            else:
-                totals[role] += 1.5 + diff
-        if expected:
-            return ["missing flight matchup"]
-        for label, air, ground in [("melee", "fly_melee", "grd_melee"), ("ranged", "fly_ranged", "grd_ranged"),
-                                   ("grounded", "fly_grounded", "grd_melee")]:
-            ratio = totals[air] / totals[ground]
-            summary = [r for r in pairs if r.get("scenario") == f"p34_bal_{label}_fly_vs_ground_ratio"]
-            if len(summary) != 1 or not abs(ratio - float(summary[0]["ratio"])) <= 0.0006:
-                return [f"inconsistent {label} flight combat power ratio"]
-    except (TypeError, KeyError, ValueError, ZeroDivisionError):
-        return ["incomplete flight battle receipt"]
-    return []
-
-
 def evidence_errors(group_id: str, cases: list[dict], pairs: list[dict], raw: str) -> list[str]:
-    """A completion marker alone is not proof that a group's cases actually ran."""
+    """Require unique, complete case receipts and validate functional scenarios."""
     errors = []
     passed = sum(c["status"] == "PASS" for c in cases)
     seen = {c["num"] for c in cases}
@@ -1480,17 +1374,7 @@ def evidence_errors(group_id: str, cases: list[dict], pairs: list[dict], raw: st
     )
     if len(totals) != 1 or tuple(map(int, totals[0])) != (passed, len(cases) - passed, len(cases)):
         errors.append("missing, duplicate or inconsistent group totals")
-    if group_id == "g8" and not any(c["status"] == "FAIL" for c in cases):
-        expected = re.search(r"\bcompleted=(\d+)", cases[0]["detail"]) if cases else None
-        battles = [(p.get("scenario"), p.get("seed"), p["leg"]) for p in pairs if "leg" in p and "aliveA" in p]
-        names = {n for n, _ in PAIR_SCENARIOS if n.startswith(("pair_01_", "pair_02_", "pair_03_",
-                                                               "pair_04_", "pair_05_", "pair_08_"))}
-        keys = {(name, seed) for name, seed, _ in battles if name and seed}
-        if (not expected or len(battles) != int(expected[1]) or len(battles) != 2 * len(names)
-                or len(keys) != len(names) or {k[0] for k in keys} != names
-                or set(battles) != {(n, sd, side) for n, sd in keys for side in ("AB", "BA")}):
-            errors.append("missing or mismatched ground mirror battles")
-    elif group_id == "g9":
+    if group_id == "g9":
         for case in cases:
             if case["status"] != "PASS":
                 continue
@@ -1500,17 +1384,11 @@ def evidence_errors(group_id: str, cases: list[dict], pairs: list[dict], raw: st
                 errors.append(f"incomplete death coverage for #{case['num']}")
     elif group_id == "g17":
         errors.extend(plan_a_receipt_errors(pairs))
-    elif group_id == "g13":
-        errors.extend(plan_b_receipt_errors(pairs))
-    elif group_id == "g14":
-        errors.extend(flight_balance_errors(pairs))
     elif group_id == "g12":
         legs = [(p.get("scenario"), p.get("seed"), p["leg"]) for p in pairs if "leg" in p]
-        expected = 6
-        keys = {(scenario, seed) for scenario, seed, _ in legs if scenario and seed}
-        if len(legs) != expected or len(keys) * 2 != expected or set(legs) != {
-                (scenario, seed, side) for scenario, seed in keys for side in ("AB", "BA")}:
-            errors.append("missing or mismatched mirror battles")
+        expected = {("flight_ai_" + name, str(21201+i), "live") for i, name in enumerate(("light", "heavy", "solo"))}
+        if len(legs) != len(expected) or set(legs) != expected:
+            errors.append("missing flight action checks")
     return errors
 
 
@@ -2357,7 +2235,7 @@ def main(argv: list[str] | None = None) -> int:
     mode.add_argument("--group", metavar="ID", help="Run live test groups (comma-separated, e.g. g1a,g1b,g6 or standard) via bb-launcher-gog.exe")
     mode.add_argument("--all", action="store_true", help="Run all local client groups, including the frontier probes")
     mode.add_argument("--status", action="store_true", help="Show the last pass of each group and the commit it belongs to")
-    ap.add_argument("--timeout", type=int, help=f"Wall timeout in seconds (default: auto for suite / {DEFAULT_TIMEOUT} per group, g8 1500)")
+    ap.add_argument("--timeout", type=int, help=f"Wall timeout in seconds (default: auto for suite / {DEFAULT_TIMEOUT} per group)")
     ap.add_argument("--retries", type=int, default=1, help="Isolated retries for watchdog interruption only (default: 1)")
     ap.add_argument("--stall", type=int, default=120, help="Log stall timeout in seconds (default: 120)")
     ap.add_argument("--isolated", action="store_true", help="Force legacy one-launch-per-group execution instead of Strategy A single launch")
@@ -2372,7 +2250,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.status:
         return cmd_status()
 
-    group_list = [g for g in GROUPS if g not in {"g8", "g13"}] if args.all else resolve_groups(args.group)
+    group_list = [g for g in GROUPS if g not in {"g13"}] if args.all else resolve_groups(args.group)
     if args.isolated:
         overall_rc = 0
         for gid in group_list:

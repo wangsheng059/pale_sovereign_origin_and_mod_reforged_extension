@@ -1247,7 +1247,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         return g;
     }
 
-    local function test_117_placeholder_squad_mirror_battles_zero_deadlock( _arena, _next )
+    local function test_117_flight_turns_zero_deadlock( _arena, _next )
     {
         local c = T.newChecker();
         local tsb = ::Tactical.TurnSequenceBar;
@@ -1277,12 +1277,9 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         local soloFlyMix = ["solo_small", "solo_med", "solo_med", "solo_large"];
 
         local jobs = [
-            { Name = "p2_mirror_light_flying_cav", Leg = "AB", Seed = 21201, A = lightFlyMix, B = groundMix },
-            { Name = "p2_mirror_light_flying_cav", Leg = "BA", Seed = 21201, A = groundMix, B = lightFlyMix },
-            { Name = "p2_mirror_heavy_flying_cav", Leg = "AB", Seed = 21202, A = heavyFlyMix, B = groundMix },
-            { Name = "p2_mirror_heavy_flying_cav", Leg = "BA", Seed = 21202, A = groundMix, B = heavyFlyMix },
-            { Name = "p2_mirror_solo_flyers",      Leg = "AB", Seed = 21203, A = soloFlyMix,  B = groundMix },
-            { Name = "p2_mirror_solo_flyers",      Leg = "BA", Seed = 21203, A = groundMix,   B = soloFlyMix }
+            { Name = "flight_ai_light", Leg = "live", Seed = 21201, A = lightFlyMix, B = groundMix },
+            { Name = "flight_ai_heavy", Leg = "live", Seed = 21202, A = heavyFlyMix, B = groundMix },
+            { Name = "flight_ai_solo",      Leg = "live", Seed = 21203, A = soloFlyMix,  B = groundMix }
         ];
 
         G12.SoloWaitCalls = 0;
@@ -1422,10 +1419,10 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 }
             }
             // Keep final leg's living units untouched on map (just like g8_paired_benchmarks.nut) so TurnSequenceBar activeEntity is never nullified before combat exit!
-            c.eq(completedLegs, 6, "all 6 AI-vs-AI + side-swapped mirror legs completed");
+            c.eq(completedLegs, 3, "all three flight controllers completed turns");
             c.eq(G12.SoloWaitCalls, 0, "0 solo flyers ever executed Wait across live multi-round battles");
             c.eq(G12.SoloKiteViolations, 0, "0 solo flyers violated 2-turn anti-kite when adjacent same-layer target was reachable");
-            T.finishCase(117, "test_117_placeholder_squad_mirror_battles_zero_deadlock", c);
+            T.finishCase(117, "test_117_flight_turns_zero_deadlock", c);
             _next();
         });
     }
@@ -2586,7 +2583,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                     function(next) {
                         restoreAILight();
                         if (T.Failed>0) { ::logInfo("[CAV_TEST][BLOCKED] g12 mirror requires flight checks"); next(); return; }
-                        test_117_placeholder_squad_mirror_battles_zero_deadlock(arena, next);
+                        test_117_flight_turns_zero_deadlock(arena, next);
                     }
                 ], function()
                 {

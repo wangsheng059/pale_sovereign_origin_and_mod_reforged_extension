@@ -1820,7 +1820,6 @@
 	["actives.pale_weaken"] = true,
 	["actives.pale_summon_zombie"] = true,
 	["actives.pale_summon_skeleton"] = true,
-	["actives.pale_soul_bind"] = true,
 	["actives.pale_soul_chain"] = true
 };
 
