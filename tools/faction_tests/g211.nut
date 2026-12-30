@@ -65,6 +65,39 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_reforged", ">mod_pale_sovereign
                 c.eq(count("hex"),3,"existing duplicates stay");
                 c.ok(S.soulboundFull("hex"),"new ones blocked");
             });
+            T.caseRun(2116,"chain_ai_checks_the_live_roster",function(c)
+            {
+                // Exercise the registered score, not a copy of its formula. Only the target
+                // and the battle-only legality checks are controlled in this world probe.
+                local action=::BGP.Autopilot.Actions["actives.pale_soul_chain"];
+                local enabled=true, cls="hex", elite=false, available=true, legal=true;
+                local conf=::Autopilot.conf, canMark=S.canMarkSoul, canTarget=S.canMarkEnemy, classify=S.chainClass;
+                local t={getEntity=@() {getSkills=@() {hasSkill=@(id) elite && id=="racial.champion"}}};
+                local skill=S.chief().getSkills().getSkillByID("actives.pale_soul_chain");
+                local score=@() action.Score(null,skill,t);
+                local error=null;
+                try
+                {
+                    ::Autopilot.conf=function(k){return k=="paleAutoChain"?enabled:conf.call(::Autopilot,k);};
+                    S.canMarkSoul=@() available;
+                    S.canMarkEnemy=@(target) legal;
+                    S.chainClass=@(target) cls;
+                    c.eq(score(),0,"full class");
+                    cls="blood";c.ok(score()>0,"open class");
+                    local normal=score();elite=true;c.ok(score()>normal,"champion priority");
+                    cls="hex";c.eq(score(),0,"full despite champion");
+                    S.set("Ascended",1);c.ok(score()>0,"ascended");
+                    S.set("Ascended",0);S.set("Oath",S.Oath.Champion);c.ok(score()>0,"champion oath");
+                    S.set("Oath",S.Oath.Scourge);cls="blood";
+                    enabled=false;c.eq(score(),0,"disabled");enabled=true;
+                    available=false;c.eq(score(),0,"already marked");available=true;
+                    legal=false;c.eq(score(),0,"invalid target");
+                }
+                catch (e) { error=e; }
+                ::Autopilot.conf=conf;S.canMarkSoul=canMark;S.canMarkEnemy=canTarget;S.chainClass=classify;
+                S.set("Ascended",0);S.set("Oath",S.Oath.Scourge);
+                if (error!=null) throw error;
+            });
             T.caseRun(2113,"chain_tooltip_with_affixes",function(c)
             {
                 local it=::new("scripts/items/misc/pale_chain_item"), all=it.getDescription();

@@ -14,9 +14,9 @@ HERE = Path(__file__).resolve().parent
 
 
 @contextmanager
-def capture_session(frames, timings, errors):
+def capture_session(frames, timings, errors, source=None):
     # Input is limited to the ordered page keys declared by the local g180 probe.
-    contents = (HERE / "g180.nut").read_text(encoding="utf8")
+    contents = (source or HERE / "g180.nut").read_text(encoding="utf8")
     pages = re.findall(r'\["([a-zA-Z0-9_-]+)",', contents.split("local pages=[", 1)[1].split("];", 1)[0])
     if not pages or len(set(pages)) != len(pages):
         raise ValueError("Invalid ordered list of g180 screens")
@@ -99,7 +99,8 @@ def capture_session(frames, timings, errors):
 def run_layout(suite, ui, timeout):
     frames, timings, errors = [], {}, []
     previous = suite.build_fast_ui_js
-    with capture_session(frames, timings, errors) as endpoint:
+    source = suite.TESTS_DIR / suite.GROUPS["g180"]["file"]
+    with capture_session(frames, timings, errors, source) as endpoint:
         script = ui + "\nwindow.cavFrameUrl=" + json.dumps(endpoint) + ";\n" + (HERE / "layout_check.js").read_text(encoding="utf8")
         try:
             suite.build_fast_ui_js = lambda: script

@@ -33,6 +33,11 @@ import zipfile
 from collections import deque
 from datetime import datetime
 
+if __package__:
+    from . import receipt_checks
+else:
+    import receipt_checks
+
 ROOT = pathlib.Path(r"D:\Battle Brothers V1.5.2.3")
 DATA_DIR = ROOT / "data"
 LAUNCHER_EXE = ROOT / "bb-launcher-gog.exe"
@@ -172,7 +177,7 @@ GROUP_ALIASES = {
 TACTICAL_BATCH_ORDER = ["g1b", "g1a", "g3", "g6"]
 WORLD_GROUP_ORDER = ["g2", "g4", "g5", "g7", "g10", "g11", "g12", "g15", "g16", "g18", "g14"]
 DEATH_UNITS: list[str] = []
-STANDALONE_GROUPS = ("g19", "g20", "g20e", "g21", "g9", "g17", "g13")
+STANDALONE_GROUPS = ("g9", "g20", "g20e", "g21", "g17", "g19", "g13")
 GROUP_SEEDS = {
     "g1a": "CAVTESTG1A",
     "g1b": "CAVTESTG1B",
@@ -1323,7 +1328,10 @@ class LiveLogTail:
 def expected_case_ids(group_id: str) -> set[int]:
     """Derive the declared cases from the tested commit, including asynchronous groups."""
     source = (TESTS_DIR / GROUPS[group_id]["file"]).read_text(encoding="utf-8")
-    return {int(n) for n in re.findall(r"^\s*(?:T\.(?:pass|caseRun|finishCase)|runJobs)\(\s*(\d+)\s*,", source, re.M)}
+    ids = {int(n) for n in re.findall(r"^\s*(?:T\.(?:pass|caseRun|finishCase)|runJobs)\(\s*(\d+)\s*,", source, re.M)}
+    if group_id == "g19" and not GROUPS[group_id].get("faction"):
+        ids.update(receipt_checks.MAP_CASES)
+    return ids
 
 
 def plan_a_receipt_errors(rows: list[dict]) -> list[str]:
@@ -1382,7 +1390,13 @@ def evidence_errors(group_id: str, cases: list[dict], pairs: list[dict], raw: st
     )
     if len(totals) != 1 or tuple(map(int, totals[0])) != (passed, len(cases) - passed, len(cases)):
         errors.append("missing, duplicate or inconsistent group totals")
-    if group_id == "g9":
+    if GROUPS[group_id].get("faction"):
+        return errors
+    if group_id == "g19":
+        if seen - expected_case_ids(group_id):
+            errors.append("unexpected world case")
+        errors.extend(receipt_checks.world_errors(pairs))
+    elif group_id == "g9":
         for case in cases:
             if case["status"] != "PASS":
                 continue
@@ -1394,10 +1408,7 @@ def evidence_errors(group_id: str, cases: list[dict], pairs: list[dict], raw: st
     elif group_id == "g17":
         errors.extend(plan_a_receipt_errors(pairs))
     elif group_id == "g12":
-        legs = [(p.get("scenario"), p.get("seed"), p["leg"]) for p in pairs if "leg" in p]
-        expected = {("flight_ai_" + name, str(21201+i), "live") for i, name in enumerate(("light", "heavy", "solo"))}
-        if len(legs) != len(expected) or set(legs) != expected:
-            errors.append("missing flight action checks")
+        errors.extend(receipt_checks.flight_errors(pairs))
     return errors
 
 
@@ -2053,6 +2064,10 @@ def tests_digest(group_id: str) -> str:
     """Everything a group injects; line endings do not count."""
     files = (TESTS_DIR / "common.nut", TESTS_DIR / GROUPS[group_id]["file"], pathlib.Path(__file__))
     parts = {f.name: f.read_text(encoding="utf-8") for f in files}
+    if group_id in {"g12", "g19"}:
+        parts["receipt_checks.py"] = pathlib.Path(receipt_checks.__file__).read_text(encoding="utf-8")
+    for extra in GROUPS[group_id].get("dependencies", ()):
+        parts["support/" + extra.name] = extra.read_text(encoding="utf-8")
     if group_id == "g9":
         parts["unit_scope"] = json.dumps(DEATH_UNITS)
     if GROUPS[group_id].get("needs_plan_b_server"):
@@ -2066,16 +2081,18 @@ def tests_digest(group_id: str) -> str:
 
 def load_results() -> dict:
     try:
-        return json.loads(RESULTS_PATH.read_text(encoding="utf-8"))
+        data = json.loads(RESULTS_PATH.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
     except (OSError, ValueError):
         return {}
 
 
 def save_results(results: dict) -> None:
     RESULTS_PATH.parent.mkdir(parents=True, exist_ok=True)
-    tmp = RESULTS_PATH.with_suffix(".tmp")
-    tmp.write_text(json.dumps(results, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
-    tmp.replace(RESULTS_PATH)
+    with tempfile.TemporaryDirectory(dir=RESULTS_PATH.parent, prefix="cache-write-") as folder:
+        tmp = pathlib.Path(folder) / RESULTS_PATH.name
+        tmp.write_text(json.dumps(results, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+        tmp.replace(RESULTS_PATH)
 
 
 def live_origin(packages: dict[str, str]) -> str:
@@ -2088,25 +2105,90 @@ def live_origin(packages: dict[str, str]) -> str:
     return source["origin"] if source.get("packages") == packages else "unknown"
 
 
+CACHE_LIMIT = 12
+
+
+def verdict_key(group_id, packages, tests):
+    """The exact group, all package hashes and the test including generated scope."""
+    data = json.dumps([group_id, packages, tests], sort_keys=True).encode("utf-8")
+    return hashlib.sha256(data).hexdigest()
+
+
+def current_verdict(group_id, packages, results=None):
+    # The legacy pair cannot prove that a more recent failure wasn't overwritten.
+    entry = (load_results() if results is None else results).get(group_id)
+    history = entry.get("by_candidate") if isinstance(entry, dict) else None
+    if not isinstance(history, dict):
+        return None
+    tests = tests_digest(group_id)
+    row = history.get(verdict_key(group_id, packages, tests))
+    if isinstance(row, dict) and row.get("packages") == digest(packages) and row.get("tests") == tests:
+        return row
+    return None
+
+
 def already_passed(group_id: str, packages: dict[str, str]) -> bool:
-    """The last result of this group is a pass with exactly these packages and these tests."""
-    entry = load_results().get(group_id, {})
-    good, bad = entry.get("last_pass"), entry.get("last_fail")
-    if not good or good["packages"] != digest(packages) or good["tests"] != tests_digest(group_id):
+    row = current_verdict(group_id, packages)
+    if not row or row.get("rc") != 0 or row.get("failures") or type(row.get("checks")) is not int or row["checks"] <= 0:
         return False
-    return not (bad and bad["packages"] == good["packages"] and bad["time"] > good["time"])
+    pairs = row.get("pairs", [])
+    try:
+        if group_id == "g19":
+            return not receipt_checks.world_errors(pairs)
+        if group_id == "g17":
+            return not plan_a_receipt_errors(pairs)
+        if group_id == "g12":
+            return not receipt_checks.flight_errors(pairs)
+        validate = GROUPS[group_id].get("validate")
+        return not validate or not validate(row)
+    except (TypeError, ValueError, AttributeError, KeyError):
+        return False
+
+
+def begin_attempt(group_ids, packages):
+    """Do not trust an earlier success after a failed or interrupted retest."""
+    results = load_results()
+    changed = False
+    for group_id in group_ids:
+        stamp = tests_digest(group_id)
+        GROUPS[group_id]["started_with"] = stamp
+        entry = results.get(group_id)
+        history = entry.get("by_candidate") if isinstance(entry, dict) else None
+        if not isinstance(history, dict) or not history:
+            continue
+        key = verdict_key(group_id, packages, stamp)
+        row = history.get(key)
+        if isinstance(row, dict) and row.get("rc") == 0:
+            del history[key]
+            changed = True
+    if changed:
+        save_results(results)
 
 
 def store_verdict(group_id: str, packages: dict[str, str], origin: str, result: dict, previous: list[dict]) -> None:
-    """Record one final verdict, including any preceding infrastructure interruptions."""
+    """The index owns cache decisions. Keep the latest summaries for existing reporting tools."""
+    tests = tests_digest(group_id)
+    if tests != GROUPS[group_id].pop("started_with", tests):
+        raise ValueError(f"Test inputs changed during {group_id}. The result cannot be reused.")
     record = {
         "time": datetime.now().isoformat(timespec="microseconds"), "origin": origin, "packages": digest(packages),
-        "tests": tests_digest(group_id), "checks": result["checks"], "seconds": result["seconds"],
+        "tests": tests, "checks": result["checks"], "seconds": result["seconds"], "rc": result["rc"],
     }
-    if result.get("pairs"):
-        record["pairs"] = result["pairs"]
+    for field in ("pairs", "failures", "disk", "captures", "batch", "batch_seconds"):
+        if result.get(field):
+            record[field] = result[field]
     results = load_results()
-    entry = results.setdefault(group_id, {})
+    if not isinstance(results.get(group_id), dict):
+        results[group_id] = {}
+    entry = results[group_id]
+    if not isinstance(entry.get("by_candidate"), dict):
+        entry["by_candidate"] = {}
+    history = entry["by_candidate"]
+    key = verdict_key(group_id, packages, record["tests"])
+    history.pop(key, None)
+    history[key] = record
+    while len(history) > CACHE_LIMIT:
+        del history[next(iter(history))]
     if result["rc"] == 0:
         entry["last_pass"] = record
         if previous:
@@ -2114,7 +2196,7 @@ def store_verdict(group_id: str, packages: dict[str, str], origin: str, result: 
             entry["flaky"] = (entry.get("flaky", []) + [{**record, "failures": earlier, "log": previous[0]["log"]}])[-10:]
             print(f"  [FLAKY] {group_id} passed after an interrupted run: {'; '.join(earlier)}")
     else:
-        entry["last_fail"] = {**record, "failures": result["failures"], "log": result["log"]}
+        entry["last_fail"] = {**record, "failures": result.get("failures", []), "log": result.get("log")}
     save_results(results)
 
 
@@ -2137,6 +2219,7 @@ def run_live_group(group_id: str, timeout_sec: int | None = None, stall_sec: int
     """Run a group in isolation and record its result."""
     timeout_sec = timeout_sec or GROUPS[group_id].get("timeout", DEFAULT_TIMEOUT)
     packages = packages or package_hashes()
+    begin_attempt([group_id], packages)
     result = run_live_once(group_id, timeout_sec, stall_sec)
     return finish_group(group_id, result, timeout_sec, stall_sec, retries, packages, origin or live_origin(packages))
 
@@ -2152,6 +2235,7 @@ def run_live_groups(group_ids: list[str], timeout_sec: int | None = None, stall_
     failed: list[str] = []
     if plans:
         groups = [g for p in plans for g in p["groups"]]
+        begin_attempt(groups, packages)
         limit = timeout_sec or max(DEFAULT_TIMEOUT, 120 + sum(GROUPS[g].get("timeout", 180) for g in groups))
         batch = run_suite_once(plans, limit, stall_sec)
         if batch["rc"] not in (0, 1):
@@ -2199,12 +2283,15 @@ def cmd_status() -> int:
     for gid in sorted(GROUPS):
         entry = results.get(gid, {})
         good, bad = entry.get("last_pass"), entry.get("last_fail")
-        note = "current" if already_passed(gid, packages) else "other version" if good else "never passed"
+        current = current_verdict(gid, packages, results)
+        if current:
+            good, bad = (current, None) if current.get("rc") == 0 else (None, current)
+        note = "current" if already_passed(gid, packages) else "recheck" if current else "historical" if good else "never passed"
         line = f"{gid:4s} {note:14s}"
         if good:
             line += f" passed {good['time']} ({good['checks']} checks, {good['seconds']} s) from {good['origin']}"
         if bad and (not good or bad["time"] > good["time"]):
-            line += f" | FAILED {bad['time']} from {bad['origin']}: {'; '.join(bad['failures'])}"
+            line += f" | FAILED {bad['time']} from {bad['origin']}: {'; '.join(bad.get('failures', []))}"
         if entry.get("flaky"):
             line += f" | flaky {len(entry['flaky'])}x, last {entry['flaky'][-1]['time']}"
         print(line)

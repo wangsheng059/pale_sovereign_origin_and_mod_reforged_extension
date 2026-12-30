@@ -1198,7 +1198,8 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             c.eq(hasText(netPullSk.getTooltip(), "无需后方空格"), true, "rf_net_pull tooltip shows anti-cav note with rider on field");
             if (flameSk != null)
             {
-                c.eq(hasText(flameSk.getTooltip(), "150%"), true, "rf_flaming_arrows tooltip shows 150% undead mount fire note");
+                c.eq(hasText(flameSk.getTooltip(), "易燃亡灵坐骑火焰抗性"), true, "rf_flaming_arrows explains undead mount fire resistance");
+                c.eq(hasText(flameSk.getTooltip(), "−50%"), true, "rf_flaming_arrows shows the signed fire resistance penalty");
                 c.eq(hasText(flameSk.getTooltip(), "蛛魔"), true, "rf_flaming_arrows tooltip shows spider +5 durability note");
             }
 

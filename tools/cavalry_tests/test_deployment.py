@@ -150,7 +150,7 @@ class DeploymentTests(unittest.TestCase):
         self.assertIn("g17", self.select("pale_sovereign/mounts_charge.nut"))
         self.assertIn("g17", self.select("mod_ac_ph_compat/pet_skills.nut"))
         self.assertFalse({"g17", "g20e"} & set(self.select("scripts/skills/actives/bgp_necro_bind_skill.nut")))
-        self.assertIn("g21", self.select("mod_maxi_tooltips/resistance_rows.nut"))
+        self.assertEqual(set(self.select("mod_maxi_tooltips/resistance_rows.nut")), {"g7", "g21gear", "fr183"})
 
     def test_campaign_modules_select_real_post_battle_scenarios(self):
         for member in ("scripts/contracts/contracts/drive_away_cultists_contract.nut",
@@ -242,7 +242,7 @@ class DeploymentTests(unittest.TestCase):
                    "dependency.zip": (None, "new")}
         for current in [self.current, dict(self.current, **{"dependency.zip": "old"})]:
             selected, _ = auto_groups(self.data, current, desired, {self.name}, self.release)
-            self.assertEqual(set(selected), set(self.release) | {"g9", "g16", "g17"})
+            self.assertEqual(set(selected), set(self.release) | {"g9", "g16", "g17", "fr184", "fr197", "fr199"})
 
     def test_syntax_preflight_uses_only_new_or_changed_zip_members(self):
         fx, _, unchanged = self.items

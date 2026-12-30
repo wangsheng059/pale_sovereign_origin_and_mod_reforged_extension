@@ -11,6 +11,7 @@ EXPORT = ROOT / "dist" / "committed"          # files of the exported commit
 EXPORT_STATE = ROOT / "dist" / "committed.json"
 GAME = ROOT / "dist" / "candidate_game"       # hard links to the game, plus the packages under test
 TESTS = "tools/cavalry_tests"
+PROBES = "tools/faction_tests"
 GAME_DIRS = ("data", "win32", "cursors", "Video")
 
 
@@ -23,7 +24,8 @@ def git(*args, data=None, env=None):
 
 
 def deployable_paths(manifest):
-    return [MANIFEST.name, *([manifest["local_release"]] if "local_release" in manifest else []), TESTS, *manifest["patches"], *(m["directory"] for m in manifest["modules"])]
+    return [MANIFEST.name, *([manifest["local_release"]] if "local_release" in manifest else []), TESTS, PROBES,
+            *manifest["patches"], *(m["directory"] for m in manifest["modules"])]
 
 
 def uncommitted(paths):

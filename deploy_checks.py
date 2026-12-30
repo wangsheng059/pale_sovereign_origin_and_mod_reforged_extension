@@ -1,5 +1,5 @@
 """Select live tests from the actual ZIP member differences, even across branches."""
-from collections import Counter
+import deploy_routes
 import care_scope
 from functools import cache
 import hashlib
@@ -124,7 +124,8 @@ def check_changed_scripts(delta, desired, compile_nut, *, cache_path=None, sq_ex
     if keys:
         cache_path.parent.mkdir(parents=True, exist_ok=True)
         tmp = cache_path.with_suffix(".tmp")
-        tmp.write_text(json.dumps(sorted(keys)), encoding="utf8")
+        prior = [k for k in old if k not in keys] if not refresh and passed else []
+        tmp.write_text(json.dumps((prior + sorted(keys))[-16384:]), encoding="utf8")
         tmp.replace(cache_path)
     return len(scripts)
 
@@ -268,47 +269,10 @@ def impact(path: str) -> tuple[str, set[str]] | None:
 def auto_groups(data: Path, current: dict, desired: dict, bundles: set[str], release: list[str],
                 *, full: bool = False, delta=None) -> tuple[list[str], str]:
     """Combine known scopes. Unclassified changes must not cancel a specialist check."""
-    layout = current.keys() != desired.keys()
-    changed = {name for name, (_, checksum) in desired.items() if current.get(name) != checksum}
-    if not changed and not layout:
+    if current.keys() == desired.keys() and all(current[n] == row[1] for n, row in desired.items()) and not delta:
         return release.copy(), "no package changes"
-    selected: set[str] = set()
-    counts = Counter()
-    if layout:
-        counts["package list changed"] += 1
-    if changed - bundles:
-        counts["dependency changed"] += 1
-    broad = bool(counts) or full
     if delta is None:
         delta = bundle_deltas(data, current, desired, bundles)
-    for paths, structure_changed in delta.values():
-        non_media_struct = any(not path.lower().endswith((".png", ".jpg", ".jpeg", ".wav", ".ogg")) for path in paths)
-        if structure_changed and non_media_struct:
-            broad = True
-            counts["member list or order"] += 1
-        elif structure_changed:
-            counts["media member list"] += 1
-        for path in sorted(paths):
-            selected.update(specialist_groups(path))
-            rule = impact(path)
-            if rule is None:
-                broad = True
-                counts["shared or unknown"] += 1
-            else:
-                label, groups = rule
-                if label in {"unit scripts", "campaign", "Davkul shared", "Black Pyramid shared", "frontier", "resistance and gear"}:
-                    broad = True
-                counts[label] += 1
-                selected.update(groups)
-    if care_scope.selection(data, desired, delta):
-        selected.add("g16")
-        counts["new companions or care logic"] += 1
-    if changed_units(delta, desired):
-        selected.add("g9")
-    else:
-        selected.discard("g9")
-    if broad or not selected:
-        selected.update(release)
-    groups = [gid for gid in release if gid in selected] + sorted(selected - set(release))
-    reason = ", ".join(f"{name}={n}" for name, n in counts.items()) or "ZIP metadata only"
-    return groups, ("full rebuild, " if full else "") + reason
+    return deploy_routes.choose(data, current, desired, bundles, release, full=full, delta=delta,
+                                legacy=impact, specials=specialist_groups, units=changed_units(delta, desired),
+                                care=care_scope.selection(data, desired, delta))

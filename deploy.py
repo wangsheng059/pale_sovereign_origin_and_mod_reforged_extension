@@ -4,7 +4,7 @@ A modular deployment is built from a commit, never from half-finished files on d
 live test groups in a separate game folder before anything in data\\ is replaced.
 """
 import argparse
-from contextlib import nullcontext
+from contextlib import ExitStack, contextmanager
 from concurrent.futures import ThreadPoolExecutor
 import json
 from pathlib import Path
@@ -23,6 +23,9 @@ sys.path.insert(0, str(ROOT / candidate.TESTS))
 import run_suite
 import quick_checks
 import care_scope
+import scoped_checks
+import deploy_probes
+import deploy_routes
 
 SOUNDTRACK_ZIP = "亡灵主宰音乐包.zip"
 LEGACY_SOUNDTRACK_ZIPS = ("zz_local_soundtrack.zip",)
@@ -98,6 +101,61 @@ def describe(origin):
     return "working tree (uncommitted files included)"
 
 
+def resolve_tests(raw):
+    groups = []
+    for name in raw.lower().split(","):
+        name = name.strip()
+        if not name:
+            continue
+        if name.startswith("fr"):
+            deploy_probes.native_id(name)
+            groups.append(name)
+        elif name in scoped_checks.SLICES:
+            groups.append(name)
+        else:
+            groups.extend(run_suite.resolve_groups(name))
+    if not groups:
+        raise ValueError("No test groups specified")
+    return list(dict.fromkeys(groups))
+
+
+@contextmanager
+def selected_tests(tests, groups, care=None):
+    """Register only the chosen inputs, with the same identities in plan and execution."""
+    with ExitStack() as stack:
+        if care:
+            stack.enter_context(care_scope.bind(run_suite, tests, care))
+        if any(g in quick_checks.SHORT.values() for g in groups):
+            stack.enter_context(quick_checks.prepare(run_suite, tests, groups))
+        stack.enter_context(scoped_checks.prepare(run_suite, tests, groups))
+        stack.enter_context(deploy_probes.prepare(run_suite, tests, groups))
+        yield
+
+
+def run_selected(groups, packages, origin):
+    """Fail early on specific probes. Do not split the ordinary single-launch suite."""
+    probes = [g for g in groups if g.startswith("fr")]
+    daily = [g for g in groups if g in quick_checks.SHORT.values()]
+    main = [g for g in groups if g not in probes and g not in daily]
+    if probes:
+        rc, failed = deploy_probes.execute(run_suite, probes, packages, origin, ROOT / "dist/faction_runs")
+        if rc or failed:
+            return rc, failed
+    if daily:
+        rc, failed = quick_checks.run(run_suite, daily, packages, origin)
+        if rc or failed:
+            return rc, failed
+    return run_suite.run_live_groups(main, packages=packages, origin=origin) if main else (0, [])
+
+
+def syntax_preflight(delta, desired, refresh=False):
+    count = check_changed_scripts(delta or {}, desired, run_suite.compile_nut,
+                                  cache_path=ROOT / "dist" / "syntax_passes.json",
+                                  sq_exe=run_suite.SQ_EXE, refresh=refresh)
+    if count:
+        print(f"Syntax preflight: {count} changed scripts from final ZIPs passed")
+
+
 def test_candidate(desired, groups, origin, tests_dir, retest, delta=None, *, full=False):
     """Run the live test groups on the new packages in a mirror of the game; data\\ is not touched."""
     if game_running():
@@ -117,24 +175,18 @@ def test_candidate(desired, groups, origin, tests_dir, retest, delta=None, *, fu
     # Explicit groups do not need a ZIP diff until at least one cache miss.
     if callable(delta):
         delta = delta()
-    count = check_changed_scripts(delta or {}, desired, run_suite.compile_nut,
-                                  cache_path=ROOT / "dist" / "syntax_passes.json",
-                                  sq_exe=run_suite.SQ_EXE, refresh=full or retest)
-    if count:
-        print(f"Syntax preflight: {count} changed scripts from final ZIPs passed")
+    syntax_preflight(delta, desired, refresh=full or retest)
     game = candidate.make_game(desired, run_suite.move_to_recycle_bin)
     run_suite.use_game(game, tests_dir)
     if run_suite.package_hashes() != packages:
         raise ValueError("The candidate folder does not hold the packages that were built")
-    if any(g in quick_checks.SHORT.values() for g in to_run):
-        code, failed = quick_checks.run(run_suite, to_run, packages, describe(origin))
-    else:
-        code, failed = run_suite.run_live_groups(to_run, packages=packages, origin=describe(origin))
+    code, failed = run_selected(to_run, packages, describe(origin))
     if code not in (0, 1):
         raise ValueError(f"Live test suite could not complete (code {code}); nothing was deployed")
     if code and not failed:
         raise ValueError("Suite failed without a group verdict. Nothing was deployed.")
     if not failed and run_suite.package_hashes() != packages:
+        run_suite.begin_attempt(to_run, packages)
         raise ValueError("The candidate packages changed during testing")
     return failed
 
@@ -356,7 +408,7 @@ def main():
                          help="Use the files on disk instead, uncommitted changes of every session included")
     parser.add_argument("--tests", metavar="IDS", default="auto",
                         help="auto (default) selects by changed ZIP members, standard includes flight and events, "
-                             "release adds flight AI and content battles. Explicit groups, e.g. g3,g7, or none also work.")
+                             "release adds flight AI and content battles. Use g3,g7,fr209 for individual groups or none.")
     parser.add_argument("--quick", action="store_true",
                         help="Daily isolated check (implies --test-only): three worlds and three Plan A battles in one launch. "
                              "Map generation changes retain all worlds.")
@@ -400,7 +452,7 @@ def main():
     automatic = modular and args.tests == "auto"
     if modular and args.tests not in ("none", "auto"):
         try:
-            groups = run_suite.resolve_groups(args.tests)
+            groups = resolve_tests(args.tests)
         except ValueError as exc:
             parser.error(str(exc))
     if args.quick and (not groups or not set(groups) <= {"g17", "g19"}):
@@ -460,7 +512,7 @@ def run_deployment(args, profile, modular, groups, automatic):
     if automatic and (changed or args.test_only or args.test_plan or args.retest):
         groups, reason = auto_groups(data, current, desired, set(manifest["outputs"]),
                                      run_suite.resolve_groups("release"), full=args.full, delta=delta)
-        print(f"Selected tests ({reason}): {', '.join(groups)}")
+        print(f"Selected tests ({reason}): {', '.join(groups) or 'static only'}")
     if "g9" in groups:
         if callable(delta):
             delta = delta()
@@ -480,18 +532,32 @@ def run_deployment(args, profile, modular, groups, automatic):
         groups = quick_checks.choose(groups, delta)
         print("Daily candidate only: " + ", ".join(groups) +
               (" (map generation changed: 30 fresh worlds)" if "g19" in groups else ""))
-    scope = quick_checks.prepare(run_suite, tree / candidate.TESTS, groups) if daily else nullcontext()
     care = care_scope.selection(data, desired, delta) if automatic and "g16" in groups else None
     if care:
         print("  g16: selected upkeep samples", care)
-    care_context = care_scope.bind(run_suite, tree / candidate.TESTS, care) if care else nullcontext()
-    with scope, care_context:
+    if automatic and args.full_tests:
+        groups = sorted(deploy_routes.normalize(
+            [x for g in groups for x in (("g17", "g19") if g == "g1719q" else (g,))], full=True))
+    with selected_tests(tree / candidate.TESTS, groups, care):
         if args.test_plan:
             run_suite.use_game(candidate.GAME, tree / candidate.TESTS)
+            pending = []
             for gid in groups:
                 cached = not args.retest and run_suite.already_passed(gid, target)
                 print(f"  {gid}: {'already passed' if cached else 'run'}")
+                if not cached:
+                    pending.append(gid)
+            probes = [g for g in pending if g.startswith("fr")]
+            for batch in deploy_probes.batches(run_suite, probes):
+                if len(batch) > 1:
+                    print("  shared launch: " + ", ".join(batch))
+            if not groups and automatic:
+                print("  Static checks only (no runtime changes).")
+            if groups:
+                print(f"  {len(groups)} selected, {len(groups)-len(pending)} cached, {len(pending)} pending")
             return
+        if automatic and changed and not groups:
+            syntax_preflight(delta, desired, refresh=args.full or args.retest)
         if groups and (changed or args.test_only or args.retest):
             print(f"Testing {describe(origin)}: {', '.join(groups)}")
             failed = test_candidate(desired, groups, origin, tree / candidate.TESTS, args.retest, delta, full=args.full)

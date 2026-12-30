@@ -45,7 +45,7 @@ class DailyChecks(unittest.TestCase):
         self.assertFalse(set(keys).intersection(runner.resolve_groups("release")))
 
     def test_partial_duplicate_and_stalled_receipts_fail(self):
-        maps = [dict(scenario="frontier_map", count=5, seed=s) for s in quick.MAP_SEEDS]
+        maps = [dict(scenario="frontier_map", count=5, index=i, seed=s) for i,s in enumerate(quick.MAP_SEEDS)]
         self.assertFalse(quick.evidence("g19q", maps))
         self.assertTrue(quick.evidence("g19q", maps[:-1] + maps[:1]))
         self.assertTrue(quick.evidence("g1719q", maps))

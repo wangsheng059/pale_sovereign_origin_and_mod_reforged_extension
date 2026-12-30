@@ -2,6 +2,7 @@
 import argparse
 import json
 from pathlib import Path
+import re
 import sys
 import subprocess
 from datetime import datetime
@@ -163,7 +164,10 @@ def capture_group(group, timeout):
 """
     try:
         if synchronous:
-            from layout_capture import run_layout
+            if __package__:
+                from .layout_capture import run_layout
+            else:
+                from layout_capture import run_layout
             return run_layout(suite, ui, timeout)
         verdict = suite.run_live_once(group, timeout, min(timeout, 115))
     finally:
@@ -220,29 +224,73 @@ def disk_group(group, boot_path, output, timeout):
     return verdict
 
 
-def run_story_batch(names, timeout):
+def run_story_batch(names, timeout, root=None):
     """Use one game process with separate worlds. The last probe opens a live event."""
     order = [name for name in ("g207", "g205", "g208", "g206") if name in names]
     plans = []
     for name in order:
-        path = Path(__file__).with_name(name + ".nut")
+        path = (root or Path(__file__).parent) / (name + ".nut")
         text = path.read_text(encoding="utf8")
         if not all(token in text for token in ('Kind="world"', 'Seed="CAVTESTG15"', 'Affixes=false',
                                                'Scenario="scenario.pale_sovereign"')):
             raise ValueError(f"{name} no longer uses the shared story probe defaults. Use --isolated.")
         suite.GROUPS[name] = {"file": str(path), "title": "Faction " + name}
         plans.append(dict(kind="world", groups=[name], seed="CAVTESTG15"))
+    return run_batch(order, plans, timeout)
+
+
+def run_batch(order, plans, timeout):
     report = suite.run_suite_once(plans, timeout * len(plans), min(115, timeout))
     verdicts = report["groups"]
     if set(verdicts) != set(order) or report["rc"] > 1:
-        raise ValueError(f"Incomplete protected story batch: {report.get('watch_fail', '')}")
+        raise ValueError(f"Incomplete protected probe batch: {report.get('watch_fail', '')}")
     unassigned_failure = report["rc"] and not any(v["rc"] for v in verdicts.values())
     for item in verdicts.values():
         item.update(batch=order, batch_seconds=report["seconds"], log=report.get("log"))
         if report["global_errors"] or unassigned_failure:
             item["rc"] = 1
-            item["failures"].append("Unverified story batch")
+            item["failures"].append("Unverified probe batch")
     return verdicts
+
+
+def run_one(name, path, output, timeout, files):
+    """Retain screenshot, protected disk and special receipt handling for automatic routes."""
+    if name in {"g79", "g79h", "g79n", "g79b", "g79o"}:
+        verdict = disk_group(name, path, output, timeout)
+    elif name in FIELD_J_GROUPS or name in {"g77", "g87", "g99", "g104","g109","g156","g161","g162","g164","g166","g167","g169","g170","g171","g179","g180","g181","g182","g183"}:
+        verdict = capture_group(name, timeout)
+    else:
+        verdict = suite.run_live_once(name, timeout, min(timeout, 115))
+    if name == "g131":
+        found = {row["file"] for row in verdict["pairs"] if row["scenario"] == "track"}
+        expected = {"music/" + p.name for p in (ROOT / "integration/optional_soundtrack/music").glob("*.ogg")}
+        enabled = "亡灵主宰音乐包.zip" in files or "zz_local_soundtrack.zip" in files
+        coverage = found & expected
+        print(f"Registered soundtrack files: {len(coverage)} of {len(expected)}, enabled={enabled}")
+        if (enabled and not expected) or coverage != (expected if enabled else set()):
+            print("Unexpected or missing music", sorted(coverage ^ (expected if enabled else set())))
+            verdict["rc"] = 1
+    if name == "g103":
+        import re
+        rows = verdict.get("pairs", [])
+        unexpected = []
+        for row in rows:
+            label = " ".join(row.get(key, "") for key in ("n", "d", "a", "mod", "page"))
+            label = re.sub(r"\[[^]]*\]|(?i:ctrl|shift|tab|alt|esc)", "", label)
+            if re.search("[a-zA-Z]{2}|[А-Яа-я]", label) or row.get("n") == "-":
+                unexpected.append(row.get("i", row.get("g")))
+        verdict["untranslated"] = unexpected
+        if unexpected or len(rows) < 500:
+            print("Unexpected settings labels:", unexpected, flush=True)
+            verdict["rc"] = verdict["rc"] or 1
+    return verdict
+
+
+def write_record(name, path, output, before, verdict, baseline=False, label=None):
+    record = {"packages": before, "test": build.file_sha(path), "common": build.file_sha(suite.TESTS_DIR / "common.nut"),
+              "baseline": baseline, "verdict": verdict}
+    stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+    (output / f"{stamp}_{label or name}.json").write_text(json.dumps(record, indent=2, default=str), encoding="utf8")
 
 
 def run():
@@ -287,6 +335,23 @@ def run():
         assert before == {name: digest for name, (_, digest) in files.items()}
         output = ROOT / "dist" / "faction_runs"
         output.mkdir(exist_ok=True)
+        # Explicit probes always run. Their newest result also supersedes any deployed
+        # cache entry with the exact same test, common harness and candidate.
+        if (field_reader is None and len(set(args.groups)) == len(args.groups) and
+                all(re.fullmatch(r"g[1-9]\d{1,2}", name) and name != "g76" and
+                    Path(__file__).with_name(name + ".nut").is_file() for name in args.groups)):
+            ids = ["fr" + name[1:] for name in args.groups]
+            origin = suite.live_origin(before) if args.installed_baseline else "manual faction check"
+            if args.share:
+                origin += " / " + args.share
+            print("Candidate", suite.digest(before), flush=True)
+            with deploy.deploy_probes.prepare(suite, ROOT / candidate.TESTS, ids):
+                rc, failed = deploy.deploy_probes.execute(
+                    suite, ids, before, origin, output, timeout=args.timeout,
+                    isolated=args.isolated, baseline=args.installed_baseline)
+            if failed:
+                print("Failed:", ", ".join(failed))
+            return rc or int(bool(failed))
         errors = []
         together = not args.isolated and len(args.groups) > 1 and len(set(args.groups)) == len(args.groups)
         batch = {}
@@ -428,47 +493,16 @@ def run():
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_text(text, encoding="utf8")
             if path.exists():
-                suite.GROUPS[name] = {"file": str(path), "title": "Faction " + name}
+                suite.GROUPS[name] = {"file": str(path), "title": "Faction " + name, "faction": True}
             elif name in suite.GROUPS:
                 path = suite.TESTS_DIR / suite.GROUPS[name]["file"]
             else:
                 raise ValueError("Unknown test group " + name)
             print("Candidate", suite.digest(before), flush=True)
-            if name in batch:
-                verdict = batch[name]
-            elif name in {"g79", "g79h", "g79n", "g79b", "g79o"}:
-                verdict = disk_group(name, path, output, args.timeout)
-            elif name in FIELD_J_GROUPS or name in {"g77", "g87", "g99", "g104","g109","g156","g161","g162","g164","g166","g167","g169","g170","g171","g179","g180","g181","g182","g183"}:
-                verdict = capture_group(name, args.timeout)
-            else:
-                verdict = suite.run_live_once(name, args.timeout, min(args.timeout, 115))
-            if group == "g131":
-                found = {row["file"] for row in verdict["pairs"] if row["scenario"] == "track"}
-                expected = {"music/" + p.name for p in (ROOT / "integration/optional_soundtrack/music").glob("*.ogg")}
-                enabled = "亡灵主宰音乐包.zip" in files or "zz_local_soundtrack.zip" in files
-                coverage = found & expected
-                print(f"Registered soundtrack files: {len(coverage)} of {len(expected)}, enabled={enabled}")
-                if (enabled and not expected) or coverage != (expected if enabled else set()):
-                    print("Unexpected or missing music", sorted(coverage ^ (expected if enabled else set())))
-                    verdict["rc"] = 1
-            if group == "g103":
-                import re
-                rows = verdict.get("pairs", [])
-                unexpected = []
-                for row in rows:
-                    label = " ".join(row.get(key, "") for key in ("n", "d", "a", "mod", "page"))
-                    label = re.sub(r"\[[^]]*\]|(?i:ctrl|shift|tab|alt|esc)", "", label)
-                    if re.search("[a-zA-Z]{2}|[А-Яа-я]", label) or row.get("n") == "-":
-                        unexpected.append(row.get("i", row.get("g")))
-                verdict["untranslated"] = unexpected
-                if unexpected or len(rows) < 500:
-                    print("Unexpected settings labels:", unexpected, flush=True)
-                    verdict["rc"] = verdict["rc"] or 1
-            assert before == suite.package_hashes()
-            record = {"packages": before, "test": build.file_sha(path), "common": build.file_sha(suite.TESTS_DIR / "common.nut"),
-                      "baseline": args.installed_baseline, "verdict": verdict}
-            stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-            (output / f"{stamp}_{name}.json").write_text(json.dumps(record, indent=2, default=str), encoding="utf8")
+            verdict = batch[name] if name in batch else run_one(name, path, output, args.timeout, files)
+            if before != suite.package_hashes():
+                raise ValueError("Candidate changed during probe " + name)
+            write_record(name, path, output, before, verdict, args.installed_baseline)
             if verdict["rc"]:
                 errors.append(name)
                 if verdict["rc"] > 1 or not verdict["checks"]:

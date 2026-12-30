@@ -81,7 +81,8 @@ def evidence(group, pairs):
     """A short result can never satisfy the nine-battle or thirty-world contract."""
     if group in ("g19q", "g1719q"):
         maps = [r for r in pairs if r.get("scenario") == "frontier_map"]
-        if tuple(r.get("seed") for r in maps) != MAP_SEEDS or any(str(r.get("count")) != "5" for r in maps):
+        if tuple(r.get("seed") for r in maps) != MAP_SEEDS or any(
+                str(r.get("count")) != "5" or str(r.get("index")) != str(i) for i, r in enumerate(maps)):
             return "missing world, wrong seed or incomplete frontier"
     if group in ("g17q", "g1719q"):
         battles = [r for r in pairs if r.get("scenario", "").startswith("plan_a_")]
@@ -124,7 +125,8 @@ def prepare(suite, tests, groups):
                 stamp = suite.sha256_file(Path(__file__))
                 content = source(tests, key, suite.GROUPS)
                 path.write_text(f"// Daily validator {stamp}\n" + content, encoding="utf8")
-                suite.GROUPS[key] = dict(file=str(path), title="Daily Plan A and frontier checks")
+                suite.GROUPS[key] = dict(file=str(path), title="Daily Plan A and frontier checks",
+                                         validate=lambda row, gid=key: evidence(gid, row.get("pairs", [])))
                 extra.append(key)
             yield
         finally:
@@ -139,6 +141,7 @@ def run(suite, groups, packages, origin):
             if code or failed:
                 return code or 1, failed or [key]
             continue
+        suite.begin_attempt([key], packages)
         result = suite.run_live_once(key, 540, 120)
         if result["rc"] == 0:
             error = evidence(key, result["pairs"])
