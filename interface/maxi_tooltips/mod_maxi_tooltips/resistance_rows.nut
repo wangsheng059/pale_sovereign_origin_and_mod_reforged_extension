@@ -115,7 +115,10 @@ T.TacticalTooltip.resistanceTooltip <- function(entity,skill=null)
             foreach (add in sheet.Sources)
                 if (add.Col==i || (add.Col==1 && i>=2)) lines.push(this.stripMarkup(add.Name)+" "+this.signed(add.Value));
         }
-        columns.push({key=k.tolower(),label=hint,details=lines,value=display,positive=sheet.Immune[i] || val>0,negative=!sheet.Immune[i] && val<0,selected=i in selected});
+        local detailText="";
+        foreach (idx, line in lines) detailText+=(idx==0?"":"\n")+line;
+        // Pass details as a single string rather than a string array: mod_nested_tooltips recursively inspects every array element with ("icon" in data).
+        columns.push({key=k.tolower(),label=hint,details=detailText,value=display,positive=sheet.Immune[i] || val>0,negative=!sheet.Immune[i] && val<0,selected=i in selected});
     }
     local stacks=[];
     foreach (id in ["racial.orc_ironscar_berserk","effects.fh_pain","effects.fh_fracture","effects.fh_rock_fracture",
