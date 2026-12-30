@@ -286,7 +286,7 @@ foreach (_k, _v in {
     //   - Models Head vs Body Temporary Injury value on living targets (crossing live light 25% / heavy 50% injury thresholds,
     //     respecting Crippling Strikes & target injury resistance, weighting severe head trauma higher than body injuries!)
     //   - Models 2H Axe actives.split_man exact 100% primary-part + 50% secondary-part split damage!
-    function computeSkillExpectedDamage( _actor, _skill, _target, _originTile = null )
+    function computeSkillExpectedDamage( _actor, _skill, _target, _originTile = null, _armorScale = 1.0 )
     {
         local hit = 55;
         try {
@@ -303,8 +303,8 @@ foreach (_k, _v in {
 
         local hp = ::Math.maxf(1.0, _target.getHitpoints().tofloat());
         local maxHP = ::Math.maxf(hp, _target.getHitpointsMax().tofloat());
-        local bodyArm = _target.getArmor(::Const.BodyPart.Body).tofloat();
-        local headArm = _target.getArmor(::Const.BodyPart.Head).tofloat();
+        local bodyArm = _target.getArmor(::Const.BodyPart.Body).tofloat()*_armorScale;
+        local headArm = _target.getArmor(::Const.BodyPart.Head).tofloat()*_armorScale;
 
         local usedExact = false;
         local onHitRawHP = 0.0;

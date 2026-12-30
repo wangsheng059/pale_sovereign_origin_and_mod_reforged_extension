@@ -9,10 +9,12 @@ F.frontlineEvalStancesAndMovement <- function( _entity, F, agent, decision, info
         if (isShield && !inZoC && !_entity.getCurrentProperties().IsRooted
             && !_entity.getSkills().hasSkill("effects.shieldwall")
             && !_entity.getSkills().hasSkill("effects.spearwall")
-            && this.m.BlockedRound != ::Time.getRound()
-            && F.hasBacklineBreach(info))
+            && this.m.BlockedRound != ::Time.getRound())
         {
-            interceptPlan = F.findShieldInterceptTile(this, _entity, info);
+            if (this.m.MovedTileID==-1 && "findChargeScreen" in F)
+                interceptPlan=F.findChargeScreen(this,_entity,info);
+            if (interceptPlan==null && F.hasBacklineBreach(info))
+                interceptPlan=F.findShieldInterceptTile(this,_entity,info);
         }
 
         if (interceptPlan != null && interceptPlan.Urgent

@@ -581,6 +581,39 @@ local function safeEmptyTileAoEExecute( _behavior, _entity )
 });
 
 // Gen 55 + Gen 62: Crossbow `effects.rf_take_aim` zero-cover/zero-FF evaluation parity + Top-3 Ranged Target Rollout (`g62_ranged_rollout`)!
+// The native bow behavior has already selected a legal target. Compare
+// the two real attacks on that same hex, including AP, fatigue and arrows.
+F.bowShots <- function(actor,skill)
+{
+    if (skill==null || skill.getID()!="actives.quick_shot" || !skill.isUsable() || !skill.isAffordable()) return 1;
+    local ammo=actor.getItems().getItemAtSlot(::Const.ItemSlot.Ammo);
+    if (ammo==null || ammo.getAmmo()<2 || !A.canSequence(actor,skill,skill)) return 1;
+    return 2;
+};
+
+F.chooseBowShot <- function(actor,selected,tile)
+{
+    if (selected==null || ::MSU.isNull(selected) || selected.isGarbage()
+        || selected.getID()!="actives.aimed_shot" || tile==null || !tile.IsOccupiedByActor || !tile.IsVisibleForPlayer)
+        return selected;
+    local foe=tile.getEntity(), qs=actor.getSkills().getSkillByID("actives.quick_shot");
+    if (!this.isLivePlacedActor(foe) || foe.isHiddenToPlayer() || !foe.isAttackable() || foe.isAlliedWith(actor)
+        || qs==null || qs.isGarbage() || qs.isHidden() || !qs.isUsable() || !qs.isAffordable()
+        || !qs.isInRange(tile) || !qs.isUsableOn(tile) || this.bowShots(actor,qs)<2) return selected;
+    // A second projectile is not worth increasing the risk to an adjacent ally.
+    if (actor.getTile().getDistanceTo(tile)>=::Const.Combat.DiversionMinDist)
+        foreach (near in ::std.Tile.iterAdjacent(tile))
+            if (near.IsOccupiedByActor && near.getEntity().isAlliedWith(actor)) return selected;
+    local fast=this.computeSkillExpectedDamage(actor,qs,foe);
+    if (fast.Hit<38 || fast.ExpVal<=0.0) return selected;
+    local aimed=this.computeSkillExpectedDamage(actor,selected,foe);
+    local twoKills=1.0-(1.0-fast.PKill)*(1.0-fast.PKill);
+    if (aimed.PKill>0.55 && twoKills<aimed.PKill) return selected;
+    local pair=fast.ExpVal*(1.0+0.92*(1.0-fast.PKill))+twoKills*20;
+    local one=aimed.ExpVal+aimed.PKill*20;
+    return pair>one*1.15 && fast.Hit+24>=aimed.Hit?qs:selected;
+};
+
 ::BGP.HooksMod.hook("scripts/ai/tactical/behaviors/ai_attack_bow", function(q) {
     q.evaluate = @(__original) function( _entity ) {
         local smart = ::Autopilot.isUnderAIControl(_entity) && ::Autopilot.conf("bgpSmartFrontline");
@@ -685,7 +718,7 @@ local function safeEmptyTileAoEExecute( _behavior, _entity )
                         }
                         if (top3.len() >= 2)
                         {
-                            local nShots = (sk.getActionPointCost() <= 4 && _entity.getActionPoints() >= 8 && !isXbow) ? 2 : 1;
+                            local nShots=F.bowShots(_entity,sk);
                             local evs = [];
                             local sumEV = 0.0;
                             foreach (c in top3)
@@ -719,6 +752,21 @@ local function safeEmptyTileAoEExecute( _behavior, _entity )
                     }
                 }
             } catch (e) {}
+        }
+        if (done && smart && this.m.Score>0 && w!=null && w.isWeaponType(::Const.Items.WeaponType.Bow))
+        {
+            local selected=null, slot="Skill";
+            try { selected=this.m.Skill; } catch (absent) {}
+            if (selected==null)
+            {
+                slot="SelectedSkill";
+                try { selected=this.m.SelectedSkill; } catch (absent) {}
+            }
+            if (selected!=null && !::MSU.isNull(selected))
+            {
+                local choice=F.chooseBowShot(_entity,selected,this.m.TargetTile);
+                if (choice!=selected) this.m[slot]=selected instanceof ::WeakTableRef?::MSU.asWeakTableRef(choice):choice;
+            }
         }
         return done;
     };

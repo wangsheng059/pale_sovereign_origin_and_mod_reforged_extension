@@ -420,6 +420,8 @@ foreach (_k, _v in {
 
         local threat = this.assessBacklineThreat(_actor, _info);
         local curMeleeDist = threat.NearestDist;
+        local immediate="DirectCharge" in threat && threat.DirectCharge && !isCaster;
+        local reserveShot=null;
         local nearestThreatTile = threat.HighTile != null ? threat.HighTile : threat.NearestTile;
         local curScreen = (isCaster && nearestThreatTile != null)
             ? this.countScreenBlockersBetween(myTile, _actor, nearestThreatTile)
@@ -465,7 +467,8 @@ foreach (_k, _v in {
             local needEscapeAP = threat.UrgentHigh ? (stepAP * 2) : stepAP;
             local cheapRangedAP = this.findCheapestUsableRangedAP(_actor, _info);
             // Shoot FIRST at dist <= 2 if we have a usable ranged attack AND enough AP left afterwards to retreat safely!
-            if (cheapRangedAP != null && ap - cheapRangedAP >= needEscapeAP)
+            if (immediate) reserveShot=cheapRangedAP;
+            if (!immediate && cheapRangedAP != null && ap - cheapRangedAP >= needEscapeAP)
                 return null;
             // Also allow free-swap Crossbow -> Throwing at dist 2 when non-urgent and remaining AP still leaves a 1-tile step (e.g. 6 AP -> 4 AP Throw -> 2 AP kite).
             if (cheapRangedAP == null && !threat.UrgentHigh && ap >= 4 + needEscapeAP)
@@ -474,14 +477,14 @@ foreach (_k, _v in {
                 if (hSwap != null && !hSwap.EmptyBundle)
                     return null;
             }
-            maxMoveAP = threat.UrgentHigh ? ::Math.min(ap, stepAP * 2) : ::Math.min(ap, stepAP);
+            maxMoveAP=immediate?::Math.min(ap,stepAP*3):(threat.UrgentHigh?::Math.min(ap,stepAP*2): ::Math.min(ap,stepAP));
         }
         if (maxMoveAP < 2)
             return null;
 
         local navigator = ::Tactical.getNavigator();
         local settings = this.navSettings(_actor, navigator);
-        local candidates = this.tilesInRange(myTile, 1, maxMoveAP >= 4 ? 2 : 1);
+        local candidates = this.tilesInRange(myTile, 1, immediate && maxMoveAP>=6?3:(maxMoveAP>=4?2:1));
         local bestTile = null;
         local bestScore = -9999.0;
 
@@ -629,6 +632,14 @@ foreach (_k, _v in {
                     score += 6.0;
                 else if (nearestAllyDist < 90 && nearestAllyDist >= 4)
                     score -= (nearestAllyDist - 3) * 12.0;
+            }
+            // Prefer a short sidestep that preserves a shot, unless a longer
+            // retreat is the only way to leave the enemy's attack envelope.
+            if (immediate)
+            {
+                if (destReachableCount==0) score+=20;
+                if (reserveShot!=null && cost.ActionPointsRequired+reserveShot<=ap) score+=18;
+                if (nearAllies==0 && destReachableCount>=threat.ReachableCount) score-=45;
             }
             score += ::Math.min(3, nearAllies) * 4.5 + ::Math.min(3, openExits) * 1.2
                 + this.scoreTerrainAdvantage(_actor, dest, myTile, _info.Enemies, isCaster ? "caster" : "ranged") * 0.55

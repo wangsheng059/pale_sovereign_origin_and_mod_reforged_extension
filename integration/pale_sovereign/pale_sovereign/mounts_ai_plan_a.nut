@@ -128,9 +128,15 @@ P.waitForAirPrey <- function( actor, air, prey, failed )
     }
     foreach (foe in prey)
     {
-        if (foe.isTurnDone() || foe.getCurrentProperties().IsStunned || foe.isArmedWithRangedWeapon()
+        if (foe.isTurnDone() || foe.getCurrentProperties().IsStunned
             || foe.getActionPoints() < 2 || this.airNetAim(actor, foe) < 28) continue;
         local dist = here.getDistanceTo(foe.getTile());
+        // Let a short-ranged thrower close the gap, but never wait in its current range.
+        if (foe.isArmedWithRangedWeapon())
+        {
+            local w=foe.getMainhandItem();
+            if (w==null || !w.isWeaponType(::Const.Items.WeaponType.Throwing) || dist<=w.getRangeMax()+1) continue;
+        }
         if (dist <= sk.getMaxRange() || dist > sk.getMaxRange() + 6) continue;
         return {
             Mode = "wait", Key = key, Skill = null, SkillID = "wait_for_net", Target = null, TargetID = -1,
@@ -287,7 +293,8 @@ P.exposedLanding <- function(actor, target, dest, air)
     if (cache==null || dest==null || !AI.isTileVisibleForAI(actor,dest)) return 0.0;
     return AI.memo(actor,"pa.reply:"+dest.ID+":"+target.getID()+":"+air,function()
     {
-        local danger=0.0, cover=0, pressure=0;
+        local danger=0.0, cover=0, pressure=0, shooters=0;
+        local f=::BGP.Autopilot.Frontline;
         foreach (entry in cache.Allies)
         {
             local friend=entry.Actor;
@@ -295,6 +302,25 @@ P.exposedLanding <- function(actor, target, dest, air)
                 || friend.getMoraleState()==::Const.MoraleState.Fleeing || entry.Tile.getDistanceTo(dest)>2) continue;
             ++cover;
             if (cover>=2) break;
+        }
+        // Only scale back a healthy rider's aggression when it is isolated.
+        local far=actor.getTile().getDistanceTo(dest)>=4;
+        local weak=actor.getHitpointsPct()<0.55 || actor.getHitpoints()+actor.getArmor(::Const.BodyPart.Body)*0.3<105;
+        local exposed=weak || cover==0 && far;
+        // Count the struck opponent as a possible reply when it has the
+        // resources for a counterattack. Tying down a shooter is different.
+        if (!target.getCurrentProperties().IsStunned && target.getMoraleState()!=::Const.MoraleState.Fleeing
+            && F.isAirborne(target)==air && AI.actsBeforeNextTurn(target,actor))
+        {
+            local melee=M.getMainhandMelee(target);
+            local points=target.isTurnDone()?target.getActionPointsMax():target.getActionPoints();
+            local heavy=melee!=null && melee.isItemType(::Const.Items.ItemType.TwoHanded);
+            if ((melee!=null || !target.isArmedWithRangedWeapon()) && points>=(heavy?5:4))
+            {
+                local two=!heavy && points>=8;
+                danger+=(two?0.82:(heavy?0.54:0.30))*(target.isTurnDone()?0.60:1.0)*(exposed?1.0:0.15);
+                if (two && exposed) ++pressure;
+            }
         }
         foreach (e in cache.Enemies)
         {
@@ -304,6 +330,12 @@ P.exposedLanding <- function(actor, target, dest, air)
             if (distance>8 || !AI.actsBeforeNextTurn(e,actor)) continue;
             local soon=e.isTurnDone(), factor=soon?0.62:1.0;
             local threat=0.0, flying=F.isAirborne(e), weapon=M.getMainhandMelee(e);
+            if (exposed && distance>=2 && shooters<2 && e.isArmedWithRangedWeapon() && (soon || e.getActionPoints()>=3)
+                && f.canEnemyShooterThreatenTile(e,dest) && (air || !f.hasRangedCoverAt(dest,actor,[e])))
+            {
+                ++shooters;
+                threat=distance<=5?0.53:0.32;
+            }
             if (distance>=2 && flying && F.AI.canFlyerThreatenTile(e,dest,soon,air)) threat=0.72;
             else if (!air && distance>=3 && M.isMounted(e) && !flying && P.beforeReposition(e,dest,actor))
             {
@@ -332,8 +364,9 @@ P.exposedLanding <- function(actor, target, dest, air)
             }
             if (danger>=2.6) break;
         }
-        if (!cover && pressure>=2) danger+=0.44;
-        return ::Math.minf(2.85,danger)*(1.0-0.26*cover);
+        if (!cover && pressure>=2) danger+=0.52;
+        if (weak && !cover && pressure>0 && far) danger+=0.35;
+        return ::Math.minf(3.40,danger)*(1.0-0.27*cover);
     });
 };
 
@@ -347,7 +380,9 @@ P.intercept <- function( actor, target, air, outcome, landing = null )
     local reserve=actor.getHitpoints()+0.28*actor.getArmor(::Const.BodyPart.Body)+0.14*actor.getArmor(::Const.BodyPart.Head);
     local weight=reserve<100?1.34:(reserve<165?1.04:0.83);
     if (actor.getHitpointsPct()<=0.5) weight+=0.25;
-    return benefit-replies*weight*(1.0-0.42*outcome.LethalChance);
+    // Charge that will actually take out a threat can still justify exposure.
+    local pinned=outcome.RamDismounts?0.78:1.0;
+    return benefit-replies*weight*pinned*(1.0-0.70*outcome.LethalChance);
 };
 
 // A coffin rider can inherit a skirmisher's voluntary retreat. Keep it from
@@ -383,7 +418,7 @@ P.keepCoffinInFight <- function(agent,actor)
             || d<=4 && F.isAirborne(e) && F.AI.canFlyerThreatenTile(e,here,e.isTurnDone(),air)
             || !air && d<=4 && P.readyCharge(e,here)) danger=true;
     }
-    if (!useful || danger && !attack) return false;
+    if (!useful || danger || !attack && F.isAirborne(actor) && here.hasZoneOfControlOtherThan(actor.getAlliedFactions())) return false;
     retreat.m.Score=0.0;
     return true;
 };
@@ -767,7 +802,7 @@ if (AI.HasPlanA)
     front.assessBacklineThreat = function( actor, info )
     {
         local out = assess.call(this, actor, info);
-        if (!P.controls(actor) || out.UrgentHigh || out.ReachableCount == 0) return out;
+        if (!P.controls(actor) || out.ReachableCount==0) return out;
         foreach (foe in info.Enemies)
         {
             if (!AI.isEntityValid(foe) || (!M.isMounted(foe) && !F.isAirborne(foe))
@@ -776,12 +811,87 @@ if (AI.HasPlanA)
                 continue;
             out.UrgentHigh = true;
             out.LowThreatClose = false;
-            out.HighTile = foe.getTile();
-            out.HighDist = foe.getTile().getDistanceTo(actor.getTile());
+            local distance=foe.getTile().getDistanceTo(actor.getTile());
+            if (out.HighTile==null || distance<out.HighDist)
+            {
+                out.HighTile=foe.getTile();
+                out.HighDist=distance;
+            }
             out.IncomingCharge <- true;
-            break;
+            // Broad reach includes a hypothetical move. An immediately legal
+            // path warrants reserving enough time to get out of the lane.
+            if (M.isMounted(foe) && !foe.isTurnDone() && distance<=M.chargeRange(M.getState(foe),foe)+1)
+            {
+                foreach (plan in M.planCharge(foe,actor.getTile()))
+                {
+                    if (plan.Brace || plan.Hazard>0) continue;
+                    local visible=true;
+                    foreach (tile in plan.Path) if (!tile.IsVisibleForPlayer) {visible=false;break;}
+                    if (visible) {out.DirectCharge <- true;break;}
+                }
+            }
+            if ("DirectCharge" in out) break;
         }
         return out;
+    };
+
+    // A guard can occupy the actual landing hex of a charge or dive against
+    // a nearby archer or caster. Respect the origin's hand control and wall budget.
+    front.findChargeScreen <- function(behavior,actor,info)
+    {
+        if (!P.controls(actor) || M.isMounted(actor) || F.isAirborne(actor) || !::BGP.hasShield(actor)
+            || actor.getHitpointsPct()<0.55 || actor.getCurrentProperties().IsRooted || actor.isEngagedInMelee()
+            || actor.getActionPoints()<4 || M.Battle==null || !M.Battle.HasRiders) return null;
+        local wall=actor.getSkills().getSkillByID("actives.shieldwall");
+        if (wall==null || wall.isHidden() || !wall.isUsable() || !wall.isAffordable()) return null;
+        local ap=actor.getActionPoints()-wall.getActionPointCost();
+        local fat=actor.getFatigueMax()-actor.getFatigue()-wall.getFatigueCost();
+        if (ap<2 || fat<1) return null;
+        local origin=actor.getTile(), lanes={};
+        foreach (u in info.Brothers)
+        {
+            if (!AI.isEntityValid(u) || u.getID()==actor.getID() || !u.isAlliedWith(actor)
+                || F.isAirborne(u) || origin.getDistanceTo(u.getTile())>3 || !this.isCasterRole(u) && !this.isRangedRole(u)) continue;
+            local at=u.getTile();
+            foreach (e in info.Enemies)
+            {
+                if (!AI.isEntityValid(e) || !M.isMounted(e) || e.isAlliedWith(actor) || e.isTurnDone()
+                    || !AI.isTileVisibleForAI(actor,e.getTile()) || !P.readyCharge(e,at)
+                    || e.getTile().getDistanceTo(at)>M.chargeRange(M.getState(e),e)+1) continue;
+                local approaches={}, count=0;
+                foreach (plan in M.planCharge(e,at))
+                {
+                    local hex=plan.Landing;
+                    if (plan.Brace || plan.Hazard>0 || !hex.IsEmpty || !hex.IsVisibleForPlayer || hex.ID in approaches) continue;
+                    local visible=true;
+                    foreach (part in plan.Path) if (!part.IsVisibleForPlayer) { visible=false; break; }
+                    if (!visible) continue;
+                    approaches[hex.ID] <- hex;
+                    ++count;
+                }
+                if (count==0 || count>2) continue;
+                foreach (id,hex in approaches)
+                {
+                    if (origin.getDistanceTo(hex)>2 || AI.hasNegativeTile(behavior,hex,actor)
+                        || F.countSameLayerHostilesAtTile(actor,hex,false)>1) continue;
+                    if (!(id in lanes)) lanes[id] <- {Tile=hex,Value=0.0};
+                    lanes[id].Value+=(this.isCasterRole(u)?1.35:1.0)*(u.getHitpointsPct()<0.55?1.30:1.0)/count;
+                }
+            }
+        }
+        if (lanes.len()==0) return null;
+        local nav=::Tactical.getNavigator(), settings=this.navSettings(actor,nav), best=null;
+        foreach (lane in lanes)
+        {
+            local dest=lane.Tile;
+            if (!nav.findPath(origin,dest,settings,0)) continue;
+            local cost=nav.getCostForPath(actor,settings,ap,fat);
+            if (!cost.IsComplete || cost.End==null || cost.End.ID!=dest.ID || cost.Tiles>2
+                || cost.ActionPointsRequired>ap || cost.FatigueRequired>fat) continue;
+            local score=lane.Value*40-cost.ActionPointsRequired*1.8+2*(dest.Level-origin.Level);
+            if (score>0 && (best==null || score>best.Score)) best={Tile=dest,Urgent=true,Score=score};
+        }
+        return best;
     };
 
     local netValue = front.netValueFactor;

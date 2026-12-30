@@ -230,6 +230,8 @@ mod.queue([">mod_msu",">mod_local_rules",">mod_reforged",">mod_pale_sovereign"],
                 local b=a.getAIAgent().getBehavior(ids.BGP_Tactics), ctx=b.makeContext(a);
                 c.ok(S.isChief(a) && sk.hasFreeUseLeft(),"free skeleton");
                 c.ok(P.readyCharge(t,center) && M.planCharge(t,center).len()>0,"legal route against mentor");
+                local assessment=Front.assessBacklineThreat(a,{Enemies=[t],Brothers=[a]});
+                c.ok("DirectCharge" in assessment && assessment.DirectCharge,"backline sees a present charge path");
                 local s=A.Actions[sk.getID()];
                 local front=s.Score(ctx,sk,at(2)), back=s.Score(ctx,sk,at(5));
                 c.ok("MentorCrisis" in ctx.Cache && at(2).ID in ctx.Cache.MentorCrisis.ChargeLanes,"recognize the approach");
@@ -326,10 +328,84 @@ mod.queue([">mod_msu",">mod_local_rules",">mod_reforged",">mod_pale_sovereign"],
                     AI.closeCache();
                     return risk;
                 };
-                c.ok(exposure()>0,"unsafe when a second lance can hit the landing");
+                local both=exposure();
                 counter.setActionPoints(0);
-                c.eq(exposure(),0.0,"spent lance no longer deters this attack");
+                local alone=exposure();
+                c.ok(both>alone,"second lance increases exposure");
+                c.ok(alone>0,"the target can still hit back");
+                t.setActionPoints(0);
+                c.eq(exposure(),0.0,"no remaining reply after both spend their AP");
                 c.ok(!P.keepCoffinInFight(a.getAIAgent(),a),"ordinary allied mounts are not coffin pets");
+            });
+            test(1894,"projected_moves_and_follow_ups",function(c)
+            {
+                local a=spawn("enemies/bandit_raider",center,pets);
+                local target=opponent("bandit_raider",at(2,3));
+                T.equipLoadout(a,"scripts/items/weapons/arming_sword",null,"scripts/items/armor/mail_shirt",null);
+                T.equipLoadout(target,"scripts/items/weapons/arming_sword",null,"scripts/items/armor/coat_of_scales","scripts/items/helmets/full_helm");
+                a.getSkills().update();target.getSkills().update();a.setActionPoints(9);a.setFatigue(0);
+                see(a,[target]);
+                local sword=a.getSkills().getSkillByID("actives.slash");
+                local start=a.getTile(), def=target.getArmor(1), original=target.getHitpoints();
+                local open=Front.rolloutApproach(a,start,target.getTile(),1,{},2);
+                c.ok(open!=null && open.Tiles==2 && open.End.getDistanceTo(target.getTile())==1,"two legal approach steps");
+                local occupied={};occupied[at(2).ID] <- 7;
+                c.eq(Front.rolloutApproach(a,start,target.getTile(),1,occupied,2),null,"no walking through a projected occupant");
+                local total=sword.getActionPointCost()+open.AP;
+                local fat=sword.getFatigueCost()+open.Fat;
+                c.eq(Front.rolloutSwings(a,sword,open,total-1,100,4),0,"no attack without move AP");
+                c.eq(Front.rolloutSwings(a,sword,open,total,fat-1,4),0,"reserve attack fatigue");
+                c.eq(Front.rolloutSwings(a,sword,open,total,fat,4),1,"pay for a single hit");
+                local here={AP=0,Fat=0,Tiles=0,End=start};
+                c.eq(Front.rolloutSwings(a,sword,here,sword.getActionPointCost()*2,100,4),2,"two legal hits on a stationary turn");
+                local armored=Front.computeSkillExpectedDamage(a,sword,target,open.End);
+                local stripped=Front.computeSkillExpectedDamage(a,sword,target,open.End,0.0);
+                c.ok(stripped.OnHitRawHP>armored.OnHitRawHP && armored.OnHitArm>0,"projected armor alters the next strike");
+                local ev=Front.evaluateMicroRollout(a,open.End,target,sword,1);
+                c.ok(ev==ev && a.getTile().ID==start.ID && a.getActionPoints()==9 && target.getArmor(1)==def
+                    && target.getHitpoints()==original,"no damage or movement during a rollout");
+            });
+            test(1895,"archer_choice_and_ammunition",function(c)
+            {
+                local a=spawn("player",center,player);
+                a.setStartValuesEx(["militia_background"],false);
+                a.getBaseProperties().RangedSkill=105;
+                a.getBaseProperties().Stamina=140;
+                T.equipLoadout(a,"scripts/items/weapons/war_bow","scripts/items/ammo/quiver_of_arrows",
+                    "scripts/items/armor/padded_leather","scripts/items/helmets/aketon_cap");
+                a.getSkills().update();a.setActionPoints(9);a.setFatigue(0);
+                local t=opponent("unhold",at(2,4)), sc=a.getSkills(), dest=t.getTile();
+                local aimed=sc.getSkillByID("actives.aimed_shot"), fast=sc.getSkillByID("actives.quick_shot");
+                T.lightArena(); T.ensureVisible(a,dest);
+                c.eq(Front.bowShots(a,fast),2,"two shots affordable");
+                c.eq(Front.chooseBowShot(a,aimed,dest).getID(),fast.getID(),"prefer a real pair against a large exposed enemy");
+                a.setFatigue(a.getFatigueMax()-fast.getFatigueCost()*2+1);
+                c.eq(Front.bowShots(a,fast),1,"a second shot must fit fatigue");
+                a.setFatigue(0);
+                local arrows=a.getItems().getItemAtSlot(::Const.ItemSlot.Ammo), stock=arrows.getAmmo();
+                arrows.setAmmo(1);
+                c.eq(Front.chooseBowShot(a,aimed,dest).getID(),aimed.getID(),"do not budget a missing arrow");
+                arrows.setAmmo(stock);
+                local ally=spawn("enemies/bandit_raider",dest.getNextTile(2),pets);
+                c.eq(Front.chooseBowShot(a,aimed,dest).getID(),aimed.getID(),"keep accuracy next to an ally");
+            });
+            test(1896,"guard_blocks_charge",function(c)
+            {
+                local a=caster(true), t=mount(at(2,4)), guard=spawn("player",at(0),player);
+                guard.setStartValuesEx(["militia_background"],false);
+                T.equipLoadout(guard,"scripts/items/weapons/arming_sword","scripts/items/shields/heater_shield",
+                     "scripts/items/armor/mail_shirt",null);
+                guard.getSkills().update();guard.setActionPoints(guard.getActionPointsMax());guard.setFatigue(0);
+                guard.m.IsControlledByPlayer=true;guard.enableAIControl();
+                guard.getAIAgent().onTurnStarted();see(guard,[t]);
+                local info={Brothers=[a,guard],Enemies=[t]}, b=guard.getAIAgent().getBehavior(ids.BGP_Tactics);
+                local screen=Front.findChargeScreen(b,guard,info);
+                c.ok(screen!=null && screen.Urgent && screen.Tile.ID==at(2).ID,"guard occupies exposed approach");
+                guard.setActionPoints(guard.getSkills().getSkillByID("actives.shieldwall").getActionPointCost());
+                c.eq(Front.findChargeScreen(b,guard,info),null,"do not lose shieldwall to movement");
+                guard.setActionPoints(guard.getActionPointsMax());
+                t.setActionPoints(0);
+                c.eq(Front.findChargeScreen(b,guard,info),null,"no screen against a spent enemy");
             });
             T.waitUntilIdle(function(){done();});
         }

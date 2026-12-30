@@ -805,6 +805,7 @@ F.frontlineEvalOpeningAndRescue <- function( _entity, F, agent, decision, info, 
                     return 1400.0;
                 }
                 local rThreat = F.assessBacklineThreat(_entity, info);
+                if ("DirectCharge" in rThreat && rThreat.DirectCharge) return 1380.0;
                 return rThreat.UrgentHigh ? 960.0 : 820.0;
             }
         }

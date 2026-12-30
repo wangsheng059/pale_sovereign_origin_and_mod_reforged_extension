@@ -6,7 +6,10 @@ F.isHighThreat <- function( _u )
 {
     if (_u == null || ::MSU.isNull(_u)) return false;
     try {
-        if (_u.getSkills().hasSkill("racial.champion")) return true;
+        if (_u.getSkills().hasSkill("racial.champion") || _u.getFlags().has("FH_Boss")
+            || _u.getFlags().has("PaleCrusaderBoss") || _u.getSkills().hasSkill("actives.orc_scar_bone_shard")
+            || _u.getSkills().hasSkill("actives.fh_skull_crush") || _u.getSkills().hasSkill("actives.rock_unhold_quake"))
+            return true;
         local cn = _u.ClassName;
         if (cn == "necromancer" || cn == "rf_banshee" || cn == "ghost" || cn == "executioner"
             || cn == "desert_devil" || cn == "desert_stalker" || cn == "nomad_leader"
@@ -147,6 +150,71 @@ F.secondaryRolloutSkill <- function( _u )
     return null;
 };
 
+// Short, deterministic continuations on the visible board. Only the
+// scratch occupancy map changes. Never teleport or spend the actor's resources.
+F.rolloutApproach <- function(actor,from,to,reach,blocked,maxSteps)
+{
+    local cost={AP=0,Fat=0,Tiles=0,End=from};
+    if (from.getDistanceTo(to)<=reach) return cost;
+    local ps="PaleSovereign" in ::getroottable()?::PaleSovereign:null;
+    local air=ps!=null && ps.Flight.isAirborne(actor);
+    local mounted=ps!=null && ps.Mounts.isMounted(actor);
+    if (actor.getCurrentProperties().IsRooted || air && ps.Flight.hasWingInjury(actor)) return null;
+    while (cost.Tiles<maxSteps)
+    {
+        local here=cost.End, distance=here.getDistanceTo(to);
+        local best=null, bestCost=null;
+        for (local i=0;i<6;++i)
+        {
+            if (!here.hasNextTile(i)) continue;
+            local tile=here.getNextTile(i);
+            if (!tile.IsVisibleForPlayer || tile.ID in blocked || tile.getDistanceTo(to)>=distance
+                || !tile.IsEmpty && !tile.IsOccupiedByActor || !air && ::Math.abs(tile.Level-here.Level)>1
+                || air && !ps.Flight.canHoverAt(tile)) continue;
+            if (distance==reach+1 && !air && reach<=2 && ::Math.abs(tile.Level-to.Level)>1) continue;
+            local step=this.stepMoveCostO1(actor,here,tile);
+            if (bestCost==null || step.AP<bestCost.AP || step.AP==bestCost.AP && step.Fat<bestCost.Fat)
+            {
+                best=tile; bestCost=step;
+            }
+        }
+        if (best==null) return null;
+        ++cost.Tiles;
+        cost.End=best;cost.AP+=bestCost.AP;cost.Fat+=bestCost.Fat;
+        if (best.getDistanceTo(to)<=reach)
+        {
+            if (air && mounted)
+            {
+                local move=ps.Flight.getFlyOverCost(actor,cost.Tiles);
+                cost.AP=move.AP;cost.Fat=move.MountFatigue;
+            }
+            return cost;
+        }
+    }
+    return null;
+};
+
+F.rolloutSwings <- function(actor,skill,move,ap,stamina,defaultCost,mountStamina=-1)
+{
+    if (move==null || move.AP>ap || mountStamina>=0 && move.Fat>mountStamina) return 0;
+    local free=stamina-(mountStamina>=0?0:move.Fat);
+    local cost=skill==null?{AP=defaultCost,Fat=0}:this.previewSkillCostsAfterMove(actor,skill,move);
+    if (free<cost.Fat || ap-move.AP<cost.AP) return 0;
+    if (skill==null || cost.AP<=0 || cost.AP>4 || skill.isAOE()) return 1;
+    local follow=::Math.max(cost.AP,skill.getActionPointCost());
+    if (follow>ap-move.AP-cost.AP || free-cost.Fat<skill.getFatigueCost()) return 1;
+    return 2;
+};
+
+F.isTemporaryAlly <- function(u)
+{
+    if (u.getFaction()!=::Const.Faction.PlayerAnimals || ::BGP.Champion.isGuard(u)) return false;
+    local flags=u.getFlags();
+    if (flags.has("PaleSummoned") || flags.has("PaleFormationSummon")) return true;
+    if (u.ClassName.find("bgp_pet_")==0 || u.ClassName.find("companions_")==0) return false;
+    return flags.has("bgp_necro_minion") || u.ClassName.find("bgp_undead_")==0;
+};
+
 F.evaluateMicroRollout <- function( _root, _candTile, _candTarget, _candSkill, _nRootSwings = 1 )
 {
     if (_root == null || ::MSU.isNull(_root) || !_root.isAlive() || _candTile == null)
@@ -157,7 +225,18 @@ F.evaluateMicroRollout <- function( _root, _candTile, _candTarget, _candSkill, _
     local actors = {};
     local simTile = {};
     local simHP = {};
-    local simArm = {};
+    local simArm = {}, startArm={}, spent={}, recovery={}, expendable={};
+    local slots={};
+    try
+    {
+        local i=0;
+        foreach (ent in ::Tactical.TurnSequenceBar.m.CurrentEntities)
+        {
+            local who=typeof ent=="table" && "entity" in ent?ent.entity:ent;
+            if (who!=null && !::MSU.isNull(who)) slots[who.getID()] <- i++;
+        }
+    }
+    catch(e) { slots.clear(); }
     local simMDef = {};
     local simOvw = {};
     local simDist = {};
@@ -211,7 +290,10 @@ F.evaluateMicroRollout <- function( _root, _candTile, _candTarget, _candSkill, _
             actors[uid] <- u;
             simTile[uid] <- ut;
             simHP[uid] <- ::Math.maxf(1.0, u.getHitpoints().tofloat());
-            simArm[uid] <- ::Math.maxf(0.0, u.getArmor(::Const.BodyPart.Body).tofloat());
+            simArm[uid] <- 0.72*u.getArmor(::Const.BodyPart.Body)+0.28*u.getArmor(::Const.BodyPart.Head);
+            startArm[uid] <- simArm[uid];
+            spent[uid] <- 0;
+            expendable[uid] <- isAlly && this.isTemporaryAlly(u);
             local md = 0.0;
             try { md = u.getCurrentProperties().getMeleeDefense().tofloat(); } catch (e) { md = 0.0; }
             simMDef[uid] <- md;
@@ -223,7 +305,7 @@ F.evaluateMicroRollout <- function( _root, _candTile, _candTarget, _candSkill, _
 
             if (isAlly)
             {
-                local isSummon = (u.getFaction() == ::Const.Faction.PlayerAnimals && !::BGP.Champion.isGuard(u));
+                local isSummon=expendable[uid];
                 local hasShield = ::BGP.hasShield(u);
                 local isUndead = u.getFlags().has("undead");
                 local isBannerOrCmd = u.ClassName == "standard_bearer" || u.ClassName == "rf_sergeant" || u.ClassName == "rf_marshal"
@@ -248,30 +330,32 @@ F.evaluateMicroRollout <- function( _root, _candTile, _candTarget, _candSkill, _
                 valW[uid] <- 0.95 + 0.34 * this.foeOffenseThreat(u);
             }
 
-            local curIni = u.getInitiative();
+            local curIni=u.getTurnOrderInitiative();
             if (uid != rootID && !u.isTurnDone() && !u.getCurrentProperties().IsStunned && u.getActionPoints() >= 4)
             {
-                unacted.push({ ID = uid, Ini = curIni });
+                unacted.push({ID=uid,Ini=curIni,Slot=uid in slots?slots[uid]:10000});
                 unactedSet[uid] <- true;
             }
             local fatRec = 15;
             try { fatRec = u.getCurrentProperties().getFatigueRecoveryRate(); } catch (e) { fatRec = 15; }
-            nextRound.push({ ID = uid, Ini = curIni + ::Math.min(u.getFatigue(), fatRec) });
+            recovery[uid] <- fatRec;
+            nextRound.push({ID=uid,Ini=u.getInitiative()+::Math.min(u.getFatigue(),fatRec)});
         }
     }
 
     if (liveIDs.len() <= 1)
         return 0.0;
 
-    unacted.sort(@(a, b) b.Ini <=> a.Ini);
+    unacted.sort(@(a,b) a.Slot==b.Slot?b.Ini<=>a.Ini:a.Slot<=>b.Slot);
     nextRound.sort(@(a, b) b.Ini <=> a.Ini);
     local order = [];
     foreach (it in unacted) { if (order.len() >= 14) break; order.push(it.ID); }
+    local nextStart=order.len();
     foreach (it in nextRound) { if (order.len() >= 14) break; order.push(it.ID); }
 
     local applySoftHitState = function( atk, dfn, expHPRaw, expArmRaw, pHit, nSw, weight, sHP, sArm, sSurv, sOvw, sUnact )
     {
-        if (nSw <= 0 || expHPRaw <= 0.5)
+        if (nSw<=0 || pHit<=0 || expHPRaw<=0 && expArmRaw<=0)
             return 0.0;
         local uidD = dfn.getID();
         if (!(uidD in sSurv))
@@ -288,19 +372,22 @@ F.evaluateMicroRollout <- function( _root, _candTile, _candTarget, _candSkill, _
 
         local killThresh = ::Math.maxf(16.0, expHPRaw * 0.85);
         local newSurv = oldSurv;
-        if (sHP[uidD] <= 0.0)
-            newSurv = ::Math.maxf(0.0, oldSurv * (1.0 - ::Math.minf(0.92, pHit * 1.05)));
-        else if (sHP[uidD] < killThresh)
-            newSurv = oldSurv * (1.0 - ::Math.minf(0.85, pHit * (1.0 - sHP[uidD] / killThresh)));
+        // Armor wear matters to the next striker, but cannot kill by itself.
+        local landed=nSw>1?1.0-(1.0-pHit)*(1.0-pHit):pHit;
+        if (hpDealt>0 && sHP[uidD]<=0.0)
+            newSurv=oldSurv*(1.0-::Math.minf(0.98,landed));
+        else if (hpDealt>0 && sHP[uidD]<killThresh && sHP[uidD]<expHPRaw*nSw)
+            newSurv=oldSurv*(1.0-::Math.minf(0.85,landed*(1.0-sHP[uidD]/killThresh)));
         sSurv[uidD] = newSurv;
 
         local deltaKill = ::Math.maxf(0.0, oldSurv - newSurv);
         local dfnAlly = dfn.isAlliedWith(_root);
-        local cb = (!dfnAlly && dfn.ClassName != "ghost" && dfn.ClassName != "rf_banshee") ? corpseBonus : 0.0;
+        local cb=(!dfnAlly && dfn.ClassName!="ghost" && dfn.ClassName!="rf_banshee"
+            && !dfn.getFlags().has("PaleNoResurrection") && !dfn.getFlags().has("FH_Boss"))?corpseBonus:0.0;
         local evStep = (hpDealt * 0.55 + armDealt * 0.14 + deltaKill * (26.0 + cb)) * valW[uidD];
         if (dfnAlly && sHP[uidD] <= dfn.getHitpointsMax() * 0.25)
         {
-            local isDisp = (dfn.getFaction() == ::Const.Faction.PlayerAnimals && !::BGP.Champion.isGuard(dfn));
+            local isDisp=expendable[uidD];
             local isEtGuard = (::BGP.Champion.isGuard(dfn) && isEternalChampRoute);
             if (!isDisp && !isEtGuard)
                 evStep *= 1.45;
@@ -312,6 +399,7 @@ F.evaluateMicroRollout <- function( _root, _candTile, _candTarget, _candSkill, _
     if (_candTarget != null && !::MSU.isNull(_candTarget) && (_candTarget.getID() in surv) && _candSkill != null && _nRootSwings > 0)
     {
         local ed0 = this.computeSkillExpectedDamage(_root, _candSkill, _candTarget, _candTile);
+        spent[rootID] <- _candSkill.getFatigueCost()*_nRootSwings;
         applySoftHitState(_root, _candTarget, ed0.OnHitRawHP, ed0.OnHitArm, ed0.HitF, _nRootSwings, 0.0, simHP, simArm, surv, simOvw, unactedSet);
     }
 
@@ -360,12 +448,16 @@ F.evaluateMicroRollout <- function( _root, _candTile, _candTarget, _candSkill, _
     local selfRef = this;
     local allowDual = this.FeatureSwitches.DualTargetRollout && !this.isStepOverBudget65(_root);
 
+    local platform="PaleSovereign" in ::getroottable()?::PaleSovereign:null;
+    local armorScale=function(id) { return startArm[id]>0?::Math.maxf(0.0,simArm[id]/startArm[id]):1.0; };
     local runContinuation = null;
     runContinuation = function( startIdx, initDisc, sTile, sHP, sArm, sMDef, sSurv, sOvw, sDist, sNet, sUnact, canSplitEnemy, forcedFirstV, forcedFirstD )
     {
         local evAcc = 0.0;
         local disc = initDisc;
         local splitChecked = !canSplitEnemy;
+        local blocked={};
+        foreach (id,t in sTile) if (sSurv[id]>0.20) blocked[t.ID] <- id;
         for (local ordI = startIdx; ordI < order.len(); ++ordI)
         {
             local uidU = order[ordI];
@@ -381,7 +473,19 @@ F.evaluateMicroRollout <- function( _root, _candTile, _candTarget, _candSkill, _
             local uSk = selfRef.primaryRolloutSkill(u);
             local mhU = u.getMainhandItem();
             local atkAP = uSk != null ? ::Math.max(1, uSk.getActionPointCost()) : ((mhU != null && mhU.isItemType(::Const.Items.ItemType.TwoHanded)) ? 6 : 4);
-            local isRng = u.isArmedWithRangedWeapon() && mhU != null;
+            local isRng = uSk!=null?uSk.isRanged():u.isArmedWithRangedWeapon() && mhU!=null;
+            local upcoming=ordI>=nextStart;
+            local ap=upcoming?u.getActionPointsMax():u.getActionPoints();
+            local exhausted=::Math.max(0,u.getFatigue()+spent[uidU]-(upcoming?recovery[uidU]:0));
+            local stamina=::Math.max(0,u.getFatigueMax()-exhausted);
+            local mountStamina=-1;
+            if (platform!=null && platform.Mounts.isMounted(u))
+            {
+                local mounts=platform.Mounts;
+                mountStamina=::Math.max(0,mounts.getMountFatigueAvailable(u)+(upcoming?mounts.getMountFatigueRec(u):0));
+            }
+            local cross=platform!=null && uSk!=null && platform.Flight.canSkillTargetCrossLayer(uSk);
+            local minD=uSk!=null?::Math.max(1,uSk.getMinRange()):(isRng?2:1);
             local uNetted = sNet[uidU];
             local reachU = 1;
             local maxDU = 2;
@@ -392,7 +496,8 @@ F.evaluateMicroRollout <- function( _root, _candTile, _candTarget, _candSkill, _
                 {
                     if (sSurv[vid] <= 0.20) continue;
                     local vu = actors[vid];
-                    if (!vu.isAlliedWith(u) && !vu.isArmedWithRangedWeapon() && tu.getDistanceTo(sTile[vid]) == 1)
+                    if (!vu.isAlliedWith(u) && !vu.isArmedWithRangedWeapon() && tu.getDistanceTo(sTile[vid]) == 1
+                        && selfRef.sameMeleeLayer(u,vu))
                     {
                         inZocU = true;
                         break;
@@ -406,12 +511,12 @@ F.evaluateMicroRollout <- function( _root, _candTile, _candTarget, _candSkill, _
                     continue;
                 }
                 reachU = uSk != null ? uSk.getMaxRange() : 6;
-                maxDU = reachU + (uNetted ? 0 : 1);
+                maxDU=reachU+(uNetted || ap<=atkAP?0:1);
             }
             else
             {
                 reachU = uSk != null ? uSk.getMaxRange() : ::Math.max(1, u.getIdealRange());
-                local stepB = uNetted ? 0 : ::Math.max(0, (::Math.min(9, u.getActionPointsMax()) - atkAP) / 2);
+                local stepB=uNetted?0 : ::Math.max(0,(ap-atkAP)/(mountStamina>=0?1:2));
                 maxDU = reachU + ::Math.min(3, stepB);
             }
 
@@ -440,7 +545,8 @@ F.evaluateMicroRollout <- function( _root, _candTile, _candTarget, _candSkill, _
                     local v = actors[vid];
                     if (v.isAlliedWith(u)) continue;
                     local dUV = tu.getDistanceTo(sTile[vid]);
-                    if (dUV > maxDU || (isRng && dUV < 2)) continue;
+                    if (dUV>maxDU || dUV<minD || !cross && !selfRef.sameMeleeLayer(u,v)) continue;
+                    if (!isRng && dUV<=reachU && ::Math.abs(tu.Level-sTile[vid].Level)>1) continue;
                     local hpRatio = sHP[vid] <= 38.0 ? 1.35 : (sHP[vid] <= v.getHitpointsMax() * 0.55 ? 1.15 : 1.0);
                     local netMult = sNet[vid] ? ((vid in sUnact) ? 1.30 : 1.16) : 1.0;
                     local scV = valW[vid] * hpRatio * netMult - ::Math.max(0, dUV - reachU) * 0.22 - sMDef[vid] * 0.008;
@@ -474,7 +580,7 @@ F.evaluateMicroRollout <- function( _root, _candTile, _candTarget, _candSkill, _
                         local cvID = cv.getID();
                         if (selfRef.isCasterRole(cv) || selfRef.isRangedRole(cv)) { highRisk = true; break; }
                         local phEst = ::Math.maxf(0.05, ::Math.minf(0.95, (uMSk - sMDef[cvID]) * 0.01));
-                        local nswC = (pairV.D <= reachU && atkAP <= 4 && u.getActionPointsMax() >= 8) ? 2 : 1;
+                        local nswC=(pairV.D<=reachU && atkAP<=4 && ap>=2*atkAP)?2:1;
                         if (phEst * baseRawHP * nswC > ::Math.maxf(12.0, sHP[cvID] * 0.35))
                         {
                             highRisk = true;
@@ -489,14 +595,22 @@ F.evaluateMicroRollout <- function( _root, _candTile, _candTarget, _candSkill, _
                         dualW1 = s1 / (s1 + s2);
                         local dualW2 = 1.0 - dualW1;
                         local secID = secV.getID();
-                        local ph2 = ::Math.maxf(0.05, ::Math.minf(0.95, (uMSk - sMDef[secID]) * 0.01));
-                        if (sOvw[uidU] > 0)
-                            ph2 = ::Math.maxf(0.05, ph2 * ::Math.maxf(0.30, 1.0 - 0.10 * sOvw[uidU]));
-                        local dmgMult2 = sDist[uidU] ? 0.65 : 1.0;
-                        local ehp2 = baseRawHP * dmgMult2 * dualW2;
-                        local earm2 = 28.0 * valW[uidU] * dmgMult2 * dualW2;
-                        local nsw2 = (secDUV <= reachU && atkAP <= 4 && u.getActionPointsMax() >= 8) ? 2 : 1;
-                        evAcc += applySoftHitState(u, secV, ehp2, earm2, ph2, nsw2, su * disc, sHP, sArm, sSurv, sOvw, sUnact);
+                        local secondMove=selfRef.rolloutApproach(u,tu,sTile[secID],reachU,blocked,maxDU-reachU);
+                        local nsw2=selfRef.rolloutSwings(u,uSk,secondMove,ap,stamina,atkAP,mountStamina);
+                        if (nsw2<=0) dualW1=1.0;
+                        else
+                        {
+                            local ph2=::Math.maxf(0.05,::Math.minf(0.95,(uMSk-sMDef[secID])*0.01));
+                            local ehp2=baseRawHP, earm2=28.0*valW[uidU];
+                            if (uSk!=null)
+                            {
+                                local alt=selfRef.computeSkillExpectedDamage(u,uSk,secV,secondMove.End,armorScale(secID));
+                                ehp2=alt.OnHitRawHP;earm2=alt.OnHitArm;ph2=alt.HitF;
+                            }
+                            if (sOvw[uidU]>0) ph2=::Math.maxf(0.05,ph2*::Math.maxf(0.30,1.0-0.10*sOvw[uidU]));
+                            local weight=dualW2*(sDist[uidU]?0.65:1.0);
+                            evAcc+=applySoftHitState(u,secV,ehp2*weight,earm2*weight,ph2,nsw2,su*disc,sHP,sArm,sSurv,sOvw,sUnact);
+                        }
                     }
                     selfRef.addStepNetElapsed(_root, tDual0, false);
                 }
@@ -510,26 +624,28 @@ F.evaluateMicroRollout <- function( _root, _candTile, _candTarget, _candSkill, _
             {
                 local vid = bestV.getID();
                 local tv = sTile[vid];
-                if (!isRng && bestDUV > reachU)
+                local move=selfRef.rolloutApproach(u,tu,tv,reachU,blocked,maxDU-reachU);
+                local nswU=selfRef.rolloutSwings(u,uSk,move,ap,stamina,atkAP,mountStamina);
+                if (nswU<=0)
                 {
-                    for (local dn = 0; dn < 6; ++dn)
-                    {
-                        if (!tv.hasNextTile(dn)) continue;
-                        local nbV = tv.getNextTile(dn);
-                        if (nbV.IsEmpty && tu.getDistanceTo(nbV) <= (maxDU - reachU + 1))
-                        {
-                            sTile[uidU] = nbV;
-                            break;
-                        }
-                    }
+                    if (uidU in sUnact) delete sUnact[uidU];
+                    sOvw[uidU]=0; sDist[uidU]=false;
+                    continue;
                 }
+                if (move.Tiles>0)
+                {
+                    if (tu.ID in blocked && blocked[tu.ID]==uidU) delete blocked[tu.ID];
+                    sTile[uidU]=move.End; blocked[move.End.ID] <- uidU;
+                }
+                if (!upcoming)
+                    spent[uidU]=(mountStamina>=0?0:move.Fat)+(uSk==null?0:uSk.getFatigueCost()*nswU);
                 local ehpU = 18.0;
                 local earmU = 25.0;
                 local phU = 0.55;
                 if (uSk != null)
                 {
                     try {
-                        local edU = selfRef.computeSkillExpectedDamage(u, uSk, bestV, sTile[uidU]);
+                        local edU=selfRef.computeSkillExpectedDamage(u,uSk,bestV,sTile[uidU],armorScale(vid));
                         ehpU = edU.OnHitRawHP;
                         earmU = edU.OnHitArm;
                         phU = edU.HitF;
@@ -542,7 +658,6 @@ F.evaluateMicroRollout <- function( _root, _candTile, _candTarget, _candSkill, _
                     ehpU *= 0.65;
                     earmU *= 0.65;
                 }
-                local nswU = (bestDUV <= reachU && atkAP <= 4 && u.getActionPointsMax() >= 8) ? 2 : 1;
                 evAcc += applySoftHitState(u, bestV, ehpU * dualW1, earmU * dualW1, phU, nswU, su * disc, sHP, sArm, sSurv, sOvw, sUnact);
             }
             if (uidU in sUnact) delete sUnact[uidU];
