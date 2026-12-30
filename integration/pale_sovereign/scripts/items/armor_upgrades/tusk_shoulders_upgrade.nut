@@ -5,7 +5,7 @@ this.tusk_shoulders_upgrade <- ::inherit("scripts/items/armor_upgrades/armor_upg
         this.armor_upgrade.create();
         this.m.ID="armor_upgrade.tusk_shoulders";
         this.m.Name="巨牙撞角护肩";
-        this.m.Description=this.m.ArmorDescription="实体质量 +25，击退、冲撞伤害提高 10%。";
+        this.m.Description=this.m.ArmorDescription="实体质量 +25，骑乘时冲撞伤害提高 10%。";
         this.m.ConditionModifier=55;this.m.StaminaModifier=3;this.m.Value=1560;
         this.setVariant(1);
     }
@@ -28,7 +28,7 @@ this.tusk_shoulders_upgrade <- ::inherit("scripts/items/armor_upgrades/armor_upg
             id=16,
             type="text",
             icon="ui/icons/special.png",
-            text="实体质量 "+::MSU.Text.colorPositive("+25")+"，击退与冲撞伤害提高 "+::MSU.Text.colorPositive("10%")
+            text="实体质量 "+::MSU.Text.colorPositive("+25")+"，骑乘时冲撞伤害提高 "+::MSU.Text.colorPositive("10%")
         });
         return result;
     }
@@ -38,7 +38,7 @@ this.tusk_shoulders_upgrade <- ::inherit("scripts/items/armor_upgrades/armor_upg
             id=14,
             type="text",
             icon="ui/icons/special.png",
-            text="实体质量 "+::MSU.Text.colorPositive("+25")+"，击退与冲撞伤害提高 "+::MSU.Text.colorPositive("10%")
+            text="实体质量 "+::MSU.Text.colorPositive("+25")+"，骑乘时冲撞伤害提高 "+::MSU.Text.colorPositive("10%")
         });
     }
     function updateVariant()

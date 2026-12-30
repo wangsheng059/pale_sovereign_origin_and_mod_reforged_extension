@@ -982,7 +982,7 @@ local function frontier(c)
         foreach (upSpec in [
             ["mammoth_fur_upgrade",45,2,"冰霜"],
             ["rock_shell_plate_upgrade",60,4,"物理"],
-            ["tusk_shoulders_upgrade",55,3,"击退"]
+            ["tusk_shoulders_upgrade",55,3,"骑乘时冲撞"]
         ])
         {
             local arm=::new("scripts/items/armor/mail_shirt");
