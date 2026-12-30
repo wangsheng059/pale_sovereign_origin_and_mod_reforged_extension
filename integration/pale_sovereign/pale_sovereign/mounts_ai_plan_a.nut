@@ -370,6 +370,45 @@ P.exposedLanding <- function(actor, target, dest, air)
     });
 };
 
+// Compare the landing with the position the rider would actually keep.
+// Failing to move can give an approaching lance a free first strike.
+P.holdExposure <- function(actor)
+{
+    local cache=AI.cacheFor(actor);
+    if (cache==null) return 0.0;
+    return AI.memo(actor,"pa.holdExposure",function()
+    {
+        local here=actor.getTile(), air=F.isAirborne(actor), risk=0.0;
+        foreach (e in cache.Enemies)
+        {
+            if (!AI.isEntityValid(e) || !e.isAttackable() || e.isAlliedWith(actor)
+                || !AI.isTileVisibleForAI(actor,e.getTile()) || e.isTurnDone()
+                || e.getCurrentProperties().IsStunned || e.getMoraleState()==::Const.MoraleState.Fleeing) continue;
+            local d=here.getDistanceTo(e.getTile());
+            if (d>8) continue;
+            if (M.isMounted(e) && P.readyCharge(e,here) && d<=M.chargeRange(M.getState(e),e)+1)
+            {
+                foreach (plan in M.planCharge(e,here))
+                {
+                    if (plan.Brace || plan.Hazard>0) continue;
+                    local seen=true;
+                    foreach (step in plan.Path) if (!step.IsVisibleForPlayer) {seen=false;break;}
+                    if (!seen) continue;
+                    risk+=::Math.minf(1.45,0.65+plan.Ram.Total*0.014);
+                    break;
+                }
+            }
+            else if (!air && d<=3 && ::BGP.Autopilot.Frontline.readyFrontierRush(e,here)) risk+=0.64;
+            else if (d>=2 && e.isArmedWithRangedWeapon() && e.getActionPoints()>=4
+                && ::BGP.Autopilot.Frontline.canEnemyShooterThreatenTile(e,here)
+                && (air || !::BGP.Autopilot.Frontline.hasRangedCoverAt(here,actor,[e])))
+                risk+=0.38;
+            if (risk>=1.65) break;
+        }
+        return ::Math.minf(1.65,risk);
+    });
+};
+
 P.intercept <- function( actor, target, air, outcome, landing = null )
 {
     if (!this.controls(actor)) return 0.0;
@@ -378,8 +417,9 @@ P.intercept <- function( actor, target, air, outcome, landing = null )
     local replies=this.exposedLanding(actor,target,landing,air);
     if (replies<=0.0) return benefit;
     local reserve=actor.getHitpoints()+0.28*actor.getArmor(::Const.BodyPart.Body)+0.14*actor.getArmor(::Const.BodyPart.Head);
-    local weight=reserve<100?1.34:(reserve<165?1.04:0.83);
-    if (actor.getHitpointsPct()<=0.5) weight+=0.25;
+    replies=::Math.maxf(0.0,replies-this.holdExposure(actor));
+    local weight=reserve<100?1.0:(reserve<165?0.70:0.36);
+    if (actor.getHitpointsPct()<=0.5) weight+=0.30;
     // Charge that will actually take out a threat can still justify exposure.
     local pinned=outcome.RamDismounts?0.78:1.0;
     return benefit-replies*weight*pinned*(1.0-0.70*outcome.LethalChance);

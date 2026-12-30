@@ -232,6 +232,11 @@ mod.queue([">mod_msu",">mod_local_rules",">mod_reforged",">mod_pale_sovereign"],
                 c.ok(P.readyCharge(t,center) && M.planCharge(t,center).len()>0,"legal route against mentor");
                 local assessment=Front.assessBacklineThreat(a,{Enemies=[t],Brothers=[a]});
                 c.ok("DirectCharge" in assessment && assessment.DirectCharge,"backline sees a present charge path");
+                local costOfHolding=function()
+                {
+                    AI.openCache(b,a,[t]);local cost=P.holdExposure(a);AI.closeCache();return cost;
+                };
+                c.ok(costOfHolding()>0.5,"standing in a live lane is also dangerous");
                 local s=A.Actions[sk.getID()];
                 local front=s.Score(ctx,sk,at(2)), back=s.Score(ctx,sk,at(5));
                 c.ok("MentorCrisis" in ctx.Cache && at(2).ID in ctx.Cache.MentorCrisis.ChargeLanes,"recognize the approach");
@@ -240,6 +245,7 @@ mod.queue([">mod_msu",">mod_local_rules",">mod_reforged",">mod_pale_sovereign"],
                 local after=b.makeContext(a);
                 s.Score(after,sk,at(2));
                 c.eq(after.Cache.MentorCrisis.ChargeLanes.len(),0,"ignore a rider who cannot pay");
+                c.eq(costOfHolding(),0.0,"no credit for leaving an inactive lane");
             });
             test(1887,"bind_authorization",function(c)
             {
