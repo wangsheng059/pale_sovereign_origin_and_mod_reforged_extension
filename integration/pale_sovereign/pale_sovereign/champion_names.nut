@@ -164,6 +164,7 @@ S.Mod.hook("scripts/entity/tactical/actor",function(q)
         if (result && this.m.IsMiniboss)
         {
             N.nameActor(this);
+            if ("FH" in S && "trainEnemy" in S.FH) S.FH.trainEnemy(this);
             S.Mounts.Enemies.syncBloodline(this);
         }
         return result;
@@ -179,6 +180,7 @@ S.Mod.hook("scripts/entity/tactical/tactical_entity_manager",function(q)
     q.setupEntity = @(__original) function(a,t)
     {
         local result=__original(a,t);
+        if ("FH" in S && "trainEnemy" in S.FH) S.FH.trainEnemy(a);
         if (a.m.IsMiniboss || "Variant" in t && t.Variant!=0 || a.getSkills().hasSkill("racial.champion")) N.nameActor(a,t);
         return result;
     };
