@@ -84,6 +84,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             };
             P.dailyLivingMaintenance = function( day = null ) { ++livingTicks; return daily.call(this, day); };
 
+            local pendingFrames = 0;
             local finish = function()
             {
                 world.setPause(true);
@@ -95,7 +96,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 done();
             };
             local previous = first - 1, idle = 0, current = first * 24 + startHour;
-            local intro = "", pendingFrames = 0;
+            local intro = "";
             local watch = null;
             watch = function( tag )
             {
@@ -112,7 +113,9 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                             for (local n = 0; n < 6; ++n) stash.add(::new("scripts/items/supplies/ground_grains_item"));
                     }
                     if (idle > 150 || world.m.CombatProperties != null)
-                        throw "world clock unexpectedly interrupted at day " + day + ", hour " + tm.Hours;
+                        throw "world clock interrupted day=" + day + " hour=" + tm.Hours + " paused=" + world.isPaused()
+                            + " speed=" + ::World.getSpeedMult() + " menu=" + world.m.MenuStack.hasBacksteps()
+                            + " event=" + (::World.Events.m.ActiveEvent==null ? "-" : ::World.Events.m.ActiveEvent.getID());
                     if (world.isPaused() || ::World.getSpeedMult() <= 0)
                     {
                         local ev = ::World.Events.m.ActiveEvent;
