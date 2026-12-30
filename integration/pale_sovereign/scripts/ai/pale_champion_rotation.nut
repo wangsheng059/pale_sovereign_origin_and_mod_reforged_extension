@@ -7,6 +7,7 @@ this.pale_champion_rotation <- ::inherit("scripts/ai/tactical/behavior", {
     m = {
         Skill = null,
         TargetTile = null,
+        TargetID = -1,
         UsedRound = -1
     },
 
@@ -54,7 +55,9 @@ this.pale_champion_rotation <- ::inherit("scripts/ai/tactical/behavior", {
         local chiefTile = (chief != null && !::MSU.isNull(chief) && chief.isAlive() && chief.isPlacedOnMap()) ? chief.getTile() : null;
         local isEternalChamp = (chief != null && !::MSU.isNull(chief) && !chief.getSkills().hasSkill("actives.bgp_corpse_explosion"));
         local apAfter = _entity.getActionPoints() - skill.getActionPointCost();
-        local minAtkAP = 4;
+        local stage=S.GuardAI.stage(_entity);
+        local atk=stage=="foot" ? ::BGP.Autopilot.Frontline.cheapestMeleeSkill(_entity) : null;
+        local minAtkAP=atk!=null ? atk.getActionPointCost()+_entity.getCurrentProperties().AdditionalActionPointCost : 4;
         local expSk = _entity.getSkills().getSkillByID("perk.rf_exploit_opening");
         local hasActiveExploit = (expSk != null && !expSk.isHidden() && myZone > 0);
 
@@ -75,7 +78,7 @@ this.pale_champion_rotation <- ::inherit("scripts/ai/tactical/behavior", {
             local allyZone = t.getZoneOfControlCountOtherThan(ally.getAlliedFactions());
             local isChief = ally.getID() == chiefID;
             local negTile = this.hasNegativeTileEffect(t, _entity);
-            if (negTile && !isChief)
+            if ((negTile && !isChief) || this.hasNegativeTileEffect(myTile,ally))
                 continue;
             // Never cancel our own active Shieldwall by rotating unless rescuing the Mentor from immediate ZoC!
             if (myHasSW && !(isChief && allyZone > 0))
@@ -123,7 +126,9 @@ this.pale_champion_rotation <- ::inherit("scripts/ai/tactical/behavior", {
                     score = (allyIsFragile ? 980.0 : (allyReach2 ? 940.0 : 880.0)) + (1.0 - allyHP) * 260.0 + (allyZone - myZone) * 80.0;
                 }
                 // Priority 3: Breakthrough past a blocking disposable summon ONLY for Eternal Champion Lich King (never Scourge's mortal coffin pet!).
-                else if (isEternalChamp && myZone == 0 && allyIsSummon)
+                else if (isEternalChamp && myZone == 0 && allyIsSummon && stage!="guard" && stage!="rider"
+                    && (stage!="foot" || atk!=null && apAfter>=minAtkAP
+                        && _entity.getFatigue()+skill.getFatigueCost()+atk.getFatigueCost()<=_entity.getFatigueMax()))
                 {
                     local preyAdj = false;
                     local hvtAdj = false;
@@ -171,6 +176,7 @@ this.pale_champion_rotation <- ::inherit("scripts/ai/tactical/behavior", {
 
         this.m.Skill = skill;
         this.m.TargetTile = bestTile;
+        this.m.TargetID = bestTile.getEntity().getID();
         return bestScore;
     }
 
@@ -181,7 +187,11 @@ this.pale_champion_rotation <- ::inherit("scripts/ai/tactical/behavior", {
         this.m.Skill = null;
         this.m.TargetTile = null;
         this.m.UsedRound = ::Time.getRound();
-        if (skill != null && tile != null && skill.isUsable() && skill.isAffordable() && skill.isUsableOn(tile))
+        if (skill != null && !::MSU.isNull(skill) && tile != null && tile.IsOccupiedByActor
+            && tile.getEntity().getID()==this.m.TargetID && tile.getEntity().isAlliedWith(_entity)
+            && _entity.isAlive() && !_entity.isDying() && _entity.isPlacedOnMap()
+            && !this.hasNegativeTileEffect(_entity.getTile(),tile.getEntity())
+            && !skill.isHidden() && skill.isUsable() && skill.isAffordable() && skill.isUsableOn(tile))
         {
             if (skill.use(tile))
             {

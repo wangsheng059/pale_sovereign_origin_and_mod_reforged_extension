@@ -258,13 +258,14 @@ S.planChampionEngagement <- function( _behavior, _actor )
     local best = null;
     local bestValue = 0.0;
     local candPlans = [];
-    local routes = {};
+    local routes = {}, followUps = {};
     local smart = ::Autopilot.conf("bgpSmartFrontline");
     local isChamp = this.isChampionAI(_actor);
     local master = ::BGP.Necro.getMaster(_actor);
     if (master == null || ::MSU.isNull(master)) master = this.chief();
     local isEternalChamp = isChamp && master != null && !::MSU.isNull(master) && !master.getSkills().hasSkill("actives.bgp_corpse_explosion");
-    local isSpikedEternal = smart && isEternalChamp
+    local form = smart && isChamp ? S.GuardAI.stage(_actor) : "";
+    local isSpikedEternal = smart && isEternalChamp && form!="guard"
         && _actor.getSkills().hasSkill("effects.possessed_undead")
         && _actor.getSkills().hasSkill("effects.bgp_necro_infusion");
     // Gen 61 Oath differentiation: Champion's 16-AP Eternal-Guard Lich unlocks 2-ZoC / 3-tile assault when Possessed+Infused,
@@ -276,6 +277,15 @@ S.planChampionEngagement <- function( _behavior, _actor )
         && (smart ? masterTile.hasZoneOfControlOtherThan(master.getAlliedFactions())
                   : (master.getHitpointsPct() <= 0.5 && origin.getDistanceTo(masterTile) <= 3 && masterTile.hasZoneOfControlOtherThan(master.getAlliedFactions())));
     local skillAP = ::Math.max(1, skill.getActionPointCost());
+    local guardPath = form=="guard" || form=="foot";
+    local openAP = _actor.getActionPoints(), openFat = _actor.getFatigueMax()-_actor.getFatigue();
+    local repeatAP=skillAP;
+    if (guardPath && skillAP<=1)
+    {
+        // A free mastery thrust is spent once. The next thrust is not free.
+        try { repeatAP=::Math.max(1,skill.getBaseValue("ActionPointCost")); }
+        catch (ignored) { repeatAP=4; }
+    }
     foreach (opponent in _behavior.getAgent().getKnownOpponents())
     {
         if (::MSU.isNull(opponent.Actor))
@@ -305,10 +315,21 @@ S.planChampionEngagement <- function( _behavior, _actor )
                 local cost = null;
                 if (this.isSafeChampionStep(_behavior, _actor, tile, origin, maxZones) && nav.findPath(origin, tile, settings, 0))
                 {
-                    local path = nav.getCostForPath(_actor, settings, ap, fatigue);
-                    if (path.IsComplete && path.End.ID == tile.ID && path.Tiles <= maxStepTiles
+                    local path = nav.getCostForPath(_actor, settings, guardPath?openAP:ap, guardPath?openFat:fatigue);
+                    if (path.IsComplete && path.End!=null && path.End.ID == tile.ID && path.Tiles <= maxStepTiles
                         && (path.Tiles <= 1 || this.isSafeChampionStep(_behavior, _actor, path.First, origin, isSpikedEternal ? 1 : 0)))
+                    {
                         cost = path.ActionPointsRequired;
+                        if (guardPath)
+                        {
+                            // Reforged may revoke the free spear attack during the move.
+                            local eff=::BGP.Autopilot.Frontline.previewSkillCostsAfterMove(_actor,skill,path);
+                            local spare=openAP-cost-eff.AP, spareFat=openFat-path.FatigueRequired-eff.Fat;
+                            if (spare<0 || spareFat<0) cost=null;
+                            else followUps[tile.ID] <- ::Math.min((spare/repeatAP).tointeger(),
+                                eff.Fat<=0?2:(spareFat/eff.Fat).tointeger());
+                        }
+                    }
                 }
                 routes[tile.ID] <- cost;
             }
@@ -332,7 +353,9 @@ S.planChampionEngagement <- function( _behavior, _actor )
             }
             if (guard && masterTile != null && tile.getDistanceTo(masterTile) > origin.getDistanceTo(masterTile))
                 candidate *= 0.55;
-            local swingsLeft = ::Math.max(0, (ap - routes[tile.ID]) / skillAP);
+            local swingsLeft = guardPath ? followUps[tile.ID] : ::Math.max(0, (ap - routes[tile.ID]) / skillAP);
+            if (guardPath)
+                candidate *= S.GuardAI.stepFactor(form,_actor,tile,enemy,masterTile,swingsLeft);
             if (isChamp && smart)
                 candPlans.push({ Tile = tile, Actor = enemy, Score = candidate, Swings = swingsLeft });
             if (candidate > bestValue)
@@ -453,6 +476,9 @@ S.Mod.hook("scripts/ai/tactical/behavior", function(q)
             || this.m.IsWaitingBeforeMove || this.m.IsWaitingAfterMove)
             return done;
 
+        local form = S.GuardAI.stage(_entity);
+        // Never rewrite a cavalry approach as a short infantry shuffle.
+        if (form=="rider") return done;
         local plan = S.planChampionEngagement(this, _entity);
         if (plan != null)
         {
@@ -485,12 +511,33 @@ S.Mod.hook("scripts/ai/tactical/behavior", function(q)
             }
             local masterE = ::BGP.Necro.getMaster(_entity);
             if (masterE == null || ::MSU.isNull(masterE)) masterE = S.chief();
-            local isSpikedEternalE = masterE != null && !::MSU.isNull(masterE) && !masterE.getSkills().hasSkill("actives.bgp_corpse_explosion")
+            local isSpikedEternalE = form!="guard" && masterE != null && !::MSU.isNull(masterE) && !masterE.getSkills().hasSkill("actives.bgp_corpse_explosion")
                 && _entity.getSkills().hasSkill("effects.possessed_undead") && _entity.getSkills().hasSkill("effects.bgp_necro_infusion");
             local dist3Blocked = isSpikedEternalE
                 ? (destZones >= 3 || (destZones >= 2 && adjAllies == 0) || (destZones >= 1 && adjAllies == 0 && dist2Enemies >= 3))
                 : (destZones >= 2 || (destZones >= 1 && adjAllies <= 1 && dist2Enemies >= 2));
-            if ((destZones >= 3 && adjAllies == 0) || (dist >= 3 && dist3Blocked))
+            // Do not spend the entire opening walking out to meet a
+            // charging formation when no same-turn attack was found.
+            local outpaced=false;
+            if ((form=="guard" || form=="foot") && dist>=3 && adjAllies==0 && masterE!=null
+                && !::MSU.isNull(masterE) && masterE.isPlacedOnMap() && masterE.isAlive()
+                && origin.getDistanceTo(masterE.getTile())<=2 && dest.getDistanceTo(masterE.getTile())>2
+                && !masterE.getTile().hasZoneOfControlOtherThan(masterE.getAlliedFactions()))
+            {
+                foreach (op in this.getAgent().getKnownOpponents())
+                {
+                    local e=op.Actor;
+                    if (!S.Mounts.AI.isEntityValid(e) || e.isAlliedWith(_entity) || e.isTurnDone()
+                        || e.isHiddenToPlayer() || !e.getTile().IsVisibleForPlayer
+                        || dest.getDistanceTo(e.getTile())>5) continue;
+                    if ((S.Mounts.isMounted(e) || S.Flight.isAirborne(e)) && S.Mounts.AI.canRiderChargeTile(e,dest,false)
+                        || ::BGP.Autopilot.Frontline.readyFrontierRush(e,dest)) {outpaced=true;break;}
+                }
+            }
+            local dive = form=="guard" && dist>=2 && adjAllies==0 && destZones>0 &&
+                (destZones>=2 || dist2Enemies>=1 || _entity.getHitpointsPct()<0.55)
+                && (masterE==null || ::MSU.isNull(masterE) || !masterE.isPlacedOnMap() || dest.getDistanceTo(masterE.getTile())>1);
+            if (outpaced || dive || (destZones >= 3 && adjAllies == 0) || (dist >= 3 && dist3Blocked))
             {
                 this.m.TargetTile = null;
                 this.m.TargetActor = null;

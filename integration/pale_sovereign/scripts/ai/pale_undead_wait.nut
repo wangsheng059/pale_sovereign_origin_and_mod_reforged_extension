@@ -62,6 +62,8 @@ this.pale_undead_wait <- ::inherit("scripts/ai/tactical/behavior", {
         if (isEternalChamp && myZone == 0 && _entity.getActionPoints() >= _entity.getActionPointsMax())
         {
             local minEnemyDist = 99;
+            local stage=S.GuardAI.stage(_entity);
+            local urgent=false;
             foreach (opponent in this.getAgent().getKnownOpponents())
             {
                 if (!::MSU.isNull(opponent.Actor))
@@ -69,12 +71,19 @@ this.pale_undead_wait <- ::inherit("scripts/ai/tactical/behavior", {
                     local foe = opponent.Actor.get();
                     if (foe.isAlive() && !foe.isDying() && foe.isPlacedOnMap() && foe.getMoraleState() != ::Const.MoraleState.Fleeing)
                     {
+                        if (foe.isHiddenToPlayer() || !foe.getTile().IsVisibleForPlayer) continue;
                         local fd = myTile.getDistanceTo(foe.getTile());
+                        // Foot kings prefer to receive the enemy on their own line
+                        // and keep a full counterattack after the mentor's support.
+                        if ((stage=="rider" || stage=="guard") && !foe.isTurnDone() && fd<=9 &&
+                            ((S.Mounts.isMounted(foe) || S.Flight.isAirborne(foe)) && S.Mounts.AI.canRiderChargeTile(foe,myTile,false)
+                            || stage=="rider" && S.Mounts.AI.canRiderChargeTile(_entity,foe.getTile(),false)
+                            && S.Mounts.AI.isHighValueBackliner(foe))) urgent=true;
                         if (fd < minEnemyDist) minEnemyDist = fd;
                     }
                 }
             }
-            if (minEnemyDist >= 4 && !chief.isTurnDone() && chief.getActionPoints() >= 3
+            if (!urgent && minEnemyDist >= 4 && !chief.isTurnDone() && chief.getActionPoints() >= 3
                 && !chief.getCurrentProperties().IsStunned
                 && chief.getMoraleState() != ::Const.MoraleState.Fleeing)
             {
@@ -87,7 +96,7 @@ this.pale_undead_wait <- ::inherit("scripts/ai/tactical/behavior", {
                     local needPossess = !_entity.getSkills().hasSkill("effects.possessed_undead")
                         && !cSkills.hasSkill("effects.possessing_undead")
                         && pSk != null && !pSk.isHidden() && pSk.isUsable() && pSk.isAffordable()
-                        && myTile.getDistanceTo(chiefTile) <= pSk.getMaxRange() + 1;
+                        && (stage=="" ? myTile.getDistanceTo(chiefTile)<=pSk.getMaxRange()+1 : pSk.isUsableOn(myTile));
 
                     local iSk = cSkills.getSkillByID("actives.bgp_necro_infusion");
                     local rnd = ::Time.getRound();
@@ -97,7 +106,7 @@ this.pale_undead_wait <- ::inherit("scripts/ai/tactical/behavior", {
                         infUsed = true;
                     local needInfuse = !_entity.getSkills().hasSkill("effects.bgp_necro_infusion")
                         && !infUsed && iSk != null && !iSk.isHidden() && iSk.isUsable() && iSk.isAffordable()
-                        && myTile.getDistanceTo(chiefTile) <= iSk.getMaxRange() + 1
+                        && (stage=="" ? myTile.getDistanceTo(chiefTile)<=iSk.getMaxRange()+1 : iSk.isUsableOn(myTile))
                         && (rnd <= 3 || _entity.getHitpointsPct() <= 0.60);
 
                     if (needPossess || needInfuse)

@@ -423,6 +423,9 @@ S.Mod.hook("scripts/ai/tactical/agent", function(q) {
             }
             // Gen 60: If Lich King ALREADY has an enemy in same-turn step+strike reach while a weaker summon or Shieldbearer screens within 2 tiles,
             // unlock Lich King immediately so Lich King attacks instead of standing passively!
+            // Preserve the mounted evaluator's legal charge, approach or
+            // disengagement. It already observes the company's hold order.
+            local riding = S.GuardAI.stage(actor)=="rider";
             local allowChampStrikeNow = false;
             if (!S.Battle.CompanyContact && ::Autopilot.conf("bgpSmartFrontline") && S.isChampionAI(actor)) {
                 local F = ::BGP.Autopilot.Frontline;
@@ -462,6 +465,8 @@ S.Mod.hook("scripts/ai/tactical/agent", function(q) {
                 local hasAdjFoe = (S.enemyBesideBrother(actor, actor.getTile()) != null);
                 foreach (b in this.m.Behaviors) {
                     if (b.getScore() <= 0) continue;
+                    if (riding && b.ClassName=="ai_pale_mounted_charge"
+                        && S.Mounts.AI.mayOverrideFormation(actor,{Priority=b.m.Priority,Mode=b.m.Mode,Landing=b.m.LandingTile})) continue;
                     switch (b.ClassName) {
                         case "pale_formation_move": case "pale_undead_wait": case "pale_champion_rotation": case "ai_idle": case "ai_break_free": case "ai_recover":
                         case "ai_defend_shieldwall": case "ai_defend_spearwall": case "ai_defend_riposte":
@@ -470,7 +475,8 @@ S.Mod.hook("scripts/ai/tactical/agent", function(q) {
                             local bSk = null;
                             try { bSk = b.m.Skill; } catch (eBSk) { bSk = null; }
                             if (bSk != null && b.m.TargetTile != null && (bSk.isRanged()
-                                || actor.getTile().getDistanceTo(b.m.TargetTile) == 1)) continue;
+                                || actor.getTile().getDistanceTo(b.m.TargetTile) == 1
+                                || (riding && bSk.isAffordable() && bSk.isUsableOn(b.m.TargetTile)))) continue;
                             break;
                         case "ai_attack_split": case "ai_attack_swing": case "ai_attack_thresh":
                         case "ai_attack_reap": case "ai_attack_decapitate": case "ai_attack_splitshield":
@@ -584,9 +590,7 @@ S.Mod.hook("scripts/ai/tactical/behaviors/ai_defend_shieldwall", function(q) {
                 return ::Const.AI.Behavior.Score.Zero;
             local hpPct = _entity.getHitpointsPct();
             local isChamp = S.isChampionAI(_entity);
-            local isTrueLich = isChamp && (::BGP.Champion.isGuard(_entity)
-                || _entity.getSkills().hasSkill("effects.pale_barrow_dread")
-                || S.isLich(S.mainPet()));
+            local isTrueLich = isChamp && S.Mounts.AI.isLichKing(_entity);
             local activeE = 0;
             foreach (e in enemies) if (e.getMoraleState() != ::Const.MoraleState.Fleeing) ++activeE;
             // Gen 60: Promoted Lich King NEVER raises 0-ZoC Shieldwall (which freezes movement instead of attacking!),

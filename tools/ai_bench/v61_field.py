@@ -453,7 +453,7 @@ def opening_source(src):
     return src
 
 
-def guardian_source(src, stage):
+def guardian_source(src, stage, lich_lance=False):
     """Use the origin's real starting coffin and its actual promotion and mount paths."""
     profiles = ["guard", "foot", "rider"] if stage == "all" else [stage]
     marker = "jobs.push({ Form = form, Seed = 37000 + 100 * i + sd });"
@@ -461,7 +461,14 @@ def guardian_source(src, stage):
         raise ValueError("Missing job queue")
     src = src.replace(marker, "foreach(stage in " + json.dumps(profiles) +
                       ") jobs.push({ Form = form, Stage = stage, Seed = 37000 + 100 * i + sd });")
-    src = src.replace("    local function companion(", GUARDIAN + "    local function companion(")
+    setup = GUARDIAN
+    if lich_lance:
+        # Mirror the weapon grant made by the Tomb King ritual, retaining the shield and backup spear.
+        setup = setup.replace("            M.Coffins.writeData(it,d);", """            M.Coffins.writeData(it,d);
+            S.setCoffinWeapons(it,"scripts/items/weapons/pale_heavy_lance",true,"scripts/items/weapons/fighting_spear");
+            it.updateCompanion();
+            S.petSet(it,"LichSteedClaimed",1);""")
+    src = src.replace("    local function companion(", setup + "    local function companion(")
     src = src.replace('companion("skeleton_medium", job.Form.PetMount,', "guardian(job.Stage,")
     src = src.replace("M.Battle = M.newBattle();", "S.beginBattle(false); M.Battle = M.newBattle();")
     src = src.replace('c.eq(st.rides, 3, "three mounted allies");', '''c.eq(st.rides, job.Stage=="rider"?3:2, "expected mounts");
@@ -469,6 +476,11 @@ def guardian_source(src, stage):
             c.ok(us[3].getSkills().hasSkill("effects.pale_barrow_dread")==(job.Stage!="guard"),"promotion");
             c.ok(!us[3].getSkills().hasSkill("effects.bgp_bound_restraint"),"origin guardian is not wild");
             c.ok(us[3].getMainhandItem()!=null,"equipped primary weapon");''')
+    if lich_lance:
+        marker = 'c.ok(us[3].getMainhandItem()!=null,"equipped primary weapon");'
+        if marker not in src:
+            raise ValueError("Missing guardian loadout check")
+        src = src.replace(marker, marker + '\n            c.ok(M.isLance(us[3].getMainhandItem()),"ritual lance equipped");')
     src = src.replace('foreach (k in [3, 4])', 'foreach (k in (job.Stage=="rider"?[3,4]:[4]))')
     src = src.replace('T.logPair("plan_a_" + job.Form.ID, stats);',
                       'T.logPair("plan_a_" + job.Stage + "_" + job.Form.ID, stats);')
@@ -579,6 +591,7 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--cases", nargs="+")
     p.add_argument("--arrival", action="store_true", help="Evaluate the real coffin release and the selected starting tile")
+    p.add_argument("--lich-lance", action="store_true", help="Use the ritual heavy lance and pocket spear with --guardian rider")
     p.add_argument("--guardian", choices=["guard", "foot", "rider", "all"], help="Mentor's actual Barrow Guard or Lich King")
     p.add_argument("--pet", choices=["rf_vampire_lord", "vampire", "orc_shaman", "goblin_shaman",
                                        "skeleton_priest", "zombie_knight", "rf_zombie_orc_warlord", "skeleton_heavy"])
@@ -604,6 +617,8 @@ def main():
         p.error("Player factions are fixed")
     if args.infantry and (not args.player or args.mentor):
         p.error("Use --infantry with --player and without --mentor")
+    if args.lich_lance and args.guardian != "rider":
+        p.error("--lich-lance requires --guardian rider")
     if args.arrival and not args.guardian:
         p.error("--arrival requires --guardian")
     if args.guardian:
@@ -633,7 +648,7 @@ def main():
         if args.infantry:
             code = infantry_source(code)
         if args.guardian:
-            code = guardian_source(code, args.guardian)
+            code = guardian_source(code, args.guardian, args.lich_lance)
             if args.arrival:
                 code = opening_source(code)
         if args.pet:
@@ -668,7 +683,7 @@ def main():
         formations = args.cases if args.player else {k: BATTLES[k] for k in args.cases}
         result.update(packages=packages, side=args.side, control=args.control, formations=formations,
                       first=args.first, seeds=args.seeds, stand=args.stand, mentor=args.mentor, infantry=args.infantry,
-                      pet=args.pet, mounted=args.mounted, guardian=args.guardian, arrival=args.arrival)
+                      pet=args.pet, mounted=args.mounted, guardian=args.guardian, arrival=args.arrival, lich_lance=args.lich_lance)
         if args.control:
             result["opponents"] = {k: common_opponent(BATTLES[k][0]) for k in args.cases}
         if args.control == "paired":

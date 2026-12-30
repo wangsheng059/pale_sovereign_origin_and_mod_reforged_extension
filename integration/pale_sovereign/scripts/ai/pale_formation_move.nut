@@ -1,5 +1,5 @@
 this.pale_formation_move <- ::inherit("scripts/ai/tactical/behavior", {
-    m = { NextTile = null, Moving = false, Joined = false, BlockedRound = -1, VisitedRound = -1, VisitedTiles = null },
+    m = { LastStage = "", NextTile = null, Moving = false, Joined = false, BlockedRound = -1, VisitedRound = -1, VisitedTiles = null },
 
     function create()
     {
@@ -135,7 +135,7 @@ this.pale_formation_move <- ::inherit("scripts/ai/tactical/behavior", {
         local chief = ::PaleSovereign.chief();
         local isEternalChamp = isChamp && chief != null && !::MSU.isNull(chief) && !chief.getSkills().hasSkill("actives.bgp_corpse_explosion");
         // Gen 63 (#10): Keep Scourge's mortal 9-AP coffin pet at `maxZones = 1` during reinforce while Eternal Champion Lich unlocks `2`.
-        local maxZones = smart ? (isChamp ? (isEternalChamp ? 2 : 1) : 3) : 1;
+        local maxZones = smart ? (isChamp ? (isEternalChamp && this.m.LastStage=="foot" && actor.getHitpointsPct()>0.55 ? 2 : 1) : 3) : 1;
         // An outlying brother can make contact beyond this unit's personal sight.
         if (threats.len() == 0 && "ContactTile" in ::PaleSovereign.Battle)
             threats.push({ Tile = ::PaleSovereign.Battle.ContactTile, Front = 0 });
@@ -171,6 +171,22 @@ this.pale_formation_move <- ::inherit("scripts/ai/tactical/behavior", {
         this.m.Moving = false;
         local S = ::PaleSovereign;
         if (!S.isFormationUndead(actor)) return 0;
+        local stage=S.GuardAI.stage(actor);
+        if (stage!=this.m.LastStage)
+        {
+            this.m.LastStage=stage;
+            this.m.Joined=false;
+            this.m.BlockedRound=-1;
+            this.m.VisitedTiles={};
+            this.m.VisitedRound=-1;
+        }
+        // Retain the formation fallback for a rider without any mounted plan.
+        if (stage=="rider")
+        {
+            local cav=this.getAgent().getBehavior(::Const.AI.Behavior.ID.PaleMountedCharge);
+            if (cav!=null && cav.getScore()>0 && (S.Battle.CompanyContact ||
+                S.Mounts.AI.mayOverrideFormation(actor,{Priority=cav.m.Priority,Mode=cav.m.Mode,Landing=cav.m.LandingTile}))) return 0;
+        }
         if (!S.Battle.CompanyContact) this.m.Joined = false;
         if (this.m.Joined || this.m.BlockedRound == ::Time.getRound() || actor.getCurrentProperties().IsRooted
             || actor.getMoraleState() == ::Const.MoraleState.Fleeing || ::Tactical.State.isAutoRetreat()

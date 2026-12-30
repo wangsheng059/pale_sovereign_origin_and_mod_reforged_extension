@@ -287,14 +287,14 @@ AI.isLichKing <- function( _actor )
         return false;
     try
     {
-        if ("isChampionAI" in S && S.isChampionAI(_actor))
+        if ("isChampionAI" in S && S.isChampionAI(_actor) && S.isLich(S.mainPet()))
             return true;
     }
     catch (e) {}
     try
     {
         local skills = _actor.getSkills();
-        if (skills.hasSkill("effects.pale_barrow_dread") || skills.hasSkill("effects.pale_lich_ward"))
+        if (skills.hasSkill("effects.pale_barrow_dread"))
             return true;
     }
     catch (e2) {}
@@ -1388,6 +1388,16 @@ AI.scoreChargePlan <- function( _behavior, _actor, _plan, _stepAP, _stepFat, _ro
 
         if (_role.IsLichKing)
         {
+            // Charge only into a pocket the mounted king can leave or hold.
+            // Do not penalize a necessary interception beside the mentor.
+            if (tThreat<2 && _actor.getFaction()==::Const.Faction.PlayerAnimals && "GuardAI" in S && S.GuardAI.stage(_actor)=="rider")
+            {
+                local isolated=allyDist>2 && lDist>3;
+                if (isolated && adjEnemies>=2 && (escapes==0 || durPct<0.45 || _actor.getHitpointsPct()<0.5))
+                    risk+=(adjEnemies-1)*0.92*(1.0-0.65*outcome.LethalChance);
+                if (lDist<=3 && adjEnemies<=2 && (escapes>0 || allyDist<=1)) escortBonus+=0.32;
+                if (!isolated && !target.isTurnDone() && this.isHighValueBackliner(target)) escortBonus+=0.28;
+            }
             // Priority 1 (Highest): Mentor faces direct threat -> peel/eliminate threats beside Mentor!
             if (tThreat >= 3)
             {

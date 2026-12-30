@@ -1264,6 +1264,10 @@ AI.planWall <- function( _behavior, _actor, _skill, _enemies )
             if (best == null || value > best.Value)
                 best = { Tile = spot.Tile, AP = spot.AP, Value = value, Guard = rate.Guard, Poles = rate.Poles };
         }
+        // A starting guard cannot take a mounted hit in the open just to
+        // reach a distant polearm. Keep the best affordable spearwall tile.
+        if (_actor.getFaction()==::Const.Faction.PlayerAnimals && "GuardAI" in S && S.GuardAI.stage(_actor)=="guard")
+            return best;
         if (best != null && best.Poles > 0)
             return best;
         local alone = false;
@@ -1531,6 +1535,14 @@ AI.mayOverrideFormation <- function( _actor, _saved )
     {
         if (_saved.Mode == "wait")
             return true;
+        if (_saved.Mode=="move_only" && _saved.Landing!=null && !this.isSquadHolding(_actor)
+            && "GuardAI" in S && S.GuardAI.stage(_actor)=="rider")
+        {
+            local leader=this.findMentor(_actor);
+            return this.isEntityValid(leader) && _saved.Landing.getDistanceTo(leader.getTile())<=3
+                && this.countAlliesNear(_actor,_saved.Landing,3)>=2
+                && !_saved.Landing.hasZoneOfControlOtherThan(_actor.getAlliedFactions());
+        }
         if ((_saved.Mode == "charge" || _saved.Mode == "move_charge") && _saved.Landing != null)
         {
             local mentor = this.findMentor(_actor);

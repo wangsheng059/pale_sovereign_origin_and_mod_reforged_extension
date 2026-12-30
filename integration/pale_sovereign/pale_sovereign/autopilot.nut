@@ -264,6 +264,7 @@ A.add("unleash_companion", "Adjacent", function(c, s, t) {
     local smart = ::Autopilot.conf("bgpSmartFrontline");
     if (!smart && ::Time.getRound() < 2) return 0;
     local value = screen(c, s, t);
+    if (value>0 && smart) value=S.GuardAI.screen(c,t,mentorSummonCrisis(c),value);
     return value > 0 ? value + (smart ? 24.0 : 18.0) : 0;
 });
 local possess = A.Actions["actives.possess_undead"].Score;
