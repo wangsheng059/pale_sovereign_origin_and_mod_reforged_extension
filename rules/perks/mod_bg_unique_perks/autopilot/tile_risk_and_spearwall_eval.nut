@@ -340,24 +340,33 @@ foreach (_k, _v in {
 
     // A natural rush has its own straight line, cooldown and landing restrictions.
     // Evaluate only visible, currently available threats on the ground.
-    function readyFrontierRush( foe, dest )
+    function frontierRushLanding( foe, dest, lineOnly = false )
     {
         if (!("PaleSovereign" in ::getroottable()) || !("FH" in ::PaleSovereign)
             || !dest.IsVisibleForPlayer || foe.isTurnDone() || foe.isHiddenToPlayer()
             || !foe.getTile().IsVisibleForPlayer || foe.getCurrentProperties().IsRooted
             || foe.getCurrentProperties().IsStunned || foe.getMoraleState()==::Const.MoraleState.Fleeing
-            || foe.isEngagedInMelee()) return false;
-        local dist=foe.getTile().getDistanceTo(dest);
-        if (dist<2 || dist>3 || dest.IsOccupiedByActor && ::PaleSovereign.Flight.isAirborne(dest.getEntity())) return false;
+            || foe.isEngagedInMelee()) return null;
+        local from=foe.getTile(), dist=from.getDistanceTo(dest);
+        if (dist<2 || dist>3 || dest.IsOccupiedByActor && ::PaleSovereign.Flight.isAirborne(dest.getEntity())) return null;
         foreach (key in ["mammoth_wild_charge","rock_unhold_shoulder_ram","orc_scar_pounce"])
         {
+            // A leap can land on several different sides of the target.
+            if (lineOnly && key=="orc_scar_pounce") continue;
             local sk=foe.getSkills().getSkillByID("actives."+key);
             if (sk==null || sk.isHidden() || sk.isGarbage() || dist<sk.getMinRange()
                 || dist>sk.getMaxRange() || !sk.isUsable() || !sk.isAffordable()) continue;
             local stop=::PaleSovereign.FH.rushLanding(foe,dest,key);
-            if (stop!=null && stop.IsVisibleForPlayer) return true;
+            if (stop==null || !stop.IsVisibleForPlayer) continue;
+            if (key!="orc_scar_pounce" && dist==3 && !from.getNextTile(from.getDirectionTo(stop)).IsVisibleForPlayer) continue;
+            return stop;
         }
-        return false;
+        return null;
+    },
+
+    function readyFrontierRush( foe, dest )
+    {
+        return this.frontierRushLanding(foe,dest)!=null;
     },
 
     function evaluateShieldwallEV( _actor, _sw, _info )

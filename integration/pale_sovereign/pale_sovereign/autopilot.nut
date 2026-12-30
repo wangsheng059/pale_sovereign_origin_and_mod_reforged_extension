@@ -55,6 +55,14 @@ local function mentorSummonCrisis( c ) {
                 if (!(end.ID in lanes) || lanes[end.ID]<weight) lanes[end.ID] <- weight;
             }
         }
+        // Pin a giant at the start of its run. A blocker one hex short
+        // of the giant can itself be rammed into the summoner.
+        if (d==2 && !S.Flight.isAirborne(c.Actor))
+        {
+            local intercept=F.frontierRushLanding(foe,origin,true);
+            if (intercept!=null && !S.Mounts.AI.hasNegativeTile(null,intercept,c.Actor))
+                lanes[intercept.ID] <- 9.0;
+        }
         if (F.isLiveBacklineThreat(foe) && d < meleeThreatDist) {
             meleeThreatDist = d;
             meleeThreatTile = et;

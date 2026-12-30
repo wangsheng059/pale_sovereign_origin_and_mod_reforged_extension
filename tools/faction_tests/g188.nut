@@ -395,15 +395,21 @@ mod.queue([">mod_msu",">mod_local_rules",">mod_reforged",">mod_pale_sovereign"],
                 local ally=spawn("enemies/bandit_raider",dest.getNextTile(2),pets);
                 c.eq(Front.chooseBowShot(a,aimed,dest).getID(),aimed.getID(),"keep accuracy next to an ally");
             });
-            test(1896,"guard_blocks_charge",function(c)
+            local shieldGuard=function(place)
             {
-                local a=caster(true), t=mount(at(2,4)), guard=spawn("player",at(0),player);
+                local guard=spawn("player",place,player);
                 guard.setStartValuesEx(["militia_background"],false);
                 T.equipLoadout(guard,"scripts/items/weapons/arming_sword","scripts/items/shields/heater_shield",
                      "scripts/items/armor/mail_shirt",null);
                 guard.getSkills().update();guard.setActionPoints(guard.getActionPointsMax());guard.setFatigue(0);
                 guard.m.IsControlledByPlayer=true;guard.enableAIControl();
-                guard.getAIAgent().onTurnStarted();see(guard,[t]);
+                guard.getAIAgent().onTurnStarted();
+                return guard;
+            };
+            test(1896,"guard_blocks_charge",function(c)
+            {
+                local a=caster(true), t=mount(at(2,4)), guard=shieldGuard(at(0));
+                see(guard,[t]);
                 local info={Brothers=[a,guard],Enemies=[t]}, b=guard.getAIAgent().getBehavior(ids.BGP_Tactics);
                 local screen=Front.findChargeScreen(b,guard,info);
                 c.ok(screen!=null && screen.Urgent && screen.Tile.ID==at(2).ID,"guard occupies exposed approach");
@@ -412,6 +418,70 @@ mod.queue([">mod_msu",">mod_local_rules",">mod_reforged",">mod_pale_sovereign"],
                 guard.setActionPoints(guard.getActionPointsMax());
                 t.setActionPoints(0);
                 c.eq(Front.findChargeScreen(b,guard,info),null,"no screen against a spent enemy");
+            });
+            test(1897,"guard_pins_mammoth",function(c)
+            {
+                local a=caster(true), t=opponent("wild_tundra_mammoth",at(2,3)), guard=shieldGuard(at(1));
+                see(a,[t]);see(guard,[t]);
+                local info={Brothers=[a,guard],Enemies=[t]}, b=guard.getAIAgent().getBehavior(ids.BGP_Tactics);
+                local sk=t.getSkills().getSkillByID("actives.mammoth_wild_charge");
+                c.ok(sk.isUsableOn(center),"mammoth starts with a legal charge");
+                local risk=Front.assessBacklineThreat(a,info);
+                c.ok("NaturalRush" in risk && risk.UrgentHigh && risk.DirectCharge,"mentor recognizes the threat");
+                local plan=Front.findChargeScreen(b,guard,info);
+                c.ok(plan!=null && plan.Tile.ID==at(2,2).ID,"intercept beside the mammoth to avoid a chain collision");
+                if (plan==null) return;
+                T.placeAt(guard,plan.Tile.SquareCoords.X,plan.Tile.SquareCoords.Y);
+                c.ok(t.isEngagedInMelee() && !sk.isUsableOn(center),"mammoth can no longer charge the mentor");
+                c.ok(!Front.readyFrontierRush(t,center),"the protected tile now scores safe");
+            });
+            test(1898,"intercept_rock_ram",function(c)
+            {
+                local a=caster(true), t=opponent("wild_rock_unhold",at(2,2));
+                see(a,[t]);
+                local b=a.getAIAgent().getBehavior(ids.BGP_Tactics), ctx=b.makeContext(a);
+                local sk=a.getSkills().getSkillByID("actives.pale_summon_skeleton"), action=A.Actions[sk.getID()];
+                c.ok(Front.readyFrontierRush(t,center),"unhold can reach the mentor in two tiles");
+                local v=action.Score(ctx,sk,at(2));
+                c.ok(at(2).ID in ctx.Cache.MentorCrisis.ChargeLanes && v>action.Score(ctx,sk,at(5)),"interpose the skeleton");
+                local ram=t.getSkills().getSkillByID("actives.rock_unhold_shoulder_ram");
+                ram.m.Until=::Time.getRound()+1;
+                c.ok(!Front.readyFrontierRush(t,center),"cooldown excludes the charge");
+                local other=b.makeContext(a);
+                action.Score(other,sk,at(2));
+                c.eq(other.Cache.MentorCrisis.ChargeLanes.len(),0,"do not reserve an inactive lane");
+            });
+            test(1899,"interrupted_step_and_hit",function(c)
+            {
+                local a=spawn("player",center,player);
+                a.setStartValuesEx(["militia_background"],false);
+                a.getBaseProperties().Stamina=140;
+                T.equipLoadout(a,"scripts/items/weapons/pale_heavy_lance","scripts/items/shields/heater_shield",
+                    "scripts/items/armor/mail_shirt",null);
+                T.givePerk(a,"scripts/skills/perks/perk_pale_mounted_combat");
+                M.attach(a,M.newRecord("knight_warhorse",{SkipTraits=true}));
+                a.getSkills().update();a.setActionPoints(7);a.setFatigue(21);
+                a.m.IsControlledByPlayer=true;a.enableAIControl();
+                local ag=a.getAIAgent();ag.onTurnStarted();
+                local t=opponent("unhold",at(2,3));see(a,[t]);
+                local b=ag.getBehavior(ids.AP_StepNHit), sk=a.getSkills().getSkillByID("actives.pale_lance_thrust");
+                c.ok(b!=null && sk!=null && sk.isAffordable() && !sk.isUsableOn(t.getTile()),"failed travel leaves a three-hex gap");
+                local afterTravel=function(tile)
+                {
+                    b.m.TargetTile=tile;b.m.TargetActor=t;b.m.Skill=sk;
+                    b.m.IsFirstExecuted=false;b.m.IsMoving=false;
+                    return b.onExecute(a);
+                };
+                c.ok(afterTravel(at(2)) && b.m.TargetTile==null && b.m.Skill==null,"abandon an unexecuted step");
+                c.eq(b.snh_scorePlan(a,t,sk,2,at(2)),0,"do not pick the same failed destination again");
+                c.ok(afterTravel(at(1)) && b.m.BGPFailedSteps.Destinations.len()==2,"allow only one alternate route");
+                c.eq(b.onEvaluate(a),0,"yield to other actions");
+                c.ok(a.getActionPoints()==7 && a.getFatigue()==21,"rejected actions spend nothing");
+                b.onTurnStarted();
+                c.eq(b.m.BGPFailedSteps,null,"do not carry a failed route into the next turn");
+                local dest=at(2);
+                T.placeAt(a,dest.SquareCoords.X,dest.SquareCoords.Y);T.lightArena();
+                c.ok(sk.isUsableOn(t.getTile()) && afterTravel(dest) && a.getActionPoints()<7,"an actual two-hex strike still fires");
             });
             T.waitUntilIdle(function(){done();});
         }

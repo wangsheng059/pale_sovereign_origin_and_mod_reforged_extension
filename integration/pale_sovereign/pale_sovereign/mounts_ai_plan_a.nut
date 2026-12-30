@@ -828,12 +828,16 @@ if (AI.HasPlanA)
     local reach = front.canEnemyReachBacklineTile;
     front.canEnemyReachBacklineTile = function( foe, dest, actor )
     {
-        if (dest != null && P.controls(actor) && AI.isEntityValid(foe)
-            && (M.isMounted(foe) || F.isAirborne(foe) || F.isAirborne(actor)))
+        if (dest != null && P.controls(actor) && AI.isEntityValid(foe))
         {
             if (!AI.isTileVisibleForAI(actor, foe.getTile())) return false;
             if (!F.sameLayer(actor, foe)) return P.crossLayerMelee(foe, dest, actor);
-            if (P.beforeReposition(foe, dest, actor)) return true;
+            if (M.isMounted(foe) || F.isAirborne(foe))
+            {
+                if (P.beforeReposition(foe, dest, actor)) return true;
+            }
+            else if (!F.isAirborne(actor) && dest.getDistanceTo(foe.getTile())<=3
+                && this.readyFrontierRush(foe,dest)) return true;
         }
         return reach.call(this, foe, dest, actor);
     };
@@ -845,10 +849,15 @@ if (AI.HasPlanA)
         if (!P.controls(actor) || out.ReachableCount==0) return out;
         foreach (foe in info.Enemies)
         {
-            if (!AI.isEntityValid(foe) || (!M.isMounted(foe) && !F.isAirborne(foe))
-                || !AI.isTileVisibleForAI(actor, foe.getTile()) || !P.beforeReposition(foe, actor.getTile(), actor)) continue;
-            if (!F.isAirborne(foe) && this.countScreenBlockersBetween(actor.getTile(), actor, foe.getTile()).Blockers > 0)
-                continue;
+            if (!AI.isEntityValid(foe) || !AI.isTileVisibleForAI(actor,foe.getTile())) continue;
+            local rush=!F.isAirborne(actor) && foe.getTile().getDistanceTo(actor.getTile())<=3
+                && this.readyFrontierRush(foe,actor.getTile());
+            if (!rush)
+            {
+                if ((!M.isMounted(foe) && !F.isAirborne(foe)) || !P.beforeReposition(foe,actor.getTile(),actor)) continue;
+                if (!F.isAirborne(foe) && this.countScreenBlockersBetween(actor.getTile(), actor, foe.getTile()).Blockers > 0)
+                    continue;
+            }
             out.UrgentHigh = true;
             out.LowThreatClose = false;
             local distance=foe.getTile().getDistanceTo(actor.getTile());
@@ -860,7 +869,12 @@ if (AI.HasPlanA)
             out.IncomingCharge <- true;
             // Broad reach includes a hypothetical move. An immediately legal
             // path warrants reserving enough time to get out of the lane.
-            if (M.isMounted(foe) && !foe.isTurnDone() && distance<=M.chargeRange(M.getState(foe),foe)+1)
+            if (rush)
+            {
+                out.DirectCharge <- true;
+                out.NaturalRush <- foe;
+            }
+            else if (M.isMounted(foe) && !foe.isTurnDone() && distance<=M.chargeRange(M.getState(foe),foe)+1)
             {
                 foreach (plan in M.planCharge(foe,actor.getTile()))
                 {
@@ -870,7 +884,7 @@ if (AI.HasPlanA)
                     if (visible) {out.DirectCharge <- true;break;}
                 }
             }
-            if ("DirectCharge" in out) break;
+            if ("NaturalRush" in out) break;
         }
         return out;
     };
@@ -881,7 +895,16 @@ if (AI.HasPlanA)
     {
         if (!P.controls(actor) || M.isMounted(actor) || F.isAirborne(actor) || !::BGP.hasShield(actor)
             || actor.getHitpointsPct()<0.55 || actor.getCurrentProperties().IsRooted || actor.isEngagedInMelee()
-            || actor.getActionPoints()<4 || M.Battle==null || !M.Battle.HasRiders) return null;
+            || actor.getActionPoints()<4 || M.Battle==null) return null;
+        local threats=[];
+        foreach (e in info.Enemies)
+        {
+            if (!AI.isEntityValid(e) || e.isAlliedWith(actor) || e.isTurnDone() || !AI.isTileVisibleForAI(actor,e.getTile())) continue;
+            local sk=e.getSkills();
+            if (M.isMounted(e) || sk.hasSkill("actives.mammoth_wild_charge")
+                || sk.hasSkill("actives.rock_unhold_shoulder_ram")) threats.push(e);
+        }
+        if (threats.len()==0) return null;
         local wall=actor.getSkills().getSkillByID("actives.shieldwall");
         if (wall==null || wall.isHidden() || !wall.isUsable() || !wall.isAffordable()) return null;
         local ap=actor.getActionPoints()-wall.getActionPointCost();
@@ -893,21 +916,32 @@ if (AI.HasPlanA)
             if (!AI.isEntityValid(u) || u.getID()==actor.getID() || !u.isAlliedWith(actor)
                 || F.isAirborne(u) || origin.getDistanceTo(u.getTile())>3 || !this.isCasterRole(u) && !this.isRangedRole(u)) continue;
             local at=u.getTile();
-            foreach (e in info.Enemies)
+            foreach (e in threats)
             {
-                if (!AI.isEntityValid(e) || !M.isMounted(e) || e.isAlliedWith(actor) || e.isTurnDone()
-                    || !AI.isTileVisibleForAI(actor,e.getTile()) || !P.readyCharge(e,at)
-                    || e.getTile().getDistanceTo(at)>M.chargeRange(M.getState(e),e)+1) continue;
                 local approaches={}, count=0;
-                foreach (plan in M.planCharge(e,at))
+                if (!M.isMounted(e))
                 {
-                    local hex=plan.Landing;
-                    if (plan.Brace || plan.Hazard>0 || !hex.IsEmpty || !hex.IsVisibleForPlayer || hex.ID in approaches) continue;
-                    local visible=true;
-                    foreach (part in plan.Path) if (!part.IsVisibleForPlayer) { visible=false; break; }
-                    if (!visible) continue;
+                    local stop=this.frontierRushLanding(e,at,true);
+                    if (stop==null || !actor.hasZoneOfControl()) continue;
+                    // Enter contact at the start of the lane, not the end.
+                    // Otherwise a mammoth can push the guard through the archer.
+                    local from=e.getTile(), hex=from.getNextTile(from.getDirectionTo(stop));
+                    if (!hex.IsVisibleForPlayer || !hex.IsEmpty || ::Math.abs(hex.Level-from.Level)>1) continue;
                     approaches[hex.ID] <- hex;
                     ++count;
+                }
+                else if (P.readyCharge(e,at) && e.getTile().getDistanceTo(at)<=M.chargeRange(M.getState(e),e)+1)
+                {
+                    foreach (plan in M.planCharge(e,at))
+                    {
+                        local hex=plan.Landing;
+                        if (plan.Brace || plan.Hazard>0 || !hex.IsEmpty || !hex.IsVisibleForPlayer || hex.ID in approaches) continue;
+                        local visible=true;
+                        foreach (part in plan.Path) if (!part.IsVisibleForPlayer) { visible=false; break; }
+                        if (!visible) continue;
+                        approaches[hex.ID] <- hex;
+                        ++count;
+                    }
                 }
                 if (count==0 || count>2) continue;
                 foreach (id,hex in approaches)

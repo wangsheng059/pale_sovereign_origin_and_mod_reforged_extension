@@ -207,7 +207,10 @@ EXTRA = """
                   "barbarian_frost_eagle_rider:frost_eagle_mount", "wildman_skald"] },
         { ID = "crimson", Mount = "bone_dragon", PetMount = "bone_warhorse", Rides = 1,
           Foes = ["orc_feral_boar_reaver:war_boar", "orc_ironscar_ravager", "orc_bone_flayer",
-                  "orc_scar_snatcher", "orc_crimson_chanter"] }
+                  "orc_scar_snatcher", "orc_crimson_chanter"] },
+        { ID = "giants", Mount = "undead_gryphon", PetMount = "bone_warhorse", Rides = 0,
+          Foes = ["wild_tundra_mammoth", "wild_rock_unhold", "humans/barbarian_marauder",
+                  "humans/barbarian_thrall", "wildman_skald"] }
 """
 
 
@@ -244,7 +247,7 @@ MENTOR = """
 """
 
 def player_source(cases, seeds, trace, mentor=None):
-    """Use the release team's loadouts unchanged. Include two V6.1 field formations."""
+    """Keep the original formations and seeds stable when adding a giant rush trial."""
     src = (ROOT / "tools/cavalry_tests/g17_plan_a_undead.nut").read_text(encoding="utf8")
     src = src.replace("\n    ];\n    foreach (i, form in formations)",
                       "," + EXTRA + "\n    ];\n    foreach (i, form in formations)\n        if (" +
@@ -386,8 +389,8 @@ def main():
     p.add_argument("--trace", action="store_true", help="Record leading behavior, position, AP and nearest enemy")
     p.add_argument("--label", required=True)
     args = p.parse_args()
-    allowed = PLAYER if args.player else BATTLES
-    args.cases = args.cases or list(allowed)
+    allowed = (*PLAYER, "giants") if args.player else BATTLES
+    args.cases = args.cases or list(PLAYER if args.player else BATTLES)
     if any(k not in allowed for k in args.cases):
         p.error("Available cases: " + ", ".join(allowed))
     if args.first < 1 or args.first + args.seeds > 100:

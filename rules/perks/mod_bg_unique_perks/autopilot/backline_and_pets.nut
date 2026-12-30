@@ -421,6 +421,7 @@ foreach (_k, _v in {
         local threat = this.assessBacklineThreat(_actor, _info);
         local curMeleeDist = threat.NearestDist;
         local immediate="DirectCharge" in threat && threat.DirectCharge && !isCaster;
+        local rush="NaturalRush" in threat?threat.NaturalRush:null;
         local reserveShot=null;
         local nearestThreatTile = threat.HighTile != null ? threat.HighTile : threat.NearestTile;
         local curScreen = (isCaster && nearestThreatTile != null)
@@ -520,13 +521,24 @@ foreach (_k, _v in {
                 ? this.countScreenBlockersBetween(dest, _actor, destNearestThreat)
                 : { Blockers = 0, Strong = 0 };
 
-            // Require strict threat reduction: fewer truly reachable threats, greater distance, or stepping behind a blocker at dist >= 3.
+            // A sideways step can stop a rush without increasing separation.
+            // Do not count the unit's own vacated hex as a screen behind it.
+            local brokeLane=false;
+            if (rush!=null)
+            {
+                local start=rush.getTile(), d=dest.getDistanceTo(start);
+                local vacated=d==3 && myTile.getDistanceTo(start)==2 && dest.getDistanceTo(myTile)==1
+                    && start.getDirectionTo(myTile)==myTile.getDirectionTo(dest)
+                    && rush.getSkills().hasSkill("actives.mammoth_wild_charge");
+                brokeLane=d>=2 && !vacated && !this.readyFrontierRush(rush,dest);
+            }
             if (meleeDanger)
             {
                 local reducedReach = destReachableCount < threat.ReachableCount;
                 if (!reducedReach && minMeleeDist < curMeleeDist)
                     continue;
-                if (!reducedReach && minMeleeDist == curMeleeDist && !(newScreen.Blockers > curScreen.Blockers && minMeleeDist >= 3))
+                if (!reducedReach && minMeleeDist == curMeleeDist && !(newScreen.Blockers > curScreen.Blockers && minMeleeDist >= 3)
+                    && !(brokeLane && destReachableCount<=threat.ReachableCount))
                     continue;
             }
             if (!meleeDanger && sniperDanger)
@@ -610,6 +622,7 @@ foreach (_k, _v in {
             if (meleeDanger)
             {
                 // Reward eliminating reachable threats outright (e.g. stepping safely behind frontline ZoC wall).
+                if (rush!=null) score+=brokeLane?26:-24;
                 if (destReachableCount == 0)
                     score += 32.0;
                 else

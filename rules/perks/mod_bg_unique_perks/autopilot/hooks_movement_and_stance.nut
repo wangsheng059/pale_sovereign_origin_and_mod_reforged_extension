@@ -1627,8 +1627,81 @@ local F = A.Frontline;
 //   2) Fix snh_scorePlan flat-ground /1.5 bug & strongly prefer Row-2 allied-screened tiles (avoiding isolated flanks & Reforged rf_polearm_adjacency);
 //   3) Upgrade chosen attack skill dynamically across ALL affordable 2-tile single-target skills (e.g. RF_Halberd sunder/demolish_armor vs impale,
 //      Polehammer demolish_armor vs batter, RF_Voulge gouge vs cleave) using full expected-damage / armor-shred / lethal EV!
+// A path may be rejected by travel even after a successful path search.
+// Keep rejected destinations local to this actor's current decision state.
+local function failedSteps(b,a)
+{
+    local s=b.m.BGPFailedSteps;
+    if (s==null || s.Actor!=a.getID() || s.Round!=::Time.getRound()
+        || s.Tile!=a.getTile().ID || s.AP!=a.getActionPoints()) return null;
+    return s.Destinations;
+}
+
+local function rejectStep(b,a,dest)
+{
+    if (dest!=null && F.isLivePlacedActor(a))
+    {
+        if (failedSteps(b,a)==null)
+            b.m.BGPFailedSteps={Actor=a.getID(),Round=::Time.getRound(),Tile=a.getTile().ID,
+                AP=a.getActionPoints(),Destinations={}};
+        b.m.BGPFailedSteps.Destinations[dest.ID] <- true;
+    }
+    b.m.IsMoving=false;
+    b.m.Skill=null;
+    b.m.TargetTile=null;
+    b.m.TargetActor=null;
+    b.m.Score=0;
+    return true;
+}
+
+local function canStepAndStrike(b,a,dest,sk)
+{
+    local nav=::Tactical.getNavigator(), opts=b.snh_buildSettings(a,nav);
+    if (!dest.IsEmpty || dest.IsOccupiedByActor || !nav.findPath(a.getTile(),dest,opts,0)) return false;
+    local ap=a.getActionPoints(), riderFat=a.getFatigueMax()-a.getFatigue();
+    local riding="PaleSovereign" in ::getroottable() && ::PaleSovereign.Mounts.isMounted(a);
+    local room=riding?::PaleSovereign.Mounts.getMountFatigueAvailable(a):riderFat;
+    local cost=nav.getCostForPath(a,opts,ap,room);
+    if (!cost.IsComplete || cost.End==null || cost.End.ID!=dest.ID || cost.Tiles<1
+        || cost.FatigueRequired>room) return false;
+    local bill=F.previewSkillCostsAfterMove(a,sk,cost);
+    return ap>=cost.ActionPointsRequired+bill.AP && riderFat>=bill.Fat+(riding?0:cost.FatigueRequired);
+}
+
 ::BGP.HooksMod.hook("scripts/ai/autopilot_step_n_hit", function(q) {
+    q.m.BGPFailedSteps <- null;
+    q.onTurnStarted = @(__original) function() {
+        this.m.BGPFailedSteps=null;
+        return __original();
+    };
+    q.onExecute = @(__original) function(_entity) {
+        // Let the navigator finish any outstanding trip before reconsidering.
+        if (this.m.IsMoving) return __original(_entity);
+        local dest=this.m.TargetTile, sk=this.m.Skill, target=this.m.TargetActor;
+        if (dest==null || !F.isLivePlacedActor(_entity) || !F.isLivePlacedActor(target)
+            || !target.isAttackable() || target.isAlliedWith(_entity) || target.isHiddenToPlayer()
+            || !target.getTile().IsVisibleForPlayer || sk==null || ::MSU.isNull(sk) || sk.isGarbage()
+            || !::Autopilot.isUnderAIControl(_entity) || _entity.getCurrentProperties().IsStunned
+            || _entity.getMoraleState()==::Const.MoraleState.Fleeing) return rejectStep(this,_entity,dest);
+        local container=sk.getContainer();
+        if (container==null || ::MSU.isNull(container)) return rejectStep(this,_entity,dest);
+        local owner=container.getActor();
+        if (owner==null || ::MSU.isNull(owner) || owner.getID()!=_entity.getID()
+            || sk.isHidden() || !sk.isUsable() || !sk.isAffordable()) return rejectStep(this,_entity,dest);
+        local walk=this.m.IsFirstExecuted && _entity.getTile().ID!=dest.ID;
+        if (walk)
+        {
+            if (!sk.isUsableOn(target.getTile(),dest) || !canStepAndStrike(this,_entity,dest,sk))
+                return rejectStep(this,_entity,dest);
+        }
+        else if (!::std.Actor.isValidTarget(target) || !sk.isUsableOn(target.getTile())) return rejectStep(this,_entity,dest);
+        local done=__original(_entity);
+        if (done && walk) return rejectStep(this,_entity,dest);
+        return done;
+    };
     q.onEvaluate = @(__original) function( _entity ) {
+        local rejected=failedSteps(this,_entity);
+        if (rejected!=null && rejected.len()>=2) return 0;
         local smart = ::Autopilot.isUnderAIControl(_entity) && ::Autopilot.conf("bgpSmartFrontline");
         local decision = null;
         if (smart && _entity.getTile().getZoneOfControlCountOtherThan(_entity.getAlliedFactions()) == 0)
@@ -1720,7 +1793,8 @@ local F = A.Frontline;
                         if (moveCost.IsComplete)
                         {
                             remAP -= moveCost.ActionPointsRequired;
-                            remFat -= moveCost.FatigueRequired;
+                            if (!("PaleSovereign" in ::getroottable()) || !::PaleSovereign.Mounts.isMounted(_entity))
+                                remFat -= moveCost.FatigueRequired;
                         }
                     }
                 }
@@ -1784,6 +1858,10 @@ local F = A.Frontline;
         return score;
     };
     q.snh_scorePlan = @(__original) function( _entity, _target, _skill, _apCost, _tile ) {
+        local rejected=failedSteps(this,_entity);
+        if ((rejected!=null && _tile.ID in rejected) || !F.isLivePlacedActor(_target)
+            || _target.isHiddenToPlayer() || !_target.getTile().IsVisibleForPlayer
+            || _target.isAlliedWith(_entity)) return 0;
         if (!::Autopilot.isUnderAIControl(_entity) || !::Autopilot.conf("bgpSmartFrontline"))
             return __original(_entity, _target, _skill, _apCost, _tile);
         local v = this.queryTargetValue(_entity, _target, _skill);
