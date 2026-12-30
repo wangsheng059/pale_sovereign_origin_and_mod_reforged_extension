@@ -101,7 +101,14 @@ S.SoulboundBraveryRange <- [85, 105];
 //   hex (caster): +10 HP (exempt from -15 HP), +6 MeleeSkill, +0 Initiative
 //   legion: -5 HP (+10 - 15), +6 MeleeSkill, +0 Initiative
 //   knight / barrow: -5 HP (+10 - 15), +6 MeleeSkill, +12 Initiative
-//   blood: -15 HP, -2 MeleeSkill, -5 MeleeDefense, +18 Initiative
+//   blood: -15 HP, -2 rolled MeleeSkill, -5 MeleeDefense, +18 Initiative.
+// Store the original roll. Apply the additional -10 in the background
+// and in the pending recruit preview, including unmodified legacy saves.
+S.BloodMeleePenalty <- 10;
+S.bloodMeleeSkill <- function(value)
+{
+    return ::Math.max(1,value-this.BloodMeleePenalty);
+};
 S.rollSoulboundStats <- function( _props, _class = "" )
 {
     local sp = this.TierStatSpread;
@@ -637,7 +644,10 @@ S.soulboundPanel <- function( _screen )
         local index = i, entry = rec, cls = entry.Class in this.SoulboundClasses ? this.SoulboundClasses[entry.Class] : null, title = "锁魂者" + (cls == null ? "" : " · " + cls.Name), stats = [];
         foreach (j, value in entry.Stats)
             if (j < this.SoulboundStatNames.len())
-                stats.push({ icon = "ui/icons/" + icons[j] + ".png", name = this.SoulboundStatNames[j], value = value + "" });
+            {
+                local shown=entry.Class=="blood" && this.SoulboundStatKeys[j]=="MeleeSkill" ? this.bloodMeleeSkill(value) : value;
+                stats.push({ icon = "ui/icons/" + icons[j] + ".png", name = this.SoulboundStatNames[j], value = shown + "" });
+            }
         this.craftRow(_screen, { verb = "收编", name = entry.Name, icon = "ui/backgrounds/pale_sb_" + entry.Class + ".png", sub = title, kind = title, lore = cls == null ? "" : cls.Description, stats = stats,
             traits = entry.LegacyName != "" ? [{ name = "生前特技", desc = entry.LegacyName, bad = false }] : [], cost = [this.craftChain(1)], need = [{ text = "名册空位", short = "名册已满", ok = size < cap }, {text="缚魂锁链",short="缺锁链",ok=this.countItems("misc.pale_chain")>0}] }, @() S.recruitSoulbound(index));
     }

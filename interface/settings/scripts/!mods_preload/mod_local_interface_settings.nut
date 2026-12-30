@@ -180,28 +180,39 @@
 		q.general_querySkillNestedTooltipData = @(__original) function( _data )
 		{
 			local entityId = ("entityId" in _data) ? _data.entityId : null;
-			local skillIdOverride = ("skillId" in _data) ? _data.skillId : null;
-			if (entityId != null && skillIdOverride != null && skillIdOverride != "")
+			local id = ("skillId" in _data) ? _data.skillId : null;
+			local file = ("filename" in _data) ? _data.filename : null;
+			if (entityId!=null && !("itemId" in _data && _data.itemId!=null))
 			{
-				local entity = null;
-				try { entity = ::Tactical.getEntityByID(entityId); } catch (e1) { entity = null; }
-				if (entity != null)
+				local entity=null;
+				try {entity=::Tactical.getEntityByID(entityId.tointeger());}catch(stale){}
+				if (entity!=null && !::MSU.isNull(entity))
 				{
-					local liveSkill = entity.getSkills().getSkillByID(skillIdOverride);
-					if (liveSkill != null)
-						return liveSkill.__MSU_getNestedTooltipSafe();
-				}
-			}
-			if (entityId != null && ("filename" in _data) && !(_data.filename in ::MSU.NestedTooltips.SkillObjectsByFilename))
-			{
-				local entity = null;
-				try { entity = ::Tactical.getEntityByID(entityId); } catch (e2) { entity = null; }
-				if (entity != null)
-				{
-					foreach (sk in entity.getSkills().m.Skills)
+					local sc=entity.getSkills();
+					if (id!=null && id!="")
 					{
-						if (sk != null && sk.ClassName == _data.filename)
-							return sk.__MSU_getNestedTooltipSafe();
+						local live=sc.getSkillByID(id);
+						if (live!=null && !::MSU.isNull(live) && !live.isGarbage()) return live.__MSU_getNestedTooltipSafe();
+					}
+					// Legacy links can carry only a filename even when a
+					// cached, unconfigured prototype exists. Do not mistake
+					// an arbitrary sibling for the requested dynamic effect.
+					if ((id==null || id=="") && file!=null && file!="")
+					{
+						local matches=[];
+						foreach (sk in sc.m.Skills)
+							if (sk!=null && !::MSU.isNull(sk) && !sk.isGarbage() && sk.ClassName==file && !sk.isHidden()) matches.push(sk);
+						if (matches.len()==1) return matches[0].__MSU_getNestedTooltipSafe();
+						if (matches.len()>1)
+						{
+							local rows=[];
+							foreach(sk in matches)
+							{
+								local desc=sk.getDescription();
+								rows.push({id=rows.len()+1,type="text",icon=sk.getIcon(),text=sk.getName()+(desc==null || desc==""?"":"　"+desc)});
+							}
+							return rows;
+						}
 					}
 				}
 			}

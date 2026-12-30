@@ -40,23 +40,77 @@ local getThresholdForInjury = function( _script )
 		"assets.MoralReputation"
 	],
 
+	// The same script can represent multiple independent talents and effects.
+	// Keep the tactical owner and exact ID together in the primary link key,
+	// so a class-only cached prototype is never used for these entries.
+	function liveSkillKey( obj, extra )
+	{
+		if (extra==null || extra.find("entityId:")!=0 || obj==null || ::MSU.isNull(obj)) return null;
+		local id=obj.getID(), token=::split(extra,",")[0].slice(9);
+		if (id==null || id=="" || token=="" || token=="default" || token=="null") return null;
+		if (id.find(",")!=null || id.find("]")!=null || id.find("+")!=null) return null;
+		return "LiveSkill+"+token+"_"+id;
+	}
+
+	function liveSkillTooltip( data )
+	{
+		if (!("ExtraData" in data) || typeof data.ExtraData!="string" || data.ExtraData=="") return null;
+		local chunks=::split(data.ExtraData,",");
+		if (chunks.len()==0) return null;
+		local key=chunks[0], cut=key.find("_");
+		if (cut==null || cut==0 || cut==key.len()-1) return null;
+		local actor=null;
+		try { actor=::Tactical.getEntityByID(key.slice(0,cut).tointeger()); } catch(stale) { return null; }
+		if (actor==null || ::MSU.isNull(actor) || !actor.isPlacedOnMap()) return null;
+		local id=key.slice(cut+1), sc=actor.getSkills(), sk=sc.getSkillByID(id);
+		if (sk==null || ::MSU.isNull(sk) || sk.isGarbage() || sk.getID()!=id || !::MSU.isEqual(sk.getContainer(),sc)) return null;
+		local rows=null;
+		try { rows=sk.__MSU_getNestedTooltipSafe(); } catch(noNested) { rows=null; }
+		rows=typeof rows=="array"?clone rows:[];
+		local title=false, body=false;
+		foreach(r in rows)
+		{
+			if (!("type" in r) || !("text" in r) || r.text==null || r.text=="") continue;
+			if (r.type=="title") title=true;
+			else if (r.type=="description" || r.type=="text" && r.text.find("剩余 ")!=0) body=true;
+		}
+		if (!title)
+		{
+			local name=sk.getName();
+			if (name!=null && name!="") rows.insert(0,{id=1,type="title",text=name});
+		}
+		if (!body)
+		{
+			local desc=null;
+			try { desc=sk.getDescription(); } catch(noDescription) { desc=sk.m.Description; }
+			if (desc!=null && desc!="") rows.insert(rows.len()>0?1:0,{id=2,type="description",text=desc});
+		}
+		if (rows.len()==0) return null;
+		rows.insert(0,{contentType="skill"});
+		return rows;
+	}
+
 	function getNestedPerkName( _obj, _extraData = null )
 	{
 		local perkDef = ::Const.Perks.findById(_obj.getID());
+		local live=perkDef==null ? this.liveSkillKey(_obj,_extraData) : null;
 		local prefix = perkDef != null ? "Perk" : "Skill";
 		local extra = _extraData == null ? "" : "," + _extraData;
 		if (prefix == "Skill" && _obj.getID() != "")
 			extra += ",skillId:" + _obj.getID();
+		if (live!=null) return format("[%s|%s]",_obj.getName(),live);
 		return format("[%s|%s+%s%s]", perkDef != null ? perkDef.Name : _obj.m.Name, prefix, _obj.ClassName, extra);
 	}
 
 	function getNestedPerkImage( _obj, _extraData = null )
 	{
 		local perkDef = ::Const.Perks.findById(_obj.getID());
+		local live=perkDef==null ? this.liveSkillKey(_obj,_extraData) : null;
 		local prefix = perkDef != null ? "Perk" : "Skill";
 		local extra = _extraData == null ? "" : "," + _extraData;
 		if (prefix == "Skill" && _obj.getID() != "")
 			extra += ",skillId:" + _obj.getID();
+		if (live!=null) return format("[Img/gfx/%s|%s,cssClass:maxi-tt-grid-icon]",_obj.getIcon(),live);
 		return format("[Img/gfx/%s|%s+%s%s,cssClass:maxi-tt-grid-icon]", perkDef != null ? perkDef.Icon : _obj.getIcon(), prefix, _obj.ClassName, extra);
 	}
 
@@ -67,6 +121,8 @@ local getThresholdForInjury = function( _script )
 		local extra = _extraData == null ? "" : "," + _extraData;
 		if (_obj.getID() != "")
 			extra += ",skillId:" + _obj.getID();
+		local live=this.liveSkillKey(_obj,_extraData);
+		if (live!=null) return format("[%s|%s]",_getName?_obj.getName():_obj.m.Name,live);
 		return format("[%s|Skill+%s%s]", _getName ? _obj.getName() : _obj.m.Name, _obj.ClassName, extra);
 	}
 
@@ -76,6 +132,8 @@ local getThresholdForInjury = function( _script )
 		local extra = _extraData == null ? "" : "," + _extraData;
 		if (_obj.getID() != "")
 			extra += ",skillId:" + _obj.getID();
+		local live=this.liveSkillKey(_obj,_extraData);
+		if (live!=null) return format("[Img/gfx/%s|%s,cssClass:maxi-tt-grid-icon]",icon,live);
 		return format("[Img/gfx/%s|Skill+%s%s,cssClass:maxi-tt-grid-icon]", icon, _obj.ClassName, extra);
 	}
 
@@ -133,5 +191,7 @@ local getThresholdForInjury = function( _script )
 		BagSlots = ::MSU.Class.BasicTooltip("背包栏位", ::ModMaxiTooltips.Mod.Tooltips.parseString("背包格可用于在战斗中额外携带武器或辅助物品。每个角色 " + ::new("scripts/items/item_container").getUnlockedBagSlots() + " 默认拥有，最多可拥有 " + ::Const.ItemSlotSpaces[::Const.ItemSlot.Bag] + "。"))
 	});
 
+	::ModMaxiTooltips.NestedTooltips.Tooltips.LiveSkill <- ::MSU.Class.CustomTooltip(
+		@(data) ::ModMaxiTooltips.NestedTooltips.liveSkillTooltip(data));
 	::ModMaxiTooltips.Mod.Tooltips.setTooltips(::ModMaxiTooltips.NestedTooltips.Tooltips);
 });

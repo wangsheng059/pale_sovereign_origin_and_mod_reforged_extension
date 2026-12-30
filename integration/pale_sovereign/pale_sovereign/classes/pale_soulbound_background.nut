@@ -33,7 +33,7 @@ this.pale_soulbound_background <- ::inherit("scripts/skills/backgrounds/pale_und
         {
         }
         if (this.m.PaleSoulClass == "blood")
-            ret.push({ id = 13, type = "text", icon = "ui/icons/special.png", text = "天生掌握【暗夜飞行】：化为蝙蝠无视控制区域飞跃战场。" });
+            ret.push({ id = 13, type = "text", icon = "ui/icons/special.png", text = "近战技能 −"+::PaleSovereign.BloodMeleePenalty+"。天生掌握【黑暗飞行】，可化为蝙蝠无视控制区飞跃战场。" });
         return ret;
     }
 

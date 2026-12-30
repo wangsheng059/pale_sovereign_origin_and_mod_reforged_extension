@@ -28,7 +28,7 @@ this.pale_tier_status <- ::inherit("scripts/skills/skill", {
                 break;
             case "dead_command":
                 this.m.Name = "号令亡魂";
-                this.m.Description = "骷髅王的号令在骨缝间回响。近战技能 +3，对敌人造成的伤害 +6%。";
+                this.m.Description = "正受到「号令亡魂」鼓舞。近战技能 +3，对敌人造成的伤害 +6%。离开所有友方号令者的 3 格范围后失效。";
                 break;
             case "stench":
                 this.m.Name = "腐臭";
