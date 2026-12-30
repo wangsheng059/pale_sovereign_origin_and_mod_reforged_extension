@@ -70,6 +70,39 @@ mod.queue([">mod_msu",">mod_reforged",">mod_pale_sovereign",">mod_conquest",">mo
                 F.D.Serial=seed;
                 F.D.Day=dawn;
             });
+            T.caseRun(1291,"test_1291_same_curve_every_origin",function(c)
+            {
+                local dawn=F.D.Day, real=S.isActive, name=function(q)
+                {
+                    if (q==null) return "none";
+                    local n={}, keys=[], text=q.Members.len()+" "+q.Budget.tointeger();
+                    foreach (u in q.Members) { local k=u.Role+"/"+u.Mount; if (!(k in n)) { n[k] <- 0; keys.push(k); } ++n[k]; }
+                    keys.sort();
+                    foreach (k in keys) text+=" "+k+"="+n[k];
+                    return text;
+                };
+                foreach (house in ["north","south","court","holy"])
+                {
+                    local h=F.hubs(house)[0], load=clone h.Balance, formed=0;
+                    foreach (pool,n in h.Balance) h.Balance[pool]=h.Cap[pool];
+                    foreach (d in [120,160]) foreach (line in [0,1,2,3]) for (local s=1;s<=4;++s)
+                    {
+                        F.D.Day=d;
+                        local choice={Index=line,Seed=s*97}, mine=name(F.template(h,"expedition",34,0,100,choice));
+                        S.isActive=@() false;
+                        local q=null, err=null;
+                        try { q=F.template(h,"expedition",34,0,100,choice); } catch (e) { err=e; }
+                        S.isActive=real;
+                        if (err!=null) throw err;
+                        c.eq(name(q),mine,"same army in every origin "+house+" "+d+" line "+line);
+                        if (line==2 && q!=null && "Line" in q && q.Line==2) ++formed;
+                        if (s==1 && d==120) T.logPair("origin_line",{home=house,line=line,got=q!=null && "Line" in q?q.Line:-1,army=name(q)});
+                    }
+                    c.ok(formed>0,"elite line forms outside the origin "+house);
+                    foreach (pool,n in load) h.Balance[pool]=n;
+                }
+                F.D.Day=dawn;
+            });
             done();
         }
     });

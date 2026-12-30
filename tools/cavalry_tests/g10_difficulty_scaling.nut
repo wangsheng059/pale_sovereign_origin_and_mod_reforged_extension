@@ -72,6 +72,9 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             local real = S.isActive;
             S.isActive = @() false;
             c.eq(D.getExtraMult("camp", 350), 1.0, "other origins are not scaled");
+            foreach (row in [[30,1.0],[100,1.95],[200,2.33],[350,2.64]])
+                c.approx(D.getArmyMult(row[0]), row[1], 0.001, "hub army curve outside the origin on day " + row[0]);
+            c.eq(D.fieldPressure(100), 1.0, "hub army pressure outside the origin");
             S.isActive = real;
             local preset = S.MSU.ModSettings.getSetting("PaleDiff_Preset");
             foreach (row in [["关闭", 1.0], ["温和", 2.066], ["高难灾厄", 3.46], ["标准强化", 2.64]])

@@ -1,5 +1,6 @@
-// Pale Sovereign origin-exclusive day-based difficulty scaling:
-// - Strictly active only when Pale Sovereign origin is active (S.isActive()).
+// Day-based difficulty scaling:
+// - Vanilla camps, roamers and contracts scale only in the Pale Sovereign origin (S.isActive()).
+// - Hub armies (north, south, court, holy) use getArmyMult and scale in every origin.
 // - Day 1..30 early-game protection (1.00x); scales to 1.95x @ Day 100, 2.33x @ Day 200, 2.64x @ Day 350+ ("标准强化").
 // - Soft-caps effective spawn resources above a moving knee (900 to 1188; 40% slope, never below baseBudget).
 // - Converts overflow resources into extra champion chance (+4% per 120 overflow, max +24%; beasts excluded)
@@ -144,7 +145,7 @@ D.midgameRamp <- function( day )
 };
 D.fieldPressure <- function( day )
 {
-    if (day<50 || !S.isActive()) return 0.0;
+    if (day<50) return 0.0;
     return this.midgameRamp(day) * ::Math.minf(1.0,this.getIntensityScalar());
 };
 D.getBaseExtraMult <- function( _days = null )
@@ -156,6 +157,13 @@ D.getBaseExtraMult <- function( _days = null )
     if (d <= 200.0) return 1.95 + 0.38 * ((d - 100.0) / 100.0);
     if (d < 350.0) return 2.33 + 0.31 * ((d - 200.0) / 150.0);
     return 2.64;
+};
+
+// Hub armies use the same day curve in every origin. Vanilla camps, roamers and
+// contracts stay behind isEnabled() and only scale for the Pale Sovereign origin.
+D.getArmyMult <- function( _days = null )
+{
+    return 1.0 + (this.getBaseExtraMult(_days) - 1.0) * this.getIntensityScalar();
 };
 
 // Category: "camp" (100%), "roamer" (100%), "contract" (75% of increment when PaleDiff_ContractScaling is on)

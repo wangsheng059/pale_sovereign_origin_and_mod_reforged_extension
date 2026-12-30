@@ -335,9 +335,9 @@ F.specialTemplate <- function(h,kind,n,tier=0,share=100)
     }
     if (!this.roleCap(h,k,tier,share,cost)) return null;
     local power = this.formationPower(members);
-    local mult = S.isActive() ? S.Difficulty.getExtraMult("party",d) : 1.0;
+    local mult = S.Difficulty.getArmyMult(d);
     local raw = power * mult + power * tier * 0.05;
-    local scaled = S.isActive() ? S.Difficulty.applySoftCap(power,raw,"party",d) : { Effective=raw, BonusChamp=0, TemperTier=0 };
+    local scaled = S.Difficulty.applySoftCap(power,raw,"party",d);
     local upgrades=this.EliteLine[h.Kind], changes=0, promoted=false;
     local powers=[];
     if (tier>0) foreach (u in members) powers.push(this.rolePower(h,u));

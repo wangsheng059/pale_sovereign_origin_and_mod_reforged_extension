@@ -185,7 +185,7 @@ F.lineTemplate <- function(h,kind,n,tier,share,choice,index,requested=0)
     local line=this.Lines[home].Field[index], raw=0.0, members=[], costs={}, air=0, ground=0, counter=0;
     local normal=this.BasicLine[home], defs=::Const.World.Spawn.Troops;
     for(local i=0;i<::Math.max(n,requested);++i) raw+=defs[this.Troop[home][normal[i%normal.len()]]].Strength;
-    local mult=S.isActive()?S.Difficulty.getExtraMult("party",d):1.0;
+    local mult=S.Difficulty.getArmyMult(d);
     local budget=S.Difficulty.applySoftCap(raw,raw*(mult+tier*0.05),"party",d).Effective;
     local pressure=S.Difficulty.fieldPressure(d);
     // Keep the headcount expansion inside the same scaled budget, including riders.
