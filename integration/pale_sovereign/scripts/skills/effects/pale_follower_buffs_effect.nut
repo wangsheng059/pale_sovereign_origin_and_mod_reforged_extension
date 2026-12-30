@@ -62,7 +62,7 @@ this.pale_follower_buffs_effect <- ::inherit("scripts/skills/skill", {
             if (wight >= 5)
                 lines.push(["ui/icons/fatigue.png", "尸妖王侍卫长（5 级）：武器技能疲劳消耗 −2"]);
             if (wight >= 6)
-                lines.push(["ui/icons/regular_damage.png", "尸妖王侍卫长（6 级）：造成的伤害 +10%"]);
+                lines.push(["ui/icons/regular_damage.png", "尸妖王侍卫长（6 级）：造成的伤害 +5%"]);
         }
 
         if (ban >= 1 && S.isGhostFamily(_actor))
@@ -73,7 +73,7 @@ this.pale_follower_buffs_effect <- ::inherit("scripts/skills/skill", {
             if (ban >= 3)
                 lines.push(["ui/icons/special.png", "女妖（3 级）：移动无视控制区（ZoC）"]);
             if (ban >= 4)
-                lines.push(["ui/icons/regular_damage.png", "女妖（4 级）：攻击士气低于「稳定」的敌人时伤害 +10%"]);
+                lines.push(["ui/icons/regular_damage.png", "女妖（4 级）：攻击士气低于「稳定」的敌人时伤害 +5%"]);
             if (ban >= 6)
                 lines.push(["ui/icons/special.png", "女妖（6 级）：开局「物理护盾」受击免疫层数 +2"]);
         }
@@ -85,7 +85,7 @@ this.pale_follower_buffs_effect <- ::inherit("scripts/skills/skill", {
             if (blood >= 3)
                 lines.push(["ui/icons/health.png", "血宴管家（3 级）：击杀敌人恢复 10 点生命值"]);
             if (blood >= 4 && S.isBloodSoulbound(_actor))
-                lines.push(["ui/icons/regular_damage.png", "血宴管家（4 级·血族共鸣）：造成的伤害 +10%"]);
+                lines.push(["ui/icons/regular_damage.png", "血宴管家（4 级·血族共鸣）：造成的伤害 +5%"]);
         }
         return lines;
     }
@@ -235,7 +235,7 @@ this.pale_follower_buffs_effect <- ::inherit("scripts/skills/skill", {
                 catch (e) {}
             }
             if (wight >= 6)
-                _properties.DamageTotalMult *= 1.10;
+                _properties.DamageTotalMult *= 1.05;
         }
 
         local ban = S.followerLevel("banshee");
@@ -251,7 +251,7 @@ this.pale_follower_buffs_effect <- ::inherit("scripts/skills/skill", {
 
         if (S.followerLevel("blood_steward") >= 4 && S.isBloodSoulbound(actor))
         {
-            _properties.DamageTotalMult *= 1.10;
+            _properties.DamageTotalMult *= 1.05;
         }
     }
 
@@ -273,7 +273,7 @@ this.pale_follower_buffs_effect <- ::inherit("scripts/skills/skill", {
             {
                 local m = _targetEntity.getMoraleState();
                 if (m != ::Const.MoraleState.Ignore && m < ::Const.MoraleState.Steady)
-                    _properties.DamageTotalMult *= 1.10;
+                    _properties.DamageTotalMult *= 1.05;
             }
         }
     }

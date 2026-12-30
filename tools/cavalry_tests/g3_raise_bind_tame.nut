@@ -817,6 +817,82 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         next();
     }
 
+    local function test_222_spell_costs_and_retinue( arena, next )
+    {
+        local oldLevel = S.followerLevel, units = [];
+        T.caseRun(222, "test_222_spell_costs_and_retinue", function(c)
+        {
+            local spells = [
+                ["bgp_necro_raise_skill",14], ["bgp_necro_possess_skill",16], ["bgp_necro_infusion_skill",16],
+                ["bgp_corpse_explosion_skill",12], ["bgp_necro_flesh_reforge_skill",15], ["bgp_necro_curse_of_ages_skill",24],
+                ["bgp_necro_bind_skill",16], ["pale_weaken",12], ["pale_summon_zombie",20], ["pale_summon_skeleton",20],
+                ["pale_soul_chain",16]
+            ];
+            c.eq(spells.len(), ::BGP.Necro.SpellIDs.len(), "each Grandmaster spell is covered");
+            foreach (i, bg in ["militia_background","bgp_necromancer_background","pale_necromancer_background"])
+            {
+                local u = T.spawnUnit("scripts/entity/tactical/player", ::Const.Faction.Player, arena.X+2+i, arena.Y+2);
+                units.push(u);
+                u.setStartValuesEx([bg], false);
+                local sk = u.getSkills(), expected = i == 0 ? 0 : 2;
+                foreach (row in spells)
+                {
+                    local spell = ::new("scripts/skills/actives/" + row[0]);
+                    c.ok(spell.getID() in ::BGP.Necro.SpellIDs, "registered: " + row[0]);
+                    if (!sk.hasSkill(spell.getID())) sk.add(spell);
+                }
+                foreach (script in ["pale_corpse_shot","pale_soul_strike"])
+                    if (!sk.hasSkill("actives." + script)) sk.add(::new("scripts/skills/actives/" + script));
+                sk.update();
+                local props = u.getCurrentProperties();
+                props.FatigueOnSkillUse = 0;
+                props.FatigueEffectMult = 1.0;
+                foreach (row in spells)
+                {
+                    local spell = sk.getSkillByID(::new("scripts/skills/actives/" + row[0]).getID());
+                    c.eq(spell.getFatigueCost(), row[1]+expected, bg + " " + row[0]);
+                }
+                foreach (id in ["actives.pale_corpse_shot","actives.pale_soul_strike"])
+                {
+                    local skill = sk.getSkillByID(id);
+                    c.eq(skill.getFatigueCost(), skill.m.FatigueCost, "non-spell " + id);
+                }
+                if (i == 0) continue;
+                sk.add(::new("scripts/skills/perks/perk_bgp_necro_mastery"));
+                sk.update();
+                u.getCurrentProperties().FatigueOnSkillUse = 0;
+                u.getCurrentProperties().FatigueEffectMult = 1.0;
+                c.eq(sk.getSkillByID("actives.bgp_necro_raise").getFatigueCost(), 13, "rounded mastery then flat cost");
+            }
+            local u = units[0], flags = u.getFlags();
+            S.followerLevel = @(_key) 6;
+            local fx = ::new("scripts/skills/effects/pale_follower_buffs_effect");
+            u.getSkills().add(fx);
+            foreach (kind in ["legion","blood"])
+            {
+                flags.set("PaleSoulbound",kind);
+                local props = clone u.getBaseProperties();
+                props.DamageTotalMult = 1.0;
+                fx.onUpdate(props);
+                c.approx(props.DamageTotalMult,1.05,0.001,"retinue " + kind);
+            }
+            flags.remove("PaleSoulbound");
+            flags.add("PaleGhost");
+            local strike = u.getSkills().getSkillByID("actives.pale_soul_strike");
+            foreach (morale in [::Const.MoraleState.Steady,::Const.MoraleState.Wavering,::Const.MoraleState.Ignore])
+            {
+                local props = { DamageTotalMult = 1.0, DamageDirectAdd = 0.0 };
+                local target = { Morale = morale, getMoraleState = function() { return this.Morale; } };
+                fx.onAnySkillUsed(strike,target,props);
+                c.approx(props.DamageTotalMult, morale == ::Const.MoraleState.Wavering ? 1.05 : 1.0, 0.001, "ghost morale gate");
+                c.approx(props.DamageDirectAdd,0.05,0.001,"ghost penetration intact");
+            }
+        });
+        S.followerLevel = oldLevel;
+        foreach (u in units) T.despawnUnit(u);
+        next();
+    }
+
     T.registerGroup(mod, "g3", {
         Title = "Single-Entry Raise, Dual-Death Rollback, Soul Bind, Tame & Command",
         Kind = "tactical",
@@ -835,7 +911,8 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 function(next) { test_207_pyramid_equipment(_arena, next); },
                 function(next) { test_214_champion_direwolf_art(_arena, next); },
                 function(next) { test_215_spell_and_element_hits(_arena, next); },
-                function(next) { test_221_spirit_defense(_arena, next); }
+                function(next) { test_221_spirit_defense(_arena, next); },
+                function(next) { test_222_spell_costs_and_retinue(_arena, next); }
             ], _done);
         }
     });

@@ -22,7 +22,7 @@
 	Effects = [{
 		Type = ::UPD.EffectType.Active,
 		Description = [
-			"解锁“支配亡灵”技能：消耗 " + ::MSU.Text.colorNegative("4") + " 行动点数、" + ::MSU.Text.colorNegative("16") + " 疲劳，施法距离 " + ::MSU.Text.colorPositive("99") + " 格（不需要视野），目标为一名友方亡灵。",
+			"解锁“支配亡灵”技能：消耗 " + ::MSU.Text.colorNegative("4") + " 行动点数、" + ::MSU.Text.colorNegative("18") + " 疲劳，施法距离 " + ::MSU.Text.colorPositive("99") + " 格（不需要视野），目标为一名友方亡灵。",
 			"持续至目标第 " + ::MSU.Text.colorPositive("2") + " 个回合结束：行动点上限变为 " + ::MSU.Text.colorPositive("12") + "（并立刻补满当回合行动点）、近战技能 " + ::MSU.Text.colorPositive("+W/5") + "、近战 / 远程防御 " + ::MSU.Text.colorPositive("+6") + "、主动值 " + ::MSU.Text.colorPositive("+30") + "、受到的伤害 " + ::MSU.Text.colorPositive("-(W/4 - 5)%") + "（0~15%；W = 施放时当前决心 − 20）。",
 			"同一时间只能支配 1 名亡灵；施法者受到重伤或被支配者阵亡时提前结束。"
 		]
@@ -44,7 +44,7 @@
 	Effects = [{
 		Type = ::UPD.EffectType.Passive,
 		Description = [
-			"亡灵法师的主动技能（复活死者、支配亡灵、冥府活力、尸爆、血肉重铸、岁月诅咒）行动点消耗 " + ::MSU.Text.colorPositive("-1") + "、疲劳消耗 " + ::MSU.Text.colorPositive("-25%") + "。",
+			"下列亡灵法术（复活死者、支配亡灵、冥府活力、尸爆、血肉重铸、岁月诅咒）行动点消耗 " + ::MSU.Text.colorPositive("-1") + "、疲劳消耗 " + ::MSU.Text.colorPositive("-25%") + "，再计入亡灵法师背景的 2 点疲劳。",
 			"亡灵法师导师额外解锁「召唤僵尸」（受缚披甲僵尸）与「召唤骷髅」（受缚古代军团士兵），每场战斗各可免费施放 " + ::MSU.Text.colorPositive("1") + " 次。"
 		]
 	}]
@@ -76,7 +76,7 @@
 	Effects = [{
 		Type = ::UPD.EffectType.Active,
 		Description = [
-			"解锁“冥府活力”技能：消耗 " + ::MSU.Text.colorNegative("4") + " 行动点数、" + ::MSU.Text.colorNegative("16") + " 疲劳，目标为 8 格内的一名友方亡灵。",
+			"解锁“冥府活力”技能：消耗 " + ::MSU.Text.colorNegative("4") + " 行动点数、" + ::MSU.Text.colorNegative("18") + " 疲劳，目标为 8 格内的一名友方亡灵。",
 			"目标立刻回复 " + ::MSU.Text.colorPositive("10 + W/4") + " 点生命、减少 " + ::MSU.Text.colorPositive("10 + W/6") + " 点疲劳（W = 施放时当前决心 − 20）；接下来的 2 个回合里，行动点数 " + ::MSU.Text.colorPositive("+2") + "（未行动的目标当回合立刻获得 +2 行动点）、主动值 " + ::MSU.Text.colorPositive("+30") + "、移动时行动点消耗 " + ::MSU.Text.colorPositive("-1") + "（最少 1）。"
 		]
 	}]
@@ -98,7 +98,7 @@
 	Effects = [{
 		Type = ::UPD.EffectType.Active,
 		Description = [
-			"解锁“尸爆”技能：消耗 " + ::MSU.Text.colorNegative("4") + " 行动点数、" + ::MSU.Text.colorNegative("12") + " 疲劳，施法距离 6 格，摧毁目标格的一具尸体（含即将自行爬起的尸体与永恒禁卫残骸，摧毁后不再复生）。",
+			"解锁“尸爆”技能：消耗 " + ::MSU.Text.colorNegative("4") + " 行动点数、" + ::MSU.Text.colorNegative("14") + " 疲劳，施法距离 6 格，摧毁目标格的一具尸体（含即将自行爬起的尸体与永恒禁卫残骸，摧毁后不再复生）。",
 			"对目标格和相邻 1 格内的所有敌人（不伤友军）造成钝器伤害，等于该尸体生前最大生命值的 " + ::MSU.Text.colorPositive("20% + W/4 %") + "；幸存敌人进行难度 " + ::MSU.Text.colorNegative("-W/5") + " 的士气检定（W = 施放时当前决心 − 20）。",
 			"尸体死亡时身上的头甲、身甲还有剩余耐久的，额外造成劈砍伤害，等于剩余耐久总和的 " + ::MSU.Text.colorPositive("25%") + "（对护甲伤害效率 " + ::MSU.Text.colorPositive("150%") + "）。",
 			"被波及的敌人陷入“踉跄”。"
@@ -111,7 +111,7 @@
 	Effects = [{
 		Type = ::UPD.EffectType.Active,
 		Description = [
-			"解锁“血肉重铸”技能：消耗 " + ::MSU.Text.colorNegative("4") + " 行动点数、" + ::MSU.Text.colorNegative("15") + " 疲劳，施法距离 5 格，目标为你的亡灵（复活的单位、亡灵宠物、永恒禁卫）。",
+			"解锁“血肉重铸”技能：消耗 " + ::MSU.Text.colorNegative("4") + " 行动点数、" + ::MSU.Text.colorNegative("17") + " 疲劳，施法距离 5 格，目标为你的亡灵（复活的单位、亡灵宠物、永恒禁卫）。",
 			"摧毁目标所在格或相邻 1 格内的一具尸体（含即将自行爬起的尸体，不含永恒禁卫残骸），将骨骼和肌腱嫁接到目标身上；每名单位每场最多嫁接 2 次。",
 			"第 1 次 骨刺外甲：获得 " + ::MSU.Text.colorPositive("40 + W/2") + " 点独立骨甲（先于护甲吸收伤害）；骨甲未碎时，每次受近战攻击对攻击者造成 " + ::MSU.Text.colorPositive("5 + W/4") + " 点无视护甲的穿刺伤害（W = 施放时当前决心 − 20）。",
 			"第 2 次 畸变肌腱：行动点上限 " + ::MSU.Text.colorPositive("+2") + "，每格移动行动点 " + ::MSU.Text.colorPositive("-1") + "（最少 1），所有攻击命中头部概率 " + ::MSU.Text.colorPositive("+15%") + "。"
@@ -137,7 +137,7 @@
 	Effects = [{
 		Type = ::UPD.EffectType.Active,
 		Description = [
-			"解锁“岁月诅咒”技能：消耗 " + ::MSU.Text.colorNegative("6") + " 行动点数、" + ::MSU.Text.colorNegative("24") + " 疲劳，施法距离 7 格，作用于目标格及相邻 1 格内的敌人（不影响友军），持续 2 回合（亡灵法术大师为 3 回合）。",
+			"解锁“岁月诅咒”技能：消耗 " + ::MSU.Text.colorNegative("6") + " 行动点数、" + ::MSU.Text.colorNegative("26") + " 疲劳，施法距离 7 格，作用于目标格及相邻 1 格内的敌人（不影响友军），持续 2 回合（亡灵法术大师为 3 回合）。",
 			"被诅咒的敌人：行动点 " + ::MSU.Text.colorNegative("-1") + "，主动值 " + ::MSU.Text.colorNegative("-50") + "，近战技能 / 远程技能 " + ::MSU.Text.colorNegative("-10") + "，近战 / 远程伤害 " + ::MSU.Text.colorNegative("-12%") + "。",
 			"诅咒期间每受到一次攻击伤害（含尸爆，哪怕只伤到护甲），命中部位护甲的当前耐久额外 " + ::MSU.Text.colorNegative("-(10 + W/4)") + "（W = 施放时当前决心 − 20）。",
 			"再次诅咒同一目标只刷新持续时间，不叠加。"
@@ -173,7 +173,7 @@
 	Effects = [{
 		Type = ::UPD.EffectType.Passive,
 		Description = [
-			"解锁「驱役亡灵」（每场最多成功 3 次，消耗 " + ::MSU.Text.colorNegative("4") + " 行动点数、" + ::MSU.Text.colorNegative("16") + " 疲劳）：「驱役亡灵」可收服 6 格内亲手复活的友军（不含召唤出的僵尸与骷髅），或生命不高于 " + ::MSU.Text.colorPositive("5% + ⌊(当前决心 − 20) / 8⌋%") + "（上限 " + ::MSU.Text.colorPositive("30%") + "）的敌方亡灵（已有亡灵宠物时存入仓库。每收服一只，「驯化亡灵」延长 " + ::MSU.Text.colorNegative("3") + " 天，只累计天数。全属性 " + ::MSU.Text.colorNegative("-50%") + "、行动点 " + ::MSU.Text.colorNegative("-3") + "）。",
+			"解锁「驱役亡灵」（每场最多成功 3 次，消耗 " + ::MSU.Text.colorNegative("4") + " 行动点数、" + ::MSU.Text.colorNegative("18") + " 疲劳）：「驱役亡灵」可收服 6 格内亲手复活的友军（不含召唤出的僵尸与骷髅），或生命不高于 " + ::MSU.Text.colorPositive("5% + ⌊(当前决心 − 20) / 8⌋%") + "（上限 " + ::MSU.Text.colorPositive("30%") + "）的敌方亡灵（已有亡灵宠物时存入仓库。每收服一只，「驯化亡灵」延长 " + ::MSU.Text.colorNegative("3") + " 天，只累计天数。全属性 " + ::MSU.Text.colorNegative("-50%") + "、行动点 " + ::MSU.Text.colorNegative("-3") + "）。",
 			"你施放的亡灵法术效果（支配亡灵、冥府活力、岁月诅咒、衰弱术、勇士猎物、尸爆「踉跄」、千魂回响「玉骨盾」）持续时间 " + ::MSU.Text.colorPositive("+1") + " 回合。",
 			"每轮首次施放亡灵法术时，" + ::MSU.Text.colorPositive("4") + " 格内所有友方亡灵回复 " + ::MSU.Text.colorPositive("8") + " 点生命，并获得 " + ::MSU.Text.colorPositive("+5") + " 近战技能与远程技能至本轮结束。"
 		]

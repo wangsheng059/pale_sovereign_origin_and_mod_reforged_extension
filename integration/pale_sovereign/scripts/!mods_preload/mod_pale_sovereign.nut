@@ -252,6 +252,8 @@
 // (after Late mounts_hooks/mounts_enemies & Reforged/MV/DynamicSpawns hooks, before AfterHooks finalization).
 ::PaleSovereign.Mod.queue([">mod_local_necromancy_companions", ">mod_AC", ">mod_reforged", ">mod_modular_vanilla", ">mod_dynamic_spawns"], function()
 {
+    if ("installSpellCosts" in ::PaleSovereign)
+        ::PaleSovereign.installSpellCosts();
     if ("installHeadlessRiderHooks" in ::PaleSovereign)
         ::PaleSovereign.installHeadlessRiderHooks();
     if ("applyVanillaReforgedMusic" in ::PaleSovereign)
