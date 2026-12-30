@@ -37,6 +37,22 @@ H.stolenKey <- function()
     }
     return false;
 };
+// The encounter already owns the world screen when it validates the
+// convoy. Check the same captives without requiring the screen to be idle.
+H.rescueRadius <- function() { return this.isPale()?9:5; };
+H.rescueCandidate <- function(it,day)
+{
+    local meta=this.prisonerMeta(it);
+    return "__origin_uid" in meta && "__origin_script" in meta && meta.__origin_script!="zombie_treasure_hunter"
+        && (!("__convoy_until" in meta) || meta.__convoy_until.tointeger()<=day);
+};
+H.rescueReady <- function()
+{
+    local day=this.getDayCount(), count=0;
+    if (::World.Flags.getAsInt("HSC.PitConvoyNext")>day) return false;
+    foreach (it in this.getStashCaptives()) if (this.rescueCandidate(it,day) && ++count>=2) return true;
+    return false;
+};
 H.frontCandidates <- function(k)
 {
     local f=this.front(), pale=this.isPale(), all=this.getStashCaptives(), valid=[], day=this.getDayCount();
@@ -53,7 +69,7 @@ H.frontCandidates <- function(k)
         if (k=="ransom" && (!it.m.HSC_Champion || !this.isOrigin(it,"holy"))) continue;
         if (k=="snow" && !this.isOrigin(it,"barbarian")) continue;
         if ((k=="scroll" || k=="key") && !this.isScholar(it,k=="key")) continue;
-        if (k=="rescue" && "__convoy_until" in meta && meta.__convoy_until.tointeger()>day) continue;
+        if (k=="rescue" && !this.rescueCandidate(it,day)) continue;
         if (k=="broker" && "__broker_done" in meta) continue;
         valid.push(it);
     }
@@ -69,7 +85,14 @@ H.frontCandidates <- function(k)
     local who="";
     if (k=="rescue")
     {
-        foreach (type in f.Tribes) if (f.tribalAudience(f.getHub(type),5)) {who=type;break;}
+        local closest=this.rescueRadius()+1;
+        foreach (type in f.Tribes)
+        {
+            local h=f.getHub(type);
+            if (!f.tribalAudience(h,closest-1)) continue;
+            who=type;
+            closest=f.travelDist(f.site(h));
+        }
         if (who=="") return null;
     }
     valid.sort(@(a,b) H.prisonerWeight(b,k)<=>H.prisonerWeight(a,k));
@@ -87,7 +110,7 @@ H.frontScore <- function(k)
     local d=this.frontCandidates(k);
     if (d==null) return 0;
     if (k=="snow") return this.prisonerWeight(d.Items[0],k)>=40?80:30;
-    return k=="ransom"?70:k=="key"?60:k=="broker"?45:30;
+    return k=="ransom"?70:k=="key"?60:k=="broker"?80:k=="rescue" && this.isPale()?70:30;
 };
 H.firstStudent <- function()
 {

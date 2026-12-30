@@ -146,6 +146,25 @@ B.help <- function( m,w )
     F.uiLine(m,"town","攻城与领地","["+assault+"]　靠近城镇至 1 格内","在城镇或相邻格打开攻城预览或领地管理。查看不宣战。要塞使用原有入口。受管设施请从据点页查看。","sites");
     if (S.isActive()) F.uiLine(m,"command","巡逻队军令","["+patrol+"]　靠近队伍至 2 格内","可征调或归建。付费队预付 300 克朗和 1 防腐尸骸。军事贡赋免付 7 天，仍占名额。"+(S.patrolSharesConquestKey()?"当前与攻城共用快捷键，同页分组显示。":"当前与攻城分别绑定。"),"military");
     F.uiLine(m,"night","设施与夜袭","据点与设施 → 设施 → 地图定位","先找出设施，再靠近目标。夜袭和破坏受昼夜、距离、起源及委托限制。离开城镇前检查装备和粮食。","cut");
+    if (S.isActive() && F.on("GoblinPaleDiplomacy"))
+    {
+        local c=F.D.Court;
+        local text="商业声望达到 "+c.Renown+" 或拥有一座古堡。";
+        text+="到已发现的王庭 1 格内请求觐见，昼夜均可。";
+        if (F.on("CrisisLink")) text+="也可在夜间的空旷野外等候使者，扎营时仍有机会。";
+        if (c.RefuseUntil>F.D.Day) text+="拒绝后需等到第 "+c.RefuseUntil+" 天。";
+        if (c.AlertUntil>F.D.Day) text+="王庭戒备至第 "+c.AlertUntil+" 天。";
+        text+="接到邀请后，亲手击败兽人飞龙骑手或圣廷高级将领，带投名状到王庭签约。";
+        if ("HumanSlaveCapture" in ::getroottable()) text+="\n《暗夜牙行》需已签密约、夜间、仓库至少两名有效俘虏，并开启俘虏事件。";
+        F.uiLine(m,"help.pact","暗夜密约与牙行",F.signed()?"已签约":c.Invited?"已获邀":"尚未获邀",text,"signet");
+    }
+    if (S.isActive() && F.on("OrcHub"))
+    {
+        local text="《驱虎吞狼》需已签密约。委托王庭侦察兽人巨垒或其巡军，在情报有效期内通过「北境与冥界」远程改道。";
+        if ("HumanSlaveCapture" in ::getroottable() && "rescueRadius" in ::HumanSlaveCapture)
+            text+="\n《颅堆血斗场的活靶》需开启俘虏事件，携带至少两名有效俘虏进入兽人巨垒 "+::HumanSlaveCapture.rescueRadius()+" 格内。冷却 10 天，刚救出的俘虏 10 天内不计。";
+        F.uiLine(m,"help.orcs","兽人部落事件","侦察情报与俘虏",text,"supply");
+    }
     F.uiLine(m,"shortcuts","返回与改键","Esc 退一级，右上角 × 关闭","确认框默认取消。可在模组设置的「亡灵主宰」和「征战与攻城」页修改快捷键。输入文字和其他剧情中不响应。","returning");
 };
 F.NewsText <- { vengeance="复仇战报", change="战后余波", trader="行商来访", warning="远征预警", distress="限时求援", escape="败逃消息", tournament="皇家比武", relief="增援到达", restore="复国动向", supply="调拨在途",
@@ -176,7 +195,12 @@ F.addSignal <- function( m,n )
     if (!stale && known) this.uiLocate(r,loc.getTile());
     if (!stale && h!=null && this.uiKnown(h)) this.uiLink(r,"查看补给线","facilities",h.UID,h);
     if (n.Key=="tournament") this.uiLink(r,"比武与御苑","games");
-    if (n.Key=="distress" && !stale) this.uiButton(r,"王庭求援",@() F.windowPage("order","王庭议事","court","tribute"));
+    if (n.Key=="distress" && !stale)
+    {
+        local active=n.ActionUID in this.D.Parties && this.purgeLink(this.D.Parties[n.ActionUID])!=null;
+        local focus=active?"purge."+n.ActionUID:"tribute";
+        this.uiButton(r,"王庭求援",@() F.windowPage("order","王庭议事","court",focus));
+    }
 };
 B.news <- function( m,w )
 {
@@ -428,7 +452,7 @@ B.units <- function( m,w )
 F.uiScheme <- function( m,p,key )
 {
     local d=this.Tricks[key], h=this.of(p), until=key=="scout"?3:5, caption=d[0];
-    local hint=key=="scout"?"清点队伍的战斗员、骑兵、空军和冠军。":"5 天内与目标的第一次战斗生效。目标被第三方击破可退还 75% 费用。";
+    local hint=key=="scout"?"清点队伍的战斗员、骑兵、空军和冠军。侦察兽人巨垒或其巡军，成功后可解锁兽人《驱虎吞狼》。":"5 天内与目标的第一次战斗生效。目标被第三方击破可退还 75% 费用。";
     local r=this.uiLine(m,key,caption,d[1]+" 克朗 · 冷却 "+d[2]+" 天",p.getName()+"\n"+hint+"\n有效期 "+until+" 天。",({scout="scouting",toxin="toxins",saddle="cut_saddle",both="sabotage"})[key]);
     local pid=p.getID(),owner=p.getFaction();
     this.uiButton(r,"委托王庭",@() F.entity(pid)!=null && F.entity(pid).getFaction()==owner && F.trickTarget(F.entity(pid)) && F.payTrick(F.entity(pid),key),
@@ -518,7 +542,7 @@ B["local"] <- function( m,w )
     if (!fromKey || w.Source=="" || w.Source=="book")
     {
         local h=F.getHub("court");
-        if (h!=null && F.travelDist(F.site(h))<=1 && (F.signed() || h.Route=="necropolis" || "Invited" in F.D.Court && F.D.Court.Invited))
+        if (h!=null && F.travelDist(F.site(h))<=1 && (F.signed() || h.Route=="necropolis" || "Invited" in F.D.Court && F.D.Court.Invited || F.canRequestAudience()))
         {
             local row=F.uiLine(m,h.UID,h.Name,"王庭 · 距离 "+F.travelDist(F.site(h))+" 格","在此与三巢议事，或查看领地。","capital_court");
             F.uiLink(row,"王庭议事厅","order",h.UID,h);

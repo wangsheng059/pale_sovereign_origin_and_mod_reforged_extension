@@ -564,6 +564,18 @@ F.launchPlan <- function( plan )
     g.Away <- 0;
     plan.State="sent";
     delete this.D.Plans[plan.UID];
+    // Delayed operations have no world party ID until launch.
+    if (g.Kind=="purge" && g.Source=="holy")
+    {
+        local court=this.getHub("court");
+        if (court!=null) foreach (a in court.Children)
+            if (a.ID==g.Target && a.Active)
+            {
+                g.Facility=a.UID;
+                this.requestRelief(court,a,g);
+                break;
+            }
+    }
     this.report("departed",h,dest,this.D.Day,g.ID,g.Kind,g.UID);
     return g;
 };

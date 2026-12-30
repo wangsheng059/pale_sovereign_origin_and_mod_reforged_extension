@@ -63,6 +63,7 @@ F.payTrick <- function( p, key )
     if (key=="scout")
     {
         r.Data <- this.inspectSquad(p);
+        if (p.getFlags().has("FH_Group")) r.ScoutedGroup <- p.getFlags().get("FH_Group");
         c.Intel["p"+p.getID()] <- r;
     }
     else c.Ambush=r;

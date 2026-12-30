@@ -271,7 +271,9 @@ F.updateMilitary <- function( h, g, p, dest, near )
         return;
     }
     local user=::World.State.getPlayer(), distance=p.getTile().getDistanceTo(user.getTile());
-    if (g.Kind=="scout" && g.Intel==null && distance<=5 && user.getVisibilityMult()>0.0 && distance<=p.getVisionRadius()*user.getVisibilityMult())
+    local groundWatch=h.Kind=="holy" && g.Kind=="patrol" && this.signed() && !this.D.Court.Exposed
+        && (!S.Flight.isEnabled() || !S.Mounts.Enemies.isEnemyMountsEnabled());
+    if ((g.Kind=="scout" || groundWatch) && g.Intel==null && distance<=5 && user.getVisibilityMult()>0.0 && distance<=p.getVisionRadius()*user.getVisibilityMult())
     {
         if (h.Kind=="holy" && this.signed() && !this.D.Court.Exposed)
         {
@@ -284,8 +286,11 @@ F.updateMilitary <- function( h, g, p, dest, near )
                 this.notice("圣廷斥候看见了跟在战团旗帜下的地精。暗夜密约已经曝光。",g.UID);
             }
         }
-        g.Intel=this.takeSample();
-        if (g.Intel!=null) { this.goHome(g,p); return; }
+        if (!groundWatch)
+        {
+            g.Intel=this.takeSample();
+            if (g.Intel!=null) { this.goHome(g,p); return; }
+        }
     }
     if (g.Kind=="scout" || g.Kind=="patrol" || g.Kind=="border")
     {
@@ -450,18 +455,21 @@ F.militaryDay <- function( h, d )
     {
         h.Due.Raid=d+22;
         local court=this.getHub("court");
-        if (court!=null && !court.Frozen && this.operating(h,0))
-            foreach (child in court.Children)
+        if (this.freshHome(court) && this.signed())
+        {
+            local count=court.Children.len(), offset="LastPurgeNest" in h?h.LastPurgeNest+1:0;
+            for (local ix=0;ix<count;++ix)
             {
-                if (!child.Active || child.Index==1) continue;
-                local g=this.launchOperation(h,"purge",this.entity(child.ID));
-                if (g!=null)
-                {
-                    if ("Facility" in g) g.Facility=child.UID;
-                    if ("requestRelief" in this) this.requestRelief(court,child,g);
-                }
-                break;
+                local idx=(ix+offset)%count, child=court.Children[idx], loc=this.entity(child.ID);
+                if (!child.Active || loc==null || loc.isInCombat()) continue;
+                local busy=false;
+                foreach (group in this.D.Parties)
+                    if (group.Kind=="purge" && group.Target==child.ID && group.State!="returning" && !group.Recall) {busy=true;break;}
+                if (busy) continue;
+                local op=this.launchOperation(h,"purge",loc);
+                if (op!=null) {h.LastPurgeNest <- idx;break;}
             }
+        }
     }
     if (d>=h.Due.Coalition && S.isActive() && this.kingdomThreat())
     {

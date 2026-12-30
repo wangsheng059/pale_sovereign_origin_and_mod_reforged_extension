@@ -196,42 +196,70 @@ F.pitReply <- function(p,key)
     p.Done=true;p.Invited=true;
     return true;
 };
+// A scout order identifies the source fort or the actual patrol. It does
+// not grant the remote trader, champion challenge or tribute interactions.
+F.guideIntel <- function(h,g)
+{
+    local z=this.frontierState();
+    if (h==null || g==null || !("Scout" in z)) return false;
+    foreach (id in [h.ID,g.ID])
+    {
+        local key="s"+id, ref="p"+id;
+        if (!(key in z.Scout) || z.Scout[key]<=this.D.Day) continue;
+        if (ref in this.D.Court.Intel)
+        {
+            local info=this.D.Court.Intel[ref];
+            if (info.Until<=this.D.Day || !this.validTrick(info)) continue;
+            if ("ScoutedGroup" in info && info.ScoutedGroup!=g.UID) continue;
+        }
+        return true;
+    }
+    return false;
+};
+F.guidePatrol <- function(h,g)
+{
+    if (!this.signed() || !this.on("OrcHub") || !this.freshHome(h) || !this.isTribe(h.Kind)
+        || h.Siege || this.site(h).isInCombat() || this.D.Encounter!=null || this.Active!=null
+        || ::World.State.getPlayer().isInCombat() || g==null || !(g.UID in this.D.Parties)
+        || this.D.Parties[g.UID]!=g || g.Source!=h.UID || g.Owner!=h.Owner || g.Epoch!=h.Epoch
+        || g.Kind!="patrol" || g.Mission!="patrol" || g.State!="outbound" || g.Recall || g.CrisisEpoch!=0
+        || "Guide" in g || this.locked(g.UID) || !this.guideIntel(h,g)) return null;
+    local p=this.liveGroup(g.UID);
+    return p!=null && !p.isInCombat() && p.getFaction()==h.Owner ? p : null;
+};
+F.guideBlock <- function(h,g,target)
+{
+    local party=this.guidePatrol(h,g);
+    if (party==null) return "情报已过期，或巡军已改变任务。";
+    if (!this.freshHome(target) || h.UID==target.UID || !this.isTribe(target.Kind)
+        || target.Siege || this.site(target).isInCombat()) return "目标巨垒不可用。";
+    local id="guide."+h.UID+"."+target.UID;
+    if (id in this.D.Front.Records && this.D.Front.Records[id]>this.D.Day)
+        return "第 "+this.D.Front.Records[id]+" 天后可再次挑拨。";
+    local d=this.wildDistance(party.getTile(),this.site(target).getTile());
+    return d==null || d<14 || d>32 ? "巡军到目标须有 14–32 格的可达路线。" : "";
+};
 F.dispatchTribalGuide <- function(h,g,target)
 {
-    if (!S.isActive() || !this.signed() || !this.tribalAudience(h) || g.Source!=h.UID || g.Kind!="patrol" || g.Mission!="patrol"
-        || g.Recall || g.CrisisEpoch!=0 || !this.freshHome(target) || !this.guideIntel(h,g)) return false;
+    if (this.guideBlock(h,g,target)!="") return false;
     local party=this.liveGroup(g.UID), s=this.site(target);
-    if (party==null || party.isInCombat() || s==null || s.isInCombat() || g.State!="outbound") return false;
-    local d=this.wildDistance(party.getTile(),s.getTile());
-    if (d==null || d<14 || d>32 || h==target || !this.isTribe(target.Kind)) return false;
-    local id="guide."+h.UID+"."+target.UID;
-    if (id in this.D.Front.Records && this.D.Front.Records[id]>this.D.Day) return false;
     if (!this.route(party,s.getTile(),g,true)) return false;
     this.tribalWar(15,"假旗栽赃",h.Kind,target.Kind);
-    g.Guide <- {Target=target.UID,Epoch=target.Epoch,Until=this.D.Day+15};
-    g.Target=s.getID();g.Destination=g.Target;g.Mission="guide";
-    this.D.Front.Records[id] <- g.Guide.Until;
+    g.Guide <- {Target=target.UID,Epoch=target.Epoch,Until=this.D.Day+15,Pact=this.D.Court.Epoch};
+    g.Target=s.getID();g.Destination=g.Target;g.Mission="guide";g.Chase=null;
+    g.LastMove=this.D.Day;g.LastTile=this.worldTileKey(party.getTile());
+    g.Ends=::Math.max(g.Ends,g.Guide.Until);
+    this.D.Front.Records["guide."+h.UID+"."+target.UID] <- g.Guide.Until;
     return true;
 };
 F.guideTick <- function(h,g,p,dest,near)
 {
     local r=g.Guide, enemy=this.getHub(r.Target);
-    if (!this.signed() || !this.freshHome(enemy) || this.allied(h,enemy) || enemy.Epoch!=r.Epoch ||
-        this.D.Day>=r.Until || this.wildDistance(p.getTile(),dest.getTile())==null)
+    if (!this.signed() || !this.on("OrcHub") || "Pact" in r && r.Pact!=this.D.Court.Epoch || g.Recall
+        || !this.freshHome(enemy) || this.allied(h,enemy) || enemy.Epoch!=r.Epoch || dest==null || dest.getID()!=enemy.ID
+        || this.D.Day>=r.Until || this.wildDistance(p.getTile(),dest.getTile())==null)
     {delete g.Guide;this.goHome(g,p);return;}
     if (near && !p.isInCombat() && !dest.isInCombat()) {delete g.Guide;this.assaultTarget(h,g,p,enemy);}
-};
-
-F.guideIntel <- function(h,g)
-{
-    local z=this.frontierState();
-    if (!("Scout" in z)) return false;
-    foreach (id in [h.ID,g.ID])
-    {
-        local key="s"+id;
-        if (key in z.Scout && z.Scout[key]>=this.D.Day) return true;
-    }
-    return false;
 };
 F.dropProof <- function(victim,killer)
 {
@@ -273,7 +301,8 @@ S.Mod.hook("scripts/states/tactical_state",function(q)
 F.startRescue <- function(k,rivals)
 {
     local h=this.getHub(k), H=::HumanSlaveCapture;
-    if (!this.tribalAudience(h,5) || H.frontCandidates("rescue")==null) return false;
+    local data=H.frontCandidates("rescue");
+    if (data==null || data.Tribe!=k || !this.tribalAudience(h,H.rescueRadius())) return false;
     local victim=k=="orc_mirefang"?this.getHub("orc_bloodfang"):h;
     if (!this.freshHome(victim)) victim=this.getHub("orc_skullsplitter");
     if (!this.freshHome(victim)) return false;
@@ -293,7 +322,8 @@ F.startRescue <- function(k,rivals)
 F.rescueValid <- function(b)
 {
     local r=b.CaptiveConvoy, camp=this.getHub(r.Host);
-    if (!this.freshHome(camp) || this.travelDist(this.site(camp))>5 || camp.Siege || ::HumanSlaveCapture.countCaptives()<2) return false;
+    if (!this.on("OrcHub") || !this.freshHome(camp) || this.travelDist(this.site(camp))>::HumanSlaveCapture.rescueRadius()
+        || camp.Siege || this.site(camp).isInCombat() || !::HumanSlaveCapture.rescueReady()) return false;
     foreach (record in b.Holds)
     {
         local h=this.getHub(record.Home);

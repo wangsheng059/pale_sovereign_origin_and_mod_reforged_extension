@@ -311,10 +311,19 @@ F.prepareAction <- function( v, choice )
             ok=this.takeCompany(b,this.liveGroup(v.Party),enemy) && this.addSide(b,holy,enemy,[["hunter",2],["oath",1]]);
             break;
         case "E10":
+        {
+            if (choice!=0 || !this.samePurge(v)) return false;
             b.Night=true;
-            ok=this.takeCompany(b,this.liveGroup(v.Party),enemy) &&
-                this.addSide(b,court,allied,[["bat_rider",2,"cave_bat"],["hunter",1,"sky_hunter_bat"]],true);
+            ok=this.takeCompany(b,this.liveGroup(v.Party),enemy);
+            if (!ok) return false;
+            // A bankrupt or grounded court can still ask the player for help.
+            // Never mint unpriced reinforcements or require the bat facility.
+            local wing=a.Index==0 && S.Flight.isEnabled() && M.Enemies.isEnemyMountsEnabled();
+            if (!wing || !this.addSide(b,court,allied,[["bat_rider",2,"cave_bat"],["hunter",1,"sky_hunter_bat"]],true))
+                this.addSide(b,court,allied,[["skirmisher",2],["ambusher",1]],true);
+            this.D.Locks[v.Party] <- v.UID;
             break;
+        }
         case "E11":
             b.Percent=75; b.Armor=70;
             ok=this.addSide(b,h,enemy,[["foot",3],["scout",1,"pegasus"]]) &&
@@ -385,6 +394,7 @@ F.expeditionValid <- function( b )
     if (!(b.Link in this.D.Events)) return false;
     local v=this.D.Events[b.Link];
     if (b.Key=="FrontWell" || b.Key=="TwinSiege") return this.validWellBattle(b,v);
+    if (b.Key=="E10") return this.samePurge(v) && b.Target==v.Target && b.Child==v.Child;
     if (b.Key=="Raid") return this.stillOwned(v,"Home") && this.sameFacility(v);
     if ("SideAction" in b) return this.sideValid(b,v);
     if (b.Job!="" && (!(b.Job in this.D.Contracts) || this.D.Contracts[b.Job].State!="active")) return false;

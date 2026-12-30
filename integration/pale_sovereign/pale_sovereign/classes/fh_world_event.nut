@@ -11,6 +11,8 @@ this.fh_world_event <- ::inherit("scripts/events/event", {
             {
                 local f=::PaleSovereign.FH, k=e.m.FH_Key, link=e.m.FH_Link, spec=f.Stories[k];
                 local body=spec.Body;
+                if (k=="E10" && link!=null)
+                    body=f.purgeName(link)+"告急！"+link.TargetName+"正在赶往分巢。\n\n"+body;
                 if (k=="E5")
                 {
                     local home=link==null?null:f.getHub(link.Home);

@@ -140,9 +140,53 @@ F.shipInMotion <- function( v, both=false )
     local sh=this.D.Shipments[v.Cargo];
     return sh.PartyUID==v.Party && (sh.State=="outbound" || both && sh.State=="returning");
 };
+// Bind the hall action to the live expedition, not the order that may
+// precede it by several days. The ordinary army and shipment loops own travel.
+F.PurgeSelection <- null;
+F.purgeLink <- function(g,lock="")
+{
+    if (!this.on("CrisisLink") || !this.signed() || !this.holyAlive() || g==null
+        || g.Source!="holy" || g.Kind!="purge" || g.State=="returning" || g.Recall
+        || g.UID in this.D.Court.Paid || "PurgeFought" in g || this.locked(g.UID,lock)) return null;
+    local h=this.getHub("court"), holy=this.getHub("holy");
+    if (!this.freshHome(h) || h.Route!="pact" || g.Owner!=holy.Owner || g.Epoch!=holy.Epoch) return null;
+    local a=this.findChild(h,g.Facility);
+    if (a==null && g.Facility=="")
+        foreach (slot in h.Children) if (slot.ID==g.Target) {a=slot;break;}
+    if (a==null || !a.Active || a.ID!=g.Target || a.ID!=g.Destination || this.entity(a.ID)==null) return null;
+    local p=this.liveGroup(g.UID);
+    if (p==null || p.getFaction()!=holy.Owner || p.getID()!=g.ID || p.isInCombat() || p.getTroops().len()==0) return null;
+    local v=this.link("E10",h,a,p,g);
+    v.PactEpoch <- this.D.Court.Epoch;
+    return v;
+};
+F.samePurge <- function(v)
+{
+    if (v==null || !(v.Party in this.D.Parties) || !this.stillOwned(v,"Home") || !this.sameFacility(v)
+        || !this.sameEnemy(v) || "PactEpoch" in v && v.PactEpoch!=this.D.Court.Epoch) return false;
+    local live=this.purgeLink(this.D.Parties[v.Party],v.UID);
+    return live!=null && live.Child==v.Child && live.Target==v.Target && live.FacilityID==v.FacilityID;
+};
+F.purgeName <- function(v)
+{
+    local a=this.findChild(this.getHub("court"),v.Child);
+    return a==null?"王庭分巢":this.Facilities.court[a.Index].Name;
+};
+F.openPurge <- function(v)
+{
+    if (this.PurgeSelection!=null || this.D.Encounter!=null || this.Active!=null || !this.samePurge(v)) return false;
+    this.PurgeSelection=v;
+    local ok=false;
+    try {ok=this.triggerEvent("E10");}
+    catch(e) {this.PurgeSelection=null;throw e;}
+    this.PurgeSelection=null;
+    return ok;
+};
 F.requestRelief <- function( h, a, group )
 {
-    if (h.Kind!="court" || !this.signed() || group==null) return;
+    if (h==null || h.Kind!="court" || !this.signed() || group==null || a==null || !a.Active
+        || !(group.UID in this.D.Parties) || this.D.Parties[group.UID]!=group
+        || group.Target!=a.ID || group.Facility!=a.UID || this.liveGroup(group.UID)==null) return;
     if (!this.requestProtection(a,group.UID,group.ID)) return;
     this.report("distress",h,this.entity(a.ID),this.D.Court.Duty.Deadline,group.ID,"relief",group.UID);
 };
@@ -160,7 +204,7 @@ F.worldStory <- function( k )
 {
     if (!this.on("CrisisLink") || this.Loading || this.IsPreSim || this.Creating || this.D.Encounter!=null || !(k in this.Stories)) return null;
     if (!S.isActive() && ["E1","E3","E4","E6","E9","E10","E12"].find(k)!=null) return null;
-    if (!S.Flight.isEnabled() && ["E4","E5","E8","E10","E11"].find(k)!=null) return null;
+    if (!S.Flight.isEnabled() && ["E4","E5","E8","E11"].find(k)!=null) return null;
     local player=::World.State.getPlayer();
     if (player==null || ::MSU.isNull(player)) return null;
     local tile=player.getTile(), day=this.D.Day, night=!::World.getTime().IsDaytime;
@@ -237,16 +281,12 @@ F.worldStory <- function( k )
     }
     if (k=="E10")
     {
-        if (!this.holyAlive() || !this.signed() || !S.Mounts.Enemies.isEnemyMountsEnabled()) return null;
-        local a=this.child(court,0);
-        if (a==null) return null;
+        if (this.PurgeSelection!=null) return this.samePurge(this.PurgeSelection)?this.PurgeSelection:null;
         foreach (g in this.D.Parties)
-            if (g.Source=="holy" && g.Kind=="purge" && g.Target==a.ID && g.State!="returning" && !g.Recall &&
-                !(g.UID in this.D.Court.Paid) && !this.locked(g.UID))
-            {
-                local p=this.liveGroup(g.UID);
-                if (p!=null) return this.link(k,court,a,p,g);
-            }
+        {
+            local link=this.purgeLink(g);
+            if (link!=null) return link;
+        }
         return null;
     }
     if (k=="E11")
@@ -273,9 +313,9 @@ F.worldStory <- function( k )
 };
 F.storyScore <- function( k )
 {
-    if (!this.on("CrisisLink") || !this.D.Stages[1] || this.worldStory(k)==null) return 0;
+    if (k=="E10" || !this.on("CrisisLink") || !this.D.Stages[1] || this.worldStory(k)==null) return 0;
     if (k=="E3" && "Discipline" in this.D.Court) return 1;
-    return k=="E10" || k=="E4"?100:k=="E1"?34:k=="E3"?8:20;
+    return k=="E4"?100:k=="E1"?95:k=="E6"?70:k=="E3"?8:20;
 };
 F.storyGone <- function( k )
 {
@@ -297,6 +337,7 @@ F.beginStory <- function( k )
 };
 F.storyLabel <- function( v, choice, label )
 {
+    if (v.Key=="E10") return choice==0 ? "驰援"+this.purgeName(v)+"，拦截焚巢队" : "放弃"+this.purgeName(v)+"，趁机截取圣廷补给";
     if (v.Key=="C10" && choice==0) return label+"（履约酬劳 +15%）";
     if (v.Job!="" && v.Job in this.D.Contracts)
     {
@@ -322,7 +363,7 @@ F.isCurrentStory <- function( v )
         return bro!=null && S.isGoblinBrother(bro);
     }
     if (!this.stillOwned(v,"Home")) return false;
-    if (!S.Flight.isEnabled() && ["E4","E5","E8","E10","E11"].find(k)!=null) return false;
+    if (!S.Flight.isEnabled() && ["E4","E5","E8","E11"].find(k)!=null) return false;
     if (["E4","E6","E11","E12"].find(k)!=null && this.D.Crises.Epoch!=v.Epoch) return false;
     if (k=="E1") return this.inviteReady(false);
     if (k=="E2") return this.courtAlive() && this.forest(::World.State.getPlayer().getTile());
@@ -332,7 +373,7 @@ F.isCurrentStory <- function( v )
     if (k=="E7") return this.holyAlive() && !this.inRift(h.Owner) && this.shipInMotion(v) && !this.locked(v.Cargo,v.UID);
     if (k=="E8") return this.sameFacility(v) && this.tolerates(h);
     if (k=="E9") return this.tolerates(h);
-    if (k=="E10") return this.signed() && this.holyAlive() && (!this.sameFacility(v) || this.sameEnemy(v));
+    if (k=="E10") return this.samePurge(v);
     if (k=="E11") return this.isCrisis("holy") && this.stillOwned(v,"Rival");
     if (k=="E12") return this.isCrisis("undead") && this.holyAlive() && ::World.FactionManager.getFaction(v.OtherFaction)!=null;
     return false;

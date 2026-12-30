@@ -51,8 +51,15 @@ F.inviteReady <- function( wild=true )
     if (!this.on("GoblinPaleDiplomacy") || !S.isActive()) return false;
     local h=this.getHub("court"), c=this.D.Court;
     if (h==null || h.Frozen || h.Destroyed || h.Route!="hostile" || c.Signed || c.Invited || this.D.Day<c.RefuseUntil || this.D.Day<c.AlertUntil) return false;
-    if (wild && (::World.getTime().IsDaytime || ::World.Assets.isCamping() || ::World.State.isPaused())) return false;
+    if (wild && ::World.getTime().IsDaytime) return false;
     return ::World.Assets.getBusinessReputation()>=c.Renown || S.castles().len()>0;
+};
+F.canRequestAudience <- function()
+{
+    if (!this.inviteReady(false) || this.D.Encounter!=null || this.Active!=null) return false;
+    local court=this.getHub("court"), loc=this.site(court);
+    return loc!=null && loc.isDiscovered() && !court.Siege && !loc.isInCombat() && this.travelDist(loc)<=1
+        && !::World.State.getPlayer().isInCombat();
 };
 F.invitation <- function( accept )
 {
@@ -124,6 +131,7 @@ F.breakPact <- function( breach=true )
     c.Ambush=null;
     c.Exposed=false;
     c.Intel.clear();
+    if ("Front" in this.D && this.D.Front!=null && "Scout" in this.D.Front) this.D.Front.Scout.clear();
     c.Duty=null;
     c.Suspension=0;
     c.AlertUntil=breach?this.D.Day+10:0;
@@ -356,7 +364,7 @@ S.Mod.hook("scripts/entity/world/locations/legendary/unique_goblin_city_location
     q.onEnter = @(__original) function()
     {
         local h=F.of(this);
-        if (!F.PassCourt && h!=null && h.Route=="hostile" && F.on("GoblinPaleDiplomacy") && (F.D.Court.Invited || !F.on("CrisisLink") && F.inviteReady(false)))
+        if (!F.PassCourt && h!=null && h.Route=="hostile" && F.on("GoblinPaleDiplomacy") && (F.D.Court.Invited || F.canRequestAudience()))
         {
             F.openPanel(this,"audience");
             return false;

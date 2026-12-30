@@ -89,12 +89,37 @@ F.uiPit <- function(m,h,p)
 };
 F.uiTribeGuide <- function(m,h,g,other)
 {
-    local party=this.liveGroup(g.UID);
-    if (party==null || !this.guideIntel(h,g)) return;
-    local r=this.uiLine(m,"guide."+g.UID,"驱虎吞狼",g.Name+" → "+other.Name,
-        "依据真实补给情报，诱导巡军袭击十四至三十二格路程内的宿敌，部落血战持续十五天。","supply");
+    local reason=this.guideBlock(h,g,other), epoch=other.Epoch, pact=this.D.Court.Epoch;
+    local r=this.uiLine(m,"guide."+g.UID+"."+other.UID,"驱虎吞狼",g.Name+" → "+other.Name,
+        "已取得王庭侦察情报。可在此远程改道，无须靠近巨垒。巡军到目标须有 14–32 格的可达路线，部落血战持续 15 天。","supply");
     r.art="ui/events/pale/fh_guide.jpg";
-    this.uiButton(r,"改道",@() F.dispatchTribalGuide(h,g,other),"接敌前若密约失效或目标消失，将解除诱导。","",h);
+    this.uiButton(r,"改道",@() other.Epoch==epoch && F.D.Court.Epoch==pact && F.dispatchTribalGuide(h,g,other),
+        "诱导"+g.Name+"袭击"+other.Name+"？接敌前若密约失效或目标消失，将解除诱导。",reason,h);
+};
+F.uiGuideOffers <- function(m,h,row)
+{
+    if (!this.signed() || !this.on("OrcHub")) return;
+    row.body+="\n驱虎吞狼　侦察这座巨垒或它的巡军后，可直接在军情中改道。";
+    local count=0, scout=false;
+    foreach (g in this.D.Parties)
+    {
+        if (g.Source!=h.UID || g.Kind!="patrol" || !this.guideIntel(h,g)) continue;
+        scout=true;
+        if (this.guidePatrol(h,g)==null) continue;
+        foreach (key in this.Tribes)
+        {
+            local other=this.getHub(key);
+            if (other==h || !this.freshHome(other)) continue;
+            this.uiTribeGuide(m,h,g,other);
+            ++count;
+        }
+    }
+    if (count==0)
+    {
+        local z=this.frontierState(), id="s"+h.ID;
+        if (scout || "Scout" in z && id in z.Scout && z.Scout[id]>this.D.Day)
+            row.body+="\n情报有效，暂无可调动的在途巡军或有效目标。";
+    }
 };
 F.tribalPanel <- function(m,key)
 {
@@ -114,6 +139,7 @@ F.tribalPanel <- function(m,key)
         if (key=="") this.uiLink(row,"部落往来","tribal",h.UID,h);
         if (this.site(h)!=null && this.uiKnown(h)) this.uiLocate(row,this.site(h).getTile());
         if ("Pit" in z && z.Pit!=null) this.uiPit(m,h,z.Pit);
+        this.uiGuideOffers(m,h,row);
         if (key=="" || !available) continue;
         if (a.Choice=="pending" || a.Choice=="tribute")
         {
@@ -125,9 +151,6 @@ F.tribalPanel <- function(m,key)
         foreach (it in this.tribalItems(h)) this.uiTribeOffer(m,h,it);
         if (!S.isActive()) continue;
         foreach (it in this.tribalCoffins(k)) this.uiReturnWarlord(m,h,it);
-        local target=this.neighborTribe(h,true);
-        if (target!=null && this.signed()) foreach (g in this.D.Parties)
-            if (g.Source==h.UID && g.Kind=="patrol" && g.State=="outbound") this.uiTribeGuide(m,h,g,target);
     }
 };
 B.tribal <- function(m,w) { F.tribalPanel(m,w.Object); };

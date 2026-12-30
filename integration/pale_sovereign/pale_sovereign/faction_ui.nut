@@ -103,7 +103,7 @@ F.uiTabs <- function()
     local out=[];
     foreach (tab in this.WindowTabs)
     {
-        if (tab[0]=="order" && !this.signed() && !(this.on("GoblinPaleDiplomacy") && "Invited" in this.D.Court && this.D.Court.Invited)
+        if (tab[0]=="order" && !this.signed() && !this.canRequestAudience() && !(this.on("GoblinPaleDiplomacy") && "Invited" in this.D.Court && this.D.Court.Invited)
             && (this.getHub("court")==null || this.getHub("court").Route!="necropolis")) continue;
         if (tab[0]=="front" && !this.on("BarbarianHub") && !this.on("OrcHub") && !this.on("UndeadHub")) continue;
         if (tab[0]=="games" && !this.on("NobleCitadels") && !this.on("SouthernCities")) continue;

@@ -173,6 +173,17 @@ F.threshold <- function( value, steps )
     foreach (x in steps) if (value<x) return "下一门槛 "+x;
     return "最高档";
 };
+F.uiPurge <- function(m,h,v)
+{
+    local nest=this.purgeName(v), day=this.D.Day, c=this.D.Court;
+    local due=c.Duty!=null && c.Duty.UID==v.Party?c.Duty.Deadline:0;
+    local row=this.uiLine(m,"purge."+v.Party,"圣廷焚巢 · "+nest,v.TargetName+"正在进军",
+        "收到"+nest+"的急报。现在可以驰援分巢，或利用圣廷分兵截取补给。敌军返程、被召回或分巢失守后机会消失。"+
+        (due>0?"\n保护义务截止至第 "+due+" 天。":""),"distress",0,due>0?due:day,"地精王庭");
+    row.highlight=true;
+    row.art=this.uiArt("distress");
+    this.uiButton(row,"截击焚巢队",@() F.openPurge(v),"","",h,true,v.Party+"."+v.Child+"."+v.Damage);
+};
 B.order <- function( m,w )
 {
     local h=F.getHub("court"),c=F.D.Court;
@@ -187,11 +198,11 @@ B.order <- function( m,w )
     }
     if (!F.signed())
     {
-        if (!c.Invited && (!near || F.on("CrisisLink") || !F.inviteReady(false))) return;
+        if (!c.Invited && !F.canRequestAudience()) return;
         local row=F.uiLine(m,"audience","暗夜密约",c.Invited?"使者正在等候投名状":"请求觐见地精国王",
             "击杀兽人飞龙骑手或圣廷高级将领，在王庭交出投名状。签约后永久放弃首次攻克王庭的保底巨蛛，取得三枚共享传奇魂玉，承担分巢保护义务。"+
             (c.Proof!=""?"\n已取得　"+c.Proof:""),"signet");
-        if (!c.Invited) F.uiButton(row,"接受邀请",@() F.atCourt() && F.invitation(true),"接受使者邀请，先取得投名状。",reason,h);
+        if (!c.Invited) F.uiButton(row,"请求觐见",@() F.canRequestAudience() && F.invitation(true),"接下王庭的邀请。取得投名状后才能签署密约。",reason,h);
         else F.uiButton(row,"签署密约",@() F.atCourt() && F.signPact(),"签约后永久放弃保底巨蛛。初次签约信用度 40、威慑度 30，需承担分巢保护义务。",!near?reason:c.Proof==""?"尚未取得投名状。":"",h);
         if (F.uiKnown(h)) F.uiLocate(row,home.getTile(),h.Name,false);
         if (near) F.uiButton(row,"强攻王庭",@() F.assaultCourt(h),"进入真实攻城战。焚毁或改造将永久关闭王庭活体服务。","",h,true);
@@ -207,6 +218,12 @@ B.order <- function( m,w )
     F.uiLocate(r,home.getTile(),h.Name,false);
     F.uiLink(r,"王庭密令","jobs",h.UID,h,!near?reason:!F.canCourt("order")?"需信用度 40 或威慑度 70。":"");
     F.uiButton(r,"撕毁密约",@() F.atCourt() && F.breakPact(),"中止贡赋、随军、顾问、兽棚、拍卖与暗算，王庭戒备 10 天。已取得的弟兄与物资保留，保底巨蛛不会恢复。",reason,h);
+    if (F.on("CrisisLink")) foreach (g in F.D.Parties)
+    {
+        if (g.Kind!="purge") continue;
+        local v=F.purgeLink(g);
+        if (v!=null) F.uiPurge(m,h,v);
+    }
     local tax=F.uiLine(m,"tribute","贡赋与保护","下次可领　"+F.uiWhen(c.NextTribute),"每 15 天三选一。军事贡赋协防 7 天，占用 1 个随军名额。","military");
     tax.icon="tribute_clock";
     tax.clocks <- F.tributeClocks(c,true);
@@ -235,7 +252,7 @@ B.order <- function( m,w )
     local coup=F.uiLine(m,"houses","掌权派系",status,"蛛王派掌控巨蛛繁育、黑曜壳甲和毒尸弹。夜蝠派提供翼膜、共享目击和防空协防。狼骑派掌控地精潮突击队和大队狼骑。派系服务需要信用度 80。","party_"+c.Faction);
     F.uiLink(coup,"派系与援军","houseService",h.UID,h,!F.canCourt("aid")?"需要信用度 70。":reason);
     F.uiLink(coup,"政变密令","jobs",h.UID,h,reason);
-    local action=F.uiLine(m,"tricks","斗笼与暗算","地下夜战与斥候战前服务","侦察 300 克朗，单项暗算 1,200 克朗，联合暗算 2,000 克朗。斥候会保留目标身份和执行结果，同一目标不能重复获利。","sabotage");
+    local action=F.uiLine(m,"tricks","斗笼与暗算","地下夜战与斥候战前服务","侦察 300 克朗，单项暗算 1,200 克朗，联合暗算 2,000 克朗。侦察兽人巨垒或其巡军，成功后可解锁兽人《驱虎吞狼》。情报有效 3 天。\n《暗夜牙行》在夜间来访，需开启俘虏事件并押有至少两名有效俘虏。","sabotage");
     F.uiLink(action,"选择目标","marks",h.UID,h,F.canCourt("market")?"":"黑市尚未开放。");
     if (c.Ambush!=null && !c.Ambush.Used) action.body+="\n已委托　"+c.Ambush.Name+"，有效至第 "+c.Ambush.Until+" 天。";
     F.uiEventGame(m,h,"cage");

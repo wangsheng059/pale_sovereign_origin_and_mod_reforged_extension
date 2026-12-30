@@ -186,17 +186,19 @@ F.storyChoice <- function( v, option )
             else h.Refused <- d+20;
             break;
         case "E10":
-            if (a!=null && a.Active)
-            {
-                this.damageManagedFacility(a.UID,"raid");
-                local n=::Math.min(60,this.available(h,"BatBrood",true));
-                if (n>0) this.debit(h,v.UID+".loss",{BatBrood=n},true,"Lost");
-            }
-            if (c.Duty!=null && c.Duty.UID==v.Party) this.resolveDuty(v.Party,"neglect");
+        {
+            if (option!=1 || !this.samePurge(v) || !this.damageManagedFacility(a.UID,"raid")) return this.storyGone(k);
+            local pool=this.Facilities.court[a.Index].Beast, n=::Math.min(60,this.available(h,pool,true));
+            if (n>0) {local cost={}; cost[pool] <- n; this.debit(h,v.UID+".loss",cost,true,"Lost");}
+            // This raid was resolved here. Do not let the same expedition
+            // automatically burn a second nest upon reaching the ruined site.
+            if (v.Party in this.D.Parties) this.D.Parties[v.Party].Recall=true;
+            if (!this.resolveDuty(v.Party,"neglect")) this.opinion(v.Party,"neglect");
             this.deferHunt(4);
             S.changeReserve(12);
-            r="车队里收回 12 点防腐尸骸。圣廷下一次追猎推迟四天。";
+            r=this.purgeName(v)+"失守。你从补给车中收回 12 点防腐尸骸，圣廷下一次追猎推迟四天。";
             break;
+        }
         case "E11":
         {
             local rival=this.getHub(v.Rival);
@@ -229,6 +231,8 @@ F.storyChoice <- function( v, option )
 F.finishStoryFight <- function( v, b, won )
 {
     local h=this.getHub(v.Home), c=this.D.Court;
+    if (v.Key=="E10" && b.Started && v.Party in this.D.Parties)
+        this.D.Parties[v.Party].PurgeFought <- true;
     if (!won || !this.stillOwned(v,"Home"))
     {
         this.notice("战斗未达成目标，未发放战利品。",b.UID);
@@ -271,12 +275,13 @@ F.finishStoryFight <- function( v, b, won )
             }
             break;
         case "E10":
-            if (!this.signed() || !this.sameFacility(v)) break;
-            if (!this.resolveDuty(v.Party,"purge_rescue")) this.opinion(v.Party,"purge_rescue");
+            if (!this.signed() || !this.sameFacility(v) || b.Choice!=0 || !b.Started || v.Party in c.Paid
+                || "PactEpoch" in v && v.PactEpoch!=c.Epoch) break;
+            if (!this.resolveDuty(v.Party,"purge_rescue") && !this.opinion(v.Party,"purge_rescue")) break;
             this.postItem(v,"holy","weapons/pale_crusader_sword");
             this.mountPrize(v.UID+".horse","sanctum_pegasus");
             if (v.Party in this.D.Parties) this.D.Parties[v.Party].Recall=true;
-            this.notice("暗洞蝠巢得以保全。地精信用度提高 18 点。",b.UID);
+            this.notice(this.purgeName(v)+"得以保全。地精信用度提高 18 点。",b.UID);
             break;
         case "E11":
             if (!this.stillOwned(v,"Rival")) break;
