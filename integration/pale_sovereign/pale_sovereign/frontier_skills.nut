@@ -407,6 +407,67 @@ F.frontierAI <- function(a,foes)
     return best;
 };
 
+// The chanter inherits a young orc's melee agent. Move just far enough for
+// the curse, or fall behind the front line when both spells have been spent.
+F.chanterStep <- function(behavior,a,enemies,failed)
+{
+    local ai=M.AI;
+    if (ai.isPlayerAlliedFaction(a) || a.isEngagedInMelee() || a.getCurrentProperties().IsRooted
+        || a.getActionPoints()<2 || enemies.len()==0) return null;
+    local here=a.getTile(), skills=a.getSkills(), spell=skills.getSkillByID("actives.orc_scar_bone_shard");
+    if (spell==null || spell.isGarbage()) return null;
+    local canCast=spell.isUsable() && spell.isAffordable(), reserve=canCast?spell.getActionPointCost()+a.getCurrentProperties().AdditionalActionPointCost:0;
+    local ap=a.getActionPoints()-reserve, fatigue=a.getFatigueMax()-a.getFatigue()-(canCast?spell.getFatigueCost():0);
+    if (ap<2 || fatigue<0) return null;
+    local guards=ai.collectAllies(a), sight=[];
+    foreach (e in enemies)
+    {
+        if (!ai.isEntityValid(e) || !e.isAttackable() || !ai.isTileVisibleForAI(a,e.getTile())
+            || e.isAlliedWith(a) || e.getMoraleState()==::Const.MoraleState.Fleeing) continue;
+        if (canCast && spell.isUsableOn(e.getTile())) return null;
+        sight.push(e);
+    }
+    if (!sight.len()) return null;
+    local value=function(tile)
+    {
+        local cover=0, worst=0, nearest=99, best=0;
+        foreach (e in sight)
+        {
+            local d=tile.getDistanceTo(e.getTile());
+            nearest=::Math.min(nearest,d);
+            if (!S.Flight.isAirborne(e) && !e.getCurrentProperties().IsStunned && d<=3)
+                worst+=(4-d)*(e.isTurnDone()?9:17);
+            if (canCast && d>=spell.getMinRange() && d<=spell.getMaxRange() && spell.onVerifyTarget(tile,e.getTile()))
+                best=::Math.max(best,85+(e.getHitpoints()<=22?36:0)+(ai.isHighValueBackliner(e)?15:0));
+        }
+        foreach (ally in guards)
+        {
+            if (S.Flight.isAirborne(ally) || ally.getMoraleState()==::Const.MoraleState.Fleeing || ally.isArmedWithRangedWeapon()
+                || ally.getTile().getDistanceTo(tile)>2) continue;
+            foreach (e in sight) if (ally.getTile().getDistanceTo(e.getTile())<tile.getDistanceTo(e.getTile()))
+            {
+                ++cover;
+                break;
+            }
+            if (cover>=2) break;
+        }
+        return best+cover*14-worst-::Math.max(0,nearest-4)*20+tile.Level*4;
+    };
+    local start=value(here), best=null, gain=6;
+    foreach (step in ai.collectReachable(behavior,a,2,here,ap,fatigue))
+    {
+        local pos=step.Tile, key="move_only:fh_chanter:"+pos.ID;
+        if (failed!=null && key in failed || !ai.isTileVisibleForAI(a,pos) || ai.hasNegativeTile(behavior,pos,a)
+            || pos.hasZoneOfControlOtherThan(a.getAlliedFactions())) continue;
+        local score=value(pos)-start-step.AP*3;
+        if (score<=gain) continue;
+        gain=score;
+        best={Mode="move_only",Key=key,Skill=null,SkillID="move_fh_chanter",Target=null,TargetID=-1,
+              TargetTile=pos,StepTile=pos,LandingTile=pos,Plan=null,Score=137.0+score,Priority="normal",PaidAP=step.AP};
+    }
+    return best;
+};
+
 // Reach a launch hex without spending the AP or fatigue needed for the actual attack.
 // The shared navigation behavior re-evaluates after arrival, so a moved target is never attacked blindly.
 F.rushStep <- function(behavior,a,enemies,failed)

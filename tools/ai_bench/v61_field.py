@@ -36,6 +36,38 @@ BATTLES = {
              ["orc_feral_boar_reaver:war_boar", "orc_bone_flayer", "orc_feral_boar_reaver:war_boar"]),
 }
 
+TRACE = """
+    mod.hook("scripts/ai/tactical/agent", function(q)
+    {
+        q.sortBehaviors = @(__original) function()
+        {
+            local result=__original();
+            if (!bench.Active) return result;
+            local a=AI.unwrap(this.getActor());
+            if (!AI.isEntityValid(a) || !(a.getID() in bench.Units) || bench.Units[a.getID()]) return result;
+            local t=a.getTile(), field="trace_"+a.ClassName, best=null, points=0;
+            if (!(field in bench.Score)) bench.Score[field] <- "";
+            if (bench.Score[field].len()>1200) return result;
+            foreach(b in this.m.Behaviors) if (b.m.Score>points) {points=b.m.Score;best=b;}
+            local name=best==null?"idle":best.ClassName;
+            if (name=="ai_pale_mounted_charge") name="mount."+best.m.Mode+"."+best.m.SkillID;
+            if (name=="ai_fh_special" && best.m.Plan!=null) name="fh."+("Swap" in best.m.Plan?"swap":best.m.Plan.Skill.getID());
+            local near=99;
+            foreach (r in this.getKnownOpponents())
+            {
+                local e=AI.unwrap(r.Actor);
+                if (AI.isEntityValid(e)) near=::Math.min(near,t.getDistanceTo(e.getTile()));
+            }
+            local ret=::Tactical.Entities.isEnemyRetreating()?"R":"";
+            foreach (key,value in this.m)
+                if (key.find("Retreat")!=null && typeof value=="bool" && value) ret+="A";
+            bench.Score[field]+=ret+::Time.getRound()+"."+t.SquareCoords.X+"."+t.SquareCoords.Y+".d"+near+".a"+
+                a.getActionPoints()+".f"+a.getFatigue()+".m"+a.getMoraleState()+"."+name+":"+points.tointeger()+",";
+            return result;
+        };
+    });
+"""
+
 SETUP = """
     local function fieldUnit(entry, side, x, y)
     {
@@ -50,13 +82,15 @@ SETUP = """
         if (M.isMounted(a)) M.detach(a);
         if (spec.len()>1)
         {
-            local rec=M.newRecord(spec[1],{SkipTraits=true});
-            if (name=="barbarian_khan_boss")
-            {
-                M.putArmor(rec,M.newArmorRecord("mammoth_iron_spiked_barding"));
-                a.getFlags().set("FH_KinActions",true);
-            }
-            M.attach(a,rec);
+            local armor={war_mammoth="mammoth_iron_spiked_barding",ironmane_boar="ironmane_boar_armor",
+                         war_boar="bone_spike_boar_saddle",wyvern_tamed="crude_wyvern_barding"};
+            local boss=a.getFlags().has("FH_Boss"), f=S.FH;
+            if (name=="barbarian_khan_boss") a.getFlags().set("FH_KinActions",true);
+            a.m.PaleApprovedMountID=null;
+            f.approveActor(a,{Mount=spec[1],Armor=spec[1] in armor?armor[spec[1]]:"",SourceHubUID="bench",
+                UnitUID="bench."+a.getID(),Role=name,Champion=false,Boss=boss,Bloodline=boss});
+            if (spec[1] in armor && M.getState(a).Record.Armor!=armor[spec[1]]) throw "Missing campaign barding";
+            if (boss && !M.getState(a).Record.Champ) throw "Missing boss bloodline";
         }
         a.getSkills().onCombatStarted();
         if (spec.len()>1 && F.isFlyingRider(a) && !F.isAirborne(a)) fly(a);
@@ -68,6 +102,7 @@ TEAMS = """
             local us=[], them=[], flip=job.Flip;
             foreach(i,key in job.Form.Peers)
                 us.push(fieldUnit(key,flip?enemy:pet,flip?sx+5+i/3:sx-i/3,sy+1+i%3));
+            local initialKey=lineup(us);
             foreach(i,key in job.Form.Foes)
                 them.push(fieldUnit(key,flip?pet:enemy,flip?sx-i/3:sx+5+i/3,sy+1+i%3));
             foreach(u in us) bench.Units[u.getID()]=true;
@@ -86,12 +121,12 @@ TEAMS = """
 
 
 def common_opponent(cost):
-    # The same equipment rolls and positions are used on both legs, checked via teamKey.
+    # Check the rolled lineup before adding the opposing units, then record the live lineup too.
     units = ["orc_warrior", "humans/barbarian_champion", "orc_berserker", "humans/barbarian_marauder"]
     return units + (["orc_young"] if cost <= 165 else ["unhold_frost"])
 
 
-def source(cases, seeds, side="original", control=None):
+def source(cases, seeds, side="original", control=None, trace=False):
     src = (ROOT / "tools/cavalry_tests/g17_plan_a_undead.nut").read_text(encoding="utf8")
     def splice(left, right, body):
         nonlocal src
@@ -112,7 +147,7 @@ def source(cases, seeds, side="original", control=None):
            + " foreach(form in formations) for(local sd=1;sd<=" + str(seeds) + ";++sd) "
            + "foreach (flip in " + json.dumps({"original": [False], "swapped": [True], "both": [False, True]}[side])
            + ") jobs.push({Form=form,Seed=48000+form.Offset+sd,Flip=flip});\n")
-    splice("    local function brother(", '    F.on("crash"', SETUP)
+    splice("    local function brother(", '    F.on("crash"', (TRACE if trace else "") + SETUP)
     splice("            local us = [", "            // A shaman may take", TEAMS)
     old = "else if (bolted && airborne)"
     src = src.replace(old, """else
@@ -124,6 +159,17 @@ def source(cases, seeds, side="original", control=None):
                     if (id==M.ChargeID) ++s.enemyCharges;
                 }
                 if (!own && bolted && airborne)""")
+    src = freeze_rounds(src)
+    src = src.replace("seed = job.Seed, lateActions",
+                      "initialKey=initialKey,flipped=job.Flip?1:0,enemyUses=0,enemyCharges=0,seed = job.Seed, lateActions")
+    src = src.replace("Controlled Plan A mixed formations", "Fixed-budget AI battles")
+    src = src.replace("Plan A: mounted undead, walking guards and coffin riders versus air and ground formations", "Experimental peer battles")
+    src = src.replace("plan_a_", "field_").replace("g17", "g186").replace("G17", "G186")
+    src = src.replace("stats.decisions > 0 && stats.actions > 0", "stats.enemyUses > 0 && stats.actions > 0")
+    return src
+
+
+def freeze_rounds(src):
     # Freeze the six-round snapshot before the next actor starts. Very short AI turns
     # may otherwise finish between two real-time watchdog polls.
     src = src.replace("if (current <= 6) bench.Played[current] <- true;",
@@ -134,6 +180,9 @@ def source(cases, seeds, side="original", control=None):
                     bench.Active=false;
                     ::Tactical.TurnSequenceBar.m.IsOnAI=false;
                 }""")
+    src = src.replace("            bench.Played = {};", """            stats.retiring <- ::Tactical.Entities.isEnemyRetreating()?1:0;
+            T.beginMirrorLeg();
+            bench.Played = {};""")
     src = src.replace("bench.Score = stats;", """bench.Score = stats;
             bench.Cut <- null;
             bench.Snapshot <- function() { return {Us=status(us),Them=status(them)}; };""")
@@ -143,28 +192,67 @@ def source(cases, seeds, side="original", control=None):
                 }
                 local actor = tsb.getActiveEntity();""")
     src = src.replace("bench.Active = false;\n                tsb.m.IsOnAI", "bench.Active = false;\n                bench.Snapshot=null;\n                tsb.m.IsOnAI")
-    src = src.replace("seed = job.Seed, lateActions",
-                      "flipped=job.Flip?1:0,enemyUses=0,enemyCharges=0,seed = job.Seed, lateActions")
     src = src.replace("hp = 0, alive = 0", "armor = 0, hp = 0, alive = 0")
     src = src.replace("st.hp += u.getHitpoints();", "st.hp += u.getHitpoints(); st.armor+=u.getArmor(0)+u.getArmor(1);")
     src = src.replace("stats.foes <- e.alive;", """stats.foes <- e.alive;
                 stats.armor <- p.armor; stats.armorMax <- st.armor;
                 stats.foeArmor <- e.armor; stats.foeArmorMax <- opp.armor;""")
-    src = src.replace("Controlled Plan A mixed formations", "Fixed-budget AI battles")
-    src = src.replace("Plan A: mounted undead, walking guards and coffin riders versus air and ground formations", "Experimental peer battles")
-    src = src.replace("plan_a_", "field_").replace("g17", "g186").replace("G17", "G186")
-    src = src.replace("stats.decisions > 0 && stats.actions > 0", "stats.enemyUses > 0 && stats.actions > 0")
     return src
+
+
+PLAYER = ("hunter", "lances", "flame", "tundra", "crimson")
+EXTRA = """
+        { ID = "tundra", Mount = "undead_gryphon", PetMount = "bone_warhorse", Rides = 2,
+          Foes = ["barbarian_tundra_mammoth", "barbarian_firstborn", "humans/barbarian_wolf_marauder:tamed_direwolf",
+                  "barbarian_frost_eagle_rider:frost_eagle_mount", "wildman_skald"] },
+        { ID = "crimson", Mount = "bone_dragon", PetMount = "bone_warhorse", Rides = 1,
+          Foes = ["orc_feral_boar_reaver:war_boar", "orc_ironscar_ravager", "orc_bone_flayer",
+                  "orc_scar_snatcher", "orc_crimson_chanter"] }
+"""
+
+
+def player_source(cases, seeds, trace):
+    """Use the release team's loadouts unchanged. Include two V6.1 field formations."""
+    src = (ROOT / "tools/cavalry_tests/g17_plan_a_undead.nut").read_text(encoding="utf8")
+    src = src.replace("\n    ];\n    foreach (i, form in formations)",
+                      "," + EXTRA + "\n    ];\n    foreach (i, form in formations)\n        if (" +
+                      json.dumps(list(cases)) + ".find(form.ID)!=null)")
+    src = src.replace("sd <= 3;", f"sd <= {seeds};")
+    src = src.replace('job.Form.ID == "hunter" ? 4 :', '"Rides" in job.Form ? job.Form.Rides : job.Form.ID == "hunter" ? 4 :')
+    src = src.replace("them.push(opponent(foe, sx", """if ("Rides" in job.Form)
+                    them.push(fieldUnit(foe,enemy,sx+6+j/3,sy+1+j%3));
+                else them.push(opponent(foe, sx""")
+    log = ""
+    if trace:
+        log = TRACE.replace("|| bench.Units[a.getID()])", "|| !bench.Units[a.getID()])")
+        log = log.replace('field="trace_"+a.ClassName', 'field="trace_"+a.getFlags().get("BenchRole")')
+        src = src.replace("local st = status(us)", """foreach(i,u in us) u.getFlags().set("BenchRole",["rider","guard","bow","pet","hunter"][i]);
+            local st = status(us)""")
+    src = src.replace("    local function opponent(", log + SETUP + "    local function opponent(")
+    src = src.replace("++s.actions;", """++s.actions;
+                    local cast="cast_"+(id.find("actives.")==0?id.slice(8):id);
+                    if (!(cast in s)) s[cast] <- 0;
+                    ++s[cast];""")
+    src = freeze_rounds(src)
+    return src.replace("g17", "g190").replace("CavPlanA_G17", "CavPlanA_G190")
 
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("--cases", nargs="+", default=list(BATTLES), choices=list(BATTLES))
+    p.add_argument("--cases", nargs="+")
+    p.add_argument("--player", action="store_true", help="Run the five Plan A formations")
     p.add_argument("--seeds", type=int, choices=range(1, 11), default=2)
     p.add_argument("--side", choices=["original", "swapped", "both"], default="original")
     p.add_argument("--control", choices=["reference", "new", "paired"], help="Compare either team against a common opponent")
+    p.add_argument("--trace", action="store_true", help="Record leading behavior, position, AP and nearest enemy")
     p.add_argument("--label", required=True)
     args = p.parse_args()
+    allowed = PLAYER if args.player else BATTLES
+    args.cases = args.cases or list(allowed)
+    if any(k not in allowed for k in args.cases):
+        p.error("Available cases: " + ", ".join(allowed))
+    if args.player and (args.side != "original" or args.control):
+        p.error("Player factions are fixed")
     if not re.fullmatch("[A-Za-z0-9_-]+", args.label):
         p.error("Invalid label")
     OUT.mkdir(parents=True, exist_ok=True)
@@ -175,24 +263,34 @@ def main():
         packages = {name: digest for name, (_, digest) in desired.items()}
         if suite.package_hashes() != packages:
             raise ValueError("Not the current candidate")
-        path = Path(temp) / "g186.nut"
-        path.write_text(source(args.cases, args.seeds, args.side, args.control), encoding="utf8")
+        group = "g190" if args.player else "g186"
+        path = Path(temp) / (group + ".nut")
+        code = (player_source(args.cases, args.seeds, args.trace) if args.player else
+                source(args.cases, args.seeds, args.side, args.control, args.trace))
+        path.write_text(code, encoding="utf8")
         total = len(args.cases) * args.seeds * (2 if args.side == "both" else 1)
-        suite.GROUPS["g186"] = {"file": str(path), "title": "Fixed-cost reference battles"}
+        suite.GROUPS[group] = {"file": str(path), "title": "Plan A live battles" if args.player else "Fixed-cost reference battles"}
         if args.control == "paired":
             total *= 2
-        result = suite.run_live_once("g186", 180 + 125 * total, 180)
+        result = suite.run_live_once(group, 180 + 125 * total, 180)
         if suite.package_hashes() != packages:
             raise RuntimeError("Candidate package drift")
         rows = result.get("pairs", [])
-        result.update(packages=packages, side=args.side, control=args.control, formations={k: BATTLES[k] for k in args.cases})
+        formations = args.cases if args.player else {k: BATTLES[k] for k in args.cases}
+        result.update(packages=packages, side=args.side, control=args.control, formations=formations)
         if args.control:
             result["opponents"] = {k: common_opponent(BATTLES[k][0]) for k in args.cases}
         if args.control == "paired":
-            roles = {}
+            roles, active = {}, {}
             for r in rows:
                 _, side, kind = r["scenario"].split("_", 2)
-                roles.setdefault((kind, r["seed"], r["flipped"]), {})[side] = r["teamKey"]
+                key = (kind, r["seed"], r["flipped"])
+                roles.setdefault(key, {})[side] = (r["initialKey"], r["hpMax"], r["armorMax"])
+                active.setdefault(key, {})[side] = r["teamKey"]
+            # Some active abilities depend on the presence of a mounted opponent.
+            # Keep this separate from the equipment and attribute roll before combat.
+            result["different_active"] = [key for key, row in active.items()
+                                          if row.get("reference") != row.get("new")]
             result["unmatched"] = [key for key, row in roles.items()
                                    if not row.get("reference") or row["reference"] != row.get("new")]
             if result["unmatched"]:

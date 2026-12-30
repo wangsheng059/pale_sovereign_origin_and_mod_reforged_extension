@@ -2735,7 +2735,8 @@ AI.evaluateActor = function( _behavior, _entity, _failedKeys = null )
     local shared = view != null && "Cache" in view ? view.Cache : null;
     if (frontier && enemies.len()>0 && (baseGroundOpt==null || baseGroundOpt.Priority=="normal"))
     {
-        local step=S.FH.rushStep(_behavior,actor,enemies,_failedKeys);
+        local step=actor.ClassName=="orc_crimson_chanter"?S.FH.chanterStep(_behavior,actor,enemies,_failedKeys)
+            :S.FH.rushStep(_behavior,actor,enemies,_failedKeys);
         if (step!=null && (baseGroundOpt==null || step.Score>baseGroundOpt.Score)) baseGroundOpt=step;
     }
     if (!flyingRules && !shaman) return baseGroundOpt;

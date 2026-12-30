@@ -171,6 +171,41 @@ mod.queue([">mod_msu",">mod_local_rules",">mod_reforged",">mod_pale_sovereign"],
                 plan.PaleAlly=true;a.setActionPoints(0);
                 c.ok(!AI.crusaderTargetValid(a,plan),"cancel when AP lost");
             });
+            test(1879,"chanter_staging",function(c)
+            {
+                local a=make("orc_crimson_chanter",middle), foe=make("bandit_raider",hex(1,5),other);
+                local rows=see(a,[foe]), b=a.getAIAgent().getBehavior(ids.PaleMountedCharge);
+                local p=F.chanterStep(b,a,[foe],{});
+                c.ok(p!=null && p.SkillID=="move_fh_chanter","step instead of blind charge");
+                if (p!=null)
+                {
+                    local d=p.StepTile.getDistanceTo(foe.getTile());
+                    c.ok(d<=4 && d>=2 && p.PaidAP+5<=a.getActionPoints(),"curse from cover this turn");
+                }
+                local inRange=make("bandit_raider",hex(3,3),other);
+                see(a,[foe,inRange]);
+                c.eq(F.chanterStep(b,a,[foe,inRange],{}),null,"cast immediately if possible");
+                c.ok(F.commandPlan(a,a.getAIAgent().getKnownOpponents())!=null,"ready to cast");
+            });
+            test(1880,"voluntary_withdrawal",function(c)
+            {
+                local a=make("orc_feral_boar_reaver",middle), foe=make("bandit_raider",hex(1,4),other);
+                local rows=see(a,[foe]), ag=a.getAIAgent(), retreat=null, engage=null;
+                foreach(b in ag.m.Behaviors)
+                {
+                    if (b.ClassName=="ai_retreat") retreat=b;
+                    if (b.ClassName=="ai_engage_melee") engage=b;
+                }
+                c.ok(retreat!=null && engage!=null,"real competing behaviors");
+                if (retreat==null || engage==null) return;
+                retreat.m.Score=600; engage.m.Score=320;
+                c.ok(F.holdFront(ag,a) && retreat.m.Score==0,"healthy rider holds the approach");
+                retreat.m.Score=600;
+                a.setHitpoints(23);
+                c.ok(!F.holdFront(ag,a) && retreat.m.Score==600,"wounded unit can withdraw");
+                a.setHitpoints(a.getHitpointsMax()); a.setMoraleState(::Const.MoraleState.Fleeing);
+                c.ok(!F.holdFront(ag,a) && retreat.m.Score==600,"rout respected");
+            });
             test(1876,"kill_snapshot",function(c)
             {
                 local a=make("orc_ironscar_ravager",middle), skill=a.getSkills().getSkillByID("racial.orc_ironscar_berserk");

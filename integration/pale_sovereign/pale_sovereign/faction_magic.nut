@@ -157,25 +157,71 @@ F.eliteFocus <- function(a,t,skill)
     return score;
 };
 
+// The vanilla retreat behavior also suggests voluntary withdrawals. Do not let a
+// healthy shock unit abandon a ready attack or its approach on the opening turn.
+F.holdFront <- function(agent,a)
+{
+    if (M.AI.isPlayerAlliedFaction(a) || !a.getFlags().has("FH_ProfileApplied") || a.isArmedWithRangedWeapon()
+        || a.getHitpointsPct()<0.60 || a.getMoraleState()<::Const.MoraleState.Steady
+        || a.getCurrentProperties().IsStunned || a.getCurrentProperties().IsRooted
+        || ::Tactical.Entities.isEnemyRetreating() || ::Tactical.State.isAutoRetreat()) return false;
+    local retreat=null, ready=false;
+    foreach (b in agent.m.Behaviors)
+    {
+        if (b.m.Score<=0) continue;
+        local name=b.ClassName;
+        if (name=="ai_retreat") retreat=b;
+        else if (name=="ai_flee" || name=="ai_break_free") return false;
+        else if (name=="ai_fh_special" || name=="ai_pale_mounted_charge" || name.find("ai_attack")==0
+            || name=="ai_charge" || name=="ai_engage_melee" && a.ClassName!="orc_crimson_chanter") ready=true;
+    }
+    if (retreat==null || !ready) return false;
+    local near=0, sight=false;
+    foreach (r in agent.getKnownOpponents())
+    {
+        local t=M.AI.unwrap(r.Actor);
+        if (!M.AI.isEntityValid(t) || t.isAlliedWith(a) || !t.isAttackable() || !M.AI.isTileVisibleForAI(a,t.getTile())) continue;
+        local dist=t.getTile().getDistanceTo(a.getTile());
+        if (dist<=7 && t.getMoraleState()!=::Const.MoraleState.Fleeing) sight=true;
+        if (dist==1 && !t.getCurrentProperties().IsStunned) ++near;
+    }
+    if (!sight || near>=3 && this.nearbyActors(a,2,true).len()<2) return false;
+    retreat.m.Score=0;
+    return true;
+};
+
 // Do not leave an explicitly scored, superior cast in the native weighted lottery.
 // Retreat, emergencies, release from control and more valuable charge/attack plans take priority.
 F.commitSpecial <- function(agent,a,ride)
 {
     if (!("FH_Special" in ::Const.AI.Behavior.ID) || M.AI.isPlayerAlliedFaction(a)) return false;
     local special=agent.getBehavior(::Const.AI.Behavior.ID.FH_Special);
-    if (special==null || special.m.Score<=0 || special.m.Plan==null || special.m.Plan.Score<165
-        || a.getMoraleState()==::Const.MoraleState.Fleeing || a.getCurrentProperties().IsStunned
-        || a.getCurrentProperties().IsRooted || ::Tactical.State.isAutoRetreat()) return false;
-    local score=special.m.Score;
+    if (special==null || a.getMoraleState()==::Const.MoraleState.Fleeing || a.getCurrentProperties().IsStunned
+        || a.getCurrentProperties().IsRooted || ::Tactical.State.isAutoRetreat() || ::Tactical.Entities.isEnemyRetreating()) return false;
     if (ride!=null && ride.m.Score>0 && (ride.m.Priority=="anti_forced_landing" || ride.m.Priority=="sky_hunt")) return false;
+    local staging=ride!=null && ride.m.Score>0 && ride.m.SkillID=="move_fh_chanter";
+    local cast=special.m.Score>0 && special.m.Plan!=null && special.m.Plan.Score>=165;
+    if (!cast && !staging) return false;
+    local pick=cast && (!staging || special.m.Score>=ride.m.Score)?special:ride;
+    local score=pick.m.Score, chanter=a.ClassName=="orc_crimson_chanter";
+    local plan=pick==special?special.m.Plan:null;
+    local combo=plan!=null && "Hits" in plan && plan.Hits>=2 && plan.Skill.getID()=="actives.mammoth_stomp"
+        && a.getActionPoints()>=9 && a.getFatigueMax()-a.getFatigue()>=40;
     foreach (b in agent.m.Behaviors)
     {
-        if (b==special || b.m.Score<=0 || b.ClassName=="ai_idle") continue;
-        if (b.ClassName.find("retreat")!=null || b.ClassName.find("flee")!=null || b.ClassName.find("break_free")!=null) return false;
-        if (b.ClassName!="ai_engage_melee" && b.m.Score>score) return false;
+        if (b==pick || b.m.Score<=0 || b.ClassName=="ai_idle") continue;
+        if (b.ClassName.find("flee")!=null || b.ClassName.find("break_free")!=null) return false;
+        if (b.ClassName=="ai_retreat")
+        {
+            if (a.getHitpointsPct()<0.35 || a.getMoraleState()==::Const.MoraleState.Breaking) return false;
+            continue;
+        }
+        if (b.ClassName=="ai_engage_melee" || chanter && b.ClassName=="ai_charge") continue;
+        if (combo && b.ClassName=="ai_attack_swing") continue;
+        if (b.m.Score>score) return false;
     }
     foreach (b in agent.m.Behaviors)
-        if (b!=special && b.ClassName!="ai_idle" && b.m.Score>0) b.m.Score=0;
+        if (b!=pick && b.ClassName!="ai_idle" && b.m.Score>0) b.m.Score=0;
     return true;
 };
 
