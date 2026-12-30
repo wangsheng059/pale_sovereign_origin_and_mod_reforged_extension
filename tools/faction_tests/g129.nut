@@ -76,7 +76,12 @@ mod.queue([">mod_msu",">mod_reforged",">mod_pale_sovereign",">mod_conquest",">mo
                 {
                     if (q==null) return "none";
                     local n={}, keys=[], text=q.Members.len()+" "+q.Budget.tointeger();
-                    foreach (u in q.Members) { local k=u.Role+"/"+u.Mount; if (!(k in n)) { n[k] <- 0; keys.push(k); } ++n[k]; }
+                    foreach (u in q.Members)
+                    {
+                        local k=u.Role+"/"+u.Mount;
+                        if (k in n) n[k]+=1;
+                        else { n[k] <- 1;keys.push(k); }
+                    }
                     keys.sort();
                     foreach (k in keys) text+=" "+k+"="+n[k];
                     return text;
