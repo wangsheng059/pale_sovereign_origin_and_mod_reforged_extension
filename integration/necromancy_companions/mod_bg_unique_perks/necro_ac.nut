@@ -1183,6 +1183,8 @@
 	}
 
 	::BGP.NecroPet.stripNonRacialSkills(_e);
+	if ("AC_PH_Compat" in ::getroottable() && "stripBoundChampion" in ::AC_PH_Compat)
+		::AC_PH_Compat.stripBoundChampion(item);
 	::BGP.NecroPet.ensureInjurySupport(_e);
 
 	try

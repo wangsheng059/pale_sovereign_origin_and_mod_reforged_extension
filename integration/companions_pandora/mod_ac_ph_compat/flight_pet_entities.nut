@@ -131,6 +131,7 @@
 
             // Strip enemy perks inherited from enemy onInit, then apply learned pet quirks & V4.2 stat restraint!
             ::AC_PH_Compat.stripEnemySkills(this);
+            ::AC_PH_Compat.stripBoundChampion(item);
             foreach (quirk in item.m.Quirks)
             {
                 try { this.m.Skills.add(::new(quirk)); } catch (eQ) {}

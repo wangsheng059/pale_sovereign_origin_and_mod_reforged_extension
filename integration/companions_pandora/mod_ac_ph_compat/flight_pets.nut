@@ -487,8 +487,7 @@
         appendLiving.call(this,spiderSpec);
         appendBound.call(this,spiderSpec);
 
-        // Preserve exact 0..3 PaleFlyerVariant and Champion lineage ("ch" = "1" + ac_ph_champion_* quirk)
-        // when binding a raised bgp_undead_<species> flyer (or taming an undead beast) via fillFromEntity!
+        // Keep all saved indices stable for existing items and living beasts.
         if ("FlightChampionOrder" in ::AC_PH_Compat && "SerializeQuirksByID" in C)
         {
             foreach (ck in ::AC_PH_Compat.FlightChampionOrder)
@@ -502,6 +501,7 @@
             }
         }
 
+        // Preserve the skin and lineage metadata without copying a combat quirk into a coffin.
         if ("fillFromEntity" in ::BGP.NecroPet && !("PaleFlightFillWrapped" in ::BGP.NecroPet))
         {
             ::BGP.NecroPet.PaleFlightFillWrapped <- true;
@@ -562,14 +562,7 @@
                 }
                 if (isChamp)
                 {
-                    local cKey = null;
-                    try { cKey = ::AC_PH_Compat.getChampionKey(_e); } catch (eCK) { cKey = null; }
-                    if (cKey != null && ("m" in _item) && ("Quirks" in _item.m) && _item.m.Quirks != null)
-                    {
-                        local cScript = ::AC_PH_Compat.getChampionQuirkScript(cKey);
-                        if (_item.m.Quirks.find(cScript) == null)
-                            _item.m.Quirks.push(cScript);
-                    }
+                    ::AC_PH_Compat.stripBoundChampion(_item);
                     if ("PaleSovereign" in ::getroottable() && "Mounts" in ::PaleSovereign && "Pets" in ::PaleSovereign.Mounts)
                     {
                         try { ::PaleSovereign.Mounts.Pets.setPetMetaField(_item, "ch", "1"); } catch (eChM) {}

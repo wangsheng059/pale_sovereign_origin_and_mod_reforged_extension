@@ -53,6 +53,8 @@ allow("skeleton_priest", "horror miasma");
 allow("necromancer rf_draugr_shaman", "raise_undead possess_undead");
 allow("ghost rf_banshee ghost_knight", "ghastly_touch horrific_scream ghost_phase");
 allow("vampire rf_vampire_lord", "vampire_bite rf_vampire_bite vampire_teleport darkflight");
+allow("rf_vampire_lord", "rf_sanguine_curse");
+allow("rf_zombie_orc_young rf_zombie_orc_warrior rf_zombie_orc_berserker rf_zombie_orc_warlord", "rf_zombie_orc_bite");
 allow("zombie zombie_knight zombie_nomad zombie_player zombie_treasure_hunter zombie_yeoman rf_zombie_hero", "zombie_bite");
 allow("greater_flesh_golem", "corpse_hurl_skill flurry_skill greater_flesh_golem_attack spike_skill");
 allow("lesser_flesh_golem lesser_flesh_golem_unarmed", "golem_bash golem_knock_out golem_lash golem_grapple lesser_flesh_golem_attack");
@@ -84,6 +86,25 @@ foreach (id in ["actives.pale_bat_tide","actives.fh_wyvern_howl","actives.direwo
     foreach (prefix in ["companions_bgp_pale_", "companions_pale_", "companions_", "bgp_pet_", "bgp_undead_"])
         if (name.find(prefix) == 0) return name.slice(prefix.len());
     return name;
+};
+
+// Champion lineage remains on the item for its appearance and mount history.
+// The old capture quirk grants combat stats onAdded and is never learned on level-up.
+// Do not touch real training, injuries, or the separate oath/devour progression.
+::AC_PH_Compat.isBoundPetType <- function(kind)
+{
+    if (kind==null) return false;
+    return ("FlightBoundPetTypes" in this && kind in this.FlightBoundPetTypes)
+        || ("BGP" in ::getroottable() && "NecroPet" in ::BGP && ::BGP.NecroPet.isOwnType(kind));
+};
+
+::AC_PH_Compat.stripBoundChampion <- function(item)
+{
+    if (item==null || ::MSU.isNull(item) || !this.isBoundPetType(item.getType())) return;
+    local q=item.m.Quirks;
+    if (q==null) return;
+    for (local i=q.len()-1; i>=0; --i)
+        if (typeof q[i]=="string" && q[i].find("scripts/companions/quirks/ac_ph_champion_")==0) q.remove(i);
 };
 
 ::AC_PH_Compat.stripEnemySkills <- function(actor)

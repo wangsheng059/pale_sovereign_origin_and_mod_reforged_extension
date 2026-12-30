@@ -51,6 +51,8 @@ if (::BGP.HasAC)
 		p.deserializeCompanionName <- function( _cn )
 		{
 			::BGP.NecroPet.deserializeName(this, des, _cn);
+			if ("AC_PH_Compat" in ::getroottable() && "stripBoundChampion" in ::AC_PH_Compat)
+				::AC_PH_Compat.stripBoundChampion(this);
 		}
 
 		// 1.5.2 死灵宠物升级时用亡灵特质池，11 级的好孩子换成死灵契约

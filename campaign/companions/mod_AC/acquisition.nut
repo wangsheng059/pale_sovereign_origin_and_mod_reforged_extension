@@ -159,7 +159,8 @@ Q.prepare <- function(t, target)
     }
     local C = ::AC_PH_Compat;
     if (t.Kind == "tame") C.stripTamedStartingQuirks(item);
-    if (t.ChampionKey != null)
+    if (t.Undead) C.stripBoundChampion(item);
+    else if (t.ChampionKey != null)
     {
         local script = C.getChampionQuirkScript(t.ChampionKey);
         if (item.m.Quirks.find(script) == null) item.m.Quirks.push(script);

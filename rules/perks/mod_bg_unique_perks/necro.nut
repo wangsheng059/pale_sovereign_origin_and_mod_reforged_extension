@@ -1353,7 +1353,15 @@
 	::BGP.Necro.addBannerEffect(_e);
 }
 
-// 1.6.7 我方僵尸类（复活、召唤、死灵宠物）：“压制”换成“恐惧”
+// A coffin restores its earned perks before markMinion. Neither this pass nor a
+// later resurrection may replace them with the temporary minion's free perks.
+::BGP.Necro.isCapturedPet <- function(a)
+{
+    if (a==null || ::MSU.isNull(a) || a.ClassName.find("bgp_pet_")!=0) return false;
+    local it=a.m.Item;
+    return it==null || ::MSU.isNull(it) || !::BGP.NecroPet.isExcludedRestraintPet(it);
+};
+
 // Raised / friendly zombies use a fixed default Bravery of 80.
 ::BGP.Necro.ZombieFearBravery <- 80;
 ::BGP.Necro.isZombieKind <- function( _e )
@@ -1367,7 +1375,7 @@
 {
 	try
 	{
-		if (_e == null || !::BGP.Necro.isZombieKind(_e))
+		if (_e == null || !::BGP.Necro.isZombieKind(_e) || ::BGP.Necro.isCapturedPet(_e))
 			return;
 		local skills = _e.getSkills();
 		local changed = false;
