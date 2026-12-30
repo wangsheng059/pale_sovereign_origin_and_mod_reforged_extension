@@ -4,9 +4,11 @@
 
 A Battle Brothers GOG 1.5.2.3 mod collection built around the Pale Sovereign origin and Reforged 0.10.0. All origins support local tactical automation.
 
-**Start a new campaign with V6.1.** Use GOG 1.5.2.3, Reforged 0.10.0, MSU 1.9.0 and Modern Hooks 0.7.0. Keep a backup of older saves with their corresponding game installation.
+**Start a new campaign with V6.2.** Use GOG 1.5.2.3, Reforged 0.10.0, MSU 1.9.0 and Modern Hooks 0.7.0. Keep a backup of older saves with their corresponding game installation.
 
 ## Highlights
+
+- **V6.2** restores the Barbarian Invasion option, enlarges faction sites and fixes missing camp defenders. Ground and flying riders rise on foot. Capturing undead cavalry grants only the rider. Mounts and barding follow normal loot rules. Eternal Guards use nearby empty tiles without pushing occupants. [Chinese changelog](docs/V6.2更新日志.md)
 
 - **V6.1** adds the northern invasion, three major orc tribes alongside smaller native bands, the Black Obelisk, mammoths and eight resistance channels. Redscar warriors can dual-wield axes or cleavers with tiered training. Soul Shackles give permanent undead 20% magic resistance and protection from forced displacement. Use Bind Undead for undead companions, including Höllenhunds and three undead flyers. Each caster can bind up to three pets per battle. Each success adds three days of weakness without increasing the penalties.
 
@@ -49,12 +51,12 @@ Plan A considers head and body armor, resistances and mount protection when judg
 
 ### Earlier versions
 
-These notes document previous releases. Use the instructions and values above for V6.1.
+These notes document previous releases. Use the instructions and values above for V6.2.
 
 - **Town recruitment**. New recruits now batch skill updates during setup and initial equipment selection. Recruitment multipliers and refresh intervals stay the same.
 - **V5.0 Formation Charges and Impact Damage**. Ground and flying riders can coordinate attacks through the existing Mounted Charge skill. Mounted and independent flyers of size 8 or greater retain their landing tile when a spearwall hits during a dive or grounded charge. They still take reaction damage. Plan B uses the same mass and stance rules.
 - **V4.5 Flight & Flying Cavalry Expansion, UI Polish & Plan B Flight Sync**:
-  - **27 Flying Mounts (Incl. T5 Abyssal Bone Dragon & Bespoke Bretonnian Pegasi) & 19 New Tactical Units**: Adds 6 flying mount families (`giant_bat`, `pegasus`, `gryphon`, `raptor`, `vulture`, `wyvern` + T5 `bone_dragon`), 12 wing bardings, 8 new enemy riders/shaman (Orc Shaman with 3 sorceries, Orc Sky Raider & Orc Wyvern Rider with craftable/famed **Wyvern Bone Javelin**, Goblin Bat Rider & Sky-Hunter, Noble Pegasus Scout/Knight & Royal Gryphon Knight), 11 solo flying beasts (incl. **Flamewing Wyvern Boss**), 12 `bgp_undead_*` resurrections (ground and flying riders rise on foot. Capturing undead cavalry grants only the rider. Mounts and barding follow normal loot rules. Eternal Guards revive on a nearby empty tile if their original tile is occupied), 15 flight champions, 11 beast loot materials + 12+2 Taxidermist blueprints, 43 world-map events with oil banners, and **30 Pale Sovereign Souls (`#1–#30`)**.
+  - **27 Flying Mounts (Incl. T5 Abyssal Bone Dragon & Bespoke Bretonnian Pegasi) & 19 New Tactical Units**: Adds 6 flying mount families (`giant_bat`, `pegasus`, `gryphon`, `raptor`, `vulture`, `wyvern` + T5 `bone_dragon`), 12 wing bardings, 8 new enemy riders/shaman (Orc Shaman with 3 sorceries, Orc Sky Raider & Orc Wyvern Rider with craftable/famed **Wyvern Bone Javelin**, Goblin Bat Rider & Sky-Hunter, Noble Pegasus Scout/Knight & Royal Gryphon Knight), 11 solo flying beasts (incl. **Flamewing Wyvern Boss**), 12 `bgp_undead_*` resurrections, 15 flight champions, 11 beast loot materials + 12+2 Taxidermist blueprints, 43 world-map events with oil banners, and **30 Pale Sovereign Souls (`#1–#30`)**.
   - **`Lv 7+` Pet Saddle Step-Up & Universal `★ Champion Bloodline`**: Raises pet-to-mount `+1` tier upgrade threshold from `Lv 5` to `Lv 7` across all ground and flying pets; tamed or raised+bound Champion beasts convert into `★ Champion` mounts (`+20%` max durability, `+20` mount max fatigue & `+2` ground recovery, `+5` MSk / `+3` MDef & RDef / `+5` Resolve, losslessly preserved across unsaddling).
   - **Tactical Tooltip, Overhead Bar Lift, Camp UI & BBFusion Polish**: Upgrades `mod_maxi_tooltips` to Scheme B/1 (marginal vs conditional lethality + 6-column body/head breakdown + 20 custom `30×30` icons); shifts global tactical overhead HP/armor bars and all `IconMini` status icons upward by **`+30 px`** to reduce helmet overlap, 10 pixels above the first adjustment; fixes two-click confirmation for Lich King old-steed recall (`冢王归鞍`) in Mount Preparation; fixes resurrected Undead Unhold friendly-fire on 3-tile sweeps; fixes BBFusion body-armor `setUpgrade` durability/stamina loss and adds eager one-shot stat baking (`EnsureBakedOnce` + `BBF_BakedKey`) eliminating stale 1st-hover tooltips.
   - **Expanded Art Archive & Plan B P0–P3 Flight Engine (`4c13c57e`)**: Expands `pale_sovereign` to **88 `.brush` files (7,098 entries including the UI override and local aliases)** and refreshes the **127-page / 2,980-asset Art Archive PDF**; merges Rust Plan B P0–P3 optimizations + full flight simulation into `plan_b_server.exe` (`693 + 3` Rust unit tests passing).
@@ -77,11 +79,11 @@ These notes document previous releases. Use the instructions and values above fo
 
 ## Downloads & Release Documentation
 
-[Download V6.1, the changelog and the optional soundtrack](https://github.com/wangsheng059/pale_sovereign_origin_and_mod_reforged_extension/releases/tag/v6.1.0).
+[Download V6.2, the changelog and the optional soundtrack](https://github.com/wangsheng059/pale_sovereign_origin_and_mod_reforged_extension/releases/tag/v6.2.0).
 
 - **Launcher and mods.** The client list contains two launcher files and 18 mod ZIPs. Preserve the folder structure and run `bb-launcher-gog.exe` from the game root.
-- **Optional soundtrack** includes 107 tracks. Place `亡灵主宰音乐包.zip` intact in the game's `data` folder alongside the 18 V6.1 packages. It works without the older music mod. To return to your previous music, exit the game and remove the soundtrack ZIP.
-- **Changelog.** [Read the Chinese release notes](docs/V6.1更新日志.md) or download the text file. The feedback address is in `亡灵主宰mod反馈地址.txt` in the main archive.
+- **Optional soundtrack** includes 107 tracks. Rename the GitHub download to `亡灵主宰音乐包.zip` and place it intact in the game's `data` folder alongside the 18 V6.2 packages. It works without the older music mod. To return to your previous music, exit the game and remove the soundtrack ZIP.
+- **Changelog.** [Read the Chinese release notes](docs/V6.2更新日志.md) or download the text file. The feedback address is in `亡灵主宰mod反馈地址.txt` in the main archive.
 - **AI Technical Reports (PDF)**: Earlier technical report PDFs remain available in previous GitHub Releases.
 
 ## Repository Layout
