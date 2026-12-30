@@ -42,6 +42,28 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_reforged", ">mod_pale_sovereign
                 if (!(root+"enemies/"+key in NP.DirectBind)) jobs.push({Key=key,Mode="raised"});
                 jobs.push({Key=key,Mode="pet"});
             }
+            // Fixed leaders and select humanoids cannot be bound. Exercise
+            // their actual projectile callbacks too, including valid variants.
+            local pathOf=function(key)
+            {
+                if (key=="barbarian_wolf_marauder") return "humans/"+key;
+                return key.find("/")==null?"enemies/"+key:key;
+            };
+            local extra=["bp_flamewing_wyvern_boss","humans/boss/pale_crusader_boss_cardinal",
+                "humans/boss/pale_crusader_boss_chief_witch_hunter","humans/boss/pale_crusader_boss_grandmaster",
+                "humans/pale_crusader_paladin_exemplar"];
+            foreach (key,row in F.Training)
+                if (species.find(key)==null && extra.find(key)==null) extra.push(key);
+            extra.sort();
+            foreach (key in extra) jobs.push({Key=key,Mode="enemy",Kit=true});
+            local eligible={};
+            foreach (name,troop in ::Const.World.Spawn.Troops)
+                if (typeof troop=="table" && "Script" in troop && troop.Script!=null && "Variant" in troop
+                    && troop.Variant>0 && name.find("FH_")!=0) eligible[troop.Script] <- true;
+            local variants=clone extra;
+            variants.extend(species);
+            foreach (key in variants)
+                if (root+pathOf(key) in eligible) jobs.push({Key=key,Mode="champion",Kit=true});
             local index=0, step=null;
             step=function()
             {
@@ -53,6 +75,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_reforged", ">mod_pale_sovereign
                 }
                 local job=jobs[index++], key=job.Key, mode=job.Mode, label=mode+"_"+key;
                 local owner=null, it=null, shooter=null, original=null, raised=null, u=null, skill=null, shots=0, rolls=0, retired=0, place=null;
+                local frenzyShot=0, expired=false, saint=false;
                 local clean=function()
                 {
                     view.Target=-1;
@@ -72,10 +95,24 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_reforged", ">mod_pale_sovereign
                     owner.setStartValuesEx(["bgp_necromancer_background"],false);
                     local acc=owner.getItems().getItemAtSlot(::Const.ItemSlot.Accessory);
                     if (acc!=null) owner.getItems().unequip(acc);
-                    original=T.spawnUnit(root+"enemies/"+key,enemy,ar.X+5,ar.Y+4);
-                    original.assignRandomEquipment();
+                    local side=enemy;
+                    if ("Kit" in job)
+                        side=::World.FactionManager.getFactionOfType(key.find("southern")==0?
+                            ::Const.FactionType.OrientalCityState : ::Const.FactionType.NobleHouse).getID();
+                    original=T.spawnUnit(root+pathOf(key),side,ar.X+5,ar.Y+4);
+                    if (mode=="champion") original.makeMiniboss();
+                    if (key=="skeleton_boss") { F.frontAttributes(original,key); F.frontEquipment(original,key); }
+                    else original.assignRandomEquipment();
+                    if (side!=enemy) original.setFaction(enemy);
                     original.onSpawned();
-                    if (mode=="enemy") u=original;
+                    if ("Kit" in job)
+                    {
+                        original.getSkills().onCombatStarted();
+                        original.getSkills().update();
+                        if (mode=="champion" && !original.m.IsMiniboss) throw "missing champion";
+                        if (key=="skeleton_boss" && !original.getFlags().has("FH_AscendedEmperor")) throw "missing ascension";
+                    }
+                    if (mode=="enemy" || mode=="champion") u=original;
                     else if (root+"enemies/"+key in NP.DirectBind) raised=original;
                     else
                     {
@@ -106,7 +143,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_reforged", ">mod_pale_sovereign
                             if (T.isOnField(raised)) T.despawnUnit(raised);
                             raised=null;
                         }
-                        shooter=T.spawnUnit(root+"enemies/bandit_marksman",mode=="enemy"?pet:enemy,ar.X+8,ar.Y+4);
+                        shooter=T.spawnUnit(root+"enemies/bandit_marksman",mode=="enemy" || mode=="champion"?pet:enemy,ar.X+8,ar.Y+4);
                         T.equipLoadout(shooter,"scripts/items/weapons/war_bow","scripts/items/ammo/quiver_of_arrows",null,null);
                         local props=shooter.getBaseProperties();
                         props.RangedSkill=180; props.RangedDamageMult=45.0;
@@ -120,6 +157,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_reforged", ">mod_pale_sovereign
                             rolled.call(this,info);
                             ++rolls; info.Roll=1;
                         };
+                        saint=u.getSkills().hasSkill("perk.pale_crusader_undying_saint");
                         u.setHitpoints(1);
                         place=u.getTile();
                         view.Target=u.getID();
@@ -142,11 +180,32 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_reforged", ">mod_pale_sovereign
                                 if (present && ++retired<20) {T.waitUntilIdle(fire,20);return;}
                                 if (present) throw "dead unit did not leave active board";
                                 c.ok(rolls>0 && view.Arrows>0,label+" received bow hit before removal");
-                                T.logPair(label,{shots=shots,rolls=rolls,impacts=view.Arrows,removed=1});
+                                if (saint) c.ok(expired && shots>frenzyShot+1,label+" died only after protection expired");
+                                T.logPair(label,{shots=shots,rolls=rolls,impacts=view.Arrows,removed=1,protectedShot=frenzyShot});
                                 clean();
                                 return;
                             }
                             if (u.getHitpoints()<=0) throw "alive at zero HP";
+                            // The first lethal hit on a saint buys one turn. Test a
+                            // protected shot and invoke its natural end-of-turn callback.
+                            if (saint && shots>0)
+                            {
+                                local effects=u.getSkills(), ward=effects.getSkillByID("effects.pale_crusader_undying_frenzy");
+                                if (ward!=null && !ward.isGarbage())
+                                {
+                                    if (expired) throw "undying saint triggered twice";
+                                    c.ok(u.getHitpoints()==1 && !u.m.IsAbleToDie,label+" one-turn protection");
+                                    if (frenzyShot==0) frenzyShot=shots;
+                                    else
+                                    {
+                                        ward.onTurnEnd();effects.update();
+                                        if (!u.m.IsAbleToDie || effects.hasSkill("effects.pale_crusader_undying_frenzy")
+                                            || !effects.getSkillByID("perk.pale_crusader_undying_saint").m.IsSpent)
+                                            throw "undying saint did not expire";
+                                        expired=true;
+                                    }
+                                }
+                            }
                             if (shots>=6) throw "still alive hp="+u.getHitpoints()+" rolls="+rolls+" impacts="+view.Arrows;
                             ++shots;
                             shooter.setActionPoints(shooter.getActionPointsMax());
