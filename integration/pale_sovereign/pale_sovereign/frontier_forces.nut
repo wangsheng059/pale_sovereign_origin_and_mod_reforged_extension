@@ -536,10 +536,10 @@ F.localFrontier <- function(p,type,guard,free,fixed,budget,list)
     if (k==null || k=="barbarian" && !this.on("BarbarianHub")) return false;
     local h=this.getHub(k);
     if (!this.freshHome(h)) return false;
-    local site=guard?p:null, seed=M.Enemies.getOrCreateSeed(p), n=free.len(), authorized=guard || S.FlightContent.orcExpedition(list,flags);
-    if (!guard && "getHome" in p) site=p.getHome();
-    if (site==null || ::MSU.isNull(site) || !("getTypeID" in site)) site=null;
-    local tall=guard && (site.getTypeID().find("cave")!=null || site.getTypeID().find("sanctuary")!=null || this.tentCity(site.getTypeID()));
+    // Only garrisons have a camp under them: the three tribes send their bands through frontierDispatch.
+    // Locations inherit getTypeID, so an "in" test for it is always false.
+    local site=guard?p:null, size=guard?p.getTypeID():"", seed=M.Enemies.getOrCreateSeed(p), n=free.len(), authorized=guard || S.FlightContent.orcExpedition(list,flags);
+    local tall=guard && (size.find("cave")!=null || size.find("sanctuary")!=null || this.tentCity(size));
     local idx=this.frontLine(h,authorized?"expedition":"patrol",false,seed), quota=this.biomeSlots(h,site,budget,seed);
     local floorN=::Math.max(3,(n+1)/2), chosen=null, troops=[], price=null, charge=!guard || this.D.Stages[1];
     for (local count=n;count>=floorN && chosen==null;--count)

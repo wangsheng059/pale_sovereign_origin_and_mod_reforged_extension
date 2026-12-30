@@ -213,6 +213,7 @@ F.paintFacility <- function( h, a, loc )
             loc.m.SpriteDestroyed = id + "_ruins";
         }
         loc.getSprite("body").setBrush(key);
+        this.scaleBuilding(loc);
     }
     if (this.isLocation(h))
     {

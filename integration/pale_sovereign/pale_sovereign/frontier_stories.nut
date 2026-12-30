@@ -187,7 +187,7 @@ F.Hooks.Update.push(function()
 F.validWellBattle <- function(b,v)
 {
     local o=this.obelisk(v.Token), c=this.campaign("undead");
-    if (o==null || v.Target!=o.ID || this.travelDist(this.entity(o.ID))>1) return false;
+    if (o==null || v.Target!=o.ID || !this.atBuilding(this.entity(o.ID))) return false;
     if (b.Key=="FrontWell") return o.State=="open";
     if (o.State!="siphoning" || o.Choice!="ambush" || !this.holyAlive()) return false;
     foreach (key in [o.Legion,o.Purge])

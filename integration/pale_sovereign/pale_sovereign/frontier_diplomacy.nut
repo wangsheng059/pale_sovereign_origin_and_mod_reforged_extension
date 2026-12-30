@@ -26,7 +26,7 @@ F.campValid <- function(site)
 };
 F.northService <- function(s,threshold=0,parley=false)
 {
-    if (!this.on("BarbarianHub") || s==null || ::MSU.isNull(s) || !s.isAlive() || s.isInCombat() || this.travelDist(s)>1) return false;
+    if (!this.on("BarbarianHub") || s==null || ::MSU.isNull(s) || !s.isAlive() || s.isInCombat() || !this.atBuilding(s)) return false;
     local h=this.of(s), faction=::World.FactionManager.getFaction(s.getFaction());
     if (faction==null || faction.getType()!=::Const.FactionType.Barbarians || h!=null && (h.Frozen || h.Siege || h.Destroyed)) return false;
     if (h==null && this.NorthCamps.find(s.getTypeID())==null) return false;
@@ -316,6 +316,37 @@ F.ordinaryCamp <- function(site,orc)
     if (!this.campValid(site) || site.getFlags().has("IsContractLocation") || site.getFlags().has("IsQuestLocation")) return false;
     return (orc ? this.OrcCamps : this.NorthCamps).find(site.getTypeID())!=null;
 };
+// Ordinary camps are streamed by the engine. Fill only a missing local roster;
+// never roll over casualties, touch scripted sites, or pre-charge every distant camp.
+F.ensureCampGuard <- function(site)
+{
+    if (!this.Enabled || this.D==null || !this.D.Stages[1] || this.Loading || this.IsPreSim || this.Creating ||
+        site==null || ::MSU.isNull(site) || !site.isAlive() || site.isParty() || site.isInCombat()) return false;
+    local id=site.getTypeID(), orc=this.OrcCamps.find(id)!=null;
+    if (!orc && this.NorthCamps.find(id)==null) return false;
+    if (!this.ordinaryCamp(site,orc) || !site.m.IsSpawningDefenders || site.m.DefenderSpawnList==null ||
+        site.getTroops().len()!=0 || site.m.Resources<=0) return false;
+    local faction=::World.FactionManager.getFaction(site.getFaction());
+    if (faction==null || faction.getType()!=(orc?::Const.FactionType.Orcs : ::Const.FactionType.Barbarians)) return false;
+    site.createDefenders();
+    return site.getTroops().len()>0;
+};
+F.GuardTile <- null;
+F.Hooks.Rebind.push(function(){F.GuardTile=null;});
+F.Hooks.Update.push(function()
+{
+    if (F.Loading || F.IsPreSim || F.Creating || ::Tactical.isActive()) return;
+    local player=::World.State.getPlayer();
+    if (player==null || ::MSU.isNull(player)) return;
+    local tile=player.getTile(), key=tile.SquareCoords.X+tile.SquareCoords.Y*65536;
+    if (F.GuardTile==key) return;
+    F.GuardTile=key;
+    foreach (s in ::World.getAllEntitiesAtPos(player.getPos(),540.0))
+    {
+        if (s==null || ::MSU.isNull(s) || !s.isAlive() || s.isParty() || !s.isLocation()) continue;
+        if (s.getTile().getDistanceTo(tile)<=2) F.ensureCampGuard(s);
+    }
+});
 F.registerTribeCamp <- function(owner,site)
 {
     if (!this.Enabled || this.Loading || this.IsPreSim || !("Front" in this.D) || this.D.Front.Tribes.len()!=3) return;

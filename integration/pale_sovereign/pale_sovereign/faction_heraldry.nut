@@ -12,11 +12,89 @@ F.layer <- function( entity, slot, brush, atX=0, atY=0 )
     s.Visible=true;
     if (atX!=0 || atY!=0) entity.setSpriteOffset(slot,::createVec(atX,atY));
 };
+// Scale only custom map locations and managed facilities. The body is the pickable world sprite.
+F.BuildingScale <- 1.5;
+F.BuildingReach <- ::Math.ceil(F.BuildingScale).tointeger();
+F.largeBuilding <- function(s)
+{
+    if (s==null || ::MSU.isNull(s)) return false;
+    local f=s.getFlags();
+    if (f.has("FH_ManagedFacility") || f.has("FH_Post")) return true;
+    local h=this.of(s);
+    return h!=null && this.isLocation(h);
+};
+F.buildingReach <- function(s)
+{
+    return this.largeBuilding(s) ? this.BuildingReach : 1;
+};
+F.atBuilding <- function(s)
+{
+    return s!=null && !::MSU.isNull(s) && this.travelDist(s)<=this.buildingReach(s);
+};
+F.scaleBuilding <- function(s)
+{
+    // Absolute values prevent compounding after a rebuild, load or ownership change.
+    foreach (key in ["body","fh_frame","fh_crest","fh_war_banner"])
+        if (s.hasSprite(key)) s.getSprite(key).Scale=this.BuildingScale;
+};
+// The engine normally picks a location from the original tile, independent of sprite scale.
+// Retain the native entity priority and sample its actual footprint in inverse-scaled space.
+F.pickBuilding <- function(native, pos, radius)
+{
+    local hits=native.call(::World,pos,radius);
+    if (radius!=1 || hits==null || hits.len()!=0) return hits;
+    local best=null, score=0.0;
+    foreach (s in ::World.getAllEntitiesAtPos(pos,120.0*this.BuildingScale))
+    {
+        if (s==null || ::MSU.isNull(s) || !s.isAlive() || s.isParty() || !this.largeBuilding(s)) continue;
+        if (!s.isDiscovered() || s.isHiddenToPlayer()) continue;
+        local center=s.getPos(), x=pos.X-center.X, y=pos.Y-center.Y;
+        local dist=x*x+4.0*y*y;
+        if (best!=null && dist>=score) continue;
+        local probe=::createVec(center.X+x/this.BuildingScale,center.Y+y/this.BuildingScale);
+        foreach (item in native.call(::World,probe,radius))
+            if (item!=null && item.getID()==s.getID()) {best=s;score=dist;break;}
+    }
+    if (best!=null) hits.push(best);
+    return hits;
+};
+F.withBuildingPick <- function(fn,args)
+{
+    if (!this.Enabled || this.Loading || this.Creating || this.IsPreSim || this.PickingBuilding)
+        return fn.acall(args);
+    local native=::World.getAllEntitiesAndOneLocationAtPos, result=null;
+    this.PickingBuilding=true;
+    ::World.getAllEntitiesAndOneLocationAtPos=function(pos,radius){return F.pickBuilding(native,pos,radius);};
+    try {result=fn.acall(args);}
+    catch(e)
+    {
+        ::World.getAllEntitiesAndOneLocationAtPos=native;
+        this.PickingBuilding=false;
+        throw e;
+    }
+    ::World.getAllEntitiesAndOneLocationAtPos=native;
+    this.PickingBuilding=false;
+    return result;
+};
+F.PickingBuilding <- false;
+S.Mod.hook("scripts/states/world_state",function(q)
+{
+    q.onMouseInput = @(__original) function(mouse)
+    {
+        if (mouse.getID()!=1 && mouse.getID()!=2 && mouse.getID()!=6) return __original(mouse);
+        return F.withBuildingPick(__original,[this,mouse]);
+    };
+    q.updateCursorAndTooltip = @(__original) function()
+    {
+        return F.withBuildingPick(__original,[this]);
+    };
+});
 F.markCapital <- function( h, s )
 {
     if (s==null || h.Destroyed) return;
     local flags=s.getFlags(), role=flags.get("ConquestRole");
     this.layer(s,"fh_crest","fh_mark_capital_"+h.Kind);
+    if (this.isLocation(h)) this.scaleBuilding(s);
     if (["border_keep","gilded_necropolis","goblin_necropolis"].find(role)!=null && S.conquestSpec(s).Capital)
     {
         if (!flags.has("FH_SiteBrush") && s.getSprite("body").getBrush()!=null)

@@ -374,7 +374,7 @@ F.startRaid <- function( uid )
 {
     if (!this.Enabled || this.D.Encounter!=null || typeof uid!="string") return false;
     local h=this.getHub(::split(uid,"/")[0]), a=this.findChild(h,uid);
-    if (!this.freshHome(h) || a==null || !a.Active || this.locked(uid) || this.travelDist(this.entity(a.ID))>1 || h.Kind=="court" && this.signed()) return false;
+    if (!this.freshHome(h) || a==null || !a.Active || this.locked(uid) || !this.atBuilding(this.entity(a.ID)) || h.Kind=="court" && this.signed()) return false;
     if (h.Kind=="holy" && !this.holyAlive()) return false;
     if (h.Kind!="court" && !this.isFrontier(h.Kind) && a.Index==0 && (!S.isActive() || ::World.getTime().IsDaytime)) return false;
     local v=this.link("Raid",h,a);

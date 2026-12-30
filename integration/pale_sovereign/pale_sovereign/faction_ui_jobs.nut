@@ -6,7 +6,7 @@ F.jobBanner <- function( k )
 F.jobOffice <- function( h )
 {
     if (h.Kind=="holy") return S.isActive() && S.castleHere()!=null;
-    return this.travelDist(this.site(h))<=1 && (h.Kind!="court" || this.signed());
+    return this.atBuilding(this.site(h)) && (h.Kind!="court" || this.signed());
 };
 F.uiOfferJob <- function( m, k,h, target, bargain=false )
 {

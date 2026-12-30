@@ -985,6 +985,7 @@ local function frontier(c)
             local oldB=scar.getItems().getItemAtSlot(sl.Body);
             if (oldB!=null) scar.getItems().unequip(oldB);
             scar.getItems().equip(arm);scar.getSkills().update();
+            c.eq(F.tuskPauldrons(scar),upSpec[0]=="tusk_shoulders_upgrade","worn tusk shoulders "+upSpec[0]+" ("+tag+")");
             c.ok(F.ironScars(scar),"ironScars evaluates original -14 base weight despite "+upSpec[0]+" ("+tag+")");
         }
 

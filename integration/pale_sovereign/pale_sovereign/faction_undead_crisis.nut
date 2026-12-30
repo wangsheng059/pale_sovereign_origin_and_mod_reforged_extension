@@ -79,6 +79,7 @@ F.obeliskVisual <- function(o,state)
     if (s==null) return;
     local id=state=="siphoning"?"fh_obelisk_active":state=="depleted"?"fh_obelisk_spent":state=="ruined"?"fh_obelisk_broken":"fh_undead_0";
     s.getSprite("body").setBrush(id);
+    this.scaleBuilding(s);
     if (state=="siphoning") s.m.Description="黑石虹吸正在输送防腐尸骸。保护这座尖碑直至第 "+o.End+" 天。";
     if (state=="depleted" || state=="ruined") s.m.Description="灵脉已经枯竭。碑座下再也听不到低语。";
     if (!o.Main)

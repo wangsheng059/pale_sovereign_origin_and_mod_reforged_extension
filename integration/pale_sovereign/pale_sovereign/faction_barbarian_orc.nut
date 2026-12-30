@@ -389,6 +389,7 @@ F.outpost <- function(tile,name,owner,brush,role)
     s.getFlags().set("FH_Post",role);
     s.getFlags().set("FH_PostBrush",brush);
     s.getSprite("body").setBrush(brush);
+    this.scaleBuilding(s);
     this.frontierState().Landmarks["s"+s.getID()] <- {ID=s.getID(),Brush=brush,Name=name,Role=role};
     return s;
 };
@@ -602,7 +603,7 @@ F.Hooks.Rebind.push(function(){
     foreach (data in F.D.Front.Landmarks)
     {
         local o=F.entity(data.ID);
-        if (o!=null) { o.getSprite("body").setBrush(data.Brush); o.m.Name=data.Name; }
+        if (o!=null) { o.getSprite("body").setBrush(data.Brush); F.scaleBuilding(o); o.m.Name=data.Name; }
     }
 });
 S.Mod.hook("scripts/entity/world/locations/legendary/black_monolith_location",function(q)

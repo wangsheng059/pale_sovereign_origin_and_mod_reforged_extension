@@ -150,7 +150,7 @@ B.help <- function( m,w )
     {
         local c=F.D.Court;
         local text="商业声望达到 "+c.Renown+" 或拥有一座古堡。";
-        text+="到已发现的王庭 1 格内请求觐见，昼夜均可。";
+        text+="到已发现的王庭 2 格内请求觐见，昼夜均可。";
         if (F.on("CrisisLink")) text+="也可在夜间的空旷野外等候使者，扎营时仍有机会。";
         if (c.RefuseUntil>F.D.Day) text+="拒绝后需等到第 "+c.RefuseUntil+" 天。";
         if (c.AlertUntil>F.D.Day) text+="王庭戒备至第 "+c.AlertUntil+" 天。";
@@ -335,7 +335,7 @@ F.raidBlock <- function( h,a )
     if (this.locked(a.UID)) return "已有委托或战事锁定了这里。";
     if (h.Kind=="court" && this.signed() || h.Kind=="holy" && !this.holyAlive()) return "当前关系不允许袭击。";
     if (h.Kind!="court" && !this.isFrontier(h.Kind) && a.Index==0 && (!S.isActive() || ::World.getTime().IsDaytime)) return "需要亡灵主宰起源并在夜间动手。";
-    if (this.travelDist(this.entity(a.ID))>1) return "需到达目标所在格或相邻格。";
+    if (!this.atBuilding(this.entity(a.ID))) return "请靠近设施至 2 格内。";
     return "";
 };
 F.FacilityEffects <- {
@@ -547,7 +547,7 @@ B["local"] <- function( m,w )
     if (!fromKey || w.Source=="" || w.Source=="book")
     {
         local h=F.getHub("court");
-        if (h!=null && F.travelDist(F.site(h))<=1 && (F.signed() || h.Route=="necropolis" || "Invited" in F.D.Court && F.D.Court.Invited || F.canRequestAudience()))
+        if (h!=null && F.atBuilding(F.site(h)) && (F.signed() || h.Route=="necropolis" || "Invited" in F.D.Court && F.D.Court.Invited || F.canRequestAudience()))
         {
             local row=F.uiLine(m,h.UID,h.Name,"王庭 · 距离 "+F.travelDist(F.site(h))+" 格","在此与三巢议事，或查看领地。","capital_court");
             F.uiLink(row,"王庭议事厅","order",h.UID,h);
@@ -555,7 +555,7 @@ B["local"] <- function( m,w )
     }
     local key=w.Source=="command_patrol"?"command_patrol":"assault";
     m.hint="["+F.uiKey(key)+"] 附近行动　城镇 "+towns+(S.isActive()?" · 随军 "+patrols:"");
-    m.empty="附近没有可操作目标。请靠近城镇至 1 格内"+(S.isActive()?"，或靠近可指挥队伍至 2 格内。":"。");
+    m.empty="附近没有可操作目标。请靠近城镇至 1 格内、新据点与设施至 2 格内"+(S.isActive()?"，或靠近可指挥队伍至 2 格内。":"。");
 };
 B.allies <- function( m,w )
 {
@@ -581,11 +581,11 @@ F.BranchBrief <- {
 F.uiBranch <- function( m,h,s,key )
 {
     local f=s.getFlags(), old=f.get("ConquestUpgrade"), set=old==key, cost=old==null?0:20;
-    local d=this.Upgrades[key],n=this.travelDist(s), block=n>1?"请先到达城下。":set?"当前正在使用这一专精。":old!=null && h.Kind!="court"?"此城已经选择专精。":cost>S.get("Reserve")?"防腐尸骸不足。":"";
+    local d=this.Upgrades[key],n=this.travelDist(s), block=n>this.buildingReach(s)?"请先到达城下。":set?"当前正在使用这一专精。":old!=null && h.Kind!="court"?"此城已经选择专精。":cost>S.get("Reserve")?"防腐尸骸不足。":"";
     local row=this.uiLine(m,key,d[0],(set?"当前专精":"改造费　"+cost+" 防腐尸骸"),this.BranchBrief[key]+"\n巡逻队　"+this.UndeadPatrol[key][0]+"\n失守后停产，专精效果终止。",key,n);
     if (set) row.body+="\n下次交付　"+this.uiWhen(f.getAsInt("FH_NextWorkshop"));
     row.art=this.isFrontier(h.Kind)?this.frontArt(h.Kind):this.uiArt(h.Kind+(::World.getTime().IsDaytime?"_day":"_night"));
-    this.uiButton(row,"采用专精",@() F.travelDist(s)<=1 && f.get("ConquestUpgrade")==old && F.setUpgrade(s,key),
+    this.uiButton(row,"采用专精",@() F.atBuilding(s) && f.get("ConquestUpgrade")==old && F.setUpgrade(s,key),
         d[0]+"\n防腐尸骸　"+S.get("Reserve")+" → "+(S.get("Reserve")-cost)+"\n"+(h.Kind=="court"?"下次改换消耗 20 防腐尸骸。":"本次选择无法撤回。"),block,h);
     this.uiLink(row,"首都储备","balances",h.UID,h);
 };

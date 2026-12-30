@@ -5,10 +5,10 @@ F.duelEligible <- function(a)
     if (a.getFlags().has("FH_DuelMirror") || a.getFlags().has("FH_Defector")) return false;
     return a.getID()!=0 && ::World.getPlayerRoster().getAll().find(a)!=null;
 };
-F.tribalAudience <- function(h,range=1)
+F.tribalAudience <- function(h,range=null)
 {
     return h!=null && this.on("OrcHub") && this.isTribe(h.Kind) && this.freshHome(h) && !h.Siege && !this.site(h).isInCombat()
-        && this.travelDist(this.site(h))<=range && !::World.State.getPlayer().isInCombat() && this.D.Encounter==null && this.Active==null;
+        && this.travelDist(this.site(h))<=(range==null?this.BuildingReach:range) && !::World.State.getPlayer().isInCombat() && this.D.Encounter==null && this.Active==null;
 };
 F.BloodArenaSpecs <- {
     blood_champ={Name="血盟冠军死斗",Cap=2,Fee=1200,Cooldown=10,
@@ -46,7 +46,7 @@ F.duelValid <- function(d,queued=false)
         local pit=this.D.Front.Pit;
         return pit!=null && pit.UID==d.Pit && d.Start<pit.End && this.travelDist(home)<=pit.Radius;
     }
-    return this.travelDist(home)<=1;
+    return this.atBuilding(home);
 };
 F.openFootChallenge <- function(site,mode,seats)
 {

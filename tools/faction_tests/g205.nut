@@ -77,11 +77,11 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_reforged", ">mod_pale_sovereign
                 c.ok(F.on("CrisisLink") && S.isActive(),"origin and crisis enabled");
                 local ev=::World.Events.getEvent("event.fr_goblin_blood_envoy");
                 c.ok(ev!=null && world.isPaused(),"event registered while paused");
-                place(loc.getTile(),2);
+                loc.setDiscovered(true);place(loc.getTile(),3);
                 ev.onUpdateScore();c.eq(ev.m.Score,0,"daylight random blocked");
                 night=true;fakeCamp=true;
                 c.ok(::World.Assets.isCamping(),"camping override");ev.onUpdateScore();c.eq(ev.m.Score,95,"paused camp score");
-                c.ok(!F.canRequestAudience(),"two tiles");
+                c.ok(!F.canRequestAudience(),"three tiles");
                 night=false;fakeCamp=false;loc.setDiscovered(true);place(loc.getTile(),1);
                 c.ok(F.invitation(false),"decline");
                 c.eq(c0.RefuseUntil,d.Day+20,"refusal cooldown");
@@ -92,9 +92,9 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_reforged", ">mod_pale_sovereign
                 c.ok(F.canRequestAudience(),"one tile by day");
                 local m=display("order","court"), a=find(m,"audience","请求觐见");
                 c.ok(a!=null && find(m,"audience","强攻王庭")!=null,"both available");
-                place(loc.getTile(),2);click(a);
+                place(loc.getTile(),3);click(a);
                 c.ok(!c0.Invited,"walked away");
-                place(loc.getTile(),1);m=display("order","court");click(find(m,"audience","请求觐见"));
+                place(loc.getTile(),2);c.ok(F.canRequestAudience(),"two tiles");m=display("order","court");click(find(m,"audience","请求觐见"));
                 c.ok(c0.Invited && !F.signPact(),"invitation only");
                 c.ok(!F.canRequestAudience() && F.storyScore("E1")==0,"no duplicate");
                 c0.Proof="审判官";c.ok(F.signPact(),"proof still works");

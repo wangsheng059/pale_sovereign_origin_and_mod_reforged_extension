@@ -17,7 +17,7 @@ F.frontierButtons <- function(row,h,s,loc,own)
     if (h.Kind=="barbarian")
     {
         row.body+="\n北地关系　"+this.frontierState().NorthRelation+" / 100 · "+this.northStanding(this.frontierState().NorthRelation);
-        this.uiLink(row,"部族营地","northCamp",s.getID().tostring(),h,loc>1?"请靠近至一格以内。":"");
+        this.uiLink(row,"部族营地","northCamp",s.getID().tostring(),h,loc>this.buildingReach(s)?"请靠近至 2 格内。":"");
     }
     if (this.isTribe(h.Kind))
     {
@@ -32,7 +32,7 @@ F.northRow <- function(m,s)
     local n=this.frontierState().NorthRelation,dist=this.travelDist(s), row=this.uiLine(m,"camp."+s.getID(),s.getName(),"北地关系 "+n+" / 100 · "+this.northStanding(n)+" · "+dist+" 格",
         "营外交涉、换物、部众火塘、剥制与荣耀决斗。","capital_barbarian",dist,99999,"北地部族");
     row.art=this.frontArt("barbarian");
-    this.uiLink(row,"营地服务","northCamp",s.getID().tostring(),null,this.northService(s,0,true)?"":"无法进入。请靠近至一格内，并检查当前敌意或围城。");
+    this.uiLink(row,"营地服务","northCamp",s.getID().tostring(),null,this.northService(s,0,true)?"":"无法进入。请靠近至 "+this.buildingReach(s)+" 格内，并检查当前敌意或围城。");
     this.uiLocate(row,s.getTile());
 };
 F.nearFrontier <- function(m,w)
@@ -40,23 +40,23 @@ F.nearFrontier <- function(m,w)
     if (this.on("BarbarianHub"))
     {
         local f=this.factionOf(["Barbarians"]), home=this.site(this.getHub("barbarian"));
-        if (home!=null && this.travelDist(home)<=1 && !this.getHub("barbarian").Frozen) this.northRow(m,home);
+        if (home!=null && this.atBuilding(home) && !this.getHub("barbarian").Frozen) this.northRow(m,home);
         if (f!=null) foreach (s in f.getSettlements()) if (s!=home && this.campValid(s) && this.NorthCamps.find(s.getTypeID())!=null && this.travelDist(s)<=1) this.northRow(m,s);
     }
     foreach (h in this.hubs())
     {
         if (!this.isFrontier(h.Kind) || !this.freshHome(h)) continue;
         local p=this.site(h);
-        if (this.isTribe(h.Kind) && this.travelDist(p)<=1) this.uiSitesRow(m,h);
+        if (this.isTribe(h.Kind) && this.atBuilding(p)) this.uiSitesRow(m,h);
         foreach (a in h.Children)
         {
             local loc=this.entity(a.ID);
-            if (loc!=null && this.travelDist(loc)<=1) this.uiChild(m,h,a);
+            if (loc!=null && this.atBuilding(loc)) this.uiChild(m,h,a);
         }
     }
     local c=this.campaign("undead");
     if (c!=null) foreach (o in c.Obelisks)
-        if (this.liveObelisk(c,o) && this.travelDist(this.entity(o.ID))<=1) this.uiWell(m,o);
+        if (this.liveObelisk(c,o) && this.atBuilding(this.entity(o.ID))) this.uiWell(m,o);
     if ("townHasSmith" in this && (this.on("OrcHub") || S.countItems("misc.orc_black_iron_ingot")>0))
     {
         foreach (s in ::World.EntityManager.getSettlements())
@@ -245,7 +245,7 @@ F.uiWell <- function(m,o)
     local r=this.uiLine(m,o.UID,s.getName(),labels[o.State]+" · 距离 "+d+" 格",text,"capital_undead",d,o.End<0?99999:o.End,"冥界王权");
     r.art=this.frontArt("undead");
     this.uiLocate(r,s.getTile());
-    local reason=d>1?"请接近到一格以内。":this.locked(o.UID)?"已有行动锁定此处。":"";
+    local reason=d>this.buildingReach(s)?"请靠近至 2 格内。":this.locked(o.UID)?"已有行动锁定此处。":"";
     if (o.State=="open") this.uiButton(r,"夺取尖碑",@() F.wellFight(o.UID),"击败守卫后决定尖碑的命运。",reason,this.getHub(o.Source),true);
     if (o.State=="siphoning" && o.Choice=="ambush")
     {

@@ -22,7 +22,7 @@ F.plainItem <- function( item )
 };
 F.merchantNear <- function( h )
 {
-    return this.freshHome(h) && !h.Siege && this.travelDist(this.site(h))<=1 &&
+    return this.freshHome(h) && !h.Siege && this.atBuilding(this.site(h)) &&
         (h.Kind=="court"?this.canCourt("market"):this.tolerates(h) || this.hasInsider(h));
 };
 F.uiProduct <- function( m,h,k,marks=false )
@@ -166,7 +166,7 @@ B.lineup <- function( m,w )
 F.atCourt <- function()
 {
     local h=this.getHub("court");
-    return this.on("GoblinPaleDiplomacy") && h!=null && this.travelDist(this.site(h))<=1;
+    return this.on("GoblinPaleDiplomacy") && h!=null && this.atBuilding(this.site(h));
 };
 F.threshold <- function( value, steps )
 {
@@ -188,7 +188,7 @@ B.order <- function( m,w )
 {
     local h=F.getHub("court"),c=F.D.Court;
     if (h==null || h.Destroyed || !F.on("GoblinPaleDiplomacy")) return;
-    local home=F.site(h), near=F.atCourt(), reason=near?"":"需要靠近王庭至 1 格内。";
+    local home=F.site(h), near=F.atCourt(), reason=near?"":"需要靠近王庭至 2 格内。";
     m.banner=F.uiArt("hall");
     if (h.Route=="necropolis")
     {

@@ -38,7 +38,7 @@ F.tradeCandidate <- function( name )
 F.sellMaterial <- function( key, instance, donate=false )
 {
     local h=this.getHub("court");
-    if (!this.canCourt("market") || !this.freshHome(h) || this.travelDist(this.site(h))>1 || !(key in this.TradeIns)) return false;
+    if (!this.canCourt("market") || !this.freshHome(h) || !this.atBuilding(this.site(h)) || !(key in this.TradeIns)) return false;
     local entry=this.TradeIns[key], it=this.tradeCandidate(key), w=::World.Assets;
     if (it==null || it.getInstanceID()!=instance) return false;
     if (donate && h.Balance[entry[2]]>=h.Cap[entry[2]]) return false;
@@ -81,7 +81,7 @@ F.bazaarPrice <- function( key )
 F.tradeBlock <- function( key )
 {
     local h=this.getHub("court"), c=this.D.Court;
-    if (!this.canCourt("market") || !this.freshHome(h) || !(key in this.Bazaar) || this.travelDist(this.site(h))>1) return "需在地精王庭附近交易。";
+    if (!this.canCourt("market") || !this.freshHome(h) || !(key in this.Bazaar) || !this.atBuilding(this.site(h))) return "需在地精王庭附近交易。";
     if (h.Siege || !(key in c.Inventory) || c.Inventory[key]<=0 || this.D.Day>=c.SupplyDue) return "等待黑市补货。";
     if (key=="venom" && (!this.canCourt("monopoly","spider") || S.oath()!=S.Oath.Scourge)) return "仅蛛王派向亡灵天灾提供。";
     if (key=="venom" && "Venom" in c && c.Venom) return "尸弹已改良。";
@@ -161,7 +161,7 @@ F.southernBarter <- function()
 };
 F.tradeSouthern <- function( h, coin )
 {
-    if (!S.isActive() || !this.tolerates(h) || h.Kind!="south" || this.travelDist(this.site(h))>1 || !("NightTrade" in h) || h.NightTrade!=h.Epoch ||
+    if (!S.isActive() || !this.tolerates(h) || h.Kind!="south" || !this.atBuilding(this.site(h)) || !("NightTrade" in h) || h.NightTrade!=h.Epoch ||
         "NextExchange" in h && this.D.Day<h.NextExchange || !this.operating(h,2)) return false;
     local id=this.next("southern"), w=::World.Assets;
     if (!this.reserve(h,id,{AlchemyPowder=20})) return false;
@@ -275,7 +275,7 @@ F.canBid <- function( lot )
 {
     local c=this.D.Court;
     if (!this.canCourt("market") || lot==null || lot.State!="open" || c.Auction==null || c.Epoch!=lot.Epoch || c.Auction.UID!=lot.Auction ||
-        this.D.Day>=lot.Ends || this.travelDist(this.site(this.getHub("court")))>1) return false;
+        this.D.Day>=lot.Ends || !this.atBuilding(this.site(this.getHub("court")))) return false;
     if ("Prisoner" in lot) return ::World.getPlayerRoster().getSize()<::World.Assets.getBrothersMax();
     if (lot.Camp!=0) return this.entity(lot.Camp)!=null;
     return this.saleObject(lot.UID)!=null;

@@ -58,7 +58,7 @@ F.canRequestAudience <- function()
 {
     if (!this.inviteReady(false) || this.D.Encounter!=null || this.Active!=null) return false;
     local court=this.getHub("court"), loc=this.site(court);
-    return loc!=null && loc.isDiscovered() && !court.Siege && !loc.isInCombat() && this.travelDist(loc)<=1
+    return loc!=null && loc.isDiscovered() && !court.Siege && !loc.isInCombat() && this.atBuilding(loc)
         && !::World.State.getPlayer().isInCombat();
 };
 F.invitation <- function( accept )

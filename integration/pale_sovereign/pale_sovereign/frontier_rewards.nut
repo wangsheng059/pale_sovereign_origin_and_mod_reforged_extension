@@ -181,6 +181,7 @@ F.decideFrontier <- function(uid,battle,preserve)
     site.m.Description="最后的守军已经倒下，熏黑的断壁间只剩寒风。";
     site.m.Troops.clear();
     site.getSprite("body").setBrush("fh_"+h.Kind+"_hub_ruins");
+    this.scaleBuilding(site);
     this.layer(site,"fh_war_banner","");
     this.frontierState().Landmarks["s"+site.getID()] <- {ID=site.getID(),Name=site.m.Name,Role="ruins",Brush="fh_"+h.Kind+"_hub_ruins"};
     h.Destroyed=true;
