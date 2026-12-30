@@ -200,6 +200,14 @@ def freeze_rounds(src):
     return src
 
 
+CASTER_CASES = {
+    "wolf_mage": ["goblin_fighter", "goblin_shaman:dire_mount_wolf", "goblin_fighter", "goblin_ambusher", "goblin_leader"],
+    "boar_mage": ["orc_warrior", "orc_shaman:war_boar", "orc_young", "orc_berserker", "orc_scar_snatcher"],
+    "raven_mage": ["rf_draugr_warrior", "rf_draugr_shaman:bone_eagle", "rf_draugr_thrall", "rf_draugr_huskarl", "rf_draugr_warrior"],
+    "wing_mage": ["orc_warrior", "orc_shaman:wyvern_tamed", "orc_young", "orc_berserker", "orc_scar_snatcher"],
+    "bat_mage": ["goblin_fighter", "goblin_arch_shaman_boss:sky_hunter_bat", "goblin_fighter", "goblin_ambusher", "goblin_leader"],
+    "boar_knight": ["orc_warrior", "orc_ironscar_ravager:war_boar", "orc_young", "orc_berserker", "orc_scar_snatcher"],
+}
 PLAYER = ("hunter", "lances", "flame", "tundra", "crimson")
 EXTRA = """
         { ID = "tundra", Mount = "undead_gryphon", PetMount = "bone_warhorse", Rides = 2,
@@ -249,8 +257,11 @@ MENTOR = """
 def player_source(cases, seeds, trace, mentor=None):
     """Keep the original formations and seeds stable when adding a giant rush trial."""
     src = (ROOT / "tools/cavalry_tests/g17_plan_a_undead.nut").read_text(encoding="utf8")
+    extra = EXTRA + "".join(
+        ',\n        { ID = "' + label + '", Mount = "bone_warhorse", PetMount = "bone_warhorse", Rides = 1, Caster = true, Foes = ' +
+        json.dumps(roster) + " }" for label, roster in CASTER_CASES.items())
     src = src.replace("\n    ];\n    foreach (i, form in formations)",
-                      "," + EXTRA + "\n    ];\n    foreach (i, form in formations)\n        if (" +
+                      "," + extra + "\n    ];\n    foreach (i, form in formations)\n        if (" +
                       json.dumps(list(cases)) + ".find(form.ID)!=null)")
     src = src.replace("sd <= 3;", f"sd <= {seeds};")
     src = src.replace('job.Form.ID == "hunter" ? 4 :', '"Rides" in job.Form ? job.Form.Rides : job.Form.ID == "hunter" ? 4 :')
@@ -261,6 +272,8 @@ def player_source(cases, seeds, trace, mentor=None):
     if trace:
         log = TRACE.replace("|| bench.Units[a.getID()])", "|| !bench.Units[a.getID()])")
         log = log.replace('field="trace_"+a.ClassName', 'field="trace_"+a.getFlags().get("BenchRole")')
+        if any(label in CASTER_CASES for label in cases):
+            log = log.replace("|| !bench.Units[a.getID()])", '|| !a.getFlags().has("MeasuredCaster"))')
         src = src.replace("            local result = __original(_attacker, _skill, _hitInfo);",
                           """            local role=ourTarget?this.getFlags().get("BenchRole"):null;
             local from=T.isOnField(_attacker)?_attacker.ClassName:"field";
@@ -283,6 +296,25 @@ def player_source(cases, seeds, trace, mentor=None):
                     local cast="cast_"+(id.find("actives.")==0?id.slice(8):id);
                     if (!(cast in s)) s[cast] <- 0;
                     ++s[cast];""")
+    if any(label in CASTER_CASES for label in cases):
+        src = src.replace("local st = status(us)", """if ("Caster" in job.Form)
+            {
+                them[1].getFlags().set("MeasuredCaster",true);
+                them[1].getFlags().set("BenchRole","caster");
+                c.ok(M.isMounted(them[1]),"mounted focus actor");
+            }
+            local st = status(us)""")
+        src = src.replace("seed = job.Seed, lateActions = 0,", """casterUses="-",casterCharges=0,casterClass=them[1].ClassName,
+                seed = job.Seed, lateActions = 0,""")
+        src = src.replace("                if (own)\n", """                if (!own && T.isOnField(actor) && actor.getFlags().has("MeasuredCaster"))
+                {
+                    s.casterUses+=::Time.getRound()+"."+id.slice(8)+"."+before+"."+actor.getActionPoints()+",";
+                    if (id==M.ChargeID) ++s.casterCharges;
+                }
+                if (own)
+""")
+        src = src.replace("stats.hp <- p.hp;", """stats.hp <- p.hp;
+                stats.casterHP <- T.isOnField(them[1])?them[1].getHitpoints():0;""")
     src = freeze_rounds(src)
     if mentor:
         src = src.replace("    local function brother(", MENTOR.replace("ROUTE", mentor.capitalize()) +
@@ -340,6 +372,50 @@ INFANTRY = """
 
 """
 
+def pet_source(src, kind, mounted=False):
+    """Replace only slot four. Keep the two wings and five enemies intact."""
+    mount = '"bone_warhorse"' if mounted else 'null'
+    src = src.replace('companion("skeleton_medium", job.Form.PetMount,',
+                      f'companion("{kind}", {mount},')
+    src = src.replace('        local data = M.Coffins.readData(it);', '''        if (mid != null)
+        {
+            local data = M.Coffins.readData(it);''')
+    for assignment in ["data.Mode", "data.Rides", "data.SelfRec"]:
+        src = src.replace("        " + assignment, "            " + assignment)
+    src = src.replace('        M.Coffins.writeData(it, data);', '            M.Coffins.writeData(it, data);\n        }')
+    src = src.replace('        if (!M.isMounted(u))\n            throw "coffin attach failed',
+                      '        if (mid==null) return ready(u);\n        if (!M.isMounted(u))\n            throw "coffin attach failed')
+    if not mounted:
+        src = src.replace('c.eq(st.rides, 3, "three mounted allies");',
+                          'c.eq(st.rides, 2, "one foot companion");')
+        src = src.replace('foreach (k in [3, 4])', 'foreach (k in [4])')
+    return track_slot(src)
+
+
+def track_slot(src):
+    """Record actual uses, damage and survivability on the tested actor."""
+    src = src.replace('local st = status(us)', '''us[3].getFlags().set("MeasuredPet",true);
+            local st = status(us)''')
+    src = src.replace('            if (ourTarget) bench.Score.taken += loss;',
+                      '''            if (ourTarget && this.getFlags().has("MeasuredPet")) bench.Score.slotTaken+=loss;
+            if (!ourTarget && _attacker!=null && !::MSU.isNull(_attacker) && _attacker.getFlags().has("MeasuredPet"))
+                bench.Score.slotDealt+=loss;
+            if (ourTarget) bench.Score.taken += loss;''')
+    src = src.replace('                    ++s.actions;', '''                    ++s.actions;
+                    if (T.isOnField(actor) && actor.getFlags().has("MeasuredPet"))
+                    {
+                        s.slotUses+=::Time.getRound()+"."+id.slice(8)+"."+before+"."+actor.getActionPoints()+",";
+                        ++s.slotActions;
+                        if (id=="actives.darkflight") ++s.slotFlights;
+                        if (this.isAttack() && id!="actives.darkflight") ++s.slotStrikes;
+                    }''')
+    src = src.replace('seed = job.Seed, lateActions = 0,', '''slotUses="-",slotDealt=0,slotTaken=0,slotActions=0,slotFlights=0,slotStrikes=0,
+                slotClass=us[3].ClassName,slotHPMax=us[3].getHitpointsMax(),slotAP=us[3].getActionPointsMax(),
+                seed = job.Seed, lateActions = 0,''')
+    return src.replace("stats.hp <- p.hp;", """stats.hp <- p.hp;
+                stats.slotHP <- T.isOnField(us[3])?us[3].getHitpoints():0;""")
+
+
 def infantry_source(src):
     src = src.replace('Scenario = "scenario.pale_sovereign"', 'Scenario = "scenario.early_access"')
     src = src.replace("    local function brother(", INFANTRY + "    local function brother(")
@@ -378,6 +454,9 @@ def infantry_source(src):
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--cases", nargs="+")
+    p.add_argument("--pet", choices=["rf_vampire_lord", "vampire", "orc_shaman", "goblin_shaman",
+                                       "skeleton_priest", "zombie_knight", "rf_zombie_orc_warlord", "skeleton_heavy"])
+    p.add_argument("--mounted", action="store_true", help="Put the selected companion on a bone warhorse")
     p.add_argument("--infantry", action="store_true", help="Seven ordinary living mercenaries in a separate origin")
     p.add_argument("--mentor", choices=["scourge", "champion"], help="Use a level 11 Mentor in place of the archer")
     p.add_argument("--player", action="store_true", help="Run the five Plan A formations")
@@ -389,7 +468,7 @@ def main():
     p.add_argument("--trace", action="store_true", help="Record leading behavior, position, AP and nearest enemy")
     p.add_argument("--label", required=True)
     args = p.parse_args()
-    allowed = (*PLAYER, "giants") if args.player else BATTLES
+    allowed = (*PLAYER, "giants", *CASTER_CASES) if args.player else BATTLES
     args.cases = args.cases or list(PLAYER if args.player else BATTLES)
     if any(k not in allowed for k in args.cases):
         p.error("Available cases: " + ", ".join(allowed))
@@ -399,6 +478,10 @@ def main():
         p.error("Player factions are fixed")
     if args.infantry and (not args.player or args.mentor):
         p.error("Use --infantry with --player and without --mentor")
+    if args.pet and (not args.player or args.infantry):
+        p.error("Select --pet in a --player formation with coffins")
+    if args.mounted and not args.pet:
+        p.error("Use --mounted with --pet")
     if args.mentor and not args.player:
         p.error("Use --mentor with --player")
     if not re.fullmatch("[A-Za-z0-9_-]+", args.label):
@@ -417,6 +500,8 @@ def main():
                 source(args.cases, args.seeds, args.side, args.control, args.trace))
         if args.infantry:
             code = infantry_source(code)
+        if args.pet:
+            code = pet_source(code, args.pet, args.mounted)
         if args.stand:
             key = "        return ready(a);"
             if code.count(key) != 1:
@@ -444,7 +529,8 @@ def main():
         rows = result.get("pairs", [])
         formations = args.cases if args.player else {k: BATTLES[k] for k in args.cases}
         result.update(packages=packages, side=args.side, control=args.control, formations=formations,
-                      first=args.first, seeds=args.seeds, stand=args.stand, mentor=args.mentor, infantry=args.infantry)
+                      first=args.first, seeds=args.seeds, stand=args.stand, mentor=args.mentor, infantry=args.infantry,
+                      pet=args.pet, mounted=args.mounted)
         if args.control:
             result["opponents"] = {k: common_opponent(BATTLES[k][0]) for k in args.cases}
         if args.control == "paired":
