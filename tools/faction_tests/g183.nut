@@ -308,6 +308,7 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                                 c.eq(res.error, "", "resist probe error " + cur.Tag + " " + res.error);
                                 c.ok(!res.legacyPredict, "no legacy attack prediction text " + cur.Tag);
                                 c.eq(res.tipCount, 0, "Plan 2 removed persistent .fh-res-tip " + cur.Tag);
+                                c.eq(res.badValueStyle, 0, "black 13px resistance values in 36px columns " + cur.Tag);
                                 c.ok(res.summaryText.find("右键锁定后悬停图标看明细") == null, "Plan 2 no tutorial text in box " + cur.Tag);
                                 if (res.gridIconCount > 0)
                                     c.eq(res.badGridIconSize, 0, "Plan 4 collapsed grid icons 30x30 " + cur.Tag);
@@ -316,6 +317,7 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                                     rows = res.rowCount, cells = res.cellCount, stacks = res.stackCount,
                                     layout = res.rowLayout, missing = res.missingIcons, badSize = res.badIconSize,
                                     iconW = res.iconWidth, iconH = res.iconHeight,
+                                    columnW = res.columnWidth, valuePx = res.valueFont, badStyle = res.badValueStyle,
                                     gridIcons = res.gridIconCount, badGrid = res.badGridIconSize,
                                     hasAttr = res.hasAttrList, bars = res.barIds,
                                     overflow = res.overflowX, strong = res.strongCount, weak = res.weakCount,

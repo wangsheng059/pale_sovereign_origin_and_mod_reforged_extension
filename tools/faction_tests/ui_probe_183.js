@@ -247,6 +247,9 @@
                     badIconSize: 0,
                     iconWidth: 0,
                     iconHeight: 0,
+                    columnWidth: 0,
+                    valueFont: 0,
+                    badValueStyle: 0,
                     gridIconCount: 0,
                     badGridIconSize: 0,
                     hasAttrList: false,
@@ -327,7 +330,15 @@
                             var src = img.attr("src") || "";
                             var m = src.match(/\/([a-z0-9_]+)\.png$/i);
                             keys.push(m ? m[1] : src);
-                            vals.push((cell.find(".fh-res-value").text() || "").trim());
+                            var value = cell.find(".fh-res-value").first();
+                            vals.push((value.text() || "").trim());
+                            var ink = (value.css("color") || "").replace(/\s+/g, "").toLowerCase();
+                            res.valueFont = parseFloat(value.css("font-size")) || 0;
+                            res.columnWidth = this.getBoundingClientRect().width;
+                            if (Math.abs(res.columnWidth - 36) > 0.5 || res.valueFont !== 13 ||
+                                    !/^(?:rgb\(0,0,0\)|rgba\(0,0,0,1\)|#000(?:000)?)$/.test(ink)) {
+                                ++res.badValueStyle;
+                            }
                             if (cell.hasClass("strong")) ++res.strongCount;
                             if (cell.hasClass("weak")) ++res.weakCount;
                             if (cell.hasClass("neutral")) ++res.neutralCount;

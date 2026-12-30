@@ -4,7 +4,7 @@
 
 A Battle Brothers GOG 1.5.2.3 mod collection built around the Pale Sovereign origin and Reforged 0.10.0. All origins support local tactical automation.
 
-**Start a new campaign with V6.1.** Use GOG 1.5.2.3, Reforged 0.10.0, MSU 1.9.0 and Modern Hooks 0.7.0. Keep the matching release for older saves. Published downloads may predate this branch.
+**Start a new campaign with V6.1.** Use GOG 1.5.2.3, Reforged 0.10.0, MSU 1.9.0 and Modern Hooks 0.7.0. Keep a backup of older saves with their corresponding game installation.
 
 ## Highlights
 
@@ -30,6 +30,10 @@ A Battle Brothers GOG 1.5.2.3 mod collection built around the Pale Sovereign ori
 - **Elite troops and champions** receive Reforged passives suited to their armor and role. Random champions can gain one or two more perks. Named leaders have separate builds. Heavy hitters can wait for an approach, while boar riders reserve enough action points to strike at reach.
 - **Northern and orc factions.** Track the Frostmane camp, three rival orc strongholds and the Black Monolith from the campaign intelligence panel. Northern services depend on relations. Each orc tribe tracks intimidation separately. With orc strongholds enabled, the three major tribes start with 20–25 ordinary camps in total. Eight additional camps belong to smaller clans that share the original orc faction, its garrisons and roaming bands. The three strongholds and their outbuildings are counted separately. A barbarian invasion joins the crisis rotation.
 - **Resistances.** Hover over a unit for physical, magic, fire, ice, lightning, acid, holy and necrotic resistance. The last six values include magic resistance. Choose the combat rules before creating the campaign. You can toggle the source breakdown during play.
+
+### Citadels and tactical tooltips
+
+During a noble or holy war, regular expeditions are scheduled 10–12 days apart. A displaced house with another town and enough troops can counterattack in 6–8 days. After a defeat it gets one more attempt in 6–8 days. Both receive five days of warning. Tactical resistance icons now use a tighter, centered 11×11 pixel layout with black 13-pixel values and 36-pixel column spacing.
 
 ### Damage and necromancy
 
@@ -73,11 +77,11 @@ These notes document previous releases. Use the instructions and values above fo
 
 ## Downloads & Release Documentation
 
-Prebuilt packages and the Art Archive PDF are published in [GitHub Releases](https://github.com/wangsheng059/pale_sovereign_origin_and_mod_reforged_extension/releases) (if you find this project useful, a GitHub star is much appreciated):
+[Download V6.1, the changelog and the optional soundtrack](https://github.com/wangsheng059/pale_sovereign_origin_and_mod_reforged_extension/releases/tag/v6.1.0).
 
 - **Launcher and mods.** The client list contains two launcher files and 18 mod ZIPs. Preserve the folder structure and run `bb-launcher-gog.exe` from the game root.
 - **Optional soundtrack** includes 107 tracks. Place `亡灵主宰音乐包.zip` intact in the game's `data` folder alongside the 18 V6.1 packages. It works without the older music mod. To return to your previous music, exit the game and remove the soundtrack ZIP.
-- **V6.0 Art Archive PDF** includes 3,552 assets across 273 pages with a clickable table of contents and an embedded file index. Feedback details are in `亡灵主宰mod反馈地址.txt` at the root of the package.
+- **Changelog.** [Read the Chinese release notes](docs/V6.1更新日志.md) or download the text file. The feedback address is in `亡灵主宰mod反馈地址.txt` in the main archive.
 - **AI Technical Reports (PDF)**: Earlier technical report PDFs remain available in previous GitHub Releases.
 
 ## Repository Layout
@@ -113,8 +117,10 @@ Prebuilt packages and the Art Archive PDF are published in [GitHub Releases](htt
   ```
 - Run one build or deployment at a time per checkout. These commands share the exported test scripts and candidate packages. A second writer exits before replacing either. Retry once the first command finishes. The lock is released automatically on exit.
 - **Local deployment** builds the committed sources. From `mod_src`, run `python deploy.py modular --build --test-plan` to preview the checks, use `--test-only` to test the candidate, or run `python deploy.py modular --build` to install. Before launching the mirror, the gate compiles the changed Squirrel and JavaScript files directly from the candidate ZIPs. Failed assertions, script errors, and missing cases or mirror battles block installation. Only interrupted or stalled runs retry automatically.
-- Preview affected groups with `python deploy.py modular --build --test-plan`. Use `--test-only` to run them in the isolated mirror. The `frontier` suite covers world generation, crises, combat and equipment. Death checks (`g9`) cover added or modified unit scripts and their champion variants compared with the installed build. Faction ledger, dispatch and persistence checks (`g20e`) and local combat AI (`g17`) are selected separately by changed paths. Use `--tests` to request a specific group.
-- **Daily checks** run with `python deploy.py modular --build --quick`. This tests three worlds and three battles in the candidate game, without installing anything. Use `--test-only --tests g17` for combat or `--test-only --tests g19` for maps. Map generation, hub placement and road changes retain the full 30 worlds. Add `--full-tests` to a targeted run to request nine battles or 30 worlds. Short runs have separate results. Automatic deployment still requires complete groups.
+- **Automatic selection** compares the actual ZIP entries. Local changes select specific checks. Shared hooks, changed dependencies, member reordering and unclassified code retain broad coverage. Comment-only changes still get a syntax check. Main tests use `g` IDs and deployment uses `fr` for faction probes. For example, `python deploy.py modular --build --test-only --tests g20,fr209,fr210` tests faction operations, reconquest and player assaults.
+- **Scope.** Use `g6local` for rider decisions, `g12local` for 32 flight choices, and `g21gear`, `g21damage` or `g21units` for equipment, damage or troops. Use `fr180sites`, `fr180north`, `fr180court` or `fr180jobs` for individual panel families, or `fr180` for the whole shared layout. The `g9` check covers the changed actor roster and six fatalities. Real arrow impacts use `fr192`. Ledger and dispatch changes keep the 202-day `g20e` simulation.
+- **Daily checks.** `python deploy.py modular --build --quick` runs three worlds and three battles in the mirror. Map generation, placement and roads keep all 30 worlds. Shared turn scheduling keeps all nine battles. Use `--test-only --full-tests` to expand selected subsets.
+- **Cached results.** Each group keeps the latest verdict for up to 12 combinations of packages, tests and scopes. A failure or interrupted rerun needs a new pass. Short checks cannot certify a full group. Use `--retest` to rerun. Full map checks reject missing, duplicated, misordered or inconsistent seed records.
 - **Campaign upkeep** selects new mount and pet registrations and affected care routines. Pure event, interface or combat changes skip the 15-day simulation. Request `--test-only --tests g16` for the original reference cases.
 - **Faction checks** use `python tools/faction_tests/check.py g180` for frame-confirmed screenshots and `python tools/faction_tests/check.py g205 g206 g207 g208` for four fresh worlds in one process. Use `--isolated` to relaunch per story.
 - For a verified install, run `python deploy.py modular --build --verify-install`. The installer checks the live ZIPs and the clean GOG main menu. With `--full`, it also checks every ZIP entry. A failed check rolls back the bundles and both ledgers if the game is closed and no files have changed since installation.
