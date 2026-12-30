@@ -128,6 +128,7 @@
         "champion_names",
         "mounts_ai",
         "mounts_ai_tactics",
+        "mounts_ai_casters",
         "mounts_ai_crusader",
         "mounts_ai_strike",
         "mounts_ai_turn",

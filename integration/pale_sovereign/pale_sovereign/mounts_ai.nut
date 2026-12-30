@@ -363,6 +363,7 @@ AI.getRoleProfile <- function( _actor )
 
     return {
         IsMounted = isMounted,
+        Caster = isMounted ? this.Casters.school(_actor) : null,
         IsCavalry = isCavalry,
         IsWalker = isWalker,
         State = state,
@@ -1086,6 +1087,11 @@ AI.scoreChargePlan <- function( _behavior, _actor, _plan, _stepAP, _stepFat, _ro
     local air = "ChargeMode" in _plan && _plan.ChargeMode == "air";
     local adjEnemies = this.memo(_actor, "landing_count:" + landing.ID + ":" + air,
         @() S.Flight.countSameLayerHostilesAtTile(_actor, landing, air));
+    if (_role.Caster!=null && !this.Casters.acceptCharge(_actor,_plan,outcome,adjEnemies))
+    {
+        res.RejectReason="caster_keeps_distance";
+        return res;
+    }
     // Core offensive value: target value + expected 2-stage damage + pincer + lethal + utility effects.
     local value = tv * this.Tactics.ChargeTarget + outcome.TotalExpectedDmg * this.Tactics.DamageValue;
     if (this.isPlayerAlliedFaction(_actor)) value += this.PlanA.intercept(_actor, target, air, outcome, landing);
@@ -3215,7 +3221,8 @@ AI.chooseOption <- function( _behavior, actor, role, enemies, _failedKeys )
     {
         local charge = this.findBestChargeOption(_behavior, actor, role, masterCtx, baseline, enemies, _failedKeys, diag);
         consider(charge);
-        consider(this.findBestSpectralChargeOption(_behavior, actor, role, masterCtx, baseline, enemies, _failedKeys, diag));
+        if (role.Caster==null) consider(this.findBestSpectralChargeOption(_behavior, actor, role, masterCtx, baseline, enemies, _failedKeys, diag));
+        else consider(this.Casters.screen(_behavior,actor,role,enemies,_failedKeys));
         // When a rider holding a backup 1H weapon can swap to an intact Bag Lance AND immediately charge this turn,
         // prioritize swapping to the Lance over charging with the backup weapon (except during Mentor emergencies).
         if (isSwapToLance)

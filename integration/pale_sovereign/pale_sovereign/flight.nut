@@ -1087,6 +1087,16 @@ F.getState <- function( _actor )
     catch (e) { return null; }
 };
 
+// A removed actor can be held by a turn callback after the engine has
+// disposed its sprites. A script reference and isPlacedOnMap alone are
+// insufficient during this window. Never probe native graphics to test it.
+F.ownsMapTile <- function(a)
+{
+    if (a==null || ::MSU.isNull(a) || !a.isAlive() || a.isDying() || !a.isPlacedOnMap()) return false;
+    local t=a.getTile();
+    return t!=null && t.IsOccupiedByActor && ::MSU.isEqual(t.getEntity(),a);
+};
+
 F.detectSoloFlyerSpec <- function( _actor )
 {
     _actor = unwrap(_actor);
@@ -1114,7 +1124,7 @@ F.detectSoloFlyerSpec <- function( _actor )
         if (key in this.SoloFlyerSpecs)
             return { Key = key, Spec = this.SoloFlyerSpecs[key] };
     }
-    if (_actor.hasSprite("body"))
+    if (_actor.ClassName!="player" && this.ownsMapTile(_actor) && _actor.hasSprite("body"))
     {
         local brushName = "";
         try { brushName = _actor.getSprite("body").getBrush().Name; } catch (e) { brushName = ""; }

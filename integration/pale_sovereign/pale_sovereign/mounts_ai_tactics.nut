@@ -692,7 +692,7 @@ AI.planRiderTurn <- function( _behavior, _actor, _role, _masterCtx, _bestCharge,
     local out = { Option = null, Hold = false }, state = _role.State, origin = _actor.getTile(), known = this.cacheFor(_actor).Enemies;
     if (state.Turn.Wheeled)
         out.Hold = true;   // 刚抽身，走回去等于白费
-    if (!_role.IsMounted || _role.IsRanged || state.Family.Charge == null || known.len() == 0)
+    if (!_role.IsMounted || _role.IsRanged || _role.Caster!=null || state.Family.Charge == null || known.len() == 0)
         return out;
     if (_actor.getCurrentProperties().IsRooted || origin.hasZoneOfControlOtherThan(_actor.getAlliedFactions()))
         return out;
@@ -1340,6 +1340,7 @@ AI.resolvePick <- function( _agent, _behavior, _saved )
         if (S.FH.commitSpecial(_agent,actor,_behavior)) return true;
         changed=S.FH.holdFront(_agent,actor);
     }
+    if (isRiding && this.Casters.resolve(_agent,actor,_behavior)) return true;
     if (!isRiding && _saved.Score <= 0.0)
         return changed;
     // 圣教军骑手的主动技能已由 mounts_ai_crusader.nut 统一比较过

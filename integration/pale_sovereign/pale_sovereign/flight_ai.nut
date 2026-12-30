@@ -568,6 +568,9 @@ mod.hook("scripts/entity/tactical/actor", function(q)
 
     q.onTurnEnd = @(__original) function()
     {
+        // The next round can still reference a retired active entity.
+        // Its automatic recover/reload must not run on another actor's tile.
+        if (this.isAlive() && !this.isDying() && !F.ownsMapTile(this)) return;
         if (F.isEnabled() && this.isAlive() && F.isSoloFlyer(this))
         {
             local st = F.ensureState(this);
@@ -591,7 +594,9 @@ mod.hook("scripts/skills/skill", function(q)
     q.use = @(__original) function( _targetTile, _forFree = false )
     {
         local actor = this.getActorOwnerSafe();
-        local trackMelee = F.isEnabled() && actor != null && F.isSoloFlyer(actor) && FAI.isCloseQuartersMeleeSkill(this);
+        if (this.getID()=="actives.recover" && !F.ownsMapTile(actor)) return false;
+        local trackMelee = F.isEnabled() && actor!=null && this.isAttack()
+            && FAI.isCloseQuartersMeleeSkill(this) && F.ownsMapTile(actor) && F.isSoloFlyer(actor);
         local isEagleMark = F.isEnabled() && actor != null && this.getID() == F.EagleMarkID;
         local ok = __original(_targetTile, _forFree);
         if (actor != null && actor.isAlive())
@@ -1514,7 +1519,7 @@ FAI.evaluateFlyingRiderFlightLayer <- function( _behavior, _actor, _role, _curre
     };
 
     // Interception is a separate priority, not a multiplier on the previously selected ground target.
-    if (this.isGoblinBatRider(_actor, _role) && (best == null || (best.Priority != "mentor_emergency" && best.Priority != "mentor_intercept"))
+    if (_role.Caster==null && this.isGoblinBatRider(_actor, _role) && (best == null || (best.Priority != "mentor_emergency" && best.Priority != "mentor_intercept"))
         && (!F.isAirborne(_actor) || F.getHoverTurnsLeft(_actor) > (wingInj ? 1 : 0)))
     {
         local hunt = this.skyHunt(_behavior, _actor, _role, _enemies, _failedKeys, best);
@@ -1563,6 +1568,11 @@ FAI.evaluateFlyingRiderFlightLayer <- function( _behavior, _actor, _role, _curre
         // Urgent anti-forced-landing & Wing Injury descent (§7.4 #3):
         // Next turn's HoverFatigue cannot be paid (`turnsLeft == 0`), OR Wing Injury makes hover tight (`wingInj && turnsLeft <= 1`).
         local mustDescend = (turnsLeft <= 0) || (wingInj && turnsLeft <= 1);
+        if (_role.Caster!=null)
+        {
+            local landing=AI.Casters.landToCast(_behavior,_actor,_role,_enemies,_failedKeys,mustDescend);
+            if (landing!=null && (mustDescend || best==null || best.Score<landing.Score)) return landing;
+        }
         if (!mustDescend && best != null && best.Mode == "move_only" && best.StepTile != null
             && mountAvail - origin.getDistanceTo(best.StepTile) * 3 < hoverCost)
             best = null;
@@ -1759,7 +1769,7 @@ FAI.evaluateFlyingRiderFlightLayer <- function( _behavior, _actor, _role, _curre
 
         // When an airborne melee rider has `best == null` or `"wait"` while enemies are already within dive reach
         // (especially once allies are engaged or wait is spent), commit to the best non-hazard dive instead of hovering overhead!
-        if (!_role.IsRanged && !squadHold
+        if (_role.Caster==null && !_role.IsRanged && !squadHold
             && (best == null || (best.Mode == "wait" && (alliesEngaged || _actor.isWaitActionSpent()))))
         {
             local isDiveCand2 = function( _c )
@@ -1933,8 +1943,8 @@ FAI.evaluateFlyingRiderFlightLayer <- function( _behavior, _actor, _role, _curre
         if ((best == null || (best.Mode == "wait" && allowReplaceWait))
             && !AI.PlanA.keepAirContact(_actor, _role, _enemies))
         {
-            local maxR = _role.IsRanged && _actor.getMainhandItem() != null ? ::Math.max(4, _actor.getMainhandItem().getRangeMax()) : (chargeR + 1);
-            local minR = _role.IsRanged ? ::Math.max(3, maxR - 2) : 2;
+            local maxR = _role.Caster!=null ? 6 : _role.IsRanged && _actor.getMainhandItem() != null ? ::Math.max(4, _actor.getMainhandItem().getRangeMax()) : (chargeR + 1);
+            local minR = _role.Caster!=null ? 4 : _role.IsRanged ? ::Math.max(3, maxR - 2) : 2;
             local approachOpt = this.findBestAirborneApproach(_behavior, _actor, _enemies, _failedKeys, {
                 MustClose = false,
                 IdealMin = minR,
@@ -1984,7 +1994,13 @@ FAI.evaluateFlyingRiderFlightLayer <- function( _behavior, _actor, _role, _curre
             local wantTakeOff = false;
             local takeOffVal = 1.15;
 
-            if (_role.IsRanged)
+            if (_role.Caster!=null)
+            {
+                // Take off to escape a melee threat, never to prepare a dive.
+                wantTakeOff=adjGroundEnemies==1;
+                takeOffVal=1.60;
+            }
+            else if (_role.IsRanged)
             {
                 // Ranged flying rider takes off to escape ground melee pressure (<= 1 enemy) or gain line of sight. Target scoring uses the live high-angle penalty.
                 if (adjGroundEnemies == 1 || (adjGroundEnemies == 0 && _enemies.len() > 0))
@@ -2757,7 +2773,8 @@ AI.evaluateActor = function( _behavior, _entity, _failedKeys = null )
             if (shaman && (merged==null || merged.Priority!="anti_forced_landing"))
             {
                 local cast=FAI.evaluateOrcShaman(_behavior,actor,enemies,_failedKeys);
-                if (cast!=null && cast.Mode=="flyer_skill" && (merged==null || cast.Score>merged.Score)) merged=cast;
+                if (cast!=null && cast.Mode=="flyer_skill" && (merged==null || cast.Score>merged.Score
+                    || role.Caster!=null && AI.Casters.spell(cast.SkillID) && M.countAdjacentEnemies(actor)==0)) merged=cast;
             }
         }
         catch (e) { err = e; }
@@ -2808,6 +2825,8 @@ AI.evaluateActor = function( _behavior, _entity, _failedKeys = null )
         }
         this.closeCache();
     }
+    if (extraOpt!=null && shaman && M.isMounted(actor) && AI.Casters.spell(extraOpt.SkillID) && M.countAdjacentEnemies(actor)==0
+        && (baseGroundOpt==null || baseGroundOpt.Priority!="caster_emergency")) return extraOpt;
     if (extraOpt != null && (baseGroundOpt == null || extraOpt.Score > baseGroundOpt.Score))
         return extraOpt;
     return baseGroundOpt;
