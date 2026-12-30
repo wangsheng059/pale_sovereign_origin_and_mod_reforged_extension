@@ -320,6 +320,7 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                                 c.eq(res.tipCount, 0, "Plan 2 removed persistent .fh-res-tip " + cur.Tag);
                                 c.eq(res.badValueStyle, 0, "black 13px resistance values in 40px columns " + cur.Tag);
                                 c.ok(res.seamless, "paper and top ornament share the full width " + cur.Tag);
+                                c.ok(res.leftAligned, "each resistance row aligns with the content edge " + cur.Tag);
                                 c.eq(res.extraText, "", "only resistance percentages, no hints, badges or sources " + cur.Tag);
                                 c.eq(res.effectText, "", "effects are icons only " + cur.Tag);
                                 c.eq(res.effectOverflow, 0, "effects stay inside the paper " + cur.Tag);
@@ -336,7 +337,7 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                                 T.logPair("fh_resist_ui", {
                                     tag = cur.Tag, compact = res.compact, parentW = res.parentWidth,
                                     rows = res.rowCount, cells = res.cellCount, effects = res.effects,
-                                    paperW = res.paperW, ornamentW = res.ornamentW, seamless = res.seamless,
+                                    paperW = res.paperW, ornamentW = res.ornamentW, seamless = res.seamless, left = res.leftAligned,
                                     effectRows = res.effectRows, capacity = res.effectCapacity, live = res.live,
                                     layout = res.rowLayout, missing = res.missingIcons, badSize = res.badIconSize,
                                     iconW = res.iconWidth, iconH = res.iconHeight,

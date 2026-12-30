@@ -28,16 +28,18 @@
         }
         var old = parent.children('.fh-res-slot');
         if (old.length) { return old.first(); }
-        var box = $('<div class="fh-res-slot"></div>'), signature = null;
+        var box = $('<div class="fh-res-slot"></div>'), signature = null, count = 0;
         parent.append(box);
         var resize = function () {
-            var w = parent.innerWidth();
-            box.toggleClass('compact', w ? w < 328 : $(window).width() < 1440);
+            // Keep the native tooltip width. Five or six sparse cells fit on a 240px line.
+            var w = parent.innerWidth() || 240;
+            box.toggleClass('compact', count * 40 > w);
         };
         var render = function (items) {
             var next = JSON.stringify(items);
             if (next === signature) { return; }
             signature = next;
+            count = items.length;
             box.empty().toggleClass('fh-res-box', items.length > 0);
             if (!items.length) { box.hide(); return; }
             var first = items.length <= 4 ? items.length : (items.length <= 6 ? 3 : 4);

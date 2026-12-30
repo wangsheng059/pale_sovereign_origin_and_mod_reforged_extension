@@ -78,7 +78,9 @@ function validate() {
         check(boxes.length===1 && nodes.length===8,"duplicate invocation");
         check(nodes.filter(".focused").length===1 && nodes.eq(2).hasClass("focused"),"highlight");
         check(boxes.hasClass("compact")===(which==="narrow"),"width");
-        var top=nodes[0].getBoundingClientRect().top;
+        var top=nodes[0].getBoundingClientRect().top, left=parent[0].getBoundingClientRect().left;
+        check(Math.abs(nodes[0].getBoundingClientRect().left-left)<1,"left edge");
+        if (which==="narrow") check(Math.abs(nodes[4].getBoundingClientRect().left-left)<1,"second left edge");
         nodes.each(function(i) {
             var image=$(this).find("img")[0], label=$(this).find(".fh-res-value")[0],
                 im=image.getBoundingClientRect(), num=label.getBoundingClientRect();
@@ -90,6 +92,13 @@ function validate() {
             $(this).trigger("mouseenter");
             check(!boxes.find(".fh-res-hint,.fh-res-summary,.fh-status-strip").length,"percentages only");
         });
+        parent.empty().width(240);
+        module.addContentTextDiv(parent,{fhResist:cells.slice(0,6)});
+        nodes=parent.find(".fh-res-cell");
+        check(nodes.length===6 && nodes[5].getBoundingClientRect().top===nodes[0].getBoundingClientRect().top,
+              "six cells fit a normal tooltip");
+        parent.empty().width(which==="wide"?432:273);
+        module.addContentTextDiv(parent,detail);
     });
     document.body.setAttribute("data-probe","passed");
 }
@@ -122,7 +131,7 @@ def main():
         if b'data-probe="passed"' not in doc:
             raise RuntimeError(re.findall(rb'<body[^>]*>', doc)[:1] or doc[:200])
         render("--screenshot=" + str(DEST / "resistance.png"))
-        print("Wide 8 and compact 4 + 4 rendered, values centered, no body text, highlighting and duplicate checks passed.")
+        print("Wide 8, compact 4 + 4 and sparse 6 rendered, rows left-aligned, values centered, no body text, highlighting and duplicate checks passed.")
 
 
 if __name__ == "__main__":

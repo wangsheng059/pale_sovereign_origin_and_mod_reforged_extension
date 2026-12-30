@@ -193,7 +193,7 @@
                 };
 
                 // Wide mode expands inner tooltip content columns (>=380px) so zz_resistance.js uses 8-col single row;
-                // narrow mode uses vanilla 24.0rem (240px < 328px) so zz_resistance.js switches to .compact 4+4 layout.
+                // narrow mode uses vanilla 24.0rem (240px < 320px) so zz_resistance.js switches to .compact 4+4 layout.
                 if (narrow) {
                     tip.mContainer.removeClass("fh-probe-wide");
                 } else {
@@ -259,7 +259,7 @@
                     weakCount: 0,
                     neutralCount: 0,
                     focusedCount: 0,
-                    paperW: 0, ornamentW: 0, seamless: false,
+                    paperW: 0, ornamentW: 0, seamless: false, leftAligned: true,
                     effects: 0, effectRows: 0, effectCapacity: 1, effectOverflow: 0,
                     effectText: "", extraText: "", live: "", liveOK: false,
                     mountText: "",
@@ -318,6 +318,15 @@
                         res.parentWidth = Math.round(box.parent().innerWidth() || 0);
                         var rows = box.find(".fh-res-row");
                         var cells = box.find(".fh-res-cell");
+                        var left = box.parent()[0].getBoundingClientRect().left;
+                        var lastY = null;
+                        rows.each(function () {
+                            var first = $(this).find(".fh-res-cell")[0].getBoundingClientRect();
+                            if (lastY === null || Math.abs(first.top - lastY) > 2) {
+                                if (Math.abs(first.left - left) > 1) res.leftAligned = false;
+                            }
+                            lastY = first.top;
+                        });
                         res.rowCount = rows.length;
                         res.cellCount = cells.length;
 
