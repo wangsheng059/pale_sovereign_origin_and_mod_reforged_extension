@@ -78,12 +78,6 @@ mod.queue([">mod_msu",">mod_reforged",">mod_pale_sovereign",">mod_conquest",">mo
                     return copy;
                 };
                 F.D.Day=100;
-                foreach(def in F.Outriders)
-                {
-                    local list="";
-                    foreach (key in def[1]) if (key in ::Const.World.Spawn) list+=key+",";
-                    T.logPair("field_source",{fac=def[0],lists=list!=""?list:"none",brush=::doesBrushExist(def[3])?1:0});
-                }
                 local initial=F.countWorldParties(),created=0,seen={};
                 for (local tick=0;tick<39;++tick) F.fieldWatch(100+tick/4,(tick%4)*6+2);
                 foreach (fac in ::World.FactionManager.getFactions())

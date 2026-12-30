@@ -23,7 +23,7 @@ mod.queue([">mod_msu",">mod_reforged",">mod_pale_sovereign",">mod_conquest",">mo
                         c.eq(h.Roster.filter(@(_,u) u.Role=="scout").len(),0,"no scouts among castle defenders");
                         c.eq(h.Roster.filter(@(_,u) u.Role=="pegasus" && u.Facility==0).len(),5,"fixed tower seats");
                         c.eq(h.Roster.filter(@(_,u) u.Role=="gryphon" && u.Champion).len(),1,"fixed royal champion");
-                        c.ok(h.DefenseLine==3 || h.DefenseLine==4,"persistent defense");
+                        c.ok([F.LineID.Gate,F.LineID.Wing,F.LineID.Outpost].find(h.DefenseLine)!=null,"persistent defense");
                     }
                     foreach (d in [100,125,150,151,201])
                     foreach (kind in ["patrol","raid","expedition"])

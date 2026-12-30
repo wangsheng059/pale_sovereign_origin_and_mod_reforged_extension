@@ -56,11 +56,21 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                     }
                 }
             });
+            // Vanilla roaming tables, one row per faction; the mod no longer keeps its own copy.
+            local roamers=[
+                ["Bandits",["BanditRoamers","BanditRaiders"]],
+                ["OrientalBandits",["NomadRoamers","NomadRaiders"]],
+                ["Barbarians",["BarbarianRoamers","Barbarians","BarbarianRaiders"]],
+                ["Orcs",["OrcRoamers","OrcScouts","OrcRaiders"]],
+                ["Goblins",["GoblinRoamers","GoblinScouts","GoblinRaiders"]],
+                ["Zombies",["Zombies","Necromancer"]],
+                ["Undead",["UndeadArmy","UndeadScourge"]]
+            ];
             T.caseRun(1501,"test_1501_natural",function(c)
             {
                 local count=0;
                 now=125;F.D.Day=125;
-                foreach(line in F.Outriders)
+                foreach(line in roamers)
                 {
                     if(!(line[0] in ::Const.FactionType)) continue;
                     local f=::World.FactionManager.getFactionOfType(::Const.FactionType[line[0]]);
