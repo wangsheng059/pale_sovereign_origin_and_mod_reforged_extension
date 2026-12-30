@@ -1120,6 +1120,7 @@ local function frontier(c)
         local st1=M.attach(rider1,rHorse);
         local h1=clone ::Const.Tactical.HitInfo;
         h1.BodyPart=::Const.BodyPart.Body;h1.DamageRegular=80;h1.DamageArmor=60;h1.DamageDirect=0.25;h1.BodyDamageMult=1.0;h1.Tile=rider1.getTile();
+        h1.PaleMountPhysical <- true;
         rider1.onDamageReceived(atk,null,h1);
         c.eq(st1.Record.Dur,0,"V1 1-durability mount with pale_soul_33 dies cleanly");
         c.ok(st1.Destroyed,"V1 destroyed flag true on 1-durability mount");
@@ -1222,21 +1223,19 @@ local function frontier(c)
         local scavSk=vult.getSkills().getSkillByID("actives.pale_vulture_scavenge");
         if (scavSk!=null && "isValidScavengeCorpseTile" in scavSk)
         {
-            local cTile=::Tactical.getTileSquare(arena.X+9,arena.Y+6);
-            local oldSpawned=cTile.IsCorpseSpawned;
-            local oldCorpse=cTile.Properties.has("Corpse")?cTile.Properties.get("Corpse"):null;
-            cTile.IsCorpseSpawned=true;
-            cTile.Properties.set("Corpse",{IsConsumable=true});
-            c.ok(scavSk.isValidScavengeCorpseTile(cTile),"M5 vulture scavenge allows clean consumable corpse");
+            local corpseBox={Corpse={IsConsumable=true}};
+            local mockTile={
+                IsCorpseSpawned=true,
+                Properties={ has=@(k) k=="Corpse", get=@(k) corpseBox.Corpse }
+            };
+            c.ok(scavSk.isValidScavengeCorpseTile(mockTile),"M5 vulture scavenge allows clean consumable corpse");
             foreach (flagKey in ["BGP_Unconscious","BGP_Guard","PaleShot","BGP_Consumed"])
             {
                 local fakeCorpse={IsConsumable=true};
                 fakeCorpse[flagKey] <- true;
-                cTile.Properties.set("Corpse",fakeCorpse);
-                c.ok(!scavSk.isValidScavengeCorpseTile(cTile),"M5 vulture scavenge blocks "+flagKey);
+                corpseBox.Corpse=fakeCorpse;
+                c.ok(!scavSk.isValidScavengeCorpseTile(mockTile),"M5 vulture scavenge blocks "+flagKey);
             }
-            cTile.IsCorpseSpawned=oldSpawned;
-            if (oldCorpse!=null) cTile.Properties.set("Corpse",oldCorpse); else cTile.Properties.remove("Corpse");
         }
         local mamBro=actor(1,1,"player",player);
         M.attach(mamBro,M.newRecord("tundra_mammoth",{SkipTraits=true,Source="m8",FactoryGiven=true}));
@@ -1426,6 +1425,7 @@ local function frontier(c)
                 return;
             }
             planAActive=false;
+            tsb.m.IsLocked=true;
             tsb.m.IsOnAI=false;
             ::Time.setVirtualSpeed(oldSpeed);
             dealt=::Math.max(0,initThemHP-curThemHP);
@@ -1434,13 +1434,19 @@ local function frontier(c)
             c.ok(elapsed>=1,"V4.6 Plan A advanced real tactical rounds ("+elapsed+")");
             c.ok(dealt+taken>0,"V4.6 Plan A exchanged real combat damage (dealt="+dealt+", taken="+taken+")");
             T.logPair("v46_plan_a_battle",{rounds=elapsed,ticks=ticks,aliveUs=aliveUs,aliveThem=aliveThem,dealt=dealt,taken=taken});
+            // Lock & scrub TurnSequenceBar before removing units so removing an active player never triggers C++ activeEntity null crash.
             foreach (u in us)
             {
                 if (!E.valid(u)) continue;
-                if ("_autopilot" in u.m) u.cancelAIControl();
-                T.despawnUnit(u);
+                if ("_autopilot" in u.m) try { u.cancelAIControl(); } catch (e) {}
+                try { tsb.removeEntity(u); } catch (e) {}
             }
-            foreach (u in them) if (E.valid(u)) T.despawnUnit(u);
+            foreach (u in them) if (E.valid(u)) try { tsb.removeEntity(u); } catch (e) {}
+            foreach (slot in ["AllEntities","CurrentEntities","NextRound"])
+                if (slot in tsb.m && tsb.m[slot]!=null) tsb.m[slot].clear();
+            if ("ActiveEntity" in tsb.m) tsb.m.ActiveEntity=null;
+            foreach (u in us) if (T.isOnField(u)) T.despawnUnit(u);
+            foreach (u in them) if (T.isOnField(u)) T.despawnUnit(u);
             onDone();
         };
         ::Time.scheduleEvent(::TimeUnit.Real,150,watch,null);
