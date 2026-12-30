@@ -224,7 +224,7 @@ F.assaultTarget <- function( h, g, p, victim )
         local damaged=false;
         if (g.Facility!="") damaged=this.damageManagedFacility(g.Facility,"raid");
         if (damaged && g.Kind=="purge") this.resolveDuty(g.UID,"neglect");
-        if (!damaged)
+        if (!damaged && g.Kind!="purge")
             foreach (a in victim.Children)
                 if (a.Active && this.damageManagedFacility(a.UID,"raid")) { damaged=true; break; }
         if (!this.isLocation(victim) && this.missionClass(g.Kind)>=3 && !this.retreatThreshold(g))
@@ -252,6 +252,11 @@ F.updateMilitary <- function( h, g, p, dest, near )
     if (g.Kind=="auction" && "updateAuction" in this) return this.updateAuction(h,g,p,dest,near);
     if (g.Kind=="escort" && "updateEscort" in this) return this.updateEscort(h,g,p,dest,near);
     if (g.State=="returning") { if (near) this.settleParty(h,g,p); return; }
+    if ("PurgeNest" in g && (!this.validPurgeNest(g) || g.Facility!=g.PurgeNest.Slot || g.Destination!=g.Target))
+    {
+        this.resolveDuty(g.UID,"invalid");
+        return this.goHome(g,p);
+    }
     if ("Guide" in g) return this.guideTick(h,g,p,dest,near);
     if ("NorthEscort" in g) return this.northEscortTick(h,g,p,dest,near);
     if ("specialMarch" in this && this.specialMarch(h,g,p,dest,near)) return;

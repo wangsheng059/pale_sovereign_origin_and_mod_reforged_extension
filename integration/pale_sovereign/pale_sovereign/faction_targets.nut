@@ -142,10 +142,19 @@ F.shipInMotion <- function( v, both=false )
 // Bind the hall action to the live expedition, not the order that may
 // precede it by several days. The ordinary army and shipment loops own travel.
 F.PurgeSelection <- null;
+// A destroyed and rebuilt nest no longer belongs to the same attack.
+F.validPurgeNest <- function(op)
+{
+    local h=this.getHub("court"), mark=op.PurgeNest;
+    if (!this.signed() || this.D.Court.Epoch!=mark.Pact || !this.freshHome(h) || h.Route!="pact") return false;
+    local a=this.findChild(h,mark.Slot);
+    return a!=null && a.Active && a.ID==op.Target && a.Damage==mark.Damage && this.entity(a.ID)!=null;
+};
 F.purgeLink <- function(g,lock="")
 {
     if (!this.on("CrisisLink") || !this.signed() || !this.holyAlive() || g==null
         || g.Source!="holy" || g.Kind!="purge" || g.State=="returning" || g.Recall
+        || "PurgeNest" in g && !this.validPurgeNest(g)
         || g.UID in this.D.Court.Paid || "PurgeFought" in g || this.locked(g.UID,lock)) return null;
     local h=this.getHub("court"), holy=this.getHub("holy");
     if (!this.freshHome(h) || h.Route!="pact" || g.Owner!=holy.Owner || g.Epoch!=holy.Epoch) return null;

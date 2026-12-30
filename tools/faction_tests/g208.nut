@@ -60,6 +60,42 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_reforged", ">mod_pale_sovereign
                     d.Day+=23;
                 }
             });
+            T.caseRun(2081,"obsolete_purge",function(c)
+            {
+                local a=court.Children[0], dest=F.entity(a.ID), trust=mil.Trust;
+                foreach(reason in ["lost","rebuilt","pact","on_road"])
+                {
+                    stock();
+                    local held=h.Holds.len(), money=h.Balance.StrategicCrowns;
+                    local plan=F.buildOperation(h,"purge",dest);
+                    if (plan==null) throw "no reservation "+reason;
+                    c.ok("PurgeNest" in plan && plan.PurgeNest.Slot==a.UID && F.validPurgeNest(plan),"bind "+reason);
+                    d.Day=plan.Day;
+                    if (reason=="lost") a.Active=false;
+                    if (reason=="rebuilt") ++a.Damage;
+                    if (reason=="pact") ++mil.Epoch;
+                    local g=F.launchPlan(plan);
+                    if (reason!="on_road")
+                    {
+                        c.ok(g==null && plan.State=="cancelled" && !(plan.UID in d.Plans),"cancel "+reason);
+                        c.ok(h.Holds.len()==held && h.Balance.StrategicCrowns==money && F.reconcile(h),"no debit "+reason);
+                        a.Active=true;
+                    }
+                    else
+                    {
+                        c.ok(g!=null && F.purgeLink(g)!=null,"launched");
+                        local party=F.liveGroup(g.UID);
+                        ++a.Damage;
+                        c.ok(F.purgeLink(g)==null,"no stale intercept");
+                        F.updateMilitary(h,g,party,dest,true);
+                        c.ok(g.State=="returning" && mil.Duty==null && mil.Trust==trust,"turn back");
+                        foreach(slot in court.Children) c.ok(slot.Active,"no substitute raid");
+                        F.settleParty(h,g,party);
+                    }
+                    c.ok(mil.Duty==null && F.worldStory("E10")==null,"no stale request "+reason);
+                    d.Day+=23;
+                }
+            });
             M.Enemies.isEnemyMountsEnabled=origMount;S.Flight.isEnabled=origFlight;
             done();
         }

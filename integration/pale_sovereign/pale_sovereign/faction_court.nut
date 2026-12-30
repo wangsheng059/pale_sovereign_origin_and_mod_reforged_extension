@@ -339,7 +339,8 @@ F.checkProtection <- function(d)
     local a=h==null?null:this.findChild(h,duty.Target), g=id in this.D.Parties?this.D.Parties[id]:null;
     local party=this.liveGroup(id);
     if (party!=null && party.isInCombat() || this.locked(id)) return;
-    if (a==null || g==null || g.Facility!=duty.Target || g.ID!=duty.ID || g.State=="returning" || g.Recall || party==null)
+    if (a==null || g==null || g.Facility!=duty.Target || g.ID!=duty.ID || g.State=="returning" || g.Recall || party==null
+        || "PurgeNest" in g && !this.validPurgeNest(g))
         this.resolveDuty(id,"invalid");
     else if (!a.Active || d>=duty.Deadline) this.resolveDuty(id,"neglect");
 };

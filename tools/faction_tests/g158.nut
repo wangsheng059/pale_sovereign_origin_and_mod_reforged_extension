@@ -28,7 +28,10 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
             T.caseRun(1581,"test_1581_court",function(c)
             {
                 p.Signed=true; p.Trust=50; p.Dread=90;
-                local a=h.Children[2], g={Kind="purge",Source="holy",Cargo="",UID="req",ID=100,Facility=a.UID};
+                local a=h.Children[2], holy=F.getHub("holy");
+                local g=F.newParty(holy,F.site(holy),F.entity(a.ID),"purge","圣廷焚巢队",F.makeFoot(holy,4));
+                if (g==null) throw "no holy expedition";
+                g.Facility=a.UID;
                 F.requestRelief(h,a,g);
                 local count=d.News.len();
                 F.requestRelief(h,a,g);
@@ -38,6 +41,7 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                 c.ok(p.Duty==null && p.Trust==62 && p.Dread==95,"relief");
                 F.requestRelief(h,a,g);
                 c.ok(p.Duty==null,"no duplicate");
+                F.settleParty(holy,g,F.liveGroup(g.UID));
                 p.NextTribute=d.Day+12;
                 c.ok(F.tribute("poison","",true),"force");
                 ++d.Day;
@@ -47,7 +51,7 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                 d.Day+=3;
                 c.ok(F.tribute("poison","",true),"15 days");
                 local actor=world.getPlayer(), flags=actor.getFlags(), saved=p.Trust;
-                g.ID=actor.getID(); g.State <- "outbound"; g.Recall <- false;
+                g={ID=actor.getID(),UID="",State="outbound",Recall=false,Facility=a.UID};
                 foreach(id in ["recalled","due"])
                 {
                     g.UID=id;

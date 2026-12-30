@@ -478,6 +478,16 @@ F.buildOperation <- function( h, kind, target, ally=null, crisis=false )
             State="reserved", Contributors=source, Holds=holds, Members=members, Crisis=crisis, Power=total, Donors=donor,
             Seen=target.isDiscovered(), TargetEpoch=target.getFlags().getAsInt("FH_Epoch") };
         plan.Pure <- "Pure" in main && main.Pure;
+        if (kind=="purge" && h.Kind=="holy")
+        {
+            local court=this.getHub("court");
+            if (court!=null) foreach (slot in court.Children)
+                if (slot.ID==plan.Target)
+                {
+                    plan.PurgeNest <- {Slot=slot.UID,Damage=slot.Damage,Pact=this.D.Court.Epoch};
+                    break;
+                }
+        }
         this.D.Plans[id] <- plan;
         if (warn) this.report("warning",h,target,plan.Day,0,plan.Kind,id);
         return plan;
@@ -506,6 +516,7 @@ F.launchPlan <- function( plan )
     if (plan==null || plan.State!="reserved" || plan.Day>this.D.Day) return null;
     local h=this.getHub(plan.Source), dest=this.entity(plan.Target), ok=h!=null && dest!=null && this.D.Day<=plan.Deadline;
     if (ok && dest.getFlags().getAsInt("FH_Epoch")!=plan.TargetEpoch) ok=false;
+    if (ok && "PurgeNest" in plan && (!this.validPurgeNest(plan) || dest.isInCombat())) ok=false;
     if (ok && "FrontTask" in plan && !this.validFrontTask(plan.FrontTask)) ok=false;
     if (ok && "Frontier" in plan) ok=this.validateFrontierOrder(plan,h,dest);
     if (ok && "Treaty" in plan)
@@ -544,6 +555,7 @@ F.launchPlan <- function( plan )
         g.Facility=plan.RaidSlot;
         g.Objective=plan.Kind;
     }
+    if ("PurgeNest" in plan) g.PurgeNest <- plan.PurgeNest;
     g.Pure <- "Pure" in plan && plan.Pure;
     g.Contributors=plan.Contributors;
     if ("Frontier" in plan) this.launchFrontier(plan,g);
