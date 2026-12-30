@@ -350,9 +350,44 @@ local function liveCrises(c)
         local ge=::World.FactionManager.getGreaterEvil(), oldGe=clone ge;
         local oldCrises=clone F.D.Crises, z=F.frontierState(), barb=F.getHub("barbarian");
         local startStr=::Const.Factions.GreaterEvilStartStrength;
+        // Snapshot & clear barbarian hub/boss state possibly dirtied by #2005 202-day random simulation.
+        local oldBarbDestroyed=barb.Destroyed, oldBarbFrozen=barb.Frozen, oldBarbOwner=barb.Owner;
+        local hadKhanBoss="barbarian_khan_boss" in z.Bosses, oldKhanBoss=hadKhanBoss?z.Bosses.barbarian_khan_boss:null;
+        local hadKhanAway="barbarian_khan_boss" in barb.Away, oldKhanAway=hadKhanAway?barb.Away.barbarian_khan_boss:null;
+        local bCamp=null, oldRefuge=false;
+        local undHub=F.getHub("undead"), undChild0=F.child(undHub,0,false);
+        local oldChild0Active=undChild0!=null?undChild0.Active:true;
+        local oldChild0HadRet=undChild0!=null && ("Retired" in undChild0);
+        local oldStage=S.crusaderStage(), obKey="";
+        local function restoreBc4State()
+        {
+            if (bCamp!=null) bCamp.Refuge=oldRefuge;
+            barb.Destroyed=oldBarbDestroyed;barb.Frozen=oldBarbFrozen;barb.Owner=oldBarbOwner;
+            if (hadKhanBoss) z.Bosses.barbarian_khan_boss <- oldKhanBoss;
+            else if ("barbarian_khan_boss" in z.Bosses) delete z.Bosses.barbarian_khan_boss;
+            if (hadKhanAway) barb.Away.barbarian_khan_boss <- oldKhanAway;
+            else if ("barbarian_khan_boss" in barb.Away) delete barb.Away.barbarian_khan_boss;
+            S.set("CrusaderStage",oldStage);
+            if (obKey!="" && obKey in F.D.History) delete F.D.History[obKey];
+            if (undChild0!=null)
+            {
+                undChild0.Active=oldChild0Active;
+                if (!oldChild0HadRet && ("Retired" in undChild0)) delete undChild0.Retired;
+            }
+            ge.Phase=::Const.World.GreaterEvilPhase.NotSet;F.crisisTick();
+            foreach (k,v in oldGe) ge[k]=v;
+            F.D.Crises=oldCrises;F.crisisTick();
+        }
+        try
+        {
         // 1. bc4 55% threshold vs alternate (Nests>=3 && Vanguards>=2) decapitation condition.
+        barb.Destroyed=false;barb.Frozen=false;barb.Owner=barb.Original;
+        if ("barbarian_khan_boss" in z.Bosses) delete z.Bosses.barbarian_khan_boss;
+        if ("barbarian_khan_boss" in barb.Away) delete barb.Away.barbarian_khan_boss;
         ge.Type=5;ge.Phase=::Const.World.GreaterEvilPhase.Live;ge.Strength=startStr*0.60;
         F.crisisTick();
+        bCamp=F.campaign("barbarian");
+        if (bCamp!=null) { oldRefuge=bCamp.Refuge; bCamp.Refuge=false; }
         F.D.Crises.Nests <- 2;F.D.Crises.Vanguards <- 1;
         c.eq(F.chooseFrontTarget("bc4",F.site(barb)),null,"bc4 locked above 55% without alt kills");
         F.D.Crises.Nests=3;F.D.Crises.Vanguards=2;
@@ -361,21 +396,16 @@ local function liveCrises(c)
         F.D.Crises.Nests=0;F.D.Crises.Vanguards=0;ge.Strength=startStr*0.54;
         local pctTarget=F.chooseFrontTarget("bc4",F.site(barb));
         c.ok(pctTarget!=null && pctTarget.Target!=null,"bc4 unlocked below 55% crisis strength");
-        local hadKhan="barbarian_khan_boss" in z.Bosses;
         z.Bosses.barbarian_khan_boss <- {Home=barb.UID,Day=F.D.Day,State="probe"};
         c.eq(F.chooseFrontTarget("bc4",F.site(barb)),null,"bc4 locked once khan dead");
-        if (!hadKhan) delete z.Bosses.barbarian_khan_boss;
+        delete z.Bosses.barbarian_khan_boss;
 
         // 2. Old C9 & uc1 same-target single settlement + holy destroyed fallback.
-        local undHub=F.getHub("undead"), undChild0=F.child(undHub,0,false);
-        local oldChild0Active=undChild0!=null?undChild0.Active:true;
-        local oldChild0HadRet=undChild0!=null && ("Retired" in undChild0);
         if (undChild0!=null) { undChild0.Active=true; if ("Retired" in undChild0) delete undChild0.Retired; }
         ge.Type=3;ge.Strength=100.0;F.crisisTick();
         local camp=F.campaign("undead"), mainO=null;
         foreach (uid,o in camp.Obelisks) if (o.Main) mainO=o;
         c.ok(mainO!=null,"undead campaign main obelisk");
-        local oldStage=S.crusaderStage();
         S.set("CrusaderStage",2);
         c.eq(F.chooseFrontTarget("uc2",F.site(undHub)),null,"uc2 disabled when holy destroyed");
         c.ok(F.chooseFrontTarget("uc1",F.site(undHub))!=null,"uc1 stays open when holy destroyed");
@@ -383,18 +413,10 @@ local function liveCrises(c)
         c.ok(F.obeliskTaken(camp,mainO.UID,"player"),"take main obelisk");
         c.ok(F.completeObelisk(camp,mainO,false),"smash obelisk once");
         c.ok(!F.completeObelisk(camp,mainO,false),"same obelisk cannot settle twice (C9/uc1 dedupe)");
-
-        local obKey="obelisk."+camp.Epoch+"."+mainO.UID;
-        if (obKey in F.D.History) delete F.D.History[obKey];
-        if (undChild0!=null)
-        {
-            undChild0.Active=oldChild0Active;
-            if (!oldChild0HadRet && ("Retired" in undChild0)) delete undChild0.Retired;
+        obKey="obelisk."+camp.Epoch+"."+mainO.UID;
         }
-
-        ge.Phase=::Const.World.GreaterEvilPhase.NotSet;F.crisisTick();
-        foreach (k,v in oldGe) ge[k]=v;
-        F.D.Crises=oldCrises;F.crisisTick();
+        catch (e) { restoreBc4State(); throw e; }
+        restoreBc4State();
     }
     local function pitEventsAndCourtBreak(c)
     {

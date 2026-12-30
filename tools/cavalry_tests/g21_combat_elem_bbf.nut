@@ -1112,7 +1112,8 @@ local function frontier(c)
         local rider1=actor(2,2,"enemies/bandit_raider",enemy);
         rider1.getBaseProperties().Hitpoints=200;rider1.getSkills().update();rider1.setHitpoints(200);
         equipped(rider1,"scripts/items/armor/linen_tunic",::Const.ItemSlot.Body);
-        rider1.getSkills().add(::new("scripts/skills/traits/pale_soul_33_trait"));
+        local soul33=::new("scripts/skills/effects/pale_pet_trait");soul33.configure(33);
+        rider1.getSkills().add(soul33);
         local rHorse=M.newRecord("warhorse",{SkipTraits=true,Source="v1",FactoryGiven=true});
         c.ok(M.putArmor(rHorse,M.newArmorRecord("mail_barding",{Source="v1"})),"V1 attach mail_barding");
         rHorse.Dur=1;rHorse.ArmorVal=1;
@@ -1213,9 +1214,10 @@ local function frontier(c)
         foreach (kid in keepIDs) c.ok(pDummy.getSkills().hasSkill(kid),"M8 pet_skills whitelist preserves "+kid);
         local spearman=actor(10,4,"player",player);
         equipped(spearman,weapons+"fighting_spear",::Const.ItemSlot.Mainhand);
+        spearman.setActionPoints(9);
         local hoverFoe=actor(10,3,"enemies/frost_eagle",enemy);
         Fl.enterAirborne(hoverFoe,{Instant=true,IsTakeOff=false,CooldownTurns=0,Reason="m1"});
-        c.ok(M.canBrace(spearman,atk),"M1 ground spearman canBrace ignores adjacent airborne enemy");
+        c.ok(M.canBrace(spearman,rider1),"M1 ground spearman canBrace ignores adjacent airborne enemy");
         local vult=actor(10,6,"enemies/bp_ash_vulture",player);
         local scavSk=vult.getSkills().getSkillByID("actives.pale_vulture_scavenge");
         if (scavSk!=null && "isValidScavengeCorpseTile" in scavSk)
