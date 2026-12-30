@@ -28,7 +28,7 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                         {
                             local band=F.period(day)[F.missionClass(kind)], n=band[1];
                             if(!n || (kind=="expedition" && day<=100)) continue;
-                            local miss=0, counts=[0,0,0], size=0, power=0, air=0;
+                            local miss=0, counts=[0,0,0,0], size=0, power=0, air=0;
                             for(local j=0;j<24;++j)
                             {
                                 local choice=F.pickLine(h,kind);
@@ -40,7 +40,7 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                                 c.eq(q.Riders,q.Ground+q.Air,"slots");
                                 if(q.Pure) c.ok(day>=101 && kind!="patrol" && q.Count==q.Riders,"pure gate");
                             }
-                            T.logPair("orders",{home=home,day=day,kind=kind,A=counts[0],B=counts[1],C=counts[2],miss=miss,size=size,power=power,air=air});
+                            T.logPair("orders",{home=home,day=day,kind=kind,A=counts[0],B=counts[1],C=counts[2],counterLine=counts[3],miss=miss,size=size,power=power,air=air});
                             c.ok(miss<24,home+kind+day);
                         }
                     }
@@ -49,13 +49,17 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
             T.caseRun(1491,"test_1491_pure",function(c)
             {
                 F.D.Day=125;
-                local h=F.hubs("holy")[0], d={Index=2,Seed=4311};
+                local h=F.hubs("holy")[0], d={Index=F.LineID.Pure,Seed=4311};
+                foreach(a in h.Children) a.Active=true;
+                foreach(k,v in h.Cap) h.Balance[k]=v;
+                c.ok(F.pureOpen(h,"raid"),"funded pure raid available");
                 foreach(n in [10,14,20])
                 {
                     local q=F.template(h,"raid",n,0,100,d);
+                    T.logPair("pure_raid",{ask=n,actual=q.Count,pure=q.Pure,ground=q.Ground,air=q.Air,line=q.Line,power=q.Power,budget=q.Budget});
                     c.ok(q!=null && q.Pure && q.Ground+q.Air==n,"no foot soldiers");
                     c.eq(q.Air,(n*30+50)/100,"ratio");
-                    foreach(u in q.Members) c.ok(u.Mount=="sanctum_pegasus" || u.Mount=="sanctum_warhorse","paid mounts");
+                    foreach(u in q.Members) c.ok(u.Mount=="sanctum_pegasus" || u.Mount=="sanctum_gryphon" || u.Mount=="sanctum_warhorse","paid mounts");
                 }
                 local north=F.hubs("north")[0], royal=F.template(north,"patrol",16,0,100,d);
                 c.ok(royal!=null && royal.Line==2 && royal.Count>=11 && royal.Power<=royal.Budget+0.01,"royal specialist fits the patrol budget");
