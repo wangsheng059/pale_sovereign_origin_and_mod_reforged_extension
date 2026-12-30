@@ -5,7 +5,7 @@
 //   继承复活类“受缚古代军团士兵”，即 skeleton_medium 面板，配装古代直剑 + 棺材盾）。
 //   饰品栏是死灵宠物：放出时直接成为永恒禁卫，全属性（8 项基础属性）+10%。
 //   禁卫阵亡时残骸记下主人（尸体表 BGP_Guard），不能被复活死者或敌方吞食消耗（仍可被尸爆/血肉重铸摧毁）；
-//   只要主人在场上存活，下一回合主人行动开始时禁卫自动原地复活（若残骸格被敌人占据则将其挤开，无法挤开或被友军占据则在相邻空格复活），
+//   Revive at the original position or a nearby empty tile without moving any occupant.
 //   The revive ceiling halves on each successful resurrection.
 //   宠物禁卫阵亡时不收回配件（配件仍指向倒下的宠物，配件兄弟就不会在主人死亡时再自动放出）；
 //   主人在战斗中死亡时，倒下的宠物禁卫随之失去（配件被收走，同配件兄弟宠物阵亡）；
@@ -341,8 +341,7 @@
 			Tile = tile,
 			DeathRound = ::Time.getRound(),
 			Data = data,
-			HasCorpse = true,
-			InProgress = false
+			HasCorpse = true
 		};
 	}
 }
@@ -378,8 +377,7 @@
 			Tile = corpseTile != null ? corpseTile : _tile,
 			DeathRound = ::Time.getRound(),
 			Data = data,
-			HasCorpse = corpseTile != null,
-			InProgress = false
+			HasCorpse = corpseTile != null
 		};
 	}
 }
@@ -440,66 +438,6 @@
 	return ::BGP.Champion.getPetItemFromData(_user, _corpse.BGP_Guard);
 }
 
-::BGP.Champion.isMultiTileActor <- function( _actor )
-{
-	foreach (cls in ["lindwurm", "lindwurm_tail", "kraken", "kraken_tentacle"])
-	{
-		try { if (::isKindOf(_actor, cls)) return true; } catch (e) {}
-	}
-	return false;
-}
-
-::BGP.Champion.isPushableEnemy <- function( _owner, _actor )
-{
-	if (!::BGP.Champion.isAliveActor(_actor) || !_actor.isPlacedOnMap() || _actor.isAlliedWith(_owner))
-		return false;
-	if (::BGP.Champion.isMultiTileActor(_actor))
-		return false;
-	try
-	{
-		if (_actor.getCurrentProperties().IsRooted)
-			return false;
-	}
-	catch (e)
-	{
-	}
-	return true;
-}
-
-// Pick the best adjacent empty tile to shove an occupying enemy onto (prefer walkable height diff <= 1 and farther from owner).
-::BGP.Champion.findPushTile <- function( _corpseTile, _owner )
-{
-	local ownerTile = null;
-	try { if (_owner != null && _owner.isPlacedOnMap()) ownerTile = _owner.getTile(); } catch (e) { ownerTile = null; }
-	local bestWalkable = null;
-	local bestWalkDist = -1;
-	local bestAny = null;
-	local bestAnyDist = -1;
-	for (local d = 0; d < 6; d++)
-	{
-		if (!_corpseTile.hasNextTile(d))
-			continue;
-		local nt = _corpseTile.getNextTile(d);
-		if (!nt.IsEmpty)
-			continue;
-		local dist = ownerTile != null ? nt.getDistanceTo(ownerTile) : 0;
-		if (::Math.abs(nt.Level - _corpseTile.Level) <= 1)
-		{
-			if (bestWalkable == null || dist > bestWalkDist)
-			{
-				bestWalkable = nt;
-				bestWalkDist = dist;
-			}
-		}
-		else if (bestAny == null || dist > bestAnyDist)
-		{
-			bestAny = nt;
-			bestAnyDist = dist;
-		}
-	}
-	return bestWalkable != null ? bestWalkable : bestAny;
-}
-
 ::BGP.Champion.canRevive <- function( _user, _tile )
 {
 	if (!_tile.IsEmpty)
@@ -516,55 +454,56 @@
 {
 	if (_user == null || _spawnTile == null || !_spawnTile.IsEmpty || _data == null)
 		return null;
-	local x = _spawnTile.Coords.X;
-	local y = _spawnTile.Coords.Y;
+	local body = _hasCorpse ? ::BGP.Champion.getGuardCorpse(_user, _corpseTile) : null;
+	if (_hasCorpse && body == null) return null;
+	local item = _data.IsPet ? ::BGP.Champion.getPetItemFromData(_user, _data) : null;
+	if (_data.IsPet && item == null) return null;
+	local script = item != null ? item.getScript() : _data.Script;
+	if (script == null || script == "") return null;
+
+	// The remains and the accessory continue to reference the fallen guard until setup succeeds.
 	local e = null;
-
-	if (_data.IsPet)
+	try
 	{
-		local item = ::BGP.Champion.getPetItemFromData(_user, _data);
-		if (item == null)
-			return null;
-		if (_hasCorpse && _corpseTile != null && ::BGP.Champion.getGuardCorpse(_user, _corpseTile) != null)
-			::BGP.Necro.removeCorpse(_corpseTile);
-		// Same companion release flow as Accessory Companions (companions_unleash).
-		e = ::Tactical.spawnEntity(item.getScript(), x, y);
-		if (e == null)
-			return null;
-		e.setItem(item);
-		e.setName(item.m.Name);
-		e.setVariant(item.getVariant());
-		e.setFaction(::Const.Faction.PlayerAnimals);
-		e.applyCompanionScaling();
+		e = ::Tactical.spawnEntity(script, _spawnTile.Coords.X, _spawnTile.Coords.Y);
+		if (e == null) return null;
+		if (item != null)
+		{
+			e.setItem(item);
+			e.setName(item.m.Name);
+			e.setVariant(item.getVariant());
+			e.setFaction(::Const.Faction.PlayerAnimals);
+			e.applyCompanionScaling();
+			try
+			{
+				if (!::World.getTime().IsDaytime)
+					e.getSkills().add(::new("scripts/skills/special/night_effect"));
+			}
+			catch (err) {}
+		}
+		else ::BGP.Champion.setupSummoned(_user, e, _data.Gear);
+
+		local cap = "ReviveCap" in _data ? _data.ReviveCap : 0.5;
+		local pct = ::Math.minf(cap, ::BGP.Necro.WillScale.RevivePct(::BGP.Necro.getWill(_user)));
+		e.getFlags().set("BGP_ReviveCap", cap * 0.5);
+		::BGP.Necro.restoreArmorPct(e, 1.0);
+		::BGP.Champion.setArmorPct(e, pct);
+		e.setHitpoints(::Math.max(1, ::Math.floor(e.getHitpointsMax() * pct)));
+		if (!e.isAlive() || !e.isPlacedOnMap()) throw "invalid revived guard";
+	}
+	catch (err)
+	{
+		::logError("[BGP] Guard initialization failed: " + err);
+		if (::BGP.Necro.discardIncomplete(e)) return null;
+		// A still-live actor must never have a second copy queued.
+	}
+	if (item != null)
+	{
 		item.m.BGP_GuardDown = false;
-		item.setEntity(e);
-		try
-		{
-			if (!::World.getTime().IsDaytime)
-				e.getSkills().add(::new("scripts/skills/special/night_effect"));
-		}
-		catch (err)
-		{
-		}
+		try { item.setEntity(e); } catch (err) { item.m.Entity = e; }
 	}
-	else
-	{
-		if (_data.Script == "")
-			return null;
-		if (_hasCorpse && _corpseTile != null && ::BGP.Champion.getGuardCorpse(_user, _corpseTile) != null)
-			::BGP.Necro.removeCorpse(_corpseTile);
-		e = ::Tactical.spawnEntity(_data.Script, x, y);
-		if (e == null)
-			return null;
-		::BGP.Champion.setupSummoned(_user, e, _data.Gear);
-	}
-
-	local cap = "ReviveCap" in _data ? _data.ReviveCap : 0.5;
-	local pct = ::Math.minf(cap, ::BGP.Necro.WillScale.RevivePct(::BGP.Necro.getWill(_user)));
-	e.getFlags().set("BGP_ReviveCap",cap*0.5);
-	::BGP.Necro.restoreArmorPct(e, 1.0);
-	::BGP.Champion.setArmorPct(e, pct);
-	try { e.setHitpoints(::Math.max(1, ::Math.floor(e.getHitpointsMax() * pct))); } catch (err) {}
+	if (body != null && ::BGP.Necro.getCorpse(_corpseTile) == body)
+		::BGP.Necro.removeCorpse(_corpseTile);
 	try { e.riseFromGround(); } catch (err) {}
 	try { e.getSkills().update(); } catch (err) {}
 	try { e.setDirty(true); } catch (err) {}
@@ -574,188 +513,72 @@
 ::BGP.Champion.revive <- function( _user, _tile )
 {
 	local corpse = ::BGP.Champion.getGuardCorpse(_user, _tile);
-	if (corpse == null)
-		return null;
-	return ::BGP.Champion.reviveFromData(_user, _tile, _tile, corpse.BGP_Guard, true);
+	if (corpse == null) return null;
+	local e = ::BGP.Champion.reviveFromData(_user, _tile, _tile, corpse.BGP_Guard, true);
+	if (e != null) ::BGP.Champion.clearPending(_user.getID());
+	return e;
 }
 
-::BGP.Champion.finishAutoRevive <- function( _tag )
+::BGP.Champion.tryAutoRevive <- function( _owner )
 {
-	local owner = null;
-	try { owner = ::MSU.isNull(_tag.Owner) ? null : _tag.Owner.get(); } catch (e) { owner = null; }
-	if (_tag.LockedBusy && owner != null)
+	local C = ::BGP.Champion;
+	if (!::BGP.isInBattle() || !C.isAliveActor(_owner) || !_owner.isPlacedOnMap() || !C.hasPerk(_owner))
+		return false;
+	local id = _owner.getID();
+	if (!(id in C.PendingRevives)) return false;
+	local pending = C.PendingRevives[id], round = ::Time.getRound();
+	if (round <= pending.DeathRound || ("LastAttempt" in pending && pending.LastAttempt == round)) return false;
+	local tile = pending.Tile, data = pending.Data;
+	if (pending.HasCorpse)
 	{
-		try { owner.getSkills().setBusy(false); } catch (e) {}
-		_tag.LockedBusy = false;
-	}
-	if (!::Tactical.isActive() || owner == null || !::BGP.Champion.isAliveActor(owner) || !owner.isPlacedOnMap() || !::BGP.Champion.hasPerk(owner))
-	{
-		::BGP.Champion.clearPending(_tag.OwnerID);
-		return null;
-	}
-
-	local corpseTile = _tag.CorpseTile;
-	if (_tag.HasCorpse)
-	{
-		corpseTile = ::BGP.Champion.findGuardCorpseTile(_tag.OwnerID, corpseTile);
-		if (corpseTile == null)
+		tile = C.findGuardCorpseTile(id, tile);
+		if (tile == null)
 		{
-			::BGP.Champion.clearPending(_tag.OwnerID);
-			return null;
+			// A corpse deliberately consumed by another skill cannot return.
+			C.clearPending(id);
+			return false;
 		}
+		pending.Tile = tile;
+		data = ::BGP.Necro.getCorpse(tile).BGP_Guard;
 	}
-
-	local spawnTile = _tag.SpawnTile;
-	if (spawnTile == null || !spawnTile.IsEmpty)
-		spawnTile = corpseTile != null && corpseTile.IsEmpty ? corpseTile : ::BGP.Champion.findSpawnTile(corpseTile != null ? corpseTile : owner.getTile());
-	if (spawnTile == null || !spawnTile.IsEmpty)
+	if (tile == null || data == null || (data.IsPet ? C.getPetItemFromData(_owner, data) == null : data.Script == ""))
 	{
-		// Every nearby tile is occupied; keep pending so next turn retries.
-		if (_tag.OwnerID in ::BGP.Champion.PendingRevives)
-			::BGP.Champion.PendingRevives[_tag.OwnerID].InProgress = false;
-		return null;
+		C.clearPending(id);
+		return false;
 	}
 
-	::BGP.Champion.clearPending(_tag.OwnerID);
-	if (spawnTile.IsVisibleForPlayer)
+	// Prefer the original tile, then the nearest empty ring. Never displace its occupant.
+	local dest = tile.IsEmpty ? tile : C.findSpawnTile(tile);
+	if (dest == null) return false;
+	pending.LastAttempt <- round;
+	local e = null;
+	try { e = C.reviveFromData(_owner, tile, dest, data, pending.HasCorpse); }
+	catch (err) { ::logError("[BGP] Guard revival failed: " + err); }
+	if (e == null)
+	{
+		pending.Failures <- ("Failures" in pending ? pending.Failures : 0) + 1;
+		if (pending.Failures >= 3)
+		{
+			C.clearPending(id);
+			::logError("[BGP] Guard revival stopped after three failed attempts for owner " + id);
+		}
+		return false;
+	}
+	C.clearPending(id);
+	if (dest.IsVisibleForPlayer)
 	{
 		try
 		{
 			foreach (p in ::Const.Tactical.RaiseUndeadParticles)
-				::Tactical.spawnParticleEffect(true, p.Brushes, spawnTile, p.Delay, p.Quantity, p.LifeTimeQuantity, p.SpawnRate, p.Stages);
-		}
-		catch (e)
-		{
-		}
-		try
-		{
+				::Tactical.spawnParticleEffect(true, p.Brushes, dest, p.Delay, p.Quantity, p.LifeTimeQuantity, p.SpawnRate, p.Stages);
 			if ("PaleSovereign" in ::getroottable() && "playBattleArt" in ::PaleSovereign && ::PaleSovereign.Battle != null)
-				::PaleSovereign.playBattleArt("command", spawnTile);
+				::PaleSovereign.playBattleArt("command", dest);
 		}
-		catch (e)
-		{
-		}
+		catch (err) {}
 	}
-
-	local e = null;
-	try
-	{
-		e = ::BGP.Champion.reviveFromData(owner, corpseTile, spawnTile, _tag.Data, _tag.HasCorpse);
-	}
-	catch (err)
-	{
-		::logError("mod_bg_unique_perks: 永恒禁卫自动复活失败: " + err);
-		e = null;
-	}
-	if (e != null && !owner.isHiddenToPlayer())
+	if (!_owner.isHiddenToPlayer())
 		::Tactical.EventLog.log(::Const.UI.getColorizedEntityName(e) + "重新站了起来（不灭勇士）");
-	return e;
-}
-
-::BGP.Champion.onShoveDone <- function( _pushedEntity, _tag )
-{
-	::BGP.Champion.finishAutoRevive(_tag);
-}
-
-// Automatically revive the fallen Eternal Guard at the start of the owner's turn on the next round.
-::BGP.Champion.tryAutoRevive <- function( _owner )
-{
-	if (!::BGP.isInBattle() || !::BGP.Champion.isAliveActor(_owner) || !_owner.isPlacedOnMap() || !::BGP.Champion.hasPerk(_owner))
-		return false;
-	local ownerID = _owner.getID();
-	if (!(ownerID in ::BGP.Champion.PendingRevives))
-		return false;
-	local pending = ::BGP.Champion.PendingRevives[ownerID];
-	if (pending.InProgress)
-		return false;
-	if (::Time.getRound() <= pending.DeathRound)
-		return false;
-
-	local corpseTile = pending.Tile;
-	local data = pending.Data;
-	if (pending.HasCorpse)
-	{
-		corpseTile = ::BGP.Champion.findGuardCorpseTile(ownerID, corpseTile);
-		if (corpseTile == null)
-		{
-			// Corpse was destroyed (e.g. Corpse Explosion / Flesh Reforge).
-			::BGP.Champion.clearPending(ownerID);
-			return false;
-		}
-		pending.Tile = corpseTile;
-		local c = ::BGP.Necro.getCorpse(corpseTile);
-		if (c != null && "BGP_Guard" in c)
-			data = c.BGP_Guard;
-	}
-
-	if (data.IsPet && ::BGP.Champion.getPetItemFromData(_owner, data) == null)
-	{
-		::BGP.Champion.clearPending(ownerID);
-		return false;
-	}
-	if (!data.IsPet && data.Script == "")
-	{
-		::BGP.Champion.clearPending(ownerID);
-		return false;
-	}
-
-	local tag = {
-		OwnerID = ownerID,
-		Owner = ::MSU.asWeakTableRef(_owner),
-		CorpseTile = corpseTile,
-		SpawnTile = null,
-		Data = data,
-		HasCorpse = pending.HasCorpse,
-		LockedBusy = false
-	};
-
-	if (corpseTile.IsEmpty)
-	{
-		tag.SpawnTile = corpseTile;
-		return ::BGP.Champion.finishAutoRevive(tag) != null;
-	}
-
-	// If an enemy is standing on the corpse tile, shove them onto an adjacent empty tile first.
-	local occ = corpseTile.IsOccupiedByActor ? corpseTile.getEntity() : null;
-	if (occ != null && ::BGP.Champion.isPushableEnemy(_owner, occ))
-	{
-		local pushTile = ::BGP.Champion.findPushTile(corpseTile, _owner);
-		if (pushTile != null)
-		{
-			pending.InProgress = true;
-			try
-			{
-				local skills = occ.getSkills();
-				skills.removeByID("effects.shieldwall");
-				skills.removeByID("effects.spearwall");
-				skills.removeByID("effects.riposte");
-				occ.setCurrentMovementType(::Const.Tactical.MovementType.Involuntary);
-				if (!occ.isHiddenToPlayer())
-					::Tactical.EventLog.log(::Const.UI.getColorizedEntityName(occ) + "被重生的永恒禁卫挤开了");
-				_owner.getSkills().setBusy(true);
-				tag.LockedBusy = true;
-				::Tactical.getNavigator().teleport(occ, pushTile, ::BGP.Champion.onShoveDone, tag, true);
-				return true;
-			}
-			catch (e)
-			{
-				::logError("mod_bg_unique_perks: 永恒禁卫复活挤开敌人失败: " + e);
-				if (tag.LockedBusy)
-				{
-					try { _owner.getSkills().setBusy(false); } catch (e2) {}
-					tag.LockedBusy = false;
-				}
-				pending.InProgress = false;
-			}
-		}
-	}
-
-	// Fallback when occupied by an ally or unpushable/surrounded enemy: revive on the nearest adjacent empty tile.
-	local altTile = ::BGP.Champion.findSpawnTile(corpseTile);
-	if (altTile == null)
-		return false;
-	tag.SpawnTile = altTile;
-	return ::BGP.Champion.finishAutoRevive(tag) != null;
+	return true;
 }
 
 // 主人在战斗中死亡：倒下的宠物禁卫随之失去
@@ -769,6 +592,9 @@
 		local acc = _owner.getItems().getItemAtSlot(::Const.ItemSlot.Accessory);
 		if (!::BGP.NecroPet.isOwnItem(acc) || !acc.m.BGP_GuardDown)
 			return;
+		// The first death only parked the mount while the guard was awaiting revival.
+		if ("PaleSovereign" in ::getroottable() && "Mounts" in ::PaleSovereign && "Coffins" in ::PaleSovereign.Mounts)
+			::PaleSovereign.Mounts.Coffins.onCoffinPermanentlyLost(acc);
 		acc.m.BGP_GuardDown = false;
 		acc.setEntity(null);
 		_owner.getItems().unequip(acc);

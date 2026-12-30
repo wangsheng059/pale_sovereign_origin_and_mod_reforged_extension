@@ -125,7 +125,9 @@ if ("BGP" in ::getroottable() && "Champion" in ::BGP && "reviveFromData" in ::BG
     ::BGP.Champion.reviveFromData = function( _user, _corpseTile, _spawnTile, _data, _hasCorpse )
     {
         local entity = originalRevive.call(this, _user, _corpseTile, _spawnTile, _data, _hasCorpse);
-        F.initializeRevivedFlyer(entity);
+        if (entity != null)
+            try { F.initializeRevivedFlyer(entity); }
+            catch (err) { ::logError("[Flight] Guard flight initialization failed: " + err); }
         return entity;
     };
 }

@@ -21,7 +21,7 @@ local R = {
 
     CoffinDurScale = 0.60,
     CoffinRecoveryPct = 50,
-    // Controlled test hook for corpse rollback before spawning the rider.
+    // Controlled failures before spawn or immediately after the engine transfers gear.
     DebugFailStage = null
 };
 M.Raise <- R;
@@ -30,7 +30,6 @@ M.Raise <- R;
 R.newBattleState <- function()
 {
     return {
-        CapturedMounts = {},     // origMountUID -> { Reason, ActorID, Mounted }
         CapturedEntities = {},   // actorID -> true (deduplicates repeat capture clicks)
         EntityMeta = {},         // actorID -> provenance table (§9.2)
         SoulboundEntityIDs = {}, // actorID -> true (blocks re-tame/re-bind/re-death elite farming)
@@ -412,12 +411,6 @@ R.resolveBaseScript <- function( _script, _actor = null )
     return raw;
 };
 
-R.isMountCaptured <- function( _uid )
-{
-    local b = this.battle();
-    return _uid != null && _uid in b.CapturedMounts;
-};
-
 // Only the rider is raised. Mounts and barding remain in normal battle settlement.
 R.previewRaise <- function( _user, _tile, _isSoulBind = false )
 {
@@ -528,6 +521,92 @@ R.tagRaisedEntity <- function( _entity, _user, _protoScript, _entry )
     }
 };
 
+R.detachSpawnMount <- function( entity )
+{
+    local state = M.getState(entity);
+    if (state == null) return;
+    local uid = state.Record.UID;
+    M.detach(entity);
+    // Do not remove the original casualty's ledger entry.
+    if (M.Battle != null && uid in M.Battle.Ledger && M.Battle.Ledger[uid].State == state
+        && M.Battle.Ledger[uid].OwnerID == entity.getID())
+        delete M.Battle.Ledger[uid];
+};
+
+// Vanilla resurrection transfers actual equipment instead of creating mirror items.
+R.snapshotRaiseItems <- function( _tile, _corpse )
+{
+    local items = ("Items" in _corpse) ? this.unwrap(_corpse.Items) : null;
+    local snapshot = { Container = items, Slots = [], Loot = _tile.Items == null ? [] : clone _tile.Items, State = [] };
+    local remember = function( item )
+    {
+        if (item == null || typeof item == "integer") return;
+        snapshot.State.push({
+            Item = item, Faction = item.m.LastEquippedByFaction, Loot = item.m.IsDroppedAsLoot,
+            Condition = item.m.Condition
+        });
+    };
+    if (items != null)
+    {
+        foreach (row in items.getData())
+        {
+            snapshot.Slots.push(clone row);
+            foreach (item in row) remember(item);
+        }
+    }
+    foreach (item in snapshot.Loot) remember(item);
+    return snapshot;
+};
+
+R.restoreRaiseItems <- function( _tile, _saved, _entity )
+{
+    if (_saved == null) return;
+    local live = _entity != null ? this.unwrap(_entity.getItems()) : null;
+    foreach (entry in _saved.State)
+    {
+        local item = entry.Item;
+        if (live != null && this.unwrap(item.getContainer()) == live)
+        {
+            if (item.isInBag()) live.removeFromBag(item);
+            else live.unequip(item);
+        }
+        item.m.LastEquippedByFaction = entry.Faction;
+        item.m.IsDroppedAsLoot = entry.Loot;
+        item.m.Condition = entry.Condition;
+    }
+
+    // The corpse has no skill container. Calling equip() or transferTo() on it
+    // invokes live onEquip hooks. Restore the original slots and 2H blockers
+    // directly, leaving any new gear on the discarded actor.
+    if (_saved.Container != null)
+    {
+        local data = _saved.Container.getData();
+        foreach (slot, row in _saved.Slots)
+        {
+            foreach (index, item in row)
+            {
+                if (item != null && typeof item != "integer")
+                {
+                    local dropped = _tile.Items.find(item);
+                    if (dropped != null) _tile.Items.remove(dropped);
+                    item.m.Tile = null;
+                    item.setContainer(_saved.Container);
+                    item.setCurrentSlotType(slot);
+                }
+                data[slot][index] = item;
+            }
+        }
+    }
+    // Restore only items taken from this hex, without another loot roll.
+    foreach (idx, item in _saved.Loot)
+    {
+        if (_tile.Items.find(item) != null) continue;
+        _tile.Items.insert(::Math.min(idx, _tile.Items.len()), item);
+        item.m.Tile = _tile;
+    }
+    _tile.IsContainingItems = _tile.Items.len() != 0;
+};
+
 R.snapshotTileForRaise <- function( _tile, _corpse )
 {
     if (_tile == null || _corpse == null || typeof _corpse != "table")
@@ -535,6 +614,8 @@ R.snapshotTileForRaise <- function( _tile, _corpse )
     local snap = {
         Tile = _tile,
         Corpse = _corpse,
+        Unit = null, Ready = false, Gear = null, FailAfterSpawn = this.DebugFailStage == "after_spawn",
+        SaveGear = function(tile, corpse) { return R.snapshotRaiseItems(tile, corpse); },
         DeathInfo = ::BGP.Necro.getInfo(_corpse),
         HadBGPConsumed = "BGP_Consumed" in _corpse,
         OldBGPConsumed = "BGP_Consumed" in _corpse ? _corpse.BGP_Consumed : null,
@@ -682,15 +763,6 @@ M.on("settle.before", function( _context )
         outcome.DropArmor = false;
         return;
     }
-
-    local b = R.battle();
-    // 2. Tamed or commanded cavalry still yield no mount or barding loot.
-    if (entry.UID in b.CapturedMounts)
-    {
-        outcome.Result = "none";
-        outcome.DropArmor = false;
-        return;
-    }
 });
 
 // ───────────────────────── BGP.Necro Core Hooks (All Campaigns) ─────────────────────────
@@ -763,87 +835,95 @@ if ("Necro" in ::BGP)
         return origGetRaisePlan.call(this, _user, _corpse);
     };
 
-    // Do not cancel a prisoner while an interrupted raise can still restore its corpse.
-    local raising = null, consume = ::BGP.Necro.consumeCorpse;
+    // Only the current call can commit this corpse. Nested raises keep separate state.
+    local consume = ::BGP.Necro.consumeCorpse;
     ::BGP.Necro.consumeCorpse = function(corpse)
     {
         local value = consume.call(this, corpse);
-        if (corpse != raising) ::AC.Claims.claimCorpse(corpse, "consumed");
+        local tx = ::BGP.Necro.ActiveRaise;
+        if (tx == null || corpse != tx.Corpse) ::AC.Claims.claimCorpse(corpse, "consumed");
         return value;
     };
     local origRaise = ::BGP.Necro.raise;
     ::BGP.Necro.raise = function( _user, _tile )
     {
         local entry = R.ActiveEntry != null ? R.ActiveEntry : "raise";
-        local corpse = ::BGP.Necro.getCorpse(_tile);
-        if (::BGP.Necro.blocksResurrection(corpse)) return null;
+        local N = ::BGP.Necro, corpse = N.getCorpse(_tile);
+        if (corpse == null || N.blocksResurrection(corpse)) return null;
         local snap = R.snapshotTileForRaise(_tile, corpse);
-
-        local previousCorpse = raising;
-        raising = corpse;
-        local prevInPlayerRaise = R.InPlayerRaise;
-        R.InPlayerRaise = (_user != null && !::MSU.isNull(_user) && _user.isPlayerControlled());
-
+        if (snap == null) return null;
+        local outer = N.ActiveRaise, prevPlayer = R.InPlayerRaise;
+        R.InPlayerRaise = _user != null && !::MSU.isNull(_user) && _user.isPlayerControlled();
+        N.ActiveRaise = snap;
         local entity = null;
-        local raiseErr = null;
         try
         {
             if (R.DebugFailStage == "spawn")
             {
-                // Exercise premature consumeCorpse + removeCorpse rollback path deterministically.
-                if (corpse != null)
-                    ::BGP.Necro.consumeCorpse(corpse);
-                if (_tile != null)
-                    ::BGP.Necro.removeCorpse(_tile);
+                N.consumeCorpse(corpse);
+                N.removeCorpse(_tile);
             }
             else
                 entity = origRaise.call(this, _user, _tile);
         }
         catch (err)
         {
-            raiseErr = err;
-            entity = null;
+            ::logError("[BGP] Raise exception: " + err);
         }
-        raising = previousCorpse;
-        R.InPlayerRaise = prevInPlayerRaise;
+        N.ActiveRaise = outer;
+        R.InPlayerRaise = prevPlayer;
 
+        // A later bonus hook may have failed after a fully initialized actor was returned.
+        if (entity == null && snap.Ready) entity = snap.Unit;
         if (entity == null)
         {
-            R.rollbackRaise(snap);
-            if (raiseErr != null)
-                ::logError("[亡灵主宰·骑兵] 复活失败，已原子回滚：" + raiseErr);
-            return null;
+            // A native resurrection can move equipment even when it returns null.
+            if (snap.Unit == null && snap.Gear != null)
+                try { R.restoreRaiseItems(_tile, snap.Gear, null); }
+                catch (err) { ::logError("[BGP] Corpse equipment restore failed: " + err); }
+            local removed = N.discardIncomplete(snap.Unit, function(partial)
+            {
+                try { R.detachSpawnMount(partial); }
+                catch (err) { ::logError("[BGP] Incomplete mount cleanup failed: " + err); }
+                if (snap.Gear != null)
+                    try { R.restoreRaiseItems(_tile, snap.Gear, partial); }
+                    catch (err) { ::logError("[BGP] Equipment restore failed: " + err); }
+            });
+            if (removed)
+            {
+                R.rollbackRaise(snap);
+                return null;
+            }
+            // Never return a second usable corpse if the engine still owns its replacement.
+            ::logError("[BGP] Incomplete actor could not be removed. Suppressing duplicate corpse.");
+            if (N.getCorpse(_tile) == corpse) N.removeCorpse(_tile);
+            entity = snap.Unit;
         }
 
-        local info = snap != null ? snap.DeathInfo : null;
-        local protoScript = info != null && "Script" in info ? R.resolveBaseScript(info.Script) : R.resolveBaseScript(R.scriptOf(entity), entity);
-        // Native rider scripts can equip a default mount during initialization.
-        if (M.isMounted(entity))
+        local info = snap.DeathInfo;
+        ::AC.Claims.claimCorpse(corpse, entry, info);
+        try
         {
-            local state = M.getState(entity), uid = state.Record.UID;
-            M.detach(entity);
-            // Discard only a fresh, auto-equipped mount. Keep the original casualty's ledger entry.
-            if (M.Battle != null && uid in M.Battle.Ledger && M.Battle.Ledger[uid].State == state
-                && M.Battle.Ledger[uid].OwnerID == entity.getID())
-                delete M.Battle.Ledger[uid];
+            R.detachSpawnMount(entity);
+            local proto = info != null && "Script" in info ? R.resolveBaseScript(info.Script) : R.resolveBaseScript(R.scriptOf(entity), entity);
+            R.tagRaisedEntity(entity, _user, proto, entry);
         }
-        if ("Flight" in S && S.Flight.isSoloFlyer(entity))
+        catch (err) { ::logError("[BGP] Raised rider setup failed: " + err); }
+        try
         {
-            if (corpse != null && ("PaleFlyerVariant" in corpse) && ("applyFlyerVariant" in entity))
+            if ("Flight" in S && S.Flight.isSoloFlyer(entity))
             {
-                try { entity.applyFlyerVariant(corpse.PaleFlyerVariant); } catch (eFV) {}
-            }
-            S.Flight.initializeRevivedFlyer(entity);
-            try
-            {
+                if ("PaleFlyerVariant" in corpse && "applyFlyerVariant" in entity)
+                    try { entity.applyFlyerVariant(corpse.PaleFlyerVariant); } catch (eFV) {}
+                S.Flight.initializeRevivedFlyer(entity);
                 entity.getBaseProperties().FatigueEffectMult = 1.0;
                 entity.getCurrentProperties().FatigueEffectMult = 1.0;
             }
-            catch (eFM) {}
         }
-        R.tagRaisedEntity(entity, _user, protoScript, entry);
-        if ("FH" in S && "inheritFrontier" in S.FH && info!=null) S.FH.inheritFrontier(entity,info);
-        ::AC.Claims.claimCorpse(corpse, entry, info);
+        catch (err) { ::logError("[BGP] Raised flyer setup failed: " + err); }
+        if ("FH" in S && "inheritFrontier" in S.FH && info != null)
+            try { S.FH.inheritFrontier(entity,info); }
+            catch (err) { ::logError("[BGP] Raised faction metadata failed: " + err); }
         return entity;
     };
 }
@@ -1090,92 +1170,7 @@ mod.hook("scripts/skills/actives/pale_soul_chain", function(q)
     };
 });
 
-// ───────────────────────── Captured Native Mount Storage (All Origins) ─────────────────────────
-R.isNativeCapturableMount <- function( _entity )
-{
-    _entity = this.unwrap(_entity);
-    if (_entity == null || !M.isMounted(_entity))
-        return false;
-    local state = M.getState(_entity);
-    if (state == null || state.Record == null || !state.Riding || state.Dismounted)
-        return false;
-    if (state.Temporary || this.isTempRecord(state.Record) || state.Rider == "spectral" || state.Record.Dur <= 0)
-        return false;
-    if (this.isPlayerRaisedMinion(_entity) || this.isPendingSoulboundActor(_entity) || this.isSummonedOrPermanent(_entity)
-        || this.hasFlag(_entity, "PaleAutoResurrected") || this.hasFlag(_entity, "PaleTempMounted") || this.hasFlag(_entity, "PaleTempMount"))
-        return false;
-
-    local uid = state.Record.UID;
-    if (M.Battle != null && "Ledger" in M.Battle && uid in M.Battle.Ledger)
-    {
-        if (M.Battle.Ledger[uid].Side != "enemy")
-            return false;
-    }
-    local mountID = state.Record.Mount;
-    if (!(mountID in M.Mounts))
-        return false;
-    local def = M.Mounts[mountID];
-    // Native enemy undead cavalry ride undead mounts; exclude consecrated or living mounts.
-    return def.Undead && !def.Consecrated;
-};
-
-// Build the ×60% scaled, coffin-locked native mount record (§4.7).
-R.buildCapturedCoffinMountRecord <- function( _state )
-{
-    local orig = _state.Record;
-    local def = M.Mounts[orig.Mount];
-    // Scale once from standard mount durability ×60%, preserving live durability ratio via M.rescale.
-    local petMax = ::Math.max(1, M.floor(M.getMaxDurability(orig) * this.CoffinDurScale).tointeger());
-    local petDur = M.rescale(orig.Dur, orig.DurMax, petMax).tointeger();
-
-    local armorID = "";
-    local armorUID = "";
-    local armorVal = 0;
-    local armorVar = 0;
-    local nativeArmor = "";
-    local nativeArmorUID = "";
-    local nativeArmorLocked = false;
-    if (orig.Armor != "" && orig.Armor in M.Armors && M.checkArmor(orig.Mount, orig.Armor) == null)
-    {
-        armorID = orig.Armor;
-        armorUID = M.newUID("ca");
-        armorVal = ::Math.max(0, ::Math.min(orig.ArmorVal, M.Armors[armorID].Armor)).tointeger();
-        armorVar = orig.ArmorVariant;
-        nativeArmor = armorID;
-        nativeArmorUID = armorUID;
-        nativeArmorLocked = true;
-    }
-
-    return M.newRecord(orig.Mount, {
-        UID = M.newUID("cm"), Traits=orig.Traits, Victories=orig.Victories, Trained=orig.Trained, LastTraitDay=orig.LastTraitDay,
-        Dur = petDur,
-        DurMax = petMax,
-        Variant = orig.Variant, Champ = M.isChampRecord(orig), OriginMountUID = orig.UID,
-        SpectralVariant = ("SpectralVariant" in orig) ? orig.SpectralVariant : 0,
-        Rides = true,
-        Armor = armorID,
-        ArmorUID = armorUID,
-        ArmorVal = armorVal,
-        ArmorVariant = armorVar,
-        Wreck = false,
-        FactoryGiven = true,
-        Source = "tamed_native",
-        CareDay = -1,
-        ArmorCareDay = -1,
-        // Flat scalar metadata preserved by M.pack / M.unpack across save/load (aligned with M.Coffins).
-        PetScaled = true,
-        Locked = true,
-        NativeLocked = true,
-        NativeArmor = nativeArmor,
-        NativeArmorUID = nativeArmorUID,
-        ArmorLocked = nativeArmorLocked,
-        NativeArmorLocked = nativeArmorLocked,
-        ArmorStashed = false,
-        CoffinDestroyed = false,
-        OriginUID = orig.UID
-    });
-};
-
+// Legacy native mounts remain readable and keep their existing equipment locks.
 // Keep PetScaled DurMax intact when unpacking a coffin mount record (M.normalize resets non-standard DurMax).
 R.unpackCoffinMount <- function( _text )
 {
@@ -1311,11 +1306,7 @@ R.saveCoffinMount <- function( _item, _record )
         {
             if ("setNativeMount" in M.Coffins)
             {
-                local params = M.Coffins.setNativeMount.getinfos().parameters;
-                if (params.len() >= 4)
-                    M.Coffins.setNativeMount(_item, _record, false);
-                else
-                    M.Coffins.setNativeMount(_item, _record);
+                M.Coffins.setNativeMount(_item, _record);
             }
             else if ("setMountRecord" in M.Coffins)
             {
@@ -1337,25 +1328,26 @@ R.saveCoffinMount <- function( _item, _record )
 };
 
 // Commit post-capture bookkeeping ONLY after tame or bind has definitively succeeded.
-R.finalizeCaptureSuccess <- function( _target, _reason, _wasMounted, _origMountUID, _proof = null )
+R.finalizeCaptureSuccess <- function( _target, _reason, _wasMounted, _origMountUID, _proof = null, _targetID = null )
 {
     _target = this.unwrap(_target);
-    if (_proof!=null) S.FH.onQuestCapture(_target,_reason,_proof);
     local b = this.battle();
-    local targetID = this.getActorID(_target);
+    local targetID = _targetID != null ? _targetID : this.getActorID(_target);
     if (targetID != null)
         b.CapturedEntities[targetID] <- true;
 
-    if (typeof _origMountUID == "string" && _origMountUID != "")
+    // Removing the captured actor bypasses kill(). Only the original enemy ledger
+    // entry participates in the normal end-of-battle roll. Never spawn loot here.
+    if (_origMountUID != null && _origMountUID != "" && _origMountUID in M.Battle.Ledger)
     {
-        b.CapturedMounts[_origMountUID] <- {
-            Reason = _reason,
-            ActorID = targetID,
-            Mounted = _wasMounted
-        };
-        if ("Coffins" in M && M.Coffins != null && "confirmBattleCapture" in M.Coffins)
-            try { M.Coffins.confirmBattleCapture(_origMountUID); } catch (e) {}
+        local entry = M.Battle.Ledger[_origMountUID];
+        if (entry.Side == "enemy" && entry.OwnerID == targetID && !("RiderCaptured" in entry))
+        {
+            entry.RiderCaptured <- true;
+            entry.MountedAtCapture <- _wasMounted;
+        }
     }
+    if (_proof != null) S.FH.onQuestCapture(_target, _reason, _proof);
 
     // Cancel any active Champion soul mark on this entity so capture never grants both a coffin and a pending soul (§9.2).
     if (targetID != null && S.Battle != null && "Mark" in S.Battle && S.Battle.Mark != null && S.Battle.Mark.Target == targetID)
@@ -1416,27 +1408,12 @@ if (::BGP.HasAC && "NecroPet" in ::BGP)
         return null;
     };
 
-    // 2. Capture native original mount OR strictly exclude temporary mounts/mirror armor in fillFromEntity.
-    //    NEVER mutates _e's battlefield mount state here so failed equip/stash never strips the actor's horse!
+    // Keep the rider's faction provenance. A new coffin receives no mount or barding.
     local origFillFromEntity = ::BGP.NecroPet.fillFromEntity;
     ::BGP.NecroPet.fillFromEntity = function( _item, _e )
     {
         origFillFromEntity.call(this, _item, _e);
         if ("FH" in S && "saveFrontierPet" in S.FH) S.FH.saveFrontierPet(_item,R.unwrap(_e));
-        local raw = R.unwrap(_e);
-        if (raw == null || _item == null)
-            return;
-        if (R.isNativeCapturableMount(raw))
-        {
-            local state = M.getState(raw);
-            local rec = R.buildCapturedCoffinMountRecord(state);
-            R.saveCoffinMount(_item, rec);
-        }
-        else
-        {
-            // Explicitly clear any stale mount data (dismounted riders or temporary raised mounts yield walking coffins).
-            R.saveCoffinMount(_item, null);
-        }
     };
 
     // 3. Fallback unleash/writeback for non-Pale-Sovereign campaigns when M.Coffins is absent.

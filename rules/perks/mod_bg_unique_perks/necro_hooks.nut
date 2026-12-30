@@ -17,6 +17,9 @@
 		if (!::BGP.Necro.isValidResurrectCorpse(_info, _force))
 			return null;
 		local e = __original(_info, _force);
+		// Retain the engine result before later resurrection hooks run.
+		local tx = ::BGP.Necro.ActiveRaise;
+		if (tx != null && tx.Corpse == _info && e != null) tx.Unit = e;
 		try
 		{
 			if (e != null && e.getFaction() == ::Const.Faction.PlayerAnimals)

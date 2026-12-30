@@ -52,7 +52,7 @@ this.bgp_necro_bind_skill <- ::inherit("scripts/skills/skill", {
                 "保留当前棺椁，新棺椁直接入库。" : "饰品栏空时直接装备，本场不能再放出。") +
                 "保留属性、名字、生命上限和当前伤势" + restraintClause + injuryClause },
 			{ id = 12, type = "text", icon = "ui/icons/special.png", text = "之后和其他饰品栏的宠物一样放出、收回、升级，升级时从亡灵特质池抽特质，11 级得到死灵契约" },
-			{ id = 13, type = "text", icon = "ui/icons/special.png", text = "记录目标当前武器和护甲：每次放出均为满耐久同款，不作为战利品掉落" },
+			{ id = 13, type = "text", icon = "ui/icons/special.png", text = "保留目标的武器和护甲，每次放出时恢复满耐久，装备不会掉落。收服骑兵只获得骑手，坐骑与鞍甲按战后规则另行结算。" },
 			{ id = 14, type = "text", icon = "ui/icons/warning.png", text = "每成功收服一只，施法者的「驯化亡灵」延长 " + ::MSU.Text.colorNegative("3") + " 天（只累计天数，全属性 " + ::MSU.Text.colorNegative("-50%") + "、行动点 " + ::MSU.Text.colorNegative("-3") + "）" }
 		]);
 		if (!this.hasDestination(user))

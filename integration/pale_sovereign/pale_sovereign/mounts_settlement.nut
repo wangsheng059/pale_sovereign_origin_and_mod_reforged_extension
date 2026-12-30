@@ -101,12 +101,12 @@ M.decideOutcome <- function( _entry, _victory, _riderAlive )
         else
             out.Result = ::Math.rand(1, 100) <= rules.LivingReturnLost ? "returned" : "fled";
     }
-    else if (_entry.Side == "enemy" && _victory && _entry.RiderDead)
+    else if (_entry.Side == "enemy" && _victory && (_entry.RiderDead || ("RiderCaptured" in _entry && _entry.RiderCaptured)))
     {
         if (destroyed)
             out.DropArmor = record.Armor in this.Armors && record.ArmorVal * 100 >= rules.ArmorMinimum * this.Armors[record.Armor].Armor
                 && ::Math.rand(1, 100) <= rules.ArmorChance;
-        else if (_entry.MountedAtDeath)
+        else if (_entry.MountedAtDeath || ("MountedAtCapture" in _entry && _entry.MountedAtCapture))
         {
             local chance = _entry.Champion ? rules.ChampionCapture : (undead ? rules.UndeadWreckChance : rules.LivingCapture);
             if (::Math.rand(1, 100) <= chance)

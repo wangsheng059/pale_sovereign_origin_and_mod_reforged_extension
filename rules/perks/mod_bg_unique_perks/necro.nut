@@ -18,6 +18,7 @@
 	// 复活后的类路径 -> 类别（beast / undead / orc / goblin）
 	WrapperCategory = {},
 	DeathStash = {},
+	ActiveRaise = null,
 	CategoryNames = {
 		beast = "野兽",
 		undead = "亡灵",
@@ -868,6 +869,29 @@
 	return true;
 }
 
+// Never invoke kill, loot or corpse generation for a partially initialized actor.
+::BGP.Necro.discardIncomplete <- function( _e, _beforeRemove = null )
+{
+	if (_e == null || ::MSU.isNull(_e)) return true;
+	try
+	{
+		if (_e.isPlacedOnMap() && ::Tactical.getNavigator().isTravelling(_e)) return false;
+		if (_beforeRemove != null) _beforeRemove(_e);
+		if (_e.isPlacedOnMap())
+		{
+			_e.m.IsDying = true;
+			_e.m.IsAlive = false;
+			_e.removeFromMap();
+		}
+		return ::MSU.isNull(_e) || !_e.isPlacedOnMap();
+	}
+	catch (err)
+	{
+		::logError("[BGP] Unable to discard incomplete actor: " + err);
+		return false;
+	}
+}
+
 ::BGP.Necro.removeCorpse <- function( _tile )
 {
 	try { ::Tactical.Entities.removeCorpse(_tile); } catch (e) {}
@@ -1176,14 +1200,22 @@
 		wasChampCorpse = true;
 	local e = null;
 	local isSpawn = plan.Mode != "vanilla";
+	local tx = ::BGP.Necro.ActiveRaise;
+	if (tx != null && tx.Corpse != corpse) tx = null;
 	if (!isSpawn)
 	{
 		if (::BGP.Necro.hasBrokenPlayerCorpseItems(corpse))
 			return null;
 		if (!("Tile" in corpse) || corpse.Tile == null)
 			corpse.Tile = _tile;
+		if (tx != null) tx.Gear = tx.SaveGear(_tile, corpse);
 		corpse.Faction = ::Const.Faction.PlayerAnimals;
 		e = ::Tactical.Entities.onResurrect(corpse, true);
+		if (tx != null)
+		{
+			if (e != null) tx.Unit = e;
+			if (tx.FailAfterSpawn) return null;
+		}
 		if (e == null)
 			return null;
 		::BGP.Necro.consumeCorpse(corpse);
@@ -1196,6 +1228,11 @@
 		::BGP.Necro.consumeCorpse(corpse);
 		::BGP.Necro.removeCorpse(_tile);
 		e = ::Tactical.spawnEntity(plan.Script, x, y);
+		if (tx != null)
+		{
+			if (e != null) tx.Unit = e;
+			if (tx.FailAfterSpawn) return null;
+		}
 		if (e == null)
 			return null;
 		local bpInfo = ::BGP.Necro.getInfo(corpse);
@@ -1242,6 +1279,7 @@
 	}
 	try { e.updateVisibilityForFaction(); } catch (err) {}
 	try { e.setDirty(true); } catch (err) {}
+	if (tx != null) tx.Ready = true;
 	return e;
 }
 

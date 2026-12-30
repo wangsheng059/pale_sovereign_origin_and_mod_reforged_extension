@@ -6,9 +6,8 @@ local S = ::PaleSovereign, M = S.Mounts, mod = S.Mod;
 
 local C = {
     Scale = 0.60,
-    BattleStates = {},    // coffinKey -> { Dur, ArmorVal, Dismounted, Destroyed, ChargeRound, WheelUntil }
+    BattleStates = {},    // Per-battle durability, fatigue, dismount status and cooldowns.
     PendingLoss = {},     // mount UID -> { Record, InBattle }
-    CapturedUIDs = {},    // enemy mount UID captured into a coffin during this battle (suppresses loot drop)
 
     // §4.9 Tomb King's Steed: 5 exact vanilla loot treasure groups (never confuse silverware vs silver_bowl).
     // Never modifies S.ShackleMaterials.
@@ -1157,14 +1156,8 @@ C.getMountSummary <- function( _coffin )
 };
 
 // ───────────────────────── Atomic Coffin Mount & Armor Actions ─────────────────────────
-// Explicit battle-capture commit: only called once capture/tame succeeds (never in fillFromEntity!).
-C.confirmBattleCapture <- function( _uid )
-{
-    if (typeof _uid == "string" && _uid != "")
-        this.CapturedUIDs[_uid] <- true;
-};
-
-C.setNativeMount <- function( _item, _record, _commitBattleCapture = false )
+// Retain native mount records from older saves. New captures never create one.
+C.setNativeMount <- function( _item, _record )
 {
     _item = unwrap(_item);
     if (_item == null || _record == null || !M.isKnown(_record))
@@ -1186,8 +1179,6 @@ C.setNativeMount <- function( _item, _record, _commitBattleCapture = false )
     data.BrokenLock = (rec.Dur <= 0);
     data.LostSettled = false;
     this.writeData(_item, data);
-    if (_commitBattleCapture && rec.UID != "")
-        this.confirmBattleCapture(rec.UID);
     return true;
 };
 
@@ -1724,10 +1715,17 @@ C.attachCoffinMount <- function( _entity, _petItem )
     local state = M.attach(_entity, battleRec, opts);
     if (state != null)
     {
+        try { _entity.getSkills().update(); } catch (e) {}
         if (bs != null)
         {
             state.ChargeRound = bs.ChargeRound;
             state.WheelUntil = bs.WheelUntil;
+            // Flying coffins restore both pools with their stance in flight_hooks.
+            if (!("FlightState" in bs))
+            {
+                if ("MountFat" in bs) state.MountFat = ::Math.min(state.MountFatMax, ::Math.max(0, bs.MountFat));
+                if ("RiderFat" in bs) _entity.setFatigue(::Math.min(_entity.getFatigueMax(), ::Math.max(0, bs.RiderFat)));
+            }
         }
         if (coffinKey != "")
         {
@@ -1736,11 +1734,12 @@ C.attachCoffinMount <- function( _entity, _petItem )
                 ArmorVal = state.Record.ArmorVal.tointeger(),
                 Dismounted = false,
                 Destroyed = false,
+                RiderFat = _entity.getFatigue(),
+                MountFat = state.MountFat,
                 ChargeRound = state.ChargeRound,
                 WheelUntil = state.WheelUntil
             };
         }
-        try { _entity.getSkills().update(); } catch (e) {}
     }
     return state;
 };
@@ -1772,6 +1771,8 @@ C.syncBackFromEntity <- function( _entity, _reason = "sync" )
             ArmorVal = curArmor,
             Dismounted = dismounted || _reason == "death_kept",
             Destroyed = state.Destroyed || curDur <= 0,
+            RiderFat = _entity.getFatigue(),
+            MountFat = state.MountFat,
             ChargeRound = state.ChargeRound,
             WheelUntil = state.WheelUntil
         };
@@ -1922,24 +1923,6 @@ C.settlePendingLosses <- function( _victory )
     this.PendingLoss = {};
 };
 
-// Capture native enemy mount during tame / bind (read-only copy; never suppresses loot before capture succeeds!).
-C.captureNativeMount <- function( _petItem, _sourceEntity )
-{
-    _petItem = unwrap(_petItem);
-    _sourceEntity = unwrap(_sourceEntity);
-    if (_petItem == null || _sourceEntity == null || !this.isMountableCoffinItem(_petItem))
-        return false;
-    if (this.hasNativeMount(_petItem))
-        return true;
-    local state = M.getState(_sourceEntity);
-    if (state == null || !state.Riding || state.Temporary || state.Rider == "spectral")
-        return false;
-    try { local f = _sourceEntity.getFlags(); if (f.has("PaleTempMount") || f.has("PaleTempMounted")) return false; } catch (e) {}
-    if (state.Record == null || state.Record.Dur <= 0 || !M.isKnown(state.Record))
-        return false;
-    return this.setNativeMount(_petItem, M.cloneRecord(state.Record), false);
-};
-
 // Align Lance vs 1H backup weapon on coffin pet unleash:
 // - Mounted: move an intact Bag Lance into Mainhand if Mainhand is a 1H non-lance weapon (e.g. Champion 1H Named Weapon kept as backup).
 // - On foot (Rides=false or BrokenLock): move an intact Bag 1H backup weapon into Mainhand so foot Lich King does not burn 4 AP on Turn 1.
@@ -2005,17 +1988,6 @@ C.syncCoffinLanceLoadout <- function( _entity, _mounted )
 // ───────────────────────── Hooks: Pet Capture, Unleash, Leash, Death, Battle Settlement ─────────────────────────
 if ("BGP" in ::getroottable() && ::BGP != null && "NecroPet" in ::BGP && ::BGP.NecroPet != null)
 {
-    if ("fillFromEntity" in ::BGP.NecroPet)
-    {
-        local origFillCoffin = ::BGP.NecroPet.fillFromEntity;
-        ::BGP.NecroPet.fillFromEntity = function( _item, _e )
-        {
-            origFillCoffin.call(this, _item, _e);
-            try { C.captureNativeMount(_item, _e); }
-            catch (e) { ::logError("[亡灵主宰·骑兵] 收服原骑资料复制失败：" + e); }
-        };
-    }
-
     // Runs AFTER hooks.nut's applyScaling so non-main pets, goblin/orc pets, and non-Pale campaigns all mount cleanly.
     if ("applyScaling" in ::BGP.NecroPet)
     {
@@ -2102,23 +2074,12 @@ if (::Hooks.hasMod("mod_AC"))
     });
 }
 
-// Prevent duplicate enemy loot drop for mounts captured into coffins (§4.7).
-M.on("settle.before", function( _context )
-{
-    if (_context != null && "Entry" in _context && _context.Entry != null && _context.Entry.UID in C.CapturedUIDs)
-    {
-        _context.Outcome.Result = "none";
-        _context.Outcome.DropArmor = false;
-    }
-});
-
 mod.hook("scripts/states/tactical_state", function(q)
 {
     q.onInit = @(__original) function()
     {
         C.BattleStates = {};
         C.PendingLoss = {};
-        C.CapturedUIDs = {};
         return __original();
     };
 
@@ -2141,7 +2102,6 @@ mod.hook("scripts/states/world_state", function(q)
     {
         C.BattleStates = {};
         C.PendingLoss = {};
-        C.CapturedUIDs = {};
         return __original();
     };
 });

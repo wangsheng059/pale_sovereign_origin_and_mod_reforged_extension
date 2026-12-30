@@ -18,7 +18,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
     local M = ::PaleSovereign.Mounts;
     local S = ::PaleSovereign;
 
-    // #22: Capture native undead cavalry (mounted vs dismounted, 0 loot, x60% Dur, cooldown persistence, 50% recovery, roundtrip).
+    // #22: Capturing a rider does not transfer the mount or bypass the usual loot roll.
     local function test_22_capture_undead_cavalry( _arena, _next )
     {
         T.caseRun(22, "test_22_capture_undead_cavalry", function(c)
@@ -32,55 +32,37 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             local foeM = T.spawnUnit("scripts/entity/tactical/enemies/zombie_knight", ::Const.Faction.Enemy, _arena.X + 4, _arena.Y + 3);
             local recM = M.newRecord("bone_warhorse", { SkipTraits = true, Dur = 35 });
             M.putArmor(recM, M.newArmorRecord("bone_barding", { Val = 48 }));
-            local stM = M.attach(foeM, recM);
-
-            c.eq(R.isNativeCapturableMount(foeM), true, "living mounted native enemy undead cavalry is capturable with mount");
-            local capRec = R.buildCapturedCoffinMountRecord(stM);
-            c.eq(capRec.DurMax, 30, "captured coffin mount scaled x60% (50 -> 30)");
-            c.eq(capRec.Dur, 21, "captured coffin mount preserves ratio via M.rescale (35/50 -> 21/30)");
-            c.eq(capRec.NativeLocked, true, "captured native mount locked to coffin");
-            c.eq(capRec.Armor, "bone_barding", "captured native armor preserved");
-            c.eq(capRec.ArmorVal, 48, "captured native armor wear preserved");
-            c.eq(capRec.NativeArmorLocked, true, "captured native armor locked to coffin");
-            c.eq(capRec.FactoryGiven, true, "captured native mount never re-grants factory armor");
-
-            // 2. Pack/unpack coffin mount roundtrip preserves PetScaled DurMax=30 & Dur=21 without healing or normalizing to 50.
-            local packed = M.pack(capRec);
-            local unpacked = R.unpackCoffinMount(packed);
-            c.ok(unpacked != null, "unpackCoffinMount succeeds");
-            if (unpacked != null)
-            {
-                c.eq(unpacked.DurMax, 30, "roundtrip preserves PetScaled DurMax=30");
-                c.eq(unpacked.Dur, 21, "roundtrip preserves Dur=21");
-                c.eq(unpacked.ArmorVal, 48, "roundtrip preserves ArmorVal=48");
-            }
-
-            // 3. fillFromEntity on mounted vs dismounted native enemy & zero loot after finalizeCaptureSuccess.
+            M.attach(foeM, recM);
+            local entry = M.Battle.Ledger[recM.UID];
+            c.ok(entry.Side == "enemy" && !entry.RiderDead, "untouched enemy ledger");
             if (::BGP.HasAC && "NecroPet" in ::BGP)
             {
                 local coffinM = ::new("scripts/items/accessory/wardog_item");
+                coffinM.setType(::BGP.NecroPet.getTypeForEntity(foeM, true));
                 ::BGP.NecroPet.fillFromEntity(coffinM, foeM);
-                local storedM = R.getCoffinMount(coffinM);
-                c.ok(storedM != null && storedM.Mount == "bone_warhorse" && storedM.Dur == 21, "fillFromEntity saves native mount onto coffin when mounted");
+                c.ok(R.getCoffinMount(coffinM) == null && !M.Coffins.hasAnyMount(coffinM), "only the knight enters the coffin");
+                c.ok(!("RiderCaptured" in entry), "preparing the coffin does not trigger loot");
                 // Battlefield state MUST NOT be mutated during fillFromEntity (failure safety).
                 c.eq(M.isMounted(foeM), true, "fillFromEntity leaves battlefield mount intact prior to capture commit");
 
-                // Commit capture and verify settlement suppresses loot!
-                local origUID = recM.UID;
-                R.finalizeCaptureSuccess(foeM, "tame", true, origUID);
-                c.eq(R.isMountCaptured(origUID), true, "orig mount UID marked captured");
+                R.finalizeCaptureSuccess(foeM, "bind", true, recM.UID);
+                c.ok(entry.RiderCaptured && entry.MountedAtCapture && !entry.RiderDead, "only successful binding marks the rider");
+                c.ok(entry.Record == recM && recM.ArmorVal == 48 && !M.isMounted(foeM), "original horse and armor stay in the ledger");
+                c.eq(M.decideOutcome(entry, false, false).Result, "none", "retreat grants no mount");
                 local outcome = { Result = "wreck", DropArmor = true };
-                M.emit("settle.before", { Entry = M.Battle.Ledger[origUID], Victory = true, Owner = null, Outcome = outcome });
-                c.eq(outcome.Result, "none", "captured native enemy yields Result=none (no loot)");
-                c.eq(outcome.DropArmor, false, "captured native enemy yields DropArmor=false");
+                M.emit("settle.before", { Entry = entry, Victory = true, Owner = null, Outcome = outcome });
+                c.ok(outcome.Result == "wreck" && outcome.DropArmor, "binding does not cancel normal mount or barding loot");
 
                 // Dismounted native enemy produces walking coffin (no mount).
                 local foeD = T.spawnUnit("scripts/entity/tactical/enemies/zombie_knight", ::Const.Faction.Enemy, _arena.X + 5, _arena.Y + 3);
-                M.attach(foeD, M.newRecord("bone_warhorse", { SkipTraits = true, Dur = 30 }));
+                local stD = M.attach(foeD, M.newRecord("bone_warhorse", { SkipTraits = true, Dur = 30 }));
                 M.dismount(foeD, "pulled");
-                c.eq(R.isNativeCapturableMount(foeD), false, "dismounted enemy is NOT native-mount capturable");
                 local coffinD = ::new("scripts/items/accessory/wardog_item");
+                coffinD.setType(::BGP.NecroPet.getTypeForEntity(foeD, true));
                 ::BGP.NecroPet.fillFromEntity(coffinD, foeD);
+                local unhorsed = stD.Record.UID;
+                R.finalizeCaptureSuccess(foeD, "bind", false, unhorsed);
+                c.eq(M.decideOutcome(M.Battle.Ledger[unhorsed], true, false).Result, "none", "no intact horse for a dismounted capture");
                 c.eq(R.getCoffinMount(coffinD), null, "dismounted native enemy produces walking coffin (null mount)");
                 T.despawnUnit(foeD);
             }
@@ -161,7 +143,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 c.ok(recDual.Dur == 0, "the original horse was destroyed");
                 local ledgerSize = M.Battle.Ledger.len();
                 local oldArmor = recDual.ArmorVal;
-                // Simulate failure after consuming the corpse but before spawning its replacement.
+                // Interrupt a real resurrection after gear transfer. The captive test covers pre-spawn failure.
                 local corpse = ::BGP.Necro.getCorpse(dualTile);
                 local originalGear = [], originalLoot = clone dualTile.Items;
                 if (corpse != null && ("Items" in corpse) && corpse.Items != null)
@@ -171,7 +153,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                                 originalGear.push({ Slot = slot, Index = index, Item = item, Condition = item.getCondition() });
                 local beforeCount = ::Tactical.Entities.getAllInstancesAsArray().len();
                 local previousStage = R.DebugFailStage, interrupted = null, err = null;
-                R.DebugFailStage = "spawn";
+                R.DebugFailStage = "after_spawn";
                 try { interrupted = ::BGP.Necro.raise(necro, dualTile); }
                 catch (error) { err = error; }
                 R.DebugFailStage = previousStage;
@@ -199,7 +181,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 {
                     c.eq(M.Battle.Ledger.len(), ledgerSize, "no new mount in battle ledger");
                     c.ok(recDual.Dur == 0 && recDual.ArmorVal == oldArmor, "original mount and barding unchanged");
-                    c.ok(!R.isMountCaptured(recDual.UID), "raising the rider does not capture the horse");
+                    c.ok(!("RiderCaptured" in M.Battle.Ledger[recDual.UID]), "raising the rider does not capture it");
                     local outcome = { Result = "wreck", DropArmor = true };
                     M.emit("settle.before", { Entry = M.Battle.Ledger[recDual.UID],
                         Victory = true, Owner = null, Outcome = outcome });
@@ -253,7 +235,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             // A commanded minion has no original mount to write into its coffin.
             R.tagRaisedEntity(unit, caster, "scripts/entity/tactical/enemies/zombie_knight", "raise");
             c.eq(R.isPlayerRaisedMinion(unit), true, "tagged unit recognized as player-raised minion");
-            c.ok(!M.isMounted(unit) && !R.isNativeCapturableMount(unit), "raised minion has no capturable mount");
+            c.ok(!M.isMounted(unit), "raised minion has no mount");
             if (::BGP.HasAC && "NecroPet" in ::BGP)
             {
                 local cof = ::new("scripts/items/accessory/wardog_item");
@@ -268,7 +250,6 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             local sbUnit = T.spawnUnit("scripts/entity/tactical/enemies/zombie_knight", ::Const.Faction.Player, _arena.X + 4, _arena.Y + 3);
             R.tagRaisedEntity(sbUnit, caster, "scripts/entity/tactical/enemies/zombie_knight", "soul_bind");
             c.eq(R.isPendingSoulboundActor(sbUnit), true, "soul-bound pending actor recognized");
-            c.eq(R.isNativeCapturableMount(sbUnit), false, "soul-bound pending actor cannot be captured as native mount");
             if (::BGP.HasAC)
             {
                 local bindSk = null;
@@ -287,7 +268,6 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             sumUnit.getFlags().set("PaleSummoned", true);
             M.attach(sumUnit, M.newRecord("bone_warhorse", { SkipTraits = true }), { Temporary = true });
             c.eq(R.isSummonedOrPermanent(sumUnit), true, "PaleSummoned recognized as summoned");
-            c.eq(R.isNativeCapturableMount(sumUnit), false, "PaleSummoned excluded from native mount capture");
 
             // 4. Prototype normalization maps mounted enemy script path back to base walker script (preserving goblin_wolfrider).
             c.eq(R.resolveBaseScript("scripts/entity/tactical/enemies/goblin_wolfrider"), "scripts/entity/tactical/enemies/goblin_wolfrider", "goblin_wolfrider keeps vanilla identity");
