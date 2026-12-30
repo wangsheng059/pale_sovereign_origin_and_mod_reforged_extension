@@ -133,31 +133,15 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_reforged", ">mod_pale_sovereign
             if(d.Encounter!=null) F.finishEncounter(d.Encounter,"void");
             T.caseRun(2052,"remote_scout_and_guide",function(c)
             {
-                local src=null, other=null, start=null;
-                foreach(k in F.Tribes)
-                {
-                    local home=F.getHub(k), target=F.neighborTribe(home,true);
-                    if (target!=null) {src=home;other=target;start=F.site(src);break;}
-                }
-                if (src==null) {src=camp;other=F.getHub("orc_skullsplitter");start=fort;}
-                local end=F.site(other);
+                local src=camp, other=F.getHub("orc_skullsplitter"), start=fort;
+                local end=F.site(other), orig=F.localDestination(src,true);
                 start.setDiscovered(true);
-                local g=F.newParty(src,start,end,"patrol","部落巡军",F.makeFoot(src,4));
+                if (orig==null || orig.getID()==end.getID()) orig=F.site(F.getHub("orc_mirefang"));
+                local g=F.newParty(src,start,orig,"patrol","部落巡军",F.makeFoot(src,4));
                 if (g==null) throw "no patrol";
                 g.Mission="patrol";
-                local party=F.liveGroup(g.UID);
-                local distance=F.wildDistance(party.getTile(),end.getTile());
-                if (distance==null || distance<14 || distance>32)
-                {
-                    for(local dir=0;dir<6;++dir)
-                    {
-                        local t=end.getTile();
-                        for (local n=0;n<18 && t.hasNextTile(dir);++n)t=t.getNextTile(dir);
-                        if (!F.land(t))continue;
-                        local gap=F.wildDistance(t,end.getTile());
-                        if (gap!=null && gap>=14 && gap<=32) {party.setPos(t.Pos);break;}
-                    }
-                }
+                local party=F.liveGroup(g.UID), distance=F.wildDistance(party.getTile(),end.getTile());
+                c.ok(distance!=null && g.Destination!=other.ID,"actual route from the original patrol");
                 place(start.getTile(),7);
                 c.ok(!F.tribalAudience(src) && F.travelDist(start)==7,"not at fort");
                 c.ok(!F.dispatchTribalGuide(src,g,other),"no intel");
@@ -165,6 +149,10 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_reforged", ">mod_pale_sovereign
                 c.ok(F.payTrick(start,"scout"),"real scout order");
                 c.eq(gold-::World.Assets.getMoney(),300,"single payment");
                 c.ok(F.guideIntel(src,g),"fort intel");
+                local path=F.wildDistance;
+                F.wildDistance=@(a,b) null;
+                c.ok(!F.dispatchTribalGuide(src,g,other) && g.Destination!=other.ID,"unreachable still blocked");
+                F.wildDistance=path;
                 local m=display("front"), id="guide."+g.UID+"."+other.UID, a=find(m,id,"改道");
                 c.ok(a!=null,"remote overview "+F.guideBlock(src,g,other));
                 local z=F.frontierState(), key="s"+start.getID();
@@ -177,9 +165,10 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_reforged", ">mod_pale_sovereign
                 g.CrisisEpoch=7;c.ok(!F.dispatchTribalGuide(src,g,other),"crisis");g.CrisisEpoch=0;
                 click(a);
                 c.ok(g.Mission=="guide" && "Guide" in g && g.Destination==other.ID,"real route");
+                c.ok(g.Trip.To==F.worldTileKey(end.getTile()) && g.Guide.Until==d.Day+15,"trip and feud expiry");
                 c.ok(!F.dispatchTribalGuide(src,g,other),"no duplicate");
                 c.ok(!F.tribalAudience(src),"no remote trade");
-                T.logPair("remote_guide",{player=F.travelDist(start),route=F.wildDistance(party.getTile(),end.getTile()),mode=g.Mission});
+                T.logPair("remote_guide",{player=F.travelDist(start),route=F.wildDistance(party.getTile(),end.getTile()),mode=g.Mission,hours=g.Trip.Hours});
                 F.uiFinish();F.breakPact();F.guideTick(src,g,party,end,false);
                 c.ok(g.State=="returning" && !("Guide" in g) && !F.guideIntel(src,g),"broken pact recalls");
             });

@@ -236,8 +236,9 @@ F.guideBlock <- function(h,g,target)
     local id="guide."+h.UID+"."+target.UID;
     if (id in this.D.Front.Records && this.D.Front.Records[id]>this.D.Day)
         return "第 "+this.D.Front.Records[id]+" 天后可再次挑拨。";
-    local d=this.wildDistance(party.getTile(),this.site(target).getTile());
-    return d==null || d<14 || d>32 ? "巡军到目标须有 14–32 格的可达路线。" : "";
+    // These patrols already exist. Only the false-flag contract needs
+    // a staging corridor of a prescribed length.
+    return this.wildDistance(party.getTile(),this.site(target).getTile())==null ? "巡军无法抵达目标巨垒。" : "";
 };
 F.dispatchTribalGuide <- function(h,g,target)
 {
@@ -248,6 +249,7 @@ F.dispatchTribalGuide <- function(h,g,target)
     g.Guide <- {Target=target.UID,Epoch=target.Epoch,Until=this.D.Day+15,Pact=this.D.Court.Epoch};
     g.Target=s.getID();g.Destination=g.Target;g.Mission="guide";g.Chase=null;
     g.LastMove=this.D.Day;g.LastTile=this.worldTileKey(party.getTile());
+    g.Replans <- 0;
     g.Ends=::Math.max(g.Ends,g.Guide.Until);
     this.D.Front.Records["guide."+h.UID+"."+target.UID] <- g.Guide.Until;
     return true;

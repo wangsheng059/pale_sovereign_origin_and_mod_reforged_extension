@@ -90,8 +90,10 @@ F.uiPit <- function(m,h,p)
 F.uiTribeGuide <- function(m,h,g,other)
 {
     local reason=this.guideBlock(h,g,other), epoch=other.Epoch, pact=this.D.Court.Epoch;
+    local p=this.liveGroup(g.UID), path=p==null?null:this.wildDistance(p.getTile(),this.site(other).getTile());
+    local route=h.Name+" → "+other.Name+(path==null?"":"，巡军还需行进 "+path+" 格");
     local r=this.uiLine(m,"guide."+g.UID+"."+other.UID,"驱虎吞狼",g.Name+" → "+other.Name,
-        "已取得王庭侦察情报。可在此远程改道，无须靠近巨垒。巡军到目标须有 14–32 格的可达路线，部落血战持续 15 天。","supply");
+        route+"。\n已取得王庭侦察情报。无须靠近巨垒，可在此远程改道。巡军须能抵达目标，部落血战持续 15 天。","supply");
     r.art="ui/events/pale/fh_guide.jpg";
     this.uiButton(r,"改道",@() other.Epoch==epoch && F.D.Court.Epoch==pact && F.dispatchTribalGuide(h,g,other),
         "诱导"+g.Name+"袭击"+other.Name+"？接敌前若密约失效或目标消失，将解除诱导。",reason,h);

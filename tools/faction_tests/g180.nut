@@ -25,7 +25,10 @@ mod.queue([">mod_msu",">mod_reforged",">mod_pale_sovereign",">mod_conquest",">mo
                 ["northHire","部众火塘",id,""],["northJobs","部落委托",id,""],["northCraft","北地剥制师",id,""],
                 ["northBarber","战纹理发师",id,""],["tribal","部落往来",tribe.UID,""],["allies","占领与随军","",""],
                 ["order","王庭议事厅","court",""],["games","比武与御苑","",""],["history","战报与回执","",""],
-                ["help","操作帮助","",""],["prompt","确认","",""]
+                ["help","操作帮助","",""],["prompt","确认","",""],
+                ["scoutGuide","侦察与暗算","","scout","scheme"],["remoteGuide","北境与冥界","","","front"],
+                ["purgeOrder","王庭议事厅","court","","order"],["signetTarget","合同与求援","","","jobs"],
+                ["audience","王庭议事厅","court","audience","order"]
             ];
             local function finish()
             {
@@ -68,6 +71,7 @@ mod.queue([">mod_msu",">mod_reforged",">mod_pale_sovereign",">mod_conquest",">mo
                 local t=F.departure(s);
                 user.setPos(t==null?s.getPos():t.Pos);
             }
+            local scoutHome=null, scoutGoal=null;
             approach(baseCamp);
             screen.fhLayoutReport <- function(data)
             {
@@ -105,10 +109,61 @@ mod.queue([">mod_msu",">mod_reforged",">mod_pale_sovereign",">mod_conquest",">mo
                             Target=baseCamp.getID(),End=148,Pay=spec.Pay,Bonus="护送完成后获得额外的北地关系。",North=true,Advance=400};
                     }
                     if (key=="local" && "layout" in z.Contracts) {delete z.Contracts.layout;delete z.Job;}
+                    if (key=="scoutGuide")
+                    {
+                        scoutHome=F.getHub("orc_bloodfang");scoutGoal=F.neighborTribe(scoutHome);
+                        if (scoutGoal==null) throw "no reachable tribe";
+                        approach(baseCamp);
+                        row[2]=F.site(scoutHome).getID().tostring();
+                    }
+                    if (key=="remoteGuide")
+                    {
+                        local start=F.site(scoutHome), dest=F.site(scoutGoal);
+                        local patrol=F.newParty(scoutHome,start,dest,"patrol","部落巡军",F.makeFoot(scoutHome,4));
+                        if (patrol==null) throw "no guide patrol";
+                        patrol.Mission="patrol";
+                        if (!F.payTrick(start,"scout")) throw "no scout";
+                        c.ok(F.travelDist(start)>1 && F.guideIntel(scoutHome,patrol) && F.guideBlock(scoutHome,patrol,scoutGoal)=="","remote intel");
+                        row[3]="guide."+patrol.UID+"."+scoutGoal.UID;
+                    }
+                    if (key=="purgeOrder")
+                    {
+                        S.set("CrusaderStage",1);
+                        local h=F.getHub("holy"), court=F.getHub("court"), a=court.Children[1];
+                        F.D.Court.Exposed=true;
+                        local g=F.newParty(h,F.site(h),F.entity(a.ID),"purge","圣廷焚巢队",F.makeFoot(h,4));
+                        if (g==null) throw "no expedition";
+                        g.Mission="purge";g.Facility=a.UID;
+                        F.requestRelief(court,a,g);
+                        row[3]="purge."+g.UID;
+                    }
+                    if (key=="signetTarget")
+                    {
+                        F.D.Crises.Live <- "noble";F.D.Crises.Epoch <- 915;
+                        chief.Children[0].Active=false;
+                        foreach (k,v in chief.Cap) F.credit(chief,k,v,"Delivered",false);
+                        if (F.sendCargo(chief,F.hubs("north")[1],{Manpower=12},"贵族补给车队")==null) throw "no caravan";
+                        local v=F.beginStory("E6");
+                        if (v==null) throw "no signet";
+                        F.storyChoice(v,0);
+                        row[3]="signet."+v.UID;
+                    }
+                    if (key=="audience")
+                    {
+                        F.breakPact(false);F.D.Court.RefuseUntil=0;
+                        approach(F.site(F.getHub("court")));
+                        c.ok(F.canRequestAudience(),"active request at court");
+                    }
                     if (F.Window==null && !F.openPanel(null,"front")) throw "open intelligence";
-                    local view=key=="prompt"?"news":key=="northReturnPrompt"?"northCaptives":key;
+                    local view=row.len()>4?row[4]:key=="prompt"?"news":key=="northReturnPrompt"?"northCaptives":key;
                     if (!F.windowPage(view,row[1],row[2],row[3],false)) throw "no builder "+key;
                     local m=F.displayWindow();
+                    if (row.len()>4)
+                    {
+                        local hit=false;
+                        foreach (line in m.rows) if (line.id==row[3]) hit=true;
+                        c.ok(hit,"current target "+key);
+                    }
                     if (view=="northCaptives")
                     {
                         c.eq(m.rows.len(),1,"camp exchange candidate");

@@ -8,12 +8,16 @@
                 try {
                     var root = $(".fh-world-mode").last(), classes = root.attr("class"), types = {};
                     result.rows = root.find(".fh-row").length;
-                    if (page === "northCamp" || page === "northCaptives") {
-                        var action = page === "northCamp" ? "交还俘虏" : "交还";
+                    var actions = {northCamp:"交还俘虏",northCaptives:"交还",scoutGuide:"委托王庭",
+                        remoteGuide:"改道",purgeOrder:"截击焚巢队",signetTarget:"依约截击",audience:"请求觐见"};
+                    if (Object.prototype.hasOwnProperty.call(actions,page)) {
+                        var action = actions[page];
                         var found = root.find(".fh-command").filter(function () {
                             return this.offsetWidth && this.offsetHeight && this.textContent.trim() === action;
                         });
-                        if (!found.length) result.error = "Missing visible captive action";
+                        if (!found.length) result.error = "Missing visible action " + action;
+                        if (page === "scoutGuide" && root.text().replace(/[\s\u200b-\u200d\ufeff]/g, "").indexOf("成功后可解锁兽人《驱虎吞狼》") < 0)
+                            result.error = "Missing guide hint";
                     }
                     if (page === "northReturnPrompt" && root.find(".fh-dialog").text().indexOf("寒岭鹰骑手") < 0)
                         result.error = "Missing captive confirmation";
