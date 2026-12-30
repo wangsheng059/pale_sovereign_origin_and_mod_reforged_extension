@@ -62,7 +62,7 @@ These notes document previous releases. Use the instructions and values above fo
 Prebuilt packages and the Art Archive PDF are published in [GitHub Releases](https://github.com/wangsheng059/pale_sovereign_origin_and_mod_reforged_extension/releases) (if you find this project useful, a GitHub star is much appreciated):
 
 - **Launcher and mods.** The client list contains two launcher files and 18 mod ZIPs. Preserve the folder structure and run `bb-launcher-gog.exe` from the game root.
-- **Optional soundtrack** includes 107 tracks. Place `zz_local_soundtrack.zip` intact in the game's `data` folder alongside the 18 V6.0 packages. It works without the older music mod. To return to your previous music, exit the game and remove the soundtrack ZIP.
+- **Optional soundtrack** includes 107 tracks. Place `亡灵主宰音乐包.zip` intact in the game's `data` folder alongside the 18 V6.0 packages. It works without the older music mod. To return to your previous music, exit the game and remove the soundtrack ZIP.
 - **Art Archive PDF** includes 3,552 assets across 273 pages with a clickable table of contents and an embedded file index. Feedback details are in `亡灵主宰mod反馈地址.txt` at the root of the package.
 - **AI Technical Reports (PDF)**: Earlier technical report PDFs remain available in previous GitHub Releases.
 
@@ -71,7 +71,7 @@ Prebuilt packages and the Art Archive PDF are published in [GitHub Releases](htt
 | Bundle / Directory | Contents |
 | --- | --- |
 | `integration/` → `zz_local_integration.zip` | Pale Sovereign origin and cross-mod integrations |
-| `integration/optional_soundtrack/` → `zz_local_soundtrack.zip` | Optional music and scene selection. Original source audio is kept under `audio/masters/` |
+| `integration/optional_soundtrack/` → `亡灵主宰音乐包.zip` | Optional music and scene selection. Original source audio is kept under `audio/masters/` |
 | `rules/` → `zz_local_rules.zip` | Gameplay rules, background perks, necromancy, and Autopilot client |
 | `campaign/` → `zz_local_campaign.zip` | Campaign extensions, sieges, strongholds, Legacy, Black Pyramid and Davkul Rising modules |
 | `interface/` → `zz_local_interface.zip` | UI helpers, tooltips, and quality-of-life utilities |

@@ -386,7 +386,7 @@ class ClientReleaseTests(unittest.TestCase):
 
         manifest = {
             "snapshot": self.snapshot_rel,
-            "outputs": list(self.local_outputs) + ["zz_local_soundtrack.zip"],
+            "outputs": list(self.local_outputs) + ["亡灵主宰音乐包.zip"],
             "sources": sources,
             "local_release": "client_release.json",
         }
@@ -426,6 +426,7 @@ class ClientReleaseTests(unittest.TestCase):
             "data/zz_local_rules.zip",
             "data/zz_local_integration.zip",
         } <= set(policy["files"]))
+        self.assertNotIn("data/亡灵主宰音乐包.zip", policy["files"])
         self.assertNotIn("data/zz_local_soundtrack.zip", policy["files"])
 
     def test_check_client_member_blocks_planb_and_bin_payloads(self):

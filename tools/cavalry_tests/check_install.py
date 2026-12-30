@@ -23,7 +23,7 @@ REQUIRED_MODS = {
 # including a previous, unpartitioned build that has no local bridge.
 def expected_registrations(campaign: Path) -> set[str]:
     expected = REQUIRED_MODS.copy()
-    if campaign.with_name("zz_local_soundtrack.zip").is_file():
+    if campaign.with_name("亡灵主宰音乐包.zip").is_file() or campaign.with_name("zz_local_soundtrack.zip").is_file():
         expected.add("mod_pale_soundtrack")
     with ZipFile(campaign) as package:
         names = set(package.namelist())

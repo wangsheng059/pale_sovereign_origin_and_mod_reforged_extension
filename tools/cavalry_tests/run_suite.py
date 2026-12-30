@@ -54,7 +54,7 @@ IGNORED_SAVE_NAMES = {"MSU#mod_msu#StoredModUpdates.sav"}
 def expected_package_count(data):
     # The distributed game has 18 required ZIPs and two independent music options.
     legacy = "Historical_Music_and_Audio_v1.4-史诗感音乐包.zip"
-    return 18 + sum((data / name).is_file() for name in (legacy, "zz_local_soundtrack.zip"))
+    return 18 + sum((data / name).is_file() for name in (legacy, "亡灵主宰音乐包.zip", "zz_local_soundtrack.zip"))
 
 
 EXPECTED_OFFICIAL_ZIP_COUNT = expected_package_count(DATA_DIR)

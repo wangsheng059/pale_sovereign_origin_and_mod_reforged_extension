@@ -21,6 +21,9 @@ from deploy_checks import auto_groups, bundle_deltas, check_changed_scripts
 sys.path.insert(0, str(ROOT / candidate.TESTS))
 import run_suite
 
+SOUNDTRACK_ZIP = "亡灵主宰音乐包.zip"
+LEGACY_SOUNDTRACK_ZIPS = ("zz_local_soundtrack.zip",)
+
 
 def game_running():
     proc = subprocess.run(["tasklist.exe", "/FO", "CSV", "/NH"], check=True,
@@ -85,6 +88,8 @@ def live_packages(data, snapshot):
 
 
 def describe(origin):
+    if origin.get("label"):
+        return origin["label"]
     if origin.get("commit"):
         return f"{origin['commit'][:8]} {origin['subject']}"
     return "working tree (uncommitted files included)"
@@ -181,7 +186,7 @@ def deploy(data, snapshot, desired, profile, origin, expected_active=None, *, ve
             shutil.copy2(source, staged)
             if file_sha(staged) != checksum:
                 raise ValueError(f"Deploy source changed: {source}")
-            if profile == "modular" and name.startswith("zz_local_"):
+            if profile in ("modular", "soundtrack") and (name.startswith("zz_local_") or name == SOUNDTRACK_ZIP):
                 verify_archive(staged)
         if game_running():
             raise ValueError("The game started during staging")
@@ -259,15 +264,79 @@ def deploy(data, snapshot, desired, profile, origin, expected_active=None, *, ve
     print(f"Retained replaced files in {retained}")
 
 
+def _resolve_soundtrack_artifact(profile_dir):
+    isolated = ROOT / "dist" / "modular" / "isolated" / SOUNDTRACK_ZIP
+    for folder in (isolated, profile_dir):
+        report_path = folder / "deployment.json"
+        archive_path = folder / SOUNDTRACK_ZIP
+        if report_path.is_file() and archive_path.is_file():
+            report = read_json(report_path)
+            checksum = report.get("generated", {}).get(SOUNDTRACK_ZIP)
+            if checksum:
+                return archive_path, checksum, report.get("origin", {})
+    raise ValueError(f"Built {SOUNDTRACK_ZIP} not found. Run 'deploy.py soundtrack --build' first.")
+
+
+def run_soundtrack_deployment(args):
+    tree, origin = ROOT, None
+    if args.build and args.working_tree:
+        origin = {"working_tree": True}
+    elif args.build:
+        tree, origin = candidate.export_commit(args.commit or "HEAD")
+        left_out = candidate.uncommitted(["integration/optional_soundtrack"])
+        print(f"Building {SOUNDTRACK_ZIP} from {describe(origin)}")
+        if left_out:
+            print(f"Not included, {len(left_out)} uncommitted soundtrack file(s): {', '.join(left_out[:6])}"
+                  + (" ..." if len(left_out) > 6 else ""))
+    if args.build:
+        run_build(command="build", profile="modular", group=SOUNDTRACK_ZIP,
+                  full=args.full, tree=tree, origin=origin)
+
+    archive_path, checksum, built_origin = _resolve_soundtrack_artifact(ROOT / "dist" / "modular")
+    if not args.build:
+        origin = built_origin
+        if not origin.get("commit") and not args.working_tree:
+            raise ValueError(f"{SOUNDTRACK_ZIP} was built from uncommitted files. "
+                             "Run 'deploy.py soundtrack --build' to build HEAD, or add --working-tree to use it anyway")
+    if file_sha(archive_path) != checksum:
+        raise ValueError(f"Candidate file differs from its build manifest: {archive_path}")
+    if args.test_only:
+        print(f"Built standalone soundtrack: {archive_path} ({archive_path.stat().st_size:,} bytes, sha256={checksum[:16]})")
+        return
+
+    manifest = read_json(tree / MANIFEST.name)
+    snapshot = ROOT.parent / manifest["snapshot"]
+    data = ROOT.parent / "data"
+    current = live_packages(data, snapshot)
+    desired = {
+        name: (data / name, digest)
+        for name, digest in current.items()
+        if name != SOUNDTRACK_ZIP and name not in LEGACY_SOUNDTRACK_ZIPS
+    }
+    desired[SOUNDTRACK_ZIP] = (archive_path, checksum)
+
+    base_origin = ""
+    source_ledger = snapshot / "active_source.json"
+    if source_ledger.is_file():
+        base_origin = read_json(source_ledger).get("origin", "")
+    marker = " + soundtrack "
+    if marker in base_origin:
+        base_origin = base_origin.split(marker, 1)[0]
+    st_desc = describe(origin) if origin else "soundtrack"
+    combined_label = f"{base_origin}{marker}{st_desc}" if base_origin else st_desc
+    deploy(data, snapshot, desired, "soundtrack", {"label": combined_label}, current,
+           verify=(lambda: verify_install(args.full)) if args.verify_install else None)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    profiles = ("original", "repack", "modular")
+    profiles = ("original", "repack", "modular", "soundtrack")
     choice = parser.add_mutually_exclusive_group(required=True)
     choice.add_argument("profile", nargs="?", choices=profiles)
     choice.add_argument("--profile", dest="named_profile", choices=profiles)
     parser.add_argument("--group", action="append", help="Deploy only these bundle groups")
     parser.add_argument("--build", action="store_true",
-                        help="Build first: modular from a commit (see --commit), repack from the files on disk")
+                        help="Build first: modular/soundtrack from a commit (see --commit), repack from the files on disk")
     parser.add_argument("--full", action="store_true",
                         help="With --build, force uncached source hashing and full rebuild")
     version = parser.add_mutually_exclusive_group()
@@ -282,7 +351,7 @@ def main():
     parser.add_argument("--retest", action="store_true", help="Also run groups these exact packages already passed")
     parser.add_argument("--test-only", action="store_true", help="Build and test, but leave data\\ as it is")
     parser.add_argument("--verify-install", action="store_true",
-                        help="Verify the installed modular game and clean GOG menu. Roll back a failed installation. "
+                        help="Verify the installed game and clean GOG menu. Roll back a failed installation. "
                              "With --full, also check the CRCs of every archive.")
     args = parser.parse_args()
     profile = args.named_profile or args.profile
@@ -290,6 +359,14 @@ def main():
         parser.error("--full and --commit require --build")
     if args.build and profile == "original":
         parser.error("--build cannot be used with profile 'original'")
+    if profile == "soundtrack":
+        if args.group or args.test_plan or args.retest:
+            parser.error("--group, --test-plan and --retest cannot be used with profile 'soundtrack'")
+        if args.verify_install and args.test_only:
+            parser.error("--verify-install cannot be combined with --test-only")
+        with candidate_guard():
+            run_soundtrack_deployment(args)
+        return
     modular = profile == "modular"
     if not modular and (args.commit or args.working_tree or args.test_only or args.test_plan):
         parser.error("--commit, --working-tree, --test-only and --test-plan are for the modular profile")

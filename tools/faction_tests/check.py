@@ -238,9 +238,12 @@ def run():
         if args.share:
             files = {name: item for name, item in files.items() if not name.startswith("Historical_Music_and_Audio_")}
             if args.share == "main":
+                files.pop("亡灵主宰音乐包.zip", None)
                 files.pop("zz_local_soundtrack.zip", None)
-            elif "zz_local_soundtrack.zip" not in files:
-                separate = ROOT / "dist/modular/zz_local_soundtrack.zip"
+            elif "亡灵主宰音乐包.zip" not in files:
+                separate = ROOT / "dist/modular/isolated/亡灵主宰音乐包.zip/亡灵主宰音乐包.zip"
+                if not separate.is_file():
+                    separate = ROOT / "dist/modular/亡灵主宰音乐包.zip"
                 if not separate.is_file():
                     raise ValueError("Optional soundtrack package is missing")
                 files[separate.name] = (separate, build.file_sha(separate))
@@ -400,7 +403,7 @@ def run():
             if group == "g131":
                 found = {row["file"] for row in verdict["pairs"] if row["scenario"] == "track"}
                 expected = {"music/" + p.name for p in (ROOT / "integration/optional_soundtrack/music").glob("*.ogg")}
-                enabled = "zz_local_soundtrack.zip" in files
+                enabled = "亡灵主宰音乐包.zip" in files or "zz_local_soundtrack.zip" in files
                 coverage = found & expected
                 print(f"Registered soundtrack files: {len(coverage)} of {len(expected)}, enabled={enabled}")
                 if (enabled and not expected) or coverage != (expected if enabled else set()):
