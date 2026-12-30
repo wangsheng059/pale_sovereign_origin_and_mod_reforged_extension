@@ -549,58 +549,79 @@ M.riderLine = function( _actor )
     {
         local wingInj = FU.hasWingInjury(actor);
         local cdLeft = ("getStanceCooldownLeft" in F) ? F.getStanceCooldownLeft(actor) : 0;
-        local soloSizeLbl = FU.soloFlyerSizeLabelOf(actor);
-        local soloText = "体型 " + soloSizeLbl + " · ";
+        local soloText = FU.soloFlyerSizeLabelOf(actor) + "｜";
         if (FU.isAirborne(actor))
-            soloText += "腾空，不会力竭";
+            soloText += "腾空";
         else if (wingInj)
-            soloText += "已落地";
+            soloText += "落地";
         else if (cdLeft > 0)
-            soloText += "已落地，" + cdLeft + " 回合后能再起飞";
+            soloText += "落地(" + cdLeft + "回合起飞)";
         else
-            soloText += "已落地，可以起飞";
+            soloText += "落地·可起飞";
 
         if (wingInj)
-            soloText += " · " + ::MSU.Text.colorNegative("翼伤：落地后飞不起来");
+            soloText += "｜" + ::MSU.Text.colorNegative("翼伤禁飞");
         return soloText;
     }
 
-    local baseLine = origRiderLine.call(this, actor);
-    if (baseLine == null)
-        return null;
-
+    local bar = this.mountBarData(actor);
     local state = this.getState(actor);
-    if (state != null && state.Riding && ("Mount" in state) && state.Mount != null && ("ID" in state.Mount))
-        baseLine += " · 体型 " + FU.mountSizeLabelOf(state.Mount.ID);
+    if (bar == null || state == null || !state.Riding)
+        return origRiderLine.call(this, actor);
 
-    if (!flightOn || !FU.isFlyingRider(actor))
-        return baseLine;
+    local tags = ("Traits" in this && "tags" in this.Traits) ? this.Traits.tags(state.Record) : "";
+    local mountName = ("Mount" in state && state.Mount != null && "Name" in state.Mount) ? state.Mount.Name : "坐骑";
+    local line = tags + mountName + " " + bar.dur + "/" + bar.durMax + " 疲" + bar.fatigue + "/" + bar.fatigueMax;
+    if (bar.charge > 0)
+        line += "｜" + bar.charge + "回合冲";
+    else if (bar.charge == 0)
+        line += bar.fatigueMax - bar.fatigue < bar.chargeCost ? "｜疲乏" : "｜" + ::MSU.Text.colorNegative("可冲" + this.chargeRange(state) + "格");
+    if ("Mount" in state && state.Mount != null && "ID" in state.Mount)
+        line += "｜" + FU.mountSizeLabelOf(state.Mount.ID);
 
-    local wingInj2 = FU.hasWingInjury(actor);
-    local cdLeft2 = ("getStanceCooldownLeft" in F) ? F.getStanceCooldownLeft(actor) : 0;
-    if (FU.isAirborne(actor))
+    if (flightOn && FU.isFlyingRider(actor))
     {
-        local turns = ("getHoverTurnsLeft" in F) ? F.getHoverTurnsLeft(actor) : 0;
-        if (turns == null) turns = 0;
-        local isEnemy = !actor.isPlayerControlled() && !actor.isAlliedWithPlayer();
-        if (isEnemy && turns <= 1)
-            baseLine += "；腾空，快飞不动了";
-        else
-            baseLine += "；腾空，还能滞空 " + turns + " 回合";
-    }
-    else
-    {
-        if (wingInj2)
-            baseLine += "；已落地";
+        local wingInj2 = FU.hasWingInjury(actor);
+        local cdLeft2 = ("getStanceCooldownLeft" in F) ? F.getStanceCooldownLeft(actor) : 0;
+        if (FU.isAirborne(actor))
+        {
+            local turns = ("getHoverTurnsLeft" in F) ? F.getHoverTurnsLeft(actor) : 0;
+            if (turns == null) turns = 0;
+            local isEnemy = !actor.isPlayerControlled() && !actor.isAlliedWithPlayer();
+            if (isEnemy && turns <= 1)
+                line += "｜腾空·快飞不动了";
+            else
+                line += "｜腾空·还能滞空" + turns + "回合";
+        }
+        else if (wingInj2)
+            line += "｜落地";
         else if (cdLeft2 > 0)
-            baseLine += "；已落地，" + cdLeft2 + " 回合后能再起飞";
+            line += "｜落地(" + cdLeft2 + "回合起飞)";
         else
-            baseLine += "；已落地，可以起飞";
+            line += "｜落地·可起飞";
+
+        if (wingInj2)
+            line += "｜" + ::MSU.Text.colorNegative("翼伤禁飞");
     }
 
-    if (wingInj2)
-        baseLine += " · " + ::MSU.Text.colorNegative("翼伤：落地后飞不起来");
-    return baseLine;
+    // Merge non-zero mount elemental resistances (indices 1..7 only; never physical index 0) when Elemental is enabled.
+    if ("Elemental" in ::getroottable() && ::Elemental != null && ::Elemental.enabled() && ("mountSheet" in ::Elemental))
+    {
+        local ms = ::Elemental.mountSheet(state);
+        if (ms != null && "Values" in ms)
+        {
+            local shortNames = ["", "魔", "火", "冰", "雷", "酸", "圣", "死"], resStr = "";
+            for (local i = 1; i < 8; ++i)
+            {
+                local v = ms.Values[i];
+                if (v != 0)
+                    resStr += (resStr == "" ? "" : " ") + shortNames[i] + (v > 0 ? "+" : "−") + ::Math.abs(v) + "%";
+            }
+            if (resStr != "")
+                line += "｜" + resStr;
+        }
+    }
+    return line;
 };
 
 // Guard player.getTooltip in case ModMaxiTooltips replaces player.getTooltip without chaining actor.getTooltip.

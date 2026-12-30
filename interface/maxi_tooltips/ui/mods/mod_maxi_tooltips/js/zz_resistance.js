@@ -20,22 +20,30 @@
         return row;
     };
     TooltipModule.prototype.addContentTextDiv = function (parent, data, child, full) {
-        if (!data || !data.fhResist) { return previous.apply(this, arguments); }
+        if (!data || !data.fhResist) {
+            var baseRet = previous.apply(this, arguments);
+            if (baseRet && typeof baseRet.addClass === 'function' && data && data.maxiCompactRow) {
+                baseRet.addClass('maxi-tt-compact-row');
+            }
+            return baseRet;
+        }
         var old = parent.children('.fh-res-box');
         if (old.length) { return old.first(); }
         var box = $('<div class="fh-res-box"></div>'), items = data.fhResist;
         var hint = $('<div class="fh-res-hint"></div>').css({
             'width': '100%',
             'box-sizing': 'border-box',
-            'padding': '4px 30px 4px 4px',
+            'padding': '3px 30px 3px 4px',
             'white-space': 'pre-line',
             'word-wrap': 'break-word',
             'word-break': 'break-word'
         }).hide();
         var summary = null;
-        var first = Math.min(4, items.length);
-        box.append(group(items, 0, first));
-        if (first < items.length) { box.append(group(items, first, items.length)); }
+        if (items.length > 0) {
+            var first = items.length <= 4 ? items.length : (items.length <= 6 ? 3 : 4);
+            box.append(group(items, 0, first));
+            if (first < items.length) { box.append(group(items, first, items.length)); }
+        }
         if (data.fhStacks && data.fhStacks.length) {
             var badges = $('<div class="fh-status-strip"></div>');
             $.each(data.fhStacks, function (_, s) {
@@ -65,22 +73,6 @@
             }).text(data.fhSummary);
             box.append(summary);
         }
-        if (items.length > 0 || (data.fhStacks && data.fhStacks.length)) {
-            var tipText = (typeof data.fhTip === 'string' && data.fhTip.length > 0) ? data.fhTip : '右键锁定后悬停图标看明细';
-            var tip = $('<div class="fh-res-tip"></div>').css({
-                'display': 'block',
-                'width': '100%',
-                'box-sizing': 'border-box',
-                'padding': '2px 20px 0 4px',
-                'font-size': '11px',
-                'line-height': '14px',
-                'color': '#6d4b2d',
-                'text-align': 'center',
-                'white-space': 'normal',
-                'word-wrap': 'break-word'
-            }).text(tipText);
-            box.append(tip);
-        }
         parent.append(box);
         var resize = function () {
             var w = parent.innerWidth();
@@ -88,11 +80,11 @@
             box.toggleClass('compact', compact);
             // Coherent GT CJK glyph advances exceed layout metrics by ~12%; reserve right padding to prevent right-edge clipping.
             hint.css(compact ? {
-                'padding': '4px 30px 4px 4px',
+                'padding': '3px 30px 3px 4px',
                 'font-size': '12px',
                 'line-height': '16px'
             } : {
-                'padding': '4px 36px 4px 6px',
+                'padding': '3px 36px 3px 6px',
                 'font-size': '13px',
                 'line-height': '17px'
             });

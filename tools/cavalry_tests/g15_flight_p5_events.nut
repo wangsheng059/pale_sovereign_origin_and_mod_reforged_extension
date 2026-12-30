@@ -1323,27 +1323,51 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             local slash = attacker.getSkills().getSkillByID("actives.slash");
             c.ok(slash != null, "attacker has actives.slash");
 
-            foreach (selected in [null,slash])
+            local sparseSetting = ::Elemental.Mod.ModSettings.getSetting("ElementalPhys_SparseTooltip");
+            local origSparse = sparseSetting.getValue();
+            try
             {
-                local rows=mtt.actorTooltipHook(target,selected), sections=0, defenses=::Elemental.sheet(target);
-                foreach (r in rows)
+                // Plan 3 default sparse mode on an all-0% bandit: hides empty bar when unselected, shows 1 focused physical cell on slash.
+                sparseSetting.set(true, true, false);
+                local spNone = 0, spSlash = 0;
+                foreach (r in mtt.actorTooltipHook(target, null)) if ("fhResist" in r) ++spNone;
+                c.eq(spNone, 0, "sparse mode hides all-0% bar without selected attack");
+                foreach (r in mtt.actorTooltipHook(target, slash))
                 {
-                    if ("text" in r && typeof r.text=="string")
-                        foreach (phrase in ["几率命中","实际击杀率","命中后致死率","maxi-damage-tooltip","maxi_tt_"])
-                            c.eq(r.text.find(phrase),null,"prediction retired "+phrase);
                     if (!("fhResist" in r)) continue;
-                    ++sections;
-                    c.eq(r.fhResist.len(),8,"all eight channels");
-                    foreach (idx,cell in r.fhResist)
-                    {
-                        c.eq(cell.key,::Elemental.Keys[idx].tolower(),"ordered channel "+idx);
-                        c.eq(cell.value,mtt.signed(defenses.Values[idx]),"defender value "+idx);
-                        c.ok(cell.label.find(::Elemental.Names[idx])!=null,"localized hover "+idx);
-                    }
-                    c.eq(r.fhResist[0].selected,selected!=null,"selection decorates physical channel");
+                    ++spSlash;
+                    c.eq(r.fhResist.len(), 1, "sparse mode with slash shows only focused physical cell");
+                    c.eq(r.fhResist[0].key, "physical", "sparse focused cell is physical");
+                    c.ok(r.fhResist[0].selected, "sparse focused cell marked selected");
                 }
-                c.eq(sections,1,"one section per enemy inspection");
+                c.eq(spSlash, 1, "one sparse resistance section with slash");
+
+                // Full 8-column mode (SparseTooltip=false) preserves all 8 ordered channels.
+                sparseSetting.set(false, true, false);
+                foreach (selected in [null,slash])
+                {
+                    local rows=mtt.actorTooltipHook(target,selected), sections=0, defenses=::Elemental.sheet(target);
+                    foreach (r in rows)
+                    {
+                        if ("text" in r && typeof r.text=="string")
+                            foreach (phrase in ["几率命中","实际击杀率","命中后致死率","maxi-damage-tooltip","maxi_tt_"])
+                                c.eq(r.text.find(phrase),null,"prediction retired "+phrase);
+                        if (!("fhResist" in r)) continue;
+                        ++sections;
+                        c.eq(r.fhResist.len(),8,"all eight channels");
+                        foreach (idx,cell in r.fhResist)
+                        {
+                            c.eq(cell.key,::Elemental.Keys[idx].tolower(),"ordered channel "+idx);
+                            c.eq(cell.value,mtt.signed(defenses.Values[idx]),"defender value "+idx);
+                            c.ok(cell.label.find(::Elemental.Names[idx])!=null,"localized hover "+idx);
+                        }
+                        c.eq(r.fhResist[0].selected,selected!=null,"selection decorates physical channel");
+                    }
+                    c.eq(sections,1,"one section per enemy inspection");
+                }
             }
+            catch (eSp) { sparseSetting.set(origSparse, true, false); throw eSp; }
+            sparseSetting.set(origSparse, true, false);
             c.eq(mtt.signed(0),"0%","zero");
             c.eq(mtt.signed(-15),"−15%","minus sign");
             c.eq(mtt.signed(25),"+25%","positive sign");

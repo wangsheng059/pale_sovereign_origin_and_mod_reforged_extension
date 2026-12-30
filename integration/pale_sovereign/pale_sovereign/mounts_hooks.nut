@@ -1166,14 +1166,17 @@ mod.hook("scripts/entity/tactical/actor", function(q)
     q.getTooltip = @(__original) function( _targetedWithSkill = null )
     {
         local ret = __original(_targetedWithSkill);
-        if (!this.isPlacedOnMap() || !this.isDiscovered() || this.isHiddenToPlayer())
+        if (typeof ret != "array" || !this.isPlacedOnMap() || !this.isDiscovered() || this.isHiddenToPlayer())
             return ret;
+        foreach (entry in ret)
+            if (typeof entry == "table" && ("id" in entry) && entry.id == 90)
+                return ret;
         local line = M.riderLine(this);
         if (line == null)
             return ret;
         local at = ret.len();
         foreach (i, entry in ret)
-            if ("type" in entry && entry.type == "progressbar")
+            if (typeof entry == "table" && ("type" in entry) && entry.type == "progressbar")
                 at = i + 1;
         ret.insert(at, { id = 90, type = "text", icon = "ui/icons/special.png", text = line });
         return ret;

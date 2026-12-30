@@ -208,7 +208,19 @@
                 if (host && host.length) host.removeClass("display-none").addClass("display-block");
                 tip.mContainer.removeClass("display-none").addClass("display-block");
 
+                // Exercise the real MSU.NestedTooltip placeholder/path pipeline (also catches P8 scalar-array TypeErrors).
+                if (window.MSU && MSU.NestedTooltip && MSU.NestedTooltip.replaceIconImagesWithPlaceholders) {
+                    MSU.NestedTooltip.replaceIconImagesWithPlaceholders(req.data);
+                }
                 tip.buildFromData(req.data, false, "tile-entity");
+                if (window.MSU && MSU.NestedTooltip) {
+                    if (MSU.NestedTooltip.replaceIconImagePlaceholders) {
+                        MSU.NestedTooltip.replaceIconImagePlaceholders(tip.mContainer);
+                    }
+                    if (MSU.NestedTooltip.parseImgPaths) {
+                        MSU.NestedTooltip.parseImgPaths(tip.mContainer);
+                    }
+                }
                 tip.mIsVisible = true;
                 tip.mContainer.css({
                     left: "680px",
@@ -225,6 +237,7 @@
                     tag: tag,
                     error: "",
                     boxCount: 0,
+                    tipCount: 0,
                     compact: false,
                     parentWidth: 0,
                     rowCount: 0,
@@ -232,6 +245,10 @@
                     stackCount: 0,
                     missingIcons: 0,
                     badIconSize: 0,
+                    gridIconCount: 0,
+                    badGridIconSize: 0,
+                    hasAttrList: false,
+                    barIds: "",
                     rowLayout: "none",
                     overflowX: 0,
                     keys: "",
@@ -251,12 +268,27 @@
                     var container = tip.mContainer;
                     var box = container.find(".fh-res-box").first();
                     res.boxCount = container.find(".fh-res-box").length;
+                    res.tipCount = container.find(".fh-res-tip").length;
+                    res.hasAttrList = container.find(".tooltipAttributeList").length > 0;
+                    var barList = [];
+                    container.find("[id^='tooltip-module-content-progressbar-container-']").each(function () {
+                        var bid = ($(this).attr("id") || "").replace("tooltip-module-content-progressbar-container-", "");
+                        if (bid) barList.push(bid);
+                    });
+                    res.barIds = barList.join(",");
+                    container.find("img.maxi-tt-grid-icon").each(function () {
+                        ++res.gridIconCount;
+                        var gr = this.getBoundingClientRect();
+                        if (Math.abs(gr.width - 30) > 2 || Math.abs(gr.height - 30) > 2) {
+                            ++res.badGridIconSize;
+                        }
+                    });
                     var fullText = (container.text() || "").replace(/\s+/g, " ");
                     res.legacyPredict = /命中率|预计伤害|期望伤害/.test(fullText);
 
                     container.find(".text").each(function () {
                         var t = ($(this).text() || "").trim();
-                        if (t.indexOf("坐骑") === 0 && !res.mountText) {
+                        if (!res.mountText && (t.indexOf("战争猛犸") >= 0 || t.indexOf("冻原猛犸") >= 0 || t.indexOf("坐骑") === 0)) {
                             res.mountText = t;
                         }
                     });
@@ -303,7 +335,7 @@
                                 ++res.missingIcons;
                             } else {
                                 var rect = el.getBoundingClientRect();
-                                if (Math.abs(rect.width - 30) > 2 || Math.abs(rect.height - 30) > 2) {
+                                if (Math.abs(rect.width - 22) > 2 || Math.abs(rect.height - 22) > 2) {
                                     ++res.badIconSize;
                                 }
                             }

@@ -2,8 +2,8 @@
     display: block;
     width: 100%;
     box-sizing: border-box;
-    margin: 4px auto 7px;
-    padding: 4px 0;
+    margin: 2px auto 4px;
+    padding: 3px 0;
     border-top: 1px solid rgba(78, 48, 22, .36);
     border-bottom: 1px solid rgba(78, 48, 22, .36);
     text-align: center;
@@ -13,7 +13,7 @@
 }
 .fh-res-row {
     display: inline-block;
-    width: 50%;
+    width: auto;
     vertical-align: top;
     white-space: nowrap;
     font-size: 0;
@@ -26,22 +26,25 @@
 .fh-res-cell {
     display: inline-block;
     vertical-align: top;
-    width: 25%;
-    padding: 1px 0 3px;
+    width: 50px;
+    padding: 1px 0 2px;
     box-sizing: border-box;
     cursor: help;
 }
-.fh-res-cell img { display: block; width: 30px; height: 30px; margin: 0 auto 1px; }
-.fh-res-value { font-size: 14px; font-weight: bold; line-height: 18px; letter-spacing: -.25px; text-align: center; }
+.fh-res-box.compact .fh-res-cell {
+    width: 25%;
+}
+.fh-res-cell img { display: block; width: 22px; height: 22px; margin: 0 auto 1px; }
+.fh-res-value { font-size: 12px; font-weight: bold; line-height: 14px; letter-spacing: -.25px; text-align: center; }
 .fh-res-cell.strong .fh-res-value { color: #184922; }
 .fh-res-cell.weak .fh-res-value { color: #7b1816; }
 .fh-res-cell.neutral .fh-res-value { color: #4a2b17; }
 .fh-res-cell.focused { background-color: rgba(197, 144, 37, .19); box-shadow: inset 0 -2px 0 #76521f; }
 .fh-res-cell:hover { background-color: rgba(230, 190, 94, .42); }
-.fh-res-hint { padding: 4px 2px; font-size: 14px; line-height: 18px; color: #3b2418; font-weight: bold; text-align: center; white-space: pre-line; }
+.fh-res-hint { padding: 3px 2px; font-size: 13px; line-height: 17px; color: #3b2418; font-weight: bold; text-align: center; white-space: pre-line; }
 
-.fh-res-box .fh-status-strip { display:block; white-space:normal; text-align:center; }
-.fh-res-box .fh-stack { display:inline-block; position:relative; width:30px; height:30px; margin:2px 3px; }
-.fh-res-box .fh-stack img { width:28px; height:28px; }
-.fh-res-box .fh-stack b { position:absolute; bottom:0; right:0; font-size:12px; line-height:14px; min-width:13px;
-    color:#fff3bf; background:#432615; border:1px solid #d1ad6d; border-radius:4px; text-align:center; }
+.fh-res-box .fh-status-strip { display:block; white-space:normal; text-align:center; margin-top: 1px; }
+.fh-res-box .fh-stack { display:inline-block; position:relative; width:24px; height:24px; margin:1px 2px; }
+.fh-res-box .fh-stack img { width:22px; height:22px; }
+.fh-res-box .fh-stack b { position:absolute; bottom:0; right:0; font-size:11px; line-height:12px; min-width:12px;
+    color:#fff3bf; background:#432615; border:1px solid #d1ad6d; border-radius:3px; text-align:center; }

@@ -4,12 +4,13 @@ div.tooltipAttributeList {
 	flex-wrap: wrap;
 	justify-content: space-between;
 	width: 22.5rem;
+	line-height: 18px;
 }
 
 div.tooltipAttributeList img {
-    width: 20px;
-    height: 20px;
-    margin-right: 0.5em;
+    width: 18px;
+    height: 18px;
+    margin-right: 0.4em;
 }
 
 div.tooltipAttributeList span {
@@ -17,6 +18,35 @@ div.tooltipAttributeList span {
     display:flex;
     justify-content: flex-start;
     flex-shrink: 1;
+}
+
+/* Plan 4: compact collapsed perk/effect/active skill icon grid (6-7 icons per row in narrow 240px tooltips) */
+.tooltip-module img.maxi-tt-grid-icon {
+    display: inline-block;
+    width: 30px;
+    height: 30px;
+    margin: 1px 3px 1px 0;
+    vertical-align: top;
+}
+
+div.maxi-tt-section-title {
+    font-size: 12px;
+    font-weight: bold;
+    line-height: 15px;
+    color: #4a2b17;
+    border-bottom: 1px solid rgba(78, 48, 22, 0.30);
+    padding: 0 0 1px;
+    margin: 0;
+}
+
+.tooltip-module .row.content-container.maxi-tt-compact-row {
+    margin-top: 2px;
+}
+
+.tooltip-module .row.content-container.maxi-tt-compact-row .l-right-column,
+.tooltip-module .row.content-container.maxi-tt-compact-row .text {
+    min-height: 0;
+    line-height: 16px;
 }
 
 .ui-control-stats-progressbar.action-points-slim,

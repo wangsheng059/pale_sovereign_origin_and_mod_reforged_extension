@@ -2,6 +2,12 @@ if (!("TacticalTooltip" in ::ModMaxiTooltips)) {
     ::ModMaxiTooltips.TacticalTooltip <- {};
 }
 
+::ModMaxiTooltips.TacticalTooltip.verifySettingValue <- function(entity, _settingID)
+{
+    local value = ModMaxiTooltips.Mod.ModSettings.getSetting(_settingID).getValue();
+    return value != "None" && (value == "All" || (value == "Player Only" && entity.isPlayerControlled()) || (value == "AI Only" && !entity.isPlayerControlled()));
+};
+
 // Completely replace actor default tooltip
 ::ModMaxiTooltips.TacticalTooltip.actorTooltipHook <- function(entity, skill = null)
 {
@@ -11,13 +17,7 @@ if (!("TacticalTooltip" in ::ModMaxiTooltips)) {
     }
 
     local tooltip = ::ModMaxiTooltips.TacticalTooltip.basicInformation(entity, skill);
-
-	// A small utility function: check if setting matches entity type
-    local function verifySettingValue( _settingID )
-    {
-        local value = ModMaxiTooltips.Mod.ModSettings.getSetting(_settingID).getValue();
-        return value != "None" && (value == "All" || (value == "Player Only" && entity.isPlayerControlled()) || (value == "AI Only" && !entity.isPlayerControlled()))
-    }
+    local verifySettingValue = @( _settingID ) ::ModMaxiTooltips.TacticalTooltip.verifySettingValue(entity, _settingID);
 
     if (verifySettingValue("TacticalTooltip_Effects")) tooltip.extend(ModMaxiTooltips.TacticalTooltip.getTooltipEffects(entity, 200));
 
@@ -61,38 +61,48 @@ if (!("TacticalTooltip" in ::ModMaxiTooltips)) {
         }
     ])
 
-    tooltip.extend(ModMaxiTooltips.TacticalTooltip.getTooltipAttributesSmall(entity, 40));
+    if (::ModMaxiTooltips.TacticalTooltip.verifySettingValue(entity, "TacticalTooltip_Attributes"))
+        tooltip.extend(ModMaxiTooltips.TacticalTooltip.getTooltipAttributesSmall(entity, 40));
 
-    // Add all progressbars
-    tooltip.extend([
-        {
+    // Add progressbars, hiding zero-max armor bars and MoraleState.Ignore bars.
+    local headMax = entity.getArmorMax(::Const.BodyPart.Head);
+    if (headMax > 0)
+    {
+        tooltip.push({
             id = 50,
             type = "progressbar",
             icon = "ui/icons/armor_head.png",
             value = entity.getArmor(::Const.BodyPart.Head),
-            valueMax = entity.getArmorMax(::Const.BodyPart.Head),
-            text = "" + entity.getArmor(::Const.BodyPart.Head) + " / " + entity.getArmorMax(::Const.BodyPart.Head) + "",
+            valueMax = headMax,
+            text = "" + entity.getArmor(::Const.BodyPart.Head) + " / " + headMax + "",
             style = "armor-head-slim"
-        },
-        {
+        });
+    }
+    local bodyMax = entity.getArmorMax(::Const.BodyPart.Body);
+    if (bodyMax > 0)
+    {
+        tooltip.push({
             id = 51,
             type = "progressbar",
             icon = "ui/icons/armor_body.png",
             value = entity.getArmor(::Const.BodyPart.Body),
-            valueMax = entity.getArmorMax(::Const.BodyPart.Body),
-            text = "" + entity.getArmor(::Const.BodyPart.Body) + " / " + entity.getArmorMax(::Const.BodyPart.Body) + "",
+            valueMax = bodyMax,
+            text = "" + entity.getArmor(::Const.BodyPart.Body) + " / " + bodyMax + "",
             style = "armor-body-slim"
-        },
-        {
-            id = 52,
-            type = "progressbar",
-            icon = "ui/icons/health.png",
-            value = entity.getHitpoints(),
-            valueMax = entity.getHitpointsMax(),
-            text = "" + entity.getHitpoints() + " / " + entity.getHitpointsMax() + "",
-            style = "hitpoints-slim"
-        },
-        {
+        });
+    }
+    tooltip.push({
+        id = 52,
+        type = "progressbar",
+        icon = "ui/icons/health.png",
+        value = entity.getHitpoints(),
+        valueMax = entity.getHitpointsMax(),
+        text = "" + entity.getHitpoints() + " / " + entity.getHitpointsMax() + "",
+        style = "hitpoints-slim"
+    });
+    if (entity.getMoraleState() != ::Const.MoraleState.Ignore)
+    {
+        tooltip.push({
             id = 53,
             type = "progressbar",
             icon = "ui/icons/morale.png",
@@ -100,7 +110,9 @@ if (!("TacticalTooltip" in ::ModMaxiTooltips)) {
             valueMax = ::Const.MoraleState.COUNT - 1,
             text = ::Const.MoraleStateName[entity.getMoraleState()],
             style = "morale-slim"
-        },
+        });
+    }
+    tooltip.extend([
         {
             id = 54,
             type = "progressbar",
@@ -165,6 +177,17 @@ if (!("TacticalTooltip" in ::ModMaxiTooltips)) {
 	local extraData = "entityId:" + entity.getID();
 
 	local statusEffects = entity.getSkills().query(::Const.SkillType.StatusEffect | ::Const.SkillType.PermanentInjury, false, true);
+	// Deduplicate statuses already shown in the resistance stack strip and racial.pale_mounted when riderLine (id=90) is active.
+	local skipIDs = ("shownStackIDs" in ::ModMaxiTooltips.TacticalTooltip) ? ::ModMaxiTooltips.TacticalTooltip.shownStackIDs(entity) : {};
+	if ("PaleSovereign" in ::getroottable() && "Mounts" in ::PaleSovereign && "riderLine" in ::PaleSovereign.Mounts && ::PaleSovereign.Mounts.riderLine(entity) != null)
+		skipIDs[::PaleSovereign.Mounts.RacialID] <- true;
+	if (skipIDs.len() > 0)
+	{
+		local filtered = [];
+		foreach (se in statusEffects)
+			if (!(se.getID() in skipIDs)) filtered.push(se);
+		statusEffects = filtered;
+	}
 	if (statusEffects.len() != 0 || ::ModMaxiTooltips.Mod.ModSettings.getSetting("HeaderForEmptyCategories").getValue() == true) ::ModMaxiTooltips.TacticalTooltip.pushSectionName(effectList, "效果", currentID);
 	currentID++;
 
@@ -222,7 +245,8 @@ if (!("TacticalTooltip" in ::ModMaxiTooltips)) {
 			effectList.push({
 				id = currentID,
 				type = "text",
-				text = ::ModMaxiTooltips.Mod.Tooltips.parseString(entryText)
+				text = ::ModMaxiTooltips.Mod.Tooltips.parseString(entryText),
+				maxiCompactRow = true
 			});
 			currentID++;
 		}
@@ -312,7 +336,8 @@ if (!("TacticalTooltip" in ::ModMaxiTooltips)) {
 			perkList.push({
 				id = currentID,
 				type = "text",
-				text = ::ModMaxiTooltips.Mod.Tooltips.parseString(entryText)
+				text = ::ModMaxiTooltips.Mod.Tooltips.parseString(entryText),
+				maxiCompactRow = true
 			});
 			currentID++;
 		}
@@ -499,7 +524,8 @@ if (!("TacticalTooltip" in ::ModMaxiTooltips)) {
 			ret.push({
 				id = _startID,
 				type = "text",
-				text = ::ModMaxiTooltips.Mod.Tooltips.parseString(entryText)
+				text = ::ModMaxiTooltips.Mod.Tooltips.parseString(entryText),
+				maxiCompactRow = true
 			});
 		}
 	}
@@ -513,6 +539,8 @@ if (!("TacticalTooltip" in ::ModMaxiTooltips)) {
 	_list.push({
 		id = _startID,
 		type = "text",
-		text = "[u][size=15]" + _title + "[/size][/u]",
+		text = "<div class='maxi-tt-section-title'>" + _title + "</div>",
+		rawHTMLInText = true,
+		maxiCompactRow = true
 	});
 };

@@ -63,6 +63,10 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
             local savedNames = {}, fillerItems = [], refitSeedItems = [], finished = false;
             local bdSetting = E.Mod.ModSettings.getSetting("ElementalPhys_ShowBreakdown");
             local origBreakdown = bdSetting.getValue();
+            local sparseSetting = E.Mod.ModSettings.getSetting("ElementalPhys_SparseTooltip");
+            local origSparse = sparseSetting.getValue();
+            local attrSetting = ::ModMaxiTooltips.Mod.ModSettings.getSetting("TacticalTooltip_Attributes");
+            local origAttrMode = attrSetting.getValue();
             local origLockedElem = ("ElementalPhys" in F.D.Locked) ? F.D.Locked.ElementalPhys : true;
 
             local function restoreAll()
@@ -73,6 +77,16 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                     bdSetting.set(origBreakdown, true, false);
                 }
                 catch (e) {}
+                try
+                {
+                    sparseSetting.set(origSparse, true, false);
+                }
+                catch (eSp) {}
+                try
+                {
+                    attrSetting.set(origAttrMode, true, false);
+                }
+                catch (eAt) {}
                 try { F.D.Locked.ElementalPhys = origLockedElem; } catch (e) {}
                 foreach (obj, oldName in savedNames)
                 {
@@ -228,11 +242,21 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                         khan.getSkills().update();
                         spawned.push(khan);
 
-                        // 4. Ghost with Pale Ghost Ward charges (verifies ward charges in physical hover detail).
+                        // 4. Ghost with Pale Ghost Ward charges (verifies ward charges, sparse 3-cell bar, zero armor & Ignore morale hidden).
                         local ghost = T.spawnUnit("scripts/entity/tactical/enemies/ghost", enemy, x, y - 2, false);
                         ghost.getSkills().add(::new("scripts/skills/effects/pale_ghost_ward_effect"));
                         ghost.getSkills().update();
                         spawned.push(ghost);
+
+                        // 4b. Unarmored bandit thug (all 0% resistances, zero head/body armor, human morale) for sparse empty hide + Attributes=None check.
+                        local bareThug = T.spawnUnit("scripts/entity/tactical/enemies/bandit_thug", enemy, x + 2, y - 2, false);
+                        foreach (slot in [::Const.ItemSlot.Head, ::Const.ItemSlot.Body, ::Const.ItemSlot.Offhand])
+                        {
+                            local oldIt = bareThug.getItems().getItemAtSlot(slot);
+                            if (oldIt != null) bareThug.getItems().unequip(oldIt);
+                        }
+                        bareThug.getSkills().update();
+                        spawned.push(bareThug);
 
                         // 5. Player brother with a weapon oil / elemental attack skill for .focused & A1 player tooltip check.
                         local bros = ::Tactical.Entities.getInstancesOfFaction(::Const.Faction.Player);
@@ -256,17 +280,22 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                         cam.zoomTo(1.03, 2.0);
                         cam.setPos(ravager.getTile().Pos);
 
+                        // Verify default SparseTooltip setting is true before overriding per-case.
+                        c.eq(origSparse, true, "ElementalPhys_SparseTooltip defaults to true");
+
                         local cases = [
-                            { Tag = "resist_wide_off", Actor = ravager, Skill = focusSkill, Narrow = false, ShowBreakdown = false, Enabled = true, Hover = 3, KeepHint = true },
-                            { Tag = "resist_wide_on", Actor = ravager, Skill = focusSkill, Narrow = false, ShowBreakdown = true, Enabled = true, Hover = 0, KeepHint = true },
-                            { Tag = "resist_narrow", Actor = ravager, Skill = focusSkill, Narrow = true, ShowBreakdown = true, Enabled = true, Hover = 1, KeepHint = true },
-                            { Tag = "resist_immune", Actor = wyvern, Skill = null, Narrow = false, ShowBreakdown = true, Enabled = true, Hover = 2, KeepHint = true },
-                            { Tag = "resist_mount", Actor = khan, Skill = null, Narrow = false, ShowBreakdown = false, Enabled = true, Hover = 0, KeepHint = true },
-                            { Tag = "resist_ward", Actor = ghost, Skill = null, Narrow = false, ShowBreakdown = true, Enabled = true, Hover = 0, KeepHint = true },
-                            { Tag = "resist_disabled", Actor = ravager, Skill = null, Narrow = false, ShowBreakdown = false, Enabled = false, Hover = -1, KeepHint = false }
+                            { Tag = "resist_wide_off", Actor = ravager, Skill = focusSkill, Narrow = false, ShowBreakdown = false, Sparse = false, AttrMode = "All", Enabled = true, Hover = 3, KeepHint = true },
+                            { Tag = "resist_wide_on", Actor = ravager, Skill = focusSkill, Narrow = false, ShowBreakdown = true, Sparse = false, AttrMode = "All", Enabled = true, Hover = 0, KeepHint = true },
+                            { Tag = "resist_narrow", Actor = ravager, Skill = focusSkill, Narrow = true, ShowBreakdown = true, Sparse = false, AttrMode = "All", Enabled = true, Hover = 1, KeepHint = true },
+                            { Tag = "resist_immune", Actor = wyvern, Skill = null, Narrow = false, ShowBreakdown = true, Sparse = false, AttrMode = "All", Enabled = true, Hover = 2, KeepHint = true },
+                            { Tag = "resist_mount", Actor = khan, Skill = null, Narrow = false, ShowBreakdown = false, Sparse = false, AttrMode = "All", Enabled = true, Hover = 0, KeepHint = true },
+                            { Tag = "resist_ward", Actor = ghost, Skill = null, Narrow = false, ShowBreakdown = true, Sparse = false, AttrMode = "All", Enabled = true, Hover = 0, KeepHint = true },
+                            { Tag = "resist_sparse_ghost", Actor = ghost, Skill = null, Narrow = true, ShowBreakdown = false, Sparse = true, AttrMode = "All", Enabled = true, Hover = 0, KeepHint = true },
+                            { Tag = "resist_sparse_zero", Actor = bareThug, Skill = null, Narrow = true, ShowBreakdown = false, Sparse = true, AttrMode = "None", Enabled = true, Hover = -1, KeepHint = false },
+                            { Tag = "resist_disabled", Actor = ravager, Skill = null, Narrow = false, ShowBreakdown = false, Sparse = false, AttrMode = "All", Enabled = false, Hover = -1, KeepHint = false }
                         ];
                         if (bro != null)
-                            cases.push({ Tag = "resist_player", Actor = bro, Skill = focusSkill, Narrow = false, ShowBreakdown = true, Enabled = true, Hover = 0, KeepHint = true });
+                            cases.push({ Tag = "resist_player", Actor = bro, Skill = focusSkill, Narrow = false, ShowBreakdown = true, Sparse = false, AttrMode = "All", Enabled = true, Hover = 0, KeepHint = true });
 
                         local rIdx = 0, runResist = null;
                         tacScreen.fhResistReport <- function(res)
@@ -278,10 +307,16 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                                 c.eq(res.tag, cur.Tag, "resist probe order");
                                 c.eq(res.error, "", "resist probe error " + cur.Tag + " " + res.error);
                                 c.ok(!res.legacyPredict, "no legacy attack prediction text " + cur.Tag);
+                                c.eq(res.tipCount, 0, "Plan 2 removed persistent .fh-res-tip " + cur.Tag);
+                                c.ok(res.summaryText.find("右键锁定后悬停图标看明细") == null, "Plan 2 no tutorial text in box " + cur.Tag);
+                                if (res.gridIconCount > 0)
+                                    c.eq(res.badGridIconSize, 0, "Plan 4 collapsed grid icons 30x30 " + cur.Tag);
                                 T.logPair("fh_resist_ui", {
                                     tag = cur.Tag, compact = res.compact, parentW = res.parentWidth,
                                     rows = res.rowCount, cells = res.cellCount, stacks = res.stackCount,
                                     layout = res.rowLayout, missing = res.missingIcons, badSize = res.badIconSize,
+                                    gridIcons = res.gridIconCount, badGrid = res.badGridIconSize,
+                                    hasAttr = res.hasAttrList, bars = res.barIds,
                                     overflow = res.overflowX, strong = res.strongCount, weak = res.weakCount,
                                     neutral = res.neutralCount, focused = res.focusedCount,
                                     hintVis = res.hintVisible, hintHid = res.hintHidOnLeave,
@@ -293,15 +328,39 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                                     c.ok(res.cellCount < 8, "ElementalPhys_Enabled=false hides zero channels (" + res.cellCount + ")");
                                     c.eq(res.missingIcons, 0, "disabled mode icons loaded");
                                 }
+                                else if (cur.Tag == "resist_sparse_zero")
+                                {
+                                    c.eq(res.boxCount, 0, "Plan 3 sparse hides entire resistance box on all-0% bare unit");
+                                    c.ok(!res.hasAttrList, "Plan 2 TacticalTooltip_Attributes=None hides attribute list");
+                                    c.eq(res.barIds.find("50"), null, "Plan 2 hides zero-max head armor bar on bare unit");
+                                    c.eq(res.barIds.find("51"), null, "Plan 2 hides zero-max body armor bar on bare unit");
+                                    c.ok(res.barIds.find("52") != null && res.barIds.find("53") != null, "bare human keeps HP and morale bars");
+                                }
+                                else if (cur.Tag == "resist_sparse_ghost")
+                                {
+                                    c.eq(res.boxCount, 1, "Plan 3 sparse renders resistance box on ghost");
+                                    c.eq(res.cellCount, 3, "Plan 3 sparse renders only 3 non-zero/immune cells on ghost");
+                                    c.eq(res.keys, "physical,fire,holy", "Plan 3 sparse ghost keys physical,fire,holy");
+                                    c.eq(res.neutralCount, 0, "Plan 3 sparse hides 0% neutral cells");
+                                    c.eq(res.rowCount, 1, "Plan 3 sparse 3 cells fit in 1 row");
+                                    c.eq(res.rowLayout, "one_group", "Plan 3 sparse 3 cells single group");
+                                    c.eq(res.missingIcons, 0, "Plan 3 sparse icons loaded");
+                                    c.eq(res.badIconSize, 0, "Plan 3 sparse resistance icons 22x22");
+                                    c.eq(res.overflowX, 0, "Plan 3 sparse no horizontal overflow");
+                                    c.ok(res.hasAttrList, "Plan 2 TacticalTooltip_Attributes=All shows attribute list");
+                                    c.eq(res.barIds.find("50"), null, "Plan 2 hides zero-max head armor bar on ghost");
+                                    c.eq(res.barIds.find("51"), null, "Plan 2 hides zero-max body armor bar on ghost");
+                                    c.eq(res.barIds.find("53"), null, "Plan 2 hides MoraleState.Ignore morale bar on ghost");
+                                    c.ok(res.hintVisible && res.hintHidOnLeave, "Plan 3 sparse hover hint shows and hides");
+                                }
                                 else
                                 {
                                     c.eq(res.boxCount, 1, "resistance box rendered " + cur.Tag);
                                     c.eq(res.cellCount, 8, "8 resistance columns " + cur.Tag);
                                     c.eq(res.keys, "physical,magic,fire,ice,thunder,acid,holy,necro", "8 icon keys order " + cur.Tag);
                                     c.eq(res.missingIcons, 0, "all resistance & stack icons loaded " + cur.Tag);
-                                    c.eq(res.badIconSize, 0, "all resistance icons 30x30 " + cur.Tag);
+                                    c.eq(res.badIconSize, 0, "all resistance icons 22x22 " + cur.Tag);
                                     c.eq(res.overflowX, 0, "no horizontal overflow " + cur.Tag);
-                                    c.ok(res.summaryText.find("右键锁定后悬停图标看明细") != null, "A1 persistent hover tip shown " + cur.Tag);
                                     if (cur.ShowBreakdown)
                                         c.ok(res.summaryText.find("来源：") != null, "A1 ShowBreakdown=true shows persistent summary " + cur.Tag);
                                     else
@@ -343,8 +402,9 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                                     }
                                     if (cur.Tag == "resist_mount")
                                     {
-                                        c.ok(res.mountText.find("坐骑") == 0, "mounted khan renders mount resistance row");
-                                        c.ok(res.mountText.find("物理") == null, "mount row excludes physical resistance");
+                                        c.ok(res.mountText.find("战争猛犸") != null, "Plan 2 mounted khan merges riderLine with mount name");
+                                        c.ok(res.mountText.find("冰+40%") != null && res.mountText.find("雷−15%") != null, "Plan 2 riderLine merges non-zero mount elemental resistances");
+                                        c.ok(res.mountText.find("物理") == null, "Plan 2 riderLine excludes mount physical resistance");
                                     }
                                     if (cur.Tag == "resist_ward")
                                     {
@@ -357,8 +417,8 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                                     }
                                 }
 
-                                // Capture screenshots for the 7 primary visual states (including A1 player resistance bar).
-                                local captureTags = ["resist_wide_off", "resist_wide_on", "resist_narrow", "resist_immune", "resist_mount", "resist_disabled", "resist_player"];
+                                // Capture screenshots for visual inspection (wide/narrow/sparse/mount/immune/disabled/player).
+                                local captureTags = ["resist_wide_off", "resist_wide_on", "resist_narrow", "resist_immune", "resist_mount", "resist_sparse_ghost", "resist_sparse_zero", "resist_disabled", "resist_player"];
                                 local doCapture = captureTags.find(cur.Tag) != null;
                                 if (doCapture) T.logPair("screen_capture", { page = cur.Tag });
                                 ++rIdx;
@@ -378,9 +438,26 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                                 if (rIdx >= cases.len()) { finishTac(); return; }
                                 local cur = cases[rIdx];
                                 bdSetting.set(cur.ShowBreakdown, true, false);
+                                sparseSetting.set(cur.Sparse, true, false);
+                                attrSetting.set(cur.AttrMode, true, false);
                                 F.D.Locked.ElementalPhys = cur.Enabled;
-                                local data = ::ModMaxiTooltips.TacticalTooltip.actorTooltipHook(cur.Actor, cur.Skill);
+                                local data = cur.Actor.getTooltip(cur.Skill);
                                 c.ok(data != null && data.len() > 0, "built tooltip data " + cur.Tag);
+                                if (cur.Tag == "resist_mount")
+                                {
+                                    foreach (row in data)
+                                    {
+                                        c.ok(!("id" in row) || row.id != 8781, "Plan 2 removed standalone id=8781 mount resistance row");
+                                        if ("id" in row && row.id >= 200 && row.id < 300 && "text" in row && typeof row.text == "string")
+                                            c.eq(row.text.find("骑乘："), null, "Plan 2 deduplicates racial.pale_mounted from Effects");
+                                    }
+                                }
+                                if (cur.Tag == "resist_wide_off")
+                                {
+                                    foreach (row in data)
+                                        if ("id" in row && row.id >= 200 && row.id < 300 && "text" in row && typeof row.text == "string")
+                                            c.ok(row.text.find("燃烧") == null && row.text.find("酸蚀") == null, "Plan 2 deduplicates elem_burning/elem_acid from Effects");
+                                }
                                 if (cur.Tag == "resist_player")
                                 {
                                     foreach (row in data) c.ok(!("id" in row) || row.id != 8782, "A1 player tooltip suppresses cross-layer red warning");
