@@ -1270,19 +1270,23 @@ local function frontier(c)
         c.eq(AC.getValidLivingPermanentInjuries(TL.Schrat).len(),3,"O5 living schrat has 3 limb injuries");
         local wyvIDs=AC.getValidLivingPermanentInjuries(TL.WildWyvern).map(@(p) p[0]);
         c.ok(wyvIDs.find("injury.missing_finger")==null && wyvIDs.find("injury.weakened_heart")!=null,"O5 living wyvern excludes finger and keeps weakened_heart");
-        local pDummy=actor(3,6,"enemies/bandit_thug",player);
-        local keepPaths=[
+        local pDummy=actor(3,6,"bgp_pet/bgp_pet_wild_tundra_mammoth",player);
+        local alienPaths=[
             "scripts/skills/effects/direwolf_resolve_effect",
             "scripts/skills/actives/pale_flamewing_bite",
             "scripts/skills/actives/pale_flamewing_breath",
             "scripts/skills/actives/pale_flamewing_tail",
             "scripts/skills/actives/pale_bat_tide",
-            "scripts/skills/actives/fh_wyvern_howl"
+            "scripts/skills/actives/fh_wyvern_howl",
+            "scripts/skills/actives/orc_scar_bone_shard",
+            "scripts/skills/perks/perk_battle_forged"
         ];
-        local keepIDs=[];
-        foreach (sp in keepPaths) { local sk=::new(sp); pDummy.getSkills().add(sk); keepIDs.push(sk.getID()); }
+        local removed=[];
+        foreach (sp in alienPaths) { local sk=::new(sp); pDummy.getSkills().add(sk); removed.push(sk.getID()); }
         AC.stripEnemySkills(pDummy);
-        foreach (kid in keepIDs) c.ok(pDummy.getSkills().hasSkill(kid),"M8 pet_skills whitelist preserves "+kid);
+        foreach (id in removed) c.ok(!pDummy.getSkills().hasSkill(id),"foreign or boss skill removed "+id);
+        foreach (id in ["racial.tundra_mammoth","actives.mammoth_stomp","actives.mammoth_wild_sweep","actives.mammoth_wild_charge"])
+            c.ok(pDummy.getSkills().hasSkill(id),"native mammoth skill "+id);
         local spearman=actor(10,4,"player",player);
         equipped(spearman,weapons+"fighting_spear",::Const.ItemSlot.Mainhand);
         spearman.setActionPoints(9);

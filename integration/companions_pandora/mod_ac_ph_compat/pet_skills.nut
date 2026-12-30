@@ -1,46 +1,110 @@
-// One release boundary for living pets, raised beasts and equipment-bearing coffins.
-// Match native actions by script: several vanilla skills do not share a file stem with their ID.
-local native = {};
-foreach (key in [
-    "alp_teleport_skill","fling_back_skill","ghoul_claws","gorge_skill","grow_shield_skill",
-    "gruesome_feast","hyena_bite_skill","move_tail_skill","serpent_bite_skill","serpent_hook_skill",
-    "sleep_skill","spider_bite_skill","sweep_skill","sweep_zoc_skill","tail_slam_big_skill",
-    "tail_slam_skill","tail_slam_split_skill","tail_slam_zoc_skill","unstoppable_charge_skill",
-    "uproot_skill","uproot_zoc_skill","wardog_bite","warhound_bite","web_skill","werewolf_bite",
-    "wolf_bite","rf_ethereal_bite_skill","direwolf_line_breaker","direwolf_warcry",
-    "orc_shaman_ere_we_go","orc_shaman_skull_crack","orc_shaman_totem_gaze",
-    "raise_undead","possess_undead","ghastly_touch","horrific_scream","ghost_phase_skill",
-    "vampire_bite","vampire_teleport","goblin_grunt_roots_skill","orc_warcry","orc_charge",
-    "pale_barrow_crows_blind","pale_bat_bite","pale_bat_blood_shriek","pale_bat_tide","pale_beast_charge",
-    "pale_crow_peck","pale_eagle_mark","pale_eagle_peck","pale_eagle_scratch","pale_flamewing_bite",
-    "pale_flamewing_breath","pale_flamewing_tail","pale_fly_over",
-    "pale_frost_peck","pale_frost_raven_cry","pale_gargoyle_petrify","pale_gargoyle_smash",
-    "pale_giant_spider_bite","pale_giant_spider_web","pale_gryphon_beak","pale_gryphon_claw",
-    "pale_land","pale_pass_under","pale_take_off","pale_vulture_bite","pale_vulture_ember",
-    "pale_vulture_scavenge","pale_wing_buffet_takeoff","pale_wyvern_bite","pale_wyvern_spit",
-    "pale_wyvern_tail_sting",
-    "mammoth_wild_charge","mammoth_wild_sweep","mammoth_stomp","rock_unhold_smash","rock_unhold_shoulder_ram",
-    "rock_unhold_quake","bog_unhold_mire_slam","fh_skald_song","fh_ancestor_chop","fh_wolf_howl","fh_eagle_dive",
-    "fh_wyvern_howl",
-    "orc_scar_pounce","orc_flayer_rend","orc_ironscar_slam","orc_reaver_hook_slash","orc_scar_bloodboil","orc_scar_bone_shard"
-]) native["scripts/skills/actives/"+key] <- true;
-foreach (key in ["gruesome_feast_effect","rf_ethereal_shroud_effect","mummy_miasma_aura_skill","direwolf_resolve_effect"])
-    native["scripts/skills/effects/"+key] <- true;
+// A release filter, never a grant list. Only actions already present on this species survive.
+// Match IDs to cover both vanilla skills and the companion-specific scripts that replace them.
+local bySpecies = {}, controlled = {};
+local function allow( names, actions )
+{
+    foreach (name in ::split(names, " "))
+    {
+        if (!(name in bySpecies)) bySpecies[name] <- {};
+        foreach (action in ::split(actions, " "))
+        {
+            local id = action.find(".") == null ? "actives." + action : action;
+            bySpecies[name][id] <- true;
+            controlled[id] <- true;
+        }
+    }
+}
+
+allow("alp", "sleep alp_teleport nightmare");
+allow("ghoul ghoul_medium ghoul_high nacho", "ghoul_claws gruesome_feast swallow_whole effects.gruesome_feast");
+allow("hyena hyena_high hyena_frenzied", "hyena_bite");
+allow("noodle lindwurm", "gorge");
+allow("noodle_tail lindwurm_tail", "tail_slam tail_slam_big tail_slam_split tail_slam_zoc move_tail");
+allow("schrat", "grow_shield uproot uproot_zoc");
+allow("serpent snake", "serpent_bite serpent_hook");
+allow("spider", "spider_bite web");
+allow("wardog", "wardog_bite");
+allow("warhound", "warhound_bite");
+allow("direwolf direwolf_high direwolf_frenzied bp_direwolf_champion", "werewolf_bite");
+allow("wolf warwolf goblin_wolfrider", "wolf_bite");
+allow("rf_hollenhund", "rf_ethereal_bite effects.rf_ethereal_shroud");
+allow("unhold unhold_armored unhold_bog unhold_frost unhold_frost_armored orc_bog_unhold", "sweep sweep_zoc fling_back unstoppable_charge");
+allow("orc_bog_unhold", "bog_unhold_mire_slam");
+// The hidden ZoC counter is the only generic Unhold attack these bodies need.
+allow("wild_tundra_mammoth barbarian_tundra_mammoth", "sweep_zoc mammoth_wild_charge mammoth_wild_sweep mammoth_stomp");
+allow("wild_rock_unhold orc_rock_unhold", "sweep_zoc rock_unhold_smash rock_unhold_shoulder_ram rock_unhold_quake");
+
+allow("wild_giant_spider", "pale_giant_spider_bite pale_giant_spider_web");
+allow("orc_shaman", "orc_shaman_ere_we_go orc_shaman_skull_crack orc_shaman_totem_gaze");
+allow("orc_young orc_berserker orc_warrior orc_warlord", "charge orc_charge");
+allow("orc_warlord", "orc_warcry warcry");
+allow("orc_scar_snatcher", "orc_scar_pounce");
+allow("orc_bone_flayer", "orc_flayer_rend");
+allow("orc_ironscar_ravager", "orc_ironscar_slam");
+allow("orc_feral_boar_reaver", "orc_reaver_hook_slash");
+allow("orc_crimson_chanter", "orc_scar_bloodboil orc_scar_bone_shard");
+allow("goblin_shaman", "root grant_night_vision insects goblin_grunt_roots");
+allow("goblin_leader", "goblin_whip");
+allow("wildman_skald", "fh_skald_song");
+allow("barbarian_firstborn", "fh_ancestor_chop");
+allow("barbarian_wolf_marauder", "fh_wolf_howl");
+allow("barbarian_frost_eagle_rider", "fh_eagle_dive");
+allow("skeleton_priest", "horror miasma");
+allow("necromancer rf_draugr_shaman", "raise_undead possess_undead");
+allow("ghost rf_banshee ghost_knight", "ghastly_touch horrific_scream ghost_phase");
+allow("vampire rf_vampire_lord", "vampire_bite rf_vampire_bite vampire_teleport darkflight");
+allow("zombie zombie_knight zombie_nomad zombie_player zombie_treasure_hunter zombie_yeoman rf_zombie_hero", "zombie_bite");
+allow("greater_flesh_golem", "corpse_hurl_skill flurry_skill greater_flesh_golem_attack spike_skill");
+allow("lesser_flesh_golem lesser_flesh_golem_unarmed", "golem_bash golem_knock_out golem_lash golem_grapple lesser_flesh_golem_attack");
+
+allow("wild_wyvern wild_wyvern_young", "pale_wyvern_bite pale_wyvern_spit pale_wyvern_tail_sting");
+allow("wild_gryphon", "pale_gryphon_beak pale_gryphon_claw");
+allow("wild_eagle", "pale_eagle_peck pale_eagle_scratch pale_eagle_mark");
+allow("frost_eagle", "pale_frost_peck pale_eagle_scratch pale_eagle_mark");
+allow("bp_ash_vulture", "pale_vulture_bite pale_vulture_ember pale_vulture_scavenge");
+allow("vampiric_bat", "pale_bat_bite pale_bat_blood_shriek");
+allow("rf_draugr_frost_raven", "pale_frost_peck pale_frost_raven_cry");
+allow("pale_barrow_crows", "pale_crow_peck pale_barrow_crows_blind");
+allow("bp_gargoyle", "pale_gargoyle_smash pale_gargoyle_petrify");
+allow("bp_flamewing_wyvern_boss", "pale_flamewing_bite pale_flamewing_breath pale_flamewing_tail");
+local flyers = "wild_wyvern wild_wyvern_young wild_gryphon wild_eagle frost_eagle bp_ash_vulture vampiric_bat rf_draugr_frost_raven bp_gargoyle bp_flamewing_wyvern_boss";
+allow(flyers, "pale_beast_charge");
+allow(flyers + " pale_barrow_crows", "pale_take_off pale_land pale_fly_over");
+allow("wild_gryphon wild_wyvern bp_flamewing_wyvern_boss", "pale_wing_buffet_takeoff");
+
+// Enemy leader actions are never inherited, even when they expose a weapon via getItem().
+foreach (id in ["actives.pale_bat_tide","actives.fh_wyvern_howl","actives.direwolf_line_breaker",
+    "actives.direwolf_warcry","effects.direwolf_resolve","effects.mummy_miasma_aura","racial.champion",
+    "actives.pale_fh_khan_warcry","actives.fh_scar_roar","actives.fh_blood_roar","actives.fh_skull_crush"])
+    controlled[id] <- true;
+
+::AC_PH_Compat.petSpecies <- function(actor)
+{
+    local name = actor.ClassName;
+    foreach (prefix in ["companions_bgp_pale_", "companions_pale_", "companions_", "bgp_pet_", "bgp_undead_"])
+        if (name.find(prefix) == 0) return name.slice(prefix.len());
+    return name;
+};
 
 ::AC_PH_Compat.stripEnemySkills <- function(actor)
 {
-    local skills=actor.getSkills();
+    local key=this.petSpecies(actor), skills=actor.getSkills();
+    local native=key in bySpecies ? bySpecies[key] : {};
+    // Player-earned quirks, permanent injuries, and equipment are restored by the caller afterwards.
     skills.removeByType(::Const.SkillType.Perk);
     foreach (s in clone skills.m.Skills)
     {
         if (s == null || s.isGarbage()) continue;
         local id=s.getID();
-        if (s.isType(::Const.SkillType.Racial) || s.getItem()!=null) continue;
+        if (id in native) continue;
+        if (id in controlled) { skills.remove(s); continue; }
+        if (s.isType(::Const.SkillType.Racial)) continue;
+        local it=s.getItem();
+        if (it!=null && !::MSU.isNull(it)) continue;
         if (id.find("actives.hand_to_hand")==0 || id.find("terrain.")==0) continue;
-        if (["special.double_grip","special.mood_check","actives.wake_ally","effects.pale_airborne",
+        if (["special.double_grip","special.mood_check","actives.wake_ally","actives.pale_pass_under","effects.pale_airborne",
              "effects.bgp_bound_restraint","effects.ac_tamed_restraint","effects.bgp_necro_minion",
              "effects.bgp_eternal_guard"].find(id)!=null) continue;
-        if (::IO.scriptFilenameByHash(s.ClassNameHash) in native) continue;
         skills.remove(s);
     }
     skills.update();
