@@ -1681,7 +1681,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 });
             }
 
-            // 3d. #315/#316/#318/#319: Live Champion WildWyvern -> 复活死者 -> 驱役亡灵 -> BGP_wild_wyvern (ch="1" + ac_ph_champion_wild_wyvern)
+            // 3d. #315/#316/#318/#319: Live Champion WildWyvern -> 复活死者 -> 驱役亡灵 -> BGP_wild_wyvern (ch="1" + tarnished champion)
             //     -> T4 nether_bone_wyvern ★ 冠军坐骑 (rec.Champ==true, +20% DurMax, +20 MountFatMax, +5 MSk / +3 MDef & RDef / +5 Bravery)
             //     -> lossless unsaddle round-trip, plus living Champion WildGryphon -> T4 royal_gryphon ★ 冠军坐骑!
             soloSteps.push(function( _doneChampSaddle )
@@ -1724,13 +1724,14 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                             {
                                 c.eq(M.Pets.isChampionPet(chCof), true, "Champion BGP_wild_wyvern coffin recognized by M.Pets.isChampionPet (ch=1)");
                                 local hasChQuirk = false;
-                                if ("Quirks" in chCof.m && typeof chCof.m.Quirks == "array")
+                                if (typeof chCof.m.Quirks == "array")
                                 {
                                     foreach (qk in chCof.m.Quirks)
                                         if (typeof qk == "string" && qk.find("ac_ph_champion_wild_wyvern") != null)
                                             hasChQuirk = true;
                                 }
-                                c.eq(hasChQuirk, true, "Champion BGP_wild_wyvern coffin carries ac_ph_champion_wild_wyvern quirk");
+                                c.ok(!hasChQuirk, "Champion BGP_wild_wyvern has no full enemy quirk");
+                                c.ok(::AC_PH_Compat.hasTarnishedChampion(chCof), "BGP_wild_wyvern keeps the tarnished champion trait");
 
                                 local chMap = M.Pets.getSaddleMapping(chCof);
                                 c.ok(chMap != null && chMap.Eligible && chMap.MountID == "nether_bone_wyvern" && chMap.Tier == 4,

@@ -116,7 +116,9 @@ mod.queue([">mod_msu",">mod_reforged",">mod_pale_sovereign",">mod_conquest",">mo
         foreach(k in E.ScarBodies)
         {
             local s=E.newSheet(k,E.innate(k));E.add(s,"equipment",0,75);
-            c.eq(E.finalize(s).Values[0],40,k+" scar cap");
+            c.eq(E.finalize(s).Values[0],50,k+" standard physical cap");
+            s.Break=8;
+            c.eq(E.percent(E.finalize(s),0,8),34,k+" fracture then pierce after cap");
         }
         local test=E.newSheet("militia",E.zero());
         E.add(test,"magic",1,15);E.add(test,"chill",3,-120);E.add(test,"fire",2,80);E.finalize(test);

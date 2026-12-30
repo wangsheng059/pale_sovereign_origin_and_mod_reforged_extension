@@ -38,7 +38,7 @@ foreach(k,v in E.Innate)
         s.Break=8;
         requireThat(E.percent(E.finalize(s),0,8)==44,"fracture and pierce "+k);
     }
-    else requireThat(s.Cap==(E.ScarBodies.find(k)!=null?40:50),"no cap spill "+k);
+    else requireThat(s.Cap==50,"no cap spill "+k);
     local baseValue=v[1];
     E.add(s,"magic",1,15);
     foreach(i,n in v) if (i>1) requireThat(s.Raw[i]==n+15,"magic counted once "+k);

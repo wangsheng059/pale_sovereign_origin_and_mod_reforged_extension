@@ -95,7 +95,7 @@ E.ScarBodies <- ["orc_scar_snatcher","orc_bone_flayer","orc_ironscar_ravager","o
 E.physicalCap <- function(key)
 {
     if (this.PermanentGhosts.find(key)!=null) return 60;
-    return this.ScarBodies.find(key)!=null?40:50;
+    return 50;
 };
 E.newSheet <- function(key,vals)
 {
