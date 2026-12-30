@@ -95,7 +95,7 @@ def describe(origin):
     return "working tree (uncommitted files included)"
 
 
-def test_candidate(desired, groups, origin, tests_dir, retest, delta=None):
+def test_candidate(desired, groups, origin, tests_dir, retest, delta=None, *, full=False):
     """Run the live test groups on the new packages in a mirror of the game; data\\ is not touched."""
     if game_running():
         raise ValueError("Exit Battle Brothers and its launcher first")
@@ -111,7 +111,12 @@ def test_candidate(desired, groups, origin, tests_dir, retest, delta=None):
         to_run.append(group)
     if not to_run:
         return []
-    count = check_changed_scripts(delta or {}, desired, run_suite.compile_nut)
+    # Explicit groups do not need a ZIP diff until at least one cache miss.
+    if callable(delta):
+        delta = delta()
+    count = check_changed_scripts(delta or {}, desired, run_suite.compile_nut,
+                                  cache_path=ROOT / "dist" / "syntax_passes.json",
+                                  sq_exe=run_suite.SQ_EXE, refresh=full or retest)
     if count:
         print(f"Syntax preflight: {count} changed scripts from final ZIPs passed")
     game = candidate.make_game(desired, run_suite.move_to_recycle_bin)
@@ -421,7 +426,9 @@ def run_deployment(args, profile, modular, groups, automatic):
             raise ValueError("Candidate files differ from their build manifest")
     delta = {}
     if changed and (automatic or groups):
-        delta = bundle_deltas(data, current, desired, set(manifest["outputs"]))
+        def compare():
+            return bundle_deltas(data, current, desired, set(manifest["outputs"]))
+        delta = compare() if automatic else compare
     if args.test_plan and args.verify_install:
         print("Post-install check: verify packages, dependencies, both ledgers and clean GOG startup"
               + (" with full CRCs" if args.full else ""))
@@ -441,7 +448,7 @@ def run_deployment(args, profile, modular, groups, automatic):
         return
     if groups and (changed or args.test_only or args.retest):
         print(f"Testing {describe(origin)}: {', '.join(groups)}")
-        failed = test_candidate(desired, groups, origin, tree / candidate.TESTS, args.retest, delta)
+        failed = test_candidate(desired, groups, origin, tree / candidate.TESTS, args.retest, delta, full=args.full)
         if failed:
             raise ValueError(f"Not deployed: {', '.join(failed)} failed. data\\ is unchanged.")
         print("All test groups passed")

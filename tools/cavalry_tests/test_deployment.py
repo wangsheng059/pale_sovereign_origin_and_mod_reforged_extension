@@ -245,6 +245,43 @@ class DeploymentTests(unittest.TestCase):
         identical = bundle_deltas(self.data, self.current, {self.name: (self.a, self.current[self.name])}, {self.name})
         self.assertEqual(check_changed_scripts(identical, desired, check), 0)
 
+    def test_syntax_cache_tracks_payload_compiler_and_failed_attempts(self):
+        cache = self.root / "syntax.json"
+        compiler = self.root / "sq.exe"
+        compiler.write_bytes(b"version one")
+        checked = []
+
+        def compile_test(path):
+            checked.append(path.read_bytes())
+            return path.read_bytes() != b"bad", "invalid"
+
+        def run(source, refresh=False):
+            files = {"changed.nut": source, "stable.nut": "keep"}
+            desired = {self.name: (self.b, make_bundle(self.b, files))}
+            return check_changed_scripts({self.name: (set(files), True)}, desired, compile_test,
+                                         cache_path=cache, sq_exe=compiler, refresh=refresh)
+
+        self.assertEqual(run("one"), 2)
+        run("one")
+        self.assertEqual(len(checked), 2)
+        run("two")
+        self.assertEqual(len(checked), 3)
+        for _ in range(2):
+            with self.assertRaisesRegex(ValueError, "invalid"):
+                run("bad")
+        self.assertEqual(len(checked), 5)
+        compiler.write_bytes(b"version two")
+        run("two")
+        run("two", refresh=True)
+        self.assertEqual(len(checked), 9)
+
+    def test_cached_group_does_not_diff_or_launch(self):
+        with patch.object(deploy, "game_running", return_value=False), \
+                patch.object(deploy.run_suite, "use_game"), \
+                patch.object(deploy.run_suite, "already_passed", return_value=True):
+            self.assertEqual(deploy.test_candidate({}, ["g3"], {}, self.root, False,
+                                                   lambda: self.fail("read cached inputs")), [])
+
     def test_inconsistent_suite_result_is_not_a_pass(self):
         with patch.object(deploy, "game_running", return_value=False), \
                 patch.object(deploy.candidate, "make_game", return_value=self.root), \

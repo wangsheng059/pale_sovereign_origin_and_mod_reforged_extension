@@ -610,6 +610,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             };
             local hit = T.makePhysicalHit(40, 40, 1.0, ::Const.BodyPart.Body);
             delete hit.PaleMountPhysical;
+            delete hit.PaleMountFixed;
             hit.DamageType <- ::Const.Damage.DamageType.Blunt;
             local skills = attacker.getSkills(), slash = skills.getSkillByID("actives.slash");
             // These attacks use a generic attack interface even when dealing magic.
@@ -628,6 +629,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 ghost.onDamageReceived(attacker, magic, clone hit);
                 local cv=::Elemental.Conversion;
                 local spellDamage=id in cv && cv[id].School=="Fire"?0:id in cv && cv[id].School=="Holy"?52:40;
+                ::logInfo("[CAV_TEST][packet] "+id+" hp="+ghost.getHitpoints()+" ward="+ward.m.Charges);
                 c.eq(ghost.getHitpoints(), 100-spellDamage, id + " spell uses its own resistance");
                 c.eq(ward.m.Charges, 1, id + " does not use a physical ward");
                 skills.removeByID(id);
@@ -650,7 +652,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             local ijirok = { getType = @() ::Const.EntityType.TricksterGod };
             foreach (key in ["actives.gore", "actives.rf_gore_zoc_skill"])
             {
-                c.eq(F.bypassesGhostResistance(ijirok, key, hit), true, key + " ice");
+                c.eq(F.bypassesGhostResistance(ijirok, key, hit), false, key + " physical core, teleport ice is a separate packet");
                 c.eq(F.bypassesGhostResistance(attacker, key, hit), false, key + " ordinary Gore");
             }
             foreach (element in ["Fire", "Ice", "Thunder"])
@@ -682,7 +684,9 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             c.eq(ghost.getHitpoints(), 80, "the blade itself still gets reduced");
             // Use the live delayed callback of the original sword, including the shared skill ID.
             reset(1);
-            blade.applyEffect({ User = attacker, Target = ghost, TargetTile = ghost.getTile(), Skill = blade }, 0);
+            // Keep the actor and its tile live through both delayed callbacks.
+            if (!ghost.isAlive() || !ghost.isPlacedOnMap()) throw "missing lightning target";
+            blade.applyEffect({ User = attacker, Target = ghost, TargetTile = ghost.getTile(), Skill = blade }, 50);
             ::Time.scheduleEvent(::TimeUnit.Virtual, 400, function(_tag)
             {
                 try

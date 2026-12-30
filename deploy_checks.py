@@ -1,7 +1,9 @@
 """Select live tests from the actual ZIP member differences, even across branches."""
 from collections import Counter
 from functools import cache
+import hashlib
 import json
+import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from concurrent.futures import ThreadPoolExecutor
@@ -47,7 +49,7 @@ def bundle_deltas(data, current, desired, bundles):
     return delta
 
 
-def check_changed_scripts(delta, desired, compile_nut):
+def check_changed_scripts(delta, desired, compile_nut, *, cache_path=None, sq_exe=None, refresh=False):
     """Compile, never execute, the scripts as packed, including patched third-party code."""
     scripts = []
     for name, (paths, _) in delta.items():
@@ -62,6 +64,41 @@ def check_changed_scripts(delta, desired, compile_nut):
         return 0
     node = shutil.which("node") if any(row[2] == ".js" for row in scripts) else None
 
+    # Only reuse positive syntax results for identical compiler, checker, suffix and payload.
+    pending = scripts
+    keys = set()
+    if cache_path is not None:
+        def tool_id(path):
+            if not path or not Path(path).is_file():
+                return None
+            with Path(path).open("rb") as stream:
+                return hashlib.file_digest(stream, "sha256").hexdigest()
+
+        cache_path = Path(cache_path)
+        tools = {".nut": tool_id(sq_exe), ".js": tool_id(node)}
+        stamp = (tool_id(__file__), tool_id(compile_nut.__code__.co_filename),
+                 os.getenv("NODE_OPTIONS", ""), os.getenv("NODE_PATH", ""))
+        passed = set()
+        if not refresh:
+            try:
+                old = json.loads(cache_path.read_text(encoding="utf8"))
+                if isinstance(old, list) and all(isinstance(x, str) for x in old):
+                    passed.update(old)
+            except (OSError, ValueError):
+                pass
+        pending = []
+        for row in scripts:
+            suffix, payload = row[2:]
+            if not tools[suffix]:
+                pending.append(row)
+                continue
+            key = hashlib.sha256(repr((stamp, suffix, tools[suffix])).encode() + payload).hexdigest()
+            keys.add(key)
+            if key not in passed:
+                pending.append(row)
+        print(f"Syntax preflight: {len(scripts)-len(pending)} reused, {len(pending)} to compile")
+        if not pending:
+            return len(scripts)
     with TemporaryDirectory(prefix="bb_check_") as work:
         def check(pair):
             index, (name, member, suffix, payload) = pair
@@ -78,10 +115,15 @@ def check_changed_scripts(delta, desired, compile_nut):
                 ok, message = False, "node executable not found"
             return "" if ok else f"{name} / {member}: {message}"
 
-        with ThreadPoolExecutor(max_workers=min(4, len(scripts))) as pool:
-            errors = [msg for msg in pool.map(check, enumerate(scripts)) if msg]
+        with ThreadPoolExecutor(max_workers=min(4, len(pending))) as pool:
+            errors = [msg for msg in pool.map(check, enumerate(pending)) if msg]
     if errors:
         raise ValueError(f"Syntax preflight failed for {len(errors)} script(s):\n" + "\n".join(errors[:10]))
+    if keys:
+        cache_path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = cache_path.with_suffix(".tmp")
+        tmp.write_text(json.dumps(sorted(keys)), encoding="utf8")
+        tmp.replace(cache_path)
     return len(scripts)
 
 

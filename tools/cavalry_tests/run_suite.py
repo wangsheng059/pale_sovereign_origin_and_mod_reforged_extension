@@ -1309,6 +1309,7 @@ class LiveLogTail:
         self.offset = 0
         self.carry = b""
         self.errors = 0
+        self.crashed = False
 
     def poll(self, path: pathlib.Path) -> str:
         try:
@@ -1327,6 +1328,8 @@ class LiveLogTail:
         self.offset += len(block)
         data = self.carry + block
         self.errors += data.count(b"Script Error") - self.carry.count(b"Script Error")
+        if b"critical exception occur" in data.lower():
+            self.crashed = True
         self.carry = data[-256:]
         return data.decode("utf-8", errors="replace")
 
@@ -1723,6 +1726,9 @@ def run_suite_once(plans: list[dict], timeout_sec: int, stall_sec: int) -> dict:
             live = game_job.pids()
 
             txt = tail.poll(LOG_PATH)
+            if tail.crashed:
+                watch_fail = "Native critical exception in log.html"
+                break
             if txt:
                 last_progress = now
                 for m_gd in re.finditer(r"\[CAV_TEST\]\[GROUP_DONE\]\s+group=(\w+)\s+pass=(\d+)\s+fail=(\d+)\s+total=(\d+)", txt):
@@ -2052,6 +2058,9 @@ def run_live_once(group_id: str, timeout_sec: int, stall_sec: int) -> dict:
                 live = game_job.pids()
 
                 txt = tail.poll(LOG_PATH)
+                if tail.crashed:
+                    watch_fail = "Native critical exception in log.html"
+                    break
                 if txt:
                     last_progress = now
                     if "[CAV_TEST][GROUP_DONE]" in txt:

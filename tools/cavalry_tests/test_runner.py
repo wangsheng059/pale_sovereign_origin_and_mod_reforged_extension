@@ -10,6 +10,19 @@ import run_suite as runner
 
 
 class RunnerTests(unittest.TestCase):
+    def test_native_error_is_terminal_even_when_split(self):
+        with TemporaryDirectory() as name:
+            path = Path(name) / "log.html"
+            tail = runner.LiveLogTail()
+            path.write_bytes(b"Core A critical exc")
+            tail.poll(path)
+            self.assertFalse(tail.crashed)
+            with path.open("ab") as stream:
+                stream.write(b"eption occured.")
+            tail.poll(path)
+            self.assertTrue(tail.crashed)
+
+
     def test_log_tail_handles_split_markers_without_counting_old_errors(self):
         with TemporaryDirectory() as name:
             path = Path(name) / "log.html"
