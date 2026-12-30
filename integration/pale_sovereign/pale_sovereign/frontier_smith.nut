@@ -1,8 +1,9 @@
 local S=::PaleSovereign,F=S.FH,M=S.Mounts,E=::Elemental;
 F.tuskPauldrons <- function(a)
 {
-    if (a==null || ::MSU.isNull(a) || !("getItems" in a)) return false;
-    local it=E.equipped(a,::Const.ItemSlot.Body);
+    // Actors inherit getItems, so an "in" test misses it. Preview tables have none and land in the catch.
+    local it=null;
+    try { it=E.equipped(a,::Const.ItemSlot.Body); } catch (preview) { return false; }
     if (!E.valid(it)) return false;
     local up=::BBFusion.upgrade(it);
     return E.valid(up) && up.getID()=="armor_upgrade.tusk_shoulders";
