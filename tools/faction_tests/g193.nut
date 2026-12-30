@@ -131,7 +131,9 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_reforged", ">mod_pale_sovereign
                     c.ok(released.getSkills().hasSkill("perk.pathfinder"),label+" earned perk");
                     c.ok(fields.stripped>0,label+" cleaned");
                     local sk=released.getSkills();
-                    c.ok(!sk.hasSkill("racial.champion") && fields.finalMore.find("ac_ph_champion_")==null,label+" no champion");
+                    c.ok(!sk.hasSkill("racial.champion") && fields.finalMore.find("ac_ph_champion_")==null,label+" no enemy champion buffs");
+                    fields.tarnished <- sk.hasSkill("trait.hsc_tarnished_champion")?1:0;
+                    c.eq(fields.tarnished,fields.champion,label+" captured champion lineage");
                     foreach (q in it.m.Quirks)
                     {
                         c.ok(q.find("ac_ph_champion_")==null,label+" legacy cleanup");

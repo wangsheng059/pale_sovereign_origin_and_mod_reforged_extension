@@ -14,7 +14,7 @@
 	Version = "1.2.7",
 	Name = "配件兄弟×潘多拉兼容补丁",
 	PetHpMult = 1.0,
-	DefaultStatPenaltyPct = 15,
+	DefaultStatPenaltyPct = 20,
 	// Fixed order strictly appended after BPBossOrder in Const.Companions.SerializeQuirks (indices 96..106) so existing save indices never shift.
 	PermanentInjuries = [
 		["injury.missing_nose",        "scripts/skills/injury_permanent/missing_nose_injury"],
@@ -60,7 +60,7 @@
 					30,
 					1,
 					"驯服/驱役宠物属性制约（%）",
-					"出战时，对驯服的野生野兽（含地狱犬）及驯服/驱役的死灵宠物削弱生命值以外的 7 项正值属性（近战技能、远程技能、近战防御、远程防御、主动值、决心、疲劳值上限；负值防御不受影响，伤害倍率与护甲不变；商店犬、合成狼、白灵与荒坟守卫/尸妖王不受影响）。设为 0 关闭，默认 15%。"
+					"出战时，对驯服的野生野兽（含地狱犬）及驯服/驱役的死灵宠物削弱生命值以外的 7 项正值属性（近战技能、远程技能、近战防御、远程防御、主动值、决心、疲劳值上限；负值防御不受影响，伤害倍率与护甲不变；商店犬、合成狼、白灵与荒坟守卫/尸妖王不受影响）。设为 0 关闭，默认 20%。"
 				);
 			}
 		}

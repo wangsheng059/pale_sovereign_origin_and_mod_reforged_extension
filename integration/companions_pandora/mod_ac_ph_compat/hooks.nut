@@ -17,7 +17,7 @@
 
 ::AC_PH_Compat.getPetStatPenaltyPct <- function()
 {
-	local defVal = ("DefaultStatPenaltyPct" in ::AC_PH_Compat) ? ::AC_PH_Compat.DefaultStatPenaltyPct : 15;
+	local defVal = ("DefaultStatPenaltyPct" in ::AC_PH_Compat) ? ::AC_PH_Compat.DefaultStatPenaltyPct : 20;
 	try
 	{
 		if (("AC" in ::getroottable()) && ::AC != null && ("Mod" in ::AC) && ::AC.Mod != null && ::AC.Mod.ModSettings != null)
@@ -67,6 +67,7 @@
 		return;
 	local item = null;
 	try { item = _actor.m.Item; } catch (e) { return; }
+	::AC_PH_Compat.syncTarnishedChampion(_actor,item);
 	if (!::AC_PH_Compat.isRestrainedBeastPet(item))
 		return;
 	try

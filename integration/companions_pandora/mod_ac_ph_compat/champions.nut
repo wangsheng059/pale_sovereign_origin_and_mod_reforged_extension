@@ -302,53 +302,7 @@
 		return;
 
 	local d = ::AC_PH_Compat.Champions[_key];
-	local b = _actor.m.BaseProperties;
-
-	foreach (stat, value in d.Stats)
-	{
-		try
-		{
-			if (stat=="Hitpoints" && ::Elemental.enabled())
-            {
-                if (_key=="unhold" || _key=="schrat") value=150;
-                if (_key=="lindwurm") value=75;
-            }
-            b[stat] += value;
-		}
-		catch (e) { ::logWarning("mod_ac_ph_compat: 冠军属性 " + stat + " 无法设置: " + e); }
-	}
-
-	if ("BoolStats" in d)
-	{
-		foreach (stat, value in d.BoolStats)
-		{
-			try { b[stat] = value; } catch (e) {}
-		}
-	}
-
-	if ("Armor" in d)
-	{
-		b.Armor[0] += d.Armor;
-		b.Armor[1] += d.Armor;
-		b.ArmorMax[0] += d.Armor;
-		b.ArmorMax[1] += d.Armor;
-	}
-
-	// 当前生命跟着上限一起提高（此时宠物是满血状态，受伤比例由放出技能随后按上限折算）。
-	_actor.m.Hitpoints = b.Hitpoints;
-
-	local skills = _actor.getSkills();
-
-	// Keep only innate racial champion abilities (e.g. Venom Spider's ph_champ_venom);
-	// strip extra combat Perks / dodge_effect so tamed champions earn perks solely through leveling up.
-	foreach (perk in d.Perks)
-	{
-		if (typeof perk == "string" && (perk.find("scripts/skills/perks/") == 0 || perk == "scripts/skills/effects/dodge_effect"))
-			continue;
-		try { ::AC_PH_Compat.addSkillOnce(skills, perk); }
-		catch (e) { ::logWarning("mod_ac_ph_compat: 冠军技能 " + perk + " 添加失败: " + e); }
-	}
-
+	// Preserve cosmetics. Combat bonuses now come only from the shared captured trait.
 	// 外观：冠军标记和潘多拉的冠军贴图。失败只影响外观。
 	try
 	{

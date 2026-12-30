@@ -130,7 +130,7 @@ Q.inspect <- function(actor, target, method, type)
     local out = {
         ID = target.getID(), Kind = method, Type = type, Name = target.getName(), Tile = target.getTile(),
         Dest = this.destination(actor, method), Coffin = isCoffin, Undead = bound, FlyerVariant = v, ChampionKey = key,
-        Champion = key != null || target.m.IsMiniboss || (flags.has("PaleWasChampion") && flags.get("PaleWasChampion")),
+        Champion = key != null || C.isCapturedChampion(target),
         Elite = S != null && S.Battle != null && S.isElite(target), Proof = null, MountUID = "", Mounted = false,
         Injury = null, Item = null
     };

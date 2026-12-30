@@ -1,5 +1,5 @@
 // Combat status effect applied to tamed wild beasts (12 wild species + Hollenhund; excludes store dogs, crafted wolves, NE_Ghost).
-// Reduces the 7 non-HP positive attributes by the configurable MSU slider percentage (default 15%, range 0-30%).
+// Reduces the 7 non-HP positive attributes by the configurable MSU slider percentage (default 20%, range 0-30%).
 // Hitpoints, Armor, DamageTotalMult, and negative defense values are left untouched.
 this.ac_tamed_restraint_effect <- ::inherit("scripts/skills/skill", {
 	m = {},
@@ -22,7 +22,7 @@ this.ac_tamed_restraint_effect <- ::inherit("scripts/skills/skill", {
 	{
 		if ("AC_PH_Compat" in ::getroottable() && ::AC_PH_Compat != null && "getPetStatPenaltyPct" in ::AC_PH_Compat)
 			return ::AC_PH_Compat.getPetStatPenaltyPct();
-		return 15;
+		return 20;
 	}
 
 	function isHidden()

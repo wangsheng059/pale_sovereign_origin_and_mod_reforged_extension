@@ -2608,7 +2608,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             if ("AC_PH_Compat" in ::getroottable() && ::AC_PH_Compat != null)
             {
                 c.approx(::AC_PH_Compat.PetHpMult, 1.0, 0.001, "AC_PH_Compat.PetHpMult restored to 1.0");
-                c.eq(::AC_PH_Compat.getPetStatPenaltyPct(), 15, "PetTameStatPenaltyPct default == 15%");
+                c.eq(::AC_PH_Compat.getPetStatPenaltyPct(), 20, "PetTameStatPenaltyPct default == 20%");
 
                 // Black Pyramid boss caps.
                 local ch = ::AC_PH_Compat.Champions;
@@ -2620,7 +2620,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 c.eq(ch.bp_serpent.Stats.ActionPoints, 1, "bp_serpent AP capped to +1");
                 c.approx(ch.bp_lindwurm.Stats.DamageDirectAdd, 0.1, 0.001, "bp_lindwurm DirectAdd capped to 0.1");
 
-                // Wild beast pet (Lindwurm): 100% HP (1100), 100% Armor (400/200), 100% DamageTotalMult, -15% positive 7 stats, -10 RDef preserved!
+                // Wild beast pet (Lindwurm): 100% HP (1100), 100% Armor (400/200), 100% DamageTotalMult, -20% positive 7 stats, -10 RDef preserved!
                 local noodleItem = ::new("scripts/items/accessory/wardog_item");
                 noodleItem.setType(::Const.Companions.TypeList.Noodle);
                 c.eq(noodleItem.m.Attributes.Hitpoints, 1100, "Lindwurm pet item has full 1100 HP");
@@ -2635,14 +2635,14 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 c.eq(noodle.getArmorMax(::Const.BodyPart.Body), 400, "Lindwurm body armor unchanged (400)");
                 c.eq(noodle.getArmorMax(::Const.BodyPart.Head), 200, "Lindwurm head armor unchanged (200)");
                 c.approx(noodle.getCurrentProperties().DamageTotalMult, 1.0, 0.001, "Lindwurm DamageTotalMult unchanged (1.0)");
-                c.eq(noodle.getCurrentProperties().getMeleeSkill(), 63, "Lindwurm MeleeSkill 75 * 0.85 == 63");
-                c.eq(noodle.getCurrentProperties().getMeleeDefense(), 8, "Lindwurm MeleeDefense 10 * 0.85 == 8");
+                c.eq(noodle.getCurrentProperties().getMeleeSkill(), 60, "Lindwurm MeleeSkill 75 * 0.80 == 60");
+                c.eq(noodle.getCurrentProperties().getMeleeDefense(), 8, "Lindwurm MeleeDefense 10 * 0.80 == 8");
                 c.eq(noodle.getCurrentProperties().getRangedDefense(), -10, "Lindwurm negative RangedDefense stays -10 (never improved)");
                 if ("Tail" in noodle.m && noodle.m.Tail != null && !noodle.m.Tail.isNull())
                 {
                     spawned.push(noodle.m.Tail);
                     c.eq(noodle.m.Tail.getSkills().hasSkill("effects.ac_tamed_restraint"), true, "Lindwurm tail also receives effects.ac_tamed_restraint");
-                    c.eq(noodle.m.Tail.getCurrentProperties().getMeleeSkill(), 63, "Lindwurm tail MeleeSkill == 63");
+                    c.eq(noodle.m.Tail.getCurrentProperties().getMeleeSkill(), 60, "Lindwurm tail MeleeSkill == 60");
                 }
 
                 // Store wardog strictly excluded from restraint.
@@ -2680,9 +2680,9 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 uEnt.applyCompanionScaling();
                 c.eq(uEnt.getSkills().hasSkill("effects.bgp_bound_restraint"), true, "ordinary undead pet receives effects.bgp_bound_restraint");
                 c.eq(uEnt.getHitpointsMax(), 100, "ordinary undead pet retains 100% HP");
-                c.eq(uEnt.getCurrentProperties().getMeleeSkill(), 68, "ordinary undead pet MeleeSkill 80 * 0.85 == 68");
-                c.approx(uEnt.getCurrentProperties().MeleeDefenseMult, 0.85, 0.002, "ordinary undead pet MeleeDefenseMult == 0.85");
-                c.eq(uEnt.getCurrentProperties().getMeleeDefense(), 17, "ordinary undead pet MeleeDefense 20 * 0.85 == 17");
+                c.eq(uEnt.getCurrentProperties().getMeleeSkill(), 64, "ordinary undead pet MeleeSkill 80 * 0.80 == 64");
+                c.approx(uEnt.getCurrentProperties().MeleeDefenseMult, 0.80, 0.002, "ordinary undead pet MeleeDefenseMult == 0.80");
+                c.eq(uEnt.getCurrentProperties().getMeleeDefense(), 16, "ordinary undead pet MeleeDefense 20 * 0.80 == 16");
 
                 // Pale Sovereign Barrow Guard excluded from restraint & keeps unlife in pool.
                 local guardItem = S.makeGuard(false);

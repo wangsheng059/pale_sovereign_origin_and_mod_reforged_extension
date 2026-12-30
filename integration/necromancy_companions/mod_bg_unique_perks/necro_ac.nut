@@ -20,7 +20,7 @@
 	},
 	MaxPerCompany = 6,
 	HpMult = 1.0,
-	DefaultStatPenaltyPct = 15,
+	DefaultStatPenaltyPct = 20,
 	PetDir = "scripts/entity/tactical/bgp_pet/",
 	PermanentInjuries = [
 		["injury.missing_nose",        "scripts/skills/injury_permanent/missing_nose_injury"],
@@ -276,7 +276,7 @@
 {
 	if ("AC_PH_Compat" in ::getroottable() && ::AC_PH_Compat != null && "getPetStatPenaltyPct" in ::AC_PH_Compat)
 		return ::AC_PH_Compat.getPetStatPenaltyPct();
-	local defVal = ("DefaultStatPenaltyPct" in ::BGP.NecroPet) ? ::BGP.NecroPet.DefaultStatPenaltyPct : 15;
+	local defVal = ("DefaultStatPenaltyPct" in ::BGP.NecroPet) ? ::BGP.NecroPet.DefaultStatPenaltyPct : 20;
 	try
 	{
 		if (("AC" in ::getroottable()) && ::AC != null && ("Mod" in ::AC) && ::AC.Mod != null && ::AC.Mod.ModSettings != null)
@@ -1242,6 +1242,8 @@
 			::logError("mod_bg_unique_perks: 死灵宠物挂仆从效果失败: " + e);
 		}
 	}
+	if ("AC_PH_Compat" in ::getroottable() && "syncTarnishedChampion" in ::AC_PH_Compat)
+		::AC_PH_Compat.syncTarnishedChampion(_e,item);
 	// Apply combat stat restraint to tamed/bound undead pets (excludes Pale Sovereign Barrow Guard / Lich King).
 	if (!::BGP.NecroPet.isExcludedRestraintPet(item))
 	{

@@ -521,6 +521,8 @@ S.applyPetProgress <- function( _pet, _entity )
 
     local skills = _entity.getSkills();
     local maxBefore = _entity.getHitpointsMax();
+    if (this.petGet(_pet, "ChampionRacial") != 0 && skills.hasSkill("trait.hsc_tarnished_champion"))
+        skills.removeByID("trait.hsc_tarnished_champion");
     if (this.petGet(_pet, "ChampionRacial") != 0 && !skills.hasSkill("racial.champion"))
     {
         local champ = ::new(this.SkillDir + "racial/champion_racial");

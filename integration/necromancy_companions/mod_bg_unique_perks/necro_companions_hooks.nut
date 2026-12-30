@@ -51,7 +51,11 @@ if (::BGP.HasAC)
 		p.deserializeCompanionName <- function( _cn )
 		{
 			::BGP.NecroPet.deserializeName(this, des, _cn);
-			if ("AC_PH_Compat" in ::getroottable() && "stripBoundChampion" in ::AC_PH_Compat)
+			// When the riding module is present it restores lineage after
+			// decoding the outer metadata. Converting the old quirk now
+			// could overwrite its only surviving marker.
+			if (!("PaleSovereign" in ::getroottable() && "Mounts" in ::PaleSovereign && "Pets" in ::PaleSovereign.Mounts)
+				&& "AC_PH_Compat" in ::getroottable() && "stripBoundChampion" in ::AC_PH_Compat)
 				::AC_PH_Compat.stripBoundChampion(this);
 		}
 

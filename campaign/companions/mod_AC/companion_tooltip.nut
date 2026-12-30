@@ -214,6 +214,7 @@
 	{
 		foreach (quirk in _item.m.Quirks)
 		{
+			if (typeof quirk=="string" && quirk.find("scripts/companions/quirks/ac_ph_champion_")==0) continue;
 			try
 			{
 				local getQuirk = this.new(quirk);
@@ -250,6 +251,11 @@
 			text = quirkString
 		});
 	}
+
+	if ("AC_PH_Compat" in ::getroottable() && "hasTarnishedChampion" in ::AC_PH_Compat
+		&& ::AC_PH_Compat.hasTarnishedChampion(_item))
+		result.push({id=116,type="text",icon="ui/traits/trait_icon_72.png",
+			text="蒙尘冠军　"+::AC_PH_Compat.tarnishedSummary(_item)});
 
 	if (_item.getIconLarge() != null)
 	{

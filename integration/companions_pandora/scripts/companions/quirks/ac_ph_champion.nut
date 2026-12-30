@@ -1,5 +1,5 @@
 // 冠军特质基类。具体种类见同目录 ac_ph_champion_*.nut，数据在 mod_ac_ph_compat/champions.nut。
-// 宠物放出时，配件兄弟按特质列表逐个添加技能，本特质在 onAdded 里把冠军加成加到这次放出的实体上。
+// Old serialized IDs select the living champion appearance only.
 this.ac_ph_champion <- this.inherit("scripts/skills/skill", {
 	m = {
 		ChampionKey = "",
@@ -8,8 +8,8 @@ this.ac_ph_champion <- this.inherit("scripts/skills/skill", {
 	function create()
 	{
 		this.m.ID = "quirk.ac_ph_champion";
-		this.m.Name = "冠军";
-		this.m.Description = "它曾是野兽中的冠军，被驯服后仍保留着冠军的力量。";
+		this.m.Name = "蒙尘冠军";
+		this.m.Description = "它仍保留昔日的冠军血脉，符合条件时可转为冠军坐骑。";
 		this.m.Icon = "ui/traits/trait_icon_14.png";
 		this.m.Type = this.Const.SkillType.StatusEffect;
 		this.m.Order = this.Const.SkillOrder.VeryLast;
@@ -24,8 +24,6 @@ this.ac_ph_champion <- this.inherit("scripts/skills/skill", {
 		this.m.ChampionKey = _key;
 		this.m.ID = ::AC_PH_Compat.getChampionQuirkID(_key);
 
-		if (_key in ::AC_PH_Compat.Champions)
-			this.m.Name = "冠军" + ::AC_PH_Compat.Champions[_key].Label;
 	}
 
 	function getName()

@@ -4,9 +4,9 @@
 //
 // Enforces V4.2 tamed/bound pet balance:
 // - 100% template base Hitpoints (zero x0.60 HP cut) + 0 extra BasicQuirks (only species innate abilities);
-// - Living wild flying beasts receive effects.ac_tamed_restraint (-15% default on non-HP 7 positive stats);
+// - Living wild flying beasts receive effects.ac_tamed_restraint (-20% default on non-HP 7 positive stats);
 // - Undead / Soul-Furnace flying pets (vampiric_bat, rf_draugr_frost_raven, pale_barrow_crows, BGP_* undead flyers)
-//   receive effects.bgp_bound_restraint (-15% default on non-HP 7 positive stats);
+//   receive effects.bgp_bound_restraint (-20% default on non-HP 7 positive stats);
 // - Preserves visual Variant (0..3 -> 1..4) on tame and across unleash / saddle / unsaddle;
 // - MaxPerCompany = 2 for each flying pet species.
 

@@ -89,7 +89,7 @@ foreach (id in ["actives.pale_bat_tide","actives.fh_wyvern_howl","actives.direwo
 };
 
 // Champion lineage remains on the item for its appearance and mount history.
-// The old capture quirk grants combat stats onAdded and is never learned on level-up.
+// Legacy living quirks still carry the original cosmetic variant.
 // Do not touch real training, injuries, or the separate oath/devour progression.
 ::AC_PH_Compat.isBoundPetType <- function(kind)
 {
@@ -104,7 +104,12 @@ foreach (id in ["actives.pale_bat_tide","actives.fh_wyvern_howl","actives.direwo
     local q=item.m.Quirks;
     if (q==null) return;
     for (local i=q.len()-1; i>=0; --i)
-        if (typeof q[i]=="string" && q[i].find("scripts/companions/quirks/ac_ph_champion_")==0) q.remove(i);
+        if (typeof q[i]=="string" && q[i].find("scripts/companions/quirks/ac_ph_champion_")==0)
+        {
+            if ("PaleSovereign" in ::getroottable() && "Mounts" in ::PaleSovereign && "Pets" in ::PaleSovereign.Mounts)
+                ::PaleSovereign.Mounts.Pets.setPetMetaField(item,"ch","1");
+            q.remove(i);
+        }
 };
 
 ::AC_PH_Compat.stripEnemySkills <- function(actor)
@@ -129,4 +134,57 @@ foreach (id in ["actives.pale_bat_tide","actives.fh_wyvern_howl","actives.direwo
         skills.remove(s);
     }
     skills.update();
+};
+
+// Preserve the old numeric quirk indices for living champions' appearance.
+// The single combat trait is rebuilt from lineage when the item is released.
+::AC_PH_Compat.isCapturedChampion <- function(a)
+{
+    if (a==null || ::MSU.isNull(a)) return false;
+    local flags=a.getFlags();
+    if (a.m.IsMiniboss || a.getSkills().hasSkill("racial.champion") || a.getSkills().hasSkill("trait.hsc_tarnished_champion")
+        || (flags.has("PaleWasChampion") && flags.get("PaleWasChampion"))) return true;
+    foreach (k in ["isChampionDirewolf","isChampionSpider","isChampionGhoul","isChampionSerpent","isChampionLindwurm","isChampionMummy_confirmed"])
+        if (flags.has(k) && flags.get(k)) return true;
+    return false;
+};
+
+::AC_PH_Compat.hasTarnishedChampion <- function(item)
+{
+    if (item==null || ::MSU.isNull(item)) return false;
+    if ("PaleSovereign" in ::getroottable() && "Mounts" in ::PaleSovereign && "Pets" in ::PaleSovereign.Mounts)
+    {
+        local s=::PaleSovereign;
+        if (!s.Mounts.Pets.isChampionPet(item)) return false;
+        local pid=0;
+        try { pid=item.m.PaleID; } catch(notPale) {}
+        return pid==null || pid==0 || !("petGet" in s) || s.petGet(item,"ChampionRacial")==0;
+    }
+    foreach (q in item.m.Quirks)
+        if (typeof q=="string" && q.find("scripts/companions/quirks/ac_ph_champion_")==0) return true;
+    return false;
+};
+
+::AC_PH_Compat.tarnishedSummary <- function(item)
+{
+    return "生命值上限、疲劳值上限、近战技能、远程技能、近战防御与远程防御各 +5%，每回合疲劳恢复 +2，穿甲伤害比例 +5 个百分点。"
+        +(this.isBoundPetType(item.getType())?"亡灵免除决心惩罚。":"决心 −25%。")
+        +"若该物种能转为坐骑，血脉与升阶资格仍按冠军计算。";
+};
+
+::AC_PH_Compat.syncTarnishedChampion <- function(a,item)
+{
+    if (a==null || ::MSU.isNull(a) || item==null || ::MSU.isNull(item)) return;
+    local sc=a.getSkills(), id="trait.hsc_tarnished_champion";
+    if (sc.hasSkill("racial.champion") || !this.hasTarnishedChampion(item))
+    {
+        if (sc.hasSkill(id)) sc.removeByID(id);
+        return;
+    }
+    if (!sc.hasSkill(id))
+    {
+        local trait=::new("scripts/skills/traits/ac_tarnished_champion");
+        trait.m.Bound=this.isBoundPetType(item.getType());
+        sc.add(trait);
+    }
 };

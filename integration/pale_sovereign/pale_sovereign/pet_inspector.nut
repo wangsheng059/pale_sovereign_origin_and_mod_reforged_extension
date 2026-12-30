@@ -1343,7 +1343,7 @@ S.buildPetInspectorData <- function()
             {
                 foreach (qScript in pet.m.Quirks)
                 {
-                    if (typeof qScript != "string" || qScript.len() == 0)
+                    if (typeof qScript != "string" || qScript.len() == 0 || qScript.find("scripts/companions/quirks/ac_ph_champion_")==0)
                         continue;
                     local qName = qScript;
                     local qDesc = "";
@@ -1364,6 +1364,8 @@ S.buildPetInspectorData <- function()
         }
         catch (e) {}
 
+        if ("AC_PH_Compat" in ::getroottable() && "hasTarnishedChampion" in ::AC_PH_Compat && ::AC_PH_Compat.hasTarnishedChampion(pet))
+            quirks.push({name="蒙尘冠军",desc=::AC_PH_Compat.tarnishedSummary(pet)});
         local gear = this.buildPetGearList(pet);
         local isChampRacial = (pid != 0 && this.petGet(pet, "ChampionRacial") != 0);
         local isHighDef = (attrs.MeleeDefense >= 20 || attrs.RangedDefense >= 20 || (attrs.MeleeDefense >= 15 && attrs.RangedDefense >= 15));

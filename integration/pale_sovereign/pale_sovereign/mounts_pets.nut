@@ -199,7 +199,7 @@ P.isChampionPet <- function( _item )
     }
     catch (e) {}
     local shortName = this.getPetShort(_item);
-    if (shortName == "bp_direwolf_champion" || shortName == "bp_mummy_champion")
+    if (shortName=="bp_direwolf_champion" || shortName=="bp_mummy_champion" && this.getPetMetaField(_item,"orig","")!="black_pyramid_mummy")
         return true;
     try
     {
@@ -343,6 +343,7 @@ mod.rawHookTree("scripts/items/accessory/accessory", function(p)
     local origDeserialize = p.deserializeCompanionName;
     p.deserializeCompanionName <- function( _cn )
     {
+        this.m.PalePetMeta="";
         origDeserialize.call(this, _cn);
         try
         {
@@ -361,6 +362,8 @@ mod.rawHookTree("scripts/items/accessory/accessory", function(p)
         {
             ::logError("[亡灵主宰·骑兵] 宠物元数据读档失败：" + e);
         }
+        if ("AC_PH_Compat" in ::getroottable() && "stripBoundChampion" in ::AC_PH_Compat)
+            ::AC_PH_Compat.stripBoundChampion(this);
     };
 });
 
@@ -1343,6 +1346,8 @@ if ("BGP" in ::getroottable() && ::BGP != null && "NecroPet" in ::BGP && ::BGP.N
         origFillForMummy.call(this, _item, _e);
         if (_item == null || _e == null)
             return;
+        if ("AC_PH_Compat" in ::getroottable() && "isCapturedChampion" in ::AC_PH_Compat
+            && ::AC_PH_Compat.isCapturedChampion(_e)) P.setPetMetaField(_item,"ch","1");
         try
         {
             local script = null;
