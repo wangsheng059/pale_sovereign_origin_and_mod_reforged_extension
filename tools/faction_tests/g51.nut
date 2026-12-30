@@ -35,6 +35,22 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
             local j=F.acceptJob("C2",h,true), v=D.Events[j.Link];
             world.getPlayer().setPos(F.entity(v.Target).getPos());
             local before=::World.getPlayerRoster().getSize(), money=w.getMoney();
+            // A fast rider may recover fatigue on its first activation before CombatOnReady.
+            // Observe the actual chain debit and any recovery separately.
+            local charges={}, recovered={}, add=M.addMountFatigue, recover=M.recoverMountFatigue;
+            M.addMountFatigue=function(a,amount)
+            {
+                local before=M.getMountFatigue(a), delta=add.call(this,a,amount);
+                if (amount==25 && a.getFlags().has("FH_FirstRoundGround") && !a.getFlags().has("FH_ChainFatigue"))
+                    charges[a.getID()] <- M.getMountFatigue(a)-before;
+                return delta;
+            };
+            M.recoverMountFatigue=function(a)
+            {
+                local before=M.getMountFatigue(a), result=recover.call(this,a);
+                if (a.getID() in charges) recovered[a.getID()] <- before-M.getMountFatigue(a);
+                return result;
+            };
             F.storyChoice(v,0);
             local b=D.Encounter;
             if (b==null) {T.fail(510,"creation","empty");done();return;}
@@ -45,6 +61,8 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
             T.CombatLockEnd=true;
             T.CombatOnReady=function(ts)
             {
+                M.addMountFatigue=add;
+                M.recoverMountFatigue=recover;
                 T.caseRun(511,"test_511_enter",function(c)
                 {
                     c.ok(F.actionBattle()==b,"attached");
@@ -57,7 +75,10 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                         n++;
                         c.ok(a.getFlags().has("FH_FirstRoundGround") && !S.Flight.isAirborne(a),"grounded");
                         c.ok(a.getFlags().has("FH_ChainFatigue"),"first round created");
-                        c.ok(M.getMountFatigue(a)>=25,"fatigue "+M.getMountFatigue(a));
+                        local id=a.getID(), rec=id in recovered?recovered[id]:0, paid=id in charges?charges[id]:-1;
+                        c.eq(paid,25,"actual chain fatigue on entry");
+                        c.ok(M.getMountFatigue(a)+rec>=25,"chain fatigue after normal recovery");
+                        T.logPair("chain_fatigue",{paid=paid,recovered=rec,current=M.getMountFatigue(a)});
                     }
                     c.ok(n>=2,"wyvern riders "+n);
                 });
