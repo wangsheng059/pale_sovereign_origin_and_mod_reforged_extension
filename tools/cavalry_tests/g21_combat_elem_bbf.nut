@@ -1100,10 +1100,11 @@ local function frontier(c)
             c.eq(afterOil.len(),3,"B4 2nd bottle seamlessly exposes remaining 3 oil skills");
         }
     }
-    local function v60CombatFixesAndFollowers(c)
+    local function v60CombatFixesAndFollowers(c, onDone)
     {
         local Fl=S.Flight, origFL=S.followerLevel, mockFL={};
         S.followerLevel=@(k) (k in mockFL)?mockFL[k]:0;
+        local cavVictim=null, startTileID=-1, pushCtx=null;
         try
         {
 
@@ -1244,6 +1245,7 @@ local function frontier(c)
         if (mRacial!=null) foreach (row in mRacial.getTooltip()) if ("text" in row && row.text.find("远程防御")!=null && row.text.find("-5")!=null) sawMinus5=true;
         c.ok(sawMinus5,"M8 mammoth pale_mounted_racial tooltip shows -5 RangedDefense");
         local flyerGround=actor(8,6,"enemies/frost_eagle",player);
+        Fl.landActor(flyerGround,"test",null,0);
         local adj1=actor(7,6,"enemies/bandit_thug",enemy);
         local adj2=actor(9,6,"enemies/bandit_thug",enemy);
         local adj3=actor(8,5,"enemies/bandit_thug",enemy);
@@ -1253,13 +1255,12 @@ local function frontier(c)
 
         // 5. V6 mammothPush cavalry & M4 bog unhold frontier field + V8a Plan A AI arbitration tables.
         local mamPushA=actor(4,6,"enemies/wild_tundra_mammoth",player);
-        local cavVictim=actor(5,6,"enemies/bandit_raider",enemy);
+        cavVictim=actor(5,6,"enemies/bandit_raider",enemy);
         M.attach(cavVictim,M.newRecord("warhorse",{SkipTraits=true,Source="v6",FactoryGiven=true}));
-        local startTileID=cavVictim.getTile().ID, pushCtx={Ram={Total=60},Blocked=false};
+        startTileID=cavVictim.getTile().ID;
+        pushCtx={Ram={Total=60},Blocked=false};
         F.mammothPush(mamPushA,cavVictim,null,pushCtx);
-        c.ok(cavVictim.getTile().ID!=startTileID,"V6 mammothPush displaces mounted cavalry 1 tile");
         c.eq(M.Battle.FreeMove,null,"V6 mammothPush clears FreeMove synchronously");
-        if (!::Tactical.getNavigator().IsTravelling) c.ok(!pushCtx.FH_Moving,"V6 mammothPush clears FH_Moving when settled");
         local bog=actor(11,5,"enemies/orc_bog_unhold",enemy);
         c.ok(F.hasFrontierActorsOnField(),"M4 hasFrontierActorsOnField detects orc_bog_unhold");
         F.ensurePlayerFrontierField();
@@ -1298,11 +1299,11 @@ local function frontier(c)
         c.ok(::Math.abs(zBro.getCurrentProperties().DamageReceivedTotalMult-1.0)<0.001,"Embalmer Lv5 removed legacy 0.95 DamageReceivedTotalMult");
         // Wight Captain Lv4: ranged skeleton background tooltip removes stale night immunity + friendly cavalry mass +10%.
         local skBro=actor(1,3,"player",player);
-        local skBg=::new("scripts/skills/backgrounds/pale_undead_background");
-        skBg.m.PaleRanged=true;
-        skBro.getSkills().add(skBg);
+        skBro.setStartValuesEx(["pale_skeleton_archer_background"],false);
+        local skBg=skBro.getBackground();
+        c.ok(skBg!=null && skBg.m.PaleRanged,"pale_skeleton_archer_background initialized with PaleRanged=true");
         local sawStaleNight=false;
-        foreach (row in skBg.getTooltip()) if ("id" in row && row.id==12 && "text" in row && row.text.find("侍卫长")!=null) sawStaleNight=true;
+        if (skBg!=null) foreach (row in skBg.getTooltip()) if ("id" in row && row.id==12 && "text" in row && row.text.find("侍卫长")!=null) sawStaleNight=true;
         c.ok(!sawStaleNight,"Wight Captain Lv4 removed stale night-immunity tooltip from pale_undead_background");
         local stMam=M.getState(mamBro), loadMam=M.getLoadWeight(mamBro);
         local baseMass=M.getEntityMass(mamBro,loadMam);
@@ -1318,8 +1319,26 @@ local function frontier(c)
         khanBoss.getFlags().set("FH_PatrolBoss","proxy");
         c.ok(!S.isFactionFixedBoss(khanBoss),"Wight Captain Lv5 excludes FH_PatrolBoss patrol proxy");
         }
-        catch (e) { S.followerLevel=origFL; throw e; }
+        catch (e)
+        {
+            S.followerLevel=origFL;
+            c.ok(false,"v60CombatFixesAndFollowers exception: "+e);
+            T.waitUntilIdle(onDone);
+            return;
+        }
         S.followerLevel=origFL;
+        // Wait for mammothPush async navigator slide to settle before asserting tile displacement & clearing actors.
+        T.waitUntilIdle(function()
+        {
+            try
+            {
+                c.ok(cavVictim!=null && cavVictim.getTile().ID!=startTileID,"V6 mammothPush displaces mounted cavalry 1 tile");
+                c.eq(M.Battle.FreeMove,null,"V6 mammothPush FreeMove remains null after settle");
+                c.ok(pushCtx!=null && !pushCtx.FH_Moving,"V6 mammothPush clears FH_Moving when settled");
+            }
+            catch (eSettle) { c.ok(false,"v60CombatFixesAndFollowers settle exception: "+eSettle); }
+            onDone();
+        });
     }
     local function runPlanABattle(c, onDone)
     {
@@ -1484,16 +1503,21 @@ local function frontier(c)
                 T.caseRun(2119,"flyers_special_wyvern_flamewing_vulture",flyersSpecial);clear();
                 T.caseRun(2122,"actor_gear_and_upgrades_affixes_off",function(c){actorGearChecks(c,false);});clear();
                 T.caseRun(2123,"polish_a5_b3_b4_combat_checks",polishA5B3B4);clear();
-                T.caseRun(2124,"v60_combat_fixes_and_follower_buffs",v60CombatFixesAndFollowers);clear();
-                T.setRandomAffixes(true);
-                T.caseRun(2112,"quality_weights_and_negative_rolls",tiers);clear();
-                local cPlanA=T.newChecker();
-                runPlanABattle(cPlanA,function()
+                local c2124=T.newChecker();
+                v60CombatFixesAndFollowers(c2124,function()
                 {
-                    T.finishCase(2121,"v46_plan_a_local_autopilot_battle",cPlanA);
+                    T.finishCase(2124,"v60_combat_fixes_and_follower_buffs",c2124);
                     clear();
-                    T.CombatLockEnd=false;
-                    T.logGroupDone("g21");
+                    T.setRandomAffixes(true);
+                    T.caseRun(2112,"quality_weights_and_negative_rolls",tiers);clear();
+                    local cPlanA=T.newChecker();
+                    runPlanABattle(cPlanA,function()
+                    {
+                        T.finishCase(2121,"v46_plan_a_local_autopilot_battle",cPlanA);
+                        clear();
+                        T.CombatLockEnd=false;
+                        T.logGroupDone("g21");
+                    });
                 });
             });
         }
