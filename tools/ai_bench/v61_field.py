@@ -258,6 +258,21 @@ def player_source(cases, seeds, trace, mentor=None):
     if trace:
         log = TRACE.replace("|| bench.Units[a.getID()])", "|| !bench.Units[a.getID()])")
         log = log.replace('field="trace_"+a.ClassName', 'field="trace_"+a.getFlags().get("BenchRole")')
+        src = src.replace("            local result = __original(_attacker, _skill, _hitInfo);",
+                          """            local role=ourTarget?this.getFlags().get("BenchRole"):null;
+            local from=T.isOnField(_attacker)?_attacker.ClassName:"field";
+            local how=_skill==null || ::MSU.isNull(_skill)?"none":_skill.getID();
+            local pos=this.isPlacedOnMap()?this.getTile():null;
+            local result = __original(_attacker, _skill, _hitInfo);""")
+        src = src.replace("            if (ourTarget) bench.Score.taken += loss;",
+                          """            if (ourTarget && role!=null && loss>0 && pos!=null)
+            {
+                local key="wounds_"+role;
+                if (!(key in bench.Score)) bench.Score[key] <- "";
+                bench.Score[key]+=::Time.getRound()+"."+pos.SquareCoords.X+"."+pos.SquareCoords.Y+"."+
+                    from+"."+how+":"+loss+"."+::Math.max(0,this.getHitpoints())+",";
+            }
+            if (ourTarget) bench.Score.taken += loss;""")
         src = src.replace("local st = status(us)", """foreach(i,u in us) u.getFlags().set("BenchRole",["rider","guard","bow","pet","hunter"][i]);
             local st = status(us)""")
     src = src.replace("    local function opponent(", log + SETUP + "    local function opponent(")
@@ -283,9 +298,84 @@ def player_source(cases, seeds, trace, mentor=None):
     return src.replace("g17", "g190").replace("CavPlanA_G17", "CavPlanA_G190")
 
 
+# A living company puts the core local planner under load without any undead bonuses.
+INFANTRY = """
+    local function soldier(role,x,y)
+    {
+        local u=T.spawnUnit("scripts/entity/tactical/player",player,x,y);
+        quiet(u);
+        u.setStartValuesEx(["militia_background"],false);
+        u.m.Level=9;
+        u.getFlags().set("BenchRole",role);
+        local ranged=role=="bow" || role=="crossbow";
+        local shield=role=="guard" || role=="net";
+        local bp=u.getBaseProperties();
+        bp.Hitpoints=ranged?75:90;
+        bp.Bravery=64;bp.Stamina=132;bp.Initiative=112;bp.ActionPoints=9;
+        bp.MeleeSkill=ranged?62:85;bp.RangedSkill=ranged?86:53;
+        bp.MeleeDefense=ranged?10:(shield?29:23);bp.RangedDefense=14;
+        local names={guard="arming_sword",net="fighting_spear",axe="greataxe",hammer="two_handed_hammer",
+                     reach="billhook",bow="war_bow",crossbow="crossbow"};
+        local off={guard="shields/heater_shield",net="tools/throwing_net",bow="ammo/quiver_of_arrows",crossbow="ammo/quiver_of_bolts"};
+        local armor=ranged?"padded_leather":(role=="reach"?"mail_hauberk":"coat_of_scales");
+        local helm=ranged?"aketon_cap":(role=="reach"?"nasal_helmet_with_mail":"full_helm");
+        T.equipLoadout(u,"scripts/items/weapons/"+names[role],role in off?"scripts/items/"+off[role]:null,
+            "scripts/items/armor/"+armor,"scripts/items/helmets/"+helm);
+        local perks=["perk_recover","perk_quick_hands","perk_underdog",ranged?"perk_nimble":"perk_battle_forged"];
+        if (ranged || role=="reach") u.getItems().addToBag(::new("scripts/items/weapons/arming_sword"));
+        if (role=="net") u.getItems().addToBag(::new("scripts/items/shields/heater_shield"));
+        if (ranged) perks.push("perk_bullseye");
+        if (shield) perks.push("perk_shield_expert");
+        if (role=="net") perks.push("perk_mastery_spear");
+        if (role=="reach") perks.push("perk_mastery_polearm");
+        if (role=="axe") perks.push("perk_mastery_axe");
+        if (role=="hammer") perks.push("perk_mastery_hammer");
+        foreach (p in perks) T.givePerk(u,"scripts/skills/perks/"+p);
+        u.getSkills().onCombatStarted();
+        return ready(u,true);
+    }
+
+"""
+
+def infantry_source(src):
+    src = src.replace('Scenario = "scenario.pale_sovereign"', 'Scenario = "scenario.early_access"')
+    src = src.replace("    local function brother(", INFANTRY + "    local function brother(")
+    i = src.index("            local us = [")
+    j = src.index("            foreach (j, foe", i)
+    src = src[:i] + """            local us=[], them=[];
+            foreach(i,role in ["guard","axe","net","hammer","bow","reach","crossbow"])
+                us.push(soldier(role,sx-i/4,sy+1+i%4));
+""" + src[j:]
+    i = src.index("            foreach (j, foe")
+    j = src.index("            // A shaman may take", i)
+    src = src[:i] + """            foreach(j,foe in job.Form.Foes)
+            {
+                if ("Rides" in job.Form) them.push(fieldUnit(foe,enemy,sx+6+j/4,sy+1+j%4));
+                else them.push(opponent(foe,sx+6+j/4,sy+1+j%4));
+            }
+            local extra=job.Form.ID=="crimson"?["orc_berserker","orc_warrior"]:
+                (job.Form.ID=="tundra"?["humans/barbarian_marauder","humans/barbarian_champion"]:
+                ["bandit_raider","bandit_marksman"]);
+            foreach (j,k in extra) them.push(fieldUnit(k,enemy,sx+7,sy+2+j));
+            local st=status(us), opp=status(them);
+            c.eq(st.alive,7,"seven living mercenaries");
+            c.eq(st.rides,0,"ordinary foot company");
+            c.eq(opp.alive,7,"seven enemies");
+            foreach (u in us)
+            {
+                c.ok(!u.getFlags().has("undead") && AI.isUnderAutopilot(u),"living mercenary under local control");
+                c.ok(u.getMainhandItem()!=null,"equipped");
+            }
+            foreach (u in them) c.ok(!AI.isPlayerAlliedFaction(u),"hostile controller");
+
+""" + src[j:]
+    return src
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--cases", nargs="+")
+    p.add_argument("--infantry", action="store_true", help="Seven ordinary living mercenaries in a separate origin")
     p.add_argument("--mentor", choices=["scourge", "champion"], help="Use a level 11 Mentor in place of the archer")
     p.add_argument("--player", action="store_true", help="Run the five Plan A formations")
     p.add_argument("--seeds", type=int, choices=range(1, 11), default=2)
@@ -304,6 +394,8 @@ def main():
         p.error("Seeds must stay within one formation")
     if args.player and (args.side != "original" or args.control or args.stand):
         p.error("Player factions are fixed")
+    if args.infantry and (not args.player or args.mentor):
+        p.error("Use --infantry with --player and without --mentor")
     if args.mentor and not args.player:
         p.error("Use --mentor with --player")
     if not re.fullmatch("[A-Za-z0-9_-]+", args.label):
@@ -320,6 +412,8 @@ def main():
         path = Path(temp) / (group + ".nut")
         code = (player_source(args.cases, args.seeds, args.trace, args.mentor) if args.player else
                 source(args.cases, args.seeds, args.side, args.control, args.trace))
+        if args.infantry:
+            code = infantry_source(code)
         if args.stand:
             key = "        return ready(a);"
             if code.count(key) != 1:
@@ -347,7 +441,7 @@ def main():
         rows = result.get("pairs", [])
         formations = args.cases if args.player else {k: BATTLES[k] for k in args.cases}
         result.update(packages=packages, side=args.side, control=args.control, formations=formations,
-                      first=args.first, seeds=args.seeds, stand=args.stand, mentor=args.mentor)
+                      first=args.first, seeds=args.seeds, stand=args.stand, mentor=args.mentor, infantry=args.infantry)
         if args.control:
             result["opponents"] = {k: common_opponent(BATTLES[k][0]) for k in args.cases}
         if args.control == "paired":
