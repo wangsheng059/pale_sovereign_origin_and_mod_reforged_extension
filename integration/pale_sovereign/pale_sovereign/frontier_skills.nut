@@ -407,6 +407,103 @@ F.frontierAI <- function(a,foes)
     return best;
 };
 
+// Do not spend a full turn running into an untouched melee line. Waiting
+// once lets a heavy hitter use its first attack before the next round.
+F.heavyWait <- function(a,enemies,failed)
+{
+    if (a.ClassName!="orc_skullsplitter_boss" && a.ClassName!="orc_ironscar_ravager" && a.ClassName!="barbarian_firstborn") return null;
+    local ai=M.AI, key="wait:fh_heavy", origin=a.getTile();
+    if (ai.isPlayerAlliedFaction(a) || M.isMounted(a) || a.getActionPoints()<6 || a.isWaitActionSpent()
+        || a.isEngagedInMelee() || a.getCurrentProperties().IsRooted || a.getMoraleState()<::Const.MoraleState.Steady
+        || failed!=null && key in failed || ai.hasNegativeTile(null,origin,a) || ::Tactical.Entities.isEnemyRetreating()
+        || !::Tactical.TurnSequenceBar.canEntityWait(a)) return null;
+    local nearest=99, incoming=0;
+    foreach (foe in enemies)
+    {
+        if (!ai.isEntityValid(foe) || !foe.isAttackable() || foe.isAlliedWith(a)
+            || !ai.isTileVisibleForAI(a,foe.getTile()) || foe.getMoraleState()==::Const.MoraleState.Fleeing) continue;
+        local distance=origin.getDistanceTo(foe.getTile());
+        nearest=::Math.min(nearest,distance);
+        if (distance<=3) return null;
+        if (foe.isTurnDone() || foe.getCurrentProperties().IsStunned || foe.getActionPoints()<4) continue;
+        if (distance<=8 && (S.Flight.isAirborne(foe) || ai.isHighValueBackliner(foe))) return null;
+        if (distance<=6 && !foe.getCurrentProperties().IsRooted && !foe.isEngagedInMelee()) ++incoming;
+    }
+    if (!incoming || nearest>6 || (incoming<2 && this.nearbyActors(a,2,true).len()<2)) return null;
+    local attack=ai.previewSwing(a);
+    if (attack==null || attack.isHidden() || !attack.isAffordable() || !attack.isUsable()) return null;
+    local steps=::Math.max(0,nearest-attack.getMaxRange());
+    local discount=a.getSkills().hasSkill("perk.rf_vigorous_assault")?steps/2:0;
+    if (steps*2+attack.getActionPointCost()-discount<=a.getActionPoints()) return null;
+    return {Mode="wait",Key=key,Skill=null,SkillID="wait_fh_heavy",Target=null,TargetID=-1,
+        TargetTile=origin,StepTile=null,LandingTile=null,Plan=null,Score=182.0+::Math.min(3,incoming)*14,
+        Priority="normal",PaidAP=0};
+};
+
+// Mounted reavers can finish a two- or three-tile approach at longaxe range.
+// Reserve the attack itself, including the actual Reforged movement discount.
+F.reaverLane <- function(a,sk,t,pos,tiles,ap)
+{
+    if (!this.frontLive(t) || !M.isMounted(a) || a.isAlliedWith(t) || S.Flight.isAirborne(t)
+        || !M.AI.isTileVisibleForAI(a,t.getTile()) || !M.AI.isTileVisibleForAI(a,pos)
+        || !t.isAttackable() || t.getMoraleState()==::Const.MoraleState.Fleeing || !pos.IsEmpty
+        || pos.hasZoneOfControlOtherThan(a.getAlliedFactions()) || pos.getDistanceTo(t.getTile())!=2
+        || ::Math.abs(pos.Level-t.getTile().Level)>1 || M.AI.hasNegativeTile(null,pos,a)) return false;
+    local race=a.getSkills().getSkillByID("racial.orc_feral_reaver");
+    if (race==null || race.m.Steps+tiles<2 || sk==null || ::MSU.isNull(sk) || sk.isGarbage()
+        || sk.m.Until>::Time.getRound() || sk.isHidden() || sk.getItem()==null
+        || a.getSkills().hasSkill("effects.disarmed") || a.getFatigueMax()-a.getFatigue()<sk.getFatigueCost()) return false;
+    local cost=sk.getActionPointCost();
+    if (tiles>=2 && a.getSkills().hasSkill("perk.rf_vigorous_assault")) cost=::Math.min(cost,sk.m.Def[1]-1);
+    return ap+cost+a.getCurrentProperties().AdditionalActionPointCost<=a.getActionPoints() && sk.onVerifyTarget(pos,t.getTile());
+};
+
+F.reaverStep <- function(behavior,a,enemies,failed)
+{
+    local ai=M.AI, here=a.getTile(), skills=a.getSkills();
+    if (ai.isPlayerAlliedFaction(a) || !M.isMounted(a) || a.isEngagedInMelee() || a.getCurrentProperties().IsRooted
+        || a.getActionPoints()<5 || enemies.len()==0) return null;
+    local sk=skills.getSkillByID("actives.orc_reaver_hook_slash");
+    if (sk==null || sk.isGarbage() || sk.m.Until>::Time.getRound() || sk.isHidden() || sk.getItem()==null
+        || a.getFatigueMax()-a.getFatigue()<sk.getFatigueCost()) return null;
+    local candidates=[];
+    foreach (t in enemies)
+    {
+        if (!ai.isEntityValid(t) || !ai.isTileVisibleForAI(a,t.getTile()) || S.Flight.isAirborne(t)
+            || t.isAlliedWith(a) || !t.isAttackable() || t.getMoraleState()==::Const.MoraleState.Fleeing) continue;
+        local dist=here.getDistanceTo(t.getTile());
+        if (dist<=2) return null;
+        if (dist<=5) candidates.push(t);
+    }
+    if (!candidates.len()) return null;
+    local best=null, allies=ai.collectAllies(a);
+    foreach (step in ai.collectReachable(behavior,a,3,here,a.getActionPoints()-3,M.getMountFatigueAvailable(a)))
+    {
+        local pos=step.Tile, key="move_only:fh_reaver:"+pos.ID;
+        if (failed!=null && key in failed || here.getDistanceTo(pos)<2) continue;
+        foreach (t in candidates)
+        {
+            if (!this.reaverLane(a,sk,t,pos,step.Depth,step.AP)) continue;
+            local threat=0, friends=0;
+            foreach(e in enemies)
+            {
+                if (!ai.isEntityValid(e) || !ai.isTileVisibleForAI(a,e.getTile()) || S.Flight.isAirborne(e)
+                    || e.getCurrentProperties().IsStunned || e.getMoraleState()==::Const.MoraleState.Fleeing) continue;
+                if (pos.getDistanceTo(e.getTile())<=2) threat+=e.isTurnDone()?1:2;
+            }
+            foreach (u in allies) if (u.getTile().getDistanceTo(pos)<=2 && !S.Flight.isAirborne(u)) ++friends;
+            if (threat>=5 && friends==0) continue;
+            local worth=181+::Math.min(2,friends)*14-threat*12-step.AP*4+(pos.Level-here.Level)*8
+                +(ai.isHighValueBackliner(t)?32:0)+(t.getHitpoints()<=50?36:0)
+                +(t.getTile().getZoneOfControlCountOtherThan(t.getAlliedFactions())>0?25:0);
+            if (best!=null && best.Score>=worth) continue;
+            best={Mode="move_only",Key=key,Skill=sk,SkillID="move_fh_reaver",Target=t,TargetID=t.getID(),
+                TargetTile=t.getTile(),StepTile=pos,LandingTile=pos,Plan=null,Score=worth*1.0,Priority="normal",PaidAP=step.AP};
+        }
+    }
+    return best;
+};
+
 // The chanter inherits a young orc's melee agent. Move just far enough for
 // the curse, or fall behind the front line when both spells have been spent.
 F.chanterStep <- function(behavior,a,enemies,failed)

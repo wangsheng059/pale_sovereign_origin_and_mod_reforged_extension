@@ -75,16 +75,16 @@ F.Training <- {
     barbarian_wolf_marauder=["dodge backstabber rf_the_rush_of_battle rf_poise rf_exploit_opening","overwhelm"],
     barbarian_firstborn=["hold_out steel_brow rf_the_rush_of_battle rf_battle_fervor rf_savage_strength rf_exploit_opening rf_fresh_and_furious","killing_frenzy"],
     barbarian_frost_eagle_rider=["nimble overwhelm rf_skirmisher","rf_the_rush_of_battle"],
-    orc_scar_snatcher=["fast_adaption backstabber rf_survival_instinct dodge","rf_the_rush_of_battle"],
+    orc_scar_snatcher=["fast_adaption backstabber rf_survival_instinct","rf_the_rush_of_battle"],
     orc_bone_flayer=["backstabber coup_de_grace rf_the_rush_of_battle rf_survival_instinct rf_poise rf_double_strike dodge rf_feral_rage","steel_brow killing_frenzy"],
     orc_ironscar_ravager=["steel_brow killing_frenzy rf_the_rush_of_battle rf_poise rf_feral_rage rf_battle_fervor rf_fresh_and_furious dodge","rf_pattern_recognition"],
     orc_feral_boar_reaver=["mastery_axe hold_out steel_brow crippling_strikes rf_the_rush_of_battle rf_vigorous_assault rf_poise rf_battle_fervor rf_leverage dodge rf_fresh_and_furious rf_exploit_opening fortified_mind","fearsome rf_survival_instinct"],
     orc_crimson_chanter=["anticipation hold_out steel_brow rf_survival_instinct rf_the_rush_of_battle rf_poise dodge","rf_vigilant"],
     // Fixed leaders already have a boss template. Do not stack the random champion column.
-    barbarian_khan_boss=["hold_out steel_brow rf_battle_fervor rf_the_rush_of_battle killing_frenzy rf_pattern_recognition rf_fresh_and_furious",""],
-    orc_bloodfang_boss=["battle_forged steel_brow rf_battle_fervor rf_the_rush_of_battle killing_frenzy rf_man_of_steel rf_pattern_recognition rf_double_strike",""],
-    orc_mirefang_boss=["rf_poise anticipation rf_survival_instinct rf_the_rush_of_battle rf_battle_fervor rf_pattern_recognition",""],
-    orc_skullsplitter_boss=["steel_brow berserk battle_flow rf_survival_instinct rf_the_rush_of_battle crippling_strikes rf_poise rf_battle_fervor rf_feral_rage killing_frenzy rf_exploit_opening dodge rf_fresh_and_furious",""],
+    barbarian_khan_boss=["hold_out steel_brow rf_battle_fervor rf_the_rush_of_battle rf_pattern_recognition",""],
+    orc_bloodfang_boss=["battle_forged steel_brow rf_battle_fervor rf_the_rush_of_battle killing_frenzy rf_man_of_steel rf_pattern_recognition",""],
+    orc_mirefang_boss=["rf_poise anticipation rf_survival_instinct rf_the_rush_of_battle rf_battle_fervor rf_pattern_recognition dodge",""],
+    orc_skullsplitter_boss=["steel_brow berserk battle_flow rf_survival_instinct rf_the_rush_of_battle crippling_strikes rf_poise rf_battle_fervor rf_feral_rage killing_frenzy rf_exploit_opening dodge rf_fresh_and_furious fortified_mind",""],
     skeleton_boss=["killing_frenzy rf_pattern_recognition rf_vigilant rf_decisive",""],
     // Earlier elite riders and flyers already have extensive role-specific kits.
     wild_giant_spider=["rf_the_rush_of_battle","relentless"],
@@ -110,9 +110,10 @@ F.trainEnemy <- function(a)
 {
     if (a==null || ::MSU.isNull(a) || !a.isAlive() || a.isDying()) return;
     local key=a.ClassName;
-    if (!(key in this.Training) || a.isPlayerControlled() || a.getFaction()==::Const.Faction.PlayerAnimals) return;
+    if (!(key in this.Training) || a.isPlayerControlled() || a.getFaction()==::Const.Faction.Player
+        || a.getFaction()==::Const.Faction.PlayerAnimals || a.getFlags().has("bgp_necro_minion")) return;
     local flags=a.getFlags();
-    if (flags.has("bgp_necro_minion") || flags.has("FH_Raised") || (key=="skeleton_boss" && !flags.has("FH_AscendedEmperor"))) return;
+    if (flags.has("FH_Raised") || (key=="skeleton_boss" && !flags.has("FH_AscendedEmperor"))) return;
     local row=this.Training[key], champion=a.m.IsMiniboss && !flags.has("FH_Boss");
     local grade=champion?2:1;
     if (flags.getAsInt("FH_TrainingGrade")>=grade) return;

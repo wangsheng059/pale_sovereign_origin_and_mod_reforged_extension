@@ -550,6 +550,13 @@ local function frontier(c)
         t.getSkills().update();
         c.eq(E.sheet(t).Values[3],60,"+45 + +30 clamped to +60");
         c.eq(E.deal(t,a,null,3,100,"direct",0,false),40,"clamped +60 deals 40 from 100");
+        local peck=::new("scripts/skills/actives/pale_frost_peck");
+        a.getSkills().add(peck);
+        local forecast=E.preview(a,t,peck,0,0,0,40);
+        c.ok(forecast.HP>0 && forecast.HP<=10,"partial frost retained alongside weapon channels");
+        local tiny=E.preview(a,t,peck,0,3,120,3);
+        c.eq(tiny.Wear,3.0,"fractional conversion leaves the physical remainder intact");
+        a.getSkills().remove(peck);
         local originalMinimum=E.minimumDamage;
         E.minimumDamage=@() true;
         c.eq(E.deal(t,a,null,3,1,"direct",0,false),1,"0.4 positive HP rounds to one");

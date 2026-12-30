@@ -536,6 +536,13 @@ this.ai_pale_mounted_charge <- ::inherit("scripts/ai/tactical/behavior", {
                 if (!cost.IsComplete || cost.End == null || cost.End.ID != dest.ID || cost.Tiles < 1)
                     return this.abortAndFinish();
 
+                if (this.m.SkillID == "move_fh_reaver")
+                {
+                    local tile = this.m.TargetTile;
+                    if (tile == null || !tile.IsOccupiedByActor || tile.getEntity().getID() != this.m.TargetID
+                        || !::PaleSovereign.FH.reaverLane(_entity,this.m.Skill,tile.getEntity(),dest,cost.Tiles,cost.ActionPointsRequired))
+                        return this.abortAndFinish();
+                }
                 if (this.m.SkillID == "move_frontier_rush")
                 {
                     local sk = this.m.Skill, tile = this.m.TargetTile;

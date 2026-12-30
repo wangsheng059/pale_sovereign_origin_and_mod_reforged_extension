@@ -211,7 +211,39 @@ EXTRA = """
 """
 
 
-def player_source(cases, seeds, trace):
+# Optional loadout swaps only the company's archer. No roster or mod setting is persisted.
+MENTOR = """
+    local liveChief=S.chief;
+    S.chief=function()
+    {
+        if ("Mentor" in bench && T.isOnField(bench.Mentor)) return bench.Mentor;
+        return liveChief.call(S);
+    };
+    S.oath=@() S.Oath.ROUTE;
+    local function mentor(x,y)
+    {
+        local u=T.spawnUnit("scripts/entity/tactical/player",player,x,y);
+        quiet(u);
+        u.setStartValuesEx(["pale_necromancer_background"],false);
+        u.m.Level=11;
+        u.getFlags().set("PaleChief",true);
+        bench.Mentor <- u;
+        local bp=u.getBaseProperties();
+        bp.Hitpoints=92;bp.Bravery=108;bp.Stamina=135;bp.Initiative=108;bp.ActionPoints=9;
+        bp.MeleeSkill=75;bp.RangedSkill=48;bp.MeleeDefense=21;bp.RangedDefense=13;
+        local scourge=S.oath()==S.Oath.Scourge;
+        T.equipLoadout(u,"scripts/items/weapons/pale_staff_"+(scourge?"scourge":"champion"),
+            null,"scripts/items/armor/padded_leather","scripts/items/helmets/aketon_cap");
+        local perks=["recover","nimble","bgp_necro_mastery","bgp_necro_summon_mastery","bgp_necro_possess"];
+        perks.extend(scourge?["bgp_necro_curse_of_ages","bgp_corpse_explosion"]:["bgp_necro_flesh_reforge","bgp_necro_infusion"]);
+        foreach (key in perks) T.givePerk(u,"scripts/skills/perks/perk_"+key);
+        u.getSkills().onCombatStarted();
+        return ready(u,true);
+    }
+
+"""
+
+def player_source(cases, seeds, trace, mentor=None):
     """Use the release team's loadouts unchanged. Include two V6.1 field formations."""
     src = (ROOT / "tools/cavalry_tests/g17_plan_a_undead.nut").read_text(encoding="utf8")
     src = src.replace("\n    ];\n    foreach (i, form in formations)",
@@ -234,14 +266,31 @@ def player_source(cases, seeds, trace):
                     if (!(cast in s)) s[cast] <- 0;
                     ++s[cast];""")
     src = freeze_rounds(src)
+    if mentor:
+        src = src.replace("    local function brother(", MENTOR.replace("ROUTE", mentor.capitalize()) +
+                          "    local function brother(")
+        src = src.replace('brother("bow", null, sx - 1, sy + 2)', 'mentor(sx - 1, sy + 2)')
+        src = src.replace('"guard","bow","pet"', '"guard","mentor","pet"')
+        src = src.replace("            local hunter = us[4];", """            local caster=us[2], book=caster.getSkills();
+            c.ok(S.isChief(caster) && caster.getAIAgent().getBehavior(::Const.AI.Behavior.ID.BGP_Tactics)!=null,
+                "autopilot for the Mentor");
+            c.ok(book.hasSkill("actives.bgp_necro_raise") && book.hasSkill("actives.pale_summon_skeleton")
+                && book.hasSkill(S.oath()==S.Oath.Scourge?"actives.bgp_corpse_explosion":"actives.bgp_necro_infusion"),
+                "mentor spellbook");
+            local hunter = us[4];""")
+        src = src.replace("stats.hp <- p.hp;", """stats.hp <- p.hp;
+                stats.mentorHP <- T.isOnField(us[2])?us[2].getHitpoints():0;""")
     return src.replace("g17", "g190").replace("CavPlanA_G17", "CavPlanA_G190")
 
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--cases", nargs="+")
+    p.add_argument("--mentor", choices=["scourge", "champion"], help="Use a level 11 Mentor in place of the archer")
     p.add_argument("--player", action="store_true", help="Run the five Plan A formations")
     p.add_argument("--seeds", type=int, choices=range(1, 11), default=2)
+    p.add_argument("--stand", action="store_true", help="Suppress voluntary retreat on both sides of a peer battle, preserving morale breaks")
+    p.add_argument("--first", type=int, default=1, help="First seed in the formation's sequence")
     p.add_argument("--side", choices=["original", "swapped", "both"], default="original")
     p.add_argument("--control", choices=["reference", "new", "paired"], help="Compare either team against a common opponent")
     p.add_argument("--trace", action="store_true", help="Record leading behavior, position, AP and nearest enemy")
@@ -251,8 +300,12 @@ def main():
     args.cases = args.cases or list(allowed)
     if any(k not in allowed for k in args.cases):
         p.error("Available cases: " + ", ".join(allowed))
-    if args.player and (args.side != "original" or args.control):
+    if args.first < 1 or args.first + args.seeds > 100:
+        p.error("Seeds must stay within one formation")
+    if args.player and (args.side != "original" or args.control or args.stand):
         p.error("Player factions are fixed")
+    if args.mentor and not args.player:
+        p.error("Use --mentor with --player")
     if not re.fullmatch("[A-Za-z0-9_-]+", args.label):
         p.error("Invalid label")
     OUT.mkdir(parents=True, exist_ok=True)
@@ -265,8 +318,24 @@ def main():
             raise ValueError("Not the current candidate")
         group = "g190" if args.player else "g186"
         path = Path(temp) / (group + ".nut")
-        code = (player_source(args.cases, args.seeds, args.trace) if args.player else
+        code = (player_source(args.cases, args.seeds, args.trace, args.mentor) if args.player else
                 source(args.cases, args.seeds, args.side, args.control, args.trace))
+        if args.stand:
+            key = "        return ready(a);"
+            if code.count(key) != 1:
+                raise ValueError("Missing unique field unit setup")
+            code = code.replace(key, """        local agent=a.getAIAgent();
+        if (agent!=null && agent.getBehavior(::Const.AI.Behavior.ID.Retreat)!=null)
+        {
+            agent.removeBehavior(::Const.AI.Behavior.ID.Retreat);
+            agent.finalizeBehaviors();
+        }
+        return ready(a);""")
+        if args.first != 1:
+            marker = "37000 + 100 * i + sd" if args.player else "48000+form.Offset+sd"
+            if marker not in code:
+                raise ValueError("Seed expression missing")
+            code = code.replace(marker, marker + "+" + str(args.first - 1))
         path.write_text(code, encoding="utf8")
         total = len(args.cases) * args.seeds * (2 if args.side == "both" else 1)
         suite.GROUPS[group] = {"file": str(path), "title": "Plan A live battles" if args.player else "Fixed-cost reference battles"}
@@ -277,7 +346,8 @@ def main():
             raise RuntimeError("Candidate package drift")
         rows = result.get("pairs", [])
         formations = args.cases if args.player else {k: BATTLES[k] for k in args.cases}
-        result.update(packages=packages, side=args.side, control=args.control, formations=formations)
+        result.update(packages=packages, side=args.side, control=args.control, formations=formations,
+                      first=args.first, seeds=args.seeds, stand=args.stand, mentor=args.mentor)
         if args.control:
             result["opponents"] = {k: common_opponent(BATTLES[k][0]) for k in args.cases}
         if args.control == "paired":

@@ -199,12 +199,13 @@ F.commitSpecial <- function(agent,a,ride)
     if (special==null || a.getMoraleState()==::Const.MoraleState.Fleeing || a.getCurrentProperties().IsStunned
         || a.getCurrentProperties().IsRooted || ::Tactical.State.isAutoRetreat() || ::Tactical.Entities.isEnemyRetreating()) return false;
     if (ride!=null && ride.m.Score>0 && (ride.m.Priority=="anti_forced_landing" || ride.m.Priority=="sky_hunt")) return false;
-    local staging=ride!=null && ride.m.Score>0 && ride.m.SkillID=="move_fh_chanter";
+    local staging=ride!=null && ride.m.Score>0 && (ride.m.SkillID=="move_fh_chanter" || ride.m.SkillID=="move_fh_reaver" || ride.m.SkillID=="wait_fh_heavy");
     local cast=special.m.Score>0 && special.m.Plan!=null && special.m.Plan.Score>=165;
     if (!cast && !staging) return false;
     local pick=cast && (!staging || special.m.Score>=ride.m.Score)?special:ride;
     local score=pick.m.Score, chanter=a.ClassName=="orc_crimson_chanter";
     local plan=pick==special?special.m.Plan:null;
+    local hook=plan!=null && "Skill" in plan && plan.Skill.getID()=="actives.orc_reaver_hook_slash";
     local combo=plan!=null && "Hits" in plan && plan.Hits>=2 && plan.Skill.getID()=="actives.mammoth_stomp"
         && a.getActionPoints()>=9 && a.getFatigueMax()-a.getFatigue()>=40;
     foreach (b in agent.m.Behaviors)
@@ -216,8 +217,10 @@ F.commitSpecial <- function(agent,a,ride)
             if (a.getHitpointsPct()<0.35 || a.getMoraleState()==::Const.MoraleState.Breaking) return false;
             continue;
         }
-        if (b.ClassName=="ai_engage_melee" || chanter && b.ClassName=="ai_charge") continue;
+        if (b.ClassName=="ai_engage_melee") continue;
         if (combo && b.ClassName=="ai_attack_swing") continue;
+        if ((chanter || staging) && b.ClassName=="ai_charge") continue;
+        if (hook && (b.ClassName=="ai_attack_default" || b==ride && ride.m.Mode=="strike")) continue;
         if (b.m.Score>score) return false;
     }
     foreach (b in agent.m.Behaviors)

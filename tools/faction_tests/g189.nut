@@ -146,6 +146,8 @@ mod.queue([">mod_msu",">mod_local_rules",">mod_reforged",">mod_pale_sovereign","
                         local ag=guest.getAIAgent();
                         ag.onTurnStarted();
                         c.ok(::Autopilot.isUnderAIControl(guest) && ag.getBehavior(ids.PaleMountedCharge)!=null,key+" joins Plan A");
+                        F.trainEnemy(guest);
+                        c.ok(!guest.getFlags().has("FH_TrainingGrade"),key+" cannot inherit enemy training during AI control");
                         guest.cancelAIControl();
                         c.ok(!::Autopilot.isUnderAIControl(guest),key+" returns to player");
                     }

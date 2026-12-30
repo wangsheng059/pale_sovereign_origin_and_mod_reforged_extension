@@ -206,6 +206,28 @@ mod.queue([">mod_msu",">mod_local_rules",">mod_reforged",">mod_pale_sovereign"],
                 a.setHitpoints(a.getHitpointsMax()); a.setMoraleState(::Const.MoraleState.Fleeing);
                 c.ok(!F.holdFront(ag,a) && retreat.m.Score==600,"rout respected");
             });
+            test(1881,"mounted_reaver_longaxe",function(c)
+            {
+                local a=make("orc_feral_boar_reaver",middle), t=make("bandit_raider",hex(1,4),other);
+                local rec=M.newRecord("war_boar",{SkipTraits=true});
+                M.putArmor(rec,M.newArmorRecord("bone_spike_boar_saddle"));
+                M.attach(a,rec,{Unit="feral_boar_reaver",IsEnemyMount=true});
+                a.getSkills().update();a.setActionPoints(9);
+                local rows=see(a,[t]), b=a.getAIAgent().getBehavior(ids.PaleMountedCharge);
+                local p=F.reaverStep(b,a,[t],{});
+                c.ok(p!=null,"two steps then drag slash");
+                if (p!=null)
+                {
+                    c.eq(p.StepTile.getDistanceTo(t.getTile()),2,"stay at reach");
+                    c.ok(p.PaidAP+3<=a.getActionPoints() && !p.StepTile.hasZoneOfControlOtherThan(a.getAlliedFactions()),"safe approach");
+                    c.ok(!F.reaverLane(a,p.Skill,t,p.StepTile,1,2),"one step does not enable hook");
+                    local blocked=make("bandit_thug",p.StepTile);
+                    c.ok(!F.reaverLane(a,p.Skill,t,p.StepTile,2,4),"occupied destination rejected");
+                }
+                a.setActionPoints(4);
+                c.eq(F.reaverStep(b,a,[t],{}),null,"preserve attack AP");
+                M.detach(a);
+            });
             test(1876,"kill_snapshot",function(c)
             {
                 local a=make("orc_ironscar_ravager",middle), skill=a.getSkills().getSkillByID("racial.orc_ironscar_berserk");

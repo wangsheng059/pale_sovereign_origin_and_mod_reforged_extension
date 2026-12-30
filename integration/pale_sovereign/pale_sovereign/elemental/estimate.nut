@@ -72,8 +72,14 @@ E.preview <- function(a,t,sk,hp,wear,armor,raw,head=false,prepared=null,secondar
         if (id in this.Partial && !(id=="actives.rf_vampire_bite" && this.keyOf(a)=="vampire_low"))
         {
             local x=this.Partial[id], n=::Math.floor(raw*x[1]*0.01);
-            hp*=(100-x[1])*0.01; wear*=(100-x[1])*0.01;
-            parts.push(this.part(x[0],n,n,id));
+            // The damage dispatcher removes only the integer amount converted.
+            // A sub-point conversion must not weaken the physical remainder.
+            if (n>0)
+            {
+                local remaining=1.0-n/raw.tofloat();
+                hp*=remaining; wear*=remaining;
+                parts.push(this.part(x[0],n,n,id));
+            }
         }
         if (this.valid(ward) && ward.m.Charges>0 || !head && this.has(t,"effects.rf_bone_platings") && sk.m.DirectDamageMult<1.0)
         {
@@ -86,7 +92,7 @@ E.preview <- function(a,t,sk,hp,wear,armor,raw,head=false,prepared=null,secondar
             if (mount.Record.ArmorVal>0) wear-=::Math.minf(mount.Record.ArmorVal,wear*share*0.01);
         }
         hp*=1.0-this.percent(sheet,0,this.effectiveWeaponPierce(a,sk))*0.01;
-        if (!secondary) parts=this.validWeaponParts(a,sk,t,action,false);
+        if (!secondary) parts.extend(this.validWeaponParts(a,sk,t,action,false));
         if (!secondary) this.addNative(a,t,sk,action,parts,false);
         if (id=="actives.pale_crusader_holy_smite") parts.push(this.part("Holy",16,16,id,0,true,0));
         if (id=="actives.pale_soul_strike")
