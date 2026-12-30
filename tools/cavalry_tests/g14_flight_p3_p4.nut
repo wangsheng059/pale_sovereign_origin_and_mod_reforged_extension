@@ -1494,12 +1494,17 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 c.eq(foeR.isAlive(), false, mc[0] + " killed via same-hit double-death");
                 local death = M.Raise.getDeathLog(foeID);
                 local pair = M.Raise.getEligiblePair(necro, rTile);
+                T.logPair("raise_tile_"+mc[0],{tileID=rTile.ID,spawned=rTile.IsCorpseSpawned,type=rTile.Type,empty=rTile.IsEmpty,
+                    corpseTile=death==null?-1:death.CorpseTileID,deathTile=death==null?-1:death.DeathTileID,
+                    registered=mc[1] in M.Mounts,approved=pair!=null});
                 if (pair==null)
                 {
                     local raw=::BGP.Necro.getCorpse(rTile), state=M.Raise.battle();
                     local p=uid in state.PairsByUID?state.PairsByUID[uid]:null;
                     T.logPair("raise_missing_"+mc[0],{uid=uid,paired=p!=null,
                         corpse=raw!=null,forbidden=M.Raise.isForbiddenCorpseForMountPair(raw),
+                        indexed=raw!=null && "PaleMountPairSeq" in raw && raw.PaleMountPairSeq in state.PairsBySeq && state.PairsBySeq[raw.PaleMountPairSeq]==p,
+                        matching=raw!=null && "PaleMountPairUID" in raw && raw.PaleMountPairUID==uid,spent=p!=null && p.Consumed,
                         marker=raw!=null && "PaleMountPairSeq" in raw, consumed=M.Raise.isMountConsumed(uid),
                         captured=M.Raise.isMountCaptured(uid), settled=uid in M.Battle.Settled,
                         same=p!=null && p.CorpseRef==raw, info=p!=null && p.DeathInfo==::BGP.Necro.getInfo(raw),
