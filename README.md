@@ -32,13 +32,13 @@ A Battle Brothers GOG 1.5.2.3 mod collection built around the Pale Sovereign ori
 
 In MSU, **Elemental and Physical Resistance → Minimum 1 damage** (最低 1 点伤害) is on by default. If positive health damage would round to zero after armor and resistance, the target loses one hit point. Mixed damage shares one minimum, and linked health loss is conserved. Misses, immunity, full absorption and nonlethal limits still apply. Turn the option off to restore the previous rounding.
 
-Necromancers and the Mentor spend 2 more fatigue on each of the eleven necromancy spells after reductions. Fully waived costs stay free. The Blood Steward, Wight Captain and Banshee each grant 5% damage under their existing conditions.
+Necromancers and the Mentor spend 2 more fatigue on each of the eleven necromancy spells after reductions. Spells with zero fatigue cost stay at zero. Free summons waive the corpse cost and still use action points and fatigue. The Blood Steward, Wight Captain and Banshee each grant 5% damage under their existing conditions.
 
 ## Local tactical automation
 
 Start `bb-launcher-gog.exe` from the game root and select the automatic combat control in battle. All decisions run locally and work offline. `client_release.json` lists the files intended for distribution.
 
-Plan A considers head and body armor, resistances and mount protection when judging kills. It reserves action points and fatigue for nets and follow-up spells. The Mentor can summon a blocker in a charge lane. Corpse Explosion only counts enemies on the ground. Automatic binding is off by default and only selects eligible hostile undead. Recalling a friendly minion remains a manual decision.
+Plan A considers head and body armor, resistances and mount protection when judging kills. It reserves action points and fatigue for nets and follow-up spells. The Mentor can summon a blocker against a rider or a rushing giant. Shield bearers can intercept charges aimed at the back line. Archers weigh two quick shots against one aimed shot based on ammunition, accuracy and friendly fire risk. Polearm users check their actual reach after an interrupted move and limit retries. Corpse Explosion only counts enemies on the ground. Automatic binding is off by default and only selects eligible hostile undead. Recalling a friendly minion remains a manual decision.
 
 ### Earlier versions
 
