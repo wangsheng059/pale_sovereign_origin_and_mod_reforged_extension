@@ -176,7 +176,10 @@ class DeploymentTests(unittest.TestCase):
         self.items[daily] = "v1"
         self.current[self.name] = make_bundle(self.a, self.items)
         self.assertEqual(set(self.select(daily)), {"g1a", "g2", "g4", "g7", "g16"})
-        self.assertEqual(set(self.select("pale_sovereign/company.nut")), set(self.release) | {"g16"})
+        self.assertEqual(set(self.select("pale_sovereign/company.nut")), set(self.release))
+        for name in ("pale_sovereign/frontier_orcs.nut", "pale_sovereign/faction_stories.nut",
+                     "pale_sovereign/mounts_pets.nut", "mod_ac_ph_compat/flight_pets.nut"):
+            self.assertNotIn("g16", self.select(name))
 
     def test_post_install_requires_both_ledgers_and_manifest_dependencies(self):
         manifest = {"sources": [], "outputs": [self.name]}

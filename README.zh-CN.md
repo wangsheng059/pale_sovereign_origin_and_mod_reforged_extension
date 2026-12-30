@@ -114,6 +114,9 @@ Plan A 会按目标的头甲、身甲、抗性和坐骑判断击杀机会，给�
 - 同一源码目录一次只运行一项构建或部署。另一项命令会在改写候选包和测试脚本前退出，等前一个进程结束后重试即可。进程退出时自动释放锁。
 - **本地部署**默认从已提交的源码构建。在 `mod_src` 运行 `python deploy.py modular --build --test-plan` 预览受影响的测试，使用 `--test-only` 可只测不装，执行 `python deploy.py modular --build` 安装。测试先编译候选 ZIP 内实际变化的 Squirrel 和 JavaScript 脚本，再在镜像目录启动游戏。断言失败、脚本错误、缺少用例或换边战斗记录均阻止安装。只有进程中断、停滞或超时才会自动隔离重试。
 - 用 `python deploy.py modular --build --test-plan` 预览选组，改为 `--test-only` 在隔离镜像验收。`frontier` 包含建图、危机及战斗装备。死亡检查 `g9` 只测相对安装包新增或修改的单位脚本和对应冠军。阵营账目、派兵和存读档模拟 `g20e` 与自动战斗 `g17` 分开按改动选取，均可用 `--tests` 单独指定。
+- **日常快检**　在 `mod_src` 执行 `python deploy.py modular --build --quick`，一次启动依次跑 3 张图和 3 场战斗，仅检查候选镜像。只查一项可用 `--test-only --tests g17`（战斗）或 `--test-only --tests g19`（地图）。涉及建图、主堡、据点或道路脚本时，地图组自动恢复 30 个种子。显式选组时加 `--full-tests` 可保留 9 场或 30 张图。自动选组的正式验收沿用完整测试。快检与完整验收分别记录。
+- **养护**　自动验收按正式包和候选包的坐骑、宠物登记差异选择新增对象。直接改动恢复、饲养、修理或扣费时加入相应类别的参照。调整阵营事件、界面和战斗特技不单独触发 15 天战役。手工指定 `--test-only --tests g16` 可检查原有四个参照。
+- **军情与事件**　`python tools/faction_tests/check.py g180` 检查军情页面。界面资源和布局稳定后截图，收到保存回执才翻页。`python tools/faction_tests/check.py g205 g206 g207 g208` 在一个进程里分别开四局，需要逐个启动排查时加 `--isolated`。
 - 推荐用 `python deploy.py modular --build --verify-install` 安装并验证正式目录及无诊断包的 GOG 主菜单。搭配 `--full` 还会逐项检查全部 ZIP。验收失败时，确认游戏已退出且安装期间没有外部改动后，恢复旧包和两份记录。
 - 单独检查现役安装可执行 `python tools/cavalry_tests/check_install.py` 核对正式包、来源记录与依赖。加 `--launch` 会用 GOG 启动器验证主菜单和关键模组注册，保留原日志。加 `--deep` 会逐个解压检查所有 ZIP。
 ## 许可证与第三方内容

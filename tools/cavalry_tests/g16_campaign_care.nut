@@ -29,33 +29,97 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             c.ok(S.mainPet() != null && S.isCoffin(S.mainPet()), "starter coffin");
             c.eq(S.countItems("misc.pale_chain"), 2, "starting chains");
 
-            local living = M.newRecord("warhorse", { SkipTraits = true, Dur = 12, Source = "test" });
-            local undead = M.newRecord("bone_warhorse", { SkipTraits = true, Dur = 9, Source = "test" });
-            M.putArmor(living, M.newArmorRecord("linen_caparison", { Val = 5, Source = "test" }));
-            M.putArmor(undead, M.newArmorRecord("bone_barding", { Val = 14, Source = "test" }));
-            local horse = M.makeMountItem(living), bones = M.makeMountItem(undead);
-            local animal = ::new("scripts/items/accessory/wardog_item");
-            animal.setType(::Const.Companions.TypeList.WildGryphon);
-            animal.m.Wounds = 50;
-            local map = P.getSaddleMapping(animal);
-            local pet = M.makeMountItem(P.packPetItem(animal, map.MountID, map.Tier));
-            local coffin = ::new("scripts/items/accessory/wardog_item");
-            coffin.setType(::BGP.NecroPet.Types["scripts/entity/tactical/bgp_undead/bgp_undead_skeleton_medium"]);
-            local data = C.readData(coffin);
-            data.Mode = "self";
-            data.SelfRec = M.pack(M.newRecord("undead_gryphon", { SkipTraits = true, Dur = 17 }));
-            data.Rides = true;
-            C.writeData(coffin, data);
-            foreach (it in [horse, bones, pet, coffin]) stash.add(it);
+            local careScope = null;
+            local runAll = careScope == null;
+            local wants = @(key) runAll || careScope.Kinds.find(key) != null;
+            local horse = null, bones = null, pet = null, coffin = null, extra = [], loose = [];
+            local addMount = function(rec)
+            {
+                local item = M.makeMountItem(rec);
+                stash.add(item);
+                if (stash.getItems().find(item)==null) throw "no space for " + rec.Mount;
+                return item;
+            };
+            local addCompanion = function(type)
+            {
+                local item = ::new("scripts/items/accessory/wardog_item");
+                item.setType(type);
+                stash.add(item);
+                if (stash.getItems().find(item)==null) throw "no space for companion " + type;
+                return item;
+            };
+            if (wants("living"))
+            {
+                local living = M.newRecord("warhorse", { SkipTraits = true, Dur = 12, Source = "test" });
+                M.putArmor(living, M.newArmorRecord("linen_caparison", { Val = 5, Source = "test" }));
+                horse = addMount(living);
+            }
+            if (wants("undead"))
+            {
+                local undead = M.newRecord("bone_warhorse", { SkipTraits = true, Dur = 9, Source = "test" });
+                M.putArmor(undead, M.newArmorRecord("bone_barding", { Val = 14, Source = "test" }));
+                bones = addMount(undead);
+            }
+            if (wants("pet"))
+            {
+                local animal = ::new("scripts/items/accessory/wardog_item");
+                animal.setType(::Const.Companions.TypeList.WildGryphon);
+                animal.m.Wounds = 50;
+                local map = P.getSaddleMapping(animal);
+                pet = addMount(P.packPetItem(animal, map.MountID, map.Tier));
+            }
+            if (wants("coffin"))
+            {
+                coffin = addCompanion(::BGP.NecroPet.Types["scripts/entity/tactical/bgp_undead/bgp_undead_skeleton_medium"]);
+                local data = C.readData(coffin);
+                data.Mode = "self";
+                data.SelfRec = M.pack(M.newRecord("undead_gryphon", { SkipTraits = true, Dur = 17 }));
+                data.Rides = true;
+                C.writeData(coffin, data);
+            }
+            if (!runAll)
+            {
+                local types = ::Const.Companions.TypeList, library = ::Const.Companions.Library, chosen = {};
+                foreach (key in careScope.Mounts)
+                {
+                    local rec = M.newRecord(key, { SkipTraits = true, Source = "test" });
+                    rec.Dur = ::Math.max(1, rec.DurMax - 5);
+                    extra.push(addMount(rec));
+                }
+                foreach (key in careScope.Pets)
+                {
+                    if (!(key in types)) throw "unregistered companion " + key;
+                    chosen[types[key]] <- key;
+                }
+                foreach (path in careScope.Scripts)
+                {
+                    local match = false;
+                    foreach (id, def in library)
+                    {
+                        if (def == null || !("Script" in def) || def.Script != path) continue;
+                        chosen[def.Type] <- path;
+                        match = true;
+                    }
+                    if (!match) throw "unregistered companion script " + path;
+                }
+                foreach (id, key in chosen)
+                {
+                    local item = addCompanion(id);
+                    item.m.Wounds = 12;
+                    loose.push({Item = item, Key = key, Type = id});
+                }
+                c.ok(extra.len() + loose.len() + careScope.Kinds.len() > 0, "nonempty care selection");
+                T.logPair("care_selection", {mounts=extra.len(),pets=loose.len(),reference=careScope.Kinds.len()});
+            }
 
             // Isolate the cost of upkeep from starvation and payroll.
             a.addMoney(6500);
             a.m.ArmorParts = 45.0;
-            S.changeReserve(40);
+            S.changeReserve(runAll ? 40 : 40 + 30 * extra.len());
             local initial = S.get("Reserve"), parts = a.m.ArmorParts;
             local initialOwed = S.get("MountCorpseQuarterOwed"), quarters = M.getUndeadDailyQuarterUnits();
             local rate = a.m.ArmorPartsPerArmor;
-            c.eq(quarters, 6, "one light and one tier-3 undead mount");
+            if (runAll) c.eq(quarters, 6, "one light and one tier-3 undead mount");
             local repair = C.repairAllUndead, hourly = P.hourlyPetAndArmorTick, daily = P.dailyLivingMaintenance;
             local undeadTicks = 0, livingTicks = 0, hours = 0, spent = 0, waived = 0;
             C.repairAllUndead = function( free = false, day = null )
@@ -142,8 +206,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                             ::Time.scheduleEvent(::TimeUnit.Real, 35, watch, null);
                             return;
                         }
-                        local live = horse.getRecord(), dead = bones.getRecord(), beast = pet.getRecord();
-                        local bound = C.getActiveRecord(C.readData(coffin)), days = day - first;
+                        local days = day - first;
                         c.eq(intro, "AB", "both intro pages reached");
                         c.eq(days, 15, "fifteen actual day changes");
                         local entered = first * 24 + startHour;
@@ -155,15 +218,43 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                             c.eq(hours, current - firstTick + 1, "one maintenance pass per charged hour");
                         c.eq(livingTicks, days, "living pass once daily");
                         c.eq(undeadTicks, days, "undead pass once daily");
-                        c.eq(live.Dur, live.DurMax, "living mount");
-                        c.eq(live.ArmorVal, M.Armors[live.Armor].Armor, "saddle armor");
-                        c.approx(parts - a.m.ArmorParts, (live.ArmorVal - 5) * rate, 0.01, "tools used only for non-bone armor");
-                        c.eq(dead.Dur, dead.DurMax, "undead mount");
-                        c.eq(dead.ArmorVal, M.Armors[dead.Armor].Armor, "bone armor");
-                        c.eq(beast.Dur, beast.DurMax, "saddled flying pet");
-                        c.eq(beast.PetWounds, 0, "pet wounds cleared");
-                        c.eq(bound.Dur, bound.DurMax, "mounted coffin");
-                        c.eq(spent + waived, 6, "armor and mount repaired in the same charge");
+                        if (horse != null)
+                        {
+                            local live = horse.getRecord();
+                            c.eq(live.Dur, live.DurMax, "living mount");
+                            c.eq(live.ArmorVal, M.Armors[live.Armor].Armor, "saddle armor");
+                            c.approx(parts - a.m.ArmorParts, (live.ArmorVal - 5) * rate, 0.01, "tools used only for non-bone armor");
+                        }
+                        if (bones != null)
+                        {
+                            local dead = bones.getRecord();
+                            c.eq(dead.Dur, dead.DurMax, "undead mount");
+                            c.eq(dead.ArmorVal, M.Armors[dead.Armor].Armor, "bone armor");
+                        }
+                        if (pet != null)
+                        {
+                            local beast = pet.getRecord();
+                            c.eq(beast.Dur, beast.DurMax, "saddled flying pet");
+                            c.eq(beast.PetWounds, 0, "pet wounds cleared");
+                        }
+                        if (coffin != null)
+                        {
+                            local bound = C.getActiveRecord(C.readData(coffin));
+                            c.eq(bound.Dur, bound.DurMax, "mounted coffin");
+                        }
+                        if (runAll) c.eq(spent + waived, 6, "armor and mount repaired in the same charge");
+                        foreach (item in extra)
+                        {
+                            local value = item.getRecord();
+                            c.eq(value.Dur, value.DurMax, "mount recovery " + value.Mount);
+                            T.logPair("care_mount", {kind=value.Mount,hp=value.Dur,maximum=value.DurMax});
+                        }
+                        foreach (row in loose)
+                        {
+                            c.eq(row.Item.getType(), row.Type, "pet identity " + row.Key);
+                            c.eq(row.Item.m.Wounds, 0, "pet recovery " + row.Key);
+                            T.logPair("care_pet", {kind=row.Key,wounds=row.Item.m.Wounds});
+                        }
                         local owed = initialOwed + days * quarters;
                         c.eq(S.get("MountCorpseQuarterOwed"), owed % 4, "fraction carried forward");
                         c.eq(S.get("Reserve"), initial - spent - owed / 4, "daily upkeep and repair match the reserve");

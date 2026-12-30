@@ -85,8 +85,10 @@ mod.queue([">mod_msu",">mod_reforged",">mod_pale_sovereign",">mod_conquest",">mo
                 c.eq(data.missing,0,"unavailable artwork "+page);
                 c.eq(data.clip,0,"clipped controls "+page+" "+data.types);
                 ++seen; ++index;
-                T.logPair("screen_capture",{page=page});
-                ::Time.scheduleEvent(::TimeUnit.Real,2250,show,null);
+                T.logPair("screen_capture",{page=page,stableMs="stableMs" in data?data.stableMs:0});
+                // The client acknowledges each completed screenshot before advancing.
+                if ("captured" in data && !data.captured) {finish();return;}
+                ::Time.scheduleEvent(::TimeUnit.Real,"captured" in data?35:2250,show,null);
             };
             show=function(_)
             {

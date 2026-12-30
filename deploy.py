@@ -4,6 +4,7 @@ A modular deployment is built from a commit, never from half-finished files on d
 live test groups in a separate game folder before anything in data\\ is replaced.
 """
 import argparse
+from contextlib import nullcontext
 from concurrent.futures import ThreadPoolExecutor
 import json
 from pathlib import Path
@@ -20,6 +21,8 @@ from deploy_checks import auto_groups, bundle_deltas, changed_units, check_chang
 
 sys.path.insert(0, str(ROOT / candidate.TESTS))
 import run_suite
+import quick_checks
+import care_scope
 
 SOUNDTRACK_ZIP = "亡灵主宰音乐包.zip"
 LEGACY_SOUNDTRACK_ZIPS = ("zz_local_soundtrack.zip",)
@@ -123,7 +126,10 @@ def test_candidate(desired, groups, origin, tests_dir, retest, delta=None, *, fu
     run_suite.use_game(game, tests_dir)
     if run_suite.package_hashes() != packages:
         raise ValueError("The candidate folder does not hold the packages that were built")
-    code, failed = run_suite.run_live_groups(to_run, packages=packages, origin=describe(origin))
+    if any(g in quick_checks.SHORT.values() for g in to_run):
+        code, failed = quick_checks.run(run_suite, to_run, packages, describe(origin))
+    else:
+        code, failed = run_suite.run_live_groups(to_run, packages=packages, origin=describe(origin))
     if code not in (0, 1):
         raise ValueError(f"Live test suite could not complete (code {code}); nothing was deployed")
     if code and not failed:
@@ -351,6 +357,11 @@ def main():
     parser.add_argument("--tests", metavar="IDS", default="auto",
                         help="auto (default) selects by changed ZIP members, standard includes flight and events, "
                              "release adds flight AI and content battles. Explicit groups, e.g. g3,g7, or none also work.")
+    parser.add_argument("--quick", action="store_true",
+                        help="Daily isolated check (implies --test-only): three worlds and three Plan A battles in one launch. "
+                             "Map generation changes retain all worlds.")
+    parser.add_argument("--full-tests", action="store_true",
+                        help="With --test-only and explicit g17 or g19, request the original 9 battles or 30 worlds.")
     parser.add_argument("--test-plan", action="store_true",
                         help="Show selected tests without launching the game or deploying the candidate")
     parser.add_argument("--retest", action="store_true", help="Also run groups these exact packages already passed")
@@ -360,6 +371,14 @@ def main():
                              "With --full, also check the CRCs of every archive.")
     args = parser.parse_args()
     profile = args.named_profile or args.profile
+    if args.quick:
+        if profile != "modular" or args.full or args.full_tests or args.group or args.verify_install:
+            parser.error("--quick is a candidate-only check. Use modular without --full, --full-tests, --group or --verify-install")
+        args.test_only = True
+        if args.tests == "auto":
+            args.tests = "g17,g19"
+    if args.full_tests and not args.test_only:
+        parser.error("--full-tests is only for --test-only. A deployment already uses complete groups.")
     if (args.full or args.commit) and not args.build:
         parser.error("--full and --commit require --build")
     if args.build and profile == "original":
@@ -384,6 +403,8 @@ def main():
             groups = run_suite.resolve_groups(args.tests)
         except ValueError as exc:
             parser.error(str(exc))
+    if args.quick and (not groups or not set(groups) <= {"g17", "g19"}):
+        parser.error("--quick supports only g17 and g19")
     if (args.test_only or args.test_plan) and not (groups or automatic):
         parser.error("--test-only needs test groups")
 
@@ -449,18 +470,34 @@ def run_deployment(args, profile, modular, groups, automatic):
             print("  [SKIP] g9: no changed unit scripts in the candidate")
         else:
             print(f"  g9: {len(run_suite.DEATH_UNITS)} changed units and their available champion variants")
-    if args.test_plan:
-        run_suite.use_game(candidate.GAME, tree / candidate.TESTS)
-        for gid in groups:
-            cached = not args.retest and run_suite.already_passed(gid, target)
-            print(f"  {gid}: {'already passed' if cached else 'run'}")
-        return
-    if groups and (changed or args.test_only or args.retest):
-        print(f"Testing {describe(origin)}: {', '.join(groups)}")
-        failed = test_candidate(desired, groups, origin, tree / candidate.TESTS, args.retest, delta, full=args.full)
-        if failed:
-            raise ValueError(f"Not deployed: {', '.join(failed)} failed. data\\ is unchanged.")
-        print("All test groups passed")
+    # Only an explicit daily request may use shorter checks. Automatic preflight
+    # keeps its exact release receipts so the following install can reuse them.
+    daily = (args.test_only and not automatic and not args.full and not args.full_tests
+             and groups and set(groups) <= {"g17", "g19"})
+    if daily:
+        if callable(delta):
+            delta = delta()
+        groups = quick_checks.choose(groups, delta)
+        print("Daily candidate only: " + ", ".join(groups) +
+              (" (map generation changed: 30 fresh worlds)" if "g19" in groups else ""))
+    scope = quick_checks.prepare(run_suite, tree / candidate.TESTS, groups) if daily else nullcontext()
+    care = care_scope.selection(data, desired, delta) if automatic and "g16" in groups else None
+    if care:
+        print("  g16: selected upkeep samples", care)
+    care_context = care_scope.bind(run_suite, tree / candidate.TESTS, care) if care else nullcontext()
+    with scope, care_context:
+        if args.test_plan:
+            run_suite.use_game(candidate.GAME, tree / candidate.TESTS)
+            for gid in groups:
+                cached = not args.retest and run_suite.already_passed(gid, target)
+                print(f"  {gid}: {'already passed' if cached else 'run'}")
+            return
+        if groups and (changed or args.test_only or args.retest):
+            print(f"Testing {describe(origin)}: {', '.join(groups)}")
+            failed = test_candidate(desired, groups, origin, tree / candidate.TESTS, args.retest, delta, full=args.full)
+            if failed:
+                raise ValueError(f"Not deployed: {', '.join(failed)} failed. data\\ is unchanged.")
+            print("All test groups passed")
     if not args.test_only:
         deploy(data, snapshot, desired, profile, origin, current,
                verify=(lambda: verify_install(args.full)) if args.verify_install else None)

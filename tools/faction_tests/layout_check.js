@@ -3,7 +3,49 @@
     function attach() {
         WorldEventScreen.prototype.fhCheckLayout = function (page) {
             var screen = this;
-            setTimeout(function () {
+            var synchronous = typeof window.cavFrameUrl === "string", started = Date.now();
+            var prev = "", streak = 0, readyError = "";
+            function rendered(fn) {
+                if (window.requestAnimationFrame) window.requestAnimationFrame(fn);
+                else setTimeout(fn, 32);
+            }
+            function settled() {
+                var root = $(".fh-world-mode").last(), el = root[0], ready = !!(el && el.offsetWidth && el.offsetHeight);
+                if (document.fonts && document.fonts.status === "loading") ready = false;
+                root.find("img").each(function () {
+                    if (!this.complete) ready = false;
+                });
+                var signature = ready ? [el.offsetWidth, el.offsetHeight, el.scrollHeight, root.text().length,
+                    root.find(".fh-details").text(), root.find(".fh-command").length].join("|") : "";
+                if (ready && signature === prev) ++streak;
+                else streak = 0;
+                prev = signature;
+                if (streak >= 2 && Date.now() - started >= 85) return inspectPage();
+                if (Date.now() - started >= 4500) {
+                    readyError = "Page layout or resources did not settle";
+                    return inspectPage();
+                }
+                setTimeout(settled, 30);
+            }
+            function report(result) { SQ.call(screen.mSQHandle,"fhLayoutReport",result); }
+            function capture(result) {
+                var completed = false, req = new XMLHttpRequest();
+                function finish(ok) {
+                    if (completed) return;
+                    completed = true;
+                    result.captured = ok;
+                    if (!ok && !result.error) result.error = "Frame capture failed: " + page;
+                    report(result);
+                }
+                try {
+                    req.open("GET", window.cavFrameUrl + encodeURIComponent(page), true);
+                    req.timeout = 8000;
+                    req.onload = function () { finish(req.status === 200 && req.responseText === page); };
+                    req.ontimeout = req.onabort = req.onerror = function () { finish(false); };
+                    req.send();
+                } catch (e) { finish(false); }
+            }
+            function inspectPage() {
                 var result = {page:page, error:"", clip:0, short:0, missing:0, nodes:0, rows:0, types:"", sample:""};
                 try {
                     var root = $(".fh-world-mode").last(), classes = root.attr("class"), types = {};
@@ -64,8 +106,14 @@
                     root.attr("class",classes);
                     result.types = Object.keys(types).map(function (k) {return k+"-"+types[k];}).join(",") || "clean";
                 } catch (e) { result.error=String(e); }
-                SQ.call(screen.mSQHandle,"fhLayoutReport",result);
-            },650);
+                if (!synchronous) return report(result);
+                if (readyError) result.error = readyError;
+                result.stableMs = Date.now() - started;
+                // Let the original layout paint after the three viewport checks.
+                rendered(function () { rendered(function () { capture(result); }); });
+            }
+            if (synchronous) settled();
+            else setTimeout(inspectPage, 650);
         };
     }
     if (window.WorldEventScreen) attach();

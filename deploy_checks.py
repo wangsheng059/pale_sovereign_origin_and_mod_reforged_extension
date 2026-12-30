@@ -1,5 +1,6 @@
 """Select live tests from the actual ZIP member differences, even across branches."""
 from collections import Counter
+import care_scope
 from functools import cache
 import hashlib
 import json
@@ -225,7 +226,7 @@ def impact(path: str) -> tuple[str, set[str]] | None:
     if p.startswith(("pale_sovereign/frontier_", "pale_sovereign/faction_", "pale_sovereign/north_expansion/",
                      "scripts/!mods_preload/mod_north_expansion", "pale_sovereign/mount_modules/mammoth",
                      "mod_hsc/frontier_", "scripts/events/events/hsc_front_")):
-        return "frontier", {"g12", "g15", "g16", "g19", "g20", "g21"}
+        return "frontier", {"g12", "g15", "g19", "g20", "g21"}
     if p.startswith(("gfx/fh_", "brushes/fh_", "gfx/skills/fh_", "gfx/ui/perks/fh_")) and p.endswith((".png", ".jpg", ".brush")):
         return "frontier art", {"g7"}
     if p.startswith("ui/mods/fh_"):
@@ -250,15 +251,15 @@ def impact(path: str) -> tuple[str, set[str]] | None:
         return "tactical art/audio", {"g7"}
     if p in {"pale_sovereign/company.nut", "pale_sovereign/hooks.nut", "pale_sovereign/castle_services.nut",
              "scripts/states/world/asset_manager.nut", "scripts/scenarios/world/pale_sovereign_scenario.nut"}:
-        return "campaign", {"g16"}
+        return "campaign", set()
     if p.startswith(("pale_sovereign/mount_modules/living_mount_care", "pale_sovereign/mount_modules/living_mount_food",
                      "pale_sovereign/mount_modules/undead_mount_corpse")):
-        return "upkeep", {"g1a", "g2", "g4", "g7", "g16"}
+        return "upkeep", {"g1a", "g2", "g4", "g7"}
     if p.startswith(("mod_ac_ph_compat/flight_pet", "scripts/companions/types/companions_pale_",
                      "scripts/companions/types/companions_bgp_pale_")):
-        return "flight pets", {"g3", "g4", "g9", "g11", "g12", "g14", "g15", "g16"}
+        return "flight pets", {"g3", "g4", "g9", "g11", "g12", "g14", "g15"}
     if p.startswith(("pale_sovereign/mounts_pets", "pale_sovereign/mounts_coffins")):
-        return "pets", {"g1a", "g2", "g3", "g4", "g6", "g7", "g11", "g12", "g15", "g16"}
+        return "pets", {"g1a", "g2", "g3", "g4", "g6", "g7", "g11", "g12", "g15"}
     if p == "pale_sovereign/difficulty_scaling.nut":
         return "scaling", {"g5", "g10", "g14"}
     return None
@@ -299,6 +300,9 @@ def auto_groups(data: Path, current: dict, desired: dict, bundles: set[str], rel
                     broad = True
                 counts[label] += 1
                 selected.update(groups)
+    if care_scope.selection(data, desired, delta):
+        selected.add("g16")
+        counts["new companions or care logic"] += 1
     if changed_units(delta, desired):
         selected.add("g9")
     else:

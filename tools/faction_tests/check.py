@@ -82,7 +82,9 @@ def capture_group(group, timeout):
                     errors.append(str(exc))
 
     watcher = threading.Thread(target=watch, daemon=True)
-    watcher.start()
+    synchronous = group == "g180" and field_reader is None
+    if not synchronous:
+        watcher.start()
     original_ui = suite.build_fast_ui_js
     if group == "g104":
         suite.build_fast_ui_js = lambda: Path(__file__).with_name("settings_check.js").read_text(encoding="utf8")
@@ -160,11 +162,15 @@ def capture_group(group, timeout):
 }());
 """
     try:
+        if synchronous:
+            from layout_capture import run_layout
+            return run_layout(suite, ui, timeout)
         verdict = suite.run_live_once(group, timeout, min(timeout, 115))
     finally:
         suite.build_fast_ui_js = original_ui
         stop.set()
-        watcher.join()
+        if not synchronous:
+            watcher.join()
     expected = [p["page"] for p in verdict.get("pairs", []) if p["scenario"] == "screen_capture"]
     verdict["capture_errors"] = errors
     verdict["captures"] = frames
@@ -214,6 +220,31 @@ def disk_group(group, boot_path, output, timeout):
     return verdict
 
 
+def run_story_batch(names, timeout):
+    """Use one game process with separate worlds. The last probe opens a live event."""
+    order = [name for name in ("g207", "g205", "g208", "g206") if name in names]
+    plans = []
+    for name in order:
+        path = Path(__file__).with_name(name + ".nut")
+        text = path.read_text(encoding="utf8")
+        if not all(token in text for token in ('Kind="world"', 'Seed="CAVTESTG15"', 'Affixes=false',
+                                               'Scenario="scenario.pale_sovereign"')):
+            raise ValueError(f"{name} no longer uses the shared story probe defaults. Use --isolated.")
+        suite.GROUPS[name] = {"file": str(path), "title": "Faction " + name}
+        plans.append(dict(kind="world", groups=[name], seed="CAVTESTG15"))
+    report = suite.run_suite_once(plans, timeout * len(plans), min(115, timeout))
+    verdicts = report["groups"]
+    if set(verdicts) != set(order) or report["rc"] > 1:
+        raise ValueError(f"Incomplete protected story batch: {report.get('watch_fail', '')}")
+    unassigned_failure = report["rc"] and not any(v["rc"] for v in verdicts.values())
+    for item in verdicts.values():
+        item.update(batch=order, batch_seconds=report["seconds"], log=report.get("log"))
+        if report["global_errors"] or unassigned_failure:
+            item["rc"] = 1
+            item["failures"].append("Unverified story batch")
+    return verdicts
+
+
 def run():
     parser = argparse.ArgumentParser()
     parser.add_argument("groups", nargs="+")
@@ -221,6 +252,8 @@ def run():
     parser.add_argument("--installed-baseline", action="store_true")
     parser.add_argument("--share", choices=("main","music"), help="Mirror the distributed package with or without the optional soundtrack")
     parser.add_argument("--timeout", type=int, default=210)
+    parser.add_argument("--isolated", action="store_true",
+                        help="Launch each story probe separately, even for compatible g205-g208 cases")
     args = parser.parse_args()
     if deploy.game_running():
         sys.exit("Game already running")
@@ -255,6 +288,13 @@ def run():
         output = ROOT / "dist" / "faction_runs"
         output.mkdir(exist_ok=True)
         errors = []
+        together = not args.isolated and len(args.groups) > 1 and len(set(args.groups)) == len(args.groups)
+        batch = {}
+        if together and set(args.groups) <= {"g205", "g206", "g207", "g208"}:
+            print("Story checks in one launch, one fresh campaign per group", flush=True)
+            batch = run_story_batch(args.groups, args.timeout)
+            if before != suite.package_hashes():
+                raise ValueError("Story batch changed the candidate files")
         for group in args.groups:
             name = group
             path = Path(__file__).with_name(name + ".nut")
@@ -394,7 +434,9 @@ def run():
             else:
                 raise ValueError("Unknown test group " + name)
             print("Candidate", suite.digest(before), flush=True)
-            if name in {"g79", "g79h", "g79n", "g79b", "g79o"}:
+            if name in batch:
+                verdict = batch[name]
+            elif name in {"g79", "g79h", "g79n", "g79b", "g79o"}:
                 verdict = disk_group(name, path, output, args.timeout)
             elif name in FIELD_J_GROUPS or name in {"g77", "g87", "g99", "g104","g109","g156","g161","g162","g164","g166","g167","g169","g170","g171","g179","g180","g181","g182","g183"}:
                 verdict = capture_group(name, args.timeout)
