@@ -120,7 +120,7 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                     local tile=v.getTile(), uid=v.getID(), st=M.getState(v), ride=st!=null && st.Riding;
                     local beforeGear=v.getMainhandItem()!=null?v.getMainhandItem().getID():"none";
                     local mid=ride?st.Record.Mount:"none";
-                    if (together && ride)
+                    if (ride && (together || i%2==1))
                     {
                         st.Destroyed=true; st.Record.Dur=0; st.PendingDismount="destroyed";
                     }
@@ -139,11 +139,7 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                     if (role=="sapper") { c.ok(!can && plan==null && raised==null,"no human or unregistered creature"); return; }
                     c.ok(raised!=null,"raised "+role);
                     if(raised==null) return;
-                    if (together && ride)
-                    {
-                        c.ok(rs!=null && rs.Temporary && rs.Riding,"paired revival");
-                        if(rs!=null) c.eq(rs.Record.Traits,st.Record.Traits,"joint death copies traits");
-                    }
+                    c.ok(prev!=null && prev.Valid && !prev.Mounted && rs==null,"only the rider returns "+id);
                     c.eq(hc.Pending.len(),before,"cancel same body "+id);
                     c.ok(!Q.eligible(owner,raised,"tame"),"friendly not tameable");
                     rows.push({Bro=owner,Minion=raised,Tile=tile,Key=id,Type=kind,Script=name,Orig=uid});

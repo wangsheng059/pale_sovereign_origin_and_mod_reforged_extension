@@ -44,7 +44,6 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         AddedFamilies = [],
         AddedMounts = [],
         AddedArmors = [],
-        AddedRaiseKeys = [],
         CampHoverTurns = { Light = -1, Medium = -1, Heavy = -1 },
         CampHoverCost = { Light = -1, Medium = -1, Heavy = -1 }
     };
@@ -190,19 +189,6 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             }
         }
 
-        // Wire test living->undead mapping for our 5 non-consecrated living test mounts so completeness loop covers 100% of M.Mounts!
-        if ("Raise" in M && M.Raise != null)
-        {
-            foreach (liveID in ["test_fly_light", "test_fly_medium", "test_fly_heavy", "test_fly_raptor", "test_fly_vulture"])
-            {
-                if (!(liveID in M.Raise.LivingToUndead))
-                {
-                    M.Raise.LivingToUndead[liveID] <- "test_fly_undead";
-                    G11.AddedRaiseKeys.push(liveID);
-                }
-            }
-        }
-
         local armorDefs = [
             ["test_wing_barding_light", {
                 Name = "测试轻型翼甲", Families = allFlyFams, Class = "light", Armor = 45, MinTier = 1,
@@ -245,14 +231,6 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             }
         }
         catch (e0) {}
-
-        if ("Raise" in M && M.Raise != null)
-        {
-            foreach (rk in G11.AddedRaiseKeys)
-                if (rk in M.Raise.LivingToUndead)
-                    delete M.Raise.LivingToUndead[rk];
-        }
-        G11.AddedRaiseKeys.clear();
 
         foreach (aid in G11.AddedArmors)
             if (aid in M.Armors)
@@ -2061,64 +2039,23 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
     }
 
     // -------------------------------------------------------------------------
-    // #110: Raise Dead LivingToUndead Completeness Guard, min(origDurMax, undeadDurMax)*45% Cap & Crusader/Holy +25%
+    // #110: A human aerial rider returns on foot. Holy damage stays separate.
     // -------------------------------------------------------------------------
     local function test_110_raise_dead_completeness_and_holy_undead_flyers( _arena, _next )
     {
         T.caseRun(110, "test_110_raise_dead_completeness_and_holy_undead_flyers", function(c)
         {
-            local R = M.Raise;
-            c.ok(R != null && "LivingToUndead" in R, "M.Raise.LivingToUndead exists");
-
-            // 1. Canonical 13 living flying mount IDs (§2.9.5 ③) + programmatic loop over EVERY non-consecrated living flying mount in M.Mounts!
-            local canonical13 = [
-                "cave_bat", "sky_hunter_bat", "desert_eagle", "tamed_eagle", "frost_eagle_mount", "golden_eagle",
-                "carrion_vulture", "pegasus", "royal_pegasus", "wyvern_young", "wyvern_tamed", "tamed_gryphon", "royal_gryphon"
-            ];
-            foreach (cid in canonical13)
-                c.eq(cid in R.LivingToUndead, true, "canonical living flying mount '" + cid + "' mapped in M.Raise.LivingToUndead");
-
-            local checkedLivingFlyers = 0;
-            foreach (mid, def in M.Mounts)
-            {
-                if (!F.isFlyingMount(mid) || def.Undead)
-                    continue;
-                if (def.Consecrated)
-                {
-                    c.eq(mid in R.LivingToUndead, false, "consecrated flying mount '" + mid + "' strictly excluded from LivingToUndead");
-                }
-                else
-                {
-                    ++checkedLivingFlyers;
-                    c.eq(mid in R.LivingToUndead, true, "non-consecrated living flying mount '" + mid + "' has LivingToUndead entry");
-                }
-            }
-            c.ok(checkedLivingFlyers >= 5, "completeness loop audited all registered non-consecrated living flying mounts");
-
-            // 2. Live paired Raise Dead: test_fly_heavy (DurMax 130) -> test_fly_undead (DurMax 90):
-            //    cappedMax = min(130, 90) = 90 -> Dur = floor(90 * 0.45) = 40, forced grounded, 0 stance CD!
             local ox = _arena.X + 2, oy = _arena.Y + 2;
             local necro = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Player, ox, oy, false);
-            local raised = T.spawnUnit("scripts/entity/tactical/enemies/zombie", ::Const.Faction.Player, ox + 1, oy, false);
-            local pair = {
-                OrigMountID = "test_fly_heavy",
-                RaisedMountID = "test_fly_undead",
-                MountUID = "g11-orig-1",
-                MountVariant = 0,
-                SpectralVariant = 0,
-                Armor = "",
-                ArmorVal = 0,
-                ArmorVariant = 0,
-                Seq = 1
-            };
-            local entry = { RiderID = raised.getID(), OrigMountID = "test_fly_heavy", RaisedMountID = "test_fly_undead", Armor = "", ArmorVal = 0 };
-            c.eq(R.attachRaisedTempMount(raised, pair, entry), true, "attachRaisedTempMount succeeds for flying pair");
-            local rState = M.getState(raised);
-            c.ok(rState != null && rState.Riding && rState.Mount.ID == "test_fly_undead", "raised zombie rides undead flying mount");
-            c.eq(rState.Record.DurMax, 90, "raised flying mount DurMax capped at min(130, 90) == 90");
-            c.eq(rState.Record.Dur, 40, "raised flying mount Dur == floor(90 * 0.45) == 40");
-            c.eq(F.isAirborne(raised), false, "raised undead flying rider starts grounded");
-            c.eq(F.getStanceCooldownLeft(raised), 0, "raised undead flying rider has 0 stance cooldown");
+            local foe = spawnMountedFlyer("test_fly_heavy", null, ::Const.Faction.Enemy, ox + 1, oy, false, 5);
+            local tile = foe.getTile(), rec = M.getState(foe).Record;
+            foe.setHitpoints(10);
+            foe.onDamageReceived(necro, null, T.makePhysicalHit(1200, 0, 1.0, ::Const.BodyPart.Body));
+            c.ok(!foe.isAlive() && rec.Dur == 0, "rider and flying mount died together");
+            local shown = M.Raise.previewRaise(necro, tile);
+            c.ok(shown.Valid && !shown.Mounted, "no flying mount on raise preview");
+            local raised = ::BGP.Necro.raise(necro, tile);
+            c.ok(raised != null && M.getState(raised) == null && !F.isFlyer(raised), "human rider rises on foot");
 
             // Holy damage is a separate channel in either stance. A racial alone must not multiply a sword hit.
             local livingOnUndeadFlyer = spawnMountedFlyer("test_fly_undead", null, ::Const.Faction.Enemy, ox + 2, oy, true, 90);
@@ -2138,7 +2075,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
 
             T.despawnUnit(crusader);
             T.despawnUnit(livingOnUndeadFlyer);
-            T.despawnUnit(raised);
+            if (raised != null) T.despawnUnit(raised);
             T.despawnUnit(necro);
         });
         _next();
@@ -2592,6 +2529,26 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             c.eq(M.bodyMass(owner),20,"necromancer body mass");
             local old = inv.getItemAtSlot(::Const.ItemSlot.Accessory);
             if (old != null) inv.unequip(old);
+            // A guard's resurrection shares companion scaling with a normal release.
+            // It must leave the player's own saddle intact even without a cached battle state.
+            local mountedItem = ::new("scripts/items/accessory/wardog_item");
+            mountedItem.setType(::BGP.NecroPet.Types["scripts/entity/tactical/bgp_undead/bgp_undead_skeleton_medium"]);
+            local data = M.Coffins.readData(mountedItem);
+            data.SelfRec = M.pack(M.newRecord("undead_gryphon", { SkipTraits = true }));
+            data.Mode = "self";
+            data.Rides = true;
+            M.Coffins.writeData(mountedItem, data);
+            inv.equip(mountedItem);
+            mountedItem.m.BGP_GuardDown = true;
+            local guardTile = owner.getTile().getNextTile(3);
+            T.ensureVisible(owner, guardTile);
+            local walker = champ.reviveFromData(owner, null, guardTile, { IsPet = true, Item = mountedItem }, false);
+            c.ok(walker != null && !M.isMounted(walker) && !F.isFlyer(walker), "guard returns without a flying mount");
+            local after = M.Coffins.readData(mountedItem);
+            c.ok(after.Rides && after.SelfRec == data.SelfRec, "guard retains assigned mount for normal deployment");
+            if (walker != null) T.despawnUnit(walker);
+            mountedItem.setEntity(null);
+            inv.unequip(mountedItem);
             local it = ::new("scripts/items/accessory/wardog_item");
             it.setType(::Const.Companions.TypeList.BGP_wild_eagle);
             inv.equip(it);

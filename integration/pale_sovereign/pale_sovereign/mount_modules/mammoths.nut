@@ -21,11 +21,6 @@ foreach (row in [
 }
 M.Content.BoneBindMap.tundra_mammoth <- "undead_mammoth";
 M.Content.BoneBindMap.war_mammoth <- "dread_war_mammoth";
-if ("Raise" in M && M.Raise != null)
-{
-    M.Raise.LivingToUndead.tundra_mammoth <- "undead_mammoth";
-    M.Raise.LivingToUndead.war_mammoth <- "dread_war_mammoth";
-}
 foreach (r in [
     ["mammoth_hide_war_harness","冻原兽皮战鞍","mammoth",95,8,"medium",false,2350,"在雪原上发起冲锋时，坐骑疲劳消耗降低 20%。"],
     ["mammoth_iron_spiked_barding","铁棘战象铠","mammoth",165,14,"heavy",false,3750,"冲撞伤害 +15%，命中额外削减 20 点身甲。"],

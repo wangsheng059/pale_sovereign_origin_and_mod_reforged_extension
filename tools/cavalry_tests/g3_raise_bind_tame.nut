@@ -1,4 +1,4 @@
-// Cavalry Test Group G3: Single-Entry Raise, Dual-Death Rollback, Temp Mount Guard, Soul Bind, Tame & Command.
+// Cavalry Test Group G3: Rider-Only Raise, Corpse Rollback, Mount Settlement, Soul Bind, Tame & Command.
 // Includes campaign integration, companion art and mixed elemental damage cases.
 // Aligned directly to ::PaleSovereign.Mounts.Raise in mounts_raise.nut.
 
@@ -90,8 +90,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         _next();
     };
 
-    // #35: Single-entry Raise Dead (0 new buttons), same-hit same-tile double-death paired raise (45% temp Dur + mirror armor),
-    //      living->undead mapping, sequential/unrelated corpse exclusion, and atomic rollback on failure.
+    // #35: Rider-only resurrection, original settlement and interrupted casts.
     local function test_35_single_entry_raise_and_rollback( _arena, _next )
     {
         T.caseRun(35, "test_35_single_entry_raise_and_rollback", function(c)
@@ -101,13 +100,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 return;
             local R = M.Raise;
 
-            // 1. Living -> Undead raise mapping verification (Draft 35 Section 5.2 / 9.1).
-            c.eq(R.mapRaisedMountID("warhorse"), "bone_warhorse", "warhorse raises as bone_warhorse");
-            c.eq(R.mapRaisedMountID("bone_warhorse"), "bone_warhorse", "bone_warhorse stays bone_warhorse");
-            c.eq(R.mapRaisedMountID("knight_warhorse"), "hellfire_destrier", "knight_warhorse maps to hellfire_destrier");
-            c.eq(R.mapRaisedMountID("dire_mount_wolf"), "rotten_wolf", "dire_mount_wolf maps to rotten_wolf");
-
-            // 2. Single-entry: verify no separate mount-raise active skill exists on Mentor.
+            // No separate mount-raise button.
             local necro = null;
             local spawnedNecro = false;
             foreach (u in ::Tactical.Entities.getInstancesOfFaction(::Const.Faction.Player))
@@ -137,16 +130,17 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                     raiseBtns += 1;
             c.eq(raiseBtns, 1, "strictly 1 single-entry Raise Dead button (0 extra mount-raise buttons)");
 
-            // 3. Same-hit same-tile double-death vs sequential death (dismount first, then rider dies).
+            // Losing the mount before the rider still allows a normal foot resurrection.
             local foeSeq = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Enemy, _arena.X + 4, _arena.Y + 3);
             T.equipLoadout(foeSeq, "scripts/items/weapons/arming_sword", null, "scripts/items/armor/linen_tunic", null);
             local recSeq = M.newRecord("bone_warhorse", { SkipTraits = true, Dur = 10 });
             M.attach(foeSeq, recSeq);
-            // Kill mount first (dismount), then kill rider -> NOT same-hit double-death!
             M.dismount(foeSeq, "destroyed");
-            local seqDouble = R.isSameHitDoubleDeath(foeSeq, M.getState(foeSeq), false, ::Const.FatalityType.None);
-            c.ok(seqDouble != null && seqDouble.OK == false, "mount dying before rider is NOT same-hit double-death");
-            T.despawnUnit(foeSeq);
+            local seqTile = foeSeq.getTile();
+            foeSeq.kill(necro, null, ::Const.FatalityType.None, true);
+            local foot = ::BGP.Necro.raise(necro, seqTile);
+            c.ok(foot != null && M.getState(foot) == null, "dismounted rider returns on foot");
+            if (foot != null) T.despawnUnit(foot);
 
             // Same-hit double-death: rider mounted, both HP<=0 and Dur<=0 on same hit.
             local foeDual = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Enemy, _arena.X + 5, _arena.Y + 3);
@@ -163,14 +157,11 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             c.ok(preview != null && preview.Valid, "same-tile double death yields a valid preview");
             if (preview != null && preview.Valid)
             {
-                c.eq(preview.Mounted, true, "same-hit same-tile double-death previews as mounted raise");
-                c.eq(preview.MountID, "bone_warhorse", "living warhorse dual-death raises as bone_warhorse");
-                c.eq(preview.MountDur, M.floor(M.Mounts.bone_warhorse.Durability * 0.45).tointeger(), "raised mount Dur = floor(45% * DurMax)");
-                c.eq(preview.ArmorID, "mail_barding", "mirror residual armor carried onto raised mount");
-                c.ok(preview.WarningText.len() > 0, "preview includes mounted raise warning text");
-
-                // Fail inside the real resurrection path after spawning the rider. The next
-                // attempt must use the original corpse, not a recreated record or item.
+                c.ok(!preview.Mounted && !("MountID" in preview), "only the rider is previewed");
+                c.ok(recDual.Dur == 0, "the original horse was destroyed");
+                local ledgerSize = M.Battle.Ledger.len();
+                local oldArmor = recDual.ArmorVal;
+                // Simulate failure after consuming the corpse but before spawning its replacement.
                 local corpse = ::BGP.Necro.getCorpse(dualTile);
                 local originalGear = [], originalLoot = clone dualTile.Items;
                 if (corpse != null && ("Items" in corpse) && corpse.Items != null)
@@ -180,17 +171,15 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                                 originalGear.push({ Slot = slot, Index = index, Item = item, Condition = item.getCondition() });
                 local beforeCount = ::Tactical.Entities.getAllInstancesAsArray().len();
                 local previousStage = R.DebugFailStage, interrupted = null, err = null;
-                R.DebugFailStage = "attach";
+                R.DebugFailStage = "spawn";
                 try { interrupted = ::BGP.Necro.raise(necro, dualTile); }
                 catch (error) { err = error; }
                 R.DebugFailStage = previousStage;
                 if (err != null) throw err;
-                local restoredPair = R.getEligiblePair(necro, dualTile);
                 local checkPreview = R.previewRaise(necro, dualTile);
-                c.ok(interrupted == null && dualTile.IsEmpty && dualTile.IsCorpseSpawned, "failed attach restores unoccupied corpse tile");
-                c.eq(::Tactical.Entities.getAllInstancesAsArray().len(), beforeCount, "failed attach leaves no extra unit");
-                c.ok(restoredPair != null && restoredPair.MountUID == preview.MountUID && !R.isMountConsumed(preview.MountUID)
-                    && checkPreview != null && checkPreview.Valid && checkPreview.Signature == preview.Signature, "retry has the same corpse and mount");
+                c.ok(interrupted == null && dualTile.IsEmpty && dualTile.IsCorpseSpawned, "interrupted raise restores corpse tile");
+                c.eq(::Tactical.Entities.getAllInstancesAsArray().len(), beforeCount, "failed raise leaves no extra unit");
+                c.ok(checkPreview.Valid && !checkPreview.Mounted && checkPreview.Signature == preview.Signature, "retry previews the same foot unit");
                 local back = ::BGP.Necro.getCorpse(dualTile);
                 c.ok(back == corpse && originalGear.len() + originalLoot.len() > 0, "recover original corpse with a real loadout");
                 c.eq(dualTile.Items.len(), originalLoot.len(), "the same number of items remain on the ground");
@@ -205,49 +194,42 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                         && piece.getCondition() == orig.Condition, "corpse retains exact item instance, slot and condition");
                 }
                 local realRaise = dualTile.IsEmpty ? ::BGP.Necro.raise(necro, dualTile) : null;
-                c.ok(realRaise != null && M.isMounted(realRaise), "post-rollback corpse actually raises mounted");
+                c.ok(realRaise != null && M.getState(realRaise) == null, "retry raises the rider on foot");
                 if (realRaise != null)
                 {
-                    local state = M.getState(realRaise);
-                    c.ok(state != null && state.Temporary && state.Record.Dur == preview.MountDur
-                        && state.Record.Armor == preview.ArmorID && state.Record.ArmorVal == preview.ArmorVal,
-                        "resurrected horse and armor match the original preview");
-                    c.ok(R.isMountConsumed(preview.MountUID) && R.getEligiblePair(necro, dualTile) == null, "successful retry consumes the original mount once");
+                    c.eq(M.Battle.Ledger.len(), ledgerSize, "no new mount in battle ledger");
+                    c.ok(recDual.Dur == 0 && recDual.ArmorVal == oldArmor, "original mount and barding unchanged");
+                    c.ok(!R.isMountCaptured(recDual.UID), "raising the rider does not capture the horse");
+                    local outcome = { Result = "wreck", DropArmor = true };
+                    M.emit("settle.before", { Entry = M.Battle.Ledger[recDual.UID],
+                        Victory = true, Owner = null, Outcome = outcome });
+                    c.ok(outcome.Result == "wreck" && outcome.DropArmor, "resurrection does not suppress normal settlement");
                     foreach (orig in originalGear)
                         if (orig.Slot == ::Const.ItemSlot.Body || orig.Slot == ::Const.ItemSlot.Head)
                             c.ok(::MSU.isEqual(realRaise.getItems().getItemAtSlot(orig.Slot), orig.Item),
                                 "retry equips the original armor");
-                    M.detach(realRaise);
                     T.despawnUnit(realRaise);
                 }
             }
 
-            // 4. Temp raised mount attachment enforces Temporary=true, 45% Dur, round-1 charge lock, and ZERO post-battle loot/stash!
-            local risen = T.spawnUnit("scripts/entity/tactical/enemies/zombie", ::Const.Faction.Player, _arena.X + 6, _arena.Y + 3);
-            local fakePair = {
-                Seq = 9999,
-                RaisedMountID = "bone_warhorse",
-                MountUID = "m_temp_probe_1",
-                MountVariant = 0,
-                Armor = "mail_barding",
-                ArmorVal = 40,
-                ArmorVariant = 0
-            };
-            local attached = R.attachRaisedTempMount(risen, fakePair, "raise");
-            c.eq(attached, true, "attachRaisedTempMount returned true");
-            local tempState = M.getState(risen);
-            c.ok(tempState != null, "M.getState returns attached temporary mount state");
-            if (tempState != null)
+            // Heavy and undead mounts must not be restored by their rider's resurrection.
+            foreach (mid in ["tundra_mammoth", "war_mammoth", "bone_warhorse"])
             {
-                c.eq(tempState.Temporary, true, "raised mount strictly marked Temporary=true");
-                c.eq(R.isTempRecord(tempState.Record), true, "isTempRecord returns true");
-                c.eq(tempState.Record.Dur, M.floor(M.Mounts.bone_warhorse.Durability * 0.45).tointeger(), "temp mount Dur = 45%");
-                c.eq(tempState.RaisedNoChargeRound, ::Time.getRound(), "temp mount records RaisedNoChargeRound on spawn round");
-                c.eq(tempState.Turn.Charged, true, "temp mount marks Turn.Charged=true on spawn round");
-                c.ok(M.getChargeBlock(risen) != null, "getChargeBlock enforces round-1 no-charge");
+                local tile = ::Tactical.getTileSquare(_arena.X + 6, _arena.Y + 3);
+                T.clearTile(tile);
+                local enemy = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Enemy, _arena.X + 6, _arena.Y + 3);
+                T.equipLoadout(enemy, "scripts/items/weapons/arming_sword", null, "scripts/items/armor/linen_tunic", null);
+                local rec = M.newRecord(mid, { SkipTraits = true, Dur = 5 });
+                M.attach(enemy, rec);
+                c.ok(M.isMounted(enemy), mid + " starts mounted");
+                enemy.setHitpoints(10);
+                enemy.onDamageReceived(necro, null, T.makePhysicalHit(1200, 0, 1.0, ::Const.BodyPart.Body));
+                c.ok(!enemy.isAlive() && rec.Dur == 0, mid + " both killed by one hit");
+                local rider = ::BGP.Necro.raise(necro, tile);
+                c.ok(rider != null && M.getState(rider) == null, mid + " rider rises on foot");
+                if (rider != null) T.despawnUnit(rider);
+                T.clearTile(tile);
             }
-
-            T.despawnUnit(risen);
             if (spawnedNecro)
                 T.despawnUnit(necro);
         });
@@ -268,24 +250,23 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             local otherCaster = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Player, _arena.X + 2, _arena.Y + 4);
             local unit = T.spawnUnit("scripts/entity/tactical/enemies/zombie_knight", ::Const.Faction.Player, _arena.X + 3, _arena.Y + 3);
 
-            // 1. Player-raised minion wearing temp mount: isNativeCapturableMount MUST be false; fillFromEntity yields walking coffin ONLY!
-            local tmpPair = { Seq = 1001, RaisedMountID = "bone_warhorse", MountUID = "m_own_raise", MountVariant = 0, Armor = "bone_barding", ArmorVal = 40, ArmorVariant = 0 };
-            c.eq(R.attachRaisedTempMount(unit, tmpPair, "raise"), true, "attachRaisedTempMount succeeded for raise entry");
-            R.tagRaisedEntity(unit, caster, "scripts/entity/tactical/enemies/zombie_knight", "raise", tmpPair);
+            // A commanded minion has no original mount to write into its coffin.
+            R.tagRaisedEntity(unit, caster, "scripts/entity/tactical/enemies/zombie_knight", "raise");
             c.eq(R.isPlayerRaisedMinion(unit), true, "tagged unit recognized as player-raised minion");
-            c.eq(R.isNativeCapturableMount(unit), false, "player-raised minion with temp mount is NOT native-capturable");
+            c.ok(!M.isMounted(unit) && !R.isNativeCapturableMount(unit), "raised minion has no capturable mount");
             if (::BGP.HasAC && "NecroPet" in ::BGP)
             {
                 local cof = ::new("scripts/items/accessory/wardog_item");
                 ::BGP.NecroPet.fillFromEntity(cof, unit);
                 c.eq(R.getCoffinMount(cof), null, "commanding own raised rider yields walking coffin ONLY (temp mount never persisted)");
-                // Save attempt with temp record directly rejected.
-                c.eq(R.saveCoffinMount(cof, M.getState(unit).Record), false, "saveCoffinMount strictly rejects temp mount record");
+                local temp = M.newRecord("bone_warhorse", { SkipTraits = true });
+                temp.Source = "raised_temp";
+                c.eq(R.saveCoffinMount(cof, temp), false, "legacy temporary mount still cannot enter a coffin");
             }
 
             // 2. Soul-bind pending unit: CANNOT be tamed, commanded, or re-bound!
             local sbUnit = T.spawnUnit("scripts/entity/tactical/enemies/zombie_knight", ::Const.Faction.Player, _arena.X + 4, _arena.Y + 3);
-            R.tagRaisedEntity(sbUnit, caster, "scripts/entity/tactical/enemies/zombie_knight", "soul_bind", null);
+            R.tagRaisedEntity(sbUnit, caster, "scripts/entity/tactical/enemies/zombie_knight", "soul_bind");
             c.eq(R.isPendingSoulboundActor(sbUnit), true, "soul-bound pending actor recognized");
             c.eq(R.isNativeCapturableMount(sbUnit), false, "soul-bound pending actor cannot be captured as native mount");
             if (::BGP.HasAC)

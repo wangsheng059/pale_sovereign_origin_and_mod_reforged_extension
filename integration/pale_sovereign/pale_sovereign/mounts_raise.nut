@@ -1,32 +1,12 @@
 // Pale Sovereign Cavalry System (§9.1–9.2):
 // Single-entry necromancer raising, Scourge soul-binding, taming, commanding,
-// same-hit same-tile double-death tracking, atomic rollback, and anti-duplication settlement guards.
+// rider-only resurrection, corpse rollback, and anti-duplication settlement guards.
 // Loaded in Late queue after mounts_charge, mounts_hooks, and mounts_settlement.
 // General raising, taming, commanding, and settlement guards are open to ALL campaigns
 // (never gated by ::PaleSovereign.isActive()); Pale Sovereign origin-only features check S.isActive() / S.Battle.
 local S = ::PaleSovereign, M = S.Mounts, mod = S.Mod;
 
 local R = {
-    // §5.2 Living -> same-tier Undead mount conversion table (14 non-consecrated living mounts).
-    // Consecrated mounts (sanctum_warhorse, unicorn) are excluded from §9.1 temporary raising.
-    LivingToUndead = {
-        nag = "bone_nag",
-        camel = "bone_camel",
-        dire_mount_wolf = "rotten_wolf",
-        tamed_hyena = "rotten_hyena",
-        spider = "rotten_spider",
-        warhorse = "bone_warhorse",
-        war_camel = "bone_war_camel",
-        tamed_direwolf = "undead_direwolf",
-        frenzied_hyena = "frenzied_rotten_hyena",
-        venomfang_spider = "undead_spider",
-        serpent_mount = "necroserpent",
-        war_boar = "rotten_boar",
-        knight_warhorse = "hellfire_destrier",
-        frenzied_direwolf = "frenzied_hellwolf",
-        ironmane_boar = "ironmane_rotten_boar"
-    },
-
     // Explicit mounted-subclass -> walking-prototype script registry (extensible by mounts_enemies.nut).
     PrototypeMap = {},
 
@@ -39,13 +19,9 @@ local R = {
     // Accessory serialization tag for captured native mounts (cleanly outside BGP_Gear for all origins).
     CoffinMountTag = "\npale_cmount=",
 
-    // §9.1 required hover warning text and numeric rules.
-    MountedPreviewText = "连同原骑复活，本场有效，消耗该坐骑遗骸与鞍甲掉落资格",
-    MountRaisePct = 0.45,
     CoffinDurScale = 0.60,
     CoffinRecoveryPct = 50,
-
-    // Controlled test hook for deterministic atomic rollback verification (null / "spawn" / "attach").
+    // Controlled test hook for corpse rollback before spawning the rider.
     DebugFailStage = null
 };
 M.Raise <- R;
@@ -54,18 +30,12 @@ M.Raise <- R;
 R.newBattleState <- function()
 {
     return {
-        NextSeq = 1,
-        PendingDeaths = {},      // actorID -> pending same-hit double-death pair during kill()
-        PairsBySeq = {},         // seq -> confirmed same-hit same-tile double-death pair
-        PairsByUID = {},         // origMountUID -> confirmed pair
-        ConsumedMounts = {},     // origMountUID -> { Seq, RaisedID, Entry, Round }
         CapturedMounts = {},     // origMountUID -> { Reason, ActorID, Mounted }
         CapturedEntities = {},   // actorID -> true (deduplicates repeat capture clicks)
         EntityMeta = {},         // actorID -> provenance table (§9.2)
         SoulboundEntityIDs = {}, // actorID -> true (blocks re-tame/re-bind/re-death elite farming)
         ConsumedSouls = {},      // actorID -> true (blocks claiming same soul twice after auto-resurrect)
-        LastPreview = null,      // { UserID, SkillID, TileID, Signature, CorpseRef, Mounted, MountUID }
-        DeathLog = {},           // actorID -> diagnostic record
+        LastPreview = null,      // { UserID, SkillID, TileID, Signature, CorpseRef }
         CoffinBattle = {}        // mountUID -> { ChargeRound, WheelUntil, Destroyed } (fallback if M.Coffins absent)
     };
 };
@@ -442,337 +412,17 @@ R.resolveBaseScript <- function( _script, _actor = null )
     return raw;
 };
 
-// ───────────────────────── Mount Conversion & Same-Hit Double-Death ─────────────────────────
-R.mapRaisedMountID <- function( _origMountID )
-{
-    if (typeof _origMountID != "string" || _origMountID == "" || _origMountID == "unicorn")
-        return null;
-    if (!(_origMountID in M.Mounts))
-        return null;
-    local def = M.Mounts[_origMountID];
-    if (def.Consecrated)
-        return null;
-    local targetID = def.Undead ? _origMountID : (_origMountID in this.LivingToUndead ? this.LivingToUndead[_origMountID] : null);
-    if (targetID == null || !(targetID in M.Mounts))
-        return null;
-    return targetID;
-};
-
-R.isSameHitDoubleDeath <- function( _actor, _state, _mounted, _fatality )
-{
-    _actor = this.unwrap(_actor);
-    local out = { OK = false, Reason = "", RaisedMountID = null, Armor = "", ArmorVal = 0, ArmorVariant = 0, Weight = 0 };
-    if (_actor == null || _state == null || _state.Record == null)
-    {
-        out.Reason = "no_state";
-        return out;
-    }
-    if (this.hasFlag(_actor,"PaleNoResurrection") || this.hasFlag(_actor,"PaleCrusaderBoss"))
-    {
-        out.Reason = "sealed";
-        return out;
-    }
-    if (_fatality == ::Const.FatalityType.Unconscious)
-    {
-        out.Reason = "unconscious";
-        return out;
-    }
-    if (!_mounted || !_state.Riding || _state.Dismounted)
-    {
-        out.Reason = "not_mounted_at_death";
-        return out;
-    }
-    if (!_state.Destroyed || _state.Record.Dur > 0)
-    {
-        out.Reason = "mount_survived";
-        return out;
-    }
-    // PendingDismount == "destroyed" is set inside M.applySplit during the current onDamageReceived
-    // and cleared by M.dismount after any earlier non-fatal hit.
-    if (_state.PendingDismount != "destroyed")
-    {
-        out.Reason = "not_same_hit";
-        return out;
-    }
-    if (_state.Temporary || this.isTempRecord(_state.Record))
-    {
-        out.Reason = "temporary_mount";
-        return out;
-    }
-    if (_state.Rider == "spectral")
-    {
-        out.Reason = "spectral_mount";
-        return out;
-    }
-    if (M.isVanillaWolfrider(_actor))
-    {
-        out.Reason = "vanilla_wolfrider";
-        return out;
-    }
-    if (this.isPetActor(_actor))
-    {
-        out.Reason = "coffin_pet";
-        return out;
-    }
-    local isPlayer = false;
-    try { isPlayer = ::isKindOf(_actor, "player"); } catch (e) { isPlayer = false; }
-    if (isPlayer || M.getBoundRecord(_actor) != null)
-    {
-        out.Reason = "player_property";
-        return out;
-    }
-    if (this.isPlayerRaisedMinion(_actor) || this.isPendingSoulboundActor(_actor) || this.isSummonedOrPermanent(_actor)
-        || this.hasFlag(_actor, "PaleAutoResurrected") || this.hasFlag(_actor, "PaleTempMounted") || this.hasFlag(_actor, "PaleTempMount"))
-    {
-        out.Reason = "non_native_unit";
-        return out;
-    }
-
-    local uid = _state.Record.UID;
-    local ledger = M.Battle != null && "Ledger" in M.Battle ? M.Battle.Ledger : null;
-    local entry = ledger != null && uid in ledger ? ledger[uid] : null;
-    if (entry == null || entry.Side != "enemy")
-    {
-        out.Reason = "not_enemy_ledger";
-        return out;
-    }
-    if (M.Battle != null && "Settled" in M.Battle && uid in M.Battle.Settled)
-    {
-        out.Reason = "already_settled";
-        return out;
-    }
-    local b = this.battle();
-    if (uid in b.ConsumedMounts || uid in b.CapturedMounts)
-    {
-        out.Reason = "already_consumed";
-        return out;
-    }
-
-    local origMountID = _state.Record.Mount;
-    if (origMountID == "unicorn" || (origMountID in M.Mounts && M.Mounts[origMountID].Consecrated))
-    {
-        out.Reason = "consecrated_or_unicorn";
-        return out;
-    }
-    local raisedMountID = this.mapRaisedMountID(origMountID);
-    if (raisedMountID == null)
-    {
-        out.Reason = "unmapped_mount";
-        return out;
-    }
-
-    local weight = M.getWeight(_actor);
-    local targetDef = M.Mounts[raisedMountID];
-    if (M.getEffectiveMountProps(targetDef.ID).LimitWeight && weight > M.WeightLimit)
-    {
-        out.Reason = "overweight";
-        return out;
-    }
-    if (!_actor.isPlacedOnMap() || _actor.getTile() == null)
-    {
-        out.Reason = "not_on_map";
-        return out;
-    }
-
-    // Mirror remaining non-consecrated, compatible saddle armor at the moment of death.
-    local armorID = _state.Record.Armor;
-    local armorVal = _state.Record.ArmorVal;
-    local armorVar = _state.Record.ArmorVariant;
-    if (armorID != "" && armorID in M.Armors && M.checkArmor(raisedMountID, armorID) == null)
-    {
-        armorVal = ::Math.max(0, ::Math.min(armorVal, M.Armors[armorID].Armor)).tointeger();
-    }
-    else
-    {
-        armorID = "";
-        armorVal = 0;
-        armorVar = 0;
-    }
-
-    out.OK = true;
-    out.Reason = "eligible";
-    out.RaisedMountID = raisedMountID;
-    out.Armor = armorID;
-    out.ArmorVal = armorVal;
-    out.ArmorVariant = armorVar;
-    out.Weight = weight;
-    return out;
-};
-
-R.getDeathLog <- function( _actorID )
-{
-    local b = this.battle();
-    return _actorID in b.DeathLog ? b.DeathLog[_actorID] : null;
-};
-
-R.isMountConsumed <- function( _uid )
-{
-    local b = this.battle();
-    return _uid != null && _uid in b.ConsumedMounts;
-};
-
 R.isMountCaptured <- function( _uid )
 {
     local b = this.battle();
     return _uid != null && _uid in b.CapturedMounts;
 };
 
-// Track rider death BEFORE vanilla actor.kill -> generateCorpse -> afterKill runs.
-M.on("rider.killed", function( _context )
-{
-    local actor = R.unwrap(_context.Actor);
-    local state = _context.State;
-    local actorID = R.getActorID(actor);
-    if (actor == null || actorID == null)
-        return;
-
-    local tile = null;
-    try { if (actor.isPlacedOnMap()) tile = actor.getTile(); } catch (e) { tile = null; }
-    local check = R.isSameHitDoubleDeath(actor, state, _context.Mounted, _context.Fatality);
-    local b = R.battle();
-
-    b.DeathLog[actorID] <- {
-        ActorID = actorID,
-        MountUID = state != null && state.Record != null ? state.Record.UID : "",
-        OrigMountID = state != null && state.Record != null ? state.Record.Mount : "",
-        RaisedMountID = check.RaisedMountID,
-        SameHit = check.OK,
-        Reason = check.Reason,
-        DeathTileID = tile != null ? tile.ID : -1,
-        CorpseTileID = -1,
-        Paired = false
-    };
-
-    if (!check.OK || tile == null)
-        return;
-
-    local seq = b.NextSeq++;
-    local pair = {
-        Seq = seq,
-        ActorID = actorID,
-        DeathTileID = tile.ID,
-        CorpseTileID = -1,
-        MountUID = state.Record.UID,
-        OrigMountID = state.Record.Mount,
-        RaisedMountID = check.RaisedMountID,
-        MountVariant = state.Record.Variant,
-        MountChamp = M.isChampRecord(state.Record),
-        Traits = state.Record.Traits,
-        OriginMountUID = state.Record.UID,
-        SpectralVariant = ("SpectralVariant" in state.Record) ? state.Record.SpectralVariant : 0,
-        Armor = check.Armor,
-        ArmorVal = check.ArmorVal,
-        ArmorVariant = check.ArmorVariant,
-        OrigWeight = check.Weight,
-        CorpseRef = null,
-        DeathInfo = null,
-        CorpseOffset = false,
-        Consumed = false
-    };
-    b.PendingDeaths[actorID] <- pair;
-});
-
-R.bindCorpsePair <- function( _pair, _corpse, _corpseTile )
-{
-    local b = this.battle();
-    _pair.CorpseTileID = _corpseTile.ID;
-    _pair.CorpseRef = _corpse;
-    _pair.DeathInfo = ::BGP.Necro.getInfo(_corpse);
-    _corpse.PaleMountPairSeq <- _pair.Seq;
-    _corpse.PaleMountPairUID <- _pair.MountUID;
-    b.PairsBySeq[_pair.Seq] <- _pair;
-    b.PairsByUID[_pair.MountUID] <- _pair;
-    if (_pair.ActorID in b.DeathLog)
-    {
-        b.DeathLog[_pair.ActorID].CorpseTileID = _corpseTile.ID;
-        b.DeathLog[_pair.ActorID].Paired = true;
-    }
-};
-
-// ───────────────────────── Pair Validation & Preview ─────────────────────────
-R.isForbiddenCorpseForMountPair <- function( _corpse )
-{
-    if (_corpse == null || typeof _corpse != "table")
-        return true;
-    if (("PaleShot" in _corpse) && _corpse.PaleShot)
-        return true;
-    if (("PaleGhostDissipated" in _corpse) && _corpse.PaleGhostDissipated)
-        return true;
-    if (::BGP.Necro.blocksResurrection(_corpse))
-        return true;
-    if (("BGP_Consumed" in _corpse) && _corpse.BGP_Consumed)
-        return true;
-    if (::BGP.Necro.isUnconsciousCorpse(_corpse) || ::BGP.Necro.isGuardCorpse(_corpse))
-        return true;
-    if (("IsHeadAttached" in _corpse) && !_corpse.IsHeadAttached)
-    {
-        local inf = ::BGP.Necro.getInfo(_corpse);
-        if (inf == null || inf.IsHuman)
-            return true;
-    }
-    return false;
-};
-
-R.getEligiblePair <- function( _user, _tile, _corpse = null )
-{
-    _user = this.unwrap(_user);
-    if (_user == null || !_user.isPlayerControlled() || !::BGP.Necro.canRaiseAll(_user))
-        return null;
-    local corpse = _corpse != null ? _corpse : (_tile != null ? ::BGP.Necro.getCorpse(_tile) : null);
-    if (this.isForbiddenCorpseForMountPair(corpse))
-        return null;
-    if (!("PaleMountPairSeq" in corpse) || !("PaleMountPairUID" in corpse))
-        return null;
-
-    local b = this.battle();
-    local seq = corpse.PaleMountPairSeq;
-    if (!(seq in b.PairsBySeq))
-        return null;
-    local pair = b.PairsBySeq[seq];
-    if (pair.Consumed)
-        return null;
-    if (pair.CorpseRef != corpse || pair.MountUID != corpse.PaleMountPairUID)
-        return null;
-    if (pair.DeathInfo != null && ::BGP.Necro.getInfo(corpse) != pair.DeathInfo)
-        return null;
-
-    // Enforce strict same-tile pairing (never search neighbor tiles or borrow unrelated corpses).
-    local tileID = _tile != null ? _tile.ID : (("Tile" in corpse && corpse.Tile != null) ? corpse.Tile.ID : -1);
-    if (tileID < 0 || pair.DeathTileID != tileID || pair.CorpseTileID != tileID)
-        return null;
-    if (_tile != null && (!_tile.IsCorpseSpawned || ::BGP.Necro.getCorpse(_tile) != corpse))
-        return null;
-
-    if (pair.MountUID in b.ConsumedMounts || pair.MountUID in b.CapturedMounts)
-        return null;
-    if (M.Battle != null && "Settled" in M.Battle && pair.MountUID in M.Battle.Settled)
-        return null;
-    if (!(pair.RaisedMountID in M.Mounts))
-        return null;
-    return pair;
-};
-
+// Only the rider is raised. Mounts and barding remain in normal battle settlement.
 R.previewRaise <- function( _user, _tile, _isSoulBind = false )
 {
     _user = this.unwrap(_user);
-    local out = {
-        Valid = false,
-        Mode = "",
-        Mounted = false,
-        RiderScript = "",
-        MountID = "",
-        MountName = "",
-        MountDur = 0,
-        MountDurMax = 0,
-        ArmorID = "",
-        ArmorName = "",
-        ArmorVal = 0,
-        ArmorMax = 0,
-        PairSeq = -1,
-        MountUID = "",
-        Signature = "",
-        WarningText = ""
-    };
+    local out = { Valid = false, Mounted = false, WasMounted = false, Mode = "", RiderScript = "", Signature = "" };
     if (_isSoulBind) return out;
     if (_user == null || _tile == null || !_tile.IsEmpty || !_tile.IsCorpseSpawned)
         return out;
@@ -786,32 +436,9 @@ R.previewRaise <- function( _user, _tile, _isSoulBind = false )
     out.Valid = true;
     out.Mode = plan.Mode;
     out.RiderScript = plan.Script;
-
-    local pair = this.getEligiblePair(_user, _tile, corpse);
-    if (pair != null)
-    {
-        local mountDef = M.Mounts[pair.RaisedMountID];
-        local durMax = M.maxDurabilityOf(pair.RaisedMountID,false,"MountChamp" in pair && pair.MountChamp,pair);
-        local dur = ::Math.max(1, M.floor(durMax * this.MountRaisePct).tointeger());
-        local armorDef = pair.Armor != "" && pair.Armor in M.Armors ? M.Armors[pair.Armor] : null;
-        out.Mounted = true;
-        out.MountID = pair.RaisedMountID;
-        out.MountName = mountDef.Name;
-        out.MountDur = dur;
-        out.MountDurMax = durMax;
-        out.ArmorID = armorDef != null ? pair.Armor : "";
-        out.ArmorName = armorDef != null ? armorDef.Name : "";
-        out.ArmorVal = armorDef != null ? pair.ArmorVal : 0;
-        out.ArmorMax = armorDef != null ? armorDef.Armor : 0;
-        out.PairSeq = pair.Seq;
-        out.MountUID = pair.MountUID;
-        out.WarningText = this.MountedPreviewText;
-        out.Signature = "M|" + _tile.ID + "|" + plan.Script + "|" + pair.Seq + "|" + pair.MountUID + "|" + pair.RaisedMountID + "|" + out.ArmorID + "|" + out.ArmorVal;
-    }
-    else
-    {
-        out.Signature = "F|" + _tile.ID + "|" + plan.Script;
-    }
+    local info = ::BGP.Necro.getInfo(corpse);
+    out.WasMounted = info != null && "WasMounted" in info && info.WasMounted;
+    out.Signature = "F|" + _tile.ID + "|" + plan.Script;
     return out;
 };
 
@@ -826,9 +453,7 @@ R.recordPreview <- function( _user, _skillID, _tile, _preview )
         SkillID = _skillID,
         TileID = _tile.ID,
         Signature = _preview.Signature,
-        CorpseRef = ::BGP.Necro.getCorpse(_tile),
-        Mounted = _preview.Mounted,
-        MountUID = _preview.MountUID
+        CorpseRef = ::BGP.Necro.getCorpse(_tile)
     };
 };
 
@@ -852,9 +477,7 @@ R.checkPreviewFresh <- function( _user, _skillID, _tile, _isSoulBind )
             SkillID = _skillID,
             TileID = _tile.ID,
             Signature = now.Signature,
-            CorpseRef = curCorpse,
-            Mounted = now.Mounted,
-            MountUID = now.MountUID
+            CorpseRef = curCorpse
         } : null;
         try
         {
@@ -870,101 +493,7 @@ R.checkPreviewFresh <- function( _user, _skillID, _tile, _isSoulBind )
     return true;
 };
 
-// ───────────────────────── Temp Mount Attach & Atomic Rollback ─────────────────────────
-R.attachRaisedTempMount <- function( _entity, _pair, _entry )
-{
-    _entity = this.unwrap(_entity);
-    if (_entity == null || _pair == null || !(_pair.RaisedMountID in M.Mounts))
-        return false;
-    if (this.DebugFailStage == "attach")
-        return false;
-
-    local def = M.Mounts[_pair.RaisedMountID];
-    if (M.getEffectiveMountProps(def.ID).LimitWeight && M.getWeight(_entity) > M.WeightLimit)
-        return false;
-
-    // Strip any horsemanship perks ("无出厂补甲及额外骑术").
-    local skills = _entity.getSkills();
-    foreach (key, perkID in M.Perk)
-        if (skills.hasSkill(perkID))
-            skills.removeByID(perkID);
-
-    local isChamp = "MountChamp" in _pair && _pair.MountChamp;
-    local durMax = M.maxDurabilityOf(_pair.RaisedMountID, false, isChamp,_pair);
-    local dur = ::Math.max(1, M.floor(durMax * this.MountRaisePct).tointeger());
-
-    local armorID = "";
-    local armorVal = 0;
-    local armorVar = 0;
-    local armorUID = "";
-    if (_pair.Armor != "" && _pair.Armor in M.Armors && M.checkArmor(_pair.RaisedMountID, _pair.Armor) == null)
-    {
-        armorID = _pair.Armor;
-        armorVal = ::Math.max(0, ::Math.min(_pair.ArmorVal, M.Armors[armorID].Armor)).tointeger();
-        armorVar = _pair.ArmorVariant;
-        armorUID = "tmparmor-" + _pair.Seq + "-" + ::Math.rand(1000, 9999);
-    }
-
-    local rec = M.newRecord(_pair.RaisedMountID, {
-        UID = "tmpmount-" + _pair.Seq + "-" + ::Math.rand(1000, 9999),
-        Dur = dur,
-        DurMax = durMax,
-        Variant = _pair.MountVariant, Champ = isChamp, OwnershipState = "raised",
-        OriginMountUID = "OriginMountUID" in _pair ? _pair.OriginMountUID : "",
-        SpectralVariant = ("SpectralVariant" in _pair) ? _pair.SpectralVariant : 0,
-        Rides = true,
-        Armor = armorID,
-        ArmorUID = armorUID,
-        ArmorVal = armorVal,
-        ArmorVariant = armorVar,
-        Wreck = false,
-        FactoryGiven = true,
-        Source = "raised_temp", Traits="Traits" in _pair?_pair.Traits:"",
-        CareDay = -1,
-        ArmorCareDay = -1
-    });
-
-    local roundNow = 0;
-    try { roundNow = ::Time.getRound(); } catch (e) { roundNow = 0; }
-    local state = M.attach(_entity, rec, {
-        Temporary = true,
-        RaisedNoChargeRound = roundNow,
-        RaisedFromUID = _pair.MountUID,
-        RaisedEntry = _entry
-    });
-    if (state == null)
-        return false;
-
-    // Immediately block charging on the turn it rises (and persist across onTurnStart via RaisedNoChargeRound).
-    state.Turn.Charged = true;
-    local flags = this.getFlags(_entity);
-    if (flags != null)
-    {
-        flags.set("PaleTempMounted", true);
-        flags.set("PaleTempMount", true);
-    }
-    try { skills.update(); } catch (e) {}
-    try { _entity.setDirty(true); } catch (e) {}
-    return true;
-};
-
-R.commitPairConsumed <- function( _pair, _entity, _entry )
-{
-    if (_pair == null)
-        return;
-    local b = this.battle();
-    local roundNow = 0;
-    try { roundNow = ::Time.getRound(); } catch (e) { roundNow = 0; }
-    _pair.Consumed = true;
-    b.ConsumedMounts[_pair.MountUID] <- {
-        Seq = _pair.Seq,
-        RaisedID = this.getActorID(_entity),
-        Entry = _entry,
-        Round = roundNow
-    };
-};
-
-R.tagRaisedEntity <- function( _entity, _user, _protoScript, _entry, _pair )
+R.tagRaisedEntity <- function( _entity, _user, _protoScript, _entry )
 {
     _entity = this.unwrap(_entity);
     if (_entity == null)
@@ -989,9 +518,9 @@ R.tagRaisedEntity <- function( _entity, _user, _protoScript, _entry, _pair )
             Origin = _entry,
             PrototypeScript = _protoScript,
             CasterID = casterID,
-            MountKind = _pair != null ? "temporary" : "none",
-            OrigDeathSeq = _pair != null ? _pair.Seq : null,
-            OrigMountUID = _pair != null ? _pair.MountUID : null,
+            MountKind = "none",
+            OrigDeathSeq = null,
+            OrigMountUID = null,
             PendingSoulbound = (_entry == "soul_bind")
         };
         if (_entry == "soul_bind")
@@ -999,90 +528,13 @@ R.tagRaisedEntity <- function( _entity, _user, _protoScript, _entry, _pair )
     }
 };
 
-// A human resurrection transfers corpse gear, then picks up weapons and
-// shields from the ground. Both inventories can change before attachment fails.
-R.snapshotRaiseItems <- function( _tile, _corpse )
-{
-    local items = ("Items" in _corpse) ? this.unwrap(_corpse.Items) : null;
-    local snapshot = { Container = items, Slots = [], Loot = clone _tile.Items, State = [] };
-    local remember = function( item )
-    {
-        if (item == null || typeof item == "integer") return;
-        snapshot.State.push({
-            Item = item, Faction = item.m.LastEquippedByFaction, Loot = item.m.IsDroppedAsLoot,
-            Condition = item.m.Condition
-        });
-    };
-    if (items != null)
-    {
-        foreach (row in items.getData())
-        {
-            snapshot.Slots.push(clone row);
-            foreach (item in row) remember(item);
-        }
-    }
-    foreach (item in snapshot.Loot) remember(item);
-    return snapshot;
-};
-
-R.restoreRaiseItems <- function( _tile, _saved, _entity )
-{
-    if (_saved == null) return;
-    local live = this.unwrap(_entity.getItems());
-    foreach (entry in _saved.State)
-    {
-        local item = entry.Item;
-        if (live != null && this.unwrap(item.getContainer()) == live)
-        {
-            if (item.isInBag()) live.removeFromBag(item);
-            else live.unequip(item);
-        }
-        item.m.LastEquippedByFaction = entry.Faction;
-        item.m.IsDroppedAsLoot = entry.Loot;
-        item.m.Condition = entry.Condition;
-    }
-
-    // The corpse has no skill container. Calling equip() or transferTo() on it
-    // invokes live onEquip hooks. Restore the original slots and 2H blockers
-    // directly, leaving any new mirror gear on the discarded temporary actor.
-    if (_saved.Container != null)
-    {
-        local data = _saved.Container.getData();
-        foreach (slot, row in _saved.Slots)
-        {
-            foreach (index, item in row)
-            {
-                if (item != null && typeof item != "integer")
-                {
-                    local dropped = _tile.Items.find(item);
-                    if (dropped != null) _tile.Items.remove(dropped);
-                    item.m.Tile = null;
-                    item.setContainer(_saved.Container);
-                    item.setCurrentSlotType(slot);
-                }
-                data[slot][index] = item;
-            }
-        }
-    }
-    // Restore only items taken from this hex, without another loot roll.
-    foreach (idx, item in _saved.Loot)
-    {
-        if (_tile.Items.find(item) != null) continue;
-        _tile.Items.insert(::Math.min(idx, _tile.Items.len()), item);
-        item.m.Tile = _tile;
-    }
-    _tile.IsContainingItems = _tile.Items.len() != 0;
-};
-
-R.snapshotTileForRaise <- function( _tile, _corpse, _pair )
+R.snapshotTileForRaise <- function( _tile, _corpse )
 {
     if (_tile == null || _corpse == null || typeof _corpse != "table")
         return null;
     local snap = {
         Tile = _tile,
         Corpse = _corpse,
-        Pair = _pair,
-        RaiseItems = _pair != null ? this.snapshotRaiseItems(_tile, _corpse) : null,
         DeathInfo = ::BGP.Necro.getInfo(_corpse),
         HadBGPConsumed = "BGP_Consumed" in _corpse,
         OldBGPConsumed = "BGP_Consumed" in _corpse ? _corpse.BGP_Consumed : null,
@@ -1112,47 +564,8 @@ R.snapshotTileForRaise <- function( _tile, _corpse, _pair )
     return snap;
 };
 
-R.rollbackRaise <- function( _snap, _entity )
+R.rollbackRaise <- function( _snap )
 {
-    _entity = this.unwrap(_entity);
-    if (_entity != null)
-    {
-        // Cleanly detach any partial temporary mount and purge its ledger slot.
-        local partialState = M.getState(_entity);
-        local partialUID = partialState != null && partialState.Record != null ? partialState.Record.UID : null;
-        try { M.detach(_entity); } catch (e) {}
-        if (partialUID != null && M.Battle != null && "Ledger" in M.Battle && partialUID in M.Battle.Ledger)
-            delete M.Battle.Ledger[partialUID];
-
-        if (_snap != null && _snap.RaiseItems != null)
-            this.restoreRaiseItems(_snap.Tile, _snap.RaiseItems, _entity);
-
-        local eid = this.getActorID(_entity);
-        if (eid != null)
-        {
-            local b = this.battle();
-            if (eid in b.EntityMeta)
-                delete b.EntityMeta[eid];
-            if (eid in b.SoulboundEntityIDs)
-                delete b.SoulboundEntityIDs[eid];
-        }
-
-        // Never call removeFromMap while navigator is travelling.
-        local travelling = false;
-        try { travelling = ::Tactical.getNavigator().IsTravelling; } catch (e) { travelling = false; }
-        if (!travelling)
-        {
-            try
-            {
-                _entity.m.IsDying = true;
-                _entity.m.IsAlive = false;
-                if (_entity.isPlacedOnMap())
-                    _entity.removeFromMap();
-            }
-            catch (e) {}
-        }
-    }
-
     if (_snap == null)
         return;
 
@@ -1209,14 +622,6 @@ R.rollbackRaise <- function( _snap, _entity )
     }
     if ("Necro" in ::BGP && "refreshFlySwarm" in ::BGP.Necro)
         try { ::BGP.Necro.refreshFlySwarm(); } catch (e) {}
-
-    if (_snap.Pair != null)
-    {
-        _snap.Pair.Consumed = false;
-        local b = this.battle();
-        if (_snap.Pair.MountUID in b.ConsumedMounts)
-            delete b.ConsumedMounts[_snap.Pair.MountUID];
-    }
 };
 
 // ───────────────────────── Block Rising-Turn Charge (§9.1) ─────────────────────────
@@ -1279,15 +684,7 @@ M.on("settle.before", function( _context )
     }
 
     local b = R.battle();
-    // 2. Consumed double-death mount remains forfeit both mount and saddle armor drop eligibility.
-    if (entry.UID in b.ConsumedMounts)
-    {
-        outcome.Result = "none";
-        outcome.DropArmor = false;
-        return;
-    }
-
-    // 3. Tamed or commanded enemy cavalry produce ZERO mount or saddle armor loot (§4.7 / §5.4).
+    // 2. Tamed or commanded cavalry still yield no mount or barding loot.
     if (entry.UID in b.CapturedMounts)
     {
         outcome.Result = "none";
@@ -1344,54 +741,6 @@ if ("Necro" in ::BGP)
         }
         if (_corpse != null) _corpse.PaleVictimID <- R.getActorID(_actor);
         origOnGenerateCorpse.call(this, _actor, _corpse, _fatalityType, _tile);
-        if (::BGP.Necro.blocksResurrection(_corpse)) return;
-        local actorID = R.getActorID(_actor);
-        if (actorID == null || _corpse == null || _fatalityType == ::Const.FatalityType.Unconscious)
-            return;
-        local b = R.battle();
-        if (!(actorID in b.PendingDeaths))
-            return;
-        local pair = b.PendingDeaths[actorID];
-        local corpseTile = _tile;
-        if (corpseTile == null && ("Tile" in _corpse))
-            corpseTile = _corpse.Tile;
-        if (corpseTile != null && corpseTile.ID == pair.DeathTileID)
-        {
-            R.bindCorpsePair(pair, _corpse, corpseTile);
-        }
-        else
-        {
-            // Corpse was offset to an adjacent tile (e.g. death tile already had a corpse):
-            // strictly reject same-tile pairing so neither tile steals the mount.
-            pair.CorpseOffset = true;
-            pair.CorpseTileID = corpseTile != null ? corpseTile.ID : -1;
-            if (actorID in b.DeathLog)
-            {
-                b.DeathLog[actorID].CorpseTileID = pair.CorpseTileID;
-                b.DeathLog[actorID].Reason = "corpse_offset";
-            }
-        }
-    };
-
-    local origAfterKill = ::BGP.Necro.afterKill;
-    ::BGP.Necro.afterKill = function( _actor, _tile, _info )
-    {
-        origAfterKill.call(this, _actor, _tile, _info);
-        local actorID = R.getActorID(_actor);
-        if (actorID == null)
-            return;
-        local b = R.battle();
-        if (!(actorID in b.PendingDeaths))
-            return;
-        local pair = b.PendingDeaths[actorID];
-        // Fallback exact-info binding only if onGenerateCorpse was bypassed on the same tile.
-        if (pair.CorpseRef == null && !pair.CorpseOffset && _tile != null && _tile.ID == pair.DeathTileID && _tile.IsCorpseSpawned)
-        {
-            local c = ::BGP.Necro.getCorpse(_tile);
-            if (c != null && ::BGP.Necro.getInfo(c) == _info && !R.isForbiddenCorpseForMountPair(c))
-                R.bindCorpsePair(pair, c, _tile);
-        }
-        delete b.PendingDeaths[actorID];
     };
 
     local origGetRaisePlan = ::BGP.Necro.getRaisePlan;
@@ -1411,15 +760,7 @@ if ("Necro" in ::BGP)
                 }
             }
         }
-        local plan = origGetRaisePlan.call(this, _user, _corpse);
-        if (plan == null)
-            return null;
-        local tile = ("Tile" in _corpse) ? _corpse.Tile : null;
-        local pair = R.getEligiblePair(_user, tile, _corpse);
-        plan.MountPair <- pair;
-        plan.WillRaiseMounted <- (pair != null);
-        plan.RaisedMountID <- (pair != null ? pair.RaisedMountID : null);
-        return plan;
+        return origGetRaisePlan.call(this, _user, _corpse);
     };
 
     // Do not cancel a prisoner while an interrupted raise can still restore its corpse.
@@ -1436,8 +777,7 @@ if ("Necro" in ::BGP)
         local entry = R.ActiveEntry != null ? R.ActiveEntry : "raise";
         local corpse = ::BGP.Necro.getCorpse(_tile);
         if (::BGP.Necro.blocksResurrection(corpse)) return null;
-        local pair = R.getEligiblePair(_user, _tile, corpse);
-        local snap = R.snapshotTileForRaise(_tile, corpse, pair);
+        local snap = R.snapshotTileForRaise(_tile, corpse);
 
         local previousCorpse = raising;
         raising = corpse;
@@ -1455,9 +795,9 @@ if ("Necro" in ::BGP)
                     ::BGP.Necro.consumeCorpse(corpse);
                 if (_tile != null)
                     ::BGP.Necro.removeCorpse(_tile);
-                throw "debug_forced_spawn_failure";
             }
-            entity = origRaise.call(this, _user, _tile);
+            else
+                entity = origRaise.call(this, _user, _tile);
         }
         catch (err)
         {
@@ -1469,7 +809,7 @@ if ("Necro" in ::BGP)
 
         if (entity == null)
         {
-            R.rollbackRaise(snap, null);
+            R.rollbackRaise(snap);
             if (raiseErr != null)
                 ::logError("[亡灵主宰·骑兵] 复活失败，已原子回滚：" + raiseErr);
             return null;
@@ -1477,31 +817,17 @@ if ("Necro" in ::BGP)
 
         local info = snap != null ? snap.DeathInfo : null;
         local protoScript = info != null && "Script" in info ? R.resolveBaseScript(info.Script) : R.resolveBaseScript(R.scriptOf(entity), entity);
-        local mounted = false;
-
-        if (pair != null)
+        // Native rider scripts can equip a default mount during initialization.
+        if (M.isMounted(entity))
         {
-            local attachOk = false;
-            try
-            {
-                attachOk = R.attachRaisedTempMount(entity, pair, entry);
-            }
-            catch (errMount)
-            {
-                ::logError("[亡灵主宰·骑兵] 附加临时坐骑异常，已原子回滚：" + errMount);
-                attachOk = false;
-            }
-            if (!attachOk)
-            {
-                R.rollbackRaise(snap, entity);
-                return null;
-            }
-            mounted = true;
+            local state = M.getState(entity), uid = state.Record.UID;
+            M.detach(entity);
+            // Discard only a fresh, auto-equipped mount. Keep the original casualty's ledger entry.
+            if (M.Battle != null && uid in M.Battle.Ledger && M.Battle.Ledger[uid].State == state
+                && M.Battle.Ledger[uid].OwnerID == entity.getID())
+                delete M.Battle.Ledger[uid];
         }
-
-        if (mounted)
-            R.commitPairConsumed(pair, entity, entry);
-        else if ("Flight" in S && S.Flight.isSoloFlyer(entity))
+        if ("Flight" in S && S.Flight.isSoloFlyer(entity))
         {
             if (corpse != null && ("PaleFlyerVariant" in corpse) && ("applyFlyerVariant" in entity))
             {
@@ -1515,7 +841,7 @@ if ("Necro" in ::BGP)
             }
             catch (eFM) {}
         }
-        R.tagRaisedEntity(entity, _user, protoScript, entry, mounted ? pair : null);
+        R.tagRaisedEntity(entity, _user, protoScript, entry);
         if ("FH" in S && "inheritFrontier" in S.FH && info!=null) S.FH.inheritFrontier(entity,info);
         ::AC.Claims.claimCorpse(corpse, entry, info);
         return entity;
@@ -1557,41 +883,13 @@ R.appendTilePreviewRows <- function( _skill, _tile, _tooltip, _isSoulBind )
 
     local ap = _skill.getActionPointCost();
     local fat = _skill.getFatigueCost();
-    local costText = ap + " 行动点，" + fat + " 疲劳" + "（沿用原技能费用）";
-
-    if (preview.Mounted)
-    {
-        local armorText = preview.ArmorName != "" ? ("，镜像鞍甲 " + preview.ArmorName + " " + preview.ArmorVal + " / " + preview.ArmorMax) : "";
-        local riderNote = "";
-        _tooltip.push({
-            id = 91,
-            type = "text",
-            icon = "ui/icons/special.png",
-            text = "复活形态：" + ::MSU.Text.colorPositive("骑乘【" + preview.MountName + "】")
-                + "（" + riderNote + "临时耐久 " + preview.MountDur + " / " + preview.MountDurMax + armorText + "，起身当轮禁冲）"
-        });
-        _tooltip.push({
-            id = 92,
-            type = "text",
-            icon = "ui/icons/action_points.png",
-            text = "消耗：" + costText
-        });
-        _tooltip.push({
-            id = 93,
-            type = "text",
-            icon = "ui/tooltips/warning.png",
-            text = ::MSU.Text.colorNegative(preview.WarningText)
-        });
-    }
-    else
-    {
-        _tooltip.push({
-            id = 91,
-            type = "text",
-            icon = "ui/icons/special.png",
-            text = "复活形态：" + "步行" + "；消耗：" + costText
-        });
-    }
+    local cost = ap + " 行动点，" + fat + " 疲劳";
+    _tooltip.push({
+        id = 91,
+        type = "text",
+        icon = "ui/icons/action_points.png",
+        text = (preview.WasMounted ? "仅复活骑手，徒步作战。消耗 " : "复活消耗 ") + cost
+    });
 };
 
 R.buildSkillHitFactors <- function( _skill, _targetTile, _isSoulBind )
@@ -1602,17 +900,8 @@ R.buildSkillHitFactors <- function( _skill, _targetTile, _isSoulBind )
         return ret;
     local actor = R.unwrap(container.getActor());
     local preview = R.previewRaise(actor, _targetTile, _isSoulBind);
-    if (!preview.Valid)
-        return ret;
-    if (preview.Mounted)
-    {
-        ret.push({ icon = "ui/tooltips/positive.png", text = "连同坐骑复活：" + preview.MountName + "（" + preview.MountDur + " / " + preview.MountDurMax + "，起身当轮禁冲）" });
-        ret.push({ icon = "ui/tooltips/negative.png", text = preview.WarningText });
-    }
-    else
-    {
-        ret.push({ icon = "ui/icons/special.png", text = "只复活骑手，步行作战" });
-    }
+    if (preview.Valid && preview.WasMounted)
+        ret.push({ icon = "ui/icons/special.png", text = "仅复活骑手，徒步作战" });
     return ret;
 };
 
@@ -1627,7 +916,7 @@ mod.hook("scripts/skills/actives/bgp_necro_raise_skill", function(q)
                 id = 15,
                 type = "text",
                 icon = "ui/icons/special.png",
-                text = "同击同格双亡的敌方非祝圣骑兵（需能复活非人尸体）将沿用同一次费用连同原骑复活为临时亡灵坐骑（45% 耐久、镜像残甲、起身当轮禁冲），并消耗该坐骑遗骸与鞍甲掉落资格"
+                text = "复活骑兵时，只有骑手会起身徒步作战。坐骑与鞍甲仍按原有规则结算。"
             });
         }
         return ret;
@@ -2163,7 +1452,7 @@ if (::BGP.HasAC && "NecroPet" in ::BGP)
             return;
         local item = null;
         try { item = R.unwrap(raw.m.Item); } catch (e) { item = null; }
-        if (item == null)
+        if (item == null || item.m.BGP_GuardDown)
             return;
         local rec = R.getCoffinMount(item);
         if (rec == null || !rec.Rides || rec.Wreck || !(rec.Mount in M.Mounts))

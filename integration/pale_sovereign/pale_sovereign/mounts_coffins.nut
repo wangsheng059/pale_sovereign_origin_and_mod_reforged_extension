@@ -1681,6 +1681,8 @@ C.attachCoffinMount <- function( _entity, _petItem )
         try { _entity.getFlags().set("PaleMummyOrigin", orig); } catch (e) {}
     }
 
+    // Guard revival reuses pet scaling. Keep the assigned saddle for normal deployments.
+    if (_petItem.m.BGP_GuardDown) return null;
     local data = this.readData(_petItem);
     local rec = this.getActiveRecord(data);
     if (rec == null || !data.Rides || data.BrokenLock || rec.Wreck || rec.Dur <= 0 || !M.isKnown(rec))

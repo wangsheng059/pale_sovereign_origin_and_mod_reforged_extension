@@ -48,14 +48,14 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                     u.onDamageReceived(owner,null,T.makePhysicalHit(80,0,1.0,::Const.BodyPart.Body));
                     c.ok(!u.isAlive() && hc.Pending.len()==1,"hostile rider registered");
                     local old=hc.Pending[0], body=N.getCorpse(tile), pre=R.previewRaise(owner,tile);
-                    c.ok(pre.Valid && pre.Mounted && old.ActorID==id,"pending mapped to corpse");
+                    c.ok(pre.Valid && !pre.Mounted && old.ActorID==id,"pending mapped to corpse");
                     local last=R.DebugFailStage, result=null;
-                    R.DebugFailStage="attach";
+                    R.DebugFailStage="spawn";
                     try { result=N.raise(owner,tile); } catch (ex) { R.DebugFailStage=last; throw ex; }
                     R.DebugFailStage=last;
-                    c.ok(result==null && body==N.getCorpse(tile) && hc.Pending.len()==1 && old==hc.Pending[0],"failed mount restores exact individual");
+                    c.ok(result==null && body==N.getCorpse(tile) && hc.Pending.len()==1 && old==hc.Pending[0],"failed raise restores exact individual");
                     local newUnit=N.raise(owner,tile);
-                    c.ok(newUnit!=null && M.isMounted(newUnit) && hc.Pending.len()==0,"committed raise removes reservation");
+                    c.ok(newUnit!=null && M.getState(newUnit)==null && hc.Pending.len()==0,"committed raise removes reservation");
                     if (newUnit!=null) T.despawnUnit(newUnit);
                 });
                 T.caseRun(972,"test_972_claims_and_defeat",function(c)

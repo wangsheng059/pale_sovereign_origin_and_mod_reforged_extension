@@ -1,7 +1,7 @@
 // Cavalry Test Group G14: Consolidated Phase P3 + P4-1..P4-4 Flight Content, Mechanics, Art, Audio and UI Suite (§8.2 P3/P4 & §7.7.5).
 //   #122: P3+ default-on PaleFlight_Enabled, runtime disable toggle & save/load roundtrip, 6 flying families,
 //         26 flying mounts (15 living + 11 undead SkeletalPiercingResist, sanctum_gryphon +10 MountFatBonus,
-//         nether_bone_wyvern 108/128, 13 LivingToUndead pairs), 12 wing bardings + pegasus horse-barding fits,
+//         nether_bone_wyvern 108/128), 12 wing bardings + pegasus horse-barding fits,
 //         T4 heavy weight 12 & ChargeRange -1, shop exclusions, Soul Furnace L2-L4 recipes/wreck/desecration/bone-binding.
 //   #123: Pet 95+ taming & saddling (indices 0..94 preserved, 100% HP + restraint, exact §3.4 living/undead fees,
 //         Variant 0..3 preservation, hard-ban on pale_barrow_crows & rf_draugr_frost_raven saddling, Soul Furnace L2 crows).
@@ -270,8 +270,6 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 else
                 {
                     ++liveFlyCnt;
-                    if (!ms.Consec)
-                        c.ok("Raise" in M && mid in M.Raise.LivingToUndead, mid + " mapped in Raise.LivingToUndead (§2.9.5 #3)");
                 }
                 // Variant 0..3 pack/unpack & item serialization zero-drift check
                 local rV3 = M.newRecord(mid, { SkipTraits = true, Variant = 3, Dur = ms.Dur - 5 });
@@ -1315,7 +1313,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             T.despawnUnit(netter);
 
             // 3. #229/#230: Goblin Sky-Hunter Trapper perks (spear_net & pike on living + bgp_undead),
-            //    12 new living units Necromancer Raise (riders w/ undead mount grounded 0 CD + solo beasts grounded 0 CD FatigueEffectMult==1.0),
+            //    12 new living units Necromancer Raise (riders on foot + solo beasts grounded 0 CD FatigueEffectMult==1.0),
             //    and 6 BGP_<species> (104..109) bgp_necro_bind -> coffin -> undead flying pet unleash -> 1:1 saddle closed loop!
             foreach (gshPath in ["scripts/entity/tactical/enemies/goblin_sky_hunter", "scripts/entity/tactical/bgp_undead/bgp_undead_goblin_sky_hunter"])
             {
@@ -1471,63 +1469,33 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             }
             T.clearTile(shamTile);
 
-            // 3b. 4 Mounted Greenskin Flyers: same-hit double-death -> resurrects rider TOGETHER with converted undead flying mount (grounded, 0 takeoff CD, no double-attach!)
-            local mountedRaiseCases = [
-                ["orc_sky_raider",    "undead_wyvern_young"],
-                ["orc_wyvern_rider",  "undead_wyvern"],
-                ["goblin_bat_rider",  "vampiric_bat_mount"],
-                ["goblin_sky_hunter", "vampiric_bat_mount"]
-            ];
-            foreach (mc in mountedRaiseCases)
+            // Check each natural rider after a single hit kills both mount and rider.
+            foreach (role in ["orc_sky_raider", "orc_wyvern_rider", "goblin_bat_rider", "goblin_sky_hunter"])
             {
                 local rTile = ::Tactical.getTileSquare(ox + 2, oy + 1);
                 T.clearTile(rTile);
                 try { rTile.Properties.remove("Corpse"); } catch (eRC0) {}
-                local foeR = spawnFullEnemy("scripts/entity/tactical/enemies/" + mc[0], ox + 2, oy + 1, ::Const.Faction.Enemy);
+                local foeR = spawnFullEnemy("scripts/entity/tactical/enemies/" + role, ox + 2, oy + 1, ::Const.Faction.Enemy);
                 local mStR = M.getState(foeR);
-                local foeID = foeR.getID();
-                local uid = mStR != null ? mStR.Record.UID : "";
-                c.ok(mStR != null && mStR.Riding, mc[0] + " enemy mounted before kill");
+                c.ok(mStR != null && mStR.Riding, role + " enemy mounted before kill");
                 if (mStR != null) mStR.Record.Dur = 5;
                 foeR.setHitpoints(10);
                 foeR.onDamageReceived(necro, null, T.makePhysicalHit(1200, 0, 1.0, ::Const.BodyPart.Body));
-                c.eq(foeR.isAlive(), false, mc[0] + " killed via same-hit double-death");
-                local death = M.Raise.getDeathLog(foeID);
-                local pair = M.Raise.getEligiblePair(necro, rTile);
-                T.logPair("raise_tile_"+mc[0],{tileID=rTile.ID,spawned=rTile.IsCorpseSpawned,type=rTile.Type,empty=rTile.IsEmpty,
-                    corpseTile=death==null?-1:death.CorpseTileID,deathTile=death==null?-1:death.DeathTileID,
-                    registered=mc[1] in M.Mounts,approved=pair!=null});
-                if (pair==null)
-                {
-                    local raw=::BGP.Necro.getCorpse(rTile), state=M.Raise.battle();
-                    local p=uid in state.PairsByUID?state.PairsByUID[uid]:null;
-                    T.logPair("raise_missing_"+mc[0],{uid=uid,paired=p!=null,
-                        corpse=raw!=null,forbidden=M.Raise.isForbiddenCorpseForMountPair(raw),
-                        indexed=raw!=null && "PaleMountPairSeq" in raw && raw.PaleMountPairSeq in state.PairsBySeq && state.PairsBySeq[raw.PaleMountPairSeq]==p,
-                        matching=raw!=null && "PaleMountPairUID" in raw && raw.PaleMountPairUID==uid,spent=p!=null && p.Consumed,
-                        marker=raw!=null && "PaleMountPairSeq" in raw, consumed=M.Raise.isMountConsumed(uid),
-                        captured=M.Raise.isMountCaptured(uid), settled=uid in M.Battle.Settled,
-                        same=p!=null && p.CorpseRef==raw, info=p!=null && p.DeathInfo==::BGP.Necro.getInfo(raw),
-                        mount=p==null?"":p.RaisedMountID, sameTile=p!=null && p.CorpseTileID==rTile.ID});
-                }
-                local context = mc[0] + " death=" + (death == null ? "none" : death.Reason)
-                    + " paired=" + (death != null && death.Paired)
-                    + " control=" + necro.isPlayerControlled() + " caster=" + ::BGP.Necro.canRaiseAll(necro);
-                c.ok(death != null && death.SameHit && death.Paired && death.DeathTileID == rTile.ID
-                    && death.CorpseTileID == rTile.ID, context + " grounded corpse and rider matched");
-                c.ok(pair != null && pair.MountUID == uid && pair.RaisedMountID == mc[1],
-                    context + " preview of the exact mounted corpse");
+                c.eq(foeR.isAlive(), false, role + " killed via same-hit double-death");
+                c.ok(mStR != null && mStR.Record.Dur == 0, role + " flying mount destroyed");
+                local body = ::BGP.Necro.getCorpse(rTile);
+                c.ok(body != null && !("PaleMountPairSeq" in body) && !("PaleMountPairUID" in body), role + " no mounted corpse");
+                local shown = M.Raise.previewRaise(necro, rTile);
+                c.ok(shown.Valid && !shown.Mounted, role + " foot preview");
+                local ledgerCount = M.Battle.Ledger.len();
                 local risenR = ::BGP.Necro.raise(necro, rTile);
-                c.ok(M.Raise.isMountConsumed(uid), mc[0] + " original mount consumed on successful raise");
-                c.ok(risenR != null, "BGP.Necro.raise resurrects " + mc[0]);
+                c.ok(risenR != null, role + " revived");
                 if (risenR != null)
                 {
-                    local rSt = M.getState(risenR);
-                    c.ok(rSt != null && rSt.Riding && rSt.Temporary, "raised " + mc[0] + " rides temporary resurrected mount");
-                    c.eq(rSt != null ? rSt.Mount.ID : "", mc[1], "raised " + mc[0] + " mount converted to " + mc[1]);
-                    c.eq(F.isAirborne(risenR), false, "raised " + mc[0] + " starts Grounded");
-                    c.eq(F.getStanceCooldownLeft(risenR), 0, "raised " + mc[0] + " has 0 takeoff cooldown");
-                    try { M.detach(risenR); } catch (eRD) {}
+                    c.eq(M.getState(risenR), null, role + " no mount state");
+                    c.ok(!F.isFlyer(risenR) && !risenR.getSkills().hasSkill(F.TakeOffID), role + " no flight or takeoff skill");
+                    c.eq(M.Battle.Ledger.len(), ledgerCount, role + " no new mount ledger entry");
+                    T.logPair("rider_on_foot", { role = role, riding = M.isMounted(risenR), flying = F.isFlyer(risenR) });
                     T.despawnUnit(risenR);
                 }
                 T.clearTile(rTile);

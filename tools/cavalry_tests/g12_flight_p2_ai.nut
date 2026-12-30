@@ -35,7 +35,6 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         AddedFamilies = [],
         AddedMounts = [],
         AddedArmors = [],
-        AddedRaiseKeys = [],
         MirrorActive = false,
         SoloWaitCalls = 0,
         SoloKiteViolations = 0,
@@ -241,18 +240,6 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             }
         }
 
-        if ("Raise" in M && M.Raise != null)
-        {
-            foreach (liveID in ["test_fly_light", "test_fly_medium", "test_fly_heavy", "test_fly_raptor", "test_fly_vulture"])
-            {
-                if (!(liveID in M.Raise.LivingToUndead))
-                {
-                    M.Raise.LivingToUndead[liveID] <- "test_fly_undead";
-                    G12.AddedRaiseKeys.push(liveID);
-                }
-            }
-        }
-
         local armorDefs = [
             ["test_wing_barding_light", {
                 Name = "测试轻型翼甲", Families = allFlyFams, Class = "light", Armor = 45, MinTier = 1,
@@ -281,14 +268,6 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
     {
         G12.MirrorActive = false;
         try { ::Time.setVirtualSpeed(1.0); } catch (eSpd) {}
-        if ("Raise" in M && M.Raise != null)
-        {
-            foreach (rk in G12.AddedRaiseKeys)
-                if (rk in M.Raise.LivingToUndead)
-                    delete M.Raise.LivingToUndead[rk];
-        }
-        G12.AddedRaiseKeys.clear();
-
         foreach (aid in G12.AddedArmors)
             if (aid in M.Armors)
                 delete M.Armors[aid];

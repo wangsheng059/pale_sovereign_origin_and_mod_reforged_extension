@@ -1290,10 +1290,9 @@ local function frontier(c)
         airFoe.onDamageReceived(null,null,M.makeHit(30,1.0));
         c.eq(airFoe.getHitpoints(),hpFallBefore,"M3 airborne pure cliff fall still returns 0");
 
-        // 4. V4, V5/O5, M1, M5, M8, O2: LivingToUndead, decoupled living anatomy pools, pet skill whitelist, canBrace, vulture scavenge, mammoth -5 RD, O2 take-off crowd check.
-        c.eq(M.Raise.LivingToUndead.tundra_mammoth,"undead_mammoth","V4 tundra_mammoth mapped in LivingToUndead");
-        c.eq(M.Raise.LivingToUndead.war_mammoth,"dread_war_mammoth","V4 war_mammoth mapped in LivingToUndead");
-        c.ok(!("tamed_young_wyvern" in M.Raise.LivingToUndead) && !("tamed_wyvern" in M.Raise.LivingToUndead),"V4 dead wyvern keys removed");
+        // Bone binding in camp remains independent of combat resurrection.
+        c.eq(M.Content.BoneBindMap.tundra_mammoth,"undead_mammoth","tundra mammoth bone binding");
+        c.eq(M.Content.BoneBindMap.war_mammoth,"dread_war_mammoth","war mammoth bone binding");
         local TL=::Const.Companions.TypeList, AC=::AC_PH_Compat, NP=::BGP.NecroPet;
         foreach (lk in ["Direwolf","Snake","Spider","Schrat","Noodle","WildWyvern","WildGiantSpider","WildTundraMammoth","WildRockUnhold","OrcBogUnhold"])
             if (lk in TL) c.ok(!NP.usesUndeadInjuryPool(TL[lk]),"V5 living pet "+lk+" usesUndeadInjuryPool==false");
