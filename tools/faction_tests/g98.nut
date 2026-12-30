@@ -90,9 +90,16 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                 });
                 T.caseRun(982,"test_982_direct_undead_and_blocked_inventory",function(c)
                 {
-                    local u=spawn("enemies/zombie",enemy,1,1);
+                    local u=spawn("enemies/zombie_knight",enemy,1,1);
                     T.placeAt(owner,x,y+1);
+                    if (!owner.getSkills().hasSkill("actives.bgp_necro_bind"))
+                        owner.getSkills().add(::new("scripts/skills/actives/bgp_necro_bind_skill"));
+                    local bind=owner.getSkills().getSkillByID("actives.bgp_necro_bind");
+                    local horse=M.newRecord("bone_warhorse",{SkipTraits=true,Dur=35});
+                    M.attach(u,horse);
+                    local entry=M.Battle.Ledger[horse.UID];
                     u.setHitpoints(1);
+                    T.ensureVisible(owner,u.getTile());
                     local id=u.getID(), tile=u.getTile(), before=clone stash.getItems(), fillers=[];
                     while (stash.hasEmptySlot() && fillers.len()<600)
                     {
@@ -101,18 +108,19 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                         fillers.push(temp);
                     }
                     c.ok(!stash.hasEmptySlot() && Q.destination(owner,"tame")=="" && Q.destination(owner,"bind")=="","full warehouse");
-                    c.ok(!use(owner,sk,tile,100.0) && A.canStart(id) && u.isAlive(),"failed storage leaves enemy alone");
+                    c.ok(!bind.onUse(owner,tile) && A.canStart(id) && u.isAlive() && M.isMounted(u) && !("RiderCaptured" in entry),"failed storage leaves enemy alone");
                     foreach (it in fillers) stash.remove(it);
                     u.getFlags().set("FH_NoCapture",true);
-                    c.ok(!sk.onVerifyTarget(owner.getTile(),tile) && !use(owner,sk,tile,100.0),"blocked target");
+                    c.ok(!bind.canCommand(owner,u) && !bind.onUse(owner,tile),"blocked target");
                     u.getFlags().remove("FH_NoCapture");
-                    c.ok(sk.onVerifyTarget(owner.getTile(),tile),"grandmaster may tame "+sk.m.acLastReject);
-                    c.ok(use(owner,sk,tile,100.0),"grandmaster succeeds");
+                    c.ok(!sk.onVerifyTarget(owner.getTile(),tile) && !use(owner,sk,tile,100.0),"taming rejects undead");
+                    c.ok(bind.onVerifyTarget(owner.getTile(),tile) && bind.onUse(owner,tile),"bind hostile undead rider");
                     local it=findNew(before);
                     c.ok(it!=null && N.isOwnItem(it) && S.mainPet()==chiefPet,"coffin delivered");
+                    c.ok(it!=null && M.Raise.getCoffinMount(it)==null && entry.RiderCaptured && entry.MountedAtCapture,"horse stays in settlement");
                     c.ok(owner.getSkills().hasSkill("effects.bgp_taming_undead") && !owner.getSkills().hasSkill("effects.ac_taming_beast"),"one undead debuff");
                     c.eq(owner.getFlags().getAsInt("BGP_TamingUndeadDays"),3,"duration");
-                    c.ok(A.Report.Tamed==2 && !u.isAlive() && !A.canStart(id),"one undead");
+                    c.ok(A.Report.Tamed==1 && A.Report.Bound==1 && !u.isAlive() && !A.canStart(id),"one undead");
                 });
                 T.caseRun(983,"test_983_deny_nonhuman_handlers",function(c)
                 {
@@ -149,7 +157,7 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                     c.ok(!captured && occupied!=null && foe.isAlive() && A.canStart(id),"late inventory conflict releases claim");
                     if (occupied!=null) gear.unequip(occupied);
                     c.ok(use(other,skill,tile,100.0) && !foe.isAlive(),"retry");
-                    c.ok(gear.getItemAtSlot(slot)!=null && gear.getItemAtSlot(slot)!=occupied && A.Report.Tamed==3,"accessory only");
+                    c.ok(gear.getItemAtSlot(slot)!=null && gear.getItemAtSlot(slot)!=occupied && A.Report.Tamed==2 && A.Report.Bound==1,"accessory only");
                     local unleash=other.getSkills().getSkillByID("actives.unleash_companion");
                     c.ok(unleash!=null && unleash.m.IsUsed,"no release this battle");
                 });
