@@ -742,9 +742,10 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             caster.setStartValuesEx(["sellsword_background"],false);
             T.equipLoadout(caster,null,null,null,null);
             caster.getSkills().add(bind);
+            bind.onCombatStarted();
+            local caught=0, stash=::World.Assets.getStash(), firstPet=null, weakAP=null;
             foreach (key,kind in {vampiric_bat="VampiricBat",rf_draugr_frost_raven="RFDraugrFrostRaven",pale_barrow_crows="PaleBarrowCrows",rf_hollenhund="BGP_rf_hollenhund"})
             {
-                bind.onCombatStarted();
                 local at=T.traceLine(caster.getTile(),1,6)[6];
                 local t=T.spawnUnit(enemy+key,::Const.Faction.Enemy,at.SquareCoords.X,at.SquareCoords.Y);
                 T.ensureVisible(caster,at);
@@ -758,17 +759,38 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 c.eq(NP.getTypeForEntity(t,true),types[kind],"strict bind type "+key);
                 c.ok(!bind.canCommand(caster,t),"no full HP bind "+key);
                 t.setHitpoints(1);
+                if (caught==3)
+                {
+                    c.ok(bind.spent(caster) && !bind.isUsable() && !bind.onUse(caster,at),"fourth bind blocked");
+                    c.eq(caster.getFlags().getAsInt("BGP_TamingUndeadDays"),9,"no extra days on rejection");
+                    caster.getSkills().getSkillByID("effects.bgp_taming_undead").onNewDay();
+                    bind.onCombatStarted();
+                    c.eq(bind.used(caster),0,"new combat resets charges");
+                }
                 c.ok(bind.canCommand(caster,t),"low HP guaranteed "+key);
                 c.ok(caster.getTile().getDistanceTo(at)==6 && bind.verifyTargetAndRange(at,caster.getTile()),"six hex target "+key);
                 local itemSlot=::Const.ItemSlot.Accessory;
+                local before=clone stash.getItems();
                 c.ok(bind.onUse(caster,at),"bind actually commits "+key);
                 local got=caster.getItems().getItemAtSlot(itemSlot);
+                if (caught==0) firstPet=got;
+                else
+                {
+                    c.ok(got==firstPet,"first pet stays equipped");
+                    got=null;
+                    foreach (obj in stash.getItems()) if (obj!=null && before.find(obj)==null) { got=obj; break; }
+                    if (got!=null) stash.remove(got);
+                }
+                ++caught;
                 c.ok(got!=null && got.getType()==types[kind] && !at.IsOccupiedByActor,"bind keeps original type "+key);
-                c.ok(caster.getSkills().hasSkill("effects.bgp_taming_undead"),"bind cost "+key);
-                if (got!=null) caster.getItems().unequip(got);
-                c.ok(bind.spent(caster) && !bind.isUsable(),"bind remains spent after removing pet "+key);
+                c.eq(bind.used(caster),caught==4?1:caught,"success count");
+                local fx=caster.getSkills().getSkillByID("effects.bgp_taming_undead");
+                c.eq(fx.getDays(),caught==4?11:caught*3,"accumulated days");
+                if (weakAP==null) weakAP=caster.getActionPointsMax();
+                c.eq(caster.getActionPointsMax(),weakAP,"weakness magnitude does not stack");
                 if (at.IsOccupiedByActor) T.despawnUnit(t);
             }
+            if (firstPet!=null) caster.getItems().unequip(firstPet);
             T.despawnUnit(caster);
             c.eq(M.bodyMass(wild),30,"a physical hound keeps mass despite ghost resistance");
             c.eq(wild.getBaseProperties().MeleeDefense, 15, "wild hound");

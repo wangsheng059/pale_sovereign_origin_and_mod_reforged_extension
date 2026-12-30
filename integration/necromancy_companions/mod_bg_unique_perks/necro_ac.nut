@@ -985,8 +985,9 @@
 		return;
 	try
 	{
-		local days = ::BGP.NecroPet.TamingUndeadDays;
-		_actor.getFlags().set("BGP_TamingUndeadDays", days);
+		local flags = _actor.getFlags();
+		local days = ::Math.max(0, flags.getAsInt("BGP_TamingUndeadDays")) + ::BGP.NecroPet.TamingUndeadDays;
+		flags.set("BGP_TamingUndeadDays", days);
 		local skills = _actor.getSkills();
 		// Never double-stack with "驯化野兽": replace it cleanly with "驯化亡灵".
 		if (skills.hasSkill("effects.ac_taming_beast"))
@@ -1015,7 +1016,7 @@
 		try
 		{
 			if (::Tactical.isActive() && !_actor.isHiddenToPlayer())
-				::Tactical.EventLog.log(::Const.UI.getColorizedEntityName(_actor) + "陷入【驯化亡灵】状态（持续 " + days + " 天）");
+				::Tactical.EventLog.log(::Const.UI.getColorizedEntityName(_actor) + "的【驯化亡灵】延长 3 天（剩余 " + days + " 天）");
 		}
 		catch (e3)
 		{

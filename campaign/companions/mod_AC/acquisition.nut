@@ -29,6 +29,13 @@ Q.destination <- function(actor, method)
     if (actor == null || ::MSU.isNull(actor)) return "";
     local item = actor.getItems().getItemAtSlot(::Const.ItemSlot.Accessory);
     if (item == null) return "equip";
+    // A bound flyer uses the companion library rather than a native coffin type.
+    if (method == "bind" && actor.getFaction() == ::Const.Faction.Player && "getType" in item && "setType" in item)
+    {
+        local type = item.getType(), compat = ::AC_PH_Compat;
+        if (::BGP.NecroPet.isOwnType(type) || ("FlightBoundPetTypes" in compat && type in compat.FlightBoundPetTypes))
+            return ::World.Assets.getStash().hasEmptySlot() ? "stash" : "";
+    }
     local S = this.pale();
     if (S == null || !S.canStashPet(actor)) return "";
     if (method == "tame" && !actor.getSkills().hasSkill("perk.bgp_necro_grandmaster")) return "";

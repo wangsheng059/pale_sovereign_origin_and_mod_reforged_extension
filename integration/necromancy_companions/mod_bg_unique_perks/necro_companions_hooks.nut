@@ -145,7 +145,7 @@ if (::BGP.HasAC)
 		};
 	});
 
-	// Restore active 3-day "驯化亡灵" world/tactical debuff from brother flags on save load.
+	// Restore the full remaining binding duration from the caster flags.
 	::LocalNecroAC.hook("scripts/entity/tactical/player", function(q)
 	{
 		q.onDeserialize = @(__original) function( _in )

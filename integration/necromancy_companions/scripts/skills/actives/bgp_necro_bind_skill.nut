@@ -1,6 +1,6 @@
 // Bind shares its destination, acquisition and identity checks with taming.
 this.bgp_necro_bind_skill <- ::inherit("scripts/skills/skill", {
-	m = {},
+	m = { Limit = 3 },
 	function create()
 	{
 		this.m.ID = "actives.bgp_necro_bind";
@@ -40,7 +40,7 @@ this.bgp_necro_bind_skill <- ::inherit("scripts/skills/skill", {
 	{
 		local ret = this.skill.getDefaultUtilityTooltip();
 		local user = this.getContainer().getActor();
-        ret.push({id=9,type="text",icon="ui/icons/special.png",text="每场战斗限成功驱役 1 次。"+(this.spent(user)?"本场已使用。":"")});
+        ret.push({id=9,type="text",icon="ui/icons/special.png",text="每场最多成功驱役 "+this.m.Limit+" 次，本场剩余 "+(this.m.Limit-this.used(user))+" 次。"});
 		local pct = this.getEnemyHpThresholdPct(user);
 		local resolve = ::BGP.Necro.getResolve(user);
 		local injuryClause = ::BGP.NecroPet.isPermanentInjuryEnabled() ? ("，并随机获得 " + ::MSU.Text.colorNegative("1") + " 处永久伤") : "";
@@ -53,11 +53,11 @@ this.bgp_necro_bind_skill <- ::inherit("scripts/skills/skill", {
                 "保留属性、名字、生命上限和当前伤势" + restraintClause + injuryClause },
 			{ id = 12, type = "text", icon = "ui/icons/special.png", text = "之后和其他饰品栏的宠物一样放出、收回、升级，升级时从亡灵特质池抽特质，11 级得到死灵契约" },
 			{ id = 13, type = "text", icon = "ui/icons/special.png", text = "记录目标当前武器和护甲：每次放出均为满耐久同款，不作为战利品掉落" },
-			{ id = 14, type = "text", icon = "ui/icons/warning.png", text = "收服后施法者进入 " + ::MSU.Text.colorNegative("3") + " 天「驯化亡灵」状态（全属性 " + ::MSU.Text.colorNegative("-50%") + "、行动点 " + ::MSU.Text.colorNegative("-3") + "）" }
+			{ id = 14, type = "text", icon = "ui/icons/warning.png", text = "每成功收服一只，施法者的「驯化亡灵」延长 " + ::MSU.Text.colorNegative("3") + " 天（只累计天数，全属性 " + ::MSU.Text.colorNegative("-50%") + "、行动点 " + ::MSU.Text.colorNegative("-3") + "）" }
 		]);
 		if (!this.hasDestination(user))
             ret.push({ id=20, type="text", icon="ui/icons/warning.png", text=::MSU.Text.colorNegative(
-                ("PaleSovereign" in ::getroottable()) && ::PaleSovereign.isChief(user) ? "需要空饰品栏，或佩戴棺椁并留出一格仓库" : "饰品栏已被占用") });
+                "需要空饰品栏，或佩戴亡灵宠物并留出一格仓库") });
 		return ret;
 	}
 
@@ -69,12 +69,17 @@ this.bgp_necro_bind_skill <- ::inherit("scripts/skills/skill", {
     function onCombatStarted()
     {
         local actor=this.getContainer().getActor();
-        actor.m.BGP_BindUsed <- false;
+        actor.m.BGP_BindCount <- 0;
+    }
+
+    function used(user)
+    {
+        return "BGP_BindCount" in user.m ? user.m.BGP_BindCount : 0;
     }
 
     function spent(user)
     {
-        return "BGP_BindUsed" in user.m && user.m.BGP_BindUsed;
+        return this.used(user) >= this.m.Limit;
     }
 
 	function isUsable()
@@ -127,7 +132,7 @@ this.bgp_necro_bind_skill <- ::inherit("scripts/skills/skill", {
         local target = _targetTile.getEntity();
         local type = ::BGP.NecroPet.getTypeForEntity(target, false);
         if (type == null || !::AC.Acquire.commit(_user, target, type, "bind")) return false;
-        _user.m.BGP_BindUsed <- true;
+        _user.m.BGP_BindCount <- this.used(_user) + 1;
         return true;
     }
 });

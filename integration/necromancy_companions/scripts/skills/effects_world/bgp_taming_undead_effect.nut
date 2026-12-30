@@ -1,5 +1,4 @@
-// 3-day world & tactical debuff applied when a Necromancer / Mentor tames or binds an undead:
-// -50% to all 8 core attributes and -3 Action Points for 3 days.
+// Each successful binding adds three days to one debuff. Its penalties never multiply.
 // Persisted via actor.m.Flags ("BGP_TamingUndeadDays") with IsSerialized = false for 100% save stream safety.
 this.bgp_taming_undead_effect <- ::inherit("scripts/skills/skill", {
 	m = {
