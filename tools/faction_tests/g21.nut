@@ -51,7 +51,9 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                                 c.ok(owned.getID() != a.ID, "not in settlement list");
                     }
                 }
-                c.eq(added + reused + F.D.Degraded.len(), 4*n + 4*south + (court != null ? 3 : 0) + (holy != null ? 3 : 0),"quota");
+                local frontier = F.hubs().filter(@(_,h) F.isFrontier(h.Kind)).len();
+                c.eq(frontier,5,"five frontier hubs");
+                c.eq(added + reused + F.D.Degraded.len(), 4*n + 4*south + (court != null ? 3 : 0) + (holy != null ? 3 : 0) + 3*frontier,"quota");
                 c.Notes.push("north="+n+" south="+south+" add="+added+" reuse="+reused+" degraded="+F.D.Degraded.len());
             });
             T.caseRun(212, "test_212_accounting", function(c)
@@ -81,13 +83,18 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
             });
             T.caseRun(214, "test_214_guard_slots", function(c)
             {
-                local full = { north = 36, south = 34, court = 42, holy = 33 }, ruined = { north = 25, south = 23, court = 23, holy = 29 };
+                local full = { north=36, south=34, court=42, holy=33, barbarian=32, orc_bloodfang=34,
+                               orc_mirefang=34, orc_skullsplitter=34, undead=40 };
+                local ruined = { north=25, south=23, court=23, holy=29, barbarian=20, orc_bloodfang=22,
+                                 orc_mirefang=22, orc_skullsplitter=22, undead=24 };
                 foreach (h in F.hubs())
                 {
                     c.eq(F.guardCount(h),full[h.Kind],h.UID+" full");
                     foreach (a in h.Children)
                         c.ok(a.Active && (F.isLocation(h) || F.entity(a.ID).isActive()),h.UID + " startup " + a.Role);
                     local masks = h.Kind == "court" ? [42,37,36,31,34,29,28,23] : null;
+                    if (F.isFrontier(h.Kind))
+                        masks=h.Kind=="undead"?[40,36,32,28,36,32,28,24]:h.Kind=="barbarian"?[32,28,28,24,28,24,24,20]:[34,30,30,26,30,26,26,22];
                     foreach (u in h.Roster)
                     {
                         local t = F.troop(h,u,::Const.Faction.Enemy);
@@ -101,7 +108,7 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                     for (local mask=0; mask<(1<<h.Children.len()); ++mask)
                     {
                         foreach (a in h.Children) a.Active = (mask & (1<<a.Index)) == 0;
-                        if (masks != null) c.eq(F.guardCount(h),masks[mask],"court mask "+mask);
+                        if (masks != null) c.eq(F.guardCount(h),masks[mask],h.Kind+" mask "+mask);
                     }
                     c.eq(F.guardCount(h),ruined[h.Kind],h.Kind+" ruined");
                     foreach (a in h.Children) a.Active = true;
