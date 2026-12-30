@@ -1350,8 +1350,7 @@ S.buildPetInspectorData <- function()
                     try
                     {
                         local inst = ::new(qScript);
-                        if ("getName" in inst) qName = inst.getName();
-                        else if ("Name" in inst.m) qName = inst.m.Name;
+                        qName = inst.getName();
                         qDesc = this.extractSkillHoverDesc(inst);
                     }
                     catch (e) {}

@@ -68,7 +68,7 @@ this.uc_form_skeleton_effect <- this.inherit("scripts/skills/effects/uc_form_eff
 	{
 		if (_skill == null || !_skill.isAttack()) return false;
 		if (_skill.isRanged()) return true;
-		return ("getDamageType" in _skill) && _skill.getDamageType().contains(::Const.Damage.DamageType.Piercing);
+		return _skill.getDamageType().contains(::Const.Damage.DamageType.Piercing);
 	}
 
 	function onBeforeDamageReceived( _attacker, _skill, _hitInfo, _properties )

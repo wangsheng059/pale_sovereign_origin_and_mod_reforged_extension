@@ -482,7 +482,7 @@ S.battleLoadingScene <- function( _properties, _pos = null, _paleOrigin = true )
     if (chosen == null && _properties != null && "Parties" in _properties && _properties.Parties != null)
         foreach (p in _properties.Parties)
         {
-            if (p == null || ::MSU.isNull(p) || !("getFlags" in p)) continue;
+            if (p == null || ::MSU.isNull(p)) continue;
             local tag = p.getFlags().get("FH_Scene");
             if (tag != null && tag in fhScenes) { chosen = tag; break; }
         }

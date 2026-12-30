@@ -31,6 +31,9 @@ this.pale_crusader_inquisitor_crossbow <- ::inherit("scripts/items/weapons/heavy
         this.m.Reach = 0;
     }
 
+    // Callers probe with "isLoaded" in weapon, which cannot see an inherited method.
+    function isLoaded() { return this.heavy_crossbow.isLoaded(); }
+
     function addSkill( _skill )
     {
         if (_skill != null && _skill.getID() == "actives.shoot_bolt" && this.m.RangeMax > 6)

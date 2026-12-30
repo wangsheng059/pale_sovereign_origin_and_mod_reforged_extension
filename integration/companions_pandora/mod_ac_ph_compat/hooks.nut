@@ -306,11 +306,7 @@
 	local name = pick[0];
 	try
 	{
-		local inst = ::new(script);
-		if ("getName" in inst)
-			name = inst.getName();
-		else if ("Name" in inst.m)
-			name = inst.m.Name;
+		name = ::new(script).getName();
 	}
 	catch (e) {}
 	return { ID = pick[0], Script = script, Name = name };

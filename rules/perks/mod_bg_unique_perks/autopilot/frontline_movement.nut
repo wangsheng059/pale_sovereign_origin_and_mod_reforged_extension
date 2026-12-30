@@ -1346,7 +1346,7 @@ foreach (_k, _v in {
         try { if (("m" in ipSk) && ipSk.m != null && ("IsForceEnabled" in ipSk.m) && ipSk.m.IsForceEnabled) return true; } catch (eIP2) {}
         try {
             local mh = _actor.getMainhandItem();
-            if (mh != null && ("getID" in mh))
+            if (mh != null)
             {
                 local mhid = mh.getID();
                 if (mhid.find("banner") != null || mhid.find("standard") != null)
@@ -1367,7 +1367,7 @@ foreach (_k, _v in {
             return true;
         try {
             local mh = _actor.getMainhandItem();
-            if (mh != null && ("getID" in mh))
+            if (mh != null)
             {
                 local mhid = mh.getID();
                 if (mhid.find("banner") != null || mhid.find("standard") != null)

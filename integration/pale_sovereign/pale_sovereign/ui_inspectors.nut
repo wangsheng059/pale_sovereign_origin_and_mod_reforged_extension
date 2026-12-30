@@ -1232,7 +1232,7 @@ S.buildSoulboundArchiveData <- function()
             try
             {
                 local lp = ::new(legacyScript);
-                if (legacyName == "" && ("getName" in lp)) legacyName = lp.getName();
+                if (legacyName == "") legacyName = lp.getName();
                 if ("extractSkillHoverDesc" in this)
                     legacyDesc = this.extractSkillHoverDesc(lp, "");
                 else if ("getDescription" in lp)

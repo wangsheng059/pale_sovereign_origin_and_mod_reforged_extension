@@ -492,7 +492,7 @@ S.spawnTieredSiegeParty <- function( _faction, _tile, _name, _template, _targetR
         }
 
         local isSouthern = _factionType == ::Const.FactionType.OrientalCityState || _factionType == ::Const.FactionType.OrientalBandits;
-        local factionName = ("getName" in _faction) ? _faction.getName() : "";
+        local factionName = _faction.getName();
 
         local guardC1 = 0;
         while (champCount < _minChamps && guardC1 < 16)

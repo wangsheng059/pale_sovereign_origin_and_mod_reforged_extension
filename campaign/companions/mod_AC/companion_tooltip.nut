@@ -217,11 +217,7 @@
 			if (typeof quirk=="string" && quirk.find("scripts/companions/quirks/ac_ph_champion_")==0) continue;
 			try
 			{
-				local getQuirk = this.new(quirk);
-				if ("getName" in getQuirk)
-					knownQuirks.push(getQuirk.getName());
-				else if ("Name" in getQuirk.m)
-					knownQuirks.push(getQuirk.m.Name);
+				knownQuirks.push(this.new(quirk).getName());
 			}
 			catch (error)
 			{

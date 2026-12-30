@@ -116,7 +116,7 @@ this.uc_form_mummy_effect <- this.inherit("scripts/skills/effects/uc_form_effect
 	function isFireHit( _skill, _hitInfo )
 	{
 		if (_hitInfo != null && ("DamageType" in _hitInfo) && _hitInfo.DamageType == ::Const.Damage.DamageType.Burning) return true;
-		return _skill != null && ("getDamageType" in _skill) && _skill.getDamageType().contains(::Const.Damage.DamageType.Burning);
+		return _skill != null && _skill.getDamageType().contains(::Const.Damage.DamageType.Burning);
 	}
 
 	function getFormTraitLines()

@@ -127,9 +127,9 @@ this.ai_dark_chant <- this.inherit("scripts/ai/tactical/behavior", {
 	{
 		if (::LocalDavkul.Debug) ::LocalDavkul.log(format("Checking for %s", _entity.getName()), "mod_cultists");
 		local mainhand = _entity.getItems().getItemAtSlot(this.Const.ItemSlot.Mainhand)
-		if (mainhand != null && mainhand.isItemType(this.Const.Items.ItemType.Weapon) && "getRangeIdeal" in mainhand && mainhand.getRangeIdeal() == _distance) return true
+		if (mainhand != null && mainhand.isItemType(this.Const.Items.ItemType.Weapon) && mainhand.getRangeIdeal() == _distance) return true
 		foreach (item in _entity.getItems().getAllItemsAtSlot(this.Const.ItemSlot.Bag)){
-			if (item != null && item.isItemType(this.Const.Items.ItemType.Weapon) && "getRangeIdeal" in item && item.getRangeIdeal() == _distance) return true
+			if (item != null && item.isItemType(this.Const.Items.ItemType.Weapon) && item.getRangeIdeal() == _distance) return true
 		}
 		return false
 	}

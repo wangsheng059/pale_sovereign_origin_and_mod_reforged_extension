@@ -19,6 +19,8 @@ this.pale_fh_tide_crossbow <- ::inherit("scripts/items/weapons/greenskins/goblin
         this.m.DirectDamageMult = 0.55;
         this.m.StaminaModifier = -11;
     }
+    // Callers probe with "isLoaded" in weapon, which cannot see an inherited method.
+    function isLoaded() { return this.goblin_crossbow.isLoaded(); }
     function onEquip()
     {
         this.goblin_crossbow.onEquip();

@@ -558,11 +558,12 @@ M.getEntityMass <- function(a, load = null, onFoot = false, previewMountMass = n
     if (onFoot && body == 0) return 0;
     if (load == null) load = this.getLoadWeight(a);
     if ("FH" in S && "tuskPauldrons" in S.FH && S.FH.tuskPauldrons(a)) load+=25;
-    if ("getSkills" in a && a.getSkills().hasSkill("trait.pale_soul_36")) load+=40;
     // Only worn head and body armor gains mass. Physical load and fatigue stay unchanged.
     try
     {
-        if (massHas(a.getSkills(),"perk.battle_forged")) load += this.getWeight(a) * 35 / 100;
+        local skills = a.getSkills();
+        if (massHas(skills,"trait.pale_soul_36")) load += 40;
+        if (massHas(skills,"perk.battle_forged")) load += this.getWeight(a) * 35 / 100;
     }
     catch (e) {}
     if (previewMountMass != null) return (body + load + previewMountMass).tointeger();

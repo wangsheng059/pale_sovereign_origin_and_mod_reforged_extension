@@ -340,11 +340,7 @@ S.petPermanentInjuries <- function( _item )
         local name = q;
         try
         {
-            local inst = ::new(q);
-            if ("getName" in inst)
-                name = inst.getName();
-            else if ("Name" in inst.m)
-                name = inst.m.Name;
+            name = ::new(q).getName();
         }
         catch (e) {}
         out.push({ Script = q, Name = name });

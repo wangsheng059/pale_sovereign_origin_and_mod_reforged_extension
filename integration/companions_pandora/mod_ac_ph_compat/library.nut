@@ -312,11 +312,7 @@ if ("AC" in ::getroottable() && "buildCompanionItemTooltip" in ::AC && !("Toolti
 			{
 				try
 				{
-					local inst = ::new(q);
-					if ("getName" in inst)
-						injuryNames.push(inst.getName());
-					else if ("Name" in inst.m)
-						injuryNames.push(inst.m.Name);
+					injuryNames.push(::new(q).getName());
 				}
 				catch (e) {}
 			}
