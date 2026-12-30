@@ -1140,31 +1140,33 @@ S.Mod.hook("scripts/entity/tactical/actor", function(q)
 
     q.kill = @(__original) function( _killer = null, _skill = null, _fatality = ::Const.FatalityType.None, _silent = false )
     {
-        local wasAlive = this.isAlive();
+        // Native death can retire the actor or replace its faction before returning.
+        local battle = S.Battle;
+        local chief = battle != null && this.isAlive() && S.isActive() ? S.chief() : null;
+        local enemy = chief != null && this.getFaction() != ::Const.Faction.PlayerAnimals
+            && !this.getFlags().has("PaleRaised") && !this.isAlliedWith(chief);
+        local plunder = enemy && S.isBloodPlunderEnemy(this);
+        local boss = enemy && S.followerLevel("wight_captain") >= 5 && S.isFactionFixedBoss(this)
+            && _killer != null && !::MSU.isNull(_killer) && _killer.isAlliedWith(chief);
+        local eid = boss ? this.getID() : 0;
+        local alreadyChamp = boss && this.getSkills().hasSkill("racial.champion");
         local ret = __original(_killer, _skill, _fatality, _silent);
-        if (!wasAlive || this.isAlive() || S.Battle == null || !S.isActive())
+        if (!enemy || S.Battle != battle || this.isAlive())
             return ret;
-        local chief = S.chief();
-        if (chief == null || this.isAlliedWith(chief) || this.getFaction() == ::Const.Faction.PlayerAnimals
-            || this.getFlags().has("PaleRaised"))
-            return ret;
-        if (S.isBloodPlunderEnemy(this))
+        if (plunder)
         {
             if (!("BloodPlunderKills" in S.Battle))
                 S.Battle.BloodPlunderKills <- 0;
             ++S.Battle.BloodPlunderKills;
         }
-        if (S.followerLevel("wight_captain") >= 5 && S.isFactionFixedBoss(this)
-            && _killer != null && !::MSU.isNull(_killer) && _killer.isAlliedWith(chief))
+        if (boss)
         {
             if (!("WightBossPaid" in S.Battle))
                 S.Battle.WightBossPaid <- {};
-            local eid = this.getID();
             if (!(eid in S.Battle.WightBossPaid))
             {
                 S.Battle.WightBossPaid[eid] <- true;
                 // Cap total payout at 1,500 crowns even if the fixed boss also carries racial.champion.
-                local alreadyChamp = this.getSkills().hasSkill("racial.champion");
                 local reward = alreadyChamp ? 1250 : 1500;
                 ::World.Assets.addMoney(reward);
                 ::Tactical.EventLog.log("尸妖王侍卫长清点了敌军首领的遗物，战团" + (alreadyChamp ? "额外" : "") + "获得 " + reward + " 克朗。");

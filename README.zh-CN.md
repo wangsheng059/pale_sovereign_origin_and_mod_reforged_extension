@@ -101,7 +101,7 @@
   ```
 - 同一源码目录一次只运行一项构建或部署。另一项命令会在改写候选包和测试脚本前退出，等前一个进程结束后重试即可。进程退出时自动释放锁。
 - **本地部署**默认从已提交的源码构建。在 `mod_src` 运行 `python deploy.py modular --build --test-plan` 预览受影响的测试，使用 `--test-only` 可只测不装，执行 `python deploy.py modular --build` 安装。测试先编译候选 ZIP 内实际变化的 Squirrel 和 JavaScript 脚本，再在镜像目录启动游戏。断言失败、脚本错误、缺少用例或换边战斗记录均阻止安装。只有进程中断、停滞或超时才会自动隔离重试。
-- 本地专项 `frontier` 包含世界生成、危机与经济、战斗与装备三组。完整复核可运行 `python deploy.py modular --build --full --test-only --tests standard,g9,g12,g14,g16,g17,g18,g19,g20,g21`。
+- 用 `python deploy.py modular --build --test-plan` 预览选组，改为 `--test-only` 在隔离镜像验收。`frontier` 包含建图、危机及战斗装备。死亡检查 `g9` 只测相对安装包新增或修改的单位脚本和对应冠军。阵营账目、派兵和存读档模拟 `g20e` 与自动战斗 `g17` 分开按改动选取，均可用 `--tests` 单独指定。
 - 推荐用 `python deploy.py modular --build --verify-install` 安装并验证正式目录及无诊断包的 GOG 主菜单。搭配 `--full` 还会逐项检查全部 ZIP。验收失败时，确认游戏已退出且安装期间没有外部改动后，恢复旧包和两份记录。
 - 单独检查现役安装可执行 `python tools/cavalry_tests/check_install.py` 核对正式包、来源记录与依赖。加 `--launch` 会用 GOG 启动器验证主菜单和关键模组注册，保留原日志。加 `--deep` 会逐个解压检查所有 ZIP。
 ## 许可证与第三方内容
