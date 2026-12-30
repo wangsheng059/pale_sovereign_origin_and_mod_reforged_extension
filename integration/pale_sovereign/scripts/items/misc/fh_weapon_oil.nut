@@ -20,19 +20,25 @@ this.fh_weapon_oil <- ::inherit("scripts/items/item",{
         return [{id=1,type="title",text=this.getName()},{id=2,type="description",text=this.getDescription()},
             {id=3,type="image",image=this.getIcon()},{id=66,type="text",text=this.getValueString()},
             {id=9,type="text",icon="ui/icons/special.png",text=d.Lo+"–"+d.Hi+" 点"+::Elemental.Names[d.Col]+"伤害"+(d.Undead>0?"，对亡灵另加 "+d.Undead+" 点":"")+"。"},
-            {id=10,type="text",icon="ui/icons/special.png",text="未命中、仅盾牌格挡不计次。同一行动多击只扣一次。遇到双系武器时，可选择临时覆盖其中一系。同系已更强时无需涂抹。"}];
+            {id=10,type="text",icon="ui/icons/special.png",text="未命中、仅盾牌格挡不计次。同一行动多击只扣一次。双持或双系武器可按角标区分主/副手与临时覆盖的元素，同系已更强时无需涂抹。"}];
     }
     function onPutIntoBag()
     {
         this.item.onPutIntoBag();
         if (!::Elemental.enabled()) return;
         foreach (hand in [::Const.ItemSlot.Mainhand,::Const.ItemSlot.Offhand])
-            foreach (choice in [0,1])
+        {
+            local direct=::new("scripts/skills/actives/fh_apply_oil");
+            direct.setup(this,hand,0);
+            this.addSkill(direct);
+            for (local col=2;col<8;++col)
             {
-                local sk=::new("scripts/skills/actives/fh_apply_oil");
-                sk.setup(this,hand,choice);
-                this.addSkill(sk);
+                if (col==this.m.Index+2) continue;
+                local alt=::new("scripts/skills/actives/fh_apply_oil");
+                alt.setup(this,hand,col);
+                this.addSkill(alt);
             }
+        }
     }
     function playInventorySound(type) { this.Sound.play("sounds/inventory/potion_pickup_01.wav",::Const.Sound.Volume.Inventory); }
 });

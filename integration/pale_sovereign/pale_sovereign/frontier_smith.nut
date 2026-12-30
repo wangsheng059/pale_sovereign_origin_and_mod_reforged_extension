@@ -50,7 +50,7 @@ F.refitIron <- function(w,paid=false)
     if (key in z.Costs) return false;
     local flags=E.storeEnsureFlags(w);
     if (flags==null) return false;
-    if (!paid) S.takeItems("misc.orc_black_iron_ingot",1);
+    if (!paid && !S.takeItems("misc.orc_black_iron_ingot",1)) return false;
     flags.set("FH_OriginalLoad",w.m.StaminaModifier);
     flags.set("FH_OriginalMax",w.m.RegularDamageMax);
     flags.set("FH_OriginalFatigue",::BBFusion.field(w,"FatigueOnSkillUse"));
@@ -59,6 +59,37 @@ F.refitIron <- function(w,paid=false)
     z.Costs[key] <- {Type=w.getID(),Day=this.D.Day};
     this.applyIron(w);
     return true;
+};
+F.townHasSmith <- function(s)
+{
+    if (s==null || ::MSU.isNull(s) || !s.isAlive()) return false;
+    try
+    {
+        return s.hasBuilding("building.weaponsmith") || s.hasBuilding("building.weaponsmith_oriental")
+            || s.hasBuilding("building.armorsmith") || s.hasBuilding("building.armorsmith_oriental");
+    }
+    catch (e) { return false; }
+};
+F.townSmithReady <- function(s)
+{
+    if (!this.townHasSmith(s) || this.travelDist(s)>1) return false;
+    try { if (s.isInCombat() || s.hasSituation("situation.besieged")) return false; } catch (e) {}
+    if (s.getFlags().get("IsPlayerBase")==true || ::Conquest.isOwnedByPlayer(s)) return true;
+    local h=this.of(s);
+    if (h!=null && this.hasInsider(h)) return true;
+    try { if (s.isAlliedWithPlayer()) return true; } catch (e) {}
+    local fac=::World.FactionManager.getFaction(s.getFaction());
+    return fac!=null && fac.isAlliedWithPlayer();
+};
+F.ironServiceReady <- function(s)
+{
+    if (s==null || ::MSU.isNull(s) || !s.isAlive()) return false;
+    return this.northService(s,30) || this.townSmithReady(s);
+};
+F.refitIronAt <- function(site,w)
+{
+    if (!this.ironServiceReady(site) || !this.refitIron(w,false)) return false;
+    return "已消耗 1 块黑铁粗铸锭，完成【"+w.getName()+"】削柄配重（额外挥击疲劳 −40%，装备负重 −20%，伤害上限 −5%）。";
 };
 S.Mod.hook("scripts/skills/skill",function(q)
 {
@@ -106,8 +137,11 @@ S.Mod.hook("scripts/items/armor_upgrades/armor_upgrade",function(q)
 F.SmithMats <- {
     ["misc.mammoth_tusk"]=["冻原猛犸象牙","misc/mammoth_tusk"],["misc.mammoth_hide"]=["猛犸厚绒皮","misc/mammoth_hide"],
     ["misc.rock_unhold_core"]=["结晶巨魔岩核","misc/rock_unhold_core"],["misc.frost_unhold_fur"]=["冰霜巨魔皮","misc/frost_unhold_fur_item"],
-    ["misc.ancient_obelisk_shard"]=["黑石冥金残片","misc/ancient_obelisk_shard"],["misc.orc_black_iron_ingot"]=["黑铁粗铸锭","misc/orc_black_iron_ingot"]
+    ["misc.ancient_obelisk_shard"]=["黑石冥金残片","misc/ancient_obelisk_shard"],["misc.orc_black_iron_ingot"]=["黑铁粗铸锭","misc/orc_black_iron_ingot"],
+    ["misc.fh_wyvern_egg"]=["飞龙蛋","misc/fh_wyvern_egg"],["misc.salt"]=["矿盐","trade/salt_item"],["misc.copper_ingots"]=["铜锭","trade/copper_ingots_item"]
 };
+if (S.SharedRewardItems.find("misc/fh_wyvern_egg")==null) S.SharedRewardItems.push("misc/fh_wyvern_egg");
+if (S.SharedRewardItems.find("misc/wyvern_venom_gland_item")==null) S.SharedRewardItems.push("misc/wyvern_venom_gland_item");
 foreach (i,key in E.Schools)
 {
     local path="misc/fh_oil_"+key.tolower();
@@ -120,7 +154,7 @@ foreach (key,mat in F.SmithMats)
     S.ForgeRefundPaths[key] <- mat[1];
 }
 F.ForgeLine <- {};
-F.newForgeLine <- function(key,name,kind,target,items,reserve,tier,hours,icon,desc)
+F.newForgeLine <- function(key,name,kind,target,items,reserve,tier,hours,icon,desc,count=1)
 {
     local list=[];
     foreach (m in items) list.push(S.ForgeMaterials[m[0]][0]+" ×"+m[1]);
@@ -128,7 +162,7 @@ F.newForgeLine <- function(key,name,kind,target,items,reserve,tier,hours,icon,de
     foreach (x in list) cost+=(cost==""?"":" + ")+x;
     S.ForgeJobIcons[key] <- icon;
     local row={Key=key,Name=name,Cost=cost,Items=items,Reserve=reserve,Pet=false,Unit=false,Route=0,Desc=desc,Hours=hours,
-        FHProduct=kind,Output=target,Tier=tier};
+        FHProduct=kind,Output=target,Tier=tier,Count=count};
     this.ForgeLine[key] <- S.CastleJobs.len();
     S.CastleJobs.push(row);
 };
@@ -152,10 +186,23 @@ foreach (i,k in E.Schools)
     F.newForgeLine("fh_temper_"+k,E.Names[i+2]+"定向淬炼","temper",k,[["misc.pale_jade",1],["misc."+name,1]],0,1,120,
         "ui/items/misc/"+name+".png","永久赋予武器对应元素。最多两系，不重复覆盖更高效果。");
 }
+// Append new Soul Furnace recipes at the end to keep existing CastleJobs slot indices intact on saves.
+F.newForgeLine("fh_temper_Acid_egg","强酸定向淬炼 · 飞龙蛋","temper","Acid",[["misc.pale_jade",1],["misc.fh_wyvern_egg",1]],0,1,120,
+    "ui/items/misc/fh_wyvern_egg.png","以飞龙蛋替代飞龙强酸涂膏，永久赋予武器强酸伤害（8–12）。仍需 1 枚古代魂玉，最多两系。");
+F.newForgeLine("fh_brew_egg_acid","魂炉萃酸 · 飞龙蛋","brew","misc/fh_oil_acid",[["misc.fh_wyvern_egg",1]],4,1,24,
+    "ui/items/misc/fh_wyvern_egg.png","用飞龙蛋与防腐尸骸在魂炉中提炼 3 瓶飞龙强酸涂膏（每瓶 5 次命中）。",3);
+F.newForgeLine("fh_brew_necro","魂炉炼油 · 冥霜死灵骨油","brew","misc/fh_oil_necro",[["misc.salt",1]],8,1,24,
+    "ui/items/misc/fh_oil_necro.png","以常规矿盐与防腐尸骸炼制 2 瓶冥霜死灵骨油（便携耗材，不影响定向淬炼）。",2);
+F.newForgeLine("fh_brew_ice","魂炉炼油 · 寒羽冰霜膏","brew","misc/fh_oil_ice",[["misc.salt",1]],6,1,24,
+    "ui/items/misc/fh_oil_ice.png","以常规矿盐与防腐尸骸炼制 2 瓶寒羽冰霜膏。",2);
+F.newForgeLine("fh_brew_thunder","魂炉炼油 · 雷霆矿石淬粉","brew","misc/fh_oil_thunder",[["misc.copper_ingots",1]],6,1,24,
+    "ui/items/misc/fh_oil_thunder.png","以常规铜锭与防腐尸骸炼制 2 瓶雷霆矿石淬粉。",2);
+F.newForgeLine("fh_brew_fire","魂炉炼油 · 烈焰火油膏","brew","misc/fh_oil_fire",[["misc.copper_ingots",1],["misc.salt",1]],0,1,24,
+    "ui/items/misc/fh_oil_fire.png","以常规铜锭与矿盐炼制 2 瓶烈焰火油膏。",2);
 F.forgeAvailable <- function(town,row)
 {
     if (town==null || !S.isActive() || !S.castleHas(town,"pale_soul_furnace") || S.effectiveCastleTier(town)<row.Tier) return false;
-    if (row.FHProduct=="temper") return E.enabled();
+    if (row.FHProduct=="temper" || row.FHProduct=="brew") return E.enabled();
     if (row.FHProduct=="imperial") return this.hasImperium(60);
     if (row.FHProduct=="mount" || row.FHProduct=="ascend") return this.on("BarbarianHub") && row.Output in M.Mounts;
     if (row.FHProduct=="saddle") return this.on("BarbarianHub") && row.Output in M.Armors;
@@ -192,6 +239,7 @@ F.forgeCraft <- function(row,extra)
     if (row.FHProduct=="mount") { M.storeRecord(M.newRecord(row.Output,{Source="forge"})); return true; }
     if (row.FHProduct=="saddle") {M.storeRecord(M.newArmorRecord(row.Output,{Source="forge"}),true);return true;}
     if (row.FHProduct=="imperial") return this.holdItem(this.next("imperial_forge"),[::new("scripts/items/"+row.Output)]);
+    if (row.FHProduct=="brew") return this.fixedPrize(this.next("forge_oil"),row.Output,"Count" in row?row.Count:1);
     local item=this.forgeItem(extra);
     if (!this.forgeTarget(row,item)) return false;
     if (row.FHProduct=="ascend")

@@ -85,7 +85,7 @@ F.assaultPreview <- function( h )
 };
 F.localDestination <- function( h, patrol=false )
 {
-    local s=this.site(h), radius=this.period(this.D.Day)[8], choices=[];
+    local s=this.site(h), radius=this.period(this.D.Day)[8], choices=[], seen={};
     if (s==null) return null;
     if (patrol && h.Kind=="holy" && this.D.Day>100)
     {
@@ -93,19 +93,35 @@ F.localDestination <- function( h, patrol=false )
         {
             local dest=this.site(n);
             if (dest!=null && this.canWatchCitadel(h,n) && this.citadelWatch(n)==null
-                && dest.getTile().getDistanceTo(s.getTile())<=radius && S.findNearbyCrusaderCampForTown(dest)!=null) choices.push(dest);
+                && dest.getTile().getDistanceTo(s.getTile())<=radius && S.findNearbyCrusaderCampForTown(dest)!=null)
+            { choices.push(dest); seen[dest.getID()] <- true; }
         }
     }
     foreach (a in h.Children)
     {
         local loc=this.entity(a.ID);
-        if (loc!=null && loc.getTile().getDistanceTo(s.getTile())<=radius && a.Active) choices.push(loc);
+        if (loc!=null && loc.getTile().getDistanceTo(s.getTile())<=radius && a.Active && !(loc.getID() in seen))
+        { choices.push(loc); seen[loc.getID()] <- true; }
     }
     foreach (other in ::World.EntityManager.getSettlements())
     {
-        if (other==null || !other.isAlive() || other.getID()==h.ID || C.ownerID(other)!=h.Owner) continue;
+        if (other==null || !other.isAlive() || other.getID()==h.ID || other.getID() in seen || C.ownerID(other)!=h.Owner) continue;
         local dist=s.getTile().getDistanceTo(other.getTile());
-        if (dist>1 && dist<=radius) choices.push(other);
+        if (dist>1 && dist<=radius) { choices.push(other); seen[other.getID()] <- true; }
+    }
+    if (this.isFrontier(h.Kind) || h.Kind=="court")
+    {
+        // Include faction lairs within patrol radius so tribal/frontier patrols roam territory instead of bouncing between adjacent facilities.
+        local fac=::World.FactionManager.getFaction(h.Owner);
+        if (fac!=null)
+            foreach (camp in fac.getSettlements())
+            {
+                if (camp==null || ::MSU.isNull(camp) || !camp.isAlive() || camp.getID()==h.ID || camp.getID() in seen) continue;
+                local cf=camp.getFlags();
+                if (cf.has("IsContractLocation") || cf.has("IsQuestLocation") || cf.get("IsPlayerBase")==true) continue;
+                local dist=s.getTile().getDistanceTo(camp.getTile());
+                if (dist>1 && dist<=radius) { choices.push(camp); seen[camp.getID()] <- true; }
+            }
     }
     return choices.len()==0 ? null : choices[::Math.rand(0,choices.len()-1)];
 };
@@ -141,13 +157,29 @@ F.settleParty <- function( h, g, party )
     {
         if (u.Boss && u.Role in this.FrontierLeaders) continue;
         if (!u.Alive) { this.refundMount(u,true); continue; }
-        if (u.Role=="spider" || u.Role in this.IndependentPrice) u.Allocation="returned";
+        local beastBack=false;
+        if (u.Role=="spider" || u.Role in this.IndependentPrice)
+        {
+            beastBack=(u.Role in this.IndependentPrice && u.Allocation=="allocated" && u.PoolID!="" && u.PaidAmount>0);
+            u.Allocation="returned";
+        }
         else this.refundMount(u,false);
         if (!u.Boss)
         {
             local home=this.getHub(u.SourceHubUID);
-            if (home!=null && home.Owner==u.SourceOwnerUID && home.Epoch==u.SourceEpoch)
+            if (home!=null && !home.Destroyed && home.Owner==u.SourceOwnerUID && home.Epoch==u.SourceEpoch)
             {
+                if (this.isFrontier(home.Kind) && "Paid" in u)
+                {
+                    // Return surviving frontier beasts and half of core warband stock via audited Refund flow.
+                    if (beastBack) this.credit(home,u.PoolID,u.PaidAmount,"Refund",false);
+                    foreach (pool,amount in u.Paid)
+                    {
+                        if (pool=="StrategicCrowns" || amount<=0) continue;
+                        local net=pool==u.PoolID ? amount-u.PaidAmount : amount;
+                        if (net>0) this.credit(home,pool,(net+1)/2,"Refund",false);
+                    }
+                }
                 foreach (slot in home.Roster)
                     if (!slot.Alive && slot.Role==u.Role && !slot.Boss && !slot.Champion && slot.Mount=="" && slot.Facility<0)
                     {
@@ -281,7 +313,7 @@ F.updateMilitary <- function( h, g, p, dest, near )
         local next=this.localDestination(h,g.Kind=="patrol");
         if (next==null) { this.goHome(g,p); return; }
         g.Destination=next.getID();
-        this.route(p,next.getTile());
+        if (!this.route(p,next.getTile())) this.goHome(g,p);
         return;
     }
     if (!near) return;

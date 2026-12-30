@@ -232,6 +232,7 @@ mod.queue([">mod_msu",">mod_reforged",">mod_pale_sovereign",">mod_conquest",">mo
             if (h==null) continue;
             local s=F.site(h);
             c.ok(s!=null && s.getFaction()==h.Original && F.of(s)==h,"site owner "+k);
+            if (k=="undead") c.ok(h.Owner>0 && mgr.getFaction(h.Owner)!=null,"undead obelisk bound to live undead faction (D1)");
             c.ok(!(h.ID in ids),"unique site");ids[h.ID] <- k;
             c.eq(h.Children.len(),3,"three facilities "+k);
             foreach (o in h.Children)
@@ -375,6 +376,443 @@ local function selection(c)
             c.eq(F.northPrice(row),price,"same offer "+k);
         }
     }
+    local function holyAndPaleStanding(c)
+    {
+        local holy=F.getHub("holy"), north=F.hubs("north")[0], mire=F.getHub("orc_mirefang");
+        c.ok(holy!=null && north!=null && mire!=null,"required hubs for standing checks");
+        // Holy hub collapse / CrusaderStage==2 downgrade and recovery.
+        local oldStage=S.crusaderStage(), oldFrozen=holy.Frozen;
+        local oldCrises=clone F.D.Crises, oldDay=F.D.Day;
+        S.set("CrusaderStage",1);holy.Frozen=false;
+        c.ok(F.holyAlive(),"holy hub alive in stage 1");
+        S.set("CrusaderStage",2);
+        c.ok(!F.holyAlive(),"holy hub dead when CrusaderStage==2");
+        c.eq(F.frontCommand(holy,F.site(north),"CrusaderPurge","圣焰","raid"),null,"dead holy refuses frontCommand");
+        local ge=::World.FactionManager.getGreaterEvil(), oldGe=clone ge;
+        ge.Type=3;ge.Phase=::Const.World.GreaterEvilPhase.Live;ge.Strength=100.0;
+        F.crisisTick();
+        c.eq(F.chooseFrontTarget("uc2",F.site(holy)),null,"uc2 disabled when holy destroyed");
+        S.set("CrusaderStage",oldStage);holy.Frozen=true;
+        c.ok(!F.holyAlive(),"frozen holy hub is inactive");
+        holy.Frozen=oldFrozen;
+        ge.Phase=::Const.World.GreaterEvilPhase.NotSet;F.crisisTick();
+        foreach (k,v in oldGe) ge[k]=v;
+        F.D.Crises=oldCrises;F.D.Day=oldDay;F.crisisTick();
+
+        // Pale Sovereign enemy/ally standing vs living relations.
+        c.ok(S.isActive(),"scenario is Pale Sovereign");
+        c.ok(!F.tolerates(holy),"Pale Sovereign hostile to holy");
+        c.ok(!F.tolerates(north),"Pale Sovereign hostile to northern houses");
+        c.ok(!F.minorOrcs().isAlliedWith(player),"minor orcs hostile to Pale Sovereign");
+        foreach (k in F.Tribes) c.ok(!F.tribeFaction(k).isAlliedWith(player),"tribe hostile "+k);
+        local z=F.frontierState(), oldRel=z.NorthRelation;
+        z.NorthRelation=14;F.syncNorth();c.ok(!F.northNeutral(),"north hostile at 14");
+        z.NorthRelation=15;F.syncNorth();c.ok(F.northNeutral(),"north peaceful entry at 15");
+        z.NorthRelation=oldRel;F.syncNorth();
+
+        // C2 overseer degradation when Mirefang wyvern nest is ruined.
+        local nest=F.child(mire,0,false);
+        c.ok(nest!=null,"mirefang wyvern nest exists");
+        local oldNestActive=nest.Active;
+        nest.Active=false;
+        local deg=F.frontTemplate(mire,"raid",20,0,false,11,400);
+        c.ok(deg!=null,"ruined nest fallback roster valid");
+        foreach (u in deg.Members) c.ok(u.Role!="dragon_whelp" && u.Role!="dragon_beast" && u.Role!="sky_raider" && u.Role!="wyvern_rider","ruined nest blocks wyvern/flyers");
+        nest.Active=oldNestActive;
+    }
+    local function switchCrossMatrix(c)
+    {
+        local mire=F.getHub("orc_mirefang"), barb=F.getHub("barbarian"), blood=F.getHub("orc_bloodfang");
+        local camp=F.site(barb), oldDay=F.D.Day, oldLocked=F.D.Locked.ElementalPhys;
+        local oldOverride=M.Enemies.SettingsOverride;
+        local flSet=S.MSU.ModSettings.getSetting("PaleFlight_Enabled");
+        local oldFl=flSet.getValue();
+        local savedBal={};
+        F.D.Day=130;
+        foreach (h in [mire,barb,blood])
+        {
+            savedBal[h.UID] <- clone h.Balance;
+            foreach (k,v in h.Balance) h.Balance[k]=::Math.max(v,300);
+        }
+
+        // 1. Flight OFF + EnemyMounts ON
+        flSet.setPersistence(false);flSet.setValue(false);
+        c.ok(!S.Flight.isEnabled(),"flight toggled off in memory");
+        local rNoAir=F.frontTemplate(mire,"raid",20,0,false,17,450);
+        c.ok(rNoAir!=null,"mirefang roster valid without flight");
+        foreach (u in rNoAir.Members)
+            c.ok(u.Role!="sky_raider" && u.Role!="wyvern_rider" && u.Role!="dragon_whelp" && u.Role!="dragon_beast","flight off removes flyers/wyverns");
+        local z=F.frontierState(), oldRel=z.NorthRelation;
+        z.NorthRelation=85;F.syncNorth();
+        c.ok(F.northBlock(camp,"frost",F.NorthGoods.frost).find("飞行")!=null,"frost eagle mount blocked when flight off");
+        z.NorthRelation=oldRel;F.syncNorth();
+        flSet.setValue(oldFl);
+
+        // 2. Flight ON + EnemyMounts OFF
+        M.Enemies.SettingsOverride={Enabled=false,RateMult=0.0};
+        c.ok(!M.Enemies.isEnemyMountsEnabled(),"enemy mounts toggled off in memory");
+        local rNoMount=F.frontTemplate(barb,"expedition",20,1,false,17,500);
+        c.ok(rNoMount!=null,"barbarian roster valid without enemy mounts");
+        local mamCount=0;
+        foreach (u in rNoMount.Members)
+        {
+            c.eq(u.Mount,"","enemy mounts off produces dismounted barbarian "+u.Role);
+            if (u.Role=="battle_mammoth") ++mamCount;
+        }
+        c.ok(mamCount<=2,"enemy mounts off does not flood solo mammoths ("+mamCount+")");
+        local rBloodNoMount=F.frontTemplate(blood,"raid",16,0,false,17,320);
+        c.ok(rBloodNoMount!=null,"bloodfang roster valid without enemy mounts");
+        foreach (u in rBloodNoMount.Members) c.eq(u.Mount,"","enemy mounts off removes boar mounts");
+        M.Enemies.SettingsOverride=oldOverride;
+
+        // 3. ElementalPhys OFF vs ON + Affixes toggle
+        F.D.Locked.ElementalPhys=false;F.syncBalance();
+        c.eq(::Const.Tactical.Actor.WildWyvern.Hitpoints,580,"elemental off restores vanilla wyvern HP");
+        c.eq(::Const.World.Spawn.Troops.OrcSkyRaider.Strength,49,"elemental off lifts sky raider floor to 49");
+        F.D.Locked.ElementalPhys=true;F.syncBalance();
+        c.eq(::Const.Tactical.Actor.WildWyvern.Hitpoints,430,"elemental on applies rebalanced wyvern HP");
+        c.eq(::Const.Tactical.Actor.WildWyvernYoung.Hitpoints,270,"elemental on applies rebalanced young wyvern HP");
+        c.eq(::Const.World.Spawn.Troops.OrcSkyRaider.Strength,48,"elemental on applies dedicated sky raider price 48");
+        T.setRandomAffixes(true);c.ok(B.Diablo.MSU.EnableRandomStats,"affixes toggle on");
+        T.setRandomAffixes(false);c.ok(!B.Diablo.MSU.EnableRandomStats,"affixes toggle off");
+
+        foreach (h in [mire,barb,blood]) if (h.UID in savedBal) h.Balance=savedBal[h.UID];
+        F.D.Locked.ElementalPhys=oldLocked;F.syncBalance();
+        F.D.Day=oldDay;
+    }
+    local function rosterSamplingAndPricing(c)
+    {
+        local oldDay=F.D.Day, FC=S.FlightContent;
+        // 1. 5 timestamps x 7 active factions (frontiers + north/south/court) across patrol/expedition & rich/starved.
+        local hubs=[
+            F.hubs("north")[0], F.hubs("south")[0], F.getHub("court"),
+            F.getHub("barbarian"), F.getHub("orc_bloodfang"), F.getHub("orc_mirefang"), F.getHub("orc_skullsplitter"), F.getHub("undead")
+        ];
+        local savedBal={};
+        foreach (h in hubs)
+        {
+            if (h==null) continue;
+            savedBal[h.UID] <- clone h.Balance;
+            foreach (k,v in h.Balance) h.Balance[k]=::Math.max(v,400);
+        }
+        local sampled=0;
+        foreach (d in [30,31,60,61,100,101,150,151,200,201])
+        {
+            F.D.Day=d;
+            foreach (h in hubs)
+            {
+                if (h==null) continue;
+                local isFr=F.isFrontier(h.Kind);
+                local pat=isFr ? F.frontTemplate(h,"patrol",16,0,false,d+7,320) : F.template(h,"patrol",16);
+                local exp=isFr ? F.frontTemplate(h,"expedition",20,1,d>=151,d+13,480) : F.template(h,"expedition",20);
+                c.ok(pat!=null && pat.Members.len()>0,"patrol roster "+h.Kind+" d"+d);
+                c.ok(exp!=null && exp.Members.len()>0,"expedition roster "+h.Kind+" d"+d);
+                if (isFr && d>=151)
+                {
+                    foreach (u in exp.Members)
+                        c.ok(u.Role!="young" && u.Role!="scar_snatcher" && u.Role!="thrall" && u.Role!="aux_light",
+                            "late expedition zero weak troops "+h.Kind+" d"+d+" got "+u.Role);
+                }
+                ++sampled;
+            }
+        }
+        T.logPair("roster_sampling",{samples=sampled,days=10,hubs=hubs.len()});
+
+        // 2. Young wyvern 29/30 x 114/115 & Day 65 159/160 adult wyvern boundary + WildWyvernYoung StartingResourceMin.
+        local dsYoung=("DynamicSpawns" in ::getroottable() && FC.WorldAfterHooksInstalled) ? ::DynamicSpawns.Public.getUnit("Unit.Pale.WildWyvernYoung") : null;
+        if (dsYoung!=null) c.eq(dsYoung.m.StartingResourceMin,115,"WildWyvernYoung DS StartingResourceMin==115");
+        local mire=F.getHub("orc_mirefang");
+        local sawYoung30_115=false, sawAdult65_160=false;
+        foreach (pair in [[29,115,false],[30,114,false],[30,115,true]])
+        {
+            F.D.Day=pair[0];
+            for (local sd=1;sd<=20;++sd)
+            {
+                local res=F.frontTemplate(mire,"patrol",16,0,false,sd,pair[1]);
+                c.ok(res!=null,"mirefang boundary d"+pair[0]+" b"+pair[1]);
+                foreach (u in res.Members)
+                {
+                    if (!pair[2]) c.ok(u.Role!="dragon_whelp" && u.Role!="dragon_beast","no wyvern at d"+pair[0]+" b"+pair[1]);
+                    else
+                    {
+                        c.ok(u.Role!="dragon_beast","no adult wyvern on d30");
+                        if (u.Role=="dragon_whelp") sawYoung30_115=true;
+                    }
+                }
+            }
+        }
+        c.ok(sawYoung30_115,"young wyvern eligible at day 30 budget 115");
+        F.D.Day=65;
+        for (local sd=1;sd<=30;++sd)
+        {
+            local res159=F.frontTemplate(mire,"patrol",16,0,false,sd,159);
+            foreach (u in res159.Members) c.ok(u.Role!="dragon_beast","no adult wyvern at d65 budget 159");
+            local res160=F.frontTemplate(mire,"patrol",16,0,false,sd,160);
+            foreach (u in res160.Members) if (u.Role=="dragon_beast") sawAdult65_160=true;
+        }
+        c.ok(sawAdult65_160,"adult wyvern eligible at day 65 budget 160");
+        // Native orc army FC.airProposals 29/30 x 114/115 young wyvern & 65 x 159/160 adult wyvern boundaries (#45).
+        local lowRng={ nextInt = @(lo, hi) lo };
+        local orcCnt={ Orc = 6, Zombie = 0, Goblin = 0, Noble = 0, Blood = 0, Size = 6, ShamanDuty = false };
+        c.eq(FC.airProposals(lowRng,29,115,orcCnt).len(),0,"FC.airProposals day 29 blocks young wyvern");
+        c.eq(FC.airProposals(lowRng,30,114,orcCnt).len(),0,"FC.airProposals budget 114 blocks young wyvern");
+        local p30_115=FC.airProposals(lowRng,30,115,orcCnt);
+        c.ok(p30_115.len()>0,"FC.airProposals day 30 budget 115 allows young wyvern");
+        foreach (row in p30_115) c.eq(row.Key,"WildWyvernYoung","FC.airProposals d30 b115 only WildWyvernYoung");
+        local p65_159=FC.airProposals(lowRng,65,159,orcCnt);
+        c.ok(p65_159.len()>0,"FC.airProposals day 65 budget 159 proposes young wyverns");
+        foreach (row in p65_159) c.ok(row.Key!="WildWyvern","FC.airProposals d65 b159 blocks adult WildWyvern");
+        local p65_160=FC.airProposals(lowRng,65,160,orcCnt), sawNativeAdult=false;
+        foreach (row in p65_160) if (row.Key=="WildWyvern") sawNativeAdult=true;
+        c.ok(sawNativeAdult,"FC.airProposals day 65 budget 160 allows adult WildWyvern");
+
+        // 3. Shaman size boundaries 14/15/29/30 + authorized flag.
+        c.eq(FC.shamanLimit(14,true),0,"shaman limit size 14");
+        c.eq(FC.shamanLimit(15,true),1,"shaman limit size 15");
+        c.eq(FC.shamanLimit(29,true),1,"shaman limit size 29");
+        c.eq(FC.shamanLimit(30,true),2,"shaman limit size 30");
+        c.eq(FC.shamanLimit(30,false),0,"shaman limit unauthorized");
+        c.eq(F.shamanSlots(14,60,300,true,1),0,"front shamanSlots size 14");
+        c.eq(F.shamanSlots(30,44,300,true,1),0,"front shamanSlots day 44");
+        c.eq(F.shamanSlots(30,45,249,true,1),0,"front shamanSlots budget 249");
+        c.ok(F.shamanSlots(15,60,250,true,1)<=1,"front shamanSlots size 15 cap 1");
+        c.ok(F.shamanSlots(30,60,250,true,1)<=2,"front shamanSlots size 30 cap 2");
+
+        // 4. Generic infantry 40 -> 40 -> 40 saddle/dismount & dedicated cavalry full-chain consistency.
+        c.eq(F.mountedPrice(40,"","warhorse"),40,"generic infantry warhorse 40->40");
+        c.eq(F.mountedPrice(40,"foot","golden_eagle"),40,"generic infantry golden eagle 40->40");
+        c.eq(F.mountedPrice(40,"knight","knight_warhorse"),49,"dedicated T3 knight seat 40+9=49");
+        c.eq(F.mountedPrice(20,"eagle","desert_eagle"),40,"dedicated eagle archer 40");
+        c.eq(F.mountedPrice(30,"rider","giant_spider"),50,"dedicated giant spider rider 50");
+        c.eq(F.mountedPrice(50,"rider","sanctum_gryphon"),88,"dedicated sanctum gryphon 88");
+        local tr=clone ::Const.World.Spawn.Troops.BanditRaider;
+        tr.Strength=40;tr.Cost=40;
+        M.Enemies.setBaseStrength(tr,40);
+        c.eq(tr.Strength,40,"foot infantry starts at 40");
+        tr.Script=M.Enemies.mountedScriptOf("bandit_raider","warhorse");
+        M.Enemies.setBaseStrength(tr,40);
+        c.eq(tr.Strength,40,"saddled generic infantry retains 40 strength");
+        c.eq(tr.PaleMountBaseStrength,40,"saddled generic infantry retains 40 base strength");
+        tr.Script=M.Enemies.baseScriptOf(tr.Script);
+        M.Enemies.setBaseStrength(tr,40);
+        c.eq(tr.Strength,40,"dismounted generic infantry remains 40 (40->40->40)");
+        local troops=::Const.World.Spawn.Troops;
+        foreach (k,row in F.DedicatedPrices)
+        {
+            local expected=row[1]==null ? row[0] : ::Math.max(row[0],troops[row[1]].Strength+1);
+            c.eq(troops[k].Strength,expected,"dedicated troop strength "+k);
+            c.eq(troops[k].Cost,expected,"dedicated troop cost "+k);
+        }
+
+        // Restore hub balances and day.
+        foreach (h in hubs) if (h!=null && h.UID in savedBal) h.Balance=savedBal[h.UID];
+        F.D.Day=oldDay;
+    }
+    local function polishWorldA2B3B4C2(c)
+    {
+        local E=::Elemental, B=::BBFusion, z=F.frontierState(), stash=::World.Assets.getStash();
+        local user=::World.State.getPlayer(), oldPos=user.getPos(), oldMoney=::World.Assets.getMoney();
+        local oldRel=z.NorthRelation, hadBloodCd="blood_aid" in z.Cooldowns;
+        local barb=F.getHub("barbarian"), camp=F.site(barb);
+        local approach=function(site)
+        {
+            local t=F.departure(site);
+            user.setPos(t==null?site.getPos():t.Pos);
+        };
+
+        // 1. A2: townHasSmith, ironServiceReady, refitIronAt under Affixes=false and Affixes=true.
+        local smithTown=null;
+        foreach (s in ::World.EntityManager.getSettlements())
+            if (s!=null && !::MSU.isNull(s) && s.isAlive() && F.townHasSmith(s)) { smithTown=s; break; }
+        c.ok(smithTown!=null,"found settlement with smith building");
+        c.ok(!F.townHasSmith(camp),"barbarian camp is not a town smith");
+        approach(camp);
+        z.NorthRelation=35;F.syncNorth();
+        c.ok(F.ironServiceReady(camp),"barbarian camp provides iron refit at relation 35");
+        foreach (aff in [false,true])
+        {
+            T.setRandomAffixes(aff);
+            local ingot=::new("scripts/items/misc/orc_black_iron_ingot");
+            local axe=::new("scripts/items/weapons/greenskins/orc_axe");
+            stash.add(ingot);stash.add(axe);
+            local ingotsBefore=S.countItems("misc.orc_black_iron_ingot");
+            local origLoad=axe.m.StaminaModifier, origMax=axe.m.RegularDamageMax, origFat=B.field(axe,"FatigueOnSkillUse");
+            c.ok(F.ironEligible(axe),"orc axe iron eligible aff="+aff);
+            local msg=F.refitIronAt(camp,axe);
+            c.ok(typeof msg=="string" && msg.find("削柄配重")!=null,"refitIronAt succeeds aff="+aff);
+            c.eq(S.countItems("misc.orc_black_iron_ingot"),ingotsBefore-1,"refit consumes 1 ingot aff="+aff);
+            c.eq(E.flag(E.storeGetFlags(axe),"BlackIronGrip"),1,"BlackIronGrip flag set aff="+aff);
+            local uid=E.storeAssignUID(axe);
+            c.ok(("grip."+uid) in z.Costs,"z.Costs records grip uid aff="+aff);
+            c.ok(!F.ironEligible(axe) && F.refitIronAt(camp,axe)==false,"second iron refit rejected aff="+aff);
+            if (!aff)
+            {
+                c.eq(axe.m.StaminaModifier,::Math.round(origLoad*0.80).tointeger(),"refit load -20% aff=false");
+                c.eq(axe.m.RegularDamageMax,::Math.max(axe.m.RegularDamage,::Math.round(origMax*0.95).tointeger()),"refit max dmg -5% aff=false");
+                c.eq(axe.m.FatigueOnSkillUse,::Math.round(origFat*0.60).tointeger(),"refit extra fatigue -40% aff=false");
+            }
+            else
+            {
+                local r=B.field(axe,"BBF",null);
+                if (r!=null && r.Kind=="weapon") c.eq(r.IronVersion,1,"BBFusion IronVersion==1 aff=true");
+                local baseLoad=(r!=null && r.Kind=="weapon" && "Original" in r && "StaminaModifier" in r.Original)?r.Original.StaminaModifier:origLoad;
+                local baseFat=(r!=null && r.Kind=="weapon" && "Original" in r && "FatigueOnSkillUse" in r.Original)?r.Original.FatigueOnSkillUse:origFat;
+                c.eq(axe.m.StaminaModifier,::Math.round(baseLoad*0.80).tointeger(),"refit load -20% from base aff=true");
+                c.eq(axe.m.FatigueOnSkillUse,baseFat>0?::Math.round(baseFat*0.60).tointeger():baseFat,"refit extra fatigue -40% from base aff=true");
+            }
+            local sawTip=false;
+            foreach (row in axe.getTooltip())
+                if ("id" in row && row.id==9191 && "text" in row && row.text.find("削柄配重")!=null) sawTip=true;
+            c.ok(sawTip,"refitted weapon tooltip shows BlackIronGrip line aff="+aff);
+            stash.remove(axe);
+            if (("grip."+uid) in z.Costs) delete z.Costs["grip."+uid];
+        }
+        T.setRandomAffixes(false);
+
+        // 2. B3: populateOilShop stocks alchemist/marketplace/marketplace_oriental within caps, skips weaponsmith & mismatched stash.
+        local oilTested=false, wsTested=false;
+        foreach (s in ::World.EntityManager.getSettlements())
+        {
+            if (s==null || ::MSU.isNull(s) || !s.isAlive()) continue;
+            foreach (b in s.getBuildings())
+            {
+                if (b==null || ::MSU.isNull(b)) continue;
+                local bid="", bStash=null;
+                try { bid=b.getID(); bStash=b.m.Stash; } catch (e) { continue; }
+                if (bStash==null) continue;
+                if (!wsTested && (bid=="building.weaponsmith" || bid=="building.weaponsmith_oriental"))
+                {
+                    local wsAdded=0;
+                    for (local i=0;i<5;++i) wsAdded+=F.populateOilShop(b,bStash);
+                    c.eq(wsAdded,0,"populateOilShop excludes weaponsmith "+bid);
+                    wsTested=true;
+                }
+                local eligible=bid=="building.alchemist" || bid=="building.marketplace_oriental"
+                    || (bid=="building.marketplace" && (s.hasBuilding("building.temple") || s.isMilitary() || s.getSize()>=2));
+                if (!oilTested && eligible)
+                {
+                    c.eq(F.populateOilShop(b,stash),0,"populateOilShop rejects mismatched stash");
+                    local unwrap=@(e) typeof e=="table" && !("m" in e) && ("item" in e) ? e.item : e;
+                    local keep={};
+                    foreach (entry in bStash.getItems())
+                    {
+                        if (entry==null) continue;
+                        local it=unwrap(entry);
+                        if (it!=null && !::MSU.isNull(it)) keep[it] <- true;
+                    }
+                    local added=0;
+                    for (local i=0;i<15;++i) added+=F.populateOilShop(b,bStash);
+                    c.ok(added>0,"populateOilShop stocks eligible shop "+bid);
+                    c.ok(F.shopOilCount(bStash,"misc.fh_oil_fire")<=2,"shop fire oil cap <=2");
+                    c.ok(F.shopOilCount(bStash,"misc.fh_oil_thunder")<=1,"shop thunder oil cap <=1");
+                    c.ok(F.shopOilCount(bStash,"misc.fh_oil_holy")<=2,"shop holy oil cap <=2");
+                    local toRemove=[];
+                    foreach (entry in bStash.getItems())
+                    {
+                        if (entry==null) continue;
+                        local it=unwrap(entry);
+                        if (it!=null && !::MSU.isNull(it) && !(it in keep)) toRemove.push(it);
+                    }
+                    foreach (it in toRemove) bStash.remove(it);
+                    oilTested=true;
+                }
+                if (oilTested && wsTested) break;
+            }
+            if (oilTested && wsTested) break;
+        }
+        c.ok(oilTested,"tested at least one oil-eligible town shop");
+        c.ok(wsTested,"tested weaponsmith exclusion for oil shop");
+
+        // 3. B4: Northern capital vs side camp independent shelf cooldowns & NorthCapitalOnly gating.
+        ::World.Assets.addMoney(25000);
+        F.credit(barb,"TribalWarband",120);
+        F.credit(barb,"MammothHerd",120);
+        F.credit(barb,"FrostEaglePool",120);
+        z.NorthRelation=85;F.syncNorth();
+        local sideCamp=null, bf=F.factionOf(["Barbarians"]);
+        if (bf!=null)
+            foreach (s in bf.getSettlements())
+                if (s!=camp && F.campValid(s) && F.NorthCamps.find(s.getTypeID())!=null) { sideCamp=s; break; }
+        c.ok(F.isNorthCapital(camp),"Frostmane Great Tent identified as north capital");
+        c.ok(sideCamp!=null && !F.isNorthCapital(sideCamp),"found non-capital northern side camp");
+        if (sideCamp!=null)
+        {
+            local kCap=F.northStockKey(camp,"fur"), kSide=F.northStockKey(sideCamp,"fur");
+            c.eq(kCap,"shelf."+camp.getID()+".fur","capital regular shelf key");
+            c.eq(kSide,"shelf."+sideCamp.getID()+".fur","side camp regular shelf key");
+            c.ok(kCap!=kSide,"regular goods have per-camp independent shelf keys");
+            c.eq(F.northStockKey(sideCamp,"veteran"),"shelf.veteran","capital-only good uses global shelf key");
+            approach(sideCamp);
+            foreach (capKey in ["veteran","barding","named"])
+                c.ok(F.northBlock(sideCamp,capKey,F.NorthGoods[capKey]).find("霜鬃大帐")!=null,"side camp blocks capital-only "+capKey);
+            c.eq(F.northBlock(sideCamp,"fur",F.NorthGoods.fur),"","side camp allows regular fur purchase");
+            local furBefore=S.countItems("misc.mammoth_hide");
+            c.ok(F.northTrade(sideCamp,"fur",false,F.northPrice(F.NorthGoods.fur)),"side camp buys fur");
+            c.ok(F.northBlock(sideCamp,"fur",F.NorthGoods.fur).find("补货")!=null,"side camp fur enters cooldown");
+            approach(camp);
+            c.eq(F.northBlock(camp,"fur",F.NorthGoods.fur),"","capital fur unaffected by side camp cooldown");
+            c.eq(F.northBlock(camp,"veteran",F.NorthGoods.veteran),"","capital allows veteran purchase at 85");
+            if (S.countItems("misc.mammoth_hide")>furBefore) S.takeItems("misc.mammoth_hide",1);
+            if (kSide in z.Stocks) delete z.Stocks[kSide];
+        }
+
+        // 4. C2: MinorOrcs vs three-tribe tooltips (no ID/faction/flag mutation) + 84/85 Blood-Pact gating & reconcile.
+        local minorCamp=null;
+        foreach (s in F.minorOrcs().getSettlements()) if (F.ordinaryCamp(s,true)) { minorCamp=s; break; }
+        c.ok(minorCamp!=null,"found minor orc camp");
+        if (minorCamp!=null)
+        {
+            local oldID=minorCamp.getID(), oldFac=minorCamp.getFaction();
+            local mtt=minorCamp.getTooltip(), sawMinor=false;
+            c.eq(minorCamp.getID(),oldID,"minor camp ID unchanged");
+            c.eq(minorCamp.getFaction(),oldFac,"minor camp faction unchanged");
+            c.ok(!minorCamp.getFlags().has("FH_Tribe"),"minor camp has no FH_Tribe flag");
+            c.ok(mtt[0].text.find("无主散部")!=null,"minor camp title tagged 无主散部");
+            foreach (e in mtt) if ("id" in e && e.id==9412 && e.text.find("无主散部（不计三部威慑")!=null) sawMinor=true;
+            c.ok(sawMinor,"minor camp tooltip explains non-intimidation rule");
+            local mParty=F.minorOrcs().spawnEntity(minorCamp.getTile(),"散部测试队",false,::Const.World.Spawn.OrcRoamers,120);
+            local ptt=mParty.getTooltip(), sawPartyMinor=false;
+            c.ok(ptt[0].text.find("无主散部")!=null,"minor party title tagged 无主散部");
+            foreach (e in ptt) if ("id" in e && e.id==9412 && e.text.find("无主散部（不计三部威慑")!=null) sawPartyMinor=true;
+            c.ok(sawPartyMinor && !mParty.getFlags().has("FH_Tribe"),"minor party tooltip tagged without FH_Tribe");
+            mParty.die();
+        }
+        local mireSite=F.site(F.getHub("orc_mirefang")), ttt=mireSite.getTooltip(), sawTribe=false;
+        c.ok(ttt[0].text.find("腐鳞毒沼")!=null,"major tribe camp title tagged with tribe name");
+        foreach (e in ttt) if ("id" in e && e.id==9412 && e.text.find("计入腐鳞毒沼")!=null) sawTribe=true;
+        c.ok(sawTribe,"major tribe camp tooltip explains intimidation tracking");
+
+        approach(camp);
+        z.NorthRelation=84;F.syncNorth();
+        foreach (k in ["blood_mammoth","blood_eagle"])
+            c.ok(F.bloodAidBlock(camp,k).find("85")!=null,"blood aid blocked at relation 84: "+k);
+        foreach (k in ["blood_champ","blood_beast"])
+            c.ok(F.bloodArenaBlock(camp,k).find("85")!=null,"blood arena blocked at relation 84: "+k);
+        z.NorthRelation=85;F.syncNorth();
+        c.eq(F.bloodAidBlock(camp,"blood_mammoth"),"","blood_mammoth unlocked at 85");
+        if (S.Flight.isEnabled()) c.eq(F.bloodAidBlock(camp,"blood_eagle"),"","blood_eagle unlocked at 85 with flight");
+        if (::World.getTime().IsDaytime)
+        {
+            c.eq(F.bloodArenaBlock(camp,"blood_champ"),"","blood_champ unlocked at 85 daytime");
+            c.eq(F.bloodArenaBlock(camp,"blood_beast"),"","blood_beast unlocked at 85 daytime");
+        }
+        else
+        {
+            c.ok(F.bloodArenaBlock(camp,"blood_champ").find("白昼")!=null,"blood_champ daytime gate at night");
+            c.ok(F.bloodArenaBlock(camp,"blood_beast").find("白昼")!=null,"blood_beast daytime gate at night");
+        }
+        c.ok(F.summonBloodPactAid(camp,"blood_mammoth"),"summon blood_mammoth escort at 85");
+        c.ok(F.bloodAidActive()!=null,"bloodAidActive tracks active escort");
+        c.ok(F.bloodAidBlock(camp,"blood_eagle").find("已有")!=null,"blocks simultaneous second blood aid");
+        c.ok(F.releaseBloodAid(false),"release blood_mammoth escort early");
+        c.eq(F.bloodAidActive(),null,"bloodAidActive cleared after release");
+        c.ok(F.reconcile(barb),"barbarian hub ledger reconciled after northTrade + bloodAid");
+
+        if (!hadBloodCd && "blood_aid" in z.Cooldowns) delete z.Cooldowns.blood_aid;
+        z.NorthRelation=oldRel;F.syncNorth();
+        ::World.Assets.addMoney(oldMoney-::World.Assets.getMoney());
+        user.setPos(oldPos);
+    }
     T.registerGroup(mod,"g19",{
         Title="Faction roundtrip before thirty fresh worlds",Kind="world",Affixes=false,
         OnWorld=function(ws,done)
@@ -386,6 +824,10 @@ local function selection(c)
                 T.caseRun(1902,"winter_selection_and_c2",selection);
                 T.caseRun(1903,"north_services_occupation_oath",relations);
                 T.caseRun(1905,"native_orc_hunt_and_return",nativeHunt);
+                T.caseRun(1906,"holy_collapse_and_pale_standing",holyAndPaleStanding);
+                T.caseRun(1907,"switch_cross_matrix",switchCrossMatrix);
+                T.caseRun(1908,"roster_sampling_and_pricing_consistency",rosterSamplingAndPricing);
+                T.caseRun(1909,"polish_world_a2_b3_b4_c2",polishWorldA2B3B4C2);
             }
             T.caseRun(1930+idx,"frontier_map_"+idx,function(c){verifyMap(c,idx);});
             if (idx==count-1)

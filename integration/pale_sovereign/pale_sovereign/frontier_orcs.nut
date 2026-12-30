@@ -17,16 +17,40 @@ F.tribalCost <- function(h)
     cost[data[2]] <- data[3];
     return cost;
 };
+F.tribalTributeBrief <- function(k)
+{
+    if (k=="orc_bloodfang") return "黑铁粗铸锭 ×2 + 1,200 克朗";
+    if (k=="orc_mirefang") return ::Elemental.enabled() ? "飞龙蛋 ×1 + 飞龙强酸涂膏 ×2" : "飞龙蛋 ×1 + 飞龙剧毒涂膏 ×2";
+    if (k=="orc_skullsplitter") return "狂战赤菇 ×2 + 1,500 克朗";
+    return "";
+};
+F.tribalTributePack <- function(k)
+{
+    if (k=="orc_bloodfang") return { Items=[["misc/orc_black_iron_ingot",2]], Crowns=1200 };
+    if (k=="orc_mirefang") return { Items=[["misc/fh_wyvern_egg",1],[::Elemental.enabled()?"misc/fh_oil_acid":"misc/wyvern_venom_paste_item",2]], Crowns=0 };
+    if (k=="orc_skullsplitter") return { Items=[["accessory/berserker_mushrooms_item",2]], Crowns=1500 };
+    return null;
+};
 F.tribalTribute <- function(h)
 {
     if (!this.tribalAudience(h)) return false;
-    local a=this.tribeLedger(h.Kind);
-    if (a.Choice!="pending" && a.Choice!="tribute") return false;
+    local a=this.tribeLedger(h.Kind), pack=this.tribalTributePack(h.Kind);
+    if (pack==null || (a.Choice!="pending" && a.Choice!="tribute")) return false;
     a.Choice="tribute";
     local uid="tribute."+h.Kind, price=this.tribalCost(h);
+    if (uid in this.D.Rewards && this.D.Rewards[uid].State!="unclaimed") return false;
     if (!this.reserve(h,uid,price)) return "已选择索贡。当前库存不足，待补给恢复后可再来领取。";
-    if (!this.orcTrophy(h.Kind,uid,false)) {this.cancel(h,uid);return false;}
+    local items=[];
+    foreach (entry in pack.Items)
+        for (local i=0;i<entry[1];++i) items.push(::new("scripts/items/"+entry[0]));
+    if (!this.holdItem(uid,items)) {this.cancel(h,uid);return false;}
+    if (pack.Crowns>0) ::World.Assets.addMoney(pack.Crowns);
     this.commit(h,uid,null,uid);a.Choice="spent";a.Last=this.D.Day;
+    local pending=0;
+    if (uid in this.D.Rewards)
+        foreach (part in this.D.Rewards[uid].Parts) if (part.State!="delivered") ++pending;
+    this.notice("已收取"+this.SideNames[h.Kind]+"高阶贡品包："+this.tribalTributeBrief(h.Kind)+
+        (pending>0?"（行囊已满，剩余 "+pending+" 件已安全暂存，腾出空位后自动入袋）":"")+"。",uid);
     return true;
 };
 F.tribalProtected <- function(it)
@@ -51,17 +75,47 @@ F.tribalItems <- function(h)
     }
     return list;
 };
+F.mireNestCandidates <- function(inID)
+{
+    local all=[
+        ["misc.fh_wyvern_egg","misc/fh_wyvern_egg","飞龙蛋"],
+        ["misc.wyvern_venom_gland","misc/wyvern_venom_gland_item","飞龙毒腺"],
+        ["misc.wyvern_scales","misc/wyvern_scales_item","飞龙鳞片"]
+    ];
+    local out=[];
+    foreach (row in all) if (row[0]!=inID) out.push(row);
+    return out;
+};
+F.mireNestHint <- function(inID)
+{
+    local list=this.mireNestCandidates(inID), text="";
+    foreach (i,row in list) text+=(i==0?"":"或")+row[2];
+    return text;
+};
+F.mireNestPick <- function(a,inID)
+{
+    local list=this.mireNestCandidates(inID);
+    if (!list.len()) return ["misc.fh_wyvern_egg","misc/fh_wyvern_egg","飞龙蛋"];
+    if (list.len()==2) return (a.Seed%5<2)?list[0]:list[1];
+    if (a.Seed%4==0) return list[0];
+    return list[1+(a.Seed%2)];
+};
 F.tribalTrade <- function(h,item,alternate)
 {
     if (this.tribalItems(h).find(item)==null) return false;
-    local k=h.Kind, a=this.tribeLedger(k), stash=::World.Assets.getStash(), id=this.next("exchange"), out=this.TribalLoot[k][1];
-    if (k=="orc_bloodfang" && alternate) out="weapons/greenskins/orc_axe_2h";
+    local k=h.Kind, a=this.tribeLedger(k), stash=::World.Assets.getStash(), id=this.next("exchange"), out=this.TribalLoot[k][1], gotName=this.TribalLoot[k][0];
+    if (k=="orc_bloodfang" && alternate) {out="weapons/greenskins/orc_axe_2h";gotName="兽人双手重斧";}
     if (k=="orc_mirefang")
     {
-        out="misc/fh_oil_acid";
-        if (alternate && this.operating(h,0)) out=a.Seed%4==0?"misc/fh_wyvern_egg":"misc/wyvern_venom_gland_item";
+        out=::Elemental.enabled()?"misc/fh_oil_acid":"misc/wyvern_venom_paste_item";
+        gotName=::Elemental.enabled()?"飞龙强酸涂膏":"飞龙剧毒涂膏";
+        if (alternate && this.operating(h,0))
+        {
+            local pick=this.mireNestPick(a,item.getID());
+            out=pick[1];gotName=pick[2];
+        }
     }
-    if (k=="orc_skullsplitter" && alternate) out="weapons/greenskins/orc_flail_2h";
+    if (k=="orc_skullsplitter" && alternate) {out="weapons/greenskins/orc_flail_2h";gotName="兽人双手链枷";}
     if (!this.reserve(h,id,this.tribalCost(h))) return false;
     stash.remove(item);
     if (stash.getItems().find(item)!=null) {this.cancel(h,id);return false;}
@@ -70,7 +124,7 @@ F.tribalTrade <- function(h,item,alternate)
     if (!ok) {stash.add(item);this.cancel(h,id);return false;}
     this.commit(h,id,null,id);
     a.Trade=this.D.Day+this.TribeRules.Exchange;a.Last=this.D.Day;a.Seed=::Math.rand(0,1000000);
-    this.notice("交易已成。"+this.SideNames[k]+"仍与你敌对，附近敌军仍会攻击。",id);
+    this.notice("交易已成，换得"+gotName+"。"+this.SideNames[k]+"仍与你敌对，附近敌军仍会攻击。",id);
     return true;
 };
 F.tribalCoffins <- function(k)
@@ -277,3 +331,48 @@ F.reduceNightGuard <- function(b,a)
     b.Units=keep;b.RaidIntel <- {Home=h.UID,ID=a.HSC_Raid};
     return true;
 };
+// Annotate minor vanilla orc clans and the three warlord tribes on world tooltips
+// without mutating entity IDs, faction IDs, banners, or camp flags.
+F.annotateOrcTooltip <- function(entity,tt)
+{
+    if (tt==null || typeof tt!="array" || tt.len()==0 || !this.Enabled || !this.on("OrcHub")
+        || this.D==null || !("Front" in this.D) || this.D.Front.Tribes.len()!=3) return tt;
+    if (entity==null || ::MSU.isNull(entity)) return tt;
+    local fid=0;
+    try { fid=entity.getFaction(); } catch (e) { return tt; }
+    local tag="", desc="";
+    if (this.nativeOrcBand(entity))
+    {
+        tag="无主散部";
+        desc="无主散部（不计三部威慑，沿用原版守军与战利品规则）。";
+    }
+    else
+    {
+        local k=this.tribeID(fid);
+        if (k==null) return tt;
+        tag=this.SideNames[k];
+        desc="隶属"+tag+"（交锋与摧毁设施计入"+tag+"威慑）。";
+    }
+    foreach (entry in tt)
+        if (entry!=null && typeof entry=="table" && "id" in entry && entry.id==9412) return tt;
+    if (tt[0]!=null && typeof tt[0]=="table" && "type" in tt[0] && tt[0].type=="title"
+        && "text" in tt[0] && typeof tt[0].text=="string" && tt[0].text.find(tag)==null)
+        tt[0].text=tt[0].text+" · "+tag;
+    local pos=tt.len()>1 && tt[1]!=null && typeof tt[1]=="table" && "type" in tt[1] && tt[1].type=="description" ? 2 : 1;
+    tt.insert(pos,{id=9412,type="text",icon="ui/icons/special.png",text=desc});
+    return tt;
+};
+S.Mod.hook("scripts/entity/world/location",function(q)
+{
+    q.getTooltip = @(__original) function()
+    {
+        return F.annotateOrcTooltip(this,__original());
+    };
+});
+S.Mod.hook("scripts/entity/world/party",function(q)
+{
+    q.getTooltip = @(__original) function()
+    {
+        return F.annotateOrcTooltip(this,__original());
+    };
+});

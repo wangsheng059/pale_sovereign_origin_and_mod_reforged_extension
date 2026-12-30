@@ -69,7 +69,14 @@ F.canDispatch <- function( h, kind, target, crisis = false, order = "" )
     }
     if (k==1) n[0]+=native;
     if (k==1 && own.getTile().getDistanceTo(t)>p[8]) return false;
-    return n[k-1]<p[6][k-1];
+    local limit=p[6][k-1];
+    if (h.Kind=="holy" && k==1)
+    {
+        // Align Pale Crusader patrol quota with crusaderPartyCaps() instead of hard-capping at 1-2.
+        local cap=S.crusaderPartyCaps().MaxUnits;
+        limit=::Math.max(limit,::Math.min(cap,::Math.max(3,cap-2)));
+    }
+    return n[k-1]<limit;
 };
 F.BasicLine <- {
     north = ["foot","foot","crossbow","bill","foot","foot","bill","foot","crossbow","foot"],

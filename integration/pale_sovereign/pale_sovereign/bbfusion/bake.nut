@@ -137,15 +137,20 @@ B.tooltip <- function(it, tt)
     local r = this.field(it,"BBF",null);
     if (r != null && r.Stats.TierID > 0)
     {
-        local s = r.Stats, line = this.Quality[s.TierID] + " · ";
+        local s = r.Stats, parts = "", hasElem = false, hasRes = false;
         foreach (key in s.Keys)
         {
+            if (key.find("ELEM_") == 0) { hasElem = true; continue; }
+            if (key.find("RES_") == 0) { hasRes = true; continue; }
             if (!(key in this.labels)) continue;
             local label = this.labels[key], pct = key != "RNG";
             if (s.Kind == "armor" || s.Kind == "helmet") { label = "耐久"; pct = false; }
             if (s.Kind == "shield" && (key == "FAT" || key == "SHD")) { label = key == "FAT" ? "负重减免" : "盾技疲劳减免"; pct = false; }
-            line += label + (s[key] >= 0 ? " +" : " ") + s[key] + (pct ? "%" : "") + "  ";
+            parts += label + (s[key] >= 0 ? " +" : " ") + s[key] + (pct ? "%" : "") + "  ";
         }
+        local showElem = E.enabled() && hasElem, showRes = E.enabled() && hasRes;
+        local suffix = parts != "" ? parts : (showElem && showRes ? "元素与抗性词条" : showElem ? "元素附伤词条" : showRes ? "抗性词条" : "");
+        local line = this.Quality[s.TierID] + (suffix != "" ? " · " + suffix : "");
         tt.push({id=6220,type="text",text=line});
     }
     if ("itemTooltip" in E) E.itemTooltip(it,tt);

@@ -15,12 +15,17 @@ F.uiChallenge <- function(m,site)
 };
 B.footLineup <- function(m,w)
 {
-    local site=F.entity(w.Object.tointeger()), ids=clone w.Picks, mode=w.Form, cap=mode=="parley"?1:3;
+    local site=F.entity(w.Object.tointeger()), ids=clone w.Picks, mode=w.Form;
+    local cap=mode=="parley"?1:mode=="blood_champ"?2:3;
     if (site==null) return;
-    local r=F.uiLine(m,"register","徒步应战",ids.len()+" / "+cap+" 人","不允许骑乘、起飞、放宠和外援。"+
-        (mode=="pit"?"须连胜两轮，第二轮沿用第一轮存活者。":"战斗会产生真实伤亡。"),"champions");
+    local modeSpec=("BloodArenaSpecs" in F && mode in F.BloodArenaSpecs) ? F.BloodArenaSpecs[mode] : null;
+    local desc="不允许骑乘、起飞、放宠和外援。"+
+        (mode=="pit"?"须连胜两轮，第二轮沿用第一轮存活者。":modeSpec!=null?"报名费 "+modeSpec.Fee+" 克朗（"+modeSpec.Cooldown+" 天冷却）。"+modeSpec.Desc:"战斗会产生真实伤亡。");
+    local block=ids.len()==0?"请先选择战士。":(modeSpec!=null && "bloodArenaBlock" in F ? F.bloodArenaBlock(site,mode) : "");
+    local r=F.uiLine(m,"register",modeSpec!=null?modeSpec.Name:"徒步应战",ids.len()+" / "+cap+" 人",desc,"champions");
     m.banner="ui/events/pale/fh_pit.jpg";
-    F.uiButton(r,"开始挑战",@() F.openFootChallenge(site,mode,ids),"实际出战者可能受伤或死亡。",ids.len()==0?"请先选择战士。":"",null,true);
+    F.uiButton(r,"开始挑战",@() F.openFootChallenge(site,mode,ids),
+        modeSpec!=null?F.uiCash(modeSpec.Fee,"实际出战者可能受伤或死亡。"):"实际出战者可能受伤或死亡。",block,null,true);
     F.uiButton(r,"清空选择",function(){w.Picks.clear();return true;});
     foreach (a in ::World.getPlayerRoster().getAll()) if (F.duelEligible(a)) F.uiEntrant(m,w,a,cap);
 };
@@ -40,8 +45,12 @@ F.uiTribeOffer <- function(m,h,it)
     r.art=this.frontArt(k);
     this.uiButton(r,name,@() F.tribalTrade(h,it,false),"交出 "+it.getName()+"，换取"+name+"。","",h);
     if (!acid || this.operating(h,0))
-        this.uiButton(r,acid?"飞龙巢材":"绿皮重兵",@() F.tribalTrade(h,it,true),"交出 "+it.getName()+
-            (acid?"，换取飞龙毒腺，偶尔可得飞龙蛋。蛋只能作为材料。":"，换取一件兽人重型武器。"),"",h);
+    {
+        local altDesc=acid
+            ? "交出 "+it.getName()+"，换取"+this.mireNestHint(it.getID())+"（绝不返还同类材料）。\n飞龙蛋可在剥制师炼制 3 瓶强酸涂膏，或投入古堡魂炉作替料。"
+            : "交出 "+it.getName()+"，换取一件兽人重型武器。";
+        this.uiButton(r,acid?"飞龙巢材":"绿皮重兵",@() F.tribalTrade(h,it,true),altDesc,"",h);
+    }
 };
 F.nextWindowItem <- function(item)
 {
@@ -96,7 +105,8 @@ F.tribalPanel <- function(m,key)
             "最近变化　"+a.LastChange+"\n下次衰减　第 "+(a.Last+10)+" 天，威慑 −3\n普通巡逻避让　"+(a.Avoid>this.D.Day?"至第 "+a.Avoid+" 天":"无")+
             "\n营外交换　"+(a.Trade>this.D.Day?"第 "+a.Trade+" 天恢复":score<60?"需威慑 60":"可向使者问价")+
             "\n军阀挑战　"+(a.Challenge>this.D.Day?"第 "+a.Challenge+" 天后可再次发生":"威慑 80 以上可能发生")+
-            "\n威慑不会使部落结盟。附近敌军仍会攻击。","capital_"+k,9999,a.Last+10,"兽人部落");
+            "\n威慑档位　20 忌惮（战意略抑）｜40 畏惧（首回合弱兵压制）｜60 敬畏（开放营外交换）｜80 震怖（战前决心压制与军阀挑战）｜100 部落梦魇（一次性专属挑战或索取部落贡品包）。"+
+            "\n原版兽人小部落为无主散部，不计三部威慑；威慑不会使部落结盟，附近敌军仍会攻击。","capital_"+k,9999,a.Last+10,"兽人部落");
         row.art=this.frontArt(k);
         if (h==null) continue;
         if (key=="") this.uiLink(row,"部落往来","tribal",h.UID,h);
@@ -105,9 +115,10 @@ F.tribalPanel <- function(m,key)
         if (key=="" || !available) continue;
         if (a.Choice=="pending" || a.Choice=="tribute")
         {
-            local r=this.uiLine(m,"first."+k,"部落梦魇","本战役仅此一次","专属挑战和索贡只能选一项。挑战落败也会消耗这次机会。","champions");
+            local packBrief=this.tribalTributeBrief(k);
+            local r=this.uiLine(m,"first."+k,"部落梦魇","本战役仅此一次","专属挑战和索取贡品只能选一项。挑战落败也会消耗这次机会。\n本部落贡品包："+packBrief+"。","champions");
             if (a.Choice=="pending") this.uiButton(r,"专属挑战",@() F.footSelector(F.site(h),"tribute"));
-            this.uiButton(r,"索取贡品",@() F.tribalTribute(h),"确认后锁定贡品。库存不足时保留领取资格。","",h);
+            this.uiButton(r,"索取贡品",@() F.tribalTribute(h),"确认后锁定本部落高阶物资包："+packBrief+"。\n行囊满仓时自动暂存待领，绝不遗失。","",h);
         }
         foreach (it in this.tribalItems(h)) this.uiTribeOffer(m,h,it);
         if (!S.isActive()) continue;

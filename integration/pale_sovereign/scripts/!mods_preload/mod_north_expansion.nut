@@ -64,11 +64,20 @@ N.HooksMod.queue([">mod_msu",">mod_reforged"],function()
     });
     N.HooksMod.hook("scripts/factions/barbarian_faction",function(q)
     {
+        q.m.FH_LastSyncKey <- "";
         q.onUpdate = @(__original) function()
         {
             local ret=__original(), S=::PaleSovereign;
-            if ("FH" in S && S.FH.on("BarbarianHub") && !S.FH.IsPreSim && !S.FH.Loading && S.FH.D.Stages[1])
-                S.FH.syncNorth();
+            if ("FH" in S && S.FH.on("BarbarianHub") && !S.FH.IsPreSim && !S.FH.Loading && S.FH.D.Stages[1] && "Front" in S.FH.D)
+            {
+                local z=S.FH.D.Front;
+                local key=S.FH.D.Day+"."+z.NorthRelation+"."+z.War+"."+("BloodPact" in z && z.BloodPact)+"."+this.m.Units.len()+"."+this.m.Settlements.len();
+                if (this.m.FH_LastSyncKey!=key)
+                {
+                    this.m.FH_LastSyncKey=key;
+                    S.FH.syncNorth();
+                }
+            }
             return ret;
         }
     });

@@ -1,4 +1,10 @@
 local S=::PaleSovereign,F=S.FH,M=S.Mounts;
+if ("SharedRewardItems" in S)
+    foreach (oilKey in ["fire","ice","thunder","acid","holy","necro"])
+    {
+        local oilPath="misc/fh_oil_"+oilKey;
+        if (S.SharedRewardItems.find(oilPath)==null) S.SharedRewardItems.push(oilPath);
+    }
 F.frontFX <- function(tile,brush,scale=1.0,dx=0,dy=0)
 {
     if (!::Tactical.isActive() || tile==null || !tile.IsVisibleForPlayer || !S.Flight.isFXEnabled() || !::doesBrushExist("fh_fx_"+brush)) return;
@@ -10,8 +16,8 @@ F.frontierObjectives <- function(h)
     if (h.Kind=="orc_skullsplitter" && this.operating(h,0)) return ["mushroom"];
     return [];
 };
-F.ObjectiveDefs.totem <- ["巫骨图腾桩","60 护甲、110 生命，惧火。四格内绿皮魔抗 +10%，决心 +6。俯冲或用重斧摧毁可触发反噬。","fh_totem"];
-F.ObjectiveDefs.mushroom <- ["发酵狂战赤菇桶","赤疤战士会踢开木桶痛饮。抢先用弓弩射爆，能使周围绿皮陷入红眼错乱。","fh_mushroom"];
+F.ObjectiveDefs.totem <- ["巫骨图腾桩","60 护甲、110 生命，惧火。四格内绿皮魔抗 +10%，决心 +6。任意方式摧毁触发反噬（敌方绿皮进行决心 −8 士气检定）；双手斧或腾空单位摧毁升级为强反噬（决心 −12 士气检定且兽人萨满眩晕）。","fh_totem"];
+F.ObjectiveDefs.mushroom <- ["发酵狂战赤菇桶","相邻赤疤战士会消耗 2 行动点踢开痛饮（2 回合近战伤害 +20%，近战防御 −15）。抢先用弓弩射爆，可令周围绿皮陷入红眼错乱。","fh_mushroom"];
 F.totemBuff <- function(a)
 {
     local b=this.Active;
@@ -70,16 +76,27 @@ F.damageMechanism <- function(o,actor)
     o.HP-=raw-guard;
     if (o.HP>0)
     {
-        if (!tile.IsEmpty && !tile.IsOccupiedByActor) tile.getEntity().configure("巫骨图腾桩","剩余护甲 "+o.Armor+"，生命 "+o.HP+"。","fh_totem_damaged");
+        if (!tile.IsEmpty && !tile.IsOccupiedByActor) tile.getEntity().configure("巫骨图腾桩","剩余护甲 "+o.Armor+"，生命 "+o.HP+"。任意摧毁反噬决心 −8，双手斧或腾空单位摧毁强反噬决心 −12 并晕萨满。","fh_totem_damaged");
         ::Tactical.EventLog.log("巫骨图腾桩还剩 "+o.HP+" 生命、"+o.Armor+" 护甲。");
         return false;
     }
-    if (heavy || S.Flight.isAirborne(actor)) foreach (u in ::Tactical.Entities.getAllInstancesAsArray())
+    local strong=heavy || S.Flight.isAirborne(actor);
+    local penalty=strong ? -12 : -8, stunned=0;
+    foreach (u in ::Tactical.Entities.getAllInstancesAsArray())
     {
-        if (!this.frontLive(u) || !u.getFlags().has("FH_Tribe") && !u.getFlags().has("greenskin")) continue;
-        u.checkMorale(-1,-12,::Const.MoraleCheckType.Default);
-        if (u.ClassName=="orc_shaman" && !u.getCurrentProperties().IsImmuneToStun) u.getSkills().add(::new("scripts/skills/effects/stunned_effect"));
+        if (!this.frontLive(u) || u.isAlliedWith(actor) || (!u.getFlags().has("FH_Tribe") && !u.getFlags().has("greenskin"))) continue;
+        u.checkMorale(-1,penalty,::Const.MoraleCheckType.Default);
+        if (strong && u.ClassName=="orc_shaman" && !u.getCurrentProperties().IsImmuneToStun)
+        {
+            u.getSkills().add(::new("scripts/skills/effects/stunned_effect"));
+            ++stunned;
+        }
     }
+    this.frontFX(tile,"crack",0.85);
+    if (strong)
+        ::Tactical.EventLog.log("巫骨图腾桩被"+(S.Flight.isAirborne(actor)?"腾空单位":"双手斧")+"粉碎，引发强反噬（敌方绿皮决心 −12 士气检定"+(stunned>0?"，"+stunned+" 名兽人萨满眩晕":"")+"）！");
+    else
+        ::Tactical.EventLog.log("巫骨图腾桩倒塌并触发反噬，敌方绿皮承受决心 −8 士气检定。");
     return true;
 };
 F.wildSwing <- function(a)
@@ -96,14 +113,19 @@ F.wildSwing <- function(a)
 F.drinkMushroom <- function(a)
 {
     local b=this.Active;
-    if (b==null || !("Objectives" in b) || !("mushroom" in b.Objectives) || !this.frontLive(a) || !a.getSkills().hasSkill("racial.orc_scarhide")) return;
+    if (b==null || !("Objectives" in b) || !("mushroom" in b.Objectives) || !this.frontLive(a) || !a.getSkills().hasSkill("racial.orc_scarhide")) return false;
+    if (a.getCurrentProperties().IsStunned || a.getSkills().hasSkill("effects.fh_mushroom") || a.getActionPoints()<2) return false;
     local o=b.Objectives.mushroom;
-    if (o.Broken || o.Tile.getDistanceTo(a.getTile())>1 || a.getFaction()!=b.Team) return;
+    if (o.Broken || o.Tile.getDistanceTo(a.getTile())>1 || a.getFaction()!=b.Team) return false;
     o.Broken=true;
     o.Tile.removeObject();
     this.objectiveDebris(o);
+    this.frontFX(o.Tile,"spores",0.95);
+    this.frontFX(a.getTile(),"spores",0.85,0,-4);
+    a.setActionPoints(::Math.max(0,a.getActionPoints()-2));
     this.frontStatus(a,"mushroom",2);
-    a.setActionPoints(a.getActionPoints()+2);
+    ::Tactical.EventLog.log(::Const.UI.getColorizedEntityName(a)+" 消耗 2 行动点踢开"+this.ObjectiveDefs.mushroom[0]+"痛饮，获得 2 回合【狂战赤菇】（近战伤害 +20%，近战防御 −15）！");
+    return true;
 };
 F.checkEmperor <- function(a)
 {

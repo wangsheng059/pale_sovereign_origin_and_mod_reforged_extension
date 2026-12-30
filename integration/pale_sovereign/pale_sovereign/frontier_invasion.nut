@@ -389,22 +389,61 @@ F.northernSiege <- function(c,h,keep)
     this.advanceSiege(c,h,f);
     return f;
 };
+F.siegePlayerWon <- function(c,f)
+{
+    if (f==null || c==null) return false;
+    local won=false;
+    foreach (id in f.Waves)
+    {
+        if (!(id in c.Tasks)) continue;
+        local res=c.Tasks[id].Result;
+        if (res=="breach") return false;
+        if (res=="player") won=true;
+    }
+    return won;
+};
+F.completeNorthernSiege <- function(c,f,uid)
+{
+    f.Won=true;f.Closed=true;c.Siege="";
+    c.Scores.BarbarianVanguardBroken <- uid;
+    this.milestone(f.UID,"siege");
+    this.checkFrontJobs();
+};
 F.advanceSiege <- function(c,h,f)
 {
     local day=this.D.Day, keep=this.entity(f.Keep);
     if (f.Closed) return;
-    if (keep==null || keep.getFaction()!=f.Faction || day>f.Until)
+    local keepSafe=keep!=null && keep.getFaction()==f.Faction;
+    if (!keepSafe || day>f.Until)
     {
+        if (keepSafe && !S.isActive() && this.siegePlayerWon(c,f))
+        {
+            this.completeNorthernSiege(c,f,f.Waves.top());
+            return;
+        }
         f.Closed=true;c.Siege="";
         foreach (id in f.Waves) this.endFrontTask(c.Tasks[id],"expired");
         return;
     }
     if (day<f.Next) return;
     foreach (id in f.Waves) if (this.validFrontTask(id)) return;
-    if (f.Rout!="" || f.Waves.len()>=2) { f.Closed=true;c.Siege="";return; }
+    if (f.Rout!="" || f.Waves.len()>=2)
+    {
+        if (keepSafe && !S.isActive() && f.Rout=="" && this.siegePlayerWon(c,f))
+        {
+            this.completeNorthernSiege(c,f,f.Waves.top());
+            return;
+        }
+        f.Closed=true;c.Siege="";return;
+    }
     local task=this.frontCommand(h,keep,"WinterSiege","极北围城军 · 第"+(f.Waves.len()+1)+"阵","raid",f.UID);
     f.Next=day+2;
-    if (task==null) return;
+    if (task==null)
+    {
+        if (keepSafe && !S.isActive() && f.Waves.len()>=1 && this.siegePlayerWon(c,f))
+            this.completeNorthernSiege(c,f,f.Waves.top());
+        return;
+    }
     f.Waves.push(task.UID);
     if (f.Waves.len()!=1) return;
     local home=this.of(keep), holy=this.getHub("holy");
@@ -435,11 +474,10 @@ F.settleNorthernBattle <- function(c,f,r)
     }
     else
     {
-        if (f.Waves.len()!=2 || f.Waves.top()!=r.UID || c.Tasks[f.Waves[0]].Result!="player") return;
+        if (r.Role!="WinterSiege" || f.Waves.len()<2 || f.Waves.top()!=r.UID) return;
+        if (f.Waves[0] in c.Tasks && c.Tasks[f.Waves[0]].Result=="breach") return;
     }
-    f.Won=true;f.Closed=true;c.Siege="";
-    c.Scores.BarbarianVanguardBroken <- r.UID;
-    this.milestone(f.UID,"siege");
+    this.completeNorthernSiege(c,f,r.UID);
 };
 F.retreatWinter <- function(c,r,h,g,p)
 {
@@ -467,8 +505,16 @@ F.retreatWinter <- function(c,r,h,g,p)
     if (!result.AttackerWins && S.isActive() && f.Rout=="")
     {
         f.Rout=r.UID;r.Status="retreat";r.Role="WinterRout";
+        r.Hold=this.D.Day+2;
+        if (r.Limit<=r.Hold+4) r.Limit=r.Hold+8;
+        g.State="holding";
+        if (g.Ends<=r.Hold+4) g.Ends=r.Hold+10;
         g.Mission="WinterRout";g.Name="极北溃军";p.setName(g.Name);
-        this.notice("北境主堡击退了围城军。幸存的极北溃军正沿原路撤退。",r.UID);
+        p.getController().clearOrders();
+        p.setPath(null);
+        p.setOrders("边境休整，准备撤退");
+        this.notice("北境主堡击退了围城军。幸存的极北溃军将在边界停留 2 天休整后再撤回霜鬃大帐，可在军情页远程承接截灭军令。",r.UID);
+        return;
     }
     else this.endFrontTask(r,result.AttackerWins?"breach":"dispersed");
     this.goHome(g,p);
@@ -479,11 +525,23 @@ F.specialMarch <- function(h,g,p,dest,near)
     local c=this.campaign();
     if (c==null || !this.validFrontTask(g.FrontTask) || g.Recall) {this.goHome(g,p);return true;}
     local r=c.Tasks[g.FrontTask];
+    if (r.Role=="WinterRout")
+    {
+        if (this.D.Day<r.Hold || p.isInCombat()) return true;
+        this.goHome(g,p);
+        return true;
+    }
     if (!near) return false;
     if (r.Status=="march")
     {
         r.Status="arrived";
-        g.State="holding";r.Hold=this.D.Day+(r.Role=="WinterRelief"?11:2);
+        local ambushHold=r.At in c.Obelisks && c.Obelisks[r.At].State=="siphoning" && c.Obelisks[r.At].Choice=="ambush";
+        g.State="holding";r.Hold=this.D.Day+(r.Role=="WinterRelief"?11:ambushHold?5:2);
+        if (ambushHold)
+        {
+            if (r.Limit<=r.Hold+2) r.Limit=r.Hold+4;
+            if (g.Ends<=r.Hold+2) g.Ends=r.Hold+4;
+        }
     }
     if (this.D.Day<r.Hold || p.isInCombat() || dest.isInCombat()) return true;
     if (r.Role=="WinterSiege") { this.retreatWinter(c,r,h,g,p);return true; }

@@ -571,7 +571,10 @@ F.setupFrontiers <- function()
             if (site!=null && site.isAlive() && ::isKindOf(site,"black_monolith_location"))
             {
                 site.m.Name="黑石方尖碑";
-                this.addHub("undead","undead",site,site.getFaction());
+                local undead=this.factionOf(["Undead"]);
+                local owner=undead!=null?undead.getID():site.getFaction();
+                if (undead!=null && site.getFaction()!=owner) site.setFaction(owner);
+                this.addHub("undead","undead",site,owner);
                 break;
             }
         if (this.getHub("undead")==null) this.degraded("undead","missing_monolith");
@@ -579,6 +582,22 @@ F.setupFrontiers <- function()
 };
 F.Hooks.Rebind.push(function(){
     if (!("Front" in F.D)) return;
+    // Migrate unconquered saves where Black Monolith was registered under NoFaction (0).
+    local uh=F.getHub("undead"), uSite=F.site(uh), undeadFac=F.factionOf(["Undead"]);
+    if (uh!=null && !uh.Destroyed && !uh.Frozen && uh.Original==0 && uh.Owner==0 && uSite!=null && undeadFac!=null)
+    {
+        local uid=undeadFac.getID();
+        uh.Original=uid; uh.Owner=uid;
+        uSite.setFaction(uid);
+        uSite.getFlags().set("FH_Original",uid);
+        uSite.getFlags().set("FH_Owner",uid);
+        foreach (u in uh.Roster) if (u.SourceOwnerUID==0) u.SourceOwnerUID=uid;
+        foreach (id,hold in uh.Holds) if (hold.Owner==0) hold.Owner=uid;
+        foreach (a in uh.Children) { local loc=F.entity(a.ID); if (loc!=null && loc.getFaction()==0) loc.setFaction(uid); }
+        local uc=F.campaign("undead");
+        if (uc!=null) foreach (oid,o in uc.Obelisks)
+            if (o.Owner==0) { o.Owner=uid; local os=F.entity(o.ID); if (os!=null && os.getFaction()==0) os.setFaction(uid); }
+    }
     F.syncTribes(); F.syncNorth();
     foreach (data in F.D.Front.Landmarks)
     {

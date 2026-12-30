@@ -54,24 +54,45 @@ E.fracture <- function(wear,mastered)
 {
     return wear >= (mastered ? 20 : 30) ? (mastered ? 12 : 8) : 0;
 };
-E.afterWear <- function(t,a,sk,rec)
+E.isRockUnhold <- function(t, key=null)
 {
-    if (!this.valid(a) || !this.valid(sk)) return;
-    local it=this.hitWeapon(a,sk), hammer=it!=null && it.isWeaponType(::Const.Items.WeaponType.Hammer);
-    local crack=hammer ? this.fracture(rec.PhysicalWear,this.has(a,"perk.mastery.hammer")) : 0;
-    if (rec.PhysicalHP+rec.PhysicalWear>0)
+    if (!this.valid(t)) return false;
+    local k = key != null ? key : this.keyOf(t);
+    return k == "wild_rock_unhold" || k == "orc_rock_unhold";
+};
+E.crackRockShell <- function(t)
+{
+    if (!this.valid(t) || !t.isAlive() || t.isDying()) return;
+    local old = t.getSkills().getSkillByID("effects.fh_rock_fracture");
+    local freshFX = !this.valid(old) || old.isGarbage() || old.m.StartRound != ::Time.getRound();
+    this.counter(t,"fh_rock_fracture","岩壳震裂");
+    if (freshFX && t.isPlacedOnMap())
     {
-        if (sk.getID()=="actives.orc_ironscar_slam") crack=::Math.max(crack,10);
-        if (it!=null && it.getID()=="weapon.pale_fh_skullsplitter_hammer") crack=12;
-    }
-    if (crack) this.counter(t,"fh_fracture","武器震裂",0,crack);
-    if ((rec.Sheet.Key=="wild_rock_unhold" || rec.Sheet.Key=="orc_rock_unhold")
-        && ((hammer && rec.PhysicalWear>=30) || rec.Wear[4]>=30 || rec.Wear[5]>=30))
-    {
-        this.counter(t,"fh_rock_fracture","岩壳震裂");
         local F=::PaleSovereign.FH;
         F.frontFX(t.getTile(),"rock",0.82,3,-4);
         F.frontFX(t.getTile(),"crack",0.69,-5,7);
+    }
+};
+E.afterWear <- function(t,a,sk,rec)
+{
+    if (!this.valid(t) || !t.isAlive() || t.isDying()) return;
+    local hammer=false, crack=0;
+    if (this.valid(a) && this.valid(sk))
+    {
+        local it=this.hitWeapon(a,sk);
+        hammer=it!=null && it.isWeaponType(::Const.Items.WeaponType.Hammer);
+        crack=hammer ? this.fracture(rec.PhysicalWear,this.has(a,"perk.mastery.hammer")) : 0;
+        if (rec.PhysicalHP+rec.PhysicalWear>0)
+        {
+            if (sk.getID()=="actives.orc_ironscar_slam") crack=::Math.max(crack,10);
+            if (it!=null && it.getID()=="weapon.pale_fh_skullsplitter_hammer") crack=12;
+        }
+    }
+    if (crack) this.counter(t,"fh_fracture","武器震裂",0,crack);
+    if (this.isRockUnhold(t,rec.Sheet.Key)
+        && ((hammer && rec.PhysicalWear>=30) || (rec.Wear[4]+rec.HP[4])>=24.999 || (rec.Wear[5]+rec.HP[5])>=24.999))
+    {
+        this.crackRockShell(t);
     }
 };
 E.candidates <- function(a,t,radius,foes=true,holy=false)
@@ -114,6 +135,8 @@ E.stack <- function(t,a,sk,col,action,body)
     local effect=this.counter(t,this.Status[col],this.StatusNames[col],col);
     if (this.valid(a)) effect.m.Source=::MSU.asWeakTableRef(a);
     if (effect.m.Layers.len()<3) effect.m.Layers.push(turns);
+    if ((col==4 || col==5) && effect.m.Layers.len()>=2 && this.isRockUnhold(t))
+        this.crackRockShell(t);
     local master=this.has(a,"perk.elem_mastery");
     if (row.Burst || effect.m.Layers.len()<(master ? 2 : 3)) return;
     row.Burst=true;
@@ -133,6 +156,7 @@ E.burst <- function(t,a,sk,c,action,body)
     local icon=["","","fh_fire_burst","fh_fh_frozen","fh_thunder_burst","fh_acid_burst","fh_holy_burst","fh_necro_burst"][c];
     if (t.getTile().IsVisibleForPlayer && ::PaleSovereign.Flight.isFXEnabled() && ::doesBrushExist(icon))
         ::Tactical.spawnSpriteEffect(icon,::createColor("ffffff"),t.getTile(),0,24,0.45,0.80,0,105,245);
+    if ((c==4 || c==5) && this.isRockUnhold(t)) this.crackRockShell(t);
     if (c==5)
     {
         this.stripArmor(t,body,::Math.min(60,::Math.floor(t.getArmor(body)*0.25).tointeger()),a);

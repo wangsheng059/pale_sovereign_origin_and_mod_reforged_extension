@@ -21,22 +21,22 @@ local slot=function(id,name,terrain,income,gold=0)
 F.Facilities.barbarian <- [
     slot("barbarian_mammoth_pen","冻原猛犸围栏","Snow Tundra",{MammothHerd=12}),
     slot("barbarian_frost_aerie","寒岭巨鹰峭壁","Highlands Hills Snow",{FrostEaglePool=14}),
-    slot("barbarian_war_totem","极北战鼓祭坛","Tundra Snow Hills",{TribalWarband=20},25)];
+    slot("barbarian_war_totem","极北战鼓祭坛","Tundra Snow Hills",{TribalWarband=28},25)];
 F.Facilities.orc_bloodfang <- [
     slot("bloodfang_boar_pen","铁鬃战猪圈","Plains Hills",{BoarHerd=12}),
-    slot("bloodfang_rock_pit","岩魔锁链坑","Highlands Hills",{RockTrollCage=8}),
-    slot("bloodfang_forge","黑铁重锻炉","Highlands Hills",{WarbandStock=22},25)];
+    slot("bloodfang_rock_pit","岩魔锁链坑","Highlands Hills",{RockTrollCage=10}),
+    slot("bloodfang_forge","黑铁重锻炉","Highlands Hills",{WarbandStock=30},25)];
 F.Facilities.orc_mirefang <- [
     slot("mirefang_wyvern_nest","双足飞龙峭壁巢","Hills Highlands Forest",{WyvernBrood=12}),
     slot("mirefang_bog_pit","毒沼巨魔坑","Swamp LeaveForest",{BogTrollCage=8}),
-    slot("mirefang_totem","巫骨图腾坛","Swamp Forest LeaveForest",{WarbandStock=20,ShamanTotem=12},25)];
+    slot("mirefang_totem","巫骨图腾坛","Swamp Forest LeaveForest",{WarbandStock=28,ShamanTotem=12},25)];
 F.Facilities.orc_skullsplitter <- [
-    slot("skullsplitter_pit","狂战血斗坑","Steppe Hills",{WarbandStock=22,BerserkFury=14}),
+    slot("skullsplitter_pit","狂战血斗坑","Steppe Hills",{WarbandStock=26,BerserkFury=22}),
     slot("skullsplitter_boar_pen","荒原狂猪圈","Steppe Plains",{BoarHerd=10}),
     slot("skullsplitter_slag","掠夺熔渣营","Steppe Hills",{},200)];
 F.Facilities.undead <- [
     slot("undead_siphon_obelisk","古代黑石尖碑","Steppe Desert Forest",{SoulEssence=16}),
-    slot("undead_legion_foundry","古帝军团铸甲陵","Steppe Hills Highlands",{LegionCohort=18},25),
+    slot("undead_legion_foundry","古帝军团铸甲陵","Steppe Hills Highlands",{LegionCohort=24},25),
     slot("undead_chariot_ossuary","冥渊骸兽骨厩","Steppe Desert Tundra",{NecroSteedPool=8,NecroAirPool=6})];
 F.Defense.barbarian <- [
     ["barbarian_khan_boss",1,"war_mammoth"],["lord",1,"tundra_mammoth"],["chosen",1,"tundra_mammoth"],

@@ -1,7 +1,12 @@
 // Pale Crusaders faction: allied with Northern Noble Houses & Northern Settlements, hostile to all other factions.
 this.pale_crusader_faction <- ::inherit("scripts/factions/faction", {
     m = {
-        CanSpawnSettlement = true
+        CanSpawnSettlement = true,
+        LastSyncHour = -1,
+        LastSyncFactions = -1,
+        LastBannerHour = -1,
+        LastSyncUnits = -1,
+        LastSyncSites = -1
     },
 
     function create()
@@ -65,7 +70,7 @@ this.pale_crusader_faction <- ::inherit("scripts/factions/faction", {
         {
             if (s == null || ::MSU.isNull(s))
                 continue;
-            try { s.setBanner(bannerBrush); } catch (e2) {}
+            try { if (s.getBanner() != bannerBrush) s.setBanner(bannerBrush); } catch (e2) {}
         }
     }
 
@@ -73,9 +78,24 @@ this.pale_crusader_faction <- ::inherit("scripts/factions/faction", {
     {
         if (!::PaleSovereign.isCrusadersEnabled())
             return;
-        ::PaleSovereign.syncCrusaderAlliances(this);
+        local tm = ::World.getTime();
+        local hour = tm.Days * 24 + tm.Hours;
+        local fCount = ::World.FactionManager.m.Factions.len();
+        if (this.m.LastSyncHour != hour || this.m.LastSyncFactions != fCount)
+        {
+            ::PaleSovereign.syncCrusaderAlliances(this);
+            this.m.LastSyncHour = hour;
+            this.m.LastSyncFactions = fCount;
+        }
         this.faction.onUpdate();
-        this.applyBannerAndSprites();
+        local uCount = this.m.Units.len(), sCount = this.m.Settlements.len();
+        if (this.m.LastBannerHour != hour || this.m.LastSyncUnits != uCount || this.m.LastSyncSites != sCount)
+        {
+            this.applyBannerAndSprites();
+            this.m.LastBannerHour = hour;
+            this.m.LastSyncUnits = uCount;
+            this.m.LastSyncSites = sCount;
+        }
     }
 
     // Explicitly declare 6th parameter _minibossify = 0 for Reforged hookTree compatibility.
@@ -136,6 +156,11 @@ this.pale_crusader_faction <- ::inherit("scripts/factions/faction", {
         this.m.TacticalBase = "bust_base_pale_crusader";
         this.m.Banner = 91;
         this.m.BannerPrefix = "";
+        this.m.LastSyncHour = -1;
+        this.m.LastSyncFactions = -1;
+        this.m.LastBannerHour = -1;
+        this.m.LastSyncUnits = -1;
+        this.m.LastSyncSites = -1;
         this.addTrait(::Const.FactionTrait.PaleCrusaders);
         try { ::PaleSovereign.syncCrusaderAlliances(this); } catch (e2) {}
     }

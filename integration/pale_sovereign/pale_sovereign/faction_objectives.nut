@@ -39,9 +39,75 @@ F.addObjective <- function(b,key,tile,h,existing=false)
     b.Objectives[key] <- {Key=key,Tile=tile,Broken=false,Brush=brush,Art=art,HP=key=="totem"?110:1,Armor=key=="totem"?60:0};
     return true;
 };
+F.fieldMechanismCandidate <- function(b, h)
+{
+    if (b==null || h==null || b.Kind!="party" || ("ThreeWay" in b && b.ThreeWay)) return null;
+    local key="", chance=0, tribe=h.Kind;
+    if (b.Group!=null && "Parties" in this.D && b.Group in this.D.Parties)
+    {
+        local g=this.D.Parties[b.Group];
+        if (this.missionClass(g.Kind)>=3)
+        {
+            if (tribe=="orc_mirefang" && this.operating(h,2)) { key="totem"; chance=45; }
+            else if (tribe=="orc_skullsplitter" && this.operating(h,0)) { key="mushroom"; chance=45; }
+            else if (g.Kind=="joint" && "Contributors" in g)
+            {
+                local pool=[];
+                if (g.Contributors.find("orc_mirefang")!=null)
+                {
+                    local mf=this.getHub("orc_mirefang");
+                    if (mf!=null && !mf.Destroyed && !mf.Frozen && this.operating(mf,2)) pool.push("totem");
+                }
+                if (g.Contributors.find("orc_skullsplitter")!=null)
+                {
+                    local ss=this.getHub("orc_skullsplitter");
+                    if (ss!=null && !ss.Destroyed && !ss.Frozen && this.operating(ss,0))
+                    {
+                        foreach (ptr in b.Actors)
+                        {
+                            local u=ptr.get();
+                            if (u!=null && !::MSU.isNull(u) && u.isAlive() && !u.isAlliedWithPlayer() && u.getSkills().hasSkill("racial.orc_scarhide"))
+                            { pool.push("mushroom"); break; }
+                        }
+                    }
+                }
+                if (pool.len()>0) { key=pool[pool.len()==1?0 : ::Math.rand(0,pool.len()-1)]; chance=45; }
+            }
+        }
+    }
+    else if (tribe=="orc_mirefang" || tribe=="orc_skullsplitter")
+    {
+        if (!this.operating(h,tribe=="orc_mirefang"?2:0)) return null;
+        if ("LocalID" in b && "Front" in this.D && b.LocalID in this.D.Front.Camps)
+        {
+            local rec=this.D.Front.Camps[b.LocalID], ent=this.entity(rec.ID);
+            if (rec.Guard)
+            {
+                local tid="SiteType" in b ? b.SiteType : "";
+                if (tid=="" && ent!=null && !::MSU.isNull(ent)) { try { tid=ent.getTypeID(); } catch (e) {} }
+                if (this.tentCity(tid)) { key=tribe=="orc_mirefang"?"totem":"mushroom"; chance=65; }
+            }
+            else
+            {
+                local large=rec.Members.len()>=18 || b.Enlisted.len()>=18;
+                if (!large && ent!=null && !::MSU.isNull(ent))
+                {
+                    try { large=ent.getFlags().get("IsCrisisArmy")==true || ent.getTroops().len()>=18; } catch (e) {}
+                }
+                if (large) { key=tribe=="orc_mirefang"?"totem":"mushroom"; chance=45; }
+            }
+        }
+        else if ("SiteType" in b && this.tentCity(b.SiteType))
+        {
+            key=tribe=="orc_mirefang"?"totem":"mushroom";
+            chance=65;
+        }
+    }
+    return chance>0 && key!="" ? {Key=key, Chance=chance} : null;
+};
 F.installObjectives <- function(b)
 {
-    if (b==null || "Objectives" in b || b.Completed || b.Kind!="assault" && b.Kind!="location") return;
+    if (b==null || "Objectives" in b || b.Completed || b.Kind!="assault" && b.Kind!="location" && b.Kind!="party") return;
     local h=this.getHub(b.Hub);
     if (h==null || h.Destroyed || h.Frozen) return;
     local guards=[];
@@ -52,8 +118,20 @@ F.installObjectives <- function(b)
     }
     if (!guards.len()) return;
     b.Objectives <- {};
-    local keys=this.isFrontier(h.Kind)?this.frontierObjectives(h):({north=["banner"],south=["powder"],court=["brood"],holy=["altar"]})[h.Kind];
-    if ((h.Kind=="north" || h.Kind=="south") && S.Flight.isEnabled() && this.operating(h,0)) keys.push("roost");
+    local keys=[];
+    if (b.Kind=="party")
+    {
+        local cand=this.fieldMechanismCandidate(b,h);
+        if (cand==null) return;
+        local roll=("ObjectiveRoll" in b) ? b.ObjectiveRoll : ::Math.rand(1,100);
+        if (roll>cand.Chance) return;
+        keys.push(cand.Key);
+    }
+    else
+    {
+        keys=this.isFrontier(h.Kind)?this.frontierObjectives(h):({north=["banner"],south=["powder"],court=["brood"],holy=["altar"]})[h.Kind];
+        if ((h.Kind=="north" || h.Kind=="south") && S.Flight.isEnabled() && this.operating(h,0)) keys.push("roost");
+    }
     local names=[];
     foreach(key in keys)
     {

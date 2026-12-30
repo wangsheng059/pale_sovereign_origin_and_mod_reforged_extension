@@ -319,7 +319,9 @@ F.tribalActionReady <- function(fac,id)
 {
     if (this.activeCamps(fac)<2) return false;
     local z=this.frontierState(), h=this.getHub(this.tribeID(fac.getID()));
-    return this.freshHome(h) && !(id in z.Cooldowns && z.Cooldowns[id]>this.D.Day);
+    local retryKey=h!=null?h.UID+"."+id:"";
+    return this.freshHome(h) && !(id in z.Cooldowns && z.Cooldowns[id]>this.D.Day)
+        && !(retryKey!="" && retryKey in z.Cooldowns && z.Cooldowns[retryKey]>this.D.Day);
 };
 foreach (path in ::IO.enumerateFiles("scripts/factions/actions/"))
 {
@@ -353,6 +355,8 @@ foreach (path in ::IO.enumerateFiles("scripts/factions/actions/"))
             local h=F.getHub(k), target=F.localDestination(h,true);
             if (target!=null && F.frontierDispatch(h,"patrol",target)!=null)
                 F.frontierState().Cooldowns[name] <- F.D.Day+::Math.max(1,::Math.ceil(this.m.Cooldown/::World.getTime().SecondsPerDay).tointeger());
+            else if (h!=null)
+                F.frontierState().Cooldowns[h.UID+"."+name] <- F.D.Day+2;
         }
     });
 }

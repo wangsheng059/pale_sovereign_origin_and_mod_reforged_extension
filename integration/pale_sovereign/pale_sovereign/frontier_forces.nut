@@ -227,7 +227,7 @@ F.frontierOrder <- function(h,kind,target,crisis=false)
     local z=this.frontierState(), id=h.UID+"."+kind+"."+target.getID();
     if (!("Draws" in z) || z.Draws.Day!=d) z.Draws <- {Day=d,Rolls={}};
     if (!(id in z.Draws.Rolls)) z.Draws.Rolls[id] <- ::Math.rand(1,99990);
-    local seed=z.Draws.Rolls[id], size=lo+seed%(hi-lo+1), names=[], lines=[];
+    local seed=z.Draws.Rolls[id], size=lo+seed%(hi-lo+1), names=[], lines=[], floorCost=[], plainCost=[];
     foreach (key in src)
     {
         local a=this.getHub(key);
@@ -235,58 +235,85 @@ F.frontierOrder <- function(h,kind,target,crisis=false)
         tier=::Math.min(tier,this.tier(a,d,k>=3));
         names.push(a.Name);
         lines.push(this.frontLine(a,kind,crisis,seed));
+        // Precompute O(1) per-unit core-pool lower bounds to skip impossible template iterations.
+        local prices=this.Prices[a.Kind], pools=this.Pools[a.Kind];
+        local f0=prices[this.frontierFoot(a,0)], f3=prices[this.frontierFoot(a,3)];
+        local minAny=array(f0.len(),999999), minFoot=array(f0.len(),0);
+        for (local j=0;j<f0.len();++j) minFoot[j]=::Math.min(f0[j],f3[j]);
+        foreach (role,row in prices)
+            if (role!="champion")
+                for (local j=0;j<minAny.len() && j<row.len();++j)
+                    if (row[j]<minAny[j]) minAny[j]=row[j];
+        floorCost.push({Pools=pools,Min=minAny});
+        plainCost.push({Pools=pools,Min=minFoot});
     }
-    for (local n=size;n>=lo;--n)
-    for (local simple=0;simple<2;++simple)
+    local canAffordShare=function(bounds,shares)
     {
-        local share=joint?this.tribalSplit(n):[n], quotes=[], squad=[], ok=true, sum=0.0, strength=n*(d<=30?16:d<=60?22:d<=100?28:36);
         foreach (i,key in src)
         {
-            local a=this.getHub(key), q=this.frontTemplate(a,kind,share[i],lines[i],crisis,seed+i*431,strength,simple>0,n);
-            if (q==null || q.Count!=share[i]) { ok=false;break; }
-            quotes.push(q);squad.extend(q.Members);sum+=q.Power;
+            local a=this.getHub(key), m=shares[i], b=bounds[i];
+            for (local j=0;j<b.Min.len();++j)
+                if (b.Min[j]>0 && b.Pools[j]!="" && this.available(a,b.Pools[j])<b.Min[j]*m) return false;
         }
-        if (!ok) continue;
-        local leader=null;
-        if (!joint && !("Transient" in h) && kind=="expedition" && h.Kind!="undead" && !("Continuation" in h)
-            && (crisis && "Vanguards" in this.D.Crises && this.D.Crises.Vanguards>=2 || this.D.Day>100 && seed%5==0))
+        return true;
+    };
+    if (!canAffordShare(floorCost,joint?this.tribalSplit(lo):[lo])) return this.deferredOrder(h,kind,"budget_or_stock");
+    for (local n=size;n>=lo;--n)
+    {
+        local share=joint?this.tribalSplit(n):[n];
+        if (!canAffordShare(floorCost,share)) continue;
+        for (local simple=0;simple<2;++simple)
         {
-            foreach (u in h.Roster) if (u.Boss && u.Role in this.FrontierLeaders && this.present(h,u) && !(u.Role in z.Bosses))
+            if (simple>0 && !canAffordShare(plainCost,share)) continue;
+            local quotes=[], squad=[], ok=true, sum=0.0, strength=n*(d<=30?16:d<=60?22:d<=100?28:36);
+            foreach (i,key in src)
             {
-                local free=true;
-                foreach (active in this.D.Plans) if ("Personal" in active && active.Personal==u.Role) free=false;
-                if (free) leader=u;
-                break;
+                local a=this.getHub(key), q=this.frontTemplate(a,kind,share[i],lines[i],crisis,seed+i*431,strength,simple>0,n);
+                if (q==null || q.Count!=share[i]) { ok=false;break; }
+                quotes.push(q);squad.extend(q.Members);sum+=q.Power;
             }
-            if (leader!=null)
+            if (!ok) continue;
+            local leader=null;
+            if (!joint && !("Transient" in h) && kind=="expedition" && h.Kind!="undead" && !("Continuation" in h)
+                && (crisis && "Vanguards" in this.D.Crises && this.D.Crises.Vanguards>=2 || this.D.Day>100 && seed%5==0))
             {
-                local prev=squad[0], detached=clone leader, d=this.resolveUnit(h,leader);
-                detached.Mount=d.Mount;
-                detached.LeaderOrigin <- h.UID;
-                detached.HomeMount <- leader.Mount;
-                foreach (currency,amount in prev.Paid) if (currency in quotes[0].Cost) quotes[0].Cost[currency]-=amount;
-                squad[0]=detached;
-                sum=this.formationPower(squad);
+                foreach (u in h.Roster) if (u.Boss && u.Role in this.FrontierLeaders && this.present(h,u) && !(u.Role in z.Bosses))
+                {
+                    local free=true;
+                    foreach (active in this.D.Plans) if ("Personal" in active && active.Personal==u.Role) free=false;
+                    if (free) leader=u;
+                    break;
+                }
+                if (leader!=null)
+                {
+                    local prev=squad[0], detached=clone leader, d=this.resolveUnit(h,leader);
+                    detached.Mount=d.Mount;
+                    detached.LeaderOrigin <- h.UID;
+                    detached.HomeMount <- leader.Mount;
+                    foreach (currency,amount in prev.Paid) if (currency in quotes[0].Cost) quotes[0].Cost[currency]-=amount;
+                    squad[0]=detached;
+                    sum=this.formationPower(squad);
+                }
             }
+            local price=this.Levy[tier], crowns=0, uid=this.next("order"), holds={};
+            foreach (i,key in src)
+            {
+                local a=this.getHub(key), quote=quotes[i], cost=clone quote.Cost, ref=uid+"."+a.UID;
+                cost.StrategicCrowns <- i+1==src.len()?price-crowns:price*quote.Count/n;
+                crowns+=cost.StrategicCrowns;
+                if (!this.reserve(a,ref,cost)) { ok=false;break; }
+                holds[key] <- {Hold=ref,Cost=cost,Epoch=a.Epoch,Owner=a.Owner,Count=quote.Count,Line=lines[i]};
+            }
+            if (!ok) { foreach (key,hold in holds) this.cancel(this.getHub(key),hold.Hold);continue; }
+            local warning=k>=3 || tier>=2, plan={ UID=uid,Kind=kind,Source=h.UID,Class=k,Target=target.getID(),Crisis=crisis,
+                Contributors=src,Holds=holds,Members=squad,Donors=names,Power=sum,Tier=tier,Created=d,Day=d+(warning?5:0),Deadline=d+10,
+                State="reserved",Seen=target.isDiscovered(),TargetEpoch=target.getFlags().getAsInt("FH_Epoch"),Frontier=true,Seed=seed,
+                Title=joint?"血誓兽潮三部联军":this.FrontierLines[h.Kind][lines[0]][0],TargetFaction=target.getFaction()};
+            if (leader!=null) plan.Personal <- leader.Role;
+            this.D.Plans[uid] <- plan;
+            if (warning) this.report("warning",h,target,plan.Day,0,kind,uid);
+            return plan;
         }
-        local price=this.Levy[tier], crowns=0, uid=this.next("order"), holds={};
-        foreach (i,key in src)
-        {
-            local a=this.getHub(key), quote=quotes[i], cost=clone quote.Cost, ref=uid+"."+a.UID;
-            cost.StrategicCrowns <- i+1==src.len()?price-crowns:price*quote.Count/n;
-            crowns+=cost.StrategicCrowns;
-            if (!this.reserve(a,ref,cost)) { ok=false;break; }
-            holds[key] <- {Hold=ref,Cost=cost,Epoch=a.Epoch,Owner=a.Owner,Count=quote.Count,Line=lines[i]};
-        }
-        if (!ok) { foreach (key,hold in holds) this.cancel(this.getHub(key),hold.Hold);continue; }
-        local warning=k>=3 || tier>=2, plan={ UID=uid,Kind=kind,Source=h.UID,Class=k,Target=target.getID(),Crisis=crisis,
-            Contributors=src,Holds=holds,Members=squad,Donors=names,Power=sum,Tier=tier,Created=d,Day=d+(warning?5:0),Deadline=d+10,
-            State="reserved",Seen=target.isDiscovered(),TargetEpoch=target.getFlags().getAsInt("FH_Epoch"),Frontier=true,Seed=seed,
-            Title=joint?"血誓兽潮三部联军":this.FrontierLines[h.Kind][lines[0]][0],TargetFaction=target.getFaction()};
-        if (leader!=null) plan.Personal <- leader.Role;
-        this.D.Plans[uid] <- plan;
-        if (warning) this.report("warning",h,target,plan.Day,0,kind,uid);
-        return plan;
     }
     return this.deferredOrder(h,kind,"budget_or_stock");
 };
@@ -417,19 +444,23 @@ F.frontierDay <- function(h,d)
     if (this.isTribe(h.Kind) && !live && z.FeudAt<=d)
     {
         local other=this.Tribes[(this.Tribes.find(h.Kind)+1)%3], home=this.getHub(other);
-        if (this.freshHome(home) && !this.allied(h,home) && this.frontierDispatch(h,"raid",this.site(home),false,"feud")!=null)
+        if (this.period(d)[2][0]<=0) z.FeudAt=31;
+        else if (this.freshHome(home) && !this.allied(h,home) && this.frontierDispatch(h,"raid",this.site(home),false,"feud")!=null)
         {
             z.FeudAt=d+::Math.rand(18,28);
             this.notice(h.Name+"扬起了决斗旗。一支血斗队已前往"+home.Name+"。",h.UID);
         }
+        else if (h.Kind==this.Tribes.top()) z.FeudAt=d+4;
     }
     if (this.isTribe(h.Kind))
     {
-        local a=this.tribeLedger(h.Kind);
-        if (a.Revenge!="" || this.intimidation(h.Kind)>=80 && d>=a.Challenge)
+        local a=this.tribeLedger(h.Kind), retryKey=h.UID+".challenge";
+        if ((a.Revenge!="" || this.intimidation(h.Kind)>=80 && d>=a.Challenge)
+            && !(retryKey in z.Cooldowns && z.Cooldowns[retryKey]>d))
         {
             local g=this.frontierDispatch(h,"expedition",::World.State.getPlayer(),false,a.Revenge!=""?"revenge":"challenge");
             if (g!=null) { a.Challenge=d+this.TribeRules.Challenge;a.Revenge=""; }
+            else z.Cooldowns[retryKey] <- d+2;
         }
     }
     if (live && !this.isTribe(h.Kind)) return;
@@ -438,11 +469,25 @@ F.frontierDay <- function(h,d)
     if (target==null) return;
     local multi=this.isTribe(h.Kind) && live && this.bloodOathReady();
     if (multi && h.Kind!="orc_bloodfang") return;
-    local kind=multi?"joint":d>100 && d>=h.Due.Expedition?"expedition":"raid";
-    if (this.frontierDispatch(h,kind,this.site(target),live)!=null)
+    local wantExp=!multi && d>100 && d>=h.Due.Expedition;
+    local kind=multi?"joint":wantExp?"expedition":"raid";
+    local sent=this.frontierDispatch(h,kind,this.site(target),live);
+    if (sent==null && wantExp)
+    {
+        // Fall back to a raid when global expedition slots or stock block a full expedition.
+        h.Due.Expedition=d+4;
+        kind="raid";
+        sent=this.frontierDispatch(h,"raid",this.site(target),live);
+    }
+    if (sent!=null)
     {
         h.Due.Raid=d+::Math.rand(10,16);
         if (kind!="raid") h.Due.Expedition=d+::Math.rand(18,28);
+    }
+    else
+    {
+        h.Due.Raid=d+3;
+        if (kind!="raid") h.Due.Expedition=d+4;
     }
 };
 F.Hooks.Hour.push(function()
@@ -497,7 +542,7 @@ F.localFrontier <- function(p,type,guard,free,fixed,budget,list)
     if (site==null || ::MSU.isNull(site) || !("getTypeID" in site)) site=null;
     local tall=guard && (site.getTypeID().find("cave")!=null || site.getTypeID().find("sanctuary")!=null || this.tentCity(site.getTypeID()));
     local idx=this.frontLine(h,authorized?"expedition":"patrol",false,seed), quota=this.biomeSlots(h,site,budget,seed);
-    local floorN=::Math.max(3,(n+1)/2), chosen=null, troops=[], price=null;
+    local floorN=::Math.max(3,(n+1)/2), chosen=null, troops=[], price=null, charge=!guard || this.D.Stages[1];
     for (local count=n;count>=floorN && chosen==null;--count)
     {
         local q=this.frontTemplate(h,authorized?"expedition":"patrol",count,idx,false,seed,budget);
@@ -528,11 +573,15 @@ F.localFrontier <- function(p,type,guard,free,fixed,budget,list)
         }
         if (current>budget) continue;
         price=this.listCost(q.Members,h);
-        if (this.quote(h,price,guard)) chosen=q.Members;
+        if (price==null) continue;
+        // Native barbarian roamers despawn outside F.D.Parties without a return refund; apply a half core-pool levy while charging beasts in full.
+        if (charge && k=="barbarian" && !guard && "TribalWarband" in price && price.TribalWarband>1)
+            price.TribalWarband=(price.TribalWarband+1)/2;
+        if (!charge || this.quote(h,price,guard)) chosen=q.Members;
     }
     if (chosen==null) return false;
     local token=this.next("local"), rec={ID=p.getID(),Kind=k,Members=chosen,Home=h.UID,Epoch=h.Epoch,Guard=guard,Token=token};
-    if (!this.reserve(h,token,price,guard)) return false;
+    if (charge && !this.reserve(h,token,price,guard)) return false;
     try
     {
         foreach (t in fixed) troops.push(t);
@@ -544,8 +593,8 @@ F.localFrontier <- function(p,type,guard,free,fixed,budget,list)
         }
         this.publishTroops(p,troops);
     }
-    catch(e) { this.cancel(h,token);throw e; }
-    this.commit(h,token,null,token);
+    catch(e) { if (charge) this.cancel(h,token);throw e; }
+    if (charge) this.commit(h,token,null,token);
     this.frontierState().Camps[token] <- rec;
     flags.set("FH_LocalID",token);
     flags.set("FH_LocalLine",this.FrontierLines[k][idx][0]);

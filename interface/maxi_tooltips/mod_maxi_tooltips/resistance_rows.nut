@@ -5,6 +5,70 @@ T.TacticalTooltip.signed <- function(v)
 {
     return (v>0 ? "+" : (v<0 ? "−" : "")) + ::Math.abs(v) + "%";
 };
+T.TacticalTooltip.stripMarkup <- function(text)
+{
+    if (text == null) return "";
+    local s = "" + text;
+    if ("PaleSovereign" in ::getroottable() && "stripBBCodeSimple" in ::PaleSovereign)
+        s = ::PaleSovereign.stripBBCodeSimple(s);
+    return s;
+};
+T.TacticalTooltip.resistanceSummary <- function(entity, sheet)
+{
+    local E = ::Elemental, parts = [], immune = [], baseParts = [];
+    for (local i = 0; i < 8; ++i)
+    {
+        if (sheet.Immune[i]) immune.push(E.Names[i]);
+        if (sheet.Base[i] != 0) baseParts.push(E.Names[i] + this.signed(sheet.Base[i]));
+    }
+    if (immune.len())
+    {
+        local txt = "";
+        foreach (idx, name in immune) txt += (idx == 0 ? "" : "/") + name;
+        parts.push("免疫(" + txt + ")");
+    }
+    if (baseParts.len())
+    {
+        local txt = "";
+        foreach (idx, item in baseParts) txt += (idx == 0 ? "" : "/") + item;
+        parts.push("先天(" + txt + ")");
+    }
+    local order = [], grouped = {};
+    foreach (add in sheet.Sources)
+    {
+        if (!add.Value) continue;
+        local label = this.stripMarkup(add.Name);
+        if (label == "") continue;
+        if (!(label in grouped))
+        {
+            grouped[label] <- {};
+            order.push(label);
+        }
+        if (!(add.Col in grouped[label])) grouped[label][add.Col] <- 0;
+        grouped[label][add.Col] += add.Value;
+    }
+    local shown = 0, totalGroups = 0;
+    foreach (label in order)
+    {
+        local cols = grouped[label], items = [];
+        for (local col = 0; col < 8; ++col)
+            if (col in cols && cols[col] != 0) items.push(E.Names[col] + this.signed(cols[col]));
+        if (!items.len()) continue;
+        ++totalGroups;
+        if (shown >= 5) continue;
+        local txt = "";
+        foreach (idx, entry in items) txt += (idx == 0 ? "" : "/") + entry;
+        parts.push(label + "(" + txt + ")");
+        ++shown;
+    }
+    local ward = entity.getSkills().getSkillByID("effects.pale_ghost_ward");
+    if (E.valid(ward) && ward.m.Charges > 0) parts.push("物理护盾(" + ward.m.Charges + "层)");
+    if (!parts.len()) return "来源：无非零加成";
+    local out = "来源：";
+    foreach (idx, seg in parts) out += (idx == 0 ? "" : " · ") + seg;
+    if (totalGroups > shown) out += " 等+" + (totalGroups - shown) + "项";
+    return out;
+};
 T.TacticalTooltip.resistanceTooltip <- function(entity,skill=null)
 {
     local E=::Elemental, S=::PaleSovereign, rows=[], columns=[], sheet=E.sheet(entity);
@@ -13,18 +77,22 @@ T.TacticalTooltip.resistanceTooltip <- function(entity,skill=null)
     {
         local c=skill.getContainer();
         if (E.valid(c)) attacker=c.getActor();
+        local hostile=!E.valid(attacker) || !attacker.isAlliedWith(entity);
         local sid=skill.getID();
-        if (sid in E.Conversion) selected[E.Keys.find(E.Conversion[sid].School)] <- true;
-        else if (skill.isAttack())
+        if (hostile)
         {
-            selected[0] <- true;
-            if (sid in E.Partial) selected[E.Keys.find(E.Partial[sid][0])] <- true;
-            local weapon=E.hitWeapon(attacker,skill);
-            if (weapon!=null)
-                foreach (p in E.fixedChannels(weapon,attacker)) selected[p.Col] <- true;
-            if (sid=="actives.pale_crusader_holy_smite") selected[6] <- true;
-            if (sid=="actives.pale_soul_strike") selected[7] <- true;
-            if (sid=="actives.rf_flaming_arrows" || sid=="actives.pale_flamewing_bite") selected[2] <- true;
+            if (sid in E.Conversion) selected[E.Keys.find(E.Conversion[sid].School)] <- true;
+            else if (skill.isAttack())
+            {
+                selected[0] <- true;
+                if (sid in E.Partial) selected[E.Keys.find(E.Partial[sid][0])] <- true;
+                local weapon=E.hitWeapon(attacker,skill);
+                if (weapon!=null)
+                    foreach (p in E.fixedChannels(weapon,attacker)) selected[p.Col] <- true;
+                if (sid=="actives.pale_crusader_holy_smite") selected[6] <- true;
+                if (sid=="actives.pale_soul_strike") selected[7] <- true;
+                if (sid=="actives.rf_flaming_arrows" || sid=="actives.pale_flamewing_bite") selected[2] <- true;
+            }
         }
     }
     foreach (i,k in E.Keys)
@@ -45,7 +113,7 @@ T.TacticalTooltip.resistanceTooltip <- function(entity,skill=null)
         {
             lines.push("先天 "+this.signed(sheet.Base[i]));
             foreach (add in sheet.Sources)
-                if (add.Col==i || (add.Col==1 && i>=2)) lines.push(add.Name+" "+this.signed(add.Value));
+                if (add.Col==i || (add.Col==1 && i>=2)) lines.push(this.stripMarkup(add.Name)+" "+this.signed(add.Value));
         }
         columns.push({key=k.tolower(),label=hint,details=lines,value=display,positive=sheet.Immune[i] || val>0,negative=!sheet.Immune[i] && val<0,selected=i in selected});
     }
@@ -66,7 +134,9 @@ T.TacticalTooltip.resistanceTooltip <- function(entity,skill=null)
         }
         stacks.push({icon=eff.getIcon(),text=detail,count=n});
     }
-    if (columns.len() || stacks.len()) rows.push({id=8780,type="text",text=" ",fhResist=columns,fhStacks=stacks});
+    local summary = details && on && columns.len() ? this.resistanceSummary(entity, sheet) : "";
+    local tip = "右键锁定后悬停图标看明细";
+    if (columns.len() || stacks.len()) rows.push({id=8780,type="text",text=" ",fhResist=columns,fhStacks=stacks,fhSummary=summary,fhTip=tip});
     local state=S.Mounts.getState(entity);
     if (state!=null && state.Riding && on)
     {
@@ -74,7 +144,7 @@ T.TacticalTooltip.resistanceTooltip <- function(entity,skill=null)
         for (local i=1;i<8;++i) if (ms.Values[i]!=0) line+="  "+E.Names[i]+" "+this.signed(ms.Values[i]);
         if (line!="") rows.push({id=8781,type="text",text="坐骑"+line});
     }
-    if (E.valid(attacker) && attacker.isAlive() && attacker.isPlacedOnMap() && entity.isPlacedOnMap())
+    if (E.valid(attacker) && !attacker.isAlliedWith(entity) && attacker.isAlive() && attacker.isPlacedOnMap() && entity.isPlacedOnMap())
     {
         local reason=S.Mounts.UI.Flight.getCrossLayerOrNetHitBlock(skill,attacker,entity);
         if (reason!=null) rows.push({id=8782,type="text",icon="ui/tooltips/negative.png",text=::MSU.Text.colorNegative(reason)});

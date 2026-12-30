@@ -6,48 +6,11 @@ local function joinFields(delimiter,items)
     return result;
 }
 local S=::PaleSovereign, F=S.FH;
-F.Outriders <- [
-    ["Bandits",["BanditRoamers","BanditRaiders"],"强盗游掠队","figure_bandit_01"],
-    ["OrientalBandits",["NomadRoamers","NomadRaiders"],"游牧劫掠队","figure_nomad_01"],
-    ["Barbarians",["BarbarianRoamers","Barbarians","BarbarianRaiders"],"野蛮人狩猎队","figure_barbarian_01"],
-    ["Orcs",["OrcRoamers","OrcScouts","OrcRaiders"],"兽人游猎队","figure_orc_04"],
-    ["Goblins",["GoblinRoamers","GoblinScouts","GoblinRaiders"],"地精巡猎队","figure_goblin_05"],
-    ["Zombies",["Zombies","Necromancer"],"游荡尸群","figure_zombie_01"],
-    ["Undead",["UndeadArmy","UndeadScourge"],"古代亡灵巡卫","figure_skeleton_01"]
-];
-F.sendFieldBand <- function(faction,def,tile,origin,day)
-{
-    local roster=null, spawn=::Const.World.Spawn;
-    foreach (key in def[1]) if (key in spawn && spawn[key]!=null) { roster=spawn[key]; break; }
-    // Reforged roamers above 160 resources contain only wolves. Let half the
-    // local goblin patrols roll the mixed scout table, keeping the same budget.
-    if (def[0]=="Goblins" && day>=45 && (origin+day)%2==0 && "GoblinScouts" in spawn && spawn.GoblinScouts!=null)
-        roster=spawn.GoblinScouts;
-    if (roster==null) return null;
-    // These are local patrols, not extra crisis stacks. The normal spawn hook applies
-    // the active origin's day curve once, including its preset and veteran rules.
-    local budget=::Math.rand(84,134)+::Math.min(65,(day-50)/3);
-    local p=faction.spawnEntity(tile,def[2],false,roster,budget);
-    if (p==null) return null;
-    if (p.getTroops().len()==0) { p.die();return null; }
-    local flags=p.getFlags();
-    flags.set("IsRandomlySpawned",true);
-    flags.set("FH_FieldHome",origin);
-    flags.set("FH_FieldDay",day);
-    p.setDescription("这支队伍从附近的营地出发，沿途搜寻猎物和落单的旅人。");
-    if (::doesBrushExist(def[3])) p.getSprite("body").setBrush(def[3]);
-    p.setUsingGlobalVision(false);
-    p.setLooting(false);
-    p.updateStrength();
-    local order=::new("scripts/ai/world/orders/roam_order");
-    p.getController().addOrder(order);
-    return p;
-};
 F.Routes <- {};
 F.Track <- null;
 F.resetFieldStats <- function()
 {
-    this.Track={Calls=0,Reused=0,Encounters=0,Managed=0,Elapsed=0.0,Days=0,Shortages={},Last=-1,LastRoads="",NextScan=0};
+    this.Track={Calls=0,Reused=0,Encounters=0,Managed=0,Elapsed=0.0,Days=0,Shortages={},Last=-1,LastRoads=""};
     this.Routes.clear();
 };
 F.resetFieldStats();
@@ -109,11 +72,10 @@ F.syncRoads <- function()
         local h=this.getHub(k), site=this.site(h);
         key+=site==null?k+".x/":k+"."+h.Epoch+"."+h.Owner+"."+site.getFaction()+"."+this.worldTileKey(site.getTile())+"."+h.Destroyed+"/"+h.Frozen;
     }
-    if (this.Track.LastRoads==key && this.Track.NextScan>this.D.Day) return;
+    if (this.Track.LastRoads==key) return;
     this.Routes.clear();
     this.tribalRoads(false);
     this.Track.LastRoads=key;
-    this.Track.NextScan=this.D.Day+10;
 };
 F.measureDay <- function(day,started)
 {

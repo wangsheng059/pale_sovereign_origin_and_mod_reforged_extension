@@ -45,7 +45,7 @@ if (!("TacticalTooltip" in ::ModMaxiTooltips)) {
         }
     ];
 
-    if (!entity.isPlayerControlled()) tooltip.extend(::ModMaxiTooltips.TacticalTooltip.resistanceTooltip(entity,skill));
+    tooltip.extend(::ModMaxiTooltips.TacticalTooltip.resistanceTooltip(entity,skill));
 
     local acting_text = ::Tactical.TurnSequenceBar.getActiveEntity() == entity ? "正在行动!" : entity.m.IsTurnDone || turnsToGo == null ? "回合结束" : "将在 " + turnsToGo + (turnsToGo > 1 ? " 个顺位后行动" : " 下一顺位行动");
     if (entity.m.IsActingEachTurn && !entity.m.IsTurnDone && entity.isWaitActionSpent() && !(::Tactical.TurnSequenceBar.getActiveEntity() == entity)){

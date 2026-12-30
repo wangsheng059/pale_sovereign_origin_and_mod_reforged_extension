@@ -14,7 +14,7 @@ F.FrontierSpecies <- {
     wildman_skald=["WildmanSkald","北地战歌者","Barbarians",28,26,140,260,[85,115,80,105,70,55,10,12,9],18,1.0,[55,80,12],"barbarian_song"],
     barbarian_wolf_marauder=["BarbarianWolfMarauder","恐狼掠夺者","Barbarians",34,32,155,300,[100,125,68,114,76,61,13,13,9],18,1.0,[90,110,18],"barbarian_pack"],
     barbarian_firstborn=["BarbarianFirstborn","野蛮人先裔","Barbarians",44,42,210,420,[135,145,88,105,87,55,19,14,9],20,1.0,[180,210,35],"barbarian_ancestor"],
-    barbarian_frost_eagle_rider=["BarbarianFrostEagleRider","寒岭鹰骑手","Barbarians",56,52,260,400,[95,130,70,119,72,78,14,18,9],18,1.0,[75,95,14],"barbarian_diver"]
+    barbarian_frost_eagle_rider=["BarbarianFrostEagleRider","寒岭鹰骑手","Barbarians",56,52,260,400,[120,145,78,112,73,72,12,14,9],18,1.0,[75,95,14],"barbarian_diver"]
 };
 F.FrontierGear <- {
     barbarian_khan_boss=[280,260,26,"khan"],orc_bloodfang_boss=[340,380,65,"orc_bloodfang_lord"],
@@ -35,7 +35,7 @@ foreach (key,v in F.FrontierSpecies)
     local beast=v[11]=="tundra_mammoth" || v[11]=="rock_unhold" || v[11]=="bog_unhold", orc=v[2]=="Orcs";
     local ts=v[7], figure=orc?"figure_orc_04":v[2]=="Barbarians"?"figure_barbarian_01":"figure_unhold_01";
     local path="scripts/entity/tactical/"+(key=="barbarian_wolf_marauder"?"humans/":"enemies/")+key;
-    FC.registerEntity(v[0],v[1],v[1],beast?"fh_"+key+"_orientation":orc?"orc_01_orientation":"wildman_01_orientation",::Const.FactionType[v[2]],
+    FC.registerEntity(v[0],v[1],v[1],"fh_"+key+"_orientation",::Const.FactionType[v[2]],
         { Unit={ID="Unit.FH."+v[0],Troop=v[0],Figure=figure},Strength=v[3],Cost=v[4],StartingResourceMin=v[5],Row=key=="orc_crimson_chanter" || key=="wildman_skald"?2:1,
           Script=path,Variant=1,NameList=null,TitleList=null },
         { XP=v[6],ActionPoints=ts[8],Hitpoints=ts[0],Stamina=ts[1],Bravery=ts[2],Initiative=ts[3],MeleeSkill=ts[4],RangedSkill=ts[5],
@@ -103,16 +103,27 @@ F.frontAttributes <- function(a,id)
     a.getSkills().update();
     a.setHitpoints(a.getHitpointsMax());
     if (beast) this.paintBeast(a);
+    else if ("paintPerson" in this) this.paintPerson(a);
 };
 F.kitArmor <- function(a,path,hp,fatigue,label,boss)
 {
-    if (hp==0) return;
-    local it=this.give(a,path,false,boss);
+    if (hp==0) return null;
+    local full="scripts/items/"+path, prev=this.MakingKit, it=null, failure=null;
+    this.MakingKit=full;
+    try { it=::new(full); }
+    catch (e) { failure=e; }
+    this.MakingKit=prev;
+    if (failure!=null) throw failure;
+    // Synthetic unit armor must stay unbaked under BBFusion (Affixes=true) and never drop as loot.
+    it.m.PaleNoFusion <- true;
+    if (boss) this.makeUnique(it);
     it.m.ConditionMax=hp;it.m.Condition=hp;
     it.m.StaminaModifier=-fatigue;
     it.getFlags().set("FH_BaseFatigue",-fatigue);
     it.m.Name=label;
     it.m.IsDroppedAsLoot=false;
+    a.getItems().equip(it);
+    return it;
 };
 F.frontEquipment <- function(a,id,variant="")
 {
@@ -123,7 +134,7 @@ F.frontEquipment <- function(a,id,variant="")
     foreach (slot in [slots.Mainhand,slots.Offhand,slots.Body,slots.Head])
     {
         local obj=bag.getItemAtSlot(slot);
-        if (obj!=null) bag.unequip(obj);
+        if (obj!=null && typeof obj!="integer") bag.unequip(obj);
     }
     a.getFlags().set("FH_KitDone",true);
     if (id=="skeleton_boss")
@@ -148,6 +159,11 @@ F.frontEquipment <- function(a,id,variant="")
         this.give(a,"weapons/barbarians/crude_axe",true,false);
     }
     else if (id=="barbarian_firstborn") this.give(a,"weapons/barbarians/heavy_rusty_axe",false,false);
+    else if (id=="wildman_skald")
+    {
+        this.give(a,"weapons/barbarians/crude_axe",false,false);
+        this.give(a,"shields/wooden_shield",false,false);
+    }
     else if (!orc) this.give(a,"weapons/barbarians/crude_axe",false,false);
     else if (id=="orc_ironscar_ravager") this.give(a,"weapons/barbarians/skull_hammer",false,false);
     else if (id=="orc_feral_boar_reaver") this.give(a,"weapons/longaxe",false,false);
@@ -158,10 +174,11 @@ F.frontEquipment <- function(a,id,variant="")
         a.getFlags().set("FH_ScarKit",variant);
         this.give(a,variant=="axe"?"weapons/barbarians/heavy_rusty_axe":"weapons/greenskins/orc_cleaver",false,false);
         if (variant=="shield") this.give(a,"shields/wooden_shield",false,false);
-        if (variant=="dual") this.give(a,"weapons/greenskins/orc_cleaver",true,false);
+        if (variant=="dual") this.give(a,"weapons/fh_orc_offhand_cleaver",false,false);
     }
     else this.give(a,"weapons/greenskins/orc_axe",false,false);
     a.getSkills().update();
+    if ("paintPerson" in this) this.paintPerson(a);
 };
 F.applyFrontierActor <- function(a,d,u)
 {
@@ -175,7 +192,7 @@ F.applyFrontierActor <- function(a,d,u)
         a.m.Name=u.FrontTitle;
         flags.set("FH_NewWarlord",true);
     }
-    if ("Friendly" in d) return;
+    if ("Friendly" in d) { if ("paintPerson" in this) this.paintPerson(a); return; }
     if (d.Boss)
     {
         this.frontAttributes(a,d.Role);
@@ -196,6 +213,7 @@ F.applyFrontierActor <- function(a,d,u)
         this.addBehavior(a);
     }
     if ("ScarKit" in u && u.ScarKit!="dual" && d.Role=="bone_flayer") this.frontEquipment(a,"orc_bone_flayer",u.ScarKit);
+    if ("paintPerson" in this) this.paintPerson(a);
 };
 
 // Keep the original gear script list intact. Other consumers use it to compute
@@ -232,6 +250,7 @@ F.inheritFrontier <- function(a,info)
     this.giveSkill(a,"racial/fh_"+d[11]);
     this.addFrontierActions(a,d[11]);
     a.getSkills().update();
+    if ("paintPerson" in this) this.paintPerson(a);
 };
 F.petAmmo <- function(a,meta,save)
 {

@@ -10,12 +10,30 @@ F.tribalAudience <- function(h,range=1)
     return h!=null && this.on("OrcHub") && this.isTribe(h.Kind) && this.freshHome(h) && !h.Siege && !this.site(h).isInCombat()
         && this.travelDist(this.site(h))<=range && !::World.State.getPlayer().isInCombat() && this.D.Encounter==null && this.Active==null;
 };
+F.BloodArenaSpecs <- {
+    blood_champ={Name="血盟冠军死斗",Cap=2,Fee=1200,Cooldown=10,
+        Desc="1–2 名弟兄徒步迎战霜鬃叛王与神选冠军，保留真实伤亡。获胜可得 1 件随机名器与 800 克朗赏金。"},
+    blood_beast={Name="冻原巨兽试炼",Cap=3,Fee=1500,Cooldown=10,
+        Desc="1–3 名弟兄徒步迎战冻原猛犸与冰霜巨魔，保留真实伤亡。获胜可得结晶巨魔岩核、猛犸象牙、猛犸厚绒皮各 1 份及 2 瓶寒羽冰霜膏。"}
+};
+F.bloodArenaBlock <- function(site,mode)
+{
+    if (!(mode in this.BloodArenaSpecs)) return "未知的试炼档位。";
+    local spec=this.BloodArenaSpecs[mode], z=this.frontierState();
+    if (!this.northService(site,85)) return "需靠近北地营地，且北地关系达到 85（血盟）。";
+    if (!::World.getTime().IsDaytime) return "只在白昼开放。";
+    if ("Duel" in z && z.Duel!=null && !z.Duel.Done) return "已有进行中的徒步挑战。";
+    if ("blood_arena" in z.Cooldowns && z.Cooldowns.blood_arena>this.D.Day) return "第 "+z.Cooldowns.blood_arena+" 天后可再次挑战。";
+    if (::World.Assets.getMoney()<spec.Fee) return "报名费不足（需要 "+spec.Fee+" 克朗）。";
+    return "";
+};
 F.duelValid <- function(d,queued=false)
 {
     if (d==null || d.Done || !("Duel" in this.D.Front) || this.D.Front.Duel!=d) return false;
     local home=this.entity(d.Site);
     if (home==null || home.getFaction()!=d.Owner || home.isInCombat() || !queued && this.D.Encounter!=null) return false;
     if (d.Code=="parley") return this.northService(home,0,true);
+    if (d.Code=="blood_champ" || d.Code=="blood_beast") return this.northService(home,85);
     local h=this.getHub(d.Home);
     if (!this.freshHome(h) || h.Siege || h.Epoch!=d.Epoch || h.ID!=d.Site) return false;
     if (d.Code=="pit")
@@ -27,12 +45,14 @@ F.duelValid <- function(d,queued=false)
 };
 F.openFootChallenge <- function(site,mode,seats)
 {
-    if (site==null || this.D.Encounter!=null || this.Active!=null || seats.len()<1 || seats.len()>(mode=="parley"?1:3)) return false;
+    local cap=mode=="parley"?1:mode=="blood_champ"?2:3;
+    if (site==null || this.D.Encounter!=null || this.Active!=null || seats.len()<1 || seats.len()>cap) return false;
     local z=this.frontierState(), h=this.of(site), id=this.next("frontduel"), pit="Pit" in z?z.Pit:null;
     if ("Duel" in z && z.Duel!=null && !z.Duel.Done) return false;
     if (mode=="pit" && (!this.pitValid(pit) || pit.Home!=h.UID || pit.Phase!=0)) return false;
     if (mode=="tribute" && (!this.tribalAudience(h) || this.tribeLedger(h.Kind).Choice!="pending")) return false;
     if (mode=="parley" && (!this.northService(site,0,true) || z.NorthRelation>=15 || z.War)) return false;
+    if ((mode=="blood_champ" || mode=="blood_beast") && this.bloodArenaBlock(site,mode)!="") return false;
     local seen={};
     foreach (key in seats)
     {
@@ -45,6 +65,14 @@ F.openFootChallenge <- function(site,mode,seats)
     z.Duel <- d;
     foreach (key in seats) if (!N.beginFoot(this.traveller(key),id)) {d.Done=true;N.endFoot();return false;}
     if (!this.queueFootRound(d)) {d.Done=true;N.endFoot();return false;}
+    if (mode=="blood_champ" || mode=="blood_beast")
+    {
+        local spec=this.BloodArenaSpecs[mode];
+        ::World.Assets.addMoney(-spec.Fee);
+        local bh=this.getHub("barbarian");
+        if (bh!=null) this.credit(bh,"StrategicCrowns",spec.Fee);
+        z.Cooldowns.blood_arena <- this.D.Day+spec.Cooldown;
+    }
     if (mode=="pit") {pit.Phase=1;pit.Invited=true;}
     if (mode=="tribute") this.tribeLedger(h.Kind).Choice="challenge";
     return true;
@@ -60,6 +88,8 @@ F.queueFootRound <- function(d)
     if (!b.Seats.len()) return false;
     local n=b.Seats.len(), rows=[];
     if (d.Code=="parley") rows=[["BarbarianMarauder",1]];
+    else if (d.Code=="blood_champ") rows=[["FH_BarbarianLord",1],["BarbarianChampion",n]];
+    else if (d.Code=="blood_beast") rows=[["BarbarianTundraMammoth",1],["FH_FrostUnhold",1],["BarbarianBeastmaster",::Math.max(0,n-2)]];
     else if (d.Code=="tribute") rows=[["OrcWarlord",1],["OrcWarrior",n]];
     else if (d.Round==1) rows=[["OrcYoung",n],["OrcBerserker",1]];
     else rows=[["OrcWarlord",1],[h.Kind=="orc_skullsplitter"?"OrcBoneFlayer":"OrcWarrior",::Math.max(0,n-1)]];
@@ -106,6 +136,26 @@ F.finishFootRound <- function(b,won)
     if (d.Code=="parley")
     {
         if (won && alive>0) this.northChange(d.UID,10,"公开挑战获胜");
+        return;
+    }
+    if (d.Code=="blood_champ" || d.Code=="blood_beast")
+    {
+        if (!won || alive==0) return;
+        if (d.Code=="blood_champ")
+        {
+            ::World.Assets.addMoney(800);
+            this.frontNamed(d.UID+".named");
+            this.notice("血盟冠军死斗获胜！赢得 1 件随机名器与 800 克朗赏金。",d.UID);
+        }
+        else
+        {
+            local elem=::Elemental.enabled();
+            this.fixedPrize(d.UID+".core","misc/rock_unhold_core",1);
+            this.fixedPrize(d.UID+".tusk","misc/mammoth_tusk",1);
+            this.fixedPrize(d.UID+".hide","misc/mammoth_hide",1);
+            this.fixedPrize(d.UID+".ice",elem?"misc/fh_oil_ice":"misc/frost_eagle_plumes_item",2);
+            this.notice("冻原巨兽试炼获胜！赢得结晶巨魔岩核、猛犸象牙、猛犸厚绒皮各 1 份与"+(elem?" 2 瓶寒羽冰霜膏":" 2 份寒岭霜羽")+"。",d.UID);
+        }
         return;
     }
     local a=this.tribeLedger(d.Home);

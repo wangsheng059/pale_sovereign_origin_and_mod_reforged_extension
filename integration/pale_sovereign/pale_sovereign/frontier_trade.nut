@@ -40,10 +40,22 @@ F.northPrice <- function(row)
     }
     return "Warning" in this.D.Crises && this.D.Crises.Warning=="barbarian"?::Math.ceil(row[4]*1.35).tointeger():row[4];
 };
+F.NorthCapitalOnly <- { veteran=true, barding=true, named=true };
+F.isNorthCapital <- function(site)
+{
+    local h=this.getHub("barbarian");
+    return h!=null && site!=null && !::MSU.isNull(site) && site.getID()==h.ID;
+};
+F.northStockKey <- function(site,key)
+{
+    if (key in this.NorthCapitalOnly || site==null || ::MSU.isNull(site)) return "shelf."+key;
+    return "shelf."+site.getID()+"."+key;
+};
 F.northBlock <- function(site,key,row)
 {
-    local h=this.getHub("barbarian"), z=this.frontierState(), stamp="shelf."+key;
+    local h=this.getHub("barbarian"), z=this.frontierState(), stamp=this.northStockKey(site,key);
     if (!this.northService(site,row[1])) return "需靠近营地，北地关系至少 "+row[1]+"。";
+    if (key in this.NorthCapitalOnly && !this.isNorthCapital(site)) return "仅限霜鬃大帐换购。";
     if (!this.freshHome(h) || h.Siege) return "霜鬃大帐无法供货。";
     if (stamp in z.Stocks && z.Stocks[stamp]>this.D.Day) return "第 "+z.Stocks[stamp]+" 天补货。";
     if (row[5]!="TribalWarband" && !this.supplied(h,row[5])) return row[5]=="MammothHerd"?"猛犸围栏停产。":"巨鹰峭壁停产。";
@@ -100,7 +112,7 @@ F.northTrade <- function(site,key,hiring,amount)
     this.commit(h,id,null,id);
     ::World.Assets.addMoney(-amount);
     this.credit(h,"StrategicCrowns",amount);
-    z.Stocks["shelf."+key] <- this.D.Day+row[7];
+    z.Stocks[this.northStockKey(site,key)] <- this.D.Day+row[7];
     if (hiring && row[3] in z.HearthPrices) delete z.HearthPrices[row[3]];
     return true;
 };
@@ -137,3 +149,200 @@ F.northInk <- function(site,id,pattern)
     }
     return false;
 };
+// Regular town-shop supply for the six elemental weapon oils (B3).
+// Stocks alchemist & marketplace shelves without altering Soul Furnace pale_jade tempering.
+F.shopOilCount <- function(stash,itemID)
+{
+    local n=0;
+    foreach (entry in stash.getItems())
+    {
+        if (entry==null) continue;
+        local it=typeof entry=="table" && !("m" in entry) && ("item" in entry) ? entry.item : entry;
+        if (it!=null && !::MSU.isNull(it) && it.getID()==itemID) ++n;
+    }
+    return n;
+};
+F.tryAddShopOil <- function(stash,key,chance,cap=2)
+{
+    if (!::Elemental.enabled() || stash==null) return false;
+    local canAccept=false;
+    try { canAccept=stash.isResizable() || stash.hasEmptySlot(); }
+    catch (e) { try { canAccept=stash.hasEmptySlot(); } catch (e2) {} }
+    if (!canAccept || this.shopOilCount(stash,"misc.fh_oil_"+key)>=cap) return false;
+    if (chance<100 && ::Math.rand(1,100)>chance) return false;
+    stash.add(::new("scripts/items/misc/fh_oil_"+key));
+    return true;
+};
+F.populateOilShop <- function(building,stash)
+{
+    if (building==null || stash==null || !::Elemental.enabled()) return 0;
+    local own=null, bid="";
+    try { own=building.m.Stash; } catch (e) {}
+    if (own!=stash) return 0;
+    try { bid=building.getID(); } catch (e) { return 0; }
+    if (bid!="building.alchemist" && bid!="building.marketplace" && bid!="building.marketplace_oriental") return 0;
+    local settlement=null, hasTemple=false, isMilitary=false, size=1;
+    try { settlement=building.getSettlement(); } catch (e) {}
+    if (settlement!=null)
+    {
+        try { hasTemple=settlement.hasBuilding("building.temple"); } catch (e) {}
+        try { isMilitary=settlement.isMilitary(); } catch (e) {}
+        try { size=settlement.getSize(); } catch (e) {}
+    }
+    local added=0;
+    if (bid=="building.alchemist")
+    {
+        if (this.tryAddShopOil(stash,"fire",85)) ++added;
+        if (this.tryAddShopOil(stash,"fire",35)) ++added;
+        if (this.tryAddShopOil(stash,"thunder",75,1)) ++added;
+        if (this.tryAddShopOil(stash,"acid",65,1)) ++added;
+        if (this.tryAddShopOil(stash,"ice",50,1)) ++added;
+        if (this.tryAddShopOil(stash,"necro",45,1)) ++added;
+    }
+    else if (bid=="building.marketplace")
+    {
+        if (hasTemple)
+        {
+            if (this.tryAddShopOil(stash,"holy",80)) ++added;
+            if (this.tryAddShopOil(stash,"holy",35)) ++added;
+        }
+        if (isMilitary)
+        {
+            if (this.tryAddShopOil(stash,"fire",60,1)) ++added;
+            if (this.tryAddShopOil(stash,"thunder",50,1)) ++added;
+        }
+        if (size>=2 && this.tryAddShopOil(stash,"ice",40,1)) ++added;
+    }
+    else if (bid=="building.marketplace_oriental")
+    {
+        if (this.tryAddShopOil(stash,"fire",65,1)) ++added;
+        if (this.tryAddShopOil(stash,"acid",45,1)) ++added;
+    }
+    if (added>0) try { stash.sort(); } catch (e) {}
+    return added;
+};
+S.Mod.hook("scripts/entity/world/settlements/buildings/building",function(q)
+{
+    q.fillStash = @(__original) function(...)
+    {
+        local args=[this];
+        args.extend(vargv);
+        local ret=__original.acall(args);
+        local stash=vargv.len()>1 ? vargv[1] : null;
+        if (stash!=null && ::Elemental.enabled()) F.populateOilShop(this,stash);
+        return ret;
+    };
+});
+// Northern Blood-Pact (85+) endgame paid escort detachments (C2).
+F.BloodPactSquads <- {
+    blood_mammoth={Name="血盟猛犸重骑协防队",Fee=3500,Days=7,Cooldown=12,Facility=0,Air=false,
+        Desc="征召 1 名冻原猛犸骑手、2 名北地破铁者、2 名野蛮人神选者与 1 名战歌者随军协防 7 天（可跨天灾生效，阵亡不补，到期归建）。",
+        Rows=[["chosen","tundra_mammoth",1],["ironbreaker","",2],["chosen","",2],["skald","",1]]},
+    blood_eagle={Name="血盟寒岭鹰骑协防队",Fee=3000,Days=7,Cooldown=12,Facility=1,Air=true,
+        Desc="征召 2 名寒岭巨鹰骑手、2 名恐狼掠夺者与 2 名野蛮人先裔随军协防 7 天（需启用飞行，可跨天灾生效，阵亡不补，到期归建）。",
+        Rows=[["eagle_rider","frost_eagle_mount",2],["wolf_marauder","tamed_direwolf",2],["firstborn","",2]]}
+};
+F.bloodAidActive <- function()
+{
+    if (!this.Enabled || this.D==null || !("Front" in this.D) || !("BloodAid" in this.D.Front) || this.D.Front.BloodAid==null) return null;
+    local r=this.D.Front.BloodAid;
+    if (!(r.UID in this.D.Parties) || this.entity(r.ID)==null) { this.D.Front.BloodAid=null; return null; }
+    return r;
+};
+F.bloodAidBlock <- function(site,key)
+{
+    if (!(key in this.BloodPactSquads)) return "未知的血盟编制。";
+    local spec=this.BloodPactSquads[key], z=this.frontierState(), h=this.getHub("barbarian");
+    if (!this.northService(site,85)) return "需靠近北地营地，且北地关系达到 85（血盟）。";
+    if (!this.freshHome(h) || h.Siege) return "霜鬃大帐正受围困或已陷落。";
+    if (this.bloodAidActive()!=null) return "已有血盟协防队正在随军。";
+    if ("blood_aid" in z.Cooldowns && z.Cooldowns.blood_aid>this.D.Day) return "第 "+z.Cooldowns.blood_aid+" 天后可再次征召。";
+    if (spec.Air && !S.Flight.isEnabled()) return "未启用飞行，无法征召寒岭鹰骑。";
+    if (!this.operating(h,spec.Facility)) return spec.Facility==0?"冻原猛犸围栏停产。":"寒岭巨鹰峭壁停产。";
+    if (::World.Assets.getMoney()<spec.Fee) return "克朗不足（需要 "+spec.Fee+" 克朗）。";
+    local members=[];
+    foreach (row in spec.Rows)
+        for (local i=0;i<row[2];++i) members.push(this.unit(h,row[0],row[1]));
+    local cost=this.listCost(members,h);
+    if (cost==null || !this.quote(h,cost)) return "霜鬃大帐兵员或坐骑库存不足。";
+    return "";
+};
+F.attachBloodAidOrder <- function(p)
+{
+    if (p==null || ::MSU.isNull(p) || !p.isAlive()) return;
+    p.m.IsAttackableByAI=false;
+    local ctrl=p.getController();
+    if (ctrl==null) return;
+    ctrl.clearOrders();
+    local follow=::new("scripts/ai/world/orders/stronghold_follow_order");
+    follow.setDuration(9999);
+    ctrl.addOrder(follow);
+    p.setMovementSpeed(165);
+};
+F.releaseBloodAid <- function(lost=false)
+{
+    if (!this.Enabled || this.D==null || !("Front" in this.D) || !("BloodAid" in this.D.Front) || this.D.Front.BloodAid==null) return false;
+    local r=this.D.Front.BloodAid, p=this.entity(r.ID);
+    this.D.Front.BloodAid=null;
+    if (r.UID in this.D.Parties)
+    {
+        local g=this.D.Parties[r.UID], h=this.getHub(g.Source);
+        if (p!=null && !lost) this.checkOffscreen(g,p);
+        if (!lost && h!=null && h.Epoch==g.Epoch && !h.Destroyed)
+            foreach (u in g.Members) if (u.Alive) this.refundMount(u);
+        this.endParty(g);
+    }
+    else if (p!=null && !p.isInCombat()) p.die();
+    return true;
+};
+F.summonBloodPactAid <- function(site,key)
+{
+    if (this.bloodAidBlock(site,key)!="") return false;
+    local spec=this.BloodPactSquads[key], h=this.getHub("barbarian"), z=this.frontierState();
+    local members=[], player=::World.State.getPlayer();
+    if (player==null) return false;
+    foreach (row in spec.Rows)
+        for (local i=0;i<row[2];++i)
+        {
+            local u=this.unit(h,row[0],row[1]);
+            u.Friendly <- true;
+            members.push(u);
+        }
+    local id=this.next("bloodaid"), cost=this.listCost(members,h);
+    if (cost==null || !this.reserve(h,id,cost)) return false;
+    local group=null;
+    try { group=this.newParty(h,site,player,"escort",spec.Name,members,id); }
+    catch (e) { this.cancel(h,id); throw e; }
+    if (group==null) { this.cancel(h,id); return false; }
+    this.commit(h,id,null,id);
+    group.State="escort";
+    group.Mission="blood_aid";
+    local p=this.entity(group.ID);
+    p.getFlags().set("FH_BloodAid",id);
+    this.attachBloodAidOrder(p);
+    ::World.Assets.addMoney(-spec.Fee);
+    this.credit(h,"StrategicCrowns",spec.Fee);
+    z.BloodAid <- {UID=id,ID=group.ID,Key=key,Name=spec.Name,Source=h.UID,Epoch=h.Epoch,Until=this.D.Day+spec.Days};
+    z.Cooldowns.blood_aid <- this.D.Day+spec.Cooldown;
+    this.notice("已征召"+spec.Name+"随军协防，持续至第 "+z.BloodAid.Until+" 天。",id);
+    return true;
+};
+F.Hooks.Day.push(function(h,d)
+{
+    if (h.Kind!="barbarian" || !("Front" in F.D) || !("BloodAid" in F.D.Front) || F.D.Front.BloodAid==null) return;
+    local r=F.D.Front.BloodAid, p=F.entity(r.ID), z=F.D.Front;
+    if (p!=null && p.isInCombat() && d>=r.Until) return;
+    local broken=!F.freshHome(h) || h.Epoch!=r.Epoch || z.NorthRelation<85 || (z.War && !z.BloodPact);
+    if (p==null || !(r.UID in F.D.Parties) || broken || d>=r.Until) F.releaseBloodAid(p==null);
+});
+F.Hooks.Ownership.push(function(h,tx)
+{
+    if (h.Kind=="barbarian") F.releaseBloodAid(false);
+});
+F.Hooks.Rebind.push(function()
+{
+    if (!("Front" in F.D) || !("BloodAid" in F.D.Front) || F.D.Front.BloodAid==null) return;
+    local r=F.D.Front.BloodAid, p=F.entity(r.ID);
+    if (p==null || !(r.UID in F.D.Parties)) { F.releaseBloodAid(true); return; }
+    F.attachBloodAidOrder(p);
+});

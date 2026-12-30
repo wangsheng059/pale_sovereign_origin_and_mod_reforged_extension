@@ -292,11 +292,23 @@ def client_policy(manifest, tree):
     return policy
 
 
+CLIENT_README_NAME = "必读说明.txt"
+CLIENT_FEEDBACK_NAME = "亡灵主宰mod反馈地址.txt"
+
+
+def _locked_client_dependencies(manifest):
+    return {
+        f"data/{source['name']}": source["sha256"]
+        for source in manifest.get("sources", [])
+        if not source.get("output") and not source.get("legacy_only")
+    }
+
+
 def check_client_member(name, data, origin="candidate"):
     """Check actual ZIP payloads, including archives inside future release bundles."""
     key = name.replace("\\", "/").casefold()
     if re.search(r"(^|/)(plan_?b[_./]|frontline_planb_|bgp_rollout/|rollout_bridge\.js|onnxruntime|train[_/]|debug[_/])", key) or \
-            key.endswith((".onnx", ".safetensors", ".pt", ".pth", ".bat", ".cmd", ".lnk")):
+            key.endswith((".onnx", ".safetensors", ".pt", ".pth", ".bin", ".bat", ".cmd", ".lnk")):
         raise ValueError(f"Backend or development component: {origin}/{name}")
     if key.endswith((".nut", ".js")) and any(x in data for x in (
             b"plan_b_decide", b"shouldQueryPlanB", b"bgpShowPlanBHud", b"bgpHudJson", b"rollout_bridge.js")):
@@ -308,14 +320,240 @@ def check_client_member(name, data, origin="candidate"):
                     check_client_member(entry.filename, nested.read(entry), f"{origin}/{name}")
 
 
-def check_client_release(path, tree=ROOT):
-    policy = client_policy(json.loads((tree / MANIFEST.name).read_text(encoding="utf-8")), tree)
+def check_client_release(path, tree=ROOT, expected_local_shas=None):
+    manifest = json.loads((tree / MANIFEST.name).read_text(encoding="utf-8"))
+    policy = client_policy(manifest, tree)
+    if not policy:
+        raise ValueError(f"Missing local_release policy in {tree / MANIFEST.name}")
+    locked_shas = _locked_client_dependencies(manifest)
+    expected_local = {}
+    if expected_local_shas:
+        for name, digest in expected_local_shas.items():
+            arcname = name if name.startswith("data/") else f"data/{name}"
+            expected_local[arcname] = digest
     with ZipFile(path) as archive:
         names = [entry.filename for entry in archive.infolist() if not entry.is_dir()]
         if sorted(names) != sorted(policy["files"]):
-            raise ValueError(f"Release inventory mismatch: {set(names) ^ set(policy['files'])}")
+            diff = set(names) ^ set(policy["files"])
+            detail = diff if diff else "duplicate entries"
+            raise ValueError(f"Release inventory mismatch: {detail}")
+        actual_local = {}
         for name in names:
-            check_client_member(name, archive.read(name), str(path))
+            data = archive.read(name)
+            if name in locked_shas:
+                # Locked third-party prerequisites (e.g. upstream MSU debug system) are
+                # cryptographically pinned to manifest.json instead of heuristic path matching.
+                if sha(data) != locked_shas[name]:
+                    raise ValueError(f"Locked dependency checksum mismatch: {path}/{name}")
+                continue
+            check_client_member(name, data, str(path))
+            if name in expected_local:
+                actual_local[name] = sha(data)
+        if expected_local:
+            missing = sorted(set(expected_local) - set(actual_local))
+            if missing:
+                raise ValueError(f"Missing expected local archives in {path}: {missing}")
+            mismatched = sorted(
+                name for name, digest in expected_local.items()
+                if actual_local[name] != digest
+            )
+            if mismatched:
+                raise ValueError(f"Local archive SHA-256 mismatch in {path}: {mismatched}")
+
+
+def _resolve_first_existing(candidates, label):
+    for candidate in candidates:
+        if candidate is not None and candidate.is_file():
+            return candidate
+    searched = ", ".join(str(p) for p in candidates if p is not None)
+    raise ValueError(f"Missing {label}; searched: {searched}")
+
+
+def resolve_client_release_inputs(dist_dir, out_dir, readme=None, feedback=None,
+                                  verify_data_dir=None, tree=ROOT, game_root=None):
+    """Resolve and verify all source files required by client_release.json."""
+    tree = Path(tree)
+    game_root = tree.parent if game_root is None else Path(game_root)
+    dist_dir = Path(dist_dir)
+    out_dir = Path(out_dir)
+    manifest = json.loads((tree / MANIFEST.name).read_text(encoding="utf-8"))
+    policy = client_policy(manifest, tree)
+    if not policy or not policy.get("files") or not policy.get("archive_name"):
+        raise ValueError(f"Incomplete local_release policy in {tree / MANIFEST.name}")
+
+    archive_name = policy["archive_name"]
+    validate_path(archive_name)
+    if Path(archive_name).name != archive_name:
+        raise ValueError(f"archive_name must be a plain filename: {archive_name!r}")
+
+    snapshot_dir = game_root / manifest["snapshot"] / "packages"
+    standalone_sources = {
+        source["name"]: source
+        for source in manifest.get("sources", [])
+        if not source.get("output") and not source.get("legacy_only")
+    }
+    local_outputs = set(manifest.get("outputs", []))
+    dist_report_path = dist_dir / "deployment.json"
+    if not dist_report_path.is_file():
+        raise ValueError(f"Missing modular build report: {dist_report_path}")
+    try:
+        dist_report = json.loads(dist_report_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise ValueError(f"Invalid modular build report: {dist_report_path}") from exc
+    if not isinstance(dist_report, dict):
+        raise ValueError(f"Invalid modular build report: {dist_report_path}")
+    if dist_report.get("profile") != "modular":
+        raise ValueError(f"Client release requires a modular dist build, got profile={dist_report.get('profile')!r}")
+    if dist_report.get("omitted_modules"):
+        raise ValueError(f"Client release cannot use an isolated build omitting modules: {dist_report['omitted_modules']}")
+    generated_shas = dist_report.get("generated")
+    if not isinstance(generated_shas, dict):
+        raise ValueError(f"Invalid modular build report (missing generated checksums): {dist_report_path}")
+
+    resolved = []
+    local_shas = {}
+    locked_arcnames = set()
+    readme_src = None
+    for arcname in policy["files"]:
+        validate_path(arcname)
+        if arcname == CLIENT_README_NAME:
+            if readme is not None:
+                src = _resolve_first_existing([Path(readme)], "readme source")
+            else:
+                src = _resolve_first_existing([tree / CLIENT_README_NAME, tree / "Readme.txt"], "readme source")
+            readme_src = src
+        elif arcname == CLIENT_FEEDBACK_NAME:
+            if feedback is not None:
+                src = _resolve_first_existing([Path(feedback)], "feedback source")
+            else:
+                src = _resolve_first_existing([
+                    out_dir / CLIENT_FEEDBACK_NAME,
+                    game_root / "modpack" / CLIENT_FEEDBACK_NAME,
+                    game_root / CLIENT_FEEDBACK_NAME,
+                    tree / CLIENT_FEEDBACK_NAME,
+                ], "feedback source")
+        elif arcname.startswith("data/"):
+            filename = arcname.removeprefix("data/")
+            if filename in standalone_sources:
+                source = standalone_sources[filename]
+                src = snapshot_dir / source.get("archive", filename)
+                if not src.is_file():
+                    raise ValueError(f"Missing locked dependency: {src}")
+                if file_sha(src) != source["sha256"]:
+                    raise ValueError(f"Locked dependency checksum mismatch: {src}")
+                locked_arcnames.add(arcname)
+            elif filename in local_outputs:
+                src = dist_dir / filename
+                if not src.is_file():
+                    raise ValueError(f"Missing modular build output: {src}")
+                actual_sha = file_sha(src)
+                if generated_shas.get(filename) != actual_sha:
+                    raise ValueError(f"Modular build output differs from deployment.json: {src}")
+                if verify_data_dir is not None:
+                    live_path = Path(verify_data_dir) / filename
+                    if not live_path.is_file():
+                        raise ValueError(f"Missing live data package for parity check: {live_path}")
+                    if file_sha(live_path) != actual_sha:
+                        raise ValueError(f"Live data package SHA-256 differs from dist: {filename}")
+                local_shas[filename] = actual_sha
+            else:
+                raise ValueError(f"Unmapped data release entry: {arcname}")
+        else:
+            src = game_root / arcname
+            if not src.is_file():
+                raise ValueError(f"Missing release file: {src}")
+        resolved.append((arcname, src))
+
+    if readme_src is None:
+        raise ValueError(f"Release policy is missing {CLIENT_README_NAME!r}")
+    return {
+        "archive_name": archive_name,
+        "resolved": resolved,
+        "local_shas": local_shas,
+        "locked_arcnames": locked_arcnames,
+        "readme_src": readme_src,
+    }
+
+
+def package_client_release(dist_dir=None, out_dir=None, readme=None, feedback=None,
+                           verify_data_dir=None, dry_run=False, tree=ROOT, game_root=None):
+    """Assemble and verify the pure-client release ZIP and standalone readme."""
+    tree = Path(tree)
+    game_root = tree.parent if game_root is None else Path(game_root)
+    dist_dir = tree / "dist" / "modular" if dist_dir is None else Path(dist_dir)
+    out_dir = game_root / "modpack" if out_dir is None else Path(out_dir)
+
+    plan = resolve_client_release_inputs(
+        dist_dir=dist_dir,
+        out_dir=out_dir,
+        readme=readme,
+        feedback=feedback,
+        verify_data_dir=verify_data_dir,
+        tree=tree,
+        game_root=game_root,
+    )
+    archive_name = plan["archive_name"]
+    resolved = plan["resolved"]
+    local_shas = plan["local_shas"]
+    locked_arcnames = plan["locked_arcnames"]
+    readme_src = plan["readme_src"]
+    target_zip = out_dir / archive_name
+    target_readme = out_dir / CLIENT_README_NAME
+
+    # Validate all non-locked payloads before creating or touching out_dir.
+    for arcname, src in resolved:
+        if arcname in locked_arcnames:
+            continue
+        check_client_member(arcname, src.read_bytes(), str(src))
+
+    if dry_run:
+        print(f"package-client dry-run passed: {archive_name} "
+              f"({len(resolved)} files, {len(local_shas)} local ZIPs verified, "
+              f"readme={readme_src} -> {target_readme})")
+        return {
+            "command": "package-client",
+            "dry_run": True,
+            "archive": target_zip,
+            "readme_source": readme_src,
+            "readme_out": target_readme,
+            "files": [arcname for arcname, _ in resolved],
+            "local_sha256": local_shas,
+            "archive_sha256": None,
+        }
+
+    readme_bytes = readme_src.read_bytes()
+    out_dir.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(prefix="package-client-", dir=out_dir) as temp:
+        staging = Path(temp)
+        staged_zip = staging / archive_name
+        with ZipFile(staged_zip, "w", ZIP_DEFLATED) as archive:
+            for arcname, src in resolved:
+                ct = ZIP_STORED if arcname.casefold().endswith(PRECOMPRESSED_SUFFIXES + (".zip",)) else ZIP_DEFLATED
+                if arcname == CLIENT_README_NAME:
+                    archive.writestr(arcname, readme_bytes, compress_type=ct)
+                else:
+                    archive.write(src, arcname=arcname, compress_type=ct)
+        check_client_release(staged_zip, tree=tree, expected_local_shas=local_shas)
+        staged_readme = staging / CLIENT_README_NAME
+        staged_readme.write_bytes(readme_bytes)
+        if file_sha(staged_readme) != sha(readme_bytes):
+            raise ValueError(f"Staged readme checksum mismatch: {staged_readme}")
+        archive_sha = file_sha(staged_zip)
+        staged_zip.replace(target_zip)
+        staged_readme.replace(target_readme)
+
+    print(f"package-client passed: {target_zip} ({archive_sha[:12]}), "
+          f"{len(resolved)} files, {len(local_shas)} local ZIPs verified, readme={target_readme}")
+    return {
+        "command": "package-client",
+        "dry_run": False,
+        "archive": target_zip,
+        "readme_source": readme_src,
+        "readme_out": target_readme,
+        "files": [arcname for arcname, _ in resolved],
+        "local_sha256": local_shas,
+        "archive_sha256": archive_sha,
+    }
 
 
 def collect(manifest, sources, exclusions, profile, individual, disabled, tree=ROOT):
@@ -552,8 +790,8 @@ def run_build(command="build", profile="repack", group=None, individual=None,
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("command", choices=("audit", "build", "verify"))
-    parser.add_argument("--profile", choices=("repack", "modular"), default="repack")
+    parser.add_argument("command", choices=("audit", "build", "verify", "package-client"))
+    parser.add_argument("--profile", choices=("repack", "modular"), default=None)
     selection = parser.add_mutually_exclusive_group()
     selection.add_argument("--group", help="Output ZIP filename")
     selection.add_argument("--individual", help="Original bundled ZIP filename")
@@ -561,10 +799,44 @@ def main():
                         help="Omit a local module when building an isolated modular configuration")
     parser.add_argument("--full", action="store_true",
                         help="Force uncached source hashing and full rebuild of every output ZIP")
+    parser.add_argument("--dist", help="Modular dist directory for package-client (default: mod_src/dist/modular)")
+    parser.add_argument("--out-dir", help="Output directory for package-client (default: ../modpack)")
+    parser.add_argument("--readme", help="Override source readme path for package-client")
+    parser.add_argument("--feedback", help="Override feedback text file path for package-client")
+    parser.add_argument("--verify-data-dir",
+                        help="Optional live data directory to verify 4 zz_local_*.zip SHA-256 parity")
+    parser.add_argument("--dry-run", action="store_true",
+                        help="Validate package-client inputs and payloads without writing outputs")
     args = parser.parse_args()
+    package_flags = any((args.dist, args.out_dir, args.readme, args.feedback, args.verify_data_dir, args.dry_run))
+    if args.command == "package-client":
+        if args.group or args.individual or args.omit_module or args.full or args.profile == "repack":
+            parser.error("package-client does not accept build/repack selection flags")
+        dist_path = ROOT / "dist" / "modular" if args.dist is None else Path(args.dist).resolve()
+        out_path = ROOT.parent / "modpack" if args.out_dir is None else Path(args.out_dir).resolve()
+        dist_root = (ROOT / "dist").resolve()
+        needs_lock = (dist_path == dist_root) or (dist_root in dist_path.parents)
+        try:
+            with candidate_guard() if needs_lock else nullcontext():
+                package_client_release(
+                    dist_dir=dist_path,
+                    out_dir=out_path,
+                    readme=args.readme,
+                    feedback=args.feedback,
+                    verify_data_dir=args.verify_data_dir,
+                    dry_run=args.dry_run,
+                    tree=ROOT,
+                    game_root=ROOT.parent,
+                )
+        except CandidateBusy as exc:
+            raise SystemExit(f"ERROR: {exc}") from exc
+        return
+    if package_flags:
+        parser.error("package-client options require command 'package-client'")
+    profile = args.profile or "repack"
     try:
         with nullcontext() if args.command == "audit" else candidate_guard():
-            run_build(command=args.command, profile=args.profile, group=args.group,
+            run_build(command=args.command, profile=profile, group=args.group,
                       individual=args.individual, omit_module=args.omit_module, full=args.full)
     except CandidateBusy as exc:
         raise SystemExit(f"ERROR: {exc}") from exc

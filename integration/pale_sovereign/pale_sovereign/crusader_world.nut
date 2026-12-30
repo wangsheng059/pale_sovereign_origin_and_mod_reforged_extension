@@ -132,26 +132,16 @@ S.syncCrusaderAlliances <- function( _crusaders = null )
         }
         else if (ftype == ::Const.FactionType.Settlement)
         {
-            // Exclude Southern settlements, Strongholds, and Pale conquered towns.
+            // Exclude Southern settlements, Strongholds, and Pale conquered towns in a single pass.
             shouldAlly = !(fid in playerOwnedFactionIDs) && !f.isAlliedWithPlayer();
-            // Double-check at least one northern town belongs to this settlement faction (or no city_state belongs to it).
-            try
+            if (!(fid in playerOwnedFactionIDs))
             {
-                foreach (st in f.getSettlements())
-                {
-                    if (st != null && ::isKindOf(st, "city_state"))
-                    {
-                        shouldAlly = false;
-                        break;
-                    }
-                }
-                // Wait: Northern towns can be temporarily allied with player in standard origins; check faction type & non-Stronghold instead!
-                if (!(fid in playerOwnedFactionIDs))
+                try
                 {
                     local hasCityState = false;
-                    foreach (st2 in f.getSettlements())
+                    foreach (st in f.getSettlements())
                     {
-                        if (st2 != null && (::isKindOf(st2, "city_state") || ("isCastle" in this && this.isCastle(st2)) || this.conquestSpec(st2).Governed))
+                        if (st != null && (::isKindOf(st, "city_state") || ("isCastle" in this && this.isCastle(st)) || this.conquestSpec(st).Governed))
                         {
                             hasCityState = true;
                             break;
@@ -159,8 +149,8 @@ S.syncCrusaderAlliances <- function( _crusaders = null )
                     }
                     shouldAlly = !hasCityState;
                 }
+                catch (e2) {}
             }
-            catch (e2) {}
         }
 
         if ("FH" in S && "crusaderAlly" in S.FH) shouldAlly = S.FH.crusaderAlly(f,shouldAlly);

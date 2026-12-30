@@ -1,8 +1,8 @@
 local S=::PaleSovereign,F=S.FH,M=S.Mounts;
 F.Racials <- {
-    tundra_mammoth=["极北厚毛象躯","冰原巨兽。雪原行走节省行动点，深沼泽额外消耗行动点。体型 9，免疫常规缠网与击退。","mammoth_body","mammoth_wild_charge mammoth_wild_sweep mammoth_stomp"],
-    rock_unhold=["花岗岩脉躯","每轮恢复 5% 生命和 15 点岩壳。重锤、雷电或强酸一次破甲 30 点会震裂岩壳。","rock_body","rock_unhold_smash rock_unhold_shoulder_ram rock_unhold_quake"],
-    bog_unhold=["腐沼厚皮","每轮恢复 10% 生命，免疫沼泽惩罚。受近战攻击时可能向对方飞溅腐泥。","bog_body","bog_unhold_mire_slam"],
+    tundra_mammoth=["极北厚毛象躯","冰原巨兽，耐冰霜而畏火焰（火焰抗性 −25%）。雪原行走节省行动点数，深沼泽额外消耗行动点数。体型 9，免疫常规缠网与击退。","mammoth_body","mammoth_wild_charge mammoth_wild_sweep mammoth_stomp"],
+    rock_unhold=["花岗岩脉躯","每轮恢复 5% 生命与 15 点岩壳，受燃烧或酸蚀时再生与修壳受抑。重锤单次损甲 ≥30，或雷电/强酸单次有效总伤 ≥25 / 触发感电或酸蚀异常即可震裂岩壳。","rock_body","rock_unhold_smash rock_unhold_shoulder_ram rock_unhold_quake"],
+    bog_unhold=["腐沼厚皮","每轮恢复 10% 生命（受燃烧抑制再生），免疫沼泽惩罚。受近战攻击时可能向对方飞溅腐泥。","bog_body","bog_unhold_mire_slam"],
     barbarian_song=["战歌传承","传唱祖先的战歌，振奋北地同族。","song","fh_skald_song"],
     barbarian_ancestor=["祖灵意志","每战首次士气降低后恢复一档，溃逃时无效。","ancestor","fh_ancestor_chop"],
     barbarian_pack=["狼群战术","与同伙或友方恐狼夹击同一目标时，近战命中 +5。","pack","fh_wolf_howl"],
@@ -16,7 +16,7 @@ F.Racials <- {
     orc_bloodfang_lord=["铁颚督军","对眩晕或踉跄目标的护甲伤害提高 25%。","blood_lord","fh_blood_roar"],
     orc_mirefang_lord=["腐鳞龙酋","免疫毒与强酸，腾空时减少疲劳。","mire_lord","fh_wyvern_howl"],
     orc_scarhide_lord=["赤疤霸主","免疫眩晕。生命低于一半时主动值 +15，近战伤害 +20%。","scar_lord","fh_scar_roar fh_skull_crush"],
-    conqueror_imperium=["黑石不朽帝躯","四格内友方亡灵近战技能 +8、近战防御 +6。免疫击退、强拉、眩晕、缴械、流血和毒素。","emperor","pale_conqueror_imperial_edict pale_conqueror_obelisk_cleave pale_conqueror_awaken_guard"]
+    conqueror_imperium=["黑石不朽帝躯","四格内友方亡灵近战技能 +8、近战防御 +6。免疫击退、强拉、眩晕、缴械、流血和毒素。生命降至 60% 以下或失马后进入二阶段真帝态（行动点数升至 12、近战伤害 +20% 并释放死灵冲击）。","emperor","pale_conqueror_imperial_edict pale_conqueror_obelisk_cleave pale_conqueror_awaken_guard"]
 };
 // [label, AP, fatigue, cooldown, min range, max range, mode, icon, tooltip, optional natural attack]
 F.Actions <- {
@@ -343,6 +343,134 @@ F.frontPush <- function(a,t,sk)
     local next=here.getNextTile(dir);
     if (this.openTile(next) && next.Level<=here.Level+1) M.pushChargeTarget({Target=t,Rider=a,Skill=sk},next);
 };
+F.intactWeapon <- function(it)
+{
+    if (it==null || ::MSU.isNull(it) || typeof it=="integer") return false;
+    try { if (!it.isItemType(::Const.Items.ItemType.Weapon)) return false; } catch (e) { return false; }
+    local maxCond=0.0, cond=0.0;
+    try { maxCond=it.getConditionMax(); cond=it.getCondition(); }
+    catch (e) { try { maxCond=it.m.ConditionMax; cond=it.m.Condition; } catch (e2) { return true; } }
+    return maxCond<=0 || cond>0;
+};
+F.isOneHandCleaver <- function(it)
+{
+    if (!this.intactWeapon(it)) return false;
+    try
+    {
+        return it.isItemType(::Const.Items.ItemType.MeleeWeapon)
+            && !it.isItemType(::Const.Items.ItemType.TwoHanded)
+            && it.isWeaponType(::Const.Items.WeaponType.Cleaver);
+    }
+    catch (e) { return false; }
+};
+F.canFlayerRend <- function(a)
+{
+    if (!this.frontLive(a) || a.isDisarmed()) return false;
+    local mh=::Elemental.equipped(a,::Const.ItemSlot.Mainhand);
+    local oh=::Elemental.equipped(a,::Const.ItemSlot.Offhand);
+    return this.isOneHandCleaver(mh) && this.isOneHandCleaver(oh);
+};
+F.bbfWeaponAcc <- function(it)
+{
+    if (it==null || ::MSU.isNull(it) || !("BBFusion" in ::getroottable())) return 0;
+    local B=::BBFusion, r=B.field(it,"BBF",null);
+    if (r==null || r.Kind!="weapon") return 0;
+    local acc="AdditionalAccuracy" in r.Original ? r.Original.AdditionalAccuracy : 0;
+    return B.change(acc>0 ? acc : 10, B.value(r.Stats,"ACC"));
+};
+S.Mod.hook("scripts/skills/actives/fh_frontier_action",function(q)
+{
+    q.getItem = @(__original) function()
+    {
+        if (!this.m.IsWeaponSkill) return null;
+        local c=this.getContainer();
+        if (c==null || ::MSU.isNull(c)) return null;
+        local a=c.getActor();
+        if (a==null || ::MSU.isNull(a)) return null;
+        local slot=(this.m.Key=="orc_flayer_rend" && this.m.Secondary) ? ::Const.ItemSlot.Offhand : ::Const.ItemSlot.Mainhand;
+        local it=::Elemental.equipped(a,slot);
+        return it==null ? null : ::MSU.asWeakTableRef(it);
+    };
+    q.isUsable = @(__original) function()
+    {
+        local c=this.getContainer();
+        if (c==null || ::MSU.isNull(c)) return false;
+        local a=c.getActor();
+        if (a==null || ::MSU.isNull(a)) return false;
+        if (this.m.Key=="orc_flayer_rend")
+            return this.skill.isUsable() && this.m.Until<=::Time.getRound() && F.canFlayerRend(a);
+        if (this.m.IsWeaponSkill)
+        {
+            if (a.isDisarmed()) return false;
+            local mh=::Elemental.equipped(a,::Const.ItemSlot.Mainhand);
+            if (!F.intactWeapon(mh)) return false;
+        }
+        return __original();
+    };
+    q.onAnySkillUsed = @(__original) function(sk,t,p)
+    {
+        __original(sk,t,p);
+        if (sk!=this || this.m.Key!="orc_flayer_rend") return;
+        local c=this.getContainer();
+        if (c==null || ::MSU.isNull(c)) return;
+        local a=c.getActor();
+        local mh=::Elemental.equipped(a,::Const.ItemSlot.Mainhand);
+        local oh=::Elemental.equipped(a,::Const.ItemSlot.Offhand);
+        if (this.m.Secondary)
+        {
+            if (oh!=null)
+            {
+                try { this.m.DirectDamageMult=oh.m.DirectDamageMult; } catch (e) {}
+                if (mh!=null)
+                {
+                    p.DamageRegularMin-=mh.m.RegularDamage;
+                    p.DamageRegularMax-=mh.m.RegularDamageMax;
+                    if (mh.m.ArmorDamageMult>0) p.DamageArmorMult/=mh.m.ArmorDamageMult;
+                    p.DamageDirectAdd-=mh.m.DirectDamageAdd;
+                    p.HitChance[::Const.BodyPart.Head]-=mh.m.ChanceToHitHead;
+                    local mhReach=0;
+                    try { mhReach=mh.m.Reach; } catch (e) {}
+                    p.Reach-=mhReach;
+                }
+                p.DamageRegularMin+=oh.m.RegularDamage;
+                p.DamageRegularMax+=oh.m.RegularDamageMax;
+                p.DamageArmorMult*=oh.m.ArmorDamageMult;
+                p.DamageDirectAdd+=oh.m.DirectDamageAdd;
+                p.HitChance[::Const.BodyPart.Head]+=oh.m.ChanceToHitHead;
+                local ohReach=0;
+                try { ohReach=oh.m.Reach; } catch (e) {}
+                p.Reach+=ohReach;
+                p.MeleeSkill+=F.bbfWeaponAcc(oh)-F.bbfWeaponAcc(mh);
+            }
+        }
+        else if (mh!=null)
+        {
+            try { this.m.DirectDamageMult=mh.m.DirectDamageMult; } catch (e) {}
+        }
+    };
+    q.onUse = @(__original) function(a,tile)
+    {
+        if (this.m.Key!="orc_flayer_rend") return __original(a,tile);
+        if (!this.onVerifyTarget(a.getTile(),tile) || !F.canFlayerRend(a)) return false;
+        local enemy=tile.getEntity(), ok=false, err=null;
+        this.m.Secondary=false;
+        try
+        {
+            this.attackEntity(a,enemy);
+            ok=true;
+            if (F.adjacent(a,enemy) && F.canFlayerRend(a))
+            {
+                this.m.Secondary=true;
+                this.attackEntity(a,enemy);
+            }
+        }
+        catch (e) { err=e; }
+        this.m.Secondary=false;
+        if (err!=null) throw err;
+        if (ok) this.m.Until=::Time.getRound()+this.m.Def[3];
+        return ok;
+    };
+});
 F.ironScars <- function(a)
 {
     if (!a.getSkills().hasSkill("racial.orc_scarhide")) return false;
@@ -351,7 +479,31 @@ F.ironScars <- function(a)
     local f=body.getFlags();
     if (f.has("FH_BaseFatigue")) return f.getAsInt("FH_BaseFatigue")>=-14;
     local weight=body.m.StaminaModifier;
-    if ("BBFusion" in ::getroottable() && "BBF" in body.m && body.m.BBF!=null && "BaseStamina" in body.m.BBF) weight=body.m.BBF.BaseStamina;
+    if ("BBFusion" in ::getroottable())
+    {
+        local B=::BBFusion, r=B.field(body,"BBF",null);
+        if (r!=null && "Original" in r && "StaminaModifier" in r.Original)
+            weight=r.Original.StaminaModifier;
+        else
+        {
+            local up=B.upgrade(body);
+            if (up!=null)
+            {
+                local prev=B.field(up,"PreviousStamina",null);
+                if (prev!=null) weight=prev;
+                else
+                {
+                    local id=up.getID(), mod=-B.field(up,"StaminaModifier");
+                    if (!mod && (id=="armor_upgrade.light_padding_replacement" || id=="armor_upgrade.ph_named_light_padding_replacement"))
+                    {
+                        local pct=B.field(up,"SpecialModifier",20);
+                        if (pct>0 && pct<100) weight=::Math.round(weight.tofloat()*100.0/(100.0-pct)).tointeger();
+                    }
+                    else weight-=mod;
+                }
+            }
+        }
+    }
     return weight>=-14;
 };
 F.frontierResistance <- function(a,s)

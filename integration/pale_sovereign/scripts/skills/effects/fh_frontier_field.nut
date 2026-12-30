@@ -34,5 +34,9 @@ this.fh_frontier_field <- ::inherit("scripts/skills/skill",{
         local a=this.getContainer().getActor();
         if (::PaleSovereign.FH.frontLive(a)) ::PaleSovereign.FH.drinkMushroom(a);
     }
-    function onMovementFinished() { ::PaleSovereign.FH.drinkMushroom(this.getContainer().getActor()); }
+    function onMovementFinished()
+    {
+        local a=this.getContainer().getActor();
+        if (::PaleSovereign.FH.frontLive(a)) ::PaleSovereign.FH.drinkMushroom(a);
+    }
 });

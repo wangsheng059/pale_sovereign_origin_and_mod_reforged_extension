@@ -57,10 +57,22 @@ F.nearFrontier <- function(m,w)
     local c=this.campaign("undead");
     if (c!=null) foreach (o in c.Obelisks)
         if (this.liveObelisk(c,o) && this.travelDist(this.entity(o.ID))<=1) this.uiWell(m,o);
+    if ("townHasSmith" in this && (this.on("OrcHub") || S.countItems("misc.orc_black_iron_ingot")>0))
+    {
+        foreach (s in ::World.EntityManager.getSettlements())
+        {
+            if (s==null || ::MSU.isNull(s) || !s.isAlive() || this.travelDist(s)>1 || ::Conquest.canTarget(s) || !this.townHasSmith(s)) continue;
+            local ingots=S.countItems("misc.orc_black_iron_ingot");
+            local r=this.uiLine(m,"iron."+s.getID(),s.getName()+" · 黑铁改兵","黑铁 "+ingots+" 块 · "+this.travelDist(s)+" 格",
+                "消耗 1 块黑铁粗铸锭改装行囊中的兽人武器：额外挥击疲劳 −40%，装备负重 −20%，伤害上限 −5%。","Armory",this.travelDist(s),99999,"城镇");
+            this.uiLink(r,"黑铁改兵","ironRefit",s.getID().tostring(),null,this.townSmithReady(s)?"":"当前不可使用铁匠铺。");
+        }
+    }
 };
 F.uiNorthOffer <- function(m,site,key,row,hiring)
 {
-    local amount=this.northPrice(row), detail=this.PoolTitles[row[5]]+" −"+row[6]+"，"+row[7]+" 天后补货。";
+    local amount=this.northPrice(row), capital=key in this.NorthCapitalOnly;
+    local detail=this.PoolTitles[row[5]]+" −"+row[6]+"，"+row[7]+" 天后补货。"+(capital?"\n仅限霜鬃大帐（全北地共享冷却）。":"\n本营独立补货。");
     if (hiring && row.len()>10) detail+="\n基础日薪 "+row[10]+" 克朗。";
     local icon="capital_barbarian";
     if (row[2]=="mount" && row[3] in M.Mounts) icon="ui/items/"+M.Mounts[row[3]].Icon;
@@ -71,6 +83,55 @@ F.uiNorthOffer <- function(m,site,key,row,hiring)
     this.uiButton(r,hiring?"招募":"换购",@() F.northTrade(site,key,hiring,amount),this.uiCash(amount,detail),
         this.northBlock(site,key,row),this.getHub("barbarian"),false,key+"."+amount);
 };
+B.ironRefit <- function(m,w)
+{
+    local site=F.entity(w.Object.tointeger());
+    if (site==null || !F.ironServiceReady(site)) { m.empty="当前地点无法提供黑铁削柄配重服务。"; return; }
+    local ingots=S.countItems("misc.orc_black_iron_ingot"), shown=0;
+    m.title=site.getName()+" · 黑铁改兵";
+    m.hint="持有黑铁粗铸锭 "+ingots+" 块 · 每件兽人武器仅可改装一次（额外挥击疲劳 −40%，装备负重 −20%，伤害上限 −5%）。";
+    foreach (it in ::World.Assets.getStash().getItems())
+    {
+        if (!F.ironEligible(it)) continue;
+        local weapon=it;
+        local fat=::BBFusion.field(weapon,"FatigueOnSkillUse");
+        local desc="当前伤害 "+weapon.m.RegularDamage+"–"+weapon.m.RegularDamageMax+"，装备负重 "+weapon.m.StaminaModifier+
+            (fat>0?"，额外挥击疲劳 +"+fat:"")+"。\n消耗 1 块黑铁粗铸锭：额外挥击疲劳 −40%，装备负重 −20%，伤害上限 −5%。每件武器终生仅可改装一次。";
+        local r=F.uiLine(m,"grip."+shown,weapon.getName(),"消耗 1 黑铁粗铸锭",desc,"Armory");
+        F.uiButton(r,"削柄配重",@() F.refitIronAt(site,weapon),
+            "消耗 1 块黑铁粗铸锭改装【"+weapon.getName()+"】。\n额外挥击疲劳 −40%，装备负重 −20%，伤害上限 −5%。\n该武器终生仅可改装一次，无法撤销。",
+            ingots<1?"缺少黑铁粗铸锭。":"");
+        ++shown;
+    }
+    if (shown==0) m.empty="战团行囊中暂无可改装的兽人武器（需先卸下放入行囊；已改装武器不可重复改装）。";
+};
+B.northBlood <- function(m,w)
+{
+    local site=F.entity(w.Object.tointeger());
+    if (site==null || !F.northService(site,85)) { m.empty="需要靠近北地营地，且北地关系达到 85（血盟）。"; return; }
+    m.title=site.getName()+" · 血盟荣典";
+    m.banner=F.frontArt("barbarian");
+    local active=F.bloodAidActive();
+    if (active!=null)
+    {
+        local cur=F.uiLine(m,"blood.active",active.Name,"随军中 · 至第 "+active.Until+" 天",
+            "北地血盟协防队正随军行动，可跨天灾参战。提前遣返将归还存活单位至霜鬃大帐。","military",0,active.Until,"北地部族");
+        F.uiButton(cur,"遣返协防",@() F.releaseBloodAid(false),"提前遣返血盟协防队，不退还已付军费。");
+    }
+    foreach (k in ["blood_mammoth","blood_eagle"])
+    {
+        local squadKey=k, spec=F.BloodPactSquads[squadKey];
+        local row=F.uiLine(m,"aid."+squadKey,spec.Name,spec.Fee+" 克朗 · 随军 "+spec.Days+" 天 · 冷却 "+spec.Cooldown+" 天",spec.Desc,"military");
+        F.uiButton(row,"征召协防",@() F.summonBloodPactAid(site,squadKey),F.uiCash(spec.Fee,spec.Desc),
+            F.bloodAidBlock(site,squadKey),F.getHub("barbarian"),false,squadKey+"."+spec.Fee);
+    }
+    foreach (k in ["blood_champ","blood_beast"])
+    {
+        local arenaKey=k, spec=F.BloodArenaSpecs[arenaKey];
+        local row=F.uiLine(m,"arena."+arenaKey,spec.Name,spec.Fee+" 克朗 · 1–"+spec.Cap+" 人 · 冷却 "+spec.Cooldown+" 天",spec.Desc,"champions");
+        F.uiButton(row,"选人应战",@() F.footSelector(site,arenaKey),"",F.bloodArenaBlock(site,arenaKey));
+    }
+};
 B.northCamp <- function(m,w)
 {
     local site=F.entity(w.Object.tointeger()), z=F.frontierState(), n=z.NorthRelation;
@@ -78,12 +139,12 @@ B.northCamp <- function(m,w)
     m.title=site.getName();m.banner=F.frontArt("barbarian");
     local rep=n<15?"血仇":n<30?"戒备":n<50?"中立":n<70?"友好":n<85?"敬重":"血盟";
     local r=F.uiLine(m,"relation","营外交涉",rep+" · 北地关系 "+n+" / 100",
-        "15 解除敌意并可接普通委托。30 开放换物、剥制和基础招募。50 开放战兽与资深战士。70 开放荣耀决斗、高级合同和名器。85 可购买战争猛犸。","capital_barbarian");
+        "15 解除敌意并可接普通委托。30 开放换物（含黑铁改兵）、剥制和基础招募。50 开放战兽与资深战士。70 开放荣耀决斗、高级合同和名器。85 开放战争猛犸与血盟荣典（协防队与冠军/巨兽局）。","capital_barbarian");
     if (n<15) F.uiButton(r,"议和",@() F.northParley(site,false),F.uiCash(500,"关系升至 15。每次血仇只可议和一次。"),z.TrucePaid || z.War?"当前不能议和。":"");
     else F.uiButton(r,"献礼",@() F.northParley(site,true),F.uiCash(300,"北地关系 +5。"),F.D.Day<z.GiftDay+10?"第 "+(z.GiftDay+10)+" 天可再次献礼。":n>=100?"关系已经到顶。":"");
     if ("uiNorthCaptive" in F) F.uiNorthCaptive(m,site,r);
     if ("uiChallenge" in F) F.uiChallenge(m,site);
-    foreach (entry in [["northTrade","北地换物场",30],["northHire","部众火塘",30],["northCraft","北地剥制师",30],["northBarber","战纹理发师",30],["northJobs","部落委托",15]])
+    foreach (entry in [["northTrade","北地换物场",30],["northHire","部众火塘",30],["northCraft","北地剥制师",30],["northBarber","战纹理发师",30],["northJobs","部落委托",15],["northBlood","血盟荣典",85]])
     {
         local row=F.uiLine(m,entry[0],entry[1],"关系 "+entry[2]+" 开放","","capital_barbarian");
         F.uiLink(row,"查看",entry[0],w.Object,null,n<entry[2]?"北地关系不足。":"");
@@ -94,7 +155,16 @@ B.northCamp <- function(m,w)
 B.northTrade <- function(m,w)
 {
     local p=F.entity(w.Object.tointeger());
+    if (p==null) return;
     foreach (k,row in F.NorthGoods) F.uiNorthOffer(m,p,k,row,false);
+    if (F.on("OrcHub") || S.countItems("misc.orc_black_iron_ingot")>0)
+    {
+        local ingots=S.countItems("misc.orc_black_iron_ingot"), elig=0;
+        foreach (it in ::World.Assets.getStash().getItems()) if (F.ironEligible(it)) ++elig;
+        local ir=F.uiLine(m,"trade.iron_refit","黑铁削柄配重","黑铁 "+ingots+" · 关系 30",
+            "消耗 1 块黑铁粗铸锭改装行囊中的兽人武器：额外挥击疲劳 −40%，装备负重 −20%，伤害上限 −5%。行囊可改 "+elig+" 件。","Armory");
+        F.uiLink(ir,"改装武器","ironRefit",w.Object,null,!F.northService(p,30)?"需要北地关系 30 并靠近营地。":ingots<1?"缺少黑铁粗铸锭。":elig<=0?"行囊中无可改装兽人武器。":"");
+    }
 };
 B.northHire <- function(m,w)
 {
@@ -152,8 +222,26 @@ F.uiWell <- function(m,o)
     this.uiLocate(r,s.getTile());
     local reason=d>1?"请接近到一格以内。":this.locked(o.UID)?"已有行动锁定此处。":"";
     if (o.State=="open") this.uiButton(r,"夺取尖碑",@() F.wellFight(o.UID),"击败守卫后决定尖碑的命运。",reason,this.getHub(o.Source),true);
-    if (o.State=="siphoning" && o.Choice=="ambush") this.uiButton(r,"抢占高地",@() F.wellFight(o.UID,true),
-        "两支来犯军队都在六格内时，发起三方战斗。",reason,this.getHub(o.Source),true);
+    if (o.State=="siphoning" && o.Choice=="ambush")
+    {
+        local ambushReason=reason, c=this.campaign("undead");
+        if (ambushReason=="")
+        {
+            if (c==null || !this.holyAlive()) ambushReason="圣廷已毁灭，无法触发三方伏击。";
+            else
+            {
+                local legG=o.Legion in c.Tasks?this.frontGroup(c.Tasks[o.Legion]):null;
+                local purG=o.Purge in c.Tasks?this.frontGroup(c.Tasks[o.Purge]):null;
+                local legP=legG==null?null:this.entity(legG.ID), purP=purG==null?null:this.entity(purG.ID);
+                if (legP==null || purP==null) ambushReason="需待古帝军团与圣廷净化军均在场。";
+                else if (legP.isInCombat() || purP.isInCombat()) ambushReason="来犯部队正在交战中。";
+                else if (legP.getTile().getDistanceTo(s.getTile())>10 || purP.getTile().getDistanceTo(s.getTile())>10)
+                    ambushReason="需待两军均进入方尖碑十格内（先到方将驻守 5 天）。";
+            }
+        }
+        this.uiButton(r,"抢占高地",@() F.wellFight(o.UID,true),
+            "两支来犯军队都在十格内时，发起三方战斗（先到部队会在碑旁驻守 5 天）。",ambushReason,this.getHub(o.Source),true);
+    }
 };
 F.showFrontCommission <- function(m,site,k)
 {
@@ -161,11 +249,12 @@ F.showFrontCommission <- function(m,site,k)
     local ok=p!=null && p.Target!=null, fee=spec.Pay>0?spec.Pay+" 克朗":"军令战利品";
     local name=spec.Name, goal=spec.Goal;
     if (k=="bc1") {fee="3,200–4,500 克朗";if (S.isActive()) name="猎食极北先锋骨象";}
-    if (k=="bc3" && S.isActive()) {name="趁乱猎食北境溃军";goal="截灭本次围城后实际撤离的极北溃军";}
+    if (k=="bc3" && S.isActive()) {name="趁乱猎食北境溃军";goal="截灭本次围城后在边界休整或撤离的极北溃军";}
     if (k=="bc2") goal+="。按已摧毁设施的顺序削减 8%、8%、4%";
     if (k=="uc1") goal+="。军令与地点共用一次奖励";
     if (k=="uc2") goal+="。冥界威压 +10，另获祝圣名器和 25 份防腐尸骸";
     if (k=="uc3") goal+="。冥界威压共 +20，获得 3 份黑石冥金残片及古帝军团锁魂减免";
+    if (S.isActive() && S.castleHere()==null && this.remoteFrontOrder(k)) goal+="（野外远程应急军令，可直接承接）";
     local reason=ok?"":spec.Skulls>=3 && k.slice(0,1)=="n" && this.D.Front.NorthRelation<70?"高级委托需北地关系 70。":"暂时没有符合条件的目标，或尚未到达发包地。";
     local detail=goal+"。"+(ok && !("Spawn" in p)?"目标为"+p.Target.getName()+"。":"")+"期限 "+spec.Days+" 天。";
     local row=this.uiLine(m,"job."+k,name,fee+" · "+spec.Skulls+" 骷髅",detail,"contracts",ok?this.travelDist(p.Target):9999,99999,"军令");
@@ -207,14 +296,35 @@ F.listFrontJobs <- function(m,w)
         this.uiButton(row,"弃约",@() F.closeFrontJob(j.UID,"cancel"),"退回预支 "+j.Advance+" 克朗。"+(j.North?"北地关系 −10。":"军令将中止。"));
         return;
     }
-    if (c==null || ::World.Contracts.getActiveContract()!=null) return;
+    if (c==null) return;
+    if (c.Kind=="barbarian" && "OilReserve" in c && c.OilReserve!=null && !c.OilReserve.Used && !("oil" in c.Orders) && this.D.Day<=c.OilReserve.Until)
+    {
+        local oilDest=this.entity(c.OilReserve.Site);
+        if (oilDest==null) oilDest=this.frontTarget(this.getHub(c.Source),"north");
+        if (oilDest!=null)
+        {
+            if (::World.Contracts.getActiveContract()!=null)
+                this.uiLine(m,"job.oil_reserved","预留护送 · 焦毛与火油的价码","保留至第 "+c.OilReserve.Until+" 天 · 需空出合同栏",
+                    "炼金商为你预留了火油车队护送窗口（目标："+oilDest.getName()+"）。完成或放弃当前合同后，可在此直接接取。","contracts",this.travelDist(oilDest),c.OilReserve.Until,"军令");
+            else this.showFrontCommission(m,oilDest,"oil");
+        }
+    }
+    if (::World.Contracts.getActiveContract()!=null) return;
     local site=null;
     if (S.isActive()) site=S.castleHere();
     else if (c.Kind=="barbarian") foreach (h in this.hubs()) if (h.Kind=="north" && this.freshHome(h) && this.travelDist(this.site(h))<=1) {site=this.site(h);break;}
     if (site==null)
     {
-        if (S.isActive() || c.Kind=="barbarian") this.uiLine(m,"front.office","战区军令",S.isActive()?"请前往亡灵古堡。":"请前往北方家族主堡。",
-            "发布前先核对真实目标。已撤退、被第三方击溃或已结算的目标不会再次发包。","contracts");
+        if (S.isActive())
+        {
+            local office=this.paleOrderOffice(), remoteKeys=c.Kind=="barbarian"?["bc1","bc3"]:["uc2"];
+            if (office!=null) foreach (k in remoteKeys) if (!(k in c.Orders)) this.showFrontCommission(m,office,k);
+            this.uiLine(m,"front.office","常驻战区军令","其余军令请前往亡灵古堡。",
+                "应急拦截军令可在野外直接承接；其余主线军令仍需前往亡灵古堡核对真实目标后发包。","contracts");
+        }
+        else if (c.Kind=="barbarian")
+            this.uiLine(m,"front.office","战区军令","请前往北方家族主堡。",
+                "发布前先核对真实目标。已撤退、被第三方击溃或已结算的目标不会再次发包。","contracts");
         return;
     }
     local keys=c.Kind=="barbarian"?["bc1","bc2","bc3","bc4"]:["uc1","uc2","uc3"];

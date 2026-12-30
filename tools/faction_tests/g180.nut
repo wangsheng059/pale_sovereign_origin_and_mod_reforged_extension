@@ -106,7 +106,8 @@ mod.queue([">mod_msu",">mod_reforged",">mod_pale_sovereign",">mod_conquest",">mo
                     local m=F.displayWindow();
                     if (key=="northTrade" || key=="northHire")
                     {
-                        c.eq(m.rows.len(),key=="northTrade"?F.NorthGoods.len():F.NorthHearth.len(),"all offers");
+                        local expected=key=="northTrade"?F.NorthGoods.len()+((F.on("OrcHub") || S.countItems("misc.orc_black_iron_ingot")>0)?1:0):F.NorthHearth.len();
+                        c.eq(m.rows.len(),expected,"all offers");
                         foreach (r in m.rows) c.eq(r.cmds.len(),1,"offer button "+r.id);
                     }
                     if (key=="prompt") m.ask={action="确认进入部落交涉",name="腐鳞毒沼氏族 · 双足飞龙峭壁巢",

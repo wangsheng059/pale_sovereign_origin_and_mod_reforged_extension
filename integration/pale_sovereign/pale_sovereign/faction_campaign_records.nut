@@ -22,7 +22,21 @@ F.archiveOrders <- function(day)
     };
     foreach (obj in [d.Parties,d.Plans,d.Locks,d.ActiveContracts,d.Contracts,d.Events,d.Contacts,d.Cases,
         d.Requests,d.Rewards,d.Court,d.Patrols,d.Retinue,d.Aftermath,d.Shops,d.Filed,d.Tourney,d.QuestTargets,d.MissionLog]) visit(obj,7);
-    if ("Front" in d) visit(d.Front,6);
+    if ("Front" in d)
+    {
+        // Prune dead localFrontier records before archiving and skip walking their nested member rosters.
+        if ("Camps" in d.Front)
+        {
+            foreach (uid, r in clone d.Front.Camps)
+            {
+                local obj = this.entity(r.ID);
+                if (obj == null || obj.getFlags().get("FH_LocalID") != uid) delete d.Front.Camps[uid];
+                else protectedIDs[uid] <- true;
+            }
+        }
+        foreach (fk, fv in d.Front)
+            if (fk != "Camps" && fk != "Draws") visit(fv, 5);
+    }
     foreach (h in d.Hubs)
     {
         foreach (key in ["Holds","Children","Plan","FirstKills","Away","Roster"]) if (key in h) visit(h[key],5);

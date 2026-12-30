@@ -48,8 +48,13 @@ F.frontStoryOptions <- function(v)
     {
         if (assets.getMoney()>=1400) options.push(["买下两罐火油和两份火焰油膏。支付 1,400 克朗。","buy"]);
         local site=this.frontTarget(this.getHub(c.Source),"north");
-        if (site!=null && this.frontJob()==null && ::World.Contracts.getActiveContract()==null)
-            options.push(["护送商队抵达"+site.getName()+"，报酬 2,100 克朗。","escort"]);
+        if (site!=null)
+        {
+            if (this.frontJob()==null && ::World.Contracts.getActiveContract()==null)
+                options.push(["护送商队抵达"+site.getName()+"，报酬 2,100 克朗。","escort"]);
+            else
+                options.push(["当前身负活动合同：与炼金商约定预留护送 3 天（清空合同后可在战区军情接取，报酬 2,100 克朗）。","defer_escort"]);
+        }
         options.push(["抢走军火和钱袋，冒犯南方城邦。","rob"]);
         options.push(["不碰这批货。","ok"]);
     }
@@ -96,6 +101,13 @@ F.frontStoryResolve <- function(id,choice)
             local dest=this.frontTarget(this.getHub(c.Source),"north");
             if (dest==null || !this.issueFrontJob("oil",dest)) return false;
         }
+        else if (choice=="defer_escort")
+        {
+            local dest=this.frontTarget(this.getHub(c.Source),"north");
+            if (dest==null) return false;
+            c.OilReserve <- { Site=dest.getID(), Until=this.D.Day+3, Used=false };
+            this.notice("已与炼金商约定预留护送至第 "+c.OilReserve.Until+" 天。清空当前合同后，可在「战区军情 → 合同与求援 / 北境与冥界」接取《焦毛与火油的价码》护送至"+dest.getName()+"。",id);
+        }
         else
         {
             if (choice=="buy") ::World.Assets.addMoney(-1400);
@@ -141,7 +153,21 @@ F.frontStoryResolve <- function(id,choice)
             o.Last=o.End;
             this.completeObelisk(c,o,true);
         }
-        else if (choice=="ambush") this.notice("抢占尖碑附近的高地。等两支军队接近后，可以在尖碑军情中发起三方伏击。",id);
+        else if (choice=="ambush")
+        {
+            foreach (token in [o.Legion,o.Purge]) if (token in c.Tasks)
+            {
+                local r=c.Tasks[token];
+                if (r.Status=="arrived")
+                {
+                    if (r.Hold<this.D.Day+5) r.Hold=this.D.Day+5;
+                    if (r.Limit<=r.Hold+2) r.Limit=r.Hold+4;
+                    local g=this.frontGroup(r);
+                    if (g!=null && g.Ends<=r.Hold+2) g.Ends=r.Hold+4;
+                }
+            }
+            this.notice("抢占尖碑附近的高地。先抵达的部队将滞留 5 天，两支军队均进入尖碑 10 格内时可在尖碑军情中发起三方伏击。",id);
+        }
     }
     if (v.Key=="veteran")
     {
@@ -168,7 +194,7 @@ F.validWellBattle <- function(b,v)
     {
         if (!(key in c.Tasks)) return false;
         local r=c.Tasks[key],g=this.frontGroup(r);
-        if (g==null || this.entity(g.ID).isInCombat() || this.entity(g.ID).getTile().getDistanceTo(this.entity(o.ID).getTile())>6) return false;
+        if (g==null || this.entity(g.ID).isInCombat() || this.entity(g.ID).getTile().getDistanceTo(this.entity(o.ID).getTile())>10) return false;
     }
     return true;
 };

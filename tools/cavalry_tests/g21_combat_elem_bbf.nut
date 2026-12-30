@@ -5,10 +5,19 @@ if (!("CavTestFastUIRegistered" in ::getroottable()))
     ::CavTestFastUIRegistered <- true;
     ::Hooks.registerJS("ui/mods/z_tmp_cavalry_fast_ui.js");
 }
+local planAActive=false;
 mod.hook("scripts/states/world_state",function(q)
 {
     q.autosave = @(__original) function() {};
     q.saveCampaign = @(__original) function(...) {};
+});
+mod.hook("scripts/states/tactical_state",function(q)
+{
+    q.onUpdate = @(__original) function()
+    {
+        __original();
+        if (planAActive) ::Time.setVirtualSpeed(50.0);
+    };
 });
 mod.queue([">mod_msu",">mod_reforged",">mod_pale_sovereign",">mod_conquest",">mod_stronghold",">mod_elemental_reforged",">bbfusion_framework"],function()
 {
@@ -522,6 +531,679 @@ local function frontier(c)
             T.despawnUnit(t);actors.pop();
         }
     }
+    local function singleSchoolAndKeyOf(c)
+    {
+        local a=actor(2,1,"enemies/bandit_thug",player), t=actor(1,1,"enemies/orc_young");
+        health(t,2000);
+        // Single-school direct E.deal: 100 Acid vs lindwurm->50, 100 Ice vs unhold_frost->55, 100 Thunder vs goblin_shaman->75.
+        foreach (row in [["lindwurm",5,50,5],["unhold_frost",3,55,0],["goblin_shaman",4,75,20]])
+        {
+            t.getFlags().set("FH_Species",row[0]);
+            c.eq(E.innate(row[0])[1],row[3],"pure magic innate "+row[0]);
+            c.eq(E.deal(t,a,null,row[1],100,"direct",0,false),row[2],"single school deal "+row[0]);
+        }
+        // Single-school +45 innate Ice + +30 mammoth fur upgrade clamped at +60 -> 100 Ice deals 40.
+        t.getFlags().set("FH_Species","unhold_frost");
+        local bodyArmor=equipped(t,"scripts/items/armor/thick_tunic",::Const.ItemSlot.Body);
+        bodyArmor.setUpgrade(::new("scripts/items/armor_upgrades/mammoth_fur_upgrade"));
+        t.getSkills().update();
+        c.eq(E.sheet(t).Values[3],60,"+45 + +30 clamped to +60");
+        c.eq(E.deal(t,a,null,3,100,"direct",0,false),40,"clamped +60 deals 40 from 100");
+        t.getItems().unequip(bodyArmor);t.getFlags().remove("FH_Species");
+
+        // Dynamic E.keyOf across 37+3 backgrounds, Ifrit sizes, Revenant forms, Hollenhund, Lindwurm tail, Conqueror, charred vs archer, sacrifice.
+        local bgIds=[
+            "pale_necromancer","pale_skeleton","pale_skeleton_archer","pale_tomb_halberdier","pale_bone_duelist",
+            "pale_tomb_longbowman","pale_tomb_arbalester","pale_barrow_javelineer","pale_grave_guard","pale_nether_bombardier",
+            "pale_tomb_blademaster","pale_doom_hunter","pale_arrow_weaver","pale_skeleton_king","pale_barrow_knight",
+            "pale_necropolis_knight","pale_zombie","pale_frenzied_zombie","pale_bloated_corpse","pale_fallen_hero",
+            "pale_dread_corpse_lord","pale_corpse_colossus","pale_carnage_fiend","pale_headless_rider","pale_ghost",
+            "pale_wailing_wraith","pale_soul_reaver","pale_frost_shade","pale_mourning_banshee","pale_nether_reaper",
+            "pale_void_walker","pale_spectral_knight","sb_legion","sb_knight","sb_barrow","sb_hex","sb_blood",
+            "goblin_bat_tamer","goblin_spider_scout","goblin_court_alchemist"
+        ];
+        local bgChecked=0;
+        foreach (bgKey in bgIds)
+        {
+            if (bgKey in E.Innate) { c.eq(E.Innate[bgKey].len(),8,"background innate row "+bgKey); ++bgChecked; }
+        }
+        c.ok(bgChecked>=37,"37+ pale & court backgrounds registered in E.Innate ("+bgChecked+")");
+
+        local sg=actor(4,1,"enemies/sand_golem");
+        sg.m.Size=1;c.eq(E.keyOf(sg),"sand_golem","ifrit size 1");
+        sg.m.Size=2;c.eq(E.keyOf(sg),"sand_golem_medium","ifrit size 2");
+        sg.m.Size=3;c.eq(E.keyOf(sg),"sand_golem_high","ifrit size 3");
+        local zb=actor(5,1,"enemies/zombie_boss"), gk=actor(6,1,"enemies/ghost_knight");
+        c.eq(E.keyOf(zb),"zombie_boss","revenant corporeal form");
+        c.eq(E.keyOf(gk),"ghost_knight","revenant spectral form");
+        c.eq(E.innate("ghost_knight")[0],50,"ghost_knight 50 phys");
+        c.eq(E.innate("zombie_boss")[0],5,"zombie_boss 5 phys");
+        local hh=actor(7,1,"enemies/rf_hollenhund");
+        c.eq(E.keyOf(hh),"rf_hollenhund","hollenhund key");
+        c.eq(E.physicalCap("rf_hollenhund"),50,"hollenhund dual-racial cap stays 50");
+        local lw=actor(8,1,"enemies/lindwurm");
+        local tail=actor(8,2,"enemies/lindwurm_tail");
+        tail.m.Body=lw;
+        c.eq(E.keyOf(tail),"lindwurm","lindwurm tail delegates to body");
+        local skb=actor(4,2,"enemies/skeleton_boss");
+        c.eq(E.keyOf(skb),"skeleton_boss","vanilla skeleton_boss");
+        skb.getFlags().set("FH_AscendedEmperor",true);
+        c.eq(E.keyOf(skb),"fh_ascended_emperor","ascended emperor override");
+        c.eq(values(E.innate("fh_ascended_emperor")),"30,25,-15,50,15,10,-30,60","ascended emperor 8-col innate");
+        // Charred skeletons vs rr_skeleton_archer separation & sacrifice exclusion.
+        c.eq(E.innate("rr_skeleton_archer")[2],0,"rr_skeleton_archer has 0 fire resist");
+        c.eq(E.innate("rr_skeleton_ash")[2],60,"rr_skeleton_ash has +60 fire resist");
+        c.eq(E.innate("rr_skeleton_ancient")[2],25,"rr_skeleton_ancient has +25 fire resist");
+        local sac=actor(5,2,"enemies/orc_young");
+        sac.ClassName="mod_cultist_sacrifice";
+        c.ok(!E.undead(sac) && !E.holyTarget(sac),"cultist sacrifice excluded from undead & holy targets");
+    }
+    local function holyAndBossChannels(c)
+    {
+        local a=actor(2,1,"enemies/bandit_thug",player), z=actor(1,1,"enemies/zombie"), lv=actor(1,2,"enemies/bandit_thug");
+        health(z,1500);health(lv,1500);
+        // Same undead target: ordinary sword vs consecrated sword vs holy spell; living mentor is not undead.
+        local ord=equipped(a,weapons+"arming_sword",::Const.ItemSlot.Mainhand);
+        local slash=a.getSkills().getSkillByID("actives.slash");
+        c.eq(E.validWeaponParts(a,slash,z,E.newAction(z.getID()),false).len(),0,"ordinary sword has no holy channel");
+        local consec=equipped(a,weapons+"pale_crusader_sword",::Const.ItemSlot.Mainhand);
+        slash=a.getSkills().getSkillByID("actives.slash");
+        local hc=E.validWeaponParts(a,slash,z,E.newAction(z.getID()),false);
+        c.ok(hc.len()==1 && hc[0].Col==6 && hc[0].Undead>0,"consecrated sword adds holy channel + undead bonus");
+        c.eq(E.deal(z,a,null,6,100,"direct",0,false),125,"holy -25% amplifies holy damage on zombie");
+        c.eq(E.deal(lv,a,null,6,100,"direct",0,false),100,"living target takes baseline holy");
+        // E.support hits undead enemies only, never living targets or sacrifice, respects limit.
+        local zBefore=z.getHitpoints(), lvBefore=lv.getHitpoints();
+        E.support(a,slash,[z],1,15,15);
+        c.ok(z.getHitpoints()<zBefore,"E.support damages undead enemy");
+        c.eq(lv.getHitpoints(),lvBefore,"E.support skips living target");
+        // Spellbook 6 spells registration & electricBonus cap + hellfire fire-immune/ash-vulture/nonlethal.
+        foreach (sb in ["electric","holyspear","firebomb","blackbomb","waterbomb","puri"])
+            c.ok(("actives.sb_"+sb+"_skill") in E.BookText,"spellbook tooltip hook "+sb);
+        c.eq(E.electricBonus({getFatigue=@() 200}),60,"electricBonus caps at 60");
+        c.eq(E.electricBonus({getFatigue=@() 40}),20,"electricBonus 50% of fatigue");
+        // RoundWeapons & native boss/unit elemental hooks.
+        foreach (k in ["rf_skeleton_legatus","rf_draugr_huskarl","rf_draugr_hero","ghost_knight","rr_skeleton_ash"])
+            c.ok(k in E.RoundWeapons,"RoundWeapons entry "+k);
+        local ij=actor(4,1,"enemies/orc_young");ij.getFlags().set("FH_Species","ijirok");ij.getFlags().set("FH_IjirokReturn",true);
+        local ijParts=[];E.addNative(ij,z,slash,E.newAction(z.getID()),ijParts,true);
+        c.ok(ijParts.len()==1 && ijParts[0].Col==3 && !ij.getFlags().has("FH_IjirokReturn"),"ijirok frost jump once");
+        // Flaming arrows: fire immunity blocks fire segment only, physical remains.
+        local fw=actor(5,1,"enemies/bp_flamewing_wyvern_boss");
+        c.ok(E.sheet(fw).Immune[2] && !E.sheet(fw).Immune[0],"flamewing fire immune but vulnerable to physical arrow");
+    }
+    local function sameHitComboAndLegacy(c)
+    {
+        local a=actor(2,1,"enemies/bandit_thug",player), t=actor(1,1,"enemies/orc_young"), ally=actor(1,2,"enemies/orc_young");
+        health(t,1200);health(ally,1200);
+        // 1. Ghost ward blocks physical only, lets elemental channel through.
+        local ward=::new("scripts/skills/effects/pale_ghost_ward_effect");
+        t.getSkills().add(ward);ward.m.Charges=2;
+        local hpBefore=t.getHitpoints();
+        E.deal(t,a,null,6,50,"direct",0,false);
+        c.eq(hpBefore-t.getHitpoints(),50,"elemental bypasses ghost physical ward");
+        c.eq(ward.m.Charges,2,"elemental does not consume ghost physical ward charges");
+        t.getSkills().remove(ward);
+
+        // 2. Soul Link transfers 40% to adjacent ally without double mitigation.
+        local link=::new("scripts/skills/perks/perk_rf_soul_link");
+        t.getSkills().add(link);
+        c.ok(link.getLink()!=null && link.getLink().getID()==ally.getID(),"soul link binds adjacent ally");
+        local t0=t.getHitpoints(), al0=ally.getHitpoints();
+        E.deal(t,a,null,2,100,"direct",0,false);
+        c.eq(t0-t.getHitpoints(),60,"soul link keeps 60% on primary target");
+        c.eq(al0-ally.getHitpoints(),40,"soul link transfers 40% once to ally");
+        t.getSkills().remove(link);
+
+        // 3. Nine Lives survives lethal direct elemental hit.
+        local nl=actor(3,1,"enemies/orc_young");
+        health(nl,50);
+        nl.getSkills().add(::new("scripts/skills/perks/perk_nine_lives"));
+        E.deal(nl,a,null,4,200,"direct",0,false);
+        c.ok(nl.isAlive() && nl.getHitpoints()>0,"direct elemental hit respects Nine Lives");
+
+        // 4. Mummy miasma aura accumulates actual elemental HP loss.
+        local mum=actor(4,1,"enemies/orc_young");
+        health(mum,800);
+        local miasma=::new("scripts/skills/effects/mummy_miasma_aura_skill");
+        mum.getSkills().add(miasma);
+        E.deal(mum,a,null,6,120,"direct",0,false);
+        E.deal(mum,a,null,6,100,"direct",0,false);
+        c.ok(mum.isAlive(),"mummy miasma aura handles 220 elemental HP loss cleanly");
+
+        // 5. Dented armor coexistence: native FHOriginal survives FHExpiry removal.
+        local dent=::new("scripts/skills/effects/rf_dented_armor_effect");
+        dent.m.FHExpiry <- ::Time.getRound();
+        t.getSkills().add(dent);
+        local nativeDent=::new("scripts/skills/effects/rf_dented_armor_effect");
+        t.getSkills().add(nativeDent);
+        c.ok("FHOriginal" in dent.m,"native dent marks FHOriginal on existing temp dent");
+        dent.onTurnEnd();
+        c.ok(t.getSkills().hasSkill("effects.rf_dented_armor"),"temp dent expiry preserves native dent");
+
+        // 6. Necro blight +15% enemy direct necro on living, 0% on undead.
+        local liv=actor(5,1,"enemies/bandit_thug"), und=actor(5,2,"enemies/zombie");
+        health(liv,1000);health(und,1000);
+        local nb1=E.counter(liv,"elem_necro_blight","蚀魂",7);nb1.m.Layers.push(2);
+        local nb2=E.counter(und,"elem_necro_blight","蚀魂",7);nb2.m.Layers.push(2);
+        c.eq(E.bonus(a,liv,7,"direct"),15,"necro blight +15% vs living");
+        c.eq(E.bonus(a,und,7,"direct"),0,"necro blight 0% vs undead");
+
+        // 7. Undead Curse 3 forms E.keyOf mapping.
+        local uc=actor(6,1,"enemies/bandit_thug");
+        uc.getSkills().add(::new("scripts/skills/effects/fh_element_status").setup("uc_form","uc",0));
+        foreach (pair in [["uc_form_skeleton_effect","uc_skeleton"],["uc_form_mummy_effect","uc_mummy"],["uc_form_necrosavant_effect","uc_vampire"]])
+        {
+            uc.getFlags().set("uc.Form",pair[0]);
+            c.eq(E.keyOf(uc),pair[1],"undead curse form "+pair[1]);
+        }
+
+        // 8. Payload v3 (UID handle via StoreLive) & v2 (inline) serialization roundtrip.
+        local wPath=weapons+"arming_sword", wv3=::new(wPath);
+        c.ok(E.temper(wv3,"Thunder",6,10),"temper for v3 stream");
+        local f3=E.storeEnsureFlags(wv3);f3.set("Elem_UID","g21.uid.v3");
+        E.StoreLive <- { ["g21.uid.v3"] = { Elem_School = "Thunder", Elem_Lo = 6, Elem_Hi = 10 } };
+        local s3=::MSU.Class.SerializationEmulator(::MSU.System.Serialization.SerializationMetaData);
+        wv3.onSerialize(s3);
+        E.StoreLive=null;
+        local wv3Copy=::new(wPath);
+        E.StorePending <- [];
+        wv3Copy.onDeserialize(::MSU.Class.DeserializationEmulator(s3.getMetaData(),s3.getData()));
+        c.ok(E.StorePending.len()==1 && E.StorePending[0].uid=="g21.uid.v3","v3 UID stream readback");
+        E.StorePending=null;
+    }
+    local function mammothTraitsAndCharge(c)
+    {
+        local Tr=M.Traits;
+        local six=["siege_tusks","winter_fleece","massive_frame","battle_tried","old_knee","worn_tusks"];
+        foreach (k in six) c.ok(k in Tr.Defs && Tr.Defs[k].Group=="mammoth","mammoth trait defined "+k);
+        c.ok(Tr.Excluded.siege_tusks.worn_tusks && Tr.Excluded.worn_tusks.siege_tusks,"siege_tusks <-> worn_tusks symmetric exclusion");
+
+        local u=actor(2,2,"humans/barbarian_chosen");
+        local rFleece=M.newRecord("tundra_mammoth",{SkipTraits=true,Traits="winter_fleece"});
+        M.attach(u,rFleece,{Unit="",IsEnemyMount=true});
+        local st=M.getState(u);
+        c.eq(E.mountSheet(st).Raw[3],E.MountRows.tundra_mammoth[3]+15,"winter_fleece +15% ice resist on mountSheet");
+        c.ok(u.getSkills().hasSkill("actives.pale_mounted_charge"),"mammoth rider has pale_mounted_charge");
+        M.detach(u);
+
+        // Verify unique pet->mount saddle mappings for direwolf/wyvern/mammoth.
+        local SR=M.Pets.SaddleRules;
+        c.eq(SR.WildTundraMammoth.Base,"tundra_mammoth","live mammoth saddle maps to T3 tundra_mammoth");
+        c.eq(SR.WildTundraMammoth.Upgraded,"tundra_mammoth","live mammoth saddle stays T3");
+        c.eq(SR.BGP_wild_tundra_mammoth.Base,"undead_mammoth","undead mammoth saddle maps to T3 undead_mammoth");
+        c.eq(SR.WildWyvernYoung.Base,"wyvern_young","young wyvern saddle mapping");
+    }
+    local function flyersSpecial(c)
+    {
+        local a=actor(2,1,"enemies/bandit_thug",player);
+        // 1. Wyvern spit 5 target classes: normal, poison-immune, acid-immune, dual-immune, poisoned (+10%).
+        local wyv=actor(3,1,"enemies/wild_wyvern");
+        c.ok("actives.pale_wyvern_spit" in E.Conversion && E.Conversion["actives.pale_wyvern_spit"].School=="Acid","wyvern spit converts to Acid");
+        local tNorm=actor(4,1,"enemies/orc_young"), tAcidImm=actor(5,1,"enemies/orc_mirefang_boss");
+        health(tNorm,800);health(tAcidImm,800);
+        c.ok(E.sheet(tAcidImm).Immune[5],"orc_mirefang_boss acid immune");
+        c.eq(E.deal(tAcidImm,wyv,null,5,80,"direct",0,false),0,"acid immune takes 0 from wyvern acid");
+        c.ok(E.deal(tNorm,wyv,null,5,80,"direct",0,false)>0,"normal target takes wyvern acid");
+        tNorm.getSkills().add(::new("scripts/skills/effects/spider_poison_effect"));
+        c.ok(S.hasVenom(tNorm),"poisoned target recognized by S.hasVenom");
+
+        // 2. Flamewing Wyvern Boss thresholds (385 stays P1, <=384 triggers P2, 0 clean death) via physical/elemental/DoT.
+        foreach (mode in ["direct","dot"])
+        {
+            local fw=actor(6,1,"enemies/bp_flamewing_wyvern_boss");
+            c.eq(fw.getHitpointsMax(),960,"flamewing max HP 960");
+            c.eq(E.deal(fw,a,null,2,100,"direct",0,false),0,"flamewing fire immune 0 dmg");
+            fw.setHitpoints(385);
+            c.ok(!fw.getFlags().has("pale_flamewing_phase2"),"flamewing 385 HP stays P1 ("+mode+")");
+            E.deal(fw,a,null,3,2,mode,0,false);
+            c.ok(fw.getHitpoints()<=384 && fw.getFlags().has("pale_flamewing_phase2"),"flamewing crossing <=384 triggers P2 ("+mode+")");
+            c.ok(!S.Flight.isAirborne(fw),"flamewing P2 grounded ("+mode+")");
+            c.eq(fw.getCurrentProperties().ActionPoints,10,"flamewing P2 10 AP ("+mode+")");
+            T.despawnUnit(fw);actors.pop();
+        }
+
+        // 3. Ash Vulture direct Fire +40% (60 dmg) vs burning stack & hellfire immunity.
+        local vul=actor(7,1,"enemies/bp_ash_vulture");
+        health(vul,500);
+        c.eq(E.deal(vul,a,null,2,100,"direct",0,false),60,"ash vulture takes 60 direct fire (+40% resist)");
+        E.stack(vul,a,null,2,E.newAction(),::Const.BodyPart.Body);
+        c.ok(!vul.getSkills().hasSkill("effects.elem_burning"),"ash vulture immune to burning stack");
+        local vHP=vul.getHitpoints();
+        E.hellfire(vul.getTile(),vul);
+        c.eq(vul.getHitpoints(),vHP,"ash vulture immune to hellfire ground fire");
+
+        // 4. Bone dragon breath Necro channel + undead young wyvern innate overrides.
+        c.ok("actives.pale_mount_bone_dragon_breath" in E.Conversion && E.Conversion["actives.pale_mount_bone_dragon_breath"].School=="Necro","bone dragon breath is Necro");
+        local uwyv=actor(7,2,"bgp_undead/bgp_undead_wild_wyvern_young");
+        local us=E.sheet(uwyv);
+        c.ok(us.Base[2]<=-20 && us.Base[6]==-25 && us.Base[7]>=20,"risen young wyvern undead innate overrides");
+    }
+    local function actorGearChecks(c, affixesOn)
+    {
+        local tag=affixesOn?"affix_on":"affix_off", sl=::Const.ItemSlot;
+        c.eq(B.Diablo.MSU.EnableRandomStats,affixesOn,"affix mode matches "+tag);
+
+        // 1. Dual orc_bone_flayer (actor-gear #32 item 1).
+        local fl=actor(1,3,"enemies/orc_bone_flayer");
+        F.frontAttributes(fl,"orc_bone_flayer");
+        F.frontEquipment(fl,"orc_bone_flayer","dual");
+        local bag=fl.getItems(), mh=bag.getItemAtSlot(sl.Mainhand), oh=bag.getItemAtSlot(sl.Offhand);
+        c.ok(mh!=null && mh.getID()=="weapon.orc_cleaver" && mh.isDroppedAsLoot(),"flayer mainhand orc_cleaver drops ("+tag+")");
+        c.ok(oh!=null && oh.getID()=="weapon.fh_orc_offhand_cleaver" && !oh.isDroppedAsLoot(),"flayer offhand cleaver no-drop ("+tag+")");
+        c.eq(bag.getAllItemsAtSlot(sl.Bag).len(),0,"flayer bag empty ("+tag+")");
+        c.ok(!fl.getSkills().hasSkill("special.double_grip") || !fl.getSkills().getSkillByID("special.double_grip").isUsable(),"double_grip off while dual ("+tag+")");
+        c.ok(oh.getTooltip().len()>0,"offhand cleaver tooltip clean ("+tag+")");
+        local rend=fl.getSkills().getSkillByID("actives.orc_flayer_rend");
+        c.ok(rend!=null && rend.isUsable(),"orc_flayer_rend usable with dual cleavers ("+tag+")");
+
+        // Offhand/mainhand unequip, disarmed, shield/2H/broken swaps.
+        bag.unequip(oh);fl.getSkills().update();
+        c.ok(!rend.isUsable(),"rend unusable after unequipping offhand ("+tag+")");
+        c.eq(fl.getItems().getAppearance().Shield,"","app.Shield cleared on offhand unequip ("+tag+")");
+        bag.equip(oh);fl.getSkills().update();
+        c.ok(rend.isUsable(),"rend restored when offhand re-equipped ("+tag+")");
+        local dis=::new("scripts/skills/effects/disarmed_effect");
+        fl.getSkills().add(dis);
+        c.ok(!rend.isUsable(),"rend unusable while disarmed ("+tag+")");
+        fl.getSkills().remove(dis);
+        local oldCond=oh.getCondition();oh.setCondition(0);
+        c.ok(!rend.isUsable(),"rend unusable with broken offhand ("+tag+")");
+        oh.setCondition(oldCond);
+        // Execute rend against adjacent target and confirm Secondary resets.
+        local dummyTgt=actor(2,3,"enemies/bandit_thug",player);health(dummyTgt,500);
+        fl.setActionPoints(9);
+        rend.use(dummyTgt.getTile(),true);
+        c.ok(!rend.m.Secondary,"rend Secondary reset after use ("+tag+")");
+        // Serialize/deserialize container keeps fh_orc_offhand_cleaver in Offhand.
+        local ser=::MSU.Class.SerializationEmulator(::MSU.System.Serialization.SerializationMetaData);
+        bag.onSerialize(ser);
+        local fl2=actor(3,3,"enemies/orc_bone_flayer");
+        fl2.getItems().onDeserialize(::MSU.Class.DeserializationEmulator(ser.getMetaData(),ser.getData()));
+        local oh2=fl2.getItems().getItemAtSlot(sl.Offhand);
+        c.ok(oh2!=null && oh2.getID()=="weapon.fh_orc_offhand_cleaver" && oh2.getSlotType()==sl.Offhand,"offhand cleaver persists in Offhand ("+tag+")");
+
+        // 2. Wildman Skald (actor-gear #32 item 2).
+        local sk=actor(4,3,"enemies/wildman_skald");
+        F.frontAttributes(sk,"wildman_skald");
+        F.frontEquipment(sk,"wildman_skald");
+        local skW=sk.getItems().getItemAtSlot(sl.Mainhand), skS=sk.getItems().getItemAtSlot(sl.Offhand);
+        c.ok(skW!=null && skW.getID()=="weapon.barbarians_crude_axe" || skW!=null && skW.ClassName=="crude_axe","skald crude_axe ("+tag+")");
+        c.ok(skS!=null && skS.ClassName=="wooden_shield" && skS.m.StaminaModifier==-10 && skS.m.Value==100 && skS.isDroppedAsLoot(),"skald wooden_shield ("+tag+")");
+        c.ok(sk.getSkills().hasSkill("actives.shieldwall") && sk.getSkills().hasSkill("actives.knock_back"),"skald shield skills ("+tag+")");
+        c.ok(skS.getTooltip().len()>0,"skald shield tooltip ("+tag+")");
+        if (affixesOn)
+        {
+            local skRec=B.EnsureBakedOnce(skS);
+            if (skRec!=null) c.ok(!("RES_PHYSICAL" in skRec),"wooden_shield (-10) never rolls RES_PHYSICAL");
+        }
+
+        // 3. Frost Eagle Rider base stats & kit (actor-gear #32 item 3).
+        local er=actor(5,3,"enemies/barbarian_frost_eagle_rider");
+        F.frontAttributes(er,"barbarian_frost_eagle_rider");
+        F.frontEquipment(er,"barbarian_frost_eagle_rider");
+        local ep=er.getBaseProperties();
+        c.eq(ep.Hitpoints,120,"eagle rider HP 120 ("+tag+")");
+        c.eq(ep.Stamina,145,"eagle rider Stamina 145 ("+tag+")");
+        c.eq(ep.Bravery,78,"eagle rider Bravery 78 ("+tag+")");
+        c.eq(ep.Initiative,112,"eagle rider Initiative 112 ("+tag+")");
+        c.eq(ep.MeleeSkill,73,"eagle rider MAtk 73 ("+tag+")");
+        c.eq(ep.RangedSkill,72,"eagle rider RAtk 72 ("+tag+")");
+        c.eq(ep.MeleeDefense,12,"eagle rider MDef 12 ("+tag+")");
+        c.eq(ep.RangedDefense,14,"eagle rider RDef 14 ("+tag+")");
+        c.eq(ep.ActionPoints,9,"eagle rider AP 9 ("+tag+")");
+        local erMH=er.getItems().getItemAtSlot(sl.Mainhand), erBag=er.getItems().getAllItemsAtSlot(sl.Bag);
+        c.ok(erMH!=null && erMH.ClassName=="heavy_throwing_axe","eagle rider throwing axe ("+tag+")");
+        c.ok(erBag.len()>0 && erBag[0].ClassName=="crude_axe","eagle rider bag crude_axe ("+tag+")");
+
+        // 4. kitArmor no BBFusion leak + 3 armor upgrades StaminaModifier sign & tooltips + F.ironScars (actor-gear #32/#35 items 4-5).
+        local erBody=er.getItems().getItemAtSlot(sl.Body);
+        c.ok(erBody!=null && !erBody.isDroppedAsLoot() && B.field(erBody,"BBF",null)==null,"kitArmor unbaked & no-drop ("+tag+")");
+        local scar=actor(6,3,"enemies/orc_scar_snatcher");
+        F.frontAttributes(scar,"orc_scar_snatcher");
+        foreach (upSpec in [
+            ["mammoth_fur_upgrade",45,2,"冰霜"],
+            ["rock_shell_plate_upgrade",60,4,"物理"],
+            ["tusk_shoulders_upgrade",55,3,"击退"]
+        ])
+        {
+            local arm=::new("scripts/items/armor/mail_shirt");
+            arm.m.ConditionMax=130;arm.m.Condition=130;arm.m.StaminaModifier=-14;
+            if (affixesOn) B.EnsureBakedOnce(arm);
+            local cBefore=arm.m.ConditionMax, sBefore=arm.m.StaminaModifier;
+            local up=::new("scripts/items/armor_upgrades/"+upSpec[0]);
+            c.eq(up.m.StaminaModifier,upSpec[2],"upgrade positive StaminaModifier "+upSpec[0]+" ("+tag+")");
+            local utt=up.getTooltip();
+            c.ok(utt.len()>2,"upgrade self tooltip populated "+upSpec[0]+" ("+tag+")");
+            arm.setUpgrade(up);
+            c.eq(arm.m.ConditionMax,cBefore+upSpec[1],"upgrade ConditionMax +"+upSpec[1]+" "+upSpec[0]+" ("+tag+")");
+            c.eq(arm.m.StaminaModifier,sBefore-upSpec[2],"upgrade makes armor heavier by -"+upSpec[2]+" "+upSpec[0]+" ("+tag+")");
+            local att=arm.getTooltip();
+            local foundText=false;
+            foreach (row in att) if ("text" in row && row.text.find(upSpec[3])!=null) foundText=true;
+            c.ok(foundText,"mounted armor tooltip includes "+upSpec[0]+" effect ("+tag+")");
+            local oldB=scar.getItems().getItemAtSlot(sl.Body);
+            if (oldB!=null) scar.getItems().unequip(oldB);
+            scar.getItems().equip(arm);scar.getSkills().update();
+            c.ok(F.ironScars(scar),"ironScars evaluates original -14 base weight despite "+upSpec[0]+" ("+tag+")");
+        }
+
+        // 5. B.tooltip pure RES_/ELEM_ affix never ends with trailing " · " (4 UTF-8 bytes) + pale_ancient_obelisk_plate.
+        if (affixesOn)
+        {
+            local pureRes=::new("scripts/items/armor/mail_shirt");
+            pureRes.m.BBF <- { Version = 2, Original = B.capture(pureRes,"armor"), Stats = { TierID = 1, Kind = "armor", Keys = ["RES_FIRE"], RES_FIRE = 12 } };
+            local ttPure=[], sep=" · ";B.tooltip(pureRes,ttPure);
+            c.ok(ttPure.len()>0,"pure RES_ item emits tooltip row");
+            foreach (row in ttPure)
+                if ("id" in row && row.id==6220 && "text" in row)
+                    c.ok(row.text.len()<sep.len() || row.text.slice(row.text.len()-sep.len())!=sep,"B.tooltip has no dangling separator: "+row.text);
+        }
+        local obPlate=::new("scripts/items/armor/legendary/pale_ancient_obelisk_plate");
+        local skelP=actor(7,3,"enemies/orc_young");
+        skelP.getItems().equip(obPlate);skelP.getSkills().update();
+        c.ok(E.sheet(skelP).Raw[0]>=10,"pale_ancient_obelisk_plate grants innate +10 phys resist ("+tag+")");
+    }
+    local function polishA5B3B4(c)
+    {
+        local a=actor(2,1,"enemies/bandit_thug",player);
+        // 1. A5: Rock unhold fracture via hammer 29/30, thunder/acid Wear+HP 24/25, and shock/acid 1->2 stacks (with & without mastery).
+        local ham=equipped(a,weapons+"warhammer",::Const.ItemSlot.Mainhand);
+        local hSk=a.getSkills().getSkillByID("actives.hammer");
+        foreach (rkKey in ["wild_rock_unhold","orc_rock_unhold"])
+        {
+            local rk=actor(1,1,"enemies/"+rkKey);
+            local rec29={Sheet=E.sheet(rk),PhysicalWear=29,PhysicalHP=0,Wear=E.zero(),HP=E.zero()};
+            E.afterWear(rk,a,hSk,rec29);
+            c.ok(!rk.getSkills().hasSkill("effects.fh_rock_fracture"),"A5 hammer 29 wear does not crack "+rkKey);
+            local rec30={Sheet=E.sheet(rk),PhysicalWear=30,PhysicalHP=0,Wear=E.zero(),HP=E.zero()};
+            E.afterWear(rk,a,hSk,rec30);
+            c.ok(rk.getSkills().hasSkill("effects.fh_rock_fracture"),"A5 hammer 30 wear cracks "+rkKey);
+            rk.getSkills().removeByID("effects.fh_rock_fracture");
+
+            foreach (col in [4,5])
+            {
+                local lowW=E.zero(), lowH=E.zero();lowW[col]=12;lowH[col]=12;
+                E.afterWear(rk,a,null,{Sheet=E.sheet(rk),PhysicalWear=0,PhysicalHP=0,Wear=lowW,HP=lowH});
+                c.ok(!rk.getSkills().hasSkill("effects.fh_rock_fracture"),"A5 col "+col+" total 24 does not crack "+rkKey);
+                local hiW=E.zero(), hiH=E.zero();hiW[col]=10;hiH[col]=15;
+                E.afterWear(rk,a,null,{Sheet=E.sheet(rk),PhysicalWear=0,PhysicalHP=0,Wear=hiW,HP=hiH});
+                c.ok(rk.getSkills().hasSkill("effects.fh_rock_fracture"),"A5 col "+col+" total 25 cracks "+rkKey);
+                rk.getSkills().removeByID("effects.fh_rock_fracture");
+
+                foreach (mastery in [false,true])
+                {
+                    local mPerk=null;
+                    if (mastery) { mPerk=::new("scripts/skills/perks/perk_elem_mastery"); a.getSkills().add(mPerk); }
+                    E.stack(rk,a,null,col,E.newAction(),::Const.BodyPart.Body);
+                    c.ok(!rk.getSkills().hasSkill("effects.fh_rock_fracture"),"A5 col "+col+" 1 stack does not crack (mastery="+mastery+")");
+                    E.stack(rk,a,null,col,E.newAction(),::Const.BodyPart.Body);
+                    c.ok(rk.getSkills().hasSkill("effects.fh_rock_fracture"),"A5 col "+col+" 2nd stack cracks (mastery="+mastery+")");
+                    rk.getSkills().removeByID("effects.fh_rock_fracture");
+                    rk.getSkills().removeByID("effects."+E.Status[col]);
+                    if (mPerk!=null) a.getSkills().remove(mPerk);
+                }
+            }
+            T.despawnUnit(rk);actors.pop();
+        }
+
+        // 2. B3a: Wyvern egg & high-tier oil x3 blueprints + full-stash onCraft safety.
+        local stash=::World.Assets.getStash();
+        foreach (bpId in ["blueprint.fh_oil_acid_egg","blueprint.fh_oil_thunder","blueprint.fh_oil_necro","blueprint.fh_oil_holy"])
+        {
+            local bp=::World.Crafting.getBlueprint(bpId);
+            c.ok(bp!=null && bp.getName().find("×3")!=null,"B3a x3 oil blueprint "+bpId);
+        }
+        local fillers=[], wasRes=stash.isResizable();
+        while (stash.hasEmptySlot() && fillers.len()<400)
+        {
+            local fi=::new("scripts/items/accessory/bandage_item");
+            stash.add(fi);fillers.push(fi);
+        }
+        c.ok(!stash.hasEmptySlot(),"B3a stash filled for x3 craft");
+        local countAcid=function()
+        {
+            local n=0;
+            foreach (it in stash.getItems()) if (it!=null && !::MSU.isNull(it) && it.getID()=="misc.fh_oil_acid") ++n;
+            return n;
+        };
+        local beforeAcid=countAcid();
+        local eggBp=::World.Crafting.getBlueprint("blueprint.fh_oil_acid_egg");
+        eggBp.onCraft(stash);
+        c.eq(countAcid(),beforeAcid+3,"B3a full-stash egg blueprint adds 3 acid oils");
+        c.eq(stash.isResizable(),wasRes,"B3a stash resizable restored after full-stash craft");
+        local removed=0;
+        foreach (it in clone stash.getItems())
+            if (removed<3 && it!=null && !::MSU.isNull(it) && it.getID()=="misc.fh_oil_acid") { stash.remove(it); ++removed; }
+        foreach (fi in fillers) stash.remove(fi);
+
+        // 3. B3b: Three-tribe field mechanism candidates, idempotent install, totem -8/-12 backlash, mushroom 2 AP drink.
+        local mire=F.getHub("orc_mirefang"), scar=F.getHub("orc_skullsplitter");
+        local oldActive=F.Active;
+        local mkLocal=function(hub,siteType,guard)
+        {
+            local id="g21.loc."+siteType;
+            F.D.Front.Camps[id] <- {ID=0,Home=hub.UID,Guard=guard,Members=[]};
+            local b=F.battleSession("g21."+siteType,hub,"party",enemy);
+            b.LocalID <- id;b.SiteType <- siteType;
+            return b;
+        };
+        local cTent=F.fieldMechanismCandidate(mkLocal(mire,"location.orc_sea_of_tents",true),mire);
+        c.ok(cTent!=null && cTent.Key=="totem" && cTent.Chance==65,"B3b mirefang tentCity -> totem 65%");
+        local cSett=F.fieldMechanismCandidate(mkLocal(scar,"location.orc_settlement",true),scar);
+        c.ok(cSett!=null && cSett.Key=="mushroom" && cSett.Chance==65,"B3b skullsplitter settlement -> mushroom 65%");
+        local cCamp=F.fieldMechanismCandidate(mkLocal(scar,"location.orc_camp",true),scar);
+        c.eq(cCamp,null,"B3b tier-1 orc_camp -> no mechanism");
+        foreach (k in ["g21.loc.location.orc_sea_of_tents","g21.loc.location.orc_settlement","g21.loc.location.orc_camp"])
+            if (k in F.D.Front.Camps) delete F.D.Front.Camps[k];
+
+        local bExp=F.battleSession("g21.exp",mire,"party",enemy);
+        bExp.Group="g21.party.exp";
+        F.D.Parties[bExp.Group] <- {UID=bExp.Group,Source=mire.UID,Kind="expedition",Members=[]};
+        local cExp=F.fieldMechanismCandidate(bExp,mire);
+        c.ok(cExp!=null && cExp.Key=="totem" && cExp.Chance==45,"B3b expedition -> totem 45%");
+        local bPat=F.battleSession("g21.pat",mire,"party",enemy);
+        bPat.Group="g21.party.pat";
+        F.D.Parties[bPat.Group] <- {UID=bPat.Group,Source=mire.UID,Kind="patrol",Members=[]};
+        c.eq(F.fieldMechanismCandidate(bPat,mire),null,"B3b patrol -> no mechanism");
+        local guardOrc=actor(3,2,"enemies/orc_young");
+        local liveBefore=F.activeCount();
+        bExp.Actors.g0 <- ::MSU.asWeakTableRef(guardOrc);
+        bExp.ObjectiveRoll <- 99;
+        F.installObjectives(bExp);
+        c.ok("Objectives" in bExp && bExp.Objectives.len()==0,"B3b ObjectiveRoll=99 yields empty Objectives");
+        local bExp2=F.battleSession("g21.exp2",mire,"party",enemy);
+        bExp2.Group=bExp.Group;bExp2.ObjectiveRoll <- 1;
+        bExp2.Actors.g0 <- ::MSU.asWeakTableRef(guardOrc);
+        F.installObjectives(bExp2);
+        c.ok("Objectives" in bExp2 && "totem" in bExp2.Objectives,"B3b ObjectiveRoll=1 installs totem objective");
+        c.eq(F.activeCount(),liveBefore,"B3b mechanism adds 0 actor entity slots");
+        if ("Objectives" in bExp2 && "totem" in bExp2.Objectives) bExp2.Objectives.totem.Tile.removeObject();
+        delete F.D.Parties[bExp.Group];delete F.D.Parties[bPat.Group];
+
+        // Totem -8 normal weapon vs -12 + stun enemy shaman (not friendly raised orc) on 2H axe.
+        local sham=actor(4,2,"enemies/orc_shaman"), frOrc=actor(4,3,"bgp_undead/bgp_undead_orc_scar_snatcher",player);
+        local totTile=::Tactical.getTileSquare(arena.X+3,arena.Y+1);
+        local oNorm={Key="totem",Tile=totTile,Broken=false,HP=1,Armor=0};
+        equipped(a,weapons+"arming_sword",::Const.ItemSlot.Mainhand);
+        c.ok(F.damageMechanism(oNorm,a),"B3b normal weapon breaks totem");
+        c.ok(!sham.getSkills().hasSkill("effects.stunned"),"B3b normal weapon does not stun orc_shaman");
+        local oHeavy={Key="totem",Tile=totTile,Broken=false,HP=1,Armor=0};
+        equipped(a,weapons+"barbarians/heavy_rusty_axe",::Const.ItemSlot.Mainhand);
+        c.ok(F.damageMechanism(oHeavy,a),"B3b 2H axe breaks totem");
+        c.ok(sham.getSkills().hasSkill("effects.stunned"),"B3b 2H axe stuns enemy orc_shaman");
+        c.ok(!frOrc.getSkills().hasSkill("effects.stunned"),"B3b totem backlash spares friendly raised orc");
+
+        // Mushroom barrel drink: AP=1 denied, AP=9 consumes 2 AP -> 7 and grants fh_mushroom.
+        local drinker=actor(5,1,"enemies/orc_scar_snatcher");
+        F.frontAttributes(drinker,"orc_scar_snatcher");
+        local mushTile=::Tactical.getTileSquare(arena.X+5,arena.Y+2);
+        local bMush=F.battleSession("g21.mush",scar,"party",enemy);
+        bMush.Objectives <- {};
+        F.Active=bMush;
+        c.ok(F.addObjective(bMush,"mushroom",mushTile,scar),"B3b spawn mushroom barrel");
+        drinker.setActionPoints(1);
+        c.ok(!F.drinkMushroom(drinker) && !bMush.Objectives.mushroom.Broken,"B3b AP=1 cannot drink mushroom");
+        drinker.setActionPoints(9);
+        c.ok(F.drinkMushroom(drinker) && bMush.Objectives.mushroom.Broken,"B3b AP=9 drinks mushroom");
+        c.eq(drinker.getActionPoints(),7,"B3b mushroom costs 2 AP (9->7)");
+        c.ok(drinker.getSkills().hasSkill("effects.fh_mushroom"),"B3b drinker gains fh_mushroom effect");
+        F.Active=oldActive;
+
+        // 4. B4: Dual-wield dual-element weapons + 2 bottles of same oil -> exactly 4 ordered non-duplicate skills.
+        local bro=actor(6,2,"player",player), sl=::Const.ItemSlot;
+        local wMain=equipped(bro,weapons+"arming_sword",sl.Mainhand);
+        E.temper(wMain,"Fire",5,8);
+        wMain.m.BBF <- { Version = 2, Original = B.capture(wMain,"weapon"), Stats = { TierID = 1, Kind = "weapon", Keys = ["ELEM_ICE"], ELEM_ICE = 6 } };
+        local wOff=equipped(bro,weapons+"fh_orc_offhand_cleaver",sl.Offhand);
+        E.temper(wOff,"Acid",5,8);
+        wOff.m.BBF <- { Version = 2, Original = B.capture(wOff,"weapon"), Stats = { TierID = 1, Kind = "weapon", Keys = ["ELEM_NECRO"], ELEM_NECRO = 6 } };
+        local oil1=::new("scripts/items/misc/fh_oil_thunder"), oil2=::new("scripts/items/misc/fh_oil_thunder");
+        bro.getItems().addToBag(oil1);bro.getItems().addToBag(oil2);
+        bro.getSkills().update();
+        local getOilSkills=function()
+        {
+            local out=[];
+            foreach (sk in bro.getSkills().getAllSkillsOfType(::Const.SkillType.Active))
+                if (sk.getID().find("actives.fh_apply_oil_thunder_")==0 && !sk.isHidden()) out.push(sk);
+            return out;
+        };
+        local visOil=getOilSkills();
+        c.eq(visOil.len(),4,"B4 dual 2-elem + 2 bottles exposes exactly 4 deduplicated oil skills");
+        if (visOil.len()==4)
+        {
+            c.eq(visOil[0].getID(),"actives.fh_apply_oil_thunder_main_fire","B4 slot 0 main_fire");
+            c.eq(visOil[1].getID(),"actives.fh_apply_oil_thunder_main_ice","B4 slot 1 main_ice");
+            c.eq(visOil[2].getID(),"actives.fh_apply_oil_thunder_off_acid","B4 slot 2 off_acid");
+            c.eq(visOil[3].getID(),"actives.fh_apply_oil_thunder_off_necro","B4 slot 3 off_necro");
+            local ttText="";
+            foreach (row in visOil[0].getTooltip()) if ("text" in row) ttText+=row.text;
+            c.ok(ttText.find("主手")!=null && ttText.find("临时覆盖")!=null,"B4 oil tooltip describes hand and override");
+            bro.setActionPoints(9);
+            c.ok(visOil[0].use(bro.getTile(),true),"B4 apply oil to mainhand replacing fire");
+            local afterOil=getOilSkills();
+            c.eq(afterOil.len(),3,"B4 2nd bottle seamlessly exposes remaining 3 oil skills");
+        }
+    }
+    local function runPlanABattle(c, onDone)
+    {
+        local PF=::BGP.Autopilot.Frontline, AI=M.AI;
+        c.ok(!("PlanB" in PF) && !("shouldQueryPlanB" in PF),"Plan B completely absent (pure local Plan A)");
+        local tsb=::Tactical.TurnSequenceBar, oldSpeed=::Time.getVirtualSpeed();
+        local old=::Tactical.Entities.getAllInstancesAsArray();
+        local us=[], them=[], dealt=0, taken=0, startRound=::Time.getRound();
+        // Spawn 3 AI-controlled player brothers vs 4 V4.6 enemies for a fast 3-4 round local Plan A skirmish.
+        local eSpecs=[
+            ["orc_bone_flayer","dual"],["orc_ironscar_ravager",""],
+            ["barbarian_firstborn",""],["wild_rock_unhold",""]
+        ];
+        local function readyUnit(u, isPlayerBro)
+        {
+            u.getSkills().update();
+            u.setHitpoints(u.getHitpointsMax());
+            u.setActionPoints(u.getActionPointsMax());
+            u.setFatigue(0);
+            if (isPlayerBro)
+            {
+                u.m.IsControlledByPlayer=true;
+                u.enableAIControl();
+            }
+            local ag=u.getAIAgent();
+            if (ag!=null) { AI.ensureAgentBehavior(ag,true); ag.onTurnStarted(); }
+            if (tsb.findEntityByID(tsb.m.AllEntities,u.getID())==null) tsb.addEntity(u);
+        }
+        for (local i=0;i<3;++i)
+        {
+            local b=T.spawnUnit("scripts/entity/tactical/player",player,arena.X+2,arena.Y+1+i*2);
+            if (b==null) continue;
+            b.getBaseProperties().MeleeSkill=75;b.getBaseProperties().Hitpoints=110;b.getBaseProperties().Stamina=130;
+            local w=equipped(b,weapons+"arming_sword",::Const.ItemSlot.Mainhand);
+            if (i==0) { E.temper(w,"Fire",6,10); b.getSkills().add(::new("scripts/skills/perks/perk_elem_empower")); }
+            equipped(b,"scripts/items/armor/mail_hauberk",::Const.ItemSlot.Body);
+            equipped(b,"scripts/items/helmets/nasal_helmet",::Const.ItemSlot.Head);
+            b.getSkills().onCombatStarted();
+            readyUnit(b,true);
+            us.push(b);
+        }
+        foreach (i,sp in eSpecs)
+        {
+            local fo=T.spawnUnit(root+"enemies/"+sp[0],enemy,arena.X+5,arena.Y+1+i);
+            if (fo==null) continue;
+            F.frontAttributes(fo,sp[0]);
+            if (sp[0]!="wild_rock_unhold") F.frontEquipment(fo,sp[0],sp[1]);
+            fo.getSkills().onCombatStarted();
+            readyUnit(fo,false);
+            them.push(fo);
+        }
+        // Retire preexisting tactical actors (including manual campaign brothers) and scrub TurnSequenceBar queues.
+        local retired={};
+        foreach (u in old) if (E.valid(u)) retired[u.getID()] <- true;
+        foreach (u in old)
+        {
+            if (!T.isOnField(u)) continue;
+            if ("_autopilot" in u.m) u.cancelAIControl();
+            M.detach(u);
+            if (tsb.findEntityByID(tsb.m.AllEntities,u.getID())!=null)
+            {
+                try { tsb.removeEntity(u); } catch (e) {}
+            }
+            if (T.isOnField(u)) u.removeFromMap();
+        }
+        foreach (slot in ["AllEntities","CurrentEntities","NextRound"])
+        {
+            if (!(slot in tsb.m) || tsb.m[slot]==null) continue;
+            local arr=tsb.m[slot];
+            for (local k=arr.len()-1;k>=0;--k)
+            {
+                local item=arr[k];
+                if (typeof item=="table" && "entity" in item) item=item.entity;
+                if (!E.valid(item) || item.getID() in retired) arr.remove(k);
+            }
+        }
+        local initUsHP=0, initThemHP=0;
+        foreach (u in us) initUsHP+=u.getHitpoints()+u.getArmor(0)+u.getArmor(1);
+        foreach (u in them) initThemHP+=u.getHitpoints()+u.getArmor(0)+u.getArmor(1);
+        ::Tactical.Entities.m.IsCombatFinished=false;
+        tsb.m.IsLocked=false;tsb.m.IsSkippingRound=false;tsb.m.IsWaitingRound=false;tsb.m.IsOnAI=true;
+        T.revealArena(arena.X+4,arena.Y+3,10);
+        PF.resetState();
+        planAActive=true;
+        tsb.initNextRound();
+        ::Time.setVirtualSpeed(50.0);
+        local ticks=0, watch=null;
+        watch=function(_)
+        {
+            ++ticks;
+            ::Time.setVirtualSpeed(50.0);
+            local aliveUs=0, aliveThem=0, curUsHP=0, curThemHP=0;
+            foreach (u in us) if (E.valid(u) && u.isAlive() && u.isPlacedOnMap()) { ++aliveUs; curUsHP+=u.getHitpoints()+u.getArmor(0)+u.getArmor(1); }
+            foreach (u in them) if (E.valid(u) && u.isAlive() && u.isPlacedOnMap()) { ++aliveThem; curThemHP+=u.getHitpoints()+u.getArmor(0)+u.getArmor(1); }
+            local elapsed=::Time.getRound()-startRound;
+            if (aliveUs>0 && aliveThem>0 && elapsed<4 && ticks<450)
+            {
+                ::Time.scheduleEvent(::TimeUnit.Real,120,watch,null);
+                return;
+            }
+            planAActive=false;
+            tsb.m.IsOnAI=false;
+            ::Time.setVirtualSpeed(oldSpeed);
+            dealt=::Math.max(0,initThemHP-curThemHP);
+            taken=::Math.max(0,initUsHP-curUsHP);
+            c.ok(ticks<450,"V4.6 Plan A battle completed without watchdog stall (ticks="+ticks+")");
+            c.ok(elapsed>=1,"V4.6 Plan A advanced real tactical rounds ("+elapsed+")");
+            c.ok(dealt+taken>0,"V4.6 Plan A exchanged real combat damage (dealt="+dealt+", taken="+taken+")");
+            T.logPair("v46_plan_a_battle",{rounds=elapsed,ticks=ticks,aliveUs=aliveUs,aliveThem=aliveThem,dealt=dealt,taken=taken});
+            foreach (u in us)
+            {
+                if (!E.valid(u)) continue;
+                if ("_autopilot" in u.m) u.cancelAIControl();
+                T.despawnUnit(u);
+            }
+            foreach (u in them) if (E.valid(u)) T.despawnUnit(u);
+            onDone();
+        };
+        ::Time.scheduleEvent(::TimeUnit.Real,150,watch,null);
+    }
     T.installBootstrap(mod,{
         Affixes=true,Seed="CAVTESTG15",Scenario="scenario.pale_sovereign",
         OnWorldReady=function(ws)
@@ -534,6 +1216,7 @@ local function frontier(c)
             {
                 arena=T.prepareFlatArena(12,8);
                 T.caseRun(2101,"affix_on_item_lifecycle",affix);clear();
+                T.caseRun(2120,"actor_gear_and_upgrades_affixes_on",function(c){actorGearChecks(c,true);});clear();
                 T.setRandomAffixes(false);
                 T.caseRun(2102,"ghost_and_fracture_thresholds",resistance);clear();
                 T.caseRun(2103,"resistance_lookup_and_all_variants",roster);clear();
@@ -547,10 +1230,23 @@ local function frontier(c)
                 T.caseRun(2111,"six_status_bursts",stacks);clear();
                 T.caseRun(2113,"animals_alive_raised_and_hurt",animalLayers);clear();
                 T.caseRun(2114,"mammoth_skin_rider_and_barding",ridingLayers);clear();
+                T.caseRun(2115,"single_school_clamp_and_dynamic_keyof",singleSchoolAndKeyOf);clear();
+                T.caseRun(2116,"holy_live_cast_and_boss_channels",holyAndBossChannels);clear();
+                T.caseRun(2117,"same_hit_combo_survival_and_legacy",sameHitComboAndLegacy);clear();
+                T.caseRun(2118,"mammoth_traits_charge_and_saddle_rules",mammothTraitsAndCharge);clear();
+                T.caseRun(2119,"flyers_special_wyvern_flamewing_vulture",flyersSpecial);clear();
+                T.caseRun(2122,"actor_gear_and_upgrades_affixes_off",function(c){actorGearChecks(c,false);});clear();
+                T.caseRun(2123,"polish_a5_b3_b4_combat_checks",polishA5B3B4);clear();
                 T.setRandomAffixes(true);
                 T.caseRun(2112,"quality_weights_and_negative_rolls",tiers);clear();
-                T.CombatLockEnd=false;
-                T.logGroupDone("g21");
+                local cPlanA=T.newChecker();
+                runPlanABattle(cPlanA,function()
+                {
+                    T.finishCase(2121,"v46_plan_a_local_autopilot_battle",cPlanA);
+                    clear();
+                    T.CombatLockEnd=false;
+                    T.logGroupDone("g21");
+                });
             });
         }
     });

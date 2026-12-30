@@ -848,7 +848,7 @@ FC.airProposals <- function( rng, days, strength, counts )
         local cap=FC.orcSupportSlots(s,"Size" in counts?counts.Size:counts.Orc,"ShamanDuty" in counts && counts.ShamanDuty), shamans=0, beasts=0, riders=0;
         if (days>=45 && s>=250)
             for (local i=0;i<cap.Shamans;++i) if (roll(days<60?40:60)) ++shamans;
-        if (days>=30 && s>=160 && roll(days>=45 && s>=300?75:60))
+        if (days>=30 && s>=115 && roll(days>=45 && s>=300?75:60))
             beasts=::Math.max(2,(s/180).tointeger());
         if (days>=50 && s>=210 && roll(days>=100?75:45))
             riders=::Math.max(s>=300?2:1,(s/160).tointeger());
@@ -865,7 +865,7 @@ FC.airProposals <- function( rng, days, strength, counts )
             if (family==0 && i<shamans) add("OrcShaman",days>=90,"",true,true);
             if (family==1 && i<beasts)
             {
-                local adult=days>=65 && roll(days>=100?45:25);
+                local adult=days>=65 && s>=160 && roll(days>=100?45:25);
                 add(adult?"WildWyvern":"WildWyvernYoung",false,adult?"WildWyvernYoung":"",true,adult);
             }
             if (family==2 && i<riders)

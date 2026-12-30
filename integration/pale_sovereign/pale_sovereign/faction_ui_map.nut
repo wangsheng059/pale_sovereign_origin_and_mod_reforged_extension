@@ -309,6 +309,37 @@ F.raidBlock <- function( h,a )
     if (this.travelDist(this.entity(a.ID))>1) return "需到达目标所在格或相邻格。";
     return "";
 };
+F.FacilityEffects <- {
+    noble_royal_aerie="削减 6 名飞骑守军（5 飞马骑士 + 1 狮鹫骑士），并拦截发往圣廷的空运。启用飞行时，首毁获 1–2 只皇家飞马/狮鹫坐骑（亡灵起源获残骸）。",
+    noble_warhorse_stud="切断战马补给，阻止野外骑士重骑与空骑编组出动。",
+    noble_armory_foundry="切断守军护甲自动修复与精锐军械供给，暂停主堡高级骑兵出征。",
+    noble_levy_manor="削减 5 名主堡守军（4 重甲步兵 + 1 重甲钩镰手），并将守军补员速度减半。",
+    southern_eagle_spire="削减 3 名沙漠巨鹰骑手守军，并停办竞技场巨鹰局。启用飞行时，首毁获 1–2 只沙漠/金雕坐骑（亡灵起源获残骸）。",
+    southern_serpent_menagerie="切断蛇驼补给，阻止南方骑兵编组出动，并停办竞技场猛兽局。",
+    southern_alchemy_works="削减 3 名炮兵守军（1 迫击炮 + 2 工程兵），暂停火炮编组与炼金坊材料兑换。",
+    southern_spice_oasis="削减 5 名主城守军（2 征召兵 + 3 奴隶兵），切断香料金产出。",
+    goblin_court_nest_bat="削减 5 名王庭守军（1 猎空蝠骑 + 2 洞蝠骑 + 2 伏击手）并阻止大萨满战中召蝠；绿皮天灾期按序削减本轮剩余强度 8% / 8% / 4%。",
+    goblin_court_nest_wolf="削减 6 名王庭守军（3 狼骑 + 3 游击手）；绿皮天灾期按序削减本轮剩余强度 8% / 8% / 4%。",
+    goblin_court_nest_spider="削减 8 名王庭守军（2 蛛骑 + 3 野生巨蛛 + 3 伏击手）；绿皮天灾期按序削减本轮剩余强度 8% / 8% / 4%。",
+    "crusader_hub.pegasus_sanctuary":"切断圣廷飞马/狮鹫补给；启用飞行时，首毁获 1–2 只圣廷飞马/狮鹫坐骑（亡灵起源获残骸）。",
+    "crusader_hub.consecration_forge":"切断祝圣军械与护甲修复，阻止圣廷飞骑大队出动。",
+    "crusader_hub.inquisition_abbey":"削减 4 名圣廷苦修士守军，切断狂热产出与圣武士补员。",
+    barbarian_mammoth_pen="削减 4 名第二波守军（含猛犸与雪怪），令霜鬃大汗与猛犸骑手全员失骑；首毁保底获 1 头冻原猛犸坐骑，每次拆毁另获猛犸象牙；北地关系 −15；野蛮人入侵期按序削减剩余强度 8% / 8% / 4%。",
+    barbarian_frost_aerie="削减 4 名第二波守军，令守军与外派寒岭鹰骑/巨鹰全员降格为步战掷斧手；每次拆毁获 2 份寒岭霜羽；北地关系 −15；野蛮人入侵期按序削减剩余强度 8% / 8% / 4%。",
+    barbarian_war_totem="削减 4 名第二波守军（2 破铁者 + 2 战歌者），切断部众日产与储备金；北地关系 −15；野蛮人入侵期按序削减剩余强度 8% / 8% / 4%。",
+    bloodfang_boar_pen="削减 4 名第二波战猪骑手守军，令铁颚督军与血牙重骑全员失骑；血牙部威慑 +8。",
+    bloodfang_rock_pit="削减 4 名第二波守军（1 岩石巨魔 + 3 狂战士），停止岩石巨魔外派与补充；血牙部威慑 +8。",
+    bloodfang_forge="削减 4 名第二波守军（4 兽人战士），每次拆毁获 1 块黑铁粗铸锭；停产期间暂停血牙营外换铁；血牙部威慑 +8。",
+    mirefang_wyvern_nest="削减 4 名第二波守军（2 野生飞龙 + 2 飞龙掠袭手），令腐鳞龙酋失骑且飞龙单位全员降格为步战兽人；每次拆毁获 1 份飞龙鳞片并暂停飞龙巢材交换；腐鳞威慑 +8。",
+    mirefang_bog_pit="削减 4 名第二波守军（1 锁链沼泽巨魔 + 3 兽人战士），停止沼泽巨魔外派与补充；腐鳞威慑 +8。",
+    mirefang_totem="削减 4 名第二波守军（1 萨满 + 3 狂战士），消除守军战前巫骨图腾机关；腐鳞威慑 +8。",
+    skullsplitter_pit="削减 4 名第二波守军（1 铁疤巨兵 + 3 剥皮手），消除守军战前狂战赤菇机关；每次拆毁获 1 份狂战赤菇；赤疤威慑 +8。",
+    skullsplitter_boar_pen="削减 4 名第二波狂猪冲锋手守军，令本营与外派狂猪骑手全员失骑降格为双刀剥皮手；赤疤威慑 +8。",
+    skullsplitter_slag="削减 4 名第二波双刀剥皮手守军，切断每日 200 克朗战略储备金产出；赤疤威慑 +8。",
+    undead_siphon_obelisk="削减 4 名第二波守军（2 吸血鬼 + 2 古帝中甲兵），并令古帝守战召唤次数由 2 次降至 1 次；亡灵天灾期粉碎或虹吸完成削减本轮剩余强度 12%。",
+    undead_legion_foundry="削减 8 名第二波精锐守军（4 荣耀禁卫 + 2 焦骨精锐 + 2 什长），外派荣耀禁卫与长柄老兵半数降格为普通古帝中甲兵；每次拆毁获 1 份黑石冥金残片。",
+    undead_chariot_ossuary="削减 4 名第二波守军（2 石像鬼 + 2 骸骨战马禁卫），令征服者与军团长/百夫长全员失骑；每次拆毁获 1 份黑石冥金残片。"
+};
 F.uiChild <- function( m,h,a )
 {
     local p=this.entity(a.ID);
@@ -318,6 +349,7 @@ F.uiChild <- function( m,h,a )
     local body=h.Name+"\n"+status+"\n每日产出";
     foreach (key,n in def.Income) body+="\n"+this.PoolTitles[key]+"　"+this.uiAmount(key,n);
     if (def.Gold>0) body+="\n战略储备　"+def.Gold+" 克朗";
+    if (def.Role in this.FacilityEffects) body+="\n\n拆毁回报\n"+this.FacilityEffects[def.Role];
     body+="\n\n"+(h.Kind=="court"?"物资送抵王庭后才可动用。":"失去此地会中断相应的产出与补员。")+"受损后只能由工兵修复。";
     local row=this.uiLine(m,a.UID,def.Name,status,body,a.Active?"sites":"construction",this.travelDist(p),a.Job==null?99999:a.Job.Due,this.SideNames[h.Kind]);
     this.uiLocate(row,p.getTile());
@@ -438,6 +470,8 @@ F.uiTown <- function( m,s,near )
     if (h!=null && spec.Capital) this.uiLink(row,"治理与专精","rule",h.UID,h);
     if (this.hasInsider(h)) this.uiInsider(row,h,d);
     else if (h!=null && this.tolerates(h)) this.uiLink(row,h.Kind=="south"?"御苑与工坊":"军械与坐骑","store",h.UID,h,d>1?"请前往当地。":"");
+    if (near && "townHasSmith" in this && this.townHasSmith(s) && (this.on("OrcHub") || S.countItems("misc.orc_black_iron_ingot")>0))
+        this.uiLink(row,"黑铁改兵","ironRefit",uid.tostring(),h,this.townSmithReady(s)?"":"需与城镇非敌对且未受围困。");
     if (h!=null && this.jobActive()==null) this.uiLink(row,"当地委托","jobs",h.UID,h);
     this.uiLocate(row,s.getTile(),s.getName(),false);
 };
