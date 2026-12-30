@@ -262,7 +262,8 @@ F.lineTemplate <- function(h,kind,n,tier,share,choice,index,requested=0)
         {
             local u=members[i];
             if(u.Champion || (pass==0 && u.Mount!="")) continue;
-            local v=this.unit(h,home=="south"?"slave":fallback[home]);
+            local stepRole=home=="south"?"slave":(home=="court"?"skirmisher":fallback[home]);
+            local v=this.unit(h,stepRole);
             local gain=this.rolePower(h,u)-this.rolePower(h,v);
             if(gain<=0) continue;
             local after=clone costs;

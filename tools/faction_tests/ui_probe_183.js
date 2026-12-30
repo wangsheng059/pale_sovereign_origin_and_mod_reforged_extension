@@ -53,6 +53,11 @@
             };
             try {
                 if (mode === "show" && tip) {
+                    // Ensure parent TooltipScreen container is shown before triggering world-map tile tooltip.
+                    var host = tip.mContainer ? tip.mContainer.parent() : null;
+                    if (host && host.length && host.hasClass("display-none")) {
+                        host.removeClass("display-none").addClass("display-block");
+                    }
                     // World-map entity/tile tooltips query onQueryTileTooltipData via contentType "tile"
                     // (without EntityId, which triggers tactical-only onQueryEntityTooltipData).
                     tip.mouseEnterTile({ X: 820, Y: 420 });
@@ -79,8 +84,24 @@
 
         var savedStyle = null;
 
+        var ensureWideStyle = function () {
+            if (document.getElementById("fh-probe-183-wide")) return;
+            var st = document.createElement("style");
+            st.id = "fh-probe-183-wide";
+            st.type = "text/css";
+            st.textContent =
+                ".tooltip-module.fh-probe-wide, " +
+                ".tooltip-module.fh-probe-wide .right-content-container, " +
+                ".tooltip-module.fh-probe-wide .content-container, " +
+                ".tooltip-module.fh-probe-wide .content-container .l-right-column, " +
+                ".tooltip-module.fh-probe-wide .content-container .l-right-column.is-full-width { " +
+                "width: 420px !important; max-width: 420px !important; }";
+            (document.head || document.documentElement).appendChild(st);
+        };
+
         var restoreTipStyle = function (tip) {
             if (!tip || !tip.mContainer) return;
+            tip.mContainer.removeClass("fh-probe-wide");
             if (savedStyle !== null) {
                 tip.mContainer.css({
                     width: savedStyle.width,
@@ -120,11 +141,13 @@
                     minWidth: tip.mContainer[0].style.minWidth || ""
                 };
 
-                // Set container geometry before buildFromData so zz_resistance.js resize() triggers organically.
+                // Wide mode expands inner tooltip content columns (>=380px) so zz_resistance.js uses 8-col single row;
+                // narrow mode uses vanilla 24.0rem (240px < 352px) so zz_resistance.js switches to .compact 4+4 layout.
                 if (narrow) {
-                    tip.mContainer.css({ width: "312px", maxWidth: "312px", minWidth: "312px" });
+                    tip.mContainer.removeClass("fh-probe-wide");
                 } else {
-                    tip.mContainer.css({ width: "430px", maxWidth: "430px", minWidth: "430px" });
+                    ensureWideStyle();
+                    tip.mContainer.addClass("fh-probe-wide");
                 }
 
                 // Make parent screen visible while building so innerWidth() returns live pixels.

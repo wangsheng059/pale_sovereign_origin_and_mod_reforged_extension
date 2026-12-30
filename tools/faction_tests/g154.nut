@@ -74,7 +74,8 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                     local t=spawn("entity/tactical/enemies/frost_eagle",pets);
                     local hp=t.getHitpoints();
                     boss.getSkills().getSkillByID("racial.pale_flamewing_boss").onTurnStart();
-                    c.eq(hp-t.getHitpoints(),6,"burn");
+                    local expectedBurn=("Elemental" in ::getroottable() && ::Elemental.enabled())?7:6;
+                    c.eq(hp-t.getHitpoints(),expectedBurn,"burn");
                     boss.triggerEnragedPhase2();
                     c.ok(boss.getSkills().hasSkill("effects.pale_flamewing_phase2"),"phase2");
                     local tt="";

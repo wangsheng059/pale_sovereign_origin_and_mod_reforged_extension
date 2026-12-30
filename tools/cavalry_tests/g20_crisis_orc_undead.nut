@@ -198,6 +198,7 @@ local function liveCrises(c)
         c.ok(F.milestone("captain","khan") && !F.milestone("capital","khan"),"single leader");
         ge.Type=3;ge.Strength=100.0;F.crisisTick();
         local campaign=F.campaign("undead"),home=F.getHub("undead"),o=null;
+        local und0=F.child(home,0,false), und0Active=und0!=null?und0.Active:true, und0HadRet=und0!=null && ("Retired" in und0);
         c.ok(campaign!=null && campaign.Obelisks.len()>0 && campaign.Obelisks.len()<=3,"obelisk limits");
         campaign.Next=day+50;
         foreach(uid,point in campaign.Obelisks) if (point.Main) o=point;
@@ -225,6 +226,11 @@ local function liveCrises(c)
             break;
         }
         S.set("Reserve",amount);
+        if (und0!=null)
+        {
+            und0.Active=und0Active;
+            if (!und0HadRet && ("Retired" in und0)) delete und0.Retired;
+        }
         ge.Phase=::Const.World.GreaterEvilPhase.NotSet;F.crisisTick();
         foreach(k,v in old) ge[k]=v;
         F.crisisTick();
@@ -361,11 +367,12 @@ local function liveCrises(c)
         if (!hadKhan) delete z.Bosses.barbarian_khan_boss;
 
         // 2. Old C9 & uc1 same-target single settlement + holy destroyed fallback.
-        ge.Type=3;ge.Strength=100.0;F.crisisTick();
-        local camp=F.campaign("undead"), mainO=null;
         local undHub=F.getHub("undead"), undChild0=F.child(undHub,0,false);
         local oldChild0Active=undChild0!=null?undChild0.Active:true;
         local oldChild0HadRet=undChild0!=null && ("Retired" in undChild0);
+        if (undChild0!=null) { undChild0.Active=true; if ("Retired" in undChild0) delete undChild0.Retired; }
+        ge.Type=3;ge.Strength=100.0;F.crisisTick();
+        local camp=F.campaign("undead"), mainO=null;
         foreach (uid,o in camp.Obelisks) if (o.Main) mainO=o;
         c.ok(mainO!=null,"undead campaign main obelisk");
         local oldStage=S.crusaderStage();
@@ -401,10 +408,12 @@ local function liveCrises(c)
         F.credit(mire,"WyvernBrood",80);
         local makePit=function(uid)
         {
-            local p={UID=uid,Home=blood.UID,Start=F.D.Day,End=F.D.Day+10,Radius=10,Phase=0,Invited=false,Ignored=false,Done=false,Raid=""};
+            local p={UID=uid,Home=blood.UID,Epoch=blood.Epoch,Start=F.D.Day,End=F.D.Day+10,Radius=10,Phase=0,Invited=false,Ignored=false,Done=false,Raid=""};
             z.Pit <- p;
             return p;
         };
+        try
+        {
 
         // Choice 1: pass
         local p1=makePit("pit.pass");
@@ -472,6 +481,8 @@ local function liveCrises(c)
         // Court pact dissolution puts court on 10-day alert and clears pact.
         F.breakPact(true);
         c.ok(!F.signed() && F.D.Court.AlertUntil>=F.D.Day+10,"court pact break sets 10-day alert");
+        }
+        catch (e) { z.Pit=oldPit;F.D.Day=oldDay;user.setPos(oldPos); throw e; }
 
         z.Pit=oldPit;F.D.Day=oldDay;user.setPos(oldPos);
     }
@@ -658,7 +669,7 @@ local function liveCrises(c)
         if (bc!=null)
         {
             z.Job <- "g20.busy";
-            z.Contracts["g20.busy"] <- {State="active",Key="n1",UID="g20.busy"};
+            z.Contracts["g20.busy"] <- {State="active",Key="n1",UID="g20.busy",Crisis=0};
             local sid="oil_merchant.g20defer";
             z.Records[sid] <- {State="queued",Day=F.D.Day};
             if (!("StoryQueue" in z)) z.StoryQueue <- [];
@@ -772,6 +783,11 @@ local function liveCrises(c)
         local tmpRoster=::World.getTemporaryRoster();
         local gBro=tmpRoster.create("scripts/entity/tactical/player");
         gBro.setStartValuesEx(["daytaler_background"]);
+        foreach (sl in [::Const.ItemSlot.Body,::Const.ItemSlot.Head])
+        {
+            local startIt=gBro.getItems().getItemAtSlot(sl);
+            if (startIt!=null) gBro.getItems().unequip(startIt);
+        }
         gBro.getFlags().set("PalePermanentUndead",true);
         gBro.getFlags().set("PaleGilded",1);
         gBro.getFlags().set("PaleGildedTier",1);
@@ -836,11 +852,11 @@ local function liveCrises(c)
         local rBone=M.newRecord("undead_mammoth",{SkipTraits=true,Source="g20_emb6",FactoryGiven=true});
         c.ok(M.putArmor(rBone,M.newArmorRecord("nether_bone_mammoth_barding",{Source="g20_emb6"})),"attach bone mammoth barding");
         rBone.Dur=10;rBone.ArmorVal=10;rBone.CareDay=0;rBone.ArmorCareDay=0;
-        local itBone=M.createMountItem(rBone);
+        local itBone=M.makeMountItem(rBone);
         local rNonBone=M.newRecord("undead_mammoth",{SkipTraits=true,Source="g20_emb6",FactoryGiven=true});
         c.ok(M.putArmor(rNonBone,M.newArmorRecord("mammoth_iron_spiked_barding",{Source="g20_emb6"})),"attach non-bone mammoth barding");
         rNonBone.Dur=10;rNonBone.ArmorVal=10;rNonBone.CareDay=0;rNonBone.ArmorCareDay=0;
-        local itNonBone=M.createMountItem(rNonBone);
+        local itNonBone=M.makeMountItem(rNonBone);
         stash.add(itBone);stash.add(itNonBone);
         M.Coffins.repairAllUndead(true);
         local boneRecAfter=itBone.getRecord(), nonBoneRecAfter=itNonBone.getRecord();
@@ -853,10 +869,10 @@ local function liveCrises(c)
         mockFL.embalmer <- 0;mockFL.blood_steward <- 1;
         local rLiv=M.newRecord("tundra_mammoth",{SkipTraits=true,Source="g20_bs1",FactoryGiven=true});
         rLiv.Dur=10;
-        local itLiv=M.createMountItem(rLiv);
+        local itLiv=M.makeMountItem(rLiv);
         local rUnd=M.newRecord("undead_mammoth",{SkipTraits=true,Source="g20_bs1",FactoryGiven=true});
         rUnd.Dur=10;
-        local itUnd=M.createMountItem(rUnd);
+        local itUnd=M.makeMountItem(rUnd);
         local itPet=::new("scripts/items/accessory/wardog_item");
         itPet.setType(::Const.Companions.TypeList.WildTundraMammoth);
         itPet.m.Wounds=50;
@@ -1076,7 +1092,9 @@ local function liveCrises(c)
                     c.eq(S.soulSpeciesOfActor(proxy),37,"orc warlord boss yields soul #37");
                     proxy.getFlags().set("FH_PatrolBoss","proxy.1");
                     c.eq(S.soulSpeciesOfActor(proxy),0,"patrol proxy boss yields no legendary soul");
-                    c.eq(values(E.innate("phylactery")),"0,0,0,0,0,0,0,0","phylactery has zero innate resistance");
+                    local phIn=E.innate("phylactery");
+                    c.eq(phIn.len(),8,"phylactery innate 8 cols");
+                    foreach (pv in phIn) c.eq(pv,0,"phylactery has zero innate resistance");
 
                     foreach (u in [skBase,skAsc,khan,proxy]) T.despawnUnit(u);
                 });

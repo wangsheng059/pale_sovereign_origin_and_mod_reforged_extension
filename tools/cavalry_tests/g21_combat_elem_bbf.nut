@@ -553,21 +553,22 @@ local function frontier(c)
 
         // Dynamic E.keyOf across 37+3 backgrounds, Ifrit sizes, Revenant forms, Hollenhund, Lindwurm tail, Conqueror, charred vs archer, sacrifice.
         local bgIds=[
-            "pale_necromancer","pale_skeleton","pale_skeleton_archer","pale_tomb_halberdier","pale_bone_duelist",
-            "pale_tomb_longbowman","pale_tomb_arbalester","pale_barrow_javelineer","pale_grave_guard","pale_nether_bombardier",
-            "pale_tomb_blademaster","pale_doom_hunter","pale_arrow_weaver","pale_skeleton_king","pale_barrow_knight",
-            "pale_necropolis_knight","pale_zombie","pale_frenzied_zombie","pale_bloated_corpse","pale_fallen_hero",
+            "pale_necromancer","pale_skeleton","pale_skeleton_archer","pale_tomb_halberdier","pale_bone_blade",
+            "pale_crypt_longbow","pale_tomb_arbalest","pale_barrow_skirmisher","pale_grave_guard","pale_nether_bombardier",
+            "pale_tomb_blademaster","pale_death_omen","pale_arrow_rain_weaver","pale_skeleton_king","pale_barrow_knight",
+            "pale_necropolis_knight","pale_zombie","pale_frenzied_corpse","pale_bloated_corpse","pale_fallen_hero",
             "pale_dread_corpse_lord","pale_corpse_colossus","pale_carnage_fiend","pale_headless_rider","pale_ghost",
             "pale_wailing_wraith","pale_soul_reaver","pale_frost_shade","pale_mourning_banshee","pale_nether_reaper",
-            "pale_void_walker","pale_spectral_knight","sb_legion","sb_knight","sb_barrow","sb_hex","sb_blood",
-            "goblin_bat_tamer","goblin_spider_scout","goblin_court_alchemist"
+            "pale_void_walker","pale_spectral_knight","pale_sb_legion","pale_sb_knight","pale_sb_barrow","pale_sb_hex","pale_sb_blood",
+            "goblin_bat_tamer","goblin_beast_scout","goblin_poisoner"
         ];
         local bgChecked=0;
         foreach (bgKey in bgIds)
         {
+            c.ok(bgKey in E.Innate,"background registered in E.Innate "+bgKey);
             if (bgKey in E.Innate) { c.eq(E.Innate[bgKey].len(),8,"background innate row "+bgKey); ++bgChecked; }
         }
-        c.ok(bgChecked>=37,"37+ pale & court backgrounds registered in E.Innate ("+bgChecked+")");
+        c.eq(bgChecked,40,"all 37 pale + 3 court backgrounds registered in E.Innate ("+bgChecked+")");
 
         local sg=actor(4,1,"enemies/sand_golem");
         sg.m.Size=1;c.eq(E.keyOf(sg),"sand_golem","ifrit size 1");
@@ -582,9 +583,9 @@ local function frontier(c)
         c.eq(E.keyOf(hh),"rf_hollenhund","hollenhund key");
         c.eq(E.physicalCap("rf_hollenhund"),50,"hollenhund dual-racial cap stays 50");
         local lw=actor(8,1,"enemies/lindwurm");
-        local tail=actor(8,2,"enemies/lindwurm_tail");
-        tail.m.Body=lw;
-        c.eq(E.keyOf(tail),"lindwurm","lindwurm tail delegates to body");
+        local tail=lw.m.Tail, tailObj=(tail!=null && !::MSU.isNull(tail))?(tail instanceof ::WeakTableRef ? tail.get() : tail):null;
+        c.ok(tailObj!=null && E.keyOf(tailObj)=="lindwurm","lindwurm tail delegates to body");
+        if (tailObj!=null && !::MSU.isNull(tailObj)) T.despawnUnit(tailObj);
         local skb=actor(4,2,"enemies/skeleton_boss");
         c.eq(E.keyOf(skb),"skeleton_boss","vanilla skeleton_boss");
         skb.getFlags().set("FH_AscendedEmperor",true);
@@ -614,7 +615,7 @@ local function frontier(c)
         c.eq(E.deal(lv,a,null,6,100,"direct",0,false),100,"living target takes baseline holy");
         // E.support hits undead enemies only, never living targets or sacrifice, respects limit.
         local zBefore=z.getHitpoints(), lvBefore=lv.getHitpoints();
-        E.support(a,slash,[z],1,15,15);
+        E.support(a,slash,[a],1,15,15);
         c.ok(z.getHitpoints()<zBefore,"E.support damages undead enemy");
         c.eq(lv.getHitpoints(),lvBefore,"E.support skips living target");
         // Spellbook 6 spells registration & electricBonus cap + hellfire fire-immune/ash-vulture/nonlethal.
@@ -698,25 +699,37 @@ local function frontier(c)
             c.eq(E.keyOf(uc),pair[1],"undead curse form "+pair[1]);
         }
 
-        // 8. Payload v3 (UID handle via StoreLive) & v2 (inline) serialization roundtrip.
-        local wPath=weapons+"arming_sword", wv3=::new(wPath);
+        // 8. Payload v3 (real world-backed UID storeRefresh -> onSerialize -> onDeserialize -> storeResolvePending).
+        local wPath=weapons+"arming_sword", wv3=::new(wPath), bagV3=::World.Assets.getStash();
         c.ok(E.temper(wv3,"Thunder",6,10),"temper for v3 stream");
-        local f3=E.storeEnsureFlags(wv3);f3.set("Elem_UID","g21.uid.v3");
-        E.StoreLive <- { ["g21.uid.v3"] = { Elem_School = "Thunder", Elem_Lo = 6, Elem_Hi = 10 } };
+        c.ok(bagV3.add(wv3),"add tempered weapon to stash for real storeRefresh");
+        E.storeRefresh();
+        local f3=E.storeGetFlags(wv3);
+        local uid3=(f3!=null && f3.has("Elem_UID"))?(""+f3.get("Elem_UID")):"";
+        local inLive3=(E.StoreLive!=null && uid3!="" && (uid3 in E.StoreLive));
+        c.ok(uid3.len()>0 && inLive3,"storeRefresh assigns UID and marks StoreLive (uid="+uid3+", inLive="+inLive3+")");
         local s3=::MSU.Class.SerializationEmulator(::MSU.System.Serialization.SerializationMetaData);
         wv3.onSerialize(s3);
         E.StoreLive=null;
+        E.StorePending=[];
         local wv3Copy=::new(wPath);
-        E.StorePending <- [];
         wv3Copy.onDeserialize(::MSU.Class.DeserializationEmulator(s3.getMetaData(),s3.getData()));
-        c.ok(E.StorePending.len()==1 && E.StorePending[0].uid=="g21.uid.v3","v3 UID stream readback");
-        E.StorePending=null;
+        local pLen3=E.StorePending.len(), pUid3=pLen3>0?E.StorePending[0].uid:"", preCh3=E.fixedChannels(wv3Copy).len();
+        c.ok(pLen3==1 && pUid3==uid3,"v3 UID stream readback (uid="+uid3+", inLive="+inLive3+", pLen="+pLen3+", pUid="+pUid3+", preCh="+preCh3+")");
+        E.storeResolvePending();
+        local postCh3=E.fixedChannels(wv3Copy);
+        c.ok(postCh3.len()==1 && postCh3[0].Col==4 && postCh3[0].Lo==6 && postCh3[0].Hi==10,"v3 storeResolvePending restores Thunder 6-10");
+        bagV3.remove(wv3);
+        if (uid3!="") E.storeRemoveUID(uid3);
+        E.storeRefresh();
+        E.StoreLive=null;
+        E.StorePending=[];
     }
     local function mammothTraitsAndCharge(c)
     {
         local Tr=M.Traits;
         local six=["siege_tusks","winter_fleece","massive_frame","battle_tried","old_knee","worn_tusks"];
-        foreach (k in six) c.ok(k in Tr.Defs && Tr.Defs[k].Group=="mammoth","mammoth trait defined "+k);
+        foreach (k in six) c.ok(k in Tr.Registry && Tr.Registry[k].Group=="mammoth","mammoth trait defined "+k);
         c.ok(Tr.Excluded.siege_tusks.worn_tusks && Tr.Excluded.worn_tusks.siege_tusks,"siege_tusks <-> worn_tusks symmetric exclusion");
 
         local u=actor(2,2,"humans/barbarian_chosen");
@@ -794,15 +807,17 @@ local function frontier(c)
         c.eq(bag.getAllItemsAtSlot(sl.Bag).len(),0,"flayer bag empty ("+tag+")");
         c.ok(!fl.getSkills().hasSkill("special.double_grip") || !fl.getSkills().getSkillByID("special.double_grip").isUsable(),"double_grip off while dual ("+tag+")");
         c.ok(oh.getTooltip().len()>0,"offhand cleaver tooltip clean ("+tag+")");
+        fl.setActionPoints(9);
+        c.ok(F.canFlayerRend(fl),"F.canFlayerRend true with dual cleavers ("+tag+")");
         local rend=fl.getSkills().getSkillByID("actives.orc_flayer_rend");
         c.ok(rend!=null && rend.isUsable(),"orc_flayer_rend usable with dual cleavers ("+tag+")");
 
         // Offhand/mainhand unequip, disarmed, shield/2H/broken swaps.
         bag.unequip(oh);fl.getSkills().update();
-        c.ok(!rend.isUsable(),"rend unusable after unequipping offhand ("+tag+")");
+        c.ok(!F.canFlayerRend(fl) && !rend.isUsable(),"rend unusable after unequipping offhand ("+tag+")");
         c.eq(fl.getItems().getAppearance().Shield,"","app.Shield cleared on offhand unequip ("+tag+")");
         bag.equip(oh);fl.getSkills().update();
-        c.ok(rend.isUsable(),"rend restored when offhand re-equipped ("+tag+")");
+        c.ok(F.canFlayerRend(fl) && rend.isUsable(),"rend restored when offhand re-equipped ("+tag+")");
         local dis=::new("scripts/skills/effects/disarmed_effect");
         fl.getSkills().add(dis);
         c.ok(!rend.isUsable(),"rend unusable while disarmed ("+tag+")");
@@ -812,7 +827,6 @@ local function frontier(c)
         oh.setCondition(oldCond);
         // Execute rend against adjacent target and confirm Secondary resets.
         local dummyTgt=actor(2,3,"enemies/bandit_thug",player);health(dummyTgt,500);
-        fl.setActionPoints(9);
         rend.use(dummyTgt.getTile(),true);
         c.ok(!rend.m.Secondary,"rend Secondary reset after use ("+tag+")");
         // Serialize/deserialize container keeps fh_orc_offhand_cleaver in Offhand.

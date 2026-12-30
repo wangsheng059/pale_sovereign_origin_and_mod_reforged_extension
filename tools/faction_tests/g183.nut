@@ -118,6 +118,7 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
             }
             if (court != null) court.Route = "necropolis";
             approach(camp);
+            ::World.uncoverFogOfWar(camp.getTile().Pos, 500.0);
 
             // Seed beast crafting and tribal trade materials so northCraft and tribal are populated.
             local seedMaterials = [
@@ -294,7 +295,7 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
 
                                     if (cur.Tag == "resist_wide_off")
                                     {
-                                        c.ok(res.strongCount >= 1 && res.weakCount >= 1 && res.neutralCount >= 1, "positive/negative/zero classes on ravager");
+                                        c.ok(res.strongCount >= 1 && res.weakCount >= 1, "positive and negative classes on ravager");
                                         c.ok(res.stackCount >= 2, "status stack badges rendered on ravager");
                                         c.ok(res.hintText.find("冰霜抗性") != null, "ice snowflake hover shows Chinese name");
                                         c.ok(res.hintText.find("先天") == null, "ShowBreakdown=false hides source lines");
@@ -321,6 +322,7 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                                     }
                                     if (cur.Tag == "resist_ward")
                                     {
+                                        c.ok(res.strongCount >= 1 && res.weakCount >= 1 && res.neutralCount >= 1, "positive/negative/zero classes on ghost ward");
                                         c.ok(res.hintText.find("灵体物理护盾") != null, "ghost ward charges shown in physical hover");
                                     }
                                     if (cur.Tag == "resist_player")
@@ -567,6 +569,15 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                 }
             };
 
+            local function queryWorldTip()
+            {
+                local d = null;
+                try { d = ::Tooltip.onQueryTileTooltipData(); } catch (e1) {}
+                if (d == null) try { d = ::Tooltip.onQueryTileTooltipData(null); } catch (e2) {}
+                if (d == null) try { d = ::TooltipScreen.m.TooltipEvents.world_queryTileTooltipData(); } catch (e3) {}
+                return d;
+            }
+
             // Step A1: Verify world-map tooltip hides when opening Faction Intel and restores after closing.
             screen.fhWorldTipReport <- function(res)
             {
@@ -593,8 +604,11 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                         {
                             F.uiFinish();
                             c.ok(!world.isInputLocked(), "world unlocked after closing intel");
+                            ::World.uncoverFogOfWar(camp.getTile().Pos, 500.0);
                             world.m.LastTileHovered = camp.getTile();
                             world.m.LastEntityHovered = camp;
+                            local qRestored = queryWorldTip();
+                            c.ok(qRestored != null && qRestored.len() > 0, "world tooltip query non-empty after closing intel");
                             F.uiPush("fhWorldTipProbe", { mode = "show", tag = "world_tip_restored" });
                         }, null);
                     }
@@ -625,10 +639,13 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
 
             ::Time.scheduleEvent(::TimeUnit.Real, 1800, function(_)
             {
+                ::World.uncoverFogOfWar(camp.getTile().Pos, 500.0);
                 ::World.getCamera().setPos(camp.getPos());
                 tipPin = { Tile = camp.getTile(), Entity = camp };
                 world.m.LastTileHovered = camp.getTile();
                 world.m.LastEntityHovered = camp;
+                local qBefore = queryWorldTip();
+                c.ok(qBefore != null && qBefore.len() > 0, "world tooltip query non-empty before opening intel");
                 c.ok(F.uiPush("fhWorldTipProbe", { mode = "show", tag = "world_tip_before" }), "trigger initial world tooltip");
             }, null);
         }

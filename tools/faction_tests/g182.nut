@@ -516,33 +516,36 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                         else if (page == "corpses_decals")
                         {
                             clearUnits();
-                            // Spawn a dedicated killer with bolt & javelin skills so missile-decal paths run cleanly.
-                            local killer = T.spawnUnit("scripts/entity/tactical/player", playerSide, x0 - 1, y0 + 2, false);
-                            local boltSkill = ::new("scripts/skills/actives/shoot_bolt");
-                            local javSkill = ::new("scripts/skills/actives/throw_javelin");
-                            killer.getSkills().add(boltSkill);
-                            killer.getSkills().add(javSkill);
-                            units.push({ Actor = killer, Tag = "corpse_killer" });
+                            // Spawn dedicated armed killers with real crossbow & javelin items so MV skill hooks have valid getItem().
+                            local killerBolt = T.spawnUnit("scripts/entity/tactical/player", playerSide, x0 - 1, y0 + 2, false);
+                            killerBolt.getItems().equip(::new("scripts/items/weapons/crossbow"));
+                            local boltSkill = killerBolt.getSkills().getSkillByID("actives.shoot_bolt");
+                            local killerJav = T.spawnUnit("scripts/entity/tactical/player", playerSide, x0 - 1, y0 + 3, false);
+                            killerJav.getItems().equip(::new("scripts/items/weapons/javelin"));
+                            local javSkill = killerJav.getSkills().getSkillByID("actives.throw_javelin");
+                            c.ok(boltSkill != null && javSkill != null, "corpse killers armed with crossbow & javelin skills");
+                            units.push({ Actor = killerBolt, Tag = "corpse_killer_bolt" });
+                            units.push({ Actor = killerJav, Tag = "corpse_killer_jav" });
 
                             local victimSpecs = [
-                                { Tag = "corpse_snatcher_plain", Script = "orc_scar_snatcher", Fatality = ::Const.FatalityType.None, Skill = null },
-                                { Tag = "corpse_ravager_decap", Script = "orc_ironscar_ravager", Fatality = ::Const.FatalityType.Decapitated, Skill = null },
-                                { Tag = "corpse_bloodfang_bolt", Script = "orc_bloodfang_boss", Fatality = ::Const.FatalityType.None, Skill = boltSkill },
-                                { Tag = "corpse_skald_jav", Script = "wildman_skald", Fatality = ::Const.FatalityType.None, Skill = javSkill },
-                                { Tag = "corpse_firstborn_guts", Script = "barbarian_firstborn", Fatality = ::Const.FatalityType.Disemboweled, Skill = null },
-                                { Tag = "corpse_khan_plain", Script = "barbarian_khan_boss", Fatality = ::Const.FatalityType.None, Skill = null },
-                                { Tag = "corpse_conqueror_plain", Script = "skeleton_boss", Ascended = true, Phase = 2, Fatality = ::Const.FatalityType.None, Skill = null },
-                                { Tag = "corpse_mammoth_decap", Script = "wild_tundra_mammoth", Fatality = ::Const.FatalityType.Decapitated, Skill = null },
-                                { Tag = "corpse_rock_unhold", Script = "orc_rock_unhold", Fatality = ::Const.FatalityType.None, Skill = null },
-                                { Tag = "corpse_bog_unhold", Script = "orc_bog_unhold", Fatality = ::Const.FatalityType.Disemboweled, Skill = null },
-                                { Tag = "corpse_risen_flayer", Folder = "bgp_undead", Script = "bgp_undead_orc_bone_flayer", Fatality = ::Const.FatalityType.Decapitated, Skill = null },
-                                { Tag = "corpse_risen_mammoth", Folder = "bgp_undead", Script = "bgp_undead_wild_tundra_mammoth", Fatality = ::Const.FatalityType.None, Skill = null }
+                                { Tag = "corpse_snatcher_plain", Script = "orc_scar_snatcher", Fatality = ::Const.FatalityType.None, Killer = killerBolt, Skill = null },
+                                { Tag = "corpse_ravager_decap", Script = "orc_ironscar_ravager", Fatality = ::Const.FatalityType.Decapitated, Killer = killerBolt, Skill = null },
+                                { Tag = "corpse_bloodfang_bolt", Script = "orc_bloodfang_boss", Fatality = ::Const.FatalityType.None, Killer = killerBolt, Skill = boltSkill },
+                                { Tag = "corpse_skald_jav", Script = "wildman_skald", Fatality = ::Const.FatalityType.None, Killer = killerJav, Skill = javSkill },
+                                { Tag = "corpse_firstborn_guts", Script = "barbarian_firstborn", Fatality = ::Const.FatalityType.Disemboweled, Killer = killerBolt, Skill = null },
+                                { Tag = "corpse_khan_plain", Script = "barbarian_khan_boss", Fatality = ::Const.FatalityType.None, Killer = killerBolt, Skill = null },
+                                { Tag = "corpse_conqueror_plain", Script = "skeleton_boss", Ascended = true, Phase = 2, Fatality = ::Const.FatalityType.None, Killer = killerBolt, Skill = null },
+                                { Tag = "corpse_mammoth_decap", Script = "wild_tundra_mammoth", Fatality = ::Const.FatalityType.Decapitated, Killer = killerBolt, Skill = null },
+                                { Tag = "corpse_rock_unhold", Script = "orc_rock_unhold", Fatality = ::Const.FatalityType.None, Killer = killerBolt, Skill = null },
+                                { Tag = "corpse_bog_unhold", Script = "orc_bog_unhold", Fatality = ::Const.FatalityType.Disemboweled, Killer = killerBolt, Skill = null },
+                                { Tag = "corpse_risen_flayer", Folder = "bgp_undead", Script = "bgp_undead_orc_bone_flayer", Fatality = ::Const.FatalityType.Decapitated, Killer = killerBolt, Skill = null },
+                                { Tag = "corpse_risen_mammoth", Folder = "bgp_undead", Script = "bgp_undead_wild_tundra_mammoth", Fatality = ::Const.FatalityType.None, Killer = killerBolt, Skill = null }
                             ];
                             foreach (i, vs in victimSpecs)
                             {
                                 local v = spawnActor(vs, i, 4, enemy);
                                 local vTile = v.getTile();
-                                v.kill(killer, vs.Skill, vs.Fatality, true);
+                                v.kill(vs.Killer, vs.Skill, vs.Fatality, true);
                                 local hasCorpse = vTile != null && vTile.Properties.has("Corpse") && vTile.Properties.Corpse != null;
                                 c.ok(hasCorpse, "corpse spawned " + vs.Tag);
                                 T.logPair("v46_corpse", {
@@ -550,7 +553,8 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                                     corpse = hasCorpse ? vTile.Properties.Corpse.CorpseName : "none"
                                 });
                             }
-                            T.despawnUnit(killer);
+                            T.despawnUnit(killerBolt);
+                            T.despawnUnit(killerJav);
                             units.clear();
                         }
 

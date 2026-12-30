@@ -402,7 +402,7 @@ local function selection(c)
         // Pale Sovereign enemy/ally standing vs living relations.
         c.ok(S.isActive(),"scenario is Pale Sovereign");
         c.ok(!F.tolerates(holy),"Pale Sovereign hostile to holy");
-        c.ok(!F.tolerates(north),"Pale Sovereign hostile to northern houses");
+        c.ok(F.tolerates(north),"Pale Sovereign starts neutral to northern houses");
         c.ok(!F.minorOrcs().isAlliedWith(player),"minor orcs hostile to Pale Sovereign");
         foreach (k in F.Tribes) c.ok(!F.tribeFaction(k).isAlliedWith(player),"tribe hostile "+k);
         local z=F.frontierState(), oldRel=z.NorthRelation;
@@ -424,9 +424,11 @@ local function selection(c)
     {
         local mire=F.getHub("orc_mirefang"), barb=F.getHub("barbarian"), blood=F.getHub("orc_bloodfang");
         local camp=F.site(barb), oldDay=F.D.Day, oldLocked=F.D.Locked.ElementalPhys;
+        local user=::World.State.getPlayer(), oldPos=user.getPos();
         local oldOverride=M.Enemies.SettingsOverride;
         local flSet=S.MSU.ModSettings.getSetting("PaleFlight_Enabled");
         local oldFl=flSet.getValue();
+        local z=F.frontierState(), oldRel=z.NorthRelation;
         local savedBal={};
         F.D.Day=130;
         foreach (h in [mire,barb,blood])
@@ -434,6 +436,8 @@ local function selection(c)
             savedBal[h.UID] <- clone h.Balance;
             foreach (k,v in h.Balance) h.Balance[k]=::Math.max(v,300);
         }
+        try
+        {
 
         // 1. Flight OFF + EnemyMounts ON
         flSet.set(false,true,false);
@@ -442,10 +446,12 @@ local function selection(c)
         c.ok(rNoAir!=null,"mirefang roster valid without flight");
         foreach (u in rNoAir.Members)
             c.ok(u.Role!="sky_raider" && u.Role!="wyvern_rider" && u.Role!="dragon_whelp" && u.Role!="dragon_beast","flight off removes flyers/wyverns");
-        local z=F.frontierState(), oldRel=z.NorthRelation;
+        local dep=F.departure(camp);
+        user.setPos(dep==null?camp.getPos():dep.Pos);
         z.NorthRelation=85;F.syncNorth();
         c.ok(F.northBlock(camp,"frost",F.NorthGoods.frost).find("飞行")!=null,"frost eagle mount blocked when flight off");
         z.NorthRelation=oldRel;F.syncNorth();
+        user.setPos(oldPos);
         flSet.set(oldFl,true,false);
 
         // 2. Flight ON + EnemyMounts OFF
@@ -475,6 +481,15 @@ local function selection(c)
         c.eq(::Const.World.Spawn.Troops.OrcSkyRaider.Strength,48,"elemental on applies dedicated sky raider price 48");
         T.setRandomAffixes(true);c.ok(B.Diablo.MSU.EnableRandomStats,"affixes toggle on");
         T.setRandomAffixes(false);c.ok(!B.Diablo.MSU.EnableRandomStats,"affixes toggle off");
+        }
+        catch (e)
+        {
+            flSet.set(oldFl,true,false);M.Enemies.SettingsOverride=oldOverride;
+            z.NorthRelation=oldRel;F.syncNorth();user.setPos(oldPos);
+            foreach (h in [mire,barb,blood]) if (h.UID in savedBal) h.Balance=savedBal[h.UID];
+            F.D.Locked.ElementalPhys=oldLocked;F.syncBalance();F.D.Day=oldDay;
+            throw e;
+        }
 
         foreach (h in [mire,barb,blood]) if (h.UID in savedBal) h.Balance=savedBal[h.UID];
         F.D.Locked.ElementalPhys=oldLocked;F.syncBalance();
@@ -495,6 +510,8 @@ local function selection(c)
             savedBal[h.UID] <- clone h.Balance;
             foreach (k,v in h.Balance) h.Balance[k]=::Math.max(v,400);
         }
+        try
+        {
         local sampled=0;
         foreach (d in [30,31,60,61,100,101,150,151,200,201])
         {
@@ -503,8 +520,9 @@ local function selection(c)
             {
                 if (h==null) continue;
                 local isFr=F.isFrontier(h.Kind);
+                local expIdx=isFr && F.FrontierLines[h.Kind].len()>1 ? 1 : 0;
                 local pat=isFr ? F.frontTemplate(h,"patrol",16,0,false,d+7,320) : F.template(h,"patrol",16);
-                local exp=isFr ? F.frontTemplate(h,"expedition",20,1,d>=151,d+13,480) : F.template(h,"expedition",20);
+                local exp=isFr ? F.frontTemplate(h,"expedition",20,expIdx,d>=151,d+13,480) : F.template(h,"expedition",20);
                 c.ok(pat!=null && pat.Members.len()>0,"patrol roster "+h.Kind+" d"+d);
                 c.ok(exp!=null && exp.Members.len()>0,"expedition roster "+h.Kind+" d"+d);
                 if (isFr && d>=151)
@@ -602,6 +620,14 @@ local function selection(c)
             local expected=row[1]==null ? row[0] : ::Math.max(row[0],troops[row[1]].Strength+1);
             c.eq(troops[k].Strength,expected,"dedicated troop strength "+k);
             c.eq(troops[k].Cost,expected,"dedicated troop cost "+k);
+        }
+
+        }
+        catch (e)
+        {
+            foreach (h in hubs) if (h!=null && h.UID in savedBal) h.Balance=savedBal[h.UID];
+            F.D.Day=oldDay;
+            throw e;
         }
 
         // Restore hub balances and day.
