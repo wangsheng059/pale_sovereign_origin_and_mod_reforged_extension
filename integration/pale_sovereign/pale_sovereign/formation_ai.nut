@@ -215,108 +215,103 @@ S.formationLead <- function(tile, threats)
     return lead;
 };
 
-S.isChampionWeaponAI <- function( _actor )
+// The companion class is more reliable than its weapon at spawn: equipment is
+// restored later, and a disarmed fighter can draw another weapon mid-turn.
+S.isChampionWeaponAI <- function(actor)
 {
-    if (_actor == null || ::MSU.isNull(_actor) || _actor.isPlayerControlled()
-        || _actor.getFaction() != ::Const.Faction.PlayerAnimals)
-        return false;
-    if (this.isChampionAI(_actor))
-        return true;
-    local cName = "";
-    try { cName = _actor.ClassName; } catch (e) { cName = ""; }
-    return typeof cName == "string" && (cName == "bgp_pet_skeleton_light"
-        || cName == "bgp_pet_skeleton_medium"
-        || cName == "bgp_pet_skeleton_heavy"
-        || cName == "bgp_pet_skeleton_heavy_polearm"
-        || cName == "bgp_pet_skeleton_medium_polearm"
-        || cName.find("bgp_pet_rf_skeleton_") == 0
-        || cName.find("bgp_pet_rr_skeleton_") == 0);
+    if (actor==null || ::MSU.isNull(actor) || actor.getFaction()!=::Const.Faction.PlayerAnimals
+        || actor.isPlayerControlled()) return false;
+    local name=actor.ClassName;
+    if (name.find("bgp_pet_")!=0) return false;
+    local np=::BGP.NecroPet;
+    local path=::BGP.Necro.WrapperDir+"bgp_undead_"+name.slice("bgp_pet_".len());
+    if (!(path in np.Types)) return false;
+    local kind=np.Types[path];
+    if (!(kind in np.TypeDefs)) return false;
+    local def=np.TypeDefs[kind];
+    // Hollenhunde are registered as undead for binding but fight as hounds.
+    return def.Category!="beast" && def.Short!="rf_hollenhund";
 };
 
-// Complete melee weapon skill behaviors missing from vanilla skeleton_melee_agent (which only ships 12 behaviors).
-// Attached strictly to player-side Barrow Guard / Lich King / skeleton coffin pets so enemy skeletons remain untouched.
-S.ChampionExtraWeaponBehaviors <- [
-    { Class = "ai_attack_thresh",      Script = "scripts/ai/tactical/behaviors/ai_attack_thresh" },
-    { Class = "ai_attack_splitshield", Script = "scripts/ai/tactical/behaviors/ai_attack_splitshield" },
-    { Class = "ai_attack_crush_armor", Script = "scripts/ai/tactical/behaviors/ai_attack_crush_armor" },
-    { Class = "ai_attack_knock_out",   Script = "scripts/ai/tactical/behaviors/ai_attack_knock_out" },
-    { Class = "ai_attack_lash",        Script = "scripts/ai/tactical/behaviors/ai_attack_lash" },
-    { Class = "ai_attack_gash",        Script = "scripts/ai/tactical/behaviors/ai_attack_gash" },
-    { Class = "ai_attack_puncture",    Script = "scripts/ai/tactical/behaviors/ai_attack_puncture" },
-    { Class = "ai_attack_deathblow",   Script = "scripts/ai/tactical/behaviors/ai_attack_deathblow" },
-    { Class = "ai_drag",               Script = "scripts/ai/tactical/behaviors/ai_drag" },
-    { Class = "ai_line_breaker",       Script = "scripts/ai/tactical/behaviors/ai_line_breaker" },
-    { Class = "ai_distract",           Script = "scripts/ai/tactical/behaviors/ai_distract" },
-    { Class = "ai_defend_spearwall",   Script = "scripts/ai/tactical/behaviors/ai_defend_spearwall" },
-    { Class = "ai_defend_riposte",     Script = "scripts/ai/tactical/behaviors/ai_defend_riposte" },
-    { Class = "ai_rf_attack_lunge",    Script = "scripts/ai/tactical/behaviors/ai_rf_attack_lunge" }
-];
+::MSU.AI.addBehavior("PalePetWeapon", "Pale.PetWeapon", ::Const.AI.Behavior.Order.AttackDefault+1, ::Const.AI.Behavior.Score.Attack);
 
-S.ensureChampionWeaponBehaviors <- function( _agent, _actor )
+// Reforged excludes four weapon decisions by agent ancestry (zombies and
+// orcs). Give just those decisions pet-local IDs. Never edit the exclusion
+// table or the behavior arrays of an enemy sharing the same agent class.
+S.PetWeaponAliases <- {};
+foreach (id in ["Puncture","Riposte","Gash","Decapitate"])
 {
-    if (_agent == null || !this.isChampionWeaponAI(_actor))
-        return false;
-
-    local hasClass = {};
-    foreach (b in _agent.m.Behaviors)
-        if (b != null) hasClass[b.ClassName] <- b;
-
-    local added = false;
-    foreach (entry in this.ChampionExtraWeaponBehaviors)
+    local key="PalePet"+id;
+    ::MSU.AI.addBehavior(key,"Pale.Pet"+id,::Const.AI.Behavior.Order.AttackDefault,::Const.AI.Behavior.Score.Attack);
+    S.PetWeaponAliases[::Const.AI.Behavior.ID[id]] <- ::Const.AI.Behavior.ID[key];
+}
+S.petWeaponID <- function(agent,id)
+{
+    if (!(id in this.PetWeaponAliases) || !("Reforged" in ::getroottable())) return id;
+    local rules=::Reforged.AI.ExcludedBehaviors, obj=agent;
+    while ("SuperName" in obj)
     {
-        if (entry.Class in hasClass)
-            continue;
-        if (entry.Class == "ai_rf_attack_lunge" && (!::Hooks.hasMod("mod_reforged") || !("RF_AttackLunge" in ::Const.AI.Behavior.ID)))
-            continue;
-        try
+        if (obj.ClassName in rules && rules[obj.ClassName].find(id)!=null)
+            return this.PetWeaponAliases[id];
+        obj=obj[obj.SuperName];
+    }
+    return id;
+};
+
+// 0 = reference hit, 1 = situational alternate, 2 = weapon-specific attack
+// with no compatible native evaluator. Never write into global PossibleSkills.
+S.PetWeaponIDs <- {};
+foreach(i,names in [
+    "stab slash slash_lightning cleave chop assault whip thrust impale strike hammer overhead_strike bash prong flail pound cascade batter crumble smite cudgel execute split_man poleaxe_attack estoc_stab rf_flail_pole rf_great_cleave rf_heavy_cleave rf_voulge_cleave rf_sword_thrust",
+    "gash rf_gouge lash hail rf_lash_pole decapitate exesword_decapitate crush_armor demolish_armor knock_out strike_down disarm rf_deep_impact puncture deathblow",
+    "knock_over ph_scalpel_stab ph_vivisect pale_lance_thrust pale_lance_poke ph_whack ph_magic_bonk ph_spin_to_win pale_dark_swarm drums_of_war nem_barbarian_drum"])
+    foreach (id in ::split(names," ")) S.PetWeaponIDs["actives."+id] <- i;
+
+// Keep the unit's racial/casting agent. Add missing decisions, never the skills
+// themselves. A kit change does not require replacing or reinitializing the agent.
+S.ChampionExtraWeaponBehaviors <- [];
+foreach (name in ::split("ai_attack_default ai_attack_special ai_attack_split ai_attack_swing ai_attack_reap ai_attack_thresh "
+    +"ai_attack_decapitate ai_attack_splitshield ai_attack_crush_armor ai_attack_knock_out ai_attack_lash "
+    +"ai_attack_gash ai_attack_puncture ai_attack_deathblow ai_defend_knock_back ai_line_breaker ai_distract "
+    +"ai_defend_shieldwall ai_defend_spearwall ai_defend_riposte ai_attack_bow ai_attack_handgonne "
+    +"ai_attack_throw_net ai_throw_bomb ai_reload ai_switchto_melee ai_switchto_ranged ai_engage_melee ai_engage_ranged "
+    +"ai_rf_attack_lunge ai_rf_attack_perforate ai_rf_follow_up ai_attack_heavy_sling ai_catch_enemy ai_rattle_enemy"," "))
+    S.ChampionExtraWeaponBehaviors.push({Class=name, Script="scripts/ai/tactical/behaviors/"+name});
+S.ChampionExtraWeaponBehaviors.push({Class="pale_pet_weapon",Script="scripts/ai/pale_pet_weapon"});
+
+S.ensureChampionWeaponBehaviors <- function(agent,actor)
+{
+    if (agent==null || !this.isChampionWeaponAI(actor)) return false;
+    local ids=::Const.AI.Behavior.ID, seen={}, slots={}, changed=false;
+    foreach (b in agent.m.Behaviors)
+        if (b!=null) { seen[b.ClassName] <- b; slots[b.getID()] <- b; }
+    local optional={ai_rf_attack_lunge="RF_AttackLunge",ai_rf_attack_perforate="RF_AttackPerforate",
+        ai_rf_follow_up="RF_FollowUp",ai_attack_heavy_sling="ModDavkulHeavySling",
+        ai_catch_enemy="ModDavkulMancatcherCatch",ai_rattle_enemy="ModDavkulMancatcherRattle"};
+    local bm=agent.m.Properties.BehaviorMult;
+    foreach (row in this.ChampionExtraWeaponBehaviors)
+    {
+        local cls=row.Class;
+        if (cls in optional && !(optional[cls] in ids)) continue;
+        local b=cls in seen?seen[cls]:null;
+        if (b==null)
         {
-            local beh = ::new(entry.Script);
-            if (beh != null && _agent.getBehavior(beh.getID()) == null)
+            b=::new(row.Script);
+            local bid=this.petWeaponID(agent,b.getID());
+            b.m.ID=bid;
+            // Some agents replace Reload with ai_rr_reload under the same ID.
+            if (bid in slots) b=slots[bid];
+            else
             {
-                _agent.addBehavior(beh);
-                hasClass[entry.Class] <- beh;
-                added = true;
+                agent.addBehavior(b);
+                slots[bid] <- b;
+                changed=true;
             }
         }
-        catch (e) {}
+        local id=b.getID();
+        if (id>=0 && id<bm.len() && bm[id]<=0.0) bm[id]=1.0;
     }
-
-    // Ensure none of the weapon behaviors are muted (BehaviorMult == 0.0) and guard against
-    // ai_rf_attack_lunge's per-evaluation BehaviorMult[EngageMelee] *= 0.1 decay on skeleton_melee_agent.
-    try
-    {
-        local bm = _agent.m.Properties.BehaviorMult;
-        if (bm != null)
-        {
-            foreach (cls, beh in hasClass)
-            {
-                if (cls == "ai_attack_split" || cls == "ai_attack_swing" || cls == "ai_attack_reap" || cls == "ai_attack_decapitate"
-                    || cls == "ai_attack_thresh" || cls == "ai_attack_splitshield" || cls == "ai_attack_crush_armor"
-                    || cls == "ai_attack_knock_out" || cls == "ai_attack_lash" || cls == "ai_attack_gash"
-                    || cls == "ai_attack_puncture" || cls == "ai_attack_deathblow" || cls == "ai_drag"
-                    || cls == "ai_line_breaker" || cls == "ai_distract" || cls == "ai_defend_spearwall"
-                    || cls == "ai_defend_riposte" || cls == "ai_rf_attack_lunge")
-                {
-                    local bid = beh.getID();
-                    if (bid >= 0 && bid < bm.len() && bm[bid] <= 0.0)
-                        bm[bid] = 1.0;
-                }
-            }
-            if ("RF_AttackLunge" in ::Const.AI.Behavior.ID)
-            {
-                local lid = ::Const.AI.Behavior.ID.RF_AttackLunge;
-                local eid = ::Const.AI.Behavior.ID.EngageMelee;
-                if (lid < bm.len() && eid < bm.len() && bm[lid] > 1.5 && bm[eid] < 0.5)
-                {
-                    bm[lid] = 1.0;
-                    bm[eid] = 1.0;
-                }
-            }
-        }
-    }
-    catch (eBM) {}
-
-    return added;
+    return changed;
 };
 
 S.Mod.hook("scripts/ai/tactical/agents/zombie_agent", function(q) {
@@ -448,7 +443,7 @@ S.Mod.hook("scripts/ai/tactical/agent", function(q) {
                         case "pale_formation_move": case "pale_undead_wait": case "pale_champion_rotation": case "ai_idle": case "ai_break_free": case "ai_recover":
                         case "ai_defend_shieldwall": case "ai_defend_spearwall": case "ai_defend_riposte":
                         case "ai_attack_bow": case "ai_attack_crossbow": case "ai_attack_handgonne": continue;
-                        case "ai_attack_default":
+                        case "ai_attack_default": case "pale_pet_weapon":
                             local bSk = null;
                             try { bSk = b.m.Skill; } catch (eBSk) { bSk = null; }
                             if (bSk != null && b.m.TargetTile != null && (bSk.isRanged()
@@ -458,7 +453,8 @@ S.Mod.hook("scripts/ai/tactical/agent", function(q) {
                         case "ai_attack_reap": case "ai_attack_decapitate": case "ai_attack_splitshield":
                         case "ai_attack_crush_armor": case "ai_attack_knock_out": case "ai_attack_lash":
                         case "ai_attack_gash": case "ai_attack_puncture": case "ai_attack_deathblow":
-                        case "ai_drag": case "ai_distract":
+                        case "ai_drag": case "ai_distract": case "ai_attack_special":
+                        case "ai_rf_attack_perforate": case "ai_rf_attack_lunge":
                             if (hasAdjFoe) continue;
                             break;
                     }
@@ -467,7 +463,7 @@ S.Mod.hook("scripts/ai/tactical/agent", function(q) {
             }
         }
         // Calibrate evaluated melee AoE / shield-shatter scores against championAttackScore-inflated ai_attack_default
-        // for Barrow Guard / Lich King / skeleton coffin pets, without ever overriding higher-priority rescue/defense behaviors.
+        // for weapon users without overriding rescue or defensive behaviors.
         if (::Autopilot.conf("bgpSmartFrontline") && S.isChampionWeaponAI(actor)) {
             local atkDef = this.getBehavior(::Const.AI.Behavior.ID.AttackDefault);
             local atkDefScore = atkDef != null ? atkDef.getScore() : 0.0;
@@ -496,6 +492,10 @@ S.Mod.hook("scripts/ai/tactical/agent", function(q) {
                         case "ai_attack_reap":
                             if (b.m.Score <= atkDefScore)
                                 targetSc = atkDefScore * 1.04 + ::Math.maxf(0.0, b.m.Score - 400.0) * 0.08;
+                            break;
+                        case "pale_pet_weapon":
+                            if (b.m.Edge>1.08 && b.m.Score<=atkDefScore)
+                                targetSc=atkDefScore*::Math.minf(1.25,1.01+0.09*(b.m.Edge-1.0));
                             break;
                         case "ai_attack_splitshield":
                             if (b.m.Score >= 1180.0 && b.m.Score <= atkDefScore)

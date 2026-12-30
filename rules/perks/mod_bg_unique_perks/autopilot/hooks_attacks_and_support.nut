@@ -753,7 +753,10 @@ F.chooseBowShot <- function(actor,selected,tile)
                 }
             } catch (e) {}
         }
-        if (done && smart && this.m.Score>0 && w!=null && w.isWeaponType(::Const.Items.WeaponType.Bow))
+        local petArcher=_entity.getFaction()==::Const.Faction.PlayerAnimals && "PaleSovereign" in ::getroottable()
+            && "isChampionWeaponAI" in ::PaleSovereign && ::PaleSovereign.isChampionWeaponAI(_entity)
+            && ::Autopilot.conf("bgpSmartFrontline");
+        if (done && (smart || petArcher) && this.m.Score>0 && w!=null && w.isWeaponType(::Const.Items.WeaponType.Bow))
         {
             local selected=null, slot="Skill";
             try { selected=this.m.Skill; } catch (absent) {}
