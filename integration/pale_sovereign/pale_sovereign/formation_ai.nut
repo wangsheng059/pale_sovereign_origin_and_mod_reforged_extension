@@ -235,6 +235,24 @@ S.isChampionWeaponAI <- function(actor)
 
 ::MSU.AI.addBehavior("PalePetWeapon", "Pale.PetWeapon", ::Const.AI.Behavior.Order.AttackDefault+1, ::Const.AI.Behavior.Score.Attack);
 
+::MSU.AI.addBehavior("PalePetAssault", "Pale.PetAssault", ::Const.AI.Behavior.Order.AttackDefault+2, ::Const.AI.Behavior.Score.Attack);
+
+// Only replace Darkflight on a released companion that has its own planner.
+// Hostile vampires and player-controlled blood soulbound keep their own AI.
+S.Mod.hook("scripts/ai/tactical/behaviors/ai_darkflight", function(q)
+{
+    q.evaluate = @(__original) function(a)
+    {
+        if (a.getFaction()==::Const.Faction.PlayerAnimals && S.isChampionWeaponAI(a)
+            && this.getAgent().getBehavior(::Const.AI.Behavior.ID.PalePetAssault)!=null)
+        {
+            this.m.Score=0;
+            return true;
+        }
+        return __original(a);
+    };
+});
+
 // Reforged excludes four weapon decisions by agent ancestry (zombies and
 // orcs). Give just those decisions pet-local IDs. Never edit the exclusion
 // table or the behavior arrays of an enemy sharing the same agent class.
@@ -310,6 +328,11 @@ S.ensureChampionWeaponBehaviors <- function(agent,actor)
         }
         local id=b.getID();
         if (id>=0 && id<bm.len() && bm[id]<=0.0) bm[id]=1.0;
+    }
+    if (actor.getSkills().hasSkill("actives.darkflight") && !("pale_pet_assault" in seen))
+    {
+        agent.addBehavior(::new("scripts/ai/pale_pet_assault"));
+        changed=true;
     }
     return changed;
 };
@@ -511,7 +534,39 @@ S.Mod.hook("scripts/ai/tactical/agent", function(q) {
                 }
             }
         }
-        return __original();
+        // The landing secured a real hit. Prefer a safe cleave or a
+        // stronger weapon alternative, otherwise keep the reserved strike.
+        local ret=__original();
+        if (actor!=null && !::MSU.isNull(actor) && actor.getFaction()==::Const.Faction.PlayerAnimals)
+        {
+            local follow=this.getBehavior(::Const.AI.Behavior.ID.PalePetAssault);
+            if (follow!=null && follow.m.Plan!=null && follow.m.Score>0)
+            {
+                local chosen=follow, attack=0.0;
+                foreach (b in this.m.Behaviors)
+                {
+                    if (b==null || b.m.Score<=0 || b==follow) continue;
+                    if (b.ClassName=="ai_break_free" || b.ClassName=="ai_flee" || b.ClassName=="ai_retreat")
+                        return ret;
+                    if (!follow.m.Spent)
+                    {
+                        // A stronger immediate option can still win. The
+                        // weighted picker must not spend the reserved AP
+                        // on a second move or on a lower-scoring curse.
+                        if (b.m.Score>=follow.m.Score && b.ClassName!="ai_engage_melee"
+                            && b.ClassName!="ai_engage_ranged") return ret;
+                        continue;
+                    }
+                    if (b.ClassName!="pale_pet_weapon" && b.ClassName!="ai_attack_split"
+                        && b.ClassName!="ai_attack_swing" && b.ClassName!="ai_attack_reap") continue;
+                    if (b.m.Score>attack && b.m.Score>=300) { attack=b.m.Score;chosen=b; }
+                }
+                foreach (b in this.m.Behaviors)
+                    if (b!=null && b!=chosen && b.ClassName!="ai_idle" && b.m.Score>0) b.m.Score=0;
+                this.m.SortedBehaviors.sort(@(x,y) y.getScore()<=>x.getScore());
+            }
+        }
+        return ret;
     };
 });
 
