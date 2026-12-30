@@ -128,7 +128,7 @@ E.preview <- function(a,t,sk,hp,wear,armor,raw,head=false,prepared=null,secondar
         else out.Extra+=[0,0,4,3,3,4,6,3][col];
     }
     if (hp>0 && this.hasLinkCandidate(t)) {out.Extra+=hp*0.25;hp*=0.6;}
-    out.HP=hp; out.Wear=wear;
+    out.HP=hp>0 && hp<1 && this.minimumDamage()?1.0:hp; out.Wear=wear;
     return out;
 };
 E.scoreBlow <- function(a,t,sk,hp,wear)

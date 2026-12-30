@@ -1137,10 +1137,13 @@ mod.hook("scripts/entity/tactical/actor", function(q)
     q.MV_calcHitpointsDamageReceived = @(__original) function( _skill, _hitInfo )
     {
         local typed = "FHHit" in _hitInfo;
-        if (typed) _hitInfo.RawPostArmorHP <- ::Elemental.nativeRaw(_skill,_hitInfo);
+        local rawHP = typed || _hitInfo.DamageRegular > 0 ? ::Elemental.nativeRaw(_skill, _hitInfo) : 0.0;
+        if (typed) _hitInfo.RawPostArmorHP <- rawHP;
         __original(_skill, _hitInfo);
         if ("PaleMountFixed" in _hitInfo)
             M.restoreFraction(_hitInfo);
+        if (!typed && !("FHWard" in _hitInfo) && !("FHBone" in _hitInfo))
+            _hitInfo.DamageInflictedHitpoints = ::Elemental.keepPositive(rawHP, _hitInfo.DamageInflictedHitpoints);
         if (this.m.PaleMountState != null && (!typed || _hitInfo.FHHit.Physical && !_hitInfo.FHHit.Block))
             M.applySplit(this, _skill, _hitInfo);
         if (typed) ::Elemental.finishCalc(this,_skill,_hitInfo);

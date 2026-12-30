@@ -1,9 +1,14 @@
 // The engine still owns the single armor, hitpoint, injury, survival and death dispatch.
 local E=::Elemental;
 E.round <- @(v) ::Math.floor(v+0.5).tointeger();
+// Only round up a positive loss at its final destination. Never turn armor wear,
+// an immune packet or a rounded-off allocation into another damage source.
+E.minimumDamage <- @() this.Mod.ModSettings.getSetting("ElementalPhys_MinimumDamage").getValue();
+E.keepPositive <- @(raw,n) n==0 && raw>0 && this.minimumDamage() ? 1 : n;
+E.hpLoss <- @(raw) this.keepPositive(raw,this.round(raw));
 E.physical <- function(raw,resist,minimum=0)
 {
-    return ::Math.max(minimum,this.round(raw*(100-resist)*0.01));
+    return ::Math.max(minimum,this.hpLoss(raw*(100-resist)*0.01));
 };
 E.nativeRaw <- function(sk,h)
 {
@@ -157,6 +162,7 @@ E.mountChannel <- function(t,r,p,amount,vs,pct,sk=null)
     local hpF=out.HP*(tideCrossbow ? 1.15 : 1.0)*(soul33 ? 0.90 : 1.0);
     local wear=::Math.min(st.Record.ArmorVal,::Math.ceil(wearF).tointeger());
     local baseHP=this.round(hpF);
+    if (hpF>0 && baseHP==0) r.FractionalMountLoss <- true;
     if (M.Traits.hasTrait(st.Record,"serpent_old_scales"))
         wear=M.floor(wear*0.92).tointeger();
     local pierce=pct<100 ? baseHP : 0;
@@ -265,16 +271,27 @@ E.finishCalc <- function(t,sk,h)
         r.HP[col]+=out.HP; r.Wear[col]+=out.Wear;
         if (v.Stack && col>=2 && out.Wear+out.HP>0 && r.Mode=="direct" && r.Stacks.find(col)==null) r.Stacks.push(col);
     }
+    // Defer the mount minimum until all elemental components have been processed.
+    if ("FractionalMountLoss" in r && r.MountHP==0 && r.State!=null && r.State.Record.Dur>0
+        && !r.Block && (!("PaleMount" in h) || h.PaleMount.DurabilityLoss==0) && this.minimumDamage())
+    {
+        --r.State.Record.Dur;
+        ++r.MountHP;
+        if (r.State.Record.Dur<=0) { r.State.Destroyed=true; r.State.PendingDismount="destroyed"; }
+        else if (::PaleSovereign.Flight.getState(t)!=null) ::PaleSovereign.Flight.refreshWingInjury(t);
+    }
+    if (r.Block) hp=0.0;
     if (r.Nonlethal) hp=::Math.minf(hp,::Math.max(0,r.OldHP-1));
     if (hp>0 && r.Link!=null)
     {
-        r.Transfer=this.round(hp)-this.round(hp*0.6);
+        // The linked pair shares one rounded total, even when that total is one.
+        r.Transfer=this.hpLoss(hp)-this.hpLoss(hp*0.6);
         hp*=0.6;
     }
     if (wear>0 && h.DamageDirect>=1.0) h.DamageDirect=0.0;
     h.MV_ArmorRemaining=::Math.maxf(0.0,r.OldArmor-wear);
     r.Absorbed=r.Block || r.BlockedPhysical;
-    h.DamageInflictedHitpoints=this.round(hp);
+    h.DamageInflictedHitpoints=this.hpLoss(hp);
     h.DamageInflictedArmor=wear;
     h.DamageArmor=wear;
     r.Overkill=::Math.max(0,h.DamageInflictedHitpoints-r.OldHP);
@@ -289,7 +306,7 @@ E.after <- function(t,a,sk,h,r)
     {
         local ledger=this.forTarget(r.Action,t);
         ledger.Applied <- r.Applied;
-        ledger.PhysicalApplied <- ::Math.min(this.round(r.PhysicalHP),r.Applied);
+        ledger.PhysicalApplied <- ::Math.min(this.hpLoss(r.PhysicalHP),r.Applied);
     }
     r.ArmorApplied=alive ? ::Math.maxf(0.0,r.OldArmor-t.getArmor(r.Body)) : h.DamageInflictedArmor;
     if (r.Mode=="transfer") return;
@@ -302,11 +319,14 @@ E.after <- function(t,a,sk,h,r)
     if (!alive) return;
     if (r.Parts.len() && !t.isHiddenToPlayer() && (r.Applied || h.DamageInflictedArmor>0))
     {
-        local text="";
+        local text="", accumulated=0.0, shown=0;
         foreach (i,n in r.HP)
         {
             if (n+r.Wear[i]<=0) continue;
-            text+=" "+this.Names[i]+" "+this.round(r.Wear[i])+"甲/"+this.round(n)+"血";
+            accumulated+=n;
+            local subtotal=::Math.min(h.DamageInflictedHitpoints,this.hpLoss(accumulated));
+            text+=" "+this.Names[i]+" "+this.round(r.Wear[i])+"甲/"+(subtotal-shown)+"血";
+            shown=subtotal;
         }
         if (text!="") ::Tactical.EventLog.log(::Const.UI.getColorizedEntityName(t)+"【"+(this.valid(sk)?sk.getName():r.Parts[0].Source)+"】"+text);
     }

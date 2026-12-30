@@ -27,6 +27,12 @@ A Battle Brothers GOG 1.5.2.3 mod collection built around the Pale Sovereign ori
 - **Northern and orc factions.** Track the Frostmane camp, three rival orc strongholds and the Black Monolith from the campaign intelligence panel. Northern services depend on relations. Each orc tribe tracks intimidation separately. With orc strongholds enabled, the three major tribes start with 20–25 ordinary camps in total. Eight additional camps belong to smaller clans that share the original orc faction, its garrisons and roaming bands. The three strongholds and their outbuildings are counted separately. A barbarian invasion joins the crisis rotation.
 - **Resistances.** Hover over a unit for physical, magic, fire, ice, lightning, acid, holy and necrotic resistance. The last six values include magic resistance. Choose the combat rules before creating the campaign. You can toggle the source breakdown during play.
 
+### Damage and necromancy
+
+In MSU, **Elemental and Physical Resistance → Minimum 1 damage** (最低 1 点伤害) is on by default. If positive health damage would round to zero after armor and resistance, the target loses one hit point. Mixed damage shares one minimum, and linked health loss is conserved. Misses, immunity, full absorption and nonlethal limits still apply. Turn the option off to restore the previous rounding.
+
+Necromancers and the Mentor spend 2 more fatigue on each of the eleven necromancy spells after reductions. Fully waived costs stay free. The Blood Steward, Wight Captain and Banshee each grant 5% damage under their existing conditions.
+
 ## Local tactical automation
 
 Start `bb-launcher-gog.exe` from the game root and select the automatic combat control in battle. All decisions run locally and work offline. `client_release.json` lists the files intended for distribution.

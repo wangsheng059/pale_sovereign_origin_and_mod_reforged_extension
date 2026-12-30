@@ -371,7 +371,7 @@ M.split <- function( _in )
     out.Share = ::Math.min(_in.Durability, this.floor(_in.HP * _in.Share * 0.01));
     out.RiderHP = _in.HP - out.Share;
     if (_in.Kind == "slay")
-        out.RiderHP = this.floor(out.RiderHP * 0.5);
+        out.RiderHP = ::Elemental.keepPositive(out.RiderHP, this.floor(out.RiderHP * 0.5));
 
     if (_in.Saddle > 0 && rawWear > 0)
     {
@@ -393,7 +393,8 @@ M.split <- function( _in )
         : ::Math.max(this.floor(rawHP * _in.Share * 0.01 * 1.25), this.floor(projectile * _in.Share * 0.01 * 0.75));
     // Apply damage multipliers before capping final DurabilityLoss at remaining Durability,
     // so mounts with lossMult < 1.0 (e.g. skeletal piercing resist or tough traits) cannot stall immortal at low HP.
-    out.MountDamage = this.floor(pool * mult * lossMult);
+    local damage = pool * mult * lossMult;
+    out.MountDamage = ::Elemental.keepPositive(damage, this.floor(damage));
 
     local direct = ::Math.minf(1.0, ::Math.maxf(0.0, _in.Direct));
     if (_in.Kind == "slay")

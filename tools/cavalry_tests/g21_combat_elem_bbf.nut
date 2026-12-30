@@ -188,6 +188,7 @@ mod.queue([">mod_msu",">mod_reforged",">mod_pale_sovereign",">mod_conquest",">mo
         local initial=u.getHitpoints();
         E.deal(u,attacker,null,4,9999,"direct",0,false,null,false,true);
         c.ok(initial>1 && u.getHitpoints()==1 && u.isAlive(),"nonlethal cap");
+        c.eq(E.deal(u,attacker,null,4,0.25,"dot",0,false,null,false,true),0,"minimum cannot defeat nonlethal floor");
     }
     local function mounts(c)
     {
@@ -549,6 +550,29 @@ local function frontier(c)
         t.getSkills().update();
         c.eq(E.sheet(t).Values[3],60,"+45 + +30 clamped to +60");
         c.eq(E.deal(t,a,null,3,100,"direct",0,false),40,"clamped +60 deals 40 from 100");
+        local originalMinimum=E.minimumDamage;
+        E.minimumDamage=@() true;
+        c.eq(E.deal(t,a,null,3,1,"direct",0,false),1,"0.4 positive HP rounds to one");
+        c.eq(E.deal(t,a,null,3,1,"dot",0,false),1,"periodic minimum");
+        c.eq(E.deal(t,a,null,3,1,"direct",100,false),0,"pure armor has no HP minimum");
+        c.eq(E.physical(0.3,50),1,"post-armor positive physical");
+        c.eq(E.physical(0.0,50),0,"fully absorbed physical");
+        local h=clone ::Const.Tactical.HitInfo;
+        h.DamageRegular=0.25; h.DamageArmor=0; h.DamageDirect=1.0;
+        h.BodyPart=::Const.BodyPart.Body; h.BodyDamageMult=1.0;
+        h.FHElem <- E.part("Ice",0.25,0.25,"test",0,false,0);
+        h.FHMode <- "direct"; h.FHSplit <- false; h.FHAction <- E.getAction(null);
+        local packet=E.record(t,a,null,h);
+        packet.Parts.push(E.part("Thunder",0.1,0.1,"test",0,false,0));
+        h.MV_PropertiesForBeingHit <- t.getCurrentProperties();
+        E.finishCalc(t,null,h);
+        c.eq(h.DamageInflictedHitpoints,1,"one combined minimum for two channels");
+        local split=M.split({HP=4,Wear=0,Share=35,Durability=20,Saddle=0,Direct=1.0,Kind="normal",LossMult=0.33});
+        c.eq(split.DurabilityLoss,1,"positive skeletal mount chip");
+        c.eq(split.RiderHP,3,"one point was already allocated to the mount");
+        E.minimumDamage=@() false;
+        c.eq(E.deal(t,a,null,3,1,"direct",0,false),0,"disabled restores rounding");
+        E.minimumDamage=originalMinimum;
         t.getItems().unequip(bodyArmor);t.getFlags().remove("FH_Species");
 
         // Dynamic E.keyOf across 37+3 backgrounds, Ifrit sizes, Revenant forms, Hollenhund, Lindwurm tail, Conqueror, charred vs archer, sacrifice.
