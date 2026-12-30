@@ -25,6 +25,29 @@
 		}
 		catch (error)
 		{
+			// Some derived helmets and coats fail before Reforged reaches the item cache.
+			// Rebuild from the live equipment instance so durability, fatigue, upgrades and
+			// affixes follow repairs and damage even if a previous tooltip was cached.
+			if (!("__AC_BuildingArmorTooltip" in this) || !this.__AC_BuildingArmorTooltip)
+			{
+				local slot = this.getSlotType();
+				if (slot == ::Const.ItemSlot.Head || slot == ::Const.ItemSlot.Body)
+				{
+					this.__AC_BuildingArmorTooltip <- true;
+					local rows = null;
+					try
+					{
+						local parent = slot == ::Const.ItemSlot.Head ? this.helmet : this.armor;
+						rows = parent.getTooltip.call(this);
+					}
+					catch (nestedError) {}
+					this.__AC_BuildingArmorTooltip = false;
+					if (rows != null)
+						foreach (row in rows)
+							if ("type" in row && row.type == "progressbar") return rows;
+				}
+			}
+
 			if (!("_TooltipFallbackLogged" in ::AC) || !::AC._TooltipFallbackLogged)
 			{
 				::AC._TooltipFallbackLogged <- true;

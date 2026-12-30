@@ -836,6 +836,24 @@ local function frontier(c)
     {
         local tag=affixesOn?"affix_on":"affix_off", sl=::Const.ItemSlot;
         c.eq(B.Diablo.MSU.EnableRandomStats,affixesOn,"affix mode matches "+tag);
+        foreach (path in ["helmets/rf_greatsword_helm","helmets/nasal_helmet","armor/mail_shirt"])
+        {
+            local item=::new("scripts/items/"+path);
+            B.EnsureBakedOnce(item);
+            foreach (loss in [0,19,0])
+            {
+                item.setCondition(item.getConditionMax()-loss);
+                local bar=null, count=0;
+                foreach (r in item.getTooltip())
+                    if ("type" in r && r.type=="progressbar") {bar=r;++count;}
+                c.eq(count,1,path+" has one armor bar "+tag);
+                if (bar!=null)
+                {
+                    c.eq(bar.value,item.getCondition(),path+" current "+tag);
+                    c.eq(bar.valueMax,item.getConditionMax(),path+" maximum "+tag);
+                }
+            }
+        }
 
         foreach (role, tier in F.ScarTier)
         {

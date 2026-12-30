@@ -47,7 +47,8 @@ F.pickBuilding <- function(native, pos, radius)
     foreach (s in ::World.getAllEntitiesAtPos(pos,120.0*this.BuildingScale))
     {
         if (s==null || ::MSU.isNull(s) || !s.isAlive() || s.isParty() || !this.largeBuilding(s)) continue;
-        if (!s.isDiscovered() || s.isHiddenToPlayer()) continue;
+        // A discovered camp can remain drawn in fog even when its troops are hidden.
+        if (!s.isDiscovered() || s.isHiddenToPlayer() && !s.isVisibleInFogOfWar()) continue;
         local center=s.getPos(), x=pos.X-center.X, y=pos.Y-center.Y;
         local dist=x*x+4.0*y*y;
         if (best!=null && dist>=score) continue;
