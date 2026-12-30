@@ -274,7 +274,8 @@ F.updateMilitary <- function( h, g, p, dest, near )
     local user=::World.State.getPlayer(), distance=p.getTile().getDistanceTo(user.getTile());
     local groundWatch=h.Kind=="holy" && g.Kind=="patrol" && this.signed() && !this.D.Court.Exposed
         && (!S.Flight.isEnabled() || !S.Mounts.Enemies.isEnemyMountsEnabled());
-    if ((g.Kind=="scout" || groundWatch) && g.Intel==null && distance<=5 && user.getVisibilityMult()>0.0 && distance<=p.getVisionRadius()*user.getVisibilityMult())
+    local patrolWatch=g.Kind=="patrol" && this.isFrontier(h.Kind);
+    if ((g.Kind=="scout" || groundWatch || patrolWatch) && (!("Intel" in g) || g.Intel==null) && distance<=5 && user.getVisibilityMult()>0.0 && distance<=p.getVisionRadius()*user.getVisibilityMult())
     {
         if (h.Kind=="holy" && this.signed() && !this.D.Court.Exposed)
         {
@@ -289,8 +290,8 @@ F.updateMilitary <- function( h, g, p, dest, near )
         }
         if (!groundWatch)
         {
-            g.Intel=this.takeSample();
-            if (g.Intel!=null) { this.goHome(g,p); return; }
+            g.Intel <- this.takeSample();
+            if (!patrolWatch && g.Intel!=null) { this.goHome(g,p); return; }
         }
     }
     if (g.Kind=="scout" || g.Kind=="patrol" || g.Kind=="border")

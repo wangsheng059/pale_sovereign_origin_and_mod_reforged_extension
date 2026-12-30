@@ -108,6 +108,71 @@ mod.queue([">mod_msu",">mod_reforged",">mod_pale_sovereign",">mod_conquest",">mo
                 }
                 F.D.Day=dawn;
             });
+            T.caseRun(1292,"frontier_growth_and_delivered_intel",function(c)
+            {
+                local dawn=F.D.Day, serial=F.D.Serial, real=S.isActive;
+                foreach (home in ["barbarian","orc_bloodfang","orc_mirefang","orc_skullsplitter","undead"])
+                {
+                    local h=F.getHub(home), load=clone h.Balance, old=h.Profile;
+                    foreach (pool,value in load) h.Balance[pool]=h.Cap[pool];
+                    h.Profile=null;
+                    foreach (d in [35,120,220,350])
+                    {
+                        F.D.Day=d;
+                        local size=d==35?9:32, kind=d==35?"patrol":"expedition";
+                        local a=F.frontField([home],kind,size,[0],false,152,0,false);
+                        if (a==null) throw home+" missing company";
+                        if (d==35) c.eq(a.Count,size,"no early boost");
+                        c.ok(a.Count>=size && a.Count<=40 && a.Power<=a.Budget+0.01,home+" cap");
+                        S.isActive=@() false;
+                        local q=null, err=null;
+                        try { q=F.frontField([home],kind,size,[0],false,152,0,false); } catch (e) { err=e; }
+                        S.isActive=real;
+                        if (err!=null) throw err;
+                        c.eq(a.Count,q.Count,"same headcount by origin "+home);
+                        c.ok(::Math.absf(a.Budget-q.Budget)<0.01,"same budget by origin "+home);
+                        T.logPair("front_field",{home=home,day=d,size=a.Count,raw=a.Base,power=a.Power,budget=a.Budget});
+                    }
+                    local a=F.frontField([home],"expedition",32,[0],true,157,0,false);
+                    c.ok(a.Count>=32 && a.Count<=44,home+" crisis");
+                    T.logPair("front_crisis",{home=home,size=a.Count,power=a.Power,budget=a.Budget});
+                    local changed=0;
+                    foreach (r in F.CounterMarks)
+                    {
+                        local ratios={};
+                        ratios[r[0]] <- 95;
+                        h.Profile={Ready=351,Seen=334,Ratios=ratios};
+                        c.eq(F.counterChoices(h,350).len(),0,"not ready");
+                        c.eq(F.counterChoices(h,365).len(),0,"expired");
+                        h.Profile.Ready=350;
+                        local q=F.frontTemplate(h,"expedition",24,0,false,152,864);
+                        local prior=clone q.Members, kits=q.Members.map(@(u) "ScarKit" in u?u.ScarKit:""), army={Count=q.Count,Power=q.Power,Budget=q.Power+900};
+                        F.frontAdapt(h,"expedition",q,army,false);
+                        local cost={};
+                        foreach (i,u in q.Members)
+                        {
+                            if (prior[i]!=u) {++changed;c.eq(u.Role,F.counterUnit(h,r[0],0,"expedition")[0],"local counter");}
+                            else if ("ScarKit" in u && u.ScarKit!=kits[i])
+                            {
+                                ++changed;
+                                c.eq(u.Role,"bone_flayer","refit keeps the original soldier");
+                                if (r[0]=="air" || r[0]=="ranged") c.eq(u.ScarKit,"shield","shield against ranged threats");
+                            }
+                            F.plus(cost,u.Paid);
+                        }
+                        foreach (pool,v in cost) c.eq(q.Cost[pool],v,home+" charged "+pool);
+                        c.ok(F.quote(h,q.Cost) && ::Math.absf(army.Power-F.formationPower(q.Members))<0.01,"power and stores "+home);
+                    }
+                    c.ok(changed>0,home+" adapted roster");
+                    h.Profile=old;
+                    foreach (pool,value in load) h.Balance[pool]=value;
+                }
+                local joint=F.frontField(F.Tribes,"joint",32,[0,2,0],true,152,0,false);
+                c.ok(joint!=null && joint.Count<=44 && joint.Power<=joint.Budget+0.01,"combined budget");
+                foreach (i,count in F.tribalSplit(joint.Count)) c.eq(joint.Quotes[i].Count,count,"blood oath split");
+                F.D.Day=dawn;
+                F.D.Serial=serial;
+            });
             done();
         }
     });

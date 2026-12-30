@@ -30,6 +30,24 @@ this.wild_giant_spider <- ::inherit("scripts/entity/tactical/actor", {
         this.m.Items.getAppearance().Body = id;
         this.getSprite("body").setBrush(id);
         this.getSprite("injury").setBrush(id + "_injured");
+        this.syncSpiderFacing();
+    }
+    // Both living and skeletal spiders use right-native art, unlike standalone flyers.
+    function syncSpiderFacing()
+    {
+        local flip = !this.isAlliedWithPlayer();
+        foreach (key in ["body","injury","body_blood"])
+            if (this.hasSprite(key)) this.getSprite(key).setHorizontalFlipping(flip);
+    }
+    function onFactionChanged()
+    {
+        this.actor.onFactionChanged();
+        this.syncSpiderFacing();
+    }
+    function onUpdateInjuryLayer()
+    {
+        this.actor.onUpdateInjuryLayer();
+        this.syncSpiderFacing();
     }
     function onInit()
     {

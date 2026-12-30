@@ -379,7 +379,7 @@ F.uiChild <- function( m,h,a )
     foreach (key,n in def.Income) body+="\n"+this.PoolTitles[key]+"　"+this.uiAmount(key,n);
     if (def.Gold>0) body+="\n战略储备　"+def.Gold+" 克朗";
     if (def.Role in this.FacilityEffects) body+="\n\n拆毁回报\n"+this.FacilityEffects[def.Role];
-    body+="\n\n"+(h.Kind=="court"?"物资送抵王庭后才可动用。":"失去此地会中断相应的产出与补员。")+"受损后只能由工兵修复。";
+    body+="\n\n"+(h.Kind=="court"?"物资送抵王庭后才可动用。":"失去此地会中断相应的产出与补员。")+"受损后只能由工兵修复，抵达后需2至5天完成重建。";
     local row=this.uiLine(m,a.UID,def.Name,status,body,a.Active?"sites":"construction",this.travelDist(p),a.Job==null?99999:a.Job.Due,this.SideNames[h.Kind]);
     this.uiLocate(row,p.getTile());
     this.uiButton(row,h.Kind!="court" && !this.isFrontier(h.Kind) && a.Index==0?"夜袭":"攻击设施",@() F.raidBlock(h,a)=="" && F.startRaid(a.UID),

@@ -286,7 +286,9 @@ F.syncClanGear <- function(a)
     if (bag == null) return false;
     local f = a.getFlags(), species = f.get("FH_Species");
     local clan = this.clanOf(a);
-    local isScar = typeof species == "string" && (species in this.ScarSpecies);
+    local kit = f.get("FH_ScarKit");
+    local isScar = typeof species == "string" && (species in this.ScarSpecies)
+        || f.get("FH_Tribe") == "orc_skullsplitter" && (kit == "dual" || kit == "dual_axe");
     if (clan == null && !isScar) return false;
 
     local app = bag.getAppearance();

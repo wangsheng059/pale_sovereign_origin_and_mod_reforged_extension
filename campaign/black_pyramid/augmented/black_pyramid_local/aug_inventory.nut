@@ -308,8 +308,11 @@ local countBagFreeSlots = ::LocalBlackPyramid.Hands.countBagFreeSlots;
 				// every legitimate dual-wield equip onto a 2H bro. Removed.
 				// The maskMainhand2H call below clears that ghost.
 
-				// Actor must own the perk to use this slot.
-				if (actorOK && actor.getSkills().hasSkill(TwoWeaponPerkID) && isOffhandableMelee(_item, actor)
+				// Restore a recorded matching pair on a risen or bound orc. Do not
+				// grant enemy follow-up perks or relax any player/2H restrictions.
+				local pairedOrc = actorOK && (actor.ClassName.find("bgp_undead_orc_") == 0 || actor.ClassName.find("bgp_pet_orc_") == 0)
+					&& (mh.ClassName == "orc_axe" || mh.ClassName == "orc_cleaver") && mh.ClassName == _item.ClassName;
+				if (actorOK && (pairedOrc || actor.getSkills().hasSkill(TwoWeaponPerkID)) && isOffhandableMelee(_item, actor)
 					&& ::LocalBlackPyramid.allowHand(actor, _item))
 				{
 					// If mainhand is a 2H (Huge bro 2H+1H combo), mask

@@ -204,6 +204,131 @@ F.frontTemplate <- function(h,kind,n,index,crisis,seed,budget,plain=false,total=
     return {Members=result,Cost=o,Count=n,Line=index,Power=this.formationPower(result)};
 };
 
+// Start with an affordable native formation. Reuse its seed and doctrine on every
+// size trial. A joint army gets one combined power ceiling and exact tribal shares.
+F.frontField <- function(src,kind,n,lines,crisis,seed,tier,plain)
+{
+    local d=this.D.Day, k=this.missionClass(kind), joint=kind=="joint", owner=this;
+    local draw=function(size)
+    {
+        local shares=joint?owner.tribalSplit(size):[size], quotes=[], power=0.0;
+        local strength=size*(d<=30?16:d<=60?22:d<=100?28:36);
+        foreach (i,key in src)
+        {
+            local q=owner.frontTemplate(owner.getHub(key),kind,shares[i],lines[i],crisis,seed+i*431,strength,plain,size);
+            if (q==null || q.Count!=shares[i]) return null;
+            quotes.push(q);
+            power+=q.Power;
+        }
+        return {Quotes=quotes,Power=power,Count=size};
+    };
+    local best=draw(n);
+    if (best==null) return null;
+    local raw=best.Power, pressure=S.Difficulty.fieldPressure(d);
+    local budget=S.Difficulty.applySoftCap(raw,raw*(S.Difficulty.getArmyMult(d)+tier*0.05),"party",d).Effective;
+    local cap=k==1?28:k==2?34:crisis?44:40;
+    local top=::Math.min(cap,n+::Math.floor(n*pressure*(crisis && k>=3?0.40:0.35)).tointeger());
+    local low=n+1, size=top;
+    while (low<=top && budget>raw)
+    {
+        local trial=draw(size);
+        if (trial==null || trial.Power>budget) top=size-1;
+        else
+        {
+            if (trial.Power>=best.Power) best=trial;
+            low=size+1;
+        }
+        size=(low+top)/2;
+    }
+    best.Budget <- budget;
+    best.Base <- raw;
+    if (!plain && d>100)
+        foreach (i,key in src) this.frontAdapt(this.getHub(key),kind,best.Quotes[i],best,crisis);
+    return best;
+};
+
+// Replace ordinary foot troops only. Never displace a leader, mount or specialist.
+F.frontAdapt <- function(h,kind,q,army,crisis)
+{
+    local d=this.D.Day, choices=this.counterChoices(h,d);
+    if (choices.len()==0) return;
+    local n=q.Count, big=this.missionClass(kind)>=3, joint=kind=="joint", counts={}, changed=0;
+    local free=[], support=this.supportLimits(n,big,crisis), air=0, special=0, elite=0;
+    foreach (i,u in q.Members)
+    {
+        if (!(u.Role in counts)) counts[u.Role] <- 0;
+        ++counts[u.Role];
+        if (u.Role=="sky_raider" || u.Role=="wyvern_rider") ++air;
+        if (["sky_raider","wyvern_rider","dragon_beast","dragon_whelp","shaman"].find(u.Role)!=null) ++special;
+        if (["wyvern_rider","dragon_beast","shaman"].find(u.Role)!=null) ++elite;
+        if (i>0 && !u.Boss && !u.Champion && u.Mount=="" &&
+            ["thrall","marauder","axe_hurler","chosen","ironbreaker","firstborn","young","warrior","berserker","scar_snatcher","bone_flayer","legion_med","aux_light","veteran_pole","honor_guard","ghost","undead_vampire"].find(u.Role)!=null)
+            free.push(i);
+    }
+    local caps={rock_guard=joint?2:3,bog_guard=joint?1:3,ironscar_ravager=5,feral_boar_reaver=4,
+        crimson_chanter=big && !joint?2:1,shaman=!big || army.Count<15?0:joint || n<30?1:2};
+    foreach (r in choices)
+    {
+        local spec=this.counterUnit(h,r.Key,0,kind), role=spec[0], mid=spec[1];
+        if (role=="sky_raider" && (!S.Flight.isEnabled() || !this.operating(h,0)) ||
+            mid=="war_boar" && role=="warrior" && !this.operating(h,0) ||
+            (role=="veteran_pole" || role=="honor_guard") && !this.operating(h,1)) continue;
+        if (!(role in counts)) counts[role] <- 0;
+        for (local j=0;j<n*r.Percent/100 && changed<n*(d<=150?15:20)/100;++j)
+        {
+            // At full specialist strength the Scar clan can still refit ordinary flayers.
+            if (h.Kind=="orc_skullsplitter" && (role=="bone_flayer" || counts[role]>=caps[role] ||
+                role=="feral_boar_reaver" && (!this.operating(h,1) || !M.Enemies.isEnemyMountsEnabled())))
+            {
+                local kit=r.Key=="ranged" || r.Key=="air"?"shield":r.Key=="armor" || r.Key=="heavy" || r.Key=="giant"?"axe":r.Key=="undead"?"dual_axe":"dual";
+                for (local at=free.len()-1;at>=0;--at)
+                {
+                    local old=q.Members[free[at]];
+                    if (old.Role!="bone_flayer" || old.ScarKit==kit) continue;
+                    old.ScarKit=kit;
+                    free.remove(at);
+                    ++changed;
+                    break;
+                }
+                continue;
+            }
+            if (role in caps && counts[role]>=caps[role]) break;
+            if (role=="sky_raider" && (air>=support.Air || special>=support.Total) ||
+                role=="shaman" && h.Kind=="orc_mirefang" && (special>=support.Total || elite>=support.Elite)) break;
+            local u=this.unit(h,role,mid);
+            if (!this.frontierReady(h,u)) break;
+            local p=this.priceUnit(h,role,mid,false,u.Bloodline);
+            if (p==null) break;
+            local power=this.rolePower(h,u), placed=false;
+            for (local at=free.len()-1;at>=0;--at)
+            {
+                local slot=free[at], old=q.Members[slot];
+                if (old.Role==role && old.Mount==mid || this.FrontAnti[h.Kind][choices[0].Key]==old.Role && r!=choices[0]) continue;
+                local delta=power-this.rolePower(h,old);
+                if (army.Power+delta>army.Budget) continue;
+                local cost=clone q.Cost;
+                foreach (pool,value in old.Paid) cost[pool]-=value;
+                this.plus(cost,p.Cost);
+                if (!this.quote(h,cost)) continue;
+                this.chargeUnit(h,u,p);
+                q.Cost=cost;
+                q.Members[slot]=u;
+                q.Power+=delta;
+                army.Power+=delta;
+                --counts[old.Role];
+                ++counts[role];
+                if (role=="sky_raider") { ++air; ++special; }
+                if (role=="shaman") { ++special; ++elite; }
+                ++changed;
+                free.remove(at);
+                placed=true;
+                break;
+            }
+            if (!placed) break;
+        }
+    }
+};
+
 F.bloodOathReady <- function()
 {
     if (!this.isCrisis("greenskins") || !this.on("OrcHub")) return false;
@@ -264,14 +389,10 @@ F.frontierOrder <- function(h,kind,target,crisis=false)
         for (local simple=0;simple<2;++simple)
         {
             if (simple>0 && !canAffordShare(plainCost,share)) continue;
-            local quotes=[], squad=[], ok=true, sum=0.0, strength=n*(d<=30?16:d<=60?22:d<=100?28:36);
-            foreach (i,key in src)
-            {
-                local a=this.getHub(key), q=this.frontTemplate(a,kind,share[i],lines[i],crisis,seed+i*431,strength,simple>0,n);
-                if (q==null || q.Count!=share[i]) { ok=false;break; }
-                quotes.push(q);squad.extend(q.Members);sum+=q.Power;
-            }
-            if (!ok) continue;
+            local army=this.frontField(src,kind,n,lines,crisis,seed,tier,simple>0);
+            if (army==null) continue;
+            local quotes=army.Quotes, squad=[], ok=true, sum=army.Power;
+            foreach (q in quotes) squad.extend(q.Members);
             local leader=null;
             if (!joint && !("Transient" in h) && kind=="expedition" && h.Kind!="undead" && !("Continuation" in h)
                 && (crisis && "Vanguards" in this.D.Crises && this.D.Crises.Vanguards>=2 || this.D.Day>100 && seed%5==0))
@@ -298,7 +419,7 @@ F.frontierOrder <- function(h,kind,target,crisis=false)
             foreach (i,key in src)
             {
                 local a=this.getHub(key), quote=quotes[i], cost=clone quote.Cost, ref=uid+"."+a.UID;
-                cost.StrategicCrowns <- i+1==src.len()?price-crowns:price*quote.Count/n;
+                cost.StrategicCrowns <- i+1==src.len()?price-crowns:price*quote.Count/army.Count;
                 crowns+=cost.StrategicCrowns;
                 if (!this.reserve(a,ref,cost)) { ok=false;break; }
                 holds[key] <- {Hold=ref,Cost=cost,Epoch=a.Epoch,Owner=a.Owner,Count=quote.Count,Line=lines[i]};

@@ -124,8 +124,7 @@ F.storyChoice <- function( v, option )
             break;
         case "E5":
             if (!this.damageManagedFacility(v.Child,"raid")) return this.storyGone(k);
-            a.FixedDays <- 12;
-            r="鹰巢塔的火光渐渐熄灭。工兵赶到后还要十二天才能重建。";
+            r="鹰巢塔的火光渐渐熄灭。工兵赶到后需要2至5天完成重建。";
             break;
         case "E6":
             if (option==0)

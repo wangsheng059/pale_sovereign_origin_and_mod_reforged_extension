@@ -246,7 +246,7 @@ F.specialTemplate <- function(h,kind,n,tier=0,share=100)
     }
     if (kind=="tide")
     {
-        if (n<28 || n>36 || !this.operating(h,2)) return null;
+        if (n<28 || n>40 || !this.operating(h,2)) return null;
         for (local i=0;i<::Math.min(4,2+(n-28)/4);++i) members[i] = this.unit(h,"spider","wild_giant_spider");
     }
     if (kind=="wing_raid" && (!S.Flight.isEnabled() || d<45 || !this.operating(h,0))) return null;
@@ -387,7 +387,7 @@ F.reinforceLine <- function(h,kind,q,share=100)
     local k=this.missionClass(kind), n=q.Count, owner=this;
     local ceiling=::Math.minf(q.Budget,q.Power*(1.0+0.50*ramp));
     if (ceiling<=q.Power+1.0) return q;
-    local cap=::Math.min((k==1?28:k==2?34:42)*share/100,n+::Math.ceil(n*ramp*0.50).tointeger());
+    local cap=::Math.min((k==1?28:k==2?34:46)*share/100,n+::Math.ceil(n*ramp*0.50).tointeger());
     local field=100+::Math.round(85*ramp).tointeger();
     local line=this.FieldLine[h.Kind], upgrades=this.EliteLine[h.Kind], changes=0, commanders=0;
     foreach (u in q.Members) if (u.Role=="officer" || u.Role=="overseer" || u.Role=="judge") ++commanders;
@@ -442,7 +442,7 @@ F.buildOperation <- function( h, kind, target, ally=null, crisis=false )
     local highest=this.tier(h,day,k>=3);
     if (team) highest=::Math.min(highest,this.tier(ally,day,true));
     local lo=band[k][0], hi=band[k][1];
-    if (kind=="tide") { lo=::Math.max(28,lo); hi=::Math.min(36,hi); }
+    if (kind=="tide") { lo=::Math.max(28,lo); hi=::Math.min(40,hi+::Math.floor(4*S.Difficulty.fieldPressure(day)).tointeger()); }
     if (lo>hi || lo<1) return this.deferredOrder(h,kind,"day_band");
     local desired=::Math.rand(lo,hi), choice=this.pickLine(h,kind,crisis);
     local partner=team?this.pickLine(ally,kind,crisis):null;

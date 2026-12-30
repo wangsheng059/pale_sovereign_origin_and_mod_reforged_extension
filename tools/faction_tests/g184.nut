@@ -20,8 +20,42 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_reforged", ">mod_pale_sovereign
         "vampiric_bat","rf_draugr_frost_raven","pale_barrow_crows"
     ];
 
+    local kits=["orc_scar_snatcher","orc_bone_flayer","orc_ironscar_ravager","orc_feral_boar_reaver","orc_crimson_chanter"];
+    local natural=species.len();
+    species.extend(kits);
+    species.extend(kits);
+    local function facing(c,a,key,mode)
+    {
+        local ally=a.isAlliedWithPlayer(), row={key=key,ally=ally}, flags=a.getFlags();
+        local kit=flags.get("FH_ScarKit"), where=mode+" "+key;
+        if (kit=="dual" || kit=="dual_axe")
+        {
+            local expected=kit=="dual"?"orc_cleaver":"orc_axe";
+            local main=F.slotItem(a.getItems(),::Const.ItemSlot.Mainhand),off=F.slotItem(a.getItems(),::Const.ItemSlot.Offhand);
+            row.kit <- kit;
+            row.main <- main==null?"none":main.ClassName;
+            row.off <- off==null?"none":off.ClassName;
+            c.ok(main!=null && off!=null && main!=off && row.main==expected && row.off==expected,where+" "+kit+" "+row.main+"/"+row.off);
+            foreach (slot in ["arms_icon","shield_icon"])
+                c.ok(a.hasSprite(slot) && a.getSprite(slot).HasBrush && a.getSprite(slot).Visible,where+" visible "+slot);
+        }
+        local left=key.find("orc_")==0 && !(key in F.AnimalSkins) || key.find("goblin_")==0 || a.getFlags().has("pale_wild_flyer");
+        foreach(id in ["body","head","injury","injury_body","body_blood","body_blood_always","armor","helmet","arms_icon","shield_icon","mount_back","mount_front"])
+        {
+            if (!a.hasSprite(id)) continue;
+            local sprite=a.getSprite(id);
+            if (!sprite.HasBrush) continue;
+            local name=sprite.getBrush().Name;
+            row[id] <- name+(sprite.isFlippedHorizontally()?"_flip":"_plain");
+            local hand=id=="arms_icon" || id=="shield_icon" || id=="mount_back" || id=="mount_front";
+            if (hand || id=="body" || id=="head" || id=="injury" || id=="injury_body" || id=="body_blood" || name.find("fh_unit_")==0 && sprite.Visible)
+                c.eq(sprite.isFlippedHorizontally(),(hand || !left)?!ally:ally,where+" "+id+" "+name);
+        }
+        T.logPair("facing_"+mode,row);
+    }
     local function survey(c, a, key, mode, foe)
     {
+        facing(c,a,key,mode);
         local ag=a.getAIAgent(), sk=a.getSkills(), label=key+" "+mode;
         c.ok(!a.getFlags().has("FH_TrainingGrade"),"no inherited enemy training "+label);
         c.ok(ag!=null && !::MSU.isNull(ag),"agent "+label);
@@ -115,6 +149,46 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_reforged", ">mod_pale_sovereign
                 T.despawnUnit(u);
                 T.despawnUnit(b);
             });
+            T.caseRun(1842,"frontier_leaders_and_risen_humans",function(c)
+            {
+                local owner=T.spawnUnit(root+"player",player,ar.X+2,ar.Y+6);
+                owner.setStartValuesEx(["bgp_necromancer_background"],false);
+                foreach (key in ["orc_skullsplitter_boss","orc_warlord","orc_bloodfang_boss","orc_mirefang_boss","barbarian_khan_boss",
+                    "wildman_skald","barbarian_firstborn","barbarian_wolf_marauder","barbarian_frost_eagle_rider"])
+                {
+                    local path=key=="barbarian_wolf_marauder"?"humans/":"enemies/";
+                    local a=T.spawnUnit(root+path+key,enemy,ar.X+5,ar.Y+6);
+                    a.assignRandomEquipment();
+                    a.onSpawned();
+                    local pair=key=="orc_warlord" || key=="orc_skullsplitter_boss";
+                    if (pair)
+                    {
+                        foreach (variant in ["dual","dual_axe"])
+                        {
+                            F.applyFrontierActor(a,{Origin="orc_skullsplitter",Kind="orc_skullsplitter",Role=key=="orc_warlord"?"warlord":key,Boss=key!="orc_warlord",Mount=""},{ScarKit=variant});
+                            c.eq(a.getFlags().get("FH_ScarKit"),variant,"ordered pair "+key);
+                            facing(c,a,key,"ordered");
+                        }
+                    }
+                    else {F.frontAttributes(a,key);F.frontEquipment(a,key);}
+                    foreach (side in [enemy,pet,enemy])
+                    {
+                        a.setFaction(side);
+                        a.onUpdateInjuryLayer();
+                        facing(c,a,key,"side"+side);
+                    }
+                    if (key in F.FrontierSpecies || key=="orc_warlord")
+                    {
+                        local tile=a.getTile();
+                        a.kill(owner,null,::Const.FatalityType.None,true);
+                        a=N.raise(owner,tile);
+                        if (a==null) throw "not raised "+key;
+                        facing(c,a,key,"revived");
+                    }
+                    T.despawnUnit(a);
+                }
+                T.despawnUnit(owner);
+            });
             local c=T.newChecker(), at=0, step=null;
             step=function()
             {
@@ -140,6 +214,24 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_reforged", ">mod_pale_sovereign
                     local src=T.spawnUnit(root+"enemies/"+key,enemy,ar.X+5,ar.Y+4);
                     src.assignRandomEquipment();
                     src.onSpawned();
+                    if (at>natural)
+                    {
+                        if (at>natural+kits.len()) src.makeMiniboss();
+                        F.frontEquipment(src,key,at>natural+kits.len()?"dual_axe":"dual");
+                    }
+                    local pair=at>natural?at>natural+kits.len()?"dual_axe":"dual":null;
+                    if (pair!=null) c.eq(src.getFlags().get("FH_ScarKit"),pair,"issued pair "+key);
+                    facing(c,src,key,"enemy");
+                    if (key=="wild_giant_spider")
+                    {
+                        foreach (side in [pet,enemy])
+                        {
+                            src.setFaction(side);
+                            src.setHitpoints(20);
+                            src.onUpdateInjuryLayer();
+                            for (local v=0;v<4;++v) {src.applyFlyerVariant(v);facing(c,src,key,"swap"+side+"_"+v);}
+                        }
+                    }
                     local tile=src.getTile();
                     if (root+"enemies/"+key in NP.DirectBind) raised=src;
                     else
@@ -156,6 +248,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_reforged", ">mod_pale_sovereign
                 {
                     try
                     {
+                        if (at>natural) c.eq(raised.getFlags().get("FH_ScarKit"),at>natural+kits.len()?"dual_axe":"dual","raised pair "+key);
                         if (!(root+"enemies/"+key in NP.DirectBind)) survey(c,raised,key,"raised",target);
                         local type=NP.getTypeForEntity(raised,false);
                         if (type==null) throw "no registered pet type";
@@ -175,6 +268,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_reforged", ">mod_pale_sovereign
                         if (T.isOnField(raised)) T.despawnUnit(raised);
                         raised=null;
                         T.lightArena();
+                        if (at>natural) c.eq(released.getFlags().get("FH_ScarKit"),at>natural+kits.len()?"dual_axe":"dual","bound pair "+key);
                         survey(c,released,key,"pet",target);
                     }
                     catch(e) { c.ok(false,key+" scaling "+e); ::logInfo("[CAV_TEST][INFO] "+key+" "+e); }

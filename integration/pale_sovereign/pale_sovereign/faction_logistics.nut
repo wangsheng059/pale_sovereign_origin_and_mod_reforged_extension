@@ -471,11 +471,8 @@ F.arriveRepair <- function( g, h )
     local a = this.findChild(h,g.Facility);
     if (a == null || a.Job == null || a.Job.ID != g.Mission || a.Job.Damage != a.Damage || a.Active
         || h.Owner != g.Owner || h.Epoch != g.Epoch) return false;
-    if ("FixedDays" in a) a.Job.Fixed=true;
-    local duration = "FixedDays" in a ? a.FixedDays : ::Math.rand(12,18);
-    if (this.D.Day > 100 && duration > 12 && !a.Job.Fixed && !h.Frozen && this.debit(h,"rush."+a.Job.ID,{StrategicCrowns=600}))
-        duration = ::Math.max(12,duration-3);
-    a.Job.Due = this.D.Day + duration;
+    if (a.Job.Due>0 || a.Job.Party!=g.UID) return false;
+    a.Job.Due = this.D.Day + ::Math.rand(2,5);
     a.Job.Party = "";
     this.paintFacility(h,a,this.entity(a.ID));
     this.endParty(g);

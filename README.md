@@ -8,6 +8,8 @@ A Battle Brothers GOG 1.5.2.3 mod collection built around the Pale Sovereign ori
 
 ## Highlights
 
+- **Local changes since V6.2** bring the barbarian, orc and ancient undead field armies onto the shared campaign growth curve. Patrol intelligence informs each faction’s own troop choices. Engineers rebuild in 2–5 days after arrival. Giant spiders face the opposing side and dual-wielding orcs keep both weapons through resurrection and coffin release.
+
 - **V6.2** restores the Barbarian Invasion option, enlarges faction sites and fixes missing camp defenders. Ground and flying riders rise on foot. Capturing undead cavalry grants only the rider. Mounts and barding follow normal loot rules. Eternal Guards use nearby empty tiles without pushing occupants. [Chinese changelog](docs/V6.2更新日志.md)
 
 - **V6.1** adds the northern invasion, three major orc tribes alongside smaller native bands, the Black Obelisk, mammoths and eight resistance channels. Redscar warriors can dual-wield axes or cleavers with tiered training. Soul Shackles give permanent undead 20% magic resistance and protection from forced displacement. Use Bind Undead for undead companions, including Höllenhunds and three undead flyers. Each caster can bind up to three pets per battle. Each success adds three days of weakness without increasing the penalties.

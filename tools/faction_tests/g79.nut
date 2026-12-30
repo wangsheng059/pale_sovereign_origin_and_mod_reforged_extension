@@ -97,6 +97,7 @@ mod.queue([">mod_msu",">mod_reforged",">mod_pale_sovereign",">mod_conquest",">mo
                     a.Retry=D.Day;
                     c.ok(F.sendRepair(n3,a),"engineer");
                     c.ok(F.arriveRepair(D.Parties[a.Job.Party],n3),"construction");
+                    c.ok(a.Job.Due>=D.Day+2 && a.Job.Due<=D.Day+5,"engineer build time");
                     before.Job <- [n3.UID,a.UID,a.Job.ID,a.Job.Due,a.Damage];
                     local lot=F.orderGoods(n2,"knight_warhorse");
                     if (lot==null) throw F.orderBlock(n2,"knight_warhorse");

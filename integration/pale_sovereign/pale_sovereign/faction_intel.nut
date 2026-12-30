@@ -8,9 +8,24 @@ F.Anti <- {
     holy = { air=["hunter",""], heavy=["templar",""], ranged=["oath",""], undead=["judge",""], giant=["judge",""], spirit=["inquisitor",""] },
     court = { air=["hunter","sky_hunter_bat"], heavy=["rider","venomfang_spider"], ranged=["rider","dire_mount_wolf"], undead=["shaman",""], giant=["overseer",""], spirit=["shaman",""] }
 };
+// Frontier counters use their own stores and specialist limits.
+F.FrontAnti <- {
+    barbarian={air="axe_hurler",heavy="ironbreaker",ranged="wolf_marauder",undead="chosen",giant="ironbreaker",spirit="skald",armor="firstborn",pets="axe_hurler"},
+    orc_bloodfang={air="shaman",heavy="rock_guard",ranged="warrior",undead="berserker",giant="rock_guard",spirit="shaman",armor="berserker",pets="warrior"},
+    orc_mirefang={air="sky_raider",heavy="bog_guard",ranged="sky_raider",undead="berserker",giant="bog_guard",spirit="shaman",armor="berserker",pets="warrior"},
+    orc_skullsplitter={air="crimson_chanter",heavy="ironscar_ravager",ranged="feral_boar_reaver",undead="bone_flayer",giant="ironscar_ravager",spirit="crimson_chanter",armor="ironscar_ravager",pets="bone_flayer"},
+    undead={air="priest",heavy="veteran_pole",ranged="undead_vampire",undead="honor_guard",giant="veteran_pole",spirit="priest",armor="honor_guard",pets="veteran_pole"}
+};
 F.counterUnit <- function( h, key, i, kind="" )
 {
-    if (this.isFrontier(h.Kind)) return [this.supplyRole[h.Kind],""];
+    if (h.Kind in this.FrontAnti)
+    {
+        local role=this.FrontAnti[h.Kind][key];
+        if (role=="sky_raider") return [role,"wyvern_young"];
+        if (role=="wolf_marauder") return [role,"tamed_direwolf"];
+        if (role=="feral_boar_reaver" || role=="warrior" && key=="ranged") return [role,"war_boar"];
+        return [role,""];
+    }
     if (key=="air" && h.Kind=="south" && i%2==1 && S.Flight.isEnabled() && this.operating(h,0)) return ["eagle","golden_eagle"];
     if (key=="air" && h.Kind=="north" && i%2==1 && S.Flight.isEnabled() && this.operating(h,0)) return ["pegasus","royal_pegasus"];
     if (key=="heavy" && h.Kind=="court" && kind!="tide" && this.missionClass(kind)>=2 && i%2==1 && this.operating(h,2)) return ["spider","wild_giant_spider"];

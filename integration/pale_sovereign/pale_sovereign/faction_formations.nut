@@ -125,7 +125,7 @@ F.pickLine <- function(h,kind,crisis=false)
     local rng=S.Mounts.Enemies.makeRng(seed), ride=S.Mounts.Enemies.isEnemyMountsEnabled();
     local air=ride && this.operating(h,0) && S.Flight.isEnabled();
     if (this.pureOpen(h,kind) && rng.nextInt(1,100)<=[0,0,0,8,12,15][era])
-        return {Index=this.LineID.Pure,Seed=seed};
+        return {Index=this.LineID.Pure,Seed=seed,Crisis=crisis};
     local wet=false;
     if (home=="court")
     {
@@ -152,7 +152,7 @@ F.pickLine <- function(h,kind,crisis=false)
         allow[3]=allow[3] && this.operating(h,2) && this.available(h,"SpiderBrood")>=16;
     }
     if (home=="holy") allow[1]=air && this.operating(h,1);
-    return {Index=this.lineDraw(rng,day,allow),Seed=seed};
+    return {Index=this.lineDraw(rng,day,allow),Seed=seed,Crisis=crisis};
 };
 F.lineSpec <- function(h,key,i,strength,d,kind,rng)
 {
@@ -191,7 +191,7 @@ F.lineTemplate <- function(h,kind,n,tier,share,choice,index,requested=0)
     // Keep the headcount expansion inside the same scaled budget, including riders.
     local seats=n;
     if(!rare && pressure>0)
-        seats=::Math.max(n,::Math.min((k==1?28:k==2?34:42)*share/100,n+::Math.floor(n*pressure*0.35).tointeger()));
+        seats=::Math.max(n,::Math.min((k==1?28:k==2?34:("Crisis" in choice && choice.Crisis?48:46))*share/100,n+::Math.floor(n*pressure*0.35).tointeger()));
     local power=0.0, changes=0, upgrades=this.EliteLine[home], owner=this;
     local strength=::Math.minf(budget,raw*(1.0+pressure*0.5));
     local options=this.seats(line,seats);

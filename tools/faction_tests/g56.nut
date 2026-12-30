@@ -87,7 +87,7 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                         c.ok(v.Claimed && !F.finishEncounter(b,"victory"),"idempotency");
                         c.eq(j.State,"success","won");
                         c.eq(w.getMoney()-gold,3648,"tail");
-                        c.ok(!a.Active && a.FixedDays==15,"burned");
+                        c.ok(!a.Active && !("FixedDays" in a),"burned");
                         c.ok(!b.C8Wave && holy.Reserved.SanctumAerie==0,"unused released");
                         c.ok(!F.raidPrize(holy,a,true),"not twice");
                         c.ok(F.reconcile(holy),"books");

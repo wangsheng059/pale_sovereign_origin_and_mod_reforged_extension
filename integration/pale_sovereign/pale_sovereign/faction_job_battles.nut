@@ -379,8 +379,6 @@ F.finishJobBattle <- function( v,b,result )
         case "C8":
         {
             if (!this.claimRaid(v,["sanctum_pegasus","sanctum_pegasus"])) return this.closeAgreement(j,"void");
-            local a=this.findChild(h,v.Child);
-            a.FixedDays <- 15;
             local armor=M.newArmorRecord("blessed_barding",{Source="faction"});
             M.storeRecord(armor,true);
             break;
