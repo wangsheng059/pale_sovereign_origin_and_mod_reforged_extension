@@ -79,7 +79,18 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
             {
                 foreach(h in F.hubs())
                 {
-                    local n=h.Roster.len(), side=h.DefenseLine, bosses=0;
+                    local front=F.isFrontier(h.Kind), n=h.Roster.len(), side=front?-1:h.DefenseLine, bosses=0, required=0;
+                    if (front)
+                    {
+                        local expected=0;
+                        foreach (slot in F.Defense[h.Kind])
+                        {
+                            expected+=slot[1];
+                            if (F.isBoss(slot[0])) required+=slot[1];
+                        }
+                        c.eq(n,expected,h.Kind+" fixed garrison roster");
+                        c.ok(F.site(h).getTroops().len()>0,h.Kind+" published defenders");
+                    }
                     foreach(a in h.Children) a.Active=true;
                     foreach(k,v in h.Cap) F.credit(h,k,v-h.Balance[k]);
                     for(local day=125;day<137;++day) F.replenish(h,day);
@@ -94,8 +105,30 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                     local backup={};
                     F.orderReserve(h,ready,12);
                     foreach(t in ready) backup[t.FH_UnitUID] <- true;
-                    c.ok(n==h.Roster.len() && h.DefenseLine==side && bosses>=2 && backup.len()==n,"fixed duties");
+                    c.ok(n==h.Roster.len() && (front || h.DefenseLine==side) && (front ? bosses==required && bosses>0 : bosses>=2) && backup.len()==n,"fixed duties "+h.Kind);
                     T.logPair("guard",{kind=h.Kind,side=side,size=n,wings=wings,bosses=bosses});
+                }
+            });
+            T.caseRun(1514,"ordinary_north_and_orc_camp_defenders",function(c)
+            {
+                foreach (k in ["barbarian","orc_bloodfang","orc_mirefang","orc_skullsplitter","minor"])
+                {
+                    local owner=k=="barbarian"?F.factionOf(["Barbarians"]):k=="minor"?F.minorOrcs():F.tribeFaction(k);
+                    local count=0, troops=0, empty=0, assigned=0;
+                    foreach (s in owner.getSettlements())
+                    {
+                        if (!F.ordinaryCamp(s,k!="barbarian") || s.getFaction()!=owner.getID()) continue;
+                        ++count;
+                        F.ensureCampGuard(s);
+                        local n=s.getTroops().len();
+                        if (!n) ++empty;
+                        troops+=n;
+                        if (s.getFlags().has("FH_LocalID")) ++assigned;
+                        c.ok(n>0 && s.getStrength()>0,k+" actual camp defenders "+s.getTypeID());
+                        c.ok(!F.ensureCampGuard(s) && n==s.getTroops().len(),k+" no second spawn");
+                    }
+                    T.logPair("ordinary_defenders",{kind=k,sites=count,empty=empty,troops=troops,localRoster=assigned});
+                    c.ok(count>0,k+" ordinary sites sampled");
                 }
             });
             done();
