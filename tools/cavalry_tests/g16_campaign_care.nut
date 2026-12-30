@@ -90,12 +90,12 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 C.repairAllUndead = repair;
                 P.hourlyPetAndArmorTick = hourly;
                 P.dailyLivingMaintenance = daily;
-                c.note("hours=" + hours + " first=" + firstTick + " last=" + previousTick + " living=" + livingTicks + " undead=" + undeadTicks + " spent=" + spent + " waived=" + waived);
+                c.note("pendingFrames=" + pendingFrames + " hours=" + hours + " first=" + firstTick + " last=" + previousTick + " living=" + livingTicks + " undead=" + undeadTicks + " spent=" + spent + " waived=" + waived);
                 T.finishCase(188, "test_188_campaign_rollover_and_upkeep", c);
                 done();
             };
             local previous = first - 1, idle = 0, current = first * 24 + startHour;
-            local intro = "";
+            local intro = "", pendingFrames = 0;
             local watch = null;
             watch = function( tag )
             {
@@ -130,6 +130,15 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                     }
                     if (day >= first + 15 && tm.Hours >= 12)
                     {
+                        // The real-time poll may see the new clock hour one frame
+                        // before World.Assets updates. Wait for the actual callback;
+                        // a missing, repeated or skipped hour must still fail.
+                        if (previousTick == current - 1 && missed == 0 && duplicate == 0 && pendingFrames < 8)
+                        {
+                            ++pendingFrames;
+                            ::Time.scheduleEvent(::TimeUnit.Real, 35, watch, null);
+                            return;
+                        }
                         local live = horse.getRecord(), dead = bones.getRecord(), beast = pet.getRecord();
                         local bound = C.getActiveRecord(C.readData(coffin)), days = day - first;
                         c.eq(intro, "AB", "both intro pages reached");
