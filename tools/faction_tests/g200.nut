@@ -71,7 +71,9 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_reforged", ">mod_pale_sovereign
                     local plain=dispatched(nt.getNestedSkillName(s,ex,true));
                     c.eq(full,native,id+" live image link");
                     c.eq(plain,native,id+" live text link");
-                    c.ok(full.find(s.getName())!=null && full.len()>s.getName().len(),id+" title and content");
+                    // Normalize both sides. Reforged appends a space before weapon qualifiers.
+                    local title=raw([{text=s.getName()}]);
+                    c.ok(title!="empty" && full.find(title)!=null && full.len()>title.len(),id+" title and content");
                     if (id=="effects.pale_dead_command" || id=="effects.pale_dead_command_status")
                     {
                         c.ok(full.find("+3")!=null && full.find("+6%")!=null && full.find("3格")!=null,id+" correct aura");
@@ -79,7 +81,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_reforged", ">mod_pale_sovereign
                     }
                     try {legacy=raw(::TooltipEvents.general_querySkillNestedTooltipData({entityId=a.getID(),filename=s.ClassName}));}catch(err){legacy="error"+err;}
                     if (s.ClassName.find("pale_tier_")==0 || s.ClassName=="pale_ghost_tier_effect")
-                        c.ok(legacy.find(s.getName())!=null,id+" legacy fallback");
+                        c.ok(legacy.find(title)!=null,id+" legacy fallback");
                     local shorten=@(x) x.len()>246?x.slice(0,246):x;
                     T.logPair(id,{icon=s.getIcon(),name=s.getName(),className=s.ClassName,direct=shorten(native),
                         query=shorten(resolved),full=shorten(full),legacy=shorten(legacy),shown=shown?1:0,
