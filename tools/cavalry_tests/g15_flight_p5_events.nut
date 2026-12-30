@@ -1390,7 +1390,8 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 local item = ::new(script), bare = item.getConditionMax();
                 item.getTooltip();
                 local stats = item.BBFusionStats, field = helmet ? "HEAD" : "ARM";
-                stats[field] = helmet ? 19 : 22;
+                stats[field] <- helmet ? 19 : 22;
+                if (stats.Keys.find(field)==null) stats.Keys.push(field);
                 ::BBFusion.ApplyFusionArmorItem(item, stats, null);
                 if (upgrade != "") item.setUpgrade(::new("scripts/items/armor_upgrades/" + upgrade));
                 local delta = upgrade == "metal_pauldrons_upgrade" ? 40 : 0;
