@@ -2,7 +2,7 @@ local S = ::PaleSovereign;
 
 S.CastleBuildings <- {
     pale_soul_furnace = { Name = "魂炉", Cost = 1500, Icon = "pale_soul_furnace", Badge = "skills/pale_soulfire_lock.png", Page = "castle_forge",
-        Flavor = "炉膛里烧的不是木炭，而是碾碎的骨粉和魂玉残渣，火苗是冷的。", Effect = "11 种古堡独占配方（勇士路线 10 种，天灾路线 9 种），每项 5 天，离城照常进行。炉槽 1–4 个，随古堡等级增加。" },
+        Flavor = "炉膛里烧的不是木炭，而是碾碎的骨粉和魂玉残渣，火苗是冷的。", Effect = "古堡独占配方最多 33 种（勇士路线 32 种，天灾路线 31 种），每项 1–5 天，离城照常进行。炉槽 1–4 个，随古堡等级增加。" },
     pale_salt_cellar = { Name = "盐窖", Cost = 850, Icon = "pale_salt_cellar", Badge = "skills/pale_rite_fumigate.png", Page = "castle",
         Flavor = "盐桶一直堆到拱顶，腌好的尸骸在这里能放上许多年。", Effect = "防腐尸骸上限 +20，每 5 天产出 1 袋矿盐。停留古堡时每天免费修补全体常驻亡灵，并可施加防腐秘仪（5 场）。" },
     pale_soul_anvil = { Name = "缚魂锻台", Cost = 1200, Icon = "pale_soul_anvil", Badge = "skills/pale_chain.png", Page = "castle",

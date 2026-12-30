@@ -379,6 +379,19 @@ S.dropSoulbound <- function( _index )
     return "你松开了锁链。" + name + " 的魂火晃了晃，熄灭在夜风里。";
 };
 
+// 每类锁魂者每队限 1 名，导师飞升后不限。旧档里已经超编的保持原样，只拦新增。
+S.soulboundFull <- function( _cls )
+{
+    if (this.isAscended() || typeof _cls != "string" || !(_cls in this.SoulboundClasses))
+        return false;
+    foreach (bro in ::World.getPlayerRoster().getAll())
+        if (bro.getFlags().get("PaleSoulbound") == _cls)
+            return true;
+    return false;
+};
+
+S.soulboundSeat <- @(_cls) { text = "同类名额（每类限 1 名，导师飞升后不限）", short = "同类已有 1 名", ok = !this.soulboundFull(_cls) };
+
 S.recruitSoulbound <- function( _index )
 {
     local list = this.soulboundPending();
@@ -389,6 +402,8 @@ S.recruitSoulbound <- function( _index )
     local rec = list[_index];
     if (!(rec.Class in this.SoulboundClasses))
         return "这份记录已损坏。";
+    if (this.soulboundFull(rec.Class))
+        return "队伍里已有 1 名" + this.SoulboundClasses[rec.Class].Name + "锁魂者，导师飞升前每类限收编 1 名。未消耗锁链，亡魂仍在等待。";
     if (this.countItems("misc.pale_chain")<1) return "还缺 1 根缚魂锁链，亡魂仍在等待收编。";
     local def = this.SoulboundClasses[rec.Class];
     local bro = this.spawnBrother("pale_sb_" + rec.Class + "_background", null, -1, false, null, true);
@@ -638,7 +653,7 @@ S.repairSoulboundRoster <- function()
 S.soulboundPanel <- function( _screen )
 {
     local list = this.soulboundPending(), size = ::World.getPlayerRoster().getSize(), cap = ::World.Assets.getBrothersMax(), icons = ["health", "melee_skill", "melee_defense", "ranged_defense", "initiative", "fatigue", "ranged_skill", "bravery"];
-    this.craftPage(_screen, "确认收编每人消耗 1 根缚魂锁链，放走不消耗。锁魂者以生前属性的 80% 为基准随机浮动，疲劳值上限至少 95，保留 1 个生前特技。战团编制 " + size + " / " + cap + "。", list.len() == 0 ? "没有等待收编的亡魂。" : "");
+    this.craftPage(_screen, "确认收编每人消耗 1 根缚魂锁链，放走不消耗。锁魂者以生前属性的 80% 为基准随机浮动，疲劳值上限至少 95，保留 1 个生前特技。" + (this.isAscended() ? "" : "每类锁魂者限 1 名，导师飞升后不限。") + "战团编制 " + size + " / " + cap + "。", list.len() == 0 ? "没有等待收编的亡魂。" : "");
     foreach (i, rec in list)
     {
         local index = i, entry = rec, cls = entry.Class in this.SoulboundClasses ? this.SoulboundClasses[entry.Class] : null, title = "锁魂者" + (cls == null ? "" : " · " + cls.Name), stats = [];
@@ -649,7 +664,7 @@ S.soulboundPanel <- function( _screen )
                 stats.push({ icon = "ui/icons/" + icons[j] + ".png", name = this.SoulboundStatNames[j], value = shown + "" });
             }
         this.craftRow(_screen, { verb = "收编", name = entry.Name, icon = "ui/backgrounds/pale_sb_" + entry.Class + ".png", sub = title, kind = title, lore = cls == null ? "" : cls.Description, stats = stats,
-            traits = entry.LegacyName != "" ? [{ name = "生前特技", desc = entry.LegacyName, bad = false }] : [], cost = [this.craftChain(1)], need = [{ text = "名册空位", short = "名册已满", ok = size < cap }, {text="缚魂锁链",short="缺锁链",ok=this.countItems("misc.pale_chain")>0}] }, @() S.recruitSoulbound(index));
+            traits = entry.LegacyName != "" ? [{ name = "生前特技", desc = entry.LegacyName, bad = false }] : [], cost = [this.craftChain(1)], need = [{ text = "名册空位", short = "名册已满", ok = size < cap }, this.soulboundSeat(entry.Class), {text="缚魂锁链",short="缺锁链",ok=this.countItems("misc.pale_chain")>0}] }, @() S.recruitSoulbound(index));
     }
     if (list.len() > 0)
         this.option(_screen, "放走" + list[0].Name + "（不扣链）", @() S.dropSoulbound(0));

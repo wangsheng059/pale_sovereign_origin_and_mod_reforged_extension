@@ -125,12 +125,12 @@ this.fathers_sword_event <- this.inherit("scripts/events/event", {
 
 				if (_event.m.selectedOption == "headHit") {
 					_event.m.playerCharacter.getFlags().increment("ImprovedFathersSwordHeadHit", 1);
-					_text = _event.m.fathersSword.getName() + " 获得[color=" + this.Const.UI.Color.PositiveEventValue + "]+10%[/color] 的爆头几率"
+					_text = _event.m.fathersSword.getName() + " 获得[color=" + this.Const.UI.Color.PositiveEventValue + "]+10%[/color] 的爆头概率"
 				}
 
 				if (_event.m.selectedOption == "fatigueMinus") {
 					_event.m.playerCharacter.getFlags().increment("ImprovedFathersSwordFatigueMinus", 1);
-					_text = _event.m.fathersSword.getName() + " 减少 [color=" + this.Const.UI.Color.PositiveEventValue + "]2[/color] 点最大疲劳惩罚\n\n" +
+					_text = _event.m.fathersSword.getName() + " 减少 [color=" + this.Const.UI.Color.PositiveEventValue + "]2[/color] 点疲劳值上限惩罚\n\n" +
 						_event.m.fathersSword.getName() + " 减少 [color=" + this.Const.UI.Color.PositiveEventValue + "]1[/color] 点技能消耗疲劳。";
 				}
 

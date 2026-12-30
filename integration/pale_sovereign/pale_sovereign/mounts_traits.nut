@@ -22,7 +22,7 @@ define("living_old_wound","living","带旧伤",2,"主动值 −6、冲锋坐骑�
 define("undead_soulfire","undead","旺魂",0,"主动值 +5、坐骑疲劳每回合恢复 +1",0,{Ini=5,Rec=1});
 define("undead_salted","undead","厚盐腌",0,"坐骑最大耐久 +6%、每日防腐额外修复 +5% 最大耐久",0,{Dur=6,Balm=5});
 define("undead_leaden","undead","灌铅骨",1,"实体质量 +8、坐骑最大耐久 +8%。坐骑疲劳值上限 −6、主动值 −4",0,{Mass=8,Dur=8,Max=-6,Ini=-4});
-define("undead_miasma","undead","漏尸瘴",1,"相邻非亡灵敌人决心 −2、每次近战命中我方身体时攻击者疲劳 +2。坐骑受火焰伤害 +12%（排除火免坐骑）",0,{Fire=12});
+define("undead_miasma","undead","漏尸瘴",1,"相邻非亡灵敌人决心 −2、每次近战命中我方身体时攻击者疲劳 +2。坐骑火焰抗性 −12%（火免坐骑除外）",0,{Fire=12});
 define("undead_loose_joints","undead","松骨节",2,"坐骑最大耐久 −6%、遭钩拉/击退稳住门槛升至 58%",2,{Dur=-6,Pull=8});
 define("undead_sluggish","undead","死气涩",2,"坐骑疲劳值上限 −5、每回合疲劳恢复 −1",2,{Max=-5,Rec=-1});
 define("fly_broad_wings","flight","宽翼",0,"滞空费 −1（最低 2）、触发「翼伤」的耐久阈值由 35% 降至 30%",0,{Hover=-1,Wing=-5});
@@ -54,7 +54,7 @@ define("spider_cliff_crawler","spider","攀壁",0,"骑乘远程防御惩罚由 �
 define("spider_dry_shell","spider","轻干壳",1,"主动值 +8、坐骑疲劳恢复 +1。「畏火」每次受火焰伤害的额外耐久损失再 +3",0,{Ini=8,Rec=1});
 define("spider_dry_gland","spider","丝腺枯",2,"「吐网」坐骑疲劳消耗 +4、坐骑最大耐久 −8%",2,{Net=4,Dur=-8});
 define("hound_ghost_trail","hellhound","拖幽焰",0,"冲锋穿越敌方控制区时，沿途擦过的敌人疲劳 +3 并触发 −2 决心士气检定",0,{});
-define("hound_cold_flame","hellhound","冷焰骨",0,"坐骑疲劳值上限 +8、坐骑受到的火焰伤害 −15%",0,{Max=8,Fire=-15});
+define("hound_cold_flame","hellhound","冷焰骨",0,"坐骑疲劳值上限 +8、坐骑火焰抗性 +15%",0,{Max=8,Fire=-15});
 define("hound_soul_scorch","hellhound","焚骨煞",1,"骑手对非亡灵敌人伤害 +4%、冲锋命中使目标额外疲劳 +4。每次冲锋坐骑自损 3 点耐久",0,{});
 define("hound_biting_reins","hellhound","咬缰",2,"骑手近战防御 −2、冲锋骑手疲劳消耗 +2",2,{Def=-2,RiderCharge=2});
 define("serpent_old_scales","serpent","老蛇鳞",0,"坐骑受到的穿刺与劈砍伤害 −6%、鞍甲受到的磨损 −8%",0,{Slash=-6,Wear=-8});

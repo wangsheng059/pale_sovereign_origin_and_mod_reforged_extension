@@ -11,5 +11,5 @@ foreach (id, def in M.Mounts)
     if (!def.Undead || id in M.FireproofMounts)
         continue;
     def.FireLossMult = M.UndeadFireMult;
-    def.TraitText.push("易燃：坐骑受到的火焰伤害为 " + ::Math.round(M.UndeadFireMult * 100) + "%");
+    def.TraitText.push("易燃：坐骑火焰抗性 −" + ::Math.round((M.UndeadFireMult - 1.0) * 100) + "%");
 }

@@ -180,7 +180,7 @@ F.addSignal <- function( m,n )
     local who=n.Source, where=known?n.Target:"边境";
     local body="第 "+n.Day+" 天"+(where==who?"":" · "+who)+(stale?" · 已过期":"")+"\n";
     if (n.Key=="warning") body+="预计第 "+n.Until+" 天出发。警戒补给线，可以先袭击军械或飞行骑兵设施。";
-    else if (n.Key=="vengeance" || n.Key=="change" || n.Key=="trader") body+=n.Mission;
+    else if (["vengeance","change","trader","restore","captured"].find(n.Key)!=null) body+=n.Mission;
     else if (n.Key=="distress") body+="求援截止第 "+n.Until+" 天。可在王庭议事厅核对受袭分巢。";
     else if (n.Key=="tournament") body+="第 "+n.Until+" 天换届，可在主办地登记出战名单。";
     else body+="消息有效至第 "+n.Until+" 天。请核对战报与最近一次目击。";
@@ -281,16 +281,17 @@ F.uiSitesRow <- function( m,h )
 {
     local s=this.site(h);
     if (s==null || !this.uiKnown(h)) return;
-    local state=h.Siege?"围困中":h.Frozen?"生产冻结":"正常",owner=::World.FactionManager.getFaction(h.Owner);
+    local taken=this.occupied(h), state=h.Siege?"围困中":taken?"被占领":h.Frozen?"生产冻结":"正常",owner=::World.FactionManager.getFaction(h.Owner);
     local count=0;
     foreach (a in h.Children) if (a.Active) ++count;
     local desc="控制方　"+(owner==null?"无主":owner.getName())+"\n"+state+" · 运作中设施 "+count+" / "+h.Children.len()+"\n"+this.uiTroops(s);
     local own=h.Route=="necropolis" || !this.isLocation(h) && C.isOwnedByPlayer(s);
     if (own || this.uiVisible(s))
     {
-        if ("DefenseLine" in h && h.Kind in this.Lines) desc+="\n驻防　"+this.Lines[h.Kind].Guard[h.DefenseLine][0];
-        if (!own && !h.Frozen) desc+="\n"+this.assaultPreview(h);
+        if (!taken && "DefenseLine" in h && h.Kind in this.Lines) desc+="\n驻防　"+this.Lines[h.Kind].Guard[h.DefenseLine][0];
+        if (!own && (!h.Frozen || taken && this.guardCount(h)>0)) desc+="\n"+this.assaultPreview(h);
         if (own) desc+="\n战略储备与战团钱袋分账，冻结资金不可领取。";
+        else if (taken) desc+="\n原主　"+this.houseName(h.Original)+"\n反攻动向　"+(!("Retake" in h)?"未见集结":h.Retake.Party!=""?"复国军正在途中":h.Retake.Warned && h.Reconquest>this.D.Day?"预计第 "+h.Reconquest+" 天出发":"未见集结");
         else desc+="\n已知动向　"+(h.Plan==null?"未见集结":"正在集结");
     }
     if ("ShortageUntil" in h && this.D.Day<h.ShortageUntil) desc+="\n军械与鞍甲涨价 10%，第 "+h.ShortageUntil+" 天恢复。";
@@ -338,35 +339,35 @@ F.raidBlock <- function( h,a )
     return "";
 };
 F.FacilityEffects <- {
-    noble_royal_aerie="削减 6 名飞骑守军（5 飞马骑士 + 1 狮鹫骑士），并拦截发往圣廷的空运。启用飞行时，首毁获 1–2 只皇家飞马/狮鹫坐骑（亡灵起源获残骸）。",
-    noble_warhorse_stud="切断战马补给，阻止野外骑士重骑与空骑编组出动。",
+    noble_royal_aerie="削减 6 名飞行骑兵守军（5 飞马骑士 + 1 狮鹫骑士），并拦截发往圣廷的空运。启用飞行时，首毁获 1–2 只皇家飞马/狮鹫坐骑（亡灵起源获残骸）。",
+    noble_warhorse_stud="切断战马补给，阻止野外骑士重骑与飞行骑兵编组出动。",
     noble_armory_foundry="切断守军护甲自动修复与精锐军械供给，暂停主堡高级骑兵出征。",
     noble_levy_manor="削减 5 名主堡守军（4 重甲步兵 + 1 重甲钩镰手），并将守军补员速度减半。",
     southern_eagle_spire="削减 3 名沙漠巨鹰骑手守军，并停办竞技场巨鹰局。启用飞行时，首毁获 1–2 只沙漠/金雕坐骑（亡灵起源获残骸）。",
     southern_serpent_menagerie="切断蛇驼补给，阻止南方骑兵编组出动，并停办竞技场猛兽局。",
-    southern_alchemy_works="削减 3 名炮兵守军（1 迫击炮 + 2 工程兵），暂停火炮编组与炼金坊材料兑换。",
-    southern_spice_oasis="削减 5 名主城守军（2 征召兵 + 3 奴隶兵），切断香料金产出。",
-    goblin_court_nest_bat="削减 5 名王庭守军（1 猎空蝠骑 + 2 洞蝠骑 + 2 伏击手）并阻止大萨满战中召蝠；绿皮天灾期按序削减本轮剩余强度 8% / 8% / 4%。",
+    southern_alchemy_works="削减 3 名炮兵守军（1 臼炮 + 2 工程师），暂停火炮编组与炼金坊材料兑换。",
+    southern_spice_oasis="削减 5 名主城守军（2 征召兵 + 3 负债者），切断香料金产出。",
+    goblin_court_nest_bat="削减 5 名王庭守军（1 猎空蝠骑 + 2 暗洞蝠骑手 + 2 伏击手）并阻止大萨满战中召蝠；绿皮天灾期按序削减本轮剩余强度 8% / 8% / 4%。",
     goblin_court_nest_wolf="削减 6 名王庭守军（3 狼骑 + 3 游击手）；绿皮天灾期按序削减本轮剩余强度 8% / 8% / 4%。",
     goblin_court_nest_spider="削减 8 名王庭守军（2 蛛骑 + 3 野生巨蛛 + 3 伏击手）；绿皮天灾期按序削减本轮剩余强度 8% / 8% / 4%。",
     "crusader_hub.pegasus_sanctuary":"切断圣廷飞马/狮鹫补给；启用飞行时，首毁获 1–2 只圣廷飞马/狮鹫坐骑（亡灵起源获残骸）。",
-    "crusader_hub.consecration_forge":"切断祝圣军械与护甲修复，阻止圣廷飞骑大队出动。",
+    "crusader_hub.consecration_forge":"切断祝圣军械与护甲修复，阻止圣廷飞行骑兵大队出动。",
     "crusader_hub.inquisition_abbey":"削减 4 名圣廷苦修士守军，切断狂热产出与圣武士补员。",
-    barbarian_mammoth_pen="削减 4 名第二波守军（含猛犸与雪怪），令霜鬃大汗与猛犸骑手全员失骑；首毁保底获 1 头冻原猛犸坐骑，每次拆毁另获猛犸象牙；北地关系 −15；野蛮人入侵期按序削减剩余强度 8% / 8% / 4%。",
+    barbarian_mammoth_pen="削减 4 名第二波守军（含猛犸与冰霜巨魔），令霜鬃大汗与猛犸骑手全员失骑；首毁保底获 1 头冻原猛犸坐骑，每次拆毁另获猛犸象牙；北地关系 −15；野蛮人入侵期按序削减剩余强度 8% / 8% / 4%。",
     barbarian_frost_aerie="削减 4 名第二波守军，令守军与外派寒岭鹰骑/巨鹰全员降格为步战掷斧手；每次拆毁获 2 份寒岭霜羽；北地关系 −15；野蛮人入侵期按序削减剩余强度 8% / 8% / 4%。",
     barbarian_war_totem="削减 4 名第二波守军（2 破铁者 + 2 战歌者），切断部众日产与储备金；北地关系 −15；野蛮人入侵期按序削减剩余强度 8% / 8% / 4%。",
     bloodfang_boar_pen="削减 4 名第二波战猪骑手守军，令铁颚督军与血牙重骑全员失骑；血牙部威慑 +8。",
     bloodfang_rock_pit="削减 4 名第二波守军（1 岩石巨魔 + 3 狂战士），停止岩石巨魔外派与补充；血牙部威慑 +8。",
     bloodfang_forge="削减 4 名第二波守军（4 兽人战士），每次拆毁获 1 块黑铁粗铸锭；停产期间暂停血牙营外换铁；血牙部威慑 +8。",
-    mirefang_wyvern_nest="削减 4 名第二波守军（2 野生飞龙 + 2 飞龙掠袭手），令腐鳞龙酋失骑且飞龙单位全员降格为步战兽人；每次拆毁获 1 份飞龙鳞片并暂停飞龙巢材交换；腐鳞威慑 +8。",
+    mirefang_wyvern_nest="削减 4 名第二波守军（2 野生飞龙 + 2 兽人翼袭手），令腐鳞龙酋失骑且飞龙单位全员降格为步战兽人；每次拆毁获 1 份飞龙鳞片并暂停飞龙巢材交换；腐鳞威慑 +8。",
     mirefang_bog_pit="削减 4 名第二波守军（1 锁链沼泽巨魔 + 3 兽人战士），停止沼泽巨魔外派与补充；腐鳞威慑 +8。",
-    mirefang_totem="削减 4 名第二波守军（1 萨满 + 3 狂战士），消除守军战前巫骨图腾机关；腐鳞威慑 +8。",
-    skullsplitter_pit="削减 4 名第二波守军（1 铁疤巨兵 + 3 剥皮手），消除守军战前狂战赤菇机关；每次拆毁获 1 份狂战赤菇；赤疤威慑 +8。",
-    skullsplitter_boar_pen="削减 4 名第二波狂猪冲锋手守军，令本营与外派狂猪骑手全员失骑降格为双刀剥皮手；赤疤威慑 +8。",
-    skullsplitter_slag="削减 4 名第二波双刀剥皮手守军，切断每日 200 克朗战略储备金产出；赤疤威慑 +8。",
-    undead_siphon_obelisk="削减 4 名第二波守军（2 吸血鬼 + 2 古帝中甲兵），并令古帝守战召唤次数由 2 次降至 1 次；亡灵天灾期粉碎或虹吸完成削减本轮剩余强度 12%。",
-    undead_legion_foundry="削减 8 名第二波精锐守军（4 荣耀禁卫 + 2 焦骨精锐 + 2 什长），外派荣耀禁卫与长柄老兵半数降格为普通古帝中甲兵；每次拆毁获 1 份黑石冥金残片。",
-    undead_chariot_ossuary="削减 4 名第二波守军（2 石像鬼 + 2 骸骨战马禁卫），令征服者与军团长/百夫长全员失骑；每次拆毁获 1 份黑石冥金残片。"
+    mirefang_totem="削减 4 名第二波守军（1 萨满 + 3 狂战士），停止萨满外派，并消除守军战前巫骨图腾机关；腐鳞威慑 +8。",
+    skullsplitter_pit="削减 4 名第二波守军（1 铁疤狂暴巨兵 + 3 赤疤剥皮手），消除守军战前狂战赤菇机关；每次拆毁获 1 份狂战赤菇；赤疤威慑 +8。",
+    skullsplitter_boar_pen="削减 4 名第二波赤疤狂猪掠骑守军，令本营与外派狂猪掠骑全员失骑降格为赤疤剥皮手；赤疤威慑 +8。",
+    skullsplitter_slag="削减 4 名第二波赤疤剥皮手守军，切断每日 200 克朗战略储备金产出；赤疤威慑 +8。",
+    undead_siphon_obelisk="削减 4 名第二波守军（2 死灵学者 + 2 古代军团士兵），停止古代祭司与死灵领主外派，并令古帝守战召唤次数由 2 次降至 1 次；亡灵天灾期粉碎或虹吸完成削减本轮剩余强度 12%。",
+    undead_legion_foundry="削减 8 名第二波精锐守军（6 古代仪仗兵 + 2 古代十夫长），外派的古代仪仗兵与持长柄的古代资深老兵半数降格为古代军团士兵；每次拆毁获 1 份黑石冥金残片。",
+    undead_chariot_ossuary="削减 4 名第二波守军（2 石像鬼 + 2 骑骸骨战马的古代仪仗兵），令征服者与军团长/百夫长全员失骑；每次拆毁获 1 份黑石冥金残片。"
 };
 F.uiChild <- function( m,h,a )
 {

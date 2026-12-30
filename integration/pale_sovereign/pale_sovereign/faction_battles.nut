@@ -38,6 +38,7 @@ F.playerCount <- function()
 };
 F.battleList <- function( h )
 {
+    if (this.occupied(h)) return this.occupiers(h);
     local out = [];
     foreach (u in h.Roster)
         if (this.present(h,u)) out.push(u);
@@ -47,7 +48,9 @@ F.preflight <- function( site, r )
 {
     local h = this.of(site);
     if (h == null || r.Defense) return true;
-    if (this.Active != null || h.Destroyed || h.Frozen || h.Epoch != r.ExpectedEpoch || this.battleList(h).len() == 0) return false;
+    if (this.Active != null || h.Destroyed || h.Frozen && !this.occupied(h) || h.Epoch != r.ExpectedEpoch) return false;
+    // An occupied citadel without a recorded garrison falls back to the ordinary town defense.
+    if (this.battleList(h).len() == 0) return h.Frozen;
     r.FH_Hub <- h.UID;
     return true;
 };
@@ -92,10 +95,10 @@ F.deploy <- function( s, r, p )
 {
     local h = this.of(s);
     if (r.Defense) return false;
-    if (h == null) return this.townDefense(s,p);
+    if (h == null || h.Frozen && this.battleList(h).len() == 0) return this.townDefense(s,p);
     local b = this.battleSession(r.BattleUID,h,"assault",::Const.Faction.Enemy);
     local troops = [];
-    foreach (u in this.battleList(h)) troops.push(this.troop(h,u,b.Team));
+    foreach (u in this.battleList(h)) troops.push(this.troop(h.Frozen ? this.getHub(u.SourceHubUID) : h,u,b.Team));
     local watch=this.citadelWatch(h);
     if (watch!=null)
     {
@@ -166,6 +169,8 @@ F.findUnit <- function( hubID, key, group = "" )
     if (group != "" && group in this.D.Parties)
         foreach (u in this.D.Parties[group].Members) if (u.UID == key) return u;
     foreach (u in h.Roster) if (u.UID == key) return u;
+    foreach (other in this.D.Hubs)
+        if ("Occupiers" in other) foreach (u in other.Occupiers) if (u.UID == key) return u;
     if ("Front" in this.D) foreach (r in this.D.Front.Camps)
         if (r.Home==hubID) foreach (u in r.Members) if (u.UID==key) return u;
     foreach (g in this.D.Parties)
@@ -445,7 +450,7 @@ F.settleRoster <- function( b, result )
         if (b.Kind=="location" || b.Kind=="assault")
         {
             h.Continuation <- { Battle=b.UID, Epoch=h.Epoch, Remaining=[], Deferred=clone b.Deferred };
-            foreach (u in h.Roster) if (this.present(h,u)) h.Continuation.Remaining.push(u.UID);
+            foreach (u in this.battleList(h)) h.Continuation.Remaining.push(u.UID);
         }
     }
     if (result.Valid && "Continuation" in h && (b.Kind=="location" || b.Kind=="assault")) delete h.Continuation;

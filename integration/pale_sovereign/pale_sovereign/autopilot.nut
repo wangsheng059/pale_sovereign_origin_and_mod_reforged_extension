@@ -510,7 +510,8 @@ A.add("pale_weaken", "Enemies", function(c, s, t) {
     }
     return total;
 });
-A.add("pale_soul_chain", "Enemies", @(c, s, t) ::Autopilot.conf("paleAutoChain") && ::PaleSovereign.canMarkSoul() && ::PaleSovereign.canMarkEnemy(t.getEntity()) ? 8.5 + (t.getEntity().getSkills().hasSkill("racial.champion") ? 1 : 0) : 0);
+A.add("pale_soul_chain", "Enemies", @(c, s, t) ::Autopilot.conf("paleAutoChain") && ::PaleSovereign.canMarkSoul() && ::PaleSovereign.canMarkEnemy(t.getEntity())
+    && !(::PaleSovereign.oath() == ::PaleSovereign.Oath.Scourge && ::PaleSovereign.soulboundFull(::PaleSovereign.chainClass(t.getEntity()))) ? 8.5 + (t.getEntity().getSkills().hasSkill("racial.champion") ? 1 : 0) : 0);
 A.add("pale_corpse_shot", "Enemies", function(c, s, t) {
     if (!::Autopilot.conf("paleAutoCorpseShot") || ::BGP.Necro.getCorpse(t) != null) return 0;
     local smart = ::Autopilot.conf("bgpSmartFrontline");

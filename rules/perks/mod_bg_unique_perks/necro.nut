@@ -1910,9 +1910,7 @@
 			local heal = ::Math.min(missing, 8);
 			if (heal > 0)
 				::BGP.heal(a, heal);
-			if (!a.getSkills().hasSkill("effects.bgp_necro_surge"))
-				a.getSkills().add(::new("scripts/skills/effects/bgp_necro_surge_effect"));
-			a.getSkills().update();
+			a.setFatigue(::Math.max(0, a.getFatigue() - 5));
 			a.setDirty(true);
 			++count;
 		}
@@ -1922,7 +1920,7 @@
 		}
 	}
 	if (count > 0)
-		::BGP.log(_caster, "施法引发死灵余波，" + count + " 名友方亡灵回复 8 点生命并获得 +5 近战/远程技能");
+		::BGP.log(_caster, "施法引发死灵余波，" + count + " 名友方亡灵回复 8 点生命并恢复 5 点疲劳");
 }
 
 ::BGP.Necro.ensureGrandmasterInPerkTrees <- function()

@@ -783,7 +783,12 @@ S.ForgeJobIcons <- {
     mount_craft = "skills/pale_mounted_status.png", mount_desecrate = "ui/items/mounts/armor/pale_marmor_nether_iron_barding.png", mount_bind = "skills/pale_soulfire_lock.png", pale_barrow_crows = "skills/pale_barrow_crows.png"
 };
 
-S.forgeDays <- @() ::Math.round(this.forgeHours(this.ForgeHours) / 24.0) + " 天";
+// 各配方耗时不同（涂膏 24 小时、铸铁 48 小时、其余 120 小时），一律显示折扣后的真实耗时
+S.forgeDays <- function( _base = 0 )
+{
+    local hours = this.forgeHours(_base).tointeger();
+    return hours % 24 == 0 ? hours / 24 + " 天" : hours + " 小时";
+};
 
 S.forgeJobCost <- function( _job, _gold = 0 )
 {
@@ -800,7 +805,7 @@ S.forgeSlotNeed <- @(_town) { text = "空余炉槽", short = "炉槽已满", ok 
 S.forgeMenuPanel <- function( _screen, _town )
 {
     local active = this.activeCastleForgeSlots(_town), cap = this.castleForgeCap(_town), flags = _town.getFlags(), news = flags.get("PaleForgeNotice");
-    this.craftPage(_screen, "炉槽 " + active.len() + " / " + cap + (cap < this.MaxForgeSlots ? "，古堡每升 1 级多开 1 槽" : "") + "。每项委托耗时 " + this.forgeDays() + "，离城期间照常进行。");
+    this.craftPage(_screen, "炉槽 " + active.len() + " / " + cap + (cap < this.MaxForgeSlots ? "，古堡每升 1 级多开 1 槽" : "") + "。各配方耗时不同，见配方详情，离城期间照常进行。");
     if (typeof news == "string")
         this.CraftPage.news = news;
     foreach (entry in active)
@@ -823,7 +828,7 @@ S.forgeMenuPanel <- function( _screen, _town )
             lack = "材料不足";
         local costText = this.forgeCostLabel(i);
         this.craftRow(_screen, { group = "job", verb = "查看配方", name = recipe.Name, sub = costText, state = lack != "" ? lack : "材料齐全", lack = lack != "", open = true,
-            icon = this.ForgeJobIcons[recipe.Key], kind = costText, lore = recipe.Desc, time = this.forgeDays() },
+            icon = this.ForgeJobIcons[recipe.Key], kind = costText, lore = recipe.Desc, time = this.forgeDays("Hours" in recipe ? recipe.Hours : 0) },
             function() { S.ForgeJob = job; return "@x_forge_job"; });
     }
 };

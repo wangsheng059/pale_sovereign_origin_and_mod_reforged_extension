@@ -94,9 +94,6 @@ F.Hooks.Init.push(function(h)
     h.IsAlert <- false;
     h.RaidedByPlayer <- {};
     h.CutOffSince <- 0;
-    h.RallyUntil <- 0;
-    h.Reconquest <- 0;
-    h.Invader <- "";
     h.Watch <- null;
     h.Due.State <- 1;
     h.Due.Crusader <- 12+h.Order;

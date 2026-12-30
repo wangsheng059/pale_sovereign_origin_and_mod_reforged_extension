@@ -26,7 +26,7 @@ this.pale_soul_chain <- ::inherit("scripts/skills/skill", {
         local ret = this.getDefaultUtilityTooltip();
         local count = ::PaleSovereign.countItems("misc.pale_chain");
         local s=::PaleSovereign, scourge=s.oath()==s.Oath.Scourge;
-        ret.push({ id=10,type="text",icon="ui/icons/special.png",text="每场 1 次，标记 1–6 格内生命值不高于 "+s.markThreshold()+"% 的强敌。"+(scourge?"可标记古帝军团、堕落骑士、墓穴恶鬼、禁咒师和血族。标记后死亡的目标无法复活。":"导师须佩戴主力棺椁，勇士无需出战。可直接标记无法压低生命的灵体。斩首不影响注魂。") });
+        ret.push({ id=10,type="text",icon="ui/icons/special.png",text="每场 1 次，标记 1–6 格内生命值不高于 "+s.markThreshold()+"% 的强敌。"+(scourge?"可标记古帝军团、堕落骑士、墓穴恶鬼、禁咒师和血族。标记后死亡的目标无法复活。"+(s.isAscended()?"":"每类锁魂者每队限 1 名，导师飞升后不限。"):"导师须佩戴主力棺椁，勇士无需出战。可直接标记无法压低生命的灵体。斩首不影响注魂。") });
         ret.push({ id=11,type="text",icon="ui/icons/special.png",text="锁链牵制使目标无法溃逃，近战防御 −10，对导师伤害 −20%。" });
         ret.push({ id=12,type="text",icon="ui/icons/special.png",text="现有锁链 "+count+" 根。标记免费，战后确认"+(scourge?"收编":"注魂")+"才扣 1 根，放弃不扣。"+(s.Battle!=null && s.Battle.SoulUsed?"本场已使用。":"") });
         return ret;

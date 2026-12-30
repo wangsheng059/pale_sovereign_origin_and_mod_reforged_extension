@@ -142,7 +142,7 @@
 });
 ::NorthMod.Const.Skills.push({
 	icon = "ui/icons/fatigue.png",
-	name = "最大疲劳",
+	name = "疲劳值上限",
 	property = "Stamina"
 });
 ::NorthMod.Const.Skills.push({
@@ -152,6 +152,6 @@
 });
 ::NorthMod.Const.Skills.push({
 	icon = "ui/icons/initiative.png",
-	name = "主动性",
+	name = "主动值",
 	property = "Initiative"
 });

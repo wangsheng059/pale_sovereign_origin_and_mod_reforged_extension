@@ -107,7 +107,7 @@ if ("registerMount" in M)
                 if (!fireproof)
                 {
                     def.FireLossMult = fireMult;
-                    local fireLine = "易燃：坐骑受到的火焰伤害为 " + ::Math.round(fireMult * 100) + "%";
+                    local fireLine = "易燃：坐骑火焰抗性 −" + ::Math.round((fireMult - 1.0) * 100) + "%";
                     if (def.TraitText.find(fireLine) == null)
                         def.TraitText.push(fireLine);
                 }

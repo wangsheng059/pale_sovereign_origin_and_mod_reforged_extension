@@ -452,7 +452,7 @@ F.advanceSiege <- function(c,h,f)
         local relief=this.nearHub(home,true,999,"north");
         if (relief!=null)
         {
-            local a=this.frontCommand(relief,keep,"WinterRelief","北境飞骑援军","relief",f.UID);
+            local a=this.frontCommand(relief,keep,"WinterRelief","北境飞行骑兵援军","relief",f.UID);
             if (a!=null) f.Assists.push(a.UID);
         }
         if (this.holyAlive() && this.on("CrusaderLink") && !this.inRift(home.Owner) && this.freshHome(holy)

@@ -1093,8 +1093,8 @@ mod.hook("scripts/skills/actives/rf_flaming_arrows_skill", function(q)
         local ret = __original();
         if (M.hasMountedOnField())
         {
-            local firePct = ("UndeadFireMult" in M) ? ::Math.round(M.UndeadFireMult * 100).tointeger() : 150;
-            ret.push({ id = 91, type = "text", icon = "ui/icons/special.png", text = "对骑兵：易燃亡灵坐骑承受 " + ::MSU.Text.colorPositive(firePct + "%") + " 火焰伤害（地火不替骑手分担，坐骑按承伤比例另吃一份，鞍甲先挡）；蛛魔每次有效火伤额外损失 " + ::MSU.Text.colorPositive("5") + " 点坐骑耐久" });
+            local firePct = ("UndeadFireMult" in M) ? ::Math.round((M.UndeadFireMult - 1.0) * 100).tointeger() : 50;
+            ret.push({ id = 91, type = "text", icon = "ui/icons/special.png", text = "对骑兵：易燃亡灵坐骑火焰抗性 " + ::MSU.Text.colorPositive("−" + firePct + "%") + "（地火不替骑手分担，坐骑按承伤比例另吃一份，鞍甲先挡）；蛛魔每次有效火伤额外损失 " + ::MSU.Text.colorPositive("5") + " 点坐骑耐久" });
         }
         return ret;
     };

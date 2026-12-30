@@ -292,7 +292,9 @@ F.changeOwner <- function( h, tx )
     if (tx.OwnershipEpoch <= h.Epoch || tx.OldOwnerUID != h.Owner) return false;
     foreach (id, hold in clone h.Holds) this.cancel(h, id);
     local balance = h.Balance.StrategicCrowns;
-    this.debit(h, "withdraw." + tx.TxID, { StrategicCrowns = balance - balance / 4 }, true, "Withdrawn");
+    // The founder coming home does not empty its own treasury.
+    if (!("Cause" in tx) || tx.Cause != "retake" && tx.Cause != "treaty")
+        this.debit(h, "withdraw." + tx.TxID, { StrategicCrowns = balance - balance / 4 }, true, "Withdrawn");
     h.Epoch = tx.OwnershipEpoch;
     h.Owner = tx.NewOwnerUID;
     h.Frozen = h.Owner != h.Original;

@@ -287,7 +287,7 @@ S.UndeadTraits <- {
     // 2.1.2 Expanded 4-way linkage traits (24 new traits: 4 positive + 2 negative per family)
     zombie_charred_crust = { Name = "焦痂皮", Excluded = ["trait.pale_putrid", "trait.pale_maggot_ridden", "trait.pale_zombie_seeping_ichor", "trait.pale_zombie_holy_dread"],
         Description = "烈火与松烟在它体表焙出一层漆黑发硬的焦痂，刀斧砍上去只发出一声闷响。",
-        Effects = [["ui/icons/armor_body.png", "受到的火焰伤害 −20%，受到的劈砍伤害 −6%"]] },
+        Effects = [["ui/icons/armor_body.png", "火焰抗性 +20%，受到的劈砍伤害 −6%"]] },
     zombie_dead_weight = { Name = "死沉劲", Excluded = ["trait.pale_broken_fingers", "trait.pale_maggot_ridden"],
         Description = "生前扛惯了百斤重负的肩背仍保留着蛮横死劲，抡起兵器沉实有力。",
         Effects = [["ui/icons/regular_damage.png", "近战伤害 +3%"], ["ui/icons/fatigue.png", "疲劳值上限 +3"]] },

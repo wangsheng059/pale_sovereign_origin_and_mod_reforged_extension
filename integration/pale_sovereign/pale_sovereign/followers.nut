@@ -699,7 +699,7 @@ S.bloodStewardIntelRumor <- function()
             local party = F.entity(g.ID);
             if (party == null)
                 continue;
-            local prio = ("Kind" in g && (g.Kind == "assault" || g.Kind == "raid" || g.Kind == "expedition" || g.Kind == "vanguard" || g.Kind == "hunt")) ? 0 : 1;
+            local prio = ("Kind" in g && (g.Kind == "assault" || g.Kind == "raid" || g.Kind == "expedition" || g.Kind == "reconquest" || g.Kind == "vanguard" || g.Kind == "hunt")) ? 0 : 1;
             local where = dirText(pTile, party.getTile());
             local dest = ("Destination" in g && g.Destination != null) ? F.entity(g.Destination) : null;
             local destStr = dest != null ? ("，动向指向" + dest.getName()) : "";

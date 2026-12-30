@@ -175,7 +175,7 @@
 		Description = [
 			"解锁「驱役亡灵」（每场最多成功 3 次，消耗 " + ::MSU.Text.colorNegative("4") + " 行动点数、" + ::MSU.Text.colorNegative("18") + " 疲劳）：「驱役亡灵」可收服 6 格内亲手复活的友军（不含召唤出的僵尸与骷髅），或生命不高于 " + ::MSU.Text.colorPositive("5% + ⌊(当前决心 − 20) / 8⌋%") + "（上限 " + ::MSU.Text.colorPositive("30%") + "）的敌方亡灵（已有亡灵宠物时存入仓库。每收服一只，「驯化亡灵」延长 " + ::MSU.Text.colorNegative("3") + " 天，只累计天数。全属性 " + ::MSU.Text.colorNegative("-50%") + "、行动点 " + ::MSU.Text.colorNegative("-3") + "）。",
 			"你施放的亡灵法术效果（支配亡灵、冥府活力、岁月诅咒、衰弱术、勇士猎物、尸爆「踉跄」、千魂回响「玉骨盾」）持续时间 " + ::MSU.Text.colorPositive("+1") + " 回合。",
-			"每轮首次施放亡灵法术时，" + ::MSU.Text.colorPositive("4") + " 格内所有友方亡灵回复 " + ::MSU.Text.colorPositive("8") + " 点生命，并获得 " + ::MSU.Text.colorPositive("+5") + " 近战技能与远程技能至本轮结束。"
+			"每轮首次施放亡灵法术时，" + ::MSU.Text.colorPositive("4") + " 格内所有友方亡灵回复 " + ::MSU.Text.colorPositive("8") + " 点生命，并恢复 " + ::MSU.Text.colorPositive("5") + " 点疲劳。"
 		]
 	}]
 });

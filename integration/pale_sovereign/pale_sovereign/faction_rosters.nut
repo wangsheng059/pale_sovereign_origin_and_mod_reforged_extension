@@ -120,12 +120,7 @@ F.guardInit <- function( h )
     h.Due.Recon <- 15 + h.Order;
     if (this.isLocation(h)) this.refreshLocation(h);
 };
-F.guardCount <- function( h )
-{
-    local n = 0;
-    foreach (u in h.Roster) if (this.present(h,u)) ++n;
-    return n;
-};
+F.guardCount <- @(h) this.battleList(h).len();
 F.present <- function( h, u )
 {
     return u.Alive && u.InService && (u.Facility < 0 || this.operating(h,u.Facility)) && !(u.Role in h.Away);

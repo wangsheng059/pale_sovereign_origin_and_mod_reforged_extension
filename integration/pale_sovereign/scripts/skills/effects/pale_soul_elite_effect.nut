@@ -21,7 +21,7 @@ this.pale_soul_elite_effect <- ::inherit("scripts/skills/skill", {
         if (S.oath()==S.Oath.Scourge)
         {
             local cls=S.chainClass(actor);
-            return text+(cls==null?"":"可收编为【"+S.SoulboundClasses[cls].Name+"】。")+"击杀并获胜后确认收编消耗 1 根锁链。";
+            return text+(cls==null?"":"可收编为【"+S.SoulboundClasses[cls].Name+"】。"+(S.soulboundFull(cls)?"队伍里已有 1 名同类锁魂者，导师飞升前无法再收编。":""))+"击杀并获胜后确认收编消耗 1 根锁链。";
         }
         text+="击杀并获胜后可为勇士注魂，无需放出勇士或保留头颅。";
         local species = S.soulSpeciesOfActor(actor);

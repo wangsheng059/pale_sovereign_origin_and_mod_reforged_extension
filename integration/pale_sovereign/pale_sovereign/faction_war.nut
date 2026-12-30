@@ -17,10 +17,14 @@ F.nearHub <- function( h, friend, maxDist=999, kind="" )
 F.enemyHub <- function( h, target )
 {
     if (target==null || target==h || target.Destroyed || h.Frozen || this.allied(h,target)) return false;
+    local side=target.Kind;
     if (target.Frozen)
     {
         local own=::World.FactionManager.getFaction(h.Owner);
-        return target.Original==h.Original || own!=null && !own.isAlliedWithPlayer();
+        if (!this.occupied(target)) return target.Original==h.Original || own!=null && !own.isAlliedWithPlayer();
+        // An occupied citadel fights for its captor, not for the house that lost it.
+        if (own==null || h.Owner==target.Owner || own.isAlliedWith(target.Owner)) return false;
+        side=this.citadelSide(target);
     }
     if (this.isFrontier(h.Kind) || this.isFrontier(target.Kind)) return this.frontierEnemy(h,target);
     if (h.Kind=="court" || target.Kind=="court")
@@ -28,8 +32,8 @@ F.enemyHub <- function( h, target )
         if (h.Kind=="holy" && !this.D.Court.Exposed && !this.isCrisis("greenskins")) return false;
         return true;
     }
-    if (this.isCrisis("holy")) return (h.Kind=="south")!=(target.Kind=="south");
-    return this.isCrisis("noble") && h.Kind=="north" && target.Kind=="north";
+    if (this.isCrisis("holy")) return (h.Kind=="south")!=(side=="south");
+    return this.isCrisis("noble") && h.Kind=="north" && side=="north";
 };
 // A paid patrol may reinforce one neighbouring citadel. Read-only lookups never recruit units.
 F.canWatchCitadel <- function( home,target )
@@ -227,19 +231,10 @@ F.assaultTarget <- function( h, g, p, victim )
         if (!damaged && g.Kind!="purge")
             foreach (a in victim.Children)
                 if (a.Active && this.damageManagedFacility(a.UID,"raid")) { damaged=true; break; }
-        if (!this.isLocation(victim) && this.missionClass(g.Kind)>=3 && !this.retreatThreshold(g))
-        {
-            victim.Invader=h.UID;
-            victim.RallyUntil=this.D.Day+5;
-            if (h.Kind=="north" || h.Kind=="south")
-            {
-                local tx={ TxID=id, SiteUID=C.describeSite(site).SiteUID, OldOwnerUID=victim.Owner, NewOwnerUID=h.Owner, ExpectedEpoch=victim.Epoch, Cause="offscreen" };
-                local verdict=C.transferSite(site,::World.FactionManager.getFaction(h.Owner),tx);
-                if (verdict.Status=="committed") victim.Reconquest=this.D.Day+::Math.rand(12,18);
-            }
-        }
         if (g.Kind=="wing_raid") site.getFlags().set("FH_NightPanicUntil",this.D.Day+8);
         this.report("raid",h,site,this.D.Day,0,g.Kind,g.UID);
+        if (!this.isLocation(victim) && this.missionClass(g.Kind)>=3 && !this.retreatThreshold(g)
+            && (h.Kind=="north" || h.Kind=="south") && this.seizeCitadel(h,g,victim,id)) return;
     }
     if (this.isLocation(victim)) this.refreshLocation(victim);
     if (g.Members.filter(@(_,u) u.Alive).len()==0) { this.partyLost(g,false); return; }
@@ -251,6 +246,7 @@ F.updateMilitary <- function( h, g, p, dest, near )
     if ("Lamp" in g && this.lampPatrolTick(g,p)) return;
     if (g.Kind=="auction" && "updateAuction" in this) return this.updateAuction(h,g,p,dest,near);
     if (g.Kind=="escort" && "updateEscort" in this) return this.updateEscort(h,g,p,dest,near);
+    if (g.Kind=="reconquest") return this.retakeTick(h,g,p,near);
     if (g.State=="returning") { if (near) this.settleParty(h,g,p); return; }
     if ("PurgeNest" in g && (!this.validPurgeNest(g) || g.Facility!=g.PurgeNest.Slot || g.Destination!=g.Target))
     {

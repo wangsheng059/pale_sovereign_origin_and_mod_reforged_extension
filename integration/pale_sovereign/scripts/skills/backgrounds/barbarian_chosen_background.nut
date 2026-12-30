@@ -73,7 +73,7 @@ this.barbarian_chosen_background <- this.inherit("scripts/skills/backgrounds/cha
 				id = 11
 				type = "text",
 				icon = "ui/icons/fatigue.png",
-				text = "[color=" + this.Const.UI.Color.PositiveValue + "]+6[/color] 最大疲劳"
+				text = "[color=" + this.Const.UI.Color.PositiveValue + "]+6[/color] 疲劳值上限"
 			},
 			{
 				id = 11

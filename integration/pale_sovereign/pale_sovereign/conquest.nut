@@ -113,7 +113,7 @@ S.Mod.hook("scripts/events/events/conquest_assault_event", function(q)
                     introduction.call(this,_event);
                     if (!("FH" in S) || !S.FH.Enabled || _event.m.Town==null || _event.m.Town.isNull()) return;
                     local town=_event.m.Town.get(), h=S.FH.of(town);
-                    if (h!=null && !h.Frozen)
+                    if (h!=null && (!h.Frozen || S.FH.occupied(h) && S.FH.guardCount(h)>0))
                     {
                         this.Text+="\n\n"+S.FH.assaultPreview(h);
                         this.Text+="\n"+(h.Kind=="north"?"城墙与塔楼。":"城墙与街巷。")+"敌军增援受空位限制。选择进攻才会宣战。";

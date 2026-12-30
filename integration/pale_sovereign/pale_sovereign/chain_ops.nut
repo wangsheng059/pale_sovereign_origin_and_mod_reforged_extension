@@ -665,6 +665,15 @@ S.VictoryHooks.push(function()
     this.set("RecallNotice", 1);
 });
 
+// 残魂快照里的锁魂者类别；普通常驻亡灵返回空串
+S.recallClass <- function( _rec )
+{
+    foreach (entry in this.splitList(_rec.Flags, ";"))
+        if (entry.find("PaleSoulbound=") == 0)
+            return entry.slice(14);
+    return "";
+};
+
 S.recallPanel <- function( _event, _screen )
 {
     local list = this.pendingList("Recall"), cost = [this.craftChain(this.RecallCost.Chain)];
@@ -672,14 +681,18 @@ S.recallPanel <- function( _event, _screen )
     this.craftPage(_screen, "把阵亡亡灵的魂火拘回来，下一场战斗开始前有效。", list.len() == 0 ? "没有可以召返的残魂。" : "");
     foreach (i, rec in list)
     {
-        local index = i, entry = rec;
-        this.craftRow(_screen, { verb = "召返", name = entry.Name, icon = "skills/pale_chain.png", sub = entry.Level + " 级", kind = "残魂 · " + entry.Level + " 级", cost = cost, need = [{ text = "名册空位", short = "名册已满", ok = ::World.getPlayerRoster().getSize() < ::World.Assets.getBrothersMax() }],
+        local index = i, entry = rec, cls = this.recallClass(rec), need = [{ text = "名册空位", short = "名册已满", ok = ::World.getPlayerRoster().getSize() < ::World.Assets.getBrothersMax() }];
+        if (cls != "")
+            need.push(this.soulboundSeat(cls));
+        this.craftRow(_screen, { verb = "召返", name = entry.Name, icon = "skills/pale_chain.png", sub = entry.Level + " 级", kind = "残魂 · " + entry.Level + " 级", cost = cost, need = need,
             traits = [{ name = "归队", desc = "生命值 10%，保留全部成长，装备遗失", bad = false }, { name = "裂魂印记", desc = "每名亡灵一生只能召返 1 次", bad = true }] }, function()
         {
             local pending = S.pendingList("Recall");
             if (index >= pending.len() || S.countItems("misc.pale_chain") < S.RecallCost.Chain || S.get("Reserve") < S.RecallCost.Reserve
                 || ::World.getPlayerRoster().getSize() >= ::World.Assets.getBrothersMax())
                 return "缚魂锁链或防腐尸骸不够，或者名册已满。";
+            if (S.soulboundFull(cls))
+                return "队伍里已有 1 名同类锁魂者，导师飞升前每类限 1 名。未消耗锁链与防腐尸骸。";
             S.removeMaterial("chain");
             S.changeReserve(-S.RecallCost.Reserve);
             local rec = pending.remove(index);

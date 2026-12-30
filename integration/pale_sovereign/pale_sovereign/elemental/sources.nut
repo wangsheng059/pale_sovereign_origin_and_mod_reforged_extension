@@ -296,7 +296,7 @@ E.BookText <- {
     ["actives.sb_firebomb_skill"]=[5,"地狱火持续 3 回合，每次腐蚀头甲和身甲各 20–40 点，另造成 1–40 点非致死火焰伤害。"],
     ["actives.sb_blackbomb_skill"]=[5,"随机施加负面状态。抽中伤害时造成 10–30 点非致死魔法直伤。"],
     ["actives.sb_waterbomb_skill"]=[5,"洪水把地面变成沼泽，冲击使目标损失 10–15 点生命，至少保留 1 点。"],
-    ["actives.sb_puri_skill"]=[5,"有 70% 几率对敌方亡灵造成 20–50 点圣光直伤。"]
+    ["actives.sb_puri_skill"]=[5,"有 70% 概率对敌方亡灵造成 20–50 点圣光直伤。"]
 };
 foreach (n in ["electric","holyspear","firebomb","blackbomb","waterbomb","puri"])
     E.HooksMod.hook("scripts/skills/actives/sb_"+n+"_skill",function(q)

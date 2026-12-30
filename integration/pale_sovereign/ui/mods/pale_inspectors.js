@@ -1375,7 +1375,7 @@
                 : "";
             _ui.body.html(
                 '<div class="pale-hub-scroll">' +
-                    '<div class="pale-inspect-empty">当前战团名册中没有已收编的锁魂者。' + pendMsg + "<br/>天灾导师用【缚魂锁链】标记濒死的亡灵精锐。击杀并获胜后，确认收编才消耗 1 根锁链，放弃不扣链。</div>" +
+                    '<div class="pale-inspect-empty">当前战团名册中没有已收编的锁魂者。' + pendMsg + "<br/>天灾导师用【缚魂锁链】标记濒死的亡灵精锐。击杀并获胜后，确认收编才消耗 1 根锁链，放弃不扣链。每类锁魂者限 1 名，导师飞升后不限。</div>" +
                 "</div>"
             );
             return;
