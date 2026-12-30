@@ -87,8 +87,11 @@ foreach (name,_ in F.AnimalSkins)
             local title=this.getName();
             F.paintBeast(this);
             local r=__original(_killer,_skill,_tile,_fatalityType);
-            if (_tile!=null && _tile.Properties.has("Corpse") && _tile.Properties.Corpse!=null)
-                _tile.Properties.Corpse.CorpseName=title;
+            if (_tile!=null && _tile.Properties.has("Corpse"))
+            {
+                local corpse=_tile.Properties.get("Corpse");
+                if (corpse!=null) corpse.CorpseName=title;
+            }
             return r;
         }
     });

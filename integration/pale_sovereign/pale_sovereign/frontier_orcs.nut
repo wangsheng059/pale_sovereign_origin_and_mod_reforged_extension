@@ -191,7 +191,7 @@ F.pitReply <- function(p,key)
     local rival=this.neighborTribe(h);
     if (rival==null) return false;
     local amount=::Math.floor(this.available(h,"WarbandStock")*0.20).tointeger();
-    if (amount<=0 || !this.debit(h,p.UID+".mushrooms",{WarbandStock=amount},false,"Spoiled")) return false;
+    if (amount<=0 || !this.debit(h,p.UID+".mushrooms",{WarbandStock=amount},false,"Lost")) return false;
     this.tribalWar(this.isCrisis("greenskins")?12:15,"赤菇挑衅",p.Home,rival.Kind);
     p.Done=true;p.Invited=true;
     return true;

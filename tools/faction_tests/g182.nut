@@ -546,11 +546,12 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                                 local v = spawnActor(vs, i, 4, enemy);
                                 local vTile = v.getTile();
                                 v.kill(vs.Killer, vs.Skill, vs.Fatality, true);
-                                local hasCorpse = vTile != null && vTile.Properties.has("Corpse") && vTile.Properties.Corpse != null;
+                                local corpse = (vTile != null && vTile.Properties.has("Corpse")) ? vTile.Properties.get("Corpse") : null;
+                                local hasCorpse = corpse != null;
                                 c.ok(hasCorpse, "corpse spawned " + vs.Tag);
                                 T.logPair("v46_corpse", {
                                     tag = vs.Tag, fatality = vs.Fatality,
-                                    corpse = hasCorpse ? vTile.Properties.Corpse.CorpseName : "none"
+                                    corpse = (hasCorpse && "CorpseName" in corpse) ? corpse.CorpseName : "none"
                                 });
                             }
                             T.despawnUnit(killerBolt);

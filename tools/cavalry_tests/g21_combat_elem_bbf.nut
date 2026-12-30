@@ -729,7 +729,7 @@ local function frontier(c)
     {
         local Tr=M.Traits;
         local six=["siege_tusks","winter_fleece","massive_frame","battle_tried","old_knee","worn_tusks"];
-        foreach (k in six) c.ok(k in Tr.Registry && Tr.Registry[k].Group=="mammoth","mammoth trait defined "+k);
+        foreach (k in six) c.ok(k in Tr.Registry && Tr.Registry[k].Pool=="mammoth","mammoth trait defined "+k);
         c.ok(Tr.Excluded.siege_tusks.worn_tusks && Tr.Excluded.worn_tusks.siege_tusks,"siege_tusks <-> worn_tusks symmetric exclusion");
 
         local u=actor(2,2,"humans/barbarian_chosen");
@@ -1068,10 +1068,10 @@ local function frontier(c)
         local bro=actor(6,2,"player",player), sl=::Const.ItemSlot;
         local wMain=equipped(bro,weapons+"arming_sword",sl.Mainhand);
         E.temper(wMain,"Fire",5,8);
-        wMain.m.BBF <- { Version = 2, Original = B.capture(wMain,"weapon"), Stats = { TierID = 1, Kind = "weapon", Keys = ["ELEM_ICE"], ELEM_ICE = 6 } };
+        wMain.m.BBF <- { Version = 2, Kind = "weapon", Original = B.capture(wMain,"weapon"), Stats = { TierID = 1, Kind = "weapon", Keys = ["ELEM_ICE"], ELEM_ICE = 6 } };
         local wOff=equipped(bro,weapons+"fh_orc_offhand_cleaver",sl.Offhand);
         E.temper(wOff,"Acid",5,8);
-        wOff.m.BBF <- { Version = 2, Original = B.capture(wOff,"weapon"), Stats = { TierID = 1, Kind = "weapon", Keys = ["ELEM_NECRO"], ELEM_NECRO = 6 } };
+        wOff.m.BBF <- { Version = 2, Kind = "weapon", Original = B.capture(wOff,"weapon"), Stats = { TierID = 1, Kind = "weapon", Keys = ["ELEM_NECRO"], ELEM_NECRO = 6 } };
         local oil1=::new("scripts/items/misc/fh_oil_thunder"), oil2=::new("scripts/items/misc/fh_oil_thunder");
         bro.getItems().addToBag(oil1);bro.getItems().addToBag(oil2);
         bro.getSkills().update();
@@ -1107,8 +1107,8 @@ local function frontier(c)
         {
 
         // 1. V1: 1-durability mount & 1-armor barding with pale_soul_33 or spider fire resist never lock immortal.
-        local atk=put("scripts/entity/tactical/enemies/bandit_raider",7,2,player);
-        local rider1=put("scripts/entity/tactical/enemies/bandit_raider",2,2,enemy);
+        local atk=actor(7,2,"enemies/bandit_raider",player);
+        local rider1=actor(2,2,"enemies/bandit_raider",enemy);
         rider1.getBaseProperties().Hitpoints=200;rider1.getSkills().update();rider1.setHitpoints(200);
         equipped(rider1,"scripts/items/armor/linen_tunic",::Const.ItemSlot.Body);
         rider1.getSkills().add(::new("scripts/skills/traits/pale_soul_33_trait"));
@@ -1128,11 +1128,11 @@ local function frontier(c)
         c.eq(spTide.DurabilityLoss,10,"V1 tide crossbow x1.15 clamps cleanly to 10 without overflow");
 
         // 2. V2: Cross-layer morale isolation (MV_getMoraleCheckSupport / Threat).
-        local gBro=put("scripts/entity/tactical/player",5,3,player);
-        local airAlly1=put("scripts/entity/tactical/enemies/frost_eagle",5,2,player);
-        local airAlly2=put("scripts/entity/tactical/enemies/frost_eagle",6,3,player);
-        local airFoe=put("scripts/entity/tactical/enemies/frost_eagle",4,3,enemy);
-        local fleeFoe=put("scripts/entity/tactical/enemies/bandit_thug",5,4,enemy);
+        local gBro=actor(5,3,"player",player);
+        local airAlly1=actor(5,2,"enemies/frost_eagle",player);
+        local airAlly2=actor(6,3,"enemies/frost_eagle",player);
+        local airFoe=actor(4,3,"enemies/frost_eagle",enemy);
+        local fleeFoe=actor(5,4,"enemies/bandit_thug",enemy);
         Fl.enterAirborne(airAlly1,{Instant=true,IsTakeOff=false,CooldownTurns=0,Reason="v2"});
         Fl.enterAirborne(airAlly2,{Instant=true,IsTakeOff=false,CooldownTurns=0,Reason="v2"});
         Fl.enterAirborne(airFoe,{Instant=true,IsTakeOff=false,CooldownTurns=0,Reason="v2"});
@@ -1141,7 +1141,7 @@ local function frontier(c)
         c.eq(gBro.MV_getMoraleCheckThreat(-1,0),0,"V2 ground morale threat ignores airborne enemy and fleeing ground enemy");
 
         // 3. V3 & M3: Ground fire uses 75% saddle armor share; dead mount zero phantom reduction; 1-dur overflow returns to rider; Flamewing P2 clears wing injury; null-source FHElem penetrates airborne.
-        local fireTarget=put("scripts/entity/tactical/enemies/bandit_raider",8,2,enemy);
+        local fireTarget=actor(8,2,"enemies/bandit_raider",enemy);
         local rArm=M.newRecord("warhorse",{SkipTraits=true,Source="v3",FactoryGiven=true});
         c.ok(M.putArmor(rArm,M.newArmorRecord("mail_barding",{Source="v3"})),"V3 attach mail_barding");
         local stArm=M.attach(fireTarget,rArm);
@@ -1152,14 +1152,14 @@ local function frontier(c)
         fireTarget.onDamageReceived(atk,null,hSurf);
         c.ok(stArm.Record.ArmorVal<armBefore,"V3 ground fire hits mount barding armor first (not bypassed)");
         // Dead mount (Dur==0) with share=true gives zero phantom elemental reduction.
-        local deadMountRider=put("scripts/entity/tactical/enemies/bandit_raider",8,4,enemy);
+        local deadMountRider=actor(8,4,"enemies/bandit_raider",enemy);
         local rDead=M.newRecord("tundra_mammoth",{SkipTraits=true,Source="v3dead",FactoryGiven=true});
         local stDead=M.attach(deadMountRider,rDead);
         stDead.Record.Dur=0;
         local dealtDead=E.deal(deadMountRider,atk,null,4,40,"direct",0,false,null,true);
         c.ok(dealtDead>=38,"V3 dead mount with share=true gives zero phantom elemental reduction (applied="+dealtDead+")");
         // 1-durability mount with share=true dies and returns overflow elemental damage to rider.
-        local lowMountRider=put("scripts/entity/tactical/enemies/bandit_raider",2,4,enemy);
+        local lowMountRider=actor(2,4,"enemies/bandit_raider",enemy);
         lowMountRider.getBaseProperties().Hitpoints=200;lowMountRider.getSkills().update();lowMountRider.setHitpoints(200);
         local rLow=M.newRecord("tundra_mammoth",{SkipTraits=true,Source="v3low",FactoryGiven=true});
         rLow.Dur=1;
@@ -1168,7 +1168,7 @@ local function frontier(c)
         c.eq(stLow.Record.Dur,0,"V3 1-durability mount killed by split elemental hit");
         c.ok(dealtLow>=55,"V3 overflow elemental damage returns to rider (applied="+dealtLow+")");
         // Flamewing Boss P2 clears pale_wing_injury_effect & calcShouldHaveWingInjury skips PermanentGrounded.
-        local fw=put("scripts/entity/tactical/enemies/bp_flamewing_wyvern_boss",9,2,enemy);
+        local fw=actor(9,2,"enemies/bp_flamewing_wyvern_boss",enemy);
         fw.getSkills().add(::new("scripts/skills/effects/pale_wing_injury_effect"));
         fw.setHitpoints(::Math.max(1,(fw.getHitpointsMax()*0.25).tointeger()));
         fw.triggerEnragedPhase2();
@@ -1197,7 +1197,7 @@ local function frontier(c)
         c.eq(AC.getValidLivingPermanentInjuries(TL.Schrat).len(),3,"O5 living schrat has 3 limb injuries");
         local wyvIDs=AC.getValidLivingPermanentInjuries(TL.WildWyvern).map(@(p) p[0]);
         c.ok(wyvIDs.find("injury.missing_finger")==null && wyvIDs.find("injury.weakened_heart")!=null,"O5 living wyvern excludes finger and keeps weakened_heart");
-        local pDummy=put("scripts/entity/tactical/enemies/bandit_thug",3,6,player);
+        local pDummy=actor(3,6,"enemies/bandit_thug",player);
         local keepPaths=[
             "scripts/skills/effects/direwolf_resolve_effect",
             "scripts/skills/actives/pale_flamewing_bite",
@@ -1210,12 +1210,12 @@ local function frontier(c)
         foreach (sp in keepPaths) { local sk=::new(sp); pDummy.getSkills().add(sk); keepIDs.push(sk.getID()); }
         AC.stripEnemySkills(pDummy);
         foreach (kid in keepIDs) c.ok(pDummy.getSkills().hasSkill(kid),"M8 pet_skills whitelist preserves "+kid);
-        local spearman=put("scripts/entity/tactical/player",10,4,player);
-        spearman.getItems().equip(::new("scripts/items/weapons/fighting_spear"));
-        local hoverFoe=put("scripts/entity/tactical/enemies/frost_eagle",10,3,enemy);
+        local spearman=actor(10,4,"player",player);
+        equipped(spearman,weapons+"fighting_spear",::Const.ItemSlot.Mainhand);
+        local hoverFoe=actor(10,3,"enemies/frost_eagle",enemy);
         Fl.enterAirborne(hoverFoe,{Instant=true,IsTakeOff=false,CooldownTurns=0,Reason="m1"});
         c.ok(M.canBrace(spearman,atk),"M1 ground spearman canBrace ignores adjacent airborne enemy");
-        local vult=put("scripts/entity/tactical/enemies/bp_ash_vulture",10,6,player);
+        local vult=actor(10,6,"enemies/bp_ash_vulture",player);
         local scavSk=vult.getSkills().getSkillByID("actives.pale_vulture_scavenge");
         if (scavSk!=null && "isValidScavengeCorpseTile" in scavSk)
         {
@@ -1235,30 +1235,30 @@ local function frontier(c)
             cTile.IsCorpseSpawned=oldSpawned;
             if (oldCorpse!=null) cTile.Properties.set("Corpse",oldCorpse); else cTile.Properties.remove("Corpse");
         }
-        local mamBro=put("scripts/entity/tactical/player",1,1,player);
+        local mamBro=actor(1,1,"player",player);
         M.attach(mamBro,M.newRecord("tundra_mammoth",{SkipTraits=true,Source="m8",FactoryGiven=true}));
         local mRacial=mamBro.getSkills().getSkillByID("racial.pale_mounted");
         local sawMinus5=false;
         if (mRacial!=null) foreach (row in mRacial.getTooltip()) if ("text" in row && row.text.find("远程防御")!=null && row.text.find("-5")!=null) sawMinus5=true;
         c.ok(sawMinus5,"M8 mammoth pale_mounted_racial tooltip shows -5 RangedDefense");
-        local flyerGround=put("scripts/entity/tactical/enemies/frost_eagle",8,6,player);
-        local adj1=put("scripts/entity/tactical/enemies/bandit_thug",7,6,enemy);
-        local adj2=put("scripts/entity/tactical/enemies/bandit_thug",9,6,enemy);
-        local adj3=put("scripts/entity/tactical/enemies/bandit_thug",8,5,enemy);
+        local flyerGround=actor(8,6,"enemies/frost_eagle",player);
+        local adj1=actor(7,6,"enemies/bandit_thug",enemy);
+        local adj2=actor(9,6,"enemies/bandit_thug",enemy);
+        local adj3=actor(8,5,"enemies/bandit_thug",enemy);
         adj3.getSkills().add(::new("scripts/skills/effects/stunned_effect"));
         adj3.getSkills().update();
         c.eq(Fl.getTakeOffBlock(flyerGround),null,"O2 stunned enemy excluded from 3-enemy take-off crowd block");
 
         // 5. V6 mammothPush cavalry & M4 bog unhold frontier field + V8a Plan A AI arbitration tables.
-        local mamPushA=put("scripts/entity/tactical/enemies/wild_tundra_mammoth",4,6,player);
-        local cavVictim=put("scripts/entity/tactical/enemies/bandit_raider",5,6,enemy);
+        local mamPushA=actor(4,6,"enemies/wild_tundra_mammoth",player);
+        local cavVictim=actor(5,6,"enemies/bandit_raider",enemy);
         M.attach(cavVictim,M.newRecord("warhorse",{SkipTraits=true,Source="v6",FactoryGiven=true}));
         local startTileID=cavVictim.getTile().ID, pushCtx={Ram={Total=60},Blocked=false};
         F.mammothPush(mamPushA,cavVictim,null,pushCtx);
         c.ok(cavVictim.getTile().ID!=startTileID,"V6 mammothPush displaces mounted cavalry 1 tile");
         c.eq(M.Battle.FreeMove,null,"V6 mammothPush clears FreeMove synchronously");
         if (!::Tactical.getNavigator().IsTravelling) c.ok(!pushCtx.FH_Moving,"V6 mammothPush clears FH_Moving when settled");
-        local bog=put("scripts/entity/tactical/enemies/orc_bog_unhold",11,5,enemy);
+        local bog=actor(11,5,"enemies/orc_bog_unhold",enemy);
         c.ok(F.hasFrontierActorsOnField(),"M4 hasFrontierActorsOnField detects orc_bog_unhold");
         F.ensurePlayerFrontierField();
         c.ok(gBro.getSkills().hasSkill("effects.fh_frontier_field"),"M4 ensurePlayerFrontierField attaches fh_frontier_field");
@@ -1269,9 +1269,9 @@ local function frontier(c)
         c.ok(!M.AI.isFrontlineBlocked({m={Mode="rotate_rescue"}},true,100.0),"V8a isFrontlineBlocked never zeros rotate_rescue");
 
         // 6. Track 1 + Track 3 Followers Combat: Embalmer 1/5, Blood Steward 2, Banshee 1, Wight Captain 4/5, Elemental off gate, mount zero follower resist.
-        local zBro=put("scripts/entity/tactical/player",1,5,player);
+        local zBro=actor(1,5,"player",player);
         zBro.getFlags().set("undead",true);zBro.getFlags().set("PalePermanentUndead",true);
-        local ghBro=put("scripts/entity/tactical/player",1,6,player);
+        local ghBro=actor(1,6,"player",player);
         ghBro.getFlags().set("undead",true);ghBro.getFlags().set("PalePermanentUndead",true);ghBro.getFlags().set("PaleGhost",true);
         c.ok(S.isZombieFamily(zBro) && S.isGhostFamily(ghBro),"follower lineage flags recognized for zombie & ghost");
         local zBase=E.sheet(zBro), ghBase=E.sheet(ghBro), livBase=E.sheet(gBro);
@@ -1295,7 +1295,7 @@ local function frontier(c)
         zBro.getSkills().update();
         c.ok(::Math.abs(zBro.getCurrentProperties().DamageReceivedTotalMult-1.0)<0.001,"Embalmer Lv5 removed legacy 0.95 DamageReceivedTotalMult");
         // Wight Captain Lv4: ranged skeleton background tooltip removes stale night immunity + friendly cavalry mass +10%.
-        local skBro=put("scripts/entity/tactical/player",1,3,player);
+        local skBro=actor(1,3,"player",player);
         local skBg=::new("scripts/skills/backgrounds/pale_undead_background");
         skBg.m.PaleRanged=true;
         skBro.getSkills().add(skBg);
@@ -1310,7 +1310,7 @@ local function frontier(c)
         mockFL.wight_captain <- 5;
         local stCavFoe=M.getState(cavVictim), loadFoe=M.getLoadWeight(cavVictim);
         c.eq(M.ramInput(cavVictim,stCavFoe,2,false,false,0,null).AttackerMass,M.getEntityMass(cavVictim,loadFoe),"Wight Captain Lv4 grants no mass bonus to enemy cavalry");
-        local khanBoss=put("scripts/entity/tactical/enemies/barbarian_khan_boss",11,2,enemy);
+        local khanBoss=actor(11,2,"enemies/barbarian_khan_boss",enemy);
         khanBoss.getFlags().set("FH_Boss",true);
         c.ok(S.isFactionFixedBoss(khanBoss),"Wight Captain Lv5 recognizes FH_Boss fixed leader");
         khanBoss.getFlags().set("FH_PatrolBoss","proxy");
@@ -1350,7 +1350,11 @@ local function frontier(c)
         {
             local b=T.spawnUnit("scripts/entity/tactical/player",player,arena.X+2,arena.Y+1+i*2);
             if (b==null) continue;
+            // Assign a real background so vanilla player.kill() can read Background.Name if a test brother falls.
+            b.setStartValuesEx(["sellsword_background"],false);
             b.getBaseProperties().MeleeSkill=75;b.getBaseProperties().Hitpoints=110;b.getBaseProperties().Stamina=130;
+            local off=b.getItems().getItemAtSlot(::Const.ItemSlot.Offhand);
+            if (off!=null) b.getItems().unequip(off);
             local w=equipped(b,weapons+"arming_sword",::Const.ItemSlot.Mainhand);
             if (i==0) { E.temper(w,"Fire",6,10); b.getSkills().add(::new("scripts/skills/perks/perk_elem_empower")); }
             equipped(b,"scripts/items/armor/mail_hauberk",::Const.ItemSlot.Body);

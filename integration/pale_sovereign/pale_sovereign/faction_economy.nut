@@ -103,7 +103,7 @@ F.reconcile <- function( h )
 };
 F.credit <- function( h, pool, n, source = "Produced", convert = true )
 {
-    if (typeof n != "integer" || n <= 0 || !(pool in h.Balance) || h.Destroyed) return 0;
+    if (typeof n != "integer" || n <= 0 || !(pool in h.Balance) || !(pool in h.Flow) || !(source in h.Flow[pool]) || h.Destroyed) return 0;
     local accepted = ::Math.min(n, h.Cap[pool] - h.Balance[pool]), overflow = n - accepted;
     h.Flow[pool][source] += n;
     h.Flow[pool].Overflow += overflow;
@@ -232,7 +232,7 @@ F.commit <- function( h, id, actual = null, product = "", reason = "Spent" )
     local order = h.Holds[id], cost = actual == null ? order.Cost : actual;
     local valid = !this.IsPreSim && !h.Destroyed && h.Epoch == order.Epoch && h.Owner == order.Owner;
     foreach (k,n in cost)
-        if (!(k in order.Cost) || typeof n != "integer" || n < 0 || n > order.Cost[k] || h.Balance[k] < n) valid = false;
+        if (!(k in order.Cost) || !(k in h.Flow) || !(reason in h.Flow[k]) || typeof n != "integer" || n < 0 || n > order.Cost[k] || h.Balance[k] < n) valid = false;
     this.cancel(h, id);
     if (!valid) return null;
     foreach (k,n in cost)

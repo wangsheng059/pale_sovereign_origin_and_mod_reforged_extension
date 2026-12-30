@@ -10,12 +10,45 @@
         return screen.getModule("TooltipModule");
     };
 
-    var isTipVisible = function (tip) {
-        if (!tip || !tip.mContainer) return false;
-        var hasBlock = tip.mContainer.hasClass("display-block");
-        var hasNone = tip.mContainer.hasClass("display-none");
-        var parentHidden = tip.mContainer.parent().hasClass("display-none");
-        return !!(tip.mIsVisible && hasBlock && !hasNone && !parentHidden);
+    var readTipState = function (tip) {
+        // mod_nested_tooltips renders live tooltips into .msu-nested-tooltip on body and clears them via TooltipStack.clear() on hideTooltip().
+        var stackLen = 0;
+        if (window.MSU && MSU.NestedTooltip && MSU.NestedTooltip.TooltipStack) {
+            try { stackLen = MSU.NestedTooltip.TooltipStack.size(); } catch (eS) { stackLen = 0; }
+        }
+        var nested = $(".msu-nested-tooltip").filter(":visible");
+        if (nested.length > 0) {
+            var nRaw = (nested.text() || "").replace(/\s+/g, " ").trim();
+            return { visible: true, textLen: nRaw.length, sample: nRaw.slice(0, 80), source: "nested", stackLen: stackLen };
+        }
+        if (tip && tip.mContainer) {
+            var hasBlock = tip.mContainer.hasClass("display-block");
+            var hasNone = tip.mContainer.hasClass("display-none");
+            var parentHidden = tip.mContainer.parent().hasClass("display-none");
+            var vis = !!(tip.mIsVisible && hasBlock && !hasNone && !parentHidden);
+            var raw = (tip.mContainer.text() || "").replace(/\s+/g, " ").trim();
+            return { visible: vis, textLen: raw.length, sample: raw.slice(0, 80), source: "vanilla", stackLen: stackLen };
+        }
+        return { visible: false, textLen: 0, sample: "", source: "none", stackLen: stackLen };
+    };
+
+    var pickCleanMapPoint = function () {
+        var w = window.innerWidth || 1280;
+        var h = window.innerHeight || 720;
+        var pts = [
+            [Math.round(w * 0.50), Math.round(h * 0.50)],
+            [Math.round(w * 0.35), Math.round(h * 0.55)],
+            [Math.round(w * 0.65), Math.round(h * 0.55)],
+            [Math.round(w * 0.50), Math.round(h * 0.65)]
+        ];
+        if (window.MSU && MSU.NestedTooltip && MSU.NestedTooltip.hasTooltipSourceBeneathCursor) {
+            for (var i = 0; i < pts.length; ++i) {
+                if (!MSU.NestedTooltip.hasTooltipSourceBeneathCursor({ left: pts[i][0], top: pts[i][1] })) {
+                    return { X: pts[i][0], Y: pts[i][1] };
+                }
+            }
+        }
+        return { X: pts[0][0], Y: pts[0][1] };
     };
 
     var attachWorld = function () {
@@ -33,6 +66,8 @@
                     visible: false,
                     textLen: 0,
                     sample: "",
+                    source: "none",
+                    stackLen: 0,
                     error: ""
                 };
                 try {
@@ -40,10 +75,12 @@
                         res.ok = false;
                         res.error = "no TooltipModule";
                     } else {
-                        res.visible = isTipVisible(tip);
-                        var raw = (tip.mContainer.text() || "").replace(/\s+/g, " ").trim();
-                        res.textLen = raw.length;
-                        res.sample = raw.slice(0, 80);
+                        var st = readTipState(tip);
+                        res.visible = st.visible;
+                        res.textLen = st.textLen;
+                        res.sample = st.sample;
+                        res.source = st.source;
+                        res.stackLen = st.stackLen;
                     }
                 } catch (e) {
                     res.ok = false;
@@ -53,14 +90,30 @@
             };
             try {
                 if (mode === "show" && tip) {
-                    // Ensure parent TooltipScreen container is shown before triggering world-map tile tooltip.
+                    var ev = pickCleanMapPoint();
+                    var tipMode = req && req.tipMode ? req.tipMode : "tile-entity";
+                    if (tipMode === "tile-entity" && req && req.entityId !== null && typeof req.entityId !== "undefined") {
+                        ev.EntityId = req.entityId;
+                    }
+                    if (window.MSU && MSU.NestedTooltip) {
+                        // Drive the genuine MSU.NestedTooltip path (same as player hover; hideTooltip clears TooltipStack).
+                        var delay = 150;
+                        try {
+                            if (MSU.getSettingValue && MSU.ID) {
+                                var d = parseInt(MSU.getSettingValue(MSU.ID, "showDelay"), 10);
+                                if (!isNaN(d) && d >= 0) delay = d;
+                            }
+                        } catch (eD) {}
+                        tip.mouseEnterTile(ev);
+                        window.setTimeout(report, Math.max(500, delay + 350));
+                        return;
+                    }
+                    // Vanilla fallback without mod_nested_tooltips.
                     var host = tip.mContainer ? tip.mContainer.parent() : null;
                     if (host && host.length && host.hasClass("display-none")) {
                         host.removeClass("display-none").addClass("display-block");
                     }
-                    // World-map entity/tile tooltips query onQueryTileTooltipData via contentType "tile"
-                    // (without EntityId, which triggers tactical-only onQueryEntityTooltipData).
-                    tip.mouseEnterTile({ X: 820, Y: 420 });
+                    tip.mouseEnterTile(ev);
                     tip.showTileTooltip();
                     window.setTimeout(report, 450);
                     return;
@@ -73,7 +126,7 @@
                 window.setTimeout(report, 250);
             } catch (e) {
                 SQ.call(screen.mSQHandle, "fhWorldTipReport", {
-                    tag: tag, mode: mode, ok: false, visible: false, textLen: 0, sample: "", error: String(e)
+                    tag: tag, mode: mode, ok: false, visible: false, textLen: 0, sample: "", source: "none", stackLen: 0, error: String(e)
                 });
             }
         };

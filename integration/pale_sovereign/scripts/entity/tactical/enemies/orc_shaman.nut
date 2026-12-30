@@ -47,6 +47,7 @@ this.orc_shaman <- ::inherit("scripts/entity/tactical/actor", {
         ];
         this.m.SoundPitch = ::Math.rand(90, 100) * 0.01;
         this.getFlags().add("orc");
+        this.getFlags().add("greenskin");
         this.m.AIAgent = ::new("scripts/ai/tactical/agents/goblin_shaman_agent");
         this.m.AIAgent.setActor(this);
         this.m.PaleRiderVariant = ::Math.rand(0, 3);

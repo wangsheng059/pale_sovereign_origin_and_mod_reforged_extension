@@ -69,10 +69,10 @@ F.northBlock <- function(site,key,row)
     if (key in this.NorthCapitalOnly && !this.isNorthCapital(site)) return "仅限霜鬃大帐换购。";
     if (!this.freshHome(h) || h.Siege) return "霜鬃大帐无法供货。";
     if (stamp in z.Stocks && z.Stocks[stamp]>this.D.Day) return "第 "+z.Stocks[stamp]+" 天补货。";
+    if (key=="frost" && !S.Flight.isEnabled()) return "未启用飞行，无法换购寒岭巨鹰。";
     if (row[5]!="TribalWarband" && !this.supplied(h,row[5])) return row[5]=="MammothHerd"?"猛犸围栏停产。":"巨鹰峭壁停产。";
     if (this.available(h,row[5])<row[6]) return "库存不足，还缺 "+(row[6]-this.available(h,row[5]))+"。";
     if (row[2]=="mount" && !(row[3] in M.Mounts) || row[2]=="armor" && !(row[3] in M.Armors)) return "该货物暂时缺货。";
-    if (key=="frost" && !S.Flight.isEnabled()) return "未启用飞行，无法换购寒岭巨鹰。";
     if (row[2]=="hire" && ::World.getPlayerRoster().getSize()>=::World.Assets.getBrothersMax()) return "战团名册已满。";
     if (::World.Assets.getMoney()<this.northPrice(row)) return "克朗不足。";
     return "";

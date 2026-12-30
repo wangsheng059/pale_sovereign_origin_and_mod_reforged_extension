@@ -538,7 +538,7 @@ local function selection(c)
 
         // 2. Young wyvern 29/30 x 114/115 & Day 65 159/160 adult wyvern boundary + WildWyvernYoung StartingResourceMin.
         local dsYoung=("DynamicSpawns" in ::getroottable() && FC.WorldAfterHooksInstalled) ? ::DynamicSpawns.Public.getUnit("Unit.Pale.WildWyvernYoung") : null;
-        if (dsYoung!=null) c.eq(dsYoung.m.StartingResourceMin,115,"WildWyvernYoung DS StartingResourceMin==115");
+        if (dsYoung!=null) c.eq(("m" in dsYoung && "StartingResourceMin" in dsYoung.m) ? dsYoung.m.StartingResourceMin : dsYoung.StartingResourceMin,115,"WildWyvernYoung DS StartingResourceMin==115");
         local mire=F.getHub("orc_mirefang");
         local sawYoung30_115=false, sawAdult65_160=false;
         foreach (pair in [[29,115,false],[30,114,false],[30,115,true]])

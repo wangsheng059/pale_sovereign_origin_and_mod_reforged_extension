@@ -9,13 +9,15 @@ this.fh_orc_offhand_cleaver <- ::inherit("scripts/items/weapons/weapon", {
         this.m.ID = "weapon.fh_orc_offhand_cleaver";
         this.m.Name = "赤疤副手刮骨刀";
         this.m.Description = "赤疤剥皮手左手反握的锯齿短砍刀，专与主手兽人砍刀配合施展【刮骨连斩】。";
-        this.m.Categories = "劈砍武器，单手持";
+        this.m.Categories = "砍刀，单手持";
         this.m.IconLarge = "weapons/melee/orc_cleaver.png";
         this.m.Icon = "weapons/melee/orc_cleaver_70x70.png";
         this.m.SlotType = ::Const.ItemSlot.Offhand;
         this.m.BlockedSlotType = null;
         this.m.ItemType = ::Const.Items.ItemType.Weapon | ::Const.Items.ItemType.MeleeWeapon | ::Const.Items.ItemType.OneHanded;
         this.m.WeaponType = ::Const.Items.WeaponType.Cleaver;
+        if ("setWeaponType" in this)
+            this.setWeaponType(::Const.Items.WeaponType.Cleaver);
         this.m.IsDoubleGrippable = false;
         this.m.AddGenericSkill = true;
         this.m.ShowQuiver = false;

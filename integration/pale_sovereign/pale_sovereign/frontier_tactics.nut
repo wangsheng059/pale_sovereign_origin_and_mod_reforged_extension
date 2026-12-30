@@ -84,7 +84,9 @@ F.damageMechanism <- function(o,actor)
     local penalty=strong ? -12 : -8, stunned=0;
     foreach (u in ::Tactical.Entities.getAllInstancesAsArray())
     {
-        if (!this.frontLive(u) || u.isAlliedWith(actor) || (!u.getFlags().has("FH_Tribe") && !u.getFlags().has("greenskin"))) continue;
+        if (!this.frontLive(u) || u.isAlliedWith(actor)) continue;
+        local fl=u.getFlags();
+        if (!fl.has("FH_Tribe") && !fl.has("greenskin") && !fl.has("orc")) continue;
         u.checkMorale(-1,penalty,::Const.MoraleCheckType.Default);
         if (strong && u.ClassName=="orc_shaman" && !u.getCurrentProperties().IsImmuneToStun)
         {
@@ -161,7 +163,7 @@ F.guardCorpses <- function(a)
     foreach (t in ::Tactical.Entities.getCorpses())
     {
         if (t==null || !t.Properties.has("Corpse") || a.getTile().getDistanceTo(t)>3) continue;
-        local c=t.Properties.Corpse;
+        local c=t.Properties.get("Corpse");
         if (c==null || !("Type" in c) || c.Type==null || c.Type.find("skeleton")==null || c.Type.find("boss")!=null
             || c.Type.find("heavy")==null && c.Type.find("elite")==null && c.Type.find("centurion")==null && c.Type.find("decanus")==null) continue;
         if (("IsHeadAttached" in c && !c.IsHeadAttached) || "PaleNoResurrection" in c && c.PaleNoResurrection || "FH_Reserved" in c
@@ -202,7 +204,11 @@ F.awaken <- function(a,sk)
         foreach (t in group)
         {
             b.Reserved[t.ID] <- true;
-            t.Properties.Corpse.FH_Reserved <- true;
+            if (t.Properties.has("Corpse"))
+            {
+                local c=t.Properties.get("Corpse");
+                if (c!=null) c.FH_Reserved <- true;
+            }
         }
         local fresh=[], failure=null;
         try
@@ -224,7 +230,11 @@ F.awaken <- function(a,sk)
         foreach (tile in group)
         {
             delete b.Reserved[tile.ID];
-            if (tile.Properties.has("Corpse") && "FH_Reserved" in tile.Properties.Corpse) delete tile.Properties.Corpse.FH_Reserved;
+            if (tile.Properties.has("Corpse"))
+            {
+                local c=tile.Properties.get("Corpse");
+                if (c!=null && "FH_Reserved" in c) delete c.FH_Reserved;
+            }
             if (failure==null) ::BGP.Necro.removeCorpse(tile);
         }
         if (failure!=null)

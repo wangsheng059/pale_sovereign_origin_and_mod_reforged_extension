@@ -569,13 +569,132 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                 }
             };
 
-            local function queryWorldTip()
+            local tipTarget = camp;
+            local tipMode = "tile-entity";
+
+            local function queryTargetTip(target)
             {
-                local d = null;
-                try { d = ::Tooltip.onQueryTileTooltipData(); } catch (e1) {}
-                if (d == null) try { d = ::Tooltip.onQueryTileTooltipData(null); } catch (e2) {}
-                if (d == null) try { d = ::TooltipScreen.m.TooltipEvents.world_queryTileTooltipData(); } catch (e3) {}
-                return d;
+                local out = { Mode = "none", Data = null, Diag = "" };
+                if (target == null) return out;
+                local tid = target.getID();
+                // World-map settlements/locations/parties use contentType "tile-entity" -> onQueryEntityTooltipData([id, true]).
+                try
+                {
+                    local d = ::Tooltip.onQueryEntityTooltipData([tid, true]);
+                    if (d != null && typeof d == "array" && d.len() > 0)
+                    {
+                        out.Mode = "tile-entity";
+                        out.Data = d;
+                        return out;
+                    }
+                    out.Diag += "entArr=" + (d == null ? "null" : ("len" + d.len())) + ";";
+                }
+                catch (e1) { out.Diag += "entArrErr=" + e1 + ";"; }
+                try
+                {
+                    local d2 = ::Tooltip.onQueryEntityTooltipData(tid, true);
+                    if (d2 != null && typeof d2 == "array" && d2.len() > 0)
+                    {
+                        out.Mode = "tile-entity";
+                        out.Data = d2;
+                        return out;
+                    }
+                    out.Diag += "ent2=" + (d2 == null ? "null" : ("len" + d2.len())) + ";";
+                }
+                catch (e2) { out.Diag += "ent2Err=" + e2 + ";"; }
+                try
+                {
+                    local d3 = ::Tooltip.onQueryTileTooltipData();
+                    if (d3 != null && typeof d3 == "array" && d3.len() > 0)
+                    {
+                        out.Mode = "tile";
+                        out.Data = d3;
+                        return out;
+                    }
+                    out.Diag += "tile=" + (d3 == null ? "null" : ("len" + d3.len())) + ";";
+                }
+                catch (e3) { out.Diag += "tileErr=" + e3 + ";"; }
+                local evs = null;
+                try { evs = ::TooltipScreen.m.TooltipEvents; } catch (eEv) {}
+                if (evs != null)
+                {
+                    foreach (fn in ["strategic_queryEntityTooltipData", "world_queryEntityTooltipData", "general_queryEntityTooltipData"])
+                    {
+                        if (fn in evs)
+                        {
+                            try
+                            {
+                                local d4 = evs[fn](tid, true);
+                                if (d4 != null && typeof d4 == "array" && d4.len() > 0)
+                                {
+                                    out.Mode = "tile-entity";
+                                    out.Data = d4;
+                                    out.Diag += fn + "=ok;";
+                                    return out;
+                                }
+                            }
+                            catch (e4) { out.Diag += fn + "Err=" + e4 + ";"; }
+                        }
+                    }
+                    foreach (fn in ["strategic_queryTileTooltipData", "world_queryTileTooltipData", "general_queryTileTooltipData"])
+                    {
+                        if (fn in evs)
+                        {
+                            try
+                            {
+                                local d5 = evs[fn]();
+                                if (d5 != null && typeof d5 == "array" && d5.len() > 0)
+                                {
+                                    out.Mode = "tile";
+                                    out.Data = d5;
+                                    out.Diag += fn + "=ok;";
+                                    return out;
+                                }
+                            }
+                            catch (e5) { out.Diag += fn + "Err=" + e5 + ";"; }
+                        }
+                    }
+                }
+                return out;
+            }
+
+            local function pinAndQueryWorldTip(stageTag)
+            {
+                local candidates = [camp];
+                try
+                {
+                    local towns = ::World.EntityManager.getSettlements();
+                    if (towns != null && towns.len() > 0) candidates.push(towns[0]);
+                }
+                catch (eT) {}
+                local best = { Mode = "none", Data = null, Diag = "" };
+                foreach (cand in candidates)
+                {
+                    if (cand == null) continue;
+                    ::World.uncoverFogOfWar(cand.getTile().Pos, 500.0);
+                    try { cand.setDiscovered(true); } catch (eD) {}
+                    try { cand.setVisibleInFogOfWar(true); } catch (eV) {}
+                    tipPin = { Tile = cand.getTile(), Entity = cand };
+                    world.m.LastTileHovered = cand.getTile();
+                    world.m.LastEntityHovered = cand;
+                    local q = queryTargetTip(cand);
+                    best = q;
+                    if (q.Data != null && q.Data.len() > 0)
+                    {
+                        tipTarget = cand;
+                        tipMode = q.Mode;
+                        ::World.getCamera().setPos(cand.getPos());
+                        break;
+                    }
+                }
+                T.logPair("world_tip_query", {
+                    stage = stageTag,
+                    mode = best.Mode,
+                    rows = best.Data != null ? best.Data.len() : 0,
+                    targetId = tipTarget != null ? tipTarget.getID() : -1,
+                    diag = best.Diag
+                });
+                return best;
             }
 
             // Step A1: Verify world-map tooltip hides when opening Faction Intel and restores after closing.
@@ -584,7 +703,12 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                 try
                 {
                     c.ok(res.ok && res.error == "", "world tip probe " + res.tag + " " + res.error);
-                    T.logPair("world_tip_state", { tag = res.tag, visible = res.visible, textLen = res.textLen, sample = res.sample });
+                    T.logPair("world_tip_state", {
+                        tag = res.tag, visible = res.visible, textLen = res.textLen,
+                        source = ("source" in res) ? res.source : "",
+                        stackLen = ("stackLen" in res) ? res.stackLen : -1,
+                        sample = res.sample
+                    });
                     if (tipStage == 0)
                     {
                         c.ok(res.visible && res.textLen > 0, "world tooltip visible before opening intel");
@@ -604,12 +728,16 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                         {
                             F.uiFinish();
                             c.ok(!world.isInputLocked(), "world unlocked after closing intel");
-                            ::World.uncoverFogOfWar(camp.getTile().Pos, 500.0);
-                            world.m.LastTileHovered = camp.getTile();
-                            world.m.LastEntityHovered = camp;
-                            local qRestored = queryWorldTip();
-                            c.ok(qRestored != null && qRestored.len() > 0, "world tooltip query non-empty after closing intel");
-                            F.uiPush("fhWorldTipProbe", { mode = "show", tag = "world_tip_restored" });
+                            // Wait briefly so closeFactionMap finishes removing .fh-world-mode before re-hovering map.
+                            ::Time.scheduleEvent(::TimeUnit.Real, 300, function(_)
+                            {
+                                local qRestored = pinAndQueryWorldTip("restored");
+                                c.ok(qRestored.Data != null && qRestored.Data.len() > 0, "world tooltip query non-empty after closing intel");
+                                F.uiPush("fhWorldTipProbe", {
+                                    mode = "show", tag = "world_tip_restored",
+                                    tipMode = tipMode, entityId = tipTarget != null ? tipTarget.getID() : null
+                                });
+                            }, null);
                         }, null);
                     }
                     else if (tipStage == 2)
@@ -639,14 +767,12 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
 
             ::Time.scheduleEvent(::TimeUnit.Real, 1800, function(_)
             {
-                ::World.uncoverFogOfWar(camp.getTile().Pos, 500.0);
-                ::World.getCamera().setPos(camp.getPos());
-                tipPin = { Tile = camp.getTile(), Entity = camp };
-                world.m.LastTileHovered = camp.getTile();
-                world.m.LastEntityHovered = camp;
-                local qBefore = queryWorldTip();
-                c.ok(qBefore != null && qBefore.len() > 0, "world tooltip query non-empty before opening intel");
-                c.ok(F.uiPush("fhWorldTipProbe", { mode = "show", tag = "world_tip_before" }), "trigger initial world tooltip");
+                local qBefore = pinAndQueryWorldTip("before");
+                c.ok(qBefore.Data != null && qBefore.Data.len() > 0, "world tooltip query non-empty before opening intel");
+                c.ok(F.uiPush("fhWorldTipProbe", {
+                    mode = "show", tag = "world_tip_before",
+                    tipMode = tipMode, entityId = tipTarget != null ? tipTarget.getID() : null
+                }), "trigger initial world tooltip");
             }, null);
         }
     });

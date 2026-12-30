@@ -144,7 +144,7 @@ F.installObjectives <- function(b)
             {
                 if (!tile.hasNextTile(i)) continue;
                 local t=tile.getNextTile(i), exits=0, safe=true;
-                if (!this.openTile(t) || t.Properties.Effect!=null || ("Corpse" in t.Properties && t.Properties.Corpse!=null)) continue;
+                if (!this.openTile(t) || t.Properties.Effect!=null || (t.Properties.has("Corpse") && t.Properties.get("Corpse")!=null)) continue;
                 foreach(o in b.Objectives) if (o.Tile.getDistanceTo(t)<4) safe=false;
                 if (!safe) continue;
                 for (local j=0;j<6;++j) if (t.hasNextTile(j))

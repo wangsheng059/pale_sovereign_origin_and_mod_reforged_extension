@@ -57,7 +57,10 @@
 
 ::Legacy.MH.queue(">mod_msu", function()
 {
-	::include("scripts/items/misc/veteran_trinket_item");
+	// Do not ::include("scripts/items/misc/veteran_trinket_item") during queue execution:
+	// it calls inherit("scripts/items/item"), which marks scripts/items/item as Processed
+	// in Modern Hooks and silently drops all later hook("scripts/items/item") calls.
+	// Child trinkets load it automatically via Modern Hooks' ::inherit wrapper.
 	::Legacy.Mod = ::MSU.Class.Mod(::Legacy.ID, ::Legacy.Version, ::Legacy.Name);
 	local page = ::Legacy.Mod.ModSettings.addPage("General", "物品与臂章");
 
