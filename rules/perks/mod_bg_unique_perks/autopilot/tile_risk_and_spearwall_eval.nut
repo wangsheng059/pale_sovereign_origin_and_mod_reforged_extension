@@ -320,34 +320,44 @@ foreach (_k, _v in {
     {
         if (_actor == null || ::MSU.isNull(_actor) || _rawDmg <= 0.0)
             return 0.0;
-        local bodyArm = _actor.getArmor(::Const.BodyPart.Body);
-        local headArm = _actor.getArmor(::Const.BodyPart.Head);
-        local effArm = bodyArm * 0.72 + headArm * 0.28;
-        local skills = _actor.getSkills();
-        local bfMult = skills.hasSkill("perk.battle_forged")
-            ? ::Math.maxf(0.38, 1.0 - 0.0005 * (bodyArm + headArm))
-            : 1.0;
-        local nmbMult = 1.0;
-        local nmb = skills.getSkillByID("perk.nimble");
-        if (nmb != null)
+        local profile=this.getUnitDynamicProfile(_actor);
+        if (!profile.Alive) return 0.0;
+        local p=profile.Protection, nominal=::Math.maxf(0.0,_rawDmg*p.HP);
+        local impact=_rawDmg*::Math.maxf(0.4,_armMult)*p.Wear;
+        local direct=::Math.maxf(0.0,::Math.minf(1.0,_directMult*p.Direct)), exp=0.0;
+        // A destroyed helmet and an intact coat must not behave like two medium armor bars.
+        foreach (head in [false,true])
         {
-            try { nmbMult = ::Math.maxf(0.38, ::Math.minf(1.0, nmb.getChance())); } catch (e) { nmbMult = 0.50; }
+            local armor=head?p.Head:p.Body, wear=::Math.minf(armor,impact);
+            local loss=::Math.maxf(0.0,nominal*direct-(armor-wear)*::Const.Combat.ArmorDirectDamageMitigationMult);
+            if (armor<=wear || direct>=1.0) loss+=::Math.maxf(0.0,nominal*(1.0-direct)-wear);
+            if (!head && p.Share>0.0) loss-=::Math.minf(p.Mount,loss*p.Share)*0.65;
+            local weight=armor>=140?0.22:(armor>=70?0.28:0.35);
+            exp+=(head?0.28:0.72)*(loss*p.Phys+wear*weight);
         }
-        local recvMult = 1.0;
-        try {
-            local cp = _actor.getCurrentProperties();
-            recvMult = ::Math.maxf(0.25, cp.DamageReceivedTotalMult * cp.DamageReceivedRegularMult);
-        } catch (e) {}
+        return exp;
+    },
 
-        local rawArmImpact = _rawDmg * ::Math.maxf(0.4, _armMult) * bfMult * recvMult;
-        local armHit = ::Math.minf(effArm, rawArmImpact);
-        local remArm = ::Math.maxf(0.0, effArm - armHit);
-        local brokeFrac = (effArm <= 0.0) ? 1.0 : ::Math.maxf(0.0, 1.0 - effArm / ::Math.maxf(1.0, rawArmImpact));
-        local overflowHP = _rawDmg * brokeFrac;
-        local throughHP = (brokeFrac < 1.0) ? ::Math.maxf(0.0, _rawDmg * _directMult - remArm * 0.10) : 0.0;
-        local realHPLoss = ::Math.minf(_rawDmg, throughHP + overflowHP) * nmbMult * recvMult;
-        local armWeight = (effArm >= 140.0) ? 0.22 : (effArm >= 70.0 ? 0.28 : 0.35);
-        return realHPLoss + armHit * armWeight;
+    // A natural rush has its own straight line, cooldown and landing restrictions.
+    // Evaluate only visible, currently available threats on the ground.
+    function readyFrontierRush( foe, dest )
+    {
+        if (!("PaleSovereign" in ::getroottable()) || !("FH" in ::PaleSovereign)
+            || !dest.IsVisibleForPlayer || foe.isTurnDone() || foe.isHiddenToPlayer()
+            || !foe.getTile().IsVisibleForPlayer || foe.getCurrentProperties().IsRooted
+            || foe.getCurrentProperties().IsStunned || foe.getMoraleState()==::Const.MoraleState.Fleeing
+            || foe.isEngagedInMelee()) return false;
+        local dist=foe.getTile().getDistanceTo(dest);
+        if (dist<2 || dist>3 || dest.IsOccupiedByActor && ::PaleSovereign.Flight.isAirborne(dest.getEntity())) return false;
+        foreach (key in ["mammoth_wild_charge","rock_unhold_shoulder_ram","orc_scar_pounce"])
+        {
+            local sk=foe.getSkills().getSkillByID("actives."+key);
+            if (sk==null || sk.isHidden() || sk.isGarbage() || dist<sk.getMinRange()
+                || dist>sk.getMaxRange() || !sk.isUsable() || !sk.isAffordable()) continue;
+            local stop=::PaleSovereign.FH.rushLanding(foe,dest,key);
+            if (stop!=null && stop.IsVisibleForPlayer) return true;
+        }
+        return false;
     },
 
     function evaluateShieldwallEV( _actor, _sw, _info )
@@ -390,13 +400,6 @@ foreach (_k, _v in {
         local unshieldedAllies = 0;
         foreach (a in allAllies)
             if (a.getID() != myID && !::BGP.hasShield(a)) ++unshieldedAllies;
-
-        // Effective damage mitigation multiplier on _actor (Battle Forged heavy armor / Nimble reduce effective threat slightly).
-        local mitMult = 1.0;
-        if (_actor.getSkills().hasSkill("perk.battle_forged") && _actor.getArmor(::Const.BodyPart.Body) >= 150)
-            mitMult = 0.78;
-        else if (_actor.getSkills().hasSkill("perk.nimble") && _actor.getHitpointsPct() > 0.50)
-            mitMult = 0.72;
 
         local dmgNoSW = 0.0;
         local dmgSaved = 0.0;
@@ -491,7 +494,7 @@ foreach (_k, _v in {
                 continue;
 
             local foeReach = ::Math.max(1, ::Math.max(foe.getIdealRange(), foeProf.MaxMeleeReach));
-            if (dist > foeReach + 1) continue;
+            if (dist>foeReach+1 && (dist>3 || !this.readyFrontierRush(foe,myTile))) continue;
             if (dist == foeReach + 1 && foeZoc > 0) continue; // Pinned enemy 1 step away cannot step to us.
             if (dist <= foeReach && ::Math.abs(ft.Level - myTile.Level) > 1) continue;
 
@@ -620,12 +623,6 @@ foreach (_k, _v in {
             }
         }
 
-        local mitMult = 1.0;
-        if (_actor.getSkills().hasSkill("perk.battle_forged") && _actor.getArmor(::Const.BodyPart.Body) >= 150)
-            mitMult = 0.78;
-        else if (_actor.getSkills().hasSkill("perk.nimble") && myHP > 0.50)
-            mitMult = 0.72;
-
         foreach (foe in _info.Enemies)
         {
             if (foe == null || ::MSU.isNull(foe) || !foe.isAlive() || foe.isDying() || !foe.isPlacedOnMap()) continue;
@@ -635,7 +632,8 @@ foreach (_k, _v in {
             local ft = foe.getTile();
             local foeReach = ::Math.max(1, foe.getIdealRange());
             local dist = _tile.getDistanceTo(ft);
-            if (dist > foeReach || ::Math.abs(ft.Level - _tile.Level) > 1) continue;
+            local rush=dist>foeReach && dist<=3 && this.readyFrontierRush(foe,_tile);
+            if (!rush && (dist>foeReach || ::Math.abs(ft.Level-_tile.Level)>1)) continue;
 
             local st = this.enemyLiveStats(foe);
             local actsBeforeNext = st.CanActThisRound;
@@ -693,7 +691,7 @@ foreach (_k, _v in {
             local hitEqDmg = this.estimateHitHPEquivalent(_actor, foeProf.BestMeleeHitDmg, foeProf.BestMeleeDirect, foeProf.BestMeleeArmMult);
             local atkAP = foeProf.PrimaryMeleeAP;
             local swings = (atkAP <= 4 && !st.IsExhausted && (!st.CanActThisRound || st.AP >= 8)) ? 2.0 : (st.IsExhausted ? 0.65 : 1.0);
-            res.ExpectedDmg += turnWeight * pTgt * swings * hitEqDmg * (hitMe / 100.0);
+            res.ExpectedDmg += turnWeight * pTgt * (rush?1.0:swings) * hitEqDmg * (hitMe / 100.0);
         }
         return res;
     },

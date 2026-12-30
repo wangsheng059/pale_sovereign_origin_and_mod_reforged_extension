@@ -64,7 +64,7 @@ P.netters <- function( actor )
                 || foe.getCurrentProperties().IsStunned || !AI.isTileVisibleForAI(actor, foe.getTile())) continue;
             local nextRound = foe.isTurnDone();
             local skills = foe.getSkills(), best = null, reach = 0;
-            foreach (id in ["actives.throw_net", AI.SkillIDs.Web])
+            foreach (id in ["actives.throw_net", AI.SkillIDs.Web, "actives.pale_giant_spider_web"])
             {
                 local sk = skills.getSkillByID(id);
                 if (sk == null || sk.isGarbage() || sk.isHidden() || !sk.isUsable()
@@ -279,7 +279,116 @@ P.coverThreat <- function( actor, foe )
     });
 };
 
+// Ask who can reply before this rider acts again. The shared pressure
+// score already covers bracing, adjacent count, nets and polearm reach.
+P.exposedLanding <- function(actor, target, dest, air)
+{
+    local cache=AI.cacheFor(actor);
+    if (cache==null || dest==null || !AI.isTileVisibleForAI(actor,dest)) return 0.0;
+    return AI.memo(actor,"pa.reply:"+dest.ID+":"+target.getID()+":"+air,function()
+    {
+        local danger=0.0, cover=0, pressure=0;
+        foreach (entry in cache.Allies)
+        {
+            local friend=entry.Actor;
+            if (entry.Ranged || F.isAirborne(friend)!=air || friend.getCurrentProperties().IsStunned
+                || friend.getMoraleState()==::Const.MoraleState.Fleeing || entry.Tile.getDistanceTo(dest)>2) continue;
+            ++cover;
+            if (cover>=2) break;
+        }
+        foreach (e in cache.Enemies)
+        {
+            if (!AI.isEntityValid(e) || e.getID()==target.getID() || e.getMoraleState()==::Const.MoraleState.Fleeing
+                || e.getCurrentProperties().IsStunned || !AI.isTileVisibleForAI(actor,e.getTile())) continue;
+            local distance=e.getTile().getDistanceTo(dest);
+            if (distance>8 || !AI.actsBeforeNextTurn(e,actor)) continue;
+            local soon=e.isTurnDone(), factor=soon?0.62:1.0;
+            local threat=0.0, flying=F.isAirborne(e), weapon=M.getMainhandMelee(e);
+            if (distance>=2 && flying && F.AI.canFlyerThreatenTile(e,dest,soon,air)) threat=0.72;
+            else if (!air && distance>=3 && M.isMounted(e) && !flying && P.beforeReposition(e,dest,actor))
+            {
+                if (::BGP.Autopilot.Frontline.countScreenBlockersBetween(dest,actor,e.getTile()).Blockers==0)
+                    threat=0.62;
+            }
+            else if (!air && !flying && distance>=2 && distance<=3 && ::BGP.Autopilot.Frontline.readyFrontierRush(e,dest))
+                threat=0.60;
+            if (distance<=2 && flying==air && (air || ::Math.abs(e.getTile().Level-dest.Level)<=1))
+            {
+                local ap=soon?e.getActionPointsMax():e.getActionPoints();
+                if (weapon==null && distance==1 && ap>=4 && !e.isArmedWithRangedWeapon())
+                    threat=::Math.maxf(threat,e.getHitpointsMax()>=300?0.58:0.30);
+                else if (weapon!=null)
+                {
+                    local heavy=weapon.isItemType(::Const.Items.ItemType.TwoHanded);
+                    local step=distance>weapon.getRangeMax();
+                    if ((!step || !e.isEngagedInMelee() && !e.getCurrentProperties().IsRooted) && ap>=(heavy?5:4)+(step?2:0))
+                        threat=::Math.maxf(threat,(heavy?0.62:0.42)*(step?0.64:1.0));
+                }
+            }
+            if (threat>0.0)
+            {
+                danger+=threat*factor;
+                if (!soon) ++pressure;
+            }
+            if (danger>=2.6) break;
+        }
+        if (!cover && pressure>=2) danger+=0.44;
+        return ::Math.minf(2.85,danger)*(1.0-0.26*cover);
+    });
+};
+
 P.intercept <- function( actor, target, air, outcome, landing = null )
+{
+    if (!this.controls(actor)) return 0.0;
+    local benefit=this.interceptValue(actor,target,air,outcome,landing);
+    if (landing==null) return benefit;
+    local replies=this.exposedLanding(actor,target,landing,air);
+    if (replies<=0.0) return benefit;
+    local reserve=actor.getHitpoints()+0.28*actor.getArmor(::Const.BodyPart.Body)+0.14*actor.getArmor(::Const.BodyPart.Head);
+    local weight=reserve<100?1.34:(reserve<165?1.04:0.83);
+    if (actor.getHitpointsPct()<=0.5) weight+=0.25;
+    return benefit-replies*weight*(1.0-0.42*outcome.LethalChance);
+};
+
+// A coffin rider can inherit a skirmisher's voluntary retreat. Keep it from
+// undoing a safe approach or abandoning a usable net after a completed move.
+P.keepCoffinInFight <- function(agent,actor)
+{
+    if (actor.getFaction()!=::Const.Faction.PlayerAnimals || !this.controls(actor)
+        || actor.getHitpointsPct()<0.60 || actor.getMoraleState()==::Const.MoraleState.Fleeing
+        || actor.getCurrentProperties().IsStunned || actor.getCurrentProperties().IsRooted
+        || ::Tactical.State.isAutoRetreat() || AI.hasNegativeTile(null,actor.getTile(),actor)) return false;
+    local state=M.getState(actor);
+    if (state==null || !state.Riding || !("IsCoffinPet" in state) || !state.IsCoffinPet || state.Record.Dur*2<state.Record.DurMax
+        || F.hasWingInjury(actor) || F.isAirborne(actor) && F.getHoverTurnsLeft(actor)<1) return false;
+    local retreat=null, attack=false;
+    foreach (b in agent.m.Behaviors)
+    {
+        if (b.m.Score<=0.0) continue;
+        if (b.ClassName=="ai_retreat") retreat=b;
+        else if (b.ClassName=="ai_flee" || b.ClassName=="ai_break_free") return false;
+        else if (b.ClassName=="ai_pale_mounted_charge" || b.ClassName.find("ai_attack")==0) attack=true;
+    }
+    if (retreat==null) return false;
+    local here=actor.getTile(), danger=false, useful=false, air=F.isAirborne(actor);
+    foreach (r in agent.getKnownOpponents())
+    {
+        local e=AI.unwrap(r.Actor);
+        if (!AI.isEntityValid(e) || e.isAlliedWith(actor) || !e.isAttackable() || !AI.isTileVisibleForAI(actor,e.getTile())
+            || e.getMoraleState()==::Const.MoraleState.Fleeing) continue;
+        local d=here.getDistanceTo(e.getTile());
+        if (d<=8) useful=true;
+        if (e.getCurrentProperties().IsStunned || !AI.actsBeforeNextTurn(e,actor)) continue;
+        if (d<=1 && air==F.isAirborne(e) || d<=2 && e.getSkills().hasSkill("actives.throw_net")
+            || d<=4 && F.isAirborne(e) && F.AI.canFlyerThreatenTile(e,here,e.isTurnDone(),air)
+            || !air && d<=4 && P.readyCharge(e,here)) danger=true;
+    }
+    if (!useful || danger && !attack) return false;
+    retreat.m.Score=0.0;
+    return true;
+};
+
+P.interceptValue <- function( actor, target, air, outcome, landing = null )
 {
     if (!this.controls(actor)) return 0.0;
     // A legal dive onto an exposed support unit takes us out of danger
@@ -356,7 +465,7 @@ P.netFactor <- function( actor, foe, odds = null )
 // The move is not a promise to cast. The next evaluation reacquires the prey.
 P.netStep <- function( behavior, actor, foes, failed )
 {
-    if (foes.len() == 0 || !F.anyAirborne()) return null;
+    if (foes.len() == 0 || !this.controls(actor)) return null;
     local sk = actor.getSkills().getSkillByID("actives.throw_net");
     if (sk == null || sk.isHidden() || !sk.isUsable() || !sk.isAffordable()
         || M.getSkillBlock(sk) != null || F.getSkillBlock(sk) != null
@@ -370,18 +479,30 @@ P.netStep <- function( behavior, actor, foes, failed )
     local targets = [];
     foreach (foe in foes)
     {
-        if (!AI.isEntityValid(foe) || foe.isAlliedWith(actor) || !F.isAirborne(foe)
+        if (!AI.isEntityValid(foe) || foe.isAlliedWith(actor) || !foe.isAttackable()
             || foe.getMoraleState() == ::Const.MoraleState.Fleeing || foe.getCurrentProperties().IsStunned
             || foe.getCurrentProperties().IsRooted || F.isGiantNetImmune(foe) || M.getNetBlock(foe) != null
             || foe.getSkills().hasSkill("effects.net")) continue;
         local tile = foe.getTile(), d = origin.getDistanceTo(tile);
         if (d > range + depth || d <= 1 || !AI.isTileVisibleForAI(actor, tile)
             || (failed != null && ("counter_net:" + tile.ID) in failed)) continue;
-        local aim = this.airNetAim(actor, foe);
+        local airborne=F.isAirborne(foe);
+        if (!airborne)
+        {
+            // Match the immediate ground-net dispatch. Do not advance after
+            // an enemy that cannot charge, has already acted or is pinned.
+            if (foe.isTurnDone() || foe.getHitpoints()<=16 || !M.isMounted(foe) || !AI.isChargeCapable(foe)
+                || M.getChargeBlock(foe)!=null || foe.isEngagedInMelee()) continue;
+            local cost=M.chargeCost(M.getState(foe),foe);
+            if (cost==null || foe.getActionPoints()<cost.AP) continue;
+            if (d<=range && sk.isUsableOn(tile)) continue;
+            if (!this.readyCharge(foe,origin) && this.coverThreat(actor,foe)<=0) continue;
+        }
+        local aim = airborne?this.airNetAim(actor, foe):100;
         if (aim < 28) continue;
         local threat = this.netFactor(actor, foe, aim);
         if (threat <= 0.0 || (threat < 0.96 && !F.AI.isSkyHunter(actor))) continue;
-        targets.push({ Tile = tile, Aim = aim, Value = threat });
+        targets.push({ Tile = tile, Aim = aim, Value = threat, Air=airborne });
     }
     if (targets.len() == 0 || AI.isSquadHolding(actor)) return null;
     local room = mounted ? M.getMountFatigueAvailable(actor) - (air ? F.getHoverFatigue(actor) : 0)
@@ -392,6 +513,7 @@ P.netStep <- function( behavior, actor, foes, failed )
     {
         local dest = entry.Tile, key = "move_only:pa_net:" + dest.ID;
         if ((failed != null && key in failed) || !AI.isTileVisibleForAI(actor, dest) || this.isFire(dest)
+            || (!air && AI.hasNegativeTile(behavior,dest,actor))
             || (air && !F.canHoverAt(dest)) || F.countSameLayerHostilesAtTile(actor, dest, air) > 0) continue;
         local cost = air ? F.getFlyOverCost(actor, entry.Depth) : null;
         local stepAP = air ? cost.AP : entry.AP;
@@ -402,7 +524,7 @@ P.netStep <- function( behavior, actor, foes, failed )
         {
             local d = dest.getDistanceTo(prey.Tile);
             if (d < sk.getMinRange() || d > range) continue;
-            local odds = ::Math.min(95, prey.Aim - 10 * ::Math.max(0, d - 1));
+            local odds = prey.Air ? ::Math.min(95, prey.Aim - 10 * ::Math.max(0, d - 1)) : 100;
             if (odds < 28 || !sk.isUsableOn(prey.Tile, dest)) continue;
             local value = odds * 0.01 * prey.Value - stepAP * 0.036 - danger * 0.80;
             if (value <= bestValue) continue;
@@ -432,7 +554,7 @@ P.targetFactor <- function( actor, target, skill )
         if (active && target.getActionPoints() >= 3)
         {
             foreach (id in ["actives.orc_shaman_skull_crack", "actives.orc_shaman_totem_gaze",
-                "actives.pale_flamewing_breath", "actives.throw_net"])
+                "actives.pale_flamewing_breath","actives.pale_giant_spider_web","actives.throw_net"])
             {
                 local sk = skills.getSkillByID(id);
                 if (sk == null || sk.isHidden() || !sk.isUsable() || !sk.isAffordable()) continue;

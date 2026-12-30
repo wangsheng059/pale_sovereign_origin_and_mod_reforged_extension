@@ -25,6 +25,7 @@ local function mentorSummonCrisis( c ) {
         return c.Cache.MentorCrisis;
     local origin = c.Origin;
     local F = A.Frontline;
+    local lanes = {};
     local meleeThreatTile = null;
     local meleeThreatDist = 99;
     local shooterTile = null;
@@ -36,6 +37,24 @@ local function mentorSummonCrisis( c ) {
             continue;
         enemies.push(foe);
         local d = origin.getDistanceTo(et);
+        // A shield skeleton on the final approach hex can prevent a charge
+        // even if the rider is outside ordinary melee screening distance.
+        if (d>=2 && d<=9 && !foe.isTurnDone() && S.Mounts.isMounted(foe)
+            && !S.Flight.isAirborne(foe) && S.Mounts.AI.isTileVisibleForAI(c.Actor,et)
+            && S.Mounts.AI.canRiderChargeTile(foe,origin,false))
+        {
+            foreach (plan in S.Mounts.planCharge(foe,origin))
+            {
+                local end=plan.Landing;
+                if (plan.Brace || plan.Hazard>0 || end==null || !end.IsEmpty || !end.IsVisibleForPlayer
+                    || end.getDistanceTo(origin)!=1 || S.Mounts.AI.hasNegativeTile(null,end,c.Actor)) continue;
+                local seen=true;
+                foreach (step in plan.Path) if (!step.IsVisibleForPlayer) { seen=false; break; }
+                if (!seen) continue;
+                local weight=::Math.minf(11.0,5.0+plan.Ram.Total*0.07);
+                if (!(end.ID in lanes) || lanes[end.ID]<weight) lanes[end.ID] <- weight;
+            }
+        }
         if (F.isLiveBacklineThreat(foe) && d < meleeThreatDist) {
             meleeThreatDist = d;
             meleeThreatTile = et;
@@ -48,7 +67,7 @@ local function mentorSummonCrisis( c ) {
         }
     }
     local inZoC = A.zone(c.Actor, origin) > 0;
-    local meleeCrisis = inZoC || (meleeThreatDist <= 2) || (meleeThreatDist == 3 && meleeThreatTile != null && F.countScreenBlockersBetween(origin, c.Actor, meleeThreatTile).Blockers == 0);
+    local meleeCrisis = lanes.len()>0 || inZoC || (meleeThreatDist <= 2) || (meleeThreatDist == 3 && meleeThreatTile != null && F.countScreenBlockersBetween(origin, c.Actor, meleeThreatTile).Blockers == 0);
     local rangedNeedCover = (shooterTile != null && shooterDist <= 8 && !F.hasRangedCoverAt(origin, c.Actor, enemies, 8));
     local aliveUndead = 0;
     foreach (u in ::Tactical.Entities.getInstancesOfFaction(::Const.Faction.PlayerAnimals)) {
@@ -61,6 +80,7 @@ local function mentorSummonCrisis( c ) {
     local hurtUnderPressure = (c.Actor.getHitpointsPct() < 0.65 || isGoblinPoisoned || isIndicted) && (meleeThreatDist <= 4 || (shooterTile != null && shooterDist <= 8));
     local lineCollapse = (::Time.getRound() >= 4 && aliveUndead <= 3);
     local res = {
+        ChargeLanes = lanes,
         MeleeCrisis = meleeCrisis,
         MeleeTile = meleeThreatTile,
         MeleeDist = meleeThreatDist,
@@ -123,7 +143,7 @@ local function screen(c, s, t) {
         local zomAdjB = isScourgeSum ? 1.25 : 0.65;
         local hotBonus = fwdGain * 1.65 + hotGain * 1.10 + (openFwd ? 0.55 : -0.25)
             + (isZombie && distance == 1 && zones <= 2 ? zomAdjB : 0.0);
-        local crisisBonus = 0.0;
+        local crisisBonus = t.ID in crisis.ChargeLanes ? crisis.ChargeLanes[t.ID] : 0.0;
         if (crisis.MeleeTile != null && crisis.MeleeDist <= 4 && t.getDistanceTo(crisis.MeleeTile) < crisis.MeleeDist)
             crisisBonus += (crisis.MeleeCrisis ? 7.5 : 4.2);
         if (crisis.RangedNeedCover && crisis.ShooterTile != null && t.getDistanceTo(crisis.ShooterTile) < crisis.ShooterDist)
@@ -191,7 +211,7 @@ local function summon(c, s, t) {
                         foreach (at in c.Allies) {
                             local u = at.getEntity();
                             if (!S.isDeployed(pet, u)) continue;
-                            local needP = canP && !u.getSkills().hasSkill("effects.possessed_undead");
+                            local needP = canP && !u.getSkills().hasSkill("effects.possessed_undead") && pSk.isUsableOn(at);
                             local infUsed = canI && ("BGPAutoInfuseRound" in iSk.m) && iSk.m.BGPAutoInfuseRound == rnd
                                 && iSk.m.BGPAutoInfuseTargets != null && (u.getID() in iSk.m.BGPAutoInfuseTargets);
                             local needI = canI && !u.getSkills().hasSkill("effects.bgp_necro_infusion")
@@ -206,7 +226,9 @@ local function summon(c, s, t) {
                             local needAP = ::Math.min(6, (needP ? pSk.getActionPointCost() : 0)
                                 + (needI ? iSk.getActionPointCost() : 0)
                                 + (needR ? rSk.getActionPointCost() : 0));
-                            if (needAP > 0 && curAP >= needAP && (curAP - sumAP) < needAP)
+                            local blocksAid=(needP && !A.canSequence(c.Actor,s,pSk)) || (needI && !A.canSequence(c.Actor,s,iSk))
+                                || (needR && !A.canSequence(c.Actor,s,rSk));
+                            if (blocksAid || (needAP > 0 && curAP >= needAP && (curAP - sumAP) < needAP))
                                 return ::Math.minf(value + 5.0, 11.5);
                             break;
                         }
@@ -285,37 +307,60 @@ S.Mod.hook("scripts/ai/tactical/behavior", function(q) {
         return score;
     };
 });
+// The staff rolls once from 12 to 20. Its splash uses the same roll, halved
+// before applying each target's own resistance. Never roll during a preview.
+A.weakenForecast <- function(c,enemy,splash=false)
+{
+    local key="pa.weak."+enemy.getID()+"."+splash;
+    if (key in c.Cache) return c.Cache[key];
+    local e=::Elemental, on=e.enabled(), factor=1.0, hp=enemy.getHitpoints();
+    if (on)
+    {
+        local sheet=e.sheet(enemy), pierce=e.has(c.Actor,"perk.bgp_necro_grandmaster")?15:0;
+        factor=sheet.Immune[7]?0.0:(1.0+e.bonus(c.Actor,enemy,7,"direct")*0.01)*(1.0-e.percent(sheet,7,pierce)*0.01);
+        if (e.has(enemy,"perk.pale_ud_undying_flesh")) factor*=0.90;
+        if (e.has(enemy,"effects.pale_crusader_light_shield")) factor*=0.85;
+        if (e.has(enemy,"effects.pale_gargoyle_petrified")) factor*=0.75;
+        if (e.hasLinkCandidate(enemy)) factor*=0.60;
+    }
+    local kills=0, sum=0;
+    for (local n=12;n<=20;++n)
+    {
+        local loss=e.hpLoss((splash?n/2:n)*factor);
+        if (loss>=hp) ++kills;
+        sum+=::Math.min(loss,hp);
+    }
+    local result={Kill=kills/9.0,Mean=sum/9.0};
+    c.Cache[key] <- result;
+    return result;
+};
 A.add("pale_weaken", "Enemies", function(c, s, t) {
     local enemy = t.getEntity();
-    local hp = enemy.getHitpoints();
     local value = 2.2 + (enemy.getSkills().hasSkill("effects.pale_weaken") ? 0 : 0.8);
     if (enemy.getMoraleState() == ::Const.MoraleState.Fleeing) value *= 0.6;
     if (s.m.Scourge) value += 0.85 * (A.countNear(c.Enemies, t) - 1);
     value += 0.22 * ::Math.min(3, A.countNear(c.Allies, t, 2));
 
-    // Lethal snipe evaluation: pale_weaken deals 12-20 guaranteed armor-ignoring direct HP damage.
-    local lethal = 0.0;
-    if (hp <= 12) lethal = 9.5;
-    else if (hp <= 16) lethal = 6.5;
-    else if (hp <= 20) lethal = 3.0;
+    local forecast=A.weakenForecast(c,enemy);
+    local lethal=forecast.Kill*9.5;
+    if (forecast.Mean<=0 && enemy.getSkills().hasSkill("effects.pale_weaken")) value*=0.35;
     if (s.m.Scourge) {
         foreach (et in c.Enemies) {
-            if (et.ID != t.ID && et.getDistanceTo(t) <= 1 && et.getEntity().getHitpoints() <= 6)
-                lethal += 4.0;
+            if (et.ID==t.ID || et.getDistanceTo(t)>1) continue;
+            local side=et.getEntity(), extra=A.weakenForecast(c,side,true);
+            lethal+=4.0*extra.Kill;
+            if (!side.isTurnDone() && !side.getSkills().hasSkill("effects.pale_weaken")
+                && side.getMoraleState()!=::Const.MoraleState.Fleeing) value+=0.32;
         }
     }
     if (lethal > 0.0) {
-        // Extra priority when we can immediately raise the freshly killed enemy this same turn!
-        // Gen 62 (`g62_champ_corpse_discipline`): ordinary raised corpses now spawn at 25% HP/Armor,
-        // so on Champion route (!Scourge), only override Doctrine-4 crippled-blocker preservation & grant full +5/+3 bonus
-        // when denying an enemy Necromancer, locking down a ranged foe, peeling near Mentor (dist <= 3), or rebuilding thin undead (< 3)!
+        // A splash kill does not necessarily free the primary tile.
         local canSameTurnRaise = false;
         local raise = c.Actor.getSkills().getSkillByID("actives.bgp_necro_raise");
         if (raise != null && !raise.isHidden() && raise.isUsable() && !t.IsCorpseSpawned
-            && !enemy.getFlags().has("PaleRaised") && c.Origin.getDistanceTo(t) <= raise.getMaxRange()) {
-            local apLeft = c.Actor.getActionPoints() - s.getActionPointCost();
-            local fatLeft = c.Actor.getFatigueMax() - c.Actor.getFatigue() - s.getFatigueCost();
-            if (apLeft >= raise.getActionPointCost() && fatLeft >= raise.getFatigueCost()) {
+            && forecast.Kill>=0.40 && !enemy.getFlags().has("PaleRaised") && !enemy.getFlags().has("PaleNoResurrection")
+            && !enemy.getFlags().has("FH_Boss") && c.Origin.getDistanceTo(t)<=raise.getMaxRange()) {
+            if (A.canSequence(c.Actor,s,raise)) {
                 if (!s.m.Scourge && ::Autopilot.conf("bgpSmartFrontline")) {
                     local enemyHasNecro = false;
                     foreach (et in c.Enemies) {
@@ -328,13 +373,13 @@ A.add("pale_weaken", "Enemies", function(c, s, t) {
                     }
                     if (enemyHasNecro || enemy.isArmedWithRangedWeapon() || c.Origin.getDistanceTo(t) <= 3 || aliveUndead < 3) {
                         canSameTurnRaise = true;
-                        lethal += (hp <= 12 ? 5.0 : 3.0);
+                        lethal+=5.0*forecast.Kill;
                     } else {
                         lethal += 1.0;
                     }
                 } else {
                     canSameTurnRaise = true;
-                    lethal += (hp <= 12 ? 5.0 : 3.0);
+                    lethal+=5.0*forecast.Kill;
                 }
             }
         }
@@ -480,7 +525,7 @@ A.add("pale_corpse_shot", "Enemies", function(c, s, t) {
         foreach (et in c.Enemies) {
             if (et.getDistanceTo(t) > 1) continue;
             local foe = et.getEntity();
-            if (foe.getMoraleState() == ::Const.MoraleState.Fleeing) continue;
+            if (foe.getMoraleState() == ::Const.MoraleState.Fleeing || S.Flight.isAirborne(foe)) continue;
             ++enemiesNear;
             if (foe.getSkills().hasSkill("effects.bgp_curse_of_ages")) ++cursedNear;
             if (!foe.getFlags().has("undead")) ++moraleVulnNear;
@@ -494,13 +539,16 @@ A.add("pale_corpse_shot", "Enemies", function(c, s, t) {
         if (chief != null && !::MSU.isNull(chief) && chief.isAlive() && !chief.isDying() && chief.isPlacedOnMap()) {
             local ct = chief.getTile();
             local ce = chief.getSkills().getSkillByID("actives.bgp_corpse_explosion");
-            if (ce != null && !ce.isHidden() && ce.isUsable() && ct.getDistanceTo(t) <= ce.getMaxRange())
+            if (ce != null && !ce.isHidden() && !chief.isTurnDone() && !chief.getCurrentProperties().IsStunned
+                && ce.isUsable() && ce.isAffordable() && ct.getDistanceTo(t) <= ce.getMaxRange())
                 inMentorBlastRange = true;
             local cu = chief.getSkills().getSkillByID("actives.bgp_necro_curse_of_ages");
-            if (cu != null && !cu.isHidden() && cu.isUsable() && ct.getDistanceTo(t) <= cu.getMaxRange())
+            if (cu != null && !cu.isHidden() && !chief.isTurnDone() && !chief.getCurrentProperties().IsStunned
+                && cu.isUsable() && cu.isAffordable() && ct.getDistanceTo(t) <= cu.getMaxRange())
                 mentorHasCurse = true;
             local rs = chief.getSkills().getSkillByID("actives.bgp_necro_raise");
-            if (rs != null && !rs.isHidden() && rs.isUsable() && ct.getDistanceTo(t) <= rs.getMaxRange())
+            if (rs != null && !rs.isHidden() && !chief.isTurnDone() && !chief.getCurrentProperties().IsStunned
+                && rs.isUsable() && rs.isAffordable() && ct.getDistanceTo(t) <= rs.getMaxRange())
                 inMentorRaiseRange = true;
         }
 
@@ -554,8 +602,10 @@ A.add("pale_corpse_shot", "Enemies", function(c, s, t) {
         local isPolearm = !isShield && c.Actor.getIdealRange() >= 2;
         if (isShield) {
             if (myNearest < 2) return 0;
-            if (myNearest == 2 && (c.Actor.getActionPoints() < s.getActionPointCost() + 4 || availFat < s.getFatigueCost() + 20))
-                return 0;
+            if (myNearest==2) {
+                local wall=c.Actor.getSkills().getSkillByID("actives.shieldwall");
+                if (wall==null || wall.isHidden() || !wall.isUsable() || !A.canSequence(c.Actor,s,wall)) return 0;
+            }
         } else if (isPolearm) {
             if (myNearest < 2) return 0;
         } else {

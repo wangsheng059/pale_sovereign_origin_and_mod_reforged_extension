@@ -191,9 +191,10 @@ A.add("bgp_necro_raise", "Corpses", function(c, s, t) {
                 }
                 if (isChampPet) {
                     if (u.getHitpointsPct() <= 0.55) {
-                        local needP = canPossess && !u.getSkills().hasSkill("effects.possessed_undead");
+                        local needP = canPossess && !u.getSkills().hasSkill("effects.possessed_undead")
+                            && pSk.isUsableOn(at) && !A.canSequence(c.Actor,s,pSk);
                         local needI = canInfuse && !u.getSkills().hasSkill("effects.bgp_necro_infusion")
-                            && c.Origin.getDistanceTo(at) <= iSk.getMaxRange();
+                            && iSk.isUsableOn(at) && !A.canSequence(c.Actor,s,iSk);
                         if (needP || needI) {
                             score = ::Math.minf(score, 12.6);
                             break;
@@ -211,6 +212,58 @@ A.add("bgp_necro_raise", "Corpses", function(c, s, t) {
     }
     return score;
 });
+// Each component independently rolls a head hit (25%). With zero direct
+// damage the second hit only profits from wear if it hits the same location.
+// Use this estimate for target ranking, never to mutate the real corpse or armor.
+A.blastForecast <- function(target,blast,armorEfficiency,spell=null)
+{
+    local props=target.getCurrentProperties(), sk=target.getSkills();
+    local result={HP=0.0,Wear=0.0,Kill=0.0};
+    // applyBlast sends spell hits with no weapon-use record. They bypass
+    // physical wards, while the first actual attack can spend a royal guard's shield.
+    if ("PaleSovereign" in ::getroottable() && ::PaleSovereign.Flight.isAirborne(target)) return result;
+    local blocked=sk.hasSkill("effects.pale_guard_shield")?1:0;
+    local bones=sk.hasSkill("effects.rf_bone_platings");
+    local body=target.getArmor(::Const.BodyPart.Body), head=target.getArmor(::Const.BodyPart.Head);
+    local hp=target.getHitpoints(), baseMult=props.DamageReceivedTotalMult;
+    local damageScale=baseMult*props.DamageReceivedRegularMult, wearScale=baseMult*props.DamageReceivedArmorMult;
+    if (spell!=null)
+    {
+        if (spell.isUsingHitchance())
+        {
+            local defense=A.defenseFactors(sk);
+            damageScale*=defense.HP; wearScale*=defense.Wear;
+        }
+        damageScale*=spell.isRanged()?props.DamageReceivedRangedMult:props.DamageReceivedMeleeMult;
+    }
+    local function segment(raw,armor,wear)
+    {
+        if (raw<=0 || armor>wear) return 0.0;
+        local loss=::Math.maxf(0.0,(raw-props.DamageRegularReduction)*damageScale-wear);
+        if ("Elemental" in ::getroottable() && loss>0 && loss<1 && ::Elemental.minimumDamage()) return 1.0;
+        return ::Math.floor(loss+0.5);
+    }
+    foreach (firstHead in [false,true]) foreach (nextHead in [false,true])
+    {
+        local chance=(firstHead?0.25:0.75)*(nextHead?0.25:0.75);
+        local armor=firstHead?head:body, other=nextHead?head:body;
+        local first=blocked>0 || !firstHead && bones?0:blast.Blunt;
+        local wear=::Math.minf(armor,first*wearScale);
+        local loss=segment(first,armor,wear);
+        if (nextHead==firstHead) other-=wear;
+        if (blast.Cutting>0 && (blocked==0 || blast.Blunt>0) && loss<hp && !(bones && (firstHead || blast.Blunt<=0) && !nextHead))
+        {
+            local nextWear=::Math.minf(other,blast.Cutting*armorEfficiency*wearScale);
+            wear+=nextWear;
+            loss+=segment(blast.Cutting,other,nextWear);
+        }
+        result.HP+=chance*::Math.minf(hp,loss);
+        result.Wear+=chance*wear;
+        if (loss>=hp) result.Kill+=chance;
+    }
+    return result;
+};
+
 A.add("bgp_corpse_explosion", "Corpses", function(c, s, t) {
     local corpse = ::BGP.Necro.getCorpse(t);
     if (::BGP.Necro.isGuardCorpse(corpse)) return 0;
@@ -220,22 +273,35 @@ A.add("bgp_corpse_explosion", "Corpses", function(c, s, t) {
     local value = 0.0;
     local hits = 0;
     local armoredHits = 0;
-    local lethalCount = 0;
+    local lethalCount = 0, savesAlly=false;
     local moraleVulnerableHits = 0;
     local goblinHits = 0;
     local cursedHits = 0;
     foreach (tile in c.Enemies) {
         if (tile.getDistanceTo(t) > 1) continue;
         local enemy = tile.getEntity();
+        if ("PaleSovereign" in ::getroottable() && ::PaleSovereign.Flight.isAirborne(enemy)) continue;
         ++hits;
         if (enemy.getArmor(::Const.BodyPart.Body) >= 130) ++armoredHits;
         if (!enemy.getFlags().has("undead")) ++moraleVulnerableHits;
         if (enemy.getFlags().has("goblin")) ++goblinHits;
         if (enemy.getSkills().hasSkill("effects.bgp_curse_of_ages")) ++cursedHits;
-        value += 1.1 + ::Math.minf(1.8, (blast.Blunt + blast.Cutting * 0.45) / 35.0);
-        if (enemy.getHitpoints() <= blast.Blunt * 0.65) {
-            value += 1.6;
+        if (!smart) {
+            value += 1.1 + ::Math.minf(1.8, (blast.Blunt + blast.Cutting * 0.45) / 35.0);
+            if (enemy.getHitpoints() <= blast.Blunt * 0.65) {value+=1.6; ++lethalCount;}
+            continue;
+        }
+        local key="blast."+enemy.getID()+"."+blast.Blunt+"."+blast.Cutting;
+        if (!(key in c.Cache)) c.Cache[key] <- A.blastForecast(enemy,blast,s.m.ArmorEfficiency,s);
+        local estimate=c.Cache[key], active=enemy.getMoraleState()!=::Const.MoraleState.Fleeing && !enemy.getCurrentProperties().IsStunned;
+        value+=(0.8+::Math.minf(2.4,(estimate.HP+estimate.Wear*0.35)/27.0)+estimate.Kill*2.5)*(active?1.0:0.55);
+        if (estimate.Kill>=0.55) {
             ++lethalCount;
+            if (active && !enemy.isTurnDone() && estimate.Kill>=0.75) {
+                if (tile.getDistanceTo(c.Origin)==1) savesAlly=true;
+                foreach (at in c.Allies)
+                    if (tile.getDistanceTo(at)==1 && at.IsOccupiedByActor && at.getEntity().getHitpointsPct()<=0.35) savesAlly=true;
+            }
         }
     }
     if (smart) {
@@ -252,6 +318,9 @@ A.add("bgp_corpse_explosion", "Corpses", function(c, s, t) {
         foreach (et in c.Enemies) {
             if (et.getEntity().getSkills().hasSkill("actives.raise_undead")) { enemyHasNecro = true; break; }
         }
+        // A real double kill or a rescue can be worth the corpse even with a small army.
+        if (lethalCount>=2 || savesAlly && lethalCount>=1)
+            return ::Math.maxf(value,14.0+::Math.min(3,lethalCount)*1.7+(savesAlly?2.0:0.0));
         local ancPhalanxBlast = (moraleVulnerableHits == 0 && !enemyHasNecro && aliveUndead >= 5 && hits >= 4 && cursedHits >= 2);
         // Gen 53/64 tiered detonation thresholds:
         // - >= 5 enemies OR >= 4 Cursed/armored/thick-screen enemies (including pure-skeleton Ancient15 phalanxes!): HIGH priority detonation.
@@ -353,10 +422,7 @@ A.add("bgp_necro_curse_of_ages", "Centers", function(c, s, t) {
         if (!c.Engaged && aliveUndead >= 5 && corpseHere != null && !::BGP.Necro.isGuardCorpse(corpseHere)) {
             local ce = c.Actor.getSkills().getSkillByID("actives.bgp_corpse_explosion");
             if (ce != null && !ce.isHidden() && ce.isUsable() && ce.isInRange(t) && ce.onVerifyTarget(c.Origin, t)) {
-                local apNeed = s.getActionPointCost() + ce.getActionPointCost();
-                local fatNeed = s.getFatigueCost() + ce.getFatigueCost();
-                if (c.Actor.getActionPoints() >= apNeed && (c.Actor.getFatigueMax() - c.Actor.getFatigue()) >= fatNeed)
-                    ceComboReady = true;
+                ceComboReady = A.canSequence(c.Actor,s,ce);
             }
         }
     }
@@ -570,7 +636,15 @@ A.add("bgp_necro_flesh_reforge", "Allies", function(c, s, t) {
     }
     return (dist <= 3 ? 3.4 : 1.8) + (unit.getSkills().hasSkill("effects.bgp_graft_bone") ? 0.35 : 0);
 });
-A.add("bgp_necro_bind", "Enemies", @(c, s, t) ::Autopilot.conf("bgpAutoBind") ? 6.5 + t.getEntity().getHitpointsMax() / 200.0 : 0);
+A.add("bgp_necro_bind", "Enemies", function(c, s, t) {
+    if (!::Autopilot.conf("bgpAutoBind") || !t.IsOccupiedByActor) return 0;
+    local foe=t.getEntity();
+    if (foe.isAlliedWith(c.Actor) || foe.isHiddenToPlayer() || !s.canCommand(c.Actor,foe)) return 0;
+    local baseValue=6.5+foe.getHitpointsMax()/200.0;
+    if (!::Autopilot.conf("bgpSmartFrontline")) return baseValue;
+    local urgent=!foe.isTurnDone() && !foe.getCurrentProperties().IsStunned;
+    return baseValue+4.8+(urgent?2.0:0.0)+(foe.m.IsMiniboss?2.2:0.0)+(t.getDistanceTo(c.Origin)==1?1.6:0.0);
+});
 A.add("bgp_discerning", "Allies", function(c, s, t) {
     local talent = ::BGP.getTopTalent(t.getEntity());
     return talent == null ? 0 : 1.8 + 0.2 * talent.Stars + (A.nearest(c.Enemies, t) <= 3 ? 0.65 : 0);

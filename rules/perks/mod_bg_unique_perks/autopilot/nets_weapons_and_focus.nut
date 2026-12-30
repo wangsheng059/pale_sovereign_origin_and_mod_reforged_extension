@@ -297,7 +297,10 @@ foreach (_k, _v in {
                 || foe.ClassName == "orc_berserker" || foe.ClassName == "orc_warlord"
                 || foe.ClassName == "desert_devil" || foe.ClassName == "executioner"
                 || foe.ClassName == "barbarian_champion" || foe.ClassName == "barbarian_chosen"
-                || foe.ClassName == "knight" || foe.ClassName == "rf_knight_anointed";
+                || foe.ClassName == "knight" || foe.ClassName == "rf_knight_anointed"
+                || foe.getFlags().has("FH_Boss") || foe.getSkills().hasSkill("actives.orc_ironscar_slam")
+                || foe.getSkills().hasSkill("actives.orc_scar_pounce") || foe.getSkills().hasSkill("actives.fh_ancestor_chop")
+                || foe.getSkills().hasSkill("actives.orc_reaver_hook_slash");
             local isApexThreat = isChampion || isChargerOrApexBoss
                 || foe.ClassName == "desert_devil" || foe.ClassName == "executioner"
                 || foe.ClassName == "rf_man_at_arms" || foe.ClassName == "noble_greatsword"
@@ -1019,7 +1022,7 @@ foreach (_k, _v in {
 
         local mult = 1.0;
         local hit = 65;
-        local expectedHP = 0.0;
+        local expectedHP = 0.0, killChance=0.0;
         local inSkillRangeNow = !isEngageQuery;
         if (isEngageQuery && _actor.getTile() != null && _target.getTile() != null)
         {
@@ -1029,11 +1032,12 @@ foreach (_k, _v in {
         }
         if (inSkillRangeNow)
         {
-            try {
-                hit = _skill.getHitchance(_target);
-                local dmg = _skill.getExpectedDamage(_target);
-                expectedHP = dmg.HitpointDamage + dmg.DirectDamage;
-            } catch (e) {}
+            // Use the same head/body, mount and resistance forecast as the
+            // local rollout. PKill already contains the chance to hit.
+            local outcome=this.computeSkillExpectedDamage(_actor,_skill,_target);
+            hit=outcome.Hit;
+            expectedHP=outcome.OnHitRawHP;
+            killChance=outcome.PKill;
         }
 
         local hp = _target.getHitpoints();
@@ -1043,7 +1047,16 @@ foreach (_k, _v in {
         local breaking = (tMorale == ::Const.MoraleState.Breaking);
         local bodyArmor = _target.getArmor(::Const.BodyPart.Body);
         local headArmor = _target.getArmor(::Const.BodyPart.Head);
-        local isLethal = !fleeing && inSkillRangeNow && expectedHP >= hp && hit >= 40;
+        local isLethal = !fleeing && inSkillRangeNow && killChance>=0.38 && killChance>=hit*0.006;
+        if (!fleeing && !_target.isTurnDone() && !_target.getCurrentProperties().IsStunned && inSkillRangeNow)
+        {
+            local hostile=_target.getSkills();
+            if (hit>=40 && (hostile.hasSkill("actives.orc_scar_bone_shard") || hostile.hasSkill("actives.pale_bat_tide")
+                || hostile.hasSkill("actives.pale_dark_swarm") || hostile.hasSkill("actives.pale_crusader_redemption")))
+                mult*=1.20;
+            if (killChance>=0.62 && hit>=65) mult*=1.12;
+            else if (hostile.hasSkill("effects.pale_guard_shield") && _skill.getActionPointCost()>=5) mult*=0.72;
+        }
 
         // Movement-target pursuit guard (`ai_engage_melee` calls queryTargetValue with `_skill == null`):
         // never abandon live enemies to chase a fleeing enemy, and return 0.0 for unreachable map-edge flee/retreat chases!
@@ -1111,7 +1124,7 @@ foreach (_k, _v in {
                 if (hasHigherMoraleAdj)
                 {
                     local highChainWhite = false;
-                    if (expectedHP >= hp && hit >= 55)
+                    if (isLethal && hit >= 55)
                     {
                         local livingNear4 = 0;
                         local weakMorale4 = 0;

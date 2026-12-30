@@ -337,10 +337,11 @@ foreach (_k, _v in {
                 local tSkills = _target.getSkills();
                 if (tSkills.hasSkill("perk.battle_forged"))
                     armRecv *= ::Math.maxf(0.10, 1.0 - 0.0005 * (bodyArm + headArm));
-                local nmb = tSkills.getSkillByID("perk.nimble");
-                if (nmb != null)
+                if (_skill.isAttack() && _skill.isUsingHitchance() && _actor.getID()!=_target.getID())
                 {
-                    try { hpRecv *= nmb.getChance(); } catch (e2) { hpRecv *= 0.50; }
+                    local defense=A.defenseFactors(tSkills);
+                    hpRecv*=defense.HP;
+                    armRecv*=defense.Wear;
                 }
 
                 // Temporary injury thresholds (respecting Crippling Strikes & target injury resistance; undead are immune).

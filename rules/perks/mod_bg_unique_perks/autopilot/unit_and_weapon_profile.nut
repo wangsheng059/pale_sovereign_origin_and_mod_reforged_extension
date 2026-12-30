@@ -352,14 +352,17 @@ foreach (_k, _v in {
         local headArm = _unit.getArmor(::Const.BodyPart.Head);
         local ap = _unit.getActionPoints();
         local fat = _unit.getFatigue();
+        local cp = _unit.getCurrentProperties(), skills = _unit.getSkills();
+        local mounted = "PaleSovereign" in ::getroottable() ? ::PaleSovereign.Mounts.getState(_unit) : null;
+        local steed = mounted!=null && mounted.Riding && mounted.Record!=null ? mounted.Record : null;
         local uKey = curRnd + ":" + _unit.getID() + ":" + hp + ":" + bodyArm + ":" + headArm
-            + ":" + ap + ":" + fat + ":" + morale
+            + ":" + ap + ":" + fat + ":" + morale + ":" + cp.IsRooted + ":" + cp.IsStunned
+            + ":" + skills.m.Skills.len() + ":" + _unit.getTile().ID
+            + ":" + (steed==null?"-":steed.Mount+"."+steed.Dur+"."+steed.ArmorVal+"."+::PaleSovereign.Flight.isAirborne(_unit))
             + ":" + (mh != null ? mh.getID() : "-") + ":" + (oh != null ? oh.getID() : "-");
         if ("UnitProfileCache" in state && (uKey in state.UnitProfileCache))
             return state.UnitProfileCache[uKey];
 
-        local skills = _unit.getSkills();
-        local cp = _unit.getCurrentProperties();
         local msk = 50, rsk = 40, mdef = 0, rdef = 0, brav = 45;
         local dmgTotMult = 1.0, meleeMult = 1.0, rangedMult = 1.0, armDmgMult = 1.0;
         local dirAdd = 0.0, dirMeleeAdd = 0.0, dirRangedAdd = 0.0, dirMult = 1.0;
@@ -448,6 +451,21 @@ foreach (_k, _v in {
                 bestMeleeDirect = ::Math.maxf(0.15, ::Math.minf(1.0, (0.30 + dirAdd + dirMeleeAdd) * dirMult));
                 bestMeleeArmMult = ::Math.maxf(0.5, armDmgMult);
                 primaryMeleeAP = (_unit.getActionPointsMax() >= 8 && natAvg < 65.0) ? 4 : 6;
+            }
+        }
+
+        // Frontier beasts set the damage on their natural actives, not on a weapon.
+        if (mh==null && "PaleSovereign" in ::getroottable() && "FH" in ::PaleSovereign)
+        {
+            foreach (key in ["mammoth_wild_sweep","rock_unhold_smash","bog_unhold_mire_slam"])
+            {
+                local natural=skills.getSkillByID("actives."+key);
+                if (natural==null || natural.isGarbage() || natural.isHidden()) continue;
+                local def=::PaleSovereign.FH.Actions[key], roll=def[9];
+                local avg=(roll[0]+roll[1])*0.5*meleeMult;
+                if (avg<=bestMeleeDmg) continue;
+                bestMeleeDmg=avg; bestMeleeDirect=roll[3]; bestMeleeArmMult=roll[2];
+                primaryMeleeAP=::Math.max(1,natural.getActionPointCost());
             }
         }
 
@@ -556,15 +574,21 @@ foreach (_k, _v in {
         rangedThreat *= condMult;
 
         // Effective Survivability (live HP + live Head/Body armor with Battle Forged / Nimble / Indomitable / MDef / Nine Lives).
-        local nmbMult = 1.0;
-        local nmb = skills.getSkillByID("perk.nimble");
-        if (nmb != null)
+        local defense=A.defenseFactors(skills);
+        local resist=1.0, armorFactor=defense.Wear;
+        if ("Elemental" in ::getroottable() && ::Elemental.enabled())
+            resist=1.0-::Elemental.percent(::Elemental.sheet(_unit),0)*0.01;
+        local effHP=hp.tofloat()/::Math.maxf(0.20,recvMult*defense.HP*resist);
+        local bfMit=hasBF ? ::Math.maxf(0.38,1.0-0.0005*(bodyArm+headArm)) : 1.0;
+        local effArm=(bodyArm*0.68+headArm*0.32)/::Math.maxf(0.22,bfMit*armorFactor);
+        local share=0;
+        if (steed!=null && steed.Dur>0)
         {
-            try { nmbMult = ::Math.maxf(0.38, ::Math.minf(1.0, nmb.getChance())); } catch (e) { nmbMult = 0.50; }
+            share=::PaleSovereign.Mounts.shareOf(mounted.Family.ID,mounted.Rider,steed.Mount,steed);
+            // A rider's head is never covered by the mount. Limit the gain to
+            // damage the rider could actually share before falling.
+            effHP+=::Math.minf(steed.Dur+0.35*steed.ArmorVal,effHP*0.68*share/::Math.maxf(1.0,100-share));
         }
-        local effHP = hp.tofloat() / ::Math.maxf(0.22, recvMult * nmbMult);
-        local bfMit = hasBF ? ::Math.maxf(0.38, 1.0 - 0.0005 * (bodyArm + headArm)) : 1.0;
-        local effArm = (bodyArm * 0.68 + headArm * 0.32) / bfMit;
         local evadeMult = 1.0 + ::Math.maxf(-0.12, ::Math.minf(0.85, mdef * 0.013))
             + (hasUnderdog ? 0.08 : 0.0)
             + (hasNineLives ? 0.12 : 0.0)
@@ -599,10 +623,20 @@ foreach (_k, _v in {
             || skills.hasSkill("actives.drums_of_war")
             || skills.hasSkill("actives.warcry") || skills.hasSkill("actives.rf_command")
             || skills.hasSkill("actives.rf_hold_steady") || skills.hasSkill("perk.captain")
-            || skills.hasSkill("perk.inspiring_presence") || skills.hasSkill("effects.rf_faction_banner");
+            || skills.hasSkill("perk.inspiring_presence") || skills.hasSkill("effects.rf_faction_banner")
+            || skills.hasSkill("actives.fh_skald_song") || skills.hasSkill("actives.pale_fh_khan_warcry")
+            || skills.hasSkill("actives.fh_scar_roar") || skills.hasSkill("actives.fh_blood_roar")
+            || skills.hasSkill("actives.fh_wyvern_howl") || skills.hasSkill("actives.pale_fh_vizier_decree")
+            || skills.hasSkill("actives.pale_fh_marshal_rally") || skills.hasSkill("actives.pale_conqueror_imperial_edict");
 
         local kitScore = 0.0;
         if (isCaster) kitScore += 46.0;
+        if (skills.hasSkill("actives.mammoth_wild_charge") || skills.hasSkill("actives.rock_unhold_shoulder_ram")
+            || skills.hasSkill("actives.orc_scar_pounce") || skills.hasSkill("actives.pale_beast_charge")) kitScore+=13;
+        if (skills.hasSkill("actives.mammoth_stomp") || skills.hasSkill("actives.rock_unhold_quake")
+            || skills.hasSkill("actives.pale_flamewing_breath") || skills.hasSkill("actives.pale_conqueror_obelisk_cleave")) kitScore+=19;
+        if (skills.hasSkill("actives.pale_giant_spider_web")) kitScore+=14;
+        if (steed!=null && mounted.Family.Charge!=null) kitScore+=11;
         if (skills.hasSkill("actives.ghastly_touch")) kitScore += 38.0;
         if (isCommandSupport) kitScore += 22.0;
         if (hasNet) kitScore += 15.0;
@@ -627,6 +661,11 @@ foreach (_k, _v in {
             Alive = true,
             CombatPower = combatPower,
             EffectiveEHP = effectiveEHP,
+            Protection = {
+                Body=bodyArm, Head=headArm, Phys=resist, HP=defense.HP*cp.DamageReceivedTotalMult*cp.DamageReceivedRegularMult,
+                Wear=armorFactor*bfMit*cp.DamageReceivedTotalMult*cp.DamageReceivedArmorMult,
+                Direct=cp.DamageReceivedDirectMult, Share=share*0.01, Mount=steed==null?0:steed.Dur
+            },
             OffenseScore = offenseScore,
             MeleeThreat = meleeThreat,
             RangedThreatScore = rangedThreat,

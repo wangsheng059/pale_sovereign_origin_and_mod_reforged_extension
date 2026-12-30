@@ -1,5 +1,5 @@
 this.bgp_autopilot_tactics <- ::inherit("scripts/ai/tactical/behavior", {
-    m = { Skill = null, TargetTile = null, Failed = null, Round = -1 },
+    m = { Skill = null, TargetTile = null, Choice = null, Failed = null, Round = -1 },
 
     function create()
     {
@@ -12,15 +12,20 @@ this.bgp_autopilot_tactics <- ::inherit("scripts/ai/tactical/behavior", {
     function makeContext( actor )
     {
         local c = { Actor = actor, Behavior = this, Origin = actor.getTile(), Enemies = [], Allies = [], Cache = {} };
+        local seen={};
         foreach (opponent in this.getAgent().getKnownOpponents()) {
             local unit = opponent.Actor;
-            if (::MSU.isNull(unit) || !unit.isAlive() || unit.isDying() || !unit.isPlacedOnMap() || !unit.isAttackable()
+            if (unit==null || ::MSU.isNull(unit) || !unit.isAlive() || unit.isDying() || !unit.isPlacedOnMap() || !unit.isAttackable()
                 || unit.isAlliedWith(actor) || unit.isHiddenToPlayer() || !unit.getTile().IsVisibleForPlayer) continue;
+            if (unit.getID() in seen) continue;
+            seen[unit.getID()] <- true;
             c.Enemies.push(unit.getTile());
         }
         foreach (unit in this.getAgent().getKnownAllies()) {
-            if (!::MSU.isNull(unit) && unit.isAlive() && !unit.isDying() && unit.isPlacedOnMap() && unit.isAlliedWith(actor))
-                c.Allies.push(unit.getTile());
+            if (unit==null || ::MSU.isNull(unit) || !unit.isAlive() || unit.isDying() || !unit.isPlacedOnMap()
+                || !unit.isAlliedWith(actor) || unit.getID() in seen) continue;
+            seen[unit.getID()] <- true;
+            c.Allies.push(unit.getTile());
         }
         c.Engaged <- ::BGP.Autopilot.zone(actor, c.Origin) > 0;
         return c;
@@ -34,7 +39,7 @@ this.bgp_autopilot_tactics <- ::inherit("scripts/ai/tactical/behavior", {
         local tiles = [];
         if (type == "Corpses") {
             foreach (tile in ::Tactical.Entities.getCorpses())
-                if (tile.IsVisibleForPlayer && ::BGP.Necro.getCorpse(tile) != null) tiles.push(tile);
+                if (tile!=null && tile.IsVisibleForPlayer && ::BGP.Necro.getCorpse(tile) != null) tiles.push(tile);
         } else if (type == "Centers") {
             local seen = {};
             foreach (enemy in c.Enemies) {
@@ -46,12 +51,87 @@ this.bgp_autopilot_tactics <- ::inherit("scripts/ai/tactical/behavior", {
                 }
             }
         } else if (type == "Adjacent") {
-            foreach (tile in ::std.Tile.iterAdjacent(c.Origin)) if (tile.IsEmpty) tiles.push(tile);
+            foreach (tile in ::std.Tile.iterAdjacent(c.Origin)) if (tile.IsVisibleForPlayer && tile.IsEmpty) tiles.push(tile);
         } else {
             tiles.push(c.Origin);
         }
         c.Cache[type] <- tiles;
         return tiles;
+    }
+
+    // One decision may be separated from its execution by camera movement, a
+    // death callback or a change of control. Keep the visible target's identity.
+    function rememberTarget(actor,skill,tile)
+    {
+        local id=skill.getID(), actions=::BGP.Autopilot.Actions;
+        local kind=id in actions?actions[id].Targets:"Self";
+        local record={ID=id,Group=kind,Origin=actor.getTile().ID,Target=-1,Corpse=null};
+        if (kind=="Corpses") record.Corpse=::BGP.Necro.getCorpse(tile);
+        if (id=="actives.bgp_necro_flesh_reforge")
+        {
+            local source=::BGP.Champion.findGraftTile(tile);
+            if (source!=null) record.Corpse=::BGP.Necro.getCorpse(source);
+        }
+        if (tile.IsOccupiedByActor && tile.IsVisibleForPlayer)
+        {
+            local unit=tile.getEntity();
+            if (unit!=null && !::MSU.isNull(unit) && !unit.isHiddenToPlayer()) record.Target=unit.getID();
+        }
+        return record;
+    }
+
+    function stillValid(actor,skill,tile,saved)
+    {
+        if (saved==null || tile==null || actor==null || ::MSU.isNull(actor) || !actor.isAlive() || actor.isDying()
+            || !actor.isPlacedOnMap() || actor.getTile().ID!=saved.Origin || !::Autopilot.isUnderAIControl(actor)
+            || actor.getCurrentProperties().IsStunned || actor.getMoraleState()==::Const.MoraleState.Fleeing
+            || skill==null || ::MSU.isNull(skill) || skill.isGarbage() || skill.getID()!=saved.ID) return false;
+        local container=skill.getContainer();
+        if (container==null || ::MSU.isNull(container)) return false;
+        local owner=container.getActor();
+        if (owner==null || ::MSU.isNull(owner) || owner.getID()!=actor.getID()) return false;
+        if (saved.ID=="actives.bgp_necro_bind" && !::Autopilot.conf("bgpAutoBind")) return false;
+        if (saved.ID=="actives.pale_soul_chain" && !::Autopilot.conf("paleAutoChain")) return false;
+        local kind=saved.Group;
+        if (kind=="Enemies" || kind=="Allies")
+        {
+            if (!tile.IsOccupiedByActor || !tile.IsVisibleForPlayer) return false;
+            local t=tile.getEntity();
+            if (t==null || ::MSU.isNull(t) || !t.isAlive() || t.isDying() || !t.isPlacedOnMap()
+                || t.getID()!=saved.Target || t.isAlliedWith(actor)!=(kind=="Allies")) return false;
+            if (kind=="Enemies" && (!t.isAttackable() || t.isHiddenToPlayer())) return false;
+        }
+        else if (kind=="Corpses")
+        {
+            if (!tile.IsVisibleForPlayer || saved.Corpse==null || ::BGP.Necro.getCorpse(tile)!=saved.Corpse) return false;
+        }
+        else if (kind=="Adjacent" && (!tile.IsEmpty || !tile.IsVisibleForPlayer)) return false;
+        else if (kind=="Centers" && !tile.IsVisibleForPlayer) return false;
+        if (!this.canUse(skill,tile)) return false;
+        if (saved.ID=="actives.bgp_necro_flesh_reforge")
+        {
+            local source=::BGP.Champion.findGraftTile(tile);
+            if (source==null || saved.Corpse==null || ::BGP.Necro.getCorpse(source)!=saved.Corpse) return false;
+        }
+        // A legal tile can still be empty of enemies. Recheck the footprint
+        // and resource options only for the winning action.
+        if (kind=="Centers" || kind=="Adjacent" || saved.ID=="actives.pale_corpse_shot"
+            || saved.ID=="actives.bgp_corpse_explosion" || saved.ID=="actives.pale_soul_chain")
+            return ::BGP.Autopilot.Actions[saved.ID].Score(this.makeContext(actor),skill,tile)>0;
+        return true;
+    }
+
+    // Do not blacklist a spell on every legal target just because one tile
+    // changed. Keep a round-local cap even if many replacement targets appear.
+    function rejectTarget(id,tile)
+    {
+        local fails=this.m.Failed;
+        if (tile==null) { fails[id] <- true; return; }
+        local key=id+"@"+tile.ID, count=id+"#";
+        if (key in fails) return;
+        fails[key] <- true;
+        if (!(count in fails)) fails[count] <- 0;
+        if (++fails[count]>=3) fails[id] <- true;
     }
 
     function validTarget( skill, tile )
@@ -76,7 +156,9 @@ this.bgp_autopilot_tactics <- ::inherit("scripts/ai/tactical/behavior", {
     {
         this.m.Skill = null;
         this.m.TargetTile = null;
-        if (actor.getMoraleState() == ::Const.MoraleState.Fleeing || !::Autopilot.isUnderAIControl(actor)) return 0;
+        this.m.Choice = null;
+        if (actor==null || ::MSU.isNull(actor) || !actor.isAlive() || actor.isDying()
+            || !actor.isPlacedOnMap() || actor.getCurrentProperties().IsStunned || actor.getMoraleState() == ::Const.MoraleState.Fleeing || !::Autopilot.isUnderAIControl(actor)) return 0;
         if (this.m.Round != ::Time.getRound()) {
             this.m.Round = ::Time.getRound();
             this.m.Failed.clear();
@@ -96,7 +178,7 @@ this.bgp_autopilot_tactics <- ::inherit("scripts/ai/tactical/behavior", {
             if (skill.getID() in this.m.Failed) continue;
             local action = actions[skill.getID()];
             foreach (tile in this.targets(c, action.Targets)) {
-                if (!this.validTarget(skill, tile)) continue;
+                if ((skill.getID()+"@"+tile.ID) in this.m.Failed || !this.validTarget(skill, tile)) continue;
                 local value = action.Score(c, skill, tile);
                 // Gen 54 Champion endgame Shield-Turtle melt: when <= 3 active enemies remain (or <= 5 from round 11+, or <= 6 from round 17+)
                 // and 4+ undead already pin them, lift non-Scourge `pale_weaken` above throttled Raise Dead so Mentor melts Shieldwall holdouts!
@@ -169,31 +251,33 @@ this.bgp_autopilot_tactics <- ::inherit("scripts/ai/tactical/behavior", {
                 }
             }
         }
+        if (this.m.Skill!=null && this.m.TargetTile!=null)
+            this.m.Choice=this.rememberTarget(actor,this.m.Skill,this.m.TargetTile);
         return best * ::Const.AI.Behavior.Score.Attack * this.getProperties().BehaviorMult[this.m.ID];
     }
 
     function onExecute( actor )
     {
-        local skill = this.m.Skill, tile = this.m.TargetTile;
-        this.m.Skill = null;
-        this.m.TargetTile = null;
-        if (skill != null) {
-            local executed = false;
-            if (tile != null && this.canUse(skill, tile)) {
-                local preAP = actor.getActionPoints();
-                local preFat = actor.getFatigue();
-                local used = skill.use(tile);
-                // Attack skills return false on a missed roll even after legitimately spending AP/Fatigue.
-                local spent = !::MSU.isNull(actor) && actor.isAlive()
-                    && (actor.getActionPoints() < preAP || actor.getFatigue() > preFat);
-                executed = used || spent;
-            }
-            if (!executed)
-                this.m.Failed[skill.getID()] <- true;
-            else if (!::MSU.isNull(actor) && actor.isAlive()) {
-                if (!actor.isHiddenToPlayer()) this.getAgent().declareAction();
-                if (skill.getDelay() != 0) this.getAgent().declareEvaluationDelay(skill.getDelay());
-            }
+        local skill=this.m.Skill, tile=this.m.TargetTile, saved=this.m.Choice;
+        this.m.Skill=null; this.m.TargetTile=null; this.m.Choice=null;
+        if (saved==null) return true;
+        if (!this.stillValid(actor,skill,tile,saved))
+        {
+            this.rejectTarget(saved.ID,tile);
+            return true;
+        }
+        local ap=actor.getActionPoints(), fat=actor.getFatigue(), delay=skill.getDelay();
+        local used=skill.use(tile);
+        if (::MSU.isNull(actor) || !actor.isAlive() || actor.isDying() || !actor.isPlacedOnMap()) return true;
+        // A paid miss is a completed attack. A free action may affect multiple
+        // targets, but it must not be repeated on one tile indefinitely.
+        local spent=actor.getActionPoints()<ap || actor.getFatigue()>fat;
+        if (!used && !spent) this.rejectTarget(saved.ID,tile);
+        else
+        {
+            if (!spent) this.m.Failed[saved.ID+"@"+tile.ID] <- true;
+            if (!actor.isHiddenToPlayer()) this.getAgent().declareAction();
+            if (delay!=0) this.getAgent().declareEvaluationDelay(delay);
         }
         return true;
     }

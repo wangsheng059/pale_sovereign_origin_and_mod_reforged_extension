@@ -471,6 +471,7 @@ foreach (_k, _v in {
         if (ft == null)
             return false;
         local d = ft.getDistanceTo(_targetTile);
+        if (d>=2 && d<=3 && this.readyFrontierRush(_foe,_targetTile)) return true;
         local foeProf = this.getUnitDynamicProfile(_foe);
         local fAtk = this.cheapestMeleeSkill(_foe, true);
         local foeReach = ::Math.max(1, ::Math.max(_foe.getIdealRange(), foeProf.MaxMeleeReach));
@@ -2316,8 +2317,12 @@ foreach (_k, _v in {
         local sq = this.enemySquadThreat(_foe, _info);
 
         local score = 0.0;
-        if (skills.hasSkill("racial.champion"))
+        if (skills.hasSkill("racial.champion") || _foe.getFlags().has("FH_Boss"))
             score += 2.2;
+        if (skills.hasSkill("actives.orc_ironscar_slam") || skills.hasSkill("actives.fh_ancestor_chop")
+            || skills.hasSkill("actives.fh_skull_crush") || skills.hasSkill("actives.mammoth_stomp")
+            || skills.hasSkill("actives.rock_unhold_quake") || skills.hasSkill("actives.orc_reaver_hook_slash"))
+            score += 0.65;
         local offRatio = prof.OffenseScore / avg.AvgOff;
         if (offRatio >= 1.15)
             score += ::Math.minf(1.55, (offRatio - 0.90) * 1.35);

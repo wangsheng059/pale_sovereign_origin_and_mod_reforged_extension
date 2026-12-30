@@ -3283,6 +3283,15 @@ AI.chooseOption <- function( _behavior, actor, role, enemies, _failedKeys )
         consider(this.findBestPositioningOption(_behavior, actor, role, masterCtx, baseline, enemies, _failedKeys, diag));
     }
 
+    if (this.isPlayerAlliedFaction(actor) && actor.getSkills().hasSkill("actives.throw_net")
+        && this.PlanA.controls(actor) && !S.Flight.isEnabled()
+        && (best==null || best.Priority!="mentor_emergency" && best.Priority!="mentor_intercept"))
+    {
+        local net=S.Flight.AI.counterNet(actor,enemies,_failedKeys);
+        if (net==null) net=this.PlanA.netStep(_behavior,actor,enemies,_failedKeys);
+        consider(net);
+    }
+
     if (best != null)
     {
         diag.Mode = best.Mode;
@@ -3394,7 +3403,13 @@ mod.hook("scripts/ai/tactical/agent", function(q)
         };
         local ret = __original();
         local changed = false;
-        try { changed = AI.resolvePick(this, behavior, saved); }
+        try
+        {
+            local actor=AI.unwrap(this.getActor());
+            if (AI.isEntityValid(actor) && actor.getFaction()==::Const.Faction.PlayerAnimals)
+                changed=AI.PlanA.keepCoffinInFight(this,actor);
+            changed=AI.resolvePick(this,behavior,saved) || changed;
+        }
         catch (e) { ::logError("[亡灵主宰·骑兵AI] 行为仲裁失败：" + e); }
         // pickBehavior() reads SortedBehaviors; Behaviors keeps the evaluation order and must never be re-sorted by score.
         if (changed)

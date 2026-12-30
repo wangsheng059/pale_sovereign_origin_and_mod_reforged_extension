@@ -4,6 +4,35 @@ local A = ::BGP.Autopilot <- {
     {
         this.Actions["actives." + id] <- { Targets = targets, Score = score };
     },
+    // Use final spell costs, including the active background, mastery and AP penalties.
+    function canSequence( actor, first, second )
+    {
+        if (first==null || second==null || ::MSU.isNull(first) || ::MSU.isNull(second)) return false;
+        // The live getters already include AdditionalActionPointCost on each spell.
+        local ap=first.getActionPointCost()+second.getActionPointCost();
+        return ap<=actor.getActionPoints() && first.getFatigueCost()+second.getFatigueCost()<=actor.getFatigueMax()-actor.getFatigue();
+    },
+    // Reforged reduces health and armor damage separately on accuracy rolls.
+    // The vanilla fallback keeps the rules module usable without Reforged.
+    function defenseFactors( skills )
+    {
+        local result={HP=1.0,Wear=1.0};
+        foreach (pid in ["perk.nimble","perk.rf_poise"])
+        {
+            local defense=skills.getSkillByID(pid);
+            if (defense==null || ::MSU.isNull(defense) || defense.isGarbage()) continue;
+            try
+            {
+                result.HP*=defense.getHitpointsDamage();
+                result.Wear*=defense.getArmorDamage();
+            }
+            catch(e)
+            {
+                if (pid=="perk.nimble") result.HP*=defense.getChance();
+            }
+        }
+        return result;
+    },
     function zone( actor, tile )
     {
         return tile.getZoneOfControlCountOtherThan(actor.getAlliedFactions());
@@ -115,7 +144,10 @@ local F = A.Frontline <- {
     },
     EnemyCasterSkills = [
         "actives.raise_undead", "actives.horror", "actives.miasma",
-        "actives.insect_swarm", "actives.root", "actives.hex", "actives.sleep"
+        "actives.insect_swarm", "actives.root", "actives.hex", "actives.sleep",
+        "actives.orc_shaman_skull_crack", "actives.orc_shaman_totem_gaze", "actives.orc_scar_bone_shard",
+        "actives.pale_dark_swarm", "actives.pale_bat_tide", "actives.pale_crusader_sanctify",
+        "actives.pale_crusader_redemption", "actives.pale_conqueror_awaken_guard"
     ],
 
     function resetPerfStats()
