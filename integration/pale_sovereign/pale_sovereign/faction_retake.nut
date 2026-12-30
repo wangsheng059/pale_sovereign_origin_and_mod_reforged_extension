@@ -1,6 +1,11 @@
 // 主堡被 AI 阵营夺走之后：占领军留守、原主的复国军反攻、战后归还。玩家占下主堡时整套流程取消。
 local S=::PaleSovereign, F=S.FH, C=::Conquest;
-F.RetakeRules <- { First=[12,18], Warn=5, Again=25, Tries=2, Least=12, Heal=200 };
+F.RetakeRules <- { Interval=[6,8], Warn=5, Tries=2, Least=12, Heal=200 };
+F.nextRetakeDay <- function( day )
+{
+    local span=this.RetakeRules.Interval;
+    return day+::Math.rand(span[0],span[1]);
+};
 
 // A north or south citadel held by an AI faction other than its founder.
 F.occupied <- function( h )
@@ -53,8 +58,7 @@ F.seizeCitadel <- function( h, g, victim, id )
     }
     local tx={ TxID=id, SiteUID=C.describeSite(site).SiteUID, OldOwnerUID=victim.Owner, NewOwnerUID=h.Owner, ExpectedEpoch=victim.Epoch, Cause="offscreen" };
     if (C.transferSite(site,mine,tx).Status!="committed") return false;
-    local r=this.RetakeRules;
-    victim.Reconquest=this.D.Day+::Math.rand(r.First[0],r.First[1]);
+    victim.Reconquest=this.nextRetakeDay(this.D.Day);
     victim.Retake <- { Epoch=victim.Epoch, Tries=0, Warned=false, Party="" };
     this.garrison(victim,g);
     this.retakeNews(victim,this.D.Day+5,mine.getName()+"攻占"+victim.Name+"，留下 "+victim.Occupiers.len()+" 人驻守。原主可能反攻。","captured");
@@ -147,6 +151,18 @@ F.launchRetake <- function( h, towns )
     }
     return null;
 };
+// Count the retry from the loss itself, even if the daily tick has already run.
+F.retakeLost <- function( h, uid )
+{
+    if (h==null || !("Retake" in h) || h.Retake.Epoch!=h.Epoch || h.Retake.Party!=uid || uid=="") return;
+    local r=h.Retake, d=this.D.Day;
+    r.Party="";
+    r.Warned=false;
+    if (!this.occupied(h) || !this.isCrisis("noble") && !this.isCrisis("holy")) return;
+    local retry=r.Tries<this.RetakeRules.Tries;
+    h.Reconquest=retry?this.nextRetakeDay(d):0;
+    this.retakeNews(h,d+5,this.houseName(h.Original)+(retry?"的复国军溃散，约第 "+h.Reconquest+" 天再次反攻。":"的复国军再次溃散，战争结束前无力反攻。"));
+};
 F.retakeDay <- function( h, d )
 {
     if (this.IsPreSim || !this.occupied(h)) return;
@@ -157,7 +173,7 @@ F.retakeDay <- function( h, d )
         // Older saves stored only the day of an AI capture. A town lost by the player has no such day.
         if (h.Reconquest<=0) return;
         h.Retake <- { Epoch=h.Epoch, Tries=0, Warned=false, Party="" };
-        h.Reconquest=::Math.max(h.Reconquest,d+rule.Warn);
+        if (h.Reconquest<d+rule.Warn) h.Reconquest=this.nextRetakeDay(d);
     }
     if (site.isInCombat()) return;
     local r=h.Retake;
@@ -170,13 +186,12 @@ F.retakeDay <- function( h, d )
     if (r.Party!="")
     {
         if (r.Party in this.D.Parties) return;
-        r.Party="";
-        r.Warned=false;
-        h.Reconquest=d+rule.Again;
-        this.retakeNews(h,d+5,r.Tries<rule.Tries?house+"的复国军溃散，约第 "+h.Reconquest+" 天再次反攻。":house+"的复国军再次溃散，战争结束前无力反攻。");
+        // Recover a missing party from an older save without scheduling it twice.
+        this.retakeLost(h,r.Party);
         return;
     }
     if (r.Tries>=rule.Tries || h.Siege) return;
+    if (!r.Warned && h.Reconquest>d+rule.Interval[1]) h.Reconquest=this.nextRetakeDay(d);
     local heir=::World.FactionManager.getFaction(h.Original), towns=this.exileTowns(h);
     if (heir==null || heir.isAlliedWith(h.Owner) || towns.len()==0) return;
     if (!r.Warned)

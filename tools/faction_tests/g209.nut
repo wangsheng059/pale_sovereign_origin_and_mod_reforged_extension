@@ -78,7 +78,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_reforged", ">mod_pale_sovereign
                 c.ok(b.Owner==a.Owner && b.Frozen && b.Epoch==epoch+1 && F.occupied(b),"captured");
                 c.ok("Occupiers" in b && b.Occupiers.len()>0 && b.Occupiers.len()<=r.Size,"survivors stay "+b.Occupiers.len()+"/"+r.Size);
                 c.ok(!(r.Group.UID in d.Parties),"army left the map");
-                c.ok(b.Reconquest>=d.Day+12 && b.Reconquest<=d.Day+18 && b.Retake.Tries==0,"date "+(b.Reconquest-d.Day));
+                c.ok(b.Reconquest>=d.Day+6 && b.Reconquest<=d.Day+8 && b.Retake.Tries==0,"date "+(b.Reconquest-d.Day));
                 c.ok(!F.enemyHub(a,b) && !F.enemyHub(b,a),"captor leaves its own castle alone");
                 if (e!=null) c.ok(F.enemyHub(e,b),"a rival still attacks it");
                 c.eq(F.guardCount(b),b.Occupiers.len(),"guard preview");
@@ -147,8 +147,15 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_reforged", ">mod_pale_sovereign
                 for (local k=1;k<=2;++k)
                 {
                     foreach (key,v in b.Cap) F.credit(b,key,v,"Delivered",false);
-                    b.LastMobilized=-30;
-                    for (local x=0;x<40 && b.Retake.Party=="";++x) { ++d.Day;F.retakeDay(b,d.Day); }
+                    local start=d.Day, due=b.Reconquest;
+                    c.ok(due-start>=6 && due-start<=8,"wait from capture or defeat "+(due-start));
+                    while (d.Day<due && b.Retake.Party=="")
+                    {
+                        ++d.Day;F.retakeDay(b,d.Day);
+                        c.eq(b.Retake.Warned,d.Day>=due-5,"notice day "+d.Day);
+                    }
+                    c.eq(d.Day,due,"exact departure "+k);
+                    T.logPair("counter_timing",{attempt=k,start=start,notice=due-5,due=due,depart=d.Day,delay=d.Day-start});
                     c.eq(b.Retake.Tries,k,"attempt "+k);
                     if (!(b.Retake.Party in d.Parties)) throw "no army "+k;
                     local g=d.Parties[b.Retake.Party], p=F.entity(g.ID);
@@ -164,8 +171,11 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_reforged", ">mod_pale_sovereign
                         p.setPos(site.getPos());F.retakeTick(b,g,p,true);
                     }
                     c.ok(!(g.UID in d.Parties) && b.Frozen && b.Owner==a.Owner,"defeated "+k);
-                    ++d.Day;F.retakeDay(b,d.Day);
-                    if (k==1) c.eq(b.Reconquest-d.Day,25,"rest");
+                    local next=b.Reconquest;
+                    F.retakeDay(b,d.Day);
+                    c.ok(b.Retake.Party=="" && b.Reconquest==next,"loss counted once");
+                    if (k==1) c.ok(next-d.Day>=6 && next-d.Day<=8,"retry timed from lost battle");
+                    else c.eq(next,0,"no third date");
                 }
                 for (local x=0;x<60;++x) { ++d.Day;F.retakeDay(b,d.Day); }
                 c.ok(b.Retake.Tries==2 && b.Retake.Party=="","no third army");
@@ -248,9 +258,43 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_reforged", ">mod_pale_sovereign
                 local p={Entities=[]};
                 c.ok(F.deploy(site,req,p) && p.Entities.len()>0 && F.Active==null,"defenders "+p.Entities.len());
                 ++d.Day;F.retakeDay(v,d.Day);
-                c.ok("Retake" in v && v.Reconquest>=d.Day+5 && v.Retake.Tries==0,"schedule rebuilt");
+                c.ok("Retake" in v && v.Reconquest>=d.Day+6 && v.Reconquest<=d.Day+8 && v.Retake.Tries==0,"schedule rebuilt");
                 d.Crises.Live="none";++d.Day;F.retakeDay(v,d.Day);
                 c.ok(v.Owner==v.Original,"peace works too");
+            });
+            T.caseRun(2099,"expedition_intervals",function(c)
+            {
+                // Use the real daily scheduler, controlling only target selection and order acceptance.
+                clean();
+                local near=F.nearHub, launch=F.launchOperation, old=clone a.Due, accept=true, calls=0;
+                F.nearHub=function(home,friend,distance=999,kind=""){return b;};
+                F.launchOperation=function(home,kind,dest,other=null,crisis=false)
+                {
+                    if (kind=="expedition") ++calls;
+                    return accept ? {} : null;
+                };
+                foreach (key,_ in a.Due) a.Due[key]=d.Day+90;
+                foreach (mode in ["none","noble","holy","greenskins"])
+                {
+                    d.Crises.Live=mode;
+                    local war=mode=="noble" || mode=="holy", lo=war?10:25, hi=war?12:34;
+                    local first=calls;
+                    a.Due.Expedition=d.Day;
+                    F.militaryDay(a,d.Day);
+                    local span=a.Due.Expedition-d.Day;
+                    c.ok(calls==first+1 && span>=lo && span<=hi,"interval "+mode+" "+span);
+                    F.militaryDay(a,d.Day);
+                    c.ok(calls==first+1 && a.Due.Expedition==d.Day+span,"no second order or reroll");
+                    T.logPair("expedition_interval",{mode=mode,days=span});
+                }
+                d.Crises.Live="noble";a.Due.Expedition=d.Day+31;
+                F.militaryDay(a,d.Day);
+                c.ok(a.Due.Expedition>=d.Day+10 && a.Due.Expedition<=d.Day+12,"existing long date");
+                a.Due.Expedition=d.Day+2;F.militaryDay(a,d.Day);
+                c.eq(a.Due.Expedition,d.Day+2,"near departure preserved");
+                accept=false;a.Due.Expedition=d.Day;F.militaryDay(a,d.Day);
+                c.eq(a.Due.Expedition,d.Day+7,"rejected order retry unchanged");
+                F.nearHub=near;F.launchOperation=launch;a.Due=old;d.Crises.Live="none";
             });
             foreach (h in F.hubs()) if (h.UID in allies) fm.getFaction(h.Original).m.Allies=allies[h.UID];
             F.crisisTick=tick;

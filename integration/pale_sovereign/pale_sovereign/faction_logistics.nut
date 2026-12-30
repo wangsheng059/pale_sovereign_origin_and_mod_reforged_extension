@@ -499,6 +499,7 @@ F.partyLost <- function( g, intercepted = true )
             a.Retry = this.D.Day + 5;
         }
     }
+    if (g.Kind=="reconquest" && h!=null && h.Epoch==g.Epoch) this.retakeLost(h,g.UID);
     if ("lostFrontTask" in this) this.lostFrontTask(h,g,intercepted);
     if ("onGroupLost" in this) this.onGroupLost(g,intercepted);
     this.endParty(g);

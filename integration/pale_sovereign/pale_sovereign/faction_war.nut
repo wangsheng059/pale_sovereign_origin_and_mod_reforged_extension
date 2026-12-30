@@ -370,6 +370,7 @@ F.prepareTreasury <- function( h, target, at )
     h.Plan={ Day=at, Started=this.D.Day, Target=target.UID, Epoch=target.Epoch };
     return true;
 };
+F.WarExpeditionDays <- [10,12];
 F.militaryDay <- function( h, d )
 {
     if (this.isFrontier(h.Kind)) return this.frontierDay(h,d);
@@ -478,10 +479,17 @@ F.militaryDay <- function( h, d )
         local other=this.nearHub(h,true,30);
         if (other!=null && !this.isLocation(h)) this.launchOperation(h,"joint",objective,other,live);
     }
+    local kind=h.Kind=="court" && (this.isCrisis("greenskins") || d>=151) ? "tide" : "expedition";
+    local war=kind=="expedition" && (this.isCrisis("noble") || this.isCrisis("holy"));
+    // Shorten an outstanding peacetime timer once. Never postpone a nearer departure.
+    if (war && h.Due.Expedition>d+this.WarExpeditionDays[1])
+    {
+        h.Due.Expedition=d+::Math.rand(this.WarExpeditionDays[0],this.WarExpeditionDays[1]);
+        h.Plan=null;
+    }
     if (d>=h.Due.Expedition)
     {
-        h.Due.Expedition=d+::Math.rand(25,34);
-        local kind=h.Kind=="court" && (this.isCrisis("greenskins") || d>=151) ? "tide" : "expedition";
+        h.Due.Expedition=d+(war ? ::Math.rand(this.WarExpeditionDays[0],this.WarExpeditionDays[1]) : ::Math.rand(25,34));
         local plan=this.launchOperation(h,kind,objective,null,live);
         if (plan==null) h.Due.Expedition=d+7;
     }
