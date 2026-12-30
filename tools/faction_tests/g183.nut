@@ -328,6 +328,7 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                                 if (cur.Tag == "resist_wide_on" || cur.Tag == "resist_narrow")
                                 {
                                     c.ok(res.effects >= 5, "merged stack and standard effects " + cur.Tag);
+                                    c.eq(res.effectRows, cur.Narrow ? 2 : 1, "effects use one or two rows " + cur.Tag);
                                     c.eq(res.effectRows, ::Math.ceil(res.effects.tofloat()/res.effectCapacity).tointeger(), "effects fill rows before wrapping " + cur.Tag);
                                 }
                                 if (res.gridIconCount > 0)
@@ -441,6 +442,12 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                                 sparseSetting.set(cur.Sparse, true, false);
                                 attrSetting.set(cur.AttrMode, true, false);
                                 F.D.Locked.ElementalPhys = cur.Enabled;
+                                if (cur.Tag == "resist_narrow")
+                                {
+                                    // Force a second row with genuine status icons, without duplicate skills.
+                                    foreach (col in [3,4,6]) E.counter(ravager,E.Status[col],E.StatusNames[col],col).m.Layers.push(2);
+                                    ravager.getSkills().update();
+                                }
                                 local data = cur.Actor.getTooltip(cur.Skill);
                                 c.ok(data != null && data.len() > 0, "built tooltip data " + cur.Tag);
                                 if (cur.Tag == "resist_mount")

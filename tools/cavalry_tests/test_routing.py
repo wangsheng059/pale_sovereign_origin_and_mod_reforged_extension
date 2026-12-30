@@ -166,6 +166,14 @@ class SelectionTests(unittest.TestCase):
     def test_story_weight_and_ui_do_not_generate_the_world_or_start_generic_battles(self):
         g = self.one("pale_sovereign/faction_targets.nut", 'return k=="E1"?34:0;', 'return k=="E1"?95:0;')
         self.assertEqual(g, {"g20", "fr205"})
+        p = "pale_sovereign/faction_targets.nut"
+        chain = 'F.storyScore <- function( k )\n{\n    return k=="E4"?100:k=="E1"?95:k=="E6"?70:k=="E3"?8:20;\n}'
+        self.assertEqual(self.one(p, chain, chain.replace("?95", "?99")), {"g20", "fr205"})
+        changed = chain.replace("?70", "?80")
+        self.assertEqual(self.one(p, chain, changed), {"g20", "fr207"})
+        self.assertEqual(self.one(p, chain, changed.replace("?95", "?96")), {"g20", "fr205", "fr207"})
+        self.assertIn("g20e", self.one(p, chain, changed.replace(":20;", ":30;")))
+        self.assertIn("g20e", self.one(p, chain, changed + "\ncommit(budget);"))
         self.assertEqual(self.one("pale_sovereign/frontier_ui.nut"), {"g7", "fr180north", "fr203"})
         self.assertIn("fr180sites", self.one("pale_sovereign/faction_ui_map.nut"))
         self.assertIn("g20e", self.one("pale_sovereign/faction_insiders.nut"))

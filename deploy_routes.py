@@ -176,6 +176,31 @@ def presentation(before, after):
     return True
 
 
+# A single ternary chain can mention unrelated events. Narrow only when its
+# selectors, operators, default score and every other statement are unchanged.
+SCORE = re.compile(r'\bk\s*==\s*"(E\d+)"\s*\?\s*(\d+)(?=\s*:)')
+SCORE_LINE = re.compile(r'\s*return\s+(?:k\s*==\s*"E\d+"\s*\?\s*\d+\s*:\s*)+\d+\s*;\s*')
+
+
+def changed_scores(before, after):
+    if len(before) != len(after):
+        return None
+    changed = set()
+    for a, b in zip(before, after):
+        if a == b:
+            continue
+        if not SCORE_LINE.fullmatch(a) or not SCORE_LINE.fullmatch(b):
+            return None
+        if SCORE.sub(r"\1", a) != SCORE.sub(r"\1", b):
+            return None
+        for (key, x), (other, y) in zip(SCORE.findall(a), SCORE.findall(b)):
+            if key != other:
+                return None
+            if x != y:
+                changed.add(key)
+    return changed if changed and changed.issubset(STORY) else None
+
+
 def classify(path, old, new):
     """The strings are read from the actual two bundles, never the working tree."""
     path = path.replace("\\", "/").lower()
@@ -211,6 +236,10 @@ def classify(path, old, new):
                 m = FUNCTION.match(line)
                 if m:
                     owners.add((m[1] or m[2]).split(".")[-1])
+    if path == "pale_sovereign/faction_targets.nut" and owners == {"storyScore"}:
+        scores = changed_scores(before, after)
+        if scores:
+            return Change(path, state, " ".join(sorted(scores)), "weights", ("storyScore",))
     kind = "text" if presentation(before, after) else "code"
     return Change(path, state, "\n".join(snippets), kind, tuple(sorted(owners)))
 
@@ -308,6 +337,8 @@ def specific(c):
         return "roads and locations", "g19 g20"
     if p.startswith("pale_sovereign/north_expansion/") or stem == "scripts/!mods_preload/mod_north_expansion":
         return "north generation", "g19 g20 g21units"
+    if name == "faction_targets" and c.kind == "weights":
+        return "story weights", " ".join(g for g in story_groups(c).split() if g != "g20e")
     if name in ("faction_targets", "faction_stories", "faction_story_data") or p.startswith("scripts/events/events/fr_"):
         return "story and eligibility", story_groups(c) if stem not in EXACT else EXACT[stem]
     if name == "faction_court" and re.search(r"inviteReady|Audience|Invitation|inviteDay", scope):

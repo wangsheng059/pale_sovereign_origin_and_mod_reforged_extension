@@ -277,7 +277,7 @@
                         /^100%/.test(container.css("background-size")) && /^100%/.test(ornament.css("background-size"));
                     var effects = container.find(".maxi-tt-effects-row .text").first(), effectY = null;
                     res.effectText = effects.text().replace(/\s+/g, "").slice(0, 40);
-                    res.effectCapacity = Math.max(1, Math.floor((effects.innerWidth() || 0) / 33));
+                    res.effectCapacity = Math.max(1, Math.floor((effects.closest(".l-right-column").innerWidth() || 0) / 33));
                     effects.find("img.maxi-tt-grid-icon").each(function () {
                         var rect = this.getBoundingClientRect();
                         ++res.effects;

@@ -150,7 +150,7 @@ class DeploymentTests(unittest.TestCase):
         self.assertIn("g17", self.select("pale_sovereign/mounts_charge.nut"))
         self.assertIn("g17", self.select("mod_ac_ph_compat/pet_skills.nut"))
         self.assertFalse({"g17", "g20e"} & set(self.select("scripts/skills/actives/bgp_necro_bind_skill.nut")))
-        self.assertEqual(set(self.select("mod_maxi_tooltips/resistance_rows.nut")), {"g7", "g21gear", "fr183"})
+        self.assertEqual(set(self.select("mod_maxi_tooltips/resistance_rows.nut")), {"g7", "g15", "g21gear", "fr183", "fr200"})
 
     def test_campaign_modules_select_real_post_battle_scenarios(self):
         for member in ("scripts/contracts/contracts/drive_away_cultists_contract.nut",
