@@ -177,8 +177,6 @@
             var screen = this;
             var tag = req && req.tag ? req.tag : "resist";
             var narrow = !!(req && req.narrow);
-            var hoverIndex = (req && typeof req.hoverIndex === "number") ? req.hoverIndex : -1;
-            var keepHint = !!(req && req.keepHint);
             var tip = getTip();
 
             if (!tip || !tip.mContainer) {
@@ -195,7 +193,7 @@
                 };
 
                 // Wide mode expands inner tooltip content columns (>=380px) so zz_resistance.js uses 8-col single row;
-                // narrow mode uses vanilla 24.0rem (240px < 352px) so zz_resistance.js switches to .compact 4+4 layout.
+                // narrow mode uses vanilla 24.0rem (240px < 328px) so zz_resistance.js switches to .compact 4+4 layout.
                 if (narrow) {
                     tip.mContainer.removeClass("fh-probe-wide");
                 } else {
@@ -242,7 +240,6 @@
                     parentWidth: 0,
                     rowCount: 0,
                     cellCount: 0,
-                    stackCount: 0,
                     missingIcons: 0,
                     badIconSize: 0,
                     iconWidth: 0,
@@ -262,15 +259,33 @@
                     weakCount: 0,
                     neutralCount: 0,
                     focusedCount: 0,
-                    hintVisible: false,
-                    hintHidOnLeave: false,
-                    hintText: "",
-                    summaryText: "",
+                    paperW: 0, ornamentW: 0, seamless: false,
+                    effects: 0, effectRows: 0, effectCapacity: 1, effectOverflow: 0,
+                    effectText: "", extraText: "", live: "", liveOK: false,
                     mountText: "",
                     legacyPredict: false
                 };
                 try {
                     var container = tip.mContainer;
+                    var ornament = container.find(".top-ornament").first();
+                    var paper = container[0].getBoundingClientRect(), cap = ornament[0].getBoundingClientRect();
+                    res.paperW = paper.width;
+                    res.ornamentW = cap.width;
+                    res.seamless = Math.abs(paper.left - cap.left) <= 1 && Math.abs(paper.width - cap.width) <= 1 &&
+                        /^no-repeat/.test(container.css("background-repeat")) &&
+                        /^no-repeat/.test(ornament.css("background-repeat")) &&
+                        /^100%/.test(container.css("background-size")) && /^100%/.test(ornament.css("background-size"));
+                    var effects = container.find(".maxi-tt-effects-row .text").first(), effectY = null;
+                    res.effectText = effects.text().replace(/\s+/g, "").slice(0, 40);
+                    res.effectCapacity = Math.max(1, Math.floor((effects.innerWidth() || 0) / 33));
+                    effects.find("img.maxi-tt-grid-icon").each(function () {
+                        var rect = this.getBoundingClientRect();
+                        ++res.effects;
+                        if (!this.complete || !this.naturalWidth) ++res.missingIcons;
+                        if (rect.left < paper.left || rect.right > paper.right) ++res.effectOverflow;
+                        if (effectY === null || Math.abs(effectY - rect.top) > 2) ++res.effectRows;
+                        effectY = rect.top;
+                    });
                     var box = container.find(".fh-res-box").first();
                     res.boxCount = container.find(".fh-res-box").length;
                     res.tipCount = container.find(".fh-res-tip").length;
@@ -303,10 +318,8 @@
                         res.parentWidth = Math.round(box.parent().innerWidth() || 0);
                         var rows = box.find(".fh-res-row");
                         var cells = box.find(".fh-res-cell");
-                        var stacks = box.find(".fh-stack");
                         res.rowCount = rows.length;
                         res.cellCount = cells.length;
-                        res.stackCount = stacks.length;
 
                         if (rows.length === 1) {
                             res.rowLayout = "one_group";
@@ -335,7 +348,7 @@
                             var ink = (value.css("color") || "").replace(/\s+/g, "").toLowerCase();
                             res.valueFont = parseFloat(value.css("font-size")) || 0;
                             res.columnWidth = this.getBoundingClientRect().width;
-                            if (Math.abs(res.columnWidth - 36) > 0.5 || res.valueFont !== 13 ||
+                            if (Math.abs(res.columnWidth - 40) > 0.5 || res.valueFont !== 13 ||
                                     !/^(?:rgb\(0,0,0\)|rgba\(0,0,0,1\)|#000(?:000)?)$/.test(ink)) {
                                 ++res.badValueStyle;
                             }
@@ -358,9 +371,6 @@
                                 ++res.overflowX;
                             }
                         });
-                        stacks.find("img").each(function () {
-                            if (!this.complete || !this.naturalWidth) ++res.missingIcons;
-                        });
                         res.keys = keys.join(",");
                         res.values = vals.join(",");
 
@@ -368,29 +378,40 @@
                             ++res.overflowX;
                         }
 
-                        // Capture any persistent bottom summary text if A1 renders one.
-                        var extra = box.children().not(".fh-res-row,.fh-status-strip,.fh-res-hint");
-                        if (extra.length) {
-                            res.summaryText = extra.text().replace(/\s+/g, " ").trim().slice(0, 160);
-                        }
-
-                        if (hoverIndex >= 0 && hoverIndex < cells.length) {
-                            var hint = box.find(".fh-res-hint").first();
-                            var targetCell = cells.eq(hoverIndex);
-                            targetCell.trigger("mouseenter");
-                            res.hintVisible = hint.is(":visible");
-                            res.hintText = (hint.text() || "").trim().slice(0, 220);
-                            box.trigger("mouseleave");
-                            res.hintHidOnLeave = !hint.is(":visible");
-                            if (keepHint) {
-                                targetCell.trigger("mouseenter");
-                            }
-                        }
+                        cells.first().trigger("mouseenter");
+                        res.extraText = box.text().replace(/\s+/g, "") === vals.join("") &&
+                            !box.find(".fh-res-summary,.fh-res-hint,.fh-status-strip").length ? "" : box.text().slice(0, 80);
                     }
                 } catch (e) {
                     res.error = String(e);
                 }
-                SQ.call(screen.mSQHandle, "fhResistReport", res);
+                var report = function () { SQ.call(screen.mSQHandle, "fhResistReport", res); };
+                if (res.error || (tag !== "resist_wide_on" && tag !== "resist_sparse_zero")) {
+                    report();
+                    return;
+                }
+                var slot = tip.mContainer.find(".fh-res-slot").first();
+                var firstValue = function () { return slot.find(".fh-res-value").first().text() || "empty"; };
+                var before = firstValue(), changed = tag === "resist_wide_on" ? "+15%" : "+3%";
+                var step = function (apply, expected, done) {
+                    SQ.call(screen.mSQHandle, "fhResistChange", {tag:tag, apply:apply}, function (ok) {
+                        var ticks = 0;
+                        var check = function () {
+                            var value = firstValue();
+                            if (ok && value !== expected && ++ticks < 28) { window.setTimeout(check, 65); return; }
+                            res.live += ">" + value;
+                            done(!!ok && value === expected && $.contains(document, slot[0]));
+                        };
+                        window.setTimeout(check, 90);
+                    });
+                };
+                res.live = before;
+                step(true, changed, function (a) {
+                    step(false, before, function (b) {
+                        res.liveOK = a && b && before === (tag === "resist_wide_on" ? "+20%" : "empty");
+                        report();
+                    });
+                });
             }, 550);
         };
     };

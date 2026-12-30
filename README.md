@@ -33,7 +33,7 @@ A Battle Brothers GOG 1.5.2.3 mod collection built around the Pale Sovereign ori
 
 ### Citadels and tactical tooltips
 
-During a noble or holy war, regular expeditions are scheduled 10–12 days apart. A displaced house with another town and enough troops can counterattack in 6–8 days. After a defeat it gets one more attempt in 6–8 days. Both receive five days of warning. Tactical resistance icons now use a tighter, centered 11×11 pixel layout with black 13-pixel values and 36-pixel column spacing.
+During a noble or holy war, regular expeditions are scheduled 10–12 days apart. A displaced house with another town and enough troops can counterattack in 6–8 days. After a defeat it gets one more attempt in 6–8 days. Both receive five days of warning. Tactical resistance icons now use a tighter, centered 11×11 pixel layout with black 13-pixel values and 40-pixel column spacing. Percentages stay current while the tooltip is pinned. Status effects use a wrapping row of icons.
 
 ### Damage and necromancy
 

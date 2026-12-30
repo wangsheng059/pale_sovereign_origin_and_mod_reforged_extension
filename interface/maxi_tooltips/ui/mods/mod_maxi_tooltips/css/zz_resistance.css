@@ -1,3 +1,26 @@
+/* Both edges follow the actual paper width, including expanded and nested tooltips. */
+.tooltip-module, .tooltip-module.is-full-width {
+    background-repeat: no-repeat !important;
+    background-size: 100% 144rem !important;
+    background-position: center bottom !important;
+}
+.tooltip-module .top-ornament, .tooltip-module.is-full-width .top-ornament {
+    left: 0 !important;
+    width: 100% !important;
+    background-repeat: no-repeat !important;
+    background-size: 100% 100% !important;
+    background-position: center bottom !important;
+}
+
+.tooltip-module .maxi-tt-effects-row .text {
+    white-space: normal;
+    font-size: 0;
+    line-height: 0;
+}
+.tooltip-module .maxi-tt-effects-row .text img.maxi-tt-grid-icon {
+    margin: 1px 3px 1px 0;
+}
+
 .fh-res-box {
     display: block;
     width: 100%;
@@ -26,10 +49,10 @@
 .fh-res-cell {
     display: inline-block;
     vertical-align: top;
-    width: 36px;
+    width: 40px;
     padding: 1px 0 2px;
     box-sizing: border-box;
-    cursor: help;
+    cursor: default;
 }
 .fh-res-box.compact .fh-res-cell {
     max-width: 25%;
@@ -37,11 +60,3 @@
 .fh-res-cell img { display: block; width: 11px; height: 11px; margin: 0 auto 1px; }
 .fh-res-cell .fh-res-value { color: #000; font-size: 13px; font-weight: bold; line-height: 15px; letter-spacing: -.25px; text-align: center; }
 .fh-res-cell.focused { background-color: rgba(197, 144, 37, .19); box-shadow: inset 0 -2px 0 #76521f; }
-.fh-res-cell:hover { background-color: rgba(230, 190, 94, .42); }
-.fh-res-hint { padding: 3px 2px; font-size: 13px; line-height: 17px; color: #3b2418; font-weight: bold; text-align: center; white-space: pre-line; }
-
-.fh-res-box .fh-status-strip { display:block; white-space:normal; text-align:center; margin-top: 1px; }
-.fh-res-box .fh-stack { display:inline-block; position:relative; width:24px; height:24px; margin:1px 2px; }
-.fh-res-box .fh-stack img { width:22px; height:22px; }
-.fh-res-box .fh-stack b { position:absolute; bottom:0; right:0; font-size:11px; line-height:12px; min-width:12px;
-    color:#fff3bf; background:#432615; border:1px solid #d1ad6d; border-radius:3px; text-align:center; }

@@ -171,23 +171,32 @@ if (!("TacticalTooltip" in ::ModMaxiTooltips)) {
 // Returns a list of all effects in tooltip-form
 ::ModMaxiTooltips.TacticalTooltip.getTooltipEffects <- function( entity, _startID ) {
 	local currentID = _startID;
-	local collapseThreshold = ::ModMaxiTooltips.Mod.ModSettings.getSetting("CollapseEffectsWhenX").getValue();
 	local effectList = [];
 
 	local extraData = "entityId:" + entity.getID();
 
 	local statusEffects = entity.getSkills().query(::Const.SkillType.StatusEffect | ::Const.SkillType.PermanentInjury, false, true);
-	// Deduplicate statuses already shown in the resistance stack strip and racial.pale_mounted when riderLine (id=90) is active.
-	local skipIDs = ("shownStackIDs" in ::ModMaxiTooltips.TacticalTooltip) ? ::ModMaxiTooltips.TacticalTooltip.shownStackIDs(entity) : {};
+	// Some stack effects are not returned by the standard visible-status query.
+	local seen = {}, filtered = [];
+	local mountID = null;
 	if ("PaleSovereign" in ::getroottable() && "Mounts" in ::PaleSovereign && "riderLine" in ::PaleSovereign.Mounts && ::PaleSovereign.Mounts.riderLine(entity) != null)
-		skipIDs[::PaleSovereign.Mounts.RacialID] <- true;
-	if (skipIDs.len() > 0)
+		mountID = ::PaleSovereign.Mounts.RacialID;
+	foreach (se in statusEffects)
 	{
-		local filtered = [];
-		foreach (se in statusEffects)
-			if (!(se.getID() in skipIDs)) filtered.push(se);
-		statusEffects = filtered;
+		local id = se.getID();
+		if (id == mountID || se.isGarbage()) continue;
+		filtered.push(se);
+		seen[id] <- true;
 	}
+	foreach (id in ::ModMaxiTooltips.TacticalTooltip.ExtraEffectIDs)
+	{
+		if (id in seen) continue;
+		local se = entity.getSkills().getSkillByID(id);
+		if (!::Elemental.valid(se) || se.isGarbage()) continue;
+		local count = "Ire" in se.m ? se.m.Ire : "Layers" in se.m ? se.m.Layers.len() : "Count" in se.m ? se.m.Count : 1;
+		if (count > 0) filtered.push(se);
+	}
+	statusEffects = filtered;
 	if (statusEffects.len() != 0 || ::ModMaxiTooltips.Mod.ModSettings.getSetting("HeaderForEmptyCategories").getValue() == true) ::ModMaxiTooltips.TacticalTooltip.pushSectionName(effectList, "效果", currentID);
 	currentID++;
 
@@ -206,50 +215,19 @@ if (!("TacticalTooltip" in ::ModMaxiTooltips)) {
 		return 0;
 	});
 
-	if (statusEffects.len() < collapseThreshold)
+	// Use the live skill link for every icon, including a single effect.
+	local entryText = "";
+	foreach (statusEffect in statusEffects)
+		entryText += ::ModMaxiTooltips.NestedTooltips.getNestedSkillImage(statusEffect, extraData);
+	if (entryText != "")
 	{
-		foreach( statusEffect in statusEffects )
-		{
-			local effect = {
-				id = currentID,
-				type = "text",
-				icon = statusEffect.getIcon(),
-				text = ::ModMaxiTooltips.Mod.Tooltips.parseString(::ModMaxiTooltips.NestedTooltips.getNestedSkillName(statusEffect, extraData, true))
-			};
-			currentID++;
-
-			effectList.push(effect);
-		}
-	}
-	else
-	{
-		local entryText = "";
-		if (::ModMaxiTooltips.Mod.ModSettings.getSetting("TacticalTooltip_CollapseAsText").getValue())
-		{
-			foreach( statusEffect in statusEffects )
-			{
-				entryText += ::ModMaxiTooltips.NestedTooltips.getNestedSkillName(statusEffect, extraData) + ", ";
-			}
-			if (entryText != "") entryText = entryText.slice(0, -2);
-		}
-		else
-		{
-			foreach( statusEffect in statusEffects )
-			{
-				entryText += ::ModMaxiTooltips.NestedTooltips.getNestedSkillImage(statusEffect, extraData);
-			}
-		}
-
-		if (entryText != "")
-		{
-			effectList.push({
-				id = currentID,
-				type = "text",
-				text = ::ModMaxiTooltips.Mod.Tooltips.parseString(entryText),
-				maxiCompactRow = true
-			});
-			currentID++;
-		}
+		effectList.push({
+			id = currentID,
+			type = "text",
+			text = ::ModMaxiTooltips.Mod.Tooltips.parseString(entryText),
+			maxiCompactRow = true,
+			maxiEffectsRow = true
+		});
 	}
 
 	return effectList;

@@ -269,6 +269,12 @@ def specific(c):
         return "comments/format", ""
     if p.endswith(("/zz_resistance.css", "/zz_resistance.js")):
         return "tactical resistance layout", "g7 fr183"
+    if stem == "scripts/!mods_preload/mod_elemental_reforged" and edited.strip() and all(
+            "ElementalPhys_ShowBreakdown" in line and line.strip().startswith(("function breakdown()", "page.addBooleanSetting("))
+            for line in edited.splitlines() if line.strip()):
+        return "resistance display setting", "g7 fr183"
+    if stem in ("mod_maxi_tooltips/resistance_rows", "mod_maxi_tooltips/tooltip_functions"):
+        return "live actor and effect tooltips", "g7 g15 g21gear fr183 fr200"
     if stem == "mod_maxi_tooltips/zzz_tooltip_hooks":
         return "tooltip lifecycle", "g7 g21gear fr183 fr200"
     if c.kind == "text":

@@ -3,101 +3,71 @@
     'use strict';
     var previous = TooltipModule.prototype.addContentTextDiv;
     var group = function (items, first, end) {
-        var row = $('<div class="fh-res-row"></div>'), i, item, cell, image, extra, name;
+        var row = $('<div class="fh-res-row"></div>'), i, item, cell, image;
         for (i = first; i < end; ++i) {
             item = items[i];
             cell = $('<div class="fh-res-cell"></div>');
             cell.addClass(item.negative ? 'weak' : (item.positive ? 'strong' : 'neutral'));
             if (item.selected) { cell.addClass('focused'); }
             image = $('<img />').attr('src', 'coui://gfx/ui/fh/resist/' + item.key + '.png');
-            extra = typeof item.details === 'string' ? (item.details ? [item.details] : []) : (item.details || []);
-            name = [item.label].concat(extra).join('\n');
-            image.attr('alt', item.label).attr('title', name);
+            image.attr('alt', item.label).attr('title', item.label);
             cell.append(image).append($('<div class="fh-res-value"></div>').text(item.value));
-            cell.data('description', name);
             row.append(cell);
         }
         return row;
     };
+
     TooltipModule.prototype.addContentTextDiv = function (parent, data, child, full) {
-        if (!data || !data.fhResist) {
+        if (!data || (!data.fhResist && data.fhResistActor == null)) {
             var baseRet = previous.apply(this, arguments);
             if (baseRet && typeof baseRet.addClass === 'function' && data && data.maxiCompactRow) {
                 baseRet.addClass('maxi-tt-compact-row');
+                if (data.maxiEffectsRow) { baseRet.addClass('maxi-tt-effects-row'); }
             }
             return baseRet;
         }
-        var old = parent.children('.fh-res-box');
+        var old = parent.children('.fh-res-slot');
         if (old.length) { return old.first(); }
-        var box = $('<div class="fh-res-box"></div>'), items = data.fhResist;
-        var hint = $('<div class="fh-res-hint"></div>').css({
-            'width': '100%',
-            'box-sizing': 'border-box',
-            'padding': '3px 30px 3px 4px',
-            'white-space': 'pre-line',
-            'word-wrap': 'break-word',
-            'word-break': 'break-word'
-        }).hide();
-        var summary = null;
-        if (items.length > 0) {
-            var first = items.length <= 4 ? items.length : (items.length <= 6 ? 3 : 4);
-            box.append(group(items, 0, first));
-            if (first < items.length) { box.append(group(items, first, items.length)); }
-        }
-        if (data.fhStacks && data.fhStacks.length) {
-            var badges = $('<div class="fh-status-strip"></div>');
-            $.each(data.fhStacks, function (_, s) {
-                var slot = $('<span class="fh-stack"></span>').data('description', s.text);
-                slot.append($('<img/>').attr('src', 'coui://gfx/' + s.icon).attr('alt', s.text));
-                slot.append($('<b/>').text(s.count));
-                badges.append(slot);
-            });
-            box.append(badges);
-        }
-        box.append(hint);
-        if (typeof data.fhSummary === 'string' && data.fhSummary.length > 0) {
-            summary = $('<div class="fh-res-summary"></div>').css({
-                'display': 'block',
-                'width': '100%',
-                'box-sizing': 'border-box',
-                'padding': '3px 32px 1px 4px',
-                'margin-top': '2px',
-                'border-top': '1px dashed rgba(78, 48, 22, 0.28)',
-                'font-size': '12px',
-                'line-height': '16px',
-                'color': '#4a2b17',
-                'text-align': 'left',
-                'white-space': 'normal',
-                'word-wrap': 'break-word',
-                'word-break': 'break-word'
-            }).text(data.fhSummary);
-            box.append(summary);
-        }
+        var box = $('<div class="fh-res-slot"></div>'), signature = null;
         parent.append(box);
         var resize = function () {
             var w = parent.innerWidth();
-            var compact = (w > 0 && w < 352) || (!w && $(window).width() < 1440);
-            box.toggleClass('compact', compact);
-            // Coherent GT CJK glyph advances exceed layout metrics by ~12%; reserve right padding to prevent right-edge clipping.
-            hint.css(compact ? {
-                'padding': '3px 30px 3px 4px',
-                'font-size': '12px',
-                'line-height': '16px'
-            } : {
-                'padding': '3px 36px 3px 6px',
-                'font-size': '13px',
-                'line-height': '17px'
-            });
-            if (summary) {
-                summary.css('padding', compact ? '3px 32px 1px 4px' : '3px 50px 1px 6px');
-            }
+            box.toggleClass('compact', w ? w < 328 : $(window).width() < 1440);
         };
-        resize();
+        var render = function (items) {
+            var next = JSON.stringify(items);
+            if (next === signature) { return; }
+            signature = next;
+            box.empty().toggleClass('fh-res-box', items.length > 0);
+            if (!items.length) { box.hide(); return; }
+            var first = items.length <= 4 ? items.length : (items.length <= 6 ? 3 : 4);
+            box.append(group(items, 0, first));
+            if (first < items.length) { box.append(group(items, first, items.length)); }
+            box.show();
+            resize();
+        };
+        render(data.fhResist || []);
         window.setTimeout(resize, 0);
-        box.on('mouseenter', '.fh-res-cell, .fh-stack', function () {
-            hint.text($(this).data('description')).show();
-        });
-        box.on('mouseleave', function () { hint.hide(); });
+
+        // Only a visible tooltip polls. One request at a time, no retained actor or global timer.
+        if (data.fhResistActor != null) {
+            var screen = window.Screens && window.Screens.TacticalScreen;
+            var active = function () {
+                return screen && screen.mSQHandle != null && $.contains(document, box[0]) &&
+                    box.closest('.tooltip-module').is(':visible');
+            };
+            var poll = function () {
+                if (!active()) { return; }
+                SQ.call(screen.mSQHandle, 'onMaxiResistanceQuery',
+                    { actorID: data.fhResistActor, focus: data.fhFocus || 0 }, function (answer) {
+                        if (!active()) { return; }
+                        if (!answer || !answer.cells) { render([]); return; }
+                        render(answer.cells);
+                        window.setTimeout(poll, 250);
+                    });
+            };
+            window.setTimeout(poll, 250);
+        }
         return box;
     };
 

@@ -2,7 +2,7 @@
 // Part A (World): tooltip hide/restore on closing Faction Intel, full-stash trades (northTrade/northCraft/tribal),
 // long contract titles & long place names, populated allies/footLineup/northCraft layout metrics.
 // Part B (Tactical): real Coherent GT resistance UI (wide 8-col, narrow 4+4 compact, icons, +/-/0%/immune,
-// hover hint & mouseleave hide, ShowBreakdown toggle without persistence, Enabled=false, mount row, player tooltip).
+// live percentages, single paper texture, effect icon wrapping, Enabled=false, mount row, player tooltip).
 local mod = ::Hooks.register("z_tmp_cavalry_test_g183", "1.0.0", "V4.6 UI and resistance acceptance");
 local tipPin = null;
 mod.hook("scripts/states/world_state", function(q)
@@ -61,8 +61,6 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
             local tribe = F.getHub("orc_mirefang"), tribeSite = F.site(tribe);
             local chief = F.hubs("north")[0], court = F.getHub("court"), z = F.frontierState();
             local savedNames = {}, fillerItems = [], refitSeedItems = [], finished = false;
-            local bdSetting = E.Mod.ModSettings.getSetting("ElementalPhys_ShowBreakdown");
-            local origBreakdown = bdSetting.getValue();
             local sparseSetting = E.Mod.ModSettings.getSetting("ElementalPhys_SparseTooltip");
             local origSparse = sparseSetting.getValue();
             local attrSetting = ::ModMaxiTooltips.Mod.ModSettings.getSetting("TacticalTooltip_Attributes");
@@ -72,11 +70,6 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
             local function restoreAll()
             {
                 tipPin = null;
-                try
-                {
-                    bdSetting.set(origBreakdown, true, false);
-                }
-                catch (e) {}
                 try
                 {
                     sparseSetting.set(origSparse, true, false);
@@ -284,20 +277,37 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                         c.eq(origSparse, true, "ElementalPhys_SparseTooltip defaults to true");
 
                         local cases = [
-                            { Tag = "resist_wide_off", Actor = ravager, Skill = focusSkill, Narrow = false, ShowBreakdown = false, Sparse = false, AttrMode = "All", Enabled = true, Hover = 3, KeepHint = true },
-                            { Tag = "resist_wide_on", Actor = ravager, Skill = focusSkill, Narrow = false, ShowBreakdown = true, Sparse = false, AttrMode = "All", Enabled = true, Hover = 0, KeepHint = true },
-                            { Tag = "resist_narrow", Actor = ravager, Skill = focusSkill, Narrow = true, ShowBreakdown = true, Sparse = false, AttrMode = "All", Enabled = true, Hover = 1, KeepHint = true },
-                            { Tag = "resist_immune", Actor = wyvern, Skill = null, Narrow = false, ShowBreakdown = true, Sparse = false, AttrMode = "All", Enabled = true, Hover = 2, KeepHint = true },
-                            { Tag = "resist_mount", Actor = khan, Skill = null, Narrow = false, ShowBreakdown = false, Sparse = false, AttrMode = "All", Enabled = true, Hover = 0, KeepHint = true },
-                            { Tag = "resist_ward", Actor = ghost, Skill = null, Narrow = false, ShowBreakdown = true, Sparse = false, AttrMode = "All", Enabled = true, Hover = 0, KeepHint = true },
-                            { Tag = "resist_sparse_ghost", Actor = ghost, Skill = null, Narrow = true, ShowBreakdown = false, Sparse = true, AttrMode = "All", Enabled = true, Hover = 0, KeepHint = true },
-                            { Tag = "resist_sparse_zero", Actor = bareThug, Skill = null, Narrow = true, ShowBreakdown = false, Sparse = true, AttrMode = "None", Enabled = true, Hover = -1, KeepHint = false },
-                            { Tag = "resist_disabled", Actor = ravager, Skill = null, Narrow = false, ShowBreakdown = false, Sparse = false, AttrMode = "All", Enabled = false, Hover = -1, KeepHint = false }
+                            { Tag = "resist_wide_off", Actor = ravager, Skill = focusSkill, Narrow = false, Sparse = false, AttrMode = "All", Enabled = true },
+                            { Tag = "resist_wide_on", Actor = ravager, Skill = focusSkill, Narrow = false, Sparse = false, AttrMode = "All", Enabled = true },
+                            { Tag = "resist_narrow", Actor = ravager, Skill = focusSkill, Narrow = true, Sparse = false, AttrMode = "All", Enabled = true },
+                            { Tag = "resist_immune", Actor = wyvern, Skill = null, Narrow = false, Sparse = false, AttrMode = "All", Enabled = true },
+                            { Tag = "resist_mount", Actor = khan, Skill = null, Narrow = false, Sparse = false, AttrMode = "All", Enabled = true },
+                            { Tag = "resist_ward", Actor = ghost, Skill = null, Narrow = false, Sparse = false, AttrMode = "All", Enabled = true },
+                            { Tag = "resist_sparse_ghost", Actor = ghost, Skill = null, Narrow = true, Sparse = true, AttrMode = "All", Enabled = true },
+                            { Tag = "resist_sparse_zero", Actor = bareThug, Skill = null, Narrow = true, Sparse = true, AttrMode = "None", Enabled = true },
+                            { Tag = "resist_disabled", Actor = ravager, Skill = null, Narrow = false, Sparse = false, AttrMode = "All", Enabled = false }
                         ];
                         if (bro != null)
-                            cases.push({ Tag = "resist_player", Actor = bro, Skill = focusSkill, Narrow = false, ShowBreakdown = true, Sparse = false, AttrMode = "All", Enabled = true, Hover = 0, KeepHint = true });
+                            cases.push({ Tag = "resist_player", Actor = bro, Skill = focusSkill, Narrow = false, Sparse = false, AttrMode = "All", Enabled = true });
 
                         local rIdx = 0, runResist = null;
+                        // Keep the same DOM open while changing the actual unit, then roll back.
+                        tacScreen.fhResistChange <- function(req)
+                        {
+                            if (rIdx >= cases.len() || cases[rIdx].Tag != req.tag) return false;
+                            if (req.tag == "resist_wide_on")
+                            {
+                                if (req.apply) acid.m.Layers.push(2); else acid.m.Layers.pop();
+                                ravager.getSkills().update();
+                            }
+                            else if (req.tag == "resist_sparse_zero")
+                            {
+                                if (req.apply) bareThug.getFlags().set("HSC_WoundWard",true);
+                                else bareThug.getFlags().remove("HSC_WoundWard");
+                            }
+                            else return false;
+                            return true;
+                        };
                         tacScreen.fhResistReport <- function(res)
                         {
                             if (rIdx >= cases.len()) return;
@@ -308,13 +318,25 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                                 c.eq(res.error, "", "resist probe error " + cur.Tag + " " + res.error);
                                 c.ok(!res.legacyPredict, "no legacy attack prediction text " + cur.Tag);
                                 c.eq(res.tipCount, 0, "Plan 2 removed persistent .fh-res-tip " + cur.Tag);
-                                c.eq(res.badValueStyle, 0, "black 13px resistance values in 36px columns " + cur.Tag);
-                                c.ok(res.summaryText.find("右键锁定后悬停图标看明细") == null, "Plan 2 no tutorial text in box " + cur.Tag);
+                                c.eq(res.badValueStyle, 0, "black 13px resistance values in 40px columns " + cur.Tag);
+                                c.ok(res.seamless, "paper and top ornament share the full width " + cur.Tag);
+                                c.eq(res.extraText, "", "only resistance percentages, no hints, badges or sources " + cur.Tag);
+                                c.eq(res.effectText, "", "effects are icons only " + cur.Tag);
+                                c.eq(res.effectOverflow, 0, "effects stay inside the paper " + cur.Tag);
+                                if (cur.Tag == "resist_wide_on" || cur.Tag == "resist_sparse_zero")
+                                    c.ok(res.liveOK, "pinned bar responds to gain and removal " + cur.Tag + " " + res.live);
+                                if (cur.Tag == "resist_wide_on" || cur.Tag == "resist_narrow")
+                                {
+                                    c.ok(res.effects >= 5, "merged stack and standard effects " + cur.Tag);
+                                    c.eq(res.effectRows, ::Math.ceil(res.effects.tofloat()/res.effectCapacity).tointeger(), "effects fill rows before wrapping " + cur.Tag);
+                                }
                                 if (res.gridIconCount > 0)
                                     c.eq(res.badGridIconSize, 0, "Plan 4 collapsed grid icons 30x30 " + cur.Tag);
                                 T.logPair("fh_resist_ui", {
                                     tag = cur.Tag, compact = res.compact, parentW = res.parentWidth,
-                                    rows = res.rowCount, cells = res.cellCount, stacks = res.stackCount,
+                                    rows = res.rowCount, cells = res.cellCount, effects = res.effects,
+                                    paperW = res.paperW, ornamentW = res.ornamentW, seamless = res.seamless,
+                                    effectRows = res.effectRows, capacity = res.effectCapacity, live = res.live,
                                     layout = res.rowLayout, missing = res.missingIcons, badSize = res.badIconSize,
                                     iconW = res.iconWidth, iconH = res.iconHeight,
                                     columnW = res.columnWidth, valuePx = res.valueFont, badStyle = res.badValueStyle,
@@ -322,7 +344,6 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                                     hasAttr = res.hasAttrList, bars = res.barIds,
                                     overflow = res.overflowX, strong = res.strongCount, weak = res.weakCount,
                                     neutral = res.neutralCount, focused = res.focusedCount,
-                                    hintVis = res.hintVisible, hintHid = res.hintHidOnLeave,
                                     keys = res.keys, values = res.values, mount = res.mountText
                                 });
 
@@ -354,20 +375,15 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                                     c.eq(res.barIds.find("50"), null, "Plan 2 hides zero-max head armor bar on ghost");
                                     c.eq(res.barIds.find("51"), null, "Plan 2 hides zero-max body armor bar on ghost");
                                     c.eq(res.barIds.find("53"), null, "Plan 2 hides MoraleState.Ignore morale bar on ghost");
-                                    c.ok(res.hintVisible && res.hintHidOnLeave, "Plan 3 sparse hover hint shows and hides");
                                 }
                                 else
                                 {
                                     c.eq(res.boxCount, 1, "resistance box rendered " + cur.Tag);
                                     c.eq(res.cellCount, 8, "8 resistance columns " + cur.Tag);
                                     c.eq(res.keys, "physical,magic,fire,ice,thunder,acid,holy,necro", "8 icon keys order " + cur.Tag);
-                                    c.eq(res.missingIcons, 0, "all resistance & stack icons loaded " + cur.Tag);
+                                    c.eq(res.missingIcons, 0, "all resistance & effect icons loaded " + cur.Tag);
                                     c.eq(res.badIconSize, 0, "all resistance icons 11x11 " + cur.Tag);
                                     c.eq(res.overflowX, 0, "no horizontal overflow " + cur.Tag);
-                                    if (cur.ShowBreakdown)
-                                        c.ok(res.summaryText.find("来源：") != null, "A1 ShowBreakdown=true shows persistent summary " + cur.Tag);
-                                    else
-                                        c.ok(res.summaryText.find("来源：") == null, "A1 ShowBreakdown=false hides persistent summary " + cur.Tag);
                                     if (cur.Narrow)
                                     {
                                         c.ok(res.compact, "narrow tooltip uses .compact " + cur.Tag);
@@ -378,31 +394,14 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                                         c.ok(!res.compact, "wide tooltip is not .compact " + cur.Tag);
                                         c.eq(res.rowLayout, "single_row", "wide 8-column single row " + cur.Tag);
                                     }
-                                    c.ok(res.hintVisible, "hover shows .fh-res-hint " + cur.Tag);
-                                    c.ok(res.hintHidOnLeave, "mouseleave hides .fh-res-hint " + cur.Tag);
 
                                     if (cur.Tag == "resist_wide_off")
                                     {
                                         c.ok(res.strongCount >= 1 && res.weakCount >= 1, "positive and negative classes on ravager");
-                                        c.ok(res.stackCount >= 2, "status stack badges rendered on ravager");
-                                        c.ok(res.hintText.find("冰霜抗性") != null, "ice snowflake hover shows Chinese name");
-                                        c.ok(res.hintText.find("先天") == null, "ShowBreakdown=false hides source lines");
                                         if (focusSkill != null) c.ok(res.focusedCount >= 1, "selected attack highlights channel");
                                     }
-                                    if (cur.Tag == "resist_wide_on")
-                                    {
-                                        c.ok(res.hintText.find("物理抗性") != null, "physical shield hover shows Chinese name");
-                                        c.ok(res.hintText.find("先天") != null, "ShowBreakdown=true shows innate breakdown");
-                                        c.ok(res.hintText.find("酸蚀") != null, "ShowBreakdown=true shows status breakdown");
-                                    }
-                                    if (cur.Tag == "resist_narrow")
-                                    {
-                                        c.ok(res.hintText.find("魔法抗性") != null && res.hintText.find("六系已计入魔法抗性") != null, "magic hover explains 6-school folding");
-                                    }
                                     if (cur.Tag == "resist_immune")
-                                    {
-                                        c.ok(res.values.find("⊘") != null && res.hintText.find("免疫") != null, "wyvern fire immunity glyph and hover");
-                                    }
+                                        c.eq(::split(res.values,",")[2],"100%","fire immunity shown as a percentage");
                                     if (cur.Tag == "resist_mount")
                                     {
                                         c.ok(res.mountText.find("战争猛犸") != null, "Plan 2 mounted khan merges riderLine with mount name");
@@ -412,7 +411,6 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                                     if (cur.Tag == "resist_ward")
                                     {
                                         c.ok(res.strongCount >= 1 && res.weakCount >= 1 && res.neutralCount >= 1, "positive/negative/zero classes on ghost ward");
-                                        c.ok(res.hintText.find("灵体物理护盾") != null, "ghost ward charges shown in physical hover");
                                     }
                                     if (cur.Tag == "resist_player")
                                     {
@@ -440,7 +438,6 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                             {
                                 if (rIdx >= cases.len()) { finishTac(); return; }
                                 local cur = cases[rIdx];
-                                bdSetting.set(cur.ShowBreakdown, true, false);
                                 sparseSetting.set(cur.Sparse, true, false);
                                 attrSetting.set(cur.AttrMode, true, false);
                                 F.D.Locked.ElementalPhys = cur.Enabled;
@@ -455,12 +452,8 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                                             c.eq(row.text.find("骑乘："), null, "Plan 2 deduplicates racial.pale_mounted from Effects");
                                     }
                                 }
-                                if (cur.Tag == "resist_wide_off")
-                                {
-                                    foreach (row in data)
-                                        if ("id" in row && row.id >= 200 && row.id < 300 && "text" in row && typeof row.text == "string")
-                                            c.ok(row.text.find("燃烧") == null && row.text.find("酸蚀") == null, "Plan 2 deduplicates elem_burning/elem_acid from Effects");
-                                }
+                                foreach (row in data)
+                                    c.ok(!("fhSummary" in row) && !("fhStacks" in row),"no obsolete resistance text or stack strip " + cur.Tag);
                                 if (cur.Tag == "resist_player")
                                 {
                                     foreach (row in data) c.ok(!("id" in row) || row.id != 8782, "A1 player tooltip suppresses cross-layer red warning");
@@ -468,8 +461,6 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                                 tacScreen.m.JSHandle.asyncCall("fhResistProbe", {
                                     tag = cur.Tag,
                                     narrow = cur.Narrow,
-                                    hoverIndex = cur.Hover,
-                                    keepHint = cur.KeepHint,
                                     data = data
                                 });
                             }

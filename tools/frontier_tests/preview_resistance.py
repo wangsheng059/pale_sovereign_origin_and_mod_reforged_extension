@@ -33,7 +33,7 @@ def example():
     for name, key, number in zip(field("Names"), field("Keys"), values, strict=True):
         sign = "−" if number < 0 else "+" if number else ""
         value = sign + str(abs(number)) + "%"
-        cells.append(dict(key=key.lower(), label=name + "抗性 " + value, details=["先天 " + value],
+        cells.append(dict(key=key.lower(), label=name + "抗性",
                           value=value, negative=number < 0, positive=number > 0, selected=key == "Fire"))
     return cells
 
@@ -82,17 +82,14 @@ function validate() {
         nodes.each(function(i) {
             var image=$(this).find("img")[0], label=$(this).find(".fh-res-value")[0],
                 im=image.getBoundingClientRect(), num=label.getBoundingClientRect();
-            check(im.width===30 && im.height===30 && image.alt===cells[i].label,"header "+i);
-            check(num.top>=im.bottom && Math.abs(num.left+num.width/2-im.left-15)<1,"alignment "+i);
-            check((im.top-top>30)===(which==="narrow" && i>=4),"line break "+i);
+            check(im.width===11 && im.height===11 && image.alt===cells[i].label,"header "+i);
+            check(num.top>=im.bottom && Math.abs(num.left+num.width/2-im.left-im.width/2)<1,"alignment "+i);
+            check((im.top-top>20)===(which==="narrow" && i>=4),"line break "+i);
             check(label.scrollWidth<=label.clientWidth && label.innerText===cells[i].value,"value "+i);
             check($(this).hasClass(cells[i].negative?"weak":cells[i].positive?"strong":"neutral"),"sign");
             $(this).trigger("mouseenter");
-            check(boxes.find(".fh-res-hint").text()===cells[i].label+"\n"+cells[i].details[0],"detail "+i);
-            boxes.trigger("mouseleave");
-            check(boxes.find(".fh-res-hint").is(":hidden"),"hint hides");
+            check(!boxes.find(".fh-res-hint,.fh-res-summary,.fh-status-strip").length,"percentages only");
         });
-        if (which==="narrow") nodes.eq(2).trigger("mouseenter");
     });
     document.body.setAttribute("data-probe","passed");
 }
@@ -125,7 +122,7 @@ def main():
         if b'data-probe="passed"' not in doc:
             raise RuntimeError(re.findall(rb'<body[^>]*>', doc)[:1] or doc[:200])
         render("--screenshot=" + str(DEST / "resistance.png"))
-        print("Wide 8 and compact 4 + 4 rendered, values centered, hover, highlighting and duplicate checks passed.")
+        print("Wide 8 and compact 4 + 4 rendered, values centered, no body text, highlighting and duplicate checks passed.")
 
 
 if __name__ == "__main__":
