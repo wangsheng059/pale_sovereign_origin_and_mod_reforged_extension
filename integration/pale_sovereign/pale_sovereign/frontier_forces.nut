@@ -573,8 +573,8 @@ F.localFrontier <- function(p,type,guard,free,fixed,budget,list)
         if (current>budget) continue;
         price=this.listCost(q.Members,h);
         if (price==null) continue;
-        // Native barbarian roamers despawn outside F.D.Parties without a return refund; apply a half core-pool levy while charging beasts in full.
-        if (charge && k=="barbarian" && !guard && "TribalWarband" in price && price.TribalWarband>1)
+        // Neither native barbarian roamers nor replaced camp garrisons get a refund; apply a half core-pool levy while charging beasts in full.
+        if (charge && k=="barbarian" && "TribalWarband" in price && price.TribalWarband>1)
             price.TribalWarband=(price.TribalWarband+1)/2;
         if (!charge || this.quote(h,price,guard)) chosen=q.Members;
     }
