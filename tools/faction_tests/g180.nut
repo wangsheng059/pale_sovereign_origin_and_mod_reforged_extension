@@ -20,7 +20,8 @@ mod.queue([">mod_msu",">mod_reforged",">mod_pale_sovereign",">mod_conquest",">mo
             local pages=[
                 ["front","北境与冥界","","winter.relation"],["news","当前威胁","",""],["sites","据点与设施","",""],
                 ["facilities","附属设施",chief.UID,""],["units","运输与军队","",""],["jobs","合同与求援","",""],
-                ["local","附近行动","",""],["northCamp","营地服务",id,""],["northTrade","北地换物场",id,""],
+                ["local","附近行动","",""],["northCamp","营地服务",id,"relation"],
+                ["northCaptives","交还俘虏",id,""],["northReturnPrompt","交还俘虏",id,""],["northTrade","北地换物场",id,""],
                 ["northHire","部众火塘",id,""],["northJobs","部落委托",id,""],["northCraft","北地剥制师",id,""],
                 ["northBarber","战纹理发师",id,""],["tribal","部落往来",tribe.UID,""],["allies","占领与随军","",""],
                 ["order","王庭议事厅","court",""],["games","比武与御苑","",""],["history","战报与回执","",""],
@@ -41,6 +42,10 @@ mod.queue([">mod_msu",">mod_reforged",">mod_pale_sovereign",">mod_conquest",">mo
             F.D.Court.Proof="头目";F.D.Court.Invited=true;
             F.signPact();F.opinion("layout","trust",[50,10]);
             z.NorthRelation=86;F.syncNorth();
+            local prisoner=::new("scripts/items/misc/hsc_captive_item");
+            prisoner.HSC_setup("militia_background","寒岭鹰骑手",11,1,true,
+                {__origin_uid="test.180",__origin_script="barbarian_frost_eagle_rider",__origin_faction="barbarian"},700);
+            player.getStash().add(prisoner);
             z.Intimidation[tribe.Kind]=100;
             local rec=F.tribeLedger(tribe.Kind);
             rec.Last=126;rec.Choice="pending";rec.LastChange="摧毁附属设施 +8（第 126 天）";
@@ -101,9 +106,20 @@ mod.queue([">mod_msu",">mod_reforged",">mod_pale_sovereign",">mod_conquest",">mo
                     }
                     if (key=="local" && "layout" in z.Contracts) {delete z.Contracts.layout;delete z.Job;}
                     if (F.Window==null && !F.openPanel(null,"front")) throw "open intelligence";
-                    local view=key=="prompt"?"news":key;
+                    local view=key=="prompt"?"news":key=="northReturnPrompt"?"northCaptives":key;
                     if (!F.windowPage(view,row[1],row[2],row[3],false)) throw "no builder "+key;
                     local m=F.displayWindow();
+                    if (view=="northCaptives")
+                    {
+                        c.eq(m.rows.len(),1,"camp exchange candidate");
+                        local item=m.rows[0], cmd=item.cmds[0];
+                        c.ok(cmd.disabled=="" && cmd.ask && cmd.label=="交还","camp exchange confirmation");
+                        if (key=="northReturnPrompt")
+                        {
+                            m=F.windowInput([m.token,m.version,"act",cmd.id,item.id,cmd.epoch,cmd.rate]);
+                            c.ok(m.ask!=null && !prisoner.m.HSC_Used,"preview only");
+                        }
+                    }
                     if (key=="northTrade" || key=="northHire")
                     {
                         local expected=key=="northTrade"?F.NorthGoods.len()+((F.on("OrcHub") || S.countItems("misc.orc_black_iron_ingot")>0)?1:0):F.NorthHearth.len();

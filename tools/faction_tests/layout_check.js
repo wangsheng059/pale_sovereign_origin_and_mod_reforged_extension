@@ -8,6 +8,15 @@
                 try {
                     var root = $(".fh-world-mode").last(), classes = root.attr("class"), types = {};
                     result.rows = root.find(".fh-row").length;
+                    if (page === "northCamp" || page === "northCaptives") {
+                        var action = page === "northCamp" ? "交还俘虏" : "交还";
+                        var found = root.find(".fh-command").filter(function () {
+                            return this.offsetWidth && this.offsetHeight && this.textContent.trim() === action;
+                        });
+                        if (!found.length) result.error = "Missing visible captive action";
+                    }
+                    if (page === "northReturnPrompt" && root.find(".fh-dialog").text().indexOf("寒岭鹰骑手") < 0)
+                        result.error = "Missing captive confirmation";
                     function flag(node, kind, mode) {
                         var name = (node.className || node.parentNode.className || "unknown").split(" ")[0];
                         var key = mode + "_" + name + "_" + kind;

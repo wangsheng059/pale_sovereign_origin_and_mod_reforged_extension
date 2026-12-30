@@ -71,6 +71,53 @@ F.decayStepDays <- function()
     // Blood Steward Lv 4: -25% natural decay rate on Orc intimidation (10d -> 13d per 3-pt step).
     return (S.isActive() && S.followerLevel("blood_steward") >= 4) ? 13 : this.TribeRules.DecayDays;
 };
+// Keep the confirmation preview and the ledger on the same modifier.
+F.northDelta <- function(delta)
+{
+    if (delta>0 && S.isActive() && S.followerLevel("blood_steward")>=6)
+        return ::Math.max(delta+1,::Math.round(delta*1.20).tointeger());
+    return delta;
+};
+// The camp exchange is independent of the travelling Snow Blood Price event.
+F.northCaptives <- function(site)
+{
+    local z=this.frontierState(), out={Block="",Items=[],Before=z.NorthRelation,After=::Math.min(100,z.NorthRelation+this.northDelta(5))};
+    local H="HumanSlaveCapture" in ::getroottable()?::HumanSlaveCapture:null;
+    if (!this.northService(site,0,true)) out.Block="营地已关闭，或已离开营地。";
+    else if (z.War || this.isCrisis("barbarian")) out.Block="野蛮人入侵期间暂停交还俘虏。";
+    else if (z.NorthRelation>=100) out.Block="北地关系已达上限。";
+    else if (H==null || !("isOrigin" in H) || !("consumeExact" in H)) out.Block="俘虏系统未启用。";
+    else if (this.D.Encounter!=null || this.Active!=null || H.Trial!=null && H.Trial.Active ||
+        H.EventCombat!=null && (H.EventCombat.Active || H.EventCombat.Armed)) out.Block="请先结束当前战斗或试炼。";
+    else
+    {
+        local seen={};
+        foreach (it in H.getStashCaptives())
+        {
+            if (!H.isOrigin(it,"barbarian")) continue;
+            local uid=H.captiveField(it,"origin_uid"), script=H.captiveField(it,"origin_script");
+            if (script=="" || script=="zombie_treasure_hunter" || uid in seen || ("return."+uid) in z.Relations) continue;
+            seen[uid] <- true;
+            out.Items.push({Item=it,UID=uid,Name=it.getName()});
+        }
+        if (!out.Items.len()) out.Block="仓库中没有可交还的北地野蛮人俘虏。";
+    }
+    return out;
+};
+F.returnNorthCaptive <- function(site,entry,before,after)
+{
+    local offer=this.northCaptives(site);
+    if (offer.Block!="") return offer.Block;
+    if (offer.Before!=before || offer.After!=after) return "北地关系已变，请重新确认。";
+    foreach (live in offer.Items)
+    {
+        if (live.UID!=entry.UID || live.Item!=entry.Item || live.Name!=entry.Name) continue;
+        if (!::HumanSlaveCapture.consumeExact([live.Item])) break;
+        this.northChange("return."+live.UID,5,"交还俘虏");
+        return "已交还"+live.Name+"。北地关系 "+before+" → "+after+"。";
+    }
+    return "所选俘虏已不在仓库中，未交还其他人。";
+};
 F.northChange <- function(uid,delta,why)
 {
     if (!this.on("BarbarianHub")) return false;
@@ -81,8 +128,7 @@ F.northChange <- function(uid,delta,why)
         if (delta>=0 || delta>=before) return false;
         delta-=before;
     }
-    if (delta>0 && S.isActive() && S.followerLevel("blood_steward")>=6)
-        delta=::Math.max(delta+1,::Math.round(delta*1.20).tointeger());
+    delta=this.northDelta(delta);
     local score=::Math.max(0,::Math.min(100,old+delta));
     if (old>=15 && score<15) z.TrucePaid=false;
     if (z.War && delta<0 && why!="弃约") z.BloodPact=false;

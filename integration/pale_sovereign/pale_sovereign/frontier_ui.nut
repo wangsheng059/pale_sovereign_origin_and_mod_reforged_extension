@@ -136,6 +136,26 @@ B.northBlood <- function(m,w)
         F.uiButton(row,"选人应战",@() F.footSelector(site,arenaKey),"",F.bloodArenaBlock(site,arenaKey));
     }
 };
+F.uiNorthCaptive <- function(m,site,r)
+{
+    local offer=this.northCaptives(site);
+    this.uiLink(r,"交还俘虏","northCaptives",site.getID().tostring(),this.of(site),offer.Block);
+};
+B.northCaptives <- function(m,w)
+{
+    local site=F.entity(w.Object.tointeger()), offer=F.northCaptives(site);
+    m.banner=F.frontArt("barbarian");
+    if (offer.Block!="") {m.empty=offer.Block;return;}
+    local note="北地关系 "+offer.Before+" → "+offer.After;
+    foreach (candidate in offer.Items)
+    {
+        local entry=candidate, before=offer.Before, after=offer.After;
+        local row=F.uiLine(m,"return."+entry.UID,entry.Name,note,
+            "交还后，该俘虏将离开战团，无法再招募或索取赎金。此次不领取《雪原血价》的信物。","capital_barbarian");
+        F.uiButton(row,"交还",@() F.returnNorthCaptive(site,entry,before,after),
+            "将"+entry.Name+"交还给部族？\n"+note+"。交还后无法收回。","",F.of(site),false,entry.UID+"."+before+"."+after);
+    }
+};
 B.northCamp <- function(m,w)
 {
     local site=F.entity(w.Object.tointeger()), z=F.frontierState(), n=z.NorthRelation;
@@ -146,7 +166,7 @@ B.northCamp <- function(m,w)
         "15 解除敌意并可接普通委托。30 开放换物（含黑铁改兵）、剥制和基础招募。50 开放战兽与资深战士。70 开放荣耀决斗、高级合同和名器。85 开放战争猛犸与血盟荣典（协防队与冠军/巨兽局）。","capital_barbarian");
     if (n<15) F.uiButton(r,"议和",@() F.northParley(site,false),F.uiCash(F.northParleyPrice(false),"关系升至 15。每次血仇只可议和一次。"),z.TrucePaid || z.War?"当前不能议和。":"");
     else F.uiButton(r,"献礼",@() F.northParley(site,true),F.uiCash(F.northParleyPrice(true),"北地关系 +5。"),F.D.Day<z.GiftDay+10?"第 "+(z.GiftDay+10)+" 天可再次献礼。":n>=100?"关系已经到顶。":"");
-    if ("uiNorthCaptive" in F) F.uiNorthCaptive(m,site,r);
+    F.uiNorthCaptive(m,site,r);
     if ("uiChallenge" in F) F.uiChallenge(m,site);
     foreach (entry in [["northTrade","北地换物场",30],["northHire","部众火塘",30],["northCraft","北地剥制师",30],["northBarber","战纹理发师",30],["northJobs","部落委托",15],["northBlood","血盟荣典",85]])
     {
