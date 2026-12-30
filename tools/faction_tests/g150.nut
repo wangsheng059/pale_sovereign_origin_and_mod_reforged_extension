@@ -28,10 +28,17 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                 local ready={}, flags=world.getPlayer().getFlags();
                 foreach(home,poor in F.LocalFoot)
                 {
-                    local lines=home in F.Lines?F.Lines[home]:F.WildLines[home];
-                    foreach(i,line in lines)
+                    // Main factions keep separate field and garrison tables; wild homes end with two garrison lines.
+                    local lines=[];
+                    if(home in F.Lines)
                     {
-                        local guard=i>=lines.len()-2;
+                        foreach(line in F.Lines[home].Field) lines.push([line,false]);
+                        foreach(line in F.Lines[home].Guard) lines.push([line,true]);
+                    }
+                    else foreach(i,line in F.WildLines[home]) lines.push([line,i>=F.WildLines[home].len()-2]);
+                    foreach(i,row in lines)
+                    {
+                        local line=row[0], guard=row[1];
                         foreach(d in [30,60,100,125,151,201])
                         {
                             local s=F.prepareLocal(home,line,24,guard,d,840,flags,"patrol",E.makeRng(i*14+d),0);
