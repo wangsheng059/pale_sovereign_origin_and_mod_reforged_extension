@@ -372,6 +372,130 @@ INFANTRY = """
 
 """
 
+GUARDIAN = """
+    local function guardian(kind,x,y)
+    {
+        local owner=bench.Mentor, bag=owner.getItems(), slot=::Const.ItemSlot.Accessory;
+        local old=bag.getItemAtSlot(slot);
+        if (old!=null && old!=-1) bag.unequip(old);
+        local it=S.makeGuard(true);
+        it.m.Wounds=0;
+        if (kind!="guard") S.promoteGuard(it);
+        if (kind=="rider")
+        {
+            local d=M.Coffins.readData(it);
+            d.Mode="lich";d.Rides=true;d.BrokenLock=false;
+            d.LichRec=M.pack(M.newRecord("bone_warhorse",{Source="lich_steed",Locked=true,FactoryGiven=true,
+                ArmorLocked=false,Rides=true,SkipTraits=true}));
+            M.Coffins.writeData(it,d);
+        }
+        bag.equip(it);
+        owner.getSkills().update();
+        if (!::MSU.isEqual(S.mainPet(),it)) throw "missing mentor coffin";
+        bench.Pets.push(it);
+        local u=T.spawnUnit(::BGP.NecroPet.TypeDefs[it.getType()].Pet,pet,x,y);
+        quiet(u);
+        u.m.IsControlledByPlayer=false;
+        u.setItem(it);it.setEntity(u);
+        u.applyCompanionScaling();
+        u.getSkills().onCombatStarted();u.getSkills().update();
+        if (M.isMounted(u)!=(kind=="rider") || S.isLich(it)!=(kind!="guard") || !S.isChampionAI(u))
+            throw "incorrect guardian state "+kind;
+        return ready(u);
+    }
+
+"""
+
+
+GUARDIAN_OPENING = """
+        if (targets!=null)
+        {
+            T.revealArena(x+2,y-1,12);
+            local ag=owner.getAIAgent(), b=ag.getBehavior(::Const.AI.Behavior.ID.BGP_Tactics);
+            local enemies=ag.getKnownOpponents();enemies.clear();T.lightArena();
+            foreach(e in targets)
+            {
+                T.ensureVisible(owner,e.getTile());
+                enemies.push({Actor=::MSU.asWeakTableRef(e),Tile=e.getTile(),TTL=6});
+            }
+            local ctx=b.makeContext(owner), release=owner.getSkills().getSkillByID("actives.unleash_companion");
+            local rule=::BGP.Autopilot.Actions[release.getID()];
+            local best=null, value=0.0, choices=0;
+            foreach(t in ::std.Tile.iterAdjacent(owner.getTile()))
+            {
+                if(!t.IsEmpty || !release.isUsableOn(t)) continue;
+                ++choices;
+                local sc=rule.Score(ctx,release,t);
+                if(sc>value) {best=t;value=sc;}
+            }
+            if(best==null || !release.onUse(owner,best)) throw "guardian deployment failed "+kind+" candidates "+choices;
+            local u=best.getEntity();
+            quiet(u);u.m.IsControlledByPlayer=false;
+            bench.Placement <- {X=best.SquareCoords.X-x,Y=best.SquareCoords.Y-y,Score=value};
+            if (M.isMounted(u)!=(kind=="rider") || S.isLich(it)!=(kind!="guard") || !S.isChampionAI(u))
+                throw "unexpected deployed guardian "+kind;
+            return ready(u);
+        }
+"""
+
+
+def opening_source(src):
+    # Score all legal adjacent tiles, then call the same release implementation
+    # that players use. Both sides start the next round with full AP.
+    src = src.replace("local function guardian(kind,x,y)", "local function guardian(kind,x,y,targets=null)")
+    src = src.replace('        local u=T.spawnUnit(::BGP.NecroPet.TypeDefs[it.getType()].Pet,pet,x,y);',
+                      GUARDIAN_OPENING + '        local u=T.spawnUnit(::BGP.NecroPet.TypeDefs[it.getType()].Pet,pet,x,y);')
+    src = src.replace('guardian(job.Stage, sx, sy + 3),', 'null,')
+    marker = 'foreach(i,u in us) u.getFlags().set("BenchRole"' if 'foreach(i,u in us)' in src else 'us[3].getFlags().set("MeasuredPet",true);'
+    src = src.replace(marker, 'us[3]=guardian(job.Stage,sx,sy+3,them);\n            ' + marker, 1)
+    src = src.replace('stage=job.Stage,slotRides=', '''dropX=bench.Placement.X,dropY=bench.Placement.Y,dropScore=bench.Placement.Score,
+                stage=job.Stage,slotRides=''')
+    return src
+
+
+def guardian_source(src, stage):
+    """Use the origin's real starting coffin and its actual promotion and mount paths."""
+    profiles = ["guard", "foot", "rider"] if stage == "all" else [stage]
+    marker = "jobs.push({ Form = form, Seed = 37000 + 100 * i + sd });"
+    if marker not in src:
+        raise ValueError("Missing job queue")
+    src = src.replace(marker, "foreach(stage in " + json.dumps(profiles) +
+                      ") jobs.push({ Form = form, Stage = stage, Seed = 37000 + 100 * i + sd });")
+    src = src.replace("    local function companion(", GUARDIAN + "    local function companion(")
+    src = src.replace('companion("skeleton_medium", job.Form.PetMount,', "guardian(job.Stage,")
+    src = src.replace("M.Battle = M.newBattle();", "S.beginBattle(false); M.Battle = M.newBattle();")
+    src = src.replace('c.eq(st.rides, 3, "three mounted allies");', '''c.eq(st.rides, job.Stage=="rider"?3:2, "expected mounts");
+            c.ok(S.isChampionAI(us[3]) && S.isDeployed(S.mainPet(),us[3]),"deployed guardian");
+            c.ok(us[3].getSkills().hasSkill("effects.pale_barrow_dread")==(job.Stage!="guard"),"promotion");
+            c.ok(!us[3].getSkills().hasSkill("effects.bgp_bound_restraint"),"origin guardian is not wild");
+            c.ok(us[3].getMainhandItem()!=null,"equipped primary weapon");''')
+    src = src.replace('foreach (k in [3, 4])', 'foreach (k in (job.Stage=="rider"?[3,4]:[4]))')
+    src = src.replace('T.logPair("plan_a_" + job.Form.ID, stats);',
+                      'T.logPair("plan_a_" + job.Stage + "_" + job.Form.ID, stats);')
+    src = track_slot(src)
+    src = src.replace('slotUses="-",', '''stage=job.Stage,slotRides=0,slotDismounted=0,slotCharges=0,slotRounds=0,
+                slotGuard=0,slotOut=0,slotHPStart=us[3].getHitpoints(),slotAtk=us[3].getCurrentProperties().getMeleeSkill(),
+                slotWeapon=us[3].getMainhandItem().getID(),mentorStart=us[2].getHitpoints(),
+                slotUses="-",''')
+    src = src.replace('++s.slotActions;', '''++s.slotActions;
+                        if (id==M.ChargeID) ++s.slotCharges;
+                        if (M.isMounted(actor)) ++s.slotRides;
+                        else if (s.stage=="rider") ++s.slotDismounted;''')
+    src = src.replace('if (!(field in bench.Score)) bench.Score[field] <- "";', '''if (!(field in bench.Score)) bench.Score[field] <- "";
+            if (field=="trace_pet" && bench.Score.slotRounds<::Time.getRound())
+            {
+                bench.Score.slotRounds=::Time.getRound();
+                if (T.isOnField(bench.Mentor))
+                {
+                    local gap=t.getDistanceTo(bench.Mentor.getTile());
+                    if (gap<=3) ++bench.Score.slotGuard;
+                    if (gap>5) ++bench.Score.slotOut;
+                }
+            }''')
+    src = src.replace('a.getMoraleState()+"."+name+', 'a.getMoraleState()+(M.isMounted(a)?".r.":".w.")+name+')
+    return src
+
+
 def pet_source(src, kind, mounted=False):
     """Replace only slot four. Keep the two wings and five enemies intact."""
     mount = '"bone_warhorse"' if mounted else 'null'
@@ -454,6 +578,8 @@ def infantry_source(src):
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--cases", nargs="+")
+    p.add_argument("--arrival", action="store_true", help="Evaluate the real coffin release and the selected starting tile")
+    p.add_argument("--guardian", choices=["guard", "foot", "rider", "all"], help="Mentor's actual Barrow Guard or Lich King")
     p.add_argument("--pet", choices=["rf_vampire_lord", "vampire", "orc_shaman", "goblin_shaman",
                                        "skeleton_priest", "zombie_knight", "rf_zombie_orc_warlord", "skeleton_heavy"])
     p.add_argument("--mounted", action="store_true", help="Put the selected companion on a bone warhorse")
@@ -478,6 +604,12 @@ def main():
         p.error("Player factions are fixed")
     if args.infantry and (not args.player or args.mentor):
         p.error("Use --infantry with --player and without --mentor")
+    if args.arrival and not args.guardian:
+        p.error("--arrival requires --guardian")
+    if args.guardian:
+        if not args.player or args.infantry or args.pet or any(k in CASTER_CASES for k in args.cases):
+            p.error("Use --guardian with a regular --player formation")
+        args.mentor = args.mentor or "champion"
     if args.pet and (not args.player or args.infantry):
         p.error("Select --pet in a --player formation with coffins")
     if args.mounted and not args.pet:
@@ -500,6 +632,10 @@ def main():
                 source(args.cases, args.seeds, args.side, args.control, args.trace))
         if args.infantry:
             code = infantry_source(code)
+        if args.guardian:
+            code = guardian_source(code, args.guardian)
+            if args.arrival:
+                code = opening_source(code)
         if args.pet:
             code = pet_source(code, args.pet, args.mounted)
         if args.stand:
@@ -520,6 +656,8 @@ def main():
             code = code.replace(marker, marker + "+" + str(args.first - 1))
         path.write_text(code, encoding="utf8")
         total = len(args.cases) * args.seeds * (2 if args.side == "both" else 1)
+        if args.guardian == "all":
+            total *= 3
         suite.GROUPS[group] = {"file": str(path), "title": "Plan A live battles" if args.player else "Fixed-cost reference battles"}
         if args.control == "paired":
             total *= 2
@@ -530,7 +668,7 @@ def main():
         formations = args.cases if args.player else {k: BATTLES[k] for k in args.cases}
         result.update(packages=packages, side=args.side, control=args.control, formations=formations,
                       first=args.first, seeds=args.seeds, stand=args.stand, mentor=args.mentor, infantry=args.infantry,
-                      pet=args.pet, mounted=args.mounted)
+                      pet=args.pet, mounted=args.mounted, guardian=args.guardian, arrival=args.arrival)
         if args.control:
             result["opponents"] = {k: common_opponent(BATTLES[k][0]) for k in args.cases}
         if args.control == "paired":

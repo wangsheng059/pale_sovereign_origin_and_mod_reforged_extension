@@ -184,7 +184,9 @@ S.Mod.hook("scripts/entity/tactical/bgp_pet/bgp_pet_skeleton_medium", function(q
         {
             try
             {
-                ::Tactical.spawnHeadEffect(_tile, ["pale_lich_head_dead"], ::createVec(0, 0), 0.0, "bust_skeleton_head_bloodpool");
+                local pool=::doesBrushExist("fh_unit_skeleton_boss_head_dead_bloodpool") ? "fh_unit_skeleton_boss_head_dead_bloodpool" : "bust_head_dead_bloodpool";
+                if (::doesBrushExist(pool)) ::Tactical.spawnHeadEffect(_tile, ["pale_lich_head_dead"], ::createVec(0, 0), 0.0, pool);
+                else _tile.spawnDetail("pale_lich_head_dead", ::Const.Tactical.DetailFlag.Corpse, flip);
             }
             catch (e) {}
         }

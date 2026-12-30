@@ -198,7 +198,9 @@ this.bgp_undead_bp_mummy_champion <- this.inherit("scripts/entity/tactical/enemi
 			{
 				try
 				{
-					::Tactical.spawnHeadEffect(_tile, [headDead], ::createVec(0, 0), 0.0, "bust_skeleton_head_bloodpool");
+					local pool=::doesBrushExist("fh_unit_skeleton_boss_head_dead_bloodpool") ? "fh_unit_skeleton_boss_head_dead_bloodpool" : "bust_head_dead_bloodpool";
+					if (::doesBrushExist(pool)) ::Tactical.spawnHeadEffect(_tile, [headDead], ::createVec(0, 0), 0.0, pool);
+					else _tile.spawnDetail(headDead, ::Const.Tactical.DetailFlag.Corpse, flip);
 				}
 				catch (e)
 				{
