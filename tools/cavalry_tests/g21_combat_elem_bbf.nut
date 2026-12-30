@@ -1300,6 +1300,7 @@ local function frontier(c)
         // Wight Captain Lv4: ranged skeleton background tooltip removes stale night immunity + friendly cavalry mass +10%.
         local skBro=actor(1,3,"player",player);
         skBro.setStartValuesEx(["pale_skeleton_archer_background"],false);
+        if (skBro.getTalents().len()==0) skBro.getTalents().resize(::Const.Attributes.COUNT,0);
         local skBg=skBro.getBackground();
         c.ok(skBg!=null && skBg.m.PaleRanged,"pale_skeleton_archer_background initialized with PaleRanged=true");
         local sawStaleNight=false;
