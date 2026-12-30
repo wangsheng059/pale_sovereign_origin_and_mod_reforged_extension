@@ -17,7 +17,8 @@ F.offerWinter <- function()
 };
 S.Mod.hook("scripts/ui/screens/menu/modules/new_campaign_menu_module",function(q)
 {
-    q.show = @(__original) function()
+    // The main menu opens this panel directly in JS. Its shown notification reaches SQ.
+    q.onModuleShown = @(__original) function()
     {
         local result=__original();
         this.m.JSHandle.asyncCall("fhSetWinterCrisis",F.offerWinter());
