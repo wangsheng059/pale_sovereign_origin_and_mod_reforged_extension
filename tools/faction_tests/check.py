@@ -300,9 +300,9 @@ def run():
                     ("goblin_king_boss",31), ("goblin_arch_shaman_boss",32), ("goblin_marshal_boss",31),
                     ("noble_citadel_marshal_boss",33), ("noble_aerie_commander_boss",34),
                     ("southern_vizier_general_boss",35), ("southern_golden_eagle_captain_boss",35),
-                    ("eagle",30), ("scout",34),
+                    ("eagle",30), ("scout",34), ("skeleton_priest",0),
                 ]
-                role, soul = profiles["abcdefghi".index(group[-1])]
+                role, soul = profiles["abcdefghij".index(group[-1])]
                 template = path.with_name("g100.nut").read_text(encoding="utf8")
                 marker = 'role="goblin_king_boss", expected=31'
                 assert template.count(marker) == 1
