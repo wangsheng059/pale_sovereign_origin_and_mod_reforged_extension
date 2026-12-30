@@ -60,6 +60,18 @@
 	};
 });
 
+// Some deaths replace the actor or remove its faction before onTargetKilled.
+// Store only scalars on this actor, never a strong reference or a global ID cache.
+::BGP.wasEnemyKill <- function( killer, victim )
+{
+    if (killer == null || victim == null || ::MSU.isNull(killer) || ::MSU.isNull(victim)
+        || !killer.isAlive() || killer.isDying() || killer == victim) return false;
+    if ("BGP_DeathRelation" in victim.m && victim.m.BGP_DeathRelation != null)
+        return victim.m.BGP_DeathRelation == killer.getID();
+    return victim.isAlive() && victim.isPlacedOnMap() && killer.isPlacedOnMap()
+        && !victim.isAlliedWith(killer);
+};
+
 // 尸体记录（复活和尸爆要知道尸体生前是什么、最大生命、剩余护甲）
 ::BGP.HooksMod.hook("scripts/entity/tactical/actor", function(q)
 {
@@ -67,6 +79,11 @@
 	{
 		local info = null;
 		local tile = null;
+		if (this.isAlive())
+		{
+			this.m.BGP_DeathRelation <- null;
+			this.m.BGP_DeathRelation = ::BGP.wasEnemyKill(_killer, this) ? _killer.getID() : -1;
+		}
 		try
 		{
 			// Do not gate on !isDying(): onDamageReceived sets IsDying = true before calling kill().
@@ -85,6 +102,7 @@
 		}
 
 		local ret = __original(_killer, _skill, _fatalityType, _silent);
+		if (this.isAlive()) this.m.BGP_DeathRelation <- null;
 
 		if (info != null)
 		{

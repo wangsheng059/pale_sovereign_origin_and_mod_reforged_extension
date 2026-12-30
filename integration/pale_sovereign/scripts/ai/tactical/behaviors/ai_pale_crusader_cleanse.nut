@@ -2,6 +2,7 @@
 this.ai_pale_crusader_cleanse <- ::inherit("scripts/ai/tactical/behavior", {
     m = {
         TargetTile = null,
+        PaleTargetID = -1, PaleAlly = false,
         PossibleSkills = ["actives.pale_crusader_cleanse_ally"],
         Skill = null
     },
@@ -64,13 +65,19 @@ this.ai_pale_crusader_cleanse <- ::inherit("scripts/ai/tactical/behavior", {
             return ::Const.AI.Behavior.Score.Zero;
 
         this.m.TargetTile = bestTile;
+        this.m.PaleTargetID = bestTile.IsOccupiedByActor ? bestTile.getEntity().getID() : -1;
+        this.m.PaleAlly = bestTile.IsOccupiedByActor && bestTile.getEntity().isAlliedWith(_entity);
         return ::Const.AI.Behavior.Score.PaleCrusaderCleanse * this.getProperties().BehaviorMult[this.m.ID] * this.getFatigueScoreMult(this.m.Skill);
     }
 
     function onExecute( _entity )
     {
-        if (this.m.TargetTile == null || this.m.Skill == null)
+        if (!::PaleSovereign.Mounts.AI.crusaderTargetValid(_entity,this.m))
+        {
+            this.m.TargetTile = null;
+            this.m.Skill = null;
             return true;
+        }
 
         if (this.m.IsFirstExecuted)
         {

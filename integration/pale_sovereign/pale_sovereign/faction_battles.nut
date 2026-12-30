@@ -601,12 +601,17 @@ S.Mod.hook("scripts/entity/tactical/actor", function(q)
         local args = [this]; args.extend(vargv);
         if (F.Enabled && this.getFlags().has("FH_PatrolBoss") && F.borderRetreat(this,vargv.len()>0?vargv[0]:null,true)) return;
         if (F.Active != null) F.snapActor(this);
+        local killer=vargv.len()>0?vargv[0]:null;
+        local track=F.Enabled && this.isAlive();
+        local proof=track && this.isPlacedOnMap() && F.realKiller(killer) && !this.isAlliedWithPlayer();
+        local trophy=track && this.isPlacedOnMap() && killer!=null && !::MSU.isNull(killer)
+            && F.frontLive(killer) && killer!=this && !killer.isAlliedWith(this);
         local r = __original.acall(args);
-        if (!this.isAlive() && F.Enabled)
+        if (track && !this.isAlive())
         {
-            F.dropProof(this,vargv.len()>0?vargv[0]:null);
+            if (proof) F.dropProof(this,killer);
             F.killCredit(this,vargv.len()>0?vargv[0]:null);
-            F.triumph(vargv.len()>0?vargv[0]:null,this);
+            if (trophy) F.triumph(killer,this);
             F.recordKill(this,vargv.len()>0?vargv[0]:null);
             F.actorResult(this,true);
             F.courtProof(this,vargv.len()>0?vargv[0]:null);

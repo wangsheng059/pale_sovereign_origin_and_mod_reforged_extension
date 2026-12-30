@@ -1335,6 +1335,7 @@ AI.resolvePick <- function( _agent, _behavior, _saved )
     if (!this.isEntityValid(actor))
         return false;
     local state = M.getState(actor), isRiding = state != null && state.Riding, changed = false;
+    if ("FH" in S && "commitSpecial" in S.FH && S.FH.commitSpecial(_agent,actor,_behavior)) return true;
     if (!isRiding && _saved.Score <= 0.0)
         return false;
     // 圣教军骑手的主动技能已由 mounts_ai_crusader.nut 统一比较过

@@ -13,6 +13,48 @@ AI.Crusader <- {
 };
 
 // 免死狂热期间不掉血、回合一过就倒下：不留体力，不顾风险，也不等待
+// The camera yields between deciding and using a skill. Never apply a stored
+// action to the next occupant of a tile. Sanctify may target an unoccupied corpse.
+AI.crusaderTargetValid <- function(actor,plan)
+{
+    local tile=plan.TargetTile, sk=plan.Skill;
+    if (!this.isEntityValid(actor) || actor.getCurrentProperties().IsStunned || tile==null ||
+        sk==null || ::MSU.isNull(sk) || sk.isGarbage() || sk.isHidden() || !sk.isUsable() || !sk.isAffordable()) return false;
+    if (plan.PaleTargetID>=0)
+    {
+        if (!tile.IsOccupiedByActor) return false;
+        local t=this.unwrap(tile.getEntity());
+        if (!this.isEntityValid(t) || t.getID()!=plan.PaleTargetID || t.isAlliedWith(actor)!=plan.PaleAlly) return false;
+        if (!plan.PaleAlly && !this.isTileVisibleForAI(actor,tile)) return false;
+    }
+    else if (tile.IsOccupiedByActor || !("isPurifiableCorpseTile" in sk) || !sk.isPurifiableCorpseTile(tile)) return false;
+    return sk.isUsableOn(tile);
+};
+
+// Prayer grants three AP immediately to a unit that has not yet acted. Count
+// fatigue and range before valuing the extra attack.
+AI.prayerFollowUp <- function(ally)
+{
+    if (!this.isEntityValid(ally) || ally.isTurnDone() || ally.getCurrentProperties().IsStunned
+        || ally.getMoraleState()==::Const.MoraleState.Fleeing || ally.getSkills().hasSkill("effects.disarmed")) return false;
+    local attack=M.getChargeAttack(ally);
+    if (attack==null || attack.isRanged() || attack.isHidden()) return false;
+    local ap=ally.getActionPoints(), cost=::Math.max(1,attack.getActionPointCost()+ally.getCurrentProperties().AdditionalActionPointCost);
+    local fat=::Math.max(1,attack.getFatigueCost()), room=ally.getFatigueMax()-ally.getFatigue();
+    local normal=::Math.min(ap/cost,room/fat), boosted=::Math.min((ap+3)/cost,::Math.min(ally.getFatigueMax(),room+22)/fat);
+    if (boosted<=normal) return false;
+    local origin=ally.getTile();
+    for (local i=0;i<6;++i)
+    {
+        if (!origin.hasNextTile(i)) continue;
+        local tile=origin.getNextTile(i);
+        if (!tile.IsOccupiedByActor || !this.isTileVisibleForAI(ally,tile)) continue;
+        local foe=this.unwrap(tile.getEntity());
+        if (this.isEntityValid(foe) && !foe.isAlliedWith(ally) && foe.isAttackable() && attack.isUsableOn(tile)) return true;
+    }
+    return false;
+};
+
 AI.isAllIn <- function( _actor )
 {
     local skills = _actor.getSkills();
@@ -112,19 +154,21 @@ AI.scoreDevastatingBlow <- function( _behavior, _actor, _role, _enemies, _swing,
                 value *= 1.35;
             if (skill.m.IsSweep)
             {
-                local sides = skill.getSweepTiles(_actor, tile);
-                if (sides.len() == 0)
-                    continue;
+                local sides = skill.getSweepTiles(_actor, tile), extraTargets = 0;
                 foreach (side in sides)
                 {
+                    if (!this.isTileVisibleForAI(_actor,side)) continue;
+                    ++extraTargets;
                     local other = side.getEntity(), extra = this.getSkillHurt(skill, other);
                     value += this.getDealtValue(_behavior, _actor, other, _swing, extra.Damage * extra.Hit) * 0.9;
+                    if (extra.Raw>=other.getHitpoints()) value+=extra.Hit*(other.isTurnDone()?0.3:0.7);
                 }
+                if (!extraTargets) continue;
             }
             // 震荡波不看命中：一半机会晕眩，少挨它下一轮的攻击
             local shaken = [foe], properties = foe.getCurrentProperties();
             foreach (behind in skill.getBehindTiles(_actor, tile))
-                if (behind.IsOccupiedByActor && !behind.getEntity().isAlliedWith(_actor) && behind.getEntity().isAttackable())
+                if (behind.IsOccupiedByActor && this.isTileVisibleForAI(_actor,behind) && !behind.getEntity().isAlliedWith(_actor) && behind.getEntity().isAttackable())
                     shaken.push(behind.getEntity());
             foreach (unit in shaken)
                 if (!unit.getCurrentProperties().IsImmuneToStun && !unit.getCurrentProperties().IsStunned)
@@ -170,7 +214,8 @@ AI.getInspirationValue <- function( _ally )
         value += 0.25;
     if (_ally.getMoraleState() < ::Const.MoraleState.Steady)
         value += 0.20;
-    return _ally.isTurnDone() ? value * 0.9 : value;
+    if (this.prayerFollowUp(_ally)) value+=0.65;
+    return _ally.isTurnDone() ? value * 0.82 : value;
 };
 
 AI.scoreInspiration <- function( _behavior, _actor, _role, _baseline, _swing, _consider )

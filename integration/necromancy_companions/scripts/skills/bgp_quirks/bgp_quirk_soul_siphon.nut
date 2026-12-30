@@ -30,7 +30,7 @@ this.bgp_quirk_soul_siphon <- ::inherit("scripts/skills/skill", {
 	function onTargetKilled( _targetEntity, _skill )
 	{
 		local actor = this.getContainer().getActor();
-		if (!actor.isAlive() || _targetEntity == null || _targetEntity.isAlliedWith(actor))
+		if (!actor.isAlive() || _targetEntity == null || !::BGP.wasEnemyKill(actor, _targetEntity))
 			return;
 		local parts = [];
 		local heal = ::Math.min(this.m.Heal, actor.getHitpointsMax() - actor.getHitpoints());

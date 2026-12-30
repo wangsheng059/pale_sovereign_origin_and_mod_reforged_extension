@@ -2,6 +2,7 @@
 this.ai_pale_crusader_holy_smite <- ::inherit("scripts/ai/tactical/behavior", {
     m = {
         TargetTile = null,
+        PaleTargetID = -1, PaleAlly = false,
         PossibleSkills = ["actives.pale_crusader_holy_smite"],
         Skill = null
     },
@@ -32,7 +33,7 @@ this.ai_pale_crusader_holy_smite <- ::inherit("scripts/ai/tactical/behavior", {
             if (!myTile.hasNextTile(d))
                 continue;
             local tile = myTile.getNextTile(d);
-            if (!tile.IsOccupiedByActor || !this.m.Skill.isUsableOn(tile))
+            if (!tile.IsOccupiedByActor || !::PaleSovereign.Mounts.AI.isTileVisibleForAI(_entity,tile) || !this.m.Skill.isUsableOn(tile))
                 continue;
             local t = tile.getEntity();
             local score = this.queryTargetValue(_entity, t, this.m.Skill) * 100.0;
@@ -53,13 +54,19 @@ this.ai_pale_crusader_holy_smite <- ::inherit("scripts/ai/tactical/behavior", {
             return ::Const.AI.Behavior.Score.Zero;
 
         this.m.TargetTile = bestTile;
+        this.m.PaleTargetID = bestTile.IsOccupiedByActor ? bestTile.getEntity().getID() : -1;
+        this.m.PaleAlly = bestTile.IsOccupiedByActor && bestTile.getEntity().isAlliedWith(_entity);
         return ::Const.AI.Behavior.Score.PaleCrusaderHolySmite * this.getProperties().BehaviorMult[this.m.ID] * this.getFatigueScoreMult(this.m.Skill);
     }
 
     function onExecute( _entity )
     {
-        if (this.m.TargetTile == null || this.m.Skill == null)
+        if (!::PaleSovereign.Mounts.AI.crusaderTargetValid(_entity,this.m))
+        {
+            this.m.TargetTile = null;
+            this.m.Skill = null;
             return true;
+        }
 
         if (this.m.IsFirstExecuted)
         {

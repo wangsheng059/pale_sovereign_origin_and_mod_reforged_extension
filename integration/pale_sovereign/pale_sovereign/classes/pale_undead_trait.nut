@@ -685,7 +685,7 @@ this.pale_undead_trait <- ::inherit("scripts/skills/traits/character_trait", {
         if (this.m.PaleKey != "sb_barrow_frostbite")
             return;
         local actor = this.getContainer().getActor();
-        if (actor == null || ::MSU.isNull(actor) || !actor.isAlive() || _targetEntity == null || ::MSU.isNull(_targetEntity) || _targetEntity.isAlliedWith(actor))
+        if (actor == null || ::MSU.isNull(actor) || !actor.isAlive() || _targetEntity == null || ::MSU.isNull(_targetEntity) || !::BGP.wasEnemyKill(actor, _targetEntity))
             return;
         actor.setFatigue(::Math.max(0, actor.getFatigue() - 5));
     }

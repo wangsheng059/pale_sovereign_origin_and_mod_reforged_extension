@@ -84,7 +84,7 @@ this.pale_fh_weapon_effect <- ::inherit("scripts/skills/skill", {
     {
         if (this.m.Kind != "gilded_scimitar" || !this.matches(skill)) return;
         local a = this.getContainer().getActor();
-        if (a.m.FH_LastScimitar != ::Time.getRound() && !target.isAlliedWith(a))
+        if (a.m.FH_LastScimitar != ::Time.getRound() && ::BGP.wasEnemyKill(a, target))
         {
             a.m.FH_LastScimitar = ::Time.getRound();
             a.setFatigue(::Math.max(0, a.getFatigue() - 8));

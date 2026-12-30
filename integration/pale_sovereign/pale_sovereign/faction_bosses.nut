@@ -185,8 +185,9 @@ F.planBossSwap <- function(a,opponents)
     local i=this.Kits[id].Face, dist=999, contact=0, air=S.Flight.isAirborne(a);
     foreach (r in opponents)
     {
-        local e=r.Actor;
-        if (!S.Mounts.AI.isEntityValid(e) || a.isAlliedWith(e)) continue;
+        local e=S.Mounts.AI.unwrap(r.Actor);
+        if (!S.Mounts.AI.isEntityValid(e) || a.isAlliedWith(e) || !e.isAttackable() ||
+            !S.Mounts.AI.isTileVisibleForAI(a,e.getTile())) continue;
         local d=a.getTile().getDistanceTo(e.getTile());
         if (d==1 && air==S.Flight.isAirborne(e)) ++contact;
         dist=::Math.min(dist,d);
@@ -213,6 +214,19 @@ F.planBossSwap <- function(a,opponents)
     local p=this.bossSwap(a,close);
     if (p==null || !inv.isActionAffordable(p.Cost)) return null;
     local left=a.getActionPoints()-inv.getActionCost(p.Cost);
+    // Do not throw away an affordable finishing attack for a swap.
+    if (!broken && contact>0 && left<4)
+    {
+        local strike=S.Mounts.AI.previewSwing(a);
+        if (strike!=null && !strike.isHidden() && strike.isAffordable() && strike.isUsable())
+            foreach (row in opponents)
+            {
+                local t=S.Mounts.AI.unwrap(row.Actor);
+                if (!S.Mounts.AI.isEntityValid(t) || a.isAlliedWith(t) || t.getHitpoints()>70 ||
+                    !S.Mounts.AI.isTileVisibleForAI(a,t.getTile()) || !strike.isUsableOn(t.getTile())) continue;
+                if (S.Mounts.AI.getKillChance(a,strike,t)>=0.45) return null;
+            }
+    }
     if (!close && lance && dist<=2 && !broken && left<5) return null;
     if (!close && !broken && left<3 && dist<=2) return null;
     local score=broken?342:close?(contact>0?288:200):shooter?184:156;

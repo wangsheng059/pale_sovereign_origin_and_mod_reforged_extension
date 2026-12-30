@@ -188,39 +188,282 @@ F.frontCall <- function(a,key)
     if (key=="fh_scar_roar") a.getFlags().set("FH_CrushReady",true);
     return true;
 };
+// Evaluate only units the acting side can see. A footprint may contain additional
+// actors at execution time, but their presence must not influence the choice.
+F.CallEffects <- {
+    fh_skald_song="song", fh_wolf_howl="howl", pale_fh_khan_warcry="warcry",
+    fh_blood_roar="blood_roar", fh_wyvern_howl="wyvern_howl", fh_scar_roar="boiling_blood",
+    pale_conqueror_imperial_edict="edict"
+};
+F.callValue <- function(a,key,foes,apLeft)
+{
+    local count=0, value=0.0, urgent=0, extra=0;
+    foreach (u in this.frontCallTargets(a,key))
+    {
+        if (u.getCurrentProperties().IsStunned || u.getMoraleState()==::Const.MoraleState.Fleeing
+            || u.getSkills().hasSkill("effects.fh_"+this.CallEffects[key])) continue;
+        local d=99, threat=false;
+        foreach (f in foes)
+        {
+            if (!f.Danger) continue;
+            local dist=u.getTile().getDistanceTo(f.Tile);
+            d=::Math.min(d,dist);
+            if (f.Ready && (dist<=2 || f.Mounted && dist<=5 || f.Back && dist<=6)) threat=true;
+        }
+        local self=u.getID()==a.getID(), ready=self ? apLeft>=4 : !u.isTurnDone();
+        if (d>5 && !threat) continue;
+        local gain=12+(ready?12:0)+(d<=2?19:0);
+        if (key=="pale_conqueror_imperial_edict")
+        {
+            if (threat && !u.getSkills().hasSkill("effects.shieldwall")) { gain+=35; ++urgent; }
+        }
+        else if (key=="fh_skald_song")
+        {
+            if (u.getFatigue()>=6) gain+=14;
+            if (self && u.getSkills().hasSkill("effects.fh_skald_axe")) gain-=15;
+            if (!ready && u.getFatigue()<6) continue;
+        }
+        else if (key=="pale_fh_khan_warcry")
+        {
+            if ((self || (extra<2 && this.adjacent(a,u) && (u.ClassName=="barbarian_chosen" || u.ClassName=="barbarian_champion")))
+                && !u.getSkills().hasSkill("effects.adrenaline") && !u.getSkills().hasSkill("effects.fh_adrenaline"))
+            {
+                if (!self) ++extra;
+                gain+=28;
+            }
+        }
+        else if (key=="fh_blood_roar" && d<=2) gain+=14;
+        else if (key=="fh_wyvern_howl" && ready && d<=4) gain+=15;
+        else if (key=="fh_scar_roar" && self && d<=1 && !a.getFlags().has("FH_CrushReady"))
+        {
+            local crush=a.getSkills().getSkillByID("actives.fh_skull_crush");
+            if (crush!=null && crush.isUsable() && apLeft>=crush.getActionPointCost()
+                && a.getFatigueMax()-a.getFatigue()>=crush.getFatigueCost()+18) { gain+=85; ++urgent; }
+        }
+        if (gain>0) { value+=gain; ++count; }
+    }
+    if (count==0 || !urgent && count==1 && value<58) return 0;
+    // Avoid using the last attack for an order that will only help next round.
+    if (a.isEngagedInMelee() && apLeft<4 && !urgent && count<4) return 0;
+    return 115+::Math.minf(170.0,value)+(urgent>0?42:0);
+};
+
+F.supportValue <- function(a,t,foes)
+{
+    if (t.getID()==a.getID() || t.getHitpoints()<=36 || t.getHitpointsPct()<0.28 ||
+        t.getCurrentProperties().IsStunned || t.getMoraleState()==::Const.MoraleState.Fleeing ||
+        t.getSkills().hasSkill("effects.fh_boiling_blood")) return 0;
+    local best=0;
+    foreach (f in foes)
+    {
+        if (!f.Danger || f.Air!=S.Flight.isAirborne(t)) continue;
+        local dist=t.getTile().getDistanceTo(f.Tile);
+        if (dist>3 && (!M.isMounted(t) || dist>5)) continue;
+        best=::Math.max(best,(dist<=1?46:dist==2?25:10)+(f.Ready?12:0));
+    }
+    if (!best) return 0;
+    return 96+best+(t.isTurnDone()?0:26)+(t.m.IsMiniboss?28:0)
+        +(t.getSkills().hasSkill("racial.orc_ironscar_berserk")?21:0);
+};
+
+F.frontierHitValue <- function(a,sk,key,f)
+{
+    local t=f.Actor, current=t.getCurrentProperties(), hp=t.getHitpoints(), body=t.getArmor(::Const.BodyPart.Body);
+    local spell=key=="orc_scar_bone_shard", hit=1.0, raw=0.0, value=0.0;
+    if (spell)
+    {
+        raw=23.0;
+        if (::Elemental.enabled())
+        {
+            local sheet=::Elemental.sheet(t);
+            if (sheet.Immune[7]) return 0.0;
+            raw*=(100-::Elemental.percent(sheet,7))*0.01;
+        }
+        value=::Math.minf(raw,hp)+(!current.IsImmuneToBleeding?7:0);
+    }
+    else
+    {
+        local source=key=="fh_eagle_dive"?this.diveWeapon(a):sk;
+        if (source==null) return 0.0;
+        local blow=M.AI.getBlow(a,source,t);
+        hit=::Math.minf(1.0,::Math.maxf(0.0,blow.Hit));
+        raw=blow.Raw;
+        value=blow.Damage;
+        if (key=="orc_flayer_rend")
+        {
+            value*=1.85; raw*=1.75;
+            if (this.openFlesh(t)) value+=12;
+        }
+        if (key=="rock_unhold_shoulder_ram" && !current.IsImmuneToStun && !current.IsStunned)
+            value+=f.Ready?34:17;
+        if (key=="orc_ironscar_slam" && !t.getSkills().hasSkill("effects.fh_fracture")) value+=17;
+        if (key=="orc_reaver_hook_slash" && !t.getSkills().hasSkill("effects.fh_hooked")) value+=12;
+        if (key=="fh_skull_crush" && (a.getFlags().get("FH_CrushReady")==true || t.getSkills().hasSkill("effects.bleeding"))) value+=18;
+        if (key=="fh_ancestor_chop" || key=="orc_ironscar_slam" || key=="rock_unhold_smash")
+            value+=::Math.minf(19.0,body*0.11);
+        if (key=="mammoth_wild_sweep" || key=="pale_mount_mammoth_sweep" || key=="rock_unhold_shoulder_ram")
+        {
+            local shield=::Elemental.equipped(t,::Const.ItemSlot.Offhand);
+            if (shield!=null && shield.isItemType(::Const.Items.ItemType.Shield))
+                value+=shield.getCondition()<=25?28:12;
+        }
+        if (key=="mammoth_stomp" || key=="rock_unhold_quake" || key=="orc_scar_pounce")
+            if (!this.exposed(t)) value+=f.Ready?13:6;
+        if (key=="bog_unhold_mire_slam" && !("FH_MudUntil" in f.Tile.Properties)) value+=12;
+        if (key=="fh_eagle_dive" && ::Elemental.enabled() && ::Elemental.once(a,"eagle",false)) value+=6;
+    }
+    local kill=::Math.maxf(0.0,::Math.minf(1.0,(raw/::Math.max(1,hp)-0.72)*1.85));
+    local priority=(f.Ready?18:0)+(f.Back?23:0)+(f.Mounted?10:0);
+    if (t.m.IsMiniboss || t.getSkills().hasSkill("actives.bgp_necro_raise")) priority+=18;
+    if (t.getSkills().hasSkill("effects.pale_guard_shield")) { kill=0; value=10; }
+    local focus=::Math.minf(30.0,32.0*value/::Math.maxf(1.0,hp+body*0.25));
+    return hit*(value*1.25+priority+focus+kill*(f.Ready?100:70))*
+        (t.getMoraleState()==::Const.MoraleState.Fleeing?0.38:1.0);
+};
+
 F.frontierAI <- function(a,foes)
 {
-    local best=this.mammothAdrenaline(a,foes);
+    local best=this.mammothAdrenaline(a,foes), known={}, here=a.getTile(), skills=a.getSkills();
+    foreach (f in foes) known[f.Actor.getID()] <- f;
+    local ap=a.getActionPoints(), fatigue=a.getFatigueMax()-a.getFatigue();
     foreach (key,def in this.Actions)
     {
-        local sk=a.getSkills().getSkillByID("actives."+key);
-        if (sk==null || ::MSU.isNull(sk) || !sk.isAffordable() || !sk.isUsable()) continue;
-        local mode=def[6], targets=[];
+        local sk=skills.getSkillByID("actives."+key);
+        if (sk==null || ::MSU.isNull(sk) || sk.isGarbage() || sk.isHidden() || !sk.isAffordable() || !sk.isUsable()) continue;
+        local mode=def[6], targets=[], seen={};
+        local left=ap-sk.getActionPointCost()-a.getCurrentProperties().AdditionalActionPointCost;
         if (mode=="pulse" || mode=="call" || mode=="wake") targets.push(a);
         else if (mode=="bless") targets=this.nearbyActors(a,def[5],true);
         else foreach (entry in foes) if (entry.Dist>=def[4] && entry.Dist<=def[5]) targets.push(entry.Actor);
         foreach (t in targets)
         {
-            if (!this.frontLive(t) || !sk.onVerifyTarget(a.getTile(),t.getTile()) || t!=a && !sk.isUsableOn(t.getTile())) continue;
-            local score=125;
-            if (mode=="call")
+            if (!this.frontLive(t) || !sk.onVerifyTarget(here,t.getTile()) || t!=a && !sk.isUsableOn(t.getTile())) continue;
+            local score=0.0, count=0, pos=t.getTile();
+            if (mode=="call") score=this.callValue(a,key,foes,left);
+            else if (mode=="wake")
             {
-                local n=this.frontCallTargets(a,key).len();
-                if (n<(key=="fh_skald_song"?3:2)) continue;
-                score=145+n*12;
+                local guards=this.guardPlan(a);
+                if (guards==null) continue;
+                local missing=a.getHitpointsMax()-a.getHitpoints();
+                foreach (part in [::Const.BodyPart.Head,::Const.BodyPart.Body])
+                    missing+=::Math.min(40,a.getArmorMax(part)-a.getArmor(part));
+                if (!guards.len() && missing==0) continue;
+                score=guards.len()?350:106+::Math.min(125,missing);
             }
-            else if (mode=="wake") score=215;
-            else if (mode=="bless") { if (t.getHitpoints()<40 || t.getHitpointsPct()>0.95 || t.getSkills().hasSkill("effects.fh_boiling_blood")) continue;score=183; }
-            else if (mode=="pulse" || mode=="arc" || mode=="line")
+            else if (mode=="bless") score=this.supportValue(a,t,foes);
+            else
             {
-                local n=this.frontArc(a,t.getTile(),mode).len();
-                if (n==0) continue;
-                score=118+n*55;
+                local area=mode=="pulse" || mode=="arc" || mode=="line";
+                local victims=area?this.frontArc(a,pos,mode):[t];
+                local total=0.0, most=0.0;
+                foreach (victim in victims)
+                {
+                    if (!this.frontLive(victim) || !(victim.getID() in known)) continue;
+                    local id=victim.getID();
+                    if (!(id in seen)) seen[id] <- this.frontierHitValue(a,sk,key,known[id]);
+                    if (seen[id]<=0.0) continue;
+                    ++count; total+=seen[id]; most=::Math.maxf(most,seen[id]);
+                }
+                if (!count) continue;
+                score=100+most+0.82*(total-most)+23*(count-1);
+                if (mode=="rush")
+                {
+                    local landing=this.rushLanding(a,pos,key);
+                    if (landing==null || !M.AI.isTileVisibleForAI(a,landing)) continue;
+                    if (landing.ID!=here.ID)
+                    {
+                        if (M.AI.hasNegativeTile(null,landing,a)) continue;
+                        local threats=0, braced=false;
+                        foreach (e in foes) if (e.Danger && !e.Air && e.Tile.getDistanceTo(landing)<=1)
+                        {
+                            ++threats;
+                            if (e.Actor.getSkills().hasSkill("effects.spearwall")) braced=true;
+                        }
+                        if (braced) continue;
+                        score+=32-::Math.max(0,threats-1)*(a.getHitpointsPct()<0.55?47:21);
+                    }
+                    if (key=="mammoth_wild_charge")
+                    {
+                        local line=this.mammothLine(a,t,landing,true);
+                        if (line.Other!=null && line.Other.isAlliedWith(a)) continue;
+                        if (line.Mode=="wall" || line.Mode=="actor") score+=54+line.Left*9;
+                        score+=line.Fall*14;
+                    }
+                }
+                // Stagger first, then sweep. Reversing this order pushes victims out of reach.
+                if (key=="mammoth_stomp" && left>=4 && fatigue>=40 && count>=2)
+                {
+                    local sweep=skills.getSkillByID("actives.mammoth_wild_sweep");
+                    if (sweep!=null && sweep.isUsable() && sweep.isAffordable()) score+=82;
+                }
+                if (key=="rock_unhold_smash" && left>=4 && fatigue>=32) score+=38;
+                if (key=="rock_unhold_quake" && count<2 && ap>=8) score-=40;
+                if (key=="orc_scar_bone_shard" && left>=4 && fatigue>=34) score+=18;
             }
-            else if (mode=="rush" && a.isEngagedInMelee() && !this.adjacent(a,t)) continue;
-            else if (key=="fh_ancestor_chop" || key=="orc_ironscar_slam") score+=::Math.min(70,t.getArmor(::Const.BodyPart.Body)/4);
-            else if (this.openFlesh(t)) score+=25;
-            if (best==null || score>best.Score) best={Score=score*1.0,Skill=sk,Target=t.getTile(),TargetID=t.getID()};
+            if (score<=0 || best!=null && (score<best.Score || score==best.Score && pos.ID>=best.Target.ID)) continue;
+            best={Score=score*1.0,Skill=sk,Target=pos,TargetID=t.getID(),Hits=count};
+        }
+    }
+    return best;
+};
+
+// Reach a launch hex without spending the AP or fatigue needed for the actual attack.
+// The shared navigation behavior re-evaluates after arrival, so a moved target is never attacked blindly.
+F.rushStep <- function(behavior,a,enemies,failed)
+{
+    if (M.isMounted(a) || a.isEngagedInMelee() || a.getCurrentProperties().IsRooted || a.getActionPoints()<6) return null;
+    local sk=null, skills=a.getSkills();
+    foreach (name in ["mammoth_wild_charge","rock_unhold_shoulder_ram","orc_scar_pounce"])
+    {
+        sk=skills.getSkillByID("actives."+name);
+        if (sk!=null) break;
+    }
+    if (sk==null || sk.isHidden() || !sk.isUsable() || !sk.isAffordable()) return null;
+    local here=a.getTile(), key=sk.m.Key, maxRange=sk.getMaxRange(), candidates=[];
+    local reserve=sk.getActionPointCost()+a.getCurrentProperties().AdditionalActionPointCost;
+    local room=a.getFatigueMax()-a.getFatigue()-sk.getFatigueCost();
+    if (reserve>=a.getActionPoints() || room<0) return null;
+    foreach (t in enemies)
+    {
+        if (!M.AI.isEntityValid(t) || t.isAlliedWith(a) || !t.isAttackable() || S.Flight.isAirborne(t)
+            || !M.AI.isTileVisibleForAI(a,t.getTile())) continue;
+        local dist=here.getDistanceTo(t.getTile());
+        if (dist<=1) return null;
+        if (dist<=maxRange && sk.isUsableOn(t.getTile()) && this.rushLanding(a,t.getTile(),key)!=null) return null;
+        if (dist<=maxRange+2 && t.getMoraleState()!=::Const.MoraleState.Fleeing) candidates.push(t);
+    }
+    if (!candidates.len()) return null;
+    local best=null, options=M.AI.collectReachable(behavior,a,2,here,a.getActionPoints()-reserve,room);
+    foreach (step in options)
+    {
+        local pos=step.Tile, k="move_only:fh_rush:"+pos.ID;
+        if (failed!=null && k in failed || !M.AI.isTileVisibleForAI(a,pos)) continue;
+        foreach (t in candidates)
+        {
+            local target=t.getTile(), d=pos.getDistanceTo(target);
+            if (d<2 || d>maxRange || d>=here.getDistanceTo(target) || ::Math.abs(target.Level-pos.Level)>sk.m.MaxLevelDifference) continue;
+            local end=this.rushLanding(a,target,key,pos);
+            if (end==null || !M.AI.isTileVisibleForAI(a,end) || M.AI.hasNegativeTile(behavior,end,a)) continue;
+            local pressure=0, safe=true;
+            foreach (e in enemies)
+            {
+                if (!this.frontLive(e) || end.getDistanceTo(e.getTile())!=1 || !M.AI.isTileVisibleForAI(a,e.getTile())
+                    || S.Flight.isAirborne(e) || e.getCurrentProperties().IsStunned) continue;
+                if (e.getSkills().hasSkill("effects.spearwall")) safe=false;
+                ++pressure;
+            }
+            if (!safe || pressure>=3 && (key=="orc_scar_pounce" || a.getHitpointsPct()<0.5)) continue;
+            local score=187+pos.Level*3-step.AP*6-12*pressure+(M.AI.isHighValueBackliner(t)?49:0)
+                +(t.isTurnDone()?0:14)+(t.getHitpoints()<45?31:0);
+            if (key=="mammoth_wild_charge")
+            {
+                local line=this.mammothLine(a,t,end,true);
+                if (line.Other!=null && line.Other.isAlliedWith(a)) continue;
+                if (line.Mode=="wall" || line.Mode=="actor") score+=50;
+            }
+            if (best!=null && best.Score>=score) continue;
+            best={Mode="move_only",Key=k,Skill=sk,SkillID="move_frontier_rush",Target=t,TargetID=t.getID(),
+                  TargetTile=target,StepTile=pos,LandingTile=end,Plan=null,Score=score*1.0,Priority="normal",PaidAP=step.AP};
         }
     }
     return best;
@@ -271,9 +514,10 @@ F.frontRaw <- function(a,t,sk,amount)
     h.PaleNonPhysical <- true; h.PaleMountPhysical <- false;
     t.onDamageReceived(a,sk,h);
 };
-F.rushLanding <- function(a,target,key)
+F.rushLanding <- function(a,target,key,from=null)
 {
-    local from=a.getTile(), jump=key=="orc_scar_pounce", d=from.getDistanceTo(target);
+    if (from==null) from=a.getTile();
+    local jump=key=="orc_scar_pounce", d=from.getDistanceTo(target);
     if (d==1) return from;
     if (a.getCurrentProperties().IsRooted || a.isEngagedInMelee()) return null;
     for (local i=0;i<6;++i) if (target.hasNextTile(i))
@@ -518,7 +762,7 @@ F.frontierResistance <- function(a,s)
 };
 F.triumph <- function(killer,victim)
 {
-    if (!this.on("OrcHub") || !this.frontLive(killer) || killer.isAlliedWith(victim) || killer.getFlags().has("FH_Boss")) return;
+    if (!this.on("OrcHub") || !this.frontLive(killer) || victim==null || ::MSU.isNull(victim) || killer.getFlags().has("FH_Boss")) return;
     local flags=killer.getFlags(), k=flags.get("FH_Tribe");
     if (!this.isTribe(k) || killer.ClassName.find("orc_")!=0 || killer.ClassName.find("unhold")!=null) return;
     local id=victim.ClassName, f=victim.getFlags();

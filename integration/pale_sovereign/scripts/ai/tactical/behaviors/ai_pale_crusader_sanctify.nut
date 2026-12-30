@@ -2,6 +2,7 @@
 this.ai_pale_crusader_sanctify <- ::inherit("scripts/ai/tactical/behavior", {
     m = {
         TargetTile = null,
+        PaleTargetID = -1, PaleAlly = false,
         PossibleSkills = ["actives.pale_crusader_sanctify"],
         Skill = null
     },
@@ -34,6 +35,7 @@ this.ai_pale_crusader_sanctify <- ::inherit("scripts/ai/tactical/behavior", {
             if (t == null || ::MSU.isNull(t) || !t.isAlive() || t.isDying() || !t.isPlacedOnMap())
                 continue;
             local tile = t.getTile();
+            if (!::PaleSovereign.Mounts.AI.isTileVisibleForAI(_entity,tile) || t.isAlliedWith(_entity)) continue;
             if (!this.m.Skill.isUsableOn(tile))
                 continue;
             local score = 60.0 + (1.0 - t.getHitpointsPct()) * 40.0;
@@ -67,7 +69,7 @@ this.ai_pale_crusader_sanctify <- ::inherit("scripts/ai/tactical/behavior", {
 
         foreach (corpseTile in ::Tactical.Entities.getCorpses())
         {
-            if (corpseTile==null || myTile.getDistanceTo(corpseTile)>this.m.Skill.getMaxRange() ||
+            if (corpseTile==null || !::PaleSovereign.Mounts.AI.isTileVisibleForAI(_entity,corpseTile) || myTile.getDistanceTo(corpseTile)>this.m.Skill.getMaxRange() ||
                 !this.m.Skill.isPurifiableCorpseTile(corpseTile) || !this.m.Skill.isUsableOn(corpseTile)) continue;
             local value=40.0;
             if (this.m.Skill.m.IsHighPriest) for(local dir=0;dir<6;++dir)
@@ -78,13 +80,19 @@ this.ai_pale_crusader_sanctify <- ::inherit("scripts/ai/tactical/behavior", {
             return ::Const.AI.Behavior.Score.Zero;
 
         this.m.TargetTile = bestTile;
+        this.m.PaleTargetID = bestTile.IsOccupiedByActor ? bestTile.getEntity().getID() : -1;
+        this.m.PaleAlly = bestTile.IsOccupiedByActor && bestTile.getEntity().isAlliedWith(_entity);
         return ::Const.AI.Behavior.Score.PaleCrusaderSanctify * this.getProperties().BehaviorMult[this.m.ID] * this.getFatigueScoreMult(this.m.Skill);
     }
 
     function onExecute( _entity )
     {
-        if (this.m.TargetTile == null || this.m.Skill == null)
+        if (!::PaleSovereign.Mounts.AI.crusaderTargetValid(_entity,this.m))
+        {
+            this.m.TargetTile = null;
+            this.m.Skill = null;
             return true;
+        }
 
         if (this.m.IsFirstExecuted)
         {

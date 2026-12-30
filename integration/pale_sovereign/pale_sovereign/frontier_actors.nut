@@ -66,25 +66,25 @@ F.frontAlias("Warhound","BarbarianThrall","enemies/warhound");
 // and releasing a coffin cannot copy a leader or champion loadout.
 F.Training <- {
     // The first column is regular training. The second is added to random champions.
-    wild_tundra_mammoth=["steel_brow rf_the_rush_of_battle","rf_survival_instinct"],
-    barbarian_tundra_mammoth=["steel_brow rf_the_rush_of_battle fearsome","rf_survival_instinct"],
-    wild_rock_unhold=["battle_forged steel_brow","rf_the_rush_of_battle"],
-    orc_rock_unhold=["battle_forged steel_brow fearsome","rf_the_rush_of_battle"],
-    orc_bog_unhold=["steel_brow rf_survival_instinct","rf_the_rush_of_battle"],
+    wild_tundra_mammoth=["steel_brow rf_poise rf_the_rush_of_battle rf_feral_rage rf_battle_fervor","rf_survival_instinct"],
+    barbarian_tundra_mammoth=["steel_brow rf_poise rf_the_rush_of_battle rf_feral_rage rf_battle_fervor fearsome","rf_survival_instinct"],
+    wild_rock_unhold=["rf_poise steel_brow rf_dent_armor rf_battle_fervor rf_double_strike","rf_the_rush_of_battle"],
+    orc_rock_unhold=["rf_poise steel_brow rf_dent_armor rf_battle_fervor rf_double_strike fearsome","rf_the_rush_of_battle"],
+    orc_bog_unhold=["steel_brow rf_poise rf_survival_instinct rf_feral_rage rf_battle_fervor","rf_the_rush_of_battle"],
     wildman_skald=["nimble shield_expert","rf_the_rush_of_battle"],
-    barbarian_wolf_marauder=["dodge backstabber rf_the_rush_of_battle","overwhelm"],
-    barbarian_firstborn=["hold_out steel_brow rf_the_rush_of_battle rf_battle_fervor","killing_frenzy"],
+    barbarian_wolf_marauder=["dodge backstabber rf_the_rush_of_battle rf_poise","overwhelm"],
+    barbarian_firstborn=["hold_out steel_brow rf_the_rush_of_battle rf_battle_fervor rf_savage_strength rf_exploit_opening","killing_frenzy"],
     barbarian_frost_eagle_rider=["nimble overwhelm rf_skirmisher","rf_the_rush_of_battle"],
     orc_scar_snatcher=["fast_adaption backstabber rf_survival_instinct","rf_the_rush_of_battle"],
-    orc_bone_flayer=["backstabber coup_de_grace rf_the_rush_of_battle rf_survival_instinct","steel_brow killing_frenzy"],
-    orc_ironscar_ravager=["steel_brow killing_frenzy rf_the_rush_of_battle","rf_battle_fervor"],
-    orc_feral_boar_reaver=["mastery_axe hold_out steel_brow crippling_strikes rf_the_rush_of_battle rf_vigorous_assault","fearsome rf_survival_instinct"],
-    orc_crimson_chanter=["anticipation hold_out steel_brow rf_survival_instinct rf_the_rush_of_battle","rf_vigilant"],
+    orc_bone_flayer=["backstabber coup_de_grace rf_the_rush_of_battle rf_survival_instinct rf_poise rf_double_strike","steel_brow killing_frenzy"],
+    orc_ironscar_ravager=["steel_brow killing_frenzy rf_the_rush_of_battle rf_poise rf_feral_rage rf_battle_fervor","rf_pattern_recognition"],
+    orc_feral_boar_reaver=["mastery_axe hold_out steel_brow crippling_strikes rf_the_rush_of_battle rf_vigorous_assault rf_poise rf_battle_fervor rf_leverage dodge","fearsome rf_survival_instinct"],
+    orc_crimson_chanter=["anticipation hold_out steel_brow rf_survival_instinct rf_the_rush_of_battle rf_poise dodge","rf_vigilant"],
     // Fixed leaders already have a boss template. Do not stack the random champion column.
     barbarian_khan_boss=["hold_out steel_brow rf_battle_fervor rf_the_rush_of_battle killing_frenzy rf_pattern_recognition",""],
-    orc_bloodfang_boss=["battle_forged steel_brow rf_battle_fervor rf_the_rush_of_battle killing_frenzy",""],
-    orc_mirefang_boss=["rf_poise anticipation rf_survival_instinct rf_the_rush_of_battle rf_battle_fervor",""],
-    orc_skullsplitter_boss=["steel_brow berserk battle_flow rf_survival_instinct rf_the_rush_of_battle crippling_strikes",""],
+    orc_bloodfang_boss=["battle_forged steel_brow rf_battle_fervor rf_the_rush_of_battle killing_frenzy rf_man_of_steel rf_pattern_recognition rf_double_strike",""],
+    orc_mirefang_boss=["rf_poise anticipation rf_survival_instinct rf_the_rush_of_battle rf_battle_fervor rf_pattern_recognition",""],
+    orc_skullsplitter_boss=["steel_brow berserk battle_flow rf_survival_instinct rf_the_rush_of_battle crippling_strikes rf_poise rf_battle_fervor rf_feral_rage killing_frenzy",""],
     skeleton_boss=["killing_frenzy rf_pattern_recognition rf_vigilant rf_decisive",""],
     // Earlier elite riders and flyers already have extensive role-specific kits.
     wild_giant_spider=["rf_the_rush_of_battle","relentless"],
@@ -102,7 +102,7 @@ F.Training <- {
     goblin_marshal_boss=["rf_the_rush_of_battle",""],
     goblin_king_boss=["rf_the_rush_of_battle",""],
     noble_citadel_marshal_boss=["rf_the_rush_of_battle",""],
-    noble_aerie_commander_boss=["rf_the_rush_of_battle",""],
+    noble_aerie_commander_boss=["rf_survival_instinct",""],
     southern_vizier_general_boss=["rf_the_rush_of_battle",""],
     southern_golden_eagle_captain_boss=["rf_the_rush_of_battle",""]
 };

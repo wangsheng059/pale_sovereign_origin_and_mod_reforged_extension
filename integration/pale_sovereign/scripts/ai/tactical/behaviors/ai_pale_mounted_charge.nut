@@ -536,6 +536,15 @@ this.ai_pale_mounted_charge <- ::inherit("scripts/ai/tactical/behavior", {
                 if (!cost.IsComplete || cost.End == null || cost.End.ID != dest.ID || cost.Tiles < 1)
                     return this.abortAndFinish();
 
+                if (this.m.SkillID == "move_frontier_rush")
+                {
+                    local sk = this.m.Skill, tile = this.m.TargetTile;
+                    if (sk == null || ::MSU.isNull(sk) || sk.isGarbage() || !sk.isUsable() || !tile.IsOccupiedByActor
+                        || !AI.isEntityValid(tile.getEntity()) || tile.getEntity().getID() != this.m.TargetID
+                        || tile.getEntity().isAlliedWith(_entity) || !AI.isTileVisibleForAI(_entity,tile)
+                        || cost.ActionPointsRequired + sk.getActionPointCost() + _entity.getCurrentProperties().AdditionalActionPointCost > _entity.getActionPoints()
+                        || ::PaleSovereign.FH.rushLanding(_entity,tile,sk.m.Key,dest) == null) return this.abortAndFinish();
+                }
                 this.m.StartTileID = origin.ID;
                 this.m.MoveStartTime = ::Time.getExactTime();
                 if (!_entity.isHiddenToPlayer() || dest.IsVisibleForPlayer)

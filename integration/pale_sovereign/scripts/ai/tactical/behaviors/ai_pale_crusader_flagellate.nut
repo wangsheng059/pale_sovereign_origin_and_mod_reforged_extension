@@ -32,7 +32,7 @@ this.ai_pale_crusader_flagellate <- ::inherit("scripts/ai/tactical/behavior", {
         foreach (op in this.getAgent().getKnownOpponents())
         {
             if (op.Actor != null && !::MSU.isNull(op.Actor) && op.Actor.isAlive() && op.Actor.isPlacedOnMap()
-                && myTile.getDistanceTo(op.Actor.getTile()) <= 3)
+                && ::PaleSovereign.Mounts.AI.isTileVisibleForAI(_entity,op.Actor.getTile()) && myTile.getDistanceTo(op.Actor.getTile()) <= 3)
             {
                 nearEnemy = true;
                 break;

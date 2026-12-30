@@ -182,8 +182,9 @@ F.guardPlan <- function(a)
     if (corpses.len()<2) return null;
     if (this.activeCount()>=54 || !this.optionalSeat(2)) return [];
     local free=[];
-    foreach (t in corpses) if (this.openTile(t)) {free.push(t);if (free.len()==2) return free;}
-    return null;
+    foreach (t in corpses) if (this.openTile(t)) free.push(t);
+    if (free.len()<2) return null;
+    return free.len()==2?free:this.rankReserves(a,free,false).slice(0,2);
 };
 F.canAwaken <- @(a) F.guardPlan(a)!=null;
 F.awaken <- function(a,sk)

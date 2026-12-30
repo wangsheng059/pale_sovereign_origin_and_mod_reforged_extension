@@ -72,7 +72,7 @@ this.fh_frontier_racial <- ::inherit("scripts/skills/skill",{
     }
     function onTargetKilled(t,sk)
     {
-        if (this.m.Race=="orc_ironscar_berserk" && !this.getContainer().getActor().isAlliedWith(t)) this.m.Ire=::Math.min(4,this.m.Ire+1);
+        if (this.m.Race=="orc_ironscar_berserk" && ::BGP.wasEnemyKill(this.getContainer().getActor(),t)) this.m.Ire=::Math.min(4,this.m.Ire+1);
     }
     function onDamageReceived(attacker,hp,armor)
     {

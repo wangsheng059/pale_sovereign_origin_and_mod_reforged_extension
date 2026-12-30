@@ -311,7 +311,7 @@ this.pale_follower_buffs_effect <- ::inherit("scripts/skills/skill", {
         local actor = this.getContainer().getActor();
         if (actor == null || ::MSU.isNull(actor) || !actor.isAlive() || actor.isDying())
             return;
-        if (_targetEntity == null || ::MSU.isNull(_targetEntity) || _targetEntity.isAlliedWith(actor))
+        if (_targetEntity == null || ::MSU.isNull(_targetEntity) || !::BGP.wasEnemyKill(actor, _targetEntity))
             return;
         if (!S.isUndead(actor) && !S.isSoulbound(actor))
             return;

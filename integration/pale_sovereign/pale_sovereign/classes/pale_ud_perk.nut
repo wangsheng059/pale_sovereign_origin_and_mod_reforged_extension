@@ -438,7 +438,7 @@ this.pale_ud_perk <- ::inherit("scripts/skills/skill", {
         if (this.m.PaleKey != "soul_siphon")
             return;
         local actor = this.getContainer().getActor();
-        if (actor == null || ::MSU.isNull(actor) || !actor.isAlive() || _targetEntity == null || ::MSU.isNull(_targetEntity) || _targetEntity.isAlliedWith(actor))
+        if (actor == null || ::MSU.isNull(actor) || !actor.isAlive() || _targetEntity == null || ::MSU.isNull(_targetEntity) || !::BGP.wasEnemyKill(actor, _targetEntity))
             return;
         local curRound = -1;
         try { curRound = ::Time.getRound(); } catch (e) { curRound = -1; }

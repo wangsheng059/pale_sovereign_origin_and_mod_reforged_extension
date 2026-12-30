@@ -2,6 +2,7 @@
 this.ai_pale_crusader_inspiration <- ::inherit("scripts/ai/tactical/behavior", {
     m = {
         TargetTile = null,
+        PaleTargetID = -1, PaleAlly = false,
         PossibleSkills = ["actives.pale_crusader_inspiration"],
         Skill = null
     },
@@ -34,10 +35,12 @@ this.ai_pale_crusader_inspiration <- ::inherit("scripts/ai/tactical/behavior", {
             if (!this.m.Skill.isUsableOn(tile) || a.getSkills().hasSkill("effects.pale_crusader_holy_prayer"))
                 continue;
             local fatPct = a.getFatiguePct();
-            local lowMorale = a.getMoraleState() < ::Const.MoraleState.Steady;
-            if (fatPct < 0.45 && !lowMorale)
+            local lowMorale = a.getMoraleState() != ::Const.MoraleState.Ignore && a.getMoraleState() < ::Const.MoraleState.Steady;
+            local extra = ::PaleSovereign.Mounts.AI.prayerFollowUp(a);
+            if (fatPct < 0.45 && !lowMorale && !extra)
                 continue;
             local score = fatPct * 80.0 + (lowMorale ? 45.0 : 0.0) + a.getBaseProperties().MeleeSkill * 0.3;
+            if (extra) score+=88;
             if (_entity.getFlags().has("PaleCrusaderBoss"))
             {
                 if (lowMorale && tile.hasZoneOfControlOtherThan(a.getAlliedFactions())) score+=48;
@@ -53,13 +56,19 @@ this.ai_pale_crusader_inspiration <- ::inherit("scripts/ai/tactical/behavior", {
             return ::Const.AI.Behavior.Score.Zero;
 
         this.m.TargetTile = bestTile;
+        this.m.PaleTargetID = bestTile.IsOccupiedByActor ? bestTile.getEntity().getID() : -1;
+        this.m.PaleAlly = bestTile.IsOccupiedByActor && bestTile.getEntity().isAlliedWith(_entity);
         return ::Const.AI.Behavior.Score.PaleCrusaderInspiration * this.getProperties().BehaviorMult[this.m.ID] * this.getFatigueScoreMult(this.m.Skill);
     }
 
     function onExecute( _entity )
     {
-        if (this.m.TargetTile == null || this.m.Skill == null)
+        if (!::PaleSovereign.Mounts.AI.crusaderTargetValid(_entity,this.m))
+        {
+            this.m.TargetTile = null;
+            this.m.Skill = null;
             return true;
+        }
 
         if (this.m.IsFirstExecuted)
         {

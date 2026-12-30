@@ -85,7 +85,7 @@ this.pale_ghost_tier_effect <- ::inherit("scripts/skills/effects/pale_tier_passi
         if (this.m.TierTalent != "grief_echo" || this.getContainer() == null)
             return;
         local actor = this.getContainer().getActor();
-        if (actor == null || ::MSU.isNull(actor) || _targetEntity == null || ::MSU.isNull(_targetEntity) || _targetEntity.isAlliedWith(actor))
+        if (actor == null || ::MSU.isNull(actor) || _targetEntity == null || ::MSU.isNull(_targetEntity) || !::BGP.wasEnemyKill(actor, _targetEntity))
             return;
         this.spreadGriefMalaise(actor);
     }

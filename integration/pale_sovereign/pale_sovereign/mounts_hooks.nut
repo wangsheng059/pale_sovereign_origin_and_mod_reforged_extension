@@ -632,6 +632,17 @@ foreach (name in ["perk_battle_forged", "perk_nimble", "perk_rf_poise", "perk_rf
         };
     });
 
+// Scripted, impact and environmental kills may have no attack skill. Reforged
+// dereferences it unconditionally here. An unknown source is not a melee hit.
+mod.hook("scripts/skills/perks/perk_rf_feral_rage", function(q)
+{
+    q.onTargetKilled = @(__original) function( _targetEntity, _skill )
+    {
+        if (_skill == null || ::MSU.isNull(_skill)) return;
+        return __original(_targetEntity, _skill);
+    };
+});
+
 foreach (name in ["perk_bp_aug_doctrine_endurance", "perk_rf_feral_rage", "perk_rf_soul_link"])
     mod.hook("scripts/skills/perks/" + name, function(q)
     {

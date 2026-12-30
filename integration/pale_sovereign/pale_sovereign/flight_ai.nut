@@ -2684,7 +2684,11 @@ local origEvaluateActor = AI.evaluateActor;
 AI.evaluateActor = function( _behavior, _entity, _failedKeys = null )
 {
     local actor = this.unwrap(_entity);
-    if (!F.isEnabled() || !this.isEntityValid(actor))
+    if (!this.isEntityValid(actor)) return null;
+    // A ground caster's spells and the beasts' run-up are not flight actions.
+    local flyingRules=F.isEnabled(), shaman=actor.getSkills().hasSkill("actives.orc_shaman_skull_crack");
+    local frontier="FH" in S && "rushStep" in S.FH && actor.getFlags().has("FH_ProfileApplied");
+    if (!flyingRules && !shaman && !frontier)
         return origEvaluateActor.call(this, _behavior, _entity, _failedKeys);
 
     if (actor.getMoraleState() == ::Const.MoraleState.Fleeing || ::Tactical.State.isAutoRetreat())
@@ -2708,7 +2712,7 @@ AI.evaluateActor = function( _behavior, _entity, _failedKeys = null )
         return null;
 
     // 2. Wild / Tamed / Soulbound Solo Flyers.
-    if (F.isSoloFlyer(actor))
+    if (flyingRules && F.isSoloFlyer(actor))
     {
         local enemies = this.collectVisibleEnemies(_behavior, actor);
         if (enemies.len() == 0)
@@ -2729,7 +2733,13 @@ AI.evaluateActor = function( _behavior, _entity, _failedKeys = null )
     local baseGroundOpt = origEvaluateActor.call(this, _behavior, _entity, _failedKeys, view);
     local enemies = view != null && "Visible" in view ? view.Visible : this.collectVisibleEnemies(_behavior, actor);
     local shared = view != null && "Cache" in view ? view.Cache : null;
-    if (F.isFlyingRider(actor))
+    if (frontier && enemies.len()>0 && (baseGroundOpt==null || baseGroundOpt.Priority=="normal"))
+    {
+        local step=S.FH.rushStep(_behavior,actor,enemies,_failedKeys);
+        if (step!=null && (baseGroundOpt==null || step.Score>baseGroundOpt.Score)) baseGroundOpt=step;
+    }
+    if (!flyingRules && !shaman) return baseGroundOpt;
+    if (flyingRules && F.isFlyingRider(actor))
     {
         local baseOpt = baseGroundOpt;
         local role = view != null && "Role" in view ? view.Role : this.getRoleProfile(actor);
@@ -2738,7 +2748,15 @@ AI.evaluateActor = function( _behavior, _entity, _failedKeys = null )
         if (shared != null) this.Cache = shared;
         else this.openCache(_behavior, actor, enemies);
         local merged = null, err = null;
-        try { merged = FAI.evaluateFlyingRiderFlightLayer(_behavior, actor, role, baseOpt, enemies, _failedKeys); }
+        try
+        {
+            merged = FAI.evaluateFlyingRiderFlightLayer(_behavior, actor, role, baseOpt, enemies, _failedKeys);
+            if (shaman && (merged==null || merged.Priority!="anti_forced_landing"))
+            {
+                local cast=FAI.evaluateOrcShaman(_behavior,actor,enemies,_failedKeys);
+                if (cast!=null && cast.Mode=="flyer_skill" && (merged==null || cast.Score>merged.Score)) merged=cast;
+            }
+        }
         catch (e) { err = e; }
         this.closeCache();
         if (err != null)
@@ -2773,7 +2791,7 @@ AI.evaluateActor = function( _behavior, _entity, _failedKeys = null )
                 || (baseGroundOpt.Priority != "mentor_emergency" && baseGroundOpt.Priority != "mentor_intercept")))
                 net = AI.PlanA.netStep(_behavior, actor, enemies, _failedKeys);
             local shamanOpt = FAI.evaluateOrcShaman(_behavior, actor, enemies, _failedKeys);
-            local groundAirOpt = FAI.evaluateGroundPassUnderAndAntiAir(_behavior, actor, enemies, _failedKeys);
+            local groundAirOpt = flyingRules ? FAI.evaluateGroundPassUnderAndAntiAir(_behavior, actor, enemies, _failedKeys) : null;
             if (shamanOpt != null && (groundAirOpt == null || shamanOpt.Score >= groundAirOpt.Score))
                 extraOpt = shamanOpt;
             else
@@ -2818,7 +2836,7 @@ mod.hook("scripts/ai/tactical/behaviors/ai_pale_mounted_charge", function(q)
     q.revalidateBeforeUse = @(__original) function( _entity )
     {
         local mode = this.m.Mode;
-        if (!F.isEnabled() || mode == null)
+        if (mode == null || (!F.isEnabled() && mode!="flyer_skill" && mode!="counter_net"))
             return __original(_entity);
 
         // Allow airborne `wheel_about` (with Level diff up to 3) & all dedicated flight modes.

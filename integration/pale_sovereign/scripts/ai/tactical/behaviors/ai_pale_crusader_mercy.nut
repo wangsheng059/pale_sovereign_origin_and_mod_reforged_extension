@@ -2,6 +2,7 @@
 this.ai_pale_crusader_mercy <- ::inherit("scripts/ai/tactical/behavior", {
     m = {
         TargetTile = null,
+        PaleTargetID = -1, PaleAlly = false,
         PossibleSkills = ["actives.pale_crusader_mercy"],
         Skill = null
     },
@@ -60,6 +61,7 @@ this.ai_pale_crusader_mercy <- ::inherit("scripts/ai/tactical/behavior", {
                 if (t == null || ::MSU.isNull(t) || !t.isAlive() || t.isDying() || !t.isPlacedOnMap() || !::PaleSovereign.isUndeadTarget(t))
                     continue;
                 local tile = t.getTile();
+            if (!::PaleSovereign.Mounts.AI.isTileVisibleForAI(_entity,tile) || t.isAlliedWith(_entity)) continue;
                 if (!this.m.Skill.isUsableOn(tile) || t.getSkills().hasSkill("effects.pale_crusader_baptism_burn"))
                     continue;
                 local score = 55.0 + (::PaleSovereign.isGhost(t) ? 45.0 : 0.0);
@@ -75,13 +77,19 @@ this.ai_pale_crusader_mercy <- ::inherit("scripts/ai/tactical/behavior", {
             return ::Const.AI.Behavior.Score.Zero;
 
         this.m.TargetTile = bestTile;
+        this.m.PaleTargetID = bestTile.IsOccupiedByActor ? bestTile.getEntity().getID() : -1;
+        this.m.PaleAlly = bestTile.IsOccupiedByActor && bestTile.getEntity().isAlliedWith(_entity);
         return ::Const.AI.Behavior.Score.PaleCrusaderMercy * this.getProperties().BehaviorMult[this.m.ID] * this.getFatigueScoreMult(this.m.Skill);
     }
 
     function onExecute( _entity )
     {
-        if (this.m.TargetTile == null || this.m.Skill == null)
+        if (!::PaleSovereign.Mounts.AI.crusaderTargetValid(_entity,this.m))
+        {
+            this.m.TargetTile = null;
+            this.m.Skill = null;
             return true;
+        }
 
         if (this.m.IsFirstExecuted)
         {

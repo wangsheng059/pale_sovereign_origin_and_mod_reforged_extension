@@ -2,6 +2,7 @@
 this.ai_pale_crusader_indictment <- ::inherit("scripts/ai/tactical/behavior", {
     m = {
         TargetTile = null,
+        PaleTargetID = -1, PaleAlly = false,
         PossibleSkills = ["actives.pale_crusader_indictment"],
         Skill = null
     },
@@ -114,6 +115,7 @@ this.ai_pale_crusader_indictment <- ::inherit("scripts/ai/tactical/behavior", {
             if (t == null || ::MSU.isNull(t) || !t.isAlive() || t.isDying() || !t.isPlacedOnMap())
                 continue;
             local tTile = t.getTile();
+            if (!::PaleSovereign.Mounts.AI.isTileVisibleForAI(_entity,tTile) || t.isAlliedWith(_entity)) continue;
             local dist = myTile.getDistanceTo(tTile);
             if (dist < 1 || dist > 8 || !this.m.Skill.isUsableOn(tTile))
                 continue;
@@ -157,6 +159,8 @@ this.ai_pale_crusader_indictment <- ::inherit("scripts/ai/tactical/behavior", {
             return ::Const.AI.Behavior.Score.Zero;
 
         this.m.TargetTile = bestTile;
+        this.m.PaleTargetID = bestTile.IsOccupiedByActor ? bestTile.getEntity().getID() : -1;
+        this.m.PaleAlly = bestTile.IsOccupiedByActor && bestTile.getEntity().isAlliedWith(_entity);
         local mult = this.getProperties().BehaviorMult[this.m.ID] * this.getFatigueScoreMult(this.m.Skill);
         // High score ensures 0-AP Indictment fires immediately before AttackBow.
         return ::Const.AI.Behavior.Score.PaleCrusaderIndictment * mult * (bestScore >= 1000.0 ? 4.0 : 2.2);
@@ -164,8 +168,12 @@ this.ai_pale_crusader_indictment <- ::inherit("scripts/ai/tactical/behavior", {
 
     function onExecute( _entity )
     {
-        if (this.m.TargetTile == null || this.m.Skill == null)
+        if (!::PaleSovereign.Mounts.AI.crusaderTargetValid(_entity,this.m))
+        {
+            this.m.TargetTile = null;
+            this.m.Skill = null;
             return true;
+        }
 
         if (this.m.IsFirstExecuted)
         {

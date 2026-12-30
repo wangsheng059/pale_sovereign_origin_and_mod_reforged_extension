@@ -72,7 +72,7 @@ F.invoke <- function( a, key, tile )
         return true;
     }
     local b = this.Active, count = 0, budget = ::Math.min(2,::Math.min(4-this.batCount(),b.BatReserve-b.BatUsed));
-    foreach (t in this.summonTiles(a))
+    foreach (t in this.rankReserves(a,this.summonTiles(a),true))
     {
         if (count >= budget || !this.optionalSeat()) break;
         if (!this.openTile(t)) continue;
@@ -96,8 +96,11 @@ if (!("FH_Special" in ::Const.AI.Behavior.ID))
 F.addBehavior <- function( a )
 {
     local agent = a.getAIAgent();
-    if (agent != null && !::MSU.isNull(agent) && agent.getBehavior(::Const.AI.Behavior.ID.FH_Special) == null)
-        agent.addBehavior(::new("scripts/ai/tactical/behaviors/ai_fh_special"));
+    if (agent == null || ::MSU.isNull(agent)) return;
+    local bid=::Const.AI.Behavior.ID.FH_Special;
+    if (agent.getBehavior(bid)!=null) return;
+    agent.addBehavior(::new("scripts/ai/tactical/behaviors/ai_fh_special"));
+    agent.finalizeBehaviors();
 };
 // Evaluate only currently seen opponents. Reuse a short per-evaluation
 // snapshot for order coverage, melee pressure and swarm footprints.
@@ -107,7 +110,7 @@ F.bossThreats <- function(a,opponents)
     foreach(row in opponents)
     {
         local foe=M.AI.unwrap(row.Actor);
-        if (!M.AI.isEntityValid(foe) || a.isAlliedWith(foe) || foe.getID() in seen) continue;
+        if (!M.AI.isEntityValid(foe) || !foe.isAttackable() || a.isAlliedWith(foe) || foe.getID() in seen) continue;
         local tile=foe.getTile();
         if (!M.AI.isTileVisibleForAI(a,tile)) continue;
         seen[foe.getID()] <- true;
@@ -118,6 +121,95 @@ F.bossThreats <- function(a,opponents)
             Air=S.Flight.isAirborne(foe), Mounted=M.isMounted(foe)});
     }
     return foes;
+};
+// These multipliers refine native weapon targeting only. The tactical agent still
+// owns legality, range and hit chance, including its estimate for a movement goal.
+F.eliteFocus <- function(a,t,skill)
+{
+    local ai=M.AI;
+    if (!ai.isEntityValid(a) || ai.isPlayerAlliedFaction(a) || !ai.isEntityValid(t)) return 1.0;
+    local flags=a.getFlags();
+    if (!flags.has("FH_TrainingGrade") && !flags.has("FH_Boss") && a.ClassName!="pale_siege_rf_man_at_arms"
+        && a.ClassName!="bp_flamewing_wyvern_boss" && a.ClassName.find("pale_crusader_")!=0) return 1.0;
+    if (a.isAlliedWith(t) || !ai.isTileVisibleForAI(a,t.getTile())) return 1.0;
+    if (skill!=null && (!skill.isAttack() || skill.getID()==ai.SkillIDs.Web || skill.getID()=="actives.throw_net")) return 1.0;
+    local hp=t.getHitpoints(), armor=t.getArmor(::Const.BodyPart.Body), prop=t.getCurrentProperties();
+    local sk=t.getSkills(), ready=!t.isTurnDone() && !prop.IsStunned;
+    local adjacent=a.getTile().getDistanceTo(t.getTile())==1;
+    local shoot=skill==null?a.isArmedWithRangedWeapon():skill.isRanged();
+    local back=ai.isHighValueBackliner(t);
+    local score=1.0;
+    if (sk.hasSkill("effects.pale_guard_shield")) return 0.52;
+    if (t.getMoraleState()==::Const.MoraleState.Fleeing && hp>25) return 0.53;
+    // A likely removal is valuable even when the opponent cannot act this round.
+    if (hp<=22 && armor<90) score+=ready?0.77:0.51;
+    else if (hp<=44 && armor<45) score+=ready?0.46:0.28;
+    else if (t.getHitpointsPct()<0.52) score+=0.12;
+    if (ready) score+=0.13;
+    if (back && (shoot || adjacent || M.isMounted(a))) score+=ready?0.31:0.14;
+    if (back && (sk.hasSkill("actives.bgp_necro_raise") || sk.hasSkill("actives.raise_undead")
+        || sk.hasSkill("actives.orc_shaman_skull_crack") || sk.hasSkill("actives.pale_crusader_redemption"))) score+=0.18;
+    if (!shoot && adjacent && t.getTile().getZoneOfControlCountOtherThan(t.getAlliedFactions())>=2) score+=0.14;
+    if (a.getSkills().hasSkill("racial.orc_flayer") && this.openFlesh(t)) score+=0.26;
+    if (a.ClassName=="orc_bloodfang_boss" && this.exposed(t)) score+=0.19;
+    if (shoot && prop.IsRooted || !shoot && a.ClassName=="goblin_infantry_sapper" && armor>=150) score+=0.14;
+    if (prop.IsStunned && hp>44 && !back) score*=0.75;
+    return score;
+};
+
+// Do not leave an explicitly scored, superior cast in the native weighted lottery.
+// Retreat, emergencies, release from control and more valuable charge/attack plans take priority.
+F.commitSpecial <- function(agent,a,ride)
+{
+    if (!("FH_Special" in ::Const.AI.Behavior.ID) || M.AI.isPlayerAlliedFaction(a)) return false;
+    local special=agent.getBehavior(::Const.AI.Behavior.ID.FH_Special);
+    if (special==null || special.m.Score<=0 || special.m.Plan==null || special.m.Plan.Score<165
+        || a.getMoraleState()==::Const.MoraleState.Fleeing || a.getCurrentProperties().IsStunned
+        || a.getCurrentProperties().IsRooted || ::Tactical.State.isAutoRetreat()) return false;
+    local score=special.m.Score;
+    if (ride!=null && ride.m.Score>0 && (ride.m.Priority=="anti_forced_landing" || ride.m.Priority=="sky_hunt")) return false;
+    foreach (b in agent.m.Behaviors)
+    {
+        if (b==special || b.m.Score<=0 || b.ClassName=="ai_idle") continue;
+        if (b.ClassName.find("retreat")!=null || b.ClassName.find("flee")!=null || b.ClassName.find("break_free")!=null) return false;
+        if (b.ClassName!="ai_engage_melee" && b.m.Score>score) return false;
+    }
+    foreach (b in agent.m.Behaviors)
+        if (b!=special && b.ClassName!="ai_idle" && b.m.Score>0) b.m.Score=0;
+    return true;
+};
+
+// Place reserves between a threatened leader and a visible attacker. Never use
+// unexplored occupants to select a summon, and do not spawn a new guard in fire if avoidable.
+F.rankReserves <- function(a,tiles,air)
+{
+    if (tiles.len()<2 || M.AI.isPlayerAlliedFaction(a)) return tiles;
+    local agent=a.getAIAgent();
+    if (agent==null || ::MSU.isNull(agent)) return tiles;
+    local threats=this.bossThreats(a,agent.getKnownOpponents()), here=a.getTile(), weights={};
+    foreach (tile in tiles)
+    {
+        local d=here.getDistanceTo(tile), pressure=0, best=0;
+        foreach (f in threats)
+        {
+            if (!f.Danger || f.Dist>8) continue;
+            local range=tile.getDistanceTo(f.Tile);
+            local value=(f.Back?21:0)+(f.Ready?9:0)+(f.Mounted?9:0);
+            if (range==1 && air==f.Air)
+            {
+                value+=41;
+                ++pressure;
+            }
+            else if (range<=2 && air && !f.Air) value+=22;
+            if (range+d==f.Dist && f.Dist<=4) value+=29;
+            value+=::Math.max(0,5-range)*6;
+            best=::Math.max(best,value);
+        }
+        weights[tile.ID] <- best+(tile.Level-here.Level)*4-d*3-::Math.max(0,pressure-1)*(air?35:18)
+            -(M.AI.hasNegativeTile(null,tile,a)?180:0);
+    }
+    tiles.sort(@(x,y) weights[x.ID]==weights[y.ID]?x.ID<=>y.ID:weights[y.ID]<=>weights[x.ID]);
+    return tiles;
 };
 F.orderScore <- function(a,order,foes,north)
 {
@@ -211,34 +303,59 @@ F.bestSkill <- function(a,opponents,foes=null)
                         v.Actor.getSkills().hasSkill("effects.pale_arch_swarm")) continue;
                     value+=(v.Ready?61:32)+(v.Back || v.Mounted?17:0)+(v.Dist<=2?19:0);
                 }
-                if (value>0) offer(skill,f.Tile,74+value);
+                if (value>0) offer(skill,f.Tile,74+value+(f.Ready?9:0));
             }
-            else if (key=="giant_spider_bite") offer(skill,f.Tile,175+(f.Actor.getHitpoints()<50?45:0));
-            else if (!f.Actor.getCurrentProperties().IsRooted) offer(skill,f.Tile,121+(f.Air?85:0)+(f.Mounted?35:0));
+            else if (key=="giant_spider_bite")
+            {
+                local hit=M.AI.getBlow(a,skill,f.Actor);
+                local poison=!f.Actor.getCurrentProperties().IsImmuneToPoison && f.AliveTarget
+                    && !f.Actor.getSkills().hasSkill("effects.spider_poison");
+                local kill=M.AI.getKillChance(a,skill,f.Actor);
+                offer(skill,f.Tile,86+hit.Hit*(76+hit.Damage+(poison?24:0)+(f.Back?18:0))+145*kill);
+            }
+            else if (f.Danger && !f.Actor.getCurrentProperties().IsRooted && M.getNetBlock(f.Actor)==null)
+            {
+                local chance=f.Air?S.Flight.getNetHitchance(a,f.Actor,skill):100;
+                if (chance<25) continue;
+                local value=104+(f.Air?126:0)+(f.Mounted?44:0)+(f.Ready?35:0)+(f.Back?25:0);
+                if (f.Actor.m.IsMiniboss) value+=39;
+                if (f.Dist==1 && a.getActionPoints()>=8) value+=27;
+                if (f.Dist==1 && f.Actor.getHitpoints()<=27) value-=68;
+                offer(skill,f.Tile,value*(0.38+0.0062*chance));
+            }
         }
     }
     return best;
 };
 F.commandPlan <- function(a,opponents)
 {
+    if (!this.frontLive(a) || a.getCurrentProperties().IsStunned || M.AI.isNavigating()) return null;
     local foes=this.bossThreats(a,opponents);
     if (!foes.len()) return null;
-    if (a.getFlags().has("FH_ProfileApplied") || a.getSkills().hasSkill("actives.pale_mount_mammoth_sweep") || a.getFlags().has("FH_KinActions"))
+    local flags=a.getFlags(), skill=null;
+    if (flags.has("FH_ProfileApplied") || a.getSkills().hasSkill("actives.pale_mount_mammoth_sweep") || flags.has("FH_KinActions"))
+        skill=this.frontierAI(a,foes);
+    if (!flags.has("FH_ProfileApplied") && a.getActionPoints()>=3)
     {
-        local action=this.frontierAI(a,foes);
-        if (action!=null || a.getFlags().has("FH_ProfileApplied")) return action;
+        local order=this.bestSkill(a,opponents,foes);
+        if (order!=null && (skill==null || order.Score>skill.Score)) skill=order;
     }
-    local skill=a.getActionPoints()>=4?this.bestSkill(a,opponents,foes):null;
-    local swap=this.planBossSwap(a,foes);
-    if (swap!=null && (skill==null || swap.Score>skill.Score)) return swap;
-    if (skill==null || !a.getFlags().has("FH_Boss")) return skill;
+    if (flags.has("FH_Close"))
+    {
+        local swap=this.planBossSwap(a,foes);
+        if (swap!=null && (skill==null || swap.Score>skill.Score)) return swap;
+    }
+    if (skill==null || !flags.has("FH_Boss")) return skill;
     // Do not spend the last attack on an optional order when a legal
-    // weapon strike can remove an immediate threat.
+    // weapon strike can remove an immediate threat. Preserve multi-target kills.
     local swing=M.AI.previewSwing(a);
-    if (swing!=null && swing.isUsable() && swing.isAffordable() &&
-        a.getActionPoints()<swing.getActionPointCost()+skill.Skill.getActionPointCost())
-        foreach(f in foes)
-            if (f.Danger && f.Dist<=swing.getMaxRange() && f.Actor.getHitpoints()<=65 &&
-                swing.isUsableOn(f.Tile) && M.AI.getKillChance(a,swing,f.Actor)>=0.55) return null;
+    if (swing!=null && !swing.isHidden() && swing.isUsable() && swing.isAffordable()
+        && (!("Hits" in skill) || skill.Hits<=1)
+        && (a.getActionPoints()<swing.getActionPointCost()+skill.Skill.getActionPointCost()+2*a.getCurrentProperties().AdditionalActionPointCost
+            || a.getFatigueMax()-a.getFatigue()<swing.getFatigueCost()+skill.Skill.getFatigueCost()))
+        foreach (f in foes)
+            if (f.Danger && f.Dist<=swing.getMaxRange() && f.Actor.getHitpoints()<=85 &&
+                swing.isUsableOn(f.Tile) && M.AI.getKillChance(a,swing,f.Actor)>=0.55
+                && (!skill.Skill.isAttack() || skill.TargetID!=f.Actor.getID()) && skill.Score<330) return null;
     return skill;
 };

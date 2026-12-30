@@ -562,7 +562,7 @@ this.pale_pet_trait <- ::inherit("scripts/skills/skill", {
         if (this.m.Species == 33 || this.m.Species == 35)
         {
             local killer = this.getContainer().getActor();
-            if (_target == null || ::MSU.isNull(_target) || _target.isAlliedWith(killer) || _skill == null || ::MSU.isNull(_skill)
+            if (_target == null || ::MSU.isNull(_target) || !::BGP.wasEnemyKill(killer, _target) || _skill == null || ::MSU.isNull(_skill)
                 || !_skill.isAttack() || _skill.getID().find("effects.") == 0 || this.m.LastKillID == _target.getID()) return;
             this.m.LastKillID = _target.getID();
             if (this.m.Species == 33)

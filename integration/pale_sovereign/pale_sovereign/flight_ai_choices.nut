@@ -696,10 +696,15 @@ A.flameCone <- function( actor, skill, origin, center )
             local points=::Elemental.previewValue(preview,u)*hit;
             if (!air && !AI.getTileFireHazard(tile)) points+=S.FireAI.groundValue(u);
             if (points<=0) continue;
-            if (u.isAlliedWith(actor)) {value-=points/14.0;continue;}
-            value+=points/27.0;
-            if (!u.isTurnDone() && !u.getCurrentProperties().IsStunned) value+=0.12;
-            if (preview.HP>=u.getHitpoints()) value+=0.32;
+            if (u.isAlliedWith(actor)) return 0.0;
+            local danger=!u.getCurrentProperties().IsStunned && u.getMoraleState()!=::Const.MoraleState.Fleeing;
+            local ready=danger && !u.isTurnDone();
+            // A lethal hit denies the whole next action. Do not count overkill as lost value twice.
+            if (preview.HP>=u.getHitpoints())
+                points+=hit*(::Math.maxf(0.0,::Math.minf(60.0,preview.HP)-u.getHitpoints())+(ready?30:19));
+            value+=points/27.0*(danger?1.0:0.62);
+            if (ready) value+=0.16;
+            if (danger && AI.isHighValueBackliner(u)) value+=0.21;
             continue;
         }
         if (u.isAlliedWith(actor)) return 0.0;

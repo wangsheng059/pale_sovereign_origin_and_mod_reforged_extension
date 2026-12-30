@@ -2,6 +2,7 @@
 this.ai_pale_crusader_devastating_blow <- ::inherit("scripts/ai/tactical/behavior", {
     m = {
         TargetTile = null,
+        PaleTargetID = -1, PaleAlly = false,
         PossibleSkills = [
             "actives.bgp_devastating_sweep",
             "actives.bgp_devastating_blow"
@@ -41,7 +42,7 @@ this.ai_pale_crusader_devastating_blow <- ::inherit("scripts/ai/tactical/behavio
             if (!myTile.hasNextTile(d))
                 continue;
             local tile = myTile.getNextTile(d);
-            if (!tile.IsOccupiedByActor)
+            if (!tile.IsOccupiedByActor || !::PaleSovereign.Mounts.AI.isTileVisibleForAI(_entity,tile))
                 continue;
             local t = tile.getEntity();
             if (t == null || ::MSU.isNull(t) || !t.isAlive() || t.isDying() || t.isAlliedWith(_entity))
@@ -49,10 +50,18 @@ this.ai_pale_crusader_devastating_blow <- ::inherit("scripts/ai/tactical/behavio
 
             if (canSweep && sweep.isUsableOn(tile))
             {
-                local extra = sweep.getSweepTiles(_entity, tile).len();
-                if (extra >= 1)
+                local extra = 0.0, ai=::PaleSovereign.Mounts.AI;
+                foreach (side in sweep.getSweepTiles(_entity,tile))
                 {
-                    local sc = this.queryTargetValue(_entity, t, sweep) * 100.0 + extra * 75.0;
+                    if (!ai.isTileVisibleForAI(_entity,side)) continue;
+                    local second=side.getEntity();
+                    if (!ai.isEntityValid(second)) continue;
+                    local chance=ai.getKillChance(_entity,sweep,second);
+                    extra+=::Math.minf(125.0,72.0*this.queryTargetValue(_entity,second,sweep))+chance*80;
+                }
+                if (extra>0.0)
+                {
+                    local sc = this.queryTargetValue(_entity, t, sweep) * 100.0 + extra;
                     if (sc > bestScore)
                     {
                         bestScore = sc;
@@ -78,13 +87,19 @@ this.ai_pale_crusader_devastating_blow <- ::inherit("scripts/ai/tactical/behavio
 
         this.m.Skill = bestSkill;
         this.m.TargetTile = bestTile;
+        this.m.PaleTargetID = bestTile.IsOccupiedByActor ? bestTile.getEntity().getID() : -1;
+        this.m.PaleAlly = bestTile.IsOccupiedByActor && bestTile.getEntity().isAlliedWith(_entity);
         return ::Const.AI.Behavior.Score.PaleCrusaderDevastatingBlow * this.getProperties().BehaviorMult[this.m.ID] * this.getFatigueScoreMult(this.m.Skill);
     }
 
     function onExecute( _entity )
     {
-        if (this.m.TargetTile == null || this.m.Skill == null)
+        if (!::PaleSovereign.Mounts.AI.crusaderTargetValid(_entity,this.m))
+        {
+            this.m.TargetTile = null;
+            this.m.Skill = null;
             return true;
+        }
 
         if (this.m.IsFirstExecuted)
         {

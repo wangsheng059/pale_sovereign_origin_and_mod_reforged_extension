@@ -235,7 +235,7 @@ F.guideIntel <- function(h,g)
 };
 F.dropProof <- function(victim,killer)
 {
-    if (!this.realKiller(killer) || victim==null || ::MSU.isNull(victim) || victim.isAlliedWithPlayer()) return;
+    if (victim==null || ::MSU.isNull(victim)) return;
     local f=victim.getFlags();
     foreach (key in ["FH_NoCredit","FH_Defector","FH_NoSoul","FH_DuelMirror","bgp_necro_minion","FH_Summoned","FH_MaterialGiven","PaleSummoned"])
         if (f.has(key)) return;

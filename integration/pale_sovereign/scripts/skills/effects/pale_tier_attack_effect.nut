@@ -82,7 +82,7 @@ this.pale_tier_attack_effect <- ::inherit("scripts/skills/effects/pale_tier_pass
         if (this.m.TierTalent != "chain_slash" || this.m.UsedRound == ::Time.getRound())
             return;
         local actor = this.getContainer().getActor();
-        if (!::PaleSovereign.tierActorOnMap(actor) || _target.isAlliedWith(actor))
+        if (!::PaleSovereign.tierActorOnMap(actor) || !::BGP.wasEnemyKill(actor, _target))
             return;
         this.m.UsedRound = ::Time.getRound();
         actor.setActionPoints(::Math.min(actor.getActionPointsMax(), actor.getActionPoints() + 4));

@@ -170,8 +170,9 @@ F.canHunt <- function(h,g,player)
 };
 F.realKiller <- function(a)
 {
-    if (a==null || ::MSU.isNull(a) || !("getFlags" in a)) return false;
-    local f=a.getFlags();
+    if (a==null || ::MSU.isNull(a)) return false;
+    local f=null;
+    try { f=a.getFlags(); } catch(ignored) { return false; }
     foreach (key in ["FH_NoCredit","FH_Defector","FH_DuelMirror","FH_Summoned","PaleSummoned","PaleTemporary"]) if (f.get(key)==true) return false;
     return a.getFaction()==::Const.Faction.Player || a.getFaction()==::Const.Faction.PlayerAnimals || a.isPlayerControlled();
 };
