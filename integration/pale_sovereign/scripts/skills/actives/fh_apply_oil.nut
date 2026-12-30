@@ -44,14 +44,15 @@ this.fh_apply_oil <- ::inherit("scripts/skills/skill",{
     }
     function isHidden()
     {
-        if (this.proposal()==null) return true;
+        if (this.isGarbage() || this.proposal()==null) return true;
         local c=this.getContainer();
-        if (c!=null)
+        if (c!=null && !::MSU.isNull(c))
         {
-            foreach (sk in c.getAllSkillsOfType(::Const.SkillType.Active))
+            // Never call getAllSkillsOfType() here: vanilla getAllSkillsOfType() invokes !skill.isHidden(), causing infinite mutual recursion.
+            foreach (sk in c.getAllSkillsByID(this.m.ID))
             {
                 if (sk==this) break;
-                if (sk.getID()==this.m.ID && sk.proposal()!=null) return true;
+                if (sk.proposal()!=null) return true;
             }
         }
         return false;

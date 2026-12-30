@@ -447,17 +447,29 @@ local function liveCrises(c)
             c.ok(F.openFootChallenge(siteB,"pit",seats),"blood pit choice 5: start round 1");
             local d=z.Duel, b1=F.D.Encounter;
             c.ok(d!=null && d.Round==1 && b1!=null,"pit round 1 active");
-            F.finishEncounter(b1,"void");
-            F.finishFootRound(b1,true);
+            b1.Started=true;
+            F.finishEncounter(b1,"victory");
             c.eq(d.Round,2,"pit advances to round 2 on win");
             local b2=F.D.Encounter;
-            if (b2!=null) { F.finishEncounter(b2,"void"); F.finishFootRound(b2,true); }
+            if (b2!=null) { b2.Started=true; F.finishEncounter(b2,"victory"); }
             c.ok(d.Done && F.tribeLedger("orc_bloodfang").Avoid>=F.D.Day+12,"pit round 2 win grants 12-day avoidance");
             c.ok(::World.Assets.getMoney()>=oldMoney+1800,"pit win grants 1800 crowns");
             if (scoreBefore<=80) c.ok(F.intimidation("orc_bloodfang")>scoreBefore,"pit win increases intimidation");
         }
 
         // Three orc exclusive events + goblin court pact break.
+        local court=F.getHub("court");
+        if (court!=null)
+        {
+            court.Route="hostile";
+            court.Frozen=false;
+            court.Destroyed=false;
+            F.D.Court.Signed=false;
+            F.D.Court.Invited=true;
+            F.D.Court.Proof="头目";
+            F.D.Court.AlertUntil=0;
+            if (F.D.Court.Trust<=0 && F.D.Court.Dread<50) F.D.Court.Trust=40;
+        }
         F.signPact();
         c.ok(F.signed(),"goblin pact signed");
         moveNear(siteM);

@@ -571,7 +571,7 @@ local function selection(c)
         c.ok(sawAdult65_160,"adult wyvern eligible at day 65 budget 160");
         // Native orc army FC.airProposals 29/30 x 114/115 young wyvern & 65 x 159/160 adult wyvern boundaries (#45).
         local lowRng={ nextInt = @(lo, hi) lo };
-        local orcCnt={ Orc = 6, Zombie = 0, Goblin = 0, Noble = 0, Blood = 0, Size = 6, ShamanDuty = false };
+        local orcCnt={ Orc = 6, Zombie = 0, Goblin = 0, Noble = 0, Blood = 0, Ancient = 0, Size = 6, ShamanDuty = false };
         c.eq(FC.airProposals(lowRng,29,115,orcCnt).len(),0,"FC.airProposals day 29 blocks young wyvern");
         c.eq(FC.airProposals(lowRng,30,114,orcCnt).len(),0,"FC.airProposals budget 114 blocks young wyvern");
         local p30_115=FC.airProposals(lowRng,30,115,orcCnt);

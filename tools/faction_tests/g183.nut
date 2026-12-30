@@ -26,6 +26,32 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
     ::include("cavalry_tests/common");
     local T = ::CavTest, S = ::PaleSovereign, F = S.FH, M = S.Mounts, E = ::Elemental;
 
+    // While Step A1 pins a world entity for tooltip verification, suppress background world_state cursor-hover
+    // mouseLeaveTile/mouseHoverTile/mouseEnterTile calls so MSU.NestedTooltip's SHOW timer isn't cancelled every frame.
+    // ::Tooltip.hide() remains completely unblocked so F.openPanel() genuinely hides the live tooltip.
+    mod.hook("scripts/ui/screens/tooltip/modules/tooltip", function(q)
+    {
+        q.mouseLeaveTile = @(__original) function()
+        {
+            if (tipPin != null) return;
+            return __original();
+        };
+        q.mouseHoverTile = @(__original) function(...)
+        {
+            if (tipPin != null) return;
+            local args = [this];
+            args.extend(vargv);
+            return __original.acall(args);
+        };
+        q.mouseEnterTile = @(__original) function(...)
+        {
+            if (tipPin != null) return;
+            local args = [this];
+            args.extend(vargv);
+            return __original.acall(args);
+        };
+    });
+
     T.registerGroup(mod, "g183", {
         Title = "V4.6 UI and resistance acceptance", Kind = "world", Scenario = "scenario.pale_sovereign", Seed = "CAVTESTG15", Affixes = false,
         OnWorld = function(world, done)

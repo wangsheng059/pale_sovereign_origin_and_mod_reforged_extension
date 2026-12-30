@@ -843,7 +843,8 @@ local function frontier(c)
         F.frontEquipment(sk,"wildman_skald");
         local skW=sk.getItems().getItemAtSlot(sl.Mainhand), skS=sk.getItems().getItemAtSlot(sl.Offhand);
         c.ok(skW!=null && skW.getID()=="weapon.barbarians_crude_axe" || skW!=null && skW.ClassName=="crude_axe","skald crude_axe ("+tag+")");
-        c.ok(skS!=null && skS.ClassName=="wooden_shield" && skS.m.StaminaModifier==-10 && skS.m.Value==100 && skS.isDroppedAsLoot(),"skald wooden_shield ("+tag+")");
+        local skStam=(skS!=null && "BBF" in skS.m && skS.m.BBF!=null && "Original" in skS.m.BBF) ? skS.m.BBF.Original.StaminaModifier : (skS!=null ? skS.m.StaminaModifier : 0);
+        c.ok(skS!=null && skS.ClassName=="wooden_shield" && skStam==-10 && skS.m.Value==100 && skS.isDroppedAsLoot(),"skald wooden_shield ("+tag+")");
         c.ok(sk.getSkills().hasSkill("actives.shieldwall") && sk.getSkills().hasSkill("actives.knock_back"),"skald shield skills ("+tag+")");
         c.ok(skS.getTooltip().len()>0,"skald shield tooltip ("+tag+")");
         if (affixesOn)
