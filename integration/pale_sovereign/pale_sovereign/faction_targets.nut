@@ -122,14 +122,13 @@ F.weakHouse <- function( h )
 };
 F.findCargo <- function( role, issuer=null )
 {
+    if (role=="arms") return this.findSignetCargo(issuer);
     foreach (id,sh in this.D.Shipments)
     {
         if (sh.State!="outbound" && (role!="levy" || sh.State!="returning") || this.locked(id)) continue;
         local h=this.getHub(sh.SourceHubUID), dest=this.getHub(sh.TargetHubUID);
         if (this.liveGroup(sh.PartyUID)==null || !this.freshHome(h) || dest==null) continue;
         if (role=="levy" && h.Kind=="north" && dest.Kind=="holy" && (issuer==null || h==issuer)) return this.D.Parties[sh.PartyUID];
-        if (role=="arms" && h.Kind=="north" && dest.Kind=="north" && issuer!=null && issuer!=h && !this.allied(h,issuer))
-            foreach (i in sh.Items) if (i.PoolID=="Armory") return this.D.Parties[sh.PartyUID];
         if (role=="nest" && h.Kind=="court" && sh.Slot!="") return this.D.Parties[sh.PartyUID];
     }
     return null;
@@ -238,7 +237,8 @@ F.worldStory <- function( k )
             ("C2."+this.D.Crises.Epoch) in this.D.History) return null;
         return this.link(k,court);
     }
-    if (k=="E5" || k=="E6" || k=="E7")
+    if (k=="E6") return this.signetOffer();
+    if (k=="E5" || k=="E7")
     {
         foreach (h in this.hubs("north"))
         {
@@ -248,12 +248,6 @@ F.worldStory <- function( k )
                 local a=this.child(h,0);
                 if (a==null || !night || !this.courtAlive() || this.locked(a.UID) || this.travelDist(this.entity(a.ID))>4) continue;
                 return this.link(k,h,a);
-            }
-            if (k=="E6")
-            {
-                if (!this.isCrisis("noble") || !this.weakHouse(h) || "Insider" in h && h.Insider==h.Epoch) continue;
-                local g=this.findCargo("arms",h);
-                if (g!=null) return this.link(k,h,null,this.liveGroup(g.UID),g);
             }
             if (k=="E7")
             {
@@ -369,7 +363,7 @@ F.isCurrentStory <- function( v )
     if (k=="E2") return this.courtAlive() && this.forest(::World.State.getPlayer().getTile());
     if (k=="E4") return this.signed() && this.isCrisis("greenskins") && !this.D.Crises.Pivot && !(("C2."+v.Epoch) in this.D.History);
     if (k=="E5") return this.courtAlive() && this.sameFacility(v) && !this.locked(v.Child,v.UID);
-    if (k=="E6") return this.isCrisis("noble") && this.shipInMotion(v) && !this.locked(v.Cargo,v.UID);
+    if (k=="E6") return this.signetReady(v);
     if (k=="E7") return this.holyAlive() && !this.inRift(h.Owner) && this.shipInMotion(v) && !this.locked(v.Cargo,v.UID);
     if (k=="E8") return this.sameFacility(v) && this.tolerates(h);
     if (k=="E9") return this.tolerates(h);

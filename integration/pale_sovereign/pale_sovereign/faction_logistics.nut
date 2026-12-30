@@ -391,10 +391,20 @@ F.sendNest <- function( h, a )
     a.LastShip = this.D.Day;
     return true;
 };
-F.sendCargo <- function( source, target, cargo, name, price = 0 )
+F.sendCargo <- function( source, target, cargo, name, price = 0, station = null )
 {
-    if (source.Frozen || target.Frozen || source.Siege || target.Siege || source.UID == target.UID || cargo.len() == 0) return null;
-    if (!this.lampSupplyReady(source.ID) || !this.lampSupplyReady(target.ID)) return null;
+    if (source.Frozen || target.Frozen || source.Siege || target.Siege || cargo.len()==0) return null;
+    local dest=this.site(target);
+    if (station==null && source.UID==target.UID) return null;
+    if (station!=null)
+    {
+        // Only a quoted signet detachment can station its own load at a
+        // friendly outpost. It returns through the normal refund ledger.
+        if (source!=target || price!=0 || source.Kind!="north" || this.findChild(source,station.UID)!=station
+            || !station.Active || !this.isCrisis("noble") || this.locked(station.UID)) return null;
+        dest=this.entity(station.ID);
+    }
+    if (dest==null || !this.lampSupplyReady(source.ID) || !this.lampSupplyReady(dest.getID())) return null;
     local id = this.next("cargo"), pay = "procure." + id, guards = this.makeFoot(source,4);
     local costs = this.listCost(guards,source);
     foreach (key,n in cargo)
@@ -410,7 +420,7 @@ F.sendCargo <- function( source, target, cargo, name, price = 0 )
         this.cancel(source,id+".guards");
         return null;
     }
-    local g = this.newParty(source,this.site(source),this.site(target),"supply",name,guards,id);
+    local g = this.newParty(source,this.site(source),dest,"supply",name,guards,id);
     if (g == null)
     {
         this.cancel(source,id);
@@ -532,6 +542,8 @@ F.updateOrders <- function()
         local position=this.worldTileKey(p.getTile());
         if (position!=g.LastTile) {g.LastMove=this.D.Day; g.LastTile=position;}
         local dest = this.entity(g.Destination);
+        if ("SignetRun" in g && g.State=="outbound" && g.Cargo in this.D.Shipments
+            && this.signetStation(h,g,p,this.D.Shipments[g.Cargo],dest)) continue;
         local waiting=g.State=="holding" || g.State=="stationed" || "Lamp" in g || g.State=="retinue";
         if (waiting) g.LastMove=this.D.Day;
         if (dest!=null && !waiting && p.getTile().getDistanceTo(dest.getTile())>1) this.recoverTrip(g,p,dest);

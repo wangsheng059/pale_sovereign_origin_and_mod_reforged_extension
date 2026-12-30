@@ -422,6 +422,7 @@ F.sideValid <- function( b,v )
 {
     if (!this.sameEnemy(v) || !this.stillOwned(v,"Home") || this.travelDist(this.entity(v.Target))>2) return false;
     local g=this.D.Parties[v.Party];
+    if ("SignetContact" in b && !this.signetContact(b.SignetContact,g)) return false;
     if (b.SideAction=="auction")
     {
         if (g.Kind!="auction" || !(g.Mission in this.D.AuctionLots)) return false;
@@ -430,18 +431,20 @@ F.sideValid <- function( b,v )
     }
     return true;
 };
-F.intercept <- function( id )
+F.intercept <- function( id, signet="" )
 {
     local p=this.liveGroup(id);
     if (p==null || this.travelDist(p)>2 || p.isInCombat() || this.D.Encounter!=null) return false;
     local g=this.D.Parties[id], h=this.getHub(g.Source);
     if (g.Kind=="escort" || g.PatrolRole!="" || h==null || !this.freshHome(h) || this.locked(g.UID)) return false;
-    if (p.isAlliedWithPlayer() && g.Kind!="auction") return false;
+    if (signet!="" && !this.signetContact(signet,g)) return false;
+    if (p.isAlliedWithPlayer() && g.Kind!="auction" && signet=="") return false;
     if (this.locked(g.Cargo) && !(this.D.Locks[g.Cargo] in this.D.Contacts)) return false;
     local v=this.link("Seize",h,null,p,g);
     v.UID=this.next("seize");
     local b=this.formBattle(v,0);
     b.SideAction <- g.Kind;
+    if (signet!="") b.SignetContact <- signet;
     b.Scene="hunt";
     if (!this.sideValid(b,v) || !this.takeCompany(b,p,::Const.Faction.Enemy)) return false;
     this.D.Events[v.UID] <- v;
@@ -465,7 +468,9 @@ F.fieldOutcome <- function( g, won, uid )
     if (!won) return;
     if (g.Cargo!="")
     {
-        foreach (id,rec in clone this.D.Contacts) if (rec.Cargo==g.Cargo) this.closeContact(id,true);
+        foreach (id,rec in clone this.D.Contacts)
+            if (rec.Cargo==g.Cargo && rec.Target==g.ID && (!("Party" in rec) || rec.Party==g.UID))
+                this.closeContact(id,true);
         if (g.Cargo in this.D.Shipments) this.resolveShipment(this.D.Shipments[g.Cargo],"captured");
     }
     if (g.Kind=="hunt" && g.Source=="court")

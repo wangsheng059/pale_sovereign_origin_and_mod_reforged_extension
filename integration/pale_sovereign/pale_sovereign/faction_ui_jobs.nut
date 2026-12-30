@@ -61,8 +61,31 @@ F.uiClaimTamer <- function( m,j )
         return true;
     },"驯蝠手将永久加入战团。",::World.getPlayerRoster().getSize()>=::World.Assets.getBrothersMax()?"名册已满。":"");
 };
+F.uiSignetTarget <- function(m,r,g)
+{
+    local p=this.liveGroup(g.UID), h=this.getHub(r.Home), distance=this.travelDist(p), ref=r.UID, id=g.UID;
+    local state=g.State=="returning"?"正在返程":"SignetRun" in g?"正在向交接点运送军械":"正在运送补给";
+    local row=this.uiLine(m,"signet."+ref,"持戒内应 · "+h.Name,"第 "+r.End+" 天前 · 距离 "+distance+" 格",
+        "目标　"+g.Name+"（"+state+"）\n靠近至 2 格内截击。必须在车队交割、归队或内战结束前获胜。内应就位后可在主堡附近进入暗市或干扰增援。","signet",distance,r.End,h.Name);
+    row.highlight=true;
+    this.uiLocate(row,p.getTile(),"内应标记的车队",false);
+    this.uiButton(row,"依约截击",@() F.intercept(id,ref),"截击"+g.Name+"？战斗会造成真实伤亡。",p.isInCombat()?"目标正在交战。":distance>2?"需要靠近至 2 格内。":"",h,true,ref+"."+id);
+};
+F.uiSignets <- function(m)
+{
+    if (!S.isActive() || !this.isCrisis("noble")) return;
+    foreach (uid,r in this.D.Contacts)
+    {
+        if (!(r.Cargo in this.D.Shipments)) continue;
+        local id=this.D.Shipments[r.Cargo].PartyUID;
+        if (!(id in this.D.Parties)) continue;
+        local g=this.D.Parties[id];
+        if (this.signetContact(uid,g)) this.uiSignetTarget(m,r,g);
+    }
+};
 B.jobs <- function( m,w )
 {
+    F.uiSignets(m);
     if ("listFrontJobs" in F) F.listFrontJobs(m,w);
     local j=F.jobActive();
     if (j!=null) F.uiActiveJob(m,j);

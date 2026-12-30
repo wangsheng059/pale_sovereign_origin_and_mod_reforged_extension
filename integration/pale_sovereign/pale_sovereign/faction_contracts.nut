@@ -174,6 +174,12 @@ F.detachAgreement <- function( id )
 };
 F.cargoResult <- function( sh )
 {
+    // A normal delivery or loss can end the mission before the ten-day limit.
+    if (sh.ShipmentID in this.D.Locks)
+    {
+        local id=this.D.Locks[sh.ShipmentID];
+        if (id in this.D.Contacts && this.D.Contacts[id].Cargo==sh.ShipmentID) this.closeContact(id,false);
+    }
     local j=this.jobActive();
     if (j==null || j.Battle!="") return;
     local v=this.D.Events[j.Link];

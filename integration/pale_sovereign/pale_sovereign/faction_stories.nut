@@ -130,10 +130,8 @@ F.storyChoice <- function( v, option )
         case "E6":
             if (option==0)
             {
-                this.D.Locks[v.Cargo] <- v.UID;
-                this.D.Contacts[v.UID] <- { UID=v.UID, Home=v.Home, End=d+10, Target=v.Target, Cargo=v.Cargo, Epoch=h.Epoch, Owner=h.Owner, Crisis=v.Epoch };
-                this.trackParty(this.entity(v.Target),v.UID,"持戒内应");
-                r="纹章戒已收下。十天内截断"+v.TargetName+"的军械，内应就会为你开门。";
+                if (!this.acceptSignet(v)) return "车队未能出发，没有调拨物资。";
+                r="收下了纹章戒。请在第 "+(d+10)+" 天前击败"+v.TargetName+"，先到「战区军情 → 合同与求援」查看接头消息。";
             }
             else
             {
@@ -305,7 +303,7 @@ F.closeContact <- function( id, victory )
     if (r.Cargo in this.D.Locks && this.D.Locks[r.Cargo]==id) delete this.D.Locks[r.Cargo];
     delete this.D.Contacts[id];
     if (!victory || !this.freshHome(h) || h.Epoch!=r.Epoch || h.Owner!=r.Owner ||
-        this.D.Day>r.End || !this.isCrisis("noble") || this.D.Crises.Epoch!=r.Crisis) return false;
+        this.D.Day>=r.End || !this.isCrisis("noble") || this.D.Crises.Epoch!=r.Crisis) return false;
     h.Insider <- h.Epoch;
     this.notice("纹章戒带来了回信。"+h.Name+"的内应已经就位。到主堡附近可从暗门购物，或让内应迟滞一次攻城增援。",id);
     return true;
@@ -313,7 +311,8 @@ F.closeContact <- function( id, victory )
 F.Hooks.Day.push(function(h,d)
 {
     foreach (uid,r in clone F.D.Contacts)
-        if (r.Home==h.UID && (r.End<d || r.Epoch!=h.Epoch || !F.isCrisis("noble") || r.Crisis!=F.D.Crises.Epoch))
+        if (r.Home==h.UID && (r.End<=d || r.Epoch!=h.Epoch || !F.isCrisis("noble") || r.Crisis!=F.D.Crises.Epoch
+            || !(r.Cargo in F.D.Shipments) || ["outbound","returning"].find(F.D.Shipments[r.Cargo].State)==null))
             F.closeContact(uid,false);
     if (h.Kind=="court" && F.signed())
         foreach (g in F.D.Parties)

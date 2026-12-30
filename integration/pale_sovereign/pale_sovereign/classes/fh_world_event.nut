@@ -11,6 +11,11 @@ this.fh_world_event <- ::inherit("scripts/events/event", {
             {
                 local f=::PaleSovereign.FH, k=e.m.FH_Key, link=e.m.FH_Link, spec=f.Stories[k];
                 local body=spec.Body;
+                if (k=="E6" && link!=null)
+                {
+                    local home=f.getHub(link.Home);
+                    body+="\n\n委托人　"+home.Name+"的内应\n目标　"+link.TargetName+(link.Cargo==""?"（接下后出发，限期十天）":"（已在路上，须在送达或归队前截获）");
+                }
                 if (k=="E10" && link!=null)
                     body=f.purgeName(link)+"告急！"+link.TargetName+"正在赶往分巢。\n\n"+body;
                 if (k=="E5")

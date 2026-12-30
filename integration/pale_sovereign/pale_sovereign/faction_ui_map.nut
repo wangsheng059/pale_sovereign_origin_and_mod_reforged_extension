@@ -165,6 +165,9 @@ B.help <- function( m,w )
             text+="\n《颅堆血斗场的活靶》需开启俘虏事件，携带至少两名有效俘虏进入兽人巨垒 "+::HumanSlaveCapture.rescueRadius()+" 格内。冷却 10 天，刚救出的俘虏 10 天内不计。";
         F.uiLine(m,"help.orcs","兽人部落事件","侦察情报与俘虏",text,"supply");
     }
+    if (S.isActive() && F.on("CrisisLink"))
+        F.uiLine(m,"help.signet","弱势家族内应与圣廷焚巢","贵族内战 · 王庭求援",
+            "贵族内战期间，缺兵或失去附属设施的家族可能派来内应。收下纹章戒后在「合同与求援」追踪车队，须在十天内截获。\n签署暗夜密约后，圣廷焚巢队出发时可在「王庭议事厅」主动截击，关闭敌方骑兵仍可步战。","distress");
     F.uiLine(m,"shortcuts","返回与改键","Esc 退一级，右上角 × 关闭","确认框默认取消。可在模组设置的「亡灵主宰」和「征战与攻城」页修改快捷键。输入文字和其他剧情中不响应。","returning");
 };
 F.NewsText <- { vengeance="复仇战报", change="战后余波", trader="行商来访", warning="远征预警", distress="限时求援", escape="败逃消息", tournament="皇家比武", relief="增援到达", restore="复国动向", supply="调拨在途",
@@ -197,13 +200,14 @@ F.addSignal <- function( m,n )
     if (n.Key=="tournament") this.uiLink(r,"比武与御苑","games");
     if (n.Key=="distress" && !stale)
     {
-        local active=n.ActionUID in this.D.Parties && this.purgeLink(this.D.Parties[n.ActionUID])!=null;
+        local active="ActionUID" in n && n.ActionUID in this.D.Parties && this.purgeLink(this.D.Parties[n.ActionUID])!=null;
         local focus=active?"purge."+n.ActionUID:"tribute";
         this.uiButton(r,"王庭求援",@() F.windowPage("order","王庭议事","court",focus));
     }
 };
 B.news <- function( m,w )
 {
+    F.uiSignets(m);
     m.hint="仅显示已知地点和近期目击。";
     for (local pass=0;pass<=1;++pass)
     for (local i=F.D.News.len()-1;i>=0 && m.rows.len()<60;--i)
