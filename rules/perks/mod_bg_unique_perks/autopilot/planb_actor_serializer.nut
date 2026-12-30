@@ -895,13 +895,6 @@ F.serializeActorCoreJson <- function( _ctx )
             try { juSpent = (juSk.m.Spent == true); } catch (eJUS) {}
             s += ",\"jUndy\":" + (juSpent ? 2 : 1);
         }
-        local shSk = uSk.getSkillByID("effects.pale_shackle");
-        if (shSk != null)
-        {
-            local shSpent = false;
-            try { shSpent = (shSk.m.Spent == true); } catch (eShS) {}
-            s += ",\"shack\":" + (shSpent ? 2 : 1);
-        }
         local jgSk = uSk.getSkillByID("effects.pale_jade_guard");
         if (jgSk != null)
         {

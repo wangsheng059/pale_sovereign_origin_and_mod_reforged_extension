@@ -1440,9 +1440,7 @@
             lbText = '<div class="pale-inspect-prog-row"><span class="pale-inspect-prog-tag is-cyan">破限 1 / 2 · 已补魂</span><br/><span class="pale-inspect-prog-txt">已完成一阶补魂；达 9 级后可消耗 2 枚古代魂玉开启二阶【玉魂不灭】。</span></div>';
         } else {
             lbText = '<div class="pale-inspect-prog-row"><span class="pale-inspect-prog-tag is-gold">破限 2 / 2 · 玉魂不灭</span><br/><span class="pale-inspect-prog-txt">' +
-                (u.shackleMergeActive
-                    ? "已佩戴【缚魂镣铐】触发融合强化：首次被击倒且导师在场时以 50% 生命值复起、回 25 疲劳、2 回合受伤害 −50%！"
-                    : "首次被击倒且导师在场时以 35% 生命值复起（若同时佩戴【缚魂镣铐】可升级为 50% 生命值 + 回 25 疲劳 + 2 回合 −50% 伤害）。") +
+                "首次被击倒且导师在场时以 35% 生命值复起。" +
                 "</span></div>";
         }
         var extraProg = "";

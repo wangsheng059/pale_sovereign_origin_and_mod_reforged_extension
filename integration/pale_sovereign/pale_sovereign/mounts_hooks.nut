@@ -234,6 +234,9 @@ foreach (name in M.SwapSkillScripts)
         {
             if (_targetTile.IsOccupiedByActor)
             {
+            local target = _targetTile.getEntity();
+            if (target.getSkills().hasSkill("effects.pale_shackle") && S.isUndead(target)
+                && _originTile != null && _originTile.IsOccupiedByActor && !target.isAlliedWith(_originTile.getEntity())) return false;
                 local state = M.getState(_targetTile.getEntity());
                 if (state != null && state.Locked)
                     return false;
@@ -806,6 +809,7 @@ M.dismount <- function( _actor, _reason )
 // 有效位移命中骑兵：人马都留在原格，扣 10 耐久或直接坠马
 M.resolvePull <- function( _actor )
 {
+    if (_actor.getSkills().hasSkill("effects.pale_shackle") && S.isUndead(_actor)) return "resist";
     if (_actor.getFlags().has("FH_AscendedEmperor") || this.getState(_actor)!=null && "ImmuneToPull" in this.getState(_actor).Family && this.getState(_actor).Family.ImmuneToPull) return "resist";
     local state = this.getState(_actor), record = state.Record, rule = this.pullRule(state);
     if (record.Dur * 100 < rule.Threshold * record.DurMax)
@@ -970,6 +974,7 @@ M.suspendGrabImmunity <- function( _tile )
 {
     if (_tile == null || !_tile.IsOccupiedByActor || !this.hasPhysicalMount(_tile.getEntity()))
         return null;
+    if (_tile.getEntity().getSkills().hasSkill("effects.pale_shackle") && S.isUndead(_tile.getEntity())) return null;
     local properties = _tile.getEntity().getCurrentProperties();
     if (!properties.IsImmuneToKnockBackAndGrab)
         return null;

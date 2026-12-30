@@ -215,7 +215,7 @@ F.personStem <- function(a)
             local off = this.slotItem(bag, ::Const.ItemSlot.Offhand);
             if (off != null && off.isItemType(::Const.Items.ItemType.Shield)) kit = "shield";
             else if (main != null && main.isItemType(::Const.Items.ItemType.TwoHanded)) kit = "axe";
-            else if (off != null && off.getID() == "weapon.fh_orc_offhand_cleaver") kit = "dual";
+            else if (off != null && off.isItemType(::Const.Items.ItemType.MeleeWeapon)) kit = "dual";
         }
         if (kit == "")
         {
@@ -309,24 +309,25 @@ F.syncClanGear <- function(a)
             }
         }
     }
-    else if (species == "orc_bone_flayer")
+    else if (isScar)
     {
-        if (off != null && off.getID() == "weapon.fh_orc_offhand_cleaver")
+        if (off != null && off.isItemType(::Const.Items.ItemType.MeleeWeapon) && (off.isWeaponType(::Const.Items.WeaponType.Cleaver) || off.isWeaponType(::Const.Items.WeaponType.Axe)))
         {
-            if (::doesBrushExist("icon_fh_second_cleaver"))
+            local icon = off.isWeaponType(::Const.Items.WeaponType.Axe) ? "icon_fh_hook_axe" : "icon_fh_second_cleaver";
+            if (::doesBrushExist(icon))
             {
-                app.Shield = "icon_fh_second_cleaver";
-                this.frontPart(a, "shield_icon", "icon_fh_second_cleaver", flipRight, true);
+                app.Shield = icon;
+                this.frontPart(a, "shield_icon", icon, flipRight, true);
                 touched = true;
             }
         }
         else if (off == null && a.hasSprite("shield_icon"))
         {
             local shSp = a.getSprite("shield_icon");
-            if (shSp.HasBrush && (shSp.getBrush().Name == "icon_fh_second_cleaver" || shSp.getBrush().Name.find("shield_fh_") == 0))
+            if (shSp.HasBrush && (shSp.getBrush().Name.find("icon_fh_") == 0 || shSp.getBrush().Name.find("shield_fh_") == 0))
             {
                 shSp.Visible = false;
-                if (app.Shield == "icon_fh_second_cleaver" || app.Shield.find("shield_fh_") == 0)
+                if (app.Shield.find("icon_fh_") == 0 || app.Shield.find("shield_fh_") == 0)
                     app.Shield = "";
                 touched = true;
             }

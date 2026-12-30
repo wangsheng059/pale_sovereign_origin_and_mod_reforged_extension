@@ -69,13 +69,16 @@ F.unit <- function( h, role, mount = "", champ = false, token = "", index = 0, g
 {
     local id = this.next("u"), boss = this.isBoss(role);
     if (bloodline==null) bloodline=S.Mounts.Enemies.rollBloodline(boss,champ,mount);
-    return { UID = id, UnitUID = id, Slot = token == "" ? id : token, Index = index, Facility = gate, Role = role, Mount = mount,
+    local member = { UID = id, UnitUID = id, Slot = token == "" ? id : token, Index = index, Facility = gate, Role = role, Mount = mount,
         PurchasedSeat = mount!="" && !boss ? role : "",
         Armor = "", Boss = boss, Champion = champ, Bloodline = bloodline, Kind = h.Kind, Paid = {}, PaidAmount = 0, PoolID = "",
         SourceHubUID = h.UID, SourceOwnerUID = h.Owner, SourceEpoch = h.Epoch, Allocation = "stock", CavalryAllocationUID = "",
         HP = 1000, Body = 1000, Head = 1000, Durability = 1000, ArmorHP = 1000, Alive = true, InService = true, WoundedWing = false,
         BackupCamel = role == "southern_vizier_general_boss", LastHit = -10, Elite = role == "paladin" || role == "mortar" || role == "spider"
             || (mount in S.Mounts.Mounts && S.Mounts.Mounts[mount].Tier >= 3) };
+    if (h.Kind=="orc_skullsplitter" && role in this.ScarTier)
+        member.ScarKit <- this.scarLoadout(role,this.frontRoll(this.D.Serial,index,23));
+    return member;
 };
 F.chargeUnit <- function( h, u, price )
 {

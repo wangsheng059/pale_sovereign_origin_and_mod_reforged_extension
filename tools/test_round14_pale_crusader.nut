@@ -712,7 +712,6 @@ local juEff = ::new("scripts/skills/effects/pale_jade_undying_effect");
 juEff.m.Spent = false;
 sbUnit.Skills.add(juEff);
 local skEff = ::new("scripts/skills/effects/pale_shackle_effect");
-skEff.m.Spent = false;
 sbUnit.Skills.add(skEff);
 local jgEff = ::new("scripts/skills/effects/pale_jade_guard_effect");
 jgEff.m.Turns = 2;
@@ -755,7 +754,7 @@ assertHas(jSB, "\"isPaleUd\":true", "#149 soulbound counts as friendly undead ne
 assertHas(jSB, "\"jShellSp\":true", "#151 spent shell emits jShellSp:true");
 assertNotHas(jSB, "\"hasJShell\":true", "#151 spent shell omits hasJShell");
 assertHas(jSB, "\"jUndy\":1", "#151 unspent undying emits jUndy:1");
-assertHas(jSB, "\"shack\":1", "#151 unspent shackle emits shack:1");
+assertNotHas(jSB, "\"shack\":", "#151 shackle grants no resurrection");
 assertHas(jSB, "\"jGuardT\":2", "#151 2-turn jade guard emits jGuardT:2");
 assertHas(jSB, "\"isCrusUd\":true", "#154 soulbound emits isCrusUd:true");
 

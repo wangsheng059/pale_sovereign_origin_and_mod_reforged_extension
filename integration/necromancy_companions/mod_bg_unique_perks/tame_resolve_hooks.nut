@@ -167,9 +167,6 @@ if (::BGP.HasAC)
 					+ " / 10% 血 " + ::MSU.Text.colorPositive(::BGP.Tame.formatPct(::BGP.Tame.calcRefPct(actor, 0.10)))
 					+ " / 5% 血 " + ::MSU.Text.colorPositive(::BGP.Tame.formatPct(::BGP.Tame.calcRefPct(actor, 0.05)))
 			});
-			local s = actor.getSkills();
-			local hasGrandmaster = s.hasSkill("perk.bgp_necro_grandmaster");
-			local showNecroHint = (s.hasSkill("background.bgp_necromancer") || s.hasSkill("background.pale_necromancer")) && !hasGrandmaster;
 			local injuryClause = ::BGP.NecroPet.isPermanentInjuryEnabled() ? ("，并随机带有 " + ::MSU.Text.colorNegative("1") + " 处永久伤") : "";
 			local penPct = ::BGP.NecroPet.getPetStatPenaltyPct();
 			local restraintClause = penPct > 0 ? ("；出战时受制约，生命外 7 项正值属性 " + ::MSU.Text.colorNegative("-" + penPct + "%")) : "";
@@ -177,17 +174,8 @@ if (::BGP.HasAC)
 				id = 11,
 				type = "text",
 				icon = "ui/icons/special.png",
-				text = "仅活人兄弟可用；目标被定身时额外 ×1.20；保留生命上限和当前伤势" + restraintClause + injuryClause + (showNecroHint ? "；学会“亡灵法术大师”后可驯服亡灵" : "")
+				text = "仅活人兄弟可用；目标被定身时额外 ×1.20；保留生命上限和当前伤势" + restraintClause + injuryClause + "。亡灵只能通过「驱役亡灵」收服。"
 			});
-			if (hasGrandmaster)
-			{
-				ret.push({
-					id = 12,
-					type = "text",
-					icon = "ui/icons/warning.png",
-					text = "驯服亡灵后施法者进入 " + ::MSU.Text.colorNegative("3") + " 天「驯化亡灵」状态（全属性 " + ::MSU.Text.colorNegative("-50%") + "、行动点 " + ::MSU.Text.colorNegative("-3") + "；驯服普通野兽不受影响）"
-				});
-			}
 			return ret;
 		};
 	});

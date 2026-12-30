@@ -268,6 +268,7 @@ E.sheet <- function(a)
     else if (key=="serpent") s.NativeFire=34;
     else if (key.find("sand_golem")==0 || key.find("ifrit")==0) s.NativeFire=90;
     else if (sk.hasSkill("racial.skeleton")) s.NativeFire=75;
+    if (sk.hasSkill("effects.pale_shackle") && ::PaleSovereign.isUndead(a)) this.add(s,"缚魂镣铐",1,20);
     if (sk.hasSkill("effects.pale_gargoyle_petrified")) this.add(s,"石化",0,20);
     if (sk.hasSkill("effects.fh_rock_fracture")) this.add(s,"岩壳震裂",0,-15);
     foreach (x in [["perk.elem_empower",1,12],["perk.fortified_mind",1,8],["perk.hold_out",1,5],["perk.steadfast",1,5],

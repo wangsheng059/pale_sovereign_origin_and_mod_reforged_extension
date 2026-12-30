@@ -579,13 +579,12 @@
         }
     }
 
-    // Wrap C.resolveTameType so living Beastmasters/brothers can tame the 6 wild living flying beasts,
-    // and necromancers with perk.bgp_necro_grandmaster can tame VampiricBat, RFDraugrFrostRaven, and PaleBarrowCrows!
     if (!(spiderSpec.TypeKey in C.TypeList)) appendLiving.call(this,spiderSpec);
     local prevResolve = C.resolveTameType;
     C.resolveTameType = function( _entity, _tamer = null )
     {
         if (_entity == null || ::MSU.isNull(_entity) || _entity.getFlags().has("FH_NoCapture") || _entity.getFlags().get("FH_Summoned") == true) return null;
+        if (_entity.getFlags().has("undead") || _entity.getFlags().has("bgp_necro_minion")) return null;
         local ret = prevResolve.call(this, _entity, _tamer);
         if (ret != null || _entity == null)
             return ret;
@@ -604,13 +603,6 @@
             if (("FrostEagle" in ET) && et == ET.FrostEagle) return TL.FrostEagle;
             if (("BPAshVulture" in ET) && et == ET.BPAshVulture) return TL.BPAshVulture;
 
-            local tamer = _tamer;
-            if (tamer != null && tamer.getSkills().hasSkill("perk.bgp_necro_grandmaster"))
-            {
-                if (("VampiricBat" in ET) && et == ET.VampiricBat) return TL.VampiricBat;
-                if (("RFDraugrFrostRaven" in ET) && et == ET.RFDraugrFrostRaven) return TL.RFDraugrFrostRaven;
-                if (("PaleBarrowCrows" in ET) && et == ET.PaleBarrowCrows) return TL.PaleBarrowCrows;
-            }
         }
         catch (eRes) {}
         return null;

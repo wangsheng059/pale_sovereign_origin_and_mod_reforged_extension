@@ -1393,7 +1393,6 @@ S.buildSoulboundArchiveData <- function()
             deployed = deployed,
             limitBreak = lb,
             hasShackle = hasShackle,
-            shackleMergeActive = (lb >= 2 && hasShackle),
             hasDarkflight = skills.hasSkill("actives.darkflight"),
             legacyName = legacyName,
             legacyDesc = legacyDesc,

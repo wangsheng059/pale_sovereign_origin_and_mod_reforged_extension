@@ -280,8 +280,7 @@ S.limitPanel <- function( _event, _screen )
             });
         else
             this.unitRow(_screen, unit, { verb = "玉魂不灭", sub = "二阶 · 玉魂不灭", cost = this.craftCost(0, 0, 2), need = stage > 1 ? [] : [{ text = "9 级", short = "需 9 级", ok = unit.getLevel() >= 9 }],
-                state = stage > 1 ? "已破限" : "", off = stage > 1 ? "两阶破限都已完成" : "", traits = [{ name = "玉魂不灭", desc = "获得 1 个特技点；每场首次被击倒时，若导师在场，以 35% 生命值站起", bad = false },
-                    { name = "配合镣铐", desc = "佩戴缚魂镣铐且其复起未用掉时，改为以 50% 生命值站起、恢复 25 疲劳，2 回合内受到的伤害 −50%", bad = false }] }, function()
+                state = stage > 1 ? "已破限" : "", off = stage > 1 ? "两阶破限都已完成" : "", traits = [{ name = "玉魂不灭", desc = "获得 1 个特技点；每场首次被击倒时，若导师在场，以 35% 生命值站起", bad = false }] }, function()
             {
                 if (S.limitBreaks(unit) != 1 || S.countItems("misc.pale_jade") < 2)
                     return null;
@@ -575,34 +574,14 @@ S.preventPaleDeath <- function( _actor )
     {
         undying.m.Spent = true;
         this.playActorArt("jade_undying", _actor, 25, 1.10);
-        local shackle = skills.getSkillByID("effects.pale_shackle");
-        local merged = shackle != null && !shackle.m.Spent;
-        if (merged)
-            shackle.m.Spent = true;
-        _actor.setHitpoints(::Math.max(1, ::Math.floor(_actor.getHitpointsMax() * (merged ? 0.5 : 0.35))));
+        _actor.setHitpoints(::Math.max(1, ::Math.floor(_actor.getHitpointsMax() * 0.35)));
         try { skills.removeByType(::Const.SkillType.DamageOverTime); } catch (e) {}
-        if (merged)
-        {
-            _actor.setFatigue(::Math.max(0, _actor.getFatigue() - 25));
-            local guard = ::new(this.SkillDir + "effects/pale_jade_guard_effect");
-            guard.m.Turns = 2;
-            skills.add(guard);
-        }
         skills.update();
         _actor.setDirty(true);
         ::Tactical.EventLog.log(::Const.UI.getColorizedEntityName(_actor) + " 眼里的魂火没有熄灭，它又站了起来。");
         return true;
     }
     return false;
-};
-
-// Run pale_jade_shell / pale_jade_undying (with shackle merge) before standalone pale_shackle in MV_onBeforeDeathConfirmed.
-local tryPaleCheatDeathBase = S.tryPaleCheatDeath;
-S.tryPaleCheatDeath = function( _actor )
-{
-    if (this.preventPaleDeath(_actor))
-        return true;
-    return tryPaleCheatDeathBase.call(this, _actor);
 };
 
 // 噬生回流：范围内常驻亡灵受到的死灵治疗 +25%

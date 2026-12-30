@@ -446,7 +446,7 @@
             var rule = key==="human" ? (board.suspended?"已向贵族许诺收手，目前暂停捕俘。":"普通击杀 "+board.regular+"%，网中击杀 "+board.net+"%，每战至多 "+board.max+" 人。")+
                 "<br/>使用遗骸后不再获得同一人的俘虏。净世圣廷俘虏不能招募为活人。" :
                 "只有活人能驯兽。目标剩四分之一生命值时，导师的成功率为 "+esc(board.chance)+"，定身后为 "+esc(board.rooted)+"。<br/>"+
-                (board.grand?"导师已掌握亡灵法术大师，可以驯服亡灵。":"掌握亡灵法术大师后才可驯服敌方亡灵。")+"上鞍的伙伴仍占同类名额。";
+                (board.grand?"导师已掌握亡灵法术大师，可以使用「驱役亡灵」。":"掌握亡灵法术大师后可用「驱役亡灵」收服敌方亡灵。")+"上鞍的伙伴仍占同类名额。";
             panel.html('<div class="pl-h">上次胜仗<small>仓库余 '+board.slots+' 格</small></div><p>'+brief+'</p><div class="pl-h">'+
                 (key==="human"?"俘虏去向":"驯兽与驱役")+'</div><p>'+rule+'</p><div class="pl-go">坐骑整备</div>');
             panel.find(".pl-go").on("click",function(){ if(!busy) self.goPaleLedger("x_mounts_prep"); });

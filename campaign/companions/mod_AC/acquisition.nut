@@ -42,6 +42,7 @@ Q.eligible <- function(actor, target, method)
     if (actor == null || target == null || ::MSU.isNull(target) || ::MSU.isNull(actor) || A.protectedTarget(target)) return false;
     if (!actor.isAlive() || actor.isDying() || !target.isAlive() || target.isDying() || !target.isPlacedOnMap() ||
         target.getHitpoints() <= 0 || !A.canStart(target.getID())) return false;
+    if (method == "tame" && ::BGP.NecroPet.requiresBind(target)) return false;
     local S = this.pale();
     if (S != null && "Mounts" in S)
     {
@@ -182,6 +183,7 @@ Q.commit <- function(actor,target,type,method)
     target = this.actor(target);
     if (!this.eligible(actor, target, method)) return false;
     local t = this.inspect(actor, target, method, type);
+    if (method == "tame" && (t.Undead || type == ::Const.Companions.TypeList.Hollenhund)) return false;
     if (t.Dest == "") return false;
     local token = A.begin(t.ID,method);
     if (token == null) return false;

@@ -125,17 +125,55 @@ F.kitArmor <- function(a,path,hp,fatigue,label,boss)
     a.getItems().equip(it);
     return it;
 };
+// Use the campaign's real secondary weapon slot and follow-up perk, including duplicate-skill handling.
+F.ScarTier <- {scar_snatcher=1, bone_flayer=2, crimson_chanter=2, ironscar_ravager=3,
+    feral_boar_reaver=3, orc_skullsplitter_boss=3, warlord=3};
+F.scarLoadout <- function(role, roll)
+{
+    if (role=="bone_flayer") return ["dual","dual_axe","shield","dual","dual_axe","axe"][roll%6];
+    return ["dual","dual_axe","original","original"][roll%4];
+};
+F.clearScarTraining <- function(a)
+{
+    if (!("FH_ScarTraining" in a.m)) return;
+    foreach (key in a.m.FH_ScarTraining) a.getSkills().removeByID(key);
+    delete a.m.FH_ScarTraining;
+};
+F.scarPair <- function(a,role,kit)
+{
+    local axe=kit=="dual_axe", tier=this.ScarTier[role], skills=a.getSkills();
+    local perks=["bp_aug_two_weapon_fighter","bp_aug_florentine_stance",axe?"rf_dismantle":"rf_sanguinary"];
+    if (tier>=2) perks.push(axe?"mastery_axe":"mastery_cleaver");
+    if (tier>=3) perks.push(axe?"rf_dismemberment":"rf_mauler");
+    a.m.FH_ScarTraining <- [];
+    foreach (name in perks)
+    {
+        local p=::new("scripts/skills/perks/perk_"+name);
+        if (skills.hasSkill(p.getID())) continue;
+        skills.add(p);
+        a.m.FH_ScarTraining.push(p.getID());
+    }
+    local path="weapons/greenskins/"+(axe?"orc_axe":"orc_cleaver");
+    a.getFlags().set("FH_ScarKit",kit);
+    this.give(a,path,false,false);
+    local second=this.give(a,path,false,false);
+    second.m.IsDroppedAsLoot=false;
+    skills.update();
+};
+
 F.frontEquipment <- function(a,id,variant="")
 {
     local d=this.frontierDef(id);
     if (d==null || d[11]=="tundra_mammoth" || d[11]=="rock_unhold" || d[11]=="bog_unhold") return;
     local boss=id in this.FrontierLeaders, gear=d[10], orc=d[2]=="Orcs", bag=a.getItems(), slots=::Const.ItemSlot;
     if (a.getFlags().get("FH_KitDone")==true && (variant=="" || a.getFlags().get("FH_ScarKit")==variant)) return;
-    foreach (slot in [slots.Mainhand,slots.Offhand,slots.Body,slots.Head])
+    if (id=="orc_bone_flayer" && variant=="") variant="dual";
+    foreach (slot in [slots.Offhand,slots.Mainhand,slots.Body,slots.Head])
     {
         local obj=bag.getItemAtSlot(slot);
         if (obj!=null && typeof obj!="integer") bag.unequip(obj);
     }
+    this.clearScarTraining(a);
     a.getFlags().set("FH_KitDone",true);
     if (id=="skeleton_boss")
     {
@@ -152,7 +190,9 @@ F.frontEquipment <- function(a,id,variant="")
         this.kitArmor(a,head,gear[0],weight,orc?"部落战盔":"霜鬃战盔",boss);
         this.kitArmor(a,body,gear[1],gear[2]-weight,orc?"部落战甲":"霜鬃战甲",boss);
     }
-    if (boss) this.give(a,"weapons/legendary/pale_fh_"+this.BossData[id].Weapon,false,true);
+    local role=id=="orc_skullsplitter_boss"?id:id.slice(0,4)=="orc_"?id.slice(4):"";
+    if (role in this.ScarTier && (variant=="dual" || variant=="dual_axe")) this.scarPair(a,role,variant);
+    else if (boss) this.give(a,"weapons/legendary/pale_fh_"+this.BossData[id].Weapon,false,true);
     else if (id=="barbarian_frost_eagle_rider")
     {
         this.give(a,"weapons/barbarians/heavy_throwing_axe",false,false);
@@ -170,11 +210,9 @@ F.frontEquipment <- function(a,id,variant="")
     else if (id=="orc_crimson_chanter") this.give(a,"weapons/greenskins/goblin_staff",false,false);
     else if (id=="orc_bone_flayer")
     {
-        if (variant=="") variant="dual";
         a.getFlags().set("FH_ScarKit",variant);
         this.give(a,variant=="axe"?"weapons/barbarians/heavy_rusty_axe":"weapons/greenskins/orc_cleaver",false,false);
         if (variant=="shield") this.give(a,"shields/wooden_shield",false,false);
-        if (variant=="dual") this.give(a,"weapons/fh_orc_offhand_cleaver",false,false);
     }
     else this.give(a,"weapons/greenskins/orc_axe",false,false);
     a.getSkills().update();
@@ -196,7 +234,7 @@ F.applyFrontierActor <- function(a,d,u)
     if (d.Boss)
     {
         this.frontAttributes(a,d.Role);
-        this.frontEquipment(a,d.Role);
+        this.frontEquipment(a,d.Role,"ScarKit" in u?u.ScarKit:"");
         if (d.Role=="skeleton_boss")
         {
             flags.set("FH_EmperorPhase","EmperorPhase" in u?u.EmperorPhase:1);
@@ -212,7 +250,20 @@ F.applyFrontierActor <- function(a,d,u)
         a.getFlags().set("FH_KinActions",true);
         this.addBehavior(a);
     }
-    if ("ScarKit" in u && u.ScarKit!="dual" && d.Role=="bone_flayer") this.frontEquipment(a,"orc_bone_flayer",u.ScarKit);
+    if (d.Kind=="orc_skullsplitter" && d.Role in this.ScarTier && "ScarKit" in u && u.ScarKit!="original" && !d.Boss)
+    {
+        if (d.Role=="warlord")
+        {
+            foreach (slot in [::Const.ItemSlot.Offhand,::Const.ItemSlot.Mainhand])
+            {
+                local it=this.slotItem(a.getItems(),slot);
+                if (it!=null) a.getItems().unequip(it);
+            }
+            this.clearScarTraining(a);
+            this.scarPair(a,d.Role,u.ScarKit);
+        }
+        else this.frontEquipment(a,"orc_"+d.Role,u.ScarKit);
+    }
     if ("paintPerson" in this) this.paintPerson(a);
 };
 

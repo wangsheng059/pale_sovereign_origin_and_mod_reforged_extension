@@ -728,6 +728,23 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             local it = ::new("scripts/items/accessory/wardog_item");
             it.setType(NP.getTypeForScript(enemy + "rf_hollenhund", true));
             local wild = spawn(enemy + "rf_hollenhund", ::Const.Faction.Enemy);
+            local bind=::new("scripts/skills/actives/bgp_necro_bind_skill"), types=::Const.Companions.TypeList;
+            local caster=T.spawnUnit(enemy+"bandit_thug",::Const.Faction.Player,arena.X+2,arena.Y+2);
+            caster.getSkills().add(bind);
+            foreach (key,kind in {vampiric_bat="VampiricBat",rf_draugr_frost_raven="RFDraugrFrostRaven",pale_barrow_crows="PaleBarrowCrows",rf_hollenhund="BGP_rf_hollenhund"})
+            {
+                local t=key=="rf_hollenhund"?wild:T.spawnUnit(enemy+key,::Const.Faction.Enemy,arena.X+3,arena.Y+2);
+                c.eq(::Const.Companions.resolveTameType(t,caster),null,"living route closed "+key);
+                c.eq(NP.getTypeForEntity(t,false),types[kind],"bind type "+key);
+                c.eq(NP.getTypeForEntity(t,true),types[kind],"strict bind type "+key);
+                c.ok(!bind.canCommand(caster,t),"no full HP bind "+key);
+                local old=t.getHitpoints();
+                t.setHitpoints(1);
+                c.ok(bind.canCommand(caster,t),"low HP guaranteed "+key);
+                t.setHitpoints(old);
+                if (t!=wild) T.despawnUnit(t);
+            }
+            T.despawnUnit(caster);
             c.eq(M.bodyMass(wild),30,"a physical hound keeps mass despite ghost resistance");
             c.eq(wild.getBaseProperties().MeleeDefense, 15, "wild hound");
             NP.fillFromEntity(it, wild);

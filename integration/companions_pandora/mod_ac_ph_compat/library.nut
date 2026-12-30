@@ -126,19 +126,7 @@ if (!("Hollenhund" in C.TypeList) && ("RF_Hollenhund" in ::Const.EntityType) && 
 			catch (e) {}
 		}
 
-		local ret = originalResolve.call(this, _entity, _tamer);
-
-		if (ret == null && _entity != null)
-		{
-			try
-			{
-				if (_entity.isAlive() && _entity.getType() == ::Const.EntityType.RF_Hollenhund)
-					return ::Const.Companions.TypeList.Hollenhund;
-			}
-			catch (e) {}
-		}
-
-		return ret;
+		return originalResolve.call(this, _entity, _tamer);
 	};
 }
 

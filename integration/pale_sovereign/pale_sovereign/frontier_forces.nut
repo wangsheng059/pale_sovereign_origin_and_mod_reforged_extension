@@ -188,7 +188,6 @@ F.frontTemplate <- function(h,kind,n,index,crisis,seed,budget,plain=false,total=
         local u=this.unit(h,role,mid,champ);
         if (!this.frontierReady(h,u)) u=this.unit(h,core);
         if (promoted && u.Role=="warlord") u.FrontTitle <- k=="orc_bloodfang"?"血牙碾铁者":k=="orc_mirefang"?"腐鳞猎龙者":"赤疤剥颅者";
-        if (u.Role=="bone_flayer") u.ScarKit <- ["dual","axe","shield","dual","axe","shield","dual"][i%7];
         local price=this.priceUnit(h,u.Role,u.Mount,u.Champion,u.Bloodline);
         if (price==null) return null;
         local check=clone o; this.plus(check,price.Cost);

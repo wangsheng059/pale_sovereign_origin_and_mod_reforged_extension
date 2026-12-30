@@ -7,7 +7,7 @@ this.pale_soul_shackle <- ::inherit("scripts/items/accessory/accessory", {
         this.accessory.create();
         this.m.ID = "accessory.pale_soul_shackle";
         this.m.Name = "缚魂镣铐";
-        this.m.Description = "以缚魂锁链锻成的符文镣铐。只对常驻亡灵生效：生命值 +10、疲劳值上限 +10，每场战斗首次被击倒时以 30% 生命值站起。锁魂者首次佩戴时获得 1 个特技点。";
+        this.m.Description = "以缚魂锁链锻成的符文镣铐。常驻亡灵佩戴后，魔法抗性 +20%，免疫强行击退、拖拽与换位。";
         this.m.Icon = "pale/shackle.png";
         this.m.IconLarge = this.m.Icon;
         this.m.Value = 600;
@@ -17,14 +17,5 @@ this.pale_soul_shackle <- ::inherit("scripts/items/accessory/accessory", {
     {
         this.accessory.onEquip();
         this.addSkill(::new("scripts/skills/effects/pale_shackle_effect"));
-        local container = this.getContainer();
-        if (container == null || ::MSU.isNull(container))
-            return;
-        local actor = null;
-        try { actor = container.getActor(); } catch (e) { return; }
-        if (actor == null || ::MSU.isNull(actor) || !::PaleSovereign.isSoulbound(actor) || actor.getFlags().has("PaleShacklePoint"))
-            return;
-        actor.getFlags().add("PaleShacklePoint");
-        actor.m.PerkPoints += 1;
     }
 });

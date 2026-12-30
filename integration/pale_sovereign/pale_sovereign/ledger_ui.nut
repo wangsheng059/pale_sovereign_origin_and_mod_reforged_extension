@@ -415,7 +415,7 @@ S.buildLedgerHome <- function()
         entry("检阅锁魂者", "检阅锁魂者", "属性、破限、职业特技树", "skills/pale_mark_bound.png", "", "查看全部锁魂者的属性、天赋星、破限状态与装备，以及 5 职业完整特技树。");
         entry("锁魂者破限", "锁魂者破限", "用古代魂玉补全残魂", "skills/pale_breakthrough_status.png", "还没有锁魂者", "消耗古代魂玉分两阶补全一名锁魂者的残魂，提高属性并获得特技点。");
         entry("册封魂玉统领", "魂玉统领", "册封统领，切换光环", "skills/pale_jade_leader_status.png", "还没有常驻亡灵", "用 " + this.LeaderCost + " 枚古代魂玉和 " + this.LeaderCrownCost + " 克朗，把一名 " + this.LeaderLevel + " 级以上的常驻亡灵册封为带光环的统领。锁魂者不能册封。");
-        entry("打造缚魂镣铐", "缚魂镣铐", "常驻亡灵的护命饰品", "skills/pale_shackle.png", "缺缚魂锁链或珍宝材料", "用 1 根缚魂锁链加珍宝打造。常驻亡灵戴上后更耐打，每场首次被击倒时会站起来。");
+        entry("打造缚魂镣铐", "缚魂镣铐", "常驻亡灵的防护饰品", "skills/pale_shackle.png", "缺缚魂锁链或珍宝材料", "用 1 根缚魂锁链加珍宝打造。常驻亡灵佩戴后魔法抗性 +20%，免疫强行击退、拖拽与换位。");
         entry("死灵精炼", "死灵精炼", "强化普通常驻亡灵", "skills/pale_dominion.png", "还没有普通常驻亡灵", "用古代魂玉、克朗和防腐尸骸逐阶强化常驻亡灵，每名最多 " + this.ScourgeRefineMax + " 阶。锁魂者不能精炼。");
     }
     else
@@ -474,7 +474,7 @@ S.buildLedgerHome <- function()
     entry("踏入古堡工事", "亡灵古堡", "踏入古堡工事", "skills/pale_amb_castle.png", forts.len() == 0 ? "还没有自己的古堡" : "不在古堡旁边", "打理古堡的魂炉、盐窖、军营与献祭坑。");
     entry("亡者之城", "亡者之城", "检阅死卒", "skills/pale_barrow_dread_status.png", "", "检阅被占领城镇里的死卒，征召骸骨。");
     if (oath == this.Oath.Champion)
-        entry("打造缚魂镣铐", "缚魂镣铐", "常驻亡灵的护命饰品", "skills/pale_shackle.png", "", "用 1 根缚魂锁链加珍宝打造。常驻亡灵戴上后更耐打，每场首次被击倒时会站起来。");
+        entry("打造缚魂镣铐", "缚魂镣铐", "常驻亡灵的防护饰品", "skills/pale_shackle.png", "", "用 1 根缚魂锁链加珍宝打造。常驻亡灵佩戴后魔法抗性 +20%，免疫强行击退、拖拽与换位。");
 
     group("典籍", "");
     entry("冥府总览", "冥府总览", "资源、倒计时、随从", "skills/pale_crusader_blessing.png", "", "查看战团全局状态：资源、倒计时、专属随从。");

@@ -117,7 +117,7 @@ this.companions_tame <- this.inherit("scripts/skills/skill", {
             return this.acReject("没有空闲的收容位置",target);
         if (!this.skill.onVerifyTarget(origin, tile)) return null;
         local type = ::Const.Companions.resolveTameType(target, actor);
-        if (type == null) return this.acReject("没有对应的伙伴，或尚未掌握亡灵法术大师",target);
+        if (type == null) return this.acReject("没有对应的活体伙伴",target);
         if (this.hasMaxTamed(type)) return this.acReject("战团已达到同类伙伴上限",target);
         return type;
     }

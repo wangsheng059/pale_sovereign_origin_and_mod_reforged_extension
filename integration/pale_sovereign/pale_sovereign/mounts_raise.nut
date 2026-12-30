@@ -2223,7 +2223,7 @@ if (::BGP.HasAC && "NecroPet" in ::BGP)
         if (raw == null)
             return null;
         // Living goblins, living orcs, and living humans NEVER become undead merely by riding a mount (§9.2).
-        if (_undeadOnly && !R.hasFlag(raw, "undead"))
+        if (_undeadOnly && !this.requiresBind(raw))
             return null;
         local rawScript = R.scriptOf(raw);
         local proto = R.resolveBaseScript(rawScript, raw);

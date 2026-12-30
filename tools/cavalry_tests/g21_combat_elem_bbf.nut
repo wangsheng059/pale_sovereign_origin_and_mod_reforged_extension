@@ -797,13 +797,58 @@ local function frontier(c)
         local tag=affixesOn?"affix_on":"affix_off", sl=::Const.ItemSlot;
         c.eq(B.Diablo.MSU.EnableRandomStats,affixesOn,"affix mode matches "+tag);
 
+        foreach (role, tier in F.ScarTier)
+        {
+            local id=role=="orc_skullsplitter_boss"?role:"orc_"+role;
+            local u=actor(1,3,"enemies/"+(role=="orc_skullsplitter_boss"?"orc_warlord":id));
+            foreach (kit in ["dual_axe","dual"])
+            {
+                local axe=kit=="dual_axe", name=axe?"orc_axe":"orc_cleaver", p=u.getSkills();
+                if (role=="warlord" || role=="orc_skullsplitter_boss")
+                {
+                    foreach (i in [sl.Offhand,sl.Mainhand])
+                    {
+                        local it=F.slotItem(u.getItems(),i);
+                        if (it!=null) u.getItems().unequip(it);
+                    }
+                    F.clearScarTraining(u);
+                    F.scarPair(u,role,kit);
+                }
+                else F.frontEquipment(u,id,kit);
+                local note=role+"/"+kit+"/"+tag;
+                foreach (slot in [sl.Mainhand,sl.Offhand])
+                {
+                    local w=F.slotItem(u.getItems(),slot);
+                    c.ok(w!=null && w.ClassName==name && w.getCurrentSlotType()==slot,"paired "+note);
+                }
+                foreach (k in ["perk.bp_aug.two_weapon_fighter","perk.bp_aug.florentine_stance","effects.bp_aug.two_weapon_stance",axe?"perk.rf_dismantle":"perk.rf_sanguinary"])
+                    c.ok(p.hasSkill(k),k+" "+note);
+                if (tier>=2) c.ok(p.hasSkill(axe?"perk.mastery.axe":"perk.mastery.cleaver"),"mastery "+note);
+                if (tier>=3) c.ok(p.hasSkill(axe?"perk.rf_dismemberment":"perk.rf_mauler"),"finisher "+note);
+            }
+            clear();
+        }
+        local wearer=actor(1,3,"enemies/bandit_thug");
+        wearer.getFlags().set("PalePermanentUndead",true);
+        wearer.getSkills().update();
+        local before=E.sheet(wearer).Raw[1], hp=wearer.getHitpointsMax(), stam=wearer.getFatigueMax();
+        local shack=equipped(wearer,"scripts/items/accessory/pale_soul_shackle",sl.Accessory);
+        c.eq(E.sheet(wearer).Raw[1]-before,20,"shackle magic");
+        c.eq(wearer.getHitpointsMax(),hp,"no shackle hp");
+        c.eq(wearer.getFatigueMax(),stam,"no shackle stamina");
+        c.ok(wearer.getCurrentProperties().IsImmuneToKnockBackAndGrab,"shackle immunity");
+        c.eq(F.mammothLine(wearer,wearer,::Tactical.getTileSquare(arena.X+2,arena.Y+3)).Steps,0,"shackle mammoth push");
+        wearer.getItems().unequip(shack);wearer.getSkills().update();
+        c.eq(E.sheet(wearer).Raw[1],before,"shackle removed");
+        c.ok(!wearer.getCurrentProperties().IsImmuneToKnockBackAndGrab,"no stale immunity");
+        clear();
         // 1. Dual orc_bone_flayer (actor-gear #32 item 1).
         local fl=actor(1,3,"enemies/orc_bone_flayer");
         F.frontAttributes(fl,"orc_bone_flayer");
         F.frontEquipment(fl,"orc_bone_flayer","dual");
         local bag=fl.getItems(), mh=bag.getItemAtSlot(sl.Mainhand), oh=bag.getItemAtSlot(sl.Offhand);
         c.ok(mh!=null && mh.getID()=="weapon.orc_cleaver" && mh.isDroppedAsLoot(),"flayer mainhand orc_cleaver drops ("+tag+")");
-        c.ok(oh!=null && oh.getID()=="weapon.fh_orc_offhand_cleaver" && !oh.isDroppedAsLoot(),"flayer offhand cleaver no-drop ("+tag+")");
+        c.ok(oh!=null && oh.getID()=="weapon.orc_cleaver" && !oh.isDroppedAsLoot(),"flayer offhand cleaver no-drop ("+tag+")");
         c.eq(bag.getAllItemsAtSlot(sl.Bag).len(),0,"flayer bag empty ("+tag+")");
         c.ok(!fl.getSkills().hasSkill("special.double_grip") || !fl.getSkills().getSkillByID("special.double_grip").isUsable(),"double_grip off while dual ("+tag+")");
         c.ok(oh.getTooltip().len()>0,"offhand cleaver tooltip clean ("+tag+")");
@@ -829,13 +874,13 @@ local function frontier(c)
         local dummyTgt=actor(2,3,"enemies/bandit_thug",player);health(dummyTgt,500);
         rend.use(dummyTgt.getTile(),true);
         c.ok(!rend.m.Secondary,"rend Secondary reset after use ("+tag+")");
-        // Serialize/deserialize container keeps fh_orc_offhand_cleaver in Offhand.
+        // Serialize/deserialize container keeps a real one-handed cleaver in Offhand.
         local ser=::MSU.Class.SerializationEmulator(::MSU.System.Serialization.SerializationMetaData);
         bag.onSerialize(ser);
         local fl2=actor(3,3,"enemies/orc_bone_flayer");
         fl2.getItems().onDeserialize(::MSU.Class.DeserializationEmulator(ser.getMetaData(),ser.getData()));
         local oh2=fl2.getItems().getItemAtSlot(sl.Offhand);
-        c.ok(oh2!=null && oh2.getID()=="weapon.fh_orc_offhand_cleaver" && oh2.getSlotType()==sl.Offhand,"offhand cleaver persists in Offhand ("+tag+")");
+        c.ok(oh2!=null && oh2.getID()=="weapon.orc_cleaver" && oh2.getCurrentSlotType()==sl.Offhand,"offhand cleaver persists in Offhand ("+tag+")");
 
         // 2. Wildman Skald (actor-gear #32 item 2).
         local sk=actor(4,3,"enemies/wildman_skald");

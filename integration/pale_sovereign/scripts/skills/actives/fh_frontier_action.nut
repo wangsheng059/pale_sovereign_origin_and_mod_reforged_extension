@@ -49,7 +49,7 @@ this.fh_frontier_action <- ::inherit("scripts/skills/skill",{
         if (k=="fh_wolf_howl") return f.isWolf(a) && m.isMounted(a);
         if (k=="fh_eagle_dive") return f.diveWeapon(a)!=null;
         if (k=="fh_ancestor_chop") return this.getItem().isWeaponType(::Const.Items.WeaponType.Axe) && this.getItem().isItemType(::Const.Items.ItemType.TwoHanded);
-        if (k=="orc_flayer_rend") return a.getFlags().get("FH_ScarKit")=="dual" && this.getItem().isWeaponType(::Const.Items.WeaponType.Cleaver);
+        if (k=="orc_flayer_rend") return f.canFlayerRend(a);
         if (k=="orc_reaver_hook_slash")
         {
             local race=a.getSkills().getSkillByID("racial.orc_feral_reaver");

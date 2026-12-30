@@ -46,7 +46,7 @@ this.bgp_necro_bind_skill <- ::inherit("scripts/skills/skill", {
 		local penPct = ::BGP.NecroPet.getPetStatPenaltyPct();
 		local restraintClause = penPct > 0 ? ("，出战时受「魂缚制约」（生命外 7 项正值属性 " + ::MSU.Text.colorNegative("-" + penPct + "%") + "）") : "";
 		ret.extend([
-			{ id = 10, type = "text", icon = "ui/icons/special.png", text = "目标为 " + ::MSU.Text.colorPositive("6") + " 格内你亲手复活的友军（不含临时召唤的僵尸与骷髅，不限生命），或生命不高于 " + ::MSU.Text.colorPositive(pct + "%") + "（5% + ⌊(当前决心 " + resolve + " − 20) / 8⌋%，上限 30%）的敌方亡灵（须有对应亡灵宠物类型）" },
+			{ id = 10, type = "text", icon = "ui/icons/special.png", text = "目标为 " + ::MSU.Text.colorPositive("6") + " 格内你亲手复活的友军（不含临时召唤的僵尸与骷髅，不限生命），或生命不高于 " + ::MSU.Text.colorPositive(pct + "%") + "（5% + ⌊(当前决心 " + resolve + " − 20) / 8⌋%，上限 30%）的敌方亡灵（含吸血巨蝠、霜翼渡鸦、荒坟鸦群和地狱犬，须有对应宠物类型）" },
             { id = 11, type = "text", icon = "ui/icons/special.png", text = (::AC.Acquire.destination(user, "bind") == "stash" ?
                 "保留当前棺椁，新棺椁直接入库。" : "饰品栏空时直接装备，本场不能再放出。") +
                 "保留属性、名字、生命上限和当前伤势" + restraintClause + injuryClause },
@@ -94,7 +94,7 @@ this.bgp_necro_bind_skill <- ::inherit("scripts/skills/skill", {
 		else
 		{
 			local pct = this.getEnemyHpThresholdPct(user);
-			if (!target.getFlags().has("undead") || target.getHitpoints() * 100 > target.getHitpointsMax() * pct)
+			if (!::BGP.NecroPet.requiresBind(target) || target.getHitpoints() * 100 > target.getHitpointsMax() * pct)
 				return false;
 		}
 		try

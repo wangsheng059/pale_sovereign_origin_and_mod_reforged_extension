@@ -113,8 +113,27 @@
 }
 
 // 单位类路径 -> 宠物种类；_undeadOnly 时只认“亡灵”类别（驯服用）
+// The existing direct flyer entries carry their own release scripts and variant data.
+::BGP.NecroPet.DirectBind <- {
+    "scripts/entity/tactical/enemies/vampiric_bat": "VampiricBat",
+    "scripts/entity/tactical/enemies/rf_draugr_frost_raven": "RFDraugrFrostRaven",
+    "scripts/entity/tactical/enemies/pale_barrow_crows": "PaleBarrowCrows"
+};
+::BGP.NecroPet.requiresBind <- function(e)
+{
+    local flags = e.getFlags();
+    return flags.has("undead") || flags.has("bgp_necro_minion")
+        || e.getType() == ::Const.EntityType.RF_Hollenhund
+        || ::IO.scriptFilenameByHash(e.ClassNameHash) in this.DirectBind;
+};
+
 ::BGP.NecroPet.getTypeForScript <- function( _script, _undeadOnly )
 {
+    if (_script != null && _script in this.DirectBind)
+    {
+        local key = this.DirectBind[_script], types = ::Const.Companions.TypeList;
+        return key in types ? types[key] : null;
+    }
 	if (_script == null || !(_script in ::BGP.Necro.RaiseMap))
 		return null;
 	local wrapper = ::BGP.Necro.RaiseMap[_script];
