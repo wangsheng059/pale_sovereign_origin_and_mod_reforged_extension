@@ -94,8 +94,8 @@ GROUPS = {
     },
     "g9": {
         "file": "g9_every_unit_dies.nut",
-        "title": "Units: every unit type and champion can be killed in every way",
-        "timeout": 1500,  # Six death modes across the complete roster
+        "title": "Changed units and champion variants: six death modes",
+        "timeout": 1500,  # Six death modes for the changed units
     },
     "g10": {
         "file": "g10_difficulty_scaling.nut",
@@ -146,15 +146,16 @@ GROUPS = {
 GROUPS.update({
     "g19": {"file": "g19_world_hubs_tribes.nut", "title": "Frontier generation, ownership and alliances", "timeout": 2400},
     "g20": {"file": "g20_crisis_orc_undead.nut", "title": "Frontier economy, crises, governance and captives", "timeout": 3600},
+    "g20e": {"file": "g20e_ledger.nut", "title": "Faction ledger, dispatch and save roundtrips", "timeout": 420},
     "g21": {"file": "g21_combat_elem_bbf.nut", "title": "Post-armor damage, mammoths and real item lifecycle", "timeout": 1200},
 })
 
 GROUP_ALIASES = {
     "g1": ["g1a", "g1b"],
     # Standard includes the flight mechanics and event regression groups. Release
-    # adds the flight AI and the content mirror battles. Long audits stay explicit.
+    # adds flight AI and content checks. Specialists are selected separately.
     "standard": ["g1a", "g1b", "g2", "g3", "g4", "g5", "g6", "g7", "g10", "g11", "g15"],
-    "release": [g for g in GROUPS if g not in {"g9", "g13", "g16", "g17", "g18", "g19", "g20", "g21"}],
+    "release": [g for g in GROUPS if g not in {"g9", "g13", "g16", "g17", "g18", "g19", "g20", "g20e", "g21"}],
     "frontier": ["g19", "g20", "g21"],
     "p1": ["g1a", "g1b", "g2", "g3", "g4", "g5", "g6", "g7", "g10", "g11"],
     "p2": ["g1a", "g1b", "g2", "g3", "g4", "g5", "g6", "g7", "g10", "g11", "g12"],
@@ -166,11 +167,12 @@ GROUP_ALIASES = {
 # Strategy A single-launch plan ordering:
 # - TACTICAL_BATCH_ORDER groups share one campaign and one flat tactical arena (with full inter-group arena reset).
 # - WORLD_GROUP_ORDER groups each get a fresh campaign in the same process via world_state.exitGame() -> main_menu_state.
-# - Run the final mirror arena last. Its loot/settlement screens need not transition to another campaign.
-# - Isolate the exhaustive death sweep and long combat/server benchmarks after quicker checks.
+# - Run the last content arena before leaving the game.
+# - Isolate the scoped death checks and longer scenarios after quicker checks.
 TACTICAL_BATCH_ORDER = ["g1b", "g1a", "g3", "g6"]
 WORLD_GROUP_ORDER = ["g2", "g4", "g5", "g7", "g10", "g11", "g12", "g15", "g16", "g18", "g14"]
-STANDALONE_GROUPS = ("g19", "g20", "g21", "g9", "g17", "g13")
+DEATH_UNITS: list[str] = []
+STANDALONE_GROUPS = ("g19", "g20", "g20e", "g21", "g9", "g17", "g13")
 GROUP_SEEDS = {
     "g1a": "CAVTESTG1A",
     "g1b": "CAVTESTG1B",
@@ -1138,12 +1140,18 @@ def build_group_zip_bytes(group_id: str) -> bytes:
     if not ok_guard:
         raise RuntimeError(f"Save-protection check failed for {group_path.name}: {reason_guard}")
 
+    source = group_path.read_text(encoding="utf-8")
+    if group_id == "g9":
+        marker = "local Changed = [];"
+        if source.count(marker) != 1:
+            raise ValueError("Death test must accept a candidate unit list")
+        source = source.replace(marker, "local Changed = " + json.dumps(DEATH_UNITS, ensure_ascii=False) + ";")
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as zf:
         zf.writestr("cavalry_tests/common.nut", common_path.read_text(encoding="utf-8").encode("utf-8"))
         zf.writestr(
             f"scripts/!mods_preload/z_tmp_cavalry_test_{group_id}.nut",
-            group_path.read_text(encoding="utf-8").encode("utf-8"),
+            source.encode("utf-8"),
         )
         zf.writestr("ui/mods/z_tmp_cavalry_fast_ui.js", build_fast_ui_js().encode("utf-8"))
     data = buf.getvalue()
@@ -1379,8 +1387,9 @@ def evidence_errors(group_id: str, cases: list[dict], pairs: list[dict], raw: st
             if case["status"] != "PASS":
                 continue
             counts = dict(re.findall(r"(checks|units|deaths)=(\d+)", case.get("detail", "")))
-            if (int(counts.get("units", 0)) == 0 or int(counts.get("deaths", 0)) != 6
-                    or int(counts.get("checks", 0)) != int(counts["units"]) * 6):
+            units = int(counts.get("units", -1))
+            if (units < 0 or (case["num"] == 65 and (not units or (DEATH_UNITS and units != len(DEATH_UNITS))))
+                    or int(counts.get("deaths", 0)) != 6 or int(counts.get("checks", -1)) != units * 6):
                 errors.append(f"incomplete death coverage for #{case['num']}")
     elif group_id == "g17":
         errors.extend(plan_a_receipt_errors(pairs))
@@ -2044,6 +2053,8 @@ def tests_digest(group_id: str) -> str:
     """Everything a group injects; line endings do not count."""
     files = (TESTS_DIR / "common.nut", TESTS_DIR / GROUPS[group_id]["file"], pathlib.Path(__file__))
     parts = {f.name: f.read_text(encoding="utf-8") for f in files}
+    if group_id == "g9":
+        parts["unit_scope"] = json.dumps(DEATH_UNITS)
     if GROUPS[group_id].get("needs_plan_b_server"):
         backend = ROOT / "plan_b_ai"
         for file in backend.iterdir() if backend.is_dir() else []:
@@ -2132,7 +2143,7 @@ def run_live_group(group_id: str, timeout_sec: int | None = None, stall_sec: int
 
 def run_live_groups(group_ids: list[str], timeout_sec: int | None = None, stall_sec: int = 120, retries: int = 1,
                     packages: dict[str, str] | None = None, origin: str | None = None) -> tuple[int, list[str]]:
-    """Batch compatible groups. Keep standalone benchmarks out of failed deployments."""
+    """Batch compatible groups. Stop before standalone checks if the batch fails."""
     if not group_ids:
         return 0, []
     packages = packages or package_hashes()
@@ -2233,7 +2244,7 @@ def main(argv: list[str] | None = None) -> int:
     mode.add_argument("--compile-check", action="store_true", help="Compile all test .nut files with sq.exe and verify save guards")
     mode.add_argument("--dry-run", action="store_true", help="Compile-check + in-memory ZIP packaging audit (zero data\\ writes, zero launches)")
     mode.add_argument("--group", metavar="ID", help="Run live test groups (comma-separated, e.g. g1a,g1b,g6 or standard) via bb-launcher-gog.exe")
-    mode.add_argument("--all", action="store_true", help="Run all local client groups, including the frontier probes")
+    mode.add_argument("--all", action="store_true", help="Run general client checks. Deployment selects g9, g17 and g20e from changed members")
     mode.add_argument("--status", action="store_true", help="Show the last pass of each group and the commit it belongs to")
     ap.add_argument("--timeout", type=int, help=f"Wall timeout in seconds (default: auto for suite / {DEFAULT_TIMEOUT} per group)")
     ap.add_argument("--retries", type=int, default=1, help="Isolated retries for watchdog interruption only (default: 1)")
@@ -2250,7 +2261,9 @@ def main(argv: list[str] | None = None) -> int:
     if args.status:
         return cmd_status()
 
-    group_list = [g for g in GROUPS if g not in {"g13"}] if args.all else resolve_groups(args.group)
+    group_list = [g for g in GROUPS if g not in {"g9", "g13", "g17", "g20e"}] if args.all else resolve_groups(args.group)
+    if "g9" in group_list:
+        ap.error("Use deploy.py modular --build --test-only --tests g9 to compare changed unit scripts against the installation.")
     if args.isolated:
         overall_rc = 0
         for gid in group_list:

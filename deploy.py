@@ -16,7 +16,7 @@ from datetime import datetime
 
 from build import ROOT, MANIFEST, candidate_guard, file_sha, run_build, save_json
 import candidate
-from deploy_checks import auto_groups, bundle_deltas, check_changed_scripts
+from deploy_checks import auto_groups, bundle_deltas, changed_units, check_changed_scripts
 
 sys.path.insert(0, str(ROOT / candidate.TESTS))
 import run_suite
@@ -440,6 +440,15 @@ def run_deployment(args, profile, modular, groups, automatic):
         groups, reason = auto_groups(data, current, desired, set(manifest["outputs"]),
                                      run_suite.resolve_groups("release"), full=args.full, delta=delta)
         print(f"Selected tests ({reason}): {', '.join(groups)}")
+    if "g9" in groups:
+        if callable(delta):
+            delta = delta()
+        run_suite.DEATH_UNITS = changed_units(delta, desired)
+        if not run_suite.DEATH_UNITS:
+            groups.remove("g9")
+            print("  [SKIP] g9: no changed unit scripts in the candidate")
+        else:
+            print(f"  g9: {len(run_suite.DEATH_UNITS)} changed units and their available champion variants")
     if args.test_plan:
         run_suite.use_game(candidate.GAME, tree / candidate.TESTS)
         for gid in groups:

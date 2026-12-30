@@ -1,11 +1,11 @@
-// Cavalry Test Group G12: V4.0 Flight Phase P2 Heuristic Flight AI, Anti-Air AI, Mirror Battles & Old-Engine Fallback (§7.4, §7.6 & §8.2 P2).
+// Cavalry Test Group G12: V4.0 Flight Phase P2 Heuristic Flight AI, Anti-Air AI, Controller Turns & Old-Engine Fallback (§7.4, §7.6 & §8.2 P2).
 // Covers #112..#118:
 //   #112: PaleFlight_Enabled default false check; Solo flyers (wild, tamed, soulbound) NEVER wait & end turn cleanly with 0 targets; flying riders & coffin pets can wait.
 //   #113: Solo flyer 2-turn anti-kite rule (NoMeleeTurns -> MustMeleeThisTurn: dive/land-melee/air-melee if reachable, move closer & never retreat if out of reach; tamed pet parity; Southern Arena Round-1 charge lock exemption).
 //   #114: Flying rider AI (Round-1 airborne productive opening, takeoff >= takeOff + 2*hover gate, pre-exhaustion dive / safe land / fire-avoidance step, 2T post-takeoff land lock compliance, Wing Injury early descent & no re-takeoff, head-stunned rider aloft innate mount skill & safe land, F.executeFlyOver obstacle vaulting without IsTravelling race, air-to-air intercept & 2-tile obstacle-vaulting airborne Wheel About).
 //   #115: Tamed solo flying pets (Eagle Mark, wounded Vulture land + Scavenge) & mounted undead flying coffin pets (Faction.PlayerAnimals vision + AI.isSquadHolding + leash state persistence).
 //   #116: Ground unit anti-air & anti-stall (ground melee 0-stall when only airborne enemies remain, bag ranged/net swap_antiair, archer no panic switch-to-melee vs adjacent overhead flyer, chokepoint actives.pale_pass_under, archer/Flaming Arrows/net/spider-web anti-air priority & strict Reach >= 9 giant net immunity).
-//   #117: Live multi-round AI-vs-AI + side-swapped mirror battles (AB & BA) across all 3 P2 placeholder formations (light flying cav, heavy flying cav, solo flyers) -> 0 deadlocks, 0 stalls, 0 solo-flyer waits, 0 3-turn reachable kiting violations.
+//   #117: Live multi-round checks across all 3 P2 placeholder formations (light flying cav, heavy flying cav, solo flyers) -> 0 deadlocks, 0 stalls, 0 solo-flyer waits, 0 3-turn reachable kiting violations.
 //   #118: Plan B §7.6 non-flight1 old-engine fallback & live CoherentUI #bgp-noble-hud DOM banner ("有单位在空中，暂用基础自动战斗") + immediate resume on landing & flight1-capable query parity.
 
 local mod = ::Hooks.register("z_tmp_cavalry_test_g12", "1.0.0", "Cavalry Test Group G12 Flight P2 AI");
@@ -1418,7 +1418,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                     try { if (tsb.findEntityByID(tsb.m.AllEntities, entry.Unit.getID()) == null) tsb.addEntity(entry.Unit); } catch (eRA) {}
                 }
             }
-            // Keep final leg's living units untouched on map (just like g8_paired_benchmarks.nut) so TurnSequenceBar activeEntity is never nullified before combat exit!
+            // Keep final leg's living units untouched on map so TurnSequenceBar activeEntity is never nullified before combat exit!
             c.eq(completedLegs, 3, "all three flight controllers completed turns");
             c.eq(G12.SoloWaitCalls, 0, "0 solo flyers ever executed Wait across live multi-round battles");
             c.eq(G12.SoloKiteViolations, 0, "0 solo flyers violated 2-turn anti-kite when adjacent same-layer target was reachable");
@@ -2582,7 +2582,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                     function(next) { test_118_local_flight_control(_ts, arena, next); },
                     function(next) {
                         restoreAILight();
-                        if (T.Failed>0) { ::logInfo("[CAV_TEST][BLOCKED] g12 mirror requires flight checks"); next(); return; }
+                        if (T.Failed>0) { ::logInfo("[CAV_TEST][BLOCKED] g12 controller turns require flight checks"); next(); return; }
                         test_117_flight_turns_zero_deadlock(arena, next);
                     }
                 ], function()

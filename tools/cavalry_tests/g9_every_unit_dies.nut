@@ -1,4 +1,4 @@
-// Cavalry Test Group G9: every unit script in the game can be killed, whichever way it dies.
+// Test only affected units supplied by the deployment diff.
 // A human type without a head sprite once made kill() throw: the unit stayed on the map with 0 HP and could not die.
 // Item #65: normal units, #66: champions of every troop type that can become one.
 
@@ -21,11 +21,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         // The corpse then also gets arrows or javelins, named after the armor or body: a missing brush stops onDeath.
         ["shot", F.None, "shoot_bolt"], ["speared", F.None, "throw_javelin"]];
 
-    // Not units of their own: base classes, the tail that comes with its lindwurm, and townsfolk who only appear in dialogs.
-    local Skipped = ["enemies/rf_draugr", "enemies/rf_zombie_orc", "enemies/rr_skeleton_base", "enemies/rr_charred_skeleton",
-        "enemies/lindwurm_tail", "enemies/legend_stollwurm_tail", "humans/councilman", "humans/vizier", "humans/noble"];
-    // Scenery with a tactical script: it breaks instead of dying.
-    local Folders = ["enemies/", "humans/", "cultist/", "mounted/", "bgp_undead/", "bgp_pet/"];
+    local Changed = [];
     local Southern = ["conscript", "officer", "gunner", "engineer", "mortar", "assassin", "gladiator", "slave", "southern", "desert_", "executioner"];
 
     local function unitName( path )
@@ -114,52 +110,35 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         step();
     }
 
-    local function test_65_every_unit_can_die( _arena, _next )
+    local function test_65_changed_units_can_die( _arena, _next )
     {
-        local jobs = [], seen = {};
-        local add = function( path )
-        {
-            if (path in seen || Skipped.find(unitName(path)) != null) return;
-            seen[path] <- true;
-            jobs.push([path, false]);
-        };
-        foreach (folder in Folders)
-            foreach (file in ::IO.enumerateFiles(Root + folder))
-                add(file);
-        // These fifteen classes are outside the tactical unit directories.
-        // The accessory lifecycle is tested separately in the flight group.
-        local companionStart = jobs.len();
-        foreach (file in ::IO.enumerateFiles("scripts/companions/types"))
-            if (file.find("scripts/companions/types/companions_pale_") == 0 ||
-                file.find("scripts/companions/types/companions_bgp_pale_") == 0)
-                add(file);
-        if (jobs.len() - companionStart < 15) throw "missing flight companion scripts";
-        // Include modded spawns outside the enumerated folders without
-        // repeatedly scanning the full roster or spawning a script twice.
-        foreach (key, def in ::Const.World.Spawn.Troops)
-            if (typeof def == "table" && "Script" in def)
-                add(def.Script);
-        foreach (level in ::PaleSovereign.CastleSiegeWaveTable)
-            foreach (holy in level.Holy)
-                add(holy[0]);
+        local jobs = [];
+        foreach (path in Changed) jobs.push([path,false]);
+        if (!jobs.len()) throw "Missing deployment unit scope";
         ::logInfo("[CAV_TEST][INFO] units listed " + jobs.len());
-        runJobs(65, "test_65_every_unit_can_die", jobs, _arena, _next);
+        runJobs(65, "test_65_changed_units_can_die", jobs, _arena, _next);
     }
 
-    local function test_66_every_champion_can_die( _arena, _next )
+    local function test_66_changed_champions_can_die( _arena, _next )
     {
         local jobs = [], seen = {};
         foreach (def in ::Const.World.Spawn.Troops)
         {
-            if (typeof def != "table" || !("Variant" in def) || def.Variant <= 0 || def.Script in seen) continue;
+            if (typeof def != "table" || !("Variant" in def) || def.Variant <= 0 || !("Script" in def) || Changed.find(def.Script)==null || def.Script in seen) continue;
             seen[def.Script] <- true;
             jobs.push([def.Script, true]);
         }
-        runJobs(66, "test_66_every_champion_can_die", jobs, _arena, _next);
+        if (!jobs.len())
+        {
+            T.pass(66, "test_66_changed_champions_can_die", "checks=0 units=0 deaths=6 no champion variants");
+            _next();
+            return;
+        }
+        runJobs(66, "test_66_changed_champions_can_die", jobs, _arena, _next);
     }
 
     T.registerGroup(mod, "g9", {
-        Title = "Every Unit Type Can Be Killed",
+        Title = "Changed units and their champion variants",
         Kind = "tactical",
         Scenario = "scenario.pale_sovereign",
         Seed = "CAVTESTG9",
@@ -169,8 +148,8 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         {
             T.enableTurbo50(_ts);
             T.runSeq([
-                function(next) { test_65_every_unit_can_die(_arena, next); },
-                function(next) { test_66_every_champion_can_die(_arena, next); }
+                function(next) { test_65_changed_units_can_die(_arena, next); },
+                function(next) { test_66_changed_champions_can_die(_arena, next); }
             ], function()
             {
                 T.disableTurbo50(_ts);

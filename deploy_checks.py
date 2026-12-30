@@ -5,6 +5,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 from tempfile import TemporaryDirectory
 from concurrent.futures import ThreadPoolExecutor
 import shutil
@@ -137,6 +138,64 @@ def managed_campaign_members() -> dict[str, str]:
             for name in row["members"]}
 
 
+UNIT_SCRIPT = re.compile(
+    r"scripts/(?:entity/tactical/(?:(?:enemies|humans|cultist|mounted|bgp_undead|bgp_pet)/[\w/]+|direwolf_pet)"
+    r"|companions/types/companions_(?:bgp_)?pale_\w+)\.(?:c?nut)$"
+)
+NON_UNITS = {
+    "enemies/rf_draugr", "enemies/rf_zombie_orc", "enemies/rr_skeleton_base", "enemies/rr_charred_skeleton",
+    "enemies/lindwurm_tail", "enemies/legend_stollwurm_tail", "humans/councilman", "humans/vizier", "humans/noble",
+}
+
+
+def changed_units(delta, desired):
+    """Keep spawnable candidate scripts, excluding deleted members and base classes."""
+    units = set()
+    for archive, (paths, _) in delta.items():
+        if archive not in desired:
+            continue
+        candidates = {p for p in paths if UNIT_SCRIPT.fullmatch(p)}
+        if not candidates:
+            continue
+        with ZipFile(desired[archive][0]) as z:
+            for path in candidates.intersection(z.namelist()):
+                unit = path.rsplit(".", 1)[0]
+                if unit.removeprefix("scripts/entity/tactical/") not in NON_UNITS:
+                    units.add(unit)
+    return sorted(units)
+
+
+LEDGER_FILES = {
+    "faction_" + item for item in (
+        "hub_core", "campaign_records", "economy", "facilities", "logistics", "orders", "war", "crisis",
+        "undead_crisis", "regions", "border", "retinue", "job_targets", "objectives", "bids", "barbarian_orc",
+    )
+} | {"frontier_" + item for item in ("accounts", "forces", "invasion", "trade", "orcs", "diplomacy")}
+
+
+def specialist_groups(path):
+    """Only state-changing systems opt into long-running checks."""
+    p = path.replace("\\", "/").lower()
+    if not p.endswith((".nut", ".cnut")):
+        return set()
+    stem = p.rsplit(".", 1)[0]
+    if stem.removeprefix("pale_sovereign/") in LEDGER_FILES and stem.startswith("pale_sovereign/"):
+        return {"g20e"}
+    if stem.rsplit("/", 1)[-1].startswith(("planb_", "frontline_planb_")):
+        return set()
+    if (stem in {"pale_sovereign/autopilot", "pale_sovereign/flight", "pale_sovereign/mounts",
+                 "mod_bg_unique_perks/autopilot", "pale_sovereign/flight_charge", "pale_sovereign/flight_hooks"}
+            or stem.startswith(("pale_sovereign/mounts_ai", "pale_sovereign/flight_ai", "pale_sovereign/mounts_charge",
+                                "pale_sovereign/mounts_formation_charge", "pale_sovereign/mounts_hooks",
+                                "pale_sovereign/mounts_pets", "pale_sovereign/mounts_coffins",
+                                "pale_sovereign/mounts_trait_combat", "mod_bg_unique_perks/autopilot/",
+                                "autopilot/", "scripts/ai/autopilot_", "scripts/ai/tactical/",
+                                "mod_ac_ph_compat/flight_pet", "mod_ac_ph_compat/pet_skills",
+                                "scripts/companions/types/", "scripts/entity/tactical/bgp_pet/"))):
+        return {"g17"}
+    return set()
+
+
 def impact(path: str) -> tuple[str, set[str]] | None:
     """Only narrow a run for well-understood, isolated changes."""
     p = path.replace("\\", "/").lower()
@@ -162,11 +221,11 @@ def impact(path: str) -> tuple[str, set[str]] | None:
         return "camp events", {"g2", "g7", "g15", "g18"}
     if p.startswith(("pale_sovereign/elemental/", "pale_sovereign/bbfusion/", "mod_maxi_tooltips/",
                      "scripts/!mods_preload/bbfusion_", "scripts/!mods_preload/mod_elemental_")):
-        return "resistance and gear", {"g3", "g11", "g14", "g15", "g17", "g21"}
+        return "resistance and gear", {"g3", "g11", "g14", "g15", "g21"}
     if p.startswith(("pale_sovereign/frontier_", "pale_sovereign/faction_", "pale_sovereign/north_expansion/",
                      "scripts/!mods_preload/mod_north_expansion", "pale_sovereign/mount_modules/mammoth",
                      "mod_hsc/frontier_", "scripts/events/events/hsc_front_")):
-        return "frontier", {"g9", "g12", "g15", "g16", "g17", "g19", "g20", "g21"}
+        return "frontier", {"g12", "g15", "g16", "g19", "g20", "g21"}
     if p.startswith(("gfx/fh_", "brushes/fh_", "gfx/skills/fh_", "gfx/ui/perks/fh_")) and p.endswith((".png", ".jpg", ".brush")):
         return "frontier art", {"g7"}
     if p.startswith("ui/mods/fh_"):
@@ -175,7 +234,7 @@ def impact(path: str) -> tuple[str, set[str]] | None:
         return "unit scripts", {"g9"}
     if p.startswith(("pale_sovereign/mounts_ai", "pale_sovereign/flight_ai", "mod_bg_unique_perks/autopilot/",
                      "autopilot/", "scripts/ai/autopilot_", "scripts/ai/tactical/")):
-        return "AI", {"g1a", "g1b", "g3", "g4", "g6", "g11", "g12", "g17"}
+        return "AI", {"g1a", "g1b", "g3", "g4", "g6", "g11", "g12"}
     if p.startswith(("pale_sovereign/classes/pale_flight_event.", "scripts/events/events/pale_evt_", "gfx/ui/events/evt_flight_")):
         return "events", {"g2", "g4", "g15"}
     if p in {"pale_sovereign/flight_visuals.nut", "pale_sovereign/flight_skill_fx.nut"}:
@@ -229,6 +288,7 @@ def auto_groups(data: Path, current: dict, desired: dict, bundles: set[str], rel
         elif structure_changed:
             counts["media member list"] += 1
         for path in sorted(paths):
+            selected.update(specialist_groups(path))
             rule = impact(path)
             if rule is None:
                 broad = True
@@ -239,6 +299,10 @@ def auto_groups(data: Path, current: dict, desired: dict, bundles: set[str], rel
                     broad = True
                 counts[label] += 1
                 selected.update(groups)
+    if changed_units(delta, desired):
+        selected.add("g9")
+    else:
+        selected.discard("g9")
     if broad or not selected:
         selected.update(release)
     groups = [gid for gid in release if gid in selected] + sorted(selected - set(release))

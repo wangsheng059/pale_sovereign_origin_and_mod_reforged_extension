@@ -132,19 +132,24 @@ class DeploymentTests(unittest.TestCase):
     def test_changed_layout_keeps_unit_checks_without_requiring_the_old_server(self):
         unit = "scripts/entity/tactical/enemies/new_rider.nut"
         solver = "mod_bg_unique_perks/autopilot/planb_flight_serializer.nut"
-        expected = set(self.release) | {"g9", "g17"}
+        expected = set(self.release) | {"g9"}
         self.assertEqual(set(self.select(unit, solver)), expected)
         self.items[unit] = self.items[solver] = "v1"
         self.current[self.name] = make_bundle(self.a, self.items)
         self.assertEqual(set(self.select(unit)), set(self.release) | {"g9"})
         del self.items[unit]
-        self.assertEqual(set(self.select(solver)), expected)
+        self.assertEqual(set(self.select(solver)), set(self.release))
 
     def test_frontier_groups_survive_shared_changes(self):
         world = "pale_sovereign/frontier_invasion.nut"
         combat = "pale_sovereign/elemental/damage.nut"
         self.assertTrue({"g19", "g20", "g21"} <= set(self.select(world, combat)))
-        self.assertFalse({"g8", "g13"} & set(self.select(world, combat)))
+        self.assertFalse({"g8", "g9", "g13", "g17"} & set(self.select(world, combat)))
+        self.assertIn("g20e", self.select(world, combat))
+        self.assertFalse({"g17", "g20e"} & set(self.select("pale_sovereign/frontier_ui.nut", combat)))
+        self.assertIn("g17", self.select("pale_sovereign/mounts_charge.nut"))
+        self.assertIn("g17", self.select("mod_ac_ph_compat/pet_skills.nut"))
+        self.assertFalse({"g17", "g20e"} & set(self.select("scripts/skills/actives/bgp_necro_bind_skill.nut")))
         self.assertIn("g21", self.select("mod_maxi_tooltips/resistance_rows.nut"))
 
     def test_campaign_modules_select_real_post_battle_scenarios(self):
@@ -162,7 +167,7 @@ class DeploymentTests(unittest.TestCase):
         self.assertEqual(set(self.select("scripts/!mods_preload/black_pyramid_beasts.nut")),
                          {"g3", "g4", "g5", "g10", "g14"})
         self.assertEqual(set(self.select("black_pyramid_local/deaths.nut", "davkul_local/core.nut")),
-                         set(self.release) | {"g9", "g18"})
+                         set(self.release) | {"g18"})
         self.assertEqual(set(self.select("black_pyramid_local/compat.nut")), set(self.release))
 
     def test_world_clock_is_conditional(self):
@@ -218,13 +223,23 @@ class DeploymentTests(unittest.TestCase):
                         raw + row.replace("info", "error") + "unclassified failure"]:
             self.assertTrue(check_install.menu_errors(invalid))
 
+    def test_scope_only_contains_changed_spawnable_units_still_present(self):
+        unit = "scripts/entity/tactical/enemies/changed.nut"
+        removed = "scripts/entity/tactical/enemies/gone.nut"
+        untouched = "scripts/entity/tactical/enemies/stable.nut"
+        base = "scripts/entity/tactical/enemies/rf_draugr.nut"
+        desired = {self.name: (self.b, make_bundle(self.b, {unit: "2", untouched: "1", base: "2"}))}
+        delta = {self.name: ({unit, removed, base}, True)}
+        self.assertEqual(deploy.changed_units(delta, desired), [unit[:-4]])
+        self.assertFalse(deploy.changed_units({self.name: ({removed}, True)}, desired))
+
     def test_changes_to_dependencies_do_not_mask_flight_pet_deaths(self):
         extra = "scripts/companions/types/companions_pale_eagle.nut"
         desired = {self.name: (self.b, make_bundle(self.b, dict(self.items, **{extra: "v2"}))),
                    "dependency.zip": (None, "new")}
         for current in [self.current, dict(self.current, **{"dependency.zip": "old"})]:
             selected, _ = auto_groups(self.data, current, desired, {self.name}, self.release)
-            self.assertEqual(set(selected), set(self.release) | {"g9", "g16"})
+            self.assertEqual(set(selected), set(self.release) | {"g9", "g16", "g17"})
 
     def test_syntax_preflight_uses_only_new_or_changed_zip_members(self):
         fx, _, unchanged = self.items

@@ -1129,7 +1129,7 @@ T.registerGroup <- function( _mod, _gid, _def )
     this.installSuiteRunner(_mod, { Plans = [plan] });
 };
 
-// Legacy single-group bootstrap (retained for standalone scripts such as g8_paired_benchmarks.nut).
+// Single-group bootstrap for standalone diagnostics.
 T.installBootstrap <- function( _mod, _cfg )
 {
     this.installSaveGuard(_mod);
