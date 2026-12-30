@@ -41,7 +41,7 @@ S.isEnemy <- function( _user, _tile )
 S.directDamage <- function( _user, _skill, _target, _amount )
 {
     local hit = clone ::Const.Tactical.HitInfo;
-    hit.DamageRegular = ::Math.floor(_amount);
+    hit.DamageRegular = ::Elemental.packetFloor(_amount);
     if (hit.DamageRegular <= 0)
         return;
     hit.DamageArmor = 0;

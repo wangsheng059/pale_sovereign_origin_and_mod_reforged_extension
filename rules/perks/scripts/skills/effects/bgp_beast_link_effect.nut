@@ -116,7 +116,7 @@ this.bgp_beast_link_effect <- ::inherit("scripts/skills/skill", {
 	function onTargetKilled( _targetEntity, _skill )
 	{
 		local actor = this.getContainer().getActor();
-		if (_targetEntity == null || _targetEntity.isAlliedWith(actor))
+		if (!::BGP.wasEnemyKill(actor, _targetEntity))
 			return;
 		::BGP.triggerHuntingFever();
 

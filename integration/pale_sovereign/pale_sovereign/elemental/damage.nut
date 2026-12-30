@@ -6,6 +6,9 @@ E.round <- @(v) ::Math.floor(v+0.5).tointeger();
 E.minimumDamage <- @() this.Mod.ModSettings.getSetting("ElementalPhys_MinimumDamage").getValue();
 E.keepPositive <- @(raw,n) n==0 && raw>0 && this.minimumDamage() ? 1 : n;
 E.hpLoss <- @(raw) this.keepPositive(raw,this.round(raw));
+// Preserve the fraction for a standalone packet that would disappear before
+// mitigation. Armor, immunity, sharing and the final HP floor still run once.
+E.packetFloor <- @(raw) raw>0 && raw<1 && this.minimumDamage() ? raw : ::Math.floor(raw);
 E.physical <- function(raw,resist,minimum=0)
 {
     return ::Math.max(minimum,this.hpLoss(raw*(100-resist)*0.01));

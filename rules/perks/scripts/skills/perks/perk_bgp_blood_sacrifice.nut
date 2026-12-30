@@ -49,7 +49,7 @@ this.perk_bgp_blood_sacrifice <- ::inherit("scripts/skills/skill", {
 	function onTargetKilled( _targetEntity, _skill )
 	{
 		local actor = this.getContainer().getActor();
-		if (_targetEntity == null || _targetEntity.isAlliedWith(actor))
+		if (!::BGP.wasEnemyKill(actor, _targetEntity))
 			return;
 
 		if (this.m.Stacks >= 5) return;

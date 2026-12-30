@@ -90,7 +90,7 @@ this.perk_bgp_gods_gaze <- ::inherit("scripts/skills/skill", {
 	function onTargetKilled( _targetEntity, _skill )
 	{
 		local actor = this.getContainer().getActor();
-		if (_targetEntity == null || _targetEntity.isAlliedWith(actor))
+		if (!::BGP.wasEnemyKill(actor, _targetEntity))
 			return;
 
 		local choices = [];

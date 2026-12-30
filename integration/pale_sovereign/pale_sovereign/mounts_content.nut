@@ -1908,8 +1908,8 @@ MC.startSpectralCharge <- function( _skill, _rider, _plan )
 
 MC.dealSoulDamage <- function( _user, _skill, _target, _amount, _impact=true )
 {
-    if (::Elemental.enabled()) return ::Elemental.deal(_target,_user,_skill,7,M.floor(_amount),_impact?"direct":"echo",0,_impact);
-    local dmg = M.floor(_amount).tointeger();
+    local dmg = ::Elemental.packetFloor(_amount);
+    if (::Elemental.enabled()) return ::Elemental.deal(_target,_user,_skill,7,dmg,_impact?"direct":"echo",0,_impact);
     if (dmg <= 0 || _target == null || ::MSU.isNull(_target) || !_target.isAlive() || _target.isDying())
         return;
     local hit = clone ::Const.Tactical.HitInfo;

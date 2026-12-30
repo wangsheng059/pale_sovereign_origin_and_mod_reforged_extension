@@ -114,7 +114,7 @@ this.pale_ud_perk <- ::inherit("scripts/skills/skill", {
             case "ghastly_edge":
                 if (isRealActor)
                 {
-                    local bonus = ::Math.floor(actor.getBravery() * 0.05);
+                    local bonus = ::Elemental.packetFloor(actor.getBravery() * 0.05);
                     ret.push({ id = 10, type = "text", icon = "ui/icons/direct_damage.png",
                         text = "当前近战武器命中附加 " + ::MSU.Text.colorPositive("" + bonus) + " 点无视护甲魂伤（⌊决心 × 5%⌋）" });
                 }
@@ -407,9 +407,9 @@ this.pale_ud_perk <- ::inherit("scripts/skills/skill", {
                 local actor = this.getContainer().getActor();
                 if (actor != null && !::MSU.isNull(actor) && !_targetEntity.isAlliedWith(actor))
                 {
-                    local bonus = ::Math.floor(actor.getBravery() * 0.05);
+                    local bonus = ::Elemental.packetFloor(actor.getBravery() * 0.05);
                     if (bonus > 0)
-                        { if (::Elemental.enabled()) ::Elemental.deal(_targetEntity,actor,this,7,::Math.floor(bonus),"direct",0,true); else ::PaleSovereign.directDamage(actor, this, _targetEntity, bonus); }
+                        { if (::Elemental.enabled()) ::Elemental.deal(_targetEntity,actor,this,7,bonus,"direct",0,true); else ::PaleSovereign.directDamage(actor, this, _targetEntity, bonus); }
                 }
             }
             return;

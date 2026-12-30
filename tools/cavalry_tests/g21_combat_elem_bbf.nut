@@ -555,6 +555,10 @@ local function frontier(c)
         c.eq(E.deal(t,a,null,3,1,"direct",0,false),1,"0.4 positive HP rounds to one");
         c.eq(E.deal(t,a,null,3,1,"dot",0,false),1,"periodic minimum");
         c.eq(E.deal(t,a,null,3,1,"direct",100,false),0,"pure armor has no HP minimum");
+        local beforePacket=t.getHitpoints();
+        S.directDamage(a,null,t,0.25);
+        c.eq(t.getHitpoints(),beforePacket-1,"positive independent hit reaches native damage");
+        c.eq(E.deal(t,a,null,3,E.packetFloor(0.2),"direct",0,false),1,"positive independent elemental packet");
         c.eq(E.physical(0.3,50),1,"post-armor positive physical");
         c.eq(E.physical(0.0,50),0,"fully absorbed physical");
         local h=clone ::Const.Tactical.HitInfo;
@@ -572,6 +576,9 @@ local function frontier(c)
         c.eq(split.RiderHP,3,"one point was already allocated to the mount");
         E.minimumDamage=@() false;
         c.eq(E.deal(t,a,null,3,1,"direct",0,false),0,"disabled restores rounding");
+        beforePacket=t.getHitpoints();
+        S.directDamage(a,null,t,0.25);
+        c.eq(t.getHitpoints(),beforePacket,"disabled restores early direct flooring");
         E.minimumDamage=originalMinimum;
         t.getItems().unequip(bodyArmor);t.getFlags().remove("FH_Species");
 

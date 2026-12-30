@@ -62,7 +62,7 @@ this.perk_bgp_crowd_favorite <- ::inherit("scripts/skills/skill", {
 
 	function onTargetKilled( _targetEntity, _skill )
 	{
-		if (_targetEntity == null || _targetEntity.isAlliedWith(this.getContainer().getActor()))
+		if (!::BGP.wasEnemyKill(this.getContainer().getActor(), _targetEntity))
 			return;
 		this.addStack();
 	}

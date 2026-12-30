@@ -93,7 +93,7 @@ this.perk_bgp_sword_saint <- ::inherit("scripts/skills/skill", {
 
 	function onTargetKilled( _targetEntity, _skill )
 	{
-		if (_targetEntity == null || _targetEntity.isAlliedWith(this.getContainer().getActor()))
+		if (!::BGP.wasEnemyKill(this.getContainer().getActor(), _targetEntity))
 			return;
 		this.spreadFear();
 	}

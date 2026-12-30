@@ -127,7 +127,7 @@ this.pale_barrow_crows <- ::inherit("scripts/entity/tactical/actor", {
             || _hitInfo.Injuries == ::Const.Injury.BurningAndPiercingBody
             || _hitInfo.Injuries == ::Const.Injury.BurningAndPiercingHead))
         {
-            _hitInfo.DamageRegular = ::Math.floor(_hitInfo.DamageRegular * 1.33);
+            _hitInfo.DamageRegular = ::Elemental.packetFloor(_hitInfo.DamageRegular * 1.33);
         }
         return this.actor.onDamageReceived(_attacker, _skill, _hitInfo);
     }
