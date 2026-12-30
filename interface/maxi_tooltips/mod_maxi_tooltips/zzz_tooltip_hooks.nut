@@ -19,6 +19,14 @@
 
 ::ModMaxiTooltips.ModHook.hook("scripts/ui/screens/tooltip/tooltip_events", function(q) {
 
+	// A queued map hover can arrive after the world state has been disposed.
+	q.strategic_queryTileTooltipData = @(__original) function(...) {
+		if (!("State" in ::World) || ::World.State == null || ::MSU.isNull(::World.State))
+			return null;
+		vargv.insert(0, this);
+		return __original.acall(vargv);
+	}
+
 	q.general_queryUIPerkTooltipData = @(__original) function( _entityId, _perkId ) {
 		local perk = this.Const.Perks.findById(_perkId);
 

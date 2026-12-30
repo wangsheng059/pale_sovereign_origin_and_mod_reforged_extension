@@ -34,7 +34,7 @@
 .fh-res-box.compact .fh-res-cell {
     width: 25%;
 }
-.fh-res-cell img { display: block; width: 22px; height: 22px; margin: 0 auto 1px; }
+.fh-res-cell img { display: block; width: 11px; height: 11px; margin: 0 auto 1px; }
 .fh-res-value { font-size: 12px; font-weight: bold; line-height: 14px; letter-spacing: -.25px; text-align: center; }
 .fh-res-cell.strong .fh-res-value { color: #184922; }
 .fh-res-cell.weak .fh-res-value { color: #7b1816; }

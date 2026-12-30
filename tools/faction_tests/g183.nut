@@ -315,6 +315,7 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                                     tag = cur.Tag, compact = res.compact, parentW = res.parentWidth,
                                     rows = res.rowCount, cells = res.cellCount, stacks = res.stackCount,
                                     layout = res.rowLayout, missing = res.missingIcons, badSize = res.badIconSize,
+                                    iconW = res.iconWidth, iconH = res.iconHeight,
                                     gridIcons = res.gridIconCount, badGrid = res.badGridIconSize,
                                     hasAttr = res.hasAttrList, bars = res.barIds,
                                     overflow = res.overflowX, strong = res.strongCount, weak = res.weakCount,
@@ -345,7 +346,7 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                                     c.eq(res.rowCount, 1, "Plan 3 sparse 3 cells fit in 1 row");
                                     c.eq(res.rowLayout, "one_group", "Plan 3 sparse 3 cells single group");
                                     c.eq(res.missingIcons, 0, "Plan 3 sparse icons loaded");
-                                    c.eq(res.badIconSize, 0, "Plan 3 sparse resistance icons 22x22");
+                                    c.eq(res.badIconSize, 0, "Plan 3 sparse resistance icons 11x11");
                                     c.eq(res.overflowX, 0, "Plan 3 sparse no horizontal overflow");
                                     c.ok(res.hasAttrList, "Plan 2 TacticalTooltip_Attributes=All shows attribute list");
                                     c.eq(res.barIds.find("50"), null, "Plan 2 hides zero-max head armor bar on ghost");
@@ -359,7 +360,7 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                                     c.eq(res.cellCount, 8, "8 resistance columns " + cur.Tag);
                                     c.eq(res.keys, "physical,magic,fire,ice,thunder,acid,holy,necro", "8 icon keys order " + cur.Tag);
                                     c.eq(res.missingIcons, 0, "all resistance & stack icons loaded " + cur.Tag);
-                                    c.eq(res.badIconSize, 0, "all resistance icons 22x22 " + cur.Tag);
+                                    c.eq(res.badIconSize, 0, "all resistance icons 11x11 " + cur.Tag);
                                     c.eq(res.overflowX, 0, "no horizontal overflow " + cur.Tag);
                                     if (cur.ShowBreakdown)
                                         c.ok(res.summaryText.find("来源：") != null, "A1 ShowBreakdown=true shows persistent summary " + cur.Tag);

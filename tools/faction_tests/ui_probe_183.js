@@ -245,6 +245,8 @@
                     stackCount: 0,
                     missingIcons: 0,
                     badIconSize: 0,
+                    iconWidth: 0,
+                    iconHeight: 0,
                     gridIconCount: 0,
                     badGridIconSize: 0,
                     hasAttrList: false,
@@ -335,7 +337,9 @@
                                 ++res.missingIcons;
                             } else {
                                 var rect = el.getBoundingClientRect();
-                                if (Math.abs(rect.width - 22) > 2 || Math.abs(rect.height - 22) > 2) {
+                                res.iconWidth = rect.width;
+                                res.iconHeight = rect.height;
+                                if (Math.abs(rect.width - 11) > 0.5 || Math.abs(rect.height - 11) > 0.5) {
                                     ++res.badIconSize;
                                 }
                             }
