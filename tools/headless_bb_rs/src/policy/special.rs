@@ -76,6 +76,7 @@ pub fn execute_pale_soul_chain_rs(b: &mut FlatBattleState, uid: usize, ti: usize
     on_actor_used_active_skill(b, uid, false);
     on_non_free_skill_executed(b, uid, sc_ap, false, false, false, false, false);
     b.soul_chain_marked_uid = ti as i16;
+    b.soul_chain_avail = 0;
     b.actors[ti].effects |= EFF_PALE_BOUND_SOUL;
     if b.actors[ti].morale == MORALE_FLEEING {
         b.actors[ti].morale = MORALE_BREAKING;

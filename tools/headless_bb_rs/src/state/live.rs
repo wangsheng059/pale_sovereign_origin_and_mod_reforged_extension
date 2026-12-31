@@ -233,7 +233,8 @@ fn parse_live_public_value_inner(
         fire_tile_turns: [0; MAX_TILES],
         blitzkrieg_used: [0, 0],
         onslaught_used: [0, 0],
-        soul_chain_avail: if v.get("canSChain").and_then(|x| x.as_bool()).unwrap_or(true) { 1 } else { 0 },
+        soul_chain_avail: u8::from(v.get("canSChain").and_then(Value::as_bool).unwrap_or(true)
+            && v.get("autoChain").and_then(Value::as_bool).unwrap_or(true)),
         soul_chain_thr: v.get("sChainThr").and_then(|x| x.as_u64()).unwrap_or(100).min(100) as u8,
         soul_bind_avail: if v.get("canSBind").and_then(|x| x.as_bool()).unwrap_or(true) { 1 } else { 0 },
         skill_exec_seq: 1,
@@ -562,7 +563,10 @@ fn parse_live_public_value_inner(
             if let Some(bbl) = av.get("bagBombLight").and_then(|x| x.as_u64()) {
                 a.bag_bomb_light_mask = (bbl & 0xFF) as u8;
             }
-            if av.get("isSoulCol").and_then(|x| x.as_bool()).unwrap_or(false) { a.flags2 |= FL2_SOUL_COLLECTIBLE; }
+            if av.get("isSoulCol").and_then(Value::as_bool).unwrap_or(false)
+                && !(state.oath == 2 && av.get("soulSeatFull").and_then(Value::as_bool).unwrap_or(false)) {
+                a.flags2 |= FL2_SOUL_COLLECTIBLE;
+            }
             if av.get("isSoulBnd").and_then(|x| x.as_bool()).unwrap_or(false) { a.flags2 |= FL2_SOULBOUND_CORPSE_SRC; }
             a.skills = SK_PRIMARY_MELEE;
             if av.get("is2H").and_then(|x| x.as_bool()).unwrap_or(false) { a.flags |= FL_IS_2H; }
@@ -2415,7 +2419,7 @@ fn parse_live_public_value_inner(
                 ];
             }
             let opt_live_ap_max = av.get("apMax").and_then(|x| x.as_i64()).map(|v| v.clamp(2, 30) as i16);
-            let has_base_ap_max = if let Some(bam) = av.get("baseApMax").and_then(|x| x.as_i64()) {
+            let has_base_ap_max = if let Some(bam) = av.get("baseApMax").or_else(|| av.get("posBaseAP")).and_then(|x| x.as_i64()) {
                 let bam_c = bam.clamp(2, 30) as i16;
                 a.ap_max = bam_c;
                 if let Some(live_apm) = opt_live_ap_max {
@@ -2832,6 +2836,9 @@ fn parse_live_public_value_inner(
             if let Some(j) = av.get("vip").and_then(|x| x.as_i64()).and_then(resolve_ext) {
                 state.actors[uid].vip_uid = j as i8;
                 state.actors[uid].vip_radius = av.get("vipR").and_then(|x| x.as_i64()).unwrap_or(1).clamp(1, 9) as u8;
+            }
+            if let Some(j) = av.get("posBy").and_then(Value::as_i64).and_then(resolve_ext) {
+                state.actors[uid].possessor = j as i16;
             }
             if let Some(j) = av.get("masterId").and_then(|x| x.as_i64()).and_then(resolve_ext) {
                 state.actors[uid].master_uid = j as i16;

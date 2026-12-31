@@ -210,7 +210,7 @@ pub(super) fn try_mentor_skills(
         for i in 0..b.n_actors {
             if !b.is_root_skill_target_ok(uid, rf_slot_opt, SSID_FLESH_REFORGE, i) { continue; }
             let al = &b.actors[i];
-            if !al.alive() || al.side != side || !al.is_undead() || al.is_summon() { continue; }
+            if !b.can_graft_to(uid, i) { continue; }
             if b.map.tile_dist(a.tile, al.tile) > rf_rng { continue; }
             let has_bone = (al.effects & EFF_GRAFT_BONE) != 0;
             let has_tendon = (al.effects & EFF_GRAFT_TENDON) != 0;
@@ -251,7 +251,7 @@ pub(super) fn try_mentor_skills(
     let pos_slot_opt = a.find_skill_slot_idx(SSID_POSSESS_UNDEAD);
     let (pos_ap_s, pos_fat_s) = a.necro_spell_ap_fat(SSID_POSSESS_UNDEAD, 2, a.possess_ap, a.possess_fat);
     let pos_rng_s = (a.possess_range as i32).max(1);
-    let can_pos_now = (a.skills & SK_POSSESS) != 0
+    let can_pos_now = (a.skills & SK_POSSESS) != 0 && !b.holds_possession(uid)
         && !a.is_live_slot_root_unusable(SSID_POSSESS_UNDEAD)
         && a.ap >= pos_ap_s
         && can_raise_in_peace(b, uid)
@@ -273,7 +273,7 @@ pub(super) fn try_mentor_skills(
             let base_dps = 0.5 * ((al.dmg_min + al.dmg_max) as f32);
             let inf_fresh = al.infusion_turns == 0 && (al.effects & EFF_INFUSED) == 0;
             let inf_need_heal = al.hp < al.hp_max && (al.hp_pct() < 0.75 || al.infusion_turns <= 1);
-            if can_inf_now && d_al >= inf_rmin_s && d_al <= inf_rmax_s && (inf_fresh || inf_need_heal) && !al.is_summon() {
+            if can_inf_now && d_al >= inf_rmin_s && d_al <= inf_rmax_s && (inf_fresh || inf_need_heal) && (!al.is_summon() || al.is_pale_exclusive_champion()) {
                 let swing_bonus = if inf_fresh && al.is_turn_done == 0 && ((al.ap_max + 4) / al.pri_ap.max(4) as i16 > al.ap_max / al.pri_ap.max(4) as i16 || al_ed >= 2) { 35.0 } else { 0.0 };
                 let heal_bonus = if al.hp < al.hp_max { (1.0 - al.hp_pct()) * 40.0 } else { 0.0 };
                 let sc = if inf_fresh { base_dps + swing_bonus + if al.is_2h() { 25.0 } else { 0.0 } + heal_bonus } else { heal_bonus + 12.0 };

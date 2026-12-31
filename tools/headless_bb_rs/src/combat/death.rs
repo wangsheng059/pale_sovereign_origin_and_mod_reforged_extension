@@ -125,12 +125,7 @@ pub fn apply_corpse_blast_stage_ex(
         ob_tot *= 0.85;
     }
     if tgt.possessed_turns > 0 || (tgt.effects & EFF_POSSESSED) != 0 {
-        if tgt.possess_will > 0 {
-            let red = ((tgt.possess_will as f32) * 0.25 - 5.0).clamp(0.0, 30.0) * 0.01;
-            ob_tot *= 1.0 - red;
-        } else {
-            ob_tot *= 0.75;
-        }
+        ob_tot *= tgt.possessed_received_mult();
     }
     if (tgt.effects & EFF_CRUS_WARD) != 0 {
         ob_tot *= 0.85;
@@ -400,6 +395,9 @@ pub fn on_actor_killed_ext(
     let v_ghost = (b.actors[victim_uid].effects & EFF_GHOST_RACIAL) != 0;
     let v_sum = b.actors[victim_uid].is_summon();
     let v_soulbound = (v_flags2 & FL2_SOULBOUND_CORPSE_SRC) != 0;
+    let chained = b.soul_chain_marked_uid == victim_uid as i16
+        || b.actors[victim_uid].effects & EFF_PALE_BOUND_SOUL != 0;
+    let reserved = chained && b.oath == 2;
     let v_hp_max = b.actors[victim_uid].hp_max;
     let mut dawnstar_morale_uid: Option<usize> = None;
     if let Some(uid) = killer_uid {
@@ -527,12 +525,13 @@ pub fn on_actor_killed_ext(
         }
         let front=b.actors[victim_uid].front;
         if !b.field.guards.is_empty() {b.field.guards.retain(|&t|t!=v_tile);}
-        if !decapitated && !v_ghost && !v_sum && !front.no_raise && (!v_skel || v_soulbound || front.eligible_guard) {
+        if (!decapitated || reserved) && !v_ghost && !v_sum && !front.no_raise
+            && (!v_skel || v_soulbound || front.eligible_guard || chained) {
             let victim = &b.actors[victim_uid];
-            let is_self_res_corpse = (v_flags & FL_IS_ZOMBIE) != 0 && (v_flags2 & FL2_HAS_SELF_RES) == 0;
+            let is_self_res_corpse = !reserved && (v_flags & FL_IS_ZOMBIE) != 0 && (v_flags2 & FL2_HAS_SELF_RES) == 0;
             let is_high_wep = victim.is_2h() || victim.dmg_max >= 65;
             b.corpse_tile[v_tile as usize] = CORPSE_PRESENT
-                | if v_soulbound { CORPSE_SOULBIND } else { 0 }
+                | if v_soulbound && !reserved { CORPSE_SOULBIND } else { 0 }
                 | if is_self_res_corpse { CORPSE_SELF_RES } else { 0 }
                 | if is_high_wep { CORPSE_HIGH_WEP } else { 0 }
                 | if v_side != 0 { CORPSE_SIDE1 } else { 0 };
@@ -544,7 +543,10 @@ pub fn on_actor_killed_ext(
             let is_consecrated_corpse = (victim.effects2 & EFF2_CONSECRATED_CORPSE) != 0
                 || (victim.tac_abil_mask & TAC_CRUS_ANY) != 0
                 || victim.crusader_t4_aura_radius > 0;
-            if is_consecrated_corpse {
+            if reserved {
+                b.set_corpse_raise_info(v_tile as usize, CORPSE_RFLAG_KNOWN | CORPSE_RFLAG_UNRAISABLE
+                    | CORPSE_RFLAG_PALE_SOUL | CORPSE_RFLAG_NATIVE_KNOWN, 0, 0);
+            } else if is_consecrated_corpse {
                 // Consecrated Crusader corpses stay present for Corpse Explosion / Flesh Reforge,
                 // but cannot be resurrected by player or enemy necromancers.
                 b.set_corpse_raise_info(v_tile as usize, CORPSE_RFLAG_KNOWN | CORPSE_RFLAG_UNRAISABLE, 0, 0);
@@ -552,7 +554,11 @@ pub fn on_actor_killed_ext(
                 b.clear_corpse_raise_info(v_tile as usize);
             }
             dropped_corpse = true;
-            if front.eligible_guard {b.field.guards.push(v_tile);}
+            if chained && !reserved {
+                let (flags, hp, ap) = b.corpse_raise_info(v_tile as usize);
+                b.set_corpse_raise_info(v_tile as usize, flags | CORPSE_RFLAG_PALE_SOUL, hp, ap);
+            }
+            if front.eligible_guard && !reserved { b.field.guards.push(v_tile); }
         }
     }
     if v_side == 1 {
@@ -562,7 +568,7 @@ pub fn on_actor_killed_ext(
     }
 
     // Undead Self-Resurrection scheduling BEFORE Death Burst so `isPendingResurrection` skips scheduled corpses (#31)!
-    if (v_flags & FL_IS_ZOMBIE) != 0 && (v_flags2 & FL2_HAS_SELF_RES) == 0 && !v_sum && v_tile >= 0 {
+    if !reserved && (v_flags & FL_IS_ZOMBIE) != 0 && (v_flags2 & FL2_HAS_SELF_RES) == 0 && !v_sum && v_tile >= 0 {
         let is_hero = (v_flags2 & FL2_ZOMBIE_HERO) != 0;
         let is_knight = (v_flags2 & FL2_ZOMBIE_KNIGHT) != 0;
         let res_chance = if is_hero {

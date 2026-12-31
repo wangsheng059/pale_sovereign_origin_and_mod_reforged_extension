@@ -414,13 +414,17 @@ pub(super) fn after_fall(b: &mut FlatBattleState, victim: usize, tile: i16) {
     }
 }
 
-/// `effects.possessing_undead` ends, and with it the possession. The client does not say who holds whom.
+/// Keep the unknown-caster fallback for native zombies in legacy snapshots only.
 fn lose_focus(b: &mut FlatBattleState, caster: usize) {
     let side = b.actors[caster].side;
     for a in &mut b.actors[..b.n_actors] {
-        if a.side == side && a.possessed_turns > 0 && a.possess_will == 0 && (a.possessor < 0 || a.possessor == caster as i16) {
+        if a.possessed_turns > 0 && (a.possessor == caster as i16 ||
+            (a.side == side && a.possessor < 0 && a.possess_will == 0)) {
+            a.possessor = -1;
+            a.possess_will = 0;
             a.possessed_turns = 0;
             a.effects &= !EFF_POSSESSED;
+            a.ap = a.ap.min(a.dynamic_ap_max());
         }
     }
 }

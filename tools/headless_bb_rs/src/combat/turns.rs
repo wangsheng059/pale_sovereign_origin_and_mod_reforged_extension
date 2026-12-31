@@ -784,6 +784,7 @@ pub fn on_actor_turn_end(b: &mut FlatBattleState, uid: usize) {
         if a.possessed_turns <= 0 {
             a.effects &= !EFF_POSSESSED;
             a.possess_will = 0;
+            a.possessor = -1;
         }
     }
     if a.infusion_turns > 0 {

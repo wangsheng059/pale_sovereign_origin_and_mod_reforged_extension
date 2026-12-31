@@ -162,7 +162,7 @@ pub fn execute_flesh_reforge(b: &mut FlatBattleState, uid: usize, ti: usize) -> 
     if uid >= b.n_actors || ti >= b.n_actors || !b.actors[uid].alive() || !b.actors[ti].alive() {
         return false;
     }
-    if (b.actors[uid].skills & SK_FLESH_REFORGE) == 0 {
+    if (b.actors[uid].skills & SK_FLESH_REFORGE) == 0 || !b.can_graft_to(uid, ti) {
         return false;
     }
     let rf_slot_opt = b.actors[uid].find_skill_slot_idx(SSID_FLESH_REFORGE);
@@ -194,6 +194,8 @@ pub fn execute_flesh_reforge(b: &mut FlatBattleState, uid: usize, ti: usize) -> 
         return false;
     }
     let cu = use_ct as usize;
+    #[cfg(feature="decision-trace")]
+    super::observation::mark(b,uid,rf_slot_opt,"actives.bgp_necro_flesh_reforge",ti as i16,b.actors[ti].tile);
     b.consume_corpse(cu);
     b.actors[uid].ap -= ap_c;
     b.actors[uid].pay_action_fatigue(fc);
@@ -723,6 +725,11 @@ pub(crate) fn rise_from_corpse(b: &mut FlatBattleState, uid: usize, rt: i16, is_
             }
         }
     }
+    if !is_bgp && (side != 0 || b.actors[uid].enemy_reply) && r_flags & CORPSE_RFLAG_PALE_SOUL != 0 {
+        z.effects |= EFF_PALE_BOUND_SOUL;
+        b.soul_chain_marked_uid = nu as i16;
+        b.soul_chain_avail = 0;
+    }
     b.actors[nu] = z;
     b.occ_actor[rtu] = nu as i16;
     b.push_tq(nu as u16);
@@ -861,7 +868,14 @@ pub fn execute_possess_skill(b: &mut FlatBattleState, uid: usize, ti: usize) -> 
     if uid >= b.n_actors || ti >= b.n_actors || !b.actors[uid].alive() || !b.actors[ti].alive() {
         return false;
     }
-    let pos_slot_opt = b.actors[uid].find_skill_slot_idx(SSID_POSSESS_UNDEAD);
+    let (caster, target) = (&b.actors[uid], &b.actors[ti]);
+    if ti == uid || !target.alive_on_map() || !caster.alive_on_map() || caster.side != target.side
+        || !target.is_undead() || target.possessed_turns > 0 || target.effects & EFF_POSSESSED != 0
+        || b.holds_possession(uid) || (caster.skills & SK_POSSESS == 0 && !caster.has_skill_slot(SSID_POSSESS_UNDEAD))
+        || (!caster.is_chief() && target.flags & FL_IS_ZOMBIE == 0) {
+        return false;
+    }
+    let pos_slot_opt = caster.find_skill_slot_idx(SSID_POSSESS_UNDEAD);
     if b.actors[uid].is_live_slot_root_unusable(SSID_POSSESS_UNDEAD)
         || !b.is_root_skill_target_ok(uid, pos_slot_opt, SSID_POSSESS_UNDEAD, ti)
     {
@@ -901,9 +915,8 @@ pub fn execute_possess_skill(b: &mut FlatBattleState, uid: usize, ti: usize) -> 
     b.actors[ti].possessed_turns = dur;
     b.actors[ti].possess_will = caster_w;
     b.actors[ti].effects |= EFF_POSSESSED;
-    if b.actors[ti].is_turn_done == 0 {
-        b.actors[ti].ap += 3;
-    }
+    b.actors[ti].possessor = uid as i16;
+    b.actors[ti].ap = b.actors[ti].dynamic_ap_max();
     trigger_grandmaster_pulse(b, uid);
     true
 }
@@ -1085,7 +1098,9 @@ pub fn execute_necro_infusion_rs(b: &mut FlatBattleState, uid: usize, ti: usize)
     }
     let a = b.actors[uid];
     let al = b.actors[ti];
-    if (a.skills & SK_INFUSE) == 0
+    let slot = a.find_skill_slot_idx(SSID_NECRO_INFUSION);
+    if (a.skills & SK_INFUSE) == 0 || uid == ti || !a.alive_on_map() || !al.alive_on_map()
+        || !b.is_root_skill_target_ok(uid, slot, SSID_NECRO_INFUSION, ti)
         || al.side != a.side
         || !al.is_undead()
         || a.is_live_slot_root_unusable(SSID_NECRO_INFUSION)
@@ -1098,6 +1113,8 @@ pub fn execute_necro_infusion_rs(b: &mut FlatBattleState, uid: usize, ti: usize)
     if d < inf_rmin || d > inf_rmax || a.ap < inf_ap || !a.can_afford_skill_fat(inf_fat) {
         return false;
     }
+    #[cfg(feature="decision-trace")]
+    super::observation::mark(b,uid,slot,"actives.bgp_necro_infusion",ti as i16,b.actors[ti].tile);
     b.actors[uid].ap -= inf_ap;
     b.actors[uid].pay_action_fatigue(inf_fat);
     on_actor_used_active_skill(b, uid, false);

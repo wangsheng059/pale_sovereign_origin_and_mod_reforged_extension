@@ -757,12 +757,7 @@ pub fn apply_fire_tile_damage(b: &mut FlatBattleState, uid: usize) {
         ob_tot *= 0.85;
     }
     if tgt.possessed_turns > 0 || (tgt.effects & EFF_POSSESSED) != 0 {
-        if tgt.possess_will > 0 {
-            let red = ((tgt.possess_will as f32) * 0.25 - 5.0).clamp(0.0, 30.0) * 0.01;
-            ob_tot *= 1.0 - red;
-        } else {
-            ob_tot *= 0.75;
-        }
+        ob_tot *= tgt.possessed_received_mult();
     }
     if (tgt.effects & EFF_CRUS_WARD) != 0 {
         ob_tot *= 0.85;

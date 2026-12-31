@@ -154,7 +154,10 @@ fn evaluate(sample: &Value) -> Value {
         if !walk && name == expected || !walked && code == 1 {
             let mut branch = b.fast_clone(seed);
             let ret = execute_candidate_rs(&mut branch, uid, candidate, REGIME_NO_FALLBACK);
-            if ret == 1 {
+            // Recover is a successful paid action that returns the end-turn code.
+            let recovered = ret == 0 && name == "actives.recover" && branch.actors[uid].used_skill != 0
+                && branch.actors[uid].is_turn_done != 0 && branch.actors[uid].ap < a.ap;
+            if ret == 1 || recovered {
                 let after = &branch.actors[uid];
                 let changed = after.ap < a.ap
                     || after.ammo < a.ammo
@@ -254,6 +257,12 @@ fn evaluate(sample: &Value) -> Value {
         .into_iter()
         .flatten()
         .any(|s| s[0] == expected);
+    if code == 0 && !walked && post.ap == 0 && post.is_turn_done != 0 && a.used_skill == 0
+        && post.used_skill != 0 && post.fat == a.fat / 2 && a.fat > 0 && a.has_skill_slot(SSID_RECOVER) {
+        predicted = "actives.recover".into();
+        target = uid as i16;
+        via = "recover";
+    }
     if predicted.is_empty() && code==1 && post.sim_swapped_in_turn!=a.sim_swapped_in_turn {
         predicted="swap".into();
         via="weapon";

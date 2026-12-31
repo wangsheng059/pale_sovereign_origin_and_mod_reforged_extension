@@ -128,6 +128,7 @@ fn run() {
         let mut sheets = Vec::new();
         let mut actions = Vec::new();
         let mut nets = Vec::new();
+        let mut support = Vec::new();
         let mut front = Vec::new();
         for (i, row) in rows.iter().enumerate() {
             let a = &b.actors[i];
@@ -185,6 +186,12 @@ fn run() {
                     else {a.elem.resist(col,b.magic_bonus(i),0,false)}).collect::<Vec<_>>() }));
             }
             if a.alive_on_map() && !a.non_combatant() {
+                if a.is_undead() {
+                    support.push(json!({"id":row["id"],"idx":i,"ap":a.ap,"apM":a.dynamic_ap_max(),
+                        "msk":a.effective_msk(),"def":a.effective_mdef(0),"rdef":a.effective_rdef(0),
+                        "init":a.stat_initiative(),"posBy":a.possessor,"posT":a.possessed_turns,"infT":a.infusion_turns,
+                        "mult":if a.possessed_turns>0 {a.possessed_received_mult()} else {1.0}}));
+                }
                 let cs = generate_candidates_unpruned_rs(&b, i);
                 if a.skills & SK_THROW_NET != 0 {
                     for j in 0..b.n_actors {
@@ -260,7 +267,7 @@ fn run() {
         assert!(!actions.is_empty());
         println!(
             "{}",
-            json!({"root":uid,"actors":b.n_actors,"sheets":sheets,"front":front,"nets":nets,"forecast":values,"actions":actions})
+            json!({"root":uid,"actors":b.n_actors,"sheets":sheets,"front":front,"nets":nets,"support":support,"forecast":values,"actions":actions})
         );
     }
 }

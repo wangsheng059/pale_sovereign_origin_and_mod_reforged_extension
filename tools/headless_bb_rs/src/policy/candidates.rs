@@ -323,7 +323,7 @@ fn generate_candidates_inner(b: &FlatBattleState, uid: usize, max_k: usize, is_w
     }
     // === A. Pale Sovereign Mentor Atomic Spell Forks (Kinds 24..31, Multi-Target/Multi-Tile!) ===
     if a.is_pale_mentor() {
-        mentor::add_mentor_actions(b, uid, &foes[..nf], my_zoc, &mut alts);
+        mentor::add_mentor_actions(b, uid, &foes[..nf], my_zoc, &mut alts, is_wide_enum);
         if is_wide_enum {
             let mut min_foe_d_m = 99i32;
             for &fi in &foes[..nf] {

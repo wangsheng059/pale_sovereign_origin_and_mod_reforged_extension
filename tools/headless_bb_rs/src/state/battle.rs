@@ -210,6 +210,20 @@ pub struct FlatBattleState {
 }
 
 impl FlatBattleState {
+    pub(crate) fn can_graft_to(&self, uid: usize, ti: usize) -> bool {
+        if ti >= self.n_actors || uid == ti { return false; }
+        let t = &self.actors[ti];
+        let owned = t.master_uid == uid as i16
+            || (t.master_uid < 0 && !t.elem.enabled() && !t.is_summon());
+        owned && t.alive_on_map() && t.side == self.actors[uid].side && t.is_undead()
+            && t.effects & (EFF_GRAFT_BONE | EFF_GRAFT_TENDON) != (EFF_GRAFT_BONE | EFF_GRAFT_TENDON)
+    }
+
+    pub(crate) fn holds_possession(&self, uid: usize) -> bool {
+        self.actors[..self.n_actors].iter().any(|t| t.possessor == uid as i16 && t.alive_on_map()
+            && (t.possessed_turns > 0 || t.effects & EFF_POSSESSED != 0))
+    }
+
     pub fn may_chain_soul(&self, target: &FlatActor) -> bool {
         // Current rules have no HP gate. Preserve an explicit old threshold
         // when replaying a historical snapshot, including the 30/50% presets.

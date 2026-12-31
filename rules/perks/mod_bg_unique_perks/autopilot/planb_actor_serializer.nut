@@ -460,7 +460,13 @@ F.serializeActorCoreJson <- function( _ctx )
         if ("PaleSovereign" in ::getroottable())
         {
             local uScr = ::IO.scriptFilenameByHash(u.ClassNameHash);
-            if (::PaleSovereign.canMarkEnemy(u)) s += ",\"isSoulCol\":true";
+            local chainGroup = ::PaleSovereign.chainClass(u);
+        if (chainGroup != null)
+        {
+            s += ",\"isSoulCol\":true";
+            if (::PaleSovereign.oath() == ::PaleSovereign.Oath.Scourge && ::PaleSovereign.soulboundFull(chainGroup))
+                s += ",\"soulSeatFull\":true";
+        }
             if (::PaleSovereign.soulClassOfScript(uScr) != null) s += ",\"isSoulBnd\":true";
         }
     } catch (ePS) {}

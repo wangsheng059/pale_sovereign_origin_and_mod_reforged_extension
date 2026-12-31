@@ -461,6 +461,7 @@ F.serializeBoardMapAndTailJson <- function( _b )
         + ",\"csRem\":" + csRem
         + (csFree ? ",\"csFree\":true" : "")
         + ",\"canSChain\":" + (canSChainB ? "true" : "false")
+        + ",\"autoChain\":" + (::Autopilot.conf("paleAutoChain") ? "true" : "false")
         + ",\"sChainThr\":" + sChainThrB
         + ",\"canSBind\":" + (canSBindB ? "true" : "false")
         + ",\"sbUsed\":" + (sbUsedB ? "true" : "false")
@@ -670,6 +671,9 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
     if (actorParts.len() <= 1 || rootUid < 0)
         return null;
 
+    // The actual oath can differ from the skills a character currently knows.
+    if ("PaleSovereign" in ::getroottable() && ::PaleSovereign.isActive())
+        oathVal = ::PaleSovereign.oath();
     return this.serializeBoardMapAndTailJson({
         actor = _actor,
         modeMacro = _modeMacro,

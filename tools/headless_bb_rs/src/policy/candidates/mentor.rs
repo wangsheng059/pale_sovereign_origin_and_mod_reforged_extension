@@ -8,15 +8,17 @@ pub(super) fn add_mentor_actions(
     foes: &[usize],
     my_zoc: i32,
     alts: &mut Vec<CandidateAction>,
+    wide: bool,
 ) {
     let a = b.actors[uid];
+    let cap = if wide { usize::MAX } else { 2 };
     let side = a.side;
     // 71. Mentor / Necromancer equipped undead or living pet coffin unleash (concrete slot binding!)
     let mut min_foe_d_un = 99i32;
     for &fi in foes {
         min_foe_d_un = min_foe_d_un.min(b.map.tile_dist(a.tile, b.actors[fi].tile));
     }
-    support::add_unleash_pet_candidates(b, uid, foes, my_zoc, min_foe_d_un, false, alts);
+    support::add_unleash_pet_candidates(b, uid, foes, my_zoc, min_foe_d_un, wide, alts);
     // 24. Summon Skeleton (`SUMMON_SUB_SKELETON = -1`) / Summon Zombie (`SUMMON_SUB_ZOMBIE = -2`) bound to exact skill slot & per-actor free charges!
     if b.n_actors < MAX_ACTORS {
         for &(is_zombie, sk_bit, ssid, free_cnt) in &[
@@ -58,7 +60,7 @@ pub(super) fn add_mentor_actions(
             st_items.sort_by(|x, y| y.0.partial_cmp(&x.0).unwrap_or(std::cmp::Ordering::Equal).then(x.1.cmp(&y.1)));
             let s_idx = slot_opt.map_or(-1, |i| i as i8);
             let sub_uid: i16 = if is_zombie { SUMMON_SUB_ZOMBIE } else { SUMMON_SUB_SKELETON };
-            for (idx, &(_, tile)) in st_items.iter().take(2).enumerate() {
+            for (idx, &(_, tile)) in st_items.iter().take(cap).enumerate() {
                 push_cand_dedup(
                     alts,
                     CandidateAction::with_slot(24, s_idx, tile, sub_uid, 98 - (idx as i16) * 9),
@@ -95,7 +97,7 @@ pub(super) fn add_mentor_actions(
                     rt_items.push((q, t as i16));
                 }
             }
-            push_top_tiles(alts, &mut rt_items, 2, 25, 94, 8);
+            push_top_tiles(alts, &mut rt_items, cap, 25, 94, 8);
         }
     }
     // 26. Corpse Explosion on Top-3 enemy-adjacent corpses (exact `bgp_corpse_explosion_skill.nut`: occupied corpse allowed, zero friendly fire!)
@@ -133,7 +135,7 @@ pub(super) fn add_mentor_actions(
                 }
             }
         }
-        push_top_tiles(alts, &mut ce_items, 3, 26, 97, 7);
+        push_top_tiles(alts, &mut ce_items, if wide { usize::MAX } else { 3 }, 26, 97, 7);
     }
     // 27. Curse of Ages (Gen 88 #18: 6/24 [5/18], r=1..7 [8], 7-hex AoE cluster value, refreshable)
     // Evaluates ALL legal tiles within 1 hex of any visible foe (enemy, empty, and ally-occupied centers)
@@ -144,7 +146,7 @@ pub(super) fn add_mentor_actions(
         let cu_slot_opt = a.find_skill_slot_idx(SSID_CURSE_AGES);
         let cu_slot = cu_slot_opt.map_or(-1, |i| i as i8);
         let centers = crate::policy::necromancy::score_curse_of_ages_centers(b, uid, foes, cu_slot_opt, cu_rmin_c, cu_rmax_c, 0.50, 0.15);
-        for (idx, &(_, ct, occ_enemy)) in centers.iter().take(3).enumerate() {
+        for (idx, &(_, ct, occ_enemy)) in centers.iter().take(if wide { usize::MAX } else { 3 }).enumerate() {
             push_cand_dedup(alts, CandidateAction::with_slot(27, cu_slot, ct, occ_enemy, 91 - (idx as i16) * 7));
         }
     }
@@ -155,7 +157,7 @@ pub(super) fn add_mentor_actions(
             .filter(|&(score, _)| score > 0.0)
             .collect();
         targets.sort_by(|x, y| y.0.total_cmp(&x.0).then(x.1.cmp(&y.1)));
-        for (index, &(_, target)) in targets.iter().take(2).enumerate() {
+        for (index, &(_, target)) in targets.iter().take(cap).enumerate() {
             push_cand_dedup(alts, CandidateAction::new(28, a.tile, target as i16, 98 - index as i16 * 9));
         }
     }
@@ -169,7 +171,9 @@ pub(super) fn add_mentor_actions(
             let d = b.map.tile_dist(a.tile, al.tile);
             let fresh = al.infusion_turns == 0 && (al.effects & EFF_INFUSED) == 0;
             let need_refresh = al.hp < al.hp_max || (al.uses_fatigue() && al.fat >= 20) || al.infusion_turns <= 1;
-            if al.alive() && al.side == side && al.is_undead() && (!al.is_summon() || al.hp_max >= 110) && (fresh || need_refresh) && d >= inf_rmin_c && d <= inf_rmax_c {
+            if i != uid && al.alive_on_map() && al.side == side && al.is_undead()
+                && (wide || fresh || need_refresh) && d >= inf_rmin_c && d <= inf_rmax_c
+                && b.is_root_skill_target_ok(uid, a.find_skill_slot_idx(SSID_NECRO_INFUSION), SSID_NECRO_INFUSION, i) {
                 let heal_b = if al.hp < al.hp_max { (1.0 - al.hp_pct()) * 45.0 } else { 0.0 };
                 let s = if fresh {
                     0.5 * ((al.dmg_min + al.dmg_max) as f32)
@@ -181,10 +185,10 @@ pub(super) fn add_mentor_actions(
                 } else {
                     heal_b + if al.uses_fatigue() && al.fat >= 25 { 18.0 } else { 8.0 }
                 };
-                iu_items.push((s, i as i16));
+                iu_items.push((s + if al.is_pale_exclusive_champion() { 90.0 } else { 0.0 }, i as i16));
             }
         }
-        push_top_targets(alts, &mut iu_items, 2, 29, a.tile, 92, 9);
+        push_top_targets(alts, &mut iu_items, cap, 29, a.tile, 92, 9);
     }
     // 80/81/82. Pale Soul Strike, Soul Chain, and Soul Bind in Mentor pool (concrete slot binding + live slot presence guard!)
     let ss_slot_opt = a.find_skill_slot_idx(SSID_PALE_SOUL_STRIKE);
@@ -207,7 +211,7 @@ pub(super) fn add_mentor_actions(
                     ss_items.push((enemy_threat_score(e) + if e.prey_turns == 0 { 25.0 } else { 0.0 }, fi as i16));
                 }
             }
-            push_top_targets_slot(alts, &mut ss_items, 2, PALE_SOUL_STRIKE_KIND, ss_slot_opt.map_or(-1, |i| i as i8), a.tile, 92, 8);
+            push_top_targets_slot(alts, &mut ss_items, cap, PALE_SOUL_STRIKE_KIND, ss_slot_opt.map_or(-1, |i| i as i8), a.tile, 92, 8);
         }
     }
     let sc_slot_opt = a.find_skill_slot_idx(SSID_PALE_SOUL_CHAIN);
@@ -231,7 +235,7 @@ pub(super) fn add_mentor_actions(
                     sc_items.push((enemy_threat_score(e) + 40.0, fi as i16));
                 }
             }
-            push_top_targets_slot(alts, &mut sc_items, 2, PALE_SOUL_CHAIN_KIND, sc_slot_opt.map_or(-1, |i| i as i8), a.tile, 95, 8);
+            push_top_targets_slot(alts, &mut sc_items, cap, PALE_SOUL_CHAIN_KIND, sc_slot_opt.map_or(-1, |i| i as i8), a.tile, 95, 8);
         }
     }
     let sb_slot_opt = a.find_skill_slot_idx(SSID_PALE_SOUL_BIND);
@@ -260,14 +264,14 @@ pub(super) fn add_mentor_actions(
                     sb_items.push(((b.corpse_max_hp[t] as f32) + (b.corpse_armor[t] as f32), t as i16));
                 }
             }
-            push_top_tiles_slot(alts, &mut sb_items, 2, PALE_SOUL_BIND_KIND, sb_slot_opt.map_or(-1, |i| i as i8), 96, 8);
+            push_top_tiles_slot(alts, &mut sb_items, cap, PALE_SOUL_BIND_KIND, sb_slot_opt.map_or(-1, |i| i as i8), 96, 8);
         }
     }
     // 30. Possess Undead on Top-2 eligible undead allies (exact single-pass cost `#117` + live `skTgtOk` guard `#118`!)
     let pos_slot_opt = a.find_skill_slot_idx(SSID_POSSESS_UNDEAD);
     let (pos_ap_c, pos_fat_c) = a.necro_spell_ap_fat(SSID_POSSESS_UNDEAD, 2, a.possess_ap, a.possess_fat);
     let pos_rng_c = (a.possess_range as i32).max(1);
-    if (a.skills & SK_POSSESS) != 0
+    if (a.skills & SK_POSSESS) != 0 && !b.holds_possession(uid)
         && !a.is_live_slot_root_unusable(SSID_POSSESS_UNDEAD)
         && a.ap >= pos_ap_c
         && a.can_afford_skill_fat(pos_fat_c)
@@ -278,12 +282,12 @@ pub(super) fn add_mentor_actions(
                 continue;
             }
             let al = &b.actors[i];
-            if i != uid && al.alive() && al.side == side && al.is_undead() && al.possessed_turns == 0 && b.map.tile_dist(a.tile, al.tile) <= pos_rng_c {
+            if i != uid && al.alive() && al.side == side && al.is_undead() && al.alive_on_map() && al.possessed_turns == 0 && al.effects & EFF_POSSESSED == 0 && b.map.tile_dist(a.tile, al.tile) <= pos_rng_c {
                 let s = 0.5 * ((al.dmg_min + al.dmg_max) as f32) + if al.is_lich() { 30.0 } else { 0.0 } + if al.is_turn_done == 0 { 18.0 } else { 0.0 };
-                pu_items.push((s, i as i16));
+                pu_items.push((s + if al.is_pale_exclusive_champion() { 100.0 } else { 0.0 }, i as i16));
             }
         }
-        push_top_targets_slot(alts, &mut pu_items, 2, 30, pos_slot_opt.map_or(-1, |i| i as i8), a.tile, 89, 9);
+        push_top_targets_slot(alts, &mut pu_items, cap, 30, pos_slot_opt.map_or(-1, |i| i as i8), a.tile, 89, 9);
     }
     // 31. Flesh Reforge Bone/Tendon grafting on Top-2 permanent undead allies with adjacent corpse (single-pass `#117` + `skTgtOk` `#118`!)
     let rf_slot_opt = a.find_skill_slot_idx(SSID_FLESH_REFORGE);
@@ -300,7 +304,7 @@ pub(super) fn add_mentor_actions(
                 continue;
             }
             let al = &b.actors[i];
-            if al.alive() && al.side == side && al.is_undead() && !al.is_summon() && b.map.tile_dist(a.tile, al.tile) <= rf_rng_c {
+            if b.can_graft_to(uid, i) && b.map.tile_dist(a.tile, al.tile) <= rf_rng_c {
                 let has_bone = (al.effects & EFF_GRAFT_BONE) != 0;
                 let has_tendon = (al.effects & EFF_GRAFT_TENDON) != 0;
                 if has_bone && has_tendon {
@@ -311,7 +315,7 @@ pub(super) fn add_mentor_actions(
                 hu_items.push((s, i as i16));
             }
         }
-        push_top_targets_slot(alts, &mut hu_items, 2, 31, rf_slot_opt.map_or(-1, |i| i as i8), a.tile, 95, 9);
+        push_top_targets_slot(alts, &mut hu_items, cap, 31, rf_slot_opt.map_or(-1, |i| i as i8), a.tile, 95, 9);
     }
     // Close-Quarters Emergency Retreat (`47`) & Safe Frontline Follow-Up (`15`) for Mentor using TRUE
     // enemy next-turn reachability (`RangedPinThreatMap`) + 2-tile polearm checks rather than raw `tile_dist <= 2/4`!

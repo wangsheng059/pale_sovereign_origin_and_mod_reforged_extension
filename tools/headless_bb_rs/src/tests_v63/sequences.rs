@@ -106,3 +106,151 @@ fn airborne_throw_uses_its_own_hit_roll_and_never_taxes_an_invalid_target() {
     assert!(!b.actors[1].is_airborne());
     assert!(b.actors[1].is_rooted());
 }
+
+fn necro() -> Value {
+    let mut actor = unit(1, 0, 4, 4);
+    actor["isChief"] = json!(true);
+    actor["canPoss"] = json!(true);
+    actor["canInf"] = json!(true);
+    actor["canReforge"] = json!(true);
+    actor["canSChain"] = json!(true);
+    actor["will"] = json!(94);
+    actor["skSlots"] = json!([
+        ["actives.possess_undead", 3, 14, 1, 99, 0, 8],
+        ["actives.bgp_necro_infusion", 3, 14, 1, 8, 0, 8],
+        ["actives.bgp_necro_flesh_reforge", 3, 13, 1, 5, 0, 8],
+        ["actives.pale_soul_chain", 4, 16, 1, 6, 0, 8]
+    ]);
+    actor["posAp"] = json!(3);
+    actor["posFat"] = json!(14);
+    actor["rfAp"] = json!(3);
+    actor["rfFat"] = json!(13);
+    actor
+}
+
+fn follower(id: i32, y: i32) -> Value {
+    let mut actor = unit(id, 0, 5, y);
+    actor["isUd"] = json!(true);
+    actor["isZomb"] = json!(true);
+    actor["isPaleChmp"] = json!(true);
+    actor["isSum"] = json!(true);
+    actor["masterId"] = json!(1);
+    actor["apMax"] = json!(6);
+    actor["ap"] = json!(2);
+    actor
+}
+
+#[test]
+fn possession_refills_then_infusion_refreshes_without_refilling_after_an_injury() {
+    let mut b = board(
+        vec![necro(), follower(2, 5), follower(3, 6), unit(4, 1, 5, 7)],
+        vec![],
+    );
+    let (init, md, rd) = (
+        b.actors[1].stat_initiative(),
+        b.actors[1].effective_mdef(0),
+        b.actors[1].effective_rdef(0),
+    );
+    assert!(execute_possess_skill(&mut b, 0, 1));
+    assert_eq!((b.actors[1].ap, b.actors[1].dynamic_ap_max()), (12, 12));
+    assert_eq!(b.actors[1].stat_initiative(), init + 30.0);
+    assert_eq!(
+        (b.actors[1].effective_mdef(0), b.actors[1].effective_rdef(0)),
+        (md + 6, rd + 6)
+    );
+    assert!((b.actors[1].possessed_received_mult() - 0.85).abs() < 1e-5);
+    assert!(!execute_possess_skill(&mut b, 0, 2));
+    assert!(execute_necro_infusion_rs(&mut b, 0, 1));
+    assert_eq!(b.actors[1].ap, 14);
+    b.actors[1].ap -= 3;
+    assert!(execute_necro_infusion_rs(&mut b, 0, 1));
+    assert_eq!(b.actors[1].ap, 11);
+    apply_direct_hp_damage(&mut b, 3, 0, 9);
+    assert!(b.holds_possession(0));
+    apply_direct_hp_damage(&mut b, 3, 0, 10);
+    assert_eq!(
+        (
+            b.actors[1].ap,
+            b.actors[1].possessed_turns,
+            b.actors[1].infusion_turns
+        ),
+        (8, 0, 2)
+    );
+    assert_eq!(
+        (b.actors[1].effective_mdef(0), b.actors[1].effective_rdef(0)),
+        (md, rd)
+    );
+    assert!(!b.holds_possession(0));
+    b.actors[0].ap = 9;
+    assert!(execute_possess_skill(&mut b, 0, 2));
+    apply_direct_hp_damage(&mut b, 3, 2, 500);
+    assert!(!b.holds_possession(0));
+    assert!(execute_possess_skill(&mut b, 0, 1));
+}
+
+#[test]
+fn reforge_consumes_one_corpse_only_for_its_owners_minion() {
+    let mut stranger = follower(3, 6);
+    stranger["masterId"] = json!(4);
+    let mut b = board(
+        vec![
+            necro(),
+            follower(2, 5),
+            stranger,
+            unit(4, 0, 5, 7),
+            unit(5, 1, 4, 9),
+        ],
+        vec![],
+    );
+    let tile = b.actors[1].tile as usize;
+    b.corpse_tile[tile] = CORPSE_PRESENT;
+    let c = generate_candidates_unpruned_rs(&b, 0)
+        .into_iter()
+        .find(|c| c.kind == 31 && c.target_uid == 1)
+        .unwrap();
+    assert!(!execute_flesh_reforge(&mut b, 0, 2));
+    assert_eq!(b.actors[0].ap, 9);
+    let mut blocked = b.clone();
+    blocked.corpse_tile[tile] |= CORPSE_GUARD;
+    assert_eq!(
+        execute_candidate_rs(&mut blocked, 0, &c, REGIME_NO_FALLBACK),
+        0
+    );
+    assert_eq!(execute_candidate_rs(&mut b, 0, &c, REGIME_NO_FALLBACK), 1);
+    assert_eq!(b.corpse_tile[tile], 0);
+    assert!(b.actors[1].effects & EFF_GRAFT_BONE != 0);
+    let left = b.actors[0].ap;
+    assert!(!execute_flesh_reforge(&mut b, 0, 1));
+    assert_eq!(b.actors[0].ap, left);
+}
+
+#[test]
+fn marked_death_seals_a_scourge_corpse_but_follows_a_hostile_champion_revival() {
+    let mut foe = unit(2, 1, 4, 6);
+    foe["isZomb"] = json!(true);
+    foe["isSoulCol"] = json!(true);
+    foe["isSoulBnd"] = json!(true);
+    let mut enemy = unit(3, 1, 4, 7);
+    enemy["canRaise"] = json!(true);
+    let mut b = board(vec![necro(), foe, enemy], vec![]);
+    let t = b.actors[1].tile;
+    assert!(execute_pale_soul_chain_rs(&mut b, 0, 1));
+    for oath in [1, 2] {
+        let mut branch = b.clone();
+        branch.oath = oath;
+        apply_direct_hp_damage(&mut branch, 0, 1, 500);
+        let (flags, _, _) = branch.corpse_raise_info(t as usize);
+        assert_ne!(flags & CORPSE_RFLAG_PALE_SOUL, 0);
+        assert!(!branch.can_sanctify_corpse_tile(t as usize));
+        if oath == 2 {
+            assert_eq!(branch.n_self_res, 0);
+            assert!(!execute_raise_undead_skill(&mut branch, 2, t, false));
+            assert!(!execute_raise_undead_skill(&mut branch, 0, t, true));
+        } else {
+            assert!(execute_raise_undead_skill(&mut branch, 2, t, false));
+            let risen = branch.occ_actor[t as usize] as usize;
+            assert_eq!(branch.soul_chain_marked_uid, risen as i16);
+            assert_ne!(branch.actors[risen].effects & EFF_PALE_BOUND_SOUL, 0);
+        }
+    }
+}

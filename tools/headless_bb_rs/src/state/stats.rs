@@ -708,7 +708,7 @@ impl FlatActor {
         if self.is_tempo_enabled() { v += (self.tempo_stacks as f32) * 15.0; }
         if (self.perks2 & PERK2_UNSTOPPABLE) != 0 { v += (self.unstoppable_stacks as f32) * 10.0; }
         if self.poison_turns > 0 && !self.is_undead() { v -= 10.0 * (self.poison_turns as f32); }
-        if self.possessed_turns > 0 || (self.effects & EFF_POSSESSED) != 0 { v += 50.0; }
+        if self.possessed_turns > 0 || (self.effects & EFF_POSSESSED) != 0 { v += if self.possess_will > 0 { 30.0 } else { 50.0 }; }
         if self.infusion_turns > 0 || (self.effects & EFF_INFUSED) != 0 { v += 30.0; }
         if self.curse_turns > 0 || (self.effects & EFF_CURSED) != 0 { v -= 50.0; }
         if (self.effects & EFF_ONSLAUGHT) != 0 { v += 20.0; }
@@ -1436,7 +1436,7 @@ impl FlatActor {
             v += sw_b + self.fortified_wall();
         }
         if self.possessed_turns > 0 || (self.effects & EFF_POSSESSED) != 0 {
-            v += 10.0;
+            v += self.possessed_defense();
         }
         v
     }
@@ -1503,7 +1503,7 @@ impl FlatActor {
             v += sw_b + self.fortified_wall();
         }
         if self.possessed_turns > 0 || (self.effects & EFF_POSSESSED) != 0 {
-            v += 10.0;
+            v += self.possessed_defense();
         }
         v
     }
@@ -1649,9 +1649,13 @@ impl FlatActor {
         }
     }
 
-    /// Action points a possessed undead gains: up to 12, or 3 in this mod's own version.
+    fn possessed_defense(&self) -> f32 {
+        if self.possess_will > 0 { 6.0 } else { 10.0 }
+    }
+
+    /// Both effects set the underlying allowance to twelve before other AP bonuses.
     fn possessed_ap(&self) -> i16 {
-        if self.possess_will > 0 { 3 } else { (POSSESSED_AP - self.ap_max).max(0) }
+        POSSESSED_AP - self.ap_max
     }
 
     /// Action points of the zombie under a possession the client reports: 6, or 7 for the better armed.
@@ -1662,7 +1666,7 @@ impl FlatActor {
     /// `effects.possessed_undead`: -25%, or the caster's Will in this mod's own version.
     pub fn possessed_received_mult(&self) -> f32 {
         if self.possess_will > 0 {
-            1.0 - ((self.possess_will as f32) * 0.25 - 5.0).clamp(0.0, 30.0) * 0.01
+            1.0 - ((self.possess_will as f32) * 0.25 - 5.0).clamp(0.0, 15.0) * 0.01
         } else {
             0.75
         }
@@ -1684,7 +1688,7 @@ impl FlatActor {
             if self.crus_prayer_turns > 0 { ap_u -= 3; }
             if (self.effects & EFF_GRAFT_TENDON) != 0 { ap_u -= 2; }
             if self.possessed_turns > 0 || (self.effects & EFF_POSSESSED) != 0 {
-                ap_u -= if self.possess_will > 0 { 3 } else { POSSESSED_AP - self.zombie_ap() };
+                ap_u -= if self.possess_will > 0 && self.flags & FL_IS_ZOMBIE == 0 { 3 } else { POSSESSED_AP - self.zombie_ap() };
             }
             if (self.effects2 & EFF2_BESTIAL_VIGOR) != 0 { ap_u -= 3; }
             if self.curse_turns > 0 || (self.effects & EFF_CURSED) != 0 { ap_u += 1; }
@@ -1917,7 +1921,7 @@ impl FlatActor {
             - 10.0 * f32::from(self.beast.rite.max(0));
 
         let mut md_u = (self.r1_mdef_unbaked - self.unchilled_defense(true)) * unchill;
-        if self.possessed_turns > 0 || (self.effects & EFF_POSSESSED) != 0 { md_u -= 10.0; }
+        if self.possessed_turns > 0 || (self.effects & EFF_POSSESSED) != 0 { md_u -= self.possessed_defense(); }
         if (self.effects & EFF_SHIELDWALL) != 0 && self.has_shield() {
             let sm = if (self.perks & PERK_SHIELD_MASTERY) != 0 { 1.25 } else { 1.0 };
             let dm = self.champion_def_mult();
@@ -1954,7 +1958,7 @@ impl FlatActor {
         }
 
         let mut rd_u = (self.r1_rdef_unbaked - self.unchilled_defense(false)) * unchill;
-        if self.possessed_turns > 0 || (self.effects & EFF_POSSESSED) != 0 { rd_u -= 10.0; }
+        if self.possessed_turns > 0 || (self.effects & EFF_POSSESSED) != 0 { rd_u -= self.possessed_defense(); }
         if (self.effects & EFF_SHIELDWALL) != 0 && self.has_shield() {
             let sm = if (self.perks & PERK_SHIELD_MASTERY) != 0 { 1.25 } else { 1.0 };
             let dm = self.champion_def_mult();

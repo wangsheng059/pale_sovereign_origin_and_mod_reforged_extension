@@ -1027,6 +1027,12 @@ F.serializeActorPerksR6Json <- function( _ctx )
                 try { if (pfx.m.BGP_TurnsLeft > 0) posT = pfx.m.BGP_TurnsLeft.tointeger(); } catch (ePt1) {
                     try { if (pfx.m.TurnsLeft > 0) posT = pfx.m.TurnsLeft.tointeger(); } catch (ePt2) {}
                 }
+                try {
+                    local caster = pfx.m.Possessor;
+                    if (caster != null && !::MSU.isNull(caster) && caster.isAlive())
+                        s += ",\"posBy\":" + caster.getID();
+                } catch (eOwner) {}
+                try { s += ",\"posBaseAP\":" + u.getBaseProperties().ActionPoints.tointeger(); } catch (eBase) {}
                 if (pfx.m.BGP_Will != null)
                     s += ",\"posW\":" + pfx.m.BGP_Will.tointeger();
             }
