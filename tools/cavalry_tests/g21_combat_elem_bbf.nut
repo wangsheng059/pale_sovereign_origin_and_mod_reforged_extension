@@ -1007,16 +1007,60 @@ local function frontier(c)
             c.ok(F.ironScars(scar),"ironScars evaluates original -14 base weight despite "+upSpec[0]+" ("+tag+")");
         }
 
-        // 5. B.tooltip pure RES_/ELEM_ affix never ends with trailing " · " (4 UTF-8 bytes) + pale_ancient_obelisk_plate.
+        // 5. B.tooltip tier colors, one affix per row, red values, and no redundant "（词条）" on weapon elemental affixes.
         if (affixesOn)
         {
             local pureRes=::new("scripts/items/armor/mail_shirt");
             pureRes.m.BBF <- { Version = 2, Original = B.capture(pureRes,"armor"), Stats = { TierID = 1, Kind = "armor", Keys = ["RES_FIRE"], RES_FIRE = 12 } };
             local ttPure=[], sep=" · ";B.tooltip(pureRes,ttPure);
             c.ok(ttPure.len()>0,"pure RES_ item emits tooltip row");
+            local foundResLine=false;
             foreach (row in ttPure)
+            {
                 if ("id" in row && row.id==6220 && "text" in row)
+                {
                     c.ok(row.text.len()<sep.len() || row.text.slice(row.text.len()-sep.len())!=sep,"B.tooltip has no dangling separator: "+row.text);
+                    c.eq(row.text,::MSU.Text.color(B.TierColors[1],B.Quality[1]),"magic tier uses green frame hue");
+                }
+                if ("id" in row && row.id==9102 && "text" in row)
+                {
+                    foundResLine=true;
+                    c.eq(row.text,"火焰抗性 "+::MSU.Text.colorNegative("+12%"),"armor RES_ affix value uses negative red");
+                }
+            }
+            c.eq(foundResLine,true,"pure RES_ item emits colored resistance tooltip row");
+
+            local rareSpear=::new("scripts/items/weapons/militia_spear");
+            rareSpear.m.BBF <- { Version = 2, Original = B.capture(rareSpear,"weapon"), Stats = { TierID = 2, Kind = "weapon", Keys = ["DMG","IGN","ELEM_ICE"], DMG = 3, IGN = 1, ELEM_ICE = 4 } };
+            local ttWep=[];B.tooltip(rareSpear,ttWep);
+            local foundTier=false, foundDmg=false, foundIgn=false, foundIce=false;
+            foreach (row in ttWep)
+            {
+                if (!("id" in row) || !("text" in row)) continue;
+                if (row.id==6220) { foundTier=true; c.eq(row.text,::MSU.Text.color(B.TierColors[2],B.Quality[2]),"rare tier uses blue frame hue"); }
+                if (row.id==6221) { foundDmg=true; c.eq(row.text,"伤害 "+::MSU.Text.colorNegative("+3%"),"DMG affix on its own red-valued row"); }
+                if (row.id==6222) { foundIgn=true; c.eq(row.text,"穿甲伤害比例 "+::MSU.Text.colorNegative("+1%"),"IGN affix on its own red-valued row"); }
+                if (row.id==9123)
+                {
+                    foundIce=true;
+                    c.eq(row.text,"冰霜附伤 "+::MSU.Text.colorNegative("+4"),"weapon ELEM_ affix drops （词条） and uses red value");
+                    c.eq(row.text.find("词条"),null,"weapon ELEM_ affix contains no redundant 词条");
+                }
+            }
+            c.ok(foundTier && foundDmg && foundIgn && foundIce,"rare spear emits tier, separate DMG/IGN rows, and clean ELEM_ICE row");
+
+            local legWep=::new("scripts/items/weapons/militia_spear");
+            legWep.m.BBF <- { Version = 2, Original = B.capture(legWep,"weapon"), Stats = { TierID = 4, Kind = "weapon", Keys = ["DUR"], DUR = -7 } };
+            local ttLeg=[];B.tooltip(legWep,ttLeg);
+            local foundLeg=false, foundDur=false;
+            foreach (row in ttLeg)
+            {
+                if (!("id" in row) || !("text" in row)) continue;
+                if (row.id==6220) { foundLeg=true; c.eq(row.text,::MSU.Text.color(B.TierColors[4],B.Quality[4]),"legendary tier uses gold frame hue"); }
+                if (row.id==6221) { foundDur=true; c.eq(row.text,"耐久 "+::MSU.Text.colorNegative("-7%"),"negative DUR affix on its own red-valued row"); }
+            }
+            c.ok(foundLeg && foundDur,"legendary tier and negative affix rows verified");
+            c.eq(::MSU.Text.color(B.TierColors[3],B.Quality[3]).find("#8f2cd6")!=null,true,"unique tier uses purple frame hue");
         }
         local obPlate=::new("scripts/items/armor/legendary/pale_ancient_obelisk_plate");
         local skelP=actor(7,3,"enemies/orc_young");

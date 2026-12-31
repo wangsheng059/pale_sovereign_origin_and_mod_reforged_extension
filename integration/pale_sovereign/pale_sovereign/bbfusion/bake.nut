@@ -131,27 +131,29 @@ B.EnsureBakedOnce <- function(it,kind=null)
     return s;
 };
 B.labels <- { DMG="伤害", IGN="穿甲伤害比例", ARM="护甲伤害", HEAD="爆头概率", FAT="疲劳减免", DUR="耐久", ACC="命中修正", AMMO="投掷弹药", SHD="破盾伤害", RNG="触及", MDEF="近战防御", RDEF="远程防御" };
+// Match slot_tier.css frame hues while keeping contrast legible on parchment tooltips.
+B.TierColors <- ["", "#1e9c37", "#2568d8", "#8f2cd6", "#c47a00"];
 B.tooltip <- function(it, tt)
 {
     if (tt == null) return;
     local r = this.field(it,"BBF",null);
     if (r != null && r.Stats.TierID > 0)
     {
-        local s = r.Stats, parts = "", hasElem = false, hasRes = false;
+        local s = r.Stats;
+        local tierColor = s.TierID < this.TierColors.len() ? this.TierColors[s.TierID] : "";
+        local tierText = tierColor != "" ? ::MSU.Text.color(tierColor, this.Quality[s.TierID]) : this.Quality[s.TierID];
+        tt.push({id=6220,type="text",text=tierText});
+        local idx = 1;
         foreach (key in s.Keys)
         {
-            if (key.find("ELEM_") == 0) { hasElem = true; continue; }
-            if (key.find("RES_") == 0) { hasRes = true; continue; }
+            if (key.find("ELEM_") == 0 || key.find("RES_") == 0) continue;
             if (!(key in this.labels)) continue;
             local label = this.labels[key], pct = key != "RNG";
             if (s.Kind == "armor" || s.Kind == "helmet") { label = "耐久"; pct = false; }
             if (s.Kind == "shield" && (key == "FAT" || key == "SHD")) { label = key == "FAT" ? "负重减免" : "盾技疲劳减免"; pct = false; }
-            parts += label + (s[key] >= 0 ? " +" : " ") + s[key] + (pct ? "%" : "") + "  ";
+            local valText = (s[key] >= 0 ? "+" : "") + s[key] + (pct ? "%" : "");
+            tt.push({id=6220 + idx++,type="text",text=label + " " + ::MSU.Text.colorNegative(valText)});
         }
-        local showElem = E.enabled() && hasElem, showRes = E.enabled() && hasRes;
-        local suffix = parts != "" ? parts : (showElem && showRes ? "元素与抗性词条" : showElem ? "元素附伤词条" : showRes ? "抗性词条" : "");
-        local line = this.Quality[s.TierID] + (suffix != "" ? " · " + suffix : "");
-        tt.push({id=6220,type="text",text=line});
     }
     if ("itemTooltip" in E) E.itemTooltip(it,tt);
 };

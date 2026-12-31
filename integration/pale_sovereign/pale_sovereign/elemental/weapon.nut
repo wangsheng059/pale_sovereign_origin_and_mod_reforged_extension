@@ -162,7 +162,7 @@ E.itemTooltip <- function(it,tt)
         foreach (i,k in this.Keys)
         {
             local v=::BBFusion.value(r.Stats,"RES_"+k.toupper());
-            if (v) tt.push({id=9100+i,type="text",icon="ui/fh/resist/"+k.tolower()+".png",text=this.Names[i]+"抗性 +"+v+"%"});
+            if (v) tt.push({id=9100+i,type="text",icon="ui/fh/resist/"+k.tolower()+".png",text=this.Names[i]+"抗性 "+::MSU.Text.colorNegative("+"+v+"%")});
         }
     if (!it.isItemType(::Const.Items.ItemType.Weapon))
     {
@@ -180,7 +180,10 @@ E.itemTooltip <- function(it,tt)
     foreach (p in this.fixedChannels(it))
     {
         local bounds=p.Lo==p.Hi ? ""+p.Lo : p.Lo+"–"+p.Hi;
-        local label=this.Names[p.Col]+"附伤 +"+bounds+"（"+p.Source+"）"+(p.Undead ? "，对亡灵另加 "+p.Undead : "");
+        local isAffix=p.Source=="词条";
+        local amount=isAffix ? ::MSU.Text.colorNegative("+"+bounds) : "+"+bounds;
+        local sourceTag=isAffix ? "" : "（"+p.Source+"）";
+        local label=this.Names[p.Col]+"附伤 "+amount+sourceTag+(p.Undead ? "，对亡灵另加 "+p.Undead : "");
         tt.insert(pos++,{id=9120+p.Col,type="text",icon="ui/fh/resist/"+p.School.tolower()+".png",text=label});
     }
     local uses=this.flag(this.storeGetFlags(it),"PaleOilUses");
