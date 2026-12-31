@@ -516,6 +516,11 @@ fn reachable_with_queue(b: &FlatBattleState, uid: usize, max_ap: i16, q: &mut Ve
 
 /// Strictly-public `PublicBoardView` mirror of `compute_reachable` (zero FoW leak, bit-identical to `compute_reachable(&pub_s, ...)`).
 pub fn compute_reachable_view(view: &crate::state::PublicBoardView<'_>, uid: usize, max_ap: i16) -> ReachGrid {
+    // The path search reads occupancy, terrain and actor state, never the
+    // corpse list or team focus. Only an actual mask requires the view path.
+    if view.stripped_enemy_mask == 0 && uid < view.raw.n_actors && view.is_alive_public(uid) {
+        return compute_reachable(view.raw, uid, max_ap);
+    }
     let mut out = ReachGrid {
         best_ap: [999; MAX_TILES],
         best_fat: [999; MAX_TILES],

@@ -101,3 +101,33 @@ fn crossbow_reload_feature_uses_mastery_if_shooting_created_the_slot() {
         assert_eq!(f[32], (60 - cost) as f32 / 60.0);
     }
 }
+
+#[test]
+fn one_ap_steps_reach_exactly_the_pin_boundary_in_public_and_masked_views() {
+    for (distance, expected) in [(6, 1.0 / 3.0), (7, 0.0)] {
+        for hidden in [false, true] {
+            let mut b = board(
+                vec![
+                    unit(1, 0, 4, 4),
+                    unit(2, 1, 4, 4 + distance),
+                    unit(3, 1, 16, 15),
+                ],
+                vec![],
+            );
+            b.actors[1].flags2 |= FL2_PUBLIC_VIS_ROUND;
+            b.actors[1].mv_ap.fill(1);
+            b.actors[1].effects |= EFF_INFUSED | EFF_GRAFT_TENDON;
+            if hidden {
+                b.actors[2].flags2 &= !FL2_PUBLIC_VIS_ROUND;
+            } else {
+                b.actors[2].flags2 |= FL2_PUBLIC_VIS_ROUND;
+            }
+            let view = PublicBoardView::from_state(&b);
+            assert_eq!(view.is_stripped_enemy(2), hidden);
+            let now = extract_public_graph_with_cands(&b, 0, None, false);
+            let old = extract_public_graph_legacy_clone(&b, 0, None, false);
+            assert_eq!(now.ent_feats[66], old.ent_feats[66]);
+            assert_eq!(now.ent_feats[66], expected);
+        }
+    }
+}

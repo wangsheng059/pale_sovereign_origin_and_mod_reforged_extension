@@ -773,12 +773,12 @@ pub(super) fn compute_board_melee_pin_pressure_view(view: &PublicBoardView<'_>) 
         } else {
             (m.ap_max.max(7) - atk_ap).clamp(0, 5)
         };
-        let zoc_m = view.zoc_count_at_layer(m.tile, m.side, m.is_airborne());
-        let rg_opt = if !m.is_rooted() && walk_ap >= 2 && zoc_m == 0 {
-            Some(compute_reachable_view(view, mi, walk_ap))
-        } else {
-            None
-        };
+        // A step costs at least one AP, including light flight and all
+        // stacked discounts. Delay pathfinding until a same-layer target
+        // could possibly be reached. The explicit clone path is the oracle.
+        let mobile = walk_ap >= 2 && !m.is_rooted()
+            && view.zoc_count_at_layer(m.tile, m.side, m.is_airborne()) == 0;
+        let mut grid = None;
         let m_lvl = raw.map.levels[m.tile as usize];
         for vi in 0..na {
             if !view.is_actor_visible(vi) {
@@ -789,21 +789,20 @@ pub(super) fn compute_board_melee_pin_pressure_view(view: &PublicBoardView<'_>) 
                 continue;
             }
             let v_lvl = raw.map.levels[v.tile as usize];
-            let adj_now = raw.map.tile_dist(m.tile, v.tile) == 1
+            let distance = raw.map.tile_dist(m.tile, v.tile);
+            let mut can_reach = distance == 1
                 && (m.is_airborne() || (m_lvl - v_lvl).abs() <= 1)
                 && (!unacted || m.ap >= atk_ap);
-            let mut can_reach = adj_now;
-            if !can_reach {
-                if let Some(ref rg) = rg_opt {
-                    for dir in 0..6 {
-                        let nb = raw.map.neighbors[v.tile as usize][dir];
-                        if nb >= 0 {
-                            let nbu = nb as usize;
-                            if rg.best_ap[nbu] <= walk_ap && (m.is_airborne() || (raw.map.levels[nbu] - v_lvl).abs() <= 1) {
-                                can_reach = true;
-                                break;
-                            }
-                        }
+            if !can_reach && mobile && distance <= i32::from(walk_ap) + 1 {
+                let rg = grid.get_or_insert_with(|| compute_reachable_view(view, mi, walk_ap));
+                for &nb in &raw.map.neighbors[v.tile as usize] {
+                    if nb < 0 { continue; }
+                    let nbu = nb as usize;
+                    if rg.best_ap[nbu] <= walk_ap
+                        && (m.is_airborne() || (raw.map.levels[nbu] - v_lvl).abs() <= 1)
+                    {
+                        can_reach = true;
+                        break;
                     }
                 }
             }
