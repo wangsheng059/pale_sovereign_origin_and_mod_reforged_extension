@@ -613,16 +613,11 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
                 let p = AttackProfile::primary_slot_of(&b.actors[uid], cand.slot_idx);
                 if b.actors[uid].disarm_turns == 0 || p.is_zombie_orc_bite {
                     let d = b.map.tile_dist(b.actors[uid].tile, b.actors[ti].tile);
-                    let air = b.actors[uid].is_airborne();
-                    let both_air = air && b.actors[ti].is_airborne();
-                    let dl = if both_air { 0 } else { (b.map.levels[b.actors[uid].tile as usize] - b.map.levels[b.actors[ti].tile as usize]) as i32 };
-                    let max_r_eff = p.max_r + if p.is_ranged { dl.max(0) } else { 0 };
-                    let attacker=&b.actors[uid];
+                    let attacker = &b.actors[uid];
                     let can_fire = !p.is_ranged || (attacker.may_fire_primary(crate::hex::actor_zoc_count_at(b,uid,attacker.tile))
                         && has_usable_ammo(attacker) && crate::hex::can_aim(b,uid,attacker.tile,b.actors[ti].tile));
-                    let geom_ok = d >= p.min_r && d <= max_r_eff && can_fire
-                        && b.actors[ti].side!=attacker.side
-                        && (p.is_ranged || (attacker.same_layer(&b.actors[ti]) && (air || dl.abs()<=1)));
+                    let geom_ok = can_fire && b.actors[ti].side != attacker.side
+                        && p.primary_reaches(&b.map, attacker, attacker.tile, &b.actors[ti], d);
                     if geom_ok && execute_attack(b, uid, ti, &p) { return 1; }
                 }
             }
@@ -733,12 +728,8 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
                 };
                 let d_dest = b.map.tile_dist(dest, b.actors[ti].tile);
                 let air = b.actors[uid].is_airborne();
-                let both_air = air && b.actors[ti].is_airborne();
-                let dl_dest = if both_air { 0 } else { (b.map.levels[du] - b.map.levels[b.actors[ti].tile as usize]) as i32 };
-                let max_r_eff = p.max_r + if p.is_ranged { dl_dest.max(0) } else { 0 };
-                let geom_ok = d_dest >= p.min_r
-                    && d_dest <= max_r_eff
-                    && (p.is_ranged || (b.actors[uid].same_layer(&b.actors[ti]) && (air || dl_dest.abs() <= 1)))
+                let geom_ok = b.actors[uid].side != b.actors[ti].side
+                    && p.primary_reaches(&b.map, &b.actors[uid], dest, &b.actors[ti], d_dest)
                     && (!p.is_ranged || (zoc_count_at_layer(b, dest, b.actors[uid].side, air) == 0 && has_los_actors(b, uid, dest, ti, b.actors[ti].tile)));
                 let (post_ap_c, post_fat_c) = p.cost_after_move(&b.actors[uid], mv_steps);
                 let res_ok = b.actors[uid].ap >= mv_ap + post_ap_c

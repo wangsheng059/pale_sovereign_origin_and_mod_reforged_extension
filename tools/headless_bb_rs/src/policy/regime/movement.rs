@@ -446,7 +446,6 @@ pub(super) fn try_movement(
                 if !is_live_ranged_m {
                     return (None, None);
                 }
-                let tl = b.map.levels[tile as usize] as i32;
                 let mut best_clear_d = 99i32;
                 let mut best_any_d = 99i32;
                 for &fi in foes {
@@ -455,8 +454,7 @@ pub(super) fn try_movement(
                         continue;
                     }
                     let df = b.map.tile_dist(tile, fe.tile);
-                    let dl = tl - (b.map.levels[fe.tile as usize] as i32);
-                    if df >= pri.min_r && df <= pri.max_r + dl.max(0) && can_aim(b, uid, tile, fe.tile) {
+                    if pri.primary_reaches(&b.map, &a, tile, fe, df) && can_aim(b, uid, tile, fe.tile) {
                         best_any_d = best_any_d.min(df);
                         if find_ranged_cover_blocker_from(b, uid, tile, fi).is_none() {
                             best_clear_d = best_clear_d.min(df);
@@ -562,7 +560,7 @@ pub(super) fn try_movement(
                     if nb >= 0 && b.occ_actor[nb as usize] >= 0 {
                         let eu = b.occ_actor[nb as usize] as usize;
                         let ea = &b.actors[eu];
-                        if ea.alive() && ea.side != side {
+                        if ea.alive() && ea.side != side && a.same_layer(ea) {
                             if !ea.is_ranged()
                                 && ea.morale != MORALE_FLEEING
                                 && (b.map.levels[tu] - b.map.levels[nb as usize]).abs() <= 1
@@ -641,8 +639,7 @@ pub(super) fn try_movement(
                     if cur_open_ed < 99 && open_flanks & (1u64 << fi) != 0 {
                         dst_open_ed = dst_open_ed.min(d);
                     }
-                    let lvl_hit_ok = pri.is_ranged || (b.map.levels[tu] - b.map.levels[fe.tile as usize]).abs() <= 1;
-                    if can_afford_pri_m && d >= pri.min_r && d <= pri.max_r && lvl_hit_ok {
+                    if can_afford_pri_m && d <= pri.max_r && pri.primary_reaches(&b.map, &a, t, fe, d) {
                         can_hit_after = true;
                         if !pri.is_ranged
                             && d == 1
@@ -747,9 +744,7 @@ pub(super) fn try_movement(
                                 && !(n_active_foes > 0 && fe_e.morale == MORALE_FLEEING)
                                 && {
                                     let d_e = b.map.tile_dist(t, fe_e.tile);
-                                    d_e >= pri.min_r
-                                        && d_e <= pri.max_r
-                                        && (b.map.levels[tu] - b.map.levels[fe_e.tile as usize]).abs() <= 1
+                                    pri.primary_reaches(&b.map, &a, t, fe_e, d_e)
                                 }
                         }).min_by_key(|&fi_e| b.actors[fi_e].hp)
                     } else {

@@ -163,6 +163,26 @@ impl FlatActor {
 }
 
 impl AttackProfile {
+    /// Geometry only. A primary strike must reach on the same layer in
+    /// scoring, policy probes, tree continuations and actual execution.
+    /// Ground elevation does not confer extra range between two flyers.
+    #[inline]
+    pub(crate) fn primary_reaches(&self, map: &FlatMap, a: &FlatActor, from: i16, t: &FlatActor, distance: i32) -> bool {
+        if distance < self.min_r || (!self.is_ranged && !a.same_layer(t)) {
+            return false;
+        }
+        let rise = if a.is_airborne() && t.is_airborne() {
+            0
+        } else {
+            i32::from(map.levels[from as usize]) - i32::from(map.levels[t.tile as usize])
+        };
+        if self.is_ranged {
+            distance <= self.max_r + rise.max(0)
+        } else {
+            distance <= self.max_r && rise.abs() <= 1
+        }
+    }
+
     /// V4.1 Rule 3 (`flight.nut::isGhostWardPhysicalHit`): `effects.pale_ghost_ward` ONLY blocks
     /// non-spell physical attacks (physical melee, physical ranged, beast physical attacks).
     /// Spells, mental/soul/holy/necromancy skills, Orc Shaman `skull_crack`/`totem_gaze`,

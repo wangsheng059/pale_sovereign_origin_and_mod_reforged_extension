@@ -87,7 +87,7 @@ pub(super) fn try_attacks_and_walls(
             let has_tgt_here = foes.iter().any(|&fi| {
                 let fe = &b.actors[fi];
                 let d = b.map.tile_dist(a.tile, fe.tile);
-                d >= pri.min_r && d <= pri.max_r && (b.map.levels[a.tile as usize] - b.map.levels[fe.tile as usize]).abs() <= 1
+                pri.primary_reaches(&b.map, &a, a.tile, fe, d)
             });
             if has_tgt_here {
                 let rg_s = compute_reachable(b, uid, (a.ap - pri.ap_cost).min(4));
@@ -109,7 +109,7 @@ pub(super) fn try_attacks_and_walls(
                             return false;
                         }
                         let d = b.map.tile_dist(t, fe.tile);
-                        d >= pri.min_r && d <= pri.max_r && (t_lvl_s - b.map.levels[fe.tile as usize]).abs() <= 1
+                        pri.primary_reaches(&b.map, &a, t, fe, d)
                     });
                     if !has_tgt_t {
                         continue;
@@ -173,15 +173,13 @@ pub(super) fn try_attacks_and_walls(
         let front_melee_d_e = front.nearest_foe;
         if front.engaged && !has_adj_eng_ally_e(a.tile) {
             let used_ta_pre = (a.effects & EFF_TAKE_AIM) != 0 && (a.flags & FL_IS_XBOW) != 0;
-            let cur_lvl_e = b.map.levels[a.tile as usize] as i32;
             let mut cur_clear_cnt_e = 0usize;
             let mut cur_ally_blk_cnt_e = 0usize;
             for &fi in foes {
                 let fe = &b.actors[fi];
                 if n_active_foes > 0 && fe.morale == MORALE_FLEEING { continue; }
                 let df = b.map.tile_dist(a.tile, fe.tile);
-                let dl = (cur_lvl_e - b.map.levels[fe.tile as usize] as i32).max(0);
-                if df >= pri.min_r && df <= pri.max_r + dl && can_aim(b, uid, a.tile, fe.tile) {
+                if pri.primary_reaches(&b.map, &a, a.tile, fe, df) && can_aim(b, uid, a.tile, fe.tile) {
                     if used_ta_pre {
                         cur_clear_cnt_e += 1;
                     } else {
@@ -252,15 +250,13 @@ pub(super) fn try_attacks_and_walls(
                         if !safe_dm || (front_melee_d_e < 99 && t_min_m <= front_melee_d_e) {
                             continue;
                         }
-                        let tl_e = b.map.levels[tu] as i32;
                         let mut dst_clear_e = 0usize;
                         let mut best_clear_df = 99i32;
                         for &fi in foes {
                             let fe = &b.actors[fi];
                             if n_active_foes > 0 && fe.morale == MORALE_FLEEING { continue; }
                             let df = b.map.tile_dist(t, fe.tile);
-                            let dl = (tl_e - b.map.levels[fe.tile as usize] as i32).max(0);
-                            if df >= pri.min_r && df <= pri.max_r + dl && can_aim(b, uid, t, fe.tile) {
+                            if pri.primary_reaches(&b.map, &a, t, fe, df) && can_aim(b, uid, t, fe.tile) {
                                 if find_ranged_cover_blocker_from(b, uid, t, fi).is_none() {
                                     dst_clear_e += 1;
                                     best_clear_df = best_clear_df.min(df);
@@ -440,10 +436,7 @@ pub(super) fn try_attacks_and_walls(
                     return false;
                 }
                 let d = b.map.tile_dist(a.tile, e.tile);
-                let dl = (b.map.levels[a.tile as usize] - b.map.levels[e.tile as usize]) as i32;
-                let max_r_eff = pri.max_r + dl.max(0);
-                d >= pri.min_r
-                    && d <= max_r_eff
+                pri.primary_reaches(&b.map, &a, a.tile, e, d)
                     && can_aim(b, uid, a.tile, e.tile)
                     && (!e.has_shield() || e.is_ranged() || (e.flags & FL_HVT_CASTER) != 0)
             });
@@ -453,9 +446,7 @@ pub(super) fn try_attacks_and_walls(
         for &fi in foes {
             let e = &b.actors[fi];
             let d = b.map.tile_dist(a.tile, e.tile);
-            let dl = (b.map.levels[a.tile as usize] - b.map.levels[e.tile as usize]) as i32;
-            let max_r_eff = pri.max_r + if pri.is_ranged { dl.max(0) } else { 0 };
-            if d < pri.min_r || d > max_r_eff || (!pri.is_ranged && dl.abs() > 1) {
+            if !pri.primary_reaches(&b.map, &a, a.tile, e, d) {
                 continue;
             }
             if pri.is_ranged && !can_aim(b, uid, a.tile, e.tile) {

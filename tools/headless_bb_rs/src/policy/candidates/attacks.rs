@@ -273,9 +273,7 @@ pub(super) fn add_weapon_attacks(
                 }
                 let e = &b.actors[fi];
                 let d = b.map.tile_dist(a.tile, e.tile);
-                let dl = (b.map.levels[a.tile as usize] - b.map.levels[e.tile as usize]) as i32;
-                let max_r_eff = pri.max_r + dl.max(0);
-                if d < pri.min_r || d > max_r_eff || !crate::hex::can_aim(b, uid, a.tile, e.tile) {
+                if !pri.primary_reaches(&b.map, &a, a.tile, e, d) || !crate::hex::can_aim(b, uid, a.tile, e.tile) {
                     return false;
                 }
                 match find_ranged_cover_blocker(b, uid, fi) {
@@ -291,18 +289,10 @@ pub(super) fn add_weapon_attacks(
                 continue;
             }
             let e = &b.actors[fi];
-            if !pri.is_ranged && !a.same_layer(e) {
-                continue;
-            }
             let d = b.map.tile_dist(a.tile, e.tile);
-            let dl = (b.map.levels[a.tile as usize] - b.map.levels[e.tile as usize]) as i32;
-            let max_r_eff = pri.max_r + if pri.is_ranged { dl.max(0) } else { 0 };
-            let lvl_ok = if pri.is_ranged {
-                a.is_airborne() || e.is_airborne() || dl.abs() <= 4
-            } else {
-                a.is_airborne() || dl.abs() <= 1
-            };
-            if d >= pri.min_r && d <= max_r_eff && lvl_ok && crate::hex::can_aim(b, uid, a.tile, e.tile) {
+            let lvl_ok = !pri.is_ranged || a.is_airborne() || e.is_airborne()
+                || (b.map.levels[a.tile as usize] - b.map.levels[e.tile as usize]).abs() <= 4;
+            if pri.primary_reaches(&b.map, &a, a.tile, e, d) && lvl_ok && crate::hex::can_aim(b, uid, a.tile, e.tile) {
                 if pri.is_ranged { has_ranged_shot_now = true; }
                 let (rip_veto_p, rip_pen_p) = riposte_counter_risk_rs(b, uid, fi, a.tile, &pri);
                 if rip_veto_p {

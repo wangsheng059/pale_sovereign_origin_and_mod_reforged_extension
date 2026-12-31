@@ -692,6 +692,21 @@ pub(crate) fn resolve_scheme_a_plan(
         let max_bsk_gain = if can_bsk_refund { (ra.ap_max - base_ap_nr).clamp(0, 4) } else { 0 };
 
         let classify_fu = |probe_st: &FlatBattleState, fc: &CandidateAction| -> Option<FollowUpPlanMeta> {
+            // A tree continuation may be drawn from a different first-step outcome.
+            // Check geometry on this board without spending conditional kill refunds.
+            if fc.kind == ATTACK_PRIMARY_KIND {
+                let a = &probe_st.actors[root_uid];
+                let ti = usize::try_from(fc.target_uid).ok()?;
+                let target = probe_st.actors[..probe_st.n_actors].get(ti)?;
+                if !a.alive_on_map() || !target.alive_on_map() || target.side == a.side {
+                    return None;
+                }
+                let p = crate::combat::AttackProfile::primary_slot_of(a, fc.slot_idx);
+                let d = probe_st.map.tile_dist(a.tile, target.tile);
+                if !p.primary_reaches(&probe_st.map, a, a.tile, target, d) {
+                    return None;
+                }
+            }
             if fc.kind == 1 {
                 let ra_nr = &post1_nr.actors[root_uid];
                 let can_wait_nr = ra_nr.wait_spent == 0

@@ -833,3 +833,67 @@ fn the_hunt_and_elemental_breed_bonus_are_independent() {
     assert_eq!(other.actors[0].ap, before - 4);
     assert_eq!(other.actors[2].flight.shriek_turns, 2);
 }
+
+#[test]
+fn melee_after_moving_cannot_target_a_flyer_even_with_a_stale_tree_suggestion() {
+    let mut a = unit(1, 0, 4, 4);
+    a["skSlots"] = json!([["actives.slash", 4, 10, 1, 1, 10, 9, 100, 85, 20, 0]]);
+    let mut b = board(vec![a, unit(2, 1, 4, 6)], vec![]);
+    let walk = CandidateAction::new(MOVE_ENGAGE_KIND, 4 * 18 + 5, -1, 86);
+    let attack = CandidateAction::with_slot(ATTACK_PRIMARY_KIND, 0, b.actors[1].tile, 1, 90);
+    for airborne in [false, true] {
+        if airborne {
+            b.actors[1].flight.flags |= FL_FLIGHT_CAN_FLY | FL_FLIGHT_AIRBORNE;
+        }
+        for tree in [None, Some((attack, 5, 7))] {
+            let (_, _, _, next, _) = crate::plan_b_eval::resolve_scheme_a_plan(
+                &b,
+                0,
+                REGIME_DEFAULT as usize,
+                true,
+                walk,
+                tree,
+                63,
+            );
+            let strike =
+                next.filter(|(c, _, _)| c.kind == ATTACK_PRIMARY_KIND && c.target_uid == 1);
+            assert_eq!(
+                strike.is_some(),
+                !airborne,
+                "air={airborne} tree={tree:?} next={next:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_grounded_follow_up_can_replace_an_airborne_target_without_losing_the_swing() {
+    let mut a = unit(1, 0, 4, 4);
+    a["skSlots"] = json!([["actives.slash", 4, 10, 1, 1, 10, 9, 100, 85, 20, 0]]);
+    let mut b = board(vec![a, unit(2, 1, 4, 6), unit(3, 1, 5, 5)], vec![]);
+    b.actors[1].flight.flags |= FL_FLIGHT_CAN_FLY | FL_FLIGHT_AIRBORNE;
+    b.actors[1].hp = 1;
+    let walk = CandidateAction::new(MOVE_ENGAGE_KIND, 4 * 18 + 5, -1, 86);
+    let stale = CandidateAction::with_slot(ATTACK_PRIMARY_KIND, 0, b.actors[1].tile, 1, 90);
+    let (_, _, _, next, _) = crate::plan_b_eval::resolve_scheme_a_plan(
+        &b,
+        0,
+        REGIME_DEFAULT as usize,
+        true,
+        walk,
+        Some((stale, 5, 7)),
+        63,
+    );
+    let (strike, _, _) = next.expect("keep the reachable ground target");
+    assert_eq!((strike.kind, strike.target_uid), (ATTACK_PRIMARY_KIND, 2));
+    assert_eq!(
+        execute_candidate_rs(&mut b, 0, &walk, REGIME_NO_FALLBACK),
+        1
+    );
+    assert_eq!(
+        execute_candidate_rs(&mut b, 0, &strike, REGIME_NO_FALLBACK),
+        1
+    );
+    assert_eq!(b.actors[0].ap, 3);
+    assert_eq!(b.actors[1].hp, 1);
+}
