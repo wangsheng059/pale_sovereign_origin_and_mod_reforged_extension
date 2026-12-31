@@ -14,6 +14,29 @@ F.questPlot <- function( s, k )
     }
     return best;
 };
+F.BatPackFigure <- "figure_vampiric_bat";
+// Legacy quest parties may have been saved with no body. Validate both IDs
+// before touching a world entity because party IDs can be reused.
+F.restoreQuestFigures <- function()
+{
+    local job=this.jobActive(), key="", figure="";
+    if (job!=null && job.Key=="G4")
+    {
+        key=job.Link;
+        figure=this.BatPackFigure;
+    }
+    else
+    {
+        job=this.frontJob();
+        if (job==null || (job.Key!="tr31" && job.Key!="tr33") || !("Spawned" in job) || !job.Spawned) return;
+        key=job.UID;
+        figure=this.crisisSpawnSpec(job.Key).Brush;
+    }
+    local p=this.entity(job.Target);
+    if (p!=null && p.isParty() && p.getFlags().get("FH_QuestID")==key && ::doesBrushExist(figure))
+        p.getSprite("body").setBrush(figure);
+};
+F.Hooks.Rebind.push(@() F.restoreQuestFigures());
 F.questParty <- function( tile, fac, name, rows, brush, id )
 {
     if (tile==null || fac==null || this.IsPreSim) return null;
@@ -290,7 +313,7 @@ F.deployObjective <- function( v )
     if (k=="G4")
     {
         v.Token=v.UID;
-        p=this.questParty(tile,this.factionOf(["Beasts"]),"血洞巨蝠群",[["VampiricBat",5]],"fh_party_wing_raid",v.Token);
+        p=this.questParty(tile,this.factionOf(["Beasts"]),"血洞巨蝠群",[["VampiricBat",5]],this.BatPackFigure,v.Token);
     }
     if (p==null) return false;
     this.D.QuestTargets[v.Token] <- p.getID();

@@ -10,6 +10,7 @@ this.noble_gryphon_helm <- ::inherit("scripts/items/helmets/helmet", {
         this.m.Description = "仅为贵族王室狮鹫重骑打造的厚重全覆面甲重盔，盔顶高耸狮鹫雕饰与华贵羽冠，足以正面承受高空俯冲对撞的狂暴冲击。";
         this.m.ShowOnCharacter = true;
         this.m.IsDroppedAsLoot = true;
+        this.m.HideCharacterHead = true;
         this.m.HideHair = true;
         this.m.HideBeard = true;
         this.m.ImpactSound = ::Const.Sound.ArmorHalfplateImpact;

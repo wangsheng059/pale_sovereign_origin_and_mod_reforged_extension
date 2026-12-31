@@ -51,6 +51,42 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                     ["light_crossbow",null],null,null,null,
                     ["hunting_bow",null],["longaxe",null],["arming_sword","kite_shield"]
                 ];
+                local function checkVisor(a,tag)
+                {
+                    foreach (lid in ["helmet","armor"])
+                        c.ok(a.getSprite(lid).HasBrush && a.getSprite(lid).Visible,tag+" "+lid);
+                    foreach (lid in ["head","body","hair","beard","beard_top","injury","injury_body"])
+                        if (a.hasSprite(lid)) c.ok(!a.getSprite(lid).Visible,tag+" covered "+lid);
+                }
+                local function cycleVisor(a)
+                {
+                    local inv=a.getItems(), helm=inv.getItemAtSlot(::Const.ItemSlot.Head);
+                    local hp=a.getHitpoints(), face=a.getSprite("head").getBrush().Name;
+                    for (local v=1;v<=4;++v)
+                    {
+                        helm.setVariant(v);
+                        helm.setCondition(helm.getConditionMax());
+                        c.eq(a.getSprite("helmet").getBrush().Name,helm.m.Sprite,"royal variant");
+                        checkVisor(a,helm.m.Sprite);
+                        helm.setCondition(helm.getConditionMax()*0.2);
+                        a.setHitpoints(a.getHitpointsMax()/4);
+                        a.onUpdateInjuryLayer();
+                        checkVisor(a,helm.m.SpriteDamaged);
+                    }
+                    a.m.IsHidingHelmet=true;
+                    inv.updateAppearance();
+                    c.ok(a.getSprite("head").Visible && !a.getSprite("helmet").Visible,"hidden helmet restores face");
+                    a.m.IsHidingHelmet=false;
+                    inv.updateAppearance();
+                    checkVisor(a,"show again");
+                    helm.setCondition(0);
+                    c.ok(a.getSprite("head").Visible && !a.getSprite("helmet").Visible,"broken helmet restores face");
+                    c.ok(a.getSprite("injury").Visible,"injured face restored");
+                    c.eq(a.getSprite("head").getBrush().Name,face,"same face");
+                    helm.setCondition(helm.getConditionMax());
+                    checkVisor(a,"repaired");
+                    a.setHitpoints(hp);
+                }
                 render=function(idx)
                 {
                     try
@@ -102,6 +138,7 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                                 a.setFaction(idx==1 || idx>=5?pets:enemy);
                                 if (idx==6 && (i<4 || i>=7))
                                 {
+                                    if (i<2) cycleVisor(a);
                                     local kit=kits[i];
                                     T.equipLoadout(a,"scripts/items/weapons/"+kit[0],kit[1]==null?null:"scripts/items/shields/"+kit[1],
                                         "scripts/items/armor/mail_hauberk","scripts/items/helmets/nasal_helmet");
@@ -126,6 +163,9 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                                 if (S.Flight.Visuals.isFlyingMountState(a,M.getState(a))) S.Flight.Visuals.refreshActor(a);
                                 else vis.refreshActor(a);
                             }
+                            if (idx>=3 && idx<=5 && i<2) checkVisor(a,pages[idx]+" "+id);
+                            if (idx==6 && i<2)
+                                c.ok(a.getSprite("head").Visible && a.getSprite("body").Visible,"open gear restores base layers");
                             T.ensureVisible(a,tile);
                             local fields="";
                             foreach(lid in ["body","head","helmet","armor","surcoat","rf_surcoat_adornment","head_detail","arms_icon","shield_icon"])

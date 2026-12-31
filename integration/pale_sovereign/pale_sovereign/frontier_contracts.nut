@@ -84,12 +84,12 @@ F.crisisSpawnSpec <- function(key)
     if (step==1)
     {
         if (group==2) return {Name="绿皮山口斥候队",Brush="figure_orc_01",Rows=[["GoblinAmbusher",3],["OrcYoung",3]],Types=["Orcs","Goblins"]};
-        if (group==3) return {Name="冻土亡灵游荡队",Brush="figure_undead_01",Rows=[["SkeletonMedium",4],["ZombieYeoman",3]],Types=["Undead"]};
+        if (group==3) return {Name="冻土亡灵游荡队",Brush=this.worldFigures.undead,Rows=[["SkeletonMedium",4],["ZombieYeoman",3]],Types=["Undead"]};
         if (group==4) return {Name="沙海城邦先遣斥候",Brush="figure_southern_01",Rows=[["Conscript",4],["NomadArcher",2]],Types=["OrientalCityState","Bandits"]};
         return {Name="北境家族边哨斥候",Brush="figure_noble_01",Rows=[["Footman",4],["Arbalester",2]],Types=["NobleHouse","Bandits"]};
     }
     if (group==2) return {Name="兽潮精锐督军队",Brush="figure_orc_01",Rows=[["OrcWarlord",1],["OrcWarrior",4],["OrcBerserker",3]],Types=["Orcs"],Champ="OrcWarrior"};
-    if (group==3) return {Name="古帝冥军指挥队",Brush="figure_undead_01",Rows=[["RF_SkeletonCenturion",1],["SkeletonHeavy",5],["SkeletonPriest",1]],Types=["Undead"],Champ="RF_SkeletonCenturion"};
+    if (group==3) return {Name="古帝冥军指挥队",Brush=::doesBrushExist("figure_rf_skeleton_centurion")?"figure_rf_skeleton_centurion":this.worldFigures.undead,Rows=[["RF_SkeletonCenturion",1],["SkeletonHeavy",5],["SkeletonPriest",1]],Types=["Undead"],Champ="RF_SkeletonCenturion"};
     if (group==4) return {Name="镀金城邦督帅精锐",Brush="figure_southern_01",Rows=[["Officer",1],["ConscriptPolearm",4],["Gunner",2]],Types=["OrientalCityState","Bandits"],Champ="Officer"};
     return {Name="北方家族精锐督队",Brush="figure_noble_01",Rows=[["Knight",1],["Footman",5],["Arbalester",2]],Types=["NobleHouse","Bandits"],Champ="Knight"};
 };

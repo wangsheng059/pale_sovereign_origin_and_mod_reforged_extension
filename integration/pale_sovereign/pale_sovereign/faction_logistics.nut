@@ -1,5 +1,5 @@
 local S = ::PaleSovereign, F = S.FH;
-F.worldFigures <- { north = "figure_noble_01", south = "figure_southern_01", court = "figure_goblin_05", holy = "figure_noble_01" };
+F.worldFigures <- { north = "figure_noble_01", south = "figure_southern_01", court = "figure_goblin_05", holy = "figure_pale_crusader_01" };
 F.supplyRole <- { north = "foot", south = "conscript", court = "skirmisher", holy = "penitent" };
 F.position <- function( p, t )
 {
@@ -197,10 +197,6 @@ F.newParty <- function( h, origin, target, kind, label, members, uid = null )
         p.setAlwaysAttackPlayer(false);
         p.m.IsAttackableByAI = true;
         if (faction!=null && faction.m.Base!=null && faction.m.Base!="" && ::doesBrushExist(faction.m.Base)) p.getSprite("base").setBrush(faction.m.Base);
-        local brush = "fh_party_" + kind;
-        if (!::doesBrushExist(brush)) brush = this.worldFigures[h.Kind];
-        if (::doesBrushExist(brush)) p.getSprite("body").setBrush(brush);
-        else p.getSprite("body").setBrush("figure_noble_01");
         local banner = faction==null?"":faction.getBannerSmall();
         if (banner != "" && ::doesBrushExist(banner)) p.getSprite("banner").setBrush(banner);
         this.writeTroops(group,p);
@@ -232,6 +228,7 @@ F.endParty <- function( g )
 {
     if (!(g.UID in this.D.Parties)) return;
     local p = this.entity(g.ID);
+    if (p != null && (!p.isParty() || p.getFlags().get("FH_Group") != g.UID)) p = null;
     if (p != null && p.isInCombat()) { g.State = "closing"; return; }
     delete this.D.Parties[g.UID];
     if (p != null)
@@ -536,7 +533,13 @@ F.rebindParties <- function()
     foreach (id,g in clone this.D.Parties)
     {
         local p = this.entity(g.ID);
-        if (p == null || p.getFlags().get("FH_Group") != id) { this.partyLost(g,false); continue; }
+        if (p == null || !p.isParty() || p.getFlags().get("FH_Group") != id)
+        {
+            // A recycled entity ID must never be used to repaint or retire its new owner.
+            g.ID = 0;
+            this.partyLost(g,false);
+            continue;
+        }
         this.writeTroops(g,p);
     }
 };

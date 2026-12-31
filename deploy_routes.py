@@ -358,6 +358,13 @@ def specific(c):
         if re.search(r"[Pp]urge|samePurge", scope):
             extra.update(("fr206", "fr208"))
         return "orders and settlements", " ".join(sorted(extra))
+    if name == "faction_heraldry" and functions and functions <= {"companyFigure", "markCompany"}:
+        return "world party figures", "g20 fr79 fr214"
+    if name == "faction_bosses" and functions == {"face"}:
+        return "leader appearance", "g7 g21units fr166"
+    if stem in {"scripts/items/helmets/noble_gryphon_helm", "scripts/items/helmets/noble_pegasus_winged_helm",
+                "scripts/items/armor/fh_marshal_mail", "scripts/items/armor/fh_winged_plate"}:
+        return "royal flight equipment", "g2 g21gear fr166"
     if name == "faction_rosters" and set(c.functions) == {"guardCount"}:
         return "garrison size", "g20 fr83 fr209 fr210"
     if name == "frontier_diplomacy":

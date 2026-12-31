@@ -125,7 +125,11 @@ F.createEscort <- function( h, members, label, mode, key )
     this.D.Retinue[id] <- r;
     group.State="escort";
     if (mode=="paid") { S.changeReserve(-1); ::World.Assets.addMoney(-300); }
-    if (mode=="local") p.getFlags().set("PaleUndeadParty",true);
+    if (mode=="local")
+    {
+        p.getFlags().set("PaleUndeadParty",true);
+        this.markCompany(group,p);
+    }
     this.followPlayer(r,p);
     if (mode=="paid") r.Until=S.recordRetinueHire(p);
     return group;

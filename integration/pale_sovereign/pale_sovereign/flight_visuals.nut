@@ -2090,8 +2090,28 @@ M.on("mount.damaged", function( _ctx )
 });
 
 // ───────────────────────── Actor & Tactical State Visual Hooks ─────────────────────────
+// Royal flight gear has a full silhouette. Injury layers update independently
+// of the head and torso, even when an actor is fighting on foot.
+local function coverRoyalInjuries(a)
+{
+    local cover = a.m.PaleRoyalCoverage;
+    if ((cover & 1) && a.hasSprite("injury")) a.getSprite("injury").Visible = false;
+    if ((cover & 2) && a.hasSprite("injury_body")) a.getSprite("injury_body").Visible = false;
+}
+foreach (path in ["scripts/entity/tactical/human", "scripts/entity/tactical/player"])
+{
+    mod.hook(path, function(q)
+    {
+        q.onUpdateInjuryLayer = @(__original) function()
+        {
+            __original();
+            if (this.m.PaleRoyalCoverage) coverRoyalInjuries(this);
+        };
+    });
+}
 mod.hook("scripts/entity/tactical/actor", function(q)
 {
+    q.m.PaleRoyalCoverage <- 0;
     q.m.PaleFlightVis <- null;
     q.m.PaleFlightBrush <- null;
 
@@ -2181,7 +2201,27 @@ mod.hook("scripts/entity/tactical/actor", function(q)
 
     q.onAppearanceChanged = @(__original) function( _appearance, _setDirty = true )
     {
+        local old = this.m.PaleRoyalCoverage, cover = 0;
+        if (_appearance.HideHead && (_appearance.Helmet.find("bust_noble_gryphon_helm_") == 0 ||
+            _appearance.Helmet.find("bust_noble_pegasus_winged_helm_") == 0))
+        {
+            if (this.m.IsHidingHelmet)
+            {
+                // Do not write the portrait preference back to the item container.
+                _appearance = clone _appearance;
+                _appearance.HideHead = false;
+            }
+            else cover = 1;
+        }
+        if (_appearance.HideBody && (_appearance.Armor.find("bust_fh_marshal_mail") == 0 ||
+            _appearance.Armor.find("bust_fh_winged_plate") == 0)) cover = cover | 2;
         __original(_appearance, _setDirty);
+        if ((cover || old) && this.m.IsAlive && !this.m.IsDying)
+        {
+            this.m.PaleRoyalCoverage = cover;
+            if ((old & ~cover) && this.hasSprite("injury")) this.onUpdateInjuryLayer();
+            if (cover) coverRoyalInjuries(this);
+        }
         local fvis = FV.getVis(this);
         local mSt = M.getState(this);
         if ((fvis != null && fvis.Active) || FV.isFlyingMountState(this, mSt) || FV.isSoloFlyerActor(this))

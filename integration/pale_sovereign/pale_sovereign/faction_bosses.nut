@@ -24,7 +24,7 @@ F.face <- function( a, id )
         {
             local spr = a.getSprite("injury");
             spr.setBrush(key + "_injured");
-            spr.Visible = a.getHitpoints() * 2 <= a.getHitpointsMax();
+            spr.Visible = a.getSprite("head").Visible && a.getHitpoints() * 2 <= a.getHitpointsMax();
         }
     }
 };

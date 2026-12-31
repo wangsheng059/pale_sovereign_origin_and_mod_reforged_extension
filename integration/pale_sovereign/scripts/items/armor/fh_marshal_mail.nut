@@ -8,6 +8,7 @@ this.fh_marshal_mail <- ::inherit("scripts/items/armor/armor", {
         this.m.Description = "纹章衬链胸甲，为精锐骑手打造，肩部留出牵动缰绳的余量。";
         this.m.IsDroppedAsLoot = false;
         this.m.ShowOnCharacter = true;
+        this.m.HideBody = true;
         this.m.SlotType = ::Const.ItemSlot.Body;
         this.m.ImpactSound = ::Const.Sound.ArmorHalfplateImpact;
         this.m.InventorySound = this.m.ImpactSound;

@@ -10,8 +10,9 @@ this.noble_pegasus_winged_helm <- ::inherit("scripts/items/helmets/helmet", {
         this.m.Description = "贵族皇家飞马骑兵制式的高冠精钢骑盔，两侧镶有锻打银白羽翼徽饰，兼顾高空疾风下的开阔视野与坚实防护。";
         this.m.ShowOnCharacter = true;
         this.m.IsDroppedAsLoot = true;
+        this.m.HideCharacterHead = true;
         this.m.HideHair = true;
-        this.m.HideBeard = false;
+        this.m.HideBeard = true;
         this.m.ImpactSound = ::Const.Sound.ArmorHalfplateImpact;
         this.m.InventorySound = ::Const.Sound.ArmorHalfplateImpact;
         this.m.Value = 1650;

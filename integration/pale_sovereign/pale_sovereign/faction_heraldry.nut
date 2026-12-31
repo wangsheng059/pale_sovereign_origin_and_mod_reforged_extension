@@ -109,9 +109,45 @@ F.markCapital <- function( h, s )
         flags.remove("FH_SiteBrush");
     }
 };
+// Only mission art drawn for this army may replace its own faction figure.
+// Native parties already have a figure chosen by their original spawn template.
+F.companyFigure <- function(h,g,p,kind)
+{
+    local home=h.Kind;
+    if (p.getFlags().get("PaleUndeadParty")==true ||
+        g.Kind=="escort" && g.UID in this.D.Retinue && this.D.Retinue[g.UID].Mode=="local")
+        return this.worldFigures.undead;
+    if ("Native" in g && g.Native && p.getSprite("body").HasBrush)
+        return null;
+    local figure=this.worldFigures[home], preferred="";
+    if (home=="undead")
+    {
+        if (g.Kind=="expedition" || g.Kind=="joint") preferred="figure_rf_skeleton_legatus";
+        else if (g.Kind=="counter") preferred="figure_rf_skeleton_centurion";
+        else if (g.Kind=="raid") preferred="figure_rf_skeleton_heavy";
+        else if (g.Kind=="engineers") preferred="figure_skeleton_01";
+    }
+    else if (this.isTribe(home))
+    {
+        if (g.Kind=="joint" || g.Kind=="expedition") preferred="figure_orc_05";
+        else if (g.Kind=="raid" || g.Kind=="counter") preferred="figure_orc_04";
+    }
+    else if (home=="court")
+    {
+        if (kind=="nest" || kind=="tide" || kind=="captured") preferred="fh_party_"+kind;
+    }
+    else if (home=="holy")
+    {
+        if (g.PatrolRole!="" || g.Kind=="supply") preferred="fh_party_"+kind;
+        else if (g.Kind=="hunt") preferred="figure_pale_crusader_03";
+        else if (g.Kind!="patrol" && g.Kind!="scout") preferred="figure_pale_crusader_02";
+    }
+    else if (home=="north" || home=="south") preferred="fh_party_"+kind;
+    return preferred!="" && ::doesBrushExist(preferred)?preferred:figure;
+};
 F.markCompany <- function( g, p )
 {
-    if (p==null) return;
+    if (p==null || !p.isParty() || p.getFlags().get("FH_Group")!=g.UID) return;
     local h=this.getHub(g.Source);
     if (h==null) return;
     local kind=g.Kind;
@@ -120,8 +156,8 @@ F.markCompany <- function( g, p )
     else if (kind=="auction") kind="captured";
     else if (kind=="expedition" || kind=="counter" || kind=="reconquest" || kind=="tide" || kind=="purge")
         kind=h.Kind=="court"?"tide":h.Kind=="holy"?"levy":h.Kind;
-    if (::doesBrushExist("fh_party_"+kind))
-        p.getSprite("body").setBrush("fh_party_"+kind);
+    local figure=this.companyFigure(h,g,p,kind);
+    if (figure!=null && ::doesBrushExist(figure)) p.getSprite("body").setBrush(figure);
     this.layer(p,"fh_return",g.State=="returning"?"fh_state_return":"");
     if (g.Contributors.len()>1)
     {

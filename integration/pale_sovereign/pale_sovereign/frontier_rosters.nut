@@ -6,7 +6,7 @@ F.Frontiers <- {
     orc_bloodfang=["血牙铁巨垒","血牙部","Orcs","warrior","figure_orc_01",20,"orc_necropolis"],
     orc_mirefang=["腐鳞毒沼大寨","腐鳞毒沼氏族","Orcs","warrior","figure_orc_01",20,"orc_necropolis"],
     orc_skullsplitter=["赤疤颅骨营","赤疤狂战群","Orcs","bone_flayer","figure_orc_01",20,"orc_necropolis"],
-    undead=["黑石方尖碑","古帝军团","Undead","aux_light","figure_undead_01",24,"black_monolith_necropolis"]
+    undead=["黑石方尖碑","古帝军团","Undead","aux_light","figure_skeleton_03",24,"black_monolith_necropolis"]
 };
 foreach (k,row in F.Frontiers)
 {

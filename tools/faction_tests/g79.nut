@@ -109,6 +109,14 @@ mod.queue([">mod_msu",">mod_reforged",">mod_pale_sovereign",">mod_conquest",">mo
                     before.Cash <- assets.getMoney();
                     before.North <- [n.UID,n.Balance.Armory,n.Balance.Manpower,n.Name];
                     before.Gold <- F.getHub("court").Balance.StrategicCrowns;
+                    local legion=F.getHub("undead");
+                    if (legion!=null)
+                    {
+                        local column=F.newParty(legion,F.site(legion),F.site(n),"expedition","古帝军团",F.makeFoot(legion,4));
+                        if (column==null) throw "missing column";
+                        before.Black <- column.UID;
+                        F.entity(column.ID).getSprite("body").setBrush("figure_noble_01");
+                    }
                     local g=F.newParty(n,F.site(n),F.site(n2),"supply","围城军甲",F.makeFoot(n,9));
                     local enemy=F.newParty(n2,F.site(n2),F.site(n),"supply","围城军乙",F.makeFoot(n2,7));
                     local p=F.entity(g.ID),q=F.entity(enemy.ID);
@@ -172,6 +180,13 @@ mod.queue([">mod_msu",">mod_reforged",">mod_pale_sovereign",">mod_conquest",">mo
                         ++stored;
                     }
                 c.ok(stored>=8 && stored==before.Lineages.len(),"all mounted bosses and champions restored");
+                if ("Black" in before)
+                {
+                    local column=F.entity(D.Parties[before.Black].ID), body=column.getSprite("body");
+                    c.ok(body.Visible && body.HasBrush,"legion visible");
+                    c.eq(body.getBrush().Name,"figure_rf_skeleton_legatus","repair old human figure");
+                    T.logPair("legion_disk",{route=route,figure=body.getBrush().Name});
+                }
                 c.eq(D.Court.EverPacted,before.Seal,"sign");
                 c.eq(F.site(court).isAttackable(),route=="hostile","attackability");
                 if (route=="necropolis") c.ok(S.hasCapitalUpgrade("spider"),"upgrade preserved");
