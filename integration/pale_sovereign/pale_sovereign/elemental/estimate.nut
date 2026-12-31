@@ -119,7 +119,7 @@ E.preview <- function(a,t,sk,hp,wear,armor,raw,head=false,prepared=null,secondar
         if (this.has(t,"effects.pale_crusader_light_shield")) amount*=0.85;
         local x=this.distribute(amount,armor,pct,pct==100);
         wear+=x.Wear;armor-=x.Wear;hp+=x.HP;
-        if (col<2 || !p.Stack || x.HP+x.Wear<=0 || col==6 && !this.holyTarget(t)
+        if (col<2 || !p.Stack || x.HP+x.Wear<this.StackMinDamage-0.001 || col==6 && !this.holyTarget(t)
             || col==2 && sheet.Key=="bp_ash_vulture" || col==3 && this.has(t,"effects.rf_warmth_potion")) continue;
         local status=t.getSkills().getSkillByID("effects."+this.Status[col]);
         local layers=this.valid(status)?status.m.Layers.len():0;
@@ -128,8 +128,8 @@ E.preview <- function(a,t,sk,hp,wear,armor,raw,head=false,prepared=null,secondar
             burst=true;
             local pair=this.BurstRolls[col];
             local amt=(pair[0]+pair[1])*0.5*(1+this.bonus(a,t,col,"burst")*0.01)*(100-this.percent(sheet,col))*0.01;
-            out.Extra+=col==5 ? ::Math.minf(60.0,armor*0.25)*0.60:amt*0.82;
-            if (col==7) out.Extra+=::Math.minf(a.getHitpointsMax()-a.getHitpoints(),::Math.minf(15.0,0.4*amt));
+            out.Extra+=col==5 ? ::Math.minf(35.0,armor*0.15)*0.60:amt*0.82;
+            if (col==7) out.Extra+=::Math.minf(a.getHitpointsMax()-a.getHitpoints(),::Math.minf(10.0,0.3*amt));
         }
         else out.Extra+=[0,0,4,3,3,4,6,3][col];
     }

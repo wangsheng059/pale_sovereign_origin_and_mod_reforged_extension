@@ -1,7 +1,8 @@
 local E=::Elemental;
 E.StatusNames <- ["","","燃烧","霜寒","感电","酸蚀","圣焰灼身","蚀魂"];
 E.BurstNames <- ["","","烈焰爆燃","极寒冻结","连锁雷击","甲壳崩解","圣裁爆发","枯骨凋零"];
-E.BurstRolls <- [null,null,[20,30],[14,22],[16,24],[0,0],[24,36],[18,28]];
+E.BurstRolls <- [null,null,[12,18],[8,14],[10,16],[0,0],[14,22],[12,18]];
+E.StackMinDamage <- 4;
 E.counter <- function(t,key,label,c=0,strength=0,turns=2)
 {
     local sk=t.getSkills(), old=sk.getSkillByID("effects."+key);
@@ -39,7 +40,7 @@ E.statusResistance <- function(a,s)
     foreach (it in [crack,acid])
     {
         if (!this.valid(it) || it.isGarbage()) continue;
-        local v=it==crack ? it.m.Strength : it.m.Layers.len()*5;
+        local v=it==crack ? it.m.Strength : it.m.Layers.len()*3;
         s.Break+=v;
         s.Sources.push({Name=it.getName(),Col=0,Value=-v});
     }
@@ -159,7 +160,7 @@ E.burst <- function(t,a,sk,c,action,body)
     if ((c==4 || c==5) && this.isRockUnhold(t)) this.crackRockShell(t);
     if (c==5)
     {
-        this.stripArmor(t,body,::Math.min(60,::Math.floor(t.getArmor(body)*0.25).tointeger()),a);
+        this.stripArmor(t,body,::Math.min(35,::Math.floor(t.getArmor(body)*0.15).tointeger()),a);
         this.dent(t);
         return;
     }
@@ -167,7 +168,7 @@ E.burst <- function(t,a,sk,c,action,body)
     local lost=this.deal(t,a,sk,c,n,"burst",c==6 || c==7 ? 0 : -1,false,action);
     if (c==7 && this.valid(a) && a.isAlive())
     {
-        local heal=::Math.min(15-action.Drain,::Math.floor(lost*0.4).tointeger());
+        local heal=::Math.min(10-action.Drain,::Math.floor(lost*0.3).tointeger());
         if (heal>0) { action.Drain+=heal; a.setHitpoints(::Math.min(a.getHitpointsMax(),a.getHitpoints()+heal)); }
     }
     if (c==2 || c==4)
@@ -175,7 +176,7 @@ E.burst <- function(t,a,sk,c,action,body)
         foreach (idx,u in victims)
         {
             if (c==4 && idx>=2) break;
-            this.deal(u,a,sk,c,n*(c==2 ? 0.5 : 0.65),"burst",-1,false,action);
+            this.deal(u,a,sk,c,n*(c==2 ? 0.4 : 0.5),"burst",-1,false,action);
         }
     }
     if (!this.valid(t) || !t.isAlive() || t.isDying()) return;
@@ -184,11 +185,11 @@ E.burst <- function(t,a,sk,c,action,body)
         local boss=t.getFlags().has("FH_Boss"), id=t.getID()+".freeze";
         if (boss && id in this.RoundUses && ::Time.getRound()-this.RoundUses[id]<2) return;
         this.RoundUses[id] <- ::Time.getRound();
-        this.counter(t,"fh_frozen","极寒冻结",0,boss ? 2 : 3,1);
+        this.counter(t,"fh_frozen","极寒冻结",0,boss ? 1 : 2,1);
     }
     if (c==6)
     {
-        t.checkMorale(-1,-12,::Const.MoraleCheckType.MentalAttack);
+        t.checkMorale(-1,-8,::Const.MoraleCheckType.MentalAttack);
         foreach (id in ["effects.rage","effects.adrenaline","effects.fh_boiling_blood","effects.indomitable","effects.shieldwall"])
             if (this.has(t,id)) { t.getSkills().removeByID(id); break; }
     }
@@ -227,8 +228,10 @@ E.HooksMod.hook("scripts/entity/tactical/actor",function(q)
             local current=this.getHitpoints();
             if (current>0 && hp>current && !("FHRestore" in this.m && this.m.FHRestore))
             {
-                if (E.has(this,"effects.elem_holy_burn")) hp=current;
-                else if (E.has(this,"effects.elem_burning")) hp=current+::Math.round((hp-current)*0.4);
+                local holyEff=E.has(this,"effects.elem_holy_burn") ? this.getSkills().getSkillByID("effects.elem_holy_burn") : null;
+                if (holyEff!=null && holyEff.m.Layers.len()>=2) hp=current;
+                else if (holyEff!=null && holyEff.m.Layers.len()>=1) hp=current+::Math.round((hp-current)*0.5);
+                else if (E.has(this,"effects.elem_burning")) hp=current+::Math.round((hp-current)*0.65);
             }
         }
         return __original(hp);

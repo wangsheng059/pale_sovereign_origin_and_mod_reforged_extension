@@ -38,8 +38,10 @@ this.ai_pale_crusader_redemption <- ::inherit("scripts/ai/tactical/behavior", {
             local effective=::Math.minf(41.5,missing.tofloat());
             if (::Elemental.enabled())
             {
-                if (::Elemental.has(a,"effects.elem_holy_burn")) continue;
-                if (::Elemental.has(a,"effects.elem_burning")) effective*=0.40;
+                local holyEff=::Elemental.has(a,"effects.elem_holy_burn") ? a.getSkills().getSkillByID("effects.elem_holy_burn") : null;
+                if (holyEff!=null && holyEff.m.Layers.len()>=2) continue;
+                if (holyEff!=null && holyEff.m.Layers.len()>=1) effective*=0.50;
+                else if (::Elemental.has(a,"effects.elem_burning")) effective*=0.65;
             }
             local score=effective*1.5+a.getXPValue()*0.12;
             if (::Elemental.enabled())

@@ -59,7 +59,7 @@ E.leaveAction <- function(prev,sk,a,ok)
     if (this.valid(a) && a.isAlive() && this.has(a,"effects.elem_shock") && !action.Shock)
     {
         action.Shock=true;
-        a.setFatigue(::Math.min(a.getFatigueMax(),a.getFatigue()+4));
+        a.setFatigue(::Math.min(a.getFatigueMax(),a.getFatigue()+2));
     }
 };
 E.getAction <- function(sk,h=null)
@@ -102,7 +102,7 @@ E.bonus <- function(a,t,col,mode)
     if ((col==3 || col==7) && this.nearMaster(a)) total+=15;
     if ((col==3 || col==7) && a.isAlliedWithPlayer() && this.undead(a) && "PaleSovereign" in ::getroottable()
         && "FH" in ::PaleSovereign && "siphoning" in ::PaleSovereign.FH && ::PaleSovereign.FH.siphoning()) total+=12;
-    if (col==7 && mode=="direct" && this.valid(t) && !a.isAlliedWith(t) && !this.undead(t) && this.has(t,"effects.elem_necro_blight")) total+=15;
+    if (col==7 && mode=="direct" && this.valid(t) && !a.isAlliedWith(t) && !this.undead(t) && this.has(t,"effects.elem_necro_blight")) total+=10;
     if (mode=="burst" && this.has(a,"perk.elem_mastery")) total+=35;
     if (this.has(a,"effects.fh_siphon") && col==7) total+=15;
     return total;

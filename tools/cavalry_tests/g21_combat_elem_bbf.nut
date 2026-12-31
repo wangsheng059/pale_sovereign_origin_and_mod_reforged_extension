@@ -722,13 +722,37 @@ local function frontier(c)
         dent.onTurnEnd();
         c.ok(t.getSkills().hasSkill("effects.rf_dented_armor"),"temp dent expiry preserves native dent");
 
-        // 6. Necro blight +15% enemy direct necro on living, 0% on undead.
+        // 6. Necro blight +10% enemy direct necro on living, 0% on undead; stack min damage >= 4 & nerfed status checks.
         local liv=actor(5,1,"enemies/bandit_thug"), und=actor(5,2,"enemies/zombie");
         health(liv,1000);health(und,1000);
         local nb1=E.counter(liv,"elem_necro_blight","蚀魂",7);nb1.m.Layers.push(2);
         local nb2=E.counter(und,"elem_necro_blight","蚀魂",7);nb2.m.Layers.push(2);
-        c.eq(E.bonus(a,liv,7,"direct"),15,"necro blight +15% vs living");
+        c.eq(E.bonus(a,liv,7,"direct"),10,"necro blight +10% vs living");
         c.eq(E.bonus(a,und,7,"direct"),0,"necro blight 0% vs undead");
+        c.eq(E.StackMinDamage,4,"stack min damage threshold is 4");
+        local stVictim=actor(5,3,"enemies/bandit_thug");
+        health(stVictim,1000);
+        E.deal(stVictim,a,null,2,3,"direct",0,true);
+        c.ok(!stVictim.getSkills().hasSkill("effects.elem_burning"),"3 fire dmg does not stack burning (<4)");
+        E.deal(stVictim,a,null,2,4,"direct",0,true);
+        c.ok(stVictim.getSkills().hasSkill("effects.elem_burning"),"4 fire dmg stacks burning (>=4)");
+        stVictim.setHitpoints(500);stVictim.setHitpoints(520);
+        c.eq(stVictim.getHitpoints(),513,"burning reduces healing by 35% (500+13)");
+        stVictim.getSkills().removeByID("effects.elem_burning");
+        local hEff=E.counter(stVictim,"elem_holy_burn","圣焰灼身",6);hEff.m.Layers.push(2);
+        stVictim.setHitpoints(500);stVictim.setHitpoints(520);
+        c.eq(stVictim.getHitpoints(),510,"1-stack holy burn reduces healing by 50%");
+        hEff.m.Layers.push(2);
+        stVictim.setHitpoints(500);stVictim.setHitpoints(520);
+        c.eq(stVictim.getHitpoints(),500,"2-stack holy burn blocks healing");
+        stVictim.getSkills().removeByID("effects.elem_holy_burn");
+        local frEff=E.counter(stVictim,"elem_frost","霜寒",3);frEff.m.Layers.push(2);
+        stVictim.getSkills().update();
+        local baseFrInit=stVictim.getCurrentProperties().Initiative, baseFrMove=stVictim.getCurrentProperties().MovementAPCostAdditional;
+        frEff.m.Layers.push(2);
+        stVictim.getSkills().update();
+        c.eq(baseFrInit-stVictim.getCurrentProperties().Initiative,8,"2nd frost stack lowers initiative by another 8");
+        c.eq(stVictim.getCurrentProperties().MovementAPCostAdditional-baseFrMove,1,"movement +1 AP triggers at 2 frost stacks");
 
         // 7. Undead Curse 3 forms E.keyOf mapping.
         local uc=actor(6,1,"enemies/bandit_thug");

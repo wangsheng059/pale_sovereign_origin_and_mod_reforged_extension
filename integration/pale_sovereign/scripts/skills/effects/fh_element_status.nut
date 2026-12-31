@@ -31,19 +31,19 @@ this.fh_element_status <- ::inherit("scripts/skills/skill", {
     function getDamage()
     {
         local n=this.m.Layers.len();
-        return this.m.Channel==2 ? 7*n : (this.m.Channel==6 ? 10*n : 0);
+        return this.m.Channel==2 ? ::Math.round(4.5*n).tointeger() : (this.m.Channel==6 ? 5*n : 0);
     }
     function getTooltip()
     {
         local n=this.m.Layers.len(), c=this.m.Channel, turns=this.m.Duration;
         if (n) { turns=0; foreach (v in this.m.Layers) turns=::Math.max(turns,v); }
         local desc="剩余 "+turns+" 回合。";
-        if (c==2) desc+="每回合 "+(6*n)+"–"+(8*n)+" 火焰伤害，治疗和再生减少 60%。";
-        if (c==3) desc+="主动值 −"+(n*12)+"，普通移动每格多用 1 行动点。";
-        if (c==4) desc+="近战和远程技能 −"+(n*6)+"，每次行动多消耗 4 疲劳。";
-        if (c==5) desc+="每回合头甲、身甲各损失 "+(n*12)+" 耐久，物理抗性 −"+(n*5)+"%。";
-        if (c==6) desc+="禁疗，每回合 "+(n*8)+"–"+(n*12)+" 圣光伤害。";
-        if (c==7) desc+="决心 −"+(n*8)+"，伤害 −"+(n*6)+"%。非亡灵承受敌方死灵直接伤害 +15%。";
+        if (c==2) desc+="每回合 "+(4*n)+"–"+(5*n)+" 火焰伤害，治疗和再生减少 35%。";
+        if (c==3) desc+="主动值 −"+(n*8)+(n>=2 ? "，普通移动每格多用 1 行动点。" : "（2 层时普通移动每格多用 1 行动点）。");
+        if (c==4) desc+="近战和远程技能 −"+(n*4)+"，每次行动多消耗 2 疲劳。";
+        if (c==5) desc+="每回合头甲、身甲各损失 "+(n*5)+" 耐久，物理抗性 −"+(n*3)+"%。";
+        if (c==6) desc+=(n>=2 ? "禁疗，" : "治疗和再生减少 50%（2 层禁疗），")+"每回合 "+(n*4)+"–"+(n*6)+" 圣光伤害。";
+        if (c==7) desc+="决心 −"+(n*5)+"，伤害 −"+(n*4)+"%。非亡灵承受敌方死灵直接伤害 +10%。";
         if (this.m.ID=="effects.fh_fracture") desc+="物理抗性 −"+this.m.Strength+"%。";
         if (this.m.ID=="effects.fh_rock_fracture") desc+="岩壳的先天物理抗性从 25% 降至 10%，仍免疫击退。";
         if (this.m.ID=="effects.fh_frozen") desc+="下一回合行动点上限 −"+this.m.Strength+"。";
@@ -55,11 +55,11 @@ this.fh_element_status <- ::inherit("scripts/skills/skill", {
         if (c==3 && n)
         {
             local a=this.getContainer().getActor();
-            p.Initiative-=12*n;
-            if (!::PaleSovereign.Flight.isAirborne(a)) p.MovementAPCostAdditional+=1;
+            p.Initiative-=8*n;
+            if (n>=2 && !::PaleSovereign.Flight.isAirborne(a)) p.MovementAPCostAdditional+=1;
         }
-        if (c==4) { p.MeleeSkill-=6*n; p.RangedSkill-=6*n; }
-        if (c==7) { p.Bravery-=8*n; p.DamageTotalMult*=1.0-0.06*n; }
+        if (c==4) { p.MeleeSkill-=4*n; p.RangedSkill-=4*n; }
+        if (c==7) { p.Bravery-=5*n; p.DamageTotalMult*=1.0-0.04*n; }
         if (this.m.ID=="effects.fh_frozen" && ::Time.getRound()>this.m.StartRound) p.ActionPoints-=this.m.Strength;
     }
     function onAdded()
@@ -87,11 +87,11 @@ this.fh_element_status <- ::inherit("scripts/skills/skill", {
         if (n && (c==2 || c==6))
         {
             local amount=0;
-            for(local i=0;i<n;++i) amount+=c==2 ? ::Math.rand(6,8) : ::Math.rand(8,12);
+            for(local i=0;i<n;++i) amount+=c==2 ? ::Math.rand(4,5) : ::Math.rand(4,6);
             if (c==2 || E.holyTarget(t)) E.deal(t,src,this,c,amount,"periodic",-1,false);
         }
         if (c==5 && n)
-            foreach (part in [::Const.BodyPart.Head,::Const.BodyPart.Body]) E.stripArmor(t,part,n*12,src);
+            foreach (part in [::Const.BodyPart.Head,::Const.BodyPart.Body]) E.stripArmor(t,part,n*5,src);
         if (!E.valid(t) || !t.isAlive() || t.isDying()) return;
         for (local i=n-1; i>=0; --i)
             if (--this.m.Layers[i]<=0) this.m.Layers.remove(i);

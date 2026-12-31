@@ -272,7 +272,7 @@ E.finishCalc <- function(t,sk,h)
         local out=this.distribute(val,armor,pct,pct==100);
         armor-=out.Wear; hp+=out.HP; wear+=out.Wear;
         r.HP[col]+=out.HP; r.Wear[col]+=out.Wear;
-        if (v.Stack && col>=2 && out.Wear+out.HP>0 && r.Mode=="direct" && r.Stacks.find(col)==null) r.Stacks.push(col);
+        if (v.Stack && col>=2 && out.Wear+out.HP>=this.StackMinDamage-0.001 && r.Mode=="direct" && r.Stacks.find(col)==null) r.Stacks.push(col);
     }
     // Defer the mount minimum until all elemental components have been processed.
     if ("FractionalMountLoss" in r && r.MountHP==0 && r.State!=null && r.State.Record.Dur>0
