@@ -1539,6 +1539,20 @@ impl FlatActor {
     }
 
     #[inline]
+    pub(crate) fn raise_terms(&self, bgp: bool) -> (i16, i16, i32, i32) {
+        if bgp {
+            let (ap, fat) = self.necro_spell_ap_fat(SSID_RAISE_UNDEAD, 1, self.raise_ap, self.raise_fat);
+            (ap, fat, 1, i32::from(self.raise_range))
+        } else {
+            // Vanilla raise_undead costs 3/10 at 1..=99. A narrower
+            // explicitly quoted spell must stay narrow throughout the search.
+            let (ap, fat) = self.slot_ap_fat(SSID_RAISE_UNDEAD, 3, 10);
+            let (near, far) = self.slot_range(SSID_RAISE_UNDEAD, 1, 99);
+            (ap, fat, near, far)
+        }
+    }
+
+    #[inline]
     pub fn slot_range(&self, ssid: u8, def_min: i32, def_max: i32) -> (i32, i32) {
         if let Some(sl) = self.find_skill_slot(ssid) {
             ((sl.min_r as i32).max(0), (sl.max_r as i32).max(0))
@@ -2056,7 +2070,7 @@ impl FlatActor {
         let (ra_ap, ra_fat, ra_rng) = if (sk & SK_BGP_RAISE) != 0 {
             (r_ap.max(3), r_fat.max(10), r_rng.max(6))
         } else {
-            (3i8, 10i8, 9i8)
+            (3i8, 10i8, 99i8)
         };
         add_if((sk & SK_RAISE_UNDEAD) != 0 || (sk & SK_BGP_RAISE) != 0, SSID_RAISE_UNDEAD, ra_ap, ra_fat, 1, ra_rng, 0);
         let (po_ap, po_fat, po_rng) = if (fl & FL_CHIEF) != 0 {

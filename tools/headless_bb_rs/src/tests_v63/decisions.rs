@@ -375,3 +375,39 @@ fn shaman_may_center_roots_on_a_trapped_enemy_only_if_a_neighbor_can_be_caught()
     assert!(b.actors[2].is_rooted());
     assert_eq!((b.actors[0].ap, b.actors[0].fat), (3, 15));
 }
+
+#[test]
+fn native_raising_range_and_price_agree_in_the_menu_and_on_execution() {
+    for (near, far, y, allowed) in [
+        (1, 99, 16, true),
+        (1, 6, 9, true),
+        (1, 6, 10, false),
+        (3, 9, 5, false),
+    ] {
+        let mut necro = unit(1, 1, 4, 3);
+        necro["canRaise"] = json!(true);
+        necro["skSlots"] = json!([["actives.raise_undead", 3, 10, near, far, 0, 8]]);
+        let mut b = board(vec![necro, unit(2, 0, 9, 8)], vec![]);
+        b.actors[0].ap = 3;
+        let t = 4 * b.map.height as i16 + y;
+        b.corpse_tile[t as usize] = CORPSE_PRESENT;
+        b.set_corpse_raise_info(
+            t as usize,
+            CORPSE_RFLAG_KNOWN | CORPSE_RFLAG_NATIVE_KNOWN | CORPSE_RFLAG_NATIVE_ALLOWED,
+            90,
+            6,
+        );
+        let actions = generate_candidates_rs(&b, 0, 32);
+        assert_eq!(
+            actions.iter().any(|c| c.kind == 25 && c.dest_tile == t),
+            allowed,
+            "{near}-{far} y={y}"
+        );
+        assert_eq!(corpse_to_raise(&b, 0) == Some(t), allowed);
+        assert_eq!(execute_raise_undead_skill(&mut b, 0, t, false), allowed);
+        assert_eq!(
+            (b.actors[0].ap, b.actors[0].fat),
+            if allowed { (0, 10) } else { (3, 0) }
+        );
+    }
+}

@@ -125,13 +125,7 @@ pub(super) fn try_mentor_skills(
         && !a.is_live_slot_root_unusable(SSID_RAISE_UNDEAD)
     {
         let is_bgp = (a.skills & SK_BGP_RAISE) != 0;
-        let (r_ap, r_fat, r_rng) = if is_bgp {
-            let (ra, rf) = a.necro_spell_ap_fat(SSID_RAISE_UNDEAD, 1, a.raise_ap, a.raise_fat);
-            (ra, rf, a.raise_range as i32)
-        } else {
-            let (ra, rf) = a.slot_ap_fat(SSID_RAISE_UNDEAD, 5, 20);
-            (ra, rf, a.slot_range(SSID_RAISE_UNDEAD, 1, 99).1)
-        };
+        let (r_ap, r_fat, min_rng, r_rng) = a.raise_terms(is_bgp);
         if (is_bgp || can_raise_in_peace(b, uid)) && a.ap >= r_ap && a.can_afford_skill_fat(r_fat) {
             let mut best_rt: i16 = -1;
             let mut best_rv = -1i32;
@@ -140,7 +134,7 @@ pub(super) fn try_mentor_skills(
                     && (b.corpse_tile[t] & CORPSE_GUARD) == 0
                     && can_raise_corpse(b.corpse_raise_info(t).0,is_bgp)
                     && b.occ_actor[t] < 0
-                    && b.map.tile_dist(a.tile, t as i16) <= r_rng
+                    && (min_rng..=r_rng).contains(&b.map.tile_dist(a.tile, t as i16))
                     && b.is_root_skill_tile_ok(uid, SSID_RAISE_UNDEAD, t as i16)
                 {
                     let shot_b = if (b.corpse_tile[t] & 4) != 0 { 120 } else { 0 };

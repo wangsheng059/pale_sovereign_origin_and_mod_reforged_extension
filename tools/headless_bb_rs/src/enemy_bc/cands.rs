@@ -221,7 +221,7 @@ pub fn generate_enemy_bc_cands_mode(
 
     // 3b. Necro Raise Undead & Possess Undead
     if (a.skills & SK_RAISE_UNDEAD) != 0 {
-        let (ra_ap, ra_fat) = a.slot_ap_fat(SSID_RAISE_UNDEAD, 3, 10);
+        let (ra_ap, ra_fat, _, _) = a.raise_terms(false);
         if a.ap >= ra_ap && (!a.uses_fatigue() || a.fat + ra_fat <= a.fat_max) {
             let best_ct = corpse_to_raise(b, uid).unwrap_or(-1);
             if best_ct >= 0 {

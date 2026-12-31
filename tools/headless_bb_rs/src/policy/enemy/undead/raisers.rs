@@ -51,7 +51,7 @@ pub fn corpse_to_raise(b: &FlatBattleState, uid: usize) -> Option<i16> {
     if b.n_actors >= MAX_ACTORS || !can_raise_in_peace(b, uid) {
         return None;
     }
-    let (near, far) = a.slot_range(SSID_RAISE_UNDEAD, 1, 99);
+    let (_, _, near, far) = a.raise_terms(false);
     let in_danger = danger(b, uid) > 0.0;
     (0..b.map.n_tiles)
         .filter(|&t| b.corpse_tile[t] & (CORPSE_PRESENT | CORPSE_GUARD) == CORPSE_PRESENT && b.occ_actor[t] < 0

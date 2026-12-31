@@ -477,20 +477,8 @@ pub fn execute_raise_undead_skill(b: &mut FlatBattleState, uid: usize, rt: i16, 
     {
         return false;
     }
-    let (ap_c, fc, max_rng) = if is_bgp {
-        let (ra, rf) = b.actors[uid].necro_spell_ap_fat(
-            SSID_RAISE_UNDEAD,
-            1,
-            b.actors[uid].raise_ap,
-            b.actors[uid].raise_fat,
-        );
-        (ra, rf, b.actors[uid].raise_range as i32)
-    } else {
-        let (ra, rf) = b.actors[uid].slot_ap_fat(SSID_RAISE_UNDEAD, 3, 10);
-        let (_, rr) = b.actors[uid].slot_range(SSID_RAISE_UNDEAD, 1, 9);
-        (ra, rf, rr.max(9))
-    };
-    if b.map.tile_dist(b.actors[uid].tile, rt) > max_rng {
+    let (ap_c, fc, near, far) = b.actors[uid].raise_terms(is_bgp);
+    if !(near..=far).contains(&b.map.tile_dist(b.actors[uid].tile, rt)) {
         return false;
     }
     if b.actors[uid].ap < ap_c || !b.actors[uid].can_afford_skill_fat(fc) {
