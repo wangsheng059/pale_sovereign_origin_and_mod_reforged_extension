@@ -764,10 +764,53 @@ pub fn raise_infected(b: &mut FlatBattleState) {
     }
 }
 
+/// A live slot and wkFat are already priced. Generated templates carry base fatigue.
+pub(super) fn weaken_cost(a: &FlatActor) -> (i16, i16) {
+    if let Some(i) = a.find_skill_slot_idx(SSID_PALE_WEAKEN) {
+        return a.slot_ap_fat_by_idx(i);
+    }
+    let fat = i16::from(a.weaken_fat);
+    (
+        i16::from(a.weaken_ap),
+        if a.weaken_fat_quoted {
+            fat
+        } else {
+            a.active_skill_fat_cost(fat)
+        },
+    )
+}
+
 pub(super) fn can_cast_weaken(a: &FlatActor, round: u16) -> bool {
-    a.skills & SK_PALE_WEAKEN != 0 && a.ap >= i16::from(a.weaken_ap)
-        && a.weaken_cast_round != round
-        && a.can_afford_skill_fat(a.active_skill_fat_cost(i16::from(a.weaken_fat)))
+    if a.skills & SK_PALE_WEAKEN == 0
+        || a.weaken_cast_round == round
+        || a.is_stunned()
+        || a.is_sleeping()
+        || a.is_captive()
+        || a.is_swallowed()
+        || a.is_live_slot_root_unusable(SSID_PALE_WEAKEN)
+    {
+        return false;
+    }
+    let (ap, fat) = weaken_cost(a);
+    a.ap >= ap && a.can_afford_skill_fat(fat)
+}
+
+pub(super) fn weaken_reaches(b: &FlatBattleState, uid: usize, ti: usize) -> bool {
+    let a = &b.actors[uid];
+    let t = &b.actors[ti];
+    let (_, hi) = a.slot_range(SSID_PALE_WEAKEN, 2, i32::from(a.weaken_range));
+    a.alive_on_map()
+        && t.alive_on_map()
+        && !t.non_combatant()
+        && a.side != t.side
+        && (2..=hi).contains(&b.map.tile_dist(a.tile, t.tile))
+        && b.tracks_foe(uid, ti)
+        && b.is_root_skill_target_ok(
+            uid,
+            a.find_skill_slot_idx(SSID_PALE_WEAKEN),
+            SSID_PALE_WEAKEN,
+            ti,
+        )
 }
 
 pub fn execute_weaken(b: &mut FlatBattleState, uid: usize, target: usize) -> bool {
@@ -776,8 +819,7 @@ pub fn execute_weaken(b: &mut FlatBattleState, uid: usize, target: usize) -> boo
     }
     let a = &b.actors[uid];
     let t = &b.actors[target];
-    if !a.alive_on_map() || !t.alive_on_map() || a.side == t.side || !can_cast_weaken(a, b.round)
-        || !(2..=i32::from(a.weaken_range)).contains(&b.map.tile_dist(a.tile, t.tile)) {
+    if !can_cast_weaken(a, b.round) || !weaken_reaches(b,uid,target) {
         return false;
     }
     let side = a.side;
@@ -787,8 +829,8 @@ pub fn execute_weaken(b: &mut FlatBattleState, uid: usize, target: usize) -> boo
     let penalty = (2 + will / 20).min(100) as i8;
     let adjacent = b.map.neighbors[t.tile as usize];
     let caster = &mut b.actors[uid];
-    caster.ap -= i16::from(caster.weaken_ap);
-    let w_fat = caster.active_skill_fat_cost(i16::from(caster.weaken_fat));
+    let (cost,w_fat) = weaken_cost(caster);
+    caster.ap -= cost;
     caster.pay_action_fatigue(w_fat);
     caster.weaken_cast_round = b.round;
     caster.used_skill = 1;
@@ -838,13 +880,7 @@ pub fn execute_weaken(b: &mut FlatBattleState, uid: usize, target: usize) -> boo
 pub(super) fn weaken_target_score(b: &FlatBattleState, uid: usize, target: usize) -> f32 {
     let caster = &b.actors[uid];
     let enemy = &b.actors[target];
-    if !caster.alive_on_map() || !enemy.alive_on_map() || enemy.side == caster.side {
-        return 0.0;
-    }
-    let dist = b.map.tile_dist(caster.tile, enemy.tile);
-    if !(2..=i32::from(caster.weaken_range)).contains(&dist) {
-        return 0.0;
-    }
+    if !weaken_reaches(b,uid,target) { return 0.0; }
     let splash_cnt = if caster.weaken_aoe {
         b.map.neighbors[enemy.tile as usize]
             .iter()

@@ -859,6 +859,7 @@ fn parse_live_public_value_inner(
                     }
                 };
                 a.weaken_ap = av["wkAp"].as_i64().unwrap_or(if a.weaken_aoe { 4 } else { 5 }).clamp(0, 9) as i8;
+                a.weaken_fat_quoted = av["wkFat"].is_number();
                 a.weaken_fat = av["wkFat"].as_i64().unwrap_or(12).clamp(0, 40) as i8;
                 a.weaken_range = wk_rng_opt.unwrap_or(if a.weaken_aoe { 6 } else { 5 }).clamp(2, 99) as i8;
                 if av["wkUsed"].as_bool().unwrap_or(false) {
@@ -1786,6 +1787,8 @@ fn parse_live_public_value_inner(
                 .or_else(|| av["class"].as_str())
                 .unwrap_or("")
                 .to_ascii_lowercase();
+            let role = av["fh"]["key"].as_str().unwrap_or(&cls_low);
+            a.weaken_duelist = matches!(role, "desert_devil" | "swordmaster" | "executioner");
             let infer_rsw = |act: &FlatActor, cls_low: &str| -> i32 {
                 if matches!(act.mount.rider, RiderKind::Ghost | RiderKind::Spectral)
                     || (act.effects & EFF_GHOST_RACIAL) != 0

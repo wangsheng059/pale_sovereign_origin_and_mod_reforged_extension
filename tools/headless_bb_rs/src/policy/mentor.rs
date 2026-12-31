@@ -317,6 +317,212 @@ fn kill_chance(b: &FlatBattleState, uid: usize, ti: usize, splash: bool) -> f32 
     (13..=20).filter(|&n| amount(n) >= hp).count() as f32 / 9.0
 }
 
+/// Read the same squad, turn order and remaining support budget for all targets.
+struct WeakenContext<'a> {
+    allies: &'a [usize],
+    foes: &'a [usize],
+    live: usize,
+    shooters: usize,
+    undead: usize,
+    mean: i32,
+}
+
+impl WeakenContext<'_> {
+    fn value(&self, b: &FlatBattleState, uid: usize, ti: usize) -> f32 {
+        let (a, t) = (&b.actors[uid], &b.actors[ti]);
+        let dist = b.map.tile_dist(a.tile, t.tile);
+        let ghost = t.flags2 & FL2_IS_ENEMY_GHOST != 0
+            || t.tac_abil_mask & TAC_RF_WAIL != 0
+            || t.skills & SK_PALE_GHOST_TOUCH != 0;
+        let caster = t.skills & SK_RAISE_UNDEAD != 0
+            || t.has_skill_slot(SSID_HORROR)
+            || t.has_skill_slot(SSID_MIASMA);
+        let champion = t.effects & EFF_CHAMPION != 0;
+        let priority = ghost || caster || t.weaken_duelist;
+        let mut value = if t.weaken_turns > 0 { 2.2 } else { 3.0 };
+        if t.morale == MORALE_FLEEING {
+            value *= 0.6;
+        }
+        let mut nearby = 0;
+        let mut bro = false;
+        let mut rear = false;
+        let mut max_hit = 0;
+        let mut nearest = (i32::MAX, 0);
+        let reach = if t.is_ranged() {
+            8
+        } else {
+            (i32::from(t.ideal_range) + 1).max(2)
+        };
+        for &j in self.allies {
+            let ally = &b.actors[j];
+            let d = b.map.tile_dist(ally.tile, t.tile);
+            let soft = ally.is_ranged() || ally.is_chief() || ally.flags & FL_HVT_CASTER != 0;
+            if d <= 2 {
+                nearby += 1;
+            }
+            if d <= 1 {
+                rear |= soft;
+                bro |= !soft && !b.is_ai_ally(j);
+            }
+            if b.is_ai_ally(j) {
+                continue;
+            }
+            let hit = if t.is_ranged() {
+                t.effective_rsk() - ally.effective_rdef(0)
+            } else {
+                t.effective_msk() - ally.effective_mdef(0)
+            };
+            if d < nearest.0 {
+                nearest = (d, hit);
+            }
+            if d <= reach {
+                max_hit = max_hit.max(hit + if soft || ally.hp_pct() <= 0.5 { 10 } else { 0 });
+            }
+        }
+        if max_hit == 0 {
+            max_hit = nearest.1;
+        }
+        value += 0.22 * nearby.min(3) as f32;
+        let kill = kill_chance(b, uid, ti, false);
+        let mut lethal = 9.5 * kill;
+        if t.weaken_turns > 0
+            && (a.elem.enabled() || t.elem.enabled())
+            && crate::combat::elements::forecast_element(b, uid, ti, NECRO, 20.0, 0, false).0 <= 0.0
+        {
+            value *= 0.35;
+        }
+        if a.weaken_aoe {
+            for &j in self.foes {
+                let z = &b.actors[j];
+                if j == ti || b.map.tile_dist(t.tile, z.tile) != 1 {
+                    continue;
+                }
+                value += 0.85;
+                lethal += 4.0 * kill_chance(b, uid, j, true);
+                if z.is_turn_done == 0 && z.weaken_turns == 0 && z.morale != MORALE_FLEEING {
+                    value += 0.32;
+                }
+            }
+        }
+        if lethal > 0.0 {
+            let mut combo = false;
+            if kill >= 0.40
+                && a.skills & SK_BGP_RAISE != 0
+                && !a.is_live_slot_root_unusable(SSID_RAISE_UNDEAD)
+                && !t.is_summon()
+                && !t.front.no_raise
+                && t.flags & FL_SKELETON == 0
+                && b.corpse_tile[t.tile as usize] == 0
+                && dist <= i32::from(a.raise_range)
+                && b.n_actors < MAX_ACTORS
+            {
+                let (ap, fat) = a.necro_spell_ap_fat(SSID_RAISE_UNDEAD, 1, a.raise_ap, a.raise_fat);
+                let (ap1, fat1) = weaken_cost(a);
+                if a.ap >= ap + ap1 && a.can_afford_skill_fat(fat + fat1) {
+                    combo = a.weaken_aoe
+                        || t.is_ranged()
+                        || dist <= 3
+                        || self.undead < 3
+                        || self
+                            .foes
+                            .iter()
+                            .any(|&i| b.actors[i].skills & SK_RAISE_UNDEAD != 0);
+                    lethal += if combo { 5.0 * kill } else { 1.0 };
+                }
+            }
+            let crippled = t.injury_count >= 2
+                || t.injury_count > 0
+                    && (matches!(t.morale, MORALE_WAVERING | MORALE_BREAKING)
+                        || t.is_stunned()
+                        || t.effects & EFF_NET != 0);
+            if !combo
+                && crippled
+                && !champion
+                && !t.is_ranged()
+                && !ghost
+                && !caster
+                && dist > 2
+                && bro
+                && !rear
+                && self.live >= 5
+                && self.foes.iter().any(|&i| {
+                    let e = &b.actors[i];
+                    i != ti
+                        && e.morale != MORALE_FLEEING
+                        && !e.is_ranged()
+                        && !e.is_airborne()
+                        && !e.is_stunned()
+                        && b.map.tile_dist(e.tile, t.tile) <= 2
+                        && zoc_count_at_layer(b, e.tile, e.side, false) == 0
+                })
+            {
+                value *= 0.25;
+                lethal = 0.0;
+            }
+        } else if t.prey_turns == 0 && t.morale != MORALE_FLEEING {
+            let margin = self.mean - t.effective_mdef(0);
+            if t.hp_max >= 130 || champion || t.body_arm >= 180 || max_hit >= 55 || margin <= 45 {
+                value += 2.2;
+            }
+            let exhausted = t.fat_max >= 50
+                && t.fat >= 25
+                && (t.fat_max - t.fat <= 18 || i32::from(t.fat) * 100 >= 85 * i32::from(t.fat_max));
+            if margin <= 38 && !exhausted {
+                value += 1.0;
+            }
+            if t.is_turn_done == 0
+                && t.ap >= 4
+                && !t.is_stunned()
+                && b.turn_queue[b.tq_head..b.tq_tail]
+                    .iter()
+                    .take(4)
+                    .any(|&q| q as usize == ti)
+            {
+                value += 0.8;
+            }
+        }
+        if ghost {
+            value += 5.2;
+        } else if caster {
+            value += 3.0;
+        } else if t.weaken_duelist {
+            value += if a.weaken_aoe
+                && self.undead < 6
+                && b.corpse_tile[..b.map.n_tiles]
+                    .iter()
+                    .any(|&f| f & CORPSE_PRESENT != 0)
+            {
+                3.8
+            } else {
+                4.5
+            };
+        }
+        let mut score = value + lethal;
+        let ghost_kill =
+            a.weaken_aoe && ghost && lethal >= 9.0 && self.undead >= 3 && self.shooters <= 1;
+        let endgame = (self.live <= 2 || self.live <= 3 && b.round >= 14) && self.undead >= 4;
+        let cap = if ghost_kill {
+            score += 2.2;
+            15.85
+        } else if a.weaken_aoe {
+            13.4
+        } else if lethal >= 9.0 && (priority || dist <= 2 || champion) {
+            if endgame {
+                score += 3.5;
+            }
+            13.35
+        } else if endgame {
+            score += 3.5;
+            12.8
+        } else if lethal >= 9.0 {
+            12.1
+        } else {
+            10.6
+        };
+        score.min(cap)
+    }
+}
+
 /// Evaluate actual free charges, not the boolean state of the old single-use spell.
 pub(super) fn step(b: &mut FlatBattleState, uid: usize, foes: &[usize]) -> Option<u8> {
     let a = &b.actors[uid];
@@ -513,46 +719,47 @@ pub(super) fn step(b: &mut FlatBattleState, uid: usize, foes: &[usize]) -> Optio
         }
     }
     if can_cast_weaken(a, b.round) {
-        for &ti in foes {
-            let t = &b.actors[ti];
-            if weaken_target_score(b, uid, ti) <= 0.0 {
+        let live = foes
+            .iter()
+            .filter(|&&i| b.actors[i].morale != MORALE_FLEEING)
+            .count();
+        let shooters = foes
+            .iter()
+            .filter(|&&i| b.actors[i].is_ranged() && b.actors[i].morale != MORALE_FLEEING)
+            .count();
+        let mut allies = [0usize; MAX_ACTORS];
+        let mut n_allies = 0;
+        let mut skill = 0;
+        let mut n = 0;
+        for (i, ally) in b.actors[..b.n_actors].iter().enumerate() {
+            if a.side != ally.side || !ally.alive_on_map() || ally.non_combatant() {
                 continue;
             }
-            let kills = kill_chance(b, uid, ti, false);
-            let mut score = if t.weaken_turns > 0 { 2.2 } else { 3.0 };
-            if t.morale == MORALE_FLEEING {
-                score *= 0.6;
-            }
-            score += 9.5 * kills;
-            if kills >= 0.40
-                && a.skills & SK_BGP_RAISE != 0
-                && !t.is_summon()
-                && !t.front.no_raise
-                && t.flags & FL_SKELETON == 0
-                && b.corpse_tile[t.tile as usize] == 0
-                && b.map.tile_dist(a.tile, t.tile) <= i32::from(a.raise_range)
+            allies[n_allies] = i;
+            n_allies += 1;
+            if !b.is_ai_ally(i)
+                && !ally.is_ranged()
+                && !ally.is_chief()
+                && ally.flags & FL_HVT_CASTER == 0
             {
-                let (ap, fat) = a.necro_spell_ap_fat(SSID_RAISE_UNDEAD, 1, a.raise_ap, a.raise_fat);
-                if a.ap >= i16::from(a.weaken_ap) + ap
-                    && a.can_afford_skill_fat(
-                        fat + a.active_skill_fat_cost(i16::from(a.weaken_fat)),
-                    )
-                {
-                    score += 5.0 * kills;
-                }
+                skill += ally.effective_msk();
+                n += 1;
             }
-            if a.weaken_aoe {
-                for &other in foes {
-                    if other != ti && b.map.tile_dist(t.tile, b.actors[other].tile) == 1 {
-                        score += 0.85 + 4.0 * kill_chance(b, uid, other, true);
-                        if b.actors[other].is_turn_done == 0 && b.actors[other].weaken_turns == 0 {
-                            score += 0.32;
-                        }
-                    }
+        }
+        let context = WeakenContext {
+            allies: &allies[..n_allies],
+            foes,
+            live,
+            shooters,
+            undead: screen.count,
+            mean: if n > 0 { skill / n } else { 72 },
+        };
+        for &ti in foes {
+            if weaken_reaches(b, uid, ti) {
+                let score = context.value(b, uid, ti);
+                if score > 0.0 {
+                    offer(score, Pick::Weaken(ti));
                 }
-            }
-            if score >= 8.0 {
-                offer(score, Pick::Weaken(ti));
             }
         }
     }

@@ -550,3 +550,63 @@ fn a_pinned_airborne_rider_can_swap_to_the_actual_spare_once_and_switch_its_elem
         assert!(alt.actors[0].lance.held);
     }
 }
+
+fn weakening_mentor() -> Value {
+    let mut a = necro();
+    a["isPaleChief"] = json!(true);
+    a["canWeaken"] = json!(true);
+    a["wkAp"] = json!(5);
+    a["wkRng"] = json!(5);
+    a["wkFat"] = json!(14);
+    a["wkAOE"] = json!(false);
+    a["skSlots"] = json!([
+        ["actives.pale_weaken", 5, 14, 2, 5, 0, 8],
+        ["actives.bgp_necro_raise", 4, 14, 1, 5, 0, 8]
+    ]);
+    a
+}
+
+#[test]
+fn quoted_weaken_fatigue_is_not_surcharged_twice_and_keeps_the_raise_budget() {
+    let a = weakening_mentor();
+    let mut foe = unit(2, 1, 4, 6);
+    foe["hp"] = json!(10);
+    let mut b = board(vec![a, foe, unit(3, 1, 5, 7)], vec![]);
+    b.actors[0].skill_fat_add = 2;
+    b.actors[0].fat = 92;
+    b.actors[0].skills |= SK_BGP_RAISE;
+    b.actors[0].raise_range = 5;
+    let attack = generate_candidates_unpruned_rs(&b, 0)
+        .into_iter()
+        .find(|c| c.kind == 28 && c.target_uid == 1)
+        .unwrap();
+    assert!(attack.slot_idx >= 0);
+    let tile = b.actors[1].tile;
+    assert_eq!(
+        execute_candidate_rs(&mut b, 0, &attack, REGIME_NO_FALLBACK),
+        1
+    );
+    assert_eq!((b.actors[0].ap, b.actors[0].fat), (4, 106));
+    assert!(!b.actors[1].alive_on_map());
+    assert!(!execute_weaken(&mut b, 0, 2));
+    assert!(execute_raise_undead_skill(&mut b, 0, tile, true));
+    assert_eq!((b.actors[0].ap, b.actors[0].fat), (0, 120));
+}
+
+#[test]
+fn mentor_checks_effective_necro_damage_before_spending_the_last_spell_on_a_wounded_target() {
+    let mut a = weakening_mentor();
+    a["ap"] = json!(5);
+    let mut bait = unit(2, 1, 4, 6);
+    bait["hp"] = json!(8);
+    bait["el"] = json!({"imm":128});
+    let mut caster = unit(3, 1, 4, 8);
+    caster["canRaise"] = json!(true);
+    let mut b = board(vec![a, bait, caster], vec![]);
+    assert!(b.auto_mentor(0));
+    assert_eq!(step_actor_regime(&mut b, 0, REGIME_DEFAULT), 1);
+    assert_eq!(b.actors[1].hp, 8);
+    assert_eq!(b.actors[1].weaken_turns, 0);
+    assert!(b.actors[2].weaken_turns > 0);
+    assert_eq!(b.actors[0].ap, 0);
+}

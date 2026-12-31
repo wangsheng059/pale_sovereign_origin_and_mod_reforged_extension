@@ -164,7 +164,8 @@ pub(super) fn add_mentor_actions(
             .collect();
         targets.sort_by(|x, y| y.0.total_cmp(&x.0).then(x.1.cmp(&y.1)));
         for (index, &(_, target)) in targets.iter().take(cap).enumerate() {
-            push_cand_dedup(alts, CandidateAction::new(28, a.tile, target as i16, 98 - index as i16 * 9));
+            let slot=a.find_skill_slot_idx(SSID_PALE_WEAKEN).map_or(-1, |i| i as i8);
+            push_cand_dedup(alts, CandidateAction::with_slot(28, slot, a.tile, target as i16, 98 - index as i16 * 9));
         }
     }
     // 29. Necro Infusion (Gen 88 #19: 4/16 [3/12], r=1..8, heal+fat restore, refreshable)

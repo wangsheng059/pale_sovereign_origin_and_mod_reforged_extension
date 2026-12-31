@@ -223,6 +223,7 @@ pub const SSID_WYVERN_SPIT: u8 = 235;
 pub const SSID_WYVERN_STING: u8 = 236;
 pub const SSID_VULTURE_EMBER: u8 = 237;
 pub const SSID_DISARMED_FISTS: u8 = 238;
+pub const SSID_PALE_WEAKEN: u8 = 239;
 
 /// Strikes that only answer a mover. They are no action, and their price may be out of anyone's reach.
 pub const fn is_zoc_strike(ssid: u8) -> bool {
@@ -618,6 +619,7 @@ pub fn ssid_from_name(sid: &str) -> u8 {
         "actives.bgp_necro_flesh_reforge" => SSID_FLESH_REFORGE,
         "actives.bgp_corpse_explosion" => SSID_CORPSE_EXPLOSION,
         "actives.bgp_necro_curse_of_ages" | "actives.bgp_curse_of_ages" => SSID_CURSE_AGES,
+        "actives.pale_weaken" => SSID_PALE_WEAKEN,
         "actives.bgp_necro_infusion" => SSID_NECRO_INFUSION,
         "actives.pale_summon_skeleton" => SSID_PALE_SUMMON,
         "actives.pale_summon_zombie" => SSID_PALE_SUMMON_ZOMBIE,

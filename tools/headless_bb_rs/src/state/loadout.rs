@@ -1839,6 +1839,7 @@ impl FlatActor {
                 SSID_AIMED_SHOT => self.skills |= SK_AIMED_SHOT,
                 SSID_CORPSE_EXPLOSION => self.skills |= SK_CORPSE_EXP,
                 SSID_CURSE_AGES => self.skills |= SK_CURSE_AGES,
+                SSID_PALE_WEAKEN => self.skills |= SK_PALE_WEAKEN,
                 SSID_NECRO_INFUSION => self.skills |= SK_INFUSE,
                 SSID_ARROW_KNEE => self.skills |= SK_ARROW_KNEE,
                 SSID_UNLEASH_PET => {
