@@ -150,7 +150,7 @@ B.tooltip <- function(it, tt)
         {
             if (key.find("ELEM_") == 0 || key.find("RES_") == 0) continue;
             if (!(key in this.labels)) continue;
-            local label = this.labels[key], pct = key != "RNG" && !(key == "DMG" && r.Version >= 2) && !((key == "AMMO" || key == "SHD") && r.Version >= 3);
+            local label = this.labels[key], pct = key != "RNG" && !(key == "DMG" && r.Version >= 2) && !((key == "AMMO" || key == "SHD" || key == "FAT" || key == "ACC") && r.Version >= 3);
             if (s.Kind == "armor" || s.Kind == "helmet") { label = "耐久"; pct = false; }
             if (s.Kind == "shield" && (key == "FAT" || key == "SHD")) { label = key == "FAT" ? "负重减免" : "盾技疲劳减免"; pct = false; }
             local valText = (s[key] >= 0 ? "+" : "") + s[key] + (pct ? "%" : "");

@@ -1701,9 +1701,10 @@ local function frontier(c)
     }
     local function bbfV3DamageIntT2AndUnarmoredDiag(c)
     {
-        // 1. BBFusion v3 bands, pools, flat AMMO/SHD + tooltips, and v2 legacy percentage compatibility.
+        // 1. BBFusion v3 bands, pools, flat AMMO/SHD/FAT/ACC + tooltips, and v2 legacy percentage compatibility.
         c.eq(values(B.Bands.ARM[0])+";"+values(B.Bands.ARM[1])+";"+values(B.Bands.ARM[2])+";"+values(B.Bands.ARM[3]),"2,4;2,6;4,10;6,16","BBF ARM doubled");
-        c.eq(values(B.Bands.ACC[0])+";"+values(B.Bands.ACC[1])+";"+values(B.Bands.ACC[2])+";"+values(B.Bands.ACC[3]),"2,5;3,8;4,10;7,13","BBF ACC halved");
+        c.eq(values(B.Bands.ACC[0])+";"+values(B.Bands.ACC[1])+";"+values(B.Bands.ACC[2])+";"+values(B.Bands.ACC[3]),"1,4;2,6;3,8;4,10","BBF ACC flat bands");
+        c.eq(values(B.Bands.FAT[0])+";"+values(B.Bands.FAT[1])+";"+values(B.Bands.FAT[2])+";"+values(B.Bands.FAT[3]),"1,1;1,2;1,3;2,4","BBF FAT flat bands");
         c.eq(values(B.Bands.AMMO[0])+";"+values(B.Bands.AMMO[1])+";"+values(B.Bands.AMMO[2])+";"+values(B.Bands.AMMO[3]),"1,1;2,2;3,3;4,5","BBF AMMO flat bands");
         c.eq(values(B.Bands.SHD[0])+";"+values(B.Bands.SHD[1])+";"+values(B.Bands.SHD[2])+";"+values(B.Bands.SHD[3]),"2,5;4,8;6,12;9,14","BBF SHD flat bands");
 
@@ -1738,6 +1739,40 @@ local function frontier(c)
         B.apply(legAxe,legRec,null,true);
         c.eq(legAxe.m.ShieldDamage,baseShd+B.change(baseShd,50),"v2 SHD preserves legacy percentage math");
 
+        // Flat FAT (skill fatigue cost) and flat ACC (MeleeSkill percentage points) + v2 legacy checks.
+        local wf=actor(1,1,"player",player);
+        wf.setStartValuesEx(["militia_background"],false);
+        local swBase=equipped(wf,weapons+"arming_sword",::Const.ItemSlot.Mainhand);
+        swBase.m.BBF <- null;
+        local slashBase=wf.getSkills().getSkillByID("actives.slash");
+        wf.getSkills().update();
+        wf.getCurrentProperties().FatigueOnSkillUse=0; wf.getCurrentProperties().FatigueEffectMult=1.0;
+        local baseFat=slashBase.getFatigueCost(), baseMsk=wf.getCurrentProperties().MeleeSkill;
+        local swRec=B.capture(swBase,"weapon");
+        swRec.Stats={Kind="weapon",TierName="Legendary",TierID=4,Keys=["FAT","ACC"],FAT=3,ACC=7};
+        B.apply(swBase,swRec,null,true);
+        wf.getSkills().update();
+        wf.getCurrentProperties().FatigueOnSkillUse=0; wf.getCurrentProperties().FatigueEffectMult=1.0;
+        c.eq(slashBase.getFatigueCost(),::Math.max(0,baseFat-3),"v3 FAT deducts flat skill fatigue cost");
+        c.eq(wf.getCurrentProperties().MeleeSkill,baseMsk+7,"v3 ACC adds flat MeleeSkill points");
+        local swTT=[]; B.tooltip(swBase,swTT);
+        local fatTxt="", accTxt="";
+        foreach(row in swTT) if ("text" in row)
+        {
+            if (row.text.find("疲劳减免")!=null) fatTxt=row.text;
+            if (row.text.find("命中修正")!=null) accTxt=row.text;
+        }
+        c.ok(fatTxt!="" && fatTxt.find("+3")!=null && fatTxt.find("%")==null,"v3 FAT tooltip omits %");
+        c.ok(accTxt!="" && accTxt.find("+7")!=null && accTxt.find("%")==null,"v3 ACC tooltip omits %");
+        local legSwRec=clone swRec; legSwRec.Version=2;
+        legSwRec.Stats={Kind="weapon",TierName="Rare",TierID=2,Keys=["FAT","ACC"],FAT=20,ACC=20};
+        B.apply(swBase,legSwRec,null,true);
+        wf.getSkills().update();
+        wf.getCurrentProperties().FatigueOnSkillUse=0; wf.getCurrentProperties().FatigueEffectMult=1.0;
+        c.eq(slashBase.getFatigueCost(),::Math.max(0,baseFat-B.change(baseFat,20)),"v2 FAT preserves legacy percentage math");
+        local legAccBase=("AdditionalAccuracy" in legSwRec.Original && legSwRec.Original.AdditionalAccuracy>0)?legSwRec.Original.AdditionalAccuracy:10;
+        c.eq(wf.getCurrentProperties().MeleeSkill,baseMsk+B.change(legAccBase,20),"v2 ACC preserves legacy percentage math");
+
         local sh=::new("scripts/items/shields/kite_shield"), shRec=B.capture(sh,"shield"), shHasDur=false;
         foreach(grp in B.rollingPool(sh,shRec,2,{},0)) foreach(it in grp.Items) if (it.Key=="DUR") shHasDur=true;
         c.ok(shHasDur,"shield pool keeps DUR");
@@ -1755,12 +1790,55 @@ local function frontier(c)
         c.ok(typeof h.DamageInflictedArmor=="integer" && typeof h.DamageArmor=="integer","elemental DamageInflictedArmor and DamageArmor are integer");
         c.ok(typeof h.FHHit.ArmorApplied=="integer" && h.FHHit.ArmorApplied==h.DamageInflictedArmor,"ArmorApplied is integer");
 
-        // 3. Tier 2 zombie rebalance.
-        local bc=S.TierBranches.bloated_corpse, fh=S.TierBranches.fallen_hero;
-        c.eq(values(bc.Stats),"170,49,1,0,60,8","bloated_corpse stats");
-        c.eq(values(fh.Stats),"135,55,4,0,60,8","fallen_hero stats");
-        c.eq(values(fh.StatRanges.MeleeSkill),"52,58","fallen_hero MeleeSkill range");
-        c.eq(values(fh.StatRanges.MeleeDefense),"2,6","fallen_hero MeleeDefense range");
+        // 3. Hardcoded permanent undead HP (no dynamic frontier_balance x0.9 override).
+        local expectedHP={
+            grave_guard=72, nether_bombardier=72, bloated_corpse=153, fallen_hero=122,
+            skeleton_king=57, barrow_knight=80, necropolis_knight=75, dread_corpse_lord=112,
+            corpse_colossus=240, carnage_fiend=129, headless_rider=90
+        };
+        foreach(k,hp in expectedHP)
+        {
+            c.eq(S.TierBranches[k].Stats[0],hp,k+" hardcoded HP "+hp);
+            c.ok(!((k+".HP") in F.BalanceSources),k+" removed from BalanceSources");
+        }
+        c.eq(values(S.TierBranches.bloated_corpse.Stats),"153,49,1,0,60,8","bloated_corpse stats");
+        c.eq(values(S.TierBranches.fallen_hero.Stats),"122,55,4,0,60,8","fallen_hero stats");
+        c.eq(values(S.TierBranches.fallen_hero.StatRanges.MeleeSkill),"52,58","fallen_hero MeleeSkill range");
+        c.eq(values(S.TierBranches.fallen_hero.StatRanges.MeleeDefense),"2,6","fallen_hero MeleeDefense range");
+        c.eq(values(S.TierBranches.necropolis_knight.StatRanges.Hitpoints),"68,82","necropolis_knight HP range");
+        c.eq(values(S.TierBranches.headless_rider.StatRanges.Hitpoints),"83,97","headless_rider HP range");
+
+        // 4. Multi-round save/load durability non-stacking check for gilded undead + BBFusion helmet & upgraded armor.
+        local gBro=actor(1,2,"player",player);
+        gBro.setStartValuesEx(["pale_skeleton_background"],false);
+        gBro.getFlags().set("undead",true); gBro.getFlags().set("PaleGilded",true);
+        local gArm=::new("scripts/items/armor/reinforced_mail_hauberk"), gHelm=::new("scripts/items/helmets/full_helm");
+        local bareArm=gArm.getConditionMax(), bareHelm=gHelm.getConditionMax();
+        gArm.getTooltip(); gHelm.getTooltip();
+        local aStats=gArm.BBFusionStats, hStats=gHelm.BBFusionStats;
+        aStats.ARM <- 22; if (aStats.Keys.find("ARM")==null) aStats.Keys.push("ARM");
+        hStats.HEAD <- 19; if (hStats.Keys.find("HEAD")==null) hStats.Keys.push("HEAD");
+        B.ApplyFusionArmorItem(gArm,aStats,null); B.ApplyFusionArmorItem(gHelm,hStats,null);
+        gArm.setUpgrade(::new("scripts/items/armor_upgrades/metal_pauldrons_upgrade"));
+        gBro.getItems().equip(gArm); gBro.getItems().equip(gHelm);
+        S.gildArmor(gBro);
+        local expGArm=bareArm+40+22+20, expGHelm=bareHelm+19+20;
+        gArm.setCondition(expGArm-31); gHelm.setCondition(expGHelm-17);
+        for (local cycle=0; cycle<6; ++cycle)
+        {
+            local curBroStream=T.newMemStream();
+            gBro.onSerialize(curBroStream);
+            curBroStream.resetRead();
+            local loadedBro=actor(1,3,"player",player);
+            loadedBro.onDeserialize(curBroStream);
+            local la=loadedBro.getItems().getItemAtSlot(::Const.ItemSlot.Body);
+            local lh=loadedBro.getItems().getItemAtSlot(::Const.ItemSlot.Head);
+            c.eq(la.getConditionMax(),expGArm,"gilded body armor max stable cycle "+cycle);
+            c.eq(la.getCondition(),expGArm-31,"gilded body armor cur stable cycle "+cycle);
+            c.eq(lh.getConditionMax(),expGHelm,"gilded helmet max stable cycle "+cycle);
+            c.eq(lh.getCondition(),expGHelm-17,"gilded helmet cur stable cycle "+cycle);
+            T.despawnUnit(loadedBro); actors.pop();
+        }
 
         // 4. EIMO eimoVL field presence on UI item data.
         if ("EIMO" in ::Const && "visibilityLevel" in ::Const.EIMO)

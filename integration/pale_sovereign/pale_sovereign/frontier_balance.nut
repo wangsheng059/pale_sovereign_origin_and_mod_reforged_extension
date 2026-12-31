@@ -61,15 +61,7 @@ F.syncPetBalance <- function(key, troop, a, row, on)
 F.syncBalance <- function()
 {
     local on=::Elemental.enabled(), actors=::Const.Tactical.Actor, troops=::Const.World.Spawn.Troops;
-    foreach (key,hp in {grave_guard=72, nether_bombardier=72, bloated_corpse=170, fallen_hero=135,
-        skeleton_king=57, barrow_knight=80, necropolis_knight=75, dread_corpse_lord=112,
-        corpse_colossus=240, carnage_fiend=129, headless_rider=90})
-    {
-        local b=S.TierBranches[key];
-        this.balanceValue(key+".HP",b.Stats,0,hp,on);
-        if ("StatRanges" in b && "Hitpoints" in b.StatRanges)
-            this.balanceValue(key+".range",b.StatRanges,"Hitpoints",[hp-7,hp+7],on);
-    }
+    // Permanent undead post-discount HP values are now hardcoded in tier_data.nut and tier_ranged_data.nut.
     this.balanceValue("marshal",this.BossData.noble_citadel_marshal_boss.Stats,0,170,on);
     this.balanceValue("spider.price",this.BeastPrice.wild_giant_spider,1,16,on);
     foreach (key,hp in {PaleCrusaderPaladinExemplar=170,PaleCrusaderBossGrandmaster=235,BPGargoyle=140,BPFlamewingWyvernBoss=960})

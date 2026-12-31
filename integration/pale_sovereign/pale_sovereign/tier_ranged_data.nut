@@ -40,7 +40,7 @@ local branches = {
         Weapon = "weapons/war_bow", AllowedWeapons = weapon.Bow | weapon.Crossbow
     },
     nether_bombardier = {
-        Name = "冥铁弩炮卫", Tier = 3, Stats = [78, 56, 7, 20, 140, 9], RangedSkill = 78, Scale = 1.17,
+        Name = "冥铁弩炮卫", Tier = 3, Stats = [72, 56, 7, 20, 140, 9], RangedSkill = 78, Scale = 1.17,
         Description = "它熟悉重弩绞盘的每一个齿，也知道火炮后坐时该把肩抵在哪里。被它击中的人总要多花片刻才能站稳。",
         Skills = ["armor_shattering_bolt"], Groups = [["crossbow"], ["ranged"], ["medium_armor"], ["tough", "trained"], ["soldier"]],
         Weapon = "weapons/oriental/handgonne", AllowedWeapons = weapon.Firearm

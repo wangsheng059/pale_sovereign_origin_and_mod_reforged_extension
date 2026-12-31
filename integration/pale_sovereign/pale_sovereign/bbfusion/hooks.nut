@@ -123,7 +123,7 @@ mod.hook("scripts/skills/skill",function(q)
         if (it == null || ::MSU.isNull(it)) return cost;
         local r = B.field(it,"BBF",null);
         if (r == null || cost <= 0) return cost;
-        if (r.Kind == "weapon") return ::Math.max(0,cost-B.change(cost,B.value(r.Stats,"FAT")));
+        if (r.Kind == "weapon") return ::Math.max(0,cost-(r.Version >= 3 ? B.value(r.Stats,"FAT") : B.change(cost,B.value(r.Stats,"FAT"))));
         return cost;
     };
 });
@@ -135,7 +135,8 @@ mod.hook("scripts/items/weapons/weapon",function(q)
         local r = B.field(this,"BBF",null);
         if (r == null) return;
         local accuracy="AdditionalAccuracy" in r.Original?r.Original.AdditionalAccuracy:0;
-        local v=B.change(accuracy>0?accuracy:10,B.value(r.Stats,"ACC"));
+        local rawAcc=B.value(r.Stats,"ACC");
+        local v=r.Version >= 3 ? rawAcc : B.change(accuracy>0?accuracy:10,rawAcc);
         if (this.isItemType(::Const.Items.ItemType.MeleeWeapon)) p.MeleeSkill += v;
         else p.RangedSkill += v;
     };
