@@ -39,6 +39,7 @@ pub fn step_by_script(b: &mut FlatBattleState, uid: usize) -> Option<u8> {
     }
     if b.actors[uid].front.has_actions && b.has_own_ai(uid) && !b.is_mirror {
         if let Some(code) = super::frontier_skills::step(b,uid) {return Some(code);}
+        if let Some(code) = super::frontier_skills::finish(b,uid) {return Some(code);}
     }
     if let Some(code) = super::flight::step_flyer(b, uid) {
         return Some(code);

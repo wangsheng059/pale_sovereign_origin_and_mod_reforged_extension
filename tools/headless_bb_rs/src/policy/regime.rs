@@ -1036,8 +1036,8 @@ pub fn step_ordinary(b: &mut FlatBattleState, uid: usize, regime: u8) -> u8 {
     }
 
     // 12. Berserk post-kill Adrenaline follow-up (or d==2 snow/swamp-safe initiative tempo jump with leftover AP).
-    let adr_fat = a.active_skill_fat_cost(20);
-    if (a.skills & SK_ADRENALINE) != 0 && (a.effects & EFF_ADRENALINE) == 0 && a.ap >= 1 && a.can_afford_skill_fat(adr_fat) {
+    let (adr_ap,adr_fat) = a.slot_ap_fat(SSID_ADRENALINE,1,20);
+    if (a.skills & SK_ADRENALINE) != 0 && !a.is_live_slot_root_unusable(SSID_ADRENALINE) && (a.effects & EFF_ADRENALINE) == 0 && a.ap >= adr_ap && a.can_afford_skill_fat(adr_fat) {
         let mut fire_adr = a.berserk_spent != 0;
         if !fire_adr && a.ap <= 3 && a.tile >= 0 && (a.fat_max - a.fat).max(0) >= adr_fat + 18 {
             let a_lvl = b.map.levels[a.tile as usize];
@@ -1072,7 +1072,7 @@ pub fn step_ordinary(b: &mut FlatBattleState, uid: usize, regime: u8) -> u8 {
             }
         }
         if fire_adr {
-            b.actors[uid].ap -= 1;
+            b.actors[uid].ap -= adr_ap;
             b.actors[uid].pay_action_fatigue(adr_fat);
             b.actors[uid].used_skill = 1;
             b.actors[uid].effects |= EFF_ADRENALINE;

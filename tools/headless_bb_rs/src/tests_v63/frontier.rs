@@ -519,3 +519,43 @@ fn charge_fatigue_distinguishes_a_light_tier_four_gryphon_and_retained_saddle_we
     b.actors[0].mount.saddle = 15;
     assert_eq!(charge_price(&b, 0, false).unwrap().2, 17);
 }
+
+#[test]
+fn song_requires_a_useful_audience_but_low_priority_alternatives_remain_searchable() {
+    let bard = specialist(&[FrontSkill::SkaldSong], fh::SKALD | fh::BARBARIAN);
+    let mut ally = unit(2, 0, 4, 5);
+    ally["fh"] = json!({"tags":fh::BARBARIAN});
+    let mut b = skirmish(vec![bard, ally, durable(3, 1, 4, 7)], vec![]);
+    let with_ally = cmd(&b, FrontSkill::SkaldSong).unwrap().prio_q;
+    assert!(with_ally >= 73);
+    b.actors[1].stun_turns = 1;
+    let alone = cmd(&b, FrontSkill::SkaldSong).unwrap().prio_q;
+    assert!(alone < 73 && alone < with_ally);
+    b.actors[1].stun_turns = 0;
+    b.actors[1].is_turn_done = 1;
+    assert_eq!(cmd(&b, FrontSkill::SkaldSong).unwrap().prio_q, alone);
+    b.actors[1].fat = 26;
+    assert!(cmd(&b, FrontSkill::SkaldSong).unwrap().prio_q >= 73);
+    b.actors[1].front_buff(fh::SONG, 1);
+    assert_eq!(cmd(&b, FrontSkill::SkaldSong).unwrap().prio_q, alone);
+}
+
+#[test]
+fn adjacent_northerner_spends_residual_ap_on_initiative_once_and_respects_reserves() {
+    let mut a = specialist(&[FrontSkill::SkaldSong], fh::SKALD | fh::BARBARIAN);
+    a["side"] = json!(1);
+    a["ap"] = json!(1);
+    a["skSlots"].as_array_mut().unwrap().extend([
+        json!(["actives.chop", 4, 12, 1, 1, 0, 1, 100, 0, 30, 3]),
+        json!(["actives.adrenaline", 1, 18, 0, 0, 0, 8, 100, 0, 0, 1]),
+    ]);
+    let mut b = skirmish(vec![a, durable(2, 0, 4, 5)], vec![]);
+    let mut tired = b.fast_clone(63);
+    tired.actors[0].fat = tired.actors[0].fat_max - 15;
+    assert!(crate::policy::frontier_skills::finish(&mut tired, 0).is_none());
+    assert_eq!(step_actor_regime(&mut b, 0, REGIME_DEFAULT), 1);
+    assert_eq!(b.actors[0].ap, 0);
+    assert!(b.actors[0].effects & EFF_ADRENALINE != 0);
+    b.actors[0].ap = 1;
+    assert!(crate::policy::frontier_skills::finish(&mut b, 0).is_none());
+}

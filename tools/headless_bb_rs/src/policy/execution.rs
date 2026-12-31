@@ -359,8 +359,11 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
             step_actor_regime(b, uid, fallback_regime)
         }
         4 => {
-            let (ap_c, fc) = b.actors[uid].slot_ap_fat(SSID_ADRENALINE, 1, 20);
-            if b.actors[uid].ap >= ap_c && b.actors[uid].can_afford_skill_fat(fc) {
+            let a=&b.actors[uid];
+            let (ap_c, fc) = a.slot_ap_fat(SSID_ADRENALINE, 1, 20);
+            if a.effects & EFF_ADRENALINE == 0 && !a.is_live_slot_root_unusable(SSID_ADRENALINE)
+                && (a.flags2 & FL2_LIVE_SKILLS == 0 || a.has_skill_slot(SSID_ADRENALINE))
+                && b.actors[uid].ap >= ap_c && b.actors[uid].can_afford_skill_fat(fc) {
                 b.actors[uid].ap -= ap_c;
                 b.actors[uid].spend_skill_fat(fc);
                 b.actors[uid].used_skill = 1;

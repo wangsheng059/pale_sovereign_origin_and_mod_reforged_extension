@@ -5,6 +5,8 @@ use crate::combat::{self, frontier as effects, *};
 use crate::hex::{can_aim, zoc_count_at_layer};
 use crate::state::{frontier::*, *};
 use FrontSkill::*;
+mod decision;
+pub(crate) use decision::finish;
 
 #[derive(Clone, Copy)]
 struct Move {
@@ -899,42 +901,32 @@ fn score(b: &FlatBattleState, uid: usize, mv: Move, list: Targets) -> i16 {
             _ => 63,
         };
     }
-    if matches!(
-        mode,
-        FrontMode::Call | FrontMode::Order | FrontMode::Bless | FrontMode::Chant
-    ) {
-        let k = call_status(id);
-        let n = list
-            .indices()
-            .filter(|&j| !b.actors[j].front.active(k))
-            .count() as i16;
-        if n == 0 {
-            return 12;
+    match mode {
+        FrontMode::Call | FrontMode::Order => {
+            return decision::rank(decision::call(b, uid, mv, list))
         }
-        let near = (0..b.n_actors)
-            .any(|j| hostile(b, uid, j) && b.map.tile_dist(a.tile, b.actors[j].tile) <= 5);
-        if !near {
-            return 27;
+        FrontMode::Bless => return decision::rank(decision::bless(b, uid, list.main.unwrap())),
+        FrontMode::Chant => return decision::rank(decision::chant(b, uid, list)),
+        FrontMode::Crack | FrontMode::Gaze => {
+            return decision::rank(decision::shaman(b, uid, mv, list.main.unwrap()))
         }
-        if mode == FrontMode::Bless {
-            let t = &b.actors[list.main.unwrap()];
-            return if t.hp < 28 || t.is_stunned() || t.morale == MORALE_FLEEING {
-                23
-            } else if t.is_turn_done == 0 && t.ap >= 4 {
-                89
-            } else {
-                69
-            };
-        }
-        return (66 + 11 * n + if id == KhanWarcry { 9 } else { 0 }).min(111);
+        _ => {}
     }
     let mut result = 0.;
     let p = profile(a, mv);
     for t in list.indices() {
         let enemy = &b.actors[t];
+        let ready =
+            enemy.is_turn_done == 0 && !enemy.is_stunned() && enemy.morale != MORALE_FLEEING;
         let exposed = enemy.is_stunned() || enemy.stagger_turns > 0;
         let (hp, wear, extra, hit) = match mode {
-            FrontMode::Spell => (23., 0., 3., 1.),
+            FrontMode::Spell => {
+                if enemy.elem.immune & (1 << NECRO) != 0 {
+                    continue;
+                }
+                let resist = enemy.elem.resist(NECRO, 0, 0, !enemy.is_airborne());
+                (23. * (100. - resist as f32) * 0.01, 0., 7., 1.)
+            }
             FrontMode::Crack => (
                 35. * (1.2 - 0.007 * b.actor_effective_bravery(t)).clamp(0.5, 1.),
                 0.,
@@ -976,16 +968,70 @@ fn score(b: &FlatBattleState, uid: usize, mv: Move, list: Targets) -> i16 {
             RockUnholdSmash => 7.,
             _ => 0.,
         };
-        let kill = if hp >= enemy.hp as f32 { 24. } else { 0. };
+        let kill = ((hp / enemy.hp.max(1) as f32 - 0.72) * 1.85).clamp(0., 1.)
+            * if ready { 70. } else { 50. };
+        let pressure = if ready { 12. } else { 0. }
+            + if enemy.is_ranged() || enemy.flags & FL_HVT_CASTER != 0 {
+                16.
+            } else {
+                0.
+            }
+            + if enemy.mount.riding { 7. } else { 0. };
         result += hit
             * (hp.min(enemy.hp as f32)
                 + wear.min((enemy.head_arm + enemy.body_arm) as f32) * 0.35
                 + extra
                 + effect
-                + kill);
+                + pressure
+                + kill)
+            * if enemy.morale == MORALE_FLEEING {
+                0.38
+            } else {
+                1.
+            };
     }
-    (62. + result * 0.69 + (list.mask.count_ones().saturating_sub(1) * 5) as f32).clamp(1., 122.)
-        as i16
+    let count = list.mask.count_ones();
+    let left = a.ap - mv.ap;
+    let fatigue = a.fat_max - a.fat;
+    if let Some(tile) = list.landing.filter(|&t| t != a.tile) {
+        let mut cost = 0.;
+        for &t in &b.map.neighbors[tile as usize] {
+            if t < 0 || b.occ_actor[t as usize] < 0 {
+                continue;
+            }
+            let f = &b.actors[b.occ_actor[t as usize] as usize];
+            if f.side != a.side
+                && f.alive_on_map()
+                && !f.is_airborne()
+                && f.effects & EFF_SPEARWALL != 0
+            {
+                cost = 180.;
+                break;
+            }
+        }
+        if b.fire_tile_turns[tile as usize] > 0 && a.effects2 & EFF2_IMM_FIRE == 0 {
+            cost += 180.;
+        }
+        let threats = decision::hostile_count(b, uid, tile).saturating_sub(1);
+        result += 24.0 - cost - threats as f32 * if a.hp_pct() < 0.55 { 37. } else { 16. };
+    }
+    result += match id {
+        MammothStomp
+            if count >= 2
+                && left >= 4
+                && fatigue >= 40
+                && a.find_skill_slot_idx(MammothWildSweep as u8)
+                    .is_some_and(|s| able(b, uid, s).is_some()) =>
+        {
+            45.
+        }
+        RockUnholdSmash if left >= 4 && fatigue >= 32 => 24.,
+        RockUnholdShoulderRam if list.landing == Some(a.tile) => -19.,
+        RockUnholdQuake if count < 2 && a.ap >= 8 => -26.,
+        OrcScarBoneShard if left >= 4 && fatigue >= 34 => 13.,
+        _ => 0.,
+    };
+    (62. + result * 0.55 + (count.saturating_sub(1) * 6) as f32).clamp(1., 122.) as i16
 }
 
 fn each(b: &FlatBattleState, uid: usize, mut visit: impl FnMut(CandidateAction)) {
@@ -1037,11 +1083,18 @@ pub(super) fn step(b: &mut FlatBattleState, uid: usize) -> Option<u8> {
         }
     });
     let c = selected?;
-    if c.prio_q < 73 {
+    if c.prio_q < 73 || decision::defer(b, uid, &c) {
         return None;
     }
     #[cfg(feature = "decision-trace")]
-    super::observation::mark(b,uid,usize::try_from(c.slot_idx).ok(),"",c.target_uid,c.dest_tile);
+    super::observation::mark(
+        b,
+        uid,
+        usize::try_from(c.slot_idx).ok(),
+        "",
+        c.target_uid,
+        c.dest_tile,
+    );
     super::regime::record_regime_probe(c);
     execute(b, uid, &c).then_some(1)
 }
