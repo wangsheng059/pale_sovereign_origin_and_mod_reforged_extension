@@ -134,7 +134,9 @@ fn effective_charge_rules(a: &FlatActor, airborne: bool) -> ChargeRules {
             r.push = 1;
         }
     }
-    let saddle_fat = if a.mount.saddle <= 0 {
+    let saddle_fat = if let Some(delta) = a.mount.saddle_charge {
+        if a.mount.saddle > 0 || delta > 0 { i16::from(delta) } else { 0 }
+    } else if a.mount.saddle <= 0 {
         0
     } else if a.mount.saddle_weight >= 12 {
         6
@@ -162,7 +164,7 @@ fn effective_charge_rules(a: &FlatActor, airborne: bool) -> ChargeRules {
         }
         r.range = rng.clamp(2, 5) as u8;
         r.min_ap = if a.is_solo_flyer() { 7 } else { 6 };
-        r.mount_fat = if a.is_solo_flyer() { 0 } else { 20 + saddle_fat + i16::from(a.mount.traits.charge) };
+        r.mount_fat = if a.is_solo_flyer() { 0 } else { (20 + saddle_fat + i16::from(a.mount.traits.charge)).max(0) };
     } else {
         r.ram = [0, 0, 2, 5, 0];
         r.ram_len = 4;
@@ -176,8 +178,8 @@ fn effective_charge_rules(a: &FlatActor, airborne: bool) -> ChargeRules {
         r.mount_fat = if a.is_solo_flyer() {
             0
         } else {
-            let base = if a.mount.tier >= 4 && !a.mount.light { 29 } else { 25 };
-            base + saddle_fat + i16::from(a.mount.traits.charge)
+            let base = if (a.mount.family == MountFamily::Gryphon && a.mount.tier >= 4) || !a.mount.light { 29 } else { 25 };
+            (base + saddle_fat + i16::from(a.mount.traits.charge)).max(0)
         };
     }
     r
@@ -249,8 +251,13 @@ fn charge_attack(b: &FlatBattleState, uid: usize) -> Option<AttackProfile> {
     (!p.is_ranged && p.min_r <= 1).then_some(p)
 }
 
-/// What the next charge costs: `(rider AP, rider fatigue, mount fatigue)`; `None` without a weapon to charge with.
-pub(crate) fn charge_price(b: &FlatBattleState, uid: usize, spectral: bool) -> Option<(i16, i16, i16)> {
+/// Maximum path length in the current stance, before tile and target checks.
+pub fn charge_range(a: &FlatActor) -> u8 {
+    effective_charge_rules(a, a.is_airborne()).range
+}
+
+/// Returns (rider AP, rider fatigue, mount fatigue), or None without an attack.
+pub fn charge_price(b: &FlatBattleState, uid: usize, spectral: bool) -> Option<(i16, i16, i16)> {
     let a = &b.actors[uid];
     if !a.is_flyer() && a.mount.charge.ram_len == 0 {
         return None;

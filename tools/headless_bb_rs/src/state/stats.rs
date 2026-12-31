@@ -1501,6 +1501,7 @@ impl FlatActor {
 
     #[inline]
     pub fn dynamic_ap_max(&self) -> i16 {
+        if self.ap_max==0 {return 0;}
         let tempo_ap = if self.is_tempo_enabled() { self.tempo_ap_bonus as i16 } else { 0 };
         let unst_ap = if (self.perks2 & PERK2_UNSTOPPABLE) != 0 { self.unstoppable_stacks as i16 } else { 0 };
         let mut m = self.ap_max - i16::from(self.elem.frozen)
@@ -1829,7 +1830,7 @@ impl FlatActor {
             br_u -= f32::from(self.dav_res_applied[0]);
             self.dav_res_applied[0] = 0;
         }
-        self.brav = br_u.round().clamp(1.0, 500.0) as i16;
+        self.brav = br_u.round().clamp(1.0, 2000.0) as i16;
 
         // 5. Record Dodge & live Shield root anchors AFTER all effects (including EFF_HOOKED_SHIELD) are known
         if (self.perks & PERK_DODGE) != 0 && self.morale != MORALE_FLEEING && !self.is_stunned() {

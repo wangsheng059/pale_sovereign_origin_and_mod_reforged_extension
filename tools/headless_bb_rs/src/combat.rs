@@ -38,11 +38,11 @@ pub(crate) use attack::rebuke_chance;
 pub(crate) use bursts::{blow_up, burst_corpse, corpse_lands, strike_by_storm};
 pub(crate) use dread::{can_be_scared, horrify, horror_spot, miasma_spot, pay, raise_miasma, scream, scream_target};
 pub use charge::{
-    best_charge, can_charge, can_web, charge_value, execute_charge, execute_devour, execute_strike, execute_web,
+    best_charge, can_charge, charge_price, charge_range, can_web, charge_value, execute_charge, execute_devour, execute_strike, execute_web,
     execute_wheel, mount_strike, wheel_tiles, ChargeMode, ChargePlan,
 };
 pub(crate) use charge::{
-    can_charge_from, charge_price, charge_strike, corpse_to_devour, each_charge, lane_open, smashed_shield, spectral_damage, Launch,
+    can_charge_from, charge_strike, corpse_to_devour, each_charge, lane_open, smashed_shield, spectral_damage, Launch,
 };
 pub use mount::held_in_saddle;
 pub(crate) use mount::{anti_cavalry, hostiles_around, hostiles_around_layer, is_startled_at};

@@ -508,7 +508,7 @@ impl FlatBattleState {
             }
             if new_rad[uid] != a.rad_scep_aura_applied {
                 let d = if new_rad[uid] { 6i16 } else { -6i16 };
-                a.brav = (a.brav + d).clamp(1, 500);
+                a.brav = (a.brav + d).clamp(1, 2000);
                 a.rad_scep_aura_applied = new_rad[uid];
             }
             if new_doom[uid] {
@@ -553,7 +553,7 @@ impl FlatBattleState {
             let a = &mut self.actors[uid];
             let [db, dm] = [new_dav[uid][0] - a.dav_res_applied[0], new_dav[uid][1] - a.dav_res_applied[1]];
             if db != 0 {
-                a.brav = (a.brav + db).clamp(1, 500);
+                a.brav = (a.brav + db).clamp(1, 2000);
             }
             if dm != 0 {
                 a.r1_mdef_unbaked += f32::from(dm);
@@ -638,7 +638,7 @@ impl FlatBattleState {
             if a.crusader_aura_rx && has_crusader && tier != a.crusader_aura_tier {
                 let of = |tier: u8| match tier { 4 => (28i16, 9i16), 3 => (18, 6), _ => (0, 0) };
                 let (new, old) = (of(tier), of(a.crusader_aura_tier));
-                a.brav = (a.brav + new.0 - old.0).clamp(1, 500);
+                a.brav = (a.brav + new.0 - old.0).clamp(1, 2000);
                 a.add_flat_defense(new.1 - old.1, new.1 - old.1);
                 a.crusader_aura_tier = tier;
             }
@@ -649,7 +649,7 @@ impl FlatBattleState {
                 a.soul.cleric_on = cleric;
             }
             if a.soul.banshee_rx && has_banshee && banshee != a.soul.banshee_on {
-                a.brav = (a.brav + if banshee { -10 } else { 10 }).clamp(1, 500);
+                a.brav = (a.brav + if banshee { -10 } else { 10 }).clamp(1, 2000);
                 a.soul.banshee_on = banshee;
             }
         }
@@ -1152,6 +1152,7 @@ impl FlatBattleState {
 
     #[inline]
     pub fn actor_effective_bravery(&self, uid: usize) -> f32 {
+        if self.actors[uid].ap_max==0 && self.actors[uid].brav==0 {return 0.;}
         let own = self.actor_pre_champion_bravery(uid);
         let a = &self.actors[uid];
         if !a.alive_on_map() || a.morale == MORALE_IGNORE {

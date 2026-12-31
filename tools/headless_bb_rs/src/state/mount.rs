@@ -278,6 +278,8 @@ pub struct MountState {
     pub saddle: i16,
     /// `ArmorClasses[Class].MountFatPenalty`, which is also the saddle weight in the ram formula.
     pub saddle_weight: i16,
+    /// Signed armor charge delta. Broken saddles retain their positive costs.
+    pub saddle_charge: Option<i8>,
     pub blocks_spears: bool,
     pub ironmane_armor: bool,
     pub mammoth_gear: u8,
@@ -522,6 +524,7 @@ impl MountState {
             dur_max: i16_of("durM").max(1),
             saddle: i16_of("sad"),
             saddle_weight: i16_of("sadW"),
+            saddle_charge: v["sdCharge"].as_i64().map(|x|x.clamp(-100,100) as i8),
             blocks_spears: on("blk"),
             ironmane_armor: on("imA"),
             mammoth_gear: u8_of("mmG"),

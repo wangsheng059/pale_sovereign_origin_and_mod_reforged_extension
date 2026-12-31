@@ -17,6 +17,7 @@ pub fn on_actor_turn_start(b: &mut FlatBattleState, uid: usize) -> bool {
         return false;
     }
     b.observe_adjacent(uid);
+    if b.actors[uid].ap_max==0 {b.actors[uid].is_turn_done=1;return false;}
     if b.actors[uid].cut_short == CutShort::Resuming {
         b.actors[uid].cut_short = CutShort::No;
         b.active_uid = uid as i16;
@@ -1262,6 +1263,7 @@ pub fn start_new_round(b: &mut FlatBattleState) {
         } else if (a.effects & EFF_HOLD_STEADY) != 0 {
             a.effects &= !EFF_HOLD_STEADY;
         }
+        if a.ap_max==0 {a.ap=0;a.is_turn_done=1;continue;}
         a.is_turn_done = 0;
         a.wait_spent = 0;
         a.overwhelm_stacks = 0;

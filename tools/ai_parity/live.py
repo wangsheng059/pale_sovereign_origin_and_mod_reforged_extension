@@ -42,13 +42,28 @@ def pick(scripts, group):
     return []
 
 
+def offline_helpers(body):
+    if "/*OFFLINE_SERIALIZERS*/" in body:
+        folder = ROOT / "rules/perks/mod_bg_unique_perks/autopilot"
+        sources = ["templates_and_probe", "gate_and_legal", "actor_serializer", "board_serializer",
+                   "perks_serializer", "mount_serializer", "flight_serializer", "frontier_serializer"]
+        # Load pure snapshot helpers only in this disposable diagnostic.
+        # Never request a decision from the retired backend or inject its UI.
+        code = "\n".join("{\n" + (folder / f"planb_{key}.nut").read_text(encoding="utf-8-sig") + "\n}"
+                         for key in sources)
+        body = body.replace("/*OFFLINE_SERIALIZERS*/", code)
+    return body
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("group", choices=["catalog", "units", "sight", "tactics", "capture", "vials", "pricing", "front", "roles", "roster"])
+    parser.add_argument("group", choices=["catalog", "units", "sight", "tactics", "capture", "vials", "pricing", "front", "roles", "roster", "tack"])
     parser.add_argument("--label", required=True)
     parser.add_argument("--match", default=".")
     parser.add_argument("--run", action="store_true")
     parser.add_argument("--affixes", action="store_true")
+    parser.add_argument("--combat-start", action="store_true",
+                        help="Run the equipment and skill start hooks on the selected roster entries")
     parser.add_argument("--timeout", type=int, default=400)
     args = parser.parse_args()
     if not re.fullmatch("[a-zA-Z0-9_-]+", args.label):
@@ -69,7 +84,7 @@ def main():
         gid = "g63" + args.group
         template = "units" if args.group == "roster" else args.group
         body = (HERE / (template + ".nut")).read_text(encoding="utf-8-sig")
-        if args.group == "roster":
+        if args.group in ("roster", "tack"):
             body = (body.replace("g63units", gid)
                     .replace("/*ROSTER_HELPERS*/", (HERE / "roster.nut").read_text(encoding="utf8"))
                     .replace("/*ROSTER_INIT*/", """
@@ -79,20 +94,32 @@ def main():
             hero.m.IsControlledByPlayer=true; hero.enableAIControl();
             """)
                     .replace("/*ROSTER_RECORD*/", """
+                        if (path.find("/mounted/")!=null)
+                        {
+                            fields.stage="activate";
+                            local admission=M.Enemies.activateActor(unit);
+                            fields.admitted <- admission.OK?1:0;
+                            fields.foot <- admission.FellBackToFoot?1:0;
+                            unit.getSkills().update();
+                            if (M.isMounted(unit)) fields.mount=M.getState(unit).Record.Mount;
+                        }
+                        /*COMBAT_START*/
                         fields.stage = "snapshot";fields.record <- at;
                         exportSheet(hero,unit,at);""")
                     .replace("/*ROSTER_DONE*/", "hero.cancelAIControl();T.despawnUnit(hero);"))
+        if args.combat_start:
+            if args.group != "roster":
+                raise ValueError("--combat-start requires roster")
+            body = body.replace("/*COMBAT_START*/", """
+                        fields.stage="combat_start";
+                        unit.getSkills().onCombatStarted();unit.getSkills().update();
+                        fields.brv <- unit.getBravery();
+                        fields.maxFat <- unit.getFatigueMax();
+                        fields.ap <- unit.getActionPointsMax();
+                        """)
         body = body.replace("/*SCRIPTS*/[]", json.dumps(selected, ensure_ascii=False))
         body = body.replace("/*AFFIXES*/false", str(args.affixes).lower())
-        if "/*OFFLINE_SERIALIZERS*/" in body:
-            folder = ROOT / "rules/perks/mod_bg_unique_perks/autopilot"
-            sources = ["templates_and_probe", "gate_and_legal", "actor_serializer", "board_serializer",
-                       "perks_serializer", "mount_serializer", "flight_serializer", "frontier_serializer"]
-            # Load pure snapshot helpers only in this disposable diagnostic.
-            # Never request a decision from the retired backend or inject its UI.
-            code = "\n".join("{\n" + (folder / f"planb_{key}.nut").read_text(encoding="utf-8-sig") + "\n}"
-                             for key in sources)
-            body = body.replace("/*OFFLINE_SERIALIZERS*/", code)
+        body = offline_helpers(body)
         name = Path(d) / (gid + ".nut")
         name.write_text(body, encoding="utf-8")
         suite.GROUPS[gid] = {"file": str(name), "title": args.group}
@@ -121,13 +148,13 @@ def main():
                 if not re.fullmatch(r"[A-Za-z0-9_-]+", key):
                     raise ValueError("Invalid scenario")
                 board = json.loads("".join(parts).replace("%20", " ").replace("%25", "%"))
-                if args.group == "roster":
+                if args.group in ("roster", "tack"):
                     roster.append((int(key.removeprefix("row_")), board))
                     continue
                 dest = OUT / f"{args.label}_{key}.board"
                 dest.write_text(json.dumps(board, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
                 result.setdefault("boards", {})[key] = hashlib.sha256(dest.read_bytes()).hexdigest()
-            if args.group == "roster":
+            if args.group in ("roster", "tack"):
                 records = {int(r["record"]): r for r in result["pairs"] if "record" in r}
                 if len(records) != len(roster) or not records:
                     raise ValueError("Missing actor capture")

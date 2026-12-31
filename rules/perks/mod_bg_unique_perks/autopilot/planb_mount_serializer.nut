@@ -217,6 +217,7 @@ F.captureMount <- function( _m, _actor, _state, _out )
         return;
     _out.sad <- record.ArmorVal;
     _out.sadW <- _m.ArmorClasses[armor.Class].MountFatPenalty;
+    _out.sdCharge <- armor.ChargeFatigue;
     _out.blk <- armor.BlocksSpears;
     _out.imA <- armor.ID == "ironmane_boar_armor";
     _out.bls <- armor.ID == "blessed_barding" && record.ArmorVal > 0;

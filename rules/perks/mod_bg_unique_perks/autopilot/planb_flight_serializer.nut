@@ -429,7 +429,7 @@ F.serializeFlightJson <- function( _actor, _skills, _properties )
                     groundMult = PF.getRamMult(ramKey, "grounded");
                 } catch (eRM1) {}
             }
-            // T4 heavy wing barding (`-1` airborne/dive charge range when armor durability > 0).
+            // Charge range uses the armor definition, including damaged barding.
             local rec = mState.Record, traits = PM.Traits;
             out.wingPct <- traits.wingPct(rec);
             out.angleMod <- traits.sumStat(rec, "Angle");
@@ -438,9 +438,9 @@ F.serializeFlightJson <- function( _actor, _skills, _properties )
                 groundMult = 0.72;
             try {
                 local armDef = PM.getArmorDef(mState);
-                if (armDef != null && mState.Record != null && mState.Record.ArmorVal > 0)
+                if (armDef != null && mState.Record != null)
                 {
-                    local isHeavyB = ("Class" in armDef && armDef.Class == "heavy")
+                    local isHeavyB = ("Class" in armDef && PM.ArmorClasses[armDef.Class].ChargeRange < 0)
                         || ("ChargeRange" in armDef && armDef.ChargeRange < 0);
                     if (isHeavyB)
                         out.hBard <- true;

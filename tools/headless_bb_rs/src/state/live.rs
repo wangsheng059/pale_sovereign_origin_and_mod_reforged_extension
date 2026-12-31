@@ -2598,6 +2598,23 @@ fn parse_live_public_value_inner(
             a.load_enemy_contact(av, &state);
             a.load_elements(av, state.round);
             a.load_frontier(av, state.round);
+            if av["fh"].is_object() {
+                // A real zero limit is not a missing field. Keep projections of
+                // unarmored actors repair-proof, including bare head or body.
+                if av["bArmMax"].as_i64()==Some(0) && a.body_arm==0 {a.body_arm_max=0;}
+                if av["hArmMax"].as_i64()==Some(0) && a.head_arm==0 {a.head_arm_max=0;}
+                // Passive objectives stay targetable. They do not get a turn
+                // from the normal two-AP floor for injured mobile actors.
+                if av["apMax"].as_i64()==Some(0) && av["baseApMax"].as_i64().unwrap_or(0)<=0 {
+                    a.ap=0; a.ap_max=0; a.is_turn_done=1;
+                    if av["fatMax"].as_i64().is_some_and(|v|v<=0) {a.fat=0; a.fat_max=0;}
+                    if av["brav"].as_i64()==Some(0) {a.brav=0;}
+                    if av["hpMax"].as_i64()==Some(0) && a.hp==0 {
+                        a.hp_max=0;
+                        a.flags|=FL_NON_COMBATANT;
+                    }
+                }
+            }
             if a.elem.enabled() {
                 let key=av["el"]["key"].as_str().unwrap_or("");
                 for (i,id) in actor_skill_map.slot_sids.iter().enumerate().take(a.n_skill_slots as usize) {

@@ -483,3 +483,39 @@ fn pain_ire_recovery_and_rock_regeneration_are_per_round() {
         (69, 22, 22)
     );
 }
+
+#[test]
+fn passive_objectives_never_take_a_turn_or_gain_repairable_armor() {
+    let mut passive = unit(2, 1, 5, 5);
+    for key in ["ap", "apMax", "fatMax", "hArmMax", "bArmMax", "brav"] {
+        passive[key] = json!(0);
+    }
+    passive["fh"] = json!({"key":"phylactery"});
+    let mut b = board(vec![unit(1, 0, 3, 3), passive], vec![]);
+    assert_eq!((b.actors[1].body_arm_max, b.actors[1].head_arm_max), (0, 0));
+    assert_eq!(b.actors[1].dynamic_ap_max(), 0);
+    assert_eq!(b.actor_effective_bravery(1), 0.);
+    assert!(b.actors[1].alive_on_map());
+    assert!(!on_actor_turn_start(&mut b, 1));
+    start_new_round(&mut b);
+    assert_eq!(b.actors[1].is_turn_done, 1);
+    assert_eq!(b.actors[1].ap, 0);
+}
+
+#[test]
+fn charge_fatigue_distinguishes_a_light_tier_four_gryphon_and_retained_saddle_weight() {
+    let mut rider = mounted();
+    rider["mt"] = json!({"on":1,"id":"royal_gryphon","fam":"gryphon","tier":4,
+        "lt":1,"dur":155,"durM":155,"fatM":90,"fat":0,"sdCharge":3,"sad":0,"swA":4});
+    let mut b = board(vec![rider, unit(2, 1, 4, 7)], vec![]);
+    b.actors[0].flight.flags |= FL_FLIGHT_CAN_FLY;
+    assert_eq!(charge_price(&b, 0, false).unwrap().2, 32);
+    b.actors[0].flight.flags |= FL_FLIGHT_AIRBORNE;
+    assert_eq!(charge_price(&b, 0, false).unwrap().2, 23);
+    b.actors[0].flight.flags |= FL_FLIGHT_HEAVY_BARDING | FL_FLIGHT_WING_INJ;
+    assert_eq!(charge_range(&b.actors[0]), 2);
+    b.actors[0].mount.saddle_charge = Some(-3);
+    assert_eq!(charge_price(&b, 0, false).unwrap().2, 20);
+    b.actors[0].mount.saddle = 15;
+    assert_eq!(charge_price(&b, 0, false).unwrap().2, 17);
+}

@@ -236,7 +236,7 @@ fn generate_candidates_inner(b: &FlatBattleState, uid: usize, max_k: usize, is_w
     }
     let a = b.actors[uid];
     out.push(CandidateAction::new(0, a.tile, -1, 1000));
-    if !a.alive() || a.tile < 0 {
+    if !a.alive() || a.tile < 0 || a.ap_max==0 {
         return out;
     }
     if a.is_captive() {
