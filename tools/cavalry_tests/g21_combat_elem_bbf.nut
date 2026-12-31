@@ -1838,12 +1838,21 @@ local function frontier(c)
             curBro.onSerialize(em);
             local loadedBro=gRoster.create("scripts/entity/tactical/player");
             loadedBro.setStartValuesEx(["daytaler_background"]);
+            // Real game save-load instantiates an empty player before onDeserialize; clear daytaler starter gear first.
+            foreach(sl in [::Const.ItemSlot.Body,::Const.ItemSlot.Head])
+            {
+                local stIt=loadedBro.getItems().getItemAtSlot(sl);
+                if (stIt!=null) loadedBro.getItems().unequip(stIt);
+            }
             loadedBro.onDeserialize(::MSU.Class.DeserializationEmulator(em.getMetaData(),em.getData()));
             local la=loadedBro.getItems().getItemAtSlot(::Const.ItemSlot.Body);
             local lh=loadedBro.getItems().getItemAtSlot(::Const.ItemSlot.Head);
-            c.eq(la.getConditionMax(),expGArm,"gilded body armor max stable cycle "+cycle);
+            local laID=la==null?"null":la.getID(), lhID=lh==null?"null":lh.getID();
+            c.eq(laID,"armor.reinforced_mail_hauberk","gilded body armor id cycle "+cycle+" ("+laID+")");
+            c.eq(lhID,"helmet.full_helm","gilded helmet id cycle "+cycle+" ("+lhID+")");
+            c.eq(la.getConditionMax(),expGArm,"gilded body armor max stable cycle "+cycle+" id="+laID+" base="+B.field(la,"BBF_BaseConditionMax",-1)+" gild="+B.field(la,"PaleGildedBonus",0));
             c.eq(la.getCondition(),expGArm-31,"gilded body armor cur stable cycle "+cycle);
-            c.eq(lh.getConditionMax(),expGHelm,"gilded helmet max stable cycle "+cycle);
+            c.eq(lh.getConditionMax(),expGHelm,"gilded helmet max stable cycle "+cycle+" id="+lhID+" base="+B.field(lh,"BBF_BaseConditionMax",-1)+" gild="+B.field(lh,"PaleGildedBonus",0));
             c.eq(lh.getCondition(),expGHelm-17,"gilded helmet cur stable cycle "+cycle);
             gRoster.remove(curBro);
             curBro=loadedBro;
