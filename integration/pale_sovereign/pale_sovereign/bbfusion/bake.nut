@@ -10,7 +10,7 @@ B.capture <- function(it, kind)
     }
     if (!("StaminaModifier" in orig)) orig.StaminaModifier <- 0;
     if ("ConditionMax" in orig) orig.ConditionMax-=this.field(it,"PaleGildedBonus");
-    local rec = {Version=1, Kind=kind, Original=orig, Stats=null, FromShop=this.ShopDepth > 0 && !this.OutdoorDepth};
+    local rec = {Version=2, Kind=kind, Original=orig, Stats=null, FromShop=this.ShopDepth > 0 && !this.OutdoorDepth};
     if (kind == "armor")
     {
         local up = this.upgrade(it);
@@ -71,8 +71,10 @@ B.apply <- function(it, r, current = null, first = false)
     }
     if (weapon)
     {
+        local dmgVal = this.value(s,"DMG");
+        local flatDmg = r.Version >= 2;
         foreach (f in ["RegularDamage","RegularDamageMax"])
-            if (f in o) m[f] = ::Math.max(0,o[f]+this.change(o[f],this.value(s,"DMG")));
+            if (f in o) m[f] = ::Math.max(o[f] > 0 ? 1 : 0, o[f] + (flatDmg ? dmgVal : this.change(o[f], dmgVal)));
         if ("ArmorDamageMult" in o) m.ArmorDamageMult = ::Math.maxf(0.0,o.ArmorDamageMult+0.01*this.value(s,"ARM"));
         if ("DirectDamageAdd" in o) m.DirectDamageAdd = o.DirectDamageAdd+0.01*this.value(s,"IGN");
         if ("ChanceToHitHead" in o) m.ChanceToHitHead = o.ChanceToHitHead + this.value(s,"HEAD");
@@ -148,7 +150,7 @@ B.tooltip <- function(it, tt)
         {
             if (key.find("ELEM_") == 0 || key.find("RES_") == 0) continue;
             if (!(key in this.labels)) continue;
-            local label = this.labels[key], pct = key != "RNG";
+            local label = this.labels[key], pct = key != "RNG" && !(key == "DMG" && r.Version >= 2);
             if (s.Kind == "armor" || s.Kind == "helmet") { label = "耐久"; pct = false; }
             if (s.Kind == "shield" && (key == "FAT" || key == "SHD")) { label = key == "FAT" ? "负重减免" : "盾技疲劳减免"; pct = false; }
             local valText = (s[key] >= 0 ? "+" : "") + s[key] + (pct ? "%" : "");

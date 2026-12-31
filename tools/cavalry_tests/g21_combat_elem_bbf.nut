@@ -1031,14 +1031,18 @@ local function frontier(c)
             c.eq(foundResLine,true,"pure RES_ item emits colored resistance tooltip row");
 
             local rareSpear=::new("scripts/items/weapons/militia_spear");
-            rareSpear.m.BBF <- { Version = 2, Original = B.capture(rareSpear,"weapon"), Stats = { TierID = 2, Kind = "weapon", Keys = ["DMG","IGN","ELEM_ICE"], DMG = 3, IGN = 1, ELEM_ICE = 4 } };
+            local rareOrig=B.capture(rareSpear,"weapon");
+            local rareRec={ Version = 2, Kind = "weapon", Original = rareOrig, Stats = { TierID = 2, Kind = "weapon", Keys = ["DMG","IGN","ELEM_ICE"], DMG = 3, IGN = 1, ELEM_ICE = 4 } };
+            B.apply(rareSpear,rareRec);
+            c.eq(rareSpear.m.RegularDamage,rareOrig.RegularDamage+3,"Version 2 DMG adds flat points to min damage");
+            c.eq(rareSpear.m.RegularDamageMax,rareOrig.RegularDamageMax+3,"Version 2 DMG adds flat points to max damage");
             local ttWep=[];B.tooltip(rareSpear,ttWep);
             local foundTier=false, foundDmg=false, foundIgn=false, foundIce=false;
             foreach (row in ttWep)
             {
                 if (!("id" in row) || !("text" in row)) continue;
                 if (row.id==6220) { foundTier=true; c.eq(row.text,::MSU.Text.color(B.TierColors[2],B.Quality[2]),"rare tier uses blue frame hue"); }
-                if (row.id==6221) { foundDmg=true; c.eq(row.text,"伤害 "+::MSU.Text.colorNegative("+3%"),"DMG affix on its own red-valued row"); }
+                if (row.id==6221) { foundDmg=true; c.eq(row.text,"伤害 "+::MSU.Text.colorNegative("+3"),"Version 2 DMG affix shows flat red value without %"); }
                 if (row.id==6222) { foundIgn=true; c.eq(row.text,"穿甲伤害比例 "+::MSU.Text.colorNegative("+1%"),"IGN affix on its own red-valued row"); }
                 if (row.id==9123)
                 {
@@ -1048,6 +1052,47 @@ local function frontier(c)
                 }
             }
             c.ok(foundTier && foundDmg && foundIgn && foundIce,"rare spear emits tier, separate DMG/IGN rows, and clean ELEM_ICE row");
+
+            // Legacy Version 1 save records keep percentage DMG calculation and "%" suffix.
+            local oldSpear=::new("scripts/items/weapons/militia_spear");
+            local oldOrig=B.capture(oldSpear,"weapon");
+            local oldRec={ Version = 1, Kind = "weapon", Original = oldOrig, Stats = { TierID = 2, Kind = "weapon", Keys = ["DMG"], DMG = 3 } };
+            B.apply(oldSpear,oldRec);
+            c.eq(oldSpear.m.RegularDamage,oldOrig.RegularDamage+B.change(oldOrig.RegularDamage,3),"Version 1 DMG keeps legacy percent min");
+            c.eq(oldSpear.m.RegularDamageMax,oldOrig.RegularDamageMax+B.change(oldOrig.RegularDamageMax,3),"Version 1 DMG keeps legacy percent max");
+            local ttOld=[];B.tooltip(oldSpear,ttOld);
+            local foundOldDmg=false;
+            foreach (row in ttOld)
+                if ("id" in row && row.id==6221 && "text" in row) { foundOldDmg=true; c.eq(row.text,"伤害 "+::MSU.Text.colorNegative("+3%"),"Version 1 DMG tooltip keeps % suffix"); }
+            c.eq(foundOldDmg,true,"Version 1 DMG tooltip row verified");
+
+            // Negative flat DMG is clamped to >= 1 for positive-damage weapons.
+            local negSpear=::new("scripts/items/weapons/militia_spear");
+            local negOrig=B.capture(negSpear,"weapon");
+            B.apply(negSpear,{ Version = 2, Kind = "weapon", Original = negOrig, Stats = { TierID = 1, Kind = "weapon", Keys = ["DMG"], DMG = -99 } });
+            c.eq(negSpear.m.RegularDamage,1,"negative flat DMG clamps min damage to 1");
+            c.eq(negSpear.m.RegularDamageMax,1,"negative flat DMG clamps max damage to 1");
+
+            // Verify Light vs Heavy DMG bands are wired as configured.
+            c.eq(B.Bands.DmgLight[0][0],1,"DmgLight T1 min=1"); c.eq(B.Bands.DmgLight[3][1],7,"DmgLight T4 max=7");
+            c.eq(B.Bands.DmgHeavy[0][0],2,"DmgHeavy T1 min=2"); c.eq(B.Bands.DmgHeavy[3][1],10,"DmgHeavy T4 max=10");
+
+            // Faction shop mount exclusions and tier multipliers (keeping def.Value intact).
+            local fhShop=::PaleSovereign.FH;
+            foreach (banned in ["serpent_mount","carrion_vulture","desert_eagle","golden_eagle"])
+                c.eq(fhShop.Catalog.south.find(banned),null,"south catalog excludes "+banned);
+            c.eq(fhShop.Catalog.south.find("camel")!=null && fhShop.Catalog.south.find("war_camel")!=null,true,"south catalog keeps camel and war_camel");
+            local mkHub=function(kind) { return { Kind=kind, Destroyed=false, Frozen=false, State="" }; };
+            c.eq(fhShop.goodInfo(mkHub("north"),"nag").Price,2450,"north T1 nag 350*7.0=2450");
+            c.eq(fhShop.goodInfo(mkHub("north"),"warhorse").Price,4400,"north T2 warhorse 800*5.5=4400");
+            c.eq(fhShop.goodInfo(mkHub("north"),"knight_warhorse").Price,6400,"north T3 knight_warhorse 1600*4=6400");
+            c.eq(fhShop.goodInfo(mkHub("north"),"royal_gryphon").Price,25200,"north T4 royal_gryphon 6300*4=25200");
+            c.eq(fhShop.goodInfo(mkHub("south"),"camel").Price,2660,"south T1 camel 380*7.0=2660");
+            c.eq(fhShop.goodInfo(mkHub("south"),"war_camel").Price,4675,"south T2 war_camel 850*5.5=4675");
+            c.eq(fhShop.goodInfo(mkHub("court"),"cave_bat").Price,4600,"court cave_bat fixed at 4600 (2x vampiric_bat_mount)");
+            c.eq(fhShop.goodInfo(mkHub("court"),"giant_spider").Price,7000,"court T3 giant_spider 1750*4=7000");
+            c.eq(::PaleSovereign.Mounts.Mounts.nag.Value,350,"def.Value stays untouched for nag");
+            c.eq(::PaleSovereign.Mounts.Mounts.cave_bat.Value,550,"def.Value stays untouched for cave_bat");
 
             local legWep=::new("scripts/items/weapons/militia_spear");
             legWep.m.BBF <- { Version = 2, Original = B.capture(legWep,"weapon"), Stats = { TierID = 4, Kind = "weapon", Keys = ["DUR"], DUR = -7 } };

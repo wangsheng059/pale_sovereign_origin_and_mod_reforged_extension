@@ -1,6 +1,7 @@
 local B = ::BBFusion, E = ::Elemental;
 B.Bands <- {
-    DMG = [[1,3],[3,6],[5,10],[8,14]], IGN = [[1,2],[1,3],[2,5],[3,8]], ARM = [[1,2],[1,3],[2,5],[3,8]],
+    DMG = [[1,3],[3,6],[5,10],[8,14]], DmgLight = [[1,2],[2,3],[3,5],[5,7]], DmgHeavy = [[2,3],[3,5],[5,7],[7,10]],
+    IGN = [[1,2],[1,3],[2,5],[3,8]], ARM = [[1,2],[1,3],[2,5],[3,8]],
     HEAD = [[2,8],[5,13],[8,18],[10,23]], FAT = [[2,5],[4,7],[5,11],[6,14]], DUR = [[2,7],[6,13],[9,18],[13,25]],
     ACC = [[4,11],[7,16],[9,20],[14,27]], AMMO = [[6,16],[10,23],[13,29],[20,39]], SHD = [[2,5],[4,8],[6,12],[9,14]],
     Plate = [[3,8],[5,14],[8,19],[12,26]], Shield = [[5,12],[10,20],[15,28],[22,38]],
@@ -86,10 +87,11 @@ B.rollingPool <- function(it, rec, tier, used, elemCount)
     }
     else if (shield) normal = ["DUR","MDEF","RDEF","FAT","SHD"];
     local extra = ext && (weapon ? cfg.BBFusion_EnableElemWeaponAffix : cfg.BBFusion_EnableArmorResistAffix);
+    local heavy = weapon && (it.isItemType(::Const.Items.ItemType.TwoHanded) || (it.isItemType(::Const.Items.ItemType.RangedWeapon) && !it.isWeaponType(::Const.Items.WeaponType.Throwing)));
     foreach (key in normal)
     {
         if (key in used) continue;
-        local band = shield ? (key == "DUR" ? "Shield" : (key == "FAT" || key == "SHD" ? "Flat" : "Defense")) : key;
+        local band = shield ? (key == "DUR" ? "Shield" : (key == "FAT" || key == "SHD" ? "Flat" : "Defense")) : (key == "DMG" ? (heavy ? "DmgHeavy" : "DmgLight") : key);
         entries.push({Key=key, Band=band, Positive=false});
     }
     if (entries.len() > 0) pool.push({Weight=weapon ? 72 : 65, Items=entries});
@@ -97,7 +99,6 @@ B.rollingPool <- function(it, rec, tier, used, elemCount)
     local special = [];
     if (!weapon || elemCount < 2)
     {
-        local heavy = weapon && (it.isItemType(::Const.Items.ItemType.TwoHanded) || (it.isItemType(::Const.Items.ItemType.RangedWeapon) && !it.isWeaponType(::Const.Items.WeaponType.Throwing)));
         foreach (school in E.Schools)
         {
             local key = (weapon ? "ELEM_" : "RES_") + school.toupper();

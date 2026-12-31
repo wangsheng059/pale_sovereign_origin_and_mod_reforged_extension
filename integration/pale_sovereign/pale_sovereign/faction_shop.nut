@@ -13,7 +13,7 @@ F.ArmorCost <- {
 };
 F.Catalog <- {
     north=["nag","warhorse","knight_warhorse","pegasus","royal_pegasus","tamed_gryphon","royal_gryphon","war_lance","heavy_lance","mail_barding"],
-    south=["camel","war_camel","serpent_mount","carrion_vulture","desert_eagle","golden_eagle","war_lance","raptor_scale_barding"],
+    south=["camel","war_camel","war_lance","raptor_scale_barding"],
     court=["dire_mount_wolf","tamed_direwolf","spider","venomfang_spider","cave_bat","sky_hunter_bat","giant_spider","giant_spider_chitin_armor","bone_plate_beast_armor"]
 };
 F.StockAssets <- {};
@@ -45,7 +45,14 @@ F.goodInfo <- function( h, key )
         type="mount";
         n=def.Tier;
         label=def.Name;
-        money=def.Value;
+        // Tier multipliers keep faction-shop living mounts >= 2x undead workshop/furnace crown costs
+        // without altering def.Value (sell price, bone-binding, wreck repair).
+        if (key=="cave_bat") money=4600;
+        else
+        {
+            local mult = n <= 1 ? 7.0 : n == 2 ? 5.5 : 4.0;
+            money = ::Math.round(def.Value * mult).tointeger();
+        }
         pool=this.beastPool(h,key);
         if (pool==null) return null;
         air=this.AirPools.find(pool)!=null;
