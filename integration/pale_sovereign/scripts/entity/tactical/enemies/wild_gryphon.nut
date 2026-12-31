@@ -40,7 +40,7 @@ this.wild_gryphon <- ::inherit("scripts/entity/tactical/actor", {
         this.m.DecapitateSplatterOffset = ::createVec(-25, -25);
         this.m.DecapitateBloodAmount = 1.5;
         this.actor.create();
-        this.m.Name = "荒野狮鹫";
+        this.m.Name = "野生狮鹫";
         this.m.SoundPitch = 1.0;
         if ("PaleSovereign" in ::getroottable() && "Flight" in ::PaleSovereign && "Visuals" in ::PaleSovereign.Flight)
         {

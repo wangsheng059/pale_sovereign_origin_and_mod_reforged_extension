@@ -1,0 +1,8 @@
+{
+  "source": "战利品管理(自动修理，一键出售).zip",
+  "member": "scripts/!mods_preload/mod_EIMO_data_helper.nut",
+  "before": "531aa026e0058774af355a499e5ae57fcd3467ed0898cfac9918bcae0cca7cb4",
+  "after": "7dddcd9d3fe8a5b38c76f7ae43623178061b613d0be626e725aefb335a4f7fbc",
+  "old": "\t\t\tresult.favorite <- _item.isFavorite()\r\n\r\n\t\t\treturn result;",
+  "new": "\t\t\tresult.favorite <- _item.isFavorite()\r\n\t\t\tresult.eimoVL <- this.Const.EIMO.visibilityLevel;\r\n\r\n\t\t\treturn result;"
+}

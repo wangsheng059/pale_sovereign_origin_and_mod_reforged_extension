@@ -291,12 +291,13 @@ E.finishCalc <- function(t,sk,h)
         r.Transfer=this.hpLoss(hp)-this.hpLoss(hp*0.6);
         hp*=0.6;
     }
-    if (wear>0 && h.DamageDirect>=1.0) h.DamageDirect=0.0;
-    h.MV_ArmorRemaining=::Math.maxf(0.0,r.OldArmor-wear);
+    local armorWear = ::Math.max(0, ::Math.min(this.round(r.OldArmor), this.round(wear)));
+    if (armorWear>0 && h.DamageDirect>=1.0) h.DamageDirect=0.0;
+    h.MV_ArmorRemaining=::Math.max(0,this.round(r.OldArmor)-armorWear);
     r.Absorbed=r.Block || r.BlockedPhysical;
     h.DamageInflictedHitpoints=this.hpLoss(hp);
-    h.DamageInflictedArmor=wear;
-    h.DamageArmor=wear;
+    h.DamageInflictedArmor=armorWear;
+    h.DamageArmor=armorWear;
     r.Overkill=::Math.max(0,h.DamageInflictedHitpoints-r.OldHP);
 };
 E.after <- function(t,a,sk,h,r)
@@ -311,7 +312,7 @@ E.after <- function(t,a,sk,h,r)
         ledger.Applied <- r.Applied;
         ledger.PhysicalApplied <- ::Math.min(this.hpLoss(r.PhysicalHP),r.Applied);
     }
-    r.ArmorApplied=alive ? ::Math.maxf(0.0,r.OldArmor-t.getArmor(r.Body)) : h.DamageInflictedArmor;
+    r.ArmorApplied=alive ? this.round(::Math.maxf(0.0,r.OldArmor-t.getArmor(r.Body))) : h.DamageInflictedArmor;
     if (r.Mode=="transfer") return;
     if (alive && r.Applied>0 && this.has(t,"effects.mummy_miasma_aura"))
         t.getSkills().getSkillByID("effects.mummy_miasma_aura").countLoss(r.Applied);

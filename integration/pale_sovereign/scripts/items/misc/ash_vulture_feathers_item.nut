@@ -7,7 +7,7 @@ this.ash_vulture_feathers_item <- ::inherit("scripts/items/item", {
         this.item.create();
         this.m.ID = "misc.ash_vulture_feathers";
         this.m.Name = "灰烬黑羽";
-        this.m.Description = "常年盘旋于焦土火场上的荒野腐鹫黑褐翎羽，羽片覆满细密耐火矿灰，火星溅落其上即刻熄灭。";
+        this.m.Description = "常年盘旋于焦土火场上的野生腐鹫黑褐翎羽，羽片覆满细密耐火矿灰，火星溅落其上即刻熄灭。";
         this.m.Icon = "misc/ash_vulture_feathers.png";
         this.m.SlotType = ::Const.ItemSlot.None;
         this.m.ItemType = ::Const.Items.ItemType.Misc | ::Const.Items.ItemType.Crafting;

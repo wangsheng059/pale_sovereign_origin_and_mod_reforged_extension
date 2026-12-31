@@ -1699,6 +1699,153 @@ local function frontier(c)
         };
         ::Time.scheduleEvent(::TimeUnit.Real,150,watch,null);
     }
+    local function bbfV3DamageIntT2AndUnarmoredDiag(c)
+    {
+        // 1. BBFusion v3 bands, pools, flat AMMO/SHD + tooltips, and v2 legacy percentage compatibility.
+        c.eq(values(B.Bands.ARM[0])+";"+values(B.Bands.ARM[1])+";"+values(B.Bands.ARM[2])+";"+values(B.Bands.ARM[3]),"2,4;2,6;4,10;6,16","BBF ARM doubled");
+        c.eq(values(B.Bands.ACC[0])+";"+values(B.Bands.ACC[1])+";"+values(B.Bands.ACC[2])+";"+values(B.Bands.ACC[3]),"2,5;3,8;4,10;7,13","BBF ACC halved");
+        c.eq(values(B.Bands.AMMO[0])+";"+values(B.Bands.AMMO[1])+";"+values(B.Bands.AMMO[2])+";"+values(B.Bands.AMMO[3]),"1,1;2,2;3,3;4,5","BBF AMMO flat bands");
+        c.eq(values(B.Bands.SHD[0])+";"+values(B.Bands.SHD[1])+";"+values(B.Bands.SHD[2])+";"+values(B.Bands.SHD[3]),"2,5;4,8;6,12;9,14","BBF SHD flat bands");
+
+        local jav=::new(weapons+"throwing_javelin"), javRec=B.capture(jav,"weapon");
+        c.eq(javRec.Version,3,"new capture is Version 3");
+        local javPool=B.rollingPool(jav,javRec,2,{},0), javHasDur=false, javHasAmmo=false;
+        foreach(grp in javPool) foreach(it in grp.Items)
+        {
+            if (it.Key=="DUR") javHasDur=true;
+            if (it.Key=="AMMO") javHasAmmo=true;
+        }
+        c.ok(!javHasDur && javHasAmmo,"weapon pool removes DUR and retains AMMO for throwing");
+        local baseAmmo=javRec.Original.AmmoMax;
+        javRec.Stats={Kind="weapon",TierName="Rare",TierID=2,Keys=["AMMO"],AMMO=2};
+        B.apply(jav,javRec,null,true);
+        c.eq(jav.m.AmmoMax,baseAmmo+2,"v3 AMMO adds flat count");
+        local javTT=[]; B.tooltip(jav,javTT);
+        local javAmmoTxt=""; foreach(row in javTT) if ("text" in row && row.text.find("投掷弹药")!=null) javAmmoTxt=row.text;
+        c.ok(javAmmoTxt!="" && javAmmoTxt.find("+2")!=null && javAmmoTxt.find("%")==null,"v3 AMMO tooltip omits %");
+
+        local axe=::new(weapons+"handaxe"), axeRec=B.capture(axe,"weapon"), baseShd=axeRec.Original.ShieldDamage;
+        axeRec.Stats={Kind="weapon",TierName="Rare",TierID=2,Keys=["SHD"],SHD=5};
+        B.apply(axe,axeRec,null,true);
+        c.eq(axe.m.ShieldDamage,baseShd+5,"v3 SHD adds flat shield damage");
+        local axeTT=[]; B.tooltip(axe,axeTT);
+        local axeShdTxt=""; foreach(row in axeTT) if ("text" in row && row.text.find("破盾伤害")!=null) axeShdTxt=row.text;
+        c.ok(axeShdTxt!="" && axeShdTxt.find("+5")!=null && axeShdTxt.find("%")==null,"v3 SHD tooltip omits %");
+
+        local legAxe=::new(weapons+"handaxe"), legRec=B.capture(legAxe,"weapon");
+        legRec.Version=2;
+        legRec.Stats={Kind="weapon",TierName="Rare",TierID=2,Keys=["SHD"],SHD=50};
+        B.apply(legAxe,legRec,null,true);
+        c.eq(legAxe.m.ShieldDamage,baseShd+B.change(baseShd,50),"v2 SHD preserves legacy percentage math");
+
+        local sh=::new("scripts/items/shields/kite_shield"), shRec=B.capture(sh,"shield"), shHasDur=false;
+        foreach(grp in B.rollingPool(sh,shRec,2,{},0)) foreach(it in grp.Items) if (it.Key=="DUR") shHasDur=true;
+        c.ok(shHasDur,"shield pool keeps DUR");
+
+        // 2. Integer armor wear from fractional elemental hit.
+        local a=actor(2,1,"enemies/bandit_thug",player), t=actor(3,1,"enemies/bandit_thug",enemy);
+        equipped(t,"scripts/items/armor/linen_tunic",::Const.ItemSlot.Body);
+        local h=clone ::Const.Tactical.HitInfo;
+        h.DamageRegular=7.3; h.DamageArmor=0; h.DamageDirect=1.0; h.BodyPart=::Const.BodyPart.Body; h.BodyDamageMult=1.0;
+        h.Injuries=null; h.InjuryThresholdMult=0.0; h.FatalityChanceMult=0.0; h.Tile=t.getTile();
+        h.PaleNonPhysical <- true; h.PaleMountPhysical <- false;
+        h.FHElem <- E.part("Fire",7.3,7.3,"test",0,false,35);
+        h.FHMode <- "direct"; h.FHSplit <- false; h.FHNonlethal <- false; h.FHAction <- E.getAction(null);
+        t.onDamageReceived(a,null,h);
+        c.ok(typeof h.DamageInflictedArmor=="integer" && typeof h.DamageArmor=="integer","elemental DamageInflictedArmor and DamageArmor are integer");
+        c.ok(typeof h.FHHit.ArmorApplied=="integer" && h.FHHit.ArmorApplied==h.DamageInflictedArmor,"ArmorApplied is integer");
+
+        // 3. Tier 2 zombie rebalance.
+        local bc=S.TierBranches.bloated_corpse, fh=S.TierBranches.fallen_hero;
+        c.eq(values(bc.Stats),"170,49,1,0,60,8","bloated_corpse stats");
+        c.eq(values(fh.Stats),"135,55,4,0,60,8","fallen_hero stats");
+        c.eq(values(fh.StatRanges.MeleeSkill),"52,58","fallen_hero MeleeSkill range");
+        c.eq(values(fh.StatRanges.MeleeDefense),"2,6","fallen_hero MeleeDefense range");
+
+        // 4. EIMO eimoVL field presence on UI item data.
+        if ("EIMO" in ::Const && "visibilityLevel" in ::Const.EIMO)
+        {
+            local prevVL=::Const.EIMO.visibilityLevel;
+            ::Const.EIMO.visibilityLevel=1;
+            local dh=::new("scripts/ui/global/data_helper");
+            local uiData=dh.convertItemToUIData(axe,false,null);
+            c.ok(uiData!=null && ("eimoVL" in uiData) && uiData.eimoVL==1,"EIMO data_helper attaches eimoVL");
+            ::Const.EIMO.visibilityLevel=prevVL;
+        }
+
+        // 5. Diagnostic probe: unarmored units' armor values, BaseProperties, CurrentProperties, items and skills.
+        local cases=[
+            ["militia_background","player"],
+            ["graverobber_background","player"],
+            ["peddler_background","player"],
+            ["pale_skeleton_background","player"],
+            ["pale_zombie_background","player"],
+            ["pale_ghost_background","player"],
+            ["enemies/bandit_thug","enemy"],
+            ["enemies/orc_young","enemy"]
+        ];
+        local logUnitArmor = function(tag, u)
+        {
+            local bp=u.getBaseProperties(), cp=u.getCurrentProperties();
+            local bodyItem=u.getItems().getItemAtSlot(::Const.ItemSlot.Body);
+            local headItem=u.getItems().getItemAtSlot(::Const.ItemSlot.Head);
+            local armorSkills="", errs=0;
+            foreach(sk in u.getSkills().getAllSkillsOfType(::Const.SkillType.All))
+            {
+                try {
+                    local testP = clone bp;
+                    testP.Armor=[0,0]; testP.ArmorMax=[0,0]; testP.ArmorMult=[1.0,1.0];
+                    sk.onUpdate(testP);
+                    if (testP.Armor[0]!=0 || testP.Armor[1]!=0 || testP.ArmorMax[0]!=0 || testP.ArmorMax[1]!=0)
+                        armorSkills += "U:" + sk.getID() + "(" + testP.Armor[0] + "/" + testP.Armor[1] + ") ";
+                    testP.Armor=[0,0]; testP.ArmorMax=[0,0]; testP.ArmorMult=[1.0,1.0];
+                    sk.onAfterUpdate(testP);
+                    if (testP.Armor[0]!=0 || testP.Armor[1]!=0 || testP.ArmorMax[0]!=0 || testP.ArmorMax[1]!=0)
+                        armorSkills += "A:" + sk.getID() + "(" + testP.Armor[0] + "/" + testP.Armor[1] + ") ";
+                } catch(e) { ++errs; }
+            }
+            local bgID="none";
+            try { local bg=u.getBackground(); if (bg!=null) bgID=bg.getID(); } catch(e) {}
+            T.logPair("unarmored_diag_"+tag,{
+                bg=bgID,
+                ga0=u.getArmor(0), ga1=u.getArmor(1),
+                gam0=u.getArmorMax(0), gam1=u.getArmorMax(1),
+                bp0=bp.Armor[0], bp1=bp.Armor[1],
+                cp0=cp.Armor[0], cp1=cp.Armor[1],
+                cm0=cp.ArmorMult[0], cm1=cp.ArmorMult[1],
+                body=bodyItem==null?"null":bodyItem.getID(),
+                head=headItem==null?"null":headItem.getID(),
+                errs=errs,
+                skills=armorSkills
+            });
+        };
+        foreach(idx, row in cases)
+        {
+            local u=row[1]=="player" ? actor(1+idx%4, 4+idx/4, "player", player) : actor(1+idx%4, 4+idx/4, row[0], enemy);
+            if (row[1]=="player") u.setStartValuesEx([row[0]], false);
+            foreach(slot in [::Const.ItemSlot.Body, ::Const.ItemSlot.Head])
+            {
+                local it=u.getItems().getItemAtSlot(slot);
+                if (it!=null) u.getItems().unequip(it);
+            }
+            u.getSkills().update();
+            logUnitArmor(row[0], u);
+        }
+        // Also inspect starting roster brothers with armor temporarily removed (and restored).
+        local roster=::World.getPlayerRoster().getAll();
+        foreach(ri, bro in roster)
+        {
+            local bIt=bro.getItems().getItemAtSlot(::Const.ItemSlot.Body);
+            local hIt=bro.getItems().getItemAtSlot(::Const.ItemSlot.Head);
+            if (bIt!=null) bro.getItems().unequip(bIt);
+            if (hIt!=null) bro.getItems().unequip(hIt);
+            bro.getSkills().update();
+            logUnitArmor("roster_"+ri, bro);
+            if (bIt!=null) bro.getItems().equip(bIt);
+            if (hIt!=null) bro.getItems().equip(hIt);
+            bro.getSkills().update();
+        }
+    }
     T.installBootstrap(mod,{
         Affixes=true,Seed="CAVTESTG15",Scenario="scenario.pale_sovereign",
         OnWorldReady=function(ws)
@@ -1712,6 +1859,7 @@ local function frontier(c)
                 arena=T.prepareFlatArena(12,8);
                 T.caseRun(2101,"affix_on_item_lifecycle",affix);clear();
                 T.caseRun(2120,"actor_gear_and_upgrades_affixes_on",function(c){actorGearChecks(c,true);});clear();
+                T.caseRun(2125,"bbf_v3_damage_int_t2_and_unarmored_diag",bbfV3DamageIntT2AndUnarmoredDiag);clear();
                 T.setRandomAffixes(false);
                 T.caseRun(2102,"ghost_and_fracture_thresholds",resistance);clear();
                 T.caseRun(2103,"resistance_lookup_and_all_variants",roster);clear();

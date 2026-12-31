@@ -1,0 +1,8 @@
+{
+  "source": "战利品管理(自动修理，一键出售).zip",
+  "member": "ui/mods/mod_EIMO_town_shop.js",
+  "before": "b4415196cf8a7ff94abf4e5ade33023e4c6c942389dfa17b19c369085aea54b4",
+  "after": "99d8053ddc754a788ad3f37c6a7a4f7793be897874fb0809055114b8e8de951c",
+  "old": "\t\twtLoadFromData.call(this, _data);\r\n\t\tif (EIMOGlobalVisibilityLevel == undefined || EIMOGlobalVisibilityLevel == null)\r\n\t\t{\r\n\t\t\tthis.EIMOgetVisibilityLevel();\r\n\t\t}\r\n\t};",
+  "new": "\t\twtLoadFromData.call(this, _data);\r\n\t};"
+}

@@ -1,9 +1,9 @@
-// 死灵灌注：4 行动点、16 疲劳，8 格内一名友方亡灵立刻回复生命、减少疲劳，行动点数 +2 持续 2 回合
-// 1.6.2 起回复量按施放时的决心 W：生命 10 + W/4、疲劳 10 + W/6（1.4.0~1.6.1 固定 20 / 15）
+// Nether Infusion: 4 AP, 18 Fatigue; heals, restores fatigue, and grants +2 AP for 2 turns within 8 tiles.
+// Since 1.6.2 scaling uses cast-time Resolve W (HP 10+W/4, Fatigue 10+W/6).
 this.bgp_necro_infusion_skill <- ::inherit("scripts/skills/skill", {
 	m = {
 		BaseAP = 4,
-		BaseFatigue = 16,
+		BaseFatigue = 18,
 		Heal = 10,
 		FatigueRestore = 10,
 		InstantAPBonus = 2

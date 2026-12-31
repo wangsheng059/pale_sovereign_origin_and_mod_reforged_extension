@@ -779,12 +779,12 @@ if ("Coffins" in M && M.Coffins != null)
 // ───────────────────────── 5. Pet 95+ 1:1 Saddling Rules, §3.4 Flight Saddling Fees & Variant 0..3 Roundtrip ─────────────────────────
 // Living & undead flying pet saddling mappings (pale_barrow_crows & rf_draugr_frost_raven are HARD-BANNED and NEVER added!).
 local flightSaddleRules = {
-    WildWyvernYoung       = { Base = "wyvern_young",        Upgraded = "wyvern_tamed",       Undead = false, Label = "荒野双足飞龙幼龙" },
-    WildWyvern            = { Base = "wyvern_tamed",        Upgraded = "wyvern_tamed",       Undead = false, Label = "荒野双足飞龙" },
-    WildGryphon           = { Base = "tamed_gryphon",       Upgraded = "royal_gryphon",      Undead = false, Label = "荒野狮鹫" },
-    WildEagle             = { Base = "tamed_eagle",         Upgraded = "golden_eagle",       Undead = false, Label = "荒野巨鹰" },
-    FrostEagle            = { Base = "frost_eagle_mount",   Upgraded = "golden_eagle",       Undead = false, Label = "荒野寒岭巨鹰" },
-    BPAshVulture          = { Base = "carrion_vulture",     Upgraded = "carrion_vulture",    Undead = false, Label = "荒野腐鹫" },
+    WildWyvernYoung       = { Base = "wyvern_young",        Upgraded = "wyvern_tamed",       Undead = false, Label = "野生双足飞龙幼龙" },
+    WildWyvern            = { Base = "wyvern_tamed",        Upgraded = "wyvern_tamed",       Undead = false, Label = "野生双足飞龙" },
+    WildGryphon           = { Base = "tamed_gryphon",       Upgraded = "royal_gryphon",      Undead = false, Label = "野生狮鹫" },
+    WildEagle             = { Base = "tamed_eagle",         Upgraded = "golden_eagle",       Undead = false, Label = "野生巨鹰" },
+    FrostEagle            = { Base = "frost_eagle_mount",   Upgraded = "golden_eagle",       Undead = false, Label = "野生寒岭巨鹰" },
+    BPAshVulture          = { Base = "carrion_vulture",     Upgraded = "carrion_vulture",    Undead = false, Label = "野生腐鹫" },
     BGP_wild_wyvern_young = { Base = "undead_wyvern_young", Upgraded = "undead_wyvern",      Undead = true,  Label = "亡灵双足飞龙幼龙" },
     BGP_wild_wyvern       = { Base = "undead_wyvern",       Upgraded = "nether_bone_wyvern", Undead = true,  Label = "亡灵双足飞龙" },
     BGP_wild_gryphon      = { Base = "undead_gryphon",      Upgraded = "dread_gryphon",      Undead = true,  Label = "亡灵狮鹫" },

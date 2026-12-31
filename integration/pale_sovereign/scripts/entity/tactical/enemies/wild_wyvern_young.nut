@@ -40,7 +40,7 @@ this.wild_wyvern_young <- ::inherit("scripts/entity/tactical/actor", {
         this.m.DecapitateSplatterOffset = ::createVec(-20, -20);
         this.m.DecapitateBloodAmount = 1.25;
         this.actor.create();
-        this.m.Name = "荒野双足飞龙幼龙";
+        this.m.Name = "野生双足飞龙幼龙";
         this.m.Sound[::Const.Sound.ActorEvent.DamageReceived] = [
             "sounds/pale/flight/wyvern_hurt_01.wav",
             "sounds/pale/flight/wyvern_hurt_02.wav",

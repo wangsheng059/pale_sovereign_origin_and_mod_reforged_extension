@@ -62,7 +62,7 @@ S.ChampionUnitTitles <- {
     RF_DraugrShaman = "凛冬骨巫",
     RF_DraugrWarrior = "冻土狂魂",
     RF_Banshee = "恸哭怨主",
-    Ghost = "噬魂幽影",
+    Ghost = "无根幽魂",
     RF_VampireLord = "血月亲王",
     RF_ZombieHero = "荒冢死骑",
     ZombieKnight = "腐铁骑士",

@@ -784,10 +784,10 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         T.caseRun(222, "test_222_spell_costs_and_retinue", function(c)
         {
             local spells = [
-                ["bgp_necro_raise_skill",14], ["bgp_necro_possess_skill",16], ["bgp_necro_infusion_skill",16],
-                ["bgp_corpse_explosion_skill",12], ["bgp_necro_flesh_reforge_skill",15], ["bgp_necro_curse_of_ages_skill",24],
-                ["bgp_necro_bind_skill",16], ["pale_weaken",12], ["pale_summon_zombie",20], ["pale_summon_skeleton",20],
-                ["pale_soul_chain",16]
+                ["bgp_necro_raise_skill",16], ["bgp_necro_possess_skill",18], ["bgp_necro_infusion_skill",18],
+                ["bgp_corpse_explosion_skill",14], ["bgp_necro_flesh_reforge_skill",17], ["bgp_necro_curse_of_ages_skill",26],
+                ["bgp_necro_bind_skill",18], ["pale_weaken",14], ["pale_summon_zombie",22], ["pale_summon_skeleton",22],
+                ["pale_soul_chain",18]
             ];
             c.eq(spells.len(), ::BGP.Necro.SpellIDs.len(), "each Grandmaster spell is covered");
             foreach (i, bg in ["militia_background","bgp_necromancer_background","pale_necromancer_background"])
@@ -795,7 +795,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 local u = T.spawnUnit("scripts/entity/tactical/player", ::Const.Faction.Player, arena.X+2+i, arena.Y+2);
                 units.push(u);
                 u.setStartValuesEx([bg], false);
-                local sk = u.getSkills(), expected = i == 0 ? 0 : 2;
+                local sk = u.getSkills(), expected = 0;
                 foreach (row in spells)
                 {
                     local spell = ::new("scripts/skills/actives/" + row[0]);
@@ -823,7 +823,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 sk.update();
                 u.getCurrentProperties().FatigueOnSkillUse = 0;
                 u.getCurrentProperties().FatigueEffectMult = 1.0;
-                c.eq(sk.getSkillByID("actives.bgp_necro_raise").getFatigueCost(), 13, "rounded mastery then flat cost");
+                c.eq(sk.getSkillByID("actives.bgp_necro_raise").getFatigueCost(), 12, "rounded mastery from baked base cost");
             }
             local u = units[0], flags = u.getFlags();
             S.followerLevel = @(_key) 6;

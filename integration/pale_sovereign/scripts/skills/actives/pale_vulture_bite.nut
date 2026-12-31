@@ -6,7 +6,7 @@ this.pale_vulture_bite <- ::inherit("scripts/skills/skill", {
     {
         this.m.ID = "actives.pale_vulture_bite";
         this.m.Name = "啄咬";
-        this.m.Description = "荒野腐鹫伸出带倒钩的粗壮长喙狠狠撕扯猎物皮肉。";
+        this.m.Description = "野生腐鹫伸出带倒钩的粗壮长喙狠狠撕扯猎物皮肉。";
         this.m.Icon = "skills/pale_vulture_bite.png";
         this.m.IconDisabled = "skills/pale_vulture_bite_sw.png";
         this.m.Overlay = "pale_vulture_bite";

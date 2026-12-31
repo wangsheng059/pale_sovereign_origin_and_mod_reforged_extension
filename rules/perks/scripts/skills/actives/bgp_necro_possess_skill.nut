@@ -1,11 +1,9 @@
-// 支配亡灵（死灵法师用）：基础 4 AP、16 疲劳、99 格、基础持续 2 个回合（大师 +1 至 3 回合），
-// 目标为友方、带 undead 旗标的单位（原版亡灵，以及死灵法术复活的所有单位和死灵宠物；1.5.1 起不再限人形），
-// 并接上死灵精通的减耗（3 AP、12 疲劳）。
-// 1.6.2 被支配者的近战技能 +W/5、受到伤害 -(W/4 - 5)%（0~15%），W = 施放时的决心 − 20（见 necro_hooks.nut）。
+// Possess Undead: base 4 AP, 18 Fatigue, range 99, base 2 turns (+1 with Grandmaster),
+// targets an allied undead actor; integrates with Necromancy Mastery cost reduction.
 this.bgp_necro_possess_skill <- ::inherit("scripts/skills/actives/possess_undead_skill", {
 	m = {
 		BaseAP = 4,
-		BaseFatigue = 16
+		BaseFatigue = 18
 	},
 	function create()
 	{
@@ -13,9 +11,9 @@ this.bgp_necro_possess_skill <- ::inherit("scripts/skills/actives/possess_undead
 		this.m.Icon = "ui/perks/perk_bgp_necro_possess.png";
 		this.m.IconDisabled = "ui/perks/perk_bgp_necro_possess_sw.png";
 		this.m.ActionPointCost = 4;
-		this.m.FatigueCost = 16;
+		this.m.FatigueCost = 18;
 		this.m.BaseAP = 4;
-		this.m.BaseFatigue = 16;
+		this.m.BaseFatigue = 18;
 		this.m.IsSerialized = false;
 		this.m.AIBehaviorID = null;
 		this.m.Description = "把意志灌进一个友方亡灵，让它获得巨额加成！";

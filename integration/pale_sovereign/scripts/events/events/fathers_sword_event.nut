@@ -120,7 +120,7 @@ this.fathers_sword_event <- this.inherit("scripts/events/event", {
 
 				if (_event.m.selectedOption == "armorPierce") {
 					_event.m.playerCharacter.getFlags().increment("ImprovedFathersSwordArmorPierce", 1);
-					_text = _event.m.fathersSword.getName() + " 获得[color=" + this.Const.UI.Color.PositiveEventValue + "]+5%[/color] 的破甲与无视护甲能力"
+					_text = _event.m.fathersSword.getName() + " 获得[color=" + this.Const.UI.Color.PositiveEventValue + "]+5%[/color] 护甲伤害与穿甲伤害比例"
 				}
 
 				if (_event.m.selectedOption == "headHit") {

@@ -18,7 +18,7 @@ this.pale_weaken <- ::inherit("scripts/skills/skill", {
         this.m.IsIgnoredAsAOO = true;
         this.m.IsSerialized = false;
         this.m.ActionPointCost = 5;
-        this.m.FatigueCost = 12;
+        this.m.FatigueCost = 14;
         this.m.MinRange = 2;
         this.m.MaxRange = 5;
         this.m.MaxLevelDifference = 99;

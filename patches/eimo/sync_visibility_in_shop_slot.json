@@ -1,0 +1,8 @@
+{
+  "source": "战利品管理(自动修理，一键出售).zip",
+  "member": "ui/mods/mod_EIMO_town_shop.js",
+  "before": "99d8053ddc754a788ad3f37c6a7a4f7793be897874fb0809055114b8e8de951c",
+  "after": "570b824959408eedcc66e9820df34840133b13e7b612d2c1d92bb25a0fe32a80",
+  "old": "\t\t\tvar dratioa = Math.floor(_item.dratio);\r\n\t\t\tswitch (EIMOGlobalVisibilityLevel)",
+  "new": "\t\t\tvar dratioa = Math.floor(_item.dratio);\r\n\t\t\tif (_item.eimoVL !== undefined && _item.eimoVL !== null)\r\n\t\t\t\tEIMOGlobalVisibilityLevel = _item.eimoVL;\r\n\t\t\tswitch (EIMOGlobalVisibilityLevel)"
+}

@@ -2360,7 +2360,12 @@
     "patches/swordmaster/guard_sb_strike_background.json",
     "patches/pandora/guard_barb_king_potion_background.json",
     "patches/pandora/guard_player_is_cultist_bg.json",
-    "patches/pandora/guard_player_death_bg.json"
+    "patches/pandora/guard_player_death_bg.json",
+    "patches/eimo/sync_visibility_in_item_data.json",
+    "patches/eimo/remove_first_open_stashloaded.json",
+    "patches/eimo/sync_visibility_in_inventory_slot.json",
+    "patches/eimo/remove_shop_first_open_reload.json",
+    "patches/eimo/sync_visibility_in_shop_slot.json"
   ],
   "omissions": [
     {

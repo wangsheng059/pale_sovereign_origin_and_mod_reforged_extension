@@ -408,7 +408,7 @@ M.registerMount("hellfire_destrier", {
 M.registerMount("nightmare", {
     Name = "梦魇兽", Family = "horse", Tier = 4, Undead = true, Durability = 127, Value = 3800,
     SkeletalPiercingResist = true, FactoryArmor = "nether_iron_barding", ExtraRam = 26, Icon = "mounts/pale_mount_nightmare_70x70.png",
-    Description = "骸骨战马的最高阶形态，眼窝与四蹄燃烧着摄人心魄的死界幽焰。",
+    Description = "骸骨战马的最高阶形态，眼窝与四蹄燃烧着摄人心魄的冥界幽焰。",
     TraitText = [
         "出厂配甲：附带「冥铁重铠」",
         "枯骨：近战穿刺伤害 −50%，远程穿刺伤害 −66%",
@@ -506,7 +506,7 @@ M.registerMount("undead_spider", {
 M.registerMount("hellhound", {
     Name = "地狱犬", Family = "hellhound", Tier = 3, Undead = true, Durability = 50, Value = 1900,
     SkeletalPiercingResist = true, Icon = "mounts/pale_mount_hellhound_70x70.png",
-    Description = "由死界冥犬骸骨重塑的幽冥猎犬，能径直掠过敌方控制区与矛墙直扑后排。",
+    Description = "由冥界冥犬骸骨重塑的幽冥猎犬，能径直掠过敌方控制区与矛墙直扑后排。",
     TraitText = [
         "枯骨：近战穿刺伤害 −50%，远程穿刺伤害 −66%",
         "幽冥穿行：冲锋无视控制区与矛墙，命中附带「墓森骨寒」"
@@ -2612,7 +2612,7 @@ MC.ForgeRecipes <- [
     { Key = "nether_gold_serpent_armor", Kind = "armor", Output = "nether_gold_serpent_armor", MinCastle = 3, ReqMount = null, Reserve = 10, Money = 1450, Items = [] },
     { Key = "pale_nether_lance", Kind = "weapon", Output = "scripts/items/weapons/pale_nether_lance", Card = {
           group = "gear", name = "冥铁骑枪", icon = "ui/items/pale/pale_nether_lance_70.png", kind = "3 阶重骑枪 · 单手，可配盾",
-          lore = "以魂炉冥铁与古冢兽骨合铸的重骑枪，锯棱血槽间透出森寒死界霜纹。",
+          lore = "以魂炉冥铁与古冢兽骨合铸的重骑枪，锯棱血槽间透出森寒冥界霜纹。",
           stats = [
               { icon = "ui/icons/regular_damage.png", name = "伤害", value = "38–46" }, { icon = "ui/icons/direct_damage.png", name = "穿甲伤害比例", value = "30%" },
               { icon = "ui/icons/armor_damage.png", name = "护甲伤害", value = "105%" }, { icon = "ui/icons/rf_reach.png", name = "触及距离", value = "6" },

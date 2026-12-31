@@ -14,7 +14,7 @@ this.pale_summon_skeleton <- ::inherit("pale_sovereign/classes/pale_summon_undea
         this.m.MinionName = "受缚古代辅兵";
         this.m.MasteryName = "受缚古代军团士兵";
         this.m.EliteScript = "scripts/entity/tactical/bgp_undead/bgp_undead_rf_skeleton_medium_elite";
-        this.m.EliteName = "受缚精锐军团兵";
+        this.m.EliteName = "受缚古代资深老兵";
         this.m.EliteGear = {
             Mainhand = ["weapons/ancient/ancient_sword"],
             Offhand = ["shields/ancient/tower_shield"],

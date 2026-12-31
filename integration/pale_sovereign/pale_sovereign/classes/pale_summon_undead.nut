@@ -26,7 +26,7 @@ this.pale_summon_undead <- ::inherit("scripts/skills/skill", {
         this.m.IsAttack = false;
         this.m.IsIgnoredAsAOO = true;
         this.m.ActionPointCost = 4;
-        this.m.FatigueCost = 20;
+        this.m.FatigueCost = 22;
         this.m.MinRange = 1;
         this.m.MaxRange = 1;
     }

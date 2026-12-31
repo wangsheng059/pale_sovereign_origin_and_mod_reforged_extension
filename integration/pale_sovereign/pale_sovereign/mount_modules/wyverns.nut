@@ -362,7 +362,7 @@ FC.registerFlyingMount("nether_bone_wyvern", {
     NoDaze = true,
     KeepAP = true,
     Icon = "mounts/pale_mount_nether_bone_wyvern_70x70.png",
-    Description = "以黑色金字塔炎翼双足飞龙的龙骸重铸而成的死界巨兽，翼骨镶满森寒冥铁，威压冠绝苍穹。",
+    Description = "以黑色金字塔炎翼双足飞龙的龙骸重铸而成的冥界巨兽，翼骨镶满森寒冥铁，威压冠绝苍穹。",
     TraitText = [
         "传奇龙骸：可披挂「冥铁龙铠」",
         "巨型：免疫投网、吐网与一网打尽",
@@ -598,7 +598,7 @@ FC.registerEntity("OrcWyvernRider", "兽人飞龙骑手", "兽人飞龙骑手", 
     FatigueRecoveryRate = 30
 }, false);
 
-FC.registerEntity("WildWyvernYoung", "荒野双足飞龙幼龙", "荒野双足飞龙幼龙", "wild_wyvern_young_orientation", ::Const.FactionType.Beasts, {
+FC.registerEntity("WildWyvernYoung", "野生双足飞龙幼龙", "野生双足飞龙幼龙", "wild_wyvern_young_orientation", ::Const.FactionType.Beasts, {
     Unit = {
         ID = "Unit.Pale.WildWyvernYoung",
         Troop = "WildWyvernYoung",
@@ -628,7 +628,7 @@ FC.registerEntity("WildWyvernYoung", "荒野双足飞龙幼龙", "荒野双足�
     FatigueRecoveryRate = 24
 }, true);
 
-FC.registerEntity("WildWyvern", "荒野双足飞龙", "荒野双足飞龙", "wild_wyvern_orientation", ::Const.FactionType.Beasts, {
+FC.registerEntity("WildWyvern", "野生双足飞龙", "野生双足飞龙", "wild_wyvern_orientation", ::Const.FactionType.Beasts, {
     Unit = {
         ID = "Unit.Pale.WildWyvern",
         Troop = "WildWyvern",
@@ -1521,7 +1521,7 @@ mod.hook("scripts/factions/actions/send_beast_roamers_action", function(q)
                 fig = "figure_wyvern";
                 if (days >= 65 && ::Math.rand(1, 100) <= (days >= 100 ? 45 : 25))
                 {
-                    pName = "荒野双足飞龙群";
+                    pName = "野生双足飞龙群";
                     local adults = ::Math.rand(1, 2);
                     for (local i = 0; i < adults; ++i) pickTroops.push("WildWyvern");
                     local young = ::Math.rand(0, 2);
@@ -1537,28 +1537,28 @@ mod.hook("scripts/factions/actions/send_beast_roamers_action", function(q)
             else if (picked.ID == "wild_gryphon")
             {
                 fig = "figure_gryphon";
-                pName = "荒野狮鹫";
+                pName = "野生狮鹫";
                 local cnt = ::Math.rand(1, 2);
                 for (local i = 0; i < cnt; ++i) pickTroops.push("WildGryphon");
             }
             else if (picked.ID == "frost_eagle")
             {
                 fig = "figure_frost_eagle";
-                pName = "荒野寒岭巨鹰";
+                pName = "野生寒岭巨鹰";
                 local cnt = ::Math.rand(2, 3);
                 for (local i = 0; i < cnt; ++i) pickTroops.push("FrostEagle");
             }
             else if (picked.ID == "bp_ash_vulture")
             {
                 fig = "figure_vulture";
-                pName = "荒野腐鹫群";
+                pName = "野生腐鹫群";
                 local cnt = ::Math.rand(2, 4);
                 for (local i = 0; i < cnt; ++i) pickTroops.push("BPAshVulture");
             }
             else if (picked.ID == "wild_eagle")
             {
                 fig = "figure_eagle";
-                pName = "荒野巨鹰群";
+                pName = "野生巨鹰群";
                 local cnt = ::Math.rand(2, 4);
                 for (local i = 0; i < cnt; ++i) pickTroops.push("WildEagle");
             }

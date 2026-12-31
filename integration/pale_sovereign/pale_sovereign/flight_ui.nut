@@ -3141,7 +3141,7 @@ if ("Enemies" in M && M.Enemies != null && ("getWorldIntel" in M.Enemies))
 
 // #17 Southern Arena & Arena Tournament Contract Flyer Warning (§7.7.4 ⑰)
 FU.ArenaFlyerKeywords <- [
-    "荒野巨鹰", "荒野腐鹫", "双足飞龙", "石像鬼", "荒野狮鹫",
+    "野生巨鹰", "野生腐鹫", "双足飞龙", "石像鬼", "野生狮鹫",
     "沙漠苍鹰", "黄金巨鹰", "沙漠巨鹰", "飞马斥候", "飞马骑士", "皇家飞马",
     "wild_eagle", "ash_vulture", "wyvern", "gargoyle", "gryphon", "pegasus"
 ];

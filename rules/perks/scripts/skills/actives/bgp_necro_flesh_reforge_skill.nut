@@ -7,7 +7,7 @@
 this.bgp_necro_flesh_reforge_skill <- ::inherit("scripts/skills/skill", {
 	m = {
 		BaseAP = 4,
-		BaseFatigue = 15
+		BaseFatigue = 17
 	},
 	function create()
 	{

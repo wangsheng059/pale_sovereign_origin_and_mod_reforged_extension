@@ -14,7 +14,7 @@ this.pale_nether_lance <- ::inherit("scripts/items/weapons/weapon", {
         this.weapon.create();
         this.m.ID = "weapon.pale_nether_lance";
         this.m.Name = "冥铁骑枪";
-        this.m.Description = "以魂炉冥铁与古冢兽骨合铸的重骑枪，锯棱血槽间透出森寒死界霜纹，随亡灵铁骑冲锋时能令敌手筋骨冻僵。";
+        this.m.Description = "以魂炉冥铁与古冢兽骨合铸的重骑枪，锯棱血槽间透出森寒冥界霜纹，随亡灵铁骑冲锋时能令敌手筋骨冻僵。";
         this.m.IconLarge = "pale/pale_nether_lance_140.png";
         this.m.Icon = "pale/pale_nether_lance_70.png";
         this.m.SlotType = ::Const.ItemSlot.Mainhand;

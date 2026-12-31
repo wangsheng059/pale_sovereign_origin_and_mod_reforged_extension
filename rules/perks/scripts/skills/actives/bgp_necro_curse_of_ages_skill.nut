@@ -1,11 +1,11 @@
-// Curse of Ages (Scourge tier 6): 6 AP, 24 Fatigue, range 7 (no LOS), target tile + 6 adjacent enemies (friendly-safe), 3 turns:
+// Curse of Ages (Scourge tier 6): 6 AP, 26 Fatigue, range 7 (no LOS), target tile + 6 adjacent enemies (friendly-safe), 3 turns:
 //   -1 AP, -50 Initiative, -10 MAtk/RAtk, -12% Melee/Ranged damage;
 //   each attack hit (including Corpse Explosion) decays the hit body part's armor by -(10 + W/4).
 //   Recasting refreshes duration and updates decay value without stacking.
 this.bgp_necro_curse_of_ages_skill <- ::inherit("scripts/skills/skill", {
 	m = {
 		BaseAP = 6,
-		BaseFatigue = 24
+		BaseFatigue = 26
 	},
 	function create()
 	{

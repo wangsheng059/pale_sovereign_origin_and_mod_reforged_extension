@@ -943,28 +943,7 @@ mod.hook("scripts/skills/skill_container", function(q)
     };
 });
 
-// Register after the forge's skill overrides so discounts precede the flat cost.
-// Use the same spell set as Grandmaster. Weapon attacks and corpse shots are not spells.
-S.installSpellCosts <- function()
-{
-    foreach (script in [
-        "bgp_necro_raise_skill", "bgp_necro_possess_skill", "bgp_necro_infusion_skill",
-        "bgp_corpse_explosion_skill", "bgp_necro_flesh_reforge_skill", "bgp_necro_curse_of_ages_skill",
-        "bgp_necro_bind_skill", "pale_weaken", "pale_summon_zombie", "pale_summon_skeleton", "pale_soul_chain"
-    ])
-    {
-        mod.hook("scripts/skills/actives/" + script, function(q)
-        {
-            q.getFatigueCost = @(__original) function()
-            {
-                local cost = __original();
-                if (cost <= 0 || this.m.Container == null) return cost;
-                local skills = this.getContainer();
-                return skills.hasSkill("background.bgp_necromancer") || skills.hasSkill(S.Chief) ? cost + 2 : cost;
-            };
-        });
-    }
-};
+// Spell +2 Fatigue cost is now baked directly into each spell skill (no background check).
 
 // All necromancers receive both summon skills (Mentor unlocks at Tier 4 Mastery or Tier 7 Summon Mastery; non-mentor necromancers unlock only at Tier 7 Summon Mastery).
 local function ensureNecroSummons( _skills )

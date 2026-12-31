@@ -56,7 +56,7 @@ this.bgp_bound_restraint_effect <- ::inherit("scripts/skills/skill", {
 				id = 11,
 				type = "hint",
 				icon = "ui/icons/special.png",
-				text = "生命值、护甲、伤害倍率与负值防御不受影响；可在「配件兄弟 → 驯兽」设置中调整（0%–30%）。"
+				text = "生命值、护甲、伤害倍率与负值防御不受影响；可在「驯兽」设置中调整（0%–30%）。"
 			}
 		];
 	}

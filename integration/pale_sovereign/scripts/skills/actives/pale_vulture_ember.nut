@@ -8,7 +8,7 @@ this.pale_vulture_ember <- ::inherit("scripts/skills/skill", {
     {
         this.m.ID = "actives.pale_vulture_ember";
         this.m.Name = "撒余烬";
-        this.m.Description = "荒野腐鹫振翅抖落羽间夹带的炽红炭屑与余烬，灼伤目标并点燃其脚下地格。";
+        this.m.Description = "野生腐鹫振翅抖落羽间夹带的炽红炭屑与余烬，灼伤目标并点燃其脚下地格。";
         this.m.Icon = "skills/pale_vulture_ember.png";
         this.m.IconDisabled = "skills/pale_vulture_ember_sw.png";
         this.m.Overlay = "pale_vulture_ember";

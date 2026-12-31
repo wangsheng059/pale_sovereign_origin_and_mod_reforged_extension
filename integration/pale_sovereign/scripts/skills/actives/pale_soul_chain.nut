@@ -14,7 +14,7 @@ this.pale_soul_chain <- ::inherit("scripts/skills/skill", {
         this.m.IsIgnoredAsAOO = true;
         this.m.IsSerialized = false;
         this.m.ActionPointCost = 4;
-        this.m.FatigueCost = 16;
+        this.m.FatigueCost = 18;
         this.m.MinRange = 1;
         this.m.MaxRange = 6;
         this.m.MaxLevelDifference = 8;

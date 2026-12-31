@@ -6,7 +6,7 @@
 this.bgp_corpse_explosion_skill <- ::inherit("scripts/skills/skill", {
 	m = {
 		BaseAP = 4,
-		BaseFatigue = 12,
+		BaseFatigue = 14,
 		HitpointsPct = 0.2,
 		ArmorPct = 0.25,
 		ArmorEfficiency = 1.5,

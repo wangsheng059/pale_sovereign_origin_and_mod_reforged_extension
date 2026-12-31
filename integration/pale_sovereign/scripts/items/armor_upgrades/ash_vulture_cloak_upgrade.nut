@@ -7,7 +7,7 @@ this.ash_vulture_cloak_upgrade <- ::inherit("scripts/items/armor_upgrades/armor_
         this.armor_upgrade.create();
         this.m.ID = "armor_upgrade.ash_vulture_cloak";
         this.m.Name = "焦羽防火斗篷";
-        this.m.Description = "以覆满耐火矿灰的荒野腐鹫黑羽层叠编织的斗篷，能挡下烈火灼烧与燃烧箭簇的炽热火浪。";
+        this.m.Description = "以覆满耐火矿灰的野生腐鹫黑羽层叠编织的斗篷，能挡下烈火灼烧与燃烧箭簇的炽热火浪。";
         this.m.ArmorDescription = "这件盔甲披挂了耐火的焦羽防火斗篷，受到的火焰与燃烧箭伤害降低 35%。";
         this.m.Value = 1350;
         this.m.ConditionModifier = 15;

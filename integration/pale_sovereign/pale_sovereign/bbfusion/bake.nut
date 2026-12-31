@@ -10,7 +10,7 @@ B.capture <- function(it, kind)
     }
     if (!("StaminaModifier" in orig)) orig.StaminaModifier <- 0;
     if ("ConditionMax" in orig) orig.ConditionMax-=this.field(it,"PaleGildedBonus");
-    local rec = {Version=2, Kind=kind, Original=orig, Stats=null, FromShop=this.ShopDepth > 0 && !this.OutdoorDepth};
+    local rec = {Version=3, Kind=kind, Original=orig, Stats=null, FromShop=this.ShopDepth > 0 && !this.OutdoorDepth};
     if (kind == "armor")
     {
         local up = this.upgrade(it);
@@ -79,11 +79,11 @@ B.apply <- function(it, r, current = null, first = false)
         if ("DirectDamageAdd" in o) m.DirectDamageAdd = o.DirectDamageAdd+0.01*this.value(s,"IGN");
         if ("ChanceToHitHead" in o) m.ChanceToHitHead = o.ChanceToHitHead + this.value(s,"HEAD");
         if ("Reach" in o) m.Reach = ::Math.max(1, o.Reach + this.value(s,"RNG"));
-        if ("ShieldDamage" in o) m.ShieldDamage = ::Math.max(0, o.ShieldDamage + this.change(o.ShieldDamage,this.value(s,"SHD")));
+        if ("ShieldDamage" in o) m.ShieldDamage = ::Math.max(0, o.ShieldDamage + (r.Version >= 3 ? this.value(s,"SHD") : this.change(o.ShieldDamage,this.value(s,"SHD"))));
         if ("AmmoMax" in o && "AMMO" in s)
         {
             local before = m.AmmoMax;
-            m.AmmoMax = ::Math.max(1,o.AmmoMax + this.change(o.AmmoMax,s.AMMO));
+            m.AmmoMax = ::Math.max(1,o.AmmoMax + (r.Version >= 3 ? s.AMMO : this.change(o.AmmoMax,s.AMMO)));
             m.Ammo = ::Math.max(0, ::Math.min(m.AmmoMax, m.Ammo + (first ? m.AmmoMax - before : 0)));
         }
     }
@@ -150,7 +150,7 @@ B.tooltip <- function(it, tt)
         {
             if (key.find("ELEM_") == 0 || key.find("RES_") == 0) continue;
             if (!(key in this.labels)) continue;
-            local label = this.labels[key], pct = key != "RNG" && !(key == "DMG" && r.Version >= 2);
+            local label = this.labels[key], pct = key != "RNG" && !(key == "DMG" && r.Version >= 2) && !((key == "AMMO" || key == "SHD") && r.Version >= 3);
             if (s.Kind == "armor" || s.Kind == "helmet") { label = "耐久"; pct = false; }
             if (s.Kind == "shield" && (key == "FAT" || key == "SHD")) { label = key == "FAT" ? "负重减免" : "盾技疲劳减免"; pct = false; }
             local valText = (s[key] >= 0 ? "+" : "") + s[key] + (pct ? "%" : "");

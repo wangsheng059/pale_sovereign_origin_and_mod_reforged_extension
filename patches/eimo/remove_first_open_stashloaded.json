@@ -1,0 +1,8 @@
+{
+  "source": "战利品管理(自动修理，一键出售).zip",
+  "member": "ui/mods/mod_EIMO.js",
+  "before": "711c4ed96346cd2e7a70dc52a13c1f7ed1bd4e15c5ee0b7cdc1446d0ee57bf7b",
+  "after": "818bdd457315efb8801e3fe0035dc77f900ef35d7b81fc5c815dc5d75bb33e4f",
+  "old": "\t\tcreateItemSlots.call(this, _owner, _size, _itemArray, _itemContainer);\r\n\t\tif (EIMOGlobalVisibilityLevel == undefined || EIMOGlobalVisibilityLevel == null)\r\n\t\t{\r\n\t\t\tthis.mDataSource.EIMOgetVisibilityLevel();\r\n\t\t}\r\n\t};",
+  "new": "\t\tcreateItemSlots.call(this, _owner, _size, _itemArray, _itemContainer);\r\n\t};"
+}

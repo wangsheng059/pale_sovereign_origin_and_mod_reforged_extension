@@ -264,7 +264,7 @@ FC.registerFlyingMount("dread_gryphon", {
     NoDaze = true,
     KeepAP = true,
     Icon = "mounts/pale_mount_dread_gryphon_70x70.png",
-    Description = "在魂炉深处浇铸冥铁而成的死界狮鹫霸主，眼窝幽焰吞吐，振翼时冷风压得火把齐齐低头。",
+    Description = "在魂炉深处浇铸冥铁而成的冥界狮鹫霸主，眼窝幽焰吞吐，振翼时冷风压得火把齐齐低头。",
     TraitText = [
         "巨型：免疫投网、吐网与一网打尽，可披挂「冥铁狮鹫铠」",
         "枯骨：近战穿刺伤害 −50%，远程穿刺伤害 −66%",
@@ -487,7 +487,7 @@ FC.registerEntity("NobleGryphonKnight", "皇家狮鹫骑士", "皇家狮鹫骑�
     FatigueRecoveryRate = 18
 }, false);
 
-FC.registerEntity("WildGryphon", "荒野狮鹫", "荒野狮鹫", "wild_gryphon_orientation", ::Const.FactionType.Beasts, {
+FC.registerEntity("WildGryphon", "野生狮鹫", "野生狮鹫", "wild_gryphon_orientation", ::Const.FactionType.Beasts, {
     Unit = {
         ID = "Unit.Pale.WildGryphon",
         Troop = "WildGryphon",

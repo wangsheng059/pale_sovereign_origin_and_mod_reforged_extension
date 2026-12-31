@@ -428,7 +428,7 @@ P.getSaddleMapping <- function( _item )
     };
     if (!this.hasAC())
     {
-        out.Reason = "未启用配件兄弟模组";
+        out.Reason = "未启用宠物前置模组";
         return out;
     }
     if (!this.isCompanionItem(_item))
@@ -841,7 +841,7 @@ P.canSaddle <- function( _actor, _petItem, _options = null )
     }
     if (!this.hasAC())
     {
-        out.Reason = "未启用配件兄弟模组";
+        out.Reason = "未启用宠物前置模组";
         return out;
     }
     if (_petItem == null)
@@ -1061,7 +1061,7 @@ P.canUnsaddleRecord <- function( _record, _actor = null, _fromStash = false )
     }
     if (!this.hasAC())
     {
-        out.Reason = "未启用配件兄弟模组";
+        out.Reason = "未启用宠物前置模组";
         return out;
     }
     if (!this.isPetMountRecord(_record))

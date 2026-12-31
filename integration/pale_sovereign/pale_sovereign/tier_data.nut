@@ -173,14 +173,14 @@ S.TierBranches <- {
         Excluded = ["light_armor", "swift"], Weighted = ["sword", "axe", "vigorous"]
     },
     bloated_corpse = {
-        Name = "浮肿行尸", Tier = 2, Skeleton = false, Stats = [135, 51, 3, 0, 60, 8], Scale = 1.12,
+        Name = "浮肿行尸", Tier = 2, Skeleton = false, Stats = [170, 49, 1, 0, 60, 8], Scale = 1.12,
         Description = "发青的腹部把缝线撑得紧绷，被砍开的腐肉还会蠕动着合拢。围住它的人要当心，它倒下的那一刻，满腹的腐液会泼向四周。",
         Skills = ["rot_regen", "death_burst"],
         Groups = [["cleaver", "mace"], ["power", "shield"], ["medium_armor", "heavy_armor"], ["tough", "vigorous"], ["laborer"]],
         Excluded = ["swift", "agile", "fast", "light_armor"], Weighted = ["flail"]
     },
     fallen_hero = {
-        Name = "堕落英雄", Tier = 2, Skeleton = false, Stats = [155, 52, 3, 0, 60, 8], StatRanges = { MeleeSkill = [49, 55], MeleeDefense = [1, 5] }, Scale = 1.11,
+        Name = "堕落英雄", Tier = 2, Skeleton = false, Stats = [135, 55, 4, 0, 60, 8], StatRanges = { MeleeSkill = [52, 58], MeleeDefense = [2, 6] }, Scale = 1.11,
         Description = "一张半腐的脸藏在旧骑士盔下。支撑它作战的黑线随着伤口一道道绷紧，伤得越重，它越难被彻底打倒。",
         Skills = ["unyielding"],
         Groups = [["sword", "axe"], ["shield", "power"], ["heavy_armor", "medium_armor"], ["tough", "trained"], ["soldier"]],
@@ -264,7 +264,7 @@ S.TierBranches <- {
     },
     void_walker = {
         Name = "虚空行者", Tier = 3, Skeleton = false, Ghost = true, Bravery = 100, Stats = [95, 62, 12, 999, 130, 9], Scale = 1.0,
-        Description = "它半身留在死界、半身踏在沙场。凡试图贴身挥刃的生者，无论劈空还是命中，都将被刺骨的墓寒冻僵筋骨。",
+        Description = "它半身留在冥界、半身踏在沙场。凡试图贴身挥刃的生者，无论劈空还是命中，都将被刺骨的墓寒冻僵筋骨。",
         Skills = ["void_duality"],
         Groups = [["sword", "axe"], ["swift", "power"], ["light_armor"], ["agile", "tough"], []],
         Excluded = ["heavy_armor", "medium_armor", "shield", "bow", "crossbow", "throwing", "ranged"], Weighted = ["vicious", "vigorous"]

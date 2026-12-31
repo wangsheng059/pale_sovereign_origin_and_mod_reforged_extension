@@ -317,7 +317,7 @@ M.on("charge.hit", function( _context )
 });
 
 // ───────────────────────── 5. P4-1 & P4-4 Tactical Entities (§5.1, §6.3) ─────────────────────────
-FC.registerEntity("WildEagle", "荒野巨鹰", "荒野巨鹰", "wild_eagle_orientation", ::Const.FactionType.Beasts, {
+FC.registerEntity("WildEagle", "野生巨鹰", "野生巨鹰", "wild_eagle_orientation", ::Const.FactionType.Beasts, {
     Unit = {
         ID = "Unit.Pale.WildEagle",
         Troop = "WildEagle",
@@ -347,7 +347,7 @@ FC.registerEntity("WildEagle", "荒野巨鹰", "荒野巨鹰", "wild_eagle_orien
     FatigueRecoveryRate = 22
 }, true);
 
-FC.registerEntity("FrostEagle", "荒野寒岭巨鹰", "荒野寒岭巨鹰", "frost_eagle_orientation", ::Const.FactionType.Beasts, {
+FC.registerEntity("FrostEagle", "野生寒岭巨鹰", "野生寒岭巨鹰", "frost_eagle_orientation", ::Const.FactionType.Beasts, {
     Unit = {
         ID = "Unit.Pale.FrostEagle",
         Troop = "FrostEagle",
@@ -377,7 +377,7 @@ FC.registerEntity("FrostEagle", "荒野寒岭巨鹰", "荒野寒岭巨鹰", "fro
     FatigueRecoveryRate = 24
 }, true);
 
-FC.registerEntity("BPAshVulture", "荒野腐鹫", "荒野腐鹫", "bp_ash_vulture_orientation", ::Const.FactionType.Beasts, {
+FC.registerEntity("BPAshVulture", "野生腐鹫", "野生腐鹫", "bp_ash_vulture_orientation", ::Const.FactionType.Beasts, {
     Unit = {
         ID = "Unit.Pale.BPAshVulture",
         Troop = "BPAshVulture",
@@ -539,16 +539,16 @@ FC.planDailyArenaFlightTwist <- function( _contract )
 
     // 38% chance to roll a special §5.2 aerial arena bout (items ①–⑥); item ⑦ rolls at 40% when a nomad bout appears at >=5 wins.
     local pool = [];
-    pool.push({ ID = "wild_eagle", Weight = 6, Bonus = 50, Desc = "荒野巨鹰" });
-    pool.push({ ID = "bp_ash_vulture", Weight = 5, Bonus = 25, Desc = "荒野腐鹫" });
+    pool.push({ ID = "wild_eagle", Weight = 6, Bonus = 50, Desc = "野生巨鹰" });
+    pool.push({ ID = "bp_ash_vulture", Weight = 5, Bonus = 25, Desc = "野生腐鹫" });
     if (wins >= 5)
-        pool.push({ ID = "wild_wyvern_young", Weight = 5, Bonus = 80, Desc = "荒野双足飞龙幼龙" });
+        pool.push({ ID = "wild_wyvern_young", Weight = 5, Bonus = 80, Desc = "野生双足飞龙幼龙" });
     if (wins >= 6)
         pool.push({ ID = "bp_gargoyle", Weight = 5, Bonus = 100, Desc = "古代石像鬼" });
     if (wins >= 8)
     {
-        pool.push({ ID = "wild_wyvern", Weight = 5, Bonus = 150, Desc = "荒野双足飞龙" });
-        pool.push({ ID = "wild_gryphon", Weight = 5, Bonus = 150, Desc = "荒野狮鹫" });
+        pool.push({ ID = "wild_wyvern", Weight = 5, Bonus = 150, Desc = "野生双足飞龙" });
+        pool.push({ ID = "wild_gryphon", Weight = 5, Bonus = 150, Desc = "野生狮鹫" });
     }
 
     if ("FH" in S && S.FH.Enabled) pool=pool.filter(@(_,item) S.FH.arenaAllowed(_contract,item.ID));
@@ -608,16 +608,16 @@ FC.planTournamentRoundFlightTwist <- function( _contract )
     if (round == 1)
     {
         pool = [
-            { ID = "wild_eagle", Desc = "荒野巨鹰" },
-            { ID = "bp_ash_vulture", Desc = "荒野腐鹫" }
+            { ID = "wild_eagle", Desc = "野生巨鹰" },
+            { ID = "bp_ash_vulture", Desc = "野生腐鹫" }
         ];
     }
     else if (round == 2)
     {
         pool = [
-            { ID = "wild_eagle", Desc = "荒野巨鹰" },
-            { ID = "bp_ash_vulture", Desc = "荒野腐鹫" },
-            { ID = "wild_wyvern_young", Desc = "荒野双足飞龙幼龙" },
+            { ID = "wild_eagle", Desc = "野生巨鹰" },
+            { ID = "bp_ash_vulture", Desc = "野生腐鹫" },
+            { ID = "wild_wyvern_young", Desc = "野生双足飞龙幼龙" },
             { ID = "bp_gargoyle", Desc = "古代石像鬼" },
             { ID = "desert_hawk", Desc = "骑乘巨鹰的沙漠苍鹰" },
             { ID = "noble_pegasus_scout", Desc = "北方客卿飞马斥候" }
@@ -627,8 +627,8 @@ FC.planTournamentRoundFlightTwist <- function( _contract )
     {
         pool = [
             { ID = "bp_gargoyle", Desc = "古代石像鬼" },
-            { ID = "wild_wyvern", Desc = "荒野双足飞龙" },
-            { ID = "wild_gryphon", Desc = "荒野狮鹫" },
+            { ID = "wild_wyvern", Desc = "野生双足飞龙" },
+            { ID = "wild_gryphon", Desc = "野生狮鹫" },
             { ID = "desert_hawk", Desc = "骑乘黄金巨鹰的沙漠苍鹰" },
             { ID = "noble_pegasus_knight", Desc = "北方客卿飞马骑士" }
         ];

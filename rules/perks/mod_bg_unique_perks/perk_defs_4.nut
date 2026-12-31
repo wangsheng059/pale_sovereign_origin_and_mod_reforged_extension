@@ -44,7 +44,7 @@
 	Effects = [{
 		Type = ::UPD.EffectType.Passive,
 		Description = [
-			"下列亡灵法术（复活死者、支配亡灵、冥府活力、尸爆、血肉重铸、岁月诅咒）行动点消耗 " + ::MSU.Text.colorPositive("-1") + "、疲劳消耗 " + ::MSU.Text.colorPositive("-25%") + "，再计入亡灵法师背景的 2 点疲劳。",
+			"下列亡灵法术（复活死者、支配亡灵、冥府活力、尸爆、血肉重铸、岁月诅咒）行动点消耗 " + ::MSU.Text.colorPositive("-1") + "、疲劳消耗 " + ::MSU.Text.colorPositive("-25%") + "。",
 			"亡灵法师导师额外解锁「召唤僵尸」（受缚披甲僵尸）与「召唤骷髅」（受缚古代军团士兵），每场战斗各可免费施放 " + ::MSU.Text.colorPositive("1") + " 次。"
 		]
 	}]
@@ -162,7 +162,7 @@
 	Effects = [{
 		Type = ::UPD.EffectType.Passive,
 		Description = [
-			"解锁或升级「召唤僵尸」（受缚堕落骑士）与「召唤骷髅」（受缚精锐军团兵）。",
+			"解锁或升级「召唤僵尸」（受缚堕落骑士）与「召唤骷髅」（受缚古代资深老兵）。",
 			"普通亡灵法师学会后解锁并每场战斗各可免费施放 " + ::MSU.Text.colorPositive("1") + " 次；亡灵法师导师免费施放次数各 " + ::MSU.Text.colorPositive("+1") + "（与「亡灵法术精通」合计各 " + ::MSU.Text.colorPositive("2") + " 次）。"
 		]
 	}]

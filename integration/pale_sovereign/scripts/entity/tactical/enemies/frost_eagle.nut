@@ -40,7 +40,7 @@ this.frost_eagle <- ::inherit("scripts/entity/tactical/actor", {
         this.m.DecapitateSplatterOffset = ::createVec(-15, -15);
         this.m.DecapitateBloodAmount = 1.0;
         this.actor.create();
-        this.m.Name = "荒野寒岭巨鹰";
+        this.m.Name = "野生寒岭巨鹰";
         this.m.SoundPitch = 0.96;
         if ("PaleSovereign" in ::getroottable() && "Flight" in ::PaleSovereign && "Visuals" in ::PaleSovereign.Flight)
         {
