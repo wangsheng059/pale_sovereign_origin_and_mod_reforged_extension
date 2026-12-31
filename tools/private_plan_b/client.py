@@ -46,6 +46,12 @@ def assemble(path):
         for key in (AUTO + "/frontline_exec_modes.nut", "scripts/ai/bgp_autopilot_frontline.nut"):
             patch = (HERE / (key.split("/")[-1][:-4] + ".patch")).read_text("utf8")
             changes[key] = restore_handlers(load(key), patch)
+            if key.endswith("frontline_exec_modes.nut"):
+                local = once(load(key), "F.frontlineOnExecute <-", "F.privateLocalExecute <-")
+                changes[key] = once(changes[key], "if (this.m.IsPlanBAtomic)", """if (!this.m.IsPlanBAtomic && this.m.PlanBExecTrack == null && this.m.PlanBBagStep2 == null)
+            return ::BGP.Autopilot.Frontline.privateLocalExecute.call(this, _entity);
+        if (this.m.IsPlanBAtomic)""")
+                changes[AUTO + "/base_dispatch.nut"] = local
         changes[BOOT] = once(load(BOOT), '::BGP.HooksMod.require("mod_reforged"',
                              f'::Hooks.registerJS("{BRIDGE}");\n::BGP.HooksMod.require("mod_reforged"')
         main = load(AUTO + ".nut")
@@ -69,9 +75,124 @@ def assemble(path):
              "mount_serializer", "flight_serializer", "frontier_serializer", "board_serializer",
              "gate_and_legal", "client_and_hud")] + ["frontline_planb_atomic_eval"]
     anchor = include("micro_rollout")
+    parts[AUTO + "/base_dispatch.nut"] = changes.pop(AUTO + "/base_dispatch.nut")
+    order.insert(0, "base_dispatch")
     main = once(main, anchor, "\n".join([anchor] + [include(n) for n in order]))
     key = AUTO + "/frontline_planb_atomic_eval.nut"
     for suffix in ("hold_pass", "stow_offhand", "recover", "skill_target"):
         parts[key] = parts[key].replace('"planb_' + suffix + '"', '"local_' + suffix + '"')
     changes[AUTO + ".nut"] = main
+    return configure(changes, parts)
+
+
+def configure(changes, parts):
+    main = changes[AUTO + ".nut"]
+    anchor = 'page.addElement(::MSU.Class.BooleanSetting("bgpMicroRollout"'
+    settings = '''page.addEnumSetting("bgpPrivatePlanMode", "Plan B 辅助", ["纯 Plan A", "Plan B 辅助", "Plan B 主导", "后台对照"],
+    "私人自动战斗策略", "纯 Plan A 仅用游戏内策略。辅助只采用搜索主动推荐的改选。主导优先使用搜索指令。后台对照保留本地选择并记录建议。辅助和主导需要开启智能前线，断线或指令无效时回到本地策略。");
+page.addElement(::MSU.Class.BooleanSetting("bgpShowPlanBHud", true, "显示私人推演面板", "战斗中显示连接、耗时、推演次数和深度。"));
+'''
+    main = once(main, anchor, settings + anchor)
+    anchor = include("planb_client_and_hud")
+    changes[AUTO + ".nut"] = once(main, anchor, include("private_modes") + "\n" + anchor)
+    parts[AUTO + "/private_modes.nut"] = (HERE / "modes.nut").read_text("utf8")
+    key = AUTO + "/planb_board_serializer.nut"
+    anchor = r'+ ",\"puct_max_depth\":8"'
+    parts[key] = once(parts[key], anchor, anchor + '\n        ' +
+                      r'+ ",\"pure_plan_b_mode\":" + (this.privateMode() == 1 ? "false" : "true")')
+    key = AUTO + "/planb_gate_and_legal.nut"
+    parts[key] = once(parts[key], 'if (_actor.getFaction() != ::Const.Faction.Player) return null;',
+                      'if (!this.privateControlled(_actor)) return null;')
+    key = AUTO + "/planb_client_and_hud.nut"
+    s = parts[key].replace('F.Rollout.ServerOnline && ::Autopilot.conf("bgpSmartFrontline")', 'F.privateActive()')
+    s = s.replace("::Autopilot.isUnderAIControl(actor", "F.privateControlled(actor")
+    s = once(s, 'F.recordPlanBTurnTile(actor);', '''if (actor.getFaction() == ::Const.Faction.PlayerAnimals &&
+                        this.getBehavior(::Const.AI.Behavior.ID.BGP_Frontline) == null)
+                        this.addBehavior(::new("scripts/ai/bgp_autopilot_frontline"));
+                    F.recordPlanBTurnTile(actor);''')
+    s = once(s, "++this.Perf.PlanBCalls;", """++this.Perf.PlanBCalls;
+        ++this.Private.Calls;
+        if (_actor.getFaction() == ::Const.Faction.PlayerAnimals) {
+            ++this.Private.PetCalls;
+            ::logInfo("[PrivatePB] pet="+aidInf+" request="+reqID);
+        }""")
+    s = once(s, 'local isMac = ("mode_macro"', '''if (reqId >= 0 && reqId == F.Private.ShadowID) {
+                F.Private.ShadowID = -1;
+                if (F.privateMode() == 3 && "ok" in _data && _data.ok) {
+                    ++F.Private.ShadowHits;
+                    ::logInfo("[PrivatePB] shadow="+reqId+" B="+_data.action_kind+" skill="+_data.skill_id+" target="+_data.target_ext_id+" x="+_data.dest_x+" y="+_data.dest_y+" depth="+_data.depth+" ms="+_data.rtt_ms);
+                }
+                return;
+            }
+            if (!F.privateActive()) return;
+            local isMac = ("mode_macro"''')
+    s = once(s, '++F.Perf.PlanBHits;', '''++F.Perf.PlanBHits;
+            ++F.Private.Hits;
+            if (F.privateMode() == 1 && (isMac || !("override_active" in _data) || !_data.override_active)) return;''')
+    s = once(s, '        __original();\n    };\n});\n\n// Plan B CoherentUI', '''        __original();
+        try { F.privateObserve(this); } catch (err) { ::logInfo("[PrivatePB] observation failed " + err); }
+    };
+});
+
+// Plan B CoherentUI''')
+    s = once(s, 'if (cfgOn) wantVis = true;', 'if (cfgOn && F.privateMode() != 0) wantVis = true;')
+    s = once(s, 'if (bgpHudIsRecordingMode()) return;', '''if (bgpHudIsRecordingMode()) return;
+        if (F.privateMode() != 0 && !F.Rollout.ServerOnline && ::Time.getExactTime() - F.Private.LastProbe > 6.0) {
+            F.Private.LastProbe = ::Time.getExactTime();
+            try { this.m.TacticalScreen.m.JSHandle.asyncCall("bgpRolloutProbe", null); } catch (ignored) {}
+        }''') if s.count('if (bgpHudIsRecordingMode()) return;') == 1 else s
+    s = once(s, "if (_pbState == null) return;", '''if (_pbState == null) return;
+    if (_status == "executed") ++F.Private.Executed;
+    if (_status == "rejected") ++F.Private.Rejected;
+    if (_cmd != null && "ActorID" in _cmd && "Kind" in _cmd && (_status == "executed" || _status == "rejected"))
+        ::logInfo("[PrivatePB] "+_status+" actor="+_cmd.ActorID+" action="+_cmd.Kind+" skill="+_actualSkillId+" reason="+_reason);''')
+    s = once(s, "F.Rollout.ServerOnline = isOn;", """if (!isOn && F.Rollout.ServerOnline) {
+                F.Private.LastMode = -1;
+                F.PlanB.InFlightKey = "";
+                F.Private.ShadowID = -1;
+            }
+            F.Rollout.ServerOnline = isOn;""")
+    s = once(s, "if (myT != null)\n                {\n                    if (actor.getFaction()", "if (myT != null && ::Tactical.TurnSequenceBar.getActiveEntity() != null && ::Tactical.TurnSequenceBar.getActiveEntity().getID() == actor.getID())\n                {\n                    if (actor.getFaction()")
+    s = s.replace("++F.Perf.PlanBStaleDrops;", "++F.Perf.PlanBStaleDrops; ++F.Private.Stale;")
+    s = once(s, "local wantVis = false;", '''local wantVis = false;
+        local modeIndex = F.privateMode();
+        if (!("PrivateMode" in F.Hud) || F.Hud.PrivateMode != modeIndex) {
+            F.Hud.PrivateMode <- modeIndex;
+            F.Hud.LastTurnKey = "";
+        }''')
+    s = once(s, r'\"bgpHudTurn\",\"round\":', r'\"bgpHudTurn\",\"privateMode\":" + modeIndex + ",\"round\":')
+    parts[key] = s
+    key = AUTO + "/frontline_planb_atomic_eval.nut"
+    parts[key] = parts[key].replace('F.Rollout.ServerOnline && ::Autopilot.conf("bgpSmartFrontline")', 'F.privateActive()')
+    parts[key] = once(parts[key], 'if (info.Enemies.len() > 0 && F.privateActive())',
+                      'if (!F.privateActive()) return null;\n    if (info.Enemies.len() > 0)')
+    key = "scripts/ai/bgp_autopilot_frontline.nut"
+    changes[key] = once(changes[key], 'if (!::Autopilot.isUnderAIControl(_entity) ||', '''if (_entity.getFaction() == ::Const.Faction.PlayerAnimals) {
+            local pf = ::BGP.Autopilot.Frontline;
+            if (!pf.privateActive() || !pf.privateControlled(_entity)) return 0;
+            local cmd = pf.battleState().PlanBAtomicCmd;
+            if (cmd == null || cmd.ActorID != _entity.getID()) return 0;
+        } else if (!::Autopilot.isUnderAIControl(_entity) ||''')
+    changes[key] = once(changes[key], "if (scPlanB != null) return scPlanB;", '''if (scPlanB != null) return scPlanB;
+        if (_entity.getFaction() == ::Const.Faction.PlayerAnimals) return 0;''')
+    key = AUTO + "/frontline_exec_modes.nut"
+    changes[key] = once(changes[key], 'this.m.IsPlanBAtomic = false;',
+        'this.m.IsPlanBAtomic = false;\n            if (_entity.getFaction() == ::Const.Faction.PlayerAnimals) ++::BGP.Autopilot.Frontline.Private.PetExec;')
+    js = parts[BRIDGE]
+    js = once(js, 'req_id: meta.req_id,\n                                        actor_id:', '''req_id: meta.req_id,
+                                        depth: Number(data.max_depth || 0),
+                                        actor_id:''')
+    js = once(js, 'onPlanBResponseObj(data);', 'data.privateRtt = rtt;\n                                    onPlanBResponseObj(data);')
+    js = once(js, " + totalSims + '</span>次</span>'", " + totalSims + '</span>次 · 深度 ' + (resp && resp.max_depth || 0) + ' · ' + (resp && resp.privateRtt || 0) + ' ms</span>'")
+    js = once(js, 'TacticalScreen.prototype.bgpHudTurn = function (_data) {', '''TacticalScreen.prototype.bgpHudTurn = function (_data) {
+            if (_data) S.privateMode = ["纯 Plan A", "Plan B 辅助", "Plan B 主导", "后台对照"][_data.privateMode] || "Plan A";''')
+    js = js.replace("'我方 Gen92'", "(S.privateMode || 'Plan B')").replace("Gen 92 联机推演已连接", "本机推演已连接")
+    js = once(js, "var hData = JSON.parse(xhr.responseText);", """var hData = JSON.parse(xhr.responseText);
+                            if (!hData || !hData.ok || !hData.rust_ready || !hData.ranker_ready ||
+                                !hData.enemy_bc_loaded || hData.protocol_version !== 'gen88.round6.v1' || hData.wide_budget) {
+                                xhr.onerror(); return;
+                            }""")
+    js = once(js, "var audit4 = false;", "if (!xhr.responseText) { xhr.onerror(); return; }\n                    var audit4 = false;")
+    js = once(js, "} catch (eH) {}\n                    sidecarOnline = true;", "} catch (eH) { xhr.onerror(); return; }\n                    sidecarOnline = true;")
+    parts[BRIDGE] = js
     return changes, parts
