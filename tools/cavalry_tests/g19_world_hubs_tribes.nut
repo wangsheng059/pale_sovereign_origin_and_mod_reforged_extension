@@ -1034,7 +1034,7 @@ local function selection(c)
             T.CombatLockEnd=true;
             local dummy=clone ::Const.World.Spawn.Troops.BanditThug;
             dummy.Faction <- enemy;dummy.Variant <- 0;
-            T.startFlatCombat(ws,"FrontierTeams",[dummy],function(ts)
+            local trial=function(ts)
             {
                 T.caseRun(1904,"world_to_tactical_teams",function(c)
                 {
@@ -1056,7 +1056,14 @@ local function selection(c)
                     foreach (u in units) T.despawnUnit(u);
                 });
                 T.CombatLockEnd=false;done(ts);
-            });
+            };
+            // Drain queued world UI queries before switching the native active state.
+            // The tooltip bridge needs the world camera until its deferred reply.
+            ws.setPause(true);
+            ::Time.scheduleEvent(::TimeUnit.Real,800,function(_)
+            {
+                T.startFlatCombat(ws,"FrontierTeams",[dummy],trial);
+            },null);
         }
     });
     T.Plans=[];
