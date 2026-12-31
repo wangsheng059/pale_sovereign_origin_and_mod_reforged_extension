@@ -105,12 +105,41 @@ def source(args):
     return code
 
 
+def settle_charges(labels, receipts):
+    """Keep both readings. Only a matching completion can change the recorded balance."""
+    completed = {}
+    for receipt in receipts:
+        idx = int(receipt["n"])
+        meta = labels.get(idx)
+        if (idx in completed or meta is None or meta["skill"] != "actives.pale_mounted_charge"
+                or any(meta[k] != receipt[k] for k in ("actor", "target", "turn"))):
+            raise ValueError(f"Duplicate or mismatched charge receipt at frame {idx}")
+        completed[idx] = receipt
+    missing = []
+    for idx, meta in labels.items():
+        if meta["skill"] != "actives.pale_mounted_charge":
+            continue
+        meta["paidAP"], meta["paidFat"] = meta["after"], meta["afterFat"]
+        receipt = completed.get(idx)
+        meta["chargeSettled"] = receipt is not None
+        if receipt is None:
+            missing.append(idx)
+            continue
+        meta["after"], meta["afterFat"] = receipt["settledAP"], receipt["settledFat"]
+    return missing
+
+
 def decode(result):
-    labels, chunks, battles = {}, {}, []
+    labels, chunks, battles, receipts = {}, {}, [], []
     for row in result["pairs"]:
         key = row["scenario"]
         if key == "observed":
-            labels[int(row["n"])] = row
+            idx = int(row["n"])
+            if idx in labels:
+                raise ValueError(f"Duplicate native observation at frame {idx}")
+            labels[idx] = row
+        elif key == "charge_receipt":
+            receipts.append(row)
         elif key.startswith("sample_"):
             parts = chunks.setdefault(int(key[7:]), [])
             if len(parts) != int(row["seq"]):
@@ -118,6 +147,8 @@ def decode(result):
             parts.append(row["wire"])
         else:
             battles.append(row)
+    result["chargeReceipts"] = receipts
+    result["unsettledCharges"] = settle_charges(labels, receipts)
     frames = []
     for idx, meta in sorted(labels.items()):
         wire = "".join(chunks[idx]).replace("%20", " ").replace("%25", "%")
@@ -196,6 +227,7 @@ def main():
         result.update(packages=hashes, options=vars(args), source=hashlib.sha256(code.encode()).hexdigest())
         if not result["rc"]:
             frames = decode(result)
+            print("Charge completions", len(result["chargeReceipts"]), "unconfirmed", result["unsettledCharges"])
             data = OUT / (args.label + ".board")
             data.write_text(json.dumps({"frames": frames}, ensure_ascii=False, separators=(",", ":")), encoding="utf8")
             result["frames"] = len(frames)

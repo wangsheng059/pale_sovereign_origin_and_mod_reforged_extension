@@ -52,6 +52,24 @@
         samples[id].pending=null;
         return p.r==::Time.getRound() && p.before==actor.getActionPoints() && p.start==actor.getTile().ID ? p:null;
     }
+    // The native skill returns before its scheduled charge finishes.
+    // Bind each receipt to the exact pending charge, not just the rider.
+    local pendingCharges = {};
+    M.on("charge.end", function(ctx) {
+        local ch = ctx.Charge;
+        if (!bench.Active || ::MSU.isNull(ch.Rider)) return;
+        local a = ch.Rider, id = a.getID();
+        if (!(id in pendingCharges) || pendingCharges[id].ch != ch) return;
+        local idx = pendingCharges[id].idx;
+        delete pendingCharges[id];
+        T.logPair("charge_receipt",{
+            n=idx, actor=id, target=ch.TargetID, turn=bench.Score.seed,
+            mode=ch.ChargeMode, rolled=ch.WeaponRolled?1:0, ram=ch.Ram!=null?1:0,
+            killed=ch.Killed?1:0, weaponFat=ch.PaidWeaponFat, quote=ch.PaidRiderFat,
+            settledAP=T.isOnField(a)?a.getActionPoints():-1,
+            settledFat=T.isOnField(a)?a.getFatigue():-1
+        });
+    });
     local function recordFrame(actor,p,skill,targetID,toX,toY)
     {
         if (p==null || p.turn!=bench.Score.seed) return;
@@ -62,6 +80,8 @@
         p.n <- idx; p.skill <- skill; p.target <- targetID; p.toX <- toX;p.toY <- toY;
         p.after <- T.isOnField(actor)?actor.getActionPoints():-1;
         p.afterFat <- T.isOnField(actor)?actor.getFatigue():-1;
+        if (skill == M.ChargeID && M.Battle.Charge != null && M.Battle.Charge.Rider.getID() == p.actor)
+            pendingCharges[p.actor] <- {ch=M.Battle.Charge, idx=idx};
         T.logPair("observed",p);
         local chunk="", seq=0;
         for (local i=0;i<wire.len();++i)
