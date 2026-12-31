@@ -126,6 +126,7 @@ pub fn parse_snapshot_json(json_str: &str, rng_seed: u64) -> Result<FlatBattleSt
         corpse_pool: v.get("corpsePool").and_then(|x| x.as_u64()).unwrap_or(3) as u8,
         extra_summons: 0,
         smart_mentor: None,
+        auto_equipped_net: None,
         cshot_rem: 3,
         cshot_free: false,
         lich_deployed: 0,

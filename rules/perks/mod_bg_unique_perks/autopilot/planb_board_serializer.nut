@@ -460,6 +460,7 @@ F.serializeBoardMapAndTailJson <- function( _b )
         + ",\"cPool\":" + cPool
         + ",\"extraSummons\":" + _b.extraSummons
         + ",\"smartMentor\":" + (::Autopilot.conf("bgpSmartFrontline") ? "true" : "false")
+        + ",\"autoEquippedNet\":" + (::Autopilot.conf("bgpSmartFrontline") && (::Autopilot.conf("nets") || ::Autopilot.conf("bgpAutoEquippedNet")) ? "true" : "false")
         + ",\"csRem\":" + csRem
         + (csFree ? ",\"csFree\":true" : "")
         + ",\"canSChain\":" + (canSChainB ? "true" : "false")

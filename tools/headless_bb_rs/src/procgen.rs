@@ -240,6 +240,7 @@ pub fn generate_procedural_battle(seed: u64, tier: u8, p_style: u8, e_family: u8
         corpse_pool: if ps == 4 { 3 } else { 0 },
         extra_summons: 0,
         smart_mentor: None,
+        auto_equipped_net: None,
         cshot_rem: 3,
         cshot_free: false,
         lich_deployed: 0,

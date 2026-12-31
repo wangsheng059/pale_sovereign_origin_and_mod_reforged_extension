@@ -621,6 +621,11 @@ pub fn step_ordinary(b: &mut FlatBattleState, uid: usize, regime: u8) -> u8 {
         return result;
     }
 
+    if regime == REGIME_DEFAULT && a.skills & SK_THROW_NET != 0
+        && super::nets::equipped_frontline(b, uid, &foes[..nf]) {
+        return 1;
+    }
+
     if let Some(result) = specialists::try_special_actions(b, &ctx) {
         return result;
     }

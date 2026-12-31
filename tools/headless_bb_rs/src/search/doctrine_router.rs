@@ -640,6 +640,7 @@ mod tests {
             corpse_pool: 0,
             extra_summons: 0,
             smart_mentor: None,
+            auto_equipped_net: None,
             cshot_rem: 0,
             cshot_free: false,
             lich_deployed: 0,

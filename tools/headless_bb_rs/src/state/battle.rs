@@ -136,6 +136,7 @@ pub struct FlatBattleState {
     pub corpse_pool: u8,
     pub extra_summons: u8,
     pub smart_mentor: Option<bool>,
+    pub auto_equipped_net: Option<bool>,
     pub cshot_rem: u8,
     /// The anatomist's first corpse shot of the battle costs no embalmed corpse.
     pub cshot_free: bool,
@@ -1422,7 +1423,7 @@ impl FlatBattleState {
             corpse_armor, has_uc_dread, uc_infections, miasma, field, corpse_raise_meta, corpse_gear_meta,
             queued_shots, corpse_armor_parts, turn_queue, tq_head, tq_tail, round, cavalry_round,
             lance_rules, oath, gen82_living_tactics, g83_tac_mask, skel_free, zombie_free,
-            corpse_pool, extra_summons, smart_mentor, cshot_rem, cshot_free, lich_deployed, p_dmg, e_dmg, p_kills, e_kills,
+            corpse_pool, extra_summons, smart_mentor, auto_equipped_net, cshot_rem, cshot_free, lich_deployed, p_dmg, e_dmg, p_kills, e_kills,
             soul_chain_marked_uid, soul_bind_used, hold_steady_used, self_res, n_self_res,
             focus_targets, active_uid, tq_partial, is_mirror, legacy_g82, use_u_pve,
             max_cands_override, squad_focus_uid, squad_line_anchor, company_contact,

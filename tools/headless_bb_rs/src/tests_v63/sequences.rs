@@ -672,3 +672,69 @@ fn bow_policy_keeps_one_aimed_arrow_when_the_second_quick_shot_is_not_affordable
         assert_eq!(b.actors[0].ap, ap, "ammo {ammo}, spent {spent}");
     }
 }
+
+#[test]
+fn equipped_net_is_a_frontline_action_only_when_enabled_and_a_viable_threat_is_in_range() {
+    let mut rider = unit(2, 1, 4, 6);
+    rider["fl"] = json!({"solo":1,"air":1,"tko":-1,"ffmax":130,"sz":7});
+    rider["rdef"] = json!(0);
+    let mut b = board(vec![netter(), rider.clone()], vec![]);
+    b.auto_equipped_net = Some(true);
+    b.expected_afterstate_mode = true;
+    let mut off = b.fast_clone(63);
+    off.auto_equipped_net = Some(false);
+    let mut thrower = netter();
+    thrower["rsk"] = json!(3);
+    rider["rdef"] = json!(90);
+    let mut poor = board(vec![thrower, rider], vec![]);
+    poor.auto_equipped_net = Some(true);
+    assert_eq!(net_hitchance_vs_airborne(&poor, 0, 1), 5);
+    assert_eq!(b.auto_equipped_net, Some(true));
+    assert_eq!(poor.auto_equipped_net, Some(true));
+    assert_eq!(step_actor_regime(&mut b, 0, REGIME_DEFAULT), 1);
+    assert!(!b.actors[0].has_skill_slot(SSID_THROW_NET));
+    assert_eq!(b.actors[0].bag_nets, 2);
+    for state in [&mut off, &mut poor] {
+        let _ = net(state, 1);
+        step_actor_regime(state, 0, REGIME_DEFAULT);
+        assert!(state.actors[0].has_skill_slot(SSID_THROW_NET));
+        assert_eq!(state.actors[0].bag_nets, 2);
+    }
+}
+
+#[test]
+fn a_free_spear_attack_leaves_room_for_a_paid_thrust_and_the_equipped_net() {
+    let mut a = netter();
+    a["wepM"] = json!(32);
+    a["hasMSp"] = json!(true);
+    a["pFat"] = json!(4);
+    a["skSlots"] = json!([
+        ["actives.thrust", 0, 4, 1, 1, 10, 9, 100, 0, 25, 137],
+        ["actives.throw_net", 5, 25, 1, 2, 0, 9, 100, 0, 0, 17]
+    ]);
+    let mut enemy = unit(2, 1, 4, 5);
+    enemy["ap"] = json!(0);
+    enemy["hp"] = json!(300);
+    enemy["hpMax"] = json!(300);
+    let mut b = board(vec![a, enemy], vec![]);
+    b.auto_equipped_net = Some(true);
+    b.expected_afterstate_mode = true;
+    let mut shield = b.clone();
+    shield.actors[1].flags |= FL_HAS_SHIELD;
+    shield.actors[1].sh_cond = 40;
+    assert_eq!(step_actor_regime(&mut shield, 0, REGIME_DEFAULT), 1);
+    assert!(shield.actors[1].is_rooted());
+    assert_eq!(shield.actors[0].ap, 4);
+    for (ap, fat, hand) in [(9, 4, true), (5, 12, true), (0, 37, false)] {
+        assert_eq!(step_actor_regime(&mut b, 0, REGIME_DEFAULT), 1);
+        assert_eq!(
+            (
+                b.actors[0].ap,
+                b.actors[0].fat,
+                b.actors[0].has_skill_slot(SSID_THROW_NET)
+            ),
+            (ap, fat, hand)
+        );
+    }
+    assert!(b.actors[1].is_rooted());
+}
