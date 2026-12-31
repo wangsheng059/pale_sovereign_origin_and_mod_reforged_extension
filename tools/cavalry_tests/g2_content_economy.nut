@@ -2786,20 +2786,20 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 foreach (oath in [S.Oath.Champion,S.Oath.Scourge])
                 {
                     S.set("Oath",oath);
-                    c.eq(S.markThreshold(),(asc && oath==S.Oath.Champion?50:25)+(lvl==3?5:0),"oath threshold");
+                    c.eq(S.markThreshold(),100,"oath threshold unlimited (100)");
                 }
             }
             S.set("Oath",S.Oath.Champion);
             S.followerLevel=oldLevel; S.isAscended=oldAsc;
 
-            // Control high-HP soul elite at 100% HP must still require <= markThreshold() HP.
+            // High-HP soul elite at 100% HP can now be marked directly without HP% restriction.
             local ctrlTile = ::Tactical.getTileSquare(_arena.X + 4, _arena.Y + 4);
             local ctrl = T.spawnUnit("scripts/entity/tactical/enemies/skeleton_priest", ::Const.Faction.Enemy, ctrlTile.SquareCoords.X, ctrlTile.SquareCoords.Y);
             spawned.push(ctrl);
-            c.eq(S.canMarkWithoutLowHP(ctrl), false, "high-HP skeleton_priest does not bypass HP threshold");
-            c.eq(S.canMarkEnemy(ctrl), false, "full-HP skeleton_priest cannot be marked");
+            c.eq(S.canMarkWithoutLowHP(ctrl), true, "high-HP skeleton_priest bypasses HP threshold");
+            c.eq(S.canMarkEnemy(ctrl), true, "full-HP skeleton_priest can be marked directly");
 
-            // 1-HP rf_banshee must bypass impossible HP% threshold, keep -10 MDef chain hold, and capture soul even on Decapitated fatality.
+            // 1-HP rf_banshee must still be markable, keep -10 MDef chain hold, and capture soul even on Decapitated fatality.
             local bTile = ::Tactical.getTileSquare(_arena.X + 6, _arena.Y + 4);
             local banshee = T.spawnUnit("scripts/entity/tactical/enemies/rf_banshee", ::Const.Faction.Enemy, bTile.SquareCoords.X, bTile.SquareCoords.Y);
             spawned.push(banshee);
@@ -2831,11 +2831,8 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             c.ok(!chain.isHidden(),"same chain on scourge");
             foreach (key in S.SoulboundOrder)
                 c.eq(S.soulClassOfScript("scripts/entity/tactical/enemies/"+S.SoulboundClasses[key].Scripts[0]),key,"recruit class "+key);
-            local cutoff=::Math.floor(ctrl.getHitpointsMax()*S.markThreshold()/100.0);
-            ctrl.setHitpoints(cutoff+1);
-            c.ok(!S.canMarkEnemy(ctrl),"just over threshold");
-            ctrl.setHitpoints(cutoff);
-            c.ok(S.markSoul(ctrl) && !S.canMarkSoul(),"scourge marks exactly at threshold");
+            c.ok(S.canMarkEnemy(ctrl),"scourge can mark full-HP target");
+            c.ok(S.markSoul(ctrl) && !S.canMarkSoul(),"scourge marks directly at full HP");
             c.eq(S.countItems("misc.pale_chain"),initial,"scourge mark free");
             ctrl.kill(S.chief(),null,::Const.FatalityType.Decapitated,true);
             local corpse=::BGP.Necro.getCorpse(ctrlTile);

@@ -1088,7 +1088,7 @@ local function frontier(c)
             foreach (banned in ["serpent_mount","carrion_vulture","desert_eagle","golden_eagle"])
                 c.eq(fhShop.Catalog.south.find(banned),null,"south catalog excludes "+banned);
             c.eq(fhShop.Catalog.south.find("camel")!=null && fhShop.Catalog.south.find("war_camel")!=null,true,"south catalog keeps camel and war_camel");
-            local mkHub=function(kind) { return { Kind=kind, Destroyed=false, Frozen=false, State="" }; };
+            local mkHub=function(kind) { return { Kind=kind, Destroyed=false, Frozen=false, State="", Balance={ WarhorsePool=200, SkyAeriePool=200, CamelSerpentPool=200, EaglePool=200, BatBrood=200, WolfPack=200, SpiderBrood=200 } }; };
             c.eq(fhShop.goodInfo(mkHub("north"),"nag").Price,2450,"north T1 nag 350*7.0=2450");
             c.eq(fhShop.goodInfo(mkHub("north"),"warhorse").Price,4400,"north T2 warhorse 800*5.5=4400");
             c.eq(fhShop.goodInfo(mkHub("north"),"knight_warhorse").Price,6400,"north T3 knight_warhorse 1600*4=6400");

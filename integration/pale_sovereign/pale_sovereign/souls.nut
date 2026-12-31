@@ -109,7 +109,7 @@ S.devourCap <- function( _pet )
 
 S.markThreshold <- function()
 {
-    return (this.isAscended() && this.oath() == this.Oath.Champion ? 50 : 25) + (this.followerLevel("wight_captain") >= 3 ? 5 : 0);
+    return 100;
 };
 
 S.isCoffin <- function( _item )
@@ -245,10 +245,7 @@ S.soulSpecies <- function( _script )
 
 S.canMarkWithoutLowHP <- function( _actor )
 {
-    if (_actor == null)
-        return false;
-    local maxHp = _actor.getHitpointsMax();
-    return maxHp > 0 && maxHp * this.markThreshold() < 100;
+    return _actor != null;
 };
 
 S.chainClass <- function(a)
@@ -267,8 +264,7 @@ S.chainClass <- function(a)
 
 S.canMarkEnemy <- function( _actor )
 {
-    return this.chainClass(_actor)!=null && (this.canMarkWithoutLowHP(_actor)
-        || _actor.getHitpoints()*100 <= _actor.getHitpointsMax()*this.markThreshold());
+    return this.chainClass(_actor)!=null;
 };
 
 S.canMarkSoul <- function()

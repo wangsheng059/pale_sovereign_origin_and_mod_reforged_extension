@@ -16,8 +16,7 @@ this.pale_soul_elite_effect <- ::inherit("scripts/skills/skill", {
     {
         local S = ::PaleSovereign;
         local actor = this.getContainer().getActor();
-        local text = S.canMarkWithoutLowHP(actor) ? "此目标生命值极低，导师可直接对其使用「缚魂锁链」。"
-            : "生命值不高于 "+S.markThreshold()+"% 时，导师可用「缚魂锁链」标记它。";
+        local text = "导师可直接对其使用「缚魂锁链」（不限血量）。";
         if (S.oath()==S.Oath.Scourge)
         {
             local cls=S.chainClass(actor);

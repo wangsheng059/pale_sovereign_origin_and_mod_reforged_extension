@@ -506,13 +506,13 @@
     // =========================================================================
     WorldEventScreen.prototype.drawHubPetTab = function (_ui, _data) {
         var pets = jQuery.isArray(_data.pets) ? _data.pets : [];
-        var codex = _data.soulCodex || { total: 30, ownedCount: 0, mainCount: 0, markThreshold: 25, chainCount: 0, souls: [] };
+        var codex = _data.soulCodex || { total: 30, ownedCount: 0, mainCount: 0, markThreshold: 100, chainCount: 0, souls: [] };
         var sub = _ui.subState.pet || "profile";
 
         this.setHubSubtabs(_ui, "pet", [
             { key: "profile", label: "宠物档案 (" + pets.length + ")" },
             { key: "codex", label: "可缚之魂图鉴 (" + (codex.ownedCount || 0) + "/" + (codex.total || 30) + ")" }
-        ], sub, "标记阈值 ≤" + (codex.markThreshold || 25) + "% · 锁链 " + (codex.chainCount || 0) + " 条");
+        ], sub, "标记不限血量 · 锁链 " + (codex.chainCount || 0) + " 条");
 
         if (sub === "codex") {
             this.drawHubSoulCodex(_ui, codex);
@@ -592,7 +592,7 @@
         var soulCards = [];
         if (souls.length === 0) {
             soulCards.push(
-                '<div class="pale-inspect-note-box">尚未吞噬任何强敌残魂（' + (pet.devours || 0) + " / " + (pet.devourCap || 3) + "）。<br/>战斗中用【缚魂锁链】标记濒死强敌并击杀，即可在战后选择【吞魂】注入永久魂质。</div>"
+                '<div class="pale-inspect-note-box">尚未吞噬任何强敌残魂（' + (pet.devours || 0) + " / " + (pet.devourCap || 3) + "）。<br/>战斗中用【缚魂锁链】标记强敌（不限血量）并击杀，即可在战后选择【吞魂】注入永久魂质。</div>"
             );
         } else {
             for (var s = 0; s < souls.length; ++s) {
@@ -1008,7 +1008,7 @@
                     "</div>" +
                     '<div class="pale-row-item">' +
                         "候补棺椁：<span class=\"pale-row-val\">" + esc(cs.reserveName || "未登记") + "</span>" +
-                        "<br/>双生魂链：" + esc(twinTxt) + " ｜ 标记阈值 ≤ " + (cs.markThreshold || 25) + "%" +
+                        "<br/>双生魂链：" + esc(twinTxt) + " ｜ 标记不限血量" +
                     "</div>";
             } else if (isScourge) {
                 var enc = _data.enchants || { activeCount: 0, cap: 1 };
