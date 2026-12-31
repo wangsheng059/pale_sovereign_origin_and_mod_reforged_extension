@@ -358,6 +358,8 @@ def specific(c):
         if re.search(r"[Pp]urge|samePurge", scope):
             extra.update(("fr206", "fr208"))
         return "orders and settlements", " ".join(sorted(extra))
+    if p in ("brushes/pale_fh_people.brush", "gfx/pale_fh_people.png"):
+        return "faction portraits and armour", "g7 fr166"
     if name == "faction_heraldry" and functions and functions <= {"companyFigure", "markCompany"}:
         return "world party figures", "g20 fr79 fr214"
     if name == "faction_bosses" and functions == {"face"}:

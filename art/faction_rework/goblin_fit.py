@@ -33,7 +33,14 @@ def coordinates(name, i, xy):
         # Align goblin faces & crowns vertically with vanilla bust_goblin_01_head_01 (top y=+39)
         # so the chin clears the chest armor collar instead of burying the torso.
         dy += 6.0
-        if "wolf_helm" in name:
+        # The king's jaw projects forward. Centre it over the collar and
+        # seat the open crown on the brow without changing its eye clearance.
+        if i == 0:
+            if "thorn_crown" in name:
+                dx, dy = -1, dy - 4
+            else:
+                dx, dy = 2, dy + 2
+        elif "wolf_helm" in name:
             # Hollowed face arch sits cleanly over brow and ears with zero eye occlusion.
             dx, dy = -1, dy + 3.5
         elif "goblin_cap" in name:
@@ -47,6 +54,11 @@ def register(sprites):
     for name, i in profiles().items():
         item = sprites[name]
         item["xy"] = coordinates(name, i, item["xy"])
+    # Keep the hem on the socket and shorten the king's collar, not its width.
+    for name in ("bust_fh_silk_coat", "bust_fh_silk_coat_damaged"):
+        coat = sprites[name]
+        x0, x1, y0, y1 = coat["xy"]
+        coat["xy"] = (x0, x1, y0, y1 - 2)
 
 
 def remap(data):

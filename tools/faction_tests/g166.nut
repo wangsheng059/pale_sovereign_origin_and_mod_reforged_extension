@@ -45,7 +45,7 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                         command.push(F.troop(h,h.Roster[i],enemy));
                     }
                 }
-                local pages=["enemy","friend","hurt","lords","command","allied","hands"],render=null;
+                local pages=["enemy","friend","hurt","lords","command","allied","hands","crown"],render=null;
                 local kits=[
                     ["arming_sword","kite_shield"],["fighting_spear","heater_shield"],["billhook",null],
                     ["light_crossbow",null],null,null,null,
@@ -87,11 +87,61 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                     checkVisor(a,"repaired");
                     a.setHitpoints(hp);
                 }
+                local function crownRow()
+                {
+                    // Use engine-scaled layers and the same socket line for all five controls.
+                    for (local i=0;i<5;++i)
+                    {
+                        local script="scripts/entity/tactical/enemies/"+(i==0?"goblin_fighter":"goblin_king_boss");
+                        local t=clone ::Const.World.Spawn.Troops.BanditThug;
+                        t.Script <- script; t.Faction <- enemy; t.Variant <- 0;
+                        local a=T.spawnUnit(script,enemy,x+1+i*2,y,false);
+                        units.push(a);
+                        ::Tactical.Entities.setupEntity(a,t);
+                        local bag=a.getItems(), helmet=bag.getItemAtSlot(::Const.ItemSlot.Head);
+                        if (i<2 && helmet!=null) bag.unequip(helmet);
+                        if (i==0) a.getSprite("head").setBrush("bust_goblin_01_head_01");
+                        if (i==3)
+                        {
+                            helmet.setCondition(helmet.getConditionMax()/4);
+                            local coat=bag.getItemAtSlot(::Const.ItemSlot.Body);
+                            coat.setCondition(coat.getConditionMax()/4);
+                            a.setHitpoints(a.getHitpointsMax()/4);
+                        }
+                        if (i==4) a.setFaction(pets);
+                        T.ensureVisible(a,a.getTile());
+                        foreach (lid in ["arms_icon","shield_icon","miniboss"])
+                            if (a.hasSprite(lid)) a.getSprite(lid).Visible=false;
+                        local head=a.getSprite("head"), crown=a.getSprite("helmet");
+                        c.ok(head.Visible && head.HasBrush,"face visible "+i);
+                        if (i>0)
+                        {
+                            c.eq(head.getBrush().Name,"bust_fh_face_0","king head");
+                            c.eq(crown.Visible,i>1,"open crown");
+                            foreach (lid in ["head","helmet","helmet_damage","injury","armor"])
+                                if (a.hasSprite(lid) && a.getSprite(lid).Visible && a.getSprite(lid).HasBrush)
+                                    c.eq(a.getSprite(lid).isFlippedHorizontally(),i==4,"crown facing "+i+" "+lid);
+                        }
+                        local dx=center.Pos.X-a.getTile().Pos.X+(i-2)*320;
+                        // Leave status bars and the mouse cursor below the collar and hem.
+                        local dy=center.Pos.Y-a.getTile().Pos.Y+110;
+                        foreach (layers in [vis.RiderBodyLayers,vis.SocketLayers]) foreach (lid in layers)
+                        {
+                            if (!a.hasSprite(lid)) continue;
+                            local sp=a.getSprite(lid);
+                            if (!sp.HasBrush || !sp.Visible) continue;
+                            local d=a.getSpriteOffset(lid);
+                            sp.Scale*=2.0;
+                            a.setSpriteOffset(lid,d==null?::createVec(dx,dy): ::createVec(dx+2*d.X,dy+2*d.Y));
+                        }
+                        a.setDirty(true);
+                    }
+                }
                 render=function(idx)
                 {
                     try
                     {
-                        if (idx==0 || idx==3 || idx==4 || idx==pages.len())
+                        if (idx==0 || idx==3 || idx==4 || idx==7 || idx==pages.len())
                         {
                             foreach (a in units) { if (M.isMounted(a)) M.detach(a);T.despawnUnit(a); }
                             units.clear();
@@ -104,7 +154,8 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                             done(ts);
                             return;
                         }
-                        foreach (i,row in (idx>=4?command:idx==3?leaders:rows))
+                        if (idx==7) crownRow();
+                        else foreach (i,row in (idx>=4?command:idx==3?leaders:rows))
                         {
                             local px=x+1+2*(i%5),py=y+4-2*(i/5);
                             local tile=::Tactical.getTileSquare(px,py);
