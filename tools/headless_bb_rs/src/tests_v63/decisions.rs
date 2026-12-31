@@ -411,3 +411,25 @@ fn native_raising_range_and_price_agree_in_the_menu_and_on_execution() {
         );
     }
 }
+
+#[test]
+fn a_distant_authorized_corpse_is_not_clipped_to_sixteen_hexes() {
+    let mut n = unit(1, 1, 4, 3);
+    n["canRaise"] = json!(true);
+    n["skSlots"] = json!([["actives.raise_undead", 3, 10, 1, 99, 0, 8]]);
+    let value = json!({"w":32,"h":32,"rootId":1,"round":1,"actors":[n,unit(2,0,14,12)],"tq":[1,2],"tiles":[]});
+    let (mut b, uid) = parse_live_public_json(&value.to_string(), 63).unwrap();
+    let tile = 4 * 32 + 29;
+    b.corpse_tile[tile] = CORPSE_PRESENT;
+    b.set_corpse_raise_info(
+        tile,
+        CORPSE_RFLAG_KNOWN | CORPSE_RFLAG_NATIVE_KNOWN | CORPSE_RFLAG_NATIVE_ALLOWED,
+        90,
+        6,
+    );
+    assert_eq!(b.map.tile_dist(b.actors[uid].tile, tile as i16), 26);
+    let c = selected(&b, uid, 25, tile as i16);
+    assert_eq!(execute_candidate_rs(&mut b, uid, &c, REGIME_NO_FALLBACK), 1);
+    assert_eq!(b.n_actors, 3);
+    assert_eq!(b.actors[2].tile, tile as i16);
+}

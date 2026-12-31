@@ -1628,7 +1628,8 @@ impl FlatActor {
             };
             let fat = a[2].as_i64().unwrap_or(10).clamp(0, 80) as i8;
             let rmin = a[3].as_i64().unwrap_or(1).clamp(0, 12) as i8;
-            let rmax = a[4].as_i64().unwrap_or(1).clamp(0, 16) as i8;
+            // Global spells use 99 or 999. Both cover the entire tactical map.
+            let rmax = a[4].as_i64().unwrap_or(1).clamp(0, 99) as i8;
             let hitb = a.get(5).and_then(|x| x.as_i64()).unwrap_or(0).clamp(-30, 40) as i8;
             let fl = ((a.get(6).and_then(|x| x.as_u64()).unwrap_or(0) as u16) & SSLOT_FL_BASE_MASK) | SSLOT_FL_LIVE_CHECKED;
             if !sid.is_empty() {

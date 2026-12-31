@@ -916,7 +916,7 @@ pub fn parse_snapshot_json(json_str: &str, rng_seed: u64) -> Result<FlatBattleSt
                                 ap_cost,
                                 fat_cost: sk["fat"].as_i64().unwrap_or(10).clamp(0, 80) as i8,
                                 min_r: sk["minR"].as_i64().unwrap_or(1).clamp(0, 12) as i8,
-                                max_r: sk["maxR"].as_i64().unwrap_or(1).clamp(0, 16) as i8,
+                                max_r: sk["maxR"].as_i64().unwrap_or(1).clamp(0, 99) as i8,
                                 hit_bonus: sk["hitBonus"].as_i64().or_else(|| sk["hitB"].as_i64()).unwrap_or(0).clamp(-30, 40) as i8,
                                 dmg_mult_pct: if sid == "actives.bgp_devastating_blow" || sid == "actives.bgp_devastating_sweep" { 140 } else { 100 },
                                 arm_mult_pct: if (sl_sec_fl & SEC_FL_MIN10_ARMOR_ONLY) != 0 { 200 } else { 0 },
