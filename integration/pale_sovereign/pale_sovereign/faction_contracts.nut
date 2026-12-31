@@ -242,6 +242,11 @@ F.expireContracts <- function( source="" )
     local v=this.D.Events[j.Link], reason=this.jobState(j,v);
     if (source=="crisis" && ["C2","C4","C6","C9"].find(j.Key)!=null && reason=="") reason="expired";
     if (reason=="") return false;
+    if (reason=="expired" && j.Key=="C8" && v.Child!="")
+    {
+        local rival=this.getHub(v.Rival), a=rival==null?null:this.findChild(rival,v.Child);
+        if (a!=null && a.Damage>v.Damage && a.ID==v.FacilityID) return this.closeAgreement(j,"partial",25);
+    }
     if (reason=="scattered") return this.closeAgreement(j,"partial",60);
     if (reason=="salvage")
     {

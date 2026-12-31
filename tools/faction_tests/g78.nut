@@ -61,7 +61,7 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                 n.Gate <- n.Epoch;
                 local request={Defense=false,ExpectedEpoch=n.Epoch,BattleUID="gate_test"}, data={Entities=[]};
                 c.ok(F.deploy(post,request,data),"preparation");
-                c.ok(data.Entities.len()<=24 && F.Active.Next==4 && F.Active.PendingWaves.len()>0,"delayed");
+                c.ok(data.Entities.len()>24 && F.Active.Insider.len()==data.Entities.len()-24 && F.Active.PendingWaves.len()==0,"delayed");
                 F.cancelBattle(request);
                 c.ok(F.gateReady(n),"preview not spent");
                 n.GateUsed <- n.Epoch;

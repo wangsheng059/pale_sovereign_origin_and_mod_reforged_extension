@@ -478,6 +478,7 @@ F.buildOperation <- function( h, kind, target, ally=null, crisis=false )
             State="reserved", Contributors=source, Holds=holds, Members=members, Crisis=crisis, Power=total, Donors=donor,
             Seen=target.isDiscovered(), TargetEpoch=target.getFlags().getAsInt("FH_Epoch") };
         plan.Pure <- "Pure" in main && main.Pure;
+        this.bindRaid(plan,target);
         if (kind=="purge" && h.Kind=="holy")
         {
             local court=this.getHub("court");
@@ -514,7 +515,9 @@ F.orderName <- function(h,key)
 F.launchPlan <- function( plan )
 {
     if (plan==null || plan.State!="reserved" || plan.Day>this.D.Day) return null;
-    local h=this.getHub(plan.Source), dest=this.entity(plan.Target), ok=h!=null && dest!=null && this.D.Day<=plan.Deadline;
+    local h=this.getHub(plan.Source);
+    if (h!=null && !this.checkRaid(h,plan,false)) {this.cancelPlan(plan);return null;}
+    local dest=this.entity(plan.Target), ok=h!=null && dest!=null && this.D.Day<=plan.Deadline;
     if (ok && dest.getFlags().getAsInt("FH_Epoch")!=plan.TargetEpoch) ok=false;
     if (ok && "PurgeNest" in plan && (!this.validPurgeNest(plan) || dest.isInCombat())) ok=false;
     if (ok && "FrontTask" in plan && !this.validFrontTask(plan.FrontTask)) ok=false;
@@ -548,6 +551,12 @@ F.launchPlan <- function( plan )
         }
         if (plan.Tier>0) other.LastMobilized=this.D.Day;
         if (plan.Tier==3) other.LastTotal=this.D.Day;
+    }
+    if ("Aim" in plan) {g.Aim <- clone plan.Aim;g.Facility=plan.Aim.Ref;}
+    if ("HuntFrom" in plan)
+    {
+        g.HuntFrom <- clone plan.HuntFrom;
+        this.route(this.entity(g.ID),::World.getTileSquare(g.HuntFrom.X,g.HuntFrom.Y),g);
     }
     if ("RaidSlot" in plan)
     {

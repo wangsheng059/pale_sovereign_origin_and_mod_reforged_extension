@@ -80,14 +80,12 @@ F.assaultPreview <- function( h )
 {
     local guard=this.guardCount(h), watch=this.citadelWatch(h), extra=0;
     if (watch!=null) foreach(u in watch.Members) if (u.Alive) ++extra;
-    local plan=this.waveBudget(this.playerCount(),0,0,guard+extra,8,this.gateReady(h)?24:32);
-    local waves=1+::Math.max(0,guard+extra-plan.First+11)/12;
     local out="固定守军 "+guard+" 人";
     if (extra>0) out+="，圣廷外援 "+extra+" 人";
     else if (h.Kind=="north") out+="，无驻扎的圣廷外援";
-    return out+"。\n首波最多 "+plan.First+" 人，预计 "+waves+" 波。";
+    return out+"。\n守军共 "+(guard+extra)+" 人，一次入场。"+(this.gateReady(h) && guard+extra>24?"内应使第 24 人以后的守军前三回合无法行动。":"");
 };
-F.localDestination <- function( h, patrol=false )
+F.localDestination <- function( h, patrol=false, avoid=0 )
 {
     local s=this.site(h), radius=this.period(this.D.Day)[8], choices=[], seen={};
     if (s==null) return null;
@@ -127,12 +125,16 @@ F.localDestination <- function( h, patrol=false )
                 if (dist>1 && dist<=radius) { choices.push(camp); seen[camp.getID()] <- true; }
             }
     }
+    if (choices.len()>1 && avoid!=0) choices=choices.filter(@(_,s) s.getID()!=avoid);
     return choices.len()==0 ? null : choices[::Math.rand(0,choices.len()-1)];
 };
 F.goHome <- function( g, party )
 {
     local h=this.getHub(g.Source), s=this.site(h);
     if (s==null || h.Epoch!=g.Epoch || h.Owner!=g.Owner) { this.partyLost(g,false); return false; }
+    g.Chase=null;
+    if ("Detour" in g) delete g.Detour;
+    if ("Aid" in g) delete g.Aid;
     g.State="returning";
     g.Destination=s.getID();
     g.LastMove=this.D.Day;
@@ -228,7 +230,7 @@ F.assaultTarget <- function( h, g, p, victim )
         local damaged=false;
         if (g.Facility!="") damaged=this.damageManagedFacility(g.Facility,"raid");
         if (damaged && g.Kind=="purge") this.resolveDuty(g.UID,"neglect");
-        if (!damaged && g.Kind!="purge")
+        if (!damaged && g.Kind!="purge" && !("Aim" in g) && !("Treaty" in g))
             foreach (a in victim.Children)
                 if (a.Active && this.damageManagedFacility(a.UID,"raid")) { damaged=true; break; }
         if (g.Kind=="wing_raid") site.getFlags().set("FH_NightPanicUntil",this.D.Day+8);
@@ -272,6 +274,7 @@ F.updateMilitary <- function( h, g, p, dest, near )
         return;
     }
     local user=::World.State.getPlayer(), distance=p.getTile().getDistanceTo(user.getTile());
+    if (g.Mission=="revenge" || g.Mission=="challenge") {this.trackCompany(h,g,p,user,true);return;}
     local groundWatch=h.Kind=="holy" && g.Kind=="patrol" && this.signed() && !this.D.Court.Exposed
         && (!S.Flight.isEnabled() || !S.Mounts.Enemies.isEnemyMountsEnabled());
     local patrolWatch=g.Kind=="patrol" && this.isFrontier(h.Kind);
@@ -298,29 +301,14 @@ F.updateMilitary <- function( h, g, p, dest, near )
     {
         local origin=this.site(h);
         if (origin==null || origin.getTile().getDistanceTo(p.getTile())>this.period(this.D.Day)[8]+1) { this.goHome(g,p); return; }
-        if (this.D.Day>100 || h.IsAlert)
-        {
-            local hostile=this.canHunt(h,g,user) && user.isAttackable() && user.isAttackableByAI() && !::World.FactionManager.getFaction(h.Owner).isAlliedWithPlayer();
-            if (hostile && !(h.Kind=="court" && this.signed()) && distance<=4 && user.getVisibilityMult()>0.0 && distance<=p.getVisionRadius()*user.getVisibilityMult() && g.Chase==null && g.Kind!="border")
-            {
-                g.Chase={ X=p.getTile().SquareCoords.X, Y=p.getTile().SquareCoords.Y, End=this.D.Day+2 };
-                this.route(p,user.getTile());
-            }
-            if (g.Chase!=null)
-            {
-                local anchor=::World.getTileSquare(g.Chase.X,g.Chase.Y);
-                if (anchor.getDistanceTo(p.getTile())>=g.Limit || this.D.Day>=g.Chase.End || !hostile) this.goHome(g,p);
-                else if (distance<=1 && !user.isInCombat()) ::World.State.startCombat(p.getPos());
-                else if (distance<=4) this.route(p,user.getTile());
-                return;
-            }
-        }
+        if ((this.D.Day>100 || h.IsAlert || g.Chase!=null) && g.Kind!="border" &&
+            this.trackCompany(h,g,p,user,false)) return;
         if (!near) return;
         if (++g.Part>=3) { this.goHome(g,p); return; }
-        local next=this.localDestination(h,g.Kind=="patrol");
+        local next=this.localDestination(h,g.Kind=="patrol",g.Destination);
         if (next==null) { this.goHome(g,p); return; }
         g.Destination=next.getID();
-        if (!this.route(p,next.getTile())) this.goHome(g,p);
+        if (!this.route(p,next.getTile(),g)) this.goHome(g,p);
         return;
     }
     if (!near) return;
@@ -374,6 +362,7 @@ F.prepareTreasury <- function( h, target, at )
 F.WarExpeditionDays <- [10,12];
 F.militaryDay <- function( h, d )
 {
+    this.stageOrders(h,d);
     if (this.isFrontier(h.Kind)) return this.frontierDay(h,d);
     this.rotateState(h);
     if (h.Frozen || h.Destroyed || h.Siege || h.Suspended>d || this.IsPreSim) { this.dropCampaignPlan(h); return; }
@@ -386,7 +375,7 @@ F.militaryDay <- function( h, d )
     }
     local p=this.period(d), live="Live" in this.D.Crises && this.D.Crises.Live!="none", own=this.site(h);
     if (own==null) return;
-    local target=this.nearHub(h,false,d<=100?24:999);
+    local target=this.strategicTarget(h,d<=100?24:999);
     if (h.Plan!=null && (d>=h.Plan.Day || h.Plan.Started+30<d || target==null || h.Plan.Target!=target.UID || h.Plan.Epoch!=target.Epoch))
         h.Plan=null;
     foreach (id,plan in clone this.D.Plans)
@@ -433,11 +422,7 @@ F.militaryDay <- function( h, d )
     if (d>=h.Due.Raid && d>=31 && h.Kind!="holy")
     {
         h.Due.Raid=d+::Math.rand(15,21);
-        local child=null;
-        foreach (a in target.Children)
-        {
-            if (a.Active && (child==null || a.Index==0)) child=a;
-        }
+        local child=this.strategicChild(h,target);
         if (child!=null)
         {
             local dest=this.entity(child.ID);

@@ -39,29 +39,29 @@ F.Facilities.undead <- [
     slot("undead_legion_foundry","古帝军团铸甲陵","Steppe Hills Highlands",{LegionCohort=24},25),
     slot("undead_chariot_ossuary","冥渊骸兽骨厩","Steppe Desert Tundra",{NecroSteedPool=8,NecroAirPool=6})];
 F.Defense.barbarian <- [
-    ["barbarian_khan_boss",1,"war_mammoth"],["lord",1,"tundra_mammoth"],["chosen",1,"tundra_mammoth"],
-    ["battle_mammoth",1],["eagle_rider",3,"frost_eagle_mount"],["ironbreaker",4],["chosen",4],["frost_unhold",1],
+    ["barbarian_khan_boss",1,"war_mammoth"],["lord",1,"tundra_mammoth"],["chosen",1,"tundra_mammoth",1],
+    ["battle_mammoth",1],["eagle_rider",3,"frost_eagle_mount",1],["ironbreaker",4,"",1],["chosen",4,"",1],["frost_unhold",1],
     ["drummer",1],["beastmaster",1],["wolf_marauder",2,"tamed_direwolf"],
     ["battle_mammoth",1,"",0,0,1],["eagle_beast",2,"",0,1,2],["frost_unhold",1,"",0,0,1],
     ["ironbreaker",2,"",0,2,2],["marauder",2,"",0,0,2],["marauder",2,"",0,1,2],["skald",2,"",0,2,2]];
 F.Defense.orc_bloodfang <- [
-    ["orc_bloodfang_boss",1,"ironmane_boar"],["warlord",1],["rock_guard",2],["warrior",3,"ironmane_boar"],
-    ["warrior",8,"",2],["berserker",4],["shaman",1],
+    ["orc_bloodfang_boss",1,"ironmane_boar"],["warlord",1],["rock_guard",2],["warrior",3,"ironmane_boar",1],
+    ["warrior",8,"",2],["berserker",4,"",1],["shaman",1],
     ["warrior",4,"war_boar",0,0,4],["rock_guard",1,"",0,1,1],["berserker",3,"",0,1,3],["warrior",4,"",0,2,4],["young",2]];
 F.Defense.orc_mirefang <- [
-    ["orc_mirefang_boss",1,"wyvern_tamed"],["shaman",2],["bog_guard",2],["sky_raider",3,"wyvern_young"],
-    ["wyvern_rider",2,"wyvern_tamed"],["warrior",6,"",1],["berserker",4],
+    ["orc_mirefang_boss",1,"wyvern_tamed"],["shaman",2],["bog_guard",2],["sky_raider",3,"wyvern_young",1],
+    ["wyvern_rider",2,"wyvern_tamed",1],["warrior",6,"",1],["berserker",4,"",1],
     ["dragon_beast",2,"",0,0,2],["sky_raider",2,"wyvern_young",0,0,2],["bog_guard",1,"",0,1,1],
     ["warrior",3,"",0,1,3],["shaman",1,"",0,2,1],["berserker",3,"",0,2,3],["young",2]];
 F.Defense.orc_skullsplitter <- [
-    ["orc_skullsplitter_boss",1],["ironscar_ravager",4],["crimson_chanter",2],["feral_boar_reaver",4,"war_boar",1],
-    ["bone_flayer",6,"",1],["scar_snatcher",3],
+    ["orc_skullsplitter_boss",1],["ironscar_ravager",4,"",1],["crimson_chanter",2],["feral_boar_reaver",4,"war_boar",1],
+    ["bone_flayer",6,"",2],["scar_snatcher",3],
     ["ironscar_ravager",1,"",0,0,1],["bone_flayer",3,"",0,0,3],["feral_boar_reaver",4,"war_boar",0,1,4],
     ["bone_flayer",4,"",0,2,4],["scar_snatcher",2]];
 F.Defense.undead <- [
     ["skeleton_boss",1,"nightmare"],["legatus",1,"undead_gryphon"],["vampire_lord",1],
-    ["centurion",1,"bone_warhorse"],["centurion",1,"gilded_necroserpent"],["priest",2],["undead_vampire",3],
-    ["undead_bat",2],["honor_guard",8],["veteran_pole",4],
+    ["centurion",1,"bone_warhorse",1],["centurion",1,"gilded_necroserpent"],["priest",2,"",1],["undead_vampire",3,"",1],
+    ["undead_bat",2],["honor_guard",8,"",2],["veteran_pole",4,"",1],
     ["honor_guard",4,"",0,1,4],["charred_elite",2,"",0,1,2],["decanus",2,"",0,1,2],
     ["gargoyle",2,"",0,2,2],["honor_guard",2,"bone_warhorse",0,2,2],["undead_vampire",2,"",0,0,2],["legion_med",2,"",0,0,2]];
 F.IndependentPrice <- {battle_mammoth="barbarian_tundra_mammoth",eagle_beast="frost_eagle",rock_guard="orc_rock_unhold",

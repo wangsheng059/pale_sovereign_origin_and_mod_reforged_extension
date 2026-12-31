@@ -94,7 +94,7 @@ F.bindFrontier <- function(h,s)
     if (::doesBrushExist(brush) && s.hasSprite("body")) s.getSprite("body").setBrush(brush);
     if ("Transient" in h) s.getSprite("body").setBrush(h.Kind=="barbarian"?"fh_exile":"fh_revival");
     if (this.isTribe(h.Kind)) this.layer(s,"fh_war_banner",conquered?"":"fh_"+h.Kind+"_flag");
-    if (!conquered) s.m.Description=this.Frontiers[h.Kind][1]+"的核心据点。"+"摧毁附属设施可切断补给，削减第二波守军。";
+    if (!conquered) s.m.Description=this.Frontiers[h.Kind][1]+"的核心据点。"+"摧毁附属设施可切断补给，削减守军。";
 };
 F.directAlliance <- function(a,id,yes)
 {

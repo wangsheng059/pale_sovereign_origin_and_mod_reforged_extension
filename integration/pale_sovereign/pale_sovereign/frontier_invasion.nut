@@ -248,6 +248,7 @@ F.retireFront <- function(epoch)
 F.frontTarget <- function(h,kind,small=false)
 {
     if (!this.freshHome(h)) return null;
+    if (!small) {local target=this.strategicTarget(h,999,kind);if (target!=null && this.freshHome(target) && !target.Siege) return this.site(target);}
     local origin=this.site(h).getTile(), best=null, low=99999.0;
     local candidates=[];
     if (small)
@@ -546,7 +547,7 @@ F.specialMarch <- function(h,g,p,dest,near)
     }
     if (this.D.Day<r.Hold || p.isInCombat() || dest.isInCombat()) return true;
     if (r.Role=="WinterSiege") { this.retreatWinter(c,r,h,g,p);return true; }
-    if (r.Role=="BarbarianVanguard" && this.of(dest)==null) this.occupyWinterVillage(dest);
+    if (r.Role=="BarbarianVanguard" && this.of(dest)==null && this.occupyWinterVillage(dest)) this.splitOutpost(c,h,g,p,dest);
     if (r.At in c.Obelisks && c.Obelisks[r.At].State=="siphoning") this.cancelSiphon(c,c.Obelisks[r.At],false);
     this.endFrontTask(r,"arrived");
     local foe=this.of(dest);

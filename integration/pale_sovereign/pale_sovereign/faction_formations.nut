@@ -322,9 +322,9 @@ F.guardLine <- function(h)
 F.trainGuard <- function(h,i,u,day)
 {
     if(!("Training" in u) || day<u.Training.Day || day<=h.LastBattle+2 || u.HP<1000 || !u.Alive || !u.InService) return false;
-    local task=u.Training, v=this.unit(h,task.Role,task.Mount,false,u.Slot,u.Index);
+    local task=u.Training, v=this.unit(h,task.Role,task.Mount,u.Champion,u.Slot,u.Index);
     if(!this.readyRole(h,v)) return false;
-    local price=this.priceUnit(h,v.Role,v.Mount);
+    local price=this.priceUnit(h,v.Role,v.Mount,v.Champion,v.Bloodline);
     if(price==null || !this.debit(h,"train."+u.UID,price.Cost,true)) return false;
     this.chargeUnit(h,v,price);
     h.Roster[i]=v;

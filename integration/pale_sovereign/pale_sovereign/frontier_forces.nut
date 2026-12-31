@@ -429,6 +429,7 @@ F.frontierOrder <- function(h,kind,target,crisis=false)
                 Contributors=src,Holds=holds,Members=squad,Donors=names,Power=sum,Tier=tier,Created=d,Day=d+(warning?5:0),Deadline=d+10,
                 State="reserved",Seen=target.isDiscovered(),TargetEpoch=target.getFlags().getAsInt("FH_Epoch"),Frontier=true,Seed=seed,
                 Title=joint?"血誓兽潮三部联军":this.FrontierLines[h.Kind][lines[0]][0],TargetFaction=target.getFaction()};
+            this.bindRaid(plan,target);
             if (leader!=null) plan.Personal <- leader.Role;
             this.D.Plans[uid] <- plan;
             if (warning) this.report("warning",h,target,plan.Day,0,kind,uid);
@@ -484,6 +485,11 @@ F.frontierDispatch <- function(h,kind,target,crisis=false,tag="")
     if (plan==null && kind=="joint") plan=this.buildOperation(h,"expedition",target,null,crisis);
     if (plan==null) return null;
     if (tag!="") plan.SpecialOrder <- tag;
+    if (tag=="revenge" || tag=="challenge")
+    {
+        local seen=target.getTile().SquareCoords;
+        plan.HuntFrom <- {X=seen.X,Y=seen.Y};
+    }
     if (plan.Day<=this.D.Day) return this.launchPlan(plan);
     return plan;
 };
@@ -585,7 +591,7 @@ F.frontierDay <- function(h,d)
     }
     if (live && !this.isTribe(h.Kind)) return;
     if (d<h.Due.Raid || d<31 || h.Kind=="undead" && !live) return;
-    local target=this.nearHub(h,false,d<=100?30:999,"north");
+    local target=this.strategicTarget(h,d<=100?30:999,h.Kind=="barbarian"?"north":"");
     if (target==null) return;
     local multi=this.isTribe(h.Kind) && live && this.bloodOathReady();
     if (multi && h.Kind!="orc_bloodfang") return;

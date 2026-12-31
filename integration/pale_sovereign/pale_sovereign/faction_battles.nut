@@ -74,16 +74,17 @@ F.closeBats <- function( b )
 };
 F.prepareWaves <- function( h, b, troops, players, allies, pets, legal = 32 )
 {
-    local frontier=h!=null && this.isFrontier(h.Kind) && ("Kind" in b && (b.Kind=="location" || b.Kind=="assault"));
-    if (frontier) legal=::Math.min(legal,this.Frontiers[h.Kind][5]);
-    local plan = this.waveBudget(players,allies,pets,troops.len(),8,legal);
-    b.PlanA = b.PlanA || plan.PlanA;
-    if (!frontier && h!=null && "Kind" in b && b.Kind=="assault") this.orderReserve(h,troops,plan.First);
+    local garrison=h!=null && "Kind" in b && (b.Kind=="location" || b.Kind=="assault");
+    local plan=garrison ? {First=troops.len(),PlanA=troops.len()>32 || players+allies+pets+troops.len()>48}
+        : this.waveBudget(players,allies,pets,troops.len(),8,legal);
+    b.PlanA=b.PlanA || plan.PlanA;
+    if (garrison && "Insider" in b) this.orderReserve(h,troops,24);
     local ready = [];
     foreach (i,t in troops)
     {
         local key = t.FH_UnitUID;
         b.Enlisted[key] <- true;
+        if (garrison && "Insider" in b && i>=24) b.Insider[key] <- true;
         if (i < plan.First) ready.push(t);
         else { b.PendingWaves.push(t); b.Waiting[key] <- true; }
     }
@@ -108,13 +109,8 @@ F.deploy <- function( s, r, p )
     }
     this.Active = b;
     this.observe(h,this.takeSample());
-    if (this.gateReady(h) && troops.len()>24)
-    {
-        b.Insider <- true;
-        b.Next=4;
-    }
-    p.Entities = this.prepareWaves(h,b,troops,this.playerCount(),0,0,"Insider" in b?24:32);
-    // The hub already owns every slot. Never run legacy random substitutions after the wave split.
+    if (this.gateReady(h) && troops.len()>24) b.Insider <- {};
+    p.Entities = this.prepareWaves(h,b,troops,this.playerCount(),0,0);
     if (p.Entities.len()==0) { this.cancelBattle(r);return false; }
     p.FH_SiegeBossInjected <- true;
     p.FH_Scene <- b.Scene;
@@ -575,6 +571,9 @@ S.Mod.hook("scripts/entity/tactical/tactical_entity_manager", function(q)
         if ("FH_NoSpace" in p) { ::logWarning("[FactionHub] no safe first wave");return false; }
         F.beginTrick(p);
         local result = __original(p);
+        local b=F.Active;
+        if (b!=null && (b.Kind=="assault" || b.Kind=="location"))
+            foreach (uid,_ in b.Enlisted) if (!(uid in b.Outcomes)) {b.Unresolved=true;b.Deferred.push(uid);}
         return result;
     };
     q.checkCombatFinished = @(__original) function( _forceFinish = false )
@@ -715,5 +714,20 @@ S.Mod.hook("scripts/skills/skill_container",function(q)
         local r = __original();
         if (F.Active != null && F.Active.Mist) F.syncMist();
         return r;
+    };
+});
+
+// A bribed gate delays the rear guard's actions without creating a second spawn.
+S.Mod.hook("scripts/entity/tactical/actor",function(q)
+{
+    q.onTurnStart = @(__original) function()
+    {
+        local result=__original(), b=F.Active;
+        if (b!=null && "Insider" in b && ::Time.getRound()<4)
+        {
+            local uid=this.getFlags().get("FH_UnitUID");
+            if (uid!=null && uid in b.Insider && uid in b.Outcomes && b.Outcomes[uid].ActorID==this.getID()) this.setActionPoints(0);
+        }
+        return result;
     };
 });

@@ -95,7 +95,7 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                     c.eq(battle.Kind,"assault","type");
                     c.eq(battle.Enlisted.len(),stay,"only the occupiers");
                     foreach (uid,_ in battle.Enlisted) c.ok(band.find(uid)!=null,"known soldier");
-                    c.eq(battle.Outcomes.len(),::Math.min(32,stay),"first wave");
+                    c.eq(battle.Outcomes.len(),stay,"whole garrison");
                     c.ok(C.Battle==req && req.State=="active","committed");
                     c.eq(w.getMoralReputation(),before-5,"single war cost");
                     foreach (uid,row in battle.Outcomes)

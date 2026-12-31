@@ -72,13 +72,13 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                     c.ok(battle!=null && battle.Started && battle.Hub==h.UID && battle.PlanA,"wave battle");
                     c.eq(battle.Kind,"location","type");
                     c.eq(battle.Enlisted.len(),42,"enlisted");
-                    c.eq(battle.Outcomes.len(),32,"spawned");
-                    c.eq(battle.PendingWaves.len(),10,"pending");
+                    c.eq(battle.Outcomes.len(),42,"all defenders at deployment");
+                    c.eq(battle.PendingWaves.len(),0,"no pending garrison");
 
                     local startRound=::Time.getRound();
                     c.eq(F.beginWave(battle,1,false),0,"not yet");
                     local added=F.beginWave(battle,2,false);
-                    c.eq(added,10,"real reinforcements");
+                    c.eq(added,0,"no second spawn");
                     c.eq(F.beginWave(battle,2,true),0,"once per round");
                     c.eq(battle.Waiting.len()+battle.PendingWaves.len()+battle.Deferred.len(),0,"exhausted");
                     local seen={}, n=0, sky=0;

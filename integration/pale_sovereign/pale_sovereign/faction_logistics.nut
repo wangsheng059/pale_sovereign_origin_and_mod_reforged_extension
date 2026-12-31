@@ -98,6 +98,8 @@ F.route <- function( party, target, group=null, force=false )
             group.LastMove=this.D.Day;
             group.LastTile=this.worldTileKey(party.getTile());
             group.Replans <- 0;
+            group.LastProgress <- this.fieldHour();
+            if ("Waypoint" in group) delete group.Waypoint;
         }
     }
     c.clearOrders();
@@ -110,10 +112,30 @@ F.route <- function( party, target, group=null, force=false )
 };
 F.recoverTrip <- function( g,p,target )
 {
-    if (!("Trip" in g) || g.Replans>=2 || target==null || p.isInCombat() || g.State=="holding" ||
-        g.State=="stationed" || g.State=="retinue" || "Lamp" in g || this.worldTileKey(target.getTile())!=g.Trip.To) return;
-    if (this.D.Day-g.LastMove<2+g.Replans || this.D.Day>=g.Ends) return;
+    if (!("Trip" in g) || target==null || p.isInCombat() || g.State=="holding" || "Detour" in g ||
+        g.State=="stationed" || g.State=="retinue" || "Lamp" in g || g.Chase!=null || g.Mission=="revenge" || g.Mission=="challenge") return;
+    local now=this.fieldHour();
+    if (!("LastProgress" in g)) g.LastProgress <- now;
+    if ("Waypoint" in g && (now>=g.Waypoint || !p.getController().hasOrders()))
+    {
+        delete g.Waypoint;
+        this.route(p,target.getTile(),g,true);
+        return;
+    }
+    if (now-g.LastProgress<6+2*g.Replans || this.D.Day>=g.Ends) return;
+    g.LastProgress=now;
+    if (g.Replans>=3)
+    {
+        if (g.Cargo!="" && g.State=="outbound") this.resolveShipment(this.D.Shipments[g.Cargo],"returning");
+        else if (g.State=="outbound" && g.Kind!="engineers" && !this.fieldBound(g)) this.goHome(g,p);
+        return;
+    }
     ++g.Replans;
+    if (g.Replans>1)
+    {
+        local step=this.fieldStep(p,target.getTile(),false,2*g.Replans);
+        if (step!=null && this.route(p,step)) {g.Waypoint <- now+5;return;}
+    }
     this.route(p,target.getTile(),g,true);
 };
 F.publishTroops <- function( party,list )
@@ -481,6 +503,7 @@ F.arriveRepair <- function( g, h )
 F.partyLost <- function( g, intercepted = true )
 {
     if (!(g.UID in this.D.Parties)) return;
+    this.winterLoss(g,intercepted?"combat":"lost");
     local h = this.getHub(g.Source);
     if (g.Cargo != "")
     {
@@ -522,6 +545,7 @@ F.updateOrders <- function()
     local hour = this.D.Day*24 + ::World.getTime().Hours;
     if (hour == this.D.LastHour) return;
     this.D.LastHour = hour;
+    this.fieldSnapshot(hour);
     foreach (uid, g in clone this.D.Parties)
     {
         if (!(uid in this.D.Parties)) continue;
@@ -529,7 +553,7 @@ F.updateOrders <- function()
         if (p == null) { this.partyLost(g); continue; }
         if (p.isInCombat())
         {
-            g.LastMove=this.D.Day;
+            g.LastMove=this.D.Day;g.LastProgress <- hour;
             continue;
         }
         if (g.State == "closing") { this.endParty(g); continue; }
@@ -538,7 +562,13 @@ F.updateOrders <- function()
         if (g.State=="escort") continue;
         if ("Native" in g) { this.nativeDay(g,h,p); continue; }
         local position=this.worldTileKey(p.getTile());
-        if (position!=g.LastTile) {g.LastMove=this.D.Day; g.LastTile=position;}
+        if (position!=g.LastTile)
+        {
+            g.LastMove=this.D.Day;g.LastTile=position;g.LastProgress <- hour;
+            if (!("Waypoint" in g)) g.Replans <- 0;
+        }
+        if (g.State=="outbound" && !this.checkRaid(h,g,true)) {this.goHome(g,p);continue;}
+        if ("Post" in g && this.winterPost(g,h,p)) continue;
         local dest = this.entity(g.Destination);
         if ("SignetRun" in g && g.State=="outbound" && g.Cargo in this.D.Shipments
             && this.signetStation(h,g,p,this.D.Shipments[g.Cargo],dest)) continue;
@@ -563,8 +593,10 @@ F.updateOrders <- function()
             if (!this.arriveRepair(g,h)) this.partyLost(g,false);
             continue;
         }
+        if (!near && !waiting && g.Ends>this.D.Day+1 && this.fieldTactics(h,g,p,dest)) continue;
         if (g.Cargo == "" && g.Kind != "engineers" && "updateMilitary" in this) this.updateMilitary(h,g,p,dest,near);
     }
+    this.Nearby.clear();
 };
 F.Hooks.Hour.push(@() F.updateOrders());
 F.Hooks.Rebind.push(@() F.rebindParties());

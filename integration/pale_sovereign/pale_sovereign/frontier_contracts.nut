@@ -398,7 +398,9 @@ F.closeFrontJob <- function(id,result,manual=false)
     if (j==null || j.UID!=id || j.State!="active") return false;
     local z=this.D.Front, win=result=="success", m=::World.Contracts.getActiveContract(), key=j.Key, c=this.campaign();
     j.State=result;j.Settled <- this.D.Day;z.Job="";
-    local final=win?j.Pay-j.Advance:result=="expired" && j.Participated?j.Pay/4:0;
+    local interrupted=result=="expired" && !manual && (j.Crisis!=0 || key=="n9" || key=="n8");
+    local pct=j.Participated?75:j.Shipment!="" && j.Days>0 && j.Escorted*2>=j.Days?50:25;
+    local final=win?j.Pay-j.Advance:interrupted?j.Pay*pct/100:result=="expired" && j.Participated?j.Pay/4:0;
     local refund=!win && j.Advance>0?::Math.min(j.Advance,::World.Assets.getMoney()):0;
     j.Final <- final;j.Refund <- refund;
     if (final!=refund) ::World.Assets.addMoney(final-refund);
@@ -427,7 +429,7 @@ F.closeFrontJob <- function(id,result,manual=false)
         }
     }
     if (!win && c!=null && key in c.Orders && c.Orders[key]==id) delete c.Orders[key];
-    if (!manual && m!=null && m.getID()==j.Native && m.m.Flags.get("FH_Contract")==id) ::World.Contracts.finishActiveContract(!win);
+    if (!manual && m!=null && m.getID()==j.Native && m.m.Flags.get("FH_Contract")==id) ::World.Contracts.finishActiveContract(!win && !interrupted);
     local verdict=win?"履约":result=="cancel"?"弃约":result=="expired"?"军情已变，结案":"未能完成";
     this.notice("《"+j.Title+"》"+verdict+"。结清 "+final+" 克朗，退回预付 "+refund+" 克朗。",id);
     return true;

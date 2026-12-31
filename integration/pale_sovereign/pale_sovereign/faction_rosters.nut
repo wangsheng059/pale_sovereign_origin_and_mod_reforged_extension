@@ -4,26 +4,26 @@ local S = ::PaleSovereign, F = S.FH;
 F.Defense <- {
     north = [
         ["noble_citadel_marshal_boss",1,"royal_gryphon"], ["noble_aerie_commander_boss",1,"royal_pegasus"],
-        ["heavy",8,"",0,3,4], ["heavy_bill",4,"",0,3,1], ["arbalest",4,"",1], ["sword",2,"",1],
-        ["knight",2,"knight_warhorse"], ["paladin",1,"knight_warhorse",1], ["pegasus",4,"royal_pegasus",0,0,2],
+        ["heavy",8,"",0,3,4], ["heavy_bill",4,"",1,3,1], ["arbalest",4,"",1], ["sword",2,"",1],
+        ["knight",2,"knight_warhorse",1], ["paladin",1,"knight_warhorse",1], ["pegasus",4,"royal_pegasus",0,0,2],
         ["pegasus",3,"royal_pegasus",0,0,2], ["pegasus",2,"royal_pegasus",0,0,1], ["gryphon",1,"royal_gryphon",1,0,1],
         ["sergeant",1],["standard",1],["fencer",1]
     ],
     south = [
         ["southern_vizier_general_boss",1,"serpent_mount"],["southern_golden_eagle_captain_boss",1,"golden_eagle"],
-        ["conscript",8,"",0,3,2],["polearm",5],["gunner",4,"",1],["assassin",2,"",1],["officer",2,"war_camel",1],
+        ["conscript",8,"",0,3,2],["polearm",5,"",1],["gunner",4,"",2],["assassin",2,"",1],["officer",2,"war_camel",1],
         ["officer",1],["mortar",1,"",0,2,1],["engineer",2,"",0,2,2],["eagle",3,"desert_eagle",0,0,3],
         ["eagle",1,"golden_eagle",1],["slave",3,"",0,3,3]
     ],
     court = [
         ["goblin_king_boss",1,"giant_spider"],["goblin_arch_shaman_boss",1,"sky_hunter_bat"],["goblin_marshal_boss",1,"frenzied_direwolf"],
-        ["hunter",3,"sky_hunter_bat",0,0,1],["bat_rider",4,"cave_bat",0,0,2],["shaman",1,"cave_bat"],
-        ["rider",8,"dire_mount_wolf",0,1,3],["rider",6,"venomfang_spider",0,2,2],["spider",3,"wild_giant_spider",0,2,3],
-        ["overseer",2,"",2],["ambusher",2,"",0,0,2],["guerrilla",3,"",0,1,3],["ambusher",3,"",0,2,3],["skirmisher",4]
+        ["hunter",3,"sky_hunter_bat",1,0,1],["bat_rider",4,"cave_bat",1,0,2],["shaman",1,"cave_bat",1],
+        ["rider",8,"dire_mount_wolf",1,1,3],["rider",6,"venomfang_spider",1,2,2],["spider",3,"wild_giant_spider",0,2,3],
+        ["overseer",2,"",2],["ambusher",2,"",0,0,2],["guerrilla",3,"",1,1,3],["ambusher",3,"",1,2,3],["skirmisher",4]
     ],
     holy = [
         ["grandmaster",1,"sanctum_gryphon"],["cardinal",1],["witch_master",1],["judge",4,"",2],["inquisitor",1,"",1],
-        ["templar",4],["oath",5,"",1],["priest",2],["hunter_champ",1,"",1],["hunter",4],["monk",5,"",1],["penitent",4,"",0,2,4]
+        ["templar",4,"",1],["oath",5,"",1],["priest",2],["hunter_champ",1,"",1],["hunter",4],["monk",5,"",1],["penitent",4,"",0,2,4]
     ]
 };
 F.isBoss <- @(role) role.find("_boss") != null || role == "grandmaster" || role == "cardinal" || role == "witch_master";
@@ -106,6 +106,7 @@ F.guardInit <- function( h )
             h.Roster.push(u);
         }
     if (!this.isFrontier(h.Kind)) this.guardLine(h);
+    h.GuardGrade <- 2;
     h.Prepared = true;
     h.Intercepted <- 0;
     h.MissingSince <- -1;
@@ -378,3 +379,30 @@ F.Hooks.Rebind.push(function()
 {
     foreach (h in F.hubs()) if (F.isLocation(h)) F.refreshLocation(h);
 });
+
+// Upgrade fixed seats once in existing campaigns. Never replace an actor or
+// overwrite a casualty, injury, ownership transition or captured occupation force.
+F.upgradeGuard <- function(h)
+{
+    if ("GuardGrade" in h || "Transient" in h || h.Destroyed || h.Frozen || h.Siege || !h.Prepared ||
+        !(h.Kind in this.Defense) || "Continuation" in h && h.Continuation.Epoch==h.Epoch) return;
+    local slots={}, n=0, desired=0, have=0;
+    foreach (row in this.Defense[h.Kind])
+        for (local i=0;i<row[1];++i)
+        {
+            ++n;
+            if (row.len()>3 && i<row[3]) {slots[h.UID+"/guard/"+n] <- true;++desired;}
+        }
+    foreach (u in h.Roster) if (!u.Boss && u.Champion) ++have;
+    foreach (u in h.Roster)
+    {
+        if (have>=desired) break;
+        if (u.Boss || u.Champion || !(u.Slot in slots) || "OriginalVariant" in u) continue;
+        u.Champion=true;
+        if ("ReplacementBloodline" in u) delete u.ReplacementBloodline;
+        ++have;
+    }
+    h.GuardGrade <- 2;
+    if (this.isLocation(h)) this.refreshLocation(h);
+};
+F.Hooks.Day.push(@(h,d) F.upgradeGuard(h));
