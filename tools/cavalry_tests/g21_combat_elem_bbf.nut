@@ -1707,7 +1707,7 @@ local function frontier(c)
         c.eq(values(B.Bands.AMMO[0])+";"+values(B.Bands.AMMO[1])+";"+values(B.Bands.AMMO[2])+";"+values(B.Bands.AMMO[3]),"1,1;2,2;3,3;4,5","BBF AMMO flat bands");
         c.eq(values(B.Bands.SHD[0])+";"+values(B.Bands.SHD[1])+";"+values(B.Bands.SHD[2])+";"+values(B.Bands.SHD[3]),"2,5;4,8;6,12;9,14","BBF SHD flat bands");
 
-        local jav=::new(weapons+"throwing_javelin"), javRec=B.capture(jav,"weapon");
+        local jav=::new(weapons+"javelin"), javRec=B.capture(jav,"weapon");
         c.eq(javRec.Version,3,"new capture is Version 3");
         local javPool=B.rollingPool(jav,javRec,2,{},0), javHasDur=false, javHasAmmo=false;
         foreach(grp in javPool) foreach(it in grp.Items)
@@ -1724,7 +1724,7 @@ local function frontier(c)
         local javAmmoTxt=""; foreach(row in javTT) if ("text" in row && row.text.find("投掷弹药")!=null) javAmmoTxt=row.text;
         c.ok(javAmmoTxt!="" && javAmmoTxt.find("+2")!=null && javAmmoTxt.find("%")==null,"v3 AMMO tooltip omits %");
 
-        local axe=::new(weapons+"handaxe"), axeRec=B.capture(axe,"weapon"), baseShd=axeRec.Original.ShieldDamage;
+        local axe=::new(weapons+"hand_axe"), axeRec=B.capture(axe,"weapon"), baseShd=axeRec.Original.ShieldDamage;
         axeRec.Stats={Kind="weapon",TierName="Rare",TierID=2,Keys=["SHD"],SHD=5};
         B.apply(axe,axeRec,null,true);
         c.eq(axe.m.ShieldDamage,baseShd+5,"v3 SHD adds flat shield damage");
@@ -1732,7 +1732,7 @@ local function frontier(c)
         local axeShdTxt=""; foreach(row in axeTT) if ("text" in row && row.text.find("破盾伤害")!=null) axeShdTxt=row.text;
         c.ok(axeShdTxt!="" && axeShdTxt.find("+5")!=null && axeShdTxt.find("%")==null,"v3 SHD tooltip omits %");
 
-        local legAxe=::new(weapons+"handaxe"), legRec=B.capture(legAxe,"weapon");
+        local legAxe=::new(weapons+"hand_axe"), legRec=B.capture(legAxe,"weapon");
         legRec.Version=2;
         legRec.Stats={Kind="weapon",TierName="Rare",TierID=2,Keys=["SHD"],SHD=50};
         B.apply(legAxe,legRec,null,true);
