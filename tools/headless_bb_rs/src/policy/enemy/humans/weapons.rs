@@ -90,7 +90,7 @@ fn has_target(b: &FlatBattleState, uid: usize, range: std::ops::RangeInclusive<i
 
 fn foes(b: &FlatBattleState, uid: usize) -> impl Iterator<Item = &FlatActor> {
     let side = b.actors[uid].side;
-    b.actors[..b.n_actors].iter().filter(move |o| o.side != side && o.alive_on_map() && !o.non_combatant())
+    b.actors[..b.n_actors].iter().filter(move |o| o.side != side && o.alive_on_map() && !o.non_combatant() && b.tracks_foe(uid, o.uid as usize))
 }
 
 /// A fighter nobody holds, who gets here within a turn (`queryActorTurnsNearTarget`).

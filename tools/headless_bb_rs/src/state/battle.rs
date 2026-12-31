@@ -1766,7 +1766,7 @@ impl FlatBattleState {
                 continue;
             }
             let mut seen = (e.flags2 & FL2_PUBLIC_VIS_ROUND) != 0;
-            if !seen {
+            if !seen && !(e.enemy_reply && e.enemy_contact == super::EnemyContact::Undetected && c.concealed(ei)) {
                 for ai in 0..c.n_actors {
                     let a = &c.actors[ai];
                     if !a.alive() || a.side != 0 || a.tile < 0 {

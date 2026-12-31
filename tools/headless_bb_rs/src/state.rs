@@ -5,6 +5,8 @@ use std::sync::atomic::AtomicU64;
 mod actor;
 mod bag_weapon;
 mod battle;
+mod contacts;
+pub use contacts::EnemyContact;
 mod beast;
 mod flags;
 mod flight;

@@ -395,7 +395,12 @@ pub fn move_actor_opts(b: &mut FlatBattleState, uid: usize, dest: i16, ap_cost: 
         b.occ_actor[old_t as usize] = -1;
     }
     b.occ_actor[dest as usize] = uid as i16;
+    let came_from_cover = b.concealed(uid);
     b.actors[uid].tile = dest;
+    if !came_from_cover || !b.concealed(uid) || b.actors[uid].enemy_contact == EnemyContact::Revealed {
+        b.actors[uid].enemy_contact = EnemyContact::Tracked;
+    }
+    b.observe_adjacent(uid);
     b.actors[uid].soul.step(steps.max(0) as u8, b.round);
     b.actors[uid].zoc_pass = false;
     b.actors[uid].ap = (b.actors[uid].ap - ap_cost).max(0);

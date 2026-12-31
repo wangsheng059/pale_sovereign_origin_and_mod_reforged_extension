@@ -607,8 +607,7 @@ fn batch_eval_policy_priors_ort(
         .par_iter()
         .map(|&(st, uid, cands, is_min)| {
             let g = if is_min {
-                let mut fl = st.fast_clone(0);
-                fl.flip_perspective();
+                let fl = st.enemy_reply_state(uid);
                 extract_public_graph_with_cands(&fl, uid, Some(cands), false)
             } else {
                 extract_public_graph_with_cands(st, uid, Some(cands), false)

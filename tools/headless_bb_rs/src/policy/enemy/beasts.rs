@@ -38,7 +38,7 @@ pub(super) fn step(b: &mut FlatBattleState, uid: usize) -> Option<u8> {
 
 fn foes(b: &FlatBattleState, uid: usize) -> impl Iterator<Item = usize> + '_ {
     let side = b.actors[uid].side;
-    (0..b.n_actors).filter(move |&o| b.actors[o].side != side && b.actors[o].alive_on_map() && !b.actors[o].non_combatant())
+    (0..b.n_actors).filter(move |&o| b.actors[o].side != side && b.actors[o].alive_on_map() && !b.actors[o].non_combatant() && b.tracks_foe(uid, o))
 }
 
 /// The enemy the filter lets through with the highest score.

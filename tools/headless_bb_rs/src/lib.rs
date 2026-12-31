@@ -62,3 +62,5 @@ mod tests_enemy;
 mod tests_talents;
 #[cfg(test)]
 mod tests_flight;
+#[cfg(test)]
+mod tests_v63;

@@ -2594,6 +2594,7 @@ fn parse_live_public_value_inner(
                 a.burn_out_lance();
             }
             explicit_lw[uid] = av.get("lwAct").and_then(|x| x.as_bool());
+            a.load_enemy_contact(av, &state);
             state.actors[uid] = a;
             state.occ_actor[a.tile as usize] = uid as i16;
             state.n_actors += 1;

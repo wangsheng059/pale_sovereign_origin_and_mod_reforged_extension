@@ -75,7 +75,7 @@ fn in_range(b: &FlatBattleState, uid: usize, from: i16, foe: usize, p: &AttackPr
 
 fn targets(b: &FlatBattleState, uid: usize) -> Vec<usize> {
     let side = b.actors[uid].side;
-    (0..b.n_actors).filter(|&o| b.actors[o].side != side && b.actors[o].alive_on_map() && !b.actors[o].non_combatant()).collect()
+    (0..b.n_actors).filter(|&o| b.actors[o].side != side && b.actors[o].alive_on_map() && !b.actors[o].non_combatant() && b.tracks_foe(uid, o)).collect()
 }
 
 /// `FireAI.estimate`: what the fire adds to an arrow that hits.

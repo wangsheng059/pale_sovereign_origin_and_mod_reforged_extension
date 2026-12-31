@@ -119,7 +119,7 @@ fn foes<'a>(b: &'a FlatBattleState, uid: usize, terms: &'a Terms) -> impl Iterat
     let a = &b.actors[uid];
     (0..b.n_actors).filter(move |&o| {
         let t = &b.actors[o];
-        t.side != a.side && t.alive_on_map() && !t.non_combatant() && terms.reaches(b, a.tile, t.tile)
+        t.side != a.side && t.alive_on_map() && !t.non_combatant() && terms.reaches(b, a.tile, t.tile) && b.can_pinpoint(uid, a.tile, o)
     })
 }
 

@@ -93,7 +93,7 @@ impl Survey {
         let mut foes = Vec::new();
         for o in 0..b.n_actors {
             let t = &b.actors[o];
-            if t.side == me.side || !t.alive_on_map() || t.non_combatant() {
+            if t.side == me.side || !t.alive_on_map() || t.non_combatant() || !b.tracks_foe(uid, o) {
                 continue;
             }
             foes.push(profile(b, uid, o, &allies, &swing));

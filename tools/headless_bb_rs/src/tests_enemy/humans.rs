@@ -1132,7 +1132,7 @@ fn a_board_that_does_not_say_knows_what_orcs_are_like() {
 }
 
 #[test]
-fn no_hill_keeps_an_enemy_from_shooting() {
+fn level_two_ridge_preserves_pursuit_but_blocks_stationary_fire() {
     let mut archer = unit(1, 1, 6, 2);
     (archer["isRng"], archer["isBow"], archer["ammo"], archer["pMaxR"]) = (json!(true), json!(true), json!(10), json!(7));
     archer["skSlots"] = json!([["actives.quick_shot", 4, 10, 2, 7, 0, 13]]);
@@ -1145,11 +1145,13 @@ fn no_hill_keeps_an_enemy_from_shooting() {
         }
     }
     assert!(!has_los(&b.map, here, there));
-    assert!(can_aim(&b, 0, here, there) && !can_aim(&b, 1, there, here), "only the enemies");
+    // V6.3 sight probe ringBow2: the agent knows its foe and cannot shoot.
+    assert!(b.tracks_foe(0, 1));
+    assert!(!can_aim(&b, 0, here, there) && !can_aim(&b, 1, there, here));
     on_actor_turn_start(&mut b, 0);
     let ammo = b.actors[0].ammo;
     step_ordinary(&mut b, 0, REGIME_ENEMY_AGGRO);
-    assert!(b.actors[0].ammo < ammo && b.actors[0].tile == here);
+    assert_eq!(b.actors[0].ammo, ammo);
 }
 
 #[test]

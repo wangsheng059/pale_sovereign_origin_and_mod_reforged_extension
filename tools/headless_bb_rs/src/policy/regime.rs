@@ -534,7 +534,7 @@ pub fn step_ordinary(b: &mut FlatBattleState, uid: usize, regime: u8) -> u8 {
     let mut min_active_ed = 99i32;
     for i in 0..b.n_actors {
         let e = &b.actors[i];
-        if e.alive() && !e.non_combatant() && !e.is_immobile_mortar() && e.side != side && e.tile >= 0 {
+        if e.alive() && !e.non_combatant() && !e.is_immobile_mortar() && e.side != side && e.tile >= 0 && b.tracks_foe(uid, i) {
             let d = b.map.tile_dist(a.tile, e.tile);
             // Its arms are to be fought, which hurts it too; whoever has to walk up to it stays away.
             if maw == Some(i) && d > 1 && a.pri_max_r <= 1 {

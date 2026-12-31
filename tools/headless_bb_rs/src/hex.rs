@@ -7,19 +7,26 @@ use crate::state::{
     PERK2_PHALANX, PERK_SHIELD_SERGEANT, SDMG_PIERCING, Talent,
 };
 
-/// Whether `uid` could aim from `from` at somebody on `to`. Hills and trees never keep an enemy from shooting: over 1,700
-/// recorded shots he picked men behind them as often as others, even men whom none of his side had in sight.
-/// Airborne shooters and airborne targets ignore all terrain/obstacle LOS blocks (§2.1 / §2.8).
+/// Direct targeting from a prospective origin. Enemy tracking is global on
+/// open ground, but the native skill still checks visibility before firing.
 #[inline]
 pub fn can_aim(b: &FlatBattleState, uid: usize, from: i16, to: i16) -> bool {
-    let tgt_air = to >= 0
-        && (to as usize) < b.map.n_tiles
-        && b.occ_actor[to as usize] >= 0
-        && b.actors[b.occ_actor[to as usize] as usize].is_airborne();
-    b.actors[uid].is_airborne()
-        || tgt_air
-        || (b.has_own_ai(uid) && !b.is_mirror)
-        || has_los(&b.map, from, to)
+    if from < 0 || to < 0 || from as usize >= b.map.n_tiles || to as usize >= b.map.n_tiles {
+        return false;
+    }
+    let a = &b.actors[uid];
+    let target = b.occ_actor[to as usize];
+    if target >= 0 && !b.can_pinpoint(uid, from, target as usize) {
+        return false;
+    }
+    let native = !b.is_mirror && (b.has_own_ai(uid) || a.enemy_reply);
+    if native {
+        let dz = i32::from(b.map.levels[from as usize]) - i32::from(b.map.levels[to as usize]);
+        if b.map.tile_dist(from, to) > a.effective_vision() + dz.max(0) {
+            return false;
+        }
+    }
+    a.is_airborne() || (target >= 0 && b.actors[target as usize].is_airborne()) || ray_clear(&b.map, from, to, native)
 }
 
 /// Layer-aware Line-of-Sight check: returns `true` whenever either endpoint is airborne (§2.1 / §2.8).
@@ -33,6 +40,11 @@ pub fn has_los_actors(b: &FlatBattleState, atk_uid: usize, atk_tile: i16, tgt_ui
 /// Exact Battle Brothers odd-q cube-coordinate hex Line-of-Sight check (symmetric, with 3D cliff overhang slope occlusion).
 #[inline]
 pub fn has_los(map: &FlatMap, t1: i16, t2: i16) -> bool {
+    ray_clear(map, t1, t2, false)
+}
+
+#[inline]
+fn ray_clear(map: &FlatMap, t1: i16, t2: i16, native_shot: bool) -> bool {
     if t1 < 0 || t2 < 0 {
         return false;
     }
@@ -84,6 +96,11 @@ pub fn has_los(map: &FlatMap, t1: i16, t2: i16) -> bool {
             if idx >= 0 && idx != ta && idx != tb {
                 let iu = idx as usize;
                 let ml = map.levels[iu];
+                // Native bows and crossbows clear a one-level bare ridge
+                // between equal-height endpoints (sight: ringBow1/2).
+                if native_shot && l0 == l1 && ml as i16 == l0 as i16 + 1 && map.blocks_los[iu] == 0 {
+                    continue;
+                }
                 if ml > max_end_lvl || (map.blocks_los[iu] != 0 && ml >= max_end_lvl) {
                     return false;
                 }

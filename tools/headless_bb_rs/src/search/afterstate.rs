@@ -3128,9 +3128,7 @@ pub(super) fn batch_eval_afterstate_priors_ort(
         .map(|((&(st, uid, cands, is_min), (start, span)), cf)| {
             let k = span.len() - 1;
             let st_use = if is_min {
-                let mut fl = st.fast_clone(0);
-                fl.flip_perspective();
-                Some(fl)
+                Some(st.enemy_reply_state(uid))
             } else {
                 None
             };

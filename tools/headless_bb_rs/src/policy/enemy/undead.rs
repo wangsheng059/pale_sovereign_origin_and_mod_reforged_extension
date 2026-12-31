@@ -65,7 +65,7 @@ fn foes_of(b: &FlatBattleState, uid: usize) -> impl Iterator<Item = usize> + Clo
     let side = b.actors[uid].side;
     (0..b.n_actors).filter(move |&i| {
         let o = &b.actors[i];
-        o.side != side && o.alive_on_map() && !o.non_combatant()
+        o.side != side && o.alive_on_map() && !o.non_combatant() && b.tracks_foe(uid, i)
     })
 }
 

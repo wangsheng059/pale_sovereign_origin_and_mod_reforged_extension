@@ -238,6 +238,9 @@ pub fn is_pale_company_view(view: &PublicBoardView<'_>, side: u8) -> bool {
 
 /// Check if any living hostile combatant is outside Side-0 public vision (for R1 -> R2 fog reveal macro check).
 pub fn has_undiscovered_enemy_rs(state: &FlatBattleState, side: u8) -> bool {
+    if side == 0 {
+        return PublicBoardView::from_state_no_focus(state).had_hidden_combat_enemy;
+    }
     for ei in 0..state.n_actors {
         let e = &state.actors[ei];
         if !e.alive() || e.non_combatant() || e.side == side || e.tile < 0 {

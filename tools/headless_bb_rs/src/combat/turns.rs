@@ -16,6 +16,7 @@ pub fn on_actor_turn_start(b: &mut FlatBattleState, uid: usize) -> bool {
     if !b.actors[uid].alive() {
         return false;
     }
+    b.observe_adjacent(uid);
     if b.actors[uid].cut_short == CutShort::Resuming {
         b.actors[uid].cut_short = CutShort::No;
         b.active_uid = uid as i16;
@@ -1141,6 +1142,9 @@ pub fn start_new_round(b: &mut FlatBattleState) {
     b.cavalry_round = CavalryRound::default();
     for a in &mut b.actors[..b.n_actors] {
         a.flags2 &= !FL2_PUBLIC_VIS_ROUND;
+        if a.enemy_contact == EnemyContact::Revealed {
+            a.enemy_contact = EnemyContact::Tracked;
+        }
         a.effects2 &= !(EFF2_NECRO_SURGE | EFF2_ETERNAL_PLATE_USED);
         a.live_step_tile = -1;
         a.root_turn_started_guard = false;

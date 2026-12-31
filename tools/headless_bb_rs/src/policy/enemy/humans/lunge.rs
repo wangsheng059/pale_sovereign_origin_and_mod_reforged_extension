@@ -34,7 +34,7 @@ fn profile(a: &FlatActor) -> Option<AttackProfile> {
 }
 
 fn foes(b: &FlatBattleState, uid: usize) -> impl Iterator<Item = usize> + '_ {
-    (0..b.n_actors).filter(move |&i| b.actors[i].side != b.actors[uid].side && b.actors[i].alive_on_map())
+    (0..b.n_actors).filter(move |&i| b.actors[i].side != b.actors[uid].side && b.actors[i].alive_on_map() && b.tracks_foe(uid, i))
 }
 
 /// The lunge from where he stands at whom it is worth most, with its score.

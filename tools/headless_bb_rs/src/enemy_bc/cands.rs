@@ -70,7 +70,7 @@ pub fn generate_enemy_bc_cands_mode(
     let mut nearest_foe: usize = 0;
     for i in 0..b.n_actors {
         let o = &b.actors[i];
-        if o.alive() && !o.non_combatant() && o.side != side && o.tile >= 0 {
+        if o.alive() && !o.non_combatant() && o.side != side && o.tile >= 0 && b.tracks_foe(uid, i) {
             foes[nf] = i;
             nf += 1;
             let d = b.map.tile_dist(a.tile, o.tile);
@@ -1361,7 +1361,7 @@ pub fn generate_enemy_bc_cands_mode(
         for &fi in &foes[..nf] {
             let fe = &b.actors[fi];
             let d = b.map.tile_dist(a.tile, fe.tile);
-            if d < pri.min_r || d > pri.max_r { continue; }
+            if d < pri.min_r || d > pri.max_r || !b.can_pinpoint(uid, a.tile, fi) || (pri.is_ranged && !can_aim(b, uid, a.tile, fe.tile)) { continue; }
             if !pri.is_ranged && (b.map.levels[a.tile as usize] - b.map.levels[fe.tile as usize]).abs() > 1 {
                 continue;
             }
@@ -2511,6 +2511,25 @@ pub fn generate_enemy_bc_cands_mode(
         });
     }
 
+    // Positional targets can be tracked without being legal direct shots.
+    // Filter before appending the guaranteed fallback and keep stable order.
+    if !b.is_mirror && b.has_own_ai(uid) {
+        let mut kept = 0;
+        for i in 0..n {
+            let c = out[i];
+            let t = c.target_uid as usize;
+            if t < b.n_actors && b.actors[t].side != side && b.actors[t].tile >= 0
+                && matches!(c.act_type, EACT_ATTACK_RANGED | EACT_ATTACK_MELEE | EACT_CC_DEBUFF)
+                && (!b.can_pinpoint(uid, a.tile, t)
+                    || (c.act_type == EACT_ATTACK_RANGED && !can_aim(b, uid, a.tile, b.actors[t].tile)))
+            {
+                continue;
+            }
+            out[kept] = c;
+            kept += 1;
+        }
+        n = kept;
+    }
     // 8. Wait / End Turn always available as fallback (uses full MAX_EBC_CANDS cap in v6 so it is guaranteed present!)
     push_ebc_dedup_cap(&mut out, &mut n, if enable_v5_macros { MAX_EBC_CANDS } else { 16 }, EnemyBcCand {
         act_type: EACT_WAIT_OR_PASS,

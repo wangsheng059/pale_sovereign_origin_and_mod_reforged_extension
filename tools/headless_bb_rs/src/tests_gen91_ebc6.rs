@@ -201,6 +201,7 @@ fn test_g91_b2_ebc_reload_shoot_and_atk_retreat_macros() {
             b.occ_actor[t as usize] < 0
                 && b.map.static_blocked[t as usize] == 0
                 && b.map.tile_dist(t, pt) == 3
+                && crate::hex::can_aim(&b, e_uid, t, pt)
                 && crate::hex::zoc_count_at(&b, t, 1) == 0
         })
         .expect("range 3 tile");

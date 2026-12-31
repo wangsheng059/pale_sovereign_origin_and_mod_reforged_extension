@@ -1191,6 +1191,7 @@ pub fn parse_snapshot_json(json_str: &str, rng_seed: u64) -> Result<FlatBattleSt
             for id in a_val["effects"].as_array().into_iter().flatten().filter_map(Value::as_str) {
                 if let Some(talent) = super::talents::undead_talent(id) { a.talents.learn(talent); }
             }
+            a.load_enemy_contact(a_val, &state);
             state.actors[uid] = a;
             if t_idx >= 0 && (t_idx as usize) < n_tiles {
                 state.occ_actor[t_idx as usize] = uid as i16;

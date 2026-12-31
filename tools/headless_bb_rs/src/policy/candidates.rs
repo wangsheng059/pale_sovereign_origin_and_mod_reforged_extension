@@ -256,7 +256,7 @@ fn generate_candidates_inner(b: &FlatBattleState, uid: usize, max_k: usize, is_w
     let mut has_active_heavy_melee_foe = false;
     for i in 0..b.n_actors {
         let e = &b.actors[i];
-        if e.alive() && !e.non_combatant() && !e.is_immobile_mortar() && e.side != side && e.tile >= 0 {
+        if e.alive() && !e.non_combatant() && !e.is_immobile_mortar() && e.side != side && e.tile >= 0 && b.tracks_foe(uid, i) {
             foes[nf] = i;
             nf += 1;
             if (e.skills & SK_RAISE_UNDEAD) != 0 { has_necro = true; }
@@ -934,6 +934,17 @@ pub fn generate_enemy_min_cands_rs(b: &FlatBattleState, uid: usize, max_cands: u
                 }
             }
         }
+    }
+    if uid < b.n_actors && !b.is_mirror && b.has_own_ai(uid) {
+        let a = &b.actors[uid];
+        out.retain(|c| {
+            let t = c.target_uid as usize;
+            if t >= b.n_actors || b.actors[t].side == a.side || !b.actors[t].alive_on_map() {
+                return true;
+            }
+            let from = if c.dest_tile >= 0 && c.dest_tile != b.actors[t].tile { c.dest_tile } else { a.tile };
+            b.tracks_foe(uid, t) && b.can_pinpoint(uid, from, t)
+        });
     }
     if out.is_empty() {
         let rt = if uid < b.n_actors { b.actors[uid].tile } else { 0 };

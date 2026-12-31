@@ -104,6 +104,8 @@ impl<'a> PublicBoardView<'a> {
                 false
             } else if (e.flags2 & FL2_PUBLIC_VIS_ROUND) != 0 {
                 true
+            } else if e.enemy_reply && e.enemy_contact == super::EnemyContact::Undetected && raw.concealed(i) {
+                false
             } else {
                 let et = e.tile;
                 let e_lvl = raw.map.levels[et as usize];
