@@ -93,6 +93,7 @@ pub const FRONTIER_KIND: u8 = 106;
 pub const FOOT_CHARGE_KIND: u8 = 107;
 pub const WARCRY_KIND: u8 = 108;
 pub const FLYER_ATTACK_KIND: u8 = 127;
+pub const INCANTATION_KIND: u8 = 128;
 
 // Subtype constants for compact subtype-bearing kinds
 pub const SM_STANCE_HALF_SWORD: i16 = 1;
@@ -330,6 +331,7 @@ pub fn atomic_kind_name(kind: u8) -> &'static str {
         FOOT_CHARGE_KIND => "foot_charge",
         WARCRY_KIND => "warcry",
         FLYER_ATTACK_KIND => "flyer_attack",
+        INCANTATION_KIND => "caster_action",
         crate::state::RIDER_FIRST..=crate::state::RIDER_LAST =>
             crate::state::RiderAction::from_kind(kind).unwrap().sid().trim_start_matches("actives."),
         _ => "base",

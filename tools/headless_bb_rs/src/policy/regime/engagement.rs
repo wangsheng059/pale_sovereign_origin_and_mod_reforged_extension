@@ -67,7 +67,7 @@ pub(super) fn try_attacks_and_walls(
             && (a.disarm_turns == 0 || pri.is_zombie_orc_bite)
             && a.ap >= pri.ap_cost
             && a.can_afford_skill_fat(pri_eff_fat)
-            && (!pri.is_ranged || (my_zoc == 0 && has_usable_ammo(&a)))
+            && (!pri.is_ranged || (a.may_fire_primary(my_zoc) && has_usable_ammo(&a)))
     };
     let pri = active_pri;
     let pri_eff_fat = active_pri_eff_fat;

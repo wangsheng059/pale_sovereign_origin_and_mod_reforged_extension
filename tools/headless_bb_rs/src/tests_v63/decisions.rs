@@ -175,3 +175,99 @@ fn venom_already_paid_at_wait_is_not_duplicated_or_shortened_at_turn_end() {
         assert_eq!((b.actors[0].hp, b.actors[0].soul.venom), (hp, count));
     }
 }
+
+#[test]
+fn goblin_root_excludes_flying_targets_but_insects_can_cross_layers() {
+    let mut shaman = unit(1, 1, 4, 4);
+    shaman["skSlots"] = json!([
+        ["actives.root", 6, 15, 1, 8, 0, 8],
+        ["actives.insects", 6, 15, 1, 7, 0, 8]
+    ]);
+    let mut flyer = sky_rider(true);
+    flyer["id"] = json!(3);
+    flyer["y"] = json!(9);
+    let mut b = board(
+        vec![shaman, unit(2, 0, 4, 8), flyer, unit(4, 0, 4, 7)],
+        vec![],
+    );
+    let commands = generate_candidates_unpruned_rs(&b, 0);
+    let which = |sid, ti| {
+        commands
+            .iter()
+            .find(|c| {
+                c.kind == INCANTATION_KIND
+                    && c.target_uid == ti
+                    && b.actors[0].skill_slots[c.slot_idx as usize].ssid == sid
+            })
+            .copied()
+    };
+    let root = which(SSID_SHAMAN_ROOT, 1).unwrap();
+    assert!(which(SSID_SHAMAN_ROOT, 2).is_none());
+    let insects = which(SSID_INSECTS, 2).unwrap();
+    let mut other = b.fast_clone(63);
+    assert_eq!(
+        execute_candidate_rs(&mut other, 0, &insects, REGIME_NO_FALLBACK),
+        1
+    );
+    assert!(other.actors[2].insects_turns > 0);
+    assert_eq!(
+        execute_candidate_rs(&mut b, 0, &root, REGIME_NO_FALLBACK),
+        1
+    );
+    assert!(b.actors[1].is_rooted() && b.actors[3].is_rooted());
+    assert!(!b.actors[2].is_rooted());
+    assert_eq!(b.actors[0].ap, 3);
+}
+
+#[test]
+fn vanilla_raiser_and_observers_raise_plan_have_independent_permissions() {
+    let mut necro = unit(1, 1, 4, 4);
+    necro["canRaise"] = json!(true);
+    necro["skSlots"] = json!([["actives.raise_undead", 3, 10, 1, 99, 0, 8]]);
+    let mut b = board(vec![necro, unit(2, 0, 4, 10)], vec![]);
+    let tile = 4 * b.map.height as i16 + 2;
+    b.corpse_tile[tile as usize] = CORPSE_PRESENT;
+    let known = CORPSE_RFLAG_KNOWN | CORPSE_RFLAG_NATIVE_KNOWN;
+    b.set_corpse_raise_info(tile as usize, known, 90, 6);
+    assert!(can_raise_corpse(known, true));
+    assert!(!execute_raise_undead_skill(&mut b, 0, tile, false));
+    let reversed = known | CORPSE_RFLAG_NATIVE_ALLOWED | CORPSE_RFLAG_UNRAISABLE;
+    b.set_corpse_raise_info(tile as usize, reversed, 90, 6);
+    assert!(!execute_raise_undead_skill(&mut b, 0, tile, true));
+    let c = selected(&b, 0, 25, tile);
+    assert_eq!(execute_candidate_rs(&mut b, 0, &c, REGIME_NO_FALLBACK), 1);
+    assert_eq!(b.actors[0].ap, 6);
+    assert_eq!(b.n_actors, 3);
+    assert_eq!(b.actors[2].side, 1);
+    assert_eq!(b.corpse_tile[tile as usize] & CORPSE_PRESENT, 0);
+    assert!(!can_raise_corpse(CORPSE_RFLAG_UNRAISABLE, false));
+}
+
+#[test]
+fn pinned_crossbow_can_spend_one_loaded_bolt_but_has_no_free_reload_or_followup() {
+    let mut shot = arbalester();
+    shot["isXbow"] = json!(true);
+    shot["isLoad"] = json!(true);
+    shot["ammo"] = json!(8);
+    shot["skSlots"] = json!([
+        ["actives.shoot_bolt", 3, 4, 1, 6, 15, 13, 100, 0, 50, 137],
+        ["actives.reload_bolt", 4, 9, 0, 0, 0, 0]
+    ]);
+    let mut b = board(vec![shot, unit(1, 0, 4, 3), unit(3, 0, 4, 7)], vec![]);
+    let shot = generate_candidates_rs(&b, 0, 32)
+        .into_iter()
+        .find(|c| c.kind == ATTACK_PRIMARY_KIND && c.target_uid == 2)
+        .unwrap();
+    assert_eq!(
+        execute_candidate_rs(&mut b, 0, &shot, REGIME_NO_FALLBACK),
+        1
+    );
+    assert_eq!(b.actors[0].flags & FL_IS_LOADED, 0);
+    assert_eq!(
+        execute_candidate_rs(&mut b, 0, &shot, REGIME_NO_FALLBACK),
+        0
+    );
+    assert!(!generate_candidates_unpruned_rs(&b, 0)
+        .iter()
+        .any(|c| c.kind == RELOAD_KIND));
+}

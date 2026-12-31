@@ -333,6 +333,7 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
     match cand.kind {
         FRONTIER_KIND => u8::from(super::frontier_skills::execute(b,uid,cand)),
         FLYER_ATTACK_KIND => u8::from(super::innate::execute(b,uid,cand)),
+        INCANTATION_KIND => u8::from(super::incantations::execute(b,uid,cand)),
         RIDER_FIRST..=RIDER_LAST => u8::from(super::rider_actions::execute(b,uid,cand)),
         FOOT_CHARGE_KIND | WARCRY_KIND => u8::from(super::assault::execute(b,uid,cand)),
         0 => step_actor_regime(b, uid, fallback_regime),
@@ -376,6 +377,8 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
         5 => {
             let (sw_ap, fc) = shieldwall_costs(b, uid);
             if !b.actors[uid].is_airborne() && b.actors[uid].ap >= sw_ap && b.actors[uid].has_shield() && b.actors[uid].can_afford_skill_fat(fc) {
+                #[cfg(feature="decision-trace")]
+                crate::policy::observation::mark(b,uid,None,"actives.shieldwall",uid as i16,b.actors[uid].tile);
                 b.actors[uid].ap -= sw_ap;
                 b.actors[uid].spend_skill_fat(fc);
                 b.actors[uid].used_skill = 1;
@@ -423,6 +426,8 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
                 b.actors[uid].effects2 |= EFF2_STEADY_BRACE_BROKEN;
                 b.actors[uid].skills &= !SK_THROW_NET;
                 b.actors[uid].flags &= !FL_BAG_NET;
+                #[cfg(feature="decision-trace")]
+                crate::policy::observation::mark(b,uid,None,"actives.throw_net",ti as i16,b.actors[ti].tile);
                 b.actors[uid].let_go_of_net();
                 if had_eq_net {
                     b.actors[uid].lose_offhand();
@@ -653,10 +658,12 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
                     let both_air = air && b.actors[ti].is_airborne();
                     let dl = if both_air { 0 } else { (b.map.levels[b.actors[uid].tile as usize] - b.map.levels[b.actors[ti].tile as usize]) as i32 };
                     let max_r_eff = p.max_r + if p.is_ranged { dl.max(0) } else { 0 };
-                    let geom_ok = d >= p.min_r
-                        && d <= max_r_eff
-                        && (p.is_ranged || (b.actors[uid].same_layer(&b.actors[ti]) && (air || dl.abs() <= 1)))
-                        && (!p.is_ranged || has_los_actors(b, uid, b.actors[uid].tile, ti, b.actors[ti].tile));
+                    let attacker=&b.actors[uid];
+                    let can_fire = !p.is_ranged || (attacker.may_fire_primary(crate::hex::actor_zoc_count_at(b,uid,attacker.tile))
+                        && has_usable_ammo(attacker) && crate::hex::can_aim(b,uid,attacker.tile,b.actors[ti].tile));
+                    let geom_ok = d >= p.min_r && d <= max_r_eff && can_fire
+                        && b.actors[ti].side!=attacker.side
+                        && (p.is_ranged || (attacker.same_layer(&b.actors[ti]) && (air || dl.abs()<=1)));
                     if geom_ok && execute_attack(b, uid, ti, &p) { return 1; }
                 }
             }
@@ -1001,6 +1008,8 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
                 && b.actors[uid].ap >= ss_ap
                 && b.actors[uid].can_afford_skill_fat(fc)
             {
+                #[cfg(feature="decision-trace")]
+                crate::policy::observation::mark(b,uid,None,"actives.split_shield",ti as i16,b.actors[ti].tile);
                 b.actors[uid].ap -= ss_ap;
                 b.actors[uid].spend_skill_fat(fc);
                 b.actors[uid].used_skill = 1;

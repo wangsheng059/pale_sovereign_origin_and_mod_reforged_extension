@@ -456,7 +456,7 @@ pub fn execute_raise_undead_skill(b: &mut FlatBattleState, uid: usize, rt: i16, 
     let r_flags = b.corpse_raise_info(rtu).0;
     if (b.corpse_tile[rtu] & CORPSE_PRESENT) == 0
         || (b.corpse_tile[rtu] & CORPSE_GUARD) != 0
-        || (r_flags & CORPSE_RFLAG_UNRAISABLE) != 0
+        || !can_raise_corpse(r_flags,is_bgp)
         || b.occ_actor[rtu] >= 0
     {
         return false;
@@ -488,6 +488,9 @@ pub fn execute_raise_undead_skill(b: &mut FlatBattleState, uid: usize, rt: i16, 
     b.actors[uid].ap -= ap_c;
     b.actors[uid].pay_action_fatigue(fc);
     b.actors[uid].used_skill = 1;
+    #[cfg(feature="decision-trace")]
+    super::observation::mark(b,uid,b.actors[uid].find_skill_slot_idx(SSID_RAISE_UNDEAD),
+        if is_bgp {"actives.bgp_necro_raise"} else {"actives.raise_undead"},-1,rt);
     rise_from_corpse(b, uid, rt, is_bgp);
     true
 }
@@ -881,6 +884,8 @@ pub fn execute_possess_skill(b: &mut FlatBattleState, uid: usize, ti: usize) -> 
     if b.actors[uid].ap < ap_c || !b.actors[uid].can_afford_skill_fat(fc) {
         return false;
     }
+    #[cfg(feature="decision-trace")]
+    crate::policy::observation::mark(b,uid,pos_slot_opt,"actives.possess_undead",ti as i16,b.actors[ti].tile);
     if !b.actors[uid].is_chief() {
         b.actors[uid].ap -= ap_c;
         b.actors[uid].pay_action_fatigue(fc);

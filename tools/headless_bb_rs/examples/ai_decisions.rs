@@ -124,8 +124,8 @@ fn evaluate(sample: &Value) -> Value {
     #[cfg(not(feature = "decision-trace"))]
     let code = step_actor_regime(&mut end, uid, REGIME_DEFAULT);
     let post = &end.actors[uid];
-    let walked = code == 1
-        && post.tile != a.tile
+    let walked = code != 2
+        && post.tile >= 0 && post.tile != a.tile
         && post.used_skill == a.used_skill
         && b.skill_exec_seq == end.skill_exec_seq;
     let moved = post.tile != a.tile && post.tile >= 0;
@@ -134,6 +134,7 @@ fn evaluate(sample: &Value) -> Value {
     let mut target_candidates = BTreeSet::new();
     let mut attempted = false;
     let mut bound = false;
+    let mut paid_target = false;
     for candidate in &wide {
         if candidate.kind == 0 {
             continue;
@@ -143,15 +144,13 @@ fn evaluate(sample: &Value) -> Value {
             continue;
         }
         alternatives.insert(name.clone());
-        if !walk
+        let binds = !walk
             && name == expected
             && (goal < 0
                 || requested == Some(uid)
                 || (requested.is_some() && requested == usize::try_from(candidate.target_uid).ok())
-                || candidate.dest_tile == goal)
-        {
-            bound = true;
-        }
+                || candidate.dest_tile == goal);
+        bound |= binds;
         if !walk && name == expected || !walked && code == 1 {
             let mut branch = b.fast_clone(seed);
             let ret = execute_candidate_rs(&mut branch, uid, candidate, REGIME_NO_FALLBACK);
@@ -164,6 +163,7 @@ fn evaluate(sample: &Value) -> Value {
                     || after.tile != a.tile;
                 if changed && name == expected {
                     attempted = true;
+                    paid_target |= binds;
                 }
                 if code == 1 && changed && same_result(&branch, &end) {
                     matched.insert(name.clone());
@@ -179,7 +179,7 @@ fn evaluate(sample: &Value) -> Value {
     if code == 2 {
         predicted = "wait".into();
         via = "wait";
-    } else if code == 0 {
+    } else if code == 0 && !walked {
         predicted = "end".into();
         via = "end";
     } else if let Some(c) = probe.filter(|c| c.kind == FRONTIER_KIND) {
@@ -246,7 +246,11 @@ fn evaluate(sample: &Value) -> Value {
         .into_iter()
         .flatten()
         .any(|s| s[0] == expected);
-    let chosen_visible = predicted == "move"
+    if predicted.is_empty() && code==1 && post.sim_swapped_in_turn!=a.sim_swapped_in_turn {
+        predicted="swap".into();
+        via="weapon";
+    }
+    let chosen_visible = predicted == "swap" || predicted == "move"
         || predicted == "end"
         || predicted == "wait"
         || predicted.is_empty()
@@ -275,10 +279,21 @@ fn evaluate(sample: &Value) -> Value {
         "live":expected,"target":requested,"hasTarget":target_known,"from":a.tile,"to":goal,
         "ap":a.ap,"paid":out,"fat":a.fat,"mounted":a.mount.riding,"beast":format!("{:?}",a.beast.kind),"archetype":actors[uid]["ai"],"air":a.is_airborne(),
         "recorded":can_vm,"native":b.has_own_ai(uid),"any":contains(&wide),"normal":contains(&normal),
-        "enemy":contains(&enemy),"bound":bound,"executable":attempted,"legal":chosen_visible,
+        "enemy":contains(&enemy),"bound":bound,"paidTarget":paid_target,"executable":attempted,"legal":chosen_visible,
         "selected":predicted,"selectedTarget":target,"dest":post.tile,"aim":aim,"moved":moved,"selectedAp":post_ap,
         "sameKind":predicted==expected,"exact":exact,"via":via,"distance":dist,"reachable":reachable,
-        "walkAp":eta,"eligible":row["available"],"slots": (0..a.n_skill_slots as usize).map(|s|{
+        "walkAp":eta,"eligible":row["available"],
+        "pinned":actor_zoc_count_at(&b,uid,a.tile),
+        "stepQuote":a.passing_step_mode_ap_fat(b.map.movement_key(a.tile as usize),2),
+        "stepClimb":if goal>=0 {(b.map.levels[goal as usize]-b.map.levels[a.tile as usize]) as i32}else{0},
+        "readyStep":a.skills & SK_PASSING_STEP !=0,
+        "steps":[a.passing_step_ready,a.has_shield() as u8,a.is_rooted() as u8,a.has_skill_slot(SSID_PASSING_STEP) as u8],
+        "contact":if goal>=0 {json!([can_aim(&b,uid,a.tile,goal),b.map.tile_dist(a.tile,goal),zoc_count_at(&b,goal,a.side),b.map.static_blocked[goal as usize],b.occ_actor[goal as usize]])}else{Value::Null},
+        "raiseMeta": if goal>=0 {b.corpse_raise_info(goal as usize).0}else{0},
+        "idleAfterMove":code==0 && moved,
+        "beforeHp":a.hp,"afterHp":post.hp,"stopped":code==0,
+        "flight":a.is_solo_flyer(),
+        "slots": (0..a.n_skill_slots as usize).map(|s|{
             json!([maps[uid].slot_sids[s],a.skill_slots[s].ssid,!a.is_live_slot_idx_root_unusable(s),
             requested.map(|t|b.is_root_skill_target_ok(uid,Some(s),a.skill_slots[s].ssid,t)),a.slot_ap_fat_by_idx(s)])
         }).collect::<Vec<_>>(),"choices":alternatives,"match":matched,"probe":probe.map(|c|c.kind)})

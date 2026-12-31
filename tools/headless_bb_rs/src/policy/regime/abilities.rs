@@ -135,7 +135,7 @@ pub(super) fn try_mentor_skills(
             for t in 0..b.map.n_tiles {
                 if (b.corpse_tile[t] & CORPSE_PRESENT) != 0
                     && (b.corpse_tile[t] & CORPSE_GUARD) == 0
-                    && (b.corpse_raise_info(t).0 & CORPSE_RFLAG_UNRAISABLE) == 0
+                    && can_raise_corpse(b.corpse_raise_info(t).0,is_bgp)
                     && b.occ_actor[t] < 0
                     && b.map.tile_dist(a.tile, t as i16) <= r_rng
                     && b.is_root_skill_tile_ok(uid, SSID_RAISE_UNDEAD, t as i16)

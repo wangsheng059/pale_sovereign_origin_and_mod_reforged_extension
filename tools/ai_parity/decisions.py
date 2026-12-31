@@ -49,8 +49,12 @@ def replace_once(code, marker, replacement):
 def source(args):
     if args.player or args.live_enemies:
         code = field.player_source(args.cases, args.seeds, False, args.mentor)
+        if args.infantry:
+            code = field.infantry_source(code)
         if args.guardian:
-            code = field.guardian_source(code, args.guardian, False)
+            code = field.guardian_source(code, args.guardian, args.lich_lance)
+        if args.pet:
+            code = field.pet_source(code, args.pet, args.mounted)
         group = "g190"
     else:
         code = field.source(args.cases, args.seeds)
@@ -60,6 +64,16 @@ def source(args):
             fac=::World.FactionManager.getFactionOfType(::Const.FactionType.OrientalCityState).getID();
         local a=T.spawnUnit("scripts/entity/tactical/"+path,fac,x,y);""")
         group = "g186"
+    if args.fresh:
+        # The native manager normally spans a single fight. Each bench job
+        # has a new opposing roster in the same arena. Do this before any AI
+        # turn so native and offline retreat logic read the same initial size.
+        marker = "bench.Score = stats;"
+        code = replace_once(code, marker, """
+            local highWater=::Tactical.Entities.getAllInstancesMax();
+            highWater[enemy]=them.len().tofloat();
+            c.eq(::Tactical.Entities.getInstancesMax(enemy).tointeger(),them.len(),"fresh enemy count");
+            """ + marker)
     if args.first != 1:
         seed = "37000 + 100 * i + sd" if group == "g190" else "48000+form.Offset+sd"
         code = replace_once(code, seed, seed + "+" + str(args.first - 1))
@@ -130,10 +144,17 @@ def main():
     side.add_argument("--player", action="store_true")
     side.add_argument("--live-enemies", action="store_true")
     p.add_argument("--mentor", choices=["champion", "scourge"])
-    p.add_argument("--guardian", choices=["rider", "foot", "guard"])
+    lineup = p.add_mutually_exclusive_group()
+    lineup.add_argument("--guardian", choices=["rider", "foot", "guard"])
+    lineup.add_argument("--pet", choices=["rf_vampire_lord", "vampire", "orc_shaman", "goblin_shaman",
+                                          "skeleton_priest", "zombie_knight", "rf_zombie_orc_warlord", "skeleton_heavy"])
+    lineup.add_argument("--infantry", action="store_true")
+    p.add_argument("--mounted", action="store_true")
+    p.add_argument("--lich-lance", action="store_true")
     p.add_argument("--seeds", default=1, type=int)
     p.add_argument("--first", default=1, type=int)
     p.add_argument("--limit", default=5, type=int)
+    p.add_argument("--fresh", action="store_true", help="Isolate the initial enemy count between battles")
     p.add_argument("--run", action="store_true")
     args = p.parse_args()
     if not re.fullmatch("[a-zA-Z0-9_-]+", args.label) or args.first < 1 or args.seeds < 1 or args.first + args.seeds > 100:
@@ -141,8 +162,14 @@ def main():
     allowed = (*field.PLAYER, "giants", *field.CASTER_CASES) if (args.player or args.live_enemies) else field.BATTLES
     if any(v not in allowed for v in args.cases) or not (1 <= args.limit <= 30):
         p.error("Invalid case or sample limit")
-    if (args.mentor or args.guardian) and not args.player:
-        p.error("Use a player sample to study a mentor or guard")
+    if (args.mentor or args.guardian or args.infantry or args.pet) and not args.player:
+        p.error("Use a player sample for these lineups")
+    if args.infantry and args.mentor or args.mounted and not args.pet:
+        p.error("Invalid infantry or mounted companion")
+    if args.lich_lance and args.guardian != "rider":
+        p.error("--lich-lance requires the mounted guardian")
+    if args.guardian:
+        args.mentor = args.mentor or "champion"
     OUT.mkdir(exist_ok=True, parents=True)
     with deploy.candidate_guard(), tempfile.TemporaryDirectory(dir=OUT) as tmp:
         suite.use_game(deploy.candidate.GAME, ROOT / "tools/cavalry_tests")

@@ -150,6 +150,9 @@ F.serializeBoardMapAndTailJson <- function( _b )
                     local isSanctC = (!isGuardC && isPaleSoulC == 0) ? 1 : 0;
                     local isPendingSR = (!isGuardC && ::BGP.Necro.isPendingResurrection(cpObj));
                     local sealed = ::BGP.Necro.blocksResurrection(cpObj);
+                    // A vanilla necromancer does not use the observer's oath or raise plan.
+                    local nativeRaise = -1;
+                    try { nativeRaise = (!sealed && !isGuardC && cpObj.IsResurrectable) ? 1 : 0; } catch (eNative) {}
                     local rPlan = null;
                     try { rPlan = ::BGP.Necro.getRaisePlan(_actor, cpObj); } catch (eRPlan0) {}
                     if (isRaisable || isPendingSR || isGuardC || rPlan != null || sealed || isSanctC != 0)
@@ -294,7 +297,7 @@ F.serializeBoardMapAndTailJson <- function( _b )
                                 } catch (eRZ2) {}
                             }
                         } catch (eRPlan) {}
-                        corpseParts.push("[" + px + "," + py + "," + cHp + "," + cArm + "," + isG + "," + isPS + "," + isSB + "," + cHeadArm + "," + cBodyArm + "," + cHeadMax + "," + cBodyMax + "," + isSR + "," + has2H + "," + oppU + "," + cSide + "," + queuedShots + "," + canRaiseC + "," + raiseModeC + "," + raiseHpMaxC + "," + raiseApMaxC + "," + cShMdef + "," + cShRdef + "," + cShCond + "," + cWepDMin + "," + cWepDMax + "," + cWepAp + "," + cWepMaxR + "," + cWepFlags + "," + cStamPen + "," + spawnKindC + "," + isPaleSoulC + "," + isSanctC + "]");
+                        corpseParts.push("[" + px + "," + py + "," + cHp + "," + cArm + "," + isG + "," + isPS + "," + isSB + "," + cHeadArm + "," + cBodyArm + "," + cHeadMax + "," + cBodyMax + "," + isSR + "," + has2H + "," + oppU + "," + cSide + "," + queuedShots + "," + canRaiseC + "," + raiseModeC + "," + raiseHpMaxC + "," + raiseApMaxC + "," + cShMdef + "," + cShRdef + "," + cShCond + "," + cWepDMin + "," + cWepDMax + "," + cWepAp + "," + cWepMaxR + "," + cWepFlags + "," + cStamPen + "," + spawnKindC + "," + isPaleSoulC + "," + isSanctC + "," + nativeRaise + "]");
                     }
                 }
             }

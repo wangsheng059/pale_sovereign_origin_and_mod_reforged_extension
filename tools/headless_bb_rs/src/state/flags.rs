@@ -596,6 +596,17 @@ pub const CORPSE_RFLAG_KNOWN: u8 = 1 << 2;
 pub const CORPSE_RFLAG_PALE_SOUL: u8 = 1 << 3;
 pub const CORPSE_RFLAG_SANCT_KNOWN: u8 = 1 << 4;
 pub const CORPSE_RFLAG_SANCTIFIABLE: u8 = 1 << 5;
+pub const CORPSE_RFLAG_NATIVE_KNOWN: u8 = 1 << 6;
+pub const CORPSE_RFLAG_NATIVE_ALLOWED: u8 = 1 << 7;
+
+#[inline]
+pub fn can_raise_corpse(flags:u8, bgp:bool)->bool {
+    if !bgp && flags & CORPSE_RFLAG_NATIVE_KNOWN != 0 {
+        flags & CORPSE_RFLAG_NATIVE_ALLOWED != 0
+    } else {
+        flags & CORPSE_RFLAG_UNRAISABLE == 0
+    }
+}
 
 // ---- Per-corpse spawn species kind (`FlatBattleState::corpse_spawn_kind`) ----
 pub const CORPSE_SPAWN_DEFAULT: u8 = 0;

@@ -338,6 +338,10 @@ fn parse_live_public_value_inner(
                                         rf |= CORPSE_RFLAG_SANCTIFIABLE;
                                     }
                                 }
+                                if let Some(v)=arr.get(32).and_then(Value::as_u64).filter(|&v|v<=1) {
+                                    rf |= CORPSE_RFLAG_NATIVE_KNOWN;
+                                    if v==1 && is_g==0 {rf |= CORPSE_RFLAG_NATIVE_ALLOWED;}
+                                }
                                 state.set_corpse_raise_info(idx, rf, rhp_val, rap_val);
                             }
                             if arr.len() >= 29 {
@@ -394,6 +398,7 @@ fn parse_live_public_value_inner(
                 MAX_ACTORS
             ));
         }
+        let mounted_field=raw_a.iter().any(|v|v["mt"]["on"].as_u64()==Some(1) || v["mt"]["on"].as_bool()==Some(true));
         for av in raw_a.iter() {
             let uid = state.n_actors;
             let ext_id = av.get("id").and_then(|x| x.as_i64()).unwrap_or(-2);
@@ -2586,6 +2591,11 @@ fn parse_live_public_value_inner(
             }
             if a.side == 1 || a.effects2 & EFF2_NON_PLAYER_CTRL != 0 {
                 for (ssid, skill) in a.taste.idle_skills() {
+                    // The independent mounted strike behavior also handles
+                    // footmen facing cavalry, even without a stock behavior.
+                    if mounted_field && av["fh"].is_object() && matches!(ssid,SSID_SPLIT_SHIELD|SSID_STUN|SSID_DECAPITATE) {
+                        continue;
+                    }
                     a.skills &= !skill;
                     for slot in a.skill_slots.iter_mut().filter(|s| s.ssid == ssid) {
                         *slot = SkillSlot::default();

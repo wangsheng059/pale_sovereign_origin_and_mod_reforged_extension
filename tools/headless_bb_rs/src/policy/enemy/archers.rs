@@ -37,6 +37,31 @@ struct Shot {
 }
 
 /// The shots he can pay for right now.
+/// The shot is already loaded. Native crossbowmen can spend it before
+/// reaching for a sidearm. Avoid friendly cover and speculative low odds.
+pub(super) fn pinned_bolt(b:&mut FlatBattleState,uid:usize)->bool {
+    let a=&b.actors[uid];
+    if !a.is_ranged() || a.disarm_turns>0 || a.flags & (FL_IS_LOADED | FL_IS_XBOW)!=(FL_IS_LOADED|FL_IS_XBOW)
+        || a.flags2 & FL2_HAS_FIREARM!=0 || a.is_stunned() || a.is_sleeping() || a.morale==MORALE_FLEEING
+        || zoc_count_at_layer(b,a.tile,a.side,a.is_airborne())==0 {return false;}
+    let Some(si)=a.primary_attack_slot_idx() else {return false;};
+    if a.is_live_slot_idx_root_unusable(si) {return false;}
+    let p=AttackProfile::primary_slot_of(a,si as i8);
+    if !p.is_ranged || a.ap<p.ap_cost || !a.can_afford_skill_fat(p.fat_cost) {return false;}
+    let armed=a.bag_weapons[..usize::from(a.n_bag_weapons).min(MAX_BAG_WEAPON_SLOTS)].iter()
+        .any(|w|w.is_melee() && (w.flags&BAG_FL_2H==0 || !a.has_offhand()));
+    let pick=(0..b.n_actors).filter_map(|ti|{
+        let f=&b.actors[ti];
+        if !f.alive_on_map() || f.side==a.side || f.non_combatant() || !b.tracks_foe(uid,ti)
+            || (armed && b.map.tile_dist(a.tile,f.tile)==1)
+            || !in_range(b,uid,a.tile,ti,&p) || !b.is_root_skill_target_ok(uid,Some(si),a.skill_slots[si].ssid,ti)
+            || crate::combat::find_ranged_cover_blocker(b,uid,ti).is_some_and(|u|b.actors[u].side==a.side){return None;}
+        let damage=hurt(b,uid,ti,&p);
+        (damage.hit>=0.4).then(|| (target_value(b,ti,&damage),ti))
+    }).max_by(|a,b|a.0.total_cmp(&b.0));
+    pick.is_some_and(|(_,ti)|execute_attack(b,uid,ti,&p))
+}
+
 fn shots(a: &FlatActor) -> Vec<Shot> {
     if !has_usable_ammo(a) || a.disarm_turns != 0 {
         return Vec::new();
@@ -57,6 +82,8 @@ fn shots(a: &FlatActor) -> Vec<Shot> {
             (p.min_r, p.max_r) = a.slot_range_by_idx(i, 2, 8);
             p.fat_is_final = true;
             p.is_aimed = true;
+            #[cfg(feature="decision-trace")]
+            { p.source_slot=Some(i); }
             p.hit_bonus += 10;
             p.dmg_mult = if slot.dmg_mult_pct > 0 { f32::from(slot.dmg_mult_pct) * 0.01 } else { 1.10 };
             out.push(Shot { profile: p, burns: false });
@@ -132,7 +159,7 @@ pub(super) fn burn(b: &mut FlatBattleState, uid: usize) -> Option<u8> {
     if !a.is_ranged() || a.mount.riding
         || !a.skill_slots[..usize::from(a.n_skill_slots).min(MAX_SKILL_SLOTS)].iter().any(|s|
             s.ssid == SSID_SECONDARY_ATTACK && s.sec_flags16() & SEC_FL_FLAMING_ARROWS != 0)
-        || !a.may_shoot(zoc_count_at_layer(b, a.tile, a.side, a.is_airborne()))
+        || !a.may_fire_primary(zoc_count_at_layer(b, a.tile, a.side, a.is_airborne()))
     {
         return None;
     }

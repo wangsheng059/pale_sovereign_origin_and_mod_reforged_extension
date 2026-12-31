@@ -241,6 +241,8 @@ pub fn execute_break_free_rs(b: &mut FlatBattleState, uid: usize) -> bool {
     if a.ap < bf_ap || !a.can_afford_skill_fat(bf_fat) {
         return false;
     }
+    #[cfg(feature="decision-trace")]
+    crate::policy::observation::mark(b,uid,None,"actives.break_free",uid as i16,b.actors[uid].tile);
     b.actors[uid].ap -= bf_ap;
     b.actors[uid].spend_skill_fat(bf_fat);
     b.actors[uid].used_skill = 1;
@@ -406,6 +408,8 @@ pub fn execute_hook_shield_rs(b: &mut FlatBattleState, uid: usize, ti: usize) ->
     } else {
         0
     };
+    #[cfg(feature="decision-trace")]
+    crate::policy::observation::mark(b,uid,None,"actives.rf_hook_shield",ti as i16,b.actors[ti].tile);
     let saved_sw = b.actors[ti].effects & EFF_SHIELDWALL;
     b.actors[ti].effects &= !EFF_SHIELDWALL;
     let hc = calc_hitchance(b, uid, ti, &p);

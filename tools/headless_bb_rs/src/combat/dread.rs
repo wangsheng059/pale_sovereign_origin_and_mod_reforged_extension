@@ -76,9 +76,11 @@ fn in_reach(b: &FlatBattleState, uid: usize, ssid: u8, reach: i32, center: i16) 
 
 /// `actives.horror`: the target tile and all around it lose heart, and who fails a second check loses a turn.
 pub(crate) fn horrify(b: &mut FlatBattleState, uid: usize, center: i16) -> bool {
-    if !in_reach(b, uid, SSID_HORROR, 7, center) || !pay(b, uid, SSID_HORROR, 6, 0) {
+    if b.actors[uid].is_live_slot_root_unusable(SSID_HORROR) || !in_reach(b, uid, SSID_HORROR, 7, center) || !pay(b, uid, SSID_HORROR, 6, 0) {
         return false;
     }
+    #[cfg(feature="decision-trace")]
+    crate::policy::observation::mark(b,uid,None,"actives.horror",b.occ_actor[center as usize],center);
     let side = b.actors[uid].side;
     for t in 0..b.n_actors {
         let foe = &b.actors[t];
@@ -95,9 +97,11 @@ pub(crate) fn horrify(b: &mut FlatBattleState, uid: usize, center: i16) -> bool 
 
 /// `actives.miasma`: a cloud that hurts the living who end their turn in it.
 pub(crate) fn raise_miasma(b: &mut FlatBattleState, uid: usize, center: i16) -> bool {
-    if !in_reach(b, uid, SSID_MIASMA, 8, center) || !pay(b, uid, SSID_MIASMA, 6, 0) {
+    if b.actors[uid].is_airborne() || b.actors[uid].is_live_slot_root_unusable(SSID_MIASMA) || !in_reach(b, uid, SSID_MIASMA, 8, center) || !pay(b, uid, SSID_MIASMA, 6, 0) {
         return false;
     }
+    #[cfg(feature="decision-trace")]
+    crate::policy::observation::mark(b,uid,None,"actives.miasma",b.occ_actor[center as usize],center);
     uc_cloud::spawn(b, center, MIASMA_ROUNDS, -1);
     true
 }
@@ -135,6 +139,7 @@ fn best_spot(b: &FlatBattleState, uid: usize, reach: i32, worth: impl Fn(usize, 
     let victims: Vec<(i16, f32)> = (0..b.n_actors)
         .filter(|&t| b.actors[t].side != b.actors[uid].side && b.actors[t].alive_on_map())
         .filter_map(|t| {
+            if !b.tracks_foe(uid,t) || !b.can_pinpoint(uid,here,t) {return None;}
             let gap = b.map.tile_dist(here, b.actors[t].tile);
             (gap <= reach + 1).then(|| worth(t, (reach - gap) as f32)).flatten().map(|v| (b.actors[t].tile, v))
         })
@@ -181,7 +186,7 @@ pub(crate) fn miasma_spot(b: &FlatBattleState, uid: usize) -> Option<Spot> {
     best_spot(b, uid, reach, |t, closeness| {
         let foe = &b.actors[t];
         let left = b.miasma.iter().find(|c| c.0 == foe.tile).map_or(0, |c| c.1);
-        if foe.is_undead() || left >= 2 {
+        if foe.is_undead() || foe.is_airborne() || left >= 2 {
             return None;
         }
         let v = closeness + 2.0 * zoc_count_at(b, foe.tile, foe.side) as f32

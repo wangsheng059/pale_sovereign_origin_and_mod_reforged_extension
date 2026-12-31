@@ -498,7 +498,7 @@ pub fn step_ordinary(b: &mut FlatBattleState, uid: usize, regime: u8) -> u8 {
         return if a.can_second_wind_wait() { 2 } else { 0 };
     }
     let side = a.side;
-    let my_zoc = zoc_count_at(b, a.tile, side);
+    let my_zoc = crate::hex::actor_zoc_count_at(b,uid,a.tile);
 
     // 1. Break free from Net / Root / Web (exact `SSID_BREAK_FREE` costs; defer when ranged can shoot or adjacent 1-hit kill!)
     if a.is_rooted() {

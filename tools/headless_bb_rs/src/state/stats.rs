@@ -244,6 +244,14 @@ impl FlatActor {
         enemy_zoc == 0 || self.talents.has(Talent::CloseArcher)
     }
 
+    /// A loaded bolt can be fired in melee. Reloading still requires a
+    /// separate check. This exception does not apply to aiming or bows.
+    #[inline]
+    pub fn may_fire_primary(&self, enemy_zoc:i32)->bool {
+        self.may_shoot(enemy_zoc) || (self.flags & (FL_IS_XBOW|FL_IS_LOADED)==(FL_IS_XBOW|FL_IS_LOADED)
+            && self.flags2 & FL2_HAS_FIREARM==0)
+    }
+
     pub fn is_ranged(&self) -> bool {
         (self.flags & FL_IS_RANGED) != 0
     }

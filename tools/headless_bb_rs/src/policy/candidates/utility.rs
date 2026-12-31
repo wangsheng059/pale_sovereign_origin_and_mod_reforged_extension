@@ -35,6 +35,13 @@ pub(super) fn add_rescues(
                     let al = &b.actors[au];
                     if al.is_airborne() || !crate::policy::execution::rotation_pair_ok(b, uid, au) { continue; }
                     let az = zoc_count_at(b, al.tile, side);
+                    if b.has_own_ai(uid) && !b.is_mirror && (my_zoc>0 || az>0)
+                        && a.last_rot_partner_uid!=au as i16 && al.last_rot_partner_uid!=uid as i16 {
+                        // Native agents may rotate to relieve a frontliner or
+                        // bring a fresh fighter forward without a rescue emergency.
+                        let score=if my_zoc==0 && az>0 && a.ap-rot_ap_c>=i16::from(a.pri_ap) && !a.is_ranged(){72}else{42};
+                        push_cand_dedup(alts,CandidateAction::with_slot(14,slot_opt.map_or(-1,|i|i as i8),al.tile,au as i16,score));
+                    }
                     let proactive_ranged_extract = !a.is_ranged()
                         && !a.is_chief()
                         && my_zoc == 0

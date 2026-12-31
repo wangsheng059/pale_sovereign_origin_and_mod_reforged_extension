@@ -40,6 +40,7 @@ mod actions;
 mod assault;
 pub(crate) mod rider_actions;
 pub(crate) mod innate;
+mod incantations;
 mod beast_skills;
 mod candidates;
 mod cavalry;

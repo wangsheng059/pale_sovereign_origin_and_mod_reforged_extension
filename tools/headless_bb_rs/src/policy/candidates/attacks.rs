@@ -248,7 +248,7 @@ pub(super) fn add_weapon_attacks(
         && (a.disarm_turns == 0 || pri.is_zombie_orc_bite)
         && a.ap >= pri.ap_cost
         && a.can_afford_skill_fat(pri.fat_cost)
-        && (!pri.is_ranged || (my_zoc == 0 && has_usable_ammo(&a)))
+        && (!pri.is_ranged || (a.may_fire_primary(my_zoc) && has_usable_ammo(&a)))
     {
         let any_unsh_or_hvt_c = pri.is_ranged
             && foes.iter().any(|&fi| {

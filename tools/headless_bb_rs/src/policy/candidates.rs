@@ -244,7 +244,7 @@ fn generate_candidates_inner(b: &FlatBattleState, uid: usize, max_k: usize, is_w
         return out;
     }
     let side = a.side;
-    let my_zoc = zoc_count_at(b, a.tile, side);
+    let my_zoc = crate::hex::actor_zoc_count_at(b,uid,a.tile);
     let mut alts = Vec::with_capacity(28);
 
     // Collect living visible enemies once
@@ -271,6 +271,10 @@ fn generate_candidates_inner(b: &FlatBattleState, uid: usize, max_k: usize, is_w
         }
     }
     if a.front.has_actions { super::frontier_skills::candidates(b, uid, &mut alts); }
+    if a.skills & (SK_SHAMAN_ROOT | SK_INSECTS | SK_GOBLIN_WHIP | SK_RAISE_UNDEAD) != 0
+        || a.has_skill_slot(SSID_HORROR) || a.has_skill_slot(SSID_MIASMA) {
+        super::incantations::candidates(b,uid,&mut alts);
+    }
     if a.mount.riding || a.is_flyer() {
         super::rider_actions::candidates(b,uid,&foes[..nf],&mut alts);
         super::innate::candidates(b,uid,&mut alts);
@@ -567,7 +571,7 @@ pub fn generate_enemy_min_cands_rs(b: &FlatBattleState, uid: usize, max_cands: u
     for c in raw {
         let keep = matches!(
             c.kind,
-            RIDER_FIRST..=RIDER_LAST | FLYER_ATTACK_KIND | FRONTIER_KIND | FOOT_CHARGE_KIND | WARCRY_KIND | AOE_THRESH_KIND | 0 | 4 | 6 | 7 | 8 | 9 | 10 | 11 | 13 | 17 | 25 | 26 | 27 | 28 | 32 | 33 | 34 | 36 | 37
+            RIDER_FIRST..=RIDER_LAST | INCANTATION_KIND | FLYER_ATTACK_KIND | FRONTIER_KIND | FOOT_CHARGE_KIND | WARCRY_KIND | AOE_THRESH_KIND | PASSING_STEP_KIND | 14 | 0 | 4 | 6 | 7 | 8 | 9 | 10 | 11 | 13 | 17 | 25 | 26 | 27 | 28 | 32 | 33 | 34 | 36 | 37
                 | 38 | 39 | 40 | 41 | 42 | 44 | 49 | 50 | 51 | 52 | 53 | 54 | 62 | 63 | 64 | 70
                 | GRANT_NIGHT_VISION_KIND | PALE_CORPSE_SHOT_KIND | PALE_SOUL_STRIKE_KIND | PALE_SOUL_CHAIN_KIND | PALE_SOUL_BIND_KIND | DEVASTATING_SWEEP_KIND
                 | UC_BLOOD_FLIGHT_KIND | UC_NECROSAVANT_BITE_KIND | UC_WAVE_OF_TERROR_KIND

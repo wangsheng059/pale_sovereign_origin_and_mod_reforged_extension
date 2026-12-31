@@ -41,6 +41,8 @@ pub fn step_by_script(b: &mut FlatBattleState, uid: usize) -> Option<u8> {
         if let Some(code) = super::frontier_skills::step(b,uid) {return Some(code);}
         if let Some(code) = super::frontier_skills::finish(b,uid) {return Some(code);}
     }
+    if b.actors[uid].flags & FL_IS_XBOW!=0 && b.has_own_ai(uid) && !b.is_mirror
+        && b.actors[uid].alive_on_map() && archers::pinned_bolt(b,uid) {return Some(1);}
     if let Some(code) = super::flight::step_flyer(b, uid) {
         return Some(code);
     }

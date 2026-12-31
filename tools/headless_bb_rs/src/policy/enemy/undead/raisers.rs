@@ -55,7 +55,7 @@ pub fn corpse_to_raise(b: &FlatBattleState, uid: usize) -> Option<i16> {
     let in_danger = danger(b, uid) > 0.0;
     (0..b.map.n_tiles)
         .filter(|&t| b.corpse_tile[t] & (CORPSE_PRESENT | CORPSE_GUARD) == CORPSE_PRESENT && b.occ_actor[t] < 0
-            && b.corpse_raise_info(t).0 & CORPSE_RFLAG_UNRAISABLE == 0)
+            && can_raise_corpse(b.corpse_raise_info(t).0,false))
         .map(|t| t as i16)
         .filter(|&t| (near..=far).contains(&b.map.tile_dist(a.tile, t)) && b.is_root_skill_tile_ok(uid, SSID_RAISE_UNDEAD, t))
         .map(|t| (spot_value(b, uid, t, in_danger), t))

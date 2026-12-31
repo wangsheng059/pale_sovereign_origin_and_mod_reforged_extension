@@ -52,7 +52,7 @@ fn shout(b: &mut FlatBattleState, uid: usize) -> bool {
             worth += (i32::from(o.morale) - distance).max(0) as f32 * (1.0 - courage.min(1.0));
         }
     }
-    let score = WARCRY * worth * if zoc_count_at(b, a.tile, a.side) > 0 { 0.5 } else { 1.0 };
+    let score = WARCRY * worth * if crate::hex::actor_zoc_count_at(b, uid, a.tile) > 0 { 0.5 } else { 1.0 };
     let attack = blows::best_attack(b, uid);
     if !wins_draw(b, score, if attack > 0.0 { attack } else { ENGAGE }) {
         return false;
@@ -105,8 +105,8 @@ fn drum(b: &mut FlatBattleState, uid: usize) -> bool {
 /// The overseer's whip. Shaken goblins come first; for one who is merely steady he does not forgo a shot.
 fn drive(b: &mut FlatBattleState, uid: usize) -> bool {
     let a = &b.actors[uid];
-    let Some(price) = payable(a, SSID_GOBLIN_WHIP) else { return false };
-    if zoc_count_at(b, a.tile, a.side) > 0 {
+    let Some(_) = payable(a, SSID_GOBLIN_WHIP) else { return false };
+    if crate::hex::actor_zoc_count_at(b, uid, a.tile) > 0 {
         return false;
     }
     let (min, max) = a.slot_range(SSID_GOBLIN_WHIP, 1, 5);
@@ -117,9 +117,7 @@ fn drive(b: &mut FlatBattleState, uid: usize) -> bool {
     if b.actors[goblin].morale == MORALE_STEADY && has_a_shot(b, uid) {
         return false;
     }
-    pay(b, uid, price);
-    whipped(&mut b.actors[goblin]);
-    true
+    crate::policy::incantations::cast_at(b,uid,SSID_GOBLIN_WHIP,goblin)
 }
 
 fn can_be_whipped(a: &FlatActor, o: &FlatActor) -> bool {
@@ -144,7 +142,7 @@ fn has_a_shot(b: &FlatBattleState, uid: usize) -> bool {
 /// Roots or insects, in the proportion of their scores.
 fn cast(b: &mut FlatBattleState, uid: usize) -> bool {
     let a = &b.actors[uid];
-    if zoc_count_at(b, a.tile, a.side) > 0 {
+    if crate::hex::actor_zoc_count_at(b, uid, a.tile) > 0 {
         return false;
     }
     let root = payable(a, SSID_SHAMAN_ROOT).and_then(|price| Some((price, best_to_root(b, uid)?)));
@@ -154,14 +152,10 @@ fn cast(b: &mut FlatBattleState, uid: usize) -> bool {
         (Some(_), Some(_)) => wins_draw(b, ROOT, INSECTS),
         _ => root.is_some(),
     };
-    if let Some((price, target)) = root.filter(|_| rooting) {
-        pay(b, uid, price);
-        take_root(b, uid, target);
-    } else if let Some((price, target)) = insects {
-        pay(b, uid, price);
-        b.swarm(target);
+    if let Some((_,target)) = root.filter(|_| rooting) {
+        if crate::policy::incantations::cast_at(b,uid,SSID_SHAMAN_ROOT,target) {return true;}
     }
-    true
+    insects.is_some_and(|(_,target)| crate::policy::incantations::cast_at(b,uid,SSID_INSECTS,target))
 }
 
 /// `ai_root`: those who are free to walk, and above all those who are about to arrive, weigh most.
@@ -188,7 +182,7 @@ fn best_to_root(b: &FlatBattleState, uid: usize) -> Option<usize> {
     };
     (0..b.n_actors).filter(|&i| {
         let o = &b.actors[i];
-        can_take_root(a, o) && (min..=max).contains(&b.map.tile_dist(a.tile, o.tile))
+        can_take_root(a, o) && b.can_pinpoint(uid,a.tile,i) && (min..=max).contains(&b.map.tile_dist(a.tile, o.tile))
     }).map(|i| {
         let affected: Vec<usize> = beside(b, i).filter(|&j| can_take_root(a, &b.actors[j])).collect();
         let near = (max - b.map.tile_dist(a.tile, b.actors[i].tile)) as f32;
@@ -198,7 +192,7 @@ fn best_to_root(b: &FlatBattleState, uid: usize) -> Option<usize> {
 }
 
 fn can_take_root(a: &FlatActor, o: &FlatActor) -> bool {
-    o.side != a.side && o.alive_on_map() && !o.non_combatant() && !o.is_rooted() && o.flags & FL_IMM_ROOT == 0
+    !a.is_airborne() && !o.is_airborne() && o.side != a.side && o.alive_on_map() && !o.non_combatant() && !o.is_rooted() && o.flags & FL_IMM_ROOT == 0
 }
 
 /// The man himself and everybody next to him.
@@ -222,7 +216,7 @@ fn best_to_swarm(b: &FlatBattleState, uid: usize) -> Option<usize> {
     let (min, max) = a.slot_range(SSID_INSECTS, 1, 7);
     (0..b.n_actors).filter(|&i| {
         let o = &b.actors[i];
-        o.side != a.side && o.alive_on_map() && !o.non_combatant() && o.morale != MORALE_FLEEING && o.insects_turns == 0
+        o.side != a.side && o.alive_on_map() && !o.non_combatant() && b.can_pinpoint(uid,a.tile,i) && o.morale != MORALE_FLEEING && o.insects_turns == 0
             && (min..=max).contains(&b.map.tile_dist(a.tile, o.tile))
     }).map(|i| {
         let o = &b.actors[i];

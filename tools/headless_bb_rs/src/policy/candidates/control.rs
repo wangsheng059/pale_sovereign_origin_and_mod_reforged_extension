@@ -282,14 +282,11 @@ pub(super) fn add_defensive_actions(
                 } else {
                     999
                 };
-                if nz >= 3 && rem_ap < pri_ap_ps {
-                    continue;
-                }
-                if (mode == 1 || mode == 2)
-                    && is_unshielded_encirclement_pocket_rs(b, uid, nb, rem_ap, rem_fat, pri_ap_ps, foes, overwhelming_ps)
-                {
-                    continue;
-                }
+                let risky = (nz>=3 && rem_ap<pri_ap_ps) || (mode==1 || mode==2)
+                    && is_unshielded_encirclement_pocket_rs(b, uid, nb, rem_ap, rem_fat, pri_ap_ps, foes, overwhelming_ps);
+                // A native enemy can choose a risky step. Preserve the player
+                // safety rule and leave the dangerous option last for the enemy.
+                if risky && (!b.has_own_ai(uid) || b.is_mirror) { continue; }
                 let nb_lvl = b.map.levels[nb as usize];
                 let mut reach2_threats = 0i32;
                 for &fi in foes {
@@ -334,7 +331,7 @@ pub(super) fn add_defensive_actions(
                 } else {
                     74
                 };
-                ps_items.push((sc, nb, mode_slot, base_prio));
+                ps_items.push((sc-if risky {180.}else{0.}, nb, mode_slot, if risky{30}else{base_prio}));
             }
         }
         ps_items.sort_by(|x, y| y.0.partial_cmp(&x.0).unwrap_or(std::cmp::Ordering::Equal).then(x.1.cmp(&y.1)));
