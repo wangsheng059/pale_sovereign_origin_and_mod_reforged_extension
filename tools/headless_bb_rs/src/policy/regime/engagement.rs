@@ -330,9 +330,12 @@ pub(super) fn try_attacks_and_walls(
                         continue;
                     }
                     let (arc, na) = aoe_swing_tiles(&b.map, a.tile, aim);
-                    let (nf_hit, nal_hit, p_foe, tsc) = eval_aoe_tiles(b, side, &arc[..na]);
-                    if nf_hit < min_hits
-                        || nal_hit > 0
+                    let monster = slot_opt.is_some_and(|si| crate::policy::beast_skills::is_sweep(&a, si));
+                    if !a.same_layer(aim_a) { continue; }
+                    let (nf_hit, nal_hit, p_foe, tsc) = crate::policy::eval_aoe_tiles_layer(b, side, &arc[..na], Some(a.is_airborne()));
+                    let p_foe = if monster { aim_occ as i16 } else { p_foe };
+                    if nf_hit < (if monster { 1 } else { min_hits })
+                        || (!monster && nal_hit > 0)
                         || aoe_has_unsafe_riposte_rs(b, uid, &arc[..na], aoe_ap, aoe_fat)
                     {
                         continue;

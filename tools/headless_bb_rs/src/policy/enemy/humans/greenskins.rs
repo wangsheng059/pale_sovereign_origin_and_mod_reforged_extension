@@ -237,7 +237,8 @@ pub(crate) fn can_charge_to(b: &FlatBattleState, uid: usize, to: i16) -> bool {
     let a = &b.actors[uid];
     let free = |t: i16| b.occ_actor[t as usize] < 0 && b.map.static_blocked[t as usize] == 0;
     let level = |t: i16| i32::from(b.map.levels[t as usize] - b.map.levels[a.tile as usize]).abs() <= 1;
-    if to < 0 || !free(to) || !level(to) || zoc_count_at(b, a.tile, a.side) > 0 {
+    if to < 0 || to as usize >= b.map.n_tiles || a.beast.uses != 0 || a.is_rooted() || a.is_airborne()
+        || a.is_live_slot_root_unusable(SSID_CHARGE) || !free(to) || !level(to) || zoc_count_at(b, a.tile, a.side) > 0 {
         return false;
     }
     match b.map.tile_dist(a.tile, to) {
@@ -253,10 +254,11 @@ pub(crate) fn can_charge_to(b: &FlatBattleState, uid: usize, to: i16) -> bool {
 pub(crate) fn land_charge(b: &mut FlatBattleState, uid: usize) {
     #[cfg(feature = "decision-trace")]
     crate::policy::observation::mark(b,uid,None,"actives.charge",-1,b.actors[uid].tile);
+    b.actors[uid].beast.uses = 1;
     let a = b.actors[uid];
     let victims: Vec<usize> = beside(b, uid).filter(|&i| {
         let o = &b.actors[i];
-        o.side != a.side && o.alive() && !o.is_stunned() && o.flags & FL_IMM_STUN == 0 && o.effects & EFF_INDOMITABLE == 0
+        o.side != a.side && o.alive() && o.same_layer(&a) && !o.is_stunned() && o.flags & FL_IMM_STUN == 0 && o.effects & EFF_INDOMITABLE == 0
     }).collect();
     if victims.is_empty() {
         return;

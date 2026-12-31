@@ -90,6 +90,8 @@ pub const UC_WAVE_OF_TERROR_KIND: u8 = 104;
 // Flight V4.0 (§7.6): Ground unit passing under 1–2 consecutive airborne tiles (`actives.pale_pass_under`)
 pub const PASS_UNDER_KIND: u8 = 105;
 pub const FRONTIER_KIND: u8 = 106;
+pub const FOOT_CHARGE_KIND: u8 = 107;
+pub const WARCRY_KIND: u8 = 108;
 
 // Subtype constants for compact subtype-bearing kinds
 pub const SM_STANCE_HALF_SWORD: i16 = 1;
@@ -324,6 +326,8 @@ pub fn atomic_kind_name(kind: u8) -> &'static str {
         104 => "uc_wave_of_terror",
         105 => "pass_under",
         FRONTIER_KIND => "frontier",
+        FOOT_CHARGE_KIND => "foot_charge",
+        WARCRY_KIND => "warcry",
         _ => "base",
     }
 }

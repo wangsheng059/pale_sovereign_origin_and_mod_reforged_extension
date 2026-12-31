@@ -318,6 +318,8 @@ pub fn execute_enemy_bc_cand(b: &mut FlatBattleState, uid: usize, cand: &EnemyBc
         }
         EACT_CHARGE_OR_LB => {
             if cand.sub_op == ESUB_CHARGE {
+                if cand.dest_tile < 0 || cand.dest_tile as usize >= b.map.n_tiles || a.beast.uses != 0 || a.is_live_slot_root_unusable(SSID_CHARGE)
+                    || (a.flags & FL_BEAST == 0 && !crate::policy::can_charge_to(b,uid,cand.dest_tile)) {return 0;}
                 let d_nb = b.map.tile_dist(a.tile, cand.dest_tile).clamp(1, 3) as i8;
                 b.actors[uid].used_skill = 1;
                 if move_actor_opts(b, uid, cand.dest_tile, cand.ap_cost as i16, cand.fat_cost as i16, d_nb, true) && b.actors[uid].alive() {

@@ -69,7 +69,7 @@ fn best_swing(b: &FlatBattleState, uid: usize, from: i16, area: impl Fn(i16) -> 
     let foe_at = |tile: i16| {
         let other = usize::try_from(*b.occ_actor.get(usize::try_from(tile).ok()?)?).ok()?;
         let t = &b.actors[other];
-        let near = (b.map.levels[tile as usize] - b.map.levels[from as usize]).abs() <= 1;
+        let near = a.same_layer(t) && (b.map.levels[tile as usize] - b.map.levels[from as usize]).abs() <= 1;
         (near && t.alive() && !t.non_combatant() && other != uid).then_some((other, t.side != a.side))
     };
     let mut best: Option<Swing> = None;
@@ -414,7 +414,7 @@ fn spider(b: &mut FlatBattleState, uid: usize) -> Option<u8> {
 /// Sweeps whoever is next to it; from a short distance it charges in first.
 fn unhold(b: &mut FlatBattleState, uid: usize) -> Option<u8> {
     let from = b.actors[uid].tile;
-    if foes(b, uid).any(|o| is_beside(b, uid, o)) {
+    if foes(b, uid).any(|o| is_beside(b, uid, o) && b.actors[uid].same_layer(&b.actors[o])) {
         let slot = affordable(&b.actors[uid], SSID_AOE_SWEEP)?;
         let swing = best_swing(b, uid, from, arc(b, from), 0.0)?;
         // `ai_attack_swing` against `ai_line_breaker`: a lone poor target is rather thrown away.

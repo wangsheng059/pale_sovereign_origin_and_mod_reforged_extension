@@ -748,6 +748,7 @@ pub(super) fn add_wait_and_stances(
                     None => a.slot_ap_fat(SSID_AOE_SWEEP, 6, 28),
                 };
                 if a.ap >= aoe_sw_ap && a.can_afford_skill_fat(aoe_sw_fat) {
+                    let monster = slot_opt.is_some_and(|si| crate::policy::beast_skills::is_sweep(&a, si));
                     let mut sw_items: Vec<(f32, i16, i16, usize)> = Vec::new();
                     for d0 in 0..6 {
                         let aim = b.map.neighbors[a.tile as usize][d0];
@@ -758,19 +759,22 @@ pub(super) fn add_wait_and_stances(
                             continue;
                         }
                         let aim_occ = b.occ_actor[aim as usize] as usize;
-                        if !a.same_layer(&b.actors[aim_occ]) || !b.is_root_skill_target_ok(uid, slot_opt, SSID_AOE_SWEEP, aim_occ) {
+                        if (monster && (b.actors[aim_occ].side == side || b.actors[aim_occ].non_combatant()))
+                            || !a.same_layer(&b.actors[aim_occ]) || !b.is_root_skill_target_ok(uid, slot_opt, SSID_AOE_SWEEP, aim_occ) {
                             continue;
                         }
                         let (arc, na) = aoe_swing_tiles(&b.map, a.tile, aim);
                         let (nf_hit, nal_hit, p_foe, tsc) = eval_aoe_tiles_layer(b, side, &arc[..na], Some(a.is_airborne()));
-                        if nal_hit == 0 && nf_hit >= min_hits && !aoe_has_unsafe_riposte_rs(b, uid, &arc[..na], aoe_sw_ap, aoe_sw_fat) {
+                        if (monster || nal_hit == 0) && nf_hit >= (if monster { 1 } else { min_hits })
+                            && !aoe_has_unsafe_riposte_rs(b, uid, &arc[..na], aoe_sw_ap, aoe_sw_fat) {
+                            let p_foe = if monster { aim_occ as i16 } else { p_foe };
                             sw_items.push((tsc + (nf_hit as f32) * 35.0, aim, p_foe, nf_hit));
                         }
                     }
                     sw_items.sort_by(|x, y| y.3.cmp(&x.3).then(y.0.partial_cmp(&x.0).unwrap_or(std::cmp::Ordering::Equal)).then(x.1.cmp(&y.1)));
                     let s_idx = slot_opt.map_or(-1, |i| i as i8);
                     for (idx, &(_, aim, pf, nfh)) in sw_items.iter().take(cap_aoe).enumerate() {
-                        let pq = if nfh >= 2 { 94 - (idx as i16) * 7 } else { 38 - (idx as i16).min(6) };
+                        let pq = if nfh >= 2 || monster { 94 - (idx as i16) * 7 } else { 38 - (idx as i16).min(6) };
                         push_cand_dedup(alts, CandidateAction::with_slot(AOE_SWING_KIND, s_idx, aim, pf, pq));
                     }
                 }

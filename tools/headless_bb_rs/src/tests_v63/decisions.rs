@@ -1,0 +1,91 @@
+use super::*;
+
+fn selected(b: &FlatBattleState, uid: usize, kind: u8, dest: i16) -> CandidateAction {
+    generate_candidates_rs(b, uid, 32)
+        .into_iter()
+        .find(|c| c.kind == kind && c.dest_tile == dest)
+        .expect("explicit legal action")
+}
+
+#[test]
+fn monster_sweep_spares_bystanders_without_disabling_weapon_friendly_fire_checks() {
+    let mut monster = unit(1, 1, 4, 5);
+    monster["skSlots"] = json!([
+        ["actives.sweep", 4, 18, 1, 1, 0, 11, 100, 0, 40, 5],
+        ["actives.sweep_zoc", 99, 27, 1, 1, 0, 1, 100, 0, 40, 5]
+    ]);
+    let mut b = board(vec![monster, unit(2, 0, 4, 6), unit(3, 1, 3, 5)], vec![]);
+    let old = b.actors[2];
+    let goal = b.actors[1].tile;
+    let swing = selected(&b, 0, AOE_SWING_KIND, goal);
+    let mut weapon = b.fast_clone(63);
+    weapon.actors[0].slot_dmg_meta[swing.slot_idx as usize] |= SDMG_IS_WEAPON;
+    assert_eq!(
+        execute_candidate_rs(&mut weapon, 0, &swing, REGIME_NO_FALLBACK),
+        0
+    );
+    let mut invalid = swing;
+    invalid.dest_tile = old.tile;
+    assert_eq!(
+        execute_candidate_rs(&mut b, 0, &invalid, REGIME_NO_FALLBACK),
+        0
+    );
+    assert_eq!(
+        execute_candidate_rs(&mut b, 0, &swing, REGIME_NO_FALLBACK),
+        1
+    );
+    assert_eq!((b.actors[0].ap, b.actors[0].fat), (5, 18));
+    assert_eq!((b.actors[2].hp, b.actors[2].tile), (old.hp, old.tile));
+}
+
+#[test]
+fn normal_and_giant_charges_can_cross_an_ally_but_never_a_wall_or_an_occupied_landing() {
+    for (skill, ap, fat, range) in [
+        ("actives.charge", 4, 25, 2),
+        ("actives.unstoppable_charge", 6, 30, 3),
+    ] {
+        let mut orc = unit(1, 1, 4, 4);
+        orc["skSlots"] = json!([[skill, ap, fat, 1, range, 0, 9, 100, 0, 0, 1]]);
+        let mut b = board(vec![orc, unit(2, 0, 4, 7), unit(3, 1, 4, 5)], vec![]);
+        let dest = 4 * b.map.height as i16 + 6;
+        let c = selected(&b, 0, FOOT_CHARGE_KIND, dest);
+        let mut bad = c;
+        bad.dest_tile = b.actors[2].tile;
+        assert_eq!(execute_candidate_rs(&mut b, 0, &bad, REGIME_NO_FALLBACK), 0);
+        let at = b.actors[2].tile as usize;
+        std::sync::Arc::make_mut(&mut b.map).static_blocked[at] = 1;
+        assert_eq!(execute_candidate_rs(&mut b, 0, &c, REGIME_NO_FALLBACK), 0);
+        assert_eq!(b.actors[0].ap, 9);
+        std::sync::Arc::make_mut(&mut b.map).static_blocked[at] = 0;
+        let from = b.actors[0].tile;
+        assert_eq!(execute_candidate_rs(&mut b, 0, &c, REGIME_NO_FALLBACK), 1);
+        assert_eq!(
+            (b.actors[0].tile, b.actors[0].ap, b.actors[0].fat),
+            (dest, 9 - ap, fat)
+        );
+        assert_eq!(b.occ_actor[dest as usize], 0);
+        assert_eq!(b.occ_actor[from as usize], -1);
+        assert_eq!(b.occ_actor[at], 2);
+        assert_eq!(b.actors[0].beast.uses, 1);
+        b.actors[0].ap = 9;
+        assert!(!generate_candidates_rs(&b, 0, 32)
+            .iter()
+            .any(|x| x.kind == FOOT_CHARGE_KIND));
+    }
+}
+
+#[test]
+fn shout_relief_is_limited_to_hearing_allies_and_spent_once() {
+    let mut leader = unit(1, 1, 4, 4);
+    leader["skSlots"] = json!([["actives.warcry", 3, 12, 0, 0, 0, 9, 100, 0, 0, 1]]);
+    let mut b = board(vec![leader, unit(2, 1, 4, 6), unit(3, 0, 5, 5)], vec![]);
+    b.actors[1].fat = 44;
+    b.actors[2].fat = 32;
+    let c = selected(&b, 0, WARCRY_KIND, b.actors[0].tile);
+    assert_eq!(execute_candidate_rs(&mut b, 0, &c, REGIME_NO_FALLBACK), 1);
+    assert_eq!(execute_candidate_rs(&mut b, 0, &c, REGIME_NO_FALLBACK), 0);
+    assert_eq!(
+        (b.actors[1].fat, b.actors[2].fat, b.actors[0].ap),
+        (24, 32, 6)
+    );
+}

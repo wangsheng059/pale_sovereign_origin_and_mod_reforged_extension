@@ -308,7 +308,7 @@ pub fn generate_enemy_bc_cands_mode(
     }
 
     // 3d. Orc Charge & Line Breaker
-    if !a.is_rooted() && (a.flags2 & FL2_HAS_CHARGE) != 0 && my_zoc == 0 {
+    if !a.is_rooted() && a.beast.uses == 0 && !a.is_live_slot_root_unusable(SSID_CHARGE) && (a.flags2 & FL2_HAS_CHARGE) != 0 && my_zoc == 0 {
         let (chg_ap, chg_fat) = a.slot_ap_fat(SSID_CHARGE, 4, 25);
         let (_, chg_rmax) = a.slot_range(SSID_CHARGE, 1, 2);
         let cmax = if enable_v5_macros { chg_rmax.clamp(2, 5) } else { chg_rmax.clamp(2, 3) };

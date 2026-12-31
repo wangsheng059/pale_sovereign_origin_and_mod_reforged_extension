@@ -404,7 +404,7 @@ fn is_relocating_cand_kind(kind: u8) -> bool {
         14 | 15
             | 16
             | 19
-            | JUGGERNAUT_CHARGE_KIND
+            | JUGGERNAUT_CHARGE_KIND | FOOT_CHARGE_KIND
             | 46
             | 47
             | 48
@@ -813,6 +813,8 @@ pub(super) fn fill_cand_feats_rs(
         let base = ci * F_CAND;
         let bucket = match c.kind {
             FRONTIER_KIND => frontier_skills::feature_bucket(root_a,c),
+            FOOT_CHARGE_KIND => 6,
+            WARCRY_KIND => 3,
             0 => 0,
             1 | HOLD_PASS_KIND => 1,
             2 | RELOAD_KIND => 2,
@@ -1318,6 +1320,8 @@ pub(super) fn fill_cand_feats_view(
         let base = ci * F_CAND;
         let bucket = match c.kind {
             FRONTIER_KIND => frontier_skills::feature_bucket(root_a,c),
+            FOOT_CHARGE_KIND => 6,
+            WARCRY_KIND => 3,
             0 => 0,
             1 | HOLD_PASS_KIND => 1,
             2 | RELOAD_KIND => 2,

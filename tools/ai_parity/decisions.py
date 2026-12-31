@@ -33,7 +33,11 @@ LEGACY = {
     "bolts": ["humans/mercenary", "humans/swordmaster", "humans/noble_arbalester", "humans/rf_arbalester_heavy"],
 }
 for name, foes in LEGACY.items():
-    field.BATTLES[name] = (0, 0, ["bandit_raider", "humans/barbarian_marauder", "orc_warrior", "humans/mercenary_ranged"], foes)
+    peers = ["bandit_raider", "humans/barbarian_marauder", "orc_warrior", "humans/mercenary_ranged"]
+    if name == "crypt":
+        # The light reference party can be wiped out before taking any action.
+        peers = ["orc_warrior", "humans/barbarian_champion", "unhold_frost", "orc_berserker", "humans/noble_arbalester"]
+    field.BATTLES[name] = (0, 0, peers, foes)
 
 
 def replace_once(code, marker, replacement):

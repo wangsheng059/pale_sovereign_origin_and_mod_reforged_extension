@@ -103,6 +103,11 @@ fn shove(b: &mut FlatBattleState, uid: usize, target: usize) {
 }
 
 /// `actives.sweep`: everybody hit is pushed back, or staggers if he cannot be.
+pub(super) fn is_sweep(a: &FlatActor, slot: usize) -> bool {
+    a.beast.kind == BeastKind::Unhold && slot < a.n_skill_slots as usize
+        && a.skill_slots[slot].ssid == SSID_AOE_SWEEP && a.slot_dmg_meta[slot] & SDMG_IS_WEAPON == 0
+}
+
 pub(super) fn sweep(b: &mut FlatBattleState, uid: usize, slot: usize, aim: i16) {
     #[cfg(feature = "decision-trace")]
     super::observation::by_slot(b,uid,slot,aim);
@@ -133,18 +138,23 @@ pub(super) fn uproot(b: &mut FlatBattleState, uid: usize, slot: usize, aim: i16)
 
 /// Whether a charge from `from` may end on `dest`: a straight run without obstacles or enemies next to it.
 pub(super) fn is_charge_lane(b: &FlatBattleState, side: u8, from: i16, dest: i16) -> bool {
-    let free = |t: i16| b.is_tile_free(t) || t == from;
-    let mut at = from;
-    while at != dest {
-        let next = b.map.neighbors[at as usize][b.map.direction_to(at, dest)];
-        if next < 0 || !free(next) || crate::hex::zoc_count_at(b, at, side) > 0
-            || (b.map.levels[next as usize] - b.map.levels[at as usize]).abs() > 1
-        {
-            return false;
-        }
-        at = next;
+    if from < 0 || dest < 0 || from as usize >= b.map.n_tiles || dest as usize >= b.map.n_tiles
+        || !b.is_tile_free(dest) || crate::hex::zoc_count_at(b,from,side) > 0 { return false; }
+    let dist=b.map.tile_dist(from,dest);
+    let level=b.map.levels[from as usize];
+    let legal=|tile:i16| tile>=0 && b.map.static_blocked[tile as usize]==0
+        && (b.map.levels[tile as usize]-level).abs()<=1 && crate::hex::zoc_count_at(b,tile,side)==0;
+    if !(1..=3).contains(&dist) || (b.map.levels[dest as usize]-level).abs()>1 {return false;}
+    // Both charge skills sample the line at interior steps. A unit can
+    // be crossed. A solid obstacle, hostile zone or cliff blocks the run.
+    if dist==1 {return true;}
+    let first=b.map.neighbors[from as usize][b.map.direction_to(from,dest)];
+    if dist==2 {
+        return b.map.neighbors[from as usize].iter().any(|&t|legal(t) && b.map.tile_dist(t,dest)==1);
     }
-    (b.map.levels[dest as usize] - b.map.levels[from as usize]).abs() <= 1
+    let last=b.map.neighbors[dest as usize][b.map.direction_to(dest,from)];
+    legal(first) && legal(last) && b.map.tile_dist(first,last)==1
+
 }
 
 /// `actives.unstoppable_charge`: who stands around the landing is stunned or thrown back.

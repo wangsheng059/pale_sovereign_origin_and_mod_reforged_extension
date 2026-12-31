@@ -110,6 +110,20 @@ pub(crate) fn try_execute_aoe_kind(
     if a.disarm_turns != 0 || a.ap < aoe_ap || !a.can_afford_skill_fat(fc) {
         return false;
     }
+    // A fist sweep spares allied bystanders and displaces its actual hits.
+    // Weapon arcs still reject friendly fire below.
+    if kind == AOE_SWING_KIND {
+        if let Some(si) = aoe_slot_idx_opt.filter(|&si| super::beast_skills::is_sweep(&a, si)) {
+            if aim < 0 || aim as usize >= b.map.n_tiles || b.occ_actor[aim as usize] < 0 { return false; }
+            let t = b.occ_actor[aim as usize] as usize;
+            let foe = &b.actors[t];
+            if foe.side == side || !foe.alive_on_map() || foe.non_combatant() || !foe.same_layer(&a)
+                || b.map.tile_dist(a.tile, aim) != 1 || (b.map.levels[a.tile as usize] - b.map.levels[aim as usize]).abs() > 1
+                || !b.is_root_skill_target_ok(uid, Some(si), SSID_AOE_SWEEP, t) { return false; }
+            super::beast_skills::sweep(b, uid, si, aim);
+            return true;
+        }
+    }
     let mut hit_tiles = [-1i16; 6];
     let n_ht = match kind {
         AOE_SWING_KIND
@@ -318,6 +332,7 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
     let side = b.actors[uid].side;
     match cand.kind {
         FRONTIER_KIND => u8::from(super::frontier_skills::execute(b,uid,cand)),
+        FOOT_CHARGE_KIND | WARCRY_KIND => u8::from(super::assault::execute(b,uid,cand)),
         0 => step_actor_regime(b, uid, fallback_regime),
         1 => if b.actors[uid].wait_spent == 0 { 2 } else { 0 },
         2 => {
