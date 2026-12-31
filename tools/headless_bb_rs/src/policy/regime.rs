@@ -482,10 +482,7 @@ pub fn step_ordinary(b: &mut FlatBattleState, uid: usize, regime: u8) -> u8 {
     if !a.alive() || a.tile < 0 || a.is_swallowed() {
         return 0;
     }
-    let standing_in_fire = a.tile >= 0
-        && (a.tile as usize) < b.map.n_tiles
-        && (a.effects2 & EFF2_IMM_FIRE) == 0
-        && b.fire_tile_turns[a.tile as usize] > 0;
+    let standing_in_fire = super::frontier_skills::exposure::harmful_ground(b,&a,a.tile);
     let has_0ap_ps = (a.passing_step_ready != 0
         && (a.skills & SK_PASSING_STEP) != 0
         && !a.is_rooted()

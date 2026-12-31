@@ -269,9 +269,13 @@ pub(crate) fn start(b: &mut FlatBattleState, i: usize) {
 }
 
 pub(crate) fn open(b: &FlatBattleState, t: i16) -> bool {
+    open_except(b, t, -1)
+}
+
+pub(crate) fn open_except(b: &FlatBattleState, t: i16, vacated: i16) -> bool {
     t >= 0
         && (t as usize) < b.map.n_tiles
-        && b.occ_actor[t as usize] < 0
+        && (t == vacated || b.occ_actor[t as usize] < 0)
         && b.map.static_blocked[t as usize] == 0
         && !matches!(super::terrain_type(b, t), Some(0 | 9))
         && !b

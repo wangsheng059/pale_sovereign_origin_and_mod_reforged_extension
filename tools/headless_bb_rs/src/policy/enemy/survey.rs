@@ -236,6 +236,6 @@ impl Outlook {
 /// `AI.hasNegativeTile`.
 pub(super) fn is_bad_tile(b: &FlatBattleState, uid: usize, tile: i16) -> bool {
     let a = &b.actors[uid];
-    a.effects2 & EFF2_IMM_FIRE == 0 && b.fire_tile_turns[tile as usize] > 0
-        || !a.is_undead() && b.miasma.iter().any(|&(t, _, exempt)| t == tile && exempt != i16::from(a.faction))
+    crate::policy::frontier_skills::exposure::harmful_ground(b, a, tile)
+        || !a.is_airborne() && !a.front.has(crate::state::frontier::BOG) && b.field.muddy(tile,b.round)
 }

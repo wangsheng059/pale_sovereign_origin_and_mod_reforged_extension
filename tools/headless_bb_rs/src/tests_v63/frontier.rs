@@ -647,3 +647,93 @@ fn shaman_seeks_a_screen_but_keeps_a_cast_and_does_not_leave_contact() {
     let mut pinned = board(vec![caster, durable(2, 1, 4, 5)], vec![]);
     assert_eq!(frontier_skills::position::step(&mut pinned, 0), None);
 }
+
+fn landing_risk(b: &FlatBattleState, t: i16) -> f32 {
+    let r = crate::policy::frontier_skills::exposure::LandingRisk::new(b, 1, &[0]);
+    r.penalty(b, 1, t, 18.0)
+}
+
+#[test]
+fn projected_mammoth_lane_removes_the_mover_but_preserves_walls_cooldowns_and_the_original_board() {
+    let mut b = board(
+        vec![
+            specialist(&[MammothWildCharge], fh::MAMMOTH),
+            unit(2, 1, 4, 5),
+        ],
+        vec![],
+    );
+    let dest = b.actors[0].tile + 3;
+    let initial = b.rng.state;
+    let positions = b.occ_actor;
+    assert!(landing_risk(&b, dest) > 0.0);
+    assert_eq!(b.rng.state, initial);
+    assert_eq!(b.occ_actor, positions);
+    let wall = dest as usize - 1;
+    std::sync::Arc::make_mut(&mut b.map).static_blocked[wall] = 1;
+    assert_eq!(landing_risk(&b, dest), 0.0);
+    std::sync::Arc::make_mut(&mut b.map).static_blocked[wall] = 0;
+    b.actors[0].front.locked[0] = 1;
+    assert_eq!(landing_risk(&b, dest), 0.0);
+    b.actors[0].front.locked[0] = 0;
+    b.actors[0].ap = 4;
+    assert_eq!(landing_risk(&b, dest), 0.0);
+}
+
+#[test]
+fn movement_exposure_counts_a_shared_arc_once_per_attacker_and_respects_necro_immunity() {
+    let beast = specialist(&[MammothStomp], fh::MAMMOTH);
+    let mut b = board(vec![beast, unit(2, 1, 4, 7), unit(3, 1, 5, 4)], vec![]);
+    let dest = b.actors[0].tile + 1;
+    let grouped = landing_risk(&b, dest);
+    b.actors[2].side = 0;
+    let alone = landing_risk(&b, dest);
+    assert!(alone > 0.0 && grouped > alone);
+    b.actors[0].is_turn_done = 1;
+    assert_eq!(landing_risk(&b, dest), 0.0);
+
+    let mut victim = unit(2, 1, 4, 8);
+    victim["el"] = json!({"raw":[0,0,0,0,0,0,0,0]});
+    victim["hp"] = json!(10);
+    let mut spells = board(
+        vec![
+            specialist(&[OrcShamanSkullCrack, OrcScarBoneShard], fh::SCAR),
+            victim,
+        ],
+        vec![],
+    );
+    let tile = spells.actors[1].tile;
+    let both = landing_risk(&spells, tile);
+    spells.actors[0].front.locked[0] = 1;
+    let shard = landing_risk(&spells, tile);
+    spells.actors[0].front.locked = [0; MAX_SKILL_SLOTS];
+    spells.actors[0].front.locked[1] = 1;
+    let crack = landing_risk(&spells, tile);
+    assert_eq!(both, shard.max(crack));
+    assert!(both >= 36.0);
+    spells.actors[1].elem.immune |= 1 << NECRO;
+    assert_eq!(landing_risk(&spells, tile), 0.0);
+}
+
+#[test]
+fn airborne_immune_and_exempt_units_do_not_avoid_safe_ground_effects() {
+    let mut b = board(vec![unit(1, 0, 4, 4), unit(2, 1, 4, 8)], vec![]);
+    let t = b.actors[1].tile - 1;
+    b.miasma.push((t, 2, -1));
+    assert_eq!(landing_risk(&b, t), 18.0);
+    b.miasma[0].2 = i16::from(b.actors[1].faction);
+    assert_eq!(landing_risk(&b, t), 0.0);
+    b.miasma[0].2 = -1;
+    b.actors[1].perks2 |= PERK2_IMM_POISON;
+    assert_eq!(landing_risk(&b, t), 0.0);
+    b.field.mud.push((t, b.round + 1));
+    assert!(landing_risk(&b, t) > 0.0);
+    b.round += 1;
+    assert_eq!(landing_risk(&b, t), 0.0);
+    let mut flyer = unit(2, 1, 4, 8);
+    flyer["fl"] = json!({"solo":1,"air":1,"tko":-1,"ffmax":105,"sz":6});
+    let mut air = board(vec![unit(1, 0, 4, 4), flyer], vec![]);
+    air.miasma.push((t, 2, -1));
+    air.fire_tile_turns[t as usize] = 2;
+    air.field.mud.push((t, 3));
+    assert_eq!(landing_risk(&air, t), 0.0);
+}

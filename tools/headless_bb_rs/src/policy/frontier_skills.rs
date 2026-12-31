@@ -6,6 +6,7 @@ use crate::hex::{can_aim, zoc_count_at_layer};
 use crate::state::{frontier::*, *};
 use FrontSkill::*;
 mod decision;
+pub(crate) mod exposure;
 pub(crate) mod position;
 pub(crate) use decision::finish;
 
@@ -141,12 +142,30 @@ fn rush_landing(
     dest: i16,
     jump: bool,
 ) -> Option<i16> {
+    rush_route(b, uid, origin, dest, jump, -1)
+}
+
+fn rush_route(
+    b: &FlatBattleState,
+    uid: usize,
+    origin: i16,
+    dest: i16,
+    jump: bool,
+    vacated: i16,
+) -> Option<i16> {
     let d = b.map.tile_dist(origin, dest);
     if d == 1 {
         return Some(origin);
     }
     let a = &b.actors[uid];
-    if a.is_rooted() || zoc_count_at_layer(b, origin, a.side, a.is_airborne()) > 0 {
+    let leaving_zoc = vacated >= 0
+        && b.occ_actor[vacated as usize] >= 0
+        && b.map.tile_dist(origin, vacated) == 1
+        && (b.map.levels[origin as usize] - b.map.levels[vacated as usize]).abs() <= 1
+        && b.actors[b.occ_actor[vacated as usize] as usize].has_zoc_on_layer(a.is_airborne());
+    if a.is_rooted()
+        || zoc_count_at_layer(b, origin, a.side, a.is_airborne()) > i32::from(leaving_zoc)
+    {
         return None;
     }
     let close = |x: i16, y: i16| {
@@ -154,7 +173,7 @@ fn rush_landing(
     };
     for i in 0..6 {
         let stop = b.map.neighbors[dest as usize][i];
-        if !effects::open(b, stop)
+        if !effects::open_except(b, stop, vacated)
             || !close(stop, dest)
             || b.map.tile_dist(stop, origin) != if jump { 2 } else { d - 1 }
         {
@@ -169,7 +188,7 @@ fn rush_landing(
         let mut here = origin;
         for _ in 1..d {
             let next = b.map.neighbors[here as usize][(i + 3) % 6];
-            if !effects::open(b, next) || !close(here, next) {
+            if !effects::open_except(b, next, vacated) || !close(here, next) {
                 break;
             }
             here = next;
@@ -921,19 +940,11 @@ fn score(b: &FlatBattleState, uid: usize, mv: Move, list: Targets) -> i16 {
             enemy.is_turn_done == 0 && !enemy.is_stunned() && enemy.morale != MORALE_FLEEING;
         let exposed = enemy.is_stunned() || enemy.stagger_turns > 0;
         let (hp, wear, extra, hit) = match mode {
-            FrontMode::Spell => {
-                if enemy.elem.immune & (1 << NECRO) != 0 {
-                    continue;
-                }
-                let resist = enemy.elem.resist(NECRO, 0, 0, !enemy.is_airborne());
-                (23. * (100. - resist as f32) * 0.01, 0., 7., 1.)
+            FrontMode::Spell | FrontMode::Crack => {
+                let (hp,wear)=exposure::spell_damage(b,uid,t,mode==FrontMode::Crack);
+                if hp<=0.0 && wear<=0.0 && enemy.elem.immune & (1 << NECRO) != 0 {continue;}
+                (hp,wear,if mode==FrontMode::Crack {9.0} else {7.0},1.0)
             }
-            FrontMode::Crack => (
-                35. * (1.2 - 0.007 * b.actor_effective_bravery(t)).clamp(0.5, 1.),
-                0.,
-                9.,
-                1.,
-            ),
             _ => {
                 let (loss, wear, extra) = scored_damage(b, uid, t, &p);
                 let chance = calc_hitchance(b, uid, t, &p) as f32 * 0.01;

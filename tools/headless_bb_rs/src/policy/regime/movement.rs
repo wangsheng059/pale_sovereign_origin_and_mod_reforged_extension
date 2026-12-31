@@ -1,6 +1,7 @@
 //! Select a move after higher-priority actions have been ruled out.
 
 use super::*;
+use crate::policy::frontier_skills::exposure::{harmful_ground, MovementRisk};
 
 /// Local parity helper matching `policy::candidates::is_overwhelming_endgame_mopup`.
 pub(super) fn is_overwhelming_endgame_mopup_r(
@@ -120,10 +121,8 @@ pub(super) fn try_movement(
         ..
     } = *ctx;
 
-    let standing_in_fire = a.tile >= 0
-        && (a.tile as usize) < b.map.n_tiles
-        && (a.effects2 & EFF2_IMM_FIRE) == 0
-        && b.fire_tile_turns[a.tile as usize] > 0;
+    let standing_in_fire = harmful_ground(b, &a, a.tile);
+    let risk = MovementRisk::new(uid, foes);
     let enemy_has_corpse_user = foes.iter().any(|&fi| {
         let e = &b.actors[fi];
         (e.skills & (SK_RAISE_UNDEAD | SK_BGP_RAISE)) != 0
@@ -174,7 +173,7 @@ pub(super) fn try_movement(
                 for ri in 0..rg.n_reach {
                     let t = rg.reachable[ri];
                     let tu = t as usize;
-                    if t == a.tile || b.fire_tile_turns[tu] > 0 || zoc_count_at(b, t, side) > 0 {
+                    if t == a.tile || harmful_ground(b,&a,t) || zoc_count_at(b, t, side) > 0 {
                         continue;
                     }
                     let mut nm = 99i32;
@@ -205,7 +204,7 @@ pub(super) fn try_movement(
                 for ri in 0..rg.n_reach {
                     let t = rg.reachable[ri];
                     if zoc_count_at(b, t, side) > 0 { continue; }
-                    if (a.effects2 & EFF2_IMM_FIRE) == 0 && b.fire_tile_turns[t as usize] > 0 { continue; }
+                    if harmful_ground(b,&a,t) { continue; }
                     let mut nm = 99;
                     for &fi in foes { nm = nm.min(b.map.tile_dist(t, b.actors[fi].tile)); }
                     if nm > best_d && nm <= 8 {
@@ -279,7 +278,7 @@ pub(super) fn try_movement(
                                 + if nd_pack >= 2 { 4.0 } else { 0.0 }
                                 + (b.map.levels[tu] as f32) * 2.0
                                 - (rg.best_ap[tu] as f32) * 0.5
-                                - if (a.effects2 & EFF2_IMM_FIRE) == 0 && b.fire_tile_turns[tu] > 0 { 28.0 } else { 0.0 }
+                                - risk.cost(b, t, 28.0)
                                 - ally_corpse_tiebreak(b.corpse_tile[tu]);
                             if sc > best_sc {
                                 best_sc = sc;
@@ -889,7 +888,7 @@ pub(super) fn try_movement(
                     && !overwhelming_m
                     && !can_lethal_adj_after
                 {
-                    let imm_fire_m = (a.effects2 & EFF2_IMM_FIRE) != 0;
+
                     'chk_cede_m: for d in 0..6 {
                         let nb = b.map.neighbors[tu][d];
                         if nb >= 0
@@ -897,7 +896,7 @@ pub(super) fn try_movement(
                             && b.map.static_blocked[nb as usize] == 0
                             && (b.map.levels[nb as usize] as i32) == (b.map.levels[tu] as i32) + 1
                             && rg.best_ap[nb as usize] <= a.ap
-                            && (imm_fire_m || b.fire_tile_turns[nb as usize] == 0)
+                            && !harmful_ground(b,&a,nb)
                             && !crate::policy::is_allied_active_spearwall_killzone_hex(b, uid, nb, foes)
                         {
                             for &fi in foes {
@@ -1142,11 +1141,7 @@ pub(super) fn try_movement(
                         }
                     }
                 }
-                let fire_pen_m = if (a.effects2 & EFF2_IMM_FIRE) == 0 && b.fire_tile_turns[tu] > 0 {
-                    28.0
-                } else {
-                    0.0
-                };
+                let landing_pen_m = risk.cost(b, t, 28.0);
                 let corpse_tb_m = ally_corpse_tiebreak(b.corpse_tile[tu]);
                 let kb_seize_b_m = if kb_dislodge_self_m {
                     20.0
@@ -1218,11 +1213,11 @@ pub(super) fn try_movement(
                         0.0
                     };
                     range_term + (b.map.levels[tu] as f32) * rng_lvl_w + hit_rb + lw_tile_b
-                        - dst_pin_pen - row2_pull_pen - spw_killzone_pen - pre_spw_screen_pen - spw_funnel_pin_pen - fire_pen_m - corpse_tb_m - (rg.best_ap[tu] as f32) * 0.5
+                        - dst_pin_pen - row2_pull_pen - spw_killzone_pen - pre_spw_screen_pen - spw_funnel_pin_pen - landing_pen_m - corpse_tb_m - (rg.best_ap[tu] as f32) * 0.5
                 } else {
                     -((nm - ideal).abs() as f32) * 10.0 + lvl_b + contested_tank_hg_b + kb_seize_b_m + open_flank_b + hit_b + flank_b + arm_breaker_pos_b + aggro_pos_b + uphill_bait_b + lw_tile_b
                         + if is_banner_or_insp_m { dst_ban_m.score * 1.8 } else { 0.0 }
-                        - zoc_pen - uphill_melee_pen - empty_hill_trap_pen - hg_descent_pen - coh_pen_m - reach2_exp_pen - open_step_penalty - spw_pen_m - spw_killzone_pen - pre_spw_screen_pen - spw_funnel_pin_pen - fire_pen_m - corpse_tb_m - (rg.best_ap[tu] as f32) * 0.5
+                        - zoc_pen - uphill_melee_pen - empty_hill_trap_pen - hg_descent_pen - coh_pen_m - reach2_exp_pen - open_step_penalty - spw_pen_m - spw_killzone_pen - pre_spw_screen_pen - spw_funnel_pin_pen - landing_pen_m - corpse_tb_m - (rg.best_ap[tu] as f32) * 0.5
                 };
                 if sc > cur_score + 1.0 && sc > best_sc {
                     best_sc = sc;

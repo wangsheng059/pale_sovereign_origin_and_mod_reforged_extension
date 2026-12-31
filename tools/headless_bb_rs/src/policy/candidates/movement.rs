@@ -1,6 +1,7 @@
 //! Movement options and their follow-up attack opportunities.
 
 use super::*;
+use crate::policy::frontier_skills::exposure::{harmful_ground, MovementRisk};
 
 #[inline]
 fn free_melee_near(b: &FlatBattleState, dest: i16, foe: &FlatActor) -> bool {
@@ -360,7 +361,8 @@ pub(super) fn add_movement_actions(
     // 9. Tactical Movement Forks (Top-2 distinct tiles each):
     //    (15) Defensive / High-Ground / Cramped-Dodge Escape Cover Tile (NEVER flat-plains drift!)
     //    (16) Offensive Flank-Archer / Safe 2-Tile Polearm Reach / Corpse-Camp Tile
-    let standing_in_fire = (a.effects2 & EFF2_IMM_FIRE) == 0 && a.tile >= 0 && b.fire_tile_turns[a.tile as usize] > 0;
+    let standing_in_fire = harmful_ground(b, &a, a.tile);
+    let risk = MovementRisk::new(uid, foes);
     let has_active_stance = (a.effects & (EFF_SPEARWALL | EFF_SHIELDWALL | EFF_RIPOSTE)) != 0;
     let active_stance_lock = has_active_stance && !standing_in_fire;
     let has_adj_engaged_front_ally = |tile: i16| -> bool {
@@ -1256,12 +1258,8 @@ pub(super) fn add_movement_actions(
                         && t_ban.inspired_allies <= cur_ban_c.inspired_allies;
                     let ban_gain = t_ban.score - cur_banner_sc;
                     if !r1_p1_premature_drift && ban_gain > 2.0 {
-                        let fire_pen_b = if (a.effects2 & EFF2_IMM_FIRE) == 0 && b.fire_tile_turns[tu] > 0 {
-                            18.0
-                        } else {
-                            0.0
-                        };
-                        let ban_cand_sc = 18.0 + ban_gain * 3.5 + lvl_gain * 3.0 - (rg.best_ap[tu] as f32) * 0.4 - fire_pen_b;
+                        let landing_pen_b = risk.cost(b, t, 18.0);
+                        let ban_cand_sc = 18.0 + ban_gain * 3.5 + lvl_gain * 3.0 - (rg.best_ap[tu] as f32) * 0.4 - landing_pen_b;
                         if ban_cand_sc > 16.0 {
                             let ban_prio_ov: i16 = if (a.ap < pri.ap_cost || engaged_allies_pre >= 1)
                                 && t_ban.inspired_allies > cur_ban_c.inspired_allies
@@ -1329,16 +1327,12 @@ pub(super) fn add_movement_actions(
                         || (cur_ally_blk_cnt_c > 0 && (dst_cc > cur_clear_cnt_c || dst_ab < cur_ally_blk_cnt_c));
                     let dist_gain = (cur_ranged_best.1 - dst_r2_best.1).clamp(0, 4);
                     if clears_cov || dist_gain >= 1 || !has_ranged_shot_now {
-                        let fire_pen_r2 = if (a.effects2 & EFF2_IMM_FIRE) == 0 && b.fire_tile_turns[tu] > 0 {
-                            24.0
-                        } else {
-                            0.0
-                        };
+                        let landing_pen_r2 = risk.cost(b, t, 24.0);
                         let row2_sc = 32.0
                             + if clears_cov { 30.0 } else { 0.0 }
                             + (dist_gain as f32) * 7.5
                             + lvl_gain.max(0.0) * 8.0
-                            - fire_pen_r2
+                            - landing_pen_r2
                             - (rg.best_ap[tu] as f32) * 0.5;
                         if row2_sc > 12.0 {
                             cov_items.push((row2_sc - ally_corpse_tiebreak(b.corpse_tile[tu]), t, 0));
@@ -1857,12 +1851,12 @@ pub(super) fn add_movement_actions(
                         } else {
                             0.0
                         };
-                        let fire_pen_w = if (a.effects2 & EFF2_IMM_FIRE) == 0 && b.fire_tile_turns[tu] > 0 { 18.0 } else { 0.0 };
+                        let landing_pen_w = risk.cost(b, t, 18.0);
                         let wrap_sc = 18.0
                             + ((cur_open_ed_c - dst_open_ed) as f32) * 14.0
                             + lvl_gain * 8.0
                             + lw_wrap_d
-                            - fire_pen_w
+                            - landing_pen_w
                             - (dz as f32) * if a.has_shield() { 3.0 } else { 8.0 }
                             - (rg.best_ap[tu] as f32) * 0.6;
                         let wrap_ev_veto = !standing_in_fire
@@ -3014,7 +3008,7 @@ pub(super) fn add_movement_actions(
                             && !a.is_ranged()
                             && !a.is_chief()
                             && crate::policy::can_zero_risk_surround_wait_rs(b, uid, t, ap_left, foes);
-                        let fire_pen_e = if (a.effects2 & EFF2_IMM_FIRE) == 0 && b.fire_tile_turns[t as usize] > 0 { 18.0 } else { 0.0 };
+                        let landing_pen_e = risk.cost(b, t, 18.0);
                         let uphill_eng_pen = if uphill_guard_active_c && !standing_in_fire && dz_uphill_melee_t >= 1 {
                             (dz_uphill_melee_t as f32)
                                 * if max_ally_surr_uphill_t == 0 {
@@ -3073,7 +3067,7 @@ pub(super) fn add_movement_actions(
                             - cede_hill_eng_pen
                             - descent_eng_pen
                             - reach2_eng_pen
-                            - fire_pen_e
+                            - landing_pen_e
                             + ((t_lvl - b.map.levels[fe.tile as usize]) as f32) * 8.0
                             - (mv_ap as f32) * 1.2;
                         if sc > 18.0 {
@@ -3275,7 +3269,7 @@ pub(super) fn add_movement_actions(
                         0.0
                     };
                     if fire_escape_r || post_rescue_stepback_b > 0.0 || (!is_prev_turn_tile && ret_cohesion_ok && (low_hp_kite || healthy_melee_kite || hg_regroup || choke_or_lure)) {
-                        let fire_pen_r = if (a.effects2 & EFF2_IMM_FIRE) == 0 && b.fire_tile_turns[t as usize] > 0 { 18.0 } else { 0.0 };
+                        let landing_pen_r = risk.cost(b, t, 18.0);
                         let ranged_ret_b = if a.is_ranged() && ranged_threat_kite {
                             (cur_rng_threat_w - dst_rng_threat_w).max(0.0)
                                 + if has_ranged_target_from(t) { 18.0 } else { 0.0 }
@@ -3295,7 +3289,7 @@ pub(super) fn add_movement_actions(
                             + (if adj_blk >= 2 { 14.0 } else { 0.0 })
                             + ((t_lvl - cur_lvl) as f32) * 10.0
                             - (mv_ap as f32) * 0.8
-                            - fire_pen_r;
+                            - landing_pen_r;
                         if sc > 14.0 {
                             ret_items.push((sc - ally_corpse_tiebreak(b.corpse_tile[tu]), t));
                         }
@@ -3423,14 +3417,14 @@ pub(super) fn add_movement_actions(
                         && screens_fragile < 0);
                 if !heavy_tank_backtrack_screen && ((a.has_shield() && adj_sw_ally >= 1) || screens_fragile >= 0) {
                     let hg_crest_b = if holding_hg_c && (t_lvl as i32) >= min_ally_lvl_c + 1 { 14.0 } else { 0.0 };
-                    let fire_pen_s = if (a.effects2 & EFF2_IMM_FIRE) == 0 && b.fire_tile_turns[t as usize] > 0 { 18.0 } else { 0.0 };
+                    let landing_pen_s = risk.cost(b, t, 18.0);
                     let sc = (adj_sw_ally as f32) * 18.0
                         + (if screens_fragile >= 0 { 26.0 } else { 0.0 })
                         + (if a.has_shield() && ap_left >= 4 { 12.0 } else { 0.0 })
                         + hg_crest_b
                         + ((t_lvl - cur_lvl) as f32) * 8.0
                         - (mv_ap as f32) * 0.8
-                        - fire_pen_s;
+                        - landing_pen_s;
                     if sc > 16.0 {
                         scr_items.push((sc - ally_corpse_tiebreak(b.corpse_tile[tu]), t, screens_fragile));
                     }
