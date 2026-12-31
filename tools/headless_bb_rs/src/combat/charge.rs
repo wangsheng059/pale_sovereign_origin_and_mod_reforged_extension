@@ -91,6 +91,7 @@ fn can_enter_step(b: &FlatBattleState, rules: &ChargeRules, from: i16, to: i16, 
     if !is_ground_charge_passable(b, to, allow_airborne_occ) || level_gap(b, from, to).abs() > 1 {
         return false;
     }
+    if rules.flags & CHARGE_MAMMOTH != 0 && b.field.snow_charge(to) {return true;}
     match terrain(b, to) {
         Some(1 | 2 | 3 | 7) => true,
         Some(4) => rules.flags & CHARGE_FOREST != 0,
@@ -216,6 +217,10 @@ fn collision(a: &FlatActor, target: &FlatActor, m: &MountState, mode: ChargeMode
             result.total = (result.total * pct / 100).max(0);
             result.braced_total = (result.braced_total * pct / 100).max(0);
         }
+        if m.mammoth_trait(MountState::SPIKES) {
+            result.total=result.total*115/100;
+            result.braced_total=result.braced_total*115/100;
+        }
         let mut bonuses = a.soul;
         bonuses.strides = bonuses.strides.saturating_add(input.distance.max(0) as u8).min(4);
         let factor = (1.0 + bonuses.steps_bonus()) * if a.soul.has(SOUL_ROYAL_GRYPHON) { 1.15 } else { 1.0 };
@@ -279,7 +284,10 @@ fn charge_cost(b: &FlatBattleState, uid: usize, attack: &AttackProfile, spectral
     let ground_ap = (untaxed + 1).clamp(a.mount.charge.min_ap.max(5), 7);
     let ap = if air { (ground_ap + 1).clamp(6, 8) } else { ground_ap };
     let weapon = if attack.fat_is_final { attack.fat_cost } else { a.active_skill_fat_cost(attack.fat_cost) };
-    let mount = if spectral { FAT_SPECTRAL_CHARGE } else { rules.mount_fat };
+    let mount = if spectral { FAT_SPECTRAL_CHARGE }
+        else if a.mount.mammoth_trait(MountState::SNOW_HARNESS) && b.field.snow(a.tile) {
+            rules.mount_fat*4/5
+        } else { rules.mount_fat };
     let own = if a.uses_fatigue() || a.is_uc_deathless() { (10.0 * a.fatigue_effect_mult()).round() as i16 } else { 0 };
     (ap, (own + weapon + i16::from(a.mount.traits.rider_charge)).max(0), weapon, mount)
 }
@@ -711,7 +719,7 @@ pub(crate) fn spectral_damage(b: &FlatBattleState, uid: usize) -> (i32, i32) {
     (mount_floor(resolve * 0.15 * phase).max(0), mount_floor(resolve * impact * phase).max(0))
 }
 
-fn place(b: &mut FlatBattleState, uid: usize, tile: i16) {
+pub(super) fn place(b: &mut FlatBattleState, uid: usize, tile: i16) {
     let old = b.actors[uid].tile;
     if old == tile {
         return;
@@ -1117,7 +1125,7 @@ pub fn execute_charge(b: &mut FlatBattleState, uid: usize, plan: &ChargePlan) ->
         let (_, hit) = execute_attack_report_hit(b, uid, plan.target, &strike);
         wear_couched(b, uid, &strike, if b.expected_afterstate_mode { chance } else { f32::from(u8::from(hit)) });
         if hit && charge.rider_fit(b) {
-            apply_effects(b, &charge, plan, &rules, pincer, was_staggered, death_ride, death_charge);
+            apply_effects(b, &charge, plan, &rules, pincer, was_staggered, death_ride, death_charge, impact.total);
         }
     }
     unicorn_landing(b, uid, is_dive);
@@ -1166,7 +1174,7 @@ fn pass_through_layer(b: &mut FlatBattleState, uid: usize, tile: i16, air_layer:
 /// `M.applyChargeEffects`.
 fn apply_effects(
     b: &mut FlatBattleState, charge: &Charge, plan: &ChargePlan, rules: &ChargeRules, pincer: u8,
-    was_staggered: bool, death_ride: bool, death_charge: bool,
+    was_staggered: bool, death_ride: bool, death_charge: bool, ram_power:i32,
 ) {
     let (uid, target) = (charge.rider, charge.target);
     let tier = usize::from(b.actors[uid].mount.tier).min(5);
@@ -1185,7 +1193,11 @@ fn apply_effects(
             bleed(&mut b.actors[target], WOLF_BLEED[tier]);
         }
         if rules.push > 0 {
-            (push, blocked) = plan_push(b, uid, target, rules.push);
+            if rules.flags & CHARGE_MAMMOTH != 0 {
+                blocked = super::mammoth::push(b, uid, target, ram_power);
+            } else {
+                (push, blocked) = plan_push(b, uid, target, rules.push);
+            }
         }
     }
     let mut trampled = false;

@@ -85,7 +85,7 @@ pub(super) fn add_defensive_actions(
                         continue;
                     }
                     if b.map.tile_dist(mid, fe.tile) == 1 && (b.map.levels[mid as usize] - a_lvl).abs() <= 1 && (b.map.levels[fe.tile as usize] - b.map.levels[mid as usize]).abs() <= 1 {
-                        let (sap, sfat) = a.step_ap_fat(b.map.bad_terrain[mid as usize], b.map.levels[mid as usize] - a_lvl);
+                        let (sap, sfat) = b.front_step_cost(&a,a.tile,mid,a.step_ap_fat(b.map.bad_terrain[mid as usize], b.map.levels[mid as usize] - a_lvl));
                         if sap < best_step_ap || (sap == best_step_ap && sfat < best_step_fat) {
                             best_step_ap = sap;
                             best_step_fat = sfat;

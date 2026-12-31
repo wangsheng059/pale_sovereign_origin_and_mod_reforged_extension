@@ -707,7 +707,7 @@ pub fn find_pass_under_plans(b: &FlatBattleState, uid: usize) -> Vec<(i16, i16, 
             if dl.abs() > climb {
                 break;
             }
-            let (mut sap, sfat) = a.step_ap_fat(b.map.movement_key(nu), dl);
+            let (mut sap, sfat) = b.step_price(a,cur,next,dl);
             if refund_left > 0 {
                 sap = (sap - 1).max(1);
                 refund_left -= 1;
@@ -776,7 +776,7 @@ pub fn find_pass_under_plans_view(view: &PublicBoardView<'_>, uid: usize) -> Vec
             if dl.abs() > climb {
                 break;
             }
-            let (mut sap, sfat) = a.step_ap_fat(b.map.movement_key(nu), dl);
+            let (mut sap, sfat) = b.step_price(a,cur,next,dl);
             if refund_left > 0 {
                 sap = (sap - 1).max(1);
                 refund_left -= 1;

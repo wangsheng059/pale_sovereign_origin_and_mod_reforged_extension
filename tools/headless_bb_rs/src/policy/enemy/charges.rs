@@ -246,6 +246,7 @@ fn family_bonus(b: &FlatBattleState, uid: usize, field: &Survey, plan: &ChargePl
         MountFamily::Raptor | MountFamily::Vulture | MountFamily::GiantBat => {
             when(backliner, 0.70) + when(wounded, 0.55) + when(fleeing, 0.35) - when(t.body_arm >= 160 && t.hp_pct() > 0.65, 0.50) + crowded(0.60)
         }
+        MountFamily::Mammoth => crate::combat::mammoth::line(b, uid, plan.target, landing, true).bonus(b,uid),
         MountFamily::Spider | MountFamily::Other => 0.0,
     }
 }

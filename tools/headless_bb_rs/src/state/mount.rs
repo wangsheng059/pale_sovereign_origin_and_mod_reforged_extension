@@ -5,6 +5,7 @@
 
 use serde_json::Value;
 
+pub const CHARGE_MAMMOTH: u16 = 1 << 10;
 pub const CHARGE_IGNORE_SPEARWALL: u16 = 1 << 0;
 pub const CHARGE_IGNORE_ZOC: u16 = 1 << 1;
 pub const CHARGE_IGNORE_PUSHBACK: u16 = 1 << 2;
@@ -69,6 +70,7 @@ pub enum MountFamily {
     Raptor,
     Vulture,
     GiantBat,
+    Mammoth,
 }
 
 impl MountFamily {
@@ -116,6 +118,10 @@ pub enum MountBreed {
     GoldenEagle,
     BoneEagle,
     BoneDragon,
+    TundraMammoth,
+    WarMammoth,
+    UndeadMammoth,
+    DreadWarMammoth,
 }
 
 #[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
@@ -272,6 +278,7 @@ pub struct MountState {
     pub saddle_weight: i16,
     pub blocks_spears: bool,
     pub ironmane_armor: bool,
+    pub mammoth_gear: u8,
     pub pull_threshold: i16,
     pub pull_loss: i16,
     pub load: i16,
@@ -365,6 +372,17 @@ pub struct MountState {
 }
 
 impl MountState {
+    pub const SIEGE_TUSKS:u8=1;
+    pub const WORN_TUSKS:u8=2;
+    pub const WINTER_FLEECE:u8=4;
+    pub const OLD_KNEE:u8=8;
+    pub const SNOW_HARNESS:u8=16;
+    pub const SPIKES:u8=32;
+    pub fn mammoth_trait(&self, bit:u8) -> bool {
+        self.riding && self.family == MountFamily::Mammoth && self.mammoth_gear & bit != 0
+            && (bit < Self::SNOW_HARNESS || self.saddle > 0)
+    }
+
     pub fn from_json(v: &Value) -> Self {
         let n = |k: &str| v[k].as_i64().unwrap_or(0);
         let i16_of = |k: &str| n(k).clamp(i16::MIN.into(), i16::MAX.into()) as i16;
@@ -391,6 +409,21 @@ impl MountState {
             charge.broken_mount_fat = v["cMfb"].as_i64().map_or(charge.mount_fat, |f| f as i16);
             charge.cooldown = u8_of("cCd");
         }
+        if v["fam"].as_str() == Some("mammoth") {
+            if charge.ram_len == 0 {
+                charge.ram = [0,0,10,18,26];
+                charge.ram_len = 5;
+                charge.range = 3;
+                charge.broken_range = 3;
+                charge.mount_fat = (28 + i16_of("tCharge")).max(0);
+                charge.broken_mount_fat = charge.mount_fat;
+                charge.min_ap = 5;
+                charge.armor_mult = 1.4;
+                charge.cooldown = if u8_of("pk") & HORSE_COMBAT != 0 {2} else {3};
+                charge.push = 3;
+            }
+            charge.flags |= CHARGE_MAMMOTH | CHARGE_IGNORE_PUSHBACK;
+        }
         let mut foot = FootState::default();
         if let Some(cost) = v["ftMv"].as_array().filter(|c| c.len() >= 6) {
             let at = |i: usize| cost[i].as_u64().unwrap_or(0).min(40) as u8;
@@ -415,6 +448,7 @@ impl MountState {
                 "wolf" => MountFamily::Wolf,
                 "hyena" => MountFamily::Hyena,
                 "boar" => MountFamily::Boar,
+                "mammoth" => MountFamily::Mammoth,
                 "camel" => MountFamily::Camel,
                 "spider" => MountFamily::Spider,
                 "hellhound" => MountFamily::Hellhound,
@@ -448,6 +482,10 @@ impl MountState {
                 "golden_eagle" => MountBreed::GoldenEagle,
                 "bone_eagle" => MountBreed::BoneEagle,
                 "bone_dragon" => MountBreed::BoneDragon,
+                "tundra_mammoth" => MountBreed::TundraMammoth,
+                "war_mammoth" => MountBreed::WarMammoth,
+                "undead_mammoth" => MountBreed::UndeadMammoth,
+                "dread_war_mammoth" => MountBreed::DreadWarMammoth,
                 _ => MountBreed::Plain,
             },
             tier: if v["id"].as_str() == Some("bone_dragon") && v.get("tier").is_none() {
@@ -482,6 +520,7 @@ impl MountState {
             saddle_weight: i16_of("sadW"),
             blocks_spears: on("blk"),
             ironmane_armor: on("imA"),
+            mammoth_gear: u8_of("mmG"),
             pull_threshold: v["pT"].as_i64().map_or(PULL_THRESHOLD, |t| t as i16),
             pull_loss: v["pL"].as_i64().map_or(PULL_LOSS, |l| l as i16),
             load: i16_of("load"),
@@ -597,6 +636,7 @@ impl MountState {
                 _ => 9,
             },
             MountFamily::Gryphon => 9,
+            MountFamily::Mammoth => if self.tier >= 4 {11} else {9},
         }
     }
 

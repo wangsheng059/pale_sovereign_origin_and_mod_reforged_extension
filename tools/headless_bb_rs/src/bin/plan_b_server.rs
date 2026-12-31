@@ -283,6 +283,8 @@ fn normalize_live_json(payload: &Value) -> Result<(Value, usize, Vec<Value>, i64
             "sbUsed",
             "soulMarkId",
             "fireTiles",
+            "frontTiles",
+            "frontLimit",
             "miasmaTiles",
             "infectedTiles",
             "turnPrevTiles",
@@ -427,6 +429,9 @@ fn normalize_live_json(payload: &Value) -> Result<(Value, usize, Vec<Value>, i64
     }
     if let Some(tpt1) = payload.get("turnPrevTile").or_else(|| cs.get("turnPrevTile")).filter(|x| x.is_array()) {
         live_obj["turnPrevTile"] = tpt1.clone();
+    }
+    for key in ["frontTiles","frontLimit"] {
+        if let Some(x) = payload.get(key).or_else(|| cs.get(key)) {live_obj[key] = x.clone();}
     }
     if let Some(mt) = payload.get("miasmaTiles").or_else(|| cs.get("miasmaTiles")).filter(|x| x.is_array()) {
         live_obj["miasmaTiles"] = mt.clone();

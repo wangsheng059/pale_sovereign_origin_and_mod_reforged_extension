@@ -465,7 +465,7 @@ fn reachable_with_queue(b: &FlatBattleState, uid: usize, max_ap: i16, q: &mut Ve
                     let (ap, fat) = a.step_ap_fat(terrain, dl);
                     *entry = (key, ap, fat);
                 }
-                (entry.1, entry.2)
+                b.front_step_cost(a,u as i16,nb,(entry.1,entry.2))
             };
             let nap = u_ap + step_ap;
             let nfat = u_fat + step_fat;
@@ -601,7 +601,7 @@ pub fn compute_reachable_view(view: &crate::state::PublicBoardView<'_>, uid: usi
             let (step_ap, step_fat) = if a_air {
                 (2, 3)
             } else {
-                a.step_ap_fat(b.map.movement_key(nu), dl)
+                b.step_price(a,u as i16,nb,dl)
             };
             let nap = u_ap + step_ap;
             let nfat = u_fat + step_fat;

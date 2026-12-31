@@ -19,7 +19,7 @@ F.serializeBoardMapAndTailJson <- function( _b )
     // so full-map snow battles stay compact while preserving exact 3-AP movement costs for every non-Pathfinder tile.
     local tileParts = [];
     local corpseParts = [];
-    local fireParts = [], mistParts = [], infectedParts = [];
+    local fireParts = [], mistParts = [], infectedParts = [], frontParts = [];
     local barrowParts = [];
     // InfectedCorpses uses engine coordinates; convert to public square coordinates.
     try {
@@ -66,6 +66,8 @@ F.serializeBoardMapAndTailJson <- function( _b )
         {
             local tl = ::Tactical.getTileSquare(px, py);
             if (tl == null || !tl.IsDiscovered) { types += "-"; continue; }
+            local ft=this.frontierTileJson(_actor,tl,px,py,curRound);
+            if (ft!="") frontParts.push(ft);
             local ti = tl.Type;
             types += (ti >= 0 && ti < typeAlphabet.len()) ? typeAlphabet.slice(ti, ti + 1) : "-";
             if (tl.IsVisibleForPlayer)
@@ -305,6 +307,9 @@ F.serializeBoardMapAndTailJson <- function( _b )
     foreach (i, p in tileParts) tilesJson += (i > 0 ? "," : "") + p;
     local corpsesJson = "";
     foreach (i, p in corpseParts) corpsesJson += (i > 0 ? "," : "") + p;
+    local frontJson="", fh=::PaleSovereign.FH;
+    foreach (i,p in frontParts) frontJson+=(i?",":"")+p;
+    local fullHouse=fh.Active!=null && (fh.activeCount()>=54 || !fh.optionalSeat(2));
     local mistJson = "", infectedJson = "";
     foreach (i, p in mistParts) mistJson += (i > 0 ? "," : "") + p;
     foreach (i, p in infectedParts) infectedJson += (i > 0 ? "," : "") + p;
@@ -467,6 +472,8 @@ F.serializeBoardMapAndTailJson <- function( _b )
         + ",\"tiles\":[" + tilesJson + "]"
         + ",\"fireTiles\":[" + fireJson + "]"
         + this.serializeCavalryRoundJson()
+        + (frontParts.len()?",\"frontTiles\":["+frontJson+"]":"")
+        + (fullHouse?",\"frontLimit\":1":"")
         + (mistParts.len() ? ",\"miasmaTiles\":[" + mistJson + "]" : "")
         + (infectedParts.len() ? ",\"infectedTiles\":[" + infectedJson + "]" : "")
         + ",\"barrows\":[" + barrowJson + "]"
@@ -660,6 +667,7 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
                 + this.serializeActorSkillsJson(actorCtx)
                 + this.serializeResistancesJson(u, uSk, actorCtx.cp)
                 + this.channelSnapshotJson(u, visIds)
+                + this.frontierSnapshotJson(u)
                 + this.serializeMountJson(u, uSk, actorCtx.cp, graveKnight)
                 + this.serializeFlightJson(u, uSk, actorCtx.cp)
                 + this.serializeLanceJson(u, actorCtx.cp)

@@ -111,6 +111,7 @@ pub struct FlatActor {
     pub orig_side: u8,
     pub enemy_contact: super::EnemyContact,
     pub elem: super::ElementState,
+    pub front: super::frontier::FrontUnit,
     pub enemy_reply: bool,
     pub tile: i16,
     pub flags: u32,
@@ -720,6 +721,7 @@ impl Default for FlatActor {
             orig_side: 0,
             enemy_contact: super::EnemyContact::Tracked,
             elem: super::ElementState::default(),
+            front: Default::default(),
             enemy_reply: false,
             tile: -1,
             flags: 0,
@@ -2603,7 +2605,7 @@ impl FlatActor {
     /// — the 3 adult wyverns and 5 gryphons — in BOTH Airborne and Grounded stances).
     #[inline]
     pub const fn is_giant_net_immune(&self) -> bool {
-        if self.base_reach >= 9 {
+        if self.base_reach >= 9 || self.front.roles & super::frontier::MAMMOTH != 0 {
             return true;
         }
         if self.is_solo_flyer() {

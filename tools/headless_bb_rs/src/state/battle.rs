@@ -115,6 +115,7 @@ pub struct FlatBattleState {
     pub uc_infections: Vec<(i16, i16)>,
     // Tile, remaining rounds, exempt faction (-1 for none).
     pub miasma: Vec<(i16, u8, i16)>,
+    pub field: super::frontier::FrontField,
     pub corpse_raise_meta: Vec<(i16, u8, i16, u8)>,
     pub corpse_gear_meta: Vec<(i16, CorpseGearInfo)>,
     // Head remaining, body remaining, head max, body max. -1 indicates a legacy aggregate.
@@ -1388,7 +1389,7 @@ impl FlatBattleState {
         }
         reset!(
             map, actors, n_actors, init_actor_count, occ_actor, corpse_tile, corpse_max_hp,
-            corpse_armor, has_uc_dread, uc_infections, miasma, corpse_raise_meta, corpse_gear_meta,
+            corpse_armor, has_uc_dread, uc_infections, miasma, field, corpse_raise_meta, corpse_gear_meta,
             queued_shots, corpse_armor_parts, turn_queue, tq_head, tq_tail, round, cavalry_round,
             lance_rules, oath, gen82_living_tactics, g83_tac_mask, skel_free, zombie_free,
             corpse_pool, cshot_rem, cshot_free, lich_deployed, p_dmg, e_dmg, p_kills, e_kills,

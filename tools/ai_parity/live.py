@@ -44,7 +44,7 @@ def pick(scripts, group):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("group", choices=["catalog", "units", "sight", "tactics", "capture", "vials", "pricing"])
+    parser.add_argument("group", choices=["catalog", "units", "sight", "tactics", "capture", "vials", "pricing", "front"])
     parser.add_argument("--label", required=True)
     parser.add_argument("--match", default=".")
     parser.add_argument("--run", action="store_true")
@@ -73,7 +73,7 @@ def main():
         if "/*OFFLINE_SERIALIZERS*/" in body:
             folder = ROOT / "rules/perks/mod_bg_unique_perks/autopilot"
             sources = ["templates_and_probe", "gate_and_legal", "actor_serializer", "board_serializer",
-                       "perks_serializer", "mount_serializer", "flight_serializer"]
+                       "perks_serializer", "mount_serializer", "flight_serializer", "frontier_serializer"]
             # Load pure snapshot helpers only in this disposable diagnostic.
             # Never request a decision from the retired backend or inject its UI.
             code = "\n".join("{\n" + (folder / f"planb_{key}.nut").read_text(encoding="utf-8-sig") + "\n}"

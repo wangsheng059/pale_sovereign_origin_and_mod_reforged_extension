@@ -12,7 +12,7 @@ this.fh_frontier_field <- ::inherit("scripts/skills/skill",{
         local a=this.getContainer().getActor(), f=::PaleSovereign.FH;
         if (!f.frontLive(a)) return;
         local tile=a.getTile(), flags=a.getFlags();
-        if (tile.Properties.has("FH_MudUntil") && tile.Properties.FH_MudUntil>::Time.getRound() && !::PaleSovereign.Flight.isAirborne(a)
+        if (f.mudUntil(tile)>::Time.getRound() && !::PaleSovereign.Flight.isAirborne(a)
             && !this.getContainer().hasSkill("racial.bog_unhold")) { p.MeleeDefense-=10; p.MovementAPCostAdditional+=2; }
         if (f.totemBuff(a)) p.Bravery+=6;
         if (flags.get("FH_Kind")=="undead" && !flags.has("FH_Defector") && !flags.has("FH_Boss")

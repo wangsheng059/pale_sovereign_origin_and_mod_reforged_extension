@@ -127,8 +127,42 @@ fn run() {
         assert_eq!(rows.len(), b.n_actors);
         let mut sheets = Vec::new();
         let mut actions = Vec::new();
+        let mut front = Vec::new();
         for (i, row) in rows.iter().enumerate() {
             let a = &b.actors[i];
+            if let Some(v) = row.get("fh") {
+                assert_eq!(json!(a.front_size()), v["size"], "size for {}", v["key"]);
+                let names = row["skSlots"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|sk| FrontSkill::from_name(sk[0].as_str()?))
+                    .map(|id| {
+                        let k = a.find_skill_slot_idx(id as u8).expect(id.data().id);
+                        assert_eq!(maps[i].slot_sids[k], id.data().id);
+                        assert_eq!(
+                            u64::from(a.front.locked[k]),
+                            v["cd"][id.data().id].as_u64().unwrap_or(0)
+                        );
+                        id.data().id
+                    })
+                    .collect::<Vec<_>>();
+                if a.front.thick_mud {
+                    assert!(b.field.muddy(a.tile, b.round));
+                }
+                if row["mt"]["fam"] == "mammoth" {
+                    assert_eq!(a.mount.family, MountFamily::Mammoth);
+                    assert_eq!(json!(a.mount.mammoth_gear), row["mt"]["mmG"]);
+                    assert_eq!(a.mount.charge.ram, [0, 0, 10, 18, 26]);
+                    assert!(a.is_giant_net_immune());
+                }
+                if !names.is_empty() || a.front.thick_mud {
+                    front.push(
+                        json!({"id":v["key"],"uid":i,"roles":a.front.roles,"actives":names,
+                        "mud":a.front.thick_mud,"cd":v["cd"],"states":a.front.duration}),
+                    );
+                }
+            }
             if let Some(v) = row.get("el") {
                 assert!(a.elem.enabled());
                 assert_eq!(json!(a.elem.raw), v["raw"]);
@@ -183,7 +217,7 @@ fn run() {
         assert!(!actions.is_empty());
         println!(
             "{}",
-            json!({"root":uid,"actors":b.n_actors,"sheets":sheets,"forecast":values,"actions":actions})
+            json!({"root":uid,"actors":b.n_actors,"sheets":sheets,"front":front,"forecast":values,"actions":actions})
         );
     }
 }

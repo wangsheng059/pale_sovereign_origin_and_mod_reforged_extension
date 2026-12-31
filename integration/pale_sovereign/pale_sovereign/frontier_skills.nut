@@ -78,6 +78,15 @@ F.frontStatus <- function(a,key,turns)
     a.getSkills().add(sk);
     return sk;
 };
+// Store transient terrain in the native tile property map. A Squirrel
+// instance slot is not visible to Properties.has() or Properties.get().
+F.mudUntil <- function(tile)
+{
+    if (tile==null) return 0;
+    local p=tile.Properties;
+    if (p.has("FH_MudUntil")) return p.get("FH_MudUntil");
+    return "FH_MudUntil" in p?p.FH_MudUntil:0;
+};
 F.frontLive <- @(a) a!=null && !::MSU.isNull(a) && a.isAlive() && !a.isDying() && a.isPlacedOnMap();
 F.adjacent <- @(a,b) F.frontLive(a) && F.frontLive(b) && a.getTile().getDistanceTo(b.getTile())==1;
 F.openFlesh <- @(t) t.getSkills().hasSkill("effects.bleeding") || t.getArmor(::Const.BodyPart.Body)<=0;
@@ -309,7 +318,7 @@ F.frontierHitValue <- function(a,sk,key,f)
         }
         if (key=="mammoth_stomp" || key=="rock_unhold_quake" || key=="orc_scar_pounce")
             if (!this.exposed(t)) value+=f.Ready?13:6;
-        if (key=="bog_unhold_mire_slam" && !("FH_MudUntil" in f.Tile.Properties)) value+=12;
+        if (key=="bog_unhold_mire_slam" && ::PaleSovereign.FH.mudUntil(f.Tile)<=::Time.getRound()) value+=12;
         if (key=="fh_eagle_dive" && ::Elemental.enabled() && ::Elemental.once(a,"eagle",false)) value+=6;
     }
     local kill=::Math.maxf(0.0,::Math.minf(1.0,(raw/::Math.max(1,hp)-0.72)*1.85));
@@ -730,7 +739,7 @@ F.frontHit <- function(a,sk,t,part,hp,wear)
             if (::Math.rand(1,100)<=50 && !t.getCurrentProperties().IsImmuneToStun) t.getSkills().add(::new("scripts/skills/effects/stunned_effect"));
             break;
         case "bog_unhold_mire_slam":
-            t.getTile().Properties.FH_MudUntil <- ::Time.getRound()+2;
+            t.getTile().Properties.set("FH_MudUntil",::Time.getRound()+2);
             t.getSkills().update();
             break;
     }

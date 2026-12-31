@@ -175,6 +175,7 @@ fn parse_live_public_value_inner(
         has_uc_dread: false,
         uc_infections: Vec::new(),
         miasma: Vec::new(),
+        field: Default::default(),
         corpse_gear_meta: Vec::new(),
         queued_shots: Vec::new(),
         corpse_armor_parts: [[-1; 4]; MAX_TILES],
@@ -2596,6 +2597,7 @@ fn parse_live_public_value_inner(
             explicit_lw[uid] = av.get("lwAct").and_then(|x| x.as_bool());
             a.load_enemy_contact(av, &state);
             a.load_elements(av, state.round);
+            a.load_frontier(av, state.round);
             if a.elem.enabled() {
                 let key=av["el"]["key"].as_str().unwrap_or("");
                 for (i,id) in actor_skill_map.slot_sids.iter().enumerate().take(a.n_skill_slots as usize) {
@@ -3151,6 +3153,7 @@ fn parse_live_public_value_inner(
             }
         }
     }
+    state.load_front_field(v);
     state.unbake_soul_fear(has_damage_properties(v));
     state.capture_postures(has_damage_properties(v));
     for side in 0..2 {

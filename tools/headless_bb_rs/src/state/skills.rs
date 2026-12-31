@@ -537,6 +537,7 @@ pub fn is_rider_skill(sid: &str) -> bool {
 /// Map canonical Battle Brothers / Reforged 0.9.3 / Pale Sovereign active skill ID to `SSID_*`.
 #[inline]
 pub fn ssid_from_name(sid: &str) -> u8 {
+    if let Some(id) = super::FrontSkill::from_name(sid) { return id as u8; }
     match sid {
         "actives.aimed_shot" => SSID_AIMED_SHOT,
         SLAY_MOUNT_SID => SSID_SECONDARY_ATTACK,

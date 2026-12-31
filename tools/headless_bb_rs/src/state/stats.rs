@@ -286,7 +286,7 @@ impl FlatActor {
     }
 
     #[inline]
-    fn terrain_cost(&self, key: u8) -> [u8; 2] {
+    pub(super) fn terrain_cost(&self, key: u8) -> [u8; 2] {
         if let Some(&pair) = self.mv_by_type.get(((key >> 2) as usize).wrapping_sub(1)) {
             if pair[0] > 0 { return pair; }
         }

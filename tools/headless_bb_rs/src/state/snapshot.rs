@@ -110,6 +110,7 @@ pub fn parse_snapshot_json(json_str: &str, rng_seed: u64) -> Result<FlatBattleSt
         has_uc_dread: false,
         uc_infections: Vec::new(),
         miasma: Vec::new(),
+        field: Default::default(),
         corpse_gear_meta: Vec::new(),
         queued_shots: Vec::new(),
         corpse_armor_parts: [[-1; 4]; MAX_TILES],
@@ -1193,6 +1194,7 @@ pub fn parse_snapshot_json(json_str: &str, rng_seed: u64) -> Result<FlatBattleSt
             }
             a.load_enemy_contact(a_val, &state);
             a.load_elements(a_val, state.round);
+            a.load_frontier(a_val, state.round);
             state.actors[uid] = a;
             if t_idx >= 0 && (t_idx as usize) < n_tiles {
                 state.occ_actor[t_idx as usize] = uid as i16;
@@ -1226,6 +1228,7 @@ pub fn parse_snapshot_json(json_str: &str, rng_seed: u64) -> Result<FlatBattleSt
     state.join_lindwurms(|_| None);
     state.capture_wight_adjacency();
     state.hear_chants();
+    state.load_front_field(&v);
     state.refresh_dynamic_auras();
     crate::policy::refresh_public_focus_blackboard(&mut state);
     Ok(state)

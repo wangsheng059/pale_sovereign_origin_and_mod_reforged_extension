@@ -397,7 +397,7 @@ fn hurt(b: &mut FlatBattleState, source: Option<usize>, t: usize, hp: i16) {
     }
 }
 
-fn strip(b: &mut FlatBattleState, source: Option<usize>, target: usize, head: bool, dmg: i16) {
+pub(super) fn strip(b: &mut FlatBattleState, source: Option<usize>, target: usize, head: bool, dmg: i16) {
     if dmg <= 0 {
         return;
     }

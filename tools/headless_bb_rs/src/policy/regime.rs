@@ -1050,7 +1050,7 @@ pub fn step_ordinary(b: &mut FlatBattleState, uid: usize, regime: u8) -> u8 {
                         continue;
                     }
                     if b.map.tile_dist(mid, fe.tile) == 1 && (b.map.levels[mid as usize] - a_lvl).abs() <= 1 && (b.map.levels[fe.tile as usize] - b.map.levels[mid as usize]).abs() <= 1 {
-                        let (sap, sfat) = a.step_ap_fat(b.map.bad_terrain[mid as usize], b.map.levels[mid as usize] - a_lvl);
+                        let (sap, sfat) = b.front_step_cost(&a,a.tile,mid,a.step_ap_fat(b.map.bad_terrain[mid as usize], b.map.levels[mid as usize] - a_lvl));
                         if sap + pri.ap_cost <= a.ap_max && (a.fat_max - a.fat).max(0) - adr_fat + a.fat_rec.max(0) >= sfat + pri.fat_cost {
                             ok_step = true;
                             break;

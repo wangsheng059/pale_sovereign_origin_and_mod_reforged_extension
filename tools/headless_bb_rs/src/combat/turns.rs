@@ -632,7 +632,7 @@ pub fn run_away(b: &mut FlatBattleState, uid: usize) {
         let (ap, fat) = if air {
             (2, 3)
         } else {
-            b.actors[uid].step_ap_fat(b.map.movement_key(next as usize), climb)
+            b.step_price(&b.actors[uid],from,next,climb)
         };
         if b.actors[uid].ap < ap || b.actors[uid].move_fatigue_left() < fat {
             return;

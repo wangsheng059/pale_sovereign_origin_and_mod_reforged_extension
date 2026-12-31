@@ -31,6 +31,7 @@
     "rules/perks/mod_bg_unique_perks/autopilot/planb_flight_serializer.nut",
     "rules/perks/mod_bg_unique_perks/autopilot/planb_gate_and_legal.nut",
     "rules/perks/mod_bg_unique_perks/autopilot/planb_mount_serializer.nut",
+    "rules/perks/mod_bg_unique_perks/autopilot/planb_frontier_serializer.nut",
     "rules/perks/mod_bg_unique_perks/autopilot/planb_perks_serializer.nut",
     "rules/perks/mod_bg_unique_perks/autopilot/planb_templates_and_probe.nut",
     "rules/perks/ui/mods/bgp_rollout/rollout_bridge.js"

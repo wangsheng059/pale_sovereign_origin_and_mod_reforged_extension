@@ -741,7 +741,7 @@ pub fn eval_shield_uphill_dislodge_and_seize_rs(
             }
         }
     }
-    let (climb_ap, climb_fat) = a.step_ap_fat(b.map.movement_key(hill_t as usize), hill_lvl - atk_lvl);
+    let (climb_ap, climb_fat) = b.step_price(a,a.tile,hill_t,hill_lvl-atk_lvl);
     let self_can_climb_after = !other_hostile_zoc_at_atk
         && !a.is_rooted()
         && (a.effects & (EFF_SHIELDWALL | EFF_SPEARWALL | EFF_RIPOSTE)) == 0

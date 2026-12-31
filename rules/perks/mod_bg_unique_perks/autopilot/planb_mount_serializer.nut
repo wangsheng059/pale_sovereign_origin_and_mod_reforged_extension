@@ -126,6 +126,7 @@ F.getPlanBMountSizeValue <- function( _mountID, _familyID = "" )
                 return sz.tointeger();
         } catch (eMSz) {}
     }
+    if (_familyID=="mammoth") return _mountID=="war_mammoth" || _mountID=="dread_war_mammoth"?11:9;
     if (_mountID == "bone_dragon")
         return 11;
     if (_mountID == "hellwolf_king" || _mountID == "wyvern_young")
@@ -178,6 +179,15 @@ F.captureMount <- function( _m, _actor, _state, _out )
         traits.weightCoeff(record, isUndead), _m.MountFatMinMax];
     _out.fatR <- _state.MountFatRec;
     _out.mountBlood <- _m.isChampRecord(record) ? [5,3,3,5] : [0,0,0,0];
+    if (family.ID=="mammoth")
+    {
+        local bits=0;
+        foreach (i,key in ["siege_tusks","worn_tusks","winter_fleece","old_knee"])
+            if (traits.hasTrait(record,key)) bits=bits | (1<<i);
+        if (record.Armor=="mammoth_hide_war_harness") bits=bits | 16;
+        if (record.Armor=="mammoth_iron_spiked_barding") bits=bits | 32;
+        _out.mmG <- bits;
+    }
     _out.shell <- record.Armor == "giant_spider_chitin_armor";
     _out.lightRule <- _m.getEffectiveMountProps(record.Mount).Light;
     _out.limitWeight <- _m.getEffectiveMountProps(record.Mount).LimitWeight;
@@ -296,7 +306,8 @@ F.captureCharge <- function( _m, _actor, _state, _out )
     _out.cP <- charge.Push;
     _out.cA <- charge.ArmorDamageMult;
     _out.cAp <- charge.AP;
-    _out.cMf <- _m.chargeCost(_state, _actor).MountFatigue;
+    // Keep the base quote so that a future launch uses its own tile.
+    _out.cMf <- _m.chargeCost(_state, _state.Family.ID=="mammoth"?null:_actor).MountFatigue;
     _out.cCd <- _m.chargeCooldownOf(_state, _actor);
     if (_m.getActiveArmor(_state) == null)
         return;

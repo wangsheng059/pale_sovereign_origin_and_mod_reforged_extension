@@ -5,6 +5,7 @@ mod attack;
 mod beasts;
 mod bursts;
 mod charge;
+pub(crate) mod mammoth;
 mod damage;
 mod death;
 mod doubles;

@@ -623,6 +623,7 @@ mod tests {
             has_uc_dread: false,
             uc_infections: Vec::new(),
             miasma: Vec::new(),
+            field: Default::default(),
             corpse_raise_meta: Vec::new(),
             corpse_gear_meta: Vec::new(),
             queued_shots: Vec::new(),

@@ -224,6 +224,7 @@ pub fn generate_procedural_battle(seed: u64, tier: u8, p_style: u8, e_family: u8
         has_uc_dread: false,
         uc_infections: Vec::new(),
         miasma: Vec::new(),
+        field: Default::default(),
         corpse_gear_meta: Vec::new(),
         queued_shots: Vec::new(),
         corpse_armor_parts: [[-1; 4]; MAX_TILES],

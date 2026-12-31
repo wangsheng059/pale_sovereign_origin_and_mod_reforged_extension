@@ -660,7 +660,8 @@ impl AttackProfile {
                         | SSID_ZOMBIE_ORC_BITE
                         | SSID_RF_HEAVY_CLEAVE
                         | SSID_RF_GREAT_CLEAVE
-                ) {
+                ) || matches!(FrontSkill::from_ssid(sl.ssid),
+                    Some(FrontSkill::OrcShamanSkullCrack | FrontSkill::OrcShamanTotemGaze)) {
                     return Some(Self::from_secondary_slot(a, sl, a.slot_dmg_meta[idx], Some(idx)));
                 }
             }

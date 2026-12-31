@@ -578,3 +578,5 @@ fn imminent_burst_counts_allied_splash_separately_from_immediate_kill_value() {
     }
     assert_eq!(compared, vec![9.0, 3.0]);
 }
+
+mod frontier;

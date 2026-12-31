@@ -588,7 +588,16 @@ pub(super) fn ram_hit(b:&mut FlatBattleState,attacker:usize,target:usize,damage:
     let holy=matches!((b.actors[attacker].mount.breed,dive),
         (MountBreed::Unicorn,false)|(MountBreed::SanctumGryphon,true));
     let prof=AttackProfile{max_r:1,min_r:1,dmg_meta:SDMG_KNOWN|SDMG_BLUNT,..Default::default()};
-    strike_body(b,attacker,target,[damage as f32;2],0.2,&prof,true,Some(holy));
+    let mount=&b.actors[attacker].mount;
+    let mut armor=damage as f32;
+    if mount.family==MountFamily::Mammoth {
+        armor*=1.40;
+        if mount.mammoth_trait(MountState::SIEGE_TUSKS) {armor*=1.15;}
+        if mount.mammoth_trait(MountState::SPIKES) {
+            super::elements::strip(b,Some(attacker),target,false,20);
+        }
+    }
+    strike_body(b,attacker,target,[damage as f32,armor],0.2,&prof,true,Some(holy));
 }
 
 /// `HitInfo` of an explosion: `damage` to hitpoints and to armor, on the body.

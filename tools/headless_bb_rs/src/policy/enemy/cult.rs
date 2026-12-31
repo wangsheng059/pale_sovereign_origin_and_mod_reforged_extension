@@ -353,7 +353,7 @@ fn sacrifice(b: &mut FlatBattleState, uid: usize, slot: usize) -> bool {
                 if climb.abs() > 1 || zoc_count_at(b, step_tile, side) != 0 {
                     continue;
                 }
-                let (step_ap, step_fat) = b.actors[uid].step_ap_fat(b.map.movement_key(step_tile as usize), climb);
+                let (step_ap, step_fat) = b.step_price(&b.actors[uid], b.actors[uid].tile,step_tile,climb);
                 if b.actors[uid].ap >= step_ap + slot_ap && b.actors[uid].can_afford_skill_fat(step_fat + slot_fat) {
                     if best_step.map_or(true, |(ap0, ..)| step_ap < ap0) {
                         best_step = Some((step_ap, step_fat, step_tile, o));
