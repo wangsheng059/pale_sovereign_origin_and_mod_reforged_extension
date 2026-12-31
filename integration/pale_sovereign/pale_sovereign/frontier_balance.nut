@@ -40,16 +40,9 @@ F.syncDynamicPrice <- function(key, price, minimum=null)
 };
 F.syncBalance <- function()
 {
-    local on=::Elemental.enabled(), actors=::Const.Tactical.Actor, troops=::Const.World.Spawn.Troops;
-    // Permanent undead post-discount HP values are now hardcoded in tier_data.nut and tier_ranged_data.nut.
-    // Beast stats, XP, armor, strength, cost and pet stats are no longer discounted here.
-    this.balanceValue("marshal",this.BossData.noble_citadel_marshal_boss.Stats,0,170,on);
-    this.balanceValue("spider.price",this.BeastPrice.wild_giant_spider,1,16,on);
-    foreach (key,hp in {PaleCrusaderPaladinExemplar=170,PaleCrusaderBossGrandmaster=235,BPGargoyle=140,BPFlamewingWyvernBoss=960})
-        this.balanceValue(key+".HP",actors[key],"Hitpoints",hp,on);
-    if ("Cultist_Prophet" in actors) this.balanceValue("prophet",actors.Cultist_Prophet,"Stamina",180,on);
-    this.balanceValue("gargoyle.head",actors.BPGargoyle.Armor,::Const.BodyPart.Head,145,on);
-    this.balanceValue("gargoyle.body",actors.BPGargoyle.Armor,::Const.BodyPart.Body,125,on);
+    local troops=::Const.World.Spawn.Troops;
+    // Permanent undead post-discount HP values are hardcoded in tier_data.nut and tier_ranged_data.nut.
+    // All beast, boss, elite, gargoyle, prophet and spider.price Elemental discounts have been removed.
     foreach (key,minimum in this.BeastResourceFloors)
         this.syncDynamicPrice(key,troops[key].Cost,minimum);
     foreach (key,row in this.DedicatedPrices)
