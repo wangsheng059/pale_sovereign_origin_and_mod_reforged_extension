@@ -1502,6 +1502,9 @@ F.serializeActorSkillsJson <- function( _ctx )
                 try {
                     local isTgtOk = false;
                     try { isTgtOk = ask.m.IsTargeted; } catch (eIsT) { try { isTgtOk = ask.isTargeted(); } catch (eIsT2) {} }
+                    // Preserve the configured chance scale, including the Beastmaster bonus.
+                    if (asid == "actives.companions_tame" && "Tame" in ::BGP)
+                        s += ",\"tameAnchor\":" + ::Math.round(::BGP.Tame.getAnchorPct(u) * ::BGP.Tame.getResolveMult(u) * 10000.0).tointeger();
                     if (isTgtOk || asid == "actives.uc_necrosavant_bite")
                     {
                         local okIds = "";

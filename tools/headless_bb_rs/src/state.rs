@@ -8,6 +8,8 @@ pub use rider::{RiderAction, RIDER_FIRST, RIDER_LAST};
 mod bag_weapon;
 mod battle;
 mod contacts;
+mod taming;
+pub(crate) use taming::TameOffer;
 pub mod frontier;
 mod front_actions;
 pub use front_actions::{FrontSkill, FRONT_ACTIONS};

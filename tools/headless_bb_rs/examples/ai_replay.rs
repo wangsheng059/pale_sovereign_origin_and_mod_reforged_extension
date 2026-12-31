@@ -128,6 +128,7 @@ fn run() {
         let mut sheets = Vec::new();
         let mut actions = Vec::new();
         let mut nets = Vec::new();
+        let mut taming = Vec::new();
         let mut support = Vec::new();
         let mut front = Vec::new();
         for (i, row) in rows.iter().enumerate() {
@@ -207,6 +208,18 @@ fn run() {
                     let result = execute_candidate_rs(&mut end, i, &c, REGIME_DEFAULT);
                     let next = &end.actors[i];
                     assert!(next.ap >= 0 && next.fat >= 0, "negative acting resource");
+                    if c.kind == TAME_KIND {
+                        let ti = c.target_uid as usize;
+                        let v = headless_bb_rs::search::extract_public_graph_with_cands(
+                            &b, i, Some(&[c]), false,
+                        );
+                        let odds = (v.cand_feats[18] * 1000.0).round() as i32;
+                        assert_eq!(result, 1);
+                        assert_eq!(maps[i].resolve_selected_skill_id(a, &c), "actives.companions_tame");
+                        assert_eq!(end.corpse_tile[c.dest_tile as usize], b.corpse_tile[c.dest_tile as usize]);
+                        taming.push(json!({"uid":i, "target":document["actors"][ti]["id"],
+                            "odds":odds, "ap":a.ap-next.ap, "fat":next.fat-a.fat, "captured":!end.actors[ti].alive()}));
+                    }
                     if c.kind == FRONTIER_KIND {
                         let slot = c.slot_idx as usize;
                         let id = FrontSkill::from_ssid(a.skill_slots[slot].ssid).unwrap();
@@ -267,7 +280,7 @@ fn run() {
         assert!(!actions.is_empty());
         println!(
             "{}",
-            json!({"root":uid,"actors":b.n_actors,"sheets":sheets,"front":front,"nets":nets,"support":support,"forecast":values,"actions":actions})
+            json!({"root":uid,"actors":b.n_actors,"sheets":sheets,"front":front,"nets":nets,"taming":taming,"support":support,"forecast":values,"actions":actions})
         );
     }
 }

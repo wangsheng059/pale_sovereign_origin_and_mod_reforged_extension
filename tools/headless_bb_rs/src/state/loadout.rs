@@ -229,6 +229,7 @@ impl LiveActorSkillMap {
                 return if a.lance.held { LANCE_THRUST_SID } else { self.spare_primary }.into();
             }
         }
+        if cand.kind == crate::policy::TAME_KIND { return "actives.companions_tame".into(); }
         if cand.kind == crate::policy::FISTS_KIND { return "actives.hand_to_hand".into(); }
         if let Some(action)=super::RiderAction::from_kind(cand.kind) {
             return if action.ready(a) { action.sid().to_owned() } else { String::new() };

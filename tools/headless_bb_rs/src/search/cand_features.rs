@@ -421,7 +421,8 @@ fn actor_has_corpse_raiser_skill(o: &FlatActor) -> bool {
 }
 
 #[inline]
-fn cand_skill_fat_cost_est(root_a: &FlatActor, c: CandidateAction) -> i16 {
+fn cand_skill_fat_cost_est(root_a: &FlatActor, c: CandidateAction, tame: Option<TameOffer>) -> i16 {
+    if c.kind == TAME_KIND { return tame.map_or(0, |q| q.fat); }
     if c.kind==FRONTIER_KIND && frontier_skills::feature_id(root_a,&c)==Some(FrontSkill::EagleDive) {
         return AttackProfile::primary_of(root_a).fat_cost.max(0);
     }
@@ -805,7 +806,7 @@ pub(super) fn fill_cand_feats_rs(
         let bucket = match c.kind {
             FRONTIER_KIND => frontier_skills::feature_bucket(root_a,c),
             RIDER_FIRST..=RIDER_LAST => RiderAction::from_kind(c.kind).unwrap().bucket(),
-            FOOT_CHARGE_KIND => 6,
+            FOOT_CHARGE_KIND | TAME_KIND => 6,
             FISTS_KIND | FLYER_ATTACK_KIND => 7,
             INCANTATION_KIND => if c.slot_idx>=0 && (c.slot_idx as usize)<root_a.n_skill_slots as usize && root_a.skill_slots[c.slot_idx as usize].ssid==SSID_GOBLIN_WHIP {5} else {6},
             WARCRY_KIND => 3,
@@ -876,10 +877,12 @@ pub(super) fn fill_cand_feats_rs(
                         }
                     } else if matches!(
                         c.kind,
-                        6 | 33 | 34 | RF_NET_PULL_KIND | RF_SANGUINE_CURSE_KIND | RF_WAIL_KIND | MON_SCHRAT_SMALL_ROOT_KIND
+                        6 | TAME_KIND | 33 | 34 | RF_NET_PULL_KIND | RF_SANGUINE_CURSE_KIND | RF_WAIL_KIND | MON_SCHRAT_SMALL_ROOT_KIND
                     ) || (c.kind == TACTICAL_BUFF_KIND && c.dest_tile == BUFF_SUB_TAUNT)
                     {
-                        cand_feats[base + 18] = if c.kind == 6 && ta.is_airborne() {
+                        cand_feats[base + 18] = if c.kind == TAME_KIND {
+                            pub_s.live_tame.and_then(|q| q.chance(pub_s, eff_root, tu)).unwrap_or(0) as f32 * 0.001
+                        } else if c.kind == 6 && ta.is_airborne() {
                             (net_hitchance_vs_airborne(pub_s, eff_root, tu) as f32 * 0.01).clamp(0.0, 1.0)
                         } else {
                             1.0
@@ -1017,7 +1020,7 @@ pub(super) fn fill_cand_feats_rs(
             let post_fat = if c.kind == 2 {
                 root_a.fat / 2
             } else {
-                root_a.fat + move_fat + cand_skill_fat_cost_est(root_a, *c)
+                root_a.fat + move_fat + cand_skill_fat_cost_est(root_a, *c, pub_s.live_tame)
             };
             (((root_a.fat_max as i32 - post_fat as i32) as f32) / 60.0).clamp(-0.5, 1.5)
         };
@@ -1322,7 +1325,7 @@ pub(super) fn fill_cand_feats_view(
         let bucket = match c.kind {
             FRONTIER_KIND => frontier_skills::feature_bucket(root_a,c),
             RIDER_FIRST..=RIDER_LAST => RiderAction::from_kind(c.kind).unwrap().bucket(),
-            FOOT_CHARGE_KIND => 6,
+            FOOT_CHARGE_KIND | TAME_KIND => 6,
             FISTS_KIND | FLYER_ATTACK_KIND => 7,
             INCANTATION_KIND => if c.slot_idx>=0 && (c.slot_idx as usize)<root_a.n_skill_slots as usize && root_a.skill_slots[c.slot_idx as usize].ssid==SSID_GOBLIN_WHIP {5} else {6},
             WARCRY_KIND => 3,
@@ -1394,10 +1397,12 @@ pub(super) fn fill_cand_feats_view(
                         }
                     } else if matches!(
                         c.kind,
-                        6 | 33 | 34 | RF_NET_PULL_KIND | RF_SANGUINE_CURSE_KIND | RF_WAIL_KIND | MON_SCHRAT_SMALL_ROOT_KIND
+                        6 | TAME_KIND | 33 | 34 | RF_NET_PULL_KIND | RF_SANGUINE_CURSE_KIND | RF_WAIL_KIND | MON_SCHRAT_SMALL_ROOT_KIND
                     ) || (c.kind == TACTICAL_BUFF_KIND && c.dest_tile == BUFF_SUB_TAUNT)
                     {
-                        cand_feats[base + 18] = if c.kind == 6 && ta.is_airborne() {
+                        cand_feats[base + 18] = if c.kind == TAME_KIND {
+                            raw.live_tame.and_then(|q| q.chance(raw, eff_root, tu)).unwrap_or(0) as f32 * 0.001
+                        } else if c.kind == 6 && ta.is_airborne() {
                             let cs = combat_state.get_or_insert_with(|| view.as_public_state_for_combat());
                             (net_hitchance_vs_airborne(cs.as_ref(), eff_root, tu) as f32 * 0.01).clamp(0.0, 1.0)
                         } else {
@@ -1540,7 +1545,7 @@ pub(super) fn fill_cand_feats_view(
             let post_fat = if c.kind == 2 {
                 root_a.fat / 2
             } else {
-                root_a.fat + move_fat + cand_skill_fat_cost_est(root_a, *c)
+                root_a.fat + move_fat + cand_skill_fat_cost_est(root_a, *c, raw.live_tame)
             };
             (((root_a.fat_max as i32 - post_fat as i32) as f32) / 60.0).clamp(-0.5, 1.5)
         };

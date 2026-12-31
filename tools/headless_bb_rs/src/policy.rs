@@ -61,6 +61,7 @@ mod monsters;
 mod mentor;
 mod necromancy;
 pub(crate) mod nets;
+mod taming;
 mod orders;
 mod playout;
 mod regime;

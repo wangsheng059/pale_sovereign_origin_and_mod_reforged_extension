@@ -95,6 +95,7 @@ pub const WARCRY_KIND: u8 = 108;
 pub const FLYER_ATTACK_KIND: u8 = 127;
 pub const INCANTATION_KIND: u8 = 128;
 pub const FISTS_KIND: u8 = 129;
+pub const TAME_KIND: u8 = 130;
 
 // Subtype constants for compact subtype-bearing kinds
 pub const SM_STANCE_HALF_SWORD: i16 = 1;
@@ -330,6 +331,8 @@ pub fn atomic_kind_name(kind: u8) -> &'static str {
         103 => "uc_summon_minion",
         104 => "uc_wave_of_terror",
         105 => "pass_under",
+        TAME_KIND => "companions_tame",
+        FISTS_KIND => "hand_to_hand",
         FRONTIER_KIND => "frontier",
         FOOT_CHARGE_KIND => "foot_charge",
         WARCRY_KIND => "warcry",

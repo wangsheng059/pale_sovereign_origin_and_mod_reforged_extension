@@ -336,6 +336,7 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
     }
     let side = b.actors[uid].side;
     match cand.kind {
+        TAME_KIND => u8::from(super::taming::execute(b, uid, cand)),
         FISTS_KIND => u8::from(super::assault::punch(b, uid, cand.target_uid as usize)),
         FRONTIER_KIND => u8::from(super::frontier_skills::execute(b,uid,cand)),
         FLYER_ATTACK_KIND => u8::from(super::innate::execute(b,uid,cand)),
