@@ -732,7 +732,7 @@ mod.hook("scripts/skills/racial/pale_mounted_racial", function(q)
                 local traitRDef = (state != null && state.Record != null) ? M.Traits.sumStat(state.Record, "RangeDef") : 0;
                 local mountRDef = baseRDef + traitRDef;
                 local totalRDef = mountRDef - 10;
-                entry.text = "远程防御 " + (mountRDef > 0 ? ::MSU.Text.colorPositive("+" + mountRDef) : ::MSU.Text.colorNegative("" + mountRDef)) + "（含腾空展翼共 " + totalRDef + "），移动仅耗坐骑疲劳（骑手 0 耗）";
+                entry.text = "远程防御 " + (mountRDef > 0 ? ::MSU.Text.colorPositive("+" + mountRDef) : ::MSU.Text.colorNegative("" + mountRDef)) + "（含腾空展翼共 " + totalRDef + "），移动仅耗坐骑疲劳";
             }
         }
         return ret;
