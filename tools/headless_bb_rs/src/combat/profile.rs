@@ -14,6 +14,8 @@ pub enum MountStrike {
 
 #[derive(Copy, Clone, Debug, Default)]
 pub struct AttackProfile {
+    #[cfg(feature = "decision-trace")]
+    pub source_slot: Option<usize>,
     pub channel: ChannelRule,
     pub front_id: u8,
     pub is_ranged: bool,
@@ -371,6 +373,8 @@ impl AttackProfile {
                 && (a.pri_is_quick_shot != 0
                     || (!is_live && (a.perks2 & PERK2_HIP_SHOOTER) != 0)),
             sec_flags: pri_sl.map(|s| s.sec_flags16()).unwrap_or(0),
+            #[cfg(feature = "decision-trace")]
+            source_slot: pri_idx,
             slot_wep_meta: pri_wmeta,
             ghost_touch: touches,
             bypasses_ghost_ward: false,
@@ -463,6 +467,8 @@ impl AttackProfile {
         p.is_ranged = false;
         p.is_aoe = false;
         p.is_stun = true;
+        #[cfg(feature = "decision-trace")]
+        {p.source_slot=sl_opt;}
         p.is_heavy_stomp = true;
         p.is_quick_shot = false;
         p.is_split_man = false;
@@ -498,6 +504,8 @@ impl AttackProfile {
         p.is_aoe = false;
         p.is_quick_shot = false;
         p.is_split_man = false;
+        #[cfg(feature = "decision-trace")]
+        {p.source_slot=a.find_skill_slot_idx(SSID_VAMPIRE_BITE);}
         p.is_vampire_bite = true;
         p.is_zombie_orc_bite = false;
         p.is_heavy_cleave = false;
@@ -525,6 +533,8 @@ impl AttackProfile {
     pub fn fists_of(a: &FlatActor) -> Self {
         const MEAN_DAMAGE: f32 = 7.5;
         let mut p = Self::vampire_bite_of(a);
+        #[cfg(feature = "decision-trace")]
+        {p.source_slot=None;}
         p.is_vampire_bite = false;
         p.dmg_meta = SDMG_KNOWN | SDMG_BLUNT;
         (p.ap_cost, p.fat_cost, p.min_r, p.max_r) = (4, 5, 1, 1);
@@ -560,6 +570,8 @@ impl AttackProfile {
     pub fn from_secondary_slot(a: &FlatActor, sl: SkillSlot, sec_dm: u8, slot_idx: Option<usize>) -> Self {
         let mut p = Self::primary_of(a);
         let is_r = (sl.flags & SSLOT_FL_RANGED) != 0;
+        #[cfg(feature = "decision-trace")]
+        {p.source_slot=slot_idx;}
         p.channel = slot_idx.map_or(ChannelRule::Physical, |i| a.elem.skills[i]);
         p.is_ranged = is_r;
         p.is_aoe = false;

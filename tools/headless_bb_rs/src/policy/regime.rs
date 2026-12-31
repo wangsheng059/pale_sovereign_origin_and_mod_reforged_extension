@@ -136,6 +136,14 @@ pub fn probe_regime_base_action(
 
     // 1. Direct primary attack captured before `execute_attack` (exact even when simulated roll misses!)
     if let Some(c) = captured {
+        // Displacement on an executed rush is part of its skill, not a walk.
+        // Preserve the explicit skill slot for callers that can replay it.
+        if c.kind == FRONTIER_KIND && c.slot_idx >= 0 && (c.slot_idx as usize) < before.n_skill_slots as usize {
+            let sl = before.skill_slots[c.slot_idx as usize];
+            if FrontSkill::from_ssid(sl.ssid).is_some() && has_live_usable(sl.ssid) {
+                return Some(c);
+            }
+        }
         if c.kind == PALE_CORPSE_SHOT_KIND && after.tile == before.tile && has_live_usable(SSID_PALE_CORPSE_SHOT) {
             let slot = before.find_skill_slot_idx(SSID_PALE_CORPSE_SHOT);
             return Some(CandidateAction::with_slot(

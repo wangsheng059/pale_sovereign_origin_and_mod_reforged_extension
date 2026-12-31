@@ -65,6 +65,8 @@ fn shout(b: &mut FlatBattleState, uid: usize) -> bool {
 
 /// `actives.warcry`: courage and rest for the shouter's faction, a mental check for every enemy; both fade with distance.
 pub(crate) fn warcry_heard(b: &mut FlatBattleState, uid: usize) {
+    #[cfg(feature = "decision-trace")]
+    crate::policy::observation::mark(b,uid,None,"actives.warcry",uid as i16,b.actors[uid].tile);
     let (tile, side, faction) = (b.actors[uid].tile, b.actors[uid].side, b.actors[uid].faction);
     for i in (0..b.n_actors).filter(|&i| i != uid) {
         let o = &b.actors[i];
@@ -249,6 +251,8 @@ pub(crate) fn can_charge_to(b: &FlatBattleState, uid: usize, to: i16) -> bool {
 
 /// The end of an orc's charge: one of the enemies around him is stunned unless his shield catches it.
 pub(crate) fn land_charge(b: &mut FlatBattleState, uid: usize) {
+    #[cfg(feature = "decision-trace")]
+    crate::policy::observation::mark(b,uid,None,"actives.charge",-1,b.actors[uid].tile);
     let a = b.actors[uid];
     let victims: Vec<usize> = beside(b, uid).filter(|&i| {
         let o = &b.actors[i];

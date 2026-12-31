@@ -12,6 +12,7 @@ name = "plan_b_server"
 path = "src/bin/plan_b_server.rs"
 
 [features]
+decision-trace = []
 default = ["python"]
 python = ["dep:pyo3"]
 

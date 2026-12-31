@@ -234,6 +234,8 @@ pub(crate) fn try_execute_aoe_kind(
     p.defer_aoe_retrib_clear = true;
     b.death_burst_defer_depth = b.death_burst_defer_depth.saturating_add(1);
     let fired = execute_attack(b, uid, tgts[0], &p);
+    #[cfg(feature = "decision-trace")]
+    if fired {super::observation::mark(b,uid,aoe_slot_idx_opt,"",tgts[0] as i16,aim);}
     if fired {
         for &extra_u in &tgts[1..nt] {
             if b.actors[uid].alive() && b.actors[extra_u].alive() {
@@ -278,6 +280,8 @@ pub(super) fn try_rotate(b: &mut FlatBattleState, uid: usize, au: usize, slot: i
         return false;
     }
     let (side, t_me, t_al) = (a.side, a.tile, b.actors[au].tile);
+    #[cfg(feature = "decision-trace")]
+    crate::policy::observation::mark(b,uid,usize::try_from(slot).ok().or_else(||a.find_skill_slot_idx(SSID_ROTATION)),"",au as i16,t_al);
     let u_pre_zoc = zoc_count_at_layer(b, t_me, side, a.is_airborne());
     let al_pre_zoc = zoc_count_at_layer(b, t_al, side, a.is_airborne());
     b.actors[uid].ap -= rot_ap;

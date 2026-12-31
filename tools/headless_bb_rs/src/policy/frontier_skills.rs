@@ -1040,6 +1040,8 @@ pub(super) fn step(b: &mut FlatBattleState, uid: usize) -> Option<u8> {
     if c.prio_q < 73 {
         return None;
     }
+    #[cfg(feature = "decision-trace")]
+    super::observation::mark(b,uid,usize::try_from(c.slot_idx).ok(),"",c.target_uid,c.dest_tile);
     super::regime::record_regime_probe(c);
     execute(b, uid, &c).then_some(1)
 }

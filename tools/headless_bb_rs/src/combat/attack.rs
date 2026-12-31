@@ -337,6 +337,10 @@ pub fn execute_attack_report_hit(
     // registering `RF_isNewSkillUseOrEntity` (`bone_breaker_hit_mask`) and `__TargetsThisTurn`.
     // `weapon.onDamageDealt`: the lances of brothers wear on solid armor like any weapon.
     if executed && !prof.later_hit && !prof.is_whirl_extra {
+        #[cfg(feature = "decision-trace")]
+        if !prof.is_free_counter && !prof.is_aoe && prof.ap_cost>0 {
+            crate::policy::observation::mark(b,atk_uid,prof.source_slot,"",tgt_uid as i16,orig_tgt_tile);
+        }
         b.actors[atk_uid].soul.strides = 0;
     }
     if landed_hit && b.actors[atk_uid].lance.held && prof.dmg_meta & SDMG_IS_WEAPON != 0 && b.actor_is_player_controlled(atk_uid) {

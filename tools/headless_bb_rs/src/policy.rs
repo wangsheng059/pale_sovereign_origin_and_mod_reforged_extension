@@ -34,6 +34,8 @@ impl Drop for SoftGuardrailsGuard {
     }
 }
 
+#[cfg(feature = "decision-trace")]
+pub mod observation;
 mod actions;
 mod beast_skills;
 mod candidates;

@@ -104,6 +104,8 @@ fn shove(b: &mut FlatBattleState, uid: usize, target: usize) {
 
 /// `actives.sweep`: everybody hit is pushed back, or staggers if he cannot be.
 pub(super) fn sweep(b: &mut FlatBattleState, uid: usize, slot: usize, aim: i16) {
+    #[cfg(feature = "decision-trace")]
+    super::observation::by_slot(b,uid,slot,aim);
     let (tiles, n) = aoe_swing_tiles(&b.map, b.actors[uid].tile, aim);
     let side = b.actors[uid].side;
     let (hit, n) = standing_on(b, uid, &tiles[..n], |t| t.side == side);
@@ -122,6 +124,8 @@ pub(super) fn line_of_three(b: &FlatBattleState, from: i16, aim: i16) -> [i16; 3
 
 /// `actives.uproot`: roots strike along a line, whoever stands there, and stagger him.
 pub(super) fn uproot(b: &mut FlatBattleState, uid: usize, slot: usize, aim: i16) {
+    #[cfg(feature = "decision-trace")]
+    super::observation::by_slot(b,uid,slot,aim);
     let tiles = line_of_three(b, b.actors[uid].tile, aim);
     let (hit, n) = standing_on(b, uid, &tiles, |t| matches!(t.beast.kind, BeastKind::Schrat | BeastKind::Sapling));
     strike(b, uid, slot, &hit[..n], |b, target| b.stagger(target));
@@ -145,6 +149,8 @@ pub(super) fn is_charge_lane(b: &FlatBattleState, side: u8, from: i16, dest: i16
 
 /// `actives.unstoppable_charge`: who stands around the landing is stunned or thrown back.
 pub(super) fn unstoppable_charge(b: &mut FlatBattleState, uid: usize, slot: usize, dest: i16) {
+    #[cfg(feature = "decision-trace")]
+    super::observation::by_slot(b,uid,slot,dest);
     pay(b, uid, slot);
     b.actors[uid].beast.uses += 1;
     blink(b, uid, dest);

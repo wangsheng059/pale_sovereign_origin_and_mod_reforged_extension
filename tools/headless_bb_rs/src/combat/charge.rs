@@ -954,6 +954,9 @@ pub fn execute_charge(b: &mut FlatBattleState, uid: usize, plan: &ChargePlan) ->
         return false;
     }
     let rules = effective_charge_rules(&b.actors[uid], b.actors[uid].is_airborne());
+    #[cfg(feature = "decision-trace")]
+    crate::policy::observation::mark(b,uid,None,if plan.spectral {"actives.pale_spectral_charge"} else {"actives.pale_mounted_charge"},
+        plan.target as i16,b.actors[plan.target].tile);
     let mut input = RamInput {
         distance: plan.len as i32,
         turned: plan.turn_at.is_some() && !plan.spectral,
@@ -1445,6 +1448,8 @@ pub fn execute_wheel(b: &mut FlatBattleState, uid: usize, tile: i16) -> bool {
     if !wheel_tiles(b, uid).contains(&tile) {
         return false;
     }
+    #[cfg(feature = "decision-trace")]
+    crate::policy::observation::mark(b,uid,None,"actives.pale_wheel_about",-1,tile);
     clear_cover_ally_link(b, uid);
     let a = &mut b.actors[uid];
     let (ap, fat) = a.mount.wheel_cost();
@@ -1506,6 +1511,8 @@ pub fn execute_strike(b: &mut FlatBattleState, uid: usize, target: usize) -> boo
     if to < 0 || b.map.tile_dist(from, to) > p.max_r || level_gap(b, from, to).abs() > max_lvl {
         return false;
     }
+    #[cfg(feature = "decision-trace")]
+    crate::policy::observation::mark(b,uid,None,if p.mount_strike==MountStrike::Bite {"actives.pale_mount_bite"} else {"actives.pale_mount_serpent_bite"},target as i16,to);
     let m = &mut b.actors[uid].mount;
     if m.free_bite {
         m.free_bite = false;
@@ -1537,6 +1544,8 @@ pub fn execute_web(b: &mut FlatBattleState, uid: usize, target: usize) -> bool {
     if !can_web(b, uid, target) {
         return false;
     }
+    #[cfg(feature = "decision-trace")]
+    crate::policy::observation::mark(b,uid,None,"actives.pale_mount_web",target as i16,b.actors[target].tile);
     let venom = {
         let a = &mut b.actors[uid];
         a.ap -= 4;
