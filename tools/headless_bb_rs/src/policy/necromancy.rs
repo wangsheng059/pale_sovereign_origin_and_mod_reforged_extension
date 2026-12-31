@@ -51,7 +51,7 @@ pub fn trigger_grandmaster_pulse(b: &mut FlatBattleState, caster_uid: usize) {
             let cap_heal = b.apply_crusader_t4_heal_suppression(i, refluxed);
             let heal = (a.hp_max - a.hp).clamp(0, cap_heal);
             if heal > 0 {
-                b.actors[i].hp += heal;
+                b.actors[i].heal_hp_uc_aware(heal);
             }
             b.actors[i].effects2 |= EFF2_NECRO_SURGE;
         }
@@ -97,7 +97,7 @@ pub fn execute_corpse_explosion_skill(b: &mut FlatBattleState, uid: usize, ct: i
 
     b.consume_corpse(ctu);
     b.actors[uid].ap -= ce_ap;
-    b.actors[uid].spend_skill_fat(ce_fat);
+    b.actors[uid].pay_action_fatigue(ce_fat);
     on_actor_used_active_skill(b, uid, false);
     apply_fly_swarm_action_fatigue(b, uid);
 
@@ -196,7 +196,7 @@ pub fn execute_flesh_reforge(b: &mut FlatBattleState, uid: usize, ti: usize) -> 
     let cu = use_ct as usize;
     b.consume_corpse(cu);
     b.actors[uid].ap -= ap_c;
-    b.actors[uid].spend_skill_fat(fc);
+    b.actors[uid].pay_action_fatigue(fc);
     b.actors[uid].used_skill = 1;
     let w = b.actors[uid].effective_necro_will();
     if !has_bone {
@@ -486,7 +486,7 @@ pub fn execute_raise_undead_skill(b: &mut FlatBattleState, uid: usize, rt: i16, 
         return false;
     }
     b.actors[uid].ap -= ap_c;
-    b.actors[uid].spend_skill_fat(fc);
+    b.actors[uid].pay_action_fatigue(fc);
     b.actors[uid].used_skill = 1;
     rise_from_corpse(b, uid, rt, is_bgp);
     true
@@ -770,11 +770,15 @@ pub fn execute_weaken(b: &mut FlatBattleState, uid: usize, target: usize) -> boo
     let caster = &mut b.actors[uid];
     caster.ap -= i16::from(caster.weaken_ap);
     let w_fat = caster.active_skill_fat_cost(i16::from(caster.weaken_fat));
-    caster.spend_skill_fat(w_fat);
+    caster.pay_action_fatigue(w_fat);
     caster.weaken_cast_round = b.round;
     caster.used_skill = 1;
     let damage = b.rng.randint(12, 20) as i16;
-    apply_direct_hp_damage(b, uid, target, damage);
+    let channels=b.actors[target].elem.enabled() || b.actors[uid].elem.enabled();
+    let seq=if channels {crate::combat::elements::begin_action(b)} else {0};
+    if channels {
+        crate::combat::elements::deal(b,Some(uid),target,NECRO,damage as f32,0,crate::combat::elements::Mode::Direct,true,false,false,seq);
+    } else {apply_direct_hp_damage(b, uid, target, damage);}
     if b.actors[target].alive() {
         b.actors[target].weaken_turns = duration;
         b.actors[target].weaken_penalty = penalty;
@@ -798,7 +802,9 @@ pub fn execute_weaken(b: &mut FlatBattleState, uid: usize, target: usize) -> boo
             if b.actors[neighbor].side == side || !b.actors[neighbor].alive_on_map() {
                 continue;
             }
-            apply_direct_hp_damage(b, uid, neighbor, damage / 2);
+            if channels {
+                crate::combat::elements::deal(b,Some(uid),neighbor,NECRO,(damage/2) as f32,0,crate::combat::elements::Mode::Direct,false,false,false,seq);
+            } else {apply_direct_hp_damage(b, uid, neighbor, damage / 2);}
             if b.actors[neighbor].alive() {
                 b.actors[neighbor].weaken_turns = duration;
                 b.actors[neighbor].weaken_penalty = penalty;
@@ -877,7 +883,7 @@ pub fn execute_possess_skill(b: &mut FlatBattleState, uid: usize, ti: usize) -> 
     }
     if !b.actors[uid].is_chief() {
         b.actors[uid].ap -= ap_c;
-        b.actors[uid].spend_skill_fat(fc);
+        b.actors[uid].pay_action_fatigue(fc);
         b.actors[uid].used_skill = 1;
         possess(b, uid, ti);
         return true;
@@ -885,7 +891,7 @@ pub fn execute_possess_skill(b: &mut FlatBattleState, uid: usize, ti: usize) -> 
     let dur = 2 + if (b.actors[uid].perks & PERK_NECRO_GRANDMASTER) != 0 { 1 } else { 0 };
     let caster_w = b.actors[uid].effective_necro_will();
     b.actors[uid].ap -= ap_c;
-    b.actors[uid].spend_skill_fat(fc);
+    b.actors[uid].pay_action_fatigue(fc);
     b.actors[uid].used_skill = 1;
     b.actors[ti].possessed_turns = dur;
     b.actors[ti].possess_will = caster_w;
@@ -1021,7 +1027,7 @@ pub fn execute_curse_of_ages_tile_rs(b: &mut FlatBattleState, uid: usize, ct: i1
         return false;
     }
     b.actors[uid].ap -= cu_ap;
-    b.actors[uid].spend_skill_fat(cu_fat);
+    b.actors[uid].pay_action_fatigue(cu_fat);
     on_actor_used_active_skill(b, uid, false);
     let dur: i8 = if (a.perks & PERK_NECRO_GRANDMASTER) != 0 { 4 } else { 3 };
     let w = a.effective_necro_will() as i32;
@@ -1088,14 +1094,14 @@ pub fn execute_necro_infusion_rs(b: &mut FlatBattleState, uid: usize, ti: usize)
         return false;
     }
     b.actors[uid].ap -= inf_ap;
-    b.actors[uid].spend_skill_fat(inf_fat);
+    b.actors[uid].pay_action_fatigue(inf_fat);
     on_actor_used_active_skill(b, uid, false);
     let had_infusion = b.actors[ti].infusion_turns > 0 || (b.actors[ti].effects & EFF_INFUSED) != 0;
     let dur: i8 = if (a.perks & PERK_NECRO_GRANDMASTER) != 0 { 3 } else { 2 };
     let w = a.effective_necro_will() as i32;
     let reflux_hp = b.reflux_heal_amount(ti, (10 + w / 4) as i16);
     let heal_hp = b.apply_crusader_t4_heal_suppression(ti, reflux_hp);
-    b.actors[ti].hp = (b.actors[ti].hp + heal_hp).min(b.actors[ti].hp_max);
+    b.actors[ti].heal_hp_uc_aware(heal_hp);
     if b.actors[ti].fat > 0 {
         let rec_fat = (10 + w / 6) as i16;
         b.actors[ti].fat = (b.actors[ti].fat - rec_fat).max(0);

@@ -28,6 +28,7 @@ use super::death::{
 };
 use crate::hex::{adj_phalanx_allies, zoc_count_at_layer};
 use crate::state::*;
+use super::elements::{self, Impact};
 
 /// Gen 89 (#126): `perk.uc_decrepitude` 15% chance on melee hit received by deathless actor
 /// to permanently apply `-10` to combat/stat attributes and `0.75x` max HP to a living attacker (1/battle).
@@ -1506,19 +1507,23 @@ fn resolve_expected_hit(
     let adjacent_enemy = b.actors[atk_uid].side != b.actors[actual_tgt].side
         && b.map.tile_dist(b.actors[atk_uid].tile, b.actors[actual_tgt].tile) == 1;
     // Ghost Ward blocks 100% of damaging non-spell physical hits (1st hit only on multi-hit skills).
-    if b.actors[actual_tgt].pale.ward > 0
+    let elemental = b.actors[atk_uid].elem.enabled() || b.actors[actual_tgt].elem.enabled();
+    let warded = b.actors[actual_tgt].pale.ward > 0
         && !prof.later_hit
         && prof.is_physical_for_ghost_ward()
         && (raw_reg > 0.0 || prof.is_crush_armor)
-    {
+        && (!elemental || prof.channel.full().is_none());
+    if warded {
         if p_eff >= 0.50 {
             let _ = block_ghost_hit(b, atk_uid, actual_tgt, prof, true);
             if adjacent_enemy && b.actors[actual_tgt].pale.traits & GHOST_VOID_DUALITY != 0 {
                 try_apply_grave_chill(b, atk_uid);
             }
         }
-        run_expected_counter(b);
-        return true;
+        if !elemental {
+            run_expected_counter(b);
+            return true;
+        }
     }
     let wrath = b.actors[atk_uid].wrath_armor_mult();
     if p_eff >= 0.50 {
@@ -1538,6 +1543,9 @@ fn resolve_expected_hit(
     veterans::blunt_blow(b, atk_uid, actual_tgt, &mut raw_reg, &mut raw_arm);
     let stomp_splash_reg = raw_reg;
     let stomp_splash_arm = raw_arm;
+    let prepared=elements::prepare_physical(&b.actors[atk_uid],&b.actors[actual_tgt],prof,raw_reg,raw_arm);
+    let suppressed=elemental && (warded || b.actors[actual_tgt].elem.guarded);
+    (raw_reg,raw_arm)=if suppressed {(0.0,0.0)} else {(prepared.reg,prepared.arm)};
     if b.actors[actual_tgt].bone_arm_pool > 0 && raw_reg > 0.0 {
         let pool = b.actors[actual_tgt].bone_arm_pool as f32;
         let absorb = pool.min(raw_reg);
@@ -1566,7 +1574,7 @@ fn resolve_expected_hit(
     } else {
         (hh, ha, sh_h, sh_a, sb_h, sb_a)
     };
-    let (bh, ba) = if b.actors[actual_tgt].mount.riding && p_body > 0.0 {
+    let (bh, ba) = if b.actors[actual_tgt].mount.riding && p_body > 0.0 && !suppressed && prepared.rule_is_physical() {
         let hit = receive_hit(&b.actors[actual_tgt], &atk_tmp, prof, false, raw_reg, raw_arm, dir_m, doom_m_e);
         let (hp, wear) = (bh.round() as i32, ba.ceil() as i32);
         let (rider_hp, rider_wear) = mount::absorb(b, atk_uid, actual_tgt, prof, &hit, hp, wear, false, p_eff * p_body);
@@ -1574,6 +1582,23 @@ fn resolve_expected_hit(
     } else {
         (bh, ba)
     };
+    let mut live_loss=None;
+    let (bh,ba,hh,ha)=if elemental {
+        let seq=b.skill_exec_seq;
+        let pack=elements::strike_packet(b,atk_uid,actual_tgt,prof,prepared,seq,None);
+        let fb=Impact::strike(atk_uid,actual_tgt,false,prof);
+        let fh=Impact::strike(atk_uid,actual_tgt,true,prof);
+        let body=elements::resolve(b,fb,&pack,if suppressed{(0.0,0.0)}else{(bh,ba)},None);
+        let head=elements::resolve(b,fh,&pack,if suppressed{(0.0,0.0)}else{(hh,ha)},None);
+        elements::pay_mount(b,actual_tgt,&body,p_eff*p_body);
+        if p_eff>=0.50 {
+            elements::spend_channels(b,atk_uid,actual_tgt,&pack,seq);
+            let (ctx,mut outcome)=if p_head>0.50 {(fh,head)} else {(fb,body)};
+            outcome.transfer=(p_eff*(f32::from(body.transfer)*p_body+f32::from(head.transfer)*p_head)).round() as i16;
+            live_loss=Some((ctx,outcome,seq));
+        }
+        (body.hp,body.wear,head.hp,head.wear)
+    } else {(bh,ba,hh,ha)};
     let (curse_b, curse_h) = if b.actors[actual_tgt].curse_turns > 0 || (b.actors[actual_tgt].effects & EFF_CURSED) != 0 {
         let decay = (b.actors[actual_tgt].curse_decay as i16).max(10) as f32;
         (
@@ -1585,7 +1610,7 @@ fn resolve_expected_hit(
     };
 
     let mut exp_hp = p_eff * (p_body * (bh + sh_h) + p_head * (hh + sb_h));
-    if prof.is_soul_strike {
+    if prof.is_soul_strike && !elemental {
         exp_hp += p_eff * ((b.actors[atk_uid].effective_necro_will() as f32) * 0.20).floor();
     }
     if !prof.is_ranged && b.actors[atk_uid].side != b.actors[actual_tgt].side {
@@ -1708,6 +1733,10 @@ fn resolve_expected_hit(
         false
     };
 
+    if let Some((ctx,x,seq))=live_loss {
+        elements::after(b,ctx,&x,seq);
+        if !b.actors[actual_tgt].alive() {return true;}
+    }
     if (prof.sec_flags & SEC_FL_FLAMING_ARROWS) != 0 && p_eff >= 0.50 {
         let ft = b.actors[actual_tgt].tile;
         if ft >= 0 && (ft as usize) < b.map.n_tiles {
@@ -3090,11 +3119,14 @@ fn resolve_hit_roll(
     }
     let adjacent_enemy = b.actors[atk_uid].side != b.actors[actual_tgt].side
         && b.map.tile_dist(b.actors[atk_uid].tile, b.actors[actual_tgt].tile) == 1;
-    if block_ghost_hit(b, atk_uid, actual_tgt, prof, raw_reg > 0.0 || prof.is_crush_armor) {
+    let elemental=b.actors[atk_uid].elem.enabled() || b.actors[actual_tgt].elem.enabled();
+    let warded=elemental && b.actors[actual_tgt].pale.ward>0 && prof.is_physical_for_ghost_ward()
+        && !prof.later_hit && prof.channel.full().is_none() && (raw_reg>0.0 || prof.is_crush_armor);
+    if (!elemental || prof.channel.full().is_none()) && block_ghost_hit(b, atk_uid, actual_tgt, prof, raw_reg > 0.0 || prof.is_crush_armor) {
         if adjacent_enemy && b.actors[actual_tgt].pale.traits & GHOST_VOID_DUALITY != 0 {
             try_apply_grave_chill(b, atk_uid);
         }
-        return true;
+        if !warded {return true;}
     }
     *landed_hit = true;
     let wrath = b.actors[atk_uid].wrath_armor_mult();
@@ -3121,6 +3153,9 @@ fn resolve_hit_roll(
     veterans::blunt_blow(b, atk_uid, actual_tgt, &mut raw_reg, &mut raw_arm);
     let stomp_splash_reg = raw_reg;
     let stomp_splash_arm = raw_arm;
+    let prepared=elements::prepare_physical(&b.actors[atk_uid],&b.actors[actual_tgt],prof,raw_reg,raw_arm);
+    let suppressed=elemental && (warded || b.actors[actual_tgt].elem.guarded);
+    (raw_reg,raw_arm)=if suppressed {(0.0,0.0)} else {(prepared.reg,prepared.arm)};
     // Local `bgp_graft_bone_effect`: Bone Armor pool absorbs regular damage and proportionally scales armor damage
     if b.actors[actual_tgt].bone_arm_pool > 0 && raw_reg > 0.0 {
         let pool = b.actors[actual_tgt].bone_arm_pool as f32;
@@ -3130,6 +3165,7 @@ fn resolve_hit_roll(
         raw_arm *= frac_rem;
         b.actors[actual_tgt].bone_arm_pool = (b.actors[actual_tgt].bone_arm_pool - absorb.round() as i16).max(0);
     }
+    let mut live_loss=None;
     let (mut hp_dmg, mut arm_dmg) = {
         let mut atk_tmp = b.actors[atk_uid];
         if had_between_eyes {
@@ -3138,7 +3174,26 @@ fn resolve_hit_roll(
         let t = &b.actors[actual_tgt];
         let hit = receive_hit(t, &atk_tmp, prof, is_head, raw_reg, raw_arm, dir_m, doom_m_e);
         let (hp, wear) = resolve_hit(t, &atk_tmp, prof, is_head, &hit);
-        if is_head { (hp, wear) } else { mount::absorb(b, atk_uid, actual_tgt, prof, &hit, hp, wear, false, 1.0) }
+        let precise=if elemental && prepared.rule_is_physical() && !suppressed {
+            calc_expected_damage_part_f32(t,&atk_tmp,prof,is_head,raw_reg,raw_arm,dir_m,true,doom_m_e)
+        } else {(hp as f32,wear as f32)};
+        let (rider,gear)=if is_head || suppressed || !prepared.rule_is_physical() { (hp, wear) }
+            else { mount::absorb(b, atk_uid, actual_tgt, prof, &hit, hp, wear, false, 1.0) };
+        if elemental {
+            let seq=b.skill_exec_seq;
+            let mut rng=b.rng;
+            let packet=elements::strike_packet(b,atk_uid,actual_tgt,prof,prepared,seq,Some(&mut rng));
+            let ctx=Impact::strike(atk_uid,actual_tgt,is_head,prof);
+            let phys=if suppressed {(0.0,0.0)} else {
+                ((precise.0-(hp-rider) as f32).max(0.0),(precise.1-(wear-gear) as f32).max(0.0))
+            };
+            let loss=elements::resolve(b,ctx,&packet,phys,Some(&mut rng));
+            b.rng=rng;
+            elements::spend_channels(b,atk_uid,actual_tgt,&packet,seq);
+            elements::pay_mount(b,actual_tgt,&loss,1.0);
+            live_loss=Some((ctx,loss,seq));
+            (i32::from(elements::hp_loss(loss.hp,b.actors[actual_tgt].elem.minimum)),loss.wear.ceil() as i32)
+        } else {(rider,gear)}
     };
     spend_soul_protection(b, actual_tgt, atk_uid);
     // Exact `pale_ud_perk.nut` (`perk.pale_ud_soften_blows`): consume first qualifying hit's -25% reduction until defender's next turn start.
@@ -3313,6 +3368,11 @@ fn resolve_hit_roll(
     if !prof.is_ranged && !prof.is_aoe {
         b.actors[atk_uid].exploit_mask = 0;
     }
+    if let Some((ctx,mut x,seq))=live_loss {
+        if hp_dmg>=pre_hp {x.stack=0;}
+        elements::after(b,ctx,&x,seq);
+        if !b.actors[actual_tgt].alive() {return true;}
+    }
     // Gen 88 (#36) & Flight §2.8: `actives.rf_flaming_arrows` deals immediate arrow burn to airborne targets,
     // ignites the tile underneath for 2 rounds, and restricts 6-neighbor morale splash to same-layer foes!
     if (prof.sec_flags & SEC_FL_FLAMING_ARROWS) != 0 {
@@ -3423,7 +3483,7 @@ fn resolve_hit_roll(
         let prey_t = if (b.actors[atk_uid].perks & PERK_NECRO_GRANDMASTER) != 0 { 3 } else { 2 };
         b.actors[actual_tgt].prey_turns = prey_t;
         b.actors[actual_tgt].effects |= EFF_PALE_PREY;
-        let bonus_hp = ((b.actors[atk_uid].effective_necro_will() as f32) * 0.20).floor() as i16;
+        let bonus_hp = if elemental {0} else { ((b.actors[atk_uid].effective_necro_will() as f32) * 0.20).floor() as i16 };
         if bonus_hp > 0 {
             b.actors[actual_tgt].apply_hp_damage_uc_aware(bonus_hp);
             talents::on_wounded(b, actual_tgt, bonus_hp.into());

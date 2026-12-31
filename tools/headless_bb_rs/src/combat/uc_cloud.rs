@@ -92,6 +92,10 @@ pub(crate) fn end_turn(b: &mut FlatBattleState, uid: usize) {
         } else {
             b.rng.randint(5, 10) as f32
         };
-        apply_unowned_damage(b, uid, (roll * a.miasma_mult).round() as i16);
+        if a.elem.enabled() {
+            super::elements::deal(b,None,uid,NECRO,roll,0,super::elements::Mode::Ground,false,false,false,b.skill_exec_seq);
+        } else {
+            apply_unowned_damage(b, uid, (roll * a.miasma_mult).round() as i16);
+        }
     }
 }

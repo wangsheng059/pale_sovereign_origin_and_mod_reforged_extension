@@ -663,6 +663,9 @@ pub fn on_actor_turn_end(b: &mut FlatBattleState, uid: usize) {
     if !a.alive() || a.is_turn_done == 0 || a.turn_started == 2 {
         return;
     }
+    super::elements::tick(b,uid);
+    let a = &mut b.actors[uid];
+    if !a.alive(){return;}
     a.turn_started = 2;
     a.zoc_pass = false;
     a.struck_at = 0;
@@ -851,6 +854,7 @@ pub fn on_actor_turn_end(b: &mut FlatBattleState, uid: usize) {
     // Round 14 (#153-#161): Crusader non-DoT buffs/debuffs tick at turn end.
     if a.crus_light_shield_turns > 0 {
         a.crus_light_shield_turns -= 1;
+        if a.crus_light_shield_turns==0 {a.elem.light=false;}
     }
     if a.crus_blessed_turns > 0 {
         a.crus_blessed_turns -= 1;
@@ -944,14 +948,22 @@ pub fn on_actor_turn_end(b: &mut FlatBattleState, uid: usize) {
     // Round 14 (#153/#154/#161): Sanctify Burn (12 direct EOT) & Baptism Burn (20 direct EOT) tick at turn end.
     if b.actors[uid].alive() && b.actors[uid].crus_sanctified_turns > 0 {
         b.actors[uid].crus_sanctified_turns -= 1;
-        apply_unowned_damage(b, uid, super::mount::tick_damage(b, uid, 12));
+        if b.actors[uid].elem.enabled() {
+            super::elements::deal(b,None,uid,HOLY,12.0,0,super::elements::Mode::Periodic,false,false,false,b.skill_exec_seq);
+        } else {
+            apply_unowned_damage(b, uid, super::mount::tick_damage(b, uid, 12));
+        }
         if !b.actors[uid].alive() {
             return;
         }
     }
     if b.actors[uid].alive() && b.actors[uid].crus_baptism_burn_turns > 0 {
         b.actors[uid].crus_baptism_burn_turns -= 1;
-        apply_unowned_damage(b, uid, super::mount::tick_damage(b, uid, 20));
+        if b.actors[uid].elem.enabled() {
+            super::elements::deal(b,None,uid,HOLY,10.0,0,super::elements::Mode::Periodic,false,false,false,b.skill_exec_seq);
+        } else {
+            apply_unowned_damage(b, uid, super::mount::tick_damage(b, uid, 20));
+        }
         if !b.actors[uid].alive() {
             return;
         }
@@ -1093,6 +1105,8 @@ pub fn wait_actor_turn(b: &mut FlatBattleState, uid: usize) {
     }
     b.actors[uid].va_tiles = 0;
     b.actors[uid].wait_spent = 1;
+    super::elements::tick(b,uid);
+    if !b.actors[uid].alive(){return;}
     super::beasts::tick_acid(&mut b.actors[uid]);
     super::beasts::crush_captive(b, uid);
     super::beasts::share_mind(b, uid);
@@ -1141,6 +1155,7 @@ pub fn start_new_round(b: &mut FlatBattleState) {
     b.active_uid = -1;
     b.cavalry_round = CavalryRound::default();
     for a in &mut b.actors[..b.n_actors] {
+        super::elements::next_round(a);
         a.flags2 &= !FL2_PUBLIC_VIS_ROUND;
         if a.enemy_contact == EnemyContact::Revealed {
             a.enemy_contact = EnemyContact::Tracked;

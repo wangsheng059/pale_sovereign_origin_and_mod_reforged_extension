@@ -644,7 +644,7 @@ pub(super) fn try_special_actions(
         if need_boost && min_ed <= 8 && min_ed >= 2 {
             b.actors[uid].effects |= EFF_WARCRY_USED;
             b.actors[uid].ap -= wc_ap;
-            b.actors[uid].spend_skill_fat(wc_fat);
+            b.actors[uid].pay_action_fatigue(wc_fat);
             b.actors[uid].used_skill = 1;
             crate::policy::warcry_heard(b, uid);
             return Some(1);
@@ -739,7 +739,7 @@ pub(super) fn try_special_actions(
                 }
                 if let Some((bu, vacated, push_t)) = lb_plan {
                     b.actors[uid].ap -= lb_ap;
-                    b.actors[uid].spend_skill_fat(lb_fat);
+                    b.actors[uid].pay_action_fatigue(lb_fat);
                     b.actors[uid].used_skill = 1;
                     b.occ_actor[vacated as usize] = -1;
                     b.occ_actor[push_t as usize] = bu as i16;
@@ -789,7 +789,7 @@ pub(super) fn try_ranged_control(
         if let Some(ti) = best_rt {
             let fc = a.active_skill_fat_cost(15);
             b.actors[uid].ap -= 6;
-            b.actors[uid].spend_skill_fat(fc);
+            b.actors[uid].pay_action_fatigue(fc);
             b.actors[uid].used_skill = 1;
             crate::policy::take_root(b, uid, ti);
             return Some(1);
@@ -808,7 +808,7 @@ pub(super) fn try_ranged_control(
         if let Some(ti) = best_it {
             let fc = a.active_skill_fat_cost(15);
             b.actors[uid].ap -= 6;
-            b.actors[uid].spend_skill_fat(fc);
+            b.actors[uid].pay_action_fatigue(fc);
             b.actors[uid].used_skill = 1;
             b.swarm(ti);
             return Some(1);
@@ -821,7 +821,7 @@ pub(super) fn try_ranged_control(
                 let au = b.occ_actor[nb as usize] as usize;
                 if b.actors[au].alive() && b.actors[au].side == side && b.actors[au].morale < MORALE_CONFIDENT {
                     b.actors[uid].ap -= 3;
-                    b.actors[uid].spend_skill_fat(5);
+                    b.actors[uid].pay_action_fatigue(5);
                     b.actors[uid].used_skill = 1;
                     crate::policy::whipped(&mut b.actors[au]);
                     return Some(1);
@@ -933,7 +933,7 @@ pub(super) fn try_ranged_control(
                 && (b.has_own_ai(uid) || e.is_2h() || (e.flags & FL_HVT_ELITE) != 0 || (e.dmg_min + e.dmg_max) >= 85)
             {
                 b.actors[uid].ap -= td_ap;
-                b.actors[uid].spend_skill_fat(td_fat);
+                b.actors[uid].pay_action_fatigue(td_fat);
                 b.actors[uid].used_skill = 1;
                 if use_ps_r {
                     b.actors[uid].pocket_sand_uses = b.actors[uid].pocket_sand_uses.saturating_sub(1);

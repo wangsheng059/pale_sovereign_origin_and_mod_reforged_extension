@@ -10,6 +10,7 @@ mod death;
 mod doubles;
 mod dread;
 mod effects;
+pub mod elements;
 pub mod flight;
 pub(crate) mod uc_cloud;
 mod ghost;

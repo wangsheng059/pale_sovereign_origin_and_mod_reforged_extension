@@ -15,6 +15,74 @@ fn main() {
 fn run() {
     for path in std::env::args().skip(1) {
         let document: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+        if let Some(samples) = document["probes"].as_array() {
+            let mut drift = Vec::new();
+            for row in samples {
+                let mut v = json!({"w":10,"h":10,"round":1,"rootId":1,"tq":[1,2],"actors":row["actors"],"tiles":[]});
+                // These probes call onDamageReceived with a specified, already rolled
+                // input. Only the attacker-side damage factors have been applied.
+                // Keep the defender's actual traits, defenses and body modifiers.
+                if row["key"].as_str().unwrap().starts_with("mix") {
+                    v["actors"][0]["dmgM"] =
+                        json!([1, 1, 1, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1.5, 0, 0, 1, 1, 1, 1]);
+                }
+                let (mut b, _) = parse_live_public_json(&v.to_string(), 63).unwrap();
+                let col = row["col"].as_u64().unwrap() as usize;
+                let snapshot = |t: &FlatActor| {
+                    json!([
+                        t.hp,
+                        t.body_arm,
+                        t.head_arm,
+                        t.mount.dur,
+                        t.mount.saddle,
+                        t.elem.count(col)
+                    ])
+                };
+                let before = snapshot(&b.actors[1]);
+                if row["key"].as_str().unwrap().starts_with("mix") {
+                    let a = &mut b.actors[0];
+                    a.dmg_min = row["in"].as_i64().unwrap() as i16;
+                    a.dmg_max = a.dmg_min;
+                    a.pri_is_wep = 1;
+                    a.head_chance = 0;
+                    let p = AttackProfile {
+                        min_r: 1,
+                        max_r: 1,
+                        is_lash: row["head"] == 1,
+                        dir_mult: row["pct"].as_f64().unwrap() as f32 / 100.0,
+                        arm_mult: 1.0,
+                        dmg_mult: 1.0,
+                        no_hitchance: true,
+                        ap_cost: 4,
+                        dmg_meta: SDMG_KNOWN | SDMG_CUTTING | SDMG_IS_WEAPON,
+                        ..Default::default()
+                    };
+                    assert!(execute_attack(&mut b, 0, 1, &p));
+                } else {
+                    let seq = elements::begin_action(&mut b);
+                    elements::deal(
+                        &mut b,
+                        Some(0),
+                        1,
+                        col,
+                        row["in"].as_f64().unwrap() as f32,
+                        row["pct"].as_u64().unwrap() as u8,
+                        elements::Mode::Direct,
+                        true,
+                        true,
+                        row["head"] == 1,
+                        seq,
+                    );
+                }
+                let after = snapshot(&b.actors[1]);
+                if before != row["before"] || after != row["after"] {
+                    drift.push(json!({"key":row["key"],"input":before,"before":row["before"],"expected":row["after"],"actual":after}));
+                }
+            }
+            println!("{}", json!({"packets":samples.len(),"drift":drift}));
+            assert!(drift.is_empty(), "live damage mismatch");
+            continue;
+        }
         if let Some(sheets) = document["g21"].as_array() {
             let mut drift = Vec::new();
             for sample in sheets {

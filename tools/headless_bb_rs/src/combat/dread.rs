@@ -22,7 +22,7 @@ pub(crate) fn pay(b: &mut FlatBattleState, uid: usize, ssid: u8, ap: i16, fat: i
         return false;
     }
     a.ap -= ap;
-    a.spend_skill_fat(fat);
+    a.pay_action_fatigue(fat);
     a.used_skill = 1;
     true
 }

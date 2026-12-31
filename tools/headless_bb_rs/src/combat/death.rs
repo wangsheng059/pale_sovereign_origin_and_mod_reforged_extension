@@ -342,7 +342,7 @@ pub fn apply_gods_gaze_on_kill(b: &mut FlatBattleState, k: usize, roll_1_to_4: u
                 b.actors[k].hp = (b.actors[k].fat_max - b.actors[k].fat).max(1);
             } else {
                 b.actors[k].hp_max = b.actors[k].hp_max.saturating_add(20);
-                b.actors[k].hp = (b.actors[k].hp + 20).min(b.actors[k].hp_max);
+                b.actors[k].heal_hp_uc_aware(20);
             }
             // Live payloads clamp unequipped 0-max armor to sentinel `1` with `arm == 0`; only buff equipped armor slots.
             if b.actors[k].head_arm_max > 1 || b.actors[k].head_arm > 0 {
@@ -409,7 +409,7 @@ pub fn on_actor_killed_ext(
                 if killer.is_uc_deathless() {
                     killer.heal_hp_uc_aware(10);
                 } else {
-                    killer.hp = (killer.hp + 10).min(killer.hp_max);
+                    killer.heal_hp_uc_aware(10);
                 }
             }
             if (killer.effects2 & EFF2_DAWNSTAR_SWORD) != 0 {
@@ -422,8 +422,8 @@ pub fn on_actor_killed_ext(
     if let Some(uid) = killer_uid {
         if uid < b.n_actors && b.actors[uid].side != v_side && b.actors[uid].alive_on_map() {
             if let Some(lu) = b.nearby_reflux_leaders(uid) {
-                b.actors[uid].hp = (b.actors[uid].hp + 12).min(b.actors[uid].hp_max);
-                b.actors[lu].hp = (b.actors[lu].hp + 8).min(b.actors[lu].hp_max);
+                b.actors[uid].heal_hp_uc_aware(12);
+                b.actors[lu].heal_hp_uc_aware(8);
             }
         }
     }

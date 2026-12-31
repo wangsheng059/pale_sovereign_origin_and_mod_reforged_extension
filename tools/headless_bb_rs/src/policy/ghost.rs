@@ -79,7 +79,7 @@ pub fn execute_ghost_skill(b: &mut FlatBattleState, uid: usize, kind: u8, target
         }
         b.actors[uid].pale.banshee_used = true;
         b.actors[uid].ap -= 6;
-        b.actors[uid].spend_skill_fat(a.active_skill_fat_cost(22));
+        b.actors[uid].pay_action_fatigue(a.active_skill_fat_cost(22));
         b.actors[uid].used_skill = 1;
         let extra = if a.perks & PERK_FEARSOME != 0 { ((b.actor_effective_bravery(uid) - 15.0) * 0.15).floor().max(0.0) as i32 } else { 0 }
             + if a.pale.traits & GHOST_WAILING != 0 { 3 } else { 0 };
@@ -132,7 +132,7 @@ pub fn execute_ghost_skill(b: &mut FlatBattleState, uid: usize, kind: u8, target
                 return false;
             }
             b.actors[uid].ap -= 5;
-            b.actors[uid].spend_skill_fat(a.active_skill_fat_cost(18));
+            b.actors[uid].pay_action_fatigue(a.active_skill_fat_cost(18));
             b.actors[uid].used_skill = 1;
             let brav = b.actor_effective_bravery(uid);
             let extra = if a.perks & PERK_FEARSOME != 0 {

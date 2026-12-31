@@ -42,7 +42,12 @@ fn explode(b: &mut FlatBattleState, source: usize, center: i16, blow: &Blast, al
 /// `lightning_storm_skill.onImpact` on one man of the marked column.
 pub(crate) fn strike_by_storm(b: &mut FlatBattleState, lich: usize, man: usize) {
     let roll = if b.expected_afterstate_mode { 37 } else { b.rng.randint(LIGHTNING.low, LIGHTNING.high) } as f32;
-    blast(b, lich, man, [roll, roll * LIGHTNING.armor], LIGHTNING.direct);
+    if b.actors[man].elem.enabled() || b.actors[lich].elem.enabled() {
+        let seq=super::elements::begin_action(b);
+        super::elements::direct(b,lich,man,crate::state::THUNDER,roll,seq);
+    } else {
+        blast(b, lich, man, [roll, roll * LIGHTNING.armor], LIGHTNING.direct);
+    }
 }
 
 /// `onDeath` of a flying skull. Its own side suffers half.

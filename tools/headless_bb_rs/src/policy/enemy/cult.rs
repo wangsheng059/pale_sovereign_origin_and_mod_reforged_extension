@@ -555,7 +555,7 @@ fn lay_hands(b: &mut FlatBattleState, uid: usize, slot: usize) -> bool {
     b.actors[uid].skill_slots[slot].ssid = SSID_NONE;
     let healed = (b.actor_effective_bravery(uid) * HEAL_PER_RESOLVE) as i16;
     let t = &mut b.actors[ally];
-    t.hp = (t.hp + healed).min(t.hp_max);
+    t.heal_hp_uc_aware(healed);
     (t.bleed_stacks, t.bleed_turns) = (0, 0);
     true
 }

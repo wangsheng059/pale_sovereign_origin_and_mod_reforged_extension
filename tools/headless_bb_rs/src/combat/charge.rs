@@ -1089,7 +1089,7 @@ pub fn execute_charge(b: &mut FlatBattleState, uid: usize, plan: &ChargePlan) ->
     let was_staggered = b.actors[plan.target].stagger_turns > 0;
     b.actors[uid].soul.step(plan.len as u8, b.round);
     charge.ram_done = true;
-    fixed_hit(b, uid, plan.target, impact.total, 0.2, true);
+    super::mount::ram_hit(b,uid,plan.target,impact.total,is_dive);
     if charge.rider_fit(b) && charge.target_fit(b) {
         strike.arm_mult *= rules.armor_mult;
         if is_dive {
@@ -1561,7 +1561,7 @@ pub fn execute_devour(b: &mut FlatBattleState, uid: usize) -> bool {
     a.used_skill = 1;
     a.mount.dur = (a.mount.dur + 20 + 10 * i16::from(a.mount.tier)).min(a.mount.dur_max);
     if a.mount.breed == MountBreed::FrenziedRottenHyena {
-        a.hp = (a.hp + 15).min(a.hp_max);
+        a.heal_hp_uc_aware(15);
     }
     after_mount_skill(b, uid, 3, false);
     true

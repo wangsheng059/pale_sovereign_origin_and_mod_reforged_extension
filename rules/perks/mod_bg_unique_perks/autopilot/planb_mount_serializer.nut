@@ -498,13 +498,13 @@ F.channelWeaponJson <- function( actor, item )
     return out+"]";
 };
 
-F.channelSnapshotJson <- function( actor )
+F.channelSnapshotJson <- function( actor, visibleIDs=null )
 {
     if (!("Elemental" in ::getroottable()) || !::Elemental.enabled()) return "";
     local E=::Elemental, S=::PaleSovereign, M=S.Mounts, sh=E.sheet(actor), skills=actor.getSkills();
     local items=actor.getItems(), sl=::Const.ItemSlot, hand=items.getItemAtSlot(sl.Mainhand);
     local armor=E.equipped(actor,sl.Body), cloak=armor==null?null : ::BBFusion.upgrade(armor);
-    local raw=clone sh.Raw, immune=0, bonus=array(8,0), layers=array(6,0), ticked=0;
+    local raw=clone sh.Raw, immune=0, bonus=array(8,0), layers=array(6,0), sources=array(6,-1), ticked=0;
     local near=E.nearMaster(actor), shield=E.has(actor,"perk.shield_expert");
     local bulwark=E.has(actor,"perk.rf_bulwark"), round=::Time.getRound();
     local strength=function(id)
@@ -528,14 +528,17 @@ F.channelSnapshotJson <- function( actor )
         local eff=skills.getSkillByID("effects."+E.Status[col]);
         if (!E.valid(eff) || eff.isGarbage()) continue;
         foreach (i,life in eff.m.Layers) layers[col-2]=layers[col-2] | (life<<(2*i));
+        local origin=eff.m.Source;
+        if (E.valid(origin) && visibleIDs!=null && origin.getID() in visibleIDs)
+            sources[col-2]=origin.getID();
         if (eff.m.TickRound==round) ticked=ticked | (1<<col);
     }
     local state=M.getState(actor);
     local info={
-        key=sh.Key, embers=E.has(actor,"racial.fh_embers"), raw=raw, cap=sh.Cap, imm=immune, bonus=bonus, layers=layers, tick=ticked,
+        key=sh.Key, embers=E.has(actor,"racial.fh_embers"), raw=raw, cap=sh.Cap, imm=immune, bonus=bonus, layers=layers, sources=sources, tick=ticked,
         fracture=fracture, rock=rock[1], frozen=freeze, min=E.minimumDamage(),
         undead=E.undead(actor), holy=E.holyTarget(actor), boss=actor.getFlags().has("FH_Boss"),
-        shield=shield, bulwark=bulwark, master=E.has(actor,"perk.bgp_necro_mastery"),
+        link=E.has(actor,"perk.rf_soul_link"), shield=shield, bulwark=bulwark, master=E.has(actor,"perk.bgp_necro_mastery"),
         grand=E.has(actor,"perk.bgp_necro_grandmaster"), mastery=E.has(actor,"perk.elem_mastery"),
         hammer=E.has(actor,"perk.mastery.hammer"), warm=E.has(actor,"effects.rf_warmth_potion") || E.has(actor,"effects.warmth_potion"),
         cloak=E.valid(cloak) && cloak.getID()=="armor_upgrade.frost_eagle_cloak",
@@ -545,6 +548,27 @@ F.channelSnapshotJson <- function( actor )
         soul36=E.has(actor,"trait.pale_soul_36"), necroRate=E.has(actor,"trait.pale_soul_38") ? 12 :
             S.isActive() && S.hasEnchant("imperial") && (S.isUndead(actor) || S.isSoulbound(actor)) ? 10 : 0
     };
+    foreach (i,id in ["effects.acid","effects.holy_water"])
+    {
+        local vial=skills.getSkillByID(id);
+        if (!E.valid(vial) || vial.isGarbage()) continue;
+        if (!("vials" in info))
+        {
+            info.vials <- [0,0];
+            info.vialTick <- 0;
+            info.vialSources <- [-1,-1];
+        }
+        info.vials[i]=vial.m.TurnsLeft;
+        if (vial.m.LastRoundApplied==round) info.vialTick=info.vialTick | (1<<i);
+        if ("FHVial" in vial.m && E.valid(vial.m.FHVial) && E.valid(vial.m.FHVial.Owner))
+        {
+            local oid=vial.m.FHVial.Owner.getID();
+            if (visibleIDs!=null && oid in visibleIDs) info.vialSources[i]=oid;
+        }
+    }
+    local dent=skills.getSkillByID("effects.rf_dented_armor");
+    if (E.valid(dent) && "FHExpiry" in dent.m && !("FHOriginal" in dent.m))
+        info.dent <- ::Math.max(0,dent.m.FHExpiry-round);
     if (sh.NativeFire!=null) info.nativeFire <- [sh.NativeFire,sh.Base[2]];
     if (state!=null && state.Riding && state.Record.Dur>0)
     {
@@ -552,6 +576,9 @@ F.channelSnapshotJson <- function( actor )
         info.mount <- m.Raw;
         info.mountUndead <- state.Mount.Undead;
         info.shell <- M.giantShellIntact(state);
+        info.scales <- M.Traits.hasTrait(state.Record,"serpent_old_scales");
+        info.delicate <- M.Traits.hasTrait(state.Record,"pegasus_delicate");
+        info.dryShell <- M.Traits.hasTrait(state.Record,"spider_dry_shell");
         info.metal <- E.MetalSaddles.find(state.Record.Armor)!=null && state.Record.ArmorVal>0;
         info.boneArmor <- state.Record.Armor=="nether_bone_mammoth_barding" && state.Record.ArmorVal>0;
     }

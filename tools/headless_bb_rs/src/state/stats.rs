@@ -155,6 +155,9 @@ impl FlatActor {
         if self.gods_gaze_new_move_stacks > 0 {
             step_ap -= i16::from(self.gods_gaze_new_move_stacks);
         }
+        // Live movement quotes already include a grounded two-layer frost penalty.
+        if !floats {step_ap -= i16::from(self.elem.frost_baked);}
+        step_ap += i16::from(!self.is_airborne() && self.elem.count(super::ICE) >= 2);
         step_ap = step_ap.max(1);
         let mut base_fat = fat as i16;
         if self.gods_gaze_new_move_stacks > 0 && base_fat > 0 {
@@ -1499,7 +1502,7 @@ impl FlatActor {
     pub fn dynamic_ap_max(&self) -> i16 {
         let tempo_ap = if self.is_tempo_enabled() { self.tempo_ap_bonus as i16 } else { 0 };
         let unst_ap = if (self.perks2 & PERK2_UNSTOPPABLE) != 0 { self.unstoppable_stacks as i16 } else { 0 };
-        let mut m = self.ap_max
+        let mut m = self.ap_max - i16::from(self.elem.frozen)
             + (self.vigilant_ap_bonus as i16)
             + (self.frenzy_ap_bonus as i16)
             + (self.inspiring_ap_bonus as i16)

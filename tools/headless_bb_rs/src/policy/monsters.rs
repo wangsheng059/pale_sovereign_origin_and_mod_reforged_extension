@@ -28,7 +28,7 @@ pub fn execute_mon_hex_rs(b: &mut FlatBattleState, uid: usize, ti: usize) -> boo
         return false;
     }
     b.actors[uid].ap -= ap_c;
-    b.actors[uid].spend_skill_fat(fat_c);
+    b.actors[uid].pay_action_fatigue(fat_c);
     b.actors[uid].used_skill = 1;
     let cooldown = if b.expected_afterstate_mode { 1 } else { b.rng.randint(1, 2) as u16 };
     b.actors[uid].beast.ready_round = (b.round + cooldown).min(255) as u8;
@@ -57,7 +57,7 @@ pub fn execute_mon_charm_rs(b: &mut FlatBattleState, uid: usize, ti: usize) -> b
         return false;
     }
     b.actors[uid].ap -= ap_c;
-    b.actors[uid].spend_skill_fat(fat_c);
+    b.actors[uid].pay_action_fatigue(fat_c);
     b.actors[uid].used_skill = 1;
     if charm_takes(b, uid, ti) {
         b.actors[ti].effects |= EFF_CHARMED;
@@ -95,7 +95,7 @@ pub fn execute_mon_feast_rs(b: &mut FlatBattleState, uid: usize, corpse_t: i16) 
         return false;
     }
     b.actors[uid].ap -= ap_c;
-    b.actors[uid].spend_skill_fat(fat_c);
+    b.actors[uid].pay_action_fatigue(fat_c);
     b.actors[uid].used_skill = 1;
     b.consume_corpse(corpse_t as usize);
     b.actors[uid].grow_ghoul();
@@ -125,7 +125,7 @@ pub fn execute_mon_swallow_rs(b: &mut FlatBattleState, uid: usize, ti: usize) ->
         return false;
     }
     b.actors[uid].ap -= ap_c;
-    b.actors[uid].spend_skill_fat(fat_c);
+    b.actors[uid].pay_action_fatigue(fat_c);
     b.actors[uid].used_skill = 1;
     apply_fly_swarm_action_fatigue(b, uid);
     b.actors[uid].swallowed_uid = ti as i8;
@@ -201,7 +201,7 @@ pub fn execute_mon_serpent_hook_rs(b: &mut FlatBattleState, uid: usize, ti: usiz
         return false;
     }
     b.actors[uid].ap -= ap_c;
-    b.actors[uid].spend_skill_fat(fat_c);
+    b.actors[uid].pay_action_fatigue(fat_c);
     b.actors[uid].used_skill = 1;
     apply_fly_swarm_action_fatigue(b, uid);
     let orig_tgt_lvl = b.map.levels[tt as usize];
@@ -243,7 +243,7 @@ pub fn execute_mon_grow_shield_rs(b: &mut FlatBattleState, uid: usize) -> bool {
         return false;
     }
     b.actors[uid].ap -= ap_c;
-    b.actors[uid].spend_skill_fat(fat_c);
+    b.actors[uid].pay_action_fatigue(fat_c);
     b.actors[uid].used_skill = 1;
     b.actors[uid].flags |= FL_HAS_SHIELD;
     b.actors[uid].sh_cond = 32;

@@ -414,7 +414,7 @@ pub(super) fn try_attacks_and_walls(
             && (my_zoc >= 3 || (my_zoc >= 2 && (a.hp_pct() < 0.85 || has_adj_uphill_melee)))
         {
             b.actors[uid].ap -= sw_ap_s;
-            b.actors[uid].spend_skill_fat(sw_fat_s);
+            b.actors[uid].pay_action_fatigue(sw_fat_s);
             b.actors[uid].used_skill = 1;
             b.actors[uid].effects |= EFF_SHIELDWALL;
             return Some(1);
@@ -637,7 +637,7 @@ pub(super) fn try_attacks_and_walls(
                 && a.ap >= sw_ap_s && a.can_afford_skill_fat(sw_fat_s)
             {
                 b.actors[uid].ap -= sw_ap_s;
-                b.actors[uid].spend_skill_fat(sw_fat_s);
+                b.actors[uid].pay_action_fatigue(sw_fat_s);
                 b.actors[uid].used_skill = 1;
                 b.actors[uid].effects |= EFF_SHIELDWALL;
                 return Some(1);
@@ -688,7 +688,7 @@ pub(super) fn try_attacks_and_walls(
         );
         if enemy_phalanx_sw || player_live_sw || (b.has_own_ai(uid) && my_zoc >= 1) {
             b.actors[uid].ap -= sw_ap_s;
-            b.actors[uid].spend_skill_fat(sw_fat_s);
+            b.actors[uid].pay_action_fatigue(sw_fat_s);
             b.actors[uid].used_skill = 1;
             b.actors[uid].effects |= EFF_SHIELDWALL;
             return Some(1);
@@ -723,7 +723,7 @@ pub(super) fn try_attacks_and_walls(
         };
         if spw_ok {
             b.actors[uid].ap -= spw_ap;
-            b.actors[uid].spend_skill_fat(spw_fat);
+            b.actors[uid].pay_action_fatigue(spw_fat);
             b.actors[uid].used_skill = 1;
             b.actors[uid].effects |= EFF_SPEARWALL;
             return Some(1);

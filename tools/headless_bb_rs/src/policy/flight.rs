@@ -435,6 +435,7 @@ fn try_flyer_spit(b: &mut FlatBattleState, uid: usize) -> bool {
     p.fat_is_final = true;
     p.min_r = 2;
     p.max_r = 4;
+    p.channel = if variant==2 {ChannelRule::Acid} else {ChannelRule::Fire};
     p.dmg_mult = if variant == 2 { 0.85 } else { 0.55 };
     p.arm_mult = if variant == 1 { 1.45 } else { 1.10 };
     p.dir_mult = 0.40;
@@ -483,7 +484,7 @@ fn try_vulture_scavenge(b: &mut FlatBattleState, uid: usize) -> bool {
     b.corpse_armor[ct] = 0;
     b.corpse_max_hp[ct] = 0;
     b.actors[uid].ap -= 3;
-    b.actors[uid].spend_skill_fat(10);
+    b.actors[uid].pay_action_fatigue(10);
     b.actors[uid].used_skill = 1;
     b.actors[uid].flight.scavenge_left = b.actors[uid].flight.scavenge_left.saturating_sub(1);
     if b.actors[uid].is_flying_rider() {
@@ -491,7 +492,7 @@ fn try_vulture_scavenge(b: &mut FlatBattleState, uid: usize) -> bool {
         b.actors[uid].mount.dur = (b.actors[uid].mount.dur + heal).min(b.actors[uid].mount.dur_max);
     } else {
         let heal = ((i32::from(b.actors[uid].hp_max) * 15) / 100).max(1) as i16;
-        b.actors[uid].hp = (b.actors[uid].hp + heal).min(b.actors[uid].hp_max);
+        b.actors[uid].heal_hp_uc_aware(heal);
     }
     refresh_wing_injury_after_heal(&mut b.actors[uid]);
     true

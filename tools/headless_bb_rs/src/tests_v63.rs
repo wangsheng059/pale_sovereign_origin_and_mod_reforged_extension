@@ -215,3 +215,341 @@ fn live_channels_keep_raw_magic_caps_and_restore_weapons_on_swap() {
         (FIRE as u8, 3)
     );
 }
+
+fn channel_board() -> FlatBattleState {
+    let mut a = unit(1, 0, 4, 3);
+    let mut t = unit(2, 1, 4, 4);
+    a["el"] = json!({});
+    t["el"] = json!({"holy":1});
+    board(vec![a, t], vec![])
+}
+
+fn apply_school(b: &mut FlatBattleState, col: usize, n: f32) -> i16 {
+    let seq = elements::begin_action(b);
+    elements::direct(b, 0, 1, col, n, seq)
+}
+
+#[test]
+fn channel_gate_after_armor_immunity_resistance_and_shared_action() {
+    let mut b = channel_board();
+    b.actors[1].body_arm = 90;
+    b.actors[1].elem.raw[FIRE] = 50;
+    let seq = elements::begin_action(&mut b);
+    for _ in 0..2 {
+        elements::direct(&mut b, 0, 1, FIRE, 6.0, seq);
+    }
+    assert_eq!(b.actors[1].elem.count(FIRE), 0);
+    for _ in 0..2 {
+        elements::direct(&mut b, 0, 1, FIRE, 8.0, seq);
+    }
+    assert_eq!(b.actors[1].elem.count(FIRE), 1);
+    elements::direct(&mut b, 0, 1, THUNDER, 4.0, seq);
+    assert_eq!(b.actors[1].elem.count(THUNDER), 1);
+    b.actors[1].elem.immune = 1 << ICE;
+    let hp = b.actors[1].hp;
+    assert_eq!(apply_school(&mut b, ICE, 300.0), 0);
+    assert_eq!((b.actors[1].hp, b.actors[1].elem.count(ICE)), (hp, 0));
+    b.actors[1].elem.guarded = true;
+    assert_eq!(apply_school(&mut b, THUNDER, 20.0), 0);
+    assert!(!b.actors[1].elem.guarded);
+    assert_eq!(b.actors[1].elem.count(THUNDER), 1);
+}
+
+#[test]
+fn healing_precedence_and_independent_lifetimes_include_wait_only_once() {
+    let mut b = channel_board();
+    b.actors[1].hp = 60;
+    b.expected_afterstate_mode = true;
+    apply_school(&mut b, FIRE, 5.0);
+    let t = &mut b.actors[1];
+    t.heal_hp_uc_aware(20);
+    assert_eq!(t.hp, 68);
+    apply_school(&mut b, HOLY, 5.0);
+    b.actors[1].heal_hp_uc_aware(20);
+    assert_eq!(b.actors[1].hp, 73);
+    wait_actor_turn(&mut b, 1);
+    assert_eq!(b.actors[1].hp, 63);
+    elements::tick(&mut b, 1);
+    assert_eq!(b.actors[1].hp, 63);
+    apply_school(&mut b, HOLY, 5.0);
+    b.actors[1].heal_hp_uc_aware(20);
+    assert_eq!(b.actors[1].hp, 58);
+    elements::next_round(&mut b.actors[1]);
+    elements::tick(&mut b, 1);
+    assert_eq!(b.actors[1].elem.count(HOLY), 1);
+    assert_eq!(b.actors[1].elem.count(FIRE), 0);
+    assert_eq!(b.actors[1].elem.layers[HOLY - 2], 1);
+    b.actors[1].hp = 0;
+    b.actors[1].heal_hp_uc_aware(50);
+    assert_eq!(b.actors[1].hp, 0);
+}
+
+#[test]
+fn frost_penalty_begins_at_two_freeze_next_round_and_boss_lock() {
+    let mut b = channel_board();
+    let init = b.actors[1].stat_initiative();
+    let cost = b.actors[1].step_ap_fat(0, 0).0;
+    let ap = b.actors[1].dynamic_ap_max();
+    apply_school(&mut b, ICE, 4.0);
+    assert_eq!(b.actors[1].step_ap_fat(0, 0).0, cost);
+    assert_eq!(b.actors[1].stat_initiative(), init - 8.0);
+    apply_school(&mut b, ICE, 4.0);
+    assert_eq!(b.actors[1].step_ap_fat(0, 0).0, cost + 1);
+    assert_eq!(b.actors[1].stat_initiative(), init - 16.0);
+    apply_school(&mut b, ICE, 4.0);
+    assert_eq!(b.actors[1].stat_initiative(), init);
+    assert_eq!(b.actors[1].dynamic_ap_max(), ap);
+    elements::next_round(&mut b.actors[1]);
+    assert_eq!(b.actors[1].dynamic_ap_max(), ap - 2);
+    elements::next_round(&mut b.actors[1]);
+    assert_eq!(b.actors[1].dynamic_ap_max(), ap);
+    b.actors[1].elem.boss = true;
+    b.actors[0].elem.mastery = true;
+    for _ in 0..2 {
+        apply_school(&mut b, ICE, 4.0);
+    }
+    elements::next_round(&mut b.actors[1]);
+    assert_eq!(b.actors[1].dynamic_ap_max(), ap - 1);
+    for _ in 0..2 {
+        apply_school(&mut b, ICE, 4.0);
+    }
+    assert_eq!(b.actors[1].elem.pending_freeze, 0);
+    elements::next_round(&mut b.actors[1]);
+    assert_eq!(b.actors[1].dynamic_ap_max(), ap);
+}
+
+#[test]
+fn acid_weakens_armor_and_rock_while_shock_and_blight_expire() {
+    let mut b = channel_board();
+    let t = &mut b.actors[1];
+    t.elem.rock = true;
+    t.elem.raw[0] = 25;
+    t.head_arm = 80;
+    t.body_arm = 120;
+    let stats = (t.raw_msk(), t.raw_rsk(), t.brav, t.dmg_tot_mult);
+    for _ in 0..2 {
+        apply_school(&mut b, ACID, 10.0);
+    }
+    assert_eq!(b.actors[1].elem.physical(0, 0), 4);
+    apply_school(&mut b, THUNDER, 5.0);
+    apply_school(&mut b, NECRO, 5.0);
+    assert_eq!(b.actors[1].raw_msk(), stats.0 - 4.0);
+    assert_eq!(b.actors[1].raw_rsk(), stats.1 - 4.0);
+    assert_eq!(b.actors[1].brav, stats.2 - 5);
+    assert!((b.actors[1].dmg_tot_mult - stats.3 * 0.96).abs() < 1e-5);
+    let old = b.actors[1].body_arm;
+    on_non_free_skill_executed(&mut b, 1, 4, true, false, false, false, false);
+    assert_eq!(b.actors[1].fat, 2);
+    elements::tick(&mut b, 1);
+    assert_eq!((b.actors[1].head_arm, b.actors[1].body_arm), (70, old - 10));
+    elements::next_round(&mut b.actors[1]);
+    elements::tick(&mut b, 1);
+    let t = &b.actors[1];
+    assert_eq!(t.elem.physical(0, 0), 25);
+    assert_eq!((t.raw_msk(), t.raw_rsk(), t.brav, t.dmg_tot_mult), stats);
+}
+
+#[test]
+fn mastery_bursts_once_per_target_and_restores_four_fatigue_per_action() {
+    let mut b = channel_board();
+    b.expected_afterstate_mode = true;
+    b.actors[0].elem.mastery = true;
+    b.actors[0].fat = 35;
+    apply_school(&mut b, FIRE, 5.0);
+    apply_school(&mut b, ACID, 5.0);
+    let seq = elements::begin_action(&mut b);
+    elements::direct(&mut b, 0, 1, FIRE, 5.0, seq);
+    elements::direct(&mut b, 0, 1, ACID, 5.0, seq);
+    assert_eq!(b.actors[1].elem.count(FIRE), 0);
+    assert_eq!(b.actors[1].elem.count(ACID), 2);
+    assert_eq!(b.actors[0].fat, 31);
+    assert_eq!(b.actors[0].hp, 112);
+    assert_eq!(b.actors[0].elem.count(FIRE), 0);
+    apply_school(&mut b, ACID, 5.0);
+    assert_ne!(b.actors[1].effects & EFF_DENTED_ARMOR, 0);
+    elements::next_round(&mut b.actors[1]);
+    elements::next_round(&mut b.actors[1]);
+    assert_eq!(b.actors[1].effects & EFF_DENTED_ARMOR, 0);
+}
+
+fn fixed_sword() -> AttackProfile {
+    AttackProfile {
+        min_r: 1,
+        max_r: 1,
+        dir_mult: 0.25,
+        arm_mult: 1.0,
+        dmg_mult: 1.0,
+        no_hitchance: true,
+        ap_cost: 4,
+        dmg_meta: SDMG_KNOWN | SDMG_CUTTING | SDMG_IS_WEAPON,
+        ..Default::default()
+    }
+}
+
+#[test]
+fn mixed_hit_has_one_final_soul_link_transfer_and_ghost_ward_passes_fire() {
+    let mut a = unit(1, 0, 4, 3);
+    a["el"] = json!({"weapon":[0,0,[1,2,10,10,0]]});
+    let mut t = unit(2, 1, 4, 4);
+    t["el"] = json!({"link":1,"raw":[25,0,0,0,0,0,0,0]});
+    let mut b = board(vec![a, t, unit(3, 1, 4, 5)], vec![]);
+    b.actors[0].head_chance = 0;
+    b.actors[0].pri_is_wep = 1;
+    let p = fixed_sword();
+    let before_rng = b.rng.state;
+    let expected = expected_damage_against(&b, 0, 1, &p);
+    assert!((expected.0 - 24.0).abs() < 0.01, "{expected:?}");
+    assert_eq!(before_rng, b.rng.state);
+    let mut ward = b.fast_clone(63);
+    assert!(execute_attack(&mut b, 0, 1, &p));
+    assert_eq!((b.actors[1].hp, b.actors[2].hp), (96, 104));
+    ward.actors[1].pale.ward = 2;
+    assert!(execute_attack(&mut ward, 0, 1, &p));
+    assert_eq!(
+        (
+            ward.actors[1].hp,
+            ward.actors[2].hp,
+            ward.actors[1].pale.ward
+        ),
+        (114, 116, 1)
+    );
+    assert_eq!(ward.actors[1].elem.count(FIRE), 1);
+}
+
+#[test]
+fn conversion_ignores_ordinary_armor_and_elemental_oil_is_per_action() {
+    let mut b = channel_board();
+    b.actors[0].pri_is_wep = 1;
+    b.actors[0].head_chance = 0;
+    b.actors[0].elem.weapon = ChannelWeapon::from_row(&json!([0, 1, [1, 2, 8, 8, 0], [0]]));
+    let mut spell = b.fast_clone(934);
+    spell.actors[1].body_arm = 90;
+    let mut p = fixed_sword();
+    p.channel = ChannelRule::Thunder;
+    assert!(execute_attack(&mut spell, 0, 1, &p));
+    assert_eq!((spell.actors[1].hp, spell.actors[1].body_arm), (90, 80));
+    assert_eq!(spell.actors[1].elem.count(THUNDER), 1);
+    assert_eq!(spell.actors[0].elem.weapon.oil, 1);
+    p.channel = ChannelRule::Physical;
+    let first = expected_damage_against(&b, 0, 1, &p);
+    assert_eq!(b.actors[0].elem.weapon.oil, 1);
+    assert!((first.0 - 48.0).abs() < 0.01);
+    assert!(execute_attack(&mut b, 0, 1, &p));
+    assert_eq!((b.actors[1].hp, b.actors[0].elem.weapon.oil), (72, 0));
+    let second = expected_damage_against(&b, 0, 1, &p);
+    assert!((second.0 - 40.0).abs() < 0.01);
+    assert!(execute_attack(&mut b, 0, 1, &p));
+    assert_eq!((b.actors[1].hp, b.actors[1].elem.count(FIRE)), (32, 1));
+}
+
+#[test]
+fn thunder_jumps_only_twice_and_necro_drains_actual_health() {
+    let mut b = board(
+        vec![
+            unit(1, 0, 4, 3),
+            unit(2, 1, 4, 4),
+            unit(3, 1, 4, 5),
+            unit(4, 1, 5, 4),
+            unit(5, 1, 4, 6),
+        ],
+        vec![],
+    );
+    b.expected_afterstate_mode = true;
+    for a in &mut b.actors[..5] {
+        a.elem.cap = 50;
+    }
+    b.actors[0].hp = 40;
+    for _ in 0..3 {
+        apply_school(&mut b, THUNDER, 5.0);
+    }
+    assert_eq!(
+        (
+            b.actors[0].hp,
+            b.actors[2].hp,
+            b.actors[3].hp,
+            b.actors[4].hp
+        ),
+        (40, 113, 113, 120)
+    );
+    assert!(b.actors[..5].iter().all(|t| t.elem.count(THUNDER) == 0));
+    for _ in 0..3 {
+        apply_school(&mut b, NECRO, 5.0);
+    }
+    assert_eq!(b.actors[0].hp, 44);
+}
+
+#[test]
+fn two_stage_hammer_crack_does_not_amplify_the_triggering_hit() {
+    let mut b = channel_board();
+    b.actors[0].pri_is_wep = 1;
+    b.actors[0].head_chance = 0;
+    b.actors[0].elem.weapon.bits = W_HAMMER | W_SUNDER;
+    b.actors[0].elem.hammer_mastery = true;
+    b.actors[1].body_arm = 80;
+    b.actors[1].elem.raw[0] = 50;
+    let mut p = fixed_sword();
+    p.dmg_meta = SDMG_KNOWN | SDMG_BLUNT | SDMG_IS_WEAPON;
+    assert!(execute_attack(&mut b, 0, 1, &p));
+    assert_eq!(
+        (
+            b.actors[1].hp,
+            b.actors[1].body_arm,
+            b.actors[1].elem.fracture
+        ),
+        (117, 40, 12)
+    );
+    assert!(execute_attack(&mut b, 0, 1, &p));
+    assert_eq!((b.actors[1].hp, b.actors[1].body_arm), (110, 0));
+}
+
+#[test]
+fn flask_clock_matches_live_armor_and_undead_hp_trace() {
+    let mut acid = channel_board();
+    acid.actors[1].body_arm = 150;
+    acid.actors[1].head_arm = 105;
+    elements::apply_vial(&mut acid, 0, 1, false);
+    let mut holy = channel_board();
+    holy.actors[1].hp = 800;
+    holy.actors[1].hp_max = 800;
+    holy.actors[1].body_arm = 150;
+    holy.actors[1].head_arm = 105;
+    holy.actors[1].elem.undead = true;
+    holy.actors[1].elem.raw[HOLY] = -25;
+    elements::apply_vial(&mut holy, 0, 1, true);
+    for (index, (body, head, hp, armor)) in [
+        (150, 105, 782, 142),
+        (120, 84, 764, 134),
+        (96, 67, 746, 126),
+        (76, 53, 746, 126),
+        (76, 53, 746, 126),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        if index > 0 {
+            elements::next_round(&mut holy.actors[1]);
+            elements::next_round(&mut acid.actors[1]);
+            for _ in 0..2 {
+                elements::tick(&mut acid, 1);
+                elements::tick(&mut holy, 1);
+            }
+        }
+        assert_eq!(
+            (
+                acid.actors[1].body_arm,
+                acid.actors[1].head_arm,
+                acid.actors[1].hp
+            ),
+            (body, head, 120)
+        );
+        assert_eq!(
+            (
+                holy.actors[1].hp,
+                holy.actors[1].body_arm,
+                holy.actors[1].head_arm
+            ),
+            (hp, armor, 105)
+        );
+        assert_eq!(holy.actors[1].elem.count(HOLY), 0);
+    }
+}

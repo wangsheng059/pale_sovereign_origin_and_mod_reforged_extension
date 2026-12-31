@@ -93,7 +93,7 @@ pub fn execute_fling_back(b: &mut FlatBattleState, atk_uid: usize, tgt_uid: usiz
 
     // Spend Unhold AP & Fatigue
     b.actors[atk_uid].ap -= 4;
-    b.actors[atk_uid].spend_skill_fat(eff_fat);
+    b.actors[atk_uid].pay_action_fatigue(eff_fat);
     b.actors[atk_uid].used_skill = 1;
 
     if b.actors[tgt_uid].mount.is_solid() {

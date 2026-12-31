@@ -38,7 +38,7 @@ pub(super) fn try_mentor_skills(
             if best_lt >= 0 && crate::policy::spawn_pet_from_profile(b, uid, best_lt) {
                 b.lich_deployed = 1;
                 b.actors[uid].ap -= u_ap;
-                b.actors[uid].spend_skill_fat(u_fat);
+                b.actors[uid].pay_action_fatigue(u_fat);
                 b.actors[uid].used_skill = 1;
                 b.actors[uid].skills &= !SK_UNLEASH_LICH;
                 b.actors[uid].flags2 &= !FL2_HAS_UNLEASH_PET;
@@ -422,7 +422,7 @@ pub(super) fn try_rescues_and_oath_skills(
                         let u_pre_zoc = zoc_count_at(b, t_me, side);
                         let al_pre_zoc = zoc_count_at(b, t_al, side);
                         b.actors[uid].ap -= rot_ap_s;
-                        b.actors[uid].spend_skill_fat(rot_fat_s);
+                        b.actors[uid].pay_action_fatigue(rot_fat_s);
                         b.actors[uid].used_skill = 1;
                         b.actors[uid].last_rot_partner_uid = au as i16;
                         b.actors[uid].tile = t_al;
@@ -478,7 +478,7 @@ pub(super) fn try_rescues_and_oath_skills(
                     let u_pre_zoc = zoc_count_at(b, t_me, side);
                     let al_pre_zoc = zoc_count_at(b, t_al, side);
                     b.actors[uid].ap -= rot_ap_s;
-                    b.actors[uid].spend_skill_fat(rot_fat_s);
+                    b.actors[uid].pay_action_fatigue(rot_fat_s);
                     b.actors[uid].used_skill = 1;
                     b.actors[uid].last_rot_partner_uid = au as i16;
                     b.actors[uid].tile = t_al;

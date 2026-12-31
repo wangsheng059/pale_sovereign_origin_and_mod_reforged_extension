@@ -19,7 +19,7 @@ pub(super) fn pay(b: &mut FlatBattleState, uid: usize, slot: usize) {
     let a = &mut b.actors[uid];
     let (ap, fat) = a.slot_ap_fat_by_idx(slot);
     a.ap -= ap;
-    a.spend_skill_fat(fat);
+    a.pay_action_fatigue(fat);
     a.used_skill = 1;
 }
 
@@ -213,7 +213,7 @@ pub fn execute_spider_web(b: &mut FlatBattleState, uid: usize, target: usize) ->
     let a = &mut b.actors[uid];
     let (ap, fat) = a.slot_ap_fat(SSID_WEB, 6, 25);
     a.ap -= ap;
-    a.spend_skill_fat(fat);
+    a.pay_action_fatigue(fat);
     a.used_skill = 1;
     a.beast.ready_round = (b.round + 3).min(255) as u8;
     b.actors[target].effects |= EFF_WEB;

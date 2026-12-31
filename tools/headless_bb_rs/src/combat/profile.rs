@@ -14,6 +14,7 @@ pub enum MountStrike {
 
 #[derive(Copy, Clone, Debug, Default)]
 pub struct AttackProfile {
+    pub channel: ChannelRule,
     pub is_ranged: bool,
     pub is_aoe: bool,
     pub is_stun: bool,
@@ -328,6 +329,7 @@ impl AttackProfile {
             (ap_c, fat_c) = va_cost(a, pri_idx, ap_c, fat_c, a.va_root_tiles, a.va_tiles);
         }
         let mut p = Self {
+            channel: pri_idx.map_or(ChannelRule::Physical, |i| a.elem.skills[i]),
             is_ranged: is_r,
             is_aoe: false,
             is_stun: false,
@@ -556,6 +558,7 @@ impl AttackProfile {
     pub fn from_secondary_slot(a: &FlatActor, sl: SkillSlot, sec_dm: u8, slot_idx: Option<usize>) -> Self {
         let mut p = Self::primary_of(a);
         let is_r = (sl.flags & SSLOT_FL_RANGED) != 0;
+        p.channel = slot_idx.map_or(ChannelRule::Physical, |i| a.elem.skills[i]);
         p.is_ranged = is_r;
         p.is_aoe = false;
         p.is_quick_shot = false;

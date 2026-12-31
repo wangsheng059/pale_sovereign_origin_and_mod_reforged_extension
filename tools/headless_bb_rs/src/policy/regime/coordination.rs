@@ -124,7 +124,7 @@ pub(super) fn try_coordination(
             let (sw_imminent_r1, sw_shooters_r1) = shieldwall_precontact_threat(b, uid, foes);
             if sw_imminent_r1 || sw_shooters_r1 >= 2 {
                 b.actors[uid].ap -= sw_ap_c;
-                b.actors[uid].spend_skill_fat(sw_fat_c);
+                b.actors[uid].pay_action_fatigue(sw_fat_c);
                 b.actors[uid].used_skill = 1;
                 b.actors[uid].effects |= EFF_SHIELDWALL;
                 return Some(1);
@@ -171,7 +171,7 @@ pub(super) fn try_coordination(
                         b.actors[uid].sim_swapped_in_turn = 1;
                     }
                     b.actors[uid].ap -= sw_ap + net_ap;
-                    b.actors[uid].spend_skill_fat(net_fat);
+                    b.actors[uid].pay_action_fatigue(net_fat);
                     b.actors[uid].used_skill = 1;
                     b.actors[uid].effects2 |= EFF2_STEADY_BRACE_BROKEN;
                     b.actors[uid].skills &= !SK_THROW_NET;
@@ -302,7 +302,7 @@ pub(super) fn try_coordination(
                     && find_ranged_cover_blocker(b, uid, fi).is_some()
             }) {
                 b.actors[uid].ap -= ta_ap_r;
-                b.actors[uid].spend_skill_fat(ta_fat_r);
+                b.actors[uid].pay_action_fatigue(ta_fat_r);
                 b.actors[uid].used_skill = 1;
                 b.actors[uid].effects |= EFF_TAKE_AIM;
                 return Some(1);
@@ -362,7 +362,7 @@ pub(super) fn try_coordination(
                         b.actors[uid].sim_swapped_in_turn = 1;
                     }
                     b.actors[uid].ap -= sw_ap + net_ap;
-                    b.actors[uid].spend_skill_fat(net_fat);
+                    b.actors[uid].pay_action_fatigue(net_fat);
                     b.actors[uid].used_skill = 1;
                     b.actors[uid].effects2 |= EFF2_STEADY_BRACE_BROKEN;
                     b.actors[uid].skills &= !SK_THROW_NET;
@@ -383,7 +383,7 @@ pub(super) fn try_coordination(
                     && (e.is_2h() || (e.flags & FL_HVT_ELITE) != 0 || (e.dmg_min + e.dmg_max) >= 95)
                 {
                     b.actors[uid].ap -= 3;
-                    b.actors[uid].spend_skill_fat(5);
+                    b.actors[uid].pay_action_fatigue(5);
                     b.actors[uid].used_skill = 1;
                     if use_sand_now {
                         b.actors[uid].pocket_sand_uses = b.actors[uid].pocket_sand_uses.saturating_sub(1);
@@ -410,7 +410,7 @@ pub(super) fn try_coordination(
                     && calc_hitchance(b, uid, fi, &pri_chk) <= max_ss_hc
                 {
                     b.actors[uid].ap -= ss_ap;
-                    b.actors[uid].spend_skill_fat(ss_fat);
+                    b.actors[uid].pay_action_fatigue(ss_fat);
                     b.actors[uid].used_skill = 1;
                     damage_shield(b, fi, sh_dmg);
                     // Exact Reforged `split_shield.nut`: deals `RF_getFatigueDamage() == sh_dmg` fatigue to living target!

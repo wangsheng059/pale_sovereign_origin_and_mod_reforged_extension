@@ -174,7 +174,7 @@ fn payable(a: &FlatActor, ssid: u8) -> Option<(i16, i16)> {
 fn pay(b: &mut FlatBattleState, uid: usize, (ap, fat): (i16, i16)) {
     let a = &mut b.actors[uid];
     a.ap -= ap;
-    a.spend_skill_fat(fat);
+    a.pay_action_fatigue(fat);
     a.used_skill = 1;
 }
 

@@ -136,7 +136,7 @@ pub fn execute_ally_rescue_rs(b: &mut FlatBattleState, uid: usize, au: usize, su
             let brv_half = (b.actor_effective_bravery(uid).max(0.0) * 0.5).floor() as i16;
             let hp_add = 20 + brv_half;
             let arm_add = 80 + brv_half;
-            b.actors[au].hp = (b.actors[au].hp + hp_add).min(b.actors[au].hp_max);
+            b.actors[au].heal_hp_uc_aware(hp_add);
             b.actors[au].body_arm = (b.actors[au].body_arm + arm_add).min(b.actors[au].body_arm_max);
             b.actors[au].head_arm = (b.actors[au].head_arm + arm_add).min(b.actors[au].head_arm_max);
             b.actors[au].bleed_stacks = 0;
@@ -164,7 +164,7 @@ pub fn execute_ally_rescue_rs(b: &mut FlatBattleState, uid: usize, au: usize, su
             b.actors[uid].tac_abil_mask &= !TAC_MARROW_PASTE;
             let pct = if is_handler { 0.3125f32 } else { 0.25f32 };
             let heal = ((b.actors[au].hp_max as f32) * pct).floor().max(1.0) as i16;
-            b.actors[au].hp = (b.actors[au].hp + heal).min(b.actors[au].hp_max);
+            b.actors[au].heal_hp_uc_aware(heal);
             b.actors[au].cleanse_marrow_paste();
             on_non_free_skill_executed(b, uid, ap_c, false, false, false, false, false);
             true
@@ -583,6 +583,12 @@ fn execute_throw_bomb_action_rs(
             continue;
         }
         let tu_air = b.actors[tu].is_airborne();
+        if b.actors[tu].elem.enabled() && matches!(bomb_sub,BOMB_SUB_ACID|BOMB_SUB_HOLY) {
+            if tu_air==aimed_air {
+                crate::combat::elements::apply_vial(b,uid,tu,bomb_sub==BOMB_SUB_HOLY);
+            }
+            continue;
+        }
         match bomb_sub {
             BOMB_SUB_FIRE => {
                 if !tu_air {

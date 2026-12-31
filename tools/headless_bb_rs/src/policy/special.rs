@@ -567,7 +567,7 @@ pub fn execute_schrat_small_root_rs(b: &mut FlatBattleState, uid: usize, ti: usi
         return false;
     }
     b.actors[uid].ap -= r_ap;
-    b.actors[uid].spend_skill_fat(r_fat);
+    b.actors[uid].pay_action_fatigue(r_fat);
     b.actors[uid].used_skill = 1;
     // Root target (entrapment enables `execute_break_free_rs` via `is_rooted()`).
     b.actors[ti].effects |= EFF_ROOTED;

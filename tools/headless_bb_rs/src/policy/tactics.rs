@@ -139,7 +139,7 @@ pub(super) fn apply_gen82_tactics(b: &mut FlatBattleState, uid: usize, foes: &[u
                 }
                 if best_pt >= 0 && spawn_pet_from_profile(b, uid, best_pt) {
                     b.actors[uid].ap -= pet_ap;
-                    b.actors[uid].spend_skill_fat(pet_fat);
+                    b.actors[uid].pay_action_fatigue(pet_fat);
                     b.actors[uid].used_skill = 1;
                     b.actors[uid].flags2 &= !FL2_HAS_UNLEASH_PET;
                     b.actors[uid].skills &= !SK_UNLEASH_LICH;

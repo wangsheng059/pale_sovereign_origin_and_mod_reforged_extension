@@ -2596,6 +2596,12 @@ fn parse_live_public_value_inner(
             explicit_lw[uid] = av.get("lwAct").and_then(|x| x.as_bool());
             a.load_enemy_contact(av, &state);
             a.load_elements(av, state.round);
+            if a.elem.enabled() {
+                let key=av["el"]["key"].as_str().unwrap_or("");
+                for (i,id) in actor_skill_map.slot_sids.iter().enumerate().take(a.n_skill_slots as usize) {
+                    a.elem.skills[i]=super::ChannelRule::for_skill(id,key);
+                }
+            }
             state.actors[uid] = a;
             state.occ_actor[a.tile as usize] = uid as i16;
             state.n_actors += 1;
@@ -2709,7 +2715,21 @@ fn parse_live_public_value_inner(
                 if eid < 0 { return None; }
                 (0..n_act_snap).find(|&j| ext_ids[j] == eid)
             };
-            if let Some(owner) = av.get("ucOwner").and_then(Value::as_i64).and_then(resolve_ext) {
+            if let Some(refs)=av["el"]["vialSources"].as_array() {
+            for (i,source) in refs.iter().take(2).enumerate() {
+                if let Some(index)=source.as_i64().and_then(resolve_ext) {
+                    state.actors[uid].elem.vial_source[i]=(index+1) as u8;
+                }
+            }
+        }
+        if let Some(refs)=av["el"]["sources"].as_array() {
+            for (i,source) in refs.iter().take(6).enumerate() {
+                if let Some(index)=source.as_i64().and_then(resolve_ext) {
+                    state.actors[uid].elem.source[i]=(index+1) as u8;
+                }
+            }
+        }
+        if let Some(owner) = av.get("ucOwner").and_then(Value::as_i64).and_then(resolve_ext) {
             state.actors[uid].uc_owner = owner as i16;
         }
         if let Some(hids) = av.get("hitIds").and_then(|x| x.as_array()) {

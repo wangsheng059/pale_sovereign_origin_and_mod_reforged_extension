@@ -527,7 +527,7 @@ pub(super) fn cheat_death(b: &mut FlatBattleState, uid: usize) -> bool {
 
 fn mend(a: &mut FlatActor, hp: i16) {
     if a.hp > 0 {
-        a.hp = (a.hp + hp).min(a.hp_max);
+        a.heal_hp_uc_aware(hp);
     }
 }
 

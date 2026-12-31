@@ -256,6 +256,8 @@ pub fn on_non_free_skill_executed(
         return;
     }
     let a = &mut b.actors[uid];
+    // Extra fatigue is charged after a paid action, not part of affordability.
+    a.pay_shock();
     a.va_tiles = 0;
     // #73 `perk.rf_combo`: toggles off on discounted skill; else activates if pre-execution AP cost != 0.
     if (a.perks2 & PERK2_COMBO) != 0 {
@@ -728,6 +730,10 @@ pub fn apply_fire_tile_damage(b: &mut FlatBattleState, uid: usize) {
     }
     let raw_reg = if b.expected_afterstate_mode { 22.5 } else { b.rng.randint(15, 30) as f32 };
     let raw_arm = if b.expected_afterstate_mode { 22.5 } else { b.rng.randint(15, 30) as f32 };
+    if b.actors[uid].elem.enabled() {
+        super::elements::deal(b,None,uid,FIRE,raw_arm,ARMOR_SHARE[FIRE],super::elements::Mode::Ground,false,true,false,b.skill_exec_seq);
+        return;
+    }
     let tgt = &b.actors[uid];
     let mummy_cov = tgt.is_uc_mummy_part_covered(false);
     let cur_arm = if mummy_cov { tgt.uc_mummy_shell[0].max(0) as f32 } else { tgt.body_arm as f32 };

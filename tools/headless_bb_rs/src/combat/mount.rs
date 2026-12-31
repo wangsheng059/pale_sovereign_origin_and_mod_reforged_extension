@@ -61,6 +61,10 @@ fn is_long(a: &FlatActor) -> bool {
 }
 
 /// `M.getMainhandMelee(a) != null`.
+pub(super) fn mainhand_hit(a:&FlatActor,p:&AttackProfile)->bool {
+    weapon_use(a,p).is_some_and(|w| w.main)
+}
+
 pub(super) fn has_mainhand_melee(a: &FlatActor) -> bool {
     a.pri_is_wep != 0 && !a.is_ranged() && a.disarm_turns == 0
 }
@@ -576,17 +580,25 @@ pub(super) fn fixed_hit(b: &mut FlatBattleState, attacker: usize, target: usize,
         return;
     }
     let prof = AttackProfile { max_r: 1, min_r: 1, dmg_meta: SDMG_KNOWN | SDMG_BLUNT, ..AttackProfile::default() };
-    strike_body(b, attacker, target, [damage as f32; 2], direct, &prof, injures);
+    strike_body(b, attacker, target, [damage as f32; 2], direct, &prof, injures, None);
+}
+
+pub(super) fn ram_hit(b:&mut FlatBattleState,attacker:usize,target:usize,damage:i32,dive:bool) {
+    if damage<=0 || !b.actors[target].alive(){return;}
+    let holy=matches!((b.actors[attacker].mount.breed,dive),
+        (MountBreed::Unicorn,false)|(MountBreed::SanctumGryphon,true));
+    let prof=AttackProfile{max_r:1,min_r:1,dmg_meta:SDMG_KNOWN|SDMG_BLUNT,..Default::default()};
+    strike_body(b,attacker,target,[damage as f32;2],0.2,&prof,true,Some(holy));
 }
 
 /// `HitInfo` of an explosion: `damage` to hitpoints and to armor, on the body.
 pub(super) fn blast(b: &mut FlatBattleState, attacker: usize, target: usize, damage: [f32; 2], direct: f32) {
     if b.actors[target].alive() {
-        strike_body(b, attacker, target, damage, direct, &untyped(), true);
+        strike_body(b, attacker, target, damage, direct, &untyped(), true, None);
     }
 }
 
-fn strike_body(b: &mut FlatBattleState, attacker: usize, target: usize, damage: [f32; 2], direct: f32, prof: &AttackProfile, injures: bool) {
+fn strike_body(b: &mut FlatBattleState, attacker: usize, target: usize, damage: [f32; 2], direct: f32, prof: &AttackProfile, injures: bool, ram:Option<bool>) {
     let extra = b.doom_guidance_mult(target, Some(attacker), false) * soul_received_mult(b, target, attacker);
     let (hit, mut hp, wear) = {
         let (t, a) = (&b.actors[target], &b.actors[attacker]);
@@ -602,7 +614,14 @@ fn strike_body(b: &mut FlatBattleState, attacker: usize, target: usize, damage: 
     }
     let (hp, wear) = absorb(b, attacker, target, prof, &hit, hp, wear, true, 1.0);
     let burned = is_hellfire(&b.actors[target]);
-    land_direct(b, attacker, target, hp, wear, injures);
+    if b.actors[attacker].elem.enabled() || b.actors[target].elem.enabled() {
+        let seq=super::elements::begin_action(b);
+        let (hp,wear,loss)=super::elements::fixed_packet(b,attacker,target,damage[0],(hp,wear),ram);
+        land_direct(b,attacker,target,hp,wear,injures);
+        super::elements::after(b,super::elements::Impact::strike(attacker,target,false,prof),&loss,seq);
+    } else {
+        land_direct(b, attacker, target, hp, wear, injures);
+    }
     if burned {
         reflect_hellfire(b, target, attacker);
     }

@@ -281,7 +281,7 @@ pub(super) fn receive_hit(
     let mut recv_tot = tgt.taken_mult() * if prof.is_ranged { tgt.recv_ranged } else { tgt.recv_melee } * ob_tot * extra_recv_mult;
     // Use the attack's physical classification. A depleted ward does not
     // remove resistance, and a guard's single shield does not grant it.
-    if tgt.pale.traits & GHOST_PHYSICAL_RESIST != 0 && prof.is_physical_for_ghost_ward() {
+    if !tgt.elem.enabled() && tgt.pale.traits & GHOST_PHYSICAL_RESIST != 0 && prof.is_physical_for_ghost_ward() {
         recv_tot *= 0.50;
     }
     if (tgt.effects & EFF_PALE_GRAVE_BLADE) != 0 {
@@ -347,6 +347,9 @@ pub(super) fn resolve_hit(tgt: &FlatActor, atk: &FlatActor, prof: &AttackProfile
     // item's condition is floored after subtracting the fractional damage.
     let (a_hit, rem_a, arm_loss) = if hit.direct < 1.0 {
         let worn = hit.arm.max(0.0).min(cur_arm);
+        // The V6.3 damage hook replaces the packet's wear with the whole
+        // physical points before adding the fractional elemental channels.
+        let worn = if tgt.elem.enabled() { worn.floor() } else { worn };
         (worn.floor(), cur_arm - worn.floor(), (worn.ceil() as i32).min(cur_arm as i32))
     } else {
         (0.0, 0.0, 0)
@@ -390,6 +393,7 @@ pub(super) fn calc_expected_damage_part_f32(
     let hit = receive_hit(tgt, atk, prof, is_head, raw_reg, raw_arm, dir_frac, extra_recv_mult);
     let (a_hit, rem_a) = if dir_frac < 1.0 {
         let worn = hit.arm.max(0.0).min(hit.armor);
+        let worn = if tgt.elem.enabled() { worn.floor() } else { worn };
         (worn, hit.armor - worn)
     } else {
         (0.0, 0.0)
@@ -420,6 +424,9 @@ pub fn expected_damage_against(b: &FlatBattleState, atk_uid: usize, tgt_uid: usi
 /// the armor would hold.
 pub fn forecast_damage(b: &FlatBattleState, atk_uid: usize, tgt_uid: usize, prof: &AttackProfile) -> (f32, f32) {
     let hit = expected_hit_against(b, atk_uid, tgt_uid, prof);
+    if b.actors[tgt_uid].elem.enabled() || b.actors[atk_uid].elem.enabled() {
+        return (hit.hp,hit.wear);
+    }
     let (body, head, p) = (&hit.parts[0], &hit.parts[1], hit.p_head);
     let mean = |of: fn(&ReceivedHit) -> f32| of(body) * (1.0 - p) + of(head) * p;
     let critical = 1.0 + p * (head_multiplier(&b.actors[tgt_uid], &b.actors[atk_uid], prof) - 1.0);
@@ -611,6 +618,8 @@ pub fn expected_hit_against(b: &FlatBattleState, atk_uid: usize, tgt_uid: usize,
     }
     let mut raw_reg = if prof.is_crush_armor { 0.0 } else { eff_avg_base * mult * atk.dmg_reg_mult * rib_m };
     let mut raw_arm = eff_avg_base * mult * prof.arm_mult * atk.wrath_armor_mult() * talents::armor_mult(atk, prof);
+    let prepared=super::elements::prepare_physical(atk,tgt,prof,raw_reg,raw_arm);
+    (raw_reg,raw_arm)=(prepared.reg,prepared.arm);
     if tgt.bone_arm_pool > 0 && raw_reg > 0.0 {
         let absorb = (tgt.bone_arm_pool as f32).min(raw_reg);
         let frac_rem = ((raw_reg - absorb) / raw_reg).max(0.0);
@@ -620,7 +629,9 @@ pub fn expected_hit_against(b: &FlatBattleState, atk_uid: usize, tgt_uid: usize,
     let (mut bh, mut ba) = calc_expected_damage_part_f32(tgt, atk, prof, false, raw_reg, raw_arm, dir_m, true, doom_m);
     let unshared = (bh, ba);
     let mut split = None;
-    if tgt.mount.riding {
+    let blocked = prepared.active && (tgt.elem.guarded ||
+        (tgt.pale.ward > 0 && prof.is_physical_for_ghost_ward() && !prof.later_hit));
+    if tgt.mount.riding && prepared.rule_is_physical() && !blocked {
         // What the mount takes off its rider counts like worn armor.
         let hit = receive_hit(tgt, atk, prof, false, raw_reg, raw_arm, dir_m, doom_m);
         let (hp, wear) = (bh.round() as i32, ba.ceil() as i32);
@@ -631,7 +642,20 @@ pub fn expected_hit_against(b: &FlatBattleState, atk_uid: usize, tgt_uid: usize,
         }
     }
     let (mut hh, mut ha) = calc_expected_damage_part_f32(tgt, atk, prof, true, raw_reg, raw_arm, dir_m, true, doom_m);
-    if prof.is_split_man {
+    if prepared.active {
+        use super::elements::{strike_packet,resolve,Impact};
+        let packet=strike_packet(b,atk_uid,tgt_uid,prof,prepared,0,None);
+        let spent=split.as_ref().map_or(0.0,|s|(s.saddle_share+s.saddle_block+s.durability_loss) as f32);
+        let bp=if blocked {(0.0,0.0)} else {(bh,(ba-spent).max(0.0))};
+        let hp=if blocked {(0.0,0.0)} else {(hh,ha)};
+        let body=resolve(b,Impact::strike(atk_uid,tgt_uid,false,prof),&packet,bp,None);
+        let head=resolve(b,Impact::strike(atk_uid,tgt_uid,true,prof),&packet,hp,None);
+        bh=body.hp;
+        ba=body.wear+spent+f32::from(body.saddle)+f32::from(body.mount);
+        hh=head.hp;
+        ha=head.wear;
+    }
+    if prof.is_split_man && prepared.rule_is_physical() && !blocked {
         // Exact vanilla/Reforged `split_man`: 100% primary bodypart + 50% opposite bodypart (no extra head crit mult on secondary hit).
         let (sh_h, sh_a) = calc_expected_damage_part_f32(tgt, atk, prof, true, raw_reg * 0.50, raw_arm * 0.50, dir_m, false, doom_m);
         let (sb_h, sb_a) = calc_expected_damage_part_f32(tgt, atk, prof, false, raw_reg * 0.50, raw_arm * 0.50, dir_m, false, doom_m);

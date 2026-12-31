@@ -55,7 +55,7 @@ pub(super) fn try_equipment_and_rally(
         );
         if a.ap >= rl_ap && a.can_afford_skill_fat(rl_fat) {
             b.actors[uid].ap -= rl_ap;
-            b.actors[uid].spend_skill_fat(rl_fat);
+            b.actors[uid].pay_action_fatigue(rl_fat);
             if b.actors[uid].ammo > 0 {
                 b.actors[uid].ammo -= 1;
             }
@@ -131,7 +131,7 @@ pub(super) fn try_equipment_and_rally(
         }
         if n_break >= 1 || n_waver >= 2 {
             b.actors[uid].ap -= ral_ap;
-            b.actors[uid].spend_skill_fat(ral_fat);
+            b.actors[uid].pay_action_fatigue(ral_fat);
             b.actors[uid].used_skill = 1;
             let rally_bonus = (b.actor_effective_bravery(uid) * 0.40).round() as i32;
             for i in 0..b.n_actors {

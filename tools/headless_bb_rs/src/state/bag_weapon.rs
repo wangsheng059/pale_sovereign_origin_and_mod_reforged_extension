@@ -198,6 +198,7 @@ impl FlatActor {
             dir_mult_pct: w.dir_mult_pct,
             sec_flags: 0,
         }.with_sec_flags16(if w.is_throwing_spear() { SEC_FL_SHIELD_BREAK } else { 0 });
+        self.elem.skills[i] = super::ChannelRule::Physical;
         self.slot_dmg_meta[i] = w.damage_meta();
         let types = w.types();
         self.slot_wep_meta[i] = types >> 9 & 1 | (types >> 1 & 1) << 1;

@@ -74,6 +74,16 @@ impl ChannelWeapon {
 // Pack layer lifetimes into three two-bit cells per school, oldest first.
 #[derive(Default, Debug, Copy, Clone)]
 pub struct ElementState {
+    pub skills: [ChannelRule; super::MAX_SKILL_SLOTS],
+    pub is_vampire_low: bool,
+    pub soul_link: bool,
+    pub status_tick: bool,
+    pub vial_turns: [u8; 2],
+    pub vial_source: [u8; 2],
+    pub vial_ticked: u8,
+    pub old_scales: bool,
+    pub delicate: bool,
+    pub dry_shell: bool,
     pub raw: [i16; 8],
     pub bonus: [i8; 8],
     pub mount: [i8; 8],
@@ -274,6 +284,11 @@ impl FlatActor {
             flag(&v["holy"])
         };
         e.boss = flag(&v["boss"]);
+        e.is_vampire_low = key == "vampire_low";
+        e.soul_link = flag(&v["link"]);
+        e.old_scales = flag(&v["scales"]);
+        e.delicate = flag(&v["delicate"]);
+        e.dry_shell = flag(&v["dryShell"]);
         e.ash_vulture = key == "bp_ash_vulture";
         e.rock = matches!(key, "wild_rock_unhold" | "orc_rock_unhold");
         e.spider = matches!(mount, "giant_spider" | "undead_giant_spider");
@@ -298,9 +313,12 @@ impl FlatActor {
         e.soul36 = flag(&v["soul36"]);
         e.necro_rate = byte(&v["necroRate"]);
         e.rock_turns = byte(&v["rock"]);
+        e.dent_turns = byte(&v["dent"]);
         e.fracture = byte(&v["fracture"][0]);
         e.fracture_turns = byte(&v["fracture"][1]);
         e.ticked = byte(&v["tick"]);
+        e.vial_turns = [byte(&v["vials"][0]), byte(&v["vials"][1])];
+        e.vial_ticked = byte(&v["vialTick"]);
         e.layers = std::array::from_fn(|i| byte(&v["layers"][i]) & 63);
         e.frost_baked =
             e.count(ICE) >= 2 && !self.is_airborne() && v["baked"].as_bool() != Some(false);
@@ -359,5 +377,113 @@ impl FlatActor {
             self.dmg_tot_mult =
                 (self.dmg_tot_mult / (1.0 - 0.04 * x as f32)) * (1.0 - 0.04 * y as f32);
         }
+    }
+}
+
+/// Optional skill metadata parallel to SkillSlot. The packed 12-byte slot and
+/// the legacy neural features retain their original layouts.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[repr(u8)]
+pub enum ChannelRule {
+    #[default]
+    Physical,
+    Fire,
+    Ice,
+    Thunder,
+    Acid,
+    Holy,
+    Necro,
+    PureThunder,
+    PureHoly,
+    PureNecro,
+    AcidArmor,
+    MagicSpear,
+    FrostPeck,
+    VampireBite,
+    FlamingArrows,
+    HolySmite,
+    SoulStrike,
+    FlameBite,
+    AcidBite,
+    FrostFist,
+    MireSlam,
+    Obelisk,
+    SkullCrush,
+    IronscarSlam,
+}
+
+impl ChannelRule {
+    pub fn for_skill(id: &str, key: &str) -> Self {
+        use ChannelRule::*;
+        match id.strip_prefix("actives.").unwrap_or(id) {
+            "pale_flamewing_breath"
+            | "pale_vulture_ember"
+            | "pale_mount_vulture_ember"
+            | "ignite_firelance"
+            | "fire_lance"
+            | "fire_breath"
+            | "throw_fire_bomb"
+            | "sling_fire_bomb"
+            | "rf_sling_fire_bomb"
+            | "sb_fireball_skill"
+            | "sb_flamewave_skill" => Fire,
+            "sb_frostblast_skill" => Ice,
+            "orc_shaman_totem_gaze"
+            | "lightning_storm"
+            | "lightning_strike"
+            | "sb_electric_skill" => Thunder,
+            "xxitem_mstaffaa_skill" => PureThunder,
+            "pale_wyvern_spit" | "pale_mount_wyvern_spit" => Acid,
+            "throw_acid_flask" | "sling_acid_flask" | "rf_sling_acid_flask" => AcidArmor,
+            "pale_crusader_sanctify"
+            | "throw_holy_water"
+            | "sling_holy_water"
+            | "rf_sling_holy_water"
+            | "sb_holyspear_skill" => Holy,
+            "sb_puri_skill" => PureHoly,
+            "orc_shaman_skull_crack" | "pale_mount_bone_dragon_breath" | "fh_blood_curse" => Necro,
+            "pale_ghost_touch"
+            | "ghastly_touch"
+            | "ph_champ_ghastly_touch"
+            | "rf_ethereal_bite"
+            | "nightmare"
+            | "alp_nightmare" => PureNecro,
+            "xxitem_arcanespearaa_skill" => MagicSpear,
+            "pale_frost_peck" => FrostPeck,
+            "rf_vampire_bite" if key != "vampire_low" => VampireBite,
+            "rf_flaming_arrows" => FlamingArrows,
+            "pale_crusader_holy_smite" => HolySmite,
+            "pale_soul_strike" => SoulStrike,
+            "pale_flamewing_bite" => FlameBite,
+            "lindwurm_bite" | "lindwurm_gorge" => AcidBite,
+            "sweep" | "unhold_sweep" | "smash"
+                if matches!(key, "unhold_frost" | "unhold_frost_armored") =>
+            {
+                FrostFist
+            }
+            "bog_unhold_mire_slam" => MireSlam,
+            "pale_conqueror_obelisk_cleave" => Obelisk,
+            "fh_skull_crush" => SkullCrush,
+            "orc_ironscar_slam" => IronscarSlam,
+            _ => Physical,
+        }
+    }
+
+    pub fn full(self) -> Option<(usize, u8)> {
+        use ChannelRule::*;
+        Some(match self {
+            Fire => (FIRE, 75),
+            Ice => (ICE, 35),
+            Thunder => (THUNDER, 25),
+            Acid => (ACID, 85),
+            Holy => (HOLY, 30),
+            Necro => (NECRO, 20),
+            PureThunder => (THUNDER, 0),
+            PureHoly => (HOLY, 0),
+            PureNecro => (NECRO, 0),
+            AcidArmor => (ACID, 100),
+            MagicSpear => (MAGIC, 60),
+            _ => return None,
+        })
     }
 }

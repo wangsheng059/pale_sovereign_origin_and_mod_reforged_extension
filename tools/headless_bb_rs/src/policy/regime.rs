@@ -635,7 +635,7 @@ pub fn step_ordinary(b: &mut FlatBattleState, uid: usize, regime: u8) -> u8 {
         && a.ap >= 5 && a.can_afford_skill_fat(25)
     {
         b.actors[uid].ap -= 5;
-        b.actors[uid].spend_skill_fat(25);
+        b.actors[uid].pay_action_fatigue(25);
         b.actors[uid].used_skill = 1;
         b.actors[uid].effects |= EFF_INDOMITABLE;
         return 1;
@@ -645,7 +645,7 @@ pub fn step_ordinary(b: &mut FlatBattleState, uid: usize, regime: u8) -> u8 {
     if a.is_lich() && a.has_shield() && (a.skills & SK_SHIELDWALL) != 0 && (a.effects & EFF_SHIELDWALL) == 0 && a.ap >= sw_ap_s && a.can_afford_skill_fat(sw_fat_s) {
         if my_zoc >= 2 || a.hp_pct() < 0.65 || (b.round <= 2 && n_ranged_foes >= 3) {
             b.actors[uid].ap -= sw_ap_s;
-            b.actors[uid].spend_skill_fat(sw_fat_s);
+            b.actors[uid].pay_action_fatigue(sw_fat_s);
             b.actors[uid].used_skill = 1;
             b.actors[uid].effects |= EFF_SHIELDWALL;
             return 1;
@@ -1065,7 +1065,7 @@ pub fn step_ordinary(b: &mut FlatBattleState, uid: usize, regime: u8) -> u8 {
         }
         if fire_adr {
             b.actors[uid].ap -= 1;
-            b.actors[uid].spend_skill_fat(adr_fat);
+            b.actors[uid].pay_action_fatigue(adr_fat);
             b.actors[uid].used_skill = 1;
             b.actors[uid].effects |= EFF_ADRENALINE;
             return 1;

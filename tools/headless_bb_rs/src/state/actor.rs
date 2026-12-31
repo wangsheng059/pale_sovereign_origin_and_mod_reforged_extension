@@ -1304,7 +1304,24 @@ impl FlatActor {
 
     /// Heal HP (or restore fatigue pool on `UC_IsDeathless`) for living actors only (`hp > 0`).
     #[inline]
+    pub fn pay_shock(&mut self) {
+        if self.alive() && self.elem.count(super::THUNDER)>0 {
+            self.fat=(self.fat+2).min(self.fat_max);
+            if self.is_uc_deathless() && self.hp>0 { self.hp=(self.fat_max-self.fat).max(1); }
+        }
+    }
+
+    /// For stand-alone actions without an on_non_free_skill_executed callback.
+    pub fn pay_action_fatigue(&mut self, fatigue:i16) {
+        self.spend_skill_fat(fatigue);
+        self.pay_shock();
+    }
+
+    #[inline]
     pub fn heal_hp_uc_aware(&mut self, heal: i16) {
+        let heal = if self.elem.enabled() {
+            self.elem.heal(heal.min((self.hp_max-self.hp).max(0)))
+        } else {heal};
         if heal <= 0 || self.hp <= 0 {
             return;
         }

@@ -181,7 +181,8 @@ impl FlatBattleState {
             p.ranged_skill = bonus;
             p.add(0, [0, bonus], bonus);
         }
-        p.linked = own.has(Talent::SoulLink)
+        // V6.3 transfers a share of the final combined HP loss, after armor and resistance.
+        p.linked = !a.elem.enabled() && own.has(Talent::SoulLink)
             && self.neighbors_of(uid).any(|o| o.side == a.side && !o.talents.has(Talent::SoulLink));
         p
     }

@@ -116,7 +116,7 @@ fn guard_ready(b: &FlatBattleState, target: usize, attacker: usize) -> bool {
 pub(super) fn heal_share(a: &mut FlatActor, share: f32) {
     if a.hp > 0 {
         let amount = ((f32::from(a.hp_max) * share) + 1e-4).floor().max(1.0) as i16;
-        a.hp = (a.hp + amount).min(a.hp_max);
+        a.heal_hp_uc_aware(amount);
     }
 }
 
@@ -146,7 +146,7 @@ pub(super) fn after_soul_hit(b: &mut FlatBattleState, attacker: usize, target: u
     let s = b.actors[attacker].soul;
     if s.has(SOUL_BLOODTHIRST) && hp_dmg > 0 && b.actors[attacker].alive() {
         let a = &mut b.actors[attacker];
-        a.hp = (a.hp + ((hp_dmg / 4).max(1)) as i16).min(a.hp_max);
+        a.heal_hp_uc_aware(((hp_dmg / 4).max(1)) as i16);
     }
     if alive && s.has(SOUL_PRIEST) { b.actors[target].soul.blind_turns = 1; }
     if alive && hp_dmg > 0 {

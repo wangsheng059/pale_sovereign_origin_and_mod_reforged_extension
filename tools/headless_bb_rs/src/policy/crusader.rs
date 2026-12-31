@@ -131,7 +131,7 @@ fn execute_sanctify_on_tile(
 
     let is_hp = a.is_crusader_high_priest();
     b.actors[uid].ap -= ap_c;
-    b.actors[uid].spend_skill_fat(fat_c);
+    b.actors[uid].pay_action_fatigue(fat_c);
     b.actors[uid].used_skill = 1;
     b.actors[uid].crus_sanctify_cd = 2;
 
@@ -152,6 +152,12 @@ fn execute_sanctify_on_tile(
             mult *= 1.25;
         }
         let raw = ((b.rng.randint(lo, hi) as f32) * mult).round().max(1.0);
+        if a.elem.enabled() || b.actors[tu].elem.enabled() {
+            let seq=crate::combat::elements::begin_action(b);
+            crate::combat::elements::direct(b,uid,tu,HOLY,raw,seq);
+            if b.actors[tu].alive(){b.actors[tu].crus_sanctified_turns=2;}
+            return true;
+        }
         let mut prof = AttackProfile::primary_of(&b.actors[uid]);
         prof.is_ranged = false;
         prof.no_hitchance = true;
@@ -250,7 +256,7 @@ pub fn execute_crusader_skill_rs(b: &mut FlatBattleState, uid: usize, target_uid
                 return false;
             }
             b.actors[uid].ap -= ap_c;
-            b.actors[uid].spend_skill_fat(fat_c);
+            b.actors[uid].pay_action_fatigue(fat_c);
             b.actors[uid].used_skill = 1;
             b.actors[uid].crus_flagellate_cd = 3;
             b.actors[uid].apply_hp_damage_uc_aware(6);
@@ -269,7 +275,7 @@ pub fn execute_crusader_skill_rs(b: &mut FlatBattleState, uid: usize, target_uid
                 }
             }
             b.actors[uid].ap -= ap_c;
-            b.actors[uid].spend_skill_fat(fat_c);
+            b.actors[uid].pay_action_fatigue(fat_c);
             b.actors[uid].used_skill = 1;
             b.actors[uid].tac_abil_mask &= !TAC_ANCESTRAL_SUMMONS;
             if spawn_t >= 0 && b.n_actors < MAX_ACTORS {
@@ -363,13 +369,14 @@ pub fn execute_crusader_skill_rs(b: &mut FlatBattleState, uid: usize, target_uid
             p.max_r = rmax.max(1);
             p.dmg_mult = 1.0;
             p.bypasses_ghost_ward = true;
+            p.channel=ChannelRule::HolySmite;
             let (executed, landed_hit) = execute_attack_report_hit(b, uid, tu, &p);
             if !executed {
                 return false;
             }
             if landed_hit && b.actors[tu].alive() {
                 let holy_dmg = if b.actors[tu].is_crusader_undead_target() { 35 } else { 28 };
-                apply_direct_hp_damage(b, uid, tu, holy_dmg);
+                if !a.elem.enabled() && !b.actors[tu].elem.enabled(){apply_direct_hp_damage(b, uid, tu, holy_dmg);}
                 if b.actors[tu].alive() {
                     if b.actors[tu].crus_baptism_burn_turns <= 0 {
                         b.actors[tu].crus_baptism_burn_turns = 2;
@@ -397,7 +404,7 @@ pub fn execute_crusader_skill_rs(b: &mut FlatBattleState, uid: usize, target_uid
             }
             if b.actors[tu].side == side {
                 b.actors[uid].ap -= ap_c;
-                b.actors[uid].spend_skill_fat(fat_c);
+                b.actors[uid].pay_action_fatigue(fat_c);
                 b.actors[uid].used_skill = 1;
                 b.actors[uid].crus_mercy_cd = 3;
                 b.actors[tu].cleanse_mercy();
@@ -408,10 +415,13 @@ pub fn execute_crusader_skill_rs(b: &mut FlatBattleState, uid: usize, target_uid
                     return false;
                 }
                 b.actors[uid].ap -= ap_c;
-                b.actors[uid].spend_skill_fat(fat_c);
+                b.actors[uid].pay_action_fatigue(fat_c);
                 b.actors[uid].used_skill = 1;
                 b.actors[uid].crus_mercy_cd = 3;
-                apply_direct_hp_damage(b, uid, tu, 13);
+                if a.elem.enabled() || b.actors[tu].elem.enabled() {
+                    let seq=crate::combat::elements::begin_action(b);
+                    crate::combat::elements::deal(b,Some(uid),tu,HOLY,13.0,0,crate::combat::elements::Mode::Direct,true,false,false,seq);
+                } else {apply_direct_hp_damage(b, uid, tu, 13);}
                 if b.actors[tu].alive() {
                     b.actors[tu].crus_baptism_burn_turns = 2;
                 }
@@ -439,7 +449,7 @@ pub fn execute_crusader_skill_rs(b: &mut FlatBattleState, uid: usize, target_uid
                 return false;
             }
             b.actors[uid].ap -= ap_c;
-            b.actors[uid].spend_skill_fat(fat_c);
+            b.actors[uid].pay_action_fatigue(fat_c);
             b.actors[uid].used_skill = 1;
             b.actors[uid].crus_indict_uses = b.actors[uid].crus_indict_uses.saturating_sub(1);
             b.actors[uid].crus_indict_last_round = b.round as i16;
@@ -474,7 +484,7 @@ pub fn execute_crusader_skill_rs(b: &mut FlatBattleState, uid: usize, target_uid
                         return false;
                     }
                     b.actors[uid].ap -= ap_c;
-                    b.actors[uid].spend_skill_fat(fat_c);
+                    b.actors[uid].pay_action_fatigue(fat_c);
                     b.actors[uid].used_skill = 1;
                     b.actors[uid].crus_redemption_uses =
                         b.actors[uid].crus_redemption_uses.saturating_sub(1);
@@ -493,7 +503,7 @@ pub fn execute_crusader_skill_rs(b: &mut FlatBattleState, uid: usize, target_uid
                         return false;
                     }
                     b.actors[uid].ap -= ap_c;
-                    b.actors[uid].spend_skill_fat(fat_c);
+                    b.actors[uid].pay_action_fatigue(fat_c);
                     b.actors[uid].used_skill = 1;
                     b.actors[uid].crus_blessing_cd = 2;
                     let had_net = (b.actors[au].effects & EFF_NET) != 0;
@@ -515,7 +525,7 @@ pub fn execute_crusader_skill_rs(b: &mut FlatBattleState, uid: usize, target_uid
                         return false;
                     }
                     b.actors[uid].ap -= ap_c;
-                    b.actors[uid].spend_skill_fat(fat_c);
+                    b.actors[uid].pay_action_fatigue(fat_c);
                     b.actors[uid].used_skill = 1;
                     b.actors[uid].crus_inspiration_uses =
                         b.actors[uid].crus_inspiration_uses.saturating_sub(1);
@@ -535,7 +545,7 @@ pub fn execute_crusader_skill_rs(b: &mut FlatBattleState, uid: usize, target_uid
                         return false;
                     }
                     b.actors[uid].ap -= ap_c;
-                    b.actors[uid].spend_skill_fat(fat_c);
+                    b.actors[uid].pay_action_fatigue(fat_c);
                     b.actors[uid].used_skill = 1;
                     b.actors[uid].crus_cleanse_cd = 3;
                     for &one in &[uid, au] {
