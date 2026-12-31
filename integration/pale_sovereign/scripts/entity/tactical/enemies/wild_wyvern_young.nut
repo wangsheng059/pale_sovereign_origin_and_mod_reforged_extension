@@ -35,7 +35,7 @@ this.wild_wyvern_young <- ::inherit("scripts/entity/tactical/actor", {
     {
         this.m.Type = "WildWyvernYoung" in ::Const.EntityType ? ::Const.EntityType.WildWyvernYoung : ::Const.EntityType.Lindwurm;
         this.m.BloodType = ::Const.BloodType.Green;
-        this.m.XP = ::Elemental.enabled() ? ::Const.Tactical.Actor.WildWyvernYoung.XP : 360;
+        this.m.XP = ::Const.Tactical.Actor.WildWyvernYoung.XP;
         this.m.BloodSplatterOffset = ::createVec(0, 0);
         this.m.DecapitateSplatterOffset = ::createVec(-20, -20);
         this.m.DecapitateBloodAmount = 1.25;
@@ -86,8 +86,8 @@ this.wild_wyvern_young <- ::inherit("scripts/entity/tactical/actor", {
         b.Initiative = 125;
         b.FatigueEffectMult = 1.0;
         b.MoraleEffectMult = 1.0;
-        b.Armor = ::Elemental.enabled() ? clone ::Const.Tactical.Actor.WildWyvernYoung.Armor : [80, 110];
-        b.ArmorMax = ::Elemental.enabled() ? clone ::Const.Tactical.Actor.WildWyvernYoung.Armor : [80, 110];
+        b.Armor = clone ::Const.Tactical.Actor.WildWyvernYoung.Armor;
+        b.ArmorMax = clone ::Const.Tactical.Actor.WildWyvernYoung.Armor;
         b.ActionPoints = 9;
         b.FatigueRecoveryRate = 24;
         b.Vision = 8;

@@ -471,14 +471,7 @@ local function selection(c)
         foreach (u in rBloodNoMount.Members) c.eq(u.Mount,"","enemy mounts off removes boar mounts");
         M.Enemies.SettingsOverride=oldOverride;
 
-        // 3. ElementalPhys OFF vs ON + Affixes toggle
-        F.D.Locked.ElementalPhys=false;F.syncBalance();
-        c.eq(::Const.Tactical.Actor.WildWyvern.Hitpoints,580,"elemental off restores vanilla wyvern HP");
-        c.eq(::Const.World.Spawn.Troops.OrcSkyRaider.Strength,49,"elemental off lifts sky raider floor to 49");
-        F.D.Locked.ElementalPhys=true;F.syncBalance();
-        c.eq(::Const.Tactical.Actor.WildWyvern.Hitpoints,430,"elemental on applies rebalanced wyvern HP");
-        c.eq(::Const.Tactical.Actor.WildWyvernYoung.Hitpoints,270,"elemental on applies rebalanced young wyvern HP");
-        c.eq(::Const.World.Spawn.Troops.OrcSkyRaider.Strength,48,"elemental on applies dedicated sky raider price 48");
+        // 3. Affixes toggle (ElementalPhys beast HP/price discount checks removed).
         T.setRandomAffixes(true);c.ok(B.Diablo.MSU.EnableRandomStats,"affixes toggle on");
         T.setRandomAffixes(false);c.ok(!B.Diablo.MSU.EnableRandomStats,"affixes toggle off");
         }

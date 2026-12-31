@@ -35,7 +35,7 @@ this.bp_ash_vulture <- ::inherit("scripts/entity/tactical/actor", {
     {
         this.m.Type = "BPAshVulture" in ::Const.EntityType ? ::Const.EntityType.BPAshVulture : ::Const.EntityType.Hyena;
         this.m.BloodType = ::Const.BloodType.Red;
-        this.m.XP = ::Elemental.enabled() ? ::Const.Tactical.Actor.BPAshVulture.XP : 220;
+        this.m.XP = ::Const.Tactical.Actor.BPAshVulture.XP;
         this.m.BloodSplatterOffset = ::createVec(0, 0);
         this.m.DecapitateSplatterOffset = ::createVec(-15, -15);
         this.m.DecapitateBloodAmount = 1.0;

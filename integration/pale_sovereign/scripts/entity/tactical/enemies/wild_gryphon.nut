@@ -35,7 +35,7 @@ this.wild_gryphon <- ::inherit("scripts/entity/tactical/actor", {
     {
         this.m.Type = "WildGryphon" in ::Const.EntityType ? ::Const.EntityType.WildGryphon : ::Const.EntityType.Unhold;
         this.m.BloodType = ::Const.BloodType.Red;
-        this.m.XP = ::Elemental.enabled() ? ::Const.Tactical.Actor.WildGryphon.XP : 590;
+        this.m.XP = ::Const.Tactical.Actor.WildGryphon.XP;
         this.m.BloodSplatterOffset = ::createVec(0, 0);
         this.m.DecapitateSplatterOffset = ::createVec(-25, -25);
         this.m.DecapitateBloodAmount = 1.5;
@@ -67,8 +67,8 @@ this.wild_gryphon <- ::inherit("scripts/entity/tactical/actor", {
         b.Initiative = 125;
         b.FatigueEffectMult = 1.0;
         b.MoraleEffectMult = 1.0;
-        b.Armor = ::Elemental.enabled() ? clone ::Const.Tactical.Actor.WildGryphon.Armor : [120, 160];
-        b.ArmorMax = ::Elemental.enabled() ? clone ::Const.Tactical.Actor.WildGryphon.Armor : [120, 160];
+        b.Armor = clone ::Const.Tactical.Actor.WildGryphon.Armor;
+        b.ArmorMax = clone ::Const.Tactical.Actor.WildGryphon.Armor;
         b.ActionPoints = 9;
         b.FatigueRecoveryRate = 26;
         b.Vision = 8;

@@ -15,7 +15,7 @@ this.rr_skeleton_ash <- ::inherit("scripts/entity/tactical/enemies/rr_charred_sk
 	{
 		this.rr_charred_skeleton.onInit();
 		local b = this.m.BaseProperties;
-		b.Hitpoints = ::Elemental.enabled() ? 90 : 130;
+		b.Hitpoints = 130;
         if (::Elemental.enabled()) this.getSkills().add(::new("scripts/skills/racial/fh_embers"));
 		b.MeleeSkill = 30;
 		b.RangedSkill = 95;

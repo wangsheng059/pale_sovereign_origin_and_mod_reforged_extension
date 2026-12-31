@@ -35,7 +35,7 @@ this.wild_eagle <- ::inherit("scripts/entity/tactical/actor", {
     {
         this.m.Type = "WildEagle" in ::Const.EntityType ? ::Const.EntityType.WildEagle : ::Const.EntityType.Direwolf;
         this.m.BloodType = ::Const.BloodType.Red;
-        this.m.XP = ::Elemental.enabled() ? ::Const.Tactical.Actor.WildEagle.XP : 270;
+        this.m.XP = ::Const.Tactical.Actor.WildEagle.XP;
         this.m.BloodSplatterOffset = ::createVec(0, 0);
         this.m.DecapitateSplatterOffset = ::createVec(-15, -15);
         this.m.DecapitateBloodAmount = 1.0;

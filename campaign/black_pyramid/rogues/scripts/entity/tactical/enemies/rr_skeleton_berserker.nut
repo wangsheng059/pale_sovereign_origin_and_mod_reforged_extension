@@ -17,7 +17,7 @@ this.rr_skeleton_berserker <- ::inherit("scripts/entity/tactical/enemies/rr_char
 	{
 		this.rr_charred_skeleton.onInit();   // base skeleton + black look
 		local b = this.m.BaseProperties;
-		b.Hitpoints = ::Elemental.enabled() ? 85 : 110;
+		b.Hitpoints = 110;
 		b.MeleeSkill = 85;
 		b.RangedSkill = 85;
 		b.MeleeDefense = 25;

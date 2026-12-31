@@ -1,8 +1,0 @@
-{
-  "source": "Pandoras_Hobby_汉化_1_2_18.zip",
-  "member": "mod_pandoras_hobby/hooks/entity/tactical/enemies/schrat.nut",
-  "before": "6e258be64f41fd62a9c9ecd3dcd67a34439c7a06869b9448dd57b112e582cfbe",
-  "after": "fb81dfd7c9c8b6ed52c52facda66a9573e16271e37a17b36cd5b4415dc14884b",
-  "old": "baseProperties.Hitpoints += 200;",
-  "new": "baseProperties.Hitpoints += ::Elemental.enabled() ? 150 : 200;"
-}

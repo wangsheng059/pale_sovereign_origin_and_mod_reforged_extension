@@ -57,7 +57,7 @@ this.rr_dark_prior <- ::inherit("scripts/entity/tactical/human", {
 		b.Bravery = 150;   // высокий Resolve (питает монашеские навыки)
 		b.MeleeDefense = 38;
 		b.RangedDefense = 26;   // база ≥20, вариация по роли
-		b.Hitpoints = ::Elemental.enabled() ? 140 : 160;   // элитный монах-стена (Nine Lives ниже)
+		b.Hitpoints = 160;   // элитный монах-стена (Nine Lives ниже)
 		b.ActionPoints = 10;   // старший/агрессивный тир
 		this.m.ActionPoints = b.ActionPoints;
 		this.m.Hitpoints    = b.Hitpoints;

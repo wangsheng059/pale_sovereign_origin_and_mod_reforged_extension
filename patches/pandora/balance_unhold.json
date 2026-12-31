@@ -1,8 +1,0 @@
-{
-  "source": "Pandoras_Hobby_汉化_1_2_18.zip",
-  "member": "mod_pandoras_hobby/hooks/entity/tactical/enemies/unhold.nut",
-  "before": "98c230afb3f3d0c65ce2a4d03c7c9c6e6753c3fd66d96aef582acf859ff85bda",
-  "after": "12a4df57a7bb02d2f791075fcd6fe1baf3d65ef6b24170cce21bff665faed419",
-  "old": "baseProperties.Hitpoints += 200;",
-  "new": "baseProperties.Hitpoints += ::Elemental.enabled() ? 150 : 200;"
-}

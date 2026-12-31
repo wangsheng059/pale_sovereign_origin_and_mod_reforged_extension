@@ -8,15 +8,15 @@ F.balanceValue <- function(id, obj, field, value, enabled)
     if (!(id in cache)) cache[id] <- obj[field];
     obj[field]=enabled ? value : cache[id];
 };
-// HP, world strength, purchase cost, resource floor, XP, companion strength, value, head/body.
-F.BeastBalance <- {
-    WildWyvern=[430,68,66,175,500,46,2700,130,160],
-    WildWyvernYoung=[270,42,40,115,330,30,1450,75,100],
-    WildGryphon=[450,70,68,180,520,48,2800,110,145],
-    WildEagle=[180,32,30,105,255,23,null],
-    FrostEagle=[205,38,36,130,300,27,null],
-    BPAshVulture=[160,25,24,85,215,19,null],
-    WildGiantSpider=[230,44,42,150,350,32,null,85,110]
+// World spawn resource floors only; beast stats, armor, XP, prices and pet strengths stay at registered values.
+F.BeastResourceFloors <- {
+    WildWyvern = 175,
+    WildWyvernYoung = 115,
+    WildGryphon = 180,
+    WildEagle = 105,
+    FrostEagle = 130,
+    BPAshVulture = 85,
+    WildGiantSpider = 150
 };
 F.DedicatedPrices <- {
     NoblePegasusScout=[42,null], NoblePegasusKnight=[68,null], NobleGryphonKnight=[86,"WildGryphon"],
@@ -38,30 +38,11 @@ F.syncDynamicPrice <- function(key, price, minimum=null)
     if ("DynamicSpawns" in ::getroottable() && S.FlightContent.WorldAfterHooksInstalled)
         update(::DynamicSpawns.Public.getUnit(uid));
 };
-F.syncPetBalance <- function(key, troop, a, row, on)
-{
-    if (!("Companions" in ::Const) || !("AC_PH_Compat" in ::getroottable())) return;
-    local c=::Const.Companions;
-    if (!("TypeList" in c) || !("Library" in c)) return;
-    local script=troop.Script.slice("scripts/entity/tactical/enemies/".len());
-    foreach (name in [key,"BGP_"+script])
-    {
-        if (!(name in c.TypeList)) continue;
-        local info=c.Library[c.TypeList[name]];
-        this.balanceValue(name+".Party",info,"PartyStrength",row[5],on);
-        if (row[6]!=null) this.balanceValue(name+".Value",info,"Value",row[6],on);
-        info.BasicAttributes.Hitpoints=::Math.max(1,::Math.floor(a.Hitpoints*::AC_PH_Compat.PetHpMult));
-        if (key=="WildGiantSpider")
-        {
-            info.BasicAttributes.MeleeSkill=a.MeleeSkill;
-            info.BasicAttributes.MeleeDefense=a.MeleeDefense;
-        }
-    }
-};
 F.syncBalance <- function()
 {
     local on=::Elemental.enabled(), actors=::Const.Tactical.Actor, troops=::Const.World.Spawn.Troops;
     // Permanent undead post-discount HP values are now hardcoded in tier_data.nut and tier_ranged_data.nut.
+    // Beast stats, XP, armor, strength, cost and pet stats are no longer discounted here.
     this.balanceValue("marshal",this.BossData.noble_citadel_marshal_boss.Stats,0,170,on);
     this.balanceValue("spider.price",this.BeastPrice.wild_giant_spider,1,16,on);
     foreach (key,hp in {PaleCrusaderPaladinExemplar=170,PaleCrusaderBossGrandmaster=235,BPGargoyle=140,BPFlamewingWyvernBoss=960})
@@ -69,26 +50,8 @@ F.syncBalance <- function()
     if ("Cultist_Prophet" in actors) this.balanceValue("prophet",actors.Cultist_Prophet,"Stamina",180,on);
     this.balanceValue("gargoyle.head",actors.BPGargoyle.Armor,::Const.BodyPart.Head,145,on);
     this.balanceValue("gargoyle.body",actors.BPGargoyle.Armor,::Const.BodyPart.Body,125,on);
-    foreach (key,row in this.BeastBalance)
-    {
-        local a=actors[key], t=troops[key];
-        this.balanceValue(key+".HP",a,"Hitpoints",row[0],on);
-        this.balanceValue(key+".strength",t,"Strength",row[1],on);
-        this.balanceValue(key+".cost",t,"Cost",row[2],on);
-        this.balanceValue(key+".xp",a,"XP",row[4],on);
-        if (row.len()>7)
-        {
-            this.balanceValue(key+".head",a.Armor,::Const.BodyPart.Head,row[7],on);
-            this.balanceValue(key+".body",a.Armor,::Const.BodyPart.Body,row[8],on);
-        }
-        if (key=="WildGiantSpider")
-        {
-            this.balanceValue(key+".ms",a,"MeleeSkill",70,on);
-            this.balanceValue(key+".md",a,"MeleeDefense",12,on);
-        }
-        this.syncDynamicPrice(key,t.Cost,row[3]);
-        this.syncPetBalance(key,t,a,row,on);
-    }
+    foreach (key,minimum in this.BeastResourceFloors)
+        this.syncDynamicPrice(key,troops[key].Cost,minimum);
     foreach (key,row in this.DedicatedPrices)
     {
         local price=row[1]==null ? row[0] : ::Math.max(row[0],troops[row[1]].Strength+1);
