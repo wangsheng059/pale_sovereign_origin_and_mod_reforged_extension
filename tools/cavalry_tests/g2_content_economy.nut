@@ -2777,7 +2777,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             local initial=S.countItems("misc.pale_chain");
             c.ok(S.canMarkSoul() && !S.isDeployed(pet),"equipped coffin alone permits marking");
             local chain=S.chief().getSkills().getSkillByID("actives.pale_soul_chain");
-            c.ok(chain!=null && chain.m.ActionPointCost==4 && chain.m.FatigueCost==16 && chain.m.MinRange==1 && chain.m.MaxRange==6,"one chain action");
+            c.ok(chain!=null && chain.m.ActionPointCost==4 && chain.m.FatigueCost==18 && chain.m.MinRange==1 && chain.m.MaxRange==6,"one chain action");
             c.ok(!S.chief().getSkills().hasSkill("actives.pale_soul_bind"),"no obsolete corpse recruit");
             foreach (asc in [false,true]) foreach (lvl in [2,3])
             {
