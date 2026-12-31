@@ -59,13 +59,10 @@ pub fn execute_pale_soul_chain_rs(b: &mut FlatBattleState, uid: usize, ti: usize
         || b.soul_chain_avail == 0
         || b.soul_chain_marked_uid >= 0
         || e.side == a.side
-        || (e.flags2 & FL2_SOUL_COLLECTIBLE) == 0
+        || !b.may_chain_soul(&e)
+        || !b.is_root_skill_target_ok(uid, a.find_skill_slot_idx(SSID_PALE_SOUL_CHAIN), SSID_PALE_SOUL_CHAIN, ti)
         || a.is_live_slot_root_unusable(SSID_PALE_SOUL_CHAIN)
     {
-        return false;
-    }
-    let thr = if b.soul_chain_thr > 0 { b.soul_chain_thr as i32 } else { 30 };
-    if (e.hp as i32) * 100 > (e.hp_max.max(1) as i32) * thr {
         return false;
     }
     let (sc_ap, sc_fat) = a.slot_ap_fat(SSID_PALE_SOUL_CHAIN, 4, 16);

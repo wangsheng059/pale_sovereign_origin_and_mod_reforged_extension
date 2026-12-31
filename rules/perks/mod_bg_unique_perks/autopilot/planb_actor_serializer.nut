@@ -457,7 +457,7 @@ F.serializeActorCoreJson <- function( _ctx )
         if ("PaleSovereign" in ::getroottable())
         {
             local uScr = ::IO.scriptFilenameByHash(u.ClassNameHash);
-            if (::PaleSovereign.soulSpeciesOfActor(u) != 0) s += ",\"isSoulCol\":true";
+            if (::PaleSovereign.canMarkEnemy(u)) s += ",\"isSoulCol\":true";
             if (::PaleSovereign.soulClassOfScript(uScr) != null) s += ",\"isSoulBnd\":true";
         }
     } catch (ePS) {}
@@ -1581,7 +1581,7 @@ F.serializeActorBagJson <- function( _ctx )
                 local bTypes = 0, bReach = -1;
                 try { bTypes = this.weaponTypeBits(bi); } catch (eBTy) {}
                 try { bReach = bi.m.Reach.tointeger(); } catch (eBRe) {}
-                bagSlotArr.push("[" + bKind + "," + bAp + "," + bFat + "," + bRMin + "," + bRMax + "," + bHitB + "," + bdMin + "," + bdMax + "," + bArmP + "," + bDirP + "," + bAmmo + "," + bfl + "," + bTypes + "," + bReach + "]");
+                bagSlotArr.push("[" + bKind + "," + bAp + "," + bFat + "," + bRMin + "," + bRMax + "," + bHitB + "," + bdMin + "," + bdMax + "," + bArmP + "," + bDirP + "," + bAmmo + "," + bfl + "," + bTypes + "," + bReach + "," + this.channelWeaponJson(u, bi) + "]");
             }
         }
         local onlyInBagM = bagBombM & (~(equipBombM & 159));

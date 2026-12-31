@@ -269,7 +269,7 @@ pub fn generate_procedural_battle(seed: u64, tier: u8, p_style: u8, e_family: u8
         blitzkrieg_used: [0, 0],
         onslaught_used: [0, 0],
         soul_chain_avail: 1,
-        soul_chain_thr: 30,
+        soul_chain_thr: 100,
         soul_bind_avail: 1,
         skill_exec_seq: 1,
         pending_death_bursts: [(0, -1, 0, 0, 0, 0, 0); 8],

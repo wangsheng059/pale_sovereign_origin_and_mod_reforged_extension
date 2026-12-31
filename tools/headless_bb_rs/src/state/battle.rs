@@ -209,6 +209,14 @@ pub struct FlatBattleState {
 }
 
 impl FlatBattleState {
+    pub fn may_chain_soul(&self, target: &FlatActor) -> bool {
+        // Current rules have no HP gate. Preserve an explicit old threshold
+        // when replaying a historical snapshot, including the 30/50% presets.
+        (target.flags2 & FL2_SOUL_COLLECTIBLE) != 0
+            && (self.soul_chain_thr == 0 || self.soul_chain_thr >= 100
+                || i32::from(target.hp) * 100 <= i32::from(target.hp_max.max(1)) * i32::from(self.soul_chain_thr))
+    }
+
     // An empty live set is authoritative. A missing set is a legacy payload.
     pub fn bag_disarm_target_ok(&self, uid: usize, target: usize) -> bool {
         let Some(mask) = self.live_bag_disarm else { return true; };

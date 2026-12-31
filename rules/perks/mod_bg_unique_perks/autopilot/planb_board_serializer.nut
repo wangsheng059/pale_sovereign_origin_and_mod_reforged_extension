@@ -370,6 +370,14 @@ F.serializeBoardMapAndTailJson <- function( _b )
     local tqPart = (curRound <= 4);
 
     local st = this.battleState();
+    // Offline snapshots run inside the local Plan A client with no server state.
+    if (!("PlanBRegimeIdx" in st)) st.PlanBRegimeIdx <- 0;
+    if (!("PlanBSquadRound" in st))
+    {
+        st.PlanBSquadRound <- -1;
+        st.PlanBSquadFocusID <- -1;
+        st.PlanBSquadLineAnchor <- 0;
+    }
     if (st.PlanBSquadRound != curRound)
     {
         st.PlanBSquadRound = curRound;
@@ -513,7 +521,7 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
     local csRem = 3;
     local csFree = false;
     local canSChainB = true;
-    local sChainThrB = 30;
+    local sChainThrB = 100;
     local canSBindB = true;
     local sbUsedB = false;
     local soulMarkIdB = -1;
@@ -651,6 +659,7 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
                 + this.serializeActorPerksR6Json(actorCtx)
                 + this.serializeActorSkillsJson(actorCtx)
                 + this.serializeResistancesJson(u, uSk, actorCtx.cp)
+                + this.channelSnapshotJson(u)
                 + this.serializeMountJson(u, uSk, actorCtx.cp, graveKnight)
                 + this.serializeFlightJson(u, uSk, actorCtx.cp)
                 + this.serializeLanceJson(u, actorCtx.cp)

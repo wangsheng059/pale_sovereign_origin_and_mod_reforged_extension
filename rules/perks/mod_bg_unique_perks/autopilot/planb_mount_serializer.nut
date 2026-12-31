@@ -473,3 +473,89 @@ F.serializeCavalryRoundJson <- function()
     }
     return this.lanceRulesJson(::PaleSovereign.Mounts) + (marks.len() == 0 ? "" : ",\"cavR\":{" + this.jsonFields(marks) + "}");
 };
+
+// V6.3 offline channel snapshot. Sheet.Raw already includes the general
+// magic bonus. Keep the raw columns so penetration is applied before caps.
+F.channelWeaponJson <- function( actor, item )
+{
+    if (!("Elemental" in ::getroottable()) || !::Elemental.enabled() || item == null || ::MSU.isNull(item)
+        || !item.isItemType(::Const.Items.ItemType.Weapon)) return "[]";
+    local E=::Elemental, id=item.getID(), flags=E.storeGetFlags(item), w=::Const.Items.WeaponType;
+    local hammer=item.isWeaponType(w.Hammer), heavy=hammer || item.isWeaponType(w.Mace) || item.isWeaponType(w.Flail);
+    local bits=(hammer?1:0) | (heavy && E.has(actor,"perk.sundering_strikes")?2:0)
+        | (id=="weapon.pale_fh_skullsplitter_hammer"?4:0) | (id=="weapon.pale_fh_sun_bow"?8:0)
+        | (id=="weapon.moonblade"?16:0) | (id=="weapon.pale_fh_tide_crossbow"?32:0)
+        | (item.isWeaponType(w.Throwing)?64:0);
+    local out="["+bits+","+E.flag(flags,"PaleOilUses");
+    foreach (withOil in [true,false])
+    {
+        local parts=E.fixedChannels(item,actor,withOil);
+        out+=",["+parts.len();
+        foreach (part in parts) out+=","+part.Col+","+part.Lo+","+part.Hi+","+part.Undead;
+        out+="]";
+        if (E.flag(flags,"PaleOilUses")==0) break;
+    }
+    return out+"]";
+};
+
+F.channelSnapshotJson <- function( actor )
+{
+    if (!("Elemental" in ::getroottable()) || !::Elemental.enabled()) return "";
+    local E=::Elemental, S=::PaleSovereign, M=S.Mounts, sh=E.sheet(actor), skills=actor.getSkills();
+    local items=actor.getItems(), sl=::Const.ItemSlot, hand=items.getItemAtSlot(sl.Mainhand);
+    local armor=E.equipped(actor,sl.Body), cloak=armor==null?null : ::BBFusion.upgrade(armor);
+    local raw=clone sh.Raw, immune=0, bonus=array(8,0), layers=array(6,0), ticked=0;
+    local near=E.nearMaster(actor), shield=E.has(actor,"perk.shield_expert");
+    local bulwark=E.has(actor,"perk.rf_bulwark"), round=::Time.getRound();
+    local strength=function(id)
+    {
+        local sk=skills.getSkillByID("effects."+id);
+        if (!E.valid(sk) || sk.isGarbage()) return [0,0,0];
+        return [sk.m.Strength,sk.m.Duration,sk.m.StartRound==round?1:0];
+    };
+    local rock=strength("fh_rock_fracture"), fracture=strength("fh_fracture"), freeze=strength("fh_frozen");
+    // Peel out situational sources that must be recomputed after a move,
+    // armor loss, expiration or stance change.
+    if (rock[1]) raw[0]+=15;
+    if (bulwark && actor.getArmor(::Const.BodyPart.Head)+actor.getArmor(::Const.BodyPart.Body)>=300) raw[0]-=4;
+    local magic=(near?6:0)+(shield && E.has(actor,"effects.shieldwall")?8:0);
+    for (local col=0;col<8;++col)
+    {
+        if (sh.Immune[col]) immune=immune | (1<<col);
+        if (col>0) raw[col]-=magic;
+        bonus[col]=E.bonus(actor,null,col,"direct")-(near && (col==3 || col==7)?15:0);
+        if (col<2) continue;
+        local eff=skills.getSkillByID("effects."+E.Status[col]);
+        if (!E.valid(eff) || eff.isGarbage()) continue;
+        foreach (i,life in eff.m.Layers) layers[col-2]=layers[col-2] | (life<<(2*i));
+        if (eff.m.TickRound==round) ticked=ticked | (1<<col);
+    }
+    local state=M.getState(actor);
+    local info={
+        key=sh.Key, embers=E.has(actor,"racial.fh_embers"), raw=raw, cap=sh.Cap, imm=immune, bonus=bonus, layers=layers, tick=ticked,
+        fracture=fracture, rock=rock[1], frozen=freeze, min=E.minimumDamage(),
+        undead=E.undead(actor), holy=E.holyTarget(actor), boss=actor.getFlags().has("FH_Boss"),
+        shield=shield, bulwark=bulwark, master=E.has(actor,"perk.bgp_necro_mastery"),
+        grand=E.has(actor,"perk.bgp_necro_grandmaster"), mastery=E.has(actor,"perk.elem_mastery"),
+        hammer=E.has(actor,"perk.mastery.hammer"), warm=E.has(actor,"effects.rf_warmth_potion") || E.has(actor,"effects.warmth_potion"),
+        cloak=E.valid(cloak) && cloak.getID()=="armor_upgrade.frost_eagle_cloak",
+        flesh=E.has(actor,"perk.pale_ud_undying_flesh"), hold=E.has(actor,"perk.hold_out"),
+        petrified=E.has(actor,"effects.pale_gargoyle_petrified"), light=E.has(actor,"effects.pale_crusader_light_shield"),
+        guarded=E.has(actor,"effects.pale_guard_shield"), soul33=E.has(actor,"trait.pale_soul_33"),
+        soul36=E.has(actor,"trait.pale_soul_36"), necroRate=E.has(actor,"trait.pale_soul_38") ? 12 :
+            S.isActive() && S.hasEnchant("imperial") && (S.isUndead(actor) || S.isSoulbound(actor)) ? 10 : 0
+    };
+    if (sh.NativeFire!=null) info.nativeFire <- [sh.NativeFire,sh.Base[2]];
+    if (state!=null && state.Riding && state.Record.Dur>0)
+    {
+        local m=E.mountSheet(state);
+        info.mount <- m.Raw;
+        info.mountUndead <- state.Mount.Undead;
+        info.shell <- M.giantShellIntact(state);
+        info.metal <- E.MetalSaddles.find(state.Record.Armor)!=null && state.Record.ArmorVal>0;
+        info.boneArmor <- state.Record.Armor=="nether_bone_mammoth_barding" && state.Record.ArmorVal>0;
+    }
+    local id=actor.getID()+".freeze";
+    if (id in E.RoundUses) info.lastFreeze <- E.RoundUses[id];
+    return ",\"el\":{"+this.jsonFields(info)+",\"weapon\":"+this.channelWeaponJson(actor,hand)+"}";
+};

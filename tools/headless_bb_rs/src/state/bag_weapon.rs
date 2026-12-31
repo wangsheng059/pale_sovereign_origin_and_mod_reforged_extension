@@ -212,6 +212,10 @@ impl FlatActor {
         let (new, old) = (self.bag_weapons[i], self.weapon_in_hand());
         self.set_double_grip(false);
         // Only this one stays within reach: its hidden skills mark what a second trade brings back.
+        let old_channels = self.elem.weapon;
+        self.elem.weapon = self.elem.bag[i];
+        self.elem.bag[0] = if self.pri_is_wep != 0 { old_channels } else { Default::default() };
+        self.elem.oil_used = false;
         self.bag_weapons[0] = if self.pri_is_wep != 0 { old } else { BagWeaponSlot::default() };
         self.n_bag_weapons = u8::from(self.pri_is_wep != 0);
         self.pri_is_wep = 1;

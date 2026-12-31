@@ -159,8 +159,8 @@ pub fn parse_snapshot_json(json_str: &str, rng_seed: u64) -> Result<FlatBattleSt
         fire_tile_turns: [0; MAX_TILES],
         blitzkrieg_used: [0, 0],
         onslaught_used: [0, 0],
-        soul_chain_avail: 1,
-        soul_chain_thr: 30,
+        soul_chain_avail: v["canSChain"].as_bool().unwrap_or(true) as u8,
+        soul_chain_thr: v["sChainThr"].as_u64().unwrap_or(100).min(100) as u8,
         soul_bind_avail: 1,
         skill_exec_seq: 1,
         pending_death_bursts: [(0, -1, 0, 0, 0, 0, 0); 8],
@@ -291,7 +291,7 @@ pub fn parse_snapshot_json(json_str: &str, rng_seed: u64) -> Result<FlatBattleSt
                 a.flags |= FL_HVT_ELITE;
                 a.bomb_mask |= BOMB_FIRE | BOMB_DAZE;
             }
-            if is_soul_species_cls(cls) {
+            if a_val["isSoulCol"].as_bool().unwrap_or_else(|| is_soul_species_cls(cls)) {
                 a.flags2 |= FL2_SOUL_COLLECTIBLE;
             }
             if is_soulbound_cls(cls) {
@@ -1192,6 +1192,7 @@ pub fn parse_snapshot_json(json_str: &str, rng_seed: u64) -> Result<FlatBattleSt
                 if let Some(talent) = super::talents::undead_talent(id) { a.talents.learn(talent); }
             }
             a.load_enemy_contact(a_val, &state);
+            a.load_elements(a_val, state.round);
             state.actors[uid] = a;
             if t_idx >= 0 && (t_idx as usize) < n_tiles {
                 state.occ_actor[t_idx as usize] = uid as i16;

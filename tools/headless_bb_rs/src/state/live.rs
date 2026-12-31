@@ -233,7 +233,7 @@ fn parse_live_public_value_inner(
         blitzkrieg_used: [0, 0],
         onslaught_used: [0, 0],
         soul_chain_avail: if v.get("canSChain").and_then(|x| x.as_bool()).unwrap_or(true) { 1 } else { 0 },
-        soul_chain_thr: v.get("sChainThr").and_then(|x| x.as_u64()).unwrap_or(30).clamp(1, 100) as u8,
+        soul_chain_thr: v.get("sChainThr").and_then(|x| x.as_u64()).unwrap_or(100).min(100) as u8,
         soul_bind_avail: if v.get("canSBind").and_then(|x| x.as_bool()).unwrap_or(true) { 1 } else { 0 },
         skill_exec_seq: 1,
         pending_death_bursts: [(0, -1, 0, 0, 0, 0, 0); 8],
@@ -2595,6 +2595,7 @@ fn parse_live_public_value_inner(
             }
             explicit_lw[uid] = av.get("lwAct").and_then(|x| x.as_bool());
             a.load_enemy_contact(av, &state);
+            a.load_elements(av, state.round);
             state.actors[uid] = a;
             state.occ_actor[a.tile as usize] = uid as i16;
             state.n_actors += 1;

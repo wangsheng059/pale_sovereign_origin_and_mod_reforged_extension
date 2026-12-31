@@ -735,7 +735,6 @@ pub(super) fn add_weapon_attacks(
         {
             let (sc_ap, sc_fat) = a.slot_ap_fat(SSID_PALE_SOUL_CHAIN, 4, 16);
             let (sc_rmin, sc_rmax) = a.slot_range(SSID_PALE_SOUL_CHAIN, 1, 6);
-            let thr = if b.soul_chain_thr > 0 { b.soul_chain_thr as i32 } else { 30 };
             if a.ap >= sc_ap && a.can_afford_skill_fat(sc_fat) {
                 let mut sc_items: Vec<(f32, i16)> = Vec::new();
                 for &fi in foes {
@@ -744,7 +743,7 @@ pub(super) fn add_weapon_attacks(
                     }
                     let e = &b.actors[fi];
                     let d = b.map.tile_dist(a.tile, e.tile);
-                    if (e.flags2 & FL2_SOUL_COLLECTIBLE) != 0 && d >= sc_rmin && d <= sc_rmax && (e.hp as i32) * 100 <= (e.hp_max.max(1) as i32) * thr {
+                    if b.may_chain_soul(e) && d >= sc_rmin && d <= sc_rmax {
                         sc_items.push((enemy_threat_score(e) + 40.0, fi as i16));
                     }
                 }

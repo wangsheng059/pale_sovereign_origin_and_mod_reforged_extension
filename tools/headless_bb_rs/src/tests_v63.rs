@@ -146,3 +146,72 @@ fn native_shot_clears_low_ground_but_not_a_tree_or_two_levels() {
     );
     assert!(can_aim(&b, 1, b.actors[1].tile, b.actors[0].tile));
 }
+
+#[test]
+fn soul_chain_defaults_to_full_health_and_still_checks_eligibility_and_resource() {
+    let mut caster = unit(1, 0, 4, 3);
+    caster["canSChain"] = json!(true);
+    let mut foe = unit(2, 1, 4, 7);
+    foe["isSoulCol"] = json!(true);
+    let mut b = board(vec![caster, foe, unit(3, 1, 4, 6)], vec![]);
+    assert_eq!(b.actors[1].hp, b.actors[1].hp_max);
+    assert!(generate_candidates_unpruned_rs(&b, 0)
+        .iter()
+        .any(|c| c.kind == PALE_SOUL_CHAIN_KIND && c.target_uid == 1));
+    assert!(!execute_pale_soul_chain_rs(&mut b, 0, 2));
+    b.soul_chain_avail = 0;
+    assert!(!execute_pale_soul_chain_rs(&mut b, 0, 1));
+    b.soul_chain_avail = 1;
+    assert!(execute_pale_soul_chain_rs(&mut b, 0, 1));
+    assert_eq!(
+        (b.actors[0].ap, b.actors[0].fat, b.soul_chain_marked_uid),
+        (5, 16, 1)
+    );
+    assert!(!execute_pale_soul_chain_rs(&mut b, 0, 1));
+}
+
+#[test]
+fn live_channels_keep_raw_magic_caps_and_restore_weapons_on_swap() {
+    let mut a = unit(1, 0, 4, 3);
+    a["el"] = json!({"raw":[80,30,90,-40,30,50,35,50],"cap":50,"layers":[0,0,0,10,0,0],
+        "fracture":[12,2,0],"weapon":[3,0,[1,2,6,10,0]]});
+    a["bagSlots"] = json!([[
+        3,
+        3,
+        7,
+        1,
+        1,
+        0,
+        21,
+        27,
+        70,
+        25,
+        0,
+        0,
+        0,
+        1,
+        [0, 2, [1, 5, 8, 12, 0], [0]]
+    ]]);
+    let mut rock = unit(2, 1, 4, 6);
+    rock["el"] = json!({"key":"wild_rock_unhold"});
+    let mut b = board(vec![a, rock], vec![]);
+    let e = &b.actors[0].elem;
+    assert_eq!(e.physical(0, 8), 24);
+    assert_eq!(e.resist(FIRE, 0, 15, false), 60);
+    assert_eq!(e.resist(ICE, 0, 15, false), -50);
+    assert_eq!(e.resist(NECRO, 0, 15, false), 35);
+    assert_eq!(b.actors[1].elem.raw, [25, 15, 40, 15, -25, -25, 15, 15]);
+    let a = &mut b.actors[0];
+    a.pri_is_wep = 1;
+    assert_eq!(a.elem.weapon.active[0].col, FIRE as u8);
+    a.draw_from_bag(0);
+    assert_eq!(
+        (a.elem.weapon.active[0].col, a.elem.weapon.oil),
+        (ACID as u8, 2)
+    );
+    a.draw_from_bag(0);
+    assert_eq!(
+        (a.elem.weapon.active[0].col, a.elem.weapon.bits),
+        (FIRE as u8, 3)
+    );
+}

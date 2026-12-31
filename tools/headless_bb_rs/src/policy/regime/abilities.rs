@@ -564,14 +564,13 @@ pub(super) fn try_rescues_and_oath_skills(
     if (a.skills & SK_PALE_SOUL_CHAIN) != 0 && b.soul_chain_avail != 0 && b.soul_chain_marked_uid < 0 {
         let (sc_ap_s, sc_fat_s) = a.slot_ap_fat(SSID_PALE_SOUL_CHAIN, 4, 16);
         let (sc_rmin_s, sc_rmax_s) = a.slot_range(SSID_PALE_SOUL_CHAIN, 1, 6);
-        let thr = if b.soul_chain_thr > 0 { b.soul_chain_thr as i32 } else { 30 };
         if a.ap >= sc_ap_s && a.can_afford_skill_fat(sc_fat_s) {
             let mut best_sc_t: Option<usize> = None;
             let mut best_sc_v = 0.0f32;
             for &fi in foes {
                 let e = &b.actors[fi];
                 let d = b.map.tile_dist(a.tile, e.tile);
-                if (e.flags2 & FL2_SOUL_COLLECTIBLE) != 0 && d >= sc_rmin_s && d <= sc_rmax_s && (e.hp as i32) * 100 <= (e.hp_max.max(1) as i32) * thr {
+                if b.may_chain_soul(e) && d >= sc_rmin_s && d <= sc_rmax_s {
                     let s = enemy_threat_score(e);
                     if s > best_sc_v { best_sc_v = s; best_sc_t = Some(fi); }
                 }

@@ -70,6 +70,15 @@ def main():
         body = (HERE / (args.group + ".nut")).read_text(encoding="utf-8-sig")
         body = body.replace("/*SCRIPTS*/[]", json.dumps(selected, ensure_ascii=False))
         body = body.replace("/*AFFIXES*/false", str(args.affixes).lower())
+        if "/*OFFLINE_SERIALIZERS*/" in body:
+            folder = ROOT / "rules/perks/mod_bg_unique_perks/autopilot"
+            sources = ["templates_and_probe", "gate_and_legal", "actor_serializer", "board_serializer",
+                       "perks_serializer", "mount_serializer", "flight_serializer"]
+            # Load pure snapshot helpers only in this disposable diagnostic.
+            # Never request a decision from the retired backend or inject its UI.
+            code = "\n".join("{\n" + (folder / f"planb_{key}.nut").read_text(encoding="utf-8-sig") + "\n}"
+                             for key in sources)
+            body = body.replace("/*OFFLINE_SERIALIZERS*/", code)
         name = Path(d) / (gid + ".nut")
         name.write_text(body, encoding="utf-8")
         suite.GROUPS[gid] = {"file": str(name), "title": args.group}
@@ -85,6 +94,21 @@ def main():
             result = suite.run_live_once(gid, args.timeout, 150)
         result.update(packages=packages, scope=selected, source=hashlib.sha256(body.encode()).hexdigest(),
                       affixes=args.affixes, group=gid)
+        if not result["rc"]:
+            chunks = {}
+            for pair in result["pairs"]:
+                if "wire" in pair:
+                    fragments = chunks.setdefault(pair["scenario"], [])
+                    if int(pair["seq"]) != len(fragments):
+                        raise RuntimeError("A chunk of the offline board was lost")
+                    fragments.append(pair.pop("wire"))
+            for key, parts in chunks.items():
+                if not re.fullmatch(r"[A-Za-z0-9_-]+", key):
+                    raise ValueError("Invalid scenario")
+                board = json.loads("".join(parts).replace("%20", " ").replace("%25", "%"))
+                dest = OUT / f"{args.label}_{key}.board"
+                dest.write_text(json.dumps(board, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+                result.setdefault("boards", {})[key] = hashlib.sha256(dest.read_bytes()).hexdigest()
         receipt.write_text(json.dumps(result, indent=2, ensure_ascii=False), encoding="utf-8")
         if suite.package_hashes() != packages:
             raise RuntimeError("Candidate package drift")
