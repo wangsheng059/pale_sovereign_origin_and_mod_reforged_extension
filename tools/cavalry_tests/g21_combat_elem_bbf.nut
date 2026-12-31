@@ -1011,7 +1011,9 @@ local function frontier(c)
         if (affixesOn)
         {
             local pureRes=::new("scripts/items/armor/mail_shirt");
-            pureRes.m.BBF <- { Version = 2, Original = B.capture(pureRes,"armor"), Stats = { TierID = 1, Kind = "armor", Keys = ["RES_FIRE"], RES_FIRE = 12 } };
+            local pureRec=B.capture(pureRes,"armor");
+            pureRec.Stats={ TierID = 1, Kind = "armor", Keys = ["RES_FIRE"], RES_FIRE = 12 };
+            pureRes.m.BBF <- pureRec;
             local ttPure=[], sep=" · ";B.tooltip(pureRes,ttPure);
             c.ok(ttPure.len()>0,"pure RES_ item emits tooltip row");
             local foundResLine=false;
@@ -1031,8 +1033,9 @@ local function frontier(c)
             c.eq(foundResLine,true,"pure RES_ item emits colored resistance tooltip row");
 
             local rareSpear=::new("scripts/items/weapons/militia_spear");
-            local rareOrig=B.capture(rareSpear,"weapon");
-            local rareRec={ Version = 2, Kind = "weapon", Original = rareOrig, Stats = { TierID = 2, Kind = "weapon", Keys = ["DMG","IGN","ELEM_ICE"], DMG = 3, IGN = 1, ELEM_ICE = 4 } };
+            local rareRec=B.capture(rareSpear,"weapon");
+            local rareOrig=rareRec.Original;
+            rareRec.Stats={ TierID = 2, Kind = "weapon", Keys = ["DMG","IGN","ELEM_ICE"], DMG = 3, IGN = 1, ELEM_ICE = 4 };
             B.apply(rareSpear,rareRec);
             c.eq(rareSpear.m.RegularDamage,rareOrig.RegularDamage+3,"Version 2 DMG adds flat points to min damage");
             c.eq(rareSpear.m.RegularDamageMax,rareOrig.RegularDamageMax+3,"Version 2 DMG adds flat points to max damage");
@@ -1055,8 +1058,10 @@ local function frontier(c)
 
             // Legacy Version 1 save records keep percentage DMG calculation and "%" suffix.
             local oldSpear=::new("scripts/items/weapons/militia_spear");
-            local oldOrig=B.capture(oldSpear,"weapon");
-            local oldRec={ Version = 1, Kind = "weapon", Original = oldOrig, Stats = { TierID = 2, Kind = "weapon", Keys = ["DMG"], DMG = 3 } };
+            local oldRec=B.capture(oldSpear,"weapon");
+            local oldOrig=oldRec.Original;
+            oldRec.Version=1;
+            oldRec.Stats={ TierID = 2, Kind = "weapon", Keys = ["DMG"], DMG = 3 };
             B.apply(oldSpear,oldRec);
             c.eq(oldSpear.m.RegularDamage,oldOrig.RegularDamage+B.change(oldOrig.RegularDamage,3),"Version 1 DMG keeps legacy percent min");
             c.eq(oldSpear.m.RegularDamageMax,oldOrig.RegularDamageMax+B.change(oldOrig.RegularDamageMax,3),"Version 1 DMG keeps legacy percent max");
@@ -1068,8 +1073,9 @@ local function frontier(c)
 
             // Negative flat DMG is clamped to >= 1 for positive-damage weapons.
             local negSpear=::new("scripts/items/weapons/militia_spear");
-            local negOrig=B.capture(negSpear,"weapon");
-            B.apply(negSpear,{ Version = 2, Kind = "weapon", Original = negOrig, Stats = { TierID = 1, Kind = "weapon", Keys = ["DMG"], DMG = -99 } });
+            local negRec=B.capture(negSpear,"weapon");
+            negRec.Stats={ TierID = 1, Kind = "weapon", Keys = ["DMG"], DMG = -99 };
+            B.apply(negSpear,negRec);
             c.eq(negSpear.m.RegularDamage,1,"negative flat DMG clamps min damage to 1");
             c.eq(negSpear.m.RegularDamageMax,1,"negative flat DMG clamps max damage to 1");
 
@@ -1095,7 +1101,9 @@ local function frontier(c)
             c.eq(::PaleSovereign.Mounts.Mounts.cave_bat.Value,550,"def.Value stays untouched for cave_bat");
 
             local legWep=::new("scripts/items/weapons/militia_spear");
-            legWep.m.BBF <- { Version = 2, Original = B.capture(legWep,"weapon"), Stats = { TierID = 4, Kind = "weapon", Keys = ["DUR"], DUR = -7 } };
+            local legRec=B.capture(legWep,"weapon");
+            legRec.Stats={ TierID = 4, Kind = "weapon", Keys = ["DUR"], DUR = -7 };
+            legWep.m.BBF <- legRec;
             local ttLeg=[];B.tooltip(legWep,ttLeg);
             local foundLeg=false, foundDur=false;
             foreach (row in ttLeg)
