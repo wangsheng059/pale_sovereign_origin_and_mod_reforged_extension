@@ -16,6 +16,7 @@ pub(super) mod riders;
 mod rites;
 mod rout;
 mod strike;
+pub(super) use strike::kill_share;
 mod survey;
 
 pub(super) fn charge_ready_after_recovery(b: &crate::state::FlatBattleState, uid: usize, extra_mount: i16) -> bool {

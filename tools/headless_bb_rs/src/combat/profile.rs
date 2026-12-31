@@ -581,6 +581,48 @@ impl AttackProfile {
             && !self.is_slay_mount() && !self.is_ranged && !self.is_stun && !self.is_aoe && !self.is_crush_armor
     }
 
+    /// Keep the aim-specific range, distance falloff, direct damage and raw charge.
+    /// In particular, an aimed shot cannot advance Hip Shooter's quick-shot counter.
+    pub fn aimed_slot(a: &FlatActor, slot: Option<usize>) -> Option<Self> {
+        if let Some(i) = slot.or_else(|| a.find_skill_slot_idx(SSID_AIMED_SHOT)) {
+            if i >= usize::from(a.n_skill_slots).min(MAX_SKILL_SLOTS)
+                || a.skill_slots[i].ssid != SSID_AIMED_SHOT
+            {
+                return None;
+            }
+            let mut p = Self::from_secondary_slot(a, a.skill_slots[i], a.slot_dmg_meta[i], Some(i));
+            p.is_aimed = true;
+            p.is_ranged = true;
+            if a.dist_of(Some(i)).is_none() {
+                p.dist_pen = -2;
+            }
+            return Some(p);
+        }
+        if a.skills & SK_AIMED_SHOT == 0 || a.flags2 & FL2_LIVE_SKILLS != 0 {
+            return None;
+        }
+        let mut p = Self::primary_of(a);
+        p.is_aimed = true;
+        p.is_quick_shot = false;
+        p.is_ranged = true;
+        p.hit_bonus = 10;
+        p.dist_pen = -2;
+        p.dmg_mult = 1.10;
+        (p.min_r, p.max_r) = (2, 8);
+        (p.ap_cost, p.fat_cost) = a.slot_ap_fat(SSID_AIMED_SHOT, 7, 20);
+        p.fat_is_final = true;
+        Some(p)
+    }
+
+    #[inline]
+    pub fn priced_fatigue(&self, a: &FlatActor) -> i16 {
+        if self.fat_is_final {
+            self.fat_cost
+        } else {
+            a.active_skill_fat_cost(self.fat_cost)
+        }
+    }
+
     /// Build a secondary single-target attack profile from a specific `(SkillSlot, dmg_meta)` + optional slot index (A3).
     pub fn from_secondary_slot(a: &FlatActor, sl: SkillSlot, sec_dm: u8, slot_idx: Option<usize>) -> Self {
         let mut p = Self::primary_of(a);

@@ -51,6 +51,7 @@ pub mod enemy;
 mod equipment;
 mod execution;
 mod field_skills;
+mod bow;
 pub(crate) mod frontier_skills;
 mod flight;
 mod focus;

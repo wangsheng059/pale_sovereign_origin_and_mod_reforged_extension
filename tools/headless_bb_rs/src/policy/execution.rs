@@ -672,30 +672,12 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
         }
         13 => {
             let ti = cand.target_uid as usize;
-            if ti < b.n_actors && b.actors[ti].alive_on_map() {
-                let (as_ap, as_fat, as_rmin, as_rmax) =
-                    resolve_cand_slot_cost_range(&b.actors[uid], cand.slot_idx, SSID_AIMED_SHOT, 7, 20, 2, 8);
-                let as_dmg = if cand.slot_idx >= 0 && (cand.slot_idx as usize) < (b.actors[uid].n_skill_slots as usize).min(MAX_SKILL_SLOTS) {
-                    let sl = &b.actors[uid].skill_slots[cand.slot_idx as usize];
-                    if sl.dmg_mult_pct > 0 { (sl.dmg_mult_pct as f32) * 0.01 } else { 1.10 }
-                } else {
-                    b.actors[uid].find_skill_slot(SSID_AIMED_SHOT)
-                        .map(|sl| if sl.dmg_mult_pct > 0 { (sl.dmg_mult_pct as f32) * 0.01 } else { 1.10 })
-                        .unwrap_or(1.10)
-                };
-                let mut p = AttackProfile::primary_of(&b.actors[uid]);
-                p.is_ranged = true;
-                p.is_aimed = true;
-                p.ap_cost = as_ap;
-                p.fat_cost = as_fat;
-                p.fat_is_final = true;
-                p.min_r = as_rmin;
-                p.max_r = as_rmax;
-                p.hit_bonus += 10;
-                p.dmg_mult = as_dmg;
-                if execute_attack(b, uid, ti, &p) { return 1; }
+            let a = &b.actors[uid];
+            let slot=usize::try_from(cand.slot_idx).ok().or_else(||a.find_skill_slot_idx(SSID_AIMED_SHOT));
+            if let Some(p)=AttackProfile::aimed_slot(a,slot) {
+                if super::bow::valid(b,uid,ti,slot,&p) && execute_attack(b,uid,ti,&p) {return 1;}
             }
-            step_actor_regime(b, uid, fallback_regime)
+            step_actor_regime(b,uid,fallback_regime)
         }
         14 => {
             if try_rotate(b, uid, cand.target_uid as usize, cand.slot_idx) {

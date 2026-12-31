@@ -77,15 +77,7 @@ fn shots(a: &FlatActor) -> Vec<Shot> {
             continue;
         }
         if slot.ssid == SSID_AIMED_SHOT {
-            let mut p = primary;
-            (p.ap_cost, p.fat_cost) = a.slot_ap_fat_by_idx(i);
-            (p.min_r, p.max_r) = a.slot_range_by_idx(i, 2, 8);
-            p.fat_is_final = true;
-            p.is_aimed = true;
-            #[cfg(feature="decision-trace")]
-            { p.source_slot=Some(i); }
-            p.hit_bonus += 10;
-            p.dmg_mult = if slot.dmg_mult_pct > 0 { f32::from(slot.dmg_mult_pct) * 0.01 } else { 1.10 };
+            let Some(p) = AttackProfile::aimed_slot(a,Some(i)) else {continue;};
             out.push(Shot { profile: p, burns: false });
         } else if slot.ssid == SSID_SECONDARY_ATTACK && slot.sec_flags16() & SEC_FL_FLAMING_ARROWS != 0 {
             out.extend(AttackProfile::secondary_slot_of(a, i as i16).map(|profile| Shot { profile, burns: true }));

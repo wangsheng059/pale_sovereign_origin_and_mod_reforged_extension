@@ -170,20 +170,7 @@ fn candidate_attack_profile_for_feats(a: &FlatActor, c: &CandidateAction) -> Opt
             p.is_decap = true;
             Some(p)
         }
-        13 => {
-            let mut p = AttackProfile::primary_of(a);
-            p.is_ranged = true;
-            p.is_aimed = true;
-            p.hit_bonus += 10;
-            if let Some(sl) = a.find_skill_slot(SSID_AIMED_SHOT) {
-                if sl.dmg_mult_pct > 0 {
-                    p.dmg_mult = (sl.dmg_mult_pct as f32) * 0.01;
-                }
-            } else {
-                p.dmg_mult = 1.10;
-            }
-            Some(p)
-        }
+        13 => AttackProfile::aimed_slot(a,usize::try_from(c.slot_idx).ok()),
         17 => {
             let mut p = AttackProfile::primary_of(a);
             p.is_ranged = true;

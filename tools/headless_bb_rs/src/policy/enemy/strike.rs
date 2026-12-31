@@ -115,7 +115,7 @@ pub(super) fn toughness(t: &FlatActor) -> f32 {
 }
 
 /// Chance of a kill for damage that spreads by a quarter around `raw`.
-pub(super) fn kill_share(raw: f32, left: f32) -> f32 {
+pub(in crate::policy) fn kill_share(raw: f32, left: f32) -> f32 {
     ((raw / left.max(1.0) - 0.75) / 0.5).clamp(0.0, 1.0)
 }
 

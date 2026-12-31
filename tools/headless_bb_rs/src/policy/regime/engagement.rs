@@ -13,14 +13,14 @@ pub(super) fn try_attacks_and_walls(
 ) -> Option<u8> {
     let StepContext { uid, regime, a, side, my_zoc, foes, n_active_foes, min_ed, .. } = *ctx;
 
-    let pri_eff_fat = a.active_skill_fat_cost(pri.fat_cost);
+    let pri_eff_fat = pri.priced_fatigue(&a);
     // Gen 88 Round 6 (#87): `rf_zombie_orc_bite` stays legal even when disarmed or weaponless!
     let zob_slot_prof: Option<AttackProfile> = a.find_skill_slot_idx(SSID_ZOMBIE_ORC_BITE).and_then(|idx| {
         if a.is_live_slot_root_unusable(SSID_ZOMBIE_ORC_BITE) {
             return None;
         }
         let p_z = AttackProfile::from_secondary_slot(&a, a.skill_slots[idx], a.slot_dmg_meta[idx], Some(idx));
-        let f_z = a.active_skill_fat_cost(p_z.fat_cost);
+        let f_z = p_z.priced_fatigue(&a);
         if a.ap >= p_z.ap_cost && a.can_afford_skill_fat(f_z) {
             Some(p_z)
         } else {
@@ -37,7 +37,7 @@ pub(super) fn try_attacks_and_walls(
                     return None;
                 }
                 let p_c = AttackProfile::from_secondary_slot(&a, sl, a.slot_dmg_meta[idx], Some(idx));
-                let f_c = a.active_skill_fat_cost(p_c.fat_cost);
+                let f_c = p_c.priced_fatigue(&a);
                 if a.ap >= p_c.ap_cost && a.can_afford_skill_fat(f_c) {
                     Some(p_c)
                 } else {
@@ -55,7 +55,7 @@ pub(super) fn try_attacks_and_walls(
         pri
     };
     let active_pri_eff_fat = if use_zob_fallback {
-        a.active_skill_fat_cost(active_pri.fat_cost)
+        active_pri.priced_fatigue(&a)
     } else {
         pri_eff_fat
     };
@@ -598,6 +598,12 @@ pub(super) fn try_attacks_and_walls(
             if ev > best_ev {
                 best_ev = ev;
                 best_ti = Some(fi);
+            }
+        }
+        if pri.is_ranged && my_zoc == 0 && a.skills & SK_AIMED_SHOT != 0 && !b.has_own_ai(uid) && !b.is_mirror && !a.enemy_reply {
+            if let Some(c) = crate::policy::bow::choose(b,uid,foes,best_ti,&pri) {
+                super::record_regime_probe(c);
+                if crate::policy::execute_candidate_rs(b,uid,&c,REGIME_NO_FALLBACK) == 1 {return Some(1);}
             }
         }
         if let Some(ti) = best_ti {

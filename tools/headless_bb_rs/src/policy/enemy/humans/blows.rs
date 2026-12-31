@@ -38,8 +38,6 @@ const RUNNER: f32 = 0.5;
 /// `GlobalHitchanceValueMult`.
 const HIT_VALUE: f32 = 1.1;
 
-/// `AdditionalHitChance` of `actives.aimed_shot`.
-const AIMED_PER_TILE: i32 = -2;
 
 /// The blow an enemy strikes at `target` with where it has decided to attack: its plain attack or another
 /// single-target skill of the weapon.
@@ -338,12 +336,10 @@ fn blow_of(a: &FlatActor, slot: usize) -> AttackProfile {
         }
         return p;
     }
-    let mut p = AttackProfile::from_secondary_slot(a, a.skill_slots[slot], a.slot_dmg_meta[slot], Some(slot));
-    p.is_aimed = a.skill_slots[slot].ssid == SSID_AIMED_SHOT;
-    if p.is_aimed && a.dist_of(Some(slot)).is_none() {
-        p.dist_pen = AIMED_PER_TILE;
+    if a.skill_slots[slot].ssid == SSID_AIMED_SHOT {
+        if let Some(p) = AttackProfile::aimed_slot(a,Some(slot)) {return p;}
     }
-    p
+    AttackProfile::from_secondary_slot(a, a.skill_slots[slot], a.slot_dmg_meta[slot], Some(slot))
 }
 
 /// The aimed shot at its own price, range and accuracy.

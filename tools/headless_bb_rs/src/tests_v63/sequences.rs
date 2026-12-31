@@ -610,3 +610,65 @@ fn mentor_checks_effective_necro_damage_before_spending_the_last_spell_on_a_woun
     assert!(b.actors[2].weaken_turns > 0);
     assert_eq!(b.actors[0].ap, 0);
 }
+
+fn archer_with_two_shots(ammo: i16) -> Value {
+    let mut u = unit(1, 0, 4, 3);
+    u["isRng"] = json!(true);
+    u["canMelee"] = json!(false);
+    u["ammo"] = json!(ammo);
+    u["isBow"] = json!(true);
+    u["skSlots"] = json!([
+        ["actives.quick_shot", 4, 12, 1, 7, 0, 13, 100, 0, 35, 137],
+        ["actives.aimed_shot", 7, 15, 1, 8, 10, 13, 110, 91, 40, 137]
+    ]);
+    u["skDist"] = json!([-4, -2]);
+    u["pMaxR"] = json!(7);
+    u["pFat"] = json!(12);
+    u["pQuick"] = json!(true);
+    u
+}
+
+#[test]
+fn aimed_shots_use_their_own_profile_and_recheck_the_target_on_execution() {
+    let mut b = board(vec![archer_with_two_shots(3), unit(2, 1, 4, 11)], vec![]);
+    let c = generate_candidates_unpruned_rs(&b, 0)
+        .into_iter()
+        .find(|c| c.kind == 13)
+        .unwrap();
+    let p = AttackProfile::aimed_slot(&b.actors[0], Some(c.slot_idx as usize)).unwrap();
+    assert!(p.is_aimed && !p.is_quick_shot);
+    assert_eq!(
+        (p.max_r, p.dist_pen, p.hit_bonus, p.ap_cost, p.fat_cost),
+        (8, -2, 10, 7, 15)
+    );
+    assert!((p.dir_mult - 0.40).abs() < 0.0001 && (p.dmg_mult - 1.1).abs() < 0.0001);
+    let mut stale = b.clone();
+    stale.actors[1].side = 0;
+    assert_eq!(
+        execute_candidate_rs(&mut stale, 0, &c, REGIME_NO_FALLBACK),
+        0
+    );
+    assert_eq!(stale.actors[0].ap, 9);
+    b.actors[0].perks2 |= PERK2_HIP_SHOOTER;
+    assert_eq!(execute_candidate_rs(&mut b, 0, &c, REGIME_NO_FALLBACK), 1);
+    assert_eq!(
+        (
+            b.actors[0].ap,
+            b.actors[0].fat,
+            b.actors[0].ammo,
+            b.actors[0].hip_shooter_cnt
+        ),
+        (2, 15, 2, 0)
+    );
+}
+
+#[test]
+fn bow_policy_keeps_one_aimed_arrow_when_the_second_quick_shot_is_not_affordable() {
+    for (ammo, spent, ap) in [(1, 0, 2), (3, 100, 2), (3, 0, 5)] {
+        let mut u = archer_with_two_shots(ammo);
+        u["fat"] = json!(spent);
+        let mut b = board(vec![u, unit(2, 1, 4, 6)], vec![]);
+        assert_eq!(step_actor_regime(&mut b, 0, REGIME_DEFAULT), 1);
+        assert_eq!(b.actors[0].ap, ap, "ammo {ammo}, spent {spent}");
+    }
+}
