@@ -1673,7 +1673,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             local err = null;
             try
             {
-                local enemy = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Enemy, _arena.X + 4, _arena.Y + 3);
+                local enemy = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Enemy, _arena.X + 2, _arena.Y + 3);
                 spawned.push(enemy);
                 T.equipLoadout(enemy, "scripts/items/weapons/staff_sling", null, "scripts/items/armor/leather_tunic", null);
                 local enemySling = enemy.getSkills().getSkillByID("actives.sling_stone");
@@ -1682,14 +1682,22 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 c.eq(::PaleSovereign.getUndeadBackground(enemy), null, "getUndeadBackground safe on enemy without getBackground");
                 c.eq(enemySling.isUsable(), true, "enemy sling_stone_skill.isUsable() works when unengaged");
 
-                local heavyEnemy = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Enemy, _arena.X + 6, _arena.Y + 3);
+                local heavyEnemy = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Enemy, _arena.X + 4, _arena.Y + 3);
                 spawned.push(heavyEnemy);
                 T.equipLoadout(heavyEnemy, "scripts/items/weapons/heavy_staff_sling", null, "scripts/items/armor/leather_tunic", null);
                 local heavySling = heavyEnemy.getSkills().getSkillByID("actives.sling_heavy_stone");
                 c.ok(heavySling != null, "enemy equipped heavy_staff_sling has actives.sling_heavy_stone");
                 c.eq(heavySling.isUsable(), true, "enemy sling_heavy_stone_skill.isUsable() works when unengaged");
 
-                local allyNoBg = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Player, _arena.X + 5, _arena.Y + 3);
+                // Melee blockers exert Zone of Control (slings do not).
+                local allyBlocker = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Player, _arena.X + 3, _arena.Y + 3);
+                spawned.push(allyBlocker);
+                T.equipLoadout(allyBlocker, "scripts/items/weapons/arming_sword", null, "scripts/items/armor/leather_tunic", null);
+                local enemyBlocker = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Enemy, _arena.X + 3, _arena.Y + 4);
+                spawned.push(enemyBlocker);
+                T.equipLoadout(enemyBlocker, "scripts/items/weapons/arming_sword", null, "scripts/items/armor/leather_tunic", null);
+
+                local allyNoBg = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Player, _arena.X + 2, _arena.Y + 4);
                 spawned.push(allyNoBg);
                 allyNoBg.setFaction(::Const.Faction.Player);
                 allyNoBg.m.IsControlledByPlayer = true;
@@ -1701,6 +1709,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 c.eq(enemySling.isUsable(), false, "enemy sling_stone_skill.isUsable() false when engaged in melee");
                 c.eq(heavyEnemy.isEngagedInMelee(), true, "heavy slinger engaged in melee");
                 c.eq(heavySling.isUsable(), false, "enemy sling_heavy_stone_skill.isUsable() false when engaged in melee");
+                c.eq(allyNoBg.isEngagedInMelee(), true, "player-controlled non-player slinger engaged in melee");
                 c.eq(allySling.isUsable(), false, "player-controlled non-player actor sling_stone_skill.isUsable() survives missing getBackground");
 
                 shepherd = roster.create("scripts/entity/tactical/player");
@@ -1714,8 +1723,8 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 c.eq(shepherd.isEngagedInMelee(), true, "shepherd stands adjacent to enemy");
                 c.eq(shSling.isUsable(), true, "shepherd retains sling_stone bonus while engaged in melee");
 
-                local origBg = shepherd.getBackground();
-                shepherd.m.Background = ::WeakTableRef(origBg);
+                // Wrap directly without keeping a local strong reference so removeByID leaves a dangling WeakTableRef.
+                shepherd.m.Background = ::WeakTableRef(shepherd.getBackground());
                 shepherd.getSkills().removeByID("background.shepherd");
                 c.eq(::MSU.isNull(shepherd.getBackground()), true, "shepherd background is dangling WeakTableRef");
                 c.eq(::PaleSovereign.getUndeadBackground(shepherd), null, "getUndeadBackground safe on dangling WeakTableRef background");
