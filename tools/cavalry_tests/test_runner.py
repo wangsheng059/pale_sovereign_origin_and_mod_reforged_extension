@@ -105,13 +105,13 @@ class RunnerTests(unittest.TestCase):
             store.assert_called_once()
 
     def test_long_runs_do_not_precede_faster_feedback_or_share_the_last_result_screen(self):
-        groups = runner.resolve_groups("g13,g14,release,g16,g18,g9,g9,g17")
+        groups = runner.resolve_groups("g14,release,g16,g18,g9,g9,g17")
         plans, standalone = runner.plan_campaigns(groups)
         self.assertEqual(plans[-1]["groups"], ["g14"])
-        self.assertEqual(standalone, ["g9", "g17", "g13"])
+        self.assertEqual(standalone, ["g9", "g17"])
         self.assertCountEqual([g for plan in plans for g in plan["groups"]] + standalone, groups)
         with patch.object(runner, "run_live_group", return_value=1) as run:
-            result = runner.run_live_groups(["g13", "g9"], packages={"fake": "hash"}, origin="test")
+            result = runner.run_live_groups(["g9", "g17"], packages={"fake": "hash"}, origin="test")
             self.assertEqual(result, (1, ["g9"]))
             run.assert_called_once()
             self.assertEqual(run.call_args.args, ("g9",))
@@ -148,37 +148,6 @@ class RunnerTests(unittest.TestCase):
                 job.close()
                 other.terminate()
                 other.wait(timeout=5)
-
-    def test_sidecar_refuses_busy_port_and_cleans_failed_start(self):
-        import socket
-        with TemporaryDirectory() as folder:
-            server = runner.PlanBSidecar(True)
-            server.server_exe = Path(folder) / "fake.exe"
-            server.server_exe.touch()
-            with patch.object(socket, "socket") as factory, patch.object(runner.subprocess, "Popen") as launch:
-                factory.return_value.__enter__.return_value.bind.side_effect = OSError("already running")
-                with self.assertRaisesRegex(RuntimeError, "already in use"):
-                    server.__enter__()
-                launch.assert_not_called()
-                self.assertEqual(server.temp_files, [])
-                factory.return_value.__enter__.return_value.bind.side_effect = None
-                launch.side_effect = OSError("launch interrupted")
-                with patch.object(runner, "move_to_recycle_bin", side_effect=lambda p: p.unlink()):
-                    with self.assertRaisesRegex(OSError, "launch interrupted"):
-                        server.__enter__()
-                self.assertEqual(server.temp_files, [])
-                self.assertTrue(server._out_fh.closed and server._err_fh.closed)
-
-    def test_plan_b_models_invalidate_only_their_own_results(self):
-        with TemporaryDirectory() as folder, patch.object(runner, "ROOT", Path(folder)):
-            backend = Path(folder) / "plan_b_ai"
-            backend.mkdir()
-            model = backend / "weights.onnx"
-            model.write_bytes(b"version one")
-            first, standalone = runner.tests_digest("g13"), runner.tests_digest("g17")
-            model.write_bytes(b"version two")
-            self.assertNotEqual(first, runner.tests_digest("g13"))
-            self.assertEqual(standalone, runner.tests_digest("g17"))
 
     def test_failure_after_last_group_never_becomes_cacheable_success(self):
         for errors in ([], ["post-combat cleanup failure"]):

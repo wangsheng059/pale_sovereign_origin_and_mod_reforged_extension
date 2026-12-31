@@ -1,14 +1,5 @@
-// A new campaign may follow a campaign with a different ruleset in the same process.
-// Capture each upstream value exactly once and always write absolute values.
-local S = ::PaleSovereign, F = S.FH;
-F.BalanceSources <- {};
-F.balanceValue <- function(id, obj, field, value, enabled)
-{
-    local cache=this.BalanceSources;
-    if (!(id in cache)) cache[id] <- obj[field];
-    obj[field]=enabled ? value : cache[id];
-};
 // World spawn resource floors only; beast stats, armor, XP, prices and pet strengths stay at registered values.
+local S = ::PaleSovereign, F = S.FH;
 F.BeastResourceFloors <- {
     WildWyvern = 175,
     WildWyvernYoung = 115,

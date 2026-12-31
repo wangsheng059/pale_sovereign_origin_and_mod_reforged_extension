@@ -353,7 +353,7 @@ if (!("Cultist_Sacrifice" in ::Const.Tactical.Actor))
 		Armor = [0, 0], FatigueRecoveryRate = 25
 	};
 	::Const.Tactical.Actor.Cultist_Prophet <- {
-		XP = 300, ActionPoints = 9, Hitpoints = 80, Bravery = 120, Stamina = 100,
+		XP = 300, ActionPoints = 9, Hitpoints = 80, Bravery = 120, Stamina = 180,
 		MeleeSkill = 80, RangedSkill = 25, MeleeDefense = 25, RangedDefense = 25,
 		Initiative = 100, FatigueEffectMult = 1.0, MoraleEffectMult = 1.0,
 		Armor = [0, 0], FatigueRecoveryRate = 25

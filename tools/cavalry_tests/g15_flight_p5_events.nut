@@ -1006,7 +1006,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
     {
         T.caseRun(138, "test_138_skill_particle_vfx_and_92_mount_barding_lore_descriptions", function(c)
         {
-            // 1. Audit all 64 mounts + 28 bardings (92 definitions) for a short one or two sentence description (long lore removed 2026-12-28):
+            // 1. Audit all 70 mounts + 34 bardings (104 definitions) for a short one or two sentence description (long lore removed 2026-12-28):
             c.eq(M.Mounts.len(), 70, "M.Mounts contains all 70 mounts (43 ground + 27 flying)");
             c.eq(M.Armors.len(), 34, "M.Armors contains all 34 bardings (22 ground + 12 flying)");
             foreach (mid, mdef in M.Mounts)

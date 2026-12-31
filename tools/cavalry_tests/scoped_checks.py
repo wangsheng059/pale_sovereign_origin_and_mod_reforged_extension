@@ -45,7 +45,7 @@ def panel_source(source, group):
 
 def combat_source(source, group):
     selected = {"g21gear": GEAR, "g21units": UNITS, "g21damage": DAMAGE,
-                "g21local": set(range(2101, 2125)) - {2121}}[group]
+                "g21local": set(range(2101, 2126)) - {2121}}[group]
     anchor = "local cPlanA=T.newChecker();"
     if source.count(anchor) != 1 or source.count('T.logGroupDone("g21");') != 1:
         raise ValueError("Unexpected g21 control flow")

@@ -1797,10 +1797,7 @@ local function frontier(c)
             corpse_colossus=240, carnage_fiend=129, headless_rider=90
         };
         foreach(k,hp in expectedHP)
-        {
             c.eq(S.TierBranches[k].Stats[0],hp,k+" hardcoded HP "+hp);
-            c.ok(!((k+".HP") in F.BalanceSources),k+" removed from BalanceSources");
-        }
         c.eq(values(S.TierBranches.bloated_corpse.Stats),"153,49,1,0,60,8","bloated_corpse stats");
         c.eq(values(S.TierBranches.fallen_hero.Stats),"122,55,4,0,60,8","fallen_hero stats");
         c.eq(values(S.TierBranches.fallen_hero.StatRanges.MeleeSkill),"52,58","fallen_hero MeleeSkill range");
@@ -1868,79 +1865,6 @@ local function frontier(c)
             local uiData=dh.convertItemToUIData(axe,false,null);
             c.ok(uiData!=null && ("eimoVL" in uiData) && uiData.eimoVL==1,"EIMO data_helper attaches eimoVL");
             ::Const.EIMO.visibilityLevel=prevVL;
-        }
-
-        // 5. Diagnostic probe: unarmored units' armor values, BaseProperties, CurrentProperties, items and skills.
-        local cases=[
-            ["militia_background","player"],
-            ["graverobber_background","player"],
-            ["peddler_background","player"],
-            ["pale_skeleton_background","player"],
-            ["pale_zombie_background","player"],
-            ["pale_ghost_background","player"],
-            ["enemies/bandit_thug","enemy"],
-            ["enemies/orc_young","enemy"]
-        ];
-        local logUnitArmor = function(tag, u)
-        {
-            local bp=u.getBaseProperties(), cp=u.getCurrentProperties();
-            local bodyItem=u.getItems().getItemAtSlot(::Const.ItemSlot.Body);
-            local headItem=u.getItems().getItemAtSlot(::Const.ItemSlot.Head);
-            local armorSkills="", errs=0;
-            foreach(sk in u.getSkills().getAllSkillsOfType(::Const.SkillType.All))
-            {
-                try {
-                    local testP = clone bp;
-                    testP.Armor=[0,0]; testP.ArmorMax=[0,0]; testP.ArmorMult=[1.0,1.0];
-                    sk.onUpdate(testP);
-                    if (testP.Armor[0]!=0 || testP.Armor[1]!=0 || testP.ArmorMax[0]!=0 || testP.ArmorMax[1]!=0)
-                        armorSkills += "U:" + sk.getID() + "(" + testP.Armor[0] + "/" + testP.Armor[1] + ") ";
-                    testP.Armor=[0,0]; testP.ArmorMax=[0,0]; testP.ArmorMult=[1.0,1.0];
-                    sk.onAfterUpdate(testP);
-                    if (testP.Armor[0]!=0 || testP.Armor[1]!=0 || testP.ArmorMax[0]!=0 || testP.ArmorMax[1]!=0)
-                        armorSkills += "A:" + sk.getID() + "(" + testP.Armor[0] + "/" + testP.Armor[1] + ") ";
-                } catch(e) { ++errs; }
-            }
-            local bgID="none";
-            try { local bg=u.getBackground(); if (bg!=null) bgID=bg.getID(); } catch(e) {}
-            T.logPair("unarmored_diag_"+tag,{
-                bg=bgID,
-                ga0=u.getArmor(0), ga1=u.getArmor(1),
-                gam0=u.getArmorMax(0), gam1=u.getArmorMax(1),
-                bp0=bp.Armor[0], bp1=bp.Armor[1],
-                cp0=cp.Armor[0], cp1=cp.Armor[1],
-                cm0=cp.ArmorMult[0], cm1=cp.ArmorMult[1],
-                body=bodyItem==null?"null":bodyItem.getID(),
-                head=headItem==null?"null":headItem.getID(),
-                errs=errs,
-                skills=armorSkills
-            });
-        };
-        foreach(idx, row in cases)
-        {
-            local u=row[1]=="player" ? actor(1+idx%4, 4+idx/4, "player", player) : actor(1+idx%4, 4+idx/4, row[0], enemy);
-            if (row[1]=="player") u.setStartValuesEx([row[0]], false);
-            foreach(slot in [::Const.ItemSlot.Body, ::Const.ItemSlot.Head])
-            {
-                local it=u.getItems().getItemAtSlot(slot);
-                if (it!=null) u.getItems().unequip(it);
-            }
-            u.getSkills().update();
-            logUnitArmor(row[0], u);
-        }
-        // Also inspect starting roster brothers with armor temporarily removed (and restored).
-        local roster=::World.getPlayerRoster().getAll();
-        foreach(ri, bro in roster)
-        {
-            local bIt=bro.getItems().getItemAtSlot(::Const.ItemSlot.Body);
-            local hIt=bro.getItems().getItemAtSlot(::Const.ItemSlot.Head);
-            if (bIt!=null) bro.getItems().unequip(bIt);
-            if (hIt!=null) bro.getItems().unequip(hIt);
-            bro.getSkills().update();
-            logUnitArmor("roster_"+ri, bro);
-            if (bIt!=null) bro.getItems().equip(bIt);
-            if (hIt!=null) bro.getItems().equip(hIt);
-            bro.getSkills().update();
         }
     }
     T.installBootstrap(mod,{

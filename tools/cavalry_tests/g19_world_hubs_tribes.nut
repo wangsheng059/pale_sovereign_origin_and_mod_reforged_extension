@@ -423,7 +423,7 @@ local function selection(c)
     local function switchCrossMatrix(c)
     {
         local mire=F.getHub("orc_mirefang"), barb=F.getHub("barbarian"), blood=F.getHub("orc_bloodfang");
-        local camp=F.site(barb), oldDay=F.D.Day, oldLocked=F.D.Locked.ElementalPhys;
+        local camp=F.site(barb), oldDay=F.D.Day;
         local user=::World.State.getPlayer(), oldPos=user.getPos();
         local oldOverride=M.Enemies.SettingsOverride;
         local flSet=S.MSU.ModSettings.getSetting("PaleFlight_Enabled");
@@ -480,12 +480,11 @@ local function selection(c)
             flSet.set(oldFl,true,false);M.Enemies.SettingsOverride=oldOverride;
             z.NorthRelation=oldRel;F.syncNorth();user.setPos(oldPos);
             foreach (h in [mire,barb,blood]) if (h.UID in savedBal) h.Balance=savedBal[h.UID];
-            F.D.Locked.ElementalPhys=oldLocked;F.syncBalance();F.D.Day=oldDay;
+            F.D.Day=oldDay;
             throw e;
         }
 
         foreach (h in [mire,barb,blood]) if (h.UID in savedBal) h.Balance=savedBal[h.UID];
-        F.D.Locked.ElementalPhys=oldLocked;F.syncBalance();
         F.D.Day=oldDay;
     }
     local function rosterSamplingAndPricing(c)
