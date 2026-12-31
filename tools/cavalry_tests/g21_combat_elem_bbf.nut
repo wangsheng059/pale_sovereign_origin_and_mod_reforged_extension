@@ -829,7 +829,7 @@ local function frontier(c)
         foreach (mode in ["direct","dot"])
         {
             local fw=actor(6,1,"enemies/bp_flamewing_wyvern_boss");
-            c.eq(fw.getHitpointsMax(),960,"flamewing max HP 960");
+            c.eq(fw.getHitpointsMax(),1150,"flamewing max HP 1150");
             c.eq(E.deal(fw,a,null,2,100,"direct",0,false),0,"flamewing fire immune 0 dmg");
             fw.setHitpoints(385);
             c.ok(!fw.getFlags().has("pale_flamewing_phase2"),"flamewing 385 HP stays P1 ("+mode+")");
