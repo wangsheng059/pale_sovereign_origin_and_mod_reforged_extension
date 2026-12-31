@@ -212,6 +212,9 @@ impl LiveActorSkillMap {
     /// Resolve the exact original Battle Brothers `"actives.*"` skill ID for a selected `CandidateAction`
     /// directly from the parser-preserved `slot_sids` mapping (and col-6 `raw_rows` for bitmask-only actions).
     pub fn resolve_selected_skill_id(&self, a: &FlatActor, cand: &CandidateAction) -> String {
+        if let Some(action)=super::RiderAction::from_kind(cand.kind) {
+            return if action.ready(a) { action.sid().to_owned() } else { String::new() };
+        }
         if cand.slot_idx >= 0 {
             let si = cand.slot_idx as usize;
             let n = (a.n_skill_slots as usize).min(MAX_SKILL_SLOTS);
@@ -1547,13 +1550,19 @@ impl FlatActor {
         self.slot_fat_add = [self.skill_fat_add; MAX_SKILL_SLOTS];
         self.slot_dist = [DIST_UNKNOWN; MAX_SKILL_SLOTS];
         self.live_spear_zero_baked = 0;
+        self.live_rider_actions = 0;
         *map = LiveActorSkillMap::default();
         let mut set_pri = false;
         for (raw_i, item) in arr.iter().enumerate() {
             let Some(a) = item.as_array() else { continue; };
             if a.len() < 5 { continue; }
             let sid = a[0].as_str().unwrap_or("");
-            if is_rider_skill(sid) { continue; }
+            if let Some(action)=super::RiderAction::from_sid(sid) {
+                let flags=a.get(6).and_then(|x|x.as_u64()).unwrap_or(8) as u16;
+                action.store(self,flags & SSLOT_FL_USABLE != 0);
+                if action==super::RiderAction::Shriek {self.flight.shriek=true;}
+                continue;
+            }
             if self.mount.riding && is_barred_in_saddle(sid) {
                 self.mount.foot.spearwall |= sid == "actives.spearwall";
                 continue;

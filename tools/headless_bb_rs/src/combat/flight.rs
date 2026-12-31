@@ -1101,7 +1101,7 @@ pub fn can_bone_dragon_breath(b: &FlatBattleState, uid: usize) -> bool {
         || (a.mount.breed != MountBreed::BoneDragon && !a.flight.has_bone_dragon_breath())
         || a.flight.breath_cd > 0
         || a.ap < 4
-        || a.mount.fat_left() < 20
+        || a.mount.fat_left() < 20 + i16::from(a.mount.traits.breath)
     {
         return false;
     }
@@ -1130,13 +1130,18 @@ pub fn execute_bone_dragon_breath(b: &mut FlatBattleState, uid: usize, target_ti
     if !(1..=max_r).contains(&dist) {
         return false;
     }
+    let occupant=b.occ_actor[target_tile as usize];
+    if occupant>=0 && b.actors[occupant as usize].is_airborne()!=user_air {return false;}
     if !user_air && (b.map.levels[target_tile as usize] - b.map.levels[origin as usize]).abs() > 4 {
         return false;
     }
 
     b.actors[uid].ap -= 4;
     b.actors[uid].used_skill = 1;
-    b.actors[uid].mount.add_fat(20);
+    #[cfg(feature="decision-trace")]
+    crate::policy::observation::mark(b,uid,None,RiderAction::Bone.sid(),occupant,target_tile);
+    let cost=20 + i16::from(b.actors[uid].mount.traits.breath);
+    b.actors[uid].mount.add_fat(cost);
     b.actors[uid].flight.breath_cd = 2;
 
     let (cone, nc) = bone_dragon_cone_tiles(&b.map, origin, target_tile);
@@ -1161,12 +1166,12 @@ pub fn execute_bone_dragon_breath(b: &mut FlatBattleState, uid: usize, target_ti
         ..AttackProfile::default()
     };
 
-    for &ct in &cone[..nc] {
+    let locked=cone.map(|ct|if ct>=0 {b.occ_actor[ct as usize]}else{-1});
+    for (&ct,&occ) in cone[..nc].iter().zip(&locked) {
         if ct < 0 || !b.actors[uid].alive() {
             continue;
         }
-        let occ = b.occ_actor[ct as usize];
-        if occ < 0 || (occ as usize) == uid {
+        if occ < 0 || (occ as usize) == uid || b.occ_actor[ct as usize]!=occ {
             continue;
         }
         let tu = occ as usize;

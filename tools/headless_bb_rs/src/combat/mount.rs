@@ -219,7 +219,7 @@ pub(super) fn shot_hit(b: &FlatBattleState, atk: usize, tgt: usize) -> [f32; 3] 
 
 fn is_poisoned(t: &FlatActor) -> bool {
     t.poison_turns > 0 || t.spider_poison_turns > 0 || t.corpse_poison_turns > 0 || t.undead_poison_turns > 0
-        || t.mount.venom_turns > 0
+        || t.mount.venom_turns > 0 || t.soul.venom > 0
 }
 
 fn is_bleeding(t: &FlatActor) -> bool {
@@ -553,6 +553,10 @@ pub(super) fn strike_damage(a: &FlatActor, prof: &AttackProfile) -> Option<(i32,
         MountStrike::Venom if tier >= 3 => Some((45, 65)),
         MountStrike::Venom => Some((35, 55)),
         MountStrike::DragonBreath => Some((42, 58)),
+        MountStrike::WyvernSpit if a.mount.riding => Some(match tier {4..=i32::MAX=>(38,52),3=>(32,44),_=>(26,36)}),
+        MountStrike::WyvernSpit => Some(if prof.dir_mult>0.32 {(34,50)} else {(24,36)}),
+        MountStrike::VultureEmber => Some((24,36)),
+        MountStrike::TailSting => Some(if prof.dir_mult>0.30 {(48,68)}else{(34,50)}),
     }
 }
 
@@ -914,11 +918,14 @@ fn status_tick(b: &mut FlatBattleState, uid: usize, damage: u8) -> bool {
 /// Wolf bleeding and serpent venom: once per round, on waiting or at the end of the turn.
 pub(super) fn tick_statuses(b: &mut FlatBattleState, uid: usize) -> bool {
     let round = b.round;
-    let soul = &mut b.actors[uid].soul;
-    if soul.venom > 0 && soul.venom_round != round {
-        soul.venom_round = round;
-        let damage = soul.venom_damage;
-        if !status_tick(b, uid, damage.into()) { return false; }
+    let a = &mut b.actors[uid];
+    if a.soul.venom > 0 && a.soul.venom_round != round {
+        a.soul.venom_round = round;
+        let damage = a.soul.venom_damage;
+        let immune = a.perks2 & PERK2_IMM_POISON != 0;
+        a.soul.venom = if immune { 0 } else { a.soul.venom - 1 };
+        if a.soul.venom == 0 { a.add_init_base(10); }
+        if !immune && !status_tick(b, uid, damage) { return false; }
     }
     let m = &mut b.actors[uid].mount;
     if m.mounted_bleed_ticks > 0 && m.mounted_bleed_round != round {
@@ -962,6 +969,7 @@ pub(super) fn on_turn_end(b: &mut FlatBattleState, uid: usize) -> bool {
     }
     let a = &mut b.actors[uid];
     let mut m = a.mount;
+    if expires(&mut a.flight.shriek_turns) { a.brav += 15; }
     if expires(&mut m.nightmare_turns) { a.brav += 15; }
     if expires(&mut m.venom_turns) { a.add_init_base(15); }
     if expires(&mut m.direwolf_turns) { a.add_init_base(20); }
@@ -982,6 +990,7 @@ fn expires(turns: &mut u8) -> bool {
 
 /// Bookkeeping of the rider's own movement. `ap_cost` was already paid.
 pub(super) fn after_move(a: &mut FlatActor, steps: i8, ap_cost: i16) {
+    let air = a.is_airborne();
     let m = &mut a.mount;
     if !m.riding {
         return;
@@ -991,7 +1000,8 @@ pub(super) fn after_move(a: &mut FlatActor, steps: i8, ap_cost: i16) {
     if m.light && m.refunded < 2 {
         let tiles = i16::from(steps.max(0)).min(2 - i16::from(m.refunded));
         m.refunded += tiles as u8;
-        a.ap += tiles.min((ap_cost - i16::from(steps)).max(0));
+        // Fly-over already charged the discounted amount before movement.
+        if !air { a.ap += tiles.min((ap_cost - i16::from(steps)).max(0)); }
     }
 }
 

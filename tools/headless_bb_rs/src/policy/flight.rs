@@ -60,7 +60,7 @@ pub fn step_flyer(b: &mut FlatBattleState, uid: usize) -> Option<u8> {
         }
 
         // (c) Wyvern / Vulture ranged spit (`4 AP`, `14` mount fat, r=2..4) when mount fatigue has headroom.
-        if a.flight.has_spit_venom()
+        if (a.flight.has_spit_venom() || a.flight.shriek)
             && a.mount.fat_left() >= 14 + next_hov
             && try_flyer_spit(b, uid)
         {
@@ -209,7 +209,7 @@ fn step_solo_flyer(b: &mut FlatBattleState, uid: usize) -> u8 {
     }
 
     // 5. Wyvern / Vulture Spit (`4 AP`, `14` fat) when not forced into anti-kite melee.
-    if b.actors[uid].flight.has_spit_venom() && try_flyer_spit(b, uid) {
+    if try_flyer_spit(b, uid) {
         return 1;
     }
 
@@ -318,7 +318,7 @@ fn try_eagle_mark(b: &mut FlatBattleState, uid: usize) -> bool {
             continue;
         }
         let d = b.map.tile_dist(a.tile, e.tile);
-        if (1..=8).contains(&d) && can_aim(b, uid, a.tile, e.tile) {
+        if (1..=i32::from(a.vision.max(8))).contains(&d) && can_aim(b, uid, a.tile, e.tile) {
             let sc = enemy_threat_score(e) + if e.is_airborne() { 25.0 } else { 0.0 };
             if best.is_none_or(|(bs, _)| sc > bs) {
                 best = Some((sc, i));
@@ -326,11 +326,7 @@ fn try_eagle_mark(b: &mut FlatBattleState, uid: usize) -> bool {
         }
     }
     let Some((_, ti)) = best else { return false };
-    b.actors[uid].ap -= 2;
-    b.actors[uid].used_skill = 1;
-    b.actors[uid].flight.marked_target_uid = (ti as i8).max(-1);
-    b.actors[ti].flight.flags |= FL_FLIGHT_EAGLE_MARKED;
-    true
+    super::rider_actions::mark(b,uid,ti)
 }
 
 /// T5 Bone Dragon `actives.pale_mount_bone_dragon_breath` (`4 AP`, `20` mount fat, 2T CD, 3-tile same-layer cone).
@@ -350,6 +346,7 @@ fn try_bone_dragon_breath(b: &mut FlatBattleState, uid: usize) -> bool {
         if !(1..=max_r).contains(&d) {
             continue;
         }
+        if b.occ_actor[t]>=0 && b.actors[b.occ_actor[t] as usize].is_airborne()!=user_air {continue;}
         if !user_air && (b.map.levels[t] - b.map.levels[origin as usize]).abs() > 4 {
             continue;
         }
@@ -387,65 +384,8 @@ fn try_bone_dragon_breath(b: &mut FlatBattleState, uid: usize) -> bool {
     best.is_some_and(|(_, aim)| execute_bone_dragon_breath(b, uid, aim))
 }
 
-/// Wyvern / Vulture ranged spit (`4 AP`, `14` mount/actor fat, range `2..=4`).
 fn try_flyer_spit(b: &mut FlatBattleState, uid: usize) -> bool {
-    let a = b.actors[uid];
-    if !a.flight.has_spit_venom() || a.ap < 4 {
-        return false;
-    }
-    let variant: u8 = if a.mount.family == MountFamily::Wyvern || (a.is_solo_flyer() && a.flight.size_value >= 7) {
-        2
-    } else {
-        1
-    };
-    if a.is_flying_rider() {
-        if a.mount.fat_left() < 14 {
-            return false;
-        }
-    } else if !a.can_afford_skill_fat(14) {
-        return false;
-    }
-    let mut best: Option<(f32, usize)> = None;
-    for i in 0..b.n_actors {
-        let e = &b.actors[i];
-        if !e.alive_on_map() || e.non_combatant() || e.side == a.side {
-            continue;
-        }
-        let d = b.map.tile_dist(a.tile, e.tile);
-        if (2..=4).contains(&d) && can_aim(b, uid, a.tile, e.tile) {
-            let sc = enemy_threat_score(e) + f32::from(e.body_arm + e.head_arm) * 0.12;
-            if best.is_none_or(|(bs, _)| sc > bs) {
-                best = Some((sc, i));
-            }
-        }
-    }
-    let Some((_, ti)) = best else { return false };
-    b.actors[uid].ap -= 4;
-    b.actors[uid].used_skill = 1;
-    if b.actors[uid].is_flying_rider() {
-        b.actors[uid].mount.fat = (b.actors[uid].mount.fat + 14).min(b.actors[uid].mount.fat_max);
-    } else {
-        b.actors[uid].spend_skill_fat(14);
-    }
-    // Variant 1: Vulture corrosive bile (armor strip + Distracted); Variant 2: Bone Wyvern breath (25..40 direct/armor dmg).
-    let mut p = AttackProfile::primary_of(&b.actors[uid]);
-    p.is_ranged = true;
-    p.ap_cost = 0;
-    p.fat_cost = 0;
-    p.fat_is_final = true;
-    p.min_r = 2;
-    p.max_r = 4;
-    p.channel = if variant==2 {ChannelRule::Acid} else {ChannelRule::Fire};
-    p.dmg_mult = if variant == 2 { 0.85 } else { 0.55 };
-    p.arm_mult = if variant == 1 { 1.45 } else { 1.10 };
-    p.dir_mult = 0.40;
-    let prev_ap = b.actors[uid].ap;
-    execute_attack(b, uid, ti, &p);
-    b.actors[uid].ap = prev_ap;
-    if variant == 1 && b.actors[ti].alive() {
-        b.distract(ti);
-    }
-    true
+    super::innate::step(b, uid)
 }
 
 /// Vulture Scavenge (`actives.pale_vulture_scavenge`, grounded only, `3 AP`, `10` fat, max 2/battle):
@@ -480,6 +420,12 @@ fn try_vulture_scavenge(b: &mut FlatBattleState, uid: usize) -> bool {
         }
     }
     let Some(ct) = target_tile else { return false };
+    scavenge_at(b, uid, ct)
+}
+
+pub(super) fn scavenge_at(b:&mut FlatBattleState,uid:usize,ct:usize)->bool {
+    #[cfg(feature="decision-trace")]
+    super::observation::mark(b,uid,None,RiderAction::Scavenge.sid(),-1,ct as i16);
     b.corpse_tile[ct] = 0;
     b.corpse_armor[ct] = 0;
     b.corpse_max_hp[ct] = 0;

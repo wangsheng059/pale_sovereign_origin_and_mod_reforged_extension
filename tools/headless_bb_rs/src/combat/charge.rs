@@ -955,7 +955,7 @@ pub fn execute_charge(b: &mut FlatBattleState, uid: usize, plan: &ChargePlan) ->
     }
     let rules = effective_charge_rules(&b.actors[uid], b.actors[uid].is_airborne());
     #[cfg(feature = "decision-trace")]
-    crate::policy::observation::mark(b,uid,None,if plan.spectral {"actives.pale_spectral_charge"} else {"actives.pale_mounted_charge"},
+    crate::policy::observation::mark(b,uid,None,if plan.spectral {"actives.pale_spectral_charge"} else if b.actors[uid].is_solo_flyer() {"actives.pale_beast_charge"} else {"actives.pale_mounted_charge"},
         plan.target as i16,b.actors[plan.target].tile);
     let mut input = RamInput {
         distance: plan.len as i32,

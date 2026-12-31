@@ -3,6 +3,8 @@
 use std::sync::atomic::AtomicU64;
 
 mod actor;
+mod rider;
+pub use rider::{RiderAction, RIDER_FIRST, RIDER_LAST};
 mod bag_weapon;
 mod battle;
 mod contacts;

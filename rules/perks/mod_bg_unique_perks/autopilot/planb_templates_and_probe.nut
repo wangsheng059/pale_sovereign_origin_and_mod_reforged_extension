@@ -1110,6 +1110,7 @@ F.capturePaleSoulState <- function( _actor, _skills, _state )
     {
         _state.soulVenom <- poison.m.TurnsLeft;
         _state.soulVenomDmg <- poison.m.Damage;
+        try { if (poison.m.LastRoundApplied==::Time.getRound()) _state.venomRound <- ::Time.getRound(); } catch (e) {}
     }
     local bats = _skills.getSkillByID("actives.pale_bat_tide");
     if (bats != null) { _state.batsLeft <- bats.m.Uses; _state.batCD <- bats.m.Cooldown; }

@@ -194,6 +194,7 @@ pub struct MountTraits {
     pub still_jolt: i8,
     pub charge: i8,
     pub rider_charge: i8,
+    pub breath: i8,
     pub ram: i8,
     pub straight: i8,
     pub air_ram: i8,
@@ -219,6 +220,7 @@ impl MountTraits {
         Self {
             rider: v.get("uRide").and_then(Value::as_u64).unwrap_or(0) as u8,
             still_jolt: delta("tJolt"),
+            breath: delta("tBreath"),
             charge: delta("tCharge"),
             rider_charge: delta("tRiderCharge"),
             ram: delta("tRam"),

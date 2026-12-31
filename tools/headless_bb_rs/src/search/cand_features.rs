@@ -160,6 +160,8 @@ pub fn extract_public_cands_meta_from_public(
 fn candidate_attack_profile_for_feats(a: &FlatActor, c: &CandidateAction) -> Option<AttackProfile> {
     match c.kind {
         FRONTIER_KIND => frontier_skills::feature_profile(a,c),
+        RIDER_FIRST..=RIDER_LAST => rider_actions::feature_profile(a,c),
+        FLYER_ATTACK_KIND => innate::profile(a,c),
         ATTACK_PRIMARY_KIND | STEP_AND_ATTACK_KIND => Some(AttackProfile::primary_slot_of(a, c.slot_idx)),
         10 => AttackProfile::secondary_slot_of(a, c.dest_tile),
         11 => {
@@ -813,7 +815,9 @@ pub(super) fn fill_cand_feats_rs(
         let base = ci * F_CAND;
         let bucket = match c.kind {
             FRONTIER_KIND => frontier_skills::feature_bucket(root_a,c),
+            RIDER_FIRST..=RIDER_LAST => RiderAction::from_kind(c.kind).unwrap().bucket(),
             FOOT_CHARGE_KIND => 6,
+            FLYER_ATTACK_KIND => 7,
             WARCRY_KIND => 3,
             0 => 0,
             1 | HOLD_PASS_KIND => 1,
@@ -1002,6 +1006,8 @@ pub(super) fn fill_cand_feats_rs(
             && (c.dest_tile as usize) < pub_s.map.n_tiles;
         let post_tile = if reloc { c.dest_tile } else if c.kind==FRONTIER_KIND {
             frontier_skills::projected_landing(pub_s,eff_root,c).unwrap_or(root_a.tile)
+        } else if (RIDER_FIRST..=RIDER_LAST).contains(&c.kind) {
+            rider_actions::post_tile(pub_s,eff_root,c).unwrap_or(root_a.tile)
         } else { root_a.tile };
         let move_fat = if reloc && post_tile != root_a.tile {
             let rg = rg_opt.get_or_insert_with(|| compute_reachable(pub_s, eff_root, root_a.ap));
@@ -1320,7 +1326,9 @@ pub(super) fn fill_cand_feats_view(
         let base = ci * F_CAND;
         let bucket = match c.kind {
             FRONTIER_KIND => frontier_skills::feature_bucket(root_a,c),
+            RIDER_FIRST..=RIDER_LAST => RiderAction::from_kind(c.kind).unwrap().bucket(),
             FOOT_CHARGE_KIND => 6,
+            FLYER_ATTACK_KIND => 7,
             WARCRY_KIND => 3,
             0 => 0,
             1 | HOLD_PASS_KIND => 1,
@@ -1514,6 +1522,9 @@ pub(super) fn fill_cand_feats_view(
         let post_tile = if reloc { c.dest_tile } else if c.kind==FRONTIER_KIND {
             let cs=combat_state.get_or_insert_with(||view.as_public_state_for_combat());
             frontier_skills::projected_landing(cs.as_ref(),eff_root,c).unwrap_or(root_a.tile)
+        } else if (RIDER_FIRST..=RIDER_LAST).contains(&c.kind) {
+            let cs=combat_state.get_or_insert_with(||view.as_public_state_for_combat());
+            rider_actions::post_tile(cs.as_ref(),eff_root,c).unwrap_or(root_a.tile)
         } else { root_a.tile };
         let move_fat = if reloc && post_tile != root_a.tile {
             let rg = rg_opt.get_or_insert_with(|| compute_reachable_view(view, eff_root, root_a.ap));

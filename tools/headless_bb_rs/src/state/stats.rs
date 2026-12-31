@@ -99,6 +99,15 @@ impl FlatActor {
 
     /// Fatigue left for movement.
     #[inline]
+    pub fn fly_cost(&self, steps:i8) -> (i16,i16) {
+        let d=i16::from(steps.max(0));
+        let discounted=if self.is_flying_rider() && self.mount.light {
+            (2-i16::from(self.mount.refunded)).clamp(0,d)
+        } else {0};
+        (2*d-discounted,3*d)
+    }
+
+    #[inline]
     pub fn move_fatigue_left(&self) -> i16 {
         if self.mount.riding {
             self.mount.fat_left()

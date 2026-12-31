@@ -89,3 +89,89 @@ fn shout_relief_is_limited_to_hearing_allies_and_spent_once() {
         (24, 32, 6)
     );
 }
+
+fn sky_rider(light: bool) -> Value {
+    let mut r = unit(1, 0, 4, 4);
+    r["mt"] = json!({"on":1,"id":"wyvern_tamed","fam":"wyvern","tier":3,"lt":light,
+        "dur":150,"durM":150,"fat":0,"fatM":114,"fatR":16,"sh":35,"swA":4,"tBreath":-2});
+    r["fl"] = json!({"air":1,"tko":-1,"lup":1,"spitV":1,"ffat":0,"ffmax":114,"bw":7});
+    r["skSlots"] = json!([
+        ["actives.pale_fly_over", 1, 0, 1, 4, 0, 8],
+        ["actives.pale_mount_wyvern_spit", 4, 0, 1, 3, 0, 13]
+    ]);
+    r
+}
+
+#[test]
+fn light_flyer_pays_up_front_crosses_ground_and_cannot_submit_a_bent_or_occupied_route() {
+    use crate::hex::{compute_reachable, compute_reachable_view};
+    let mut b = board(vec![sky_rider(true), unit(2, 1, 4, 5)], vec![]);
+    let h = b.map.height as i16;
+    let t = 4 * h + 6;
+    b.actors[0].ap = 2;
+    assert!(b.actors[0].mount.light);
+    let view = PublicBoardView::from_state(&b);
+    for grid in [
+        compute_reachable(&b, 0, 2),
+        compute_reachable_view(&view, 0, 2),
+    ] {
+        assert_eq!(grid.best_ap[t as usize], 2);
+        assert_eq!(grid.best_fat[t as usize], 6);
+        assert_eq!(grid.best_ap[(t - 1) as usize], 999);
+    }
+    let c = selected(&b, 0, RiderAction::Over as u8, t);
+    let mut bad = c;
+    for dest in [t - 1, 6 * h + 4, 4 * h + 9, -1] {
+        bad.dest_tile = dest;
+        assert_eq!(execute_candidate_rs(&mut b, 0, &bad, REGIME_NO_FALLBACK), 0);
+    }
+    assert_eq!(execute_candidate_rs(&mut b, 0, &c, REGIME_NO_FALLBACK), 1);
+    let a = &b.actors[0];
+    assert_eq!((a.ap, a.fat, a.mount.fat, a.mount.refunded), (0, 0, 6, 2));
+    assert_eq!(a.fly_cost(1), (2, 3));
+}
+
+#[test]
+fn mounted_spit_uses_its_own_range_cooldown_and_mount_fatigue_and_keeps_the_riders_ammo() {
+    let mut b = board(
+        vec![sky_rider(false), unit(2, 1, 4, 7), unit(3, 1, 4, 8)],
+        vec![],
+    );
+    b.actors[0].ammo = 6;
+    let spit = RiderAction::Spit as u8;
+    let c = selected(&b, 0, spit, b.actors[1].tile);
+    assert!(!generate_candidates_unpruned_rs(&b, 0)
+        .iter()
+        .any(|c| c.kind == spit && c.target_uid == 2));
+    let mut stale = c;
+    stale.target_uid = 2;
+    assert_eq!(
+        execute_candidate_rs(&mut b, 0, &stale, REGIME_NO_FALLBACK),
+        0
+    );
+    assert_eq!(execute_candidate_rs(&mut b, 0, &c, REGIME_NO_FALLBACK), 1);
+    assert_eq!(execute_candidate_rs(&mut b, 0, &c, REGIME_NO_FALLBACK), 0);
+    let a = &b.actors[0];
+    assert_eq!(
+        (a.ap, a.fat, a.mount.fat, a.ammo, a.flight.breath_cd),
+        (5, 0, 12, 6, 1)
+    );
+}
+
+#[test]
+fn venom_already_paid_at_wait_is_not_duplicated_or_shortened_at_turn_end() {
+    let mut a = unit(1, 0, 4, 4);
+    a["soulVenom"] = json!(2);
+    a["soulVenomDmg"] = json!(10);
+    a["venomRound"] = json!(1);
+    let mut b = board(vec![a, unit(2, 1, 4, 8)], vec![]);
+    for (r, hp, count) in [(1, 120, 2), (2, 110, 1), (3, 100, 0)] {
+        b.round = r;
+        b.actors[0].turn_started = 1;
+        b.actors[0].wait_spent = 0;
+        wait_actor_turn(&mut b, 0);
+        b.actors[0].is_turn_done = 1;
+        on_actor_turn_end(&mut b, 0);
+        assert_eq!((b.actors[0].hp, b.actors[0].soul.venom), (hp, count));
+    }
+}

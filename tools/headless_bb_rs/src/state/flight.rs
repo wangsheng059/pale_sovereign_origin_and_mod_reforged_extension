@@ -57,6 +57,8 @@ pub struct FlightState {
     pub root_hover_w: i16,
     /// Remaining cooldown turns (`0..=2`) of T5 `actives.pale_mount_bone_dragon_breath` (`冥焰龙息`).
     pub breath_cd: u8,
+    pub shriek: bool,
+    pub shriek_turns: u8,
     /// Remaining cooldown turns (`0..=3`) of `actives.pale_wing_buffet_takeoff` (`振翼起飞`).
     pub wing_buffet_cd: u8,
     /// Mounted injury threshold, crash multiplier and additive shooting angle bonus.
@@ -86,6 +88,8 @@ impl Default for FlightState {
             rider_self_weight: 4,
             root_hover_w: 0,
             breath_cd: 0,
+            shriek: false,
+            shriek_turns: 0,
             wing_buffet_cd: 0,
             wing_pct: 35,
             fall_pct: 100,
@@ -215,7 +219,7 @@ impl FlightState {
         s.no_melee_turns = i_of("noMel", 0).clamp(0, 20) as u8;
         s.scavenge_left = i_of("scavL", if (s.flags & FL_FLIGHT_CAN_SCAVENGE) != 0 { 2 } else { 0 }).clamp(0, 4) as u8;
         s.rider_self_weight = i_of("rsw", 4).clamp(0, 20) as i32;
-        s.breath_cd = i_of("bdbCd", 0).clamp(0, 10) as u8;
+        s.breath_cd = i_of("bdbCd", 0).max(i_of("spitCd", 0)).clamp(0, 10) as u8;
         s.wing_buffet_cd = i_of("wBufCd", 0).clamp(0, 10) as u8;
         s
     }

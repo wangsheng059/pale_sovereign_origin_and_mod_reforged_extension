@@ -381,6 +381,7 @@ pub struct FlatActor {
     /// Extra action points of a step up or down (`LevelActionPointCost`); -1 = not sent.
     pub level_ap_cost: i8,
     pub live_tiles_moved_at_root: u8,
+    pub live_rider_actions: u32,
     pub live_qhs_at_root: u8,
     pub sim_swapped_in_turn: u8,
     /// Optional live client bag-action cost quotes `[swap_ap, skill_ap, skill_fat]` (`[0] == -1` when absent).
@@ -955,6 +956,7 @@ impl Default for FlatActor {
             stat_mult: [1.0; 4],
             exact_stats: false,
             live_tiles_moved_at_root: 0,
+            live_rider_actions: 0,
             live_qhs_at_root: 0,
             sim_swapped_in_turn: 0,
             bag_net_cost: [-1, -1, -1],

@@ -10,6 +10,9 @@ pub enum MountStrike {
     Bite,
     Venom,
     DragonBreath,
+    WyvernSpit,
+    VultureEmber,
+    TailSting,
 }
 
 #[derive(Copy, Clone, Debug, Default)]

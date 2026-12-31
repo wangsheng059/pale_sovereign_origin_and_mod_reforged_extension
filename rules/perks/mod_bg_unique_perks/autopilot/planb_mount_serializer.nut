@@ -192,6 +192,8 @@ F.captureMount <- function( _m, _actor, _state, _out )
     _out.lightRule <- _m.getEffectiveMountProps(record.Mount).Light;
     _out.limitWeight <- _m.getEffectiveMountProps(record.Mount).LimitWeight;
     _out.sh <- _m.shareOf(family.ID, _state.Rider, mount.ID, record);
+    local breathCost=traits.costDelta(_actor,"Breath");
+    if (breathCost!=0) _out.tBreath <- breathCost;
     _out.rL <- mount.RangedLossMult;
     _out.skP <- mount.SkeletalPiercingResist;
     _out.fL <- mount.FireLossMult * (1.0 + traits.sumStat(record, "Fire") * 0.01);

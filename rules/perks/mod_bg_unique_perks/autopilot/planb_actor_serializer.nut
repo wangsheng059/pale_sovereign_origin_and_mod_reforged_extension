@@ -294,6 +294,9 @@ F.serializeActorCoreJson <- function( _ctx )
         + ",\"pMaxR\":" + priMaxR;
     local apM = u.getActionPointsMax().tointeger();
     s += ",\"apMax\":" + apM;
+    // The live resolve penalty is already baked. Export the remaining duration.
+    local shriek=u.getSkills().getSkillByID("effects.pale_bat_shrieked");
+    if (shriek!=null) s+=",\"batSh\":"+shriek.m.TurnsLeft;
     // Gen 88 (U1): Omit `baseApMax` because `cp.ActionPoints` already includes live poison/buff/debuff
     // deltas while `getBaseProperties().ActionPoints` omits equipment/injury modifiers; Rust unbakes dynamic deltas from `apMax`.
     try {

@@ -204,8 +204,7 @@ fn trigger_swarm(b: &mut FlatBattleState, source: usize, center: usize) {
 }
 
 pub(super) fn expire_effects(a: &mut FlatActor) {
-    if a.soul.venom == 1 { a.add_init_base(10); }
-    a.soul.venom = a.soul.venom.saturating_sub(1);
+    // Wyvern poison expires with its once-per-round damage pulse (including wait).
     if a.soul.totem_hex == 1 { a.add_flat_defense(8,8); }
     if a.soul.talon == 1 { a.add_flat_skill(10,0); a.add_flat_defense(0,10); a.add_init_base(15); }
     if a.soul.swarm == 1 { a.add_flat_skill(10,10); a.add_init_base(15); }

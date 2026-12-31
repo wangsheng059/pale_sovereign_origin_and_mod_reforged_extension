@@ -332,6 +332,8 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
     let side = b.actors[uid].side;
     match cand.kind {
         FRONTIER_KIND => u8::from(super::frontier_skills::execute(b,uid,cand)),
+        FLYER_ATTACK_KIND => u8::from(super::innate::execute(b,uid,cand)),
+        RIDER_FIRST..=RIDER_LAST => u8::from(super::rider_actions::execute(b,uid,cand)),
         FOOT_CHARGE_KIND | WARCRY_KIND => u8::from(super::assault::execute(b,uid,cand)),
         0 => step_actor_regime(b, uid, fallback_regime),
         1 => if b.actors[uid].wait_spent == 0 { 2 } else { 0 },

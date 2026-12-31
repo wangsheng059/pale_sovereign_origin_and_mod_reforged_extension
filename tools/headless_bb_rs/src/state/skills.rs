@@ -218,6 +218,10 @@ pub const SSID_WOLF_HOWL: u8 = 199;
 pub const SSID_GEOMANCY: u8 = 200;
 pub const SSID_GEOMANCY_ONCE: u8 = 201;
 pub const SSID_MIRROR_IMAGE: u8 = 202;
+// 203..=234 are generated in front_actions.rs.
+pub const SSID_WYVERN_SPIT: u8 = 235;
+pub const SSID_WYVERN_STING: u8 = 236;
+pub const SSID_VULTURE_EMBER: u8 = 237;
 
 /// Strikes that only answer a mover. They are no action, and their price may be out of anyone's reach.
 pub const fn is_zoc_strike(ssid: u8) -> bool {
@@ -522,16 +526,7 @@ pub fn is_barred_in_saddle(sid: &str) -> bool {
 /// Skills only a rider or flyer has. `policy::cavalry` / `policy::flight` plays them from mount/flight state, never from a slot.
 #[inline]
 pub fn is_rider_skill(sid: &str) -> bool {
-    matches!(
-        sid,
-        "actives.pale_mounted_charge" | "actives.pale_spectral_charge" | "actives.pale_wheel_about"
-            | "actives.pale_mount_bite" | "actives.pale_mount_serpent_bite" | "actives.pale_mount_web"
-            | "actives.pale_mount_devour" | "actives.pale_take_off" | "actives.pale_land"
-            | "actives.pale_wing_buffet_takeoff" | "actives.pale_fly_over" | "actives.pale_eagle_mark"
-            | "actives.pale_vulture_scavenge" | "actives.pale_beast_charge"
-            | "actives.pale_mount_bone_dragon_breath" | "actives.pale_mount_wyvern_spit"
-            | "actives.pale_mount_vulture_ember" | "actives.pale_mount_bat_shriek"
-    )
+    super::RiderAction::from_sid(sid).is_some()
 }
 
 /// Map canonical Battle Brothers / Reforged 0.9.3 / Pale Sovereign active skill ID to `SSID_*`.
@@ -751,7 +746,11 @@ pub fn ssid_from_name(sid: &str) -> u8 {
         "actives.shoot_bolt" | "actives.quick_shot" | "actives.sling_stone"
         | "actives.throw_javelin" | "actives.throw_axe" | "actives.throw_balls"
         | "actives.throw_spear" | "actives.shoot_stake" => SSID_PRIMARY_RANGED,
-        "actives.slash" | "actives.thrust" | "actives.chop" | "actives.rf_voulge_cleave" | "actives.cleave" | "actives.bash"
+        "actives.pale_wyvern_spit" => SSID_WYVERN_SPIT,
+        "actives.pale_wyvern_tail_sting" => SSID_WYVERN_STING,
+        "actives.pale_vulture_ember" => SSID_VULTURE_EMBER,
+        "actives.pale_flamewing_bite" | "actives.pale_wyvern_bite"
+        | "actives.slash" | "actives.thrust" | "actives.chop" | "actives.rf_voulge_cleave" | "actives.cleave" | "actives.bash"
         | "actives.hammer" | "actives.flail" | "actives.stab"
         | "actives.strike" | "actives.impale" | "actives.prong" | "actives.overhead_strike"
         | "actives.smite" | "actives.cudgel" | "actives.batter"

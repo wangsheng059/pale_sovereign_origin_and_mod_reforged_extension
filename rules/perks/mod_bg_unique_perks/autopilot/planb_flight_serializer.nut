@@ -536,6 +536,12 @@ F.serializeFlightJson <- function( _actor, _skills, _properties )
         || _skills.hasSkill("actives.pale_mount_spit") || _skills.hasSkill("actives.pale_mount_wyvern_spit")
         || _skills.hasSkill("actives.pale_mount_vulture_ember")))
         out.spitV <- true;
+    foreach (key in ["pale_wyvern_spit","pale_mount_wyvern_spit","pale_vulture_ember","pale_mount_vulture_ember","pale_mount_bat_shriek"])
+    {
+        local skill=_skills.getSkillByID("actives."+key);
+        if (skill==null || skill.isHidden()) continue;
+        try { if (skill.m.CooldownLeft>0) out.spitCd <- skill.m.CooldownLeft; } catch (e) {}
+    }
 
     return ",\"fl\":{" + this.jsonFields(out) + "}";
 };

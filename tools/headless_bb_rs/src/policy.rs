@@ -38,6 +38,8 @@ impl Drop for SoftGuardrailsGuard {
 pub mod observation;
 mod actions;
 mod assault;
+pub(crate) mod rider_actions;
+pub(crate) mod innate;
 mod beast_skills;
 mod candidates;
 mod cavalry;

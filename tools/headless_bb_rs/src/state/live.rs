@@ -1914,6 +1914,7 @@ fn parse_live_public_value_inner(
                     a.flight.flags |= FL_FLIGHT_WING_INJ;
                 }
             }
+            a.flight.shriek_turns = av["batSh"].as_u64().unwrap_or(0).min(2) as u8;
             a.hide = Hide::from_code(av["rcR"].as_u64().unwrap_or(0));
             if let Some(fire) = av["fireM"].as_f64() {
                 a.recv_fire = fire as f32;

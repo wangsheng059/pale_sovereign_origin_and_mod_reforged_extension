@@ -416,8 +416,8 @@ fn reachable_with_queue(b: &FlatBattleState, uid: usize, max_ap: i16, q: &mut Ve
         }
         let u_fat = out.best_fat[u];
         let u_st = out.best_steps[u];
-        // Every air edge has the same up-front cost. Rider refunds happen after moving.
-        if a_air && (u_ap + 2 > max_ap || u_fat + 3 > avail_fat) {
+        // Light flyers pay the reduced price up front, including on their last AP.
+        if a_air && (a.fly_cost(u_st + 1).0 > max_ap || u_fat + 3 > avail_fat) {
             continue;
         }
         // Cannot keep walking through hostile same-layer ZoC (standard move stops on entering enemy ZoC).
@@ -456,7 +456,7 @@ fn reachable_with_queue(b: &FlatBattleState, uid: usize, max_ap: i16, q: &mut Ve
                 continue;
             }
             let (step_ap, step_fat) = if a_air {
-                (2, 3)
+                (a.fly_cost(u_st + 1).0 - u_ap, 3)
             } else {
                 let terrain = b.map.movement_key(nu);
                 let key = (u16::from(terrain) << 1) | u16::from(dl != 0);
@@ -599,7 +599,7 @@ pub fn compute_reachable_view(view: &crate::state::PublicBoardView<'_>, uid: usi
                 continue;
             }
             let (step_ap, step_fat) = if a_air {
-                (2, 3)
+                (a.fly_cost(u_st + 1).0 - u_ap, 3)
             } else {
                 b.step_price(a,u as i16,nb,dl)
             };

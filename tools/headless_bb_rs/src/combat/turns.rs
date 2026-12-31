@@ -118,6 +118,7 @@ pub fn on_actor_turn_start(b: &mut FlatBattleState, uid: usize) -> bool {
     b.actors[uid].follow_up_procs = 0;
     b.actors[uid].tiles_moved = 0;
     b.actors[uid].live_tiles_moved_at_root = 0;
+    b.actors[uid].live_rider_actions = 0;
     b.actors[uid].max_foes = zoc_count_at_layer(b, b.actors[uid].tile, b.actors[uid].side, b.actors[uid].is_airborne()).max(1) as i8;
     b.actors[uid].live_step_tile = -1;
     b.actors[uid].live_spear_zero_baked = 0;
