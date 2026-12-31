@@ -19,7 +19,7 @@ pub(super) fn strike(b: &mut FlatBattleState, uid: usize) -> bool {
     (foes >= MIN_TARGETS || b.rng.next_f32() < CENSER) && try_execute_aoe_kind(b, uid, kind, slot, aim)
 }
 
-/// `(enemies struck, kind, slot, aim)` of the attack that strikes most, sparing every ally.
+/// `(enemies struck, kind, slot, aim)` of the best area attack under the native friendly-fire limits.
 fn best(b: &FlatBattleState, uid: usize) -> Option<(usize, u8, i8, i16)> {
     let a = &b.actors[uid];
     // Without a plain attack one enemy is enough; those are beasts with a script of their own.
@@ -42,7 +42,11 @@ fn best(b: &FlatBattleState, uid: usize) -> Option<(usize, u8, i8, i16)> {
         }).count();
         let (foes, allies) = (struck(true), struck(false));
         let enough = if has_censer { 1 } else { MIN_TARGETS };
-        if allies == 0 && foes >= enough && best.is_none_or(|(most, ..)| foes > most) {
+        let native = if kind == AOE_THRESH_KIND {
+            crate::policy::geometry::native_ring_target(b,uid,Some(slot),tiles)
+        } else { None };
+        let aim = native.map_or(aim, |i| b.actors[i].tile);
+        if (allies == 0 || native.is_some()) && foes >= enough && best.is_none_or(|(most, ..)| foes > most) {
             best = Some((foes, kind, slot as i8, aim));
         }
     };

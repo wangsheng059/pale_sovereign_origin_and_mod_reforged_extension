@@ -182,12 +182,13 @@ fn best_to_root(b: &FlatBattleState, uid: usize) -> Option<usize> {
     };
     (0..b.n_actors).filter(|&i| {
         let o = &b.actors[i];
-        can_take_root(a, o) && b.can_pinpoint(uid,a.tile,i) && (min..=max).contains(&b.map.tile_dist(a.tile, o.tile))
+        crate::policy::incantations::root_reaches_foe(b,uid,i) && b.can_pinpoint(uid,a.tile,i) && (min..=max).contains(&b.map.tile_dist(a.tile, o.tile))
     }).map(|i| {
-        let affected: Vec<usize> = beside(b, i).filter(|&j| can_take_root(a, &b.actors[j])).collect();
+        let affected: Vec<usize> = beside(b, i).filter(|&j| can_take_root(a, &b.actors[j]) && b.tracks_foe(uid,j)).collect();
         let near = (max - b.map.tile_dist(a.tile, b.actors[i].tile)) as f32;
         let sum: f32 = affected.iter().map(|&j| near + weight(j)).sum();
-        (sum * 1.1f32.powi(affected.len() as i32 - 1), i)
+        // Prefer binding a fresh center when it catches the same neighbors.
+        (sum * 1.1f32.powi(affected.len() as i32 - 1) + f32::from(can_take_root(a,&b.actors[i]) as u8), i)
     }).max_by(|x, y| x.0.total_cmp(&y.0)).map(|(_, i)| i)
 }
 

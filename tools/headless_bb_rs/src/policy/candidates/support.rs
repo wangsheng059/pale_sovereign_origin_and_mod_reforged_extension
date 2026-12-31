@@ -751,6 +751,12 @@ pub(super) fn add_support_and_items(
                     if e.morale != MORALE_IGNORE && e.morale != MORALE_FLEEING {
                         n_vuln += 1;
                     }
+                    // All anchors lead to the same caster-centered effect. Avoid duplicate
+                    // search branches, but expose each legal binding to the exhaustive audit.
+                    if ctx.is_unpruned_audit && b.can_pinpoint(uid,a.tile,fi) {
+                        push_cand_dedup(alts,CandidateAction::with_slot(RF_WAIL_KIND,w_slot_opt.map_or(-1,|i| i as i8),a.tile,fi as i16,92));
+                    }
+                    if !b.can_pinpoint(uid,a.tile,fi) {continue;}
                     let sc = enemy_threat_score(e) + ((w_rmax + 1 - d) as f32) * 8.0;
                     if best_w.map_or(true, |(bs, _)| sc > bs) {
                         best_w = Some((sc, fi as i16));

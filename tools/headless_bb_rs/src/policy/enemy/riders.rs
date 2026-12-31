@@ -13,7 +13,7 @@ use crate::combat::{
     move_actor, mount_strike, wheel_tiles, AttackProfile, MountStrike,
 };
 use crate::hex::{compute_reachable, zoc_count_at_layer, ReachGrid};
-use crate::policy::cavalry::change_weapon;
+use crate::policy::cavalry::prefer_exchange;
 use crate::policy::{execute_candidate_rs, shieldwall_costs, CandidateAction, REGIME_NO_FALLBACK, SHIELDWALL_KIND};
 use crate::state::*;
 
@@ -93,7 +93,7 @@ pub(in crate::policy) fn step(b: &mut FlatBattleState, uid: usize) -> Option<u8>
     if !a.alive_on_map() || a.morale == MORALE_FLEEING || a.is_stunned() || a.is_sleeping() {
         return None;
     }
-    if change_weapon(b, uid) {
+    if prefer_exchange(b, uid) {
         return Some(1);
     }
     let field = Survey::of(b, uid);

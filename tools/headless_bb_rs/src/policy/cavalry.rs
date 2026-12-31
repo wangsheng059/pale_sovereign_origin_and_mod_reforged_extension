@@ -30,7 +30,7 @@ pub fn step_rider(b: &mut FlatBattleState, uid: usize) -> Option<u8> {
 }
 
 fn ride(b: &mut FlatBattleState, uid: usize) -> bool {
-    if change_weapon(b, uid) {
+    if prefer_exchange(b, uid) {
         return true;
     }
     let a = &b.actors[uid];
@@ -166,6 +166,78 @@ fn can_couch(b: &FlatBattleState, uid: usize, left: i16) -> bool {
         .into_iter()
         .filter(|&o| (2..=reach).contains(&b.map.tile_dist(a.tile, b.actors[o].tile)))
         .any(|o| best_charge(b, uid, o, false).is_some())
+}
+
+/// The native switch is an option, not a mandatory order. For an intact lance
+/// compare paid strikes from the current position, including each weapon's
+/// accuracy, armor damage, elemental damage and any AP lost to the exchange.
+pub(super) fn prefer_exchange(b: &mut FlatBattleState, uid: usize) -> bool {
+    let Some(cost) = switch_cost(b, uid) else {
+        return false;
+    };
+    let a = &b.actors[uid];
+    if a.lance.held && !a.lance.is_broken() && a.mount.riding {
+        let strikes = |b: &FlatBattleState, spare: bool| -> f32 {
+            let a = &b.actors[uid];
+            let slots = if spare {
+                [a.primary_attack_slot_idx(), None]
+            } else {
+                [a.lance_thrust_slot(), a.lance_poke_slot()]
+            };
+            let mut top = 0.0_f32;
+            for si in slots.into_iter().flatten() {
+                if a.is_live_slot_idx_root_unusable(si) {
+                    continue;
+                }
+                let p = AttackProfile::primary_slot_of(a, si as i8);
+                if a.ap < p.ap_cost || !a.can_afford_skill_fat(p.fat_cost) {
+                    continue;
+                }
+                let repeat = a.ap >= p.ap_cost * 2
+                    && p.ap_cost > 0
+                    && a.can_afford_skill_fat(p.fat_cost * 2);
+                for i in 0..b.n_actors {
+                    let t = &b.actors[i];
+                    if t.side == a.side
+                        || !t.alive_on_map()
+                        || t.non_combatant()
+                        || !t.same_layer(a)
+                        || !b.tracks_foe(uid, i)
+                        || !b.can_pinpoint(uid, a.tile, i)
+                        || !(p.min_r..=p.max_r).contains(&b.map.tile_dist(a.tile, t.tile))
+                        || !a.is_airborne()
+                            && (b.map.levels[a.tile as usize] - b.map.levels[t.tile as usize]).abs()
+                                > 1
+                    {
+                        continue;
+                    }
+                    let (hp, wear, extra) = crate::combat::scored_damage(b, uid, i, &p);
+                    let hit = calc_hitchance(b, uid, i, &p) as f32 * 0.01;
+                    let direct = (hp + extra).min(f32::from(t.hp));
+                    let mut score = hit * (direct + 0.35 * wear);
+                    if repeat {
+                        score += 0.9
+                            * hit
+                            * ((f32::from(t.hp) - hit * direct).max(0.0).min(direct) + 0.35 * wear);
+                    }
+                    top = top.max(score);
+                }
+            }
+            top
+        };
+        let now = strikes(b, false);
+        if now > 0.0 {
+            let old = b.actors[uid];
+            b.actors[uid].ap -= cost;
+            b.actors[uid].draw_spare(&b.lance_rules);
+            let after = strikes(b, true);
+            b.actors[uid] = old;
+            if after <= now + 4.0 {
+                return false;
+            }
+        }
+    }
+    change_weapon(b, uid)
 }
 
 fn jab(b: &mut FlatBattleState, uid: usize) -> bool {

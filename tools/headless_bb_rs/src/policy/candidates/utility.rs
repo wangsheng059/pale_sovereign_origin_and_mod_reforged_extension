@@ -35,7 +35,7 @@ pub(super) fn add_rescues(
                     let al = &b.actors[au];
                     if al.is_airborne() || !crate::policy::execution::rotation_pair_ok(b, uid, au) { continue; }
                     let az = zoc_count_at(b, al.tile, side);
-                    if b.has_own_ai(uid) && !b.is_mirror && (my_zoc>0 || az>0)
+                    if (ctx.is_unpruned_audit || b.has_own_ai(uid) && !b.is_mirror && (my_zoc>0 || az>0))
                         && a.last_rot_partner_uid!=au as i16 && al.last_rot_partner_uid!=uid as i16 {
                         // Native agents may rotate to relieve a frontliner or
                         // bring a fresh fighter forward without a rescue emergency.
@@ -287,7 +287,8 @@ pub(super) fn add_rescues(
     let cov_slot_opt = a.find_skill_slot_idx(SSID_COVER_ALLY);
     let (cov_ap_c, cov_fat_c) = a.slot_ap_fat(SSID_COVER_ALLY, 4, 20);
     if !a.is_airborne() && (a.skills & SK_COVER_ALLY) != 0 && a.has_shield() && !a.is_rooted() && !a.is_live_slot_root_unusable(SSID_COVER_ALLY)
-        && a.hp_pct() >= 0.55 && a.ap >= cov_ap_c
+        && a.effects2 & EFF2_COVERING_ALLY == 0 && !a.is_stunned()
+        && (ctx.is_unpruned_audit || a.hp_pct() >= 0.55) && a.ap >= cov_ap_c
         && a.can_afford_skill_fat(cov_fat_c)
     {
         let mut items: Vec<(f32, i16, i16)> = Vec::new();
@@ -299,14 +300,16 @@ pub(super) fn add_rescues(
                 let al = &b.actors[au];
                 if al.alive_on_map() && !al.is_airborne() && al.side == side && !al.is_rooted() && !al.is_stunned()
                     && (b.map.levels[a.tile as usize] - b.map.levels[al.tile as usize]).abs() <= 1
-                    && (al.effects & EFF_COVERED_BY_ALLY) == 0 && can_ally_escape_under_cover(b, au)
+                    && (al.effects & EFF_COVERED_BY_ALLY) == 0 && al.effects2 & EFF2_COVERING_ALLY == 0
                 {
                     let az = zoc_count_at(b, al.tile, side);
                     let arm_cracked = al.body_arm_max > 0 && (al.body_arm as f32) < 0.35 * (al.body_arm_max as f32);
                     let qual = al.is_chief() || al.is_ranged()
                         || (!al.has_shield() && (al.hp_pct() <= 0.40 || (arm_cracked && al.hp_pct() <= 0.55)))
                         || (al.has_shield() && al.hp_pct() <= 0.28 && az >= 2);
-                    if az >= 1 && qual {
+                    let native = !b.is_mirror && (a.side == 1) != a.enemy_reply && my_zoc > 0
+                        && al.morale != MORALE_FLEEING && al.skills & SK_FOOTWORK == 0;
+                    if ctx.is_unpruned_audit || az >= 1 && (native || qual && can_ally_escape_under_cover(b, au)) {
                         let s = (1.0 - al.hp_pct()) * 85.0
                             + (az as f32) * 16.0
                             + if al.is_chief() || al.is_ranged() { 55.0 } else { 0.0 }
@@ -319,7 +322,7 @@ pub(super) fn add_rescues(
         }
         items.sort_by(|x, y| y.0.partial_cmp(&x.0).unwrap_or(std::cmp::Ordering::Equal).then(x.2.cmp(&y.2)));
         let cov_slot = cov_slot_opt.map_or(-1, |i| i as i8);
-        for (idx, &(_, dt, au)) in items.iter().take(2).enumerate() {
+        for (idx, &(_, dt, au)) in items.iter().take(if ctx.is_unpruned_audit {usize::MAX} else {2}).enumerate() {
             push_cand_dedup(alts, CandidateAction::with_slot(18, cov_slot, dt, au, 88 - (idx as i16) * 8));
         }
     }
@@ -913,7 +916,12 @@ pub(super) fn add_wait_and_stances(
                 };
                 if a.ap >= aoe_th_ap && a.can_afford_skill_fat(aoe_th_fat) {
                     let (ring, nr) = aoe_reap_or_thresh_tiles(&b.map, a.tile, a.tile, false);
-                    let (nf_hit, nal_hit, p_foe, _) = eval_aoe_tiles_layer(b, side, &ring[..nr], Some(a.is_airborne()));
+                    if let Some(i) = crate::policy::geometry::native_ring_target(b,uid,slot_opt,&ring[..nr]) {
+                    let slot = slot_opt.map_or(-1, |i| i as i8);
+                    push_cand_dedup(alts,CandidateAction::with_slot(AOE_THRESH_KIND,slot,b.actors[i].tile,i as i16,93));
+                    continue;
+                }
+                let (nf_hit, nal_hit, p_foe, _) = eval_aoe_tiles_layer(b, side, &ring[..nr], Some(a.is_airborne()));
                     if nal_hit == 0
                         && nf_hit >= min_hits
                         && p_foe >= 0

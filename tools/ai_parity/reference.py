@@ -14,6 +14,8 @@ ENGINE = ROOT / "tools/headless_bb_rs"
 SOURCE = ENGINE / "target/ai_reference"
 REV = "33c0cc3bb5d05d56034deb7d68d5ec013c69d04e"
 MARKS = [
+    ("policy/special.rs", "b.actors[uid].ap -= w_ap;\n    b.actors[uid].spend_skill_fat(w_fat);",
+     'a.find_skill_slot_idx(SSID_RF_WAIL),"actives.rf_wail",ti as i16,t.tile'),
     ("policy/necromancy.rs", "b.consume_corpse(cu);",
      'b.actors[uid].find_skill_slot_idx(SSID_FLESH_REFORGE),"actives.bgp_necro_flesh_reforge",ti as i16,b.actors[ti].tile'),
     ("policy/necromancy.rs", "b.actors[uid].ap -= inf_ap;",

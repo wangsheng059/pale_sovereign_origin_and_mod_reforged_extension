@@ -499,6 +499,8 @@ pub fn execute_rf_wail_rs(b: &mut FlatBattleState, uid: usize, ti: usize) -> boo
         || t.side == a.side
         || t.non_combatant()
         || a.is_live_slot_root_unusable(SSID_RF_WAIL)
+        || !b.can_pinpoint(uid,a.tile,ti)
+        || !b.is_root_skill_target_ok(uid,a.find_skill_slot_idx(SSID_RF_WAIL),SSID_RF_WAIL,ti)
     {
         return false;
     }
@@ -513,6 +515,8 @@ pub fn execute_rf_wail_rs(b: &mut FlatBattleState, uid: usize, ti: usize) -> boo
     {
         return false;
     }
+    #[cfg(feature="decision-trace")]
+    super::observation::mark(b,uid,a.find_skill_slot_idx(SSID_RF_WAIL),"actives.rf_wail",ti as i16,t.tile);
     b.actors[uid].ap -= w_ap;
     b.actors[uid].spend_skill_fat(w_fat);
     b.actors[uid].used_skill = 1;

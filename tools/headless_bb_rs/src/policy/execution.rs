@@ -174,7 +174,10 @@ pub(crate) fn try_execute_aoe_kind(
         a.is_airborne()
     };
     let (nf_hit, nal_hit, _, _) = eval_aoe_tiles_layer(b, side, &hit_tiles[..n_ht], Some(target_air));
-    if nal_hit != 0 || nf_hit == 0 {
+    let mixed = nal_hit == 1 && kind == AOE_THRESH_KIND
+        && super::geometry::native_ring_target(b,uid,aoe_slot_idx_opt,&hit_tiles[..n_ht])
+            .is_some_and(|i| b.actors[i].tile == aim);
+    if !mixed && (nal_hit != 0 || nf_hit == 0) {
         return false;
     }
     let mut tgts = [0usize; 6];
@@ -185,7 +188,7 @@ pub(crate) fn try_execute_aoe_kind(
             if b.actors[u].alive()
                 && b.actors[u].is_airborne() == target_air
                 && !b.actors[u].non_combatant()
-                && b.actors[u].side != side
+                && (mixed || b.actors[u].side != side)
             {
                 tgts[nt] = u;
                 nt += 1;
@@ -247,9 +250,11 @@ pub(crate) fn try_execute_aoe_kind(
     }
     p.defer_aoe_retrib_clear = true;
     b.death_burst_defer_depth = b.death_burst_defer_depth.saturating_add(1);
+    #[cfg(feature = "decision-trace")]
+    let selected = if mixed { b.occ_actor[aim as usize] } else { tgts[0] as i16 };
     let fired = execute_attack(b, uid, tgts[0], &p);
     #[cfg(feature = "decision-trace")]
-    if fired {super::observation::mark(b,uid,aoe_slot_idx_opt,"",tgts[0] as i16,aim);}
+    if fired {super::observation::mark(b,uid,aoe_slot_idx_opt,"",selected,aim);}
     if fired {
         for &extra_u in &tgts[1..nt] {
             if b.actors[uid].alive() && b.actors[extra_u].alive() {

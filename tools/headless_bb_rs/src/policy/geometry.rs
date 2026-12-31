@@ -4,6 +4,51 @@ use super::focus::is_side_focus_target;
 use super::threat::enemy_threat_score;
 use crate::state::{FlatBattleState, FlatMap, MORALE_FLEEING};
 
+/// The native enemy planner accepts a circular swing against two or more foes
+/// with at most one ally in reach (g63rings). Friendly autopilot never opts in.
+/// Return the first legal foe in navigator direction order, not the actor
+/// with the highest single-target damage estimate.
+pub(super) fn native_ring_target(
+    b: &FlatBattleState,
+    uid: usize,
+    slot: Option<usize>,
+    tiles: &[i16],
+) -> Option<usize> {
+    let a = &b.actors[uid];
+    if b.is_mirror || (a.side == 1) == a.enemy_reply || slot.is_none() {
+        return None;
+    }
+    let mut first = None;
+    let mut n = 0;
+    let mut friend = false;
+    for &tile in tiles {
+        if tile < 0 {
+            continue;
+        }
+        let Ok(i) = usize::try_from(b.occ_actor[tile as usize]) else {
+            continue;
+        };
+        let t = &b.actors[i];
+        if !t.alive_on_map() || t.non_combatant() || !a.same_layer(t) {
+            continue;
+        }
+        if t.side == a.side {
+            if friend {
+                return None;
+            }
+            friend = true;
+        } else if b.tracks_foe(uid, i) {
+            n += 1;
+            if first.is_none()
+                && b.is_root_skill_target_ok(uid, slot, crate::state::SSID_AOE_THRESH, i)
+            {
+                first = Some(i);
+            }
+        }
+    }
+    first.filter(|_| n >= 2)
+}
+
 /// Exact Battle Brothers 3-tile counterclockwise melee arc (`swing`, `rf_cleaving_swing`, `shatter`, `sweep`).
 pub fn aoe_swing_tiles(map: &FlatMap, origin: i16, aim_tile: i16) -> ([i16; 3], usize) {
     let mut out = [-1i16; 3];

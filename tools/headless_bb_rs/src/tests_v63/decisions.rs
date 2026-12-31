@@ -293,3 +293,85 @@ fn orc_approaches_a_ground_opponent_instead_of_charging_a_flying_decoy() {
     assert_eq!(b.actors[0].beast.uses, 0);
     assert!(!b.actors[1].is_stunned());
 }
+
+#[test]
+fn native_circle_strikes_one_friend_and_both_foes_once_but_player_autopilot_declines() {
+    for id in ["actives.round_swing", "actives.thresh"] {
+        for side in [0u8, 1] {
+            let mut u = unit(1, side, 4, 4);
+            u["skSlots"] = json!([
+                ["actives.split_man", 6, 15, 1, 1, 0, 9, 100, 0, 25, 131],
+                [id, 6, 19, 1, 1, -10, 11, 100, 0, 20, 131]
+            ]);
+            let friend = unit(2, side, 4, 5);
+            let one = unit(3, 1 - side, 5, 4);
+            let two = unit(4, 1 - side, 5, 3);
+            let mut b = board(
+                vec![u.clone(), friend.clone(), one.clone(), two.clone()],
+                vec![],
+            );
+            let circle = |s: &FlatBattleState| {
+                generate_candidates_unpruned_rs(s, 0)
+                    .into_iter()
+                    .find(|c| c.kind == AOE_THRESH_KIND)
+            };
+            if side == 0 {
+                assert!(circle(&b).is_none());
+                continue;
+            }
+            let c = circle(&b).unwrap();
+            assert_eq!(c.target_uid, 2);
+            assert_eq!(c.dest_tile, b.actors[2].tile);
+            let reply = b.enemy_reply_state(0);
+            assert!(circle(&reply).is_some());
+            b.expected_afterstate_mode = true;
+            assert_eq!(execute_candidate_rs(&mut b, 0, &c, REGIME_NO_FALLBACK), 1);
+            assert_eq!((b.actors[0].ap, b.actors[0].fat), (3, 19));
+            for i in 1..=3 {
+                assert!(b.actors[i].hp < 120, "missed unit {i} in {id}");
+            }
+            let mut blocked = board(
+                vec![
+                    u.clone(),
+                    friend.clone(),
+                    one.clone(),
+                    two,
+                    unit(5, side, 4, 3),
+                ],
+                vec![],
+            );
+            assert!(circle(&blocked).is_none());
+            assert_eq!(
+                execute_candidate_rs(&mut blocked, 0, &c, REGIME_NO_FALLBACK),
+                0
+            );
+            assert_eq!(blocked.actors[0].ap, 9);
+            let few = board(vec![u, friend, one], vec![]);
+            assert!(circle(&few).is_none());
+        }
+    }
+}
+
+#[test]
+fn shaman_may_center_roots_on_a_trapped_enemy_only_if_a_neighbor_can_be_caught() {
+    let mut s = unit(1, 1, 4, 3);
+    s["skSlots"] = json!([["actives.root", 6, 15, 1, 8, 0, 9, 100, 0, 0, 17]]);
+    let mut old = unit(2, 0, 4, 7);
+    old["isRoot"] = json!(true);
+    let mut b = board(vec![s, old, unit(3, 0, 4, 8)], vec![]);
+    assert!(b.actors[1].is_rooted());
+    let c = generate_candidates_unpruned_rs(&b, 0)
+        .into_iter()
+        .find(|c| c.kind == INCANTATION_KIND && c.target_uid == 1)
+        .unwrap();
+    let mut blocked = b.clone();
+    blocked.actors[2].flags |= FL_IMM_ROOT;
+    assert_eq!(
+        execute_candidate_rs(&mut blocked, 0, &c, REGIME_NO_FALLBACK),
+        0
+    );
+    assert_eq!(blocked.actors[0].ap, 9);
+    assert_eq!(execute_candidate_rs(&mut b, 0, &c, REGIME_NO_FALLBACK), 1);
+    assert!(b.actors[2].is_rooted());
+    assert_eq!((b.actors[0].ap, b.actors[0].fat), (3, 15));
+}

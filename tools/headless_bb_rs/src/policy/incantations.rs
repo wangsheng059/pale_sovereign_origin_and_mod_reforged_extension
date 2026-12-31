@@ -12,6 +12,34 @@ fn in_range(b: &FlatBattleState, uid: usize, si: usize, tile: i16) -> bool {
     (lo..=hi).contains(&b.map.tile_dist(a.tile, tile))
 }
 
+/// Root is aimed at a tile. An immune or already rooted occupant is not rooted
+/// again, but a visible, vulnerable neighbor can still justify that center.
+pub(crate) fn root_reaches_foe(b: &FlatBattleState, uid: usize, center: usize) -> bool {
+    let (a, c) = (&b.actors[uid], &b.actors[center]);
+    if a.is_airborne()
+        || c.is_airborne()
+        || a.side == c.side
+        || !c.alive_on_map()
+        || c.non_combatant()
+    {
+        return false;
+    }
+    let eligible = |i: usize| {
+        let t = &b.actors[i];
+        t.side != a.side
+            && t.alive_on_map()
+            && !t.non_combatant()
+            && !t.is_airborne()
+            && !t.is_rooted()
+            && t.flags & FL_IMM_ROOT == 0
+            && b.tracks_foe(uid, i)
+    };
+    eligible(center)
+        || b.map.neighbors[c.tile as usize]
+            .iter()
+            .any(|&t| t >= 0 && usize::try_from(b.occ_actor[t as usize]).is_ok_and(eligible))
+}
+
 fn valid(b: &FlatBattleState, uid: usize, si: usize, t: usize) -> bool {
     let a = &b.actors[uid];
     if t >= b.n_actors
@@ -47,9 +75,8 @@ fn valid(b: &FlatBattleState, uid: usize, si: usize, t: usize) -> bool {
         SSID_SHAMAN_ROOT => {
             !a.is_airborne()
                 && !actor.is_airborne()
-                && !actor.is_rooted()
-                && actor.flags & FL_IMM_ROOT == 0
                 && actor_zoc_count_at(b, uid, a.tile) == 0
+                && root_reaches_foe(b,uid,t)
         }
         SSID_INSECTS => actor.insects_turns == 0 && actor_zoc_count_at(b, uid, a.tile) == 0,
         SSID_HORROR => can_be_scared(actor),

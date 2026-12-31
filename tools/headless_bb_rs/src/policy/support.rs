@@ -1050,7 +1050,10 @@ pub fn execute_cover_ally_rs(b: &mut FlatBattleState, uid: usize, au: usize) -> 
         || !a.has_shield()
         || a.is_rooted()
         || al.is_rooted()
-        || al.is_stunned()
+        || al.is_stunned() || a.is_stunned()
+        || a.effects2 & EFF2_COVERING_ALLY != 0 || al.effects2 & EFF2_COVERING_ALLY != 0
+        || al.effects & EFF_COVERED_BY_ALLY != 0
+        || !b.is_root_skill_target_ok(uid,a.find_skill_slot_idx(SSID_COVER_ALLY),SSID_COVER_ALLY,au)
         || a.is_live_slot_root_unusable(SSID_COVER_ALLY)
     {
         return false;

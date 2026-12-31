@@ -446,7 +446,7 @@ fn struck_once(b: &mut FlatBattleState) -> Option<usize> {
 }
 
 #[test]
-fn an_area_attack_strikes_its_own_tiles_and_spares_allies() {
+fn an_area_attack_strikes_its_own_tiles_and_observes_native_friendly_fire_limits() {
     let around: Vec<(i64, i64)> = {
         let b = melee(json!(["actives.swing", 6, 30, 1, 1, 0, SLASH | 2]), &[(6, 5)], &[]);
         let tile = b.actors[1].tile as usize;
@@ -462,7 +462,15 @@ fn an_area_attack_strikes_its_own_tiles_and_spares_allies() {
     assert_eq!(struck(&melee(swing.clone(), &[around[0], around[2]], &[around[1]])), None, "the ally between them");
     assert_eq!(struck(&melee(swing, &around[..1], &[])), None, "one man is for the plain attack");
     assert_eq!(struck(&melee(round.clone(), &around[..5], &[])), Some(5));
-    assert_eq!(struck(&melee(round, &around[..5], &around[5..])), None, "round swing strikes everybody");
+    // g63rings: the native planner accepts one ally inside the circle, but refuses two.
+    let mut mixed = melee(round.clone(), &around[..5], &around[5..]);
+    mixed.expected_afterstate_mode = true;
+    let friend = mixed.n_actors - 1;
+    let durability = |u: &FlatActor| u.hp + u.body_arm + u.head_arm;
+    let before = durability(&mixed.actors[friend]);
+    assert_eq!(step_by_script(&mut mixed, 1), Some(1));
+    assert!(durability(&mixed.actors[friend]) < before);
+    assert_eq!(struck(&melee(round, &around[..4], &around[4..])), None, "two allies in the ring");
     let behind = {
         let b = melee(split.clone(), &around[..1], &[]);
         let t = b.map.neighbors[b.actors[0].tile as usize][0] as usize;
