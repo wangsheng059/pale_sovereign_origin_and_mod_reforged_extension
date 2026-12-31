@@ -1661,6 +1661,79 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         _next();
     };
 
+    // #69: sling_stone_skill.isUsable() must not call getBackground() on enemies or non-player controlled actors,
+    // must survive dangling WeakTableRef backgrounds, and must preserve the shepherd bonus.
+    local function test_69_sling_stone_background_guard( _arena, _next )
+    {
+        T.caseRun(69, "test_69_sling_stone_background_guard", function(c)
+        {
+            local spawned = [];
+            local roster = ::World.getPlayerRoster();
+            local shepherd = null;
+            local err = null;
+            try
+            {
+                local enemy = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Enemy, _arena.X + 4, _arena.Y + 3);
+                spawned.push(enemy);
+                T.equipLoadout(enemy, "scripts/items/weapons/staff_sling", null, "scripts/items/armor/leather_tunic", null);
+                local enemySling = enemy.getSkills().getSkillByID("actives.sling_stone");
+                c.ok(enemySling != null, "enemy equipped staff_sling has actives.sling_stone");
+                c.eq(enemy.isPlayerControlled(), false, "enemy slinger is not player controlled");
+                c.eq(enemySling.isUsable(), true, "enemy sling_stone_skill.isUsable() works when unengaged");
+
+                local heavyEnemy = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Enemy, _arena.X + 6, _arena.Y + 3);
+                spawned.push(heavyEnemy);
+                T.equipLoadout(heavyEnemy, "scripts/items/weapons/heavy_staff_sling", null, "scripts/items/armor/leather_tunic", null);
+                local heavySling = heavyEnemy.getSkills().getSkillByID("actives.sling_heavy_stone");
+                c.ok(heavySling != null, "enemy equipped heavy_staff_sling has actives.sling_heavy_stone");
+                c.eq(heavySling.isUsable(), true, "enemy sling_heavy_stone_skill.isUsable() works when unengaged");
+
+                local allyNoBg = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Player, _arena.X + 5, _arena.Y + 3);
+                spawned.push(allyNoBg);
+                allyNoBg.setFaction(::Const.Faction.Player);
+                allyNoBg.m.IsControlledByPlayer = true;
+                T.equipLoadout(allyNoBg, "scripts/items/weapons/staff_sling", null, "scripts/items/armor/leather_tunic", null);
+                local allySling = allyNoBg.getSkills().getSkillByID("actives.sling_stone");
+                c.ok(allySling != null, "player-controlled non-player actor has actives.sling_stone");
+                c.eq(allyNoBg.isPlayerControlled(), true, "player-controlled non-player actor is player controlled");
+                c.eq(enemy.isEngagedInMelee(), true, "enemy slinger engaged in melee");
+                c.eq(enemySling.isUsable(), false, "enemy sling_stone_skill.isUsable() false when engaged in melee");
+                c.eq(heavyEnemy.isEngagedInMelee(), true, "heavy slinger engaged in melee");
+                c.eq(heavySling.isUsable(), false, "enemy sling_heavy_stone_skill.isUsable() false when engaged in melee");
+                c.eq(allySling.isUsable(), false, "player-controlled non-player actor sling_stone_skill.isUsable() survives missing getBackground");
+
+                shepherd = roster.create("scripts/entity/tactical/player");
+                shepherd.setStartValuesEx(["shepherd_background"]);
+                local shTile = ::Tactical.getTileSquare(_arena.X + 4, _arena.Y + 4);
+                T.clearTile(shTile);
+                ::Tactical.addEntityToMap(shepherd, shTile.Coords.X, shTile.Coords.Y);
+                T.equipLoadout(shepherd, "scripts/items/weapons/staff_sling", null, "scripts/items/armor/leather_tunic", null);
+                local shSling = shepherd.getSkills().getSkillByID("actives.sling_stone");
+                c.ok(shSling != null, "shepherd has actives.sling_stone");
+                c.eq(shepherd.isEngagedInMelee(), true, "shepherd stands adjacent to enemy");
+                c.eq(shSling.isUsable(), true, "shepherd retains sling_stone bonus while engaged in melee");
+
+                local origBg = shepherd.getBackground();
+                shepherd.m.Background = ::WeakTableRef(origBg);
+                shepherd.getSkills().removeByID("background.shepherd");
+                c.eq(::MSU.isNull(shepherd.getBackground()), true, "shepherd background is dangling WeakTableRef");
+                c.eq(shSling.isUsable(), false, "dangling WeakTableRef background falls back without throwing");
+            }
+            catch (e69) { err = e69; }
+
+            if (shepherd != null)
+            {
+                try { T.despawnUnit(shepherd); } catch (eD) {}
+                try { roster.remove(shepherd); } catch (eR) {}
+            }
+            foreach (u in spawned)
+                T.despawnUnit(u);
+            if (err != null)
+                throw err;
+        });
+        _next();
+    };
+
     T.registerGroup(mod, "g1b", {
         Title = "P1 Core Anti-Cavalry, Brace, Slay Mount, Pincer, Hunt, Post-Ram & Nets",
         Kind = "tactical",
@@ -1852,7 +1925,8 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 function(next) { test_64_anticav_tooltips_and_bbforge(_arena, next); },
                 function(next) { test_66_lances_full_flow(_arena, next); },
                 function(next) { test_67_lance_spear_perks_and_day100_fire_arrows(_arena, next); },
-                function(next) { test_68_laying_on_hands_and_attraction(_arena, next); }
+                function(next) { test_68_laying_on_hands_and_attraction(_arena, next); },
+                function(next) { test_69_sling_stone_background_guard(_arena, next); }
             ], _done);
         }
     });
