@@ -315,6 +315,7 @@ impl FlatBattleState {
     }
 
     pub fn consume_corpse(&mut self, tile: usize) {
+        if !self.field.guards.is_empty() { self.field.guards.retain(|&t| t as usize !=tile); }
         self.corpse_tile[tile] = 0;
         self.corpse_max_hp[tile] = 0;
         self.corpse_armor[tile] = 0;
@@ -391,6 +392,7 @@ impl FlatBattleState {
         self.refresh_received_auras();
         self.refresh_dead_command();
         self.refresh_postures();
+        crate::combat::frontier::refresh(self);
     }
 
     fn refresh_formation_and_leaders(&mut self) {
@@ -1652,6 +1654,7 @@ impl FlatBattleState {
 
     /// Flip Side 0 <-> Side 1 in-place for exact mirror perspective symmetry.
     pub fn flip_perspective(&mut self) {
+        for goal in &mut self.field.goals { goal.team^=1; }
         for i in 0..self.n_actors {
             self.actors[i].side = 1 - self.actors[i].side;
         }

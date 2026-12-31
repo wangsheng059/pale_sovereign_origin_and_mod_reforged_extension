@@ -159,6 +159,7 @@ pub fn extract_public_cands_meta_from_public(
 /// Returns `None` for non-damage debuffs, buffs, and utility skills so they never inherit the primary weapon profile.
 fn candidate_attack_profile_for_feats(a: &FlatActor, c: &CandidateAction) -> Option<AttackProfile> {
     match c.kind {
+        FRONTIER_KIND => frontier_skills::feature_profile(a,c),
         ATTACK_PRIMARY_KIND | STEP_AND_ATTACK_KIND => Some(AttackProfile::primary_slot_of(a, c.slot_idx)),
         10 => AttackProfile::secondary_slot_of(a, c.dest_tile),
         11 => {
@@ -431,6 +432,9 @@ fn actor_has_corpse_raiser_skill(o: &FlatActor) -> bool {
 
 #[inline]
 fn cand_skill_fat_cost_est(root_a: &FlatActor, c: CandidateAction) -> i16 {
+    if c.kind==FRONTIER_KIND && frontier_skills::feature_id(root_a,&c)==Some(FrontSkill::EagleDive) {
+        return AttackProfile::primary_of(root_a).fat_cost.max(0);
+    }
     if c.kind == 1 || c.kind == HOLD_PASS_KIND || c.kind == 0 {
         return 0;
     }
@@ -808,6 +812,7 @@ pub(super) fn fill_cand_feats_rs(
     for (ci, c) in cands.iter().enumerate() {
         let base = ci * F_CAND;
         let bucket = match c.kind {
+            FRONTIER_KIND => frontier_skills::feature_bucket(root_a,c),
             0 => 0,
             1 | HOLD_PASS_KIND => 1,
             2 | RELOAD_KIND => 2,
@@ -993,7 +998,9 @@ pub(super) fn fill_cand_feats_rs(
             && !is_subtype_dest
             && c.dest_tile >= 0
             && (c.dest_tile as usize) < pub_s.map.n_tiles;
-        let post_tile = if reloc { c.dest_tile } else { root_a.tile };
+        let post_tile = if reloc { c.dest_tile } else if c.kind==FRONTIER_KIND {
+            frontier_skills::projected_landing(pub_s,eff_root,c).unwrap_or(root_a.tile)
+        } else { root_a.tile };
         let move_fat = if reloc && post_tile != root_a.tile {
             let rg = rg_opt.get_or_insert_with(|| compute_reachable(pub_s, eff_root, root_a.ap));
             let bf = rg.best_fat[post_tile as usize];
@@ -1310,6 +1317,7 @@ pub(super) fn fill_cand_feats_view(
     for (ci, c) in cands.iter().enumerate() {
         let base = ci * F_CAND;
         let bucket = match c.kind {
+            FRONTIER_KIND => frontier_skills::feature_bucket(root_a,c),
             0 => 0,
             1 | HOLD_PASS_KIND => 1,
             2 | RELOAD_KIND => 2,
@@ -1499,7 +1507,10 @@ pub(super) fn fill_cand_feats_view(
             && !is_subtype_dest
             && c.dest_tile >= 0
             && (c.dest_tile as usize) < raw.map.n_tiles;
-        let post_tile = if reloc { c.dest_tile } else { root_a.tile };
+        let post_tile = if reloc { c.dest_tile } else if c.kind==FRONTIER_KIND {
+            let cs=combat_state.get_or_insert_with(||view.as_public_state_for_combat());
+            frontier_skills::projected_landing(cs.as_ref(),eff_root,c).unwrap_or(root_a.tile)
+        } else { root_a.tile };
         let move_fat = if reloc && post_tile != root_a.tile {
             let rg = rg_opt.get_or_insert_with(|| compute_reachable_view(view, eff_root, root_a.ap));
             let bf = rg.best_fat[post_tile as usize];

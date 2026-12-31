@@ -152,7 +152,7 @@ fn bleed_stacks_of(atk: &FlatActor, prof: &AttackProfile) -> i8 {
 
 /// Shared Reforged `effects.bleeding` stacking helper with per-stack Status Resistance and exact turn threshold morale check.
 #[inline]
-fn apply_rf_bleed_stacks(b: &mut FlatBattleState, tgt_uid: usize, bleed_add: i8) {
+pub(super) fn apply_rf_bleed_stacks(b: &mut FlatBattleState, tgt_uid: usize, bleed_add: i8) {
     if bleed_add <= 0 || tgt_uid >= b.n_actors || !b.actors[tgt_uid].alive() {
         return;
     }
@@ -521,6 +521,10 @@ pub fn execute_attack_report_hit(
     if executed {
         super::doubles::after_attack(b, atk_uid, tgt_uid, orig_tgt_tile, prof);
     }
+    if executed && landed_hit && prof.front_id != 0 {
+        let (target,head)=last_bb_hit.map(|h|(h.0,h.3)).unwrap_or((tgt_uid,false));
+        super::frontier::hit(b,atk_uid,target,prof.front_id,head);
+    }
     (executed, landed_hit)
 }
 
@@ -876,7 +880,7 @@ fn resolve_expected_hit(
                 consume_offhand_training_if_active(b, atk_uid);
             }
         }
-        if prof.is_ranged && !prof.is_corpse_shot && prof.mount_strike == super::profile::MountStrike::None {
+        if prof.is_ranged && prof.front_id != FrontSkill::OrcShamanTotemGaze as u8 && !prof.is_corpse_shot && prof.mount_strike == super::profile::MountStrike::None {
             if (b.actors[atk_uid].flags & FL_IS_XBOW) != 0 {
                 b.actors[atk_uid].flags &= !FL_IS_LOADED;
             } else if b.actors[atk_uid].ammo > 0 {
@@ -1464,6 +1468,9 @@ fn resolve_expected_hit(
         1.0f32
     } else {
         let mut eff_hc = b.actors[atk_uid].head_chance as i32;
+    if prof.front_id==FrontSkill::OrcFlayerRend as u8 && prof.later_hit {
+        eff_hc+=i32::from(b.actors[atk_uid].front.off_delta[2]);
+    }
         if prof.is_zombie_orc_bite {
             eff_hc = (eff_hc - b.actors[atk_uid].wep_head_add as i32) + 15;
         } else if prof.is_body_attack() {
@@ -1536,7 +1543,8 @@ fn resolve_expected_hit(
         }
     }
 
-    let mut raw_arm = base_roll * mult * prof.arm_mult * wrath * talents::armor_mult(&b.actors[atk_uid], prof);
+    let mut raw_arm = base_roll * mult * prof.arm_mult * wrath * talents::armor_mult(&b.actors[atk_uid], prof)
+            * b.actors[atk_uid].front_armor_mult(&b.actors[actual_tgt],prof);
     let through = veil_share(b, atk_uid, actual_tgt, prof);
     raw_reg *= through;
     raw_arm *= through;
@@ -1654,6 +1662,7 @@ fn resolve_expected_hit(
         b.actors[actual_tgt].head_arm = (b.actors[actual_tgt].head_arm - head_arm_loss).max(0);
     }
     b.actors[actual_tgt].apply_hp_damage_uc_aware(hp_dmg as i16);
+    super::frontier::wounded(b,Some(atk_uid),actual_tgt,hp_dmg);
     super::uc_cloud::on_hit(b, actual_tgt, hp_dmg + arm_dmg);
     super::beasts::share_pool(b, actual_tgt);
     if b.actors[atk_uid].side == 0 {
@@ -2312,7 +2321,7 @@ fn resolve_hit_roll(
     let had_between_eyes = !prof.is_ranged && (b.actors[atk_uid].effects & EFF_BETWEEN_THE_EYES) != 0;
 
     // Ammo / reload state
-    if prof.is_ranged && !prof.is_corpse_shot && !prof.astray && prof.mount_strike == super::profile::MountStrike::None {
+    if prof.is_ranged && prof.front_id != FrontSkill::OrcShamanTotemGaze as u8 && !prof.is_corpse_shot && !prof.astray && prof.mount_strike == super::profile::MountStrike::None {
         if (b.actors[atk_uid].flags & FL_IS_XBOW) != 0 {
             b.actors[atk_uid].flags &= !FL_IS_LOADED;
         } else if b.actors[atk_uid].ammo > 0 {
@@ -3055,6 +3064,9 @@ fn resolve_hit_roll(
         true
     } else {
         let mut eff_hc = b.actors[atk_uid].head_chance as i32;
+    if prof.front_id==FrontSkill::OrcFlayerRend as u8 && prof.later_hit {
+        eff_hc+=i32::from(b.actors[atk_uid].front.off_delta[2]);
+    }
         if prof.is_zombie_orc_bite {
             eff_hc = (eff_hc - b.actors[atk_uid].wep_head_add as i32) + 15;
         } else if prof.is_body_attack() {
@@ -3149,7 +3161,8 @@ fn resolve_hit_roll(
         && b.rng.randint(1, 100) <= 33
         && b.actors[actual_tgt].bleed_stacks >= 3;
 
-    let mut raw_arm = base_roll * mult * prof.arm_mult * wrath * talents::armor_mult(&b.actors[atk_uid], prof);
+    let mut raw_arm = base_roll * mult * prof.arm_mult * wrath * talents::armor_mult(&b.actors[atk_uid], prof)
+            * b.actors[atk_uid].front_armor_mult(&b.actors[actual_tgt],prof);
     veterans::blunt_blow(b, atk_uid, actual_tgt, &mut raw_reg, &mut raw_arm);
     let stomp_splash_reg = raw_reg;
     let stomp_splash_arm = raw_arm;
@@ -3281,6 +3294,7 @@ fn resolve_hit_roll(
     arm_dmg = total_arm_dmg + curse_arm_extra;
     let pre_hp = b.actors[actual_tgt].hp as i32;
     b.actors[actual_tgt].apply_hp_damage_uc_aware(hp_dmg as i16);
+    super::frontier::wounded(b,Some(atk_uid),actual_tgt,hp_dmg);
     super::uc_cloud::on_hit(b, actual_tgt, hp_dmg + total_arm_dmg);
     super::beasts::share_pool(b, actual_tgt);
     if !prof.is_ranged {

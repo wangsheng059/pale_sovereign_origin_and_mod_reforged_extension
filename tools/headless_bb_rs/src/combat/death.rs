@@ -474,6 +474,9 @@ pub fn on_actor_killed_ext(
     b.actors[victim_uid].hex_link_uid = -1;
     b.actors[victim_uid].hex_turns = 0;
     b.actors[victim_uid].swallowed_uid = -1;
+    if let Some(k)=killer_uid.filter(|&k| k<b.n_actors && b.actors[k].alive() && b.actors[k].side!=v_side) {
+        b.actors[k].gain_ire();
+    }
     // Gen 88 (#39): Per-actor Gain Ground tiles ONLY for active killer on adjacent kill (never leaks across actors!)
     if let Some(ku) = killer_uid {
         if ku < b.n_actors
@@ -522,7 +525,9 @@ pub fn on_actor_killed_ext(
             b.actors[sw].tile = v_tile;
             b.occ_actor[v_tile as usize] = sw as i16;
         }
-        if !decapitated && !v_ghost && !v_sum && (!v_skel || v_soulbound) {
+        let front=b.actors[victim_uid].front;
+        if !b.field.guards.is_empty() {b.field.guards.retain(|&t|t!=v_tile);}
+        if !decapitated && !v_ghost && !v_sum && !front.no_raise && (!v_skel || v_soulbound || front.eligible_guard) {
             let victim = &b.actors[victim_uid];
             let is_self_res_corpse = (v_flags & FL_IS_ZOMBIE) != 0 && (v_flags2 & FL2_HAS_SELF_RES) == 0;
             let is_high_wep = victim.is_2h() || victim.dmg_max >= 65;
@@ -547,6 +552,7 @@ pub fn on_actor_killed_ext(
                 b.clear_corpse_raise_info(v_tile as usize);
             }
             dropped_corpse = true;
+            if front.eligible_guard {b.field.guards.push(v_tile);}
         }
     }
     if v_side == 1 {

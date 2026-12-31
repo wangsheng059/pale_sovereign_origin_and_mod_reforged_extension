@@ -148,6 +148,24 @@ pub(in crate::combat) fn strike_packet(
                 packet.spent |= 1;
             }
         }
+        use crate::state::frontier::{AXE_CHILL, BOILING, CARRIES_AXE, DIVER, WYVERN_HOWL};
+        if !secondary && !p.is_ranged {
+            for (k,col) in [(BOILING,NECRO),(WYVERN_HOWL,ACID),(AXE_CHILL,ICE)] {
+                if !a.front.ready(k) || k==AXE_CHILL && !a.front.has(CARRIES_AXE) && a.wep_is_axe==0 {continue;}
+                packet.push(col,roll(5,8),0.,ARMOR_SHARE[col],false);
+                packet.spent_fh|=1<<k;
+            }
+        }
+        if a.front.hunter_bat && a.mount.riding && a.mount.breed==MountBreed::HunterBat && b.map.is_night
+            && !p.is_ranged && a.elem.used_round&32==0 {
+            packet.push(NECRO,roll(3,5),0.,20,true);
+            packet.spent|=32;
+        }
+        if a.front.has(DIVER) && a.mount.riding && a.mount.breed==MountBreed::FrostEagle && a.is_airborne()
+            && p.is_ranged && !t.is_airborne() && a.flags&FL_IS_THROW!=0 && a.elem.used_round&16==0 {
+            packet.push(ICE,roll(4,7),0.,35,true);
+            packet.spent|=16;
+        }
         if !secondary && w.bits & W_SUN_BOW != 0 && a.elem.used_round & 2 == 0 {
             packet.push(FIRE, roll(7, 11), 0.0, 75, true);
             packet.spent |= 2;
@@ -160,6 +178,10 @@ pub(in crate::combat) fn strike_packet(
             packet.push(ICE, roll(6, 10), 0.0, 35, true);
             packet.spent |= 4;
         }
+    }
+    if a.front.returned_ijirok && !p.is_ranged && a.elem.used_round&64==0 {
+        packet.push(ICE,roll(12,18),0.,35,true);
+        packet.spent|=64;
     }
     if a.elem.soul36 && (p.is_knockback || p.is_shield_bash) {
         packet.push(ICE, (raw.reg * 0.15).floor(), 0.0, 0, false);
@@ -175,7 +197,8 @@ pub(in crate::combat) fn strike_packet(
         ChannelRule::HolySmite => packet.push(HOLY, 16.0, 0.0, 0, true),
         ChannelRule::MireSlam => packet.push(ACID, roll(8, 12), 0.0, 85, true),
         ChannelRule::Obelisk => packet.push(NECRO, roll(20, 30), 0.0, 20, true),
-        ChannelRule::SkullCrush if t.bleed_stacks > 0 => {
+        ChannelRule::SkullCrush if t.bleed_stacks > 0 || a.front.crush_ready => {
+            packet.crushed=true;
             packet.push(NECRO, roll(10, 14), 0.0, 20, true)
         }
         ChannelRule::IronscarSlam => packet.fracture = packet.fracture.max(10),

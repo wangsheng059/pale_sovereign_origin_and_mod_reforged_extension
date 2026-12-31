@@ -305,7 +305,8 @@ pub fn on_actor_turn_start(b: &mut FlatBattleState, uid: usize) -> bool {
     }
 
     // Unhold 15% HP regen & bleed-halving
-    if (b.actors[uid].effects & EFF_UNHOLD_RACIAL) != 0 {
+    if !skip_root_equip_start && b.actors[uid].wait_spent==0 {super::frontier::start(b, uid);}
+        if (b.actors[uid].effects & EFF_UNHOLD_RACIAL) != 0 && !b.actors[uid].front.has(frontier::ROCK|frontier::BOG) {
         let heal = ((b.actors[uid].hp_max as f32) * 0.15).floor().max(1.0) as i16;
         b.actors[uid].heal_hp_uc_aware(heal);
         b.actors[uid].bleed_stacks /= 2;
@@ -1084,6 +1085,7 @@ pub fn on_actor_turn_end(b: &mut FlatBattleState, uid: usize) {
         }
     }
     // Gen 88 (#36): Ground fire tile deals burn damage at turn end to non-fire-immune actors!
+    b.actors[uid].front_turn_end();
     super::uc_cloud::end_turn(b, uid);
     apply_fire_tile_damage(b, uid);
     if b.actors[uid].alive() && !super::mount::on_turn_end(b, uid) {
@@ -1152,10 +1154,12 @@ pub fn wait_actor_turn(b: &mut FlatBattleState, uid: usize) {
 /// Start a new round, process scheduled undead self-resurrections, and sort living actors descending by TurnOrderInitiative.
 pub fn start_new_round(b: &mut FlatBattleState) {
     b.round += 1;
+    if b.field.active {b.field.mud.retain(|&(_,end)|end>b.round);}
     b.active_uid = -1;
     b.cavalry_round = CavalryRound::default();
     for a in &mut b.actors[..b.n_actors] {
         super::elements::next_round(a);
+        if b.field.active {a.front_round();}
         a.flags2 &= !FL2_PUBLIC_VIS_ROUND;
         if a.enemy_contact == EnemyContact::Revealed {
             a.enemy_contact = EnemyContact::Tracked;

@@ -559,6 +559,11 @@ F.channelSnapshotJson <- function( actor, visibleIDs=null )
         soul36=E.has(actor,"trait.pale_soul_36"), necroRate=E.has(actor,"trait.pale_soul_38") ? 12 :
             S.isActive() && S.hasEnchant("imperial") && (S.isUndead(actor) || S.isSoulbound(actor)) ? 10 : 0
     };
+    // Read the once-per-round ledger without consuming any trigger.
+    local used=0;
+    foreach (i,keys in [["native","oath"],["sunbow"],["moon"],["bite","acidbite","frost"],["eagle"],["bat"],["teleport"]])
+        foreach (k in keys) if (!E.once(actor,k,false)) used=used | (1<<i);
+    if (used!=0) info.used <- used;
     foreach (i,id in ["effects.acid","effects.holy_water"])
     {
         local vial=skills.getSkillByID(id);

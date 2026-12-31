@@ -113,7 +113,13 @@ fn never_flees(a: &FlatActor) -> bool {
 /// One step down, not below `floor`, and what comes of leaving Confident or of a rout.
 pub(super) fn drop_morale(b: &mut FlatBattleState, uid: usize, floor: i8) {
     let a = &mut b.actors[uid];
+    let old=a.morale;
     a.morale = (a.morale - 1).max(floor);
+    if a.front.has(crate::state::frontier::ANCESTOR) && !a.front.defied &&
+        a.morale<old && a.morale!=MORALE_FLEEING && a.morale_effect>0.0 {
+        a.morale+=1;
+        a.front.defied=true;
+    }
     // Gen 88 (#82): `perk.rf_battle_fervor` loses all stacks immediately upon leaving Confident morale!
     if a.morale != MORALE_CONFIDENT {
         a.battle_fervor_stacks = 0;

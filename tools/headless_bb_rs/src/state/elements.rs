@@ -317,6 +317,7 @@ impl FlatActor {
         e.fracture = byte(&v["fracture"][0]);
         e.fracture_turns = byte(&v["fracture"][1]);
         e.ticked = byte(&v["tick"]);
+        e.used_round=byte(&v["used"]);
         e.vial_turns = [byte(&v["vials"][0]), byte(&v["vials"][1])];
         e.vial_ticked = byte(&v["vialTick"]);
         e.layers = std::array::from_fn(|i| byte(&v["layers"][i]) & 63);

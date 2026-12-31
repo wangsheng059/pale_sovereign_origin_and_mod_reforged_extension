@@ -660,22 +660,7 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
                 cmbIsActive = false,
                 offTrUnspent = false
             };
-            local s = this.serializeActorCoreJson(actorCtx)
-                + this.serializeActorBagJson(actorCtx)
-                + this.serializeActorPerksR5Json(actorCtx)
-                + this.serializeActorPerksR6Json(actorCtx)
-                + this.serializeActorSkillsJson(actorCtx)
-                + this.serializeResistancesJson(u, uSk, actorCtx.cp)
-                + this.channelSnapshotJson(u, visIds)
-                + this.frontierSnapshotJson(u)
-                + this.serializeMountJson(u, uSk, actorCtx.cp, graveKnight)
-                + this.serializeFlightJson(u, uSk, actorCtx.cp)
-                + this.serializeLanceJson(u, actorCtx.cp)
-                + this.serializeGhostWardAndKingfisherJson(u, uSk, actorCtx.cp);
-            if (s.find("\"gWard\":") == null)
-                s += ",\"gWard\":" + this.readPlanBGhostWardCharges(u, uSk);
-            s += "}";
-            actorParts.push(s);
+            actorParts.push(this.serializeSnapshotActor(actorCtx,graveKnight));
         }
     }
 
@@ -761,4 +746,26 @@ F.serializeGhostWardAndKingfisherJson <- function( _actor, _skills, _properties 
     local kfSpent = false;
     try { kfSpent = (kfSk.m.IsSpent == true); } catch (eKF1) { kfSpent = false; }
     return ",\"hasKingF\":true" + (kfSpent ? ",\"kfSpent\":true" : "");
+};
+
+// Share the live actor projection with the isolated full-roster audit.
+F.serializeSnapshotActor <- function(actorCtx,graveKnight)
+{
+    local u=actorCtx.u, uSk=actorCtx.uSk, visIds=actorCtx.visIds;
+    local s = this.serializeActorCoreJson(actorCtx)
+        + this.serializeActorBagJson(actorCtx)
+        + this.serializeActorPerksR5Json(actorCtx)
+        + this.serializeActorPerksR6Json(actorCtx)
+        + this.serializeActorSkillsJson(actorCtx)
+        + this.serializeResistancesJson(u, uSk, actorCtx.cp)
+        + this.channelSnapshotJson(u, visIds)
+        + this.frontierSnapshotJson(u)
+        + this.serializeMountJson(u, uSk, actorCtx.cp, graveKnight)
+        + this.serializeFlightJson(u, uSk, actorCtx.cp)
+        + this.serializeLanceJson(u, actorCtx.cp)
+        + this.serializeGhostWardAndKingfisherJson(u, uSk, actorCtx.cp);
+    if (s.find("\"gWard\":") == null)
+        s += ",\"gWard\":" + this.readPlanBGhostWardCharges(u, uSk);
+    s += "}";
+    return s;
 };

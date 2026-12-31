@@ -116,6 +116,7 @@ def frontier_rows():
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--check", action="store_true")
+    parser.add_argument("--guards", type=Path, help="Capture the pair raised in the roles/guards case")
     parser.add_argument("--g21", type=Path, help="Export observed reference sheets for the Rust replay example")
     args = parser.parse_args()
     if args.g21:
@@ -138,7 +139,20 @@ def main():
         dest.parent.mkdir(parents=True, exist_ok=True)
         dest.write_text(json.dumps({"g21": samples}, separators=(",", ":")), encoding="utf8")
         print(f"Sheets: {len(samples)}")
-    for name, content in [("element_rows.rs", rows()), ("front_actions.rs", frontier_rows())]:
+    files = [("element_rows.rs", rows()), ("front_actions.rs", frontier_rows())]
+    if args.guards:
+        battle = json.loads(args.guards.read_text(encoding="utf-8-sig"))
+        guards = [a for a in battle["actors"] if a["fh"]["eligible"] and a["fh"]["sealed"]]
+        if len(guards) != 2 or not all(a["fh"]["key"] == "rf_skeleton_heavy_elite"
+                                      and a["hpMax"] == 90 and a["ap"] == 0 for a in guards):
+            raise ValueError("Expected the two non-champion imperial guards with no starting AP")
+        for i, actor in enumerate(guards, 1):
+            actor.update(id=i, x=i, y=2, side=0, ap=actor["apMax"], turnDone=0)
+            for slot in actor["skSlots"]:
+                slot[6] |= 8  # Recovered AP on the next simulated turn.
+        fixture = dict(w=6, h=6, round=1, rootId=1, actors=guards, tiles=[])
+        files.append(("front_guards.json", json.dumps(fixture, sort_keys=True, separators=(",", ":")) + "\n"))
+    for name, content in files:
         dest = STATE / name
         if args.check:
             if not dest.exists() or dest.read_text(encoding="utf8") != content:

@@ -15,6 +15,7 @@ pub enum MountStrike {
 #[derive(Copy, Clone, Debug, Default)]
 pub struct AttackProfile {
     pub channel: ChannelRule,
+    pub front_id: u8,
     pub is_ranged: bool,
     pub is_aoe: bool,
     pub is_stun: bool,
@@ -329,6 +330,7 @@ impl AttackProfile {
             (ap_c, fat_c) = va_cost(a, pri_idx, ap_c, fat_c, a.va_root_tiles, a.va_tiles);
         }
         let mut p = Self {
+            front_id: 0,
             channel: pri_idx.map_or(ChannelRule::Physical, |i| a.elem.skills[i]),
             is_ranged: is_r,
             is_aoe: false,

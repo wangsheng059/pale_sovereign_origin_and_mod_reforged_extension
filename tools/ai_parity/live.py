@@ -33,7 +33,7 @@ def pick(scripts, group):
     if group == "catalog":
         return sorted(x for x in scripts if x.startswith(("scripts/skills/", "scripts/items/"))
                       and x.count("/") >= 3)
-    if group == "units":
+    if group in ("units", "roster"):
         return sorted(x for x in scripts if (UNIT_SCRIPT.fullmatch(x + ".nut")
                       or (x.startswith("scripts/companions/types/") and not x.endswith(("_agent", "_tail")))
                       or x.rsplit("/", 1)[-1] in {"ph_dreadwolf", "warhound", "wardog", "warwolf",
@@ -44,7 +44,7 @@ def pick(scripts, group):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("group", choices=["catalog", "units", "sight", "tactics", "capture", "vials", "pricing", "front"])
+    parser.add_argument("group", choices=["catalog", "units", "sight", "tactics", "capture", "vials", "pricing", "front", "roles", "roster"])
     parser.add_argument("--label", required=True)
     parser.add_argument("--match", default=".")
     parser.add_argument("--run", action="store_true")
@@ -67,7 +67,21 @@ def main():
             raise RuntimeError("Existing diagnostic package in live game")
         selected = [x for x in pick(index_scripts(suite.DATA_DIR), args.group) if re.search(args.match, x)]
         gid = "g63" + args.group
-        body = (HERE / (args.group + ".nut")).read_text(encoding="utf-8-sig")
+        template = "units" if args.group == "roster" else args.group
+        body = (HERE / (template + ".nut")).read_text(encoding="utf-8-sig")
+        if args.group == "roster":
+            body = (body.replace("g63units", gid)
+                    .replace("/*ROSTER_HELPERS*/", (HERE / "roster.nut").read_text(encoding="utf8"))
+                    .replace("/*ROSTER_INIT*/", """
+            local hero=T.spawnUnit("scripts/entity/tactical/player",::Const.Faction.Player,_arena.X+9,_arena.Y+7);
+            hero.setStartValuesEx(["sellsword_background"],false);
+            T.equipLoadout(hero,"scripts/items/weapons/arming_sword");
+            hero.m.IsControlledByPlayer=true; hero.enableAIControl();
+            """)
+                    .replace("/*ROSTER_RECORD*/", """
+                        fields.stage = "snapshot";fields.record <- at;
+                        exportSheet(hero,unit,at);""")
+                    .replace("/*ROSTER_DONE*/", "hero.cancelAIControl();T.despawnUnit(hero);"))
         body = body.replace("/*SCRIPTS*/[]", json.dumps(selected, ensure_ascii=False))
         body = body.replace("/*AFFIXES*/false", str(args.affixes).lower())
         if "/*OFFLINE_SERIALIZERS*/" in body:
@@ -102,13 +116,27 @@ def main():
                     if int(pair["seq"]) != len(fragments):
                         raise RuntimeError("A chunk of the offline board was lost")
                     fragments.append(pair.pop("wire"))
+            roster = []
             for key, parts in chunks.items():
                 if not re.fullmatch(r"[A-Za-z0-9_-]+", key):
                     raise ValueError("Invalid scenario")
                 board = json.loads("".join(parts).replace("%20", " ").replace("%25", "%"))
+                if args.group == "roster":
+                    roster.append((int(key.removeprefix("row_")), board))
+                    continue
                 dest = OUT / f"{args.label}_{key}.board"
                 dest.write_text(json.dumps(board, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
                 result.setdefault("boards", {})[key] = hashlib.sha256(dest.read_bytes()).hexdigest()
+            if args.group == "roster":
+                records = {int(r["record"]): r for r in result["pairs"] if "record" in r}
+                if len(records) != len(roster) or not records:
+                    raise ValueError("Missing actor capture")
+                rows = [dict(path=records[i]["scenario"], variant=int(records[i]["variant"]), actor=x)
+                        for i, x in sorted(roster)]
+                data = OUT / f"{args.label}_roster.board"
+                data.write_text(json.dumps({"roster": rows}, separators=(",", ":")), encoding="utf8")
+                result["boards"] = {"roster": hashlib.sha256(data.read_bytes()).hexdigest()}
+                result["pairs"] = [r for r in result["pairs"] if "seq" not in r]
         receipt.write_text(json.dumps(result, indent=2, ensure_ascii=False), encoding="utf-8")
         if suite.package_hashes() != packages:
             raise RuntimeError("Candidate package drift")

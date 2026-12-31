@@ -190,6 +190,22 @@ fn run() {
                     let result = execute_candidate_rs(&mut end, i, &c, REGIME_DEFAULT);
                     let next = &end.actors[i];
                     assert!(next.ap >= 0 && next.fat >= 0, "negative acting resource");
+                    if c.kind==FRONTIER_KIND {
+                        let slot=c.slot_idx as usize;
+                        let id=FrontSkill::from_ssid(a.skill_slots[slot].ssid).unwrap();
+                        let sid=maps[i].resolve_selected_skill_id(a,&c);
+                        assert_eq!(sid,id.data().id);
+                        assert_eq!(result,1,"failed to execute {sid}");
+                        assert_eq!(next.front.locked[slot],id.data().cooldown,"lock for {sid}");
+                        if id==FrontSkill::EagleDive {assert_eq!(next.ammo,a.ammo-1);}
+                        if id==FrontSkill::MountMammothSweep {assert_eq!(next.mount.fat,a.mount.fat+18);}
+                        if id==FrontSkill::ConquerorAwakenGuard && !b.field.seat_limit && end.n_actors>b.n_actors {
+                            assert_eq!(end.n_actors,b.n_actors+2);
+                            for g in &end.actors[b.n_actors..end.n_actors] {
+                                assert!(g.alive_on_map() && g.front.no_raise && g.ap==0 && g.is_turn_done==1);
+                            }
+                        }
+                    }
                     let losses = (0..b.n_actors)
                         .filter_map(|j| {
                             let t = &b.actors[j];
@@ -205,7 +221,8 @@ fn run() {
                         .collect::<Vec<_>>();
                     actions.push(json!({"uid":i,"action":c.kind,"slot":c.slot_idx,"skill":maps[i].resolve_selected_skill_id(a,&c),
                         "target":c.target_uid,"dest":c.dest_tile,"result":result,"ap":a.ap-next.ap,"fat":next.fat-a.fat,
-                        "loss":losses}));
+                        "loss":losses,"afterTile":next.tile,"newActors":end.n_actors-b.n_actors,
+                        "mountFat":next.mount.fat-a.mount.fat,"ammo":a.ammo-next.ammo}));
                 }
             }
         }

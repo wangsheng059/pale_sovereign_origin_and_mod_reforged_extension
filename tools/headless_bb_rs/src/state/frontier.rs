@@ -96,6 +96,13 @@ pub const N_FRONT_EFFECTS: usize = 20;
 #[derive(Default, Debug, Copy, Clone)]
 pub struct FrontUnit {
     pub roles: u32,
+    // Offhand minus main-hand damage, head, reach and accuracy. Percentages
+    // are expressed relative to the live main-hand sheet.
+    pub off_delta: [i8; 5],
+    pub off_wear: u8,
+    pub off_direct: u8,
+    pub main_direct: u8,
+    pub eligible_guard: bool,
     pub size: u8,
     pub has_actions: bool,
     pub locked: [u8; MAX_SKILL_SLOTS],
@@ -108,6 +115,7 @@ pub struct FrontUnit {
     pub reaver_steps: u8,
     pub defied: bool,
     pub recovered: u16,
+    pub loaded_round: u16,
     pub crush_ready: bool,
     pub phase: u8,
     pub mounted_emperor: bool,
@@ -120,8 +128,9 @@ pub struct FrontUnit {
     pub tribe: bool,
     pub greenskin: bool,
     pub bow: bool,
-    pub shaman_target: bool,
-    pub northern_order: bool,
+    pub hunter_bat: bool,
+    pub returned_ijirok: bool,
+    pub root_effects: u32,
     pub no_raise: bool,
 }
 
@@ -231,6 +240,16 @@ impl FrontUnit {
             _ => 0,
         }
     }
+    pub fn root_armor(&self) -> f32 {
+        let mut factor = 1.;
+        if self.root_effects & (1 << BLOOD_ROAR) != 0 {
+            factor *= 1.2;
+        }
+        if self.root_effects & (1 << EDICT) != 0 {
+            factor *= 1.15;
+        }
+        factor
+    }
     pub fn modifiers(&self) -> Modifiers {
         let mut m = Modifiers {
             strike: 1.0,
@@ -333,6 +352,7 @@ impl FlatActor {
             .as_str()
             .or_else(|| row["el"]["key"].as_str())
             .unwrap_or("");
+        f.loaded_round = round;
         f.roles = v["tags"].as_u64().unwrap_or(0) as u32;
         if yes(&v["guard"]) {
             f.roles |= SKEL_GUARD;
@@ -365,11 +385,29 @@ impl FlatActor {
         f.mud_baked = f.thick_mud;
         f.low_hp_fury = f.has(SCAR_LORD) && self.hp * 2 < self.hp_max;
         f.no_raise = yes(&v["sealed"]);
-        f.northern_order = yes(&v["north"]);
+        f.eligible_guard = yes(&v["eligible"]);
+        if let Some(w) = v["off"].as_array().filter(|w| w.len() >= 8) {
+            let delta = |k: usize| w[k].as_i64().unwrap_or(0).clamp(-127, 127) as i8;
+            let pct = |k: usize| (w[k].as_f64().unwrap_or(0.) * 100.).round().clamp(0., 255.) as u8;
+            f.off_delta = [delta(0), delta(1), delta(4), delta(5), delta(6)];
+            f.off_wear = pct(2);
+            f.off_direct = pct(3);
+            f.main_direct = pct(7);
+        }
+        if self.mount.riding {
+            f.size = if key.contains("goblin") || key.contains("wolf") {
+                3
+            } else if key.contains("unhold") {
+                7
+            } else {
+                5
+            };
+        }
         f.tribe = yes(&v["tribe"]);
         f.greenskin = yes(&v["green"]) || f.has(ORC) || key.starts_with("goblin_");
         f.bow = yes(&v["bow"]);
-        f.shaman_target = yes(&v["shamanTarget"]);
+        f.hunter_bat = key == "goblin_sky_hunter";
+        f.returned_ijirok = yes(&v["returned"]);
         for status in v["status"].as_array().into_iter().flatten() {
             let Some(i) = status[0].as_u64().filter(|x| *x < N_FRONT_EFFECTS as u64) else {
                 continue;
@@ -397,6 +435,26 @@ impl FlatActor {
         }
         if f.has(SCAR) && f.pain_round == 0 && round == 0 {
             f.pain_round = u16::MAX;
+        }
+        for k in 0..N_FRONT_EFFECTS {
+            if f.active(k) {
+                f.root_effects |= 1 << k;
+            }
+        }
+        if f.has(EMPEROR | SCAR_LORD) {
+            self.flags |= super::FL_IMM_STUN;
+        }
+        if f.has(EMPEROR) {
+            self.flags |= super::FL_IMM_DISARM | super::FL_IMM_BLEED;
+        }
+        if f.immune_to_push() {
+            self.flags |= super::FL_IMM_KB;
+        }
+        if f.has(EMPEROR | MIREFANG) {
+            self.perks2 |= super::PERK2_IMM_POISON;
+        }
+        if f.has(BOG) {
+            self.pos_buff_state |= super::POS_SWAMP_IMMUNE;
         }
         self.front = f;
     }
@@ -500,6 +558,9 @@ impl FlatBattleState {
             return original;
         }
         let (mut ap, mut fat) = original;
+        if (a.front.root_effects & (1 << ERE_WE_GO) != 0) != a.front.active(ERE_WE_GO) {
+            ap = (ap + if a.front.active(ERE_WE_GO) { -1 } else { 1 }).max(1);
+        }
         if !self.field.mud.is_empty() || a.front.mud_baked {
             let now = !a.front.has(BOG) && self.field.muddy(from, self.round);
             ap = (ap + 2 * (i16::from(now) - i16::from(a.front.mud_baked))).max(1);

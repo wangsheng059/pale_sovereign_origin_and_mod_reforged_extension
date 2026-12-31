@@ -270,8 +270,9 @@ fn generate_candidates_inner(b: &FlatBattleState, uid: usize, max_k: usize, is_w
             }
         }
     }
+    if a.front.has_actions { super::frontier_skills::candidates(b, uid, &mut alts); }
     if nf == 0 {
-        return out;
+        return finish_candidates(out,alts,max_k);
     }
     let all_flee_unreach = n_active_foes == 0
         && foes[..nf].iter().all(|&fi| is_unreachable_fleeing_foe(b, uid, fi));
@@ -558,7 +559,7 @@ pub fn generate_enemy_min_cands_rs(b: &FlatBattleState, uid: usize, max_cands: u
     for c in raw {
         let keep = matches!(
             c.kind,
-            0 | 4 | 6 | 7 | 8 | 9 | 10 | 11 | 13 | 17 | 25 | 26 | 27 | 28 | 32 | 33 | 34 | 36 | 37
+            FRONTIER_KIND | 0 | 4 | 6 | 7 | 8 | 9 | 10 | 11 | 13 | 17 | 25 | 26 | 27 | 28 | 32 | 33 | 34 | 36 | 37
                 | 38 | 39 | 40 | 41 | 42 | 44 | 49 | 50 | 51 | 52 | 53 | 54 | 62 | 63 | 64 | 70
                 | GRANT_NIGHT_VISION_KIND | PALE_CORPSE_SHOT_KIND | PALE_SOUL_STRIKE_KIND | PALE_SOUL_CHAIN_KIND | PALE_SOUL_BIND_KIND | DEVASTATING_SWEEP_KIND
                 | UC_BLOOD_FLIGHT_KIND | UC_NECROSAVANT_BITE_KIND | UC_WAVE_OF_TERROR_KIND

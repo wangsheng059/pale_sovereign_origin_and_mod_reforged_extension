@@ -6,6 +6,7 @@ mod beasts;
 mod bursts;
 mod charge;
 pub(crate) mod mammoth;
+pub(crate) mod frontier;
 mod damage;
 mod death;
 mod doubles;

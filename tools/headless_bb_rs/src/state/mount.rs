@@ -122,6 +122,8 @@ pub enum MountBreed {
     WarMammoth,
     UndeadMammoth,
     DreadWarMammoth,
+    FrostEagle,
+    HunterBat,
 }
 
 #[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
@@ -476,11 +478,13 @@ impl MountState {
                 "sanctum_warhorse" => MountBreed::SanctumWarhorse,
                 "unicorn" => MountBreed::Unicorn,
                 "cave_bat" => MountBreed::CaveBat,
+                "sky_hunter_bat" => MountBreed::HunterBat,
                 "royal_pegasus" | "bone_pegasus" => MountBreed::RoyalPegasus,
                 "sanctum_pegasus" => MountBreed::SanctumPegasus,
                 "sanctum_gryphon" => MountBreed::SanctumGryphon,
                 "golden_eagle" => MountBreed::GoldenEagle,
                 "bone_eagle" => MountBreed::BoneEagle,
+                "frost_eagle_mount" => MountBreed::FrostEagle,
                 "bone_dragon" => MountBreed::BoneDragon,
                 "tundra_mammoth" => MountBreed::TundraMammoth,
                 "war_mammoth" => MountBreed::WarMammoth,

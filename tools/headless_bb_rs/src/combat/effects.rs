@@ -49,6 +49,7 @@ fn direct_damage(b: &mut FlatBattleState, attacker: Option<usize>, target: usize
     let lost_hp = i32::from((original_hp - b.actors[target].hp).max(0));
     super::uc_cloud::on_hit(b, target, lost_hp);
     super::talents::on_wounded(b, target, lost_hp);
+    super::frontier::wounded(b,attacker,target,lost_hp);
     if attacker.map_or(b.actors[target].side != 0, |i| b.actors[i].side == 0) {
         b.p_dmg += lost_hp;
     } else {

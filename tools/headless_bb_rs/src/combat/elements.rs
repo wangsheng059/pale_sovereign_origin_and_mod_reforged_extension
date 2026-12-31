@@ -38,6 +38,8 @@ pub(super) struct Packet {
     pub(super) full: bool,
     pub(super) weapon: bool,
     pub(super) spent: u8,
+    pub(super) spent_fh: u32,
+    pub(super) crushed: bool,
     pub(super) hammer: bool,
     pub(super) pierce: i16,
     pub(super) fracture: u8,
@@ -583,6 +585,9 @@ pub(super) fn spend_channels(
     packet: &Packet,
     seq: u32,
 ) {
+    b.actors[source].front.spent |= packet.spent_fh;
+    if packet.spent&64!=0 {b.actors[source].front.returned_ijirok=false;}
+    if packet.crushed {b.actors[source].front.crush_ready=false;}
     let owner = &mut b.actors[source].elem;
     owner.begin_owner(seq);
     owner.used_round |= packet.spent;

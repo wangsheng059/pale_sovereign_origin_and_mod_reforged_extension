@@ -70,12 +70,26 @@ F.frontierSnapshotJson <- function(a)
     if (kind=="south") tags=tags | (1<<25);
     if (key=="orc_shaman") tags=tags | (1<<26);
     if (fl.has("FH_Indestructible")) tags=tags | (1<<27);
-    if (skills.hasSkill("racial.orc_flayer") && f.canFlayerRend(a)) tags=tags | (1<<28);
+    if (skills.hasSkill("racial.orc_flayer") && f.canFlayerRend(a))
+    {
+        tags=tags | (1<<28);
+        local other=::Elemental.equipped(a,::Const.ItemSlot.Offhand);
+        local dr=0;
+        try { dr=other.m.Reach-w.m.Reach; } catch(e) {}
+        info.off <- [other.m.RegularDamage-w.m.RegularDamage,other.m.RegularDamageMax-w.m.RegularDamageMax,
+            other.m.ArmorDamageMult/::Math.maxf(0.01,w.m.ArmorDamageMult),
+            other.m.DirectDamageMult+other.m.DirectDamageAdd-w.m.DirectDamageAdd,
+            other.m.ChanceToHitHead-w.m.ChanceToHitHead,dr,f.bbfWeaponAcc(other)-f.bbfWeaponAcc(w),w.m.DirectDamageMult];
+    }
     if (w!=null && w.isWeaponType(typ.Axe)) tags=tags | (1<<29);
     if (u.IsImmuneToKnockBackAndGrab && !skills.hasSkill("effects.fh_edict") && !skills.hasSkill("effects.fh_blood_roar"))
         tags=tags | (1<<30);
     info.tags <- tags;
     info.guard <- key.find("skeleton")!=null && S.isUndeadTarget(a);
+    info.sealed <- fl.has("PaleNoResurrection");
+    info.returned <- key=="ijirok" && fl.has("FH_IjirokReturn");
+    info.eligible <- info.guard && key.find("boss")==null && (key.find("heavy")!=null || key.find("elite")!=null ||
+        key.find("centurion")!=null || key.find("decanus")!=null);
     info.crush <- fl.get("FH_CrushReady")==true;
     info.tribe <- fl.has("FH_Tribe");
     info.green <- fl.has("greenskin") || fl.has("orc") || fl.has("FH_Tribe");

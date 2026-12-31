@@ -413,6 +413,9 @@ pub fn move_actor_opts(b: &mut FlatBattleState, uid: usize, dest: i16, ap_cost: 
         super::mount::after_move(&mut b.actors[uid], steps, ap_cost);
     }
     b.actors[uid].tiles_moved += steps;
+    if b.actors[uid].mount.riding && b.actors[uid].front.has(frontier::REAVER) {
+        b.actors[uid].front.reaver_steps=b.actors[uid].front.reaver_steps.saturating_add(steps.max(0) as u8);
+    }
     if b.actors[uid].perks & PERK_VIGOROUS_ASSAULT != 0 {
         b.actors[uid].va_tiles = b.actors[uid].va_tiles.saturating_add(steps.max(0) as u8);
     }
@@ -487,6 +490,7 @@ pub fn move_actor_opts(b: &mut FlatBattleState, uid: usize, dest: i16, ap_cost: 
     super::veterans::take_ground(&mut b.actors[uid], conquered);
     b.actors[uid].talents.drive.hidden[1] = false;
     settle_arrival(b, uid);
+    if b.field.active {super::frontier::drink(b,uid);}
     true
 }
 

@@ -10,6 +10,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
 {
     ::include("cavalry_tests/common");
     local T = ::CavTest, S = ::PaleSovereign, M = S.Mounts;
+    /*ROSTER_HELPERS*/
     local function hostFaction( path )
     {
         foreach (part in ["conscript", "officer", "gunner", "engineer", "mortar", "assassin", "gladiator", "slave", "southern", "desert_", "executioner"])
@@ -39,6 +40,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             foreach (id, trait in M.Traits.Registry)
                 T.logPair("mount_trait/" + id, { pool = trait.Pool, polarity = trait.Polarity });
             local c = T.newChecker(), at = 0, advance = null;
+            /*ROSTER_INIT*/
             advance = function()
             {
                 for (local n = 0; n < 6 && at < tasks.len(); ++n, ++at)
@@ -79,6 +81,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                         fields.mount <- M.isMounted(unit) ? M.getState(unit).Record.Mount : "-";
                         fields.hp <- unit.getHitpointsMax();
                         fields.ap <- unit.getActionPointsMax();
+                        /*ROSTER_RECORD*/
                         fields.stage = "ok";
                     }
                     catch (e) { ::logInfo("[AI_SCOPE] " + path + " " + fields.stage + " " + e); }
@@ -104,6 +107,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                     T.despawnUnit(unit);
                 }
                 if (at < tasks.len()) { T.waitUntilIdle(advance, 30); return; }
+                /*ROSTER_DONE*/
                 c.eq(at, tasks.len(), "all units");
                 T.finishCase(631, "unit_catalog", c);
                 _done();

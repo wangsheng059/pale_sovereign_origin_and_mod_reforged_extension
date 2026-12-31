@@ -871,7 +871,8 @@ impl FlatActor {
     /// `FatigueEffectMult` of `effects.rf_worn_down` and `effects.rf_grieving_malaise`: skills, steps and blows.
     #[inline]
     pub fn fat_effect_mult(&self) -> f32 {
-        let worn = if (self.effects2 & EFF2_WORN_DOWN) != 0 { 1.1f32 } else { 1.0 };
+        let mut worn = if (self.effects2 & EFF2_WORN_DOWN) != 0 { 1.1f32 } else { 1.0 };
+        if self.front.active(super::frontier::WARCRY) && self.front.first(super::frontier::WARCRY) {worn*=0.8;}
         let vessel = if self.vessel(0) { 0.7f32 } else { 1.0 };
         if self.pale.malaise { worn * 1.2 * vessel } else { worn * vessel }
     }

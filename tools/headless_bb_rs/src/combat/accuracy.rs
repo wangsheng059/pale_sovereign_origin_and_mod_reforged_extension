@@ -69,6 +69,7 @@ pub fn calc_hitchance(b: &FlatBattleState, atk_uid: usize, tgt_uid: usize, prof:
             dyn_hpt -= 10;
         }
         let mut rsk_add = (prof.hit_bonus + super::soul::soul_accuracy(atk,tgt) + atk.acc_add as i32) as f32;
+        if atk.front.has(crate::state::frontier::DIVER) && atk.is_airborne() && !tgt.is_airborne() {rsk_add-=5.0;}
         if (atk.perks & PERK_TARGET_PRACTICE) != 0 && (atk.flags & FL_IS_BOW) != 0 && atk.pri_is_wep != 0 {
             rsk_add += 10.0;
         }
@@ -132,7 +133,7 @@ pub fn calc_hitchance(b: &FlatBattleState, atk_uid: usize, tgt_uid: usize, prof:
             };
         }
     } else {
-        let mut dyn_hb = prof.hit_bonus;
+        let mut dyn_hb = prof.hit_bonus + super::frontier::front_hit_bonus(b,atk_uid,tgt_uid);
         // Gen 88 (#59): Non-player-controlled `rf_sword_thrust` & `lunge` incur -20 MSk (avoid double-penalty if live slot already baked it)
         if (atk.effects2 & EFF2_NON_PLAYER_CTRL) != 0
             && (prof.is_lunge || (prof.sec_flags & SEC_FL_SWORD_THRUST) != 0)
@@ -223,7 +224,8 @@ pub fn calc_hitchance(b: &FlatBattleState, atk_uid: usize, tgt_uid: usize, prof:
         if (atk.effects & EFF_CHEAP_TRICK) != 0 {
             msk_add += 25.0;
         }
-        let atk_eff_reach = atk.effective_reach_with(adj_phalanx_allies(b, atk_uid), duel.atk_reach);
+        let off=if prof.front_id==FrontSkill::OrcFlayerRend as u8 && prof.later_hit {atk.front.off_delta[3]}else{0};
+        let atk_eff_reach = atk.effective_reach_with(adj_phalanx_allies(b, atk_uid), duel.atk_reach)+i32::from(off);
         let mut tgt_eff_reach = tgt.effective_reach_with(adj_phalanx_allies(b, tgt_uid), duel.tgt_reach);
         // Gen 88 (#45): `perk.rf_sweeping_strikes` grants an additional +3 Reach (+6 total) when attacked by a swept target!
         if (tgt.effects & EFF_SWEEPING_ACTIVE) != 0

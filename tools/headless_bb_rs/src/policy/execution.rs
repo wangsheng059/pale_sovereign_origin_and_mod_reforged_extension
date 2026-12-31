@@ -313,6 +313,7 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
     }
     let side = b.actors[uid].side;
     match cand.kind {
+        FRONTIER_KIND => u8::from(super::frontier_skills::execute(b,uid,cand)),
         0 => step_actor_regime(b, uid, fallback_regime),
         1 => if b.actors[uid].wait_spent == 0 { 2 } else { 0 },
         2 => {

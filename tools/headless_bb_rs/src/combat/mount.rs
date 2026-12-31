@@ -536,6 +536,17 @@ pub(super) fn absorb(
 /// Damage range of the mount's own bite.
 pub(super) fn strike_damage(a: &FlatActor, prof: &AttackProfile) -> Option<(i32, i32)> {
     let tier = i32::from(a.mount.tier);
+    if let Some(skill)=FrontSkill::from_ssid(prof.front_id) {
+        let bounds=match skill {
+            FrontSkill::OrcShamanTotemGaze=>[24,36],
+            FrontSkill::OrcFlayerRend if prof.later_hit=>[
+                (a.dmg_min+i16::from(a.front.off_delta[0])).max(0),
+                (a.dmg_max+i16::from(a.front.off_delta[1])).max(0)],
+            FrontSkill::MountMammothSweep if tier==4=>[38,54],
+            _=>skill.data().damage,
+        };
+        if bounds[1]>0 {return Some((bounds[0].into(),bounds[1].into()));}
+    }
     match prof.mount_strike {
         MountStrike::None => None,
         MountStrike::Bite => Some((20 + 10 * tier, 40 + 10 * tier)),
@@ -832,7 +843,8 @@ pub(super) fn dismount(b: &mut FlatBattleState, uid: usize) {
     if a.raw_reach >= 0 {
         a.raw_reach = (a.raw_reach - m.baked_reach).max(0);
     }
-    a.add_flat_defense(-i16::from(m.baked_def) - m.blood[1], 10 - m.blood[2]);
+    let ranged=if m.family==MountFamily::Mammoth {5}else{10};
+    a.add_flat_defense(-i16::from(m.baked_def) - m.blood[1], ranged - m.blood[2]);
     a.add_flat_skill(-m.blood[0], 0);
     a.brav -= m.blood[3];
     a.brav -= i16::from(m.baked_brav);
@@ -864,6 +876,7 @@ pub(super) fn dismount(b: &mut FlatBattleState, uid: usize) {
     }
     let a = &mut b.actors[uid];
     a.fat = a.fat.min(a.fat_max);
+    if a.front.has(frontier::EMPEROR) {super::frontier::check_emperor(b,uid);}
     b.refresh_dynamic_auras();
 }
 
