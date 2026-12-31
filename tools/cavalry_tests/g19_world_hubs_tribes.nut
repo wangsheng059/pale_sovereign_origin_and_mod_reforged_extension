@@ -594,7 +594,7 @@ local function selection(c)
         c.eq(F.mountedPrice(40,"foot","golden_eagle"),40,"generic infantry golden eagle 40->40");
         c.eq(F.mountedPrice(40,"knight","knight_warhorse"),49,"dedicated T3 knight seat 40+9=49");
         c.eq(F.mountedPrice(20,"eagle","desert_eagle"),40,"dedicated eagle archer 40");
-        c.eq(F.mountedPrice(30,"rider","giant_spider"),50,"dedicated giant spider rider 50");
+        c.eq(F.mountedPrice(30,"rider","giant_spider"),59,"dedicated giant spider rider max(50, WildGiantSpider.Strength+1)=59");
         c.eq(F.mountedPrice(50,"rider","sanctum_gryphon"),88,"dedicated sanctum gryphon 88");
         local tr=clone ::Const.World.Spawn.Troops.BanditRaider;
         tr.Strength=40;tr.Cost=40;
