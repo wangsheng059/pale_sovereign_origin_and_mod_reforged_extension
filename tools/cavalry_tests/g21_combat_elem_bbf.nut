@@ -1848,8 +1848,8 @@ local function frontier(c)
             local la=loadedBro.getItems().getItemAtSlot(::Const.ItemSlot.Body);
             local lh=loadedBro.getItems().getItemAtSlot(::Const.ItemSlot.Head);
             local laID=la==null?"null":la.getID(), lhID=lh==null?"null":lh.getID();
-            c.eq(laID,"armor.reinforced_mail_hauberk","gilded body armor id cycle "+cycle+" ("+laID+")");
-            c.eq(lhID,"helmet.full_helm","gilded helmet id cycle "+cycle+" ("+lhID+")");
+            c.eq(laID,"armor.body.reinforced_mail_hauberk","gilded body armor id cycle "+cycle+" ("+laID+")");
+            c.eq(lhID,"armor.head.full_helm","gilded helmet id cycle "+cycle+" ("+lhID+")");
             c.eq(la.getConditionMax(),expGArm,"gilded body armor max stable cycle "+cycle+" id="+laID+" base="+B.field(la,"BBF_BaseConditionMax",-1)+" gild="+B.field(la,"PaleGildedBonus",0));
             c.eq(la.getCondition(),expGArm-31,"gilded body armor cur stable cycle "+cycle);
             c.eq(lh.getConditionMax(),expGHelm,"gilded helmet max stable cycle "+cycle+" id="+lhID+" base="+B.field(lh,"BBF_BaseConditionMax",-1)+" gild="+B.field(lh,"PaleGildedBonus",0));
