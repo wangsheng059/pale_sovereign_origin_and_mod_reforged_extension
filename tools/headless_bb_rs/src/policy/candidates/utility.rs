@@ -523,7 +523,7 @@ pub(super) fn add_wait_and_stances(
                 .iter()
                 .filter(|&&fi| b.actors[fi].morale != MORALE_FLEEING)
                 .count();
-            let standing_in_fire_u = (a.effects2 & EFF2_IMM_FIRE) == 0
+            let standing_in_fire_u = a.exposed_to_tile_fire()
                 && a.tile >= 0
                 && b.fire_tile_turns[a.tile as usize] > 0;
             let seize_imminent_crest_no_wait = !has_pre_spw_yield_u
@@ -644,7 +644,7 @@ pub(super) fn add_wait_and_stances(
             && !a.is_ranged()
             && !a.is_chief()
             && b.map.levels[a.tile as usize] > 0
-            && ((a.effects2 & EFF2_IMM_FIRE) != 0 || b.fire_tile_turns[a.tile as usize] == 0);
+            && (!a.exposed_to_tile_fire() || b.fire_tile_turns[a.tile as usize] == 0);
         if on_hg_r1_p2 {
             let pri_hp = AttackProfile::primary_of(&a);
             let mut all_reach_heavy_lower_sh = true;

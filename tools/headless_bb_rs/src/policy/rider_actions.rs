@@ -323,13 +323,21 @@ pub(crate) fn feature_profile(a: &FlatActor, c: &CandidateAction) -> Option<Atta
     }
 }
 
-pub(crate) fn post_tile(b: &FlatBattleState, uid: usize, c: &CandidateAction) -> Option<i16> {
+pub(crate) fn post_position(
+    b: &FlatBattleState,
+    uid: usize,
+    c: &CandidateAction,
+) -> Option<(i16, bool)> {
     let r = R::from_kind(c.kind)?;
+    let a = &b.actors[uid];
     match r {
         R::Charge | R::Spectral | R::Beast => {
-            charge_plan(b, uid, usize::try_from(c.target_uid).ok()?, r).map(|p| p.landing())
+            charge_plan(b, uid, usize::try_from(c.target_uid).ok()?, r)
+                .map(|p| (p.landing(), p.mode == ChargeMode::Air))
         }
-        R::Over | R::Wheel => Some(c.dest_tile),
+        R::Over | R::Wheel => Some((c.dest_tile, a.is_airborne())),
+        R::Rise | R::Buffet => Some((a.tile, true)),
+        R::Land => Some((a.tile, false)),
         _ => None,
     }
 }

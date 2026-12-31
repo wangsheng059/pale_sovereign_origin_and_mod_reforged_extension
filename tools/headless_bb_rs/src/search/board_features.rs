@@ -439,7 +439,7 @@ pub(super) fn fill_gen88_public_cols(pub_s: &FlatBattleState, uid: usize, dst6: 
     let mut aoe_ray = 0.0f32;
     let mut fire_pen = 0.0f32;
     if valid_tile {
-        if (a.effects2 & EFF2_IMM_FIRE) == 0
+        if a.exposed_to_tile_fire()
             && (a_tile as usize) < pub_s.fire_tile_turns.len()
             && pub_s.fire_tile_turns[a_tile as usize] > 0
         {
@@ -450,7 +450,7 @@ pub(super) fn fill_gen88_public_cols(pub_s: &FlatBattleState, uid: usize, dst6: 
             if !o.alive() || o.non_combatant() || o.tile < 0 || o.side == my_side {
                 continue;
             }
-            if o.is_turn_done != 0 || o.is_stunned() || o.morale == MORALE_FLEEING || o.is_ranged() {
+            if o.is_turn_done != 0 || o.is_stunned() || o.morale == MORALE_FLEEING || o.is_ranged() || !o.same_layer(a) {
                 continue;
             }
             let d = pub_s.map.tile_dist(a_tile, o.tile);
@@ -471,7 +471,7 @@ pub(super) fn fill_gen88_public_cols(pub_s: &FlatBattleState, uid: usize, dst6: 
                     let ou = pub_s.occ_actor[nb as usize];
                     if ou >= 0 && (ou as usize) < pub_s.n_actors && (ou as usize) != uid {
                         let oa = &pub_s.actors[ou as usize];
-                        if oa.alive() && !oa.non_combatant() && oa.side == my_side && pub_s.map.tile_dist(nb, o.tile) <= 2 {
+                        if oa.alive() && !oa.non_combatant() && oa.side == my_side && oa.same_layer(a) && pub_s.map.tile_dist(nb, o.tile) <= 2 {
                             aoe_ray += 0.35;
                             break;
                         }
@@ -643,17 +643,29 @@ pub(super) fn actor_tile_hazard_norm(
     miasma: &[(i16, u8, i16)],
     tile: i16,
 ) -> f32 {
-    if tile < 0 || (tile as usize) >= n_tiles {
+    actor_tile_hazard_on_layer(a, n_tiles, fire_tile_turns, miasma, tile, a.is_airborne())
+}
+
+/// Landing and takeoff may change only the layer, without changing the hex.
+#[inline]
+pub(super) fn actor_tile_hazard_on_layer(
+    a: &FlatActor,
+    n_tiles: usize,
+    fire_tile_turns: &[u8; MAX_TILES],
+    miasma: &[(i16, u8, i16)],
+    tile: i16,
+    airborne: bool,
+) -> f32 {
+    if airborne || tile < 0 || (tile as usize) >= n_tiles {
         return 0.0;
     }
     let tu = tile as usize;
-    let fire = if (a.effects2 & EFF2_IMM_FIRE) == 0 {
+    let fire = if a.susceptible_to_tile_fire() {
         (fire_tile_turns[tu] as f32) / 3.0
     } else {
         0.0
     };
-    let mias_ok = !a.is_undead() && (a.perks2 & PERK2_IMM_POISON) == 0 && a.miasma_mult > 0.0;
-    let mias = if mias_ok {
+    let mias = if !miasma.is_empty() && a.susceptible_to_miasma() {
         miasma
             .iter()
             .filter(|&&(mt, tr, ex)| mt == tile && tr > 0 && ex != i16::from(a.faction))
@@ -691,7 +703,7 @@ pub(super) fn compute_board_melee_pin_pressure(pub_s: &FlatBattleState) -> ([u8;
         } else {
             (m.ap_max.max(7) - atk_ap).clamp(0, 5)
         };
-        let zoc_m = zoc_count_at(pub_s, m.tile, m.side);
+        let zoc_m = crate::hex::zoc_count_at_layer(pub_s, m.tile, m.side, m.is_airborne());
         let rg_opt = if !m.is_rooted() && walk_ap >= 2 && zoc_m == 0 {
             Some(compute_reachable(pub_s, mi, walk_ap))
         } else {
@@ -700,12 +712,12 @@ pub(super) fn compute_board_melee_pin_pressure(pub_s: &FlatBattleState) -> ([u8;
         let m_lvl = pub_s.map.levels[m.tile as usize];
         for vi in 0..na {
             let v = &pub_s.actors[vi];
-            if !v.alive() || v.non_combatant() || v.tile < 0 || v.side == m.side {
+            if !v.alive() || v.non_combatant() || v.tile < 0 || v.side == m.side || !v.same_layer(m) {
                 continue;
             }
             let v_lvl = pub_s.map.levels[v.tile as usize];
             let adj_now = pub_s.map.tile_dist(m.tile, v.tile) == 1
-                && (m_lvl - v_lvl).abs() <= 1
+                && (m.is_airborne() || (m_lvl - v_lvl).abs() <= 1)
                 && (!unacted || m.ap >= atk_ap);
             let mut can_reach = adj_now;
             if !can_reach {
@@ -714,7 +726,7 @@ pub(super) fn compute_board_melee_pin_pressure(pub_s: &FlatBattleState) -> ([u8;
                         let nb = pub_s.map.neighbors[v.tile as usize][dir];
                         if nb >= 0 {
                             let nbu = nb as usize;
-                            if rg.best_ap[nbu] <= walk_ap && (pub_s.map.levels[nbu] - v_lvl).abs() <= 1 {
+                            if rg.best_ap[nbu] <= walk_ap && (m.is_airborne() || (pub_s.map.levels[nbu] - v_lvl).abs() <= 1) {
                                 can_reach = true;
                                 break;
                             }
@@ -761,7 +773,7 @@ pub(super) fn compute_board_melee_pin_pressure_view(view: &PublicBoardView<'_>) 
         } else {
             (m.ap_max.max(7) - atk_ap).clamp(0, 5)
         };
-        let zoc_m = view.zoc_count_at(m.tile, m.side);
+        let zoc_m = view.zoc_count_at_layer(m.tile, m.side, m.is_airborne());
         let rg_opt = if !m.is_rooted() && walk_ap >= 2 && zoc_m == 0 {
             Some(compute_reachable_view(view, mi, walk_ap))
         } else {
@@ -773,12 +785,12 @@ pub(super) fn compute_board_melee_pin_pressure_view(view: &PublicBoardView<'_>) 
                 continue;
             }
             let v = &raw.actors[vi];
-            if v.tile < 0 || v.side == m.side {
+            if v.tile < 0 || v.side == m.side || !v.same_layer(m) {
                 continue;
             }
             let v_lvl = raw.map.levels[v.tile as usize];
             let adj_now = raw.map.tile_dist(m.tile, v.tile) == 1
-                && (m_lvl - v_lvl).abs() <= 1
+                && (m.is_airborne() || (m_lvl - v_lvl).abs() <= 1)
                 && (!unacted || m.ap >= atk_ap);
             let mut can_reach = adj_now;
             if !can_reach {
@@ -787,7 +799,7 @@ pub(super) fn compute_board_melee_pin_pressure_view(view: &PublicBoardView<'_>) 
                         let nb = raw.map.neighbors[v.tile as usize][dir];
                         if nb >= 0 {
                             let nbu = nb as usize;
-                            if rg.best_ap[nbu] <= walk_ap && (raw.map.levels[nbu] - v_lvl).abs() <= 1 {
+                            if rg.best_ap[nbu] <= walk_ap && (m.is_airborne() || (raw.map.levels[nbu] - v_lvl).abs() <= 1) {
                                 can_reach = true;
                                 break;
                             }
@@ -1418,7 +1430,7 @@ pub(super) fn fill_gen88_public_cols_view(view: &PublicBoardView<'_>, uid: usize
     let mut aoe_ray = 0.0f32;
     let mut fire_pen = 0.0f32;
     if valid_tile {
-        if (a.effects2 & EFF2_IMM_FIRE) == 0
+        if a.exposed_to_tile_fire()
             && (a_tile as usize) < raw.fire_tile_turns.len()
             && raw.fire_tile_turns[a_tile as usize] > 0
         {
@@ -1432,7 +1444,7 @@ pub(super) fn fill_gen88_public_cols_view(view: &PublicBoardView<'_>, uid: usize
             if o.side == my_side {
                 continue;
             }
-            if o.is_turn_done != 0 || o.is_stunned() || o.morale == MORALE_FLEEING || o.is_ranged() {
+            if o.is_turn_done != 0 || o.is_stunned() || o.morale == MORALE_FLEEING || o.is_ranged() || !o.same_layer(a) {
                 continue;
             }
             let d = raw.map.tile_dist(a_tile, o.tile);
@@ -1453,7 +1465,7 @@ pub(super) fn fill_gen88_public_cols_view(view: &PublicBoardView<'_>, uid: usize
                     if ou >= 0 && (ou as usize) < raw.n_actors && (ou as usize) != uid {
                         let oiu = ou as usize;
                         let oa = &raw.actors[oiu];
-                        if view.is_alive_public(oiu) && !oa.non_combatant() && oa.side == my_side && raw.map.tile_dist(nb, o.tile) <= 2 {
+                        if view.is_alive_public(oiu) && !oa.non_combatant() && oa.side == my_side && oa.same_layer(a) && raw.map.tile_dist(nb, o.tile) <= 2 {
                             aoe_ray += 0.35;
                             break;
                         }

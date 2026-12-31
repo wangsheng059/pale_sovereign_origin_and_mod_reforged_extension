@@ -232,6 +232,26 @@ impl FlatBattleState {
 }
 
 impl FlatActor {
+    /// Ground hazards only. Hits from burning projectiles can still reach flyers.
+    #[inline]
+    pub(crate) fn susceptible_to_tile_fire(&self) -> bool {
+        self.effects2 & super::EFF2_IMM_FIRE == 0
+            && (!self.elem.enabled() || self.elem.immune & (1 << FIRE) == 0)
+    }
+
+    #[inline]
+    pub(crate) fn exposed_to_tile_fire(&self) -> bool {
+        !self.is_airborne() && self.susceptible_to_tile_fire()
+    }
+
+    #[inline]
+    pub(crate) fn susceptible_to_miasma(&self) -> bool {
+        !self.is_undead()
+            && self.perks2 & super::PERK2_IMM_POISON == 0
+            && self.miasma_mult > 0.0
+            && (!self.elem.enabled() || self.elem.immune & (1 << NECRO) == 0)
+    }
+
     pub(crate) fn load_elements(&mut self, row: &Value, round: u16) {
         let v = &row["el"];
         let key = v["key"]

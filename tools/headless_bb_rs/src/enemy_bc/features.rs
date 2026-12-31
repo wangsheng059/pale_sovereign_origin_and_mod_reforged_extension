@@ -533,7 +533,7 @@ pub fn extract_ebc_tail_ctx(
         }
         let extra = if cand.sub_op == ESUB_BOMB_GRAVE_CHILL { 0.25 } else { 0.0 };
         (((nf_b - na_b) as f32) / 3.0 + extra).clamp(-1.0, 1.0)
-    } else if dst >= 0 && (dst as usize) < b.fire_tile_turns.len() && b.fire_tile_turns[dst as usize] > 0 && (a.effects2 & EFF2_IMM_FIRE) == 0 {
+    } else if dst >= 0 && (dst as usize) < b.fire_tile_turns.len() && b.fire_tile_turns[dst as usize] > 0 && a.exposed_to_tile_fire() {
         -0.75
     } else {
         0.0
@@ -776,7 +776,7 @@ pub fn extract_ebc_tails_v6(
         let fire_pen = if dst >= 0
             && (dst as usize) < b.fire_tile_turns.len()
             && b.fire_tile_turns[dst as usize] > 0
-            && (a.effects2 & EFF2_IMM_FIRE) == 0
+            && a.exposed_to_tile_fire()
         {
             0.65
         } else {

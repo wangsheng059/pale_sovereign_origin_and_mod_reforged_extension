@@ -216,7 +216,7 @@ fn is_ceding_reachable_hill_c(
     }
     let tu = t as usize;
     let t_lvl = b.map.levels[tu] as i32;
-    let imm_fire = (a.effects2 & EFF2_IMM_FIRE) != 0;
+    let imm_fire = !a.exposed_to_tile_fire();
     for d in 0..6 {
         let nb = b.map.neighbors[tu][d];
         if nb >= 0
@@ -1351,7 +1351,7 @@ pub(super) fn add_movement_actions(
                 && !client_rejects_ranged_cov_or_ret(t, rg.best_ap[tu], true, cur_clear_cnt_c == 0)
                 && (cur_clear_cnt_c == 0 || !has_ranged_shot_now || cur_ranged_best.1 >= 5)
                 && !rng_threat_c.as_ref().map_or(false, |tm| tm.any_threat(t))
-                && ((a.effects2 & EFF2_IMM_FIRE) != 0 || b.fire_tile_turns[tu] == 0)
+                && (!a.exposed_to_tile_fire() || b.fire_tile_turns[tu] == 0)
             {
                 // Multi-turn Row-2 approach bridge off distant rear hills (`>= 3` hexes behind engaged allies):
                 // when direct adjacency to an engaged ally is beyond 1-turn move budget, step safely forward
@@ -3243,7 +3243,7 @@ pub(super) fn add_movement_actions(
                         && anc_cnt_c >= 2
                         && ((b.map.tile_dist(t, anc_tile_c) > 4 && b.map.tile_dist(t, anc_tile_c) > cur_anc_d_c)
                             || (a.has_shield() && min_backline_foe_d_c < 99 && nm > min_foe_d && nm > min_backline_foe_d_c)));
-                    let fire_escape_r = (a.effects2 & EFF2_IMM_FIRE) == 0
+                    let fire_escape_r = a.exposed_to_tile_fire()
                         && a.tile >= 0
                         && b.fire_tile_turns[a.tile as usize] > 0
                         && b.fire_tile_turns[t as usize] == 0;
@@ -3474,7 +3474,7 @@ pub(super) fn add_movement_actions(
                         continue;
                     }
                     let tu = t as usize;
-                    if (a.effects2 & EFF2_IMM_FIRE) == 0 && b.fire_tile_turns[tu] > 0 {
+                    if a.exposed_to_tile_fire() && b.fire_tile_turns[tu] > 0 {
                         continue;
                     }
                     if is_bannerman_c
@@ -3646,7 +3646,7 @@ pub(super) fn add_movement_actions(
         for ri in 0..rg.n_reach {
             let t = rg.reachable[ri];
             let tu = t as usize;
-            if t == a.tile || b.fire_tile_turns[tu] > 0 {
+            if t == a.tile || harmful_ground(b, &a, t) {
                 continue;
             }
             let dz = zoc_count_at(b, t, side);
@@ -3767,7 +3767,7 @@ pub(super) fn add_movement_actions(
                     {
                         continue;
                     }
-                    if (a.effects2 & EFF2_IMM_FIRE) == 0 && b.fire_tile_turns[tu] > 0 {
+                    if a.exposed_to_tile_fire() && b.fire_tile_turns[tu] > 0 {
                         continue;
                     }
                     let dst_eng_d = eng_front_tiles
@@ -3858,7 +3858,7 @@ pub(super) fn add_movement_actions(
                 {
                     continue;
                 }
-                if (a.effects2 & EFF2_IMM_FIRE) == 0 && b.fire_tile_turns[tu] > 0 {
+                if a.exposed_to_tile_fire() && b.fire_tile_turns[tu] > 0 {
                     continue;
                 }
                 let mut nm = 99i32;
@@ -3912,7 +3912,7 @@ pub(super) fn add_movement_actions(
             {
                 continue;
             }
-            if (a.effects2 & EFF2_IMM_FIRE) == 0 && b.fire_tile_turns[tu] > 0 {
+            if a.exposed_to_tile_fire() && b.fire_tile_turns[tu] > 0 {
                 continue;
             }
             let t_lvl = b.map.levels[tu];
@@ -3999,7 +3999,7 @@ pub(super) fn add_movement_actions(
                 let dtu = dt as usize;
                 let dz = zoc_count_at(b, dt, side);
                 if !ctx.is_wide_enum {
-                    if (a.effects2 & EFF2_IMM_FIRE) == 0 && b.fire_tile_turns[dtu] > 0 {
+                    if a.exposed_to_tile_fire() && b.fire_tile_turns[dtu] > 0 {
                         continue;
                     }
                     if !a.has_shield() && dz >= 3 {

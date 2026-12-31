@@ -233,7 +233,7 @@ pub fn probe_regime_base_action(
     // 2. Pure walk movement (`tiles_moved` incremented without using any skill/swap; tolerates passive positional effects like `EFF2_STEADY_BRACE_BROKEN`)
     let before_standing_in_fire = before.tile >= 0
         && (before.tile as usize) < root.map.n_tiles
-        && (before.effects2 & EFF2_IMM_FIRE) == 0
+        && before.exposed_to_tile_fire()
         && root.fire_tile_turns[before.tile as usize] > 0;
     if after.tile != before.tile
         && after.tile >= 0

@@ -1,5 +1,5 @@
 use super::board_features::{
-    actor_tile_hazard_norm, effective_max_cands, extract_public_graph, F_CAND, F_ENT, F_GLOBAL,
+    actor_tile_hazard_norm, actor_tile_hazard_on_layer, effective_max_cands, extract_public_graph, F_CAND, F_ENT, F_GLOBAL,
     MAX_NN_ACTORS, MAX_NN_CANDS, MAX_NN_CORPSES, MAX_NN_ENTITIES,
 };
 use crate::combat::*;
@@ -465,6 +465,7 @@ fn cand_skill_fat_cost_est(root_a: &FlatActor, c: CandidateAction) -> i16 {
         19 => root_a.slot_ap_fat(SSID_FOOTWORK, 3, 20).1,
         35 => root_a.slot_ap_fat(SSID_SPEARWALL, 4, 30).1,
         RIPOSTE_KIND => root_a.slot_ap_fat(SSID_RIPOSTE, 4, 25).1,
+        RELOAD_KIND if root_a.flags2 & FL2_HAS_FIREARM == 0 => root_a.bolt_reload_cost().1,
         RELOAD_KIND => root_a.slot_ap_fat(SSID_RELOAD, 4, 20).1,
         MON_CRUSADER_KIND => match c.dest_tile {
             CRUS_SUB_SANCTIFY => root_a.slot_ap_fat(SSID_CRUS_SANCTIFY, 5, 22).1,
@@ -993,11 +994,16 @@ pub(super) fn fill_cand_feats_rs(
             && !is_subtype_dest
             && c.dest_tile >= 0
             && (c.dest_tile as usize) < pub_s.map.n_tiles;
-        let post_tile = if reloc { c.dest_tile } else if c.kind==FRONTIER_KIND {
-            frontier_skills::projected_landing(pub_s,eff_root,c).unwrap_or(root_a.tile)
+        let airborne = root_a.is_airborne();
+        let (post_tile, post_airborne) = if reloc {
+            (c.dest_tile, airborne)
+        } else if c.kind == FRONTIER_KIND {
+            (frontier_skills::projected_landing(pub_s, eff_root, c).unwrap_or(root_a.tile), airborne)
         } else if (RIDER_FIRST..=RIDER_LAST).contains(&c.kind) {
-            rider_actions::post_tile(pub_s,eff_root,c).unwrap_or(root_a.tile)
-        } else { root_a.tile };
+            rider_actions::post_position(pub_s, eff_root, c).unwrap_or((root_a.tile, airborne))
+        } else {
+            (root_a.tile, airborne)
+        };
         let move_fat = if reloc && post_tile != root_a.tile {
             let rg = rg_opt.get_or_insert_with(|| compute_reachable(pub_s, eff_root, root_a.ap));
             let bf = rg.best_fat[post_tile as usize];
@@ -1015,10 +1021,10 @@ pub(super) fn fill_cand_feats_rs(
             };
             (((root_a.fat_max as i32 - post_fat as i32) as f32) / 60.0).clamp(-0.5, 1.5)
         };
-        cand_feats[base + 33] = if post_tile == root_a.tile || post_tile < 0 || root_a.tile < 0 {
+        cand_feats[base + 33] = if (post_tile == root_a.tile && airborne == post_airborne) || post_tile < 0 || root_a.tile < 0 {
             0.0
         } else {
-            let dst_haz = actor_tile_hazard_norm(root_a, pub_s.map.n_tiles, &pub_s.fire_tile_turns, &pub_s.miasma, post_tile);
+            let dst_haz = actor_tile_hazard_on_layer(root_a, pub_s.map.n_tiles, &pub_s.fire_tile_turns, &pub_s.miasma, post_tile, post_airborne);
             (cur_haz - dst_haz).clamp(-1.5, 1.5)
         };
         let mut aoe_tiles = [-1i16; 9];
@@ -1509,13 +1515,18 @@ pub(super) fn fill_cand_feats_view(
             && !is_subtype_dest
             && c.dest_tile >= 0
             && (c.dest_tile as usize) < raw.map.n_tiles;
-        let post_tile = if reloc { c.dest_tile } else if c.kind==FRONTIER_KIND {
-            let cs=combat_state.get_or_insert_with(||view.as_public_state_for_combat());
-            frontier_skills::projected_landing(cs.as_ref(),eff_root,c).unwrap_or(root_a.tile)
+        let airborne = root_a.is_airborne();
+        let (post_tile, post_airborne) = if reloc {
+            (c.dest_tile, airborne)
+        } else if c.kind == FRONTIER_KIND {
+            let cs = combat_state.get_or_insert_with(|| view.as_public_state_for_combat());
+            (frontier_skills::projected_landing(cs.as_ref(), eff_root, c).unwrap_or(root_a.tile), airborne)
         } else if (RIDER_FIRST..=RIDER_LAST).contains(&c.kind) {
-            let cs=combat_state.get_or_insert_with(||view.as_public_state_for_combat());
-            rider_actions::post_tile(cs.as_ref(),eff_root,c).unwrap_or(root_a.tile)
-        } else { root_a.tile };
+            let cs = combat_state.get_or_insert_with(|| view.as_public_state_for_combat());
+            rider_actions::post_position(cs.as_ref(), eff_root, c).unwrap_or((root_a.tile, airborne))
+        } else {
+            (root_a.tile, airborne)
+        };
         let move_fat = if reloc && post_tile != root_a.tile {
             let rg = rg_opt.get_or_insert_with(|| compute_reachable_view(view, eff_root, root_a.ap));
             let bf = rg.best_fat[post_tile as usize];
@@ -1533,10 +1544,10 @@ pub(super) fn fill_cand_feats_view(
             };
             (((root_a.fat_max as i32 - post_fat as i32) as f32) / 60.0).clamp(-0.5, 1.5)
         };
-        cand_feats[base + 33] = if post_tile == root_a.tile || post_tile < 0 || root_a.tile < 0 {
+        cand_feats[base + 33] = if (post_tile == root_a.tile && airborne == post_airborne) || post_tile < 0 || root_a.tile < 0 {
             0.0
         } else {
-            let dst_haz = actor_tile_hazard_norm(root_a, raw.map.n_tiles, &raw.fire_tile_turns, &raw.miasma, post_tile);
+            let dst_haz = actor_tile_hazard_on_layer(root_a, raw.map.n_tiles, &raw.fire_tile_turns, &raw.miasma, post_tile, post_airborne);
             (cur_haz - dst_haz).clamp(-1.5, 1.5)
         };
         let mut aoe_tiles = [-1i16; 9];

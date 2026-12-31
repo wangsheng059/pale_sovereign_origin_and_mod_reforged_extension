@@ -840,7 +840,7 @@ pub fn execute_uc_blood_flight_rs(b: &mut FlatBattleState, uid: usize, dest_tile
     b.refresh_dynamic_auras();
     on_actor_used_active_skill(b, uid, false);
     on_non_free_skill_executed(b, uid, ap_c, false, false, false, false, false);
-    if (b.actors[uid].effects2 & EFF2_IMM_FIRE) == 0 && b.fire_tile_turns[du] > 0 {
+    if b.actors[uid].exposed_to_tile_fire() && b.fire_tile_turns[du] > 0 {
         apply_fire_tile_damage(b, uid);
     }
     true

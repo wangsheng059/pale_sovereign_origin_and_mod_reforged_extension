@@ -217,7 +217,7 @@ pub(super) fn try_attacks_and_walls(
                         if t == a.tile || zoc_count_at(b, t, side) > 0 || rng_tm_e.any_threat(t) {
                             continue;
                         }
-                        if (a.effects2 & EFF2_IMM_FIRE) == 0 && b.fire_tile_turns[tu] > 0 {
+                        if a.exposed_to_tile_fire() && b.fire_tile_turns[tu] > 0 {
                             continue;
                         }
                         let (p_ap_t, p_fat_t) = pri.cost_after_move(&a, rg_r2.best_steps[tu]);

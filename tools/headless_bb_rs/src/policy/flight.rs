@@ -468,7 +468,7 @@ pub(super) fn launch_tile(
         let k = tile as usize;
         if tile == a.tile
             || grid.best_steps[k] as i16 > steps
-            || (a.effects2 & EFF2_IMM_FIRE == 0 && b.fire_tile_turns[k] > 0)
+            || super::frontier_skills::exposure::harmful_ground(b, a, tile)
         {
             continue;
         }

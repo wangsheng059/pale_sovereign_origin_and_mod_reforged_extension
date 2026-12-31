@@ -14,12 +14,8 @@ pub(crate) fn role(a: &FlatActor) -> bool {
 
 fn unsafe_tile(b: &FlatBattleState, uid: usize, t: i16) -> bool {
     let a = &b.actors[uid];
-    (a.effects2 & EFF2_IMM_FIRE == 0 && b.fire_tile_turns[t as usize] > 0)
-        || !a.is_undead()
-            && b.miasma
-                .iter()
-                .any(|&(tile, _, exempt)| tile == t && exempt != i16::from(a.faction))
-        || (!a.front.has(BOG) && !a.mount.bog_tolerance && b.field.muddy(t, b.round))
+    exposure::harmful_ground(b, a, t)
+        || (!a.is_airborne() && !a.front.has(BOG) && !a.mount.bog_tolerance && b.field.muddy(t, b.round))
 }
 
 fn enemies(b: &FlatBattleState, uid: usize) -> impl Iterator<Item = usize> + '_ {

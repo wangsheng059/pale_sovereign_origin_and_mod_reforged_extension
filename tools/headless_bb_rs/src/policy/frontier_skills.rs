@@ -1021,7 +1021,7 @@ fn score(b: &FlatBattleState, uid: usize, mv: Move, list: Targets) -> i16 {
                 break;
             }
         }
-        if b.fire_tile_turns[tile as usize] > 0 && a.effects2 & EFF2_IMM_FIRE == 0 {
+        if exposure::harmful_ground(b, a, tile) {
             cost += 180.;
         }
         let threats = decision::hostile_count(b, uid, tile).saturating_sub(1);

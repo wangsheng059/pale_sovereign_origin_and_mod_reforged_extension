@@ -23,17 +23,11 @@ pub(crate) fn harmful_ground(b: &FlatBattleState, a: &FlatActor, tile: i16) -> b
     if tile < 0 || tile as usize >= b.map.n_tiles || a.is_airborne() {
         return false;
     }
-    if b.fire_tile_turns[tile as usize] > 0
-        && a.effects2 & EFF2_IMM_FIRE == 0
-        && a.elem.immune & (1 << FIRE) == 0
-    {
+    if b.fire_tile_turns[tile as usize] > 0 && a.susceptible_to_tile_fire() {
         return true;
     }
     !b.miasma.is_empty()
-        && !a.is_undead()
-        && a.perks2 & PERK2_IMM_POISON == 0
-        && a.miasma_mult > 0.0
-        && a.elem.immune & (1 << NECRO) == 0
+        && a.susceptible_to_miasma()
         && b.miasma
             .iter()
             .any(|&(t, n, exempt)| t == tile && n > 0 && exempt != i16::from(a.faction))

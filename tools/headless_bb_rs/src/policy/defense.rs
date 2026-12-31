@@ -1481,11 +1481,7 @@ pub fn can_zero_risk_surround_wait_rs(
         return false;
     }
     // 1) Zero tile hazard, DoT tick, or Reforged buff/stance window loss on Wait.
-    let etu = eval_tile as usize;
-    if (a.effects2 & EFF2_IMM_FIRE) == 0 && b.fire_tile_turns[etu] > 0 {
-        return false;
-    }
-    if !a.is_undead() && b.miasma.iter().any(|&(mt, tl, ex)| mt == eval_tile && tl > 0 && ex != a.faction as i16) {
+    if super::frontier_skills::exposure::harmful_ground(b, a, eval_tile) {
         return false;
     }
     if a.bleed_stacks > 0
@@ -1511,7 +1507,7 @@ pub fn can_zero_risk_surround_wait_rs(
     }
 
     let side = a.side;
-    let eval_lvl = b.map.levels[etu];
+    let eval_lvl = b.map.levels[eval_tile as usize];
     let in_tq = |u: usize| -> bool {
         (b.tq_head..b.tq_tail).any(|i| b.turn_queue[i] as usize == u)
     };
@@ -2601,7 +2597,7 @@ pub fn eval_precontact_contested_crest_tile_ev_rs(
     if t_lvl <= cur_lvl {
         return (false, false);
     }
-    if (a.effects2 & EFF2_IMM_FIRE) == 0 && b.fire_tile_turns[tu] > 0 {
+    if a.exposed_to_tile_fire() && b.fire_tile_turns[tu] > 0 {
         return (false, false);
     }
     if zoc_count_at(b, t, side) != 0 {
@@ -2849,7 +2845,7 @@ pub fn can_seize_imminent_contested_crest_ev_rs(
         if t_lvl <= cur_lvl {
             continue;
         }
-        if (a.effects2 & EFF2_IMM_FIRE) == 0 && b.fire_tile_turns[tu] > 0 {
+        if a.exposed_to_tile_fire() && b.fire_tile_turns[tu] > 0 {
             continue;
         }
         if crate::policy::is_allied_active_spearwall_killzone_hex(b, uid, t, foes)

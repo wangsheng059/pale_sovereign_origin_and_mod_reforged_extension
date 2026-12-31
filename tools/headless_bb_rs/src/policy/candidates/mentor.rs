@@ -326,7 +326,7 @@ pub(super) fn add_mentor_actions(
     }
     // Close-Quarters Emergency Retreat (`47`) & Safe Frontline Follow-Up (`15`) for Mentor using TRUE
     // enemy next-turn reachability (`RangedPinThreatMap`) + 2-tile polearm checks rather than raw `tile_dist <= 2/4`!
-    let mentor_in_fire = (a.effects2 & EFF2_IMM_FIRE) == 0 && a.tile >= 0 && b.fire_tile_turns[a.tile as usize] > 0;
+    let mentor_in_fire = a.exposed_to_tile_fire() && a.tile >= 0 && b.fire_tile_turns[a.tile as usize] > 0;
     if my_zoc == 0 && !a.is_rooted() && (a.ap >= 2 || (mentor_in_fire && a.ap >= 1)) {
         let mentor_tm = crate::policy::RangedPinThreatMap::compute(b, uid, foes);
         let tile_has_reach2_or_adj = |tile: i16| -> bool {
@@ -398,7 +398,7 @@ pub(super) fn add_mentor_actions(
                 if !mentor_in_fire && cur_front_d < 99 && f_d > 5 && f_d > cur_front_d + 1 {
                     continue;
                 }
-                let fire_pen_m = if (a.effects2 & EFF2_IMM_FIRE) == 0 && b.fire_tile_turns[t as usize] > 0 { 18.0 } else { 0.0 };
+                let fire_pen_m = if a.exposed_to_tile_fire() && b.fire_tile_turns[t as usize] > 0 { 18.0 } else { 0.0 };
                 let coh_pen_m = if f_d < 99 { ((f_d - 3).max(0) as f32) * 12.0 } else { 0.0 };
                 let sc = (if mentor_in_fire { 26.0 } else { 0.0 })
                     + (cur_pin_w - dst_pin_w).max(0.0) * 1.5
@@ -426,7 +426,7 @@ pub(super) fn add_mentor_actions(
                 if f_d >= cur_front_d || f_d < 2 {
                     continue;
                 }
-                let fire_pen_f = if (a.effects2 & EFF2_IMM_FIRE) == 0 && b.fire_tile_turns[t as usize] > 0 { 18.0 } else { 0.0 };
+                let fire_pen_f = if a.exposed_to_tile_fire() && b.fire_tile_turns[t as usize] > 0 { 18.0 } else { 0.0 };
                 let sc = ((cur_front_d - f_d) as f32) * 14.0
                     + (b.map.levels[t as usize] as f32) * 4.0
                     - (rg_f.best_ap[t as usize] as f32) * 0.5

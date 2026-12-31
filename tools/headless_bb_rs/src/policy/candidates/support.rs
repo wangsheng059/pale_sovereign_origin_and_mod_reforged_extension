@@ -1387,7 +1387,7 @@ pub(super) fn add_uc_actions(
                 };
                 let (rmin, rmax) = a.slot_range_by_idx(si, 1, def_max_r);
                 if a.ap >= ap_c && a.can_afford_skill_fat(fat_c) {
-                    let cur_in_fire = (a.effects2 & EFF2_IMM_FIRE) == 0
+                    let cur_in_fire = a.exposed_to_tile_fire()
                         && a.tile >= 0
                         && (a.tile as usize) < b.map.n_tiles
                         && b.fire_tile_turns[a.tile as usize] > 0;
@@ -1401,7 +1401,7 @@ pub(super) fn add_uc_actions(
                         if d < rmin || d > rmax || !b.is_root_skill_tile_ok(uid, SSID_UC_BLOOD_FLIGHT, t) {
                             continue;
                         }
-                        let dst_in_fire = (a.effects2 & EFF2_IMM_FIRE) == 0 && b.fire_tile_turns[tu] > 0;
+                        let dst_in_fire = a.exposed_to_tile_fire() && b.fire_tile_turns[tu] > 0;
                         if dst_in_fire && !is_wide_enum {
                             continue;
                         }
