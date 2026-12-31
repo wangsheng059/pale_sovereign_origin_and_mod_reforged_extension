@@ -1,0 +1,8 @@
+{
+  "source": "mod_剑宗首徒起源2.0 (重铸专用).zip",
+  "member": "scripts/skills/actives/sb_lute_skill.nut",
+  "before": "32370d35aa76afed04ca9a531ec2319bc291370ad7b08986828d695482318938",
+  "after": "610168e769c3a340165534dcec0eac77895d39be3dce7e505c45f64e1606ea30",
+  "old": "\t\t\t\tif (_user.getBackground().getID() == \"background.minstrel\" )\r\n",
+  "new": "\t\t\t\tlocal userBg = null;\r\n\t\t\t\ttry { userBg = _user.getBackground(); } catch (eBg) { userBg = null; }\r\n\t\t\t\tif (userBg != null && !::MSU.isNull(userBg) && userBg.getID() == \"background.minstrel\" )\r\n"
+}

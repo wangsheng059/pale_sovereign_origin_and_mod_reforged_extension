@@ -1679,6 +1679,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 local enemySling = enemy.getSkills().getSkillByID("actives.sling_stone");
                 c.ok(enemySling != null, "enemy equipped staff_sling has actives.sling_stone");
                 c.eq(enemy.isPlayerControlled(), false, "enemy slinger is not player controlled");
+                c.eq(::PaleSovereign.getUndeadBackground(enemy), null, "getUndeadBackground safe on enemy without getBackground");
                 c.eq(enemySling.isUsable(), true, "enemy sling_stone_skill.isUsable() works when unengaged");
 
                 local heavyEnemy = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Enemy, _arena.X + 6, _arena.Y + 3);
@@ -1717,6 +1718,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 shepherd.m.Background = ::WeakTableRef(origBg);
                 shepherd.getSkills().removeByID("background.shepherd");
                 c.eq(::MSU.isNull(shepherd.getBackground()), true, "shepherd background is dangling WeakTableRef");
+                c.eq(::PaleSovereign.getUndeadBackground(shepherd), null, "getUndeadBackground safe on dangling WeakTableRef background");
                 c.eq(shSling.isUsable(), false, "dangling WeakTableRef background falls back without throwing");
             }
             catch (e69) { err = e69; }

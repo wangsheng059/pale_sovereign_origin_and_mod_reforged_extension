@@ -1,0 +1,8 @@
+{
+  "source": "mod_剑宗首徒起源2.0 (重铸专用).zip",
+  "member": "scripts/skills/actives/sb_strike_skill.nut",
+  "before": "857ee605617c26b31e0cfaea2c52f207489ed2e229bab181fcfdc0a9c18bff20",
+  "after": "44dcaf1e9706aad590e43974ed9ffc95ae5f0c78007a108f2340048bb3b6732b",
+  "old": "\t\t\tif (actor.getBackground().getID() == \"background.brawler\" )\r\n",
+  "new": "\t\t\tlocal actorBg = null;\r\n\t\t\ttry { actorBg = actor.getBackground(); } catch (eBg) { actorBg = null; }\r\n\t\t\tif (actorBg != null && !::MSU.isNull(actorBg) && actorBg.getID() == \"background.brawler\" )\r\n"
+}

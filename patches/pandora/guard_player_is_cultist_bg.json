@@ -1,0 +1,8 @@
+{
+  "source": "Pandoras_Hobby_汉化_1_2_18.zip",
+  "member": "mod_pandoras_hobby/hooks/entity/tactical/player.nut",
+  "before": "5bdcd95bd0deecbec63793ed7b10ed36236cd22605b0395d66724cbba1e34582",
+  "after": "d4c9bf17c15097734c7fc61b5e8acd2177dc7d4cad028b5f83344e6933711dc4",
+  "old": "    q.PH_isCultist <- function()\r\n    {\r\n        return this.getBackground().PH_isCultist();\r\n    }",
+  "new": "    q.PH_isCultist <- function()\r\n    {\r\n        local bg = null;\r\n        try { bg = this.getBackground(); } catch (eBg) { bg = null; }\r\n        if (bg == null || ::MSU.isNull(bg)) return false;\r\n        return bg.PH_isCultist();\r\n    }"
+}

@@ -260,12 +260,18 @@ this.mod_cultist_sacrifice <- this.inherit("scripts/entity/tactical/human", {
 			if (!this.Tactical.State.isScenarioMode() && this.isPlayerControlled() && !this.isGuest())
 			{
 				local roster = this.World.getPlayerRoster().getAll();
+				local selfBg = null;
+				try { selfBg = this.getBackground(); } catch (eSelfBg) { selfBg = null; }
+				local selfBgId = selfBg != null && !::MSU.isNull(selfBg) ? selfBg.getID() : "";
 
 				foreach( bro in roster )
 				{
 					if (bro.isAlive() && !bro.isDying() && bro.getCurrentProperties().IsAffectedByDyingAllies)
 					{
-						if (this.World.Assets.getOrigin().getID() != "scenario.manhunters" || this.getBackground().getID() != "background.slave" || bro.getBackground().getID() == "background.slave")
+						local broBg = null;
+						try { broBg = bro.getBackground(); } catch (eBroBg) { broBg = null; }
+						local broBgId = broBg != null && !::MSU.isNull(broBg) ? broBg.getID() : "";
+						if (this.World.Assets.getOrigin().getID() != "scenario.manhunters" || selfBgId != "background.slave" || broBgId == "background.slave")
 						{
 							bro.worsenMood(this.Const.MoodChange.BrotherDied, this.getName() + "在战斗中阵亡");
 						}

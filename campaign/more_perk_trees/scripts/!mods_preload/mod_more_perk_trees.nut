@@ -75,9 +75,12 @@
 			local brothers = this.World.getPlayerRoster().getAll();
 			foreach (b in brothers)
 			{
-				if (b.getLevel() >= 11 || (b.getLevel() >= 7 && this.World.Assets.getOrigin().getID() == "scenario.manhunters" && b.getBackground().getID() == "background.slave") || b.getSkills().hasSkill("effects.trained"))
+				local background = null;
+				try { background = b.getBackground(); } catch (eBg) { background = null; }
+				local hasValidBg = background != null && !::MSU.isNull(background);
+				local bgId = hasValidBg ? background.getID() : "";
+				if (b.getLevel() >= 11 || (b.getLevel() >= 7 && this.World.Assets.getOrigin().getID() == "scenario.manhunters" && bgId == "background.slave") || b.getSkills().hasSkill("effects.trained"))
 				{
-					local background = b.getBackground();
 					local e = {
 						ID = b.getID(),
 						Name = b.getName(),
@@ -85,8 +88,8 @@
 						ImagePath = b.getImagePath(),
 						ImageOffsetX = b.getImageOffsetX(),
 						ImageOffsetY = b.getImageOffsetY(),
-						BackgroundImagePath = background.getIconColored(),
-						BackgroundText = background.getDescription(),
+						BackgroundImagePath = hasValidBg ? background.getIconColored() : "",
+						BackgroundText = hasValidBg ? background.getDescription() : "",
 						Training = [],
 						Effects = []
 					};
@@ -120,7 +123,9 @@
 				::World.State.getMenuStack().popAll(true);
 				::World.Events.fire("event.mpt_new_perk_tree");
 
-				local background = entity.getBackground();
+				local background = null;
+				try { background = entity.getBackground(); } catch (eBg) { background = null; }
+				local hasValidBg = background != null && !::MSU.isNull(background);
 				local e = {
 					ID = entity.getID(),
 					Name = entity.getName(),
@@ -128,8 +133,8 @@
 					ImagePath = entity.getImagePath(),
 					ImageOffsetX = entity.getImageOffsetX(),
 					ImageOffsetY = entity.getImageOffsetY(),
-					BackgroundImagePath = background.getIconColored(),
-					BackgroundText = background.getDescription(),
+					BackgroundImagePath = hasValidBg ? background.getIconColored() : "",
+					BackgroundText = hasValidBg ? background.getDescription() : "",
 					Training = [],
 					Effects = []
 				};

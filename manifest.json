@@ -2355,7 +2355,12 @@
     "patches/swordmaster/staff_use_live_sprite.json",
     "patches/swordmaster/xxitem_mstaffaa_skill_bloodied.json",
     "patches/swordmaster/xxitem_arcanespearaa_skill_bloodied.json",
-    "patches/swordmaster/xxitem_ringbladebb_skill_bloodied.json"
+    "patches/swordmaster/xxitem_ringbladebb_skill_bloodied.json",
+    "patches/swordmaster/guard_sb_lute_background.json",
+    "patches/swordmaster/guard_sb_strike_background.json",
+    "patches/pandora/guard_barb_king_potion_background.json",
+    "patches/pandora/guard_player_is_cultist_bg.json",
+    "patches/pandora/guard_player_death_bg.json"
   ],
   "omissions": [
     {

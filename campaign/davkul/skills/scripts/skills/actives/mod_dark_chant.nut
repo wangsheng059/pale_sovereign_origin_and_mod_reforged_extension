@@ -107,8 +107,19 @@ this.mod_dark_chant <- this.inherit("scripts/skills/skill", {
 					if (a.getID() == _user.getID()) continue;
 					if (myTile.getDistanceTo(a.getTile()) > 5) continue;
 
-					if ((a.getFaction() == _user.getFaction()) ||
-						a.isPlayerControlled() && (a.getBackground().getID() == "background.cultist" || a.getBackground().getID() == "background.converted_cultist"))
+					local isPlayerCultist = false;
+					if (a.isPlayerControlled())
+					{
+						local aBg = null;
+						try { aBg = a.getBackground(); } catch (eBg) { aBg = null; }
+						if (aBg != null && !::MSU.isNull(aBg))
+						{
+							local aBgID = aBg.getID();
+							isPlayerCultist = aBgID == "background.cultist" || aBgID == "background.converted_cultist";
+						}
+					}
+
+					if ((a.getFaction() == _user.getFaction()) || isPlayerCultist)
 					{
 						local difficulty = bravery;
 						local distance = a.getTile().getDistanceTo(myTile) * 10;

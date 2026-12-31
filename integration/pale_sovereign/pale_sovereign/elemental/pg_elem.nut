@@ -11,8 +11,11 @@ this.pg_elem <- ::inherit(::DynamicPerks.Class.SpecialPerkGroup,{
     function getSelfMultiplier(tree)
     {
         local a=tree.getActor();
-        if (!::Elemental.enabled() || !::Elemental.valid(a) || a.getBackground()==null) return 0.0;
-        local flags=a.getFlags(), id=a.getBackground().getID();
+        if (!::Elemental.enabled() || !::Elemental.valid(a)) return 0.0;
+        local bg=null;
+        try { bg=a.getBackground(); } catch (e) { bg=null; }
+        if (bg==null || ::MSU.isNull(bg)) return 0.0;
+        local flags=a.getFlags(), id=bg.getID();
         if (!flags.has("FH.ElementPath"))
         {
             local chance=18;

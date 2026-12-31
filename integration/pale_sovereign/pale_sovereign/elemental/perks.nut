@@ -66,9 +66,12 @@ E.HooksMod.hook("scripts/entity/tactical/player",function(q)
     {
         local args=[this]; args.extend(vargv);
         local ret=__original.acall(args), flags=this.getFlags();
-        if (!E.enabled() || flags.has("FH.AffinityRolled") || (vargv.len()>1 && !vargv[1]) || this.getBackground()==null) return ret;
+        if (!E.enabled() || flags.has("FH.AffinityRolled") || (vargv.len()>1 && !vargv[1])) return ret;
+        local bg=null;
+        try { bg=this.getBackground(); } catch (e) { bg=null; }
+        if (bg==null || ::MSU.isNull(bg)) return ret;
         flags.set("FH.AffinityRolled",true);
-        if (this.getFlags().has("undead") || this.getBackground().getID().find("background.pale_")==0) return ret;
+        if (this.getFlags().has("undead") || bg.getID().find("background.pale_")==0) return ret;
         local roll=::Math.rand(1,100);
         if (roll<=27)
         {

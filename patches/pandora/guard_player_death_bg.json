@@ -1,0 +1,8 @@
+{
+  "source": "Pandoras_Hobby_汉化_1_2_18.zip",
+  "member": "mod_pandoras_hobby/hooks/entity/tactical/player.nut",
+  "before": "d4c9bf17c15097734c7fc61b5e8acd2177dc7d4cad028b5f83344e6933711dc4",
+  "after": "6044b2606c8ee536d5f7c999cad4a993631a072efce9f3e66d0f908ffdaa1222",
+  "old": "\t\t\t    \tif(this.getBackground().getID() == \"background.hedge_knight\")\r\n\t\t\t    \t{\r\n\t\t\t\t    \tloot.setVariant(4444);\r\n\t\t\t    \t}\r\n\t\t\t    \telse if(this.getBackground().getID() == \"background.thief\")\r\n\t\t\t    \t{\r\n\t\t\t\t    \tloot.setVariant(3333);\r\n\t\t\t    \t}\r\n\t\t\t    \telse if(this.getBackground().getID() == \"background.gambler\")",
+  "new": "\t\t\t    \tlocal bg = null;\r\n\t\t\t    \ttry { bg = this.getBackground(); } catch (eBg) { bg = null; }\r\n\t\t\t    \tlocal bgId = bg != null && !::MSU.isNull(bg) ? bg.getID() : \"\";\r\n\t\t\t    \tif(bgId == \"background.hedge_knight\")\r\n\t\t\t    \t{\r\n\t\t\t\t    \tloot.setVariant(4444);\r\n\t\t\t    \t}\r\n\t\t\t    \telse if(bgId == \"background.thief\")\r\n\t\t\t    \t{\r\n\t\t\t\t    \tloot.setVariant(3333);\r\n\t\t\t    \t}\r\n\t\t\t    \telse if(bgId == \"background.gambler\")"
+}
