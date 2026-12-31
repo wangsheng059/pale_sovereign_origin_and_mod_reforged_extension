@@ -464,6 +464,14 @@ fn test_g88_ebc_v4_11families_and_active_skills_cand_exec() {
     for &(mask, expected_sub, name) in crus_cases {
         let (mut b, _, _, _, _) = make_arena();
         b.actors[0].tac_abil_mask |= mask;
+        if mask == TAC_CRUS_HOLY_SMITE {
+            // The live skill consumes two Wrath stacks and needs a melee weapon.
+            b.actors[0].holy_wrath_known = true;
+            b.actors[0].holy_wrath = 1;
+            let (locked, count) = generate_enemy_bc_cands(&b, 0);
+            assert!(!locked[..count].iter().any(|c| c.sub_op == expected_sub));
+            b.actors[0].holy_wrath = 2;
+        }
         b.actors[0].fat = 45;
         b.actors[1].hp = 50;
         b.actors[1].fat = 35;
@@ -478,11 +486,32 @@ fn test_g88_ebc_v4_11families_and_active_skills_cand_exec() {
         assert!(feat[63] > 0.5, "Crusader {name} must light up f[63], got {}", feat[63]);
         let mut b_bc = b.fast_clone(10);
         assert_eq!(execute_enemy_bc_cand(&mut b_bc, 0, &cands[ci]), 1, "EBC exec failed for Crusader {name}");
+        if mask == TAC_CRUS_HOLY_SMITE {
+            // A successful melee hit earns one new stack after consuming two.
+            let t = cands[ci].target_uid as usize;
+            let (old, new) = (&b.actors[t], &b_bc.actors[t]);
+            let hit = new.hp < old.hp || new.body_arm < old.body_arm || new.head_arm < old.head_arm;
+            assert_eq!(b_bc.actors[0].holy_wrath, u8::from(hit));
+        }
         // Also verify `policy/regime` closes the 3 newly added Crusader heuristics (Holy Smite, Blessing, Inspiration)!
         if matches!(mask, TAC_CRUS_HOLY_SMITE | TAC_CRUS_BLESSING | TAC_CRUS_INSPIRATION) {
-            let mut b_rg = b.fast_clone(11);
-            b_rg.actors[0].skills = 0; // force specialist heuristic
-            assert_eq!(step_actor_regime(&mut b_rg, 0, REGIME_ENEMY_AGGRO), 1, "Regime failed for Crusader {name}");
+            // Enemy priests can also elect to disengage. Require the actual rite
+            // (rather than any paid action) to be reached by the weighted policy.
+            let used = (1..=32).any(|seed| {
+                let mut b_rg = b.fast_clone(seed);
+                b_rg.actors[0].skills = 0;
+                if step_actor_regime(&mut b_rg, 0, REGIME_ENEMY_AGGRO) != 1 {
+                    return false;
+                }
+                let caster = &b_rg.actors[0];
+                caster.ap < b.actors[0].ap && match mask {
+                    TAC_CRUS_HOLY_SMITE => caster.holy_wrath < 2,
+                    TAC_CRUS_BLESSING => b_rg.actors[1].crus_blessed_turns > 0,
+                    TAC_CRUS_INSPIRATION => b_rg.actors[1].crus_prayer_turns > 0,
+                    _ => unreachable!(),
+                }
+            });
+            assert!(used, "Regime failed for Crusader {name}");
         }
     }
 
@@ -533,6 +562,7 @@ fn test_g88_ebc_v4_11families_and_active_skills_cand_exec() {
         b.actors[0].effects2 |= EFF2_LINDWURM_FLAG;
         b.actors[0].tac_abil_mask |= TAC_MON_TAIL_SLAM | TAC_MON_TAIL_SLAM_BIG | TAC_MON_TAIL_SLAM_SPLIT;
         b.actors[1].side = 0; // put 2nd adjacent foe to guarantee BIG/STD/SPLIT hits
+        b.occ_actor[b.actors[1].tile as usize] = -1;
         b.occ_actor[t_side] = 1;
         b.actors[1].tile = t_side as i16;
         let (cands, nc) = generate_enemy_bc_cands(&b, 0);
