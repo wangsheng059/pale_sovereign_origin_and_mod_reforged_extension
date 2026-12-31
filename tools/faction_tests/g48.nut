@@ -65,12 +65,28 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                 c.ok(F.expireContracts("crisis"),"ended");
                 c.eq(w.getMoney(),m,"returned");
                 D.Crises.Live="undead";D.Crises.Epoch++;
+                local linked=D.Locked.UndeadHub;
+                D.Locked.UndeadHub=false;
                 j=F.acceptJob("C9",h);
                 c.ok(j!=null,"obelisk"); c.ok(F.entity(j.Target).isLocation(),"independent");
                 c.ok(F.entity(j.Target).getTypeID()=="location.fh_siphon_obelisk","not legendary");
                 D.Crises.Epoch++;
                 c.ok(F.expireContracts(),"epoch");
                 c.eq(w.getMoney(),m,"no penalty");
+                D.Locked.UndeadHub=linked;
+                if (linked)
+                {
+                    D.Day+=2;
+                    F.frontCrisis(D.Crises);
+                    local real=F.nextObelisk();
+                    if (real==null) throw "no managed obelisk";
+                    local task=F.acceptJob("C9",h);
+                    c.ok(task!=null && task.Target==real.ID && F.managedObjective(D.Events[task.Link]),"real linked objective");
+                    c.ok(F.expireContracts("crisis"),"linked contract closed");
+                    c.eq(w.getMoney(),m,"no penalty on linked objective");
+                    F.retireFront(D.Crises.Epoch);
+                    D.Crises.Live="none";
+                }
             });
             done();
         }
