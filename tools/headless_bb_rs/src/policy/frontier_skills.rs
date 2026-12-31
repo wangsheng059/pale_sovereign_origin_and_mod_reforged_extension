@@ -6,6 +6,7 @@ use crate::hex::{can_aim, zoc_count_at_layer};
 use crate::state::{frontier::*, *};
 use FrontSkill::*;
 mod decision;
+pub(crate) mod position;
 pub(crate) use decision::finish;
 
 #[derive(Clone, Copy)]
@@ -79,7 +80,7 @@ fn able(b: &FlatBattleState, uid: usize, slot: usize) -> Option<Move> {
         return None;
     }
     let mut range = (def.min, def.max);
-    let (mut ap, mut fat) = a.slot_ap_fat_by_idx(slot);
+    let (mut ap, mut fat) = a.blow_cost(slot);
     match id {
         MountMammothSweep
             if !a.mount.riding

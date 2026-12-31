@@ -453,8 +453,25 @@ pub(super) fn add_movement_actions(
         }
         false
     };
+    let screen = crate::policy::frontier_skills::position::role(&a);
+    if screen && my_zoc == 0 && !a.is_rooted() && !active_stance_lock && (2..4).contains(&a.ap) {
+        let grid = compute_reachable(b, uid, a.ap);
+        if let Some(step) = crate::policy::frontier_skills::position::candidate(b, uid, &grid) {
+            push_cand_dedup(alts, step);
+        }
+    }
     if my_zoc == 0 && !a.is_rooted() && !active_stance_lock && a.ap >= 4 {
         let rg = compute_reachable(b, uid, a.ap);
+        if a.is_solo_flyer() && a.ap >= 8 {
+            if let Some(tile) = crate::policy::flight::launch_tile(b, uid, &rg, a.flight.no_melee_turns >= 2) {
+                push_cand_dedup(alts, CandidateAction::new(MOVE_ENGAGE_KIND, tile, -1, 108));
+            }
+        }
+        if screen {
+            if let Some(step) = crate::policy::frontier_skills::position::candidate(b, uid, &rg) {
+                push_cand_dedup(alts, step);
+            }
+        }
         let cur_lvl = b.map.levels[a.tile as usize];
         let is_dodge_nim = (a.perks & (PERK_DODGE | PERK_NIMBLE)) != 0 && !a.has_shield();
         let mut cur_free_nbs = 0i32;

@@ -569,7 +569,9 @@ pub fn generate_enemy_min_cands_rs(b: &FlatBattleState, uid: usize, max_cands: u
     let raw = generate_candidates_rs(b, uid, lim.max(8));
     let mut out = Vec::with_capacity(lim);
     for c in raw {
-        let keep = matches!(
+        let staging = c.kind == MOVE_ENGAGE_KIND && c.target_uid < 0
+            && (b.actors[uid].is_solo_flyer() || super::frontier_skills::position::role(&b.actors[uid]));
+        let keep = staging || matches!(
             c.kind,
             RIDER_FIRST..=RIDER_LAST | INCANTATION_KIND | FLYER_ATTACK_KIND | FRONTIER_KIND | FOOT_CHARGE_KIND | WARCRY_KIND | AOE_THRESH_KIND | PASSING_STEP_KIND | 14 | 0 | 4 | 6 | 7 | 8 | 9 | 10 | 11 | 13 | 17 | 25 | 26 | 27 | 28 | 32 | 33 | 34 | 36 | 37
                 | 38 | 39 | 40 | 41 | 42 | 44 | 49 | 50 | 51 | 52 | 53 | 54 | 62 | 63 | 64 | 70

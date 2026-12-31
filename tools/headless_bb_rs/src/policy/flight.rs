@@ -188,7 +188,7 @@ fn step_solo_flyer(b: &mut FlatBattleState, uid: usize) -> u8 {
         if try_same_layer_melee(b, uid) {
             return 1;
         }
-        if try_fly_and_land_engage(b, uid) {
+        if approach_charge(b,uid,true) || try_fly_and_land_engage(b, uid) {
             return 1;
         }
     }
@@ -209,7 +209,7 @@ fn step_solo_flyer(b: &mut FlatBattleState, uid: usize) -> u8 {
     }
 
     // 5. Wyvern / Vulture Spit (`4 AP`, `14` fat) when not forced into anti-kite melee.
-    if try_flyer_spit(b, uid) {
+    if approach_charge(b, uid, false) || try_flyer_spit(b, uid) {
         return 1;
     }
 
@@ -444,8 +444,83 @@ pub(super) fn scavenge_at(b:&mut FlatBattleState,uid:usize,ct:usize)->bool {
     true
 }
 
+// Charge is paid only on the next action. Recheck it after movement reactions.
+pub(super) fn launch_tile(
+    b: &FlatBattleState,
+    uid: usize,
+    grid: &crate::hex::ReachGrid,
+    urgent: bool,
+) -> Option<i16> {
+    let a = &b.actors[uid];
+    if !a.is_solo_flyer() || !RiderAction::Beast.ready(a) || !can_charge(b, uid, false) {
+        return None;
+    }
+    let (ap, fat, _) = charge_price(b, uid, false)?;
+    let steps = ((a.ap - ap) / 2).min(2);
+    if steps < 1 || !a.can_afford_skill_fat(fat + 3) {
+        return None;
+    }
+    let mut best: Option<(f32, i16)> = None;
+    let max_dist = i32::from(charge_range(a)) + 1;
+    for &tile in &grid.reachable[..grid.n_reach] {
+        let k = tile as usize;
+        if tile == a.tile
+            || grid.best_steps[k] as i16 > steps
+            || (a.effects2 & EFF2_IMM_FIRE == 0 && b.fire_tile_turns[k] > 0)
+        {
+            continue;
+        }
+        let start = Launch {
+            tile,
+            ap: grid.best_ap[k],
+            fat: grid.best_fat[k],
+        };
+        if !can_charge_from(b, uid, &start, false) {
+            continue;
+        }
+        for i in 0..b.n_actors {
+            let e = &b.actors[i];
+            if !e.alive_on_map()
+                || e.side == a.side
+                || e.non_combatant()
+                || !b.can_pinpoint(uid, tile, i)
+                || !(2..=max_dist).contains(&b.map.tile_dist(tile, e.tile))
+            {
+                continue;
+            }
+            each_charge(b, uid, &start, i, false, |plan| {
+                let score = charge_value(b, uid, &plan)
+                    + if e.is_ranged() || e.flags & FL_HVT_CASTER != 0 {
+                        12.0
+                    } else {
+                        0.0
+                    }
+                    - f32::from(start.ap) * 0.8;
+                if score >= if urgent { 0.0 } else { SOLO_MIN_CHARGE_VALUE }
+                    && best.is_none_or(|(old, _)| score > old)
+                {
+                    best = Some((score, tile));
+                }
+            });
+        }
+    }
+    best.map(|(_, tile)| tile)
+}
+
+fn approach_charge(b: &mut FlatBattleState, uid: usize, urgent: bool) -> bool {
+    let a = &b.actors[uid];
+    if a.ap < if a.is_airborne() { 9 } else { 8 } || !can_charge(b, uid, false) {
+        return false;
+    }
+    let Some((ap, _, _)) = charge_price(b, uid, false) else {
+        return false;
+    };
+    let grid = compute_reachable(b, uid, a.ap - ap);
+    launch_tile(b, uid, &grid, urgent).is_some_and(|tile| walk_along(b, uid, tile, &grid))
+}
+
 fn try_best_solo_charge(b: &mut FlatBattleState, uid: usize, min_val: f32) -> bool {
-    if !can_charge(b, uid, false) {
+    if !can_charge(b, uid, false) || !RiderAction::Beast.ready(&b.actors[uid]) {
         return false;
     }
     let a = b.actors[uid];

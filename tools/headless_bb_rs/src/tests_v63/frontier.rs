@@ -559,3 +559,91 @@ fn adjacent_northerner_spends_residual_ap_on_initiative_once_and_respects_reserv
     b.actors[0].ap = 1;
     assert!(crate::policy::frontier_skills::finish(&mut b, 0).is_none());
 }
+
+#[test]
+fn approach_unlocks_reaver_and_pays_the_discount_only_once() {
+    let mut rider = mounted();
+    rider["mt"]["fam"] = json!("boar");
+    rider["mt"]["id"] = json!("war_boar");
+    rider["hasVA"] = json!(true);
+    rider["skSlots"] = json!([[
+        "actives.orc_reaver_hook_slash",
+        4,
+        16,
+        1,
+        2,
+        0,
+        1,
+        115,
+        0,
+        0,
+        131
+    ]]);
+    rider["fh"] = json!({"tags":fh::REAVER,"steps":0});
+    let mut b = board(vec![rider, durable(2, 1, 4, 9)], vec![]);
+    b.expected_afterstate_mode = true;
+    assert!(cmd(&b, OrcReaverHookSlash).is_none());
+    let mut tired = b.clone();
+    tired.actors[0].fat = tired.actors[0].fat_max - 14;
+    assert_eq!(frontier_skills::position::step(&mut tired, 0), None);
+    assert_eq!(frontier_skills::position::step(&mut b, 0), Some(1));
+    assert_eq!(
+        (
+            b.actors[0].ap,
+            b.actors[0].front.reaver_steps,
+            b.actors[0].va_tiles
+        ),
+        (3, 3, 3)
+    );
+    assert_eq!(b.actors[0].blow_cost(0), (3, 15));
+    let fat = b.actors[0].fat;
+    act(&mut b, OrcReaverHookSlash);
+    assert_eq!((b.actors[0].ap, b.actors[0].fat - fat), (0, 15));
+}
+
+#[test]
+fn wyvern_approach_leaves_the_cost_of_a_real_dive_and_checks_the_landing_again() {
+    let mut beast = unit(1, 0, 4, 4);
+    beast["fl"] = json!({"solo":1,"air":1,"sz":7,"hov":7,"tko":-1,"ffat":0,"ffmax":145,"tkoFat":14,"dvm":1.2,"frec":24,"bw":7});
+    beast["skSlots"] = json!([
+        ["actives.pale_wyvern_bite", 4, 10, 1, 1, 0, 9, 100, 0, 32, 3],
+        ["actives.pale_beast_charge", 7, 20, 2, 5, 0, 9, 100, 0, 0, 5]
+    ]);
+    let mut b = board(vec![beast, durable(2, 1, 4, 10)], vec![]);
+    b.expected_afterstate_mode = true;
+    assert!(best_charge(&b, 0, 1, false).is_none());
+    let mut branch = b.clone();
+    assert_eq!(step_flyer(&mut b, 0), Some(1));
+    let step = generate_enemy_min_cands_rs(&branch, 0, 12).into_iter()
+        .find(|c| c.kind == MOVE_ENGAGE_KIND && c.dest_tile == b.actors[0].tile).unwrap();
+    assert_eq!(execute_candidate_rs(&mut branch, 0, &step, REGIME_DEFAULT), 1);
+    assert_eq!((branch.actors[0].ap, branch.actors[0].fat), (7, 3));
+    assert_eq!((b.actors[0].ap, b.actors[0].fat), (7, 3));
+    let action = generate_candidates_unpruned_rs(&b, 0)
+        .into_iter()
+        .find(|c| c.kind == RiderAction::Beast as u8)
+        .unwrap();
+    let mut blocked = b.clone();
+    blocked.actors[0].mount.cooldown = 1;
+    assert_eq!(
+        execute_candidate_rs(&mut blocked, 0, &action, REGIME_DEFAULT),
+        0
+    );
+    assert_eq!(blocked.actors[0].ap, 7);
+    assert_eq!(step_flyer(&mut b, 0), Some(1));
+    assert_eq!(
+        (b.actors[0].ap, b.actors[0].fat, b.actors[0].is_airborne()),
+        (0, 23, false)
+    );
+}
+
+#[test]
+fn shaman_seeks_a_screen_but_keeps_a_cast_and_does_not_leave_contact() {
+    let caster = specialist(&[OrcShamanTotemGaze], fh::SHAMAN);
+    let mut b = board(vec![caster.clone(), durable(2, 1, 4, 13)], vec![]);
+    let near = b.map.tile_dist(b.actors[0].tile, b.actors[1].tile);
+    assert_eq!(frontier_skills::position::step(&mut b, 0), Some(1));
+    assert!(b.actors[0].ap >= 5 && b.map.tile_dist(b.actors[0].tile, b.actors[1].tile) < near);
+    let mut pinned = board(vec![caster, durable(2, 1, 4, 5)], vec![]);
+    assert_eq!(frontier_skills::position::step(&mut pinned, 0), None);
+}
