@@ -343,7 +343,7 @@ pub fn execute_rf_net_pull_rs(b: &mut FlatBattleState, uid: usize, ti: usize) ->
         || (t.flags & FL_IMM_ROOT) != 0
         || t.resists_pull()
         || (t.effects & (EFF_INDOMITABLE | EFF_HOLD_STEADY)) != 0
-        || t.base_reach >= 9
+        || !crate::combat::can_net_target(&t) || !b.can_pinpoint(uid, a.tile, ti)
         || a.is_live_slot_root_unusable(SSID_RF_NET_PULL)
     {
         return false;

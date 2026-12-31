@@ -2,7 +2,6 @@
 //! stance transitions, hover upkeep & forced landing, wing injury, crash falls,
 //! `pale_fly_over`, `pale_pass_under`, and airborne net/web hit resolution.
 
-use super::accuracy::calc_hitchance;
 use super::attack::execute_attack_report_hit;
 use super::effects::{apply_direct_hp_damage, apply_fire_tile_damage, apply_unowned_damage, clear_cover_ally_link, on_actor_used_active_skill, on_non_free_skill_executed, validate_cover_ally_links};
 use super::morale::check_mental;
@@ -318,18 +317,13 @@ pub fn on_kraken_ensnare_flyer(b: &mut FlatBattleState, tentacle: usize, target:
 
 /// Ranged hit chance `[5, 95]` for `throw_net` / `pale_mount_web` against an airborne target (§2.2, §2.8).
 pub fn net_hitchance_vs_airborne(b: &FlatBattleState, atk_uid: usize, tgt_uid: usize) -> i32 {
-    let prof = AttackProfile {
-        is_ranged: true,
-        min_r: 1,
-        max_r: 3,
-        hit_bonus: 0,
-        dist_pen: -4,
-        use_shield: true,
-        dmg_mult: 1.0,
-        arm_mult: 1.0,
-        ..AttackProfile::default()
-    };
-    calc_hitchance(b, atk_uid, tgt_uid, &prof)
+    let (a, t) = (&b.actors[atk_uid], &b.actors[tgt_uid]);
+    if !can_net_target(t) || !a.alive_on_map() { return 0; }
+    if !t.is_airborne() { return 100; }
+    // F.getNetHitchance bypasses the normal projectile, cover and elevation modifiers.
+    let penalty = 10 * (b.map.tile_dist(a.tile, t.tile) - 1).max(0);
+    let ranged = a.effective_rsk_float().round() as i32;
+    (ranged - t.effective_rdef(0) - penalty + 5 * i32::from(a.net_trophy)).clamp(5, 95)
 }
 
 /// V4.1 Rule 2: True if `tgt` can be targeted by `throw_net`, `bag:throw_net`, `pale_mount_web`,

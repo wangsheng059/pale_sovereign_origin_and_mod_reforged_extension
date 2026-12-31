@@ -16,7 +16,7 @@ use super::equipment::{execute_juggernaut_charge, execute_qh_swap};
 use super::ghost::execute_ghost_skill;
 use super::tactics::puncture_profile;
 use super::control::{
-    apply_angler_net_6ap_if_eligible, execute_break_free_rs, execute_hold_steady_rs,
+    execute_break_free_rs, execute_hold_steady_rs,
     execute_hook_shield_rs, execute_line_breaker_rs, execute_sm_stance_rs, execute_sm_tackle_rs,
     has_adjacent_hostile_within_lvl1, has_valid_knockback_dest, is_ranged_ammo_depleted,
 };
@@ -389,56 +389,8 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
             }
             step_actor_regime(b, uid, fallback_regime)
         }
-        6 => {
-            let ti = cand.target_uid as usize;
-            let had_eq_net = (b.actors[uid].skills & SK_THROW_NET) != 0 || cand.slot_idx >= 0;
-            let def_net_rmax = if (b.actors[uid].perks2 & PERK2_ANGLER) != 0 { 3 } else { 2 };
-            let (sw_ap, net_ap, fc, net_rmin, net_rmax) = if had_eq_net {
-                let def_nf = if (b.actors[uid].perks & PERK_MAST_THROWING) != 0 { 19 } else { 25 };
-                let (na, nf, nr0, nr1) =
-                    resolve_cand_slot_cost_range(&b.actors[uid], cand.slot_idx, SSID_THROW_NET, 5, def_nf, 1, def_net_rmax);
-                (0i16, na, nf, nr0, nr1)
-            } else {
-                let (sw, na, nf) = b.actors[uid].bag_net_ap_fat();
-                let (nr0, nr1) = b.actors[uid].slot_range(SSID_THROW_NET, 1, def_net_rmax);
-                (sw, na, nf, nr0, nr1)
-            };
-            let max_net_lvl = if ti < b.n_actors && b.actors[ti].is_airborne() { 2 } else { 1 };
-            if ti < b.n_actors
-                && !b.actors[uid].is_airborne()
-                && can_net_target(&b.actors[ti])
-                && { let d = b.map.tile_dist(b.actors[uid].tile, b.actors[ti].tile); d >= net_rmin && d <= net_rmax }
-                && (b.map.levels[b.actors[uid].tile as usize] - b.map.levels[b.actors[ti].tile as usize]).abs() <= max_net_lvl
-                && b.actors[uid].ap >= sw_ap + net_ap && b.actors[uid].can_afford_skill_fat(fc)
-            {
-                let d_net = b.map.tile_dist(b.actors[uid].tile, b.actors[ti].tile);
-                if !had_eq_net {
-                    if sw_ap == 0 {
-                        consume_free_item_swap(&mut b.actors[uid], false, false);
-                    } else {
-                        b.actors[uid].sim_swapped_in_turn = 1;
-                    }
-                    b.actors[uid].deep_cuts_target_uid = -1;
-                }
-                b.actors[uid].ap -= sw_ap + net_ap;
-                b.actors[uid].spend_skill_fat(fc);
-                b.actors[uid].used_skill = 1;
-                b.actors[uid].effects2 |= EFF2_STEADY_BRACE_BROKEN;
-                b.actors[uid].skills &= !SK_THROW_NET;
-                b.actors[uid].flags &= !FL_BAG_NET;
-                #[cfg(feature="decision-trace")]
-                crate::policy::observation::mark(b,uid,None,"actives.throw_net",ti as i16,b.actors[ti].tile);
-                b.actors[uid].let_go_of_net();
-                if had_eq_net {
-                    b.actors[uid].lose_offhand();
-                }
-                if resolve_net_or_web_hit(b, uid, ti, false) && b.actors[ti].alive() {
-                    apply_angler_net_6ap_if_eligible(b, uid, ti, d_net);
-                }
-                consume_offhand_training_if_active(b, uid);
-                on_non_free_skill_executed(b, uid, net_ap, false, false, false, false, false);
-                return 1;
-            }
+        THROW_NET_KIND => {
+            if super::nets::execute(b, uid, cand) { return 1; }
             step_actor_regime(b, uid, fallback_regime)
         }
         7 => {

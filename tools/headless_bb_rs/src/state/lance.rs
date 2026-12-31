@@ -498,6 +498,16 @@ impl FlatActor {
             self.reach -= (4 - self.wep_reach).max(0);
         }
         self.flags2 &= !FL2_HAS_OFFHAND_NET;
+        self.skills &= !SK_THROW_NET;
+        self.tac_abil_mask &= !TAC_RF_NET_PULL;
+        // Keep all other slot numbers stable for the live target masks.
+        for i in 0..usize::from(self.n_skill_slots).min(MAX_SKILL_SLOTS) {
+            if matches!(self.skill_slots[i].ssid, SSID_THROW_NET | SSID_RF_NET_PULL) {
+                self.skill_slots[i] = SkillSlot::default();
+                self.slot_wep_meta[i] = 0;
+                self.slot_dmg_meta[i] = 0;
+            }
+        }
     }
 
     /// The shield broke or the net flew: its weight is off the rider and his mount.

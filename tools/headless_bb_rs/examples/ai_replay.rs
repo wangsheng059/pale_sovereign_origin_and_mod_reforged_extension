@@ -127,6 +127,7 @@ fn run() {
         assert_eq!(rows.len(), b.n_actors);
         let mut sheets = Vec::new();
         let mut actions = Vec::new();
+        let mut nets = Vec::new();
         let mut front = Vec::new();
         for (i, row) in rows.iter().enumerate() {
             let a = &b.actors[i];
@@ -185,6 +186,15 @@ fn run() {
             }
             if a.alive_on_map() && !a.non_combatant() {
                 let cs = generate_candidates_unpruned_rs(&b, i);
+                if a.skills & SK_THROW_NET != 0 {
+                    for j in 0..b.n_actors {
+                        let t = &b.actors[j];
+                        if t.side == a.side || !t.alive_on_map() { continue; }
+                        let hit = net_hitchance_vs_airborne(&b, i, j);
+                        nets.push(json!({"uid":i, "target":j, "bag":a.bag_nets, "hc":hit,
+                            "available":cs.iter().any(|c| c.kind==THROW_NET_KIND && c.target_uid==j as i16)}));
+                    }
+                }
                 for c in cs {
                     let mut end = b.fast_clone(63);
                     let result = execute_candidate_rs(&mut end, i, &c, REGIME_DEFAULT);
@@ -237,7 +247,7 @@ fn run() {
                         .collect::<Vec<_>>();
                     actions.push(json!({"uid":i,"action":c.kind,"slot":c.slot_idx,"skill":maps[i].resolve_selected_skill_id(a,&c),
                         "target":c.target_uid,"dest":c.dest_tile,"result":result,"ap":a.ap-next.ap,"fat":next.fat-a.fat,
-                        "loss":losses,"afterTile":next.tile,"newActors":end.n_actors-b.n_actors,
+                        "loss":losses,"spares":next.bag_nets,"netInHand":next.has_skill_slot(SSID_THROW_NET),"afterTile":next.tile,"newActors":end.n_actors-b.n_actors,
                         "mountFat":next.mount.fat-a.mount.fat,"ammo":a.ammo-next.ammo}));
                 }
             }
@@ -250,7 +260,7 @@ fn run() {
         assert!(!actions.is_empty());
         println!(
             "{}",
-            json!({"root":uid,"actors":b.n_actors,"sheets":sheets,"front":front,"forecast":values,"actions":actions})
+            json!({"root":uid,"actors":b.n_actors,"sheets":sheets,"front":front,"nets":nets,"forecast":values,"actions":actions})
         );
     }
 }

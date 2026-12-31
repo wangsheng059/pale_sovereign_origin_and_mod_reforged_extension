@@ -36,6 +36,7 @@ pub fn step_flyer(b: &mut FlatBattleState, uid: usize) -> Option<u8> {
         return None;
     }
 
+    if a.is_airborne() && super::nets::intercept(b, uid) { return Some(1); }
     if a.is_airborne() {
         // (a) Eagle Mark (`2 AP`, `0` fat) on highest-threat unmarked foe before attacking/diving.
         if try_eagle_mark(b, uid) {

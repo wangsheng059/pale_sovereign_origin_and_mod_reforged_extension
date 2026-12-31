@@ -742,6 +742,7 @@ F.serializeActorCoreJson <- function( _ctx )
     if (uSk.hasSkill("actives.indomitable")) s += ",\"canInd\":true";
     if (uSk.hasSkill("actives.adrenaline")) s += ",\"canAdr\":true";
     if (uSk.hasSkill("actives.throw_net")) s += ",\"canNet\":true";
+    if (uSk.hasSkill("accessory.gryphon_talon_trophy") || uSk.hasSkill("effects.gryphon_talon_trophy")) s += ",\"netTrophy\":true";
     if (uSk.hasSkill("actives.knock_out") || uSk.hasSkill("actives.strike_down")) s += ",\"canStun\":true";
     if (uSk.hasSkill("actives.disarm")) s += ",\"canDis\":true";
     if (uSk.hasSkill("actives.rotation")) s += ",\"canRot\":true";
@@ -1389,7 +1390,7 @@ F.serializeActorBagJson <- function( _ctx )
     else if (u.ClassName == "orc_berserker") s += ",\"isBerserker\":true";
     try {
         local bNet = false, bNetLight = false, bWhip = false, bPole = false, bJav = false, bTAxe = false, bDag = false, bHGon = false;
-        local bNetCost = null, bDisCost = null;
+        local bNetCost = null, bDisCost = null, bNetCount = 0;
         local bBombCosts = [null, null, null, null, null, null];
         local uItemsB = u.getItems();
         local curMainS = uItemsB.getItemAtSlot(::Const.ItemSlot.Mainhand);
@@ -1492,7 +1493,7 @@ F.serializeActorBagJson <- function( _ctx )
             try { if (!isHG && bi.isWeaponType(::Const.Items.WeaponType.Firearm)) isHG = true; } catch (eBP4) {}
             if (bid == "tool.throwing_net" || bid == "tool.reinforced_throwing_net")
             {
-                bNet = true;
+                bNet = true; ++bNetCount;
                 if (biLight) bNetLight = true;
                 if (bagCapOkS)
                 {
@@ -1590,7 +1591,7 @@ F.serializeActorBagJson <- function( _ctx )
         local onlyInBagM = bagBombM & (~(equipBombM & 159));
         if (bNet)
         {
-            s += ",\"bagNet\":true";
+            s += ",\"bagNet\":true,\"bagNets\":" + bNetCount;
             if (bNetLight) s += ",\"bagNetLight\":true";
             if (bNetCost != null) s += ",\"bagNetC\":[" + bNetCost[0] + "," + bNetCost[1] + "," + bNetCost[2] + "]";
             else s += ",\"bagNetC\":[-2,0,0]";

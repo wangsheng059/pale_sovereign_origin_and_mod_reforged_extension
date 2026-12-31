@@ -159,6 +159,7 @@ pub fn execute_qh_swap(b: &mut FlatBattleState, uid: usize, sub_mode: i16) -> bo
             }
             let act = &mut b.actors[uid];
             act.skills &= !SK_THROW_NET;
+            act.bag_nets = act.bag_nets.max(u8::from(act.flags & FL_BAG_NET != 0)).saturating_add(1);
             act.flags |= FL_BAG_NET;
             act.let_go_of_net();
             act.set_double_grip(true);

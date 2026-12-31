@@ -397,97 +397,29 @@ pub(super) fn add_control_actions(
     let tgt_cap = if is_wide_enum { usize::MAX } else { 2 };
     let overwhelming_mopup = is_overwhelming_endgame_mopup(b, side, foes, n_active_foes);
 
-    // 3. Throw Net (per-slot concrete binding when equipped; bag fallback keeps slot_idx = -1)
-    let def_net_rmax = if (a.perks2 & PERK2_ANGLER) != 0 { 3 } else { 2 };
-    let (net_slots, n_net_slots) = a.matching_skill_slot_indices(&[SSID_THROW_NET]);
-    let can_bag_net = (a.flags & FL_BAG_NET) != 0
-        && !a.has_shield()
-        && (!a.is_2h() || (a.perks & PERK_QUICK_HANDS) != 0 || a.bag_net_cost[0] >= 0);
-    if n_net_slots > 0 {
-        for &si in &net_slots[..n_net_slots] {
-            if a.is_live_slot_idx_root_unusable(si) {
-                continue;
-            }
-            let (net_ap, net_fat) = a.slot_ap_fat_by_idx(si);
-            let (net_rmin, net_rmax) = a.slot_range_by_idx(si, 1, def_net_rmax);
-            if a.ap >= net_ap && a.can_afford_skill_fat(net_fat) {
-                let mut items: Vec<(f32, i16)> = Vec::new();
-                let mut wide_items: Vec<(f32, i16)> = Vec::new();
-                for &fi in foes {
-                    if !b.is_root_skill_target_ok(uid, Some(si), SSID_THROW_NET, fi) {
-                        continue;
-                    }
-                    let e = &b.actors[fi];
-                    let is_swarm_fodder = !e.is_airborne() && e.hp_max <= 70 && (e.flags & (FL_HVT_ELITE | FL_HVT_CASTER)) == 0 && (e.effects & EFF_CHAMPION) == 0;
-                    if can_net_target(e) {
-                        let d = b.map.tile_dist(a.tile, e.tile);
-                        let max_dl = if e.is_airborne() { 2 } else { 1 };
-                        let los_ok = !e.is_airborne() || has_los_actors(b, uid, a.tile, fi, e.tile);
-                        if d >= net_rmin && d <= net_rmax && (b.map.levels[a.tile as usize] - b.map.levels[e.tile as usize]).abs() <= max_dl && los_ok {
-                            let bsk_b = if (e.flags2 & FL2_IS_ORC_BERSERKER) != 0 { 45.0 } else { 0.0 };
-                            let sc = if e.is_airborne() {
-                                let hc = net_hitchance_vs_airborne(b, uid, fi) as f32 * 0.01;
-                                hc * (enemy_threat_score(e) + 75.0)
-                            } else {
-                                enemy_threat_score(e) + bsk_b
-                            };
-                            if !is_swarm_fodder {
-                                items.push((sc, fi as i16));
-                            } else if is_wide_enum {
-                                wide_items.push((sc, fi as i16));
-                            }
-                        }
-                    }
-                }
-                push_top_targets_slot(alts, &mut items, tgt_cap, 6, si as i8, a.tile, 96, 10);
-                if is_wide_enum && !wide_items.is_empty() {
-                    push_top_targets_slot(alts, &mut wide_items, usize::MAX, 6, si as i8, a.tile, 40, 2);
-                }
-            }
+    // One paid action per hand slot, or one loadout change with a spare net.
+    let (slots, count) = a.matching_skill_slot_indices(&[SSID_THROW_NET]);
+    for k in 0..count.max(1) {
+        let slot = if count > 0 { slots[k] as i8 } else { -1 };
+        let Some(throw) = crate::policy::nets::quote(&a, slot) else { continue; };
+        let mut items = Vec::new();
+        let mut wide = Vec::new();
+        for &fi in foes {
+            if !throw.valid(b, uid, fi) { continue; }
+            let e = &b.actors[fi];
+            let fodder = !e.is_airborne() && e.hp_max <= 70
+                && e.flags & (FL_HVT_ELITE | FL_HVT_CASTER) == 0 && e.effects & EFF_CHAMPION == 0;
+            let score = if e.is_airborne() {
+                net_hitchance_vs_airborne(b, uid, fi) as f32 * 0.01 * (enemy_threat_score(e) + 75.0)
+            } else {
+                enemy_threat_score(e) + if e.flags2 & FL2_IS_ORC_BERSERKER != 0 { 45.0 } else { 0.0 }
+            };
+            if !fodder { items.push((score, fi as i16)); }
+            else if is_wide_enum { wide.push((score, fi as i16)); }
         }
-    } else if ((a.skills & SK_THROW_NET) != 0 && (a.flags2 & FL2_LIVE_SKILLS) == 0) || can_bag_net {
-        let eq_net = (a.skills & SK_THROW_NET) != 0;
-        let (sw_ap, net_ap, net_fat) = if eq_net {
-            let def_nf = if (a.perks & PERK_MAST_THROWING) != 0 { 19 } else { 25 };
-            let (na, nf) = a.slot_ap_fat(SSID_THROW_NET, 5, def_nf);
-            (0i16, na, nf)
-        } else {
-            a.bag_net_ap_fat()
-        };
-        let (net_rmin, net_rmax) = a.slot_range(SSID_THROW_NET, 1, def_net_rmax);
-        if a.ap >= sw_ap + net_ap && a.can_afford_skill_fat(net_fat) {
-            let mut items: Vec<(f32, i16)> = Vec::new();
-            let mut wide_items: Vec<(f32, i16)> = Vec::new();
-            for &fi in foes {
-                if eq_net && !b.is_root_skill_target_ok(uid, None, SSID_THROW_NET, fi) {
-                    continue;
-                }
-                let e = &b.actors[fi];
-                let is_swarm_fodder = !e.is_airborne() && e.hp_max <= 70 && (e.flags & (FL_HVT_ELITE | FL_HVT_CASTER)) == 0 && (e.effects & EFF_CHAMPION) == 0;
-                if can_net_target(e) {
-                    let d = b.map.tile_dist(a.tile, e.tile);
-                    let max_dl = if e.is_airborne() { 2 } else { 1 };
-                    let los_ok = !e.is_airborne() || has_los_actors(b, uid, a.tile, fi, e.tile);
-                    if d >= net_rmin && d <= net_rmax && (b.map.levels[a.tile as usize] - b.map.levels[e.tile as usize]).abs() <= max_dl && los_ok {
-                        let bsk_b = if (e.flags2 & FL2_IS_ORC_BERSERKER) != 0 { 45.0 } else { 0.0 };
-                        let sc = if e.is_airborne() {
-                            let hc = net_hitchance_vs_airborne(b, uid, fi) as f32 * 0.01;
-                            hc * (enemy_threat_score(e) + 75.0)
-                        } else {
-                            enemy_threat_score(e) + bsk_b
-                        };
-                        if !is_swarm_fodder {
-                            items.push((sc, fi as i16));
-                        } else if is_wide_enum {
-                            wide_items.push((sc, fi as i16));
-                        }
-                    }
-                }
-            }
-            push_top_targets(alts, &mut items, tgt_cap, 6, a.tile, 96, 10);
-            if is_wide_enum && !wide_items.is_empty() {
-                push_top_targets(alts, &mut wide_items, usize::MAX, 6, a.tile, 40, 2);
-            }
+        push_top_targets_slot(alts, &mut items, tgt_cap, THROW_NET_KIND, slot, a.tile, 96, 10);
+        if !wide.is_empty() {
+            push_top_targets_slot(alts, &mut wide, usize::MAX, THROW_NET_KIND, slot, a.tile, 40, 2);
         }
     }
     // 3b. Gen 88 (#56): Reforged `actives.rf_net_pull` (`RF_NET_PULL_KIND = 85`, 6/25, exact d=2, auto-hit pull + 6 AP net + Stagger)
@@ -524,7 +456,7 @@ pub(super) fn add_control_actions(
                     if !e.is_rooted()
                         && (e.flags & FL_IMM_ROOT) == 0 && !e.resists_pull()
                         && (e.effects & (EFF_INDOMITABLE | EFF_HOLD_STEADY)) == 0
-                        && e.base_reach < 9
+                        && can_net_target(e) && b.can_pinpoint(uid, a.tile, fi)
                         && d >= np_rmin
                         && d <= np_rmax
                         && (user_lvl - b.map.levels[e.tile as usize]).abs() <= 1

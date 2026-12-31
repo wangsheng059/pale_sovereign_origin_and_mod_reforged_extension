@@ -581,3 +581,4 @@ fn imminent_burst_counts_allied_splash_separately_from_immediate_kill_value() {
 
 mod frontier;
 mod decisions;
+mod sequences;

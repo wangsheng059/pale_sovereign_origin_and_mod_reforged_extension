@@ -133,56 +133,7 @@ pub(super) fn try_coordination(
     }
 
     if regime == REGIME_COUNTER_CONTROL {
-        // (a) Proactive Throw Net on high-threat melee within range 1..2 (Reforged 5 AP, r<=2, target base_reach < 9!)
-        let can_r3_bag_net = (a.flags & FL_BAG_NET) != 0 && !a.is_2h() && !a.has_shield();
-        if (a.skills & SK_THROW_NET) != 0 || can_r3_bag_net {
-            let eq_r3 = (a.skills & SK_THROW_NET) != 0;
-            let (sw_ap, net_ap, net_fat) = if eq_r3 {
-                let def_nf = if (a.perks & PERK_MAST_THROWING) != 0 { 19 } else { 25 };
-                let (na, nf) = a.slot_ap_fat(SSID_THROW_NET, 5, def_nf);
-                (0i16, na, nf)
-            } else {
-                a.bag_net_ap_fat()
-            };
-            if a.ap >= sw_ap + net_ap && a.can_afford_skill_fat(net_fat) {
-                let mut best_nt: Option<usize> = None;
-                let mut best_ns = 0.0f32;
-                let def_net_rmax = if (a.perks2 & PERK2_ANGLER) != 0 { 3 } else { 2 };
-                let (_, net_rmax_r) = a.slot_range(SSID_THROW_NET, 1, def_net_rmax);
-                for &fi in foes {
-                    let e = &b.actors[fi];
-                    let eligible_foe = e.is_airborne() || ((e.flags & FL_HVT_ELITE) != 0 && !e.is_ranged());
-                    if can_net_target(e) && eligible_foe {
-                        let d = b.map.tile_dist(a.tile, e.tile);
-                        let lvl_ok = !e.is_airborne() || (b.map.levels[a.tile as usize] - b.map.levels[e.tile as usize]).abs() <= 2;
-                        let los_ok = !e.is_airborne() || crate::hex::has_los_actors(b, uid, a.tile, fi, e.tile);
-                        if d >= 1 && d <= net_rmax_r && lvl_ok && los_ok {
-                            let s = enemy_threat_score(e) + if e.is_airborne() { 55.0 } else { 0.0 };
-                            if s > best_ns { best_ns = s; best_nt = Some(fi); }
-                        }
-                    }
-                }
-                if let Some(ti) = best_nt {
-                    let d_net = b.map.tile_dist(a.tile, b.actors[ti].tile);
-                    if !eq_r3 {
-                        if sw_ap == 0 {
-                            b.actors[uid].quick_hands_spent = 1;
-                        }
-                        b.actors[uid].sim_swapped_in_turn = 1;
-                    }
-                    b.actors[uid].ap -= sw_ap + net_ap;
-                    b.actors[uid].pay_action_fatigue(net_fat);
-                    b.actors[uid].used_skill = 1;
-                    b.actors[uid].effects2 |= EFF2_STEADY_BRACE_BROKEN;
-                    b.actors[uid].skills &= !SK_THROW_NET;
-                    b.actors[uid].flags &= !FL_BAG_NET;
-                    if resolve_net_or_web_hit(b, uid, ti, false) {
-                        apply_angler_net_6ap_if_eligible(b, uid, ti, d_net);
-                    }
-                    return Some(1);
-                }
-            }
-        }
+        if coordinated_net(b, uid, foes, true) { return Some(1); }
         // (b) Proactive Stun (`strike_down`/`knock_out` weapon stun vs weaponless 6-AP `pale_heavy_stomp`) or Whip `disarm`
         if (a.skills & SK_STUN) != 0 {
             let stomp_slot_opt = a.find_skill_slot_idx(SSID_PALE_HEAVY_STOMP)
@@ -325,55 +276,7 @@ pub(super) fn try_coordination(
 
     // 6d. Native Reforged Enemy AI (`REGIME_ENEMY_AGGRO`): proactive Net / Stun / Pocket Sand / Split Shield
     if regime == REGIME_ENEMY_AGGRO {
-        let can_agg_net = (a.skills & SK_THROW_NET) != 0 || ((a.flags & FL_BAG_NET) != 0 && !a.is_2h() && !a.has_shield());
-        if can_agg_net {
-            let eq_agg = (a.skills & SK_THROW_NET) != 0;
-            let (sw_ap, net_ap, net_fat) = if eq_agg {
-                let def_nf = if (a.perks & PERK_MAST_THROWING) != 0 { 19 } else { 25 };
-                let (na, nf) = a.slot_ap_fat(SSID_THROW_NET, 5, def_nf);
-                (0i16, na, nf)
-            } else {
-                a.bag_net_ap_fat()
-            };
-            if a.ap >= sw_ap + net_ap && a.can_afford_skill_fat(net_fat) {
-                let mut best_nt: Option<usize> = None;
-                let mut best_ns = 0.0f32;
-                let def_net_rmax2 = if (a.perks2 & PERK2_ANGLER) != 0 { 3 } else { 2 };
-                let (_, net_rmax_r2) = a.slot_range(SSID_THROW_NET, 1, def_net_rmax2);
-                for &fi in foes {
-                    let e = &b.actors[fi];
-                    if can_net_target(e) && e.morale != MORALE_FLEEING {
-                        let d = b.map.tile_dist(a.tile, e.tile);
-                        let lvl_ok = !e.is_airborne() || (b.map.levels[a.tile as usize] - b.map.levels[e.tile as usize]).abs() <= 2;
-                        let los_ok = !e.is_airborne() || crate::hex::has_los_actors(b, uid, a.tile, fi, e.tile);
-                        if d >= 1 && d <= net_rmax_r2 && lvl_ok && los_ok {
-                            let s = enemy_threat_score(e)
-                                + (e.effective_mdef(0) as f32) * 1.2
-                                + if !e.has_shield() { 18.0 } else { 0.0 }
-                                + if e.is_airborne() { 55.0 } else { 0.0 };
-                            if s > best_ns { best_ns = s; best_nt = Some(fi); }
-                        }
-                    }
-                }
-                if let Some(ti) = best_nt {
-                    let d_net = b.map.tile_dist(a.tile, b.actors[ti].tile);
-                    if !eq_agg {
-                        if sw_ap == 0 { b.actors[uid].quick_hands_spent = 1; }
-                        b.actors[uid].sim_swapped_in_turn = 1;
-                    }
-                    b.actors[uid].ap -= sw_ap + net_ap;
-                    b.actors[uid].pay_action_fatigue(net_fat);
-                    b.actors[uid].used_skill = 1;
-                    b.actors[uid].effects2 |= EFF2_STEADY_BRACE_BROKEN;
-                    b.actors[uid].skills &= !SK_THROW_NET;
-                    b.actors[uid].flags &= !FL_BAG_NET;
-                    if resolve_net_or_web_hit(b, uid, ti, false) {
-                        apply_angler_net_6ap_if_eligible(b, uid, ti, d_net);
-                    }
-                    return Some(1);
-                }
-            }
-        }
+        if coordinated_net(b, uid, foes, false) { return Some(1); }
         let use_sand_now = !a.is_airborne() && (a.skills & SK_POCKET_SAND) != 0 && a.pocket_sand_uses > 0 && !a.is_live_slot_root_unusable(SSID_POCKET_SAND);
         let use_dirt_now = !a.is_airborne() && !use_sand_now && (a.skills & SK_THROW_DIRT) != 0 && !a.is_live_slot_root_unusable(SSID_THROW_DIRT);
         if (use_sand_now || use_dirt_now) && my_zoc >= 1 && a.ap >= 3 && a.can_afford_skill_fat(5) {
@@ -443,4 +346,28 @@ pub(super) fn try_coordination(
         }
     }
     None
+}
+
+fn coordinated_net(b: &mut FlatBattleState, uid: usize, foes: &[usize], control: bool) -> bool {
+    let a = &b.actors[uid];
+    if a.skills & SK_THROW_NET == 0 && (a.flags & FL_BAG_NET == 0 || a.is_2h() || a.has_shield()) {
+        return false;
+    }
+    let Some(throw) = crate::policy::nets::quote(a, -1) else { return false; };
+    let mut best = None;
+    let mut score = 0.0;
+    for &fi in foes {
+        let e = &b.actors[fi];
+        if !throw.valid(b, uid, fi) || e.morale == MORALE_FLEEING { continue; }
+        if control && !e.is_airborne() && (e.flags & FL_HVT_ELITE == 0 || e.is_ranged()) { continue; }
+        let mut s = enemy_threat_score(e) + if e.is_airborne() { 55.0 } else { 0.0 };
+        if !control {
+            s += e.effective_mdef(0) as f32 * 1.2 + if !e.has_shield() { 18.0 } else { 0.0 };
+        }
+        if s > score {
+            best = Some(fi);
+            score = s;
+        }
+    }
+    best.is_some_and(|ti| throw.pay(b, uid, ti))
 }

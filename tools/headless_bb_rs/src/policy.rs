@@ -58,6 +58,7 @@ mod geometry;
 mod ghost;
 mod monsters;
 mod necromancy;
+mod nets;
 mod orders;
 mod playout;
 mod regime;

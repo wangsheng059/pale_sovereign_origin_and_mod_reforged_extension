@@ -902,7 +902,11 @@ fn parse_live_public_value_inner(
             if av.get("canUnlPet").and_then(|x| x.as_bool()).unwrap_or(false) { a.flags2 |= FL2_HAS_UNLEASH_PET; }
             if av.get("isGhostCls").and_then(|x| x.as_bool()).unwrap_or(false) { a.flags2 |= FL2_IS_ENEMY_GHOST; }
             if av.get("isBerserker").and_then(|x| x.as_bool()).unwrap_or(false) { a.flags2 |= FL2_IS_ORC_BERSERKER; }
-            if av.get("bagNet").and_then(|x| x.as_bool()).unwrap_or(false) { a.flags |= FL_BAG_NET; }
+            a.net_trophy = av.get("netTrophy").and_then(|x| x.as_bool()).unwrap_or(false);
+            a.bag_nets = av.get("bagNets").and_then(|x| x.as_u64())
+                .map_or_else(|| u8::from(av.get("bagNet").and_then(|x| x.as_bool()).unwrap_or(false)),
+                    |n| n.min(u8::MAX as u64) as u8);
+            if a.bag_nets > 0 { a.flags |= FL_BAG_NET; }
             if av.get("bagWhip").and_then(|x| x.as_bool()).unwrap_or(false) { a.flags |= FL_BAG_WHIP; }
             let parse_bag_cost = |key: &str| -> [i8; 3] {
                 if let Some(arr) = av.get(key).and_then(|x| x.as_array()) {

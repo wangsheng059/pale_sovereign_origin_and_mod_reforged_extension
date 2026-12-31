@@ -24,7 +24,7 @@ use super::threat::{
     throw_spear_shield_worth,
 };
 use super::control::{
-    apply_angler_net_6ap_if_eligible, best_pre_rally_step_tile,
+    best_pre_rally_step_tile,
     eval_shield_uphill_dislodge_and_seize_rs, execute_break_free_rs, execute_hold_steady_rs,
     execute_hook_shield_rs, has_adjacent_hostile_within_lvl1, has_usable_ammo,
     is_ranged_ammo_depleted,
