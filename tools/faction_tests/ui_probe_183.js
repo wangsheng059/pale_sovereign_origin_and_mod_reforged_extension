@@ -401,7 +401,7 @@
                 }
                 var slot = tip.mContainer.find(".fh-res-slot").first();
                 var firstValue = function () { return slot.find(".fh-res-value").first().text() || "empty"; };
-                var before = firstValue(), changed = tag === "resist_wide_on" ? "+15%" : "+3%";
+                var before = firstValue(), changed = tag === "resist_wide_on" ? "+19%" : "+3%";
                 var step = function (apply, expected, done) {
                     SQ.call(screen.mSQHandle, "fhResistChange", {tag:tag, apply:apply}, function (ok) {
                         var ticks = 0;
@@ -417,7 +417,7 @@
                 res.live = before;
                 step(true, changed, function (a) {
                     step(false, before, function (b) {
-                        res.liveOK = a && b && before === (tag === "resist_wide_on" ? "+20%" : "empty");
+                        res.liveOK = a && b && before === (tag === "resist_wide_on" ? "+22%" : "empty");
                         report();
                     });
                 });
