@@ -1152,14 +1152,10 @@ fn test_r10_ally_passthrough_pathfinding_and_replays() {
     let t_dest_e = tile_at(&st_e, 7, 6) as usize;
     assert_eq!(rg_e.best_ap[t_dest_e], 999, "must NEVER walk through an enemy unit");
 
-    // 3. Ally at (6,6) pinned in hostile ZoC (enemy at (7,7) unblocked adjacent to (6,6)) CANNOT be walked through!
+    // Both native factions cross a pinned ally in two steps (g63paths).
     let mut wall_zoc = wall_tiles;
-    wall_zoc.retain(|t| !(t[0] == 7 && t[1] == 7));
-    let foe_pin = r10_actor(202, 1, 7, 7); // adjacent to (6,6) on even x=6? Wait: even x=6 neighbors include (7,6),(7,5),(6,7),(6,5),(5,5),(5,6); place at (7,5) unblocked!
     wall_zoc.retain(|t| !(t[0] == 7 && t[1] == 5));
-    let mut foe_pin_zoc = foe_pin;
-    foe_pin_zoc["x"] = json!(7);
-    foe_pin_zoc["y"] = json!(5);
+    let foe_pin_zoc = r10_actor(202, 1, 7, 5);
     let (st_z, ruid_z, _) = parse_live_public_json_with_skill_maps(
         &r10_payload(vec![mover, ally, foe_pin_zoc], wall_zoc, vec![], 2),
         10212,
@@ -1167,10 +1163,12 @@ fn test_r10_ally_passthrough_pathfinding_and_replays() {
     .unwrap();
     let rg_z = compute_reachable(&st_z, ruid_z, 9);
     let t_dest_z = tile_at(&st_z, 7, 6) as usize;
-    assert_eq!(
-        rg_z.best_ap[t_dest_z], 999,
-        "must NOT pass through an ally standing in enemy ZoC"
-    );
+    let view = crate::state::PublicBoardView::from_state(&st_z);
+    let visible = crate::hex::compute_reachable_view(&view, ruid_z, 9);
+    for grid in [&rg_z, &visible] {
+        assert_eq!((grid.best_ap[t_dest_z], grid.best_fat[t_dest_z]), (4, 8));
+        assert_eq!(grid.best_ap[t_ally as usize], 999);
+    }
 
     // 4. Real capture replay #1: G885_MIR_12 req 100 (req_seq=98), actor 17091 (13,16)->(16,17) = 6 AP, 12 Fat!
     if let Some(rec) = load_diff_req_seq("g885/live_ab/G885_MIR_12/diff.jsonl", 98) {

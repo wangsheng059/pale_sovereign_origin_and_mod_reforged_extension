@@ -366,9 +366,9 @@ pub(crate) fn with_path_queue<T>(search: impl FnOnce(&mut Vec<u16>) -> T) -> T {
     })
 }
 
-/// BFS/Dijkstra reachability with reusable worker storage: allows passing through unengaged allied units
+/// BFS/Dijkstra reachability with reusable worker storage: allows crossing one allied ground tile at a time
 /// (matching live Battle Brothers `tactical_navigator`), while never allowing stopping on occupied tiles
-/// and always stopping expansion on entering hostile ZoC; respects elevation, Pathfinder & `level_fat_cost`.
+/// and stopping on entering hostile ZoC on a free tile; respects elevation, Pathfinder & `level_fat_cost`.
 pub fn compute_reachable(b: &FlatBattleState, uid: usize, max_ap: i16) -> ReachGrid {
     with_path_queue(|queue| reachable_with_queue(b, uid, max_ap, queue))
 }
@@ -420,8 +420,9 @@ fn reachable_with_queue(b: &FlatBattleState, uid: usize, max_ap: i16, q: &mut Ve
         if a_air && (a.fly_cost(u_st + 1).0 > max_ap || u_fat + 3 > avail_fat) {
             continue;
         }
-        // Cannot keep walking through hostile same-layer ZoC (standard move stops on entering enemy ZoC).
-        if u != start && zoc_count_at_layer(b, u as i16, a.side, a_air) > 0 && !slips_from(b, uid, u, |t| b.occ_actor[t]) {
+        // A pinned ally is transit only. The native navigator checks ZoC when we actually stop on a tile.
+        if u != start && (a_air || b.occ_actor[u] < 0)
+            && zoc_count_at_layer(b, u as i16, a.side, a_air) > 0 && !slips_from(b, uid, u, |t| b.occ_actor[t]) {
             continue;
         }
         let u_lvl = b.map.levels[u];
@@ -477,11 +478,6 @@ fn reachable_with_queue(b: &FlatBattleState, uid: usize, max_ap: i16, q: &mut Ve
             if !a_air {
                 // Live BB tactical_navigator forbids stepping directly from one occupied allied tile onto another.
                 if is_pass_only && u != start && b.occ_actor[u] >= 0 {
-                    continue;
-                }
-                if is_pass_only
-                    && zoc_count_at(b, nu as i16, a.side) > 0 && !slips_from(b, uid, nu, |t| b.occ_actor[t])
-                {
                     continue;
                 }
             } else if is_pass_only && zoc_count_at_layer(b, nu as i16, a.side, true) > 0 {
@@ -555,7 +551,8 @@ pub fn compute_reachable_view(view: &crate::state::PublicBoardView<'_>, uid: usi
         let u_ap = out.best_ap[u];
         let u_fat = out.best_fat[u];
         let u_st = out.best_steps[u];
-        if u != start && view.zoc_count_at_layer(u as i16, a.side, a_air) > 0 && !slips_from(b, uid, u, |t| view.occ_actor_at(t)) {
+        if u != start && (a_air || view.occ_actor_at(u) < 0)
+            && view.zoc_count_at_layer(u as i16, a.side, a_air) > 0 && !slips_from(b, uid, u, |t| view.occ_actor_at(t)) {
             continue;
         }
         let u_lvl = b.map.levels[u];
@@ -613,11 +610,6 @@ pub fn compute_reachable_view(view: &crate::state::PublicBoardView<'_>, uid: usi
             if !a_air {
                 // Live BB tactical_navigator forbids stepping directly from one occupied allied tile onto another.
                 if is_ally_pass && u != start && view.occ_actor_at(u) >= 0 {
-                    continue;
-                }
-                if is_ally_pass
-                    && view.zoc_count_at(nu as i16, a.side) > 0 && !slips_from(b, uid, nu, |t| view.occ_actor_at(t))
-                {
                     continue;
                 }
             } else if is_ally_pass && view.zoc_count_at_layer(nu as i16, a.side, true) > 0 {

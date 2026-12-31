@@ -234,12 +234,20 @@ fn evaluate(sample: &Value) -> Value {
     } else {
         -1
     };
-    let reachable =
-        walk && goal >= 0 && compute_reachable(&b, uid, a.ap).best_ap[goal as usize] <= a.ap;
-    let eta = if walk && goal >= 0 {
-        compute_reachable(&b, uid, a.ap).best_ap[goal as usize]
+    // Pathfinding quotes the gross AP required to enter. Record what the cloned
+    // mover actually pays as well, including light-cavalry refunds and reactions.
+    let (reachable, gross, eta, arrived) = if walk && goal >= 0 {
+        let grid = compute_reachable(&b, uid, a.ap);
+        let ap = grid.best_ap[goal as usize];
+        if ap <= a.ap {
+            let mut moved = b.fast_clone(seed);
+            let ok = headless_bb_rs::combat::walk_along(&mut moved, uid, goal, &grid);
+            (true, ap, a.ap - moved.actors[uid].ap, ok && moved.actors[uid].tile == goal)
+        } else {
+            (false, ap, -1, false)
+        }
     } else {
-        -1
+        (false, -1, -1, false)
     };
     let can_vm = actors[uid]["skSlots"]
         .as_array()
@@ -282,7 +290,7 @@ fn evaluate(sample: &Value) -> Value {
         "enemy":contains(&enemy),"bound":bound,"paidTarget":paid_target,"executable":attempted,"legal":chosen_visible,
         "selected":predicted,"selectedTarget":target,"dest":post.tile,"aim":aim,"moved":moved,"selectedAp":post_ap,
         "sameKind":predicted==expected,"exact":exact,"via":via,"distance":dist,"reachable":reachable,
-        "walkAp":eta,"eligible":row["available"],
+        "walkAp":eta,"walkGross":gross,"arrived":arrived,"eligible":row["available"],
         "pinned":actor_zoc_count_at(&b,uid,a.tile),
         "stepQuote":a.passing_step_mode_ap_fat(b.map.movement_key(a.tile as usize),2),
         "stepClimb":if goal>=0 {(b.map.levels[goal as usize]-b.map.levels[a.tile as usize]) as i32}else{0},
