@@ -121,7 +121,8 @@ B.EnsureBakedOnce <- function(it,kind=null)
     kind = this.kind(it);
     r = this.capture(it,kind);
     if ("rollNamed" in E && kind == "weapon") E.rollNamed(it);
-    local tier = this.quality(r.FromShop,::Math.rand(1,1000));
+    local named = this.isNamed(it);
+    local tier = this.quality(r.FromShop,::Math.rand(this.qualityFloor(r.FromShop,named),1000),named);
     local s = this.roll(it,r,tier,this.slots(kind,tier,::Math.rand(1,100)));
     if (kind == "armor" || kind == "helmet")
     {

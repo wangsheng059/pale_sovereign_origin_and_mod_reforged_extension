@@ -1450,11 +1450,12 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                     return s;
                 };
 
-                // 5a. Eager bake happens even when a named item rolls common quality.
+                // 5a. Eager bake on named items always guarantees at least Rare (TierID >= 2).
                 local stash = ::World.Assets.getStash();
                 local stashWep = ::new("scripts/items/weapons/named/named_sword");
                 stash.add(stashWep);
                 c.ok("BBFusionStats" in stashWep && stashWep.BBFusionStats != null, "stash.add eagerly rolls BBFusionStats on named_sword before any hover");
+                c.ok(stashWep.BBFusionStats.TierID >= 2, "stash named_sword rolls at least Rare (actual=" + stashWep.BBFusionStats.TierID + ")");
                 local bakedKeyW1 = null;
                 try { bakedKeyW1 = stashWep.m.BBF_BakedKey; } catch (eBK0) { bakedKeyW1 = null; }
                 c.ok(bakedKeyW1 != null && bakedKeyW1 != "", "stash.add eagerly stamps BBF_BakedKey on named_sword");
@@ -1503,8 +1504,8 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 local uiArmDelta = ("BBFusionStats" in uiArm && uiArm.BBFusionStats != null && "ARM" in uiArm.BBFusionStats && uiArm.BBFusionStats.ARM != null) ? uiArm.BBFusionStats.ARM : 0;
                 c.ok(uiBakedKey != null && uiBakedKey != "" && uiArm.getArmorMax() == rawUiBase + uiArmDelta,
                     "convertItemToUIData eagerly bakes named armor durability before 1st hover (" + uiArm.getArmorMax() + " == " + rawUiBase + " + " + uiArmDelta + ")");
-                c.ok(uiData != null && (uiArm.BBFusionStats.TierID==0 ? !("bbfTier" in uiData) : (("bbfTier" in uiData) && uiData.bbfTier==uiArm.BBFusionStats.TierName.tolower())),
-                    "convertItemToUIData exposes only rolled non-common tiers on initial panel open (" + (uiData != null && "bbfTier" in uiData ? uiData.bbfTier : "null") + ")");
+                c.ok(uiArm.BBFusionStats.TierID >= 2 && uiData != null && ("bbfTier" in uiData) && uiData.bbfTier == uiArm.BBFusionStats.TierName.tolower(),
+                    "convertItemToUIData exposes Rare+ tier on named armor initial panel open (" + (uiData != null && "bbfTier" in uiData ? uiData.bbfTier : "null") + ")");
             }
             catch (eAff)
             {

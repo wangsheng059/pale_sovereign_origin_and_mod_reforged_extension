@@ -12,9 +12,26 @@ B.Bands <- {
 };
 // Both historical presets use these same published probabilities.
 B.PositiveChance <- {A_moderate=[70,80,85,90],B_aggressive=[70,80,85,90]};
-B.quality <- function(shop, roll)
+B.isNamed <- function(it)
 {
-    foreach (tier, limit in (shop ? [800,950,985,995] : [760,930,975,990]))
+    if (it == null || ::MSU.isNull(it)) return false;
+    local t = ::Const.Items.ItemType;
+    try
+    {
+        if ("Named" in t && it.isItemType(t.Named)) return true;
+        if ("Legendary" in t && it.isItemType(t.Legendary)) return true;
+    } catch (e) {}
+    return false;
+};
+B.qualityFloor <- function(shop, named = false)
+{
+    return named ? (shop ? 951 : 931) : 1;
+};
+B.quality <- function(shop, roll, named = false)
+{
+    local limits = shop ? [800,950,985,995] : [760,930,975,990];
+    if (named && roll <= limits[1]) return 2;
+    foreach (tier, limit in limits)
         if (roll <= limit) return tier;
     return 4;
 };

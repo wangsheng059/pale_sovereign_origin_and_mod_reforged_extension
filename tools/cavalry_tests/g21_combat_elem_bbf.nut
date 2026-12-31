@@ -268,10 +268,32 @@ local function holy(c)
     }
     local function tiers(c)
     {
-        local off=[0,0,0,0,0], shop=[0,0,0,0,0];
+        local off=[0,0,0,0,0], shop=[0,0,0,0,0], nOff=[0,0,0,0,0], nShop=[0,0,0,0,0];
         for (local i=1;i<=1000;++i) {++off[B.quality(false,i)];++shop[B.quality(true,i)];}
+        for (local i=B.qualityFloor(false,true);i<=1000;++i) ++nOff[B.quality(false,i,true)];
+        for (local i=B.qualityFloor(true,true);i<=1000;++i) ++nShop[B.quality(true,i,true)];
         c.eq(values(off),"760,170,45,15,10","loot 1000 rolls");
         c.eq(values(shop),"800,150,35,10,5","shop 1000 rolls");
+        c.eq(values(nOff),"0,0,45,15,10","named loot 70-roll renormalization");
+        c.eq(values(nShop),"0,0,35,10,5","named shop 50-roll renormalization");
+        c.eq(B.quality(false,1,true),2,"named loot floor clamps to Rare");
+        c.eq(B.quality(true,1,true),2,"named shop floor clamps to Rare");
+        local oldCfg=B.Diablo.MSU.EnableRandomStats;
+        B.Diablo.MSU.EnableRandomStats=true;
+        c.ok(!B.isNamed(::new(weapons+"arming_sword")),"ordinary weapon not named");
+        foreach (nPath in [
+            weapons+"named/named_sword",
+            "scripts/items/armor/named/named_noble_mail_armor",
+            "scripts/items/helmets/named/wolf_helmet",
+            "scripts/items/shields/named/named_wing_shield"
+        ])
+        {
+            local nIt=::new(nPath);
+            c.ok(B.isNamed(nIt),"isNamed true for "+nPath);
+            local ns=B.EnsureBakedOnce(nIt);
+            c.ok(ns!=null && ns.TierID>=2,"named item rolls at least Rare: "+nPath+" tier="+(ns!=null?ns.TierID:"null"));
+        }
+        B.Diablo.MSU.EnableRandomStats=oldCfg;
         c.eq(B.slots("weapon",4,50),4,"four stats");c.eq(B.slots("weapon",4,51),5,"five stats");
         c.eq(B.slots("shield",4,65),4,"shield 4");c.eq(B.slots("shield",4,66),5,"shield 5");
         local cfg=B.Diablo.MSU, enabled=cfg.EnableBadStats, it=::new(weapons+"arming_sword"), r=B.capture(it,"weapon");
