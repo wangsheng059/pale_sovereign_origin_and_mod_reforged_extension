@@ -61,7 +61,7 @@ F.syncPetBalance <- function(key, troop, a, row, on)
 F.syncBalance <- function()
 {
     local on=::Elemental.enabled(), actors=::Const.Tactical.Actor, troops=::Const.World.Spawn.Troops;
-    foreach (key,hp in {grave_guard=72, nether_bombardier=72, bloated_corpse=122, fallen_hero=140,
+    foreach (key,hp in {grave_guard=72, nether_bombardier=72, bloated_corpse=170, fallen_hero=135,
         skeleton_king=57, barrow_knight=80, necropolis_knight=75, dread_corpse_lord=112,
         corpse_colossus=240, carnage_fiend=129, headless_rider=90})
     {
