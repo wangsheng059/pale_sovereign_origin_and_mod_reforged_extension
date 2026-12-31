@@ -60,7 +60,7 @@ this.bgp_vessel_effect <- ::inherit("scripts/skills/skill", {
 					ret.push({ id = 11, type = "text", icon = "ui/icons/special.png", text = "受到的伤害 " + ::MSU.Text.colorPositive("-" + (::Math.min(6, tier) * 2) + "%") + "（信徒阶位 " + tier + "）" });
 				break;
 			case 1:
-				ret.push({ id = 10, type = "text", icon = "ui/icons/special.png", text = "免疫控制区（离开敌人控制区时不会受到借机攻击）" });
+				ret.push({ id = 10, type = "text", icon = "ui/icons/special.png", text = "免疫控制区" });
 				ret.push({ id = 11, type = "text", icon = "ui/icons/direct_damage.png", text = "穿甲伤害比例 " + ::MSU.Text.colorPositive("+8%") });
 				break;
 			default:

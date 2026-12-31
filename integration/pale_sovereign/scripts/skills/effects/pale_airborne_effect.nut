@@ -113,7 +113,7 @@ this.pale_airborne_effect <- ::inherit("scripts/skills/skill", {
                 id = nextID++,
                 type = "text",
                 icon = "ui/icons/fatigue.png",
-                text = "滞空费折抵每回合疲劳恢复 " + ::MSU.Text.colorNegative("−" + hoverCost) + "（最低为 0，天生飞行生物不会因疲劳迫降）"
+                text = "滞空费折抵每回合疲劳恢复 " + ::MSU.Text.colorNegative("−" + hoverCost) + "（最低 0）"
             });
         }
         local lock = F.getStanceLockState(actor);

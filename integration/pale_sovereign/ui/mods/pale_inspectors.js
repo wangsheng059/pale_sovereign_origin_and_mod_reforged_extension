@@ -592,7 +592,7 @@
         var soulCards = [];
         if (souls.length === 0) {
             soulCards.push(
-                '<div class="pale-inspect-note-box">尚未吞噬任何强敌残魂（' + (pet.devours || 0) + " / " + (pet.devourCap || 3) + "）。<br/>战斗中用【缚魂锁链】标记强敌（不限血量）并击杀，即可在战后选择【吞魂】注入永久魂质。</div>"
+                '<div class="pale-inspect-note-box">尚未吞噬任何强敌残魂（' + (pet.devours || 0) + " / " + (pet.devourCap || 3) + "）。<br/>战斗中用【缚魂锁链】标记强敌并击杀，即可在战后选择【吞魂】注入永久魂质。</div>"
             );
         } else {
             for (var s = 0; s < souls.length; ++s) {
@@ -1375,7 +1375,7 @@
                 : "";
             _ui.body.html(
                 '<div class="pale-hub-scroll">' +
-                    '<div class="pale-inspect-empty">当前战团名册中没有已收编的锁魂者。' + pendMsg + "<br/>天灾导师用【缚魂锁链】标记亡灵精锐（不限血量）。击杀并获胜后，确认收编才消耗 1 根锁链，放弃不扣链。每类锁魂者限 1 名，导师飞升后不限。</div>" +
+                    '<div class="pale-inspect-empty">当前战团名册中没有已收编的锁魂者。' + pendMsg + "<br/>天灾导师用【缚魂锁链】标记亡灵精锐。击杀并获胜后，确认收编才消耗 1 根锁链，放弃不扣链。每类锁魂者限 1 名，导师飞升后不限。</div>" +
                 "</div>"
             );
             return;
@@ -1492,7 +1492,7 @@
         var perFatUnit = (typeof _data.fatigueCostPerUnit === "number") ? _data.fatigueCostPerUnit : 10;
         var deployPillTxt = u.deployed
             ? (perFatUnit <= 0 ? "出战编队（飞升免疲劳）" : ("出战编队（导师疲劳 −" + perFatUnit + "）"))
-            : "后备席（0 消耗）";
+            : "后备席";
         var deployPillTone = u.deployed ? (perFatUnit <= 0 ? "is-cyan" : "is-gold") : "is-green";
 
         leftCol.html(

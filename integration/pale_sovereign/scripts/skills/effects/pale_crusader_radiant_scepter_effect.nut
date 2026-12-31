@@ -8,7 +8,7 @@ this.pale_crusader_radiant_scepter_effect <- ::inherit("scripts/skills/skill", {
     {
         this.m.ID = "effects.pale_crusader_radiant_scepter";
         this.m.Name = "辉耀圣焰";
-        this.m.Description = "圣廷辉耀大权杖散溢不熄圣光：每回合行动初令周围 2 格内友军（含自身）恢复 3 点疲劳值，并为 4 格内友军提供 +6 决心（不叠加）。";
+        this.m.Description = "圣廷辉耀大权杖散溢不熄圣光，庇佑周遭战友。";
         this.m.Icon = "skills/pale_crusader_aura_t4.png";
         this.m.Type = ::Const.SkillType.StatusEffect;
         this.m.Order = ::Const.SkillOrder.Item;

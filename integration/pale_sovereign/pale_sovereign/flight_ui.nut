@@ -724,7 +724,7 @@ mod.hook("scripts/skills/racial/pale_mounted_racial", function(q)
                 continue;
             if (entry.text.find("坐骑疲劳恢复") != null)
             {
-                entry.text = "坐骑在空中不恢复疲劳，每回合付滞空费 " + ::MSU.Text.colorNegative("" + hoverFat) + "（总负重 " + loadWeight + "；空中「深呼吸」不回坐骑疲劳）";
+                entry.text = "坐骑在空中不恢复疲劳，每回合付滞空费 " + ::MSU.Text.colorNegative("" + hoverFat) + "（总负重 " + loadWeight + "）";
             }
             else if (entry.text.find("远程防御 ") == 0)
             {
@@ -785,7 +785,7 @@ foreach (netScript in ["throw_net", "pale_mount_web"])
         {
             local ret = __original();
             if (typeof ret == "array" && FU.hasFlyerOnField() && !FU.tooltipContains(ret, "能把空中目标拽下来"))
-                ret.push({ id = 92, type = "text", icon = "ui/icons/special.png", text = "能把空中目标拽下来（对空走远程命中检定，命中强制坠落并受高空坠落伤；巨型飞兽免疫）" });
+                ret.push({ id = 92, type = "text", icon = "ui/icons/special.png", text = "可击落非巨型空中目标（按远程命中检定）" });
             return ret;
         };
     });
@@ -810,7 +810,7 @@ mod.hook("scripts/skills/actives/pale_mounted_charge", function(q)
         try { isSpectral = this.m.SpectralPhase == true; } catch (e0) {}
         local mountKey = ("Mount" in state && state.Mount != null && "ID" in state.Mount) ? state.Mount.ID : state.Family.ID;
         if (F.resistsWallRepel(actor,"ground"))
-            ret.push({ id = 87, type = "text", icon = "ui/icons/special.png", text = "巨型及以上飞行单位俯冲和落地冲锋均不会被矛墙逼退，仍承受矛墙伤害（俯冲 2.00 倍）。" });
+            ret.push({ id = 87, type = "text", icon = "ui/icons/special.png", text = "俯冲/落地不被矛墙逼退，俯冲承伤 2.00×" });
         if (FU.isAirborne(actor))
         {
             local diveMult = ("getRamMult" in F) ? F.getRamMult(mountKey, "dive") : 1.0;
@@ -1310,7 +1310,7 @@ FU.installFlightSkillUIHooks <- function()
                 return ret;
 
             if (!FU.tooltipContains(ret, "坐骑疲劳"))
-                ret.push({ id = 59, type = "text", icon = "ui/icons/fatigue.png", text = "消耗坐骑疲劳 " + ::MSU.Text.colorNegative("26") + " 点（骑手 0 疲劳）" });
+                ret.push({ id = 59, type = "text", icon = "ui/icons/fatigue.png", text = "消耗坐骑疲劳 " + ::MSU.Text.colorNegative("26") + " 点" });
             if (!FU.tooltipContains(ret, "2 回合内不能主动落地"))
                 ret.push({ id = 61, type = "text", icon = "ui/icons/special.png", text = "起飞后 2 回合内不能主动落地，本回合不能俯冲" });
 
@@ -1359,7 +1359,7 @@ FU.installFlightSkillUIHooks <- function()
 
                     local mCost = ("getMountFatigueCost" in this) ? this.getMountFatigueCost() : 20;
                     if (!FU.tooltipContains(ret, "坐骑疲劳"))
-                        ret.push({ id = 59, type = "text", icon = "ui/icons/fatigue.png", text = "消耗坐骑疲劳 " + ::MSU.Text.colorNegative("" + mCost) + " 点（骑手 0 疲劳）" });
+                        ret.push({ id = 59, type = "text", icon = "ui/icons/fatigue.png", text = "消耗坐骑疲劳 " + ::MSU.Text.colorNegative("" + mCost) + " 点" });
                     local air = FU.isAirborne(actor);
                     if (!FU.tooltipContains(ret, "扇形") && !FU.tooltipContains(ret, "友方亡灵"))
                         ret.push({ id = 60, type = "text", icon = "ui/icons/special.png", text = (air ? "空中射程 1–3 格" : "落地射程 1–2 格") + "：3 格扇形同层冥焰，不伤友方亡灵，无视毒素与火焰免疫" });

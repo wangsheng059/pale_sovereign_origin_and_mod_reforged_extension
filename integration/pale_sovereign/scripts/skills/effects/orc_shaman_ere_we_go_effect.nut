@@ -25,7 +25,7 @@ this.orc_shaman_ere_we_go_effect <- ::inherit("scripts/skills/skill", {
             { id = 1, type = "title", text = this.getName() },
             { id = 2, type = "description", text = this.getDescription() },
             { id = 10, type = "text", icon = "ui/icons/melee_skill.png", text = ::MSU.Text.colorPositive("+10") + " 近战技能" },
-            { id = 11, type = "text", icon = "ui/icons/action_points.png", text = "每格移动消耗 " + ::MSU.Text.colorPositive("−1") + " 行动点数（最低 1 点/格）" },
+            { id = 11, type = "text", icon = "ui/icons/action_points.png", text = "每格移动消耗 " + ::MSU.Text.colorPositive("−1") + " 行动点数" },
             { id = 12, type = "text", icon = "ui/icons/special.png", text = "剩余 " + this.m.TurnsLeft + " 回合" }
         ];
     }

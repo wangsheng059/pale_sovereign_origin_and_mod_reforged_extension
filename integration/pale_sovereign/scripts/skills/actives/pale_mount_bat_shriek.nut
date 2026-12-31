@@ -122,7 +122,7 @@ this.pale_mount_bat_shriek <- ::inherit("scripts/skills/skill", {
             id = 6,
             type = "text",
             icon = "ui/icons/fatigue.png",
-            text = "消耗坐骑疲劳 " + ::MSU.Text.colorNegative("" + mFat) + " 点（骑手 0 疲劳）"
+            text = "消耗坐骑疲劳 " + ::MSU.Text.colorNegative("" + mFat) + " 点"
         });
         ret.push({
             id = 7,

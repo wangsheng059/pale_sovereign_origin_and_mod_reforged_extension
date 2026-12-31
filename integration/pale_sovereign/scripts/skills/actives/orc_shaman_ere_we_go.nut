@@ -10,7 +10,7 @@ this.orc_shaman_ere_we_go <- ::inherit("scripts/skills/skill", {
     {
         this.m.ID = "actives.orc_shaman_ere_we_go";
         this.m.Name = "跟我上！";
-        this.m.Description = "高举图腾骨杖发出震天战吼，令指定友军及其周围 1 格内的所有友方单位（含空中飞龙）在 2 回合内获得 +10 近战技能，且每格移动消耗 −1 行动点数（最低 1 点/格）。";
+        this.m.Description = "高举图腾骨杖发出震天战吼，激励友军发起猛攻。";
         this.m.Icon = "skills/orc_shaman_ere_we_go.png";
         this.m.IconDisabled = "skills/orc_shaman_ere_we_go_sw.png";
         this.m.Overlay = "orc_shaman_ere_we_go";
@@ -69,7 +69,7 @@ this.orc_shaman_ere_we_go <- ::inherit("scripts/skills/skill", {
             id = 7,
             type = "text",
             icon = "ui/icons/melee_skill.png",
-            text = "目标友军及相邻 1 格友军获得 2 回合 " + ::MSU.Text.colorPositive("+10") + " 近战技能，移动消耗 " + ::MSU.Text.colorPositive("−1") + " 行动点数（最低 1 点/格）"
+            text = "目标友军及相邻 1 格友军获得 2 回合 " + ::MSU.Text.colorPositive("+10") + " 近战技能，移动消耗 " + ::MSU.Text.colorPositive("−1") + " 行动点数"
         });
         if (this.m.CooldownLeft > 0)
         {

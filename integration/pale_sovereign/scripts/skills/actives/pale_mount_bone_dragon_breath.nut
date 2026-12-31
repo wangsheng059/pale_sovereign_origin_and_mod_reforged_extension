@@ -179,7 +179,7 @@ this.pale_mount_bone_dragon_breath <- ::inherit("scripts/skills/skill", {
             id = 7,
             type = "text",
             icon = "ui/icons/fatigue.png",
-            text = "消耗坐骑疲劳 " + ::MSU.Text.colorNegative("" + mFat) + " 点（骑手 0 疲劳）"
+            text = "消耗坐骑疲劳 " + ::MSU.Text.colorNegative("" + mFat) + " 点"
         });
         ret.push({
             id = 8,

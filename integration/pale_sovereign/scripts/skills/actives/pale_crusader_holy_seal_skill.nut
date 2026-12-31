@@ -8,7 +8,7 @@ this.pale_crusader_holy_seal_skill <- ::inherit("scripts/skills/skill", {
     {
         this.m.ID = "actives.pale_crusader_holy_seal";
         this.m.Name = "圣廷授印";
-        this.m.Description = "战斗开始时，自动（0 行动点）为麾下最强圣骑士/执誓者赐予【先锋圣印】，并为猎巫人/猎巫人冠军赐予【审判圣印】。";
+        this.m.Description = "战斗开始时，自动为麾下最强圣骑士/执誓者赐予【先锋圣印】，并为猎巫人/猎巫人冠军赐予【审判圣印】。";
         this.m.Icon = "skills/pale_crusader_aura_t4.png";
         this.m.Type = ::Const.SkillType.StatusEffect;
         this.m.Order = ::Const.SkillOrder.Perk;

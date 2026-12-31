@@ -10,7 +10,7 @@ this.pale_mounted_racial <- ::inherit("scripts/skills/skill", {
     {
         this.m.ID = ::PaleSovereign.Mounts.RacialID;
         this.m.Name = "骑乘";
-        this.m.Description = "骑乘坐骑作战。";
+        this.m.Description = "";
         this.m.Icon = "skills/pale_mounted_status.png";
         this.m.IconDisabled = "skills/pale_mounted_status.png";
         this.m.Type = ::Const.SkillType.Racial | ::Const.SkillType.StatusEffect;
@@ -50,7 +50,7 @@ this.pale_mounted_racial <- ::inherit("scripts/skills/skill", {
 
     function getTooltip()
     {
-        local ret = this.skill.getTooltip(), M = ::PaleSovereign.Mounts, state = this.getRide();
+        local ret = [{ id = 1, type = "title", text = this.getName() }], M = ::PaleSovereign.Mounts, state = this.getRide();
         if (state == null)
             return ret;
         local actor = this.getRider(), record = state.Record, nextID = 11;
@@ -63,17 +63,18 @@ this.pale_mounted_racial <- ::inherit("scripts/skills/skill", {
 
         local weight = M.getWeight(actor);
         if (M.getEffectiveMountProps(record.Mount).Light == "always")
-            line("ui/icons/bag.png", "轻骑兵（" + state.Family.Name + "固定轻骑，甲重 " + weight + " / " + M.WeightLimit + "）");
+            line("ui/icons/bag.png", state.Family.Name + "固定轻骑 · 甲重 " + weight + " / " + M.WeightLimit);
         else if (M.getEffectiveMountProps(record.Mount).Light == "never")
-            line("ui/icons/bag.png", "重骑兵（" + state.Family.Name + "固定重骑）");
+            line("ui/icons/bag.png", state.Family.Name + "固定重骑");
         else if (M.isLight(actor))
-            line("ui/icons/bag.png", "轻骑兵（甲重 " + weight + " / " + M.WeightLimit + "，无甲或轻鞍甲）");
+            line("ui/icons/bag.png", "甲重 " + weight + " / " + M.WeightLimit + "，无甲或轻鞍甲");
         else
-            line("ui/icons/bag.png", "重骑兵（" + (weight > M.WeightLimit ? "甲重 " + weight + " / " + M.WeightLimit : "披挂" + (armor == null ? "" : M.ArmorClasses[armor.Class].Name) + "型鞍甲") + "）");
+            line("ui/icons/bag.png", weight > M.WeightLimit ? ("甲重 " + weight + " / " + M.WeightLimit) : ("披挂" + (armor == null ? "" : M.ArmorClasses[armor.Class].Name) + "型鞍甲"));
         if (M.isLight(actor))
-            line("ui/icons/action_points.png", "每回合前 2 格移动各返还 " + ::MSU.Text.colorPositive("1") + " 行动点（最低 1 点/格）");
+            line("ui/icons/action_points.png", "每回合前 2 格移动各返还 " + ::MSU.Text.colorPositive("1") + " 行动点");
 
-        line("ui/icons/rf_reach.png", "主手近战触及 " + ::MSU.Text.colorPositive("+" + this.m.AppliedReach));
+        if (this.m.AppliedReach != 0)
+            line("ui/icons/rf_reach.png", "主手近战触及 " + (this.m.AppliedReach > 0 ? ::MSU.Text.colorPositive("+" + this.m.AppliedReach) : ::MSU.Text.colorNegative("" + this.m.AppliedReach)));
         if (state.Enemies >= 2 && this.m.AppliedDefense != 0 || this.m.AppliedDefense > 0)
             line("ui/icons/melee_defense.png", (state.Enemies >= 2 ? "陷阵（" + state.Enemies + " 邻敌）：近战防御 " : "近战防御 ") + (this.m.AppliedDefense > 0 ? ::MSU.Text.colorPositive("+" + this.m.AppliedDefense) : ::MSU.Text.colorNegative("" + this.m.AppliedDefense)));
         local baseRDef = "RangedDefense" in state.Family ? state.Family.RangedDefense : -10;
@@ -82,11 +83,14 @@ this.pale_mounted_racial <- ::inherit("scripts/skills/skill", {
         M.Traits.appendTooltip(record,ret);
         local loadWeight = M.getLoadWeight(actor);
         local initDelta = state.Family.Initiative + (armor == null ? 0 : armor.Initiative)+M.Traits.initiative(record,armor);
-        local airborne = "Flight" in ::PaleSovereign && ::PaleSovereign.Flight.isAirborne(actor);
-        line("ui/icons/fatigue.png", "坐骑疲劳恢复 " + ::MSU.Text.colorPositive("" + state.MountFatRec) + "/回合（总负重 " + loadWeight + "；" + (airborne ? "空中「深呼吸」不回坐骑疲劳" : "使用「深呼吸」时人马疲劳同减半") + "）");
+        line("ui/icons/fatigue.png", "坐骑疲劳恢复 " + ::MSU.Text.colorPositive("" + state.MountFatRec) + "/回合（总负重 " + loadWeight + "）");
         if (initDelta != 0)
             line("ui/icons/initiative.png", "主动值 " + (initDelta > 0 ? ::MSU.Text.colorPositive("+" + initDelta) : ::MSU.Text.colorNegative("" + initDelta)));
-        line("ui/icons/action_points.png", "武器技能 " + ::MSU.Text.colorNegative("+1") + " 行动点" + (M.hasPerk(actor, "Combat") ? "（骑战免主手近战）" : "") + (state.Family.RangedTaxFree ? "（远程免除）" : (M.hasPerk(actor, "Archery") ? "（骑射免主手远程）" : "")));
+        local hasCombat = M.hasPerk(actor, "Combat");
+        if (state.Family.RangedTaxFree)
+            line("ui/icons/action_points.png", (hasCombat ? "副手近战技能 " : "近战技能 ") + ::MSU.Text.colorNegative("+1") + " 行动点");
+        else
+            line("ui/icons/action_points.png", "武器技能 " + ::MSU.Text.colorNegative("+1") + " 行动点" + (hasCombat ? "（骑战免主手近战）" : "") + (M.hasPerk(actor, "Archery") ? "（骑射免主手远程）" : ""));
         if (M.hasPerk(actor, "Archery"))
             line("ui/icons/ranged_skill.png", "远程命中 " + ::MSU.Text.colorPositive("+" + M.ArcheryHit) + "%（骑射）");
         line("ui/icons/ranged_skill.png", "骑乘远程命中 " + ::MSU.Text.colorNegative("" + M.Traits.jolt(record,state.Family,false)) + "%，本回合移动后改为 " + ::MSU.Text.colorNegative("" + M.Traits.jolt(record,state.Family,true,::PaleSovereign.Flight.isAirborne(actor))) + "%");

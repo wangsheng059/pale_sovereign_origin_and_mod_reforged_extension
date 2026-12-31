@@ -7,7 +7,7 @@ this.pale_mounted_charge_lock_effect <- ::inherit("scripts/skills/skill", {
     {
         this.m.ID = ::PaleSovereign.Mounts.LockID;
         this.m.Name = "冲势已尽";
-        this.m.Description = "刚完成一次冲锋。";
+        this.m.Description = "";
         this.m.Icon = "skills/pale_mounted_charge_lock.png";
         this.m.IconDisabled = "skills/pale_mounted_charge_lock.png";
         this.m.Type = ::Const.SkillType.StatusEffect;

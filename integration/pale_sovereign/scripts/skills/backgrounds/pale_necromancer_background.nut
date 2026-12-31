@@ -105,7 +105,7 @@ this.pale_necromancer_background <- ::inherit("scripts/skills/backgrounds/bgp_ne
                     type = "text",
                     icon = "ui/icons/fatigue.png",
                     text = cost <= 0
-                        ? ("统御上阵锁魂者（" + sbCount + " 名）：天灾飞升免除疲劳占用（" + ::MSU.Text.colorPositive("0") + "）")
+                        ? ("统御上阵锁魂者（" + sbCount + " 名）：天灾飞升免除疲劳占用")
                         : ("统御上阵锁魂者（" + sbCount + " 名）：疲劳值上限 " + ::MSU.Text.colorNegative("−" + cost))
                 });
             }

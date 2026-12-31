@@ -527,7 +527,7 @@ S.UndeadEvents.living_cripple_bones <- {
     },
     Options = [
         {
-            Text = "成全他的请求，以 2 点防腐尸骸提前重塑亡灵躯壳。（免除 8 级门槛）",
+            Text = "成全他的请求，以 2 点防腐尸骸提前重塑亡灵躯壳。",
             Usable = function( _event )
             {
                 local bro = _event.role("cripple");

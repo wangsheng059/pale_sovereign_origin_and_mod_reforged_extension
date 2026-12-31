@@ -167,7 +167,7 @@ this.pale_fly_over <- ::inherit("scripts/skills/skill", {
             id = 11,
             type = "text",
             icon = "ui/icons/special.png",
-            text = "途中可飞越地面/友方单位、矮墙、拒马、水域与断崖（不可穿过敌方空中单位），落点须为空且可盘旋；零冷却"
+            text = "途中可飞越地面/友方单位、矮墙、拒马、水域与断崖（不可穿过敌方空中单位），落点须为空且可盘旋"
         });
         return ret;
     }
