@@ -1591,7 +1591,7 @@ F.serializeActorBagJson <- function( _ctx )
                 local bTypes = 0, bReach = -1;
                 try { bTypes = this.weaponTypeBits(bi); } catch (eBTy) {}
                 try { bReach = bi.m.Reach.tointeger(); } catch (eBRe) {}
-                bagSlotArr.push("[" + bKind + "," + bAp + "," + bFat + "," + bRMin + "," + bRMax + "," + bHitB + "," + bdMin + "," + bdMax + "," + bArmP + "," + bDirP + "," + bAmmo + "," + bfl + "," + bTypes + "," + bReach + "," + this.channelWeaponJson(u, bi) + "]");
+                bagSlotArr.push("[" + bKind + "," + bAp + "," + bFat + "," + bRMin + "," + bRMax + "," + bHitB + "," + bdMin + "," + bdMax + "," + bArmP + "," + bDirP + "," + bAmmo + "," + bfl + "," + bTypes + "," + bReach + "," + this.channelWeaponJson(u, bi) + "," + bi.getInstanceID() + "]");
             }
         }
         local onlyInBagM = bagBombM & (~(equipBombM & 159));

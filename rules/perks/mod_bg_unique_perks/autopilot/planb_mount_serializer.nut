@@ -441,7 +441,7 @@ F.serializeLanceJson <- function( _actor, _properties )
         return "";
     local held = M.isLance(main), out = held ? ",\"lnc\":" + this.lanceFields(M, _actor, main) : "";
     local spare = held ? M.AI.findBestBagBackupMelee(_actor) : (M.isMounted(_actor) ? M.AI.findIntactBagLance(_actor) : null);
-    if (spare == null)
+    if (spare == null || _actor.getFlags().has("FH_Close"))
         return out;
     // Bagged weapons count at half stamina weight when `special.bag_fatigue` is active.
     local bagged = @(_item) _actor.getSkills().hasSkill("special.bag_fatigue") ? _item.getStaminaModifier() / 2 : 0;
@@ -453,10 +453,15 @@ F.serializeLanceJson <- function( _actor, _properties )
             spare.getStaminaModifier() + bagged(main) - main.getStaminaModifier() - bagged(spare),
             resolve(spare) - resolve(main)],
         t = this.weaponTypeBits(spare),
+        id = spare.getInstanceID(),
+        dmg = main.m.RegularDamage + main.m.RegularDamageMax,
+        friendly = M.AI.isFriendlyAIRider(_actor) ? 1 : 0,
         h2 = spare.isItemType(::Const.Items.ItemType.TwoHanded)
     };
     out += ",\"spr\":{" + this.jsonFields(fields) + ",\"sk\":" + this.spareSkillRows(!held, spare, _properties, _actor.getSkills())
         + (held ? "" : ",\"l\":" + this.lanceFields(M, _actor, spare)) + "}";
+    // Keep the actual item class separate from inferred primary attack rows.
+    out += ",\"sprClass\":\"" + spare.ClassName + "\"";
     if (_actor.getID() in M.AI.LanceSwitchRound)
         out += ",\"lncSw\":" + M.AI.LanceSwitchRound[_actor.getID()];
     return out;

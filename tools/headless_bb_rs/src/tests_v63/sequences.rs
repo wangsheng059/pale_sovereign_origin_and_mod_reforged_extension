@@ -434,3 +434,119 @@ fn ordinary_ground_path_crosses_a_friendly_flyer_but_cannot_stop_or_pass_a_hosti
         assert_eq!((b.occ_actor[mid], b.occ_actor[dest]), (1, 0));
     }
 }
+
+#[test]
+fn a_pinned_airborne_rider_can_swap_to_the_actual_spare_once_and_switch_its_element() {
+    let mut a = unit(1, 0, 4, 4);
+    a["mt"] = json!({"on":1,"id":"vampiric_bat_mount","fam":"giant_bat","dur":80,"durM":80,"fatM":105,"lt":1,"swA":4,"pk":1});
+    a["fl"] = json!({"air":1,"tko":-1,"ffmax":105,"sz":5,"gbat":1});
+    a["lnc"] = json!({"c":54,"s":[50,70],"w":12});
+    a["hasQH"] = json!(true);
+    a["ap"] = json!(5);
+    a["wepM"] = json!(32);
+    a["skSlots"] = json!([
+        [
+            "actives.pale_lance_thrust",
+            4,
+            14,
+            1,
+            2,
+            0,
+            9,
+            100,
+            0,
+            25,
+            137
+        ],
+        [
+            "actives.pale_lance_poke",
+            4,
+            12,
+            1,
+            1,
+            10,
+            9,
+            100,
+            0,
+            25,
+            137
+        ]
+    ]);
+    a["el"] = json!({"weapon":[0,0,[1,2,8,8,0]]});
+    a["bagSlots"] = json!([
+        [
+            6,
+            4,
+            10,
+            1,
+            1,
+            5,
+            41,
+            45,
+            80,
+            20,
+            0,
+            0,
+            16,
+            4,
+            [0, 0, [1, 3, 7, 7, 0]],
+            35
+        ],
+        [
+            6,
+            4,
+            10,
+            1,
+            1,
+            5,
+            41,
+            45,
+            80,
+            20,
+            0,
+            0,
+            16,
+            4,
+            [0, 0, [1, 4, 9, 9, 0]],
+            36
+        ]
+    ]);
+    a["sprClass"] = json!("arming_sword");
+    a["spr"] = json!({"id":"36","dmg":80,"t":16,"friendly":1,"g":[5,1,0.8,0,-2,-5,3,0],"h2":0,"sk":[[4,10,5,1,20,163,0]]});
+    let mut t = unit(2, 1, 4, 5);
+    t["fl"] = json!({"solo":1,"air":1,"tko":-1,"ffmax":130,"sz":7});
+    let b = board(vec![a, t], vec![]);
+    let swap = generate_candidates_rs(&b, 0, 32)
+        .into_iter()
+        .find(|c| c.kind == QH_SWAP_KIND && c.dest_tile == QH_SUB_LANCE)
+        .unwrap();
+    let mut branch = b.clone();
+    assert_eq!(
+        execute_candidate_rs(&mut branch, 0, &swap, REGIME_NO_FALLBACK),
+        1
+    );
+    let u = &branch.actors[0];
+    assert_eq!(u.ap, 5);
+    assert!(!u.lance.held && u.spare.lance.held);
+    assert_eq!(u.elem.weapon.active[0].col, THUNDER as u8);
+    assert_eq!(u.elem.bag[0].active[0].col, ICE as u8);
+    assert_eq!(u.elem.bag[1].active[0].col, FIRE as u8);
+    assert_eq!(b.actors[0].elem.weapon.active[0].col, FIRE as u8);
+    assert_eq!(
+        execute_candidate_rs(&mut branch, 0, &swap, REGIME_NO_FALLBACK),
+        0
+    );
+    for reset in [0, 1] {
+        let mut alt = b.clone();
+        if reset == 0 {
+            alt.actors[0].spare.friendly = Some(false);
+        } else {
+            alt.actors[1].flight = Default::default();
+        }
+        assert_eq!(
+            execute_candidate_rs(&mut alt, 0, &swap, REGIME_NO_FALLBACK),
+            0
+        );
+        assert!(alt.actors[0].lance.held);
+    }
+}

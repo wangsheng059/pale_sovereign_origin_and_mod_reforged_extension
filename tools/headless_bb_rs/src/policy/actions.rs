@@ -178,6 +178,8 @@ pub const QH_SUB_BAG_POLEARM: i16 = -3;
 pub const QH_SUB_BAG_DAGGER: i16 = -4;
 pub const QH_SUB_BAG_THROW: i16 = -5;
 pub const QH_SUB_BAG_HANDGONNE: i16 = -6;
+/// Use the quoted lance / sidearm pair. May cost AP if Quick Hands was spent.
+pub const QH_SUB_LANCE: i16 = -7;
 
 /// Sentinel `CandidateAction::slot_idx` marking an explicit bag-item candidate (e.g. bag bomb),
 /// distinct from unbound `-1` and concrete equipped `SkillSlot` indices `0..MAX_SKILL_SLOTS`.

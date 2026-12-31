@@ -139,6 +139,9 @@ pub fn execute_qh_swap(b: &mut FlatBattleState, uid: usize, sub_mode: i16) -> bo
     if uid >= b.n_actors {
         return false;
     }
+    if sub_mode == super::QH_SUB_LANCE {
+        return super::cavalry::change_weapon(b, uid);
+    }
     let a = b.actors[uid];
     let has_qh = (a.perks & PERK_QUICK_HANDS) != 0;
     let has_hyb = (a.perks & PERK_HYBRIDIZATION) != 0;

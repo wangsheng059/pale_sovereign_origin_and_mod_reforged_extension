@@ -72,52 +72,102 @@ fn ride(b: &mut FlatBattleState, uid: usize) -> bool {
 }
 
 /// `AI.evaluateLanceSwitch`, once a round: the lance goes into the bag where it is of no use, and comes back for a charge.
-pub(super) fn change_weapon(b: &mut FlatBattleState, uid: usize) -> bool {
+pub(super) fn switch_cost(b: &FlatBattleState, uid: usize) -> Option<i16> {
     let a = &b.actors[uid];
     let m = &a.mount;
-    if !a.spare.known || a.swapped_round == b.round || !a.alive_on_map() || a.morale == MORALE_FLEEING || a.is_stunned()
+    let pair = &a.spare;
+    if !pair.known
+        || a.swapped_round == b.round
+        || !a.alive_on_map()
+        || a.morale == MORALE_FLEEING
+        || a.is_stunned()
+        || a.is_sleeping()
+        || a.is_swallowed()
+        || a.is_captive()
         || a.disarm_turns > 0
+        || a.lance.held == pair.lance.held
+        || pair.two_handed && a.has_offhand()
     {
-        return false;
+        return None;
     }
-    let cost = if a.perks & PERK_QUICK_HANDS != 0 && a.quick_hands_spent == 0 { 0 } else { ITEM_SWAP_AP };
+    let cost = if a.perks & PERK_QUICK_HANDS != 0 && a.quick_hands_spent == 0 {
+        0
+    } else {
+        ITEM_SWAP_AP
+    };
     let left = a.ap - cost;
     if left < 0 {
-        return false;
+        return None;
     }
-    let engaged = zoc_count_at(b, a.tile, a.side) > 0;
-    let wanted = if a.lance.held {
-        let can_wheel = m.can_wheel() && a.ap >= m.wheel_cost().0;
-        let bogged = engaged && a.spare.damage_gain() > 4.0 && !can_wheel && (cost == 0 || left >= 4) && !can_charge(b, uid, false);
-        !a.spare.lance.held && (a.lance.is_broken() || !m.riding || bogged)
+    let engaged = crate::hex::actor_zoc_count_at(b, uid, a.tile) > 0;
+    if !a.lance.held {
+        return (!pair.lance.is_broken()
+            && m.riding
+            && !engaged
+            && left >= 5
+            && can_couch(b, uid, left))
+        .then_some(cost);
+    }
+    if a.lance.is_broken() || !m.riding {
+        return Some(cost);
+    }
+    if !engaged || can_charge(b, uid, false) {
+        return None;
+    }
+    // Friendly autopilot compares against the reduced one-tile stab. Enemy riders use full base damage.
+    let friendly = pair.friendly.unwrap_or(a.side == 0 && !a.enemy_reply);
+    let mean = if pair.main_damage_sum > 0 {
+        f32::from(pair.main_damage_sum) * 0.5
     } else {
-        a.spare.lance.held && !a.spare.lance.is_broken() && m.riding && !engaged && left >= 5 && can_couch(b, uid)
+        (f32::from(a.dmg_min) + f32::from(a.dmg_max)) * 0.5
     };
-    if wanted {
-        let rules = b.lance_rules;
-        let round = b.round;
-        let a = &mut b.actors[uid];
-        a.ap = left;
-        a.draw_spare(&rules);
-        a.swapped_round = round;
+    let gain = pair.damage_gain()
+        + if friendly {
+            mean * (1.0 - b.lance_rules.close_damage)
+        } else {
+            0.0
+        };
+    if gain <= 4.0 {
+        return None;
     }
-    wanted
+    let wheel = m.has_perk(HORSE_WHEEL) && !a.is_rooted();
+    let can_wheel = wheel && m.can_wheel() && a.ap >= m.wheel_cost().0;
+    let stuck = friendly
+        && !super::enemy::charge_ready_after_recovery(
+            b,
+            uid,
+            if wheel { m.wheel_cost().1 } else { 0 },
+        );
+    (stuck || !can_wheel && (cost == 0 || left >= 4)).then_some(cost)
 }
 
-/// A charge would be open this turn if the rider had his lance in hand.
-fn can_couch(b: &FlatBattleState, uid: usize) -> bool {
+pub(super) fn change_weapon(b: &mut FlatBattleState, uid: usize) -> bool {
+    let Some(cost) = switch_cost(b, uid) else {
+        return false;
+    };
+    let a = &mut b.actors[uid];
+    a.ap -= cost;
+    a.draw_spare(&b.lance_rules);
+    a.swapped_round = b.round;
+    b.refresh_dynamic_auras();
+    true
+}
+
+fn can_couch(b: &FlatBattleState, uid: usize, left: i16) -> bool {
     let a = &b.actors[uid];
-    let m = &a.mount;
-    if m.charge.ram_len == 0 || m.charged || m.wheeled || m.disengaged || m.cooldown > 0 || a.is_rooted() || m.fat_left() < m.charge.mount_fat {
+    let Some((ap, fat, _)) = crate::combat::charge_price(b, uid, false) else {
+        return false;
+    };
+    if left < ap || !a.can_afford_skill_fat(fat.max(24)) || !can_charge(b, uid, false) {
         return false;
     }
-    let reach = i32::from(m.charge.range) + 1;
-    enemies(b, uid).into_iter()
+    let reach = i32::from(crate::combat::charge_range(a)) + 1;
+    enemies(b, uid)
+        .into_iter()
         .filter(|&o| (2..=reach).contains(&b.map.tile_dist(a.tile, b.actors[o].tile)))
         .any(|o| best_charge(b, uid, o, false).is_some())
 }
 
-/// A lance outside a charge: whichever of thrust and poke promises more.
 fn jab(b: &mut FlatBattleState, uid: usize) -> bool {
     let a = &b.actors[uid];
     let mut best: Option<(usize, AttackProfile, f32)> = None;

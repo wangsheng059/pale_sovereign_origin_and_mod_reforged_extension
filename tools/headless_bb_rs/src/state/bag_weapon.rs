@@ -116,7 +116,7 @@ impl FlatActor {
             .any(|i| self.skill_slots[i].ssid != SSID_NONE && (self.skill_slots[i].sec_flags16() & SEC_FL_SHIELD_BREAK) != 0)
     }
 
-    fn weapon_in_hand(&self) -> BagWeaponSlot {
+    pub(super) fn weapon_in_hand(&self) -> BagWeaponSlot {
         let ranged = self.is_ranged();
         let sh_break = self.has_equipped_throw_spear();
         let has = |flag: u32, bit: u8| if self.flags & flag != 0 { bit } else { 0 };

@@ -17,6 +17,10 @@ mod rites;
 mod rout;
 mod strike;
 mod survey;
+
+pub(super) fn charge_ready_after_recovery(b: &crate::state::FlatBattleState, uid: usize, extra_mount: i16) -> bool {
+    survey::Outlook::of(b, uid, 0, extra_mount).ready
+}
 mod undead;
 
 pub use undead::{

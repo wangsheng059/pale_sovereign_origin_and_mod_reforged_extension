@@ -104,6 +104,10 @@ pub struct SpareSkill {
 #[derive(Copy, Clone, Debug, Default, PartialEq)]
 pub struct SpareWeapon {
     pub known: bool,
+    /// Index of the same weapon in the general bag table, if present.
+    pub bag_slot: Option<u8>,
+    pub friendly: Option<bool>,
+    pub main_damage_sum: i16,
     pub lance: Lance,
     pub damage: [i16; 2],
     pub armor_ratio: f32,
@@ -140,6 +144,9 @@ impl SpareWeapon {
         }
         Self {
             known: true,
+            bag_slot: None,
+            friendly: v["friendly"].as_u64().map(|f| f != 0),
+            main_damage_sum: v["dmg"].as_i64().unwrap_or(0).clamp(0,2000) as i16,
             lance: Lance::from_json(&v["l"]),
             damage: [gain(0) as i16, gain(1) as i16],
             armor_ratio: gain(2) as f32,
@@ -251,6 +258,18 @@ impl FlatActor {
     pub fn load_lance(&mut self, v: &Value) {
         self.lance = Lance::from_json(&v["lnc"]);
         self.spare = SpareWeapon::from_json(&v["spr"]);
+        if self.spare.known {
+            // Old boards lack instance IDs. Only infer a slot when its family is unique.
+            let instance = &v["spr"]["id"];
+            let id = instance.as_i64().or_else(|| instance.as_str()?.parse::<i64>().ok());
+            let mut matching = self.bag_weapons[..usize::from(self.n_bag_weapons)].iter().enumerate()
+                .filter(|(i,w)| id.map_or_else(
+                    || w.is_melee() && self.spare.types != 0 && w.make & 0x3ff == self.spare.types,
+                    |n| v["bagSlots"][*i][15].as_i64() == Some(n)));
+            if let Some((i,_)) = matching.next() {
+                if matching.next().is_none() { self.spare.bag_slot = Some(i as u8); }
+            }
+        }
         self.swapped_round = v["lncSw"].as_u64().unwrap_or(0) as u16;
         if self.lance.is_broken() {
             self.drop_main_attacks();
@@ -312,6 +331,11 @@ impl FlatActor {
         };
         let mut old = SpareWeapon {
             known: true,
+            bag_slot: new.bag_slot,
+            friendly: new.friendly,
+            main_damage_sum: if new.main_damage_sum > 0 {
+                new.main_damage_sum.saturating_add(new.damage[0]).saturating_add(new.damage[1])
+            } else {0},
             lance: self.lance,
             damage: [-new.damage[0], -new.damage[1]],
             armor_ratio: 1.0 / new.armor_ratio.max(0.01),
@@ -337,6 +361,14 @@ impl FlatActor {
                 ignores_shield: slot.flags & SSLOT_FL_IGNORE_SH != 0,
             };
         }
+        if let Some(j) = new.bag_slot.map(usize::from).filter(|&j| j < usize::from(self.n_bag_weapons)) {
+            self.bag_weapons[j] = self.weapon_in_hand();
+            std::mem::swap(&mut self.elem.weapon, &mut self.elem.bag[j]);
+        } else {
+            // A legacy pair may not have a matching entry among the two general slots.
+            self.elem.weapon = ChannelWeapon::default();
+        }
+        self.elem.oil_used = false;
         self.drop_main_attacks();
         self.spare = old;
         self.lance = new.lance;
@@ -386,6 +418,7 @@ impl FlatActor {
                 dir_mult_pct: skill.direct_pct,
                 sec_flags: 0,
             };
+            self.elem.skills[i] = ChannelRule::Physical;
             self.slot_dmg_meta[i] = skill.damage_meta;
             // The first blow of a one-handed hammer or of a polehammer.
             let heavy = n == 0 && skill.damage_meta & SDMG_WEP_HAMMER != 0 && (!new.two_handed || new.types & 1 != 0);
@@ -405,7 +438,9 @@ impl FlatActor {
             self.grip_lance(rules, false);
         }
         self.set_double_grip(true);
-        self.quick_hands_spent = 1;
+        if self.perks & PERK_QUICK_HANDS != 0 {
+            self.quick_hands_spent = 1;
+        }
         self.talents.empty_hands();
         self.sim_swapped_in_turn = 1;
         self.passing_step_ready = 0;

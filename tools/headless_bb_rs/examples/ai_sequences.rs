@@ -68,7 +68,9 @@ fn fire(
     let mut fail = "missing_skill";
     for c in generate_candidates_unpruned_rs(b, uid) {
         // A walk followed by a strike records two actions. Never substitute that pair for one strike.
-        if matches!(c.kind, 0 | STEP_AND_ATTACK_KIND) || ids.resolve_selected_skill_id(a, &c) != wanted {
+        if matches!(c.kind, 0 | STEP_AND_ATTACK_KIND)
+            || ids.resolve_selected_skill_id(a, &c) != wanted
+        {
             continue;
         }
         if fail == "missing_skill" {
@@ -122,11 +124,34 @@ fn evaluate(pair: &[Value], file: &str) -> Value {
     let expected = |row: &Value| (number(&row["after"]), number(&row["afterFat"]));
     let one = fire(&mut b, uid, first, actors, &maps[uid]);
     let paid = state(&b);
-    let two = if one == "ok" {
+    let mut two = if one == "ok" {
         fire(&mut b, uid, second, actors, &maps[uid])
     } else {
         "first_failed"
     };
+    // Native frames record paid skills and movement. A zero-AP lance swap leaves no
+    // such frame. Only try an actual generated switch that executes for free.
+    let mut exchanged = false;
+    if two == "missing_skill" && b.actors[uid].spare.known {
+        for c in generate_candidates_unpruned_rs(&b, uid) {
+            if c.kind != QH_SWAP_KIND
+                || maps[uid].resolve_selected_skill_id(&b.actors[uid], &c) != "switch_lance"
+            {
+                continue;
+            }
+            let mut branch = b.fast_clone(b.rng.state);
+            let code = execute_candidate_rs(&mut branch, uid, &c, REGIME_NO_FALLBACK);
+            if code == 1
+                && state(&branch) == paid
+                && branch.actors[uid].lance.held != b.actors[uid].lance.held
+            {
+                exchanged = true;
+                two = fire(&mut branch, uid, second, actors, &maps[uid]);
+                b = branch;
+                break;
+            }
+        }
+    }
     let end = state(&b);
     let consistent = b.actors[..b.n_actors].iter().enumerate().all(|(i, u)| {
         u.ap >= 0 && u.fat >= 0 && (!u.alive_on_map() || b.occ_actor[u.tile as usize] == i as i16)
@@ -137,7 +162,7 @@ fn evaluate(pair: &[Value], file: &str) -> Value {
         "actor":uid,"round":number(&first["r"]),"first":first["skill"],"second":second["skill"],
         "begin":one,"finish":two,"afterFirst":paid,"liveFirst":expected(first),"afterSecond":end,"liveSecond":expected(second),
         "firstPaid":one_exact && one=="ok","bothAP":both_ap && two=="ok","bothPaid":two=="ok" && one_exact && end==expected(second),
-        "consistent":consistent})
+        "freeSwitch":exchanged,"legacySidearm":exchanged && actors[uid]["sprClass"].is_null(),"consistent":consistent})
 }
 
 fn main() {

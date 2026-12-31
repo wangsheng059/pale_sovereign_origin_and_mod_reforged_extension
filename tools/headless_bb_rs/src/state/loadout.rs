@@ -2,6 +2,7 @@
 
 use super::flags::*;
 use super::skills::*;
+use super::lance::{LANCE_POKE_SID, LANCE_THRUST_SID};
 use super::actor::FlatActor;
 use super::beast::BeastKind;
 use crate::policy::{
@@ -26,6 +27,9 @@ use serde_json::Value;
 /// instead of re-scanning raw JSON rows.
 #[derive(Clone, Debug)]
 pub struct LiveActorSkillMap {
+    /// The identity of the primary attack changes with the quoted spare weapon.
+    pub root_lance: bool,
+    pub spare_primary: &'static str,
     /// Exact original `"actives.*"` skill ID stored at each `FlatActor::skill_slots[i]`.
     pub slot_sids: [String; MAX_SKILL_SLOTS],
     /// Original raw JSON row index in `skSlots` for each packed `FlatActor::skill_slots[i]` (`-1` if unused).
@@ -38,6 +42,8 @@ pub struct LiveActorSkillMap {
 impl Default for LiveActorSkillMap {
     fn default() -> Self {
         Self {
+            root_lance: false,
+            spare_primary: "",
             slot_sids: std::array::from_fn(|_| String::new()),
             raw_row_idx: [-1; MAX_SKILL_SLOTS],
             raw_rows: Vec::new(),
@@ -212,6 +218,17 @@ impl LiveActorSkillMap {
     /// Resolve the exact original Battle Brothers `"actives.*"` skill ID for a selected `CandidateAction`
     /// directly from the parser-preserved `slot_sids` mapping (and col-6 `raw_rows` for bitmask-only actions).
     pub fn resolve_selected_skill_id(&self, a: &FlatActor, cand: &CandidateAction) -> String {
+        if cand.kind == crate::policy::QH_SWAP_KIND && cand.dest_tile == crate::policy::QH_SUB_LANCE {
+            return "switch_lance".into();
+        }
+        if a.swapped_round != 0 && a.spare.known && self.root_lance != a.lance.held {
+            let slot = usize::try_from(cand.slot_idx).ok();
+            if slot.is_some() && slot == a.lance_poke_slot() {return LANCE_POKE_SID.into();}
+            if slot.is_some() && slot == a.lance_thrust_slot() {return LANCE_THRUST_SID.into();}
+            if cand.kind == crate::policy::ATTACK_PRIMARY_KIND || slot.is_some() && slot == a.primary_attack_slot_idx() {
+                return if a.lance.held { LANCE_THRUST_SID } else { self.spare_primary }.into();
+            }
+        }
         if cand.kind == crate::policy::FISTS_KIND { return "actives.hand_to_hand".into(); }
         if let Some(action)=super::RiderAction::from_kind(cand.kind) {
             return if action.ready(a) { action.sid().to_owned() } else { String::new() };

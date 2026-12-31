@@ -270,6 +270,9 @@ fn generate_candidates_inner(b: &FlatBattleState, uid: usize, max_k: usize, is_w
             }
         }
     }
+    if a.spare.known && super::cavalry::switch_cost(b,uid).is_some() {
+        alts.push(CandidateAction::new(QH_SWAP_KIND, QH_SUB_LANCE, -1, 95));
+    }
     if a.disarm_turns > 0 {
         super::assault::fists(b, uid, &foes[..nf], &mut alts);
     }
@@ -574,7 +577,7 @@ pub fn generate_enemy_min_cands_rs(b: &FlatBattleState, uid: usize, max_cands: u
     for c in raw {
         let staging = c.kind == MOVE_ENGAGE_KIND && c.target_uid < 0
             && (b.actors[uid].is_solo_flyer() || super::frontier_skills::position::role(&b.actors[uid]));
-        let keep = staging || matches!(
+        let keep = staging || (c.kind == QH_SWAP_KIND && c.dest_tile == QH_SUB_LANCE) || matches!(
             c.kind,
             RIDER_FIRST..=RIDER_LAST | FISTS_KIND | INCANTATION_KIND | FLYER_ATTACK_KIND | FRONTIER_KIND | FOOT_CHARGE_KIND | WARCRY_KIND | AOE_THRESH_KIND | PASSING_STEP_KIND | 14 | 0 | 4 | 6 | 7 | 8 | 9 | 10 | 11 | 13 | 17 | 25 | 26 | 27 | 28 | 32 | 33 | 34 | 36 | 37
                 | 38 | 39 | 40 | 41 | 42 | 44 | 49 | 50 | 51 | 52 | 53 | 54 | 62 | 63 | 64 | 70

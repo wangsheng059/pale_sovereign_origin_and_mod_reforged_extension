@@ -2059,6 +2059,19 @@ fn parse_live_public_value_inner(
                     a.root_offhand_train_disc_mask = remapped_ot;
                 }
                 a.load_lance(av);
+                actor_skill_map.root_lance = a.lance.held;
+                actor_skill_map.spare_primary = match av["sprClass"].as_str() {
+                    Some("arming_sword" | "noble_sword" | "shortsword" | "falchion" | "scimitar") => "actives.slash",
+                    Some("hand_axe") => "actives.chop",
+                    Some("military_pick" | "warhammer") => "actives.hammer",
+                    Some("boar_spear" | "militia_spear" | "fighting_spear") => "actives.thrust",
+                    // Older boards quote only a weapon family and an attack profile. Avoid using
+                    // the old lance ID after a swap. Other ambiguous items remain unidentified.
+                    None if a.spare.known && a.spare.types == 16 && !a.spare.two_handed
+                        && a.spare.skills[0].max_r == 1 && a.spare.skills[0].hit == 5
+                        && a.spare.skills[0].ap == 4 => "actives.slash",
+                    _ => "",
+                };
                 // Gen 88 Round 6 (live unleash bug): If live `skSlots` are present, strip stale `FL2_HAS_UNLEASH_PET`
                 // / `SK_UNLEASH_LICH` whenever no usable `unleash_*` skill was actually reported by the game!
                 let has_usable_pet_slot = a
