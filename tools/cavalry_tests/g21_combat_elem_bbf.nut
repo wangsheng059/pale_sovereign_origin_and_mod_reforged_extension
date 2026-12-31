@@ -1809,9 +1809,16 @@ local function frontier(c)
         c.eq(values(S.TierBranches.headless_rider.StatRanges.Hitpoints),"83,97","headless_rider HP range");
 
         // 4. Multi-round save/load durability non-stacking check for gilded undead + BBFusion helmet & upgraded armor.
-        local gBro=actor(1,2,"player",player);
-        gBro.setStartValuesEx(["pale_skeleton_background"],false);
-        gBro.getFlags().set("undead",true); gBro.getFlags().set("PaleGilded",true);
+        local gRoster=::World.getTemporaryRoster();
+        local gBro=gRoster.create("scripts/entity/tactical/player");
+        gBro.setStartValuesEx(["pale_skeleton_background"]);
+        foreach(slot in [::Const.ItemSlot.Body,::Const.ItemSlot.Head])
+        {
+            local prevIt=gBro.getItems().getItemAtSlot(slot);
+            if (prevIt!=null) gBro.getItems().unequip(prevIt);
+        }
+        gBro.getFlags().set("undead",true); gBro.getFlags().set("PalePermanentUndead",true);
+        gBro.getFlags().set("PaleGilded",1); gBro.getFlags().set("PaleGildedTier",1);
         local gArm=::new("scripts/items/armor/reinforced_mail_hauberk"), gHelm=::new("scripts/items/helmets/full_helm");
         local bareArm=gArm.getConditionMax(), bareHelm=gHelm.getConditionMax();
         gArm.getTooltip(); gHelm.getTooltip();
@@ -1824,21 +1831,24 @@ local function frontier(c)
         S.gildArmor(gBro);
         local expGArm=bareArm+40+22+20, expGHelm=bareHelm+19+20;
         gArm.setCondition(expGArm-31); gHelm.setCondition(expGHelm-17);
+        local curBro=gBro;
         for (local cycle=0; cycle<6; ++cycle)
         {
-            local curBroStream=T.newMemStream();
-            gBro.onSerialize(curBroStream);
-            curBroStream.resetRead();
-            local loadedBro=actor(1,3,"player",player);
-            loadedBro.onDeserialize(curBroStream);
+            local em=::MSU.Class.SerializationEmulator(::MSU.System.Serialization.SerializationMetaData);
+            curBro.onSerialize(em);
+            local loadedBro=gRoster.create("scripts/entity/tactical/player");
+            loadedBro.setStartValuesEx(["daytaler_background"]);
+            loadedBro.onDeserialize(::MSU.Class.DeserializationEmulator(em.getMetaData(),em.getData()));
             local la=loadedBro.getItems().getItemAtSlot(::Const.ItemSlot.Body);
             local lh=loadedBro.getItems().getItemAtSlot(::Const.ItemSlot.Head);
             c.eq(la.getConditionMax(),expGArm,"gilded body armor max stable cycle "+cycle);
             c.eq(la.getCondition(),expGArm-31,"gilded body armor cur stable cycle "+cycle);
             c.eq(lh.getConditionMax(),expGHelm,"gilded helmet max stable cycle "+cycle);
             c.eq(lh.getCondition(),expGHelm-17,"gilded helmet cur stable cycle "+cycle);
-            T.despawnUnit(loadedBro); actors.pop();
+            gRoster.remove(curBro);
+            curBro=loadedBro;
         }
+        gRoster.remove(curBro);
 
         // 4. EIMO eimoVL field presence on UI item data.
         if ("EIMO" in ::Const && "visibilityLevel" in ::Const.EIMO)
