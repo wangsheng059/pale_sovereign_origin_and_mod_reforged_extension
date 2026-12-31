@@ -322,8 +322,10 @@ pub(super) fn add_weapon_attacks(
                     hc_raw
                 };
                 let lodges_sh = pri.lodges_in_shield_of(e);
-                let (ehp, earm) = expected_damage_against(b, uid, fi, &pri);
-                let is_lethal = !lodges_sh && (e.hp as f32) <= 0.70 * ((a.dmg_min + a.dmg_max) as f32);
+                let (ehp, earm, followup) = crate::combat::scored_damage(b, uid, fi, &pri);
+                let is_lethal = !lodges_sh && if a.elem.enabled() || e.elem.enabled() {
+                    ehp*1.15>=f32::from(e.hp)
+                } else {(e.hp as f32) <= 0.70 * ((a.dmg_min + a.dmg_max) as f32)};
                 let is_unsh_2h_c = !e.has_shield() && (e.is_2h() || e.pri_max_r >= 2);
                 let is_hvt = (e.flags & (FL_HVT_CASTER | FL_HVT_ELITE)) != 0 || e.is_ranged() || (e.effects & EFF_CHAMPION) != 0 || is_unsh_2h_c;
                 let is_berserker = (e.flags2 & FL2_IS_ORC_BERSERKER) != 0;
@@ -344,7 +346,7 @@ pub(super) fn add_weapon_attacks(
                 let dmg_term = if lodges_sh {
                     hc * throw_spear_shield_worth(&a, e) * 0.75
                 } else {
-                    hc * (ehp + 0.35 * earm) * 0.55
+                    hc * (ehp + 0.35 * earm + followup) * 0.55
                 };
                 let arm_brk_b = if !pri.is_ranged && arm_breaker_c && e.morale != MORALE_FLEEING && (e.body_arm + e.head_arm) >= 180 {
                     28.0
@@ -568,7 +570,7 @@ pub(super) fn add_weapon_attacks(
                         continue;
                     }
                     let hc = calc_hitchance(b, uid, fi, &alt_p) as f32 * 0.01;
-                    let (ehp, earm) = expected_damage_against(b, uid, fi, &alt_p);
+                    let (ehp, earm, followup) = crate::combat::scored_damage(b, uid, fi, &alt_p);
                     let focus_b = if is_side_focus_target(b, side, fi) { 24.0 } else { 0.0 };
                     let fallback_sc = hc * (ehp + 0.30 * earm) * 0.72 + enemy_threat_score(e) * 0.35 + focus_b * 0.5;
                     let sc = if (sf & SEC_FL_MIN10_ARMOR_ONLY) != 0 {
@@ -631,7 +633,7 @@ pub(super) fn add_weapon_attacks(
                     } else {
                         hc * (ehp + 0.45 * earm) * 0.88 + enemy_threat_score(e) * 0.45 + focus_b
                     };
-                    alt_items.push((sc - rip_pen_a, fi as i16));
+                    alt_items.push((sc + hc*followup - rip_pen_a, fi as i16));
                 }
                 let out_dest = if slot_dest >= 0 { slot_dest } else { a.tile };
                 let out_slot = if slot_dest >= 0 { slot_dest as i8 } else { -1 };

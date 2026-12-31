@@ -146,7 +146,7 @@ E.effectiveWeaponPierce <- function(a,sk)
     local w=::Const.Items.WeaponType;
     return it.isWeaponType(w.Hammer) || it.isWeaponType(w.Mace) || it.isWeaponType(w.Flail) ? 8 : 0;
 };
-E.mountChannel <- function(t,r,p,amount,vs,pct,sk=null)
+E.mountChannel <- function(t,r,p,amount,vs,pct,sk=null,preview=false)
 {
     local st=r.State, m=r.MountSheet, c=p.Col;
     if (m==null || m.Immune[c] || st.Record.Dur<=0) return {OverflowRatio=0.0};
@@ -182,7 +182,7 @@ E.mountChannel <- function(t,r,p,amount,vs,pct,sk=null)
     local hp=::Math.min(st.Record.Dur,baseHP+spiderBonus);
     st.Record.ArmorVal-=wear; st.Record.Dur-=hp; r.MountHP+=hp; r.MountArmor+=wear;
     if (st.Record.Dur<=0) { st.Destroyed=true; st.PendingDismount="destroyed"; }
-    else if (hp>0 && flight!=null) S.Flight.refreshWingInjury(t);
+    else if (!preview && hp>0 && flight!=null) S.Flight.refreshWingInjury(t);
     return {OverflowRatio=overflowRatio};
 };
 E.finishCalc <- function(t,sk,h)

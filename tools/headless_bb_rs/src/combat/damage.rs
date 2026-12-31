@@ -411,11 +411,17 @@ pub(super) fn calc_expected_damage_part_f32(
 
 /// Deterministic expected `(hp_dmg, arm_dmg)` preview matching `engine.py:expected_damage_against`.
 pub fn expected_damage_against(b: &FlatBattleState, atk_uid: usize, tgt_uid: usize, prof: &AttackProfile) -> (f32, f32) {
+    let (hp,wear,_)=scored_damage(b,atk_uid,tgt_uid,prof);
+    (hp,wear)
+}
+
+/// Immediate damage is kept separate from the value of projected effects.
+pub fn scored_damage(b: &FlatBattleState, atk_uid: usize, tgt_uid: usize, prof: &AttackProfile) -> (f32, f32, f32) {
     if prof.lodges_in_shield_of(&b.actors[tgt_uid]) {
-        return (0.0, 0.0);
+        return (0.0, 0.0, 0.0);
     }
     let hit = expected_hit_against(b, atk_uid, tgt_uid, prof);
-    (hit.hp, hit.wear)
+    (hit.hp, hit.wear, hit.followup)
 }
 
 /// `skill.getExpectedDamage`, the forecast by which the live AI judges its blows: `(hitpoints, armor wear)`.
@@ -441,6 +447,7 @@ pub fn forecast_damage(b: &FlatBattleState, atk_uid: usize, tgt_uid: usize, prof
 #[derive(Copy, Clone, Debug, Default)]
 pub struct ExpectedHit {
     pub hp: f32,
+    pub followup:f32,
     /// Armor wear, with whatever the mount takes off its rider.
     pub wear: f32,
     /// Hitpoints and armor wear of a body hit before the mount takes its share.
@@ -642,6 +649,7 @@ pub fn expected_hit_against(b: &FlatBattleState, atk_uid: usize, tgt_uid: usize,
         }
     }
     let (mut hh, mut ha) = calc_expected_damage_part_f32(tgt, atk, prof, true, raw_reg, raw_arm, dir_m, true, doom_m);
+    let mut followup=[0.0;2];
     if prepared.active {
         use super::elements::{strike_packet,resolve,Impact};
         let packet=strike_packet(b,atk_uid,tgt_uid,prof,prepared,0,None);
@@ -650,6 +658,8 @@ pub fn expected_hit_against(b: &FlatBattleState, atk_uid: usize, tgt_uid: usize,
         let hp=if blocked {(0.0,0.0)} else {(hh,ha)};
         let body=resolve(b,Impact::strike(atk_uid,tgt_uid,false,prof),&packet,bp,None);
         let head=resolve(b,Impact::strike(atk_uid,tgt_uid,true,prof),&packet,hp,None);
+        followup=[super::elements::followup_value(b,atk_uid,tgt_uid,false,body),
+            super::elements::followup_value(b,atk_uid,tgt_uid,true,head)];
         bh=body.hp;
         ba=body.wear+spent+f32::from(body.saddle)+f32::from(body.mount);
         hh=head.hp;
@@ -711,6 +721,7 @@ pub fn expected_hit_against(b: &FlatBattleState, atk_uid: usize, tgt_uid: usize,
     };
     ExpectedHit {
         hp: bh * (1.0 - p_head) + hh * p_head,
+        followup:followup[0]*(1.0-p_head)+followup[1]*p_head,
         wear: ba * (1.0 - p_head) + ha * p_head,
         unshared,
         split,

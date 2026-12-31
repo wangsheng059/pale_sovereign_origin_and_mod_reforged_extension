@@ -321,3 +321,124 @@ fn vial_tick(b: &mut FlatBattleState, target: usize, i: usize) {
         }
     }
 }
+
+/// Keep delayed value separate from direct HP. In particular, a splash or
+/// next-turn burn must never make a lethal-hit test succeed on this strike.
+pub(in crate::combat) fn followup_value(
+    b: &FlatBattleState,
+    actor: usize,
+    target: usize,
+    head: bool,
+    hit: Loss,
+) -> f32 {
+    let a = &b.actors[actor];
+    let t = &b.actors[target];
+    if hit.stack == 0 || hit.hp.round() >= f32::from(t.hp) {
+        return 0.0;
+    }
+    let mut extra = 0.0;
+    let mut burst = false;
+    let mut bits = hit.stack;
+    while bits != 0 {
+        let col = bits.trailing_zeros() as usize;
+        bits &= bits - 1;
+        if (col == HOLY && !t.elem.holy_target)
+            || (col == FIRE && t.elem.ash_vulture)
+            || (col == ICE && t.elem.warmth)
+        {
+            continue;
+        }
+        if burst || t.elem.count(col) < if a.elem.mastery { 1 } else { 2 } {
+            extra += [0.0, 0.0, 4.0, 3.0, 3.0, 4.0, 6.0, 3.0][col];
+            continue;
+        }
+        burst = true;
+        if col == ACID {
+            extra += ((armor(t, head) - hit.wear).max(0.0) * 0.15)
+                .floor()
+                .min(35.0)
+                * 0.6;
+            continue;
+        }
+        let mean = [0.0, 0.0, 15.0, 11.0, 13.0, 0.0, 18.0, 15.0][col];
+        let forecast = |i: usize, base: f32, remaining: f32| {
+            let unit = &b.actors[i];
+            let e = &unit.elem;
+            if e.immune & (1 << col) != 0 {
+                return (0.0, 0.0);
+            }
+            let mut bonus = i16::from(a.elem.bonus[col]) + if a.elem.mastery { 35 } else { 0 };
+            if matches!(col, ICE | NECRO) && b.near_necro_master(actor) {
+                bonus += 15;
+            }
+            let mut n = base
+                * (100 + bonus) as f32
+                * 0.01
+                * (100 - e.resist(col, b.magic_bonus(i), 0, false)) as f32
+                * 0.01;
+            if e.flesh {
+                n *= 0.9;
+            }
+            if e.light || unit.crus_light_shield_turns > 0 {
+                n *= 0.85;
+            }
+            if e.petrified {
+                n *= 0.75;
+            }
+            let (hp, wear) = distribute(
+                n,
+                remaining,
+                if matches!(col, HOLY | NECRO) {
+                    0
+                } else {
+                    ARMOR_SHARE[col]
+                },
+            );
+            let hp = hp.min(f32::from(unit.hp));
+            (hp, hp + wear * 0.35)
+        };
+        let remaining = (armor(t, false) - if head { 0.0 } else { hit.wear }).max(0.0);
+        let (loss, score) = forecast(target, mean, remaining);
+        extra += score;
+        if col == NECRO {
+            let heal = ((loss * 0.30).floor() as i16).min(10).min(a.hp_max - a.hp);
+            extra += f32::from(a.elem.heal(heal));
+        }
+        if matches!(col, FIRE | THUNDER) {
+            let mut nearest = [(i32::MAX, 2.0, usize::MAX); 2];
+            for (i, u) in b.actors[..b.n_actors].iter().enumerate() {
+                if i == target || !u.alive_on_map() || u.non_combatant() || !u.same_layer(t) {
+                    continue;
+                }
+                let friend = u.side == a.side;
+                if col == THUNDER && friend || !friend && !b.tracks_foe(actor, i) {
+                    continue;
+                }
+                let distance = b.map.tile_dist(t.tile, u.tile);
+                if distance > if col == FIRE { 1 } else { 2 }
+                    || (b.map.levels[t.tile as usize] - b.map.levels[u.tile as usize]).abs() > 1
+                {
+                    continue;
+                }
+                if col == FIRE {
+                    let splash = forecast(i, mean * 0.4, armor(u, false)).1;
+                    extra += if friend { -splash } else { splash };
+                } else {
+                    let key = (distance, u.hp_pct(), i);
+                    if key < nearest[0] {
+                        nearest[1] = nearest[0];
+                        nearest[0] = key;
+                    } else if key < nearest[1] {
+                        nearest[1] = key;
+                    }
+                }
+            }
+            for (_, _, i) in nearest {
+                if i < b.n_actors {
+                    extra += forecast(i, mean * 0.5, armor(&b.actors[i], false)).1;
+                }
+            }
+        }
+    }
+    extra
+}

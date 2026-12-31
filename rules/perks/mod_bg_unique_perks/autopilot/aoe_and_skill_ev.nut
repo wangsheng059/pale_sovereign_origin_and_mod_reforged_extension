@@ -331,8 +331,9 @@ foreach (_k, _v in {
                 local headMult = tp.IsImmuneToCriticals ? 1.0 : p.DamageAgainstMult[::Const.BodyPart.Head];
                 local bodyMult = p.DamageAgainstMult[::Const.BodyPart.Body];
 
-                local armRecv = tp.DamageReceivedArmorMult * tp.DamageReceivedTotalMult;
-                local hpRecv = tp.DamageReceivedRegularMult * tp.DamageReceivedTotalMult;
+                local styleRecv = _skill.isRanged() ? tp.DamageReceivedRangedMult : tp.DamageReceivedMeleeMult;
+                local armRecv = tp.DamageReceivedArmorMult * tp.DamageReceivedTotalMult * styleRecv;
+                local hpRecv = tp.DamageReceivedRegularMult * tp.DamageReceivedTotalMult * styleRecv;
                 local dirRecv = tp.DamageReceivedDirectMult;
                 local tSkills = _target.getSkills();
                 if (tSkills.hasSkill("perk.battle_forged"))
@@ -364,12 +365,15 @@ foreach (_k, _v in {
                 local function evalPart( _partArm, _otherArm, _partMult, _scale, _isHead ) {
                     local r = regDmg * _scale;
                     local aRaw = armDmgRaw * _scale * armRecv;
-                    local armHit = ::Math.minf(_partArm, aRaw);
+                    // Native damage settles whole physical wear before channel wear.
+                    local armHit = dirMult>=1.0 ? 0.0 : ::Math.floor(::Math.minf(_partArm,aRaw));
                     local armAfter = ::Math.maxf(0.0, _partArm - armHit);
 
-                    local dirHP = ::Math.maxf(0.0, r * dirMult * dirRecv - 0.10 * armAfter);
-                    local ovfHP = (_partArm <= 0.01) ? r : (armAfter <= 0.01 ? ::Math.maxf(0.0, r - armHit) : 0.0);
-                    local rawHP = ::Math.maxf(dirHP, ovfHP) * _partMult * hpRecv;
+                    local received=::Math.maxf(0.0,r-tp.DamageRegularReduction)*hpRecv;
+                    local pierce=dirMult*dirRecv;
+                    local dirHP=::Math.maxf(0.0,received*pierce-0.10*(dirMult>=1.0?0:armAfter));
+                    local overflow=(armAfter<=0.01 || dirMult>=1.0) ? ::Math.maxf(0.0,received*::Math.maxf(0.0,1.0-pierce)-armHit) : 0.0;
+                    local rawHP=(dirHP+overflow)*_partMult;
                     local effects=0.0;
                     if (channels)
                     {
@@ -459,7 +463,7 @@ foreach (_k, _v in {
 
         if (!usedExact)
         {
-            local expHP = 25.0, expArm = 20.0;
+            local expHP = 25.0, expArm = 20.0, channelValue=0.0;
             try {
                 local dmg = _skill.getExpectedDamage(_target);
                 expHP = dmg.HitpointDamage + dmg.DirectDamage;
@@ -468,12 +472,12 @@ foreach (_k, _v in {
             if ("Elemental" in ::getroottable() && ::Elemental.enabled())
             {
                 local v=::Elemental.scoreBlow(_actor,_target,_skill,expHP,expArm);
-                expHP=v.HP;expArm=v.Wear;
+                expHP=v.HP;expArm=v.Wear;channelValue=v.Extra+0.45*v.Mount;
             }
             onHitRawHP = expHP;
             onHitHP = ::Math.minf(expHP, hp * 1.05);
             onHitArm = ::Math.minf(expArm, bodyArm + headArm);
-            onHitVal = onHitHP + onHitArm * 0.50;
+            onHitVal = onHitHP + onHitArm * 0.50 + channelValue;
             pKill = hitF * (onHitRawHP >= hp * 0.96 ? 1.0 : (onHitRawHP >= hp * 0.78 ? 0.55 : 0.0));
         }
 

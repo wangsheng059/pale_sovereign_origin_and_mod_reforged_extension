@@ -2,6 +2,7 @@
 //! stack are decided in one pass. Preview never spends charges or advances RNG.
 mod status;
 mod strike;
+pub(super) use status::followup_value;
 
 use super::{
     effects::{apply_direct_hp_damage, apply_unowned_damage},

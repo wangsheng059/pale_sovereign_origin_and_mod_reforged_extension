@@ -466,9 +466,17 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 {
                     local u = arr[k];
                     if (typeof u == "table" && "entity" in u) u = u.entity;
-                    if (u == null || ::MSU.isNull(u) || u.getID() in retired) arr.remove(k);
+                    if (u == null || ::MSU.isNull(u) || u.getID() in retired || !T.isOnField(u)) arr.remove(k);
                 }
             }
+            // This is a new encounter. initNextRound calls onTurnEnd on every
+            // slot still in CurrentEntities, including dead links and new
+            // insertions which have never had a turn. Rebuild from AllEntities.
+            tsb.m.CurrentEntities.clear();
+            foreach (side in [us, them])
+                foreach (unit in side)
+                    c.ok(tsb.findEntityByID(tsb.m.AllEntities, unit.getID()) != null,
+                        "fresh trial actor queued before its first round");
             ::Tactical.Entities.m.IsCombatFinished = false;
             tsb.m.IsLocked = false;
             tsb.m.IsSkippingRound = false;

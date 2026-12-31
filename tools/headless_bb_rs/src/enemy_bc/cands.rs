@@ -1366,13 +1366,13 @@ pub fn generate_enemy_bc_cands_mode(
                 continue;
             }
             let lodges_sh = pri.lodges_in_shield_of(fe);
-            let (ehp, earm) = expected_damage_against(b, uid, fi, &pri);
+            let (ehp, earm, followup) = crate::combat::scored_damage(b, uid, fi, &pri);
             if !lodges_sh && ehp <= 0.0 && earm <= 0.0 { continue; }
             let mut sc = if lodges_sh {
                 crate::policy::throw_spear_shield_worth(&a, fe) + if fe.is_ranged() || fe.is_chief() { 18.0 } else { 0.0 }
             } else {
                 let kill_b = if ehp >= fe.hp as f32 { 60.0 } else { 0.0 };
-                let mut s = ehp * 1.4 + earm * 0.45 + kill_b + if fe.is_ranged() || fe.is_chief() { 18.0 } else { 0.0 };
+                let mut s = ehp * 1.4 + earm * 0.45 + followup + kill_b + if fe.is_ranged() || fe.is_chief() { 18.0 } else { 0.0 };
                 if is_v6 {
                     if (fe.effects & EFF_SHIELDWALL) != 0 { s *= 0.72; }
                     if (fe.effects & EFF_RIPOSTE) != 0 && !pri.is_ranged { s *= 0.55; }

@@ -553,3 +553,28 @@ fn flask_clock_matches_live_armor_and_undead_hp_trace() {
         assert_eq!(holy.actors[1].elem.count(HOLY), 0);
     }
 }
+
+#[test]
+fn imminent_burst_counts_allied_splash_separately_from_immediate_kill_value() {
+    let mut attacker = unit(1, 0, 4, 3);
+    attacker["el"] = json!({"weapon":[0,0,[1,2,8,8,0]]});
+    let mut defender = unit(2, 1, 4, 4);
+    defender["el"] = json!({"layers":[10,0,0,0,0,0]});
+    let mut compared = Vec::new();
+    for ally in [false, true] {
+        let mut actors = vec![attacker.clone(), defender.clone()];
+        if ally {
+            actors.push(unit(3, 0, 4, 5));
+        }
+        let mut b = board(actors, vec![]);
+        b.actors[0].pri_is_wep = 1;
+        b.actors[0].head_chance = 0;
+        let rng = b.rng.state;
+        let (hp, wear, value) = scored_damage(&b, 0, 1, &fixed_sword());
+        assert_eq!((hp, wear), (48.0, 0.0));
+        assert_eq!(b.actors[1].elem.count(FIRE), 2);
+        assert_eq!(b.rng.state, rng);
+        compared.push(value);
+    }
+    assert_eq!(compared, vec![9.0, 3.0]);
+}

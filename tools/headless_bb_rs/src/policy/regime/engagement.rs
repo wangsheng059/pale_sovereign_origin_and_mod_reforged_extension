@@ -500,7 +500,7 @@ pub(super) fn try_attacks_and_walls(
                 0.0
             };
             let lodges_sh = pri.lodges_in_shield_of(e);
-            let (ehp, earm) = expected_damage_against(b, uid, fi, &pri);
+            let (ehp, earm, followup) = crate::combat::scored_damage(b, uid, fi, &pri);
             let is_regen_injured = ((e.effects & EFF_UNHOLD_RACIAL) != 0 || (e.perks & PERK_PALE_REGEN) != 0) && e.hp < e.hp_max;
             let base_kill_pts = if regime == REGIME_ENEMY_AGGRO { 85.0 } else { 55.0 };
             let is_kill_s = !lodges_sh && ehp * 1.15 >= (e.hp as f32);
@@ -572,7 +572,7 @@ pub(super) fn try_attacks_and_walls(
                 0.0
             };
             let sh_lodge_b = if lodges_sh { throw_spear_shield_worth(&a, e) * hc } else { 0.0 };
-            let ev = (ehp + earm * 0.32 + kill_b) * hc * hvt_m * net_m
+            let ev = (ehp + earm * 0.32 + kill_b + followup) * hc * hvt_m * net_m
                 + sh_lodge_b
                 + enemy_threat_score(e) * 0.45
                 + regen_focus_b * hc.max(0.25)

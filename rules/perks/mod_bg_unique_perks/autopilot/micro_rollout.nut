@@ -194,6 +194,12 @@ F.rolloutApproach <- function(actor,from,to,reach,blocked,maxSteps)
     return null;
 };
 
+// Shock is charged after success, so it affects the next action only.
+F.rolloutShock <- function(actor)
+{
+    return actor!=null && actor.getSkills().hasSkill("effects.elem_shock") ? 2 : 0;
+};
+
 F.rolloutSwings <- function(actor,skill,move,ap,stamina,defaultCost,mountStamina=-1)
 {
     if (move==null || move.AP>ap || mountStamina>=0 && move.Fat>mountStamina) return 0;
@@ -202,7 +208,7 @@ F.rolloutSwings <- function(actor,skill,move,ap,stamina,defaultCost,mountStamina
     if (free<cost.Fat || ap-move.AP<cost.AP) return 0;
     if (skill==null || cost.AP<=0 || cost.AP>4 || skill.isAOE()) return 1;
     local follow=::Math.max(cost.AP,skill.getActionPointCost());
-    if (follow>ap-move.AP-cost.AP || free-cost.Fat<skill.getFatigueCost()) return 1;
+    if (follow>ap-move.AP-cost.AP || free-cost.Fat-this.rolloutShock(actor)<skill.getFatigueCost()) return 1;
     return 2;
 };
 
@@ -399,7 +405,7 @@ F.evaluateMicroRollout <- function( _root, _candTile, _candTarget, _candSkill, _
     if (_candTarget != null && !::MSU.isNull(_candTarget) && (_candTarget.getID() in surv) && _candSkill != null && _nRootSwings > 0)
     {
         local ed0 = this.computeSkillExpectedDamage(_root, _candSkill, _candTarget, _candTile);
-        spent[rootID] <- _candSkill.getFatigueCost()*_nRootSwings;
+        spent[rootID] <- (_candSkill.getFatigueCost()+this.rolloutShock(_root))*_nRootSwings;
         applySoftHitState(_root, _candTarget, ed0.OnHitRawHP, ed0.OnHitArm, ed0.HitF, _nRootSwings, 0.0, simHP, simArm, surv, simOvw, unactedSet);
     }
 
@@ -638,7 +644,7 @@ F.evaluateMicroRollout <- function( _root, _candTile, _candTarget, _candSkill, _
                     sTile[uidU]=move.End; blocked[move.End.ID] <- uidU;
                 }
                 if (!upcoming)
-                    spent[uidU]=(mountStamina>=0?0:move.Fat)+(uSk==null?0:uSk.getFatigueCost()*nswU);
+                    spent[uidU]=(mountStamina>=0?0:move.Fat)+(uSk==null?0:(uSk.getFatigueCost()+selfRef.rolloutShock(u))*nswU);
                 local ehpU = 18.0;
                 local earmU = 25.0;
                 local phU = 0.55;
