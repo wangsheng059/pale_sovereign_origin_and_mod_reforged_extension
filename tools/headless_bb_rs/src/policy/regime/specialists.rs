@@ -656,12 +656,16 @@ pub(super) fn try_special_actions(
         let chg_tile_max = chg_rmax.clamp(2, 3);
         let is_beast = (a.flags & FL_BEAST) != 0;
         let charge_ok = |t: i16| is_beast || crate::policy::can_charge_to(b, uid, t);
-        if (a.flags2 & FL2_HAS_CHARGE) != 0 && a.beast.uses == 0 && !a.is_live_slot_root_unusable(SSID_CHARGE) && my_zoc == 0 && a.ap >= chg_ap
+        if (a.flags2 & FL2_HAS_CHARGE) != 0 && !a.is_airborne() && a.beast.uses == 0 && !a.is_live_slot_root_unusable(SSID_CHARGE) && my_zoc == 0 && a.ap >= chg_ap
             && a.can_afford_skill_fat(chg_fat)
         {
             let mut chg_plan: Option<(i16, i32)> = None;
             for &fi in foes {
-                let ft = b.actors[fi].tile;
+                let foe = &b.actors[fi];
+                if foe.is_airborne() || foe.morale == MORALE_FLEEING || !b.tracks_foe(uid, fi) {
+                    continue;
+                }
+                let ft = foe.tile;
                 let dist_f = b.map.tile_dist(a.tile, ft);
                 if (2..=(chg_tile_max + 1)).contains(&dist_f) {
                     for d in 0..6 {

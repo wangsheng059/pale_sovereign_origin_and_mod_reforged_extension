@@ -556,7 +556,8 @@ pub(crate) fn each_charge(
     let rules = effective_charge_rules(a, a_air);
     let range = usize::from(rules.range).min(MAX_PATH);
     let distance = b.map.tile_dist(start.tile, t.tile) as usize;
-    if range < 2 || distance > range + 1 || !t.alive_on_map() || t.side == a.side {
+    if range < 2 || distance > range + 1 || !t.alive_on_map() || t.side == a.side
+        || !b.tracks_foe(uid, target) || !b.can_pinpoint(uid, start.tile, target) {
         return;
     }
     let Some(attack) = charge_attack(b, uid) else { return };

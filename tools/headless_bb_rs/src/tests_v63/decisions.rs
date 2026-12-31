@@ -271,3 +271,25 @@ fn pinned_crossbow_can_spend_one_loaded_bolt_but_has_no_free_reload_or_followup(
         .iter()
         .any(|c| c.kind == RELOAD_KIND));
 }
+
+#[test]
+fn orc_approaches_a_ground_opponent_instead_of_charging_a_flying_decoy() {
+    let mut orc = unit(1, 1, 4, 4);
+    orc["skSlots"] = json!([["actives.charge", 4, 25, 1, 2, 0, 8, 100, 0, 0, 1]]);
+    let mut flyer = unit(2, 0, 4, 7);
+    flyer["fl"] = json!({"solo":1,"air":1,"tko":-1,"sz":7,"ffmax":130});
+    let mut b = board(vec![orc, flyer, unit(3, 0, 11, 4)], vec![]);
+    assert!(b.actors[1].is_airborne());
+    assert!(!generate_candidates_unpruned_rs(&b, 0).iter().any(|c| c.kind == FOOT_CHARGE_KIND));
+    let mut unavailable = b.clone();
+    let target = unavailable.actors[2].tile as usize;
+    std::sync::Arc::make_mut(&mut unavailable.map).hides_entity[target] = 1;
+    unavailable.actors[2].enemy_contact = EnemyContact::Undetected;
+    let grid = crate::hex::compute_reachable(&unavailable, 0, 9);
+    assert!(moves::survey(&unavailable, 0, &grid).is_none());
+    unavailable.actors[2].enemy_contact = EnemyContact::Tracked;
+    assert!(moves::survey(&unavailable, 0, &grid).is_some());
+    let _ = step_actor_regime(&mut b, 0, REGIME_DEFAULT);
+    assert_eq!(b.actors[0].beast.uses, 0);
+    assert!(!b.actors[1].is_stunned());
+}

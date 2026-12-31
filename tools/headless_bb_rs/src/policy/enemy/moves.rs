@@ -44,6 +44,14 @@ pub fn walker_kind(a: &FlatActor) -> usize {
     if a.is_ranged() { 2 } else { usize::from(a.pri_max_r >= 2) }
 }
 
+// A stranded melee unit should not spend its approach chasing an airborne decoy.
+fn objective(b: &FlatBattleState, uid: usize, fi: usize) -> bool {
+    let (a, f) = (&b.actors[uid], &b.actors[fi]);
+    a.side != f.side && f.alive_on_map() && !f.non_combatant()
+        && (a.same_layer(f) || a.is_ranged() || a.skills & SK_THROW_NET != 0 || a.flags & FL_BAG_NET != 0)
+        && b.tracks_foe(uid, fi)
+}
+
 pub fn survey(b: &FlatBattleState, uid: usize, reach: &ReachGrid) -> Option<Walk> {
     let a = &b.actors[uid];
     let shooter = a.is_ranged();
@@ -60,7 +68,7 @@ pub fn survey(b: &FlatBattleState, uid: usize, reach: &ReachGrid) -> Option<Walk
             friends.push((o.tile, o.is_ranged(), o.has_shield()));
             continue;
         }
-        if o.non_combatant() {
+        if !objective(b, uid, i) {
             continue;
         }
         let around = b.map.neighbors[o.tile as usize];
@@ -364,7 +372,7 @@ pub fn stays_put(b: &FlatBattleState, uid: usize) -> bool {
         return false;
     }
     let beside = |t: i16| b.map.tile_dist(a.tile, t) == 1;
-    if a.tiles_moved > 0 || b.actors[..b.n_actors].iter().any(|o| o.side != a.side && o.alive_on_map() && !o.non_combatant() && beside(o.tile)) {
+    if a.tiles_moved > 0 || (0..b.n_actors).any(|fi| objective(b, uid, fi) && beside(b.actors[fi].tile)) {
         return true;
     }
     a.is_ranged() && a.used_skill != 0
@@ -425,8 +433,8 @@ pub fn shoots_from_here(b: &FlatBattleState, uid: usize) -> bool {
 
 fn nearest_foe(b: &FlatBattleState, uid: usize) -> Option<i32> {
     let a = &b.actors[uid];
-    let foes = b.actors[..b.n_actors].iter().filter(|o| o.side != a.side && o.alive_on_map() && !o.non_combatant());
-    foes.map(|o| b.map.tile_dist(a.tile, o.tile)).min()
+    (0..b.n_actors).filter(|&fi| objective(b, uid, fi))
+        .map(|i| b.map.tile_dist(a.tile, b.actors[i].tile)).min()
 }
 
 /// `ai_engage_melee.onEvaluate`: men with long weapons let the front rank go first while the lines have not met.
@@ -443,7 +451,7 @@ pub fn lets_front_rank_pass(b: &FlatBattleState, uid: usize) -> bool {
         }
         // `strategy.update`: an ally is engaged with an enemy within its own striking distance.
         let near = (o.pri_max_r as i32).clamp(1, 2);
-        if all.iter().any(|f| f.side != a.side && f.alive_on_map() && !f.non_combatant() && b.map.tile_dist(o.tile, f.tile) <= near) {
+        if (0..b.n_actors).any(|fi| objective(b, i, fi) && b.map.tile_dist(o.tile, all[fi].tile) <= near) {
             return false;
         }
         front |= i != uid && !o.is_ranged() && o.pri_max_r <= 1 && o.ap >= 4 && b.turn_queue[b.tq_head..b.tq_tail].contains(&(i as u16));

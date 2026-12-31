@@ -105,7 +105,7 @@ pub fn step_flyer(b: &mut FlatBattleState, uid: usize) -> Option<u8> {
     if can_wing_buffet_takeoff(b, uid)
         && a.mount.fat_left() >= 26 + hov * 2
         && zoc_count_at_layer(b, a.tile, a.side, false) >= 1
-        && has_living_foe(b, a.side)
+        && has_living_foe(b, uid)
         && execute_wing_buffet_takeoff(b, uid)
     {
         return Some(1);
@@ -119,7 +119,7 @@ pub fn step_flyer(b: &mut FlatBattleState, uid: usize) -> Option<u8> {
     if can_take_off(b, uid)
         && a.mount.fat_left() >= min_fat_room
         && zoc_count_at_layer(b, a.tile, a.side, false) == 0
-        && has_living_foe(b, a.side)
+        && has_living_foe(b, uid)
         && execute_take_off(b, uid)
     {
         return Some(1);
@@ -174,7 +174,7 @@ fn step_solo_flyer(b: &mut FlatBattleState, uid: usize) -> u8 {
             return 1;
         }
     }
-    if !has_living_foe(b, a.side) {
+    if !has_living_foe(b, uid) {
         return 0;
     }
 
@@ -251,10 +251,10 @@ fn step_solo_flyer(b: &mut FlatBattleState, uid: usize) -> u8 {
     0
 }
 
-fn has_living_foe(b: &FlatBattleState, side: u8) -> bool {
+fn has_living_foe(b: &FlatBattleState, uid: usize) -> bool {
     (0..b.n_actors).any(|i| {
         let e = &b.actors[i];
-        e.alive_on_map() && !e.non_combatant() && e.side != side
+        e.alive_on_map() && !e.non_combatant() && e.side != b.actors[uid].side && b.tracks_foe(uid, i)
     })
 }
 
@@ -267,6 +267,7 @@ fn nearest_same_layer_foe_in_range(b: &FlatBattleState, uid: usize, max_r: i32) 
                 && !e.non_combatant()
                 && e.side != a.side
                 && a.same_layer(e)
+                && b.can_pinpoint(uid, a.tile, i)
                 && b.map.tile_dist(a.tile, e.tile) <= max_r
                 && (a.is_airborne()
                     || (b.map.levels[a.tile as usize] - b.map.levels[e.tile as usize]).abs() <= 1)
@@ -552,7 +553,7 @@ fn try_same_layer_melee(b: &mut FlatBattleState, uid: usize) -> bool {
     let mut best: Option<(f32, usize)> = None;
     for i in 0..b.n_actors {
         let e = &b.actors[i];
-        if !e.alive_on_map() || e.non_combatant() || e.side == a.side || !a.same_layer(e) {
+        if !e.alive_on_map() || e.non_combatant() || e.side == a.side || !a.same_layer(e) || !b.can_pinpoint(uid, a.tile, i) {
             continue;
         }
         let d = b.map.tile_dist(a.tile, e.tile);
@@ -704,7 +705,8 @@ fn try_airborne_ranged_step(b: &mut FlatBattleState, uid: usize) -> bool {
     let mut foes = ThreatTiles::new();
     let mut netters = ThreatTiles::new();
     let vulnerable = !a.is_giant_net_immune();
-    for e in &b.actors[..b.n_actors] {
+    for (i, e) in b.actors[..b.n_actors].iter().enumerate() {
+        if !b.tracks_foe(uid, i) { continue; }
         if e.alive_on_map() && !e.non_combatant() && e.side != a.side {
             foes.push(e.tile);
             if vulnerable && carries_net(e) { netters.push(e.tile); }
@@ -764,7 +766,7 @@ fn try_stage_for_dive(b: &mut FlatBattleState, uid: usize) -> bool {
     let vulnerable = !a.is_giant_net_immune();
     for i in 0..b.n_actors {
         let e = &b.actors[i];
-        if !e.alive_on_map() || e.side == a.side { continue; }
+        if !e.alive_on_map() || e.side == a.side || !b.tracks_foe(uid, i) { continue; }
         // Dive staging considers every opposing net carrier, even noncombatants.
         if vulnerable && carries_net(e) { netters.push(e.tile); }
         if e.non_combatant() { continue; }
@@ -825,7 +827,8 @@ fn try_ground_advance_and_strike(b: &mut FlatBattleState, uid: usize) -> bool {
     }
     let rg = compute_reachable(b, uid, a.ap);
     let mut foes = ThreatTiles::new();
-    for e in &b.actors[..b.n_actors] {
+    for (i, e) in b.actors[..b.n_actors].iter().enumerate() {
+        if !b.tracks_foe(uid, i) { continue; }
         if e.alive_on_map() && e.side != a.side && !e.non_combatant() && !e.is_airborne() {
             foes.push(e.tile);
         }
@@ -857,7 +860,8 @@ fn try_flee_step(b: &mut FlatBattleState, uid: usize) -> bool {
     }
     let rg = compute_reachable(b, uid, a.ap);
     let mut foes = ThreatTiles::new();
-    for e in &b.actors[..b.n_actors] {
+    for (i, e) in b.actors[..b.n_actors].iter().enumerate() {
+        if !b.tracks_foe(uid, i) { continue; }
         if e.alive_on_map() && e.side != a.side {
             foes.push(e.tile);
         }

@@ -435,13 +435,16 @@ fn charge_landing(b: &FlatBattleState, uid: usize, slot: usize) -> Option<i16> {
     let a = &b.actors[uid];
     let (_, reach) = a.slot_range_by_idx(slot, 1, 3);
     let mut best: Option<(f32, i16)> = None;
-    for foe in foes(b, uid).filter(|&o| b.map.tile_dist(a.tile, b.actors[o].tile) <= reach + 1) {
+    for foe in foes(b, uid).filter(|&o| !b.actors[o].is_airborne()
+        && b.actors[o].morale != MORALE_FLEEING
+        && b.map.tile_dist(a.tile, b.actors[o].tile) <= reach + 1) {
         let worth = 20.0 * value(b, uid, foe);
         for tile in b.map.neighbors[b.actors[foe].tile as usize] {
             if !b.is_tile_free(tile) || b.map.tile_dist(a.tile, tile) > reach || !is_charge_lane(b, a.side, a.tile, tile) {
                 continue;
             }
             let rise = f32::from(b.map.levels[tile as usize] - b.map.levels[b.actors[foe].tile as usize]);
+            if rise.abs() > 1.0 { continue; }
             let others = (zoc_count_at(b, tile, a.side) - 1).max(0) as f32;
             let score = worth + 9.0 * rise - others - b.map.tile_dist(a.tile, tile) as f32;
             if best.is_none_or(|(old, _)| score > old) {
