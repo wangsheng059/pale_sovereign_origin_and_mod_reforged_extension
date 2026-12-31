@@ -89,7 +89,7 @@ def configure(changes, parts):
     main = changes[AUTO + ".nut"]
     anchor = 'page.addElement(::MSU.Class.BooleanSetting("bgpMicroRollout"'
     settings = '''page.addEnumSetting("bgpPrivatePlanMode", "Plan B 辅助", ["纯 Plan A", "Plan B 辅助", "Plan B 主导", "后台对照"],
-    "私人自动战斗策略", "纯 Plan A 仅用游戏内策略。辅助只采用搜索主动推荐的改选。主导优先使用搜索指令。后台对照保留本地选择并记录建议。辅助和主导需要开启智能前线，断线或指令无效时回到本地策略。");
+    "私人自动战斗策略", "纯 Plan A 仅用游戏内策略。辅助只采用搜索主动推荐的改选。主导优先使用搜索指令。后台对照保留本地选择并记录建议。辅助和主导需要开启「远程评估与盾卫前顶」，断线或指令无效时回到本地策略。");
 page.addElement(::MSU.Class.BooleanSetting("bgpShowPlanBHud", true, "显示私人推演面板", "战斗中显示连接、耗时、推演次数和深度。"));
 '''
     main = once(main, anchor, settings + anchor)
@@ -140,7 +140,7 @@ page.addElement(::MSU.Class.BooleanSetting("bgpShowPlanBHud", true, "显示私�
         if (F.privateMode() != 0 && !F.Rollout.ServerOnline && ::Time.getExactTime() - F.Private.LastProbe > 6.0) {
             F.Private.LastProbe = ::Time.getExactTime();
             try { this.m.TacticalScreen.m.JSHandle.asyncCall("bgpRolloutProbe", null); } catch (ignored) {}
-        }''') if s.count('if (bgpHudIsRecordingMode()) return;') == 1 else s
+        }''')
     s = once(s, "if (_pbState == null) return;", '''if (_pbState == null) return;
     if (_status == "executed") ++F.Private.Executed;
     if (_status == "rejected") ++F.Private.Rejected;
@@ -166,6 +166,22 @@ page.addElement(::MSU.Class.BooleanSetting("bgpShowPlanBHud", true, "显示私�
     parts[key] = parts[key].replace('F.Rollout.ServerOnline && ::Autopilot.conf("bgpSmartFrontline")', 'F.privateActive()')
     parts[key] = once(parts[key], 'if (info.Enemies.len() > 0 && F.privateActive())',
                       'if (!F.privateActive()) return null;\n    if (info.Enemies.len() > 0)')
+    anchor = 'this.m.LastPlanBCmd = cmd;'
+    parts[key] = once(parts[key], anchor, anchor + '''
+            if (F.privateRiderKinds.find(ck) != null) {
+                local approved = null;
+                try { approved = F.privateRiderTarget(_entity, cmd); } catch (err) {}
+                if (approved == null) {
+                    F.handlePlanBCommandRejected(_entity, agent, pbState, cmd, "rider_target_invalid");
+                    this.m.LastPlanBCmd = null;
+                    return null;
+                }
+                this.m.IsPlanBAtomic = true;
+                this.m.Mode = approved.Self ? "local_recover" : "local_skill_target";
+                this.m.Skill = approved.Skill;
+                this.m.TargetTile = approved.Tile;
+                return 5800.0;
+            }''')
     key = "scripts/ai/bgp_autopilot_frontline.nut"
     changes[key] = once(changes[key], 'if (!::Autopilot.isUnderAIControl(_entity) ||', '''if (_entity.getFaction() == ::Const.Faction.PlayerAnimals) {
             local pf = ::BGP.Autopilot.Frontline;
@@ -178,6 +194,19 @@ page.addElement(::MSU.Class.BooleanSetting("bgpShowPlanBHud", true, "显示私�
     key = AUTO + "/frontline_exec_modes.nut"
     changes[key] = once(changes[key], 'this.m.IsPlanBAtomic = false;',
         'this.m.IsPlanBAtomic = false;\n            if (_entity.getFaction() == ::Const.Faction.PlayerAnimals) ++::BGP.Autopilot.Frontline.Private.PetExec;')
+    anchor = 'local done = (ucAction && beforeUse.Failure != "") || this._onExecuteInner(_entity);'
+    changes[key] = once(changes[key], anchor, '''local gate = ::BGP.Autopilot.Frontline;
+        local mounted = beforeUse != null && beforeUse.Cmd != null &&
+            gate.privateRiderKinds.find(beforeUse.Cmd.Kind) != null;
+        if (mounted) {
+            local approved = null;
+            try { approved = gate.privateRiderTarget(_entity, beforeUse.Cmd); } catch (err) {}
+            if (approved == null || approved.Skill != this.m.Skill || this.m.TargetTile == null ||
+                approved.Tile.ID != this.m.TargetTile.ID) beforeUse.Failure = "rider_target_changed";
+        }
+        local done = ((mounted || ucAction) && beforeUse.Failure != "") || this._onExecuteInner(_entity);
+        if (mounted && done && !beforeUse.Executed && beforeUse.Failure == "")
+            beforeUse.Failure = "rider_skill_not_used";''')
     js = parts[BRIDGE]
     js = once(js, 'req_id: meta.req_id,\n                                        actor_id:', '''req_id: meta.req_id,
                                         depth: Number(data.max_depth || 0),
@@ -194,5 +223,7 @@ page.addElement(::MSU.Class.BooleanSetting("bgpShowPlanBHud", true, "显示私�
                             }""")
     js = once(js, "var audit4 = false;", "if (!xhr.responseText) { xhr.onerror(); return; }\n                    var audit4 = false;")
     js = once(js, "} catch (eH) {}\n                    sidecarOnline = true;", "} catch (eH) { xhr.onerror(); return; }\n                    sidecarOnline = true;")
+    js = once(js, 'var isLive = sidecarOnline || S.online || !!resp;', 'var isLive = sidecarOnline && S.online;')
+    js = once(js, 'var resp = S.lastResp;', 'var resp = sidecarOnline && S.online ? S.lastResp : null;')
     parts[BRIDGE] = js
     return changes, parts

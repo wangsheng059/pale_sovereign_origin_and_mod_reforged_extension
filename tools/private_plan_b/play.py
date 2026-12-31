@@ -2,6 +2,8 @@
 import argparse
 import contextlib
 import html
+import http.client
+import zipfile
 import re
 import subprocess
 import sys
@@ -28,13 +30,18 @@ def retain_comparisons():
 def play(offline=False):
     if get_game_pids():
         raise RuntimeError("请先退出正在运行的游戏。")
-    refresh()
+    if not offline:
+        try:
+            refresh()
+        except (KeyError, ValueError, OSError, zipfile.BadZipFile) as err:
+            print("自用镜像无法更新，将启动正式 Plan A。", err, flush=True)
+            offline = True
     with contextlib.ExitStack() as stack:
         if not offline:
             try:
                 status = stack.enter_context(server())
                 print("Plan B", status["ep"], "PID", status["pid"], flush=True)
-            except (RuntimeError, ValueError, OSError) as err:
+            except (RuntimeError, KeyError, ValueError, OSError, http.client.HTTPException) as err:
                 print("Plan B 未就绪，将启动正式 Plan A。", err, flush=True)
                 offline = True
         game = subprocess.Popen([GAME / "bb-launcher-gog.exe"], cwd=GAME if offline else LIVE)
@@ -48,6 +55,8 @@ def play(offline=False):
 
 
 def install():
+    if get_game_pids():
+        raise RuntimeError("请先退出正在运行的游戏。")
     refresh()
     launcher = GAME / "启动战场兄弟_私人PlanB.cmd"
     signature = b"@rem Private Plan B launcher"
@@ -55,7 +64,11 @@ def install():
         raise ValueError("Unrecognized launcher, refusing to overwrite it")
     cmd = signature.decode() + '\n@echo off\nchcp 65001 >nul\ncd /d "%~dp0"\n'
     cmd += f'"{sys.executable}" -B -X utf8 "mod_src\\tools\\private_plan_b\\play.py"\nif errorlevel 1 pause\n'
-    launcher.write_bytes(cmd.replace("\n", "\r\n").encode("utf8"))
+    content = cmd.replace("\n", "\r\n").encode("utf8")
+    if launcher.is_symlink():
+        raise ValueError("Refusing a linked launcher")
+    if not launcher.exists() or launcher.read_bytes() != content:
+        launcher.write_bytes(content)
     print(launcher)
 
 

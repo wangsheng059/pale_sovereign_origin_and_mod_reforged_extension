@@ -75,3 +75,35 @@ F.privateObserve <- function(agent) {
         catch (err) { F.Private.ShadowID = -1; }
     }, {reqId=req,raw=raw});
 };
+
+F.privateRiderTarget <- function(actor, cmd) {
+    local kind = cmd.Kind;
+    if (cmd.SkillID != "actives." + kind) return null;
+    local sk = actor.getSkills().getSkillByID(cmd.SkillID);
+    if (sk == null || ::MSU.isNull(sk) || sk.isHidden() || !sk.isUsable() || !sk.isAffordable()) return null;
+    local map = ::Tactical.getMapSize();
+    if (cmd.DestX < 0 || cmd.DestY < 0 || cmd.DestX >= map.X || cmd.DestY >= map.Y) return null;
+    local target = ::Tactical.getTileSquare(cmd.DestX, cmd.DestY), origin = actor.getTile();
+    if (target == null || !target.IsDiscovered) return null;
+    local selfCast = ["pale_take_off","pale_land","pale_wing_buffet_takeoff"].find(kind) != null;
+    if (selfCast) {
+        if (target.ID != origin.ID || (cmd.TargetExtID >= 0 && cmd.TargetExtID != actor.getID())) return null;
+    } else {
+        if (cmd.TargetExtID >= 0) {
+            if (!target.IsOccupiedByActor || !target.IsVisibleForPlayer) return null;
+            local foe = target.getEntity();
+            if (foe == null || ::MSU.isNull(foe) || !foe.isAlive() || foe.isDying() ||
+                foe.getID() != cmd.TargetExtID || foe.isAlliedWith(actor)) return null;
+        } else if (["pale_fly_over","pale_wheel_about","pale_vulture_scavenge","pale_mount_devour"].find(kind) == null) return null;
+        if (!sk.isUsableOn(target, origin)) return null;
+    }
+    return {Skill=sk, Tile=target, Self=selfCast};
+};
+
+F.privateRiderKinds <- [
+    "pale_mounted_charge","pale_spectral_charge","pale_beast_charge","pale_wheel_about",
+    "pale_mount_bite","pale_mount_serpent_bite","pale_mount_web","pale_mount_devour",
+    "pale_take_off","pale_land","pale_wing_buffet_takeoff","pale_fly_over","pale_eagle_mark",
+    "pale_vulture_scavenge","pale_mount_bone_dragon_breath","pale_mount_wyvern_spit",
+    "pale_mount_vulture_ember","pale_mount_bat_shriek"
+];

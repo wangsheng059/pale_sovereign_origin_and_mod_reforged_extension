@@ -19,24 +19,30 @@ def request(path, method="GET"):
         reply = conn.getresponse()
         if reply.status != 200:
             raise ValueError(f"{path}: {reply.status}")
-        return json.loads(reply.read())
+        payload = json.loads(reply.read())
+        if not isinstance(payload, dict):
+            raise ValueError("Unexpected server reply")
+        return payload
     finally:
         conn.close()
 
 
 def valid(info):
-    return (all(info.get(k) for k in ("ok", "rust_ready", "ranker_ready", "enemy_bc_loaded"))
+    return (isinstance(info.get("pid"), int) and isinstance(info.get("caps"), list)
+            and info.get("ep") and all(info.get(k) for k in ("ok", "rust_ready", "ranker_ready", "enemy_bc_loaded"))
             and info.get("protocol_version") == PROTOCOL and not info.get("wide_budget")
             and {"flight1", "faction1"} <= set(info.get("caps", [])))
 
 
 @contextlib.contextmanager
-def server():
+def server(require_new=False):
     try:
         info = request("/health")
     except ConnectionRefusedError:
         info = None
     if info is not None:
+        if require_new:
+            raise RuntimeError("Test requires an unused private port")
         if not valid(info):
             raise RuntimeError("Another server has an incompatible version or budget")
         yield info

@@ -1,0 +1,184 @@
+"""Private, isolated combat acceptance. Does not alter the public test cache."""
+import argparse
+import contextlib
+import html
+import re
+import threading
+import json
+from pathlib import Path
+import sys
+import tempfile
+from audit import ROOT, installed
+from backend import server, request
+from mirror import refresh
+sys.path.insert(0, str(ROOT / "tools/cavalry_tests"))
+import run_suite as suite
+
+OUT = ROOT / "dist/private_plan_b_results"
+
+
+HUD_CHECK = r"""
+;(function(){
+    var last = "";
+    setInterval(function(){
+        var hud = document.getElementById("bgp-noble-hud");
+        if (!hud || !hud.offsetWidth || !hud.offsetHeight || !window.Screens || !Screens.TacticalScreen) return;
+        var text = hud.textContent || hud.innerText || "";
+        var metrics = text.indexOf("深度") >= 0 && text.indexOf("ms") >= 0;
+        var label = ["纯 Plan A","Plan B 辅助","Plan B 主导","后台对照"].filter(function(s){return text.indexOf(s)>=0;})[0] || "offline";
+        var marker = label + "/" + metrics;
+        if (last === marker) return;
+        last = marker;
+        SQ.call(Screens.TacticalScreen.mSQHandle, "privateHudProbe", {proof:marker}, function(){});
+    }, 300);
+})();
+"""
+
+
+def generate(modes, rounds, offline, drop=False, party="mixed"):
+    src = (ROOT / "tools/cavalry_tests/g17_plan_a_undead.nut").read_text("utf8")
+    if party != "mixed":
+        sys.path.insert(0, str(ROOT / "tools/ai_bench"))
+        import v61_field as field
+        src = field.player_source(["hunter"], 1, False, "champion" if party == "guardian" else None)
+        src = field.guardian_source(src, "rider") if party == "guardian" else field.infantry_source(src)
+    src = src.replace("g17", "gprivatepb").replace("g190", "gprivatepb")
+    start = src.index("    foreach (i, form in formations)")
+    end = src.index("    mod.hook", start)
+    src = src[:start] + """    foreach (m in MODES)
+        jobs.push({ Form=formations[0], Seed=37001, Mode=m, Stage="rider" });
+    """.replace("MODES", json.dumps(modes)) + src[end:]
+    src = src.replace("local function trial( job, advance )\n        {", '''local function trial( job, advance )
+        {
+            local option = ::Autopilot.msu.ModSettings.getSetting("bgpPrivatePlanMode");
+            local activeMode = PF.Private.Modes[job.Mode];
+            local originalMode = option.Value;
+            local beforeActual = PF.Private.Executed, beforeRejected = PF.Private.Rejected;
+            c.eq(option.Array.len(), 4, "four choices in MSU");
+            option.Value = activeMode;
+            c.eq(PF.privateMode(), job.Mode, "mode dispatch");
+            PF.privateModeSync();
+            local beforeCalls = PF.Private.Calls, beforeHits = PF.Private.Hits;
+            local beforeStale = PF.Private.Stale;
+            local priorShadow = PF.Private.ShadowHits, priorSent = PF.Private.ShadowSent;
+            local pets = PF.Private.PetCalls, petExec = PF.Private.PetExec;
+            ::logInfo("[PrivatePB] test begins " + job.Mode + " online=" + PF.Rollout.ServerOnline);
+        ''')
+    src = src.replace("current <= 6", "current <= LIMIT").replace("r <= 6", "r <= LIMIT").replace("stats.rounds == 6", "stats.rounds == LIMIT")
+    src = src.replace("::Time.getRound() > 6", "::Time.getRound() > LIMIT").replace("LIMIT", str(rounds))
+    src = src.replace('stats.pbCalls <- ("PlanB" in PF || "shouldQueryPlanB" in PF) ? 1 : 0;', '''
+                option.Value = originalMode;
+                stats.mode <- job.Mode;
+                stats.applied <- PF.Private.Executed-beforeActual;
+                stats.rejected <- PF.Private.Rejected-beforeRejected;
+                stats.online <- PF.Rollout.ServerOnline?1:0;
+                stats.pbCalls <- PF.Private.Calls-beforeCalls;
+                stats.hits <- PF.Private.Hits-beforeHits;
+                stats.exec <- PF.Private.Executed-beforeActual;
+                stats.shadow <- PF.Private.ShadowHits-priorShadow;
+                stats.sent <- PF.Private.ShadowSent-priorSent;
+                stats.pets <- PF.Private.PetCalls-pets;
+                stats.petExec <- PF.Private.PetExec-petExec;
+                stats.timeouts <- PF.Perf.PlanBTimeouts;
+                stats.stale <- PF.Private.Stale-beforeStale;''')
+    src = src.replace('c.eq(stats.pbCalls, 0, "strictly Plan A");', '''
+                if (job.Mode == 0 || job.Mode == 3 || OFFLINE) {
+                    c.eq(stats.pbCalls,0,"no calls on the decision path");
+                    c.eq(stats.pets,0,"no pet takeover");
+                    c.eq(stats.applied,0,"no execution");
+                    if (job.Mode==3 && !OFFLINE) c.ok(stats.shadow>0,"received background comparisons");
+                    else c.eq(stats.sent,0,"no shadow traffic");
+                } else {
+                    c.ok(stats.pbCalls>0 && stats.hits>0,"real replies");
+                    if (job.Mode==2) c.ok(stats.applied>0,"executed Plan B");
+                }'''.replace("OFFLINE", "true" if offline else "false"))
+    src = src.replace('    local jobs = [];', '''    local jobs = [];
+    mod.hook("scripts/ui/screens/tactical/tactical_screen",function(q) {
+        q.privateHudProbe <- function(data) { ::logInfo("[PrivatePB] panel=" + data.proof); };
+    });''')
+    src = src.replace('local before = actor.getActionPoints(), result = __original(_targetTile, _forFree);', '''
+            if (own && id == M.ChargeID && _targetTile != null && _targetTile.IsOccupiedByActor) {
+                local test = { Kind="pale_mounted_charge", SkillID=id,
+                    TargetExtID=_targetTile.getEntity().getID(), DestX=_targetTile.SquareCoords.X, DestY=_targetTile.SquareCoords.Y };
+                local actual = PF.privateRiderTarget(actor,test);
+                test.TargetExtID = actor.getID();
+                if (PF.privateRiderTarget(actor,test) != null) throw "accepted a mismatched charge target";
+                ::logInfo("[PrivatePB] charge verification=" + (actual!=null) + " stale blocked");
+            }
+            local before = actor.getActionPoints(), result = __original(_targetTile, _forFree);''')
+    if drop:
+        src = src.replace('c.ok(stats.applied>0,"executed Plan B")',
+                          'c.ok(!PF.Rollout.ServerOnline && stats.actions>0, "offline fallback after shutdown")')
+    return src.replace("six real rounds", "controlled rounds")
+
+
+def stop_during_battle(status, stopped, done):
+    while not done.wait(.25):
+        try:
+            health = request("/health")
+            if health["pid"] != status["pid"]:
+                return
+            if health["requests_served"] >= 4:
+                stopped.append(health)
+                request("/shutdown", "POST")
+                return
+        except (OSError, ValueError):
+            return
+
+
+def run(args):
+    OUT.mkdir(exist_ok=True)
+    game = refresh(test=True)
+    suite.use_game(game, ROOT / "tools/cavalry_tests")
+    fast_ui = suite.build_fast_ui_js
+    suite.build_fast_ui_js = lambda: fast_ui() + HUD_CHECK
+    suite.EXPECTED_OFFICIAL_ZIP_COUNT = len(installed()[0]) + 1
+    with tempfile.TemporaryDirectory(dir=OUT) as tmp:
+        path = Path(tmp) / "gprivatepb.nut"
+        path.write_text(generate(args.modes, args.rounds, args.offline, args.drop, args.party), encoding="utf8")
+        suite.GROUPS["gprivatepb"] = {"file": str(path), "title": "Private AI"}
+        with contextlib.nullcontext() if args.offline else server(require_new=True) as status:
+            if status:
+                print("Provider",status["ep"], flush=True)
+            stopped, done = [], threading.Event()
+            if args.drop:
+                worker = threading.Thread(target=stop_during_battle, args=(status, stopped, done))
+                worker.start()
+            finish = suite.finish_game
+            def collect(*a, **kw):
+                raw = finish(*a, **kw)
+                rows = re.findall(r"\[PrivatePB\][^<\r\n]*", raw)
+                (OUT / (args.name+".log")).write_text(html.unescape("\n".join(rows)), encoding="utf8")
+                return raw
+            suite.finish_game = collect
+            try:
+                result = suite.run_live_once("gprivatepb", 240 + len(args.modes)*180, 150)
+            finally:
+                suite.finish_game = finish
+                done.set()
+                if args.drop:
+                    worker.join()
+            if args.drop:
+                if not stopped:
+                    raise RuntimeError("Server never reached the shutdown threshold")
+                result["shutdown"] = stopped[0]
+            elif status:
+                result["backend"] = request("/health")
+            (OUT / (args.name+".json")).write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf8")
+            sys.exit(result["rc"])
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("name")
+    parser.add_argument("--modes", nargs="+", type=int, default=[0,1,2,3], choices=range(4))
+    parser.add_argument("--rounds", type=int, default=3, choices=range(2,7))
+    parser.add_argument("--offline", action="store_true")
+    parser.add_argument("--drop", action="store_true")
+    parser.add_argument("--party", choices=("mixed","guardian","infantry"), default="mixed")
+    args = parser.parse_args()
+    if args.drop and (args.offline or args.modes != [2]):
+        parser.error("--drop requires --modes 2 and a dedicated server")
+    if not re.fullmatch("[a-zA-Z0-9_-]+", args.name):
+        parser.error("Invalid result name")
+    run(args)
