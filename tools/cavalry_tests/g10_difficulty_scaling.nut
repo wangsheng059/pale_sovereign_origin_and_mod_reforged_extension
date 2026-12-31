@@ -297,7 +297,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 ["Spider", "isChampionSpider", 320],
                 ["Serpent", "isChampionSerpent", 260],
                 ["Lindwurm", "isChampionLindwurm", 1280],
-                ["DirewolfHIGH", "isChampionDirewolf", 340],
+                ["DirewolfHIGH", "isChampionDirewolf", 390],
                 ["Vampire", "isChampionMummy_confirmed", 620],
                 ["GhoulHIGH", "isChampionGhoul", 420],
                 ["Spider", "isChampionSpider", 320],

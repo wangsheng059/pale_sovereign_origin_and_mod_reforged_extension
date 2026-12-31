@@ -717,8 +717,8 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             local FC = S.FlightContent;
             local expectedUnitCosts = {
                 OrcShaman = 55,
-                OrcSkyRaider = 48,
-                OrcWyvernRider = 76,
+                OrcSkyRaider = 49,
+                OrcWyvernRider = 79,
                 GoblinBatRider = 32,
                 GoblinSkyHunter = 42,
                 NoblePegasusScout = 42,
@@ -1257,17 +1257,17 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             // 2. 11 Solo Flyers (§6.3, §2.4 SizeClass & HoverFatigue, §2.9.1 #2 FatigueEffectMult == 1.0, §2.9.3 net immunity)
             local soloSpecs = [
                 // key,                     HP,   AP, Fat, Rec, Size, Hover, NetImmune
-                ["wild_wyvern_young",       270,  9,  145, 24,  7,    7,     false],
-                ["wild_wyvern",             430,  9,  175, 28,  9,    9,     true ],
-                ["wild_gryphon",            450,  9,  170, 26,  9,    9,     true ],
-                ["wild_eagle",              180,  10, 130, 22,  7,    7,     false],
-                ["frost_eagle",             205,  10, 140, 24,  7,    7,     false],
-                ["bp_gargoyle",             140,  9,  140, 20,  5,    19,    false],
-                ["bp_ash_vulture",          160,  10, 125, 20,  5,    5,     false],
+                ["wild_wyvern_young",       340,  9,  145, 24,  7,    7,     false],
+                ["wild_wyvern",             580,  9,  175, 28,  9,    9,     true ],
+                ["wild_gryphon",            600,  9,  170, 26,  9,    9,     true ],
+                ["wild_eagle",              210,  10, 130, 22,  7,    7,     false],
+                ["frost_eagle",             240,  10, 140, 24,  7,    7,     false],
+                ["bp_gargoyle",             165,  9,  140, 20,  5,    19,    false],
+                ["bp_ash_vulture",          185,  10, 125, 20,  5,    5,     false],
                 ["vampiric_bat",            95,   10, 130, 22,  5,    5,     false],
                 ["rf_draugr_frost_raven",   120,  10, 120, 20,  3,    3,     false],
                 ["pale_barrow_crows",       115,  10, 120, 20,  3,    3,     true ],   // 散影鸦群：免疫定身
-                ["bp_flamewing_wyvern_boss",960, 9,  220, 35,  11,   11,    true ]
+                ["bp_flamewing_wyvern_boss",1150, 9,  220, 35,  11,   11,    true ]
             ];
             local netter = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Player, ox + 1, oy + 2, false);
             disableAsyncVSE(netter);
@@ -2286,10 +2286,10 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
 
                 // Cross the 40% threshold on an actual hit, from one HP above the boundary.
                 local hitInfo = clone ::Const.Tactical.HitInfo;
-                c.eq(boss.getHitpointsMax(),960,"rebalanced flamewing maximum");
-                boss.setHitpoints(385);
+                c.eq(boss.getHitpointsMax(),1150,"flamewing maximum");
+                boss.setHitpoints(461);
                 boss.getSkills().update();
-                c.ok(F.isAirborne(boss),"385 HP still airborne");
+                c.ok(F.isAirborne(boss),"461 HP still airborne");
                 hitInfo.DamageRegular = 1;
                 hitInfo.PaleMountPhysical <- true;
                 hitInfo.DamageDirect = 1.0;
@@ -2298,7 +2298,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 boss.onDamageReceived(boss, null, hitInfo);
                 boss.getSkills().update();
 
-                c.ok(boss.getHitpoints() == 384 && boss.isAlive(), "Flamewing Boss dropped to <=40% HP (" + boss.getHitpoints() + ")");
+                c.ok(boss.getHitpoints() == 460 && boss.isAlive(), "Flamewing Boss dropped to <=40% HP (" + boss.getHitpoints() + ")");
                 c.eq(F.isAirborne(boss), false, "Flamewing Boss <=40% HP atomically transitions to permanent Grounded Phase 2");
                 c.eq(boss.getBaseProperties().Reach, 11, "Flamewing Boss base Reach stays locked at 11 in Phase 2");
                 c.ok(boss.getCurrentProperties().getReach() >= 11, "Flamewing Boss current Reach >= 11 when Grounded in Phase 2");
