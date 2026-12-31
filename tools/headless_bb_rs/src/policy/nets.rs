@@ -434,3 +434,153 @@ pub(super) fn equipped_frontline(b: &mut FlatBattleState, uid: usize, foes: &[us
     }
     q.pay(b, uid, ti)
 }
+
+/// Paid repositioning from PlanA.netStep. A step only reserves a throw:
+/// the next decision rechecks target ownership, visibility and cost.
+pub(crate) fn air_step(b: &FlatBattleState, uid: usize) -> Option<(i16, i16, i16, i8)> {
+    use crate::hex::{compute_reachable, zoc_count_at_layer};
+    let a = &b.actors[uid];
+    if !a.front.sky_hunter
+        || !a.is_flying_rider()
+        || !a.is_airborne()
+        || a.is_rooted()
+        || a.flight.has_wing_injury()
+        || a.effects & EFF_SPEARWALL != 0
+        || a.skills & SK_THROW_NET == 0
+        || a.morale == MORALE_FLEEING
+        || zoc_count_at_layer(b, a.tile, a.side, true) > 0
+    {
+        return None;
+    }
+    let q = quote(a, -1).filter(|s| s.hand)?;
+    let reserve = hover_cost(a, b.map.is_night);
+    let budget = a.ap - q.ap;
+    if budget < 1 || a.mount.fat_left() < reserve + 3 {
+        return None;
+    }
+    let mut prey = Vec::new();
+    for i in 0..b.n_actors {
+        let t = &b.actors[i];
+        if t.side == a.side
+            || !t.is_airborne()
+            || t.non_combatant()
+            || !can_net_target(t)
+            || t.morale == MORALE_FLEEING
+            || t.is_stunned()
+            || !b.can_pinpoint(uid, a.tile, i)
+        {
+            continue;
+        }
+        let d = b.map.tile_dist(a.tile, t.tile);
+        if d <= 1 || d > q.max + 3 || air_net_chance(a, t, 1) < 28 {
+            continue;
+        }
+        if q.valid(b, uid, i) && air_net_chance(a, t, d) >= 28 {
+            return None;
+        }
+        let can_act = t.is_turn_done == 0 && t.ap >= 3;
+        let mut value = if can_act { 1.0_f32 } else { 0.60 };
+        let fall = full_crash_fall_base(t);
+        if i32::from(t.hp) <= if t.mount.riding { fall / 2 } else { fall } {
+            value += 0.72;
+        }
+        if t.mount.riding && i32::from(t.mount.dur) <= fall / 2 {
+            value += 0.50;
+        }
+        if can_act && t.flight.marked_target_uid >= 0 {
+            value += 0.20;
+        }
+        if can_act && t.skills & SK_THROW_NET != 0 && quote(t, -1).is_some() {
+            value += 0.24;
+        }
+        if can_act && can_charge(b, i, false) && best_charge(b, i, uid, false).is_some() {
+            value += 0.35;
+        }
+        prey.push((i, value.min(1.95)));
+    }
+    if prey.is_empty() {
+        return None;
+    }
+    // Threats are fixed for this decision. Avoid rescanning the army at each landing.
+    let mut nets = Vec::new();
+    if can_net_target(a) {
+        for i in 0..b.n_actors {
+            let t = &b.actors[i];
+            if t.side == a.side
+                || !t.alive_on_map()
+                || t.is_turn_done != 0
+                || t.morale == MORALE_FLEEING
+                || t.skills & SK_THROW_NET == 0
+                || !b.tracks_foe(uid, i)
+            {
+                continue;
+            }
+            if let Some(n) = quote(t, -1).filter(|n| n.hand) {
+                let advance = t.ap >= n.ap + 2
+                    && !t.is_rooted()
+                    && zoc_count_at_layer(b, t.tile, t.side, t.is_airborne()) == 0;
+                nets.push((i, n, advance));
+            }
+        }
+    }
+    let fall = full_crash_fall_base(a) / 2;
+    let price = if i32::from(a.hp) <= fall || i32::from(a.mount.dur) <= fall {
+        1.58
+    } else {
+        1.02
+    };
+    let rg = compute_reachable(b, uid, budget);
+    let mut current = 0.0;
+    let mut best = None;
+    for &tile in &rg.reachable[..rg.n_reach] {
+        let u = tile as usize;
+        let (ap, fat, steps) = (rg.best_ap[u], rg.best_fat[u], rg.best_steps[u]);
+        if tile == a.tile
+            || !(1..=3).contains(&steps)
+            || ap > budget
+            || fat + reserve > a.mount.fat_left()
+            || !can_hover_at(b, tile)
+            || b.fire_tile_turns[u] > 0
+            || zoc_count_at_layer(b, tile, a.side, true) > 0
+        {
+            continue;
+        }
+        let mut danger = 0.0;
+        for &(i, n, advance) in &nets {
+            let t = &b.actors[i];
+            let d = b.map.tile_dist(tile, t.tile);
+            if d < n.min || d > n.max + i32::from(advance) {
+                continue;
+            }
+            danger += air_net_chance(t, a, d.min(n.max)) as f32
+                * 0.01
+                * if d > n.max { 0.26 } else { 1.0 };
+        }
+        danger *= price;
+        if a.mount.fat_left() - fat < reserve + 3 {
+            danger += 0.28;
+        }
+        if danger >= 0.70 {
+            continue;
+        }
+        for &(i, value) in &prey {
+            let t = &b.actors[i];
+            let d = b.map.tile_dist(tile, t.tile);
+            if !(q.min..=q.max).contains(&d)
+                || (b.map.levels[u] - b.map.levels[t.tile as usize]).abs() > 2
+            {
+                continue;
+            }
+            let odds = air_net_chance(a, t, d);
+            if odds < 28 || !has_los_actors(b, uid, tile, i, t.tile) {
+                continue;
+            }
+            let score = odds as f32 * 0.01 * value - f32::from(ap) * 0.036 - danger * 0.8;
+            if score > current {
+                current = score;
+                best = Some((tile, ap, fat, steps));
+            }
+        }
+    }
+    best
+}

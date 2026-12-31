@@ -83,7 +83,7 @@ fn can_bite(b: &FlatBattleState, uid: usize, t: usize, p: &AttackProfile) -> boo
 // Native fly-over is one straight segment. Curved paths from the reach
 // grid cannot be sent to the game as a single skill. Transit and hover have
 // different occupancy rules, in particular over ground units and water.
-fn flights(b: &FlatBattleState, uid: usize, mut emit: impl FnMut(i16, i8, i16, i16)) {
+pub(super) fn flights(b: &FlatBattleState, uid: usize, mut emit: impl FnMut(i16, i8, i16, i16)) {
     let a = &b.actors[uid];
     if !a.is_airborne() || a.is_rooted() || !R::Over.ready(a) {
         return;

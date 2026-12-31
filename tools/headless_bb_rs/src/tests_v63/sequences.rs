@@ -738,3 +738,98 @@ fn a_free_spear_attack_leaves_room_for_a_paid_thrust_and_the_equipped_net() {
     }
     assert!(b.actors[1].is_rooted());
 }
+
+fn hunter_case(class: &str, armed: bool) -> FlatBattleState {
+    let mut rider = netter();
+    rider["fh"] = json!({"key":class,"skyHunter":i32::from(armed)});
+    rider["fl"] = json!({"air":1,"tko":-1,"lup":1,"ffmax":105,"sz":5,"gbat":1});
+    rider["mt"] = json!({"on":1,"id":"vampiric_bat_mount","fam":"giant_bat","dur":80,"durM":80,"fatM":105,"lt":1,"swA":4});
+    rider["skSlots"].as_array_mut().unwrap().push(json!([
+        "actives.pale_mount_bat_shriek",
+        4,
+        0,
+        1,
+        4,
+        0,
+        8
+    ]));
+    let mut foe = unit(2, 1, 4, 9);
+    foe["fl"] = json!({"solo":1,"air":1,"tko":-1,"ffmax":130,"sz":7});
+    board(vec![rider, foe, unit(3, 1, 6, 4)], vec![])
+}
+
+#[test]
+fn sky_hunters_reserve_net_and_hover_before_a_paid_step_and_recheck_the_throw() {
+    for (cls, flag) in [
+        ("goblin_sky_hunter", false),
+        ("bgp_undead_goblin_sky_hunter", false),
+        ("bgp_pet_goblin_sky_hunter", false),
+        ("player", true),
+    ] {
+        let mut b = hunter_case(cls, flag);
+        let from = b.actors[0].tile;
+        let actions = generate_candidates_unpruned_rs(&b, 0);
+        assert_eq!(step_flyer(&mut b, 0), Some(1));
+        let moved = b.actors[0];
+        assert_ne!(from, moved.tile, "{cls}");
+        assert!(actions
+            .iter()
+            .any(|x| x.kind == MOVE_ENGAGE_KIND && x.dest_tile == moved.tile));
+        assert!(moved.ap >= 6 && moved.ap < 9);
+        assert_eq!(moved.flight.breath_cd, 0);
+        assert!(moved.mount.fat_left() >= hover_cost(&moved, false));
+        let c = net(&b, 1);
+        let mut invalid = b.fast_clone(3);
+        invalid.actors[1].effects |= EFF_NET;
+        assert_eq!(
+            execute_candidate_rs(&mut invalid, 0, &c, REGIME_NO_FALLBACK),
+            0
+        );
+        assert_eq!(invalid.actors[0].ap, moved.ap);
+        assert_eq!(step_flyer(&mut b, 0), Some(1));
+        assert_eq!(b.actors[0].ap, moved.ap - 6);
+        assert_eq!(b.actors[0].flight.breath_cd, 0);
+    }
+}
+
+#[test]
+fn sky_hunters_cannot_stage_a_throw_with_exhausted_mount_or_inadequate_accuracy() {
+    for case in 0..4 {
+        let mut b = hunter_case("bgp_pet_goblin_sky_hunter", false);
+        let a = &mut b.actors[0];
+        match case {
+            0 => a.mount.fat = a.mount.fat_max,
+            1 => a.ap = 6,
+            2 => b.actors[1].flight.size_value = 10,
+            _ => a.r1_rsk_unbaked = 4.0,
+        }
+        assert!(
+            crate::policy::nets::air_step(&b, 0).is_none(),
+            "case {case}"
+        );
+        if case == 2 {
+            assert!(!can_net_target(&b.actors[1]));
+        }
+        if case == 3 {
+            assert_eq!(net_hitchance_vs_airborne(&b, 0, 1), 5);
+        }
+    }
+}
+
+#[test]
+fn the_hunt_and_elemental_breed_bonus_are_independent() {
+    let b = hunter_case("bgp_pet_goblin_sky_hunter", false);
+    assert!(b.actors[0].front.sky_hunter);
+    assert!(!b.actors[0].front.hunter_bat);
+    let mut other = hunter_case("player", false);
+    assert!(!other.actors[0].front.sky_hunter);
+    assert!(crate::policy::nets::air_step(&other, 0).is_none());
+    other.actors[2].flight.shriek_turns = 1;
+    let before = other.actors[0].ap;
+    assert!(!crate::policy::innate::step(&mut other, 0));
+    assert_eq!(other.actors[0].ap, before);
+    other.actors[2].flight.shriek_turns = 0;
+    assert!(crate::policy::innate::step(&mut other, 0));
+    assert_eq!(other.actors[0].ap, before - 4);
+    assert_eq!(other.actors[2].flight.shriek_turns, 2);
+}

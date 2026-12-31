@@ -60,6 +60,7 @@ pub use effects::{
     trigger_nine_lives_if_eligible, try_apply_grave_chill, try_apply_shellshocked,
     try_pale_death_prevention, validate_cover_ally_links,
 };
+pub(crate) use flight::air_net_chance;
 pub use flight::{
     apply_aerial_mount_death_fall, apply_kingfisher_melee_net, apply_shared_crash_fall,
     base_hover_weight, bone_dragon_cone_tiles, can_bone_dragon_breath, can_fly_through,

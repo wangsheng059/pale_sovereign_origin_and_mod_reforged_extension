@@ -36,7 +36,8 @@ pub fn step_flyer(b: &mut FlatBattleState, uid: usize) -> Option<u8> {
         return None;
     }
 
-    if a.is_airborne() && super::nets::intercept(b, uid) { return Some(1); }
+    if (a.is_airborne() || a.front.sky_hunter) && super::nets::intercept(b, uid) { return Some(1); }
+    if a.front.sky_hunter && a.is_airborne() && hunt_flyer(b, uid) { return Some(1); }
     if a.is_airborne() {
         // (a) Eagle Mark (`2 AP`, `0` fat) on highest-threat unmarked foe before attacking/diving.
         if try_eagle_mark(b, uid) {
@@ -61,7 +62,7 @@ pub fn step_flyer(b: &mut FlatBattleState, uid: usize) -> Option<u8> {
         }
 
         // (c) Wyvern / Vulture ranged spit (`4 AP`, `14` mount fat, r=2..4) when mount fatigue has headroom.
-        if (a.flight.has_spit_venom() || a.flight.shriek)
+        if !a.flight.shriek && a.flight.has_spit_venom()
             && a.mount.fat_left() >= 14 + next_hov
             && try_flyer_spit(b, uid)
         {
@@ -79,6 +80,9 @@ pub fn step_flyer(b: &mut FlatBattleState, uid: usize) -> Option<u8> {
         // - Ranged player/mirror flying rider: shoot best target in range (high-angle penalty, unobstructed LOS) or kite.
         // - Melee flying rider (e.g. on takeoff lock `tko == round` or charge cooldown): stage at dive distance `2..=range`
         //   instead of falling through to ground `step_ordinary`!
+        if a.flight.shriek && a.mount.fat_left() >= 14 + next_hov && try_flyer_spit(b, uid) {
+            return Some(1);
+        }
         if b.actors[uid].is_airborne() {
             if b.actors[uid].is_ranged() && try_airborne_ranged_step(b, uid) {
                 return Some(1);
@@ -116,6 +120,14 @@ pub fn step_flyer(b: &mut FlatBattleState, uid: usize) -> Option<u8> {
     }
 
     // (b) Take off when unengaged on ground and mount has enough fatigue for takeoff + 2 turns of hover!
+    // A grounded bat can still use its innate skill. Prefer takeoff if a
+    // visible air target can be hunted, or keep the paid charge when ready.
+    if a.flight.shriek && a.mount.fat_left() >= 14
+        && !(a.front.sky_hunter && can_take_off(b, uid) && has_air_target(b, uid))
+        && !can_charge(b, uid, false) && try_flyer_spit(b, uid)
+    {
+        return Some(1);
+    }
     let min_fat_room = i16::from(a.flight.takeoff_fat) + hov * 2;
     if can_take_off(b, uid)
         && a.mount.fat_left() >= min_fat_room
@@ -138,7 +150,7 @@ fn step_rider_stunned_aloft(b: &mut FlatBattleState, uid: usize) -> u8 {
         return 1;
     }
     let a = b.actors[uid];
-    if a.flight.has_spit_venom() && a.mount.fat_left() >= 14 && try_flyer_spit(b, uid) {
+    if (a.flight.has_spit_venom() || a.flight.shriek) && a.mount.fat_left() >= 14 && try_flyer_spit(b, uid) {
         return 1;
     }
     if let Some(p) = mount_strike(&a) {
@@ -881,4 +893,98 @@ fn try_flee_step(b: &mut FlatBattleState, uid: usize) -> bool {
     let Some((_, t)) = best else { return false };
     let tu = t as usize;
     move_actor(b, uid, t, rg.best_ap[tu], rg.best_fat[tu], rg.best_steps[tu])
+}
+
+fn air_prey(b: &FlatBattleState, uid: usize, i: usize) -> bool {
+    let a = &b.actors[uid];
+    let f = &b.actors[i];
+    f.side != a.side
+        && f.is_airborne()
+        && f.alive_on_map()
+        && !f.non_combatant()
+        && f.morale != MORALE_FLEEING
+        && b.can_pinpoint(uid, a.tile, i)
+}
+
+fn has_air_target(b: &FlatBattleState, uid: usize) -> bool {
+    (0..b.n_actors).any(|i| air_prey(b, uid, i))
+}
+
+/// Flight.AI.skyHunt handles actual hunters, including raised and companion variants.
+/// Reserve hover fatigue before switching from a paid net step to a longer approach.
+fn hunt_flyer(b: &mut FlatBattleState, uid: usize) -> bool {
+    let a = &b.actors[uid];
+    if !a.is_flying_rider() || !has_air_target(b, uid) {
+        return false;
+    }
+    let room = a.mount.fat_left() - hover_cost(a, b.map.is_night);
+    if room < 0 || a.flight.has_wing_injury() && room < hover_cost(a, b.map.is_night) {
+        return false;
+    }
+    if let Some((tile, ap, fat, steps)) = super::nets::air_step(b, uid) {
+        return move_actor(b, uid, tile, ap, fat, steps);
+    }
+    if !a.is_ranged() && a.skills & SK_PRIMARY_MELEE != 0 && try_same_layer_melee(b, uid) {
+        return true;
+    }
+    let a = &b.actors[uid];
+    if room < 3 || a.is_rooted() || a.is_ranged() || zoc_count_at_layer(b, a.tile, a.side, true) > 0
+    {
+        return false;
+    }
+    let range = if a.skills & SK_THROW_NET == 0 {
+        2
+    } else {
+        a.slot_range(SSID_THROW_NET, 1, 2).1.max(2)
+    };
+    let nettable = a.skills & SK_THROW_NET != 0
+        && (0..b.n_actors).any(|i| air_prey(b, uid, i) && can_net_target(&b.actors[i]));
+    let mut goal = None;
+    for i in 0..b.n_actors {
+        if !air_prey(b, uid, i) {
+            continue;
+        }
+        let f = &b.actors[i];
+        if nettable && !can_net_target(f) {
+            continue;
+        }
+        let distance = b.map.tile_dist(a.tile, f.tile);
+        if distance <= range {
+            continue;
+        }
+        if can_charge(b, uid, false) && can_net_target(f) && best_charge(b, uid, i, false).is_some()
+        {
+            return false;
+        }
+        if goal.is_none_or(|(best, _)| distance < best) {
+            goal = Some((distance, f.tile));
+        }
+    }
+    let Some((distance, goal)) = goal else {
+        return false;
+    };
+    let mut best = None;
+    super::rider_actions::flights(b, uid, |tile, _, ap, fat| {
+        if fat > room || zoc_count_at_layer(b, tile, a.side, true) > 0 {
+            return;
+        }
+        let d = b.map.tile_dist(tile, goal);
+        if d < 2 || d >= distance {
+            return;
+        }
+        let key = ((d - range).max(0), ap, d);
+        if best.is_none_or(|(prior, _)| key < prior) {
+            best = Some((key, tile));
+        }
+    });
+    let Some((_, tile)) = best else {
+        return false;
+    };
+    let c = super::CandidateAction::new(RiderAction::Over as u8, tile, -1, 84);
+    if !super::rider_actions::execute(b, uid, &c) {
+        return false;
+    }
+    #[cfg(feature = "decision-trace")]
+    super::observation::mark(b, uid, None, RiderAction::Over.sid(), -1, tile);
+    true
 }

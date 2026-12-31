@@ -404,6 +404,12 @@ pub(super) fn add_control_actions(
     let tgt_cap = if is_wide_enum { usize::MAX } else { 2 };
     let overwhelming_mopup = is_overwhelming_endgame_mopup(b, side, foes, n_active_foes);
 
+    if a.front.sky_hunter {
+        if let Some((tile, _, _, _)) = crate::policy::nets::air_step(b, uid) {
+            push_cand_dedup(alts, CandidateAction::new(MOVE_ENGAGE_KIND, tile, -1, 89));
+        }
+    }
+
     // One paid action per hand slot, or one loadout change with a spare net.
     let (slots, count) = a.matching_skill_slot_indices(&[SSID_THROW_NET]);
     for k in 0..count.max(1) {

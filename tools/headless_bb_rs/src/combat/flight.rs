@@ -321,7 +321,13 @@ pub fn net_hitchance_vs_airborne(b: &FlatBattleState, atk_uid: usize, tgt_uid: u
     if !can_net_target(t) || !a.alive_on_map() { return 0; }
     if !t.is_airborne() { return 100; }
     // F.getNetHitchance bypasses the normal projectile, cover and elevation modifiers.
-    let penalty = 10 * (b.map.tile_dist(a.tile, t.tile) - 1).max(0);
+    air_net_chance(a, t, b.map.tile_dist(a.tile, t.tile))
+}
+
+/// Also used when comparing future throwing positions before committing to a step.
+#[inline]
+pub(crate) fn air_net_chance(a: &FlatActor, t: &FlatActor, distance: i32) -> i32 {
+    let penalty = 10 * (distance - 1).max(0);
     let ranged = a.effective_rsk_float().round() as i32;
     (ranged - t.effective_rdef(0) - penalty + 5 * i32::from(a.net_trophy)).clamp(5, 95)
 }

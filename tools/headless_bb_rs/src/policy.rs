@@ -60,7 +60,7 @@ mod ghost;
 mod monsters;
 mod mentor;
 mod necromancy;
-mod nets;
+pub(crate) mod nets;
 mod orders;
 mod playout;
 mod regime;

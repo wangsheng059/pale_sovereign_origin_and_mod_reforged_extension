@@ -129,6 +129,7 @@ pub struct FrontUnit {
     pub greenskin: bool,
     pub bow: bool,
     pub hunter_bat: bool,
+    pub sky_hunter: bool,
     pub returned_ijirok: bool,
     pub root_effects: u32,
     pub no_raise: bool,
@@ -407,6 +408,13 @@ impl FlatActor {
         f.greenskin = yes(&v["green"]) || f.has(ORC) || key.starts_with("goblin_");
         f.bow = yes(&v["bow"]);
         f.hunter_bat = key == "goblin_sky_hunter";
+        // Prepared undead and companion hunters keep the aerial interception role.
+        // Weapon-specific damage bonuses still use the original breed restriction.
+        f.sky_hunter = yes(&v["skyHunter"])
+            || matches!(
+                v["key"].as_str().or_else(|| row["cls"].as_str()).unwrap_or(key),
+                "goblin_sky_hunter" | "bgp_undead_goblin_sky_hunter" | "bgp_pet_goblin_sky_hunter"
+            );
         f.returned_ijirok = yes(&v["returned"]);
         for status in v["status"].as_array().into_iter().flatten() {
             let Some(i) = status[0].as_u64().filter(|x| *x < N_FRONT_EFFECTS as u64) else {

@@ -7,6 +7,7 @@ F.frontierSnapshotJson <- function(a)
     local tile=a.getTile(), now=::Time.getRound(), tags=0, kind=fl.get("FH_Kind"), u=a.getCurrentProperties();
     local w=::Elemental.equipped(a,::Const.ItemSlot.Mainhand), typ=::Const.Items.WeaponType;
     local races=[], status=[], cd={}, info={key=key, size=f.bodySize(a)};
+    if (fl.has("pale_sky_hunter_loadout")) info.skyHunter <- 1;
     foreach (id,_ in f.Racials)
     {
         local sk=skills.getSkillByID("racial."+id);

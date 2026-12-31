@@ -299,23 +299,32 @@ pub(super) fn execute(b: &mut FlatBattleState, uid: usize, c: &CandidateAction) 
     acted
 }
 
-pub(super) fn step(b: &mut FlatBattleState, uid: usize) -> bool {
+pub(crate) fn step(b: &mut FlatBattleState, uid: usize) -> bool {
     let mut best = None;
     each(b, uid, |c| {
         let t = &b.actors[c.target_uid as usize];
-        let score = super::threat::enemy_threat_score(t)
-            + f32::from(c.prio_q)
-            + if c.kind == R::Shriek as u8 {
-                if t.flight.shriek_turns == 0 {
-                    12.
-                } else {
-                    -10.
-                }
-            } else if t.soul.venom == 0 && t.perks2 & PERK2_IMM_POISON == 0 {
-                8.
+        let score = if c.kind == R::Shriek as u8 {
+            // Flight.AI.innateValue deliberately excludes redundant panic attempts.
+            if t.flight.shriek_turns != 0
+                || t.morale_effect <= 0.0
+                || matches!(t.morale, MORALE_FLEEING | MORALE_IGNORE)
+            {
+                return;
+            }
+            if b.actor_effective_bravery(c.target_uid as usize) < 55.0 {
+                1.55
             } else {
-                0.
-            };
+                1.20
+            }
+        } else {
+            super::threat::enemy_threat_score(t)
+                + f32::from(c.prio_q)
+                + if t.soul.venom == 0 && t.perks2 & PERK2_IMM_POISON == 0 {
+                    8.
+                } else {
+                    0.
+                }
+        };
         if best.as_ref().is_none_or(|&(v, _)| score > v) {
             best = Some((score, c));
         }
