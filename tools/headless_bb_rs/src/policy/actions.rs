@@ -94,6 +94,7 @@ pub const FOOT_CHARGE_KIND: u8 = 107;
 pub const WARCRY_KIND: u8 = 108;
 pub const FLYER_ATTACK_KIND: u8 = 127;
 pub const INCANTATION_KIND: u8 = 128;
+pub const FISTS_KIND: u8 = 129;
 
 // Subtype constants for compact subtype-bearing kinds
 pub const SM_STANCE_HALF_SWORD: i16 = 1;

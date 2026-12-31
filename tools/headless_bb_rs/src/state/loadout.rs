@@ -212,6 +212,7 @@ impl LiveActorSkillMap {
     /// Resolve the exact original Battle Brothers `"actives.*"` skill ID for a selected `CandidateAction`
     /// directly from the parser-preserved `slot_sids` mapping (and col-6 `raw_rows` for bitmask-only actions).
     pub fn resolve_selected_skill_id(&self, a: &FlatActor, cand: &CandidateAction) -> String {
+        if cand.kind == crate::policy::FISTS_KIND { return "actives.hand_to_hand".into(); }
         if let Some(action)=super::RiderAction::from_kind(cand.kind) {
             return if action.ready(a) { action.sid().to_owned() } else { String::new() };
         }
@@ -1502,6 +1503,15 @@ impl FlatActor {
     /// Uses live/hydrated `SkillSlot` directly when present (avoiding double-discounting),
     /// falling back to template defaults + dynamic perk pricing (#73/#75/#77).
     #[inline]
+    pub fn bolt_reload_cost(&self) -> (i16, i16) {
+        // A loaded crossbow adds the reload skill only after the shot.
+        // Prefer a live quote. Earlier packets did not encode the mastery separately.
+        let trained = self.perks & PERK_MAST_XBOW != 0
+            || !self.crossbow_mastery_known && (self.enemy_reply || self.side != 0);
+        self.slot_ap_fat(SSID_RELOAD, 4, if trained { 15 } else { 20 })
+    }
+
+    #[inline]
     pub fn slot_ap_fat(&self, ssid: u8, def_ap: i16, def_fat: i16) -> (i16, i16) {
         if let Some(idx) = self.find_skill_slot_idx(ssid) {
             let sl = &self.skill_slots[idx];
@@ -1574,6 +1584,7 @@ impl FlatActor {
                 continue;
             }
             let mut ssid = ssid_from_name(sid);
+            if sid == "actives.hand_to_hand" && self.disarm_turns > 0 { ssid = SSID_DISARMED_FISTS; }
             let tac_b = tac_bit_from_sid(sid);
             let bomb_b = bomb_bit_from_sid(sid);
             let mut sec_fl = sec_flags_from_sid(sid);

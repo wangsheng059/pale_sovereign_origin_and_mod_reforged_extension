@@ -380,7 +380,7 @@ pub(super) fn add_wait_and_stances(
                     && (a.flags & FL_IS_LOADED) == 0
                     && (a.skills & SK_RELOAD) != 0
                     && a.ammo > 0
-                    && a.ap >= a.slot_ap_fat(SSID_RELOAD, 4, 20).0;
+                    && a.ap >= a.bolt_reload_cost().0;
                 if !unloaded_xbow_can_rl && min_foe_d >= 2 && (b.round <= 3 || (a.flags & FL_IS_THROW) != 0 || (a.flags2 & FL2_HAS_FIREARM) != 0) {
                     allow_wait = true;
                     let r1_screened_out_of_rng = b.round == 1

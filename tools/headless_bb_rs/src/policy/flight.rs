@@ -691,7 +691,7 @@ fn try_airborne_ranged_step(b: &mut FlatBattleState, uid: usize) -> bool {
         }
     }
     if (a.skills & SK_RELOAD) != 0 && (a.flags & FL_IS_LOADED) == 0 && !super::is_ranged_ammo_depleted(&a) {
-        let (rl_ap, rl_fat) = a.slot_ap_fat(SSID_RELOAD, 4, 15);
+        let (rl_ap, rl_fat) = a.bolt_reload_cost();
         if a.ap >= rl_ap && a.can_afford_skill_fat(rl_fat) {
             let cand = super::CandidateAction::new(super::RELOAD_KIND, a.tile, -1, 0);
             return super::execute_candidate_rs(b, uid, &cand, super::REGIME_NO_FALLBACK) != 0;

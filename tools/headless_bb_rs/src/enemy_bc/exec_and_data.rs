@@ -94,7 +94,7 @@ pub fn execute_enemy_bc_cand(b: &mut FlatBattleState, uid: usize, cand: &EnemyBc
                 return 0;
             }
             if cand.sub_op == ESUB_RELOAD_AND_SHOOT {
-                let (rel_ap, rel_fat) = b.actors[uid].slot_ap_fat(SSID_RELOAD, 4, 15);
+                let (rel_ap, rel_fat) = b.actors[uid].bolt_reload_cost();
                 if b.actors[uid].ap >= rel_ap && b.actors[uid].can_afford_skill_fat(rel_fat) {
                     b.actors[uid].ap -= rel_ap;
                     b.actors[uid].pay_action_fatigue(rel_fat);

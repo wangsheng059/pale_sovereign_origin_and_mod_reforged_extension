@@ -728,6 +728,7 @@ F.serializeActorPerksR6Json <- function( _ctx )
             }
         } catch (eIJ) {}
     }
+    s += ",\"hasCrossbowMastery\":" + (uSk.hasSkill("perk.mastery.crossbow") ? "true" : "false");
     if (uSk.hasSkill("perk.pale_ud_regenerative")) s += ",\"hasPReg\":true";
     if (uSk.hasSkill("perk.bgp_necro_regeneration")) s += ",\"hasNReg\":true";
     if (uSk.hasSkill("perk.bgp_necro_flesh_of_iron")) s += ",\"hasFoI\":true";
@@ -1396,7 +1397,7 @@ F.serializeActorSkillsJson <- function( _ctx )
             // A rider thrown off mid-search can slay mounts on foot, so the skill the saddle hides is sent too.
             if (ask0.isHidden() && !(asid0 == "actives.pale_slay_mount" && ::PaleSovereign.Mounts.isMounted(u))) continue;
             // Bare fists count where they are all an enemy has: monks, the sacrifice, the grave revenant.
-            if (asid0 == "" || asid0 == "actives.hand_to_hand" && (u.isPlayerControlled() || u.getMainhandItem() != null)) continue;
+            if (asid0 == "" || asid0 == "actives.hand_to_hand" && !uSk.hasSkill("effects.disarmed") && (u.isPlayerControlled() || u.getMainhandItem() != null)) continue;
             if (asid0 == "actives.companions_tame" || asid0 == "actives.leash_companion")
                 actPet.push(ask0);
             else if (this.isUnleashPetSkillID(asid0))

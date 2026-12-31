@@ -324,3 +324,90 @@ fn second_turn_reserves_a_linked_support_sequence_when_the_line_is_safe() {
     assert_eq!((b.actors[1].dynamic_ap_max(), b.actors[1].ap), (14, 14));
     assert_eq!(b.n_actors, 3);
 }
+
+#[test]
+fn reload_after_shooting_uses_the_actual_mastery_when_the_loaded_slot_was_hidden() {
+    for trained in [false, true] {
+        let mut shot = arbalester();
+        shot["isXbow"] = json!(true);
+        shot["isLoad"] = json!(true);
+        shot["hasCrossbowMastery"] = json!(trained);
+        shot["ammo"] = json!(8);
+        shot["skSlots"] = json!([["actives.shoot_bolt", 3, 4, 1, 6, 15, 13, 100, 0, 50, 137]]);
+        let mut b = board(vec![shot, unit(1, 0, 4, 6)], vec![]);
+        for kind in [ATTACK_PRIMARY_KIND, RELOAD_KIND] {
+            let c = generate_candidates_unpruned_rs(&b, 0)
+                .into_iter()
+                .find(|c| c.kind == kind)
+                .unwrap();
+            assert_eq!(execute_candidate_rs(&mut b, 0, &c, REGIME_NO_FALLBACK), 1);
+        }
+        assert_eq!(
+            (b.actors[0].ap, b.actors[0].fat),
+            (2, if trained { 19 } else { 24 })
+        );
+        assert_ne!(b.actors[0].flags & FL_IS_LOADED, 0);
+    }
+}
+
+#[test]
+fn mounted_spear_tax_returns_after_the_free_thrust_without_refreshing_the_live_board() {
+    let mut a = unit(1, 0, 4, 4);
+    a["mt"] = json!({"on":1,"id":"bone_warhorse","fam":"horse","dur":30,"durM":30,"fatM":78,"lt":1,"swA":4});
+    a["ap"] = json!(12);
+    a["apMax"] = json!(12);
+    a["wepM"] = json!(32);
+    a["hasMSp"] = json!(true);
+    a["pFat"] = json!(4);
+    a["skSlots"] = json!([["actives.thrust", 0, 4, 1, 1, 10, 9, 100, 0, 25, 137]]);
+    let mut b = board(vec![a, unit(2, 1, 4, 5)], vec![]);
+    for expected in [(12, 4), (7, 12)] {
+        let c = generate_candidates_unpruned_rs(&b, 0)
+            .into_iter()
+            .find(|c| c.kind == ATTACK_PRIMARY_KIND)
+            .unwrap();
+        assert_eq!(execute_candidate_rs(&mut b, 0, &c, REGIME_NO_FALLBACK), 1);
+        assert_eq!((b.actors[0].ap, b.actors[0].fat), expected);
+    }
+}
+
+#[test]
+fn disarmed_fists_do_not_carry_the_weapons_elements_or_survive_disarm_expiry() {
+    let mut a = unit(1, 0, 4, 4);
+    a["isDis"] = json!(true);
+    a["el"] = json!({"weapon":[0,0,[1,2,8,8,0]]});
+    a["skSlots"] = json!([["actives.hand_to_hand", 4, 5, 1, 1, 0, 9, 100, 0, 10, 33]]);
+    let mut b = board(vec![a, unit(2, 1, 4, 5)], vec![]);
+    b.expected_afterstate_mode = true;
+    let c = generate_candidates_unpruned_rs(&b, 0)
+        .into_iter()
+        .find(|c| c.kind == FISTS_KIND)
+        .unwrap();
+    assert!(c.slot_idx >= 0);
+    assert_eq!(execute_candidate_rs(&mut b, 0, &c, REGIME_NO_FALLBACK), 1);
+    assert_eq!((b.actors[0].ap, b.actors[0].fat), (5, 5));
+    assert_eq!(b.actors[1].elem.count(FIRE), 0);
+    b.actors[0].disarm_turns = 0;
+    assert_eq!(execute_candidate_rs(&mut b, 0, &c, REGIME_NO_FALLBACK), 0);
+    assert_eq!(b.actors[0].ap, 5);
+}
+
+#[test]
+fn fire_bomb_can_use_an_empty_center_between_enemies_and_must_not_be_reused() {
+    let mut a = unit(1, 0, 4, 4);
+    a["bombs"] = json!(1);
+    a["skSlots"] = json!([["actives.throw_fire_bomb", 5, 20, 1, 3, 0, 9, 100, 0, 0, 17]]);
+    let mut b = board(vec![a, unit(2, 1, 4, 6), unit(3, 1, 4, 8)], vec![]);
+    let c = generate_candidates_unpruned_rs(&b, 0)
+        .into_iter()
+        .find(|c| c.kind == THROW_BOMB_KIND)
+        .unwrap();
+    assert_eq!(b.occ_actor[c.dest_tile as usize], -1);
+    for i in [1, 2] {
+        assert_eq!(b.map.tile_dist(c.dest_tile, b.actors[i].tile), 1);
+    }
+    assert_eq!(execute_candidate_rs(&mut b, 0, &c, REGIME_NO_FALLBACK), 1);
+    b.actors[0].ap = 9;
+    assert_eq!(execute_candidate_rs(&mut b, 0, &c, REGIME_NO_FALLBACK), 0);
+    assert_eq!(b.actors[0].ap, 9);
+}

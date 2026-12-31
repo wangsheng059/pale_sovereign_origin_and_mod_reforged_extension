@@ -109,7 +109,7 @@ fn evaluate(sample: &Value) -> Value {
             if walk {
                 c.dest_tile == goal && c.kind != 0
             } else {
-                c.kind != 0 && cand_name(c) == expected
+                !matches!(c.kind, 0 | STEP_AND_ATTACK_KIND) && cand_name(c) == expected
             }
         })
     };
@@ -136,7 +136,7 @@ fn evaluate(sample: &Value) -> Value {
     let mut bound = false;
     let mut paid_target = false;
     for candidate in &wide {
-        if candidate.kind == 0 {
+        if matches!(candidate.kind, 0 | STEP_AND_ATTACK_KIND) {
             continue;
         }
         let name = cand_name(candidate);

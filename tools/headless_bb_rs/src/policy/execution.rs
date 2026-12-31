@@ -331,6 +331,7 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
     }
     let side = b.actors[uid].side;
     match cand.kind {
+        FISTS_KIND => u8::from(super::assault::punch(b, uid, cand.target_uid as usize)),
         FRONTIER_KIND => u8::from(super::frontier_skills::execute(b,uid,cand)),
         FLYER_ATTACK_KIND => u8::from(super::innate::execute(b,uid,cand)),
         INCANTATION_KIND => u8::from(super::incantations::execute(b,uid,cand)),
@@ -1023,7 +1024,9 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
         35 => {
             // Spearwall: exact `slot_ap_fat(SSID_SPEARWALL, 4, 30)`, blocks rushing beasts/melee with AoO!
             let (spw_ap, fc) = b.actors[uid].slot_ap_fat(SSID_SPEARWALL, 4, 30);
-            if !b.actors[uid].is_airborne() && (b.actors[uid].skills & SK_SPEARWALL) != 0 && (b.actors[uid].effects & EFF_SPEARWALL) == 0
+            if !b.actors[uid].is_airborne() && b.actors[uid].disarm_turns == 0
+                && !b.actors[uid].is_live_slot_root_unusable(SSID_SPEARWALL)
+                && (b.actors[uid].skills & SK_SPEARWALL) != 0 && (b.actors[uid].effects & EFF_SPEARWALL) == 0
                 && b.actors[uid].ap >= spw_ap && b.actors[uid].can_afford_skill_fat(fc)
             {
                 b.actors[uid].ap -= spw_ap;
@@ -1209,7 +1212,7 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
                 let (rl_ap, rl_fat) = if is_fa_rl {
                     a.slot_ap_fat(SSID_RELOAD_HANDGONNE, 6, 15)
                 } else {
-                    a.slot_ap_fat(SSID_RELOAD, 4, 15)
+                    a.bolt_reload_cost()
                 };
                 if a.ap >= rl_ap && a.can_afford_skill_fat(rl_fat) {
                     b.actors[uid].ap -= rl_ap;

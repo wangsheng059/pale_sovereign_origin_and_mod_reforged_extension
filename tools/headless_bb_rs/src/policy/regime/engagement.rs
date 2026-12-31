@@ -194,7 +194,7 @@ pub(super) fn try_attacks_and_walls(
                 }
             }
             let is_xbow_rl_e = (a.flags & FL_IS_XBOW) != 0 && (a.skills & SK_RELOAD) != 0 && a.ammo > 0;
-            let rl_ap_e = if is_xbow_rl_e { a.slot_ap_fat(SSID_RELOAD, 4, 15).0 } else { 0 };
+            let rl_ap_e = if is_xbow_rl_e { a.bolt_reload_cost().0 } else { 0 };
             let all_obstructed_by_allies = cur_clear_cnt_e == 0 && cur_ally_blk_cnt_e > 0;
             let max_pre_mv_ap = if all_obstructed_by_allies {
                 (a.ap - pri.ap_cost).min(5)

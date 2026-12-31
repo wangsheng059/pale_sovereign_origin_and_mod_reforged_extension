@@ -1177,7 +1177,7 @@ pub(super) fn add_movement_actions(
             && !cur_adj_eng_ally
         {
             let rl_ap_chk = if (a.flags & FL_IS_XBOW) != 0 && (a.skills & SK_RELOAD) != 0 && a.ammo > 0 {
-                a.slot_ap_fat(SSID_RELOAD, 4, 20).0
+                a.bolt_reload_cost().0
             } else {
                 0
             };
@@ -1307,7 +1307,7 @@ pub(super) fn add_movement_actions(
                 && has_ranged_target_from(t)
             {
                 let xbow_row2_ap_ok = if (a.flags & FL_IS_XBOW) != 0 && (a.skills & SK_RELOAD) != 0 && a.ammo > 0 {
-                    let (rl_ap_r2, _) = a.slot_ap_fat(SSID_RELOAD, 4, 20);
+                    let (rl_ap_r2, _) = a.bolt_reload_cost();
                     if (a.flags & FL_IS_LOADED) != 0 {
                         // Preserve 4-AP same-turn Reload whenever an unobstructed shot already exists;
                         // only spend >2 AP sacrificing same-turn Reload when all current shots are obstructed or out of range!
@@ -1422,7 +1422,7 @@ pub(super) fn add_movement_actions(
                 && (a.skills & SK_RELOAD) != 0
                 && a.ammo > 0
             {
-                let (rl_ap_mc, _) = a.slot_ap_fat(SSID_RELOAD, 4, 20);
+                let (rl_ap_mc, _) = a.bolt_reload_cost();
                 if (a.flags & FL_IS_LOADED) != 0 {
                     !(has_ranged_shot_now && a.ap >= pri.ap_cost + rl_ap_mc && b.map.levels[tu] <= cur_lvl && ap_left < pri.ap_cost + rl_ap_mc)
                 } else {
@@ -2315,7 +2315,7 @@ pub(super) fn add_movement_actions(
                                 && (a.skills & SK_RELOAD) != 0
                                 && a.ammo > 0
                             {
-                                let (rl_ap_sa, rl_fat_sa) = a.slot_ap_fat(SSID_RELOAD, 4, 20);
+                                let (rl_ap_sa, rl_fat_sa) = a.bolt_reload_cost();
                                 if ap_left >= pri_ap_t + rl_ap_sa && a.can_afford_skill_fat(mv_fat + pri_fat_t + rl_fat_sa) {
                                     24.0
                                 } else {

@@ -576,6 +576,10 @@ fn parse_live_public_value_inner(
                 a.flags |= FL_IS_RANGED;
                 if av.get("isLoad").and_then(|x| x.as_bool()).unwrap_or(true) { a.flags |= FL_IS_LOADED; }
                 if av.get("isXbow").and_then(|x| x.as_bool()).unwrap_or(false) { a.flags |= FL_IS_XBOW; a.skills |= SK_RELOAD; }
+            if let Some(trained) = av["hasCrossbowMastery"].as_bool() {
+                a.crossbow_mastery_known = true;
+                if trained { a.perks |= PERK_MAST_XBOW; }
+            }
                 if av.get("isBow").and_then(|x| x.as_bool()).unwrap_or(false) { a.flags |= FL_IS_BOW; }
                 if av.get("isThrow").and_then(|x| x.as_bool()).unwrap_or(false) { a.flags |= FL_IS_THROW; }
                 a.ammo = av.get("ammo").and_then(|x| x.as_i64()).unwrap_or(10) as i8;

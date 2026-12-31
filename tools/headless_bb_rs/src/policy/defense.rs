@@ -151,7 +151,7 @@ pub fn evaluate_spearwall_potential_rs(b: &FlatBattleState, uid: usize) -> Spear
         if df < 2 || df > max_df {
             continue;
         }
-        let e_zoc = zoc_count_at(b, e.tile, e.side);
+        let e_zoc = crate::hex::actor_zoc_count_at(b, i, e.tile);
         let e_pending = e.is_turn_done == 0 || b.round <= 2;
         if e_zoc > 0 || !e_pending {
             continue;

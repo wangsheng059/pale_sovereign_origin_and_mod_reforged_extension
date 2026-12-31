@@ -152,6 +152,16 @@ impl FlatActor {
     }
 }
 
+impl FlatActor {
+    fn paid_spear_ap(&self) -> i16 {
+        // Mounted racial applies the one-point melee tax only to nonzero attacks.
+        let base = self.primary_attack_slot_idx()
+            .map(|i| i16::from(self.slot_base_ap[i])).unwrap_or(4).max(4);
+        let tax = i16::from(self.mount.riding && !self.mount.has_perk(HORSE_COMBAT));
+        i16::from(self.pri_ap).max(base + tax)
+    }
+}
+
 impl AttackProfile {
     /// V4.1 Rule 3 (`flight.nut::isGhostWardPhysicalHit`): `effects.pale_ghost_ward` ONLY blocks
     /// non-spell physical attacks (physical melee, physical ranged, beast physical attacks).
@@ -323,7 +333,7 @@ impl AttackProfile {
             if is_live && a.live_spear_zero_baked != 0 {
                 // Live slot already carries 0 AP & half fatigue; un-bake on 2nd swing or excess movement inside MCTS.
                 if a.spear_mastery_spent != 0 || a.tiles_moved > max_sp_mv {
-                    ap_c = (a.pri_ap as i16).max(4);
+                    ap_c = a.paid_spear_ap();
                     fat_c = (fat_c * 2).max(a.pri_fat as i16);
                 }
             } else if !is_live && a.spear_mastery_spent == 0 && a.tiles_moved <= max_sp_mv {
@@ -537,11 +547,13 @@ impl AttackProfile {
         const MEAN_DAMAGE: f32 = 7.5;
         let mut p = Self::vampire_bite_of(a);
         #[cfg(feature = "decision-trace")]
-        {p.source_slot=None;}
+        {p.source_slot=a.find_skill_slot_idx(SSID_DISARMED_FISTS);}
         p.is_vampire_bite = false;
+        p.channel = ChannelRule::Physical;
         p.dmg_meta = SDMG_KNOWN | SDMG_BLUNT;
-        (p.ap_cost, p.fat_cost, p.min_r, p.max_r) = (4, 5, 1, 1);
-        p.fat_is_final = false;
+        (p.ap_cost, p.fat_cost) = a.slot_ap_fat(SSID_DISARMED_FISTS, 4, 5);
+        (p.min_r, p.max_r) = (1, 1);
+        p.fat_is_final = true;
         p.hit_bonus = 0;
         p.dir_mult = 0.1;
         p.dmg_mult = 2.0 * MEAN_DAMAGE / f32::from((a.dmg_min + a.dmg_max).max(1));
@@ -712,7 +724,7 @@ impl AttackProfile {
         if !self.is_ranged && (a.perks & PERK_MAST_SPEAR) != 0 && (a.flags2 & FL2_HAS_SPEAR_WEP) != 0 {
             let max_sp_mv = if a.is_2h() { 0 } else { 1 };
             if ap_c == 0 && a.spear_mastery_spent == 0 && a.tiles_moved <= max_sp_mv && new_tiles_moved > max_sp_mv {
-                ap_c = (a.pri_ap as i16).max(4);
+                ap_c = a.paid_spear_ap();
                 fat_c = (fat_c * 2).max(a.pri_fat as i16);
             }
         }

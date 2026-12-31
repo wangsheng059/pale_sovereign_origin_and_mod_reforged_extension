@@ -222,6 +222,7 @@ pub const SSID_MIRROR_IMAGE: u8 = 202;
 pub const SSID_WYVERN_SPIT: u8 = 235;
 pub const SSID_WYVERN_STING: u8 = 236;
 pub const SSID_VULTURE_EMBER: u8 = 237;
+pub const SSID_DISARMED_FISTS: u8 = 238;
 
 /// Strikes that only answer a mover. They are no action, and their price may be out of anyone's reach.
 pub const fn is_zoc_strike(ssid: u8) -> bool {

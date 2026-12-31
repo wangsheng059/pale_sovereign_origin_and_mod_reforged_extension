@@ -14,6 +14,12 @@ ENGINE = ROOT / "tools/headless_bb_rs"
 SOURCE = ENGINE / "target/ai_reference"
 REV = "33c0cc3bb5d05d56034deb7d68d5ec013c69d04e"
 MARKS = [
+    ("policy/necromancy.rs", "b.consume_corpse(cu);",
+     'b.actors[uid].find_skill_slot_idx(SSID_FLESH_REFORGE),"actives.bgp_necro_flesh_reforge",ti as i16,b.actors[ti].tile'),
+    ("policy/necromancy.rs", "b.actors[uid].ap -= inf_ap;",
+     'b.actors[uid].find_skill_slot_idx(SSID_NECRO_INFUSION),"actives.bgp_necro_infusion",ti as i16,b.actors[ti].tile'),
+    ("policy/necromancy.rs", "b.actors[uid].ap -= ps_ap;",
+     'eff_slot,if is_skel {"actives.pale_summon_skeleton"} else {"actives.pale_summon_zombie"},-1,st'),
     ("policy/execution.rs", "b.actors[uid].ap -= ss_ap;",
      'None,"actives.split_shield",ti as i16,b.actors[ti].tile'),
     ("policy/execution.rs", "b.actors[uid].ap -= sw_ap;\n                b.actors[uid].spend_skill_fat(fc);\n                b.actors[uid].used_skill = 1;\n                b.actors[uid].effects |= EFF_SHIELDWALL;",
@@ -64,7 +70,8 @@ def prepare():
         archive.extractall(SOURCE)
     shutil.copyfile(ENGINE / "Cargo.lock", SOURCE / "Cargo.lock")
     (SOURCE / "examples").mkdir(exist_ok=True)
-    shutil.copyfile(ENGINE / "examples/ai_decisions.rs", SOURCE / "examples/ai_decisions.rs")
+    for example in ("ai_decisions.rs", "ai_sequences.rs"):
+        shutil.copyfile(ENGINE / "examples" / example, SOURCE / "examples" / example)
     for file, needle, receipt in MARKS:
         mark = '#[cfg(feature="decision-trace")]\ncrate::policy::observation::mark(b,uid,' + receipt + ');\n'
         replace(file, needle, mark + needle)
@@ -78,4 +85,4 @@ def prepare():
 if __name__ == "__main__":
     prepare()
     subprocess.run(["cargo", "build", "--offline", "--locked", "--no-default-features",
-                    "--features", "decision-trace", "--example", "ai_decisions"], check=True, cwd=SOURCE)
+                    "--features", "decision-trace", "--example", "ai_decisions", "--example", "ai_sequences"], check=True, cwd=SOURCE)

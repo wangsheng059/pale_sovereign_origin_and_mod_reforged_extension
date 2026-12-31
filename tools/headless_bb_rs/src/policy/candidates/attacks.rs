@@ -86,7 +86,7 @@ pub(super) fn add_special_attacks(
             (pri_ta.ap_cost, pri_ta.fat_cost)
         };
         let fat_headroom_ta = if is_fa_ta { 0 } else { 10 };
-        let (rl_ap_ta, rl_fat_ta) = a.slot_ap_fat(SSID_RELOAD, 4, if a.side == 1 { 15 } else { 20 });
+        let (rl_ap_ta, rl_fat_ta) = a.bolt_reload_cost();
         let xbow_can_shoot_and_rl = !is_fa_ta
             && (a.flags & FL_IS_XBOW) != 0
             && (a.skills & SK_RELOAD) != 0

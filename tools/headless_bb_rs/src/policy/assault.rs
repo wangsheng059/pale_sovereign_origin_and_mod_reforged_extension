@@ -147,3 +147,78 @@ pub(super) fn execute(b: &mut FlatBattleState, uid: usize, c: &CandidateAction) 
     }
     true
 }
+
+pub(super) fn can_punch(b: &FlatBattleState, uid: usize, ti: usize) -> bool {
+    if ti >= b.n_actors {
+        return false;
+    }
+    let (a, t) = (&b.actors[uid], &b.actors[ti]);
+    let slot = a.find_skill_slot_idx(SSID_DISARMED_FISTS);
+    if a.disarm_turns <= 0
+        || !a.alive_on_map()
+        || a.is_stunned()
+        || a.is_sleeping()
+        || a.is_swallowed()
+        || a.is_captive()
+        // Old live collectors omitted the skill on a disarmed player. Only infer
+        // it for V6.3 weapon users without another explicit body attack.
+        || (slot.is_none() && (!a.elem.enabled() || a.flags & FL_BEAST != 0 || a.pri_is_wep == 0
+            || a.has_skill_slot(SSID_PALE_HEAVY_STOMP)))
+        || slot.is_some_and(|i| a.is_live_slot_idx_root_unusable(i))
+        || a.side == t.side
+        || !t.alive_on_map()
+        || t.non_combatant()
+        || !a.same_layer(t)
+        || b.map.tile_dist(a.tile, t.tile) != 1
+        || !a.is_airborne()
+            && (b.map.levels[a.tile as usize] - b.map.levels[t.tile as usize]).abs() > 1
+        || !b.is_root_skill_target_ok(uid, slot, SSID_DISARMED_FISTS, ti)
+    {
+        return false;
+    }
+    let p = crate::combat::AttackProfile::fists_of(a);
+    a.ap >= p.ap_cost && a.can_afford_skill_fat(p.fat_cost)
+}
+
+pub(super) fn fists(
+    b: &FlatBattleState,
+    uid: usize,
+    foes: &[usize],
+    out: &mut Vec<CandidateAction>,
+) {
+    let a = &b.actors[uid];
+    let slot = a
+        .find_skill_slot_idx(SSID_DISARMED_FISTS)
+        .map_or(-1, |i| i as i8);
+    for &i in foes {
+        if can_punch(b, uid, i) {
+            out.push(CandidateAction::with_slot(
+                super::FISTS_KIND,
+                slot,
+                a.tile,
+                i as i16,
+                if b.actors[i].hp <= 10 { 78 } else { 35 },
+            ));
+        }
+    }
+}
+
+pub(super) fn punch(b: &mut FlatBattleState, uid: usize, ti: usize) -> bool {
+    if !can_punch(b, uid, ti) {
+        return false;
+    }
+    let p = crate::combat::AttackProfile::fists_of(&b.actors[uid]);
+    let paid = crate::combat::execute_attack(b, uid, ti, &p);
+    #[cfg(feature = "decision-trace")]
+    if paid {
+        super::observation::mark(
+            b,
+            uid,
+            None,
+            "actives.hand_to_hand",
+            ti as i16,
+            b.actors[ti].tile,
+        );
+    }
+    paid
+}

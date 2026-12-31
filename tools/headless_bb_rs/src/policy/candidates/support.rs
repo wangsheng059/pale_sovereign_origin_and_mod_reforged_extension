@@ -596,38 +596,49 @@ pub(super) fn add_support_and_items(
         for bsub in [BOMB_SUB_FIRE, BOMB_SUB_DAZE, BOMB_SUB_ACID, BOMB_SUB_HOLY] {
             let (actions, n_act) = BombAction::prepare_all(b, uid, bsub);
             for action in actions[..n_act].iter().flatten() {
-                let mut best_b: Option<(f32, i16)> = None;
+                let slot = if action.in_bag { SLOT_IDX_BAG } else { action.slot_idx.map_or(-1, |i| i as i8) };
+                let mut centers = Vec::new();
+                let mut seen = [0u64; MAX_TILES.div_ceil(64)];
                 for &fi in foes {
-                    let fe = &b.actors[fi];
-                    if bsub == BOMB_SUB_FIRE && fe.is_airborne() { continue; }
-                    let ft = fe.tile;
-                    if !action.can_target(b, uid, ft) { continue; }
-                    if bsub == BOMB_SUB_HOLY && !fe.is_undead() { continue; }
-                    let mut n_foe = 0i32;
-                    let mut n_ally = 0i32;
-                    let mut arm_sum = 0i32;
-                    let single_air = fe.is_airborne() && matches!(bsub, BOMB_SUB_ACID | BOMB_SUB_HOLY);
-                    for j in 0..b.n_actors {
-                        let o = &b.actors[j];
-                        if !o.alive() || o.tile < 0 || b.map.tile_dist(ft, o.tile) > 1 { continue; }
-                        if single_air && j != fi { continue; }
-                        if bsub == BOMB_SUB_FIRE && o.is_airborne() { continue; }
-                        if !single_air && matches!(bsub, BOMB_SUB_ACID | BOMB_SUB_HOLY) && o.is_airborne() { continue; }
-                        if o.side == side {
-                            n_ally += 1;
-                        } else if bsub != BOMB_SUB_HOLY || o.is_undead() {
-                            n_foe += 1;
-                            arm_sum += (o.body_arm + o.head_arm) as i32;
+                    let enemy = &b.actors[fi];
+                    let tiles = &b.map.neighbors[enemy.tile as usize];
+                    // A ground blast may be centered in a gap to catch two enemies without hitting a friend.
+                    let gap = matches!(bsub, BOMB_SUB_FIRE | BOMB_SUB_DAZE);
+                    for tile in std::iter::once(enemy.tile).chain(tiles.iter().copied().take(if gap { 6 } else { 0 })) {
+                        if tile < 0 { continue; }
+                        let t = tile as usize;
+                        let bit = 1u64 << (t % 64);
+                        if seen[t/64] & bit != 0 || !action.can_target(b, uid, tile) { continue; }
+                        seen[t/64] |= bit;
+                        let occupant = b.occ_actor[t];
+                        if !gap && bsub == BOMB_SUB_HOLY && !enemy.is_undead() { continue; }
+                        let single_air = !gap && occupant >= 0 && b.actors[occupant as usize].is_airborne();
+                        let mut n = 0;
+                        let mut armor = 0;
+                        let mut risk = 0.0f32;
+                        let mut friendly = false;
+                        for at in std::iter::once(tile).chain(b.map.neighbors[t].iter().copied()) {
+                            if at < 0 || single_air && at != tile { continue; }
+                            let Ok(j) = usize::try_from(b.occ_actor[at as usize]) else { continue; };
+                            let o = &b.actors[j];
+                            if !o.alive_on_map() || o.is_airborne() && !single_air && bsub != BOMB_SUB_DAZE { continue; }
+                            if o.side == side { friendly = true; break; }
+                            if bsub == BOMB_SUB_HOLY && !o.is_undead() || !b.tracks_foe(uid, j) { continue; }
+                            n += 1;
+                            armor += i32::from(o.body_arm) + i32::from(o.head_arm);
+                            risk = risk.max(enemy_threat_score(o));
+                        }
+                        if friendly || n == 0 { continue; }
+                        if n >= 2 || bsub == BOMB_SUB_ACID && armor >= 240 || bsub == BOMB_SUB_HOLY {
+                            let score = n as f32 * 45.0 + armor as f32 * 0.08 + risk * 0.4 + if occupant >= 0 { 1.0 } else { 0.0 };
+                            centers.push((score, tile));
                         }
                     }
-                    if n_ally == 0 && (n_foe >= 2 || (bsub == BOMB_SUB_ACID && arm_sum >= 240) || (bsub == BOMB_SUB_HOLY && n_foe >= 1)) {
-                        let sc = (n_foe as f32) * 45.0 + (arm_sum as f32) * 0.08 + enemy_threat_score(fe) * 0.4;
-                        if best_b.map_or(true, |(bs, _)| sc > bs) { best_b = Some((sc, ft)); }
-                    }
                 }
-                if let Some((_, bt)) = best_b {
-                    let b_slot = if action.in_bag { SLOT_IDX_BAG } else { action.slot_idx.map_or(-1, |i| i as i8) };
-                    push_cand_dedup(alts, CandidateAction::with_slot(THROW_BOMB_KIND, b_slot, bt, bsub, 94));
+                centers.sort_by(|a, b| b.0.total_cmp(&a.0));
+                let cap = if ctx.is_unpruned_audit { usize::MAX } else if is_wide_enum { 3 } else { 1 };
+                for (rank, &(_, tile)) in centers.iter().take(cap).enumerate() {
+                    push_cand_dedup(alts, CandidateAction::with_slot(THROW_BOMB_KIND, slot, tile, bsub, 94 - rank as i16 * 8));
                 }
             }
         }
@@ -720,7 +731,7 @@ pub(super) fn add_support_and_items(
                         sc_items.push((sc, fi as i16));
                     }
                 }
-                push_top_targets_slot(alts, &mut sc_items, 2, RF_SANGUINE_CURSE_KIND, sc_slot_opt.map_or(-1, |i| i as i8), a.tile, 92, 6);
+                push_top_targets_slot(alts, &mut sc_items, tgt_cap, RF_SANGUINE_CURSE_KIND, sc_slot_opt.map_or(-1, |i| i as i8), a.tile, 92, 6);
             }
         }
     }
@@ -1314,7 +1325,7 @@ pub(super) fn add_uc_actions(
         ..
     } = *ctx;
     let tgt_cap = if is_wide_enum { usize::MAX } else { 2 };
-    let tile_cap = if is_wide_enum { 6 } else { 2 };
+    let tile_cap = if is_unpruned_audit { usize::MAX } else if is_wide_enum { 6 } else { 2 };
 
     // (101) `actives.uc_necrosavant_bite`: 0 physical damage, dual Resolve subjugation check.
     if let Some(si) = a.find_skill_slot_idx(SSID_UC_NECROSAVANT_BITE) {

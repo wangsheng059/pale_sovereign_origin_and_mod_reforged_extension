@@ -184,11 +184,18 @@ pub(super) fn add_defensive_actions(
     let spw_slot = a.find_skill_slot_idx(SSID_SPEARWALL).map_or(-1, |i| i as i8);
     let (spw_ap_c, spw_fat_c) = a.slot_ap_fat(SSID_SPEARWALL, 4, 30);
     if (a.skills & SK_SPEARWALL) != 0 && (a.effects & EFF_SPEARWALL) == 0 && my_zoc == 0
+        && !a.is_airborne() && a.disarm_turns == 0 && !a.is_live_slot_root_unusable(SSID_SPEARWALL)
         && a.ap >= spw_ap_c && a.can_afford_skill_fat(spw_fat_c)
     {
         let spw_pot = evaluate_spearwall_potential_rs(b, uid);
-        if spw_pot.valid_for_cand {
-            let spw_prio = if has_orc_charger_threat || has_beast_rush_threat || spw_pot.has_charger_or_beast_threat || spw_pot.unscreened_rusher_total >= 1 || b.squad_line_anchor == 2 {
+        let dive = ctx.is_wide_enum && (0..b.n_actors).any(|i| {
+            let e = &b.actors[i];
+            e.alive_on_map() && e.side != a.side && e.is_airborne() && e.flight.can_dive_on_round(b.round)
+                && !e.is_ranged() && e.mount.cooldown == 0 && e.morale != MORALE_FLEEING
+                && (2..=i32::from(charge_range(e)) + 1).contains(&b.map.tile_dist(a.tile, e.tile))
+        });
+        if spw_pot.valid_for_cand || dive {
+            let spw_prio = if !spw_pot.valid_for_cand { 35 } else if has_orc_charger_threat || has_beast_rush_threat || spw_pot.has_charger_or_beast_threat || spw_pot.unscreened_rusher_total >= 1 || b.squad_line_anchor == 2 {
                 93
             } else if spw_pot.on_choke_or_high_ground {
                 82
@@ -214,7 +221,7 @@ pub(super) fn add_defensive_actions(
             let (rl_ap_c, rl_fat_c) = if is_fa_rl {
                 a.slot_ap_fat(SSID_RELOAD_HANDGONNE, 6, 15)
             } else {
-                a.slot_ap_fat(SSID_RELOAD, 4, 15)
+                a.bolt_reload_cost()
             };
             if a.ap >= rl_ap_c && a.can_afford_skill_fat(rl_fat_c) {
                 push_cand_dedup(alts, CandidateAction::with_slot(RELOAD_KIND, rl_slot, a.tile, -1, 92));

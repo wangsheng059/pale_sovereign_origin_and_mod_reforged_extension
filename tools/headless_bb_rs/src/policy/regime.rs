@@ -739,6 +739,11 @@ pub fn step_ordinary(b: &mut FlatBattleState, uid: usize, regime: u8) -> u8 {
     // 8. Attack best target currently in range!
     let pri = AttackProfile::primary_of(&a);
 
+    if a.disarm_turns > 0 && my_zoc > 0 && a.n_bag_weapons == 0 {
+        let target = foes[..nf].iter().copied().filter(|&i| super::assault::can_punch(b, uid, i))
+            .min_by_key(|&i| b.actors[i].hp);
+        if target.is_some_and(|ti| super::assault::punch(b, uid, ti)) { return 1; }
+    }
     if let Some(result) = engagement::try_attacks_and_walls(b, &ctx, pri, living_tactics, adj_unhold_fling, sw_ap_s, sw_fat_s) {
         return result;
     }
