@@ -37,9 +37,9 @@ def coordinates(name, i, xy):
         # seat the open crown on the brow without changing its eye clearance.
         if i == 0:
             if "thorn_crown" in name:
-                dx, dy = -1, dy - 4
+                dx, dy = -12, dy - 4
             else:
-                dx, dy = 2, dy + 2
+                dx, dy = -9, dy + 2
         elif "wolf_helm" in name:
             # Hollowed face arch sits cleanly over brow and ears with zero eye occlusion.
             dx, dy = -1, dy + 3.5
@@ -58,7 +58,8 @@ def register(sprites):
     for name in ("bust_fh_silk_coat", "bust_fh_silk_coat_damaged"):
         coat = sprites[name]
         x0, x1, y0, y1 = coat["xy"]
-        coat["xy"] = (x0, x1, y0, y1 - 2)
+        # The neck opening is between the gold clasps, ahead of the sleeve.
+        coat["xy"] = (x0 + 5, x1 + 5, y0, y1 - 2)
 
 
 def remap(data):

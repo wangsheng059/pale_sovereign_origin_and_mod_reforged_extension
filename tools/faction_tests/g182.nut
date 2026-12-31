@@ -1,5 +1,5 @@
 // Item 4 live visual acceptance scaffold for V4.6 people, beasts, mammoths, bardings,
-// flyers (HEAD +32 px HP-bar baseline), risen undead, pets, and corpse decals.
+// flyers (HEAD +25 px HP-bar baseline), risen undead, pets, and corpse decals.
 // Read-only with respect to saves and persistent settings; no common.nut/run_suite.py edits.
 local mod = ::Hooks.register("z_tmp_cavalry_test_g182", "1.0.0", "V4.6 visual acceptance gallery");
 mod.hook("scripts/states/world_state", function(q)
@@ -227,7 +227,7 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                         mountY = a.getSpriteOffset("pale_mount_back").Y;
                         lift = mountY - look.Mount.Y;
                         c.ok(::Math.abs(bodyY - look.Rider.Y - lift) < 1.0, page + " " + tag + " seat coupling");
-                        if (Fl.isAirborne(a)) c.ok(lift >= 13 && lift <= 30, page + " " + tag + " hover lift=" + lift);
+                        if (Fl.isAirborne(a)) c.ok(lift >= 6 && lift <= 30, page + " " + tag + " hover lift=" + lift);
                     }
                     T.logPair("v46_pose", {
                         page = page, tag = tag, side = a.isAlliedWithPlayer() ? "friend" : "enemy",

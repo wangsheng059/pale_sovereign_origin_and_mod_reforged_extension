@@ -1,4 +1,24 @@
 {
+  "nex_entity.brush": {
+    "champion_trait_mini": [
+      [
+        -10.0,
+        10.0
+      ]
+    ],
+    "skald_horn_mini": [
+      [
+        -10.0,
+        10.0
+      ]
+    ],
+    "wolfmaster_trait_mini": [
+      [
+        -10.0,
+        10.0
+      ]
+    ]
+  },
   "pale_balance.brush": {
     "mini_pale_fh_marshal_rally": [
       [

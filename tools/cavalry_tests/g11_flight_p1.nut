@@ -2101,7 +2101,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         c.eq(visRider.getSprite(FV.ShadowSpriteID).Visible, true, "airborne rider ground shadow sprite visible");
         c.eq(visRider.getSpriteOffset(FV.ShadowSpriteID).Y, -8, "airborne ground shadow Y offset == -8");
         local lifted = visRider.getSpriteOffset("pale_mount_back").Y;
-        c.ok(lifted>=13 && lifted<=30, "common hover lift stays within the headroom envelope");
+        c.ok(lifted>=6 && lifted<=30, "common hover lift stays within the headroom envelope");
         c.ok(visRider.getSpriteOffset("body").Y <= FV.RiderHoverCapY && visRider.getSpriteOffset("body").Y >= lifted, "airborne rider body Y coupled lift <= " + FV.RiderHoverCapY + " (got " + visRider.getSpriteOffset("body").Y + ")");
 
         // Airborne + Wing Injury -> _air_wingdmg

@@ -33,6 +33,7 @@ local FV = {
     NightShadowAlpha = 108,
 
     MountHoverLiftY = 30,
+    MinRiderLiftY = 6,
     SoloHoverLiftY = 34,
     RiderHoverLiftY = 30,
     RiderHoverCapY = 88,
@@ -1278,10 +1279,9 @@ FV.riddenLift <- function(actor,layout)
         else if (name.find("bust_noble_gryphon_helm_")==0) height=58;
         top=::Math.max(top,::Math.ceil(height*spr.Scale).tointeger());
     }
-    // HP strip begins at y=57.5+5+32 (702f62f6, 11 px lower than old +43).
-    // Reserve space for bobbing within the [13, MountHoverLiftY] envelope.
-    local maxBase=::Math.max(13,this.MountHoverLiftY-::Math.ceil(this.RiderBobAmp).tointeger());
-    return ::Math.max(13,::Math.min(maxBase,87-layout.Rider.Y-top));
+    // The strip starts at 57.5 + 5 + 25. Preserve the original crest and bob clearance.
+    local maxBase=::Math.max(this.MinRiderLiftY,this.MountHoverLiftY-::Math.ceil(this.RiderBobAmp).tointeger());
+    return ::Math.max(this.MinRiderLiftY,::Math.min(maxBase,80-layout.Rider.Y-top));
 };
 
 FV.applyActor <- function( _actor, _animate = false, _setDirty = true )
@@ -2363,7 +2363,7 @@ mod.hook("scripts/entity/tactical/actor", function(q)
         local bobY = ::sin(FV.nowRealF() * FV.BobAngularSpeed + fvis.BobPhase) * amp;
         if (!fvis.IsSolo && "BaseLift" in fvis && fvis.BaseLift > 0)
         {
-            local lo = 13.0 - fvis.BaseLift;
+            local lo = FV.MinRiderLiftY - fvis.BaseLift;
             local hi = FV.MountHoverLiftY - fvis.BaseLift;
             if (bobY < lo) bobY = lo;
             else if (bobY > hi) bobY = hi;

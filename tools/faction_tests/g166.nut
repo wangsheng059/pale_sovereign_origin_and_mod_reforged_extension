@@ -238,7 +238,7 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                                 local look=vis.computeLayout(a,st.Family.ID,!a.isAlliedWithPlayer(),mount);
                                 local lift=a.getSpriteOffset("pale_mount_back").Y-look.Mount.Y;
                                 c.ok(::Math.abs(a.getSpriteOffset("body").Y-look.Rider.Y-lift)<1.0,"seat coupling "+id);
-                                if(S.Flight.isAirborne(a)) c.ok(lift>=13 && lift<=30,"hover "+id);
+                                if(S.Flight.isAirborne(a)) c.ok(lift>=6 && lift<=30,"hover "+id);
                             }
                             T.logPair("pose",{page=pages[idx],id=id,mount=mount,parts=fields});
                             c.ok(a.hasSprite("head") && a.getSprite("head").HasBrush,id+" head");
