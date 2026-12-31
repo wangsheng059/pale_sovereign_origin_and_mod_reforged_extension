@@ -1,0 +1,41 @@
+批次	优先级	影响	难度	战斗问题	Plan A 现况与风险	Plan B 现况与风险	重点核对文件或符号	最低验收
+1	P0	极高	中	敌我信息边界	实机角色、已知敌人、地格可见三条路径，须验证阵营差异	反击节点翻转后再次按玩家视野剥离单位	mounts_ai.isTileVisibleForAI / state/public_view.rs / search/afterstate.rs	草丛、夜战、未接触、玩家无泄漏
+1	P0	高	中	感知与攻击视线	目标列表、技能可用性、投射物阻挡分开检查	can_aim 对自主单位有特例，但个别技能直接查视线	flight_ai / hex.rs / policy/enemy	树、山、队友、空地交叉、特殊法术
+1	P1	高	中	盟军、勇士、宠物视野	部分按玩家队伍筛选，需辨别阵营与自主控制	is_ai_ally 与 has_own_ai 共用部分敌军逻辑	guardian_tactics / state/battle.rs	同一位置更换控制器和阵营
+1	P1	中	高	未探明目标推断	开局与接触判断使用公开人数	迷雾采样与尸体遮蔽不得向玩家泄漏真实位置	battle_assessment / clone_public_belief	改变隐藏敌军真值不改变公开特征
+2	P0	极高	高	物理抗性与骑手分流	有实机结算和预览，检查余甲与最低伤害	原有幽灵、骑手、技能减伤不能代替完整八栏抗性	Elemental.physical / M.split / combat/damage.rs	先分流后骑手物抗，不给坐骑套通用物抗
+2	P0	极高	高	六系附伤、法术转化与穿透	Elemental.preview、scoreBlow 覆盖部分决策	缺统一属性通道、部位余甲、抗性和附伤来源	channels / weapon / resistance / damage	免疫、混合、武器切换、头身、坐骑
+2	P0	极高	高	六系叠层与终结	使用运行时状态，连击及多步预估需单查	缺按行动与目标去重、逐层到期、精通阈值	Elemental.stack / burst / fh_element_status	按 1fd2d30d 检查 3 与 4 点、重复命中、溅射不连锁
+2	P0	高	中	再生与减疗	原生恢复生效，击杀价值未必考虑回合末恢复	需统一直接恢复、再生、死灵抽取及圣光禁疗	Elemental.effects / combat/turns.rs	燃烧、圣焰一层二层、死亡不回生
+2	P0	高	中	动态物抗、破抗和凹损	角色属性更新与状态脚本生效	需区分当层酸蚀与物抗快照，防重复扣除	Elemental.sheet / afterWear	抗性上限、震裂与穿透顺序
+2	P1	高	中	BBFusion 固定伤害与换武	实机武器属性经装备脚本更新	核对最终武器值、备用武器与技能伤害，避免叠加两次	planb_actor_serializer / state/loadout.rs	轻重武器正负词条、旧版百分比、背包切换
+2	P1	高	中	护甲附件、盾与双手握持	实机技能估值读取武器与防御	需核对破盾、盾防移除、举盾、持盾配合	unit_and_weapon_profile / combat/attack.rs	盾耐耗尽不保留盾牌防御
+2	P1	高	高	移动费用与地格效果	原生寻路含地形，预测移动需复核额外费用	腐泥、霜寒与空中移动未联动	frontier_skills / hex.rs / movement.rs	可达格、实际扣费、回合到期、脱离与穿行
+2	P1	高	高	行动点、疲劳、冷却	微推演考虑连招与费用，侧重直接效果	通用费用已存在，新增状态和技能冷却待补	micro_rollout / state/loadout.rs / combat/turns.rs	零费技能不重复，等待不重复扣费
+2	P1	高	高	伤害连锁、濒死保护与复活	原生伤害链及保命被动	有死亡、复生和延迟爆发路径，新增通道须走同一死亡结算	combat/death.rs / bursts.rs / soul.rs	死亡回调一次、尸体归属、禁二次击杀
+2	P1	中	高	伤势、士气、毒素和流血	原生效果与英雄/首领豁免	已有通用通道，特定免疫和技能时机需逐组复核	combat/effects.rs / morale.rs / turns.rs	免疫、触发时机、持续回合
+2	P2	中	高	重铸特技、武器精通与背景	运行时生效不代表选招已预估	静态属性通常折入，动态触发和队伍效果需独立验收	planb_perks_serializer / state/talents.rs / combat/talents.rs	按实装版本抽样验证费用、触发与卸装
+3	P0	极高	高	独立猛犸三技与连撞	原生行为有冲撞、横扫和踏击，玩家防线已有部分防护	通用攻击或范围槽代替专属路径和控制	F.mammothLine / mammothPush / frontier_skills	撞停、撞飞、破盾、三格扇面、友军
+3	P0	高	高	猛犸坐骑、鞍甲与个体特性	原生骑乘 AI 与通用骑手仲裁	MountFamily 缺 mammoth，巨牙横扫仅入共享槽	mount_modules/mammoths / mounts_traits / state/mount.rs	四种坐骑、特性、雪地消耗、鞍甲分伤
+3	P0	高	高	岩石巨魔	原生技能与玩家威胁识别	通用攻击未表达岩壳、震裂、再生和冲撞	F.frontHit / Elemental.crackRockShell	护甲磨损阈值、雷酸、三格扇面、眩晕
+3	P0	高	中	沼泽巨魔	原生再生、腐泥及地形判断	通用攻击不产生腐泥及持续地格	bog_unhold_mire_slam / fh_frontier_racial	腐泥持续、再生、免疫地形与燃烧
+3	P0	极高	高	征服者二阶段与禁卫	首领专有技能与原生阶段切换	三个专属技能进入通用 pale 槽，缺失阶段联动	F.checkEmperor / guardPlan / awaken	60% 血量或失马、触发一次、尸体和满员
+3	P0	高	高	兽人萨满与巫骨图腾桩	原生法术与机关破坏，检查主动破坏收益	萨满技能仅部分识别，缺图腾实体、光环和破坏后果	F.damageMechanism / totemBuff / orc_shaman	普通击破与双手斧或空中击破，阵营和距离
+3	P1	高	中	北地增益、战歌与劈砍	原生按种族、范围与收益判断	主动增益无槽，劈砍未处理后续附伤	F.frontCallTargets / frontCall / callValue	有效友军、冷却、同名状态刷新和战吼
+3	P1	高	高	赤疤及兽人特殊连招	原生有接敌换位、钩斩和连斩	强化和咒术有丢槽，连击依赖和命中后效果未见	F.reaverStep / chanterStep / canFlayerRend	强拉、击晕、破防、血咒和重击
+3	P1	高	中	阵营首领与指挥术	原生法术、战吼和指挥增益	动态技能编号可能仅有共享槽	faction_magic.orderScore / species_balance	实际编号、增益范围、持续、目标阵营
+3	P1	高	高	飞行、巨型与跨层	骑手及飞兽各有策略	已有起降、穿行、俯冲，需加入新版抗性及特殊目标	flight_ai / combat/flight.rs / tests_flight.rs	空地四象限、翼伤、落地、巨型免网
+3	P1	高	高	质量与新版冲锋	手动编队独立，自动战斗不触发编队	有单骑冲锋、质量、抗撞与拦截	mounts_charge / combat/charge.rs	不同体型、灵体贯阵、夹击、迎刺及坠落
+3	P1	中	中	训练、冠军与传奇装备	装备实装与角色特性生效	依赖快照，动态训练与装备触发需逐项核验	frontier_actors / state/live.rs	普通、冠军、同种族不同训练和装备
+4	P0	高	高	新增敌军技能选择与时机	原生代理和专项行为表为对照	缺新单位偏好、射程、友军收益和保留资源	F.frontierAI / policy/enemy / enemy_bc	选招和真实执行分开记，比较同种子对照
+4	P1	高	中	敌军近战接敌、绕位、撤退	原生战术代理及自定义脚本	移动模型与角色模板共用，特殊阵容需复核	policy/enemy/moves.rs / humans / rout.rs	绕路、控区威胁、脱离和不空转
+4	P1	高	中	敌军射手、换武、远程技能	原生弓弩、火器、投掷和标记	有专用射手策略，特殊视线与弹药待复核	policy/enemy/archers.rs / humans/weapons.rs	夜间、草丛、空箭袋、遮挡、近身换武
+4	P1	高	中	敌军骑手、飞兽、施法者选择	原生骑手及施法行为先后顺序	检查冲锋优先级和坐骑技能抢占施法	mounts_ai_casters / policy/enemy/riders.rs	施法优先、可靠击杀、安全脱离、无效回马
+4	P1	中	高	旧敌军与第三方派系	旧实机数据可作线索，需对照 0.10.0	存在模型和专用脚本，不能将全部旧结果沿用	g93_enemy_ai / policy/enemy	留出行动分布、技能可用与真实回执
+5	P0	高	中	缚魂锁链、驱役、注魂	锁链已有合格目标与开关，检查自动标记及名额	旧门槛字段默认 30%，与 V6.3 不符	pale_sovereign/autopilot / policy/special.rs	两誓约、高血量、目标类别不符、已用与名额满
+5	P1	高	高	勇士及非野兽宠物战术	已接入武器副招和角色战术，需查特殊组合	自主行动与原生行为表、换武后资源需核对	guardian_tactics / pale_pet_assault / policy/regime.rs	死亡换目标、役使、灌注、连动、回合结束
+5	P1	高	高	我方主动技能、先手和连招	实机有行动复核与短程推演	通用主副攻击映射可能抹去强化条件	micro_rollout / candidates / execution.rs	候选、绑定、实付、第二步资格与结果
+5	P1	高	中	危险预估与移位	已估计部分冲锋、盾和投网危险	补齐新控制、群伤预警、元素终结和地格威胁	unit_and_weapon_profile / policy/threat.rs	高危阵型、落脚格、同层控制和反击
+5	P1	中	中	背包、投网、消耗品	原生手持和切换校验	检查实际库存、换装开销、禁用目标和药剂	state/loadout.rs / policy/equipment.rs	换武后失去技能、免网、分支资源隔离
+5	P2	中	高	第三方主动技能和被动触发	普通技能可通过通用行为，特殊增益需现场验证	未命中专名不能判定不可用，需复核共享槽及隐藏技能	技能逐项表 / planb_perks_serializer	按实际使用单位和变体补用例
+5	P2	中	高	网络输入与旧模型解释范围	本地规则不依赖网络	冻结维度保留兼容，缺少新特征时不得宣称模型理解新战术	search/board_features.rs / search/compact.rs	根节点、翻转节点、32/64 档和可见性约束
