@@ -411,3 +411,26 @@ fn fire_bomb_can_use_an_empty_center_between_enemies_and_must_not_be_reused() {
     assert_eq!(execute_candidate_rs(&mut b, 0, &c, REGIME_NO_FALLBACK), 0);
     assert_eq!(b.actors[0].ap, 9);
 }
+
+#[test]
+fn ordinary_ground_path_crosses_a_friendly_flyer_but_cannot_stop_or_pass_a_hostile_one() {
+    for side in [0, 1] {
+        let mut air = unit(2, side, 4, 5);
+        air["fl"] = json!({"solo":1,"air":1,"tko":-1,"ffmax":105,"sz":6});
+        let mut b = board(vec![unit(1, 0, 4, 4), air], vec![]);
+        assert!(b.actors[1].is_airborne());
+        let mid = b.actors[1].tile as usize;
+        let dest = mid + 1;
+        let view = PublicBoardView::from_state(&b);
+        let full = crate::hex::compute_reachable(&b, 0, 9);
+        let seen = crate::hex::compute_reachable_view(&view, 0, 9);
+        let cost = if side == 0 { (4, 8) } else { (6, 12) };
+        for g in [&full, &seen] {
+            assert_eq!(g.best_ap[mid], 999);
+            assert_eq!((g.best_ap[dest], g.best_fat[dest]), cost);
+        }
+        assert!(walk_along(&mut b, 0, dest as i16, &full));
+        assert_eq!((b.actors[0].ap, b.actors[0].fat), (9 - cost.0, cost.1));
+        assert_eq!((b.occ_actor[mid], b.occ_actor[dest]), (1, 0));
+    }
+}

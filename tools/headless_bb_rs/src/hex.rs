@@ -448,7 +448,8 @@ fn reachable_with_queue(b: &FlatBattleState, uid: usize, max_ap: i16, q: &mut Ve
                 let occ_id = b.occ_actor[nu];
                 if occ_id >= 0 {
                     let oa = &b.actors[occ_id as usize];
-                    if !oa.alive() || oa.side != a.side || oa.is_airborne() { continue; }
+                    // Standard navigation permits one friendly crossing on either layer (g63paths).
+                    if !oa.alive() || oa.side != a.side { continue; }
                 }
                 occ_id >= 0
             };
@@ -582,7 +583,7 @@ pub fn compute_reachable_view(view: &crate::state::PublicBoardView<'_>, uid: usi
                     || matches!(crate::combat::terrain_type(b, nb), Some(0 | 9))
             } else if occ_id >= 0 {
                 let ou = occ_id as usize;
-                if view.is_alive_public(ou) && b.actors[ou].side == a.side && !b.actors[ou].is_airborne() {
+                if view.is_alive_public(ou) && b.actors[ou].side == a.side {
                     true
                 } else {
                     continue

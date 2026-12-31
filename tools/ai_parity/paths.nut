@@ -71,6 +71,17 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 local block = spawn(x, y + 1, foe);
                 c.ok(sample("enemy", dest) > straight, "no transit through a hostile occupant");
                 T.despawnUnit(block);
+                foreach (side in [team, foe])
+                {
+                    local flier = spawn(x, y + 1, side);
+                    M.attach(flier, M.newRecord("vampiric_bat_mount", {SkipTraits=true, Traits=""}), {Unit="", IsEnemyMount=true});
+                    if (!S.Flight.isAirborne(flier))
+                        S.Flight.enterAirborne(flier, {Instant=true, IsTakeOff=false, CooldownTurns=0, Reason="test"});
+                    c.ok(S.Flight.isAirborne(flier), "airborne intermediate occupant");
+                    local paid = sample(side == team ? "friend_air" : "enemy_air", dest);
+                    c.eq(paid, side == team ? straight : 6, "ordinary walking under a friend or around an enemy");
+                    T.despawnUnit(flier);
+                }
                 T.despawnUnit(a);
             }
             T.finishCase(648, "navigator_paths", c);
