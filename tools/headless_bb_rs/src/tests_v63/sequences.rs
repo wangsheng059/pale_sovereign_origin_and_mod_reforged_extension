@@ -254,3 +254,73 @@ fn marked_death_seals_a_scourge_corpse_but_follows_a_hostile_champion_revival() 
         }
     }
 }
+
+fn summoner() -> Value {
+    let mut a = necro();
+    a["isPaleChief"] = json!(true);
+    a["canSumS"] = json!(true);
+    a["canSumZ"] = json!(true);
+    a["skFree"] = json!(1);
+    a["zbFree"] = json!(2);
+    let skills = a["skSlots"].as_array_mut().unwrap();
+    skills.push(json!(["actives.pale_summon_zombie", 4, 20, 1, 1, 0, 8]));
+    skills.push(json!(["actives.pale_summon_skeleton", 4, 20, 1, 1, 0, 8]));
+    a
+}
+
+#[test]
+fn a_mentor_keeps_a_bodyguard_charge_and_reuses_a_free_summon_before_paying_for_more() {
+    let mut b = board(vec![summoner(), unit(2, 1, 12, 5)], vec![]);
+    b.corpse_pool = 4;
+    assert!(b.auto_mentor(0));
+    assert_eq!(step_actor_regime(&mut b, 0, REGIME_DEFAULT), 1);
+    assert_eq!(
+        (b.actor_zombie_free(0), b.actor_skel_free(0), b.corpse_pool),
+        (1, 1, 4)
+    );
+    assert_eq!(step_actor_regime(&mut b, 0, REGIME_DEFAULT), 1);
+    assert_eq!(
+        (b.actor_zombie_free(0), b.actor_skel_free(0), b.corpse_pool),
+        (0, 1, 4)
+    );
+    b.actors[0].ap = 9;
+    let n = b.n_actors;
+    let mut danger = b.clone();
+    danger.round = 4;
+    assert_eq!(step_actor_regime(&mut danger, 0, REGIME_DEFAULT), 1);
+    assert_eq!((danger.n_actors, danger.actor_skel_free(0)), (n + 1, 0));
+    let _ = step_actor_regime(&mut b, 0, REGIME_DEFAULT);
+    assert_eq!(b.actor_skel_free(0), 1);
+    b.actors[0].ap = 9;
+    let tile = b.map.neighbors[b.actors[0].tile as usize]
+        .into_iter()
+        .find(|&t| t >= 0 && b.is_tile_free(t))
+        .unwrap();
+    assert!(!execute_pale_summon_rs(&mut b, 0, tile, Some(true), None));
+    b.extra_summons = 1;
+    let mut branch = b.clone();
+    assert!(execute_pale_summon_rs(
+        &mut branch,
+        0,
+        tile,
+        Some(true),
+        None
+    ));
+    assert_eq!((branch.extra_summons, branch.corpse_pool), (0, 2));
+    assert_eq!((b.extra_summons, b.corpse_pool), (1, 4));
+    b.corpse_pool = 1;
+    assert!(!execute_pale_summon_rs(&mut b, 0, tile, Some(true), None));
+    assert_eq!((b.actors[0].ap, b.extra_summons, b.corpse_pool), (9, 1, 1));
+}
+
+#[test]
+fn second_turn_reserves_a_linked_support_sequence_when_the_line_is_safe() {
+    let mut b = board(vec![summoner(), follower(2, 5), unit(3, 1, 11, 5)], vec![]);
+    b.round = 2;
+    assert_eq!(step_actor_regime(&mut b, 0, REGIME_DEFAULT), 1);
+    assert!(b.actors[1].possessed_turns > 0);
+    assert_eq!(step_actor_regime(&mut b, 0, REGIME_DEFAULT), 1);
+    assert!(b.actors[1].infusion_turns > 0);
+    assert_eq!((b.actors[1].dynamic_ap_max(), b.actors[1].ap), (14, 14));
+    assert_eq!(b.n_actors, 3);
+}

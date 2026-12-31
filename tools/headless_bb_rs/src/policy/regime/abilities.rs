@@ -61,6 +61,9 @@ pub(super) fn try_mentor_skills(
     }
 
     // 5b. Pale Mentor: use the equipped staff profile and prioritize finishing or splashing enemies.
+    if let Some(result) = crate::policy::mentor::step(b, uid, foes) {
+        return Some(result);
+    }
     if can_cast_weaken(&a, b.round) {
         let target = foes.iter().copied()
             .map(|fi| (fi, weaken_target_score(b, uid, fi)))
@@ -155,7 +158,7 @@ pub(super) fn try_mentor_skills(
     }
 
     // 5e. Pale Chief adjacent summon (strictly MaxRange == 1; shares exact mastery/cost/free-pool/skTileOk helper with explicit search!)
-    if a.is_chief() && b.n_actors < MAX_ACTORS {
+    if a.is_chief() && !b.auto_mentor(uid) && b.n_actors < MAX_ACTORS {
         for &(want_zombie, sk_bit, ssid, free_cnt) in &[
             (false, SK_SUMMON_SKEL, SSID_PALE_SUMMON, b.actor_skel_free(uid)),
             (true, SK_SUMMON_ZOMBIE, SSID_PALE_SUMMON_ZOMBIE, b.actor_zombie_free(uid)),

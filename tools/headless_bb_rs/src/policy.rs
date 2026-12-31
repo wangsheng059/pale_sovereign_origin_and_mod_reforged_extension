@@ -57,6 +57,7 @@ mod focus;
 mod geometry;
 mod ghost;
 mod monsters;
+mod mentor;
 mod necromancy;
 mod nets;
 mod orders;

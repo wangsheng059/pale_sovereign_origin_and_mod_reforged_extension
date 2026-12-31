@@ -240,8 +240,11 @@ pub fn execute_pale_summon_rs(
     if b.actors[uid].tile < 0 || b.map.tile_dist(b.actors[uid].tile, st) != 1 {
         return false;
     }
-    let sk_ok = (b.actors[uid].skills & SK_SUMMON_SKEL) != 0 && b.actor_skel_free(uid) > 0;
-    let zb_ok = (b.actors[uid].skills & SK_SUMMON_ZOMBIE) != 0 && b.actor_zombie_free(uid) > 0;
+    let extra = b.can_extra_summon(uid);
+    let sk_free = b.actor_skel_free(uid) > 0;
+    let zb_free = b.actor_zombie_free(uid) > 0;
+    let sk_ok = (b.actors[uid].skills & SK_SUMMON_SKEL) != 0 && (sk_free || extra);
+    let zb_ok = (b.actors[uid].skills & SK_SUMMON_ZOMBIE) != 0 && (zb_free || extra);
     let is_skel = match want_zombie {
         Some(false) => {
             if !sk_ok {
@@ -256,7 +259,7 @@ pub fn execute_pale_summon_rs(
             false
         }
         None => {
-            if sk_ok {
+            if sk_ok && (sk_free || !zb_free || !zb_ok) {
                 true
             } else if zb_ok {
                 false
@@ -287,7 +290,13 @@ pub fn execute_pale_summon_rs(
     if b.actors[uid].ap < ps_ap || !b.actors[uid].can_afford_skill_fat(ps_fat) {
         return false;
     }
-    if is_skel {
+    #[cfg(feature="decision-trace")]
+    super::observation::mark(b,uid,eff_slot,
+        if is_skel {"actives.pale_summon_skeleton"} else {"actives.pale_summon_zombie"},-1,st);
+    if (is_skel && !sk_free) || (!is_skel && !zb_free) {
+        b.corpse_pool -= 2;
+        b.extra_summons -= 1;
+    } else if is_skel {
         b.consume_actor_skel_free(uid);
     } else {
         b.consume_actor_zombie_free(uid);

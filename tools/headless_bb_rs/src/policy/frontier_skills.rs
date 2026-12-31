@@ -1206,3 +1206,15 @@ fn wild_swing(b: &mut FlatBattleState, i: usize) {
     p.fat_is_final = true;
     execute_attack(b, i, pool[k], &p);
 }
+
+/// Predict a legal enemy rush before the mentor places a blocker.
+pub(super) fn rush_at(b: &FlatBattleState, uid: usize, foe: usize) -> Option<i16> {
+    let a = &b.actors[uid];
+    if !a.front.has_actions || a.is_turn_done != 0 || b.actors[foe].is_airborne() {
+        return None;
+    }
+    [MammothWildCharge, RockUnholdShoulderRam, OrcScarPounce].into_iter().find_map(|id| {
+        let mv = able(b, uid, a.find_skill_slot_idx(id as u8)?)?;
+        targets(b, uid, mv, b.actors[foe].tile, foe as i16)?.landing
+    })
+}

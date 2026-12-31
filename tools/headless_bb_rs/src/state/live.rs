@@ -189,6 +189,8 @@ fn parse_live_public_value_inner(
         skel_free: v.get("freeSkel").and_then(|x| x.as_u64()).unwrap_or(0) as u8,
         zombie_free: v.get("freeZomb").and_then(|x| x.as_u64()).unwrap_or(0) as u8,
         corpse_pool: v.get("cPool").and_then(|x| x.as_u64()).unwrap_or(3) as u8,
+        extra_summons: v.get("extraSummons").and_then(Value::as_u64).unwrap_or(0).min(2) as u8,
+        smart_mentor: v.get("smartMentor").and_then(Value::as_bool),
         cshot_rem: v.get("csRem").and_then(|x| x.as_u64()).unwrap_or(3) as u8,
         cshot_free: v.get("csFree").and_then(|x| x.as_bool()).unwrap_or(false),
         lich_deployed: if v.get("lichDep").and_then(|x| x.as_bool()).unwrap_or(false) { 1 } else { 0 },

@@ -638,6 +638,8 @@ mod tests {
             skel_free: 0,
             zombie_free: 0,
             corpse_pool: 0,
+            extra_summons: 0,
+            smart_mentor: None,
             cshot_rem: 0,
             cshot_free: false,
             lich_deployed: 0,

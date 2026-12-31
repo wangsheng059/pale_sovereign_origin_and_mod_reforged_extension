@@ -20,12 +20,13 @@ pub(super) fn add_mentor_actions(
     }
     support::add_unleash_pet_candidates(b, uid, foes, my_zoc, min_foe_d_un, wide, alts);
     // 24. Summon Skeleton (`SUMMON_SUB_SKELETON = -1`) / Summon Zombie (`SUMMON_SUB_ZOMBIE = -2`) bound to exact skill slot & per-actor free charges!
-    if b.n_actors < MAX_ACTORS {
+    if b.n_actors < MAX_ACTORS && a.skills & (SK_SUMMON_SKEL | SK_SUMMON_ZOMBIE) != 0 {
+        let mut screen = None;
         for &(is_zombie, sk_bit, ssid, free_cnt) in &[
             (false, SK_SUMMON_SKEL, SSID_PALE_SUMMON, b.actor_skel_free(uid)),
             (true, SK_SUMMON_ZOMBIE, SSID_PALE_SUMMON_ZOMBIE, b.actor_zombie_free(uid)),
         ] {
-            if (a.skills & sk_bit) == 0 || free_cnt == 0 {
+            if (a.skills & sk_bit) == 0 || (free_cnt == 0 && !b.can_extra_summon(uid)) {
                 continue;
             }
             let slot_opt = a.find_skill_slot_idx(ssid);
@@ -43,6 +44,7 @@ pub(super) fn add_mentor_actions(
             if a.ap < ps_ap_c || !a.can_afford_skill_fat(ps_fat_c) {
                 continue;
             }
+            let screen = b.auto_mentor(uid).then(|| screen.get_or_insert_with(|| crate::policy::mentor::Screen::new(b, uid, foes)));
             let mut st_items: Vec<(f32, i16)> = Vec::with_capacity(6);
             for d in 0..6 {
                 let nb = b.map.neighbors[a.tile as usize][d];
@@ -51,9 +53,12 @@ pub(super) fn add_mentor_actions(
                     && b.map.static_blocked[nb as usize] == 0
                     && b.is_root_skill_tile_ok(uid, ssid, nb)
                 {
-                    let mut nd = 99i32;
-                    for &fi in foes { nd = nd.min(b.map.tile_dist(nb, b.actors[fi].tile)); }
-                    let sc = -(nd as f32) * 10.0 + (b.map.levels[nb as usize] as f32) * 3.0;
+                    let sc = if let Some(view) = &screen {
+                        view.value(b, uid, foes, nb, is_zombie)
+                    } else {
+                        let dist = foes.iter().map(|&fi| b.map.tile_dist(nb, b.actors[fi].tile)).min().unwrap_or(99);
+                        -(dist as f32) * 10.0 + f32::from(b.map.levels[nb as usize]) * 3.0
+                    };
                     st_items.push((sc, nb));
                 }
             }
@@ -63,7 +68,8 @@ pub(super) fn add_mentor_actions(
             for (idx, &(_, tile)) in st_items.iter().take(cap).enumerate() {
                 push_cand_dedup(
                     alts,
-                    CandidateAction::with_slot(24, s_idx, tile, sub_uid, 98 - (idx as i16) * 9),
+                    CandidateAction::with_slot(24, s_idx, tile, sub_uid,
+                        (if free_cnt > 0 { 98 } else { 60 }) - (idx as i16) * 9),
                 );
             }
         }

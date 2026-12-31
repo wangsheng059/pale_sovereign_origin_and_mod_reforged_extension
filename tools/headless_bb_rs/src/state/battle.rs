@@ -134,6 +134,8 @@ pub struct FlatBattleState {
     pub skel_free: u8,
     pub zombie_free: u8,
     pub corpse_pool: u8,
+    pub extra_summons: u8,
+    pub smart_mentor: Option<bool>,
     pub cshot_rem: u8,
     /// The anatomist's first corpse shot of the battle costs no embalmed corpse.
     pub cshot_free: bool,
@@ -1299,6 +1301,17 @@ impl FlatBattleState {
 
     /// Per-actor remaining free Skeleton summon charges (falls back to battle-wide `self.skel_free` on legacy states).
     #[inline]
+    pub(crate) fn auto_mentor(&self, uid: usize) -> bool {
+        let a = &self.actors[uid];
+        a.is_pale_mentor() && a.is_pale_chief() && a.side == 0 && !a.enemy_reply && !self.is_mirror
+            && self.smart_mentor.unwrap_or(a.effects2 & EFF2_PALE_CHIEF_KNOWN != 0)
+    }
+
+    pub fn can_extra_summon(&self, uid: usize) -> bool {
+        self.extra_summons > 0 && self.corpse_pool >= 2 && self.actors[uid].is_pale_chief()
+    }
+
+    #[inline]
     pub fn actor_skel_free(&self, uid: usize) -> u8 {
         if uid >= self.n_actors {
             return 0;
@@ -1409,7 +1422,7 @@ impl FlatBattleState {
             corpse_armor, has_uc_dread, uc_infections, miasma, field, corpse_raise_meta, corpse_gear_meta,
             queued_shots, corpse_armor_parts, turn_queue, tq_head, tq_tail, round, cavalry_round,
             lance_rules, oath, gen82_living_tactics, g83_tac_mask, skel_free, zombie_free,
-            corpse_pool, cshot_rem, cshot_free, lich_deployed, p_dmg, e_dmg, p_kills, e_kills,
+            corpse_pool, extra_summons, smart_mentor, cshot_rem, cshot_free, lich_deployed, p_dmg, e_dmg, p_kills, e_kills,
             soul_chain_marked_uid, soul_bind_used, hold_steady_used, self_res, n_self_res,
             focus_targets, active_uid, tq_partial, is_mirror, legacy_g82, use_u_pve,
             max_cands_override, squad_focus_uid, squad_line_anchor, company_contact,

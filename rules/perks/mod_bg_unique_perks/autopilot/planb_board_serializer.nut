@@ -458,6 +458,8 @@ F.serializeBoardMapAndTailJson <- function( _b )
         + ",\"freeSkel\":" + freeSkel
         + ",\"freeZomb\":" + freeZomb
         + ",\"cPool\":" + cPool
+        + ",\"extraSummons\":" + _b.extraSummons
+        + ",\"smartMentor\":" + (::Autopilot.conf("bgpSmartFrontline") ? "true" : "false")
         + ",\"csRem\":" + csRem
         + (csFree ? ",\"csFree\":true" : "")
         + ",\"canSChain\":" + (canSChainB ? "true" : "false")
@@ -671,6 +673,14 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
     if (actorParts.len() <= 1 || rootUid < 0)
         return null;
 
+    local extraSummons = 0;
+    if ("PaleSovereign" in ::getroottable() && ::PaleSovereign.isActive() && ::PaleSovereign.Battle != null
+        && ::Autopilot.conf("paleAutoExtraSummon"))
+    {
+        local battle = ::PaleSovereign.Battle;
+        local spent = "ExtraSummons" in battle ? battle.ExtraSummons : 0;
+        extraSummons = ::Math.max(0, ::PaleSovereign.extraSummonCap() - spent);
+    }
     // The actual oath can differ from the skills a character currently knows.
     if ("PaleSovereign" in ::getroottable() && ::PaleSovereign.isActive())
         oathVal = ::PaleSovereign.oath();
@@ -691,6 +701,7 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
         isCamp = isCamp,
         isAmbush = isAmbush,
         oathVal = oathVal,
+        extraSummons = extraSummons,
         freeSkel = freeSkel,
         freeZomb = freeZomb,
         cPool = cPool,
