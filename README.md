@@ -4,9 +4,11 @@
 
 A Battle Brothers GOG 1.5.2.3 mod collection built around the Pale Sovereign origin and Reforged 0.10.0. All origins support local tactical automation.
 
-**Start a new campaign with V6.3.** Use GOG 1.5.2.3, Reforged 0.10.0, MSU 1.9.0 and Modern Hooks 0.7.0. Keep a backup of older saves with their corresponding game installation.
+**Start a new campaign with V6.4.** Use GOG 1.5.2.3, Reforged 0.10.0, MSU 1.9.0 and Modern Hooks 0.7.0. Keep a backup of older saves with their corresponding game installation.
 
 ## Highlights
+
+- **V6.4** bakes +2 base fatigue directly into the 11 necromancy spells (removing background gating; Raise Dead Mastery `13 → 12`), unifies outdated text and terminology, rebalances all six elemental statuses and bursts (requiring `>= 4` direct damage to stack; acid shreds `3%` physical resist and `5` armor per stack), converts elemental armor wear to integers, upgrades BBFusion to `Version = 3` (legacy `Version < 3` preserved: weapon `ARM` doubled to `2–4 / 2–6 / 4–10 / 6–16%`, flat `AMMO` `1/2/3/4–5`, `SHD` `2–5/4–8/6–12/9–14`, `FAT` `1/1–2/1–3/2–4`, `ACC` `1–4/2–6/3–8/4–10` without `%`, weapon `DUR` removed), swaps T2 zombie roles (`bloated_corpse` `153` HP, `fallen_hero` `122` HP) and hardcodes all 11 post-discount permanent undead HPs, removes all remaining `Elemental.enabled()` stat/HP/armor/XP/price discounts (`Cultist_Prophet` Stamina restored to `180`, Pandora and Black Pyramid restored to original HP, frontier beasts/gargoyle/Flamewing Boss back to registered values), adds 5 EIMO `eimoVL` patches fixing first-open inventory/shop stutter, and cleans obsolete tests including `g13` / `PlanBSidecar`. [Chinese changelog](docs/V6.4更新日志.md)
 
 - **V6.3** removes the HP threshold on Soul Chain (both Champion and Scourge oaths can mark eligible elites directly within 1–6 tiles), switches new BBFusion weapon `DMG` affixes to flat Light/Heavy tiers (`Version = 2`, keeping legacy `Version = 1` percent scaling) with tier-colored headers, one affix per row, red values and no redundant `（词条）` tag on elemental affixes, removes serpents, vultures and eagles from the southern menagerie, raises faction-shop mount buy prices (`7× / 5.5× / 4× / 4×`, `cave_bat` at `4,600`), fixes the `mod_backgroundBonuses_reforged` sling `getBackground()` crash plus 9 other `getBackground()` guards, restores world-map appearances and royal flyer armor masks, aligns the Goblin King collar, and lowers overhead combat bars by 7 px (`+32 → +25`). [Chinese changelog](docs/V6.3更新日志.md)
 
@@ -55,7 +57,7 @@ Plan A considers head and body armor, resistances and mount protection when judg
 
 ### Earlier versions
 
-These notes document previous releases. Use the instructions and values above for V6.3.
+These notes document previous releases. Use the instructions and values above for V6.4.
 
 - **Town recruitment**. New recruits now batch skill updates during setup and initial equipment selection. Recruitment multipliers and refresh intervals stay the same.
 - **V5.0 Formation Charges and Impact Damage**. Ground and flying riders can coordinate attacks through the existing Mounted Charge skill. Mounted and independent flyers of size 8 or greater retain their landing tile when a spearwall hits during a dive or grounded charge. They still take reaction damage. Plan B uses the same mass and stance rules.
@@ -83,11 +85,11 @@ These notes document previous releases. Use the instructions and values above fo
 
 ## Downloads & Release Documentation
 
-[Download V6.3, the changelog and the optional soundtrack](https://github.com/wangsheng059/pale_sovereign_origin_and_mod_reforged_extension/releases/tag/v6.3.0).
+[Download V6.4, the changelog and the optional soundtrack](https://github.com/wangsheng059/pale_sovereign_origin_and_mod_reforged_extension/releases/tag/v6.4.0).
 
 - **Launcher and mods.** The client list contains two launcher files and 18 mod ZIPs. Preserve the folder structure and run `bb-launcher-gog.exe` from the game root.
-- **Optional soundtrack** includes 107 tracks. Rename the GitHub download to `亡灵主宰音乐包.zip` and place it intact in the game's `data` folder alongside the 18 V6.3 packages. It works without the older music mod. To return to your previous music, exit the game and remove the soundtrack ZIP.
-- **Changelog.** [Read the Chinese release notes](docs/V6.3更新日志.md) or download the text file. The feedback address is in `亡灵主宰mod反馈地址.txt` in the main archive.
+- **Optional soundtrack** includes 107 tracks. Rename the GitHub download to `亡灵主宰音乐包.zip` and place it intact in the game's `data` folder alongside the 18 V6.4 packages. It works without the older music mod. To return to your previous music, exit the game and remove the soundtrack ZIP.
+- **Changelog.** [Read the Chinese release notes](docs/V6.4更新日志.md) or download the text file. The feedback address is in `亡灵主宰mod反馈地址.txt` in the main archive.
 - **AI Technical Reports (PDF)**: Earlier technical report PDFs remain available in previous GitHub Releases.
 
 ## Repository Layout
