@@ -2406,6 +2406,13 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             };
             local ready = gaze != null && gaze.isUsable() && gaze.isAffordable() && gaze.isUsableOn(u.getTile(),caster.getTile());
             c.ok(ready, "observed shaman can shoot the airborne hunter from seven tiles");
+            local retreat = { Tile = line[0], AP = 2 }, openingAP = u.getActionPoints();
+            c.ok(AI.PlanA.canReturnForNet(u,foe,harpoon,retreat), "a one-step exit leaves a full return step and a net");
+            u.setActionPoints(harpoon.getActionPointCost()+1);
+            c.ok(!AI.PlanA.canReturnForNet(u,foe,harpoon,retreat), "do not spend the AP reserved for a return step");
+            u.setActionPoints(openingAP);
+            local reachAP = F.getFlyOverCost(foe,line[1].getDistanceTo(line[7])-harpoon.getMaxRange()).AP;
+            foe.setActionPoints(reachAP);
             local cover = evade();
             c.ok(cover != null && cover.Mode == "move_only" && cover.StepTile.getDistanceTo(caster.getTile()) > gaze.getMaxRange()
                 && cover.PaidAP + harpoon.getActionPointCost() <= u.getActionPoints(), "step out of direct gaze with AP for a net");
@@ -2416,6 +2423,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             caster.isHiddenToPlayer <- @() true;
             c.ok(evade() == null, "do not infer a hidden shaman's line of fire");
             caster.isHiddenToPlayer = hide;
+            foe.setActionPoints(leadAP);
             T.despawnUnit(caster);
             T.placeAt(u,line[0].SquareCoords.X,line[0].SquareCoords.Y);
             M.getState(foe).ChargeRound = -10;

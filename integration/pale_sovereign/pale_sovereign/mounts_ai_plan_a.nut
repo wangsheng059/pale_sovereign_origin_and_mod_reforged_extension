@@ -105,6 +105,27 @@ P.netRisk <- function( actor, tile, aloft )
     return ::Math.minf(1.65, danger);
 };
 
+// Once the hunter has sidestepped, it may still reserve the return hex
+// for a net after the enemy advances. Never assume two refunded steps.
+P.canReturnForNet <- function( actor, foe, net, preview )
+{
+    local state = M.getState(actor);
+    if (state == null || !state.Riding || !F.isFlyingRider(actor) || F.hasWingInjury(actor)) return false;
+    local turn = state.Turn, here = actor.getTile(), dest = preview != null ? preview.Tile : here;
+    local back = preview != null ? here : turn.StartTile;
+    if (turn.Steps.len() != (preview != null ? 0 : 1) || back == null || back.getDistanceTo(dest) != 1
+        || back.getDistanceTo(foe.getTile()) + 1 != dest.getDistanceTo(foe.getTile())) return false;
+    if (preview == null && (!back.IsEmpty || !AI.isTileVisibleForAI(actor,back) || !F.canHoverAt(back)
+        || back.hasZoneOfControlOtherThan(actor.getAlliedFactions()) || AI.getTileFireHazard(back)
+        || F.countSameLayerHostilesAtTile(actor,back,true) > 0)) return false;
+    local spare = actor.getActionPoints() - net.getActionPointCost();
+    if (preview != null) spare -= preview.AP - AI.getExpectedLightRefund(actor,state,1,preview.AP);
+    local cost = AI.computeStepAP(dest,back,actor.getActionPointCosts(),actor.getLevelActionPointCost(),actor);
+    local flight = F.getFlyOverCost(actor,preview != null ? 2 : 1);
+    return cost > 0 && spare >= cost
+        && M.getMountFatigueAvailable(actor) >= flight.MountFatigue + F.getHoverFatigue(actor);
+};
+
 // A light hunter should not spend the AP for its net flying into a
 // lance. Wait once for an advancing fighter if the current hex is safe.
 P.waitForAirPrey <- function( actor, air, prey, failed, preview = null )
@@ -117,7 +138,7 @@ P.waitForAirPrey <- function( actor, air, prey, failed, preview = null )
     if (sk == null || sk.isHidden() || !sk.isUsable() || !sk.isAffordable()
         || M.getSkillBlock(sk) != null || F.getSkillBlock(sk) != null) return null;
     if (AI.isUnderAutopilot(actor) && !::Autopilot.conf("nets") && !::Autopilot.conf("bgpAutoEquippedNet")) return null;
-    local here = preview != null ? preview : actor.getTile(), key = "wait:" + ::Time.getRound();
+    local here = preview != null ? preview.Tile : actor.getTile(), key = "wait:" + ::Time.getRound();
     if ((failed != null && key in failed) || this.netRisk(actor, here, true) >= 0.25
         || F.countSameLayerHostilesAtTile(actor, here, true) > 0) return null;
     foreach (other in air)
@@ -143,8 +164,14 @@ P.waitForAirPrey <- function( actor, air, prey, failed, preview = null )
             || foe.getCurrentProperties().IsRooted || foe.getMoraleState() == ::Const.MoraleState.Fleeing) continue;
         // A light rider can refund the first two airborne steps. Use the
         // live quote, including prior movement, and reserve its hover cost.
-        local cost = F.getFlyOverCost(foe, dist - sk.getMaxRange());
-        if (cost.AP > foe.getActionPoints()) continue;
+        local gap = dist - sk.getMaxRange();
+        local cost = F.getFlyOverCost(foe, gap);
+        if (cost.AP > foe.getActionPoints())
+        {
+            if (gap < 2 || cost.AP > foe.getActionPoints() + 2 || !this.canReturnForNet(actor,foe,sk,preview)) continue;
+            cost = F.getFlyOverCost(foe,gap - 1);
+            if (cost.AP > foe.getActionPoints()) continue;
+        }
         if (F.isFlyingRider(foe)) {
             if (cost.MountFatigue + F.getHoverFatigue(foe) > M.getMountFatigueAvailable(foe)) continue;
         } else if (cost.RiderFatigue + F.getHoverFatigue(foe) > foe.getFatigueMax() - foe.getFatigue()) continue;
@@ -186,7 +213,7 @@ P.coverBeforeNet <- function( behavior, actor, enemies, air, prey, net, failed )
         local clear = true;
         foreach (t in threats)
             if (t.Tile.getDistanceTo(dest) <= t.Range) { clear = false; break; }
-        if (!clear || this.waitForAirPrey(actor,air,prey,failed,dest) == null) continue;
+        if (!clear || this.waitForAirPrey(actor,air,prey,failed,entry) == null) continue;
         if (best != null && best.PaidAP <= entry.AP) continue;
         best = { Mode = "move_only", Key = key, Skill = null, SkillID = "move_net_cover", Target = null,
             TargetID = -1, TargetTile = dest, StepTile = dest, LandingTile = dest, Plan = null,
