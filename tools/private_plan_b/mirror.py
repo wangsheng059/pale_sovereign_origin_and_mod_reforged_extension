@@ -53,6 +53,47 @@ def built_packages():
     return paths, {"origin": origin, "packages": expected}
 
 
+def trace_rider_checks(changes, extra):
+    """Name the precise guard that rejected a suggestion without repeating skill queries."""
+    from client import AUTO, once
+    key = AUTO + "/private_modes.nut"
+    s = extra[key]
+    start = s.index("F.privateRiderTarget <-")
+    end = s.index("F.privateRiderKinds <-",start)
+    body = s[start:end]
+    body = once(body,
+                "if (sk == null || ::MSU.isNull(sk) || sk.isHidden() || !sk.isUsable() || !sk.isAffordable()) return null;",
+                """if (sk == null || ::MSU.isNull(sk)) return null;
+    if (sk.isHidden()) return null;
+    if (!sk.isUsable()) return null;
+    if (!sk.isAffordable()) return null;""")
+    labels = ("skill_id","missing","hidden","usable","cost","outside","undiscovered","self",
+              "occupant","identity","tile_kind","target")
+    if body.count("return null;") != len(labels):
+        raise ValueError("Rider validation changed")
+    for label in labels:
+        body = body.replace("return null;", 'return denied("' + label + '");', 1)
+    body = once(body, "local kind = cmd.Kind;", '''local kind = cmd.Kind;
+    local function denied(reason) {
+        if ("ReqID" in cmd) {
+            local t = actor.getTile().SquareCoords;
+            ::logInfo("[PrivatePB] riderGuard " + cmd.ReqID + " " + kind + " " + reason + " " + cmd.SkillID
+                + " " + actor.getID() + " " + ::Time.getRound() + " " + actor.getActionPoints()
+                + " " + t.X + "/" + t.Y + " " + cmd.DestX + "/" + cmd.DestY + " " + cmd.TargetExtID);
+        }
+        return null;
+    }''')
+    extra[key] = s[:start] + body + s[end:]
+    for table, filename, call, cmd in [
+        (extra, "frontline_planb_atomic_eval", "F.privateRiderTarget(_entity, cmd)", "cmd"),
+        (changes, "frontline_exec_modes", "gate.privateRiderTarget(_entity, beforeUse.Cmd)", "beforeUse.Cmd"),
+    ]:
+        key = AUTO + "/" + filename + ".nut"
+        anchor = call + "; } catch (err) {}"
+        table[key] = once(table[key],anchor,call + '; } catch (err) { ::logInfo("[PrivatePB] riderError " + '
+                          + cmd + '.ReqID + " " + err); }')
+
+
 def refresh(test=False, *, candidate=False, built=False, wait_trace=False, reference=False):
     from client import assemble, BRIDGE, once
     from backend import PORT, CANDIDATE_PORT
@@ -74,6 +115,7 @@ def refresh(test=False, *, candidate=False, built=False, wait_trace=False, refer
         if not test:
             raise ValueError("Wait tracing requires an isolated game")
         from client import AUTO
+        trace_rider_checks(changes, extra)
         key = AUTO + "/planb_client_and_hud.nut"
         extra[key] = once(extra[key], "++F.Private.Hits;", '''++F.Private.Hits;
             ::logInfo("[PrivatePB] reply " + reqId + " " + F.PlanB.InFlightActorID + " " + ::Time.getRound()

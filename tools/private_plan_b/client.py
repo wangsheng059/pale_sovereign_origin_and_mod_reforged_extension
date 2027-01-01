@@ -94,6 +94,20 @@ def assemble(path, *, reference=False, candidate=False):
 
 
 def wait_guards(changes, parts):
+    key = AUTO + "/planb_client_and_hud.nut"
+    anchor = "this.PlanB.InFlightStateSig = this.planBStateSig(_actor);"
+    parts[key] = once(parts[key], anchor, anchor + """
+        this.PlanB.PrivateExpected <- this.privateCommandState(_actor);""")
+    anchor = "st.PlanBAtomicCmd = {"
+    parts[key] = once(parts[key], anchor, anchor + """
+                        PrivateState = F.PlanB.PrivateExpected,""")
+    anchor = "&& stPendPB.PlanBAtomicCmd.Round == ::Time.getRound());"
+    parts[key] = once(parts[key], anchor, anchor + """
+                            if (hasPendingCmd && F.privateDropChanged(actor,stPendPB,stPendPB.PlanBAtomicCmd))
+                                hasPendingCmd = false;""")
+    anchor = "stPendPB.PlanBAtomicCmd = fu.Cmd;"
+    parts[key] = once(parts[key], anchor, """fu.Cmd.PrivateState <- F.privateCommandState(actor);
+                                    """ + anchor)
     key = AUTO + "/planb_perks_serializer.nut"
     anchor = 'if (uSk.hasSkill("effects.bgp_command_link"))'
     parts[key] = once(parts[key], anchor, r'''if (uSk.hasSkill("perk.bgp_flaws_to_fangs") && u.getFaction() == ::Const.Faction.Player)
@@ -127,12 +141,25 @@ def wait_guards(changes, parts):
                     ''' + anchor)
     anchor = "this.m.LastPlanBCmd = cmd;"
     parts[key] = once(parts[key], anchor, anchor + '''
+            if (F.privateDropChanged(_entity, pbState, cmd)) {
+                this.m.LastPlanBCmd = null;
+                return null;
+            }
             if (ck == "wait" && !F.privateWaitCurrent(_entity, cmd)) {
                 F.handlePlanBCommandRejected(_entity, agent, pbState, cmd, "wait_state_changed");
                 this.m.LastPlanBCmd = null;
                 return null;
             }''')
     key = AUTO + "/frontline_exec_modes.nut"
+    anchor = 'local actSid = "";'
+    changes[key] = once(changes[key], anchor, '''if (::BGP.Autopilot.Frontline.privateDropChanged(_entity,pbSt,execCmd)) {
+                    this.m.LastPlanBCmd = null;
+                    this.m.Mode = null;
+                    this.m.Skill = null;
+                    this.m.TargetTile = null;
+                    return true;
+                }
+                ''' + anchor)
     changes[key] = once(changes[key], '''::Tactical.TurnSequenceBar.entityWaitTurn(_entity);
                 if (this.m.PlanBExecTrack != null) this.m.PlanBExecTrack.Executed = true;''',
                         '''local accepted = ::Tactical.TurnSequenceBar.entityWaitTurn(_entity);

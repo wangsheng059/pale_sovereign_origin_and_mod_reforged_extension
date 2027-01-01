@@ -94,7 +94,18 @@ def inspect(folder, name):
             predicates[label+"Suggested"] += 1
             predicates[label+"Returned"] += rid in accepted and mode in (1,2)
         statuses = []
+        follow_wait = r.get("follow_up_kind") == "wait"
+        follow_receipts = []
+        if follow_wait:
+            predicates["followWait"] += 1
         for audit in receipts[rid]:
+            if follow_wait and audit["req_kind"]=="wait" and audit["actor_id"]==actor and chosen!="wait":
+                status = audit["status"]
+                reason = audit.get("reason","").split("|",1)[0]
+                follow_receipts.append([status,reason])
+                predicates["followWait_"+status] += 1
+                if reason:
+                    predicates["followReason_"+reason] += 1
             if audit["req_kind"] != chosen or audit["actor_id"] != actor:
                 continue
             status = audit["status"]
@@ -106,10 +117,13 @@ def inspect(folder, name):
                     predicates["waitReason_"+reason] += 1
                 if status == "executed":
                     predicates[label+"Executed"] += 1
+        if follow_wait and not follow_receipts:
+            predicates["followWait_withoutReceipt"] += 1
         yield dict(name=name,trial=trial,mode=mode,id=rid,root=actor,round=rnd,ap=r["root_ap"],
                    queue=live.get("tq",[]),eligible="__wait__" in legal,missing=missing,
                    actions=actions,base=prior,candidates=cands,chosen=chosen,override=b["override_active"],
                    materialized=b["base_materialized"],received=rid in accepted,statuses=statuses,
+                   followWait=follow_wait,followReceipts=follow_receipts,
                    counts=predicates)
 
 
