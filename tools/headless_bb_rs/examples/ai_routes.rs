@@ -228,6 +228,18 @@ mod run {
                     "ranged":a.is_ranged(),"used":a.has_used_skill() as u8,"walked":a.tiles_moved,"waited":a.wait_spent,
                     "startHp":a.hp,"startZoc":actor_zoc_count_at(&b,uid,a.tile),"apCost":num(&o["before"])-num(&o["after"]),
                     "fatCost":num(&o["afterFat"])-num(&o["beforeFat"]),"base":base,"mix":mix});
+                // A direct live charge can become a walk followed by a charge.
+                // Compare against the original target only after both decisions.
+                if !native && o["skill"] == "actives.pale_mounted_charge" && base["kind"] == "move" {
+                    let again = action(&b, uid, ext, &map[uid], 63017, None, o, Some(o));
+                    for key in ["kind", "tile", "cost", "fat", "hp", "valid"] {
+                        assert_eq!(again[key], base[key]);
+                    }
+                    record["stagedCharge"] = json!({
+                        "originalTargetPossible": again["follow"],
+                        "actual": again["second"],
+                    });
+                }
                 if movement && goal >= 0 {
                     let grid = compute_reachable(&b, uid, a.ap);
                     let mut walk = b.fast_clone(63017);
