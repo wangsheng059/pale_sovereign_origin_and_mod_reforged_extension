@@ -52,6 +52,16 @@ pub(crate) fn by_slot(b: &FlatBattleState, uid: usize, slot: usize, aim: i16) {
 }
 
 pub fn trace_step(b: &mut FlatBattleState, uid: usize, regime: u8) -> (u8, Option<Receipt>) {
+    trace_decision(b, uid, |state| step_actor_regime(state, uid, regime))
+}
+
+/// Observe the action that was actually executed, including a model-driven
+/// turn. The callback must run on this board, not on a guessed second state.
+pub fn trace_decision(
+    b: &mut FlatBattleState,
+    uid: usize,
+    decide: impl FnOnce(&mut FlatBattleState) -> u8,
+) -> (u8, Option<Receipt>) {
     struct Reset;
     impl Drop for Reset {
         fn drop(&mut self) {
@@ -60,7 +70,7 @@ pub fn trace_step(b: &mut FlatBattleState, uid: usize, regime: u8) -> (u8, Optio
     }
     let _guard = Reset;
     CAPTURE.with(|c| c.set(Some((b as *const _, uid, None))));
-    let code = step_actor_regime(b, uid, regime);
+    let code = decide(b);
     let paid = CAPTURE.with(|c| c.take().and_then(|(_, _, info)| info));
     (code, paid)
 }

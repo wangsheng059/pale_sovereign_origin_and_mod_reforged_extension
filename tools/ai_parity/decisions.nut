@@ -1,6 +1,7 @@
 // Candidate-only recording at the native planning boundary. Commit a sample
 // only after the game has accepted the skill or completed a voluntary walk.
     /*OFFLINE_SERIALIZERS*/
+    local traceTravel=/*TRAVEL*/false;
     local sampleSeq=0, samples={}, frameLimit=/*PER_ACTOR*/5, playerSide=/*PLAYER_SIDE*/false;
     local function traceKeep(actor)
     {
@@ -82,6 +83,15 @@
         p.afterFat <- T.isOnField(actor)?actor.getFatigue():-1;
         if (skill == M.ChargeID && M.Battle.Charge != null && M.Battle.Charge.Rider.getID() == p.actor)
             pendingCharges[p.actor] <- {ch=M.Battle.Charge, idx=idx};
+        if ("travel" in p)
+        {
+            local plan=p.travel;
+            delete p.travel;
+            plan.n <- idx;
+            plan.actor <- p.actor;
+            plan.turn <- p.turn;
+            T.logPair("walk_plan",plan);
+        }
         T.logPair("observed",p);
         local chunk="", seq=0;
         for (local i=0;i<wire.len();++i)
@@ -110,6 +120,27 @@
             if (name=="ai_fh_special" && best.m.Plan!=null) name="fh."+("Swap" in best.m.Plan?"swap":best.m.Plan.Skill.getID());
             if (name=="ai_pale_mounted_charge") name="mount."+best.m.Mode+"."+best.m.SkillID;
             observe(actor,name);
+            local id=actor.getID();
+            if (traceTravel && id in samples && samples[id].pending!=null)
+            {
+                // Read the winning behavior only after evaluation. Keep these
+                // labels outside the public board and never run evaluation again.
+                local info={mode="-",skill="-",goal="-",threats=0,score=score,route="-"};
+                if (best!=null)
+                {
+                    try {if (typeof best.m.Mode=="string") info.mode=best.m.Mode;} catch(e) {}
+                    try {if (best.m.Skill!=null) info.skill=best.m.Skill.getID();} catch(e) {}
+                    try {if (best.m.SkillID!=null && typeof best.m.SkillID=="string") info.skill=best.m.SkillID;} catch(e) {}
+                    try
+                    {
+                        local goal=best.m.TargetTile;
+                        if (goal!=null) info.goal=goal.SquareCoords.X+","+goal.SquareCoords.Y;
+                    }
+                    catch(e) {}
+                }
+                info.threats=actor.getTile().getZoneOfControlCountOtherThan(actor.getAlliedFactions());
+                samples[id].pending.travel <- info;
+            }
             return result;
         };
     });
@@ -126,10 +157,33 @@
                 if (active!=null && !::MSU.isNull(active) && active.getID()==a)
                 {
                     walks[a] <- samples[a].pending;
+                    if ("travel" in walks[a])
+                    {
+                        local info=walks[a].travel;
+                        info.planned <- _numTiles;
+                        info.ap <- this.getActionPoints();
+                        info.fat <- this.getFatigue();
+                    }
                     samples[a].pending=null;
                 }
             }
             return __original(_tile,_numTiles);
+        };
+        if (traceTravel) q.onMovementStep = @(__original) function(_tile,_levelDifference)
+        {
+            local id=this.getID();
+            // Some paths debit their steps before onMovementStart, others
+            // continue while the navigator is already travelling.
+            local pending=id in walks ? walks[id] : (id in samples ? samples[id].pending : null);
+            if (!bench.Active || pending==null || !("travel" in pending) || pending.turn!=bench.Score.seed
+                || pending.r!=::Time.getRound())
+                return __original(_tile,_levelDifference);
+            local info=pending.travel, ap=this.getActionPoints(), fat=this.getFatigue();
+            local ok=__original(_tile,_levelDifference);
+            local step=_tile.SquareCoords.X+","+_tile.SquareCoords.Y+","+_levelDifference+","
+                +ap+","+this.getActionPoints()+","+fat+","+this.getFatigue()+","+(ok?1:0);
+            info.route=(info.route=="-"?"":info.route+"|")+step;
+            return ok;
         };
         q.onMovementFinish = @(__original) function(_tile)
         {
@@ -139,7 +193,10 @@
                 local entry=walks[a];
                 delete walks[a];
                 if (bench.Active && T.isOnField(this) && this.getActionPoints()<entry.before && _tile.ID!=entry.start)
+                {
+                    if ("travel" in entry) entry.travel.endThreats <- _tile.getZoneOfControlCountOtherThan(this.getAlliedFactions());
                     recordFrame(this,entry,"move",-1,_tile.SquareCoords.X,_tile.SquareCoords.Y);
+                }
             }
             return r;
         };

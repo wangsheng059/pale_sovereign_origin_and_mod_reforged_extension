@@ -88,6 +88,7 @@ def source(args):
     capture = capture.replace("PF.serializePublicLiveJsonStr(", "sheetReader.serializePublicLiveJsonStr(")
     capture = capture.replace("/*PER_ACTOR*/5", str(args.limit)).replace(
         "/*PLAYER_SIDE*/false", "true" if args.player else "false")
+    capture = capture.replace("/*TRAVEL*/false", "true" if args.travel else "false")
     code = code.replace(group, "g63frames")
     marker = '    mod.hook("scripts/states/tactical_state", function(q)'
     code = replace_once(code, marker, capture + "\n" + marker)
@@ -130,7 +131,7 @@ def settle_charges(labels, receipts):
 
 
 def decode(result):
-    labels, chunks, battles, receipts = {}, {}, [], []
+    labels, chunks, battles, receipts, walks = {}, {}, [], [], {}
     for row in result["pairs"]:
         key = row["scenario"]
         if key == "observed":
@@ -138,6 +139,11 @@ def decode(result):
             if idx in labels:
                 raise ValueError(f"Duplicate native observation at frame {idx}")
             labels[idx] = row
+        elif key == "walk_plan":
+            idx = int(row["n"])
+            if idx in walks:
+                raise ValueError(f"Duplicate walk plan at frame {idx}")
+            walks[idx] = row
         elif key == "charge_receipt":
             receipts.append(row)
         elif key.startswith("sample_"):
@@ -147,6 +153,18 @@ def decode(result):
             parts.append(row["wire"])
         else:
             battles.append(row)
+    for idx, plan in walks.items():
+        observed = labels.get(idx)
+        if (not observed or observed["skill"] != "move"
+                or any(plan[k] != observed[k] for k in ("actor", "turn"))):
+            raise ValueError(f"Walk without its recorded actor at frame {idx}")
+        if plan["route"] != "-":
+            steps = [[int(x) for x in step.split(",")] for step in plan["route"].split("|")]
+            if any(len(step) != 8 for step in steps):
+                raise ValueError(f"Malformed movement step at frame {idx}")
+            plan["steps"] = steps
+    if walks:
+        result["walkPlans"] = list(walks.values())
     result["chargeReceipts"] = receipts
     result["unsettledCharges"] = settle_charges(labels, receipts)
     frames = []
@@ -171,6 +189,8 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--label", required=True)
     p.add_argument("--cases", required=True, nargs="+")
+    p.add_argument("--directory", default=str(OUT), help="local directory for boards and capture receipts")
+    p.add_argument("--travel", action="store_true", help="record native movement plans and costs outside of solver inputs")
     side = p.add_mutually_exclusive_group()
     side.add_argument("--player", action="store_true")
     side.add_argument("--live-enemies", action="store_true")
@@ -201,8 +221,9 @@ def main():
         p.error("--lich-lance requires the mounted guardian")
     if args.guardian:
         args.mentor = args.mentor or "champion"
-    OUT.mkdir(exist_ok=True, parents=True)
-    with deploy.candidate_guard(), tempfile.TemporaryDirectory(dir=OUT) as tmp:
+    output = Path(args.directory).resolve()
+    output.mkdir(exist_ok=True, parents=True)
+    with deploy.candidate_guard(), tempfile.TemporaryDirectory(dir=output) as tmp:
         suite.use_game(deploy.candidate.GAME, ROOT / "tools/cavalry_tests")
         manifest = deploy.read_json(deploy.MANIFEST)
         desired = deploy.desired_files(manifest, ROOT.parent / manifest["snapshot"], "modular", None)
@@ -220,7 +241,7 @@ def main():
         if not args.run:
             return
         total = len(args.cases) * args.seeds
-        with (OUT / (args.label + ".log")).open("w", encoding="utf8") as log, contextlib.redirect_stdout(log):
+        with (output / (args.label + ".log")).open("w", encoding="utf8") as log, contextlib.redirect_stdout(log):
             result = suite.run_live_once("g63frames", 210 + 140 * total, 180)
         if suite.package_hashes() != hashes:
             raise ValueError("Candidate changed during recording")
@@ -228,7 +249,7 @@ def main():
         if not result["rc"]:
             frames = decode(result)
             print("Charge completions", len(result["chargeReceipts"]), "unconfirmed", result["unsettledCharges"])
-            data = OUT / (args.label + ".board")
+            data = output / (args.label + ".board")
             data.write_text(json.dumps({"frames": frames}, ensure_ascii=False, separators=(",", ":")), encoding="utf8")
             result["frames"] = len(frames)
             result["digest"] = hashlib.sha256(data.read_bytes()).hexdigest()
@@ -236,7 +257,7 @@ def main():
                 raise ValueError("Unexpected match count")
         else:
             result["pairs"] = [r for r in result["pairs"] if "wire" not in r]
-        path = OUT / (args.label + ".json")
+        path = output / (args.label + ".json")
         path.write_text(json.dumps(result, indent=2, ensure_ascii=False), encoding="utf8")
         print(path.name, result["rc"], result.get("frames"), len(result["pairs"]), result["failures"][:5])
         if result["rc"]:
