@@ -68,7 +68,7 @@ pub fn calc_hitchance(b: &FlatBattleState, atk_uid: usize, tgt_uid: usize, prof:
         if (atk.effects & EFF_SPECIAL_NIGHT) != 0 {
             dyn_hpt -= 10;
         }
-        let mut rsk_add = (prof.hit_bonus + super::soul::soul_accuracy(atk,tgt) + atk.acc_add as i32) as f32;
+        let mut rsk_add = (prof.hit_bonus + super::soul::soul_accuracy(atk,tgt) + atk.acc_add as i32 + atk.fangs_bonus()) as f32;
         if atk.front.has(crate::state::frontier::DIVER) && atk.is_airborne() && !tgt.is_airborne() {rsk_add-=5.0;}
         if (atk.perks & PERK_TARGET_PRACTICE) != 0 && (atk.flags & FL_IS_BOW) != 0 && atk.pri_is_wep != 0 {
             rsk_add += 10.0;
@@ -166,7 +166,7 @@ pub fn calc_hitchance(b: &FlatBattleState, atk_uid: usize, tgt_uid: usize, prof:
                 dyn_hb -= 15;
             }
         }
-        let mut msk_add = (dyn_hb + super::soul::soul_accuracy(atk,tgt) + atk.acc_add as i32) as f32;
+        let mut msk_add = (dyn_hb + super::soul::soul_accuracy(atk,tgt) + atk.acc_add as i32 + atk.fangs_bonus()) as f32;
         // Gen 88 (#84): `perk.rf_death_dealer` (+10 MSk on melee AoE attacks)
         if prof.is_aoe && (atk.perks2 & PERK2_DEATH_DEALER) != 0 {
             msk_add += 10.0;

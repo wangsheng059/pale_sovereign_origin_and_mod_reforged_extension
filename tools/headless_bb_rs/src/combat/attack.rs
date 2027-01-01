@@ -730,6 +730,7 @@ fn execute_attack_hit_expected(
 ) -> bool {
     let (mut blow, mut landed) = (None, false);
     let done = resolve_expected_hit(b, atk_uid, tgt_uid, prof, prob_scale, skip_costs, bb_last_hit, &mut landed, &mut blow);
+    if done && b.active_uid == atk_uid as i16 { b.actors[atk_uid].fangs_ready = false; }
     finish_blow(b, [atk_uid, tgt_uid], blow, prof, landed);
     *landed_hit |= landed;
     done
@@ -1471,7 +1472,7 @@ fn resolve_expected_hit(
         }
         1.0f32
     } else {
-        let mut eff_hc = b.actors[atk_uid].head_chance as i32;
+        let mut eff_hc = b.actors[atk_uid].head_chance as i32 + b.actors[atk_uid].fangs_bonus();
     if prof.front_id==FrontSkill::OrcFlayerRend as u8 && prof.later_hit {
         eff_hc+=i32::from(b.actors[atk_uid].front.off_delta[2]);
     }
@@ -2207,6 +2208,7 @@ fn execute_attack_hit(
     }
     let (mut blow, mut landed) = (None, false);
     let done = resolve_hit_roll(b, atk_uid, tgt_uid, prof, bb_last_hit, landing, &mut landed, &mut blow);
+    if done && b.active_uid == atk_uid as i16 { b.actors[atk_uid].fangs_ready = false; }
     finish_blow(b, [atk_uid, tgt_uid], blow, prof, landed);
     *landed_hit |= landed;
     done
@@ -3067,7 +3069,7 @@ fn resolve_hit_roll(
         consumed_hh = true;
         true
     } else {
-        let mut eff_hc = b.actors[atk_uid].head_chance as i32;
+        let mut eff_hc = b.actors[atk_uid].head_chance as i32 + b.actors[atk_uid].fangs_bonus();
     if prof.front_id==FrontSkill::OrcFlayerRend as u8 && prof.later_hit {
         eff_hc+=i32::from(b.actors[atk_uid].front.off_delta[2]);
     }

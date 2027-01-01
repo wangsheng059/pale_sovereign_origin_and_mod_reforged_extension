@@ -455,6 +455,17 @@ pub fn on_actor_killed_ext(
 
     b.actors[victim_uid].flags &= !FL_ALIVE;
     b.actors[victim_uid].hp = 0;
+    if b.actors[victim_uid].flaws_commander {
+        let side = b.actors[victim_uid].side;
+        if !b.actors[..b.n_actors].iter().any(|a| a.flaws_commander && a.side == side && a.alive_on_map()) {
+            for a in &mut b.actors[..b.n_actors] {
+                if a.side == side {
+                    a.fangs_ready = false;
+                    a.fangs_eligible = false;
+                }
+            }
+        }
+    }
     super::flight::validate_kingfisher_links(b);
     // One Flesh stores an opening tally per holder. Only losing a holder can change
     // the maximum; the dying unit's own pain trigger has already used the old value.

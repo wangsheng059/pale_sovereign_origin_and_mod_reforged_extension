@@ -97,6 +97,14 @@ def assemble(path, *, reference=False):
 
 def wait_guards(changes, parts):
     key = AUTO + "/planb_perks_serializer.nut"
+    anchor = 'if (uSk.hasSkill("effects.bgp_command_link"))'
+    parts[key] = once(parts[key], anchor, r'''if (uSk.hasSkill("perk.bgp_flaws_to_fangs") && u.getFaction() == ::Const.Faction.Player)
+        s += ",\"flawsCommander\":true";
+    ''' + anchor)
+    anchor = 'local cCnt = 0;'
+    parts[key] = once(parts[key], anchor, r'''if (cmdLk.m.Flaws && cmdLk.hasAny(::BGP.FlawsCoward))
+                    s += ",\"cmdFangs\":" + (cmdLk.m.WaitRound == ::BGP.getRound() ? 2 : 1);
+                ''' + anchor)
     anchor = 'local stgE = uSk.getSkillByID("effects.staggered");'
     parts[key] = once(parts[key], anchor, anchor + r'''
             if (stgE != null && "PaleLastRound" in stgE.m && u.getTurnOrderInitiative() <= -100000

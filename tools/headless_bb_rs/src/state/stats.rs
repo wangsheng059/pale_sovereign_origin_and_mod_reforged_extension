@@ -1236,6 +1236,12 @@ impl FlatActor {
         self.stat_initiative() + self.init_order + self.order_points()
     }
 
+    /// Per-attack properties, not permanent or displayed base skill.
+    #[inline]
+    pub fn fangs_bonus(&self) -> i32 {
+        if self.fangs_ready { 15 } else { 0 }
+    }
+
     /// Live TurnOrderInitiative is integral. A controlled 185 + 40 became
     /// 168 after waiting. Fatigue recovery occurs after the queue is built.
     #[inline]

@@ -1999,6 +1999,23 @@ foreach (_k, _v in {
                 local mhW = _actor.getMainhandItem();
                 local selfIsShredder = mhW != null && (mhW.isWeaponType(::Const.Items.WeaponType.Hammer)
                     || mhW.isWeaponType(::Const.Items.WeaponType.Mace));
+                // Flaws to Fangs gives the next attack extra accuracy only.
+                // Take the window if no enemy can act before us, no kill is
+                // available now and a usable attack has room below the cap.
+                local link = _actor.getSkills().getSkillByID("effects.bgp_command_link");
+                if (strictMode3 && tb.ShootersBeforeSlot == 0 && link != null && link.m.Flaws
+                    && link.m.WaitRound != ::BGP.getRound() && link.hasAny(::BGP.FlawsCoward)) {
+                    local pending = false, best = 0;
+                    foreach (foe in _info.Enemies)
+                        if (!foe.isTurnDone() && !foe.isHiddenToPlayer() && foe.getTile().IsVisibleForPlayer)
+                            pending = true;
+                    if (!pending) {
+                        foreach (foe in reachFoes)
+                            best = ::Math.max(best,cheapestMeleeW.getHitchance(foe));
+                        if (best > 0 && best <= 80)
+                            return { Reason = "wait_command_link", Score = 530.0, SuppressMove = true, SuppressAttack = true };
+                    }
+                }
                 local hasSynergyAlly = false;
                 foreach (rf in reachFoes)
                 {

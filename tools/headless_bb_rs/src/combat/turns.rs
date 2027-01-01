@@ -1124,6 +1124,7 @@ pub fn wait_actor_turn(b: &mut FlatBattleState, uid: usize) {
     super::beasts::crush_captive(b, uid);
     super::beasts::share_mind(b, uid);
     b.actors[uid].waited_last_round = 1;
+    b.actors[uid].fangs_ready = b.actors[uid].fangs_eligible;
     b.actors[uid].decisive_stacks = 0;
     b.actors[uid].hit_enemies_mask = 0;
     b.actors[uid].exploit_mask = 0;
@@ -1169,6 +1170,7 @@ pub fn start_new_round(b: &mut FlatBattleState) {
     b.active_uid = -1;
     b.cavalry_round = CavalryRound::default();
     for a in &mut b.actors[..b.n_actors] {
+        a.fangs_ready = false;
         super::elements::next_round(a);
         if b.field.active {a.front_round();}
         a.flags2 &= !FL2_PUBLIC_VIS_ROUND;

@@ -685,7 +685,7 @@ pub fn expected_hit_against(b: &FlatBattleState, atk_uid: usize, tgt_uid: usize,
     {
         1.0
     } else {
-        let mut hc_v = atk.head_chance as i32;
+        let mut hc_v = atk.head_chance as i32 + atk.fangs_bonus();
         if prof.is_zombie_orc_bite {
             hc_v = (hc_v - atk.wep_head_add as i32) + 15;
         } else if prof.is_body_attack() {

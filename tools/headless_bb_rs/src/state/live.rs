@@ -1078,6 +1078,12 @@ fn parse_live_public_value_inner(
                 a.actor_level = lvl.clamp(1, 255) as u8;
             }
             a.cmd_owner_count = av.get("cmdOwnerCnt").and_then(Value::as_u64).unwrap_or(0).min(16) as u8;
+            a.flaws_commander = av["flawsCommander"].as_bool() == Some(true);
+            let fangs = av["cmdFangs"].as_u64().unwrap_or(0);
+            a.fangs_eligible = matches!(fangs,1 | 2);
+            // A resumed unit may already have missed. Never reconstruct a
+            // consumed bonus from the wait-spent flag alone.
+            a.fangs_ready = fangs == 2;
             if let Some(cc) = av.get("cmdCnt").and_then(|x| x.as_u64()) {
                 a.cmd_link_count = cc.min(16) as u8;
             }

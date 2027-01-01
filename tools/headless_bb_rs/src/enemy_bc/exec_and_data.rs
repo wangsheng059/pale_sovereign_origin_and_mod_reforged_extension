@@ -20,7 +20,7 @@ pub fn execute_enemy_bc_cand(b: &mut FlatBattleState, uid: usize, cand: &EnemyBc
     let a = b.actors[uid];
     match cand.act_type {
         EACT_WAIT_OR_PASS => {
-            if cand.sub_op == ESUB_WAIT && a.wait_spent == 0 { 2 } else { 0 }
+            if cand.sub_op == ESUB_WAIT && b.may_defer(uid) { 2 } else { 0 }
         }
         EACT_RECOVER_OR_BREAK => {
             if cand.sub_op == ESUB_RECOVER {
@@ -747,7 +747,7 @@ pub fn step_enemy_bc_mixed(b: &mut FlatBattleState, uid: usize, model: &EnemyBcM
         return 0;
     }
     if let Some(result) = step_by_script(b, uid) {
-        return result;
+        return if result == 2 && !b.may_defer(uid) { 0 } else { result };
     }
     // Recorded from live enemies, so not for the player's copies in mirror battles.
     let as_live = model.is_v6_moe && b.has_own_ai(uid) && !b.is_mirror;

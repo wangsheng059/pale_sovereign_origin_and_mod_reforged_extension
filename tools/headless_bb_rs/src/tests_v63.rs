@@ -64,6 +64,74 @@ fn wait_fifo_partial_ap_and_next_round_latch_survive_live_resume() {
 }
 
 #[test]
+fn command_link_wait_binds_one_active_attempt_and_never_rearms_on_import() {
+    let mut lead = unit(1,0,4,7);
+    lead["msk"] = json!(55);
+    lead["cmdFangs"] = json!(1);
+    let mut leader = unit(3,0,8,9);
+    leader["flawsCommander"] = json!(true);
+    let foe = unit(2,1,5,7);
+    let mut b = board(vec![lead.clone(),foe.clone(),leader.clone()],vec![]);
+    let p = AttackProfile::primary_of(&b.actors[0]);
+    let before = calc_hitchance(&b,0,1,&p);
+    assert_eq!(b.actors[0].fangs_bonus(),0);
+    wait_actor_turn(&mut b,0);
+    assert_eq!(calc_hitchance(&b,0,1,&p),before+15);
+    assert_eq!(b.actors[0].fangs_bonus(),15);
+    let mut shot = p;
+    shot.is_ranged = true;
+    let mut unprimed = b.clone();
+    unprimed.actors[0].fangs_ready = false;
+    assert_eq!(calc_hitchance(&b,0,1,&shot),calc_hitchance(&unprimed,0,1,&shot)+15);
+    let mut seen = [false;2];
+    for seed in 1..=24 {
+        let mut draw = b.fast_clone(seed);
+        draw.active_uid = 0;
+        let (paid,hit) = execute_attack_report_hit(&mut draw,0,1,&p);
+        assert!(paid && !draw.actors[0].fangs_ready);
+        seen[usize::from(hit)] = true;
+    }
+    assert_eq!(seen,[true,true]);
+    let mut reaction = b.clone();
+    reaction.active_uid = 1;
+    assert!(execute_attack(&mut reaction,0,1,&p));
+    assert!(reaction.actors[0].fangs_ready);
+    let mut expected = b.clone();
+    expected.active_uid = 0;
+    expected.expected_afterstate_mode = true;
+    assert!(execute_attack(&mut expected,0,1,&p));
+    assert!(!expected.actors[0].fangs_ready);
+    lead["ws"] = json!(1);
+    let imported = board(vec![lead.clone(),foe.clone(),leader.clone()],vec![]);
+    assert!(!imported.actors[0].fangs_ready);
+    lead["cmdFangs"] = json!(2);
+    let mut loaded = board(vec![lead,foe,leader],vec![]);
+    assert!(loaded.actors[0].fangs_ready);
+    on_actor_killed(&mut loaded,None,2,false);
+    assert!(!loaded.actors[0].fangs_eligible && !loaded.actors[0].fangs_ready);
+    start_new_round(&mut b);
+    assert!(b.actors[0].fangs_eligible && !b.actors[0].fangs_ready);
+}
+
+#[test]
+fn model_wait_obeys_the_same_pending_queue_and_second_wind_checks() {
+    use crate::enemy_bc::{execute_enemy_bc_cand, EnemyBcCand, EACT_WAIT_OR_PASS, ESUB_WAIT};
+    let mut b = board(vec![unit(1,0,4,7), arbalester()],vec![]);
+    let order = EnemyBcCand { act_type:EACT_WAIT_OR_PASS, sub_op:ESUB_WAIT, ..Default::default() };
+    b.tq_head=b.tq_tail;
+    assert_eq!(execute_enemy_bc_cand(&mut b,1,&order),0);
+    b.push_tq(0);
+    assert_eq!(execute_enemy_bc_cand(&mut b,1,&order),2);
+    b.actors[0].is_turn_done=1;
+    assert_eq!(execute_enemy_bc_cand(&mut b,1,&order),0);
+    b.actors[1].ap = 1;
+    b.actors[1].perks |= PERK_SECOND_WIND;
+    assert_eq!(execute_enemy_bc_cand(&mut b,1,&order),2);
+    b.actors[1].wait_spent = 1;
+    assert_eq!(execute_enemy_bc_cand(&mut b,1,&order),0);
+}
+
+#[test]
 fn waiting_discounts_order_additions_before_rounding_and_before_fatigue_recovery() {
     let mut who = unit(1,0,4,6);
     who["iniV"] = json!([185,1,1,0,40,70,1]);
