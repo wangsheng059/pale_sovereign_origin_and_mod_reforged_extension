@@ -27,12 +27,42 @@ fn check(index: usize, board: &Value, row: &Value) -> Value {
     let (mut b, uid, _) = parse_live_public_value_with_skill_maps(board, seed).unwrap();
     b.active_uid = uid as i16;
     let a = &b.actors[uid];
-    let foes: Vec<_> = b.actors[..b.n_actors]
-        .iter()
-        .filter(|t| t.side != a.side && t.alive_on_map() && !t.non_combatant())
-        .collect();
-    let nearest = |tile| foes.iter().map(|t| b.map.tile_dist(tile, t.tile)).min();
     let zoc = |tile| actor_zoc_count_at(&b, uid, tile);
+    let enemies: Vec<_> = (0..b.n_actors)
+        .filter(|&i| {
+            let t = &b.actors[i];
+            t.side != a.side && t.alive_on_map() && !t.non_combatant()
+        })
+        .collect();
+    let nearest = |tile| {
+        enemies
+            .iter()
+            .map(|&i| b.map.tile_dist(tile, b.actors[i].tile))
+            .min()
+    };
+    // Keep affordability, actual target permissions and risk vetoes separate.
+    // An attack in the live menu need not be a useful tactical alternative.
+    let slot = a.primary_attack_slot_idx();
+    let primary = headless_bb_rs::combat::AttackProfile::primary_of(a);
+    let direct: Vec<_> = enemies
+        .iter()
+        .map(|&i| {
+            let t = &b.actors[i];
+            let distance = b.map.tile_dist(a.tile, t.tile);
+            let (veto, penalty) = riposte_counter_risk_rs(&b, uid, i, a.tile, &primary);
+            let allowed =
+                slot.map(|j| b.is_root_skill_target_ok(uid, slot, a.skill_slots[j].ssid, i));
+            let tested = slot.filter(|_| allowed == Some(true)).map(|j| {
+                let mut post = b.clone();
+                let action =
+                    CandidateAction::with_slot(ATTACK_PRIMARY_KIND, j as i8, a.tile, i as i16, 0);
+                execute_candidate_rs(&mut post, uid, &action, REGIME_NO_FALLBACK)
+            });
+            json!({"target":i,"id":board["actors"][i]["id"],"allowed":allowed,
+                "distance":distance,"riposte":veto,"penalty":penalty,
+                "directResult":tested,"acted":t.is_turn_done != 0})
+        })
+        .collect();
     let mut menu = Vec::new();
     for c in generate_candidates_unpruned_rs(&b, uid) {
         if matches!(c.kind, 0 | 1 | 57) {
@@ -73,14 +103,17 @@ fn check(index: usize, board: &Value, row: &Value) -> Value {
         routes.push(
             json!({"tile":tile,"steps":grid.best_steps[t],"paid":a.ap-moved.ap,
             "spentFat":moved.fat-a.fat,"arrived":arrived,"zoc":zoc(tile),"distance":nearest(tile),
+            "preWall":spearwall::is_pre_spearwall_forward_screen_hex(&b,uid,tile,&enemies),
+            "activeWall":spearwall::is_allied_active_spearwall_killzone_hex(&b,uid,tile,&enemies),
             "levelDelta":b.map.levels[t]-b.map.levels[a.tile as usize],
             "prev":b.is_root_turn_prev_tile(uid,tile),"follow":follow}),
         );
     }
     json!({"row":index,"root":board["rootId"],"round":b.round,"tile":a.tile,"ap":a.ap,"fat":a.fat,
            "spent":a.wait_spent,"mayDefer":b.may_defer(uid),"zoc":zoc(a.tile),"rooted":a.is_rooted(),
-           "distance":nearest(a.tile),"foes":foes.len(),"base":row["base_probe"],"menu":menu,
-           "routes":routes,"chosen":row["action_kind"],"candidates":row["rust_post_prune"]})
+           "distance":nearest(a.tile),"foes":enemies.len(),"base":row["base_probe"],"menu":menu,
+           "routes":routes,"direct":direct,"primaryAP":primary.ap_cost,"primaryFat":primary.fat_cost,
+           "chosen":row["action_kind"],"candidates":row["rust_post_prune"]})
 }
 
 fn run() {
