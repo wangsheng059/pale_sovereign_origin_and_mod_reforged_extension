@@ -44,6 +44,26 @@ pub(crate) fn playout_with_model(
     max_wall_ms: u64,
     model: Option<(&crate::enemy_bc::EnemyBcModel, f32, f32)>,
 ) -> (i8, f32, u16) {
+    let (winner, score, round, _) = playout_slice(b,p_regime,e_regime,max_rounds,sync_seed,
+        t0_opt,max_wall_ms,model,true);
+    (winner,score,round)
+}
+
+/// Advance the same battle to the requested boundary. A nonterminal
+/// neural leaf will be evaluated by the network or by the continuation.
+/// Computing an intermediate utility in that case just discards the result.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn playout_slice(
+    b: &mut FlatBattleState,
+    p_regime: u8,
+    e_regime: u8,
+    max_rounds: u16,
+    sync_seed: u64,
+    t0_opt: Option<std::time::Instant>,
+    max_wall_ms: u64,
+    model: Option<(&crate::enemy_bc::EnemyBcModel, f32, f32)>,
+    score_partial: bool,
+) -> (i8, f32, u16, bool) {
     let ebc_ref = model.filter(|(m,_,_)| e_regime == REGIME_ENEMY_BC && (!b.is_mirror || m.is_v6_moe));
     let eff_e_rg = if e_regime == REGIME_ENEMY_AGGRO_PURE || e_regime == REGIME_ENEMY_BC { REGIME_ENEMY_AGGRO } else { e_regime };
     while b.round < max_rounds {
@@ -54,7 +74,7 @@ pub(crate) fn playout_with_model(
         }
         let (ended, winner) = is_battle_over(b);
         if ended {
-            return (winner, eval_battle_utility(b, false), b.round);
+            return (winner, eval_battle_utility(b, false), b.round, true);
         }
         if b.tq_head >= b.tq_tail {
             if sync_seed != 0 {
@@ -63,11 +83,15 @@ pub(crate) fn playout_with_model(
             start_new_round(b);
             continue;
         }
+        let mut first = true;
         while let Some(u16_id) = b.pop_tq() {
-            let (ended, winner) = is_battle_over(b);
-            if ended {
-                return (winner, eval_battle_utility(b, false), b.round);
+            if !first {
+                let (ended, winner) = is_battle_over(b);
+                if ended {
+                    return (winner, eval_battle_utility(b, false), b.round, true);
+                }
             }
+            first = false;
             let uid = u16_id as usize;
             if uid >= b.n_actors || !b.actors[uid].alive() || b.actors[uid].is_turn_done != 0 {
                 continue;
@@ -92,7 +116,7 @@ pub(crate) fn playout_with_model(
                 safety += 1;
                 let (e2, w2) = is_battle_over(b);
                 if e2 {
-                    return (w2, eval_battle_utility(b, false), b.round);
+                    return (w2, eval_battle_utility(b, false), b.round, true);
                 }
                 let step_res = if own_ai {
                     if let Some((ebc, ebc_temp, ebc_aggro_prob)) = ebc_ref {
@@ -126,5 +150,6 @@ pub(crate) fn playout_with_model(
     }
     let (ended, w) = is_battle_over(b);
     let timed_out = !ended && b.round >= max_rounds && max_rounds >= 32;
-    (w, eval_battle_utility(b, timed_out), b.round)
+    let score = if score_partial || ended { eval_battle_utility(b,timed_out) } else { 0.0 };
+    (w,score,b.round,ended)
 }

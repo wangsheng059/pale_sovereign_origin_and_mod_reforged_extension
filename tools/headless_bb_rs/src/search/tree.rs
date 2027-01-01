@@ -1393,16 +1393,15 @@ fn run_wave_batched_puct_gen79(
             }
             if eff_leaf_mode == 1 && leaf_horizon > 0 {
                 let target_r = (jb.state.round + leaf_horizon).min(playout_max_rounds);
-                let (_, sc_h, _) = playout_with_model(
+                let (_, sc_h, _, e2) = playout_slice(
                     jb.state,
                     fallback_regime,
                     jb.enemy_regime,
                     target_r,
                     jb.sync_seed,
                     Some(t0),
-                    cur_wall_cap, model,
+                    cur_wall_cap, model, false,
                 );
-                let (e2, _) = is_battle_over(jb.state);
                 if e2 {
                     jb.is_terminal = true;
                     jb.term_score = sc_h;
@@ -1411,16 +1410,15 @@ fn run_wave_batched_puct_gen79(
                     jb.truncated = true;
                 }
             } else if trunc_mode && target_r_cut > jb.state.round {
-                let (_, sc_h, _) = playout_with_model(
+                let (_, sc_h, _, e2) = playout_slice(
                     jb.state,
                     fallback_regime,
                     jb.enemy_regime,
                     target_r_cut,
                     jb.sync_seed,
                     Some(t0),
-                    cur_wall_cap, model,
+                    cur_wall_cap, model, target_r_cut >= playout_max_rounds,
                 );
-                let (e2, _) = is_battle_over(jb.state);
                 if e2 || jb.state.round >= playout_max_rounds {
                     jb.is_terminal = true;
                     jb.term_score = sc_h;
@@ -1500,16 +1498,15 @@ fn run_wave_batched_puct_gen79(
                 }
                 return;
             }
-            let (_, sc_full, _) = playout_with_model(
+            let (_, sc_full, _, ended_f) = playout_slice(
                 jb.state,
                 fallback_regime,
                 jb.enemy_regime,
                 playout_max_rounds,
                 jb.sync_seed,
                 Some(t0),
-                cur_wall_cap, model,
+                cur_wall_cap, model, true,
             );
-            let (ended_f, _) = is_battle_over(jb.state);
             if !ended_f && jb.state.round < playout_max_rounds && (t0.elapsed().as_millis() as u64) >= cur_wall_cap {
                 jb.truncated = true;
                 return;

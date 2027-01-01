@@ -132,7 +132,7 @@ pub use orders::{
     execute_company_order_rs, execute_officer_cmd_rs, execute_tactical_buff_rs,
     execute_tactical_buff_targeted_rs,
 };
-pub(crate) use playout::playout_with_model;
+pub(crate) use playout::{playout_with_model, playout_slice};
 pub use playout::{playout_battle, playout_battle_with_deadline};
 pub use regime::{probe_regime_base_action, step_actor_regime, step_ordinary};
 pub(crate) use regime::root_alias;
